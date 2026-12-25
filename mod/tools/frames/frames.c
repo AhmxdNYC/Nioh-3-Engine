@@ -20,6 +20,7 @@
 #include "../../shared/hookchain.h"
 #define N3_LOG_NAME "Nioh3Frames"
 #include "../../common/mod_base.h"
+#include "../../common/addr_ahead.h"
 #include "../../common/game_readers.h"
 #include "../../shared/pattern_skip.h"
 #include "../../n3engine/src/core_api.h"
@@ -128,7 +129,7 @@ static uint32_t FrNeedApi(const char* owner, uint32_t flags) {
     if (now && !g_fr_tick && NIOH3_CORE_HAS_V4(g_core) && g_core->tick_add) {
         static volatile LONG once;
         if (InterlockedExchange(&once, 1) == 0) {
-            g_fr_tick = g_core->tick_add(-100, FrTickFn, 0, 0, "Frames");  // before the users' own ticks: their feeds see this frame
+            g_fr_tick = GrTickAdd(g_core->tick_add, -100, FrTickFn, 0, 0, "Frames");  // before the users' own ticks: their feeds see this frame
             Log("FRAMES: Core tick %s (handle %d)", g_fr_tick ? "on" : "refused", g_fr_tick);
         }
     }
@@ -137,25 +138,29 @@ static uint32_t FrNeedApi(const char* owner, uint32_t flags) {
 
 // ---- feeds ----
 static FrFeeds g_fr_feeds; static CRITICAL_SECTION g_fr_feeds_cs;
-static struct { N3FrFeedFn fn; void* ctx; volatile long* gate; char owner[16]; volatile LONG off; } g_fr_feed[FR_FEEDS];
+typedef struct { N3FrFeedFn fn; void* ctx; volatile long* gate; char owner[16]; int off; } FrFeedUser;  // off = the handle that faulted
+static FrFeedUser g_fr_feed[FR_FEEDS];  // [FrFeedPlace(handle)]
 static int FrFeedAddApi(int order, N3FrFeedFn fn, void* ctx, volatile long* gate, const char* owner) {
     if (!fn) return 0;
     EnterCriticalSection(&g_fr_feeds_cs);
     const int h = FrFeedAdd(&g_fr_feeds, order);
-    if (h) { g_fr_feed[h - 1].fn = fn; g_fr_feed[h - 1].ctx = ctx; g_fr_feed[h - 1].gate = gate; snprintf(g_fr_feed[h - 1].owner, sizeof g_fr_feed[h - 1].owner, "%s", owner ? owner : "?"); }
+    if (h) { FrFeedUser* u = &g_fr_feed[FrFeedPlace(h)]; u->fn = fn; u->ctx = ctx; u->gate = gate; u->off = 0; snprintf(u->owner, sizeof u->owner, "%s", owner ? owner : "?"); }
     LeaveCriticalSection(&g_fr_feeds_cs);
     Log("FRAMES: feed %s order %d -> handle %d", owner ? owner : "?", order, h);
     return h;
 }
 static void FrFeedRemoveApi(int handle) { EnterCriticalSection(&g_fr_feeds_cs); FrFeedRemove(&g_fr_feeds, handle); LeaveCriticalSection(&g_fr_feeds_cs); }
 static void FrRunFeeds(double gdt) {
-    int order[FR_FEEDS], n;
-    EnterCriticalSection(&g_fr_feeds_cs); n = FrFeedOrder(&g_fr_feeds, order); LeaveCriticalSection(&g_fr_feeds_cs);
+    int order[FR_FEEDS], n; FrFeedUser now[FR_FEEDS];  // copies: another thread may give a place to a new feed meanwhile
+    EnterCriticalSection(&g_fr_feeds_cs);
+    n = FrFeedOrder(&g_fr_feeds, order);
+    for (int i = 0; i < n; ++i) now[i] = g_fr_feed[FrFeedPlace(order[i])];
+    LeaveCriticalSection(&g_fr_feeds_cs);
     for (int i = 0; i < n; ++i) {
-        const int k = order[i] - 1;
-        if (g_fr_feed[k].off || (g_fr_feed[k].gate && !*g_fr_feed[k].gate)) continue;
-        __try { g_fr_feed[k].fn(g_fr_feed[k].ctx, gdt); }
-        __except (EXCEPTION_EXECUTE_HANDLER) { g_fr_feed[k].off = 1; Log("FRAMES: feed of %s faulted (%08lX): that feed is off for this session", g_fr_feed[k].owner, GetExceptionCode()); }
+        const FrFeedUser* u = &now[i];
+        if (u->off == order[i] || (u->gate && !*u->gate)) continue;
+        __try { u->fn(u->ctx, gdt); }
+        __except (EXCEPTION_EXECUTE_HANDLER) { g_fr_feed[FrFeedPlace(order[i])].off = order[i]; Log("FRAMES: feed of %s faulted (%08lX): that feed is off for this session", u->owner, GetExceptionCode()); }
     }
 }
 
@@ -172,6 +177,9 @@ static void FrSlotsTick(void) {
     FrLettersStep(&g_fr_letters, ids, n, out);
     uint64_t na[N3T_SLOTS]; uint32_t nc[N3T_SLOTS]; memset(na, 0, sizeof na); memset(nc, 0, sizeof nc);
     for (int i = 0; i < n; ++i) if (out[i] >= 0 && !na[out[i]]) { na[out[i]] = act[i]; nc[out[i]] = chr[i]; }
+    // the bosses list is one tick old: an actor that left since then must not reach the probe or a meter (they call game functions on it)
+    uint64_t live[1024]; const int nl = n ? Actors(live, 1024) : 0;
+    FrDropGone(na, nc, N3T_SLOTS, live, nl);
     memcpy(g_fr_slot_act, na, sizeof na); memcpy(g_fr_slot_chr, nc, sizeof nc);
 }
 
@@ -205,6 +213,7 @@ static void FrFill(void) {
 __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
     N3_START_LOG(Log, api);
     N3Abort_Install(api, "Frames", Log);
+    GrAheadStart("Frames");  // no game code search on a game thread later
     g_core = api;
     if (!NIOH3_CORE_HAS_V4(api)) { Log("FRAMES: Core v4 is not loaded (old Nioh3Core.dll): the frames service is not published; meters get no frame data"); return 1; }
     const int ok = api->svc_publish(N3_FRAMES_SVC, N3_FRAMES_VERSION, &g_fr_api, sizeof g_fr_api, "Frames");

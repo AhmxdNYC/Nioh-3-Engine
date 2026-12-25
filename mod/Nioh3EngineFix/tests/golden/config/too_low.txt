@@ -11,18 +11,19 @@ b = -1000   (shipped 1)
 bpo = -1000   (shipped 1)
 bpoMask = 1   (shipped 7)
 bpoTableBits = 10   (shipped 14)
+cls = -1000   (shipped 1)
 cp = -1000   (shipped 1)
 cpuStats = -1000   (shipped 0)
 decryptWaitSec = 1   (shipped 60)
-dl = -1000   (shipped 0)
+dl = -1000   (shipped 1)
 ds = -1000   (shipped 1)
 dsAdaptiveWake = 1   (shipped 0)
 dsDqMarginUs = 20   (shipped 80)
 dsMarginUs = 50   (shipped 150)
-e1 = -1000   (shipped 1)
+e1 = -1000   (shipped 0)
 ed = -1000   (shipped 1)
 enabled = -1000   (shipped 1)
-esm1 = -1000   (shipped 1)
+esm1 = -1000   (shipped 0)
 fc = 0   (shipped 1)
 fcMaxCpus = 1   (shipped 4)
 fg = -1000   (shipped 1)
@@ -32,6 +33,7 @@ fgc = -1000   (shipped 0)
 fgq = 0   (shipped 1)
 fgu = 0   (shipped 1)
 fpc = -1000   (shipped 1)
+gcv = -1000   (shipped 1)
 gf = 1   (shipped 0)
 gfTimeoutMs = 1   (shipped 100)
 gl1 = -1000   (shipped 1)
@@ -59,6 +61,7 @@ menuQuantize = -1000   (shipped 0)
 minF = -1000 -1000 -1000   (shipped 20 24 48)
 mlm = -1000   (shipped 1)
 mpcs = -1000   (shipped 0)
+mpt = -1000   (shipped 1)
 mw = -1000   (shipped 1)
 nsPauses = 0   (shipped 8)
 nsYieldEvery = 0   (shipped 32)
@@ -66,6 +69,7 @@ objn = -1000   (shipped 1)
 opf = -1000   (shipped 1)
 p12 = -1000   (shipped 0)
 pd = 0   (shipped 1)
+pgr = -1000   (shipped 1)
 pp = -1000   (shipped 1)
 pt1 = -1000   (shipped 1)
 r1Ms = 0   (shipped 2)
@@ -75,6 +79,7 @@ rwbUser = -1000   (shipped 1)
 s1 = -1000   (shipped 1)
 sfa = -1000   (shipped 1)
 sfb = -1000   (shipped 1)
+sjw = -1000   (shipped 0)
 skipOds = -1000   (shipped 1)
 spf = -1000   (shipped 1)
 spr = -1000   (shipped 0)
@@ -88,6 +93,7 @@ tsq = -1000   (shipped 1)
 utm = -1000   (shipped 1)
 vrr = -1000   (shipped 1)
 vrrOnline = -1000   (shipped -1)
+vst = -1000   (shipped 1)
 w1 = -1000   (shipped 1)
 w2 = -1000   (shipped 1)
 w3 = -1000   (shipped 1)
@@ -100,7 +106,7 @@ wgWindowUs = 100   (shipped 2000)
 wk = -1000   (shipped 1)
 wl = -1000   (shipped 1)
 workerCap = -1000   (shipped 0)
-x1 = -1000   (shipped 0)
+x1 = -1000   (shipped 1)
 
 ## keys read here but not for shipped, or the other way round
 
@@ -133,6 +139,7 @@ Nioh3EngineFix.ini Patches TGDefaultV 1
 Nioh3EngineFix.ini Patches FewCoreOptDefaultV 1
 Nioh3EngineFix.ini Patches FewCoreOptDefaultV 2
 Nioh3EngineFix.ini Patches PerfDefaultV 4
+Nioh3EngineFix.ini Patches PerfDefaultV 5
 Nioh3EngineFix.ini Patches DSDefaultV 1
 
 ## the ini file afterwards
@@ -174,7 +181,7 @@ Nioh3EngineFix.ini Patches DSDefaultV 1
 +HoldKeyGapDefaultV =1
 +CpuFixDefaultV =1
 +PLDefaultV =1
-+PerfDefaultV =4
++PerfDefaultV =5
 +TGDefaultV =1
 +FewCoreOptDefaultV =2
 +DSDefaultV =1

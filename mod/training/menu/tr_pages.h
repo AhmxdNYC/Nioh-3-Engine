@@ -4,51 +4,13 @@
 // UiFill / PageTitle / ItemGroup, menu/page_defaults_menu.h). Pure list rules: tr_pages_calc.h.
 #pragma once
 #include "tr_rows_moved.h"
+#include "../../common/native_entry_gates_gen.h"
 
-// ---- Training's list filter and favorites (#79069) ----
+// ---- Training's list filter and favorites ----
 int g_trainStop = 0;  // the Training lists' filter stop (All / Multi / era / Dojos / Scrolls / Favorites); stays until the game restarts
 n3cat::ListCycle g_listCycle;
-SRWLOCK g_favLock = SRWLOCK_INIT;
-std::set<std::string> g_favs;
-bool g_favLoaded = false;
-std::wstring FavPath() { return OwnDir() + L"Nioh3Training_favorites.txt"; }
-bool FavWriteFile(const std::wstring& path, const std::string& text) {  // the complete file or the old one: temp file, atomic replace
-    const std::wstring tmp = path + L".tmp";
-    HANDLE h = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return false;
-    DWORD wrote = 0;
-    const bool ok = text.empty() || (WriteFile(h, text.data(), (DWORD)text.size(), &wrote, nullptr) && wrote == text.size());
-    CloseHandle(h);
-    if (!ok || !MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) { DeleteFileW(tmp.c_str()); return false; }
-    return true;
-}
-void FavEnsureLoaded() {
-    AcquireSRWLockExclusive(&g_favLock);
-    if (!g_favLoaded) {
-        g_favLoaded = true;
-        std::string text;
-        if (ReadFileText(FavPath(), text)) { trp::FavParse(text, g_favs); trp::FavParse(text, g_favs, trp::kFavEnemy); }  // both lists: a save writes the whole file
-        Log("pages: favorites loaded (%d)", (int)g_favs.size());
-    }
-    ReleaseSRWLockExclusive(&g_favLock);
-}
-bool FavHas(const char* id, char list = trp::kFavTrain) {
-    FavEnsureLoaded();
-    AcquireSRWLockShared(&g_favLock);
-    const bool has = g_favs.count(trp::FavKey(list, id)) != 0;
-    ReleaseSRWLockShared(&g_favLock);
-    return has;
-}
-bool FavSet(const char* id, bool on, char list = trp::kFavTrain) {
-    FavEnsureLoaded();
-    AcquireSRWLockExclusive(&g_favLock);
-    if (on) g_favs.insert(trp::FavKey(list, id)); else g_favs.erase(trp::FavKey(list, id));
-    const std::string text = trp::FavText(g_favs);
-    ReleaseSRWLockExclusive(&g_favLock);
-    const bool saved = FavWriteFile(FavPath(), text);
-    Log("Training menu: favorite %s %s (%s)", id, on ? "on" : "off", saved ? "saved" : "SAVE FAILED");
-    return saved;
-}
+// Favourites: one list with Boss Match and Boss Rush, in the Bosses tool (common/boss_favs.h)
+bool FavHas(const char* id) { return n3cat::BossFavHas(FavTool(), id); }
 void EnsureListCycle() {
     CatalogEnsure();
     n3cat::BuildListCycle(g_rows, g_listCycle, false, false);
@@ -68,12 +30,8 @@ bool FavChange(int item, int dir) {  // true = this was a list row. Right marks,
     const int row = FavRowOfItem(item);
     if (row < 0 || !dir) return false;
     const Row& r = g_rows[(size_t)row];
-    if (!trp::FavIdOk(r.id)) { snprintf(g_msg, sizeof g_msg, "This row has no id, so it cannot be a favorite."); return true; }
-    const bool on = dir > 0;
     g_confirm = -9;
-    if (FavHas(r.id) == on) { g_msg[0] = 0; return true; }
-    if (!FavSet(r.id, on)) snprintf(g_msg, sizeof g_msg, "Favorite changed for now, but the file could not be saved.");
-    else snprintf(g_msg, sizeof g_msg, on ? "%s is a favorite." : "%s removed from favorites.", r.name);
+    snprintf(g_msg, sizeof g_msg, "%s", n3cat::BossFavSet(FavTool(), r.id, r.name, dir).c_str());
     return true;
 }
 const char* DlcLockForItem(int item) {
@@ -92,23 +50,28 @@ void WarnFooter(char* footer, size_t nf, int row) {
     snprintf(tmp, sizeof tmp, "WARNING: %s %s", g_rows[(size_t)row].warning, footer);
     snprintf(footer, nf, "%s", tmp);
 }
-bool TrainHereOk(int row) { return row >= 0 && (size_t)row < g_rows.size() && g_rows[(size_t)row].missionId && TrainingExport("Nioh3Training_TrainHere"); }
-// user #14333: already in an arena / a Training session (or a stuck no-boss arena): 'Train here' and 'Train in a boss arena' are hidden
-bool InTrainingArena() {
-    using Fn = int (*)();
-    const auto f = (Fn)TrainingExport("Nioh3Training_SessionActive");
-    return LeaveArenaOffered() || (f && (f() & 1)) || InMatch();
-}
+bool TrainHereOk(int row) { return row >= 0 && (size_t)row < g_rows.size() && g_rows[(size_t)row].missionId && TrainingExport("Nioh3Training_TrainHere") && TrPagesSummonState() >= 0; }
+#include "tr_practice_rows.h"  // 'Train in a boss arena' and 'Train here': always listed, dimmed only while a Boss Rush / boss match fight is going
+bool g_showBosses = false;  // a practice pick went through: the next time the menu opens with its boss there, it opens on Active bosses
 // 'Training - Choose an arena' row availability: the Trips tool takes the trip (needs nothing else).
 const char* ArenaWhy(int row) {
     if (row < 0 || (size_t)row >= g_rows.size()) return "boss row unavailable";
     const N3TripsApi* t = Trips();
-    if (!t) return "needs the Trips tool";
-    if (!(t->caps & N3TRIPS_CAP_NATIVE)) return "not on this game version";
+    if (!t) return ArenasWhy();
+    if (trp::ScrollArenaRow(g_rows[(size_t)row])) return N3_SVC_HAS(t, N3TripsApi, scroll_arena_state) ? nullptr : "needs a newer Trips tool";
+    if (const char* why = ArenasWhy()) return why;
     // fight_now refuses a gear-stripping arena itself when its guards fail (an in-place swap still works); a tool too old to ask is refused here
     if (!N3_SVC_HAS(t, N3TripsApi, gear_refusal)) return N3GearGate(t, g_rows[(size_t)row].missionId, g_rows[(size_t)row].world);
     return nullptr;
 }
+
+bool g_arenaEmpty = false;  // the arena list's first switch: the boss waits there / nobody does
+bool ArenaListed(const Row& r) {
+    return g_arenaEmpty ? trp::EmptyArenaRow(r, [](const Row& a) { return NativeEntryGateFind(a.missionId, a.placement) != 0; }) : trp::TrainingArenaRow(r);
+}
+bool ArenaIsEmpty(int row) { return g_arenaEmpty || trp::ScrollArenaRow(g_rows[(size_t)row]); }  // nobody waits there
+void ArenaBossToggle() { g_arenaEmpty = !g_arenaEmpty; g_confirm = -9; g_msg[0] = 0; }
+bool InScrollArena() { const N3TripsApi* t = Trips(); return N3_SVC_HAS(t, N3TripsApi, scroll_arena_state) && t->scroll_arena_state() == N3SCROLL_ARENA_IN; }
 
 // ---- page rows ----
 struct ItemAdd {
@@ -117,22 +80,22 @@ struct ItemAdd {
     int n;
     void operator()(int item) { if (n < cap) out[n++] = item; }
 };
-#include "tr_fight_rules.h"  // G-br (audit #11): the 'Death and loot' page (Training's [Summon] kill rules, moved from Boss Rematch)
+#include "tr_fight_options.h"  // the shared page "Fight options"
 #include "tr_page_defaults.h"  // kItPageDefaults, PageHasDefaults, ResetPageDefaults (tests/tr_page_defaults_test.cpp runs it offline)
 int ItemsBase(int* out, int cap) {
     ItemAdd add{out, cap, 0};
     const int p = g_uiPages.page;
-    if (p == uPracticeHub) {  // user #13223 / #13293: Train here / arena / Active bosses / hub rows / Summon a boss here / Boss Matches
-        if (LeaveArenaOffered()) add(kItLeaveArena);
-        const bool inArena = InTrainingArena();  // user #14333 / #14336 item 8: no 'Train here' / 'Train in a boss arena' while already in one
-        if (!inArena && TrainingExport("Nioh3Training_TrainHere")) add(kItTrainHereOpen);
-        if (!inArena) add(kItArenas);
-        if (PracticeToolsAvailable()) add(kItRootTools);  // Active bosses
-        PstAddHubRows(add);  // Freeze / Step / Reset fight
-        add(kItDojoOpen);  // Dojo practice
-        if (FrAvailable()) add(kItFightRules);  // G-br: Death and loot rules
+    if (p == uPracticeHub) {  // pick the arena or the boss, then what is running, the way out of it, then the options
+        PracticeRowsAdd(add);
         if (TrainingExport("Nioh3Training_SummonSlot")) add(kItBossSumm);
         if (TrainingExport("Nioh3Training_SummonSlotChr")) add(kItEnemyOpen);
+        if (PracticeToolsAvailable()) add(kItRootTools);  // Active bosses
+        PstAddHubRows(add);  // Freeze / Step / Reset fight
+        if (InScrollArena() || n3cat::CanReturn(ReturnInfo())) add(kItReturnHome);
+        if (LeaveArenaOffered()) add(kItLeaveArena);
+        RhythmAddRows(add);  // Boss rhythm (Beta) and its difficulty
+        add(kItDojoOpen);  // Dojo practice
+        add(fightopt::kItOpen);  // Fight options
         add(kItBack);
         return add.n;
     }
@@ -141,7 +104,6 @@ int ItemsBase(int* out, int cap) {
         if (TrainingExport("Nioh3Training_BifSet")) add(kItBif);  // human 2026-12-15
         if (TrainingExport("Nioh3Training_KptSet")) add(kItKp);  // human 2026-12-15 Ki Pulse timing
         if (TrainingExport("Nioh3Training_SopStep")) add(kItSop);  // human 2026-12-17 Stone of Penance +value
-        if (PstAvailable() && PstGet(PS_BOSS_NUMBERS) >= 0) add(kItPstBossNumbers);  // human 2026-12-18
         SubAddOpenRow(add, kSubPlayerStats);  // user #22389
         add(kItBack);
         return add.n;
@@ -149,11 +111,12 @@ int ItemsBase(int* out, int cap) {
     if (SubAddPage(add)) { add(kItBack); return add.n; }  // TASK #137249
     if (p == uDojo) { DojoAddPage(add); add(kItBack); return add.n; }
     if (p == uEnemies) { EnemyAddPage(add); add(kItBack); return add.n; }
-    if (p == uFightRules) { FrAddPage(add); add(kItBack); return add.n; }  // G-br
+    if (p == uFight) { fightopt::Rows(FoSet(), add); add(kItBack); return add.n; }
     if (p == uBossVitals) { BvAddPage(add); SubAddOpenRow(add, kSubBossKi); add(kItBack); return add.n; }  // user #14320
     if (p == uTrainHere) {  // user #13223: every boss with a mission id; human #95418: one A-Z run, favorites first
         EnsureListCycle();
         add(kItListFilter);  // #79069
+        if (g_rows.empty()) { add(kItNoBossList); add(kItNoBossListFix); }
         for (int item : trp::ListItems(g_rows, g_listCycle, g_trainStop, kItTrainHere, trp::TrainHereRow, RowFav)) add(item);
         add(kItBack);
         return add.n;
@@ -161,9 +124,22 @@ int ItemsBase(int* out, int cap) {
     if (p == uTraining) {  // user #13197: arena rows only (details in the footer)
         EnsureListCycle();
         if (!g_rows.empty()) {
+            add(kItArenaBoss);
             add(kItListFilter);  // #79069
-            for (int item : trp::ListItems(g_rows, g_listCycle, g_trainStop, kItTeleport, trp::TrainingArenaRow, RowFav)) add(item);
-        }
+            for (int item : trp::ListItems(g_rows, g_listCycle, g_trainStop, kItTeleport, ArenaListed, RowFav)) add(item);
+        } else { add(kItNoBossList); add(kItNoBossListFix); }
+        add(kItBack);
+        return add.n;
+    }
+    if (p == uReturn) {  // the Return object of a Training arena / session
+        using Fn = int (*)();
+        const auto live = (Fn)TrainingExport("Nioh3Training_SessionActive");
+        if (live && (live() & 1)) add(kItAgain);
+        add(kItReturnHome);
+        if (LeaveArenaOffered()) add(kItLeaveArena);
+        PracticeRowsAdd(add);
+        if (PracticeToolsAvailable()) add(kItRootTools);
+        if (TrainingExport("Nioh3Training_SummonSlot")) add(kItBossSumm);
         add(kItBack);
         return add.n;
     }
@@ -171,8 +147,9 @@ int ItemsBase(int* out, int cap) {
         for (int s = 0; s < SlotCountUi(); ++s) if (SlotChr(s)) add(kItBossOpenBase + s);
         if (TrainingExport("Nioh3Training_SummonSlot") && FreeSlot() >= 0) add(kItSumAnother);
         if (TrainingExport("Nioh3Training_StanceTimer") && SpawnedCount()) add(kItStanceTimer);
-        if (TrainingExport("Nioh3Training_DespawnAll") && SpawnedCount()) add(kItDespawnAll);  // #14336 item 6
         if (TrainingExport("Nioh3Training_ReturnHome")) add(kItReturnHome);
+        if (TrainingExport("Nioh3Training_DespawnAll") && SpawnedCount()) add(kItDespawnAll);  // #14336 item 6; last, as "Remove this boss" on a boss's page
+        add(kItMoveKey);
         add(kItBack);
         return add.n;
     }
@@ -187,6 +164,7 @@ int ItemsBase(int* out, int cap) {
         if (TrainingExport("Nioh3Training_ResetSlotPos")) add(kItBossReset);
         if (BvAvailable()) add(kItBvOpenBase + g_bossSlot);
         if (TrainingExport("Nioh3Training_SetMoveAllowed")) {
+            if (MstChoice(chr)) add(kItMoveState);
             for (int c : kMcOrder) if (MoveCatCount(chr, c)) add(kItMoveCatBase - c);  // user #22349
             if (SeqCount(chr)) add(kItMoveCatBase - kMcSeq);  // user #14317
         }
@@ -214,14 +192,14 @@ int ItemsBase(int* out, int cap) {
         const uint32_t chr = MoveBoss();
         if (g_uiMoveChr != chr) { g_uiMoveChr = chr; g_sel = 0; g_msg[0] = 0; }
         if (g_moveCat == kMcSeq) {  // user #14317
-            for (int i = 0; i < N3_MOVE_COUNT; ++i) if (kN3Moves[i].chr == chr && SeqHead(chr, kN3Moves[i].id)) add(kItSeqBase + i);
+            for (int i = 0; i < N3_MOVE_COUNT; ++i) if (kN3Moves[i].chr == chr && SeqHead(chr, kN3Moves[i].id) && MstPass(kN3Moves[i])) add(kItSeqBase + i);
             add(kItBack);
             return add.n;
         }
         for (int pass = 0; pass < 2; ++pass)  // live-logged Ki-break ids first on the Ki break page, then catalogue order
             for (int i = 0; i < N3_MOVE_COUNT; ++i) {
                 const N3Move& m = kN3Moves[i];
-                if (m.chr != chr || N3MoveCat(&m) != g_moveCat || N3MoveProtected(m.id)) continue;
+                if (m.chr != chr || N3MoveCat(&m) != g_moveCat || N3MoveProtected(m.id) || !MstPass(m)) continue;
                 if ((N3KiNote(m.chr, m.id) ? 0 : 1) != pass) continue;
                 add(kItMoveBase + i);
             }
@@ -275,11 +253,13 @@ bool UiActBossOpen(int item) {  // user #14309: Boss X page
     return false;
 }
 bool UiActRootOpen(int item) {  // user #13164 / #13197 / #13223
+    if (IsPracticeRow(item) && PracticeRefused()) return false;
+    if ((item == kItTrainHereOpen || item == kItBossSumm) && SummonRefused()) return false;
     g_uiPages.Enter(item == kItBossSumm ? uSummon : item == kItArenas ? uTraining : item == kItTrainHereOpen ? uTrainHere : uTools, g_sel);
     g_sel = 0; g_confirm = -9; g_msg[0] = 0;
     if (item == kItArenas || item == kItTrainHereOpen) {
         CatalogEnsure();
-        if (g_rows.empty()) snprintf(g_msg, sizeof g_msg, "The boss list needs the Bosses tool (Mods\\Tools\\Bosses).");
+        if (g_rows.empty()) snprintf(g_msg, sizeof g_msg, "%s", n3cat::kNoListHelp);
     }
     // ally #89: Boss A is the Training session boss (arena boss): a new summon goes to the free slot B instead of replacing it
     if (item == kItBossSumm && SlotChr(0) && !SlotChr(1)) g_sumSlot = 1;
@@ -288,16 +268,27 @@ bool UiActRootOpen(int item) {  // user #13164 / #13197 / #13223
 // 'Training - Choose a boss': start a Training session with that boss right here (no Picture Scroll rows: trp::TrainHereRow).
 bool UiActTrainHere(int item) {
     const int row = item - kItTrainHere;
-    if (row < 0 || (size_t)row >= g_rows.size()) return false;
+    if (row < 0 || (size_t)row >= g_rows.size() || PracticeRefused() || SummonRefused()) return false;
     if (const char* dlc = DlcLockForRow(row)) { snprintf(g_msg, sizeof g_msg, "%s", dlc); return false; }
     if (!g_rows[(size_t)row].missionId || g_rows[(size_t)row].route == n3cat::kE) { snprintf(g_msg, sizeof g_msg, "A Picture Scroll has no Training arena."); return false; }
+    if (PickWaits(UiActTrainHere, item, g_rows[(size_t)row].name)) return true;
     using Fn = int (*)(uint32_t);
     const auto f = (Fn)TrainingExport("Nioh3Training_TrainHere");
     const int rc = f ? f(g_rows[(size_t)row].missionId) : 0;
     Log("Training menu: 'Training here' %s -> %d", g_rows[(size_t)row].id, rc);
     if (!rc) { snprintf(g_msg, sizeof g_msg, "Busy (a summon or load is running): try again in a moment."); return false; }
+    g_showBosses = true;
     ToastF(cGreen, 5000, "Training: %s, right here (boss stands still, retry in place)...", g_rows[(size_t)row].name);
     return true;
+}
+// An empty Picture Scroll arena: the Trips tool runs the whole trip (no waves; the game saves before it and after it, not in it). true = on the way.
+bool ScrollArenaGo(const N3TripsApi* t, const Row& r, const std::string& name) {
+    const n3cat::WaveNudge n = n3cat::WaveNudgeAt(n3cat::WaveWakeStep(r));  // the record's place -> the middle of the arena
+    N3ScrollArenaReq req{};
+    req.size = sizeof req; req.mission = r.storyMission; req.record = r.emakiIndex; req.name = name.c_str();
+    req.offset[0] = n.dx; req.offset[1] = n.dy; req.offset[2] = n.dz;
+    snprintf(req.owner, sizeof req.owner, "Training");
+    return t->scroll_arena(&req) != 0;
 }
 // 'Training - Choose an arena': the boss's arena by the Trips tool, as a Training session (SetPracticeNext(1)). No arena route: Train here.
 bool ActArena(int item) {
@@ -305,12 +296,15 @@ bool ActArena(int item) {
     const int row = item - kItTeleport;
     if (row < 0 || (size_t)row >= g_rows.size()) return false;
     const Row& r = g_rows[(size_t)row];
+    if (PracticeRefused()) { g_confirm = -9; return false; }
     if (const char* dlc = DlcLockForRow(row)) { snprintf(g_msg, sizeof g_msg, "%s", dlc); g_confirm = -9; return false; }
     const char* unavailable = ArenaWhy(row);
-    if (unavailable && TrainHereOk(row)) {  // arena route unavailable: Train here instead (confirm first)
+    const bool scroll = trp::ScrollArenaRow(r), empty = ArenaIsEmpty(row);
+    const std::string name = trp::ArenaName(r);
+    if (unavailable && !empty && TrainHereOk(row)) {  // arena route unavailable: Train here instead (confirm first)
         if (g_confirm != item || !confirmedTrain) {
             g_confirm = item; confirmedTrain = true;
-            snprintf(g_msg, sizeof g_msg, "Arena route unavailable. Train against %s here? A confirm / B back.", r.name);
+            snprintf(g_msg, sizeof g_msg, "Arena route: %s. Train against %s here? A confirm / B back.", unavailable, r.name);
             return false;
         }
         g_confirm = -9;
@@ -322,23 +316,26 @@ bool ActArena(int item) {
     if (!t->can_start(0, why, (int)sizeof why)) { snprintf(g_msg, sizeof g_msg, "Not now: %s.", why[0] ? why : "a trip cannot start now"); return false; }
     if (g_confirm != item || confirmedTrain) {
         g_confirm = item; confirmedTrain = false;
-        snprintf(g_msg, sizeof g_msg, "Train in %s's arena? A confirm / B back. Solo only.", r.name);
+        if (scroll) snprintf(g_msg, sizeof g_msg, "Go to %s? No one is there. Items, XP and Amrita gained or lost there stay. A confirm / B back. Solo only.", name.c_str());
+        else snprintf(g_msg, sizeof g_msg, empty ? "Go to %s's arena without the boss? A confirm / B back. Solo only." : "Go to %s's arena? The boss stands still there. A confirm / B back. Solo only.", r.name);
         if (r.warning[0]) { const size_t used = strlen(g_msg); snprintf(g_msg + used, sizeof g_msg - used, " WARNING: %s", r.warning); }  // human #94922
         return false;
     }
     g_confirm = -9;
-    SetPracticeNext(1);
+    if (!empty) SetPracticeNext(1);
     N3TripLabel label{};
     label.size = sizeof label; label.version = N3TRIPLABEL_VERSION; label.mode = N3TRIP_TRAINING;
-    label.bossMission = r.missionId; label.arenaMission = r.missionId;
-    snprintf(label.boss, sizeof label.boss, "%s", r.name);
+    label.bossMission = empty ? 0 : r.missionId; label.arenaMission = r.missionId;
+    if (!empty) snprintf(label.boss, sizeof label.boss, "%s", r.name);
     snprintf(label.arena, sizeof label.arena, "%s", r.name);
-    if (t->label) t->label(&label);
+    if (t->label && !scroll) t->label(&label);
     N3TripReq req{};
-    req.size = sizeof req; req.mode = N3TRIP_TRAINING; req.boss_mission = r.missionId; req.start_point = r.fightStart;
+    req.size = sizeof req; req.mode = N3TRIP_TRAINING; req.start_point = r.fightStart;
+    (empty ? req.arena_mission : req.boss_mission) = r.missionId;
+    if (empty) req.flags = N3TRIP_F_ARENA_ONLY;  // the mission's own load and the arena's spot; its boss waits for a gate nobody asks for
     snprintf(req.owner, sizeof req.owner, "Training");
-    const int rc = t->fight_now(&req);
-    Log("Training menu: train in arena %s (mission 0x%X, start %u) -> %d", r.id, r.missionId, r.fightStart, rc);
+    const int rc = scroll ? ScrollArenaGo(t, r, name) : t->fight_now(&req);
+    Log("Training menu: train in arena %s%s (mission 0x%X, start %u) -> %d", r.id, empty ? ", no boss" : "", scroll ? r.storyMission : r.missionId, r.fightStart, rc);
     if (!rc) {
         SetPracticeNext(0);
         char last[160] = "";
@@ -346,7 +343,10 @@ bool ActArena(int item) {
         snprintf(g_msg, sizeof g_msg, "Not now: %s.", last[0] ? last : "the trip was refused");
         return false;
     }
-    ToastF(cWhite, 6000, "Training: into the arena with %s...", r.name);
+    TrPagesEndStuck();
+    g_showBosses = !empty;
+    if (empty) ToastF(cWhite, 6000, "Training: to the empty arena (%s)...", name.c_str());
+    else ToastF(cWhite, 6000, "Training: into the arena with %s...", r.name);
     return true;
 }
 bool UiActDespawnAll() {
@@ -360,8 +360,10 @@ bool UiActDespawnAll() {
 bool UiActSummonSlot(int item) {  // the old A / B summon rows (kept for their ids)
     const int slot = item >= kItSummonB ? 1 : 0;
     const int row = item - (slot ? kItSummonB : kItSummonA);
+    if (SummonRefused()) return false;
     if (row < 0 || (size_t)row >= g_rows.size() || !g_rows[(size_t)row].missionId) { snprintf(g_msg, sizeof g_msg, "No boss mission id for this row: cannot summon it."); return false; }
     if (const char* dlc = DlcLockForRow(row)) { snprintf(g_msg, sizeof g_msg, "%s", dlc); return false; }
+    if (PickWaits(UiActSummonSlot, item, g_rows[(size_t)row].name)) return true;
     using Fn = int (*)(int, uint32_t);
     const auto f = (Fn)TrainingExport("Nioh3Training_SummonSlot");
     const int rc = f ? f(slot, g_rows[(size_t)row].missionId) : 0;
@@ -390,16 +392,24 @@ bool UiActReturnHome() {  // the way out of a running swap / arena session
     const int rc = ret ? ret() : 0;
     Log("Training menu: 'Return to where I was' -> %d (info %d)", rc, ReturnInfo());
     if (rc == -1) { snprintf(g_msg, sizeof g_msg, "Already returning..."); return false; }
-    if (rc == 0) { snprintf(g_msg, sizeof g_msg, "Nothing to return from: no Fight now arena swap since the game started (or you are already back)."); return false; }
+    if (rc == 0) { snprintf(g_msg, sizeof g_msg, "%s", n3cat::kReturnNothing); return false; }
     ToastF(cWhite, 5000, rc == 1 ? "Training: back to where you were..." : "Training: arena session ended (no stored spot to return to).");
     return true;
 }
+bool UiActAgain() {
+    const int rc = TrPagesGateAgain();
+    Log("Training menu: 'Fight again' -> %d", rc);
+    if (!rc) { snprintf(g_msg, sizeof g_msg, "No Training round to restart."); return false; }
+    ToastF(cGreen, 4000, "Training: fight again...");
+    return true;
+}
 bool PgAct(int item) {
-    if (item == kItClose) return true;
     if (item == kItPageDefaults) { g_confirm = -9; ResetPageDefaults(); return false; }
     if (IsMoveItem(item)) { MoveToggle(item, 0); return false; }
     if (IsSeqItem(item)) { SeqToggle(item, 0); return false; }  // user #14317
     if (IsBossOpenItem(item)) return UiActBossOpen(item);
+    if (item == kItMoveState) { MstStep(MoveBoss(), 1); return false; }
+    if (item == kItMoveKey) { MoveKeyToggle(0); return false; }
     if (item == kItBossStance) { BossStanceSet(0); return false; }
     if (item == kItBossAggro) { BossAggroSet(0); return false; }
     if (item == kItBossGap) { BossGapStep(0); return false; }
@@ -416,9 +426,9 @@ bool PgAct(int item) {
     if (BvAct(item)) return false;  // user #14320
     if (SubOpenChange(item, 0)) return false;  // TASK #137249: opens the page
     if (PstChange(item, 0)) return false;  // user #22389
-    if (item == kItFightRules) { g_uiPages.Enter(uFightRules, g_sel); g_sel = 0; g_confirm = -9; g_msg[0] = 0; return false; }  // G-br
-    if (FrChange(item, 0)) return false;  // G-br
+    if (FoChange(item, 0)) return false;
     if (DojoChange(item, 0)) return false;
+    if (RhythmChange(item, 0)) return false;
     if (IsEnemyItem(item)) return EnemyChange(item, 0);
     if (item == kItRootTools || item == kItTrainHereOpen || item == kItArenas || item == kItBossSumm) return UiActRootOpen(item);
     if (item >= kItTrainHere && item < kItTrainHereEnd) return UiActTrainHere(item);  // user #13223
@@ -429,7 +439,9 @@ bool PgAct(int item) {
     if (IsMoveCatItem(item)) return UiActMoveCatOpen(item);  // user #14291
     if (item == kItLeaveArena) return UiActLeaveArena();
     if (item == kItReturnHome) return UiActReturnHome();
+    if (item == kItAgain) return UiActAgain();
     if (item == kItBack) return UiBack();
+    if (item == kItArenaBoss) { ArenaBossToggle(); return false; }
     if (item == kItListFilter) { CycleListFilter(0); return false; }
     if (item >= kItTeleport && item < kItTeleport + kMaxRows) return ActArena(item);
     return false;
@@ -440,18 +452,21 @@ void PgChange(int item, int dir) {
     static n3cat::FavHoldGuard favHold;  // #89941: a held Left must not walk down the Favorites list removing each row
     const uint64_t now = GetTickCount64();
     if (dir && favHold.Swallow(now, item)) return;
+    if (item == kItArenaBoss) { if (dir) ArenaBossToggle(); return; }
     if (item == kItListFilter) { CycleListFilter(dir); return; }
     if (item == kItPageDefaults) return;  // action: A only
     if (FavChange(item, dir)) {
         int* items;
         const int count = pk::detail::Items(items);
         g_sel = n3cat::KeepVisibleSel(items, count, g_sel, item);  // follow the same row after promotion / demotion
-        if (g_sel < 0 || g_sel >= count || items[g_sel] != item)  // the row left this list: guard the row the cursor landed on
-            favHold.Lock(now, count > 0 ? items[g_sel < 0 ? 0 : (g_sel >= count ? count - 1 : g_sel)] : 0);
+        if (g_sel >= count || items[g_sel] != item)  // the row left this list: guard the row the cursor landed on
+            favHold.Lock(now, count > 0 ? items[g_sel >= count ? count - 1 : g_sel] : 0);
         return;
     }
     if (IsMoveItem(item)) { MoveToggle(item, dir); return; }
     if (IsSeqItem(item)) { SeqToggle(item, dir); return; }  // user #14317
+    if (item == kItMoveState) { if (dir) MstStep(MoveBoss(), dir); return; }
+    if (item == kItMoveKey) { if (dir) MoveKeyToggle(dir); return; }
     if (item == kItBossStance) { BossStanceSet(dir); return; }  // user #14309: per boss
     if (item == kItBossAggro) { BossAggroSet(dir); return; }
     if (item == kItBossGap) { BossGapStep(dir); return; }
@@ -468,53 +483,75 @@ void PgChange(int item, int dir) {
     if (BvChange(item, dir)) return;  // user #14320
     if (SubOpenChange(item, dir)) return;  // TASK #137249
     if (PstChange(item, dir)) return;  // user #22389
-    if (FrChange(item, dir)) return;  // G-br
+    if (FoChange(item, dir)) return;
     if (DojoChange(item, dir)) return;
     if (IsEnemyItem(item)) { EnemyChange(item, dir); return; }
     if (item == kItSumPassive) { SumPassiveStep(dir); return; }
 }
 
 // ---- titles, section headers ----
+// About 21 letters fit on the title line of the menu: the page only, the menu already shows "Boss Practice" beside it. Boss names go to the line below.
 const char* PageTitle(const char* movesTitle) {  // user #13279/#13293/#13296: plain page titles
     const int p = g_uiPages.page;
     if (const char* st = SubPageTitle(p)) return st;  // TASK #137249
-    if (p == uDojo) return "Training - Dojo practice";
-    if (p == uEnemies) return "Training - Add an enemy";
-    if (p == uFightRules) return "Training - Death and loot";  // G-br
-    return p == uTraining ? "Training - Choose an arena" : p == uPracticeHub ? "Training" : p == uTrainHere ? "Training - Choose a boss"
-         : p == uSummon ? "Training - Add a boss" : p == uTools ? "Training - Active bosses" : p == uBoss ? movesTitle
-         : p == uPlayer ? "Player settings" : p == uBossVitals ? BvTitle() : p == uMoveCat ? movesTitle : "Training";
+    if (p == uDojo) return "Dojo practice";
+    if (p == uEnemies) return "Add an enemy";
+    if (p == uFight) return fightopt::kTitle;
+    return p == uTraining ? "Choose an arena" : p == uPracticeHub ? "Boss Practice" : p == uTrainHere ? "Choose a boss"
+         : p == uSummon ? "Add a boss" : p == uReturn ? "Return" : p == uTools ? "Active bosses" : p == uBoss ? movesTitle
+         : p == uPlayer ? "Player settings" : p == uBossVitals ? BvTitle() : p == uMoveCat ? movesTitle : "Boss Practice";
+}
+const char* PracticeStatus(int p) {  // the first line of the pages that bring a boss: "ready" only when they can
+    static char b[112];
+    const bool here = p == uPracticeHub || p == uTrainHere || p == uSummon || p == uEnemies;
+    if (!here && p != uTraining) return "ready";
+    if (g_pick.until) { const uint64_t t = GetTickCount64(); snprintf(b, sizeof b, "%.40s starts as soon as it's loaded (%d s)", g_pick.name, g_pick.until > t ? (int)((g_pick.until - t + 999) / 1000) : 0); return b; }
+    const char *summon = here ? SummonWhy() : nullptr, *arena = p == uTraining || p == uPracticeHub ? ArenasWhy() : nullptr;
+    if (p != uPracticeHub || !summon || !arena || !strcmp(summon, arena)) {
+        if (p == uPracticeHub && !summon != !arena) { snprintf(b, sizeof b, summon ? "summoning: %s" : "arenas: %s", summon ? summon : arena); return b; }
+        if (summon || arena) return summon ? summon : arena;
+        return g_rows.empty() && p != uEnemies ? "needs the Bosses tool" : "ready";
+    }
+    snprintf(b, sizeof b, "summoning: %s, arenas: %s", summon, arena);
+    return b;
 }
 void PgTitle(char* buf, size_t n) {
-    static char movesTitle[128];
-    snprintf(movesTitle, sizeof movesTitle, "Boss moves (start Training or a Boss Match)");
+    static char movesTitle[64], status[112];
+    snprintf(movesTitle, sizeof movesTitle, "Boss moves");
+    snprintf(status, sizeof status, "%s", g_uiPages.page == uMoveCat || g_uiPages.page == uBoss ? "start a fight first" : PracticeStatus(g_uiPages.page));
+    if (g_uiPages.page == uBossVitals) BvStatus(status, sizeof status);
     if (g_uiPages.page == uMoveCat || g_uiPages.page == uBoss) {
         const uint32_t chr = MoveBoss();
         char who[16] = "Boss moves";
         if (g_bossSlot >= 0) snprintf(who, sizeof who, "Boss %c", 'A' + g_bossSlot);
-        if (chr) snprintf(movesTitle, sizeof movesTitle, "%s - %.40s%s", who, SlotBossName(chr), g_uiPages.page == uBoss ? "" : " (no moves recorded yet)");
-        else if (g_bossSlot >= 0) snprintf(movesTitle, sizeof movesTitle, "%s - gone", who);
+        if (chr && g_uiPages.page == uBoss) { snprintf(movesTitle, sizeof movesTitle, "%.40s", SlotBossName(chr)); snprintf(status, sizeof status, "%s", who); }
+        else if (chr) snprintf(status, sizeof status, "%s - %.40s - no moves recorded yet", who, SlotBossName(chr));
+        else if (g_bossSlot >= 0) { snprintf(movesTitle, sizeof movesTitle, "%s", who); snprintf(status, sizeof status, "gone"); }
         for (int i = 0; g_uiPages.page != uBoss && i < N3_MOVE_COUNT; ++i)
-            if (kN3Moves[i].chr == chr) {  // user #14291: 'Boss A - Minamoto no Yoritomo - Attacks (24)'
-                snprintf(movesTitle, sizeof movesTitle, "%s - %.40s - %s (%d)", who, kN3Moves[i].boss, CatName(g_moveCat), g_moveCat == kMcSeq ? SeqCount(chr) : MoveCatCount(chr, g_moveCat));
+            if (kN3Moves[i].chr == chr) {  // user #14291: 'Attacks: 24', below it 'Boss A - Minamoto no Yoritomo'
+                snprintf(movesTitle, sizeof movesTitle, "%s: %d", CatName(g_moveCat), g_moveCat == kMcSeq ? SeqCount(chr) : MoveCatCount(chr, g_moveCat));
+                snprintf(status, sizeof status, "%s - %.40s%s%s", who, kN3Moves[i].boss, g_mstState == MST_ALL ? "" : " - ", g_mstState == MST_ALL ? "" : MstStateName(g_mstState));
                 break;
             }
     }
-    trp::TitleLine(buf, n, PageTitle(movesTitle), TR_PAGES_VERSION, "ready");
+    trp::TitleLine(buf, n, PageTitle(movesTitle), TR_PAGES_VERSION, status);
 }
 const char* PgGroup(int item) {  // section header above an item (nullptr = none)
     if (item == kItPageDefaults) return "Page defaults";
     const int p = g_uiPages.page;
-    if (item == kItBack || item == kItClose) return nullptr;
-    if (p == uBossVitals) return IsSubOpenItem(item) ? "Boss settings (see each setting for mode)" : BvGroup(item);  // user #14320 / #22389
+    if (item == kItBack) return nullptr;
+    if (p == uBossVitals) return IsSubOpenItem(item) ? "All bosses" : BvGroup(item);  // user #14320 / #22389
     if (p == uPlayer) return item == kItCantDie ? "Health" : item == kItBif || item == kItKp || item == kItSop ? "Player Training Tools" : IsSubOpenItem(item) ? "Settings pages (A: open)" : nullptr;
     if (IsSubPage(p)) return SubPageGroup(p, item);
+    if (p == uFight) return fightopt::Group(FoSet(), item);
     if (p == uDojo) return DojoGroup(item);
+    if (p == uPracticeHub) return IsPracticeRow(item) || item == kItBossSumm || item == kItEnemyOpen ? "Pick a boss" : item == kItReturnHome || item == kItLeaveArena ? n3cat::kLeaveGroup
+                                : IsRhythmRow(item) || item == kItDojoOpen || item == fightopt::kItOpen ? "Options" : "This fight";
     if (p == uEnemies) return EnemyGroup(item);
-    if (p == uTools) return IsBossOpenItem(item) ? "Active bosses (Training / Boss Matches)" : item == kItSumAnother ? "Add a boss" : item == kItStanceTimer || item == kItDespawnAll ? "All bosses" : item == kItReturnHome ? "Leave" : nullptr;
+    if (p == uTools) return IsBossOpenItem(item) ? "Active bosses" : item == kItSumAnother ? "Add a boss" : item == kItStanceTimer ? "All bosses" : item == kItDespawnAll ? "Remove" : item == kItMoveKey ? "Options" : item == kItReturnHome ? n3cat::kLeaveGroup : nullptr;
     if (p == uBoss) return item == kItBossStance || item == kItBossAggro || item == kItBossLast || item == kItRepFlow || item == kItBossGap || item == kItBossReset ? "This boss" : IsBvOpenItem(item) ? "Health and Ki"
-                         : IsMoveCatItem(item) ? "Moves by type and hit count" : item == kItBossRemove ? "Remove" : nullptr;
-    if (p == uSummon) return item >= kItSummonA && item < kItSummonRosterEnd ? "Add a boss (Training / Boss Matches)" : nullptr;
+                         : item == kItMoveState || IsMoveCatItem(item) ? "His moves, by type and hit count" : item == kItBossRemove ? "Remove" : nullptr;
+    if (p == uSummon) return item >= kItSummonA && item < kItSummonRosterEnd ? "Add a boss" : nullptr;
     if (p == uMoveCat) return IsSeqItem(item) ? "Move chains (A: repeat on/off)" : IsMoveItem(item) ? "A: repeat | Left: block move | Right: allow move" : nullptr;
     return nullptr;
 }
@@ -525,68 +562,70 @@ void PgRow(UiAdd& add, const int* it, int i, bool sel, const char* mk) {
     char t[sizeof(N3PageRow::text)]; uint32_t c = cGray;
     if (BvRowText(item, sel, mk, t, sizeof t, &c) || SubOpenRowText(item, sel, mk, t, sizeof t, &c) || PstRowText(item, sel, mk, t, sizeof t, &c)) { add(c, sel, "%s", t); return; }
     if (DojoRowText(item, sel, mk, t, sizeof t, &c) || EnemyRowText(item, sel, mk, t, sizeof t, &c)) { add(c, sel, "%s", t); return; }
-    if (FrRowText(item, sel, mk, t, sizeof t, &c)) { add(c, sel, "%s", t); return; }  // G-br
+    if (RhythmRowText(item, sel, mk, t, sizeof t, &c) || FoRowText(item, sel, mk, t, sizeof t, &c)) { add(c, sel, "%s", t); return; }
     if (item == kItPageDefaults) { add(sel ? cWhite : cGray, sel, "%s Reset to defaults   A: reset this page", mk); return; }
+    if (item == kItMoveState) { add(sel ? cWhite : g_mstState == MST_ALL ? cGray : cYellow, sel, "%s Moves of: %s   A / Left / Right", mk, MstStateName(g_mstState)); return; }
+    if (item == kItMoveKey) { const int on = TrPagesMovesKey(-1); add(sel ? cWhite : on ? cGreen : cGray, sel, "%s Shift + M opens a boss's moves: %s   A / Left / Right", mk, on ? "ON" : "OFF"); return; }
     if (UiFillRowBoss(add, it, i, sel, mk)) return;
     if (UiFillRowNavTools(add, it, i, sel, mk)) return;
     if (item == kItReturnHome) {
+        if (InScrollArena()) { add(sel ? cWhite : cGreen, sel, "%s %s   <- leaves the Picture Scroll arena", mk, n3cat::kReturnRow); return; }
         const int f = ReturnInfo();
-        const bool can = f > 0 && (f & (1 | 8)) != 0;
-        const char* tail = f < 0 ? "" : (f & 16) ? "   returning..." : !(f & 1) && !(f & 8) ? "   (nothing to return from)" : (f & 2) ? "   <- boss defeated: A takes you back"
-                         : (f & 8) ? "   (cancels the arena switch)" : (f & 4) ? "   <- no boss here: A takes you back" : "";
-        add(sel ? cWhite : (f > 0 && (f & (2 | 4)) && (f & 1)) ? cGreen : can ? cGray : cDim, sel, "%s Return to where I was%s", mk, tail);
-    } else if (item == kItDespawnAll) {  // #14336 item 6: the bosses actually spawned
+        add(sel ? cWhite : n3cat::ReturnReady(f) ? cGreen : n3cat::CanReturn(f) ? cGray : cDim, sel, "%s %s%s", mk, n3cat::kReturnRow, n3cat::ReturnTail(f));
+    } else if (item == kItAgain) add(sel ? cWhite : cGreen, sel, "%s Fight again   A: restart the round here", mk);
+    else if (item == kItDespawnAll) {  // #14336 item 6: the bosses actually spawned
         char list[80] = ""; size_t o = 0;
         for (int sl = 0; sl < SlotCountUi() && o < sizeof list; ++sl) if (SlotChr(sl)) o += (size_t)snprintf(list + o, sizeof list - o, "%s%c: %.24s", o ? ", " : "", 'A' + sl, SlotBossName(SlotChr(sl)));
         add(sel ? cWhite : cGray, sel, "%s Remove all summoned bosses (%s)", mk, list);
     } else if (item >= kItSummonRoster && item < kItSummonRosterEnd) {
         char nm[64]; RosterEntry(item - kItSummonRoster, nm, sizeof nm);
-        if (DlcLockRoster(item - kItSummonRoster)) add(sel ? cWhite : cDim, sel, "%s X %s", mk, n3cat::DlcLockRowName());
+        if (const char* dl = DlcLockRoster(item - kItSummonRoster)) add(sel ? cWhite : cDim, sel, "%s X %s", mk, n3cat::DlcLockRowName(dl, nm));
         else add(sel ? cWhite : cGreen, sel, "%s %s", mk, nm);
     } else if (item >= kItSummonA && item < kItSummonEnd) {
         const int slot = item >= kItSummonB ? 1 : 0;
         const int row = item - (slot ? kItSummonB : kItSummonA);
         if (g_uiPages.page == uSummon && row >= 0 && (size_t)row < g_rows.size()) {
-            if (DlcLockForRow(row)) add(sel ? cWhite : cDim, sel, "%s X %s", mk, n3cat::DlcLockRowName());
+            if (const char* dl = DlcLockForRow(row)) add(sel ? cWhite : cDim, sel, "%s X %s", mk, n3cat::DlcLockRowName(dl, g_rows[(size_t)row].name));
             else add(sel ? cWhite : cGreen, sel, "%s %s", mk, g_rows[(size_t)row].name);
         } else add(sel ? cWhite : cGreen, sel, "%s   Summon as Boss %c (now: %s)", mk, 'A' + slot, SlotBossName(SlotChr(slot)));
-    } else if (item == kItLeaveArena) add(sel ? cWhite : cGreen, sel, "%s End stuck arena session", mk);
-    else if (item == kItTrainHereOpen) add(sel ? cWhite : cGray, sel, "%s Train here   A: open", mk);
-    else if (item == kItArenas) add(sel ? cWhite : cGray, sel, "%s Train in a boss arena   A: open", mk);
-    else if (item == kItBossSumm) add(sel ? cWhite : cGray, sel, "%s Summon a boss here   A: open", mk);
+    } else if (item == kItLeaveArena) add(sel ? cWhite : cGreen, sel, "%s %s", mk, n3cat::kLeaveArenaRow);
+    else if (PracticeRowText(item, sel, mk, t, sizeof t, &c)) add(c, sel, "%s", t);
+    else if (item == kItBossSumm) { const char* why = SummonWhy(); if (why) add(sel ? cWhite : cDim, sel, "%s Summon a boss here   (%s)", mk, why); else add(sel ? cWhite : cGray, sel, "%s Summon a boss here   A: open", mk); }
     else if (item == kItRootTools) { const int nb = SpawnedCount(); add(sel ? cWhite : nb ? cGreen : cGray, sel, "%s Active bosses (%d boss%s)   A: open", mk, nb, nb == 1 ? "" : "es"); }
     else if (item >= kItTrainHere && item < kItTrainHereEnd) {
         const int row = item - kItTrainHere;
         const Row& r = g_rows[(size_t)row];
-        if (DlcLockForRow(row)) add(sel ? cWhite : cDim, sel, "%s X %s", mk, n3cat::DlcLockRowName());
+        if (const char* dl = DlcLockForRow(row)) add(sel ? cWhite : cDim, sel, "%s X %s", mk, n3cat::DlcLockRowName(dl, g_rows[(size_t)row].name));
         else add(sel ? cWhite : r.warning[0] ? cOrange : TrainHereOk(row) ? cGreen : cGray, sel, "%s %s%s%s", mk, FavMark(row), r.name, r.warning[0] ? "  (known bug)" : "");  // human #94915: fightable = lit
     } else if (item >= kItTeleport && item < kItTeleport + kMaxRows) {
         const int row = item - kItTeleport;
         const Row& r = g_rows[(size_t)row];
         const char* why = ArenaWhy(row);
-        if (DlcLockForRow(row)) add(sel ? cWhite : cDim, sel, "%s X %s", mk, n3cat::DlcLockRowName());
-        else if (why && TrainHereOk(row)) add(sel ? cWhite : cGreen, sel, "%s %sTrain here (arena unavailable)", mk, FavMark(row));
+        if (const char* dl = DlcLockForRow(row)) add(sel ? cWhite : cDim, sel, "%s X %s", mk, n3cat::DlcLockRowName(dl, g_rows[(size_t)row].name));
+        else if (why && !ArenaIsEmpty(row) && TrainHereOk(row)) add(sel ? cWhite : cGreen, sel, "%s %sTrain here (arena unavailable)", mk, FavMark(row));
         else if (why) add(sel ? cWhite : cDim, sel, "%s %sArena unavailable: %s", mk, FavMark(row), why);
-        else add(sel ? cWhite : cGreen, sel, "%s %sTrain in arena: %s", mk, FavMark(row), r.name);
-    } else if (item == kItListFilter) add(sel ? cWhite : cGray, sel, "%s List: %s   A / Left / Right", mk, ListFilterLabel());
+        else add(sel ? cWhite : cGreen, sel, ArenaIsEmpty(row) ? "%s %sEmpty arena: %s" : "%s %sTrain in arena: %s", mk, FavMark(row), trp::ArenaName(r).c_str());
+    } else if (item == kItArenaBoss) add(sel ? cWhite : cGray, sel, "%s Boss: %s   A / Left / Right", mk, g_arenaEmpty ? "No boss (empty arena)" : "waits in the arena");
+    else if (item == kItNoBossList || item == kItNoBossListFix) add(sel ? cWhite : item == kItNoBossList ? cOrange : cGray, sel, "%s %s", mk, n3cat::kNoListRow[item - kItNoBossList]);
+    else if (item == kItListFilter) add(sel ? cWhite : cGray, sel, "%s List: %s   A / Left / Right", mk, ListFilterLabel());
     else if (item == kItBack) add(sel ? cWhite : cGray, sel, "%s Back   B / Esc / Backspace", mk);
-    else if (item == kItClose) add(sel ? cWhite : cGray, sel, "%s Close menu", mk);
 }
 
 // ---- footers ----
 bool FooterPages(char* footer, size_t nf, int item) {
-    if (item == kItLeaveArena) snprintf(footer, nf, "Recovery for an empty, stuck arena: end boss mode so map and shrine travel work again.");
-    else if (item == kItTrainHereOpen) snprintf(footer, nf, "Training only: choose a boss to spawn here, standing still. No arena load. If you die, the round restarts here.");
-    else if (item == kItArenas) snprintf(footer, nf, "Training only: move to a boss arena with its boss standing still. If you die, retry in the arena.");
+    if (item == kItLeaveArena) snprintf(footer, nf, "%s", n3cat::kLeaveArenaHelp);
+    else if (const char* pf = PracticeFooter(item)) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : pf);
     else if (item == kItBossSumm) snprintf(footer, nf, "Add bosses beside you without loading an arena. They wait during Training; otherwise they fight normally. Change Behavior under Active bosses.");
     else if (item >= kItTrainHere && item < kItTrainHereEnd) {
         snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Training only: start with this boss here. Active bosses controls behavior and repeats. Right: favorite / Left: unfavorite.");
-    } else if (item == kItRootTools) snprintf(footer, nf, "Active bosses in Training and spawned Boss Matches. Open a boss to change its behavior, health, Ki, or moves. Add or remove bosses here.");
+    } else if (item == kItRootTools) snprintf(footer, nf, "Every boss Training put here. Open a boss to change its behavior, health, Ki, or moves. Add or remove bosses here.");
     else if (IsMoveItem(item) && !g_msg[0]) {  // human #44361: the selected move's name + id here
         const auto& m = kN3Moves[item - kItMoveBase];
         char tag[32];
         N3MoveHitTag(&m, tag, sizeof tag);
-        snprintf(footer, nf, "0x%04X  %.60s%s%s.%s A: repeat | Left: block | Right: allow.", m.id, MoveName(m), tag[0] ? ", " : "", tag, N3MoveProj(&m) ? " Projectile. " N3_PROJ_HELP : "");
+        char seen[80];
+        MstSeenText(m, seen, sizeof seen);
+        snprintf(footer, nf, "0x%04X  %.60s%s%s.%s%s A: repeat | Left: block | Right: allow.", m.id, MoveName(m), tag[0] ? ", " : "", tag, seen, !N3MoveProj(&m) ? "" : seen[0] ? " Projectile." : " Projectile. " N3_PROJ_HELP);
     } else if (g_uiPages.page == uMoveCat) {
         snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Moves grouped by hit count and type. A toggles repeat; Left blocks a move; Right allows it. Hit labels describe available data, not guaranteed damage taken.");
     } else return false;
@@ -594,18 +633,21 @@ bool FooterPages(char* footer, size_t nf, int item) {
 }
 void PgFooter(char* footer, size_t nf, const int* it, int n) {
     footer[0] = 0;
-    const int item = g_sel < 0 ? kItClose : n ? it[g_sel] : kItOpen;
+    const int item = n ? it[g_sel] : kItOpen;
     if (const char* dlc = DlcLockForItem(item)) snprintf(footer, nf, "%s", dlc);
-    else if (item == kItPageDefaults) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Restore this page to shipped defaults. Other pages stay unchanged; startup settings apply after restart.");
+    else if (item == kItPageDefaults) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : g_uiPages.page == uPlayer ? "Puts this page back as shipped. Not the Stone of Penance, and not the pages opened from here." : "Restore this page to shipped defaults. Other pages stay unchanged; startup settings apply after restart.");
     else if (const char* bvf = BvFooter(item)) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : bvf);  // user #14320
     else if (const char* sbf = SubOpenFooter(item)) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : sbf);  // TASK #137249
     else if (const char* psf = PstFooter(item)) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : psf);  // user #22389
-    else if (const char* frf = FrFooter(item)) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : frf);  // G-br
+    else if (const char* frf = fightopt::Help(item)) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : frf);
     else if (const char* djf = DojoFooter(item)) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : djf);
+    else if (const char* rhf = RhythmHelp(item)) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : rhf);
     else if (const char* enf = EnemyFooter(item)) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : enf);
-    else if (IsBossOpenItem(item)) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Training and spawned Boss Matches: behavior, repeat delay, moves, and health for this boss. Shared stat controls are labeled separately.");
+    else if (IsBossOpenItem(item)) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Behavior, repeat delay, moves, and health for this boss. Shared stat controls are labeled separately.");
     else if (item == kItSumAnother) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Add a boss beside you. During Training it waits; otherwise it fights normally. Change Behavior under Active bosses.");
-    else if (item == kItStanceTimer) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Training and spawned Boss Matches: switch all active bosses after 1-10 seconds. If any boss is waiting, all will fight; otherwise all will wait. A starts or cancels.");
+    else if (item == kItStanceTimer) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Switch all active bosses after 1-10 seconds. If any boss is waiting, all will fight; otherwise all will wait. A starts or cancels.");
+    else if (item == kItMoveState) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : MstHelp());
+    else if (item == kItMoveKey) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "The moves of the boss in front of you, on one key: pick one and he repeats it. Works here and in the game's own boss fights, offline. The key itself: Hotkeys page.");
     else if (item == kItBossStance) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "This boss only: Stand still waits between repeats. Fight normally uses its own attacks. A toggles; Left fights; Right waits.");
     else if (item == kItBossAggro) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "ON: this boss targets you and approaches within 5 m before repeating a move. Also saves the default for newly added bosses.");
     else if (item == kItBossLast) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Let the boss do the attack you want, pause, then pick Last move (or Last 2 / Last 3): the boss keeps repeating it, with Repeat delay after each round.");
@@ -616,24 +658,56 @@ void PgFooter(char* footer, size_t nf, const int* it, int n) {
     else if (IsSeqItem(item)) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "A toggles repetition of this move chain. The game plays its linked moves, then waits for Repeat delay. Left stops; Right repeats.");
     else if (UiFillFooterTraining(footer, nf, item) || FooterPages(footer, nf, item)) {}
     else if (g_msg[0]) snprintf(footer, nf, "%s", g_msg);
+    else if (item == kItArenaBoss) snprintf(footer, nf, g_arenaEmpty ? "No boss: you are alone in the arena. Only arenas where the boss does not start by itself are listed. Add bosses or enemies there from the Boss Practice page."
+                                                                     : "The boss waits in its arena and stands still. Picture Scroll arenas have no boss, they are always empty.");
+    else if (item == kItNoBossList || item == kItNoBossListFix) snprintf(footer, nf, "%s", n3cat::kNoListHelp);
     else if (item == kItListFilter) snprintf(footer, nf, "List: %s. A / Left / Right cycles All, Multi, each era, Dojos, Scrolls, and Favorites. Right on a row marks a favorite, Left unmarks it.", ListFilterLabel());
     else if (item == kItBack) snprintf(footer, nf, "Return one level. B cancels a confirmation first; B at the root closes.");
-    else if (item == kItReturnHome) snprintf(footer, nf, "Ends the arena session (boss removed) and puts you back where you stood before it started, in that world. Works after a kill, with no boss, or mid-switch.");
-    else if (item == kItClose) snprintf(footer, nf, "Close the mod menu and return to the game.");
+    else if (item == kItReturnHome) snprintf(footer, nf, "%s", n3cat::kReturnHelp);
+    else if (item == kItAgain) snprintf(footer, nf, "Same boss, same place, a fresh round. No loading screen.");
     else if (item >= kItTeleport && item < kItTeleport + kMaxRows) {
         const int row = item - kItTeleport;
-        if (const char* why = ArenaWhy(row)) snprintf(footer, nf, TrainHereOk(row) ? "Arena route unavailable (%s). A: train here / B: back." : "%s. B: back.", why);
+        if (const char* why = ArenaWhy(row)) snprintf(footer, nf, !ArenaIsEmpty(row) && TrainHereOk(row) ? "Arena route unavailable (%s). A: train here / B: back." : "%s. B: back.", why);
+        else if (ArenaIsEmpty(row)) snprintf(footer, nf, "%s Boss Practice > Return to where I was takes you back. A: start / Right: favorite / Left: unfavorite / B: back.", trp::ScrollArenaRow(g_rows[(size_t)row])
+                 ? "This scroll arena with no waves. The game saves before and after, not inside. Items, XP and Amrita gained or lost there stay." : "This arena without its boss.");
         else snprintf(footer, nf, "Train in this boss arena, including unbeaten bosses. Solo and progress guards apply. A: start / Right: favorite / Left: unfavorite / B: back.");
         WarnFooter(footer, nf, row);
     }
-    if (g_sel == -2) snprintf(footer, nf, "Jump to the mod menu's top-level page. B goes back one page; Close (next row) closes the menu.");
 }
 
 // ---- page_kit callbacks ----
+// The Return object asked for its page: it is the whole menu then, B closes it.
+bool ShowReturn() {
+    if (!TrPagesGateTake()) return false;
+    g_uiPages.Reset(); g_uiPages.page = uReturn; g_sel = 0; g_confirm = -9; g_msg[0] = 0;
+    Log("Training menu: opened from the Return object");
+    return true;
+}
+// The key of the move list asked for a boss (boss_ai/boss_moves_key.h): his page is the whole menu then, the cursor on his moves.
+bool ShowMoves() {
+    const int slot = TrPagesMovesTake() - 1;
+    if (slot < 0) return false;
+    g_uiPages.Reset(); g_uiPages.page = uBoss; g_bossSlot = slot; g_confirm = -9; g_msg[0] = 0; g_sel = 0;
+    SetMoveSlot(slot);
+    g_uiMoveChr = MoveBoss();
+    int* it;
+    const int n = pk::detail::Items(it);
+    for (int i = 0; i < n; ++i) if (it[i] == kItMoveState || IsMoveCatItem(it[i])) { g_sel = i; break; }
+    Log("Training menu: opened on the moves of Boss %c (%s)", 'A' + slot, SlotBossName(g_uiMoveChr));
+    return true;
+}
 // #122092: the menu opened on Training (not a resume) with a live Training boss lands inside Active bosses (Back = the Training page).
 void PgOpened(int tab, bool resume) {
     CatalogEnsure();
     if (!resume) { g_bossSlot = -1; g_uiMoveChr = 0; }
+    if (tab == 0 && (ShowReturn() || ShowMoves())) return;
+    if (const int root = g_uiPages.depth ? g_uiPages.pages[0] : g_uiPages.page; root == uReturn || root == uBoss) {  // the menu opened by hand later: the tab's first page
+        g_uiPages.Reset(); g_uiPages.page = uPracticeHub; g_sel = 0;
+    }
+    if (tab == 0 && g_showBosses && SpawnedCount() > 0) {  // the boss of the last practice pick is there: its moves are one step away, resume or not
+        g_showBosses = false; resume = false;
+        g_uiPages.Reset(); g_uiPages.page = uPracticeHub; g_sel = 0;
+    }
     if (tab == 0 && !resume && g_uiPages.page == uPracticeHub && PracticeToolsAvailable() && SpawnedCount() > 0) {
         g_uiPages.Enter(uTools, 0); g_sel = 0;
         Log("Training menu: opened on Active bosses (%d boss%s live, #122092)", SpawnedCount(), SpawnedCount() == 1 ? "" : "es");
@@ -641,10 +715,17 @@ void PgOpened(int tab, bool resume) {
 }
 void PgTick() {
     static ULONGLONG next = 0;
+    PickWaitTick(GetTickCount64());
+    RhythmTick(GetTickCount64());
+    if (pk::MenuOpen() && pk::CurrentTab() == 0 && !ShowReturn()) ShowMoves();  // the tab was open already when the Return object asked
     const ULONGLONG t = GetTickCount64();
     if (t < next) return;
     next = t + 1000;
     EnemyNotes();
+    static int won = 0;  // user #6779: once the boss is dead, point at the way back
+    const int w = TrPagesWon();
+    if (w && !won) ToastF(cGreen, 8000, "Boss defeated. The Return gate (or Active bosses > Return to where I was) takes you back.");
+    won = w;
     // pc2 #23907: once a boss's runtime list is merged, log what its Boss moves page shows (the same counts as the page rows / title)
     static uint32_t logged[64]; static int nlog;
     if (!pk::MenuOpen()) return;

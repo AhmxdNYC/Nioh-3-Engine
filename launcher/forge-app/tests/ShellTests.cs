@@ -312,6 +312,77 @@ public class ShellTests {
         window.Close();
     }
 
+    static bool TipKept(Desk forge) => ForgePrefs.Load(forge.Game.Settings).ReportTipShown;
+
+    [AvaloniaTheory]
+    [InlineData(PhysicalKey.Enter)]
+    [InlineData(PhysicalKey.Escape)]
+    [InlineData(null)]
+    public void How_to_report_is_shown_once_at_the_start(PhysicalKey? key) {
+        var (window, forge) = Setup.Open(1000, 640);
+        Assert.False(window.Dialogs.IsOpen);  // a program without a player (tests, --selftest, --shot) has none
+        forge.Shell.TipAtStart();
+        Setup.Settle();
+        var card = window.Dialogs.Seen<QuestionCard>().Single();
+        Assert.True(new Rect(window.ClientSize).Contains(Place(window, card)), "it fits: " + Place(window, card));
+        Assert.Equal(("How to report", "Got it"), (((ForgeQuestion)card.DataContext!).Title, card.Named<Button>("No").Content));
+        Assert.False(card.Named<Button>("Yes").IsVisible);
+        foreach (string type in new[] { "Bug", "Performance / FPS", "Feature idea" }) {
+            Assert.Contains(type, ReportSender.Categories);
+            Assert.Contains(type, ((ForgeQuestion)card.DataContext!).Text);
+        }
+        Assert.Contains(forge.Shell.Menu, m => m.Text == "Report issue");  // where the text says
+        Assert.False(TipKept(forge));
+        if (key is { } k) Hands.Press(window, k); else Hands.Click(window, card.Named<Button>("No"));
+        Setup.Settle();
+        Assert.False(window.Dialogs.IsOpen);
+        Assert.True(TipKept(forge));
+        forge.Shell.TipAtStart();
+        Setup.Settle();
+        Assert.False(window.Dialogs.IsOpen);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void How_to_report_waits_for_a_quiet_start() {
+        var (window, forge) = Setup.Open(open: false);  // no game folder
+        forge.Shell.TipAtStart();
+        Setup.Settle();
+        Assert.False(window.Dialogs.IsOpen);
+        window.Close();
+        foreach (string[] args in new[] { new[] { "--after-update", "1" }, ["--shot", "x.png"] }) {
+            (window, forge) = Setup.Open(args: _ => args);
+            forge.Shell.TipAtStart();
+            Setup.Settle();
+            Assert.False(window.Dialogs.IsOpen);
+            Assert.False(TipKept(forge));
+            window.Close();
+        }
+        (window, forge) = Setup.Open();
+        forge.Shell.Caught(new InvalidOperationException("made up"));
+        forge.Shell.TipAtStart();
+        Setup.Settle();
+        Assert.False(window.Dialogs.IsOpen);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void How_to_report_is_also_in_the_report() {
+        var (window, forge) = Setup.Open(1280);
+        var form = OpenReport(window, forge);
+        form.Text = "made up";
+        var card = window.Dialogs.Seen<ReportCard>().Single();
+        for (int i = 0; i < 2; i++) {
+            Hands.Click(window, card.Named<Button>("HowTo"));
+            Assert.Single(window.Dialogs.Seen<QuestionCard>());
+            Hands.Press(window, PhysicalKey.Escape);
+            Assert.Empty(window.Dialogs.Seen<QuestionCard>());
+        }
+        Assert.Equal("made up", form.Text);
+        Assert.Single(window.Dialogs.Seen<ReportCard>());
+        window.Close();
+    }
+
     /// <summary>The work of sending is taken away from the core before the button is pressed: it never runs. Its end is played.</summary>
     [AvaloniaFact]
     public void While_a_report_is_sent_it_cannot_be_closed() {
@@ -543,6 +614,48 @@ public class ShellTests {
             Assert.Equal(stays ? 0 : 1, started);
             if (stays) Assert.Equal(LiveBridge.DidNotEnd([4242]), forge.Screens.Message);
             Assert.Contains("[END_GAME]", File.ReadAllText(forge.Game.At("shrine-activity.log")));
+        } finally { (LiveBridge.KillOverride, LiveBridge.GamePidsOverride, GameLauncher.StartHook) = (kill, pids, start); }
+        window.Close();
+    }
+
+    /// <summary>The launch button while the game runs, with a game started outside of Mod Forge.</summary>
+    [AvaloniaTheory]
+    [InlineData(1280, 800, false)]
+    [InlineData(1000, 640, true)]
+    public void While_the_game_runs_the_launch_button_stops_it(double width, double height, bool stays) {
+        ActivityLog.ResetRateLimitForTest();
+        var (window, forge) = Setup.Open(width, height);
+        var launch = window.Named<Button>("Launch");
+        string before = launch.Shows("Launch anyway") ? "Launch anyway" : "Launch Nioh 3";
+        var color = launch.Background;
+        var (kill, pids, start) = (LiveBridge.KillOverride, LiveBridge.GamePidsOverride, GameLauncher.StartHook);
+        int[] runs = [4242];
+        int ended = 0, started = 0;
+        try {
+            LiveBridge.GamePidsOverride = () => runs;
+            LiveBridge.KillOverride = pid => { Assert.Equal(4242, pid); ended++; if (!stays) runs = []; };
+            GameLauncher.StartHook = _ => started++;
+            forge.Shell.Tick();
+            Setup.Settle();
+            Assert.True(launch.Shows("Stop Nioh 3") && launch.IsEffectivelyEnabled);
+            Assert.NotEqual(color, launch.Background);
+            Assert.Equal("Stop Nioh 3", Avalonia.Automation.AutomationProperties.GetName(launch));
+
+            Hands.Click(window, launch);
+            Assert.True(window.Dialogs.Shows("Stop Nioh 3?") && window.Dialogs.Shows("Progress since your last save is lost."));
+            Assert.True(window.Dialogs.Named<Button>("No").IsFocused);
+            Hands.Press(window, PhysicalKey.Escape);
+            Assert.Equal(0, ended);
+            Assert.True(launch.Shows("Stop Nioh 3"));
+
+            Hands.Click(window, launch);
+            Hands.Click(window, window.Dialogs.Seen<Button>().First(b => Equals(b.Content, "Stop Nioh 3")));
+            Setup.Settle();
+            Assert.Equal((1, 0), (ended, started));
+            Assert.True(launch.Shows(stays ? "Stop Nioh 3" : before));
+            Assert.Equal(stays ? LiveBridge.DidNotEnd([4242]) : "Nioh 3 did not close by itself, so Mod Forge ended it.", forge.Screens.Message);
+            if (!stays) Assert.Equal(color, launch.Background);
+            Assert.Contains("[STOP_GAME]", File.ReadAllText(forge.Game.At("shrine-activity.log")));
         } finally { (LiveBridge.KillOverride, LiveBridge.GamePidsOverride, GameLauncher.StartHook) = (kill, pids, start); }
         window.Close();
     }

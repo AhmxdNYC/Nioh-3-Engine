@@ -95,7 +95,7 @@ def generate(lfm):
     for i in range(struct.unpack_from('<I',b,4)[0]):
         r=b[8+i*0x198:8+(i+1)*0x198];missions[struct.unpack_from('<H',r,0x158)[0]]=r
     result=[];waves=[]
-    with (ROOT/'mod/Nioh3BossRematch/Nioh3BossRematch_bosses.tsv').open() as f:
+    with (ROOT/'mod/bossrush/Nioh3BossRematch_bosses.tsv').open() as f:
         catalogue=list(csv.DictReader((x for x in f if not x.startswith('#')),delimiter='\t'))
     for r in catalogue:
         try:mid=int(r['replay_mission_id'],0);placement=int(r['placement_id'])
@@ -134,7 +134,7 @@ def in_box(geo,x,y,z):
 def tsv(path):
     return [x.split('\t') for x in path.read_text(encoding='utf-8').splitlines() if x and not x.startswith('#')]
 
-def arena_rows(arenas=ROOT/'mod/Nioh3Training/Nioh3Training_arenas.tsv',catalogue=ROOT/'mod/Nioh3BossRematch/Nioh3BossRematch_bosses.tsv'):
+def arena_rows(arenas=ROOT/'mod/Nioh3Training/Nioh3Training_arenas.tsv',catalogue=ROOT/'mod/bossrush/Nioh3BossRematch_bosses.tsv'):
     """Training's arena rows with box data, each with its spot and the catalogue's entry point."""
     head,*rest=tsv(catalogue);cat_rows={r[0]:dict(zip(head,r)) for r in rest};out=[]
     for f in tsv(arenas):

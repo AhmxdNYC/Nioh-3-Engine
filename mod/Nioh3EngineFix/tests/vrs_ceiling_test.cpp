@@ -43,6 +43,7 @@ HRESULT STDMETHODCALLTYPE Reset(void*, void*, void*) { ++resets; return resetRes
 #define CHECK(x) do { if(!(x)) { printf("FAIL line %d: %s\n",__LINE__,#x); return 1; } } while(0)
 int main() {
     SetSeam(&LOG, g_vtSlots);
+    g_vrsReport=true; // the counts and samples checked here are the debug report's; the way without it: vrs_light_test.cpp
     dv[2]=(void*)&Release; dv[13]=(void*)&Feature; lv[7]=(void*)&Device; lv[8]=(void*)&Type;
     gpuopt_orig0[77]=(void*)&Rate; gpuopt_thunks0[10]=(void*)&Reset;
     auto* cl=(ID3D12GraphicsCommandList*)&list;

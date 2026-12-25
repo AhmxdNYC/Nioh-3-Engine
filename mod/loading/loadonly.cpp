@@ -2,6 +2,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include "../shared/gamerva.h"
+#include "../shared/older_layout.h"
 #include "../shared/codepatch.h"
 #include <intrin.h>
 
@@ -16,6 +17,11 @@ namespace {
 
 constexpr uint32_t kGameMainPtr = 0x4759910;
 inline uint32_t OffGm58A() { return gamerva::IsDlc2() ? 0x592u : 0x58Au; }
+const char* const kAnyBuildLoadOnly[] = {"loadonly.cpp", nullptr};
+// Before 3.00.01: the game's own code has to say that the field is there (shared/older_layout.h).
+constexpr gamerva::FieldAt kFields[] = {
+    {0x10FD6FE, 45, 4, 0x58A},  // what stops the world: cmp byte [G+58Ah], 0 (the fifth of its flags)
+};
 constexpr uint32_t kRwbSite = 0x1A3146A;  // ResStateWaitSwap cold spin: mov edx,[rbp+3A8h] (the RWb site, patches.json RWb)
 constexpr uint32_t kRwbBack = 0x1A31470;  // mov rcx,rbp; call JobWakeOneInPool 48B9C; inc ebx; test bl,bl; jne 1A31486; ...
 constexpr uint32_t kRwbSkip = 0x1A31486;  // after `xor ecx,ecx; call [Sleep]`
@@ -145,11 +151,10 @@ bool Start(const StartInfo& info) {
     g_log = info.log;
     g_base = info.base;
     if (!g_log || !g_base) return false;
-    // #anybuild: any DLC2-layout exe whose LO addresses are all found by byte pattern (the RWb cave below byte-checks its site)
-    uint32_t miss = 0;
-    int nMiss = 0;
-    if (!gamerva::SitesOk(info.knownBuild, "loadonly.cpp", &miss, &nMiss)) {
-        g_log("LO: not started on this game build - %s", gamerva::SitesWhy(info.knownBuild, miss, nMiss));
+    // #anybuild: any exe whose LO addresses are all found by byte pattern (the RWb cave below byte-checks its site)
+    const char* why = nullptr;
+    if (!gamerva::LayoutOk(info.base, info.knownBuild, kAnyBuildLoadOnly, kFields, sizeof kFields / sizeof kFields[0], &why)) {
+        g_log("LO: not started on this game build - %s", why);
         PSkip_UnknownBuild("EngineFix", "LoadOnlyCpuFixes", "LoadOnlyCpuFixes");  // #169438
         return false;
     }

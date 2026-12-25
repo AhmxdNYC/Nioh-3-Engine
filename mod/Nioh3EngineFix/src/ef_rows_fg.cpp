@@ -1,9 +1,12 @@
-// ef_rows_fg.cpp - Engine Fix's rows of the Frame Gen page (ef_rows.h): the game's frame generation as measured, and the switches.
+// ef_rows_fg.cpp - Engine Fix's rows about frame generation (ef_rows.h): the game's own display options (ef_gameopt.h), what is
+// measured, and the switches of our fixes.
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include "../../shared/gamerva.h"
+#include "../../shared/older_layout.h"
 #include "ef_fgstate.h"
+#include "ef_gameopt.h"
 #include "ef_rows.h"
 #include "patch_defaults.h"
 #include <windows.h>
@@ -20,20 +23,52 @@ Now StateNow(const Row&) {
     const int cls = fgstate::StateText(s, b, sizeof b);
     return {Say(kCol[cls & 3], "%s", b), s.state};
 }
-Now SettingNow(const Row&) {
+Now FpsNow(const Row&) {
     const fgstate::Status s = fgstate::Read(Host().base);
-    return {FgSettingText(fgstate::TypeName(s.setting), s.setting, s.active), s.setting};
+    return {FpsText(s.measured, s.active, s.realFps, s.presentFps), 0};
 }
 Now UpscalerNow(const Row&) {
     const fgstate::Status s = fgstate::Read(Host().base);
     return {UpscalerText(fgstate::TypeName(s.upscaler), s.upscaler), s.upscaler};
 }
 
+// ---- the game's own options: a press leaves a wish, the game takes it a moment later and saves it itself
+using gameopt::Opt;
+int GameValue(Opt o) { return o == gameopt::kFrameGen && gameopt::Shown(o) < 0 ? fgstate::Read(Host().base).setting : gameopt::Shown(o); }
+bool GameShown(const Row& r) { return GameValue((Opt)r.arg) >= 0; }
+bool MultiShown(const Row& r) { return GameShown(r) && gameopt::Shown(gameopt::kFrameGen) == 1; }
+Now GameNow(const Row& r) {
+    const Opt o = (Opt)r.arg;
+    const int v = GameValue(o);
+    const bool can = gameopt::Can(o), dlss = o == gameopt::kVsync && gameopt::Shown(gameopt::kFrameGen) == 1;
+    return {GameOptText(gameopt::Name(o, v), o == gameopt::kFpsCap ? " fps" : "", v != 0, gameopt::Pending(o), can, dlss), v, can};
+}
+void GameSet(const Row& r, int v) { gameopt::Want((Opt)r.arg, v); }
+void GamePress(const Row& r, int dir) {
+    static const int kFg[] = {0, 2, 1, 3}, kUp[] = {0, 1, 2};  // Off, FSR, DLSS, XeSS
+    const Opt o = (Opt)r.arg;
+    const bool fg = o == gameopt::kFrameGen;
+    gameopt::Want(o, gameopt::Next(fg ? kFg : kUp, gameopt::kValueN[o], gameopt::Values(o), gameopt::Shown(o), dir));
+}
+void NoSave(const Row&, Sink&) {}  // the game writes its own config
+constexpr Row GameRow(Words w, int opt, bool (*shown)(const Row&)) {
+    Row r{};
+    r.w = w;
+    r.section = r.key = "";
+    r.shown = shown;
+    r.now = GameNow;
+    r.set = GameSet;
+    r.save = NoSave;
+    r.arg = opt;
+    r.press = GamePress;
+    return r;
+}
+
 // ---- switches
 const char* FgMissing(const Row&, bool full) {
     if (Host().fgEnable) return nullptr;
     if (Host().f1 != FixState::WineSkipped) return HookMissing();
-    return full ? "Off on Linux/Proton. Turn on 'Sleeping FG presenter on Proton' on this page, save, and restart." : "off on Linux/Proton";
+    return full ? "Off on Linux/Proton. Turn on 'The same on Linux/Proton' below, then restart." : "off on Linux/Proton";
 }
 Now FgNow(const Row&) { return {OnOff(*Host().fgEnable != 0), *Host().fgEnable != 0}; }
 void FgSet(const Row&, int v) { InterlockedExchange(Host().fgEnable, v ? 1 : 0); }
@@ -58,27 +93,38 @@ void FgQueueReset(const Row&, int v) { g_fgQueue = v; }
 bool Never(const Row&) { return false; }
 Now FwpNow(const Row&) { return {NextLaunchSwitch(Host().fwp, Host().fwp), Host().fwp}; }
 
+constexpr const char* kGameWay = "The game takes it about a second later. The picture blinks once.";
 const Row kRows[] = {
-    {{90, "FrameGen", "Frame generation (game setting)", "(FG)", "Shows the game's frame-generation setting. Change it in the game's Options.", "Status only.",
+    GameRow({90, "FrameGen", "Frame generation", "(FG)", "Extra pictures between the real ones. Left / Right: Off, or a kind this PC can do (FSR, DLSS, XeSS).",
+             "More pictures on screen, not more real frames. The game takes it about a second later and the picture blinks once. On Linux/Proton: change it in the game's Options.",
+             N3SEC_KIND_NONE, true, false, 0, 0, 0}, gameopt::kFrameGen, GameShown),
+    GameRow({97, "FrameGenMulti", "DLSS pictures per real frame", "(FGx)", "How many pictures DLSS shows for each real frame: 2X, 3X or 4X, as far as the card can.", kGameWay,
+             N3SEC_KIND_NONE, true, false, 0, 0, 0}, gameopt::kMulti, MultiShown),
+    GameRow({98, "VSync", "VSync", "(VSync)", "On: no torn pictures, a little more input delay. The game keeps it off while DLSS frame generation runs.",
+             "The game's own setting. The picture blinks once. On Linux/Proton: change it in the game's Options.",
+             N3SEC_KIND_NONE, true, false, 0, 0, 0}, gameopt::kVsync, GameShown),
+    GameRow({99, "FpsCap", "Frame limit", "(FpsCap)", "The most real frames per second: 30, 60 or 120.", "The game's own setting. Applies about a second later.",
+             N3SEC_KIND_NONE, true, false, 0, 0, 0}, gameopt::kFpsCap, GameShown),
+    {{100, "FpsNow", "FPS now", "", "Real frames per second, and with frame generation the ones on screen.", "Status only.",
       N3SEC_KIND_NONE, false, false, 0, 0, 0, true},
-     "", "", ReadoutsShown, nullptr, SettingNow, nullptr, nullptr, nullptr, nullptr, nullptr},
-    {{91, "FrameGenState", "Frame gen:", "", "Real fps (game thread) vs displayed fps (FSR presenter thread): running when displayed > 1.15x real.", "Status only.",
+     "", "", nullptr, nullptr, FpsNow, nullptr, nullptr, nullptr, nullptr, nullptr},
+    {{91, "FrameGenState", "Frame generation runs", "", "Whether the extra pictures reach the screen: running when clearly more frames are shown than drawn.", "Status only.",
       N3SEC_KIND_NONE, false, false, 0, 0, 0, true},
      "", "", ReadoutsShown, nullptr, StateNow, nullptr, nullptr, nullptr, nullptr, nullptr},
-    {{92, "Upscaler", "Upscaler (game setting)", "", "The game's upscaler setting. FSR frame gen does not need the FSR upscaler.", "Status only.",
+    {{92, "Upscaler", "Upscaler (change it in the game's Options)", "", "The game's upscaler setting. FSR frame generation does not need the FSR upscaler.", "Status only.",
       N3SEC_KIND_NONE, false, false, 0, 0, 0, true},
      "", "", ReadoutsShown, nullptr, UpscalerNow, nullptr, nullptr, nullptr, nullptr, nullptr},
-    {{93, "FG", "Frame-gen presenter sleeps", "(F1)", "The FSR frame-gen presenter sleeps instead of spinning (only matters with frame gen ON).",
-      "Picture unchanged. Applies now. Reduces CPU overhead.", N3SEC_KIND_SWITCH, false, true, 0, 0, 0},
+    {{93, "FG", "FSR frame generation waits without spinning", "(F1)", "The part that shows the extra pictures sleeps until the next one is due, instead of keeping a processor core busy.",
+      "Same picture. Applies now. Only matters with FSR frame generation on.", N3SEC_KIND_SWITCH, false, true, 0, 0, 0},
      "Patches", "FG", nullptr, FgMissing, FgNow, Flip, FgSet, ResetSwitch, SaveNow, FgSet},
-    {{94, "FGOnWine", "Sleeping FG presenter on Proton", "(F1)", "Install F1 under Wine/Proton too (same timer caveat as L1).",
-      "Picture unchanged. Applies at the next launch.", N3SEC_KIND_SWITCH, false, true, 0, 0, 0},
+    {{94, "FGOnWine", "The same on Linux/Proton", "(F1 Proton)", "Uses the row above on Linux/Proton too.",
+      "Same picture. Applies at the next launch.", N3SEC_KIND_SWITCH, false, true, 0, 0, 0},
      "Patches", "FGOnWine", OnProton, nullptr, FgWineNow, Flip, FgWineSet, FgWineReset, FgWineSave, nullptr},
-    {{95, "FgQueue", "Queue 1 more real frame", "(FgQueue)", "With the game's FSR frame generation on, the next real frame starts one frame earlier.",
-      "Same picture. On by default. Applies at the next launch. Ally boss test: input lag 109 ms to 68 ms.", N3SEC_KIND_SWITCH, false, true, 0, 0, 0},
+    {{95, "FgQueue", "Less delay with FSR frame generation", "(FgQueue)", "The next real frame starts one frame earlier while FSR frame generation is on.",
+      "Same picture. Applies at the next launch. Measured on the Ally in a boss fight: input delay 109 ms to 68 ms.", N3SEC_KIND_SWITCH, false, true, 0, 0, 0},
      "Patches", "FgQueue", nullptr, nullptr, FgQueueNow, Flip, FgQueueSet, FgQueueReset, SaveNow, nullptr},
-    {{96, "FWP", "Frame wait parks instead of spinning", "(FWP)", "The render thread sleeps on a timer while it waits for the frame, instead of spinning a core. Experimental.",
-      "Picture unchanged. Applies at the next launch. Lowers CPU use where the frame wait spins; fps gain unproven.", N3SEC_KIND_SWITCH, false, false, 0, 0, 0},
+    {{96, "FWP", "Frame wait without spinning", "(FWP)", "The render thread sleeps while it waits for the frame, instead of keeping a processor core busy.",
+      "Same picture. Applies at the next launch. No gain measured.", N3SEC_KIND_SWITCH, false, false, 0, 0, 0},
      "Patches", "FWP", Never, nullptr, FwpNow, Flip, nullptr, nullptr, nullptr, nullptr},
 };
 }  // namespace
@@ -88,12 +134,12 @@ void FgStart(const wchar_t* ini) {
     g_fgWineAuto = (int)patchdef::PatchIniInt(L"FGOnWine", 0, ini) < 0;
     g_fgWine = g_fgWineAutoVal = Host().fgOnWine;
     g_fgQueue = Host().fgQueue;
-    uint32_t miss = 0;
-    int nMiss = 0;
+    gameopt::Start({Host().base, Host().knownBuild, Host().wine, Host().log});
+    const char* why = nullptr;
     const bool known = Host().knownBuild;
-    g_readouts = Host().base && gamerva::SitesOk(known, fgstate::kSites, &miss, &nMiss);
+    g_readouts = Host().base && gamerva::LayoutOk((uintptr_t)Host().base, known, fgstate::kSites, nullptr, 0, &why);
     if (known || !Host().base || !Host().log) return;
     if (g_readouts) Host().log("MENU: other game build - frame generation / upscaler rows: game addresses found by pattern");
-    else Host().log("MENU: frame generation / upscaler rows off on this game build - %s", gamerva::SitesWhy(known, miss, nMiss));
+    else Host().log("MENU: frame generation / upscaler rows off on this game build - %s", why);
 }
 }  // namespace efrows

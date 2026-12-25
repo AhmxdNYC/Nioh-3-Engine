@@ -194,6 +194,15 @@ public sealed class MadeUpGame : IDisposable {
         public string[] More { get; init; } = [];
     }
 
+    /// <summary>Our boss and training mods with the manifests we ship: two cards on the Mods page. Not in the made-up game from the start.</summary>
+    public void BossesAndTraining(Func<string, string> repoFile) {
+        foreach (var (key, source) in new[] { ("BossRush", "bossrush"), ("Roguelike", "roguelike"), ("Training", "Nioh3Training"), ("ComboTrials", "combotrials") }) {
+            string dir = At(Path.Combine("Mods", key));
+            Put(Path.Combine(dir, "Nioh3" + key + ".dll"), Program(GameBuilt, 64 * 1024));
+            Text(Path.Combine(dir, "manifest.ini"), File.ReadAllLines(repoFile("mod/" + source + "/manifest.ini")));
+        }
+    }
+
     void Module(string key, string name, string pack, string? part = null, string about = "", bool on = true, int kb = 64, int settings = 0, string[]? keys = null, Row[]? rows = null, params string[] more) {
         string dir = At(Path.Combine("Mods", key));
         Put(Path.Combine(dir, key + ".dll"), Program(GameBuilt, kb * 1024));

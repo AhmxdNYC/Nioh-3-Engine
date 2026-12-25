@@ -1,7 +1,7 @@
 """Compile the real HasSkill + MotionSpeed hook bodies with fake game access. No game."""
 from pathlib import Path
 import sys as _sys; _sys.path.insert(0, str(Path(__file__).resolve().parent)); from sc_src import forms_src
-import subprocess
+import os, subprocess
 here = Path(__file__).resolve().parent
 src = forms_src()
 def function(signature):
@@ -93,6 +93,8 @@ build.mkdir(exist_ok=True)
 unit=build/'item29_hooks.cpp'
 unit.write_text(pre+''.join(function(f) for f in ('inline bool FastPress(','float ThrowMul(','static void MsSteerTick(','static void RtPendingTick(','static bool RtOpenTick(','static __forceinline void FastPoseProgress(','static float FastPoseRate(','float HkMotionSpeed('))+function('uint64_t HkHasSkill(')+tests)
 exe=build/'item29_hooks.exe'
-subprocess.run(['cl','/nologo','/EHsc','/std:c++17','/W4','/I'+str(here.parent.parent),
-                '/Fo'+str(build/'item29_hooks.obj'),'/Fe'+str(exe),str(unit)],check=True)
+setup=os.environ.get('MSVC_SETUP') or here.parents[2]/'tools'/'msvc'/'setup_x64.bat'  # cl need not be on PATH
+cmd=(f'call "{setup}" >nul && cl /nologo /EHsc /std:c++17 /W4 /I"{here.parent.parent}" '
+     f'/Fo"{build/"item29_hooks.obj"}" /Fe"{exe}" "{unit}"')
+subprocess.run('cmd /s /c "'+cmd+'"',check=True)
 subprocess.run([str(exe)],check=True)

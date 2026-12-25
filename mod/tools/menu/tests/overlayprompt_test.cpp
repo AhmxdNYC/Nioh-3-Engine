@@ -1,6 +1,7 @@
 // overlayprompt_test.cpp - offline proof for the first-launch "keep the top-right shortcuts?" decision logic (overlayprompt_calc.h).
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 
 #include "../overlayprompt_calc.h"
 
@@ -156,6 +157,32 @@ int main() {
         // ends it through OverlayPromptShown = 1, menu side)
         Inputs off = in; off.pauseHint = 0;
         CHECK(Step(s, off, Press{}, again + 500) == Answer::None && s.phase == Phase::Showing);
+    }
+    // ---- the second popup (how to report)
+    {
+        Inputs title = Fresh(), pause = Gameplay(), play = Gameplay(), load = Fresh(), menu = Fresh();
+        pause.timeStopped = true; load.loading = true; menu.busy = true;
+        auto show = [](TipState& s, const Inputs& in, bool ready, uint64_t t) {
+            for (uint64_t e = t + 5000; t < e; t += 16) { StepTip(s, in, ready, false, Press{}, t); if (s.phase == Phase::Showing) return true; }
+            return false;
+        };
+        for (const char* k : {"ok", "back"}) {  // right after the first one, in the same tick, on the title and in a pause; one button closes it
+            for (const Inputs& in : {title, pause}) {
+                TipState s;
+                CHECK(!StepTip(s, in, true, true, P("ok"), 1000) && s.phase == Phase::Showing);  // the press that closed the first one is not its own
+                CHECK(!StepTip(s, in, true, false, P(k), 1000 + kGraceMs - 1) && s.phase == Phase::Showing);
+                CHECK(!StepTip(s, in, true, false, P("left"), 1000 + kGraceMs) && s.phase == Phase::Showing);
+                CHECK(StepTip(s, in, true, false, P(k), 1000 + kGraceMs) && s.phase == Phase::Done);
+                CHECK(!show(s, in, true, 5000));  // never again
+            }
+        }
+        { TipState s; CHECK(show(s, title, true, 1000) && s.ctx == Ctx::Title); }  // answered the first one in an earlier session: next title screen
+        for (const Inputs& in : {play, load, menu}) { TipState s; CHECK(!show(s, in, true, 1000)); StepTip(s, in, true, true, Press{}, 9000); CHECK(s.phase == Phase::Pending); }
+        { TipState s; StepTip(s, title, true, false, Press{}, 1000); CHECK(!show(s, pause, true, 2000)); }  // past the title: a pause may be a paused fight
+        { TipState s; CHECK(show(s, pause, true, 1000)); }  // no title signal in this game version: the first pause
+        { TipState s; CHECK(!show(s, title, false, 1000) && !show(s, pause, false, 9000)); StepTip(s, title, false, true, Press{}, 20000); CHECK(s.phase == Phase::Pending); }  // nothing to report with
+        { TipState s; show(s, title, true, 1000); StepTip(s, load, true, false, P("ok"), 9000); CHECK(s.phase == Phase::Pending); CHECK(show(s, title, true, 10000)); }  // a load hides it, unread
+        for (const char* l : {kTip1, kTip2, kTipWhy, kTipSent, kTipSend}) CHECK(strlen(l) <= strlen(kWhere));
     }
     // pulse: 1 at the start and each period, 0 at half, always 0..1
     CHECK(Pulse(0) > 0.999f && Pulse(kPulseMs) > 0.999f && Pulse(kPulseMs / 2) < 0.001f);

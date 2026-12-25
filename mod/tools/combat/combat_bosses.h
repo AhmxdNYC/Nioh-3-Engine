@@ -20,7 +20,7 @@ static void CbBossName(const N3BossesApi* b, uint32_t chr, char* out, int cap) {
 }
 static void CbBossListTick(DWORD now) {
     static DWORD s_t;
-    const int want = g_ea_state == 1 || (g_bl_asked && now - (DWORD)g_bl_asked < 5000);
+    const int want = g_ea_state == 1 || N3CbAskedLately(now, (uint32_t)g_bl_asked, 5000);
     if (!want) { if (g_bl_n) { InterlockedExchange(&g_bl_n, 0); DcPublish("Combat", 0, 0); } return; }
     if (now - s_t < 250) return;
     s_t = now;

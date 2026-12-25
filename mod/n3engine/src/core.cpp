@@ -21,6 +21,7 @@
 #include "../../shared/hookchain.h"
 #include "svc_calc.h"
 #include "modtable_calc.h"
+#include "combotable_calc.h"
 #include <set>
 
 static HookRegistry g_hooks;
@@ -656,6 +657,58 @@ extern "C" __declspec(dllexport) void Nioh3Core_ModuleState(int index, int state
     g_modtable.set(index, state, code, image);
 }
 
+// ---- service "combos" (shared/abi/combos_abi.h): the mod combos of the manifests and their switches ----
+static std::mutex g_combom;
+static n3combotab::Table g_combos;  // guarded by g_combom; a switch itself is read without it
+static int ComboModState(const std::string& mod) {
+    int best = -1;
+    for (int32_t i = 0; i < g_modtable.count(); ++i) {
+        const N3ModuleInfo* const m = g_modtable.get(i, sizeof(N3ModuleInfo));
+        if (!m || (m->kind != N3MOD_KIND_MOD && m->kind != N3MOD_KIND_PERFORMANCE) || _stricmp(m->name, mod.c_str())) continue;
+        if (best < 0 || m->state == N3MOD_LOADED) best = m->state;  // a second folder of the same name does not hide the one that runs
+    }
+    const volatile long* const on = core_mod_flag(mod.c_str());
+    return n3combotab::StateOf(best, !on || *on);
+}
+static int32_t ComboCount(void) { std::lock_guard<std::mutex> g(g_combom); return g_combos.count(); }
+static int32_t ComboGet(int32_t i, N3ComboInfo* out) {
+    if (!out || out->size < sizeof(N3ComboInfo)) return 0;
+    const n3combotab::Row* r;
+    { std::lock_guard<std::mutex> g(g_combom); r = g_combos.row(i); }  // a listed row does not change any more
+    if (!r) return 0;
+    out->on = r->on != 0;
+    out->mod_state = ComboModState(r->mod);
+    out->partner_state = ComboModState(r->partner);
+    out->mod = r->mod.c_str(); out->partner = r->partner.c_str();
+    out->mod_shown = r->modShown.c_str(); out->partner_shown = r->partnerShown.c_str();
+    out->text = r->text.c_str();
+    return 1;
+}
+static const volatile long* ComboFlag(const char* a, const char* b) { std::lock_guard<std::mutex> g(g_combom); return g_combos.flag(a, b); }
+static int32_t ComboSet(const char* a, const char* b, int32_t on) { std::lock_guard<std::mutex> g(g_combom); return g_combos.set(a, b, on != 0); }
+static int32_t ComboSettingCount(void) { std::lock_guard<std::mutex> g(g_combom); return g_combos.settingCount(); }
+static int32_t ComboSettingGet(int32_t i, N3ComboSetting* out) {
+    if (!out || out->size < sizeof(N3ComboSetting)) return 0;
+    const n3combotab::SettingRow* s;
+    { std::lock_guard<std::mutex> g(g_combom); s = g_combos.setting(i); }  // does not change any more
+    if (!s) return 0;
+    out->kind = s->kind; out->def = s->def; out->lo = s->lo; out->hi = s->hi; out->step = s->step;
+    out->mod = s->of->mod.c_str(); out->partner = s->of->partner.c_str();
+    out->label = s->label.c_str(); out->help = s->help.c_str();
+    out->section = s->section.c_str(); out->key = s->key.c_str();
+    out->items = s->items.c_str(); out->ini = s->ini.c_str();
+    return 1;
+}
+static const N3CombosApi g_combos_api = {N3_SVC_HDR(N3CombosApi, N3_COMBOS_VERSION), ComboCount, ComboGet, ComboFlag, ComboSet, ComboSettingCount, ComboSettingGet};
+extern "C" __declspec(dllexport) int Nioh3Core_ComboAdd(const char* mod, const char* partner, const char* modShown, const char* partnerShown, const char* text) {
+    std::lock_guard<std::mutex> g(g_combom);
+    return g_combos.add(mod, partner, modShown, partnerShown, text);
+}
+extern "C" __declspec(dllexport) int Nioh3Core_ComboSettingAdd(const N3ComboSetting* s) {
+    std::lock_guard<std::mutex> g(g_combom);
+    return s && s->size >= sizeof *s && g_combos.addSetting(*s);
+}
+
 static const Nioh3CoreApi g_api = {NIOH3_CORE_API_VERSION, sizeof(Nioh3CoreApi), core_log,           core_ini_int,
                                    core_game_base,         core_game_size,      core_sig_scan,       core_hook_register,
                                    core_hook_callbacks,    core_module,         core_mod_flag,       core_mods_changed,
@@ -690,6 +743,7 @@ extern "C" __declspec(dllexport) const Nioh3CoreApi* Nioh3Core_GetApi(uint32_t w
         if (!InterlockedExchange(&said, 1)) {
             core_log("Core", N3_LOG_INFO, "Core v4: services ready (registry, hook owners, tick, ctx)");
             g_api.svc_publish(N3_MODULES_SVC, N3_MODULES_VERSION, &g_modules_api, sizeof g_modules_api, "Core");
+            g_api.svc_publish(N3_COMBOS_SVC, N3_COMBOS_VERSION, &g_combos_api, sizeof g_combos_api, "Core");
         }
         return &g_api;
     }

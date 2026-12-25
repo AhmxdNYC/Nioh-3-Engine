@@ -18,6 +18,7 @@
 #include "../shared/hookchain.h"
 #define N3_LOG_NAME "Nioh3DpsMeter"  // its own log, not the shared Nioh3Training.log name (2.0.28)
 #include "../common/mod_base.h"
+#include "../common/addr_ahead.h"
 #include "../common/game_readers.h"
 #include "../shared/n3modules.h"
 #include "../shared/meter_onoff_calc.h"
@@ -36,7 +37,9 @@ static void DpsIniPathOwn(char ini[MAX_PATH]) {
 #include "../shared/livegate.h"       // v3 Core live on/off flag ([Mods] DpsMeter)
 #include "../shared/meter_onoff_abi.h"  // Nioh3DpsMeter_SetOn (Mods page)
 #include "../shared/abi/n3svc.h"
+#include "../shared/fight_round.h"
 #include "../shared/abi/combat_abi.h"
+#include "../common/ef_svc.h"          // N3OverlayHidden: the panel hides over menus
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wunused-function"
 #include "../common/boss_spawn.h"     // ActorDeadNow (read only)
@@ -73,7 +76,6 @@ static void PstKiHookInstall(void) {
     InterlockedExchange(&g_pst_ki_hooked, (c & N3CB_CAP_KI) ? 1 : 2);
 }
 static uint64_t DpsAttacker(uint64_t hit) { return g_cb && g_cb->attacker && hit ? g_cb->attacker(hit) : 0; }
-static int GateMenuOpen(void) { return 0; }  // Training's gate menu: not ours
 
 #include "dps_meter_game.h"
 #include "../shared/start_line.h"
@@ -111,6 +113,7 @@ __declspec(dllexport) void Nioh3Mod_SetEnabled(int on) {
 __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
     N3_START_LOG(Log, api);
     N3Abort_Install(api, "DpsMeter", Log);
+    GrAheadStart("DpsMeter");  // no game code search on a game thread later
     g_core = api;
     const int bound = lg_bind(api, "DpsMeter");
     g_cb = (const N3CombatApi*)N3SvcGet(api, N3_COMBAT_SVC, 1);
@@ -119,7 +122,7 @@ __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
     Log("DPS METER: settings %s; combat %s, Core tick %s", ini, g_cb ? "bound" : "MISSING (needs the Combat tool: no hits)", NIOH3_CORE_HAS_V4(api) ? "v4" : "MISSING (needs Core v4)");
     if (g_cb && g_cb->hp_add) g_cb->hp_add(N3CB_OBSERVE, 200, DpsHpObs, 0, lg_flag(), "DpsMeter");
     if (g_cb && g_cb->ki_add) g_cb->ki_add(N3CB_OBSERVE, 200, DpsKiObs, 0, lg_flag(), "DpsMeter");
-    if (NIOH3_CORE_HAS_V4(api) && api->tick_add) api->tick_add(120, DpsCoreTick, 0, lg_flag(), "DpsMeter");
+    if (NIOH3_CORE_HAS_V4(api) && api->tick_add) GrTickAdd(api->tick_add, 120, DpsCoreTick, 0, lg_flag(), "DpsMeter");
     if (bound && !lg_on()) {  // loaded dormant ([Mods] DpsMeter=0)
         DpsSetOn(0);
         Log("DPS METER: loaded dormant ([Mods] DpsMeter=0), idle until turned on in the Mods page");

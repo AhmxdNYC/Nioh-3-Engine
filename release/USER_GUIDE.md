@@ -86,11 +86,12 @@ The installer does not change Steam settings, launch the game or modify `Nioh3.e
   the cap (no slow motion).
 - **Online co-op:** the frame-timing fix (`[Patches] VRR`) was tested offline only. By default (`VRROnline = -1`, auto) the mod pauses it by itself while you are in an online session and brings it back afterwards, so you do not need to change anything. If you want it never active online, set `VRROnline = 0`. Online co-op itself is still untested.
 
-## Biggest free fps boost: Resizable BAR
+## Resizable BAR
 If your PC has a desktop graphics card and **Resizable BAR** (AMD calls it **Smart Access Memory**, SAM) is off, the game
 reads a lot of its per-frame data from system RAM over PCIe instead of from the card's own memory. Turning it on is a
-BIOS setting, costs nothing and is the largest single gain we measured on a mid-range PC: on an **RX 6650 XT** (Ryzen 5
-5600X, 1080p HIGH) the GPU time per frame at the same spot went from **32.5 ms to 24.0 ms (-26 %, about +35 % fps)**; the
+BIOS setting and costs nothing. On an **RX 6650 XT** (Ryzen 5
+5600X, 1080p HIGH) the GPU time per frame at the same spot went from **32.5 ms to 24.0 ms (-26 %)**. The fps rose less,
+in another test from 36 to 38 (+6 %), because the processor became the limit. That PC has a slow link to the card; the gain on others is unknown. The
 40-100x slowdowns of the meshlet culling and volumetric-cloud passes disappeared. The mod checks this once at startup and,
 if it is off, shows a one-time notice (log line `RB:`; `[General] ReBarNotice = 0` turns the check off).
 
@@ -114,9 +115,29 @@ Handhelds and APUs (ROG Ally, Steam Deck) share memory with the processor; this 
   `[Overlay] FpsCounter = 0`; startup popup with `[General] StartupPopup = 0` (both in `Nioh3Menu.ini`).
 - Loads: turn on "Skip load tip screen" in the mod menu (or `[General] AutoContinueLoad = 1` in `Nioh3SkipLoadPrompt.ini`) and the "press button" tip page closes by itself when the load is done. Off by default (it only
   saves the press).
+- Less waiting: "Skip start logos" (no company logos at the start, about 10 seconds sooner at the title) and "Shorter defeat screen" (retry about
+  1.5 seconds sooner, not online) stand below it. Both off by default, both apply at the next start of the game.
 - Attack names: **Shift + O**, or "Show attack names" on the Attack Names tab, lists your attacks by name as you do them (gold = martial
   art, purple = Transformed Art, white = basic move). It is part of the game picture, so recordings show it. Size, place, lines and time
   are on the same tab; the key is `[AttackNames] HotKey` in `Nioh3AttackNames.ini`. By Zack7214, move names by Bonhomme.
+- Your own colours: on the Combat Colors tab, pick a colour for Arts Proficiency, the Ki Pulse, the perfect Ki Pulse, the shockwave of heavy
+  attacks, your slashes and your after images (one colour for Samurai, one for Ninja). Each has ready colours, or "My own colour" for your own. "All colours" at the top sets
+  every one at once; you can still change each afterwards. A bar at the bottom shows the colour while you change it. All are off at
+  first, and enemies keep the game's colours.
+- Record a combo: **Shift + K**, or Combo Trials tab > "Play a trial" > "Record a new trial", then do your combo. The screen shows each button with the move it
+  makes. Shift + K again, or 4 seconds of rest, saves it as a small text file in `Mods\ComboTrials\trials`. Works for the weapon in your hand, with
+  controller or keyboard and mouse. The key is `[ComboTrials] HotKey` in `Nioh3ComboTrials.ini`.
+  To share: in Mod Forge, the Combo Trials card has "Open trials folder"; send a file from there. To add one you got, drop it on Mod Forge.
+- Roguelike: Bosses tab > Roguelike > "Start a run". Your saves are copied and locked first; if that does not work, the run does not start. Pick two
+  weapons, then a door after every room. A choice waits for you, and you can also make it on that page. "End the run" goes to the title screen;
+  load your own character there as always. Records are in `Mods\Roguelike\Nioh3Roguelike_records.tsv`.
+  "How to play" on the same page switches to a Boss run: your own character and gear, one boss after another, and a card to pick after each. Your
+  saves are not locked there.
+- Bonuses between two mods: the Mod Combos tab lists them. "All combos" turns them all on or off, the rows below each one alone. A dim row
+  says which mod you have to turn on for it. The settings of such a bonus are there too: Random weather in a Boss Rush, the rank colour at style rank S, the
+  boss result card and the points for soul cores.
+- Cancel your attacks: on the Cancel tab, turn on what may break off an attack at any time: Dodge, Mist (Ninja) or Block. F1 pauses it. Only
+  yours, not those of enemies. "Status" on the tab says if another Cancel mod is in the way.
 - Less floaty: on the Heavier Movement tab, "Jump rise speed" and "Jump fall speed" make a jump take less time (same height); "Fall weight" and
   "Top fall speed" make air attacks and long falls drop faster. 0 = the game's own, the default. Off online and while transformed.
   "Animation speed" (50 - 150 %, 100 = normal) plays everything you do slower or faster: attacks, dodges, running, turning, jumps. "Turn speed" (0 - 200 %) turns you
@@ -124,7 +145,7 @@ Handhelds and APUs (ROG Ally, Steam Deck) share memory with the processor; this 
   100 = normal) is how long fighters stand still on the few moves that have such a freeze, for example Deflect with the sword; most hits have none. Off online.
 
 ## Optional shaders (same picture, less GPU time)
-Two replacement shader files are included. Both give the same picture; they do the same work with less GPU time. Measured on the ROG Ally: the shadow shader (`0x0104840c`, GHDM) ~+0.5 % at normal presets (precise re-test; older multi-launch tests showed +6.4 to +8.7 % at MAX) - fps at MAX; the fog shader (`0xa9910db8`, fogpar) a further +0.15 to +0.30 fps. On the RX 9070 PC the shadow shader gave about +3 %; the fog shader has not been measured on a PC yet. They are independent: use one or both. With the game closed:
+Two replacement shader files are included. Both give the same picture; they do the same work with less GPU time. Measured on the ROG Ally: the shadow shader (`0x0104840c`, GHDM) about +0.5 % fps; the fog shader (`0xa9910db8`, fogpar) a further +0.15 to +0.30 fps. On the RX 9070 PC the shadow shader gave +0.4 %; the fog shader has not been measured on a PC yet. They are independent: use one or both. With the game closed:
 1. In the game folder open `shader_dx12\` and **copy the original `0x0104840c.file` and `0xa9910db8.file` somewhere safe**.
 2. Copy the files from `optional\shader_dx12\` over them.
 3. Undo: put the originals back, or Steam -> Properties -> Installed Files -> Verify integrity.

@@ -22,7 +22,7 @@ if r.returncode or any("warning" in l for l in r.stdout.splitlines()):
     sys.exit("perfsnap test build failed or warned")
 jpath, tpath, hpath = OUT / "perf.json", OUT / "perf.txt", OUT / "perf_hitches.json"
 mpath, npath = OUT / "perf_menu_frozen.json", OUT / "perf_menu_open_closed.json"
-for f in (mpath, npath, OUT / "perf.json.fp.json"):
+for f in (mpath, npath, OUT / "perf.json.fp.json", OUT / "perf.json.all.json"):
     f.unlink(missing_ok=True)
 r = subprocess.run([str(exe), str(jpath), str(tpath), str(hpath), str(mpath), str(npath)], capture_output=True, text=True, timeout=60, cwd=str(OUT))
 print(r.stdout.strip())
@@ -51,13 +51,14 @@ if r.returncode or "FAIL" in r.stdout:
 print("FREEZE JSON OK:", len(json.dumps(hdoc)), "bytes (json.dumps),", hdoc["hitches_in_report"], "detailed of", hdoc["hitch_summary"]["count"])
 
 # #98578: the player-report JSON with the menu open (frozen window) and after it closed must both parse and pass the site check
-fpath = OUT / "perf.json.fp.json"  # the shipped inis (EngineFix + Frame Pacing + Streaming) through the site's checks
-json.loads(fpath.read_text())
-r = subprocess.run([sys.executable, "-I", str(ROOT / "tests/site_perf_check.py"), str(fpath)], capture_output=True, text=True, timeout=60)
-print(r.stdout.strip())
-if r.returncode:
-    print(r.stderr[-2000:])
-    sys.exit("site rejects the perf JSON with Frame Pacing's and Streaming's settings")
+# the shipped inis (EngineFix + Frame Pacing + Streaming) through the site's checks; .all: with every [Tuning] key changed
+for fpath in (OUT / "perf.json.fp.json", OUT / "perf.json.all.json"):
+    json.loads(fpath.read_text())
+    r = subprocess.run([sys.executable, "-I", str(ROOT / "tests/site_perf_check.py"), str(fpath)], capture_output=True, text=True, timeout=60)
+    print(r.stdout.strip())
+    if r.returncode:
+        print(r.stderr[-2000:])
+        sys.exit(f"site rejects {fpath.name}: the perf JSON with Frame Pacing's and Streaming's settings")
 for f, frozen in ((mpath, True), (npath, False)):
     try:
         d = json.loads(f.read_text())

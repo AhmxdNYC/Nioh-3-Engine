@@ -58,6 +58,7 @@ static const char* SummonTok(uint32_t m){return "test";}
 static int SummonStart(const char*t,float d){summons++;return 1;}
 static int Nioh3Training_Summon(uint32_t m){return 1;}
 static void SumNoDeathRelease(const char*s){}
+static void EndStuckArena(void){}
 static void SumBossModeEndIfEmpty(const char*s){(void)s;} // boss mode: covered by despawn_ends_session_test.py
 static void TrainStopIfNoBoss(const char*s){} // #121923: no Training session in this test (g_tr.active 0); covered by despawn_ends_session_test.py
 static int TrDlcBlockMission(uint32_t m){(void)m;return 0;}

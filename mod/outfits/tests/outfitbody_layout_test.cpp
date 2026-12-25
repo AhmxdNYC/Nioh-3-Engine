@@ -50,7 +50,7 @@ static int Child(bool tidy) {
     CHECK(!outfitbody::g_hidden[0]);
     CHECK(outfitbody::g_planOk && outfitbody::g_plan.nSkins == 1);
     CHECK(outfitbody::g_plan.skin[0].show == 5 && outfitbody::g_plan.skin[0].hide == 0);  // skin.json beats the plan's baked value
-    outfitbody::SetRegion(0, outfitbody::kHide);
+    outfitbody::SetRegion(0, false);  // off = hidden
     uint32_t h = 0, s = 0;
     CHECK(outfitbody::ReadOverrides(outfits::ReadSmallFile(skin + L"\\skin.json"), h, s) && h == 5 && s == 0);
     CHECK(outfits::g_pending == 1);

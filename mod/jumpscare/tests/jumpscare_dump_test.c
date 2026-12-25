@@ -42,7 +42,7 @@ static uint32_t MapInto(uint8_t* img, uint32_t cap, const uint8_t* f, size_t n) 
 }
 
 // every RVA jumpscare.c / jumpscare_game.h / common/boss_spawn.h / common/scene_read.h / game_readers.h use on its path
-static const uint32_t kAll[] = {0x56529C, 0x1C0C5E0, 0x134314, 0x133440, 0x45B9E60, 0x3F9E58, 0x1C1DF80, 0x45B9E40, 0x2BF7E8,
+static const uint32_t kAll[] = {0x56529C, 0x1C0C5E0, 0x134314, 0x133440, 0x45B9E60, 0x3F9E58, 0x1C1DF80, 0x45B9E40, 0x681E9C,
                                 0x4745348, 0x4759910, 0x45B9E58, 0x45BA21C, 0x2BC5DC, 0x19BB08, 0x45B9E50, 0xDA7C0, 0x85930};
 
 static int OneDump(const char* path) {

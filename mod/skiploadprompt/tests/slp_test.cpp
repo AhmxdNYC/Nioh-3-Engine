@@ -21,12 +21,13 @@ static int FakePublish(const char* name, uint32_t version, const void* t, uint32
     g_page = static_cast<const N3SectionProvider*>(t);
     return 1;
 }
-static volatile long g_on = 1;
+static volatile long g_on = 1, g_scans = 0;
 static volatile long* FakeFlag(const char* name) { CHECK(!strcmp(name, "SkipLoadPrompt")); return &g_on; }
 
-static N3SectionRowV3 Row() {
+static uintptr_t FakeScan(const char*) { InterlockedIncrement(&g_scans); return 0x1000; }
+static N3SectionRowV3 Row(uint32_t i = 0) {
     N3SectionRowV3 r = {};
-    CHECK(g_page->row(0, &r.v2, sizeof r) == N3SEC_OK);
+    CHECK(g_page->row(i, &r.v2, sizeof r) == N3SEC_OK);
     return r;
 }
 static bool Shows(const char* value, uint32_t color, bool disabled) {
@@ -44,16 +45,17 @@ static bool Within(int ms, F&& f) {
 }
 
 int main(int argc, char** argv) {
-    wchar_t dir[MAX_PATH], ini[MAX_PATH], log[MAX_PATH], prev[MAX_PATH], man[MAX_PATH];
+    wchar_t dir[MAX_PATH], ini[MAX_PATH], log[MAX_PATH], prev[MAX_PATH], man[MAX_PATH], skipped[MAX_PATH];
     GetModuleFileNameW(nullptr, dir, MAX_PATH);
     *(wcsrchr(dir, L'\\') + 1) = 0;
     swprintf_s(ini, L"%lsNioh3SkipLoadPrompt.ini", dir);
     swprintf_s(log, L"%lsNioh3SkipLoadPrompt.log", dir);
     swprintf_s(prev, L"%lsNioh3SkipLoadPrompt-prev.log", dir);
+    swprintf_s(skipped, L"%lsslp_test.skipped.txt", dir);
     swprintf_s(man, L"%lsmanifest.ini", dir);  // the start line takes the mod's name and version from it
     if (argc < 2) {  // each case is a process of its own: the mod starts once
         int bad = 0;
-        for (const char* c : {"normal", "savedon", "missing", "older", "late", "off", "nocore"}) {
+        for (const char* c : {"normal", "savedon", "missing", "older", "late", "off", "nocore", "code", "codeoff"}) {
             const std::string cmd = std::string("\"\"") + argv[0] + "\" " + c + "\"";
             bad += std::system(cmd.c_str()) != 0;
         }
@@ -61,6 +63,7 @@ int main(int argc, char** argv) {
         DeleteFileW(log);
         CHECK(DeleteFileW(prev));  // the log of the session before was kept
         DeleteFileW(man);
+        DeleteFileW(skipped);
         bad += g_fail != 0;
         std::printf(bad ? "slp_test: %d case(s) FAILED\n" : "slp_test: OK\n", bad);
         return bad ? 1 : 0;
@@ -71,7 +74,20 @@ int main(int argc, char** argv) {
     CHECK(CopyFileW(L"Nioh3SkipLoadPrompt.ini", ini, FALSE));
     SetFileAttributesW(ini, FILE_ATTRIBUTE_NORMAL);
     const auto file = [&] { return (int)GetPrivateProfileIntW(L"General", L"AutoContinueLoad", -9, ini); };
-    CHECK(file() == 0 && ownercat::kRowN == 1 && !strcmp(ownercat::kRows[0].initial, "0"));  // off as shipped, as before the move
+    const auto text = [&](const wchar_t* key) { return (int)GetPrivateProfileIntW(L"General", key, -9, ini); };
+    CHECK(file() == 0 && text(L"SkipStartLogos") == 0 && text(L"ShortDeath") == 0 && ownercat::kRowN == 3);  // all off as shipped
+    CHECK(!strcmp(ownercat::kRows[kAutoRow].key, kKey));
+    for (const auto& r : ownercat::kRows) CHECK(!strcmp(r.initial, "0") && !strcmp(r.section, "General"));
+    const auto logged = [&](const char* what) {
+        static char t[8192];
+        memset(t, 0, sizeof t);
+        if (HANDLE f = CreateFileW(log, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr); f != INVALID_HANDLE_VALUE) {
+            DWORD n = 0;
+            ReadFile(f, t, sizeof t - 1, &n, nullptr);
+            CloseHandle(f);
+        }
+        return strstr(t, what) != nullptr;
+    };
 
     g_trips.hdr = N3_SVC_HDR(N3TripsApi, 10);
     g_trips.tip_state = [] { return g_tipState; };
@@ -86,7 +102,11 @@ int main(int argc, char** argv) {
     }
     if (c == "savedon") WritePrivateProfileStringW(L"General", L"AutoContinueLoad", L"1", ini);
     if (c == "off") { g_on = 0; WritePrivateProfileStringW(L"General", L"AutoContinueLoad", L"1", ini); }
+    if (c == "codeoff") g_on = 0;
+    if (c == "code" || c == "codeoff")
+        for (const wchar_t* k : {L"SkipStartLogos", L"ShortDeath"}) WritePrivateProfileStringW(L"General", k, L"1", ini);
     static Nioh3CoreApi core;
+    core.sig_scan = FakeScan;
     core.version = 4;
     core.size = sizeof core;
     core.svc_get = FakeGet;
@@ -115,7 +135,21 @@ int main(int argc, char** argv) {
         CHECK(g_page->change(1, 1, note, sizeof note) == N3SEC_OK && g_skip == 0 && file() == 0 && Shows("OFF", slprow::kGray, false));
         CHECK(g_page->set(1, "1", note, sizeof note) == N3SEC_OK && g_skip == 1 && file() == 1 && Shows("ON", slprow::kGreen, false));
         CHECK(g_page->set(1, "5", note, sizeof note) == N3SEC_BAD_ARG && g_skip == 1);
-        CHECK(g_page->reset(note, sizeof note) == N3SEC_OK && g_skip == 0 && file() == 0);
+        // the two others: plain rows of their own keys, for the next start of the game; the load prompt does not follow them
+        uint32_t rows = 0;
+        CHECK(g_page->count(&rows) == N3SEC_OK && rows == 3 && g_scans == 0);  // and off = the game's code is not even looked at
+        const struct { uint32_t key; const wchar_t* ini; const char *anchor, *label; } kTwo[] = {
+            {2, L"SkipStartLogos", "General.SkipStartLogos", "Skip start logos"}, {3, L"ShortDeath", "General.ShortDeath", "Shorter defeat screen"}};
+        for (const auto& t : kTwo) {
+            const N3SectionRowV3 o = Row(t.key - 1);
+            CHECK(o.v2.key == t.key && !strcmp(o.v2.label, t.label) && !strcmp(o.v2.anchor, t.anchor) && !strcmp(o.raw, "0") && !(o.v2.flags & N3SEC_ROW_DISABLED));
+            CHECK(g_page->change(t.key, 1, note, sizeof note) == N3SEC_OK && text(t.ini) == 1 && (Row(t.key - 1).v2.flags & N3SEC_ROW_RESTART));
+            CHECK(g_page->set(t.key, "0", note, sizeof note) == N3SEC_OK && text(t.ini) == 0 && g_page->set(t.key, "1", note, sizeof note) == N3SEC_OK && text(t.ini) == 1);
+            N3SectionHelp h;
+            CHECK(g_page->help(t.key, &h, sizeof h) == N3SEC_OK && !strstr(h.what, "Presses Continue"));
+            CHECK(file() == 1 && g_skip == 1);
+        }
+        CHECK(g_page->reset(note, sizeof note) == N3SEC_OK && g_skip == 0 && file() == 0 && text(L"SkipStartLogos") == 0 && text(L"ShortDeath") == 0);
         const int calls = g_calls;
         Sleep(1200);
         CHECK(g_calls == calls);  // only a change is sent
@@ -140,23 +174,26 @@ int main(int argc, char** argv) {
         CHECK(g_skip == 1 && Shows("ON", slprow::kGreen, false));
     } else if (c == "missing" || c == "older") {
         CHECK(Shows("needs the Trips tool - see the log", slprow::kDim, true) && strstr(Row().v2.what, "Trips tool"));
+        CHECK(g_page->change(3, 1, note, sizeof note) == N3SEC_OK && text(L"ShortDeath") == 1);  // the two others need no Trips tool
         CHECK(g_page->change(1, 0, note, sizeof note) == N3SEC_UNAVAILABLE && g_page->set(1, "1", note, sizeof note) == N3SEC_UNAVAILABLE && file() == 0);
         Nioh3Mod_SetEnabled(0);
         Nioh3Mod_SetEnabled(1);
         Sleep(700);
         CHECK(g_calls == 0);
-        char text[2048] = "";
-        if (HANDLE f = CreateFileW(log, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr); f != INVALID_HANDLE_VALUE) {
-            DWORD n = 0;
-            ReadFile(f, text, sizeof text - 1, &n, nullptr);
-            CloseHandle(f);
-        }
-        CHECK(strstr(text, "SkipLoadPrompt 1.0 started, on"));
-        CHECK(strstr(text, "the Trips tool (Mods\\Tools\\Trips) is missing or older than this mod"));
+        CHECK(logged("SkipLoadPrompt 1.0 started, on"));
+        CHECK(logged("the Trips tool (Mods\\Tools\\Trips) is missing or older than this mod"));
     } else if (c == "late") {
         WritePrivateProfileStringW(L"General", L"AutoContinueLoad", L"1", ini);
         g_haveTrips = true;
         CHECK(Within(3000, [] { return g_skip == 1; }) && Shows("ON", slprow::kGreen, false));
+    } else if (c == "code") {  // this process is not the game: both look, find nothing and say so; no other mod is there to help
+        CHECK(Within(20000, [&] { return logged("ShortDeath: not installed"); }) && logged("SkipStartLogos: not installed") && g_scans > 0);
+    } else if (c == "codeoff") {  // loaded asleep: the game's code is not looked at, also not when the mod is turned on later
+        Nioh3Mod_SetEnabled(0);
+        g_on = 1;
+        Nioh3Mod_SetEnabled(1);
+        Sleep(700);
+        CHECK(g_scans == 0 && logged("count from the next start of the game") && !logged("not installed"));
     } else if (c == "off") {  // loaded asleep: the prompt stays although the ini says 1, until the Mods page turns the mod on
         Sleep(700);
         CHECK(g_skip == 0);

@@ -124,7 +124,7 @@ bool FormCorePendingSet(int,bool b){return b;}bool FormCoreTransforms(uint32_t){
 int g_stubCall=SC_CALL_TRANSFORM;bool g_stubMoved=false;
 int FormCoreCallGet(uint32_t){return g_stubCall;}int FormCoreCallSet(uint32_t,int c){return c;}  // TASK #136197
 bool FormCoreMoved(uint32_t){return g_stubMoved;}bool FormCoreEquippedIds(uint32_t o[2]){o[0]=o[1]=0;return false;}  // TASK #137000
-bool SoulCoreFormsSet(int,bool*){return true;}bool SoulCoreForms(bool*){return true;}
+bool SoulCoreFormsSet(int,bool*){return true;}bool SoulCoreForms(bool*){return true;}const char* SoulCoreFormsWhy(){return nullptr;}
 void LoadExitSetting(){
 '''+load+r'''}
 }
@@ -585,7 +585,7 @@ int main(){
  check(SoulTune(9,1,&live)==50&&ini[L"SealExitAtLastHitMs"]==L"50");
  check(SoulTune(9,-1,&live)==0);g_exitAtLastHitMs=-500;check(SoulTune(9,-1,&live)==-500);
  g_exitAtLastHitMs=1000;check(SoulTune(9,1,&live)==1000);g_exitAtLastHitMs=-9999;check(SoulTune(9,1,&live)==50);
- std::vector<int> rows;SctAddPage([&](int i){rows.push_back(i);});check(rows.size()==36&&rows[0]==kItSctBody&&rows.back()==kItSctBase+34);  /* human #143831 row 34 yokai earlier */ check(SoulTune(34,0,&live)==0);check(SoulTune(34,1,&live)==1&&g_fastEarlyF==1&&ini[L"FastSummonSpawnEarlyF"]==L"1");g_fastEarlyF=0;check(SoulTune(34,-1,&live)==0);  /* human #143826 row 33 spawn left/right */ check(SoulTune(33,0,&live)==0);check(SoulTune(33,-1,&live)==-25&&g_fastSpawnSide==-25&&ini[L"FastSummonSpawnSideCm"]==L"-25");g_fastSpawnSide=0;  /* human #143782 row 32 Fast summon spawn distance */ check(SoulTune(32,0,&live)==0);check(SoulTune(32,1,&live)==25&&g_fastSpawnCm==25&&ini[L"FastSummonSpawnCm"]==L"25");g_fastSpawnCm=0;  /* human #143572 row 31 Fast summon your speed */ check(SoulTune(31,0,&live)==2);check(SoulTune(31,1,&live)==2.5&&g_fastPlayerMul==2.5f&&ini[L"FastSummonPlayerSpeed"]==L"2.5");g_fastPlayerMul=1.f;check(SoulTune(31,-1,&live)==1);g_fastPlayerMul=8.f;check(SoulTune(31,1,&live)==8);check(SoulTune(31,2,&live)==2&&g_fastPlayerMul==2.f);  // TASK #143133: +4 form size rows 26-29  // TASK #142639: +1 Fast summon pose hold row 25  // TASK #141682: +1 Move speed row (3d55fd27, human #141255)  // TASK #137323: +2 Fast summon startup / end pose rows  // TASK #136502: +1 Fast summon speed row  // TASK #136113: +1 after-last-projectile row; #136492: +1 Move sensitivity row
+ std::vector<int> rows,adv;SctAddPage(false,[&](int i){rows.push_back(i);});SctAddPage(true,[&](int i){adv.push_back(i);});check(rows.size()==13&&rows[0]==kItSctBase+21&&rows.back()==kItSctAdv);  /* fast summon first, Advanced last */ rows.pop_back();rows.insert(rows.end(),adv.begin(),adv.end());std::sort(rows.begin(),rows.end());check(rows.size()==36&&rows.back()==kItSctBody);for(int i=0;i<35;++i)check(rows[i]==kItSctBase+i);  /* every value once */  /* human #143831 row 34 yokai earlier */ check(SoulTune(34,0,&live)==0);check(SoulTune(34,1,&live)==1&&g_fastEarlyF==1&&ini[L"FastSummonSpawnEarlyF"]==L"1");g_fastEarlyF=0;check(SoulTune(34,-1,&live)==0);  /* human #143826 row 33 spawn left/right */ check(SoulTune(33,0,&live)==0);check(SoulTune(33,-1,&live)==-25&&g_fastSpawnSide==-25&&ini[L"FastSummonSpawnSideCm"]==L"-25");g_fastSpawnSide=0;  /* human #143782 row 32 Fast summon spawn distance */ check(SoulTune(32,0,&live)==0);check(SoulTune(32,1,&live)==25&&g_fastSpawnCm==25&&ini[L"FastSummonSpawnCm"]==L"25");g_fastSpawnCm=0;  /* human #143572 row 31 Fast summon your speed */ check(SoulTune(31,0,&live)==2);check(SoulTune(31,1,&live)==2.5&&g_fastPlayerMul==2.5f&&ini[L"FastSummonPlayerSpeed"]==L"2.5");g_fastPlayerMul=1.f;check(SoulTune(31,-1,&live)==1);g_fastPlayerMul=8.f;check(SoulTune(31,1,&live)==8);check(SoulTune(31,2,&live)==2&&g_fastPlayerMul==2.f);  // TASK #143133: +4 form size rows 26-29  // TASK #142639: +1 Fast summon pose hold row 25  // TASK #141682: +1 Move speed row (3d55fd27, human #141255)  // TASK #137323: +2 Fast summon startup / end pose rows  // TASK #136502: +1 Fast summon speed row  // TASK #136113: +1 after-last-projectile row; #136492: +1 Move sensitivity row
  char text[512];uint32_t color=0;g_exitAtLastHitMs=0;SctRowText(kItSctBase+9,true,">",text,sizeof text,&color);
  check(strstr(text,"Exit after last hit starts:")&&strstr(text,"0 ms"));printf("PREVIEW|%s\n",text);
  SctChange(kItSctBase+9,1);check(g_exitAtLastHitMs==50&&ini[L"SealExitAtLastHitMs"]==L"50");
@@ -598,11 +598,12 @@ int main(){
  g_ftHooked=true;
  const double shipped[]={100,100,0,0,400,1.6,2,0,0,0,200};  // #137035 human settings
  for(int w=0;w<11;++w) for(int j=0;j<4;++j) SoulTune(w,1,nullptr);
- SoulTuneReset();
+ SoulTune(21,1,nullptr);const double fast=SoulTune(21,0,nullptr);SctResetPage(true);check(SoulTune(21,0,nullptr)==fast);  // the other page's value stays
+ SctResetPage(false);check(SoulTune(21,0,nullptr)==0);SoulTune(33,1,nullptr);SoulTune(34,1,nullptr);SctResetPage(false);check(g_fastSpawnSide==0&&g_fastEarlyF==0);  // also the last rows
  for(int w=0;w<11;++w) check(std::fabs(SoulTune(w,0,nullptr)-shipped[w])<.001);
  check(ini[L"SealExitRevealMs"]==L"100"&&ini[L"SealExitSmokeFwd"]==L"100"&&ini[L"FormHideDelayMs"]==L"400");
  check(g_ghostOn==1&&g_sieMinMs==0&&g_exitOnHelperMs==0&&g_exitEndPct==100&&ini[L"SealExitEndPct"]==L"100"&&g_exitAfterShotMs==0&&ini[L"SealExitAfterShotMs"]==L"0");  // TASK #135613 / #136113 rows reset to the shipped ini
- g_ftHooked=false;g_sealMul=0;g_tailMul=0;SoulTuneReset();
+ g_ftHooked=false;g_sealMul=0;g_tailMul=0;SctResetPage(true);
  check(g_sealMul==0&&g_tailMul==0&&ini[L"SealSpeed"]==L"1.6"&&ini[L"SealTailSpeed"]==L"2.0");
  {// TASK #137000: soul core overlay row (default OFF since public 1.8.47, user 2026-11-26; A flips, Left OFF, Right ON, saved) and the S / T / TM tag
   ini.clear();g_scOverlay=-1;check(!ScOverlayOn());char tx[512];uint32_t co=0;

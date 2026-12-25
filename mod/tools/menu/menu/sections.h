@@ -101,6 +101,7 @@ inline const PlaceName kPlaces[] = {
     {kFg, "FrameGen"}, {kFgState, "FrameGenState"}, {kUpscaler, "Upscaler"}, {kF1, "FG"}, {kFgWine, "FGOnWine"}, {kFgQueue, "FgQueue"}, {kFwp, "FWP"},
     {kEpPre, "XPRE"}, {kVrs, "VRS"}, {kEp0, "XCLD"}, {kEp1, "XFOG"}, {kEp2, "XGI"}, {kEp3, "XSHD"}, {kEp4, "XSHF"}, {kEp5, "XLOD"}, {kEp6, "XTER"},
     {kEp7, "XPRT"}, {kEp8, "XAO"}, {kEp10, "XFOGS"}, {kEp11, "XSSR"}, {kRd, "RenderDistance"}, {kPvis, "ParticleVisibility"}, {kPsize, "ParticleSize"},
+    {kFgMulti, "FrameGenMulti"}, {kVsync, "VSync"}, {kFpsCap, "FpsCap"}, {kFpsNow, "FpsNow"}, {kLighter, "Lighter"},
     {kSharp, "XSHARP"}, {kGpu, "Barriers"}, {kGR2a, "R2a"}, {kGR2b, "R2b"}, {kGR1, "R1gpu"},
 };
 inline const char* PlaceOf(int id) {

@@ -20,7 +20,7 @@ namespace Shrine {
 
         // Our own names start with one of these and end there or go on with . _ -: every module's file name (ModCatalog) and the rest here.
         static readonly string[] OtherStems = new[] {
-            "Nioh3Engine", "Nioh3DarkRealm", "Nioh3ModForge", "Nioh3Updater", "Nioh3ModEvents", "Nioh3CrashReports", "Nioh3Reports",
+            "Nioh3Engine", "Nioh3DarkRealm", "Nioh3BossRematch", "Nioh3ModForge", "Nioh3Updater", "Nioh3ModEvents", "Nioh3CrashReports", "Nioh3Reports",
             "Nioh3FightRecorder", "Nioh3Mod", "Nioh3-Mod-Forge", "Nioh3-old-asi-backup", "Nioh3-Emergency-Report", "nioh3-update", "SaveSlots",
         };
         public static readonly string[] Stems = ModCatalog.Shipped.Select(m => m.Stem).Concat(OtherStems).ToArray();

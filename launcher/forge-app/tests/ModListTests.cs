@@ -64,6 +64,43 @@ public class ModListTests {
         window.Close();
     }
 
+    /// <summary>The mods of the cards Bosses and Training as we ship them, in an open group.</summary>
+    public static void WithCard(Desk forge) {
+        forge.Game.BossesAndTraining(file => {
+            var at = new DirectoryInfo(AppContext.BaseDirectory);
+            while (at != null && !File.Exists(Path.Combine(at.FullName, file))) at = at.Parent;
+            return Path.Combine(at!.FullName, file);
+        });
+        forge.Mods.Refresh();
+        Setup.Settle();
+        forge.OpenGroup("Engine Fix Side Mods");
+        Setup.Settle();
+    }
+
+    [AvaloniaFact]
+    public void Boss_Rush_and_Roguelike_are_one_card_with_a_switch_for_each() {
+        var (window, forge) = Setup.Open(1280, 1200);
+        WithCard(forge);
+        var card = forge.Row("Bosses");
+        Assert.True(card.IsCard && window.Shows(card.CardText));
+        Assert.False(window.Shows("Boss Rush"));
+        card.FlipDetails();
+        Setup.Settle();
+        Assert.All(new[] { "Boss Rush", "Roguelike" }, name => Assert.True(window.Shows(name) && forge.Row(name).InCard, name));
+        if (!card.On) card.Toggle();
+        forge.Row("Boss Rush").Toggle();
+        Setup.Settle();
+        Assert.True(card.On && window.Shows("1 of 2 on"));
+        card.Toggle();
+        Setup.Settle();
+        Assert.True(window.Shows("0 of 2 on"));
+        Assert.All(new[] { "Boss Rush", "Roguelike" }, name => Assert.False(forge.Row(name).On, name));
+        card.Toggle();
+        Setup.Settle();
+        Assert.True(window.Shows("2 of 2 on"));
+        window.Close();
+    }
+
     [AvaloniaTheory]
     [InlineData(false)]
     [InlineData(true)]
@@ -86,24 +123,20 @@ public class ModListTests {
     [AvaloniaTheory]
     [InlineData(false)]
     [InlineData(true)]
-    public void The_outfit_turned_on_last_wins_and_both_say_so(bool tidy) {
+    public void Two_outfits_on_the_same_armor_need_no_warning(bool tidy) {
         var (window, forge) = Setup.Open(1280, 1200, tidy);
         forge.OpenGroup(Outfits);
-        ModProblem Of(string outfit) => forge.Row(outfit).Problems.First(p => p.Text.StartsWith("Overlaps "));
         foreach (string last in new[] { Kimono, Robe }) {
             string other = last == Kimono ? Robe : Kimono;
             forge.Row(last).Toggle();
             Setup.Settle();
-            Assert.DoesNotContain(forge.Row(other).Problems, p => p.Text.StartsWith("Overlaps "));
             forge.Row(last).Toggle();
             Setup.Settle();
-            Assert.Equal("Overlaps " + other, Of(last).Text);
-            Assert.Contains("this outfit's pieces are used", Of(last).Tip);
-            Assert.Contains(last + "'s pieces are used", Of(other).Tip);
-            Assert.Contains("this outfit's are used", forge.Screens.Message);
+            Assert.True(forge.Row(last).On && forge.Row(other).On);  // each still shows a piece of its own
+            Assert.Empty(forge.Row(last).Problems);
+            Assert.Empty(forge.Row(other).Problems);
+            Assert.Null(forge.Group(Outfits).Warning);
         }
-        Note(window, "Overlaps " + Kimono);
-        Assert.Equal([Kimono, Robe], window.Seen<Glow>().Where(g => g.IsLit).Select(g => ((ModRow)g.DataContext!).Name).Order());
         window.Close();
     }
 
@@ -126,7 +159,6 @@ public class ModListTests {
         Assert.Equal(["F8 conflict"], Tags("Free Camera"));
         Assert.Contains("Starts off in-game", Tags("LateStart.asi"));
         Assert.Equal(["Pre-DLC2 build"], Tags("OldCameraTweak.asi"));
-        Assert.Contains("Overlaps " + Robe, Tags(Kimono));
         forge.Row("Free Camera").Toggle();
         Setup.Settle();
         Assert.Equal(["Needs FreeCamera on"], Tags("Camera Zoom"));

@@ -390,7 +390,7 @@ def main():
         elif reads == "callee_rel32@6":
             ok &= check(rva + 10 + struct.unpack_from("<i", orig, 6)[0] == 0x995BC8, "%s: callee != 0x995BC8" % sid)
         elif reads == "callee_rel32@1":
-            want = {"P11": 0x8165B4}.get(sid, 0xCFD54)  # P11 (GH #159): hit-stop drain; P7: GetDelta60
+            want = {"P11": 0x8165B4, "T3": 0x4E90C8, "T4": 0x4E90C8, "T5": 0x4E90C8}.get(sid, 0xCFD54)  # P11 (GH #159): hit-stop drain; T3-T5 (RealTick): the tick gate; P7: GetDelta60
             ok &= check(rva + 5 + struct.unpack_from("<i", orig, 1)[0] == want, "%s: callee != 0x%X" % (sid, want))
         if "callee" in s:
             ok &= check(orig[0] == 0xE8 and rva + 5 + struct.unpack_from("<i", orig, 1)[0] == int(s["callee"], 16),

@@ -5,7 +5,10 @@
         <Button Theme="{StaticResource SwitchButton}" Classes.on="{Binding On}" Command="{Binding Toggle}" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding On, StringFormat='On: {0}'}"/>
       </DataTemplate>
       <DataTemplate x:Key="Choice" x:DataType="s:SettingRow">
-        <v:ChoiceBox Width="190" Choices="{Binding Values}" Chosen="{Binding Selected, Mode=OneWay}" Picked="ChoicePicked" AutomationProperties.Name="{Binding Name}"/>
+        <StackPanel Orientation="Horizontal">
+          <Border Classes="swatch" IsVisible="{Binding Swatch, Converter={x:Static app:Look.HasSwatch}}" Background="{Binding Swatch, Converter={x:Static app:Look.Swatch}}"/>
+          <v:ChoiceBox Width="190" Choices="{Binding Values}" Chosen="{Binding Selected, Mode=OneWay}" Picked="ChoicePicked" AutomationProperties.Name="{Binding Name}"/>
+        </StackPanel>
       </DataTemplate>
       <DataTemplate x:Key="Number" x:DataType="s:SettingRow">
         <StackPanel Orientation="Horizontal">
@@ -45,12 +48,22 @@
     <Style Selector="Button.entry.here"><Setter Property="Foreground" Value="{StaticResource text}"/></Style>
     <Style Selector="Button.entry.on"><Setter Property="Height" Value="32"/></Style>
     <Style Selector="Button.entry.page"><Setter Property="Margin" Value="15,0,0,2"/></Style>
+    <Style Selector="Border.swatch">
+      <Setter Property="Width" Value="26"/>
+      <Setter Property="Height" Value="20"/>
+      <Setter Property="Margin" Value="0,0,8,0"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="BorderBrush" Value="{StaticResource edge}"/>
+      <Setter Property="CornerRadius" Value="{StaticResource radiusHair}"/>
+    </Style>
+    <Style Selector="Border.row.ofcolor"><Setter Property="Margin" Value="22,0,0,6"/></Style>
     <Style Selector="Path.arrow.open"><Setter Property="RenderTransform" Value="rotate(90deg)"/></Style>
     <Style Selector="Button.step.plus"><Setter Property="Margin" Value="0"/></Style>
     <Style Selector="v|SettingsPage.narrow Slider"><Setter Property="IsVisible" Value="False"/></Style>
     <Style Selector="v|SettingsPage.narrow Button.step"><Setter Property="Margin" Value="6,0,0,0"/></Style>
     <!-- Changed settings have a gold edge -->
-    <Style Selector="Border.mark"><Setter Property="Background" Value="{StaticResource clear}"/></Style>
+    <Style Selector="Border.mark"><Setter Property="Background" Value="{StaticResource clear}"/><Setter Property="Margin" Value="0,8,0,14"/></Style>
+    <Style Selector="Border.mark.ofcolor"><Setter Property="Margin" Value="22,8,0,14"/></Style>
     <Style Selector="Border.mark.on"><Setter Property="Background" Value="{StaticResource accent}"/></Style>
     <!-- They do nothing in the game now -->
     <Style Selector="v|LongList ContentPresenter.dim Border.row"><Setter Property="Opacity" Value="0.55"/></Style>
@@ -132,7 +145,7 @@
               </DataTemplate>
               <DataTemplate x:DataType="s:SettingRow">
                 <Panel>
-                  <Border Classes="row" ToolTip.Tip="{Binding Tip}">
+                  <Border Classes="row" Classes.ofcolor="{Binding IsPart}" ToolTip.Tip="{Binding Tip}">
                     <Grid ColumnDefinitions="*,Auto,Auto">
                       <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
                         <StackPanel Classes.dim="{Binding !CanChange}">
@@ -153,7 +166,7 @@
                       <Button Grid.Column="2" Theme="{StaticResource SmallButton}" Content="Reset" Command="{Binding Reset}" IsVisible="{Binding CanReset}" Margin="8,0,0,0" ToolTip.Tip="{Binding ResetTip}" AutomationProperties.Name="{Binding Name, StringFormat='Reset {0}'}"/>
                     </Grid>
                   </Border>
-                  <Border Classes="mark" Classes.on="{Binding CanReset}" Width="3" HorizontalAlignment="Left" Margin="0,8,0,14" CornerRadius="{StaticResource radiusHair}" IsHitTestVisible="False"/>
+                  <Border Classes="mark" Classes.ofcolor="{Binding IsPart}" Classes.on="{Binding CanReset}" Width="3" HorizontalAlignment="Left" CornerRadius="{StaticResource radiusHair}" IsHitTestVisible="False"/>
                   <v:Glow BorderThickness="1.5" CornerRadius="{StaticResource radiusCard}" Margin="0,0,0,6" IsHitTestVisible="False"/>
                 </Panel>
               </DataTemplate>

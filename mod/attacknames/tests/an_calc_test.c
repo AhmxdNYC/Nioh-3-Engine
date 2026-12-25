@@ -7,7 +7,8 @@
 #include <stdio.h>
 #include <string.h>
 #include "../an_look_calc.h"
-#include "../an_row_calc.h"
+#include "../../common/tests/overlay_rows_check.h"
+#include "../../common/move_names/an_row_calc.h"
 #include "../an_draw.h"
 static int Wi(const char* name) { for (int i = 0; i < AO_WEAPONS_N; ++i) if (!strcmp(k_ao_weapons[i].name, name)) return i; return -1; }
 static void Names(void) {
@@ -202,6 +203,16 @@ static void Names(void) {
         assert(!AoStepLabel("Running low quick", pre, sizeof pre, &sn) && !AoStepLabel("Mid Quick 1 (alt)", pre, sizeof pre, &sn));
     }
 
+    {   // not in the list: an attack out of a dodge, a move without a name. In it: every other attack, and skills whatever their name says
+        static const char* const off[] = {"Dodge attack (Mid)", "Dodge Quick", "High Dodge Strong", "Roll atk", "Back roll atk", "Heaven Flash dodge", "Sidestep slash"};
+        static const char* const on[] = {"Mid Quick 1", "High Dash Strong", "Aerial Strong", "Mumyo-ryu forward Quick = roll and slash", "Heron Kick"};
+        for (int i = 0; i < 7; ++i) assert(AoHiddenMove(AO_L_BASIC, off[i]) && !AoHiddenMove(AO_L_MA, off[i]) && !AoHiddenMove(AO_L_TA, off[i]) && !AoHiddenMove(AO_L_MERGE, off[i]));
+        for (int i = 0; i < 5; ++i) assert(!AoHiddenMove(AO_L_BASIC, on[i]));
+        assert(AoHiddenMove(AO_L_UNKNOWN, "Spear move 0x6321") && AoHiddenMove(AO_L_UNKNOWN, "Move 0x7FFE"));
+        int n = 0, all = 0;
+        for (int w = 0; w < AO_WEAPONS_N; ++w) for (int j = 0; j < k_ao_weapons[w].n; ++j) { ++all; n += AoHiddenMove(AO_L_BASIC, k_ao_weapons[w].lab[j].name); }
+        assert(n > 0 && n < all / 4);
+    }
     // fade: full for the first half of the life, gone at the end
     assert(AoFade(0, 8000) == 255 && AoFade(3999, 8000) == 255 && AoFade(6000, 8000) > 100 && AoFade(6000, 8000) < 160 && AoFade(8000, 8000) == 0 && AoFade(-5, 8000) == 255);
     {   // 2026-12-21: frame-0 window = a dodge (any weapon); attacks open later; MA / skill / merge rows never tested
@@ -259,9 +270,10 @@ static void Tables(void) {
 }
 // ---- settings: ranges, and the same numbers in manifest.ini and the shipped ini
 static void Settings(const char* dir) {
-    assert(AoSetting(AOS_SIZE, 5) == 16 && AoSetting(AOS_SIZE, 99) == 36 && AoSetting(AOS_SIZE, 27) == 26 && AoSetting(AOS_SIZE, 26) == 26);
+    const N3OvpVal* pl = k_ao_place.v;
+    assert(N3OvpTake(&pl[N3OVP_SIZE], 5) == 16 && N3OvpTake(&pl[N3OVP_SIZE], 99) == 36 && N3OvpTake(&pl[N3OVP_SIZE], 27) == 26 && N3OvpTake(&pl[N3OVP_SIZE], 26) == 26);
     assert(AoSetting(AOS_LINES, 0) == 4 && AoSetting(AOS_LINES, 13) == 4 && AoSetting(AOS_LINES, 12) == 12 && AoSetting(AOS_LIFE, 1999) == 8000);
-    assert(AoSetting(AOS_X, 951) == 790 && AoSetting(AOS_Y, -1) == 200 && AoSetting(AOS_ON, 7) == 1 && AoSetting(AOS_ON, 0) == 0);
+    assert(N3OvpTake(&pl[N3OVP_X], 951) == 790 && N3OvpTake(&pl[N3OVP_Y], -1) == 200 && AoSetting(AOS_ON, 7) == 1 && AoSetting(AOS_ON, 0) == 0);
     char p[MAX_PATH], l[300], type[20] = ""; int cur = -1, seen = 0, keyDef = 0;
     snprintf(p, sizeof p, "%s\\manifest.ini", dir);
     FILE* f = fopen(p, "r"); assert(f);
@@ -272,7 +284,7 @@ static void Settings(const char* dir) {
         *v++ = 0;
         if (!strcmp(l, "Type")) snprintf(type, sizeof type, "%s", v);
         if (!strcmp(l, "Section")) assert(!strcmp(v, "AttackNames"));
-        if (!strcmp(l, "Key") && type[0]) { for (cur = 0; cur < AOS_N && strcmp(k_ao_spec[cur].key, v); ++cur) {} assert(cur < AOS_N); seen |= 1 << cur; }
+        if (!strcmp(l, "Key") && type[0]) { for (cur = 0; cur < N3OVP_N && strcmp(pl[cur].key, v); ++cur) {} if (cur < N3OVP_N) { cur = -1; continue; } for (cur = 0; cur < AOS_N && strcmp(k_ao_spec[cur].key, v); ++cur) {} assert(cur < AOS_N); seen |= 1 << cur; }
         if (!strcmp(l, "Default") && !type[0]) keyDef = !strcmp(v, "O");
         if (cur < 0) continue;
         if (!strcmp(l, "Default")) assert(atoi(v) == k_ao_spec[cur].def);
@@ -281,10 +293,12 @@ static void Settings(const char* dir) {
         if (!strcmp(l, "Step")) assert(atoi(v) == k_ao_spec[cur].step);
     }
     fclose(f);
+    assert(!N3OvpRowsIn(&k_ao_place, p, 0));
     assert(seen == (1 << AOS_SHIFT) - 1 && keyDef);  // every setting has a row; the key and its Shift are the [Hotkey] block
     snprintf(p, sizeof p, "%s\\Nioh3AttackNames.ini", dir);
     char full[MAX_PATH]; GetFullPathNameA(p, sizeof full, full, 0);
     for (int i = 0; i < AOS_N; ++i) assert(GetPrivateProfileIntA("AttackNames", k_ao_spec[i].key, -7, full) == (UINT)k_ao_spec[i].def);
+    for (int i = 0; i < N3OVP_N; ++i) assert(GetPrivateProfileIntA("AttackNames", pl[i].key, -7, full) == (UINT)pl[i].def);
     GetPrivateProfileStringA("AttackNames", "HotKey", "", l, sizeof l, full); assert(!strcmp(l, "O"));
 }
 // ---- the picture: never outside the game picture, no name cut off, at every size and shape

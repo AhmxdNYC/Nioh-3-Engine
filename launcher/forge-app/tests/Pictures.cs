@@ -72,6 +72,10 @@ public class Pictures {
     [InlineData("drop-files", 1280, 800)]
     [InlineData("import-good", 1280, 800)]
     [InlineData("import-warning", 1280, 800)]
+    [InlineData("trials-card", 1280, 800)]
+    [InlineData("trials-card", 1000, 640)]
+    [InlineData("trials-added", 1280, 800)]
+    [InlineData("trials-refused", 1280, 800)]
     [InlineData("more-menu", 1000, 640)]
     [InlineData("updates", 1280, 800)]
     [InlineData("updates", 1000, 640)]
@@ -80,6 +84,7 @@ public class Pictures {
     [InlineData("update-blocked", 1280, 800)]
     [InlineData("crash", 1280, 800)]
     [InlineData("report", 1280, 800)]
+    [InlineData("report-tip", 1280, 800)]
     [InlineData("last-launch", 1280, 800)]
     [InlineData("everything", 1000, 640)]
     [InlineData("uninstall", 1280, 800)]
@@ -137,6 +142,9 @@ public class Pictures {
     [InlineData("attention", 1000, 640)]
     [InlineData("details-all", 1280, 800)]
     [InlineData("tools-variables", 1280, 800)]
+    [InlineData("card", 1280, 800)]
+    [InlineData("card-open", 1280, 800)]
+    [InlineData("card-open", 1000, 640)]
     public void Draw(string scene, int width, int height) {
         var (window, forge) = Setup.Open(width, height, tidy: scene.EndsWith("-tidy"), open: !scene.EndsWith("-folder"));
         Stage(scene, window, forge);
@@ -214,6 +222,10 @@ public class Pictures {
             case "no-folder": break;
             case "clash-long": ShellTests.MoreClashes(forge); break;
             case "clash-focus": window.Named<Button>("Clashes").Focus(NavigationMethod.Directional); break;
+            case "card" or "card-open":
+                ModListTests.WithCard(forge);
+                if (scene == "card-open") foreach (string card in new[] { "Bosses", "Training" }) forge.Row(card).FlipDetails();
+                break;
             case "details-all": forge.Mods.ShowAllDetails(); break;
             case "tools-variables":
                 forge.Shell.Go(ForgeLink.Tools);
@@ -251,6 +263,16 @@ public class Pictures {
             case "drop-files": window.Named<Border>("DropSign").IsVisible = true; break;
             case "import-good": forge.Shell.InstallFiles([forge.Game.Download("New Camera.asi")]); break;
             case "import-warning": forge.Shell.InstallFiles([forge.Game.At("not-there.zip")]); break;
+            case "trials-card" or "trials-added" or "trials-refused":
+                InstallTests.WithComboTrials(forge);
+                string good = InstallTests.Trial(forge.Game, "Sword 1.txt", "Fast loop");
+                if (scene == "trials-added") forge.Shell.InstallFiles([good]);
+                string newer = Path.Combine(forge.Game.Outside, "New.txt");
+                File.WriteAllText(newer, "format = 2\n[step]\n");
+                if (scene == "trials-refused") forge.Shell.InstallFiles([InstallTests.Trial(forge.Game, "Bad.txt", "Bad", "soon"), newer, good]);
+                Setup.Settle();
+                window.Seen<ModDetailsView>().First().BringIntoView();
+                break;
             case "updates": ShellTests.FindUpdates(forge); Hands.Click(window, window.Named<Button>("ChangesButton")); break;
             case "update-failed": ShellTests.FailUpdate(forge, "The new Mod Forge did not start (it ended at its start). The version you had is back."); break;
             case "update-blocked":
@@ -258,6 +280,7 @@ public class Pictures {
                 ShellTests.WithGame([4242], () => { forge.Shell.Updates.RunBanner(); Setup.Settle(); });
                 break;
             case "crash": forge.Shell.Caught(new InvalidOperationException("this is only the demo")); break;
+            case "report-tip": forge.Shell.TipAtStart(); break;
             case "report":
                 var form = ShellTests.OpenReport(window, forge);
                 form.Text = "The camera turns by itself after a boss fight.";
@@ -279,7 +302,7 @@ public class Pictures {
                 Setup.Settle();
                 Hands.Click(window, window.Dialogs.Seen<QuestionCard>().Single().Named<Button>("Yes"));
                 break;
-            case "lit-row": forge.Group(Outfits).Warning.Go(); break;
+            case "lit-row": forge.Group("Other mods").Warning.Go(); break;
             case "outfit-body":
                 Open(Outfits);
                 var outfit = forge.Row("Crimson Kimono");

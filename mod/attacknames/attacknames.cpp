@@ -2,7 +2,7 @@
 // Idea, naming rules and look by Zack7214 (public v2.0.28, there a part of Training); here a mod of its own. It reads only: no game code
 // is changed, no memory written, no button touched.
 //  - the current move: the Frames tool's player entry (action, start, hit windows), handed over once per game frame;
-//  - its row in the game's move table: the offsets come out of the game's own code, found by byte pattern (an_sites.h, an_row_calc.h);
+//  - its row in the game's move table: the offsets come out of the game's own code, found by byte pattern (common/move_names);
 //  - drawing: the overlay service's own layer, so recordings of the game show it; without it, a click-through window;
 //  - settings: its own Nioh3AttackNames.ini, read again when it changes. The menu's rows come from manifest.ini.
 // Off ([Mods] AttackNames = 0): no thread, no window, no layer, nobody's service held. On with the list hidden (On = 0): one thread
@@ -21,21 +21,24 @@
 #include "../shared/hookchain.h"  // mod_base.h's hook helpers need it (this mod hooks nothing)
 #define N3_LOG_NAME "Nioh3AttackNames"
 #include "../common/mod_base.h"
+#include "../common/addr_ahead.h"
 #include "../common/own_ini.h"
 #include "../common/frame_probe.h"
 #include "../common/game_menu.h"
 #include "../common/input_link.h"
 #include "../common/overlay_wnd.h"
 #include "../shared/livegate.h"
+#include "../shared/fight_round.h"
 #include "../shared/pattern_skip.h"
 #include "../shared/abi/frames_abi.h"
 #include "../shared/abi/menustate_abi.h"
 #include "../shared/abi/overlay_abi.h"
 #include "../shared/start_line.h"
 #include "../shared/n3abort.h"
-#include "an_sites.h"
-#include "an_row_calc.h"
+#include "../common/move_names/an_read.h"
 #include "an_draw.h"
+#include "../common/pic_layer.h"
+#include "../common/overlay_place.h"
 
 namespace {
 
@@ -59,41 +62,22 @@ Move g_mv;
 AoCtx g_ctx;
 AoTables g_tabs;
 
-__attribute__((noinline)) bool ReadRow(uint64_t ctrl, uint32_t act, uint32_t* word, uint32_t* id, uintptr_t* row) {
-    __try {
-        const uint8_t* p = *(uint8_t* volatile*)(ctrl + g_offs.act);
-        if ((uintptr_t)p < 0x10000 || *(const volatile uint32_t*)p != act) return false;  // the row of another action is never read
-        const uint8_t* r = *(uint8_t* volatile*)(p + g_offs.row);
-        if ((uintptr_t)r < 0x10000) return false;
-        *word = *(const volatile uint32_t*)(r + g_offs.skill);
-        *id = *(const volatile uint16_t*)(r + g_offs.id);
-        *row = (uintptr_t)r;
-        return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
-}
-__attribute__((noinline)) bool FindTable(uintptr_t row, AoTable* t) {
-    __try { return AoTableOf(row, t) != 0; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
-}
 void FindWeapon(uintptr_t row) {
-    const AoTable* t = AoTableKnown(&g_tabs, row);
-    AoTable n;
-    if (!t && FindTable(row, &n)) {
-        t = AoTableAdd(&g_tabs, &n);
-        static int lines;
-        if (lines++ < 100) Log("move table with %llu rows: %s", (unsigned long long)((n.e - n.s) / AO_ROW + 1), n.w >= 0 ? AoWeaponName(n.w) : "shared by all weapons, or a weapon this mod does not know");
-    }
-    g_mv.w = AoWeaponIn(&g_tabs, t, &g_mv.own);
+    const AoTable* fresh;
+    g_mv.w = AoWeaponOfRow(&g_tabs, row, &g_mv.own, &fresh);
+    static int lines;
+    if (fresh && lines++ < 100) Log("move table with %llu rows: %s", (unsigned long long)((fresh->e - fresh->s) / AO_ROW + 1), fresh->w >= 0 ? AoWeaponName(fresh->w) : "shared by all weapons, or a weapon this mod does not know");
 }
 void ListMove(const FmSlot& p, double now) {
     char name[AO_NAME];
     Move& m = g_mv;
     int kind = AoNameMoveCtx(&g_ctx, m.act, m.word, m.row, m.w, m.own, m.t0, name, sizeof name);
-    if (AoDodgeWindow(kind, p.run.hits, p.run.hits > 0 ? p.run.hit[0] : -1.0)) kind = AO_L_SKILL;
+    if (AoDodgeWindow(kind, p.run.hits, p.run.hits > 0 ? p.run.hit[0] : -1.0) || AoHiddenMove(kind, name)) kind = AO_L_SKILL;
     AoNoteListed(&g_ctx, kind, m.act, m.row != AO_ACT_NONE ? m.row : m.act, m.w, m.t0, name);
     static int lines;
     if (lines++ < 3000)
         Log("move 0x%X row 0x%X skill 0x%X %s -> %s%s", m.act, m.row & 0xFFFF, m.word, AoWeaponName(m.w), name,
-            !AoListed(kind) ? " (not listed: no weapon attack)" : kind == AO_L_MERGE ? " (goes on)" : kind == AO_L_UNKNOWN ? " (no name known)" : "");
+            !AoListed(kind) ? " (not listed)" : kind == AO_L_MERGE ? " (goes on)" : "");
     if (!AoListed(kind)) return;
     AcquireSRWLockExclusive(&g_lock);
     if (kind == AO_L_MERGE) AoPushMerge(&g_list, now, m.act); else AoPush(&g_list, name, kind, now, m.act);
@@ -105,6 +89,11 @@ void Feed(void* ctx, double) {  // Frames tool: game thread, once per game frame
     const FmSlot& p = static_cast<const FmSlot*>(fr->fp)[N3FR_PLAYER];
     g_fedAt = GetTickCount64();
     g_player = p.valid != 0;
+    static int64_t round;
+    if (N3FightRoundEdge(g_core, &round)) {  // the same boss fight starts again (Boss instant reset): an empty list
+        AcquireSRWLockExclusive(&g_lock); g_list = AoList(); ReleaseSRWLockExclusive(&g_lock);
+        InterlockedIncrement(&g_ver); InterlockedExchange(&g_reset, 1);
+    }
     if (InterlockedExchange(&g_reset, 0)) { g_mv = Move(); AoCtxReset(&g_ctx); AoTablesReset(&g_tabs); }
     if (!g_offsOk || !p.valid || p.run.act == AO_ACT_NONE) return;
     Move& m = g_mv;
@@ -112,7 +101,7 @@ void Feed(void* ctx, double) {  // Frames tool: game thread, once per game frame
     if (!m.read && m.tries < 3) {
         uintptr_t row = 0;
         ++m.tries;
-        if ((m.read = ReadRow(p.ctrl, m.act, &m.word, &m.row, &row)) != 0) FindWeapon(row);
+        if ((m.read = AoReadRow(&g_offs, p.ctrl, m.act, &m.word, &m.row, &row)) != 0) FindWeapon(row);
     }
     AoRunNote(&g_ctx, m.act, m.t0, m.row, m.w, m.own, p.run.hits);
     AcquireSRWLockExclusive(&g_lock);
@@ -127,6 +116,7 @@ struct {
     ULONGLONG stamp;
     int v[AOS_N];
 } g_set;
+N3Ovp g_place = {&k_ao_place};
 
 ULONGLONG IniStamp() {
     WIN32_FILE_ATTRIBUTE_DATA d;
@@ -136,25 +126,20 @@ ULONGLONG IniStamp() {
 void LoadIni() {
     g_set.stamp = IniStamp();
     for (int i = 0; i < AOS_N; ++i) g_set.v[i] = AoSetting(i, (int)GetPrivateProfileIntA(kSec, k_ao_spec[i].key, k_ao_spec[i].def, g_set.ini));
+    N3OvpLoad(&g_place, g_set.ini);
     InterlockedIncrement(&g_ver);
-    Log("settings: list %s, size %d, at %d / %d of 1000, %d lines for %d ms", g_set.v[AOS_ON] ? "on" : "off", g_set.v[AOS_SIZE], g_set.v[AOS_X], g_set.v[AOS_Y],
-        g_set.v[AOS_LINES], g_set.v[AOS_LIFE]);
+    Log("settings: list %s, size %d, at %d / %d of 1000, opacity %d %%, %d lines for %d ms", g_set.v[AOS_ON] ? "on" : "off", N3OvpGet(&g_place, N3OVP_SIZE), N3OvpGet(&g_place, N3OVP_X),
+        N3OvpGet(&g_place, N3OVP_Y), N3OvpGet(&g_place, N3OVP_OPACITY), g_set.v[AOS_LINES], g_set.v[AOS_LIFE]);
 }
 
 struct {
     bool on;
     const N3FramesApi* fr;
-    const N3OverlayApi* ov;
-    const N3MenuStateApi* ms;
-    const N3GameStateApi* gs;
     int feed;
     ULONGLONG onAt, boundAt, siteAt, siteFirst;
     bool said, siteOff, probeSaid;
-    int lay;       // our layer is up
-    bool layNo;    // this overlay does not know our layer
-    HWND wnd; bool wndUp; RECT at;
+    N3PicLayer pic;
     LONG ver; DWORD drawn;
-    uint32_t* px; size_t cap;
 } g;
 
 template <class T> const T* Get(const char* name) { return static_cast<const T*>(N3SvcGet(g_core, name, 1)); }
@@ -166,9 +151,9 @@ void Bind() {  // tools load before the mods, so this is one round; a late one i
     if (g.boundAt && now - g.boundAt < 1000) return;
     g.boundAt = now;
     if (!NIOH3_CORE_HAS_V4(g_core)) { if (!g.said) Log("Core.dll is older than this mod: the list stays empty"); g.said = true; return; }
-    if (!g.ov) g.ov = Get<N3OverlayApi>(N3_OVERLAY_SVC);
-    if (!g.ms) g.ms = Get<N3MenuStateApi>(N3_MENUSTATE_SVC);
-    if (!g.gs && (g.gs = Get<N3GameStateApi>(N3_GAMESTATE_SVC)) != nullptr) Hold(N3_GAMESTATE_SVC, true);
+    if (!g.pic.ov) g.pic.ov = Get<N3OverlayApi>(N3_OVERLAY_SVC);
+    if (!g.pic.ms) g.pic.ms = Get<N3MenuStateApi>(N3_MENUSTATE_SVC);
+    if (!g.pic.gs && (g.pic.gs = Get<N3GameStateApi>(N3_GAMESTATE_SVC)) != nullptr) Hold(N3_GAMESTATE_SVC, true);
     if (!g.fr) {
         const auto* f = Get<N3FramesApi>(N3_FRAMES_SVC);
         if (f && f->fp_stride == sizeof(FmSlot) && (g.feed = f->feed_add(60, Feed, (void*)f, &g_show, kMod)) != 0) {
@@ -177,7 +162,7 @@ void Bind() {  // tools load before the mods, so this is one round; a late one i
             f->need(kMod, N3FR_NEED_PLAYER);
         } else if (!g.said) Log(f ? "the Frames tool is of another version (or full): the list stays empty" : "the Frames tool (Mods\\Tools\\Frames) is missing: the list stays empty");
     }
-    if (!g.said) Log("drawing: %s; game menus and loads: %s", g.ov ? "in the game picture" : "in a window of its own (no overlay tool)", g.ms || g.gs ? "the list hides" : "not known (no Menu or GameState tool)");
+    if (!g.said) Log("drawing: %s; game menus and loads: %s", g.pic.ov ? "in the game picture" : "in a window of its own (no overlay tool)", g.pic.ms || g.pic.gs ? "the list hides" : "not known (no Menu or GameState tool)");
     g.said = true;
 }
 void FindSites() {
@@ -185,11 +170,9 @@ void FindSites() {
     if (g_offsOk || g.siteOff || (g.siteAt && now - g.siteAt < 500)) return;
     g.siteAt = now;
     if (!g.siteFirst) g.siteFirst = now;
-    const uint8_t* at[ANS_N] = {};
-    int n[ANS_N], ok = 1;
-    for (int i = 0; i < ANS_N; ++i) { GrPat p; n[i] = GrParse(kAnSites[i].pat, &p) ? GrScan(&p, &at[i]) : -1; ok &= n[i] == 1; }
+    int n[ANS_N];
     AoOffs o;
-    if (ok && AoOffsets(at[ANS_SKILL], at[ANS_ROWID], &o)) {
+    if (AoFindOffsets(&o, n)) {
         g_offs = o;
         InterlockedExchange(&g_offsOk, 1);
         Log("the current move is at +0x%X, its row +0x%X, skill +0x%X, id +0x%X (read out of the game's code)", o.act, o.row, o.skill, o.id);
@@ -200,17 +183,10 @@ void FindSites() {
     }
 }
 
-void HideLayer() { if (g.lay) { g.ov->layer_hide(N3OV_LAYER_ATTACKS); g.lay = 0; } }
-void HideWindow() { if (g.wndUp) { ShowWindow(g.wnd, SW_HIDE); g.wndUp = false; } }
-void DropWindow() {
-    if (!g.wnd) return;
-    DestroyWindow(g.wnd);
-    g.wnd = nullptr; g.wndUp = false;
-    UnregisterClassW(kWndClass, GetModuleHandleW(nullptr));
-}
 void Start() {
     AcquireSRWLockExclusive(&g_lock); AoReset(&g_list); ReleaseSRWLockExclusive(&g_lock);
-    g.on = true; g.onAt = GetTickCount64(); g.boundAt = 0; g.said = false; g.layNo = false; g.siteAt = 0;
+    g.on = true; g.onAt = GetTickCount64(); g.boundAt = 0; g.said = false; g.siteAt = 0;
+    g.pic.layNo = false; g.pic.id = N3OV_LAYER_ATTACKS; g.pic.cls = kWndClass; g.pic.log = Log;
     InterlockedExchange(&g_reset, 1);
     InterlockedExchange(&g_player, 0);
     InterlockedExchange(&g_show, 1);
@@ -219,77 +195,33 @@ void Stop() {
     if (!g.on) return;
     InterlockedExchange(&g_show, 0);
     if (g.fr) { g.fr->feed_remove(g.feed); g.fr->need(kMod, 0); Hold(N3_FRAMES_SVC, false); g.fr = nullptr; }
-    if (g.gs) { Hold(N3_GAMESTATE_SVC, false); g.gs = nullptr; }
-    HideLayer();
-    DropWindow();
-    free(g.px); g.px = nullptr; g.cap = 0;
-    g.ov = nullptr; g.ms = nullptr; g.on = false;
+    if (g.pic.gs) { Hold(N3_GAMESTATE_SVC, false); g.pic.gs = nullptr; }
+    N3PicDrop(&g.pic);
+    g.on = false;
 }
 
-HWND GameWindow() {  // the game's window while it is in front, else null
-    const HWND h = GetForegroundWindow();
-    DWORD pid = 0;
-    RECT r;
-    if (!h || !GetWindowThreadProcessId(h, &pid) || pid != GetCurrentProcessId() || IsIconic(h) || (GetWindowLongW(h, GWL_EXSTYLE) & WS_EX_TOOLWINDOW)) return nullptr;
-    return GetClientRect(h, &r) && r.right >= 400 && r.bottom >= 300 ? h : nullptr;
-}
-bool Hidden() {  // a load, or a game menu (the mod menu's "hide overlays" switch decides when there is one)
-    N3GameState s = {};
-    s.size = sizeof s;
-    const int have = g.gs ? g.gs->get(&s) : 0;
-    if (have && (s.on & N3GS_LOADING)) return true;
-    return g.ms && g.ms->overlay_hide ? g.ms->overlay_hide() != 0 : N3GmOf(&s, have, N3GS_GATE_OVERLAY) > 0;
-}
-bool ToLayer(const AoLook& k, int x, int y, const RECT& c, bool paint, const AoList& a, double now) {
-    if (paint) AoRender(g.px, &k, &a, now, g_set.v[AOS_LINES], g_set.v[AOS_LIFE]);
-    const int ok = g.ov->layer_set(N3OV_LAYER_ATTACKS, x, y, k.w, k.h, c.right, c.bottom, paint ? g.px : nullptr, k.w * 4, 1.f);
-    if (ok) { g.lay = 1; return true; }
-    g.lay = 0;
-    if (paint) { g.layNo = true; Log("the overlay tool refused the layer (an older version?): drawing in a window of its own"); }
-    return false;
-}
-void ToWindow(const AoLook& k, const RECT& at, bool paint, const AoList& a, double now) {
-    if (!g.wnd && !(g.wnd = N3OverlayCreate(kWndClass))) return;
-    if (!g.wndUp || memcmp(&at, &g.at, sizeof at)) {
-        SetWindowPos(g.wnd, HWND_TOPMOST, at.left, at.top, k.w, k.h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
-        g.at = at; g.wndUp = true; paint = true;
-    }
-    if (!paint) return;
-    void* bits = nullptr;
-    HDC dc = CreateCompatibleDC(nullptr);
-    HBITMAP bm = dc ? N3Dib32(dc, k.w, k.h, &bits) : nullptr;
-    if (bm && bits) {
-        const HGDIOBJ old = SelectObject(dc, bm);
-        AoRender((uint32_t*)bits, &k, &a, now, g_set.v[AOS_LINES], g_set.v[AOS_LIFE]);
-        GdiFlush();
-        POINT o = {0, 0}; SIZE sz = {k.w, k.h}; BLENDFUNCTION b = {AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
-        UpdateLayeredWindow(g.wnd, nullptr, nullptr, &sz, dc, &o, 0, &b, ULW_ALPHA);
-        SelectObject(dc, old);
-    }
-    if (bm) DeleteObject(bm);
-    if (dc) DeleteDC(dc);
+struct Picture { const AoLook* k; const AoList* a; double now; };
+void Paint(uint32_t* px, int, int, void* ctx) {
+    const auto* p = static_cast<const Picture*>(ctx);
+    AoRender(px, p->k, p->a, p->now, g_set.v[AOS_LINES], g_set.v[AOS_LIFE]);
 }
 void Draw() {
     AoList a;
     AcquireSRWLockShared(&g_lock); a = g_list; ReleaseSRWLockShared(&g_lock);
     const double now = g.fr ? *g.fr->gms : 0.0;
-    const HWND game = g.fr && g_player && GetTickCount64() - g_fedAt < 2000 && AoAlive(&a, now, g_set.v[AOS_LINES], g_set.v[AOS_LIFE]) ? GameWindow() : nullptr;
-    if (!game || Hidden()) { HideLayer(); HideWindow(); return; }
-    RECT c; POINT o = {0, 0};
-    GetClientRect(game, &c); ClientToScreen(game, &o);
-    const AoLook k = AoLookFor(BnGeom(c.right, c.bottom, 0, 0).fontPx, g_set.v[AOS_LINES], g_set.v[AOS_SIZE]);
+    const HWND game = g.fr && g_player && GetTickCount64() - g_fedAt < 2000 && AoAlive(&a, now, g_set.v[AOS_LINES], g_set.v[AOS_LIFE]) ? N3PicGameWindow() : nullptr;
+    if (!game) { N3PicHide(&g.pic); return; }
+    RECT c;
+    GetClientRect(game, &c);
+    const AoLook k = AoLookFor(BnGeom(c.right, c.bottom, 0, 0).fontPx, g_set.v[AOS_LINES], N3OvpGet(&g_place, N3OVP_SIZE));
     int x, y;
-    AoPlace(c.right, c.bottom, g_set.v[AOS_X], g_set.v[AOS_Y], &k, &x, &y);
+    AoPlace(c.right, c.bottom, N3OvpGet(&g_place, N3OVP_X), N3OvpGet(&g_place, N3OVP_Y), &k, &x, &y);
     const LONG ver = g_ver; const DWORD t = GetTickCount();
-    const size_t need = (size_t)k.w * k.h * 4;
-    if (need > g.cap) { free(g.px); g.px = (uint32_t*)malloc(need); g.cap = g.px ? need : 0; g.lay = 0; if (!g.px) return; }
-    const bool live = g.ov && !g.layNo && g.ov->layer_live && g.ov->layer_live();
-    const bool paint = ver != g.ver || t - g.drawn >= (AoAnimating(&a, now) ? 15u : 250u) || !(live ? g.lay != 0 : g.wndUp);  // the fade: 4 times a second
+    const bool paint = ver != g.ver || t - g.drawn >= (AoAnimating(&a, now) ? 15u : 250u) || !N3PicUp(&g.pic);  // the fade: 4 times a second
     if (paint) { g.ver = ver; g.drawn = t; }
-    if (live && (ToLayer(k, x, y, c, paint, a, now) || (!paint && ToLayer(k, x, y, c, true, a, now)))) { HideWindow(); return; }
-    HideLayer();
-    const RECT at = {o.x + x, o.y + y, o.x + x + k.w, o.y + y + k.h};
-    ToWindow(k, at, paint, a, now);
+    Picture pic = {&k, &a, now};
+    g.pic.see = N3OvpGet(&g_place, N3OVP_OPACITY);
+    N3PicShow(&g.pic, game, x, y, k.w, k.h, paint, Paint, &pic);
 }
 
 void Say(const char* text) {  // a short line on the game picture
@@ -301,7 +233,7 @@ N3Key g_hotkey;  // Shift + O ([Hotkey] in manifest.ini); the Input tool reads i
 void KeyPoll() {
     const bool pressed = N3KeyPressed(&g_hotkey, kMod, kSec, "HotKey") != 0;
     if (const char* why = N3InputWhy()) Log("%s", why);
-    if (!pressed || !GameWindow()) return;
+    if (!pressed || !N3PicGameWindow()) return;
     const N3MenuStateApi* ms = NIOH3_CORE_HAS_V4(g_core) ? Get<N3MenuStateApi>(N3_MENUSTATE_SVC) : nullptr;
     if (ms && ms->menu_open && ms->menu_open()) return;  // typed in the mod menu
     g_set.v[AOS_ON] = !g_set.v[AOS_ON];
@@ -363,6 +295,7 @@ void Run() {  // the thread, while the mod is on
 extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
     N3_START_LOG(Log, api);
     N3Abort_Install(api, kMod, Log);
+    GrAheadStart("AttackNames");  // no game code search on a game thread later
     g_core = api;
     lg_bind(api, "AttackNames");
     OwnIniPath((const void*)&Run, "Nioh3AttackNames.ini", g_set.ini);

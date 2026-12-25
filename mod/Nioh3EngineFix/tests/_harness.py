@@ -74,20 +74,20 @@ def dump_202() -> str:
 
 
 def run_on_dumps(name: str, sources: list[str], out: str, libs: str = "", defines: str = "", skip: dict[str, str] | None = None, timeout: int = 180,
-                 fails: list[str] | None = None) -> None:
+                 fails: list[str] | None = None, home: pathlib.Path = ROOT, gamerva: str = "src/gamerva.cpp") -> None:
     """tests/<name>.cpp (it uses dump_image.h) + the mod sources under mod/ (.cpp / .asm), run on every private game dump _gamedump.py
     finds, or on those named on the command line. skip: version -> why that version is left out. fails: what the runner found
-    itself. Ends the process: 'ALL PASSED', 'FAILED:' or, without a dump, only the SKIP line of dumps()."""
+    itself. home: the folder of another mod with its own tests/<name>.cpp, gamerva: its pattern table's .cpp in there. Ends the process: 'ALL PASSED', 'FAILED:' or, without a dump, only the SKIP line of dumps()."""
     from _gamedump import dumps
 
     fails = list(fails or [])
     imgs = dumps(sys.argv[1:])
-    od = ROOT / "build" / out
+    od = home / "build" / out
     od.mkdir(parents=True, exist_ok=True)
     exe = od / (name + ".exe")
     cmd = msvc_prefix()
     objs = []
-    cpps = [ROOT / "tests" / (name + ".cpp"), ROOT / "src" / "gamerva.cpp"]
+    cpps = [home / "tests" / (name + ".cpp"), home / gamerva]
     for src in (ROOT.parent / s for s in sources):
         if src.suffix == ".asm":
             objs.append(od / (src.stem + "_asm.obj"))

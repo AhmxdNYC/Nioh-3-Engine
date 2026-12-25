@@ -35,6 +35,7 @@ typedef struct N3EfFns {
     int (*note)(const char* text);
     int (*entry_tip)(int on);
     int (*load_screen)(int on, const char* title, const char* stage);
+    int (*panel_at)(int i, int r[6]);  // overlay v7; NULL = an older one
     int from_services;  // 1 = both services were there and filled it
 } N3EfFns;
 
@@ -46,6 +47,7 @@ N3EF_FN void N3EfFill(N3EfFns* f, const N3OverlayApi* ov, const N3MenuStateApi* 
     }
     if (ov) {
         f->layer_set = ov->layer_set; f->layer_hide = ov->layer_hide; f->layer_live = ov->layer_live; f->fade = ov->fade;
+        f->panel_at = N3_SVC_HAS(ov, N3OverlayApi, panel_at) ? ov->panel_at : NULL;
         f->fade_alpha = ov->fade_alpha; f->note = ov->note; f->entry_tip = ov->entry_tip; f->load_screen = ov->load_screen;
     }
     f->from_services = ov && ms;
@@ -66,5 +68,10 @@ N3EF_FN const N3EfFns* N3Ef(void) {
         }
     }
     return &fns;
+}
+// 1 = the calling mod's overlay hides now, over a game menu or the mod menu (the menu's one rule, overlay_hide). No menu mod = 0.
+N3EF_FN int N3OverlayHidden(void) {
+    const N3EfFns* f = N3Ef();
+    return f->overlay_hide ? f->overlay_hide() : 0;
 }
 #endif

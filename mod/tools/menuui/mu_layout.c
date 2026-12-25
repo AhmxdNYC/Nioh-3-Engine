@@ -224,9 +224,13 @@ static void Switch(int x, int cy, int on, int dis) {
         MuRound(x + m, y + m, d, d, (float)d * 0.5f, dis ? C_OFF : C_GREY);
     }
 }
+// the colour a row picks: a small box in it
+static void Swatch(int x, int cy, int32_t rgb, int dis) {
+    MuFrame(x, cy - P(22) / 2, P(34), P(22), 5 * g.k, Line1(), dis ? C_LINE : C_EDGE, 0xFF000000u | (uint32_t)rgb);
+}
+// the selected row: the fill alone marks it, no line at its side
 static void Highlight(int x, int y, int w, int h) {
     MuGrad(x, y, w, h, 0, 0x997A5A2Au, 0x553D2F1Au);
-    MuFill(x, y, P(4) > 2 ? P(4) : 2, h, C_GOLD);
 }
 
 // ---- rows
@@ -356,6 +360,7 @@ static void PaintRow(const List* l, int i, int y, int h, MuR view) {
             }
             if (!dis) { Hit(N3MU_HIT_LESS, r->id, lr, view, 0); Hit(N3MU_HIT_MORE, r->id, rr, view, 0); }
             end = (float)lr.x0;
+            if (r->flags & N3MU_F_SWATCH) { end -= (float)P(38); Swatch((int)end, cy, r->on, dis); end -= (float)P(4); }
             break;
         }
         case N3MU_ROW_KEY: {

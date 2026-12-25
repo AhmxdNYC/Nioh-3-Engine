@@ -81,6 +81,8 @@ rest. File names with a line are the Windows code (`launcher/shrine`, lines of c
   Test: ModsPageTests, RealModsTests.
 - [x] WL Groups: packs, own categories, Skins, Graphics & Overlays, Other mods; "5/7 active"
   Test: ModListTests.
+- [x] WL Outfits under Nioh 3, Nioh 2, Nioh 1, also with no outfits; "Other" only when it has some
+  Test: OutfitTests.
 - [x] WL Parts inside a pack (quality of life, HUD, combat), each can be closed
   Test: ModsPageTests.
 - [x] A tool with switches is a group of them (Menu & Overlay); a tool without any is not shown (new)
@@ -101,12 +103,11 @@ rest. File names with a line are the Windows code (`launcher/shrine`, lines of c
   Test: RealModsTests.
 - [x] WL Outfits and deletes are refused while the game runs
   Test: ModListTests. "All mods" and pack switches with outfits in them: being fixed in the core.
-- [x] WL The outfit turned on last wins
+- [x] WL The outfit turned on last wins; one it covers completely is switched off, and the message names it
   Test: ModListTests.
 - [x] W Warning tag on a group, warnings on a mod; a click goes to the spot, opens it and lights it up:
   Test: ModListTests (each kind has its tag, a click leads there), ModsPageTests, NoteTests (scrolls, takes the keyboard, 2.6 s lit, 0.9 s fade).
   - [x] WL needs another mod
-  - [x] WL shares files with another outfit, and which one is used
   - [x] WL hotkey conflict
   - [x] WL starts off in-game
   - [x] WL made for an older game version
@@ -166,6 +167,10 @@ rest. File names with a line are the Windows code (`launcher/shrine`, lines of c
   Screen: NoteTests (a made-up drop of that kind), `forge-core-tests/DroppedFilesTests.cs` (folders, names, limits, nothing left). Needs Windows: Explorer itself.
 - [ ] WL .asi, .dll, .addon64, .zip, .rar, .7z, folders, outfit mods
   Screen: InstallTests (all but .rar and .7z). For .rar and .7z the core part is tested with the real programs (#212159, `forge-core-tests/ArchiveTests.cs`); the tests here run without one.
+- [ ] WL Nioh 1 and Nioh 2 outfit mods (3DMigoto .ini with .vb and .ib) are converted and come in as an outfit, off; experimental (new)
+  Test: `forge-core-tests/Nioh2Tests.cs` (all on made-up files). Not seen in the game yet.
+- [x] WL Combo trials (.txt), by their content: into the trials folder of Combo Trials, never over a file; a broken or newer one, or a missing mod, is told; "Open trials folder" on the card (new)
+  Test: InstallTests (both layouts), `forge-core-tests/TrialTests.cs` (format, names, refusals, a full folder), `test_shrine.py` TrialFormatTests (same rules as the mod's own headers).
 - [x] W The result lists every note and refusal and closes by itself; the countdown waits under the mouse
   Test: NoteTests. Follows ModsView.cs:276-362; Window.xaml:1025-1039
 - [x] WL A failed install puts everything back
@@ -187,6 +192,8 @@ rest. File names with a line are the Windows code (`launcher/shrine`, lines of c
   Test: `forge-core-tests/SaveTests.cs` TabbedYamlTests.
 - [x] WL Kinds: switch, number with slider, text, list, key; description, range, live or next launch
   Test: SettingsPageTests. Follows SettingsView.cs:563-818
+- [x] WL A colour of a mod (`Type=color`): the shared colours in its list, a swatch of what it is now, and hue, saturation and brightness under it for "My own colour"
+  Test: SettingsPageTests, `forge-core-tests/SettingKindTests.cs`.
 - [x] W Slider for numbers in the ini of a third-party mod
   Test: SettingsPageTests.
 - [x] L Such a number takes whatever is typed, also below, above and between the steps of the slider, and words; the slider stretches. Only a range a manifest or the catalog states limits it
@@ -257,6 +264,8 @@ rest. File names with a line are the Windows code (`launcher/shrine`, lines of c
   Test: ShellTests (1280 x 800 and 1000 x 640, long names, with keys), Pictures, `forge-core-tests/MorePageTests.cs`. As shrine_tk.py:1945-1956.
 - [x] WL Ends a running game after asking, then goes on
   Test: ShellTests (for an update that waits, and Launch with a game that hangs: cancel, end and start again, one that does not end). The game is made up; how a real one is asked to close is the core's (GameClose.cs).
+- [x] WL While the game runs the launch button is "Stop Nioh 3": it asks, asks the game to close, and ends it when it does not
+  Test: ShellTests, `forge-core-tests/GameButtonTests.cs` (every state). The game is made up.
 - [x] WL Last launch: what loaded, what failed, crashes; details can be copied
   Test: ShellTests (one mod failed, copy), CommandLineTests (a crash).
 - [x] W Launch vanilla and Restore mods, with the same journal and names as today

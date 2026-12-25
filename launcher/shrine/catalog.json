@@ -1,9 +1,5 @@
 {
   "Nioh3EngineFix": {
-    "codeDefault": [
-      "Patches.E1",
-      "Patches.ESM1"
-    ],
     "ownerIniOnly": {
       "FramePacing": [
         "General.AiStepTime",
@@ -57,6 +53,7 @@
         "Menu.PanelOffsetY",
         "Menu.PanelWidth",
         "Menu.RememberPosition",
+        "Menu.ReportTipShown",
         "Menu.TabHidden",
         "Menu.TabOrder",
         "Perf.InputHistCache",
@@ -84,6 +81,9 @@
       "ExtraPerf.XPRTMode",
       "General.AiChainGuard",
       "General.AssertGuard",
+      "General.BitFlipGuard",
+      "General.UiNodeGuard",
+      "General.GadgetListGuard",
       "General.MotionGuard",
       "General.PadListGuard",
       "General.PadMapLock",
@@ -106,6 +106,9 @@
       "Perf.VrsGBufferMotion1x1",
       "Perf.VrsKeepCharacters",
       "Perf.VrsLayouts",
+      "Perf.VrsLight",
+      "Perf.VrsReport",
+      "Perf.VrsShadowBlur",
       "Perf.VrsRate",
       "Perf.VrsSkipSkinned",
       "Profiler.SrtStats",
@@ -258,7 +261,10 @@
           "AssertGuard",
           "ResInfoGuard",
           "PadListGuard",
-          "MotionGuard"
+          "MotionGuard",
+          "BitFlipGuard",
+          "UiNodeGuard",
+          "GadgetListGuard"
         ],
         "words": [
           "PADGUARD",
@@ -412,7 +418,8 @@
         "help": "Save and restart the game to apply.",
         "group": 0,
         "experimental": false,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "General",
@@ -430,7 +437,8 @@
         "help": "Save and restart the game to apply.",
         "group": 0,
         "experimental": false,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "General",
@@ -448,7 +456,8 @@
         "help": "Save and restart the game to apply.",
         "group": 0,
         "experimental": false,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "General",
@@ -467,7 +476,8 @@
         "group": 0,
         "experimental": false,
         "optional": false,
-        "owner": "Menu"
+        "owner": "Menu",
+        "noMenuRow": "Mod Forge"
       },
       {
         "section": "General",
@@ -490,6 +500,44 @@
       },
       {
         "section": "General",
+        "key": "SkipStartLogos",
+        "label": "Skip start logos",
+        "default": "0",
+        "kind": "choice",
+        "lo": 0,
+        "hi": 0,
+        "step": 0,
+        "choices": "0|1",
+        "mode": "NextLaunch",
+        "live": "",
+        "legacy": "",
+        "help": "The company logos and notices at the start of the game are skipped, so you are at the title about 10 seconds sooner. It does not change loading times or FPS. Save and restart the game to apply.",
+        "group": 0,
+        "experimental": false,
+        "optional": false,
+        "owner": "SkipLoadPrompt"
+      },
+      {
+        "section": "General",
+        "key": "ShortDeath",
+        "label": "Shorter defeat screen",
+        "default": "0",
+        "kind": "choice",
+        "lo": 0,
+        "hi": 0,
+        "step": 0,
+        "choices": "0|1",
+        "mode": "NextLaunch",
+        "live": "",
+        "legacy": "",
+        "help": "After you are defeated you can retry about 1.5 seconds sooner. The defeat screen still fades in as usual. Not online. Save and restart the game to apply.",
+        "group": 0,
+        "experimental": false,
+        "optional": false,
+        "owner": "SkipLoadPrompt"
+      },
+      {
+        "section": "General",
         "key": "HoldKeyGap",
         "label": "Held attack fix",
         "default": "3",
@@ -501,7 +549,7 @@
         "mode": "NextLaunch",
         "live": "",
         "legacy": "",
-        "help": "Held attack -> martial art fix. 3 = on: counts how long a button is held by the real clock, so at a high fps setting under load a held attack no longer swings a heavy first. 0 = off (stock). On also writes the hold log: one HOLDPRESS line per held attack in Nioh3EngineFix.log (how long it was held, fps, slowest frame). Save and restart the game to apply.",
+        "help": "A held button is timed by the real clock, so a held attack does not swing a heavy attack first when the frame rate drops. 3 = on, 0 = off. On also writes one log line per held attack. Restart needed.",
         "group": 0,
         "experimental": true,
         "optional": false
@@ -523,12 +571,13 @@
         "group": 0,
         "experimental": false,
         "optional": false,
-        "owner": "Menu"
+        "owner": "Menu",
+        "noMenuRow": "Mod Forge"
       },
       {
         "section": "General",
         "key": "AiStepReal",
-        "label": "Boss Ki + enemy attack fix (120 fps cap)",
+        "label": "Enemy Ki and attacks on time (120 cap)",
         "default": "0",
         "kind": "choice",
         "lo": 0,
@@ -538,7 +587,7 @@
         "mode": "NextLaunch",
         "live": "",
         "legacy": "",
-        "help": "At a 120 fps cap, boss Ki counts real time, so a Ki break is not longer than at 60. Also fixes enemies that back off or circle without attacking when real fps is below 120 (GH #219). 1 = on, 0 = stock. Save and restart the game to apply.",
+        "help": "With the game limited to 120 fps, a Ki break lasts as long as at 60 and enemies do not circle without attacking when the real fps is lower. Restart needed.",
         "group": 0,
         "experimental": false,
         "optional": false,
@@ -547,7 +596,7 @@
       {
         "section": "General",
         "key": "AiApproachReal",
-        "label": "Enemy approach-speed fix (120 cap)",
+        "label": "Enemies judge your speed right (120 cap)",
         "default": "1",
         "kind": "choice",
         "lo": 0,
@@ -557,7 +606,7 @@
         "mode": "NextLaunch",
         "live": "",
         "legacy": "",
-        "help": "Part of the Boss Ki + enemy attack fix (needs it on). At a 120 fps cap below 120 fps, enemies judge how fast you close or leave by the real time of their AI step (GH #219). 1 = on (default), 0 = only this part off, for an A/B test (GH #248). Save and restart the game to apply.",
+        "help": "Part of \"Enemy Ki and attacks on time\" and only works with it on: enemies judge how fast you come closer or leave by real time. Restart needed.",
         "group": 0,
         "experimental": false,
         "optional": false,
@@ -566,7 +615,7 @@
       {
         "section": "General",
         "key": "AiClock120",
-        "label": "Enemy behaviour timing fix (120 cap)",
+        "label": "Enemy walking and waiting on time (120 cap)",
         "default": "0",
         "kind": "choice",
         "lo": 0,
@@ -576,7 +625,7 @@
         "mode": "NextLaunch",
         "live": "",
         "legacy": "",
-        "help": "At a 120 fps cap below 120 real fps, an enemy's walk / strafe / wait behaviours last as long as they should, so it does not keep circling or backing off before it attacks (GH #333). 1 = on, 0 = stock (default). Save and restart the game to apply.",
+        "help": "Below 120 real fps an enemy walks, circles and waits as long as it should, so it does not back off too long before it attacks. Restart needed.",
         "group": 0,
         "experimental": false,
         "optional": false,
@@ -585,7 +634,7 @@
       {
         "section": "General",
         "key": "FullRate120",
-        "label": "Full 120 fps",
+        "label": "Characters move every frame (120 cap)",
         "default": "0",
         "kind": "choice",
         "lo": 0,
@@ -595,7 +644,7 @@
         "mode": "NextLaunch",
         "live": "",
         "legacy": "",
-        "help": "The 120 fps cap uses the game's full-rate mode, so characters update every frame. 1 = on, 0 = the cap keeps half-rate mode. Save and restart the game to apply.",
+        "help": "With the game limited to 120 fps, characters update every frame, not every second one. Restart needed.",
         "group": 0,
         "experimental": false,
         "optional": false,
@@ -617,7 +666,8 @@
         "help": "Save and restart the game to apply.",
         "group": 0,
         "experimental": false,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "Mod Forge"
       },
       {
         "section": "Overlay",
@@ -727,7 +777,7 @@
         "mode": "OverlayLive",
         "live": "Overlay.Brightness",
         "legacy": "",
-        "help": "Applies now; saved when the menu closes.",
+        "help": "Brightness of the overlay text: 1.0 is normal. Applies now; saved when the menu closes.",
         "group": 1,
         "experimental": false,
         "optional": false,
@@ -750,7 +800,8 @@
         "group": 2,
         "experimental": false,
         "optional": false,
-        "owner": "Menu"
+        "owner": "Menu",
+        "noMenuRow": "internal"
       },
       {
         "section": "Menu",
@@ -769,7 +820,8 @@
         "group": 2,
         "experimental": false,
         "optional": false,
-        "owner": "Menu"
+        "owner": "Menu",
+        "noMenuRow": "Mod Forge"
       },
       {
         "section": "Menu",
@@ -788,7 +840,8 @@
         "group": 2,
         "experimental": false,
         "optional": false,
-        "owner": "Menu"
+        "owner": "Menu",
+        "noMenuRow": "Mod Forge"
       },
       {
         "section": "Menu",
@@ -807,7 +860,8 @@
         "group": 2,
         "experimental": false,
         "optional": false,
-        "owner": "Menu"
+        "owner": "Menu",
+        "noMenuRow": "Mod Forge"
       },
       {
         "section": "Menu",
@@ -826,7 +880,8 @@
         "group": 2,
         "experimental": false,
         "optional": false,
-        "owner": "Menu"
+        "owner": "Menu",
+        "noMenuRow": "Mod Forge"
       },
       {
         "section": "Menu",
@@ -845,7 +900,8 @@
         "group": 2,
         "experimental": false,
         "optional": false,
-        "owner": "Menu"
+        "owner": "Menu",
+        "noMenuRow": "Mod Forge"
       },
       {
         "section": "Menu",
@@ -864,7 +920,8 @@
         "group": 2,
         "experimental": false,
         "optional": false,
-        "owner": "Menu"
+        "owner": "Menu",
+        "noMenuRow": "Mod Forge"
       },
       {
         "section": "Menu",
@@ -883,7 +940,8 @@
         "group": 2,
         "experimental": false,
         "optional": false,
-        "owner": "Menu"
+        "owner": "Menu",
+        "noMenuRow": "Mod Forge"
       },
       {
         "section": "Menu",
@@ -1027,11 +1085,68 @@
         "lo": 0,
         "hi": 0,
         "step": 0,
-        "choices": "White|Red|Orange|Yellow|Green|Cyan|Blue|Purple|Pink",
+        "choices": "White|Red|Orange|Yellow|Green|Cyan|Blue|Purple|Pink|Gold|My own colour",
         "mode": "MenuLive",
         "live": "Menu.ControllerDisplayPressColor",
         "legacy": "",
-        "help": "Colour of buttons, sticks and triggers while pressed on the controller display. Applies now. Save to keep it (the ini also takes a hex RRGGBB).",
+        "help": "Colour of buttons, sticks and triggers while pressed on the controller display. A opens hue, saturation and brightness for a colour of your own. Applies now. Save to keep it (the ini also takes a hex RRGGBB).",
+        "group": 2,
+        "experimental": false,
+        "optional": false,
+        "owner": "Menu"
+      },
+      {
+        "section": "Menu",
+        "key": "ControllerDisplayPressColorHue",
+        "label": "Pressed colour: hue",
+        "default": "200",
+        "kind": "number",
+        "lo": 0,
+        "hi": 355,
+        "step": 5,
+        "choices": "",
+        "mode": "MenuLive",
+        "live": "Menu.ControllerDisplayPressColorHue",
+        "legacy": "",
+        "help": "0 red, 60 yellow, 120 green, 180 cyan, 240 blue, 300 pink. Moving it picks My own colour. Applies now. Save to keep it.",
+        "group": 2,
+        "experimental": false,
+        "optional": false,
+        "owner": "Menu"
+      },
+      {
+        "section": "Menu",
+        "key": "ControllerDisplayPressColorSaturation",
+        "label": "Pressed colour: saturation",
+        "default": "80",
+        "kind": "number",
+        "lo": 0,
+        "hi": 100,
+        "step": 5,
+        "choices": "",
+        "mode": "MenuLive",
+        "live": "Menu.ControllerDisplayPressColorSaturation",
+        "legacy": "",
+        "help": "0 white, 100 the full colour. Moving it picks My own colour. Applies now. Save to keep it.",
+        "group": 2,
+        "experimental": false,
+        "optional": false,
+        "owner": "Menu"
+      },
+      {
+        "section": "Menu",
+        "key": "ControllerDisplayPressColorBrightness",
+        "label": "Pressed colour: brightness",
+        "default": "100",
+        "kind": "number",
+        "lo": 0,
+        "hi": 100,
+        "step": 5,
+        "choices": "",
+        "mode": "MenuLive",
+        "live": "Menu.ControllerDisplayPressColorBrightness",
+        "legacy": "",
+        "help": "100 = as bright as it gets, 0 = black. Moving it picks My own colour. Applies now. Save to keep it.",
         "group": 2,
         "experimental": false,
         "optional": false,
@@ -1396,7 +1511,8 @@
         "group": 2,
         "experimental": false,
         "optional": false,
-        "owner": "Menu"
+        "owner": "Menu",
+        "noMenuRow": "Mod Forge"
       },
       {
         "section": "Menu",
@@ -1435,7 +1551,7 @@
         "mode": "MenuLive",
         "live": "",
         "legacy": "kFreeze",
-        "help": "Pauses only during a living boss fight: stops game time like the game's pause menu while a mod menu page is open (Boss Match, Training or an open-world boss with a health bar; needs Nioh3Training.asi). With no boss alive the game keeps running. Applies now.",
+        "help": "Pauses only during a living boss fight: stops game time like the game's pause menu while a mod menu page is open (One boss, Training or an open-world boss with a health bar; needs Nioh3Training.asi). With no boss alive the game keeps running. Applies now.",
         "group": 2,
         "experimental": false,
         "optional": false,
@@ -1473,7 +1589,26 @@
         "mode": "MenuLive",
         "live": "Menu.HideOverlaysInGameMenus",
         "legacy": "",
-        "help": "While a game menu is open (pause, inventory, shrine, blacksmith...) the mod's overlays hide: FPS counter, controller and input display, frame meter, style and negative Ki meters, soul core display. They come back when the menu closes. The mod menu keeps them visible. Applies now. Save to keep it.",
+        "help": "While a game menu is open (pause, inventory, shrine, blacksmith...) the mod's overlays hide: FPS counter, controller and input display, meters, trainers, result cards, soul core display. They come back when the menu closes. Applies now. Save to keep it.",
+        "group": 2,
+        "experimental": false,
+        "optional": false,
+        "owner": "Menu"
+      },
+      {
+        "section": "Menu",
+        "key": "HideOverlaysInModMenu",
+        "label": "Hide overlays in the mod menu",
+        "default": "1",
+        "kind": "choice",
+        "lo": 0,
+        "hi": 0,
+        "step": 0,
+        "choices": "0|1",
+        "mode": "MenuLive",
+        "live": "Menu.HideOverlaysInModMenu",
+        "legacy": "",
+        "help": "While this menu is open the mods' overlays hide and come back when it closes. On a mod's own page its overlays stay, so you see what you move or resize. The FPS, Controller and Input Display pages do the same. Applies now. Save to keep it.",
         "group": 2,
         "experimental": false,
         "optional": false,
@@ -1515,7 +1650,8 @@
         "group": 2,
         "experimental": false,
         "optional": false,
-        "owner": "Menu"
+        "owner": "Menu",
+        "noMenuRow": "Mod Forge"
       },
       {
         "section": "Menu",
@@ -1534,7 +1670,8 @@
         "group": 2,
         "experimental": false,
         "optional": false,
-        "owner": "Menu"
+        "owner": "Menu",
+        "noMenuRow": "Mod Forge"
       },
       {
         "section": "Menu",
@@ -1553,7 +1690,8 @@
         "group": 2,
         "experimental": false,
         "optional": false,
-        "owner": "GameState"
+        "owner": "GameState",
+        "noMenuRow": "internal"
       },
       {
         "section": "Menu",
@@ -1571,7 +1709,8 @@
         "help": "Save and restart the game to apply.",
         "group": 2,
         "experimental": false,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "Mod Forge"
       },
       {
         "section": "Patches",
@@ -1589,7 +1728,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 3,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Patches",
@@ -1607,7 +1747,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 3,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Patches",
@@ -1625,7 +1766,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 3,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Patches",
@@ -1664,7 +1806,8 @@
         "optional": false,
         "choiceLabels": {
           "-1": "-1 — Auto (by OS)"
-        }
+        },
+        "noMenuRow": "internal"
       },
       {
         "section": "Patches",
@@ -1775,7 +1918,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 3,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Patches",
@@ -1907,7 +2051,8 @@
         "help": "Only with in-game FSR frame generation ON: the in-between frame is drawn alongside the next real frame instead of after it. Ally check: 17.9 -> 21.3 real fps. Same picture. Opt-in. Restart the game to apply.",
         "group": 3,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "Mod Forge"
       },
       {
         "section": "Patches",
@@ -1925,7 +2070,8 @@
         "help": "Only with in-game FSR frame generation ON and FgAsync off: the game starts its next real frame without waiting for the previous real frame's UI to be drawn. Test option: the UI can show one frame early on some frames. Restart the game to apply.",
         "group": 3,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "Mod Forge"
       },
       {
         "section": "Patches",
@@ -1943,7 +2089,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 3,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Patches",
@@ -2069,7 +2216,7 @@
         "mode": "NextLaunch",
         "live": "",
         "legacy": "kXM1",
-        "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
+        "help": "Less processor work for the workers that ask for terrain and object detail: the page list is walked once instead of for every chunk. Restart the game to apply.",
         "group": 3,
         "experimental": true,
         "optional": false
@@ -2113,8 +2260,8 @@
       {
         "section": "Patches",
         "key": "X1",
-        "label": "X1",
-        "default": "0",
+        "label": "No hitch from empty controller slots (X1)",
+        "default": "1",
         "kind": "choice",
         "lo": 0,
         "hi": 0,
@@ -2123,10 +2270,138 @@
         "mode": "NextLaunch",
         "live": "",
         "legacy": "kXX1",
-        "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
+        "help": "CPU smoothness (same picture, on by default). 1 = the mod looks for new controllers on its own thread, so the game no longer waits for that search about once a second. A controller plugged in while playing still works, after about a second. Save and restart the game to apply.",
+        "group": 3,
+        "experimental": false,
+        "optional": false
+      },
+      {
+        "section": "Patches",
+        "key": "VST",
+        "label": "Faster check of shadow tiles",
+        "default": "1",
+        "kind": "choice",
+        "lo": 0,
+        "hi": 0,
+        "step": 0,
+        "choices": "0|1|2",
+        "mode": "NextLaunch",
+        "live": "",
+        "legacy": "",
+        "help": "Less work for the processor, same picture. 1 = on, 2 = installed but off, for testing. Restart needed.",
+        "group": 3,
+        "experimental": false,
+        "optional": false
+      },
+      {
+        "section": "Patches",
+        "key": "MPT",
+        "label": "Faster texture page countdown",
+        "default": "1",
+        "kind": "choice",
+        "lo": 0,
+        "hi": 0,
+        "step": 0,
+        "choices": "0|1|2",
+        "mode": "NextLaunch",
+        "live": "",
+        "legacy": "",
+        "help": "Less work for the processor, same picture. 1 = on, 2 = installed but off, for testing. Restart needed.",
+        "group": 3,
+        "experimental": false,
+        "optional": false
+      },
+      {
+        "section": "Patches",
+        "key": "PGR",
+        "label": "Closed menus stay quiet",
+        "default": "1",
+        "kind": "choice",
+        "lo": 0,
+        "hi": 0,
+        "step": 0,
+        "choices": "0|1|2",
+        "mode": "NextLaunch",
+        "live": "",
+        "legacy": "",
+        "group": 3,
+        "experimental": false,
+        "optional": false,
+        "help": "Closed game menus no longer ask every frame whether the game is paused. 1 = on, 2 = installed but off, for testing. Restart needed."
+      },
+      {
+        "section": "Patches",
+        "key": "SJW",
+        "label": "Stage worker sleeps while it waits (SJW)",
+        "default": "0",
+        "kind": "choice",
+        "lo": 0,
+        "hi": 0,
+        "step": 0,
+        "choices": "0|1|2",
+        "mode": "NextLaunch",
+        "live": "",
+        "legacy": "",
+        "help": "Experimental, a little less CPU power, same picture and play. Not tested in the game yet. 1 = on, 2 = installed but off (for testing). Save and restart the game to apply.",
         "group": 3,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "Mod Forge"
+      },
+      {
+        "section": "Patches",
+        "key": "CLS",
+        "label": "Faster cloth and hair",
+        "default": "1",
+        "kind": "choice",
+        "lo": 0,
+        "hi": 0,
+        "step": 0,
+        "choices": "0|1|2",
+        "mode": "NextLaunch",
+        "live": "",
+        "legacy": "",
+        "group": 3,
+        "experimental": false,
+        "optional": false,
+        "help": "Capes, sleeves and hair are worked out in fewer steps, with the same result. 1 = on, 2 = installed but off, for testing. Restart needed."
+      },
+      {
+        "section": "Patches",
+        "key": "UQ",
+        "label": "Faster drawing of menus and HUD",
+        "default": "1",
+        "kind": "choice",
+        "lo": 0,
+        "hi": 0,
+        "step": 0,
+        "choices": "0|1",
+        "mode": "NextLaunch",
+        "live": "",
+        "legacy": "",
+        "group": 3,
+        "experimental": false,
+        "optional": false,
+        "help": "The game no longer reads its menu and HUD data back from slow graphics memory. Helps most with Resizable BAR. Restart needed."
+      },
+      {
+        "section": "Patches",
+        "key": "DPW",
+        "label": "Frame start before the Present wait (DPW)",
+        "default": "0",
+        "kind": "choice",
+        "lo": 0,
+        "hi": 0,
+        "step": 0,
+        "choices": "0|1|2",
+        "mode": "NextLaunch",
+        "live": "",
+        "legacy": "",
+        "help": "Experimental: the command thread starts a frame a little earlier, same picture. Not measured yet. 1 = on, 2 = installed but off (for testing). Save and restart the game to apply.",
+        "group": 3,
+        "experimental": true,
+        "optional": false,
+        "noMenuRow": "Mod Forge"
       },
       {
         "section": "Patches",
@@ -2144,8 +2419,7 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 3,
         "experimental": true,
-        "optional": false,
-        "shipped": "1"
+        "optional": false
       },
       {
         "section": "Patches",
@@ -2535,7 +2809,7 @@
         "section": "Patches",
         "key": "DL",
         "label": "DL",
-        "default": "0",
+        "default": "1",
         "kind": "choice",
         "lo": 0,
         "hi": 0,
@@ -2565,7 +2839,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 3,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Patches",
@@ -2583,12 +2858,13 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 3,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Patches",
         "key": "ESM1",
-        "label": "ESM1",
+        "label": "Simpler light shafts in fog",
         "default": "0",
         "kind": "choice",
         "lo": 0,
@@ -2598,11 +2874,10 @@
         "mode": "NextLaunch",
         "live": "",
         "legacy": "",
-        "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
+        "help": "No gain measured. Light shafts in fog get slightly softer. Changes the look. Restart needed.",
         "group": 3,
         "experimental": true,
-        "optional": false,
-        "shipped": "1"
+        "optional": false
       },
       {
         "section": "Patches",
@@ -2620,12 +2895,13 @@
         "help": "Experimental startup value; 0 is off/game value where applicable. Save and restart; prerequisites still apply.",
         "group": 3,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Patches",
         "key": "TR",
-        "label": "TR",
+        "label": "Steady 1 ms timer",
         "default": "0",
         "kind": "choice",
         "lo": 0,
@@ -2635,7 +2911,7 @@
         "mode": "NextLaunch",
         "live": "",
         "legacy": "kXTR",
-        "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
+        "help": "No gain measured. The game's sleep timer stays exact all the time. No effect on Proton. 1 = on, 2 = installed but off, for testing. Restart needed.",
         "group": 3,
         "experimental": true,
         "optional": false,
@@ -2644,7 +2920,7 @@
       {
         "section": "Patches",
         "key": "RTP",
-        "label": "RTP",
+        "label": "Drawing threads first",
         "default": "0",
         "kind": "choice",
         "lo": 0,
@@ -2654,7 +2930,7 @@
         "mode": "NextLaunch",
         "live": "",
         "legacy": "kXRTP",
-        "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
+        "help": "Measured +0.1 %, so no real gain. The threads that draw go before the others when every core is busy. 1 = on, 2 = installed but off. Restart needed.",
         "group": 3,
         "experimental": true,
         "optional": false,
@@ -2681,7 +2957,7 @@
       {
         "section": "Patches",
         "key": "CBS",
-        "label": "CBS",
+        "label": "Graphics data copied in fewer steps",
         "default": "0",
         "kind": "choice",
         "lo": 0,
@@ -2691,7 +2967,7 @@
         "mode": "TuningLive",
         "live": "CBS",
         "legacy": "",
-        "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
+        "help": "No gain measured. 1 = on, 2 = installed but off, for testing. Restart needed.",
         "group": 3,
         "experimental": true,
         "optional": false
@@ -2712,7 +2988,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 3,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Patches",
@@ -2730,7 +3007,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 3,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Patches",
@@ -2748,7 +3026,8 @@
         "help": "TEST ONLY: no accepted runtime/same-look evidence. Configure manually.",
         "group": 3,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Patches",
@@ -2856,7 +3135,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 3,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Patches",
@@ -2874,7 +3154,8 @@
         "help": "Experimental startup value; 0 is off/game value where applicable. Save and restart; prerequisites still apply.",
         "group": 3,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Patches",
@@ -2892,7 +3173,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites.",
         "group": 3,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Patches",
@@ -2910,7 +3192,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites.",
         "group": 3,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Patches",
@@ -2946,7 +3229,27 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites.",
         "group": 3,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
+      },
+      {
+        "section": "Patches",
+        "key": "PJ_KeepOverUpdate",
+        "label": "Keep learned shaders after a game update",
+        "default": "1",
+        "kind": "choice",
+        "lo": 0,
+        "hi": 0,
+        "step": 0,
+        "choices": "0|1",
+        "mode": "NextLaunch",
+        "live": "",
+        "legacy": "",
+        "help": "A game update no longer throws away the shaders already learned, so the first sessions after it have fewer to build. Restart the game to apply.",
+        "group": 3,
+        "experimental": true,
+        "optional": false,
+        "noMenuRow": "Mod Forge"
       },
       {
         "section": "Patches",
@@ -2964,7 +3267,8 @@
         "help": "Experimental startup value; 0 is off/game value where applicable. Save and restart; prerequisites still apply.",
         "group": 3,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Patches",
@@ -2982,7 +3286,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites.",
         "group": 3,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Patches",
@@ -3000,7 +3305,8 @@
         "help": "Experimental startup value; 0 is off/game value where applicable. Save and restart; prerequisites still apply.",
         "group": 3,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Patches",
@@ -3018,12 +3324,13 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 3,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Patches",
         "key": "LW",
-        "label": "Loader wait (LW)",
+        "label": "File loaders wait for finished work",
         "default": "2",
         "kind": "choice",
         "lo": 0,
@@ -3033,7 +3340,7 @@
         "mode": "NextLaunch",
         "live": "",
         "legacy": "",
-        "help": "How the game's file loaders wait for finished work. 2 = new wait, signals once (default). 2 runs only on PCs with 4 or fewer CPU threads; bigger PCs run 1 instead, because 2 lowered their 1% lows (report #225). 1 = the wait before 1.9.2. 0 = the game's own 1 ms polling. If fps dropped after 1.9.2, try 1. Save and restart the game to apply.",
+        "help": "How file loading waits. 2 = new wait, only used on PCs with 4 or fewer processor threads. 1 = the wait before 1.9.2, used on all bigger PCs. 0 = as in the game. Restart needed.",
         "group": 3,
         "experimental": true,
         "optional": false
@@ -3054,7 +3361,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 3,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Patches",
@@ -3076,7 +3384,8 @@
         "owner": "Streaming",
         "choiceLabels": {
           "-1": "-1 — Auto (by OS)"
-        }
+        },
+        "noMenuRow": "internal"
       },
       {
         "section": "Patches",
@@ -3098,12 +3407,13 @@
         "owner": "Streaming",
         "choiceLabels": {
           "-1": "-1 — Auto (by OS)"
-        }
+        },
+        "noMenuRow": "internal"
       },
       {
         "section": "Patches",
         "key": "PollFix",
-        "label": "Loading poll fix",
+        "label": "File loaders sleep until there is work",
         "default": "1",
         "kind": "choice",
         "lo": 0,
@@ -3113,7 +3423,7 @@
         "mode": "NextLaunch",
         "live": "",
         "legacy": "",
-        "help": "Loading fix (experimental). 1 = the file loaders wait for work instead of polling, cutting CPU spent loading files. Save and restart the game to apply.",
+        "help": "The threads that load files sleep instead of asking all the time. Restart needed.",
         "group": 3,
         "experimental": true,
         "optional": false,
@@ -3122,7 +3432,7 @@
       {
         "section": "Patches",
         "key": "RC",
-        "label": "Repeat-read fix",
+        "label": "Small files are read only once",
         "default": "2",
         "kind": "choice",
         "lo": 0,
@@ -3132,7 +3442,7 @@
         "mode": "NextLaunch",
         "live": "",
         "legacy": "",
-        "help": "Loading fix (experimental). Serves repeated small file reads from a cache instead of reading the disk again. Save and restart the game to apply.",
+        "help": "Small files the game reads again and again come from memory, not from the disk. 2 = on (default), 0 = off. Restart needed.",
         "group": 3,
         "experimental": true,
         "optional": false,
@@ -3141,8 +3451,8 @@
       {
         "section": "Patches",
         "key": "Inflate",
-        "label": "Fast zlib unpacker",
-        "default": "0",
+        "label": "Faster unpacking of game files",
+        "default": "1",
         "kind": "choice",
         "lo": 0,
         "hi": 0,
@@ -3151,9 +3461,9 @@
         "mode": "NextLaunch",
         "live": "",
         "legacy": "",
-        "help": "Loading fix (experimental). 1 = faster zlib unpacker (libdeflate), falls back to the game's own; 2 = also checks every chunk against the game's unpacker and logs mismatches. Save and restart the game to apply.",
+        "help": "Less processor work while loading. 1 = on, 2 = also compares every piece with the game's own unpacker, for testing. Restart needed.",
         "group": 3,
-        "experimental": true,
+        "experimental": false,
         "optional": false,
         "owner": "Streaming"
       },
@@ -3170,7 +3480,7 @@
         "mode": "NextLaunch",
         "live": "",
         "legacy": "",
-        "help": "Loading fix (experimental). 1 = keeps recently used game data files open instead of closing and reopening them while streaming. Save and restart the game to apply.",
+        "help": "No gain measured. Game files used a moment ago stay open instead of being closed and opened again. Restart needed.",
         "group": 3,
         "experimental": true,
         "optional": false,
@@ -3193,7 +3503,8 @@
         "group": 3,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "Mod Forge"
       },
       {
         "section": "Patches",
@@ -3212,7 +3523,8 @@
         "group": 3,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "Mod Forge"
       },
       {
         "section": "Patches",
@@ -3231,7 +3543,8 @@
         "group": 3,
         "experimental": true,
         "optional": false,
-        "owner": "Streaming"
+        "owner": "Streaming",
+        "noMenuRow": "internal"
       },
       {
         "section": "Patches",
@@ -3250,7 +3563,8 @@
         "group": 3,
         "experimental": true,
         "optional": false,
-        "owner": "Streaming"
+        "owner": "Streaming",
+        "noMenuRow": "internal"
       },
       {
         "section": "Patches",
@@ -3269,7 +3583,8 @@
         "group": 3,
         "experimental": true,
         "optional": false,
-        "owner": "Streaming"
+        "owner": "Streaming",
+        "noMenuRow": "internal"
       },
       {
         "section": "Patches",
@@ -3288,7 +3603,8 @@
         "group": 3,
         "experimental": true,
         "optional": false,
-        "owner": "Streaming"
+        "owner": "Streaming",
+        "noMenuRow": "internal"
       },
       {
         "section": "Patches",
@@ -3307,7 +3623,8 @@
         "group": 3,
         "experimental": true,
         "optional": false,
-        "owner": "Streaming"
+        "owner": "Streaming",
+        "noMenuRow": "internal"
       },
       {
         "section": "Patches",
@@ -3326,7 +3643,8 @@
         "group": 3,
         "experimental": true,
         "optional": false,
-        "owner": "Streaming"
+        "owner": "Streaming",
+        "noMenuRow": "internal"
       },
       {
         "section": "Patches",
@@ -3342,6 +3660,64 @@
         "live": "",
         "legacy": "",
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
+        "group": 3,
+        "experimental": true,
+        "optional": false,
+        "owner": "Streaming",
+        "noMenuRow": "internal"
+      },
+      {
+        "section": "Patches",
+        "key": "ShortLoadEnd",
+        "label": "Shorter end of loads",
+        "default": "0",
+        "kind": "choice",
+        "lo": 0,
+        "hi": 0,
+        "step": 0,
+        "choices": "0|1",
+        "mode": "NextLaunch",
+        "live": "",
+        "legacy": "",
+        "help": "Not proven in the game yet. When all is loaded the game still holds you for 1.7 seconds. On = 0.5 seconds. Off while online. Restart needed.",
+        "group": 3,
+        "experimental": true,
+        "optional": false,
+        "owner": "Streaming"
+      },
+      {
+        "section": "Patches",
+        "key": "NearFirst",
+        "label": "Load near props first",
+        "default": "0",
+        "kind": "choice",
+        "lo": 0,
+        "hi": 0,
+        "step": 0,
+        "choices": "0|1",
+        "mode": "NextLaunch",
+        "live": "",
+        "legacy": "",
+        "help": "Not proven in the game yet, no gain measured. Houses and props close to you load before the far ones. Restart needed.",
+        "group": 3,
+        "experimental": true,
+        "optional": false,
+        "owner": "Streaming"
+      },
+      {
+        "section": "Patches",
+        "key": "OpenFileLimit",
+        "label": "More game files open at once",
+        "default": "0",
+        "kind": "choice",
+        "lo": 0,
+        "hi": 0,
+        "step": 0,
+        "choices": "0|96|128|192|256",
+        "mode": "NextLaunch",
+        "live": "",
+        "legacy": "",
+        "help": "Not proven in the game yet, no gain measured. 0 = the game's limit of 64. A higher number only applies when the game has room for it. Restart needed.",
         "group": 3,
         "experimental": true,
         "optional": false,
@@ -3364,7 +3740,8 @@
         "group": 3,
         "experimental": true,
         "optional": false,
-        "owner": "Streaming"
+        "owner": "Streaming",
+        "noMenuRow": "internal"
       },
       {
         "section": "Patches",
@@ -3383,7 +3760,8 @@
         "group": 3,
         "experimental": true,
         "optional": false,
-        "owner": "Streaming"
+        "owner": "Streaming",
+        "noMenuRow": "internal"
       },
       {
         "section": "Patches",
@@ -3402,7 +3780,8 @@
         "group": 3,
         "experimental": true,
         "optional": false,
-        "owner": "Streaming"
+        "owner": "Streaming",
+        "noMenuRow": "internal"
       },
       {
         "section": "Patches",
@@ -3421,7 +3800,8 @@
         "group": 3,
         "experimental": true,
         "optional": false,
-        "owner": "Streaming"
+        "owner": "Streaming",
+        "noMenuRow": "internal"
       },
       {
         "section": "Patches",
@@ -3440,12 +3820,13 @@
         "group": 3,
         "experimental": true,
         "optional": false,
-        "owner": "Streaming"
+        "owner": "Streaming",
+        "noMenuRow": "internal"
       },
       {
         "section": "Patches",
         "key": "GIMerge",
-        "label": "GI merge",
+        "label": "Bounced light sent in fewer batches",
         "default": "0",
         "kind": "choice",
         "lo": 0,
@@ -3455,7 +3836,7 @@
         "mode": "NextLaunch",
         "live": "",
         "legacy": "",
-        "help": "Experimental startup value; 0 is off/game value where applicable. Save and restart; prerequisites still apply.",
+        "help": "Slower in our test: -10.3 % fps. Only for testing. 1 = on, 2 = installed but off. Restart needed.",
         "group": 3,
         "experimental": true,
         "optional": false
@@ -3476,7 +3857,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites.",
         "group": 3,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "ExtraPerf",
@@ -3494,7 +3876,8 @@
         "help": "Changes the picture. 0 uses the game values; startup preference requires Save and restart. Live controls are in Extra performance.",
         "group": 4,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "ExtraPerf",
@@ -3787,7 +4170,8 @@
         "experimental": true,
         "optional": false,
         "forgeLive": true,
-        "twin": "ExtraPerf.XPRT"
+        "twin": "ExtraPerf.XPRT",
+        "noMenuRow": "internal"
       },
       {
         "section": "ExtraPerf",
@@ -3843,26 +4227,8 @@
         "help": "1 = hook the GPU particle kernels every launch so Particle visibility / size apply without a restart. 0 = only when one of them is below 100 at launch.",
         "group": 4,
         "experimental": true,
-        "optional": false
-      },
-      {
-        "section": "ExtraPerf",
-        "key": "SkipRenewFilter",
-        "label": "Skip combat post-filter",
-        "default": "0",
-        "kind": "choice",
-        "lo": 0,
-        "hi": 0,
-        "step": 0,
-        "choices": "0|1",
-        "mode": "NextLaunch",
-        "live": "",
-        "legacy": "",
-        "help": "Skips the full-res RenewFilter noise + high-pass combat post passes (~0.5 ms on handhelds, scales with resolution on desktop). Included in Handheld presets.",
-        "group": 4,
-        "experimental": true,
         "optional": false,
-        "forgeLive": true
+        "noMenuRow": "Mod Forge"
       },
       {
         "section": "VRR",
@@ -3880,7 +4246,8 @@
         "help": "Save and restart the game to apply.",
         "group": 5,
         "experimental": false,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "Mod Forge"
       },
       {
         "section": "VRR",
@@ -3898,7 +4265,8 @@
         "help": "Save and restart the game to apply.",
         "group": 5,
         "experimental": false,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "Mod Forge"
       },
       {
         "section": "VRR",
@@ -3916,7 +4284,8 @@
         "help": "Save and restart the game to apply.",
         "group": 5,
         "experimental": false,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "Mod Forge"
       },
       {
         "section": "VRR",
@@ -3934,7 +4303,8 @@
         "help": "Save and restart the game to apply.",
         "group": 5,
         "experimental": false,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "Mod Forge"
       },
       {
         "section": "VRR",
@@ -3952,7 +4322,8 @@
         "help": "Save and restart the game to apply.",
         "group": 5,
         "experimental": false,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "Mod Forge"
       },
       {
         "section": "VRR",
@@ -3970,7 +4341,8 @@
         "help": "Save and restart the game to apply.",
         "group": 5,
         "experimental": false,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "Mod Forge"
       },
       {
         "section": "VRR",
@@ -3988,7 +4360,8 @@
         "help": "Save and restart the game to apply.",
         "group": 5,
         "experimental": false,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "Mod Forge"
       },
       {
         "section": "VRR",
@@ -4006,7 +4379,8 @@
         "help": "Save and restart the game to apply.",
         "group": 5,
         "experimental": false,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "Mod Forge"
       },
       {
         "section": "VRR",
@@ -4024,12 +4398,13 @@
         "help": "Save and restart the game to apply.",
         "group": 5,
         "experimental": false,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "Mod Forge"
       },
       {
         "section": "VRR",
         "key": "MaxFps",
-        "label": "VRR upper cap (0 = unlimited)",
+        "label": "Frame rates above 120",
         "default": "120",
         "kind": "choice",
         "lo": 1,
@@ -4039,7 +4414,7 @@
         "mode": "NextLaunch",
         "live": "",
         "legacy": "",
-        "help": "Caps for the 120 fps tier; the native minimum explicit cap is 120. Lower tiers use their own max values. Restart.",
+        "help": "Needs \"Real speed below the frame cap\" and the game's own limit at 120. 120 = as in the game, a higher number = that many fps, 0 = no limit. Restart needed.",
         "group": 5,
         "experimental": false,
         "optional": false
@@ -4060,7 +4435,8 @@
         "help": "Save and restart the game to apply.",
         "group": 5,
         "experimental": false,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "Mod Forge"
       },
       {
         "section": "VRR",
@@ -4078,7 +4454,8 @@
         "help": "Below this fps the 120 cap runs like the 60 cap (held-attack misfire stopgap). 0 = off; ini values 1-60 run as 61. Restart.",
         "group": 5,
         "experimental": false,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "Mod Forge"
       },
       {
         "section": "VRR",
@@ -4096,7 +4473,8 @@
         "help": "Save and restart the game to apply.",
         "group": 5,
         "experimental": false,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "Mod Forge"
       },
       {
         "section": "VRR",
@@ -4114,7 +4492,8 @@
         "help": "Save and restart the game to apply.",
         "group": 5,
         "experimental": false,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "Mod Forge"
       },
       {
         "section": "VRR",
@@ -4129,10 +4508,29 @@
         "mode": "MenuLive",
         "live": "",
         "legacy": "kHitStop",
-        "help": "Below the fps cap, the slow part of some moves (jumps, many enemy moves) lasts its normal time instead of too long. Only matters while Smoother frame pacing is on. Applies now (GH #159).",
+        "help": "Below the fps cap, the slow part of some moves (jumps, many enemy moves) lasts its normal time instead of too long. Only matters while Real speed below the frame cap is on. Applies now.",
         "group": 5,
         "experimental": false,
         "optional": false
+      },
+      {
+        "section": "VRR",
+        "key": "RealTick",
+        "label": "Shots keep real time below the fps cap",
+        "default": "1",
+        "kind": "choice",
+        "lo": 0,
+        "hi": 0,
+        "step": 0,
+        "choices": "0|1",
+        "mode": "NextLaunch",
+        "live": "",
+        "legacy": "",
+        "help": "When the PC does not reach the fps cap, enemy shots and rows of shots are launched and fly on time instead of late. No change at full fps. Needs Real speed below the frame cap. Restart.",
+        "group": 5,
+        "experimental": false,
+        "optional": false,
+        "noMenuRow": "Mod Forge"
       },
       {
         "section": "Tuning",
@@ -4150,7 +4548,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 6,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Tuning",
@@ -4168,7 +4567,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 6,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Tuning",
@@ -4186,7 +4586,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 6,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Tuning",
@@ -4204,7 +4605,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 6,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Tuning",
@@ -4222,7 +4624,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 6,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Tuning",
@@ -4240,7 +4643,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 6,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Tuning",
@@ -4258,7 +4662,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 6,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Tuning",
@@ -4276,7 +4681,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 6,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Tuning",
@@ -4294,7 +4700,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 6,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Tuning",
@@ -4330,7 +4737,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 6,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Tuning",
@@ -4348,7 +4756,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 6,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Tuning",
@@ -4366,7 +4775,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 6,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Tuning",
@@ -4384,7 +4794,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 6,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Tuning",
@@ -4403,7 +4814,8 @@
         "group": 6,
         "experimental": true,
         "optional": false,
-        "owner": "FramePacing"
+        "owner": "FramePacing",
+        "noMenuRow": "internal"
       },
       {
         "section": "Tuning",
@@ -4421,7 +4833,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 6,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Tuning",
@@ -4439,7 +4852,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 6,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Tuning",
@@ -4457,7 +4871,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 6,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Tuning",
@@ -4475,7 +4890,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 6,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Tuning",
@@ -4493,7 +4909,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 6,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Tuning",
@@ -4511,7 +4928,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 6,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Tuning",
@@ -4529,7 +4947,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 6,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Tuning",
@@ -4547,7 +4966,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 6,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Tuning",
@@ -4565,7 +4985,46 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 6,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
+      },
+      {
+        "section": "Tuning",
+        "key": "WG_Auto",
+        "label": "Wake gate only when all processors are busy",
+        "default": "0",
+        "kind": "choice",
+        "lo": 0,
+        "hi": 0,
+        "step": 0,
+        "choices": "0|1",
+        "mode": "TuningLive",
+        "live": "WG_Auto",
+        "legacy": "",
+        "help": "Experimental, needs WG = 1. Not measured yet.",
+        "group": 6,
+        "experimental": true,
+        "optional": false,
+        "noMenuRow": "internal"
+      },
+      {
+        "section": "Tuning",
+        "key": "WaitSpinUs",
+        "label": "Short check before a wait sleeps (microseconds)",
+        "default": "0",
+        "kind": "number",
+        "lo": 0,
+        "hi": 200,
+        "step": 10,
+        "choices": "",
+        "mode": "TuningLive",
+        "live": "WaitSpinUs",
+        "legacy": "",
+        "help": "Experimental: only while a processor is free, never on few cores, Proton or an integrated graphics card. 0 = off. Not measured yet.",
+        "group": 6,
+        "experimental": true,
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Tuning",
@@ -4583,7 +5042,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 6,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Tuning",
@@ -4601,7 +5061,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 6,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Tuning",
@@ -4620,7 +5081,8 @@
         "group": 6,
         "experimental": true,
         "optional": false,
-        "owner": "FramePacing"
+        "owner": "FramePacing",
+        "noMenuRow": "internal"
       },
       {
         "section": "Tuning",
@@ -4638,7 +5100,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 6,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Tuning",
@@ -4656,7 +5119,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites.",
         "group": 6,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Latency",
@@ -4697,7 +5161,8 @@
         "group": 7,
         "experimental": false,
         "optional": false,
-        "owner": "FramePacing"
+        "owner": "FramePacing",
+        "noMenuRow": "Mod Forge"
       },
       {
         "section": "Latency",
@@ -4733,7 +5198,8 @@
         "help": "Camera-cut skip threshold in degrees for FrameWarp. Save and restart.",
         "group": 7,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "Mod Forge"
       },
       {
         "section": "Latency",
@@ -4751,7 +5217,8 @@
         "help": "Allow Mode B (FSR FG-on presentCallback warp) when FrameWarp > 0. Save and restart.",
         "group": 7,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "Mod Forge"
       },
       {
         "section": "GpuOpt",
@@ -4788,7 +5255,8 @@
         "group": 8,
         "experimental": true,
         "optional": false,
-        "owner": "FramePacing"
+        "owner": "FramePacing",
+        "noMenuRow": "internal"
       },
       {
         "section": "GpuOpt",
@@ -4806,7 +5274,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 8,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "GpuOpt",
@@ -4824,7 +5293,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 8,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "GpuOpt",
@@ -4842,7 +5312,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 8,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "GpuOpt",
@@ -4860,7 +5331,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 8,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "GpuOpt",
@@ -4932,7 +5404,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites.",
         "group": 8,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "GpuOpt",
@@ -4950,7 +5423,8 @@
         "help": "Free-form path/list/text: edit this key in the ini.",
         "group": 8,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "GpuOpt",
@@ -4968,7 +5442,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 8,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "GpuOpt",
@@ -4986,7 +5461,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites.",
         "group": 8,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "GpuOpt",
@@ -5004,7 +5480,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites.",
         "group": 8,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "GpuOpt",
@@ -5022,12 +5499,13 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites.",
         "group": 8,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "GpuOpt",
         "key": "CbvMirror",
-        "label": "Cbv mirror",
+        "label": "Copy of shader values in graphics memory",
         "default": "0",
         "kind": "choice",
         "lo": 0,
@@ -5037,7 +5515,7 @@
         "mode": "NextLaunch",
         "live": "",
         "legacy": "",
-        "help": "Experimental startup value; 0 is off/game value where applicable. Save and restart; prerequisites still apply.",
+        "help": "Slower in our tests: -8 to -12 % fps on a fast PC, -30 % on a weak one. Only for testing. 1 = on, 2 = installed but off. Restart needed.",
         "group": 8,
         "experimental": true,
         "optional": false
@@ -5058,7 +5536,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites.",
         "group": 8,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "GpuOpt",
@@ -5076,7 +5555,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 8,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "GpuOpt",
@@ -5094,7 +5574,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 8,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "GpuOpt",
@@ -5112,7 +5593,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 8,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "GpuOpt",
@@ -5130,7 +5612,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 8,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "GpuOpt",
@@ -5148,7 +5631,8 @@
         "help": "Experimental startup value; 0 is off/game value where applicable. Save and restart; prerequisites still apply.",
         "group": 8,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "GpuOpt",
@@ -5166,7 +5650,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 8,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -5185,7 +5670,8 @@
         "group": 9,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -5204,7 +5690,8 @@
         "group": 9,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -5222,7 +5709,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 9,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -5241,7 +5729,8 @@
         "group": 9,
         "experimental": true,
         "optional": false,
-        "owner": "Streaming"
+        "owner": "Streaming",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -5260,7 +5749,8 @@
         "group": 9,
         "experimental": true,
         "optional": false,
-        "owner": "Streaming"
+        "owner": "Streaming",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -5279,7 +5769,68 @@
         "group": 9,
         "experimental": true,
         "optional": false,
-        "owner": "Streaming"
+        "owner": "Streaming",
+        "noMenuRow": "internal"
+      },
+      {
+        "section": "Profiler",
+        "key": "LoadPhases",
+        "label": "Load phase times",
+        "default": "0",
+        "kind": "choice",
+        "lo": 0,
+        "hi": 0,
+        "step": 0,
+        "choices": "0|1",
+        "mode": "NextLaunch",
+        "live": "",
+        "legacy": "",
+        "help": "Measurement only. Writes how long every step of the game start and of each load takes to Nioh3Streaming.log. Save and restart the game to apply.",
+        "group": 9,
+        "experimental": true,
+        "optional": false,
+        "owner": "Streaming",
+        "noMenuRow": "internal"
+      },
+      {
+        "section": "Profiler",
+        "key": "OpenFileLog",
+        "label": "Open file log",
+        "default": "0",
+        "kind": "choice",
+        "lo": 0,
+        "hi": 0,
+        "step": 0,
+        "choices": "0|1",
+        "mode": "NextLaunch",
+        "live": "",
+        "legacy": "",
+        "help": "Measurement only. Writes how many archive files are open and how many requests were refused to Nioh3Streaming.log, every 30 seconds. Save and restart the game to apply.",
+        "group": 9,
+        "experimental": true,
+        "optional": false,
+        "owner": "Streaming",
+        "noMenuRow": "internal"
+      },
+      {
+        "section": "Profiler",
+        "key": "PropLog",
+        "label": "Prop loading log",
+        "default": "0",
+        "kind": "choice",
+        "lo": 0,
+        "hi": 0,
+        "step": 0,
+        "choices": "0|1",
+        "mode": "NextLaunch",
+        "live": "",
+        "legacy": "",
+        "help": "Measurement only. Writes how long houses and props take from being asked for to loaded, near and far, to Nioh3Streaming.log every 30 seconds. Save and restart the game to apply.",
+        "group": 9,
+        "experimental": true,
+        "optional": false,
+        "owner": "Streaming",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -5297,7 +5848,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 9,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -5316,7 +5868,8 @@
         "group": 9,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -5335,7 +5888,8 @@
         "group": 9,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -5354,7 +5908,8 @@
         "group": 9,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -5373,7 +5928,8 @@
         "group": 9,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -5392,7 +5948,8 @@
         "group": 9,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -5411,7 +5968,8 @@
         "group": 9,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -5430,7 +5988,8 @@
         "group": 9,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -5449,7 +6008,8 @@
         "group": 9,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -5468,7 +6028,8 @@
         "group": 9,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -5487,7 +6048,8 @@
         "group": 9,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -5506,7 +6068,8 @@
         "group": 9,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -5525,7 +6088,8 @@
         "group": 9,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -5544,7 +6108,8 @@
         "group": 9,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -5563,7 +6128,8 @@
         "group": 9,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -5582,7 +6148,8 @@
         "group": 9,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -5601,7 +6168,8 @@
         "group": 9,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -5620,7 +6188,8 @@
         "group": 9,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -5639,7 +6208,8 @@
         "group": 9,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -5658,7 +6228,8 @@
         "group": 9,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -5677,7 +6248,8 @@
         "group": 9,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -5696,7 +6268,8 @@
         "group": 9,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -5715,7 +6288,8 @@
         "group": 9,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -5734,7 +6308,8 @@
         "group": 9,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -5753,7 +6328,8 @@
         "group": 9,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -5772,7 +6348,8 @@
         "group": 9,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -5791,7 +6368,8 @@
         "group": 9,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -5810,7 +6388,8 @@
         "group": 9,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -5829,7 +6408,8 @@
         "group": 9,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -5848,7 +6428,8 @@
         "group": 9,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -5867,7 +6448,8 @@
         "group": 9,
         "experimental": true,
         "optional": false,
-        "owner": "FramePacing"
+        "owner": "FramePacing",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -5886,7 +6468,8 @@
         "group": 9,
         "experimental": true,
         "optional": false,
-        "owner": "FramePacing"
+        "owner": "FramePacing",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -5905,7 +6488,8 @@
         "group": 9,
         "experimental": true,
         "optional": false,
-        "owner": "FramePacing"
+        "owner": "FramePacing",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -5924,7 +6508,8 @@
         "group": 9,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -5943,7 +6528,8 @@
         "group": 9,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -5962,7 +6548,8 @@
         "group": 9,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -5980,7 +6567,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 9,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -5998,7 +6586,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 9,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "ShaderSwap",
@@ -6017,7 +6606,8 @@
         "group": 10,
         "experimental": true,
         "optional": false,
-        "owner": "FpsShaders"
+        "owner": "FpsShaders",
+        "noMenuRow": "internal"
       },
       {
         "section": "ShaderSwap",
@@ -6036,7 +6626,8 @@
         "group": 10,
         "experimental": true,
         "optional": false,
-        "owner": "FpsShaders"
+        "owner": "FpsShaders",
+        "noMenuRow": "internal"
       },
       {
         "section": "ShaderSwap",
@@ -6055,7 +6646,8 @@
         "group": 10,
         "experimental": true,
         "optional": false,
-        "owner": "FpsShaders"
+        "owner": "FpsShaders",
+        "noMenuRow": "internal"
       },
       {
         "section": "ShaderSwap",
@@ -6074,7 +6666,8 @@
         "group": 10,
         "experimental": true,
         "optional": false,
-        "owner": "FpsShaders"
+        "owner": "FpsShaders",
+        "noMenuRow": "internal"
       },
       {
         "section": "ShaderHot",
@@ -6093,7 +6686,8 @@
         "group": 11,
         "experimental": true,
         "optional": false,
-        "owner": "FpsShaders"
+        "owner": "FpsShaders",
+        "noMenuRow": "internal"
       },
       {
         "section": "ShaderHot",
@@ -6112,7 +6706,8 @@
         "group": 11,
         "experimental": true,
         "optional": false,
-        "owner": "FpsShaders"
+        "owner": "FpsShaders",
+        "noMenuRow": "internal"
       },
       {
         "section": "Memory",
@@ -6131,7 +6726,8 @@
         "group": 12,
         "experimental": true,
         "optional": false,
-        "owner": "Streaming"
+        "owner": "Streaming",
+        "noMenuRow": "internal"
       },
       {
         "section": "Memory",
@@ -6150,7 +6746,8 @@
         "group": 12,
         "experimental": true,
         "optional": false,
-        "owner": "Streaming"
+        "owner": "Streaming",
+        "noMenuRow": "internal"
       },
       {
         "section": "Memory",
@@ -6169,7 +6766,8 @@
         "group": 12,
         "experimental": true,
         "optional": false,
-        "owner": "Streaming"
+        "owner": "Streaming",
+        "noMenuRow": "internal"
       },
       {
         "section": "Memory",
@@ -6188,7 +6786,8 @@
         "group": 12,
         "experimental": true,
         "optional": false,
-        "owner": "Streaming"
+        "owner": "Streaming",
+        "noMenuRow": "internal"
       },
       {
         "section": "Memory",
@@ -6207,7 +6806,8 @@
         "group": 12,
         "experimental": true,
         "optional": false,
-        "owner": "Streaming"
+        "owner": "Streaming",
+        "noMenuRow": "internal"
       },
       {
         "section": "Memory",
@@ -6226,7 +6826,8 @@
         "group": 12,
         "experimental": true,
         "optional": false,
-        "owner": "Streaming"
+        "owner": "Streaming",
+        "noMenuRow": "internal"
       },
       {
         "section": "Debug",
@@ -6264,7 +6865,8 @@
         "group": 13,
         "experimental": true,
         "optional": false,
-        "owner": "FramePacing"
+        "owner": "FramePacing",
+        "noMenuRow": "internal"
       },
       {
         "section": "Debug",
@@ -6282,7 +6884,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 13,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Debug",
@@ -6301,7 +6904,8 @@
         "group": 13,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Debug",
@@ -6320,7 +6924,28 @@
         "group": 13,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
+      },
+      {
+        "section": "Debug",
+        "key": "HitchWho",
+        "label": "Hitch log: who holds a freeze up",
+        "default": "0",
+        "kind": "choice",
+        "lo": 0,
+        "hi": 0,
+        "step": 0,
+        "choices": "0|1",
+        "mode": "NextLaunch",
+        "live": "",
+        "legacy": "",
+        "help": "Measurement only. While no frame comes for 250 ms, one log line with the busiest threads and where the game waits. Save and restart the game to apply.",
+        "group": 13,
+        "experimental": true,
+        "optional": false,
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Debug",
@@ -6339,7 +6964,8 @@
         "group": 13,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Debug",
@@ -6358,7 +6984,8 @@
         "group": 13,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Debug",
@@ -6377,7 +7004,8 @@
         "group": 13,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Debug",
@@ -6396,7 +7024,8 @@
         "group": 13,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Debug",
@@ -6415,7 +7044,8 @@
         "group": 13,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Debug",
@@ -6434,7 +7064,8 @@
         "group": 13,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Debug",
@@ -6453,7 +7084,8 @@
         "group": 13,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Debug",
@@ -6472,7 +7104,8 @@
         "group": 13,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Debug",
@@ -6491,7 +7124,8 @@
         "group": 13,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Debug",
@@ -6510,7 +7144,8 @@
         "group": 13,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Debug",
@@ -6529,7 +7164,8 @@
         "group": 13,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Debug",
@@ -6547,7 +7183,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 13,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Debug",
@@ -6565,25 +7202,8 @@
         "help": "Experimental, not approved. 1 on (works without Grid probe), 2 alternates on/off per 600 frames (needs Grid probe = 1). Restart the game to apply.",
         "group": 13,
         "experimental": true,
-        "optional": false
-      },
-      {
-        "section": "Debug",
-        "key": "UiQuadMirror",
-        "label": "UI quad mirror",
-        "default": "0",
-        "kind": "choice",
-        "lo": 0,
-        "hi": 0,
-        "step": 0,
-        "choices": "0|1",
-        "mode": "NextLaunch",
-        "live": "",
-        "legacy": "",
-        "help": "Experimental, not approved. UI vertices built in a cached copy, then copied to the GPU buffer in one pass (#170805). Restart the game to apply.",
-        "group": 13,
-        "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Debug",
@@ -6602,7 +7222,8 @@
         "group": 13,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Debug",
@@ -6621,7 +7242,8 @@
         "group": 13,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Debug",
@@ -6639,7 +7261,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 13,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Debug",
@@ -6657,7 +7280,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 13,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Debug",
@@ -6675,7 +7299,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 13,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Debug",
@@ -6693,7 +7318,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites.",
         "group": 13,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Debug",
@@ -6711,7 +7337,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites.",
         "group": 13,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Debug",
@@ -6729,7 +7356,8 @@
         "help": "Diagnostic effect skipping changes the picture. Configure in its audit workflow.",
         "group": 13,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Debug",
@@ -6747,7 +7375,8 @@
         "help": "Free-form path/list/text: edit this key in the ini.",
         "group": 13,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Debug",
@@ -6765,7 +7394,8 @@
         "help": "Free-form path/list/text: edit this key in the ini.",
         "group": 13,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Debug",
@@ -6783,7 +7413,8 @@
         "help": "Free-form path/list/text: edit this key in the ini.",
         "group": 13,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Debug",
@@ -6801,7 +7432,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 13,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Debug",
@@ -6819,7 +7451,8 @@
         "help": "Free-form path/list/text: edit this key in the ini.",
         "group": 13,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "noMenuRow": "internal"
       },
       {
         "section": "Debug",
@@ -6838,7 +7471,8 @@
         "group": 13,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Debug",
@@ -6857,7 +7491,8 @@
         "group": 13,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "General",
@@ -6876,7 +7511,8 @@
         "group": 0,
         "experimental": false,
         "optional": true,
-        "owner": "Menu"
+        "owner": "Menu",
+        "noMenuRow": "Mod Forge"
       },
       {
         "section": "General",
@@ -6895,7 +7531,8 @@
         "group": 0,
         "experimental": false,
         "optional": true,
-        "owner": "Menu"
+        "owner": "Menu",
+        "noMenuRow": "Mod Forge"
       },
       {
         "section": "Overlay",
@@ -6951,7 +7588,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 6,
         "experimental": true,
-        "optional": true
+        "optional": true,
+        "noMenuRow": "internal"
       },
       {
         "section": "Tuning",
@@ -6969,7 +7607,8 @@
         "help": "TEST ONLY: applies to CBF; configure manually.",
         "group": 6,
         "experimental": true,
-        "optional": true
+        "optional": true,
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -6988,7 +7627,8 @@
         "group": 9,
         "experimental": true,
         "optional": true,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -7007,7 +7647,8 @@
         "group": 9,
         "experimental": true,
         "optional": true,
-        "owner": "FramePacing"
+        "owner": "FramePacing",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -7026,7 +7667,8 @@
         "group": 9,
         "experimental": true,
         "optional": true,
-        "owner": "FramePacing"
+        "owner": "FramePacing",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -7045,7 +7687,8 @@
         "group": 9,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -7064,7 +7707,8 @@
         "group": 9,
         "experimental": true,
         "optional": false,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -7083,7 +7727,8 @@
         "group": 9,
         "experimental": true,
         "optional": true,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -7102,7 +7747,8 @@
         "group": 9,
         "experimental": true,
         "optional": true,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -7121,7 +7767,8 @@
         "group": 9,
         "experimental": true,
         "optional": true,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -7140,7 +7787,8 @@
         "group": 9,
         "experimental": true,
         "optional": true,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -7159,7 +7807,8 @@
         "group": 9,
         "experimental": true,
         "optional": true,
-        "owner": "Diagnostics"
+        "owner": "Diagnostics",
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -7177,7 +7826,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 9,
         "experimental": true,
-        "optional": true
+        "optional": true,
+        "noMenuRow": "internal"
       },
       {
         "section": "Profiler",
@@ -7195,7 +7845,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 9,
         "experimental": true,
-        "optional": true
+        "optional": true,
+        "noMenuRow": "internal"
       },
       {
         "section": "Menu",
@@ -7214,12 +7865,13 @@
         "group": 2,
         "experimental": false,
         "optional": false,
-        "owner": "Menu"
+        "owner": "Menu",
+        "noMenuRow": "Mod Forge"
       },
       {
         "section": "Patches",
         "key": "MLM",
-        "label": "Loading spin fix: MuscleLoad (MLM)",
+        "label": "Loading of body shapes sleeps while it waits",
         "default": "1",
         "kind": "choice",
         "lo": 0,
@@ -7232,12 +7884,12 @@
         "group": 3,
         "experimental": false,
         "optional": false,
-        "help": "CPU smoothness (same picture, on by default). 1 = MuscleLoadManager sleeps 1 ms instead of spinning a core at 100% while waiting on async loads. Save and restart the game to apply."
+        "help": "Sleeps while it waits for files, instead of keeping a processor core busy. Same picture. Restart needed."
       },
       {
         "section": "Patches",
         "key": "TSQ",
-        "label": "Loading spin fix: TrySync jobs (TSQ)",
+        "label": "Load jobs rest when nothing is ready",
         "default": "1",
         "kind": "choice",
         "lo": 0,
@@ -7250,12 +7902,12 @@
         "group": 3,
         "experimental": false,
         "optional": false,
-        "help": "CPU smoothness (same picture, on by default). 1 = RequestLoadJob and TrySyncJob yield when no work completed instead of spinning hot. Save and restart the game to apply."
+        "help": "They give the processor free when nothing is finished, instead of asking all the time. Same picture. Restart needed."
       },
       {
         "section": "Patches",
         "key": "TSM",
-        "label": "Loading spin fix: TrySync mgr (TSM)",
+        "label": "Load manager sleeps when nothing is ready",
         "default": "1",
         "kind": "choice",
         "lo": 0,
@@ -7268,12 +7920,12 @@
         "group": 3,
         "experimental": false,
         "optional": false,
-        "help": "CPU smoothness (same picture, on by default). 1 = TrySyncManager sleeps 1 ms when no I/O finished on that pass. Save and restart the game to apply."
+        "help": "It sleeps for a moment when no file has arrived, instead of asking all the time. Same picture. Restart needed."
       },
       {
         "section": "Patches",
         "key": "UTM",
-        "label": "Tile-cache spin fix (UTM)",
+        "label": "Texture loading sleeps while it waits",
         "default": "1",
         "kind": "choice",
         "lo": 0,
@@ -7286,12 +7938,12 @@
         "group": 3,
         "experimental": false,
         "optional": false,
-        "help": "CPU smoothness (same picture, on by default). 1 = KTGLGraph UpdateTileMapping sleeps 1 ms when its GPU fence ring is full instead of spinning a core. Save and restart the game to apply."
+        "help": "It sleeps while the graphics card is behind, instead of keeping a processor core busy. Same picture. Restart needed."
       },
       {
         "section": "Patches",
         "key": "WF",
-        "label": "Job wake order (WF)",
+        "label": "Wake the right worker first",
         "default": "1",
         "kind": "choice",
         "lo": 0,
@@ -7304,12 +7956,12 @@
         "group": 3,
         "experimental": false,
         "optional": false,
-        "help": "CPU smoothness (same picture, on by default). 1 = wakes KIDS worker threads in forward order (0..N-1) so the target worker wakes first instead of last. Save and restart the game to apply."
+        "help": "The worker thread that is needed wakes first, not last. Less work for the processor, same picture. Restart needed."
       },
       {
         "section": "Patches",
         "key": "J2",
-        "label": "Job priority & atomic trim (J2)",
+        "label": "Less waiting between worker threads",
         "default": "1",
         "kind": "choice",
         "lo": 0,
@@ -7322,12 +7974,12 @@
         "group": 3,
         "experimental": false,
         "optional": false,
-        "help": "CPU smoothness (same picture, on by default). 1 = removes redundant locked priority swaps and 10 read-only lock cmpxchg instructions in the KIDS job scheduler. Save and restart the game to apply."
+        "help": "Leaves out steps in the game's job list that have no effect. Less work for the processor, same picture. Restart needed."
       },
       {
         "section": "Patches",
         "key": "SFA",
-        "label": "Slot-count speed-up (SFA)",
+        "label": "Faster counting of objects",
         "default": "1",
         "kind": "choice",
         "lo": 0,
@@ -7340,12 +7992,12 @@
         "group": 3,
         "experimental": false,
         "optional": false,
-        "help": "CPU smoothness (same picture, on by default). 1 = eliminates a hot store-forwarding stall when counting valid object slots. Save and restart the game to apply."
+        "help": "Less work for the processor, same picture. Restart needed."
       },
       {
         "section": "Patches",
         "key": "SFB",
-        "label": "Bone-update SSE speed-up (SFB)",
+        "label": "Faster movement of bones",
         "default": "1",
         "kind": "choice",
         "lo": 0,
@@ -7358,12 +8010,12 @@
         "group": 3,
         "experimental": false,
         "optional": false,
-        "help": "CPU smoothness (same picture, on by default). 1 = vectorizes the hot bone-matrix update loop with bit-exact Full-SSE math and prefetching. Save and restart the game to apply."
+        "help": "Character bones are worked out several at a time, with exactly the same result. Restart needed."
       },
       {
         "section": "Patches",
         "key": "LRL",
-        "label": "Object read-lock trim (LRL)",
+        "label": "Faster look-up of objects",
         "default": "1",
         "kind": "choice",
         "lo": 0,
@@ -7376,12 +8028,30 @@
         "group": 3,
         "experimental": false,
         "optional": false,
-        "help": "CPU smoothness (same picture, on by default). 1 = replaces two hot read-only atomic lock cmpxchg instructions in object lookup/update with plain loads. Save and restart the game to apply."
+        "help": "Objects are looked up without a lock where the game only reads. Less work for the processor, same picture. Restart needed."
+      },
+      {
+        "section": "Patches",
+        "key": "GCV",
+        "label": "Ask the graphics card less often",
+        "default": "1",
+        "kind": "choice",
+        "lo": 0,
+        "hi": 0,
+        "step": 0,
+        "choices": "0|1",
+        "mode": "NextLaunch",
+        "live": "",
+        "legacy": "",
+        "group": 3,
+        "experimental": false,
+        "optional": false,
+        "help": "The game asks the graphics card how far it is only when the last answer is too old. Same picture. Restart needed."
       },
       {
         "section": "Patches",
         "key": "OPF",
-        "label": "Object-loop prefetch (OPF)",
+        "label": "Fetch objects a little earlier",
         "default": "1",
         "kind": "choice",
         "lo": 0,
@@ -7394,12 +8064,12 @@
         "group": 3,
         "experimental": false,
         "optional": false,
-        "help": "CPU smoothness (same picture, on by default). 1 = prefetches upcoming object pointers across six cold KIDS object loops to reduce cache-miss stalls. Save and restart the game to apply."
+        "help": "Objects needed next are fetched from memory in time. Less work for the processor, same picture. Restart needed."
       },
       {
         "section": "Patches",
         "key": "OBJN",
-        "label": "Null object skip (OBJN)",
+        "label": "Skip broken objects instead of crashing",
         "default": "1",
         "kind": "choice",
         "lo": 0,
@@ -7412,13 +8082,13 @@
         "group": 3,
         "experimental": false,
         "optional": false,
-        "help": "Crash guard (on by default). 1 = when an object update reads a broken table entry (null or invalid pointer), that one item is skipped instead of crashing at Nioh3.exe+0x131957. Valid objects, the player included, update as stock. 0 = stock. Save and restart the game to apply."
+        "help": "When the game finds a broken entry in its object list, that one entry is skipped. Everything else runs as in the game. Restart needed."
       },
       {
         "section": "Patches",
         "key": "MeshletCap",
-        "label": "Meshlet thread cap",
-        "default": "4",
+        "label": "Fewer threads for model details",
+        "default": "0",
         "kind": "choice",
         "lo": 0,
         "hi": 0,
@@ -7430,12 +8100,12 @@
         "group": 3,
         "experimental": false,
         "optional": false,
-        "help": "CPU smoothness (same picture, default 4). Caps the TS_MESHLET_REQ worker pool instead of spawning LogicalCores-2 threads. 0 = stock thread count. Save and restart the game to apply."
+        "help": "No gain measured. 0 = as in the game. A number = at most that many threads. Same picture. Restart needed."
       },
       {
         "section": "Patches",
         "key": "HybridPin",
-        "label": "Hybrid P/E-core pinning",
+        "label": "Use the fast processor cores",
         "default": "1",
         "kind": "choice",
         "lo": 0,
@@ -7448,12 +8118,12 @@
         "group": 3,
         "experimental": false,
         "optional": false,
-        "help": "CPU smoothness (same picture, on by default). 1 = activates the engine built-in P-core / E-core CpuSet pinning on hybrid Intel/AMD CPUs (automatic no-op on uniform CPUs). Save and restart the game to apply."
+        "help": "For processors with fast and slow cores: turns on the game's own sorting of work. Does nothing on other processors. Restart needed."
       },
       {
         "section": "Patches",
         "key": "DXB",
-        "label": "DX12 barrier batching (DXB)",
+        "label": "Fewer single orders to the graphics card",
         "default": "1",
         "kind": "choice",
         "lo": 0,
@@ -7466,12 +8136,12 @@
         "group": 3,
         "experimental": false,
         "optional": false,
-        "help": "GPU smoothness (same picture, on by default). 1 = batches DX12 clear, copy, render-target and UAV barriers inside KTGL and skips redundant ClearState calls before Close. Save and restart the game to apply."
+        "help": "Orders to the graphics card are sent in groups. Same picture. Restart needed."
       },
       {
         "section": "Patches",
         "key": "GpuUploadHeap",
-        "label": "Local VRAM upload heap (ReBAR)",
+        "label": "Use fast graphics memory (Resizable BAR)",
         "default": "1",
         "kind": "choice",
         "lo": 0,
@@ -7484,7 +8154,7 @@
         "group": 3,
         "experimental": false,
         "optional": false,
-        "help": "GPU smoothness (same picture, on by default). 1 = promotes upload buffers into CPU-visible local VRAM on desktop ReBAR GPUs. Auto-skips UMA/handhelds, Proton, and unsupported GPUs. Save and restart the game to apply."
+        "help": "Data for the graphics card goes straight into its own memory. Skipped by itself on handhelds, on Proton and on cards that cannot do it. Restart needed."
       },
       {
         "section": "Patches",
@@ -7502,7 +8172,8 @@
         "group": 3,
         "experimental": true,
         "optional": false,
-        "help": "Opt-in CPU tuning (off by default). 1 = replaces raw worker spin loops with bounded PAUSE + SwitchToThread. Save and restart the game to apply."
+        "help": "Opt-in CPU tuning (off by default). 1 = replaces raw worker spin loops with bounded PAUSE + SwitchToThread. Save and restart the game to apply.",
+        "noMenuRow": "Mod Forge"
       },
       {
         "section": "Patches",
@@ -7520,7 +8191,8 @@
         "group": 3,
         "experimental": true,
         "optional": false,
-        "help": "Opt-in CPU tuning (off by default). 1 = prefetches the next job entry when scanning KIDS job queues. Save and restart the game to apply."
+        "help": "Opt-in CPU tuning (off by default). 1 = prefetches the next job entry when scanning KIDS job queues. Save and restart the game to apply.",
+        "noMenuRow": "Mod Forge"
       },
       {
         "section": "Patches",
@@ -7538,12 +8210,13 @@
         "group": 3,
         "experimental": true,
         "optional": false,
-        "help": "CPU tuning. -1 = auto (on for <= 4 physical cores, off above); 0 = stock; 1 = keeps background worker threads at normal priority instead of ABOVE_NORMAL. Save and restart the game to apply.",
+        "help": "CPU tuning. -1 = auto (on for <= 4 physical cores, off above); 0 = stock; 1 = keeps background worker threads at normal priority instead of ABOVE_NORMAL and puts the loader threads below normal, so props may load later on a fully busy CPU. Save and restart the game to apply.",
         "choiceLabels": {
           "-1": "-1 — Auto (<= 4 cores)",
           "0": "0 — Off (stock)",
           "1": "1 — Force on"
-        }
+        },
+        "noMenuRow": "Mod Forge"
       },
       {
         "section": "Patches",
@@ -7566,7 +8239,8 @@
           "-1": "-1 — Auto (<= 4 cores)",
           "0": "0 — Off (stock)",
           "1": "1 — Force on"
-        }
+        },
+        "noMenuRow": "Mod Forge"
       },
       {
         "section": "Tuning",
@@ -7584,7 +8258,8 @@
         "group": 6,
         "experimental": true,
         "optional": false,
-        "help": "Opt-in dual-CCD Ryzen tuning (off by default). 1 = restricts HybridPin P-core CpuSet to the largest L3 cache group (CCD0). Save and restart the game to apply."
+        "help": "Opt-in dual-CCD Ryzen tuning (off by default). 1 = restricts HybridPin P-core CpuSet to the largest L3 cache group (CCD0). Save and restart the game to apply.",
+        "noMenuRow": "Mod Forge"
       },
       {
         "section": "Tuning",
@@ -7602,11 +8277,17 @@
         "group": 6,
         "experimental": true,
         "optional": false,
-        "help": "Maximum local VRAM (MB) used by GpuUploadHeap on a ReBAR desktop GPU (0 = auto: 1024 MB on <= 10 GB, 2048 MB on 12 GB, up to 4096 MB on >= 16 GB; live < 85% VRAM guard always active). Save and restart to apply."
+        "help": "Maximum local VRAM (MB) used by GpuUploadHeap on a ReBAR desktop GPU (0 = auto: 1024 MB on <= 10 GB, 2048 MB on 12 GB, up to 4096 MB on >= 16 GB; live < 85% VRAM guard always active). Save and restart to apply.",
+        "noMenuRow": "Mod Forge"
       }
     ]
   },
-  "Nioh3BossRematch": {
+  "Nioh3BossRush": {
+    "ownerIniOnly": {
+      "Trips": [
+        "Return.ReturnObjectColor"
+      ]
+    },
     "iniOnly": [
       "Spirit.FastSummonPlayerSpeed",
       "Spirit.FastSummonSpawnCm",
@@ -7691,6 +8372,8 @@
       "SoulCore.CameraFollowVertical",
       "SoulCore.CameraOnYokai",
       "SoulCore.CameraSizeMaxPct",
+      "SoulCore.SoulCoreDamagePct",
+      "SoulCore.SoulCoreTransformDamagePct",
       "Spirit.AttackCancel",
       "Spirit.EquipDiff",
       "Spirit.FastThrow",
@@ -7744,48 +8427,26 @@
     ],
     "groups": [
       "General",
-      "Training",
       "Rematch",
-      "Menu",
       "Remote",
       "Debug"
     ],
     "groupLabels": [
       "General",
-      "Training (startup)",
-      "Boss Matches",
-      "Mod menu controls",
+      "Fights and boss list",
       "Remote tools",
       "Debug and logging"
     ],
     "hotkeys": {
-      "name": "Boss Rematch",
+      "name": "Boss Rush",
       "priority": 2,
-      "rows": [
-        {
-          "section": "Menu",
-          "key": "Hotkey",
-          "format": "name",
-          "keys": "F1..F24",
-          "neverOff": true,
-          "label": "Boss Rematch menu hotkey",
-          "help": "Opens the standalone Boss Rematch overlay when active."
-        },
-        {
-          "section": "Menu",
-          "key": "PadGesture",
-          "format": "gesture",
-          "pad": "Back+DpadUp",
-          "when": "Menu.PadGesture",
-          "label": "Boss Rematch gamepad gesture",
-          "help": "Hold Back/View + D-pad Up for 1 s to open Boss Rematch."
-        }
-      ]
+      "rows": []
     },
     "reportAreas": {
       "rush": {
         "settings": [
-          "Rematch.*"
+          "Rematch.*",
+          "Rush.*"
         ]
       },
       "menu": {
@@ -7814,42 +8475,6 @@
         "optional": false
       },
       {
-        "section": "Training",
-        "key": "Observe",
-        "label": "Observe training entries (experimental)",
-        "default": "0",
-        "kind": "choice",
-        "lo": 0,
-        "hi": 0,
-        "step": 0,
-        "choices": "0|1",
-        "mode": "NextLaunch",
-        "live": "",
-        "legacy": "",
-        "help": "Read-only entry counts; no training mutation/session snapshots. Save, then restart.",
-        "group": 1,
-        "experimental": true,
-        "optional": false
-      },
-      {
-        "section": "Training",
-        "key": "Enable",
-        "label": "Enable feature at next launch",
-        "default": "0",
-        "kind": "manual",
-        "lo": 0,
-        "hi": 0,
-        "step": 0,
-        "choices": "0|1",
-        "mode": "NextLaunch",
-        "live": "",
-        "legacy": "",
-        "help": "Reserved: mutation support is unavailable. This setting cannot enable training commands.",
-        "group": 1,
-        "experimental": true,
-        "optional": false
-      },
-      {
         "section": "Rematch",
         "key": "DirectStart",
         "label": "Start cleared replay directly",
@@ -7862,8 +8487,8 @@
         "mode": "NextLaunch",
         "live": "",
         "legacy": "",
-        "help": "Saved at once; applies at once (the Boss Rematch menu takes Mod Forge edits in when it opens).",
-        "group": 2,
+        "help": "Saved at once; applies at once (the menu takes Mod Forge edits in when it opens).",
+        "group": 1,
         "experimental": false,
         "optional": false,
         "forgeLive": true
@@ -7881,8 +8506,8 @@
         "mode": "NextLaunch",
         "live": "",
         "legacy": "",
-        "help": "Saved at once; applies at once (the Boss Rematch menu takes Mod Forge edits in when it opens).",
-        "group": 2,
+        "help": "Saved at once; applies at once (the menu takes Mod Forge edits in when it opens).",
+        "group": 1,
         "experimental": false,
         "optional": false,
         "forgeLive": true
@@ -7900,8 +8525,8 @@
         "mode": "NextLaunch",
         "live": "",
         "legacy": "",
-        "help": "Saved at once; applies at once (the Boss Rematch menu takes Mod Forge edits in when it opens).",
-        "group": 2,
+        "help": "Saved at once; applies at once (the menu takes Mod Forge edits in when it opens).",
+        "group": 1,
         "experimental": false,
         "optional": false,
         "forgeLive": true
@@ -7919,8 +8544,8 @@
         "mode": "NextLaunch",
         "live": "",
         "legacy": "",
-        "help": "Saved at once; applies at once (the Boss Rematch menu takes Mod Forge edits in when it opens).",
-        "group": 2,
+        "help": "Saved at once; applies at once (the menu takes Mod Forge edits in when it opens).",
+        "group": 1,
         "experimental": false,
         "optional": false,
         "forgeLive": true
@@ -7939,7 +8564,7 @@
         "live": "",
         "legacy": "",
         "help": "1 (default) = a Fight now trip keeps your items and gear: in the tutorial and dojo arenas the mission script's calls that take all items, clear your equipment and give the mission's kit are skipped. 0 = the game's own behaviour. Saved at once; restart the game to apply.",
-        "group": 2,
+        "group": 1,
         "experimental": false,
         "optional": false,
         "owner": "Trips",
@@ -7958,8 +8583,8 @@
         "mode": "NextLaunch",
         "live": "",
         "legacy": "",
-        "help": "Saved at once; applies at once (the Boss Rematch menu takes Mod Forge edits in when it opens).",
-        "group": 2,
+        "help": "Saved at once; applies at once (the menu takes Mod Forge edits in when it opens).",
+        "group": 1,
         "experimental": false,
         "optional": false,
         "forgeLive": true
@@ -7977,8 +8602,8 @@
         "mode": "NextLaunch",
         "live": "",
         "legacy": "",
-        "help": "Saved at once; applies at once (the Boss Rematch menu takes Mod Forge edits in when it opens).",
-        "group": 2,
+        "help": "Saved at once; applies at once (the menu takes Mod Forge edits in when it opens).",
+        "group": 1,
         "experimental": false,
         "optional": false,
         "forgeLive": true
@@ -7996,8 +8621,8 @@
         "mode": "NextLaunch",
         "live": "",
         "legacy": "",
-        "help": "Saved at once; applies at once (the Boss Rematch menu takes Mod Forge edits in when it opens).",
-        "group": 2,
+        "help": "Saved at once; applies at once (the menu takes Mod Forge edits in when it opens).",
+        "group": 1,
         "experimental": false,
         "optional": false,
         "forgeLive": true
@@ -8015,8 +8640,8 @@
         "mode": "NextLaunch",
         "live": "",
         "legacy": "",
-        "help": "Saved at once; applies at once (the Boss Rematch menu takes Mod Forge edits in when it opens).",
-        "group": 2,
+        "help": "Saved at once; applies at once (the menu takes Mod Forge edits in when it opens).",
+        "group": 1,
         "experimental": false,
         "optional": false,
         "forgeLive": true
@@ -8035,7 +8660,7 @@
         "live": "",
         "legacy": "",
         "help": "Free-form path/list/text: edit this key in the ini.",
-        "group": 2,
+        "group": 1,
         "experimental": false,
         "optional": false
       },
@@ -8043,7 +8668,7 @@
         "section": "Rematch",
         "key": "Catalog",
         "label": "Catalog",
-        "default": "Nioh3BossRematch_bosses.tsv",
+        "default": "",
         "kind": "manual",
         "lo": 0,
         "hi": 0,
@@ -8053,7 +8678,7 @@
         "live": "",
         "legacy": "",
         "help": "Free-form path/list/text: edit this key in the ini.",
-        "group": 2,
+        "group": 1,
         "experimental": false,
         "optional": false
       },
@@ -8071,7 +8696,7 @@
         "live": "",
         "legacy": "",
         "help": "Free-form path/list/text: edit this key in the ini.",
-        "group": 2,
+        "group": 1,
         "experimental": false,
         "optional": false
       },
@@ -8089,47 +8714,9 @@
         "live": "",
         "legacy": "",
         "help": "Free-form path/list/text: edit this key in the ini.",
-        "group": 2,
+        "group": 1,
         "experimental": false,
         "optional": false
-      },
-      {
-        "section": "Menu",
-        "key": "Hotkey",
-        "label": "Menu keyboard key",
-        "default": "F7",
-        "kind": "choice",
-        "lo": 0,
-        "hi": 0,
-        "step": 0,
-        "choices": "None|F1|F2|F3|F4|F5|F6|F7|F8|F9|F10|F11|F12|F13|F14|F15|F16|F17|F18|F19|F20|F21|F22|F23|F24|Insert|Delete|Home|End|PageUp|PageDown|Pause|ScrollLock",
-        "mode": "NextLaunch",
-        "live": "",
-        "legacy": "",
-        "help": "Saved at once; applies at once (the Boss Rematch menu takes Mod Forge edits in when it opens).",
-        "group": 3,
-        "experimental": false,
-        "optional": false,
-        "forgeLive": true
-      },
-      {
-        "section": "Menu",
-        "key": "PadGesture",
-        "label": "Pad gesture",
-        "default": "1",
-        "kind": "choice",
-        "lo": 0,
-        "hi": 0,
-        "step": 0,
-        "choices": "0|1",
-        "mode": "NextLaunch",
-        "live": "",
-        "legacy": "",
-        "help": "Saved at once; applies at once (the Boss Rematch menu takes Mod Forge edits in when it opens).",
-        "group": 3,
-        "experimental": false,
-        "optional": false,
-        "forgeLive": true
       },
       {
         "section": "Remote",
@@ -8145,7 +8732,7 @@
         "live": "",
         "legacy": "",
         "help": "Saved at once; restart the game to apply.",
-        "group": 4,
+        "group": 2,
         "experimental": false,
         "optional": false
       },
@@ -8163,7 +8750,7 @@
         "live": "",
         "legacy": "",
         "help": "Experimental. Saved at once; restart the game to apply. See the ini comments for prerequisites and caveats.",
-        "group": 5,
+        "group": 3,
         "experimental": true,
         "optional": false
       },
@@ -8181,7 +8768,7 @@
         "live": "",
         "legacy": "",
         "help": "Experimental. Saved at once; restart the game to apply. See the ini comments for prerequisites and caveats.",
-        "group": 5,
+        "group": 3,
         "experimental": true,
         "optional": false
       },
@@ -8199,7 +8786,7 @@
         "live": "",
         "legacy": "",
         "help": "Experimental. Saved at once; restart the game to apply. See the ini comments for prerequisites and caveats.",
-        "group": 5,
+        "group": 3,
         "experimental": true,
         "optional": false
       }
@@ -8429,10 +9016,10 @@
         "Practice.HoldKiBreakV2",
         "Practice.KiFloorDepth",
         "Practice.PlayerInfiniteSoulCore",
-        "Practice.SoulCoreDamagePct",
-        "Practice.SoulCoreTransformDamagePct",
         "Practice.DarkRealm",
-        "Practice.BossNumbers"
+        "Practice.BossNumbers",
+        "Practice.ArtsProficiencyAlwaysFull",
+        "Practice.ArtsProficiencyNeverEnds"
       ]
     },
     "reportAreas": {
@@ -8457,7 +9044,9 @@
     "reportAreas": {
       "load": {
         "settings": [
-          "AutoContinueLoad"
+          "AutoContinueLoad",
+          "SkipStartLogos",
+          "ShortDeath"
         ],
         "tags": [
           "AutoContinueLoad"
@@ -8816,16 +9405,6 @@
     },
     "settings": []
   },
-  "Nioh3BossRush": {
-    "reportAreas": {
-      "rush": {
-        "settings": [
-          "Rush.*"
-        ]
-      }
-    },
-    "settings": []
-  },
   "Nioh3SoulCores": {
     "reportAreas": {
       "rush": {
@@ -8840,6 +9419,26 @@
     "settings": []
   },
   "Nioh3Outfits": {
+    "pages": [
+      {
+        "source": "Outfits",
+        "id": "Outfits",
+        "name": "Outfits",
+        "group": "QoL & Visuals",
+        "everyMs": 500,
+        "rows": [
+          {
+            "section": "Outfits",
+            "key": "AnyArmor",
+            "label": "Show on any armor",
+            "help": "On: the outfits that are on show in the game whatever armor you wear, also after you change it. Your gear, stats and save stay as they are. Off: an outfit shows on the armor it replaces. The same switch is on the Outfits tab in the game.",
+            "default": "0",
+            "kind": "toggle",
+            "live": true
+          }
+        ]
+      }
+    ],
     "reportAreas": {
       "outfit": {
         "settings": [

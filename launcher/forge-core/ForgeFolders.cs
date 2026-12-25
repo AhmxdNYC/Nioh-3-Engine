@@ -62,7 +62,7 @@ namespace Shrine {
                 game ? where.Engine : null, false);
             Add(list, GroupGame, "Mods", where.MissingMods != null
                 ? "The Mods folder named in Nioh3Engine.ini is not there: " + (ForgePath.FromGame(where.MissingMods) ?? where.MissingMods) + ". The game uses this one instead."
-                : "Gameplay mods (Boss Rematch, Training, meters...). One subfolder per mod. To use another folder: [Paths] ModsFolder in Nioh3Engine.ini.", G("Mods"), false);
+                : "Gameplay mods (Boss Rush, Training, meters...). One subfolder per mod. To use another folder: [Paths] ModsFolder in Nioh3Engine.ini.", G("Mods"), false);
             Add(list, GroupGame, "Performance", "Engine Fix performance modules. One subfolder per module.", G("Performance"), false);
             Add(list, GroupGame, "Performance\\EngineFix", "Engine Fix: its DLL, Nioh3EngineFix.ini and log.", G(Path.Combine("Performance", "EngineFix")), false);
             foreach (var m in ModCatalog.All.Where(m => m.Dir.StartsWith("Performance/", StringComparison.OrdinalIgnoreCase) && m.Name != "EngineFix"))

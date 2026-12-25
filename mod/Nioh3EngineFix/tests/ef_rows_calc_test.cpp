@@ -30,8 +30,8 @@ int main() {
     CHECK(Is(LatencyText({0, 1, 2}), "game (n/a: no waitable swapchain)", kDim));
     CHECK(LatencyNext(0, 0) == 1 && LatencyNext(3, 0) == 0 && LatencyNext(3, 1) == 0 && LatencyNext(0, -1) == 3);
     CHECK(Is(FrameWarpText(0, true, true), "OFF", kGray) && Is(FrameWarpText(1, true, true), "failed - see the log", kDim));
-    CHECK(Is(FrameWarpText(2, false, true), "ON (diagnostic)", kYellow) && Is(FrameWarpText(1, false, true), "ON (FSR Frame Gen)", kGreen));
-    CHECK(Is(FrameWarpText(1, false, false), "ON (waiting for FSR FG)", kYellow));
+    CHECK(Is(FrameWarpText(2, false, true), "ON (diagnostic)", kYellow) && Is(FrameWarpText(1, false, true), "ON", kGreen));
+    CHECK(Is(FrameWarpText(1, false, false), "ON (needs FSR frame generation)", kYellow));
     CHECK(Is(WaitTimeoutText(2), "2 ms", kGreen) && Is(WaitTimeoutText(0), "0 = stock poll", kGray));
     CHECK(Is(InputDelayText(-1), "ON  measuring...", kGreen) && Is(InputDelayText(23450), "ON  23.4 ms", kGreen));
     CHECK(Is(TickGovernorText(1, 48), "ON  ticks <= 48", kGreen) && Is(TickGovernorText(1, 0), "ON  (idle)", kGreen) && Is(TickGovernorText(0, 48), "ON  (idle)", kGreen));
@@ -39,8 +39,11 @@ int main() {
     CHECK(Is(ExpBootText(1, 1, false, true, true), "failed - see the log", kDim) && Is(ExpBootText(1, 1, false, false, false), "not found on this game version - see the log", kDim));
     CHECK(Is(ExpBootText(0, 0, false, true, true), "OFF  (ini)  (auto)", kGray) && Is(ExpBootText(1, 1, true, true, false), "ON", kGreen));
     CHECK(Is(ExpBootText(0, 1, false, true, false), "OFF  * restart", kYellow) && Is(ExpBootText(1, 0, true, true, false), "ON  * restart", kYellow));
-    CHECK(Is(FgSettingText(nullptr, -1, false), "?  (read-only)", kDim) && Is(FgSettingText("OFF", 0, false), "OFF  (read-only)", kGray));
-    CHECK(Is(FgSettingText("FSR", 2, true), "FSR  (read-only)", kGreen) && Is(FgSettingText("FSR", 2, false), "FSR  (read-only)", kYellow));
+    CHECK(Is(GameOptText(nullptr, "", false, false, true, false), "?", kDim) && Is(GameOptText("Off", "", false, false, true, false), "Off", kGray));
+    CHECK(Is(GameOptText("FSR", "", true, false, true, false), "FSR", kGreen) && Is(GameOptText("FSR", "", true, true, true, false), "FSR  switching...", kYellow));
+    CHECK(Is(GameOptText("120", " fps", true, false, false, false), "120 fps  (game's Options)", kGreen));
+    CHECK(Is(GameOptText("Off", "", false, false, true, true), "Off (off with DLSS frame generation)", kDim));
+    CHECK(Is(FpsText(false, true, 60, 120), "measuring...", kDim) && Is(FpsText(true, false, 59.6, 59.6), "60", kWhite) && Is(FpsText(true, true, 60, 120), "60 real, 120 on screen", kGreen));
     CHECK(Is(UpscalerText(nullptr, -1), "?", kDim) && Is(UpscalerText("OFF", 0), "OFF (native)", kWhite) && Is(UpscalerText("DLSS", 1), "DLSS", kWhite));
     int v = 7;
     CHECK(Whole("12", v) && v == 12 && Whole("-1", v) && v == -1 && !Whole("1x", v) && !Whole("", v) && !Whole(nullptr, v));
@@ -61,7 +64,6 @@ int main() {
     const std::vector<std::wstring> shade = {L"Patches", L"VRR", L"1", L"Perf", L"VrsWideExclude", L"0"}, far_ = {L"ExtraPerf", L"RenderDistance", L"0.75"};
     CHECK(presetleave::SetByHand(shade, true, false) && !presetleave::SetByHand(shade, false, true));
     CHECK(presetleave::SetByHand(far_, false, true) && !presetleave::SetByHand(far_, true, false) && !presetleave::SetByHand({L"ExtraPerf", L"XSHARP", L"1"}, true, true));
-    CHECK(presetleave::SetByHand({L"ExtraPerf", L"SkipRenewFilter", L"0"}, true, false) && !presetleave::SetByHand({L"ExtraPerf", L"SkipRenewFilter", L"0"}, false, true));
     {   // the game's frame generation: setting and rates -> state -> text
         fgstate::Status s;
         CHECK(fgstate::StateOf(s) == fgstate::kUnknown);

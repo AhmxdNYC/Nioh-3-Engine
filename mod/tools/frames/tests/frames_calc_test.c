@@ -40,9 +40,24 @@ static void feeds(void) {
     CHECK(again != fm && FrFeedOrder(&t, o) == 5 && o[2] == again);  // a removed handle is never reused
     FrFeedRemove(&t, 0); FrFeedRemove(&t, 99);  // ignored
     CHECK(FrFeedOrder(&t, o) == 5);
+    // Combo Trials adds and removes one for every recording, every trial and every look at its page: that never fills the table
+    for (int i = 0; i < 500; ++i) { const int h = FrFeedAdd(&t, 61); CHECK(h > again && FrFeedOrder(&t, o) == 6 && o[5] == h); FrFeedRemove(&t, h); FrFeedRemove(&t, h); }
+    CHECK(FrFeedOrder(&t, o) == 5);
+    const int a = FrFeedAdd(&t, 20), b = FrFeedAdd(&t, 20); FrFeedRemove(&t, a); FrFeedRemove(&t, again);
+    const int c = FrFeedAdd(&t, 20); FrFeedRemove(&t, a);  // an old handle takes nobody else's place away; equal orders stay in add order
+    CHECK(FrFeedOrder(&t, o) == 6 && o[2] == b && o[3] == c);
+    int k = 6; while (FrFeedAdd(&t, 1)) ++k;
+    CHECK(k == FR_FEEDS && FrFeedOrder(&t, o) == FR_FEEDS);
+}
+static void gone(void) {  // crash 2026-12-22 21:44:03: a boss removed since the list was made must not reach the probe or a meter
+    uint64_t a[4] = {0x100, 0, 0x200, 0x300}; uint32_t c[4] = {1, 0, 2, 3}; const uint64_t live[3] = {0x300, 0x900, 0x100};
+    FrDropGone(a, c, 4, live, 3);
+    CHECK(a[0] == 0x100 && c[0] == 1 && !a[1] && !a[2] && !c[2] && a[3] == 0x300 && c[3] == 3);
+    FrDropGone(a, c, 4, live, 0);  // table unreadable / empty: nobody
+    CHECK(!a[0] && !a[3] && !c[0]);
 }
 int main(void) {
-    letters(); needs(); feeds();
+    letters(); needs(); feeds(); gone();
     printf("frames_calc: %d checks, %d failed\n", g_n, g_fail);
     return g_fail != 0;
 }

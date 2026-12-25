@@ -13,6 +13,7 @@ static void PstLoadIni(const char* ini) {
         g_pst.v[0], g_pst.v[1], g_pst.v[2], g_pst.v[3], g_pst.v[4], g_pst.v[5], g_pst.v[6], g_pst.v[7], g_pst.v[8], g_pst.v[9], g_pst.v[PS_HOLD_KI_BREAK],
         PstTodToIni(g_pst.v[PS_TIME_OF_DAY]), g_pst.v[PS_WEATHER], PstWeatherName(g_pst.v[PS_WEATHER]));
     Log("PRACTICE PlayerInfiniteSoulCore %d (pc #57367)", g_pst.v[PS_PLAYER_INF_SOUL]);
+    Log("PRACTICE ArtsProficiencyAlwaysFull %d, ArtsProficiencyNeverEnds %d", g_pst.v[PS_AP_FULL], g_pst.v[PS_AP_HOLD]);
     Log("PRACTICE Ki break (#23013): KiLog %d, HoldKiBreakV2 %d, KiFloorDepth %d %%", g_pst.v[PS_KI_LOG], g_pst.v[PS_HOLD_KI_V2], g_pst.v[PS_KI_FLOOR]);
 }
 static char g_pst_ini_file[MAX_PATH];  // empty = TrIniPath (Training)

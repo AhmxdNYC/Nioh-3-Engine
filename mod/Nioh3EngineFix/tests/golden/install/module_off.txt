@@ -43,6 +43,7 @@ lat_cap = 2
 ns_pauses = 8
 ns_yieldEvery = 20
 pp_mask = 3
+tick_passes = 1
 vrr_capCur = 3C
 vrr_enable = 1
 vrr_hold60 = 1

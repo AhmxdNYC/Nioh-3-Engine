@@ -18,6 +18,16 @@
    "timeout": 1200
   },
   {
+   "id": "matrix:row_rules",
+   "protects": "When a mod is missing, only its own rows leave the Mod Combos page, and Boss Rush without the Bosses tool says so on its page.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/tests/mod_matrix/row_rules_test.py"
+   ],
+   "always": true
+  },
+  {
    "id": "anybuild:EngineFix:test_anybuild_sites",
    "protects": "Every Engine Fix feature finds its game code by byte pattern, and each pattern matches exactly one place.",
    "cmd": [
@@ -92,12 +102,12 @@
     "--name",
     "BossRematch",
     "--rvas",
-    "mod/Nioh3BossRematch/rvas.json",
+    "mod/bossrush/rvas.json",
     "--sites",
-    "mod/boss_rematch/common/sites_gen.h"
+    "mod/bossrush/one/common/sites_gen.h"
    ],
    "always": true,
-   "in_build_of": "Nioh3BossRematch",
+   "in_build_of": "bossrush",
    "pattern": true,
    "est": 40
   },
@@ -107,13 +117,13 @@
    "cmd": [
     "{py}",
     "-I",
-    "mod/Nioh3BossRematch/tests/test_older_build_sites.py"
+    "mod/bossrush/tests/test_older_build_sites.py"
    ],
-   "module": "Nioh3BossRematch",
+   "module": "bossrush",
    "watch": [
-    "mod/boss_rematch/sites.cpp",
-    "mod/boss_rematch/common/sites_gen.h",
-    "mod/boss_rematch/fresh_mission_calc.h"
+    "mod/bossrush/one/sites.cpp",
+    "mod/bossrush/one/common/sites_gen.h",
+    "mod/bossrush/one/fresh_mission_calc.h"
    ],
    "pattern": true,
    "est": 30
@@ -243,6 +253,20 @@
    "est": 10
   },
   {
+   "id": "anybuild:tools/combat:run_level_patterns_test",
+   "protects": "The endless run gives enemies their level (health, attack, defence) on 2.02, 3.00.01 and 3.00.02.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "tests/run_level_patterns_test.py"
+   ],
+   "cwd": "mod/tools/combat",
+   "always": true,
+   "in_build_of": "tools/combat",
+   "pattern": true,
+   "est": 20
+  },
+  {
    "id": "anybuild:tools/combat:rush_reallevel_patterns_test",
    "protects": "Boss Rush's real boss level finds every game function it calls on 3.00.01 and 3.00.02.",
    "cmd": [
@@ -283,6 +307,19 @@
    "est": 10
   },
   {
+   "id": "anybuild:combotrials:ct_patterns_test",
+   "protects": "Combo Trials finds the player's stance in the game on 2.02, 3.00.01 and 3.00.02.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/combotrials/tests/ct_patterns_test.py"
+   ],
+   "always": true,
+   "in_build_of": "combotrials",
+   "pattern": true,
+   "est": 10
+  },
+  {
    "id": "anybuild:heaviermove:hm_patterns_test",
    "protects": "Heavier Movement finds the game's gravity on 2.02, 3.00.01 and 3.00.02.",
    "cmd": [
@@ -292,6 +329,19 @@
    ],
    "always": true,
    "in_build_of": "heaviermove",
+   "pattern": true,
+   "est": 10
+  },
+  {
+   "id": "anybuild:cancel:cn_patterns_test",
+   "protects": "Cancel finds the key scan and the controller table on 2.02, 3.00.01 and 3.00.02.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/cancel/tests/cn_patterns_test.py"
+   ],
+   "always": true,
+   "in_build_of": "cancel",
    "pattern": true,
    "est": 10
   },
@@ -400,6 +450,17 @@
    ],
    "always": true,
    "est": 20
+  },
+  {
+   "id": "settings:test_hotkey_defaults",
+   "protects": "No two shortcuts share a key with the settings that ship.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/settings/test_hotkey_defaults.py"
+   ],
+   "always": true,
+   "est": 2
   },
   {
    "id": "settings:test_live_rows",
@@ -557,6 +618,36 @@
    "est": 15
   },
   {
+   "id": "setup:test_setup",
+   "protects": "Setup installs and cleans a game folder, and turns the mod loader on under Linux.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "tools/setup/test_setup.py"
+   ],
+   "watch": [
+    "release/",
+    "tools/setup/",
+    "tools/updater/"
+   ],
+   "est": 5
+  },
+  {
+   "id": "setup:test_smoke_artifacts",
+   "protects": "A Setup file that cannot start or install in an empty folder is refused before a release.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "tools/setup/test_smoke_artifacts.py"
+   ],
+   "watch": [
+    "release/",
+    "tools/setup/",
+    "tools/updater/"
+   ],
+   "est": 5
+  },
+  {
    "id": "release:test_forge_app",
    "protects": "One switch decides which Mod Forge ships, and players' shortcuts, Setup and the updater work with either one.",
    "cmd": [
@@ -663,7 +754,9 @@
    "watch": [
     "mod/style_meter/style_meter_game.h",
     "mod/bossrush/",
-    "mod/boss_rematch/",
+    "mod/common/boss_run/",
+    "mod/roguelike/",
+    "mod/bossrush/one/",
     "mod/training/menu/",
     "mod/training/training_actors.h",
     "mod/tools/combat/combat_rush.h",
@@ -684,6 +777,17 @@
    ],
    "module": "Nioh3EngineFix",
    "est": 30
+  },
+  {
+   "id": "EngineFix:run_exitguard_harness",
+   "protects": "Closing the game ends its process instead of leaving a hung one behind.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_exitguard_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 60
   },
   {
    "id": "EngineFix:run_menu_defaults_test",
@@ -714,8 +818,8 @@
     "Nioh3EngineFix"
    ],
    "watch": [
-    "mod/boss_rematch/",
-    "mod/Nioh3BossRematch/tests/ui_harness.cpp"
+    "mod/bossrush/one/",
+    "mod/bossrush/tests/ui_harness.cpp"
    ],
    "est": 60
   },
@@ -731,6 +835,24 @@
    "module": "tools/menu",
    "also": [
     "Nioh3EngineFix"
+   ],
+   "est": 60
+  },
+  {
+   "id": "EngineFix:run_menu_rows_test",
+   "menu": true,
+   "protects": "Every setting has a row on a page of the menu that can be opened, or says in the catalog that it has none.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_menu_rows_test.py"
+   ],
+   "module": "tools/menu",
+   "also": [
+    "Nioh3EngineFix"
+   ],
+   "watch": [
+    "mod/settings/catalog.json"
    ],
    "est": 60
   },
@@ -895,6 +1017,36 @@
    "module": "tools/menu",
    "pattern": true,
    "est": 45
+  },
+  {
+   "id": "Menu:run_no_close_row",
+   "menu": true,
+   "protects": "No page of the in-game menu has a Mod menu or Close row: Back leaves a page, the menu's own key closes the menu.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/tools/menu/tests/run_no_close_row.py"
+   ],
+   "watch": [
+    "mod/"
+   ],
+   "module": "tools/menu",
+   "est": 5
+  },
+  {
+   "id": "Menu:run_overlay_rule",
+   "menu": true,
+   "protects": "While the game's menu or the mod menu is open every overlay of every mod hides, except those of the mod whose page is open.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/tools/menu/tests/run_overlay_rule.py"
+   ],
+   "watch": [
+    "mod/"
+   ],
+   "module": "tools/menu",
+   "est": 10
   },
   {
    "id": "Menu:run_mask_lease",
@@ -1096,6 +1248,66 @@
    "est": 25
   },
   {
+   "id": "EngineFix:run_m1_harness",
+   "protects": "The meshlet pool sum option gives the game's own request worker exactly the same results, checked on the code of every saved game version.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_m1_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "pattern": true,
+   "est": 40
+  },
+  {
+   "id": "EngineFix:run_clothsolve_harness",
+   "protects": "The faster cloth solver moves every point exactly like the game's own code, checked against the code of every saved DLC2 version.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_clothsolve_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "pattern": true,
+   "est": 60
+  },
+  {
+   "id": "EngineFix:run_stagewait_harness",
+   "protects": "The stage worker that sleeps instead of spinning is always woken, never sleeps on a PC with too few workers, and its places are found in every saved DLC2 version.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_stagewait_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "pattern": true,
+   "est": 30
+  },
+  {
+   "id": "EngineFix:run_uimirror_harness",
+   "protects": "The game's own menu and HUD builder writes exactly the same data with the faster copy, and the copy really switches on in every saved DLC2 version.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_uimirror_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "pattern": true,
+   "est": 40
+  },
+  {
+   "id": "EngineFix:run_padscan_harness",
+   "protects": "Skipping the empty controller slots gives the game exactly the same pad, checked on the game's own code of every saved DLC2 version.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_padscan_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "pattern": true,
+   "est": 20
+  },
+  {
    "id": "EngineFix:run_wg_harness",
    "protects": "The wake gate that saves needless worker wake-ups never leaves a job waiting forever, under a stress test of the game's job pools.",
    "cmd": [
@@ -1292,6 +1504,21 @@
    "est": 10
   },
   {
+   "id": "EngineFix:run_realtick_harness",
+   "protects": "On a PC that does not reach the fps cap, enemy shots are launched and fly on time; at full fps nothing changes.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_realtick_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "watch": [
+    "mod/perf/realtick_calc.h",
+    "mod/perf/vrr"
+   ],
+   "est": 10
+  },
+  {
    "id": "EngineFix:run_aichainguard_harness",
    "protects": "A boss move list that ends in unreadable memory is cut short instead of crashing the game, on every game version.",
    "cmd": [
@@ -1320,6 +1547,51 @@
    ],
    "pattern": true,
    "est": 8
+  },
+  {
+   "id": "EngineFix:run_bitflipguard_harness",
+   "protects": "One wrong memory bit in a sorted-list pointer is corrected only when the right address is proven; every other crash stays a crash, on every game version.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_bitflipguard_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "watch": [
+    "mod/Nioh3EngineFix/src/bitflipguard"
+   ],
+   "pattern": true,
+   "est": 40
+  },
+  {
+   "id": "EngineFix:run_gadgetlistguard_harness",
+   "protects": "A missing part in a stage object's part list is passed over instead of crashing the game, on every game version.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_gadgetlistguard_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "watch": [
+    "mod/Nioh3EngineFix/src/gadgetlistguard"
+   ],
+   "pattern": true,
+   "est": 15
+  },
+  {
+   "id": "EngineFix:run_uinodeguard_harness",
+   "protects": "A null piece in a menu or HUD layout is left out for a frame instead of crashing the game, on every game version.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_uinodeguard_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "watch": [
+    "mod/Nioh3EngineFix/src/uinodeguard"
+   ],
+   "pattern": true,
+   "est": 15
   },
   {
    "id": "EngineFix:run_bannerguard_harness",
@@ -1639,6 +1911,21 @@
    "est": 8
   },
   {
+   "id": "EngineFix:run_replaycuts_harness",
+   "protects": "Asking the graphics card less often how far it is changes nothing the game sends to it: same calls, same places, same waits.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_replaycuts_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "watch": [
+    "mod/perf/replaycuts"
+   ],
+   "pattern": true,
+   "est": 60
+  },
+  {
    "id": "EngineFix:run_mpcs_harness",
    "protects": "The mesh shader's extra passes are skipped only when they had nothing to do, and only with the known shader file.",
    "cmd": [
@@ -1893,6 +2180,19 @@
    ],
    "pattern": true,
    "est": 40
+  },
+  {
+   "id": "mods:dllmain_rules",
+   "protects": "The game cannot hang at start because a mod waits for another one while Windows or Proton is still loading it.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/tests/dllmain_rules.py"
+   ],
+   "watch": [
+    "mod/"
+   ],
+   "est": 15
   },
   {
    "id": "mods:failsoft_audit",
@@ -2176,6 +2476,67 @@
    "est": 45
   },
   {
+   "id": "Cancel:run_code_ready",
+   "protects": "Cancel starts only when the game has unpacked all of its code, so nothing it needs is lost for the session, and a missing check spot does not hold it up.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/cancel/tests/run_code_ready.py"
+   ],
+   "watch": [
+    "mod/shared/code_ready.h",
+    "mod/common/code_wait.h",
+    "mod/common/gamerva.h",
+    "mod/common/rvas_gen.h",
+    "mod/shared/code_settle.h",
+    "mod/shared/tests/"
+   ],
+   "module": "cancel",
+   "pattern": true,
+   "est": 45
+  },
+  {
+   "id": "Bosses:shipped_tables",
+   "protects": "Every fight in the boss lists has its arena, although the boss mods ship no list of their own.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/tools/bosses/tests/run_shipped_tables.py"
+   ],
+   "watch": [
+    "mod/bossrush/Nioh3BossRematch_bosses.tsv",
+    "mod/Nioh3Training/Nioh3Training_arenas.tsv",
+    "mod/common/boss_catalog.h",
+    "mod/common/arena_points.h",
+    "mod/tools/bosses/",
+    "mod/tools/trips/ship.ini"
+   ],
+   "module": "tools/bosses",
+   "est": 8
+  },
+  {
+   "id": "BossRush:all_rows",
+   "protects": "No option of Boss Match, Boss Rush, Training, Player or Combo Trials gets lost: every row, setting and hotkey they had is still there.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/bossrush/tests/all_rows_test.py"
+   ],
+   "watch": [
+    "mod/bossrush/",
+    "mod/bossrush/one/",
+    "mod/Nioh3Training/",
+    "mod/training/",
+    "mod/practice/",
+    "mod/bossrush/",
+    "mod/combotrials/",
+    "mod/common/",
+    "mod/shared/"
+   ],
+   "module": "bossrush",
+   "est": 3
+  },
+  {
    "id": "BossRush:run_code_ready",
    "protects": "Boss Rush starts only when the game has unpacked all of its code, so nothing it needs is lost for the session, and a missing check spot does not hold it up.",
    "cmd": [
@@ -2238,15 +2599,15 @@
    "cmd": [
     "{py}",
     "-I",
-    "mod/Nioh3BossRematch/tests/run_code_ready.py"
+    "mod/bossrush/tests/run_one_code_ready.py"
    ],
    "watch": [
     "mod/shared/code_ready.h",
     "mod/shared/gamerva.h",
-    "mod/boss_rematch/",
+    "mod/bossrush/one/",
     "mod/shared/tests/"
    ],
-   "module": "Nioh3BossRematch",
+   "module": "bossrush",
    "pattern": true,
    "est": 45
   },
@@ -2388,6 +2749,41 @@
    "module": "saves",
    "pattern": true,
    "est": 45
+  },
+  {
+   "id": "SkipLoadPrompt:run_code_ready",
+   "protects": "Skip Load Prompt changes the game's code only when the game has unpacked all of it, and a missing check spot does not hold it up.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/skiploadprompt/tests/run_code_ready.py"
+   ],
+   "watch": [
+    "mod/shared/code_ready.h",
+    "mod/shared/gamerva.h",
+    "mod/shared/gamerva_impl.h",
+    "mod/shared/code_settle.h",
+    "mod/shared/tests/"
+   ],
+   "module": "skiploadprompt",
+   "pattern": true,
+   "est": 45
+  },
+  {
+   "id": "SkipLoadPrompt:run_shortdeath_harness",
+   "protects": "The shorter defeat screen changes only the wait after the player's own defeat, never a mission lost another way and never online; and skipping the start logos changes only one call, on every game version we have.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/skiploadprompt/tests/run_shortdeath_harness.py"
+   ],
+   "module": "skiploadprompt",
+   "watch": [
+    "mod/shared/callswap.h",
+    "mod/shared/codepatch.h"
+   ],
+   "pattern": true,
+   "est": 30
   },
   {
    "id": "Input:run_input_calc",
@@ -2690,9 +3086,9 @@
    "cmd": [
     "{py}",
     "-I",
-    "mod/Nioh3BossRematch/tests/boss_realm_offline.py"
+    "mod/bossrush/tests/boss_realm_offline.py"
    ],
-   "module": "Nioh3BossRematch",
+   "module": "bossrush",
    "after_build": false,
    "est": 5
   },
@@ -2702,10 +3098,10 @@
    "cmd": [
     "{py}",
     "-I",
-    "mod/Nioh3BossRematch/tests/run_py_tests.py"
+    "mod/bossrush/tests/run_py_tests.py"
    ],
    "watch": [
-    "mod/boss_rematch/",
+    "mod/bossrush/one/",
     "mod/training/",
     "mod/common/",
     "mod/shared/",
@@ -2713,7 +3109,7 @@
     "mod/soul_cores/",
     "mod/tools/trips/"
    ],
-   "module": "Nioh3BossRematch",
+   "module": "bossrush",
    "est": 30
   },
   {
@@ -2725,7 +3121,7 @@
     "mod/Nioh3Training/tests/run_py_tests.py"
    ],
    "watch": [
-    "mod/boss_rematch/",
+    "mod/bossrush/one/",
     "mod/training/",
     "mod/common/",
     "mod/shared/",
@@ -2807,6 +3203,33 @@
     "mod/"
    ],
    "est": 5
+  },
+  {
+   "id": "common:run_tick_thread",
+   "protects": "No mod searches the game's code or waits for the disk on the game's own thread, which froze the picture for a moment.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/tests/run_tick_thread.py"
+   ],
+   "watch": [
+    "mod/common/",
+    "mod/shared/",
+    "mod/playerlog/",
+    "mod/tokoyamiwatch/",
+    "mod/artsproficiency/",
+    "mod/extraweapons/",
+    "mod/combatcolors/",
+    "mod/dpsmeter/",
+    "mod/framemeter/",
+    "mod/frame_meter/",
+    "mod/stylemeter/",
+    "mod/style_meter/",
+    "mod/soulcores/",
+    "mod/tools/frames/",
+    "mod/tools/trips/"
+   ],
+   "est": 90
   },
   {
    "id": "shared:run_send_gate_test",
@@ -2935,7 +3358,7 @@
   },
   {
    "id": "contracts:cross_module",
-   "protects": "Boss Rush's presets, speed phases and style rank are right on the real boss list, Combat timer and Style Meter grading. Streaming waits for the copy of Engine Fix that patches the game.",
+   "protects": "Boss Rush's presets, speed phases and style rank are right on the real boss list, Combat timer and Style Meter grading. Soul core damage, Training's damage and Boss Rush's multiply and never wipe each other out. Streaming waits for the copy of Engine Fix that patches the game. Combat takes every list a Roguelike run sends it.",
    "cmd": [
     "{py}",
     "-I",
@@ -3142,6 +3565,20 @@
    ],
    "module": "tools/reports",
    "est": 20
+  },
+  {
+   "id": "reports:run_skip_loader_lock_test",
+   "protects": "Two mods that both miss a piece of game code at start do not lock each other up (Proton).",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/tools/reports/tests/run_skip_loader_lock_test.py"
+   ],
+   "module": "tools/reports",
+   "watch": [
+    "mod/shared/pattern_skip.h"
+   ],
+   "est": 5
   },
   {
    "id": "reports:run_reports_dll_test",

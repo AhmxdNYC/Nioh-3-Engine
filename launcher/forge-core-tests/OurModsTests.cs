@@ -9,7 +9,7 @@ namespace Shrine {
     // Our own mods in the list: packs, features, needs, combos, old copies; and mods that do not fit the game version.
     static partial class Verify {
         static void ScenarioBCoexistenceTests(string temp) {
-            Parts(temp, PreinstalledCancelTests, SteamCommandTests, DeleteModTests, GraphicsDropTests, CancelAtStartTests, OurPackTests, RequiresTests,
+            Parts(temp, PreinstalledCancelTests, TwoCancelModsTests, SteamCommandTests, DeleteModTests, GraphicsDropTests, CancelAtStartTests, OurPackTests, RequiresTests,
                 ComboTests, FreezeReportTests, GameVersionTests, OldCopyTests,
                 BodyMaskChecks, SkinFeatureChecks, ReportChecks, ForgeReportChecks, ReportNameChecks, ReportFactChecks, ReportCountChecks, ReportSystemChecks, ReportTooBigChecks);
         }
@@ -25,8 +25,8 @@ namespace Shrine {
             var game = new FakeGame(temp, "scenario-b-cancel-first");
             game.Put("Nioh3Engine.asi", "ENGINE");
             game.Module("EngineFix");
-            game.Module("BossRematch");
-            game.Put("Mods/BossRematch/Nioh3BossRematch.ini", "[Menu]\r\nHotkey=F7\r\n");
+            game.Module("Training");
+            game.Put("Mods/Training/Nioh3Training.ini", "[Debug]\r\nFreezeKey=118\r\n");
 
             // 1. ClashReport.Read & HealthCheck BOTH catch non-UAL Cancel Mod dinput8.dll blocking .asi mods!
             var clashes = ClashReport.Read(dir);
@@ -58,11 +58,27 @@ namespace Shrine {
             var kb = new KeybindStore(dir);
             kb.Reload(lib, new SettingsStore(dir));
             Check(() => kb.Conflicts.Any(c => c.DisplayKey == "F7"),
-                "Scenario B: F7 conflict detected between Boss Rematch and preserved cancel.asi");
+                "Scenario B: F7 conflict detected between Training and preserved cancel.asi");
             var resolved = kb.AutoResolveConflicts();
             Check(() => resolved.RemainingConflicts == 0 && resolved.ResolvedCount >= 1
                 && File.ReadAllText(Path.Combine(dir, "cancel.ini")).Contains("hotkey_vk="),
                 "Scenario B: F7 conflict auto-resolves cleanly and persists to cancel.ini");
+        }
+
+        // Our Cancel and the other Cancel mod do the same: said while both are on, and nobody's file is touched.
+        static void TwoCancelModsTests(string temp) {
+            var game = new FakeGame(temp, "two-cancel-mods");
+            game.Put("Nioh3Engine.asi", "ENGINE");
+            game.Put("cancel.asi", "THEIRS");
+            Func<List<Clash>> found = () => ClashReport.Read(game.Dir).Where(c => c.Left == "Cancel").ToList();
+            Check(() => found().Count == 0, "Two Cancel mods: only the other one is there, nothing to say");
+            game.Module("Cancel");
+            Check(() => found().Count == 1 && found()[0].Right == "cancel.asi" && found()[0].Why.Contains("Turn one of them off"), "Two Cancel mods: both on is said");
+            game.Put("Nioh3Engine.ini", "[Mods]\r\nCancel=0\r\n");
+            Check(() => found().Count == 0, "Two Cancel mods: ours is off, nothing to say");
+            game.Put("Nioh3Engine.ini", "[Mods]\r\nCancel=1\r\n");
+            File.Move(game.At("cancel.asi"), game.At("cancel.asi.shrine-off"));
+            Check(() => found().Count == 0 && game.Get("cancel.asi.shrine-off") == "THEIRS", "Two Cancel mods: the other one is off, nothing to say");
         }
 
         static void SteamCommandTests(string temp) {
@@ -83,6 +99,9 @@ namespace Shrine {
             var parsedZips = UpdateChecker.ParseReleaseJson("1.9.26", multiZipJson);
             Check(() => parsedZips != null && parsedZips.ModZipAssetUrl.EndsWith("Nioh3-2.2.0-full-install.zip"),
                 "ParseReleaseJson prioritizes *-full-install.zip over combined/linux zips");
+            var renamedZip = UpdateChecker.ParseReleaseJson("2.0.30", multiZipJson.Replace("full-install", "manual-setup"));
+            Check(() => renamedZip != null && renamedZip.ModZipAssetUrl.EndsWith("Nioh3-2.2.0-manual-setup.zip"),
+                "ParseReleaseJson takes *-manual-setup.zip, the name after 2.0.30");
         }
 
         static void DeleteModTests(string temp) {
@@ -121,6 +140,14 @@ namespace Shrine {
             dlib.Delete(l2Mod, false);
             Check(() => !Directory.Exists(Path.Combine(delDir, "Mods", "TestModule")),
                 "Library.Delete removes Layout-2 module folder cleanly");
+
+            string trials = Path.Combine(delDir, "Mods", "ComboTrials", "trials");  // the player's recorded combos stay
+            Directory.CreateDirectory(trials); Directory.CreateDirectory(Path.Combine(delDir, "Mods", "ComboTrials", "other"));
+            File.WriteAllBytes(Path.Combine(delDir, "Mods", "ComboTrials", "Nioh3ComboTrials.dll"), Encoding.ASCII.GetBytes("MOD"));
+            File.WriteAllText(Path.Combine(trials, "Sword 1.txt"), "format = 1");
+            dlib.Delete(dlib.Read().First(m => m.Name == "Mods/ComboTrials"), false);
+            Check(() => File.ReadAllText(Path.Combine(trials, "Sword 1.txt")) == "format = 1" && Directory.GetFileSystemEntries(Path.Combine(delDir, "Mods", "ComboTrials")).Length == 1 && !dlib.Read().Any(m => m.Name == "Mods/ComboTrials"),
+                "Library.Delete keeps the trials folder of Combo Trials");
         }
 
         static void GraphicsDropTests(string temp) {
@@ -210,7 +237,7 @@ namespace Shrine {
                 Directory.CreateDirectory(d);
                 File.WriteAllBytes(Path.Combine(d, "Nioh3" + pm + ".dll"), Encoding.ASCII.GetBytes("PERF-" + pm));
             }
-            foreach (string sm in new[] { "Weather", "ColorFilters", "BossRematch", "Training", "SoulCores", "StyleMeter", "ArtsProficiency", "EnemyAI", "BossInsert" }) {
+            foreach (string sm in new[] { "Weather", "ColorFilters", "BossRush", "Training", "SoulCores", "StyleMeter", "ArtsProficiency", "EnemyAI", "BossInsert" }) {
                 string d = Path.Combine(packGame, "Mods", sm);
                 Directory.CreateDirectory(d);
                 File.WriteAllBytes(Path.Combine(d, "Nioh3" + sm + ".dll"), Encoding.ASCII.GetBytes("SIDE-" + sm));
@@ -248,9 +275,9 @@ namespace Shrine {
                 "2.0.28: Arts Proficiency, Enemy AI and Boss Insert each have exactly one card of their own");
             Check(() => !pmods.Any(m => m.Name.Equals("UI/Menu", StringComparison.OrdinalIgnoreCase)),
                 "Layout-2 hides stale unmanifested UI/Menu DLL from mod list");
-            var brMod = pmods.FirstOrDefault(m => m.ModuleKey == "BossRematch");
+            var brMod = pmods.FirstOrDefault(m => m.ModuleKey == "BossRush");
             var wxMod = pmods.FirstOrDefault(m => m.ModuleKey == "Weather");
-            Check(() => brMod != null && brMod.DisplayName == "Boss Rematch" && !string.IsNullOrWhiteSpace(brMod.Description)
+            Check(() => brMod != null && brMod.DisplayName == "Boss Rush" && !string.IsNullOrWhiteSpace(brMod.Description)
                 && wxMod != null && wxMod.DisplayName == "Weather & Time of Day" && wxMod.SubPackId == "subpack:qol" && wxMod.SubPackName == "QoL & Visuals",
                 "Built-in Layout-2 modules get human-readable display names, descriptions, and nested QoL/HUD/Combat sub-packs");
             Check(() => Names.HumanizeModulePath("Mods/CustomComboMod") == "Custom Combo Mod",
@@ -266,8 +293,8 @@ namespace Shrine {
             Check(() => sideOnly.Count == 9 && sideOnly.All(m => m.PackName == "Engine Fix Side Mods")
                 && sideOnly.Count(m => m.SubPackId == "subpack:qol") == 2
                 && sideOnly.Count(m => m.SubPackId == "subpack:hud") == 2
-                && sideOnly.Count(m => m.SubPackId == "subpack:combat") == 5,
-                "User-facing Mods/* modules group into Engine Fix Side Mods with nested QoL & Visuals, HUD & Meters, and Combat & Gameplay sub-packs");
+                && sideOnly.Count(m => m.SubPackId == "subpack:combat") == 3 && sideOnly.Count(m => m.SubPackId == "subpack:bosses-training") == 2,
+                "User-facing Mods/* modules group into Engine Fix Side Mods with nested QoL & Visuals, HUD & Meters, Combat & Gameplay and Bosses & Training sub-packs");
             // 2.0.28 (rule 13): toggling Training moves no other mod in Nioh3Engine.ini
             var trMod = sidePack.First(m => m.ModuleKey == "Training");
             plib.Toggle(trMod);
@@ -342,18 +369,18 @@ namespace Shrine {
             Check(() => packImp.Contains("Combat Overhaul Pack") && commMods.Count == 2 && commMods.All(m => !m.Enabled),
                 "ImportModPack imports community multi-.asi pack parked Off and groups both under Combat Overhaul Pack");
             // In-app custom Mod Pack creation, editing/renaming, and ungrouping without deleting files
-            plib.SaveCustomPackExact(null, "My Boss Pack", new[] { "Mods/BossRematch", "Mods/StyleMeter" });
+            plib.SaveCustomPackExact(null, "My Boss Pack", new[] { "Mods/BossRush", "Mods/StyleMeter" });
             Check(() => plib.IsCustomPack("My Boss Pack")
                 && plib.Read().Count(m => m.PackName == "My Boss Pack") == 2,
                 "SaveCustomPackExact creates a custom Mod Pack from already-installed mods (overriding default pack)");
-            plib.SaveCustomPackExact("My Boss Pack", "Renamed Boss Pack", new[] { "Mods/BossRematch", "Mods/StyleMeter", "QuickStep.asi" });
+            plib.SaveCustomPackExact("My Boss Pack", "Renamed Boss Pack", new[] { "Mods/BossRush", "Mods/StyleMeter", "QuickStep.asi" });
             Check(() => !plib.IsCustomPack("My Boss Pack") && plib.IsCustomPack("Renamed Boss Pack")
                 && plib.Read().Count(m => m.PackName == "Renamed Boss Pack") == 3,
                 "SaveCustomPackExact renames and updates members of an existing custom Mod Pack");
             plib.UngroupCustomPack("Renamed Boss Pack");
             Check(() => !plib.IsCustomPack("Renamed Boss Pack")
                 && plib.Read().Any(m => m.Name == "QuickStep.asi")
-                && plib.Read().First(m => m.Name == "Mods/BossRematch").PackName == "Engine Fix Side Mods",
+                && plib.Read().First(m => m.Name == "Mods/BossRush").PackName == "Engine Fix Side Mods",
                 "UngroupCustomPack removes custom pack grouping while preserving all mod files");
         }
 
@@ -371,7 +398,7 @@ namespace Shrine {
             };
             depMod("Performance", "EngineFix", null);
             depMod("Mods", "Training", null);
-            depMod("Mods", "BossRematch", null);
+            depMod("Mods", "BossRush", null);
             depMod("Mods", "StyleMeter", "[Mod]\r\nName=StyleMeter\r\nDll=Nioh3StyleMeter.dll\r\nRequires=Training\r\nCategory=HUD & Meters\r\n");
             depMod("Mods", "DpsMeter", "[Mod]\r\nName=DpsMeter\r\nDll=Nioh3DpsMeter.dll\r\nRequires=Training\r\nCategory=HUD & Meters\r\n");
             depMod("Mods", "ExtraWeapons", "[Mod]\r\nName=ExtraWeapons\r\nDll=Nioh3ExtraWeapons.dll\r\nRequires=Training\r\nCategory=Combat & Gameplay\r\n");
@@ -384,24 +411,24 @@ namespace Shrine {
             Check(() => depM("StyleMeter").Requires.SequenceEqual(new[] { "Training" }) && depM("Training").Requires.Length == 0
                 && ModDeps.RequiresFor("EnemyAI", false, null).Length == 0 && ModDeps.RequiresFor("BossInsert", false, null).Length == 0
                 && ModDeps.RequiresFor("EnemyAI", true, new string[0]).Length == 0
-                && ModDeps.ParseRequires(" Training ,BossRematch, training,bad name").SequenceEqual(new[] { "Training", "BossRematch" }),
+                && ModDeps.ParseRequires(" Training ,BossRush, training,bad name").SequenceEqual(new[] { "Training", "BossRush" }),
                 "Requires= is read from manifest.ini (a manifest wins over the built-in list, even when it lists nothing)");
             var depWouldGo = depLib.DependentsTurnedOffBy(new[] { depM("Training") }).Select(m => m.ModuleKey).OrderBy(k => k).ToArray();
             Check(() => depWouldGo.SequenceEqual(new[] { "DpsMeter", "ExtraWeapons", "StyleMeter" }),
                 "Turning Training off names the mods that need it before anything changes (" + string.Join(",", depWouldGo) + ")");
             depLib.Toggle(depM("Training"));
-            Check(() => !depOn("Training") && !depOn("StyleMeter") && !depOn("DpsMeter") && !depOn("ExtraWeapons") && depOn("BossRematch") && depLib.LastDepChanges.Count == 3
-                && depLib.LastDepChanges.Any(n => n.Contains("Style Meter turned off (it needs Training & Practice Suite)")),
+            Check(() => !depOn("Training") && !depOn("StyleMeter") && !depOn("DpsMeter") && !depOn("ExtraWeapons") && depOn("BossRush") && depLib.LastDepChanges.Count == 3
+                && depLib.LastDepChanges.Any(n => n.Contains("Style Meter turned off (it needs Boss Practice)")),
                 "Turning a required mod off turns off every mod that needs it (" + string.Join("; ", depLib.LastDepChanges) + ")");
             depLib.Toggle(depM("StyleMeter"));
             Check(() => depOn("StyleMeter") && depOn("Training") && !depOn("DpsMeter") && depLib.LastDepChanges.Count == 1
-                && depLib.LastDepChanges[0].Contains("Training & Practice Suite turned on (Style Meter needs it)"),
+                && depLib.LastDepChanges[0].Contains("Boss Practice turned on (Style Meter needs it)"),
                 "Turning a mod on turns on what it Requires (and nothing else)");
-            // the report #304 click: the Combat & Gameplay pack Off must not leave Style Meter on without Training
-            var depCombat = depLib.Read().Where(m => m.SubPackId == "subpack:combat").ToList();
+            // the report #304 click: the pack with Training Off must not leave Style Meter on without Training
+            var depCombat = depLib.Read().Where(m => m.SubPackId == "subpack:bosses-training").ToList();
             var depPackGo = depLib.DependentsTurnedOffBy(depCombat.Where(m => m.Enabled)).Select(m => m.ModuleKey).ToArray();
             int depPc = depLib.TogglePack(depCombat, false);
-            Check(() => depPackGo.SequenceEqual(new[] { "StyleMeter" }) && !depOn("Training") && !depOn("StyleMeter") && !depOn("BossRematch")
+            Check(() => depPackGo.SequenceEqual(new[] { "StyleMeter" }) && !depOn("Training") && !depOn("StyleMeter") && !depOn("BossRush")
                 && depLib.LastDepChanges.Count == 1 && depLib.LastDepChanges[0].StartsWith("Style Meter turned off"),
                 "Pack Off follows the same rule: a mod outside the pack that needs a pack member goes off too (" + depPc + " in pack)");
             depLib.TogglePack(depLib.Read().Where(m => m.SubPackId == "subpack:hud"), true);
@@ -416,8 +443,8 @@ namespace Shrine {
             var hcDeps = DiagnosticsBundle.RunHealthCheck(depGame, depLib, null);
             File.WriteAllText(Path.Combine(depGame, "Nioh3Engine.ini"), "[Mods]\r\nGhostly=1\r\nTraining=0\r\nStyleMeter=1\r\n");
             var hcDeps2 = DiagnosticsBundle.RunHealthCheck(depGame, depLib, null);
-            Check(() => hcDeps.Items.Any(i => i.Title == "DPS Meter needs Training & Practice Suite, which is off" && i.Severity == HealthSeverity.Warn)
-                && hcDeps2.Items.Any(i => i.Title == "Style Meter needs Training & Practice Suite, which is off")
+            Check(() => hcDeps.Items.Any(i => i.Title == "DPS Meter needs Boss Practice, which is off" && i.Severity == HealthSeverity.Warn)
+                && hcDeps2.Items.Any(i => i.Title == "Style Meter needs Boss Practice, which is off")
                 && hcDeps2.Items.Any(i => i.Title == "Ghostly needs Ghost, which is not installed"),
                 "Health check warns for an enabled mod whose Requires= target is off or not installed");
             // presets / profiles: set as saved, then on wins (a profile with Style Meter on and Training off gets Training on)
@@ -426,7 +453,7 @@ namespace Shrine {
             depProf.Modules["Training"] = false;
             depProf.Modules["DpsMeter"] = false;
             var depRes = ProfileStore.Apply(depProf, depLib, new SettingsStore(depGame));
-            Check(() => depOn("StyleMeter") && depOn("Training") && !depOn("DpsMeter") && depRes.Message.Contains("Training & Practice Suite turned on ("),
+            Check(() => depOn("StyleMeter") && depOn("Training") && !depOn("DpsMeter") && depRes.Message.Contains("Boss Practice turned on ("),
                 "Applying a profile turns on what its enabled mods Require ('" + depRes.Message + "')");
             Check(() => depLib.FixUnmetRequires().Count == 0 && ModDeps.UnmetIn(depLib.Read()).All(u => u.Need == null),
                 "FixUnmetRequires leaves only requirements that are not installed");
@@ -437,15 +464,15 @@ namespace Shrine {
             string dpsNote = ModFacts.OffNote(new SettingCategory { Id = "Manifest:DpsMeter" }, offMods);
             string trNote = ModFacts.OffNote(new SettingCategory { Id = "Training:Practice", IniPath = "Nioh3Training.ini" }, offMods);
             string efNote = ModFacts.OffNote(new SettingCategory { Id = "Overlay:Fps" }, offMods);
-            Check(() => smNote != null && smNote.StartsWith("Style Meter needs Training & Practice Suite, which is off")
-                && dpsNote != null && dpsNote.StartsWith("DPS Meter is off") && trNote != null && trNote.StartsWith("Training & Practice Suite is off")
-                && efNote == null && ModFacts.OffNote(new SettingCategory { Id = "Manifest:BossRematch" }, offMods) == null,
+            Check(() => smNote != null && smNote.StartsWith("Style Meter needs Boss Practice, which is off")
+                && dpsNote != null && dpsNote.StartsWith("DPS Meter is off") && trNote != null && trNote.StartsWith("Boss Practice is off")
+                && efNote == null && ModFacts.OffNote(new SettingCategory { Id = "Manifest:BossRush" }, offMods) == null,
                 "Settings pages of a mod that is off, or needs a mod that is off, carry a note ('" + smNote + "')");
 
             // B11: Jumpscare is opt-in only: a pack switch turned on skips it, turned off still turns it off
             depMod("Mods", "Jumpscare", "[Mod]\r\nName=Jumpscare\r\nDll=Nioh3Jumpscare.dll\r\nCategory=Combat & Gameplay\r\n");
-            File.WriteAllText(Path.Combine(depGame, "Nioh3Engine.ini"), "[Mods]\r\nGhostly=0\r\nJumpscare=0\r\nTraining=0\r\nBossRematch=0\r\n");
-            depLib.TogglePack(depLib.Read().Where(m => m.SubPackId == "subpack:combat"), true);
+            File.WriteAllText(Path.Combine(depGame, "Nioh3Engine.ini"), "[Mods]\r\nGhostly=0\r\nJumpscare=0\r\nTraining=0\r\nBossRush=0\r\n");
+            depLib.TogglePack(depLib.Read().Where(m => m.SubPackId == "subpack:combat" || m.SubPackId == "subpack:bosses-training"), true);
             bool jsAfterOn = depOn("Jumpscare"), trAfterOn = depOn("Training");
             File.WriteAllText(Path.Combine(depGame, "Nioh3Engine.ini"), "[Mods]\r\nGhostly=0\r\nJumpscare=1\r\n");
             depLib.TogglePack(depLib.Read().Where(m => m.SubPackId == "subpack:combat"), false);
@@ -537,6 +564,24 @@ namespace Shrine {
             Check(() => dropGlow != null && dropGlow.ApplyNote == "Applies live (~0.5 s)" && dropFast != null && dropFast.ApplyNote == "Applies on next launch"
                 && dropFast.IniPath.EndsWith(Path.DirectorySeparatorChar + Path.Combine("Performance", "DropPerf", "DropPerf.ini"), StringComparison.OrdinalIgnoreCase),
                 "The settings of a dropped-in mod show, in Mods and Performance, with a truthful apply note");
+            // the settings of a combo (ForCombo=): on the page of Mod Combos, in the ini of the mod that has the row, and on no other page
+            depMod("Mods", "DropDuo", "[Mod]\r\nName=DropDuo\r\nDll=Nioh3DropDuo.dll\r\nDisplayName=Dropped Duo\r\nIni=DropDuo.ini\r\nCombo=DropMod|both\r\nCombo=NotHere|x\r\n"
+                + "[Row]\r\nType=toggle\r\nLabel=Both glow\r\nSection=Duo\r\nKey=Glow\r\nDefault=0\r\nForCombo=DropMod\r\n"
+                + "[Row]\r\nType=slider\r\nLabel=Points\r\nSection=Duo\r\nKey=Points\r\nDefault=40\r\nMin=0\r\nMax=200\r\nForCombo=NotHere\r\n");
+            string duoIni = Path.Combine(depGame, "Mods", "DropDuo", "DropDuo.ini");
+            File.WriteAllText(duoIni, "[Duo]\r\nGlow=1\r\nPoints=55\r\nPlain=1\r\n");
+            Func<List<SettingItem>, bool> duoNone = items => !items.Any(i => i.Key == "Points" || i.Key == "Glow" && i.Section == "Duo") && items.Any(i => i.Key == "Plain" && i.Section == "Duo");
+            var duoWithout = new SettingsStore(depGame).Categories.SelectMany(c => c.Items).ToList();
+            Check(() => duoNone(duoWithout), "Without Mod Combos the settings of a combo are on no page");
+            depMod("Mods", "ModCombos", "[Mod]\r\nName=ModCombos\r\nDll=Nioh3ModCombos.dll\r\nDisplayName=Mod Combos\r\n[Row]\r\nType=toggle\r\nLabel=All combos\r\nSection=Combos\r\nKey=All\r\nDefault=1\r\n");
+            var duoStore = new SettingsStore(depGame);
+            var duoPage = duoStore.Categories.FirstOrDefault(c => c.Id == SettingsStore.ComboPage);
+            Check(() => duoPage != null && string.Join("|", duoPage.Items.Select(i => i.Label + "=" + i.Value))
+                    == "All combos=1|Dropped Duo + Dropped Mod: Both glow=1|Dropped Duo + Not Here: Points=55"
+                && ForgePath.Same(duoPage.Items[2].IniPath, duoIni) && duoNone(duoStore.Categories.Where(c => c != duoPage).SelectMany(c => c.Items).ToList()),
+                "The settings of a combo are on the page of Mod Combos only, with the player's values");
+            Directory.Delete(Path.Combine(depGame, "Mods", "DropDuo"), true);
+            Directory.Delete(Path.Combine(depGame, "Mods", "ModCombos"), true);
             Check(() => ReportIndex.ModAreaOf("dropmod") == "meters" && ReportIndex.ModAreaOf("dropperf") == "fps"
                 && ReportIndex.SettingsFor("meters").Contains("Mods.DropMod") && ModCatalog.InProfileGroup("gameplay").Contains("DropMod")
                 && ModCatalog.InProfileGroup("performance").Contains("DropPerf"), "Reports and quick profiles know a dropped-in mod from its manifest");
@@ -550,12 +595,12 @@ namespace Shrine {
             // lit when the other mod is installed and on, dim "(turn on X)" when off, hidden when not installed
             Check(() => ModCombos.StateOf(false, true) == ModCombos.State.Hidden && ModCombos.StateOf(true, false) == ModCombos.State.Dim
                 && ModCombos.StateOf(true, true) == ModCombos.State.Lit
-                && ModCombos.Format("Boss Rematch", "x", ModCombos.State.Lit) == "With Boss Rematch: x"
-                && ModCombos.Format("Boss Rematch", "x", ModCombos.State.Dim) == "With Boss Rematch: x (turn on Boss Rematch)"
-                && ModCombos.Format("Boss Rematch", "x", ModCombos.State.Hidden) == "",
+                && ModCombos.Format("Boss Rush", "x", ModCombos.State.Lit) == "With Boss Rush: x"
+                && ModCombos.Format("Boss Rush", "x", ModCombos.State.Dim) == "With Boss Rush: x (turn on Boss Rush)"
+                && ModCombos.Format("Boss Rush", "x", ModCombos.State.Hidden) == "",
                 "Combo rule: hidden / dim / lit and the line text (same as n3combo_calc.h)");
-            var pc = ModDeps.ParseCombo("StyleMeter", " BossRematch | style rank ");
-            Check(() => pc != null && pc.Partner == "BossRematch" && pc.Text == "style rank" && pc.Mod == "StyleMeter"
+            var pc = ModDeps.ParseCombo("StyleMeter", " BossRush | style rank ");
+            Check(() => pc != null && pc.Partner == "BossRush" && pc.Text == "style rank" && pc.Mod == "StyleMeter"
                 && ModDeps.ParseCombo("A", "B") == null && ModDeps.ParseCombo("A", "|x") == null && ModDeps.ParseCombo("A", "Bad name|x") == null
                 && ModDeps.ParseCombo("A", "B|") == null && ModDeps.ParseCombo("A", "a|self") == null && ModDeps.ParseCombo("A", "B|x|y") == null
                 && ModDeps.ParseCombo("A", "B|caf\u00e9") == null && ModDeps.ParseCombo("A", "B|" + new string('x', 65)) == null
@@ -576,9 +621,6 @@ namespace Shrine {
                 return File.Exists(p) ? File.ReadAllText(p) : fallback;
             };
             cbMod("Performance", "EngineFix", "Nioh3EngineFix.dll", null);
-            cbMod("Mods", "BossRematch", "Nioh3BossRematch.dll", shippedManifest0("Nioh3BossRematch",  // 2.0.28: its own manifest (Combo=Training)
-                "[Mod]\r\nName=BossRematch\r\nDisplayName=Boss Rematch\r\nDll=Nioh3BossRematch.dll\r\n"
-                + "Combo=Training|Training trips from Boss Matches; Return gate opens Training\r\n"));
             cbMod("Mods", "Training", "Nioh3Training.dll", null);
             cbMod("Mods", "BossRush", "Nioh3BossRush.dll", shippedManifest0("bossrush",
                 "[Mod]\r\nName=BossRush\r\nDisplayName=Boss Rush\r\nDll=Nioh3BossRush.dll\r\nCategory=Combat & Gameplay\r\n"));
@@ -586,7 +628,7 @@ namespace Shrine {
             Func<string, string, string> shippedManifest = shippedManifest0;
             cbMod("Mods", "StyleMeter", "Nioh3StyleMeter.dll", shippedManifest("stylemeter",
                 "[Mod]\r\nName=StyleMeter\r\nDisplayName=Style Meter\r\nDll=Nioh3StyleMeter.dll\r\nCategory=HUD & Meters\r\n"
-                + "Combo=BossRematch|rank card after each boss fight\r\nCombo=BossRush|final style score and rank on the Boss Rush clear card\r\n"
+                + "Combo=BossRush|rank card after a boss fight, final score after a run\r\n"
                 + "Combo=SoulCores|Soul core points for the forms Soul Cores starts\r\n"));
             cbMod("Mods", "CamKi", "Nioh3CamKiProbe.dll", shippedManifest("Nioh3CamKiProbe",
                 "[Mod]\r\nName=CamKi\r\nDisplayName=Camera Customization\r\nDll=Nioh3CamKiProbe.dll\r\nCategory=QoL & Visuals\r\n"
@@ -599,48 +641,41 @@ namespace Shrine {
             var cbMods = cbLib.Read();
             Func<string, List<ModCombos.Line>> cbLines = k => ModCombos.LinesFor(cbMods.First(m => m.ModuleKey == k), cbMods);
             var smL = cbLines("StyleMeter");
-            var brL = cbLines("BossRematch");
             var trL = cbLines("Training");
-            Check(() => cbMods.First(m => m.ModuleKey == "StyleMeter").Combos.Length == 3 && cbMods.First(m => m.ModuleKey == "BossRematch").Combos.Length == 1
-                && cbMods.First(m => m.ModuleKey == "BossRematch").Combos[0].Partner == "Training"
+            Check(() => cbMods.First(m => m.ModuleKey == "StyleMeter").Combos.Length == 2 && cbMods.First(m => m.ModuleKey == "Training").Combos.Length == 0
                 && ModDeps.BuiltInCombos.Length == 0 && ModDeps.CombosFor("X", false, null).Length == 0,
-                "Combos come from manifest.ini Combo= lines (2.0.28: Boss Rematch ships one, no built-in combo is left)");
+                "Combos come from manifest.ini Combo= lines (no built-in combo is left)");
             var rushL = cbLines("BossRush");
-            Check(() => smL.Count == 3 && smL.All(l => l.State == ModCombos.State.Lit) && smL[0].OtherKey == "BossRematch" && smL[1].OtherKey == "BossRush" && smL[2].OtherKey == "SoulCores"
-                && smL[1].Shown == "With Boss Rush: final style score and rank on the Boss Rush clear card",
-                "Style Meter's row: lit lines with Boss Rematch, Boss Rush and Soul Cores ('" + (smL.Count > 1 ? smL[1].Shown : "") + "')");
+            Check(() => smL.Count == 2 && smL.All(l => l.State == ModCombos.State.Lit) && smL[0].OtherKey == "BossRush" && smL[1].OtherKey == "SoulCores"
+                && smL[0].Shown == "With Boss Rush: rank card after a boss fight, final score after a run",
+                "Style Meter's row: lit lines with Boss Rush and Soul Cores ('" + (smL.Count > 0 ? smL[0].Shown : "") + "')");
             Check(() => rushL.Count == 1 && rushL[0].OtherKey == "StyleMeter" && rushL[0].State == ModCombos.State.Lit
-                && rushL[0].Shown == "With Style Meter: final style score and rank on the Boss Rush clear card",
-                "Boss Rush's row: the clear card's style line with Style Meter");
+                && rushL[0].Shown == "With Style Meter: rank card after a boss fight, final score after a run",
+                "Boss Rush's row names Style Meter only");
             var scL = cbLines("SoulCores");
             scL = scL.Where(l => l.OtherKey != "StyleMeter").ToList();  // + the Style Meter soul core points line (its Combo=SoulCores)
             Check(() => cbLines("SoulCores").Count == 2 && scL.Count == 1 && scL[0].OtherKey == "CamKi" && scL[0].State == ModCombos.State.Lit
                 && scL[0].Shown == "With Camera Customization: camera follows big soul core forms"
                 && cbLines("CamKi").Count == 1 && cbLines("CamKi")[0].OtherKey == "SoulCores",
                 "Soul Cores' row: the camera combo with Camera Customization (Nioh3SoulCores_Camera* exports)");
-            Check(() => brL.Count == 2 && brL.Count(l => l.OtherKey == "StyleMeter") == 1 && !brL.Any(l => l.OtherKey == "CamKi")
-                && brL.Any(l => l.OtherKey == "Training" && l.Shown.Contains("Training trips from Boss Matches; Return gate opens Training")),
-                "Boss Rematch's row names Style Meter and Training (F-tr: Training trips / gate jumps); the camera combo is Soul Cores'");
-            Check(() => trL.Count == 1 && trL[0].OtherKey == "BossRematch" && cbLines("DpsMeter").Count == 0 && cbLines("Lonely").Count == 0,
-                "Training's row shows the Boss Rematch combo; no line for a mod without combos or whose partner is not installed");
-            cbLib.Toggle(cbMods.First(m => m.ModuleKey == "BossRematch"));  // off
+            Check(() => trL.Count == 0 && cbLines("DpsMeter").Count == 0 && cbLines("Lonely").Count == 0,
+                "Training's row has no line; none for a mod without combos or whose partner is not installed");
+            cbLib.Toggle(cbMods.First(m => m.ModuleKey == "BossRush"));  // off
             cbMods = cbLib.Read();
             smL = cbLines("StyleMeter");
-            Check(() => smL.Count == 3 && smL[0].State == ModCombos.State.Dim && smL[0].Shown.EndsWith(" (turn on Boss Rematch)")
-                && smL[1].State == ModCombos.State.Lit && smL[2].State == ModCombos.State.Lit,
-                "Turning Boss Rematch off dims Style Meter's Boss Rematch line (the Boss Rush line stays lit)");
-            cbLib.Toggle(cbMods.First(m => m.ModuleKey == "BossRematch"));  // back on
-            Directory.Delete(Path.Combine(cbGame, "Mods", "BossRematch"), true);
+            Check(() => smL.Count == 2 && smL[0].State == ModCombos.State.Dim && smL[0].Shown.EndsWith(" (turn on Boss Rush)")
+                && smL[1].State == ModCombos.State.Lit,
+                "Turning Boss Rush off dims Style Meter's Boss Rush line (the Soul Cores line stays lit)");
+            cbLib.Toggle(cbMods.First(m => m.ModuleKey == "BossRush"));  // back on
+            Directory.Delete(Path.Combine(cbGame, "Mods", "BossRush"), true);
             cbMods = cbLib.Read();
-            Check(() => cbLines("StyleMeter").Count == 2 && cbLines("StyleMeter")[0].OtherKey == "BossRush" && cbLines("CamKi").Count == 1,
-                "Boss Rematch not installed: its combo lines are hidden (Style Meter keeps its Boss Rush line, the camera combo stays)");
-            cbMod("Mods", "BossRematch", "Nioh3BossRematch.dll", shippedManifest0("Nioh3BossRematch",  // 2.0.28: its own manifest (Combo=Training)
-                "[Mod]\r\nName=BossRematch\r\nDisplayName=Boss Rematch\r\nDll=Nioh3BossRematch.dll\r\n"
-                + "Combo=Training|Training trips from Boss Matches; Return gate opens Training\r\n"));
+            Check(() => cbLines("StyleMeter").Count == 1 && cbLines("StyleMeter")[0].OtherKey == "SoulCores" && cbLines("CamKi").Count == 1,
+                "Boss Rush not installed: its combo line is hidden (Style Meter keeps its Soul Cores line, the camera combo stays)");
+            cbMod("Mods", "BossRush", "Nioh3BossRush.dll", shippedManifest0("bossrush", "[Mod]\r\nName=BossRush\r\nDisplayName=Boss Rush\r\nDll=Nioh3BossRush.dll\r\n"));
             cbLib.Toggle(cbLib.Read().First(m => m.ModuleKey == "CamKi"));  // off: Soul Cores' camera line goes dim
             // forward compatible: a manifest key / block from a newer release is skipped and logged (once), the mod and its combos stay
             cbMod("Mods", "Futurist", "Futurist.dll", "[Mod]\r\nName=Futurist\r\nDisplayName=Futurist Mod\r\nDll=Futurist.dll\r\nFutureKey=1\r\n"
-                + "Combo=BossRematch|future combo\r\n[Row]\r\nType=toggle\r\nLabel=L\r\nSection=S\r\nKey=K\r\nDefault=1\r\nGlow=2\r\n[Future]\r\nX=1\r\n"
+                + "Combo=BossRush|future combo\r\n[Row]\r\nType=toggle\r\nLabel=L\r\nSection=S\r\nKey=K\r\nDefault=1\r\nGlow=2\r\n[Future]\r\nX=1\r\n"
                 + "[Hotkey]\r\nKind=pad\r\nLabel=H\r\nPad=Back\r\nHold=1\r\n");
             var fut = cbLib.Read().FirstOrDefault(m => m.ModuleKey == "Futurist");
             cbLib.Read();

@@ -24,6 +24,7 @@ import sys
 MOD = pathlib.Path(__file__).resolve().parent.parent
 ROOT = MOD.parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
+import anybuild_patterns  # noqa: E402
 import check_fixed_rvas  # noqa: E402
 
 FEATURES = check_fixed_rvas.EF_FEATURES
@@ -34,6 +35,13 @@ DUMPS = {
     "3.00.01": pathlib.Path(a[1] if len(a) > 1 else r"D:\nioh3-re\exe-dlc2-day1\Nioh3.dump.exe"),
 }
 V202 = pathlib.Path(a[2] if len(a) > 2 else r"D:\nioh3-re\exe-baseline-pre-dlc2-e22c4a63\Nioh3.dump.exe")
+
+# The features that also run on game 2.02, by the source file that names their addresses: every one has to be found there, at its own place
+# (a row's key), by its own pattern or by its "older" one.
+ON_202 = ["padguard.cpp", "padguard_cave.h", "padguard_inline.h", "bannerguard.h", "devresetguard.h", "padmaplock_core.h",
+          "cbvupload.cpp", "dxb_pack.cpp", "unfocused.cpp", "loadonly.cpp", "psojournal_prewarm.cpp", "psojournal_internal.h",
+          "ef_present.cpp", "ef_fgstate.cpp", "kicklimit.cpp", "rebar.cpp", "vfxlatch.cpp", "gridfast.cpp", "uimirror.cpp",
+          "bootnotice.cpp", "charhelp_sites.h", "poolopt.cpp"]
 
 bad = 0
 
@@ -203,6 +211,7 @@ def wildcard_fields(img, start, toks, cs):
 
 
 def main():
+    global bad
     gates = gated_files()
     print("SitesOk gates name %d source files" % len(gates))
     uses = file_uses()
@@ -248,8 +257,33 @@ def main():
         img = map_dump(V202)
         secs, iat = exec_sections(img), iat_slots(img)
         miss = sorted(r for r in need if resolve(img, secs, iat, RVAS[r])[0] is None)
-        print("  v2.02 (report only; SitesOk refuses pre-DLC2 exes): %d/%d found%s" % (
-            len(need) - len(miss), len(need), (", missing " + " ".join("%X" % r for r in miss[:12]) + (" ..." if len(miss) > 12 else "")) if miss else ""))
+        print("  v2.02 (report only): %d/%d found by the pattern of 3.00%s" % (
+            len(need) - len(miss), len(need), (", others " + " ".join("%X" % r for r in miss[:12]) + (" ..." if len(miss) > 12 else "")) if miss else ""))
+        on_202(img, secs, iat, uses)
+        anybuild_patterns.DUMPS, anybuild_patterns.V202 = DUMPS, V202
+        anybuild_patterns.check_older(RVAS.values(), cs)
+        bad += anybuild_patterns.bad
+
+
+def on_202(img, secs, iat, uses):
+    n = 0
+    for f in ON_202:
+        check(uses.get(f), "%s: no address used there (ON_202)" % f)
+        for r in sorted(uses.get(f, ())):
+            e, at = RVAS[r], None
+            for p in [e, *e.get("older", [])]:  # the second only when the first is nowhere, like the mod
+                if e["kind"] == "iat" or at is None and (p is e or not scan(img, secs, e["pattern"])):
+                    at = resolve(img, secs, iat, {**e, **p})[0]
+            check(at is not None and at == r if e["kind"] != "iat" else at, "2.02: %s: %X is %s" % (f, r, "missing" if at is None else "found at %X" % at))
+            n += 1
+        t = next(p for p in sources() if p.name == f).read_text(encoding="utf-8")
+        for m in re.finditer(r"FieldAt kFields\[\] = \{(.*?)\n?\};", t, re.S):  # shared/older_layout.h: the numbers in the game's own code
+            for rva, at, size, want in re.findall(r"\{(0x[0-9A-F]+), (\d+), ([14]), (0x[0-9A-F]+)\}", m.group(1)):
+                a = int(rva, 16) + int(at)
+                got = int.from_bytes(img[a:a + int(size)], "little")
+                check(got == int(want, 16), "2.02: %s: the field at %s is +%X, the feature uses +%s" % (f, rva, got, want))
+                n += 1
+    print("  2.02: %d addresses and fields of %d files right" % (n, len(ON_202)))
 
 
 main()

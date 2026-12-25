@@ -75,10 +75,21 @@ static inline int BsSetState(BsTable* t, BsSlot* s, int st) {
     if (ev) t->ev[ev]++;
     return ev;
 }
+// slot_add: a mod reports the boss it has just created. The game puts the actor into its table a tick later (about 15 ms), so the slot
+// starts without one. The same for a slot that is still listed under this handle: the respawned boss has the owner's handle again.
+static inline void BsRegister(BsSlot* s, uint32_t handle, uint32_t chr, uint64_t now) {
+    s->handle = handle; s->chr = chr; s->owner = handle >= 0x10000000u ? handle & 0x0FFFFFFFu : 0;
+    s->state = N3_BS_ALIVE; s->t0 = now; s->actor = 0; s->hp = s->hpMax = 0; s->deadAt = 0;
+}
+// the handle has no actor in the table now: 1 = the boss is gone, 0 = a registered boss that has not appeared yet (t0 may be a little
+// later than now: another thread can register between the tick's clock and its lock)
+static inline int BsMissingIsGone(const BsSlot* s, uint64_t now) {
+    return s->kind != N3_BK_EXTERNAL || s->actor || now >= s->t0 + BS_APPEAR_MS;
+}
 static inline int BsLive(const BsSlot* s) { return s->id && (s->state == N3_BS_LOADING || s->state == N3_BS_ALIVE || s->state == N3_BS_DEAD); }
 
 // Resource refs. A slot that requested Load::Character holds one ref. When it ends (GONE / FAILED / despawned) another live slot of
-// the same character takes the ref over instead of releasing it (user #22984: releasing a character another boss still uses made
+// the same character takes the ref over instead of releasing it (releasing a character another boss still uses made
 // that boss vanish). Returns the index that takes it, -1 = release it.
 static inline int BsRefHeir(const BsTable* t, int from) {
     const BsSlot* f = &t->s[from];
@@ -242,6 +253,42 @@ static inline void BsInfoFill(const BsSlot* s, N3BossInfo* out) {
     memcpy(i.owner, s->tag, sizeof i.owner);
     memcpy(out, &i, sz);
 }
+// v5: the favourites: ids in the order they were marked, one a line in the file. A line that is no id is dropped, so a damaged file loses that
+// line and nothing else.
+#define BS_FAV_MAX 1024
+#define BS_FAV_ID 32
+typedef struct { int n; char id[BS_FAV_MAX][BS_FAV_ID]; } BsFavs;
+static inline int BsFavIdOk(const char* id, int n) {
+    if (!id || n < 1 || n >= BS_FAV_ID) return 0;
+    for (int i = 0; i < n; ++i) {
+        const char c = id[i];
+        if (!((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_' || c == '-')) return 0;
+    }
+    return 1;
+}
+static inline int BsFavAt(const BsFavs* f, const char* id) {
+    for (int i = 0; id && i < f->n; ++i) if (!strcmp(f->id[i], id)) return i;
+    return -1;
+}
+static inline int BsFavPut(BsFavs* f, const char* id, int len, int on) {  // 1 = the list is as asked, 0 = no id or full
+    char k[BS_FAV_ID];
+    if (!BsFavIdOk(id, len)) return 0;
+    memcpy(k, id, (size_t)len); k[len] = 0;
+    const int at = BsFavAt(f, k);
+    if (on && at < 0) { if (f->n >= BS_FAV_MAX) return 0; memcpy(f->id[f->n++], k, (size_t)len + 1); }
+    else if (!on && at >= 0) { --f->n; memmove(f->id[at], f->id[at + 1], (size_t)(f->n - at) * BS_FAV_ID); }
+    return 1;
+}
+static inline void BsFavParse(BsFavs* f, const char* text) {
+    f->n = 0;
+    while (*text) {
+        const int n = (int)strcspn(text, "\r\n");
+        BsFavPut(f, text, n, 1);
+        text += n;
+        text += strspn(text, "\r\n");
+    }
+}
+
 // v3 hp_set: thou / 1000 of max, at least 1, never above max (0 = bad arguments: no max or thou < 1). Exact for any max (no overflow).
 static inline uint64_t BsHpFromThou(uint64_t max, int thou) {
     if (!max || thou < 1) return 0;

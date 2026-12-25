@@ -231,7 +231,7 @@ static void JsCleanupStart(int why, int engineOwns) {
                 f > 0 ? "fading out" : "no fade", JS_DEAD_DELETE_MS);
         } else {
             ActorDelete(a); b->delState = 2; ++del;
-            Log("JUMPSCARE DESPAWN chr %u handle 0x%X actor %p: native delete 2BF7E8 (%s)", b->chr, b->h, (void*)a, JsWhyName(why));
+            Log("JUMPSCARE DESPAWN chr %u handle 0x%X actor %p: queued for removal (%s)", b->chr, b->h, (void*)a, JsWhyName(why));
         }
     }
     Log("JUMPSCARE cleanup (%s): %d deleted, %d fading, %d gone / left to the engine", JsWhyName(why), del, fade, gone);
@@ -250,7 +250,7 @@ static int JsCleanupTick(uint64_t now, int loading, int areaChanged) {
             Log("JUMPSCARE DESPAWN chr %u handle 0x%X: already gone at the delayed delete", b->chr, b->h); continue;
         }
         ActorDelete(b->actor);
-        Log("JUMPSCARE DESPAWN chr %u handle 0x%X actor %p: native delete 2BF7E8 (dead boss, after the fade)", b->chr, b->h, (void*)b->actor);
+        Log("JUMPSCARE DESPAWN chr %u handle 0x%X actor %p: queued for removal (dead boss, after the fade)", b->chr, b->h, (void*)b->actor);
     }
     if (pending) return 0;
     if (!g_js_relAt) g_js_relAt = now + 1500;  // as Training's pool: release a character's refs only after its actor is deleted

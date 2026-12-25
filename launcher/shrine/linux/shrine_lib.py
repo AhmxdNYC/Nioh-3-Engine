@@ -31,8 +31,10 @@ from typing import Dict, List, Optional, Tuple
 import area_rules
 import forge_layout
 import mod_catalog
+import outfit_origin
 import outfit_overlay
 import rdb_skins
+import trial_files
 
 def _resource_dir() -> Path:
     """Folder holding rules.json / catalog.json (Nioh3ModForge/ beside linux/)."""
@@ -80,8 +82,8 @@ class ShrineError(IOError):
 
 
 CUSTOM_PACKS_FILE = ".shrine-packs.json"
-# Retired modules (2.0.28: DarkRealm; release/install_mod.py RETIRED): no longer shipped. A leftover old copy is never a card.
-RETIRED_MODULES = {"darkrealm"}
+# Retired modules (2.0.28: DarkRealm; after it: Boss Match, now part of Boss Rush; release/install_mod.py RETIRED): no longer shipped. A leftover old copy is never a card.
+RETIRED_MODULES = {"darkrealm", "bossrematch"}
 # Report #304: mods that need another mod loaded declare it with Requires= in manifest.ini (the one source of truth, also read
 # by the loader and the in-game Mods page). Built-in modules without a manifest.ini are listed here (same list as
 # mod/shared/n3requires.h and ModDeps.cs BuiltInRequires; mod/n3engine/tests/test_mod_requires.py keeps them equal).
@@ -163,11 +165,11 @@ def combo_lines(mod, mods) -> List[dict]:
 # Anything else is from a newer release: skipped and logged (MANIFEST_KEY_IGNORED), never a reason to hide the mod.
 # The guard tools/fastrel/tests/test_manifest_keys.py fails when this, n3manifest.h and Library.cs differ.
 MANIFEST_KNOWN_KEYS = {
-    "mod": {"name", "version", "dll", "displayname", "description", "tab", "ini", "iniin", "internal", "category", "pack", "subpack", "tool", "uses", "requires", "combo",
+    "mod": {"name", "version", "dll", "displayname", "description", "tab", "ini", "iniin", "internal", "category", "card", "pack", "subpack", "tool", "uses", "requires", "combo",
             "order", "livetoggle", "loadwhenoff", "loadfirst", "beforegame", "tell", "tellwhen", "overlay", "defaulton", "reportarea", "inipollms", "profilegroup",
             "log", "login", "reportfile", "reportloglines", "reportini", "settingsheading"},
     "feature": {"id", "displayname", "description", "category", "pack", "subpack", "section", "key", "default", "onvalue", "offvalue", "live", "ini", "iniin"},
-    "row": {"type", "label", "section", "key", "default", "min", "max", "step", "items", "help"},
+    "row": {"type", "label", "section", "key", "default", "min", "max", "step", "items", "hue", "sets", "forcombo", "when", "help", "offwhile"},
     "hotkey": {"kind", "label", "section", "key", "default", "pad", "when", "shift", "help"},
 }
 _LOGGED_IGNORED = set()  # (root, file + line) logged once per run
@@ -311,6 +313,12 @@ class Mod:
     sub_pack_name: str = ""  # nested sub-pack display name
     is_skin: bool = False    # managed RDB / loose outfit mod (skins/<slug>)
     skin_meta: str = ""      # asset count & summary for outfit cards
+    outfit_game: str = ""    # outfits: the heading they are under (outfit_origin.HEADINGS)
+    why_off: str = ""        # why it cannot be turned on
+
+    @property
+    def can_switch(self) -> bool:
+        return not self.conflict and not self.why_off
     is_feature: bool = False
     parent_module_key: str = ""
     parent_module_name: str = ""
@@ -934,6 +942,33 @@ def preserve_standalone_proxy_before_ual(root: str, incoming_ual: bytes) -> Opti
     return f"Preserved existing standalone proxy dinput8.dll as {asi_name} so it loads alongside Engine Fix."
 
 
+# Someone else's mod that changes the same thing in the game as one of ours: its file, our mod. Ours does nothing while both are on.
+SAME_JOB = (("cancel.asi", "Cancel"),)
+
+
+def _same_job_clashes(root: str) -> List[tuple]:
+    out: List[tuple] = []
+    for file, name in SAME_JOB:
+        theirs = None
+        for sub in ("", "scripts", "plugins", "update"):
+            folder = os.path.join(root, sub) if sub else root
+            hit = _named(folder, file) if os.path.isdir(folder) and not _is_link(folder) else None
+            if hit and os.path.isfile(hit) and not _is_link(hit):
+                theirs = (sub + "/" if sub else "") + os.path.basename(hit)
+                break
+        ours = mod_catalog.shipped_find(name)
+        if not theirs or not ours or not os.path.isfile(forge_layout.at(root, *ours.dir.split("/"), ours.dll)):
+            continue
+        try:
+            on = Library(root)._read_engine_ini_mods().get(ours.name.lower(), ours.default_on)
+        except ShrineError:
+            on = False
+        if on:
+            out.append((ours.display_name, theirs, f"Both do the same. While both are on, only {theirs} works and our {ours.display_name} "
+                                                  "does nothing. Turn one of them off."))
+    return out
+
+
 def scan_loader_clashes(root: str) -> List[tuple]:
     """Return list of (left, right, why) loader/proxy clashes, including Scenario B standalone proxy blocking .asi mods."""
     clashes: List[tuple] = []
@@ -973,7 +1008,7 @@ def scan_loader_clashes(root: str) -> List[tuple]:
                 f"dinput8.dll is {hint} (not Ultimate ASI Loader), so {len(asis)} .asi mod(s) cannot load. "
                 f"Re-run setup or install an ASI loader — {hint} will be preserved as an .asi."
             ))
-    return clashes
+    return clashes + _same_job_clashes(root)
 
 
 def _ensure_inside_root(root: str, path: str, message: str) -> None:
@@ -1206,6 +1241,23 @@ def parse_drop(tk_data: str, splitlist) -> List[str]:
         if item:
             out.append(item)
     return out
+
+
+TRIALS_FOLDER = trial_files.FOLDER  # the combos a player recorded or got from others (Combo Trials)
+
+
+def _delete_mod_folder(mod_dir: str) -> None:
+    """The trials stay when the mod is deleted: a later install finds them again (Library.cs DeleteModFolder: the same)."""
+    names = os.listdir(mod_dir)
+    own = [n for n in names if n.lower() == TRIALS_FOLDER and os.path.isdir(os.path.join(mod_dir, n)) and os.listdir(os.path.join(mod_dir, n))]
+    if not own:
+        shutil.rmtree(mod_dir)
+        return
+    for n in names:
+        if n in own:
+            continue
+        p = os.path.join(mod_dir, n)
+        shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
 
 
 class Library:
@@ -1442,6 +1494,10 @@ class Library:
                 mod.enabled = self._read_ini_section_key(
                     mod.feature_ini_path, mod.feature_section, mod.feature_key, mod.feature_default,
                     mod.feature_on_value or "1", mod.feature_off_value or "0")
+        elif mod.is_skin:  # another outfit on the same armor may have turned it off
+            now = next((s for s in rdb_skins.read_all(self.root) if (rdb_skins.SKIN_PREFIX + s.slug).lower() == mod.name.lower()), None)
+            if now is not None:
+                mod.enabled = now.enabled
         elif mod.is_module and is_valid_module_key(mod.module_key or ""):
             mod.enabled = self._read_engine_ini_mods().get(mod.module_key.lower(), not mod.opt_in)
 
@@ -1865,19 +1921,24 @@ class Library:
                             feature_live=feat["live"],
                         )
             mod_catalog.set_installed(installed)
-        for sk in rdb_skins.read_all(self.root):
+        outfits = rdb_skins.read_all(self.root)
+        outfit_origin.fill(self.root, outfits)
+        for sk in outfits:
             sname = rdb_skins.SKIN_PREFIX + sk.slug
             skey = sname.lower()
             if skey in mods:
                 continue
             p_name = custom_packs.get(skey, "")
-            meta = f"{sk.asset_count} asset" + ("" if sk.asset_count == 1 else "s") + (
+            why_off = outfit_origin.why_off(sk.kind) or ""
+            meta = "Kept as downloaded" if why_off else f"{sk.asset_count} asset" + ("" if sk.asset_count == 1 else "s") + (
                 " · RDB" if sk.kind == "yumia" else " · Loose→RDB"
             ) + (f" · {sk.description}" if sk.description else "")
             mods[skey] = Mod(
                 name=sname,
-                enabled=sk.enabled,
+                enabled=sk.enabled and not why_off,
                 size=sk.size,
+                outfit_game=sk.game,
+                why_off=why_off,
                 files=[f"{rdb_skins.SKINS_FOLDER}/{sk.slug}"],
                 title=titles.get(skey, ""),
                 display_name=sk.display_name,
@@ -2016,7 +2077,7 @@ class Library:
 
     def set_enabled(self, mod: Mod, on: bool) -> bool:
         """Set a mod to a given state without the Requires rules (bulk paths; True = changed)."""
-        if mod is None or mod.conflict:
+        if mod is None or not mod.can_switch:
             return False
         if mod.is_module:
             return self._set_module_raw(mod.module_key, on)
@@ -2029,7 +2090,7 @@ class Library:
         """What "Disable / Enable all mods" switches. Outfits stay as they are while the game runs (it has their files open)."""
         import shrine_settings  # it imports this module
         running = shrine_settings.is_game_running()
-        return [m for m in self.read() if not m.conflict and not (running and m.is_skin)]
+        return [m for m in self.read() if m.can_switch and not (running and m.is_skin)]
 
     def toggle_pack(self, members: List[Mod], target: bool) -> int:
         """Pack switch with the same Requires rules as one switch; last_dep_changes lists the extras."""
@@ -2037,7 +2098,8 @@ class Library:
             refuse_while_game_runs("toggling outfit/skin mods")  # before anything else in the pack is switched
         changed = 0
         keys: List[str] = []
-        for m in [x for x in members if x is not None and not x.conflict]:
+        deps: List[str] = []
+        for m in [x for x in members if x is not None and x.can_switch]:
             if m.is_module:
                 if target and m.opt_in:
                     continue  # B11: opt-in only (a pack switch turned off still turns it off)
@@ -2045,9 +2107,10 @@ class Library:
                 if self._set_module_raw(m.module_key, target):
                     changed += 1
             elif m.enabled != target:
+                self.last_dep_changes = []
                 self.toggle(m)
+                deps.extend(self.last_dep_changes)
                 changed += 1
-        deps: List[str] = []
         for k in keys:
             for d in self.apply_requires(k, target):
                 if d not in deps:
@@ -2136,7 +2199,10 @@ class Library:
                 raise ShrineError("Choose a skin with a valid name.")
             refuse_while_game_runs("toggling outfit/skin mods")
             try:
-                return rdb_skins.toggle_skin(self.root, slug)
+                covered: List[str] = []
+                lit = rdb_skins.toggle_skin(self.root, slug, covered)
+                self.last_dep_changes = [n + " turned off (same armor)" for n in covered]
+                return lit
             except IOError as exc:
                 raise ShrineError(str(exc)) from exc
         if mod.is_module or has_module_prefix(mod.name):
@@ -2226,8 +2292,7 @@ class Library:
                 for n in dirs + files:
                     if _is_link(os.path.join(cur, n)):
                         raise ShrineError("Module folder contains a link and was left alone.")
-            import shutil as _shutil
-            _shutil.rmtree(mod_dir)
+            _delete_mod_folder(mod_dir)
             removed.append(mod.name)
             try:
                 self._write_engine_ini_mod(key, False)
@@ -2679,12 +2744,13 @@ class Library:
 
         Same routing as Library.ImportDrop (DropImport.cs): skins, Skill Mod, proxy, overlay and plugin packs keep
         their importers; a lone .asi (or a zip holding just one) is parked; ANY other file type or layout is
-        mirrored into the game folder. Errors are only safety refusals; soft notes go to self.soft_notes."""
+        mirrored into the game folder. Errors are only safety refusals; soft notes go to self.soft_notes. Combo trials are
+        no mods: they are in self.trials_added, and with_trials() has the words about them."""
         self.pack_notes = []
         self.soft_notes = []
         ok, errors = [], []
         handled_dirs = set()
-        items, staged = self._group_selection(list(paths))
+        items, staged = self._group_selection(self._take_trials(list(paths), errors))
         try:
             for p in items:
                 try:
@@ -2699,6 +2765,11 @@ class Library:
                         self.pack_notes.append(note)
                         if os.path.isfile(p):
                             handled_dirs.add(os.path.dirname(os.path.abspath(p)))
+                        continue
+                    kept = rdb_skins.take_older_outfit(self.root, p)
+                    if kept:
+                        ok.append(rdb_skins.SKIN_PREFIX + kept.slug)
+                        self.pack_notes.append(f"{kept.display_name} (Nioh 1 outfit): {outfit_origin.WHY_KEPT}")
                         continue
                     if skill_pack_dir(p) or (os.path.isfile(p) and _ends(p, ".zip") and self._zip_is_skill_pack(p, MAX_BYTES)):
                         if not auto_fix_loader:
@@ -2721,6 +2792,48 @@ class Library:
             if staged:
                 _delete_created(staged)
         return ok, errors
+
+    # ---- combo trials (TrialFiles.cs: the same) -----------------------------
+    def _take_trials(self, paths: List[str], errors: List[str]) -> List[str]:
+        """The trials of a drop go to the mod that plays them; returns the rest of the drop."""
+        self.trials_added, self.trial_note = [], ""
+        rest, mod, title = [], None, ""
+        for p in paths:
+            data = trial_files.read(p)
+            if data is None:
+                rest.append(p)
+                continue
+            try:
+                trial = trial_files.check(data)
+                mod = mod or next((m for m in self.read() if is_trials_mod(m)), None)
+                if mod is None:
+                    raise ShrineError("This is a combo trial, but Combo Trials is not installed. Install that mod first, then add the file again.")
+                self.trials_added.append(trial_files.add(self.trials_dir(mod), p, data, trial))
+                title = trial.title
+            except OSError as e:
+                errors.append(os.path.basename(p) + " - " + str(e))
+        n = len(self.trials_added)
+        if n:
+            self.trial_note = (f'Added the combo "{title}" to Combo Trials ({self.trials_added[0]}).' if n == 1 else
+                               f"Added {n} combos to Combo Trials: " + ", ".join(self.trials_added[:10]) + (", ..." if n > 10 else "") + ".") \
+                + (" In the game: Combo Trials tab, page Trials. No restart needed." if mod.enabled else
+                   " Combo Trials is off: turn it on to play " + ("it." if n == 1 else "them."))
+        if rest and all(p and _ends(p, ".txt") and os.path.isfile(p) for p in rest):
+            self.soft_notes.append(os.path.basename(rest[0]) + " is not a combo trial, so it is treated like any other file." if len(rest) == 1 else
+                                   f"None of the other {len(rest)} text files is a combo trial, so they are treated like any other files.")
+        return rest
+
+    def with_trials(self, about_mods: str, mods: int) -> str:
+        """The sentence about the mods of the last drop, with the one about its trials."""
+        note = getattr(self, "trial_note", "")
+        return about_mods if not note else note if not mods else about_mods + " " + note
+
+    def trials_dir(self, mod: Mod) -> str:
+        """Beside the mod's DLL, where it looks for them. Made when it is not there yet, as the mod does with its first recording."""
+        folder = os.path.join(forge_layout.at(self.root, mod.name), TRIALS_FOLDER)
+        _ensure_inside_root(self.root, folder, "The path leaves the game folder.")
+        os.makedirs(folder, exist_ok=True)
+        return folder
 
     def _group_selection(self, paths: List[str]):
         """Several items picked from one extracted folder are one mod: stage them together (DropImport.cs GroupSelection)."""
@@ -3100,6 +3213,10 @@ class _MirrorJournal:
                     os.rmdir(d)
             except OSError:
                 pass
+
+
+def is_trials_mod(mod: "Mod") -> bool:
+    return bool(mod.is_module and not mod.is_feature and (mod.module_key or "").lower() == trial_files.MODULE.lower())
 
 
 def soft_note_suffix(library) -> str:
@@ -3894,7 +4011,7 @@ def forge_locations(root: Optional[str], settings_file: Optional[str] = None) ->
         f"Install layout: classic. The mod files are in the game folder; the clean install in Nioh3-Setup moves them into {forge_layout.FOLDER}/.",
         str(lay.engine) if lay else None)
     add(GROUP_GAME, "Mods", f"The Mods folder named in Nioh3Engine.ini is not there: {lay.missing_mods}. The game uses this one instead."
-        if lay and lay.missing_mods else "Gameplay mods (Boss Rematch, Training, meters...). One subfolder per mod. "
+        if lay and lay.missing_mods else "Gameplay mods (Boss Rush, Training, meters...). One subfolder per mod. "
         "To use another folder: [Paths] ModsFolder in Nioh3Engine.ini.", g("Mods"))
     add(GROUP_GAME, "Performance", "Engine Fix performance modules. One subfolder per module.", g("Performance"))
     add(GROUP_GAME, "Performance/EngineFix", "Engine Fix: its DLL, Nioh3EngineFix.ini and log.",

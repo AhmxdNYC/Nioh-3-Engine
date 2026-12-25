@@ -7,15 +7,18 @@
 //  - DpsTick (pump): a game clock in ms = the engine's own per-tick time (G = [4759910]: ticks G+0x610 x 1000 x time scale G+0x624 /
 //    fps G+0x614), so pauses and loading screens do not count; the fight ends after IdleSec with no hit, on a death or a load.
 //  - the panel: a click-through topmost layered GDI window (same kind as the Arts Proficiency panel), own thread, hidden while the game
-//    is not in front or the mod menu is open.
+//    is not in front or a menu is open. On this mod's own page of the mod menu it stays, beside the menu (common/panel_beside.h).
 #include "dps_meter.h"
 #include "../shared/meter_onoff_calc.h"  // human 2026-12-19: loaded = on, the Mods page ([Mods] DpsMeter) is the only on/off
 #include "../shared/gdi_stroke_text.h"
-#include "../common/picture_geom.h"  // BnGeom: the 16:9 picture geometry and font size (rule 12: not Training's boss_numbers.h)
+#include "../common/panel_beside.h"
+#include "../common/overlay_place.h"  // size, position, opacity
+#include "dps_place.h"
 static DpsMeter g_dps; static SRWLOCK g_dps_lock = SRWLOCK_INIT;
 static volatile LONG g_dps_ver, g_dps_thread;  // g_dps_on: dpsmeter.c (the meter on, this session)
 static double g_dps_clock;                    // game ms (game thread writes, draw thread reads under the lock)
-static int g_cfg_dps_x = 830, g_cfg_dps_y = 160, g_cfg_dps_idle_ms = DPS_IDLE_MS, g_cfg_dps_win_ms = DPS_WIN_MS;
+static int g_cfg_dps_idle_ms = DPS_IDLE_MS, g_cfg_dps_win_ms = DPS_WIN_MS;
+static N3Ovp g_dps_place = {&k_dps_place};
 static char g_dps_ini[MAX_PATH];
 static HWND g_dps_wnd, g_dps_game;
 static DWORD WINAPI DpsThread(LPVOID p);
@@ -23,15 +26,14 @@ static int g_dps_sess = -1;  // session latch (shared/meter_onoff_calc.h): decid
 static void DpsLoadIni(const char* ini) {
     snprintf(g_dps_ini, sizeof g_dps_ini, "%s", ini);
     InterlockedExchange(&g_dps_on, MeterOnLoad(&g_dps_sess));
-    g_cfg_dps_x = (int)GetPrivateProfileIntA("DpsMeter", "X", 830, ini); if (g_cfg_dps_x < 0 || g_cfg_dps_x > 950) g_cfg_dps_x = 830;
-    g_cfg_dps_y = (int)GetPrivateProfileIntA("DpsMeter", "Y", 220, ini); if (g_cfg_dps_y < 0 || g_cfg_dps_y > 950) g_cfg_dps_y = 160;
+    N3OvpLoad(&g_dps_place, ini);
     const int idle = (int)GetPrivateProfileIntA("DpsMeter", "IdleSec", 15, ini); g_cfg_dps_idle_ms = idle >= 1 && idle <= 600 ? idle * 1000 : DPS_IDLE_MS;
     const int win = (int)GetPrivateProfileIntA("DpsMeter", "WindowSec", 5, ini); g_cfg_dps_win_ms = win >= 1 && win <= 60 ? win * 1000 : DPS_WIN_MS;
     const int tsec = (int)GetPrivateProfileIntA("DpsMeter", "TimerSec", 0, ini);  // human 2026-12-10 DPS timer (0 = off)
     AcquireSRWLockExclusive(&g_dps_lock); DpsSetTimer(&g_dps, tsec > 0 && tsec <= 600 ? tsec * 1000 : 0); ReleaseSRWLockExclusive(&g_dps_lock);
     Log("DPS METER: timer %d s (0 = off)", g_dps.timerMs / 1000);
     Log("DPS METER: [DpsMeter] On %d (panel at %d / %d of 1000), fight ends after %d s with no hit, rolling window %d s (read-only)",
-        (int)g_dps_on, g_cfg_dps_x, g_cfg_dps_y, g_cfg_dps_idle_ms / 1000, g_cfg_dps_win_ms / 1000);
+        (int)g_dps_on, N3OvpGet(&g_dps_place, N3OVP_X), N3OvpGet(&g_dps_place, N3OVP_Y), g_cfg_dps_idle_ms / 1000, g_cfg_dps_win_ms / 1000);
 }
 // TASK #197455: the DPS Meter tab (Mods/DpsMeter/manifest.ini) writes [DpsMeter] straight to the ini; pick that up at most twice a
 // second when the file changed. A changed TimerSec re-arms the timer like the Player page row does; other keys just take effect.
@@ -46,8 +48,7 @@ static void DpsIniPoll(void) {
     seen = fa.ftLastWriteTime;
     const int on = MeterOnLoad(&g_dps_sess);  // [DpsMeter] On is no switch any more (human 2026-12-19): the latch, set by the Mods page
     if (on != (int)g_dps_on) { InterlockedExchange(&g_dps_on, on); Log("DPS METER: %s", on ? "on" : "off"); }
-    int x = (int)GetPrivateProfileIntA("DpsMeter", "X", 830, g_dps_ini); g_cfg_dps_x = x >= 0 && x <= 950 ? x : 830;
-    int y = (int)GetPrivateProfileIntA("DpsMeter", "Y", 220, g_dps_ini); g_cfg_dps_y = y >= 0 && y <= 950 ? y : 160;
+    N3OvpLoad(&g_dps_place, g_dps_ini);
     const int idle = (int)GetPrivateProfileIntA("DpsMeter", "IdleSec", 15, g_dps_ini); g_cfg_dps_idle_ms = idle >= 1 && idle <= 600 ? idle * 1000 : DPS_IDLE_MS;
     const int win = (int)GetPrivateProfileIntA("DpsMeter", "WindowSec", 5, g_dps_ini); g_cfg_dps_win_ms = win >= 1 && win <= 60 ? win * 1000 : DPS_WIN_MS;
     int tsec = (int)GetPrivateProfileIntA("DpsMeter", "TimerSec", 0, g_dps_ini); if (tsec < 0 || tsec > 600) tsec = 0;
@@ -113,7 +114,9 @@ static void DpsTick(void) {
     if (me && !(gs && gs[2])) { uint64_t c = 1, mx = 0; ActorDeadNow(me, &dead, &c, &mx); }
     const int hasPlayer = me && !(gs && gs[2]);
     const char* why = 0;
+    static int64_t roundSeen; const int fresh = N3FightRoundEdge(g_core, &roundSeen);  // boss instant reset: the numbers begin again
     AcquireSRWLockExclusive(&g_dps_lock);
+    if (fresh) { const uint32_t f = g_dps.fights; DpsInit(&g_dps); g_dps.fights = f; Log("DPS METER: the fight starts again, numbers cleared"); }
     if (dead && !wasDead) { if (DpsEnd(&g_dps)) why = "death"; }
     else if (hadPlayer && !hasPlayer) { if (DpsEnd(&g_dps)) why = "load / left the area"; }
     else if (DpsTimerTick(&g_dps, g_dps_clock)) why = "timer ran out";  // human 2026-12-10 DPS timer
@@ -150,17 +153,19 @@ N3T_API int Nioh3Training_DpsTimerSet(int sec) {
     return sec;
 }
 #define DPS_KEY RGB(255, 0, 255)
-static int g_dps_W, g_dps_H;
+static int g_dps_W, g_dps_H, g_dps_aside;  // aside: shown beside the menu (panel_beside.h). Up / down still moves it at once, left / right as soon as its place is free
+static int DpsWidth(int fontPx) { return N3StrokeWidth(fontPx) * 30; }
 static void DpsPaint(HDC dc, int w, int h) {
     static DpsMeter d; double now;  // static: the ring is big
     AcquireSRWLockShared(&g_dps_lock); d = g_dps; now = g_dps_clock; ReleaseSRWLockShared(&g_dps_lock);
     { RECT r = {0, 0, w, h}; HBRUSH b = CreateSolidBrush(DPS_KEY); FillRect(dc, &r, b); DeleteObject(b); }
     char l[DPS_LINES][48]; DpsLines(&d, now, g_cfg_dps_win_ms, l);
-    const BnGeo g = BnGeom(g_dps_W, g_dps_H, g_cfg_dps_x, g_cfg_dps_y); const int adv = N3StrokeWidth(g.fontPx);
+    const BnGeo g = N3OvpPanel(&g_dps_place, g_dps_W, g_dps_H, DpsWidth, DPS_LINES); const int adv = N3StrokeWidth(g.fontPx);
     for (int i = 0; i < DPS_LINES; ++i) {
         const COLORREF c = i == 0 ? (d.active ? RGB(255, 120, 90) : RGB(170, 170, 170)) : RGB(235, 230, 225);
         SetTextColor(dc, c); N3StrokeText(dc, 0, i * g.pitch, l[i], (int)strlen(l[i]), g.fontPx, adv);
     }
+    if (g_dps_aside) N3BesideNote(dc, 0, DPS_LINES * g.pitch, g.fontPx, N3_BESIDE_NOTE);
 }
 static BOOL CALLBACK DpsFind(HWND h, LPARAM lp) { (void)lp;
     DWORD pid; GetWindowThreadProcessId(h, &pid); if (pid != GetCurrentProcessId() || !IsWindowVisible(h) || (GetWindowLongPtrW(h, GWL_EXSTYLE) & WS_EX_TRANSPARENT) || h == g_dps_wnd || GetWindow(h, GW_OWNER)) return TRUE;
@@ -172,7 +177,7 @@ static LRESULT CALLBACK DpsProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     if (msg == WM_NCHITTEST) return HTTRANSPARENT;
     if (msg == WM_PAINT) {
         PAINTSTRUCT ps; BeginPaint(h, &ps);
-        __try { N3StrokeWindow(h, DpsPaint); } __except (EXCEPTION_EXECUTE_HANDLER) { n3_stroke_layered = 0; }
+        __try { N3StrokeWindowAlpha(h, DpsPaint, N3OvpAlpha(&g_dps_place)); } __except (EXCEPTION_EXECUTE_HANDLER) { n3_stroke_layered = 0; }
         EndPaint(h, &ps); return 0;
     }
     return DefWindowProcW(h, msg, wp, lp);
@@ -190,13 +195,13 @@ static DWORD WINAPI DpsThread(LPVOID p) {
         MSG msg; while (PeekMessageW(&msg, 0, 0, 0, PM_REMOVE)) DispatchMessageW(&msg);
         if (!g_dps_game || !IsWindow(g_dps_game)) { g_dps_game = 0; EnumWindows(DpsFind, 0); }
         const uint8_t* gs = GameState();
-        const int want = g_dps_on && PlayerChar() && !(gs && gs[2]) && g_dps_game && !IsIconic(g_dps_game) && GetForegroundWindow() == g_dps_game && !GateMenuOpen();
+        const int want = g_dps_on && PlayerChar() && !(gs && gs[2]) && g_dps_game && !IsIconic(g_dps_game) && GetForegroundWindow() == g_dps_game && !N3OverlayHidden();
         if (!want) { if (shown) { ShowWindow(g_dps_wnd, SW_HIDE); shown = 0; } continue; }
         RECT cr; GetClientRect(g_dps_game, &cr); POINT o = {0, 0}; ClientToScreen(g_dps_game, &o);
         g_dps_W = cr.right; g_dps_H = cr.bottom;
-        const BnGeo g = BnGeom(cr.right, cr.bottom, g_cfg_dps_x, g_cfg_dps_y);
-        const int ww = N3StrokeWidth(g.fontPx) * 30, wh = g.pitch * DPS_LINES;
-        RECT want_r = {o.x + g.x, o.y + g.top, o.x + g.x + ww, o.y + g.top + wh};
+        const BnGeo g = N3OvpPanel(&g_dps_place, cr.right, cr.bottom, DpsWidth, DPS_LINES);
+        int ww = DpsWidth(g.fontPx); const int px = N3PanelBeside(g.x, g.top, &ww, g.pitch * DPS_LINES, cr.right, cr.bottom, g.fontPx, &g_dps_aside), wh = g.pitch * (DPS_LINES + g_dps_aside);
+        RECT want_r = {o.x + px, o.y + g.top, o.x + px + ww, o.y + g.top + wh};
         if (!shown || memcmp(&want_r, &last, sizeof last)) {
             SetWindowPos(g_dps_wnd, HWND_TOPMOST, want_r.left, want_r.top, ww, wh, SWP_NOACTIVATE | SWP_SHOWWINDOW);
             last = want_r; shown = 1; lastVer = -1;

@@ -1,6 +1,7 @@
 // gpuopt.cpp - D3D12 barrier batching for Nioh 3's command lists (see gpuopt.h and notes\gpu-barriers.md).
 // This file: settings, install into the command-list vtables, watch, hook clients, live switches. The other units: gpuopt_internal.h.
 #include "gpuopt_internal.h"
+#include "gpuclass.h"
 
 namespace gpuopt {
 
@@ -30,6 +31,11 @@ bool g_fgStamp = false;    // #168566 FGS FgStamp = 3 needs the PSO-bind slots (
 SRWLOCK g_installLock = SRWLOCK_INIT;
 void** g_vt[2] = {};
 int g_vtSlots[2] = {};
+// World shading alone hooks only the methods it needs (gpuopt_vrs). Batching, the rewrites and the diagnostics need all of them:
+// a barrier may only be held back when every method that must see it first is hooked.
+volatile LONG g_wantAll = 0;  // somebody needs all (set before the switch it is for; never taken back)
+volatile LONG g_all = 0;      // all are hooked
+bool g_ours[2][kSlots] = {};  // hooked by us (g_installLock)
 }  // namespace
 
 void LOG(const char* fmt, ...) {
@@ -108,7 +114,7 @@ void ApplyFlushMask() {
     }
 }
 
-bool PatchVtable(void** vt, int slots, int S) {
+bool PatchVtable(void** vt, int slots, int S, bool all) {
     void** orig = S ? gpuopt_orig1 : gpuopt_orig0;
     void** thunks = S ? gpuopt_thunks1 : gpuopt_thunks0;
     codepatch::PageUnlock page(vt, slots * sizeof(void*), PAGE_READWRITE);
@@ -116,27 +122,32 @@ bool PatchVtable(void** vt, int slots, int S) {
         LOG("VirtualProtect(vtable %p) failed (%lu)", (void*)vt, GetLastError());
         return false;
     }
-    for (int i = 0; i < slots; ++i) orig[i] = vt[i];
-    g_origRB[S] = reinterpret_cast<RBFn>(vt[kSlotResourceBarrier]);
+    bool* const ours = g_ours[S];
+    for (int i = 0; i < slots; ++i)
+        if (!ours[i]) orig[i] = vt[i];
+    if (!ours[kSlotResourceBarrier]) g_origRB[S] = reinterpret_cast<RBFn>(vt[kSlotResourceBarrier]);
     MemoryBarrier();
     int n = 0;
     // every flush / bind slot first, ResourceBarrier last: a barrier is never deferred before all flush points exist
     for (int i = 0; i < slots; ++i) {
         const Kind k = kSlotInfo[i].kind;
-        if (k != kFlush && k != kBind) continue;
+        if ((k != kFlush && k != kBind) || ours[i] || (!all && !gpuopt_vrs[i] && i != cmdlist::slot::Reset)) continue;
         InterlockedExchangePointer(&vt[i], vrsceil::g_vrsBootMode && i == cmdlist::slot::Reset ?
             vrsceil::ResetHook(S) : thunks[i]);
+        ours[i] = true;
         ++n;
     }
-    void* rb = S ? (void*)&HkResourceBarrier<1> : (void*)&HkResourceBarrier<0>;
-    InterlockedExchangePointer(&vt[kSlotResourceBarrier], rb);
+    if (all && !ours[kSlotResourceBarrier]) {
+        InterlockedExchangePointer(&vt[kSlotResourceBarrier], S ? (void*)&HkResourceBarrier<1> : (void*)&HkResourceBarrier<0>);
+        ours[kSlotResourceBarrier] = true;
+    }
     page.Close();
-    LOG("vtable set %d at %s: %d slots, %d thunks + ResourceBarrier hooked (original %s)", S, ModuleOf(vt).c_str(), slots,
-        n, ModuleOf((void*)g_origRB[S]).c_str());
+    LOG("vtable set %d at %s: %d slots, %d thunks%s hooked (original %s)", S, ModuleOf(vt).c_str(), slots,
+        n, all ? " + ResourceBarrier" : " (only what World shading needs)", ModuleOf((void*)g_origRB[S]).c_str());
     return true;
 }
 
-bool DoInstall() {
+bool DoInstall(bool all) {
     wchar_t sys[MAX_PATH] = {};
     UINT n = GetSystemDirectoryW(sys, MAX_PATH);
     if (!n || n > MAX_PATH - 16) return false;
@@ -187,14 +198,25 @@ bool DoInstall() {
     }
     g_vt[0] = vts[0];
     g_vtSlots[0] = slots[0];
-    if (!PatchVtable(vts[0], slots[0], 0)) return false;
+    if (!PatchVtable(vts[0], slots[0], 0, all)) return false;
     if (vts[1] && vts[1] != vts[0] && slots[1] >= 60) {
         g_vt[1] = vts[1];
         g_vtSlots[1] = slots[1];
-        if (!PatchVtable(vts[1], slots[1], 1)) LOG("COMPUTE list vtable not hooked - compute lists pass through");
+        if (!PatchVtable(vts[1], slots[1], 1, all)) LOG("COMPUTE list vtable not hooked - compute lists pass through");
     } else {
         LOG("COMPUTE lists share the DIRECT vtable");
     }
+    if (all) InterlockedExchange(&g_all, 1);
+    return true;
+}
+
+// The rest of the methods, when batching or a rewrite is switched on in a game that World shading alone had hooked. g_installLock held.
+bool HookTheRest() {
+    const codepatch::FreezeGuard guard;
+    if (!guard) return false;
+    for (int s = 0; s < 2; ++s)
+        if (g_vt[s] && g_ours[s][cmdlist::slot::Reset] && !PatchVtable(g_vt[s], g_vtSlots[s], s, true)) return false;
+    InterlockedExchange(&g_all, 1);
     return true;
 }
 
@@ -218,7 +240,7 @@ DWORD WINAPI WatchThread(LPVOID) {
         vrsceil::ReportTick(++vrsTicks);
         if (!g_slLo) ResolveStreamline();
         for (int s = 0; s < 2; ++s) {
-            if (!g_vt[s]) continue;
+            if (!g_vt[s] || !g_all) continue;
             void** thunks = s ? gpuopt_thunks1 : gpuopt_thunks0;
             for (int i = 0; i < g_vtSlots[s]; ++i) {
                 const Kind k = kSlotInfo[i].kind;
@@ -255,17 +277,7 @@ int IniInt(const wchar_t* key, int def, int lo, int hi) {
 
 }  // namespace
 
-int DefaultAdapterUma() {
-    HMODULE m = LoadLibraryW(L"d3d12.dll");
-    auto create = m ? reinterpret_cast<PFN_D3D12_CREATE_DEVICE>(GetProcAddress(m, "D3D12CreateDevice")) : nullptr;
-    if (!create) return -1;
-    ID3D12Device* dev = nullptr;
-    if (FAILED(create(nullptr, D3D_FEATURE_LEVEL_11_0, __uuidof(ID3D12Device), reinterpret_cast<void**>(&dev))) || !dev) return -1;
-    D3D12_FEATURE_DATA_ARCHITECTURE arch{};
-    const HRESULT hr = dev->CheckFeatureSupport(D3D12_FEATURE_ARCHITECTURE, &arch, sizeof arch);
-    dev->Release();
-    return SUCCEEDED(hr) ? (arch.UMA ? 1 : 0) : -1;
-}
+int DefaultAdapterUma(void (*log)(const char* fmt, ...)) { return gpuclass::OfDefault(log); }
 
 void Start(const StartInfo& info) {
     g_log = info.log;
@@ -301,7 +313,11 @@ void Start(const StartInfo& info) {
     // ResourceBarrier, with batching off (Main PC profile 169578: ~1.7 % of the replay thread, which sets PC2's frame).
     // Now Barriers = 0 with no other user of the hooks = Standby: nothing installed; the menu row (SetBatching) installs live.
     const bool others = g_cfg.traceRecords || g_gpuProf || g_giHooks || g_skipFx || g_fgStamp || g_cfg.r2a ||
-                        g_cfg.r2b || g_cfg.r1 || vrsceil::g_vrsMode || vrsceil::SelectiveTracking();
+                        g_cfg.r2b || g_cfg.r1;
+    // World shading hooks only its own methods (draws, pipeline and target binds, list start and end), so with it on everything else
+    // the game records, barriers above all, still goes straight to D3D12.
+    const bool shading = vrsceil::g_vrsMode || vrsceil::SelectiveTracking();
+    if (g_cfg.barriers || others) g_wantAll = 1;
     for (auto& p : g_pend) InitializeSRWLock(&p.lock);
     uintptr_t lo, hi;
     if (ImageRange(GetModuleHandleW(nullptr), lo, hi)) g_exeLo = lo, g_exeHi = hi;
@@ -309,7 +325,7 @@ void Start(const StartInfo& info) {
     g_r2a = g_cfg.r2a;
     g_r2b = g_cfg.r2b;
     g_r1 = g_cfg.r1;
-    if (!g_cfg.barriers && !others) {
+    if (!g_wantAll && !shading) {
         g_batching = 0;
         g_state = (LONG)State::Standby;
         LOG("Barriers=0: command-list hooks NOT installed (no per-call cost on the replay thread, #180459); the GPU barrier "
@@ -365,7 +381,7 @@ bool InstallNow() {
     bool ok = g_state == (LONG)State::Active || g_state == (LONG)State::Paused;
     if (g_state == (LONG)State::Waiting) {
         __try {
-            ok = DoInstall();
+            ok = DoInstall(g_wantAll != 0);
         } __except (EXCEPTION_EXECUTE_HANDLER) {
             ok = false;
             LOG("exception 0x%08lX during install", GetExceptionCode());
@@ -388,6 +404,11 @@ bool InstallNow() {
             g_state = (LONG)State::Failed;
             LOG("NOT installed - the game's command lists are untouched");
         }
+    } else if (ok && g_wantAll && !g_all && !HookTheRest()) {
+        ok = false;
+        InterlockedExchange(&g_batching, 0);
+        InterlockedExchange(&g_state, (LONG)State::Paused);
+        LOG("the other command-list methods could not be hooked - batching stays off");
     }
     ReleaseSRWLockExclusive(&g_installLock);
     return ok;
@@ -411,9 +432,19 @@ DWORD WINAPI LateInstallThread(LPVOID) {  // #180459: batching switched on from 
     LOG("live install for batching: %s", ok ? "hooks installed" : "FAILED - batching stays off");
     return 0;
 }
+// World shading alone is hooked, or about to be: all the methods are needed from now on.
+static void NeedAll() {
+    InterlockedExchange(&g_wantAll, 1);
+    if (g_all || g_state == (LONG)State::Standby || g_state == (LONG)State::Off || g_state == (LONG)State::Failed) return;
+    if (HANDLE h = CreateThread(nullptr, 0, [](void*) -> DWORD {
+            if (g_state != (LONG)State::Waiting) InstallNow();  // while waiting, the install itself sees g_wantAll
+            return 0;
+        }, nullptr, 0, nullptr)) CloseHandle(h);
+}
 
 void SetBatching(bool on) {
     InterlockedExchange(&g_batching, on ? 1 : 0);
+    if (on) NeedAll();
     if (on && InterlockedCompareExchange(&g_state, (LONG)State::Waiting, (LONG)State::Standby) == (LONG)State::Standby) {
         if (HANDLE h = CreateThread(nullptr, 0, LateInstallThread, nullptr, 0, nullptr)) CloseHandle(h);
         else InterlockedExchange(&g_state, (LONG)State::Failed), InterlockedExchange(&g_batching, 0);
@@ -426,7 +457,9 @@ bool Batching() { return g_batching != 0; }
 int BarriersIni() { return g_cfg.barriers; }
 void SetRewrite(int which, bool on) {
     volatile LONG* v = which == 0 ? &g_r2a : which == 1 ? &g_r2b : &g_r1;
-    if (!g_wine.empty()) InterlockedExchange(v, on ? 1 : 0);  // no effect off Wine
+    if (g_wine.empty()) return;  // no effect off Wine
+    InterlockedExchange(v, on ? 1 : 0);
+    if (on) NeedAll();
 }
 bool Rewrite(int which) { return (which == 0 ? g_r2a : which == 1 ? g_r2b : g_r1) != 0; }
 

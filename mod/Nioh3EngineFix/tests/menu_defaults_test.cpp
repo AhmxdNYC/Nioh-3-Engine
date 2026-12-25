@@ -12,7 +12,7 @@ int main() {
   CHECK(places::OwnedBy(id,"EngineFix")&&secs::Resettable(row));
   CHECK(secs::SetValue(row,other)&&places::Raw(id)==other);
   CHECK(secs::Reset(row)&&places::Raw(id)==want);return 0;};
- if(toShipped("Patches","E1","0","1"))return 1;
+ if(toShipped("Patches","E1","1","0"))return 1;
  if(toShipped("Menu","FrameGenToggle","1","0"))return 1;
  // GpuOpt Barriers: the menu default is the shipped ini value. #180459 meant to ship 0 (f8204e2b) but the ini still ships 2;
  // that open decision is listed in tools/fastrel/quarantine.json and test_catalog PENDING_DEFAULTS, not hidden here.
@@ -33,7 +33,7 @@ int main() {
  Change(kResetPageRow,0);CHECK(places::Own(pad).changed&&places::Own(pad).text==shipped_defaults::Get("Menu","ControllerDisplay","?"));
  CHECK(!places::Own(input).changed&&places::Own(input).text=="1");
  // The same button on a page of Engine Fix's rows: its section resets them, and no row of another page
- {g_pages.page=pSGame;const int game=places::Row("General","HoldKeyGap"),other=places::Row("Patches","E1");const std::string was=places::Raw(game);
+ {g_pages.page=pAdvanced;const int game=places::Row("General","HoldKeyGap"),other=places::Row("Patches","VRR");const std::string was=places::Raw(game);
   CHECK(was==shipped_defaults::Get("General","HoldKeyGap","?"));
   CHECK(secs::SetValue(places::Shown(game),was=="0"?"1":"0")&&secs::SetValue(places::Shown(other),"0")&&places::Raw(game)!=was);
   Change(kResetPageRow,0);CHECK(places::Raw(game)==was&&places::Raw(other)=="0");

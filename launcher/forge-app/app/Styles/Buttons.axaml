@@ -59,6 +59,23 @@
       </Style>
     </ControlTheme>
 
+    <!-- Launch Nioh 3. While the game runs (.stop) it stops it and has the colors of DangerButton -->
+    <ControlTheme x:Key="LaunchButton" TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
+      <Style Selector="^.stop">
+        <Setter Property="Foreground" Value="{StaticResource errorTextDelete}"/>
+        <Setter Property="Background" Value="{StaticResource errorBgDelete}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource errorEdgeDelete}"/>
+        <Style Selector="^:pointerover /template/ Border#chrome">
+          <Setter Property="Background" Value="{StaticResource errorEdgeButton}"/>
+          <Setter Property="BorderBrush" Value="{StaticResource errorText}"/>
+        </Style>
+        <Style Selector="^:pressed /template/ Border#chrome">
+          <Setter Property="Background" Value="{StaticResource errorBgDelete}"/>
+          <Setter Property="BorderBrush" Value="{StaticResource errorText}"/>
+        </Style>
+      </Style>
+    </ControlTheme>
+
     <!-- One of a few choices side by side, in a Border.tabs -->
     <ControlTheme x:Key="TabButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
       <Setter Property="Foreground" Value="{StaticResource textDim}"/>

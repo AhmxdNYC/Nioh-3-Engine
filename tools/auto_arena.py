@@ -424,6 +424,9 @@ def build_rows(ms, old, log):
             continue
         bs = [e for e in m["enemies"] if is_boss(e)]
         op = oldp.get(m["mid"])
+        want = next((e for e in m["enemies"] if e["pid"] == rc.ROW_BOSS.get(m["mid"])), None)
+        if op and want:   # the boss the catalogue's row starts
+            op = (op[0], want["pid"], want["chr"])
         if op:   # carried: the committed row's boss (it may be a non-boss record, e.g. the dojo duels)
             e = next((e for e in m["enemies"] if e["pid"] == op[1]), None) or next((e for e in m["enemies"] if e["chr"] == op[2]), None)
             if e:

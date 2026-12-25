@@ -12,7 +12,7 @@
 #include "n3svc.h"
 
 #define N3_TRIPS_SVC "trips"
-#define N3_TRIPS_VERSION 10  // 2: native_route / native_result / prewarm_pending (layers audit: Boss Matches asks the tool, never Training)
+#define N3_TRIPS_VERSION 21  // 2: native_route / native_result / prewarm_pending (layers audit: Boss Matches asks the tool, never Training)
                             // 3: trip_began (the tool owns the trip state N3CTX_TRIP_KEEPGEAR for every trip)
                             // 4: host_api (Training binds its session pieces through the service, not through DLL exports)
                             // 5: arena_points / setting (Boss Matches read the tool's files itself before)
@@ -21,6 +21,17 @@
                             // 8: gear_refusal (the tool guards the player's items and gear itself; was Boss Rematch's)
                             // 9: set_setting and N3TRIPS_SET_KEEP_GEAR (Boss Matches' settings page shows the tool's own key)
                             // 10: tip_state / tip_skip / tip_count (the load tip page's "press a button" prompt)
+                            // 12: scroll_* (starting a Picture Scroll was Boss Rematch's own; the empty scroll arenas of Training)
+                            // 13: refill / refill_now (what the player used up comes back when a fight starts again: one copy, was half done in each mod)
+                            // 14: gate_* (the Return object; was Training's, and Boss Matches had its own answer to the game's box), fight_again / fight_first
+                            // (one Fight again for every mod: the tool closes the old fight, fills the player up, starts the new one; elixirs and ammo too)
+                            // 15: try_* (Combo Trials' own half refill moved here)
+                            // 16: refill_parts (the one refill, only the parts a mode wants)
+                            // 17: saves_hold / saves_state (saved before, nothing in between, saved at home: every mode, not only Boss Matches)
+                            // 18: run_* (a run with another character in the player's place: Roguelike)
+                            // 19: run_begin_as (such a run, but he keeps what he wears and carries)
+                            // 20: boss_trip (a boss no mission belongs to) / carnage_start (was Carnage Select's own)
+                            // 21: arena_ahead / run_move (a run goes on in another arena, loaded ahead; also on another map)
 
 // ---- the Core ctx key (n3engine/src/core_api.h ctx_get) that says an arena trip runs. The tool is its only writer; set the moment a trip
 // starts and cleared when it ended (Return, another world, its mission over, refused). No Trips tool / no Core v4: never written = 0.
@@ -43,6 +54,8 @@ enum {
 #define N3TRIPS_CAP_COVER   0x10u  // fade / entry loading screen (overlay service present)
 #define N3TRIPS_CAP_RETURN  0x20u  // return home / leave arena
 #define N3TRIPS_CAP_TABLE   0x40u  // arena table loaded (missions -> poses)
+#define N3TRIPS_CAP_GATE    0x100u // the Return object can be placed (version 14)
+#define N3TRIPS_CAP_CARNAGE 0x200u // carnage_start works on this game version (version 20; ownership of the DLCs is asked at the start)
 #define N3TRIPS_CAP_MATCH_SWAP 0x80u  // fight_now with N3TRIP_F_SWAP_ONLY can swap a Boss Match in place (a host's arena session is attached)
 
 // ---- trip modes (also the loading screen's mode line). Same values as the old trip_label_abi.h.
@@ -69,8 +82,8 @@ typedef struct N3TripReq {
 } N3TripReq;
 #define N3TRIPREQ_V1_SIZE ((uint32_t)sizeof(N3TripReq))
 
-// ---- the loading screen label (moved from shared/trip_label_abi.h; same layout, same version 1)
-#define N3TRIPLABEL_VERSION 1
+// ---- the loading screen label (moved from shared/trip_label_abi.h; same layout; version 2 adds what)
+#define N3TRIPLABEL_VERSION 2
 #define N3TRIPLABEL_LEASE_MS 120000u  // a cross-world trip can hold its cover ~60 s; the native entry route waits for the mission load too
 typedef struct N3TripLabel {
     uint32_t size, version;
@@ -80,8 +93,9 @@ typedef struct N3TripLabel {
     char run[48];                        // Boss Rush: the run's name (preset / "Custom"); "" = unknown
     char boss[48];                       // the boss fought on this trip; "" = none / unknown
     char arena[48];                      // the arena's display name; "" = unknown
+    char what[16];                       // version 2, mode BOSS_RUSH: what the run is called ("Boss run"); "" = "Boss Rush"
 } N3TripLabel;
-#define N3TRIPLABEL_V1_SIZE ((uint32_t)sizeof(N3TripLabel))  // version 1 ends with arena
+#define N3TRIPLABEL_V1_SIZE ((uint32_t)offsetof(N3TripLabel, what))  // version 1 ends with arena
 
 // ---- state() bits. 1/2/4/8/16 keep the old Nioh3Training_ReturnInfo meaning.
 #define N3TRIPS_ST_HOME       0x01  // a return spot is stored
@@ -92,6 +106,7 @@ typedef struct N3TripLabel {
 #define N3TRIPS_ST_PENDING    0x20  // a request is queued and not started yet
 #define N3TRIPS_ST_ARRIVED    0x40  // the last trip placed the player (and its boss) and released control
 #define N3TRIPS_ST_REFUSED    0x80  // the last trip was refused (last_refusal() says why)
+#define N3TRIPS_ST_PRACTICE  0x100  // a practice boss stands here (Training's Practice session): no real fight, a run may replace it
 
 // ---- counter() ids. Counters only grow; a user watches them change.
 #define N3TRIPS_CN_FIGHTS     0  // fights started (native requests admitted + swaps that placed a boss)
@@ -113,16 +128,99 @@ typedef struct N3TripArenaPoint {
 #define N3TRIPS_SET_COVER_RELEASE_MS  1  // [ArenaSwap] CoverReleaseMs
 #define N3TRIPS_SET_KEEP_GEAR         2  // [Rematch] KeepGearInArenas: 0 / 1, used from the next start of the game (version 9)
 
+// ---- version 12: Picture Scrolls
+#define N3SCROLL_F_REDIRECT 0x01u  // point the game's whole scroll map at the record instead of drawing a seed for it (developer switch)
+enum { N3SCROLL_MAP_OWN = 0, N3SCROLL_MAP_REDIRECTED = 1, N3SCROLL_MAP_CONFLICT = 2 };       // scroll_map()
+enum { N3SCROLL_ARENA_NONE = 0, N3SCROLL_ARENA_COMING = 1, N3SCROLL_ARENA_IN = 2 };          // scroll_arena_state()
+typedef struct N3ScrollKey {  // one start: what the game's own request gets
+    uint32_t size;
+    uint32_t flags;           // N3SCROLL_F_*
+    int32_t record;           // the wanted scroll record; below 0 = the one the key draws
+    uint32_t start;           // out: the start point to ask for (0 = the record's own)
+    uint64_t ref;             // the inventory item; ~0 = none
+    uint8_t key[12];          // in: seed, level, table (6), kind (7), use mode (8); out: with the seed of the record
+    uint32_t pad;
+} N3ScrollKey;
+typedef struct N3ScrollRecord { uint32_t size; int32_t record; uint32_t start, gadget, box; float place[4]; } N3ScrollRecord;
+typedef struct N3ScrollArenaReq {  // an empty scroll arena: no waves, no boss
+    uint32_t size, mission;   // the scroll mission (catalogue story_mission)
+    int32_t record;
+    float offset[3];          // from the record's place to the spot inside the arena
+    const char* name;         // for the loading screen; copied
+    char owner[24];
+} N3ScrollArenaReq;
+
+// ---- version 14: the Return object: what the player walks up to when a fight is over. The tool owns the object in the arena, the button at it and the
+// game's own "This will end the mission. Proceed?" box; the mod whose fight it was owns the page (its rows, its texts, what they do).
+// The page is one of the mod's own tab: gate_used() tells it to show that page. Several mods may hold it: the first one has it, the next one
+// takes the standing object over when the first lets go. Nobody holds it: the game's own way out works; at an object of ours that still
+// stands, the player is taken back to where the trip began (the game's own end is not made for that place).
+#define N3GATE_F_OBJECT      0x001u  // the object in an arena of a trip in place. Not without a stored way home (N3TRIPS_ST_HOME)
+#define N3GATE_F_MISSION     0x002u  // the end of the mission that runs (`mission`) is yours: the game's box opens your page instead. No object is placed
+#define N3GATE_F_PLACE       0x004u  // it may appear now: the tool still waits until the player stands on the ground
+#define N3GATE_F_AT          0x008u  // at / from are filled: beside the player's start, away from the boss
+#define N3GATE_F_LAST_ARENA  0x010u  // instead: where the last arena trip put the player, once the end of its fight was shown
+#define N3GATE_F_CLOSE       0x020u  // the button only right at it, nothing by standing on it (the same button closes a result card)
+#define N3GATE_F_FIGHT       0x040u  // a boss of yours is alive (or hidden, or between two forms): no object until it is gone. Other enemies the tool sees itself
+#define N3GATE_F_CALM        0x080u  // no effect any more (was: that boss stands still)
+#define N3GATE_F_PUT_BACK    0x100u  // the player was put back next to it a moment ago
+#define N3GATE_F_OWN_MENU    0x200u  // you open your menu yourself when gate_used() says so; only while you can. Else `page` is opened
+#define N3GATE_F_KEEP_SCRIPT 0x400u  // with MISSION: leave the box of the mission's own end object alone
+// gate_hold()
+#define N3GATE_HELD 1  // yours
+#define N3GATE_UP   2  // the object stands
+typedef struct N3GateReq {
+    uint32_t size, flags;    // N3GATE_F_*
+    uint32_t mission;        // with MISSION; 0 = whichever runs
+    float at[4], from[4];    // x, y, z
+    char owner[24];
+    char page[40];           // your page service ("page.X"). No menu that can show it: the player goes straight home, or the game's box opens
+} N3GateReq;
+
 // ---- tip_state()
 #define N3TRIPS_TIP_NONE    (-1)  // not on this game version (the log says why)
 #define N3TRIPS_TIP_PENDING 0     // the game's code is not checked yet
 #define N3TRIPS_TIP_READY   1
 
+enum { N3REFILL_BODY = 1, N3REFILL_NINJUTSU = 2, N3REFILL_CORES = 4, N3REFILL_GAUGES = 8, N3REFILL_ITEMS = 16, N3REFILL_ALL = 31 };  // BODY: health, Ki, ailments, buffs; GAUGES: the Amrita gauge. Never Arts Proficiency
+// ---- version 17: the player's save during a mode of ours
+enum { N3SAVES_NO = 0, N3SAVES_HELD = 1, N3SAVES_COMING = 2, N3SAVES_NOT_NEEDED = 3 };                        // saves_hold()
+// ---- version 19: run_begin_as()
+enum { N3RUN_OTHER = 0, N3RUN_OWN_GEAR = 1 };
+// ---- version 18: run_state()
+enum { N3RUN_NONE = 0,
+       N3RUN_SAVING = 1,    // the game saves, the saves are copied
+       N3RUN_COMING = 2,    // on the way into the arena
+       N3RUN_IN = 3,        // the player's own items are put away: the run is yours
+       N3RUN_LEAVING = 4,   // through the title; over once the player's own character is loaded, compared and saved
+       N3RUN_BROKEN = 5 };  // what was loaded is not his: nothing is saved until the game is started again
+enum { N3SAVES_ST_NONE = 0, N3SAVES_ST_SAVING = 1, N3SAVES_ST_HELD = 2, N3SAVES_ST_HOME = 3 };                // saves_state()
+
+// ---- version 20: one start into the Battlefield of Carnage
+typedef struct N3CarnageReq {
+    uint32_t size;
+    int32_t floor;    // 1-100
+    int32_t layout;   // floors 21+: the floor 1-20 whose Commanders and Floor Boss are used; 0 = whichever the seed gives
+    int32_t target;   // 0 the start of the floor, 1-5 a Commander, 6 the Floor Boss
+    char owner[24];
+    uint32_t seed;    // out
+    int32_t shown;    // out: the floor 1-20 whose bosses it has
+} N3CarnageReq;
+
+// ---- version 21: the next arena
+typedef struct N3ArenaPlace {
+    uint32_t size; int32_t world;  // the map (catalogue region_byte)
+    float pos[4];                  // where the player stands: x, y, z, yaw in degrees
+    char name[48], title[48];      // the loading screen's two lines; title "" = its own words
+} N3ArenaPlace;
+enum { N3AHEAD_NONE = 0, N3AHEAD_LOADING = 1, N3AHEAD_IN = 2 };                      // arena_ahead_state()
+enum { N3MOVE_NONE = 0, N3MOVE_GOING = 1, N3MOVE_THERE = 2, N3MOVE_STAYED = 3,       // run_move_state(). STAYED: it did not come, he stands where he was: go on there
+       N3MOVE_LOST = 4 };                                                            // not there and not back: end the run
 typedef struct N3TripsApi {
     N3SvcHeader hdr;  // N3_SVC_HDR(N3TripsApi, N3_TRIPS_VERSION)
     uint32_t caps;    // N3TRIPS_CAP_*
-    // Can a trip start now? 1 = yes; 0 = no, `why` (n bytes) names it: loading / paused / online / no save / a trip already running /
-    // native request pending / in a Picture Scroll / not on this game version. flags = the N3TRIP_F_* of the trip you would start.
+    // Can a trip start now? 1 = yes; 0 = no, `why` (n bytes) names it: loading / paused / no save / a trip already running /
+    // native request pending / in a Picture Scroll / not on this game version. Online play is not refused. flags = the N3TRIP_F_* of the trip you would start.
     int (*can_start)(uint32_t flags, char* why, int n);
     // Boss Matches' Fight now: the boss's own arena. Native mission request + arena warp after the load, or the in-place swap when the
     // player already stands in that world (see the flags). With N3TRIP_F_ARENA_ONLY: the arena only. 1 = started / pending, 0 = refused.
@@ -174,6 +272,92 @@ typedef struct N3TripsApi {
     int (*tip_state)(void);                      // N3TRIPS_TIP_*
     int (*tip_skip)(int on);                     // the player's switch; kept while PENDING. 1 = taken, 0 = not on this game version
     int (*tip_count)(void);                      // prompts answered since the game started (by the switch or a cover)
+    // ---- version 11. "Fight again" at the Return object. Any thread, never waits. again_ask() is fight_again(NULL) for older callers. The mod whose fight just ended there can take it over
+    // (Boss Rush: its run starts over). The offer ends 3 s after the last again_offer(owner, 1): the owner repeats it while it stands.
+    int (*again_offer)(const char* owner, int on);  // 1 = offered / withdrawn, 0 = another mod has it
+    int (*again_ask)(void);                      // the player chose it: 1 = the offering mod does it, 0 = nobody offers
+    int (*again_take)(const char* owner);        // the owner asks: 1 = the player chose it (told once)
+    // ---- version 12. Picture Scrolls. Game thread, but for scroll_arena and scroll_arena_state.
+    // A caller that runs its own scroll trip (Boss Matches): prepare fills the key (1; 0 = why not), request makes the game's own call
+    // (0 = it came back). A redirected map is put back with scroll_restore (1 = the game's own map stands); the tool does it itself when nobody
+    // does. scroll_record: the record a key byte stands for (1 = filled).
+    int (*scroll_prepare)(N3ScrollKey* k, char* why, int n);
+    int (*scroll_request)(const N3ScrollKey* k);
+    int (*scroll_restore)(const char* why);
+    int (*scroll_map)(void);                     // N3SCROLL_MAP_*
+    int (*scroll_record)(int keyByte, N3ScrollRecord* out);
+    // The whole trip into an empty scroll arena, any thread: 1 = on its way (a later refusal is shown on screen), 0 = refused (last_refusal). The
+    // game saves first (no save = no trip), and until the player is home again no save is written: the save never names the scroll as the place to
+    // go on from and keeps its own clears. The character is the same one: items, XP and Amrita gained or lost inside are in the first save at home.
+    // return_home() leaves it; no other trip starts from inside or before that save is written.
+    int (*scroll_arena)(const N3ScrollArenaReq* r);
+    int (*scroll_arena_state)(void);             // N3SCROLL_ARENA_*
+    // ---- version 13. A fight starts again in place (no mission load): the player gets back what he used up. Health, Ki, ailments, ninjutsu uses, soul
+    // core uses; the Amrita gauge up to what it was when the last fight began. Never Arts Proficiency. Elixirs and ammo from version 14 on. Never online.
+    // The tool does it itself for its own in-place Fight now; between the bosses of a Boss Rush nobody asks.
+    int (*refill)(const char* owner, int on);    // any thread: once, at the next moment he can take it (60 s at most); on = 0 takes it back. 1 = taken
+    int (*refill_now)(const char* owner);        // game thread: 1 = given, 0 = not now (dead, a load, online) or not on this game version
+    // ---- version 14. The Return object (N3GATE_F_*). Any thread, never waits. A hold ends 3 s after the last call: repeat it while it stands
+    // (every tick is fine). A mod that is switched off just stops calling. gate_drop ends it at once.
+    int (*gate_hold)(const N3GateReq* r);        // N3GATE_HELD | N3GATE_UP; 0 = another mod has it, switched off, or not on this game version
+    void (*gate_drop)(const char* owner);
+    int (*gate_used)(const char* owner);         // 1 = the player used it: show your page (told once, within 3 s)
+    // Fight again: the only way a fight starts again, whoever asks (page, menu, hotkey, after a death or a win). Any thread, never waits. The tool waits for a
+    // running load, lets go of the Return object, fills the player up (refill) and starts the fight. owner "Training": its session, through the host table.
+    // Every other owner starts its own fight when again_take() says so (within 10 s), and tells it as always: refill() for a run, trip_began() for a
+    // mission. owner NULL: the mod that offers it (again_offer), else Training's session. Pressed twice = once.
+    // Elixirs and ammo come back too: to the number at the first try of this fight, or to the game's own free number, never over the carry limit.
+    int (*fight_again)(const char* owner, const char* why);  // 1 = it comes (or was coming already), 0 = nobody can start it
+    void (*fight_first)(const char* owner);      // the first try of a new fight in place: remember elixirs and ammo. refill() and trip_began() say it themselves
+    // ---- version 15. A trial the player tries over and over in place, without a new fight. Game thread, instant.
+    // try_begin: he starts from here. Say it again as long as his first try has not begun. try_again: health, Ki, ailments, ninjutsu, soul cores, elixirs and ammo
+    // as at Fight again; the Amrita gauge exactly as at try_begin, up or down. Never Arts Proficiency.
+    // 1 = done, 0 = not on this game version, or not begun (try_again also: no moment for it), -1 = not here: inside a Boss Rush, or (try_begin) no player, online
+    int (*try_begin)(const char* owner);
+    int (*try_again)(const char* owner);
+    void (*try_end)(const char* owner);
+    // ---- version 16. The one refill, only the parts a mode wants (N3REFILL_*). Game thread, instant. It does not start a fight and remembers no new start:
+    // gauges and items go to what the running fight began with. N3REFILL_BODY also helps a player who stands at health 0 in a session where he cannot die.
+    int (*refill_parts)(const char* owner, uint32_t parts);  // 1 = given, 0 = not now (a load, online) or not on this game version
+    // ---- version 17. Any thread, never waits. The game saves, then writes no save until the mode is over, then saves once more. fight_now, rush_fight and
+    // travel do it by themselves: such a start answers 1 at once and begins a moment later, when the save is on the disk (state() says PENDING until then); it is
+    // refused where the saves cannot be held or the game does not save. Their hold ends when the player is home, however he gets there, and at the title.
+    // For a mode that leaves him where he is (a trial): ask every second or so while it runs, on = 0 when it is over. It also ends 5 s after the last
+    // call, on a load, online and 100 m away; the next call begins anew. HELD: do as you like. COMING: the game saves right now. NO: last_refusal()
+    // says why, and the mode must not start. NOT_NEEDED: online, where nothing of ours touches the character.
+    int (*saves_hold)(const char* owner, int on);
+    int (*saves_state)(void);                    // N3SAVES_ST_*. HELD: what a mod of ours asks the game to save now is not written and need not be
+    // ---- version 18. A run with another character in the player's place. The game saves, the save folder is copied, then nothing is written any more: no
+    // save, no backup, no achievement, no Steam statistic, for as long as it takes. The player goes into the empty scroll arena and his items and gear into
+    // the game's own stash. What the caller changes after that (level, skills, items) is changed in memory only. The one way out is the title screen: the
+    // run_end() of the owner, Return, going online, leaving the arena or a broken guard ask for it, and what the player loads there is compared with his
+    // file before the game may save again. No other trip or match starts meanwhile: this tool refuses it. A save switched
+    // by another mod meanwhile is not overwritten: the run then ends in BROKEN.
+    int (*run_begin)(const char* owner, const N3ScrollArenaReq* arena);  // any thread. 1 = on its way, 0 = refused, nothing changed: last_refusal()
+    int (*run_state)(char* why, int n);          // any thread. N3RUN_*; why = the reason the last run was refused or ended
+    int (*run_ready)(const char* owner);         // any thread. 1 = this owner's run, everything is held and put away. Ask directly before EVERY change to the character: 0 = change nothing
+    int (*run_end)(const char* owner, const char* why);  // any thread. 1 = it ends: to the title, or simply off when it had not begun
+    int (*run_capture)(const char* name);        // tests: what the game would save now goes readable into %LOCALAPPDATA%\Nioh3RunHold\captures\<name>.dec
+    // ---- version 19. how: N3RUN_OTHER = run_begin; N3RUN_OWN_GEAR = the same hold and the same way out, but nothing is put away: he plays with his own
+    // character. run_ready() then says 2, never 1: whoever gives or takes items must ask for 1 and leaves his alone. An unknown how is refused.
+    int (*run_begin_as)(const char* owner, const N3ScrollArenaReq* arena, int how);
+    // ---- version 20. Game thread.
+    // A fight with one boss by his character id, for the bosses no mission of the boss list belongs to. r->arena_mission 0 = at his own place in the world, else in
+    // that arena (for one with no place). Everything after that is a Boss Rush trip of one boss: the same saves, counters (FIGHTS, SESSIONS, TRAVEL_REF, LOSSES) and state,
+    // no retry of its own, and the caller says flow_end("Cleared" / anything else) when it is over. Reads owner, mode and arena_mission. 1 = started / pending.
+    int (*boss_trip)(const N3TripReq* r, uint32_t chr);
+    // The game's own Battlefield of Carnage from any place: its fight, its rewards and its way home; no save is held and state() says nothing about it.
+    // Refused without the DLCs it needs, or when they cannot be read. 1 = the game has queued it.
+    int (*carnage_start)(N3CarnageReq* r);
+    // ---- version 21. The next arena is loaded while the player still is in this one. Any thread; the first call searches the game's code, so not the game's
+    // own. Only on the map he is on: one map fits into memory. Say it again at least every 2 s, it ends 5 s after the last call; NULL lets go. 1 = it
+    // loads, 0 = another map, or not on this game version (the change then takes a little longer, nothing else).
+    int (*arena_ahead)(const char* owner, const N3ArenaPlace* p);
+    int (*arena_ahead_state)(void);              // N3AHEAD_*
+    // A run (run_begin) goes on in another arena. Any thread, only its owner. The hold stays as it is. Loaded ahead: at once. Not yet: under a short fade.
+    // Another map: the loading screen. Take your enemies away before you ask. 1 = it comes, ask run_move_state(); 0 = refused, nothing happened.
+    int (*run_move)(const char* owner, const N3ArenaPlace* p);
+    int (*run_move_state)(char* why, int n);     // N3MOVE_*, of the last change asked for
 } N3TripsApi;
 N3_SVC_ASSERT_HDR(N3TripsApi);
 
@@ -182,13 +366,17 @@ static_assert(offsetof(N3TripsApi, caps) == 8, "trips v1 layout");
 static_assert(offsetof(N3TripsApi, can_start) == 16, "trips v1 layout");
 static_assert(offsetof(N3TripsApi, preload_cancel) == 16 + 12 * sizeof(void*), "trips v1 layout");
 static_assert(offsetof(N3TripReq, owner) == 28 && sizeof(N3TripReq) == 52, "N3TripReq v1 layout");
-static_assert(sizeof(N3TripLabel) == 172, "N3TripLabel v1 layout");
+static_assert(offsetof(N3TripLabel, what) == 172, "N3TripLabel v1 layout");
+static_assert(sizeof(N3GateReq) == 108, "N3GateReq v14 layout");
+static_assert(sizeof(N3CarnageReq) == 48, "N3CarnageReq v20 layout");
 #else
 _Static_assert(offsetof(N3TripsApi, caps) == 8, "trips v1 layout");
 _Static_assert(offsetof(N3TripsApi, can_start) == 16, "trips v1 layout");
 _Static_assert(offsetof(N3TripsApi, preload_cancel) == 16 + 12 * sizeof(void*), "trips v1 layout");
 _Static_assert(offsetof(N3TripReq, owner) == 28 && sizeof(N3TripReq) == 52, "N3TripReq v1 layout");
-_Static_assert(sizeof(N3TripLabel) == 172, "N3TripLabel v1 layout");
+_Static_assert(offsetof(N3TripLabel, what) == 172, "N3TripLabel v1 layout");
+_Static_assert(sizeof(N3GateReq) == 108, "N3GateReq v14 layout");
+_Static_assert(sizeof(N3CarnageReq) == 48, "N3CarnageReq v20 layout");
 #endif
 
 #endif

@@ -2,7 +2,6 @@
 // The fight hooks (HP damage 329890, Ki damage 329E9D, attacker getter 325F40, ComputeMotionSpeed 134E68, boss Ki bar 1D220C1 / 1CD7CD)
 // and the Boss Rush modifiers moved there; Training registers its users (TrRegisterCombat, training_pump.h) and asks for the hooks it
 // needs (TcbWant). Without the tool every Training feature that rode on those hooks logs one line and stays off; nothing else changes.
-// The old Nioh3Training_Rush* exports stay one release as thin forwarders (an older Boss Rematch binds them by name).
 #ifndef N3_TR_COMBAT_ACCESS_H
 #define N3_TR_COMBAT_ACCESS_H
 #include "../n3engine/src/core_api.h"
@@ -64,30 +63,5 @@ static int TrModOn(void) {  // 0 = switched off on the Mods page: what Training'
 static void TcbCtx(const char* key, int64_t v) {
     const Nioh3CoreApi* c = TcbCore();
     if (c && c->ctx_set) c->ctx_set(key, v);
-}
-
-// ---- thin forwarders for one release (the Boss Rush menu binds them by name; the tool owns the logic) ----
-__declspec(dllexport) int Nioh3Training_RushSet(const N3RushCfg* cfg) {
-    const N3CombatApi* t = Tcb();
-    return t && t->mods_set ? t->mods_set("BossRush", cfg) : 0;
-}
-__declspec(dllexport) int Nioh3Training_RushInfo(int* pct, int* kind) {
-    const N3CombatApi* t = Tcb();
-    if (t && t->mods_info) return t->mods_info(pct, kind);
-    if (pct) *pct = 100;
-    if (kind) *kind = N3R_NONE;
-    return 0;
-}
-// on = -1 asks, 0 / 1 sets now and saves [BossAI] RushKiBarColors (the Boss Rush page row). The tool paints; Training keeps the key.
-static char g_tcb_rk_ini[MAX_PATH];
-__declspec(dllexport) int Nioh3Training_RushKiColors(int on) {
-    const N3CombatApi* t = Tcb();
-    if ((on == 0 || on == 1) && g_tcb_rk_ini[0]) { WritePrivateProfileStringA("BossAI", "RushKiBarColors", on ? "1" : "0", g_tcb_rk_ini); Log("RUSHKI: RushKiBarColors %d (menu, saved)", on); }
-    return t && t->kibar_tint ? t->kibar_tint("Training", on) : -1;
-}
-// -1 no Combat tool (or its hook owner is not loaded), 0 its decide-frame hook is not in, 1 live
-__declspec(dllexport) int Nioh3Training_RushMoveCancelState(void) {
-    const N3CombatApi* t = Tcb();
-    return t && t->move_cancel_state ? t->move_cancel_state() : -1;
 }
 #endif

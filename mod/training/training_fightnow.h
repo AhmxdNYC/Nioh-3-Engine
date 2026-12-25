@@ -27,7 +27,6 @@ static int FightNowImpl(uint32_t mission);
 #if defined(N3_FN_BODY)
 // C1 slice 2: RushTravelPlace and RushSwapImpl (Boss Rush's arena travel and in-place swap) moved to the Trips tool (tools/trips/trips_rush.h).
 static int FightNowImpl(uint32_t mission) {
-    WavesFightReset();
     ArenaRow* nativeRow = FindRow(mission);
     if (NativeFirst(nativeRow)) {
         return FightNowNative(nativeRow);

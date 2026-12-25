@@ -1,10 +1,10 @@
 // boss_catalog.h - the boss catalogue (tools plan S10 / 5, batch A2): one row per boss fight, parsed from the catalogue TSV
 // (Nioh3BossRematch_bosses.tsv; the Bosses tool ships a copy and hands it out: boss_catalog_svc.h), plus the overlays
 // (captured arena points, Training's arena table, verified results) and the pure row rules. C++17, pure: no game access.
-// Moved verbatim out of boss_rematch/rematch_core.h (namespace rcore), which keeps the old names with `using namespace n3cat;`.
+// Moved verbatim out of bossrush/one/rematch_core.h (namespace rcore), which keeps the old names with `using namespace n3cat;`.
 // Users: Boss Rematch (Boss Matches), Boss Rush, the Bosses tool. Row ids are the keys saved in players' lists and records: never
 // change how an id is formed. DLC ownership / mission era game reads: common/dlc_read.h. Native entry gates: common/native_entry_gates_gen.h.
-// Tests: boss_rematch's rematch harness and boss_rush_test (through rcore::), mod/tools/bosses/tests/catalog_test.cpp.
+// Tests: bossrush's rematch harness and boss_rush_test (through rcore::), mod/tools/bosses/tests/catalog_test.cpp.
 #pragma once
 #include <algorithm>
 #include <cmath>
@@ -14,12 +14,14 @@
 #include <cstring>
 #include <string>
 #include <vector>
+#include "dlc_text.h"
 #if !defined(_MSC_VER) && !defined(sscanf_s)
 #define sscanf_s sscanf  // MSVC's checked sscanf; the %f-only formats here take no buffer sizes
 #endif
 
 namespace n3cat {
 
+enum Reach : uint8_t { kNoReach = 0, kReachField = 1, kReachArena = 2, kReachCarnage = 3 };  // how the player gets to a boss no mission belongs to (tools/boss_reach.py)
 enum Route : uint8_t { kR = 0, kH = 1, kD = 2, kE = 3, kX = 4 };
 inline const char* RouteName(Route r) {
     static const char* const n[] = {"replay", "hidden duel", "direct", "waves", "no route"};
@@ -34,9 +36,16 @@ inline const char* RouteName(Route r) {
 inline const char* DlcLockMessage(int era, int owns8, int owns9 = -1) {
     if (era == 8 && owns8 == 0) return "Buy DLC support Team Ninja!";
     if (era == 9 && owns9 == 0) return "Buy DLC support Team Ninja!";
+    if (era == N3_ERA_MISSING) return N3_WHY_NOT_IN_GAME;
     return nullptr;
 }
-inline const char* DlcLockRowName() { return "BUY DLC SUPPORT TEAM NINJA"; }
+// The text of a blocked row (menu thread). A boss this game version does not have keeps his name.
+inline const char* DlcLockRowName(const char* why = nullptr, const char* name = nullptr) {
+    if (!why || strcmp(why, N3_WHY_NOT_IN_GAME) != 0) return "BUY DLC SUPPORT TEAM NINJA";
+    static char row[128];
+    snprintf(row, sizeof row, "%s%sNot in this game version", name ? name : "", name && *name ? " - " : "");
+    return row;
+}
 // Direct item-master DLC flags (ItemMasterRow +0x186 IsDLC1 -> HasDLC1 bit 8, +0x187 IsDLC2 -> HasDLC2 bit 9;
 // checked by Nioh3.exe 0x551190 on v2.02 / 0x313204 on DLC2).
 inline const char* DlcLockItem(bool isDlc1, int owns8, bool isDlc2 = false, int owns9 = -1) {
@@ -85,6 +94,7 @@ struct Row {
     bool arenaOk = false;      // arena[] valid: warp there after the load
     bool arenaCat = false;     // #107705: arena[] from the catalogue (inside the trigger box; the same spot Training's arena table warps to), not a capture
     bool atFight = false;      // the mission already starts at the fight (one start point <= 30 m): no warp needed
+    bool noArena = false;      // no arena start, only the start point: arena_src "no arena start: <why>" (tools/rematch_catalog.py ROW_NO_ARENA); a capture still wins
     bool trFillTried = false;  // #65732: start point looked up in Nioh3Training's arena table once
     float arena[4] = {};
     uint32_t arenaBox = 0;
@@ -98,7 +108,9 @@ struct Row {
     uint32_t gateId = 0;
     char gateKind[8] = "";
     bool GateDoor() const { return gateId && strcmp(gateKind, "box") != 0; }
-    bool FightNowReady() const { return fightStart && (arenaOk || atFight || gateId); }
+    bool FightNowReady() const { return fightStart && (arenaOk || atFight || (gateId && !noArena)); }
+    static constexpr const char* kNoArena = "no arena start: ";
+    const char* NoArenaWhy() const { return noArena && !arenaOk ? arenaSrc + 16 : nullptr; }  // the reason after kNoArena, for the player
     bool Verified() const { return verifiedCat || verifiedRun; }
     // The mission script's running function calls Character::IsDeathGroupEnemy and never Mission::BossBattleMode.
     // Filled by tools/rematch_catalog.py from the script, not from a row list. The menu reads it before that script runs.
@@ -111,8 +123,10 @@ struct Row {
     uint32_t waveGroup[4] = {};
     int waveCount = 0;
     bool Waves() const { return strcmp(fightSignal, "waves") == 0; }
-    uint32_t summonChr = 0;  // field-only X row: enemy record +4 key, the Load::Character id (not the param char_id)
-    bool OpenWorld() const { return route == kX && summonChr && placement; }
+    // X rows with a way to the boss all the same: his own place, a named arena (reachAt = its mission), the Battlefield of Carnage (reachAt = the floor)
+    Reach reach = kNoReach;
+    uint16_t reachAt = 0;
+    uint32_t summonChr = 0;  // his character: enemy record +4 key, the Load::Character id (not the param char_id)
 };
 
 // human #107514: 'Train in this arena' = the row's arena with no waves and no boss; Training's summons as usual. Decided from the row's
@@ -137,6 +151,25 @@ inline int ArenaTrainRouteFor(const Row& r, bool scriptGate) {
     if (r.route == kX || !r.missionId || !r.FightNowReady()) return kAtNone;
     if (!(scriptGate || (!r.atFight && r.GateDoor()))) return kAtNone;
     return r.arenaCat && !GateBox(r) ? kAtNative : kAtNone;
+}
+// ---- Picture Scrolls: from the record's place to the spot inside the arena
+struct WaveNudge { float dx, dz, dy; };
+inline constexpr int kWaveNudges = 13;
+inline WaveNudge WaveNudgeAt(int step) {
+    static const WaveNudge k[kWaveNudges] = {
+        {0.f, 0.f, 0.f},
+        {600.f, 0.f, 100.f}, {-600.f, 0.f, 100.f}, {0.f, 600.f, 100.f}, {0.f, -600.f, 100.f},
+        {1500.f, 0.f, 100.f}, {-1500.f, 0.f, 100.f}, {0.f, 1500.f, 100.f}, {0.f, -1500.f, 100.f},
+        // E07 woke only at z-1200 (pc2 #77817), between the 600 and 1500 steps; main PC + pc2 walked past it.
+        {0.f, -1200.f, 100.f}, {0.f, 1200.f, 100.f}, {1200.f, 0.f, 100.f}, {-1200.f, 0.f, 100.f},
+    };
+    if (step < 0 || step >= kWaveNudges) return {0.f, 0.f, 0.f};
+    return k[step];
+}
+// #78985: the offset that woke each record in the test runs, so the first warp under the loading screen lands on it. The numbers live in
+// the catalogue column wake_step (tools/rematch_catalog.py WAKE_STEP; sources pc2 #78351 E00-E09, Ally #78283 E10-E19, E07 Ally #78389).
+inline int WaveWakeStep(const Row& r) {
+    return r.route == kE && r.wakeStep > 0 && r.wakeStep < kWaveNudges ? r.wakeStep : 0;
 }
 inline void Ascii(char* dst, size_t n, const std::string& src) {
     size_t k = 0;
@@ -190,7 +223,7 @@ inline int ParseCatalogue(const std::string& text, std::vector<Row>& rows, size_
               cWyaw = ci("warp_yaw"), cAx = ci("arena_x"), cAy = ci("arena_y"), cAz = ci("arena_z"), cAyaw = ci("arena_yaw"),
               cAbox = ci("arena_box"), cAsrc = ci("arena_src"), cAconf = ci("arena_conf"), cAgeo = ci("arena_boxgeo"), cGid = ci("gate_id"), cGk = ci("gate_kind"), cBp = ci("boss_pos"), cRb = ci("region_byte"),
               cLesson = ci("lesson"), cStory = ci("story_mission"), cWake = ci("wake_step"), cWarn = ci("warning"), cMcls = ci("mission_class"), cConf = ci("confirmed"),
-              cSum = ci("summon_chr"),
+              cSum = ci("summon_chr"), cReach = ci("reach"),
               cSig = ci("fight_signal"), cWave = ci("wave_groups");
     if (cId < 0 || cName < 0 || cRoute < 0) return -1;
     for (size_t li = 1; li < ls.size() && rows.size() < cap; ++li) {
@@ -245,6 +278,7 @@ inline int ParseCatalogue(const std::string& text, std::vector<Row>& rows, size_
             Ascii(r.arenaConf, sizeof(r.arenaConf), col(cAconf));
             Ascii(r.arenaSrc, sizeof(r.arenaSrc), col(cAsrc));
             r.atFight = col(cAsrc).rfind("mission start", 0) == 0;
+            r.noArena = col(cAsrc).rfind(Row::kNoArena, 0) == 0;
             if (!col(cAx).empty() && !col(cAy).empty() && !col(cAz).empty()) {
                 const int ac[4] = {cAx, cAy, cAz, cAyaw};
                 for (int k = 0; k < 4; ++k) r.arena[k] = (float)atof(col(ac[k]).c_str());
@@ -273,14 +307,12 @@ inline int ParseCatalogue(const std::string& text, std::vector<Row>& rows, size_
             for (int k = 0; k < 4; ++k) r.warp[k] = (float)atof(col(wc[k]).c_str());
         }
         if (r.route == kX) {
-            // Open-world list is parked (human #92460): summon_chr is not read, so OpenWorld() stays false and kX rows keep the
-            // normal path. Re-enable this line when the human resumes open-world work.
-            (void)cSum;  // r.summonChr = (uint32_t)strtoul(col(cSum).c_str(), nullptr, 0);
-            if (r.OpenWorld()) {
-                const int wc[4] = {cWx, cWy, cWz, cWyaw};
-                for (int k = 0; k < 4; ++k) r.warp[k] = (float)atof(col(wc[k]).c_str());
-                Ascii(r.fightKind, sizeof(r.fightKind), col(cFk));
-            }
+            r.summonChr = (uint32_t)strtoul(col(cSum).c_str(), nullptr, 0);
+            const std::string way = col(cReach);
+            const size_t sp = way.find(' ');
+            r.reachAt = sp == std::string::npos ? (uint16_t)0 : (uint16_t)strtoul(way.c_str() + sp, nullptr, 0);
+            const std::string how = way.substr(0, sp);
+            r.reach = !r.summonChr ? kNoReach : how == "field" ? kReachField : !r.reachAt ? kNoReach : how == "arena" ? kReachArena : how == "carnage" ? kReachCarnage : kNoReach;
         }
         if (r.route == kE && (r.emakiIndex < 0 || r.emakiIndex > 255)) continue;
         rows.push_back(r);
@@ -335,7 +367,7 @@ inline int ApplyTrainingArena(uint32_t mission, const float pos[4], const char* 
     int n = 0;
     if (!mission) return 0;
     for (auto& r : rows) {
-        if (r.missionId != mission || !r.fightStart || r.arenaOk || r.atFight) continue;
+        if (r.missionId != mission || !r.fightStart || r.arenaOk || r.atFight || r.noArena) continue;
         for (int k = 0; k < 4; ++k) r.arena[k] = pos[k];
         r.arenaOk = true;
         snprintf(r.arenaConf, sizeof(r.arenaConf), "training");
@@ -500,8 +532,7 @@ inline int KeepVisibleSel(const int* items, int n, int sel, int anchorItem) {
             if (items[i] >= 0 && items[i] < 0x10000) return i;
         return 0;
     }
-    if (sel < -2) return -2;
-    if (sel < 0) return sel;
+    if (sel < 0) return 0;
     if (sel >= n) return n - 1;
     return sel;
 }

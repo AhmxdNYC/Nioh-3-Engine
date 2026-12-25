@@ -2,7 +2,7 @@
 // training_pages.cpp after tr_sub_pages.h (EnterPage, g_msg, the colours); Training's side: TrPagesDojoGet / TrPagesDojoSet (dojo_game.h).
 #pragma once
 #include "../dojo/dojo_calc.h"
-constexpr int uDojo = 964;  // 963 is Soul Cores' page
+constexpr int uDojo = 964;
 constexpr int kItDojoOpen = 0xF2000, kItDojo = 0xF2001;  // kItDojo + DJ_ON .. DJ_NODIE, + DJ_N = refill
 bool IsDojoRow(int item) { return item >= kItDojo && item <= kItDojo + DJ_N; }
 template <class Add> void DojoAddPage(Add&& add) { for (int i = 0; i <= DJ_N; ++i) add(kItDojo + i); }

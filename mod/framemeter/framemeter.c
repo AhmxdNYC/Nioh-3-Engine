@@ -21,6 +21,7 @@
 #include "../shared/hookchain.h"
 #define N3_LOG_NAME "Nioh3FrameMeter"  // its own log, not the shared Nioh3Training.log name (2.0.28)
 #include "../common/mod_base.h"
+#include "../common/addr_ahead.h"
 #include "../common/game_read.h"
 #include "../common/game_readers.h"
 #include "../shared/pattern_skip.h"
@@ -183,7 +184,7 @@ static int FmSetOn(int want) {  // Nioh3FrameMeter_SetOn / Nioh3Mod_SetEnabled: 
 }
 
 // ---- feeds and ticks ----
-static void FmFeedCb(void* ctx, double gdt) { (void)ctx; FmFeed(gdt); }
+static void FmFeedCb(void* ctx, double gdt) { (void)ctx; if (!GrAheadBusy()) FmFeed(gdt); }
 static void FmTick(void* ctx) {  // Core tick: 20 Hz part of the old PstTick (negative Ki meter) + the settings poll
     (void)ctx;
     static DWORD t; const DWORD now = GetTickCount();
@@ -208,6 +209,7 @@ __declspec(dllexport) void Nioh3Mod_SetEnabled(int on) {
 __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
     N3_START_LOG(Log, api);
     N3Abort_Install(api, "FrameMeter", Log);
+    GrAheadStart("FrameMeter");  // no game code search on a game thread later
     g_core = api;
     const int bound = lg_bind(api, "FrameMeter");
     FmIniPath(g_fm_ini);
@@ -221,7 +223,7 @@ __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
     Log("FRAME METER: settings %s; frames %s, combat %s, bosses %s, Core tick %s", g_fm_ini, g_fr ? "bound" : "MISSING (needs the Frames tool)", g_cb ? "bound" : "absent", g_fm_bs ? "bound" : "absent",
         NIOH3_CORE_HAS_V4(api) ? "v4" : "MISSING (needs Core v4)");
     if (g_fr && g_fr->feed_add) g_fr->feed_add(20, FmFeedCb, 0, lg_flag(), "FrameMeter");
-    if (NIOH3_CORE_HAS_V4(api) && api->tick_add) api->tick_add(100, FmTick, 0, lg_flag(), "FrameMeter");
+    if (NIOH3_CORE_HAS_V4(api) && api->tick_add) GrTickAdd(api->tick_add, 100, FmTick, 0, lg_flag(), "FrameMeter");
     if (g_cb && g_cb->hp_add && g_cfg_ifp) { g_cb->hp_add(N3CB_OBSERVE, 900, FmHpObs, 0, lg_flag(), "FrameMeter"); if (g_cb->hooks_want) g_cb->hooks_want(N3CB_CAP_HP, "Frame Meter IFrameProbe (debug)"); }
     if (bound && !lg_on()) {  // loaded dormant ([Mods] FrameMeter=0): idle until the Mods page turns it on
         FmSetOn(0);

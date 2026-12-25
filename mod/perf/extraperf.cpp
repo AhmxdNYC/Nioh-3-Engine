@@ -90,13 +90,13 @@ const int kPresetLv[kNumPresets][kNumOpts] = {
     // terrain / shadow distance. No XHALF (strobe risk, #216) and no XRES. notes\extreme-hq.md.
     {2, 0, 3, 0, 1, 0, 0, 0, 0, 0, 1, 1},
     // #150301 / #897 Preset 6: Handheld Performance (Ally 1080p no-FG: 55.1 stand / 49.9 walk, +28-35%): Extreme levels +
-    // half-size SSR (XSSR 1) + XRES 3 (0.7x) + VRS 70 (lights/glow/characters sharp) + SkipRenewFilter.
+    // half-size SSR (XSSR 1) + XRES 3 (0.7x) + VRS 70 (lights/glow/characters sharp).
     {3, 2, 4, 3, 2, 3, 3, 3, 1, 0, 0, 1},
     // #897 Preset 7: Handheld Balanced (Ally 1080p no-FG: 47.2 stand / 40.8 walk, +10%, sharp native-res): Optimized levels +
-    // half-size SSR (XSSR 1) + VRS 70 + SkipRenewFilter, NO XRES. XSSR 1 separates it from Preset 2 in MatchPreset.
+    // half-size SSR (XSSR 1) + VRS 70, NO XRES. XSSR 1 separates it from Preset 2 in MatchPreset.
     {3, 2, 3, 3, 2, 2, 0, 0, 1, 0, 0, 1},
     // #897 Preset 8: Handheld 60 (Ally 1080p no-FG: 59.6 stand / 54.7 walk, +39-47%): Handheld Performance + XRES 4 (0.6x) +
-    // RenderDistance 0.70 + VRS 70 + SkipRenewFilter. XRES 4 separates it from Preset 6 in MatchPreset.
+    // RenderDistance 0.70 + VRS 70. XRES 4 separates it from Preset 6 in MatchPreset.
     {3, 2, 4, 3, 2, 3, 3, 3, 1, 0, 0, 1},
 };
 // #67206 XRES level per preset (not a menu row; [ExtraPerf] XRES in the ini, a preset wins)
@@ -143,7 +143,6 @@ const float kFogScaleMul[3] = {1.0f, 0.75f, 0.5f};  // #67772 XFOGS
 const float kSharpVal[kSharpLevels] = {0.0f, 0.0f, 0.25f, 0.5f, 0.75f, 1.0f};
 const char* const kSharpName[kSharpLevels] = {"game", "0.00", "0.25", "0.50", "0.75", "1.00 (game max)"};
 volatile LONG g_sharp = 0;
-volatile LONG g_skipRenewFilter = 0;
 // #67772 XSSR half-size flag: RLR parameter object via the engine's own lookup (RCO thread only)
 using SsrLookupFn = void* (*)(void* table, uint32_t key);
 void* const* g_ssrGlobal = nullptr;
@@ -166,7 +165,7 @@ struct Field {
     uint64_t writes = 0, refills = 0;
 };
 enum FieldId { fCloudMax, fCloudMin, fFogX, fFogZ, fFogScatter, fEraseEnd, fEraseStart, fShadowTaps, fTessDist, fTessRate,
-               fAoRays, fAoSteps, fAoContrast, fSsrSteps, fSharp, fRnNoise, fRnHighPass,
+               fAoRays, fAoSteps, fAoContrast, fSsrSteps, fSharp,
                fFxColR, fFxColG, fFxColB, fFxColA, fRadialBlur, kNumFields };
 Field g_f[kNumFields] = {{0x410, "VolumetricCloudMaxRaySampleNum", false}, {0x40C, "VolumetricCloudMinRaySampleNum", false},
                          {0x13DC, "VolumetricFogResolutionX", false}, {0x13E0, "VolumetricFogResolutionZ", false},
@@ -174,8 +173,7 @@ Field g_f[kNumFields] = {{0x410, "VolumetricCloudMaxRaySampleNum", false}, {0x40
                          {0xAF8, "ShadowEraseFarStart", true}, {0xB44, "ShadowSampleNum", false},
                          {0x1970, "TerrainTessellationMaxDistance", true}, {0x1978, "TerrainTessellationDistanceAdaptRate", true},
                          {0x12F4, "SSAORayNum", false}, {0x12F8, "SSAOStepNum", false}, {0x12D8, "SSAOContrast", true},
-                         {0x107C, "RLRRaySteps", false}, {0x1F58, "FsrSharpness", true},
-                         {0x1838, "RenewFilterNoiseStrength", true}, {0x1844, "RenewFilterHighPassStrength", true},
+                         {0x107C, "RLRMaxRaySamples", false}, {0x1F58, "FsrSharpness", true},
                          // ParticleVisibility: EffectColorScaler float4 (scene parameter registered at S+0x19AC on 3.00.01 and
                          // 3.00.02; engine default 1,1,1,1; blended per component like every other float field)
                          {0x19AC, "EffectColorScaler.r", true}, {0x19B0, "EffectColorScaler.g", true},
@@ -310,11 +308,9 @@ void Configure(const StartInfo& si) {
     }
     int res = (int)GetPrivateProfileIntW(L"ExtraPerf", L"XRES", 0, ini);
     g_res = res < 0 || res >= kResLevels ? 0 : res;
-    g_skipRenewFilter = GetPrivateProfileIntW(L"ExtraPerf", L"SkipRenewFilter", 0, ini) != 0 ? 1 : 0;
     if (preset > 0 && preset < kNumPresets) {  // a preset in the ini wins over the per-option keys
         for (int o = 0; o < kNumOpts; ++o) g_level[o] = kPresetLv[preset][o];
         g_res = kPresetRes[preset];
-        if (PresetWantsRenewFilter(preset)) g_skipRenewFilter = 1;
     }
     // #67772 XSHARP is not a preset field either (so Preset = 4 + XSHARP = n is the 'Extreme + sharpen' arm)
     const int sh = (int)GetPrivateProfileIntW(L"ExtraPerf", L"XSHARP", 0, ini);
@@ -360,10 +356,9 @@ bool RdChars() { return g_rdChars; }
 void SetRcoInstalled() {
     g_rco = true;
     XLOG("EXTRA: render-config options installed (XCLD %d, XFOG %d, XSHD %d, XSHF %d, XTER %d, XAO %d, XFOGS %d, XSSR %d, "
-         "XSHARP %d = %s, SkipRenewFilter %d)",
+         "XSHARP %d = %s)",
          (int)g_level[kClouds], (int)g_level[kFog], (int)g_level[kShadowDist], (int)g_level[kShadowFilter], (int)g_level[kTerrain],
-         (int)g_level[kAO], (int)g_level[kFogScale], (int)g_level[kSsr], (int)g_sharp, kSharpName[g_sharp],
-         (int)g_skipRenewFilter);
+         (int)g_level[kAO], (int)g_level[kFogScale], (int)g_level[kSsr], (int)g_sharp, kSharpName[g_sharp]);
 }
 void SetGiInstalled(uintptr_t orig) {
     ep_giOrig = orig;
@@ -541,7 +536,6 @@ const char* PresetName(int p) { return p >= 0 && p < kNumPresets ? kPresetName[p
 void ApplyPreset(int p) {
     if (p < 0 || p >= kNumPresets) return;
     for (int o = 0; o < kNumOpts; ++o) InterlockedExchange(&g_level[o], kPresetLv[p][o]);
-    InterlockedExchange(&g_skipRenewFilter, PresetWantsRenewFilter(p) ? 1 : 0);
     const int prd = PresetRdPct(p);
     if (prd > 0) {
         if (!g_rdFromPreset) g_rdBeforePreset = (int)g_rdPct;
@@ -666,8 +660,6 @@ void ApplyS(uint8_t* S) {
     // the game's value as the base and Off() gives it back)
     if (const int sh = g_sharp) PutConst(S, g_f[fSharp], Bits(kSharpVal[sh]));
     else Off(S, g_f[fSharp]);
-    // SkipRenewFilter: cleanly zero NoiseStrength (S+0x1838) and HighPassStrength (S+0x1844) so PostEffectApply sets
-    // EnableRenewFilter = false and skips both full-res fight passes (~0.50 ms on handhelds) with intact RT routing.
     // ParticleVisibility: EffectColorScaler r, g, b, a x pct (each from the engine's own value, never compounding)
     if (const int pv = (int)g_pvisPct; pv < 100) {
         for (int i = fFxColR; i <= fFxColA; ++i) PutMulFloat(S, g_f[i], (float)pv / 100.0f);
@@ -676,20 +668,6 @@ void ApplyS(uint8_t* S) {
         for (int i = fFxColR; i <= fFxColA; ++i) Off(S, g_f[i]);
         Off(S, g_f[fRadialBlur]);
     }
-    if (g_skipRenewFilter) {
-        PutConst(S, g_f[fRnNoise], 0);
-        PutConst(S, g_f[fRnHighPass], 0);
-    } else {
-        Off(S, g_f[fRnNoise]);
-        Off(S, g_f[fRnHighPass]);
-    }
-}
-
-int SkipRenewFilterLevel() { return (int)g_skipRenewFilter; }
-void SetSkipRenewFilterLevel(int l) {
-    l = l ? 1 : 0;
-    const LONG old = InterlockedExchange(&g_skipRenewFilter, l);
-    if (old != l) XLOG("EXTRA: SkipRenewFilter -> %d", l);
 }
 
 void StatusLine(char* buf, unsigned n) {

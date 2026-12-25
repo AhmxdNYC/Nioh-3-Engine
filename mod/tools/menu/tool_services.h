@@ -2,6 +2,7 @@
 // these tables. Published from Nioh3Mod_Init (menu_main.cpp); tools load before the mods, so every mod finds them in its own Init.
 // Included at the end of menu.cpp (after the functions it points at).
 #pragma once
+#include <intrin.h>
 #include "../../shared/abi/n3svc.h"
 #include "../../shared/abi/overlay_abi.h"
 #include "../../shared/abi/menustate_abi.h"
@@ -11,6 +12,7 @@
 namespace toolsvc {
 // The drawing (menu::g_overlay, menu.h); without it a call is a no-op.
 inline int LayerSet(int id, int x, int y, int w, int h, int rw, int rh, const void* px, int stride, float a) {
+    ovrule::LayerFrom(id, _ReturnAddress());
     const auto* o = menu::g_overlay;
     return o ? o->layer_set(id, x, y, w, h, rw, rh, px, stride, a) : 0;
 }
@@ -18,7 +20,7 @@ inline void LayerHide(int id) { if (const auto* o = menu::g_overlay) o->layer_hi
 inline int LayerLive(void) { const auto* o = menu::g_overlay; return o ? o->layer_live() : 0; }
 inline int Fade(int on, int ms) { const auto* o = menu::g_overlay; return o ? o->fade(on, ms) : 0; }
 inline int FadeAlpha(void) { const auto* o = menu::g_overlay; return o ? o->fade_alpha() : -1; }
-inline int Card(const N3RushHud* hud) { const auto* o = menu::g_overlay; return o ? o->card(hud) : 0; }
+inline int Card(const N3RushHud* hud) { ovrule::LayerFrom(N3OV_LAYER_RUSH, _ReturnAddress()); const auto* o = menu::g_overlay; return o ? o->card(hud) : 0; }
 inline int Toast(const char* text, uint32_t color, int ms) {
     menu::SetCoverNoticeEx(text, color, ms < 500 ? 500 : ms > 15000 ? 15000 : ms);
     return menu::Enabled() ? 1 : 0;
@@ -26,6 +28,7 @@ inline int Toast(const char* text, uint32_t color, int ms) {
 inline int NoticeShow(const char* const* lines, int n, float seconds) { const auto* o = menu::g_overlay; return o ? o->notice_show(lines, n, seconds) : 0; }
 inline int NoticeDone(void) { const auto* o = menu::g_overlay; return o ? o->notice_done() : 0; }
 inline int EfStatus(const N3EfStatus* st) { const auto* o = menu::g_overlay; return o ? o->ef_status(st) : 0; }
+inline int PanelAt(int i, int r[6]) { if (i == N3OV_PANEL_MENU) return menu::PanelRect(r); const auto* o = menu::g_overlay; return o && o->panel_at ? o->panel_at(i, r) : -1; }
 inline int TipAllowed(void) { return menu::CoverTipAllowed() ? 1 : 0; }
 inline const N3OverlayApi kOverlay = {
     N3_SVC_HDR(N3OverlayApi, N3_OVERLAY_VERSION),
@@ -45,6 +48,7 @@ inline const N3OverlayApi kOverlay = {
     NoticeDone,
     TipAllowed,
     EfStatus,
+    PanelAt,
 };
 inline const N3MenuStateApi kMenuState = {
     N3_SVC_HDR(N3MenuStateApi, N3_MENUSTATE_VERSION),
@@ -69,6 +73,8 @@ inline const N3MenuStateApi kMenuState = {
     menuinput::AnyDown,
     menuinput::InputTail,
     MaskButtonsAs,
+    menu::OpenPage,
+    menu::ButtonStyle,
 };
 
 // Both services to Core v4, or none: Core takes nothing back (a table is valid for the session), so both names are looked up first.

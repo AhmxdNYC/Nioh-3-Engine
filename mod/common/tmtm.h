@@ -4,6 +4,7 @@
 // player's action id. common/ (was style_meter/style_tmtm.h): shared by the Style Meter and the crouch cancel trainer, so editing a
 // Style Meter file rebuilds only the Style Meter (rule 12).
 //
+// Since game 3.00.02 the throw is 0x28B4, not 0x28FD (seal_acts.h): both are built in, an ini list adds to them.
 // From the 2026-11-26 log (768 cases): a real summon is 0x28FD -> 0x28FB (83 ms) -> 0x28AF -> form; a cancel is 0x28FD for 1 frame
 // (17 ms) followed by something else, mostly the crouch family 0x830 / 0x82A / 0x831 / 0x832 / 0x833 (crouch on RS -> 0x830 -> 0x6EF).
 // Rule (human 2026-11-26: "TMTM cancels and crouch cancels are the same thing, a crouch input is always needed"; card: "Crouch cancels"):
@@ -14,11 +15,12 @@
 #define STYLE_TMTM_H
 #include <stdint.h>
 #include <stdlib.h>
+#include "seal_acts.h"
 
 #define SM_TMTM_IDS 8
 #define SM_TMTM_MAX_MS 60     // [StyleMeter] TmtmMaxMs: a throw cut off within this many game ms (3 frames at 60 fps; seen: 17 ms)
 typedef struct {
-    uint32_t thr[SM_TMTM_IDS]; int nThr;     // TmtmThrowIds    (default 0x28FD)
+    uint32_t thr[SM_TMTM_IDS]; int nThr;     // TmtmThrowIds    (0x28FD, 0x28B4, plus the ini list)
     uint32_t cont[SM_TMTM_IDS]; int nCont;   // TmtmContinueIds (default 0x28FB, 0x28AF)
     uint32_t crouch[SM_TMTM_IDS]; int nCrouch; // CrouchIds     (default 0x830, 0x831, 0x832, 0x833, 0x82A)
     int maxMs, needAttack;                   // TmtmMaxMs (60), TmtmNeedAttack (0)
@@ -39,8 +41,12 @@ static inline int SmTmtmParse(const char* s, uint32_t* out) {
     }
     return n;
 }
+// The ini's throw ids are added: one written before 3.00.02 names only the old id.
+static inline void SmTmtmAddThrows(SmTmtmCfg* c, const uint32_t* ids, int k) {
+    for (int i = 0; i < k && c->nThr < SM_TMTM_IDS; ++i) if (!SmTmtmIn(c->thr, c->nThr, ids[i])) c->thr[c->nThr++] = ids[i];
+}
 static inline void SmTmtmCfgDefaults(SmTmtmCfg* c) {
-    c->nThr = SmTmtmParse("0x28FD", c->thr); c->nCont = SmTmtmParse("0x28FB,0x28AF", c->cont);
+    c->nThr = SmTmtmParse(N3_SEAL_THROWS, c->thr); c->nCont = SmTmtmParse("0x28FB,0x28AF", c->cont);
     c->nCrouch = SmTmtmParse("0x830,0x831,0x832,0x833,0x82A", c->crouch); c->maxMs = SM_TMTM_MAX_MS; c->needAttack = 0;
 }
 #ifdef _WINDOWS_
@@ -49,7 +55,7 @@ static inline void SmTmtmCfgDefaults(SmTmtmCfg* c) {
 static inline void SmTmtmCfgLoad(SmTmtmCfg* c, const char* ini) {
     char tb[160] = {0}; uint32_t ids[SM_TMTM_IDS]; int k;
     SmTmtmCfgDefaults(c);
-    GetPrivateProfileStringA("StyleMeter", "TmtmThrowIds", "", tb, sizeof tb, ini); if ((k = SmTmtmParse(tb, ids)) > 0) { c->nThr = k; for (int i = 0; i < k; ++i) c->thr[i] = ids[i]; }
+    GetPrivateProfileStringA("StyleMeter", "TmtmThrowIds", "", tb, sizeof tb, ini); SmTmtmAddThrows(c, ids, SmTmtmParse(tb, ids));
     GetPrivateProfileStringA("StyleMeter", "TmtmContinueIds", "", tb, sizeof tb, ini); if ((k = SmTmtmParse(tb, ids)) > 0) { c->nCont = k; for (int i = 0; i < k; ++i) c->cont[i] = ids[i]; }
     GetPrivateProfileStringA("StyleMeter", "CrouchIds", "", tb, sizeof tb, ini); if ((k = SmTmtmParse(tb, ids)) > 0) { c->nCrouch = k; for (int i = 0; i < k; ++i) c->crouch[i] = ids[i]; }
     c->maxMs = (int)GetPrivateProfileIntA("StyleMeter", "TmtmMaxMs", SM_TMTM_MAX_MS, ini); if (c->maxMs < 17) c->maxMs = 17; if (c->maxMs > 500) c->maxMs = 500;

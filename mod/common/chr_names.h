@@ -51,6 +51,18 @@ static inline int ScnFindChr(ScnRead rd, void* c, uint64_t gd, uint32_t spawn) {
     }
     return -1;
 }
+// The table has no fixed place in this code: a known id finds it. These three are story bosses of the base game (Yamagata Masakage, Takeda
+// Shingen, Hino-enma): Training's arena table summons them by these ids on 2.02, 3.00.01 and 3.00.02. The next one is only tried when one fails.
+static const uint32_t kScnKnown[] = {307259u, 42450u, 83953u};
+static inline int ScnFindTable(ScnRead rd, void* c, uint64_t gd, ScnTable* t, uint32_t* stride) {  // GameData offset of the table, -1 = not found
+    for (unsigned k = 0; k < sizeof kScnKnown / sizeof kScnKnown[0]; ++k) {
+        const int off = ScnFindChr(rd, c, gd, kScnKnown[k]);
+        if (off < 0 || !ScnTableAt(rd, c, gd, (uint32_t)off, t)) continue;
+        *stride = ScnNameInChrStride(rd, c, t, kScnKnown[k], SCN_CHR_STRIDE) ? SCN_CHR_STRIDE : SCN_CHR_STRIDE_V202;
+        return off;
+    }
+    return -1;
+}
 // game text (UTF-16) -> plain ASCII for the overlay's stroke font: drops ^XX~TAG~ colour / ruby markup, folds Latin accents (o-macron -> o).
 // 0 = nothing printable or a letter the font cannot show (e.g. Japanese): the caller keeps 'Core <id>'.
 static inline int ScnAscii(const uint16_t* w, int maxw, char* out, int n) {

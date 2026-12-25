@@ -4,10 +4,10 @@
 // Included once from training.c after training_field.h (Nioh3Training_Version / _SessionMode / _SessionActive / _SlotCount /
 // _SlotChr / _BossVitalsGet are all defined above it).
 #include "../shared/report_ctx.h"
-#include "training_svc.h"  // the "training" service (Boss Rematch's fight log)
+#include "../common/session_hold.h"
 #include "match_fight_ctx_game.h"  // G-br (audit #12): boss fight events from Core ctx into the Fights recorder (every frame)
 // 2.0.28 layers audit: session.mode / training.active / training.beat (shared/session_ctx.h) for the mod menu's open page, the
-// hitch log, Boss Rush's Practice check. From the pump (training_pump.h), every N3SESS_REFRESH_MS, beat last.
+// hitch log, Boss Rush's Practice check; session.fight_held = a session or a summoned boss is live, for whoever cleans up stale fights. From the pump (training_pump.h), every N3SESS_REFRESH_MS, beat last.
 static void TrSessionCtxTick(void) {
     static ULONGLONG last;
     const ULONGLONG now = GetTickCount64();
@@ -15,10 +15,12 @@ static void TrSessionCtxTick(void) {
     last = now;
     const Nioh3CoreApi* c = N3ToolCore();
     if (!c) return;
-    TrSvcPublish(c);
     c->ctx_set(N3CTX_SESSION_MODE, Nioh3Training_SessionMode());
-    c->ctx_set(N3CTX_TR_ACTIVE, Nioh3Training_SessionActive());
+    const int active = Nioh3Training_SessionActive();
+    c->ctx_set(N3CTX_TR_ACTIVE, active);
+    c->ctx_set(N3CTX_FIGHT_HELD, active || TrRosterPending() ? (int64_t)now : 0);
     c->ctx_set(N3CTX_TR_BEAT, (int64_t)now);
+    N3SessionHold(c, "Training", active || TrRosterPending());  // the Trips tool's "session": nobody adds enemies to a practice
 }
 static void ReportCtxSlot(const Nioh3CoreApi* c, int s, const char* what, int64_t v) {
     char key[48];

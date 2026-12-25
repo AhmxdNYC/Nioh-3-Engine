@@ -9,10 +9,12 @@ enum Id { kVrr, kHitStop, kW3, kW3Mode, kR1, kL1, kF1, kWk, kLat,
           kRd,  // #67225 Render distance
           kPam,  // #151195 Particle amount: hidden, an alias of the Particles (XPRT) level since 2.0.12.
           kSharp,  // #67772 FSR sharpness (XSHARP)
-          kFps, kFrameTime, kSpeed, kPos, kScale, kFg, kFgState, kUpscaler, kOffX, kOffY, kPerfNote, kHint, kPage, kAutoCont,
-          kWorkerCap, kP12, kFreeze, kL1Wine, kFgWine, kFwp, kFgQueue, kSave, kClose, kVrs, kFrameWarp,
+          kFps, kFrameTime, kSpeed, kPos, kScale, kFg, kFgState, kUpscaler, kOffX, kOffY, kHint, kPage, kAutoCont,
+          kWorkerCap, kP12, kFreeze, kL1Wine, kFgWine, kFwp, kFgQueue, kSave, kVrs, kFrameWarp,
           kPvis,  // ParticleVisibility (QoL & Visuals): effect colour / opacity x pct, count unchanged
           kPsize,  // ParticleSize (QoL & Visuals): GPU particle quad size x pct (shader DLL kernel twins)
+          kFgMulti, kVsync, kFpsCap, kFpsNow, kLighter,  // the Optimize page: the game's own options, the live rate, looks
+          kExpNote, kExpOff,  // Advanced > Experimental: its line of warning, and the row that switches all of it off
           kCount };
 int TopTabCount();  // menu/actions.h: all top tabs, hidden ones too (Mod Menu page rows)
 #include "catalog.h"
@@ -119,23 +121,28 @@ const ItemDef kItems[] = {  // a row with only a tag: a section's (menu/sections
     {"", "", "", ""},
     {"Nudge counter right", "(offset X)", "Moves the counter away from its corner's left/right screen edge (pixels at 1080p).", "Overlay only. Applies now. A resets to 0."},
     {"Nudge counter down", "(offset Y)", "Moves the counter away from its corner's top/bottom edge (pixels at 1080p).", "Overlay only. Applies now. A resets to the corner default."},
-    {"Game's own performance display", "", "Nioh 3's built-in fps overlay is compiled out of the retail game: no setting exists to toggle.", "Nothing to switch. The counter above is the mod's own."},
     {"Mod menu reminder (top-right)", "(PauseHint)", "The small 'Mod menu: F10 / Start x3 / Esc x3' note. Always, only while a game menu is open, or off. [Menu] OverlayKey (F11) flips it anytime.", "Overlay only. Applies now. Save to ini keeps it."},
-    {"Optimizations page", "", "Page 1 keeps the picture the same. Page 2 can change how the game looks. Boss Matches, Training and Display Overlays are on the first screen. Left/Right or A switches.", "Menu only."},
+    {"Optimizations page", "", "Page 1 keeps the picture the same. Page 2 can change how the game looks. Bosses, Training and Display Overlays are on the first screen. Left/Right or A switches.", "Menu only."},
     {"", "", "", ""},  // kAutoCont: the Skip Load Prompt mod's row and texts (menu/sections.h)
     {"", "(WorkerCap)", "", ""},
     {"", "(P12)", "", ""},
-    {"Freeze game while menu is open", "(FreezeGame)", "Stops game time while a mod menu page is open, only in a living boss fight (Boss Match, Training or an open-world boss with a health bar). With no boss alive the game keeps running.", "Picture unchanged. Applies now. Needs Nioh3Training. Overlays keep drawing. Released on close, hide and unload."},
+    {"Freeze game while menu is open", "(FreezeGame)", "Stops game time while a mod menu page is open, only in a living boss fight (Boss Rush, Training or an open-world boss with a health bar). With no boss alive the game keeps running.", "Picture unchanged. Applies now. Needs Nioh3Training. Overlays keep drawing. Released on close, hide and unload."},
     {"", "(L1)", "", ""},
     {"", "(F1)", "", ""},
     {"", "(FWP)", "", ""},
     {"", "(FgQueue)", "", ""},
     {"Save to ini", "", "Saves mod choices to the settings files.", "Applies at the next launch."},
-    {"Close menu", "", "Also: B / Esc / the menu key / the open gesture.", ""},
     {"", "(VRS)", "", ""},
     {"", "(FrameWarp)", "", ""},
     {"", "(ParticleVisibility)", "", ""},
     {"", "(ParticleSize)", "", ""},
+    {"", "(FGx)", "", ""},
+    {"", "(VSync)", "", ""},
+    {"", "(FpsCap)", "", ""},
+    {"", "", "", ""},
+    {"", "(Lighter)", "", ""},
+    {"Off by default. Something is wrong? Turn these off first.", "", "", ""},
+    {"Turn all of these off", "", "Switches every experimental setting below off at once. They can cause problems, and may not work online: try this first when something is wrong.", "A: all off. Some settings need a restart to be gone completely. Saved when the menu closes."},
 };
 static_assert(sizeof(kItems) / sizeof(kItems[0]) == kCount, "every menu id needs a kItems row, in enum order");
 
@@ -146,10 +153,10 @@ struct OrderEnt {
 const OrderEnt kOrder[] = {
     {kPage, "Menu"},
     {kFps, "Display & overlay"}, {kFrameTime, nullptr}, {kSpeed, nullptr}, {kPos, nullptr}, {kOffX, nullptr}, {kOffY, nullptr},
-    {kScale, nullptr}, {kHint, nullptr}, {kPerfNote, nullptr},
-    {kFgState, "Frame generation"}, {kFg, nullptr}, {kUpscaler, nullptr},
+    {kScale, nullptr}, {kHint, nullptr},
+    {kFgState, "Frame generation"}, {kFg, nullptr}, {kFgMulti, nullptr}, {kUpscaler, nullptr}, {kVsync, nullptr}, {kFpsCap, nullptr}, {kFpsNow, nullptr},
     {kAutoCont, "Gameplay"}, {kPvis, nullptr}, {kPsize, nullptr},
-    {kVrs, "Extra performance (changes the look)"}, {kEpPre, nullptr}, {kEp0, nullptr}, {kEp1, nullptr}, {kEp2, nullptr}, {kEp3, nullptr},
+    {kVrs, "Extra performance (changes the look)"}, {kLighter, nullptr}, {kEpPre, nullptr}, {kEp0, nullptr}, {kEp1, nullptr}, {kEp2, nullptr}, {kEp3, nullptr},
     {kEp4, nullptr}, {kEp5, nullptr}, {kEp6, nullptr}, {kEp7, nullptr}, {kEp8, nullptr}, {kEp9, nullptr}, {kEp10, nullptr},  /* kEp9: retired XPOST, never visible */
     {kEp11, nullptr}, {kRd, nullptr}, {kPam, nullptr}, {kSharp, nullptr},
     {kVrr, "Performance fixes (safe)"}, {kHitStop, nullptr}, {kW3, nullptr}, {kW3Mode, nullptr}, {kR1, nullptr}, {kL1, nullptr}, {kF1, nullptr}, {kWk, nullptr},
@@ -163,7 +170,8 @@ const OrderEnt kOrder[] = {
     {kGR2a, "Experimental (GPU, Proton)"}, {kGR2b, nullptr}, {kGR1, nullptr},
     {kXTS, "Diagnostics / logging"}, {kXWS, nullptr},
     {kWorkerCap, "Next launch (saved to the ini)"}, {kP12, nullptr}, {kL1Wine, nullptr}, {kFgWine, nullptr}, {kFwp, nullptr}, {kFgQueue, nullptr},
-    {kSave, "Save & exit"}, {kClose, nullptr},
+    {kExpNote, nullptr}, {kExpOff, nullptr},
+    {kSave, "Save"},
 };
 constexpr int kOrderN = (int)(sizeof(kOrder) / sizeof(kOrder[0]));
 static_assert(kOrderN == (int)kCount, "every menu item must be in kOrder exactly once");
@@ -181,6 +189,7 @@ bool Visible(int id) {
     if (secs::PlaceOf(id)) return secs::AtPlace(id) != nullptr;
     switch (id) {
         case kPage: return !g_cfg.layout;  // the two-page switcher is the Layout=0 menu; grouped pages hide it
+        case kExpNote: case kExpOff: return !g_cfg.layout;  // the Advanced page of Layout=0
         case kPam: return false;  // merged into Particles (XPRT); the row stays for remote / ini compatibility
         case kAutoCont: return secs::MapId(kAutoCont, false) >= 0;  // the Skip Load Prompt mod's row; no mod = no row
         default: return true;
@@ -188,11 +197,11 @@ bool Visible(int id) {
 }
 
 // status rows: shown, never selected
-bool ReadOnly(int id) { const N3SectionRowV3* r = secs::AtPlace(id); return r && !seccalc::Selectable(r->v2); }
+bool ReadOnly(int id) { if (id == kExpNote) return true; const N3SectionRowV3* r = secs::AtPlace(id); return r && !seccalc::Selectable(r->v2); }
 
 // Page 2 is only the rows whose text says the picture can change. Everything else stays on page 1.
 bool LookChanging(int id) {
-    return id == kVrs || id == kEpPre || IsEp(id) || id == kRd || id == kPam || id == kPvis || id == kPsize || id == kSharp || id == kFg || id == kFgState || id == kUpscaler ||
+    return id == kVrs || id == kLighter || id == kEpPre || IsEp(id) || id == kRd || id == kPam || id == kPvis || id == kPsize || id == kSharp || id == kFg || id == kFgState || id == kUpscaler ||
            id == kXLPVR || id == kXSKYR || id == kXFOGT || id == kXCLDR || id == kGR2b || id == kGR1;
 }
 const char* FlatPageName() { return g_page ? "2/2 may change the look" : "1/2 same picture"; }
@@ -202,14 +211,14 @@ const char* FlatPageName() { return g_page ? "2/2 may change the look" : "1/2 sa
 // worker-wake diagnostics, and the loading-screen auto-click (#37423). Settings keeps only the performance fixes and their switches.
 bool OverlayRow(int id) {
     return id == kFps || id == kFrameTime || id == kSpeed || id == kPos || id == kOffX || id == kOffY || id == kScale ||
-           id == kHint || id == kPerfNote || id == kAutoCont || id == kFgState || id == kUpscaler || id == kXTS || id == kXWS;
+           id == kHint || id == kXTS || id == kXWS;
 }
 
 // 2.0.28 (layers audit): EngineFix's menu has no rows of another mod and calls no mod's exports. Boss Ki drain / Hold Ki break are
 // Training's own Boss page rows (page.Training), time of day / weather the Weather mod's manifest tab. Player Log is a hidden always-on
 // tool (no row, no tab; feat/tool-pages-f-helpers e2eba672b). Their old row ids stay reserved in menu_pages.h.
 
-// #38437 / human #43461: snapshot, then open the report folder and the website.
+// #38437: snapshot, then open the report folder and the website.
 char g_reportNote[300] = "A: save a snapshot, open its folder, and open the report website.";
 void DoReport() {
     if (!reports::Ready()) {
@@ -234,7 +243,7 @@ void DoReport() {
     MLOG("Report row: %s", g_reportNote);
 }
 
-// human #45507: 'Reverse Mods' row = 'Restore Vanilla Game.cmd' from inside the game. Renames the loader and the .asi files
+// 'Reverse Mods' row = 'Restore Vanilla Game.cmd' from inside the game. Renames the loader and the .asi files
 // to *.mod-off (saves and ini files stay), so the NEXT start is the normal game. Windows and Wine both allow renaming a
 // loaded module; this session keeps the mod until the game closes. Pressing it again while the mod is off puts it back.
 #include "../../../shared/n3modlist.h"
@@ -280,7 +289,7 @@ inline int Move(const std::wstring& dir, bool off) {
     return (int)done.size();
 }
 }  // namespace reversemods
-#include "modtabs.h"  // TASK #197309: needs reversemods::GameDir
+#include "modtabs.h"  // needs reversemods::GameDir
 #include "hotkeys.h"  // Active Hotkeys tab across built-in and installed mods
 static_assert(kModTabHostMax == kModTabMax, "menu_rematch_host.h: one provider host per manifest tab");
 // "page.<Mod>" of manifest tab tab (menu_rematch_host.h hosts it as kSlots + tab), or nullptr
@@ -342,34 +351,7 @@ int AssetLogSettingRow() {
     return -1;
 }
 bool IsControllerOnlyKey(const char* key) { return key && (strncmp(key, "ControllerDisplay", 17) == 0 || strcmp(key, "ButtonStyle") == 0); }
-// #109970: the loading fixes (catalog rows, next launch) also live on Settings > CPU in layout 0, where catalog pages are not reachable
-bool IsLoadFixKey(const char* key) {
-    return key && (strcmp(key, "PollFix") == 0 || strcmp(key, "RC") == 0 || strcmp(key, "Inflate") == 0 || strcmp(key, "FileLinger") == 0 || strcmp(key, "LW") == 0 ||
-                   strcmp(key, "MLM") == 0 || strcmp(key, "TSQ") == 0 || strcmp(key, "TSM") == 0 || strcmp(key, "UTM") == 0 ||
-                   strcmp(key, "WF") == 0 || strcmp(key, "J2") == 0 || strcmp(key, "SFA") == 0 || strcmp(key, "SFB") == 0 ||
-                   strcmp(key, "LRL") == 0 || strcmp(key, "OPF") == 0 || strcmp(key, "OBJN") == 0 || strcmp(key, "MeshletCap") == 0 || strcmp(key, "HybridPin") == 0);
-}
-bool IsGpuOptKey(const char* key) { return key && (strcmp(key, "DXB") == 0 || strcmp(key, "GpuUploadHeap") == 0); }
-// #121260: the held attack fix row also lives on Settings > Game in layout 0, where the General catalog page is not reachable
-bool IsGameFixKey(const char* section, const char* key) {
-    if (!section || !key) return false;
-    if (!strcmp(section, "Menu")) return !strcmp(key, "GameMenuRepeat") || !strcmp(key, "GameMenuRepeatSpeed");  // #137071
-    return strcmp(section, "General") == 0 && (!strcmp(key, "HoldKeyGap") || !strcmp(key, "AiStepReal") || !strcmp(key, "AiApproachReal") || !strcmp(key, "AiClock120") || !strcmp(key, "FullRate120"));  // #177741 Game toggles; #196781 AiApproachReal; GH #333 AiClock120 (was only on the General catalog page, unreachable in Layout 0)
-}
-// Settings sub-page of a performance row (layout 0): CPU / GPU / Game / Frame Gen; -1 = not a Settings row
-int SetGroup(int id) {
-    if (id == kF1 || id == kFgWine || id == kFgQueue || id == kFg || id == kFgState || id == kUpscaler) return pFrameGen;  // #38461: frame-gen rows live only in Settings > Frame Gen
-    if (id == kEpPre || id == kPvis || id == kPsize || id == kEp7) return -1;  // particle rows: QoL & Visuals > Particles only  // kPvis: QoL & Visuals only. #43269: preset is the first row of Optimizations, not a row inside GPU
-    if (id == kRd || id == kPam || id == kSharp) return pSGpu;  // #67225 / #67772: with the other look rows, not on the camera page
-    if (id == kVrr || id == kHitStop || id == kLat || id == kFrameWarp || id == kWorkerCap || id == kP12 || id == kFreeze) return pSGame;
-    if (id == kEp9 || OverlayRow(id) || id == kPage || id == kSave || id == kClose || id == kL1Wine || id == kFwp) return (id == kL1Wine || id == kFwp) ? pSCpu : -1;
-    const int sp = SettingsPage(id);
-    if (id == kGpu || sp == pGpu || sp == pProton || sp == pExtra) return pSGpu;
-    if (sp == pCpu || sp == pScheduling || sp == pSafe) return pSCpu;
-    return -1;
-}
-
-// human #150388 / TASK #150390: Patch notes tab. The player's own report references (Nioh3Reports\reports.log beside the mod) are read
+// Patch notes tab. The player's own report references (Nioh3Reports\reports.log beside the mod) are read
 // when the tab opens, so a release that answers one of them says "YOUR report".
 std::vector<std::string> g_patchOwn;
 constexpr size_t kPatchCols = 54;  // panel is 58 columns; "> " prefix + 2 spare
@@ -382,7 +364,7 @@ std::vector<patchnotes::Line> PatchLines() {
     if (v.size() > (size_t)kPatchLineMax) v.resize(kPatchLineMax);
     return v;
 }
-// human 2026-12-19 "the mods page is the source of the mods being on". A row writes [Mods] (the key Mod Forge writes) and tells Core, which
+// The Mods page decides which mods are on. A row writes [Mods] (the key Mod Forge writes) and tells Core, which
 // flips the mod's live flag at once. Whether that is enough is the mod's own word (LiveToggle=1 in its manifest); every other mod
 // starts and stops with the game (modstate_calc.h).
 bool LiveModRow(int i) { return modtabs::LiveToggle(i); }
@@ -393,7 +375,21 @@ void ModsRowToggle(int i, int dir) {
     CoreModsChanged();
     modtabs::ToggleNote(i, t);
 }
-// Boss Rematch hosts only its own pages (Boss Matches). 2.0.28 (user): Style Meter and Extra Weapons are never hosted; each mod's
+// Mod i of the Mods page: its switch. A card (n3manifest.h Card=) comes at its first mod as one switch for all, then theirs while it is on.
+bool IsCardRow(int id) { return id >= kModsCardFirst && id < kModsCardFirst + kModsOnMax; }
+template <class Add>
+void AddModRows(int i, Add&& add) {
+    const std::vector<int> card = modtabs::CardOf(i);
+    if (card.empty()) { add(kModsOnFirst + i); return; }
+    if (card[0] != i) return;
+    add(kModsCardFirst + i);
+    if (modtabs::CardOn(i)) for (int k : card) if (k < kModsOnMax) add(kModsOnFirst + k);
+}
+void ModsCardToggle(int i, int dir) {
+    modtabs::ToggleCard(i, dir);
+    CoreModsChanged();
+}
+// 2.0.28: Style Meter and Extra Weapons are never hosted; each mod's
 // settings are in its own manifest tab, listed exactly once whatever Training or Boss Rematch do (menu_tabbar_test).
 // Page Provider slots (page_route_calc.h): tab row id <-> slot. A slot's tab shows when its owner's provider is published and the
 // owner is on. One entry per mod.
@@ -403,11 +399,11 @@ int HostedSlot(int id) {
          : id == kFrameMeterTabRow ? pageroute::kSlotFrameMeter : id == kCamKiTabRow ? pageroute::kSlotCamKi
          : id == kColorFiltersTabRow ? pageroute::kSlotColorFilters : id == kCarnageRow ? pageroute::kSlotCarnage
          : id == kOutfitsTabRow ? pageroute::kSlotOutfits : id == kOutfitBodyTabRow ? pageroute::kSlotOutfitBody
-         : id == kSavesTabRow ? pageroute::kSlotSaves : -1;
+         : id == kSavesTabRow ? pageroute::kSlotSaves : id == kBossRunRow ? pageroute::kSlotBossRun : -1;
 }
 int HostedRowOfSlot(int slot) {
     static const int kRows[pageroute::kSlots] = {kRematchRow, kPracticeRow, kPlayerRow, kSoulCoresRow, kBossRushRow, kFrameMeterTabRow, kCamKiTabRow, kColorFiltersTabRow,
-                                                  kCarnageRow, kOutfitsTabRow, kOutfitBodyTabRow, kSavesTabRow};
+                                                  kCarnageRow, kOutfitsTabRow, kOutfitBodyTabRow, kSavesTabRow, kBossRunRow};
     return slot >= 0 && slot < pageroute::kSlots ? kRows[slot] : -1;
 }
 bool HostedModLoaded(int id) {
@@ -415,7 +411,11 @@ bool HostedModLoaded(int id) {
     if (slot >= 0) return SlotRoute(slot) != pageroute::kNone;
     return false;
 }
+#include "colorrow.h"  // colour rows: swatch and sliders in place
 #include "look/look_rows.h"  // the new menu look: Mods page groups, the look row
+bool IsHideOverlaysKey(const char* key) { return !strcmp(key, "HideOverlaysInGameMenus") || !strcmp(key, "HideOverlaysInModMenu"); }
+#include "mode_home.h"  // Bosses, Training: the front page
+#include "optimize_rows.h"  // Optimize, Advanced, QoL Settings: their rows
 int PageRowsBody(int* out, bool selectable) {
     int n = 0;
     // page sections (menu/sections.h): a row another mod owns now shows as that mod's row in the same spot, or not at all
@@ -438,17 +438,29 @@ int PageRowsBody(int* out, bool selectable) {
             return n;
         }
         for (int i = 0; i < modtabs::TabCount() && i < kModTabMax; ++i) if (ModTabOn(i)) add(kModTabFirst + i);
-        for (int i = 0; i < (int)modtabs::g_names.size() && i < kModsOnMax; ++i) add(kModsOnFirst + i);
+        for (int i = 0; i < (int)modtabs::g_names.size() && i < kModsOnMax; ++i) AddModRows(i, add);
         add(kBackRow);
         return n;
     }
     if (g_pages.page == pModPage) {
+        // the mod's own page (Page Provider): Best scores, Weapon slots. It comes after the first row (Turn on, Show on screen), before the
+        // settings one rarely changes. In a mode's tab it is what the mode is for, so it comes first
+        bool own = ModTabProvider(g_modTab) != nullptr;
+        const auto page = [&] { if (own) add(kModPageRow); own = false; };
+        const bool rare = own && !strcmp(ModTabProvider(g_modTab)->title, "Advanced");  // the rarely changed rows of the mod: last
+        if (modehome::GroupOfTab(g_modTab) >= 0) page();
         if (g_modTab >= 0 && g_modTab < modtabs::TabCount())
             for (int i = 0; i < (int)modtabs::g_tabs[g_modTab].m.rows.size() && i < kModItemMax; ++i) {
-                if (selectable && modtabs::IsAutoHeader(g_modTab, i)) continue;
+                if ((selectable && modtabs::IsAutoHeader(g_modTab, i)) || !colorrow::Listed(kModItemFirst + i)) continue;
                 add(kModItemFirst + i);
+                if (!i && !rare && modtabs::g_tabs[g_modTab].m.rows[0].type != n3m::kColor) page();  // never between a colour and its sliders
             }
-        if (ModTabProvider(g_modTab)) add(kModPageRow);  // the mod's own page (Page Provider): Best scores, Weapon slots
+        page();
+        add(kBackRow);
+        return n;
+    }
+    if (g_pages.page == pModeHome) {
+        modehome::AddRows(g_modeGroup, add);
         add(kBackRow);
         return n;
     }
@@ -475,12 +487,7 @@ int PageRowsBody(int* out, bool selectable) {
         return n;
     }
     if (g_pages.page == pQolGeneral) {  // QoL & Visuals -> QoL sub-tab (mirrors Mod Forge QoL & Visuals features)
-        for (int i = 0; i < kPlaceN; ++i)
-            if (!strcmp(catplace::kRows[i].section, "Menu") &&
-                (!strcmp(catplace::kRows[i].key, "GameMenuRepeat") || !strcmp(catplace::kRows[i].key, "GameMenuRepeatSpeed") ||
-                 !strcmp(catplace::kRows[i].key, "HideOverlaysInGameMenus")))
-                add(kSettingRow + i);
-        if (Visible(kAutoCont)) add(kAutoCont);
+        optpage::AddRows(pQolGeneral, add);
         add(kBackRow);
         return n;
     }
@@ -497,7 +504,7 @@ int PageRowsBody(int* out, bool selectable) {
         add(kShareDataRow);
         add(kUpdatePageRow);
         add(kReverseModsRow);
-        add(kCloseTopRow);
+        add(kBackRow);
         return n;
     }
     if (g_pages.page == pHotkeys) {  // Dedicated 'Hotkeys' tab: active keybinds grouped by mod
@@ -513,35 +520,17 @@ int PageRowsBody(int* out, bool selectable) {
         return n;
     }
     if (!g_cfg.layout) {
-        // #38437 first screen: Boss Matches, Practice, Display Overlays, Camera settings, Settings, Close.
+        // #38437 first screen: Boss Rush, Practice, Display Overlays, Camera settings, Settings, Close.
         const int pg = g_pages.page;
-        if (pg == pSettings) {  // #43269: preset first, then the CPU / GPU / Game / Frame Gen groups
-            if (Visible(kEpPre)) add(kEpPre);
-            for (int p : {pSCpu, pSGpu, pSGame, pFrameGen}) add(kPageRow + p);
+        if (pg == pSettings || pg == pAdvanced) {
+            const auto row = [&](int id) {
+                if (id >= 0 && (id >= kCount || (Visible(id) && (!selectable || !ReadOnly(id))))) add(id);
+            };
+            optpage::AddRows(pg, row);
+            if (pg == pSettings) add(kPageRow + pAdvanced);
+            else for (int s : {secs::kSlotStreaming, secs::kSlotDiagnostics, secs::kSlotFpsShaders, secs::kSlotFramePacing, secs::kSlotEngineFix})
+                secs::AddRows(s, add, selectable);  // rows without a place here, each under its mod's name; none while a DLL is off
             add(kSave);
-            add(kBackRow);
-            return n;
-        }
-        if (pg == pSCpu || pg == pSGpu || pg == pSGame || pg == pFrameGen) {
-            for (const auto& row : kOrder)
-                if (SetGroup(row.id) == pg && Visible(row.id) && (!selectable || !ReadOnly(row.id))) {
-                    add(row.id);
-                    // #79450 no values page: the switch alone, On = All + 2x2 with characters and skinned models sharp
-                }
-            if (pg == pSCpu)
-                for (int i = 0; i < kPlaceN; ++i)
-                    if (!strcmp(catplace::kRows[i].section, "Patches") && IsLoadFixKey(catplace::kRows[i].key)) add(kSettingRow + i);
-            if (pg == pSGpu)
-                for (int i = 0; i < kPlaceN; ++i)
-                    if (!strcmp(catplace::kRows[i].section, "Patches") && IsGpuOptKey(catplace::kRows[i].key)) add(kSettingRow + i);
-            if (pg == pSGame)
-                for (int i = 0; i < kPlaceN; ++i)
-                    if (IsGameFixKey(catplace::kRows[i].section, catplace::kRows[i].key)) add(kSettingRow + i);
-            // page sections (menu/sections.h): rows the performance DLLs own, in their fixed place; none while a DLL is off
-            if (pg == pSCpu) { secs::AddRows(secs::kSlotStreaming, add, selectable); secs::AddRows(secs::kSlotDiagnostics, add, selectable); }
-            if (pg == pSGpu) secs::AddRows(secs::kSlotFpsShaders, add, selectable);
-            if (pg == pSGame) { secs::AddRows(secs::kSlotFramePacing, add, selectable); secs::AddRows(secs::kSlotEngineFix, add, selectable); }
-            // Boss Ki drain / Hold Ki break: Training's own Boss page; Player Log: a hidden always-on tool, no row (2.0.28)
             add(kBackRow);
             return n;
         }
@@ -552,8 +541,7 @@ int PageRowsBody(int* out, bool selectable) {
             // time of day / weather: the Weather mod's own tab (Weather & Sky), never rows here (2.0.28)
             if (HostedModLoaded(kColorFiltersTabRow)) add(kColorFiltersTabRow);  // Color Filter: Nioh3ColorFilters' own page, same place
             if (HideHudSettingRow() >= 0) add(kPageRow + pOvHud);  // one 'Game HUD >' row; the master + per-part rows live on that page
-            for (int i = 0; i < kPlaceN; ++i) if (!strcmp(catplace::kRows[i].key, "HideOverlaysInGameMenus")) add(kSettingRow + i);  // human #156704
-            if (Visible(kAutoCont)) add(kAutoCont);
+            for (int i = 0; i < kPlaceN; ++i) if (IsHideOverlaysKey(catplace::kRows[i].key)) add(kSettingRow + i);  // over the game's menus, over the mod menu
             add(kBackRow);
             return n;
         }
@@ -565,18 +553,27 @@ int PageRowsBody(int* out, bool selectable) {
             return n;
         }
         if (pg == pOvFps) {
+            bool lit = false;  // the overlay's brightness closes the overlay's own rows, before Diagnostics
+            const auto brightness = [&] {
+                lit = true;
+                for (int i = 0; i < kPlaceN; ++i)
+                    if (!strcmp(catplace::kRows[i].section, "Overlay") && !strcmp(catplace::kRows[i].key, "Brightness")) add(kSettingRow + i);
+            };
             for (const auto& row : kOrder) {
-                if (!OverlayRow(row.id) || row.id == kAutoCont || SetGroup(row.id) == pFrameGen || !Visible(row.id)) continue;
+                if (!OverlayRow(row.id) || !Visible(row.id)) continue;
+                if (!lit && OrderPos(row.id) > OrderPos(kHint)) brightness();
                 if (selectable && ReadOnly(row.id)) continue;
                 add(row.id);
             }
+            if (!lit) brightness();
+            for (int i = 0; i < kPlaceN; ++i) if (IsHideOverlaysKey(catplace::kRows[i].key)) add(kSettingRow + i);
             add(kBackRow);
             return n;
         }
         // pRetiredFrameMeter: the Frame Meter draws its own page now (kFrameMeterTabRow, "page.FrameMeter"); no rows here
         if (pg == pOvController || pg == pOvInput) {
             for (int i = 0; i < kPlaceN; ++i)
-                if (pg == pOvInput ? IsInputDisplayKey(catplace::kRows[i].key) : IsControllerOnlyKey(catplace::kRows[i].key)) add(kSettingRow + i);
+                if ((pg == pOvInput ? IsInputDisplayKey(catplace::kRows[i].key) : IsControllerOnlyKey(catplace::kRows[i].key)) && colorrow::Listed(kSettingRow + i)) add(kSettingRow + i);
             add(kBackRow);
             return n;
         }
@@ -585,9 +582,9 @@ int PageRowsBody(int* out, bool selectable) {
         // 1. Nioh 3 Engine Fix (Optimizations, Display Overlays)
         // 2. QoL & Visuals (Camera Customization, Weather & Sky, ...)
         // 3. HUD & Meters (Style Meter, DPS Meter, ...)
-        // 4. Combat & Gameplay (Boss Matches, Training, Player, Soul Cores, Extra Weapons, ...)
+        // 4. Combat & Gameplay (Boss Rush, Training, Player, Soul Cores, Extra Weapons, ...)
         // 5. Installed Mods (community & custom mod tabs)
-        // 6. Tools & Menu (Mods, Save files, Mod Menu, Update + Page, Patch notes, Reverse Mods, Close)
+        // 6. Tools & Menu (Mods, Save files, Mod Menu, Update + Page, Patch notes, Reverse Mods)
         auto addTabsInRank = [&](int rank) {
             for (int i = 0; i < modtabs::TabCount() && i < kModTabMax; ++i)
                 if (modtabs::TabGroupRank(i) == rank && ModTabOn(i)) add(kModTabFirst + i);
@@ -598,18 +595,17 @@ int PageRowsBody(int* out, bool selectable) {
         if (HostedModLoaded(kCamKiTabRow)) add(kCamKiTabRow);  // Camera Customization: CamKi's own page, same place (audit #6)
         addTabsInRank(1);
         addTabsInRank(2);
-        for (int id : {kRematchRow, kPracticeRow, kPlayerRow, kSoulCoresRow, kCarnageRow, kBossRushRow})
+        for (int id : {kBossRushRow, kPracticeRow, kPlayerRow, kSoulCoresRow, kCarnageRow})
             if (HostedModLoaded(id)) add(id);
         addTabsInRank(3);
         for (int i = 0; i < modtabs::TabCount() && i < kModTabMax; ++i)
             if (modtabs::TabGroupRank(i) >= 4 && ModTabOn(i)) add(kModTabFirst + i);
-        add(kClose);
         return n;
     }
     const int page = g_pages.page;
     if (page == pRoot) {
-        add(kPageRow + pSettings);  // user #13223: Settings / Boss Rematch / Practice (+ Close)
-        for (int id : {kRematchRow, kPracticeRow, kPlayerRow})
+        add(kPageRow + pSettings);  // Settings / Boss Rematch / Practice
+        for (int id : {kBossRushRow, kPracticeRow, kPlayerRow})
             if (HostedModLoaded(id)) add(id);
     }
     else if (page == pSettings) {
@@ -629,7 +625,7 @@ int PageRowsBody(int* out, bool selectable) {
         for (int group = 0; group < catplace::kGroupN; ++group) add(kPageRow + pCfgFirst + group);
     } else if (page >= pCfgFirst && page < pCount) {
         for (int i = 0; i < kPlaceN; ++i)
-            if (catplace::kRows[i].group == page - pCfgFirst) add(kSettingRow + i);
+            if (catplace::kRows[i].group == page - pCfgFirst && colorrow::Listed(kSettingRow + i)) add(kSettingRow + i);
         add(kSave);
     }
     for (const auto& row : kOrder)
@@ -638,22 +634,17 @@ int PageRowsBody(int* out, bool selectable) {
             // #79450 the shading values page is no longer listed; its code stays for ini-tuned dev runs
         }
     if (page == pDisplay && HostedModLoaded(kColorFiltersTabRow)) add(kColorFiltersTabRow);  // audit #7: Nioh3ColorFilters' own page
-    // All settings deliberately has exactly the original traversal order, so
-    // keyed test sequences can enter it without acquiring an extra Back row.
-    if (page != pRoot && page != pAll) add(kBackRow);
+    if (page != pRoot) add(kBackRow);
     return n;
 }
 
-// #38077/#38437: every page starts with 'Mod menu' (top-level page), 'Close' (close the menu) and 'Report', then its own rows.
+// #38437: with [Menu] Layout = 1 every page starts with 'Report', then its own rows.
 bool ResettableRow(int id);
 void ResetCurrentPage();
 int PageRows(int* out, bool selectable) {
     int top = 0;
     if (g_cfg.layout || g_pages.page == pRoot) {
-        out[0] = kModMenuRow;
-        out[1] = kCloseTopRow;
-        out[2] = kReportRow;  // #38437
-        top = 3;
+        out[top++] = kReportRow;  // #38437
         if (g_pages.page == pRoot) out[top++] = kShareDataRow;
     }
     int n = top + PageRowsBody(out + top, selectable);
@@ -665,22 +656,18 @@ int PageRows(int* out, bool selectable) {
         ownReset |= out[i] == kMenuResetRow;
     }
     if (g_pages.page != pRoot && g_pages.page != pReportTab && reset && !ownReset) {
-        const bool back = n > top && (out[n - 1] == kBackRow || out[n - 1] == kClose);
+        const bool back = n > top && out[n - 1] == kBackRow;
         if (back) out[n] = out[n - 1];
         out[back ? n - 1 : n] = kResetPageRow; ++n;
     }
     if (g_pages.page == pRoot) {  // Tools & Menu group at the end of the LB/RB tab strip
-        out[n] = out[n-1]; out[n-1] = kModsTabRow; ++n;
-        out[n] = out[n-1]; out[n-1] = kMenuLayoutTabRow; ++n;
-        out[n] = out[n-1]; out[n-1] = kReportTabRow; ++n;
-        out[n] = out[n-1]; out[n-1] = kHotkeysTabRow; ++n;
-        out[n] = out[n-1]; out[n-1] = kPatchNotesRow; ++n;
+        for (int id : {kModsTabRow, kMenuLayoutTabRow, kReportTabRow, kHotkeysTabRow, kPatchNotesRow}) out[n++] = id;
     }
     return n;
 }
-int FirstOwnRow(const int* rows, int n) {  // never lands on 'Share data' on legacy root
-    if (n > 3 && rows[0] == kModMenuRow) {
-        const int i = rows[3] == kShareDataRow ? 4 : 3;
+int FirstOwnRow(const int* rows, int n) {  // never lands on the top rows (PageRows): 'Report', and 'Share data' on the legacy root
+    if (n > 1 && (g_cfg.layout || g_pages.page == pRoot)) {
+        const int i = rows[1] == kShareDataRow ? 2 : 1;
         return n > i ? rows[i] : rows[0];
     }
     return n > 0 ? rows[0] : kBackRow;
@@ -692,7 +679,7 @@ void EnterPage(int page) {
     inputlog::NoteMenu("page", PageName(page), "", "", "");
     int rows[kMenuRowCap];
     const int n = PageRows(rows, true);
-    g_sel = page == pAll ? kClose : FirstOwnRow(rows, n);
+    g_sel = FirstOwnRow(rows, n);
     for (auto& repeat : g_rep) repeat = 0;
 }
 
@@ -751,7 +738,14 @@ void Value(int id, char* buf, size_t n, uint32_t& color) {
         case kScale: snprintf(buf, n, "%.1f", o.scale); break;
         case kOffX: snprintf(buf, n, "%d px", osd::OffsetX()); break;
         case kOffY: snprintf(buf, n, "%d px%s", osd::OffsetY(), o.offUser ? "" : " (default)"); break;
-        case kPerfNote: snprintf(buf, n, "not in this game build"); color = cDim; break;
+        case kExpNote: color = cDim; break;
+        case kExpOff: {
+            const int on = optpage::ExperimentN();
+            if (on) snprintf(buf, n, "%d on", on);
+            else snprintf(buf, n, "all off");
+            color = on ? cYellow : cGray;
+            break;
+        }
         case kFreeze: onoff(g_cfg.freezeGame != 0); break;
         default: break;
     }

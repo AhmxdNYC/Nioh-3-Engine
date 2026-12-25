@@ -20,7 +20,7 @@ bool Put(P& put, R (&body)[kBodyMax], int& nb, int& selRow, int id) {
     if (i >= (int)g.size()) return true;
     snprintf(lab, sizeof lab, "%s%s", sel ? "> " : "  ", g[i].name.c_str());
     if (g[i].settings) snprintf(val, sizeof val, "%d", (int)g[i].rows.size());
-    else snprintf(val, sizeof val, "%d/%d active", g[i].on, (int)g[i].rows.size());
+    else snprintf(val, sizeof val, "%d/%d active", g[i].on, g[i].mods);
     if (sel) selRow = nb;
     put(body, nb, kBodyMax, lab, "", val, sel ? cWhite : cGray, cGray, sel, false);
     return true;

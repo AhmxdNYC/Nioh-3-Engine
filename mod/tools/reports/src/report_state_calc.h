@@ -66,7 +66,7 @@ inline void Format(const int64_t* v, bool haveCore, uint64_t now, char* out, siz
     };
     if (!haveCore || !v) {
         add("  Nioh3Training: not loaded (no Core v4 report keys)\r\n");
-        add("  Nioh3BossRematch: not loaded (no Core v4 report keys)\r\n");
+        add("  Nioh3BossRush: not loaded (no Core v4 report keys)\r\n");
         return;
     }
     if (!Fresh(v[kTrBeat], now)) {
@@ -74,7 +74,7 @@ inline void Format(const int64_t* v, bool haveCore, uint64_t now, char* out, siz
     } else {
         const int64_t m = v[kTrMode];
         add("  Training version %lld, session %s, active bits %lld (1 session, 2 summoned boss alive)\r\n", (long long)v[kTrVersion],
-            m == 1 ? "Boss Match" : m == 2 ? "Practice" : m == 0 ? "none" : "?", (long long)v[kTrActive]);
+            m == 1 ? "boss fight" : m == 2 ? "Practice" : m == 0 ? "none" : "?", (long long)v[kTrActive]);
         const int64_t n = v[kTrSlots];
         int alive = 0;
         for (int s = 0; s < n && s < N3_REPORT_TR_SLOT_MAX; ++s) {
@@ -89,11 +89,11 @@ inline void Format(const int64_t* v, bool haveCore, uint64_t now, char* out, siz
         if (!alive) add("  summoned bosses: none (%lld slots)\r\n", (long long)n);
         add("  fight list: the FIGHT lines in Nioh3Training.log (its tail is in the report upload)\r\n");
     }
-    if (!Fresh(v[kBrBeat], now)) add("  Nioh3BossRematch: not loaded (no report beat)\r\n");
+    if (!Fresh(v[kBrBeat], now)) add("  Nioh3BossRush: not loaded (no report beat)\r\n");
     else {
         char ver[24];
         VersionText(v[kBrVersion], true, ver, sizeof ver);
-        add("  Boss Rematch version %s, in match %lld\r\n", ver[0] ? ver : "?", (long long)v[kBrInMatch]);
+        add("  Boss Rush version %s, in a fight of One boss %lld\r\n", ver[0] ? ver : "?", (long long)v[kBrInMatch]);
     }
 }
 

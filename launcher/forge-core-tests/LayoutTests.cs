@@ -283,7 +283,7 @@ namespace Shrine {
             Directory.CreateDirectory(ef);
             Directory.CreateDirectory(Path.Combine(folder, "Nioh3CrashReports"));
             Directory.CreateDirectory(Path.Combine(folder, "Mods", "Training"));
-            Directory.CreateDirectory(Path.Combine(folder, "Mods", "BossRematch"));
+            Directory.CreateDirectory(Path.Combine(folder, "Mods", "BossRush"));
             Directory.CreateDirectory(Path.Combine(folder, "Mods", ".hidden"));
             Directory.CreateDirectory(Path.Combine(folder, "plugins"));
             Directory.CreateDirectory(Path.Combine(folder, RdbSkins.SkinsFolder));
@@ -300,7 +300,7 @@ namespace Shrine {
             File.WriteAllText(Path.Combine(ef, "Nioh3EngineFix.log"), "ef\r\n");
             File.WriteAllText(Path.Combine(folder, "Mods", "Training", "Nioh3Training.ini"), "[Training]\r\n");
             File.WriteAllText(Path.Combine(folder, "Mods", "Training", Library.ManifestFile), "[Module]\r\n");
-            File.WriteAllText(Path.Combine(folder, "Mods", "BossRematch", "Nioh3BossRematch.ini"), "[Boss]\r\n");
+            File.WriteAllText(Path.Combine(folder, "Mods", "BossRush", "Nioh3BossRush.ini"), "[Boss]\r\n");
             File.WriteAllText(Path.Combine(folder, "Mods", ".hidden", "Skip.ini"), "");
             File.WriteAllText(Path.Combine(folder, "plugins", "SomePlugin.ini"), "");
             Directory.CreateDirectory(OutfitOverlay.Dir(folder));
@@ -336,10 +336,10 @@ namespace Shrine {
                 Check(() => inis.Count == 5 && inis.All(l => l.IsFile && l.Exists)
                     && iniPaths.Contains(rel("Nioh3Engine.ini")) && iniPaths.Contains(Path.Combine(ef, "Nioh3EngineFix.ini"))
                     && iniPaths.Contains(rel(Path.Combine("Mods", "Training", "Nioh3Training.ini")))
-                    && iniPaths.Contains(rel(Path.Combine("Mods", "BossRematch", "Nioh3BossRematch.ini")))
+                    && iniPaths.Contains(rel(Path.Combine("Mods", "BossRush", "Nioh3BossRush.ini")))
                     && iniPaths.Contains(rel(Path.Combine("plugins", "SomePlugin.ini"))),
                     "Folders: one button per mod ini (root, module folders, plugins), manifest.ini and dot-folders skipped");
-                Check(() => by("Nioh3Training.ini").Description.Contains("Training & Practice Suite")
+                Check(() => by("Nioh3Training.ini").Description.Contains("Boss Practice")
                     && by("Nioh3Engine.ini").Description.Contains("[Mods]"),
                     "Folders: ini rows carry a one-line description naming the mod");
 

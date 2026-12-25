@@ -1,10 +1,8 @@
 // training_pages.cpp - Training's own menu tabs, "Training" and "Player" (tools plan S27 / S28, batch F; user rules 2, 12, 13).
 // The one C++ translation unit of Nioh3Training.asi, linked next to src/training.c (build.bat / build.sh). It draws the two tabs
 // through the Page Provider runtime (common/page_kit.h -> "page.Training" and "page.Training.Player"); the menu host (Menu & Overlay)
-// shows them in the slots players already know, with the same pages, rows, texts and footers Boss Rematch drew for them until
-// batch F. Every row talks to Training through its own exports (GetProcAddress on this module) or its C side (tr_pages_bridge.h),
-// never to another mod: Boss Rematch off leaves both tabs complete. Boss Rematch's own rows that touch Training settings (Death and
-// loot, Yamagata replay, the Boss Match trips, the Return gate) stay in Boss Rematch's tab.
+// shows them in the slots players already know. Every row talks to Training through its own exports (GetProcAddress on this module) or its
+// C side (tr_pages_bridge.h), never to another mod.
 // Catalogue: common/boss_catalog.h, from the Bosses tool's service (common/boss_catalog_svc.h). Arena trips: the Trips tool (shared/abi/trips_abi.h).
 #include <atomic>
 #include <set>
@@ -14,34 +12,55 @@
 #include "../../n3engine/src/core_api.h"  // first: shared/abi/n3svc.h defines N3SvcGet only after it
 #include "../../common/page_kit.h"
 #include "../../common/boss_catalog.h"
-#include "../../shared/abi/match_abi.h"
 #include "../../shared/abi/trips_abi.h"
 #include "../../common/gear_gate.h"
+#include "../../common/trips_state.h"
+#include "../../shared/session_ctx.h"
 #include "../../common/boss_catalog_svc.h"
+#include "../../common/boss_favs.h"
+#include "../../common/leave_row.h"
+#include "../../common/fight_options.h"
+#include "../../common/boss_rhythm.h"
+#include "../../common/arena_points.h"
 #include "../../common/boss_moves.h"
 #include "../../common/move_catalog.h"
 #include "move_cats.h"
 #include "tr_pages_calc.h"
 #include "enemy_page_calc.h"
+#include "../moves/move_states.h"
 
 // ---- training.c (menu/tr_pages_bridge.h) ----
 extern "C" {
 void TrPagesLog(const char* fmt, ...);
 int TrPagesMissionEra(uint32_t id);
+int TrPagesBlockChr(uint32_t chr);
 int TrPagesOwnsDlc(int bit);
-const char* TrPagesDir(void);
+int TrPagesSummonState(void);
+const char* TrPagesSummonGate(void);
 int TrPagesStuckArena(void);
+int TrPagesGateTake(void);
+int TrPagesGateAgain(void);
+int TrPagesWon(void);
+int TrPagesPracticeBlock(void);
+void TrPagesEndStuck(void);
+int TrPagesMoveRows(uint32_t chr, MstRow* out, int cap);  // moves/move_states_game.h
+int TrPagesMoveMatch(uint32_t chr, int want);
+int TrPagesMovesTake(void);               // boss_ai/boss_moves_key.h
+int TrPagesMovesKey(int on);
 int TrPagesDojoGet(int what);             // training/dojo/dojo_game.h
 int TrPagesDojoSet(int what, int value);
+int TrPagesRhythmState(void);             // training/practice_rhythm.h
+int TrPagesRhythmSend(const N3RushCfg* c);
+int TrPagesRhythmCfg(int what, int v);
 int TrPagesEnemyOpen(void);              // training/enemies/enemy_game.h
 int TrPagesEnemyVersion(void);
 int TrPagesEnemyRegular(void);
-unsigned TrPagesEnemyRow(int i, char* name, int cap, int* flags);
+unsigned TrPagesEnemyRow(int i, char* name, int cap, int* flags, unsigned* hp);
 int TrPagesEnemySummon(int i, int slot);
 int TrPagesEnemyNote(char* out, int cap);
 }
 
-// Training's version as players read it in the title line (the same text Boss Rematch's ADDON_VERSION showed on these tabs).
+// Training's version as players read it in the title line.
 #define TR_PAGES_VERSION "1.5.6"
 
 namespace {
@@ -57,8 +76,9 @@ int& g_sel = pk::Sel();
 int& g_confirm = pk::Confirm();
 menu_nav::Trail<>& g_uiPages = pk::Trail();
 constexpr int kMaxRows = 512;
-constexpr int kItBack = -5, kItClose = -6, kItReturnHome = -23, kItLeaveArena = -49, kItListFilter = -68, kItOpen = -1;
-// Rows that live on Boss Rematch's own pages; their ids stay reserved here so no Training row reuses them.
+constexpr int kItBack = -5, kItReturnHome = -23, kItLeaveArena = -49, kItListFilter = -68, kItOpen = -1;
+constexpr int kItNoBossList = 0x7E000001, kItNoBossListFix = 0x7E000002;  // in place of the arenas while the Bosses tool is missing
+// Ids no other row may reuse.
 constexpr int kItIdleHold = -30, kItRepGap = -34, kItRepNow = -51, kItRepSel = -52, kItAggro = -53, kItResetPos = -54, kItShowTw = -55;
 constexpr int kItCantDie = -56;
 constexpr int kItMoveBase = 0x30000;
@@ -69,7 +89,7 @@ HMODULE SelfModule() {
     if (!m) GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCWSTR)&SelfModule, &m);
     return m;
 }
-// Training's own exports (the rows below called them from Boss Rematch until batch F; the calls stay as they were)
+// Training's own exports
 void* TrainingExport(const char* name) { return SelfModule() ? (void*)GetProcAddress(SelfModule(), name) : nullptr; }
 int ReturnInfo() {  // Nioh3Training_ReturnInfo bits: 1 spot stored, 2 boss defeated, 4 no boss, 8 swap running, 16 returning; -1 = no export
     using Fn = int (*)();
@@ -80,29 +100,11 @@ int OwnsDlcBit(int bit) { return TrPagesOwnsDlc(bit); }
 const Nioh3CoreApi* Core() { return pk::detail::S().core; }
 const N3TripsApi* Trips() { return (const N3TripsApi*)N3SvcGet(Core(), N3_TRIPS_SVC, 1); }
 
-// ---- the boss catalogue (Bosses tool's data, Training's arena table) ----
+const N3BossesApi* FavTool() { return (const N3BossesApi*)N3SvcGet(Core(), N3_BOSSES_SVC, 1); }
+
+// ---- the boss catalogue (the Bosses tool's data, the Trips tool's arena list) ----
 std::vector<Row> g_rows;
-bool ReadFileText(const std::wstring& p, std::string& out) {
-    HANDLE h = CreateFileW(p.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return false;
-    LARGE_INTEGER sz{};
-    bool ok = GetFileSizeEx(h, &sz) && sz.QuadPart < (16 << 20);
-    if (ok) {
-        out.resize((size_t)sz.QuadPart);
-        DWORD got = 0;
-        ok = out.empty() || (ReadFile(h, &out[0], (DWORD)out.size(), &got, nullptr) && got == out.size());
-    }
-    CloseHandle(h);
-    return ok;
-}
-std::wstring OwnDir() {
-    wchar_t w[MAX_PATH] = L"";
-    MultiByteToWideChar(CP_ACP, 0, TrPagesDir(), -1, w, MAX_PATH);
-    std::wstring d = w;
-    if (!d.empty() && d.back() != L'\\') d += L'\\';
-    return d;
-}
-// The Bosses tool's catalogue (its service), then Training's own arena table for rows without an arena point. No tool = no rows (the
+// The Bosses tool's catalogue (its service), then the Trips tool's arena list for rows without an arena point. No tool = no rows (the
 // arena and Train here lists say so, UiActRootOpen); asked again every 5 s.
 void CatalogEnsure() {
     static bool done = false;
@@ -117,11 +119,10 @@ void CatalogEnsure() {
         said = true;
         return;
     }
-    std::string tt;
-    const int nt = ReadFileText(OwnDir() + L"Nioh3Training_arenas.tsv", tt) ? n3cat::ApplyTrainingArenas(tt, rows) : 0;
+    const int nt = n3cat::FillArenaPoints(Trips(), rows);
     g_rows.swap(rows);
     done = true;
-    Log("pages: boss catalogue %d rows (%d arena points from Nioh3Training_arenas.tsv)", (int)g_rows.size(), nt);
+    Log("pages: boss catalogue %d rows (%d arena points from the Trips tool)", (int)g_rows.size(), nt);
 }
 uint32_t MissionIdOfRow(int row) {
     if (row < 0 || (size_t)row >= g_rows.size()) return 0;
@@ -133,25 +134,22 @@ uint32_t MissionIdOfRow(int row) {
 }
 const char* DlcLockMission(uint32_t id) {
     const int era = id ? TrPagesMissionEra(id) : -1;
-    return era < 0 ? nullptr : n3cat::DlcLockMessage(era, OwnsDlcBit(8), OwnsDlcBit(9));
+    return n3cat::DlcLockMessage(era, OwnsDlcBit(8), OwnsDlcBit(9));
 }
 const char* DlcLockForRow(int row) { return DlcLockMission(MissionIdOfRow(row)); }
-// A roster character is DLC only when every arena mission that uses it is DLC-only and the player owns none of those DLCs.
+// A roster character: not in this game version, or every arena mission that uses it is a DLC the player does not own.
 const char* DlcLockRoster(int i) {
-    using Fn = int (*)(int, uint32_t*, int);
-    const auto f = (Fn)TrainingExport("Nioh3Training_RosterMissions");
-    if (!f) return nullptr;
-    uint32_t ids[32];
-    const int n = f(i, ids, 32);
-    if (n <= 0 || n > 32) return nullptr;
-    int eras[32];
-    for (int k = 0; k < n; ++k) eras[k] = TrPagesMissionEra(ids[k]);
-    return n3cat::DlcLockCore(eras, n, OwnsDlcBit(8), OwnsDlcBit(9));
+    using Fn = uint32_t (*)(int, char*, int);
+    const auto f = (Fn)TrainingExport("Nioh3Training_RosterEntry");
+    const uint32_t chr = f ? f(i, nullptr, 0) : 0;
+    const int block = chr ? TrPagesBlockChr(chr) : 0;
+    return block ? N3BlockWhy(block) : nullptr;
 }
 
+#include "move_states_menu.h"
 #include "tr_pages_moved.h"
 
-// ---- sessions (Training's own state; Boss Rematch's fight state is never read) ----
+// ---- sessions (Training's own state) ----
 // 'End stuck arena session' (user 20261018): the native boss mode is on with no mission and no Training session
 bool LeaveArenaOffered() { return TrPagesStuckArena() && TrainingExport("Nioh3Training_LeaveArena"); }
 int LeaveArena(const char* src) {
@@ -161,13 +159,27 @@ int LeaveArena(const char* src) {
     Log("Training menu: leave arena (%s) -> %d", src, rc);
     return rc;
 }
-#include "tr_match.h"  // InMatch / InBossMatch: Boss Rematch's "match" service
+// A boss match runs as its own mission (session.match_held, shared/session_ctx.h; whose it is does not matter): no Training trip or swap in it.
+bool InMatch() {
+    const Nioh3CoreApi* c = Core();
+    return c && c->ctx_get && N3SessStampLive(c->ctx_get(N3CTX_MATCH_HELD, 0), GetTickCount64(), N3SESS_FRESH_MS) != 0;
+}
+// Why a boss cannot be put into the world / the Trips tool cannot go to an arena: nullptr = it can. The page's first line, its rows and a pick all say this.
+const char* SummonWhy() { const int s = TrPagesSummonState(); return s > 0 ? nullptr : s < 0 ? N3_WHY_VERSION : N3_WHY_LOADING; }
+const char* ArenasWhy() { return N3TripsWhy(Trips(), N3TRIPS_CAP_NATIVE); }
+bool SummonRefused() {  // not while loading: such a pick waits (tr_pick_wait.h)
+    const bool no = TrPagesSummonState() < 0;
+    if (no) snprintf(g_msg, sizeof g_msg, "Summoning a boss: %s.", N3_WHY_VERSION);
+    return no;
+}
+#include "tr_pick_wait.h"
 void EnterPage(int page) { g_uiPages.Enter(page, g_sel); g_sel = 0; g_msg[0] = 0; g_confirm = -9; }
 
 #include "boss_vitals_menu.h"     // user #14320: per-boss HP / Ki page (uBossVitals)
 #include "practice_stats_menu.h"  // user #22389: player infinite Ki, damage multipliers, boss Ki drain
 #include "tr_sub_pages.h"         // TASK #137249: Player stats / Boss damage and Ki pages
 #include "dojo_page_menu.h"       // Dojo practice page (uDojo)
+#include "rhythm_menu.h"          // Boss rhythm (Beta) and its difficulty
 #include "training_bosses_menu.h"  // user #14309 / #14313 / #14317 / #14336: Active bosses, Boss X, timer, Sequences
 #include "enemy_page_menu.h"      // Add an enemy page (uEnemies)
 static_assert(kItRepFlow != kItListFilter && kItBossLast != kItListFilter && kItStanceTimer != kItListFilter, "#126768: Training boss row ids must not reuse the arena list filter id");
@@ -180,7 +192,7 @@ static_assert(kMaxRows + 16 <= pk::kMaxItems, "the arena list, its filter and Ba
 // ---- the two tabs ----
 namespace {
 const pk::Pages kPages = {
-    "Training", 2, {{nullptr, "Training", uPracticeHub}, {"Player", "Player", uPlayer}}, kItBack,
+    "Training", 2, {{nullptr, "Boss Practice", uPracticeHub}, {"Player", "Player", uPlayer}}, kItBack,
     PgItems, PgRow, PgTitle, PgFooter, PgGroup, PgChange, PgAct, nullptr, PgOpened, PgTick, PgSaveMemo, PgLoadMemo};
 }
 

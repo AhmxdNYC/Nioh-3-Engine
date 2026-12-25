@@ -29,12 +29,12 @@ public class SettingsPageTests {
         return (window, forge, window.Named<Views.SettingsPage>("SettingsView").Named<LongList>("List"));
     }
 
-    /// <summary>All 122 settings of the largest page.</summary>
+    /// <summary>All settings of the largest page. New ones may join it; it only has to stay far longer than the screen.</summary>
     internal static (MainWindow Window, Desk Forge, LongList List) OpenLargest() {
         var (window, forge, list) = Open(Patches);
         forge.Settings.SetAdvanced(true);
         Setup.Settle();
-        Assert.Equal(122, Rows(forge).Count);
+        Assert.True(Rows(forge).Count >= 122);
         return (window, forge, list);
     }
 
@@ -567,8 +567,44 @@ public class SettingsPageTests {
     }
 
     [AvaloniaFact]
+    public void A_colour_shows_what_it_looks_like_and_has_sliders_for_an_own_one() {
+        var (window, forge, _) = Open(null);
+        string dir = forge.Game.At(Path.Combine("Mods", "Paint")), ini = Path.Combine(dir, "Paint.ini");
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "Paint.dll"), "DLL");
+        string Row(string key, string label) => $"[Row]\nType=color\nLabel={label}\nSection=Paint\nKey={key}\nDefault=0\nItems=Off (game's own)\nHelp=The colour of the {label.ToLowerInvariant()}.\n";
+        File.WriteAllText(Path.Combine(dir, "manifest.ini"), "[Mod]\nName=Paint\nDisplayName=Paint\nDll=Paint.dll\nIni=Paint.ini\n" + Row("Sword", "Sword") + Row("Glow", "Glow") + Row("Trail", "Trail") + Row("Spark", "Spark"));
+        File.WriteAllText(ini, "[Paint]\r\nSword=3\r\nTrail=6\r\n");
+        forge.Settings.Refresh();
+        forge.Settings.Select("Manifest:Paint");
+        Setup.Settle();
+        var list = window.Named<Views.SettingsPage>("SettingsView").Named<LongList>("List");
+        Border Patch(string name) => list.ContainerFromItem(Setting(forge, name))!.GetVisualDescendants().OfType<Border>().Single(b => b.Classes.Contains("swatch"));
+        int Shown(string name) => (int)(((Avalonia.Media.ISolidColorBrush)Patch(name).Background!).Color.ToUInt32() & 0xFFFFFF);
+        Assert.Equal(["Sword", "Glow", "Trail", "Spark"], Rows(forge).Select(r => r.Name));
+        Assert.Equal(0xFFC619, Shown("Sword"));
+        Assert.Equal(0x1966FF, Shown("Trail"));
+        Assert.False(Patch("Glow").IsVisible);
+
+        Setting(forge, "Glow").Pick(Setting(forge, "Glow").Values.IndexOf("My own colour"));
+        Setup.Settle();
+        Assert.Equal(["Sword", "Glow", "Hue", "Saturation", "Brightness", "Trail", "Spark"], Rows(forge).Select(r => r.Name));
+        Assert.Contains("Glow=10", File.ReadAllText(ini));
+        Assert.Equal(0x33BBFF, Shown("Glow"));
+        Border Card(string name) => list.ContainerFromItem(Setting(forge, name))!.GetVisualDescendants().OfType<Border>().Single(b => b.Classes.Contains("row"));
+        Assert.Equal((Card("Glow").Padding, Card("Glow").BorderThickness, Card("Glow").CornerRadius), (Card("Hue").Padding, Card("Hue").BorderThickness, Card("Hue").CornerRadius));  // as any row, a step to the right
+        Assert.Equal(Card("Glow").Margin.Left + 22, Card("Hue").Margin.Left);
+        Setting(forge, "Hue").SetNumber(120);
+        Setup.Settle();
+        Assert.Contains("GlowHue=120", File.ReadAllText(ini));
+        Assert.Equal(0x33FF33, Shown("Glow"));
+        if (Pictures.Folder != null) window.CaptureRenderedFrame()!.Save(Path.Combine(Pictures.Folder, "settings-colors.png"), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void A_long_page_has_a_button_for_each_section() {
-        var (window, forge, _) = Open("Nioh3BossRematch:Rematch");
+        var (window, forge, _) = Open("Nioh3BossRush:Rematch");
         Assert.False(window.Named<Tabs>("Sections").IsVisible);
         forge.Settings.SetAdvanced(true);
         forge.Settings.Select("Manifest:ComboRank");
@@ -610,7 +646,7 @@ public class SettingsPageTests {
     }
 
     [AvaloniaFact]
-    public void Down_goes_through_all_122_settings_and_up_goes_back_and_nothing_changes() {
+    public void Down_goes_through_all_settings_and_up_goes_back_and_nothing_changes() {
         var (window, forge, list) = OpenLargest();
         string files = Files(forge);
         var rows = Rows(forge).Where(r => r.CanChange).ToList();

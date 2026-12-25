@@ -25,6 +25,7 @@ namespace Shrine {
         public string MaskEra; // BodyPartMasks.EraLegacy / EraCurrent: row numbering the mask files were written for
         public List<SkinFeature> Features = new List<SkinFeature>();
         public long Bytes;
+        public OutfitGame Game;  // the game it was made for (OutfitOrigin); Other: skin.json does not say it
         public uint BodyHide;  // player overrides (Body sub-tab, BodyRegions): bits forced hidden / shown on this outfit's mask rows
         public uint BodyShow;
         public bool HasBodyOverrides { get { return (BodyHide | BodyShow) != 0; } }
@@ -50,12 +51,6 @@ namespace Shrine {
         public string Message;
     }
 
-    public sealed class SkinOverlapInfo {
-        public string OtherName, OtherMod;  // OtherMod = its name in the mod list
-        public int SharedAssets;
-        public bool Wins; // this outfit's copy of the shared assets is the one in the game (turned On later)
-    }
-
     // Native, zero-dependency Koei Tecmo RDB/RDX/.fdata + loose-file (.g1m/.g1t) outfit/skin mod engine.
     // Supports dragging & dropping .zip, .rar, .7z, or folders containing either:
     //   1) Yumia RDB mods (*.yumiamod.json + *.fdata), OR
@@ -77,6 +72,12 @@ namespace Shrine {
             RegexOptions.IgnoreCase);
         static readonly Regex YumiaJsonRx = new Regex(@"^(?:0x)?([0-9A-Fa-f]{1,8})\.yumiamod\.json$", RegexOptions.IgnoreCase);
         static readonly Regex ValidSlugRx = new Regex(@"^[a-z0-9][a-z0-9_-]{0,63}$");
+
+        // A file only outfits for Nioh 3 have.
+        internal static bool IsNioh3File(string path) {
+            string name = Path.GetFileName(path);
+            return HexAssetFileRx.IsMatch(name) || YumiaJsonRx.IsMatch(name);
+        }
 
         public static bool IsSkinModName(string name) {
             return !string.IsNullOrEmpty(name) && name.StartsWith(SkinPrefix, StringComparison.OrdinalIgnoreCase);
@@ -385,7 +386,7 @@ namespace Shrine {
             return s.Length > maxLen ? s.Substring(0, maxLen).Trim() : s;
         }
 
-        static string CleanSkinDisplayName(string raw) {
+        internal static string CleanSkinDisplayName(string raw) {
             if (string.IsNullOrWhiteSpace(raw)) return "Outfit Mod";
             string s = raw;
             // Strip Nexus Mods download suffixes like "-106-1-01-1772904388 (1)" or " 198 1 2026-12-09T16-07Z Ug9If5tD6"
@@ -452,7 +453,13 @@ namespace Shrine {
             return res;
         }
 
-        public static SkinImportResult ImportSkin(string root, string sourcePath) {
+        // Which of these files the game's list has. 24 MB in the real game: OutfitOrigin.Fill asks once per outfit.
+        internal static HashSet<uint> InGame(string rdb, IEnumerable<uint> files) {
+            return new HashSet<uint>(IndexVanillaRdbEntries(File.ReadAllBytes(rdb), new HashSet<uint>(files)).Keys);
+        }
+
+        // `from`: the game it was converted from; Other: its files say it.
+        public static SkinImportResult ImportSkin(string root, string sourcePath, OutfitGame from = OutfitGame.Other) {
             if (string.IsNullOrEmpty(root) || !Directory.Exists(root))
                 throw new IOException("Choose the Nioh 3 game folder first.");
             string owned = null;
@@ -536,6 +543,8 @@ namespace Shrine {
                         rec.FdataHash = ComputeDeterministicSkinFdataHash(slug, forbidden);
                     }
 
+                    rec.Game = from;
+                    OutfitOrigin.Fill(root, new[] { rec });
                     SaveSkinRecord(skinDir, rec);
                 } catch {
                     DeleteDirSafe(skinDir);
@@ -585,38 +594,12 @@ namespace Shrine {
             return list;
         }
 
-        public static Dictionary<string, List<SkinOverlapInfo>> DetectOverlaps(IList<SkinRecord> skins) {
-            var result = new Dictionary<string, List<SkinOverlapInfo>>(StringComparer.OrdinalIgnoreCase);
-            if (skins == null) return result;
-            var enabled = skins.Where(s => s != null && s.Enabled && s.AssetHashes.Count > 0).ToList();
-            for (int i = 0; i < enabled.Count; i++) {
-                var a = enabled[i];
-                var setA = new HashSet<uint>(a.AssetHashes);
-                for (int j = i + 1; j < enabled.Count; j++) {
-                    var b = enabled[j];
-                    int shared = 0;
-                    foreach (uint h in b.AssetHashes)
-                        if (setA.Contains(h)) shared++;
-                    if (shared > 0) {
-                        bool bWins = BakeOrder(new[] { a, b }).Last() == b;
-                        AddOverlap(result, SkinPrefix + a.Slug, SkinPrefix + b.Slug, b.DisplayName, shared, !bWins);
-                        AddOverlap(result, SkinPrefix + b.Slug, SkinPrefix + a.Slug, a.DisplayName, shared, bWins);
-                    }
-                }
-            }
-            return result;
-        }
+        public static bool ToggleSkin(string root, string slug) { List<string> off; return ToggleSkin(root, slug, out off); }
 
-        static void AddOverlap(Dictionary<string, List<SkinOverlapInfo>> map, string modName, string otherMod, string otherName, int shared, bool wins) {
-            List<SkinOverlapInfo> lst;
-            if (!map.TryGetValue(modName, out lst)) {
-                lst = new List<SkinOverlapInfo>();
-                map[modName] = lst;
-            }
-            lst.Add(new SkinOverlapInfo { OtherMod = otherMod, OtherName = otherName, SharedAssets = shared, Wins = wins });
-        }
-
-        public static bool ToggleSkin(string root, string slug) {
+        // Two outfits on one armor: the one turned on last is shown (LookPlan). An outfit that has nothing left to show then is turned
+        // off, so On always means that it is in the game; one that still shows another piece stays on. turnedOff: their names.
+        public static bool ToggleSkin(string root, string slug, out List<string> turnedOff) {
+            turnedOff = new List<string>();
             if (string.IsNullOrEmpty(slug) || !ValidSlugRx.IsMatch(slug))
                 throw new IOException("Invalid skin identifier.");
             if (LiveBridge.IsGameRunning())
@@ -624,19 +607,33 @@ namespace Shrine {
             string skinDir = EngineLayout.At(root, SkinsFolder, slug);
             var rec = LoadSkinRecord(skinDir, slug);
             if (rec == null) throw new IOException("Skin metadata not found.");
+            if (rec.Kind == OutfitOrigin.KeptKind) throw new IOException(OutfitOrigin.WhyKept);
             long oldAt = rec.EnabledAt;
+            var all = ReadAll(root);
             rec.Enabled = !rec.Enabled;
-            if (rec.Enabled) rec.EnabledAt = Math.Max(DateTime.UtcNow.Ticks, ReadAll(root).Max(o => (long?)o.EnabledAt).GetValueOrDefault() + 1);
-            SaveSkinRecord(skinDir, rec);
+            if (rec.Enabled) rec.EnabledAt = Math.Max(DateTime.UtcNow.Ticks, all.Max(o => (long?)o.EnabledAt).GetValueOrDefault() + 1);
+            var covered = new List<SkinRecord>();
+            if (rec.Enabled) {
+                var on = all.Where(s => s.Enabled && s.Slug != rec.Slug).ToList();
+                var plan = on.Count == 0 ? null : PlanLooks(root, on.Concat(new[] { rec }));
+                if (plan != null) {
+                    var shown = new HashSet<string>(plan.Owner.Values);
+                    covered = on.Where(s => !shown.Contains(s.Slug)).ToList();
+                }
+            }
             try {
+                SaveSkinRecord(skinDir, rec);
+                foreach (var s in covered) { s.Enabled = false; SaveSkinRecord(EngineLayout.At(root, SkinsFolder, s.Slug), s); }
                 SyncPackageRdb(root, false);
             } catch {
-                // Rollback enabled bit if RDB sync failed
+                // the switches go back when the outfits could not be built
                 rec.Enabled = !rec.Enabled;
                 rec.EnabledAt = oldAt;
                 SaveSkinRecord(skinDir, rec);
+                foreach (var s in covered) { s.Enabled = true; SaveSkinRecord(EngineLayout.At(root, SkinsFolder, s.Slug), s); }
                 throw;
             }
+            turnedOff = covered.Select(s => s.DisplayName).ToList();
             return rec.Enabled;
         }
 
@@ -697,7 +694,7 @@ namespace Shrine {
 
         // The game's index files as Steam installed them. yumia_mod_insert_into_rdb.exe keeps the originals as *.original: used when
         // the live root.rdx is that one with more data files added (an .original from before a game update is not).
-        static void SourceIndex(string rdbPath, string rdxPath, out string rdb, out string rdx) {
+        internal static void SourceIndex(string rdbPath, string rdxPath, out string rdb, out string rdx) {
             rdb = rdbPath;
             rdx = rdxPath;
             string b = rdbPath + ".original", x = rdxPath + ".original";
@@ -1031,7 +1028,7 @@ namespace Shrine {
             }
         }
 
-        sealed class VanillaRdbEntry {
+        internal sealed class VanillaRdbEntry {
             public uint NameHash;
             public uint TkidHash;
             public uint EntryType;
@@ -1060,7 +1057,7 @@ namespace Shrine {
             public long FdataEntrySize;
         }
 
-        static Dictionary<uint, VanillaRdbEntry> IndexVanillaRdbEntries(byte[] rdb, HashSet<uint> wanted) {
+        internal static Dictionary<uint, VanillaRdbEntry> IndexVanillaRdbEntries(byte[] rdb, HashSet<uint> wanted) {
             var found = new Dictionary<uint, VanillaRdbEntry>();
             if (rdb == null || rdb.Length < 32) return found;
             uint hdrSize = BitConverter.ToUInt32(rdb, 8);
@@ -1328,7 +1325,7 @@ namespace Shrine {
             return map;
         }
 
-        static List<Tuple<ushort, uint>> ParseRdx(byte[] rdxBytes) {
+        internal static List<Tuple<ushort, uint>> ParseRdx(byte[] rdxBytes) {
             var list = new List<Tuple<ushort, uint>>();
             for (int i = 0; i + 8 <= rdxBytes.Length; i += 8) {
                 ushort idx = BitConverter.ToUInt16(rdxBytes, i);
@@ -1489,6 +1486,7 @@ namespace Shrine {
                     { "name", f.Name ?? "" }, { "directory", f.Directory ?? "" }, { "optional", f.Optional },
                     { "options", f.Options.Select(o => (object)o).ToArray() }, { "choice", f.Choice ?? "" } }).ToArray() },
                 { "bytes", rec.Bytes },
+                { "game", OutfitOrigin.Saved(rec.Game) },
                 { "bodyHide", rec.BodyHide },
                 { "bodyShow", rec.BodyShow }
             };
@@ -1538,6 +1536,7 @@ namespace Shrine {
                         rec.Features.Add(f);
                     }
                 }
+                if (obj.ContainsKey("game")) rec.Game = OutfitOrigin.Load(Convert.ToString(obj["game"], CultureInfo.InvariantCulture));
                 if (rec.AssetCount == 0) rec.AssetCount = rec.AssetHashes.Count;
                 uint bh = obj.ContainsKey("bodyHide") ? ParseUInt(obj["bodyHide"]) : 0u, bs = obj.ContainsKey("bodyShow") ? ParseUInt(obj["bodyShow"]) : 0u;
                 BodyRegions.Normalize(ref bh, ref bs);

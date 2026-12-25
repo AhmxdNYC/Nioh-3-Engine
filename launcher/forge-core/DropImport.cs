@@ -140,7 +140,7 @@ namespace Shrine {
     }
 
     // What one drop did. Errors are real refusals (safety rules); Soft lines are notes that never block an import.
-    public sealed class DropResult {
+    public sealed partial class DropResult {
         public int Ok;     // items of the drop
         public int Mods;   // what was in them: one item can hold several
         public bool AnyAutoFix;
@@ -196,7 +196,7 @@ namespace Shrine {
             string staged = null;
             paths = RarFile.WithoutLaterParts(paths);
             try {
-                string[] items = GroupSelection(paths, out staged);
+                string[] items = GroupSelection(TakeTrials(paths, r), out staged);
                 var handledDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach (string path in items) {
                     string dropName = Path.GetFileName(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
@@ -217,6 +217,16 @@ namespace Shrine {
                             if (File.Exists(path)) handledDirs.Add(Path.GetDirectoryName(Path.GetFullPath(path)) ?? "");
                             r.Notes.Add(skinRes.DisplayName + " (Outfit / Skin — added to Skins, starts Off): " + skinRes.Message);
                             ActivityLog.Record(Root, "SKIN_IMPORT", skinRes.Slug + " kind=" + skinRes.Kind + " assets=" + skinRes.AssetCount);
+                            r.Ok++;
+                            continue;
+                        }
+                        SkinImportResult fromNioh2;
+                        Nioh2Convert.Report converted;
+                        if (TryImportNioh2(path, out fromNioh2, out converted)) {
+                            r.LastNote = converted.Text();
+                            r.Notes.Add(fromNioh2.DisplayName + " (" + Nioh2Convert.NameOf(converted.Game) + " outfit, " + Nioh2Convert.Label + " — added to Skins, starts Off): " + converted.Text());
+                            ActivityLog.Record(Root, "NIOH2_CONVERT", fromNioh2.Slug + " game=" + converted.Game + " size=" + converted.Size.ToString(System.Globalization.CultureInfo.InvariantCulture) + " sex=" + converted.Sex + " " + string.Join(" ", converted.Pieces.Select(p => p.Slot + "=0x" + p.Target.Model.ToString("X8") + ":" + p.Points).ToArray())
+                                + " left=" + converted.LeftOut.Count + " missing=" + converted.Missing.Count);
                             r.Ok++;
                             continue;
                         }

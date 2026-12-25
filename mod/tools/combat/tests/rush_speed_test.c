@@ -65,20 +65,26 @@ int main(void) {
         CHECK(N3RushPick(&zc, 5, 1) == N3R_NONE);
         // clamps: speeds 50 .. 170, health 100 .. 200 (base-game max HP x this), bad size / version / off refused
         N3RushCfg k = c; k.fastPct = 400; k.slowPct = 5; k.basePct = 180; k.hpPct = 10; k.dmgPct = 900; k.chancePct = 300; k.recoveryPct = 1;
-        CHECK(N3RushSanitize(&k) && k.fastPct == 170 && k.slowPct == 50 && k.basePct == 170 && k.hpPct == 100 && k.dmgPct == 300 && k.chancePct == 100 && k.recoveryPct == 10);
-        CHECK(N3RushScaled(&k, 140) == 170 && N3RushClampSpeed(10) == 50 && N3RushClampSpeed(165) == 165);
-        { N3RushCfg b = c; b.basePct = 115; CHECK(N3RushSanitize(&b) && N3RushScaled(&b, 160) == 170 && N3RushScaled(&b, 70) == 80 && N3RushScaled(&b, 100) == 115); }
+        CHECK(N3RushSanitize(&k) && k.fastPct == 200 && k.slowPct == 40 && k.basePct == 180 && k.kiPct == 100 && k.hpPct == 100 && k.dmgPct == 300 && k.chancePct == 100 && k.recoveryPct == 10);
+        CHECK(N3RushScaled(&k, 140) == 200 && N3RushClampSpeed(10) == 40 && N3RushClampSpeed(165) == 165);
+        { N3RushCfg b = c; b.basePct = 115; CHECK(N3RushSanitize(&b) && N3RushScaled(&b, 160) == 184 && N3RushScaled(&b, 70) == 80 && N3RushScaled(&b, 100) == 115); }
+        {   // boss Ki: 100 .. 300 %, 0 = not set; it gets back that much more, never over the ceiling, a refill or a hit is not regen
+            N3RushCfg b = c; b.kiPct = 150; CHECK(N3RushSanitize(&b) && b.kiPct == 150); b.kiPct = 900; CHECK(N3RushSanitize(&b) && b.kiPct == 300); b.kiPct = 40; CHECK(N3RushSanitize(&b) && b.kiPct == 100);
+            CHECK(N3RushKiGive(500, 510, 1696, 1696, 150) == 515 && N3RushKiGive(500, 510, 1696, 512, 150) == 512 && N3RushKiGive(500, 510, 1696, 505, 150) < 0);
+            CHECK(N3RushKiGive(500, 510, 1696, 1696, 100) < 0 && N3RushKiGive(510, 500, 1696, 1696, 150) < 0 && N3RushKiGive(0, 1696, 1696, 1696, 150) < 0 && N3RushKiGive(-5, 0, 1696, 1696, 150) < 0);
+            CHECK(N3RUSH_CFG_MIN_SIZE == (int)sizeof(N3RushCfg) - 4);  // a caller from before kiPct is still taken
+        }
         N3RushCfg bad = c; bad.size = 8; CHECK(!N3RushSanitize(&bad));
         bad = c; bad.version = 99; CHECK(!N3RushSanitize(&bad));
         bad = c; bad.on = 0; CHECK(!N3RushSanitize(&bad));
         CHECK(!N3RushSanitize(NULL));
         // a random run of every kind never leaves 50 .. 170 %
-        N3RushCfg rc = c; rc.fastW = 3; rc.slowW = 3; rc.odW = 2; rc.tempoW = 2; rc.basePct = 140; rc.odPct = 170; rc.slowPct = 50; rc.tempoFastPct = 170; rc.tempoSlowPct = 50;
+        N3RushCfg rc = c; rc.fastW = 3; rc.slowW = 3; rc.odW = 2; rc.tempoW = 2; rc.basePct = 140; rc.odPct = 200; rc.slowPct = 40; rc.tempoFastPct = 170; rc.tempoSlowPct = 50;
         CHECK(N3RushSanitize(&rc));
         N3RushReset(&st, 1234);
         int lo = 1000, hi = 0;
         for (t = 0; t < 1200000; t += 50) { const int p = N3RushStep(&rc, &st, t, (int)(t / 12000 % 100)); lo = p < lo ? p : lo; hi = p > hi ? p : hi; }
-        CHECK(lo >= 50 && hi <= 170 && hi > 150);
+        CHECK(lo >= 40 && hi <= 200 && hi > 150);
         // the event clock holds while paused: an event neither runs out nor a new one starts during a pause
         {
             N3RushClock clk = {0, 0};
@@ -201,7 +207,7 @@ int main(void) {
                 if (b) CHECK(N3RushArenaCompPct(sp, b, 100) >= 100 && N3RushArenaCompPct(sp, b, 100) <= 1000);
             }
     }
-    {   /* rhythm2 (user 4:07 AM): the real tiers (Boss Rematch BuildRushCfg values), 40 x 10-minute fights each, HP 100 -> 0 % */
+    {   /* rhythm2: the real tiers (Boss Rematch BuildRushCfg values), 40 x 10-minute fights each, HP 100 -> 0 % */
         static const int tier[3][9] = {  /* chance enrage fastW(+tempo) fast% slowW slow% odW(/2) od% base */
             {30, 10, 63, 130, 24, 80, 5, 130, 100}, {45, 20, 62, 145, 18, 75, 9, 150, 105}, {55, 25, 62, 150, 12, 70, 11, 170, 108}};
         static const int bagWant[3][4] = {{3, 3, 1, 0}, {3, 3, 1, 0}, {3, 2, 2, 0}};
@@ -252,7 +258,7 @@ int main(void) {
             CHECK(winsAll * 100 >= 75 * wins);                          /* each kind turns up within about a bag */
         }
     }
-    {   /* ramp (user 11:40 AM): eases inside the phase, monotonic, reaches the target, never overshoots, the cap holds */
+    {   /* ramp: eases inside the phase, monotonic, reaches the target, never overshoots, the cap holds */
         CHECK(N3RushEase(100, 160, 0, 800) == 100 && N3RushEase(100, 160, 800, 800) == 160 && N3RushEase(100, 160, 400, 800) == 130);
         CHECK(N3RushEase(108, 76, 0, 700) == 108 && N3RushEase(108, 76, 700, 700) == 76 && N3RushEase(100, 160, 5, 0) == 160);
         for (int a = 50; a <= 170; a += 17)

@@ -39,8 +39,9 @@ namespace Shrine {
         // ---- on and off
 
         internal void Toggle(ModRow row) {
+            if (row.IsCard) { Switch(row.Members, row.Name, !row.On); return; }
             var item = row.Item;
-            if (item.Conflict || !Ready) return;
+            if (!item.CanSwitch || !Ready) return;
             if (item.IsModule && item.Enabled) ConfirmDependents(new[] { item }, row.Name, delegate { ToggleNow(item); });
             else ToggleNow(item);
         }
@@ -58,14 +59,18 @@ namespace Shrine {
                     if (item.IsFeature) Session.SyncSettings();
                     Refresh();
                     bool live = item.IsFeature && item.FeatureLive && LiveBridge.IsGameRunning();
-                    List<SkinOverlapInfo> shared;
-                    string pieces = item.IsSkin && on && overlaps.TryGetValue(item.Name, out shared) && shared.Count > 0
-                        ? " Shares pieces with " + string.Join(", ", shared.Select(o => o.OtherName).ToArray()) + "; this outfit's are used." : "";
-                    Host.Say(name + (on ? (live ? " enabled — applied live in-game." : " enabled — ready for launch.") : (live ? " disabled — applied live in-game." : " disabled."))
-                        + pieces + (also != null && also.Count > 0 ? " " + Joined(also, "; ") + "." : ""), null);
+                    Host.Say(name + (on ? (live ? " enabled — applied live in-game." : " enabled — ready for launch.") : (live ? " disabled — applied live in-game." : " disabled.")) + RestartNote(new[] { item })
+                        + (also != null && also.Count > 0 ? " " + Joined(also, "; ") + "." : ""), null);
                     Session.RaiseModsChanged();
                 };
             });
+        }
+
+        // While the game runs: which of these mods only start and stop with it (no LiveToggle=1 in their manifest).
+        string RestartNote(IList<Mod> members) {
+            var wait = members.Where(m => m.IsModule && !m.IsFeature && !m.LiveSwitch).ToList();
+            if (wait.Count == 0 || !LiveBridge.IsGameRunning()) return "";
+            return " Restart the game to apply" + (members.Count == 1 ? "." : wait.Count > 4 ? " all of it." : " it to " + string.Join(", ", wait.Select(Session.Shown).ToArray()) + ".");
         }
 
         public void SwitchGroup(ModGroup group, bool on) { Switch(group.All, group.Name, on); }
@@ -83,7 +88,7 @@ namespace Shrine {
                         if (members.Any(m => m.IsFeature)) Session.SyncSettings();
                         Play(on ? ForgeSound.ToggleOn : ForgeSound.ToggleOff);
                         Refresh();
-                        Host.Say(name + " turned " + (on ? "On" : "Off") + " (" + changed + " module" + (changed == 1 ? "" : "s") + ")." + (notes.Length > 0 ? " " + notes + "." : ""), null);
+                        Host.Say(name + " turned " + (on ? "On" : "Off") + " (" + changed + " module" + (changed == 1 ? "" : "s") + ")." + (notes.Length > 0 ? " " + notes + "." : "") + RestartNote(members), null);
                         Session.RaiseModsChanged();
                     };
                 });
@@ -93,7 +98,7 @@ namespace Shrine {
 
         public void ToggleAll() {
             if (!Ready) return;
-            var list = mods.Where(m => !m.Conflict).ToList();
+            var list = mods.Where(m => m.CanSwitch).ToList();
             if (list.Count == 0) { Host.Say("No mods to toggle.", null); return; }
             bool on = !list.Any(m => m.Enabled);
             Do(BusyWith(list, on ? "Turning on all mods..." : "Turning off all mods..."), delegate {
@@ -179,6 +184,13 @@ namespace Shrine {
             });
         }
 
+        void OpenTrials(Mod item) {
+            Do(null, delegate {
+                string dir = Session.Library.OpenTrialsFolder(item);
+                return delegate { Host.Open(new ForgeLink { Page = ForgeLink.Folder, Target = dir }); };
+            });
+        }
+
         void EnableAtStart(Library.DisarmedAtStartInfo info) {
             Do(null, delegate {
                 Library.EnableModAtStart(Session.Root, info.IniPath, info.Section);
@@ -237,6 +249,7 @@ namespace Shrine {
             if (!open) openDetails.ExceptWith(passing);
             else {
                 openDetails.UnionWith(passing);
+                openDetails.UnionWith(mods.Where(m => m.Card != null).Select(m => CardKey(m.Card)));
                 closedParts.Clear();
                 foreach (var group in Groups) SetOpen(group.Key, true);
             }
@@ -266,6 +279,7 @@ namespace Shrine {
                         foreach (var m in group.All.Where(m => files.Contains(m.Name, StringComparer.OrdinalIgnoreCase))) {
                             SetOpen(group.Key, true);
                             closedParts.Remove(m.SubPackId ?? "");
+                            if (m.Card != null) openDetails.Add(CardKey(m.Card));
                         }
                 Draw();
             });
@@ -443,9 +457,9 @@ namespace Shrine {
                 lines.Add("Added " + drop.AddedAsi.Count + " ASI mod" + (drop.AddedAsi.Count == 1 ? "" : "s") + " (starts Off — click Off → On below to enable): " + string.Join(", ", drop.AddedAsi.ToArray()));
             lines.AddRange(drop.Soft.Select(s => "Note: " + s));
             lines.AddRange(errors.Select(e => "Skipped: " + e));
-            string summary = drop.LastNote != null && drop.AddedAsi.Count == 0 && errors.Count == 0 ? drop.LastNote
+            string summary = drop.WithTrials(drop.LastNote != null && drop.AddedAsi.Count == 0 && errors.Count == 0 ? drop.LastNote
                 : drop.Mods == 0 ? "Nothing was added."
-                : drop.Mods + (drop.Mods == 1 ? " mod brought in, off until you turn it on." : " mods brought in, off until you turn them on.");
+                : drop.Mods + (drop.Mods == 1 ? " mod brought in, off until you turn it on." : " mods brought in, off until you turn them on."));
             if (errors.Count == 0) Host.Say(summary, null);
             else Host.Say(summary + " " + errors.Count + " skipped. " + errors[0], string.Join(Environment.NewLine, errors.ToArray()));
             if (lines.Count == 0) return;
@@ -453,6 +467,7 @@ namespace Shrine {
             Host.ShowImport(new ImportNotice { Lines = lines, Tone = errors.Count > 0 ? Tone.Warn : drop.AnyAutoFix ? Tone.Accent : Tone.Good,
                 Title = drop.Ok == 0 && errors.Count > 0 ? "Could not import dropped item"
                     : errors.Count > 0 ? "Imported with " + errors.Count + " skipped item" + (errors.Count == 1 ? "" : "s")
+                    : drop.OnlyTrials ? "Added to Combo Trials"
                     : drop.AnyAutoFix ? "Auto-fixed for coexistence & imported (starts Off)" : "Imported cleanly (starts Off — toggle On when ready)" });
         }
 

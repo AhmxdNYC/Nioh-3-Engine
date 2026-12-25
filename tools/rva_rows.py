@@ -74,7 +74,7 @@ def included(bat, source):
 def table_header(folder):
     """the generated table of mod/<folder>/rvas.json"""
     d = ROOT / "mod" / folder
-    own = {"Nioh3Training": "common/rvas_gen.h", "Nioh3BossRematch": "boss_rematch/common/rvas_gen.h", "Nioh3CamKiProbe": "camki/rvas_gen.h"}
+    own = {"Nioh3Training": "common/rvas_gen.h", "bossrush": "bossrush/one/common/rvas_gen.h", "Nioh3CamKiProbe": "camki/rvas_gen.h"}
     if folder in own:
         return ROOT / "mod" / own[folder]
     return next((f for f in (*sorted(d.glob("*rvas_gen.h")), d / "src" / "rvas_gen.h") if f.is_file()), None)  # None: a new mod, not generated yet

@@ -31,7 +31,7 @@ int main(void) {
     FlStart(&L, FL_BOSSMATCH, "boss", 5000, &a);
     FlStart(&L, FL_NORMAL, "Saito Toshimitsu", 8000, &b);  // the open Boss Match is closed as quit
     FlFormat(&L, buf, (int)sizeof buf);
-    assert(strstr(buf, "Boss Match") && strstr(buf, "quit"));
+    assert(strstr(buf, "One boss") && strstr(buf, "quit"));
     assert(strstr(buf, "normal boss") && strstr(buf, "in progress"));
     assert(FlEnd(&L, FL_LOSS, 9000, &b) == 1);
     FlFormat(&L, buf, (int)sizeof buf);

@@ -2,7 +2,9 @@
 # made by py -I mod/Nioh3EngineFix/tests/golden_ef.py regen; do not edit
 
 ## resolved settings that differ from shipped
+cls = 0   (shipped 1)
 fg = 0   (shipped 1)
+gcv = 0   (shipped 1)
 hitStopFix = 0   (shipped 1)
 hv = 0   (shipped 1)
 iats = 0   (shipped 1)
@@ -11,8 +13,10 @@ j2 = 0   (shipped 1)
 l1 = 0   (shipped 1)
 lrl = 0   (shipped 1)
 mlm = 0   (shipped 1)
+mpt = 0   (shipped 1)
 objn = 0   (shipped 1)
 opf = 0   (shipped 1)
+realTick = 0   (shipped 1)
 rsLog = 0   (shipped 1)
 sfa = 0   (shipped 1)
 sfb = 0   (shipped 1)
@@ -20,6 +24,7 @@ skipOds = 0   (shipped 1)
 tsm = 0   (shipped 1)
 tsq = 0   (shipped 1)
 utm = 0   (shipped 1)
+vst = 0   (shipped 1)
 w1 = 0   (shipped 1)
 w2 = 0   (shipped 1)
 w3 = 0   (shipped 1)
@@ -27,6 +32,7 @@ w3WineSleep = 0   (shipped 1)
 wf = 0   (shipped 1)
 wk = 0   (shipped 1)
 wl = 0   (shipped 1)
+x1 = 0   (shipped 1)
 
 ## keys read here but not for shipped, or the other way round
 
@@ -63,10 +69,9 @@ Nioh3EngineFix.ini Patches AABB 1
 Nioh3EngineFix.ini Patches B 1
 Nioh3EngineFix.ini Patches BPO 1
 Nioh3EngineFix.ini Patches CP 1
+Nioh3EngineFix.ini Patches DL 1
 Nioh3EngineFix.ini Patches DQ 1
-Nioh3EngineFix.ini Patches E1 1
 Nioh3EngineFix.ini Patches ED 1
-Nioh3EngineFix.ini Patches ESM1 1
 Nioh3EngineFix.ini Patches FPC 1
 Nioh3EngineFix.ini Patches GF -1
 Nioh3EngineFix.ini Patches GL1 1
@@ -79,6 +84,7 @@ Nioh3EngineFix.ini Patches MA 1
 Nioh3EngineFix.ini Patches MQ -1
 Nioh3EngineFix.ini Patches P1E7 1
 Nioh3EngineFix.ini Patches PCM 1
+Nioh3EngineFix.ini Patches PGR 1
 Nioh3EngineFix.ini Patches PJ 1
 Nioh3EngineFix.ini Patches PJH 1
 Nioh3EngineFix.ini Patches PL 1
@@ -104,6 +110,8 @@ Nioh3EngineFix.ini Patches PrioFix -1
 Nioh3EngineFix.ini Patches FewCoreOptDefaultV 1
 Nioh3EngineFix.ini Patches FewCoreOptDefaultV 2
 Nioh3EngineFix.ini Patches PerfDefaultV 4
+Nioh3EngineFix.ini Patches X1 1
+Nioh3EngineFix.ini Patches PerfDefaultV 5
 Nioh3EngineFix.ini Patches DS 1
 Nioh3EngineFix.ini Patches DSDefaultV 1
 
@@ -152,10 +160,12 @@ Nioh3EngineFix.ini Patches DSDefaultV 1
 +M2 =1
 -J1 = 0
 +J1 =1
--E1 = 0
+-X1 = 0
++X1 =1
+-PGR = 0
++PGR =1
 -S1 = 0
 -IK = 0
-+E1 =1
 +S1 =1
 +IK =1
 -ED = 0
@@ -177,6 +187,7 @@ Nioh3EngineFix.ini Patches DSDefaultV 1
 -SPF = 0
 -MQ = 0
 -PT1 = 0
+-DL = 0
 +DS =1
 +DQ =1
 +P1E7 =1
@@ -190,10 +201,9 @@ Nioh3EngineFix.ini Patches DSDefaultV 1
 +SPF =1
 +MQ =-1
 +PT1 =1
++DL =1
 -RWb = 0
--ESM1 = 0
 +RWb =1
-+ESM1 =1
 -PCM = 0
 +PCM =1
 -PJ = 0
@@ -218,7 +228,7 @@ Nioh3EngineFix.ini Patches DSDefaultV 1
 +HoldKeyGapDefaultV=1
 +CpuFixDefaultV=1
 +PLDefaultV=1
-+PerfDefaultV=4
++PerfDefaultV=5
 +TGDefaultV=1
 +FewCoreOptDefaultV=2
 +DSDefaultV=1

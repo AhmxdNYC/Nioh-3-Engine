@@ -76,16 +76,16 @@ static void FmpRows(N3Pk* k, int page, N3PkSink* s) {
     const PstCfg c = FmpCfg();
     n3pk_title(s, "Frame Meter");
     n3pk_row_vc(s, FMP_STYLE, FMP_GRAY, "Frame meter style", c.v[PS_FRAME_STYLE] ? "< Ring >" : "< Row >", FMP_GRAY);
-    n3pk_row_vc(s, FMP_SIZE, FMP_GRAY, "Ring size", c.v[PS_FRAME_SIZE] == 0 ? "< Small >" : c.v[PS_FRAME_SIZE] == 1 ? "< Medium >" : "< Large >", FMP_GRAY);
-    FmpPlaceText(PS_FRAME_SCALE, c.v[PS_FRAME_SCALE], t, sizeof t); n3pk_row_vc(s, FMP_SCALE, FMP_GRAY, "Meter size", t, FMP_GRAY);
-    FmpPlaceText(PS_FRAME_X, c.v[PS_FRAME_X], t, sizeof t); n3pk_row_vc(s, FMP_X, FMP_GRAY, "Position X", t, FMP_GRAY);
-    FmpPlaceText(PS_FRAME_Y, c.v[PS_FRAME_Y], t, sizeof t); n3pk_row_vc(s, FMP_Y, FMP_GRAY, "Position Y", t, FMP_GRAY);
     FmpMasterRow(s, &c, 0);
     FmpOnOff(s, FMP_KI_WINDOW, "Ki window", c.v[PS_KI_WINDOW]);
     for (int i = 0; i < FMP_TOGGLES; ++i) {
         if (i == FMP_KEYS_AT) FmpMasterRow(s, &c, 1);
         FmpOnOff(s, FMP_TOGGLE + i, kFmpToggles[i].label, c.v[kFmpToggles[i].id]);
     }
+    n3pk_row_vc(s, FMP_SIZE, FMP_GRAY, "Ring size", c.v[PS_FRAME_SIZE] == 0 ? "< Small >" : c.v[PS_FRAME_SIZE] == 1 ? "< Medium >" : "< Large >", FMP_GRAY);
+    FmpPlaceText(PS_FRAME_SCALE, c.v[PS_FRAME_SCALE], t, sizeof t); n3pk_row_vc(s, FMP_SCALE, FMP_GRAY, "Meter size", t, FMP_GRAY);
+    FmpPlaceText(PS_FRAME_X, c.v[PS_FRAME_X], t, sizeof t); n3pk_row_vc(s, FMP_X, FMP_GRAY, "Left-right", t, FMP_GRAY);
+    FmpPlaceText(PS_FRAME_Y, c.v[PS_FRAME_Y], t, sizeof t); n3pk_row_vc(s, FMP_Y, FMP_GRAY, "Up-down", t, FMP_GRAY);  // size and place last, named as on the other meters
 }
 
 static void FmpMaster(int keys, int dir) {

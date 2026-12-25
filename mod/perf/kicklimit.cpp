@@ -1,6 +1,7 @@
 // kicklimit.cpp - see kicklimit.h and notes\renderer\backend.md.
 #include "kicklimit.h"
 #include "../shared/gamerva.h"
+#include "../shared/older_layout.h"
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -19,7 +20,8 @@ namespace kicklimit {
 namespace {
 
 constexpr uintptr_t kRvaGfx = 0x45BA588;   // GfxDevice* g (== KtglContext*)
-constexpr uintptr_t kFlushLimit = 0x3C70;  // u32 KtglContext::CmdFlushLimit
+constexpr uintptr_t kFlushLimit = 0x3C70;  // u32 KtglContext::CmdFlushLimit (the same place on 2.02)
+const char* const kAnyBuildKickLimit[] = {"kicklimit.cpp", nullptr};
 
 void (*g_log)(const char*, ...) = nullptr;
 uintptr_t g_base = 0;
@@ -123,18 +125,17 @@ void Status(int32_t& stock, int32_t& divisor) {
 void Start(const StartInfo& info) {
     g_log = info.log;
     g_base = info.base;
-    // #anybuild: the known build, or any DLC2-layout exe whose addresses (this file's, rvas.json) are all found by pattern; the
+    // #anybuild: the known build, or any exe whose addresses (this file's, rvas.json) are all found by pattern; the
     // layout self-check below still compares the v2.02 bytes.
-    uint32_t miss = 0;
-    int nMiss = 0;
-    g_known = gamerva::SitesOk(info.knownBuild, "kicklimit.cpp", &miss, &nMiss);
+    const char* why = nullptr;
+    g_known = gamerva::LayoutOk(info.base, info.knownBuild, kAnyBuildKickLimit, nullptr, 0, &why);
     static bool csInit = false;
     if (!csInit) InitializeCriticalSection(&g_klCs), csInit = true;
     const int kl = (int)patchdef::SecIniInt(L"Tuning", L"KL_Div", 0, info.iniPath);
     g_klDiv = (kl >= 2 && kl <= 64) ? kl : 0;
     if (!g_klDiv && !diag::LiveControl()) return;  // live control: KL can be switched during the run
     if (!g_known) {
-        g_log("BKS: KL not started on this game build - %s", gamerva::SitesWhy(info.knownBuild, miss, nMiss));
+        g_log("BKS: KL not started on this game build - %s", why);
         PSkip_UnknownBuild("EngineFix", "KL kick limit", g_klDiv ? "KL_Div" : "LiveCtl");  // #169438
         return;
     }

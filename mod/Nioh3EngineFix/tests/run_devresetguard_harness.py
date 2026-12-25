@@ -2,7 +2,7 @@ r"""run_devresetguard_harness.py - DeviceResetGuard offline test (../crash_guard
 
     py -I tests/run_devresetguard_harness.py [dump ...]
 
-Builds the harness and checks the guard installs only on the watcher / RenderFrameBegin bytes of a 3.00 game dump, then runs the
+Builds the harness and checks the guard installs only on the watcher / RenderFrameBegin bytes of a game dump, then runs the
 patched sites: a failed display reset re-arms the game's own retry, frames with a torn-down device take the frame's
 own exits, a later successful reset logs the recovery, and the give-up restores the frame sites.
 Must end ALL PASSED.
@@ -22,4 +22,4 @@ _wl = re.search(r'\{ "WL", "WL", 0x[0-9A-Fa-f]+, (\d+), orig_WL, "[^"]*", \d+, K
 if not _wl or _wl.group(1) != "6" or _wl.group(2) != "0":
     fails.append("WL site is no longer a 6-byte call at 4A5338 with callAt 0: update RfbSwapContext's WL form (GH #224)")
 run_on_dumps("devresetguard_harness", ["crash_guards/devresetguard.asm", "crash_guards/devresetguard.cpp"], "devresetguardtest",
-             skip={"2.02": "the guard is written for the 3.00 code"}, fails=fails)
+             fails=fails)

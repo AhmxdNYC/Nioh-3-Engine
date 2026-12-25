@@ -12,6 +12,7 @@
 //            The pump ticks while the game is frozen: the stop request sets the time scale to 0 and logic and render go on (FzTick itself,
 //            which carries out the unfreeze and the steps, always ran there). A pump that stands could not act on a key either.
 //   Watch  : own thread FzWatchThread: the hold is dropped if the pump has not ticked for 2 s.
+#include "../common/stop_request.h"
 static FzState g_fz;
 static volatile LONG g_fz_hold, g_fz_over, g_fz_frames, g_fz_steps, g_fz_rq_op, g_fz_rq_steps, g_fz_off, g_fz_lines;
 static N3Key g_fz_kFreeze, g_fz_kStep;  // game thread
@@ -43,8 +44,8 @@ static void FzKeys(void) {
 static __attribute__((noinline)) int FzHoldSet(int on, const char* why) {
     volatile LONG* c = DbgStopCounter(); if (!c) { if (on) FzLog("PRACTICE FREEZE: no frame manager, not frozen"); return 0; }
     __try {
-        if (on) { if (InterlockedCompareExchange(&g_fz_hold, 1, 0) != 0) return 1; g_fz_t0 = GetTickCount(); InterlockedIncrement(c); }
-        else { if (InterlockedCompareExchange(&g_fz_hold, 0, 1) != 1) return 1; LONG v; do { v = *c; if (v <= 0) break; } while (InterlockedCompareExchange(c, v - 1, v) != v); }
+        if (on) { if (InterlockedCompareExchange(&g_fz_hold, 1, 0) != 0) return 1; g_fz_t0 = GetTickCount(); N3StopAdd(c); }
+        else { if (InterlockedCompareExchange(&g_fz_hold, 0, 1) != 1) return 1; N3StopTake(c); }
     } __except (EXCEPTION_EXECUTE_HANDLER) { Log("PRACTICE FREEZE: stop counter write faulted"); InterlockedExchange(&g_fz_hold, 0); return 0; }
     FzLog("PRACTICE FREEZE %s (%s; stop counter #3 now %ld, time scale %.3f)", on ? "ON" : "OFF", why, *c, DbgTimeScale());
     return 1;

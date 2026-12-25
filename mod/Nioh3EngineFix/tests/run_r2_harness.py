@@ -18,7 +18,7 @@ pre = ('call "%s" >nul && ' % setup) if setup.exists() else ""
 src = EfSrc(ROOT)
 cmd = pre + (
     'ml64 /nologo /c /W3 /Fo"{o}\\gpuopt_thunks.obj" "{s}\\..\\..\\perf\\gpuopt_thunks.asm" >nul && '
-    'cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /DUNICODE /D_UNICODE "{t}" "{s}\\..\\..\\perf\\gpuopt.cpp" "{s}\\..\\..\\perf\\gpuopt_barriers.cpp" "{s}\\..\\..\\perf\\gpuopt_trace.cpp" "{s}\\..\\..\\perf\\gpuopt_status.cpp" "{s}\\..\\..\\perf\\vrs_ceiling.cpp" "{s}\\..\\..\\perf\\gimerge.cpp" "{s}\\..\\..\\perf\\fgstamp.cpp" "{s}\\..\\..\\perf\\pso_client.cpp" "{s}\\..\\..\\perf\\pso_ptcl.cpp" "{s}\\..\\..\\perf\\vrs_capture.cpp" '
+    'cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /DUNICODE /D_UNICODE "{t}" "{s}\\..\\..\\perf\\gpuopt.cpp" "{s}\\..\\..\\perf\\gpuclass.cpp" "{s}\\..\\..\\perf\\gpuopt_barriers.cpp" "{s}\\..\\..\\perf\\gpuopt_trace.cpp" "{s}\\..\\..\\perf\\gpuopt_status.cpp" "{s}\\..\\..\\perf\\vrs_ceiling.cpp" "{s}\\..\\..\\perf\\gimerge.cpp" "{s}\\..\\..\\perf\\fgstamp.cpp" "{s}\\..\\..\\perf\\pso_client.cpp" "{s}\\..\\..\\perf\\pso_ptcl.cpp" "{s}\\..\\..\\perf\\vrs_capture.cpp" '
     '"{s}\\..\\..\\perf\\skipfx.cpp" "{s}\\..\\..\\perf\\skipfx_ini.cpp" '
     '"{o}\\gpuopt_thunks.obj" /Fo"{o}\\\\" /Fe"{o}\\r2_harness.exe" /link d3d12.lib d3dcompiler.lib dxgi.lib kernel32.lib user32.lib'
 ).format(o=OUT, s=src, t=ROOT / "tests" / "r2_harness.cpp")
@@ -27,6 +27,6 @@ if r.returncode:
     print(r.stdout[-4000:], r.stderr[-2000:])
     sys.exit("compile failed")
 rc = 0
-for mode in ("1",):
+for mode in ("1", "shading"):
     rc |= subprocess.run([str(OUT / "r2_harness.exe"), mode]).returncode
 sys.exit(rc)

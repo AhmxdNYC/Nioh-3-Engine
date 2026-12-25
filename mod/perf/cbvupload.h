@@ -18,6 +18,7 @@
 //       still points at the previous block, which holds identical bytes and is fenced by the same list. The table copy
 //       and SetGraphicsRootDescriptorTable still run. Graphics stages only (the compute 4959EC / async paths are not
 //       touched by CBN / CBT).
+//       A slot that never repeats is looked at only now and then (Rec::rest in cbvupload.cpp), so it costs next to nothing.
 //   [Patches] CBT (F4) CBV table reuse: when, after CBN, no slot of the stage needs an upload and the stage's last table
 //       copy was made in the same list with the same descriptor count / staging heap / root index, the original is not
 //       called: SetGraphicsRootDescriptorTable(root + stage, previous table) and SynCtx+B90h[stage] = n. The previous
@@ -59,7 +60,7 @@ using UploadFn = void (*)(uint8_t* c, int* rootIdx, int stage, uint8_t* layout, 
 void TestSetup(UploadFn orig, int cbs, int cbn, int cbt, int stats);
 void TestReset();
 struct TestCounts {
-    uint64_t calls, uploads, bytes, noopAny, noopSame, skipped, skippedBytes, tblCand, tblHit, copies, copyBytes;
+    uint64_t calls, uploads, bytes, noopAny, noopSame, skipped, skippedBytes, tblCand, tblHit, copies, copyBytes, rested;
 };
 TestCounts TestGet();
 // SRT (SynFlushSrvTables 118C10 wrapper): tests\srt_harness.cpp

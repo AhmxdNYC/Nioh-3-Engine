@@ -48,12 +48,21 @@ py -m ziglang cc -target x86_64-windows-gnu -mcx16 -O0 -UNDEBUG "%~dp0tests\styl
 rem Juggle Combo! (style_juggle.h)
 py -m ziglang cc -target x86_64-windows-gnu -mcx16 -O0 -UNDEBUG "%~dp0tests\style_juggle_test.c" -o "%~dp0build\style_juggle_test.exe" || (echo ERROR: style_juggle_test did not build & exit /b 1)
 "%~dp0build\style_juggle_test.exe" || (echo ERROR: style_juggle_test failed & exit /b 1)
+rem one bonus per soul core used (style_soul.h)
+py -m ziglang cc -target x86_64-windows-gnu -mcx16 -O0 -UNDEBUG -Wall "%~dp0tests\style_soul_test.c" -o "%~dp0build\style_soul_test.exe" || (echo ERROR: style_soul_test did not build & exit /b 1)
+"%~dp0build\style_soul_test.exe" || (echo ERROR: style_soul_test failed & exit /b 1)
+rem no game function on a boss that was removed
+py "%~dp0tests\gone_actor_test.py" || (echo ERROR: gone_actor_test failed & exit /b 1)
 rem jump attacks (style_jump.h)
 py -m ziglang cc -target x86_64-windows-gnu -mcx16 -O0 -UNDEBUG "%~dp0tests\style_jump_test.c" -o "%~dp0build\style_jump_test.exe" || (echo ERROR: style_jump_test did not build & exit /b 1)
 "%~dp0build\style_jump_test.exe" || (echo ERROR: style_jump_test failed & exit /b 1)
 rem [StyleMeter] KeyScanFast (style_keyscan.h)
 py -m ziglang cc -target x86_64-windows-gnu -mcx16 -O0 -UNDEBUG "%~dp0tests\style_keyscan_test.c" -o "%~dp0build\style_keyscan_test.exe" || (echo ERROR: style_keyscan_test did not build & exit /b 1)
 "%~dp0build\style_keyscan_test.exe" || (echo ERROR: style_keyscan_test failed & exit /b 1)
+rem a fight that starts again (combat.round) leaves nothing of the last round in the meter
+py -I "%~dp0tests\style_fresh_wiring_test.py" || (echo ERROR: style_fresh_wiring_test failed & exit /b 1)
+py -m ziglang cc -target x86_64-windows-gnu -mcx16 -O0 -UNDEBUG "%~dp0tests\style_fresh_test.c" -o "%~dp0build\style_fresh_test.exe" || (echo ERROR: style_fresh_test did not build & exit /b 1)
+"%~dp0build\style_fresh_test.exe" || (echo ERROR: style_fresh_test failed & exit /b 1)
 rem crouch (TMTM) cancel counter (common/tmtm.h, also the crouch cancel trainer's); was Training's tests/style_tmtm_test.c, never run
 py -m ziglang cc -target x86_64-windows-gnu -mcx16 -O0 -UNDEBUG "%~dp0..\common\tests\tmtm_test.c" -o "%~dp0build\tmtm_test.exe" || (echo ERROR: tmtm_test did not build & exit /b 1)
 "%~dp0build\tmtm_test.exe" || (echo ERROR: tmtm_test failed & exit /b 1)

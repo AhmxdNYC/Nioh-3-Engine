@@ -1,4 +1,4 @@
-// menu_action_slot.h - the last accepted mod-menu action (page + row text, human #121835), kept by the menu and taken once by
+// menu_action_slot.h - the last accepted mod-menu action (page + row text), kept by the menu and taken once by
 // whoever logs it (Training's Fight now line) through the menustate service's take_action (shared/abi/menustate_abi.h).
 // 2.0.28 layers audit: replaces EngineFix calling Nioh3Training_SetMenuAction. Any thread; a writer and a taker never share the bytes
 // (state 0 empty, 1 owned by one side, 2 published), so a reader never sees a torn line. Pure: no Windows; tests/menu_action_slot_test.cpp.

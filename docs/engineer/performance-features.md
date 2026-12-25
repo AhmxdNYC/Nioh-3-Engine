@@ -1,6 +1,6 @@
 # Performance features (Nioh3EngineFix)
 
-For engineers joining the project. What every performance feature in `Nioh3EngineFix.asi` does, what ships on by
+For engineers joining the project. What every performance feature of Engine Fix and the performance mods split off from it does, what ships on by
 default, why, and where the code is. How the numbers behind these decisions are taken is in
 [performance-measurement.md](performance-measurement.md).
 
@@ -12,8 +12,9 @@ default, why, and where the code is. How the numbers behind these decisions are 
 2. **Game-side only.** We fix the game's own code (CPU spins, wasted uploads, slow file reads, GPU passes). We do not
    ship device tweaks (power plans, driver settings, upscaler ladders). The one exception is the Resizable BAR notice
    below, which only *tells* the user.
-3. **Off unless measured.** A patch ships on only after an A/B on a real device beat the noise floor
-   (performance-measurement.md). Neutral results stay off with their numbers kept in `release/profiles.json`.
+3. **On only with a gain, or with the same result for less work.** A patch that can change anything needs an A/B on a real device that beat
+   the noise floor (performance-measurement.md). Many small ones are on because they give the same result with less work and were never
+   measured alone; [PERFORMANCE_CHANGES.md](../PERFORMANCE_CHANGES.md) says which.
 4. **Every patch has a switch.** `0` = stock game code (nothing written), `1` = on, `2` = installed but switched off
    (a live row in the F10 mod menu, used for one-launch A/B), `-1` = auto by OS (resolved at startup with
    `wine_get_version`: a different value under Proton/Steam Deck/ROG Ally Linux than on Windows).
@@ -33,7 +34,7 @@ default, why, and where the code is. How the numbers behind these decisions are 
 | per-key description + default | `mod/Nioh3EngineFix/Nioh3EngineFix.ini` comments (source of the table below) |
 | what the release zip changes and why | `release/profiles.json` (status `kept` / `provisional` / `off` + measured reason) |
 | replacement shaders | `gpu-shaders/` (`GHDM_fast.hlsl` shadows, `fog/` fogpar, build/apply scripts per shader) |
-| deeper engine notes | `docs/subsystems/*.md`, `docs/WHY_NIOH_RUNS_BADLY.md` (each ini comment names the note it came from; the long notes are not all in this repository) |
+| deeper engine notes | `docs/subsystems/*.md`, `docs/NIOH_3_PERFORMANCE.md` (each ini comment names the note it came from; the long notes are not all in this repository) |
 
 ## What ships on, in plain words
 
@@ -46,15 +47,16 @@ default, why, and where the code is. How the numbers behind these decisions are 
 - **Cheaper main-thread writes (`W1`, `W2`)**: two loops writing GPU upload memory rewritten (no read-modify-write
   on write-combined memory).
 - **Skip duplicate constant uploads (`CBN`, `CBT`)**: the render thread re-uploads per-draw constants that did not
-  change. Skipping byte-identical uploads gave +15.6 % fps on the PC2 (RX 6650 XT on a slow chipset PCIe link).
+  change. Skipping byte-identical uploads gave +15.9 % fps on the PC2 (RX 6650 XT on a slow chipset PCIe link) and
+  nothing measurable on the PC and the Ally.
 - **Faster loading under Proton (`EP`, `SR`)**: event pool + synchronous redirect for archive reads. ROG Ally load
-  98.9 -> 50.1 s (EP), 47.25 -> 38.45 s (SR).
+  98.9 -> 50.1 s (EP), 47.25 -> 38.45 s (SR), two separate tests.
 - **Resizable BAR notice (`[General] ReBarNotice`)**: one-time message when ReBAR/SAM is off on a desktop GPU (measured
-  -26 % GPU time per frame once enabled on the RX 6650 XT). The mod never changes the BIOS.
-- **Optional same-picture shaders** (in the zip under `optional/shader_dx12/`, copied by hand): shadow `0x0104840c`
-  (GHDM) and fog `0xa9910db8` (fogpar). Gains are small and device-dependent (release/USER_GUIDE.md).
+  -26 % GPU time per frame once enabled on the RX 6650 XT, but only +6 % fps, because the CPU became the limit). The mod never changes the BIOS.
+- **Same-picture shaders**: `[Shaders] FileSwap` in `Nioh3FpsShaders.ini` swaps in shadow `0x0104840c` (GHDM) and meshlet culling
+  `0x29ee0902` (mpc27) at start. The fog shader `0xa9910db8` (fogpar) is not part of that. Gains are small and device-dependent (release/USER_GUIDE.md).
 
-Everything else is opt-in or a diagnostic (profilers under `[Profiler]`, never on in a clean measurement).
+The full list of what is on is in [PERFORMANCE_CHANGES.md](../PERFORMANCE_CHANGES.md); the rest is opt-in or a diagnostic (profilers under `[Profiler]`, never on in a clean measurement).
 
 ## Adding or changing a performance feature
 
@@ -70,6 +72,8 @@ Everything else is opt-in or a diagnostic (profilers under `[Profiler]`, never o
 
 <!-- BEGIN GENERATED: gen_perf_features.py -->
 
+_The `shipped` column was compared with the ini files on 25 December 2026 (`407c95618`). Newer keys are missing here; the complete list of performance changes is [PERFORMANCE_CHANGES.md](../PERFORMANCE_CHANGES.md)._
+
 _Generated from `mod/Nioh3EngineFix/Nioh3EngineFix.ini` + `release/profiles.json`. The generator is not in this repository. Edit the ini comment and the profile entry, then update this table in the same change._
 
 `shipped` = the value in the release zip (profile override applied). `-1` = auto by OS (Proton vs Windows), `2` = installed but switched off (live menu row), `0` = stock game code. `evidence` is the profile's status and measured reason where one exists.
@@ -78,15 +82,14 @@ _Generated from `mod/Nioh3EngineFix/Nioh3EngineFix.ini` + `release/profiles.json
 
 | key | shipped | evidence | what it does (ini comment) |
 |---|---|---|---|
-| `MW` | `0` |  | Experimental paired meshlet completion wait. 0 stock, 1 enabled next launch. |
-| `RD` | `0` |  | Experimental paired renderer-drain wait. Startup only; no work skipped. |
-| `FWP` | `0` |  | Experimental frame-wait park (#101247): RenderWaitForFrame job spin -> kick once + timer sleep. 0 stock, 1 park, |
+| `MW` | `1` |  | the main thread sleeps while the meshlet jobs run instead of asking over and over. 0 stock |
+| `RD` | `-1` |  | Experimental paired renderer-drain wait. Startup only; no work skipped. |
 | `W1` | `1` |  | zero-fill loop on GPU upload memory rewritten as rep stosd (main-thread CPU time, all PCs) |
 | `W2` | `1` |  | per-vertex quad writer without read-modify-write on GPU upload memory (all PCs) |
 | `VRR` | `1` |  | variable-dt frame timing - the game runs at real speed when the frame rate is below the in-game cap |
 | `VRROnline` | `-1` |  | what VRR does in an online / co-op session. -1 = auto (default): suspended automatically while an |
 | `W3` | `1` |  | window message pump sleeps until input/1 ms instead of spinning a CPU core |
-| `R1` | `0` |  | game thread waits for the frame-latency signal with a 2 ms timeout instead of a busy poll. |
+| `R1` | `-1` |  | game thread waits for the frame-latency signal with a 2 ms timeout instead of a busy poll. |
 | `L1` | `1` |  | frame limiter sleeps on a high-resolution timer instead of Sleep(0)-spinning (needs Windows 10 1803+; |
 | `WK` | `1` |  | job-system wake gate - skips waking a worker when no job queue holds work (fewer futile wake-ups: |
 | `WorkerCap` | `0` | off: handheld/power-limited opt-in only: cap 10 on a 16-thread APU cuts the weighted pools 127 -> 78 threads (job-system.md WC); costs paralle... | HANDHELDS ONLY. Shrinks the engine's job thread pools by capping their base at N threads |
@@ -94,30 +97,37 @@ _Generated from `mod/Nioh3EngineFix/Nioh3EngineFix.ini` + `release/profiles.json
 | `FileLoadPrio` | `1` |  | 1 = the two KTGLGraph.Cache.FileLoad loader threads run BELOW_NORMAL while the process affinity has |
 | `FileLoadPoll` | `1` |  | 1 = the two KTGLGraph.Cache.FileLoad loader threads stop spinning while they wait: an idle pass of |
 | `PollFix` | `1` |  | EXPERIMENT, opt-in (#108505). The same loader back-off as FileLoadPoll but at ANY CPU count (no |
-| `Inflate` | `0` |  | EXPERIMENT, opt-in (#108787). Faster unpacker for the game's 16 KiB zlib chunks, same bytes out; falls back to |
+| `Inflate` | `1` |  | on since 24 Dec (#108787). Faster unpacker for the game's 16 KiB zlib chunks, same bytes out; falls back to |
 | `FileLinger` | `0` |  | OFF by default (PC2 #118013 more hitches ON, Ally #118161 neutral; opt-in for GH #113; menu Settings > CPU "Keep data files open"; A/B #117226 no measured gain). Keeps up to Fil... |
 | `FileLingerMax` | `32` |  | FileLinger: OFF by default (PC2 #118013 more hitches ON, Ally #118161 neutral; opt-in for GH #113; menu Settings > CPU "Keep data files open"; A/B #117226 no measured gain). Kee... |
 | `FileLingerFree` | `24` |  | FileLinger: OFF by default (PC2 #118013 more hitches ON, Ally #118161 neutral; opt-in for GH #113; menu Settings > CPU "Keep data files open"; A/B #117226 no measured gain). Kee... |
 | `AS0` | `0` | off: neutral on PC (results_pc_1716.md) | EXPERIMENT, opt-in (1.7.5). The engine creates an extra async-compute queue for its effects path (async slot 0, |
-| `AS` | `0` |  | EXPERIMENT, opt-in (1.7.44, notes\gpu-async-wins.md). Successor of AS0 with a LIVE switch. The game has 13 async-compute |
+| `AS` | `1` |  | on by default (from 1.7.44, notes\gpu-async-wins.md). Successor of AS0 with a LIVE switch. The game has 13 async-compute |
 | `W3WineSleep` | `1` |  | W3 under Wine/Proton: 1 = sleep 1 ms on an empty message queue (Wine returns from the Windows-style wait at once, |
-| `L1OnWine` | `0` |  | Under Wine/Proton (Steam Deck) L1 is skipped unless this is 1 - Wine may accept the high-resolution timer |
+| `L1OnWine` | `-1` |  | Under Wine/Proton (Steam Deck) L1 is skipped unless this is 1 - Wine may accept the high-resolution timer |
 | `FG` | `1` |  | FSR frame-generation presenter thread sleeps on a high-resolution timer instead of spinning on the clock |
-| `FGOnWine` | `0` |  | Under Wine/Proton FG is skipped unless this is 1 (same timer caveat as L1OnWine) |
+| `FGOnWine` | `-1` |  | Under Wine/Proton FG is skipped unless this is 1 (same timer caveat as L1OnWine) |
 | `FGC` | `0` |  | frame-generation copy-job guard. The game's FidelityFX backend skips a missing texture everywhere except |
 | `P12` | `0` |  | CPUs with 12 or fewer threads (Steam Deck, ROG Ally, 6-core desktops) get 3 fewer worker threads in two |
 | `PTS` | `1` |  | crash fix (game start race, "Fatal error" 0xC0000005 at Nioh3+1A822CC 1-2 s into the boot, seen on the ROG Ally): |
-| `W6` | `-1` | kept: auto: Proton 1 (shipped in every Ally zip since 1.1.0: main-thread spin gone, fps flat, watts to GPU), Windows 0 (PC 1.7.16 ~0, exact; pc... | the main thread waits for Present to return with a short spin then a real sleep (WaitOnAddress) instead of a |
-| `B` | `0` | off: dropped on PC: 2026-10-08 ABBA -0.11 % fps, screenshots identical; the 1.7.16 +15.6 % was not reproducible; fps-neutral when GPU-bound (A... | draw-list group-length search gallops instead of a full binary search (main thread, ~+5 % on PC) |
-| `PP` | `0` | off: page-pool sweep every 4th frame: PC +5.3 % (one window), texture-sharpness gate still open; staleness argument weak at 16-30 fps (Ally).... | streaming page-pool usage sweep only every PP_Period-th frame (main thread) |
+| `W6` | `-1` | kept: auto, on under Proton (fps flat, watts to GPU) and on Windows (PC2 -0.2 to -0.5 cores) | the main thread waits for Present to return with a short spin then a real sleep (WaitOnAddress) instead of a |
+| `B` | `1` | on, same result, no gain: PC -0.11 % fps (2026-10-08 ABBA); the older +5 % and +15.6 % are withdrawn | draw-list group-length search gallops instead of a full binary search (main thread) |
+| `PP` | `1` | on: PC no measurable change; Ally with P1E7 +6.0 %, one pair of runs | streaming page-pool usage sweep only every PP_Period-th frame (main thread) |
 | `FPC` | `1` |  | per-frame cache for material parameter lookups (main render thread) |
 | `AABB` | `1` |  | character bounding boxes computed in SSE, bit-identical results (game-update thread). 1 = on, 2 = installed, switched off (live A/B) |
-| `M1` | `0` |  | meshlet-request workers stop re-summing the page-pool capacity for every chunk (worker threads) |
+| `M1` | `0` |  | meshlet-request workers sum the page-pool capacity once per call, not for every chunk (the main thread waits for this job while you move) |
 | `M2` | `1` |  | meshlet workers read their page bitmaps with plain loads instead of locked ones (code bytes: on/off at launch) |
 | `M2S` | `0` |  | completion-CAS seed reads only, retained locked CAS barrier; startup-only; full M2 takes precedence |
 | `J1` | `1` |  | idle job workers poll their queues with plain loads instead of locked ones (code bytes: on/off at launch) |
-| `X1` | `0` |  | the per-frame active-pad scan skips XInput slots the game already knows are empty (input thread) |
-| `E1` | `1` |  | effects nobody can see are updated every E1_N-th pass with E1_N x the time step (game-update thread) |
+| `X1` | `1` |  | the game no longer asks the empty controller slots (one 3-9 ms wait of the game logic a second); a thread of ours finds new controllers. Not on Proton |
+| `VST` | `1` |  | which shadow map tiles does the camera see: four triangles tested at once instead of one by one (main thread, the same tiles) |
+| `MPT` | `1` |  | the countdown of the terrain and object pages works out its length once, not for every page (main thread, the same counts) |
+| `PGR` | `1` |  | menu pages that are closed no longer ask "is the game paused?" every tick, a walk over all 245 menu slots each time |
+| `SJW` | `0` |  | a stage worker sleeps while it waits for the sync job (at most 2 ms a frame) instead of asking over and over (worker thread) |
+| `DPW` | `0` |  | a frame's first command goes to the D3D12 command thread before the main thread waits for the last Present to return, not after |
+| `E1` | `0` | can lag when an effect comes back into view, saves at most 0.017 core | effects nobody can see are updated every E1_N-th pass with E1_N x the time step (game-update thread) |
+| `CLS` | `1` |  | cloth and soft bodies (capes, sleeves, hair): the solver works on four numbers at a time, every result the same bit for bit (worker threads) |
+| `UQ` | `1` |  | the UI's vertices are built in normal memory and copied to the graphics buffer in one go, so nothing is read back from slow memory (main thread) |
 | `S1` | `1` |  | PAUSE in the main thread's end-of-frame spin on the submit thread (code bytes: on/off at launch) |
 | `IK` | `1` |  | the game reads the pad at the START of each logic frame instead of the end of the previous one (the sample is |
 | `TS` | `0` |  | timestamp probes, measurement only. The menu row shows the median pad read -> frame presented time (ms); the log |
@@ -139,10 +149,10 @@ _Generated from `mod/Nioh3EngineFix/Nioh3EngineFix.ini` + `release/profiles.json
 | `SPF` | `1` |  | the stage-update worker prefetches placeables 4 entries ahead (same results). 0 / 1 / 2 as CP. |
 | `MQ` | `-1` | provisional: auto: Proton 1 (bit-exact, CPU power only; not yet run on a handheld), Windows 0 (measured on RX 9070 PC 2026-10-08 abba2 run5: no gain) | skeleton bone matrices (MatrixFromScaleQuatTrans) in SSE, bit-identical results (~1 % of each scheduler thread on PC). |
 | `PT1` | `1` |  | texture tile requests take the streaming pool lock once per texture instead of once per tile touch (same state). |
-| `DL` | `0` |  | collision update skips a part-map search whose result is thrown away (second site of the CP group; installs the CP |
+| `DL` | `1` | same result, less work (docs/fix-audit.md) | collision update skips a part-map search whose result is thrown away (second site of the CP group; installs the CP |
 | `CpuStats` | `0` |  | 1 = count MQ calls and DL skips for the "stats cpu:" line (every 30 s). PT1 counters are always on. Costs a bit. |
 | `RWb` | `1` |  | next launch): the resource-state spin (ResStateWaitSwap) wakes a ResourceLoad worker |
-| `ESM1` | `1` |  | next launch, GPU): renders the directional exponential shadow map at 1024x1024 instead of 2048x2048 |
+| `ESM1` | `0` | softer fog shafts, 0.00 ms on PC2 | next launch, GPU): renders the directional exponential shadow map at 1024x1024 instead of 2048x2048 |
 | `MPCS` | `0` |  | next launch, GPU): MPC tail skip in MeshletPreculling (notes\meshlet-frontend.md 3). With the |
 | `TR` | `0` |  | TR (1.7.45, Windows; live menu row "Steady timer resolution"): the game's HID pad-reader threads wrap every Sleep of their |
 | `RTP` | `0` |  | RTP (1.7.58; live menu row "Render threads first"): raises the Windows scheduling priority of the render critical path - |
@@ -157,16 +167,17 @@ _Generated from `mod/Nioh3EngineFix/Nioh3EngineFix.ini` + `release/profiles.json
 | `FOGT` | `0` |  | Engine update-rate knobs (1.7.49; one live menu row each; notes\same-look-package.md). Each writes one field of |
 | `CLDR` | `0` |  | Engine update-rate knobs (1.7.49; one live menu row each; notes\same-look-package.md). Each writes one field of |
 | `SPR` | `0` |  | times the runtime graphics-PSO creates and the upload-heap dedicated fallbacks. One |
-| `PJ` | `0` |  | PSO journal + title-screen prewarm against first-use PSO hitches (notes\stutter.md 3.1). |
+| `PJ` | `1` |  | PSO journal + title-screen prewarm against first-use PSO hitches (notes\stutter.md 3.1). |
 | `PJ_MaxMB` | `64` |  | journal file size cap in MB (4-512); when full nothing new is journaled (delete the folder to start over). |
+| `PJ_KeepOverUpdate` | `1` |  | the learned pipelines stay when only the game's exe changed; another graphics device class or file format starts over. |
 | `PJ_QuietMs` | `3000` |  | the prewarm starts once the game has created no PSO for this long and no level load is running. |
-| `PJH` | `0` |  | PJ journal v2 (1.7.45): only pipelines built AFTER the boot list are journaled (the game rebuilds its ~17,000-entry boot |
+| `PJH` | `1` |  | PJ journal v2 (1.7.45): only pipelines built AFTER the boot list are journaled (the game rebuilds its ~17,000-entry boot |
 | `PJ_KeepMax` | `4096` |  | most prewarmed PSOs kept for the hand-over (0-16384); beyond it they are released after the prewarm. |
-| `PL` | `0` |  | boot pipeline library against the start-up "Compiling shaders" wait |
+| `PL` | `1` |  | boot pipeline library against the start-up "Compiling shaders" wait |
 | `PL_MaxMB` | `1024` |  | largest library written (16-4000); a bigger one is not saved (logged). |
 | `GL1` | `1` |  | the mission thread's two task-list walks (proximity pass over ~4,400 tasks, task-state pass) ask the CPU to fetch the |
 | `LC` | `0` |  | the two resource-load managers keep up to 16 requests in flight instead of 10 (the boot-flag value 1 stays 1). |
-| `LW` | `1` |  | the resource-load managers' Sleep(1) polls wait on an event instead; a finished resource step wakes them at once. |
+| `LW` | `2` |  | the resource-load managers' Sleep(1) polls wait on an event instead; a finished resource step wakes them at once. |
 | `LoadOnlyCpuFixes` | `0` | off: pending Ally A/B (R2 later pair) | GF, W6 and RWb only while a level loads. Plain language: the three CPU-power fixes (GPU-fence waits, the |
 | `EP` | `-1` | kept: auto = on under Proton; Ally load 98.9 -> 50.1 s (1.7.23 R1); no-op on Windows | event pool for the archive reads. Plain language: the game makes and destroys one kernel event per file read (~640k |
 | `SR` | `-1` | kept: auto = on (load windows) under Proton; Ally R2 ABBA 47.25 -> 38.45 s, 0 failures (1.7.25); off on Windows | synchronous redirect. Plain language: under Proton an "overlapped" file read costs ~55 us of bookkeeping even when the |
@@ -201,7 +212,6 @@ _Generated from `mod/Nioh3EngineFix/Nioh3EngineFix.ini` + `release/profiles.json
 | `XTER` | `0` |  | 0 game, 1 = 0.7, 2 = 0.4, 3 = 0.2 |
 | `XPRT` | `0` |  | 0 game (100 %), 1 = 75 %, 2 = 50 %, 3 = 25 %, 4 = off |
 | `XAO` | `0` |  | XAO   1 = ambient occlusion off (the game's AMBIENT_OCCLUSION OFF values) |
-| `XPOST` | `0` |  | XPOST 1 = motion blur + depth of field off, 2 = also bloom off (the game's own OFF values) |
 | `XFOGS` | `0` |  | 0 game, 1 = 75 %, 2 = 50 % of the game's fog cells per axis (X and Z; never raised; ignored |
 | `XSSR` | `0` |  | 0 game, 1 = half-size trace (the flag the game's SSR STANDARD sets), 2 = + ray steps x0.5 |
 | `XSHARP` | `0` |  | XSHARP (#67772, live) FSR 3 sharpening (RCAS) strength: 0 = the game's FSR_SHARPNESS, 1 = 0.0, 2 = 0.25, 3 = 0.5, 4 = 0.75, |
@@ -231,6 +241,7 @@ _Generated from `mod/Nioh3EngineFix/Nioh3EngineFix.ini` + `release/profiles.json
 | `Tier120Floor` | `0` |  | with the in-game cap at 120, once the game runs below this fps for |
 | `Tier120FloorHoldMs` | `2000` |  | Tier120Floor (GitHub #98 stopgap, 0 = off): with the in-game cap at 120, once the game runs below this fps for |
 | `Tier120FloorProbeS` | `30` |  | Tier120Floor (GitHub #98 stopgap, 0 = off): with the in-game cap at 120, once the game runs below this fps for |
+| `RealTick` | `1` |  | some parts of the game do one fixed 1/60 s step on every 2nd frame at the 120 cap (shots, shot bursts, object scripts); 1 = real time decides |
 
 ### [Latency]
 
@@ -283,7 +294,7 @@ _Generated from `mod/Nioh3EngineFix/Nioh3EngineFix.ini` + `release/profiles.json
 
 | key | shipped | evidence | what it does (ini comment) |
 |---|---|---|---|
-| `FileLoadPoll_MaxCpus` | `6` |  | the poll wait runs only while the process affinity has at most |
+| `FileLoadPoll_MaxCpus` | `8` |  | the poll wait runs only while the process affinity has at most |
 | `AS_Slots` | `0` |  | AS_Slots (1.7.44, used only with [Patches] AS = 1 / 2): async slots to create at startup, space separated. Live switch for |
 | `VSMA_K` | `2` |  | a waiting shadow tile past the front is drawn on 1 visit of its clipmap out of K (phase = tile |
 | `VSMA_Front` | `2` |  | VSMA_K (1.7.49, [Patches] VSMA): a waiting shadow tile past the front is drawn on 1 visit of its clipmap out of K (phase = tile |
@@ -308,6 +319,8 @@ _Generated from `mod/Nioh3EngineFix/Nioh3EngineFix.ini` + `release/profiles.json
 | `GF_TimeoutMs` | `100` |  | GF: longest single sleep on the fence event (ms); the game re-checks the fence after each one |
 | `WG_MaxPending` | `1` |  | WG: skip a wake-one while at least this many workers of the pool are woken and not yet running (1-8) |
 | `WG_WindowUs` | `2000` |  | WG: a pending wake older than this (microseconds) no longer gates (safety net; it can only make WG wake more) |
+| `WG_Auto` | `0` |  | WG: 1 = while a processor is free, wake the next worker as the game does and gate only when all are busy |
+| `WaitSpinUs` | `0` |  | MW / AW: microseconds to check before a wait goes to sleep, only while a processor is free |
 | `TG_Floor` | `30` |  | TG: lowest logic tick rate the governor uses (24-60; never below the VRR clamp minimum + 1) |
 | `TG_RatioPct` | `125` |  | TG: tick cap = rendered fps x this % + 2 (100-200), so the render rate can still grow until the GPU is the limit |
 | `RTP_Level` | `1` |  | priority RTP gives the render threads: 1 = ABOVE_NORMAL, 2 = HIGHEST. Read at launch. |
@@ -320,7 +333,7 @@ _Generated from `mod/Nioh3EngineFix/Nioh3EngineFix.ini` + `release/profiles.json
 | key | shipped | evidence | what it does (ini comment) |
 |---|---|---|---|
 | `MemStats` | `0` |  | one "stats mem:" line every 30 s - process private/working set/commit, handles, threads, VRAM local and |
-| `NodeTimer` | `0` |  | 0 = off (default). 1 = arm with F11 only. In a scene, F11 stores the engine's own stats |
+| `NodeTimer` | `0` |  | 0 = off (default). 1 = measure when `NodeTimerKey` is pressed (none at first). In a scene, the key stores the engine's own stats |
 | `VSForceSysUpload` | `0` |  | 1 = UPLOAD heaps created as CUSTOM write-combine L0, 2 = write-back L0 |
 | `SceneBufProbe` | `0` |  | one hook on the meshlet scene-buffer update (MeshletFrameBegin 5D417); every 30 s |
 | `LoadStats` | `0` |  | per-level-load measurement - MEASUREMENT ONLY (notes\loading.md). For every loading window (engine stop flag |

@@ -34,6 +34,8 @@ namespace Shrine {
         // Every name that runs as soon as it lies beside Nioh3.exe: those, and what the ASI loader takes for the real one (dinput8Hooked.dll).
         internal static readonly HashSet<string> LoaderNames = new HashSet<string>(
             ProxyNames.Concat(ProxyNames.Select(n => Path.GetFileNameWithoutExtension(n) + "Hooked.dll")), StringComparer.OrdinalIgnoreCase);
+        // Someone else's mod that changes the same thing in the game as one of ours: its file, our mod. Ours does nothing while both are on.
+        static readonly string[][] SameJob = new[] { new[] { "cancel.asi", "Cancel" } };
         static readonly string[] AsiDirs = new[] { "", "scripts", "plugins", "update" };
         static readonly Regex RenoDxDlssNr = new Regex(@"^renodx[-_]dlss[-_]nr\.addon(?:64)?$", RegexOptions.IgnoreCase);
 
@@ -150,6 +152,15 @@ namespace Shrine {
                 }
             }
 
+            foreach (string[] pair in SameJob) {
+                string theirs = ScanActiveAsis(root).FirstOrDefault(a => Path.GetFileName(a).Equals(pair[0], StringComparison.OrdinalIgnoreCase));
+                ModInfo ours = ModCatalog.ShippedFind(pair[1]);
+                if (theirs == null || ours == null || !File.Exists(EngineLayout.At(root, ours.Dir, ours.Dll)) || !Library.ModuleOnIn(root, ours.Name)) continue;
+                found.Add(new Clash {
+                    Left = ours.DisplayName, Right = theirs,
+                    Why = "Both do the same. While both are on, only " + theirs + " works and our " + ours.DisplayName + " does nothing. Turn one of them off."
+                });
+            }
             return found;
         }
 

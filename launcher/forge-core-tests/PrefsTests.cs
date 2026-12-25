@@ -54,8 +54,8 @@ namespace Shrine {
             // two mods on the same key
             var game = new FakeGame(folder, "");
             game.Put("Nioh3Engine.asi", "ENGINE");
-            game.Module("BossRematch");
-            game.Put("Mods/BossRematch/Nioh3BossRematch.ini", "[Menu]\r\nHotkey=116\r\n");
+            game.Module("Training");
+            game.Put("Mods/Training/Nioh3Training.ini", "[Debug]\r\nFreezeKey=116\r\n");
             Directory.CreateDirectory(Path.Combine(folder, "Nioh3SkillMod"));
             File.WriteAllText(Path.Combine(folder, "Nioh3SkillMod", "SkillMod.default.yaml"), "general:\n  menu_key: F5\n", new UTF8Encoding(false));
             File.WriteAllBytes(Path.Combine(folder, "Nioh3SkillMod.asi"), Encoding.ASCII.GetBytes("SKILL-MOD"));
@@ -77,12 +77,12 @@ namespace Shrine {
             var kbReset = new KeybindStore(folder);
             kbReset.Reload(new Library(folder), st2);
             var skillKb = kbReset.Entries.First(e => e.Id == "Nioh3SkillMod:general.menu_key");
-            var bossKb = kbReset.Entries.First(e => e.Id == "BossRematch:Menu.Hotkey");
+            var trainKb = kbReset.Entries.First(e => e.Id == "Training:Debug.FreezeKey");
             kbReset.DisableEntry(skillKb);
-            kbReset.RebindKeyboard(bossKb, 0x77, false, false, false);
+            kbReset.RebindKeyboard(trainKb, 0x77, false, false, false);
             Check(() => !skillKb.IsActive && skillKb.DisplayKey == "Off", "DisableEntry turns off a YAML keybind cleanly (an INI one: forge-core-tests)");
-            kbReset.ResetMod(bossKb.ModDisplayName);
-            Check(() => bossKb.IsActive && bossKb.DisplayKey == "F7" && !skillKb.IsActive,
+            kbReset.ResetMod(trainKb.ModDisplayName);
+            Check(() => trainKb.IsActive && trainKb.DisplayKey == "F9" && !skillKb.IsActive,
                 "ResetMod resets only that mod's keybinds back to default");
             kbReset.ResetAll();
             Check(() => skillKb.IsActive && skillKb.DisplayKey == "F5",
@@ -212,6 +212,9 @@ namespace Shrine {
             File.WriteAllText(Path.Combine(root, UpdaterRun.ResultFile), "{\"ok\": true, \"version\": \"2.0.15\", \"changed\": 0}");
             msg = UpdaterRun.Describe(UpdaterRun.Read(root, since, 0), "2.0.17");
             Check(() => msg.Contains("changed no files") && msg.Contains("does not list v2.0.17 yet"), "#287 a stale update server (cached manifest) is named, not reported as an update");
+            File.WriteAllText(Path.Combine(root, UpdaterRun.ResultFile), "{\"ok\": true, \"version\": null, \"changed\": 0, \"no_list\": true, \"message\": \"" + UpdaterRun.NoListText + "\"}");
+            msg = UpdaterRun.Describe(UpdaterRun.Read(root, since, 0), null);
+            Check(() => msg.StartsWith(UpdaterRun.NoListText, StringComparison.Ordinal) && !msg.Contains("up to date") && !msg.Contains("Nioh3Updater.exe"), "no update list online: Mod Forge says the updater's own words");
             File.SetLastWriteTimeUtc(Path.Combine(root, UpdaterRun.ResultFile), DateTime.UtcNow.AddHours(-1));
             var oldOnly = UpdaterRun.Read(root, since, 1);  // a shipped updater writes no result file: the exit code is used
             Check(() => oldOnly.Known && !oldOnly.Ok && oldOnly.ExitCode == 1 && UpdaterRun.Describe(oldOnly, null).Contains("(exit 1)"),

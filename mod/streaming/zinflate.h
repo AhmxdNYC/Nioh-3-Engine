@@ -1,4 +1,4 @@
-// zinflate.h - Inflate: libdeflate in place of the game's zlib 1.1.4 for its 16 KiB archive chunks ([Patches] Inflate = 0
+// zinflate.h - Inflate: libdeflate in place of the game's zlib 1.1.4 for its 16 KiB archive chunks ([Patches] Inflate = 1
 // by default; #108787, notes\stream-workers-decision-108385.md step 3, notes\loading.md 3.1). Same bytes out.
 //
 // Proven wrapper contract (v2.02 disassembly, re\Nioh3.dump.exe; notes\loading.md 3.1):

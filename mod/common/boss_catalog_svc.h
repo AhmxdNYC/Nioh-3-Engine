@@ -6,6 +6,11 @@
 #include "../shared/abi/bosses_abi.h"
 
 namespace n3cat {
+// The two rows a page shows in place of its bosses when there is no list, and their help. A tool has no switch anywhere: it is missing only
+// when its files are gone or it could not start, and a new install brings it back (the same way own_box.h names).
+constexpr const char* kNoListRow[2] = {"No bosses: the Bosses tool is missing or did not start", "Close the game and install the mods again with Nioh3-Setup.exe"};
+constexpr char kNoListHelp[] = "The boss list needs the Bosses tool (Mods\\Tools\\Bosses); antivirus programs sometimes remove it. Nothing can start without it. "
+                               "Close the game and install the mods again with Nioh3-Setup.exe.";
 // false (out empty) = no Core v4, no Bosses tool, one older than v4, or its table is missing. Any thread; it reads a file, so not every frame.
 inline bool CatalogueText(const Nioh3CoreApi* core, std::string& out) {
     out.clear();

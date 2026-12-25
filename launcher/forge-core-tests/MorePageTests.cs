@@ -33,6 +33,7 @@ namespace Shrine {
                 Check(f.Started != null && f.Host.Said == "Launching anyway. Clashing mods: beta.asi (two copies). Launch requested through Steam.", "it is never in the way of the launch: " + f.Host.Said);
                 foreach (string file in new[] { "beta.asi.shrine-off", "dxgi.dll", "d3d12.dll" }) File.Delete(f.Game.At(file));
                 f.Shell.Mods.Refresh();
+                f.Shell.Tick(DateTime.UtcNow.AddMinutes(2));  // no game came
                 Check(f.Shell.ClashText == null && f.Shell.LaunchText == "Launch Nioh 3", "it is gone with the clash");
             }
         }
@@ -233,6 +234,7 @@ namespace Shrine {
                     f.Host.Answer = new ForgeAnswer { Yes = true };
                     f.Shell.Launch();
                     Check(f.Started != null && f.Pids.Length == 0 && f.Host.Said.StartsWith("Launch requested with"), "then starts it again: " + f.Host.Said);
+                    f.Shell.Tick(DateTime.UtcNow.AddMinutes(2));  // it never came up: the button is Launch again
                     f.Started = null;
                     f.Pids = new[] { 4242 };
                     LiveBridge.KillOverride = pid => { };

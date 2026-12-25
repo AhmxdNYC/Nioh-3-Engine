@@ -41,7 +41,8 @@ static void Log(const char* f, const char* w) { assert(!strcmp(f, "KEYS: %s") &&
 static struct { int queued, open; } g_fz;
 static volatile LONG g_fz_hold, g_fz_rq_op, g_fz_rq_steps, g_fz_off, g_pst_live;
 static N3Key g_fz_kFreeze, g_fz_kStep;
-static int g_menu, g_cfg_cd_all;
+static int g_menu, g_cfg_cd_all, g_cfg_mlk, g_mlk_open;
+static int MlkOurs(void) { return g_mlk_open; }
 static int GateMenuOpen(void) { return g_menu; }
 '''
 checks = r'''
@@ -64,9 +65,12 @@ int main(void) {
 
     g_pst_live = 0; g_why = "no Input tool"; Tick(0); Tick(0); assert(g_said == 1); g_pst_live = 1;  // outside Practice too, and once
 
+    assert(!Boss("KeyMoveList") && g_asked == BHK_N - 1); g_cfg_mlk = 1;           // off until its switch is on
     for (int k = 0; k < BHK_N; ++k) assert(Boss(kBhkIni[k]) == 1 << k);
     assert(g_asked == BHK_N);
-    g_menu = 1; for (int k = 0; k < BHK_N; ++k) assert(!Boss(kBhkIni[k])); g_menu = 0; assert(!Boss(0));  // typed in the menu
+    g_menu = 1; for (int k = 0; k < BHK_N; ++k) assert(!Boss(kBhkIni[k])); assert(!Boss(0));  // typed in the menu
+    g_mlk_open = 1; for (int k = 0; k < BHK_N; ++k) assert(Boss(kBhkIni[k]) == (k == BHK_MOVES ? 1 << k : 0)); g_menu = g_mlk_open = 0;  // its own menu: it closes it
+    g_pst_live = 0; assert(Boss("KeyMoveList") == 1 << BHK_MOVES); g_cfg_mlk = 0;   // also in the game's own fights
     g_pst_live = 0; for (int k = 0; k < BHK_N; ++k) assert(Boss(kBhkIni[k]) == (k == BHK_NUMBERS ? 1 << k : 0) && g_asked == 1);
     g_cfg_cd_all = 1; assert(Boss("PlayerKeyCantDie") == 1 << BHK_CANTDIE && g_asked == 2);
     puts("PASS: practice keys");

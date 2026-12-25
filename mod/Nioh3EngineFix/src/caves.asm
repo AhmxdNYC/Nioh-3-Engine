@@ -32,6 +32,7 @@ PUBLIC caveHold, vrr_hold60
 PUBLIC vrr_dtShift
 PUBLIC caveHitStop, vrr_hsK, vrr_hsOn, hs_callee
 PUBLIC caveFgQueue, fgq_sub
+PUBLIC caveTick, caveTickGate, tick_fn, tick_getter, tick_on, tick_passes, tick_off, vrr_rawNs
 PUBLIC vrr_teArm, vrr_ovrFrames, vrr_ovrVal, vrr_teFrames, vrr_clampFrames, vrr_clampLostNs
 
 .data
@@ -96,6 +97,13 @@ vrr_cap         dd 3 dup(0)
 c_4f            REAL4 4.0
 c_025f          REAL4 0.25
 vrr_mcarry      REAL4 0.0
+; RealTick (mod/perf/realtick_calc.h): the game's 1/60 s ticks from real time instead of every second frame
+tick_fn         dq 0            ; void(void), once per frame from caveFps; 0 = not installed
+tick_getter     dq 0            ; the game's parity getter (stock call target of T3..T5)
+vrr_rawNs       dq 0            ; this armed frame's interval before the shortest-interval clamp; 0 = stock frame
+tick_on         dd 0            ; 0 = stock parity
+tick_passes     dd 1            ; T1 / T2: projectile passes this frame
+tick_off        dd 0            ; T3..T5: 1 = skip this frame (what the getter returns)
 tg_cap          dd 0            ; TG: limiter cap from the tick governor (0 = stock / not engaged)
 
 .code
@@ -192,7 +200,10 @@ fOn:
 fUse:
     mov     r9d, 1                              ; act as the 60 tier
     mov     dword ptr [vrr_tier], 60
+    mov     r8d, 60                             ; the game hands r8d to SetFrameMode right after P1: without this the floor
+                                                ; ran 60 fps with the 120 half-rate flags (enemies and ticks at 30/s)
 fNo:
+    mov     qword ptr [vrr_rawNs], rax
     lea     rdx, vrr_minNs
     cmp     rax, qword ptr [rdx+r9*8]
     jge     a1
@@ -277,6 +288,7 @@ l60z:
     mov     dword ptr [rdx+NEAR_TICKS60], 0
     jmp     lDone
 lStock:
+    mov     qword ptr [vrr_rawNs], 0
     mov     qword ptr [vrr_ema], 0              ; DtSmooth restarts from the next armed frame
     mov     dword ptr [vrr_scale], 3F800000h
     mov     dword ptr [vrr_hsK], 3F800000h
@@ -296,6 +308,10 @@ lStock:
     div     ecx
     mov     dword ptr [r9+NEAR_TICKS60], eax    ; stock 60/fps
 lDone:
+    cmp     qword ptr [tick_fn], 0
+    je      lNoTick
+    call    tickFrame
+lNoTick:
     movdqu  xmm2, xmmword ptr [rsp+20h]
     movdqu  xmm1, xmmword ptr [rsp+10h]
     movdqu  xmm0, xmmword ptr [rsp]
@@ -306,6 +322,57 @@ lDone:
     pop     rax
     ret
 caveFps ENDP
+
+; ---- RealTick -------------------------------------------------------------------------------------------------
+; Calls tick_fn (C++) with every volatile register caveFps does not save itself kept.
+tickFrame PROC FRAME
+    push    r8
+    .pushreg r8
+    push    r10
+    .pushreg r10
+    push    r11
+    .pushreg r11
+    sub     rsp, 50h
+    .allocstack 50h
+    .endprolog
+    movdqu  xmmword ptr [rsp+20h], xmm3
+    movdqu  xmmword ptr [rsp+30h], xmm4
+    movdqu  xmmword ptr [rsp+40h], xmm5
+    call    qword ptr [tick_fn]
+    movdqu  xmm3, xmmword ptr [rsp+20h]
+    movdqu  xmm4, xmmword ptr [rsp+30h]
+    movdqu  xmm5, xmmword ptr [rsp+40h]
+    add     rsp, 50h
+    pop     r11
+    pop     r10
+    pop     r8
+    ret
+tickFrame ENDP
+
+; caveTick (T1, T2) replaces `mov ebx,esi; cmovne ebx,r11d` (esi = 1, r11d = 0) right after the game's `call getter;
+; test al,al`: ebx = passes of one 1/60 s unit for this projectile. Only ebx and the flags may change. The call itself stays
+; the game's: a thread inside the getter while we patch comes back to unchanged code.
+caveTick PROC
+    cmp     dword ptr [tick_on], 0
+    je      tkStock
+    mov     ebx, dword ptr [tick_passes]
+    ret
+tkStock:
+    test    al, al
+    mov     ebx, esi
+    cmovne  ebx, r11d
+    ret
+caveTick ENDP
+
+; caveTickGate (T3..T5) replaces `call getter`: al = 1 when this frame is not a tick.
+caveTickGate PROC
+    cmp     dword ptr [tick_on], 0
+    je      tgStock
+    mov     eax, dword ptr [tick_off]
+    ret
+tgStock:
+    jmp     qword ptr [tick_getter]
+caveTickGate ENDP
 
 ; ---- caveScale (P2) -------------------------------------------------------------------------------------------
 caveScale PROC
@@ -453,13 +520,16 @@ caveL1 ENDP
 ; (xx_resume / xx_stock / xx_target are absolute addresses set by dllmain before the site is written).
 ; Every switch is read on each pass, so the mod menu flips them live; switch off = the original instructions.
 ; =================================================================================================================
-PUBLIC caveGallop, cavePP, caveFPC, caveAabb, caveM1, caveX1, caveE1A, caveE1B, caveW6, caveW6Wake
+PUBLIC caveGallop, cavePP, caveFPC, caveAabb, caveM1, caveM1cReset, caveE1A, caveE1B, caveW6, caveW6Wake
 PUBLIC gal_enable, gal_resume
 PUBLIC pp_enable, pp_mask, pp_target, pp_ran, pp_skipped
 PUBLIC fpc_enable, fpc_tid, fpc_rlo, fpc_rhi, fpc_gaddr, fpc_orig, fpc_epoch, fpc_hits, fpc_misses, fpc_bypass
 PUBLIC aabb_enable, aabb_resume
-PUBLIC m1_enable, m1_resume, m1_stock, m1_refresh
-PUBLIC x1_enable, x1_pmgr, x1_iat, x1_skip, x1_pass
+PUBLIC m1_enable, m1_resume, m1_stock, m1_refresh, m1c_resume
+PUBLIC caveMpt, mpt_enable, mpt_count, mpt_resume, mpt_exit
+PUBLIC caveVst, vst_enable, vst_resume, vst_next
+EXTERN VstLevel:PROC
+PUBLIC cavePgr, pgr_enable, pgr_skip, pgr_pass, pgr_other, pgr_resume, pgr_exit
 PUBLIC e1_enable, e1_mask, e1_scale, e1_pass, e1_upd, e1_skip, e1_aback, e1_enq
 PUBLIC w6_waiting, w6_wakeAll, w6_wakes
 EXTERN W6Wait:PROC
@@ -499,21 +569,32 @@ aabb_resume DQ 0                ; Nioh3+6EA55
 ALIGN 64
 m1_enable   DD 0
             DD 0
-m1_khead    DQ 0                ; (list-0 head | 1), 0 = cache empty
-m1_kval     DQ 0                ; hi32 = rdtsc>>22 tag, lo32 = sum
-m1_resume   DQ 0                ; Nioh3+491AC
-m1_stock    DQ 0                ; Nioh3+49138
+m1_resume   DQ 0                ; Nioh3+A0ECC
+m1_stock    DQ 0                ; Nioh3+A0E58
+m1c_resume  DQ 0                ; Nioh3+A0CF6
 ALIGN 64
 m1_refresh  DD 0
 ALIGN 64
-; ---- X1 (re\scripts_input\input_live.fsx): line 0 read-mostly, line 1 counters ----
-x1_enable   DD 0
+; ---- MPT (main thread) ----
+mpt_enable  DD 0
             DD 0
-x1_pmgr     DQ 0                ; &padMgr global (Nioh3+45BA1E0)
-x1_iat      DQ 0                ; &IAT slot of XInputGetState (Nioh3+38E2C50) - read at every call: hooks stay chained
+mpt_count   DQ 0                ; Nioh3+81080 (the number of counters)
+mpt_resume  DQ 0                ; Nioh3+80F9F (test eax,eax)
+mpt_exit    DQ 0                ; Nioh3+80FEA (behind the loop)
 ALIGN 64
-x1_skip     DD 0
-x1_pass     DD 0
+; ---- VST (main thread) ----
+vst_enable  DD 0
+            DD 0
+vst_resume  DQ 0                ; Nioh3+147730 (movss xmm7,[rsp+50h])
+vst_next    DQ 0                ; Nioh3+147A66 (the next shadow level)
+ALIGN 64
+; ---- PGR (logic thread only) ----
+pgr_enable  DD 0
+pgr_skip    DD 0                ; closed handlers answered without the gate
+pgr_pass    DD 0                ; handlers that took the game's own way
+pgr_other   DD 0                ; of these: closed, but with an "open" test of their own
+pgr_resume  DQ 0                ; Nioh3+324DC2 (mov rbx,rdx)
+pgr_exit    DQ 0                ; Nioh3+324E15 (the function's own exit)
 ALIGN 64
 ; ---- E1 (re\scripts_fx\fx_live.fsx): one line, written by the game-update thread only ----
 e1_enable   DD 0
@@ -785,100 +866,239 @@ aabbFallback:
     jmp     qword ptr [aabb_resume]
 caveAabb ENDP
 
-; ---- M1: TS_MESHLET_REQ page-pool capacity sum cache. Site 49131 `mov rdx,[rsi+1C8h]` -> jmp; nop2. rsi = meshlet
-; manager, r13d = 0. Out: ecx = sum, then 491AC. Clobbers rax/rcx/rdx/flags exactly like 49131..491AB.
-; Staleness: one rdtsc>>22 window, and an immediate refresh when the list-0 head changes.
+; ---- M1: TS_MESHLET_REQ page-pool capacity sum, walked once per MeshletRequestWorker call instead of once per page
+; range. Game 3.00.02: function A0BB0, site A0E51 `mov rdx,[rsi+1C8h]` -> jmp; nop2. rsi = meshlet manager, r13d = 0.
+; Out: ecx = sum, then A0ECC. Clobbers rax/rcx/rdx/flags exactly like A0E51..A0ECB.
+; Same sum as a fresh walk, also when the pool grows during the call: the game links a new segment only behind the last one
+; (832D10 {87583C}: [tail+30h] = new), so the kept sum is used only while pool, mode, all three heads and "nothing behind the
+; last segment" still hold; anything else walks again.
+; The kept walk lives in an entry that only this thread uses (owner = thread id, claimed once). The function's own frame slot
+; [rsp+90h], which the game never touches (rsp is the function's: the cave is reached by jmp), points to it; caveM1cReset
+; clears the slot at the start of a call, so a segment address never outlives the call that read it. No entry free: stock walk.
+; Entry: +0 pool, +8/10/18 heads, +20/28/30 last segments (m1_nil = empty or unused list), +38 sum, +3C mode, +40 owner.
+M1_FIRST EQU 64
+M1_ENTRIES EQU 80
+_DATA SEGMENT
+ALIGN 16
+m1_nil      DQ 8 DUP (0)            ; a segment with nothing behind it
+m1_tab      DB M1_ENTRIES*128 DUP (0)
+m1_tabEnd   LABEL BYTE
+_DATA ENDS
 caveM1 PROC
     cmp     dword ptr [m1_enable], 0
     je      m1Stock
-    rdtsc
-    shrd    eax, edx, 22
-    mov     ecx, eax
+    mov     rcx, qword ptr [rsp+90h]
+    test    rcx, rcx
+    jz      m1Find
     mov     rdx, qword ptr [rsi+1C8h]
+    cmp     rdx, qword ptr [rcx]
+    jne     m1Walk
+    movzx   eax, byte ptr [rdx+67C0h]
+    cmp     eax, dword ptr [rcx+3Ch]
+    jne     m1Walk
     mov     rax, qword ptr [rdx+67A8h]
-    or      rax, 1
-    cmp     rax, qword ptr [m1_khead]
-    jne     m1Refresh
-    mov     rax, qword ptr [m1_kval]
-    shl     rcx, 32
-    xor     rcx, rax
-    shr     rcx, 32
-    jne     m1Refresh
-    mov     ecx, eax
-    jmp     qword ptr [m1_resume]
-m1Refresh:
-    mov     rdx, qword ptr [rsi+1C8h]
-    mov     ecx, r13d
-    mov     rax, qword ptr [rdx+67A8h]
-    cmp     byte ptr [rdx+67C0h], cl
-    je      m1Three
-m1One:
-    test    rax, rax
-    je      m1Done
-    add     ecx, dword ptr [rax+14h]
-    mov     rax, qword ptr [rax+30h]
-    jmp     m1One
-m1Three:
-    test    rax, rax
-    je      m1W1
-    add     ecx, dword ptr [rax+14h]
-    mov     rax, qword ptr [rax+30h]
-    jmp     m1Three
-m1W1:
+    cmp     rax, qword ptr [rcx+8]
+    jne     m1Walk
     mov     rax, qword ptr [rdx+67B0h]
-m1W1l:
-    test    rax, rax
-    je      m1W2
-    add     ecx, dword ptr [rax+14h]
-    mov     rax, qword ptr [rax+30h]
-    jmp     m1W1l
-m1W2:
+    cmp     rax, qword ptr [rcx+10h]
+    jne     m1Walk
     mov     rax, qword ptr [rdx+67B8h]
-m1W2l:
-    test    rax, rax
-    je      m1Done
-    add     ecx, dword ptr [rax+14h]
-    mov     rax, qword ptr [rax+30h]
-    jmp     m1W2l
-m1Done:
+    cmp     rax, qword ptr [rcx+18h]
+    jne     m1Walk
+    mov     rax, qword ptr [rcx+20h]
+    cmp     qword ptr [rax+30h], 0
+    jne     m1Walk
+    mov     rax, qword ptr [rcx+28h]
+    cmp     qword ptr [rax+30h], 0
+    jne     m1Walk
+    mov     rax, qword ptr [rcx+30h]
+    cmp     qword ptr [rax+30h], 0
+    jne     m1Walk
+    mov     ecx, dword ptr [rcx+38h]
+    jmp     qword ptr [m1_resume]
+
+m1Find:                                                 ; first range of this call: this thread's entry
+    db      65h, 8Bh, 14h, 25h, 48h, 00h, 00h, 00h      ; mov edx,gs:[48h] (TEB ClientId.UniqueThread)
+    mov     eax, edx
+    shr     eax, 2
+    and     eax, M1_FIRST-1
+    shl     eax, 7
+    lea     rcx, m1_tab
+    add     rcx, rax
+m1Probe:
+    mov     eax, dword ptr [rcx+40h]
+    cmp     eax, edx
+    je      m1Own
+    test    eax, eax
+    jnz     m1Next
+    lock cmpxchg dword ptr [rcx+40h], edx
+    je      m1Own
+m1Next:
+    add     rcx, 128
+    lea     rax, m1_tabEnd
+    cmp     rcx, rax
+    jb      m1Probe
+    jmp     m1Stock
+m1Own:
+    mov     qword ptr [rsp+90h], rcx
+    mov     rdx, qword ptr [rsi+1C8h]
+
+m1Walk:                                                 ; rcx = entry, rdx = pool; the sum is built in [rcx+38h]
+    mov     dword ptr [rcx+38h], 0
+    mov     qword ptr [rcx], rdx
+    lea     rax, m1_nil
+    mov     qword ptr [rcx+20h], rax
+    mov     qword ptr [rcx+28h], rax
+    mov     qword ptr [rcx+30h], rax
+    mov     rax, qword ptr [rdx+67B0h]
+    mov     qword ptr [rcx+10h], rax
+    mov     rax, qword ptr [rdx+67B8h]
+    mov     qword ptr [rcx+18h], rax
+    movzx   eax, byte ptr [rdx+67C0h]
+    mov     dword ptr [rcx+3Ch], eax
     mov     rax, qword ptr [rdx+67A8h]
-    or      rax, 1
-    mov     qword ptr [m1_khead], rax                   ; key first, then value (x64 TSO keeps the order)
-    rdtsc
-    shrd    eax, edx, 22
-    shl     rax, 32
-    or      rax, rcx
-    mov     qword ptr [m1_kval], rax
-    inc     dword ptr [m1_refresh]
+    mov     qword ptr [rcx+8], rax
+    test    rax, rax
+    jz      m1L1
+m1L0n:
+    mov     edx, dword ptr [rax+14h]
+    add     dword ptr [rcx+38h], edx
+    mov     qword ptr [rcx+20h], rax
+    mov     rax, qword ptr [rax+30h]
+    test    rax, rax
+    jnz     m1L0n
+m1L1:
+    cmp     dword ptr [rcx+3Ch], 0
+    jne     m1Done                                      ; one list
+    mov     rax, qword ptr [rcx+10h]
+    test    rax, rax
+    jz      m1L2
+m1L1n:
+    mov     edx, dword ptr [rax+14h]
+    add     dword ptr [rcx+38h], edx
+    mov     qword ptr [rcx+28h], rax
+    mov     rax, qword ptr [rax+30h]
+    test    rax, rax
+    jnz     m1L1n
+m1L2:
+    mov     rax, qword ptr [rcx+18h]
+    test    rax, rax
+    jz      m1Done
+m1L2n:
+    mov     edx, dword ptr [rax+14h]
+    add     dword ptr [rcx+38h], edx
+    mov     qword ptr [rcx+30h], rax
+    mov     rax, qword ptr [rax+30h]
+    test    rax, rax
+    jnz     m1L2n
+m1Done:
+    inc     dword ptr [m1_refresh]                      ; stats only, approximate between threads
+    mov     ecx, dword ptr [rcx+38h]
     jmp     qword ptr [m1_resume]
 m1Stock:
     mov     rdx, qword ptr [rsi+1C8h]
     jmp     qword ptr [m1_stock]
 caveM1 ENDP
 
-; ---- X1: active-pad scan skips slots the game already knows are empty. Site 435BB7 `call [XInputGetState]` ->
-; nop; call here (ecx = slot, rdx = state*). Clobbers rax, r11, flags only.
-caveX1 PROC
-    cmp     dword ptr [x1_enable], 0
-    je      x1Pass
-    cmp     ecx, 3
-    ja      x1Pass
-    mov     rax, qword ptr [x1_pmgr]
-    mov     rax, qword ptr [rax]
-    test    rax, rax
-    je      x1Pass
-    mov     r11d, ecx
-    lea     r11, [r11+r11*4]
-    cmp     byte ptr [rax+r11*4+69850h], 0
-    jne     x1Pass
-    inc     dword ptr [x1_skip]
-    mov     eax, 48Fh                                   ; ERROR_DEVICE_NOT_CONNECTED
-    ret
-x1Pass:
-    inc     dword ptr [x1_pass]
-    mov     r11, qword ptr [x1_iat]
-    jmp     qword ptr [r11]                             ; tail call through the current IAT entry
-caveX1 ENDP
+; M1 reset: site A0CF1 `mov [rsp+50h],r13d` (r13d = 0) -> jmp, once per call before the page loop. Flags untouched.
+caveM1cReset PROC
+    mov     dword ptr [rsp+50h], r13d
+    mov     qword ptr [rsp+90h], r13
+    jmp     qword ptr [m1c_resume]
+caveM1cReset ENDP
+
+; ---- MPT: 80F97 `xor r9d,r9d; call 81080` in MeshletPageCountdownTick: jmp here (r10 = the tracker, rsp is the function's, 16-aligned).
+; The game lowers every counter that is not 0 by 1 ([r10] = u16 counters) and works out how many there are again for each of them, with a
+; call. Here that is done once, and eight zeros are passed in one step. A 0 is never written, like in the game (a worker may be setting it).
+; Only registers the original loop uses too: rax, rcx, rdx, r8, r9, flags.
+caveMpt PROC
+    cmp     dword ptr [mpt_enable], 0
+    je      mptStock
+    mov     ecx, dword ptr [r10+20h]
+    shl     ecx, 10h                                    ; bytes per page
+    jz      mptDone
+    mov     rax, qword ptr [r10+18h]
+    mov     eax, dword ptr [rax+48h]                    ; bytes of the pool
+    xor     edx, edx
+    div     rcx
+    mov     r9, qword ptr [r10]
+    lea     r8, [r9+rax*2]                              ; end
+mptEight:
+    lea     rdx, [r9+16]
+    cmp     rdx, r8
+    ja      mptTail
+    mov     rax, qword ptr [r9]
+    or      rax, qword ptr [r9+8]
+    jnz     mptOne
+    mov     r9, rdx
+    jmp     mptEight
+mptOne:
+    movzx   eax, word ptr [r9]
+    sub     eax, 1
+    jb      mptZero
+    mov     word ptr [r9], ax
+mptZero:
+    add     r9, 2
+    cmp     r9, rdx
+    jb      mptOne
+    jmp     mptEight
+mptTail:
+    mov     rdx, r8
+    cmp     r9, r8
+    jb      mptOne                                      ; the last ones: ends at mptEight with r9 = r8 and comes back here
+mptDone:
+    jmp     qword ptr [mpt_exit]
+mptStock:
+    xor     r9d, r9d
+    call    qword ptr [mpt_count]
+    jmp     qword ptr [mpt_resume]
+caveMpt ENDP
+
+; ---- VST: 14772A `movss xmm6,[rsp+54h]` in VsmClipmapUpdateLevels: jmp here (rsp is the function's, 16-aligned, [rsp..rsp+27h] is its own
+; room for calls). rdi = page manager, r14d = level, xmm9 = half the level's edge, [rbp+170h] = the four view corners, [rsp+50h] = the
+; camera, then the moving box. VstLevel (cpucaves.cpp) does all tiles of the level. The game reloads everything else at 147A66; r13d = 1 there.
+caveVst PROC
+    cmp     dword ptr [vst_enable], 0
+    je      vstStock
+    mov     rcx, rdi
+    mov     edx, r14d
+    lea     r8, [rbp+170h]
+    lea     r9, [rsp+50h]
+    movss   dword ptr [rsp+20h], xmm9
+    call    VstLevel
+    mov     r13d, 1
+    jmp     qword ptr [vst_next]
+vstStock:
+    movss   xmm6, dword ptr [rsp+54h]
+    jmp     qword ptr [vst_resume]
+caveVst ENDP
+
+; ---- PGR: 324DBB `cmp byte ptr [rdx+0B2h],0` (7 bytes) in ScreenHandlerUpdateGated: jmp here (rdx = menu handler, rcx = its table).
+; The game asks the pause gate (a walk over all 245 handler slots) and only then whether this handler is open; for a closed one
+; ([+2Ch] == 0 and [+1Fh] == 0) it does nothing whatever the gate said. So a closed one leaves here, before the gate. "Open" is
+; the handler's own vfunc +48h: only when that is still the game's `cmp dword ptr [rcx+2Ch],0 / setne al / ret` is it answered here.
+; Everything else repeats the stock compare and goes on (the flags live until the jne at +0Dh). Clobbers rax, r8, flags.
+cavePgr PROC
+    cmp     dword ptr [pgr_enable], 0
+    je      pgrStock
+    cmp     dword ptr [rdx+2Ch], 0
+    jne     pgrStock
+    cmp     byte ptr [rdx+1Fh], 0
+    jne     pgrStock
+    mov     rax, qword ptr [rdx]
+    mov     rax, qword ptr [rax+48h]
+    mov     r8, 0C3C0950F002C7983h
+    cmp     qword ptr [rax], r8
+    jne     pgrOther
+    inc     dword ptr [pgr_skip]
+    jmp     qword ptr [pgr_exit]
+pgrOther:
+    inc     dword ptr [pgr_other]
+pgrStock:
+    inc     dword ptr [pgr_pass]
+    cmp     byte ptr [rdx+0B2h], 0
+    jmp     qword ptr [pgr_resume]
+cavePgr ENDP
 
 ; ---- E1: invisible (NoDisp) effects updated every N-th pass with dt*N.
 ; A: site 7E82B4 (EffectThreadListsReset entry `xor edx,edx; mov r9d,edx`) -> jmp: count the pass.

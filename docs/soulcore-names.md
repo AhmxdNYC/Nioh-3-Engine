@@ -28,9 +28,9 @@ chain's own spawn id with a group-1 name.
 - `mod/soul_cores/soul_core_swap_game.h`: the live reader (the guarded read and the text lookup are in `mod/common/chr_names_game.h`). Every read is SEH-guarded and read-only; the result is cached per
   item id. Two exports:
   - `Nioh3Training_SoulCoreName(itemId, out, cap)`: resolves on demand (used by the Boss Rematch soul core overlay,
-    `mod/Nioh3BossRematch/src/soul_core_tuning_menu.h`). 0 = not known yet, the caller shows `Core <id>`.
+    `mod/bossrush/src/soul_core_tuning_menu.h`). 0 = not known yet, the caller shows `Core <id>`.
   - `Nioh3Training_SoulCoreNameCached(id, bySpawn, out, cap)`: cache only, any thread, never touches game memory
-    (used by Boss Rematch log lines, `mod/Nioh3BossRematch/src/main.cpp`). A game-thread prefetch fills the cache for every core
+    (used by Boss Rematch log lines, `mod/bossrush/src/main.cpp`). A game-thread prefetch fills the cache for every core
     once the item list is ready.
 - Log lines in `Nioh3Training.log`:
   `SOULCORE name: core DFFB spawn 5B402 name id 8292503 -> Yasha` (one per core) and

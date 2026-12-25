@@ -28,7 +28,7 @@ if not exist build mkdir build
 if not exist bin mkdir bin
 rem what this mod's own manifest.ini has to say (that it parses is the core's test)
 py -I "%~dp0tests\manifest_test.py" || (echo ERROR: manifest_test failed & exit /b 1)
-rem Carnage rules: DLC refusal (fail-closed), row steps, packed pick, request block, queue slot, seed mix, Depths layout search
+rem Carnage rules: row steps, packed pick
 cl /nologo /EHsc /std:c++17 /W4 /I.. /Fobuild\carnage_calc_test.obj /Febuild\carnage_calc_test.exe tests\carnage_calc_test.cpp >build\carnage_calc_test.txt 2>&1 || (type build\carnage_calc_test.txt & exit /b 1)
 build\carnage_calc_test.exe || exit /b 1
 rem Depths all floor bosses: the pool, the pick, the struct, the callers, when it may act (pure); then the hook on fake game code

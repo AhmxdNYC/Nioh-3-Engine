@@ -59,9 +59,8 @@ namespace Shrine {
                 LiveBridge.GameRunningOverride = () => false;
                 var g = new FakeGame(temp, "key-rules");
                 g.Put("Nioh3Engine.asi", "ENGINE");
-                foreach (string name in new[] { "EngineFix", "BossRematch", "Training", "StyleMeter" }) g.Module(name);
+                foreach (string name in new[] { "EngineFix", "BossRush", "Training", "StyleMeter" }) g.Module(name);
                 g.Menu("[Menu]\r\nKey=F10\r\nKeyTripleTap=Escape\r\nFrameGenToggle=120\r\n");
-                g.Put("Mods/BossRematch/Nioh3BossRematch.ini", "[Menu]\r\nHotkey=F7\r\n");
                 g.Put("Mods/Training/Nioh3Training.ini", "[Debug]\r\nFreezeKey=120\r\n");
                 g.Put("Mods/StyleMeter/manifest.ini", "[Mod]\r\nName=StyleMeter\r\nDisplayName=Style Meter\r\nDll=Nioh3StyleMeter.dll\r\nIni=Nioh3StyleMeter.ini\r\n\r\n[Row]\r\nType=key\r\nLabel=Toggle key\r\nSection=StyleMeter\r\nKey=ToggleKey\r\nDefault=117\r\n");
                 g.Put("OptiScaler.ini", "[Menu]\r\nShortcutKey=auto\r\n");
@@ -82,7 +81,6 @@ namespace Shrine {
                 var kinds = new[] {  // the row, the keys it takes, the keys it refuses
                     Tuple.Create("Menu:Menu.KeyTripleTap", new[] { Esc }, new[] { F1, Insert, (int)'A', 0x0D, Mouse4, LeftAlt }),
                     Tuple.Create("Menu:Menu.Key", new[] { F1, F12, Insert, 0x24, 0x23, 0x21, 0x22, Pause, 0x91 }, new[] { F13, Delete, Num0, (int)'A', (int)'1', Esc, Mouse4 }),
-                    Tuple.Create("BossRematch:Menu.Hotkey", new[] { F1, F12, F13, F24 }, new[] { Insert, Pause, (int)'A', Esc, 0 }),
                     Tuple.Create("Training:", new[] { F1, (int)'A', (int)'1', Num0, Semicolon, Mouse4 }, new[] { LeftAlt }),
                     Tuple.Create("ManifestKey:", new[] { F1, F12, (int)'0', (int)'9', Insert, Delete, 0x24, 0x23, 0x21, 0x22 }, new[] { F13, Pause, (int)'A', Num0, Esc, Mouse4 }),
                     Tuple.Create("OptiScaler:", new[] { F1, (int)'A', Insert, Semicolon }, new[] { Mouse4, LeftAlt }),
@@ -124,13 +122,11 @@ namespace Shrine {
                 Func<string, string> shown = id => { var e = store.Entries.First(x => x.Id == id); return string.Join("|", new object[] { e.ModDisplayName, e.Priority, e.Label, e.DefaultValue, e.RequiresShift, e.Editable, e.Help }); };
                 Check(shown("Training:Practice.BossKeyKill") == "Training|3|Kill active boss|48|True|True|Practice hotkey (requires Shift while BossHotkeysShift=1).", "listed: " + shown("Training:Practice.BossKeyKill"));
                 Check(shown("Training:Return.ReturnGateOpenButtons") == "Training|3|Return Gate open button|4096|False|False|Gamepad XInput button bitmask used at the arena Return Gate.", "listed: " + shown("Training:Return.ReturnGateOpenButtons"));
-                Check(shown("BossRematch:Menu.PadGesture") == "Boss Rematch|2|Boss Rematch gamepad gesture|1|False|False|Hold Back/View + D-pad Up for 1 s to open Boss Rematch.", "listed: " + shown("BossRematch:Menu.PadGesture"));
                 Check(store.Entries.Take(3).All(e => e.ModDisplayName == "Mod Menu" && e.Priority == 1) && store.Entries.Count(e => e.OpensMenu) == 2, "listed: the mod menu comes first");
-                g.Put("Mods/BossRematch/Nioh3BossRematch.ini", "[Menu]\r\nPadGesture=0\r\n");
                 g.Put("Mods/Training/Nioh3Training.ini", "[Debug]\r\nHotkeys=0\r\n[Practice]\r\nBossHotkeysShift=0\r\n");
                 store.Reload(new Library(g.Dir), new SettingsStore(g.Dir));
                 Check(!store.Entries.First(e => e.Id == "Training:Debug.FreezeKey").IsFeatureEnabled && store.Entries.First(e => e.Id == "Training:Practice.BossKeyKill").IsFeatureEnabled
-                    && shown("Training:Practice.BossKeyKill").EndsWith("|False|True|Practice hotkey.") && store.Entries.First(e => e.Id == "BossRematch:Menu.PadGesture").RawValue == "None",
+                    && shown("Training:Practice.BossKeyKill").EndsWith("|False|True|Practice hotkey."),
                     "listed: a mod's own switches for its shortcuts count");
                 rows = store.Entries.Where(r => r.Editable && r.Format != KeybindFormat.Gamepad).ToList();
 

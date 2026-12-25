@@ -30,30 +30,30 @@ int main() {
     using namespace roster_path;
     wchar_t out[260];
     {  // FolderOf: trailing separator kept, in place allowed, no separator / too small = 0
-        const wchar_t* f = L"C:\\G\\Mods\\BossRematch\\Nioh3BossRematch.dll";
-        assert(FolderOf(f, wcslen(f), out, 260) == wcslen(L"C:\\G\\Mods\\BossRematch\\") && wcscmp(out, L"C:\\G\\Mods\\BossRematch\\") == 0);
+        const wchar_t* f = L"C:\\G\\Mods\\BossRush\\Nioh3BossRush.dll";
+        assert(FolderOf(f, wcslen(f), out, 260) == wcslen(L"C:\\G\\Mods\\BossRush\\") && wcscmp(out, L"C:\\G\\Mods\\BossRush\\") == 0);
         wchar_t inplace[64] = L"D:/x/y/Nioh3.exe";
         assert(FolderOf(inplace, wcslen(inplace), inplace, 64) == 7 && wcscmp(inplace, L"D:/x/y/") == 0);
         assert(FolderOf(L"Nioh3.exe", 9, out, 260) == 0 && out[0] == 0);
         assert(FolderOf(f, wcslen(f), out, 5) == 0);
     }
     {  // Pick: first existing candidate in order (module folder, game root, own folder); none = first usable (the "(missing)" path)
-        const wchar_t* dirs[3] = {L"C:\\G\\Mods\\BossRematch\\", L"C:\\G\\", L"C:\\G\\Performance\\EngineFix\\"};
+        const wchar_t* dirs[3] = {L"C:\\G\\Mods\\BossRush\\", L"C:\\G\\", L"C:\\G\\Performance\\EngineFix\\"};
         g_nn = 3;
-        g_names[0] = L"C:\\G\\Mods\\BossRematch\\Nioh3BossRematch.ini";
-        g_names[1] = L"C:\\G\\Nioh3BossRematch.ini";
-        g_names[2] = L"C:\\G\\Performance\\EngineFix\\Nioh3BossRematch.ini";
+        g_names[0] = L"C:\\G\\Mods\\BossRush\\Nioh3BossRush.ini";
+        g_names[1] = L"C:\\G\\Nioh3BossRush.ini";
+        g_names[2] = L"C:\\G\\Performance\\EngineFix\\Nioh3BossRush.ini";
         g_have[0] = g_have[1] = g_have[2] = true;
-        assert(Pick(dirs, 3, L"Nioh3BossRematch.ini", FakeExists, out, 260) == 0 && wcscmp(out, g_names[0]) == 0);
+        assert(Pick(dirs, 3, L"Nioh3BossRush.ini", FakeExists, out, 260) == 0 && wcscmp(out, g_names[0]) == 0);
         g_have[0] = false;  // layout 2 before the installer moved the ini: the root one keeps the player's settings
-        assert(Pick(dirs, 3, L"Nioh3BossRematch.ini", FakeExists, out, 260) == 1 && wcscmp(out, g_names[1]) == 0);
+        assert(Pick(dirs, 3, L"Nioh3BossRush.ini", FakeExists, out, 260) == 1 && wcscmp(out, g_names[1]) == 0);
         g_have[1] = false;
-        assert(Pick(dirs, 3, L"Nioh3BossRematch.ini", FakeExists, out, 260) == 2);
+        assert(Pick(dirs, 3, L"Nioh3BossRush.ini", FakeExists, out, 260) == 2);
         g_have[2] = false;  // nowhere: the module folder (where it belongs) is named
-        assert(Pick(dirs, 3, L"Nioh3BossRematch.ini", FakeExists, out, 260) == 0 && wcscmp(out, g_names[0]) == 0);
+        assert(Pick(dirs, 3, L"Nioh3BossRush.ini", FakeExists, out, 260) == 0 && wcscmp(out, g_names[0]) == 0);
         const wchar_t* noMod[3] = {nullptr, L"", L"C:\\G\\Performance\\EngineFix\\"};  // module not loaded, no root: old behaviour
-        assert(Pick(noMod, 3, L"Nioh3BossRematch.ini", FakeExists, out, 260) == 2 && wcscmp(out, g_names[2]) == 0);
-        assert(Pick(dirs, 3, L"Nioh3BossRematch.ini", FakeExists, out, 10) == -1 && out[0] == 0);
+        assert(Pick(noMod, 3, L"Nioh3BossRush.ini", FakeExists, out, 260) == 2 && wcscmp(out, g_names[2]) == 0);
+        assert(Pick(dirs, 3, L"Nioh3BossRush.ini", FakeExists, out, 10) == -1 && out[0] == 0);
         assert(Pick(dirs, 3, L"", FakeExists, out, 260) == -1);
     }
     constexpr uint32_t kOurs = N3MOD_F_OURS | N3MOD_F_MANIFEST, kIni = kOurs | N3MOD_F_REPORT_INI;
@@ -64,19 +64,19 @@ int main() {
         assert(roster::IsOurName("Nioh3EngineFix.dll") && roster::IsOurName("nioh3enginefix.ASI") && !roster::IsOurName("Nioh3Training.dll"));
         assert(!roster::IsOurName(nullptr) && !roster::IsOurName(""));
     }
-    {  // the table on real files, report #293's layout: Engine Fix in Performance\EngineFix, Boss Rematch in Mods\BossRematch
+    {  // the table on real files, report #293's layout: Engine Fix in Performance\EngineFix, Boss Rush in Mods\BossRush
         wchar_t tmp[MAX_PATH];
         GetTempPathW(MAX_PATH, tmp);
         const std::wstring root = std::wstring(tmp) + L"n3roster293\\";
-        const std::wstring ef = root + L"Performance\\EngineFix\\", br = root + L"Mods\\BossRematch\\", tr = root + L"Mods\\Training\\";
+        const std::wstring ef = root + L"Performance\\EngineFix\\", br = root + L"Mods\\BossRush\\", tr = root + L"Mods\\Training\\";
         for (const std::wstring& d : {root, root + L"Performance", ef, root + L"Mods", br, tr}) CreateDirectoryW(d.c_str(), nullptr);
-        MakeFile(br + L"Nioh3BossRematch.ini");
-        MakeFile(br + L"Nioh3BossRematch.log");
+        MakeFile(br + L"Nioh3BossRush.ini");
+        MakeFile(br + L"Nioh3BossRush.log");
         MakeFile(root + L"Nioh3Training.ini");  // not moved yet
         using fake_modules::AddMod;
         fake_modules::Add(root + L"Common\\Core.dll");
         AddMod(ef + L"Nioh3EngineFix.dll", kIni, "EngineFix", L"Nioh3EngineFix.ini", L"Nioh3EngineFix.log");
-        AddMod(br + L"Nioh3BossRematch.dll", kIni, "BossRematch", L"Nioh3BossRematch.ini", L"Nioh3BossRematch.log");
+        AddMod(br + L"Nioh3BossRush.dll", kIni, "BossRush", L"Nioh3BossRush.ini", L"Nioh3BossRush.log");
         AddMod(tr + L"Nioh3Training.dll", kIni, "Training", L"Nioh3Training.ini", L"Nioh3Training.log", N3MOD_OFF);
         AddMod(root + L"Mods\\CamKi\\Nioh3CamKiProbe.dll", kOurs, "CamKi", L"Nioh3CamKiProbe.ini", L"Nioh3CamKiProbe.log");
         AddMod(root + L"Mods\\NewThing\\Nioh3NewThing.dll", kIni, "NewThing", L"Nioh3NewThing.ini", L"");  // named nowhere in our code
@@ -89,11 +89,11 @@ int main() {
         wcscpy_s(roster::g_root, root.c_str());
         roster::g_rootReady = 1;
 
-        const roster::Entry BR = roster::ByKey(L"BossRematch"), TR = roster::ByKey(L"Training"), CK = roster::ByKey(L"CamKiProbe");
+        const roster::Entry BR = roster::ByKey(L"BossRush"), TR = roster::ByKey(L"Training"), CK = roster::ByKey(L"CamKiProbe");
         wchar_t p[MAX_PATH * 2];
         assert(BR.m && roster::Runs(BR) && roster::SharesIni(BR));
-        assert(roster::Find(BR.files->ini, ef.c_str(), p, MAX_PATH * 2) && br + L"Nioh3BossRematch.ini" == p);
-        assert(roster::Find(BR.files->log, ef.c_str(), p, MAX_PATH * 2) && br + L"Nioh3BossRematch.log" == p);
+        assert(roster::Find(BR.files->ini, ef.c_str(), p, MAX_PATH * 2) && br + L"Nioh3BossRush.ini" == p);
+        assert(roster::Find(BR.files->log, ef.c_str(), p, MAX_PATH * 2) && br + L"Nioh3BossRush.log" == p);
         // Training is off, its ini still in the engine root: the settings are found there, its old log is not this session's
         assert(TR.m && !roster::Runs(TR) && roster::SharesIni(TR));
         assert(roster::Find(TR.files->ini, ef.c_str(), p, MAX_PATH * 2) && root + L"Nioh3Training.ini" == p);
@@ -107,25 +107,25 @@ int main() {
             const roster::Entry e = roster::At(i);
             if (roster::SharesIni(e)) for (const wchar_t* c = e.files->dll; ; ++c) { list += *c ? (char)*c : ' '; if (!*c) break; }
         }
-        assert(list == "Nioh3EngineFix.dll Nioh3BossRematch.dll Nioh3Training.dll Nioh3NewThing.dll Nioh3SoulCores.asi ");
+        assert(list == "Nioh3EngineFix.dll Nioh3BossRush.dll Nioh3Training.dll Nioh3NewThing.dll Nioh3SoulCores.asi ");
         const roster::Entry SC = roster::ByKey(L"SoulCores");
         assert(roster::Runs(SC) && root + L"Nioh3SoulCores.log" == SC.files->log);
         // titles: the ones of the old list, letter for letter
         char t[200];
         auto title = [&](const wchar_t* key) { const roster::Entry e = roster::ByKey(key); roster::SettingsTitle(*e.m, roster::NameOf(e.files->ini), t, sizeof t); return std::string(t); };
         assert(title(L"EngineFix") == "mod settings (Nioh3EngineFix.ini)");
-        assert(title(L"BossRematch") == "Boss Rematch settings (Nioh3BossRematch.ini)");
+        assert(title(L"BossRush") == "Boss Rush settings (Nioh3BossRush.ini)");
         assert(title(L"Training") == "Training settings (Nioh3Training.ini)");
         assert(title(L"NewThing") == "New Thing settings (Nioh3NewThing.ini)");
         // names (crashblame): the .dll and an old .asi of each of ours, nobody else's
         for (const char* n : {"Nioh3EngineFix.dll", "Nioh3Training.dll", "nioh3training.asi", "Nioh3CamKiProbe.dll", "Nioh3NewThing.dll"}) assert(roster::IsOurName(n));
         for (const char* n : {"Nioh3FancyHud.dll", "Nioh3Other.asi", "Core.dll", "Nioh3Training", "Nioh3Training.dll.off", "Nioh3Training.exe"}) assert(!roster::IsOurName(n));
         // versions a running mod publishes itself
-        assert(roster::CtxVersionOf(L"Nioh3BossRematch.dll")->dotted && !roster::CtxVersionOf(L"Nioh3Training.asi")->dotted);
+        assert(roster::CtxVersionOf(L"Nioh3BossRush.dll")->dotted && !roster::CtxVersionOf(L"Nioh3Training.asi")->dotted);
         assert(!roster::CtxVersionOf(L"Nioh3TrainingX.dll") && !roster::CtxVersionOf(L"Nioh3Weather.dll"));
 
-        DeleteFileW((br + L"Nioh3BossRematch.ini").c_str());
-        DeleteFileW((br + L"Nioh3BossRematch.log").c_str());
+        DeleteFileW((br + L"Nioh3BossRush.ini").c_str());
+        DeleteFileW((br + L"Nioh3BossRush.log").c_str());
         DeleteFileW((root + L"Nioh3Training.ini").c_str());
         for (const std::wstring& d : {br, tr, root + L"Mods", ef, root + L"Performance", root}) RemoveDirectoryW(d.c_str());
     }

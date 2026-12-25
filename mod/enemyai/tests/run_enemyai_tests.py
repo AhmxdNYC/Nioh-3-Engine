@@ -1,8 +1,11 @@
 """EnemyAI correctness tests (audit M11), run by mod/enemyai/build.bat after the DLL is built.
 
 1. boss_ai_cd_test / group_all_test / group_turn_test: the [BossAI] knobs (boss_ai_cd.h) on fake sites with the real game bytes.
-(2.0.28: aggro_ini_test is gone with Training's boss aggro, which is Training's own code again.)
+2. tests/ai/*_test.c: the rules of the AI overhaul (ai/*.h), one test per part.
+3. ai_sites_test.py: its addresses and struct offsets against the decrypted game images, when there are any on this PC.
 """
+import concurrent.futures
+import glob
 import os
 import shutil
 import subprocess
@@ -18,17 +21,32 @@ def cc(src, out, *args):
                     "-fms-extensions", *args, os.path.join(HERE, src), "-o", out], check=True)
 
 
+def one(tmp, path):
+    """build and run one C test; it runs in the mod's folder (some read ai/*.h). (good, output)"""
+    exe = os.path.join(tmp, os.path.basename(path)[:-2] + ".exe")
+    try:
+        cc(path, exe, "-UNDEBUG", "-Wno-unused-variable", "-Wno-unused-but-set-variable", "-Wno-unused-const-variable", "-Xclang", "-fasync-exceptions")
+        r = subprocess.run([exe], capture_output=True, text=True, cwd=MOD, timeout=300)
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
+        return False, str(e)
+    return r.returncode == 0, r.stdout
+
+
 def c_tests(tmp):
-    """the pure / fake-site tests of the [BossAI] knobs (boss_ai_cd.h): cooldown, attack timer, AI timers, group turns"""
-    ok = True
-    for t in ("boss_ai_cd_test", "group_all_test", "group_turn_test"):
-        exe = os.path.join(tmp, t + ".exe")
-        cc(t + ".c", exe, "-Xclang", "-fasync-exceptions")
-        r = subprocess.run([exe], capture_output=True, text=True)
-        good = r.returncode == 0
-        print("%-4s %s" % ("ok" if good else "FAIL", t) + ("" if good else "\n" + r.stdout[-2000:]))
-        ok &= good
+    """the pure / fake-site tests: the [BossAI] knobs (cooldown, attack timer, AI timers, group turns) and the AI overhaul"""
+    names = ["boss_ai_cd_test.c", "group_all_test.c", "group_turn_test.c"]
+    names += sorted(os.path.relpath(p, HERE) for p in glob.glob(os.path.join(HERE, "ai", "*_test.c")))
+    ok = len(names) > 3
+    with concurrent.futures.ThreadPoolExecutor(os.cpu_count() or 2) as pool:
+        for t, (good, out) in zip(names, pool.map(lambda n: one(tmp, n), names)):
+            print("%-4s %s" % ("ok" if good else "FAIL", os.path.basename(t)[:-2]) + ("" if good else "\n" + out[-2000:]))
+            ok &= good
     return ok
+
+
+def sites():
+    r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "ai_sites_test.py")])
+    return r.returncode == 0
 
 
 def off_means_not_loaded():
@@ -44,7 +62,7 @@ def off_means_not_loaded():
 def main():
     tmp = tempfile.mkdtemp(prefix="n3ea_")
     try:
-        a = c_tests(tmp) & off_means_not_loaded()
+        a = c_tests(tmp) & sites() & off_means_not_loaded()
         print("run_enemyai_tests: %s" % ("all ok" if a else "FAILED"))
         return 0 if a else 1
     finally:

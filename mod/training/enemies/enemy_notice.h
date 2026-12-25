@@ -12,6 +12,7 @@ static void EnWalkTick(void) {
     int dead = 0; uint64_t hc = 0, hm = 0; float p[3], q[3]; const uint64_t a = g_enp.act, me = PlayerChar(); const DWORD now = GetTickCount(), dt = now - g_enp.t0;
     if (!SlotAlive(g_enp.slot) || g_slot_act[g_enp.slot] != a) { EnWalkEnd("gone before it was seen walking, no mark"); return; }
     if (ActorDeadNow(a, &dead, &hc, &hm)) { EnWalkEnd("dead before it was seen walking, no mark"); return; }
+    if (g_sph[g_enp.slot].phase) { g_enp.t0 = now; g_enp.step = 0; return; }  // it stands still because Training holds it: the minute starts with Fight normally
     if (dt < EN_SETTLE_MS || !me || !GameRead(a + 0x110, p, 12) || !GameRead(me + 0x110, q, 12)) return;
     if (!g_enp.step) { g_enp.step = 1; g_enp.hp = hc; memcpy(g_enp.base, p, sizeof p); return; }
     // not while the player is close enough to push it, and not right after a hit that can throw it back

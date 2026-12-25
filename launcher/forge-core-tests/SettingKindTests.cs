@@ -17,6 +17,7 @@ namespace Shrine {
                 ShippedFileElsewhere(temp);
                 ForeignIniKinds(temp);
                 ForeignYamlKinds(temp);
+                ColorRows(temp);
             } finally { LiveBridge.GameRunningOverride = over; }
         }
 
@@ -36,6 +37,57 @@ namespace Shrine {
         static string Shipped(string file) {
             string name = Path.GetFileName(file), stem = Path.GetFileNameWithoutExtension(name);
             return File.ReadAllText(FindRepoFile("mod/" + (stem == "Nioh3Training" ? stem : stem.Substring(5).ToLowerInvariant()) + "/" + name), Encoding.UTF8);
+        }
+
+        // Type=color: the shared colours after the mod's own choices, and three sliders that are there for "My own colour" only.
+        static void ColorRows(string temp) {
+            ulong sum = 0;
+            for (int h = 0; h < 360; h++) for (int s = 0; s <= 100; s++) for (int v = 0; v <= 100; v++) sum = (sum * 31 + (ulong)ForgeColors.Rgb(h, s, v)) & 0xFFFFFFFFFFFF;
+            Check(sum == 149305487918119, "colours: every hue, saturation and brightness looks as in the game (color_calc.h)");
+
+            var g = new FakeGame(temp, "colors");
+            string ini = "Mods/CombatColors/Nioh3CombatColors.ini";
+            g.Put("Mods/CombatColors/manifest.ini", File.ReadAllText(FindRepoFile("mod/combatcolors/manifest.ini"), Encoding.UTF8));
+            g.Put(ini, "[KiPulse]\r\nPreset=3\r\n[PerfectKiPulse]\r\nColor=11\r\nHue=120\r\nSaturation=100\r\nBrightness=50\r\n");
+            var page = new SettingsStore(g.Dir).Categories.Single(c => c.Id == "Manifest:CombatColors");
+            Func<string, string, SettingItem> row = (section, key) => page.Items.Single(i => i.Section == section && i.Key == key);
+            var picks = page.Items.Where(i => i.ColorParts != null && i.Key != "OutlineColor" && i.Section != "Body").ToList();  // the outlines and the edge light have colours of their own
+            Check(picks.Count == 11 && picks[0].Section == "All" && picks.All(p => p.Kind == SettingKind.Choice && p.ColorParts.Length == 3 && page.Items.IndexOf(p.ColorParts[0]) == page.Items.IndexOf(p) + 1), "colours: the row for all, and ten, each with its sliders right under it");
+            var ki = row("KiPulse", "Preset");
+            var perfect = row("PerfectKiPulse", "Color");
+            Check(ki.DisplayValue() == "Gold" && ki.Swatch == 0xFFC619 && ki.ColorParts.All(p => p.Tucked && !p.Shown(true)), "colours: a preset shows its swatch, no sliders");
+            Check(perfect.DisplayValue() == ForgeColors.Own && perfect.Swatch == 0x008000 && perfect.ColorParts.All(p => p.Shown(false)), "colours: an own colour has its sliders and is mixed from them");
+            Check(perfect.ColorParts[0].DefaultValue == "45" && ki.ColorParts[0].DefaultValue == "200" && row("KiColor", "Preset").Swatch == ForgeColors.None, "colours: the hue at first is the manifest's, and what the game draws itself has no swatch");
+            Save(g, ki, "11");
+            Save(g, perfect, "1");
+            Save(g, row("PerfectKiPulse", "Hue"), "200");
+            Check(g.Get(ini).Contains("[KiPulse]\r\nPreset=11") && g.Get(ini).Contains("Color=1\r\nHue=200"), "colours: saved as the numbers the mod reads");
+            page = new SettingsStore(g.Dir).Categories.Single(c => c.Id == "Manifest:CombatColors");
+            Check(row("KiPulse", "Preset").Swatch == ForgeColors.None && row("KiPulse", "Preset").DisplayValue() == "RGB" && row("PerfectKiPulse", "Color").Swatch == ForgeColors.None && row("PerfectKiPulse", "Hue").Tucked, "colours: RGB has no swatch, and one of the mod's own choices");
+            var plan = SettingsStore.PlanReset(page, null, i => i.Shown(false));
+            Check(plan.Items.Count == 5 && !plan.Text.Contains("advanced"), "colours: Reset page also puts sliders back that are not on screen: " + plan.Items.Count);
+
+            // all at once: it goes into the numbers of the others, and one that is changed afterwards puts it back
+            Action read = () => page = new SettingsStore(g.Dir).Categories.Single(c => c.Id == "Manifest:CombatColors");
+            Func<string> singles = () => string.Join(" ", page.Items.Where(i => i.ColorParts != null && i.Key != "OutlineColor" && i.Section != "Body").Select(i => i.Value).ToArray());
+            read(); Save(g, row("All", "Preset"), "2"); read();
+            Check(singles() == "2 1 1 2 1 1 1 1 1 1 1", "colours: all of them red at once: " + singles());
+            Check(page.Items.Count(i => i.Key == "OutlineColor" && i.Value == "1") == 6 && page.Items.Where(i => i.Key == "Outline").All(i => i.Value == i.DefaultValue), "colours: the six outline colours follow the row for all, and no outline goes on by it");
+            Save(g, row("All", "Preset"), "11"); read(); Save(g, row("All", "Hue"), "60"); read();
+            Check(singles() == "11 10 10 11 10 10 10 10 10 10 10" && row("Shockwave", "Hue").Value == "60" && row("SlashNinja", "Preset").Swatch == ForgeColors.Rgb(60, 80, 100), "colours: all of them an own colour: " + singles());
+            Save(g, row("Shockwave", "Preset"), "4"); read();
+            Check(singles() == "0 10 10 11 4 10 10 10 10 10 10", "colours: one of them changed afterwards: " + singles());
+            Save(g, row("All", "Preset"), "1"); read();
+            Check(singles() == "1 0 0 0 0 0 0 0 0 0 0", "colours: all of them off: " + singles());
+            Save(g, row("All", "Preset"), "0"); read();
+            Check(singles() == "0 0 0 0 0 0 0 0 0 0 0", "colours: each its own leaves them alone: " + singles());
+
+            g.Put("Mods/Tools/Menu/Nioh3Menu.dll", "DLL");
+            foreach (var one in new[] { Tuple.Create("Red", 0xFF3B3B), Tuple.Create("Gold", 0xFFC619), Tuple.Create("12ab34", 0x12AB34), Tuple.Create("Rainbow", ForgeColors.None), Tuple.Create("nonsense", ForgeColors.None), Tuple.Create("My own colour", 0x33BBFF) }) {
+                g.Put("Mods/Tools/Menu/Nioh3Menu.ini", "[Menu]\r\nControllerDisplayPressColor = " + one.Item1 + "\r\n");
+                var press = ReadIn(g, "Menu", "ControllerDisplayPressColor");
+                Check(press.Swatch == one.Item2 && press.ColorParts.All(p => p.Tucked == (one.Item1 != ForgeColors.Own)), "colours: the controller display's " + one.Item1 + " " + press.Swatch.ToString("X"));
+            }
         }
 
         static void ShippedFiles(string temp) {
@@ -358,8 +410,9 @@ namespace Shrine {
                 Check(mods > 20 && twice.Length == 0, "every setting of our mods is on one page only (" + mods + " mods): " + (twice.Length == 0 ? "ok" : string.Join(", ", twice.Take(8).ToArray())));
 
                 var pages = store.Categories.Where(c => c.Items.Any(i => i.Section == "General" && i.Key == "AutoContinueLoad")).ToList();
-                Check(pages.Count == 1 && pages[0].Name == "Skip Load Prompt" && pages[0].Items.Count == 1 && pages[0].Items[0].Apply == ApplyMode.Live && pages[0].Items[0].Help.Length > 20,
-                    "the setting of Skip Load Prompt is on its page, with what the catalog or the manifest says about it: " + string.Join(", ", pages.Select(c => c.Name + " " + c.Items.Count).ToArray()));
+                Check(pages.Count == 1 && pages[0].Name == "Less Waiting" && pages[0].Items.Count == 3 && pages[0].Items.All(i => i.Help.Length > 20) &&
+                    pages[0].Items.All(i => (i.Apply == ApplyMode.Live) == (i.Key == "AutoContinueLoad")) && pages[0].Items.Any(i => i.Key == "SkipStartLogos") && pages[0].Items.Any(i => i.Key == "ShortDeath"),
+                    "the settings of Skip Load Prompt are on its page, with what the catalog or the manifest says about it: " + string.Join(", ", pages.Select(c => c.Name + " " + c.Items.Count).ToArray()));
 
                 g.Put(pre + "Mods/SkipLoadPrompt/Nioh3SkipLoadPrompt.ini", "[General]\r\nAutoContinueLoad = 0\r\nNewer = 5\r\n");
                 store.Reload();

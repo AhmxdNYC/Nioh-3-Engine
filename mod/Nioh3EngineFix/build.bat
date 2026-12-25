@@ -58,6 +58,9 @@ build\n3logtag_test.exe || exit /b 1
 rem Preset startup persistence and VRS independence (no game/device).
 %INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\extraperf_menu_test.exe /Fobuild\extraperf_menu_test.obj tests\extraperf_menu_test.cpp || exit /b 1
 build\extraperf_menu_test.exe || exit /b 1
+rem SRT: may a driver's descriptors be compared (software driver, no graphics card)
+%INC% cl /nologo /EHsc /std:c++17 /W4 /WX /Febuild\srt_driver_test.exe /Fobuild\srt_driver_test.obj tests\srt_driver_test.cpp || exit /b 1
+build\srt_driver_test.exe || exit /b 1
 
 rem B4 save discipline (audit M1): the in-game save and the catalog store write only keys changed in game (no game).
 %INC% cl /nologo /EHsc /std:c++17 /W4 /DUNICODE /D_UNICODE /Febuild\save_diff_test.exe /Fobuild\save_diff_test.obj tests\save_diff_test.cpp || exit /b 1
@@ -142,6 +145,11 @@ build\fgvo_test.exe || exit /b 1
 rem FgUiWait (#170894): Present CompositionFence wait value + vtable slot 15 call
 %INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\fguiwait_test.exe /Fobuild\ptsh\ tests\fguiwait_test.cpp || exit /b 1
 build\fguiwait_test.exe || exit /b 1
+rem DPW: the first token of a frame before the wait for the last Present; WaitSpinUs / WG_Auto: a short check before a wait sleeps
+%INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\presentorder_test.exe /Fobuild\ptsh\ tests\presentorder_test.cpp || exit /b 1
+build\presentorder_test.exe || exit /b 1
+%INC% cl /nologo /O2 /EHsc /std:c++17 /W4 /Febuild\waitspin_test.exe /Fobuild\ptsh\ tests\waitspin_test.cpp || exit /b 1
+build\waitspin_test.exe || exit /b 1
 rem FgSpinTrim (#189943): F1 frame-generation pacing margin controller
 %INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\fgpace_test.exe /Fobuild\ptsh\ tests\fgpace_test.cpp || exit /b 1
 build\fgpace_test.exe || exit /b 1
@@ -153,6 +161,11 @@ rem GPU particle kernel twin selection and level bounds.
 %INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\pso_ptcl_calc_test.exe /Fobuild\ptsh\ tests\pso_ptcl_calc_test.cpp || exit /b 1
 build\pso_ptcl_calc_test.exe || exit /b 1
 
+rem integrated or discrete GPU (perf/gpuclass.h), Windows and Proton values; --show reads the real adapters
+if not exist build\gpucls mkdir build\gpucls
+%INC% cl /nologo /EHsc /MT /std:c++17 /W4 /Febuild\gpuclass_test.exe /Fobuild\gpucls\ tests\gpuclass_test.cpp ..\perf\gpuclass.cpp || exit /b 1
+build\gpuclass_test.exe || exit /b 1
+
 rem VRS classification and command-list state regression tests (no game/device).
 %INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\vrs_menu_test.exe /Fobuild\vrs_menu_test.obj tests\vrs_menu_test.cpp || exit /b 1
 build\vrs_menu_test.exe || exit /b 1
@@ -161,6 +174,8 @@ build\vrs_selective_test.exe || exit /b 1
 if not exist build\vrsc mkdir build\vrsc
 %INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\vrs_ceiling_test.exe /Fobuild\vrsc\ tests\vrs_ceiling_test.cpp ..\perf\vrs_ceiling.cpp || exit /b 1
 build\vrs_ceiling_test.exe || exit /b 1
+%INC% cl /nologo /EHsc /O1 /std:c++17 /W4 /Febuild\vrs_light_test.exe /Fobuild\vrsc\ tests\vrs_light_test.cpp ..\perf\vrs_ceiling.cpp || exit /b 1
+build\vrs_light_test.exe || exit /b 1
 %INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\vrs_capture_test.exe /Fobuild\vrs_capture_test.obj tests\vrs_capture_test.cpp || exit /b 1
 build\vrs_capture_test.exe || exit /b 1
 
@@ -168,6 +183,9 @@ build\vrs_capture_test.exe || exit /b 1
 %INC% ml64 /nologo /c /W3 /Fobuild\wkgate.obj src\wkgate.asm || exit /b 1
 %INC% ml64 /nologo /c /W3 /Fobuild\streamspin_caves.obj ..\perf\streamspin_caves.asm || exit /b 1
 %INC% ml64 /nologo /c /W3 /Fobuild\kids_micro.obj ..\perf\kids_micro.asm || exit /b 1
+%INC% ml64 /nologo /c /W3 /Fobuild\clothsolve_caves.obj ..\perf\clothsolve.asm || exit /b 1
+%INC% ml64 /nologo /c /W3 /Fobuild\replaycuts_caves.obj ..\perf\replaycuts.asm || exit /b 1
+%INC% ml64 /nologo /c /W3 /Fobuild\stagewait_caves.obj ..\perf\stagewait.asm || exit /b 1
 rem #188697 SPF/CP look-ahead caves must not fault on a freed look-ahead object (6:50 pm 12-12 crash)
 if not exist build\pfc mkdir build\pfc
 %INC% ml64 /nologo /c /W3 /Fobuild\pfc\pfcave_shim.obj tests\pfcave_shim.asm || exit /b 1
@@ -218,7 +236,11 @@ rem the fixes, one file per topic (mod\shared\ef_feature.h), and their ordered l
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\presentwaits.obj ..\perf\presentwaits.cpp || exit /b 1
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\loaderwaits.obj ..\perf\loaderwaits.cpp || exit /b 1
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\cpucaves.obj ..\perf\cpucaves.cpp || exit /b 1
+%INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\padslots.obj ..\perf\padslots.cpp || exit /b 1
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\objopt.obj ..\perf\objopt.cpp || exit /b 1
+%INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\clothsolve.obj ..\perf\clothsolve.cpp || exit /b 1
+%INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\replaycuts.obj ..\perf\replaycuts.cpp || exit /b 1
+%INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\stagewait.obj ..\perf\stagewait.cpp || exit /b 1
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\latency.obj ..\perf\latency.cpp || exit /b 1
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\haptics.obj ..\perf\haptics.cpp || exit /b 1
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\wcmem.obj ..\perf\wcmem.cpp || exit /b 1
@@ -244,6 +266,10 @@ rem Engine Fix's own menu rows as a page section (ef_rows.h; tests\run_ef_rows_t
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\ef_rows_exp.obj src\ef_rows_exp.cpp || exit /b 1
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\ef_rows_fg.obj src\ef_rows_fg.cpp || exit /b 1
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\ef_fgstate.obj src\ef_fgstate.cpp || exit /b 1
+%INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\ef_gameopt.obj src\ef_gameopt.cpp || exit /b 1
+rem the game's display options in the menu: addresses out of its code, and when a press reaches it (no game)
+%INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\ef_gameopt_test.exe /Fobuild\ef_gameopt_test.obj tests\ef_gameopt_test.cpp || exit /b 1
+build\ef_gameopt_test.exe || exit /b 1
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\ef_rows_stats.obj src\ef_rows_stats.cpp || exit /b 1
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\ef_rows_gpu.obj src\ef_rows_gpu.cpp || exit /b 1
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\ef_rows_vrs.obj src\ef_rows_vrs.cpp || exit /b 1
@@ -251,6 +277,8 @@ rem Engine Fix's own menu rows as a page section (ef_rows.h; tests\run_ef_rows_t
 rem GPU barrier batching (notes\gpu-barriers.md; [GpuOpt] Barriers = 0 by default)
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
    /Fobuild\gpuopt.obj ..\perf\gpuopt.cpp || exit /b 1
+%INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
+   /Fobuild\gpuclass.obj ..\perf\gpuclass.cpp || exit /b 1
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
    /Fobuild\gpuopt_barriers.obj ..\perf\gpuopt_barriers.cpp || exit /b 1
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
@@ -280,7 +308,7 @@ rem FnProbe body is Nioh3Diagnostics.dll. [Debug] FnProbe = 0 stays.
 rem menu / UI cell-grid walk ([Debug] GridFast / GridProbe = 0; #642)
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
    /Fobuild\gridfast.obj ..\perf\gridfast.cpp || exit /b 1
-rem UQ UiQuadMirror: UI quad builder on a cached copy of its write-combined vertex buffer ([Debug] UiQuadMirror = 0; #170805)
+rem UQ: UI quad builder on a cached copy of its write-combined vertex buffer ([Patches] UQ = 1; #170805)
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
    /Fobuild\uimirror.obj ..\perf\uimirror.cpp || exit /b 1
 rem KeepRunningUnfocused: the game keeps reading pads while its window is inactive ([Debug] KeepRunningUnfocused = 0 by default)
@@ -307,6 +335,9 @@ rem ResInfoGuard: a resource header whose sizes do not add up is rejected instea
 rem CoreGuard: a soul core item the game has no soul core data for is skipped in the shrine list instead of crashing (GitHub #307)
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
    /Fobuild\coreguard.obj ..\crash_guards\coreguard.cpp || exit /b 1
+rem ExitGuard: the process ends when the game has closed, before the game frees memory its render threads still use (hung process after closing)
+%INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
+   /Fobuild\exitguard.obj src\exitguard.cpp || exit /b 1
 rem BannerGuard: an area-name banner closed by a pause while it starts skips its text instead of crashing ([General] BannerGuard = 1; GitHub #213)
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
    /Fobuild\bannerguard.obj ..\crash_guards\bannerguard.cpp || exit /b 1
@@ -320,6 +351,15 @@ rem HidPollOnChange: PlayStation pad HID rescans on plug/unplug instead of every
 rem AssertGuard: a game assert logs its message and the game continues instead of closing on its debug break ([General] AssertGuard = 1; GitHub #153)
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
    /Fobuild\assertguard.obj ..\crash_guards\assertguard.cpp || exit /b 1
+rem BitFlipGuard: a std::map pointer with one wrong bit is repaired when the right one can be proven ([General] BitFlipGuard = 1)
+%INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
+   /Fobuild\bitflipguard.obj src\bitflipguard.cpp || exit /b 1
+rem UiNodeGuard: a null piece in a menu or HUD layout is left out for a frame instead of closing the game ([General] UiNodeGuard = 1)
+%INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
+   /Fobuild\uinodeguard.obj src\uinodeguard.cpp || exit /b 1
+rem GadgetListGuard: a missing part in a stage object's part list is passed over instead of closing the game ([General] GadgetListGuard = 1)
+%INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
+   /Fobuild\gadgetlistguard.obj src\gadgetlistguard.cpp || exit /b 1
 rem HoldKeyGap: a move key between two uneven frames is tested instead of skipped ([General] HoldKeyGap = 0; human #120716)
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
    /Fobuild\holdkeygap.obj ..\input\holdkeygap.cpp || exit /b 1
@@ -458,7 +498,7 @@ rem what a profiler may read (Probe tool feed, diag_feed.cpp)
    /MERGE:wldata=.data /MERGE:pfdata=.data /MERGE:sprdata=.data /MERGE:xdata=.data /MERGE:gldata=.data ^
    /MERGE:bpodata=.data /MERGE:fgdata=.data /MERGE:fwpdata=.data /MERGE:hvdata=.data /MERGE:scheddata=.data ^
    /MERGE:ssdata=.data /MERGE:kmdata=.data ^
- build\ef_present.obj build\ef_patch.obj build\ef_config.obj build\ef_context.obj build\ef_stats.obj build\ef_live.obj build\wcmem.obj build\dxbinstall.obj build\sprtiming.obj build\samelookinstall.obj build\resetlog.obj build\pso_client.obj build\pso_ptcl.obj build\vrs_capture.obj build\uimirror.obj build\gamerva.obj build\nioh3_version.res build\reports_client.obj build\bootnotice.obj build\padguard.obj build\padmaplock.obj build\aichainguard.obj build\charhelp.obj build\motionguard.obj build\resinfoguard.obj build\coreguard.obj build\bannerguard.obj build\hidpoll.obj build\assertguard.obj build\holdkeygap.obj build\tilestats.obj build\dllmain.obj build\gridfast.obj build\kicklimit.obj build\vfxlatch.obj build\bootwait.obj build\ef_start.obj build\ef_rowvalues.obj build\ef_game.obj build\ef_early.obj build\ef_guards.obj build\ef_notices.obj build\ef_fewcores.obj build\ef_install.obj build\ef_features.obj build\vrr.obj build\framewaits.obj build\fgopts.obj build\jobwakes.obj build\kidswaits.obj build\presentwaits.obj build\loaderwaits.obj build\cpucaves.obj build\objopt.obj build\latency.obj build\haptics.obj build\diag_feed.obj build\mpcfile.obj build\mirrorhooks.obj build\ptstart.obj build\loadonly.obj build\patcher.obj build\ef_runtime.obj build\ef_rows_cpu.obj build\ef_rows_fg.obj build\ef_rows_stats.obj build\ef_rows_exp.obj build\ef_rows_gpu.obj build\ef_rows_vrs.obj build\ef_rows.obj build\ef_rows_game.obj build\gpuopt.obj build\vrs_ceiling.obj build\gimerge.obj build\skipfx.obj build\skipfx_ini.obj build\fgstamp.obj build\psojournal.obj build\psojournal_ser.obj build\psojournal_file.obj build\psojournal_pl.obj build\psojournal_prewarm.obj build\psojournal_bootlist.obj build\upmirror.obj build\rebar.obj build\scenemirror.obj build\drawprep.obj build\meshflags.obj build\drawprep_caves.obj build\pmode_caves.obj build\asyncslots.obj build\asyncslots_caves.obj build\psomemo.obj build\cbvupload.obj build\cbvstage.obj build\samelook.obj build\samelook_caves.obj build\extraperf.obj build\extraperf_install.obj build\extraperf_caves.obj build\mpcskip_caves.obj build\caves.obj build\streamspin_caves.obj build\kids_micro.obj build\poolopt.obj build\dxb_pack.obj build\gpu_uploadheap.obj build\fwarp.obj build\gpuopt_thunks.obj build\devresetguard.obj build\devresetguard_caves.obj build\wkgate.obj build\unfocused.obj build\ef_status.obj build\max_latency.obj build\ef_fgstate.obj build\ef_rows_catalog.obj build\gpuopt_barriers.obj build\gpuopt_trace.obj build\gpuopt_status.obj build\dxb_batches.obj build\fwarp_pose.obj build\fwarp_prepare.obj build\fwarp_shaders.obj build\fwarp_fgoff.obj build\fwarp_fgcopy.obj build\fwarp_fgdraw.obj build\fwarp_stats.obj kernel32.lib user32.lib shell32.lib winhttp.lib advapi32.lib bcrypt.lib version.lib || exit /b 1
+ build\bitflipguard.obj build\uinodeguard.obj build\gadgetlistguard.obj build\ef_gameopt.obj build\ef_present.obj build\ef_patch.obj build\ef_config.obj build\ef_context.obj build\ef_stats.obj build\ef_live.obj build\wcmem.obj build\dxbinstall.obj build\sprtiming.obj build\samelookinstall.obj build\resetlog.obj build\pso_client.obj build\pso_ptcl.obj build\vrs_capture.obj build\uimirror.obj build\gamerva.obj build\nioh3_version.res build\reports_client.obj build\bootnotice.obj build\padguard.obj build\padmaplock.obj build\aichainguard.obj build\charhelp.obj build\motionguard.obj build\resinfoguard.obj build\coreguard.obj build\exitguard.obj build\bannerguard.obj build\hidpoll.obj build\assertguard.obj build\holdkeygap.obj build\tilestats.obj build\dllmain.obj build\gridfast.obj build\kicklimit.obj build\vfxlatch.obj build\bootwait.obj build\ef_start.obj build\ef_rowvalues.obj build\ef_game.obj build\ef_early.obj build\ef_guards.obj build\ef_notices.obj build\ef_fewcores.obj build\ef_install.obj build\ef_features.obj build\vrr.obj build\framewaits.obj build\fgopts.obj build\jobwakes.obj build\kidswaits.obj build\presentwaits.obj build\loaderwaits.obj build\cpucaves.obj build\padslots.obj build\objopt.obj build\stagewait.obj build\stagewait_caves.obj build\clothsolve.obj build\clothsolve_caves.obj build\replaycuts.obj build\replaycuts_caves.obj build\latency.obj build\haptics.obj build\diag_feed.obj build\mpcfile.obj build\mirrorhooks.obj build\ptstart.obj build\loadonly.obj build\patcher.obj build\ef_runtime.obj build\ef_rows_cpu.obj build\ef_rows_fg.obj build\ef_rows_stats.obj build\ef_rows_exp.obj build\ef_rows_gpu.obj build\ef_rows_vrs.obj build\ef_rows.obj build\ef_rows_game.obj build\gpuopt.obj build\gpuclass.obj build\vrs_ceiling.obj build\gimerge.obj build\skipfx.obj build\skipfx_ini.obj build\fgstamp.obj build\psojournal.obj build\psojournal_ser.obj build\psojournal_file.obj build\psojournal_pl.obj build\psojournal_prewarm.obj build\psojournal_bootlist.obj build\upmirror.obj build\rebar.obj build\scenemirror.obj build\drawprep.obj build\meshflags.obj build\drawprep_caves.obj build\pmode_caves.obj build\asyncslots.obj build\asyncslots_caves.obj build\psomemo.obj build\cbvupload.obj build\cbvstage.obj build\samelook.obj build\samelook_caves.obj build\extraperf.obj build\extraperf_install.obj build\extraperf_caves.obj build\mpcskip_caves.obj build\caves.obj build\streamspin_caves.obj build\kids_micro.obj build\poolopt.obj build\dxb_pack.obj build\gpu_uploadheap.obj build\fwarp.obj build\gpuopt_thunks.obj build\devresetguard.obj build\devresetguard_caves.obj build\wkgate.obj build\unfocused.obj build\ef_status.obj build\max_latency.obj build\ef_fgstate.obj build\ef_rows_catalog.obj build\gpuopt_barriers.obj build\gpuopt_trace.obj build\gpuopt_status.obj build\dxb_batches.obj build\fwarp_pose.obj build\fwarp_prepare.obj build\fwarp_shaders.obj build\fwarp_fgoff.obj build\fwarp_fgcopy.obj build\fwarp_fgdraw.obj build\fwarp_stats.obj kernel32.lib user32.lib shell32.lib winhttp.lib advapi32.lib bcrypt.lib version.lib || exit /b 1
 copy /y Nioh3EngineFix.ini bin\ >nul || exit /b 1
 echo built %~dp0bin\Nioh3EngineFix.asi
 endlocal

@@ -5,7 +5,7 @@
 //   - the Boss Rematch menu rows 'Style meter left/right' / 'up/down' (practice/practice_stats_menu.h StyStep / StyValueText kind 4:
 //     per-mille, 1 % steps, 0 .. 1000, shown as "12.3 %") -> N3PlaceStep / N3PlaceText;
 //   - the 'Style meter size' row's steps and their stepping (StyStep's list case) -> N3_SIZE_STEPS / N3StepList.
-// Pure C: Nioh3BossRematch/tests/boss_rush_test.cpp and tools/menu/tests/rushhud_test.cpp check it.
+// Pure C: bossrush/tests/boss_rush_test.cpp and tools/menu/tests/rushhud_test.cpp check it.
 #ifndef N3_HUD_PLACE_H
 #define N3_HUD_PLACE_H
 #include <stdio.h>

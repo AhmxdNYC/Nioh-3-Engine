@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Shrine;
 using Xunit;
@@ -158,6 +159,43 @@ public class InstallTests {
             Assert.Contains("Auto-fix ASI / dinput8 is Off", string.Join("\n", forge.Screens.Import!.Lines));
             Assert.Equal(before, All(forge.Game.Folder));
         }
+        window.Close();
+    }
+
+    // A made-up trial, and Combo Trials as it is installed. NoteTests drops files; here they come from the file picker's side.
+    internal static string Trial(Forge.Demo.MadeUpGame game, string file, string title, string wait = "0") {
+        string path = Path.Combine(game.Outside, file);
+        File.WriteAllText(path, "format = 1\ntitle = " + title + "\nweapon = Sword\n[step]\nname = Swallow Slice\ninput = 1\nwait = " + wait + "\ndelay = 80\nmove = 0x61CC\n");
+        return path;
+    }
+    internal static ModRow WithComboTrials(Desk forge) {
+        string dir = forge.Game.At(Path.Combine("Mods", "ComboTrials"));
+        Directory.CreateDirectory(dir);
+        File.WriteAllBytes(Path.Combine(dir, "Nioh3ComboTrials.dll"), new byte[90_000]);
+        File.WriteAllText(Path.Combine(dir, "manifest.ini"), "[Mod]\nName=ComboTrials\nDll=Nioh3ComboTrials.dll\nDisplayName=Combo Trials\nDescription=Record a combo and play it back step by step: too early, too late and wrong moves are shown. A trial is a small file you can share\n");
+        forge.Mods.Refresh();
+        Setup.Settle();
+        forge.OpenAll();
+        var row = forge.Rows.First(r => r.File == "Mods/ComboTrials");
+        row.FlipDetails();
+        Setup.Settle();
+        return row;
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_combo_trial_goes_to_its_mod_and_the_card_opens_the_folder(bool tidy) {
+        var (window, forge) = Setup.Open(1280, 800, tidy);
+        WithComboTrials(forge);
+        string folder = forge.Game.At(Path.Combine("Mods", "ComboTrials", "trials"));
+        Install(forge, Trial(forge.Game, "Sword 1.txt", "Fast loop"));
+        Assert.True(File.Exists(Path.Combine(folder, "Sword 1.txt")), forge.Screens.Message);
+        Assert.Equal("Added to Combo Trials", forge.Screens.Import!.Title);
+        Install(forge, Trial(forge.Game, "Bad.txt", "Bad", "soon"));
+        Assert.Contains("Line 7: wait is no time from 0 to 60000.", forge.Screens.Message);
+        Assert.Single(Directory.GetFiles(folder));
+        Assert.Equal("Open trials folder", window.Seen<Button>().Single(b => Equals(b.Content, "Open trials folder") && b.Command!.CanExecute(null)).Content);
         window.Close();
     }
 

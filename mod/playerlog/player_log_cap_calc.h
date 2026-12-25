@@ -7,8 +7,8 @@
 #define PL_CAP_BYTES (20u * 1024u * 1024u)
 // 1 = the file reached the cap: roll it before the next line. cap 0 = no cap.
 static inline int PlRollDue(uint64_t written, uint64_t cap) { return cap != 0 && written >= cap; }
-// Bytes one fprintf / fputc call added (a negative return = a write error: counts as 0).
-static inline uint64_t PlAddBytes(uint64_t written, int ret) { return ret > 0 ? written + (uint64_t)ret : written; }
+// Where the text in a buffer of cap bytes ends after a snprintf at n returned ret (longer than the room = cut, negative = nothing added).
+static inline int PlTextEnd(int n, int cap, int ret) { return ret <= 0 ? n : ret < cap - n ? n + ret : cap - 1; }
 // The pad the log follows: the first slot that answered this frame (-1 = none), as the old per-frame XInput loop picked it.
 static inline int PlPadFirst(const int ok[4]) {
     for (int i = 0; i < 4; ++i) if (ok[i]) return i;

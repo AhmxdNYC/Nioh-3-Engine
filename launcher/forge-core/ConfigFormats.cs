@@ -401,6 +401,14 @@ namespace Shrine {
             return pids.Length > 0;
         }
 
+        // For a look every two seconds: a game that was there a moment ago costs two kernel calls. Unlike the quick check it also knows a game
+        // without our loader (vanilla), which has no reload event.
+        public static bool SeesGame() {
+            int last = lastGamePid;
+            if (GameRunningOverride == null && GamePidsOverride == null && last > 0 && ForgePlatform.Game.IsGame(last)) return true;
+            return IsGameRunning();
+        }
+
         // Tests: GamePidsOverride replaces the process scan, KillOverride replaces Process.Kill, CloseOverride replaces the request to close.
         public static Func<int[]> GamePidsOverride;
         public static Action<int> KillOverride;
@@ -456,6 +464,13 @@ namespace Shrine {
         // is no promise: what Nioh 3 itself does with WM_CLOSE is not known. `root` is for the activity log. Returns the game PIDs still
         // alive afterwards (empty = ended).
         public static int[] EndGame(int[] pids, int waitMs, string root) {
+            bool forced;
+            return EndGame(pids, waitMs, root, out forced);
+        }
+
+        // `forced`: one of them did not close by itself and was killed.
+        public static int[] EndGame(int[] pids, int waitMs, string root, out bool forced) {
+            forced = false;
             if (pids == null || pids.Length == 0) return GetGamePids();
             var now = new HashSet<int>(GetGamePids());
             var targets = pids.Where(now.Contains).Distinct().ToArray();
@@ -467,6 +482,7 @@ namespace Shrine {
                         p.Kill();
                         p.WaitForExit(Math.Max(0, waitMs));
                     }
+                    forced = true;
                     if (root != null) ActivityLog.Record(root, "GAME_CLOSE", "PID " + pid + ": did not close within " + (CloseWaitMs / 1000.0).ToString("0.#", CultureInfo.InvariantCulture) + " s and was ended");
                 } catch { }
             }

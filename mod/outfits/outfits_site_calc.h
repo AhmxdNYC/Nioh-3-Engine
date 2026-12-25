@@ -16,7 +16,7 @@ inline int32_t Rd32(const uint8_t* p) {
 }
 
 // ---- patterns ---------------------------------------------------------------------------------------------------------------
-// All unique in 3.00.02 and 3.00.01 (tests/test_outfit_patterns.py). Wildcards: rel32 / rip disp32 / struct offsets only.
+// All unique in 3.00.02, 3.00.01 and 2.02 (tests/test_outfit_patterns.py). Wildcards: rel32 / rip disp32 / struct offsets only.
 // kStateSig = the transmog UI's state write + refresh: mov rcx,[rip+G] / xor r9d,r9d / mov edx,[rdi+set] / mov r8d,eax /
 //             mov rcx,[rcx] / add rcx,OFF / call SetWord / call Refresh
 inline constexpr const char* kStateSig =

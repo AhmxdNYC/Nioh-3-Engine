@@ -23,6 +23,8 @@
 #include "../../shared/n3manifest.h"
 #include "../../shared/n3requires.h"
 #include "../../shared/n3combo_calc.h"
+#include "retired.h"
+#include "../../shared/abi/combos_abi.h"
 #include "../../shared/loader_ctx.h"
 #include "../../shared/abi/modules_abi.h"
 #include "../../shared/abi/reports_abi.h"
@@ -773,15 +775,18 @@ static std::vector<std::wstring> retire_subdir_legacy(const Nioh3CoreApi* api) {
     };
     bool setOld = false;
     for (auto& m : kMods) setOld = setOld || stampOrder(m, legacy_asi_name(m.rel)) < 0;
-    for (auto& m : kMods) {
-        const std::wstring old = legacy_asi_name(m.rel);
+    // the mods we ship, then the ones that are part of another mod now (retired.h): an old copy of those is stale wherever it is
+    std::vector<std::pair<const ModSpec*, std::wstring>> olds;
+    for (auto& m : kMods) olds.push_back({&m, legacy_asi_name(m.rel)});
+    for (auto& r : n3retired::kList) olds.push_back({nullptr, std::wstring(r.dll) + L".asi"});
+    for (auto& [spec, old] : olds) {
         // Root copy too, but only when the module dll is newer: an old Mod Forge unpacks the layout-2 zip
         // without removing the root .asi, which then keeps the old version running. A root .asi written after the
         // module (an old schema-1 updater) is kept and wins as before (#163962) unless its build stamp shows it is older.
         const wchar_t* subs[] = {L"", kSubs[0], kSubs[1], kSubs[2]};
         ULONGLONG tm = 0, ta = 0;
-        const int so = stampOrder(m, old);
-        const bool rootOlder = so < 0 || (so == 0 && setOld) || (so == 0 && mtime(ours(m.rel), &tm) && mtime(g_root + old, &ta) && tm > ta);
+        const int so = spec ? stampOrder(*spec, old) : -1;
+        const bool rootOlder = so < 0 || (so == 0 && setOld) || (so == 0 && spec && mtime(ours(spec->rel), &tm) && mtime(g_root + old, &ta) && tm > ta);
         for (const wchar_t* sub : subs) {
             if (!*sub && !rootOlder) continue;
             const std::wstring src = g_root + sub + old;
@@ -803,6 +808,27 @@ static std::vector<std::wstring> retire_subdir_legacy(const Nioh3CoreApi* api) {
         }
     }
     return stale;
+}
+
+static std::wstring ini_of(const n3m::Found& f) { return f.m.iniRoot ? g_eng + widen(f.m.ini) : ours(widen(f.base + f.folder + "\\" + f.m.ini)); }
+// Mods that are part of another one now (retired.h): never loaded from their old folder, their switches go into the new mod's once.
+static void fold_retired(const Nioh3CoreApi* api, const std::wstring& ini, std::vector<n3m::Found>& found) {
+    std::wstring combos;
+    for (size_t i = 0; i < found.size();) {
+        if (const n3retired::Mod* const m = n3retired::Find(found[i].m.name)) {
+            api->log("Loader", N3_LOG_INFO, "%s is part of %s now: %s%s is not loaded (it can be deleted)", narrow(m->shown).c_str(), narrow(m->now).c_str(), found[i].base.c_str(), found[i].folder.c_str());
+            found.erase(found.begin() + (ptrdiff_t)i);
+            continue;
+        }
+        if (n3m::Lower(found[i].m.name) == "modcombos") combos = ini_of(found[i]);
+        ++i;
+    }
+    for (const auto& m : n3retired::kList) {
+        const auto there = [](const std::wstring& p) { return GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES; };
+        bool on = false;
+        if (n3retired::Fold(m, ini, there(ours(std::wstring(L"Mods\\") + m.was)) || there(g_root + m.dll + L".ini"), found, combos, ini_of, &on))
+            api->log("Loader", N3_LOG_INFO, "%s is part of %s now, its switch went in there%s", narrow(m.shown).c_str(), narrow(m.now).c_str(), on ? ": switched on, because it was on" : "");
+    }
 }
 
 // File overlays of mods with Overlay=1 (overlay.h). InitializeASI is called by the ASI loader on the game's main thread, outside
@@ -1015,6 +1041,8 @@ static DWORD WINAPI load_all(LPVOID) {
     // needs its folder and manifest, nothing here. n3modlist.h (generated) is for a mod of ours whose manifest or folder is missing.
     std::vector<n3m::Found> found = scan_manifests(api, L"Performance\\");
     for (auto& f : scan_manifests(api, L"Mods\\")) found.push_back(f);
+    fold_retired(api, ini, found);
+    if (readable) sw = ReadSwitches(ini, L"Mods");
     std::vector<n3m::Known> known;
     for (auto& m : kMods) {
         const std::string rel = narrow(m.rel);
@@ -1033,6 +1061,28 @@ static DWORD WINAPI load_all(LPVOID) {
         if (it.duplicate || GetFileAttributesW((g_root + old).c_str()) == INVALID_FILE_ATTRIBUTES) continue;
         const int o = row_add(kind, it.name, old, g_root + old, nullptr, N3MOD_F_OLD_COPY);
         row_state(o, N3MOD_WAITING, 0, GetModuleHandleW(old.c_str()));
+    }
+    // Core's list of mod combos, complete before the first mod loads (n3combo_calc.h). null: an older Core, then every combo is just on
+    if (const auto add = (Nioh3Core_ComboAdd_t)GetProcAddress(hc, "Nioh3Core_ComboAdd")) {
+        const auto addSetting = (Nioh3Core_ComboSettingAdd_t)GetProcAddress(hc, "Nioh3Core_ComboSettingAdd");
+        for (const auto& p : n3combo::Pairs(found)) {
+            if (!add(p.mod.c_str(), p.partner.c_str(), p.modShown.c_str(), p.partnerShown.c_str(), p.text.c_str()) || !addSetting) continue;
+            for (const auto& s : n3combo::Settings(found, p)) {
+                const n3m::Found& f = found[(size_t)s.at];
+                const std::wstring where = ini_of(f);
+                std::string items;
+                for (const auto& i : s.row.items) items += (items.empty() ? "" : ",") + i;
+                N3ComboSetting c = {};
+                c.size = sizeof c;
+                c.kind = s.isSwitch ? N3COMBO_SET_SWITCH : s.row.type == n3m::kSlider ? N3COMBO_SET_SLIDER : N3COMBO_SET_LIST;
+                c.def = s.row.def; c.lo = s.row.lo; c.hi = s.row.hi; c.step = s.row.step;
+                c.mod = p.mod.c_str(); c.partner = p.partner.c_str();
+                c.label = s.row.label.c_str(); c.help = s.row.help.c_str();
+                c.section = s.row.section.c_str(); c.key = s.row.key.c_str();
+                c.items = items.c_str(); c.ini = where.c_str();
+                addSetting(&c);
+            }
+        }
     }
     auto load_mod = [&](size_t at) {
         const n3m::LoadItem& it = order[at];
@@ -1186,9 +1236,12 @@ static DWORD WINAPI load_all(LPVOID) {
                  u.first.c_str(), u.second.c_str(), why.c_str(), u.first.c_str(), u.second.c_str());
     }
     // mod combos (n3combo_calc.h): one INFO line per combo whose two mods both loaded, so a report shows which bonuses were live
-    for (const auto& c : n3combo::Table(found))
-        if (n3req::Has(loadedNames, c.mod) && n3req::Has(loadedNames, c.partner))
-            api->log("Loader", N3_LOG_INFO, "combo: %s + %s: %s", c.mod.c_str(), c.partner.c_str(), c.text.c_str());
+    const auto* const combos = (const N3CombosApi*)N3SvcGet(api, N3_COMBOS_SVC, 1);
+    for (const auto& c : n3combo::Table(found)) {
+        if (!n3req::Has(loadedNames, c.mod) || !n3req::Has(loadedNames, c.partner)) continue;
+        const volatile long* const on = combos ? combos->flag(c.mod.c_str(), c.partner.c_str()) : nullptr;
+        api->log("Loader", N3_LOG_INFO, "combo: %s + %s: %s%s", c.mod.c_str(), c.partner.c_str(), c.text.c_str(), on && !*on ? " (switched off)" : "");
+    }
     overlay_log(api);
     if (!InterlockedCompareExchange(&g_ovl_called, 0, 0))
         api->log("Loader", N3_LOG_INFO, "start: the ASI loader in use did not call InitializeASI, so the game did not wait for our mods");

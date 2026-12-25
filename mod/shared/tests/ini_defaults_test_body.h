@@ -1,5 +1,5 @@
 /* TASK #142228: offline check of mod/shared/ini_defaults.h with the real generated tables. The part both mods share: each mod builds it
- * with its own table (mod/Nioh3BossRematch/tests/ini_defaults_br_test.c, mod/Nioh3Training/tests/ini_defaults_tr_test.c), which includes
+ * with its own table (mod/bossrush/tests/ini_defaults_br_test.c, mod/Nioh3Training/tests/ini_defaults_tr_test.c), which includes
  * its ini_defaults_gen.h, defines MODNAME, includes this file and writes ModCase.
  * Build (C, asserts on):  zig cc -O0 -UNDEBUG <test>.c   Run: <test>.exe <history dir>
  *  1. every public release's shipped ini (history dir/<tag>/<Mod>.ini), untouched by the player, ends with every table key at the value

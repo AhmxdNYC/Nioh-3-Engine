@@ -326,7 +326,8 @@ namespace Shrine {
                 var g = new FakeGame(temp, "shell");
                 g.Put("Nioh3Engine.asi", "ENGINE");
                 g.Module("EngineFix");
-                g.Module("BossRematch");
+                g.Module("BossRush");
+                g.Module("Training");
                 g.Menu("[Menu]\r\nKey=F10\r\n");
                 g.Put("Performance/EngineFix/Nioh3EngineFix.ini", "[ExtraPerf]\r\nPreset=8\r\n");
                 g.Put("alpha.asi", "A");
@@ -387,9 +388,13 @@ namespace Shrine {
                 row.FlipDetails();
                 Check(row.Details.KeysLink == null, "Engine Fix has no key: the menu's are the menu's own");
                 row.FlipDetails();
-                row = rowOf("BossRematch");
+                row = rowOf("BossRush");
                 row.FlipDetails();
-                Check(row.Details.KeysLink != null && shell.Follow(row.Details.KeysLink) && shell.Hotkeys.Shown != null && shell.Hotkeys.Shown.Id.StartsWith("BossRematch:"), "the keys of a mod link to its key in Hotkeys");
+                Check(row.Details.KeysLink == null, "Boss Rush has no key: its pages open in the mod menu");
+                row.FlipDetails();
+                row = rowOf("Training");
+                row.FlipDetails();
+                Check(row.Details.KeysLink != null && shell.Follow(row.Details.KeysLink) && shell.Hotkeys.Shown != null && shell.Hotkeys.Shown.Id.StartsWith("Training:"), "the keys of a mod link to its key in Hotkeys");
 
                 var menu = shell.Menu;
                 shell.Tick(DateTime.UtcNow);
@@ -409,9 +414,16 @@ namespace Shrine {
                 Check(shell.GameRuns && shell.GameText.StartsWith("Nioh 3 running"), "a running game is seen");
                 shell.LaunchWith.Method = LaunchMethod.Custom;
                 shell.LaunchWith.CustomPath = "x";
+                host.Answer = new ForgeAnswer { Yes = false };
+                shell.Launch();
+                Check(started == null && host.Asked.Title == "Stop Nioh 3?", "while it runs the button stops it");
+                host.Answer = new ForgeAnswer { Yes = true };
+                gameRuns = false;
+                shell.Tick(DateTime.UtcNow.AddMinutes(2));
                 shell.Launch();
                 Check(started == null && host.Said.StartsWith("Can't launch: "), "a launch that cannot work says why: " + host.Said);
                 shell.LaunchWith.Method = LaunchMethod.Steam;
+                gameRuns = true;
 
                 shell.Updates.Apply(new DualUpdateStatus { ModUpdate = new UpdateInfo { UpdateAvailable = true, LatestVersion = "9.9.9", InstalledVersion = "2.0.0" } }, true, "both");
                 Check(shell.Updates.Banner != null && shell.Updates.Banner.Title.Contains("9.9.9") && shell.Updates.Banner.SecondTitle == null && shell.Menu.Any(i => i.Text == "Update v9.9.9") && shell.Updates.ModLine.ButtonText == "Update mods (v9.9.9)" && shell.Updates.AppLine.ButtonText == "Check", "an update is said in the banner, the menu and the Tools page");
@@ -427,7 +439,7 @@ namespace Shrine {
                 Check(shell.Updates.Banner == null, "the banner can be closed");
                 shell.Updates.Apply(new DualUpdateStatus(), true, "both");
                 Check(host.Said.StartsWith("Could not reach GitHub"), "a check without an answer says so");
-                shell.Tick(DateTime.UtcNow.AddMinutes(2));
+                shell.Tick(DateTime.UtcNow.AddMinutes(3));
                 Check(!shell.GameRuns && shell.GameText == null, "the closed game is seen");
 
                 var desktop = ForgePlatform.Desktop;

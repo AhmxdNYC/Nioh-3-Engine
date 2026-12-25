@@ -110,7 +110,7 @@ static uint32_t IhSelect(uint64_t st, uint32_t id) {
     // ids < 0x4E20; every other id >= 0x4E20 (attacks, wind-ups, links, twitches, unclassified '0' rows like 0x4E43, and uncatalogued ids) -> idle.
     const LONG chase = InterlockedCompareExchange(&g_ih_chase_t, 0, 0);
     const int k = id >= 0x4E20 ? N3MoveFind(g_ih.chr, id) : -1;
-    if (!g_ih.phase || !g_tr.active || !g_bm.active || g_bm.id != g_ih.handle ||
+    if (!g_ih.phase || !g_tr.active ||
         g_tr.chr != g_ih.chr || g_tr.round != g_ih_seen_round || g_tr.tCmd != g_ih_seen_start ||
         st != g_ih.ctrl || id < 0x4E20 ||
         (k < 0 && !chase) ||
@@ -158,7 +158,8 @@ static inline __attribute__((always_inline)) int IhTickAcquire(LONG epoch, DWORD
     return 0;
 }
 static inline __attribute__((always_inline)) int IhTickGuard(LONG epoch, DWORD now) {
-    if (epoch != g_ih.epoch || !g_bm.active || g_bm.id != g_ih.handle || !IhSameActor()) {
+    // The actor itself decides, not the boss mode's bookkeeping (g_bm): that one giving up says nothing about a boss that stands there.
+    if (epoch != g_ih.epoch || !IhSameActor()) {
         IhStop("boss gone/replaced", 0); return 1;
     }
     if (IhForeignHold()) {

@@ -7,7 +7,7 @@
 
 namespace outfitbody {
 
-// kMaskSig = 2FF5E8 on both builds (unique in 3.00.02 and 3.00.01, tests/test_outfit_patterns.py):
+// kMaskSig = 2FF5E8 on both builds (unique in 3.00.02, 3.00.01 and 2.02, tests/test_outfit_patterns.py):
 //   mov edx,[rcx+KEY] / mov rcx,[rip+G] / mov rcx,[rcx+TABLE] / call Lookup / test rax,rax / jz far / mov esi,[rax+MASK]
 inline constexpr const char* kMaskSig =
     "8B 91 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? 48 8B 49 ?? E8 ?? ?? ?? ?? 48 85 C0 0F 84 ?? ?? ?? ?? 8B 70 ??";

@@ -1,4 +1,4 @@
-// menurepeat.h - hold-to-repeat in the game's own menus (TASK #137071, human #137069).
+// menurepeat.h - hold-to-repeat in the game's own menus.
 // The game moves its menu cursor once per press: holding the D-pad, the left stick, a bumper or a trigger does not keep
 // it moving. While the game's own "a menu is open" signal is on (menu.cpp PauseDetect: the getters its frame generation
 // pauses on, or the stop flags of the pause menu) and the mod menu is closed, a held button gets a one-poll release
@@ -95,11 +95,11 @@ inline uint32_t Step(State& s, uint32_t raw, bool active, uint64_t t, int speed)
     return release;
 }
 
-// #138311 (human #138299): the left stick works like the D-pad in game menus. The repeat never releases the stick (the map
+// #138311: the left stick works like the D-pad in game menus. The repeat never releases the stick (the map
 // pans with it, #137566; #140978 below may centre it for the game); instead, while a stick direction is held past the same first delay, the matching D-pad button is
 // pressed for a short pulse once per period, so the menu cursor keeps moving like a held D-pad. A real D-pad press of the
 // same direction wins (no extra pulse). Only the dominant axis counts (no diagonal pulses). Off outside game menus.
-// #138487 (human #138485): the game ignores the stick in its lists, so waiting the first delay before the first pulse
+// #138487: the game ignores the stick in its lists, so waiting the first delay before the first pulse
 // made every new direction stall 0.4 s (flick up -> down = a dead gap). A fresh tilt now pulses at once, like a D-pad
 // press, then repeats after the first delay. A direction already held when the menu opens still waits the full delay.
 struct StickBit {

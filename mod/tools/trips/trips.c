@@ -19,6 +19,7 @@
 #include "../../shared/hookchain.h"
 #define N3_LOG_NAME "Nioh3Trips"
 #include "../../common/mod_base.h"
+#include "../../common/addr_ahead.h"
 #include "../../common/site_hooks.h"
 #include "../../common/game_read.h"
 #include "../../common/game_readers.h"
@@ -31,7 +32,9 @@
 #include "../../shared/abi/trips_abi.h"
 #include "../../common/ef_svc.h"  // the overlay / menustate services (batch D)
 #include "trips_calc.h"
+#include "trips_again_calc.h"
 #include "trips_xobjs.h"  // the cross-world path's state (C2, moved from darkrealm/dr_objs.h)
+#include "../../common/dlc_read.h"  // N3BlockWhy, the DLCs
 #include "trips_host.h"
 
 // Data and settings are the tool's own (rule 13: a tool never reads a mod's folder): Mods\Tools\Trips\Nioh3Trips_arenas.tsv and
@@ -56,6 +59,8 @@ static void ArenaSpawn(float* b, const uint32_t owner, const DWORD now, const DW
 static void DespawnAll(const char* why);
 static void TrainAttachArena(const ArenaRow* r, const float* pp, const float* bp, float face);
 #define RushArenaRelease TpArenaRelease
+static SRWLOCK g_tp_lock = SRWLOCK_INIT;  // the service's small states (trips_svc.h, trips_refill.h)
+#include "trips_refill.h"  // what the player used up comes back when a fight starts again
 #include "trips_place.h"
 #define AS_LOG(...) Log(__VA_ARGS__)
 #include "../../common/arena/arena_scan.h"
@@ -79,7 +84,8 @@ static ArenaRow* TpFindRowOwn(uint32_t mission) {
     for (int i = 0; i < g_nrows; ++i) if (g_rows[i].mission == mission && g_rows[i].id[0] != 'S') return &g_rows[i];
     return 0;
 }
-static ArenaRow* FindRow(uint32_t mission) { return TH(FindRow) ? g_th.FindRow(mission) : TpFindRowOwn(mission); }
+#include "trips_boss.h"      // a trip to a boss by his character
+static ArenaRow* FindRow(uint32_t mission) { return mission == TP_BOSS ? TbRow() : TH(FindRow) ? g_th.FindRow(mission) : TpFindRowOwn(mission); }
 static void ArenaSpawn(float* b, const uint32_t owner, const DWORD now, const DWORD dt) {
     if (TH(Spawn)) { g_th.Spawn(b, owner, now, dt); return; }
     const uint32_t r = CreateBossTeam(g_ar.chr, b, g_ar.byaw, owner, "ARENA", g_cfg_teamfix, -1);
@@ -95,7 +101,8 @@ static void DespawnAll(const char* why) {
     if (a) { ActorDelete(a); Log("DESPAWN (%s): the tool's boss 0x%X actor %p deleted", why, g_tp_boss, (void*)a); }
     g_tp_boss = 0;
 }
-static void TrainAttachArena(const ArenaRow* r, const float* pp, const float* bp, float face) { if (TH(AttachArena)) g_th.AttachArena(r, pp, bp, face); }
+static void TgArenaSpot(const float* pp, const float* bp);  // trips_gate.h
+static void TrainAttachArena(const ArenaRow* r, const float* pp, const float* bp, float face) { TgArenaSpot(pp, bp); if (TH(AttachArena)) g_th.AttachArena(r, pp, bp, face); }
 
 // ---- the cover core and Boss Rush's trips (C1 slice 2, moved from Training)
 #include "trips_cover.h"
@@ -161,6 +168,21 @@ static void TxAttach(const DrHost* h) {
 }
 // ---- the native Fight now (C2)
 #include "trips_native.h"
+static int TpCanStart(uint32_t flags, char* why, int n); static void TpRefuse(const char* why); static int TpHeld(void);  // trips_svc.h
+#include "trips_clear.h"  // a win against a boss the player has not beaten does not clear its mission
+#include "trips_writers.h"     // the game's save writers: who holds them back
+#include "trips_scroll_game.h"  // starting a Picture Scroll, and the empty scroll arena
+static int RefillBusy(void);
+#include "trips_saves.h"       // saved before a trip, nothing in between, saved at home: every mode
+#include "trips_ahead.h"       // another place of the same world, loaded before the player goes there
+#include "trips_run_game.h"    // a run with another character: nothing of it reaches the save, and only the title leads out
+#include "trips_carnage.h"     // the Battlefield of Carnage
+#include "trips_run_move.h"    // the next arena of a run: loaded ahead, then the player is there
+
+// ---- the Return object: what the player walks up to when a fight is over (gate_*)
+#include "trips_gate.h"
+#include "trips_gate_box.h"
+#include "trips_again.h"     // Fight again, one way for every mod
 
 // ---- the view Training binds (training/trips_access.h)
 // Training's worker loads the table through the view (the load feeds its summon roster). When the tool already loaded it (Training off
@@ -202,6 +224,7 @@ static const N3TripsView* TpView(void) {
         v.HomeCapture = HomeCapture; v.RhLoadScreen = RhLoadScreen; v.RhTick = RhTick; v.LeaveTick = LeaveTick;
         v.ReturnHome = TpReturnHome; v.LeaveArena = TpLeaveArena;
         v.KeepGearBegin = KeepGearBegin; v.KeepGearRefused = KeepGearRefused; v.KeepGear = KeepGearLevel;  // version 6
+        v.gate_cfg = &g_tgc;  // version 9
         v.version = N3_TRIPS_HOST_VERSION; v.size = sizeof v;
     }
     (void)g_tp_cfg_dummy;

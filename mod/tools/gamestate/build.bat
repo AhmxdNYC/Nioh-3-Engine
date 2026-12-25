@@ -16,6 +16,9 @@ py -m ziglang c++ -target x86_64-windows-gnu -mcx16 -std=c++17 -Wall -Wextra -Wn
 py -I tests\gamestate_patterns_test.py || (echo ERROR: gamestate_patterns_test failed & exit /b 1)
 py -m ziglang cc -target x86_64-windows-gnu -shared -O2 -fms-extensions -Xclang -fasync-exceptions -Wall -Wno-unused-function "%~dp0gamestate.c" -o "%~dp0build\Nioh3GameState.dll" || exit /b 1
 py -m ziglang cc -target x86_64-windows-gnu -fms-extensions -Wall "%~dp0tests\gamestate_harness.c" -o "%~dp0build\gamestate_harness.exe" || (echo ERROR: gamestate_harness did not build & exit /b 1)
-"%~dp0build\gamestate_harness.exe" "%~dp0build\Nioh3GameState.dll" "D:\nioh3-re\exe-dlc2-30002\Nioh3.dump.exe" "D:\nioh3-re\exe-dlc2-day1\Nioh3.dump.exe" "D:\nioh3-re\exe-baseline-pre-dlc2-e22c4a63\Nioh3.dump.exe" || (echo ERROR: gamestate_harness failed & exit /b 1)
+rem the game dumps for the tests: NIOH3_DUMPS (a dump missing there fails), or \nioh3-re on this drive (missing: "SKIPPED: ..."), common\tests\dump_file.h
+set "DUMP_DIR=%NIOH3_DUMPS%"
+if not defined DUMP_DIR set "DUMP_DIR=%~d0\nioh3-re"
+"%~dp0build\gamestate_harness.exe" "%~dp0build\Nioh3GameState.dll" "%DUMP_DIR%\exe-dlc2-30002\Nioh3.dump.exe" "%DUMP_DIR%\exe-dlc2-day1\Nioh3.dump.exe" "%DUMP_DIR%\exe-baseline-pre-dlc2-e22c4a63\Nioh3.dump.exe" || (echo ERROR: gamestate_harness failed & exit /b 1)
 echo built %~dp0build\Nioh3GameState.dll
 exit /b 0

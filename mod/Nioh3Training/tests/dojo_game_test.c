@@ -21,7 +21,7 @@ static DWORD g_clock = 1000;
 #define GetTickCount() (g_clock)
 typedef struct { uint64_t w[0x80]; } Actor;    // +4 handle, +3A0 status
 typedef struct { uint64_t w[0x20]; } Status;   // +48 dead, +50 max, +58 HP
-static Actor g_act[6]; static Status g_st[6]; static int g_team[6], g_in[6], g_soul[6];
+static Actor g_act[6]; static Status g_st[6]; static int g_team[6], g_in[6];
 #define A(i) ((uint64_t)&g_act[i])
 #define HP(i) g_st[i].w[11]
 #define HPOBJ(i) ((uint64_t)&g_st[i] + 0x38)
@@ -29,13 +29,11 @@ static int Idx(uint64_t a) { for (int i = 0; i < 6; ++i) if (A(i) == a) return i
 static uint64_t PlayerChar(void) { ++g_reads; return A(0); }
 static int Actors(uint64_t* o, int max) { ++g_reads; int n = 0; for (int i = 0; i < 6 && n < max; ++i) if (g_in[i]) o[n++] = A(i); return n; }
 static int ActorTeam(uint64_t a) { ++g_reads; const int i = Idx(a); return i < 0 ? -999 : g_team[i]; }
-static int PstSoulActor(uint64_t a) { ++g_reads; return g_soul[Idx(a)]; }
 static int Rd64(uint64_t a, uint64_t* o) { ++g_reads; *o = *(uint64_t*)a; return 1; }
 static uint8_t g_gs[4]; static const uint8_t* GameState(void) { ++g_reads; return g_gs; }
-static uint32_t g_mission; static int g_world = 0xDF, g_lessonCtx;
+static uint32_t g_mission; static int g_world = 0xDF;
 static int MsRead(uint32_t* m, uint8_t* j, uint32_t* o) { ++g_reads; *m = g_mission; *j = 0; *o = 0; return 1; }
 static int CurWorld(void) { ++g_reads; return g_world; }
-static int LessonNote(void) { ++g_reads; return g_lessonCtx; }
 static struct { int active, practice; } g_tr;
 static uint64_t g_slot_act[N3T_SLOTS]; static int SlotAlive(int s) { return g_slot_act[s] != 0; }
 static BvCfg g_bv[N3T_SLOTS]; static int g_cfg_bv_delay = 2000;
@@ -70,14 +68,14 @@ static int Hit(int victim, int dmg) {
 }
 static void Spawn(int i, uint32_t handle, int team) {
     memset(&g_st[i], 0, sizeof g_st[i]); g_st[i].w[10] = 1000; HP(i) = 1000;
-    ((uint32_t*)&g_act[i])[1] = handle; g_act[i].w[0x3A0 / 8] = (uint64_t)&g_st[i]; g_team[i] = team; g_in[i] = 1; g_soul[i] = 0;
+    ((uint32_t*)&g_act[i])[1] = handle; g_act[i].w[0x3A0 / 8] = (uint64_t)&g_st[i]; g_team[i] = team; g_in[i] = 1;
 }
-// 0 the player, 1 an ally, 2 an enemy, 3 a boss with a Training letter, 4 a soul core yokai that is not on the player's team
+// 0 the player, 1 an ally, 2 an enemy, 3 a boss with a Training letter, 4 a yokai the player called (the player's team)
 static void Fresh(int on, int hp, int start, int nodie) {
     DjStop("test"); memset(g_slot_act, 0, sizeof g_slot_act); memset(g_nf, 0, sizeof g_nf); g_nf_off[0] = g_nf_off[1] = 0; g_kill_act = 0; memset(g_in, 0, sizeof g_in); memset(g_gs, 0, sizeof g_gs);
     for (int s = 0; s < N3T_SLOTS; ++s) BvDefaults(&g_bv[s]);
-    Spawn(0, 1, 0); Spawn(1, 2, 0); Spawn(2, 3, 1); Spawn(3, 4, 1); Spawn(4, 5, 1); g_soul[4] = 1; g_slot_act[0] = A(3);
-    g_mission = 0x6E65; g_world = 0xDF; g_lessonCtx = 0; g_tr.active = g_tr.practice = 0;
+    Spawn(0, 1, 0); Spawn(1, 2, 0); Spawn(2, 3, 1); Spawn(3, 4, 1); Spawn(4, 5, 0); g_slot_act[0] = A(3);
+    g_mission = 0x6E65; g_world = 0xDF; g_tr.active = g_tr.practice = 0;
     g_dj.v[DJ_ON] = on; g_dj.v[DJ_HP] = hp; g_dj.v[DJ_START] = start; g_dj.v[DJ_NODIE] = nodie;
     g_reads = g_logged = g_adds = g_removes = g_hooks = g_writes = 0; g_user = 0; g_hpdmg_hooked = 0;
 }
@@ -120,7 +118,6 @@ int main(void) {
     Fresh(1, 100, 100, 1); Tick(10); g_kill_act = A(2); CHECK(Hit(2, 5000) == 5000);  // our own force kill still kills
     // lessons: the health settings work, enemies die
     Fresh(1, 200, 100, 1); g_mission = 0xF5E5; Tick(3); CHECK((g_dj.place & DJ_LESSON) && Hit(2, 5000) == 2500 && !HP(2)); HP(3) = 300; Tick(100); CHECK(HP(3) == 300);
-    Fresh(1, 100, 100, 1); g_lessonCtx = 1; Tick(3); CHECK(Hit(2, 5000) == 5000);
     // a boss's own Health and Ki page wins
     Fresh(1, 100, 50, 1); g_bv[0].infHp = 1; Tick(10); CHECK(HP(3) == 1000 && HP(2) == 500); HP(3) = 100; Tick(100); CHECK(HP(3) == 100 && Hit(3, 5000) == 5000);
     Fresh(1, 100, 50, 1); g_bv[0].hpPct = 30; HP(3) = 900; Tick(10); CHECK(HP(3) == 900); HP(3) = 100; Tick(100); CHECK(HP(3) == 300);

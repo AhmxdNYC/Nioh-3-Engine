@@ -22,7 +22,7 @@ namespace Shrine {
             Func<string, Mod> of = name => mods.Single(m => m.Name == name);
             Check(mods.Where(m => m.PackId == "pack:engine-fix").Select(m => m.ModuleKey).OrderBy(k => k).SequenceEqual(new[] { "Diagnostics", "EngineFix", "FpsShaders", "FramePacing", "Streaming" })
                 && mods.Where(m => m.PackId == "pack:engine-fix").All(m => m.PackName == "Nioh 3 Engine Fix" && m.SubPackName == null), "Engine Fix and its four parts are one pack, without a heading inside");
-            Check(of("Mods/StyleMeter").PackName == "Engine Fix Side Mods" && of("Mods/StyleMeter").SubPackId == "subpack:hud" && of("Mods/Training").SubPackId == "subpack:combat",
+            Check(of("Mods/StyleMeter").PackName == "Engine Fix Side Mods" && of("Mods/StyleMeter").SubPackId == "subpack:hud" && of("Mods/Training").SubPackId == "subpack:bosses-training",
                 "a side mod is in the side pack, under the category of its manifest");
             Check(mods.Where(m => m.IsFeature).All(m => m.PackId == "pack:side-mods" && !string.IsNullOrEmpty(m.SubPackName)) && of("Feature/Menu/ControllerDisplay").SubPackId == "subpack:hud",
                 "the switches of the menu and of Engine Fix are shown with the side mods");

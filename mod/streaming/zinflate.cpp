@@ -1,4 +1,4 @@
-// zinflate.cpp - Inflate ([Patches] Inflate = 0 by default, #108787): libdeflate for the game's 16 KiB zlib chunks, same
+// zinflate.cpp - Inflate ([Patches] Inflate = 1 by default, #108787): libdeflate for the game's 16 KiB zlib chunks, same
 // bytes out, the game's own zlib on any libdeflate error. Contract and proof: zinflate.h. Call sites: patched here (Start).
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -350,7 +350,7 @@ int Decode(void* dst, uint32_t cap, uint64_t* outLen, const void* src, uint32_t 
 bool Start(const ioctx::Ctx& ctx, const void* (*timer)(int w, InflFn inner)) {
     g_log = ctx.log;
     g_base = ctx.base;
-    g_mode = (int)stini::PatchIniInt(L"Inflate", 0, ctx.iniPath);
+    g_mode = (int)stini::PatchIniInt(L"Inflate", 1, ctx.iniPath);
     if (g_mode != 1 && g_mode != 2) g_mode = 0;
     if (!g_mode || !g_log || !g_base) return false;
     {

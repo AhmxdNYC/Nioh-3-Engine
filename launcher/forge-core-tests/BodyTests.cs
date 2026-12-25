@@ -211,6 +211,10 @@ namespace Shrine {
                 File.WriteAllText(Path.Combine(tg, OutfitWardrobe.FileName), "old");
                 int wrote = OutfitWardrobe.Write(tg, new SkinRecord[0], false);
                 Check(() => wrote == 0 && !File.Exists(Path.Combine(tg, OutfitWardrobe.FileName)), "Outfits tab file is removed when no outfit is on");
+                var first = new List<OutfitWardrobe.Outfit> { new OutfitWardrobe.Outfit { Slug = "s", Name = "S", Checked = true, Picks = { new OutfitWardrobe.Pick { Id = 0xFD23, Slot = 0x0DF9 } } } };
+                int made = OutfitWardrobe.Save(tg, first, null), again = OutfitWardrobe.Save(tg, first, null);
+                Check(() => made == 1 && again == 1 && OutfitWardrobe.Parse(File.ReadAllText(Path.Combine(tg, OutfitWardrobe.FileName))).Single().Slug == "s",
+                      "Outfits tab file is made for the first outfit that is switched on, and written again after that");
                 try { Directory.Delete(tg, true); } catch { }
                 // Needs the game's own data, which no made-up file has. No test opens the real game folder unless it is asked to.
                 string real = Environment.GetEnvironmentVariable("N3_TEST_GAME_DATA");
@@ -549,17 +553,17 @@ namespace Shrine {
             var aRec = bothRecs.First(r => r.Slug == a.Slug);
             Func<string> managed = () => File.ReadAllText(OutfitOverlay.FileOf(g, OutfitOverlay.ListName));
             string stateAliceLast = managed();
-            var ovs = RdbSkins.DetectOverlaps(bothRecs);
-            bool aliceWins = ovs.ContainsKey(a.ModName) && ovs[a.ModName].Any(o => o.Wins) && ovs.ContainsKey(th.ModName) && !ovs[th.ModName].Any(o => o.Wins);
-            lib.Toggle(lib.Read().First(m => m.Name == th.ModName));
+            bool aliceOnly = aRec.Enabled && !thRec.Enabled;
             lib.Toggle(lib.Read().First(m => m.Name == th.ModName));   // now Thief is the later one
-            var ovs2 = RdbSkins.DetectOverlaps(RdbSkins.ReadAll(g));
+            var said = lib.LastDepChanges;
+            var after = RdbSkins.ReadAll(g);
             string stateThiefLast = managed();
             string fa = "0x" + aRec.FdataHash.ToString("x8"), ft = "0x" + thRec.FdataHash.ToString("x8");
-            Check(() => aliceWins && ovs2[th.ModName].Any(o => o.Wins) && aRec.EnabledAt > thRec.EnabledAt
-                && stateAliceLast.IndexOf(ft) >= 0 && stateAliceLast.IndexOf(ft) < stateAliceLast.IndexOf(fa)
-                && stateThiefLast.IndexOf(fa) >= 0 && stateThiefLast.IndexOf(fa) < stateThiefLast.IndexOf(ft),
-                "Two outfits replacing the same model: the one turned On last is baked last and wins (Overlaps badge says which)");
+            Check(() => aliceOnly && after.First(r => r.Slug == th.Slug).Enabled && !after.First(r => r.Slug == a.Slug).Enabled
+                && said.Count == 1 && said[0] == aRec.DisplayName + " turned off (same armor)"
+                && stateAliceLast.IndexOf(ft) < 0 && stateAliceLast.IndexOf(fa) >= 0
+                && stateThiefLast.IndexOf(fa) < 0 && stateThiefLast.IndexOf(ft) >= 0,
+                "Two outfits replacing the same model: the one turned On last is shown, the other is turned off and named");
             foreach (var m in lib.Read()) if (m.IsSkin && m.Enabled) lib.Toggle(m);
         }
 

@@ -1,0 +1,396 @@
+// trips_run_test.c - a run with another character in the player's place (trips_run_calc.h, trips_run_game.h): the rules, then the whole tool on the made-up
+// game of trips_scroll_test.c with real files in a temp folder and a made-up character that is loaded from them. Whatever happens, his file is either
+// untouched or holds exactly his character. LOCALAPPDATA points into the temp folder: no real save path is ever built. Exit 0 = PASS.
+#define N3_SCROLL_GAME_ONLY
+#include "trips_scroll_test.c"
+
+// ---- a save: play time, a clock, level, money, items, gear, skills, ninjutsu, cores, clears, storehouse, then one large record up to the end
+enum { SAVE = N3SV_HDR + N3SV_BODY, BLOCKS = 9 };
+typedef struct { uint32_t time, clock, uses, slotId; uint8_t block[BLOCKS][96]; } Hero;
+static const uint32_t kHash[BLOCKS] = {0x1001, 0x1002, 0x1003, 0x1004, 0x1005, 0x1006, 0x1007, 0x1008, 0x1009};
+static uint8_t g_buf[SAVE]; static uint32_t g_rnd = 77;
+static uint8_t* Rec(uint8_t* p, uint32_t hash, const void* d, uint32_t n) { memcpy(p, &hash, 4); memcpy(p + 4, &n, 4); if (d) memcpy(p + 8, d, n); return p + 8 + n; }
+static void Plain(const Hero* h, uint8_t* s, const char* magic) {
+    memset(s, 0, SAVE); memcpy(s, magic, 6); for (int i = 0x49; i < 0x89; ++i) s[i] = (uint8_t)((g_rnd = g_rnd * 1103515245u + 12345u) >> 16);  // new keys every time
+    const uint32_t v = N3SV_VERSION, seed = g_rnd; memcpy(s + N3SV_HDR, &v, 4);
+    uint8_t* p = s + N3SV_RECS; p = Rec(p, 0x0F01, &h->time, 4); p = Rec(p, 0x0F02, &h->clock, 4); p = Rec(p, 0x0F03, &h->slotId, 4);
+    for (int i = 0; i < BLOCKS; ++i) p = Rec(p, kHash[i], h->block[i], 96);
+    p = Rec(p, 0x0F04, &h->uses, 4); p = Rec(p, 0x0F05, 0, 1); p = Rec(p, 0x0F06, 0, (uint32_t)(s + N3SV_SEED - 5 - p - 8));
+    memcpy(s + N3SV_SEED, &seed, 4); { const uint32_t c = N3SvChecksum(s); memcpy(s + N3SV_SEED + 4, &c, 4); }
+}
+static void Seal(const Hero* h, uint8_t* s) { Plain(h, s, "RNNUSR"); N3SvSeal(s, SAVE); }
+static int Unseal(uint8_t* s, uint32_t n, Hero* h) {
+    if (N3SvOpen(s, n) != N3SV_USER || !N3SvWhole(s, n)) return 0;
+    const uint8_t* p = s + N3SV_RECS; memcpy(&h->time, p + 8, 4); memcpy(&h->clock, p + 20, 4); memcpy(&h->slotId, p + 32, 4); p += 36;
+    for (int i = 0; i < BLOCKS; ++i, p += 104) memcpy(h->block[i], p + 8, 96);
+    memcpy(&h->uses, p + 8, 4); return 1;
+}
+static int SameHero(const Hero* a, const Hero* b) { return !memcmp(a->block, b->block, sizeof a->block) && a->slotId == b->slotId; }
+
+// ---- the rules
+static int g_diffs; static void Told(void* c, uint32_t rec, const RnRec* a, const RnRec* b, uint32_t off) { (void)c; (void)rec; (void)a; (void)b; (void)off; ++g_diffs; }
+static void RnRules(void) {
+    RnPath p;
+    CHECK(RnPathOf(L"C:\\u\\KoeiTecmo\\NIOH3\\Savedata\\765\\SAVEDATA01\\", &p) && !wcscmp(p.slot, L"C:\\u\\KoeiTecmo\\NIOH3\\Savedata\\765\\SAVEDATA01") && !wcscmp(p.account, L"C:\\u\\KoeiTecmo\\NIOH3\\Savedata\\765") && !wcscmp(p.root, L"C:\\u\\KoeiTecmo\\NIOH3\\Savedata") && !wcscmp(p.name, L"SAVEDATA01"));
+    CHECK(!RnPathOf(L"C:\\u\\Savedata\\abc\\SAVEDATA01\\", &p) && !RnPathOf(L"SAVEDATA01\\", &p) && !RnPathOf(L"", &p) && !RnPathOf(0, &p) && !RnPathOf(L"\\\\\\\\\\\\\\\\\\\\", &p));
+    CHECK(RnIsSaveSlot(L"SAVEDATA00") && RnIsSaveSlot(L"savedata17") && !RnIsSaveSlot(L"SYSTEMSAVEDATA00") && !RnIsSaveSlot(L"SAVEDATA") && !RnIsSaveSlot(L"SAVEDATA0x"));
+    const wchar_t* r = L"C:\\u\\Savedata";
+    CHECK(RnUnder(L"c:/U/savedata/765/x.bin", r) && RnUnder(L"C:\\u\\Savedata", r) && RnUnder(L"\\\\?\\C:\\u\\Savedata\\a", r) && !RnUnder(L"C:\\u\\Savedata_backup\\a", r) && !RnUnder(L"C:\\u\\Save", r) && !RnUnder(0, r) && !RnUnder(L"C:\\x", L""));
+    CHECK(!RnOpenWrites(GENERIC_READ, OPEN_EXISTING, 0) && RnOpenWrites(GENERIC_READ, OPEN_ALWAYS, 0) && RnOpenWrites(GENERIC_READ | GENERIC_WRITE, OPEN_EXISTING, 0) && RnOpenWrites(DELETE, OPEN_EXISTING, 0) && RnOpenWrites(GENERIC_READ, OPEN_EXISTING, FILE_FLAG_DELETE_ON_CLOSE) && !RnOpenWrites(FILE_READ_ATTRIBUTES, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS));
+    // the file: there and back again, and its kinds
+    static Hero h, g; for (int i = 0; i < BLOCKS; ++i) for (int j = 0; j < 96; ++j) h.block[i][j] = (uint8_t)(i * 7 + j);
+    h.time = 255; h.clock = 1000; h.uses = 3; static uint8_t a[SAVE], b[SAVE];
+    Seal(&h, a); CHECK(N3SvKind(a, SAVE) == N3SV_USER && N3SvKind(a, 100) == N3SV_NONE); memcpy(b, a, SAVE); CHECK(Unseal(b, SAVE, &g) && SameHero(&h, &g) && g.time == 255);
+    N3SvSeal(b, SAVE); CHECK(!memcmp(a, b, SAVE)); a[0x5000] ^= 1; memcpy(b, a, SAVE); CHECK(!Unseal(b, SAVE, &g)); a[0] ^= 9; CHECK(N3SvKind(a, SAVE) == N3SV_NONE);
+    Plain(&h, a, "RNNSYS"); N3SvSeal(a, SAVE); CHECK(N3SvKind(a, SAVE) == N3SV_SYSTEM);
+    // what changes by itself, in whole words
+    static RnMask m[RN_MASKS]; RnResult res; g = h; Plain(&h, a, "RNNUSR"); g.time = 256; g.clock = 1001; Plain(&g, b, "RNNUSR");
+    CHECK(RnCount(a) == 15 && RnLearn(a, b, m) == 2 && m[0].rec == 0 && m[0].hash == 0xF01 && m[0].off == 0 && m[0].len == 4 && m[1].rec == 1); CHECK(RnLearn(a, a, m + 5) == 0);
+    g.time = 0x01020304; g.clock = 99999; Plain(&g, b, "RNNUSR"); CHECK(RnSame(a, b, m, 2, 0, 0, Told, 0, &res) && res.excused == 2 && res.records == 15 && !g_diffs);  // hours later
+    CHECK(!RnSame(a, b, m, 1, 0, 0, Told, 0, &res) && res.differ == 1 && g_diffs == 1 && res.why);
+    // one byte in any block is enough; the last byte of the last record too
+    for (int i = 0; i < BLOCKS; ++i) for (int j = 0; j < 96; j += 95) { g = h; g.block[i][j] ^= 1; Plain(&g, b, "RNNUSR"); CHECK(!RnSame(a, b, m, 2, 0, 0, 0, 0, &res) && res.differ == 1); }
+    memcpy(b, a, SAVE); b[N3SV_SEED - 6] ^= 1; CHECK(!RnSame(a, b, m, 2, 0, 0, 0, 0, &res));
+    // what a load sets anew, by hash
+    const RnMask load[2] = {{0, 0xF04, 0, 0}, {0, 0x1001, 90, 4}}; g = h; g.uses = 9; Plain(&g, b, "RNNUSR"); CHECK(!RnSame(a, b, m, 2, 0, 0, 0, 0, &res) && RnSame(a, b, m, 2, load, 2, 0, 0, &res));
+    g.block[0][91] ^= 1; Plain(&g, b, "RNNUSR"); CHECK(RnSame(a, b, m, 2, load, 2, 0, 0, &res)); g.block[0][89] ^= 1; Plain(&g, b, "RNNUSR"); CHECK(!RnSame(a, b, m, 2, load, 2, 0, 0, &res));
+    const RnMask none[1] = {{0, 0, 0, 0}}; g = h; g.uses = 9; Plain(&g, b, "RNNUSR"); CHECK(!RnSame(a, b, m, 2, none, 1, 0, 0, &res));  // the empty table excuses nothing
+    // what the game's own load changes (12-25): lists in another order, item numbers. Everything beside that still counts
+    {
+        enum { E = 19, N = 40, ITEMS = 5 }; static uint8_t c[SAVE]; const uint32_t n = N; uint64_t from = 1000, to = 1336; uint32_t ic = ITEMS * 232;
+        for (int t = 0; t < 14; ++t) {
+            static uint8_t la[4 + N * E], lb[4 + N * E], ia[4 + ITEMS * 232], ib[4 + ITEMS * 232]; memset(la, 0, sizeof la); memset(ia, 0, sizeof ia); memcpy(la, &n, 4); memcpy(ia, &ic, 4);
+            for (int i = 0; i < 30; ++i) { la[4 + i * E] = (uint8_t)(i + 1); la[4 + i * E + 18] = (uint8_t)(i * 5); }  // the rest is empty
+            for (int i = 0; i < ITEMS; ++i) { uint64_t id = i < 3 ? 900u + (uint64_t)i : ~0ull; ia[4 + i * 232] = (uint8_t)(i + 1); memcpy(ia + 4 + i * 232 + 0x28, &id, 8); }
+            memcpy(lb, la, sizeof la); memcpy(ib, ia, sizeof ia); uint64_t t2 = to;
+#define SWAP(i, j) do { uint8_t k_[E]; memcpy(k_, lb + 4 + (i) * E, E); memcpy(lb + 4 + (i) * E, lb + 4 + (j) * E, E); memcpy(lb + 4 + (j) * E, k_, E); } while (0)
+#define NUM(i, v) do { const uint64_t id_ = (v); memcpy(ib + 4 + (i) * 232 + 0x28, &id_, 8); } while (0)
+            SWAP(3, 7); SWAP(7, 20); SWAP(8, 35); NUM(0, 1100); NUM(1, 1101); NUM(2, 1335);  // as a load does it; 8 <-> an empty place
+            int good = t < 2;
+            if (t == 1) { SWAP(1, 2); SWAP(29, 0); }
+            if (t == 2) lb[4 + 7 * E + 18] ^= 1;                         // one byte of an entry that moved
+            if (t == 3) lb[4 + 12 * E + 5] ^= 1;                        // ... and of one that did not
+            if (t == 4) memcpy(lb + 4 + 3 * E, lb + 4 + 4 * E, E);      // one entry twice, one gone
+            if (t == 5) lb[0] ^= 1;
+            if (t == 6) { memcpy(la + 4 + 5 * E, la + 4 + 6 * E, E); memcpy(lb, la, sizeof la); SWAP(5, 30); SWAP(6, 31); }  // two of a kind moved
+            if (t == 7) NUM(0, 1336);                                   // a number that was not given out yet
+            if (t == 8) NUM(0, 999);
+            if (t == 9) NUM(3, 1200);                        // an empty place that has an item's number now
+            if (t == 10) ib[4 + 232] ^= 1;                              // another item
+            if (t == 11) ib[4 + 2 * 232 + 0x30] ^= 1;
+            if (t == 12) t2 = 1000;                                     // the counter did not move, or went back
+            if (t == 13) t2 = 990;
+            for (int s = 0; s < 2; ++s) {
+                uint8_t* const d = s ? c : a; memset(d, 0, SAVE); uint8_t* p = d + N3SV_RECS;
+                p = Rec(p, 0x77, s ? lb : la, sizeof la); p = Rec(p, 0xBBFB81A6, s ? ib : ia, sizeof ia); p = Rec(p, 0x7BF6F8B4, s ? &t2 : &from, 8); Rec(p, 0x78, 0, (uint32_t)(d + N3SV_SEED - 5 - p - 8));
+            }
+            const int r = RnSame(a, c, 0, 0, 0, 0, 0, 0, &res); CHECK(r == good); if (r != good) printf("  case %d\n", t); if (good) CHECK(res.order == 1 && res.excused == 2 && !res.differ);
+        }
+        // small entries keep their place: switches, slots
+        uint8_t sa[4 + 8 * 15] = {8}, sb[sizeof sa]; for (int i = 0; i < 8; ++i) sa[4 + i * 15] = (uint8_t)(i + 1); memcpy(sb, sa, sizeof sa); sb[4] = 2; sb[19] = 1; CHECK(!RnReordered(sa, sb, sizeof sa));
+        Plain(&h, a, "RNNUSR");
+    }
+    // other shapes
+    { uint32_t x = 0x99; memcpy(b, a, SAVE); memcpy(b + N3SV_RECS, &x, 4); CHECK(!RnSame(a, b, m, 2, 0, 0, 0, 0, &res) && RnLearn(a, b, m + 5) == -1); x = 0xFFFFFF; memcpy(b + N3SV_RECS + 4, &x, 4); CHECK(RnCount(b) == -1 && !RnSame(a, b, m, 2, 0, 0, 0, 0, &res)); }
+    { memcpy(b, a, SAVE); for (uint32_t i = 0; i < 9000; ++i) b[N3SV_SEED - 20000 + i] ^= 1; CHECK(RnLearn(a, b, m + 5) == -2); }
+    // the marker
+    RnMark k, l; char t[2200]; memset(&k, 0, sizeof k); strcpy(k.file, "C:\\\xC3\xBC\\SAVEDATA.BIN"); strcpy(k.copy, "D:\\c"); k.hash = 0xF123456789ABCDEFull; k.size = SAVE; k.when = 1234567;
+    const int n = RnMarkWrite(&k, t, sizeof t); CHECK(n > 0 && RnMarkRead(t, &l) && !strcmp(k.file, l.file) && !strcmp(k.copy, l.copy) && l.hash == k.hash && l.size == k.size && !l.next && l.when == k.when);
+    for (int i = 0; i < n - 1; ++i) { char c[2200]; memcpy(c, t, (size_t)i); c[i] = 0; CHECK(!RnMarkRead(c, &l)); }  // cut anywhere: no marker
+    CHECK(RnMarkJudge(&k, 1, k.hash, k.size) == RN_M_CLEAN && RnMarkJudge(&k, 1, 5, k.size) == RN_M_CHANGED && RnMarkJudge(&k, 1, k.hash, 5) == RN_M_CHANGED && RnMarkJudge(&k, 0, 0, 0) == RN_M_GONE && RnMarkJudge(&k, 1, 0, k.size) == RN_M_CHANGED);
+    k.next = 5; CHECK(RnMarkJudge(&k, 1, 5, k.size) == RN_M_CLEAN);
+}
+
+// ---- the made-up game's files, through its own import table
+static wchar_t g_top[260], g_root[300]; static const wchar_t* const kAcc = L"76561190000000000";
+enum { IAT = 0x2A00000, I_CREATE = 0, I_MOVE, I_DEL, I_ATTR, I_LINK, I_HARD, I_COPY, I_OTHER, I_N };
+static void* Imp(int i) { return ((void**)(B + IAT + 0x800))[i]; }
+static void Imports(void) {
+    static const char* const nm[I_N] = {"CreateFileW", "MoveFileExW", "DeleteFileW", "SetFileAttributesW", "CreateSymbolicLinkW", "CreateHardLinkW", "CopyFileW", "Sleep"}; void* fn[I_N] = {(void*)CreateFileW, (void*)MoveFileExW, (void*)DeleteFileW, (void*)SetFileAttributesW, (void*)CreateSymbolicLinkW, (void*)CreateHardLinkW, (void*)CopyFileW, (void*)Sleep};
+    IMAGE_NT_HEADERS64* nt = (IMAGE_NT_HEADERS64*)(B + 0x100); nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT].VirtualAddress = IAT;
+    IMAGE_IMPORT_DESCRIPTOR* d = (IMAGE_IMPORT_DESCRIPTOR*)(B + IAT); d->Name = IAT + 0x100; strcpy((char*)(B + IAT + 0x100), "KERNEL32.dll"); d->OriginalFirstThunk = IAT + 0x400; d->FirstThunk = IAT + 0x800;
+    for (int i = 0; i < I_N; ++i) { ((uint64_t*)(B + IAT + 0x400))[i] = IAT + 0x1000 + (uint64_t)i * 64; strcpy((char*)(B + IAT + 0x1000 + i * 64 + 2), nm[i]); ((void**)(B + IAT + 0x800))[i] = fn[i]; }
+}
+static int GWrite(const wchar_t* path, const void* d, uint32_t n) {  // 5B7BB4: a new file beside it, then over the old one
+    wchar_t t[400]; _snwprintf(t, 399, L"%ls.tmp", path); DWORD put = 0;
+    HANDLE h = ((HANDLE (WINAPI*)(LPCWSTR, DWORD, DWORD, LPSECURITY_ATTRIBUTES, DWORD, DWORD, HANDLE))Imp(I_CREATE))(t, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, 0, 0);
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    const int ok = WriteFile(h, d, n, &put, 0) && put == n; CloseHandle(h);
+    return ok && ((BOOL (WINAPI*)(LPCWSTR, LPCWSTR, DWORD))Imp(I_MOVE))(t, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+}
+static int GDel(const wchar_t* p) { return ((BOOL (WINAPI*)(LPCWSTR))Imp(I_DEL))(p); }
+static wchar_t* Slot(int slot, const wchar_t* file) { static wchar_t p[4][400]; static int k; k = (k + 1) & 3; _snwprintf(p[k], 399, slot < 0 ? L"%ls\\%ls\\SYSTEMSAVEDATA00\\%ls" : L"%ls\\%ls\\SAVEDATA%02d\\%ls", g_root, kAcc, slot < 0 ? (const void*)file : (const void*)(uintptr_t)slot, file); return p[k]; }
+static Hero g_hero, g_other; static int g_slot, g_sysSaves, g_keep = -1;  // the character in memory; g_keep: the block a load forgets to set back
+static int g_kindSys, g_written, g_lose;
+static uint8_t RealSave(void* dir, void* name, void* buf, uint32_t n, uint32_t* e) {  // what the main writer does
+    wchar_t p[420]; ++g_saves; *e = g_saveErr;
+    if (g_saveErr) return 0;
+    if (g_lose) return 1;  // somebody below us kept it back
+    _snwprintf(p, 419, L"%ls%ls", (wchar_t*)dir, (wchar_t*)name);
+    if (!GWrite(p, buf, n)) { *e = GetLastError(); return 0; }
+    ++g_written; g_disk = (uint32_t)g_saves; return 1;
+}
+static void GameSave(int sys) {  // the save step: build, write, and after a success the rolling backups
+    wchar_t dir[400], name[] = L"SAVEDATA.BIN"; uint32_t e = 9; const int r0 = g_rolls, w0 = g_written;
+    ++g_hero.time; g_hero.clock += 3; g_hero.slotId = (uint32_t)g_slot;
+    if (sys) { Plain(&g_hero, g_buf, "RNNSYS"); N3SvSeal(g_buf, SAVE); ++g_sysSaves; } else Seal(&g_hero, g_buf);
+    _snwprintf(dir, 399, L"%ls", Slot(sys ? -1 : g_slot, L""));
+    const int r = ((uint8_t (*)(void*, void*, void*, uint32_t, uint32_t*))SiteFn(B + 0x5B6F37))(dir, name, g_buf, SAVE, &e); CHECK(g_saveErr || (r == 1 && e == 0));
+    if (r && !sys) { CHECK(Roll(0) == 1 && Roll(1) == 1); if (!g_lose) CHECK(g_rolls - r0 == (g_written - w0) * 2); }  // the rolling backup goes with a written save, never with a held one
+}
+static void AutoSave(void) { ++g_autos; if (g_autoMode) return; if (g_kindSys) GameSave(1); else GameSave(0); }
+static int LoadHero(int slot) {  // Continue: the file into memory, then BACKUP.BIN deleted and written again with the same bytes
+    HANDLE h = ((HANDLE (WINAPI*)(LPCWSTR, DWORD, DWORD, LPSECURITY_ATTRIBUTES, DWORD, DWORD, HANDLE))Imp(I_CREATE))(Slot(slot, L"SAVEDATA.BIN"), GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, 0, 0); DWORD got = 0; static uint8_t raw[SAVE], pl[SAVE]; Hero n;
+    if (h == INVALID_HANDLE_VALUE || !ReadFile(h, raw, SAVE, &got, 0)) return 0;
+    CloseHandle(h); memcpy(pl, raw, SAVE); if (!Unseal(pl, got, &n)) return 0;
+    if (g_keep >= 0) memcpy(n.block[g_keep], g_hero.block[g_keep], 96);  // the game forgot one
+    g_hero = n; g_slot = slot; g_reserved = 0;
+    GDel(Slot(slot, L"BACKUP.BIN")); const int b = g_baks; uint32_t mark = 1;
+    ((uint8_t (*)(void*, void*, void*, uint32_t))SiteFn(B + 0x1FDF2D0))((void*)1, 0, &mark, 4); if (g_baks > b) GWrite(Slot(slot, L"BACKUP.BIN"), raw, SAVE);
+    ((uint8_t (*)(void*, void*, void*, uint32_t))SiteFn(B + 0x1FDF62A))((void*)2, 0, &mark, 4);
+    return 1;
+}
+// every file of the save folder and the backup folder beside it: names, sizes, bytes, times
+static int SumOne(void* c, const wchar_t* from, const wchar_t* rel, const WIN32_FIND_DATAW* f) {
+    uint64_t* s = (uint64_t*)c; wchar_t p[600]; uint32_t n = 0; if (!from || !f) return 1;
+    RnJoin(p, 600, from, rel); uint8_t* d = RnReadFile(p, &n); s[0] += RnHash((const uint8_t*)rel, wcslen(rel) * 2) * 3 + (d ? RnHash(d, n) : 7) + ((uint64_t)f->ftLastWriteTime.dwHighDateTime << 32 | f->ftLastWriteTime.dwLowDateTime); ++s[1]; free(d); return 1;
+}
+static uint64_t Sum(int* files) { uint64_t s[2] = {0, 0}; wchar_t p[320]; RnWalk(g_root, L"", SumOne, s, 0); _snwprintf(p, 319, L"%ls_backup", g_root); RnWalk(p, L"", SumOne, s, 0); if (files) *files = (int)s[1]; return s[0]; }
+
+// ---- achievements, Steam, the stash, the title
+static int g_trophies, g_steam, g_stashes, g_stashBad, g_titles; static uint32_t g_trophyId;
+static void FakeTrophy(uint32_t id, uint8_t f) { (void)f; ++g_trophies; g_trophyId = id; }
+static uint8_t SteamCall(void* self, const char* n, uint64_t v) { (void)self; (void)n; (void)v; ++g_steam; return 1; }
+static uint8_t SteamFloat(void* self, const char* n, float v) { (void)self; (void)n; g_steam += v == 2.5f ? 1 : 1000; return 1; }
+static void* g_vt[16]; static void** g_steamObj = g_vt; static int g_steamOff;
+static void* FakeSteam(void) { return g_steamOff ? 0 : (void*)&g_steamObj; }
+static int Steam(int slot) { const int n = g_steam; const int r = slot == 2 ? ((uint8_t (*)(void*, const char*, float))g_vt[2])(&g_steamObj, "KILLS", 2.5f) : ((uint8_t (*)(void*, const char*, uint64_t))g_vt[slot])(&g_steamObj, "A", 7); CHECK(r == 1); return g_steam - n; }
+static void FakeStash(uint64_t g, uint32_t mode) { CHECK(g == 0x99 && mode == 3); ++g_stashes; if (g_stashBad == 1) return; if (g_stashBad == 2) RaiseException(0xE0000001, 0, 0, 0); g_reserved = 1; memset(g_hero.block[2], 0, 96); memset(g_hero.block[3], 0, 96); }
+static void FakeTitle(uint64_t g) { CHECK(g == 0xAA); ++g_titles; }
+enum { TROPHY = 0x430000 };
+static int Trophy(uint32_t id) { const int n = g_trophies; ((void (*)(uint32_t, uint8_t))(B + TROPHY))(id, 1); return g_trophies - n; }
+static void MoreGame(void) {
+    uint64_t* t = (uint64_t*)(B + 0x300000); int at = GD_N + 2 + SG_NATS; static const char* const nm[2] = {"System::GotoTitleMode", "System::Trophy::RequestUnlock"};
+    for (int i = 0; i < 2; ++i) { char* s = (char*)(B + 0x250000 + i * 64); strcpy(s, nm[i]); t[(at + i) * 2] = (uint64_t)(uintptr_t)s; t[(at + i) * 2 + 1] = B + 0x1A0000 + (uintptr_t)i * 0x600; Binding(B + 0x1A0000 + (uintptr_t)i * 0x600, 0); }
+    static const uint8_t mov[] = {0x48, 0x8B, 0x0D}, edo[] = {0x66, 0x85, 0xC0, 0x75, 0x0A, 0xBA, 3, 0, 0, 0, 0xE8}, tro[] = {0xB2, 0x01, 0x8B, 0xC8, 0xE8};
+    uint8_t* q = (uint8_t*)(B + 0x1A0000 + 0x48); PUT(mov); q = Rel(q, B + 0x500018); *q++ = 0xE8; Rel(q, B + 0x4000A0); Jump(B + 0x4000A0, (void*)FakeTitle); *(uint64_t*)(B + 0x500018) = 0xAA;
+    q = (uint8_t*)(NATIVE(2) + 0x48); PUT(mov); q = Rel(q, B + 0x500010); *q++ = 0xE8; q = Rel(q, B + 0x400060); PUT(edo); Rel(q, B + 0x4000C0); Jump(B + 0x4000C0, (void*)FakeStash); *(uint64_t*)(B + 0x500010) = 0x99;
+    q = (uint8_t*)(B + 0x1A0600 + 0x48); PUT(tro); Rel(q, B + TROPHY);
+    static const uint8_t u0[] = {0x85, 0xC9, 0x0F, 0x84}, u1[] = {0x53, 0x48, 0x83, 0xEC, 0x20, 0x90, 0x48, 0x83, 0xC4, 0x20, 0x5B};
+    q = (uint8_t*)(B + TROPHY); PUT(u0); q = Rel(q, B + TROPHY + 0x40); PUT(u1); Jump((uintptr_t)q, (void*)FakeTrophy); *(uint8_t*)(B + TROPHY + 0x40) = 0xC3;
+    for (int i = 0; i < 16; ++i) g_vt[i] = (void*)SteamCall;
+    g_vt[2] = (void*)SteamFloat; g_rn_steam = FakeSteam;
+    Jump(B + 0x420000, (void*)RealSave); Jump(B + 0x5B635C, (void*)AutoSave);
+}
+
+// ---- time and places
+static void Age(uint32_t ms) {
+    AGE(ms); g_sw_w.okAt -= ms; g_rn.t0 -= ms; OLD(g_rn.tAsk, ms); g_rn.tLook -= ms; OLD(g_rn.tTold, ms); OLD(g_rn.tOut, ms); OLD(g_rn.tSeen, ms); g_rn.tDone -= ms; g_rn.sw.t0 -= ms; g_rn.sw.tAsk -= ms; OLD(g_rn.title.tGone, ms); OLD(g_rn.title.tBlind, ms);
+    g_svs.sw.t0 -= ms; g_svs.sw.tAsk -= ms; g_svs.tLast -= ms; g_sv_beat -= ms;
+}
+static void Tk(void) { RnTick(); SgTick(); SvTick(); __try { KeepGearTick(); } __except (EXCEPTION_EXECUTE_HANDLER) {} GdTick(KeepGearLevel() != 0); RnWatch(); }
+static void Wt(uint32_t ms) { for (uint32_t t = 0; t < ms; t += 250) { Age(250); Tk(); if (g_rn_job == 1) while (g_rn_job == 1) Sleep(1); } }
+static uint8_t* Stage(void) { return (uint8_t*)(uintptr_t)StageMgr(); }
+static int Begin(void) { Taken(); N3ScrollArenaReq r; memset(&r, 0, sizeof r); r.size = sizeof r; r.mission = SCROLL; r.record = 4; r.name = "Hamamatsu"; return T->run_begin("Roguelike", &r); }
+static int St(void) { return T->run_state(0, 0); }
+static const char* RWhy(void) { static char w[200]; T->run_state(w, sizeof w); return w; }
+static Hero g_real; static uint64_t g_before; static int g_files;
+static void Fresh(void) {  // at home, everything his, the files as a normal game leaves them
+    g_rn_hold.on = g_rn_files.on = 0; g_rn_st = RN_OFF; g_rn_job = g_rn_over = 0; RnReset(); g_reserved = 0; g_gd_net.due = g_gd_net.trip = 0; g_sa.st = SA_OFF; g_sa_st = SA_OFF; g_sh_armed = 0; g_sh_home = 0; g_sa_mission = 0; SvSet(SV_OFF);
+    g_keep = -1; g_kindSys = g_autoMode = g_lose = g_stashBad = 0; g_saveErr = 0; g_slot = 0; Now(0, 0, 1, HOME); Stage()[0x889] = 5; g_hero = g_other; GameSave(0); GameSave(1); CHECK(LoadHero(0)); g_real = g_hero;
+}
+static void Into(void) {  // begun, saved, copied, travelled, put away
+    const int a = g_autos, w = g_written, q = g_reqs, s = g_stashes; CHECK(Begin() == 1 && St() == N3RUN_SAVING && !T->run_ready("Roguelike"));
+    Wt(1500); CHECK(g_autos >= a + 1 && g_written == w + 1); Wt(4000); CHECK(g_written == w + 1 && g_reqs == q + 1 && g_rn_st == RN_TRAVEL && g_stashes == s && St() == N3RUN_COMING); g_before = Sum(&g_files); g_real = g_hero;
+    Taken(); Now(0, 1, 0, HOME); Wt(500); Now(1, 1, 0, SCROLL); g_ch[0x2BEF] = kBytes[4]; Wt(500); CHECK(g_stashes == s && !T->run_ready("Roguelike")); Now(1, 0, 1, SCROLL); Wt(250); Wt(250);
+    CHECK(g_stashes == s + 1 && g_reserved == 1 && St() == N3RUN_IN && T->run_ready("Roguelike") && !T->run_ready("Other") && !T->run_ready(0));
+}
+static void Kit(void) { for (int i = 0; i < BLOCKS; ++i) for (int j = 0; j < 96; ++j) g_hero.block[i][j] ^= (uint8_t)(0x5A + i); g_hero.uses += 5; }  // another character
+static void ToTitle(void) { CHECK(g_titles > 0 && St() == N3RUN_LEAVING && !T->run_ready("Roguelike")); Now(0, 0, 0, SCROLL); Wt(3000); CHECK(g_rn_st == RN_LOAD && strstr(g_rn.tell, "Choose Continue")); }
+static int OwnFile(int slot, Hero* h) { uint32_t n = 0; uint8_t* d = RnReadFile(Slot(slot, L"SAVEDATA.BIN"), &n); const int ok = d && Unseal(d, n, h); free(d); return ok; }
+static void Untouched(void) { int n = 0; CHECK(Sum(&n) == g_before && n == g_files); }
+static void Back(void) {  // Continue: compared, written once, over
+    const int w = g_written; Hero f; CHECK(LoadHero(0)); Now(0, 1, 0, HOME); Wt(500); Untouched(); Now(0, 0, 1, HOME); Wt(9000);
+    CHECK(St() == N3RUN_NONE && !g_rn_hold.on && !g_rn_files.on && g_written == w + 1 && OwnFile(0, &f) && SameHero(&f, &g_real)); wchar_t p[420]; CHECK(RnMarkPath(p, 420) && GetFileAttributesW(p) == INVALID_FILE_ATTRIBUTES);
+    CHECK(Trophy(5) == 1 && Steam(6) == 1 && Steam(2) == 1); const int w2 = g_written; GameSave(0); CHECK(g_written == w2 + 1); CHECK(T->can_start(0, 0, 0));
+}
+static void Hours(int h) {  // everything the game tries meanwhile
+    for (int i = 0; i < h * 4; ++i) {
+        Wt(1000); Age(899000); GameSave(0); if (i % 3 == 0) GameSave(1);
+        if (i % 7 == 0) { Now(1, 1, 0, SCROLL); Wt(3000); Now(1, 0, 1, SCROLL); Wt(500); }  // a death: the arena loads again
+        CHECK(Trophy(9) == 0); for (int k = 2; k <= 12; ++k) if (k != 5 && k != 8 && k != 10 && k != 11) CHECK(Steam(k) == 0);
+        const int r = g_restores; CHECK(Restore() == 0 && g_restores == r);
+    }
+}
+static void Whole(void) {
+    Fresh(); CHECK(Trophy(3) == 1 && Trophy(0) == 0 && Steam(9) == 1); Into(); Kit(); Hours(8); CHECK(St() == N3RUN_IN && T->run_ready("Roguelike")); Untouched();
+    // the game's own file calls, one by one
+    CHECK(!GDel(Slot(0, L"SAVEDATA.BIN")) && GetLastError() == ERROR_ACCESS_DENIED && !GWrite(Slot(0, L"x.bin"), "x", 1) && !((BOOL (WINAPI*)(LPCWSTR, DWORD))Imp(I_ATTR))(Slot(1, L"SAVEDATA.BIN"), FILE_ATTRIBUTE_HIDDEN)); Untouched();
+    CHECK(!((BOOLEAN (WINAPI*)(LPCWSTR, LPCWSTR, DWORD))Imp(I_LINK))(Slot(0, L"l.bin"), Slot(0, L"SAVEDATA.BIN"), 0) && GetLastError() == ERROR_ACCESS_DENIED && !((BOOL (WINAPI*)(LPCWSTR, LPCWSTR, LPSECURITY_ATTRIBUTES))Imp(I_HARD))(Slot(0, L"h.bin"), Slot(0, L"SAVEDATA.BIN"), 0) && !((BOOL (WINAPI*)(LPCWSTR, LPCWSTR, BOOL))Imp(I_COPY))(Slot(0, L"SAVEDATA.BIN"), Slot(1, L"SAVEDATA.BIN"), FALSE)); Untouched();
+    { wchar_t p[320]; _snwprintf(p, 319, L"%ls\\else.txt", g_top); CHECK(GWrite(p, "x", 1) && GDel(p)); }  // anywhere else: as always
+    CHECK(Steam(5) == 1 && Steam(8) == 1);  // asking is allowed
+    // nobody else starts anything, and Trips' own ways end nothing by accident
+    { char w[200]; N3TripReq r = Req(0x34); CHECK(!T->can_start(0, w, sizeof w) && strstr(w, "a run is on") && !T->fight_now(&r) && !T->rush_fight(&r) && !T->travel(&r) && T->gear_refusal(0x34, 0xB1) && !Pick(3) && !Begin());
+      N3ScrollKey k; memset(&k, 0, sizeof k); k.size = sizeof k; CHECK(!T->scroll_prepare(&k, w, sizeof w) && T->scroll_request(&k) == 1 && T->saves_hold("ComboTrials", 1) == N3SAVES_HELD && T->saves_state() == 0); T->saves_hold("ComboTrials", 0); CHECK(!T->run_end("Other", "x") && St() == N3RUN_IN); }
+    { const int r = g_restoreN; g_gd_net.due = 1; Wt(20000); CHECK(g_restoreN == r && g_reserved == 1 && !g_gd_net.due); }  // the gear safety net gives nothing back in a run
+    CHECK(T->run_end("Roguelike", "you died") == 1 && St() == N3RUN_LEAVING && !T->run_ready("Roguelike")); const int t = g_titles; Wt(250); CHECK(g_titles == t + 1 && !strcmp(RWhy(), "you died")); Wt(9000); CHECK(g_titles == t + 1); Wt(2000); CHECK(g_titles == t + 2);  // he still stands there
+    ToTitle(); GameSave(1); Untouched(); Back(); CHECK(g_gd_net.atStart == -1);
+    { wchar_t p[420], q[460]; Hero f; uint32_t n = 0; RnJoin(p, 420, g_rn.copy, L"SAVEDATA00"); RnJoin(q, 460, p, L"SAVEDATA.BIN"); uint8_t* d = RnReadFile(q, &n); CHECK(d && Unseal(d, n, &f) && SameHero(&f, &g_real)); free(d); }  // the copy
+}
+static void OwnGear(void) {  // "My build": the same hold and the same way out, and his things stay where they are
+    N3ScrollArenaReq r; memset(&r, 0, sizeof r); r.size = sizeof r; r.mission = SCROLL; r.record = 4; r.name = "Hamamatsu";
+    Fresh(); for (int k = -1; k < 5; ++k) if (k != N3RUN_OTHER && k != N3RUN_OWN_GEAR) CHECK(!T->run_begin_as("Roguelike", &r, k) && strstr(RWhy(), "unknown kind") && St() == N3RUN_NONE);
+    for (int k = 0; k < 7; ++k) {
+        Fresh(); const int s = g_stashes, w = g_written; Taken(); CHECK(T->run_begin_as("Roguelike", &r, N3RUN_OWN_GEAR) == 1 && !T->run_ready("Roguelike"));
+        Wt(5500); CHECK(g_rn_st == RN_TRAVEL && g_written == w + 1); g_before = Sum(&g_files); g_real = g_hero; Now(1, 1, 0, SCROLL); g_ch[0x2BEF] = kBytes[4]; Wt(500);
+        if (k == 1) g_reserved = 1;                                                    // the game holds something already
+        if (k == 2) *(void**)(B + IAT + 0x800 + I_DEL * 8) = (void*)DeleteFileW;        // a guard is gone
+        const int t = g_titles; Now(1, 0, 1, SCROLL); Wt(500); CHECK(g_stashes == s && SameHero(&g_hero, &g_real));
+        if (k == 1 || k == 2) { CHECK(g_titles == t + 1 && !T->run_ready("Roguelike") && St() == N3RUN_LEAVING && strstr(RWhy(), k == 1 ? "holds items already" : "cannot be protected")); Untouched(); g_reserved = 0; ToTitle(); if (k == 2) g_rn_slot[RF_DELW][0] = kRnF[RF_DELW].fn; Back(); continue; }
+        CHECK(St() == N3RUN_IN && T->run_ready("Roguelike") == 2 && !T->run_ready("Other") && g_rn_hold.on && g_rn_files.on);
+        Wt(5000); CHECK(St() == N3RUN_IN && T->run_ready("Roguelike") == 2); Kit(); Hours(k ? 1 : 8); CHECK(T->run_ready("Roguelike") == 2); Untouched();
+        if (k == 3) { g_reserved = 1; Wt(1500); CHECK(g_titles == t + 1 && strstr(RWhy(), "put your items away")); g_reserved = 0; }
+        else if (k == 4) { g_net[0x1DC] = 1; Wt(500); g_net[0x1DC] = 0; CHECK(g_titles == t + 1 && strstr(RWhy(), "online")); }
+        else { CHECK(T->run_end("Roguelike", "you died")); Wt(250); CHECK(g_titles == t + 1); }
+        CHECK(!T->run_ready("Roguelike")); Untouched(); ToTitle();
+        if (k == 5) { g_keep = 3; CHECK(LoadHero(0)); g_keep = -1; Now(0, 0, 1, HOME); Wt(40000); CHECK(St() == N3RUN_BROKEN); Untouched(); continue; }  // compared as strictly
+        Back(); CHECK(g_stashes == s);
+        Into(); CHECK(g_stashes == s + 1 && T->run_ready("Roguelike") == 1); Kit(); T->run_end("Roguelike", "over"); Wt(250); ToTitle(); Back();  // the next one is the normal kind again
+    }
+}
+static void SystemSave(void) {  // told, not judged: held in the run, and the first one after it
+    Fresh(); Into(); GameSave(1); CHECK(g_rn_sysTold == 1 && !g_rn_sysAfter); Untouched(); T->run_end("Roguelike", "over"); Wt(250); ToTitle(); Back(); CHECK(g_rn_sysAfter == 1);
+    const int w = g_written; GameSave(1); CHECK(!g_rn_sysAfter && g_written == w + 1); GameSave(1); CHECK(g_written == w + 2);
+}
+static void Exits(void) {
+    for (int k = 0; k < 9; ++k) {
+        Fresh(); Into(); Kit(); int t = g_titles;
+        if (k == 0) CHECK(T->return_home() == 1);
+        if (k == 1) CHECK(T->leave_arena() == 1);
+        if (k == 2) g_pmo[0x34] = 1;
+        if (k == 3) g_net[0x1DC] = 1;
+        if (k == 4) { Now(0, 1, 0, HOME); Wt(1000); Now(0, 0, 1, HOME); }                               // the game led him out
+        if (k == 5) { N3TripReq r = Req(0x34); T->trip_began(&r); KeepGearEnd("test"); }              // another mod's own mission request
+        if (k == 6) g_reserved = 0;                                                                   // the game gave the items back
+        if (k == 7) *(void**)(B + IAT + 0x800 + I_DEL * 8) = (void*)DeleteFileW;                       // somebody took a guard away
+        if (k == 8) { Now(0, 0, 0, SCROLL); Wt(11000); CHECK(g_rn_st == RN_LOAD); Untouched(); Back(); continue; }  // he quit to the title himself
+        Wt(1500); CHECK(g_titles == t + 1 && St() == N3RUN_LEAVING && g_rn_hold.on); g_pmo[0x34] = g_net[0x1DC] = 0; GameSave(0);
+        if (k == 7) { Untouched(); CHECK(!g_rn_st || g_rn_hold.on); ToTitle(); g_rn_slot[RF_DELW][0] = kRnF[RF_DELW].fn; } else { Untouched(); ToTitle(); }
+        Back();
+    }
+}
+static void Leaks(void) {  // one block survives the load: never saved, never played on
+    for (int k = 0; k < BLOCKS; ++k) {
+        Fresh(); Into(); Kit(); T->run_end("Roguelike", "over"); Wt(250); ToTitle(); g_keep = k; CHECK(LoadHero(0)); g_keep = -1; Now(0, 1, 0, HOME); Wt(500); Now(0, 0, 1, HOME); Wt(40000); const int t = g_titles;
+        CHECK(St() == N3RUN_BROKEN && g_rn_hold.on && g_rn_files.on && strstr(g_rn.tell, "start the game again")); Untouched(); Wt(20000); CHECK(g_titles > t); GameSave(0); GameSave(1); Untouched(); CHECK(!Begin() && strstr(Why(), "start the game again") && !T->can_start(0, 0, 0) && !T->run_end("Roguelike", "x"));
+        Now(0, 0, 0, HOME); Wt(5000); CHECK(LoadHero(0)); Now(0, 0, 1, HOME); Wt(20000); CHECK(St() == N3RUN_BROKEN); Untouched();  // it stays so until the game is started again
+    }
+    // something a load itself sets anew is not known yet (test T4): that counts too
+    Fresh(); Into(); T->run_end("Roguelike", "over"); Wt(250); ToTitle(); CHECK(LoadHero(0)); g_hero.uses = 77; Now(0, 0, 1, HOME); Wt(40000); CHECK(St() == N3RUN_BROKEN); Untouched();
+}
+static void Slots(void) {
+    // another character of his: compared with its own file
+    Fresh(); g_slot = 1; Hero two = g_other; two.block[1][0] = 99; g_hero = two; GameSave(0); g_slot = 0; CHECK(LoadHero(0)); Into(); Kit(); T->run_end("Roguelike", "over"); Wt(250); ToTitle(); CHECK(LoadHero(1)); g_real = g_hero;
+    { Hero f; const int w = g_written; Now(0, 0, 1, HOME); Wt(9000); CHECK(St() == N3RUN_NONE && g_written == w + 1 && OwnFile(1, &f) && SameHero(&f, &g_real) && f.block[1][0] == 99 && OwnFile(0, &f) && f.block[1][0] != 99); }
+    Fresh(); Into(); Kit(); T->run_end("Roguelike", "over"); Wt(250); ToTitle(); g_keep = 5; CHECK(LoadHero(1)); g_keep = -1; Now(0, 0, 1, HOME); Wt(40000); CHECK(St() == N3RUN_BROKEN); Untouched();  // with something of the run in it
+    // a new game: no file to compare with
+    Fresh(); Into(); Kit(); T->run_end("Roguelike", "over"); Wt(250); ToTitle(); g_slot = 7; memset(&g_hero, 0, sizeof g_hero); Now(0, 0, 1, HOME); Wt(9000); CHECK(St() == N3RUN_BROKEN); Untouched();
+    // the file was changed by somebody else during the run (Steam Cloud, another device)
+    Fresh(); Into(); Kit(); T->run_end("Roguelike", "over"); Wt(250); ToTitle(); { static uint8_t s[SAVE]; Hero x = g_real; x.block[0][3] ^= 4; Seal(&x, s); CHECK(RnWriteFile(Slot(0, L"SAVEDATA.BIN"), s, SAVE)); } CHECK(LoadHero(0)); Now(0, 0, 1, HOME); Wt(40000); CHECK(St() == N3RUN_BROKEN);
+}
+static void NotStarted(void) {  // the character was not touched: all his again at once, and the game saves as ever
+#define OVER(text) do { CHECK(St() == N3RUN_NONE && !g_rn_hold.on && !g_rn_files.on && strstr(RWhy(), text)); if (!strstr(RWhy(), text)) printf("  %s\n", RWhy()); const int w_ = g_written; GameSave(0); CHECK(g_written == w_ + 1 && Trophy(1) == 1 && Steam(6) == 1); CHECK(g_stashes == s); } while (0)
+    int s;
+    Fresh(); s = g_stashes; g_pmo[0x34] = 1; CHECK(!Begin()); g_pmo[0x34] = 0; OVER("online"); g_net[0x1DC] = 1; CHECK(!Begin()); g_net[0x1DC] = 0; OVER("co-op");
+    g_reserved = 1; CHECK(!Begin()); g_reserved = 0; OVER("holds some of your items"); g_gd_net.due = 1; CHECK(!Begin()); g_gd_net.due = 0; OVER("holds some of your items");
+    Now(1, 0, 1, SCROLL); CHECK(!Begin()); Now(0, 1, 0, HOME); CHECK(!Begin()); Now(0, 0, 0, HOME); CHECK(!Begin()); Now(0, 0, 1, HOME); OVER("no player");
+    g_matchHeld = (int64_t)GetTickCount64(); CHECK(!Begin()); g_matchHeld = 0; OVER("boss fight"); SvSet(SV_HELD); CHECK(!Begin()); SvSet(SV_OFF); OVER("another mode"); CHECK(Pick(4) == 1 && !Begin()); g_sa.st = SA_OFF; g_sa_st = SA_OFF; OVER("Picture Scroll");
+    { N3ScrollArenaReq r; memset(&r, 0, sizeof r); r.size = sizeof r; CHECK(!T->run_begin("Roguelike", &r) && !T->run_begin("", 0)); r.mission = SCROLL; r.size = 8; CHECK(!T->run_begin("Roguelike", &r)); }
+    // the save before it does not come, or is not the character's
+    g_autoMode = 1; CHECK(Begin()); Wt(16000); g_autoMode = 0; OVER("could not save"); g_saveErr = 5; CHECK(Begin()); Wt(16000); g_saveErr = 0; OVER("could not save"); g_kindSys = 1; CHECK(Begin()); Wt(30000); g_kindSys = 0; OVER("not your character");
+    CHECK(Begin()); g_lose = 1; Wt(9000); g_lose = 0; OVER("not the one just written");                                          // the writer said yes, the file says no
+    CHECK(Begin()); Wt(1250); CHECK(g_rn_hold.on); g_autoMode = 1; Wt(30000); g_autoMode = 0; OVER("does not save right now");   // no second save
+    // called off, or a load comes, in every early state
+    for (int k = 0; k < 14; ++k) { CHECK(Begin()); Wt((uint32_t)k * 250); if (RnTouched((int)g_rn_st) || g_rn_st >= RN_TRAVEL) { g_sa.st = SA_OFF; g_sa_st = SA_OFF; Wt(250); Fresh(); continue; } if (k & 1) T->run_end("Roguelike", "changed my mind"); else Now(0, 1, 0, HOME); Wt(250); Now(0, 0, 1, HOME); OVER(k & 1 ? "changed my mind" : "a load came"); }
+    // the arena does not open
+    g_reqMode = 1; CHECK(Begin()); Wt(5000); Wt(20000); g_reqMode = 0; OVER(""); CHECK(St() == N3RUN_NONE);
+    // paused by the menu that asked for it: waited for
+    { const int a = g_autos; g_game[0x58B] = 1; CHECK(Begin()); Wt(20000); CHECK(g_autos == a); g_game[0x58B] = 0; Wt(1500); CHECK(g_autos > a); T->run_end("Roguelike", "x"); Wt(500); OVER("x"); }
+}
+static void BadStash(void) {
+    for (int k = 1; k <= 2; ++k) {  // it does nothing / it raises: what it did is not known, so the way out is the title
+        Fresh(); CHECK(Begin()); Wt(5500); Taken(); g_before = Sum(&g_files); g_real = g_hero; g_stashBad = k; const int t = g_titles; Now(1, 1, 0, SCROLL); g_ch[0x2BEF] = kBytes[4]; Wt(500); Now(1, 0, 1, SCROLL); Wt(500); g_stashBad = 0;
+        CHECK(g_titles == t + 1 && !T->run_ready("Roguelike") && strstr(RWhy(), "could not be put away")); Untouched(); ToTitle(); Back();
+    }
+}
+static void FirstSave(void) {  // the compared save does not reach the disk: held on, tried again
+    Fresh(); Into(); Kit(); T->run_end("Roguelike", "over"); Wt(250); ToTitle(); CHECK(LoadHero(0)); g_saveErr = 112; Now(0, 0, 1, HOME); Wt(7000); CHECK(g_rn_hold.on && g_rn_files.on && St() == N3RUN_LEAVING); Untouched(); g_saveErr = 0; Wt(9000); Hero f; CHECK(St() == N3RUN_NONE && OwnFile(0, &f) && SameHero(&f, &g_real));
+    // the game saves by itself first: that one is compared too, and the run is over with it
+    Fresh(); Into(); Kit(); GameSave(0); T->run_end("Roguelike", "over"); Wt(250); ToTitle(); CHECK(LoadHero(0)); Now(0, 1, 0, HOME); Wt(500); GameSave(0); CHECK(!g_rn_hold.on && OwnFile(0, &f) && SameHero(&f, &g_real)); Now(0, 0, 1, HOME); Wt(500); CHECK(St() == N3RUN_NONE);
+    // a save with the run's character while the title is on its way
+    Fresh(); Into(); Kit(); T->run_end("Roguelike", "over"); Wt(250); GameSave(0); Untouched(); ToTitle(); GameSave(0); Untouched(); CHECK(g_rn_hold.on); Back();
+}
+static void Guarded(void) {  // what is missing means no run, before anything is asked of the game
+#define NO(text) do { const int a_ = g_autos; CHECK(!Begin() && g_autos == a_ && St() == N3RUN_NONE); if (!strstr(RWhy(), text)) { CHECK(!text); printf("  %s\n", RWhy()); } } while (0)
+    Fresh();
+    { uint64_t* o = (uint64_t*)(B + IAT + 0x400) + I_OTHER; char* n = (char*)(B + *o + 2); strcpy(n, "CreateFile2"); NO("not held"); strcpy(n, "Sleep"); }
+    { uint8_t k = *g_rn_trophyAt; *g_rn_trophyAt = 0x90; NO("achievement guard"); *g_rn_trophyAt = k; }
+    { void** v = &g_vt[6]; void* mine = *v; *v = (void*)SteamCall; NO("Steam guard"); *v = mine; }
+    { void** v = (void**)(B + IAT + 0x800) + I_MOVE; void* mine = *v; *v = (void*)MoveFileExW; NO("cannot be held"); *v = mine; }
+    { uint8_t* c = (uint8_t*)(B + 0x5B6F37), k[5]; memcpy(k, c, 5); Rel(c + 1, B + WRITER); NO("save guard"); memcpy(c, k, 5); }
+    CHECK(Begin()); Wt(250); T->run_end("Roguelike", "x"); Wt(250);
+}
+static void Before(void) {  // the first run of all: nothing was hooked yet
+    Fresh(); uint8_t* const at = SiteFn(B + 0x5B6F37); void* const del = Imp(I_DEL), *const ach = g_vt[6]; uint64_t* t = (uint64_t*)(B + 0x300000) + (GD_N + 2 + SG_NATS) * 2; const uint64_t was = t[0];
+    { uint8_t* u = (uint8_t*)(B + UNKNOWN); *u = 0xE8; Rel(u + 1, B + WRITER); NO("save backups cannot be protected"); CHECK(SiteFn(B + 0x5B6F37) == at && Imp(I_DEL) == del); memset(u, 0, 5); }
+    t[0] = t[2]; NO("not found"); t[0] = was; CHECK(Imp(I_DEL) == del && g_vt[6] == ach);
+    { uint8_t* e = (uint8_t*)(NATIVE(2) + 0x48 + 17); const uint8_t k = *e; *e = 0xBB; NO("not recognised"); *e = k; }
+    { uint8_t* e = (uint8_t*)(B + TROPHY + 8); const uint8_t k = *e; *e = 0x90; NO("achievements cannot be held"); *e = k; }
+    g_steamOff = 1; NO("Steam"); g_steamOff = 0; CHECK(Trophy(4) == 1 && Steam(6) == 1);
+}
+static void Cut(void) {  // the game is killed: what the next start finds
+    wchar_t p[420], q[420]; Fresh(); CHECK(RnLookBack() == -1);
+    for (int k = 0; k < 7; ++k) {
+        Fresh(); CHECK(Begin()); Hero f;
+        if (k == 0) { Wt(250); }                                                              // before the save
+        if (k == 1) { Wt(1500); }                                                             // held, not copied yet
+        if (k >= 2) { g_rn_hold.on = g_rn_files.on = 0; g_rn_st = RN_OFF; Fresh(); Into(); Kit(); }
+        if (k >= 3) { T->run_end("Roguelike", "over"); Wt(250); ToTitle(); }
+        if (k == 4) CHECK(LoadHero(0));
+        if (k >= 5) { CHECK(LoadHero(0)); g_rn.stageMs = 60000; Now(0, 0, 1, HOME); Wt(9000); CHECK(!g_rn_hold.on && RnMarkPath(p, 420) && GetFileAttributesW(p) != INVALID_FILE_ATTRIBUTES); g_rn.stageMs = 0; }  // between the first save and the marker's end
+        if (k == 6) { static uint8_t s[SAVE]; Seal(&g_other, s); CHECK(RnWriteFile(Slot(0, L"SAVEDATA.BIN"), s, SAVE)); }  // ... and then somebody else changed it
+        g_rn.tell[0] = 0; const int j = RnLookBack(); CHECK(j == (k < 2 ? -1 : k == 6 ? RN_M_CHANGED : RN_M_CLEAN) && (g_rn.tell[0] != 0) == (k == 6)); if (k < 6) CHECK(OwnFile(0, &f) && SameHero(&f, &g_real));
+        CHECK(RnMarkPath(p, 420) && GetFileAttributesW(p) == INVALID_FILE_ATTRIBUTES && RnLookBack() == -1); g_rn.tell[0] = 0;
+    }
+    CHECK(RnJoin(q, 420, g_rn.home, L"run.marker.last") && GetFileAttributesW(q) != INVALID_FILE_ATTRIBUTES);
+    Fresh(); Into(); CHECK(DeleteFileW(Slot(0, L"SAVEDATA.BIN")) && RnLookBack() == RN_M_GONE && strstr(g_rn.tell, "copy")); g_rn.tell[0] = 0;
+    CHECK(RnMarkPath(p, 420) && RnWriteFile(p, "nioh3 run hold 1\nfile=x", 23) && RnLookBack() == -1 && GetFileAttributesW(p) == INVALID_FILE_ATTRIBUTES);
+    // three copies at most
+    { wchar_t c[420]; int n = 0; WIN32_FIND_DATAW f; RnJoin(c, 420, g_rn.home, L"copies\\run-*"); HANDLE h = FindFirstFileW(c, &f); if (h != INVALID_HANDLE_VALUE) { do ++n; while (FindNextFileW(h, &f)); FindClose(h); } CHECK(n == 3); }
+}
+static void Captures(void) {
+    Fresh(); CHECK(!T->run_capture("x")); Into(); Kit(); CHECK(!T->run_capture("a\\b") && !T->run_capture("") && !T->run_capture(0) && T->run_capture("in-run")); Wt(250); wchar_t p[420]; uint32_t n = 0; RnJoin(p, 420, g_rn.home, L"captures\\in-run.dec"); uint8_t* d = RnReadFile(p, &n); CHECK(d && n == SAVE && N3SvWhole(d, n) && !memcmp(d + N3SV_RECS + 36 + 8, g_hero.block[0], 96)); free(d); Untouched();
+    T->run_end("Roguelike", "over"); Wt(250); ToTitle(); Back();
+}
+static int Cmd(const char* c, char* out) { wchar_t p[420]; uint32_t n = 0; RnJoin(p, 420, g_rn.home, L"test.cmd"); RnWriteFile(p, c, (uint32_t)strlen(c)); Sleep(520); RnTestPoll(); CHECK(GetFileAttributesW(p) == INVALID_FILE_ATTRIBUTES); RnJoin(p, 420, g_rn.home, L"test.out"); uint8_t* d = RnReadFile(p, &n); snprintf(out, 320, "%s", d ? (char*)d : ""); free(d); return n > 0; }
+static void Commands(void) {  // the test commands: off without the setting
+    char o[320]; Fresh(); wchar_t p[420]; RnJoin(p, 420, g_rn.home, L"test.cmd"); RnWriteFile(p, "end", 3); RnTestStart(); Sleep(520); RnTestPoll(); CHECK(!g_rn_test && GetFileAttributesW(p) != INVALID_FILE_ATTRIBUTES); g_rn_test = 1;
+    CHECK(Cmd("nonsense", o) && strstr(o, "=-1 ") && Cmd("begin", o) && strstr(o, "begin=-1") && Cmd("state", o) && strstr(o, "state=1 state=0") && Cmd("arenas", o) && strstr(o, "arenas=0") && Cmd("swap x", o) && strstr(o, "swap=-1") && !g_pw_ask && Cmd("swap x off", o) && strstr(o, "swap=1") && g_pw_ask); PwTick(0); CHECK(!g_pw_ask && !g_pw.st);
+    char c[60]; snprintf(c, sizeof c, "begin %X 4\r\n", SCROLL); Taken(); CHECK(Cmd(c, o) && strstr(o, "begin=1 state=1") && Cmd("end", o) && strstr(o, "end=1")); Wt(500); CHECK(St() == N3RUN_NONE); g_rn_test = 0;
+}
+int main(void) {
+    RnRules();
+    InitializeCriticalSection(&g_logcs); snprintf(g_dir, sizeof g_dir, "%s", getenv("N3_RUN_TEST_LOG") ? getenv("N3_RUN_TEST_LOG") : "C:\\none");
+    { wchar_t t[200]; GetTempPathW(200, t); _snwprintf(g_top, 259, L"%lsn3run_%lu", t, GetCurrentProcessId()); CreateDirectoryW(g_top, 0); SetEnvironmentVariableW(L"LOCALAPPDATA", g_top); wchar_t p[300]; const wchar_t* part[] = {L"KoeiTecmo", L"NIOH3", L"Savedata"}; wcscpy(p, g_top); for (int i = 0; i < 3; ++i) { wcscat(p, L"\\"); wcscat(p, part[i]); CreateDirectoryW(p, 0); } wcscpy(g_root, p);
+      wcscat(p, L"_backup"); CreateDirectoryW(p, 0); wcscat(p, L"\\old.bin"); RnWriteFile(p, "old", 3); _snwprintf(p, 299, L"%ls\\%ls", g_root, kAcc); CreateDirectoryW(p, 0); for (int i = -1; i < 8; ++i) if (i < 2) { wchar_t* s = Slot(i, L""); s[wcslen(s) - 1] = 0; CreateDirectoryW(s, 0); } }
+    B = (uintptr_t)VirtualAlloc(0, 0x4800000, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE); CHECK(B != 0); if (!B) return 1;
+    FakeScripts(); MakeGame(); g_gd_table = 0; Imports(); MoreGame(); BmHooks(); GdInstall(0); CHECK(g_gd_isRes != 0);
+    static Nioh3CoreApi core; memset(&core, 0, sizeof core); core.version = 4; core.size = sizeof core; core.ctx_get = CtxGet; g_core = &core;
+    g_sg_thread = 1; g_sg_seedFor = -1; g_nrows = 0; g_tp_table_once = 1; static uint8_t stage[0x1000]; *(uint64_t*)(B + 0x45B9E58) = (uint64_t)(uintptr_t)stage; stage[0x500] = 0xB1; stage[0x889] = 5; as_kg_known = 1;
+    for (int i = 0; i < BLOCKS; ++i) for (int j = 0; j < 96; ++j) g_other.block[i][j] = (uint8_t)(i * 31 + j); g_other.time = 250; g_other.clock = 1000; g_other.uses = 4;
+#define PART(f) do { const uint32_t t_ = GetTickCount(); const int b_ = g_f; Log("TEST: " #f); f(); printf("  %-10s %5lu ms, %d failed\n", #f, GetTickCount() - t_, g_f - b_); fflush(stdout); } while (0)
+    PART(Before); PART(Whole); PART(OwnGear); PART(SystemSave); PART(Exits); PART(Leaks); PART(Slots); PART(NotStarted); PART(BadStash); PART(FirstSave); PART(Guarded); PART(Cut); PART(Captures); PART(Commands);
+    RnWalk(g_root, L"", RnDrop, g_root, 0); RnWalk(g_top, L"", RnDrop, g_top, 0); RemoveDirectoryW(g_top); CHECK(GetFileAttributesW(g_top) == INVALID_FILE_ATTRIBUTES);
+    printf("%s trips_run_test: %d checks, %d failed\n", g_f ? "FAIL" : "PASS", g_n, g_f);
+    fflush(stdout); TerminateProcess(GetCurrentProcess(), g_f != 0); return 0;
+}

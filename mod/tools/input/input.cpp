@@ -1,6 +1,7 @@
 // Nioh3Input.dll - the Input tool (service "input", shared/abi/input_abi.h; spec tools/README-tools.md).
 // Hidden tool (Mods\Tools\Input, Tool=1): no tab, no [Mods] switch, no setting. It reads the controllers and the shortcuts for every mod.
-// It hooks nothing, writes nothing in the game and has no thread: nobody asking = nothing happens.
+// It hooks nothing and writes nothing in the game. Nobody asking = nothing happens; its one thread (common/pad_search.h: new controllers
+// in empty slots) starts with the first question about the pads and sleeps when the questions stop.
 //  - Shift shortcuts: tells the mod menu, whose hook has the game's keyboard, which keys are taken (hide_taken).
 //  - Pads: XInput directly (common/xinput_raw.h, also the "Controller features" switch), one reading for everybody (common/pad_poll.h).
 //  - Shortcuts: the [Hotkey] block of the asking mod's manifest and its settings file, whose places Core's module table knows.
@@ -17,6 +18,7 @@
 #include <vector>
 #include "../../n3engine/src/core_api.h"
 #include "../../common/pad_poll.h"
+#include "../../common/pad_search.h"
 #include "../../common/xinput_raw.h"
 #include "../../shared/abi/input_abi.h"
 #include "../../shared/abi/modules_abi.h"
@@ -41,6 +43,7 @@ static_assert(sizeof(N3InputPad) == 16, "N3InputPad is XINPUT_STATE");
 SRWLOCK g_reading = SRWLOCK_INIT;  // held by the one thread that asks XInput; g_poll belongs to it
 SmPadPoll g_poll;
 bool g_pollInit;
+padsearch::Search g_search;  // the empty slots, so that no game thread waits while Windows searches all devices
 SRWLOCK g_padLock = SRWLOCK_INIT;  // g_pads, g_padsAt: held for a copy only
 N3InputPads g_pads;
 uint64_t g_padsAt;
@@ -60,15 +63,29 @@ bool LastPads(N3InputPads& p, uint32_t how, bool busy) {
     return n3input::UseLast((how & N3IN_PAD_NOW) != 0, p.reading != 0, now > at ? now - at : 0, busy);
 }
 void ReadPads(N3InputPads& p, uint32_t how, SmXgsFn xgs) {  // g_reading held
-    if (!g_pollInit) { g_pollInit = true; SmPadPollInit(&g_poll); }
+    const DWORD now = GetTickCount();
+    if (!g_pollInit) {  // the first reading asks all four slots itself
+        g_pollInit = true;
+        SmPadPollInit(&g_poll);
+        g_search.Start(xgs);
+    } else if (g_search.state() != padsearch::kNo) {
+        for (DWORD i = 0; i < 4; ++i) {
+            if (g_poll.ok[i]) continue;
+            g_poll.emptyHave[i] = !g_search.Found(i);  // empty: as if asked just now
+            g_poll.emptyT[i] = now;
+        }
+    }
     if (how & N3IN_PAD_NOW) memset(g_poll.emptyHave, 0, sizeof g_poll.emptyHave);  // the empty slots too
     p = N3InputPads{};
     p.size = sizeof p;
     p.reading = g_pads.reading + 1;  // only this thread writes it
     if (!p.reading) p.reading = 1;
-    SmPadPollTick(&g_poll, p.reading, GetTickCount(), xgs);
-    for (int i = 0; i < 4; ++i)
-        if (g_poll.ok[i]) { p.connected |= 1u << i; memcpy(&p.pad[i], g_poll.st[i], sizeof p.pad[i]); }
+    SmPadPollTick(&g_poll, p.reading, now, xgs);
+    for (DWORD i = 0; i < 4; ++i) {
+        g_search.Use(i, g_poll.ok[i] != 0);
+        if (!g_poll.ok[i]) g_search.Lost(i);
+        else { p.connected |= 1u << i; memcpy(&p.pad[i], g_poll.st[i], sizeof p.pad[i]); }
+    }
     AcquireSRWLockExclusive(&g_padLock);
     g_pads = p;
     g_padsAt = Us();

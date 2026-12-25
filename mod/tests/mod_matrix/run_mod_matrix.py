@@ -26,6 +26,9 @@ Checked in every case, against "all"
   * the loader finishes; every other mod loads, its Nioh3Mod_Init returns the same value;
   * every other mod's services, pages, sections and per-frame ticks are there with the same version; each is used once the way its
     host does it (a page is opened and must show rows, a section is counted and read);
+  * no page or section shows fewer rows. Two pages change with what is missing and are compared row by row (row_rules.py): Mod Combos loses
+    exactly the combos of a mod whose folder is gone, Boss Rush without the Bosses tool has to say so in its title, Start, Run arena and
+    in place of its bosses;
   * every mod's start-up gets as far: its log holds at least half of its usual start-up lines (what it says may differ);
   * every [Mods] switch still has the value the player gave it (live: cases aside, they flip it themselves);
   * every module that runs wrote its start line once, with its version and whether it is on, in the log its manifest names (Log=, LogIn=;
@@ -69,6 +72,8 @@ def load(path, name):
     return m
 
 
+RULES = load(HERE / "row_rules.py", "row_rules")
+COMBOS = []  # every shipped manifest's combos (row_rules.manifest_combos)
 LOGS = {}  # name -> (its log in the game folder, version), from its manifest
 
 
@@ -100,6 +105,7 @@ def mods_and_tools(layout):
     sources, found = layout.SOURCES, layout.gen_modules.modules()
     mods = {m.name: f"{m.folder}/{m.dll}" for m in found if not m.tool}
     tools = {m.name: f"{m.folder}/{m.dll}" for m in found if m.tool}
+    COMBOS[:] = [RULES.manifest_combos((m.src / "manifest.ini").read_text(encoding="utf-8-sig")) for m in found]
     LOGS.update({m.name: (log_of(m.folder, m.keys), m.keys.get("version", "")) for m in found})
     left = {r for r in sources if r.endswith(".dll")} ^ {*mods.values(), *tools.values(), "Common/Core.dll"}
     if left or not mods or not tools:
@@ -347,12 +353,16 @@ def probes(run, phase=""):
     return out
 
 
-def rows(run, phase=""):
+def shown_rows(run, phase=""):
     out = collections.defaultdict(list)
     for r in run.rep["row"]:
         if r[0] == phase:
-            out[r[1]].append(norm(r[3].split("|")[0]))
+            out[r[1]].append(r[3].split("|")[0])
     return out
+
+
+def rows(run, phase=""):
+    return collections.defaultdict(list, {s: [norm(x) for x in v] for s, v in shown_rows(run, phase).items()})
 
 
 def owner_dll(name, mods, tools):
@@ -440,6 +450,10 @@ def check(run, base, base2, mods, tools, shipped):
         for s, (ver, who) in sorted(pub0.items()):
             if who not in quiet and r0.get(s) and not r1.get(s) and s in pub:
                 bad.append(f"{s} ({who}){tag}: shows no rows, with everything present {len(r0[s])}")
+            elif who not in quiet and s in pub and s == "page.ModCombos":
+                bad += [f"{s} ({who}){tag}: {x}" for x in RULES.combo_page(r0[s], r1[s], COMBOS, c.who if c.kind == "gone" else None, norm)]
+            elif who not in quiet and s in pub and s == "page.BossRush" and c.who == "Bosses":
+                bad += [f"{s} ({who}){tag}: {x}" for x in RULES.rush_page(shown_rows(base)[s], shown_rows(run, phase)[s], norm)]
             elif who not in quiet and s in pub and len(r1.get(s, [])) < len(r0.get(s, [])):
                 bad.append(f"{s} ({who}){tag}: lost rows: {[x for x in r0[s] if x not in r1[s]][:5]}")
     for l in run.rep["live"]:

@@ -23,23 +23,27 @@
 //   KeyBossNumbers 187 =    (human 2026-12-18) 'Boss HP / Ki numbers' on / off ([Practice] BossNumbers, saved like the Practice
 //                            page row, which shows the same value). Works anywhere (no session needed): the numbers also show for the
 //                            game's own HUD boss bars in missions / Carnage (boss_numbers_game.h, read only). Default Shift + Equals (187).
+//   KeyMoveList    77 M     the moves of the boss in front of you, in the mod menu (boss_moves_key.h). Off until [Practice] MoveListKey = 1.
 // human 2026-12-10: [Practice] BossHotkeysShift 1 (default): a shortcut fires only while Shift is held (Shift + 1, Shift + 2, ...). The game binds
 // keyboard 2 / 4 to soul core use, and a plain press of the mod's keys also threw a seal; 0 = the old plain keys.
 // [Practice] BossHotkeys 1/0 (default 1) turns all of them off. Keys work only while a Practice session (Training / Boss Match) is live, the game
 // window is in front and the mod menu is closed. They apply to every live Training boss (Boss A, B, ..); a toggle sets all of them to the
 // opposite of the first live boss. BhkKeys asks for the keys in every pump tick; the actions run in BhkTick (PstTick, every 50 ms).
 // A short line confirms each press at the top of the screen (click-through layered GDI window, like the boss numbers).
-enum { BHK_REPEAT = 0, BHK_STILL = 1, BHK_KIBREAK = 2, BHK_INFHP = 3, BHK_INFKI = 4, BHK_THIRD = 5, BHK_DARKNOW = 6, BHK_DARKKEEP = 7, BHK_CANTDIE = 8, BHK_KILL = 9, BHK_ONEHP = 10, BHK_NUMBERS = 11, BHK_N = 12 };
-static const char* const kBhkIni[BHK_N] = {"BossKeyRepeat", "BossKeyStill", "BossKeyKiBreak", "BossKeyInfHp", "BossKeyInfKi", "BossKeyThirdHp", "BossKeyDarkNow", "BossKeyDarkKeep", "PlayerKeyCantDie", "BossKeyKill", "BossKeyOneHp", "KeyBossNumbers"};
+enum { BHK_REPEAT = 0, BHK_STILL = 1, BHK_KIBREAK = 2, BHK_INFHP = 3, BHK_INFKI = 4, BHK_THIRD = 5, BHK_DARKNOW = 6, BHK_DARKKEEP = 7, BHK_CANTDIE = 8, BHK_KILL = 9, BHK_ONEHP = 10, BHK_NUMBERS = 11, BHK_MOVES = 12, BHK_N = 13 };
+static const char* const kBhkIni[BHK_N] = {"BossKeyRepeat", "BossKeyStill", "BossKeyKiBreak", "BossKeyInfHp", "BossKeyInfKi", "BossKeyThirdHp", "BossKeyDarkNow", "BossKeyDarkKeep", "PlayerKeyCantDie", "BossKeyKill", "BossKeyOneHp", "KeyBossNumbers", "KeyMoveList"};
 static LONG g_bhk_req;  // bit per BHK_* (BhkKeys -> BhkTick, both on the game thread)
 static char g_bhk_msg[160]; static volatile LONG g_bhk_msg_t, g_bhk_msg_ver; static SRWLOCK g_bhk_lock = SRWLOCK_INIT;
 N3T_API int Nioh3Training_DarkRealmEnterNow(void); N3T_API int Nioh3Training_BossHasRealm(void);  // darkrealm_game.h (included later)
 static DWORD WINAPI BhkToastThread(LPVOID p);
+static void BhkSay(const char* fmt, ...);
+#include "boss_moves_key.h"
 static void BhkLoadIni(const char* ini) {
     const N3InputApi* t = N3InputGet();
     for (int k = 0; t && k < BHK_N; ++k) t->bind("Training", "Practice", kBhkIni[k]);  // here on the worker: it reads the manifest and the ini
+    g_cfg_mlk = GetPrivateProfileIntA("Practice", "MoveListKey", 0, ini) != 0;
     g_cfg_cd_all = (int)GetPrivateProfileIntA("Practice", "CantDieEverywhere", 1, ini) != 0;  // human 2026-12-18
-    Log("BOSS HOTKEYS: CantDieEverywhere %d (the keys: INPUT lines in Nioh3Engine.log)", g_cfg_cd_all);
+    Log("BOSS HOTKEYS: CantDieEverywhere %d, MoveListKey %d (the keys: INPUT lines in Nioh3Engine.log)", g_cfg_cd_all, g_cfg_mlk);
 }
 static void BhkSay(const char* fmt, ...) {
     char m[160]; va_list ap; va_start(ap, fmt); vsnprintf(m, sizeof m, fmt, ap); va_end(ap);
@@ -52,9 +56,10 @@ static void BhkSay(const char* fmt, ...) {
 static void BhkKeys(void) {
     static N3Key keys[BHK_N];
     const int menu = GateMenuOpen();
+    if (g_mlk_open) MlkOurs();
     for (int k = 0; k < BHK_N; ++k) {
-        if (k != BHK_NUMBERS && !g_pst_live && !(k == BHK_CANTDIE && g_cfg_cd_all)) continue;  // human 2026-12-18: these two anywhere; BhkTick checks player / online
-        if (N3KeyPressed(&keys[k], "Training", "Practice", kBhkIni[k]) && !menu) g_bhk_req |= 1 << k;  // typed in the menu: gone
+        if (k == BHK_MOVES ? !g_cfg_mlk : k != BHK_NUMBERS && !g_pst_live && !(k == BHK_CANTDIE && g_cfg_cd_all)) continue;  // human 2026-12-18: these two anywhere; BhkTick checks player / online
+        if (N3KeyPressed(&keys[k], "Training", "Practice", kBhkIni[k]) && (!menu || (k == BHK_MOVES && MlkOurs()))) g_bhk_req |= 1 << k;  // typed in the menu: gone
     }
 }
 static int BhkFirstSlot(void) { for (int s = 0; s < N3T_SLOTS; ++s) if (SlotAlive(s) && g_slot_act[s]) return s; return -1; }
@@ -74,7 +79,7 @@ static void BhkTick(int live) {
         const int online = live ? 0 : CdOnlineRead(), cur = Nioh3Training_GetPlayerCantDie(), want = PhKeyNext(cur, last);
         const char* const name = (want ? want : cur) == PH_CANTDIE ? "Can't die" : "Infinite health";
         if (want && !PhCantDieKeyOk(live, g_cfg_cd_all, PlayerChar() != 0, online))  // turning it OFF is always allowed
-            BhkSay("%s: %s", name, !g_cfg_cd_all ? "only in a Training / Boss Match session (CantDieEverywhere 0)" : online ? "not in online / co-op play" : "no character to protect right now");
+            BhkSay("%s: %s", name, !g_cfg_cd_all ? "only in a Training or Boss Rush fight (CantDieEverywhere 0)" : online ? "not in online / co-op play" : "no character to protect right now");
         else {
             if (cur) last = cur;
             if (want) InterlockedExchange(&g_cd_online, online);
@@ -88,7 +93,8 @@ static void BhkTick(int live) {
         BhkSay("Boss HP / Ki numbers %s", v ? "ON" : "OFF");
         if (!(rq & ~((1 << BHK_NUMBERS) | (1 << BHK_CANTDIE)))) return;
     }
-    if (!live) return;
+    if (rq & (1 << BHK_MOVES)) MlkPress();
+    if (!live || !(rq & ~((1 << BHK_NUMBERS) | (1 << BHK_CANTDIE) | (1 << BHK_MOVES)))) return;
     const int s0 = BhkFirstSlot(); char who[48];
     if (s0 < 0 || !BhkSlotsTxt(who, sizeof who)) { BhkSay("No Training boss: summon one first"); return; }
     if (rq & (1 << BHK_REPEAT)) {
@@ -117,7 +123,7 @@ static void BhkTick(int live) {
     if (rq & (1 << BHK_ONEHP)) {  // human 2026-12-17: boss to 1 HP, infinite health off first so it stays there
         BvInit(); int infWas = 0;
         for (int s = 0; s < N3T_SLOTS && s < BV_SLOTS; ++s) if (SlotAlive(s) && g_slot_act[s]) {
-            if (g_bv[s].infHp) { infWas = 1; Nioh3Training_BossVitalsSet(s, BV_INF_HP, 0); }
+            if (g_bv[s].infHp) { infWas = 1; BvSetEx(s, BV_INF_HP, 0, 0); }
             InterlockedOr(&g_bv_req[s], BV_REQ_HP1);
         }
         BhkSay("%s: HP set to 1, next hit kills%s", who, infWas ? " (infinite health turned OFF)" : "");

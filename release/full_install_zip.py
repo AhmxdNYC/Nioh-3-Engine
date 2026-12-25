@@ -1,11 +1,11 @@
 """Build and verify the fresh-install zip every public release must carry (human #60918, 2026-11-01).
 
 The update-only zips of 1.7.87-1.7.90 had no dinput8.dll loader, so new players could not install (#60907).
-Rule: every GitHub release has Nioh3-<ver>-full-install.zip with the loader, the installer and default settings.
+Rule: every GitHub release has Nioh3-<ver>-manual-setup.zip (up to 2.0.30: -full-install.zip, forge_app.py) with the loader, the installer and default settings.
 
   py -I release/full_install_zip.py build --prev ZIP --out FILE.zip
         from scratch: every module this tree has built (stage_layout2.SOURCES, made from the manifests), Mod Forge and the
-        installer files. ZIP = a released full-install zip: Nioh3Updater.exe / SaveSlots when
+        installer files. ZIP = that zip of a release: Nioh3Updater.exe / SaveSlots when
         this tree did not build them. With the new Mod Forge (forge_app.py) that zip is for Windows, and the one for Linux
         (...-linux.zip) is written beside it. Offline; a release itself is packed by tools/fastrel/package.py.
   py -I release/full_install_zip.py check FILE.zip       exit 1 unless the zip is installable from scratch and holds exactly
@@ -93,7 +93,9 @@ def old_linux_files() -> list:
         ("modcoexist.py", "Nioh3-Mod-Forge-Linux/modcoexist.py"),
         ("linux/shrine_lib.py", "Nioh3-Mod-Forge-Linux/linux/shrine_lib.py"),
         ("linux/rdb_skins.py", "Nioh3-Mod-Forge-Linux/linux/rdb_skins.py"),
+        ("linux/trial_files.py", "Nioh3-Mod-Forge-Linux/linux/trial_files.py"),
         ("linux/outfit_overlay.py", "Nioh3-Mod-Forge-Linux/linux/outfit_overlay.py"),
+        ("linux/outfit_origin.py", "Nioh3-Mod-Forge-Linux/linux/outfit_origin.py"),
         ("linux/forge_layout.py", "Nioh3-Mod-Forge-Linux/linux/forge_layout.py"),
         ("linux/mod_catalog.py", "Nioh3-Mod-Forge-Linux/linux/mod_catalog.py"),
         (ROOT / "release" / "engine_layout.py", "Nioh3-Mod-Forge-Linux/linux/engine_layout.py"),
@@ -106,6 +108,7 @@ def old_linux_files() -> list:
         ("linux/shrine_report.py", "Nioh3-Mod-Forge-Linux/linux/shrine_report.py"),
         ("linux/report_index.py", "Nioh3-Mod-Forge-Linux/linux/report_index.py"),
         ("linux/area_rules.py", "Nioh3-Mod-Forge-Linux/linux/area_rules.py"),
+        ("linux/color_list.py", "Nioh3-Mod-Forge-Linux/linux/color_list.py"),
         ("linux/shrine_tk.py", "Nioh3-Mod-Forge-Linux/linux/shrine_tk.py"),
         ("linux/shrine_web.py", "Nioh3-Mod-Forge-Linux/linux/shrine_web.py"),
         ("linux/shrine.sh", "Nioh3-Mod-Forge-Linux/linux/shrine.sh"),
@@ -176,7 +179,7 @@ def build(prev, out):
     if not forge_app.new():
         return write(files, INSTALL_TXT, out)
     out = pathlib.Path(out)
-    beside = out.with_name(out.stem.replace("-full-install", "") + "-linux.zip")
+    beside = out.with_name(out.stem.replace(f"-{forge_app.MANUAL}", "") + "-linux.zip")
     return (write({n: d for n, d in files.items() if n != forge_app.TARBALL}, install_txt(), out)
             | write({n: d for n, d in files.items() if n != forge_app.WINDOWS}, install_txt(linux=True), beside))
 
@@ -218,11 +221,11 @@ def check(path):
 
 def check_tag(tag):
     with tempfile.TemporaryDirectory() as d:
-        r = subprocess.run(["gh", "release", "download", tag, "-R", REPO, "-p", "*full-install*.zip", "-p", "*-linux.zip", "-D", d],
+        r = subprocess.run(["gh", "release", "download", tag, "-R", REPO, "-p", f"*-{forge_app.MANUAL}.zip", "-p", f"*{forge_app.OLD_MANUAL}*.zip", "-p", "*-linux.zip", "-D", d],
                            capture_output=True, text=True)
         zips = sorted(pathlib.Path(d).glob("*.zip"))
-        if r.returncode or not any("full-install" in z.name for z in zips):
-            print(f"FAIL {tag}: no *full-install*.zip asset on the GitHub release (rule #60918). "
+        if r.returncode or not forge_app.released_manual_zip(d, tag.lstrip("v")).is_file():
+            print(f"FAIL {tag}: no {forge_app.manual_zip(tag.lstrip('v'))} asset on the GitHub release (rule #60918). "
                   f"Build one with 'full_install_zip.py build' and 'gh release upload'.")
             return 1
         if forge_app.new() and len(zips) < 2:

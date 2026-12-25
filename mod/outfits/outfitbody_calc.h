@@ -169,7 +169,7 @@ inline bool ParsePlan(const char* text, Plan& p) {
     return true;
 }
 
-// ---- modes (BodyRegions.cs: Merge / Normalize / ModeOf / SetMode / ModAction) ------------------------------------------
+// ---- modes (BodyRegions.cs: Merge / Normalize / ModeOf / SetMode) ------------------------------------------
 inline void Normalize(uint32_t& hide, uint32_t& show) { hide &= ~show; }
 inline uint32_t Merge(uint32_t mask, uint32_t hide, uint32_t show) {
     Normalize(hide, show);
@@ -187,18 +187,7 @@ inline void SetMode(const Region& r, Mode m, uint32_t& hide, uint32_t& show) {
     if (m == kHide) hide |= r.bits;
     else if (m == kShow) show |= r.bits;
 }
-// Left / Right step through Auto -> Hide -> Show (wrapping); A = next.
-inline Mode Step(Mode m, int dir) { return (Mode)((((int)m + (dir < 0 ? 2 : 1)) % 3)); }
 inline const char* ModeName(Mode m) { return m == kHide ? "Hide" : m == kShow ? "Show" : "Auto"; }
-inline const char* ModAction(const Region& r, uint32_t modHide, uint32_t modShow) {
-    const uint32_t h = modHide & r.bits, s = modShow & r.bits & ~modHide;
-    if (h == r.bits) return "Mod hides";
-    if (s == r.bits) return "Mod shows";
-    if ((h | s) == 0) return "Game default";
-    if (s == 0) return "Mod hides part";
-    if (h == 0) return "Mod shows part";
-    return "Mod mixes";
-}
 
 // The mask each listed row should hold with the overrides set now (or baked = with the ones the layer was baked with):
 // base, then per outfit in bake order its own rules' op and its overrides - BodyPartMasks.Apply exactly.
@@ -224,6 +213,35 @@ inline bool SelfConsistent(const Plan& p) {
     return true;
 }
 inline bool HasRows(const Skin& s) { return s.nOps > 0; }
+// The page's On / Off: what outfit k's rows hold without its own overrides (game, earlier outfits, the outfit's own mask).
+struct Auto {
+    uint32_t all = 0, any = 0;  // bits hidden in every row / in at least one row
+};
+inline Auto AutoOf(const Plan& p, int k) {
+    Auto a;
+    a.all = 0xFFFFFFFFu;
+    const Skin& sk = p.skin[k];
+    for (int j = sk.firstOp; j < sk.firstOp + sk.nOps; ++j) {
+        const int r = RowIndex(p, p.op[j].row);
+        if (r < 0) continue;
+        uint32_t m = p.rows[r].base;
+        for (int e = 0; e < k; ++e)
+            for (int i = p.skin[e].firstOp; i < p.skin[e].firstOp + p.skin[e].nOps; ++i)
+                if (p.op[i].row == p.op[j].row) m = Merge((m | p.op[i].h) & ~p.op[i].s, p.skin[e].hide, p.skin[e].show);
+        m = (m | p.op[j].h) & ~p.op[j].s;
+        a.all &= m;
+        a.any |= m;
+    }
+    return a;
+}
+// On = shown, at least in part.
+inline bool RegionOn(const Region& r, const Skin& k, const Auto& a) { return (Merge(a.all, k.hide, k.show) & r.bits) != r.bits; }
+inline bool RegionPart(const Region& r, const Skin& k, const Auto& a) { return RegionOn(r, k, a) && (Merge(a.any, k.hide, k.show) & r.bits); }
+// The setting that turns a region on / off: none when it is like that by itself, so a change taken back leaves nothing behind.
+inline Mode ModeFor(const Region& r, bool on, const Auto& a) {
+    if (on) return a.any & r.bits ? kShow : kAuto;
+    return (a.all & r.bits) == r.bits ? kAuto : kHide;
+}
 inline bool Differs(const Skin& s) { return s.hide != s.bakedHide || s.show != s.bakedShow; }
 
 // ---- skin.json (JavaScriptSerializer output of RdbSkins.SaveSkinRecord) ------------------------------------------------

@@ -41,12 +41,6 @@ static void FieldArriveStop(const char* why) {
     g_fa.on = 0; g_fa.tStar = 0; InterlockedExchange(&g_field_hold, 0);
     Log("FIELD stop (%s)", why);
 }
-static int TrFieldArrive(float x, float y, float z, float yaw, uint32_t chr) {
-    if (!chr || g_fa.on || g_fa.armed) return 0;
-    g_fa.x = x; g_fa.y = y; g_fa.z = z; g_fa.yaw = yaw; g_fa.chr = chr;
-    InterlockedExchange(&g_fa.armed, 1);
-    return 1;
-}
 static void FieldArriveTick(void) {
     if (g_fa.armed && !g_fa.on) {
         InterlockedExchange(&g_fa.armed, 0);
@@ -89,16 +83,25 @@ static void FieldArriveTick(void) {
     Log("FIELD cell %u star ready after %lu ms, summon %u -> %d", cell, (unsigned long)(now - g_fa.t0), g_fa.chr, ok);
     FieldArriveStop(ok ? "summon queued" : "summon refused");
 }
-// user #14309: a boss that just took slot s starts with the defaults: Stand still (idle), aggro = saved BossAggro, HP / Ki controls OFF.
+// user #14309: a boss that just took slot s starts with the defaults: Stand still (idle), aggro = saved BossAggro, infinite health.
 static int g_cfg_dummy_inf = 1;  // [Summon] DummyInfiniteVitals (human #122116)
+static int g_cfg_boss_inf = 1;   // [Summon] BossInfiniteHealth: infinite health of the next boss Training puts there; the player's last choice on the Health and Ki page
+static void BvKeepChoice(int slot, int on) {
+    if (slot < 0 || slot >= N3T_SLOTS || g_slot_native[slot] || !SlotAlive(slot) || !SlotIdleDefault() || g_cfg_boss_inf == on) return;
+    g_cfg_boss_inf = on; SUMMON_SAVE1("BossInfiniteHealth", on);
+    Log("BOSSVITALS infinite health %s for the next bosses too (saved)", on ? "ON" : "OFF");
+}
 static void SlotNew(int s) {
     if (s < 0 || s >= N3T_SLOTS) return;
     g_slot_native[s] = 0;
     HgNew(s);
     InterlockedExchange(&g_slot_fight[s], 0); InterlockedExchange(&g_slot_rehold[s], 0); InterlockedExchange(&g_slot_aggro[s], EaCfgAggro());
     g_slot_ih[s] = 0; BvInit(); BvDefaults(&g_bv[s]); g_bv_live[s].live = 0;
-    // human #122116: Training dummies start with infinite health and Ki (Active bosses > Boss X turns them off). A Boss Match keeps normal vitals.
-    if (BvDummyInf(g_cfg_dummy_inf, g_tr.active, g_tr.practice)) { g_bv[s].infHp = 1; g_bv[s].infKi = 1; Log("BOSSVITALS Boss %c: Training dummy starts with infinite health and Ki (#122116)", 'A' + s); }
+    // human #122116: Training dummies start with infinite health, in a Practice session also Ki (Active bosses > Boss X turns them off). A Boss Match / Boss Rush keeps normal vitals.
+    if (g_cfg_dummy_inf && SlotIdleDefault()) {
+        g_bv[s].infHp = g_cfg_boss_inf; g_bv[s].infKi = g_tr.active;
+        Log("BOSSVITALS Boss %c: Training dummy starts with infinite health %s, infinite Ki %s (#122116)", 'A' + s, g_cfg_boss_inf ? "ON" : "OFF (the player's choice)", g_tr.active ? "ON" : "OFF");
+    }
 }
 #include "native_slots_game.h"
 typedef uint64_t (*PumpFn)(uint64_t, uint64_t, uint64_t, uint64_t);

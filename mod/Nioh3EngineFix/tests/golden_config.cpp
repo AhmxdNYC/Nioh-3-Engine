@@ -6,12 +6,12 @@ using efconfig::Config;
 
 // what efconfig::Config holds + the settings each fix file owns (ef_features.h); golden_host.exe lists every field by name
 struct GoldenConfig : Config, vrr::Settings, framewaits::Settings, fgopts::Settings, jobwakes::Settings, kidswaits::Settings,
-                      presentwaits::Settings, loaderwaits::Settings, cpucaves::Settings, objopt::Settings, latency::Settings, haptics::Settings,
+                      presentwaits::Settings, loaderwaits::Settings, cpucaves::Settings, objopt::Settings, clothsolve::Settings, stagewait::Settings, replaycuts::Settings, latency::Settings, haptics::Settings,
                       wcmem::Settings, sprtiming::Settings, resetlog::Settings {
     explicit GoldenConfig(const Config& c)
         : Config(c), vrr::Settings(vrr::set), framewaits::Settings(framewaits::set), fgopts::Settings(fgopts::set),
           jobwakes::Settings(jobwakes::set), kidswaits::Settings(kidswaits::set), presentwaits::Settings(presentwaits::set),
-          loaderwaits::Settings(loaderwaits::set), cpucaves::Settings(cpucaves::set), objopt::Settings(objopt::set),
+          loaderwaits::Settings(loaderwaits::set), cpucaves::Settings(cpucaves::set), objopt::Settings(objopt::set), clothsolve::Settings(clothsolve::set), stagewait::Settings(stagewait::set), replaycuts::Settings(replaycuts::set),
           latency::Settings(latency::set), haptics::Settings(haptics::set),
           wcmem::Settings(wcmem::set), sprtiming::Settings(sprtiming::set), resetlog::Settings(resetlog::set) {}
 };

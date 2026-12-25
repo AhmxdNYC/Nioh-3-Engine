@@ -1,95 +1,95 @@
 == start
-Smoother frame pacing|(VRR)|ON|B0D98A|R|1
-Fix slow-mo in moves|(HitStopFix)|ON|B0D98A|R|1
-Frames queued ahead|(max latency)|game (?)|98A3AA|SR|0
-Frame warp|(FrameWarp)|OFF|98A3AA|R|0
-Job-thread limit (handhelds)|(WorkerCap)|off|98A3AA|SR|0
-Keep 3 more pool threads|(P12)|OFF|98A3AA|R|0
+Real speed below the frame cap||ON|B0D98A|R|1
+Normal length of slow moments in moves||ON|B0D98A|R|1
+Frames waiting ahead||game (?)|98A3AA|SR|0
+Frame Warp (Beta)||OFF|98A3AA|R|0
+Fewer worker threads (handhelds)||off|98A3AA|SR|0
+Three more worker threads||OFF|98A3AA|R|0
 == help
-Game speed stays real below the fps cap instead of the whole game slowing down.|Changes timing, not the picture. Applies now. Auto-suspended while an online session is detected (VRROnline).
-Below the fps cap, the slow part of some moves (jumps, many enemy moves) lasts its normal time instead of too long.|Only matters while Smoother frame pacing is on. Changes timing, not the picture. Applies now.
-How many frames the game queues (game: 1). Fewer = lower input delay.|Picture unchanged. Applies now (Proton: after a swapchain rebuild or restart).
-Re-aims FSR Frame Generation frames to your latest camera move to cut FG input latency (HUD stays sharp).|Off by default. Applies now. Active automatically while FSR Frame Gen is ON; idle when FG is off.
-Caps the job thread pools at N (try 10, then 8). Off on desktops.|Picture unchanged. Applies at the next launch. Lowers CPU use on handhelds.
-Keeps 3 more pool threads on CPUs with <= 12 threads. Experimental.|Picture unchanged. Applies at the next launch.
+When the PC cannot reach the frame cap, the game keeps its real speed instead of running slower.|Changes timing, not the picture. Applies now. Off while online.
+Below the frame cap, the slow part of some moves (jumps, many enemy moves) lasts its normal time instead of too long.|Only while 'Real speed below the frame cap' is on. Changes timing, not the picture. Applies now.
+How many finished frames may wait before they are shown (the game: 1). More can raise FPS when the graphics card is the limit, and adds up to one frame of delay each.|Same picture. Applies now (Linux/Proton: after a restart). FPS gain never measured.
+Aims each generated picture at the newest camera position. The edges of the screen and of moving things can look wrong.|Only works with FSR frame generation. Off by default. Applies now.
+Limits how many worker threads the game starts: try 10, then 8. Meant for handhelds that share their power with the graphics part.|Same picture. Applies at the next launch. No gain measured.
+Keeps three more worker threads on processors with 12 threads or fewer.|Same picture. Applies at the next launch. Measured on two PCs: no gain.
 == press VRR
-0: Smoother frame pacing|(VRR)|OFF|98A3AA|R|0
-0: Smoother frame pacing|(VRR)|ON|B0D98A|R|1
-1: Smoother frame pacing|(VRR)|OFF|98A3AA|R|0
-1: Smoother frame pacing|(VRR)|ON|B0D98A|R|1
-1: Smoother frame pacing|(VRR)|OFF|98A3AA|R|0
-1: Smoother frame pacing|(VRR)|ON|B0D98A|R|1
--1: Smoother frame pacing|(VRR)|OFF|98A3AA|R|0
--1: Smoother frame pacing|(VRR)|ON|B0D98A|R|1
--1: Smoother frame pacing|(VRR)|OFF|98A3AA|R|0
--1: Smoother frame pacing|(VRR)|ON|B0D98A|R|1
--1: Smoother frame pacing|(VRR)|OFF|98A3AA|R|0
-0: Smoother frame pacing|(VRR)|ON|B0D98A|R|1
+0: Real speed below the frame cap||OFF|98A3AA|R|0
+0: Real speed below the frame cap||ON|B0D98A|R|1
+1: Real speed below the frame cap||OFF|98A3AA|R|0
+1: Real speed below the frame cap||ON|B0D98A|R|1
+1: Real speed below the frame cap||OFF|98A3AA|R|0
+1: Real speed below the frame cap||ON|B0D98A|R|1
+-1: Real speed below the frame cap||OFF|98A3AA|R|0
+-1: Real speed below the frame cap||ON|B0D98A|R|1
+-1: Real speed below the frame cap||OFF|98A3AA|R|0
+-1: Real speed below the frame cap||ON|B0D98A|R|1
+-1: Real speed below the frame cap||OFF|98A3AA|R|0
+0: Real speed below the frame cap||ON|B0D98A|R|1
 == press HitStopFix
-0: Fix slow-mo in moves|(HitStopFix)|OFF|98A3AA|R|0
-0: Fix slow-mo in moves|(HitStopFix)|ON|B0D98A|R|1
-1: Fix slow-mo in moves|(HitStopFix)|OFF|98A3AA|R|0
-1: Fix slow-mo in moves|(HitStopFix)|ON|B0D98A|R|1
-1: Fix slow-mo in moves|(HitStopFix)|OFF|98A3AA|R|0
-1: Fix slow-mo in moves|(HitStopFix)|ON|B0D98A|R|1
--1: Fix slow-mo in moves|(HitStopFix)|OFF|98A3AA|R|0
--1: Fix slow-mo in moves|(HitStopFix)|ON|B0D98A|R|1
--1: Fix slow-mo in moves|(HitStopFix)|OFF|98A3AA|R|0
--1: Fix slow-mo in moves|(HitStopFix)|ON|B0D98A|R|1
--1: Fix slow-mo in moves|(HitStopFix)|OFF|98A3AA|R|0
-0: Fix slow-mo in moves|(HitStopFix)|ON|B0D98A|R|1
+0: Normal length of slow moments in moves||OFF|98A3AA|R|0
+0: Normal length of slow moments in moves||ON|B0D98A|R|1
+1: Normal length of slow moments in moves||OFF|98A3AA|R|0
+1: Normal length of slow moments in moves||ON|B0D98A|R|1
+1: Normal length of slow moments in moves||OFF|98A3AA|R|0
+1: Normal length of slow moments in moves||ON|B0D98A|R|1
+-1: Normal length of slow moments in moves||OFF|98A3AA|R|0
+-1: Normal length of slow moments in moves||ON|B0D98A|R|1
+-1: Normal length of slow moments in moves||OFF|98A3AA|R|0
+-1: Normal length of slow moments in moves||ON|B0D98A|R|1
+-1: Normal length of slow moments in moves||OFF|98A3AA|R|0
+0: Normal length of slow moments in moves||ON|B0D98A|R|1
 == press Latency
-0: Frames queued ahead|(max latency)|game (?)|98A3AA|SR|1
-0: Frames queued ahead|(max latency)|game (?)|98A3AA|SR|0
-1: Frames queued ahead|(max latency)|game (?)|98A3AA|SR|1
-1: Frames queued ahead|(max latency)|game (?)|98A3AA|SR|2
-1: Frames queued ahead|(max latency)|game (?)|98A3AA|SR|3
-1: Frames queued ahead|(max latency)|game (?)|98A3AA|SR|0
--1: Frames queued ahead|(max latency)|game (?)|98A3AA|SR|3
--1: Frames queued ahead|(max latency)|game (?)|98A3AA|SR|2
--1: Frames queued ahead|(max latency)|game (?)|98A3AA|SR|1
--1: Frames queued ahead|(max latency)|game (?)|98A3AA|SR|0
--1: Frames queued ahead|(max latency)|game (?)|98A3AA|SR|3
-0: Frames queued ahead|(max latency)|game (?)|98A3AA|SR|0
+0: Frames waiting ahead||game (?)|98A3AA|SR|1
+0: Frames waiting ahead||game (?)|98A3AA|SR|0
+1: Frames waiting ahead||game (?)|98A3AA|SR|1
+1: Frames waiting ahead||game (?)|98A3AA|SR|2
+1: Frames waiting ahead||game (?)|98A3AA|SR|3
+1: Frames waiting ahead||game (?)|98A3AA|SR|0
+-1: Frames waiting ahead||game (?)|98A3AA|SR|3
+-1: Frames waiting ahead||game (?)|98A3AA|SR|2
+-1: Frames waiting ahead||game (?)|98A3AA|SR|1
+-1: Frames waiting ahead||game (?)|98A3AA|SR|0
+-1: Frames waiting ahead||game (?)|98A3AA|SR|3
+0: Frames waiting ahead||game (?)|98A3AA|SR|0
 == press FrameWarp
-0: Frame warp|(FrameWarp)|ON (waiting for FSR FG)|67B5E5|R|1
-0: Frame warp|(FrameWarp)|OFF|98A3AA|R|0
-1: Frame warp|(FrameWarp)|ON (waiting for FSR FG)|67B5E5|R|1
-1: Frame warp|(FrameWarp)|OFF|98A3AA|R|0
-1: Frame warp|(FrameWarp)|ON (waiting for FSR FG)|67B5E5|R|1
-1: Frame warp|(FrameWarp)|OFF|98A3AA|R|0
--1: Frame warp|(FrameWarp)|ON (waiting for FSR FG)|67B5E5|R|1
--1: Frame warp|(FrameWarp)|OFF|98A3AA|R|0
--1: Frame warp|(FrameWarp)|ON (waiting for FSR FG)|67B5E5|R|1
--1: Frame warp|(FrameWarp)|OFF|98A3AA|R|0
--1: Frame warp|(FrameWarp)|ON (waiting for FSR FG)|67B5E5|R|1
-0: Frame warp|(FrameWarp)|OFF|98A3AA|R|0
+0: Frame Warp (Beta)||ON (needs FSR frame generation)|67B5E5|R|1
+0: Frame Warp (Beta)||OFF|98A3AA|R|0
+1: Frame Warp (Beta)||ON (needs FSR frame generation)|67B5E5|R|1
+1: Frame Warp (Beta)||OFF|98A3AA|R|0
+1: Frame Warp (Beta)||ON (needs FSR frame generation)|67B5E5|R|1
+1: Frame Warp (Beta)||OFF|98A3AA|R|0
+-1: Frame Warp (Beta)||ON (needs FSR frame generation)|67B5E5|R|1
+-1: Frame Warp (Beta)||OFF|98A3AA|R|0
+-1: Frame Warp (Beta)||ON (needs FSR frame generation)|67B5E5|R|1
+-1: Frame Warp (Beta)||OFF|98A3AA|R|0
+-1: Frame Warp (Beta)||ON (needs FSR frame generation)|67B5E5|R|1
+0: Frame Warp (Beta)||OFF|98A3AA|R|0
 == press WorkerCap
-0: Job-thread limit (handhelds)|(WorkerCap)|10 threads  * restart|67B5E5|SR|10
-0: Job-thread limit (handhelds)|(WorkerCap)|off|98A3AA|SR|0
-1: Job-thread limit (handhelds)|(WorkerCap)|6 threads  * restart|67B5E5|SR|6
-1: Job-thread limit (handhelds)|(WorkerCap)|7 threads  * restart|67B5E5|SR|7
-1: Job-thread limit (handhelds)|(WorkerCap)|8 threads  * restart|67B5E5|SR|8
-1: Job-thread limit (handhelds)|(WorkerCap)|9 threads  * restart|67B5E5|SR|9
--1: Job-thread limit (handhelds)|(WorkerCap)|8 threads  * restart|67B5E5|SR|8
--1: Job-thread limit (handhelds)|(WorkerCap)|7 threads  * restart|67B5E5|SR|7
--1: Job-thread limit (handhelds)|(WorkerCap)|6 threads  * restart|67B5E5|SR|6
--1: Job-thread limit (handhelds)|(WorkerCap)|off|98A3AA|SR|0
--1: Job-thread limit (handhelds)|(WorkerCap)|off|98A3AA|SR|0
-0: Job-thread limit (handhelds)|(WorkerCap)|10 threads  * restart|67B5E5|SR|10
+0: Fewer worker threads (handhelds)||10 threads  * restart|67B5E5|SR|10
+0: Fewer worker threads (handhelds)||off|98A3AA|SR|0
+1: Fewer worker threads (handhelds)||6 threads  * restart|67B5E5|SR|6
+1: Fewer worker threads (handhelds)||7 threads  * restart|67B5E5|SR|7
+1: Fewer worker threads (handhelds)||8 threads  * restart|67B5E5|SR|8
+1: Fewer worker threads (handhelds)||9 threads  * restart|67B5E5|SR|9
+-1: Fewer worker threads (handhelds)||8 threads  * restart|67B5E5|SR|8
+-1: Fewer worker threads (handhelds)||7 threads  * restart|67B5E5|SR|7
+-1: Fewer worker threads (handhelds)||6 threads  * restart|67B5E5|SR|6
+-1: Fewer worker threads (handhelds)||off|98A3AA|SR|0
+-1: Fewer worker threads (handhelds)||off|98A3AA|SR|0
+0: Fewer worker threads (handhelds)||10 threads  * restart|67B5E5|SR|10
 == press P12
-0: Keep 3 more pool threads|(P12)|ON  * restart|67B5E5|R|1
-0: Keep 3 more pool threads|(P12)|OFF|98A3AA|R|0
-1: Keep 3 more pool threads|(P12)|ON  * restart|67B5E5|R|1
-1: Keep 3 more pool threads|(P12)|OFF|98A3AA|R|0
-1: Keep 3 more pool threads|(P12)|ON  * restart|67B5E5|R|1
-1: Keep 3 more pool threads|(P12)|OFF|98A3AA|R|0
--1: Keep 3 more pool threads|(P12)|ON  * restart|67B5E5|R|1
--1: Keep 3 more pool threads|(P12)|OFF|98A3AA|R|0
--1: Keep 3 more pool threads|(P12)|ON  * restart|67B5E5|R|1
--1: Keep 3 more pool threads|(P12)|OFF|98A3AA|R|0
--1: Keep 3 more pool threads|(P12)|ON  * restart|67B5E5|R|1
-0: Keep 3 more pool threads|(P12)|OFF|98A3AA|R|0
+0: Three more worker threads||ON  * restart|67B5E5|R|1
+0: Three more worker threads||OFF|98A3AA|R|0
+1: Three more worker threads||ON  * restart|67B5E5|R|1
+1: Three more worker threads||OFF|98A3AA|R|0
+1: Three more worker threads||ON  * restart|67B5E5|R|1
+1: Three more worker threads||OFF|98A3AA|R|0
+-1: Three more worker threads||ON  * restart|67B5E5|R|1
+-1: Three more worker threads||OFF|98A3AA|R|0
+-1: Three more worker threads||ON  * restart|67B5E5|R|1
+-1: Three more worker threads||OFF|98A3AA|R|0
+-1: Three more worker threads||ON  * restart|67B5E5|R|1
+0: Three more worker threads||OFF|98A3AA|R|0
 == saved
 [Patches] VRR = 1
 [VRR] HitStopFix = 1
@@ -99,48 +99,48 @@ Keeps 3 more pool threads on CPUs with <= 12 threads. Experimental.|Picture unch
 [Patches] P12 = 0
 
 == remote
-0: Smoother frame pacing|(VRR)|OFF|98A3AA|R|0
-1: Smoother frame pacing|(VRR)|ON|B0D98A|R|1
-2: Smoother frame pacing|(VRR)|ON|B0D98A|R|1
-5: Smoother frame pacing|(VRR)|ON|B0D98A|R|1
-12: Smoother frame pacing|(VRR)|ON|B0D98A|R|1
-40: Smoother frame pacing|(VRR)|ON|B0D98A|R|1
--1: Smoother frame pacing|(VRR)|ON|B0D98A|R|1
-0: Fix slow-mo in moves|(HitStopFix)|OFF|98A3AA|R|0
-1: Fix slow-mo in moves|(HitStopFix)|ON|B0D98A|R|1
-2: Fix slow-mo in moves|(HitStopFix)|ON|B0D98A|R|1
-5: Fix slow-mo in moves|(HitStopFix)|ON|B0D98A|R|1
-12: Fix slow-mo in moves|(HitStopFix)|ON|B0D98A|R|1
-40: Fix slow-mo in moves|(HitStopFix)|ON|B0D98A|R|1
--1: Fix slow-mo in moves|(HitStopFix)|ON|B0D98A|R|1
-0: Frames queued ahead|(max latency)|game (?)|98A3AA|SR|0
-1: Frames queued ahead|(max latency)|game (?)|98A3AA|SR|1
-2: Frames queued ahead|(max latency)|game (?)|98A3AA|SR|2
-5: Frames queued ahead|(max latency)|game (?)|98A3AA|SR|3
-12: Frames queued ahead|(max latency)|game (?)|98A3AA|SR|3
-40: Frames queued ahead|(max latency)|game (?)|98A3AA|SR|3
--1: Frames queued ahead|(max latency)|game (?)|98A3AA|SR|0
-0: Frame warp|(FrameWarp)|OFF|98A3AA|R|0
-1: Frame warp|(FrameWarp)|ON (waiting for FSR FG)|67B5E5|R|1
-2: Frame warp|(FrameWarp)|ON (diagnostic)|67B5E5|R|2
-5: Frame warp|(FrameWarp)|ON (diagnostic)|67B5E5|R|2
-12: Frame warp|(FrameWarp)|ON (diagnostic)|67B5E5|R|2
-40: Frame warp|(FrameWarp)|ON (diagnostic)|67B5E5|R|2
--1: Frame warp|(FrameWarp)|OFF|98A3AA|R|0
-0: Job-thread limit (handhelds)|(WorkerCap)|off|98A3AA|SR|0
-1: Job-thread limit (handhelds)|(WorkerCap)|6 threads  * restart|67B5E5|SR|6
-2: Job-thread limit (handhelds)|(WorkerCap)|6 threads  * restart|67B5E5|SR|6
-5: Job-thread limit (handhelds)|(WorkerCap)|6 threads  * restart|67B5E5|SR|6
-12: Job-thread limit (handhelds)|(WorkerCap)|12 threads  * restart|67B5E5|SR|12
-40: Job-thread limit (handhelds)|(WorkerCap)|31 threads  * restart|67B5E5|SR|31
--1: Job-thread limit (handhelds)|(WorkerCap)|off|98A3AA|SR|0
-0: Keep 3 more pool threads|(P12)|OFF|98A3AA|R|0
-1: Keep 3 more pool threads|(P12)|ON  * restart|67B5E5|R|1
-2: Keep 3 more pool threads|(P12)|ON  * restart|67B5E5|R|1
-5: Keep 3 more pool threads|(P12)|ON  * restart|67B5E5|R|1
-12: Keep 3 more pool threads|(P12)|ON  * restart|67B5E5|R|1
-40: Keep 3 more pool threads|(P12)|ON  * restart|67B5E5|R|1
--1: Keep 3 more pool threads|(P12)|ON  * restart|67B5E5|R|1
+0: Real speed below the frame cap||OFF|98A3AA|R|0
+1: Real speed below the frame cap||ON|B0D98A|R|1
+2: Real speed below the frame cap||ON|B0D98A|R|1
+5: Real speed below the frame cap||ON|B0D98A|R|1
+12: Real speed below the frame cap||ON|B0D98A|R|1
+40: Real speed below the frame cap||ON|B0D98A|R|1
+-1: Real speed below the frame cap||ON|B0D98A|R|1
+0: Normal length of slow moments in moves||OFF|98A3AA|R|0
+1: Normal length of slow moments in moves||ON|B0D98A|R|1
+2: Normal length of slow moments in moves||ON|B0D98A|R|1
+5: Normal length of slow moments in moves||ON|B0D98A|R|1
+12: Normal length of slow moments in moves||ON|B0D98A|R|1
+40: Normal length of slow moments in moves||ON|B0D98A|R|1
+-1: Normal length of slow moments in moves||ON|B0D98A|R|1
+0: Frames waiting ahead||game (?)|98A3AA|SR|0
+1: Frames waiting ahead||game (?)|98A3AA|SR|1
+2: Frames waiting ahead||game (?)|98A3AA|SR|2
+5: Frames waiting ahead||game (?)|98A3AA|SR|3
+12: Frames waiting ahead||game (?)|98A3AA|SR|3
+40: Frames waiting ahead||game (?)|98A3AA|SR|3
+-1: Frames waiting ahead||game (?)|98A3AA|SR|0
+0: Frame Warp (Beta)||OFF|98A3AA|R|0
+1: Frame Warp (Beta)||ON (needs FSR frame generation)|67B5E5|R|1
+2: Frame Warp (Beta)||ON (diagnostic)|67B5E5|R|2
+5: Frame Warp (Beta)||ON (diagnostic)|67B5E5|R|2
+12: Frame Warp (Beta)||ON (diagnostic)|67B5E5|R|2
+40: Frame Warp (Beta)||ON (diagnostic)|67B5E5|R|2
+-1: Frame Warp (Beta)||OFF|98A3AA|R|0
+0: Fewer worker threads (handhelds)||off|98A3AA|SR|0
+1: Fewer worker threads (handhelds)||6 threads  * restart|67B5E5|SR|6
+2: Fewer worker threads (handhelds)||6 threads  * restart|67B5E5|SR|6
+5: Fewer worker threads (handhelds)||6 threads  * restart|67B5E5|SR|6
+12: Fewer worker threads (handhelds)||12 threads  * restart|67B5E5|SR|12
+40: Fewer worker threads (handhelds)||31 threads  * restart|67B5E5|SR|31
+-1: Fewer worker threads (handhelds)||off|98A3AA|SR|0
+0: Three more worker threads||OFF|98A3AA|R|0
+1: Three more worker threads||ON  * restart|67B5E5|R|1
+2: Three more worker threads||ON  * restart|67B5E5|R|1
+5: Three more worker threads||ON  * restart|67B5E5|R|1
+12: Three more worker threads||ON  * restart|67B5E5|R|1
+40: Three more worker threads||ON  * restart|67B5E5|R|1
+-1: Three more worker threads||ON  * restart|67B5E5|R|1
 == saved
 [Patches] VRR = 1
 [VRR] HitStopFix = 1
@@ -150,38 +150,38 @@ Keeps 3 more pool threads on CPUs with <= 12 threads. Experimental.|Picture unch
 [Patches] P12 = 1
 
 == online
-Smoother frame pacing|(VRR)|ON|B0D98A|R|1
-Fix slow-mo in moves|(HitStopFix)|ON|B0D98A|R|1
-Frames queued ahead|(max latency)|game (?)|98A3AA|SR|0
-Frame warp|(FrameWarp)|OFF|98A3AA|R|0
-Job-thread limit (handhelds)|(WorkerCap)|off|98A3AA|SR|0
-Keep 3 more pool threads|(P12)|ON  * restart|67B5E5|R|1
-Smoother frame pacing|(VRR)|ON|B0D98A|R|1 active 0
-Frames queued ahead|(max latency)|game (?)|98A3AA|SR|0
-Frames queued ahead|(max latency)|2 (game ?)|B0D98A|SR|0
-Frames queued ahead|(max latency)|game (1)|98A3AA|SR|0
-Frames queued ahead|(max latency)|2 (game 1)|B0D98A|SR|0
-Frames queued ahead|(max latency)|game (n/a: no waitable swapchain)|7A848A|SR|0
-Frames queued ahead|(max latency)|2 (n/a: no waitable swapchain)|7A848A|SR|0
-Frame warp|(FrameWarp)|OFF|98A3AA|R|0
-Frame warp|(FrameWarp)|OFF|98A3AA|R|0
-Frame warp|(FrameWarp)|OFF|98A3AA|R|0
-Frame warp|(FrameWarp)|OFF|98A3AA|R|0
-Frame warp|(FrameWarp)|ON (waiting for FSR FG)|67B5E5|R|1
-Frame warp|(FrameWarp)|failed - see the log|7A848A|R|1
-Frame warp|(FrameWarp)|ON (FSR Frame Gen)|B0D98A|R|1
-Frame warp|(FrameWarp)|failed - see the log|7A848A|R|1
-Frame warp|(FrameWarp)|ON (diagnostic)|67B5E5|R|2
-Frame warp|(FrameWarp)|failed - see the log|7A848A|R|2
-Frame warp|(FrameWarp)|ON (diagnostic)|67B5E5|R|2
-Frame warp|(FrameWarp)|failed - see the log|7A848A|R|2
+Real speed below the frame cap||ON|B0D98A|R|1
+Normal length of slow moments in moves||ON|B0D98A|R|1
+Frames waiting ahead||game (?)|98A3AA|SR|0
+Frame Warp (Beta)||OFF|98A3AA|R|0
+Fewer worker threads (handhelds)||off|98A3AA|SR|0
+Three more worker threads||ON  * restart|67B5E5|R|1
+Real speed below the frame cap||ON|B0D98A|R|1 active 0
+Frames waiting ahead||game (?)|98A3AA|SR|0
+Frames waiting ahead||2 (game ?)|B0D98A|SR|0
+Frames waiting ahead||game (1)|98A3AA|SR|0
+Frames waiting ahead||2 (game 1)|B0D98A|SR|0
+Frames waiting ahead||game (n/a: no waitable swapchain)|7A848A|SR|0
+Frames waiting ahead||2 (n/a: no waitable swapchain)|7A848A|SR|0
+Frame Warp (Beta)||OFF|98A3AA|R|0
+Frame Warp (Beta)||OFF|98A3AA|R|0
+Frame Warp (Beta)||OFF|98A3AA|R|0
+Frame Warp (Beta)||OFF|98A3AA|R|0
+Frame Warp (Beta)||ON (needs FSR frame generation)|67B5E5|R|1
+Frame Warp (Beta)||failed - see the log|7A848A|R|1
+Frame Warp (Beta)||ON|B0D98A|R|1
+Frame Warp (Beta)||failed - see the log|7A848A|R|1
+Frame Warp (Beta)||ON (diagnostic)|67B5E5|R|2
+Frame Warp (Beta)||failed - see the log|7A848A|R|2
+Frame Warp (Beta)||ON (diagnostic)|67B5E5|R|2
+Frame Warp (Beta)||failed - see the log|7A848A|R|2
 == reset
-Smoother frame pacing|(VRR)|ON|B0D98A|R|1
-Fix slow-mo in moves|(HitStopFix)|ON|B0D98A|R|1
-Frames queued ahead|(max latency)|game (?)|98A3AA|SR|0
-Frame warp|(FrameWarp)|OFF|98A3AA|R|0
-Job-thread limit (handhelds)|(WorkerCap)|off|98A3AA|SR|0
-Keep 3 more pool threads|(P12)|OFF|98A3AA|R|0
+Real speed below the frame cap||ON|B0D98A|R|1
+Normal length of slow moments in moves||ON|B0D98A|R|1
+Frames waiting ahead||game (?)|98A3AA|SR|0
+Frame Warp (Beta)||OFF|98A3AA|R|0
+Fewer worker threads (handhelds)||off|98A3AA|SR|0
+Three more worker threads||OFF|98A3AA|R|0
 == saved
 [Patches] VRR = 1
 [VRR] HitStopFix = 1

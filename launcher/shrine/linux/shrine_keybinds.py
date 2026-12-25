@@ -33,7 +33,7 @@ class KeybindFormat(str, Enum):
     VK_DECIMAL = "VkDecimal"        # Training / manifest.ini / FrameGenToggle
     VK_HEX_OR_AUTO = "VkHexOrAuto"  # OptiScaler: 0x2D, auto, 0
     RESHADE_TUPLE = "ReshadeTuple"  # ReShade: 36,0,0,0 (vk,ctrl,shift,alt)
-    GAMEPAD = "Gamepad"             # EngineFix HoldButton / BossRematch PadGesture / Training ReturnGate
+    GAMEPAD = "Gamepad"             # EngineFix HoldButton / Training ReturnGate
     SKILL_MOD_YAML = "SkillModYaml" # Nioh3SkillMod/SkillMod.yaml: general -> menu_key: F5
 
 
@@ -879,33 +879,12 @@ class KeybindStore:
         except Exception:
             pass
 
-        # 2. Boss Rematch
+        # 2. Boss Rush
         try:
-            br_ini = settings_store.resolve_module_ini("Nioh3BossRematch")
-            br_exists = os.path.isfile(br_ini) or is_mod_on("BossRematch", "Nioh3BossRematch.asi")
+            br_ini = settings_store.resolve_module_ini("Nioh3BossRush")
+            br_exists = os.path.isfile(br_ini) or is_mod_on("BossRush", "Nioh3BossRush.asi")
             if br_exists:
-                covered_inis.add(_norm_path(br_ini))
-                br_on = is_mod_on("BossRematch", "Nioh3BossRematch.asi")
-                overlay_on = True  # B8: [Menu] Overlay is gone (the Mods page entry is the only on/off)
-                br_disp = self._rel(br_ini)
-                self._add_entry(KeybindEntry(
-                    id="BossRematch:Menu.Hotkey", mod_key="BossRematch", mod_display_name="Boss Rematch",
-                    is_mod_enabled=br_on, is_feature_enabled=overlay_on, priority=2,
-                    label="Boss Rematch menu hotkey", help="Opens the standalone Boss Rematch overlay when active.",
-                    ini_path=br_ini, ini_display=br_disp, section="Menu", key="Hotkey",
-                    default_value="F7", raw_value=read_ini(br_ini, "Menu", "Hotkey", "F7"),
-                    format=KeybindFormat.KEY_NAME, keys=KeyMap.F_KEYS, never_off=True,  # it reads "None" as F7
-                ))
-                pad_gest = read_ini(br_ini, "Menu", "PadGesture", "1") != "0"
-                self._add_entry(KeybindEntry(
-                    id="BossRematch:Menu.PadGesture", mod_key="BossRematch", mod_display_name="Boss Rematch",
-                    is_mod_enabled=br_on, is_feature_enabled=overlay_on and pad_gest, priority=2,
-                    label="Boss Rematch gamepad gesture",
-                    help="Hold Back/View + D-pad Up for 1 s to open Boss Rematch.",
-                    ini_path=br_ini, ini_display=br_disp, section="Menu", key="PadGesture",
-                    default_value="1", raw_value="Back+DpadUp" if pad_gest else "None",
-                    format=KeybindFormat.GAMEPAD, editable=False,
-                ))
+                covered_inis.add(_norm_path(br_ini))  # no key of its own; an old [Menu] Hotkey line is not listed
         except Exception:
             pass
 

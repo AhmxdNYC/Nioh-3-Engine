@@ -19,7 +19,7 @@ Timeline (EngineFix-only fix):
                (incremental zips, previous bytes for everything unchanged, Setup exe/pyz in parallel).
   publish      only after every test passed and the package is staged: publish_github.py (source guard, launch gate,
                draft, parallel retried uploads, digest check, then Latest). Without --publish: the same guards as a dry run.
-  site         fallback stable2.json is generated from the final hashes and validated while the uploads run; deployed
+  site         fallback stable3.json is generated from the final hashes and validated while the uploads run; deployed
                the moment the uploads are verified (--deploy-site).
   smoke        right after the deploy: scratch-folder update from the previous full install (live with --publish,
                else against the staged bytes).
@@ -59,15 +59,39 @@ class Timeline:
         print(f"== {stage}: {round((start - self.t0) / 60, 2)} -> {round((end - self.t0) / 60, 2)} min", flush=True)
 
 
-def prev_digests(tag: str) -> dict:
+def release_digests(tag: str):
+    """{name: digest} of a release, None when there is no such release"""
     r = subprocess.run(["gh", "api", f"repos/{PUBLIC}/releases/tags/{tag}", "--jq", "[.assets[] | {name, digest}]"],
-                       capture_output=True, text=True, check=True)
+                       capture_output=True, text=True)
+    if r.returncode:
+        if "404" in r.stderr:
+            return None
+        raise SystemExit(f"cannot read the release {tag}: {r.stderr.strip()[-300:]}")
     return {a["name"]: a["digest"] for a in json.loads(r.stdout)}
+
+
+def prev_digests(tag: str) -> dict:
+    """with those of files-<tag>, when the previous release was split (publish_github.py --split-files)"""
+    player, updater = release_digests(tag), release_digests("files-" + tag)
+    if player is None:
+        raise SystemExit(f"no release {tag}")
+    if not updater:
+        return player
+    both = {**updater, **player}
+    both.pop("SHA256SUMS.txt", None)  # each of the two has its own; the previous output folder has the one for all files
+    return both
 
 
 def fetch_prev(tag: str, dest: Path) -> None:
     dest.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["gh", "release", "download", tag, "-R", PUBLIC, "-D", str(dest), "--skip-existing"], check=True)
+    sums = {}
+    for t in ("files-" + tag, tag):
+        if release_digests(t) is None and t != tag:
+            continue
+        (dest / "SHA256SUMS.txt").unlink(missing_ok=True)
+        subprocess.run(["gh", "release", "download", t, "-R", PUBLIC, "-D", str(dest), "--skip-existing"], check=True)
+        sums.update(package.read_sums((dest / "SHA256SUMS.txt").read_text(encoding="utf-8")))
+    (dest / "SHA256SUMS.txt").write_text("".join(f"{h}  {n}\n" for n, h in sorted(sums.items())), encoding="utf-8", newline="\n")
 
 
 def publish_step(o, out: Path) -> None:
@@ -76,6 +100,8 @@ def publish_step(o, out: Path) -> None:
     import publish_github as pg
     notes = str(o.notes or ROOT / f"release/notes-v{o.version}.md")
     args = ["--tag", "v" + o.version, "--notes", notes, "--dir", str(out), "--upload-jobs", str(o.upload_jobs)]
+    if o.split_files:
+        args.append("--split-files")
     if o.publish:  # the real run has every guard of the dry run (source guard, launch gate) before its first upload
         if pg.main(args):
             raise SystemExit("publish failed: the release stays an unpublished draft; rerun publish_github.py with --resume")
@@ -99,19 +125,19 @@ def deploy_hook(o, stage_dir: Path) -> None:
 
 
 def wait_live(version: str, limit_s: int = 1500) -> None:
-    """the edge cache can keep the old stable2.json for up to ~20 min (v2.0.17): poll until it says version"""
+    """the edge cache can keep the old list for up to ~20 min (v2.0.17): poll until it says version"""
     import urllib.request
     t0 = time.time()
     while time.time() - t0 < limit_s:
         try:
-            with urllib.request.urlopen(sitefeed.LIVE_STABLE2 + f"?t={int(time.time())}", timeout=20) as r:
+            with urllib.request.urlopen(sitefeed.LIVE + f"?t={int(time.time())}", timeout=20) as r:
                 if json.loads(r.read()).get("version") == version:
-                    print(f"live stable2.json says {version} after {time.time() - t0:.0f} s")
+                    print(f"live {sitefeed.FEED} says {version} after {time.time() - t0:.0f} s")
                     return
         except OSError:
             pass
         time.sleep(15)
-    print(f"live stable2.json still not {version} after {limit_s} s; the smoke test will fail")
+    print(f"live {sitefeed.FEED} still not {version} after {limit_s} s; the smoke test will fail")
 
 
 def linux_mode(forge: dict, ci_ref, bench: bool, publish: bool) -> str:
@@ -281,7 +307,7 @@ def run(o) -> int:
 
     def site_stage():
         try:
-            sitefeed.stage(Path(o.sitelive), out, o.version, o.news, stage_dir)
+            sitefeed.stage(Path(o.sitelive), out, o.version, o.news, stage_dir, o.split_files)
         except BaseException as e:  # noqa: BLE001
             site_err.append(str(e))
         site_staged.set()
@@ -306,14 +332,20 @@ def run(o) -> int:
     tl.add("site (staged during publish, deploy after verify)", s_pub, None)
     tl.rows[-1]["deploy_start"] = round((s_dep - tl.t0) / 60, 3)
     s_sm = time.time()
-    prev_zip = prev / f"Nioh3-{o.prev_version}-full-install.zip"
+    prev_zip = smoke_start(prev, o.prev_version, out, o.version)
     if o.publish and o.deploy_site:
         wait_live(o.version)
         ok = smoke.smoke(prev_zip, work / "smoke", expect=o.version)
     else:
-        ok = smoke.smoke(prev_zip, work / "smoke", out, stage_dir / "fallback/stable2.json", expect=o.version)
+        ok = smoke.smoke(prev_zip, work / "smoke", out, stage_dir / "fallback" / sitefeed.FEED, expect=o.version)
     tl.add("smoke", s_sm)
     return finish(o, tl, 0 if ok else 1)
+
+
+def smoke_start(prev: Path, prev_version: str, out: Path, version: str) -> Path:
+    """the zip the updater starts from: the release before. Up to 2.0.30 that is another layout, which only Setup replaces: then this
+    release itself, and its updater must find it complete"""
+    return out / forge_app.manual_zip(version) if forge_app.replaced_by_setup(prev_version) else forge_app.released_manual_zip(prev, prev_version)
 
 
 def finish(o, tl, rc) -> int:
@@ -328,8 +360,10 @@ def main(argv=None) -> int:
     a = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     a.add_argument("--version", required=True)
     a.add_argument("--prev-version", required=True)
+    a.add_argument("--split-files", action="store_true", help="the updater's single files go to files-vX.Y.Z, players see only what "
+                   "they need (release/github-page/DOWNLOADS.md)")
     a.add_argument("--prev-dir", help="the previous release's staged assets (checked against GitHub's digests); else downloaded")
-    a.add_argument("--sitelive", required=True, help="live site source (only fallback/stable2.json is read; written on deploy)")
+    a.add_argument("--sitelive", required=True, help="live site source (only fallback/stable3.json is read, the first time stable2.json; written on deploy)")
     a.add_argument("--news", required=True)
     a.add_argument("--notes")
     a.add_argument("--work", default=str(ROOT / "build" / "fastrel-release"))

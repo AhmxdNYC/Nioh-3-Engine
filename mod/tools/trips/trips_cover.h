@@ -6,11 +6,11 @@
 // PsFarTick, RhLoadScreen / return home, the Fight now / KeepGear exports.
 #pragma once
 // ---- training_entry_cover.h:1-10 (settings, the fade's state)
-// ---- bridge 6519: arena switch transition. Own topmost click-through layered window (like Boss Rematch's menu, no graphics hook): fades to black around the swap and holds
+// ---- arena switch transition. Own topmost click-through layered window (like Boss Rematch's menu, no graphics hook): fades to black around the swap and holds
 // until the new arena has settled (boss spawned, stage state 5, no placeable loads in flight, quiet for FadeStableMs) instead of showing the 20-35 s streaming pop-in.
 // Same-world Fight now: black first (FadeOutMs), then the in-place swap, then hold, then FadeInMs. Cross-world: black from the call, hold through the world switch + swap + settle.
 static int g_cfg_fade = 1, g_cfg_fade_out = 250, g_cfg_fade_in = 400, g_cfg_fade_min = 800, g_cfg_fade_stable = 500, g_cfg_fade_max = 60000;
-// ally #8076/#8093: the settle check also waited for EVERY loaded cell's placeable loads (open-world streaming, 26-44 s on the Ally) while the boss was
+// the settle check also waited for EVERY loaded cell's placeable loads (open-world streaming, 26-44 s on the Ally) while the boss was
 // already live (7-30 s fighting in the dark). [Fade] AreaWaitMs (default 1500): once the boss is spawned, the player released and the stage ready, wait at
 // most this long for the area objects, then fade in anyway (streaming pop-in at the edges is visible, the fight is not hidden). 0 = old behaviour (wait for all).
 static int g_cfg_fade_areawait = 500;  // pc 05:29: 1500 left the boss live 2.2 s under black; 500 + the stable window counted from ready -> ~0.5 s
@@ -28,9 +28,10 @@ static int (*p_osdLoad)(int, const char*, const char*);  // host edit: the entry
 // [ArenaSwap] EntryLoadScreen = 1 (default) shows the same screen as Return (title + moving bar + stage) until
 // the player can move: Return's end (FadeSettled for StableMs) after the swap has actually started. 0 = black fade only.
 static int g_cfg_entry_ls = 1, g_el_miss;
+static int g_el_held;  // a run's change of arena has the loading screen (trips_run_move.h RmCover): it takes it down itself
 static N3TripEntryLs g_el;  // host edit: N3TripEntryLs (trips_host_abi.h), same fields. Title / stage: load_screen's two lines (overlay service)
 // ---- training_entry_cover.h:32-81 (the trip label; Nioh3Training_TripLabel's body is the service's label(): TripLabelSet)
-// user 2026-12-19: the screen names the mode being loaded (trip_label_calc.h): "Loading Boss Rush: <run>" / "Boss Match: <boss>" /
+// the screen names the mode being loaded (trip_label_calc.h): "Loading Boss Rush: <run>" / "Boss Match: <boss>" /
 // "Training: <name>", then "Arena: <arena>". Training's own view of the trip (the export that started it, names from the arena table)
 // plus, when it names this trip, the label Boss Rematch sent just before (Nioh3Training_TripLabel, ../shared/trip_label_abi.h: the
 // run's name, k/N, its display names). An older Boss Rematch sends none: Training's own view; neither: a generic line.
@@ -53,8 +54,8 @@ static void TripOwnSet(int mode, uint32_t bossMission, uint32_t arenaMission, co
 static int TripLabelSet(const N3TripLabel* l) {  // host edit: was N3T_API int Nioh3Training_TripLabel (Training forwards it here)
     if (!l) { AcquireSRWLockExclusive(&g_tl_lock); memset(&g_tl_sent, 0, sizeof g_tl_sent); ReleaseSRWLockExclusive(&g_tl_lock); return 1; }
     if (!N3TlValid(l)) { Log("TRIP label refused (size %u, version %u, mode %d)", l->size, l->size >= 12 ? l->version : 0, l->size >= 12 ? l->mode : -1); return 0; }
-    N3TripLabel c; memcpy(&c, l, sizeof c);  // a newer sender's extra fields are not read
-    c.size = sizeof c; c.run[sizeof c.run - 1] = 0; c.boss[sizeof c.boss - 1] = 0; c.arena[sizeof c.arena - 1] = 0;
+    N3TripLabel c; memset(&c, 0, sizeof c); memcpy(&c, l, l->size < sizeof c ? l->size : sizeof c);  // an older sender's missing fields stay empty, a newer one's extra fields are not read
+    c.size = sizeof c; c.run[sizeof c.run - 1] = 0; c.boss[sizeof c.boss - 1] = 0; c.arena[sizeof c.arena - 1] = 0; c.what[sizeof c.what - 1] = 0;
     AcquireSRWLockExclusive(&g_tl_lock); g_tl_sent = c; g_tl_sentAt = GetTickCount(); ReleaseSRWLockExclusive(&g_tl_lock);
     Log("TRIP label from Boss Rematch: mode %d, %d/%d, run '%s', boss 0x%X '%s', arena 0x%X '%s'", c.mode, c.index, c.total, c.run, c.bossMission, c.boss, c.arenaMission, c.arena);
     return 1;
@@ -142,7 +143,7 @@ static void FadeWant(int on, const char* why) {
     if (g_fd_want != on) { g_fd_want = on; if (on) g_fd_tPl = 0; g_fd.tWant = GetTickCount(); Log("FADE %s (%s), alpha %ld", on ? "to black" : "back in", why, FdAlpha()); if (p_osdFade) p_osdFade(on, on ? g_cfg_fade_out : g_cfg_fade_in);
         if (TraceOn()) { const uint8_t* gs = GameState(); RushTrace(on ? RT_COVER_ON : RT_COVER_OFF, "fade %s (%s), GAMESTATE[2] %u", on ? "to black" : "back in", why, gs ? gs[2] : 0xFF); } }  // host edit: g_rf.traceOn
 }
-static int g_cfg_fade_pwait = -1;  // [Fade] PlaceableWaitMs (pc2 #6801): -1 = hold the cover until every placeable load finished (old); N >= 0 = give up waiting for them N ms after everything else is ready
+static int g_cfg_fade_pwait = -1;  // [Fade] PlaceableWaitMs: -1 = hold the cover until every placeable load finished (old); N >= 0 = give up waiting for them N ms after everything else is ready
 static int FadeBaseReady(void) { return !(SpawnBusy() || (g_ar.active && !g_ar.released) || StageState() != 5 || !PlayerChar()); }  // host edit: g_sp.active || g_vf.respawnAt
 static int FadeSettled(void) {
     if (!FadeBaseReady()) return 0;
@@ -210,7 +211,7 @@ static void FadeTick(void) {
 // Ending in the arena the player is still standing in would flash the screen off before Fight now runs.
 static void EntryLsTick(void) {
     if (EntryCoverTick()) return;  // host edit: if (g_entryCover.active) { EntryCoverTick(); return; }
-    if (!g_el.on) return;
+    if (!g_el.on || g_el_held) return;
     DWORD now = GetTickCount();
     if (ReturnActive()) { EntryLs(0, "return"); return; }  // host edit: g_rh.active || g_rh_ls_on
     if (now - g_el.t0 > (DWORD)(g_cfg_fade_max > 0 ? g_cfg_fade_max : 60000)) { EntryLs(0, "max hold"); return; }

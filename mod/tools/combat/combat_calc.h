@@ -35,9 +35,9 @@ static inline int N3CbStageOk(int kind, int stage) {
     if (kind == N3CB_KIND_HP || kind == N3CB_KIND_KI) return stage >= N3CB_PRE && stage <= N3CB_OBSERVE;
     return kind >= N3CB_KIND_SPEED && kind <= N3CB_KIND_KIBAR && stage == 0;
 }
-// handle > 0, 0 = refused (bad kind / stage, no callback, table full)
+// handle > 0, 0 = refused (bad kind / stage, no callback, table full). KIBAR: the callback is the painter (fn2); its want (fn) may be 0 = every walk.
 static inline int N3CbAdd(N3CbTable* t, int kind, int stage, int order, void* fn, void* fn2, void* ctx, volatile long* gate, const char* owner) {
-    if (!t || !fn || !N3CbStageOk(kind, stage)) return 0;
+    if (!t || !(kind == N3CB_KIND_KIBAR ? fn2 : fn) || !N3CbStageOk(kind, stage)) return 0;
     for (int i = 0; i < N3CB_MAX; ++i) {
         N3CbUser* u = &t->u[i];
         if (u->handle) continue;
@@ -118,6 +118,9 @@ static inline int N3CbOwnerMay(const char* cur, uint64_t lease, uint64_t now, co
     if (!cur || !cur[0] || !lease || now < lease || now - lease >= N3RUSH_LEASE_MS) return 1;
     return want && !strcmp(cur, want);
 }
+// was the boss list asked for within the last ms? at = GetTickCount() | 1, 0 = never. Two frames can share one (even) tick, then at is 1 ms ahead of now:
+// the difference is signed, or the list would be emptied while somebody uses it
+static inline int N3CbAskedLately(uint32_t now, uint32_t at, uint32_t ms) { return at && (int32_t)(now - at) < (int32_t)ms; }
 // boss list merge (combat_bosses.h): add one boss unless its actor is already in, 0, or the list is full; returns the new count
 static inline int N3CbBlAdd(N3CbBoss* l, int n, int max, uint64_t actor, uint32_t chr) {
     if (!actor || n >= max) return n;

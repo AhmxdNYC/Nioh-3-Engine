@@ -2,7 +2,7 @@
 // T-static tool: header-only, included by exactly one translation unit per DLL. It holds the page trail, the cursor, the toast,
 // the snapshot / action server (shared/abi/pages_abi.h, the rematch_menu_bridge v2 model) and the UI worker thread, and it
 // publishes one "page.<Mod>[.<Tab>]" table per tab through Core v4 (svc_publish). The mod supplies only its pages (PkPages).
-// Layout = Boss Rematch's hosted menu (title row, 'Mod menu', 'Close', the scrolled list, a pinned Back, "-- group --" headers,
+// Layout = Boss Rematch's hosted menu (title row, the scrolled list, a pinned Back, "-- group --" headers,
 // footer, toast), so a tab looks the same whichever DLL draws it. Pure rules: page_kit_calc.h.
 //
 // Threads: every page callback runs on this DLL's UI worker (PkWorker) only. The host's attach / post / copy_snapshot calls are
@@ -84,7 +84,7 @@ struct Server {
     N3PageSnapshot snap{};
     uint64_t host = 0, session = 0, next = 0;
     int queue[32] = {}; uint64_t queueGen[32] = {}; int qHead = 0, qCount = 0;
-    bool closeReq = false, hostMenu = false, open = false, hostMenuReq = false;
+    bool closeReq = false, open = false;
     char gotoSvc[64] = "", gotoPending[64] = "";
     bool jumpFlag = false;  // cross-tab jump (N3PG_F_GOTO): pending = asked by a row, gotoSvc = published
     int curTab = 0;
@@ -168,7 +168,7 @@ template <int T> int Copy(uint64_t session, N3PageSnapshot* out, uint32_t bytes)
     TryLock l; if (!l.held) return N3PG_BUSY;
     if (!session || session != s.session) return N3PG_STALE_SESSION;
     *out = s.snap;
-    if (s.curTab != T) out->flags &= ~(uint32_t)(N3PG_F_OPEN | N3PG_F_CLOSE_REQ | N3PG_F_HOST_MENU);  // only the open tab reads as open
+    if (s.curTab != T) out->flags &= ~(uint32_t)(N3PG_F_OPEN | N3PG_F_CLOSE_REQ);  // only the open tab reads as open
     return N3PG_OK;
 }
 
@@ -197,16 +197,12 @@ inline void OpenTab(int tab, bool resume) {
         Trail() = m.pages; Sel() = m.sel;
         if (s.pages->load_memo) s.pages->load_memo(tab, m.extra, 8);
     }
-    s.open = true; s.hostMenuReq = false; s.gotoPending[0] = 0;
+    s.open = true; s.gotoPending[0] = 0;
     if (s.pages->opened) s.pages->opened(tab, resume);
 }
 // The current page's rows, in one buffer for all of the worker (the longest page fits, a short one writes only its own rows). Good until the next call.
 inline int Items(int*& it) { static int buf[kMaxItems]; it = buf; return S().pages->items(buf, kMaxItems); }
 inline bool Accept() {
-    const int sel = Sel();
-    const int kind = pk_accept_kind(sel);
-    if (kind == PK_ACCEPT_CLOSE) return true;
-    if (kind == PK_ACCEPT_HOSTMENU) { S().hostMenuReq = true; return true; }  // the host's first page is the top level
     int* it;
     const int n = Items(it);
     if (!n) return false;
@@ -222,7 +218,7 @@ inline bool BackAct() {
 inline void Change(int dir) {
     int* it;
     const int n = Items(it);
-    if (!n || Sel() < 0) return;  // 'Mod menu' / 'Close' have no Left / Right
+    if (!n) return;
     if (Sel() >= n) Sel() = n - 1;
     S().pages->change(it[Sel()], dir);
 }
@@ -267,10 +263,8 @@ inline int Fill(N3PageRow* rows, int cap, char* footer, size_t nf) {
     const int n = detail::Items(it);
     Sel() = pk_clamp_sel(Sel(), n);
     const int sel = Sel();
-    add(sel == -2 ? cWhite : cGray, sel == -2, "%s Mod menu   A: open", sel == -2 ? ">" : " ");
-    add(sel == -1 ? cWhite : cGray, sel == -1, "%s Close   A: close the mod menu", sel == -1 ? ">" : " ");
     const bool grouped = p.group && n > 0 && (p.group(it[0]) != nullptr || (n > 1 && p.group(it[1]) != nullptr));
-    const PkWindow w = pk_window(n, sel, cap, grouped ? 1 : 0, n > 0 && it[n - 1] == p.back_item);
+    const PkWindow w = pk_window(n, sel, cap, grouped ? 1 : 0, n > 0 && it[n - 1] == p.back_item, p.group ? pk_headers(it, n, p.group) : 0);
     const char* lastGroup = nullptr;
     for (int i = w.first; i < w.n_list && k < cap - 1 - w.pin_back; ++i) {
         const bool s = i == sel;
@@ -322,7 +316,7 @@ inline void WorkerPass() {
     uint64_t gen = 0; uint32_t action = 0;
     if (Pop(gen, action) && gen == s.snap.generation) {
         const uint32_t base = action & 0xFF;
-        if (base == N3PG_OPEN || base == N3PG_RESUME) { s.hostMenu = false; OpenTab((int)(action >> 8) % (s.pages->tab_count > 0 ? s.pages->tab_count : 1), base == N3PG_RESUME); }
+        if (base == N3PG_OPEN || base == N3PG_RESUME) { OpenTab((int)(action >> 8) % (s.pages->tab_count > 0 ? s.pages->tab_count : 1), base == N3PG_RESUME); }
         else if (s.open) {
             switch (base) {
                 case N3PG_UP: Move(-1); break;
@@ -338,7 +332,6 @@ inline void WorkerPass() {
         }
         bool jump = false;
         if (closeRequested) {
-            if (s.hostMenuReq) s.hostMenu = true;
             if (s.gotoPending[0]) { memcpy(s.gotoSvc, s.gotoPending, sizeof s.gotoSvc); s.gotoPending[0] = 0; jump = true; }
             Remember(); s.open = false;
         }
@@ -346,7 +339,7 @@ inline void WorkerPass() {
         ++s.snap.generation;
     }
     if (s.session) {
-        s.snap.flags = N3PG_F_READY | (s.open ? N3PG_F_OPEN : 0u) | (closeRequested ? N3PG_F_CLOSE_REQ : 0u) | (s.hostMenu && !s.open ? N3PG_F_HOST_MENU : 0u) |
+        s.snap.flags = N3PG_F_READY | (s.open ? N3PG_F_OPEN : 0u) | (closeRequested ? N3PG_F_CLOSE_REQ : 0u) |
                        (closeRequested && s.jumpFlag ? N3PG_F_GOTO : 0u);
         if (s.open || closeRequested) Publish();
         s.snap.worker_tick_ms = GetTickCount64();

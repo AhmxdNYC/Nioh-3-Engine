@@ -195,7 +195,7 @@ void StartGridfast(const Ctx& c, efrows::RowHost*) {
     gridfast::Start(oi);
 }
 
-// UQ UiQuadMirror (uimirror.cpp, [Debug] UiQuadMirror = 0 by default; #170805): UI quad build on a cached vertex copy
+// UQ (uimirror.cpp, [Patches] UQ = 1 by default; #170805): UI quad build on a cached vertex copy
 void StartUimirror(const Ctx& c, efrows::RowHost*) { uimirror::Start(Info<uimirror::StartInfo>(c)); }
 
 const struct Step {

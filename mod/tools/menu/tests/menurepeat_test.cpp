@@ -229,7 +229,7 @@ int main() {
         for (int e = 0; e < 960; e += 8, t += 8) inMenu += StickPulseGate(StickStep(s, kSR, 0, d.Update(true, t), t, 1), StickPulseLive(true, 1, b.Update(true, 1), false, false)) ? 1 : 0;
         for (int e = 0; e < 500; e += 8, t += 8) gap += StickPulseGate(StickStep(s, kSR, 0, d.Update(true, t), t, 1), StickPulseLive(true, 0, b.Update(true, 0), false, false)) ? 1 : 0;
         for (int e = 0; e < 400; e += 8, t += 8) after += StickPulseGate(StickStep(s, kSR, 0, d.Update(false, t), t, 1), StickPulseLive(false, 0, b.Update(false, 0), false, false)) ? 1 : 0;
-        CHECK(sysMenu > 0);  // the stick steps a menu that never blocks (was 0: the human's report)
+        CHECK(sysMenu > 0);  // the stick steps a menu that never blocks (was 0)
         CHECK(inMenu > 0);
         CHECK(gap == 0);     // #192 leak still closed
         CHECK(after == 0);

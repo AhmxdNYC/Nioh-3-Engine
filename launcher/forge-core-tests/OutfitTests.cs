@@ -16,6 +16,7 @@ namespace Shrine {
             try {
                 Parts(temp, OutfitImportChecks, OutfitMaskChecks, OutfitReinstallChecks);
                 OutfitPinChecks();
+                Parts(temp, OutfitGroupChecks);
             } finally { LiveBridge.GameRunningOverride = prevRun; }
         }
 
@@ -50,11 +51,11 @@ namespace Shrine {
                 new[] { "nioh3modmanifest.json", "common/0x5072E8D0.g1m", "common/Alice-BodyPartMask.ini" },
                 new[] { Encoding.UTF8.GetBytes(aliceManifest), Encoding.ASCII.GetBytes("MODDED_ALICE_G1M"), Encoding.UTF8.GetBytes("[BodyPartMask]\r\nIndices=219\r\n") });
 
-            // 11c. Second Yumia mod reusing colliding fdata_hash 0x98989898 AND same asset hash 0x8F33D76D (tests collision remap + overlap warn)
+            // 11c. Second Yumia mod reusing the same fdata_hash 0x98989898 for another file (tests collision remap)
             string yumiaZip2 = Path.Combine(temp, "alternate-shorts-202-1-0-1772999999.zip");
             WriteZip(yumiaZip2,
                 new[] { "0x98989898.yumiamod.json", "0x98989898.fdata" },
-                new[] { Encoding.UTF8.GetBytes(yumiaJson), yumiaFdata });
+                new[] { Encoding.UTF8.GetBytes(yumiaJson.Replace("2402539373", "305419896").Replace("0x8F33D76D", "0x12345678")), BuildFakeFdata(0x12345678u, 0x563BDEF1u, 20u, Encoding.ASCII.GetBytes("OTHER_G1M")) });
 
             var slib = new Library(skinGame);
             Check(() => RdbSkins.IsYumiaInjectorTool("yumia_mod_insert_into_rdb (1).exe"),
@@ -76,7 +77,7 @@ namespace Shrine {
             Check(() => skinsGroup != null && skinsGroup.Mods.Count == 3,
                 "Arrangement automatically places imported outfit/skin mods into the prebuilt Skins category");
 
-            // Enable all 3 skins -> verifies RDB patching, colliding 0x98989898 auto-remap, BodyPartMask mirroring, and slot overlap detection!
+            // Enable all 3 skins -> verifies RDB patching, colliding 0x98989898 auto-remap and BodyPartMask mirroring
             foreach (var sm in smods) slib.Toggle(sm);
             string ovPkg = OutfitOverlay.FileOf(skinGame, "package");
             Func<bool> gameClean = () => Hash(Path.Combine(skinPkg, "root.rdb")) == origRdbHash && Hash(Path.Combine(skinPkg, "root.rdx")) == origRdxHash && Directory.GetFiles(skinPkg).Length == 2;
@@ -88,10 +89,6 @@ namespace Shrine {
                 && RdbSkins.LastMaskSync != null && !RdbSkins.LastMaskSync.LayerActive
                 && !File.Exists(Path.Combine(skinGame, "archive", "lfm_order_31.bin")),
                 "Active skins deploy 3 unique .fdata files; BodyPartMask is native (no mods/ mirror, a mask with no rows writes nothing)");
-
-            var overlaps = RdbSkins.DetectOverlaps(RdbSkins.ReadAll(skinGame));
-            Check(() => overlaps.ContainsKey(yRes.ModName) && overlaps.ContainsKey(yRes2.ModName) && !overlaps.ContainsKey(aRes.ModName),
-                "DetectOverlaps flags skins modifying the same asset hash (0x8F33D76D) while leaving non-overlapping skins clean");
 
             // Vanilla mode restores pristine vanilla root.rdb/rdx and RestoreMods re-applies enabled skins!
             var vEnter = VanillaLaunch.EnterVanillaMode(skinGame);
@@ -252,6 +249,99 @@ namespace Shrine {
             page.Refresh();
             var group = page.Groups.FirstOrDefault(x => x.PackId == Library.PackSlug(Library.OutfitPack));
             return group == null ? "no outfit list" : group.Badge + "|" + group.BadgeTip + "|" + group.BadgeTone + "|" + (group.NotShownReason ?? "null");
+        }
+
+        // The headings Nioh 3, Nioh 2 and Nioh 1, what is said under an empty one, and two outfits on one armor.
+        static void OutfitGroupChecks(string temp) {
+            const string one = "[ShaderOverrideModel]\nhash = EE01E9072281E3C6\nrun = CommandListN2General\n";
+            Check(() => OutfitOrigin.OfIni(one) == OutfitGame.Nioh1 && OutfitOrigin.OfIni(N2Shader) == OutfitGame.Nioh2 && OutfitOrigin.OfIni(one + N2Shader) == OutfitGame.Nioh2
+                && OutfitOrigin.OfIni("run = CommandListN2General") == OutfitGame.Nioh2 && OutfitOrigin.OfIni("[TextureOverrideA]\nhash = 1\n") == OutfitGame.Other,
+                "which game a mesh mod is for: a shader of Nioh 2 or Nioh 1 decides, then the command list");
+            Check(() => OutfitOrigin.HeadingOf(OutfitGame.Nioh2).Name == "Nioh 2" && ("x" + OutfitOrigin.Nioh2Mark + Nioh2Convert.Label + ")").Contains(" (from Nioh 2, " + Nioh2Convert.Label + ")")
+                && Enum.GetValues(typeof(OutfitGame)).Cast<OutfitGame>().All(x => OutfitOrigin.Load(OutfitOrigin.Saved(x)) == x), "the headings, and the game as skin.json keeps it");
+            Func<string, string[], string> folder = (name, files) => {
+                string dir = Path.Combine(temp, "origin", name);
+                foreach (string f in files) { string p = Path.Combine(dir, ForgePath.Native(f)); Directory.CreateDirectory(Path.GetDirectoryName(p)); File.WriteAllText(p, f.EndsWith(".ini") ? (f.Contains("two") ? N2Shader : one) : "x"); }
+                return dir;
+            };
+            string shrineMaid = folder("Shrine Maid", new[] { "mod/one.ini", "mod/body.ib", "mod/body.vb", "mod/body.fmt", "mod/Diffuse.dds" });
+            Check(() => OutfitOrigin.OfFolder(shrineMaid) == OutfitGame.Nioh1
+                && OutfitOrigin.OfFolder(folder("two", new[] { "two.ini", "a.ib", "a.vb" })) == OutfitGame.Nioh2
+                && OutfitOrigin.OfFolder(folder("three", new[] { "common/0x5072E8D0.g1m", "Some-BodyPartMask.ini" })) == OutfitGame.Nioh3
+                && OutfitOrigin.OfFolder(folder("yumia", new[] { "0x98989898.yumiamod.json", "0x98989898.fdata" })) == OutfitGame.Nioh3
+                && OutfitOrigin.OfFolder(folder("off", new[] { "DISABLED x/one.ini", "a.ib", "a.vb" })) == OutfitGame.Other
+                && OutfitOrigin.OfFolder(folder("nothing", new[] { "readme.txt", "one.ini" })) == OutfitGame.Other, "which game a download is for: Nioh 1, Nioh 2, Nioh 3, and none of them");
+
+            foreach (bool tidy in new[] { false, true }) {
+                string kind = tidy ? "tidy: " : "beside the game: ";
+                var g = new FakeGame(temp, "outfit-groups-" + tidy);
+                g.Put((tidy ? "Nioh3Engine/" : "") + "Common/Core.dll", "CORE");
+                OutfitGameFiles(g);
+                g.Put("other.asi", "OTHER");
+                WithShell(temp, "outfit-groups-" + tidy, null, (shell, host) => {
+                    shell.Session.Open(g.Dir, false);
+                    var page = shell.Mods;
+                    string outfits = Library.PackSlug(Library.OutfitPack);
+                    Func<ModGroup> group = () => page.Groups.FirstOrDefault(x => x.PackId == outfits);
+                    Func<string> shown = () => string.Join(" | ", group().Parts.Select(p => p.Name + ": " + (p.Empty ?? string.Join(", ", p.Rows.Select(r => r.Name + " " + r.SwitchText).ToArray()))).ToArray());
+                    Check(() => group().Open && group().ActiveText == "Drop outfits here" && shown() == "Nioh 3: " + OutfitOrigin.Headings[0].Empty + " | Nioh 2: " + OutfitOrigin.Headings[1].Empty + " | Nioh 1: " + OutfitOrigin.Headings[2].Empty
+                        && group().Parts.All(p => !p.HasMods && p.Menu().Count == 0) && page.ShowDropBox, kind + "no outfit at all: the three headings are there, open, and say how to add one: " + shown());
+                    page.Search = "zz";
+                    Check(() => group() == null, kind + "a search without a hit hides them");
+                    page.Search = "";
+                    page.SetCategory("Skins");
+                    Check(() => page.Groups.Count == 1 && group().Parts.Count == 3, kind + "and they are in the Skins category");
+                    page.SetFilter("all");
+
+                    WriteOutfit(g.Dir, "a-old", "A Old", 5, 0x5072E8D0u, 0x0BADF00Du);
+                    WriteOutfit(g.Dir, "b-new", "B New", 6, 0x5072E8D0u);
+                    WriteOutfit(g.Dir, "c-red", "Red (from Nioh 2, experimental)", 7, 0x0BADF00Du);
+                    WriteOutfit(g.Dir, "d-odd", "Odd One", 8, 77u);
+                    foreach (var kv in new Dictionary<string, uint[]> { { "a-old", new[] { 0x5072E8D0u, 0x0BADF00Du } }, { "b-new", new[] { 0x5072E8D0u } }, { "c-red", new[] { 0x0BADF00Du } }, { "d-odd", new[] { 77u } } })
+                        foreach (uint f in kv.Value) { string p = EngineLayout.At(g.Dir, RdbSkins.SkinsFolder, kv.Key, "files", "0x" + f.ToString("X8") + ".g1m"); Directory.CreateDirectory(Path.GetDirectoryName(p)); File.WriteAllText(p, "made up"); }
+                    foreach (string slug in new[] { "a-old", "b-new", "c-red", "d-odd" }) {
+                        string p = EngineLayout.At(g.Dir, RdbSkins.SkinsFolder, slug, RdbSkins.SkinManifestName);
+                        File.WriteAllText(p, File.ReadAllText(p).Replace("\"enabled\":true", "\"enabled\":false"));
+                    }
+                    page.Refresh();
+                    Check(() => shown() == "Nioh 3: A Old Off, B New Off | Nioh 2: Red (from Nioh 2, experimental) Off | Nioh 1: " + OutfitOrigin.Headings[2].Empty + " | Other: Odd One Off", kind + "older outfits find their heading, an unclear one is under Other: " + shown());
+
+                    string keptAt = EngineLayout.At(g.Dir, RdbSkins.SkinsFolder, "shrine-maid");      // as Mod Forge for Linux leaves it
+                    Directory.CreateDirectory(keptAt);
+                    File.WriteAllText(Path.Combine(keptAt, RdbSkins.SkinManifestName), "{\"displayName\":\"Shrine Maid\",\"kind\":\"nioh1-source\",\"game\":\"nioh1\",\"bytes\":5}");
+                    page.Refresh();
+                    var maid = RowOf(page, "skins/shrine-maid");
+                    Check(() => maid != null && !maid.CanSwitch && maid.WhyOff == OutfitOrigin.WhyKept && maid.Menu().All(i => i.Text != "Turn on") && shown().Contains("Nioh 1: Shrine Maid Off"), kind + "a Nioh 1 outfit that was kept as it came is listed and says why it stays off: " + shown());
+                    maid.Toggle();
+                    Check(() => Throws(() => RdbSkins.ToggleSkin(g.Dir, "shrine-maid")) && !RdbSkins.LoadSkin(g.Dir, "shrine-maid").Enabled, kind + "and nothing turns it on");
+
+                    RowOf(page, "skins/a-old").Toggle();
+                    RowOf(page, "skins/b-new").Toggle();
+                    Check(() => shown().StartsWith("Nioh 3: A Old On, B New On |") && !host.Said.Contains("same armor") && group().Warning == null, kind + "two outfits that share one piece stay on, without a warning: " + shown());
+                    RowOf(page, "skins/c-red").Toggle();
+                    Check(() => shown().StartsWith("Nioh 3: A Old Off, B New On | Nioh 2: Red (from Nioh 2, experimental) On") && host.Said.Contains("A Old turned off (same armor)"), kind + "one with nothing left to show is turned off, and the message says so: " + shown() + " / " + host.Said);
+                    RowOf(page, "skins/a-old").Toggle();
+                    Check(() => shown().StartsWith("Nioh 3: A Old On, B New Off | Nioh 2: Red (from Nioh 2, experimental) Off"), kind + "turned on again it is the one that shows: " + shown());
+                    var stale = shell.Session.Library.Read().First(m => m.Name == "skins/b-new");
+                    stale.Enabled = true;
+                    shell.Session.Library.SetEnabled(stale, false);
+                    Check(() => !RdbSkins.LoadSkin(g.Dir, "b-new").Enabled, kind + "a list read before that does not turn it on by mistake");
+                    byte[] rdx = File.ReadAllBytes(g.At("package/root.rdx"));
+                    File.Delete(g.At("package/root.rdx"));
+                    RowOf(page, "skins/b-new").Toggle();
+                    RowOf(page, "skins/c-red").Toggle();
+                    File.WriteAllBytes(g.At("package/root.rdx"), rdx);
+                    page.Refresh();
+                    Check(() => shown().StartsWith("Nioh 3: A Old On, B New Off | Nioh 2: Red (from Nioh 2, experimental) Off"), kind + "when the outfits cannot be built every switch is as before: " + shown());
+
+                    page.Search = "old";
+                    Check(() => shown() == "Nioh 3: A Old On", kind + "a search shows only headings with a hit: " + shown());
+                    page.Search = "";
+                    page.Drop(RowOf(page, "skins/b-new").Drag, RowOf(page, "skins/a-old").Place, false);
+                    Check(() => shown().StartsWith("Nioh 3: B New Off, A Old On | Nioh 2:"), kind + "sorting works inside a heading: " + shown());
+                    shell.Session.Library.TogglePack(shell.Session.Library.Read().Where(m => m.IsSkin).ToList(), false);
+                });
+            }
         }
 
         // The loader a release ships is one the uninstaller takes away again.

@@ -14,6 +14,9 @@ struct Ini {
     bool keep = true;      // [Perf] VrsKeepCharacters
     int wide = 0;          // [Perf] VrsWideExclude
     bool motion = false;   // [Perf] VrsGBufferMotion1x1
+    bool light = true;    // [Perf] VrsLight
+    bool report = false;   // [Perf] VrsReport (debug)
+    int shadowBlur = 0;    // [Perf] VrsShadowBlur (0 off, 1 1x2, 2 2x2)
     int preset = 0;        // [ExtraPerf] Preset
 };
 
@@ -26,6 +29,9 @@ inline Ini Read(const wchar_t* ini) {
     r.keep = GetPrivateProfileIntW(L"Perf", L"VrsKeepCharacters", 1, ini) != 0;
     r.wide = (int)GetPrivateProfileIntW(L"Perf", L"VrsWideExclude", 0, ini);
     r.motion = GetPrivateProfileIntW(L"Perf", L"VrsGBufferMotion1x1", 0, ini) != 0;
+    r.light = GetPrivateProfileIntW(L"Perf", L"VrsLight", 1, ini) != 0;
+    r.report = GetPrivateProfileIntW(L"Perf", L"VrsReport", 0, ini) != 0;
+    r.shadowBlur = (int)GetPrivateProfileIntW(L"Perf", L"VrsShadowBlur", 0, ini);
     r.preset = (int)GetPrivateProfileIntW(L"ExtraPerf", L"Preset", 0, ini);
     return r;
 }

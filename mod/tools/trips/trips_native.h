@@ -1,5 +1,5 @@
 // trips_native.h - the native Fight now (C2): the boss's own mission load (MissionRequestById, the request Boss Matches' ExecDirect makes,
-// boss_rematch/rematch.cpp CallRequestById / FightSlotOk) and the arena warp once it landed. With Training attached its native entry owns the destination exactly as for a Boss Matches Fight now
+// bossrush/one/rematch.cpp CallRequestById / FightSlotOk) and the arena warp once it landed. With Training attached its native entry owns the destination exactly as for a Boss Matches Fight now
 // (training_native_entry.h EnterTick: arena warp, boss wait, near-boss move, fallback summon, rosters; the tool only makes the request and
 // reports the admission, as Boss Matches does). With Training off the tool's own entry warps the player into the arena (the table's
 // player start, where the mission script's trigger starts the native fight); the boss is the mission script's, no fallback summon.

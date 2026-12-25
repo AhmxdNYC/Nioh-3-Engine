@@ -20,11 +20,15 @@ namespace Shrine {
         public string PackName;
         public string SubPackId;
         public string SubPackName;
+        public string Card;  // Card= of its manifest; ModsPage shows the mods of one card as one line
+        public bool LiveSwitch;  // LiveToggle=1: its switch works while the game runs
         public bool Enabled;
         public bool Conflict;
         public bool IsOverlay;
         public bool IsSkin;
         public string SkinMeta;
+        public string WhyOff;  // why it cannot be turned on, or null
+        public bool CanSwitch { get { return !Conflict && WhyOff == null; } }
         public bool IsFeature;
         public string ParentModuleKey;
         public string ParentModuleName;
@@ -156,9 +160,9 @@ namespace Shrine {
 
         public const string CustomPacksFile = ".shrine-packs.json";
 
-        // Retired modules (2.0.28: DarkRealm; install_mod.py RETIRED, LegacyAsiRepair.Retired): no longer shipped. A leftover old copy
+        // Retired modules (2.0.28: DarkRealm; after it: Boss Match, now part of Boss Rush; install_mod.py RETIRED, LegacyAsiRepair.Retired): no longer shipped. A leftover old copy
         // the installer / updater / Mod Forge start did not move out yet is never shown as a card.
-        static readonly HashSet<string> RetiredModules = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "DarkRealm" };
+        static readonly HashSet<string> RetiredModules = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "DarkRealm", "BossRematch" };
 
         // Display name of a module folder (EngineFix -> "Nioh 3 Engine Fix"), or null.
         public static string BuiltInModuleName(string key) {
@@ -212,7 +216,8 @@ namespace Shrine {
             public bool IniRoot;
             public string PackHint;  // Pack= of an older mod by someone else (ours have none): groups it while nothing else does
             public string Category;
-            public bool IsInternal;
+            public string Card;      // mods with the same one are shown as one mod with a switch for each inside
+            public bool IsInternal, LiveToggle;
             public int? Order, IniPollMs;  // null = the manifest does not say
             public bool? DefaultOn;        // DefaultOn=0: a missing [Mods] key means off; pack switches never turn it on
             public string ReportArea, ProfileGroup;
@@ -258,11 +263,11 @@ namespace Shrine {
         // skipped and logged, like the loader does, and never hides the mod. The guard tools/fastrel/tests/test_manifest_keys.py
         // fails when these lists, n3manifest.h and linux/shrine_lib.py differ.
         static readonly HashSet<string> KnownModKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
-            "Name", "Version", "Dll", "DisplayName", "Description", "Tab", "Ini", "IniIn", "Internal", "Category", "Pack", "SubPack", "Tool", "Uses", "Requires", "Combo",
+            "Name", "Version", "Dll", "DisplayName", "Description", "Tab", "Ini", "IniIn", "Internal", "Category", "Card", "Pack", "SubPack", "Tool", "Uses", "Requires", "Combo",
             "Order", "LiveToggle", "LoadWhenOff", "LoadFirst", "BeforeGame", "Tell", "TellWhen", "Overlay", "DefaultOn", "ReportArea", "IniPollMs", "ProfileGroup",
             "Log", "LogIn", "ReportFile", "ReportLogLines", "ReportIni", "SettingsHeading" };
         static readonly HashSet<string> KnownRowKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
-            "Type", "Label", "Section", "Key", "Default", "Min", "Max", "Step", "Items", "Help" };
+            "Type", "Label", "Section", "Key", "Default", "Min", "Max", "Step", "Items", "Hue", "Sets", "ForCombo", "When", "Help", "OffWhile" };
         static readonly HashSet<string> KnownFeatureKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
             "Id", "DisplayName", "Description", "Category", "Pack", "SubPack", "Section", "Key", "Default", "OnValue", "OffValue", "Live", "Ini", "IniIn" };
         static readonly HashSet<string> KnownHotkeyKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
@@ -344,8 +349,12 @@ namespace Shrine {
                             info.PackHint = CleanDisplayName(v);
                         else if (k.Equals("Category", StringComparison.OrdinalIgnoreCase) || k.Equals("SubPack", StringComparison.OrdinalIgnoreCase))
                             info.Category = CleanDisplayName(v);
-                        else if (k.Equals("Internal", StringComparison.OrdinalIgnoreCase))
+                        else if (k.Equals("Card", StringComparison.OrdinalIgnoreCase)) {
+                            if (v.Length > 0 && v.Length <= 32 && v.All(c => c >= ' ' && c <= '~')) info.Card = v;
+                        } else if (k.Equals("Internal", StringComparison.OrdinalIgnoreCase))
                             info.IsInternal = v == "1" || v.Equals("true", StringComparison.OrdinalIgnoreCase) || v.Equals("yes", StringComparison.OrdinalIgnoreCase);
+                        else if (k.Equals("LiveToggle", StringComparison.OrdinalIgnoreCase))
+                            info.LiveToggle = v == "1" || v.Equals("true", StringComparison.OrdinalIgnoreCase);
                         else if (k.Equals("Tool", StringComparison.OrdinalIgnoreCase))
                             info.Tool = v == "1" || v.Equals("true", StringComparison.OrdinalIgnoreCase);
                         else if (k.Equals("Log", StringComparison.OrdinalIgnoreCase) && (v.Equals("none", StringComparison.OrdinalIgnoreCase) || IsTextFileName(v)))
@@ -618,6 +627,9 @@ namespace Shrine {
             var m = ModCatalog.ShippedFind(key);
             bool on;
             return m != null && (ReadEngineIniMods().TryGetValue(key, out on) ? on : m.DefaultOn);
+        }
+        internal static bool ModuleOnIn(string root, string key) {
+            try { return new Library(root).ModuleOn(key); } catch (IOException) { return false; }
         }
         internal bool ModuleRuns(string key) {
             var m = ModCatalog.ShippedFind(key);
@@ -988,6 +1000,8 @@ namespace Shrine {
                             SubPackId = subPackId,
                             SubPackName = subPackName,
                             Enabled = enabled,
+                            Card = tool ? null : mf.Card,
+                            LiveSwitch = mf.LiveToggle,
                             OptIn = !defaultOn,
                             Requires = ModDeps.RequiresFor(key, mf.Exists, mf.Requires),
                             Combos = ModDeps.CombosFor(key, mf.Exists, mf.ComboValues.Select(cv => ModDeps.ParseCombo(key, cv))),
@@ -1063,12 +1077,16 @@ namespace Shrine {
                 ModCatalog.SetInstalled(installed);
             }
             // Managed outfit / skin mods (shrine-skins/<slug>/, Yumia RDB + loose .g1m/.g1t)
-            foreach (var sk in RdbSkins.ReadAll(Root)) {
+            var outfits = RdbSkins.ReadAll(Root);
+            OutfitOrigin.Fill(Root, outfits);
+            foreach (var sk in outfits) {
                 string sName = RdbSkins.SkinPrefix + sk.Slug;
                 if (mods.ContainsKey(sName)) continue;
                 string cPack;
                 if (!customPacks.TryGetValue(sName, out cPack)) cPack = OutfitPack;  // outfits group by themselves; a pack the player made wins
-                string meta = sk.AssetCount + (sk.AssetCount == 1 ? " asset" : " assets")
+                bool kept = sk.Kind == OutfitOrigin.KeptKind;
+                var heading = cPack == OutfitPack ? OutfitOrigin.HeadingOf(sk.Game) : null;
+                string meta = kept ? "Kept as downloaded" : sk.AssetCount + (sk.AssetCount == 1 ? " asset" : " assets")
                     + (sk.Kind == "yumia" ? " · RDB" : " · Loose→RDB")
                     + (string.IsNullOrWhiteSpace(sk.Description) ? "" : (" · " + sk.Description));
                 mods[sName] = new Mod {
@@ -1077,7 +1095,10 @@ namespace Shrine {
                     DisplayName = sk.DisplayName,
                     PackName = cPack,
                     PackId = !string.IsNullOrEmpty(cPack) ? PackSlug(cPack) : null,
-                    Enabled = sk.Enabled,
+                    SubPackId = heading != null ? heading.Id : null,
+                    SubPackName = heading != null ? heading.Name : null,
+                    Enabled = sk.Enabled && !kept,
+                    WhyOff = kept ? OutfitOrigin.WhyKept : null,
                     IsSkin = true,
                     SkinMeta = meta,
                     Bytes = sk.Bytes
@@ -1141,6 +1162,9 @@ namespace Shrine {
                 } else if (mod.IsModule && IsValidModuleKey(mod.ModuleKey)) {
                     bool on;
                     mod.Enabled = ReadEngineIniMods().TryGetValue(mod.ModuleKey, out on) ? on : !mod.OptIn;
+                } else if (mod.IsSkin) {  // another outfit on the same armor may have turned it off
+                    var now = RdbSkins.LoadSkin(Root, RdbSkins.TryParseSlug(mod.Name));
+                    if (now != null) mod.Enabled = now.Enabled;
                 }
             } catch (IOException) { }
             catch (UnauthorizedAccessException) { }
@@ -1179,7 +1203,10 @@ namespace Shrine {
             if (mod.IsSkin || RdbSkins.IsSkinModName(mod.Name)) {
                 string slug = RdbSkins.TryParseSlug(mod.Name);
                 if (string.IsNullOrEmpty(slug)) throw new IOException("Choose a skin with a valid name.");
-                return RdbSkins.ToggleSkin(Root, slug);
+                List<string> covered;
+                bool lit = RdbSkins.ToggleSkin(Root, slug, out covered);
+                LastDepChanges = covered.Select(n => n + " turned off (same armor)").ToList();
+                return lit;
             }
             if (mod.IsModule || HasModulePrefix(mod.Name)) {
                 string key = mod.IsModule ? mod.ModuleKey : null;
@@ -1207,7 +1234,7 @@ namespace Shrine {
         // What "Disable / Enable all mods" switches. Outfits stay as they are while the game runs: it has their files open.
         public List<Mod> BulkMods() {
             bool runs = LiveBridge.IsGameRunning();
-            return Read().Where(m => !m.Conflict && !(runs && m.IsSkin)).ToList();
+            return Read().Where(m => m.CanSwitch && !(runs && m.IsSkin)).ToList();
         }
 
         // The pack switch follows the same Requires rules as one switch (report #304): every member is set first, then each
@@ -1216,7 +1243,7 @@ namespace Shrine {
             int changed = 0;
             var deps = new List<string>();
             if (packMods == null) { LastDepChanges = deps; return 0; }
-            var list = packMods.Where(m => m != null && !m.Conflict).ToList();
+            var list = packMods.Where(m => m != null && m.CanSwitch).ToList();
             // before anything else in the pack is switched
             if (list.Any(m => m.IsSkin && m.Enabled != targetEnabled) && LiveBridge.IsGameRunning()) throw new IOException("Close Nioh 3 before toggling outfit/skin mods.");
             var keys = new List<string>();
@@ -1227,6 +1254,7 @@ namespace Shrine {
                     if (SetModuleRaw(mod.ModuleKey, targetEnabled)) changed++;
                 } else if (mod.Enabled != targetEnabled) {
                     Toggle(mod);
+                    deps.AddRange(LastDepChanges);
                     changed++;
                 }
             }
@@ -1502,6 +1530,14 @@ namespace Shrine {
         }
 
         // Safely removes a mod's binary file(s) from the game folder (never touches links, Nioh3.exe, or dinput8.dll).
+        // The combos a player recorded or got from others (Combo Trials). They stay when the mod is deleted: a later install finds them again.
+        internal const string TrialsFolder = "trials";
+        static void DeleteModFolder(string dir) {
+            string own = Path.Combine(dir, TrialsFolder);
+            if (!Directory.Exists(own) || !Directory.EnumerateFileSystemEntries(own).Any()) { Directory.Delete(dir, true); return; }
+            foreach (string d in Directory.GetDirectories(dir)) if (!string.Equals(Path.GetFileName(d), TrialsFolder, StringComparison.OrdinalIgnoreCase)) Directory.Delete(d, true);
+            foreach (string f in Directory.GetFiles(dir)) File.Delete(f);
+        }
         // Companion .ini configs are preserved unless deleteConfig=true.
         public List<string> Delete(Mod mod, bool deleteConfig) {
             if (mod == null || string.IsNullOrWhiteSpace(mod.Name))
@@ -1529,7 +1565,7 @@ namespace Shrine {
                     throw new IOException("Module folder is missing or is a link.");
                 foreach (string f in Directory.EnumerateFiles(modDir, "*", SearchOption.AllDirectories))
                     if (IsLink(f)) throw new IOException("Module folder contains a link and was left alone.");
-                Directory.Delete(modDir, true);
+                DeleteModFolder(modDir);
                 removed.Add(mod.Name);
                 try { WriteEngineIniMod(key, false); } catch { }
                 ShaderFiles.PutBackIfModGone(Root);

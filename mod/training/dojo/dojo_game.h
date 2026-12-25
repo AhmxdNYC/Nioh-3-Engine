@@ -42,7 +42,7 @@ static __attribute__((noinline)) int DjWriteHp(const DjEnt* e, uint64_t cur, uin
     return back == raw;
 }
 // Combat ADJUST user, before Training's own (order 100: its floors and the HP-0 window see the final damage). On h->dmg, so Practice's
-// damage %, soul core % and the Boss Rush % multiply with it.
+// damage % and the Boss Rush % multiply with it.
 static void DjHit(void* ctx, N3CbHpHit* h) {
     (void)ctx;
     if (!g_dj.v[DJ_ON] || !g_dj.place || h->dmg <= 0 || (h->flags & N3CB_HIT_VIC_PLAYER)) return;
@@ -80,9 +80,9 @@ static __attribute__((noinline)) void DjScan(DWORD now) {
     for (int i = 0; i < n; ++i) {
         const uint64_t a = cur[i]; uint64_t st = 0, hc = 0, hm = 0, to = 0; int dead = 1; uint32_t handle = 0;
         const int team = ActorTeam(a);
-        if (!DjHostile(a == me, 0, team, pt) || !Rd64(a + 0x3A0, &st) || !st) continue;
+        if (!DjHostile(a == me, team, pt) || !Rd64(a + 0x3A0, &st) || !st) continue;
         __try { hm = *(volatile uint64_t*)(st + 0x50); hc = *(volatile uint64_t*)(st + 0x58); dead = *(volatile int32_t*)(st + 0x48) == 1; handle = *(volatile uint32_t*)(a + 4); } __except (EXCEPTION_EXECUTE_HANDLER) { continue; }
-        if (dead || !hm || PstSoulActor(a)) continue;  // not marked: a dead enemy leaves the table, so its respawn counts as new
+        if (dead || !hm) continue;  // not marked: a dead enemy leaves the table, so its respawn counts as new
         DjEnt* e = DjSee(g_dj_e, a, handle, st);
         if (!e) continue;
         const DjOwn o = DjOwnOf(a); const int nf = BvNfSlot(a), window = nf >= 0 && g_nf[nf].win == 1; const int64_t off = nf >= 0 ? g_nf_off[nf] : 0;
@@ -107,7 +107,7 @@ static void DojoTick(void) {
     DjMissions(now);
     uint32_t mission = 0, mode = 0; uint8_t journey = 0;
     if (!MsRead(&mission, &journey, &mode)) mission = 0;
-    const int place = DjPlace(g_dj_m, g_dj.nMissions, mission, CurWorld(), g_tr.active && g_tr.practice, LessonNote());
+    const int place = DjPlace(g_dj_m, g_dj.nMissions, mission, CurWorld(), g_tr.active && g_tr.practice);
     if (!place) { if (g_dj.live) DjStop("left the Dojo / Practice"); InterlockedExchange(&g_dj.refill, 0); return; }
     if (!g_dj.live || place != g_dj.place) {
         g_dj.live = 1; InterlockedExchange(&g_dj_logs, 0); InterlockedExchange(&g_dj_hits, 0);

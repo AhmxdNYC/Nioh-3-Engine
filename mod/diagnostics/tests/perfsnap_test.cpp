@@ -140,19 +140,38 @@ int main(int argc, char** argv) {
     WindowCost w;
     w.spanS = 10, w.frames = 600, w.gameThreadMs = 12;
     char why[160];
-    w.gpuFenceMs = 7;
+    w.gpuFenceMs = 7;  // the card's time not read: a long wait proves the card, a short one proves nothing
     CHECK(Classify(f45, w, 60, why, sizeof why) == kGpu);
-    CHECK(strstr(why, "GPU") != nullptr);
+    CHECK(strstr(why, "not read; the game waits for it 32% of the frame") != nullptr);
     w.gpuFenceMs = 0.5, w.presentWaitMs = 0.5;
+    CHECK(Classify(f45, w, 60, why, sizeof why) == kUnclear);
+    // the main PC, 2026-12-23: the card busy 95 - 100 % while the game waited 0.2 - 2.8 % of the time. That was called "cpu"
+    for (double busy : {0.946, 0.939, 0.947, 0.955, 0.98, 1.0}) {
+        w.gpuBusy = busy;
+        CHECK(Classify(f45, w, 60, why, sizeof why) == kGpu);
+        CHECK(strstr(why, "graphics card busy ") != nullptr);
+    }
+    for (double busy : {0.88, 0.90, 0.92}) {
+        w.gpuBusy = busy;
+        CHECK(Classify(f45, w, 60, why, sizeof why) == kUnclear);
+    }
+    for (double busy : {0.820, 0.814, 0.824, 0.838}) {
+        w.gpuBusy = busy;
+        CHECK(Classify(f45, w, 60, why, sizeof why) == kCpu);
+    }
+    w.limiterPerFrame = 1;  // a frame limiter sleeps: not the processor either
+    CHECK(Classify(f45, w, 60, why, sizeof why) == kUnclear && strstr(why, "limiter"));
+    w.limiterPerFrame = 0, w.presentWaitMs = 8;  // V-Sync
+    CHECK(Classify(f45, w, 60, why, sizeof why) == kUnclear && strstr(why, "display"));
+    w.presentWaitMs = 0.5;
     CHECK(Classify(f45, w, 60, why, sizeof why) == kCpu);
     CHECK(strstr(why, "present thread CPU 54% of a frame") != nullptr && !strstr(why, "busiest"));  // 12 ms / 22.2 ms
     CHECK(Classify(f45, w, 60, why, sizeof why, "[App]Game", 84.5) == kCpu);  // #97775: both measures named, never one "game thread busy"
     CHECK(strstr(why, "present thread CPU 54% of a frame; busiest thread [App]Game 84% of a core") != nullptr || strstr(why, "[App]Game 85%") != nullptr);
     CHECK(!strstr(why, "game thread busy"));
-    w.gpuFenceMs = 2.5, w.presentWaitMs = 1.0;
-    CHECK(Classify(f45, w, 60, why, sizeof why) == kMixed);
+    w.gpuBusy = 0.97;
     CHECK(Classify(f60, w, 60, why, sizeof why) == kCapped);
-    CHECK(Classify(f60, w, 0, why, sizeof why) == kMixed);  // no known cap: no "capped"
+    CHECK(Classify(f60, w, 0, why, sizeof why) == kGpu);  // no known cap: no "capped"
     FrameStats few = f60;
     few.frames = 10, few.spanMs = 160;
     CHECK(Classify(few, w, 60, why, sizeof why) == kUnknown);
@@ -513,6 +532,8 @@ int main(int argc, char** argv) {
         const std::wstring stCopy = fpDir + L"\\Nioh3Streaming.ini";
         CHECK(CopyFileW(stIni, stCopy.c_str(), FALSE));
         WritePrivateProfileStringW(L"Memory", L"LM_SliceMB", L"77", stCopy.c_str());  // a player's own value
+        WritePrivateProfileStringW(L"Tuning", L"FO_Pct", L"30", fpCopy.c_str());  // two more: [Tuning] lists only what is not at its default
+        WritePrivateProfileStringW(L"Tuning", L"RTP_Level", L"2", fpCopy.c_str());
         StartInfo s5 = si;
         s5.iniPath = ef;
         static std::wstring fpPath, stPath;
@@ -561,29 +582,94 @@ int main(int argc, char** argv) {
         there = true;
         m = snap();
         CHECK(m && !strstr(m, "\"cut\"") && strstr(m, "\"MaxFps\":"));
-        for (const char* k : {"\"VrrPresent\":\"0\"", "\"FrameOverlap\":\"0\"", "\"FO_Pct\":\"25\"", "\"RTP_Level\":\"1\"",
+        for (const char* k : {"\"VrrPresent\":\"0\"", "\"FrameOverlap\":\"0\"", "\"FO_Pct\":\"30\"", "\"RTP_Level\":\"2\"",
                               "\"FileLoadPoll_MaxCpus\":\"8\"", "\"AiTimer120\":\"1\"", "\"FullRate120\":\"0\"", "\"TR\"", "\"RTP\"",
-                              "\"LM_SliceMB\":\"77\"", "\"LM\":\"0\"", "\"TSY\"", "\"Inflate\"", "\"PF\""})
+                              "\"LM_SliceMB\":\"77\"", "\"LM\":\"0\"", "\"TSY\"", "\"PF\""})
             if (!m || !strstr(m, k)) { ++fails; fprintf(stderr, "FAIL: mod_settings lacks %s\n", k); }
+        CHECK(m && !strstr(m, "\"Inflate\""));  // on by default: patches_off lists only what is off
         int tuning = 0;
         const char* tu = m ? strstr(m, "\"Tuning\":{") : nullptr;
         for (const char* p = tu; p && *p && *p != '}'; ++p) tuning += *p == ',';
         printf("mod_settings with Frame Pacing: %d Tuning keys\n", tuning + 1);
         CHECK(tu && tuning + 1 <= 48);  // the site's limit per level
+        // the shipped settings must leave nothing out for lack of room, in any section: too many keys now = red here, not a silent loss
+        CHECK(m && !strstr(m, "more not shown") && !strstr(m, "\"_missing\""));
         for (const char* one : {"\"Tuning\":", "\"General\":", "\"Latency\":", "\"Memory\":", "\"patches_off\":"})
             CHECK(m && strstr(m, one) && !strstr(strstr(m, one) + 1, one));  // one object per section
         static char t5[32768];
         Text(t5, sizeof t5, true);
         CHECK(strstr(t5, " LM_SliceMB=77") != nullptr);
-        CHECK(strstr(t5, " FO_Pct=25") != nullptr && strstr(t5, "patches_off:") != nullptr);
+        CHECK(strstr(t5, " FO_Pct=30") != nullptr && strstr(t5, "patches_off:") != nullptr);
         if (argc > 1)
             if (FILE* fj = fopen((std::string(argv[1]) + ".fp.json").c_str(), "wb")) { fputs(j5, fj); fclose(fj); }  // run_perfsnap_test.py: the site's checks
         s5.iniPath = stale.c_str();
         o = snap();  // both: each key once, Frame Pacing's value
         CHECK(count(o, "\"VrrPresent\"") == 1 && strstr(o, "\"VrrPresent\":\"0\"") && count(o, "\"FO_Pct\"") == 1 &&
-              strstr(o, "\"FO_Pct\":\"25\"") && count(o, "\"AiTimer120\"") == 1 && !strstr(o, "\"aitimer120\""));
+              strstr(o, "\"FO_Pct\":\"30\"") && count(o, "\"AiTimer120\"") == 1 && !strstr(o, "\"aitimer120\""));
         CHECK(count(o, "\"OnlyInBoth\"") == 1 && strstr(o, "\"OnlyInBoth\":\"6\"") && count(o, "\"RTP\"") <= 1);
         CHECK(count(o, "\"LM_SliceMB\"") == 1 && strstr(o, "\"LM_SliceMB\":\"77\"") && count(o, "\"TSY\"") == 1);
+        // every shipped [Tuning] key changed: more than fit, so the last entry says how many are missing
+        const std::wstring efAll = fpDir + L"\\all.ini";
+        CHECK(CopyFileW(ef, efAll.c_str(), FALSE));
+        SetFileAttributesW(efAll.c_str(), FILE_ATTRIBUTE_NORMAL);
+        int keys = 0;
+        for (const std::wstring& ini : {efAll, fpCopy}) {
+            static wchar_t names[8192];
+            GetPrivateProfileStringW(L"Tuning", nullptr, L"", names, 8192, ini.c_str());
+            for (const wchar_t* k = names; *k; k += wcslen(k) + 1, ++keys) WritePrivateProfileStringW(L"Tuning", k, L"98765", ini.c_str());
+        }
+        s5.iniPath = efAll.c_str();
+        o = snap();
+        const char* ta = o ? strstr(o, "\"Tuning\":{") : nullptr;
+        const std::string all = ta ? std::string(ta, strchr(ta, '}') + 1) : "";
+        printf("mod_settings, every shipped Tuning key changed: %d keys, %d listed\n", keys, count(all.c_str(), "\"98765\""));
+        CHECK(!strstr(o, "\"cut\"") && all.find("changed values are listed; 0 left out as default\"") != std::string::npos);
+        if (keys > 47) {
+            const std::string miss = "\"_missing\":\"" + std::to_string(keys - 46) + " more not shown\"}";
+            CHECK(count(all.c_str(), "\"98765\"") == 46 && all.size() > miss.size() && !all.compare(all.size() - miss.size(), miss.size(), miss));
+        } else
+            CHECK(count(all.c_str(), "\"98765\"") == keys && all.find("_missing") == std::string::npos);
+        if (argc > 1)
+            if (FILE* fj = fopen((std::string(argv[1]) + ".all.json").c_str(), "wb")) { fputs(j5, fj); fclose(fj); }  // the site's checks
+        DeleteFileW(efAll.c_str());
+
+        // made-up inis: [Tuning] with every default / a few changed / a key the catalog does not know / exactly full / one too many
+        const std::wstring made = fpDir + L"\\made.ini";
+        s5.iniPath = made.c_str();
+        there = false;
+        const auto tuningOf = [&](const std::string& lines, const char* section = "[Tuning]", const char* name = "\"Tuning\":") -> std::string {
+            if (FILE* f = _wfopen(made.c_str(), L"wb")) { fprintf(f, "%s\r\n%s", section, lines.c_str()); fclose(f); }
+            WritePrivateProfileStringW(nullptr, nullptr, nullptr, made.c_str());
+            const char* r = snap();
+            const char* p = r ? strstr(r, name) : nullptr;
+            if (!p) return "";
+            p += strlen(name);
+            return std::string(p, strchr(p, *p == '[' ? ']' : '}') + 1);
+        };
+        CHECK(tuningOf("KL_Div = 0\r\nSKYR_V = 4\r\nE1_N=2 ; note\r\n") ==
+              "{\"_note\":\"only changed values are listed; 3 left out as default\"}");  // 4 = 4.0
+        Text(t5, sizeof t5, true);
+        CHECK(strstr(t5, "Tuning: (only changed values are listed; 3 left out as default)") != nullptr);
+        CHECK(tuningOf("KL_Div = 3\r\nSKYR_V = 4.5\r\nE1_N = 2\r\n") ==
+              "{\"KL_Div\":\"3\",\"SKYR_V\":\"4.5\",\"_note\":\"only changed values are listed; 1 left out as default\"}");
+        CHECK(tuningOf("NotInCatalog = 0\r\nE1_N = 2\r\nW3_TimeoutMs =\r\n") ==
+              "{\"NotInCatalog\":\"0\",\"W3_TimeoutMs\":\"\",\"_note\":\"only changed values are listed; 1 left out as default\"}");
+        const auto many = [](int n, const char* v) {
+            std::string s;
+            for (int i = 0; i < n; ++i) s += "Made" + std::to_string(i) + " = " + v + "\r\n";
+            return s;
+        };
+        std::string got = tuningOf(many(47, "1"));
+        CHECK(count(got.c_str(), "\"Made") == 47 && got.find("_missing") == std::string::npos);
+        got = tuningOf(many(48, "1"));
+        CHECK(count(got.c_str(), "\"Made") == 46 && got.find("\"_missing\":\"2 more not shown\"}") != std::string::npos);
+        got = tuningOf(many(48, "1"), "[VRR]", "\"VRR\":");  // the other sections: every key, no note
+        CHECK(count(got.c_str(), "\"Made") == 48 && got.find("_") == std::string::npos);
+        got = tuningOf(many(50, "1"), "[VRR]", "\"VRR\":");
+        CHECK(count(got.c_str(), "\"Made") == 47 && got.find("\"_missing\":\"3 more not shown\"}") != std::string::npos);
+        got = tuningOf(many(50, "0") + "On = 1\r\n", "[Patches]", "\"patches_off\":");
+        CHECK(count(got.c_str(), "\"Made") == 47 && got.find(",\"3 more not shown\"]") != std::string::npos);
+        DeleteFileW(made.c_str());
         DeleteFileW(stCopy.c_str());
         DeleteFileW(stale.c_str());
         DeleteFileW(fpCopy.c_str());

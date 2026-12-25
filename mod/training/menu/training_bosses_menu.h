@@ -116,7 +116,7 @@ const char* LastMoveText(uint32_t chr, uint32_t id) {
 void RepeatLastStep(uint32_t chr, int dir) {  // A / Right: next mode, Left: previous (Off, Last move, Last 2, Last 3)
     using Fn = int (*)(uint32_t, int);
     const auto f = (Fn)TrainingExport("Nioh3Training_SetRepeatLast");
-    if (!chr) { snprintf(g_msg, sizeof g_msg, "No boss here yet: start Training or a Boss Match first."); return; }
+    if (!chr) { snprintf(g_msg, sizeof g_msg, "No boss here yet: start a fight first."); return; }
     if (!f) { snprintf(g_msg, sizeof g_msg, "Needs the Nioh3Training.asi of this build (Repeat last move)."); return; }
     uint32_t ids[3] = {0}; const int have = LastMovesGet(chr, ids, 3);
     int v = RepeatLastGet(chr) + (dir < 0 ? -1 : 1);
@@ -178,6 +178,7 @@ bool StanceTimerAct() {  // A: arm (closes the menu so you can get ready) / canc
 // ---- summon another boss (#14336 item 7: no slot picker) ----
 // a free boss letter, or -1 with the menu message set
 int SummonSlotOrMsg() {
+    if (SummonRefused()) return -1;
     const int s = FreeSlot();
     if (s < 0) snprintf(g_msg, sizeof g_msg, "Every boss letter is taken (%d bosses): remove one first.", SlotCountUi());
     return s;
@@ -191,6 +192,7 @@ bool SummonQueued(int rc, const char* name, int s) {
 bool SummonAnother(int row) {  // true = queued (menu closes)
     if (row < 0 || (size_t)row >= g_rows.size() || !g_rows[(size_t)row].missionId) { snprintf(g_msg, sizeof g_msg, "No boss mission id for this row: cannot summon it."); return false; }
     if (const char* dlc = DlcLockForRow(row)) { snprintf(g_msg, sizeof g_msg, "%s", dlc); return false; }
+    if (PickWaits(SummonAnother, row, g_rows[(size_t)row].name)) return true;
     const int s = SummonSlotOrMsg();
     if (s < 0) return false;
     using Fn = int (*)(int, uint32_t);
@@ -210,6 +212,7 @@ bool SummonRoster(int i) {  // true = queued (menu closes)
     if (const char* dlc = DlcLockRoster(i)) { snprintf(g_msg, sizeof g_msg, "%s", dlc); return false; }
     char nm[64]; const uint32_t chr = RosterEntry(i, nm, sizeof nm);
     if (!chr) { snprintf(g_msg, sizeof g_msg, "No character id for this boss: cannot summon it."); return false; }
+    if (PickWaits(SummonRoster, i, nm)) return true;
     const int s = SummonSlotOrMsg();
     if (s < 0) return false;
     using Fn = int (*)(int, uint32_t);
@@ -249,7 +252,7 @@ int SeqChain(uint32_t chr, uint32_t head, uint32_t* ids, int cap, bool* loop) { 
     }
     return n;
 }
-int SeqCount(uint32_t chr) { int k = 0; for (int i = 0; i < N3_MOVE_COUNT; ++i) k += kN3Moves[i].chr == chr && SeqHead(chr, kN3Moves[i].id); return k; }
+int SeqCount(uint32_t chr) { int k = 0; for (int i = 0; i < N3_MOVE_COUNT; ++i) k += kN3Moves[i].chr == chr && SeqHead(chr, kN3Moves[i].id) && MstPass(kN3Moves[i]); return k; }
 void SeqText(const N3Move& m, char* b, size_t n) {
     uint32_t ids[8]; bool loop = false;
     const int k = SeqChain(m.chr, m.id, ids, 8, &loop);

@@ -11,7 +11,7 @@ const char* DefaultConfigText(int index) {
 bool ResettableRow(int id) {
     if(secs::IsRow(id)) return secs::Resettable(id);  // a page section: its owner resets it (secs::ResetOnPage)
     if(id>=kSettingRow&&id<kSettingRow+kPlaceN) return ConfigIndex(id)>=0&&ConfigDef(id)->kind!=setting_ui::Kind::Manual;
-    if(id<0||id==kPage||id==kSave||id==kClose||ReadOnly(id))return false;
+    if(id<0||id==kPage||id==kSave||ReadOnly(id))return false;
     return DefaultCatalogIndex(id)>=0;
 }
 void ResetLegacyDefault(int id,const char* text) {
@@ -32,6 +32,8 @@ void ResetConfigDefault(int index) {
     g_configValues.values[(size_t)index]={initial,true};
     if(d.legacy>=0)ResetLegacyDefault(d.legacy,initial);
     else ApplyConfigValue(index);
+    bool slider=false;
+    if(const colorrow::Own* o=colorrow::OwnOf(index,&slider);o&&!slider)for(int sub:o->sub)ResetConfigDefault(sub);  // its sliders, also while they are closed
 }
 void ResetCurrentPage() {
     int rows[kMenuRowCap];const int n=PageRowsBody(rows,false);int changed=0,missing=0;

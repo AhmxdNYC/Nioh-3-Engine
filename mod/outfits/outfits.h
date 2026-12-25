@@ -5,8 +5,8 @@
 // render thread and crashed the game's model loaders.
 //
 // Picking an outfit sets the armor slots it replaced to that armor's look through the game's own appearance-change state
-// (the transmog the game saves with your character), then asks the game to rebuild the player's look. "Original look"
-// puts back what was there. The change is applied on the next frame where it is safe (see outfits::Blocked): never online,
+// (the transmog the game saves with your character), then asks the game to rebuild the player's look. Turning it
+// off puts back what was there. The change is applied on the next frame where it is safe (see outfits::Blocked): never online,
 // during a Soul Core transformation, with a game menu open, or while the game holds the player's controls.
 #pragma once
 #include <windows.h>
@@ -32,11 +32,17 @@ inline SRWLOCK g_lock = SRWLOCK_INIT;  // g_list / g_count / g_saved / the gate 
 // The changes to apply, one per paced game-thread tick (g_lock). Wear steps hold items resolved and validated on the page
 // thread at Request; each is checked once more on the game thread right before its write.
 inline Queue g_queue;
-inline bool g_collapsed[kSections] = {};  // Outfits tab sections the player folded (page side, not saved)
+inline bool g_collapsed[kSections] = {true, true, true, true, true, true, true};  // Outfits tab sections: closed until the player opens one (page side, this game session)
+inline unsigned g_lack[kMaxOutfits] = {};   // pieces the game's own tables refuse, once g_lackKnown (page side)
+inline bool g_lackKnown[kMaxOutfits] = {};
 inline Pace g_pace;                     // game thread only
 inline Gate g_gate;                     // published by the game tick (of_run.h) right before it is read
 inline int g_gatePlayer = -1;
 inline ULONGLONG g_gateAt = 0;
+// "Show on any armor" (outfitany.h): while it is on, what each slot shows (false = off), and the status line of its look rebuild
+inline bool (*g_planAny)(Plan&) = nullptr;
+inline void (*g_showStatus)(char* out, size_t cap) = nullptr;
+inline uint64_t g_listGen = 0;           // changes with the list
 // Outfits > Body page (outfitbody.h): writes its rows on the game thread; returns rows changed, -1 = refused (why set)
 inline int (*g_bodyApply)(char* why, size_t cap) = nullptr;
 inline volatile LONG g_saveDirty = 0;   // the game thread changed g_saved: the worker writes the file
@@ -105,6 +111,10 @@ inline void Refresh() {
     g_unbuilt = !g_count && !shown.outfits;
     const int listed = g_count;
     if (g_hidden[0]) g_count = 0;
+    uint64_t gen = 14695981039346656037ull ^ (g_hidden[0] ? 1 : 0);
+    for (const char c : txt) gen = (gen ^ (uint8_t)c) * 1099511628211ull;
+    for (int i = 0; gen != g_listGen && i < kMaxOutfits; ++i) g_lack[i] = 0, g_lackKnown[i] = false;
+    g_listGen = gen;
     if (!g_savedLoaded) {
         ParseSaved(st.c_str(), g_saved);
         g_savedLoaded = true;
@@ -192,12 +202,6 @@ inline void CleanOldBlock() {
     if (g_log) g_log("OUTFITS: old record (test3 build) cleared, %d of %d word(s) put back in the old place", put, touched);
 }
 
-inline const char* WornName() {
-    for (int i = 0; i < g_count; ++i)
-        if (g_saved.worn[0] && !strcmp(g_list[i].slug, g_saved.worn)) return g_list[i].name;
-    return g_saved.worn[0] ? g_saved.worn : nullptr;
-}
-
 // The game's item / equip-model tables as they are in memory now, proven by TablesCrossCheck; false = don't trust them.
 inline bool ReadTables(Tables& t) {
     t = Tables{};
@@ -265,13 +269,77 @@ inline int LookState() {
 }
 
 // Page side. Wearing: the outfit is resolved against the game's tables now; nothing is queued unless the piece passed
-// every check. Original look needs no items.
+// every check. Turning one off needs no items.
 inline void (*g_ensure)() = nullptr;  // of_run.h: find the game's code once (ofaddr::Resolve) before a request
 inline void Enqueue(const Step* st, int n) {
     AcquireSRWLockExclusive(&g_lock);
+    ExpandOld(g_saved, g_list, g_count);
     for (int i = 0; i < n; ++i) g_queue.Push(st[i]);
     InterlockedExchange(&g_pending, g_queue.n);
     ReleaseSRWLockExclusive(&g_lock);
+}
+inline void NoteLack(int i, const Resolved& r) {
+    g_lack[i] = 0;
+    for (int k = 0; k < r.nMiss; ++k)
+        if (SlotGroup(r.miss[k]) >= 0) g_lack[i] |= 1u << SlotGroup(r.miss[k]);
+    g_lackKnown[i] = true;
+}
+// The record as the loaded save has it (under g_lock); as it is while no save can be read. Never changes the record itself.
+inline Saved SavedNow() {
+    Saved sv = g_saved;
+    ExpandOld(sv, g_list, g_count);
+    uint16_t words[kSets][kWords];
+    uint16_t* live = StateWords();
+    if (!live || !CopyWords(live, words, false)) return sv;
+    int idx[5];
+    for (int g = 0; g < 5; ++g)
+        if (!sv.piece[g][0] || !CallSlotIndex(kArmorKeys[g], idx[g])) idx[g] = -1;
+    KeepShown(sv, words, idx);
+    return sv;
+}
+inline Plan PlanNow() {
+    AcquireSRWLockShared(&g_lock);
+    Plan p;
+    if (!g_planAny || !g_planAny(p)) p = Planned(SavedNow(), g_queue, g_list, g_count);
+    ReleaseSRWLockShared(&g_lock);
+    return p;
+}
+// A full set is on when every piece the game can show is on.
+inline bool SetOn(int i, const Plan& p) {
+    const unsigned all = PieceMask(g_list[i]), on = p.Mask(g_list[i].slug);
+    if (!on || (on & all) == all) return on != 0;
+    if (!g_lackKnown[i] && g_list[i].checked && ofaddr::g.wear.ok) {  // a set from an earlier session: ask the tables once
+        Tables t;
+        Resolved r;
+        g_lackKnown[i] = true;
+        if (ReadTables(t) && SafeResolve(t, g_list[i], r)) NoteLack(i, r);
+    }
+    const unsigned can = all & ~g_lack[i];
+    return can && (on & can) == can;
+}
+// "YoRHa (Body, Legs) and Alice (Head)": the outfits that are on in these slots, without outfit i. Returns how many slots.
+inline int Others(int i, unsigned slots, const Plan& p, char* out, size_t cap) {
+    unsigned left = 0;
+    for (int g = 0; g < 5; ++g)
+        if ((slots >> g & 1) && p.piece[g][0] && strcmp(p.piece[g], g_list[i].slug)) left |= 1u << g;
+    int cnt = 0;
+    std::string s;
+    for (int g = 0; g < 5; ++g) {
+        if (!(left >> g & 1)) continue;
+        const unsigned same = left & p.Mask(p.piece[g]);
+        const char* name = p.piece[g];
+        for (int k = 0; k < g_count; ++k)
+            if (!strcmp(g_list[k].slug, p.piece[g])) name = g_list[k].name;
+        const bool last = !(left & ~same);
+        s += (s.empty() ? "" : last ? " and " : ", ") + std::string(name) + " (";
+        const char* sep = "";
+        for (int k = g; k < 5; ++k)
+            if (same >> k & 1) s += std::string(sep) + SectionName(1 + k), sep = ", ", ++cnt;
+        s += ")";
+        left &= ~same;
+    }
+    snprintf(out, cap, "%s", s.c_str());
+    return cnt;
 }
 // The outfit's validated pieces (false + g_status = why nothing can be shown).
 inline bool ResolveFor(int i, Resolved& r) {
@@ -287,6 +355,7 @@ inline bool ResolveFor(int i, Resolved& r) {
     Tables t;
     const bool tabs = ReadTables(t);
     if (!tabs || !SafeResolve(t, o, r)) r = Resolved{};
+    if (tabs && r.n) NoteLack(i, r);
     if (!r.n) {
         if (!r.nMiss && o.note[0]) snprintf(g_status, sizeof g_status, "Can't show %s: %s", o.name, o.note);
         else
@@ -326,7 +395,11 @@ inline void RequestSet(int i) {
             if (r.p[k].slot == kArmorKeys[g] && n < kMaxPicks) st[n++] = WearStep(g_list[i], r.p[k]);
     char miss[64];
     MissText(r, miss, sizeof miss);
-    snprintf(g_status, sizeof g_status, "%s: %d piece(s) queued%s%s", g_list[i].name, n, miss[0] ? ". Can't show: " : "", miss);
+    unsigned slots = 0;
+    for (int k = 0; k < n; ++k) slots |= 1u << SlotGroup(st[k].slot);
+    char off[160];
+    const int cnt = Others(i, slots, PlanNow(), off, sizeof off);
+    snprintf(g_status, sizeof g_status, "%s: on%s%s%s%s", g_list[i].name, miss[0] ? ". Can't show: " : "", miss, cnt ? ". Turned off: " : "", off);
     Enqueue(st, n);
 }
 // One piece (g = 0 head .. 4 legs) of outfit i; the other slots keep what they show.
@@ -342,25 +415,33 @@ inline void RequestPiece(int i, int g) {
     for (int k = 0; k < r.n; ++k)
         if (r.p[k].slot == kArmorKeys[g]) {
             const Step st = WearStep(g_list[i], r.p[k]);
-            snprintf(g_status, sizeof g_status, "%s: %s queued", g_list[i].name, SectionName(1 + g));
+            char off[160];
+            const int cnt = Others(i, 1u << g, PlanNow(), off, sizeof off);
+            snprintf(g_status, sizeof g_status, "%s %s: on%s%s", g_list[i].name, SectionName(1 + g), cnt ? ". Turned off: " : "", off);
             Enqueue(&st, 1);
             return;
         }
     snprintf(g_status, sizeof g_status, "Can't show %s: %s - it did not pass the safety checks (nothing changed)", g_list[i].name, SectionName(1 + g));
     if (g_log) g_log("OUTFITS: %s %s refused - no item passed the checks", g_list[i].slug, SlotName(kArmorKeys[g]));
 }
-// Original look: g < 0 = every piece, else that slot only.
-inline void RequestOriginal(int g) {
+// Off: these slots (bit g) show the game's own look again.
+inline void RequestOff(const char* name, unsigned slots) {
+    if (g_ensure) g_ensure();
+    Step st[5];
+    int n = 0;
+    for (int g = 0; g < 5; ++g)
+        if (slots >> g & 1) {
+            st[n].kind = kStepRestoreSlot;
+            st[n++].slot = kArmorKeys[g];
+        }
+    snprintf(g_status, sizeof g_status, "%s: off", name);
+    Enqueue(st, n);
+}
+inline void RequestAllOff() {
     if (g_ensure) g_ensure();
     Step st;
-    st.kind = g < 0 ? kStepRestoreAll : kStepRestoreSlot;
-    st.slot = g < 0 || g >= 5 ? 0 : kArmorKeys[g];
+    st.kind = kStepRestoreAll;
     Enqueue(&st, 1);
-}
-// 2.0.11-test8 API: what > 0 = full set what - 1, -1 = original look.
-inline void Request(int what) {
-    if (what < 0) RequestOriginal(-1);
-    else if (what > 0) RequestSet(what - 1);
 }
 
 // Game thread, every frame while a request is pending (of_run.h): the safety signals for the game thread.
@@ -439,6 +520,15 @@ inline void GameTick() {
                          why2[0] ? " - " : "", why2);
         return;
     }
+    if (st.kind == kStepShow) {
+        const bool rebuilt = CallRefresh();
+        g_pace.lastApply = now;
+        g_pace.quietSince = 0;
+        if (g_showStatus) g_showStatus(g_status, sizeof g_status);
+        ReleaseSRWLockExclusive(&g_lock);
+        if (g_log) g_log("OUTFITS: look rebuilt for show on any armor: %s (game thread)", rebuilt ? "yes" : "NO (fault)");
+        return;
+    }
     CleanOldBlock();
     uint16_t words[kSets][kWords];
     int changed = 0, idx = -1;
@@ -449,13 +539,13 @@ inline void GameTick() {
         snprintf(g_status, sizeof g_status, "Could not read the look (nothing changed)");
     } else if (st.kind == kStepRestoreAll) {
         changed = Restore(words, g_saved);
-        snprintf(g_status, sizeof g_status, changed ? "Original look back" : "Already your own look");
+        snprintf(g_status, sizeof g_status, changed ? "Every outfit is off" : "Every outfit is off already");
         wrote = true;
     } else if (!CallSlotIndex(st.slot, idx) || idx < kArmorLo || idx > kArmorHi) {
         snprintf(g_status, sizeof g_status, "Skipped %s: the game has no slot for it (nothing changed)", SectionName(1 + SlotGroup(st.slot)));
     } else if (st.kind == kStepRestoreSlot) {
         changed = RestorePiece(words, g_saved, idx, st.slot);
-        snprintf(g_status, sizeof g_status, changed ? "%s: original look back" : "%s: already your own look", SectionName(1 + SlotGroup(st.slot)));
+        snprintf(g_status, sizeof g_status, "%s: the game's own look", SectionName(1 + SlotGroup(st.slot)));
         wrote = true;
     } else {
         // the piece validated at Request, checked again against the tables as they are now; a failure skips this piece only
@@ -465,7 +555,7 @@ inline void GameTick() {
             if (g_log) g_log("OUTFITS: %s %s=%04x skipped - failed the check on the game thread", st.slug, SlotName(st.slot), st.id);
         } else {
             changed = WearPiece(words, g_saved, idx, st.slot, st.id, st.slug);
-            snprintf(g_status, sizeof g_status, "Wearing %s %s", st.name, SectionName(1 + SlotGroup(st.slot)));
+            snprintf(g_status, sizeof g_status, "%s %s: on", st.name, SectionName(1 + SlotGroup(st.slot)));
             snprintf(what, sizeof what, "%s %s=%04x", st.slug, SlotName(st.slot), st.id);
             wrote = changed > 0;
         }

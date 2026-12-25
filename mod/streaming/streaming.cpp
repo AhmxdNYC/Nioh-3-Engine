@@ -30,8 +30,12 @@
 #include "st_gamerva.h"
 #include "ioctx_make.h"
 #include "bootio.h"
+#include "loadend.h"
 #include "loadmem.h"
+#include "loadphases.h"
 #include "loadstats.h"
+#include "openfiles.h"
+#include "proporder.h"
 #include "readhook.h"
 #include "readprobe.h"
 #include "zinflate.h"
@@ -155,6 +159,8 @@ bool StartHooks(const ioctx::Ctx& io) {
         li.knownBuild = io.knownBuild;
         loadmem::Start(li);
     }
+    proporder::Start(io);    // [Patches] NearFirst, [Profiler] PropLog (0 by default)
+    openfiles::Start(io);    // [Profiler] OpenFileLog, [Patches] OpenFileLimit (0 by default)
     // Inflate patches its own call sites before LoadStats, which then leaves them alone (with LoadStats on they go through its
     // timing hook).
     zinfl::Start(io, loadstats::Wants(io) ? &loadstats::InflateTimer : nullptr);
@@ -180,7 +186,16 @@ DWORD WINAPI Worker(void*) {
     const ioctx::Ctx io = ioctx::Make(&Log, g_ini, g_base, known);
     stboot::WorkerCap cap;
     WaitForCode(io, cap);
+    if (!openfiles::Wants(io)) gamerva::QuietFile("openfiles.cpp");  // off: a missing address is no report line
+    if (!proporder::Wants(io)) gamerva::QuietFile("proporder.cpp");
+    if (!loadend::Wants(io)) gamerva::QuietFile("loadend.cpp");
+    if (!loadphases::Wants(io)) gamerva::QuietFile("loadphases.cpp");
     gamerva::Verify();  // before EngineFix patches: every address is found in the game's own code
+    if (!g_flag || *g_flag) {
+        // not after EngineFix like the rest: LoadPhases times the start from its first screen on. No other mod uses these places.
+        loadphases::Start(io);  // [Profiler] LoadPhases (0 by default)
+        loadend::Start(io);     // [Patches] ShortLoadEnd (0 by default)
+    }
     WaitForEngineFix(io, cap);
     if (g_flag && !*g_flag) {
         Log("turned off in Mod Forge before the start - no hooks installed");

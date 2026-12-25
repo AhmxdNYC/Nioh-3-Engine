@@ -1,9 +1,10 @@
 // input_abi.h - the Input tool's service (Nioh3Input.dll, mod/tools/input; spec tools/README-tools.md). C and C++.
 // One place that reads the controllers and the shortcuts, so no mod keeps a reader (or a copy of the "which pad" rules) of its own.
-// It hooks nothing and starts no thread: everything happens inside the call of the mod that asks.
+// It hooks nothing, and everything happens inside the call of the mod that asks, but for the search for new controllers (one thread).
 //  - pad(): the controllers as the hand holds them (XInput asked directly, past every hook in the game: what the mod menu or a mod hides
 //    from the game is still seen here). One reading serves everybody for 4 ms, so several mods in one game frame cost one reading. An
-//    empty slot is asked again every 2 s only (Windows searches all devices for each empty slot). NOT what the game gets.
+//    empty slot is asked on the tool's own thread (Windows searches all devices for each empty slot): a new controller shows after about a
+//    second. NOT what the game gets.
 //  - bind() / pressed() / state(): a shortcut as the mod's own manifest declares it ([Hotkey] with Kind=key: Section, Key, Default, When, Shift).
 //    The tool reads that block and the mod's settings file, so the list of shortcuts in the menu and the real key cannot differ.
 // Any thread may call anything here. A call can wait for a reading that another thread has just begun. Types only, no code that runs.

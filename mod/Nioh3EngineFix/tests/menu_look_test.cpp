@@ -6,7 +6,9 @@
 #define main original_menu_harness_main
 #include "menu_harness.cpp"
 #undef main
+#include <fstream>
 #include <set>
+#include "../../shared/abi/combos_abi.h"
 using namespace menu;
 namespace hf = host_fixture;
 
@@ -212,6 +214,20 @@ static void Dump(const char* name, unsigned W = 1920, unsigned H = 1080) {
     fclose(o);
     printf("picture %-28s %dx%d rows %d hits %d %.1f ms\n", name, p.w, p.h, (int)v.rows.size(), p.hit_count, (double)(t1.QuadPart - t0.QuadPart) * 1000.0 / (double)f.QuadPart);
     g_dumped = true;
+}
+
+// pictures of the colour rows: Combat Colors with one colour open, and the controller display
+static void DumpColors() {
+    for (int i = 0; i < (int)modtabs::g_tabs.size(); ++i) {
+        if (modtabs::g_tabs[i].m.name != "CombatColors" || !OpenTabDest(kModTabFirst + i, "test")) continue;
+        modtabs::g_tabs[i].loadNote.clear();  // as if the mod runs
+        static const int kPicks[8] = {10, 6, 0, 11, 1, 4, 7, 2};
+        for (int k = 0; k < 8; ++k) for (int n = 0; n < kPicks[k]; ++n) Change(kModItemFirst + 4 * k, 1);
+        for (int n = 0; n < 23; ++n) Change(kModItemFirst + 1, 1);  // hue 315
+        g_sel = kModItemFirst;
+        colorrow::Press(g_sel);
+        Dump("color-page");
+    }
 }
 
 // a frame as the overlay makes it
@@ -422,6 +438,111 @@ static bool Text(const char* t) {
     return false;
 }
 
+// Mod Combos: its page has the tab's name, so it is the tab: "All combos" first, then a row per combo with a switch, a combo's settings below it
+static bool g_modCombos = false;  // the built DLL is there
+static std::wstring g_combatColorsManifest;  // the shipped manifest.ini of Combat Colors, as this test has it installed
+static void ModCombosTab() {
+    static bool seen = false;
+    if (seen) return;
+    seen = true;
+    if (!g_modCombos) { CHECK(!g_rematchPage && g_pages.page == pModPage); return; }  // the manifest's row
+    look::View v;
+    auto row = [&](const char* label) -> const lookview::Row* { for (const auto& r : v.rows) if (r.label == label) return &r; return nullptr; };
+    CHECK(g_rematchPage && look::Build(v, 1920, 1080, Now(), "") && v.pageTitle == "Mod Combos" && !v.rows.empty() && v.rows[0].label == "All combos");
+    const lookview::Row* r = row("Boss Rush + Weather");
+    CHECK(r && r->kind == N3MU_ROW_SWITCH && !r->on && !(r->flags & N3MU_F_DIM) && r->note == "random weather for each fight of a run");  // off at first
+    r = row("Style Meter + Roguelike");
+    CHECK(r && r->kind == N3MU_ROW_SWITCH && r->on && (r->flags & N3MU_F_DIM) && r->note == "Turn on Roguelike");
+    r = row("Camera Customization + Soul Cores");
+    CHECK(r && (r->flags & N3MU_F_DIM) && r->note == "Soul Cores is not installed");
+    CHECK(v.rows.back().label.find("Soul core points") != std::string::npos && v.rows.back().kind != N3MU_ROW_SWITCH);  // adjustable while its combo waits for the other mod
+    {   // the rank colour, the switch Combat Colors ships for its combo: here it is the combo's own switch, and it writes that key
+        const n3m::Row* rank = nullptr;
+        for (const auto& tab : modtabs::g_tabs) if (tab.m.name == "CombatColors" && tab.m.comboRows.size() == 1) rank = &tab.m.comboRows[0];
+        const auto* combos = (const N3CombosApi*)N3SvcGet(CoreApi(), N3_COMBOS_SVC, 2);
+        N3ComboSetting set{};
+        set.size = sizeof set;
+        for (int i = 0; combos && i < combos->setting_count(); ++i) if (combos->setting(i, &set) && !strcmp(set.mod, "CombatColors")) break;
+        CHECK(rank && set.mod && rank->type == n3m::kToggle && !strcmp(set.mod, "CombatColors") && rank->section == set.section && rank->key == set.key && rank->forCombo == set.partner);
+        int at = -1;
+        for (size_t i = 0; i < v.rows.size(); ++i) if (v.rows[i].label == "Combat Colors + Style Meter") at = (int)i;
+        CHECK(at > 0 && v.rows[(size_t)at].kind == N3MU_ROW_SWITCH && !v.rows[(size_t)at].on && !(v.rows[(size_t)at].flags & N3MU_F_DIM));  // off by default
+        const auto press = [&](int want) {
+            PostRematchAction(rmb::Accept); Pump();
+            for (int i = 0; i < 100 && (int)GetPrivateProfileIntW(L"StyleGlow", L"Rainbow", 0, set.ini) != want; ++i) Sleep(50);
+            return (int)GetPrivateProfileIntW(L"StyleGlow", L"Rainbow", 0, set.ini) == want && look::Build(v, 1920, 1080, Now(), "") && (int)v.rows[(size_t)at].on == want;
+        };
+        if (at > 0 && set.ini) {
+            const int down = (int)std::count_if(v.rows.begin(), v.rows.begin() + at, [](const lookview::Row& x) { return x.kind != N3MU_ROW_HEADER; });  // a heading is stepped over
+            for (int i = 0; i < down; ++i) { PostRematchAction(rmb::Down); Pump(); }
+            CHECK(press(1));
+            CHECK(press(0));
+            for (int i = 0; i < down; ++i) { PostRematchAction(rmb::Up); Pump(); }
+        }
+    }
+    PostRematchAction(rmb::Down); Pump();
+    PostRematchAction(rmb::Accept); Pump();  // the first combo off
+    CHECK(look::Build(v, 1920, 1080, Now(), "") && (r = row("Style Meter + Boss Rush")) != nullptr && r->kind == N3MU_ROW_SWITCH && !r->on);
+    Dump("mod-combos");
+    PostRematchAction(rmb::Up); Pump();
+    PostRematchAction(rmb::Accept); Pump();
+    CHECK(look::Build(v, 1920, 1080, Now(), "") && !v.rows[0].on && (r = row("Style Meter + Roguelike")) != nullptr && r->on && (r->flags & N3MU_F_DIM));
+    Dump("mod-combos-all-off");
+    PostRematchAction(rmb::Accept); Pump();
+    CHECK(look::Build(v, 1920, 1080, Now(), "") && v.rows[0].on);
+}
+
+// Roguelike: its real page (mod/roguelike/tests/rl_page_look.cpp) in every moment of a run, each page once
+static int (*g_rogueScene)(int) = nullptr;  // the built stand-in is there
+static bool g_rogueSeen = false;
+static void RoguelikeTab() {
+    if (g_rogueSeen) return;
+    g_rogueSeen = true;
+    if (!g_rogueScene) { CHECK(!g_rematchPage && g_pages.page == pModPage); return; }  // the manifest's row
+    look::View v;
+    auto see = [&] { return g_rematchPage && look::Build(v, 1920, 1080, Now(), "") && !v.rows.empty(); };
+    auto has = [&](const char* label) { for (const auto& r : v.rows) if (r.label.find(label) != std::string::npos) return true; return false; };
+    auto go = [&](const char* label) {  // the pad's way: down to the row
+        for (int i = 0; i < 80; ++i) {
+            if (!see()) return false;
+            for (const auto& r : v.rows) if ((r.flags & N3MU_F_SELECTED) && r.label == label) return true;
+            PostRematchAction(rmb::Down); Pump();
+        }
+        printf("no row '%s' on '%s'\n", label, v.pageTitle.c_str());
+        return false;
+    };
+    auto open = [&](const char* label) { if (!go(label)) return false; PostRematchAction(rmb::Accept); Pump(); return see(); };
+    auto back = [&] { PostRematchAction(rmb::Back); Pump(); return see(); };
+    auto scene = [&](int n) { const bool ok = g_rogueScene(n) == 1; Pump(12); return ok && see(); };
+    CHECK(scene(0) && v.pageTitle == "Roguelike" && v.rows[0].label == "How to play" && v.rows[1].label == "Who you play" && v.rows[2].label == "Start a run" && !has("Last run"));
+    Dump("roguelike-1-first-time");
+    CHECK(scene(1) && has("Last run"));
+    Dump("roguelike-2-start");
+    CHECK(open("Class") && has("Warrior") && has("Shinobi"));
+    Dump("roguelike-3-class");
+    CHECK(back() && open("Records") && has("Best runs") && has("With help from Training"));
+    Dump("roguelike-4-records");
+    CHECK(back() && open("HUD") && has("HUD in a fight"));
+    Dump("roguelike-5-hud");
+    CHECK(back() && scene(2) && go("Code"));
+    Dump("roguelike-6-own-code");
+    CHECK(scene(4) && has("Choose a weapon"));
+    Dump("roguelike-7-weapon");
+    CHECK(scene(5) && has("Choose a door"));
+    Dump("roguelike-8-doors");
+    CHECK(scene(6) && has("Take: ") && has("Keep: "));
+    Dump("roguelike-9-gear");
+    CHECK(scene(7) && has("Your build") && !has("Choose"));
+    Dump("roguelike-a-fight");
+    CHECK(open("Your build") && has("Weapons") && has("Cards"));
+    Dump("roguelike-b-build");
+    CHECK(back() && open("End the run") && v.rows[0].label == "Keep playing");
+    Dump("roguelike-c-end");
+    CHECK(back() && scene(3) && v.rows[0].label == "The next run is coming");
+    Dump("roguelike-d-between-runs");
+    CHECK(scene(0));
+}
+
 #include "menu_look_outfits.h"
 
 int main() {
@@ -456,11 +577,12 @@ int main() {
     CHECK(Write(d + L"Mods\\Foo\\manifest.ini", "[Mod]\nName=Foo\nVersion=0.3\nDll=Foo.dll\nDisplayName=Foo Mod\nTab=Foo Tab\n[Row]\nType=toggle\nLabel=Foo on\nSection=Foo\nKey=On\nDefault=1\n"
                 "[Row]\nType=slider\nLabel=Foo size\nSection=Foo\nKey=Size\nDefault=50\nMin=0\nMax=100\nStep=5\nHelp=How big Foo is.\n"
                 "[Row]\nType=list\nLabel=Foo color\nSection=Foo\nKey=Color\nDefault=0\nItems=Red,Green\n[Row]\nType=key\nLabel=Foo key\nSection=Foo\nKey=Key\nDefault=118\n"));
-    static const struct { const wchar_t *folder, *src; } kMan[] = {{L"StyleMeter", L"stylemeter"}, {L"DpsMeter", L"dpsmeter"}, {L"ExtraWeapons", L"extraweapons"}, {L"BossRush", L"bossrush"}, {L"Carnage", L"carnage"}, {L"Weather", L"weather"}};
+    static const struct { const wchar_t *folder, *src; } kMan[] = {{L"StyleMeter", L"stylemeter"}, {L"DpsMeter", L"dpsmeter"}, {L"ExtraWeapons", L"extraweapons"}, {L"BossRush", L"bossrush"}, {L"Training", L"Nioh3Training"}, {L"ComboTrials", L"combotrials"}, {L"Carnage", L"carnage"}, {L"Weather", L"weather"}, {L"CombatColors", L"combatcolors"}, {L"ModCombos", L"modcombos"}, {L"Roguelike", L"roguelike"}};
     for (const auto& m : kMan) {
         CreateDirectoryW((d + L"Mods\\" + m.folder).c_str(), nullptr);
         CopyFileW((repo + m.src + L"\\manifest.ini").c_str(), (d + L"Mods\\" + m.folder + L"\\manifest.ini").c_str(), FALSE);
     }
+    g_combatColorsManifest = d + L"Mods\\CombatColors\\manifest.ini";
     CopyFileW((ex + L"fake_core.dll").c_str(), (ex + L"Core.dll").c_str(), FALSE);
     CHECK(LoadLibraryW((ex + L"Core.dll").c_str()) && NIOH3_CORE_HAS_V4(CoreApi()));
     static const struct { const wchar_t *fake, *as; } kDll[] = {{L"fake_training_pages.dll", L"n3look_tp.dll"}, {L"fake_stylemeter.dll", L"Nioh3StyleMeter.dll"}, {L"fake_extraweapons.dll", L"Nioh3ExtraWeapons.dll"},
@@ -476,17 +598,34 @@ int main() {
         if (init) init(CoreApi());
         else CHECK(h != nullptr);
     }
+    if (wchar_t dll[MAX_PATH] = L""; GetEnvironmentVariableW(L"N3_LOOK_MODCOMBOS", dll, MAX_PATH)) {
+        const std::wstring to = d + L"Mods\\ModCombos\\Nioh3ModCombos.dll";
+        CHECK(CopyFileW(dll, to.c_str(), FALSE));
+        const HMODULE h = LoadLibraryW(to.c_str());
+        const auto init = h ? (int (*)(const Nioh3CoreApi*))GetProcAddress(h, "Nioh3Mod_Init") : nullptr;
+        CHECK(init && init(CoreApi()) == 7);
+        g_modCombos = true;
+    }
+    if (wchar_t dll[MAX_PATH] = L""; GetEnvironmentVariableW(L"N3_LOOK_ROGUELIKE", dll, MAX_PATH)) {
+        const std::wstring to = d + L"Mods\\Roguelike\\Nioh3Roguelike.dll";
+        CHECK(CopyFileW(dll, to.c_str(), FALSE));
+        const HMODULE h = LoadLibraryW(to.c_str());
+        const auto init = h ? (int (*)(const Nioh3CoreApi*))GetProcAddress(h, "Nioh3Mod_Init") : nullptr;
+        CHECK(init && init(CoreApi()) == 7);
+        g_rogueScene = (int (*)(int))GetProcAddress(h, "RlLook_Scene");
+        CHECK(g_rogueScene != nullptr);
+    }
     hf::view = {};
     hf::view.size = sizeof(hf::view); hf::view.version = rmb::kVersion; hf::view.session = 7; hf::view.generation = 1; hf::view.flags = rmb::HostedReady; hf::view.workerTickMs = Now();
     {
-        static const char* const kText[] = {"Boss Matches (v1.2) - ready", "> Loop fights: ON", "  Repeat delay: 3.0 s   Left / Right", "  Moves   A: open", "-- Moves --", "  1 : Anim 1.0s\tAttack  [ON]", "  0x1234  OFF   Spin", "  Rank: 12   best so far"};
+        static const char* const kText[] = {"One boss (v1.2) - ready", "> Loop fights: ON", "  Repeat delay: 3.0 s   Left / Right", "  Moves   A: open", "-- Moves --", "  1 : Anim 1.0s\tAttack  [ON]", "  0x1234  OFF   Spin", "  Rank: 12   best so far"};
         for (int i = 0; i < 8; ++i) { snprintf(hf::view.rows[i].text, sizeof hf::view.rows[i].text, "%s", kText[i]); hf::view.rows[i].color = 0xFFFFFF; }
         hf::view.rows[1].selected = 1;
         hf::view.rowCount = 8;
         snprintf(hf::view.footer, sizeof hf::view.footer, "Fights the same boss again after each win.");
         snprintf(hf::view.toast, sizeof hf::view.toast, "Saved.");
     }
-    hf::There();
+    hf::There();  // its first page is fake_bossrush.c's
     updatecheck::testNotice.clear();
     g_host.version = "9.9.9";
     for (int i = 0; i < kConfigN; ++i)
@@ -511,7 +650,7 @@ int main() {
         look::View v;
         CHECK(look::Build(v, 1920, 1080, Now(), "") && v.rows.size() == gs.size());
         int mods = 0, warn = 0;
-        for (const auto& g : gs) { CHECK(!g.open); if (!g.settings) mods += (int)g.rows.size(); warn += g.warn; }
+        for (const auto& g : gs) { CHECK(!g.open); if (!g.settings) mods += g.mods; warn += g.warn; }
         CHECK(mods == (int)modtabs::g_names.size() && v.pageNote.find(" of " + std::to_string(mods) + " active") != std::string::npos);
         for (const auto& r : v.rows) { CHECK(r.kind == N3MU_ROW_GROUP && !r.on); g_kinds.insert(r.kind); }
         CHECK(!v.tabs.empty() && v.tabs[0].label == "Mods" && (v.tabs[0].badge.empty() == (warn == 0)));
@@ -521,7 +660,7 @@ int main() {
         Change(kModsGroupFirst, -1);
         CHECK(PageRows(rows, true) == n);
         for (int i = 0; i < (int)gs.size(); ++i) Change(kModsGroupFirst + i, 1);
-        CHECK(PageRows(rows, true) == n + mods + (int)gs.back().rows.size());
+        CHECK(PageRows(rows, true) == n + mods + 2 + (int)gs.back().rows.size());  // + 2: the two cards' own rows
         // a mod's switch is the same live on / off as before
         int fi = -1;
         for (int i = 0; i < (int)modtabs::g_names.size(); ++i) if (modtabs::g_names[i] == "Foo") fi = i;
@@ -533,6 +672,41 @@ int main() {
         Change(kModsOnFirst + fi, 0);
         modtabs::g_note[0] = 0;
         Dump("mods-open");
+        // Bosses and Training: one row for all mods of the card, theirs under it while it is on
+        auto onInFile = [&](const std::string& k) { return GetPrivateProfileIntA("Mods", k.c_str(), -1, std::string(d.begin(), d.end()).append("Nioh3Engine.ini").c_str()); };
+        for (int g = 0; g < kModeGroupN; ++g) {
+            const std::string name = ModeGroupLabel(g);
+            int ci = -1;
+            std::vector<int> in;
+            for (int i = 0; i < (int)modtabs::g_mods.size(); ++i) if (modtabs::g_mods[i].card == name) { if (ci < 0) ci = i; in.push_back(i); }
+            CHECK(in.size() == 2u && modtabs::CardOf(ci) == in && modtabs::CardOn(ci));
+            for (int k : in) {  // the front page's table and the manifests say the same
+                int m = 0;
+                while (m < kModeN && modtabs::g_mods[k].name != modehome::kModes[m].mod) ++m;
+                CHECK(m < kModeN && modehome::kModes[m].group == g && !strcmp(modehome::kModes[m].name, modtabs::Disp(k)));
+            }
+            const int whole = PageRows(rows, true);
+            g_sel = kModsOnFirst + in[1];
+            Dump(g ? "mods-card-training" : "mods-card-bosses");
+            Change(kModsCardFirst + ci, 0);
+            CHECK(!modtabs::CardOn(ci) && PageRows(rows, true) == whole - (int)in.size());
+            for (int k : in) CHECK(onInFile(modtabs::g_mods[k].name) == 0);
+            CHECK(look::Build(v, 1920, 1080, Now(), ""));
+            bool cardRow = false;
+            for (const auto& r : v.rows) {
+                if (r.id == kModsCardFirst + ci) { cardRow = true; CHECK(r.kind == N3MU_ROW_SWITCH && !r.on && r.label == name); }
+                if (r.kind == N3MU_ROW_GROUP && r.label == "Bosses & Training") CHECK(r.value == "2/4 active");
+            }
+            CHECK(cardRow);
+            Change(kModsCardFirst + ci, 0);
+            CHECK(modtabs::CardOn(ci) && PageRows(rows, true) == whole);
+            for (int k : in) CHECK(onInFile(modtabs::g_mods[k].name) == 1);
+            Change(kModsOnFirst + in[1], 0);  // one alone: the card stays on
+            CHECK(modtabs::CardOn(ci) && PageRows(rows, true) == whole);
+            Change(kModsOnFirst + in[1], 0);
+        }
+        g_sel = kModsGroupFirst;
+        modtabs::g_note[0] = 0;
     }
     g_cfg.panelHeightPct = g_cfg.lookHeightPct;  // each look has its own: the same here, the walk compares values
     g_cfg.panelPosY = g_cfg.lookPosY;
@@ -553,9 +727,20 @@ int main() {
         std::string order;
         int gaps = 0;
         for (const auto& t : v.tabs) if (!(t.flags & N3MU_F_CHILD)) { if (t.gap) { ++gaps; order += "/"; } order += t.label + "|"; }
-        CHECK(order.rfind("Mods|Optimize|QoL & Visuals|HUD & Meters|Outfits|Combat & Gameplay|Boss Rush|", 0) == 0 && gaps == 1);
+        CHECK(order.rfind("Mods|Optimize|QoL & Visuals|HUD & Meters|Outfits|Combat & Gameplay|Bosses|Training|", 0) == 0 && gaps == 1);
         CHECK(order.find("|/Hotkeys|Menu|Report & Notes|Saves|") != std::string::npos);
         printf("sidebar: %s\n", order.c_str());
+    }
+    for (int g = 0; g < kModeGroupN; ++g) {  // Bosses, Training: the modes with their line, then one switch per mod (Player settings is a page of Boss Practice's)
+        look::View v;
+        CHECK(OpenTabDest(kModeHomeFirst + g, "test") && g_pages.page == pModeHome && look::Build(v, 1920, 1080, Now(), ""));
+        int modes = 0, switches = 0;
+        for (const auto& r : v.rows) {
+            if (r.id >= kModeFirst && r.id < kModeSwitchFirst) { ++modes; CHECK(r.kind == N3MU_ROW_ACTION && !r.note.empty()); }
+            if (r.id >= kModeSwitchFirst && r.id < kModeSwitchFirst + kModeIds) { ++switches; CHECK(r.kind == N3MU_ROW_SWITCH && r.on); }
+        }
+        CHECK(modes == (g ? 3 : 2) && switches == 2 && v.pageTitle == ModeGroupLabel(g));
+        Dump(g ? "training-home" : "bosses-home");
     }
     for (int i = 0; i < np; ++i) g_cfg.tabOrder += (i ? "|" : "") + packs[i].label;  // one order for both looks: the walk compares rows by place
     for (int i = 0; i < np; ++i)
@@ -575,12 +760,15 @@ int main() {
             Dump(name);
             if (g_rematchPage) CompareHosted();
             else CompareFlat();
+            if (dest >= kModTabFirst && dest < kModTabFirst + kModTabMax && modtabs::g_tabs[(size_t)(dest - kModTabFirst)].m.name == "ModCombos") ModCombosTab();
+            if (dest >= kModTabFirst && dest < kModTabFirst + kModTabMax && modtabs::g_tabs[(size_t)(dest - kModTabFirst)].m.name == "Roguelike") RoguelikeTab();
             if (dest == kOutfitsTabRow && !realoutfits::On()) {  // another mod's page with folds
                 std::string s;
                 for (const auto& r : v.rows) s += (r.kind == N3MU_ROW_GROUP ? r.on ? "v " : "> " : r.flags & N3MU_F_CHILD ? "  " : "") + r.label + "|" + r.note + "|" + r.value + "\n";
                 CHECK(s.find("> Head (1)||\nv Body (1): Alice||\n  Alice - Body|Wearing|Wear\n") != std::string::npos);
             }
         }
+    CHECK(g_rogueSeen);  // its manifest makes a tab
     // deeper pages, and the shared pages of the older layout
     if (g_rematchPage) CloseRematchHostPage();
     for (int page : {(int)pPatchRelease, (int)pDiagnostics, (int)pBoot, (int)pExtra, (int)pAll, (int)pOvFps}) {
@@ -624,6 +812,7 @@ int main() {
         rbox::g_on = false;
         g_modality = was;
     }
+    if (g_dumped) DumpColors();
     Close("walk");
     if (g_dumped) { printf(g_bad ? "" : "PASS: pictures written\n"); return g_bad ? 1 : 0; }
 
@@ -685,6 +874,82 @@ int main() {
         g_pages.Reset(); EnterPage(pMenuLayout);
         CHECK(Settle());
     }
+    {   // a colour: one row with its swatch, Left / Right through the colours, A opens the three sliders under it (the real Combat Colors page)
+        int tab = -1;
+        for (int i = 0; i < (int)modtabs::g_tabs.size(); ++i) if (modtabs::g_tabs[i].m.name == "CombatColors") tab = i;
+        CHECK(tab >= 0 && OpenTabDest(kModTabFirst + tab, "test"));
+        modtabs::g_tabs[tab].loadNote.clear();  // as if the mod runs
+        const wchar_t* ini = modtabs::g_tabs[tab].ini.c_str();
+        const auto key = [&](const wchar_t* sec, const wchar_t* k) { return (int)GetPrivateProfileIntW(sec, k, -1, ini); };
+        const auto row = [](int id) -> const lookview::Row* { return look::RowById(look::g_posted, id); };
+        const auto rows = [](int* r) { return PageRows(r, true); };
+        const auto has = [&](int id) { int r[kMenuRowCap]; const int n = rows(r); return std::find(r, r + n, id) != r + n; };
+        int r[kMenuRowCap];
+        const int kAll = kModItemFirst, kArts = kAll + 5, kKi = kAll + 17, kPerfect = kAll + 30;  // a colour is four rows: itself and its three sliders
+        // every row of the shipped manifest is on this page, except the combo's one, which is on the Mod Combos page only (ModCombosTab)
+        const n3m::Manifest& man = modtabs::g_tabs[tab].m;
+        int shipped = 0, ofCombo = 0;
+        {
+            std::ifstream f(g_combatColorsManifest);
+            for (std::string l; std::getline(f, l);) shipped += l.rfind("[Row]", 0) == 0, ofCombo += l.rfind("ForCombo=", 0) == 0;
+        }
+        const int kShut = shipped - ofCombo;  // the page with every colour closed
+        CHECK(shipped > 50 && ofCombo == 1 && man.ignored.empty() && man.comboRows.size() == 1 && man.comboRows[0].section == "StyleGlow" && man.comboRows[0].key == "Rainbow" && man.comboRows[0].forCombo == "StyleMeter");
+        CHECK(std::none_of(man.rows.begin(), man.rows.end(), [](const n3m::Row& x) { return x.section == "StyleGlow"; }));
+        CHECK(Settle() && rows(r) == kShut && r[0] == kAll && has(kArts) && !has(kArts + 1) && has(kKi) && has(kPerfect));  // all at once, every group with its colours and sizes
+        CHECK(std::none_of(look::g_posted.rows.begin(), look::g_posted.rows.end(), [&](const lookview::Row& x) { return x.label == man.comboRows[0].label; }));
+        {   // each colour opened in its turn: its three sliders come, no other row goes, and the last colour's sliders are the page's last rows
+            int colours = 0;
+            for (int i = 0; i < (int)man.rows.size(); ++i) {
+                if (man.rows[(size_t)i].type != n3m::kColor) continue;
+                ++colours;
+                g_sel = kAll + i; Change(kAll + i, 0);
+                CHECK(rows(r) == kShut + 3 && has(kAll + i) && has(kAll + i + 1) && has(kAll + i + 2) && has(kAll + i + 3) && has((int)(kAll + man.rows.size()) - 4));
+                Change(kAll + i, 0);
+                CHECK(rows(r) == kShut);
+            }
+            CHECK(colours > 10 && (int)man.rows.size() == kShut + 3 * colours);
+        }
+        CHECK(row(kArts) && row(kArts)->kind == N3MU_ROW_CHOICE && !(row(kArts)->flags & N3MU_F_SWATCH) && row(kArts)->value == "Off (game's own)");
+        g_sel = kArts;
+        Change(kArts, 1); CHECK(key(L"KiColor", L"Preset") == 1 && Settle() && (row(kArts)->flags & N3MU_F_SWATCH) && row(kArts)->on == 0xFF0000);
+        Change(kArts, -1); Change(kArts, -1); CHECK(key(L"KiColor", L"Preset") == 11 && Settle() && !(row(kArts)->flags & N3MU_F_SWATCH) && row(kArts)->value == "RGB");  // the last one
+        Change(kArts, -1); CHECK(key(L"KiColor", L"Preset") == 10 && Settle() && row(kArts)->on == 0x33BBFF && row(kArts)->value == "My own colour");
+        CHECK(key(L"KiColor", L"Hue") == -1);  // looking through the colours writes nothing else
+        Change(kArts, 0); CHECK(key(L"KiColor", L"Preset") == 10 && rows(r) == kShut + 3 && r[3] == kArts + 1 && Settle() && (row(kArts + 1)->flags & N3MU_F_CHILD) && row(kArts + 1)->label == "Hue" && row(kArts + 1)->kind == N3MU_ROW_SLIDER);
+        Move(1); CHECK(g_sel == kArts + 1);
+        Change(kArts + 1, 1); CHECK(key(L"KiColor", L"Hue") == 205 && key(L"KiColor", L"Preset") == 10 && Settle() && row(kArts)->value == "My own colour");  // a slider that moves picks it
+        CHECK(row(kArts)->on == (int)(ColorRgb(ColorPack(205, 80, 100), 0) & 0xFFFFFF));
+        CHECK(DragBox(N3MU_HIT_SLIDER, kArts + 2, 1.f, 0, true) && key(L"KiColor", L"Saturation") == 100);
+        Change(kKi, 1); Change(kPerfect, 1); Change(kPerfect, 1); CHECK(key(L"KiPulse", L"Preset") == 1 && key(L"PerfectKiPulse", L"Color") == 2 && Settle() && row(kPerfect)->on == 0xFF0000);
+        Change(kKi, 0); CHECK(rows(r) == kShut + 3 && !has(kArts + 1) && has(kKi + 1));  // one colour open at a time
+        g_sel = kKi; CHECK(Settle() && Click(N3MU_HIT_ROW, kKi) && rows(r) == kShut);  // a click on the selected row closes it
+        // all at once: into every single one, each still changes by itself afterwards, and "Each its own" brings back what was there
+        Change(kAll, 1); Change(kAll, 1); CHECK(key(L"All", L"Preset") == 2 && key(L"KiColor", L"Preset") == 1 && key(L"PerfectKiPulse", L"Color") == 2 && key(L"AfterImageNinja", L"Preset") == 1 && Settle() && row(kAll)->on == 0xFF0000);
+        Change(kAll, -1); CHECK(key(L"SlashNinja", L"Preset") == 0); Change(kAll, -1); CHECK(key(L"KiColor", L"Preset") == 10 && key(L"KiPulse", L"Preset") == 1 && key(L"Shockwave", L"Preset") == 0);
+        Change(kAll, 1); Change(kAll, 1); Change(kKi, 1); CHECK(key(L"KiPulse", L"Preset") == 2 && key(L"All", L"Preset") == 0 && key(L"Shockwave", L"Preset") == 1);
+        for (int i = 0; i < 3; ++i) Change(kArts, -1);
+        CHECK(key(L"KiColor", L"Preset") == 10);
+        // the classic text menu: the same rows, the value in its colour
+        CHECK(colorrow::TextColor(kArts, 7) == 0xFFFF9546u && colorrow::TextColor(kAll + 4, 7) == 7);  // hue 205, full: 0, 149, 255, no part darker than 70
+        // the menu's own colour: the controller display
+        int pick = -1, hue = -1;
+        for (int i = 0; i < kPlaceN; ++i) {
+            if (!strcmp(catplace::kRows[i].key, "ControllerDisplayPressColor")) pick = kSettingRow + i;
+            if (!strcmp(catplace::kRows[i].key, "ControllerDisplayPressColorHue")) hue = kSettingRow + i;
+        }
+        for (int id : {pick, hue, hue + 1, hue + 2}) if (ConfigIndex(id) >= 0) g_configValues.values[(size_t)ConfigIndex(id)].text = ConfigDef(id)->initial;  // this test loads no ini
+        g_pages.Reset(); EnterPage(pOvController);
+        CHECK(pick >= 0 && hue >= 0 && has(pick) && !has(hue) && Settle() && (row(pick)->flags & N3MU_F_SWATCH) && row(pick)->on == 0xFFFFFF && padviz::g_pressRGB == 0xFFFFFF);
+        Change(pick, 1); CHECK(padviz::g_pressRGB == 0xFF3B3B && Settle() && row(pick)->value == "Red" && row(pick)->on == 0xFF3B3B);  // its own shades stay
+        g_sel = pick; Change(pick, 0); CHECK(has(hue) && Settle() && row(hue)->kind == N3MU_ROW_SLIDER && (row(hue)->flags & N3MU_F_CHILD));
+        Change(hue, 1); CHECK(padviz::g_pressRGB == (ColorRgb(ColorPack(205, 80, 100), 0) & 0xFFFFFF) && Settle() && row(pick)->value == "My own colour");
+        Change(pick, 1); CHECK(Settle() && row(pick)->value == "My own colour");  // the last one: no rainbow to pick
+        Change(pick, 0);
+        ResetCurrentPage(); CHECK(padviz::g_pressRGB == 0xFFFFFF && ConfigDef(hue) && g_configValues.values[(size_t)ConfigIndex(hue)].text == "200" && g_configValues.values[(size_t)ConfigIndex(pick)].text == "White");  // the closed sliders too
+        g_pages.Reset(); EnterPage(pMenuLayout);
+        CHECK(Settle());
+    }
     {   // the panel: about 88% of the height, free space on every side, on every screen
         static const int kS[][2] = {{1280, 720}, {1280, 800}, {1920, 1080}, {2560, 1440}, {3840, 2160}, {3440, 1440}, {2560, 1080}, {1024, 768}};
         for (const auto& s : kS) {
@@ -702,7 +967,7 @@ int main() {
             for (const auto& h : look::g_result.hits) in |= h.what == N3MU_HIT_ROW && h.id == g_sel;
             CHECK(in);
         }
-    CHECK(Click(N3MU_HIT_TAB, optPack) && g_pages.page == pSettings && Settle() && Click(N3MU_HIT_TAB, look::kSubTabId + 1) && g_pages.page == pSCpu);
+    CHECK(Click(N3MU_HIT_TAB, optPack) && g_pages.page == pSettings && Settle() && Click(N3MU_HIT_TAB, look::kSubTabId + 1) && g_pages.page == pAdvanced);
     if (realoutfits::On()) realoutfits::Run(ex);
     // a hosted page: a click on a row walks its cursor there and presses it
     CHECK(OpenTabDest(kRematchRow, "test"));
@@ -719,6 +984,20 @@ int main() {
         const float from = g_hostDelay;
         CHECK(Settle() && DragBox(N3MU_HIT_SLIDER, 1, to, 0, true) && g_hostSel == 2 && std::fabs(g_hostDelay - to * 10) <= 0.26f);
         CHECK(g_hostSteps <= (int)(std::fabs(from - g_hostDelay) * 2) + 2);
+    }
+    {   // a row the page itself draws grey (Boss Rush without the Weather mod, 0x7A7A7A) is grey here too; the others are not
+        hf::view.rows[7].color = 0x7A7A7A;
+        HostTick();
+        CHECK(Settle());
+        look::View v;
+        CHECK(look::Build(v, 1920, 1080, Now(), ""));
+        int grey = 0;
+        for (const auto& r : v.rows)
+            if (r.flags & N3MU_F_DIM) { ++grey; CHECK(r.label.rfind("Rank", 0) == 0); }
+        CHECK(grey == 1);
+        hf::view.rows[7].color = 0xFFFFFF;
+        HostTick();
+        CHECK(Settle());
     }
     {   // a long list of another mod: what is clicked is the row in the picture, wherever the list is by now
         g_tick = LongTick;
@@ -818,7 +1097,7 @@ int main() {
         if (volatile long* f = CoreApi()->mod_flag("Foo")) *f = 1;
         Sleep(1100);  // it looks once a second
         g_pages.Reset();
-        EnterPage(pSCpu);
+        EnterPage(pAdvanced);
         static int rows[kMenuRowCap];
         PageRows(rows, true);
         const int n = PageRows(rows, true);

@@ -243,7 +243,7 @@ uint32_t PadNav(uint32_t raw) {
     if (raw & XINPUT_GAMEPAD_A) n |= N_OK;
     if (raw & XINPUT_GAMEPAD_B) n |= N_BACK;
     if (raw & XINPUT_GAMEPAD_Y) n |= N_CLOSE;
-    if (raw & XINPUT_GAMEPAD_BACK) n |= N_HOME;  // user #44181: View / Create returns to the first page; Start no longer does
+    if (raw & XINPUT_GAMEPAD_BACK) n |= N_HOME;  // View / Create returns to the first page; Start no longer does
     if (raw & XINPUT_GAMEPAD_LEFT_SHOULDER) n |= N_TAB_PREV;
     if (raw & XINPUT_GAMEPAD_RIGHT_SHOULDER) n |= N_TAB_NEXT;
     if (raw & B_LT) n |= N_SUB_PREV;

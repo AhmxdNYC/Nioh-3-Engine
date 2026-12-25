@@ -82,54 +82,6 @@ static int FightNowImpl(uint32_t mission);
 // The entry then warps to the row's arena spot and ends (route 6): no boss wait, no nudge, no in-mission fallback summon.
 static int g_arena_only_next;
 static struct { int active, confirmed, sawLoad, warped, fellBack, route, lateWarn, nudged, moved, fell, safeOk, dormant, waveOwned, drops, gated, anchored, anchorOk, noBossMode, arenaOnly, posLogged; DWORD tGate; float safe[4], target[4], anchor[4], stableY, prevY; ArenaRow* row; DWORD t0, tReady, tWarp, tWatch, tStable, tFall; } g_en;
-// Boss Rematch calls this for a waves row only. 1 = the first wave group was checked. 2 = BossBattleModeEnd with no BossBattleMode.
-static void TrWavesFight(int phase) {
-    if (phase == 1) {
-        if (g_wavesOn) return;
-        FlEnsure();
-        int open = 0;
-        uint64_t token = 0;
-        char idbuf[16];
-        idbuf[0] = 0;
-        AcquireSRWLockShared(&g_flLock);
-        if (g_fl.open >= 0) {
-            open = 1;
-            token = g_fl.rec[g_fl.open].token;
-            snprintf(idbuf, sizeof idbuf, "%s", g_fl.rec[g_fl.open].boss_id);
-        }
-        ReleaseSRWLockShared(&g_flLock);
-        const char* want = g_en.row && g_en.row->id[0] ? g_en.row->id : "";
-        if (!open || (want[0] && _stricmp(idbuf, want) != 0)) {
-            const char* name = g_en.row && g_en.row->name[0] ? g_en.row->name : "waves";
-            FightBegin(FL_BOSSMATCH, name, want, 0);
-            AcquireSRWLockShared(&g_flLock);
-            token = g_fl.open >= 0 ? g_fl.rec[g_fl.open].token : 0;
-            ReleaseSRWLockShared(&g_flLock);
-        }
-        g_wavesOn = 1;
-        g_wavesToken = token;
-        if (g_np.armed && !g_np.started) NativePhaseEvent(1);
-        Log("FIGHT waves start: first wave group checked");
-        return;
-    }
-    if (phase != 2 || !g_wavesOn) return;
-    g_wavesOn = 0;
-    FlEnsure();
-    int mine = 0;
-    AcquireSRWLockShared(&g_flLock);
-    mine = g_fl.open >= 0 && g_fl.rec[g_fl.open].token == g_wavesToken;
-    ReleaseSRWLockShared(&g_flLock);
-    Log("FIGHT waves win: BossBattleModeEnd with no BossBattleMode");
-    if (!mine) return;
-    if (g_np.armed) {
-        g_np.active = 0;
-        g_np.releasing = 1;
-        FightFinish(FL_WIN);
-        g_np.releasing = 0;
-        g_np.ended = 1;
-        g_np.pendingAt = 0;
-    } else FightFinish(FL_WIN);
-}
 // #71861: a warp target can have no floor (RB24D, R25E4: 135 m fall, player dies). Remember the last spot the player actually stood on and go back to it.
 static void EnterTarget(const float* t, float yaw) { g_en.target[0] = t[0]; g_en.target[1] = t[1]; g_en.target[2] = t[2]; g_en.target[3] = yaw; g_en.tStable = 0; g_en.tFall = 0; g_en.drops = 0; }
 // BossAnchor on a native-first load. The in-place swap already stands a far 'start' row BossDistance from the boss,
@@ -169,21 +121,6 @@ N3T_API int Nioh3Training_NativeEntryRoute(uint32_t mission) {
     return g_en.row && g_en.row->mission == mission ? g_en.route : 0;
 }
 N3T_API int Nioh3Training_FightNow(uint32_t mission);
-// #71926: BR opened the door this mission's boss script waits for; its intro and CreateAndWait run now, so hold the near-boss move and the fallback.
-static void TrNativeGatePending(uint32_t mission) {
-    g_en_doorMission = mission;
-    Log("ENTER: boss door pending for mission 0x%X; roster extras are not the boss and no near-boss stand until the script's own boss", mission);
-}
-static void TrNativeGateOpened(uint32_t mission) {
-    if (mission) g_en_doorMission = mission;
-    // Route 2 can be an idle same-character body. The door still starts the real Create; resume the watch.
-    if (!g_en.row || g_en.row->mission != mission || g_en.gated || g_en.fellBack) return;
-    if (!g_en.active && g_en.route != 1 && g_en.route != 2) return;
-    g_en.gated = 1; g_en.tGate = GetTickCount();
-    g_en.active = 1; g_en.dormant = 0; g_en.route = 1;
-    g_en.anchored = 0; g_en.anchorOk = 0; // hazard recovery must not warp to that idle body's stand
-    Log("ENTER %s: boss door opened by BR; waiting for the script's own boss", g_en.row->id);
-}
 static void EntryCoverBegin(ArenaRow* r);
 N3T_API void Nioh3Training_NativeEntryResult(uint32_t mission, int accepted) {
     if (!g_en.active || !g_en.row || g_en.row->mission != mission) return;
@@ -219,22 +156,6 @@ static void RosterCapturePose(uint64_t a) {
     if (g_fb.pose || !a || !PlayerPos(g_fb.pp)) return;
     memcpy(g_fb.bp, (const void*)(a + 0x110), sizeof g_fb.bp);
     g_fb.face = g_fb.pp[3] + 180.0f; g_fb.pose = 1;
-}
-// Called on the script/game thread before native mission-clear wait mode starts.
-// A native member can die before the frame poll records it, so inspect exact roster
-// identities as well as the confirmed mask. Never treat a missing actor as dead.
-static int TrNativeRosterPending(void) {
-    if (!NativePhaseMatches() || g_np.ended || !FallbackMulti() || !g_fb.native || g_fb.ended || g_fb.complete) return 0;
-    for (unsigned i = 0; i < g_fb.row->count; ++i) {
-        if (g_fb.killed & (1u << i)) continue;
-        uint64_t a = 0, hp = 1, mx = 0; int dead = 0;
-        if (g_fb.owned & (1u << i)) {
-            if (i == g_fb.index && g_fb.handle) a = ActorByHandle(g_fb.handle);
-        } else a = RosterNativeActor(i);
-        if (a) ActorDeadNow(a, &dead, &hp, &mx);
-        if (!a || !dead) return 1; // HP zero alone can be an unfinished finisher.
-    }
-    return 0;
 }
 static inline __attribute__((always_inline, nodebug)) void RosterAttachNext(const int next, const DWORD now) {
     if (!g_tr.active) {

@@ -49,9 +49,10 @@ static int FrAdd(int, N3FrFeedFn fn, void* c, volatile long* gate, const char*) 
 static void FrDel(int h) { CHECK(h == 7); g_fn = nullptr; --g_feeds; }
 static N3FramesApi g_frames = {};
 static int g_sets, g_paints, g_live = 1, g_accept = 1; static bool g_layer; static std::string g_toast;
-static int g_lx, g_ly, g_lw, g_lh; static unsigned g_ink;
+static int g_lx, g_ly, g_lw, g_lh; static unsigned g_ink; static float g_see = -1.f;
 static int OvSet(int id, int x, int y, int w, int h, int W, int H, const void* px, int stride, float a) {
-    CHECK(id == N3OV_LAYER_ATTACKS && W == 1920 && H == 1080 && stride == w * 4 && a == 1.f);
+    CHECK(id == N3OV_LAYER_ATTACKS && W == 1920 && H == 1080 && stride == w * 4 && a > 0.f && a <= 1.f);
+    g_see = a;
     if (!g_accept) return 0;
     ++g_sets; g_layer = true; g_lx = x; g_ly = y; g_lw = w; g_lh = h;
     if (px) { ++g_paints; unsigned n = 0; for (int i = 0; i < w * h; ++i) n += ((const uint32_t*)px)[i] >> 24 ? 1 : 0; g_ink = n; }
@@ -116,7 +117,7 @@ static void Swing(double after) { g_gms += after; FpRunHit(&g_slots[N3FR_PLAYER]
 static AoList List() { AcquireSRWLockShared(&g_lock); const AoList a = g_list; ReleaseSRWLockShared(&g_lock); return a; }
 static bool Top(const char* s, int n) { const AoList a = List(); if (a.n == n && !strcmp(a.l[0].name, s)) return true; printf("  list: %d, '%s'\n", a.n, a.n ? a.l[0].name : ""); return false; }
 static void SetIni(const char* key, const char* v) { Sleep(20); WritePrivateProfileStringA("AttackNames", key, v, g_set.ini); }
-static bool Off() { return !g_feeds && !g_need && !g_refs[0] && !g_refs[1] && !g_refs[2] && !g_refs[3] && !g_layer && !g.wnd && !g.px && !g.on; }
+static bool Off() { return !g_feeds && !g_need && !g_refs[0] && !g_refs[1] && !g_refs[2] && !g_refs[3] && !g_layer && !g.pic.wnd && !g.pic.px && !g.on; }
 static bool Ready() { return Within(3000, [] { return g_offsOk && g.on && g_gate && *g_gate; }); }
 static void Polled() { const long n = g_polls; Within(3000, [&] { return g_polls >= n + 2; }); }  // asked again: what it saw before is done
 static void Press(bool shift) { g_shift = shift; g_key = true; Polled(); g_key = false; Polled(); }  // not a fixed time: a busy PC missed it
@@ -137,7 +138,7 @@ static void Fight() {
 }
 static void Layer() {
     CHECK(Within(2000, [] { Tick(1); return g_layer && g_paints > 0 && g_ink > 200; }));
-    CHECK(!g.wnd && g_lx > 1000 && g_lx + g_lw <= 1920 && g_ly == 216);
+    CHECK(!g.pic.wnd && g_lx > 1000 && g_lx + g_lw <= 1920 && g_ly == 216);
     const int s = g_sets; CHECK(Within(1000, [&] { Tick(0); return g_sets > s + 5; }));  // kept alive
     g_hide = 1; CHECK(Within(1000, [] { Tick(0); return !g_layer; })); g_hide = 0;
     CHECK(Within(1000, [] { Tick(0); return g_layer; }));
@@ -145,9 +146,10 @@ static void Layer() {
     CHECK(Within(1000, [] { Tick(0); return g_layer; }));
     const HWND w = g_front; g_front = nullptr; CHECK(Within(1000, [] { Tick(0); return !g_layer; })); g_front = w;
     CHECK(Within(1000, [] { Tick(0); return g_layer; }));
+    CHECK(g_see == 1.f); SetIni("Opacity", "50"); CHECK(Within(2000, [] { Tick(0); return g_see == .5f; }));
     const int h = g_lh; SetIni("Size", "36"); CHECK(Within(2000, [&] { Tick(0); return g_lh > h; }));
-    g_live = 0; CHECK(Within(1000, [] { Tick(0); return g.wnd && g.wndUp && !g_layer; })); g_live = 1;  // the overlay stops: own window
-    CHECK(Within(1000, [] { Tick(0); return g_layer && !g.wndUp; }));
+    g_live = 0; CHECK(Within(1000, [] { Tick(0); return g.pic.wnd && g.pic.wndUp && !g_layer; })); g_live = 1;  // the overlay stops: own window
+    CHECK(Within(1000, [] { Tick(0); return g_layer && !g.pic.wndUp; }));
     CHECK(Within(3500, [] { return !g_layer; }));                  // no game frames any more (title screen)
     Tick(9000); CHECK(!Within(300, [] { Tick(0); return g_layer; }));  // every line is old
 }
@@ -202,7 +204,7 @@ int main(int argc, char** argv) {
     if (c == "normal") { Fight(); Layer(); Switches(); }
     if (c == "nooverlay" || c == "refused") {
         Fight();
-        CHECK(Within(2000, [] { Tick(1); return g.wnd && g.wndUp; }) && !g_layer);
+        CHECK(Within(2000, [] { Tick(1); return g.pic.wnd && g.pic.wndUp; }) && !g_layer);
         if (c == "nooverlay") Press(true); else SetIni("On", "0");
         CHECK(Within(2000, Off));
     }
@@ -213,7 +215,7 @@ int main(int argc, char** argv) {
         Fight();
     }
     if (c == "noframes" || c == "otherframes") {
-        Sleep(400); CHECK(!g_feeds && !g_layer && !g.wnd && !g_need);
+        Sleep(400); CHECK(!g_feeds && !g_layer && !g.pic.wnd && !g_need);
         Press(true); Press(true); CHECK(c != "noframes" || g_toast == "Attack names ON, but the Frames tool is missing");
         Press(true); CHECK(Within(1000, Off));
     }
@@ -222,7 +224,7 @@ int main(int argc, char** argv) {
         Press(true); CHECK(Ready());
     }
     if (c == "off") { Sleep(200); CHECK(Off() && !g_running); }
-    if (c == "nocore") { Sleep(400); CHECK(!g.fr && !g_layer && !g.wnd); }
+    if (c == "nocore") { Sleep(400); CHECK(!g.fr && !g_layer && !g.pic.wnd); }
     DeleteFileA(ini);
     printf("%s: %d checks, %d failed\n", c.c_str(), g_checks, g_fail);
     return g_fail != 0;

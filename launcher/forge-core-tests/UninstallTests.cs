@@ -95,7 +95,7 @@ namespace Shrine {
             Directory.CreateDirectory(g.At(e + "Nioh3ModForge/empty"));  // an install that could not unpack leaves such folders
             Directory.CreateDirectory(g.At(e + "Performance/Diagnostics/Nioh3Diagnostics_dumps"));
         }
-        static readonly string[] PersonalFiles = { "Mods/Tools/Menu/Nioh3Menu.ini", "Mods/Training/Nioh3Training.ini", "Mods/Training/Nioh3Training_learned.ini", "Mods/Training/marks/m.jpg", "Mods/BossRush/Nioh3BossRush_records.tsv",
+        static readonly string[] PersonalFiles = { "Mods/Tools/Menu/Nioh3Menu.ini", "Mods/Training/Nioh3Training.ini", "Mods/Training/Nioh3Training_learned.ini", "Mods/Training/marks/m.jpg", "Mods/ComboTrials/trials/Sword 1.txt", "Mods/BossRush/Nioh3BossRush_records.tsv",
             "Performance/EngineFix/Nioh3EngineFix.ini", "shrine-skins/kimono/skin.json", "shrine-names.json", "shrine-profiles/a.json", "Nioh3Outfits.state" };
 
         static FakeSystem Use(string temp, string name) {

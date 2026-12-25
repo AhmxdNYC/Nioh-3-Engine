@@ -17,7 +17,7 @@ JSON_PATH = ROOT / "patches.json"
 HDR_PATH = ROOT / "src" / "patches_gen.h"
 
 TARGETS = ["none", "caveFps", "caveScale", "caveLim", "caveTier", "caveMenu", "hookPeek", "caveL1", "fgWait", "caveWakeGate",
-           "caveGallop", "cavePP", "caveFPC", "caveAabb", "caveM1", "caveX1", "caveE1A", "caveE1B", "caveW6", "caveW6Wake",
+           "caveGallop", "cavePP", "caveFPC", "caveAabb", "caveM1", "hookPadRead", "caveE1A", "caveE1B", "caveW6", "caveW6Wake",
            "caveIkKick", "caveIkPadWait", "caveTsL", "caveTsW", "caveTsB", "caveTsP",
            "caveWs0", "caveWs1", "caveWs2", "caveWs3", "caveWs4", "caveWs5", "caveWsSleep", "caveEdKick", "caveEdJoin", "caveGf1", "caveGf2", "caveWL",
            "caveDs", "caveCP", "caveSPF", "caveSprG", "caveSprU",
@@ -28,10 +28,10 @@ TARGETS = ["none", "caveFps", "caveScale", "caveLim", "caveTier", "caveMenu", "h
            "caveMpcsA", "caveMpcsB", "caveMpcsC",
            "caveVsmaEntry", "caveVsmaBudget", "caveVsmaBind", "caveRco",
            "caveGiScale", "caveMeshLod", "caveFxSim", "caveFxDraw", "caveParticleSpawn", "caveRenderDims", "caveMW", "caveMWWake", "caveAJ", "caveAR", "caveAWWake", "caveSRJ", "caveMWC", "cavePDS", "caveRDWait",
-           "caveDrawLimit", "cavePlaceDist", "caveCharLod", "cavePropDist", "caveRDWake", "caveGov", "caveHold", "caveFwp", "caveHitStop", "caveHapSleep", "caveFgQueue", "caveFgUiWait", "caveRs",
+           "caveDrawLimit", "cavePlaceDist", "caveCharLod", "cavePropDist", "caveRDWake", "caveGov", "caveHold", "caveFwp", "caveHitStop", "caveTick", "caveTickGate", "caveHapSleep", "caveFgQueue", "caveFgUiWait", "caveRs",
            "caveJ2Prio1", "caveJ2Prio2", "caveJ2Prio3", "caveJ2Prio4", "caveJ2Prio5", "caveNoSleepPause",
            "caveMlm", "caveTsqReq", "caveTsqSync", "caveTsmStep", "caveTsmCheck", "caveUtm",
-           "caveSfa", "caveSfbFull", "caveOpf1", "caveOpf2a", "caveOpf2b", "caveOpf3", "caveOpf4a", "caveOpf4b", "caveObjn", "caveFxKeepA", "caveFxKeepB", "caveFxKeepC", "caveFxKeepD", "caveParticleStore"]
+           "caveSfa", "caveSfbFull", "caveOpf1", "caveOpf2a", "caveOpf2b", "caveOpf3", "caveOpf4a", "caveOpf4b", "caveObjn", "caveFxKeepA", "caveFxKeepB", "caveFxKeepC", "caveFxKeepD", "caveParticleStore", "cavePgr", "caveVst", "caveMpt", "caveM1cReset", "caveClsDistance", "caveClsBend", "caveClsBox", "SjwWait", "caveSjwWakeAL", "caveSjwWakeBL", "caveGcvA", "caveGcvB", "caveGcvD", "caveGcvAlloc", "caveDpwWait", "caveDpwUpdate"]
 DATAS = ["none", "ticks120", "ticks60", "r1Timeout"]
 KINDS = {"bytes": "Bytes", "call": "Call", "ripload": "RipLoad", "jmp": "Jmp", "vptr": "VPtr", "check": "Check"}
 READS = {None: "None", "iat_disp32@2": "IatDisp32At2", "callee_rel32@1": "CalleeRel32At1", "callee_rel32@6": "CalleeRel32At6"}

@@ -11,19 +11,30 @@
 #include "../enemies/enemy_list.h"      // EN_F_*
 
 namespace trp {
-constexpr char kFavEnemy = 'E';  // Nioh3Training_favorites.txt: "E <character id>" beside Training's "T <row id>" lines
-struct Enemy { uint32_t chr = 0; int flags = 0; std::string name; bool fav = false, twin = false; };  // twin = another row has this name
+struct Enemy { uint32_t chr = 0; int flags = 0; unsigned hp = 0; std::string name; bool fav = false; int nr = 0; };  // nr = 1, 2, 3 ... when other rows have this name too
 enum { EN_SHOW_ALL, EN_SHOW_FAV, EN_SHOW_BOSS, EN_SHOW_NOTBOSS, EN_SHOW_N };
 constexpr int kEnemyPageRows = 20;  // the page kit takes 28 rows of a page at most
 
 inline const char* EnemyShowName(int s) { return s == EN_SHOW_FAV ? "Favorites" : s == EN_SHOW_BOSS ? "Bosses" : s == EN_SHOW_NOTBOSS ? "Not bosses" : "All"; }
 inline char EnemyLetter(const std::string& n) { const char c = n.empty() ? '#' : n[0]; return c >= 'a' && c <= 'z' ? (char)(c - 32) : c >= 'A' && c <= 'Z' ? c : '#'; }
 inline bool EnemyShown(const Enemy& e, int show) { return show == EN_SHOW_FAV ? e.fav : show == EN_SHOW_BOSS ? (e.flags & EN_F_BOSS) != 0 : show == EN_SHOW_NOTBOSS ? !(e.flags & EN_F_BOSS) : true; }
+inline int EnemyWeapon(const Enemy& e) { const int w = e.flags >> EN_F_WEAPON; return w > 0 && w < EN_WEAPONS ? w : 0; }
+// Same names stand together: a soul core's yokai last, then by weapon, health and id. That order gives each one its number.
+inline bool EnemyLess(const Enemy& x, const Enemy& y) {
+    if (n3cat::CaseLess(x.name.c_str(), y.name.c_str())) return true;
+    if (n3cat::CaseLess(y.name.c_str(), x.name.c_str())) return false;
+    const int cx = x.flags & EN_F_CORE, cy = y.flags & EN_F_CORE, wx = EnemyWeapon(x), wy = EnemyWeapon(y);
+    return cx != cy ? cx < cy : wx != wy ? wx < wy : x.hp != y.hp ? x.hp < y.hp : x.chr < y.chr;
+}
 inline void EnemyTwins(std::vector<Enemy>& v) {
-    const auto less = [](const std::string& a, const std::string& b) { return n3cat::CaseLess(a.c_str(), b.c_str()); };
-    std::map<std::string, int, decltype(less)> k(less);
-    for (const Enemy& e : v) ++k[e.name];
-    for (Enemy& e : v) e.twin = k[e.name] > 1;
+    std::vector<Enemy*> o;
+    for (Enemy& e : v) { e.nr = 0; o.push_back(&e); }
+    std::sort(o.begin(), o.end(), [](const Enemy* a, const Enemy* b) { return EnemyLess(*a, *b); });
+    for (size_t i = 1; i < o.size(); ++i) {
+        if (n3cat::CaseLess(o[i - 1]->name.c_str(), o[i]->name.c_str())) continue;  // sorted: not less = the same name
+        if (!o[i - 1]->nr) o[i - 1]->nr = 1;
+        o[i]->nr = o[i - 1]->nr + 1;
+    }
 }
 inline std::string EnemyLetters(const std::vector<Enemy>& v, int show) {  // the first letters this filter has, A-Z, '#' = anything else (first)
     std::string s;
@@ -36,26 +47,29 @@ inline char EnemyLetterStep(const std::string& letters, char now, int dir) {  //
     const int i = ((at == std::string::npos ? 0 : (int)at + 1) + (dir < 0 ? n - 1 : 1)) % n;
     return i ? letters[(size_t)i - 1] : 0;
 }
-// Indexes into v: favorites first, then A-Z; equal names by character id.
+// Indexes into v: favorites first, then A-Z; equal names as in EnemyLess.
 inline std::vector<int> EnemyOrder(const std::vector<Enemy>& v, int show, char letter) {
     std::vector<int> o;
     for (size_t i = 0; i < v.size(); ++i) if (EnemyShown(v[i], show) && (!letter || EnemyLetter(v[i].name) == letter)) o.push_back((int)i);
     std::sort(o.begin(), o.end(), [&](int a, int b) {
         const Enemy &x = v[(size_t)a], &y = v[(size_t)b];
         if (x.fav != y.fav) return x.fav;
-        if (n3cat::CaseLess(x.name.c_str(), y.name.c_str())) return true;
-        if (n3cat::CaseLess(y.name.c_str(), x.name.c_str())) return false;
-        return x.chr < y.chr;
+        return EnemyLess(x, y);
     });
     return o;
 }
 inline int EnemyPages(int rows) { return rows <= 0 ? 1 : (rows + kEnemyPageRows - 1) / kEnemyPageRows; }
 inline int EnemyPageStep(int page, int pages, int dir) { return ((page + (dir < 0 ? -1 : 1)) % pages + pages) % pages; }
-inline void EnemyLabel(const Enemy& e, char* out, size_t n) { if (e.twin) snprintf(out, n, "%s (%u)", e.name.c_str(), (unsigned)e.chr); else snprintf(out, n, "%s", e.name.c_str()); }
+// "Takeda Soldier 12 (spear, health 1900)": number and facts only where the name alone does not tell which one it is.
+inline void EnemyLabel(const Enemy& e, char* out, size_t n) {
+    if (!e.nr) { snprintf(out, n, "%s", e.name.c_str()); return; }
+    const int w = EnemyWeapon(e);
+    snprintf(out, n, "%s %d (%s%s%shealth %u)", e.name.c_str(), e.nr, e.flags & EN_F_CORE ? "soul core, " : "", kEnWeapon[w].name, w ? ", " : "", e.hp);
+}
 inline const char* EnemyMark(const Enemy& e, bool regularOn) {  // text behind the name
     if (e.flags & EN_F_NOLOAD) return "   cannot be added";
     if (e.flags & EN_F_BOSS) return "   boss";
-    if (!regularOn) return e.flags & EN_F_WORKS ? "   worked before, adding is OFF" : "   not tested, adding is OFF";
-    return e.flags & EN_F_WORKS ? "   worked before" : e.flags & EN_F_FAILED ? "   did not work" : "   not tested";
+    if (!regularOn) return e.flags & EN_F_WORKS ? "   worked before, adding is OFF" : "   adding is OFF";
+    return e.flags & EN_F_WORKS ? "   worked before" : e.flags & EN_F_FAILED ? "   did not work" : "";
 }
 }  // namespace trp

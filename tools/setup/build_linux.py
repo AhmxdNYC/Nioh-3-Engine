@@ -1,6 +1,6 @@
-"""Build Nioh3-Setup-Linux.pyz: one runnable file (python3 Nioh3-Setup-Linux.pyz) with the full-install zip inside.
+"""Build Nioh3-Setup-Linux.pyz: one runnable file (python3 Nioh3-Setup-Linux.pyz) with the manual-setup zip inside.
 
-  py -I tools/setup/build_linux.py Nioh3-<ver>-full-install.zip OUT.pyz      (with the new Mod Forge: Nioh3-<ver>-linux.zip)
+  py -I tools/setup/build_linux.py Nioh3-<ver>-manual-setup.zip OUT.pyz      (with the new Mod Forge: Nioh3-<ver>-linux.zip)
 """
 import pathlib
 import re
@@ -14,7 +14,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 def main(src, out):
     src, out = pathlib.Path(src), pathlib.Path(out)
     if subprocess.run([sys.executable, "-I", str(ROOT / "release/full_install_zip.py"), "check", str(src)]).returncode:
-        raise SystemExit("Payload is not a complete full-install zip")
+        raise SystemExit("Payload is not a complete manual-setup zip")
     sys.path.insert(0, str(ROOT / "release"))
     import forge_app
     with zipfile.ZipFile(src) as z:

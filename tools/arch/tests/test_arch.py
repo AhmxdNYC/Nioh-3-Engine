@@ -331,6 +331,7 @@ class Kinds(Case):
 
 
 UNDECLARED = 'void New(void) { GetModuleHandleW(L"Nioh3Alpha.dll"); }\n'
+UNDECLARED_TOOL = 'void Too(void) { GetModuleHandleW(L"Nioh3Tee.dll"); }\n'
 
 
 class New(Case):
@@ -576,7 +577,7 @@ class Page:
 
     def __init__(self, url, w, h):
         self.dir, self.n, self.errors = tempfile.mkdtemp(prefix="arch_page_"), 0, []
-        self.p = subprocess.Popen([server.browser(), "--headless=new", "--disable-gpu", "--no-first-run", "--remote-debugging-port=0",
+        self.p = subprocess.Popen([server.browser(), "--headless=new", "--disable-gpu", "--disable-extensions", "--no-first-run", "--remote-debugging-port=0",
                                    f"--user-data-dir={self.dir}", f"--window-size={w},{h}", "about:blank"],
                                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=NO_WINDOW)
         try:
@@ -712,26 +713,99 @@ class Ui(Case):
         self.addCleanup(page.close)
         tab = "document.querySelector('#tabs .on')?.textContent"
         many = lambda css: f"document.querySelectorAll({css!r}).length"
-        page.until(many(".net circle"))
+        page.until(many(".net [data-id]"))
         self.assertEqual(page.ask(tab), "Full map")
-        self.assertEqual(page.ask(many(".net circle")), len(json.loads(st.body)["modules"]))
+        self.assertEqual(page.ask(many(".net.layers")), 1)  # the view it opens with
+        self.assertEqual(page.ask(many(".net [data-id]")), len(json.loads(st.body)["modules"]))
         self.assertEqual(page.ask(many(".net path.bad, .net .tag")), 0)
-        box = page.ask("(r => [r.left, r.right, r.bottom])(document.querySelector('.net').getBoundingClientRect())")
-        self.assertTrue(box[0] < 40 and box[1] > 1440 and 900 < box[2] <= 950, box)  # the whole window
+        self.assertIn("bad link", page.ask("document.querySelector('.key').textContent"))  # the key shows red also when nothing is bad
+        box = page.ask("(r => [r.left, r.right])(document.querySelector('.net').getBoundingClientRect())")
+        self.assertTrue(box[0] < 40 and box[1] > 1440, box)  # the whole width
         self.r.add(BETA, UNDECLARED)
         page.until(many(".net path.bad.new"))
         self.assertEqual(page.ask(many(".net .tag.bad")), 1)
-        self.assertTrue(page.ask("[...document.querySelectorAll('.net path')].at(-1).matches('.bad')"))  # on top of the others
+        self.assertTrue(page.ask("[...document.querySelectorAll('.net path:not(.hit)')].at(-1).matches('.bad')"))  # on top of the others
         page.ask("document.querySelector('.net g[aria-label=Beta]').dispatchEvent(new MouseEvent('click')), 1")
         self.assertEqual(page.ask(many(".net .sel")), 1)
-        self.assertEqual(page.ask(many(".net path.bad.hot")), 1)
-        self.assertEqual(page.ask(many(".net path:not(.hot):not(.off):not(.halo)")), 0)  # every other line fades
+        self.assertEqual(page.ask(many(".net path.bad.hot:not(.halo)")), 1)
+        self.assertEqual(page.ask(many(".net path:not(.hot):not(.off):not(.hit)")), 0)  # every other line fades
         side = page.ask("document.querySelector('#side').innerText")
         self.assertIn("Alpha", side)
         self.assertIn("1 undeclared", side)
         page.ask("[...document.querySelectorAll('#side button')].find(b => b.textContent === 'Open its page').click(), 1")
         self.assertEqual(page.ask(tab), "One module")
         self.assertEqual(page.ask("document.querySelector('h2').textContent"), "Beta")
+        self.assertEqual(page.errors, [])
+
+    @unittest.skipUnless(server.browser(), "no Edge or Chrome to draw the page")
+    def test_the_views_of_a_map(self):
+        """every view and switch on every map: a bad link is never hidden, the panel works, and the choice is there at the next start"""
+        self.r.add(BETA, UNDECLARED)
+        srv, st, url = server.start(self.r.root, toast=False)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        self.addCleanup(st.watcher.join, 30)
+        self.addCleanup(st.stop.set)
+        page = Page(url, 1366, 768)
+        self.addCleanup(page.close)
+        many = lambda css: f"document.querySelectorAll({css!r}).length"
+        press = lambda what: page.ask(f"document.querySelector('[data-look={what}]').click(), 1")
+        point = lambda kind, css: page.ask(f"document.querySelector({css!r}).dispatchEvent(new PointerEvent({kind!r}, {{bubbles: true}})), 1")
+        page.until(many(".net [data-id]"))
+        self.assertEqual(page.ask("[...document.querySelectorAll('.seg button')].map(b => b.dataset.look)"), ["layers", "combos", "grid", "web"])
+        roles = [m["role"] for m in json.loads(st.body)["modules"].values()]
+        bad = {"layers": ".net path.bad:not(.halo)", "combos": ".net .say.bad", "grid": ".net .cell.bad", "web": ".net path.bad:not(.halo)"}
+        for v, css in bad.items():
+            press(v)
+            self.assertEqual(page.ask(many(f".net.{v}")), 1)
+            self.assertEqual(page.ask("document.querySelector('.seg [aria-pressed=true]').dataset.look"), v)
+            self.assertGreater(page.ask(many(css)), 0, v)
+            self.assertIn("bad link", page.ask("document.querySelector('.key').textContent"))
+            self.assertGreater(page.ask(many(".net [data-id][role=button][tabindex='0'][aria-label]")), 1)
+            point("pointerover", ".net [data-id][aria-label=Beta]")
+            self.assertGreater(page.ask(many(".net .hot")), 0, v)
+            point("pointerleave", ".net")
+            self.assertEqual(page.ask(many(".net .hot, .net .off")), 0, v)
+            page.ask("document.querySelector('.net [data-id][aria-label=Beta]').dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter'})), 1")
+            self.assertIn("1 undeclared", page.ask("document.querySelector('#side').innerText"), v)
+            page.ask("dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'})), 1")
+            self.assertEqual(page.ask(many(".net .sel")), 0)
+        for name, role in (("tools", "tool"), ("core", "core")):
+            self.assertEqual(page.ask(many(f".net [data-id].{role}")), roles.count(role))
+            press(name)
+            self.assertEqual(page.ask(many(f".net [data-id].{role}")), 0)
+        press("only")
+        self.assertEqual(page.ask(many(".net path:not(.hit):not(.halo):not(.bad):not(.combo)")), 0)
+        self.assertGreater(page.ask(many(bad["web"])), 0)
+        press("names")
+        self.assertIn("undeclared", page.ask("document.querySelector('.net .lab.bad').textContent"))
+        # a link to a tool that is bad stays, also with the tools switched off
+        self.r.add(BETA, UNDECLARED_TOOL)
+        page.until(many(".net [data-id].tool"))
+        self.assertEqual(page.ask(many(bad["web"])), 2)
+        press("combos")
+        self.assertIn("1 problem with a tool", page.ask("document.querySelector('.net .alarm').textContent"))
+        # the other two maps, with every view
+        for tab in ("One module", "Over time"):
+            page.ask(f"[...document.querySelectorAll('#tabs button')].find(b => b.textContent === {tab!r}).click(), 1")
+            for v in bad:
+                press(v)
+                page.until(many("#map" if (tab, v) == ("One module", "web") else f".net.{v}"))
+        # the next start has another port
+        press("grid")
+        srv2, st2, url2 = server.start(self.r.root, toast=False)
+        threading.Thread(target=srv2.serve_forever, daemon=True).start()
+        self.addCleanup(srv2.server_close)
+        self.addCleanup(srv2.shutdown)
+        self.addCleanup(st2.watcher.join, 30)
+        self.addCleanup(st2.stop.set)
+        page.call("Page.navigate", url=url2)
+        page.until(many(".net.grid"), 90)  # a busy PC lets the browser wait
+        self.assertEqual(page.ask("[...document.querySelectorAll('.sw button')].map(b => b.getAttribute('aria-checked'))"), ["false", "false", "true", "true"])
+        page.call("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "reduce"}])
+        press("layers")
+        self.assertEqual(page.ask("(s => [s.animationName, s.transitionDuration])(getComputedStyle(document.querySelector('.net')))"), ["none", "0s"])
         self.assertEqual(page.errors, [])
 
     def test_editor_command_has_no_shell(self):

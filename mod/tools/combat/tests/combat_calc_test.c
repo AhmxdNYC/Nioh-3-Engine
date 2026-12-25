@@ -32,6 +32,8 @@ int main(void) {
     CHECK(N3CbAdd(&t, N3CB_KIND_SPEED, N3CB_SCALE, 0, (void*)f, 0, 0, 0, "x") == 0);  // speed has one stage
     CHECK(N3CbAdd(&t, N3CB_KIND_HP, N3CB_PRE, 0, 0, 0, 0, 0, "x") == 0);             // no callback
     CHECK(N3CbAdd(&t, N3CB_KIND_KIBAR, 0, 0, (void*)f, (void*)f, 0, 0, "an owner name longer than the field") > 0);
+    CHECK(N3CbAdd(&t, N3CB_KIND_KIBAR, 0, 300, 0, (void*)f, 0, 0, "no want") > 0);     // a Ki bar painter without a want: every walk
+    CHECK(N3CbAdd(&t, N3CB_KIND_KIBAR, 0, 300, (void*)f, 0, 0, 0, "x") == 0);          // a want without a painter
     { static N3CbTable full; int k = 0; while (N3CbAdd(&full, N3CB_KIND_KI, N3CB_PRE, 0, (void*)f, 0, 0, 0, "k")) ++k; CHECK(k == N3CB_MAX); }
 
     // ---- scale (the old Practice asserts) ----
@@ -66,6 +68,10 @@ int main(void) {
     CHECK(N3CbOwnerMay("", 0, 10, "BossRush") && N3CbOwnerMay("BossRush", 1000, 1500, "BossRush"));
     CHECK(!N3CbOwnerMay("BossRush", 1000, 1500, "Other") && N3CbOwnerMay("BossRush", 1000, 1000 + N3RUSH_LEASE_MS, "Other"));
 
+    {   // the boss list stays while it is asked for: the stamp can be 1 ms ahead of the tick that reads it, and the clock wraps after 49 days
+        CHECK(N3CbAskedLately(1000, 1000 | 1, 5000) && N3CbAskedLately(1016, 1001, 5000) && N3CbAskedLately(6000, 1001, 5000));
+        CHECK(!N3CbAskedLately(6001, 1001, 5000) && !N3CbAskedLately(1000, 0, 5000) && N3CbAskedLately(5, 0xFFFFFFFFu, 5000));
+    }
     {   // the boss list merge: no 0 actor, no duplicate actor, never past max
         N3CbBoss l[3]; int n = 0;
         n = N3CbBlAdd(l, n, 3, 0xA0, 1); n = N3CbBlAdd(l, n, 3, 0, 2); n = N3CbBlAdd(l, n, 3, 0xA0, 3); n = N3CbBlAdd(l, n, 3, 0xB0, 4);

@@ -103,8 +103,8 @@ static void BvTick(void) {
         if (ki) PstKiHookInstall();  // returns at once after the first try
     }
 }
-// #127382 HP floor, called from NfHpDamage (HP damage 329890) for every hit: a delayed infinite-health boss keeps the bar at >= 1 HP. Floor = real HP
-// 1, or above the KiBreakNoFinisher limits when that watches the boss (reserve + 1; no reserve: 2, its own floor) so NOFIN never sees an HP-0 hit.
+// #127382 HP floor, called from NfHpDamage (HP damage 329890) for every hit: a delayed infinite-health boss keeps the bar at >= BvHpLowest. Floor = that
+// real HP, or above the KiBreakNoFinisher limits when that watches the boss (the reserve on top; at least 2, its own floor) so NOFIN never sees an HP-0 hit.
 static __attribute__((noinline)) int BvHpDmgFloor(uint64_t hp, int dmg) {
     if (dmg <= 0 || !hp || g_cfg_bv_delay <= 0) return dmg;
     for (int s = 0; s < N3T_SLOTS; ++s) {
@@ -114,11 +114,11 @@ static __attribute__((noinline)) int BvHpDmgFloor(uint64_t hp, int dmg) {
         if (a == g_kill_act) return dmg;  // human 2026-12-06: our own force kill (BossKeyKill / NOFIN / BossTick) is never floored
         const int nf = BvNfSlot(a);
         if (nf >= 0 && g_nf[nf].win == 1) return dmg;  // the HP-0 window owns the HP
-        uint64_t cur = 0; int dead = 0;
-        __try { cur = *(volatile uint64_t*)(st + 0x58); dead = *(volatile int32_t*)(st + 0x48) == 1; } __except (EXCEPTION_EXECUTE_HANDLER) { return dmg; }
+        uint64_t cur = 0, max = 0; int dead = 0;
+        __try { cur = *(volatile uint64_t*)(st + 0x58); max = *(volatile uint64_t*)(st + 0x50); dead = *(volatile int32_t*)(st + 0x48) == 1; } __except (EXCEPTION_EXECUTE_HANDLER) { return dmg; }
         if (dead) return dmg;
         const int64_t off = nf >= 0 ? g_nf_off[nf] : 0;
-        const uint64_t floor = nf >= 0 ? (off > 0 ? (uint64_t)off + 1 : 2) : 1;
+        const uint64_t low = BvHpLowest(max, g_bv[s].hpPct), floor = nf >= 0 ? (off > 0 ? (uint64_t)off + low : low < 2 ? 2 : low) : low;
         const int r = BvHpFloorDmg(BvFloorOn(1, g_cfg_bv_delay), cur, floor, dmg);
         if (r != dmg && InterlockedIncrement(&g_bv_cut_logs) <= 40) Log("BOSSVITALS Boss %c %p: hit of %d cut to %d (HP %llu, floor %llu: infinite health never lets it die, #127382)", 'A' + s, (void*)a, dmg, r, cur, floor);
         return r;
@@ -160,13 +160,14 @@ N3T_API int Nioh3Training_BossVitalsGet(int slot, uint64_t* hc, uint64_t* hm, fl
     return live;
 }
 // Set: what = BV_INF_HP / BV_INF_KI (value 1 / 0, -1 flips), BV_HP_PCT / BV_KI_PCT (value = %, clamped; applied once on the game thread and the new
-// infinite level), BV_REFILL (both levels 100 %, both applied). Returns the new value (REFILL: 1), -1 = bad slot / what. Session only (not saved).
-N3T_API int Nioh3Training_BossVitalsSet(int slot, int what, int value) {
+// infinite level), BV_REFILL (both levels 100 %, both applied). Returns the new value (REFILL: 1), -1 = bad slot / what. Only infinite health is kept and saved.
+static void BvKeepChoice(int slot, int on);  // training_field.h: the player's infinite health choice for the next bosses
+static int BvSetEx(int slot, int what, int value, int keep) {  // keep 0 = not a choice of the player's (boss to 1 HP turns it off for that boss only)
     BvInit();
     if (slot < 0 || slot >= BV_SLOTS) return -1;
     BvCfg* c = &g_bv[slot]; int r = -1;
     switch (what) {
-    case BV_INF_HP: r = c->infHp = value < 0 ? !c->infHp : value != 0; break;
+    case BV_INF_HP: r = c->infHp = value < 0 ? !c->infHp : value != 0; if (keep) BvKeepChoice(slot, r); break;
     case BV_INF_KI: r = c->infKi = value < 0 ? !c->infKi : value != 0; break;
     case BV_HP_PCT: r = c->hpPct = BvClampPct(value, 1); InterlockedOr(&g_bv_req[slot], BV_REQ_HP); break;
     case BV_KI_PCT: r = c->kiPct = BvClampPct(value, 0); g_bv_kiWait[slot] = 0; InterlockedOr(&g_bv_req[slot], BV_REQ_KI); break;
@@ -179,3 +180,4 @@ N3T_API int Nioh3Training_BossVitalsSet(int slot, int what, int value) {
         r, c->infHp, c->hpPct, c->infKi, c->kiPct);
     return r;
 }
+N3T_API int Nioh3Training_BossVitalsSet(int slot, int what, int value) { return BvSetEx(slot, what, value, 1); }

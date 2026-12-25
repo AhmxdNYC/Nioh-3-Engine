@@ -7,9 +7,9 @@ int main() {
     assert(s.Reopen(1) == 1);
     s.Choose(2, 1); // switch the menu to Training before starting a new session
     assert(s.Reopen(1) == 2);
-    assert(s.Reopen(1) == 2); // closing/reopening again must not revert to Boss Matches
+    assert(s.Reopen(1) == 2); // closing/reopening again must not revert to One boss
     assert(s.Reopen(2) == 2); // actual Training session starts
-    assert(s.Reopen(1) == 1); // later Boss Match must override the old menu choice
+    assert(s.Reopen(1) == 1); // later One boss must override the old menu choice
     s.Choose(1, 2);
     assert(s.Reopen(2) == 1); // reverse explicit switch
     assert(s.Reopen(0) == 0); // session ended: first page, not a stale mode

@@ -43,5 +43,6 @@ for key,value in human.items():
 assert fallbacks['SealSpeed']=='1.6' and fallbacks['SealTailSpeed']=='2',(fallbacks.get('SealSpeed'),fallbacks.get('SealTailSpeed'))
 for key,value in {'SealIdleMinMs':0,'SealExitOnHelperMs':0,'SealExitEndPct':100}.items():
  assert re.search(r'IniInt\(L"Spirit", L"%s", %d\)'%(key,value),source),(key,value)
-assert re.search(r'PS_SOUL_DMG[^\n]*default 200',(repo/'mod/practice/practice_stats.h').read_text())
+dmg=(root/'soul_damage.h').read_text()
+assert 'which == SCD_FORM ? 400 : 200' in dmg and (br['SoulCore','SoulCoreDamagePct'],br['SoulCore','SoulCoreTransformDamagePct'])==('200','400')
 print('%d human-settings default checks PASS (#137035)'%(len(human)+6))

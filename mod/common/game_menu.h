@@ -100,8 +100,8 @@ N3GM_FN int N3GameMenu(const char* user, uint32_t mask, const char** why) {
     return N3GmRead(&g_n3gm, mask, GetTickCount64(), why);
 }
 
-// 1 = hide our own overlay because a game menu is open. overlayHide = the mod menu's rule when there is one (it knows the player's
-// "Hide overlays in game menus" switch); without a mod menu the tool answers and the switch counts as on, its default.
+// 1 = hide our own overlay because a game menu or the mod menu is open. overlayHide = the mod menu's rule when there is one (it knows the
+// player's switches and which page is open: tools/menu/menu/overlay_rule.h); without a mod menu the tool answers and the switch counts as on, its default.
 // Unknown = stay visible (as before without Engine Fix): an overlay that never shows is worse than one over a menu.
 N3GM_FN int N3OverlayHideNow(const char* user, int (*overlayHide)(void), const char** why) {
     if (why) *why = NULL;

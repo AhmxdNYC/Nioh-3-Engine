@@ -368,7 +368,7 @@ std::string Utf8(const wchar_t* w) {
     int n = WideCharToMultiByte(CP_UTF8, 0, w, -1, b, sizeof(b), nullptr, nullptr);
     return n > 0 ? std::string(b) : std::string();
 }
-// Specs parts (rewrite split of Specs, cx-pc #161012): each appends its lines to o in the original order.
+// Specs parts (rewrite split of Specs): each appends its lines to o in the original order.
 void SpecsOs(std::string& o, HMODULE nt) {  // OS family / Wine, Windows build, product name
     using WineVer = const char*(__cdecl*)();
     using WineHost = void(__cdecl*)(const char**, const char**);
@@ -892,7 +892,7 @@ bool WriteReport(const Req& q) {  // false: no file could be made
         o.Path("  ", w);
         o.W("\r\n", 2);
     });
-    // human #94391/#94396: name what crashed. After everything it does not need (#94704): if the crash holds a lock this
+    // name what crashed. After everything it does not need (#94704): if the crash holds a lock this
     // needs, all of that is already on disk. Analyze itself is heap-free.
     if (er || ctx) {
         static char blame[16384];

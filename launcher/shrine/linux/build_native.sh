@@ -20,7 +20,7 @@ python3 -m PyInstaller --noconfirm --clean --onefile --name nioh3-mod-forge \
     --distpath "$out" --workpath "$work/build" --specpath "$work" \
     --paths "$here" --paths "$engine_layout" \
     --hidden-import shrine_web --hidden-import shrine_settings --hidden-import shrine_keybinds \
-    --hidden-import rdb_skins --hidden-import forge_layout --hidden-import mod_catalog --hidden-import engine_layout --hidden-import shrine_report --hidden-import report_index --hidden-import area_rules --hidden-import shrine_launch --hidden-import tkinter.filedialog --hidden-import tkinter.font \
+    --hidden-import rdb_skins --hidden-import outfit_origin --hidden-import trial_files --hidden-import forge_layout --hidden-import mod_catalog --hidden-import engine_layout --hidden-import shrine_report --hidden-import report_index --hidden-import area_rules --hidden-import shrine_launch --hidden-import tkinter.filedialog --hidden-import tkinter.font \
     --add-data "$shrine/rules.json:." --add-data "$shrine/catalog.json:." \
     $dnd "$here/shrine_tk.py"
 echo "built $out/nioh3-mod-forge"

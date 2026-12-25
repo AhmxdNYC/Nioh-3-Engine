@@ -1,66 +1,66 @@
 == start
-Preset|(XPRE)|game (all off)|98A3AA|SR|0
-World shading strength|(VRS)|Off (next launch)|98A3AA|SR|0
-Cloud quality|(XCLD)|game|98A3AA|SR|0
-Volumetric fog detail|(XFOG)|game|98A3AA|SR|0
-Global illumination resolution|(XGI)|game|98A3AA|SR|0
-Shadow distance|(XSHD)|game|98A3AA|SR|0
-Shadow filtering|(XSHF)|game|98A3AA|SR|0
-Geometry detail|(XLOD)|game|98A3AA|SR|0
-Terrain detail|(XTER)|game|98A3AA|SR|0
-Amount (fewer particles, more fps)|(XPRT)|game|98A3AA|SR|0
-Ambient occlusion off|(XAO)|game|98A3AA|SR|0
-Volumetric fog grid scale|(XFOGS)|game|98A3AA|SR|0
-Reflections at half size|(XSSR)|game|98A3AA|SR|0
-Render distance|(RenderDistance)|1.00|98A3AA|SR|100
-Visibility (fainter)|(ParticleVisibility)|100% (game)|98A3AA|SR|100
-Size (smaller)|(ParticleSize)|100% (game)|98A3AA|SR|100
-Upscaler sharpening|(XSHARP)|game|98A3AA|SR|0
-Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
-Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
-Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
-Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
+Preset (changes the look)||game (all off)|98A3AA|SR|0
+World shading strength||Off (next launch)|98A3AA|SR|0
+Simpler clouds||game|98A3AA|SR|0
+Coarser fog||game|98A3AA|SR|0
+Coarser bounce light||game|98A3AA|SR|0
+Shorter sun shadow distance||game|98A3AA|SR|0
+Harder shadow edges||game|98A3AA|SR|0
+Simpler shapes sooner||game|98A3AA|SR|0
+Flatter far ground||game|98A3AA|SR|0
+Amount of particles||game|98A3AA|SR|0
+No contact shadows||game|98A3AA|SR|0
+Finer steps for the fog blocks||game|98A3AA|SR|0
+Reflections at half size||game|98A3AA|SR|0
+Shorter view distance||1.00|98A3AA|SR|100
+Visibility (fainter)||100% (game)|98A3AA|SR|100
+Size (smaller)||100% (game)|98A3AA|SR|100
+Sharper picture with FSR||game|98A3AA|SR|0
+Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
+Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
+Lighter GPU waits, B (Linux/Proton)||off|98A3AA|R|0
+Leave out GPU waits between reads||off|98A3AA|R|0
 live vrs 0 7 0 1 1 0 calls 0
 == help
-Off = game look. Effect visuals = cheaper clouds, GI and shadows. Optimized = also coarser fog, no AO or blur. Extreme = lower render size. Extreme HQ = full size, cheaper GI, fog, clouds and reflections.|Handheld Balanced = sharp native res + VRS 70. Handheld Performance = 0.7x res + VRS 70. Handheld 60 = 0.6x res + RenderDistance 0.70 + VRS 70. Restart after a change.
-Left/Right: Off, then 1 (weakest) to 6 (most fps, softest). 1-2 world surfaces only, 3 whole frame 2x2 with characters sharp, 4 the tested World shading, 5 2x2 on everything, 6 4x4 on everything. A: Off, and back to the strength before it.|Default 2 (integrated GPUs and handhelds: 4). Saved when the menu closes; applies at the next launch. Requires hardware variable-rate shading.
-Fewer ray-march steps for the volumetric clouds (game: up to 256 per pixel).|Simpler cloud edges for lower GPU cost. Applies now.
-Coarser fog light grid than the game's lowest (LIGHT = 80x32); 'off' = VOLUMETRIC LIGHTEST.|Softer god rays and fog lighting; off disables volumetric fog. Applies now.
-The bounce-light / reflection gathers run at this share of the GI setting's resolution.|Softer indirect light and reflections for higher GPU headroom. Applies now.
-Sun shadows fade out and stop drawing casters closer to the camera (game: 250-500 m).|Distant objects lose their shadows. Applies now.
-Fewer soft-shadow filter taps (game: 4).|Harder shadow edges for lower GPU cost. Applies now.
-Meshes switch to their simpler versions sooner (game MESHLET_QUALITY LIGHT = x2).|Simpler distant models for lower CPU draw overhead. Applies now.
-Shorter terrain tessellation distance and rate than LANDSCAPE LIGHTEST.|Flatter distant ground geometry. Applies now.
-Fewer particles in every effect: full, 75 %, 50 %, 25 % or fewest. Presets set this too.|Every effect is thinned evenly and keeps at least one particle: sparks, hits, Ki pulse and enemy tells never vanish. Applies now.
-Same values as the game's AMBIENT_OCCLUSION OFF, here so presets and A/B can switch it.|Flatter contact shadows for extra GPU headroom. Applies now.
-The fog light grid at 75 % / 50 % of the game's cells per axis (not used while XFOG is set).|Slightly softer fog shafts and glow. Applies now. Included in Extreme HQ.
-Screen-space reflections traced at half size (the game's SSR STANDARD path); 2 also halves the ray steps.|Softer reflections on wet / shiny surfaces. Applies now. Included in Extreme HQ.
-How far entities and grass are drawn (1.00 = the game). Lower hides distant detail. Characters keep the game distance.|Draws distant props closer to the camera for smoother frame times. Applies now.
+Sets many of the look settings on this page at once. Off = the game's look. The further right, the more FPS and the less detail; Handheld presets also draw at a lower size and use World shading strength 4.|Measured: the lightest preset +3 to +4 % (PC and Ally), Optimized about +10 %. Restart after a change.
+Colours the world in larger dots. Off, then 1 (weakest) to 6 (most FPS, softest). 1-2: world surfaces only. 3-4: the whole picture in dots of 2x2. 5-6: dots of 4x4. 3 and 5 keep everything that moves sharp. A: Off, and back to the strength before it.|Changes the look. 4 instead of Off, measured: about 11-15 % more FPS on an RX 9070, 3-5 % on the Ally. The others were never measured. Switching it on needs a restart.
+Clouds are worked out in fewer steps. Cloud edges get simpler.|Changes the look. Applies now. Measured: +2.5 % on the Ally, nothing on a PC.
+Fog and light shafts are worked out in larger blocks: the glow gets weaker. The last step turns the fog volume off.|Changes the look. Applies now. Measured: +1.5 to +2.8 % on a PC, nothing on the Ally.
+Bounce light and its reflections are worked out at a smaller size.|Changes the look a little. Applies now. Measured at 35 %: +3.6 % on a PC, +2.1 % on the Ally.
+Sun shadows end closer to the camera, so far things lose theirs.|Changes the look. Applies now. No gain measured.
+Shadow edges are softened with fewer steps.|Changes the look. Applies now. No gain measured.
+Things switch to their simpler shape closer to the camera.|Changes the look. Applies now. No gain measured.
+Fine bumps of the ground end closer to the camera.|Changes the look. Applies now. No gain measured.
+Fewer particles in every effect: full, 75 %, 50 %, 25 % or fewest. Presets set this too.|Every effect keeps at least one particle: sparks, hits, Ki pulse and enemy tells never vanish. Applies now. No gain measured.
+Turns off the soft shadows in corners and where things touch, like the game's own option.|Changes the look: flatter corners. Applies now. Measured: +1.8 % on a PC, +2.0 % on the Ally.
+Fog and light shafts at 75 % or 50 % of the game's blocks. Not used while 'Coarser fog' is set.|Changes the look a little. Applies now. No gain measured.
+Reflections on wet and shiny ground are worked out at half size; 2 also halves their steps.|Changes the look a little. Applies now. No gain measured.
+How far things and grass are drawn (1.00 = the game). Characters keep the game's distance.|Changes the look: far things are missing. Applies now. No gain measured.
 Effects drawn fainter and more see-through: 100 % (the game), 60, 35, 15 or 5 %. Same number of particles.|For a cleaner screen in busy fights. Applies now (GPU particles: after one restart the first time). Uses the game's effect colour setting plus the GPU particle opacity. Needs Extra performance on.
 Sparks, embers, Ki and spell bits drawn smaller: 100 % (the game), 80, 60, 40 or 25 %. Same number of particles.|For a cleaner screen in busy fights. Applies now once it was on at launch; the first time after one game restart. Mesh effects and trails keep their size.
-FSR 3 sharpening strength (RCAS), overriding the game's FSR sharpness. Game = your FSR setting.|Crisper image, more shimmer at high values. Applies now. Only with the game's FSR upscaler. Separate from the presets (use with Extreme).
-Batches the game's D3D12 resource barriers into fewer calls.|Picture unchanged. Applies now. Reduces D3D12 submit overhead.
-Buffer COMMON barriers get their real read state (cheaper wait on RADV).|Picture unchanged. Applies now. Lowers GPU sync cost on Linux/Proton.
-EXPERIMENT. Same for UAV buffers. May flicker or show stale data.|Experimental: check for flicker. Applies now.
-EXPERIMENT. Drops read->read superset barriers.|Experimental: check for visual artifacts. Applies now.
+How much FSR sharpens the picture. Game = your FSR setting.|Changes the look: high values shimmer more. Applies now. Only with the game's FSR upscaler. No FPS gain.
+Sends the waiting points for the graphics card in fewer calls.|Same picture. Applies now. Slower: -7 % on one PC.
+Tells the graphics card more exactly what it has to wait for. Needs 'Send GPU waits in groups'.|Same picture. Applies now. No gain measured.
+The same for more kinds of data. The picture can flicker or show old data.|Applies now. No gain measured.
+Leaves out waits between two reads. The picture can show errors.|Applies now. No gain measured.
 == press XPRE
-0: Preset|(XPRE)|preset 1|B0D98A|SR|1
-0: Preset|(XPRE)|preset 2|B0D98A|SR|2
-1: Preset|(XPRE)|preset 3|B0D98A|SR|3
-1: Preset|(XPRE)|preset 4|B0D98A|SR|4
-1: Preset|(XPRE)|preset 5|B0D98A|SR|5
-1: Preset|(XPRE)|preset 7|B0D98A|SR|7
-1: Preset|(XPRE)|preset 6|B0D98A|SR|6
-1: Preset|(XPRE)|preset 8|B0D98A|SR|8
-1: Preset|(XPRE)|game (all off)|98A3AA|SR|0
--1: Preset|(XPRE)|preset 8|B0D98A|SR|8
--1: Preset|(XPRE)|preset 6|B0D98A|SR|6
--1: Preset|(XPRE)|preset 7|B0D98A|SR|7
-0: Preset|(XPRE)|preset 6|B0D98A|SR|6
-1: Preset|(XPRE)|preset 8|B0D98A|SR|8
-1: Preset|(XPRE)|game (all off)|98A3AA|SR|0
-0: Preset|(XPRE)|preset 1|B0D98A|SR|1
--1: Preset|(XPRE)|game (all off)|98A3AA|SR|0
+0: Preset (changes the look)||preset 1|B0D98A|SR|1
+0: Preset (changes the look)||preset 2|B0D98A|SR|2
+1: Preset (changes the look)||preset 3|B0D98A|SR|3
+1: Preset (changes the look)||preset 4|B0D98A|SR|4
+1: Preset (changes the look)||preset 5|B0D98A|SR|5
+1: Preset (changes the look)||preset 7|B0D98A|SR|7
+1: Preset (changes the look)||preset 6|B0D98A|SR|6
+1: Preset (changes the look)||preset 8|B0D98A|SR|8
+1: Preset (changes the look)||game (all off)|98A3AA|SR|0
+-1: Preset (changes the look)||preset 8|B0D98A|SR|8
+-1: Preset (changes the look)||preset 6|B0D98A|SR|6
+-1: Preset (changes the look)||preset 7|B0D98A|SR|7
+0: Preset (changes the look)||preset 6|B0D98A|SR|6
+1: Preset (changes the look)||preset 8|B0D98A|SR|8
+1: Preset (changes the look)||game (all off)|98A3AA|SR|0
+0: Preset (changes the look)||preset 1|B0D98A|SR|1
+-1: Preset (changes the look)||game (all off)|98A3AA|SR|0
 live vrs 0 7 0 0 0 0 calls 4
 == saved
 [ExtraPerf] ParticleAmount = 100
@@ -68,7 +68,6 @@ live vrs 0 7 0 0 0 0 calls 4
 [ExtraPerf] ParticleVisibility = 100
 [ExtraPerf] Preset = 0
 [ExtraPerf] RenderDistance = 0.70
-[ExtraPerf] SkipRenewFilter = 0
 [ExtraPerf] XAO = 0
 [ExtraPerf] XCLD = 0
 [ExtraPerf] XFOG = 0
@@ -95,23 +94,23 @@ live vrs 0 7 0 0 0 0 calls 4
 [Perf] VrsWideExclude = 0
 
 == press VRS
-0: World shading strength|(VRS)|2 Selective high (next launch)|B0D98A|SR|1
-0: World shading strength|(VRS)|Off (next launch)|98A3AA|SR|0
-1: World shading strength|(VRS)|1 Selective medium (next launch)|B0D98A|SR|1
-1: World shading strength|(VRS)|2 Selective high (next launch)|B0D98A|SR|1
-1: World shading strength|(VRS)|3 2x2, moving sharp (next launch)|B0D98A|SR|1
-1: World shading strength|(VRS)|4 2x2 (next launch)|B0D98A|SR|1
-1: World shading strength|(VRS)|5 4x4, moving sharp (next launch)|B0D98A|SR|1
-1: World shading strength|(VRS)|6 4x4 (next launch)|B0D98A|SR|1
-1: World shading strength|(VRS)|6 4x4 (next launch)|B0D98A|SR|1
--1: World shading strength|(VRS)|5 4x4, moving sharp (next launch)|B0D98A|SR|1
--1: World shading strength|(VRS)|4 2x2 (next launch)|B0D98A|SR|1
--1: World shading strength|(VRS)|3 2x2, moving sharp (next launch)|B0D98A|SR|1
-0: World shading strength|(VRS)|Off (next launch)|98A3AA|SR|0
-1: World shading strength|(VRS)|1 Selective medium (next launch)|B0D98A|SR|1
-1: World shading strength|(VRS)|2 Selective high (next launch)|B0D98A|SR|1
-0: World shading strength|(VRS)|Off (next launch)|98A3AA|SR|0
--1: World shading strength|(VRS)|Off (next launch)|98A3AA|SR|0
+0: World shading strength||2 Selective high (next launch)|B0D98A|SR|1
+0: World shading strength||Off (next launch)|98A3AA|SR|0
+1: World shading strength||1 Selective medium (next launch)|B0D98A|SR|1
+1: World shading strength||2 Selective high (next launch)|B0D98A|SR|1
+1: World shading strength||3 2x2, moving sharp (next launch)|B0D98A|SR|1
+1: World shading strength||4 2x2 (next launch)|B0D98A|SR|1
+1: World shading strength||5 4x4, moving sharp (next launch)|B0D98A|SR|1
+1: World shading strength||6 4x4 (next launch)|B0D98A|SR|1
+1: World shading strength||6 4x4 (next launch)|B0D98A|SR|1
+-1: World shading strength||5 4x4, moving sharp (next launch)|B0D98A|SR|1
+-1: World shading strength||4 2x2 (next launch)|B0D98A|SR|1
+-1: World shading strength||3 2x2, moving sharp (next launch)|B0D98A|SR|1
+0: World shading strength||Off (next launch)|98A3AA|SR|0
+1: World shading strength||1 Selective medium (next launch)|B0D98A|SR|1
+1: World shading strength||2 Selective high (next launch)|B0D98A|SR|1
+0: World shading strength||Off (next launch)|98A3AA|SR|0
+-1: World shading strength||Off (next launch)|98A3AA|SR|0
 live vrs 0 7 0 0 0 0 calls 19
 == saved
 [ExtraPerf] ParticleAmount = 100
@@ -119,7 +118,6 @@ live vrs 0 7 0 0 0 0 calls 19
 [ExtraPerf] ParticleVisibility = 100
 [ExtraPerf] Preset = 0
 [ExtraPerf] RenderDistance = 0.70
-[ExtraPerf] SkipRenewFilter = 0
 [ExtraPerf] XAO = 0
 [ExtraPerf] XCLD = 0
 [ExtraPerf] XFOG = 0
@@ -146,23 +144,23 @@ live vrs 0 7 0 0 0 0 calls 19
 [Perf] VrsWideExclude = 0
 
 == press XCLD
-0: Cloud quality|(XCLD)|level one|B8C4CE|SR|1
-0: Cloud quality|(XCLD)|level two|B8C4CE|SR|2
-1: Cloud quality|(XCLD)|level three|B8C4CE|SR|3
-1: Cloud quality|(XCLD)|level three|B8C4CE|SR|3
-1: Cloud quality|(XCLD)|level three|B8C4CE|SR|3
-1: Cloud quality|(XCLD)|level three|B8C4CE|SR|3
-1: Cloud quality|(XCLD)|level three|B8C4CE|SR|3
-1: Cloud quality|(XCLD)|level three|B8C4CE|SR|3
-1: Cloud quality|(XCLD)|level three|B8C4CE|SR|3
--1: Cloud quality|(XCLD)|level two|B8C4CE|SR|2
--1: Cloud quality|(XCLD)|level one|B8C4CE|SR|1
--1: Cloud quality|(XCLD)|game|98A3AA|SR|0
-0: Cloud quality|(XCLD)|level one|B8C4CE|SR|1
-1: Cloud quality|(XCLD)|level two|B8C4CE|SR|2
-1: Cloud quality|(XCLD)|level three|B8C4CE|SR|3
-0: Cloud quality|(XCLD)|game|98A3AA|SR|0
--1: Cloud quality|(XCLD)|game|98A3AA|SR|0
+0: Simpler clouds||level one|B8C4CE|SR|1
+0: Simpler clouds||level two|B8C4CE|SR|2
+1: Simpler clouds||level three|B8C4CE|SR|3
+1: Simpler clouds||level three|B8C4CE|SR|3
+1: Simpler clouds||level three|B8C4CE|SR|3
+1: Simpler clouds||level three|B8C4CE|SR|3
+1: Simpler clouds||level three|B8C4CE|SR|3
+1: Simpler clouds||level three|B8C4CE|SR|3
+1: Simpler clouds||level three|B8C4CE|SR|3
+-1: Simpler clouds||level two|B8C4CE|SR|2
+-1: Simpler clouds||level one|B8C4CE|SR|1
+-1: Simpler clouds||game|98A3AA|SR|0
+0: Simpler clouds||level one|B8C4CE|SR|1
+1: Simpler clouds||level two|B8C4CE|SR|2
+1: Simpler clouds||level three|B8C4CE|SR|3
+0: Simpler clouds||game|98A3AA|SR|0
+-1: Simpler clouds||game|98A3AA|SR|0
 live vrs 0 7 0 0 0 0 calls 19
 == saved
 [ExtraPerf] ParticleAmount = 100
@@ -170,7 +168,6 @@ live vrs 0 7 0 0 0 0 calls 19
 [ExtraPerf] ParticleVisibility = 100
 [ExtraPerf] Preset = 0
 [ExtraPerf] RenderDistance = 0.70
-[ExtraPerf] SkipRenewFilter = 0
 [ExtraPerf] XAO = 0
 [ExtraPerf] XCLD = 0
 [ExtraPerf] XFOG = 0
@@ -197,23 +194,23 @@ live vrs 0 7 0 0 0 0 calls 19
 [Perf] VrsWideExclude = 0
 
 == press XFOG
-0: Volumetric fog detail|(XFOG)|level one|B8C4CE|SR|1
-0: Volumetric fog detail|(XFOG)|level two|B8C4CE|SR|2
-1: Volumetric fog detail|(XFOG)|level three|B8C4CE|SR|3
-1: Volumetric fog detail|(XFOG)|level three|B8C4CE|SR|3
-1: Volumetric fog detail|(XFOG)|level three|B8C4CE|SR|3
-1: Volumetric fog detail|(XFOG)|level three|B8C4CE|SR|3
-1: Volumetric fog detail|(XFOG)|level three|B8C4CE|SR|3
-1: Volumetric fog detail|(XFOG)|level three|B8C4CE|SR|3
-1: Volumetric fog detail|(XFOG)|level three|B8C4CE|SR|3
--1: Volumetric fog detail|(XFOG)|level two|B8C4CE|SR|2
--1: Volumetric fog detail|(XFOG)|level one|B8C4CE|SR|1
--1: Volumetric fog detail|(XFOG)|game|98A3AA|SR|0
-0: Volumetric fog detail|(XFOG)|level one|B8C4CE|SR|1
-1: Volumetric fog detail|(XFOG)|level two|B8C4CE|SR|2
-1: Volumetric fog detail|(XFOG)|level three|B8C4CE|SR|3
-0: Volumetric fog detail|(XFOG)|game|98A3AA|SR|0
--1: Volumetric fog detail|(XFOG)|game|98A3AA|SR|0
+0: Coarser fog||level one|B8C4CE|SR|1
+0: Coarser fog||level two|B8C4CE|SR|2
+1: Coarser fog||level three|B8C4CE|SR|3
+1: Coarser fog||level three|B8C4CE|SR|3
+1: Coarser fog||level three|B8C4CE|SR|3
+1: Coarser fog||level three|B8C4CE|SR|3
+1: Coarser fog||level three|B8C4CE|SR|3
+1: Coarser fog||level three|B8C4CE|SR|3
+1: Coarser fog||level three|B8C4CE|SR|3
+-1: Coarser fog||level two|B8C4CE|SR|2
+-1: Coarser fog||level one|B8C4CE|SR|1
+-1: Coarser fog||game|98A3AA|SR|0
+0: Coarser fog||level one|B8C4CE|SR|1
+1: Coarser fog||level two|B8C4CE|SR|2
+1: Coarser fog||level three|B8C4CE|SR|3
+0: Coarser fog||game|98A3AA|SR|0
+-1: Coarser fog||game|98A3AA|SR|0
 live vrs 0 7 0 0 0 0 calls 19
 == saved
 [ExtraPerf] ParticleAmount = 100
@@ -221,7 +218,6 @@ live vrs 0 7 0 0 0 0 calls 19
 [ExtraPerf] ParticleVisibility = 100
 [ExtraPerf] Preset = 0
 [ExtraPerf] RenderDistance = 0.70
-[ExtraPerf] SkipRenewFilter = 0
 [ExtraPerf] XAO = 0
 [ExtraPerf] XCLD = 0
 [ExtraPerf] XFOG = 0
@@ -248,23 +244,23 @@ live vrs 0 7 0 0 0 0 calls 19
 [Perf] VrsWideExclude = 0
 
 == press XGI
-0: Global illumination resolution|(XGI)|level one|B8C4CE|SR|1
-0: Global illumination resolution|(XGI)|level two|B8C4CE|SR|2
-1: Global illumination resolution|(XGI)|level three|B8C4CE|SR|3
-1: Global illumination resolution|(XGI)|level four|B8C4CE|SR|4
-1: Global illumination resolution|(XGI)|level four|B8C4CE|SR|4
-1: Global illumination resolution|(XGI)|level four|B8C4CE|SR|4
-1: Global illumination resolution|(XGI)|level four|B8C4CE|SR|4
-1: Global illumination resolution|(XGI)|level four|B8C4CE|SR|4
-1: Global illumination resolution|(XGI)|level four|B8C4CE|SR|4
--1: Global illumination resolution|(XGI)|level three|B8C4CE|SR|3
--1: Global illumination resolution|(XGI)|level two|B8C4CE|SR|2
--1: Global illumination resolution|(XGI)|level one|B8C4CE|SR|1
-0: Global illumination resolution|(XGI)|level two|B8C4CE|SR|2
-1: Global illumination resolution|(XGI)|level three|B8C4CE|SR|3
-1: Global illumination resolution|(XGI)|level four|B8C4CE|SR|4
-0: Global illumination resolution|(XGI)|game|98A3AA|SR|0
--1: Global illumination resolution|(XGI)|game|98A3AA|SR|0
+0: Coarser bounce light||level one|B8C4CE|SR|1
+0: Coarser bounce light||level two|B8C4CE|SR|2
+1: Coarser bounce light||level three|B8C4CE|SR|3
+1: Coarser bounce light||level four|B8C4CE|SR|4
+1: Coarser bounce light||level four|B8C4CE|SR|4
+1: Coarser bounce light||level four|B8C4CE|SR|4
+1: Coarser bounce light||level four|B8C4CE|SR|4
+1: Coarser bounce light||level four|B8C4CE|SR|4
+1: Coarser bounce light||level four|B8C4CE|SR|4
+-1: Coarser bounce light||level three|B8C4CE|SR|3
+-1: Coarser bounce light||level two|B8C4CE|SR|2
+-1: Coarser bounce light||level one|B8C4CE|SR|1
+0: Coarser bounce light||level two|B8C4CE|SR|2
+1: Coarser bounce light||level three|B8C4CE|SR|3
+1: Coarser bounce light||level four|B8C4CE|SR|4
+0: Coarser bounce light||game|98A3AA|SR|0
+-1: Coarser bounce light||game|98A3AA|SR|0
 live vrs 0 7 0 0 0 0 calls 19
 == saved
 [ExtraPerf] ParticleAmount = 100
@@ -272,7 +268,6 @@ live vrs 0 7 0 0 0 0 calls 19
 [ExtraPerf] ParticleVisibility = 100
 [ExtraPerf] Preset = 0
 [ExtraPerf] RenderDistance = 0.70
-[ExtraPerf] SkipRenewFilter = 0
 [ExtraPerf] XAO = 0
 [ExtraPerf] XCLD = 0
 [ExtraPerf] XFOG = 0
@@ -299,23 +294,23 @@ live vrs 0 7 0 0 0 0 calls 19
 [Perf] VrsWideExclude = 0
 
 == press XSHD
-0: Shadow distance|(XSHD)|level one|B8C4CE|SR|1
-0: Shadow distance|(XSHD)|level two|B8C4CE|SR|2
-1: Shadow distance|(XSHD)|level three|B8C4CE|SR|3
-1: Shadow distance|(XSHD)|level three|B8C4CE|SR|3
-1: Shadow distance|(XSHD)|level three|B8C4CE|SR|3
-1: Shadow distance|(XSHD)|level three|B8C4CE|SR|3
-1: Shadow distance|(XSHD)|level three|B8C4CE|SR|3
-1: Shadow distance|(XSHD)|level three|B8C4CE|SR|3
-1: Shadow distance|(XSHD)|level three|B8C4CE|SR|3
--1: Shadow distance|(XSHD)|level two|B8C4CE|SR|2
--1: Shadow distance|(XSHD)|level one|B8C4CE|SR|1
--1: Shadow distance|(XSHD)|game|98A3AA|SR|0
-0: Shadow distance|(XSHD)|level one|B8C4CE|SR|1
-1: Shadow distance|(XSHD)|level two|B8C4CE|SR|2
-1: Shadow distance|(XSHD)|level three|B8C4CE|SR|3
-0: Shadow distance|(XSHD)|game|98A3AA|SR|0
--1: Shadow distance|(XSHD)|game|98A3AA|SR|0
+0: Shorter sun shadow distance||level one|B8C4CE|SR|1
+0: Shorter sun shadow distance||level two|B8C4CE|SR|2
+1: Shorter sun shadow distance||level three|B8C4CE|SR|3
+1: Shorter sun shadow distance||level three|B8C4CE|SR|3
+1: Shorter sun shadow distance||level three|B8C4CE|SR|3
+1: Shorter sun shadow distance||level three|B8C4CE|SR|3
+1: Shorter sun shadow distance||level three|B8C4CE|SR|3
+1: Shorter sun shadow distance||level three|B8C4CE|SR|3
+1: Shorter sun shadow distance||level three|B8C4CE|SR|3
+-1: Shorter sun shadow distance||level two|B8C4CE|SR|2
+-1: Shorter sun shadow distance||level one|B8C4CE|SR|1
+-1: Shorter sun shadow distance||game|98A3AA|SR|0
+0: Shorter sun shadow distance||level one|B8C4CE|SR|1
+1: Shorter sun shadow distance||level two|B8C4CE|SR|2
+1: Shorter sun shadow distance||level three|B8C4CE|SR|3
+0: Shorter sun shadow distance||game|98A3AA|SR|0
+-1: Shorter sun shadow distance||game|98A3AA|SR|0
 live vrs 0 7 0 0 0 0 calls 19
 == saved
 [ExtraPerf] ParticleAmount = 100
@@ -323,7 +318,6 @@ live vrs 0 7 0 0 0 0 calls 19
 [ExtraPerf] ParticleVisibility = 100
 [ExtraPerf] Preset = 0
 [ExtraPerf] RenderDistance = 0.70
-[ExtraPerf] SkipRenewFilter = 0
 [ExtraPerf] XAO = 0
 [ExtraPerf] XCLD = 0
 [ExtraPerf] XFOG = 0
@@ -350,23 +344,23 @@ live vrs 0 7 0 0 0 0 calls 19
 [Perf] VrsWideExclude = 0
 
 == press XSHF
-0: Shadow filtering|(XSHF)|level one|B8C4CE|SR|1
-0: Shadow filtering|(XSHF)|level two|B8C4CE|SR|2
-1: Shadow filtering|(XSHF)|level two|B8C4CE|SR|2
-1: Shadow filtering|(XSHF)|level two|B8C4CE|SR|2
-1: Shadow filtering|(XSHF)|level two|B8C4CE|SR|2
-1: Shadow filtering|(XSHF)|level two|B8C4CE|SR|2
-1: Shadow filtering|(XSHF)|level two|B8C4CE|SR|2
-1: Shadow filtering|(XSHF)|level two|B8C4CE|SR|2
-1: Shadow filtering|(XSHF)|level two|B8C4CE|SR|2
--1: Shadow filtering|(XSHF)|level one|B8C4CE|SR|1
--1: Shadow filtering|(XSHF)|game|98A3AA|SR|0
--1: Shadow filtering|(XSHF)|game|98A3AA|SR|0
-0: Shadow filtering|(XSHF)|level one|B8C4CE|SR|1
-1: Shadow filtering|(XSHF)|level two|B8C4CE|SR|2
-1: Shadow filtering|(XSHF)|level two|B8C4CE|SR|2
-0: Shadow filtering|(XSHF)|game|98A3AA|SR|0
--1: Shadow filtering|(XSHF)|game|98A3AA|SR|0
+0: Harder shadow edges||level one|B8C4CE|SR|1
+0: Harder shadow edges||level two|B8C4CE|SR|2
+1: Harder shadow edges||level two|B8C4CE|SR|2
+1: Harder shadow edges||level two|B8C4CE|SR|2
+1: Harder shadow edges||level two|B8C4CE|SR|2
+1: Harder shadow edges||level two|B8C4CE|SR|2
+1: Harder shadow edges||level two|B8C4CE|SR|2
+1: Harder shadow edges||level two|B8C4CE|SR|2
+1: Harder shadow edges||level two|B8C4CE|SR|2
+-1: Harder shadow edges||level one|B8C4CE|SR|1
+-1: Harder shadow edges||game|98A3AA|SR|0
+-1: Harder shadow edges||game|98A3AA|SR|0
+0: Harder shadow edges||level one|B8C4CE|SR|1
+1: Harder shadow edges||level two|B8C4CE|SR|2
+1: Harder shadow edges||level two|B8C4CE|SR|2
+0: Harder shadow edges||game|98A3AA|SR|0
+-1: Harder shadow edges||game|98A3AA|SR|0
 live vrs 0 7 0 0 0 0 calls 19
 == saved
 [ExtraPerf] ParticleAmount = 100
@@ -374,7 +368,6 @@ live vrs 0 7 0 0 0 0 calls 19
 [ExtraPerf] ParticleVisibility = 100
 [ExtraPerf] Preset = 0
 [ExtraPerf] RenderDistance = 0.70
-[ExtraPerf] SkipRenewFilter = 0
 [ExtraPerf] XAO = 0
 [ExtraPerf] XCLD = 0
 [ExtraPerf] XFOG = 0
@@ -401,23 +394,23 @@ live vrs 0 7 0 0 0 0 calls 19
 [Perf] VrsWideExclude = 0
 
 == press XLOD
-0: Geometry detail|(XLOD)|level one|B8C4CE|SR|1
-0: Geometry detail|(XLOD)|level two|B8C4CE|SR|2
-1: Geometry detail|(XLOD)|level three|B8C4CE|SR|3
-1: Geometry detail|(XLOD)|level three|B8C4CE|SR|3
-1: Geometry detail|(XLOD)|level three|B8C4CE|SR|3
-1: Geometry detail|(XLOD)|level three|B8C4CE|SR|3
-1: Geometry detail|(XLOD)|level three|B8C4CE|SR|3
-1: Geometry detail|(XLOD)|level three|B8C4CE|SR|3
-1: Geometry detail|(XLOD)|level three|B8C4CE|SR|3
--1: Geometry detail|(XLOD)|level two|B8C4CE|SR|2
--1: Geometry detail|(XLOD)|level one|B8C4CE|SR|1
--1: Geometry detail|(XLOD)|game|98A3AA|SR|0
-0: Geometry detail|(XLOD)|level one|B8C4CE|SR|1
-1: Geometry detail|(XLOD)|level two|B8C4CE|SR|2
-1: Geometry detail|(XLOD)|level three|B8C4CE|SR|3
-0: Geometry detail|(XLOD)|game|98A3AA|SR|0
--1: Geometry detail|(XLOD)|game|98A3AA|SR|0
+0: Simpler shapes sooner||level one|B8C4CE|SR|1
+0: Simpler shapes sooner||level two|B8C4CE|SR|2
+1: Simpler shapes sooner||level three|B8C4CE|SR|3
+1: Simpler shapes sooner||level three|B8C4CE|SR|3
+1: Simpler shapes sooner||level three|B8C4CE|SR|3
+1: Simpler shapes sooner||level three|B8C4CE|SR|3
+1: Simpler shapes sooner||level three|B8C4CE|SR|3
+1: Simpler shapes sooner||level three|B8C4CE|SR|3
+1: Simpler shapes sooner||level three|B8C4CE|SR|3
+-1: Simpler shapes sooner||level two|B8C4CE|SR|2
+-1: Simpler shapes sooner||level one|B8C4CE|SR|1
+-1: Simpler shapes sooner||game|98A3AA|SR|0
+0: Simpler shapes sooner||level one|B8C4CE|SR|1
+1: Simpler shapes sooner||level two|B8C4CE|SR|2
+1: Simpler shapes sooner||level three|B8C4CE|SR|3
+0: Simpler shapes sooner||game|98A3AA|SR|0
+-1: Simpler shapes sooner||game|98A3AA|SR|0
 live vrs 0 7 0 0 0 0 calls 19
 == saved
 [ExtraPerf] ParticleAmount = 100
@@ -425,7 +418,6 @@ live vrs 0 7 0 0 0 0 calls 19
 [ExtraPerf] ParticleVisibility = 100
 [ExtraPerf] Preset = 0
 [ExtraPerf] RenderDistance = 0.70
-[ExtraPerf] SkipRenewFilter = 0
 [ExtraPerf] XAO = 0
 [ExtraPerf] XCLD = 0
 [ExtraPerf] XFOG = 0
@@ -452,23 +444,23 @@ live vrs 0 7 0 0 0 0 calls 19
 [Perf] VrsWideExclude = 0
 
 == press XTER
-0: Terrain detail|(XTER)|level one|B8C4CE|SR|1
-0: Terrain detail|(XTER)|level two|B8C4CE|SR|2
-1: Terrain detail|(XTER)|level three|B8C4CE|SR|3
-1: Terrain detail|(XTER)|level three|B8C4CE|SR|3
-1: Terrain detail|(XTER)|level three|B8C4CE|SR|3
-1: Terrain detail|(XTER)|level three|B8C4CE|SR|3
-1: Terrain detail|(XTER)|level three|B8C4CE|SR|3
-1: Terrain detail|(XTER)|level three|B8C4CE|SR|3
-1: Terrain detail|(XTER)|level three|B8C4CE|SR|3
--1: Terrain detail|(XTER)|level two|B8C4CE|SR|2
--1: Terrain detail|(XTER)|level one|B8C4CE|SR|1
--1: Terrain detail|(XTER)|game|98A3AA|SR|0
-0: Terrain detail|(XTER)|level one|B8C4CE|SR|1
-1: Terrain detail|(XTER)|level two|B8C4CE|SR|2
-1: Terrain detail|(XTER)|level three|B8C4CE|SR|3
-0: Terrain detail|(XTER)|game|98A3AA|SR|0
--1: Terrain detail|(XTER)|game|98A3AA|SR|0
+0: Flatter far ground||level one|B8C4CE|SR|1
+0: Flatter far ground||level two|B8C4CE|SR|2
+1: Flatter far ground||level three|B8C4CE|SR|3
+1: Flatter far ground||level three|B8C4CE|SR|3
+1: Flatter far ground||level three|B8C4CE|SR|3
+1: Flatter far ground||level three|B8C4CE|SR|3
+1: Flatter far ground||level three|B8C4CE|SR|3
+1: Flatter far ground||level three|B8C4CE|SR|3
+1: Flatter far ground||level three|B8C4CE|SR|3
+-1: Flatter far ground||level two|B8C4CE|SR|2
+-1: Flatter far ground||level one|B8C4CE|SR|1
+-1: Flatter far ground||game|98A3AA|SR|0
+0: Flatter far ground||level one|B8C4CE|SR|1
+1: Flatter far ground||level two|B8C4CE|SR|2
+1: Flatter far ground||level three|B8C4CE|SR|3
+0: Flatter far ground||game|98A3AA|SR|0
+-1: Flatter far ground||game|98A3AA|SR|0
 live vrs 0 7 0 0 0 0 calls 19
 == saved
 [ExtraPerf] ParticleAmount = 100
@@ -476,7 +468,6 @@ live vrs 0 7 0 0 0 0 calls 19
 [ExtraPerf] ParticleVisibility = 100
 [ExtraPerf] Preset = 0
 [ExtraPerf] RenderDistance = 0.70
-[ExtraPerf] SkipRenewFilter = 0
 [ExtraPerf] XAO = 0
 [ExtraPerf] XCLD = 0
 [ExtraPerf] XFOG = 0
@@ -503,23 +494,23 @@ live vrs 0 7 0 0 0 0 calls 19
 [Perf] VrsWideExclude = 0
 
 == press XPRT
-0: Amount (fewer particles, more fps)|(XPRT)|level one|B8C4CE|SR|1
-0: Amount (fewer particles, more fps)|(XPRT)|level two|B8C4CE|SR|2
-1: Amount (fewer particles, more fps)|(XPRT)|level three|B8C4CE|SR|3
-1: Amount (fewer particles, more fps)|(XPRT)|level four|B8C4CE|SR|4
-1: Amount (fewer particles, more fps)|(XPRT)|level four|B8C4CE|SR|4
-1: Amount (fewer particles, more fps)|(XPRT)|level four|B8C4CE|SR|4
-1: Amount (fewer particles, more fps)|(XPRT)|level four|B8C4CE|SR|4
-1: Amount (fewer particles, more fps)|(XPRT)|level four|B8C4CE|SR|4
-1: Amount (fewer particles, more fps)|(XPRT)|level four|B8C4CE|SR|4
--1: Amount (fewer particles, more fps)|(XPRT)|level three|B8C4CE|SR|3
--1: Amount (fewer particles, more fps)|(XPRT)|level two|B8C4CE|SR|2
--1: Amount (fewer particles, more fps)|(XPRT)|level one|B8C4CE|SR|1
-0: Amount (fewer particles, more fps)|(XPRT)|level two|B8C4CE|SR|2
-1: Amount (fewer particles, more fps)|(XPRT)|level three|B8C4CE|SR|3
-1: Amount (fewer particles, more fps)|(XPRT)|level four|B8C4CE|SR|4
-0: Amount (fewer particles, more fps)|(XPRT)|game|98A3AA|SR|0
--1: Amount (fewer particles, more fps)|(XPRT)|game|98A3AA|SR|0
+0: Amount of particles||level one|B8C4CE|SR|1
+0: Amount of particles||level two|B8C4CE|SR|2
+1: Amount of particles||level three|B8C4CE|SR|3
+1: Amount of particles||level four|B8C4CE|SR|4
+1: Amount of particles||level four|B8C4CE|SR|4
+1: Amount of particles||level four|B8C4CE|SR|4
+1: Amount of particles||level four|B8C4CE|SR|4
+1: Amount of particles||level four|B8C4CE|SR|4
+1: Amount of particles||level four|B8C4CE|SR|4
+-1: Amount of particles||level three|B8C4CE|SR|3
+-1: Amount of particles||level two|B8C4CE|SR|2
+-1: Amount of particles||level one|B8C4CE|SR|1
+0: Amount of particles||level two|B8C4CE|SR|2
+1: Amount of particles||level three|B8C4CE|SR|3
+1: Amount of particles||level four|B8C4CE|SR|4
+0: Amount of particles||game|98A3AA|SR|0
+-1: Amount of particles||game|98A3AA|SR|0
 live vrs 0 7 0 0 0 0 calls 19
 == saved
 [ExtraPerf] ParticleAmount = 100
@@ -527,7 +518,6 @@ live vrs 0 7 0 0 0 0 calls 19
 [ExtraPerf] ParticleVisibility = 100
 [ExtraPerf] Preset = 0
 [ExtraPerf] RenderDistance = 0.70
-[ExtraPerf] SkipRenewFilter = 0
 [ExtraPerf] XAO = 0
 [ExtraPerf] XCLD = 0
 [ExtraPerf] XFOG = 0
@@ -554,23 +544,23 @@ live vrs 0 7 0 0 0 0 calls 19
 [Perf] VrsWideExclude = 0
 
 == press XAO
-0: Ambient occlusion off|(XAO)|level one|B8C4CE|SR|1
-0: Ambient occlusion off|(XAO)|game|98A3AA|SR|0
-1: Ambient occlusion off|(XAO)|level one|B8C4CE|SR|1
-1: Ambient occlusion off|(XAO)|level one|B8C4CE|SR|1
-1: Ambient occlusion off|(XAO)|level one|B8C4CE|SR|1
-1: Ambient occlusion off|(XAO)|level one|B8C4CE|SR|1
-1: Ambient occlusion off|(XAO)|level one|B8C4CE|SR|1
-1: Ambient occlusion off|(XAO)|level one|B8C4CE|SR|1
-1: Ambient occlusion off|(XAO)|level one|B8C4CE|SR|1
--1: Ambient occlusion off|(XAO)|game|98A3AA|SR|0
--1: Ambient occlusion off|(XAO)|game|98A3AA|SR|0
--1: Ambient occlusion off|(XAO)|game|98A3AA|SR|0
-0: Ambient occlusion off|(XAO)|level one|B8C4CE|SR|1
-1: Ambient occlusion off|(XAO)|level one|B8C4CE|SR|1
-1: Ambient occlusion off|(XAO)|level one|B8C4CE|SR|1
-0: Ambient occlusion off|(XAO)|game|98A3AA|SR|0
--1: Ambient occlusion off|(XAO)|game|98A3AA|SR|0
+0: No contact shadows||level one|B8C4CE|SR|1
+0: No contact shadows||game|98A3AA|SR|0
+1: No contact shadows||level one|B8C4CE|SR|1
+1: No contact shadows||level one|B8C4CE|SR|1
+1: No contact shadows||level one|B8C4CE|SR|1
+1: No contact shadows||level one|B8C4CE|SR|1
+1: No contact shadows||level one|B8C4CE|SR|1
+1: No contact shadows||level one|B8C4CE|SR|1
+1: No contact shadows||level one|B8C4CE|SR|1
+-1: No contact shadows||game|98A3AA|SR|0
+-1: No contact shadows||game|98A3AA|SR|0
+-1: No contact shadows||game|98A3AA|SR|0
+0: No contact shadows||level one|B8C4CE|SR|1
+1: No contact shadows||level one|B8C4CE|SR|1
+1: No contact shadows||level one|B8C4CE|SR|1
+0: No contact shadows||game|98A3AA|SR|0
+-1: No contact shadows||game|98A3AA|SR|0
 live vrs 0 7 0 0 0 0 calls 19
 == saved
 [ExtraPerf] ParticleAmount = 100
@@ -578,7 +568,6 @@ live vrs 0 7 0 0 0 0 calls 19
 [ExtraPerf] ParticleVisibility = 100
 [ExtraPerf] Preset = 0
 [ExtraPerf] RenderDistance = 0.70
-[ExtraPerf] SkipRenewFilter = 0
 [ExtraPerf] XAO = 0
 [ExtraPerf] XCLD = 0
 [ExtraPerf] XFOG = 0
@@ -605,23 +594,23 @@ live vrs 0 7 0 0 0 0 calls 19
 [Perf] VrsWideExclude = 0
 
 == press XFOGS
-0: Volumetric fog grid scale|(XFOGS)|level one|B8C4CE|SR|1
-0: Volumetric fog grid scale|(XFOGS)|level two|B8C4CE|SR|2
-1: Volumetric fog grid scale|(XFOGS)|level two|B8C4CE|SR|2
-1: Volumetric fog grid scale|(XFOGS)|level two|B8C4CE|SR|2
-1: Volumetric fog grid scale|(XFOGS)|level two|B8C4CE|SR|2
-1: Volumetric fog grid scale|(XFOGS)|level two|B8C4CE|SR|2
-1: Volumetric fog grid scale|(XFOGS)|level two|B8C4CE|SR|2
-1: Volumetric fog grid scale|(XFOGS)|level two|B8C4CE|SR|2
-1: Volumetric fog grid scale|(XFOGS)|level two|B8C4CE|SR|2
--1: Volumetric fog grid scale|(XFOGS)|level one|B8C4CE|SR|1
--1: Volumetric fog grid scale|(XFOGS)|game|98A3AA|SR|0
--1: Volumetric fog grid scale|(XFOGS)|game|98A3AA|SR|0
-0: Volumetric fog grid scale|(XFOGS)|level one|B8C4CE|SR|1
-1: Volumetric fog grid scale|(XFOGS)|level two|B8C4CE|SR|2
-1: Volumetric fog grid scale|(XFOGS)|level two|B8C4CE|SR|2
-0: Volumetric fog grid scale|(XFOGS)|game|98A3AA|SR|0
--1: Volumetric fog grid scale|(XFOGS)|game|98A3AA|SR|0
+0: Finer steps for the fog blocks||level one|B8C4CE|SR|1
+0: Finer steps for the fog blocks||level two|B8C4CE|SR|2
+1: Finer steps for the fog blocks||level two|B8C4CE|SR|2
+1: Finer steps for the fog blocks||level two|B8C4CE|SR|2
+1: Finer steps for the fog blocks||level two|B8C4CE|SR|2
+1: Finer steps for the fog blocks||level two|B8C4CE|SR|2
+1: Finer steps for the fog blocks||level two|B8C4CE|SR|2
+1: Finer steps for the fog blocks||level two|B8C4CE|SR|2
+1: Finer steps for the fog blocks||level two|B8C4CE|SR|2
+-1: Finer steps for the fog blocks||level one|B8C4CE|SR|1
+-1: Finer steps for the fog blocks||game|98A3AA|SR|0
+-1: Finer steps for the fog blocks||game|98A3AA|SR|0
+0: Finer steps for the fog blocks||level one|B8C4CE|SR|1
+1: Finer steps for the fog blocks||level two|B8C4CE|SR|2
+1: Finer steps for the fog blocks||level two|B8C4CE|SR|2
+0: Finer steps for the fog blocks||game|98A3AA|SR|0
+-1: Finer steps for the fog blocks||game|98A3AA|SR|0
 live vrs 0 7 0 0 0 0 calls 19
 == saved
 [ExtraPerf] ParticleAmount = 100
@@ -629,7 +618,6 @@ live vrs 0 7 0 0 0 0 calls 19
 [ExtraPerf] ParticleVisibility = 100
 [ExtraPerf] Preset = 0
 [ExtraPerf] RenderDistance = 0.70
-[ExtraPerf] SkipRenewFilter = 0
 [ExtraPerf] XAO = 0
 [ExtraPerf] XCLD = 0
 [ExtraPerf] XFOG = 0
@@ -656,23 +644,23 @@ live vrs 0 7 0 0 0 0 calls 19
 [Perf] VrsWideExclude = 0
 
 == press XSSR
-0: Reflections at half size|(XSSR)|level one|B8C4CE|SR|1
-0: Reflections at half size|(XSSR)|level two|B8C4CE|SR|2
-1: Reflections at half size|(XSSR)|level two|B8C4CE|SR|2
-1: Reflections at half size|(XSSR)|level two|B8C4CE|SR|2
-1: Reflections at half size|(XSSR)|level two|B8C4CE|SR|2
-1: Reflections at half size|(XSSR)|level two|B8C4CE|SR|2
-1: Reflections at half size|(XSSR)|level two|B8C4CE|SR|2
-1: Reflections at half size|(XSSR)|level two|B8C4CE|SR|2
-1: Reflections at half size|(XSSR)|level two|B8C4CE|SR|2
--1: Reflections at half size|(XSSR)|level one|B8C4CE|SR|1
--1: Reflections at half size|(XSSR)|game|98A3AA|SR|0
--1: Reflections at half size|(XSSR)|game|98A3AA|SR|0
-0: Reflections at half size|(XSSR)|level one|B8C4CE|SR|1
-1: Reflections at half size|(XSSR)|level two|B8C4CE|SR|2
-1: Reflections at half size|(XSSR)|level two|B8C4CE|SR|2
-0: Reflections at half size|(XSSR)|game|98A3AA|SR|0
--1: Reflections at half size|(XSSR)|game|98A3AA|SR|0
+0: Reflections at half size||level one|B8C4CE|SR|1
+0: Reflections at half size||level two|B8C4CE|SR|2
+1: Reflections at half size||level two|B8C4CE|SR|2
+1: Reflections at half size||level two|B8C4CE|SR|2
+1: Reflections at half size||level two|B8C4CE|SR|2
+1: Reflections at half size||level two|B8C4CE|SR|2
+1: Reflections at half size||level two|B8C4CE|SR|2
+1: Reflections at half size||level two|B8C4CE|SR|2
+1: Reflections at half size||level two|B8C4CE|SR|2
+-1: Reflections at half size||level one|B8C4CE|SR|1
+-1: Reflections at half size||game|98A3AA|SR|0
+-1: Reflections at half size||game|98A3AA|SR|0
+0: Reflections at half size||level one|B8C4CE|SR|1
+1: Reflections at half size||level two|B8C4CE|SR|2
+1: Reflections at half size||level two|B8C4CE|SR|2
+0: Reflections at half size||game|98A3AA|SR|0
+-1: Reflections at half size||game|98A3AA|SR|0
 live vrs 0 7 0 0 0 0 calls 19
 == saved
 [ExtraPerf] ParticleAmount = 100
@@ -680,7 +668,6 @@ live vrs 0 7 0 0 0 0 calls 19
 [ExtraPerf] ParticleVisibility = 100
 [ExtraPerf] Preset = 0
 [ExtraPerf] RenderDistance = 0.70
-[ExtraPerf] SkipRenewFilter = 0
 [ExtraPerf] XAO = 0
 [ExtraPerf] XCLD = 0
 [ExtraPerf] XFOG = 0
@@ -707,23 +694,23 @@ live vrs 0 7 0 0 0 0 calls 19
 [Perf] VrsWideExclude = 0
 
 == press RenderDistance
-0: Render distance|(RenderDistance)|1.00|98A3AA|SR|100
-0: Render distance|(RenderDistance)|1.00|98A3AA|SR|100
-1: Render distance|(RenderDistance)|1.00|98A3AA|SR|100
-1: Render distance|(RenderDistance)|1.00|98A3AA|SR|100
-1: Render distance|(RenderDistance)|1.00|98A3AA|SR|100
-1: Render distance|(RenderDistance)|1.00|98A3AA|SR|100
-1: Render distance|(RenderDistance)|1.00|98A3AA|SR|100
-1: Render distance|(RenderDistance)|1.00|98A3AA|SR|100
-1: Render distance|(RenderDistance)|1.00|98A3AA|SR|100
--1: Render distance|(RenderDistance)|0.95|B8C4CE|SR|95
--1: Render distance|(RenderDistance)|0.90|B8C4CE|SR|90
--1: Render distance|(RenderDistance)|0.85|B8C4CE|SR|85
-0: Render distance|(RenderDistance)|1.00|98A3AA|SR|100
-1: Render distance|(RenderDistance)|1.00|98A3AA|SR|100
-1: Render distance|(RenderDistance)|1.00|98A3AA|SR|100
-0: Render distance|(RenderDistance)|1.00|98A3AA|SR|100
--1: Render distance|(RenderDistance)|0.95|B8C4CE|SR|95
+0: Shorter view distance||1.00|98A3AA|SR|100
+0: Shorter view distance||1.00|98A3AA|SR|100
+1: Shorter view distance||1.00|98A3AA|SR|100
+1: Shorter view distance||1.00|98A3AA|SR|100
+1: Shorter view distance||1.00|98A3AA|SR|100
+1: Shorter view distance||1.00|98A3AA|SR|100
+1: Shorter view distance||1.00|98A3AA|SR|100
+1: Shorter view distance||1.00|98A3AA|SR|100
+1: Shorter view distance||1.00|98A3AA|SR|100
+-1: Shorter view distance||0.95|B8C4CE|SR|95
+-1: Shorter view distance||0.90|B8C4CE|SR|90
+-1: Shorter view distance||0.85|B8C4CE|SR|85
+0: Shorter view distance||1.00|98A3AA|SR|100
+1: Shorter view distance||1.00|98A3AA|SR|100
+1: Shorter view distance||1.00|98A3AA|SR|100
+0: Shorter view distance||1.00|98A3AA|SR|100
+-1: Shorter view distance||0.95|B8C4CE|SR|95
 live vrs 0 7 0 0 0 0 calls 19
 == saved
 [ExtraPerf] ParticleAmount = 100
@@ -731,7 +718,6 @@ live vrs 0 7 0 0 0 0 calls 19
 [ExtraPerf] ParticleVisibility = 100
 [ExtraPerf] Preset = 0
 [ExtraPerf] RenderDistance = 0.95
-[ExtraPerf] SkipRenewFilter = 0
 [ExtraPerf] XAO = 0
 [ExtraPerf] XCLD = 0
 [ExtraPerf] XFOG = 0
@@ -758,23 +744,23 @@ live vrs 0 7 0 0 0 0 calls 19
 [Perf] VrsWideExclude = 0
 
 == press ParticleVisibility
-0: Visibility (fainter)|(ParticleVisibility)|100% (game)|98A3AA|SR|100
-0: Visibility (fainter)|(ParticleVisibility)|100% (game)|98A3AA|SR|100
-1: Visibility (fainter)|(ParticleVisibility)|100% (game)|98A3AA|SR|100
-1: Visibility (fainter)|(ParticleVisibility)|100% (game)|98A3AA|SR|100
-1: Visibility (fainter)|(ParticleVisibility)|100% (game)|98A3AA|SR|100
-1: Visibility (fainter)|(ParticleVisibility)|100% (game)|98A3AA|SR|100
-1: Visibility (fainter)|(ParticleVisibility)|100% (game)|98A3AA|SR|100
-1: Visibility (fainter)|(ParticleVisibility)|100% (game)|98A3AA|SR|100
-1: Visibility (fainter)|(ParticleVisibility)|100% (game)|98A3AA|SR|100
--1: Visibility (fainter)|(ParticleVisibility)|60%|B8C4CE|SR|60
--1: Visibility (fainter)|(ParticleVisibility)|35%|B8C4CE|SR|35
--1: Visibility (fainter)|(ParticleVisibility)|15%|B8C4CE|SR|15
-0: Visibility (fainter)|(ParticleVisibility)|100% (game)|98A3AA|SR|100
-1: Visibility (fainter)|(ParticleVisibility)|100% (game)|98A3AA|SR|100
-1: Visibility (fainter)|(ParticleVisibility)|100% (game)|98A3AA|SR|100
-0: Visibility (fainter)|(ParticleVisibility)|100% (game)|98A3AA|SR|100
--1: Visibility (fainter)|(ParticleVisibility)|60%|B8C4CE|SR|60
+0: Visibility (fainter)||100% (game)|98A3AA|SR|100
+0: Visibility (fainter)||100% (game)|98A3AA|SR|100
+1: Visibility (fainter)||100% (game)|98A3AA|SR|100
+1: Visibility (fainter)||100% (game)|98A3AA|SR|100
+1: Visibility (fainter)||100% (game)|98A3AA|SR|100
+1: Visibility (fainter)||100% (game)|98A3AA|SR|100
+1: Visibility (fainter)||100% (game)|98A3AA|SR|100
+1: Visibility (fainter)||100% (game)|98A3AA|SR|100
+1: Visibility (fainter)||100% (game)|98A3AA|SR|100
+-1: Visibility (fainter)||60%|B8C4CE|SR|60
+-1: Visibility (fainter)||35%|B8C4CE|SR|35
+-1: Visibility (fainter)||15%|B8C4CE|SR|15
+0: Visibility (fainter)||100% (game)|98A3AA|SR|100
+1: Visibility (fainter)||100% (game)|98A3AA|SR|100
+1: Visibility (fainter)||100% (game)|98A3AA|SR|100
+0: Visibility (fainter)||100% (game)|98A3AA|SR|100
+-1: Visibility (fainter)||60%|B8C4CE|SR|60
 live vrs 0 7 0 0 0 0 calls 19
 == saved
 [ExtraPerf] ParticleAmount = 100
@@ -782,7 +768,6 @@ live vrs 0 7 0 0 0 0 calls 19
 [ExtraPerf] ParticleVisibility = 60
 [ExtraPerf] Preset = 0
 [ExtraPerf] RenderDistance = 0.95
-[ExtraPerf] SkipRenewFilter = 0
 [ExtraPerf] XAO = 0
 [ExtraPerf] XCLD = 0
 [ExtraPerf] XFOG = 0
@@ -809,23 +794,23 @@ live vrs 0 7 0 0 0 0 calls 19
 [Perf] VrsWideExclude = 0
 
 == press ParticleSize
-0: Size (smaller)|(ParticleSize)|100% (game)|98A3AA|SR|100
-0: Size (smaller)|(ParticleSize)|100% (game)|98A3AA|SR|100
-1: Size (smaller)|(ParticleSize)|100% (game)|98A3AA|SR|100
-1: Size (smaller)|(ParticleSize)|100% (game)|98A3AA|SR|100
-1: Size (smaller)|(ParticleSize)|100% (game)|98A3AA|SR|100
-1: Size (smaller)|(ParticleSize)|100% (game)|98A3AA|SR|100
-1: Size (smaller)|(ParticleSize)|100% (game)|98A3AA|SR|100
-1: Size (smaller)|(ParticleSize)|100% (game)|98A3AA|SR|100
-1: Size (smaller)|(ParticleSize)|100% (game)|98A3AA|SR|100
--1: Size (smaller)|(ParticleSize)|80% (restart)|B8C4CE|SR|80
--1: Size (smaller)|(ParticleSize)|60% (restart)|B8C4CE|SR|60
--1: Size (smaller)|(ParticleSize)|40% (restart)|B8C4CE|SR|40
-0: Size (smaller)|(ParticleSize)|100% (game)|98A3AA|SR|100
-1: Size (smaller)|(ParticleSize)|100% (game)|98A3AA|SR|100
-1: Size (smaller)|(ParticleSize)|100% (game)|98A3AA|SR|100
-0: Size (smaller)|(ParticleSize)|100% (game)|98A3AA|SR|100
--1: Size (smaller)|(ParticleSize)|80% (restart)|B8C4CE|SR|80
+0: Size (smaller)||100% (game)|98A3AA|SR|100
+0: Size (smaller)||100% (game)|98A3AA|SR|100
+1: Size (smaller)||100% (game)|98A3AA|SR|100
+1: Size (smaller)||100% (game)|98A3AA|SR|100
+1: Size (smaller)||100% (game)|98A3AA|SR|100
+1: Size (smaller)||100% (game)|98A3AA|SR|100
+1: Size (smaller)||100% (game)|98A3AA|SR|100
+1: Size (smaller)||100% (game)|98A3AA|SR|100
+1: Size (smaller)||100% (game)|98A3AA|SR|100
+-1: Size (smaller)||80% (restart)|B8C4CE|SR|80
+-1: Size (smaller)||60% (restart)|B8C4CE|SR|60
+-1: Size (smaller)||40% (restart)|B8C4CE|SR|40
+0: Size (smaller)||100% (game)|98A3AA|SR|100
+1: Size (smaller)||100% (game)|98A3AA|SR|100
+1: Size (smaller)||100% (game)|98A3AA|SR|100
+0: Size (smaller)||100% (game)|98A3AA|SR|100
+-1: Size (smaller)||80% (restart)|B8C4CE|SR|80
 live vrs 0 7 0 0 0 0 calls 19
 == saved
 [ExtraPerf] ParticleAmount = 100
@@ -833,7 +818,6 @@ live vrs 0 7 0 0 0 0 calls 19
 [ExtraPerf] ParticleVisibility = 60
 [ExtraPerf] Preset = 0
 [ExtraPerf] RenderDistance = 0.95
-[ExtraPerf] SkipRenewFilter = 0
 [ExtraPerf] XAO = 0
 [ExtraPerf] XCLD = 0
 [ExtraPerf] XFOG = 0
@@ -860,23 +844,23 @@ live vrs 0 7 0 0 0 0 calls 19
 [Perf] VrsWideExclude = 0
 
 == press XSHARP
-0: Upscaler sharpening|(XSHARP)|level one|B8C4CE|SR|1
-0: Upscaler sharpening|(XSHARP)|level two|B8C4CE|SR|2
-1: Upscaler sharpening|(XSHARP)|level three|B8C4CE|SR|3
-1: Upscaler sharpening|(XSHARP)|level four|B8C4CE|SR|4
-1: Upscaler sharpening|(XSHARP)|level four|B8C4CE|SR|5
-1: Upscaler sharpening|(XSHARP)|level four|B8C4CE|SR|5
-1: Upscaler sharpening|(XSHARP)|level four|B8C4CE|SR|5
-1: Upscaler sharpening|(XSHARP)|level four|B8C4CE|SR|5
-1: Upscaler sharpening|(XSHARP)|level four|B8C4CE|SR|5
--1: Upscaler sharpening|(XSHARP)|level four|B8C4CE|SR|4
--1: Upscaler sharpening|(XSHARP)|level three|B8C4CE|SR|3
--1: Upscaler sharpening|(XSHARP)|level two|B8C4CE|SR|2
-0: Upscaler sharpening|(XSHARP)|level three|B8C4CE|SR|3
-1: Upscaler sharpening|(XSHARP)|level four|B8C4CE|SR|4
-1: Upscaler sharpening|(XSHARP)|level four|B8C4CE|SR|5
-0: Upscaler sharpening|(XSHARP)|game|98A3AA|SR|0
--1: Upscaler sharpening|(XSHARP)|game|98A3AA|SR|0
+0: Sharper picture with FSR||level one|B8C4CE|SR|1
+0: Sharper picture with FSR||level two|B8C4CE|SR|2
+1: Sharper picture with FSR||level three|B8C4CE|SR|3
+1: Sharper picture with FSR||level four|B8C4CE|SR|4
+1: Sharper picture with FSR||level four|B8C4CE|SR|5
+1: Sharper picture with FSR||level four|B8C4CE|SR|5
+1: Sharper picture with FSR||level four|B8C4CE|SR|5
+1: Sharper picture with FSR||level four|B8C4CE|SR|5
+1: Sharper picture with FSR||level four|B8C4CE|SR|5
+-1: Sharper picture with FSR||level four|B8C4CE|SR|4
+-1: Sharper picture with FSR||level three|B8C4CE|SR|3
+-1: Sharper picture with FSR||level two|B8C4CE|SR|2
+0: Sharper picture with FSR||level three|B8C4CE|SR|3
+1: Sharper picture with FSR||level four|B8C4CE|SR|4
+1: Sharper picture with FSR||level four|B8C4CE|SR|5
+0: Sharper picture with FSR||game|98A3AA|SR|0
+-1: Sharper picture with FSR||game|98A3AA|SR|0
 live vrs 0 7 0 0 0 0 calls 19
 == saved
 [ExtraPerf] ParticleAmount = 100
@@ -884,7 +868,6 @@ live vrs 0 7 0 0 0 0 calls 19
 [ExtraPerf] ParticleVisibility = 60
 [ExtraPerf] Preset = 0
 [ExtraPerf] RenderDistance = 0.95
-[ExtraPerf] SkipRenewFilter = 0
 [ExtraPerf] XAO = 0
 [ExtraPerf] XCLD = 0
 [ExtraPerf] XFOG = 0
@@ -911,23 +894,23 @@ live vrs 0 7 0 0 0 0 calls 19
 [Perf] VrsWideExclude = 0
 
 == press Barriers
-0: Batch GPU barriers|(GPU)|ON|B0D98A|R|1
-0: Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
-1: Batch GPU barriers|(GPU)|ON|B0D98A|R|1
-1: Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
-1: Batch GPU barriers|(GPU)|ON|B0D98A|R|1
-1: Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
-1: Batch GPU barriers|(GPU)|ON|B0D98A|R|1
-1: Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
-1: Batch GPU barriers|(GPU)|ON|B0D98A|R|1
--1: Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
--1: Batch GPU barriers|(GPU)|ON|B0D98A|R|1
--1: Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
-0: Batch GPU barriers|(GPU)|ON|B0D98A|R|1
-1: Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
-1: Batch GPU barriers|(GPU)|ON|B0D98A|R|1
-0: Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
--1: Batch GPU barriers|(GPU)|ON|B0D98A|R|1
+0: Send GPU waits in groups||ON|B0D98A|R|1
+0: Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
+1: Send GPU waits in groups||ON|B0D98A|R|1
+1: Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
+1: Send GPU waits in groups||ON|B0D98A|R|1
+1: Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
+1: Send GPU waits in groups||ON|B0D98A|R|1
+1: Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
+1: Send GPU waits in groups||ON|B0D98A|R|1
+-1: Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
+-1: Send GPU waits in groups||ON|B0D98A|R|1
+-1: Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
+0: Send GPU waits in groups||ON|B0D98A|R|1
+1: Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
+1: Send GPU waits in groups||ON|B0D98A|R|1
+0: Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
+-1: Send GPU waits in groups||ON|B0D98A|R|1
 live vrs 0 7 0 0 0 0 calls 19
 == saved
 [ExtraPerf] ParticleAmount = 100
@@ -935,7 +918,6 @@ live vrs 0 7 0 0 0 0 calls 19
 [ExtraPerf] ParticleVisibility = 60
 [ExtraPerf] Preset = 0
 [ExtraPerf] RenderDistance = 0.95
-[ExtraPerf] SkipRenewFilter = 0
 [ExtraPerf] XAO = 0
 [ExtraPerf] XCLD = 0
 [ExtraPerf] XFOG = 0
@@ -962,23 +944,23 @@ live vrs 0 7 0 0 0 0 calls 19
 [Perf] VrsWideExclude = 0
 
 == press R2a
-0: Cheaper barriers A (Proton)|(R2a)|ON|B0D98A|R|1
-0: Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
-1: Cheaper barriers A (Proton)|(R2a)|ON|B0D98A|R|1
-1: Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
-1: Cheaper barriers A (Proton)|(R2a)|ON|B0D98A|R|1
-1: Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
-1: Cheaper barriers A (Proton)|(R2a)|ON|B0D98A|R|1
-1: Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
-1: Cheaper barriers A (Proton)|(R2a)|ON|B0D98A|R|1
--1: Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
--1: Cheaper barriers A (Proton)|(R2a)|ON|B0D98A|R|1
--1: Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
-0: Cheaper barriers A (Proton)|(R2a)|ON|B0D98A|R|1
-1: Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
-1: Cheaper barriers A (Proton)|(R2a)|ON|B0D98A|R|1
-0: Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
--1: Cheaper barriers A (Proton)|(R2a)|ON|B0D98A|R|1
+0: Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
+0: Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
+1: Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
+1: Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
+1: Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
+1: Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
+1: Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
+1: Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
+1: Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
+-1: Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
+-1: Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
+-1: Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
+0: Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
+1: Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
+1: Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
+0: Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
+-1: Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
 live vrs 0 7 0 0 0 0 calls 19
 == saved
 [ExtraPerf] ParticleAmount = 100
@@ -986,7 +968,6 @@ live vrs 0 7 0 0 0 0 calls 19
 [ExtraPerf] ParticleVisibility = 60
 [ExtraPerf] Preset = 0
 [ExtraPerf] RenderDistance = 0.95
-[ExtraPerf] SkipRenewFilter = 0
 [ExtraPerf] XAO = 0
 [ExtraPerf] XCLD = 0
 [ExtraPerf] XFOG = 0
@@ -1013,23 +994,23 @@ live vrs 0 7 0 0 0 0 calls 19
 [Perf] VrsWideExclude = 0
 
 == press R2b
-0: Cheaper barriers B (Proton)|(R2b)|ON|67B5E5|R|1
-0: Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
-1: Cheaper barriers B (Proton)|(R2b)|ON|67B5E5|R|1
-1: Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
-1: Cheaper barriers B (Proton)|(R2b)|ON|67B5E5|R|1
-1: Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
-1: Cheaper barriers B (Proton)|(R2b)|ON|67B5E5|R|1
-1: Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
-1: Cheaper barriers B (Proton)|(R2b)|ON|67B5E5|R|1
--1: Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
--1: Cheaper barriers B (Proton)|(R2b)|ON|67B5E5|R|1
--1: Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
-0: Cheaper barriers B (Proton)|(R2b)|ON|67B5E5|R|1
-1: Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
-1: Cheaper barriers B (Proton)|(R2b)|ON|67B5E5|R|1
-0: Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
--1: Cheaper barriers B (Proton)|(R2b)|ON|67B5E5|R|1
+0: Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
+0: Lighter GPU waits, B (Linux/Proton)||off|98A3AA|R|0
+1: Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
+1: Lighter GPU waits, B (Linux/Proton)||off|98A3AA|R|0
+1: Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
+1: Lighter GPU waits, B (Linux/Proton)||off|98A3AA|R|0
+1: Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
+1: Lighter GPU waits, B (Linux/Proton)||off|98A3AA|R|0
+1: Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
+-1: Lighter GPU waits, B (Linux/Proton)||off|98A3AA|R|0
+-1: Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
+-1: Lighter GPU waits, B (Linux/Proton)||off|98A3AA|R|0
+0: Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
+1: Lighter GPU waits, B (Linux/Proton)||off|98A3AA|R|0
+1: Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
+0: Lighter GPU waits, B (Linux/Proton)||off|98A3AA|R|0
+-1: Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
 live vrs 0 7 0 0 0 0 calls 19
 == saved
 [ExtraPerf] ParticleAmount = 100
@@ -1037,7 +1018,6 @@ live vrs 0 7 0 0 0 0 calls 19
 [ExtraPerf] ParticleVisibility = 60
 [ExtraPerf] Preset = 0
 [ExtraPerf] RenderDistance = 0.95
-[ExtraPerf] SkipRenewFilter = 0
 [ExtraPerf] XAO = 0
 [ExtraPerf] XCLD = 0
 [ExtraPerf] XFOG = 0
@@ -1064,23 +1044,23 @@ live vrs 0 7 0 0 0 0 calls 19
 [Perf] VrsWideExclude = 0
 
 == press R1gpu
-0: Drop read->read barriers|(R1 gpu)|ON|67B5E5|R|1
-0: Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
-1: Drop read->read barriers|(R1 gpu)|ON|67B5E5|R|1
-1: Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
-1: Drop read->read barriers|(R1 gpu)|ON|67B5E5|R|1
-1: Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
-1: Drop read->read barriers|(R1 gpu)|ON|67B5E5|R|1
-1: Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
-1: Drop read->read barriers|(R1 gpu)|ON|67B5E5|R|1
--1: Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
--1: Drop read->read barriers|(R1 gpu)|ON|67B5E5|R|1
--1: Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
-0: Drop read->read barriers|(R1 gpu)|ON|67B5E5|R|1
-1: Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
-1: Drop read->read barriers|(R1 gpu)|ON|67B5E5|R|1
-0: Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
--1: Drop read->read barriers|(R1 gpu)|ON|67B5E5|R|1
+0: Leave out GPU waits between reads||ON|67B5E5|R|1
+0: Leave out GPU waits between reads||off|98A3AA|R|0
+1: Leave out GPU waits between reads||ON|67B5E5|R|1
+1: Leave out GPU waits between reads||off|98A3AA|R|0
+1: Leave out GPU waits between reads||ON|67B5E5|R|1
+1: Leave out GPU waits between reads||off|98A3AA|R|0
+1: Leave out GPU waits between reads||ON|67B5E5|R|1
+1: Leave out GPU waits between reads||off|98A3AA|R|0
+1: Leave out GPU waits between reads||ON|67B5E5|R|1
+-1: Leave out GPU waits between reads||off|98A3AA|R|0
+-1: Leave out GPU waits between reads||ON|67B5E5|R|1
+-1: Leave out GPU waits between reads||off|98A3AA|R|0
+0: Leave out GPU waits between reads||ON|67B5E5|R|1
+1: Leave out GPU waits between reads||off|98A3AA|R|0
+1: Leave out GPU waits between reads||ON|67B5E5|R|1
+0: Leave out GPU waits between reads||off|98A3AA|R|0
+-1: Leave out GPU waits between reads||ON|67B5E5|R|1
 live vrs 0 7 0 0 0 0 calls 19
 == saved
 [ExtraPerf] ParticleAmount = 100
@@ -1088,7 +1068,6 @@ live vrs 0 7 0 0 0 0 calls 19
 [ExtraPerf] ParticleVisibility = 60
 [ExtraPerf] Preset = 0
 [ExtraPerf] RenderDistance = 0.95
-[ExtraPerf] SkipRenewFilter = 0
 [ExtraPerf] XAO = 0
 [ExtraPerf] XCLD = 0
 [ExtraPerf] XFOG = 0
@@ -1116,27 +1095,27 @@ live vrs 0 7 0 0 0 0 calls 19
 
 == presets
 == preset
-Preset|(XPRE)|preset 1|B0D98A|SR|1
-World shading strength|(VRS)|Off (next launch)|98A3AA|SR|0
-Cloud quality|(XCLD)|level one|B8C4CE|SR|1
-Volumetric fog detail|(XFOG)|game|98A3AA|SR|0
-Global illumination resolution|(XGI)|level one|B8C4CE|SR|1
-Shadow distance|(XSHD)|level one|B8C4CE|SR|1
-Shadow filtering|(XSHF)|level one|B8C4CE|SR|1
-Geometry detail|(XLOD)|game|98A3AA|SR|0
-Terrain detail|(XTER)|game|98A3AA|SR|0
-Amount (fewer particles, more fps)|(XPRT)|level one|B8C4CE|SR|1
-Ambient occlusion off|(XAO)|game|98A3AA|SR|0
-Volumetric fog grid scale|(XFOGS)|game|98A3AA|SR|0
-Reflections at half size|(XSSR)|game|98A3AA|SR|0
-Render distance|(RenderDistance)|0.95|B8C4CE|SR|95
-Visibility (fainter)|(ParticleVisibility)|60%|B8C4CE|SR|60
-Size (smaller)|(ParticleSize)|80% (restart)|B8C4CE|SR|80
-Upscaler sharpening|(XSHARP)|game|98A3AA|SR|0
-Batch GPU barriers|(GPU)|ON|B0D98A|R|1
-Cheaper barriers A (Proton)|(R2a)|ON|B0D98A|R|1
-Cheaper barriers B (Proton)|(R2b)|ON|67B5E5|R|1
-Drop read->read barriers|(R1 gpu)|ON|67B5E5|R|1
+Preset (changes the look)||preset 1|B0D98A|SR|1
+World shading strength||Off (next launch)|98A3AA|SR|0
+Simpler clouds||level one|B8C4CE|SR|1
+Coarser fog||game|98A3AA|SR|0
+Coarser bounce light||level one|B8C4CE|SR|1
+Shorter sun shadow distance||level one|B8C4CE|SR|1
+Harder shadow edges||level one|B8C4CE|SR|1
+Simpler shapes sooner||game|98A3AA|SR|0
+Flatter far ground||game|98A3AA|SR|0
+Amount of particles||level one|B8C4CE|SR|1
+No contact shadows||game|98A3AA|SR|0
+Finer steps for the fog blocks||game|98A3AA|SR|0
+Reflections at half size||game|98A3AA|SR|0
+Shorter view distance||0.95|B8C4CE|SR|95
+Visibility (fainter)||60%|B8C4CE|SR|60
+Size (smaller)||80% (restart)|B8C4CE|SR|80
+Sharper picture with FSR||game|98A3AA|SR|0
+Send GPU waits in groups||ON|B0D98A|R|1
+Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
+Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
+Leave out GPU waits between reads||ON|67B5E5|R|1
 live vrs 0 7 0 0 0 0 calls 19
 == saved
 [ExtraPerf] ParticleAmount = 75
@@ -1144,7 +1123,6 @@ live vrs 0 7 0 0 0 0 calls 19
 [ExtraPerf] ParticleVisibility = 60
 [ExtraPerf] Preset = 0
 [ExtraPerf] RenderDistance = 0.95
-[ExtraPerf] SkipRenewFilter = 0
 [ExtraPerf] XAO = 0
 [ExtraPerf] XCLD = 1
 [ExtraPerf] XFOG = 0
@@ -1171,27 +1149,27 @@ live vrs 0 7 0 0 0 0 calls 19
 [Perf] VrsWideExclude = 0
 
 == preset
-Preset|(XPRE)|preset 2|B0D98A|SR|2
-World shading strength|(VRS)|Off (next launch)|98A3AA|SR|0
-Cloud quality|(XCLD)|level one|B8C4CE|SR|1
-Volumetric fog detail|(XFOG)|level one|B8C4CE|SR|1
-Global illumination resolution|(XGI)|level one|B8C4CE|SR|1
-Shadow distance|(XSHD)|level one|B8C4CE|SR|1
-Shadow filtering|(XSHF)|level one|B8C4CE|SR|1
-Geometry detail|(XLOD)|level one|B8C4CE|SR|1
-Terrain detail|(XTER)|level one|B8C4CE|SR|1
-Amount (fewer particles, more fps)|(XPRT)|level one|B8C4CE|SR|1
-Ambient occlusion off|(XAO)|level one|B8C4CE|SR|1
-Volumetric fog grid scale|(XFOGS)|game|98A3AA|SR|0
-Reflections at half size|(XSSR)|game|98A3AA|SR|0
-Render distance|(RenderDistance)|0.95|B8C4CE|SR|95
-Visibility (fainter)|(ParticleVisibility)|60%|B8C4CE|SR|60
-Size (smaller)|(ParticleSize)|80% (restart)|B8C4CE|SR|80
-Upscaler sharpening|(XSHARP)|game|98A3AA|SR|0
-Batch GPU barriers|(GPU)|ON|B0D98A|R|1
-Cheaper barriers A (Proton)|(R2a)|ON|B0D98A|R|1
-Cheaper barriers B (Proton)|(R2b)|ON|67B5E5|R|1
-Drop read->read barriers|(R1 gpu)|ON|67B5E5|R|1
+Preset (changes the look)||preset 2|B0D98A|SR|2
+World shading strength||Off (next launch)|98A3AA|SR|0
+Simpler clouds||level one|B8C4CE|SR|1
+Coarser fog||level one|B8C4CE|SR|1
+Coarser bounce light||level one|B8C4CE|SR|1
+Shorter sun shadow distance||level one|B8C4CE|SR|1
+Harder shadow edges||level one|B8C4CE|SR|1
+Simpler shapes sooner||level one|B8C4CE|SR|1
+Flatter far ground||level one|B8C4CE|SR|1
+Amount of particles||level one|B8C4CE|SR|1
+No contact shadows||level one|B8C4CE|SR|1
+Finer steps for the fog blocks||game|98A3AA|SR|0
+Reflections at half size||game|98A3AA|SR|0
+Shorter view distance||0.95|B8C4CE|SR|95
+Visibility (fainter)||60%|B8C4CE|SR|60
+Size (smaller)||80% (restart)|B8C4CE|SR|80
+Sharper picture with FSR||game|98A3AA|SR|0
+Send GPU waits in groups||ON|B0D98A|R|1
+Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
+Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
+Leave out GPU waits between reads||ON|67B5E5|R|1
 live vrs 0 7 0 0 0 0 calls 19
 == saved
 [ExtraPerf] ParticleAmount = 75
@@ -1199,7 +1177,6 @@ live vrs 0 7 0 0 0 0 calls 19
 [ExtraPerf] ParticleVisibility = 60
 [ExtraPerf] Preset = 0
 [ExtraPerf] RenderDistance = 0.95
-[ExtraPerf] SkipRenewFilter = 0
 [ExtraPerf] XAO = 1
 [ExtraPerf] XCLD = 1
 [ExtraPerf] XFOG = 1
@@ -1226,27 +1203,27 @@ live vrs 0 7 0 0 0 0 calls 19
 [Perf] VrsWideExclude = 0
 
 == preset
-Preset|(XPRE)|preset 3|B0D98A|SR|3
-World shading strength|(VRS)|Off (next launch)|98A3AA|SR|0
-Cloud quality|(XCLD)|level two|B8C4CE|SR|2
-Volumetric fog detail|(XFOG)|level two|B8C4CE|SR|2
-Global illumination resolution|(XGI)|level two|B8C4CE|SR|2
-Shadow distance|(XSHD)|level two|B8C4CE|SR|2
-Shadow filtering|(XSHF)|level two|B8C4CE|SR|2
-Geometry detail|(XLOD)|level two|B8C4CE|SR|2
-Terrain detail|(XTER)|level two|B8C4CE|SR|2
-Amount (fewer particles, more fps)|(XPRT)|level two|B8C4CE|SR|2
-Ambient occlusion off|(XAO)|level one|B8C4CE|SR|1
-Volumetric fog grid scale|(XFOGS)|game|98A3AA|SR|0
-Reflections at half size|(XSSR)|game|98A3AA|SR|0
-Render distance|(RenderDistance)|0.95|B8C4CE|SR|95
-Visibility (fainter)|(ParticleVisibility)|60%|B8C4CE|SR|60
-Size (smaller)|(ParticleSize)|80% (restart)|B8C4CE|SR|80
-Upscaler sharpening|(XSHARP)|game|98A3AA|SR|0
-Batch GPU barriers|(GPU)|ON|B0D98A|R|1
-Cheaper barriers A (Proton)|(R2a)|ON|B0D98A|R|1
-Cheaper barriers B (Proton)|(R2b)|ON|67B5E5|R|1
-Drop read->read barriers|(R1 gpu)|ON|67B5E5|R|1
+Preset (changes the look)||preset 3|B0D98A|SR|3
+World shading strength||Off (next launch)|98A3AA|SR|0
+Simpler clouds||level two|B8C4CE|SR|2
+Coarser fog||level two|B8C4CE|SR|2
+Coarser bounce light||level two|B8C4CE|SR|2
+Shorter sun shadow distance||level two|B8C4CE|SR|2
+Harder shadow edges||level two|B8C4CE|SR|2
+Simpler shapes sooner||level two|B8C4CE|SR|2
+Flatter far ground||level two|B8C4CE|SR|2
+Amount of particles||level two|B8C4CE|SR|2
+No contact shadows||level one|B8C4CE|SR|1
+Finer steps for the fog blocks||game|98A3AA|SR|0
+Reflections at half size||game|98A3AA|SR|0
+Shorter view distance||0.95|B8C4CE|SR|95
+Visibility (fainter)||60%|B8C4CE|SR|60
+Size (smaller)||80% (restart)|B8C4CE|SR|80
+Sharper picture with FSR||game|98A3AA|SR|0
+Send GPU waits in groups||ON|B0D98A|R|1
+Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
+Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
+Leave out GPU waits between reads||ON|67B5E5|R|1
 live vrs 0 7 0 0 0 0 calls 19
 == saved
 [ExtraPerf] ParticleAmount = 50
@@ -1254,7 +1231,6 @@ live vrs 0 7 0 0 0 0 calls 19
 [ExtraPerf] ParticleVisibility = 60
 [ExtraPerf] Preset = 0
 [ExtraPerf] RenderDistance = 0.95
-[ExtraPerf] SkipRenewFilter = 0
 [ExtraPerf] XAO = 1
 [ExtraPerf] XCLD = 2
 [ExtraPerf] XFOG = 2
@@ -1281,27 +1257,27 @@ live vrs 0 7 0 0 0 0 calls 19
 [Perf] VrsWideExclude = 0
 
 == preset
-Preset|(XPRE)|preset 4|B0D98A|SR|4
-World shading strength|(VRS)|Off (next launch)|98A3AA|SR|0
-Cloud quality|(XCLD)|level two|B8C4CE|SR|2
-Volumetric fog detail|(XFOG)|level two|B8C4CE|SR|2
-Global illumination resolution|(XGI)|level two|B8C4CE|SR|2
-Shadow distance|(XSHD)|level two|B8C4CE|SR|2
-Shadow filtering|(XSHF)|level two|B8C4CE|SR|2
-Geometry detail|(XLOD)|level two|B8C4CE|SR|2
-Terrain detail|(XTER)|level three|B8C4CE|SR|3
-Amount (fewer particles, more fps)|(XPRT)|level two|B8C4CE|SR|2
-Ambient occlusion off|(XAO)|level one|B8C4CE|SR|1
-Volumetric fog grid scale|(XFOGS)|game|98A3AA|SR|0
-Reflections at half size|(XSSR)|game|98A3AA|SR|0
-Render distance|(RenderDistance)|0.95|B8C4CE|SR|95
-Visibility (fainter)|(ParticleVisibility)|60%|B8C4CE|SR|60
-Size (smaller)|(ParticleSize)|80% (restart)|B8C4CE|SR|80
-Upscaler sharpening|(XSHARP)|game|98A3AA|SR|0
-Batch GPU barriers|(GPU)|ON|B0D98A|R|1
-Cheaper barriers A (Proton)|(R2a)|ON|B0D98A|R|1
-Cheaper barriers B (Proton)|(R2b)|ON|67B5E5|R|1
-Drop read->read barriers|(R1 gpu)|ON|67B5E5|R|1
+Preset (changes the look)||preset 4|B0D98A|SR|4
+World shading strength||Off (next launch)|98A3AA|SR|0
+Simpler clouds||level two|B8C4CE|SR|2
+Coarser fog||level two|B8C4CE|SR|2
+Coarser bounce light||level two|B8C4CE|SR|2
+Shorter sun shadow distance||level two|B8C4CE|SR|2
+Harder shadow edges||level two|B8C4CE|SR|2
+Simpler shapes sooner||level two|B8C4CE|SR|2
+Flatter far ground||level three|B8C4CE|SR|3
+Amount of particles||level two|B8C4CE|SR|2
+No contact shadows||level one|B8C4CE|SR|1
+Finer steps for the fog blocks||game|98A3AA|SR|0
+Reflections at half size||game|98A3AA|SR|0
+Shorter view distance||0.95|B8C4CE|SR|95
+Visibility (fainter)||60%|B8C4CE|SR|60
+Size (smaller)||80% (restart)|B8C4CE|SR|80
+Sharper picture with FSR||game|98A3AA|SR|0
+Send GPU waits in groups||ON|B0D98A|R|1
+Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
+Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
+Leave out GPU waits between reads||ON|67B5E5|R|1
 live vrs 0 7 0 0 0 0 calls 19
 == saved
 [ExtraPerf] ParticleAmount = 50
@@ -1309,7 +1285,6 @@ live vrs 0 7 0 0 0 0 calls 19
 [ExtraPerf] ParticleVisibility = 60
 [ExtraPerf] Preset = 0
 [ExtraPerf] RenderDistance = 0.95
-[ExtraPerf] SkipRenewFilter = 0
 [ExtraPerf] XAO = 1
 [ExtraPerf] XCLD = 2
 [ExtraPerf] XFOG = 2
@@ -1336,27 +1311,27 @@ live vrs 0 7 0 0 0 0 calls 19
 [Perf] VrsWideExclude = 0
 
 == preset
-Preset|(XPRE)|preset 5|B0D98A|SR|5
-World shading strength|(VRS)|Off (next launch)|98A3AA|SR|0
-Cloud quality|(XCLD)|level two|B8C4CE|SR|2
-Volumetric fog detail|(XFOG)|game|98A3AA|SR|0
-Global illumination resolution|(XGI)|level three|B8C4CE|SR|3
-Shadow distance|(XSHD)|game|98A3AA|SR|0
-Shadow filtering|(XSHF)|level one|B8C4CE|SR|1
-Geometry detail|(XLOD)|game|98A3AA|SR|0
-Terrain detail|(XTER)|game|98A3AA|SR|0
-Amount (fewer particles, more fps)|(XPRT)|game|98A3AA|SR|0
-Ambient occlusion off|(XAO)|game|98A3AA|SR|0
-Volumetric fog grid scale|(XFOGS)|level one|B8C4CE|SR|1
-Reflections at half size|(XSSR)|level one|B8C4CE|SR|1
-Render distance|(RenderDistance)|0.95|B8C4CE|SR|95
-Visibility (fainter)|(ParticleVisibility)|60%|B8C4CE|SR|60
-Size (smaller)|(ParticleSize)|80% (restart)|B8C4CE|SR|80
-Upscaler sharpening|(XSHARP)|game|98A3AA|SR|0
-Batch GPU barriers|(GPU)|ON|B0D98A|R|1
-Cheaper barriers A (Proton)|(R2a)|ON|B0D98A|R|1
-Cheaper barriers B (Proton)|(R2b)|ON|67B5E5|R|1
-Drop read->read barriers|(R1 gpu)|ON|67B5E5|R|1
+Preset (changes the look)||preset 5|B0D98A|SR|5
+World shading strength||Off (next launch)|98A3AA|SR|0
+Simpler clouds||level two|B8C4CE|SR|2
+Coarser fog||game|98A3AA|SR|0
+Coarser bounce light||level three|B8C4CE|SR|3
+Shorter sun shadow distance||game|98A3AA|SR|0
+Harder shadow edges||level one|B8C4CE|SR|1
+Simpler shapes sooner||game|98A3AA|SR|0
+Flatter far ground||game|98A3AA|SR|0
+Amount of particles||game|98A3AA|SR|0
+No contact shadows||game|98A3AA|SR|0
+Finer steps for the fog blocks||level one|B8C4CE|SR|1
+Reflections at half size||level one|B8C4CE|SR|1
+Shorter view distance||0.95|B8C4CE|SR|95
+Visibility (fainter)||60%|B8C4CE|SR|60
+Size (smaller)||80% (restart)|B8C4CE|SR|80
+Sharper picture with FSR||game|98A3AA|SR|0
+Send GPU waits in groups||ON|B0D98A|R|1
+Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
+Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
+Leave out GPU waits between reads||ON|67B5E5|R|1
 live vrs 0 7 0 0 0 0 calls 19
 == saved
 [ExtraPerf] ParticleAmount = 100
@@ -1364,7 +1339,6 @@ live vrs 0 7 0 0 0 0 calls 19
 [ExtraPerf] ParticleVisibility = 60
 [ExtraPerf] Preset = 0
 [ExtraPerf] RenderDistance = 0.95
-[ExtraPerf] SkipRenewFilter = 0
 [ExtraPerf] XAO = 0
 [ExtraPerf] XCLD = 2
 [ExtraPerf] XFOG = 0
@@ -1391,27 +1365,27 @@ live vrs 0 7 0 0 0 0 calls 19
 [Perf] VrsWideExclude = 0
 
 == preset
-Preset|(XPRE)|preset 7|B0D98A|SR|7
-World shading strength|(VRS)|4 2x2 (next launch)|B0D98A|SR|1
-Cloud quality|(XCLD)|level one|B8C4CE|SR|1
-Volumetric fog detail|(XFOG)|level one|B8C4CE|SR|1
-Global illumination resolution|(XGI)|level two|B8C4CE|SR|2
-Shadow distance|(XSHD)|level one|B8C4CE|SR|1
-Shadow filtering|(XSHF)|level one|B8C4CE|SR|1
-Geometry detail|(XLOD)|game|98A3AA|SR|0
-Terrain detail|(XTER)|level one|B8C4CE|SR|1
-Amount (fewer particles, more fps)|(XPRT)|level one|B8C4CE|SR|1
-Ambient occlusion off|(XAO)|level one|B8C4CE|SR|1
-Volumetric fog grid scale|(XFOGS)|game|98A3AA|SR|0
-Reflections at half size|(XSSR)|level one|B8C4CE|SR|1
-Render distance|(RenderDistance)|0.95|B8C4CE|SR|95
-Visibility (fainter)|(ParticleVisibility)|60%|B8C4CE|SR|60
-Size (smaller)|(ParticleSize)|80% (restart)|B8C4CE|SR|80
-Upscaler sharpening|(XSHARP)|game|98A3AA|SR|0
-Batch GPU barriers|(GPU)|ON|B0D98A|R|1
-Cheaper barriers A (Proton)|(R2a)|ON|B0D98A|R|1
-Cheaper barriers B (Proton)|(R2b)|ON|67B5E5|R|1
-Drop read->read barriers|(R1 gpu)|ON|67B5E5|R|1
+Preset (changes the look)||preset 7|B0D98A|SR|7
+World shading strength||4 2x2 (next launch)|B0D98A|SR|1
+Simpler clouds||level one|B8C4CE|SR|1
+Coarser fog||level one|B8C4CE|SR|1
+Coarser bounce light||level two|B8C4CE|SR|2
+Shorter sun shadow distance||level one|B8C4CE|SR|1
+Harder shadow edges||level one|B8C4CE|SR|1
+Simpler shapes sooner||game|98A3AA|SR|0
+Flatter far ground||level one|B8C4CE|SR|1
+Amount of particles||level one|B8C4CE|SR|1
+No contact shadows||level one|B8C4CE|SR|1
+Finer steps for the fog blocks||game|98A3AA|SR|0
+Reflections at half size||level one|B8C4CE|SR|1
+Shorter view distance||0.95|B8C4CE|SR|95
+Visibility (fainter)||60%|B8C4CE|SR|60
+Size (smaller)||80% (restart)|B8C4CE|SR|80
+Sharper picture with FSR||game|98A3AA|SR|0
+Send GPU waits in groups||ON|B0D98A|R|1
+Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
+Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
+Leave out GPU waits between reads||ON|67B5E5|R|1
 live vrs 1 7 0 1 1 70 calls 20
 == saved
 [ExtraPerf] ParticleAmount = 75
@@ -1419,7 +1393,6 @@ live vrs 1 7 0 1 1 70 calls 20
 [ExtraPerf] ParticleVisibility = 60
 [ExtraPerf] Preset = 0
 [ExtraPerf] RenderDistance = 0.95
-[ExtraPerf] SkipRenewFilter = 1
 [ExtraPerf] XAO = 1
 [ExtraPerf] XCLD = 1
 [ExtraPerf] XFOG = 1
@@ -1446,27 +1419,27 @@ live vrs 1 7 0 1 1 70 calls 20
 [Perf] VrsWideExclude = 70
 
 == preset
-Preset|(XPRE)|preset 6|B0D98A|SR|6
-World shading strength|(VRS)|4 2x2 (next launch)|B0D98A|SR|1
-Cloud quality|(XCLD)|level two|B8C4CE|SR|2
-Volumetric fog detail|(XFOG)|level one|B8C4CE|SR|1
-Global illumination resolution|(XGI)|level two|B8C4CE|SR|2
-Shadow distance|(XSHD)|level one|B8C4CE|SR|1
-Shadow filtering|(XSHF)|level one|B8C4CE|SR|1
-Geometry detail|(XLOD)|level one|B8C4CE|SR|1
-Terrain detail|(XTER)|level one|B8C4CE|SR|1
-Amount (fewer particles, more fps)|(XPRT)|level one|B8C4CE|SR|1
-Ambient occlusion off|(XAO)|level one|B8C4CE|SR|1
-Volumetric fog grid scale|(XFOGS)|game|98A3AA|SR|0
-Reflections at half size|(XSSR)|level one|B8C4CE|SR|1
-Render distance|(RenderDistance)|0.95|B8C4CE|SR|95
-Visibility (fainter)|(ParticleVisibility)|60%|B8C4CE|SR|60
-Size (smaller)|(ParticleSize)|80% (restart)|B8C4CE|SR|80
-Upscaler sharpening|(XSHARP)|game|98A3AA|SR|0
-Batch GPU barriers|(GPU)|ON|B0D98A|R|1
-Cheaper barriers A (Proton)|(R2a)|ON|B0D98A|R|1
-Cheaper barriers B (Proton)|(R2b)|ON|67B5E5|R|1
-Drop read->read barriers|(R1 gpu)|ON|67B5E5|R|1
+Preset (changes the look)||preset 6|B0D98A|SR|6
+World shading strength||4 2x2 (next launch)|B0D98A|SR|1
+Simpler clouds||level two|B8C4CE|SR|2
+Coarser fog||level one|B8C4CE|SR|1
+Coarser bounce light||level two|B8C4CE|SR|2
+Shorter sun shadow distance||level one|B8C4CE|SR|1
+Harder shadow edges||level one|B8C4CE|SR|1
+Simpler shapes sooner||level one|B8C4CE|SR|1
+Flatter far ground||level one|B8C4CE|SR|1
+Amount of particles||level one|B8C4CE|SR|1
+No contact shadows||level one|B8C4CE|SR|1
+Finer steps for the fog blocks||game|98A3AA|SR|0
+Reflections at half size||level one|B8C4CE|SR|1
+Shorter view distance||0.95|B8C4CE|SR|95
+Visibility (fainter)||60%|B8C4CE|SR|60
+Size (smaller)||80% (restart)|B8C4CE|SR|80
+Sharper picture with FSR||game|98A3AA|SR|0
+Send GPU waits in groups||ON|B0D98A|R|1
+Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
+Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
+Leave out GPU waits between reads||ON|67B5E5|R|1
 live vrs 1 7 0 1 1 70 calls 20
 == saved
 [ExtraPerf] ParticleAmount = 75
@@ -1474,7 +1447,6 @@ live vrs 1 7 0 1 1 70 calls 20
 [ExtraPerf] ParticleVisibility = 60
 [ExtraPerf] Preset = 0
 [ExtraPerf] RenderDistance = 0.95
-[ExtraPerf] SkipRenewFilter = 1
 [ExtraPerf] XAO = 1
 [ExtraPerf] XCLD = 2
 [ExtraPerf] XFOG = 1
@@ -1501,27 +1473,27 @@ live vrs 1 7 0 1 1 70 calls 20
 [Perf] VrsWideExclude = 70
 
 == preset
-Preset|(XPRE)|preset 8|B0D98A|SR|8
-World shading strength|(VRS)|4 2x2 (next launch)|B0D98A|SR|1
-Cloud quality|(XCLD)|level two|B8C4CE|SR|2
-Volumetric fog detail|(XFOG)|level two|B8C4CE|SR|2
-Global illumination resolution|(XGI)|level three|B8C4CE|SR|3
-Shadow distance|(XSHD)|level two|B8C4CE|SR|2
-Shadow filtering|(XSHF)|level two|B8C4CE|SR|2
-Geometry detail|(XLOD)|level two|B8C4CE|SR|2
-Terrain detail|(XTER)|level two|B8C4CE|SR|2
-Amount (fewer particles, more fps)|(XPRT)|level two|B8C4CE|SR|2
-Ambient occlusion off|(XAO)|level one|B8C4CE|SR|1
-Volumetric fog grid scale|(XFOGS)|game|98A3AA|SR|0
-Reflections at half size|(XSSR)|level two|B8C4CE|SR|2
-Render distance|(RenderDistance)|0.70|B8C4CE|SR|70
-Visibility (fainter)|(ParticleVisibility)|60%|B8C4CE|SR|60
-Size (smaller)|(ParticleSize)|80% (restart)|B8C4CE|SR|80
-Upscaler sharpening|(XSHARP)|game|98A3AA|SR|0
-Batch GPU barriers|(GPU)|ON|B0D98A|R|1
-Cheaper barriers A (Proton)|(R2a)|ON|B0D98A|R|1
-Cheaper barriers B (Proton)|(R2b)|ON|67B5E5|R|1
-Drop read->read barriers|(R1 gpu)|ON|67B5E5|R|1
+Preset (changes the look)||preset 8|B0D98A|SR|8
+World shading strength||4 2x2 (next launch)|B0D98A|SR|1
+Simpler clouds||level two|B8C4CE|SR|2
+Coarser fog||level two|B8C4CE|SR|2
+Coarser bounce light||level three|B8C4CE|SR|3
+Shorter sun shadow distance||level two|B8C4CE|SR|2
+Harder shadow edges||level two|B8C4CE|SR|2
+Simpler shapes sooner||level two|B8C4CE|SR|2
+Flatter far ground||level two|B8C4CE|SR|2
+Amount of particles||level two|B8C4CE|SR|2
+No contact shadows||level one|B8C4CE|SR|1
+Finer steps for the fog blocks||game|98A3AA|SR|0
+Reflections at half size||level two|B8C4CE|SR|2
+Shorter view distance||0.70|B8C4CE|SR|70
+Visibility (fainter)||60%|B8C4CE|SR|60
+Size (smaller)||80% (restart)|B8C4CE|SR|80
+Sharper picture with FSR||game|98A3AA|SR|0
+Send GPU waits in groups||ON|B0D98A|R|1
+Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
+Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
+Leave out GPU waits between reads||ON|67B5E5|R|1
 live vrs 1 7 0 1 1 70 calls 20
 == saved
 [ExtraPerf] ParticleAmount = 50
@@ -1529,7 +1501,6 @@ live vrs 1 7 0 1 1 70 calls 20
 [ExtraPerf] ParticleVisibility = 60
 [ExtraPerf] Preset = 0
 [ExtraPerf] RenderDistance = 0.70
-[ExtraPerf] SkipRenewFilter = 1
 [ExtraPerf] XAO = 1
 [ExtraPerf] XCLD = 2
 [ExtraPerf] XFOG = 2
@@ -1556,27 +1527,27 @@ live vrs 1 7 0 1 1 70 calls 20
 [Perf] VrsWideExclude = 70
 
 == preset
-Preset|(XPRE)|game (all off)|98A3AA|SR|0
-World shading strength|(VRS)|Off (next launch)|98A3AA|SR|0
-Cloud quality|(XCLD)|game|98A3AA|SR|0
-Volumetric fog detail|(XFOG)|game|98A3AA|SR|0
-Global illumination resolution|(XGI)|game|98A3AA|SR|0
-Shadow distance|(XSHD)|game|98A3AA|SR|0
-Shadow filtering|(XSHF)|game|98A3AA|SR|0
-Geometry detail|(XLOD)|game|98A3AA|SR|0
-Terrain detail|(XTER)|game|98A3AA|SR|0
-Amount (fewer particles, more fps)|(XPRT)|game|98A3AA|SR|0
-Ambient occlusion off|(XAO)|game|98A3AA|SR|0
-Volumetric fog grid scale|(XFOGS)|game|98A3AA|SR|0
-Reflections at half size|(XSSR)|game|98A3AA|SR|0
-Render distance|(RenderDistance)|0.70|B8C4CE|SR|70
-Visibility (fainter)|(ParticleVisibility)|60%|B8C4CE|SR|60
-Size (smaller)|(ParticleSize)|80% (restart)|B8C4CE|SR|80
-Upscaler sharpening|(XSHARP)|game|98A3AA|SR|0
-Batch GPU barriers|(GPU)|ON|B0D98A|R|1
-Cheaper barriers A (Proton)|(R2a)|ON|B0D98A|R|1
-Cheaper barriers B (Proton)|(R2b)|ON|67B5E5|R|1
-Drop read->read barriers|(R1 gpu)|ON|67B5E5|R|1
+Preset (changes the look)||game (all off)|98A3AA|SR|0
+World shading strength||Off (next launch)|98A3AA|SR|0
+Simpler clouds||game|98A3AA|SR|0
+Coarser fog||game|98A3AA|SR|0
+Coarser bounce light||game|98A3AA|SR|0
+Shorter sun shadow distance||game|98A3AA|SR|0
+Harder shadow edges||game|98A3AA|SR|0
+Simpler shapes sooner||game|98A3AA|SR|0
+Flatter far ground||game|98A3AA|SR|0
+Amount of particles||game|98A3AA|SR|0
+No contact shadows||game|98A3AA|SR|0
+Finer steps for the fog blocks||game|98A3AA|SR|0
+Reflections at half size||game|98A3AA|SR|0
+Shorter view distance||0.70|B8C4CE|SR|70
+Visibility (fainter)||60%|B8C4CE|SR|60
+Size (smaller)||80% (restart)|B8C4CE|SR|80
+Sharper picture with FSR||game|98A3AA|SR|0
+Send GPU waits in groups||ON|B0D98A|R|1
+Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
+Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
+Leave out GPU waits between reads||ON|67B5E5|R|1
 live vrs 0 7 0 0 0 0 calls 21
 == saved
 [ExtraPerf] ParticleAmount = 100
@@ -1584,7 +1555,6 @@ live vrs 0 7 0 0 0 0 calls 21
 [ExtraPerf] ParticleVisibility = 60
 [ExtraPerf] Preset = 0
 [ExtraPerf] RenderDistance = 0.70
-[ExtraPerf] SkipRenewFilter = 0
 [ExtraPerf] XAO = 0
 [ExtraPerf] XCLD = 0
 [ExtraPerf] XFOG = 0
@@ -1611,27 +1581,27 @@ live vrs 0 7 0 0 0 0 calls 21
 [Perf] VrsWideExclude = 0
 
 == preset
-Preset|(XPRE)|preset 1|B0D98A|SR|1
-World shading strength|(VRS)|Off (next launch)|98A3AA|SR|0
-Cloud quality|(XCLD)|level one|B8C4CE|SR|1
-Volumetric fog detail|(XFOG)|game|98A3AA|SR|0
-Global illumination resolution|(XGI)|level one|B8C4CE|SR|1
-Shadow distance|(XSHD)|level one|B8C4CE|SR|1
-Shadow filtering|(XSHF)|level one|B8C4CE|SR|1
-Geometry detail|(XLOD)|game|98A3AA|SR|0
-Terrain detail|(XTER)|game|98A3AA|SR|0
-Amount (fewer particles, more fps)|(XPRT)|level one|B8C4CE|SR|1
-Ambient occlusion off|(XAO)|game|98A3AA|SR|0
-Volumetric fog grid scale|(XFOGS)|game|98A3AA|SR|0
-Reflections at half size|(XSSR)|game|98A3AA|SR|0
-Render distance|(RenderDistance)|0.70|B8C4CE|SR|70
-Visibility (fainter)|(ParticleVisibility)|60%|B8C4CE|SR|60
-Size (smaller)|(ParticleSize)|80% (restart)|B8C4CE|SR|80
-Upscaler sharpening|(XSHARP)|game|98A3AA|SR|0
-Batch GPU barriers|(GPU)|ON|B0D98A|R|1
-Cheaper barriers A (Proton)|(R2a)|ON|B0D98A|R|1
-Cheaper barriers B (Proton)|(R2b)|ON|67B5E5|R|1
-Drop read->read barriers|(R1 gpu)|ON|67B5E5|R|1
+Preset (changes the look)||preset 1|B0D98A|SR|1
+World shading strength||Off (next launch)|98A3AA|SR|0
+Simpler clouds||level one|B8C4CE|SR|1
+Coarser fog||game|98A3AA|SR|0
+Coarser bounce light||level one|B8C4CE|SR|1
+Shorter sun shadow distance||level one|B8C4CE|SR|1
+Harder shadow edges||level one|B8C4CE|SR|1
+Simpler shapes sooner||game|98A3AA|SR|0
+Flatter far ground||game|98A3AA|SR|0
+Amount of particles||level one|B8C4CE|SR|1
+No contact shadows||game|98A3AA|SR|0
+Finer steps for the fog blocks||game|98A3AA|SR|0
+Reflections at half size||game|98A3AA|SR|0
+Shorter view distance||0.70|B8C4CE|SR|70
+Visibility (fainter)||60%|B8C4CE|SR|60
+Size (smaller)||80% (restart)|B8C4CE|SR|80
+Sharper picture with FSR||game|98A3AA|SR|0
+Send GPU waits in groups||ON|B0D98A|R|1
+Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
+Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
+Leave out GPU waits between reads||ON|67B5E5|R|1
 live vrs 0 7 0 0 0 0 calls 21
 == saved
 [ExtraPerf] ParticleAmount = 75
@@ -1639,7 +1609,6 @@ live vrs 0 7 0 0 0 0 calls 21
 [ExtraPerf] ParticleVisibility = 60
 [ExtraPerf] Preset = 0
 [ExtraPerf] RenderDistance = 0.70
-[ExtraPerf] SkipRenewFilter = 0
 [ExtraPerf] XAO = 0
 [ExtraPerf] XCLD = 1
 [ExtraPerf] XFOG = 0
@@ -1665,29 +1634,29 @@ live vrs 0 7 0 0 0 0 calls 21
 [Perf] VrsSkipSkinned = 0
 [Perf] VrsWideExclude = 0
 
-Preset|(XPRE)|custom|B8C4CE|SR|-1
+Preset (changes the look)||custom|B8C4CE|SR|-1
 == by hand
-Preset|(XPRE)|game (all off)|98A3AA|SR|0
-World shading strength|(VRS)|Off (next launch)|98A3AA|SR|0
-Cloud quality|(XCLD)|game|98A3AA|SR|0
-Volumetric fog detail|(XFOG)|game|98A3AA|SR|0
-Global illumination resolution|(XGI)|game|98A3AA|SR|0
-Shadow distance|(XSHD)|game|98A3AA|SR|0
-Shadow filtering|(XSHF)|game|98A3AA|SR|0
-Geometry detail|(XLOD)|game|98A3AA|SR|0
-Terrain detail|(XTER)|game|98A3AA|SR|0
-Amount (fewer particles, more fps)|(XPRT)|game|98A3AA|SR|0
-Ambient occlusion off|(XAO)|game|98A3AA|SR|0
-Volumetric fog grid scale|(XFOGS)|game|98A3AA|SR|0
-Reflections at half size|(XSSR)|game|98A3AA|SR|0
-Render distance|(RenderDistance)|0.70|B8C4CE|SR|70
-Visibility (fainter)|(ParticleVisibility)|60%|B8C4CE|SR|60
-Size (smaller)|(ParticleSize)|80% (restart)|B8C4CE|SR|80
-Upscaler sharpening|(XSHARP)|game|98A3AA|SR|0
-Batch GPU barriers|(GPU)|ON|B0D98A|R|1
-Cheaper barriers A (Proton)|(R2a)|ON|B0D98A|R|1
-Cheaper barriers B (Proton)|(R2b)|ON|67B5E5|R|1
-Drop read->read barriers|(R1 gpu)|ON|67B5E5|R|1
+Preset (changes the look)||game (all off)|98A3AA|SR|0
+World shading strength||Off (next launch)|98A3AA|SR|0
+Simpler clouds||game|98A3AA|SR|0
+Coarser fog||game|98A3AA|SR|0
+Coarser bounce light||game|98A3AA|SR|0
+Shorter sun shadow distance||game|98A3AA|SR|0
+Harder shadow edges||game|98A3AA|SR|0
+Simpler shapes sooner||game|98A3AA|SR|0
+Flatter far ground||game|98A3AA|SR|0
+Amount of particles||game|98A3AA|SR|0
+No contact shadows||game|98A3AA|SR|0
+Finer steps for the fog blocks||game|98A3AA|SR|0
+Reflections at half size||game|98A3AA|SR|0
+Shorter view distance||0.70|B8C4CE|SR|70
+Visibility (fainter)||60%|B8C4CE|SR|60
+Size (smaller)||80% (restart)|B8C4CE|SR|80
+Sharper picture with FSR||game|98A3AA|SR|0
+Send GPU waits in groups||ON|B0D98A|R|1
+Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
+Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
+Leave out GPU waits between reads||ON|67B5E5|R|1
 live vrs 0 7 0 0 0 0 calls 23
 == saved
 [ExtraPerf] ParticleAmount = 100
@@ -1695,7 +1664,6 @@ live vrs 0 7 0 0 0 0 calls 23
 [ExtraPerf] ParticleVisibility = 60
 [ExtraPerf] Preset = 0
 [ExtraPerf] RenderDistance = 0.70
-[ExtraPerf] SkipRenewFilter = 0
 [ExtraPerf] XAO = 0
 [ExtraPerf] XCLD = 0
 [ExtraPerf] XFOG = 0
@@ -1722,223 +1690,222 @@ live vrs 0 7 0 0 0 0 calls 23
 [Perf] VrsWideExclude = 0
 
 == remote
-0: Preset|(XPRE)|game (all off)|98A3AA|SR|0
-1: Preset|(XPRE)|preset 1|B0D98A|SR|1
-2: Preset|(XPRE)|preset 2|B0D98A|SR|2
-5: Preset|(XPRE)|preset 5|B0D98A|SR|5
-12: Preset|(XPRE)|preset 8|B0D98A|SR|8
-40: Preset|(XPRE)|preset 8|B0D98A|SR|8
-62: Preset|(XPRE)|preset 8|B0D98A|SR|8
-77: Preset|(XPRE)|preset 8|B0D98A|SR|8
-100: Preset|(XPRE)|preset 8|B0D98A|SR|8
--1: Preset|(XPRE)|game (all off)|98A3AA|SR|0
-0: World shading strength|(VRS)|Off (next launch)|98A3AA|SR|0
-1: World shading strength|(VRS)|2 Selective high (next launch)|B0D98A|SR|1
-2: World shading strength|(VRS)|2 Selective high (next launch)|B0D98A|SR|1
-5: World shading strength|(VRS)|2 Selective high (next launch)|B0D98A|SR|1
-12: World shading strength|(VRS)|2 Selective high (next launch)|B0D98A|SR|1
-40: World shading strength|(VRS)|2 Selective high (next launch)|B0D98A|SR|1
-62: World shading strength|(VRS)|2 Selective high (next launch)|B0D98A|SR|1
-77: World shading strength|(VRS)|2 Selective high (next launch)|B0D98A|SR|1
-100: World shading strength|(VRS)|2 Selective high (next launch)|B0D98A|SR|1
--1: World shading strength|(VRS)|2 Selective high (next launch)|B0D98A|SR|1
-0: Cloud quality|(XCLD)|game|98A3AA|SR|0
-1: Cloud quality|(XCLD)|level one|B8C4CE|SR|1
-2: Cloud quality|(XCLD)|level two|B8C4CE|SR|2
-5: Cloud quality|(XCLD)|level three|B8C4CE|SR|3
-12: Cloud quality|(XCLD)|level three|B8C4CE|SR|3
-40: Cloud quality|(XCLD)|level three|B8C4CE|SR|3
-62: Cloud quality|(XCLD)|level three|B8C4CE|SR|3
-77: Cloud quality|(XCLD)|level three|B8C4CE|SR|3
-100: Cloud quality|(XCLD)|level three|B8C4CE|SR|3
--1: Cloud quality|(XCLD)|game|98A3AA|SR|0
-0: Volumetric fog detail|(XFOG)|game|98A3AA|SR|0
-1: Volumetric fog detail|(XFOG)|level one|B8C4CE|SR|1
-2: Volumetric fog detail|(XFOG)|level two|B8C4CE|SR|2
-5: Volumetric fog detail|(XFOG)|level three|B8C4CE|SR|3
-12: Volumetric fog detail|(XFOG)|level three|B8C4CE|SR|3
-40: Volumetric fog detail|(XFOG)|level three|B8C4CE|SR|3
-62: Volumetric fog detail|(XFOG)|level three|B8C4CE|SR|3
-77: Volumetric fog detail|(XFOG)|level three|B8C4CE|SR|3
-100: Volumetric fog detail|(XFOG)|level three|B8C4CE|SR|3
--1: Volumetric fog detail|(XFOG)|game|98A3AA|SR|0
-0: Global illumination resolution|(XGI)|game|98A3AA|SR|0
-1: Global illumination resolution|(XGI)|level one|B8C4CE|SR|1
-2: Global illumination resolution|(XGI)|level two|B8C4CE|SR|2
-5: Global illumination resolution|(XGI)|level four|B8C4CE|SR|4
-12: Global illumination resolution|(XGI)|level four|B8C4CE|SR|4
-40: Global illumination resolution|(XGI)|level four|B8C4CE|SR|4
-62: Global illumination resolution|(XGI)|level four|B8C4CE|SR|4
-77: Global illumination resolution|(XGI)|level four|B8C4CE|SR|4
-100: Global illumination resolution|(XGI)|level four|B8C4CE|SR|4
--1: Global illumination resolution|(XGI)|game|98A3AA|SR|0
-0: Shadow distance|(XSHD)|game|98A3AA|SR|0
-1: Shadow distance|(XSHD)|level one|B8C4CE|SR|1
-2: Shadow distance|(XSHD)|level two|B8C4CE|SR|2
-5: Shadow distance|(XSHD)|level three|B8C4CE|SR|3
-12: Shadow distance|(XSHD)|level three|B8C4CE|SR|3
-40: Shadow distance|(XSHD)|level three|B8C4CE|SR|3
-62: Shadow distance|(XSHD)|level three|B8C4CE|SR|3
-77: Shadow distance|(XSHD)|level three|B8C4CE|SR|3
-100: Shadow distance|(XSHD)|level three|B8C4CE|SR|3
--1: Shadow distance|(XSHD)|game|98A3AA|SR|0
-0: Shadow filtering|(XSHF)|game|98A3AA|SR|0
-1: Shadow filtering|(XSHF)|level one|B8C4CE|SR|1
-2: Shadow filtering|(XSHF)|level two|B8C4CE|SR|2
-5: Shadow filtering|(XSHF)|level two|B8C4CE|SR|2
-12: Shadow filtering|(XSHF)|level two|B8C4CE|SR|2
-40: Shadow filtering|(XSHF)|level two|B8C4CE|SR|2
-62: Shadow filtering|(XSHF)|level two|B8C4CE|SR|2
-77: Shadow filtering|(XSHF)|level two|B8C4CE|SR|2
-100: Shadow filtering|(XSHF)|level two|B8C4CE|SR|2
--1: Shadow filtering|(XSHF)|game|98A3AA|SR|0
-0: Geometry detail|(XLOD)|game|98A3AA|SR|0
-1: Geometry detail|(XLOD)|level one|B8C4CE|SR|1
-2: Geometry detail|(XLOD)|level two|B8C4CE|SR|2
-5: Geometry detail|(XLOD)|level three|B8C4CE|SR|3
-12: Geometry detail|(XLOD)|level three|B8C4CE|SR|3
-40: Geometry detail|(XLOD)|level three|B8C4CE|SR|3
-62: Geometry detail|(XLOD)|level three|B8C4CE|SR|3
-77: Geometry detail|(XLOD)|level three|B8C4CE|SR|3
-100: Geometry detail|(XLOD)|level three|B8C4CE|SR|3
--1: Geometry detail|(XLOD)|game|98A3AA|SR|0
-0: Terrain detail|(XTER)|game|98A3AA|SR|0
-1: Terrain detail|(XTER)|level one|B8C4CE|SR|1
-2: Terrain detail|(XTER)|level two|B8C4CE|SR|2
-5: Terrain detail|(XTER)|level three|B8C4CE|SR|3
-12: Terrain detail|(XTER)|level three|B8C4CE|SR|3
-40: Terrain detail|(XTER)|level three|B8C4CE|SR|3
-62: Terrain detail|(XTER)|level three|B8C4CE|SR|3
-77: Terrain detail|(XTER)|level three|B8C4CE|SR|3
-100: Terrain detail|(XTER)|level three|B8C4CE|SR|3
--1: Terrain detail|(XTER)|game|98A3AA|SR|0
-0: Amount (fewer particles, more fps)|(XPRT)|game|98A3AA|SR|0
-1: Amount (fewer particles, more fps)|(XPRT)|level one|B8C4CE|SR|1
-2: Amount (fewer particles, more fps)|(XPRT)|level two|B8C4CE|SR|2
-5: Amount (fewer particles, more fps)|(XPRT)|level four|B8C4CE|SR|4
-12: Amount (fewer particles, more fps)|(XPRT)|level four|B8C4CE|SR|4
-40: Amount (fewer particles, more fps)|(XPRT)|level four|B8C4CE|SR|4
-62: Amount (fewer particles, more fps)|(XPRT)|level four|B8C4CE|SR|4
-77: Amount (fewer particles, more fps)|(XPRT)|level four|B8C4CE|SR|4
-100: Amount (fewer particles, more fps)|(XPRT)|level four|B8C4CE|SR|4
--1: Amount (fewer particles, more fps)|(XPRT)|game|98A3AA|SR|0
-0: Ambient occlusion off|(XAO)|game|98A3AA|SR|0
-1: Ambient occlusion off|(XAO)|level one|B8C4CE|SR|1
-2: Ambient occlusion off|(XAO)|level one|B8C4CE|SR|1
-5: Ambient occlusion off|(XAO)|level one|B8C4CE|SR|1
-12: Ambient occlusion off|(XAO)|level one|B8C4CE|SR|1
-40: Ambient occlusion off|(XAO)|level one|B8C4CE|SR|1
-62: Ambient occlusion off|(XAO)|level one|B8C4CE|SR|1
-77: Ambient occlusion off|(XAO)|level one|B8C4CE|SR|1
-100: Ambient occlusion off|(XAO)|level one|B8C4CE|SR|1
--1: Ambient occlusion off|(XAO)|game|98A3AA|SR|0
-0: Volumetric fog grid scale|(XFOGS)|game|98A3AA|SR|0
-1: Volumetric fog grid scale|(XFOGS)|level one|B8C4CE|SR|1
-2: Volumetric fog grid scale|(XFOGS)|level two|B8C4CE|SR|2
-5: Volumetric fog grid scale|(XFOGS)|level two|B8C4CE|SR|2
-12: Volumetric fog grid scale|(XFOGS)|level two|B8C4CE|SR|2
-40: Volumetric fog grid scale|(XFOGS)|level two|B8C4CE|SR|2
-62: Volumetric fog grid scale|(XFOGS)|level two|B8C4CE|SR|2
-77: Volumetric fog grid scale|(XFOGS)|level two|B8C4CE|SR|2
-100: Volumetric fog grid scale|(XFOGS)|level two|B8C4CE|SR|2
--1: Volumetric fog grid scale|(XFOGS)|game|98A3AA|SR|0
-0: Reflections at half size|(XSSR)|game|98A3AA|SR|0
-1: Reflections at half size|(XSSR)|level one|B8C4CE|SR|1
-2: Reflections at half size|(XSSR)|level two|B8C4CE|SR|2
-5: Reflections at half size|(XSSR)|level two|B8C4CE|SR|2
-12: Reflections at half size|(XSSR)|level two|B8C4CE|SR|2
-40: Reflections at half size|(XSSR)|level two|B8C4CE|SR|2
-62: Reflections at half size|(XSSR)|level two|B8C4CE|SR|2
-77: Reflections at half size|(XSSR)|level two|B8C4CE|SR|2
-100: Reflections at half size|(XSSR)|level two|B8C4CE|SR|2
--1: Reflections at half size|(XSSR)|game|98A3AA|SR|0
-0: Render distance|(RenderDistance)|0.50|B8C4CE|SR|50
-1: Render distance|(RenderDistance)|0.50|B8C4CE|SR|50
-2: Render distance|(RenderDistance)|0.50|B8C4CE|SR|50
-5: Render distance|(RenderDistance)|0.50|B8C4CE|SR|50
-12: Render distance|(RenderDistance)|0.50|B8C4CE|SR|50
-40: Render distance|(RenderDistance)|0.50|B8C4CE|SR|50
-62: Render distance|(RenderDistance)|0.60|B8C4CE|SR|60
-77: Render distance|(RenderDistance)|0.75|B8C4CE|SR|75
-100: Render distance|(RenderDistance)|1.00|98A3AA|SR|100
--1: Render distance|(RenderDistance)|0.50|B8C4CE|SR|50
-0: Visibility (fainter)|(ParticleVisibility)|5%|B8C4CE|SR|5
-1: Visibility (fainter)|(ParticleVisibility)|5%|B8C4CE|SR|5
-2: Visibility (fainter)|(ParticleVisibility)|5%|B8C4CE|SR|5
-5: Visibility (fainter)|(ParticleVisibility)|5%|B8C4CE|SR|5
-12: Visibility (fainter)|(ParticleVisibility)|15%|B8C4CE|SR|15
-40: Visibility (fainter)|(ParticleVisibility)|35%|B8C4CE|SR|35
-62: Visibility (fainter)|(ParticleVisibility)|60%|B8C4CE|SR|60
-77: Visibility (fainter)|(ParticleVisibility)|60%|B8C4CE|SR|60
-100: Visibility (fainter)|(ParticleVisibility)|100% (game)|98A3AA|SR|100
--1: Visibility (fainter)|(ParticleVisibility)|5%|B8C4CE|SR|5
-0: Size (smaller)|(ParticleSize)|25% (restart)|B8C4CE|SR|25
-1: Size (smaller)|(ParticleSize)|25% (restart)|B8C4CE|SR|25
-2: Size (smaller)|(ParticleSize)|25% (restart)|B8C4CE|SR|25
-5: Size (smaller)|(ParticleSize)|25% (restart)|B8C4CE|SR|25
-12: Size (smaller)|(ParticleSize)|25% (restart)|B8C4CE|SR|25
-40: Size (smaller)|(ParticleSize)|40% (restart)|B8C4CE|SR|40
-62: Size (smaller)|(ParticleSize)|60% (restart)|B8C4CE|SR|60
-77: Size (smaller)|(ParticleSize)|80% (restart)|B8C4CE|SR|80
-100: Size (smaller)|(ParticleSize)|100% (game)|98A3AA|SR|100
--1: Size (smaller)|(ParticleSize)|25% (restart)|B8C4CE|SR|25
-0: Upscaler sharpening|(XSHARP)|game|98A3AA|SR|0
-1: Upscaler sharpening|(XSHARP)|level one|B8C4CE|SR|1
-2: Upscaler sharpening|(XSHARP)|level two|B8C4CE|SR|2
-5: Upscaler sharpening|(XSHARP)|level four|B8C4CE|SR|5
-12: Upscaler sharpening|(XSHARP)|level four|B8C4CE|SR|5
-40: Upscaler sharpening|(XSHARP)|level four|B8C4CE|SR|5
-62: Upscaler sharpening|(XSHARP)|level four|B8C4CE|SR|5
-77: Upscaler sharpening|(XSHARP)|level four|B8C4CE|SR|5
-100: Upscaler sharpening|(XSHARP)|level four|B8C4CE|SR|5
--1: Upscaler sharpening|(XSHARP)|game|98A3AA|SR|0
-0: Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
-1: Batch GPU barriers|(GPU)|ON|B0D98A|R|1
-2: Batch GPU barriers|(GPU)|ON|B0D98A|R|1
-5: Batch GPU barriers|(GPU)|ON|B0D98A|R|1
-12: Batch GPU barriers|(GPU)|ON|B0D98A|R|1
-40: Batch GPU barriers|(GPU)|ON|B0D98A|R|1
-62: Batch GPU barriers|(GPU)|ON|B0D98A|R|1
-77: Batch GPU barriers|(GPU)|ON|B0D98A|R|1
-100: Batch GPU barriers|(GPU)|ON|B0D98A|R|1
--1: Batch GPU barriers|(GPU)|ON|B0D98A|R|1
-0: Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
-1: Cheaper barriers A (Proton)|(R2a)|ON|B0D98A|R|1
-2: Cheaper barriers A (Proton)|(R2a)|ON|B0D98A|R|1
-5: Cheaper barriers A (Proton)|(R2a)|ON|B0D98A|R|1
-12: Cheaper barriers A (Proton)|(R2a)|ON|B0D98A|R|1
-40: Cheaper barriers A (Proton)|(R2a)|ON|B0D98A|R|1
-62: Cheaper barriers A (Proton)|(R2a)|ON|B0D98A|R|1
-77: Cheaper barriers A (Proton)|(R2a)|ON|B0D98A|R|1
-100: Cheaper barriers A (Proton)|(R2a)|ON|B0D98A|R|1
--1: Cheaper barriers A (Proton)|(R2a)|ON|B0D98A|R|1
-0: Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
-1: Cheaper barriers B (Proton)|(R2b)|ON|67B5E5|R|1
-2: Cheaper barriers B (Proton)|(R2b)|ON|67B5E5|R|1
-5: Cheaper barriers B (Proton)|(R2b)|ON|67B5E5|R|1
-12: Cheaper barriers B (Proton)|(R2b)|ON|67B5E5|R|1
-40: Cheaper barriers B (Proton)|(R2b)|ON|67B5E5|R|1
-62: Cheaper barriers B (Proton)|(R2b)|ON|67B5E5|R|1
-77: Cheaper barriers B (Proton)|(R2b)|ON|67B5E5|R|1
-100: Cheaper barriers B (Proton)|(R2b)|ON|67B5E5|R|1
--1: Cheaper barriers B (Proton)|(R2b)|ON|67B5E5|R|1
-0: Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
-1: Drop read->read barriers|(R1 gpu)|ON|67B5E5|R|1
-2: Drop read->read barriers|(R1 gpu)|ON|67B5E5|R|1
-5: Drop read->read barriers|(R1 gpu)|ON|67B5E5|R|1
-12: Drop read->read barriers|(R1 gpu)|ON|67B5E5|R|1
-40: Drop read->read barriers|(R1 gpu)|ON|67B5E5|R|1
-62: Drop read->read barriers|(R1 gpu)|ON|67B5E5|R|1
-77: Drop read->read barriers|(R1 gpu)|ON|67B5E5|R|1
-100: Drop read->read barriers|(R1 gpu)|ON|67B5E5|R|1
--1: Drop read->read barriers|(R1 gpu)|ON|67B5E5|R|1
+0: Preset (changes the look)||game (all off)|98A3AA|SR|0
+1: Preset (changes the look)||preset 1|B0D98A|SR|1
+2: Preset (changes the look)||preset 2|B0D98A|SR|2
+5: Preset (changes the look)||preset 5|B0D98A|SR|5
+12: Preset (changes the look)||preset 8|B0D98A|SR|8
+40: Preset (changes the look)||preset 8|B0D98A|SR|8
+62: Preset (changes the look)||preset 8|B0D98A|SR|8
+77: Preset (changes the look)||preset 8|B0D98A|SR|8
+100: Preset (changes the look)||preset 8|B0D98A|SR|8
+-1: Preset (changes the look)||game (all off)|98A3AA|SR|0
+0: World shading strength||Off (next launch)|98A3AA|SR|0
+1: World shading strength||2 Selective high (next launch)|B0D98A|SR|1
+2: World shading strength||2 Selective high (next launch)|B0D98A|SR|1
+5: World shading strength||2 Selective high (next launch)|B0D98A|SR|1
+12: World shading strength||2 Selective high (next launch)|B0D98A|SR|1
+40: World shading strength||2 Selective high (next launch)|B0D98A|SR|1
+62: World shading strength||2 Selective high (next launch)|B0D98A|SR|1
+77: World shading strength||2 Selective high (next launch)|B0D98A|SR|1
+100: World shading strength||2 Selective high (next launch)|B0D98A|SR|1
+-1: World shading strength||2 Selective high (next launch)|B0D98A|SR|1
+0: Simpler clouds||game|98A3AA|SR|0
+1: Simpler clouds||level one|B8C4CE|SR|1
+2: Simpler clouds||level two|B8C4CE|SR|2
+5: Simpler clouds||level three|B8C4CE|SR|3
+12: Simpler clouds||level three|B8C4CE|SR|3
+40: Simpler clouds||level three|B8C4CE|SR|3
+62: Simpler clouds||level three|B8C4CE|SR|3
+77: Simpler clouds||level three|B8C4CE|SR|3
+100: Simpler clouds||level three|B8C4CE|SR|3
+-1: Simpler clouds||game|98A3AA|SR|0
+0: Coarser fog||game|98A3AA|SR|0
+1: Coarser fog||level one|B8C4CE|SR|1
+2: Coarser fog||level two|B8C4CE|SR|2
+5: Coarser fog||level three|B8C4CE|SR|3
+12: Coarser fog||level three|B8C4CE|SR|3
+40: Coarser fog||level three|B8C4CE|SR|3
+62: Coarser fog||level three|B8C4CE|SR|3
+77: Coarser fog||level three|B8C4CE|SR|3
+100: Coarser fog||level three|B8C4CE|SR|3
+-1: Coarser fog||game|98A3AA|SR|0
+0: Coarser bounce light||game|98A3AA|SR|0
+1: Coarser bounce light||level one|B8C4CE|SR|1
+2: Coarser bounce light||level two|B8C4CE|SR|2
+5: Coarser bounce light||level four|B8C4CE|SR|4
+12: Coarser bounce light||level four|B8C4CE|SR|4
+40: Coarser bounce light||level four|B8C4CE|SR|4
+62: Coarser bounce light||level four|B8C4CE|SR|4
+77: Coarser bounce light||level four|B8C4CE|SR|4
+100: Coarser bounce light||level four|B8C4CE|SR|4
+-1: Coarser bounce light||game|98A3AA|SR|0
+0: Shorter sun shadow distance||game|98A3AA|SR|0
+1: Shorter sun shadow distance||level one|B8C4CE|SR|1
+2: Shorter sun shadow distance||level two|B8C4CE|SR|2
+5: Shorter sun shadow distance||level three|B8C4CE|SR|3
+12: Shorter sun shadow distance||level three|B8C4CE|SR|3
+40: Shorter sun shadow distance||level three|B8C4CE|SR|3
+62: Shorter sun shadow distance||level three|B8C4CE|SR|3
+77: Shorter sun shadow distance||level three|B8C4CE|SR|3
+100: Shorter sun shadow distance||level three|B8C4CE|SR|3
+-1: Shorter sun shadow distance||game|98A3AA|SR|0
+0: Harder shadow edges||game|98A3AA|SR|0
+1: Harder shadow edges||level one|B8C4CE|SR|1
+2: Harder shadow edges||level two|B8C4CE|SR|2
+5: Harder shadow edges||level two|B8C4CE|SR|2
+12: Harder shadow edges||level two|B8C4CE|SR|2
+40: Harder shadow edges||level two|B8C4CE|SR|2
+62: Harder shadow edges||level two|B8C4CE|SR|2
+77: Harder shadow edges||level two|B8C4CE|SR|2
+100: Harder shadow edges||level two|B8C4CE|SR|2
+-1: Harder shadow edges||game|98A3AA|SR|0
+0: Simpler shapes sooner||game|98A3AA|SR|0
+1: Simpler shapes sooner||level one|B8C4CE|SR|1
+2: Simpler shapes sooner||level two|B8C4CE|SR|2
+5: Simpler shapes sooner||level three|B8C4CE|SR|3
+12: Simpler shapes sooner||level three|B8C4CE|SR|3
+40: Simpler shapes sooner||level three|B8C4CE|SR|3
+62: Simpler shapes sooner||level three|B8C4CE|SR|3
+77: Simpler shapes sooner||level three|B8C4CE|SR|3
+100: Simpler shapes sooner||level three|B8C4CE|SR|3
+-1: Simpler shapes sooner||game|98A3AA|SR|0
+0: Flatter far ground||game|98A3AA|SR|0
+1: Flatter far ground||level one|B8C4CE|SR|1
+2: Flatter far ground||level two|B8C4CE|SR|2
+5: Flatter far ground||level three|B8C4CE|SR|3
+12: Flatter far ground||level three|B8C4CE|SR|3
+40: Flatter far ground||level three|B8C4CE|SR|3
+62: Flatter far ground||level three|B8C4CE|SR|3
+77: Flatter far ground||level three|B8C4CE|SR|3
+100: Flatter far ground||level three|B8C4CE|SR|3
+-1: Flatter far ground||game|98A3AA|SR|0
+0: Amount of particles||game|98A3AA|SR|0
+1: Amount of particles||level one|B8C4CE|SR|1
+2: Amount of particles||level two|B8C4CE|SR|2
+5: Amount of particles||level four|B8C4CE|SR|4
+12: Amount of particles||level four|B8C4CE|SR|4
+40: Amount of particles||level four|B8C4CE|SR|4
+62: Amount of particles||level four|B8C4CE|SR|4
+77: Amount of particles||level four|B8C4CE|SR|4
+100: Amount of particles||level four|B8C4CE|SR|4
+-1: Amount of particles||game|98A3AA|SR|0
+0: No contact shadows||game|98A3AA|SR|0
+1: No contact shadows||level one|B8C4CE|SR|1
+2: No contact shadows||level one|B8C4CE|SR|1
+5: No contact shadows||level one|B8C4CE|SR|1
+12: No contact shadows||level one|B8C4CE|SR|1
+40: No contact shadows||level one|B8C4CE|SR|1
+62: No contact shadows||level one|B8C4CE|SR|1
+77: No contact shadows||level one|B8C4CE|SR|1
+100: No contact shadows||level one|B8C4CE|SR|1
+-1: No contact shadows||game|98A3AA|SR|0
+0: Finer steps for the fog blocks||game|98A3AA|SR|0
+1: Finer steps for the fog blocks||level one|B8C4CE|SR|1
+2: Finer steps for the fog blocks||level two|B8C4CE|SR|2
+5: Finer steps for the fog blocks||level two|B8C4CE|SR|2
+12: Finer steps for the fog blocks||level two|B8C4CE|SR|2
+40: Finer steps for the fog blocks||level two|B8C4CE|SR|2
+62: Finer steps for the fog blocks||level two|B8C4CE|SR|2
+77: Finer steps for the fog blocks||level two|B8C4CE|SR|2
+100: Finer steps for the fog blocks||level two|B8C4CE|SR|2
+-1: Finer steps for the fog blocks||game|98A3AA|SR|0
+0: Reflections at half size||game|98A3AA|SR|0
+1: Reflections at half size||level one|B8C4CE|SR|1
+2: Reflections at half size||level two|B8C4CE|SR|2
+5: Reflections at half size||level two|B8C4CE|SR|2
+12: Reflections at half size||level two|B8C4CE|SR|2
+40: Reflections at half size||level two|B8C4CE|SR|2
+62: Reflections at half size||level two|B8C4CE|SR|2
+77: Reflections at half size||level two|B8C4CE|SR|2
+100: Reflections at half size||level two|B8C4CE|SR|2
+-1: Reflections at half size||game|98A3AA|SR|0
+0: Shorter view distance||0.50|B8C4CE|SR|50
+1: Shorter view distance||0.50|B8C4CE|SR|50
+2: Shorter view distance||0.50|B8C4CE|SR|50
+5: Shorter view distance||0.50|B8C4CE|SR|50
+12: Shorter view distance||0.50|B8C4CE|SR|50
+40: Shorter view distance||0.50|B8C4CE|SR|50
+62: Shorter view distance||0.60|B8C4CE|SR|60
+77: Shorter view distance||0.75|B8C4CE|SR|75
+100: Shorter view distance||1.00|98A3AA|SR|100
+-1: Shorter view distance||0.50|B8C4CE|SR|50
+0: Visibility (fainter)||5%|B8C4CE|SR|5
+1: Visibility (fainter)||5%|B8C4CE|SR|5
+2: Visibility (fainter)||5%|B8C4CE|SR|5
+5: Visibility (fainter)||5%|B8C4CE|SR|5
+12: Visibility (fainter)||15%|B8C4CE|SR|15
+40: Visibility (fainter)||35%|B8C4CE|SR|35
+62: Visibility (fainter)||60%|B8C4CE|SR|60
+77: Visibility (fainter)||60%|B8C4CE|SR|60
+100: Visibility (fainter)||100% (game)|98A3AA|SR|100
+-1: Visibility (fainter)||5%|B8C4CE|SR|5
+0: Size (smaller)||25% (restart)|B8C4CE|SR|25
+1: Size (smaller)||25% (restart)|B8C4CE|SR|25
+2: Size (smaller)||25% (restart)|B8C4CE|SR|25
+5: Size (smaller)||25% (restart)|B8C4CE|SR|25
+12: Size (smaller)||25% (restart)|B8C4CE|SR|25
+40: Size (smaller)||40% (restart)|B8C4CE|SR|40
+62: Size (smaller)||60% (restart)|B8C4CE|SR|60
+77: Size (smaller)||80% (restart)|B8C4CE|SR|80
+100: Size (smaller)||100% (game)|98A3AA|SR|100
+-1: Size (smaller)||25% (restart)|B8C4CE|SR|25
+0: Sharper picture with FSR||game|98A3AA|SR|0
+1: Sharper picture with FSR||level one|B8C4CE|SR|1
+2: Sharper picture with FSR||level two|B8C4CE|SR|2
+5: Sharper picture with FSR||level four|B8C4CE|SR|5
+12: Sharper picture with FSR||level four|B8C4CE|SR|5
+40: Sharper picture with FSR||level four|B8C4CE|SR|5
+62: Sharper picture with FSR||level four|B8C4CE|SR|5
+77: Sharper picture with FSR||level four|B8C4CE|SR|5
+100: Sharper picture with FSR||level four|B8C4CE|SR|5
+-1: Sharper picture with FSR||game|98A3AA|SR|0
+0: Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
+1: Send GPU waits in groups||ON|B0D98A|R|1
+2: Send GPU waits in groups||ON|B0D98A|R|1
+5: Send GPU waits in groups||ON|B0D98A|R|1
+12: Send GPU waits in groups||ON|B0D98A|R|1
+40: Send GPU waits in groups||ON|B0D98A|R|1
+62: Send GPU waits in groups||ON|B0D98A|R|1
+77: Send GPU waits in groups||ON|B0D98A|R|1
+100: Send GPU waits in groups||ON|B0D98A|R|1
+-1: Send GPU waits in groups||ON|B0D98A|R|1
+0: Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
+1: Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
+2: Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
+5: Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
+12: Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
+40: Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
+62: Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
+77: Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
+100: Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
+-1: Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
+0: Lighter GPU waits, B (Linux/Proton)||off|98A3AA|R|0
+1: Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
+2: Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
+5: Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
+12: Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
+40: Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
+62: Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
+77: Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
+100: Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
+-1: Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
+0: Leave out GPU waits between reads||off|98A3AA|R|0
+1: Leave out GPU waits between reads||ON|67B5E5|R|1
+2: Leave out GPU waits between reads||ON|67B5E5|R|1
+5: Leave out GPU waits between reads||ON|67B5E5|R|1
+12: Leave out GPU waits between reads||ON|67B5E5|R|1
+40: Leave out GPU waits between reads||ON|67B5E5|R|1
+62: Leave out GPU waits between reads||ON|67B5E5|R|1
+77: Leave out GPU waits between reads||ON|67B5E5|R|1
+100: Leave out GPU waits between reads||ON|67B5E5|R|1
+-1: Leave out GPU waits between reads||ON|67B5E5|R|1
 == saved
 [ExtraPerf] ParticleAmount = 100
 [ExtraPerf] ParticleSize = 25
 [ExtraPerf] ParticleVisibility = 5
 [ExtraPerf] Preset = 0
 [ExtraPerf] RenderDistance = 0.50
-[ExtraPerf] SkipRenewFilter = 0
 [ExtraPerf] XAO = 0
 [ExtraPerf] XCLD = 0
 [ExtraPerf] XFOG = 0
@@ -1965,27 +1932,27 @@ live vrs 0 7 0 0 0 0 calls 23
 [Perf] VrsWideExclude = 0
 
 == reset
-Preset|(XPRE)|game (all off)|98A3AA|SR|0
-World shading strength|(VRS)|2 Selective high (next launch)|B0D98A|SR|1
-Cloud quality|(XCLD)|game|98A3AA|SR|0
-Volumetric fog detail|(XFOG)|game|98A3AA|SR|0
-Global illumination resolution|(XGI)|game|98A3AA|SR|0
-Shadow distance|(XSHD)|game|98A3AA|SR|0
-Shadow filtering|(XSHF)|game|98A3AA|SR|0
-Geometry detail|(XLOD)|game|98A3AA|SR|0
-Terrain detail|(XTER)|game|98A3AA|SR|0
-Amount (fewer particles, more fps)|(XPRT)|game|98A3AA|SR|0
-Ambient occlusion off|(XAO)|game|98A3AA|SR|0
-Volumetric fog grid scale|(XFOGS)|game|98A3AA|SR|0
-Reflections at half size|(XSSR)|game|98A3AA|SR|0
-Render distance|(RenderDistance)|1.00|98A3AA|SR|100
-Visibility (fainter)|(ParticleVisibility)|100% (game)|98A3AA|SR|100
-Size (smaller)|(ParticleSize)|100% (game)|98A3AA|SR|100
-Upscaler sharpening|(XSHARP)|game|98A3AA|SR|0
-Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
-Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
-Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
-Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
+Preset (changes the look)||game (all off)|98A3AA|SR|0
+World shading strength||2 Selective high (next launch)|B0D98A|SR|1
+Simpler clouds||game|98A3AA|SR|0
+Coarser fog||game|98A3AA|SR|0
+Coarser bounce light||game|98A3AA|SR|0
+Shorter sun shadow distance||game|98A3AA|SR|0
+Harder shadow edges||game|98A3AA|SR|0
+Simpler shapes sooner||game|98A3AA|SR|0
+Flatter far ground||game|98A3AA|SR|0
+Amount of particles||game|98A3AA|SR|0
+No contact shadows||game|98A3AA|SR|0
+Finer steps for the fog blocks||game|98A3AA|SR|0
+Reflections at half size||game|98A3AA|SR|0
+Shorter view distance||1.00|98A3AA|SR|100
+Visibility (fainter)||100% (game)|98A3AA|SR|100
+Size (smaller)||100% (game)|98A3AA|SR|100
+Sharper picture with FSR||game|98A3AA|SR|0
+Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
+Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
+Lighter GPU waits, B (Linux/Proton)||off|98A3AA|R|0
+Leave out GPU waits between reads||off|98A3AA|R|0
 live vrs 3 7 0 0 0 0 calls 25
 == saved
 [ExtraPerf] ParticleAmount = 100
@@ -1993,7 +1960,6 @@ live vrs 3 7 0 0 0 0 calls 25
 [ExtraPerf] ParticleVisibility = 100
 [ExtraPerf] Preset = 0
 [ExtraPerf] RenderDistance = 1.00
-[ExtraPerf] SkipRenewFilter = 0
 [ExtraPerf] XAO = 0
 [ExtraPerf] XCLD = 0
 [ExtraPerf] XFOG = 0
@@ -2019,576 +1985,553 @@ live vrs 3 7 0 0 0 0 calls 25
 [Perf] VrsSkipSkinned = 0
 [Perf] VrsWideExclude = 0
 
-World shading strength|(VRS)|1 Selective medium (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|2 Selective high (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|3 2x2, moving sharp (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|4 2x2 (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|5 (=3, no 4x4 here) (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|6 (=4, no 4x4 here) (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|6 (=4, no 4x4 here) (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|5 4x4, moving sharp (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|6 4x4 (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|6 4x4 (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|6 4x4 (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|6 4x4 (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|6 4x4 (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|6 4x4 (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|Off (next launch)|98A3AA|SR|0
-World shading strength|(VRS)|1 Selective medium (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|2 Selective high (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|3 2x2, moving sharp (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|4 2x2 (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|5 (=3, no 4x4 here) (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|6 (=4, no 4x4 here) (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|5 4x4, moving sharp (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|6 4x4 (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|6 4x4 (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|6 4x4 (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|6 4x4 (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|6 4x4 (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|6 4x4 (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|Off (next launch)|98A3AA|SR|0
-World shading strength|(VRS)|1 Selective medium (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|2 Selective high (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|3 2x2, moving sharp (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|4 2x2 (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|5 (=3, no 4x4 here) (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|6 (=4, no 4x4 here) (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|5 4x4, moving sharp (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|6 4x4 (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|6 4x4 (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|6 4x4 (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|6 4x4 (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|6 4x4 (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|6 4x4 (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|Off (live)|98A3AA|SR|0
-World shading strength|(VRS)|1 Selective medium (live)|B0D98A|SR|1
-World shading strength|(VRS)|2 Selective high (live)|B0D98A|SR|1
-World shading strength|(VRS)|3 2x2, moving sharp (live)|B0D98A|SR|1
-World shading strength|(VRS)|4 2x2 (live)|B0D98A|SR|1
-World shading strength|(VRS)|5 (=3, no 4x4 here) (live)|B0D98A|SR|1
-World shading strength|(VRS)|6 (=4, no 4x4 here) (live)|B0D98A|SR|1
-World shading strength|(VRS)|5 4x4, moving sharp (live)|B0D98A|SR|1
-World shading strength|(VRS)|6 4x4 (live)|B0D98A|SR|1
-World shading strength|(VRS)|6 4x4 (live)|B0D98A|SR|1
-World shading strength|(VRS)|6 4x4 (live)|B0D98A|SR|1
-World shading strength|(VRS)|6 4x4 (live)|B0D98A|SR|1
-World shading strength|(VRS)|6 4x4 (live)|B0D98A|SR|1
-World shading strength|(VRS)|6 4x4 (live)|B0D98A|SR|1
-World shading strength|(VRS)|Off (next launch)|98A3AA|SR|0
-World shading strength|(VRS)|1 Selective medium (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|2 Selective high (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|3 2x2, moving sharp (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|4 2x2 (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|5 (=3, no 4x4 here) (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|6 (=4, no 4x4 here) (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|5 4x4, moving sharp (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|6 4x4 (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|6 4x4 (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|6 4x4 (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|6 4x4 (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|6 4x4 (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|6 4x4 (next launch)|B0D98A|SR|1
-World shading strength|(VRS)|Off (live)|98A3AA|SR|0
-World shading strength|(VRS)|1 Selective medium (live)|B0D98A|SR|1
-World shading strength|(VRS)|2 Selective high (live)|B0D98A|SR|1
-World shading strength|(VRS)|3 2x2, moving sharp (live)|B0D98A|SR|1
-World shading strength|(VRS)|4 2x2 (live)|B0D98A|SR|1
-World shading strength|(VRS)|5 (=3, no 4x4 here) (live)|B0D98A|SR|1
-World shading strength|(VRS)|6 (=4, no 4x4 here) (live)|B0D98A|SR|1
-World shading strength|(VRS)|5 4x4, moving sharp (live)|B0D98A|SR|1
-World shading strength|(VRS)|6 4x4 (live)|B0D98A|SR|1
-World shading strength|(VRS)|6 4x4 (live)|B0D98A|SR|1
-World shading strength|(VRS)|6 4x4 (live)|B0D98A|SR|1
-World shading strength|(VRS)|6 4x4 (live)|B0D98A|SR|1
-World shading strength|(VRS)|6 4x4 (live)|B0D98A|SR|1
-World shading strength|(VRS)|6 4x4 (live)|B0D98A|SR|1
-Preset|(XPRE)|Restart needed: game (all off)|67B5E5|SR|0
-Size (smaller)|(ParticleSize)|80%|B8C4CE|SR|80
-Size (smaller)|(ParticleSize)|80% (restart)|B8C4CE|SR|80
+World shading strength||1 Selective medium (next launch)|B0D98A|SR|1
+World shading strength||2 Selective high (next launch)|B0D98A|SR|1
+World shading strength||3 2x2, moving sharp (next launch)|B0D98A|SR|1
+World shading strength||4 2x2 (next launch)|B0D98A|SR|1
+World shading strength||5 (=3, no 4x4 here) (next launch)|B0D98A|SR|1
+World shading strength||6 (=4, no 4x4 here) (next launch)|B0D98A|SR|1
+World shading strength||6 (=4, no 4x4 here) (next launch)|B0D98A|SR|1
+World shading strength||5 4x4, moving sharp (next launch)|B0D98A|SR|1
+World shading strength||6 4x4 (next launch)|B0D98A|SR|1
+World shading strength||6 4x4 (next launch)|B0D98A|SR|1
+World shading strength||6 4x4 (next launch)|B0D98A|SR|1
+World shading strength||6 4x4 (next launch)|B0D98A|SR|1
+World shading strength||6 4x4 (next launch)|B0D98A|SR|1
+World shading strength||6 4x4 (next launch)|B0D98A|SR|1
+World shading strength||Off (next launch)|98A3AA|SR|0
+World shading strength||1 Selective medium (next launch)|B0D98A|SR|1
+World shading strength||2 Selective high (next launch)|B0D98A|SR|1
+World shading strength||3 2x2, moving sharp (next launch)|B0D98A|SR|1
+World shading strength||4 2x2 (next launch)|B0D98A|SR|1
+World shading strength||5 (=3, no 4x4 here) (next launch)|B0D98A|SR|1
+World shading strength||6 (=4, no 4x4 here) (next launch)|B0D98A|SR|1
+World shading strength||5 4x4, moving sharp (next launch)|B0D98A|SR|1
+World shading strength||6 4x4 (next launch)|B0D98A|SR|1
+World shading strength||6 4x4 (next launch)|B0D98A|SR|1
+World shading strength||6 4x4 (next launch)|B0D98A|SR|1
+World shading strength||6 4x4 (next launch)|B0D98A|SR|1
+World shading strength||6 4x4 (next launch)|B0D98A|SR|1
+World shading strength||6 4x4 (next launch)|B0D98A|SR|1
+World shading strength||Off (next launch)|98A3AA|SR|0
+World shading strength||1 Selective medium (next launch)|B0D98A|SR|1
+World shading strength||2 Selective high (next launch)|B0D98A|SR|1
+World shading strength||3 2x2, moving sharp (next launch)|B0D98A|SR|1
+World shading strength||4 2x2 (next launch)|B0D98A|SR|1
+World shading strength||5 (=3, no 4x4 here) (next launch)|B0D98A|SR|1
+World shading strength||6 (=4, no 4x4 here) (next launch)|B0D98A|SR|1
+World shading strength||5 4x4, moving sharp (next launch)|B0D98A|SR|1
+World shading strength||6 4x4 (next launch)|B0D98A|SR|1
+World shading strength||6 4x4 (next launch)|B0D98A|SR|1
+World shading strength||6 4x4 (next launch)|B0D98A|SR|1
+World shading strength||6 4x4 (next launch)|B0D98A|SR|1
+World shading strength||6 4x4 (next launch)|B0D98A|SR|1
+World shading strength||6 4x4 (next launch)|B0D98A|SR|1
+World shading strength||Off (live)|98A3AA|SR|0
+World shading strength||1 Selective medium (live)|B0D98A|SR|1
+World shading strength||2 Selective high (live)|B0D98A|SR|1
+World shading strength||3 2x2, moving sharp (live)|B0D98A|SR|1
+World shading strength||4 2x2 (live)|B0D98A|SR|1
+World shading strength||5 (=3, no 4x4 here) (live)|B0D98A|SR|1
+World shading strength||6 (=4, no 4x4 here) (live)|B0D98A|SR|1
+World shading strength||5 4x4, moving sharp (live)|B0D98A|SR|1
+World shading strength||6 4x4 (live)|B0D98A|SR|1
+World shading strength||6 4x4 (live)|B0D98A|SR|1
+World shading strength||6 4x4 (live)|B0D98A|SR|1
+World shading strength||6 4x4 (live)|B0D98A|SR|1
+World shading strength||6 4x4 (live)|B0D98A|SR|1
+World shading strength||6 4x4 (live)|B0D98A|SR|1
+World shading strength||Off (next launch)|98A3AA|SR|0
+World shading strength||1 Selective medium (next launch)|B0D98A|SR|1
+World shading strength||2 Selective high (next launch)|B0D98A|SR|1
+World shading strength||3 2x2, moving sharp (next launch)|B0D98A|SR|1
+World shading strength||4 2x2 (next launch)|B0D98A|SR|1
+World shading strength||5 (=3, no 4x4 here) (next launch)|B0D98A|SR|1
+World shading strength||6 (=4, no 4x4 here) (next launch)|B0D98A|SR|1
+World shading strength||5 4x4, moving sharp (next launch)|B0D98A|SR|1
+World shading strength||6 4x4 (next launch)|B0D98A|SR|1
+World shading strength||6 4x4 (next launch)|B0D98A|SR|1
+World shading strength||6 4x4 (next launch)|B0D98A|SR|1
+World shading strength||6 4x4 (next launch)|B0D98A|SR|1
+World shading strength||6 4x4 (next launch)|B0D98A|SR|1
+World shading strength||6 4x4 (next launch)|B0D98A|SR|1
+World shading strength||Off (live)|98A3AA|SR|0
+World shading strength||1 Selective medium (live)|B0D98A|SR|1
+World shading strength||2 Selective high (live)|B0D98A|SR|1
+World shading strength||3 2x2, moving sharp (live)|B0D98A|SR|1
+World shading strength||4 2x2 (live)|B0D98A|SR|1
+World shading strength||5 (=3, no 4x4 here) (live)|B0D98A|SR|1
+World shading strength||6 (=4, no 4x4 here) (live)|B0D98A|SR|1
+World shading strength||5 4x4, moving sharp (live)|B0D98A|SR|1
+World shading strength||6 4x4 (live)|B0D98A|SR|1
+World shading strength||6 4x4 (live)|B0D98A|SR|1
+World shading strength||6 4x4 (live)|B0D98A|SR|1
+World shading strength||6 4x4 (live)|B0D98A|SR|1
+World shading strength||6 4x4 (live)|B0D98A|SR|1
+World shading strength||6 4x4 (live)|B0D98A|SR|1
+Preset (changes the look)||Restart needed: game (all off)|67B5E5|SR|0
+Size (smaller)||80%|B8C4CE|SR|80
+Size (smaller)||80% (restart)|B8C4CE|SR|80
 == Mod Forge
 == Preset=7
-Preset|(XPRE)|preset 7|B0D98A|SR|7
-World shading strength|(VRS)|4 2x2 (live)|B0D98A|SR|1
-Cloud quality|(XCLD)|level one|B8C4CE|SR|1
-Volumetric fog detail|(XFOG)|level one|B8C4CE|SR|1
-Global illumination resolution|(XGI)|level two|B8C4CE|SR|2
-Shadow distance|(XSHD)|level one|B8C4CE|SR|1
-Shadow filtering|(XSHF)|level one|B8C4CE|SR|1
-Geometry detail|(XLOD)|game|98A3AA|SR|0
-Terrain detail|(XTER)|level one|B8C4CE|SR|1
-Amount (fewer particles, more fps)|(XPRT)|level one|B8C4CE|SR|1
-Ambient occlusion off|(XAO)|level one|B8C4CE|SR|1
-Volumetric fog grid scale|(XFOGS)|game|98A3AA|SR|0
-Reflections at half size|(XSSR)|level one|B8C4CE|SR|1
-Render distance|(RenderDistance)|1.00|98A3AA|SR|100
-Visibility (fainter)|(ParticleVisibility)|100% (game)|98A3AA|SR|100
-Size (smaller)|(ParticleSize)|100% (game)|98A3AA|SR|100
-Upscaler sharpening|(XSHARP)|game|98A3AA|SR|0
-Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
-Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
-Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
-Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
+Preset (changes the look)||preset 7|B0D98A|SR|7
+World shading strength||4 2x2 (live)|B0D98A|SR|1
+Simpler clouds||level one|B8C4CE|SR|1
+Coarser fog||level one|B8C4CE|SR|1
+Coarser bounce light||level two|B8C4CE|SR|2
+Shorter sun shadow distance||level one|B8C4CE|SR|1
+Harder shadow edges||level one|B8C4CE|SR|1
+Simpler shapes sooner||game|98A3AA|SR|0
+Flatter far ground||level one|B8C4CE|SR|1
+Amount of particles||level one|B8C4CE|SR|1
+No contact shadows||level one|B8C4CE|SR|1
+Finer steps for the fog blocks||game|98A3AA|SR|0
+Reflections at half size||level one|B8C4CE|SR|1
+Shorter view distance||1.00|98A3AA|SR|100
+Visibility (fainter)||100% (game)|98A3AA|SR|100
+Size (smaller)||100% (game)|98A3AA|SR|100
+Sharper picture with FSR||game|98A3AA|SR|0
+Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
+Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
+Lighter GPU waits, B (Linux/Proton)||off|98A3AA|R|0
+Leave out GPU waits between reads||off|98A3AA|R|0
 live vrs 1 7 0 1 1 70 calls 0
 == Preset=0
-Preset|(XPRE)|game (all off)|98A3AA|SR|0
-World shading strength|(VRS)|Off (live)|98A3AA|SR|0
-Cloud quality|(XCLD)|game|98A3AA|SR|0
-Volumetric fog detail|(XFOG)|game|98A3AA|SR|0
-Global illumination resolution|(XGI)|game|98A3AA|SR|0
-Shadow distance|(XSHD)|game|98A3AA|SR|0
-Shadow filtering|(XSHF)|game|98A3AA|SR|0
-Geometry detail|(XLOD)|game|98A3AA|SR|0
-Terrain detail|(XTER)|game|98A3AA|SR|0
-Amount (fewer particles, more fps)|(XPRT)|game|98A3AA|SR|0
-Ambient occlusion off|(XAO)|game|98A3AA|SR|0
-Volumetric fog grid scale|(XFOGS)|game|98A3AA|SR|0
-Reflections at half size|(XSSR)|game|98A3AA|SR|0
-Render distance|(RenderDistance)|1.00|98A3AA|SR|100
-Visibility (fainter)|(ParticleVisibility)|100% (game)|98A3AA|SR|100
-Size (smaller)|(ParticleSize)|100% (game)|98A3AA|SR|100
-Upscaler sharpening|(XSHARP)|game|98A3AA|SR|0
-Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
-Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
-Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
-Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
+Preset (changes the look)||game (all off)|98A3AA|SR|0
+World shading strength||Off (live)|98A3AA|SR|0
+Simpler clouds||game|98A3AA|SR|0
+Coarser fog||game|98A3AA|SR|0
+Coarser bounce light||game|98A3AA|SR|0
+Shorter sun shadow distance||game|98A3AA|SR|0
+Harder shadow edges||game|98A3AA|SR|0
+Simpler shapes sooner||game|98A3AA|SR|0
+Flatter far ground||game|98A3AA|SR|0
+Amount of particles||game|98A3AA|SR|0
+No contact shadows||game|98A3AA|SR|0
+Finer steps for the fog blocks||game|98A3AA|SR|0
+Reflections at half size||game|98A3AA|SR|0
+Shorter view distance||1.00|98A3AA|SR|100
+Visibility (fainter)||100% (game)|98A3AA|SR|100
+Size (smaller)||100% (game)|98A3AA|SR|100
+Sharper picture with FSR||game|98A3AA|SR|0
+Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
+Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
+Lighter GPU waits, B (Linux/Proton)||off|98A3AA|R|0
+Leave out GPU waits between reads||off|98A3AA|R|0
 live vrs 0 7 0 1 1 0 calls 0
 == XGI=4
-Preset|(XPRE)|custom|B8C4CE|SR|-1
-World shading strength|(VRS)|Off (live)|98A3AA|SR|0
-Cloud quality|(XCLD)|game|98A3AA|SR|0
-Volumetric fog detail|(XFOG)|game|98A3AA|SR|0
-Global illumination resolution|(XGI)|level four|B8C4CE|SR|4
-Shadow distance|(XSHD)|game|98A3AA|SR|0
-Shadow filtering|(XSHF)|game|98A3AA|SR|0
-Geometry detail|(XLOD)|game|98A3AA|SR|0
-Terrain detail|(XTER)|game|98A3AA|SR|0
-Amount (fewer particles, more fps)|(XPRT)|game|98A3AA|SR|0
-Ambient occlusion off|(XAO)|game|98A3AA|SR|0
-Volumetric fog grid scale|(XFOGS)|game|98A3AA|SR|0
-Reflections at half size|(XSSR)|game|98A3AA|SR|0
-Render distance|(RenderDistance)|1.00|98A3AA|SR|100
-Visibility (fainter)|(ParticleVisibility)|100% (game)|98A3AA|SR|100
-Size (smaller)|(ParticleSize)|100% (game)|98A3AA|SR|100
-Upscaler sharpening|(XSHARP)|game|98A3AA|SR|0
-Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
-Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
-Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
-Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
+Preset (changes the look)||custom|B8C4CE|SR|-1
+World shading strength||Off (live)|98A3AA|SR|0
+Simpler clouds||game|98A3AA|SR|0
+Coarser fog||game|98A3AA|SR|0
+Coarser bounce light||level four|B8C4CE|SR|4
+Shorter sun shadow distance||game|98A3AA|SR|0
+Harder shadow edges||game|98A3AA|SR|0
+Simpler shapes sooner||game|98A3AA|SR|0
+Flatter far ground||game|98A3AA|SR|0
+Amount of particles||game|98A3AA|SR|0
+No contact shadows||game|98A3AA|SR|0
+Finer steps for the fog blocks||game|98A3AA|SR|0
+Reflections at half size||game|98A3AA|SR|0
+Shorter view distance||1.00|98A3AA|SR|100
+Visibility (fainter)||100% (game)|98A3AA|SR|100
+Size (smaller)||100% (game)|98A3AA|SR|100
+Sharper picture with FSR||game|98A3AA|SR|0
+Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
+Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
+Lighter GPU waits, B (Linux/Proton)||off|98A3AA|R|0
+Leave out GPU waits between reads||off|98A3AA|R|0
 live vrs 0 7 0 1 1 0 calls 0
 == XPRT=9
-Preset|(XPRE)|custom|B8C4CE|SR|-1
-World shading strength|(VRS)|Off (live)|98A3AA|SR|0
-Cloud quality|(XCLD)|game|98A3AA|SR|0
-Volumetric fog detail|(XFOG)|game|98A3AA|SR|0
-Global illumination resolution|(XGI)|level four|B8C4CE|SR|4
-Shadow distance|(XSHD)|game|98A3AA|SR|0
-Shadow filtering|(XSHF)|game|98A3AA|SR|0
-Geometry detail|(XLOD)|game|98A3AA|SR|0
-Terrain detail|(XTER)|game|98A3AA|SR|0
-Amount (fewer particles, more fps)|(XPRT)|level four|B8C4CE|SR|4
-Ambient occlusion off|(XAO)|game|98A3AA|SR|0
-Volumetric fog grid scale|(XFOGS)|game|98A3AA|SR|0
-Reflections at half size|(XSSR)|game|98A3AA|SR|0
-Render distance|(RenderDistance)|1.00|98A3AA|SR|100
-Visibility (fainter)|(ParticleVisibility)|100% (game)|98A3AA|SR|100
-Size (smaller)|(ParticleSize)|100% (game)|98A3AA|SR|100
-Upscaler sharpening|(XSHARP)|game|98A3AA|SR|0
-Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
-Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
-Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
-Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
+Preset (changes the look)||custom|B8C4CE|SR|-1
+World shading strength||Off (live)|98A3AA|SR|0
+Simpler clouds||game|98A3AA|SR|0
+Coarser fog||game|98A3AA|SR|0
+Coarser bounce light||level four|B8C4CE|SR|4
+Shorter sun shadow distance||game|98A3AA|SR|0
+Harder shadow edges||game|98A3AA|SR|0
+Simpler shapes sooner||game|98A3AA|SR|0
+Flatter far ground||game|98A3AA|SR|0
+Amount of particles||level four|B8C4CE|SR|4
+No contact shadows||game|98A3AA|SR|0
+Finer steps for the fog blocks||game|98A3AA|SR|0
+Reflections at half size||game|98A3AA|SR|0
+Shorter view distance||1.00|98A3AA|SR|100
+Visibility (fainter)||100% (game)|98A3AA|SR|100
+Size (smaller)||100% (game)|98A3AA|SR|100
+Sharper picture with FSR||game|98A3AA|SR|0
+Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
+Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
+Lighter GPU waits, B (Linux/Proton)||off|98A3AA|R|0
+Leave out GPU waits between reads||off|98A3AA|R|0
 live vrs 0 7 0 1 1 0 calls 0
 == RenderDistance=0.72
-Preset|(XPRE)|custom|B8C4CE|SR|-1
-World shading strength|(VRS)|Off (live)|98A3AA|SR|0
-Cloud quality|(XCLD)|game|98A3AA|SR|0
-Volumetric fog detail|(XFOG)|game|98A3AA|SR|0
-Global illumination resolution|(XGI)|level four|B8C4CE|SR|4
-Shadow distance|(XSHD)|game|98A3AA|SR|0
-Shadow filtering|(XSHF)|game|98A3AA|SR|0
-Geometry detail|(XLOD)|game|98A3AA|SR|0
-Terrain detail|(XTER)|game|98A3AA|SR|0
-Amount (fewer particles, more fps)|(XPRT)|level four|B8C4CE|SR|4
-Ambient occlusion off|(XAO)|game|98A3AA|SR|0
-Volumetric fog grid scale|(XFOGS)|game|98A3AA|SR|0
-Reflections at half size|(XSSR)|game|98A3AA|SR|0
-Render distance|(RenderDistance)|0.70|B8C4CE|SR|70
-Visibility (fainter)|(ParticleVisibility)|100% (game)|98A3AA|SR|100
-Size (smaller)|(ParticleSize)|100% (game)|98A3AA|SR|100
-Upscaler sharpening|(XSHARP)|game|98A3AA|SR|0
-Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
-Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
-Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
-Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
+Preset (changes the look)||custom|B8C4CE|SR|-1
+World shading strength||Off (live)|98A3AA|SR|0
+Simpler clouds||game|98A3AA|SR|0
+Coarser fog||game|98A3AA|SR|0
+Coarser bounce light||level four|B8C4CE|SR|4
+Shorter sun shadow distance||game|98A3AA|SR|0
+Harder shadow edges||game|98A3AA|SR|0
+Simpler shapes sooner||game|98A3AA|SR|0
+Flatter far ground||game|98A3AA|SR|0
+Amount of particles||level four|B8C4CE|SR|4
+No contact shadows||game|98A3AA|SR|0
+Finer steps for the fog blocks||game|98A3AA|SR|0
+Reflections at half size||game|98A3AA|SR|0
+Shorter view distance||0.70|B8C4CE|SR|70
+Visibility (fainter)||100% (game)|98A3AA|SR|100
+Size (smaller)||100% (game)|98A3AA|SR|100
+Sharper picture with FSR||game|98A3AA|SR|0
+Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
+Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
+Lighter GPU waits, B (Linux/Proton)||off|98A3AA|R|0
+Leave out GPU waits between reads||off|98A3AA|R|0
 live vrs 0 7 0 1 1 0 calls 0
 == RenderDistance=x
-Preset|(XPRE)|custom|B8C4CE|SR|-1
-World shading strength|(VRS)|Off (live)|98A3AA|SR|0
-Cloud quality|(XCLD)|game|98A3AA|SR|0
-Volumetric fog detail|(XFOG)|game|98A3AA|SR|0
-Global illumination resolution|(XGI)|level four|B8C4CE|SR|4
-Shadow distance|(XSHD)|game|98A3AA|SR|0
-Shadow filtering|(XSHF)|game|98A3AA|SR|0
-Geometry detail|(XLOD)|game|98A3AA|SR|0
-Terrain detail|(XTER)|game|98A3AA|SR|0
-Amount (fewer particles, more fps)|(XPRT)|level four|B8C4CE|SR|4
-Ambient occlusion off|(XAO)|game|98A3AA|SR|0
-Volumetric fog grid scale|(XFOGS)|game|98A3AA|SR|0
-Reflections at half size|(XSSR)|game|98A3AA|SR|0
-Render distance|(RenderDistance)|1.00|98A3AA|SR|100
-Visibility (fainter)|(ParticleVisibility)|100% (game)|98A3AA|SR|100
-Size (smaller)|(ParticleSize)|100% (game)|98A3AA|SR|100
-Upscaler sharpening|(XSHARP)|game|98A3AA|SR|0
-Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
-Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
-Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
-Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
+Preset (changes the look)||custom|B8C4CE|SR|-1
+World shading strength||Off (live)|98A3AA|SR|0
+Simpler clouds||game|98A3AA|SR|0
+Coarser fog||game|98A3AA|SR|0
+Coarser bounce light||level four|B8C4CE|SR|4
+Shorter sun shadow distance||game|98A3AA|SR|0
+Harder shadow edges||game|98A3AA|SR|0
+Simpler shapes sooner||game|98A3AA|SR|0
+Flatter far ground||game|98A3AA|SR|0
+Amount of particles||level four|B8C4CE|SR|4
+No contact shadows||game|98A3AA|SR|0
+Finer steps for the fog blocks||game|98A3AA|SR|0
+Reflections at half size||game|98A3AA|SR|0
+Shorter view distance||1.00|98A3AA|SR|100
+Visibility (fainter)||100% (game)|98A3AA|SR|100
+Size (smaller)||100% (game)|98A3AA|SR|100
+Sharper picture with FSR||game|98A3AA|SR|0
+Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
+Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
+Lighter GPU waits, B (Linux/Proton)||off|98A3AA|R|0
+Leave out GPU waits between reads||off|98A3AA|R|0
 live vrs 0 7 0 1 1 0 calls 0
 == ParticleAmount=50
-Preset|(XPRE)|custom|B8C4CE|SR|-1
-World shading strength|(VRS)|Off (live)|98A3AA|SR|0
-Cloud quality|(XCLD)|game|98A3AA|SR|0
-Volumetric fog detail|(XFOG)|game|98A3AA|SR|0
-Global illumination resolution|(XGI)|level four|B8C4CE|SR|4
-Shadow distance|(XSHD)|game|98A3AA|SR|0
-Shadow filtering|(XSHF)|game|98A3AA|SR|0
-Geometry detail|(XLOD)|game|98A3AA|SR|0
-Terrain detail|(XTER)|game|98A3AA|SR|0
-Amount (fewer particles, more fps)|(XPRT)|level two|B8C4CE|SR|2
-Ambient occlusion off|(XAO)|game|98A3AA|SR|0
-Volumetric fog grid scale|(XFOGS)|game|98A3AA|SR|0
-Reflections at half size|(XSSR)|game|98A3AA|SR|0
-Render distance|(RenderDistance)|1.00|98A3AA|SR|100
-Visibility (fainter)|(ParticleVisibility)|100% (game)|98A3AA|SR|100
-Size (smaller)|(ParticleSize)|100% (game)|98A3AA|SR|100
-Upscaler sharpening|(XSHARP)|game|98A3AA|SR|0
-Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
-Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
-Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
-Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
+Preset (changes the look)||custom|B8C4CE|SR|-1
+World shading strength||Off (live)|98A3AA|SR|0
+Simpler clouds||game|98A3AA|SR|0
+Coarser fog||game|98A3AA|SR|0
+Coarser bounce light||level four|B8C4CE|SR|4
+Shorter sun shadow distance||game|98A3AA|SR|0
+Harder shadow edges||game|98A3AA|SR|0
+Simpler shapes sooner||game|98A3AA|SR|0
+Flatter far ground||game|98A3AA|SR|0
+Amount of particles||level two|B8C4CE|SR|2
+No contact shadows||game|98A3AA|SR|0
+Finer steps for the fog blocks||game|98A3AA|SR|0
+Reflections at half size||game|98A3AA|SR|0
+Shorter view distance||1.00|98A3AA|SR|100
+Visibility (fainter)||100% (game)|98A3AA|SR|100
+Size (smaller)||100% (game)|98A3AA|SR|100
+Sharper picture with FSR||game|98A3AA|SR|0
+Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
+Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
+Lighter GPU waits, B (Linux/Proton)||off|98A3AA|R|0
+Leave out GPU waits between reads||off|98A3AA|R|0
 live vrs 0 7 0 1 1 0 calls 0
 == ParticleVisibility=20
-Preset|(XPRE)|custom|B8C4CE|SR|-1
-World shading strength|(VRS)|Off (live)|98A3AA|SR|0
-Cloud quality|(XCLD)|game|98A3AA|SR|0
-Volumetric fog detail|(XFOG)|game|98A3AA|SR|0
-Global illumination resolution|(XGI)|level four|B8C4CE|SR|4
-Shadow distance|(XSHD)|game|98A3AA|SR|0
-Shadow filtering|(XSHF)|game|98A3AA|SR|0
-Geometry detail|(XLOD)|game|98A3AA|SR|0
-Terrain detail|(XTER)|game|98A3AA|SR|0
-Amount (fewer particles, more fps)|(XPRT)|level two|B8C4CE|SR|2
-Ambient occlusion off|(XAO)|game|98A3AA|SR|0
-Volumetric fog grid scale|(XFOGS)|game|98A3AA|SR|0
-Reflections at half size|(XSSR)|game|98A3AA|SR|0
-Render distance|(RenderDistance)|1.00|98A3AA|SR|100
-Visibility (fainter)|(ParticleVisibility)|15%|B8C4CE|SR|15
-Size (smaller)|(ParticleSize)|100% (game)|98A3AA|SR|100
-Upscaler sharpening|(XSHARP)|game|98A3AA|SR|0
-Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
-Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
-Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
-Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
+Preset (changes the look)||custom|B8C4CE|SR|-1
+World shading strength||Off (live)|98A3AA|SR|0
+Simpler clouds||game|98A3AA|SR|0
+Coarser fog||game|98A3AA|SR|0
+Coarser bounce light||level four|B8C4CE|SR|4
+Shorter sun shadow distance||game|98A3AA|SR|0
+Harder shadow edges||game|98A3AA|SR|0
+Simpler shapes sooner||game|98A3AA|SR|0
+Flatter far ground||game|98A3AA|SR|0
+Amount of particles||level two|B8C4CE|SR|2
+No contact shadows||game|98A3AA|SR|0
+Finer steps for the fog blocks||game|98A3AA|SR|0
+Reflections at half size||game|98A3AA|SR|0
+Shorter view distance||1.00|98A3AA|SR|100
+Visibility (fainter)||15%|B8C4CE|SR|15
+Size (smaller)||100% (game)|98A3AA|SR|100
+Sharper picture with FSR||game|98A3AA|SR|0
+Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
+Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
+Lighter GPU waits, B (Linux/Proton)||off|98A3AA|R|0
+Leave out GPU waits between reads||off|98A3AA|R|0
 live vrs 0 7 0 1 1 0 calls 0
 == ParticleSize=61
-Preset|(XPRE)|custom|B8C4CE|SR|-1
-World shading strength|(VRS)|Off (live)|98A3AA|SR|0
-Cloud quality|(XCLD)|game|98A3AA|SR|0
-Volumetric fog detail|(XFOG)|game|98A3AA|SR|0
-Global illumination resolution|(XGI)|level four|B8C4CE|SR|4
-Shadow distance|(XSHD)|game|98A3AA|SR|0
-Shadow filtering|(XSHF)|game|98A3AA|SR|0
-Geometry detail|(XLOD)|game|98A3AA|SR|0
-Terrain detail|(XTER)|game|98A3AA|SR|0
-Amount (fewer particles, more fps)|(XPRT)|level two|B8C4CE|SR|2
-Ambient occlusion off|(XAO)|game|98A3AA|SR|0
-Volumetric fog grid scale|(XFOGS)|game|98A3AA|SR|0
-Reflections at half size|(XSSR)|game|98A3AA|SR|0
-Render distance|(RenderDistance)|1.00|98A3AA|SR|100
-Visibility (fainter)|(ParticleVisibility)|15%|B8C4CE|SR|15
-Size (smaller)|(ParticleSize)|60% (restart)|B8C4CE|SR|60
-Upscaler sharpening|(XSHARP)|game|98A3AA|SR|0
-Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
-Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
-Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
-Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
-live vrs 0 7 0 1 1 0 calls 0
-== SkipRenewFilter=1
-Preset|(XPRE)|custom|B8C4CE|SR|-1
-World shading strength|(VRS)|Off (live)|98A3AA|SR|0
-Cloud quality|(XCLD)|game|98A3AA|SR|0
-Volumetric fog detail|(XFOG)|game|98A3AA|SR|0
-Global illumination resolution|(XGI)|level four|B8C4CE|SR|4
-Shadow distance|(XSHD)|game|98A3AA|SR|0
-Shadow filtering|(XSHF)|game|98A3AA|SR|0
-Geometry detail|(XLOD)|game|98A3AA|SR|0
-Terrain detail|(XTER)|game|98A3AA|SR|0
-Amount (fewer particles, more fps)|(XPRT)|level two|B8C4CE|SR|2
-Ambient occlusion off|(XAO)|game|98A3AA|SR|0
-Volumetric fog grid scale|(XFOGS)|game|98A3AA|SR|0
-Reflections at half size|(XSSR)|game|98A3AA|SR|0
-Render distance|(RenderDistance)|1.00|98A3AA|SR|100
-Visibility (fainter)|(ParticleVisibility)|15%|B8C4CE|SR|15
-Size (smaller)|(ParticleSize)|60% (restart)|B8C4CE|SR|60
-Upscaler sharpening|(XSHARP)|game|98A3AA|SR|0
-Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
-Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
-Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
-Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
+Preset (changes the look)||custom|B8C4CE|SR|-1
+World shading strength||Off (live)|98A3AA|SR|0
+Simpler clouds||game|98A3AA|SR|0
+Coarser fog||game|98A3AA|SR|0
+Coarser bounce light||level four|B8C4CE|SR|4
+Shorter sun shadow distance||game|98A3AA|SR|0
+Harder shadow edges||game|98A3AA|SR|0
+Simpler shapes sooner||game|98A3AA|SR|0
+Flatter far ground||game|98A3AA|SR|0
+Amount of particles||level two|B8C4CE|SR|2
+No contact shadows||game|98A3AA|SR|0
+Finer steps for the fog blocks||game|98A3AA|SR|0
+Reflections at half size||game|98A3AA|SR|0
+Shorter view distance||1.00|98A3AA|SR|100
+Visibility (fainter)||15%|B8C4CE|SR|15
+Size (smaller)||60% (restart)|B8C4CE|SR|60
+Sharper picture with FSR||game|98A3AA|SR|0
+Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
+Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
+Lighter GPU waits, B (Linux/Proton)||off|98A3AA|R|0
+Leave out GPU waits between reads||off|98A3AA|R|0
 live vrs 0 7 0 1 1 0 calls 0
 == XSHARP=3
-Preset|(XPRE)|custom|B8C4CE|SR|-1
-World shading strength|(VRS)|Off (live)|98A3AA|SR|0
-Cloud quality|(XCLD)|game|98A3AA|SR|0
-Volumetric fog detail|(XFOG)|game|98A3AA|SR|0
-Global illumination resolution|(XGI)|level four|B8C4CE|SR|4
-Shadow distance|(XSHD)|game|98A3AA|SR|0
-Shadow filtering|(XSHF)|game|98A3AA|SR|0
-Geometry detail|(XLOD)|game|98A3AA|SR|0
-Terrain detail|(XTER)|game|98A3AA|SR|0
-Amount (fewer particles, more fps)|(XPRT)|level two|B8C4CE|SR|2
-Ambient occlusion off|(XAO)|game|98A3AA|SR|0
-Volumetric fog grid scale|(XFOGS)|game|98A3AA|SR|0
-Reflections at half size|(XSSR)|game|98A3AA|SR|0
-Render distance|(RenderDistance)|1.00|98A3AA|SR|100
-Visibility (fainter)|(ParticleVisibility)|15%|B8C4CE|SR|15
-Size (smaller)|(ParticleSize)|60% (restart)|B8C4CE|SR|60
-Upscaler sharpening|(XSHARP)|level three|B8C4CE|SR|3
-Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
-Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
-Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
-Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
+Preset (changes the look)||custom|B8C4CE|SR|-1
+World shading strength||Off (live)|98A3AA|SR|0
+Simpler clouds||game|98A3AA|SR|0
+Coarser fog||game|98A3AA|SR|0
+Coarser bounce light||level four|B8C4CE|SR|4
+Shorter sun shadow distance||game|98A3AA|SR|0
+Harder shadow edges||game|98A3AA|SR|0
+Simpler shapes sooner||game|98A3AA|SR|0
+Flatter far ground||game|98A3AA|SR|0
+Amount of particles||level two|B8C4CE|SR|2
+No contact shadows||game|98A3AA|SR|0
+Finer steps for the fog blocks||game|98A3AA|SR|0
+Reflections at half size||game|98A3AA|SR|0
+Shorter view distance||1.00|98A3AA|SR|100
+Visibility (fainter)||15%|B8C4CE|SR|15
+Size (smaller)||60% (restart)|B8C4CE|SR|60
+Sharper picture with FSR||level three|B8C4CE|SR|3
+Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
+Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
+Lighter GPU waits, B (Linux/Proton)||off|98A3AA|R|0
+Leave out GPU waits between reads||off|98A3AA|R|0
 live vrs 0 7 0 1 1 0 calls 0
 == Barriers=1
-Preset|(XPRE)|custom|B8C4CE|SR|-1
-World shading strength|(VRS)|Off (live)|98A3AA|SR|0
-Cloud quality|(XCLD)|game|98A3AA|SR|0
-Volumetric fog detail|(XFOG)|game|98A3AA|SR|0
-Global illumination resolution|(XGI)|level four|B8C4CE|SR|4
-Shadow distance|(XSHD)|game|98A3AA|SR|0
-Shadow filtering|(XSHF)|game|98A3AA|SR|0
-Geometry detail|(XLOD)|game|98A3AA|SR|0
-Terrain detail|(XTER)|game|98A3AA|SR|0
-Amount (fewer particles, more fps)|(XPRT)|level two|B8C4CE|SR|2
-Ambient occlusion off|(XAO)|game|98A3AA|SR|0
-Volumetric fog grid scale|(XFOGS)|game|98A3AA|SR|0
-Reflections at half size|(XSSR)|game|98A3AA|SR|0
-Render distance|(RenderDistance)|1.00|98A3AA|SR|100
-Visibility (fainter)|(ParticleVisibility)|15%|B8C4CE|SR|15
-Size (smaller)|(ParticleSize)|60% (restart)|B8C4CE|SR|60
-Upscaler sharpening|(XSHARP)|level three|B8C4CE|SR|3
-Batch GPU barriers|(GPU)|ON|B0D98A|R|1
-Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
-Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
-Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
+Preset (changes the look)||custom|B8C4CE|SR|-1
+World shading strength||Off (live)|98A3AA|SR|0
+Simpler clouds||game|98A3AA|SR|0
+Coarser fog||game|98A3AA|SR|0
+Coarser bounce light||level four|B8C4CE|SR|4
+Shorter sun shadow distance||game|98A3AA|SR|0
+Harder shadow edges||game|98A3AA|SR|0
+Simpler shapes sooner||game|98A3AA|SR|0
+Flatter far ground||game|98A3AA|SR|0
+Amount of particles||level two|B8C4CE|SR|2
+No contact shadows||game|98A3AA|SR|0
+Finer steps for the fog blocks||game|98A3AA|SR|0
+Reflections at half size||game|98A3AA|SR|0
+Shorter view distance||1.00|98A3AA|SR|100
+Visibility (fainter)||15%|B8C4CE|SR|15
+Size (smaller)||60% (restart)|B8C4CE|SR|60
+Sharper picture with FSR||level three|B8C4CE|SR|3
+Send GPU waits in groups||ON|B0D98A|R|1
+Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
+Lighter GPU waits, B (Linux/Proton)||off|98A3AA|R|0
+Leave out GPU waits between reads||off|98A3AA|R|0
 live vrs 0 7 0 1 1 0 calls 0
 == Barriers=2
-Preset|(XPRE)|custom|B8C4CE|SR|-1
-World shading strength|(VRS)|Off (live)|98A3AA|SR|0
-Cloud quality|(XCLD)|game|98A3AA|SR|0
-Volumetric fog detail|(XFOG)|game|98A3AA|SR|0
-Global illumination resolution|(XGI)|level four|B8C4CE|SR|4
-Shadow distance|(XSHD)|game|98A3AA|SR|0
-Shadow filtering|(XSHF)|game|98A3AA|SR|0
-Geometry detail|(XLOD)|game|98A3AA|SR|0
-Terrain detail|(XTER)|game|98A3AA|SR|0
-Amount (fewer particles, more fps)|(XPRT)|level two|B8C4CE|SR|2
-Ambient occlusion off|(XAO)|game|98A3AA|SR|0
-Volumetric fog grid scale|(XFOGS)|game|98A3AA|SR|0
-Reflections at half size|(XSSR)|game|98A3AA|SR|0
-Render distance|(RenderDistance)|1.00|98A3AA|SR|100
-Visibility (fainter)|(ParticleVisibility)|15%|B8C4CE|SR|15
-Size (smaller)|(ParticleSize)|60% (restart)|B8C4CE|SR|60
-Upscaler sharpening|(XSHARP)|level three|B8C4CE|SR|3
-Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
-Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
-Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
-Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
+Preset (changes the look)||custom|B8C4CE|SR|-1
+World shading strength||Off (live)|98A3AA|SR|0
+Simpler clouds||game|98A3AA|SR|0
+Coarser fog||game|98A3AA|SR|0
+Coarser bounce light||level four|B8C4CE|SR|4
+Shorter sun shadow distance||game|98A3AA|SR|0
+Harder shadow edges||game|98A3AA|SR|0
+Simpler shapes sooner||game|98A3AA|SR|0
+Flatter far ground||game|98A3AA|SR|0
+Amount of particles||level two|B8C4CE|SR|2
+No contact shadows||game|98A3AA|SR|0
+Finer steps for the fog blocks||game|98A3AA|SR|0
+Reflections at half size||game|98A3AA|SR|0
+Shorter view distance||1.00|98A3AA|SR|100
+Visibility (fainter)||15%|B8C4CE|SR|15
+Size (smaller)||60% (restart)|B8C4CE|SR|60
+Sharper picture with FSR||level three|B8C4CE|SR|3
+Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
+Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
+Lighter GPU waits, B (Linux/Proton)||off|98A3AA|R|0
+Leave out GPU waits between reads||off|98A3AA|R|0
 live vrs 0 7 0 1 1 0 calls 0
 == R2b=1
-Preset|(XPRE)|custom|B8C4CE|SR|-1
-World shading strength|(VRS)|Off (live)|98A3AA|SR|0
-Cloud quality|(XCLD)|game|98A3AA|SR|0
-Volumetric fog detail|(XFOG)|game|98A3AA|SR|0
-Global illumination resolution|(XGI)|level four|B8C4CE|SR|4
-Shadow distance|(XSHD)|game|98A3AA|SR|0
-Shadow filtering|(XSHF)|game|98A3AA|SR|0
-Geometry detail|(XLOD)|game|98A3AA|SR|0
-Terrain detail|(XTER)|game|98A3AA|SR|0
-Amount (fewer particles, more fps)|(XPRT)|level two|B8C4CE|SR|2
-Ambient occlusion off|(XAO)|game|98A3AA|SR|0
-Volumetric fog grid scale|(XFOGS)|game|98A3AA|SR|0
-Reflections at half size|(XSSR)|game|98A3AA|SR|0
-Render distance|(RenderDistance)|1.00|98A3AA|SR|100
-Visibility (fainter)|(ParticleVisibility)|15%|B8C4CE|SR|15
-Size (smaller)|(ParticleSize)|60% (restart)|B8C4CE|SR|60
-Upscaler sharpening|(XSHARP)|level three|B8C4CE|SR|3
-Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
-Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
-Cheaper barriers B (Proton)|(R2b)|ON|67B5E5|R|1
-Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
+Preset (changes the look)||custom|B8C4CE|SR|-1
+World shading strength||Off (live)|98A3AA|SR|0
+Simpler clouds||game|98A3AA|SR|0
+Coarser fog||game|98A3AA|SR|0
+Coarser bounce light||level four|B8C4CE|SR|4
+Shorter sun shadow distance||game|98A3AA|SR|0
+Harder shadow edges||game|98A3AA|SR|0
+Simpler shapes sooner||game|98A3AA|SR|0
+Flatter far ground||game|98A3AA|SR|0
+Amount of particles||level two|B8C4CE|SR|2
+No contact shadows||game|98A3AA|SR|0
+Finer steps for the fog blocks||game|98A3AA|SR|0
+Reflections at half size||game|98A3AA|SR|0
+Shorter view distance||1.00|98A3AA|SR|100
+Visibility (fainter)||15%|B8C4CE|SR|15
+Size (smaller)||60% (restart)|B8C4CE|SR|60
+Sharper picture with FSR||level three|B8C4CE|SR|3
+Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
+Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
+Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
+Leave out GPU waits between reads||off|98A3AA|R|0
 live vrs 0 7 0 1 1 0 calls 0
 == VrsCeiling=3
-Preset|(XPRE)|custom|B8C4CE|SR|-1
-World shading strength|(VRS)|1 Selective medium (live)|B0D98A|SR|1
-Cloud quality|(XCLD)|game|98A3AA|SR|0
-Volumetric fog detail|(XFOG)|game|98A3AA|SR|0
-Global illumination resolution|(XGI)|level four|B8C4CE|SR|4
-Shadow distance|(XSHD)|game|98A3AA|SR|0
-Shadow filtering|(XSHF)|game|98A3AA|SR|0
-Geometry detail|(XLOD)|game|98A3AA|SR|0
-Terrain detail|(XTER)|game|98A3AA|SR|0
-Amount (fewer particles, more fps)|(XPRT)|level two|B8C4CE|SR|2
-Ambient occlusion off|(XAO)|game|98A3AA|SR|0
-Volumetric fog grid scale|(XFOGS)|game|98A3AA|SR|0
-Reflections at half size|(XSSR)|game|98A3AA|SR|0
-Render distance|(RenderDistance)|1.00|98A3AA|SR|100
-Visibility (fainter)|(ParticleVisibility)|15%|B8C4CE|SR|15
-Size (smaller)|(ParticleSize)|60% (restart)|B8C4CE|SR|60
-Upscaler sharpening|(XSHARP)|level three|B8C4CE|SR|3
-Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
-Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
-Cheaper barriers B (Proton)|(R2b)|ON|67B5E5|R|1
-Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
+Preset (changes the look)||custom|B8C4CE|SR|-1
+World shading strength||1 Selective medium (live)|B0D98A|SR|1
+Simpler clouds||game|98A3AA|SR|0
+Coarser fog||game|98A3AA|SR|0
+Coarser bounce light||level four|B8C4CE|SR|4
+Shorter sun shadow distance||game|98A3AA|SR|0
+Harder shadow edges||game|98A3AA|SR|0
+Simpler shapes sooner||game|98A3AA|SR|0
+Flatter far ground||game|98A3AA|SR|0
+Amount of particles||level two|B8C4CE|SR|2
+No contact shadows||game|98A3AA|SR|0
+Finer steps for the fog blocks||game|98A3AA|SR|0
+Reflections at half size||game|98A3AA|SR|0
+Shorter view distance||1.00|98A3AA|SR|100
+Visibility (fainter)||15%|B8C4CE|SR|15
+Size (smaller)||60% (restart)|B8C4CE|SR|60
+Sharper picture with FSR||level three|B8C4CE|SR|3
+Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
+Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
+Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
+Leave out GPU waits between reads||off|98A3AA|R|0
 live vrs 3 7 0 1 1 0 calls 0
 == VrsLayouts=5
-Preset|(XPRE)|custom|B8C4CE|SR|-1
-World shading strength|(VRS)|Custom (live)|B0D98A|SR|1
-Cloud quality|(XCLD)|game|98A3AA|SR|0
-Volumetric fog detail|(XFOG)|game|98A3AA|SR|0
-Global illumination resolution|(XGI)|level four|B8C4CE|SR|4
-Shadow distance|(XSHD)|game|98A3AA|SR|0
-Shadow filtering|(XSHF)|game|98A3AA|SR|0
-Geometry detail|(XLOD)|game|98A3AA|SR|0
-Terrain detail|(XTER)|game|98A3AA|SR|0
-Amount (fewer particles, more fps)|(XPRT)|level two|B8C4CE|SR|2
-Ambient occlusion off|(XAO)|game|98A3AA|SR|0
-Volumetric fog grid scale|(XFOGS)|game|98A3AA|SR|0
-Reflections at half size|(XSSR)|game|98A3AA|SR|0
-Render distance|(RenderDistance)|1.00|98A3AA|SR|100
-Visibility (fainter)|(ParticleVisibility)|15%|B8C4CE|SR|15
-Size (smaller)|(ParticleSize)|60% (restart)|B8C4CE|SR|60
-Upscaler sharpening|(XSHARP)|level three|B8C4CE|SR|3
-Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
-Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
-Cheaper barriers B (Proton)|(R2b)|ON|67B5E5|R|1
-Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
+Preset (changes the look)||custom|B8C4CE|SR|-1
+World shading strength||Custom (live)|B0D98A|SR|1
+Simpler clouds||game|98A3AA|SR|0
+Coarser fog||game|98A3AA|SR|0
+Coarser bounce light||level four|B8C4CE|SR|4
+Shorter sun shadow distance||game|98A3AA|SR|0
+Harder shadow edges||game|98A3AA|SR|0
+Simpler shapes sooner||game|98A3AA|SR|0
+Flatter far ground||game|98A3AA|SR|0
+Amount of particles||level two|B8C4CE|SR|2
+No contact shadows||game|98A3AA|SR|0
+Finer steps for the fog blocks||game|98A3AA|SR|0
+Reflections at half size||game|98A3AA|SR|0
+Shorter view distance||1.00|98A3AA|SR|100
+Visibility (fainter)||15%|B8C4CE|SR|15
+Size (smaller)||60% (restart)|B8C4CE|SR|60
+Sharper picture with FSR||level three|B8C4CE|SR|3
+Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
+Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
+Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
+Leave out GPU waits between reads||off|98A3AA|R|0
 live vrs 3 5 0 1 1 0 calls 0
 == VrsRate=2
-Preset|(XPRE)|custom|B8C4CE|SR|-1
-World shading strength|(VRS)|Custom (live)|B0D98A|SR|1
-Cloud quality|(XCLD)|game|98A3AA|SR|0
-Volumetric fog detail|(XFOG)|game|98A3AA|SR|0
-Global illumination resolution|(XGI)|level four|B8C4CE|SR|4
-Shadow distance|(XSHD)|game|98A3AA|SR|0
-Shadow filtering|(XSHF)|game|98A3AA|SR|0
-Geometry detail|(XLOD)|game|98A3AA|SR|0
-Terrain detail|(XTER)|game|98A3AA|SR|0
-Amount (fewer particles, more fps)|(XPRT)|level two|B8C4CE|SR|2
-Ambient occlusion off|(XAO)|game|98A3AA|SR|0
-Volumetric fog grid scale|(XFOGS)|game|98A3AA|SR|0
-Reflections at half size|(XSSR)|game|98A3AA|SR|0
-Render distance|(RenderDistance)|1.00|98A3AA|SR|100
-Visibility (fainter)|(ParticleVisibility)|15%|B8C4CE|SR|15
-Size (smaller)|(ParticleSize)|60% (restart)|B8C4CE|SR|60
-Upscaler sharpening|(XSHARP)|level three|B8C4CE|SR|3
-Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
-Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
-Cheaper barriers B (Proton)|(R2b)|ON|67B5E5|R|1
-Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
+Preset (changes the look)||custom|B8C4CE|SR|-1
+World shading strength||Custom (live)|B0D98A|SR|1
+Simpler clouds||game|98A3AA|SR|0
+Coarser fog||game|98A3AA|SR|0
+Coarser bounce light||level four|B8C4CE|SR|4
+Shorter sun shadow distance||game|98A3AA|SR|0
+Harder shadow edges||game|98A3AA|SR|0
+Simpler shapes sooner||game|98A3AA|SR|0
+Flatter far ground||game|98A3AA|SR|0
+Amount of particles||level two|B8C4CE|SR|2
+No contact shadows||game|98A3AA|SR|0
+Finer steps for the fog blocks||game|98A3AA|SR|0
+Reflections at half size||game|98A3AA|SR|0
+Shorter view distance||1.00|98A3AA|SR|100
+Visibility (fainter)||15%|B8C4CE|SR|15
+Size (smaller)||60% (restart)|B8C4CE|SR|60
+Sharper picture with FSR||level three|B8C4CE|SR|3
+Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
+Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
+Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
+Leave out GPU waits between reads||off|98A3AA|R|0
 live vrs 3 5 2 1 1 0 calls 0
 == VrsKeepCharacters=0
-Preset|(XPRE)|custom|B8C4CE|SR|-1
-World shading strength|(VRS)|Custom (live)|B0D98A|SR|1
-Cloud quality|(XCLD)|game|98A3AA|SR|0
-Volumetric fog detail|(XFOG)|game|98A3AA|SR|0
-Global illumination resolution|(XGI)|level four|B8C4CE|SR|4
-Shadow distance|(XSHD)|game|98A3AA|SR|0
-Shadow filtering|(XSHF)|game|98A3AA|SR|0
-Geometry detail|(XLOD)|game|98A3AA|SR|0
-Terrain detail|(XTER)|game|98A3AA|SR|0
-Amount (fewer particles, more fps)|(XPRT)|level two|B8C4CE|SR|2
-Ambient occlusion off|(XAO)|game|98A3AA|SR|0
-Volumetric fog grid scale|(XFOGS)|game|98A3AA|SR|0
-Reflections at half size|(XSSR)|game|98A3AA|SR|0
-Render distance|(RenderDistance)|1.00|98A3AA|SR|100
-Visibility (fainter)|(ParticleVisibility)|15%|B8C4CE|SR|15
-Size (smaller)|(ParticleSize)|60% (restart)|B8C4CE|SR|60
-Upscaler sharpening|(XSHARP)|level three|B8C4CE|SR|3
-Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
-Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
-Cheaper barriers B (Proton)|(R2b)|ON|67B5E5|R|1
-Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
+Preset (changes the look)||custom|B8C4CE|SR|-1
+World shading strength||Custom (live)|B0D98A|SR|1
+Simpler clouds||game|98A3AA|SR|0
+Coarser fog||game|98A3AA|SR|0
+Coarser bounce light||level four|B8C4CE|SR|4
+Shorter sun shadow distance||game|98A3AA|SR|0
+Harder shadow edges||game|98A3AA|SR|0
+Simpler shapes sooner||game|98A3AA|SR|0
+Flatter far ground||game|98A3AA|SR|0
+Amount of particles||level two|B8C4CE|SR|2
+No contact shadows||game|98A3AA|SR|0
+Finer steps for the fog blocks||game|98A3AA|SR|0
+Reflections at half size||game|98A3AA|SR|0
+Shorter view distance||1.00|98A3AA|SR|100
+Visibility (fainter)||15%|B8C4CE|SR|15
+Size (smaller)||60% (restart)|B8C4CE|SR|60
+Sharper picture with FSR||level three|B8C4CE|SR|3
+Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
+Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
+Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
+Leave out GPU waits between reads||off|98A3AA|R|0
 live vrs 3 5 2 1 0 0 calls 0
 == VrsWideExclude=70
-Preset|(XPRE)|custom|B8C4CE|SR|-1
-World shading strength|(VRS)|Custom (live)|B0D98A|SR|1
-Cloud quality|(XCLD)|game|98A3AA|SR|0
-Volumetric fog detail|(XFOG)|game|98A3AA|SR|0
-Global illumination resolution|(XGI)|level four|B8C4CE|SR|4
-Shadow distance|(XSHD)|game|98A3AA|SR|0
-Shadow filtering|(XSHF)|game|98A3AA|SR|0
-Geometry detail|(XLOD)|game|98A3AA|SR|0
-Terrain detail|(XTER)|game|98A3AA|SR|0
-Amount (fewer particles, more fps)|(XPRT)|level two|B8C4CE|SR|2
-Ambient occlusion off|(XAO)|game|98A3AA|SR|0
-Volumetric fog grid scale|(XFOGS)|game|98A3AA|SR|0
-Reflections at half size|(XSSR)|game|98A3AA|SR|0
-Render distance|(RenderDistance)|1.00|98A3AA|SR|100
-Visibility (fainter)|(ParticleVisibility)|15%|B8C4CE|SR|15
-Size (smaller)|(ParticleSize)|60% (restart)|B8C4CE|SR|60
-Upscaler sharpening|(XSHARP)|level three|B8C4CE|SR|3
-Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
-Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
-Cheaper barriers B (Proton)|(R2b)|ON|67B5E5|R|1
-Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
+Preset (changes the look)||custom|B8C4CE|SR|-1
+World shading strength||Custom (live)|B0D98A|SR|1
+Simpler clouds||game|98A3AA|SR|0
+Coarser fog||game|98A3AA|SR|0
+Coarser bounce light||level four|B8C4CE|SR|4
+Shorter sun shadow distance||game|98A3AA|SR|0
+Harder shadow edges||game|98A3AA|SR|0
+Simpler shapes sooner||game|98A3AA|SR|0
+Flatter far ground||game|98A3AA|SR|0
+Amount of particles||level two|B8C4CE|SR|2
+No contact shadows||game|98A3AA|SR|0
+Finer steps for the fog blocks||game|98A3AA|SR|0
+Reflections at half size||game|98A3AA|SR|0
+Shorter view distance||1.00|98A3AA|SR|100
+Visibility (fainter)||15%|B8C4CE|SR|15
+Size (smaller)||60% (restart)|B8C4CE|SR|60
+Sharper picture with FSR||level three|B8C4CE|SR|3
+Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
+Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
+Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
+Leave out GPU waits between reads||off|98A3AA|R|0
 live vrs 3 5 2 1 0 70 calls 0
 == VrsCeiling=9
-Preset|(XPRE)|custom|B8C4CE|SR|-1
-World shading strength|(VRS)|Off (live)|98A3AA|SR|0
-Cloud quality|(XCLD)|game|98A3AA|SR|0
-Volumetric fog detail|(XFOG)|game|98A3AA|SR|0
-Global illumination resolution|(XGI)|level four|B8C4CE|SR|4
-Shadow distance|(XSHD)|game|98A3AA|SR|0
-Shadow filtering|(XSHF)|game|98A3AA|SR|0
-Geometry detail|(XLOD)|game|98A3AA|SR|0
-Terrain detail|(XTER)|game|98A3AA|SR|0
-Amount (fewer particles, more fps)|(XPRT)|level two|B8C4CE|SR|2
-Ambient occlusion off|(XAO)|game|98A3AA|SR|0
-Volumetric fog grid scale|(XFOGS)|game|98A3AA|SR|0
-Reflections at half size|(XSSR)|game|98A3AA|SR|0
-Render distance|(RenderDistance)|1.00|98A3AA|SR|100
-Visibility (fainter)|(ParticleVisibility)|15%|B8C4CE|SR|15
-Size (smaller)|(ParticleSize)|60% (restart)|B8C4CE|SR|60
-Upscaler sharpening|(XSHARP)|level three|B8C4CE|SR|3
-Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
-Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
-Cheaper barriers B (Proton)|(R2b)|ON|67B5E5|R|1
-Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
+Preset (changes the look)||custom|B8C4CE|SR|-1
+World shading strength||Off (live)|98A3AA|SR|0
+Simpler clouds||game|98A3AA|SR|0
+Coarser fog||game|98A3AA|SR|0
+Coarser bounce light||level four|B8C4CE|SR|4
+Shorter sun shadow distance||game|98A3AA|SR|0
+Harder shadow edges||game|98A3AA|SR|0
+Simpler shapes sooner||game|98A3AA|SR|0
+Flatter far ground||game|98A3AA|SR|0
+Amount of particles||level two|B8C4CE|SR|2
+No contact shadows||game|98A3AA|SR|0
+Finer steps for the fog blocks||game|98A3AA|SR|0
+Reflections at half size||game|98A3AA|SR|0
+Shorter view distance||1.00|98A3AA|SR|100
+Visibility (fainter)||15%|B8C4CE|SR|15
+Size (smaller)||60% (restart)|B8C4CE|SR|60
+Sharper picture with FSR||level three|B8C4CE|SR|3
+Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
+Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
+Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
+Leave out GPU waits between reads||off|98A3AA|R|0
 live vrs 0 5 2 1 0 70 calls 0
 == back
-Preset|(XPRE)|game (all off)|98A3AA|SR|0
-World shading strength|(VRS)|Off (live)|98A3AA|SR|0
-Cloud quality|(XCLD)|game|98A3AA|SR|0
-Volumetric fog detail|(XFOG)|game|98A3AA|SR|0
-Global illumination resolution|(XGI)|game|98A3AA|SR|0
-Shadow distance|(XSHD)|game|98A3AA|SR|0
-Shadow filtering|(XSHF)|game|98A3AA|SR|0
-Geometry detail|(XLOD)|game|98A3AA|SR|0
-Terrain detail|(XTER)|game|98A3AA|SR|0
-Amount (fewer particles, more fps)|(XPRT)|game|98A3AA|SR|0
-Ambient occlusion off|(XAO)|game|98A3AA|SR|0
-Volumetric fog grid scale|(XFOGS)|game|98A3AA|SR|0
-Reflections at half size|(XSSR)|game|98A3AA|SR|0
-Render distance|(RenderDistance)|1.00|98A3AA|SR|100
-Visibility (fainter)|(ParticleVisibility)|100% (game)|98A3AA|SR|100
-Size (smaller)|(ParticleSize)|100% (game)|98A3AA|SR|100
-Upscaler sharpening|(XSHARP)|game|98A3AA|SR|0
-Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
-Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
-Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
-Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
+Preset (changes the look)||game (all off)|98A3AA|SR|0
+World shading strength||Off (live)|98A3AA|SR|0
+Simpler clouds||game|98A3AA|SR|0
+Coarser fog||game|98A3AA|SR|0
+Coarser bounce light||game|98A3AA|SR|0
+Shorter sun shadow distance||game|98A3AA|SR|0
+Harder shadow edges||game|98A3AA|SR|0
+Simpler shapes sooner||game|98A3AA|SR|0
+Flatter far ground||game|98A3AA|SR|0
+Amount of particles||game|98A3AA|SR|0
+No contact shadows||game|98A3AA|SR|0
+Finer steps for the fog blocks||game|98A3AA|SR|0
+Reflections at half size||game|98A3AA|SR|0
+Shorter view distance||1.00|98A3AA|SR|100
+Visibility (fainter)||100% (game)|98A3AA|SR|100
+Size (smaller)||100% (game)|98A3AA|SR|100
+Sharper picture with FSR||game|98A3AA|SR|0
+Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
+Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
+Lighter GPU waits, B (Linux/Proton)||off|98A3AA|R|0
+Leave out GPU waits between reads||off|98A3AA|R|0
 live vrs 0 7 0 1 1 0 calls 0
 == saved
 [ExtraPerf] ParticleAmount = 100
@@ -2596,7 +2539,6 @@ live vrs 0 7 0 1 1 0 calls 0
 [ExtraPerf] ParticleVisibility = 100
 [ExtraPerf] Preset = 0
 [ExtraPerf] RenderDistance = 1.00
-[ExtraPerf] SkipRenewFilter = 0
 [ExtraPerf] XAO = 0
 [ExtraPerf] XCLD = 0
 [ExtraPerf] XFOG = 0
@@ -2623,42 +2565,42 @@ live vrs 0 7 0 1 1 0 calls 0
 [Perf] VrsWideExclude = 0
 
 == not usable
-Preset|(XPRE)|extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-World shading strength|(VRS)|unavailable: waiting for renderer|7A848A|SRD|0|unavailable: waiting for renderer|
-Cloud quality|(XCLD)|extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-Volumetric fog detail|(XFOG)|extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-Global illumination resolution|(XGI)|extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-Shadow distance|(XSHD)|extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-Shadow filtering|(XSHF)|extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-Geometry detail|(XLOD)|extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-Terrain detail|(XTER)|extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-Amount (fewer particles, more fps)|(XPRT)|extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-Ambient occlusion off|(XAO)|extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-Volumetric fog grid scale|(XFOGS)|extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-Reflections at half size|(XSSR)|extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-Render distance|(RenderDistance)|render-distance hook was not found - see the log|7A848A|SRD|0|render-distance hook was not found - see the log|
-Visibility (fainter)|(ParticleVisibility)|extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-Size (smaller)|(ParticleSize)|100% (game)|98A3AA|SR|100|Sparks, embers, Ki and spell bits drawn smaller: 100 % (the game), 80, 60, 40 or 25 %. Same number of particles.|For a cleaner screen in busy fights. Applies now once it was on at launch; the first time after one game restart. Mesh effects and trails keep their size.
-Upscaler sharpening|(XSHARP)|extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-Batch GPU barriers|(GPU)|waiting for the device|7A848A|RD|0|waiting for the renderer|
-Preset|(XPRE)|extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-World shading strength|(VRS)|unavailable: hardware VRS unsupported|7A848A|SRD|0|unavailable: hardware VRS unsupported|
-Cloud quality|(XCLD)|extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-Volumetric fog detail|(XFOG)|extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-Global illumination resolution|(XGI)|extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-Shadow distance|(XSHD)|extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-Shadow filtering|(XSHF)|extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-Geometry detail|(XLOD)|extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-Terrain detail|(XTER)|extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-Amount (fewer particles, more fps)|(XPRT)|extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-Ambient occlusion off|(XAO)|extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-Volumetric fog grid scale|(XFOGS)|extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-Reflections at half size|(XSSR)|extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-Render distance|(RenderDistance)|render-distance hook was not found - see the log|7A848A|SRD|0|render-distance hook was not found - see the log|
-Visibility (fainter)|(ParticleVisibility)|extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-Size (smaller)|(ParticleSize)|100% (game)|98A3AA|SR|100|Sparks, embers, Ki and spell bits drawn smaller: 100 % (the game), 80, 60, 40 or 25 %. Same number of particles.|For a cleaner screen in busy fights. Applies now once it was on at launch; the first time after one game restart. Mesh effects and trails keep their size.
-Upscaler sharpening|(XSHARP)|extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-Batch GPU barriers|(GPU)|failed - see the log|7A848A|RD|0|GPU hook failed - see the log|
+Preset (changes the look)||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+World shading strength||waiting for the graphics card|7A848A|SRD|0|waiting for the graphics card|
+Simpler clouds||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+Coarser fog||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+Coarser bounce light||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+Shorter sun shadow distance||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+Harder shadow edges||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+Simpler shapes sooner||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+Flatter far ground||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+Amount of particles||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+No contact shadows||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+Finer steps for the fog blocks||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+Reflections at half size||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+Shorter view distance||render-distance hook was not found - see the log|7A848A|SRD|0|render-distance hook was not found - see the log|
+Visibility (fainter)||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+Size (smaller)||100% (game)|98A3AA|SR|100|Sparks, embers, Ki and spell bits drawn smaller: 100 % (the game), 80, 60, 40 or 25 %. Same number of particles.|For a cleaner screen in busy fights. Applies now once it was on at launch; the first time after one game restart. Mesh effects and trails keep their size.
+Sharper picture with FSR||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+Send GPU waits in groups||waiting for the device|7A848A|RD|0|waiting for the renderer|
+Preset (changes the look)||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+VRS: no row||
+Simpler clouds||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+Coarser fog||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+Coarser bounce light||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+Shorter sun shadow distance||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+Harder shadow edges||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+Simpler shapes sooner||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+Flatter far ground||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+Amount of particles||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+No contact shadows||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+Finer steps for the fog blocks||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+Reflections at half size||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+Shorter view distance||render-distance hook was not found - see the log|7A848A|SRD|0|render-distance hook was not found - see the log|
+Visibility (fainter)||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+Size (smaller)||100% (game)|98A3AA|SR|100|Sparks, embers, Ki and spell bits drawn smaller: 100 % (the game), 80, 60, 40 or 25 %. Same number of particles.|For a cleaner screen in busy fights. Applies now once it was on at launch; the first time after one game restart. Mesh effects and trails keep their size.
+Sharper picture with FSR||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+Send GPU waits in groups||failed - see the log|7A848A|RD|0|GPU hook failed - see the log|
 == saved
 [Perf] VrsCeiling = 0
 [Perf] VrsKeepCharacters = 1

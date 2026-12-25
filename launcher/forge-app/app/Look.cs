@@ -19,6 +19,11 @@ public static class Look {
 
     public static readonly IValueConverter ValueTone = new FuncValueConverter<Tone, IBrush?>(tone => Find<IBrush>(tone == Tone.Dim ? "textDim" : "accent"));
 
+    public static readonly IValueConverter HasSwatch = new FuncValueConverter<int, bool>(swatch => swatch != ForgeColors.None);
+
+    /// <summary>What a colour of a mod looks like now.</summary>
+    public static readonly IValueConverter Swatch = new FuncValueConverter<int, IBrush?>(swatch => swatch == ForgeColors.None ? null : Theme.ThemeLoader.Picked(swatch));
+
     /// <summary>A long list as one text with a line for each.</summary>
     public static readonly IValueConverter Lines = new FuncValueConverter<IEnumerable<string>?, string>(lines => string.Join("\n", lines ?? []));
 

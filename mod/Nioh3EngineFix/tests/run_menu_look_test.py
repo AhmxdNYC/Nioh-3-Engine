@@ -1,7 +1,9 @@
 """Offline build+run of menu_look_test.cpp (the new menu look on the real menu model). No game needed.
 
 Pictures of every page: run_menu_look_test.py <Nioh3MenuUi.dll> <folder> writes PNGs with the real painter (needs Pillow).
---outfits: the built Nioh3Outfits.dll draws its own two pages instead of the stand-in (tests/menu_look_outfits.h)."""
+--outfits: the built Nioh3Outfits.dll draws its own two pages instead of the stand-in (tests/menu_look_outfits.h).
+The built Nioh3ModCombos.dll, when it is there, draws its own tab from the list in tests/fake_core.c.
+The Roguelike's page the same way, from build/rl_page_look.dll (mod/roguelike/tests/rl_page_look.cpp): its real page in every moment of a run."""
 import sys, pathlib; sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); import menu_src  # where the menu is
 import os, pathlib, subprocess, sys, tempfile
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -12,6 +14,8 @@ if REAL:
 OUTFITS = REPO / "mod/outfits/build/Nioh3Outfits.dll"
 if REAL and not OUTFITS.exists():
     sys.exit(f"{OUTFITS} is not built: run mod/outfits/build.bat first")
+MODCOMBOS = REPO / "mod/modcombos/build/Nioh3ModCombos.dll"
+ROGUELIKE = REPO / "mod/roguelike/build/rl_page_look.dll"
 OUT = ROOT / "build" / ("menutest-menu_look_outfits" if REAL else "menutest-menu_look")  # both may run at the same time
 OUT.mkdir(parents=True, exist_ok=True)
 setup = next((p for p in (REPO / "tools/msvc/setup_x64.bat", pathlib.Path(r"D:/nioh3-wt/rc-187/tools/msvc/setup_x64.bat")) if p.exists()), None)
@@ -30,6 +34,12 @@ if r.returncode:
 env = dict(os.environ)
 env.pop("N3_LOOK_TOOL", None)
 env.pop("N3_LOOK_OUTFITS", None)
+env.pop("N3_LOOK_MODCOMBOS", None)
+env.pop("N3_LOOK_ROGUELIKE", None)
+if ROGUELIKE.exists():
+    env["N3_LOOK_ROGUELIKE"] = str(ROGUELIKE)
+if MODCOMBOS.exists():  # not built: its tab shows its manifest row
+    env["N3_LOOK_MODCOMBOS"] = str(MODCOMBOS)
 if REAL:
     env["N3_LOOK_OUTFITS"] = str(OUTFITS)
 dump = pathlib.Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else None

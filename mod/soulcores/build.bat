@@ -39,7 +39,7 @@ rem the SEH guard, built with the form TUs' flags
 py -m ziglang c++ %SCX% tests\seh_inline_test.cpp -o build\seh_inline_test.exe || exit /b 1
 build\seh_inline_test.exe || exit /b 1
 rem pure logic + the shipped ini on a temp file (rule 8)
-for %%t in (sc_ini_shipped_test sc_dlc_calc_test form_tab_chord_test soul_core_api_test seal_data_hits_test seal_live_done_test) do (
+for %%t in (soul_damage_test sc_ini_shipped_test sc_dlc_calc_test form_tab_chord_test soul_core_api_test seal_data_hits_test seal_live_done_test steer_wall_test) do (
     py -m ziglang c++ -target x86_64-windows-gnu -mcx16 -std=c++17 -O1 -fms-extensions tests\%%t.cpp -o build\%%t.exe || exit /b 1
     build\%%t.exe >build\%%t.txt 2>&1 || (type build\%%t.txt & echo FAIL %%t & exit /b 1)
 )

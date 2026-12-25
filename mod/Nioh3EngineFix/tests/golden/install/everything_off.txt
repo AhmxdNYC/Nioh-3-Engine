@@ -22,7 +22,7 @@ phase  code readable
 call   core.ctx_set ef.boot.worker_cap = 0
 call   core.ctx_set ef.boot = 2
 log    [info][core] code is decrypted (260 ms after start)
-log    [info][core] game RVAs (rvas.json, 211 entries): 211 resolved by pattern on this build (0 with a hook on them, 0 imports by name), 0 missing, 0 without a pattern (known build only) [0 ms]
+log    [info][core] game RVAs (rvas.json, 216 entries): 216 resolved by pattern on this build (0 with a hook on them, 0 imports by name), 0 missing, 0 without a pattern (known build only) [0 ms]
 log    [info][core] resolving sites:
 log    [info][core]   P3a  OK at RVA 31EE3A
 log    [info][core]   P3b  OK at RVA 1E893D
@@ -138,10 +138,15 @@ write  +1FF813F 7 bytes E9 {near1+60} 90 90
 write  +20791D4 7 bytes E9 {near1+C0} 90 90
 write  +2060290 7 bytes E9 {near1+120} 90 90
 log    [info][core] COREGUARD: installed at 4 of 4 places (list +2055378): a soul core the game has no data for is skipped instead of crashing (#307)
+write  +13E8DC0 12 bytes #e755f5b12fd1 {own function}
+log    [info][core] EXITGUARD: installed at +13E8DC0: when the game has closed its process ends, before it frees memory its threads still use
 log    [err][crash] BANNERGUARD: off ([General] BannerGuard = 0) - an area banner closed while it starts can still crash the game (+3A0130)
 log    [err][crash] DEVRESETGUARD: off ([General] DeviceResetGuard = 0) - a failed display reset after a VSync / Frame Generation change can still crash the game (+2526D1 / +4A5335)
 log    [info][menu] HidPollOnChange = 0 (off): game pad HID rescans stay every 500 ms
 log    [info][crash] ASSERTGUARD: off ([General] AssertGuard = 0) - a game assert still hits the game's debug break and closes it
+log    [info][crash] BITFLIPGUARD: off ([General] BitFlipGuard = 0) - one wrong bit in a tree pointer closes the game
+log    [info][crash] UINODEGUARD: off ([General] UiNodeGuard = 0) - a wrong pointer to a piece of a menu or HUD layout closes the game
+log    [warn][crash] GADGETLISTGUARD: off ([General] GadgetListGuard = 0) - a missing part of a stage object closes the game
 log    [info][core] auto MaxFrameLatency = 0 (native Windows)
 log    [warn][core] PRESENT: the Present tool is missing or too old (Mods\Tools\Present) - FrameWarp, MaxFrameLatency, the tick governor (TG) and the GPU-queue features do nothing this session; every other fix works
 log    [warn][core] TOOLS: the Menu tool is missing or too old: no startup popup and no version note about Engine Fix
@@ -150,7 +155,7 @@ log    [info][core] done: 7 group(s) applied, 0 skipped. Patches live until the 
 call   core.ctx_set ef.boot = 3
 
 ## memory near the game (caves): number, size, hash
-0 1000 9E83C84F
+0 1000 61AE8D4D
 1 1000 9EA5182C
 
 ## pages whose protection is not what it was
@@ -178,6 +183,7 @@ lat_cap = 2
 ns_pauses = 8
 ns_yieldEvery = 20
 pp_mask = 3
+tick_passes = 1
 vrr_arm = 100000001 1
 vrr_cap = 3C0000001E 78
 vrr_capCur = 3C

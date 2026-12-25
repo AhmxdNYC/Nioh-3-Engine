@@ -3,7 +3,7 @@
 // runs over several actions with the same name is one line.
 #ifndef N3_AN_LIST_CALC_H
 #define N3_AN_LIST_CALC_H
-#include "an_name_calc.h"
+#include "../common/move_names/an_name_calc.h"
 
 #define AO_MAX 12            // lines kept
 #define AO_MERGE_MS 900.0    // the same skill name again within this long = the same move

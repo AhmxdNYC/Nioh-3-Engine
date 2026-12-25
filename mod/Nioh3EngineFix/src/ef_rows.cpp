@@ -16,6 +16,7 @@
 #include <cstdlib>
 #include "../../common/catsec.h"
 #include "../../perf/extraperf.h"
+#include "ef_gameopt.h"
 #include "ef_rows_catalog.h"
 #include "../../common/coremod.h"
 #include "../../common/shrine_live.h"
@@ -55,6 +56,7 @@ struct Lock {
 
 std::wstring Wide(const char* s) { return std::wstring(s, s + strlen(s)); }  // section and key names are ASCII
 std::wstring IniText(const char* section, const char* key) {
+    if (!section[0]) return kAbsent;  // a row without a key in our ini
     wchar_t b[256];
     GetPrivateProfileStringW(Wide(section).c_str(), Wide(key).c_str(), kAbsent, b, 256, g_ini.c_str());
     return b;
@@ -395,6 +397,8 @@ DWORD WINAPI WatchThread(void*) {
     for (;;) {
         Sleep(500);
         StatsTick();
+        gameopt::Poll();
+        GpuPoll();
         if (g_ini.empty()) continue;
         const shrine_live::FileStamp now = shrine_live::StatFile(trigger);
         if (now == last) continue;

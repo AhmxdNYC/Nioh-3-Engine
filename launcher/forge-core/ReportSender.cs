@@ -20,7 +20,7 @@ namespace Shrine {
         public const int SnapshotCap = 220 * 1024;     // site MAX_SNAPSHOT
         public const int BodyCap = 256 * 1024;         // site body limit
         public static readonly string[] Categories = {
-            "Something else", "Game crash or freeze", "A mod is not working", "Outfit / skin mod", "Performance / FPS", "Mod Forge app"
+            "Something else", "Bug", "Game crash or freeze", "A mod is not working", "Outfit / skin mod", "Performance / FPS", "Feature idea", "Mod Forge app"
         };
 
         public sealed class Config {

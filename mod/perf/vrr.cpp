@@ -13,6 +13,7 @@
 #include "../shared/ef/vrr.h"
 #include "../shared/gamerva.h"
 #include "fewcores.h"
+#include "realtick_calc.h"  // [VRR] RealTick
 #include "vrr_start_calc.h"  // when VRR runs: Frame Pacing ready AND the saved setting, plus the online guard
 
 extern "C" {
@@ -30,6 +31,10 @@ extern uint32_t vrr_arm[3];
 extern uint32_t vrr_cap[3];
 extern uint32_t vrr_teArm;  // GH #155: stay armed through the 120 tier's time effect (G[620] == 60)
 extern uint32_t vrr_dtShift;  // DtSmooth (GitHub #98): EMA shift for the VRR frame interval, 0 = off
+extern void (*tick_fn)();     // RealTick: once per frame from caveFps, before the game flips its half-rate parity
+extern uint64_t tick_getter;  // the game's parity getter
+extern uint64_t vrr_rawNs;    // this armed frame's interval, 0 = stock frame
+extern uint32_t tick_on, tick_passes, tick_off;
 }
 
 namespace vrr {
@@ -84,6 +89,7 @@ void LoadVrr(const ef::LoadCtx& c) {
     set.govFpsFix = c.num(L"VRR", L"GovFpsFix", set.govFpsFix) ? 1 : 0;
     set.holdWindowFix = c.num(L"VRR", L"HoldWindowFix", set.holdWindowFix) ? 1 : 0;
     set.hitStopFix = c.num(L"VRR", L"HitStopFix", set.hitStopFix) ? 1 : 0;
+    set.realTick = c.num(L"VRR", L"RealTick", set.realTick) ? 1 : 0;
     set.dtSmooth = std::clamp(c.num(L"VRR", L"DtSmooth", set.dtSmooth), 0, 6);
     set.timeEffectArm = c.num(L"VRR", L"TimeEffectArm", set.timeEffectArm) ? 1 : 0;
     set.govTrace = c.num(L"VRR", L"GovTrace", set.govTrace) ? 1 : 0;
@@ -200,6 +206,57 @@ void ConfigureVrr(uint8_t* nearPage) {
     vrr_enable = 1;
 }
 
+// ---- RealTick (realtick_calc.h) ----
+uint8_t* const* s_modeObj = nullptr;  // -> the frame-mode object: +1Ch parity, +1Dh 1 = half-rate mode (the 120 cap)
+struct TickStats {                    // written by the game thread only; the log reads differences
+    volatile long frames = 0, given = 0, stock = 0;
+    volatile double real = 0;
+} s_tick;
+void TickFrame() {
+    static realtick::Track track;
+    const uint8_t* m = *s_modeObj;
+    if (!vrr_fpsOut || !vrr_rawNs || vrr_tier == 30 || !m) {
+        tick_on = 0;  // stock frame: the game's own parity
+        track = {};
+        return;
+    }
+    const double sec = (double)std::min(vrr_rawNs, vrr_maxNs[vrr_tier == 120 ? 2 : 1]) / 1e9;
+    int stock = 1;
+    const realtick::Out o = realtick::Frame(track, m[0x1D] != 0, m[0x1C] != 0, sec, &stock);
+    tick_passes = (uint32_t)o.passes;
+    tick_off = o.gate ? 0u : 1u;
+    tick_on = 1;
+    s_tick.frames = s_tick.frames + 1;
+    s_tick.given = s_tick.given + o.passes;
+    s_tick.stock = s_tick.stock + stock;
+    s_tick.real = s_tick.real + sec * 60.0;
+}
+// All five sites or none. They call one getter (mov rcx,[mode object]; test rcx,rcx; jne ..), which also names the object.
+void InstallRealTick(const ef::InstallCtx& c) {
+    auto t = c.sites("VRRTICK");
+    bool ok = c.allFound(t) && !t.empty();
+    uint8_t* getter = nullptr;
+    for (size_t i = 0; ok && i < t.size(); ++i) {
+        uint8_t* call = t[i]->addr[0] == 0xE8 ? t[i]->addr : t[i]->addr - 7;  // T1 / T2 sit after the call and its test al,al
+        uint8_t* to = call[0] == 0xE8 ? call + 5 + *(int32_t*)(call + 1) : nullptr;
+        ok = to && c.inModule((uintptr_t)to) && (!getter || getter == to);
+        getter = to;
+    }
+    if (ok) {
+        static const uint8_t kTest[] = {0x48, 0x85, 0xC9, 0x0F, 0x85};
+        ok = getter[0] == 0x48 && getter[1] == 0x8B && getter[2] == 0x0D && !memcmp(getter + 7, kTest, sizeof kTest);
+    }
+    if (ok) {
+        uint8_t* obj = getter + 7 + *(int32_t*)(getter + 3);
+        ok = c.inModule((uintptr_t)obj);
+        s_modeObj = reinterpret_cast<uint8_t* const*>(obj);
+        tick_getter = (uint64_t)(uintptr_t)getter;
+    }
+    ok = c.run("VRR real ticks", t, ok);
+    if (ok) tick_fn = &TickFrame;
+    Log("VRR RealTick=1: shots, shot bursts and object scripts keep real time below the fps cap - %s", ok ? "installed" : "NOT installed (stock)");
+}
+
 // VRR: all-or-nothing. Always installed; VRR = 0 leaves the stock timing path (the cave checks vrr_enable).
 void InstallVrr(const ef::InstallCtx& c) {
     Log = c.log;
@@ -269,6 +326,7 @@ void InstallVrr(const ef::InstallCtx& c) {
         bool hok = c.run("VRR hold window (P10)", h, c.allFound(h));
         Log("VRR HoldWindowFix=1: player notice window in real 60 Hz ticks %s (GitHub #98)", hok ? "installed" : "NOT installed");
     }
+    if (s_vrrDone && set.realTick) InstallRealTick(c);  // stock ticks while VRR is off, so its live switch works
     if (s_vrrDone) {  // GH #159: P11 is a no-op while vrr_hsOn = 0, so it installs with VRR and the menu switches it live
         auto h = c.sites("VRRHS");
         bool hok = c.allFound(h);
@@ -323,6 +381,17 @@ void InstallStart(const ef::InstallCtx&) {
     }
 }
 
+void TickVrr(unsigned sec) {
+    if (!tick_fn || sec % 30) return;
+    static long f0 = 0, g0 = 0, s0 = 0;
+    static double r0 = 0;
+    const long f = s_tick.frames, g = s_tick.given, s = s_tick.stock;
+    const double r = s_tick.real;
+    if (f != f0)
+        Log("stats/30s VRR RealTick: %ld frames, game time %.0f ticks, given %ld, the game alone %ld (%.2fx)", f - f0, r - r0, g - g0, s - s0,
+            r > r0 ? (s - s0) / (r - r0) : 1.0);
+    f0 = f, g0 = g, s0 = s, r0 = r;
+}
 void TickTg(unsigned sec) {
     if (s_vrrDone && sec % 30 == 0) {
         static long pL1 = 0;
@@ -352,7 +421,7 @@ void FillRows(efrows::RowHost& h) {
     h.tgState = &g_tgState;
 }
 
-const ef::Feature kVRR = {"VRR", &LoadVrr, &InstallVrr};
+const ef::Feature kVRR = {"VRR", &LoadVrr, &InstallVrr, &TickVrr};
 const ef::Feature kTG = {"TG", &LoadTg, &InstallTg, &TickTg, nullptr, nullptr, &kTgRow, 1};
 const ef::Feature kVRRStart = {"VRRStart", nullptr, &InstallStart};
 

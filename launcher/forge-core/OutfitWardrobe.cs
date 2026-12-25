@@ -201,21 +201,27 @@ namespace Shrine {
         // Writes (or removes, when nothing is wearable) <game>\shrine-outfits.tsv. Never throws.
         public static int Write(string root, IEnumerable<SkinRecord> skins, bool forceVanilla) {
             try {
-                string path = EngineLayout.At(root, FileName);
                 List<uint> unsafeLooks = null;
                 var list = forceVanilla ? new List<Outfit>() : BuildList(root, skins, out unsafeLooks);
                 if (list == null) return -1;  // tables unreadable: keep the file there is rather than delete it
                 if (forceVanilla) unsafeLooks = null;
-                if (list.Count == 0) {
-                    if (File.Exists(path) && !AtomicIo.IsLink(path)) File.Delete(path);
-                    return 0;
-                }
-                if (AtomicIo.IsLink(path)) return 0;
-                AtomicIo.WriteBytesAtomic(root, path, new UTF8Encoding(false).GetBytes(Format(list, unsafeLooks)), null);
-                return list.Count;
+                return Save(root, list, unsafeLooks);
             } catch {
                 return -1;
             }
+        }
+
+        // The file is not there yet for the first outfit that is switched on (IsLink throws for a missing file).
+        public static int Save(string root, List<Outfit> list, IEnumerable<uint> unsafeLooks) {
+            string path = EngineLayout.At(root, FileName);
+            bool link = File.Exists(path) && AtomicIo.IsLink(path);
+            if (list.Count == 0) {
+                if (File.Exists(path) && !link) File.Delete(path);
+                return 0;
+            }
+            if (link) return 0;
+            AtomicIo.WriteBytesAtomic(root, path, new UTF8Encoding(false).GetBytes(Format(list, unsafeLooks)), null);
+            return list.Count;
         }
 
         // The Outfits tab lines for the outfits that are on (null = the item tables can't be read).

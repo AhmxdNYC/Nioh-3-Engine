@@ -62,7 +62,7 @@ static void NotInGame(const std::wstring& dir) {
     }
     Print("Outfit Body, not in the game:");
     Shown(dir, kInGame);
-    CHECK(OpenTabDest(kOutfitsTabRow, "test") && Fresh() && !Row(kSays) && Row("Full sets (2)", N3MU_ROW_GROUP) && Row("Alice - Head"));
+    CHECK(OpenTabDest(kOutfitsTabRow, "test") && Fresh() && !Row(kSays) && Row("Full sets (2)", N3MU_ROW_GROUP));
     CHECK(OpenTabDest(kOutfitBodyTabRow, "test") && Fresh() && !Row(kSays) && Row("Neck"));
 }
 
@@ -73,18 +73,21 @@ static void Run(const std::wstring& dir) {
     Print("Outfits:");
     const lookview::Row* head = Row("Head (1)", N3MU_ROW_GROUP);
     const lookview::Row* alice = Row("Alice - Head");
-    CHECK(Row("Full sets (2)", N3MU_ROW_GROUP) && head && head->on && alice && (alice->flags & N3MU_F_CHILD) && alice->value == "Wear");
-    const size_t open = look::g_posted.rows.size();
+    CHECK(Row("Full sets (2)", N3MU_ROW_GROUP) && head && !head->on && !alice && !Row("Alice (2 pieces)"));  // every section starts closed
+    const size_t shut = look::g_posted.rows.size();
     CHECK(ClickRow("Head (1)"));
-    head = Row("Head (1)", N3MU_ROW_GROUP);
-    CHECK(head && !head->on && !Row("Alice - Head") && look::g_posted.rows.size() < open);  // folded by the mod itself
-    CHECK(ClickRow("Head (1)") && look::g_posted.rows.size() == open && Row("Alice - Head"));
+    head = Row("Head (1)", N3MU_ROW_GROUP), alice = Row("Alice - Head");
+    CHECK(head && head->on && alice && (alice->flags & N3MU_F_CHILD) && alice->kind == N3MU_ROW_SWITCH && !alice->on && look::g_posted.rows.size() == shut + 1);
+    CHECK(ClickRow("Head (1)") && look::g_posted.rows.size() == shut && !Row("Alice - Head"));  // folded by the mod itself
+    CHECK(OpenTabDest(kOutfitBodyTabRow, "test") && Fresh() && OpenTabDest(kOutfitsTabRow, "test") && Fresh() && ClickRow("Head (1)") && ClickRow("Full sets (2)"));
+    CHECK(OpenTabDest(kOutfitBodyTabRow, "test") && Fresh() && OpenTabDest(kOutfitsTabRow, "test") && Fresh() && Row("Alice - Head"));  // what the player opened stays open
+    Print("Outfits, two sections open:");
     CHECK(ClickRow("Alice - Head") && look::g_posted.toast.find("GameState tool") != std::string::npos);
     CHECK(OpenTabDest(kOutfitBodyTabRow, "test") && Fresh());
     Print("Outfit Body:");
     const lookview::Row* who = Row("Outfit");
     const lookview::Row* adv = Row("Advanced", N3MU_ROW_GROUP);
-    CHECK(who && who->kind == N3MU_ROW_CHOICE && who->value == "Alice" && Row("Torso", N3MU_ROW_HEADER) && Row("Neck") && Row("Neck")->kind == N3MU_ROW_CHOICE);
+    CHECK(who && who->kind == N3MU_ROW_CHOICE && who->value == "Alice" && Row("Torso", N3MU_ROW_HEADER) && Row("Neck") && Row("Neck")->kind == N3MU_ROW_SWITCH);
     CHECK(adv && !adv->on && ClickRow("Advanced"));
     adv = Row("Advanced", N3MU_ROW_GROUP);
     const lookview::Row *bit = Row("Other (bit 7)"), *reset = Row("Reset all");

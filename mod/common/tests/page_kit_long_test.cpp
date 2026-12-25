@@ -1,4 +1,4 @@
-// page_kit_long_test.cpp - every row of a long page can be reached (common/page_kit.h), driven as the UI worker does: move, draw, accept.
+// page_kit_long_test.cpp - every row of a long page can be reached and Back is always on it (common/page_kit.h), driven as the UI worker does: move, draw, accept.
 // Build: py -m ziglang c++ -target x86_64-windows-gnu -std=c++17 mod/common/tests/page_kit_long_test.cpp -o page_kit_long_test.exe
 #include "../page_kit.h"
 
@@ -15,7 +15,11 @@ static int Items(int* out, int cap) {  // as the mods write it: what does not fi
 static void Row(pk::Add& add, const int* it, int i, bool sel, const char* mk) { add(pk::cGray, sel, it[i] == kBack ? "%s Back" : "%s Row %d", mk, it[i]); }
 static void Title(char* b, size_t n) { snprintf(b, n, "Long"); }
 static void Footer(char* b, size_t n, const int* it, int) { g_footer = pk::Sel() >= 0 ? it[pk::Sel()] : 0; snprintf(b, n, "%d", g_footer); }
-static const char* Group(int item) { return !g_groups || item == kBack ? nullptr : item <= 5 ? "First" : "Rest"; }
+static const char* Group(int item) {  // g_groups headers, 3 rows under each, the rest under the last
+    static const char* const names[] = {"One", "Two", "Three", "Four", "Five"};
+    const int g = (item - 1) / 3;
+    return !g_groups || item == kBack ? nullptr : names[g < g_groups ? g : g_groups - 1];
+}
 static void Change(int item, int) { g_changed = item; }
 static bool Act(int item) { g_acted = item; return false; }
 static const pk::Pages kPages = {"Test", 1, {{nullptr, "Test", 1}}, kBack, Items, Row, Title, Footer, Group, Change, Act};
@@ -24,8 +28,10 @@ static const pk::Pages kPages = {"Test", 1, {{nullptr, "Test", 1}}, kBack, Items
 static void Here(int item) {
     N3PageRow rows[pk::kMaxRows]{}; char footer[240], want[32];
     const int n = pk::Fill(rows, pk::kMaxRows, footer, sizeof footer);
-    int marked = 0, at = -1;
-    for (int i = 0; i < n; ++i) if (rows[i].selected) { ++marked; at = i; }
+    int marked = 0, at = -1, back = 0;
+    for (int i = 0; i < n; ++i) { if (rows[i].selected) { ++marked; at = i; } back += !strcmp(rows[i].text + 1, " Back") || !strncmp(rows[i].text + 1, " Back ", 6); }
+    EXPECT(back == 1);  // the way out, wherever the cursor is
+    for (int i = 0; i < n; ++i) EXPECT(!strstr(rows[i].text, "Mod menu") && !strstr(rows[i].text, " Close"));  // no such rows on any page
     snprintf(want, sizeof want, item == kBack ? "> Back" : "> Row %d", item);
     EXPECT(n <= pk::kMaxRows && marked == 1 && at >= 0 && !strncmp(rows[at].text, want, strlen(want)));
     EXPECT(g_footer == item);
@@ -38,17 +44,18 @@ static void Page(int rows, int groups) {
     pk::detail::OpenTab(0, false);
     for (int i = 1; i <= rows; ++i) { Here(i); pk::detail::Move(1); }  // Down through all of it
     Here(kBack);
-    pk::detail::Move(1); EXPECT(pk::Sel() == PK_SEL_HOSTMENU);         // and round again
+    pk::detail::Move(1); Here(1);                                    // and round again
     pk::detail::Move(-1); Here(kBack);                                 // Up from the top
     pk::detail::Move(-1); Here(rows);
     pk::Sel() = 0;
     for (int i = 0; i < rows / 10 + 1; ++i) pk::detail::Move(10);      // Page Down stops at the end
     Here(kBack);
 }
-static const int kSizes[] = {1, 8, 19, 20, 23, 27, 28, 60, 300};
+// around the edges: 23 lines are title, the headers, the rows and Back
+static const int kSizes[] = {1, 8, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 27, 28, 60, 300};
 int main(void) {
     pk::detail::S().pages = &kPages;
-    for (int groups = 0; groups < 2; ++groups) for (int rows : kSizes) Page(rows, groups);
+    for (int groups = 0; groups <= 5; ++groups) for (int rows : kSizes) Page(rows, groups);
     printf("page_kit_long_test: %s\n", g_fail ? "FAILED" : "PASS");
     return g_fail != 0;
 }

@@ -14,6 +14,7 @@ struct Def {
     const char* iat;
 };
 constexpr Def kDefs[] = {
+    {0x0800, kCode, "48 89 5C 24 18 57 48 83 EC 23 48 8B F9 0F B7 DA 48 8B 0D ?? ?? ?? ??", 0, 0, 0, 0, 0, ""},  // step 8
     {0x1000, kCode, "48 8B C4 48 89 58 11 55 56 57 41 54 41 55 41 56 41 57 48 8D A8 11", 0, 0, 0, 0, 0, ""},
     {0x2000, kCode, "48 83 EC 21 48 8B 0D ?? ?? ?? ?? 48 85 C9 74 1C 48 81 C1 90 15 E9", 11, 0, 0, 0, 0, ""},
     {0x3000, kCode, "40 53 48 83 EC 32 8B DA 45 33 C0 F0 0F B1 31 A8 01 74 2A 48 8B D9", 0, 0, 0, 0, 0, ""},
@@ -24,6 +25,10 @@ constexpr Def kDefs[] = {
     {0x8000, kCode, "49 8B 04 36 48 85 C0 74 42 48 8B 48 68 48 85 C9 74 39 4C 8B 05 7D", 0, 0, 0, 0, 0, ""},
 };
 constexpr int kCount = (int)(sizeof(kDefs) / sizeof(kDefs[0]));
+#define GAMERVA_HAS_OLDER 1
+constexpr Def kOlder[] = {
+    {0x0800, kCode, "55 48 8B EC 48 83 EC 27 0F B7 DA 48 8B F9 E8 ?? ?? ?? ?? 48 8B 0D", 4, 0, 0, 0, 0, ""},
+};
 }  // namespace gamerva::rvas
 #define GAMERVA_MOD_NAME "Test"
 #include "../gamerva_impl.h"
@@ -36,6 +41,9 @@ constexpr int kCount = (int)(sizeof(kDefs) / sizeof(kDefs[0]));
 #define PATTERN(i) gamerva::rvas::kDefs[i].pattern
 #define OFFSET(i) gamerva::rvas::kDefs[i].offset
 #define RVA(i) gamerva::rvas::kDefs[i].rva
+#define OLDER_ROW 0
+#define OLDER_PATTERN gamerva::rvas::kOlder[0].pattern
+#define OLDER_OFFSET gamerva::rvas::kOlder[0].offset
 static void Reset(uintptr_t b) {
     for (auto& c : gamerva::g_cache) c = 0;
     for (auto& m : gamerva::g_miss) m = 0;

@@ -5,6 +5,7 @@
 // 1) log: when the soul-core summon chr is loaded, its body key 0x300000000+([chr]>>4), 1175400(key,3), [[chr+50]+8/+10], same for the player.
 // 2) swap (once per arm): wait until the key's pack is loaded (133440 +2C8, 5 s), arm the 0x11793D0 call-site override (74C698 / 74C438)
 //    to return that key once, then call the game's SetForm 74C2FC(state, X) with X != [state+A68]. All game calls are SEH-guarded.
+std::atomic<int> g_fkReady{0};         // 0 = not put in yet, 1 = the form hooks are in, -1 = this game version does not have their places
 std::atomic<int> g_fkOn{0};            // ini [Spirit] FormKey=1 or `rm spirit formkey on`
 // human #61869: [Spirit] SoulCoreForms (Player settings menu row, default 1). 0 = the game's own soul cores: no new form starts (FormHide
 // begins + start smoke, FormSlot0 capture / swap, FormKey swap / model / appear), attack-cancel gate patch put back + HasSkill hook passes
@@ -273,7 +274,7 @@ static __forceinline void PpUseEnd(double now) {
 void PickPoll() {
     PickEquipmentTick();
     CorePreloadTick();  // #136368
-    ScActorFormTick();  // TASK #148044: Training reads the sc.actor ctx slots per hit (shared/sc_actor_ctx.h)
+    ScActorFormTick();  // TASK #148044: a yokai seen in a form hits with the transformation damage
     static int heldPrev = 0;
     const WORD bt = PickPadButtons();
     FccPadTick(bt, Now());  // human #122288: L3 edge, raw pad (below FormBlockPad)

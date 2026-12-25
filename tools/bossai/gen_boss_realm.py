@@ -2,8 +2,8 @@ r"""Which Boss Match rows have a Dark Realm boss (TASK #163556, human #163541 / 
 
     py -I tools/bossai/gen_boss_realm.py [--data <dir with data/ and notes/>]... [--check]
 
-Writes mod/boss_rematch/boss_realm_gen.h (Boss Rematch builds ../boss_rematch/*.cpp; checked by
-mod/Nioh3BossRematch/tests/boss_realm_offline.py): catalogue row id -> 1 (a boss of the row has a Dark Realm enter event in its own
+Writes mod/bossrush/one/boss_realm_gen.h (Boss Rematch builds ../bossrush/one/*.cpp; checked by
+mod/bossrush/tests/boss_realm_offline.py): catalogue row id -> 1 (a boss of the row has a Dark Realm enter event in its own
 action data), 0 (every boss of the row is resolved and none has one), -1 (a boss of the row could not be resolved to action data).
 Same data rule as Training's fight-time check (darkrealm_game.h DrBossHasRealm -> autobind AbActorRealm -> actionsets column 5):
   1. boss -> the chr Boss Match spawns: brain_census.boss_chrs (catalog placement -> enemy-index key64, #159640), its chara row
@@ -30,7 +30,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # py -I drops th
 import static_bind  # noqa: E402
 
 ROOT = static_bind.ROOT
-OUT = os.path.join(ROOT, 'mod', 'boss_rematch', 'boss_realm_gen.h')
+OUT = os.path.join(ROOT, 'mod', 'bossrush', 'one', 'boss_realm_gen.h')
 
 
 def actionsets():
@@ -107,7 +107,7 @@ def main():
     place = {}
     for r in csv.DictReader(open(static_bind.dpath('notes', 'rematch-all-bosses.csv'), encoding='utf-8')):
         place.setdefault(r['boss'], r['placement_id'])
-    cat = [r for r in csv.reader(open(os.path.join(ROOT, 'mod', 'Nioh3BossRematch', 'Nioh3BossRematch_bosses.tsv'), encoding='utf-8'),
+    cat = [r for r in csv.reader(open(os.path.join(ROOT, 'mod', 'bossrush', 'Nioh3BossRematch_bosses.tsv'), encoding='utf-8'),
                                  delimiter='\t') if r and not r[0].startswith('#')]
     h = cat[0]
     memo, out, cnt = {}, [], collections.Counter()

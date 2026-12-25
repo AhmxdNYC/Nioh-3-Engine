@@ -3,7 +3,10 @@
 // stamp = the exe's TimeDateStamp; known = the newest build the fixes target.
 #pragma once
 #include <cstdio>
+#include <cstring>
 #include <string>
+#include "../../common/n3logtag.h"
+#include "../../shared/pattern_skip.h"
 namespace gamebuild {
 inline const char* GameBuildNotice(unsigned long stamp,unsigned long known,bool isKnownBuild) {
     if(isKnownBuild||!stamp||!known||stamp==known) return "";
@@ -15,7 +18,33 @@ inline const char* GameBuildNotice(unsigned long stamp,unsigned long known,bool 
         : "Nioh 3 is out of date: update it in Steam to turn on all fixes";
     return "Nioh 3 is newer than this mod: fixes run where this version supports them";
 }
-// #330: once the features started on an other build, only what still can't run is named ("" = all of them run)
+// What still can't run, in a player's words: skipped = the text of <asi>.skipped.txt. Its patch codes and game addresses mean nothing to a
+// player, so each line counts for the kind of fix its code belongs to (the log's own area table). "" = nothing is missing,
+// "all" = something is, but none of it has a kind a player knows.
+inline std::string MissingKinds(const std::string& skipped) {
+    static const struct { const char* area; const char* word; } kKinds[]={{"[fps]","frame rate"},{"[load]","loading"},{"[stream]","streaming"},{"[crash]","crash"},{"[menu]","menu"}};
+    const std::string pre=PSKIP_PREFIX "EngineFix",addr=PSKIP_ADDR_TAG;
+    bool has[5]={},other=false;
+    for(size_t at=skipped.find(pre);at!=std::string::npos;at=skipped.find(pre,at+1)) {
+        const size_t s=at+pre.size();
+        if(skipped.compare(s,addr.size(),addr)==0) { other=true; continue; }
+        const std::string code=skipped.substr(s,skipped.find_first_of("\r\n",s)-s);
+        const char* msg=code.c_str();
+        char tag[64];
+        n3lt_prefix(tag,(int)sizeof tag,"enginefix",10,N3L_INFO,&msg,n3lt_enginefix_words());
+        bool known=false;
+        for(int i=0;i<5;++i) if(std::strstr(tag,kKinds[i].area)) has[i]=known=true;
+        other|=!known;
+    }
+    int left=(int)other;
+    for(bool h:has) left+=h;
+    if(left==(int)other) return other?"all":"";
+    std::string out;
+    for(int i=0;i<5;++i) if(has[i]) { --left; out+=out.empty()?"":left?", ":" and "; out+=kKinds[i].word; }
+    if(other) out+=" and other";
+    return out;
+}
+// #330: once the features started on an other build, only what still can't run is said; missing = MissingKinds ("" = all of them run)
 inline std::string GameBuildNoticeMissing(unsigned long stamp,unsigned long known,bool isKnownBuild,const char* missing) {
     const std::string base=GameBuildNotice(stamp,known,isKnownBuild);
     if(base.empty()||!missing) return base;
@@ -27,10 +56,8 @@ inline std::string GameBuildNoticeMissing(unsigned long stamp,unsigned long know
         else return "";
         return out;
     }
-    std::string list(missing);
-    if(list.size()>70) { const size_t cut=list.rfind(',',67); list=list.substr(0,cut==std::string::npos?67:cut)+", ..."; }
-    if(older) std::snprintf(out,sizeof out,"Nioh 3 is out of date%s: update it in Steam to turn on %s",ver,list.c_str());
-    else std::snprintf(out,sizeof out,"Nioh 3 is newer than this mod: %s wait for a mod update",list.c_str());
+    if(older) std::snprintf(out,sizeof out,"Nioh 3 is out of date%s: update it in Steam to turn on all %s",ver,!std::strcmp(missing,"all")?"fixes":(std::string(missing)+" fixes").c_str());
+    else std::snprintf(out,sizeof out,"Nioh 3 is newer than this mod: some %s wait for a mod update",!std::strcmp(missing,"all")?"fixes":(std::string(missing)+" fixes").c_str());
     return out;
 }
 }

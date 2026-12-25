@@ -19,7 +19,7 @@ namespace Shrine {
         string modsFilterMode = "all";
         readonly HashSet<string> expandedPacks = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         CompatReport currentCompat = new CompatReport();
-        Dictionary<string, List<SkinOverlapInfo>> currentSkinOverlaps = new Dictionary<string, List<SkinOverlapInfo>>(StringComparer.OrdinalIgnoreCase);
+        bool outfitsSeen;  // the outfit list was looked at once: open at the start while it is empty
 
         // Report #304: turning off a mod that others need asks first and names them (they go off with it, so nothing is left on
         // that silently does nothing). Selftest answers through the override.
@@ -397,6 +397,7 @@ namespace Shrine {
 
             string summary = drop.Mods + (drop.Mods == 1 ? " mod brought in, off until you turn it on." : " mods brought in, off until you turn them on.");
             if (skillNote != null && addedNames.Count == 0 && errors.Count == 0) summary = skillNote;
+            summary = drop.WithTrials(summary);
             Say(errors.Count == 0 ? summary : summary + " " + errors.Count + " skipped. " + errors[0]);
             if (errors.Count > 0) status.ToolTip = string.Join(Environment.NewLine, errors);
 
@@ -416,7 +417,7 @@ namespace Shrine {
                     accent = Theme.Warn;
                     ForgeAudio.Play(ForgeSound.Warn);
                 } else {
-                    heading = "Imported cleanly (starts Off — toggle On when ready)";
+                    heading = drop.OnlyTrials ? "Added to Combo Trials" : "Imported cleanly (starts Off — toggle On when ready)";
                     accent = Theme.Ok;
                     ForgeAudio.Play(ForgeSound.ForgeImport);
                 }
@@ -447,7 +448,7 @@ namespace Shrine {
 
         void Refresh() {
             bool ready = library != null;
-            foreach (var name in new[] { "Browse", "InstallMod", "Play", "Refresh", "NewCategory", "MoreNewCategory", "NewModPack", "OpenGameFolder" }) Find<Button>(name).IsEnabled = ready;
+            foreach (var name in new[] { "Browse", "InstallMod", "Refresh", "NewCategory", "MoreNewCategory", "NewModPack", "OpenGameFolder" }) Find<Button>(name).IsEnabled = ready;
             rows.Children.Clear();
             warnings.Children.Clear();
             warningCount = 0;
@@ -467,7 +468,10 @@ namespace Shrine {
                 } catch (IOException) { } catch (UnauthorizedAccessException) { }
             }
             currentCompat = ready ? ModCompat.InspectAll(library.Root, mods) : new CompatReport();
-            currentSkinOverlaps = ready ? RdbSkins.DetectOverlaps(RdbSkins.ReadAll(library.Root)) : new Dictionary<string, List<SkinOverlapInfo>>(StringComparer.OrdinalIgnoreCase);
+            if (ready && !outfitsSeen) {
+                if (noOutfits) expandedPacks.Add(OutfitsKey);  // shows which outfits can be added
+                outfitsSeen = true;
+            }
             if (ready) {
                 if (prefs.AutoFixLoader) {
                     FixReport fix = ClashReport.Apply(library.Root);
@@ -540,11 +544,10 @@ namespace Shrine {
                 : modsFilterMode == "attention" ? problems.ContainsKey(m.Name)
                 : true;
             int activeMods = mods.Count(m => m.Enabled && !m.Conflict);
-            var play = Find<Button>("Play");
-            play.IsEnabled = ready;
-            play.ToolTip = warningCount > 0 ? "Launches with your mods. See Needs attention first: " + warningCount + (warningCount == 1 ? " notice there." : " notices there.") : "Launch with your mods";
+            playTip = warningCount > 0 ? "Launches with your mods. See Needs attention first: " + warningCount + (warningCount == 1 ? " notice there." : " notices there.") : "Launch with your mods";
+            DrawPlay();
             var toggleAllBtn = Find<Button>("ToggleAllModsBtn");
-            var toggleable = mods.Where(m => !m.Conflict).ToList();
+            var toggleable = mods.Where(m => m.CanSwitch).ToList();
             bool anyOn = toggleable.Any(m => m.Enabled);
             toggleAllBtn.IsEnabled = ready && toggleable.Count > 0;
             toggleAllBtn.Content = anyOn ? "Disable all mods" : "Enable all mods";
@@ -854,6 +857,12 @@ namespace Shrine {
                         ToolTip = "Open " + own.Count + " settings for " + shown + " (" + (own.Count > 0 ? own[0].IniDisplay : settingCat.IniDisplay) + ")" };
                     gearBtn.Click += delegate { OpenModSettings(settingCat); };
                     titleBar.Children.Add(gearBtn);
+                }
+                if (Library.IsTrialsMod(item) && !item.Conflict) {
+                    var folderBtn = new Button { Content = "Open trials folder", Padding = new Thickness(10, 3, 10, 4), Margin = new Thickness(8, 0, 0, 0), FontSize = Theme.FontNote, VerticalAlignment = VerticalAlignment.Center,
+                        ToolTip = "Your combos are here, one small text file each. Send one to a friend. To add one you got, drop it on this window." };
+                    folderBtn.Click += delegate { Run(delegate { Process.Start("explorer.exe", "\"" + library.OpenTrialsFolder(item) + "\""); }); };
+                    titleBar.Children.Add(folderBtn);
                 }
                 if (compatIssue != null && !item.Enabled) titleBar.Children.Add(WarnPill(compatIssue.Badge, compatIssue.Detail));
                 text.Children.Add(titleBar);

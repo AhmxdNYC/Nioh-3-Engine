@@ -8,6 +8,7 @@
 #include "ef_rowvalues.h"
 #include "ef_stats.h"
 #include "../../perf/diag_site.h"
+#include "../../shared/ef/padslots.h"
 #include "../../shared/ef/row_host.h"
 
 namespace efrowvalues {

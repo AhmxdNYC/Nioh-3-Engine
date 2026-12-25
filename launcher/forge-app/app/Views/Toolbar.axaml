@@ -86,10 +86,11 @@
         </StackPanel>
       </Button>
 
-      <Button Name="Launch" Grid.Column="3" Theme="{StaticResource PrimaryButton}" Height="43" HorizontalAlignment="Stretch" Margin="22,0,0,0" Padding="0" FontSize="{StaticResource fontTitle}"
+      <Button Name="Launch" Grid.Column="3" Theme="{StaticResource LaunchButton}" Classes.stop="{Binding Shell.StopsGame}" Height="43" HorizontalAlignment="Stretch" Margin="22,0,0,0" Padding="0" FontSize="{StaticResource fontTitle}"
               Command="{Binding Shell.Launch}" IsEnabled="{Binding Shell.CanLaunch}" ToolTip.Tip="{Binding Shell.LaunchTip}" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="{Binding Shell.LaunchText}">
         <StackPanel Orientation="Horizontal">
-          <Path Data="M0,0 L13,7.5 L0,15 Z" Fill="{StaticResource accentInk}" Margin="0,2,17,0" VerticalAlignment="Center"/>
+          <Path Data="M0,0 L13,7.5 L0,15 Z" Fill="{StaticResource accentInk}" Margin="0,2,17,0" VerticalAlignment="Center" IsVisible="{Binding !Shell.StopsGame}"/>
+          <Path Data="M0,0 H12 V12 H0 Z" Fill="{StaticResource errorTextDelete}" Margin="0,2,17,0" VerticalAlignment="Center" IsVisible="{Binding Shell.StopsGame}"/>
           <TextBlock Text="{Binding Shell.LaunchText}" VerticalAlignment="Center"/>
         </StackPanel>
       </Button>

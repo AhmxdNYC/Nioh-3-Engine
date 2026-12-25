@@ -122,7 +122,7 @@ namespace Shrine {
 
         static bool IsLoose(SettingCategory c) { return string.Equals(c.Group, Loose, StringComparison.OrdinalIgnoreCase); }
         bool Searching { get { return !string.IsNullOrWhiteSpace(search); } }
-        bool Shows(SettingItem item) { return (Advanced || !item.Experimental) && (!Searching || item.Matches(search)); }
+        bool Shows(SettingItem item) { return item.Shown(Advanced) && (!Searching || item.Matches(search)); }
         static bool HasPictures(SettingCategory c) { return c.ChartFiles != null && c.ChartFiles.Count > 0; }
         int CountOf(SettingCategory c) { return HasPictures(c) ? c.ChartFiles.Count : c.Items.Count(Shows); }
 
@@ -184,7 +184,7 @@ namespace Shrine {
                 var current = pages.FirstOrDefault(c => c.Id == selected);
                 if (openMod == null && current != null && !IsLoose(current)) openMod = current.Group;
                 foreach (var mod in pages.GroupBy(c => IsLoose(c) ? c.Name : c.Group, StringComparer.OrdinalIgnoreCase)) nav.Add(NavOf("mod:" + mod.Key, mod.Key, mod.ToList(), true));
-                int total = Session.Settings.Categories.Sum(c => c.Items.Count(i => Advanced || !i.Experimental));
+                int total = Session.Settings.Categories.Sum(c => c.Items.Count(i => i.Shown(Advanced)));
                 if (Searching) DrawHits(groups, total);
                 else if (current != null) DrawPage(current, groups, sections, total);
             }
@@ -412,6 +412,10 @@ namespace Shrine {
             if (Kind == SettingKind.Choice && index >= 0 && index < all.Count && index != Selected) Save(all[index].Raw, ForgeSound.Tab, "SETTING_CHANGE");
         }
 
+        // A colour: what it looks like now, as ForgeColors says (0xRRGGBB or None). Its three sliders are parts of it.
+        public int Swatch { get { return Item.Swatch; } }
+        public bool IsPart { get { return Item.ColorOf != null; } }
+
         // Number
         public double Min { get { return Item.Lo; } }
         public double Max { get { return Item.Hi; } }
@@ -473,6 +477,6 @@ namespace Shrine {
             page.Change(this, sound, kind, name + value, () => page.Opened.Settings.SetValue(item, value));
         }
 
-        internal void Settle() { RaiseIfChanged(Name, Help, Tip, Kind, TagText, TagTip, IsAdvanced, Item.Value, Text, Min, Max, Step, CanReset, ResetTip, ErrorText, HotkeyId, string.Join("|", Values.ToArray())); }
+        internal void Settle() { RaiseIfChanged(Name, Help, Tip, Kind, Swatch, IsPart, TagText, TagTip, IsAdvanced, Item.Value, Text, Min, Max, Step, CanReset, ResetTip, ErrorText, HotkeyId, string.Join("|", Values.ToArray())); }
     }
 }

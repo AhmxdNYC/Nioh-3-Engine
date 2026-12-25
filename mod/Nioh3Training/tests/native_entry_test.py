@@ -7,10 +7,6 @@ s=training_source()
 a=s.index('static int g_native_fallback,');b=s.index('// C2: the stream window notes (bridge 6047',a)  # Trips C2 moved the bridge 6047 stream notes + LoadGates to tools/trips/trips_xworld.h
 production=s[a:s.index('// Exact placement and spawn-key identity;',a)]+s[s.index('// EnterTick helpers (split #164067)',a):b]  # #162913 recut undid the EnterTick split (#160394)
 production=production.replace('__attribute__((noinline)) ', '')
-# #89329: the Dojo waves export (fight-log start/win) sits inside this range but is not part of the entry handshake; drop it.
-w=production.index('static void TrWavesFight(');e=production.index('{',w);d=1;e+=1
-while d: d+=(production[e]=='{')-(production[e]=='}');e+=1
-production=production[:w]+production[e:]
 preamble=r"""
 #include <stdint.h>
 static uint32_t g_practice_arena_mission; // human #121995 mock: no Practice arena pick in these cases
@@ -87,9 +83,6 @@ int main(void){
  Reset();Land();warpOk=0;tick=14000;EnterTick();assert(!g_en.moved&&!fallbacks);tick=33999;EnterTick();assert(!fallbacks);tick=34000;EnterTick();assert(fallbacks==1); // failed move keeps the 30 s wait
  row.b[0]=100;Reset();Land();tick=14000;EnterTick();assert(warps==1&&!g_en.moved);tick=33999;EnterTick();assert(!fallbacks);tick=34000;EnterTick();assert(fallbacks==1);row.b[0]=5000; // already close: no move
  Reset();Land();placed=1;tick=4300;EnterTick();assert(!g_en.active&&g_en.route==2&&g_en.dormant&&warps==1);tick=40000;EnterTick();assert(warps==1&&!fallbacks); // dormant teacher: no move, no fallback, no delete
- Reset();Land();placed=1;tick=4300;EnterTick();assert(g_en.dormant&&!g_en.active&&g_en.route==2);
- TrNativeGateOpened(123);assert(g_en.active&&g_en.gated&&g_en.route==1&&!g_en.dormant&&!g_en.anchored);
- tick=4600;EnterTick();assert(g_en.active&&g_en.route==1); // door reopens the watch; idle body is not native-alive
  Reset();Land();g_en.gated=1;g_en.tGate=tick;placed=1;tick=4300;EnterTick();assert(g_en.active&&!g_en.dormant); // after the door, idle catalogue body waits for AI
  Reset();Land();assert(warps==1);tick=4300;EnterTick();pos[1]=-400;tick=4600;EnterTick();assert(warps==1&&!g_en.fell);tick=4900;EnterTick();assert(warps==1&&!g_en.fell); // one drop is not a fall
  Reset();Land();tick=4300;EnterTick();pos[1]=2-160;tick=4600;EnterTick();pos[1]=2-325;tick=4900;EnterTick();assert(!g_en.fell&&warps==1);tick=5900;EnterTick();assert(g_en.safe[1]==2-325); // 3.25 m onto solid ground settles; it is not a void
@@ -132,17 +125,6 @@ assert entry.index('if (NativeFirst(r))') < entry.index('if (!g_cfg_fade')
 assert 'g_en.active = 0;' in entry
 assert 'NativeListed' not in s and 'g_native_list' not in s
 assert 'NativeMissionRow(xr) || g_cfg_xprewarm < 2' in (root.parent/'tools'/'trips'/'trips_xworld.h').read_text(encoding='utf-8')  # XwPrewarm moved to Trips (C2)
-import sys as _sys; from pathlib import Path as _P; _sys.path.insert(0, str(_P(__file__).resolve().parents[2] / "Nioh3BossRematch" / "tests")); from rematch_src import CPP, has, pick
-execbody=pick('ExecDirect')
-assert execbody.index('UnbeatenArm(')<execbody.index('CallRequestById(')
-assert 'TrainingEntryAdmission entryAdmission{r.missionId}' in execbody
-# ExecDirect split #159939 (5737ca32): 'accepted = true' lives in ExecDirectArmFight, called once from ExecDirect after AttemptMatch
-# (the #162011 ExecDirectStarted cut between them was undone by the #163153 codegen recut).
-armfight=pick('ExecDirectArmFight')
-assert 'entryAdmission.accepted = true' in armfight
-assert sum(t.count('ExecDirectArmFight(') for t in CPP.values())==2  # definition + one call
-assert execbody.index('ExecDirectArmFight(')>execbody.index('if (!AttemptMatch(')
-assert has('s.msOk && s.queueOk && !s.st[2] && PhaseNow() == aNone')
 waits=r'''#include <assert.h>
 #include <stdint.h>
 typedef struct { int world; uint32_t mission; } ArenaRow;

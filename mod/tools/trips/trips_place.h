@@ -11,8 +11,12 @@ static uint32_t g_ar_bgm;
 static int g_cfg_bossdist = 900, g_cfg_anchor = 1;  // [ArenaSwap] BossDistance / BossAnchor (were in training_arena.h)
 static int g_cfg_ownwait = 0, g_cfg_ownact = 0;     // [ArenaSwap] OwnerWaitMs / OwnerActivate (were in training_boss_mode.h)
 
+#include "../../common/player_put.h"   // N3PlayerPut: one copy (Trips, Combo Trials)
 #include "../../common/stage_cells.h"  // N3AreaObjPending (gate G8), MainCellId, CellStarOf: one copy (Training, Boss Insert)
 static __attribute__((noinline)) int AreaObjPending(int* blocking, int* pending) { return N3AreaObjPending(blocking, pending); }
+#include "trips_ready.h"
+static int g_tp_rush_place;  // a Boss Rush boss is being placed
+static struct { int on; ArWait w; } g_ar_near;  // Boss Rush: boss and control wait in the dark for what is around the arena's start
 
 static void StageLog(const char* tag) {
     uint64_t s = StageMgr(); if (!s) { Log("%s stage mgr null", tag); return; }
@@ -28,37 +32,34 @@ static void StageLog(const char* tag) {
         *(uint8_t*)(sub + 0x389), n, buf, c[0], c[1], c[2], *(uint8_t*)(B + Grva(0x45BC428)), *(uint32_t*)(B + Grva(0x45BC42C)));
 }
 static int Warp(float x, float y, float z, float yaw, int full) {
-    uint64_t pl = ((uint64_t (*)(int))GrFn(0x20A914))(0);
+    uint64_t pl = N3PlayerNow();
     if (!pl) return 0;
-    if (*(int32_t*)(pl + (TrIsDlc2() ? 0xAB94u : 0xAB84u)) != -1 && ((uint8_t (*)(void))GrFn(0x20CF24))()) return -1;  // SetPos takes its attached/riding branch then
-    __attribute__((aligned(16))) float p[4] = {x, y, z, 1.0f};
-    ((void (*)(uint64_t, const float*, float))GrFn(0x1C27010))(pl, p, yaw);
-    uint64_t comp = *(uint64_t*)(pl + 0x3B0), ph = *(uint64_t*)(comp + 0x28); if (!ph) ph = *(uint64_t*)(comp + 0x18);
-    ((void (*)(uint64_t))(*(uint64_t*)(*(uint64_t*)ph + 0xD0)))(ph);
+    if (N3PlayerRides(pl) == 1) return -1;  // SetPos takes its attached/riding branch then
+    N3PlayerPut(pl, x, y, z, yaw);
     RpNoteWarp(GetTickCount());  // GH #158 / #128938: no floor proof from the settle window after a warp
     if (!full) return 1;
-    uint64_t cm = 0, c0 = 0, am = 0;  // TASK #194914: every global read checked before the writes through it
+    uint64_t cm = 0, c0 = 0, am = 0;  // every global read checked before the writes through it
     if (!GrRd64(Grva(0x45B9E40), &cm) || !cm || !Rd64(cm, &c0) || !c0 || !Rd64(c0 + 0x48, &am) || !am) { Log("WARP: character manager unreadable, stream centre not moved"); return 1; }
     memcpy((void*)(am + 0xD0), (void*)(pl + 0x110), 16);
     ((void (*)(void))GrFn(0xA429B4))();
     ((void (*)(uint64_t))GrFn(0x1C2A3CC))(pl + 0x110);
     uint64_t s = StageMgr(); if (!s) { Log("WARP: stage manager unreadable, stream centre not moved"); return 1; }
     memcpy((void*)(s + 0x10B0), (void*)(pl + 0x110), 16); *(uint8_t*)(s + 0x10C0) = 1;
-    ((void (*)(uint64_t, uint64_t))GrFn(0x3A083C))(s + 0x500, s + 0x10B0);  // bridge 6047: rdx = centre pointer, as the native SetPos tail (23AB6C1) and 39E58D pass it
+    ((void (*)(uint64_t, uint64_t))GrFn(0x3A083C))(s + 0x500, s + 0x10B0);  // rdx = centre pointer, as the native SetPos tail (23AB6C1) and 39E58D pass it
     return 1;
 }
-// ally #618/pc 05:48: cross-world swaps spawned the boss and released the player while the arena cells were still streaming and the game's own load cover
+// cross-world swaps spawned the boss and released the player while the arena cells were still streaming and the game's own load cover
 // (GAMESTATE[2]) was up: ~11 s live fight on a black scene (Shingen, Ally). [Fade] AreaWaitCrossMs (default 15000, 0 = off): for CROSS-world arenas only, hold the
 // player at the arena and the boss unspawned until no cell is blocking and GAMESTATE[2] is 0, at most this long after 'ready'; the fade-in then waits for the
 // same condition within the same window. Same-world swaps are unchanged ([Fade] AreaWaitMs).
-static int g_cfg_fade_areawait_x = 15000, g_cfg_coverrel = -1;  // [ArenaSwap] CoverReleaseMs (pc2 #8619, default -1 = off): cross-world arena only, N ms after 'ready' clear GAMESTATE[2] (the game's load/control cover) by hand
+static int g_cfg_fade_areawait_x = 15000, g_cfg_coverrel = -1;  // [ArenaSwap] CoverReleaseMs (default -1 = off): cross-world arena only, N ms after 'ready' clear GAMESTATE[2] (the game's load/control cover) by hand
 // #9182 (notes/black-source-9182.md): the black after a cross-world Fight now is the game's own loading-screen widget, closed only when the mission
 // sequencer reaches state 0xB (223BE08 -> UiLoadingScreenEnd 3B1B6C, void(void)). [ArenaSwap] LoadingScreenEndMs (default -1 = off): cross-world arena
 // only, N ms after 'ready' call UiLoadingScreenEnd once per swap on the game thread (GAMESTATE[2] is left alone; CoverReleaseMs is independent).
 static int g_cfg_lsend = -1;
 // pc 2026-10-16 (fnowvis3): on pc the arena 'ready' waited 9.3 s for sequencer state 5 (1912 open-world placeable loads); with
 // CrossWorldAreaObjSkipMs > 0 the game lifts its load cover while placeables still stream, so the hold/fade only wait for GAMESTATE[2] = 0.
-// user #8236/#8248 (pc2: Shingen arena cells 193960/439542/633740 are only requested at stage state 4->5, the old world is waited on in sequencer state 4):
+// (Shingen arena cells 193960/439542/633740 are only requested at stage state 4->5, the old world is waited on in sequencer state 4):
 // [ArenaSwap] CrossWorldForceCells = 1: (a) sequencer state 4's StageAreasObjectsReady for the OLD world passes at once, (b) the stream centre is put on the
 // arena point at the click and again when the stage holds the target world, (c) the arena cells are admitted then directly (3A0534 with defer = 1, the
 // pending-list bypass) instead of waiting for state 5. 0 (default) = off.
@@ -140,6 +141,13 @@ static void ArenaTick(void) {
                 if (g_ar.xHeld == 1) { g_ar.xHeld = 2; Log("ARENA +%lu ms cross-world hold over after %lu ms: %s (%d cells blocking, %d placeable loads, GAMESTATE[2] %u)", dt, now - g_ar.tReady, clear ? "arena cells in" : "TIMEOUT", cb, cp, gs ? gs[2] : 0xFF); RushTrace(RT_HOLD, "cross-world hold over after %lu ms: %s", now - g_ar.tReady, clear ? "arena cells in" : "TIMEOUT"); }
                 else if (!g_ar.xHeld) { g_ar.xHeld = 2; Log("ARENA +%lu ms cross-world: arena already clear at ready, no hold", dt); }
             }
+            if (g_ar_near.on && !g_ar.spawned) {
+                if (g_ar_near.on == 1) { g_ar_near.on = 2; ArStart(&g_ar_near.w, now); }
+                const ArNow n = ArRead(g_ar.p); const int r = ArStep(&g_ar_near.w, now, &n);
+                if (!r) { holding = 1; goto owner_wait; }
+                g_ar_near.on = 0;
+                Log("ARENA READY for the Boss run: on the way %lu ms, %lu ms of them for the surroundings (%s); still missing: %d pieces nearby, %d in all, %d cells not set up", dt, now - g_ar_near.w.t0, ArWord(r), n.near_, n.all, n.unset);
+            }
             if (!g_ar.spawned && !g_ar.noBoss) {
                 if (duplicate) goto owner_wait;
                 __attribute__((aligned(16))) float b[4] = {g_ar.b[0], g_ar.b[1], g_ar.b[2], 1.0f};
@@ -171,7 +179,7 @@ static void ArenaTick(void) {
 // (placement / chr) is deleted if the trigger makes it, and control waits until it is gone.
 static int StartArenaEx(uint32_t chr, const float* p, const float* b, float byaw, uint32_t placement, int noBoss) {
     DespawnAll("new swap");  // host: BgmStop + one swapped-in boss at a time
-    memset(&g_ar, 0, sizeof g_ar); g_ar.noBoss = noBoss;
+    memset(&g_ar, 0, sizeof g_ar); g_ar.noBoss = noBoss; g_ar_near.on = noBoss || g_tp_rush_place;
     g_ar.placement = g_arena_placement = placement; g_ar.world = CurWorld();
     g_ar.chr = chr; memcpy(g_ar.p, p, 3 * sizeof(float)); g_ar.yaw = p[3]; memcpy(g_ar.b, b, 3 * sizeof(float)); g_ar.byaw = byaw;
     g_ar.t0 = GetTickCount(); g_ar.lastState = -9; g_ar.lastCell = -9; g_ar.cross = g_xw_busy;
@@ -219,8 +227,9 @@ static int FightNowPlace(ArenaRow* r) {
     float b[3] = {r->b[0], r->b[1], r->b[2]};
     float dx = b[0] - r->p[0], dz = b[2] - r->p[2], d = sqrtf(dx * dx + dz * dz);
     { float safe[4]; if (FellPose(safe)) return FightNowFellPlace(r, b, safe); }  // host: a native fallback that fell
+    if (!g_tp_rush_place) RefillNow("Fight now in place");  // a mission load gives it back itself; a run between its bosses does not (trips_rush.h)
     if (g_cfg_anchor && g_cfg_bossdist > 0 && d > g_cfg_bossdist && !strcmp(r->kind, "start")) {
-        // bridge 4852: a 'start' row's boss is far from the mission start point, usually on another level. Pulling the boss in along the line puts it on the wrong floor or off a ledge (Okita fell 4 m below the player, Nuribotoke stood still: passive).
+        // a 'start' row's boss is far from the mission start point, usually on another level. Pulling the boss in along the line puts it on the wrong floor or off a ledge (Okita fell 4 m below the player, Nuribotoke stood still: passive).
         // Keep the boss on its own catalogue floor and put the player BossDistance away from it, towards the start point, facing it (verified Ally: Okita and Nuribotoke attack within 10 s).
         float k = g_cfg_bossdist / d, pp[4]; pp[0] = b[0] - dx * k; pp[1] = b[1] + 50.0f; pp[2] = b[2] - dz * k;
         pp[3] = atan2f(dx, dz) * 57.2957795f;

@@ -1,5 +1,5 @@
 #pragma once
-// help_wrap.h - word-wrap for the mod menu's help lines (TASK #193290: help was cut at 57 chars with '..').
+// help_wrap.h - word-wrap for the mod menu's help lines (help was cut at 57 chars with '..').
 // Pure, no allocation, no Windows headers: tests/help_wrap_test.cpp covers it offline.
 #include <cstddef>
 #include <cstring>

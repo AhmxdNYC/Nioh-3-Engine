@@ -47,7 +47,9 @@ int main() {
 '''
 d = Path(tempfile.mkdtemp(prefix='dg67_'))
 (d / 't.cpp').write_text(pre + body + main, encoding='utf-8')
-r = subprocess.run(['cl', '/nologo', '/EHa', '/std:c++17', 't.cpp'], cwd=d, capture_output=True, text=True)
+setup = os.environ.get('MSVC_SETUP') or root.parents[1] / 'tools' / 'msvc' / 'setup_x64.bat'  # cl need not be on PATH
+cmd = f'call "{setup}" >nul && cl /nologo /EHa /std:c++17 /Fo"{d / "t.obj"}" /Fe"{d / "t.exe"}" "{d / "t.cpp"}"'
+r = subprocess.run('cmd /s /c "' + cmd + '"', cwd=d, capture_output=True, text=True)
 if r.returncode: print(r.stdout[-3000:], r.stderr[-2000:]); sys.exit(1)
 r = subprocess.run([str(d / 't.exe')], capture_output=True, text=True)
 print(r.stdout.strip()); sys.exit(r.returncode)

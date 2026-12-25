@@ -146,7 +146,7 @@ void StartAll() {
         ti.presentTid = &PresentTid;
         thrsched::Start(ti);
     }
-    {  // render-node timer ([Profiler] NodeTimer = 0, F11). No code patch.
+    {  // render-node timer ([Profiler] NodeTimer = 0 and NodeTimerKey). No code patch.
         rnt::StartInfo ri;
         ri.log = &Log;
         ri.iniPath = g_ini;

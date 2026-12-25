@@ -1,11 +1,11 @@
-#include "../../../shared/n3modules.h"  // N3ModA/W: module .dll first, then the layout-1 root .asi (TASK #197037)
+#include "../../../shared/n3modules.h"  // N3ModA/W: module .dll first, then the layout-1 root .asi
 // ---- drawing --------------------------------------------------------------------------------------------------------------
 constexpr int kBodyMax = 1024;  // lines of one page: every row a page can have (512 of other mods), and its titles
 static_assert(kBodyMax >= secs::kBlockRowsMax + 384);
 struct Row {
     char label[128];
     char tech[24];
-    char value[48];
+    char value[96];
     uint32_t lc, vc;
     bool sel, rule;
     int id = -1;
@@ -42,7 +42,7 @@ static bool IsFlatStepper(int id) {
             const auto& t = modtabs::g_tabs[g_modTab];
             if (t.autoTab || t.chartTab) return modtabs::IsAutoStepper(g_modTab, r);
             if (r < (int)t.m.rows.size()) {
-                return t.m.rows[r].type == n3m::kSlider || t.m.rows[r].type == n3m::kList;
+                return t.m.rows[r].type == n3m::kSlider || t.m.rows[r].type == n3m::kList || t.m.rows[r].type == n3m::kColor;
             }
         }
     }
@@ -91,6 +91,8 @@ void PollUpdateHint(unsigned W, unsigned H, float x, float y, float w, float h) 
 // last corner note drawn (render pixels): the overlay prompt's highlight points at it
 float g_cornerX = 0, g_cornerY = 0, g_cornerW = 0, g_cornerH = 0, g_cornerSc = 1;
 void DrawOverlayPrompt(unsigned W, unsigned H, ULONGLONG t);  // menu/overlayprompt.h
+bool ReportTipOn();
+float DrawReportTip(unsigned W, unsigned H);
 // Top-right reminder with a single clickable, controller-friendly menu instruction.
 float DrawCornerNote(unsigned W, unsigned H, const char* text, uint32_t color) {
     char update[2048]{};
@@ -118,7 +120,7 @@ float DrawCornerNote(unsigned W, unsigned H, const char* text, uint32_t color) {
     return sc;
 }
 
-// bridge 12773 (user #12772, #13257): the Rematch / Practice / Training page is a compact semi-transparent side panel docked right
+// the Rematch / Practice / Training page is a compact semi-transparent side panel docked right
 // (58 columns, was 44; at most ~66% of the screen height), so the boss and the arena stay visible while toggling moves / summoning.
 // The worker sends plain text rows; this only re-lays them out for display (no menu logic here): a title bar (page + status), rows
 // with a selection bar, values right-aligned in one column (ON / OFF / RPT pills, slider bars for the known timed values, '>' for
@@ -155,7 +157,7 @@ bool Cut(char* s, const char* what) {  // removes one occurrence of `what` that 
     }
     return false;
 }
-static void ParseSection(const char* text, Item& o) {  // user #13279: section header row (not selectable)
+static void ParseSection(const char* text, Item& o) {  // section header row (not selectable)
     snprintf(o.label, sizeof o.label, "%s", text + 3);
     const size_t n = strlen(o.label);
     if (n >= 3 && !strcmp(o.label + n - 3, " --")) o.label[n - 3] = 0;
@@ -222,7 +224,7 @@ static void SetSlider(Item& o) {
 void Parse(const char* text, uint32_t color, bool sel, Item& o) {
     memset(&o, 0, sizeof o);
     o.c = color; o.sel = sel; o.slider = -1;
-    if (!strncmp(text, "-- ", 3)) {  // user #13279: section header row (not selectable)
+    if (!strncmp(text, "-- ", 3)) {  // section header row (not selectable)
         ParseSection(text, o);
         return;
     }
@@ -235,7 +237,7 @@ void Parse(const char* text, uint32_t color, bool sel, Item& o) {
     char b[112];
     snprintf(b, sizeof b, "%s", s + sp);
     CutHints(b, o);
-    // human #44361: "left<TAB>right" = an explicit right column (Boss Rematch move rows: '1 : Anim 1.0s  1Hit3<TAB>Attack  [ON]')
+    // "left<TAB>right" = an explicit right column (Boss Rematch move rows: '1 : Anim 1.0s  1Hit3<TAB>Attack  [ON]')
     if (char* tab = strchr(b, '	')) {
         ParseTabbed(b, tab, o);
         return;
@@ -250,7 +252,7 @@ void Parse(const char* text, uint32_t color, bool sel, Item& o) {
 }
 }  // namespace hostui
 
-// DrawRematchHost pieces (cx-pc2 #161620 split)
+// DrawRematchHost pieces (split)
 namespace hostdraw {
 namespace ms = menu_style;
 
@@ -351,7 +353,7 @@ void Value(const hostui::Item& it, float rx, float ly, float cw, float line, flo
     } else if (it.value[0]) {
         uint32_t bg, fg;
         const float vx = rx - vw - (it.sel && it.adj ? cw * 2.f : cw * 0.5f);
-        const char* mark = strrchr(it.value, ' ');  // human #44361: "Attack  [ON]" = text + a trailing state pill
+        const char* mark = strrchr(it.value, ' ');  // "Attack  [ON]" = text + a trailing state pill
         if (ms::PillColors(it.value, bg, fg)) ms::Pill(vx, ly, it.value, bg, it.c == cDim ? cDim : fg, cw, line, scale, a);
         else if (mark && mark[1] == '[' && ms::PillColors(mark + 1, bg, fg)) {
             const int pre = (int)(mark - it.value);
@@ -410,14 +412,13 @@ void Body(const Ln* lines, const hostui::Item* items, int nItems, int bodyN, int
     }
 }
 
-// the selected row's explanation, then the toast (with a coloured marker)
+// the selected row's explanation, then the toast in its colour
 template <class Ln>
-void Tail(const Ln* lines, int bodyN, int n, int toastStart, float y, float x, float width, float tx, float pad, float line, float cw,
+void Tail(const Ln* lines, int bodyN, int n, float y, float x, float width, float tx, float pad, float line, float cw,
           float scale, float a) {
     ms::Divider(x + pad, y, width - 2.f * pad, scale, a);
     y += pad * 0.5f;
     for (int i = bodyN; i < n; ++i, y += line) {
-        if (i == toastStart) osd::DrawRect(tx, y, 2.f * scale, line - 2.f * scale, ms::Fade(lines[i].c, a));
         osd::DrawText(tx + (float)lines[i].col * cw, y + 2.f * scale, lines[i].t, ms::Fade(lines[i].c, a), scale);
     }
 }
@@ -563,8 +564,7 @@ float DrawRematchHost(unsigned W, unsigned H) {
         if (what[0]) wrap(keyed(what, footKey, sizeof footKey), 0, kCols, kCols, cWhite, -1);
         if (applies[0]) wrap(keyed(applies, footKey, sizeof footKey), 0, kCols, kCols, cGray, -1);
     }
-    const int toastStart = n;
-    if (g_rematchView.toast[0]) wrap(keyed(g_rematchView.toast, toastKey, sizeof toastKey), 1, kCols - 1, kCols - 1, g_rematchView.toastColor | 0xFF000000u, -1);
+    if (g_rematchView.toast[0]) wrap(keyed(g_rematchView.toast, toastKey, sizeof toastKey), 0, kCols, kCols, g_rematchView.toastColor | 0xFF000000u, -1);
     const int tailV = n - bodyN;
     const bool statusOwnLine = status[0] && (int)(strlen(title) + strlen(status)) + 3 > kCols;
     const bool tabHints = !g_rematchFromAddon;  // #44232
@@ -594,10 +594,10 @@ float DrawRematchHost(unsigned W, unsigned H) {
         osd::DrawRect(sx, bodyTop, 2.f * scale, bodyH, ms::Fade(ms::kTrack, a));
         osd::DrawRect(sx, bodyTop + (bodyH - th) * (float)firstV / (float)(bodyV - shownV), 2.f * scale, th, ms::Fade(ms::kAccent, a));
     }
-    // explanation of the selected row, then the toast (with a coloured marker)
+    // explanation of the selected row, then the toast in its colour
     float y = bodyTop + bodyH + pad * 0.5f;
     if (tailV) {
-        hostdraw::Tail(lines, bodyN, n, toastStart, y, x, width, tx, pad, line, cw, scale, a);
+        hostdraw::Tail(lines, bodyN, n, y, x, width, tx, pad, line, cw, scale, a);
     }
     // button prompts in a darker footer band
     y = y0 + h - hintH;
@@ -634,7 +634,7 @@ static float DrawBossCover(unsigned W, unsigned H) {
     const float scale=W<960?1.25f:2.0f;
     const float x=(float)W*0.06f,y=(float)H*0.43f;
     const float width=(float)W*0.72f<640.0f?(float)W*0.72f:640.0f;
-    osd::DrawText(x,y,"Loading boss match",menu_style::kTitleText,scale);  // user #13293: Rematch -> Boss Matches
+    osd::DrawText(x,y,"Loading the boss fight",menu_style::kTitleText,scale);
     // Indeterminate activity, never a fabricated asset/time percentage.
     // Stage labels derive only from the coherent provider phase.
     const float travel=width*0.78f;
@@ -643,9 +643,9 @@ static float DrawBossCover(unsigned W, unsigned H) {
     osd::DrawRect(x,y+52.0f,width,6.0f,menu_style::kTrack);
     osd::DrawRect(x+offset,y+52.0f,width*0.22f,6.0f,menu_style::kAccent);
     const char* stage=g_rematchView.coverPhase==1?"Preparing...":
-        (g_rematchView.coverPhase==2?"Starting boss match...":"Entering boss arena...");
+        (g_rematchView.coverPhase==2?"Starting the boss fight...":"Entering boss arena...");
     osd::DrawText(x,y+64.0f,stage,cGray,scale);  // #65319: same scale as the title, or descenders are clipped
-    osd::DrawText(x,(float)H-50.0f,"B / Escape: show game",cGray,1.0f);
+    osd::DrawText(x,(float)H-34.0f-(float)osd::kGlyphH*scale,"B / Escape: show game",cGray,scale);  // the returned scale, as above
     g_coverDrawnToken=g_coverToken.load();return scale;
 }
 
@@ -716,20 +716,30 @@ static bool PutNavRows(P& put, Row (&body)[kBodyMax], int& nb, int& selRow, cons
         put(body, nb, kBodyMax, lab, isChart ? "(charts)" : isAuto ? "(installed mod)" : "", "A: open", cWhite, cCyan, id == g_sel, false);
         return true;
     }
+    if (IsCardRow(id)) {
+        const int i = id - kModsCardFirst;
+        if (!i || strcmp(modtabs::GroupOf(i), modtabs::GroupOf(i - 1))) put(body, nb, kBodyMax, modtabs::GroupOf(i), "", "", cCyan, cWhite, false, false);
+        if (id == g_sel) selRow = nb;
+        char lab[64];
+        const bool on = modtabs::CardOn(i);
+        snprintf(lab, sizeof lab, "%s%s", id == g_sel ? "> " : "  ", modtabs::g_mods[i].card.c_str());
+        put(body, nb, kBodyMax, lab, "", on ? "[ON]" : "[OFF]", id == g_sel ? cWhite : cGray, on ? cGreen : cDim, id == g_sel, false);
+        return true;
+    }
     if (id >= kModsOnFirst && id < kModsOnFirst + kModsOnMax) {
         const int i = id - kModsOnFirst;
         const char* grp = modtabs::GroupOf(i);
         const char* prevGrp = i > 0 ? modtabs::GroupOf(i - 1) : nullptr;
-        if (grp && grp[0] && (!prevGrp || strcmp(grp, prevGrp) != 0)) {
+        if (modtabs::CardOf(i).empty() && grp && grp[0] && (!prevGrp || strcmp(grp, prevGrp) != 0)) {
             char hdr[80];
             snprintf(hdr, sizeof hdr, "%s", grp);
             put(body, nb, kBodyMax, hdr, "", "", cCyan, cWhite, false, false);
         }
         if (id == g_sel) selRow = nb;
         const bool on = i < (int)modtabs::g_on.size() ? modtabs::g_on[i] != 0 : true;
-        const bool notLoaded = LiveNotLoaded(i);  // human 2026-12-19: a mod with a live switch that did not load this session
+        const bool notLoaded = LiveNotLoaded(i);  // a mod with a live switch that did not load this session
         char lab[64], val[48];
-        snprintf(lab, sizeof lab, "%s%s", id == g_sel ? "> " : "  ", modtabs::Disp(i));
+        snprintf(lab, sizeof lab, "%s%s%s", id == g_sel ? "> " : "  ", modtabs::CardOf(i).empty() ? "" : "  ", modtabs::Disp(i));
         const std::string needOff = on && !notLoaded ? modtabs::NeedOff(i) : std::string();  // report #304 UX
         if (notLoaded) snprintf(val, sizeof val, "%s", on ? "[ON] not loaded" : "not loaded");
         else if (!needOff.empty()) snprintf(val, sizeof val, "[ON] needs %s", needOff.c_str());
@@ -751,11 +761,20 @@ static bool PutNavRows(P& put, Row (&body)[kBodyMax], int& nb, int& selRow, cons
         const std::string& ln = okTab ? modtabs::g_tabs[g_modTab].loadNote : std::string();
         if (r == 0 && !ln.empty()) put(body, nb, kBodyMax, ln.c_str(), "", "", cGold, cGold, false, false);
         if (id == g_sel) selRow = nb;
-        char lab[64], val[48];
-        snprintf(lab, sizeof lab, "%s%s", id == g_sel ? "> " : "  ", okTab ? modtabs::g_tabs[g_modTab].m.rows[r].label.c_str() : "?");
+        char lab[64], val[96];
+        if (r == 0) modtabs::Follow(g_modTab, Now());
+        snprintf(lab, sizeof lab, "%s%s%s", id == g_sel ? "> " : "  ", colorrow::IsSlider(id) ? "  " : "", okTab ? modtabs::g_tabs[g_modTab].m.rows[r].label.c_str() : "?");
         modtabs::ValueText(g_modTab, r, val, sizeof val);
-        const uint32_t vc = !ln.empty() ? cDim : !strcmp(val, "[VIEWING]") ? cGold : !strcmp(val, "[ON]") ? cGreen : !strcmp(val, "[OFF]") ? cDim : cCyan;
-        put(body, nb, kBodyMax, lab, ln.empty() ? "" : "(not loaded)", val, ln.empty() ? cWhite : cDim, vc, id == g_sel, false);
+        if (modtabs::TextyRow(g_modTab, r) && !look::Showing() && strlen(val) > 26) {  // the text menu has one narrow line: the code, or the start
+            const char* gap = strstr(val, "  ");
+            if (gap && gap - val <= 26) val[gap - val] = 0;
+            else memcpy(val + 23, "...", 4);
+        }
+        const bool off = modtabs::RowOff(g_modTab, r);  // OffWhile=
+        const std::string lacks = modtabs::Lacks(g_modTab, r);  // When=: it does nothing now
+        const bool dim = !ln.empty() || off || !lacks.empty();
+        const uint32_t vc = dim ? cDim : !strcmp(val, "[VIEWING]") ? cGold : !strcmp(val, "[ON]") ? cGreen : !strcmp(val, "[OFF]") ? cDim : cCyan;
+        put(body, nb, kBodyMax, lab, !ln.empty() ? "(not loaded)" : lacks.empty() ? "" : "(not used)", val, dim ? cDim : cWhite, dim ? vc : colorrow::TextColor(id, vc), id == g_sel, false);
         return true;
     }
     if (id == kModPageRow) {  // the manifest tab's own page (its mod's Page Provider)
@@ -764,6 +783,25 @@ static bool PutNavRows(P& put, Row (&body)[kBodyMax], int& nb, int& selRow, cons
         if (id == g_sel) selRow = nb;
         snprintf(lab, sizeof lab, "%s%s", id == g_sel ? "> " : "  ", p && p->title ? p->title : "More");
         put(body, nb, kBodyMax, lab, "", "A: open", cWhite, cCyan, id == g_sel, false);
+        return true;
+    }
+    if (const int m = modehome::IndexIn(id, kModeFirst); m >= 0) {
+        if (id == g_sel) selRow = nb;
+        char lab[64];
+        const bool open = modehome::Of(m) == modehome::kOpen;
+        snprintf(lab, sizeof lab, "%s%s", id == g_sel ? "> " : "  ", modehome::kModes[m].name);
+        put(body, nb, kBodyMax, lab, "", modehome::ValueText(m), open ? cWhite : cDim, open ? cCyan : cDim, id == g_sel, false);
+        return true;
+    }
+    if (const int m = modehome::IndexIn(id, kModeSwitchFirst); m >= 0) {
+        if (g_modeSwitchHead) put(body, nb, kBodyMax, "Modes on or off", "", "", cCyan, cWhite, false, false);
+        g_modeSwitchHead = false;
+        if (id == g_sel) selRow = nb;
+        char lab[64], val[48];
+        const bool on = modehome::SwitchOn(m);
+        snprintf(lab, sizeof lab, "%s%s", id == g_sel ? "> " : "  ", modehome::kModes[m].name);
+        snprintf(val, sizeof val, "%s%s", on ? "[ON]" : "[OFF]", modehome::NeedsRestart(m) ? "  * restart the game to apply" : "");
+        put(body, nb, kBodyMax, lab, "", val, id == g_sel ? cWhite : cGray, on ? cGreen : cDim, id == g_sel, false);
         return true;
     }
     if (id == kMenuLayoutTabRow) {
@@ -899,17 +937,14 @@ static bool PutAppRows(P& put, Row (&body)[kBodyMax], int& nb, int& selRow, cons
             armed ? "A again: confirm" : off ? "A: put back" : "A: turn off", cWhite, armed ? cYellow : cCyan, id == g_sel, false);
         return true;
     }
-    if (id == kModMenuRow || id == kCloseTopRow || id == kReportRow) {
-        if (g_pages.page == pReportTab && id == kReportRow) put(body, nb, kBodyMax, "Feedback & Reports", "", "", cCyan, cWhite, false, false);
+    if (id == kReportRow) {
+        if (g_pages.page == pReportTab) put(body, nb, kBodyMax, "Feedback & Reports", "", "", cCyan, cWhite, false, false);
         if (id == g_sel) selRow = nb;
-        const bool mod = id == kModMenuRow;
-        const bool rep = id == kReportRow && g_pages.page == pReportTab;
-        const char* lab = mod ? (id == g_sel ? "> Mod menu" : "  Mod menu")
-            : id == kCloseTopRow ? (id == g_sel ? "> Close menu" : "  Close menu")
-            : rep ? (id == g_sel ? "> Report a problem" : "  Report a problem")
+        const bool rep = g_pages.page == pReportTab;
+        const char* lab = rep ? (id == g_sel ? "> Report a problem" : "  Report a problem")
             : (id == g_sel ? "> Report" : "  Report");
         put(body, nb, kBodyMax, lab, "",
-            mod ? "A: top page" : id == kCloseTopRow ? "A: close" : "A: report",
+            "A: report",
             id == g_sel ? cWhite : cGray, cCyan, id == g_sel, false);
         return true;
     }
@@ -940,7 +975,7 @@ static bool PutConfigRows(P& put, Row (&body)[kBodyMax], int& nb, int& selRow, c
         const auto& d = kConfigSettings[index];
         const auto& v = g_configValues.values[(size_t)index];
         char lab[128], text[128];
-        snprintf(lab, sizeof(lab), "%s%s", id == g_sel ? "> " : "  ", d.label);
+        snprintf(lab, sizeof(lab), "%s%s%s", id == g_sel ? "> " : "  ", colorrow::IsSlider(id) ? "  " : "", d.label);
         // #13296: value only (ON / OFF pill for switches); how it applies is in the explanation below the list
         // #106442: Auto button style shows what it resolved to, e.g. "Auto (Xbox)", so the player can tell Auto from a pinned Xbox
         char shown[64];
@@ -951,7 +986,7 @@ static bool PutConfigRows(P& put, Row (&body)[kBodyMax], int& nb, int& selRow, c
             : v.changed ? (d.apply == setting_ui::Apply::NextLaunch ? "  * restart to apply" : "  * changed") : "");
         if (id == g_sel) selRow = nb;
         put(body, nb, kBodyMax, lab, "", text, id == g_sel ? cWhite : cGray,
-            d.kind == setting_ui::Kind::Manual ? cDim : v.changed ? cYellow : cGray, id == g_sel, false);
+            d.kind == setting_ui::Kind::Manual ? cDim : colorrow::TextColor(id, v.changed ? cYellow : cGray), id == g_sel, false);
         return true;
     }
     if (id >= kCount) {
@@ -970,14 +1005,15 @@ static bool PutMeterSettingRows(P& put, Row (&body)[kBodyMax], int& nb, int& sel
 }
 
 static const char* RootGroupHeader(int id) {
-    if (id == kModMenuRow || id == kCloseTopRow || id == kReportRow || id == kShareDataRow) return nullptr;
+    if (id == kReportRow || id == kShareDataRow) return nullptr;
     if (id == kPageRow + pDisplay) return "Mod Menu";
     if (id == kPageRow + pSettings) return "Nioh 3 Engine Fix";
     if (id == kCamKiTabRow) return "QoL & Visuals";
-    if (id == kRematchRow || id == kPracticeRow || id == kPlayerRow || id == kSoulCoresRow || id == kCarnageRow || id == kBossRushRow) return "Combat & Gameplay";
+    if (id == kRematchRow || id == kPracticeRow || id == kPlayerRow || id == kBossRushRow) return "Bosses & Training";
+    if (id == kSoulCoresRow || id == kCarnageRow) return "Combat & Gameplay";
     if (id >= kModTabFirst && id < kModTabFirst + kModTabMax) return modtabs::TabGroupName(id - kModTabFirst);
     if (id == kModsTabRow || id == kSavesTabRow || id == kMenuLayoutTabRow || id == kReportTabRow || id == kHotkeysTabRow || id == kUpdatePageRow ||
-        id == kPatchNotesRow || id == kReverseModsRow || id == kClose) return "Tools & Menu";
+        id == kPatchNotesRow || id == kReverseModsRow) return "Tools & Menu";
     return nullptr;
 }
 
@@ -988,9 +1024,12 @@ static void FillBody(P& put, Row (&body)[kBodyMax], int& nb, int& selRow) {
     const char* prevHdr = nullptr;  // the last group header drawn (page sections reuse it: no repeat over their first row)
     int pageRows[kMenuRowCap];
     const int pageN = PageRows(pageRows, false);
+    g_modeSwitchHead = true;
     // an anchored page-section row stands in for an EngineFix row: the kOrder group header logic sees that row (menu/sections.h)
     auto hostOf = [](int x) { const int h = secs::HostId(x); return h >= 0 ? h : x; };
+    const bool listed = optpage::Of(g_pages.page).n != 0;  // a page with headings of its own (menu/optimize_rows.h)
     auto orderHeader = [&](int oi) {
+        if (listed) return;
         if (!((!g_cfg.layout && g_pages.page != pRoot) || g_pages.page == pAll)) return;
         // Recover the preceding section even when its first row is hidden.
         pending = nullptr;
@@ -1018,6 +1057,10 @@ static void FillBody(P& put, Row (&body)[kBodyMax], int& nb, int& selRow) {
                 put(body, nb, kBodyMax, grp, "", "", cCyan, cWhite, false, false);
                 prevRootGrp = grp;
             }
+        }
+        if (const char* g = listed ? optpage::GroupOf(g_pages.page, hostOf(id)) : nullptr; g && g[0] && (!prevHdr || strcmp(prevHdr, g))) {
+            put(body, nb, kBodyMax, g, "", "", cCyan, cWhite, false, false);
+            prevHdr = g;
         }
         if (const N3SectionRow* sr = secs::RowOf(id)) {  // a page section's row (menu/sections.h): header + row, the owner's texts
             int slot = -1, idx = -1;
@@ -1058,20 +1101,20 @@ static void FillBody(P& put, Row (&body)[kBodyMax], int& nb, int& selRow) {
         const char* plain = kItems[id].plain;
         snprintf(lab, sizeof(lab), "%s%s", id == g_sel ? "> " : "  ", plain);
         if (id == g_sel) selRow = nb;
-        const bool avail = Available(id) || id >= kSave || id == kPerfNote;
+        const bool avail = Available(id) || id >= kSave;
         put(body, nb, kBodyMax, lab, kItems[id].tech, v, id == g_sel ? cWhite : (avail ? cGray : cDim), vc, id == g_sel, false);
         tagId();
     }
 }
 
 static bool ExplainNavRows(char (&what)[320], char (&effect)[320]) {
-    if (look::Explain(g_sel, what, effect)) return true;
+    if (look::Explain(g_sel, what, effect) || modehome::Explain(g_sel, what, effect)) return true;
     if (g_sel == kResetPageRow) {
         snprintf(what, sizeof(what), "Restore this page's editable settings to the values shipped with the mod.");
         snprintf(effect, sizeof(effect), "%s", g_defaultsNote);
     } else if (g_sel == kRematchRow) {
-        snprintf(what, sizeof(what), "Boss Matches: replay cleared bosses in their arena or from their shrine. Death and loot rules are shared with Training.");
-        snprintf(effect, sizeof(effect), "Arena matches use your death and loot rules. Mission replays keep normal rewards. Solo and cleared-boss checks still apply.");
+        snprintf(what, sizeof(what), "One boss: fight a cleared boss in its own arena, or start at its shrine. Fight options are the same in every boss mode.");
+        snprintf(effect, sizeof(effect), "Fights in the arena use your death and loot rules. A start at the shrine keeps normal rewards. Solo only.");
     } else if (g_sel == kPlayerRow) {
         snprintf(what, sizeof(what), "Player settings: infinite health, player stats, Beyond Infinity timing and controller features.");
         snprintf(effect, sizeof(effect), "Opens independently of Training. Each option states where it applies.");
@@ -1094,11 +1137,11 @@ static bool ExplainNavRows(char (&what)[320], char (&effect)[320]) {
         snprintf(what, sizeof(what), "Saves: named copies and backups of your save data, and switching between them.");
         snprintf(effect, sizeof(effect), "Only at the title screen. Drawn by the Saves mod.");
     } else if (g_sel == kBossRushRow) {
-        snprintf(what, sizeof(what), "Boss Rush: fight a run of beaten bosses back to back - Main story, DLC bosses, a short Gauntlet or your own custom run.");
-        snprintf(effect, sizeof(effect), "Each boss starts with Boss Matches' Fight now; a kill moves on. Shows k/N, the run timer and each boss's split. Solo only.");
+        snprintf(what, sizeof(what), "Boss Rush: fight one boss in its own arena, or a run of bosses back to back - Main story, DLC bosses, a short Gauntlet or your own list.");
+        snprintf(effect, sizeof(effect), "One boss and A run each keep their own difficulty. Records and the HUD are for both. Solo only.");
     } else if (g_sel == kPracticeRow) {
-        snprintf(what, sizeof(what), "Training: choose a location, add bosses, and control their moves. Shared player and boss stats also affect spawned Boss Matches.");
-        snprintf(effect, sizeof(effect), "Training retries in place when you die. Return to where I was ends the session. Frame meter: HUD & Meters. Saved games: the Saves tab at the title screen.");
+        snprintf(what, sizeof(what), "Boss Practice: choose a location, add bosses, and control their moves. Shared player and boss stats also affect Boss Rush.");
+        snprintf(effect, sizeof(effect), "Boss Practice retries in place when you die. Return to where I was ends the session. Frame meter: HUD & Meters. Saved games: the Saves tab at the title screen.");
     } else return false;
     return true;
 }
@@ -1106,7 +1149,7 @@ static bool ExplainNavRows(char (&what)[320], char (&effect)[320]) {
 static bool ExplainInfoRows(char (&what)[320], char (&effect)[320]) {
     if (g_sel == kMenuLayoutTabRow) {
         snprintf(what, sizeof(what), "Mod Menu: move the menu to the left, center, or right, adjust width (tabs shown), height, text size, and button icons.");
-        snprintf(effect, sizeof(effect), "Applies live on every tab (including Boss Matches, Training, and installed mods). Saved when you close the menu.");
+        snprintf(effect, sizeof(effect), "Applies live on every tab (including Bosses, Training, and installed mods). Saved when you close the menu.");
     } else if (g_sel == kMenuDockRow) {
         snprintf(what, sizeof(what), "Dock the mod menu to the Right, Left, or Center of the screen. Left/Right or A switches live.");
         snprintf(effect, sizeof(effect), "Applies immediately across all tabs. Resets manual horizontal nudge to 0%%. Saved on close.");
@@ -1148,18 +1191,24 @@ static bool ExplainInfoRows(char (&what)[320], char (&effect)[320]) {
             snprintf(what, sizeof(what), "Active hotkeys across all enabled mods.");
             snprintf(effect, sizeof(effect), "A / Enter refreshes the list.");
         }
-    } else if (g_sel == kModsTabRow) {  // TASK #197309
+    } else if (g_sel == kModsTabRow) {
         snprintf(what, sizeof(what), "Turn each mod on or off. Mods with a manifest.ini in their Mods folder are listed too.");
         snprintf(effect, sizeof(effect), "Saved to [Mods] in Nioh3Engine.ini. Applies at the next game start.");
     } else if (g_sel >= kModTabFirst && g_sel < kModTabFirst + kModTabMax) {
         const int ti = g_sel - kModTabFirst;
         const bool okTi = ti < (int)modtabs::g_tabs.size();
-        const bool au = okTi && modtabs::g_tabs[ti].autoTab;  // TASK #197722
+        const bool au = okTi && modtabs::g_tabs[ti].autoTab;
         const bool ch = okTi && modtabs::g_tabs[ti].chartTab;
         if (ch) snprintf(what, sizeof(what), "Auto-discovered PNG reference charts from this mod's folder (%zu image%s).", modtabs::g_tabs[ti].chartPaths.size(), modtabs::g_tabs[ti].chartPaths.size() == 1 ? "" : "s");
         else if (au) snprintf(what, sizeof(what), "Settings read from this mod's own file %s (nothing of theirs is changed but the values you set).", modtabs::g_tabs[ti].m.ini.c_str());
         else snprintf(what, sizeof(what), "Settings from this mod's manifest.ini.");
         snprintf(effect, sizeof(effect), "%s", ch ? "Renders crisp PNG charts beside the menu with zoom and scroll." : "Rename the tab in the launcher ([MenuNames] in Nioh3Engine.ini).");
+    } else if (IsCardRow(g_sel)) {
+        const int mi = g_sel - kModsCardFirst;
+        std::string all;
+        for (int k : modtabs::CardOf(mi)) all += (all.empty() ? "" : ", ") + std::string(modtabs::Disp(k));
+        snprintf(what, sizeof(what), "Turns all of %s on or off: %s. Each has its own switch below while this is on.", modtabs::g_mods[mi].card.c_str(), all.c_str());
+        snprintf(effect, sizeof(effect), "%s", modtabs::g_note[0] ? modtabs::g_note : "Some of them need a game restart; the line here says which.");
     } else if (g_sel >= kModsOnFirst && g_sel < kModsOnFirst + kModsOnMax) {
         snprintf(what, sizeof(what), "A flips, Right = on, Left = off.");
         const int mi = g_sel - kModsOnFirst;
@@ -1171,11 +1220,15 @@ static bool ExplainInfoRows(char (&what)[320], char (&effect)[320]) {
         const int r = g_sel - kModItemFirst;
         const bool ok = g_modTab >= 0 && g_modTab < (int)modtabs::g_tabs.size() && r < (int)modtabs::g_tabs[g_modTab].m.rows.size();
         const std::string help = ok ? modtabs::g_tabs[g_modTab].m.rows[r].help : std::string();
-        const bool au = g_modTab >= 0 && g_modTab < (int)modtabs::g_tabs.size() && modtabs::g_tabs[g_modTab].autoTab;  // TASK #197722
+        const bool au = g_modTab >= 0 && g_modTab < (int)modtabs::g_tabs.size() && modtabs::g_tabs[g_modTab].autoTab;
         const bool ch = g_modTab >= 0 && g_modTab < (int)modtabs::g_tabs.size() && modtabs::g_tabs[g_modTab].chartTab;
         snprintf(what, sizeof(what), "%s", help.empty() ? "Left / Right change it, A sets the default." : help.c_str());
+        const std::string offWhy = modtabs::RowOff(g_modTab, r) ? modtabs::OffText(modtabs::g_tabs[g_modTab], modtabs::g_tabs[g_modTab].m.rows[r]) : std::string();
         const std::string& ln = g_modTab >= 0 && g_modTab < (int)modtabs::g_tabs.size() ? modtabs::g_tabs[g_modTab].loadNote : std::string();
-        snprintf(effect, sizeof(effect), "%s", modtabs::g_note[0] ? modtabs::g_note : !ln.empty() ? ln.c_str() : ch ? "Left / Right changes chart, zoom, scroll, or placement." : au ? "Left / Right change it, A flips a toggle. Saved into the mod's own file at once." : "Left / Right change it, A sets the default. Saved at once.");
+        const std::string lacks = modtabs::Lacks(g_modTab, r);
+        const n3m::Row* const texty = modtabs::TextyRow(g_modTab, r);
+        const std::string unused = lacks.empty() ? "" : "Not used now. It needs " + lacks + ".";
+        snprintf(effect, sizeof(effect), "%s", !offWhy.empty() ? offWhy.c_str() : modtabs::g_note[0] ? modtabs::g_note : !ln.empty() ? ln.c_str() : !unused.empty() ? unused.c_str() : ch ? "Left / Right changes chart, zoom, scroll, or placement." : au ? "Left / Right change it, A flips a toggle. Saved into the mod's own file at once." : colorrow::IsColor(g_sel) ? colorrow::Open(g_sel) ? "Left / Right picks a colour, A closes the sliders. Saved at once." : "Left / Right picks a colour, A opens hue, saturation and brightness. Saved at once." : texty ? texty->type == n3m::kText ? "A opens a box to type in. Saved at once." : "A copies it." : "Left / Right change it, A sets the default. Saved at once.");
     } else if (g_sel == kModPageRow) {
         const N3PageProvider* p = ModTabProvider(g_modTab);
         snprintf(what, sizeof(what), "A: open %s. The mod draws this page itself.", p && p->title ? p->title : "this page");
@@ -1221,13 +1274,13 @@ static void ExplainPageRows(char (&what)[320], char (&effect)[320]) {
     if (!g_cfg.layout && g_sel >= kPageRow && g_sel < kBackRow) {
         const int pg = g_sel - kPageRow;
         const char* w = pg == pDisplay ? "Display: overlays, FPS, time of day, weather, color filter, HUD and loading-screen auto-click."
-            : pg == pSettings ? "Optimizations: a preset at the top, then CPU, GPU, Game and Frame Gen."
+            : pg == pSettings ? "Optimize: frame generation, world shading, frame limit and the other choices most players need."
+            : pg == pAdvanced ? "Everything else: looks, processor, graphics card, loading, and the experimental settings at the end."
             : pg == pOvController ? "Controller overlay: on/off, position, size, opacity, pressed colour, button style."
             : pg == pOvInput ? "Input display: the vertical input history, its side and row count."
             : pg == pOvHud ? "Game HUD: hide the whole gameplay HUD with the master row, or hide health / Ki, style crest, stance, shortcuts, guardian, amrita, money, boss bar, minimap, enemy health bars and lock-on one by one."
             : pg == pOvFps ? "FPS counter, frame time, game speed, position and size, timing diagnostics."
-            : pg == pSCpu ? "CPU fixes and experiments, thread scheduling." : pg == pSGpu ? "GPU fixes, experiments and the look-changing Extra performance rows."
-            : pg == pSGame ? "Frame pacing, latency, job-thread limits and other next-launch game settings." : pg == pFrameGen ? "Frame-gen presenter fixes." : "";
+            : pg == pFrameGen ? "Frame generation and the game's display options." : "";
         snprintf(what, sizeof(what), "%s", w);
         snprintf(effect, sizeof(effect), "A / Enter opens this page.");
     } else if (const int index = ConfigIndex(g_sel); index >= 0) {
@@ -1240,7 +1293,11 @@ static void ExplainPageRows(char (&what)[320], char (&effect)[320]) {
 }
 
 static void ExplainSettingRows(char (&what)[320], char (&effect)[320]) {
-    if (secs::Explain(g_sel, what, sizeof what, effect, sizeof effect)) return;  // a page section's row: the owner's help
+    if (secs::Explain(g_sel, what, sizeof what, effect, sizeof effect)) {  // a page section's row: the owner's help
+        const char* t = what[0] == '[' && optpage::Of(g_pages.page).n ? strstr(what, ": ") : nullptr;  // "[Section] Key: " of the ini: not on the pages in plain words
+        if (t) memmove(what, t + 2, strlen(t + 2) + 1);
+        return;
+    }
     ExplainPageRows(what, effect);
 }
 
@@ -1248,7 +1305,7 @@ template <class A>
 static void AddTailNotes(A& addT, const ULONGLONG t, char (&what)[320], char (&effect)[320], size_t wrapCols) {
     addT("", cWhite, true);
     ForMenuNotes([&](const N3PageLine& l) { addT(l.row.text, l.row.color | 0xFF000000u); });
-    {  // TASK #193290: the help used to be one row each, cut at 58 columns ('..'); word-wrap it instead (what <= 4 rows,
+    {  // the help used to be one row each, cut at 58 columns ('..'); word-wrap it instead (what <= 4 rows,
        // effect <= 3 rows, '..' only when even that is too short). 25 rows at 800p and 1080p still leave >= 6 body rows.
         char hl[4][helpwrap::kLineCap];
         int hn = helpwrap::Wrap(what, wrapCols, 4, hl);
@@ -1351,8 +1408,8 @@ static __forceinline void DrawRowValue(const Row& rw, bool isHead, const float x
     char tok[8] = {};
     const size_t tl = strcspn(rw.value, " ");
     if (tl < sizeof tok) memcpy(tok, rw.value, tl);
-    const char* pt = ms::PillText(tok);  // human #44361: ON / OFF drawn as [ON] / [OFF]
-    const uint32_t vcol = rw.vc == cGreen ? cGray : rw.vc;  // human #44361: no green text for ON values (the [ON] pill says it)
+    const char* pt = ms::PillText(tok);  // ON / OFF drawn as [ON] / [OFF]
+    const uint32_t vcol = rw.vc == cGreen ? cGray : rw.vc;  // no green text for ON values (the [ON] pill says it)
     if (!isHead && rw.id >= kHotkeyRowFirst && rw.id < kHotkeyRowFirst + kHotkeyRowMax && rw.value[0]) {
         ms::Keycap(vx, y, rw.value, rw.vc == cOrange, cw, lineH, sc, fa);
     } else if (!isHead && tok[0] && ms::PillColors(pt, bg, fg)) {  // "ON", "OFF  * restart", "ON  (ini)": pill + the rest as text
@@ -1408,7 +1465,7 @@ static void DrawMenuRow(const Row& rw, bool isHead, int& line, const float x0, c
 
 // The help of the selected row: what it does, then picture / timing, when it applies and the measured effect.
 static void ExplainSelected(char (&what)[320], char (&effect)[320]) {
-    snprintf(what, sizeof(what), "%s", g_sel >= kCount ? (g_sel == kModMenuRow ? "Jump to the first page of the mod menu." : g_sel == kCloseTopRow ? "Close the mod menu." : g_sel == kReportRow ? "Report a problem: type what went wrong, then Send. The mod report and recent logs go with it. Needs Share data ON." : g_sel == kBackRow ? "Return to the parent menu." : "A / Enter opens this settings group.") : kItems[g_sel].what);
+    snprintf(what, sizeof(what), "%s", g_sel >= kCount ? (g_sel == kReportRow ? "Report a problem: type what went wrong, then Send. The mod report and recent logs go with it. Needs Share data ON." : g_sel == kBackRow ? "Return to the parent menu." : "A / Enter opens this settings group.") : kItems[g_sel].what);
     snprintf(effect, sizeof(effect), "%s", g_sel >= kCount ? "Settings keep their current values when you change pages." : kItems[g_sel].effect);
     if (!ExplainMenuRows(what, effect)) ExplainSettingRows(what, effect);
     if (g_sel < kCount && !Available(g_sel)) {
@@ -1441,8 +1498,8 @@ float DrawImpl(unsigned W, unsigned H) {
         if (!g_open) return DrawCornerNote(W, H, holdNote, cGold);
     }
     if (!g_open) {
-        const bool prompt = g_promptOn != 0;  // first-launch popup: it always shows the reminder it asks about
-        if (prompt) osd::DrawRect(0, 0, (float)W, (float)H, 0x8C000000);  // dim the game behind it (the reminder stays bright)
+        const bool tip = ReportTipOn(), prompt = g_promptOn != 0 && !tip;  // first-launch popup: it always shows the reminder it asks about
+        if (prompt || tip) osd::DrawRect(0, 0, (float)W, (float)H, 0x8C000000);  // dim the game behind it (the reminder stays bright)
         if (g_cfg.pauseHint == 2 || (g_cfg.pauseHint && g_paused) || prompt) {
             std::string s = "Mod menu: ";
             if (InputModality() == MOD_KEY && g_cfg.vk) s += g_cfg.keyName;
@@ -1455,9 +1512,10 @@ float DrawImpl(unsigned W, unsigned H) {
             } else s += GestureText();
             const float sc = DrawCornerNote(W, H, s.c_str(), cWhite);
             if (prompt) DrawOverlayPrompt(W, H, t);
+            if (tip) DrawReportTip(W, H);
             return sc;
         }
-        return 0;
+        return tip ? DrawReportTip(W, H) : 0;
     }
 
     if (look::Active()) {
@@ -1487,7 +1545,7 @@ float DrawImpl(unsigned W, unsigned H) {
     };
     auto addT = [&](const char* label, uint32_t lc, bool rule = false) { put(tail, nt, 28, label, "", "", lc, cWhite, false, rule); };
     char title[96];
-    // user #13279/#13296: plain title (the page name), the version goes to the right edge of the title bar
+    // plain title (the page name), the version goes to the right edge of the title bar
     snprintf(title, sizeof(title), "%s", PageName(g_pages.page));
     {
         int c = 0;
@@ -1502,7 +1560,7 @@ float DrawImpl(unsigned W, unsigned H) {
     const PanelLayout lay = ComputePanelLayout(W, H);
     AddTailNotes(addT, t, what, effect, (size_t)lay.cols);
     const int pg = g_pages.page;
-    if (pg == pSettings || pg == pSCpu || pg == pSGpu || pg == pSGame || pg == pFrameGen || pg == pDiagnostics || pg == pAll)
+    if (pg == pSettings || pg == pAdvanced || pg == pFrameGen || pg == pDiagnostics || pg == pAll)
         AddTailStats(addT);
     // footer / save status; UO #9: the two prompt rows are pad badges or key caps, by InputModality() (no toggle)
     const bool keyMode = InputModality() == MOD_KEY;

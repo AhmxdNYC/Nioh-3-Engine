@@ -5,7 +5,7 @@
 #pragma once
 constexpr int kItPageDefaults = -69;
 bool PageHasDefaults(int page) {
-    return page == uDojo || page == uFightRules ||  // G-br: Death and loot (moved from Boss Rematch)
+    return page == uDojo || page == uFight ||
            page == uPlayer || page == uBossVitals || page == uBoss || page == uMoveCat || page == uPlayerStats || page == uBossKi ||
            (page == uPracticeHub && TrainingExport("Nioh3Training_PracticeFreeze")) ||
            (page == uTools && SpawnedCount() && TrainingExport("Nioh3Training_StanceTimer"));
@@ -18,21 +18,20 @@ template <size_t N> bool ResetPracticeStats(const int (&ids)[N]) {
     for (int id : ids) if (PstSet(id, PstDefault(id)) < 0) ok = false;
     return ok;
 }
+// 1 = the boss of a match: it fights with its own health and Ki. A Training boss waits with infinite health, in a Practice session (2) also Ki.
+int BossSession() {
+    using ModeFn = int (*)();
+    const auto mode = (ModeFn)TrainingExport("Nioh3Training_SessionMode");
+    return InMatch() ? 1 : mode ? mode() : 0;
+}
+bool BossFights() { return BossSession() == 1; }
 bool ResetPageDefaults() {
     const int page = g_uiPages.page;
     if (!PageHasDefaults(page)) return false;
     bool ok = true;
     if (page == uDojo) ok = DojoDefaults();
-    else if (page == uFightRules) {  // G-br: Boss Rematch's old page defaults: death animation OFF, final blow ON, loot OFF, No grapple OFF, 6 s / 1 s
-        using Death = void (*)(int, int, int, int);
-        using NoFin = void (*)(int, int);
-        using Tuning = int (*)(int, int, int);
-        if (const auto set = (Death)TrainingExport("Nioh3Training_SetDeathCfg")) set(0, 1, 0, 1);
-        if (const auto set = (NoFin)TrainingExport("Nioh3Training_SetNoFinisher")) set(0, 1);
-        if (const auto set = (Tuning)TrainingExport("Nioh3Training_SetTuning")) {
-            if (set(0, 6000, 1) < 0) ok = false;
-            if (set(1, 1000, 1) < 0) ok = false;
-        }
+    else if (page == uFight) {
+        ok = fightopt::Reset(FoSet());
     } else if (page == uPlayer) {  // TASK #137249: Player keeps Health; the stats reset on their own page
         using Set = int (*)(int, int);
         if (const auto set = (Set)TrainingExport("Nioh3Training_SetPlayerCantDie")) ok = set(0, 1) >= 0;
@@ -41,21 +40,22 @@ bool ResetPageDefaults() {
         if (const auto bif = (S1)TrainingExport("Nioh3Training_BifSet")) bif(0);  // human 2026-12-15
         if (const auto kp = (S1)TrainingExport("Nioh3Training_KptSet")) kp(0);  // human 2026-12-15
     } else if (page == uPlayerStats) {
-        const int ids[] = {PS_PLAYER_INF_KI, PS_PLAYER_INF_NIN, PS_PLAYER_INF_SOUL, PS_DMG_DEALT, PS_SOUL_DMG, PS_SOUL_DMG_TF, PS_KI_DEALT, PS_PLAYER_SPEED};
+        const int ids[] = {PS_PLAYER_INF_KI, PS_PLAYER_INF_NIN, PS_PLAYER_INF_SOUL, PS_AP_FULL, PS_AP_HOLD, PS_DMG_DEALT, PS_KI_DEALT, PS_PLAYER_SPEED};
         ok = ResetPracticeStats(ids);
     } else if (page == uBossKi) {
-        const int ids[] = {PS_DMG_TAKEN, PS_BOSS_KI_DRAIN, PS_ONE_HIT_KI, PS_HOLD_KI_BREAK, PS_HOLD_KI_V2, PS_KI_FLOOR, PS_KI_LOG, PS_BOSS_NUMBERS, PS_BOSS_SPEED};
+        const int ids[] = {PS_BOSS_KI_DRAIN, PS_ONE_HIT_KI, PS_HOLD_KI_BREAK, PS_HOLD_KI_V2, PS_KI_FLOOR, PS_KI_LOG};
         ok = ResetPracticeStats(ids);
     } else if (page == uPracticeHub) {
-        ok = PfzCall(0) >= 0;  // release freeze only; never Step frame or Reset fight
+        ok = PfzCall(0) >= 0 && RhythmDefaults();  // release freeze, rhythm off; never Step frame or Reset fight
     } else if (page == uTools) {
         g_stSec = 3;
         using Timer = int (*)(int, int);
         if (const auto timer = (Timer)TrainingExport("Nioh3Training_StanceTimer")) timer(0, 0);  // unarmed shipped state
+        if (TrPagesMovesKey(-1)) TrPagesMovesKey(0);
     } else if (page == uBossVitals) {
         if (BvAvailable()) {
-            if (BvSet(g_bvSlot, BV_INF_HP, 0) < 0) ok = false;
-            if (BvSet(g_bvSlot, BV_INF_KI, 0) < 0) ok = false;
+            if (BvSet(g_bvSlot, BV_INF_HP, !BossFights()) < 0) ok = false;
+            if (BvSet(g_bvSlot, BV_INF_KI, BossSession() == 2) < 0) ok = false;
             if (BvSet(g_bvSlot, BV_HP_PCT, 100) < 0) ok = false;
             if (BvSet(g_bvSlot, BV_KI_PCT, 100) < 0) ok = false;
         }
@@ -65,11 +65,9 @@ bool ResetPageDefaults() {
         using SlotSet = int (*)(int, int);
         using GapSet = int (*)(uint32_t, int, int);
         using LastSet = int (*)(uint32_t, int);
-        using ModeFn = int (*)();
-        const auto mode = (ModeFn)TrainingExport("Nioh3Training_SessionMode");
-        const bool bossMatch = InBossMatch() || (mode && mode() == 1);  // a Boss Match boss fights; a Training boss waits
+        const bool fights = BossFights();
         if (const auto set = (LastSet)TrainingExport("Nioh3Training_SetRepeatLast")) set(chr, 0);  // -1 means successfully stopped
-        if (const auto set = (SlotSet)TrainingExport("Nioh3Training_SetSlotStance")) if (set(g_bossSlot, bossMatch ? 0 : 1) <= 0) ok = false;
+        if (const auto set = (SlotSet)TrainingExport("Nioh3Training_SetSlotStance")) if (set(g_bossSlot, fights ? 0 : 1) <= 0) ok = false;
         if (const auto set = (SlotSet)TrainingExport("Nioh3Training_SetSlotAggro")) if (set(g_bossSlot, 0) < 0) ok = false;
         if (const auto set = (GapSet)TrainingExport("Nioh3Training_SetRepeatGapChr")) if (set(chr, 1000, 1) < 0) ok = false;
     } else if (page == uMoveCat) {

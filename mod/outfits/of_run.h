@@ -5,7 +5,7 @@
 //   tick   (game thread, Core's tick_add; only while a change is queued): samples every safety signal and runs outfits::GameTick
 //
 // Partners, all optional: Core v4 (tick, services, context), the GameState tool (is a game menu open), Soul Cores (its context key).
-// Without GameState nothing is ever changed: a pick answers with the reason. Nothing here patches the game.
+// Without GameState nothing is ever changed: a pick answers with the reason. The only change to the game's code is outfitany.h's.
 #pragma once
 #include <windows.h>
 #include <cstdint>
@@ -18,6 +18,7 @@
 #include "of_game.h"
 #include "of_gate_calc.h"
 #include "of_pages.h"
+#include "outfitany.h"
 
 namespace ofrun {
 
@@ -175,6 +176,7 @@ inline void Pump(ULONGLONG now) {
     UiLock ui;
     Files();
     outfitbody::Tick(now, g_search == kFound);  // saved / Mod Forge changes and reloaded tables (queues a body step)
+    outfitany::Tick(g_search == kFound, g_log);
     if (outfits::g_pending) Serve();
     if (!outfits::g_pending) Close();
 }
@@ -196,6 +198,8 @@ inline int Start(const Nioh3CoreApi* core, void (*log)(const char*, ...)) {
     ofpages::g_wake = &Wake;
     ofpages::g_notReady = &NotReady;
     ofpages::Init();
+    outfitany::g_modOn = &On;
+    outfitany::Init(reinterpret_cast<void*>(&Tick));
     g_event = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     if (!g_event) return 0;
     int n = 0;

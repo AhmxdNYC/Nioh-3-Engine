@@ -22,7 +22,7 @@ NOTE = "READ ME - old mod files.txt"
 PARKED = r"(?:\.(?:mod-off|shrine-off|shrine-vanilla-off)(?:\.\d+)?)?"
 # Everything we write starts with one of these, then the name ends or goes on with . _ - (Nioh3Training_learned.ini, ...).
 STEMS = tuple(sorted({Path(dll).stem for dll in install_mod.MODULE_DLL.values()}
-                     | {"Nioh3Engine", "Nioh3DarkRealm", "Nioh3ModForge", "Nioh3Updater", "Nioh3Outfits", "Nioh3ModEvents",
+                     | {"Nioh3Engine", "Nioh3DarkRealm", "Nioh3BossRematch", "Nioh3ModForge", "Nioh3Updater", "Nioh3Outfits", "Nioh3ModEvents",
                         "Nioh3CrashReports", "Nioh3Reports", "Nioh3FightRecorder"}, key=len, reverse=True))
 _STEM = re.compile("(?:" + "|".join(map(re.escape, STEMS)) + r")(?=$|[._-])", re.I)
 _CODE = re.compile("(?:" + "|".join(map(re.escape, STEMS)) + r")\.(?:asi|dll)" + PARKED, re.I)
@@ -36,26 +36,34 @@ FORGE = re.compile(r"\.?shrine-.*|\.Nioh3(?:ModForge|Updater)\.exe\..*\.old", re
 # Kept for the new install (moved): outfits, names, icons, saved profiles, and the game's own shader files we replaced.
 CARRY = ("shrine-skins", "Nioh3Outfits.state", "shrine-names.json", "shrine-icons.json",
          ".shrine-packs.json", ".shrine-pack-files.tsv", "shrine-layout.json", "shrine-profiles", "Nioh3Mod_shader_dx12")
-# The player's own data (copied; the original goes to the backup): best scores, records, lists, favorites, learned moves.
+# The player's own data (copied; the original goes to the backup): best scores, records, lists, favorites, learned moves, learned shaders.
 DATA = (
     ("Mods/StyleMeter/Nioh3StyleMeter_scores.tsv", "Mods/StyleMeter/Nioh3StyleMeter_scores.tsv"),
     ("Nioh3Training_scores.tsv", "Mods/StyleMeter/Nioh3StyleMeter_scores.tsv"),  # up to 2.0.27
     ("Mods/BossRush/Nioh3BossRush_records.tsv", "Mods/BossRush/Nioh3BossRush_records.tsv"),
     ("Mods/BossRematch/Nioh3BossRematch_rush_records.tsv", "Mods/BossRush/Nioh3BossRush_records.tsv"),  # up to 2.0.27
+    ("Mods/Roguelike/Nioh3Roguelike_records.tsv", "Mods/Roguelike/Nioh3Roguelike_records.tsv"),
+    ("Mods/Roguelike/Nioh3Roguelike_bossrun.txt", "Mods/Roguelike/Nioh3Roguelike_bossrun.txt"),
+    ("Mods/Roguelike/Nioh3Roguelike_bossrun_records.tsv", "Mods/Roguelike/Nioh3Roguelike_bossrun_records.tsv"),
     ("Mods/BossRush/Nioh3BossRush_lists.txt", "Mods/BossRush/Nioh3BossRush_lists.txt"),
     ("Mods/BossRematch/Nioh3BossRematch_bossrush.txt", "Mods/BossRush/Nioh3BossRush_lists.txt"),  # up to 2.0.27
-    ("Mods/BossRush/Nioh3BossRush_favorites.txt", "Mods/BossRush/Nioh3BossRush_favorites.txt"),
-    ("Mods/BossRematch/Nioh3BossRematch_favorites.txt", "Mods/BossRematch/Nioh3BossRematch_favorites.txt"),
-    ("Nioh3BossRematch_favorites.txt", "Mods/BossRematch/Nioh3BossRematch_favorites.txt"),  # layout 1
-    ("Mods/Training/Nioh3Training_favorites.txt", "Mods/Training/Nioh3Training_favorites.txt"),
+    ("Mods/Tools/Bosses/Nioh3Bosses_favorites.txt", "Mods/Tools/Bosses/Nioh3Bosses_favorites.txt"),  # one list since the Bosses and Training mods
+    ("Mods/BossRematch/Nioh3BossRematch_favorites.txt", "Mods/Tools/Bosses/Nioh3Bosses_favorites.txt"),  # up to 2.0.30: see install_mod.favorites()
+    ("Nioh3BossRematch_favorites.txt", "Mods/Tools/Bosses/Nioh3Bosses_favorites.txt"),  # layout 1
+    ("Mods/BossRush/Nioh3BossRematch_arenas.tsv", "Mods/BossRush/Nioh3BossRematch_arenas.tsv"),  # arena points the player recorded
+    ("Mods/BossRematch/Nioh3BossRematch_arenas.tsv", "Mods/BossRush/Nioh3BossRematch_arenas.tsv"),  # up to 2.0.30: Boss Match, now a part of Boss Rush
+    ("Nioh3BossRematch_arenas.tsv", "Mods/BossRush/Nioh3BossRematch_arenas.tsv"),  # layout 1
+    ("Mods/Tools/Bosses/Nioh3Bosses_rules.ini", "Mods/Tools/Bosses/Nioh3Bosses_rules.ini"),  # the Fight options
     ("Mods/Training/Nioh3Training_learned.ini", "Mods/Training/Nioh3Training_learned.ini"),
     ("Nioh3Training_learned.ini", "Mods/Training/Nioh3Training_learned.ini"),  # layout 1
     ("Mods/Tools/Combat/Nioh3Combat_learned.ini", "Mods/Tools/Combat/Nioh3Combat_learned.ini"),
     ("Mods/Training/Nioh3Training_learned.ini", "Mods/Tools/Combat/Nioh3Combat_learned.ini"),  # up to 2.0.27: its [BossHomeHp]
     ("Nioh3Training_learned.ini", "Mods/Tools/Combat/Nioh3Combat_learned.ini"),  # layout 1
 )
-OLD_FAVORITES = ("Mods/BossRematch/Nioh3BossRematch_favorites.txt", "Nioh3BossRematch_favorites.txt")  # layout 2, layout 1
-ARENA_FAVORITES = ("Mods/BossRush/Nioh3BossRush_favorites.txt", "Mods/Training/Nioh3Training_favorites.txt")
+# Learned shaders (Engine Fix PJ, one file per kind of graphics card, up to 64 MB): without them the first sessions stutter again. The
+# start-up library next to them (pl_*, up to 1 GB) is not taken along: the next start makes a new one.
+LEARNED = "Performance/EngineFix/Nioh3EngineFix_pj"
+LEARNED_OLD = "Nioh3EngineFix_pj"  # layout 1
 # Folders below Mods/ and Performance/ that are ours, by every release's file list.
 OUR_FOLDERS = {rel.rsplit("/", 1)[0].lower() for rel in
                (*install_mod.MODULE_DLL.values(), *install_mod.RELOCATED, *install_mod.RETIRED) if rel.count("/") >= 2}
@@ -159,6 +167,13 @@ def find(game):
     return out
 
 
+def data_files(game):
+    """(old path, new path) of the player's own data; the first one that is there wins."""
+    learned = [(f"{folder}/{p.name}", f"{LEARNED}/{p.name}") for folder in (LEARNED, LEARNED_OLD)
+               for p in sorted((Path(game) / folder).glob("pj_*.bin"))]
+    return [*DATA, *learned]
+
+
 def has_old_install(game):
     """True when the classic layout (or what is left of one) is in the game folder."""
     game = Path(game)
@@ -178,6 +193,16 @@ def _save(path, value):
         f.flush()
         os.fsync(f.fileno())
     os.replace(_long(tmp), _long(path))
+
+
+def _copy_favorites(src, dst):
+    os.makedirs(_long(Path(dst).parent), exist_ok=True)
+    with open(_long(src), "rb") as f:
+        data = install_mod.favorites(f.read())
+    tmp = str(dst) + ".nioh3-new"
+    with open(_long(tmp), "wb") as f:
+        f.write(data)
+    os.replace(_long(tmp), _long(dst))
 
 
 def _copy(src, dst):
@@ -313,19 +338,12 @@ def run(game, mods, install, running=install_mod.game_running, say=print):
     same_disk = os.stat(at).st_dev == here
     # The loader first: a cut-off run then starts the plain game, never half a mod.
     ours = sorted(found["ours"], key=lambda r: r.lower() != "nioh3engine.asi")
-    data, favorites = [], {}
-    for src, dst in DATA:
+    data = []
+    for src, dst in data_files(game):
         if (game / src).is_file() and dst not in taken and not _exists(layout.target(dst)):
             taken.add(dst)
             data.append(src)
             add("copy", src, layout.target(dst))
-    # Up to 2.0.27 one file held the arena favorites (its "T" lines) of Training and Boss Rush; each has its own since 2.0.28.
-    old = next((game / f for f in OLD_FAVORITES if (game / f).is_file()), None)
-    lines = [l for l in old.read_bytes().splitlines() if l.startswith(b"T ")] if old else []
-    for dst in ARENA_FAVORITES if lines else ():
-        if dst not in taken and not _exists(layout.target(dst)):
-            favorites[dst] = b"\r\n".join(lines) + b"\r\n"
-            add("copy", dst, layout.target(dst))
     for rel in ours:
         add("move", rel, backup / rel)
     carried = []
@@ -361,12 +379,7 @@ def run(game, mods, install, running=install_mod.game_running, say=print):
             if i % 50 == 0 and running():  # asks Windows for its process list, so not for every file
                 raise RuntimeError("Nioh 3 was started; the clean install stopped")
             if op["do"] == "copy":
-                if op["name"] in favorites and not _exists(op["src"]):
-                    os.makedirs(_long(Path(op["dst"]).parent), exist_ok=True)
-                    with open(_long(op["dst"]), "wb") as f:
-                        f.write(favorites[op["name"]])
-                else:
-                    _copy(op["src"], op["dst"])
+                (_copy_favorites if op["name"].endswith("Nioh3BossRematch_favorites.txt") else _copy)(op["src"], op["dst"])
             else:
                 os.makedirs(_long(Path(op["dst"]).parent), exist_ok=True)
                 os.replace(_long(op["src"]), _long(op["dst"]))

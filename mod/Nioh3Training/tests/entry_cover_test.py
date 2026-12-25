@@ -26,7 +26,6 @@ static int g_rh_ls_on,g_cfg_entry_ls=1,installed=1;
 static struct {int on;} g_el;
 static struct {int confirmed,route,warped,fellBack,dormant,waveOwned,noBossMode,gated,arenaOnly;} g_en;
 static int g_ph_giveup;
-static int LessonNote(void){return 0;}
 static void EntryScreenNote(const char* msg){(void)msg;}
 static void EntryFloorNote(void){}
 static int g_entryPlayerHit;

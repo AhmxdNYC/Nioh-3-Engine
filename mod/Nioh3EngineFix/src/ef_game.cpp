@@ -3,9 +3,7 @@
 #define NOMINMAX
 #include <windows.h>
 
-#include <algorithm>
 #include <string>
-#include <vector>
 
 #include "ef_game.h"
 #include "ef_patch.h"
@@ -25,9 +23,8 @@ using efrt::Log;
 
 DWORD s_stamp = 0;  // the exe's TimeDateStamp
 
-// #330: what the out-of-date note still names on another game build: the EngineFix features in <asi>.skipped.txt
-// ("skipped, pattern not found: EngineFix <feature> (...)"), comma separated, "" = none
-std::string SkippedFeatureList() {
+// #330: what the out-of-date note still says is missing on another game build, from <asi>.skipped.txt (gamebuild::MissingKinds)
+std::string SkippedKinds() {
     std::string out;
     if (!g_pskip.path[0]) return out;
     HANDLE h = CreateFileW(g_pskip.path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
@@ -38,18 +35,7 @@ std::string SkippedFeatureList() {
     CloseHandle(h);
     if (!ok) return out;
     text.resize(got);
-    const std::string pre = PSKIP_PREFIX "EngineFix ";
-    std::vector<std::string> seen;
-    for (size_t at = text.find(pre); at != std::string::npos; at = text.find(pre, at + 1)) {
-        const size_t s = at + pre.size(), e = text.find_first_of("(\r\n", s);
-        std::string f = text.substr(s, (e == std::string::npos ? text.size() : e) - s);
-        while (!f.empty() && f.back() == ' ') f.pop_back();
-        if (f.empty() || f.find(PSKIP_ADDR_TAG) != std::string::npos) continue;
-        if (std::find(seen.begin(), seen.end(), f) != seen.end()) continue;
-        seen.push_back(f);
-        out += out.empty() ? f : ", " + f;
-    }
-    return out;
+    return gamebuild::MissingKinds(text);
 }
 
 }  // namespace
@@ -78,16 +64,16 @@ Game Identify() {
             (unsigned)gen::kBuildTimestamp, (unsigned)gen::kBuildSizeOfImage);
         Log("other game build: each patch / feature is installed only when its addresses are found by byte pattern and its own "
             "bytes match%s", gamerva::IsDlc2() ? " (DLC2 layout: 3.00.01 or later)"
-                                               : " - this exe is older than 3.00.01 (not the DLC2 layout): most features stay off");
+                                               : " - this exe is older than 3.00.01 (not the DLC2 layout): a feature that does not know its code or layout stays off");
     }
     return {base, known};
 }
 
 void NoteWhatIsMissing() {
-    efstatus::SetGameNote(gamebuild::GameBuildNoticeMissing(s_stamp, N3KB_STAMP, false, SkippedFeatureList().c_str()).c_str());
+    efstatus::SetGameNote(gamebuild::GameBuildNoticeMissing(s_stamp, N3KB_STAMP, false, SkippedKinds().c_str()).c_str());
     if (HANDLE h = CreateThread(nullptr, 0, [](LPVOID) -> DWORD {
             Sleep(90000);
-            const std::string note = gamebuild::GameBuildNoticeMissing(s_stamp, N3KB_STAMP, false, SkippedFeatureList().c_str());
+            const std::string note = gamebuild::GameBuildNoticeMissing(s_stamp, N3KB_STAMP, false, SkippedKinds().c_str());
             efstatus::SetGameNote(note.c_str());
             Log("game version note: %s", note.c_str());
             return 0;

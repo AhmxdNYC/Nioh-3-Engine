@@ -36,7 +36,7 @@ static void EntryCoverFight(void);
 static int EntryCoverProtect(void);
 static void BhStart(uint32_t handle);
 static inline __attribute__((always_inline)) void ArenaSpawn(float* b, const uint32_t owner, const DWORD now, const DWORD dt) {
-    g_nsnap = Actors(g_snap, 1024);
+    SnapTake();
     uint32_t r = CreateBoss(g_ar.chr, b, g_ar.byaw, owner, "ARENA");
     g_watch = r != 0; g_watch_id = r; g_watch_t0 = now; g_ar.spawned = 1; g_ar.tSpawn = now;
     g_watch_chr = g_ar.chr; g_watch_slot = -1; g_watch_session = r && g_tr.active;  // ally #89: arena boss = Boss A (WatchTick); g_watch_chr was stale here
@@ -49,7 +49,7 @@ static inline __attribute__((always_inline)) void ArenaSpawn(float* b, const uin
     if (r) BhStart(r);  // #9133 boss AI held until the screen is visible + BossGraceAfterCoverMs
 }
 
-static int g_cfg_enable = 1, g_cfg_preload = 1, g_cfg_preload_max = 3, g_cfg_hook = 0, g_cfg_ambient = 0;
+static int g_cfg_enable = 1, g_cfg_preload = 1, g_cfg_preload_max = 3, g_cfg_ambient = 0;
 
 // ---- arena table (Nioh3Training_arenas.tsv, tools/gen_arena_table.py): mission, start, world, char, placement, player x y z yaw, boss x y z, kind, id, name
 #include "../shared/abi/darkrealm_abi.h"  // ArenaRow. cells: optional 16th tsv column (comma list) = CrossWorldCellSkip whitelist
@@ -61,9 +61,6 @@ static int g_cfg_enable = 1, g_cfg_preload = 1, g_cfg_preload_max = 3, g_cfg_hoo
 static struct { const FallbackRoster* row; unsigned index; int ended, complete, native; uint32_t handle, killed, owned, seen, woke, hpSeen, struck, barAsked; uint8_t barTries[FALLBACK_ROSTER_MAX], barBusy[FALLBACK_ROSTER_MAX]; DWORD nextAt, barAskAt[FALLBACK_ROSTER_MAX], zeroAt[FALLBACK_ROSTER_MAX]; uint64_t hp0[FALLBACK_ROSTER_MAX]; int pose; float pp[4], bp[3], face; char name[64]; } g_fb;
 // Native script phases share a single attempt even when the spawn roster is ambiguous.
 static struct { const ArenaRow* row; int armed, started, active, ended, logOpen, releasing; DWORD pendingAt; uint32_t killedAtArm; } g_np;
-static int g_wavesOn;
-static uint64_t g_wavesToken;
-static void WavesFightReset(void) { g_wavesOn = 0; g_wavesToken = 0; }
 static void NativePhaseEvent(int phase) {
     if (!g_np.armed || g_np.ended) return;
     if (phase == 1) {
@@ -208,7 +205,7 @@ static void DeadDelTick(void) {
         uint64_t a = g_dd[k].a; g_dd[k].a = 0;
         if (!ActorInTable(a) || *(uint32_t*)a != g_dd[k].h0 || *(uint32_t*)(a + 4) != g_dd[k].h1) { Log("DESPAWN deferred %p: already gone, nothing to delete", (void*)a); continue; }
         ActorDelete(a);
-        Log("DESPAWN deferred %p: native delete 2BF7E8 called (dead boss, GH #108)", (void*)a);
+        Log("DESPAWN deferred %p: queued for removal (dead boss, GH #108)", (void*)a);
     }
 }
 static void KillFadeDue(void) {  // TrainTick: start the delayed kill fade (same body only; a retry / new round clears tFadeAt)
@@ -262,12 +259,12 @@ static int PlayerHp(uint64_t* cur, uint64_t* max) {  // Character::GetHpRate (32
     if (!Rd64(h + 0x58, cur) || !Rd64(h + 0x50, max)) return 0;
     return *max && *max <= 100000000ull && *cur <= *max;  // human 2026-12-18: pointers read as HP (wrong layout) = no player HP, never act on them
 }
-static void PlayerRecoverFull(void) {  // Player::RecoverFull (VM 23AAB04)
+static int TripsRefillParts(const char* why, uint32_t parts);  // trips_bind.h
+static void PlayerRecoverFull(void) {  // health, Ki, ailments: the Trips tool's refill. Then the state a fall or a death left behind (204E038)
+    const int given = TripsRefillParts("Training", N3REFILL_BODY);
     uint64_t p = ((uint64_t (*)(uint32_t))GrFn(0x20A914))(0);
-    if (p) ((void (*)(uint64_t, uint64_t, uint64_t))GrFn(0x54AFBC))(CharMgr(), 0, 0);
-    p = ((uint64_t (*)(uint32_t))GrFn(0x20A914))(0);
     if (p) ((void (*)(uint64_t))GrFn(0x204E038))(p);
-    uint64_t c = 0, m = 0; PlayerHp(&c, &m); Log("TRAIN player RecoverFull: HP %llu / %llu", c, m);
+    uint64_t c = 0, m = 0; PlayerHp(&c, &m); Log("TRAIN player RecoverFull: HP %llu / %llu%s", c, m, given ? "" : " (the Trips tool gave nothing)");
 }
 static int NativeFightRecoverPos(float p[4]);
 static volatile LONG g_field_hold; // #89181: open-world teleport is holding the player on the target

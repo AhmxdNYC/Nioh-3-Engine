@@ -13,4 +13,4 @@
 - **Lyall's Nioh3Fix:** if you already use it, don't install both, because they patch the same code.
 - **Windows Smart App Control:** it can block the mod. If nothing happens in game, that's the likely cause.
 
-**Manual install (if the installer won't work):** download `Nioh3-<version>-full-install.zip` from the release and copy every file in it into the Nioh 3 game folder, next to `Nioh3.exe`. In Steam, that's Nioh 3 > Manage > Browse local files.
+**Manual install (if the installer won't work):** download `Nioh3-<version>-manual-setup.zip` from the release and copy every file in it into the Nioh 3 game folder, next to `Nioh3.exe`. In Steam, that's Nioh 3 > Manage > Browse local files.

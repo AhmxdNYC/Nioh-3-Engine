@@ -24,7 +24,7 @@ inline lookview::Range RowRange(int id) {
         const int k = id - kModItemFirst;
         if (t.chartTab) return k == 2 ? r(modcharts::g_st.scrollPct, 0, 100) : lookview::Range{};
         if (!t.autoTab && k < (int)t.m.rows.size() && k < (int)modtabs::g_vals.size() && t.m.rows[k].type == n3m::kSlider)
-            return r(modtabs::g_vals[k], t.m.rows[k].lo, t.m.rows[k].hi);
+            return r(modtabs::RowOff(g_modTab, k) ? t.m.rows[k].def : modtabs::g_vals[k], t.m.rows[k].lo, t.m.rows[k].hi);
     }
     if (const N3SectionRowV3* s = secs::DataOf(id)) {
         double v = 0;
@@ -40,6 +40,7 @@ inline bool IsKeyRow(int id) {
     return !t.autoTab && !t.chartTab && k < (int)t.m.rows.size() && t.m.rows[k].type == n3m::kKey;
 }
 inline bool IsTabOrderRow(int id) { return id >= kTabOrderRowFirst && id < kTabOrderRowFirst + kTabOrderRowMax; }
+inline bool InCard(int i) { return !modtabs::CardOf(i).empty(); }
 inline bool IsModSwitch(int id) { return id >= kModsOnFirst && id < kModsOnFirst + kModsOnMax; }
 
 inline lookview::Row FromBody(const ::menu::Row& b) {
@@ -54,12 +55,13 @@ inline lookview::Row FromBody(const ::menu::Row& b) {
     if (id >= 0) {
         const bool own = id < kCount;
         in.techIsTag = own || secs::IsRow(id) || IsModSwitch(id);
-        in.readOnly = own && (ReadOnly(id) || id == kPerfNote);
+        in.readOnly = own && ReadOnly(id);
         in.disabled = own && !Available(id) && id < kSave && !in.readOnly;
         if (const N3SectionRow* sr = secs::RowOf(id)) {
             in.disabled = (sr->flags & N3SEC_ROW_DISABLED) != 0;
             in.readOnly = !seccalc::Selectable(*sr);
         }
+        if (id >= kModItemFirst && id < kModItemFirst + kModItemMax && modtabs::RowOff(g_modTab, id - kModItemFirst)) in.disabled = in.dim = true;
         in.key = IsKeyRow(id);
         in.step = !in.readOnly && !in.disabled && (IsFlatStepper(id) || IsTabOrderRow(id));
         in.range = RowRange(id);
@@ -77,6 +79,12 @@ inline lookview::Row FromBody(const ::menu::Row& b) {
         r.note.clear();
         r.warn.clear();
         if (!ModWarns(i, &r.warn) && LiveNotLoaded(i)) r.note = "Not loaded";
+        if (InCard(i) && r.note.empty()) r.note = std::string("Part of ") + modtabs::g_mods[i].card;
+        if (InCard(i) && r.label.rfind("  ", 0) == 0) r.label.erase(0, 2);  // the note says it, not the indent
+    } else if (IsCardRow(id)) {
+        r.flags |= N3MU_F_CHILD | (r.on ? 0u : (uint32_t)N3MU_F_DIM);
+    } else if (const int m = modehome::IndexIn(id, kModeFirst); m >= 0) {
+        r.note = modehome::kModes[m].note;
     } else if (IsGroupRow(id)) {
         const std::vector<Group> g = Groups();
         const int i = id - kModsGroupFirst;
@@ -88,6 +96,13 @@ inline lookview::Row FromBody(const ::menu::Row& b) {
     } else if (IsTabOrderRow(id)) {
         const size_t p = r.label.find("Report/Notes");
         if (p != std::string::npos) r.label.replace(p, 12, "Report & Notes");
+    }
+    if (colorrow::IsColor(id) && !(r.flags & N3MU_F_DISABLED)) {
+        const int c = colorrow::Swatch(id);
+        if (c != colorrow::kNone) { r.flags |= N3MU_F_SWATCH; r.on = c; }
+    } else if (colorrow::IsSlider(id)) {
+        r.flags |= N3MU_F_CHILD;
+        r.label = lookview::Trim(r.label);
     }
     if (id == kMenuWidthRow) {  // no tab strip here: the width is the room for text
         r.label = "Menu width";
@@ -155,7 +170,7 @@ inline void FlatRows(View& v, ULONGLONG t) {
     v.pageTitle = PageName(g_pages.page);
     if (g_pages.page == pModsList) {
         int on = 0, all = 0;
-        for (const Group& g : Groups()) if (!g.settings) { on += g.on; all += (int)g.rows.size(); }
+        for (const Group& g : Groups()) if (!g.settings) { on += g.on; all += g.mods; }
         v.pageNote = std::to_string(on) + " of " + std::to_string(all) + " active";
     }
 }
@@ -208,7 +223,7 @@ inline bool HostedRows(View& v) {
         r.value = it.value;
         r.step = it.adj || it.slider >= 0;
         if (it.sel) { r.flags |= N3MU_F_SELECTED; g_mouseHostCurSelIdx = r.id; }
-        if (it.c == cDim) r.flags |= N3MU_F_DIM;
+        if (it.c == cDim || it.c == 0xFF7A7A7Au) r.flags |= N3MU_F_DIM;  // 7A7A7A = the dim the mods' own pages send (Boss Rush, Boss Rematch, Carnage)
         if (it.indent) r.flags |= N3MU_F_CHILD;
         if (it.slider >= 0) {
             r.kind = N3MU_ROW_SLIDER;
@@ -264,7 +279,8 @@ inline void Hints(View& v) {
             const int st = menu_style::g_btnStyle;
             add(lookview::PadName("A", st), "Type"); add(lookview::PadName("B", st), "Delete"); add(lookview::PadName("X", st), "Space");
             add(lookview::PadName("Y", st), "Caps"); add(lookview::PadName("RB", st), "Done");
-        } else if (InputModality() == MOD_KEY) { add("Enter", rbox::g_focus == rbox::fText ? "New line" : "Select"); add("Ctrl+Enter", "Send"); add("Up / Down", "Rows"); add("Esc", "Cancel"); }
+        } else if (InputModality() == MOD_KEY && rbox::g_line) { add("Enter", rbox::g_focus == rbox::fText ? "Save" : "Select"); add("Ctrl+V", "Paste"); add("Up / Down", "Rows"); add("Esc", "Cancel"); }
+        else if (InputModality() == MOD_KEY) { add("Enter", rbox::g_focus == rbox::fText ? "New line" : "Select"); add("Ctrl+Enter", "Send"); add("Up / Down", "Rows"); add("Esc", "Cancel"); }
         else {
             const int st = menu_style::g_btnStyle;
             add(lookview::PadName("A", st), "Select"); add(lookview::PadName("B", st), "Cancel"); add("Up / Down", "Move");
@@ -301,19 +317,19 @@ inline void ReportDialog(View& v, ULONGLONG t) {
     const int len = rbox::g_len;
     ReleaseSRWLockShared(&rbox::g_lock);
     char st[300] = "";
-    const reports::State ss = reports::Status(st, sizeof st);
+    const reports::State ss = rbox::g_line ? reports::State{} : reports::Status(st, sizeof st);
     const bool text = rbox::g_focus == rbox::fText || rbox::g_focus == rbox::fGrid;
     v.dialog = v.dlgHasInput = true;
-    v.dlgTitle = "Report a problem";
+    v.dlgTitle = rbox::g_line ? rbox::g_lineTitle : "Report a problem";
     v.dlgInput = copy;
     v.dlgCaret = text && !rbox::g_steam && (t / 500) % 2 == 0 ? len : -1;
     const char* how = len || rbox::g_grid ? "" : rbox::g_steam ? "  (Steam keyboard is open)" : rbox::g_via[0] == 'p' ? "  Press the select button to type with the controller." : "  Type here.";
     char cnt[64];
-    snprintf(cnt, sizeof cnt, "%d / %d characters", len, rbox::kMax);
-    v.dlgText = std::string("What just went wrong?") + how + "\n" + cnt + "\n" +
-                (rbox::g_hint[0] ? rbox::g_hint : st[0] ? st : "Sends your text, the mod report and the recent logs. No name or Steam id: user folders become <user>.");
-    const bool sent = ss == reports::State::Sent;
-    const char* names[3] = {ss == reports::State::Sending ? "Sending..." : "Send", sent ? "Close" : "Cancel", "Open website & folder"};
+    snprintf(cnt, sizeof cnt, "%d / %d characters", len, rbox::MaxChars());
+    v.dlgText = std::string(rbox::g_line ? "Type or paste, then Save." : "What just went wrong?") + how + "\n" + cnt + "\n" +
+                (rbox::g_hint[0] ? rbox::g_hint : rbox::g_line ? rbox::g_lineHelp.c_str() : st[0] ? st : "Sends your text, the mod report and the recent logs. No name or Steam id: user folders become <user>.");
+    const char* names[3];
+    rbox::ButtonNames(names, ss);
     for (int i = 0; i < 3; ++i) {
         lookview::Row b;
         b.id = rbox::fSend + i;

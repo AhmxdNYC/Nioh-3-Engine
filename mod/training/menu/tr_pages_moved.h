@@ -1,8 +1,8 @@
 // tr_pages_moved.h - the Training and Player tab rows, their helpers, row texts and footers, moved verbatim from Boss Rematch
-// (boss_rematch/rematch.cpp) when Training started drawing its own tabs (batch F). Included by menu/training_pages.cpp inside its page
+// (bossrush/one/rematch.cpp) when Training started drawing its own tabs (batch F). Included by menu/training_pages.cpp inside its page
 // namespace, after the environment those rows expect (TrainingExport = this module's exports, g_msg / g_sel / g_confirm / g_uiPages =
 // the page_kit state, ToastF, Log, the colours, the catalogue rows). Same row ids, texts and footers as before the move.
-// ---- A player tools rows (moved from boss_rematch/rematch.cpp) ----
+// ---- A player tools rows (moved from bossrush/one/rematch.cpp) ----
 // human 2026-12-15: Player Training Tools row 'Beyond Infinity timing' (Nioh3Training_BifGet/Set, [BeyondInfinity] On, default OFF): a panel
 // with one timing bar per press of the fists martial art Beyond Infinity (4 timed presses = the perfect finisher).
 constexpr int kItBif = 0xF4205;
@@ -58,7 +58,7 @@ void SopChange(int dir) {
     else snprintf(g_msg, sizeof g_msg, "%s Stone kept at +%d (now +%d). Penitence restarts at 0, as when you apply the Stone at a shrine. Enemies already on the map keep their HP until they respawn (rest at a shrine). Saved.", SopStoneName(o[1]), v, o[2]);
 }
 // 2.0.28: the Carnage floor / Commander start rows (human 2026-12-18) are their own mod now: Carnage Select (mod/carnage).
-// ---- B move groups / page ids (moved from boss_rematch/rematch.cpp) ----
+// ---- B move groups / page ids (moved from bossrush/one/rematch.cpp) ----
 // user #14291: Boss moves = drill rows + one row per move group (move_cats.h); A opens that group's page uMoveCat (its move rows, same
 // per-row controls: A on / off, Right REPEAT, Left stop). B / Back returns to the group list.
 constexpr int uMoveCat = 915, kItMoveCatBase = -70;  // kItMoveCatBase - group (-70 .. -90, #22349 hit groups; -94.. = boss vitals)
@@ -74,6 +74,7 @@ constexpr int kItSummonRoster = 0x70000, kItSummonRosterEnd = 0x78000;
 // user #13164: the root page holds exactly three submenus (+ Close): Boss Rematch (the rematch rows as before Training was merged in),
 // Training (Training controls, then the arena list: A = teleport to that arena) and Summon Boss (boss list + passive-time slider + slot).
 constexpr int uRematch = 902, uTraining = 903, uSummon = 904;
+constexpr int kItAgain = -39;  // uReturn: Fight again
 constexpr int kItRootRematch = -40, kItRootTraining = -41, kItRootSummon = -42;
 constexpr int kItSumPassive = -43, kItSumSlot = -44;
 int g_sumSlot = 0;  // Summon Boss page: slot (0 = A, 1 = B) the next boss row summons into
@@ -83,12 +84,13 @@ int g_sumSlot = 0;  // Summon Boss page: slot (0 = A, 1 = B) the next boss row s
 constexpr int uTools = 905, kItRootTools = -45;
 // user #13223: the host's first page is Settings / Boss Rematch / Practice. Practice page = Training here (boss summoned where you stand, no teleport,
 // retry in place) / Arenas (arena rows only) / Boss summoning (summon list + passive time) / Practice tools.
-constexpr int uPracticeHub = 906, uTrainHere = 907;
+constexpr int uPracticeHub = 906, uTrainHere = 907, uReturn = 910;  // uReturn: the Return object's page
+constexpr int kItArenaBoss = -29;  // the arena list: the boss waits there / No boss
 constexpr int kItTrainHereOpen = -46, kItArenas = -47, kItBossSumm = -48;
 constexpr int kItTrainHere = 0x80000, kItTrainHereEnd = 0x90000;
 // user 20261018: a save made inside a Fight-now arena loads IN the arena with no mission and a native BossBattleMode with no boss (no exit, no travel).
 // 'Leave arena' = Nioh3Training_LeaveArena (ends the session + native boss mode, returns to the stored spot if any) + our fight flag cleared.
-// ---- C Training helpers (moved from boss_rematch/rematch.cpp) ----
+// ---- C Training helpers (moved from bossrush/one/rematch.cpp) ----
 void SetPracticeNext(int on) {
     using Fn = void (*)(int);
     if (const auto f = (Fn)TrainingExport("Nioh3Training_SetPracticeNext")) f(on);
@@ -227,6 +229,7 @@ void MoveTypeTag(const N3Move& m, char* b, size_t n) {
 const char* MoveName(const N3Move& m) {
     if (N3MoveProtected(m.id)) return "Idle / initialization";
     if (const char* ki = N3KiNote(m.chr, m.id)) return ki;  // user #14291: live-logged Ki-break ids get a plain name
+    if (const char* own = !*m.label || strstr(m.label, "(game data)") ? MstName(m) : nullptr) return own;
     if (*m.label) return m.label;
     return m.kind == 'A' ? "Unlabelled attack" : m.kind == 'S' ? "Unlabelled wind-up" : m.kind == 'L' ? "Combo link (fragment)" : m.kind == 'T' ? "Twitch (state change)" :
            m.kind == 'M' ? "Step / turn" : "Unlabelled action";
@@ -240,7 +243,7 @@ int MoveCatCount(uint32_t chr, int c, int* off = nullptr, const N3Move** rpt = n
     if (rpt) *rpt = nullptr;
     for (int i = 0; i < N3_MOVE_COUNT; ++i) {
         const N3Move& m = kN3Moves[i];
-        if (m.chr != chr || N3MoveCat(&m) != c || N3MoveProtected(m.id)) continue;  // hidden idle row is not a listed move
+        if (m.chr != chr || N3MoveCat(&m) != c || N3MoveProtected(m.id) || !MstPass(m)) continue;  // hidden idle row is not a listed move
         ++n;
         if (off && MoveAllowed(m) == 0) ++*off;
         if (rpt && MoveRepeating(m)) *rpt = &m;
@@ -282,6 +285,7 @@ bool RepeatArm(const N3Move* m, const char* src, bool seq = false) {
         RepeatFail(src, m, !rr ? "the Training mod refused this move (see Nioh3Training.log)." : "the Training mod did not keep the repeat.");
         return false;
     }
+    const char* state = MstMatch(m->chr);
     char what[96];
     RepeatWhat(*m, what, sizeof what);
     using StatusFn = int (*)();
@@ -290,9 +294,9 @@ bool RepeatArm(const N3Move* m, const char* src, bool seq = false) {
     const bool noHook = hook < 0 && hold != 2;  // Fight normally needs the select hook; Stand still forces the move itself (drill)
     Log("Training menu: REPEAT arm (%s) chr %u 0x%X%s %s%s -> ON, stance %d, gap %d ms, hooks %d: %s", src, m->chr, m->id, seq ? " sequence" : "", MoveName(*m),
         switchedOn ? " (was OFF, switched ON)" : "", hold, RepGapGet(), hook, what);
-    snprintf(g_msg, sizeof g_msg, "Repeat ON 0x%04X: %s.%s A again stops.", m->id, what, switchedOn ? " (Move switched ON.)" : "");
+    snprintf(g_msg, sizeof g_msg, "Repeat ON 0x%04X: %s.%s%s A again stops.", m->id, what, switchedOn ? " (Move switched ON.)" : "", state);
     if (noHook) ToastF(cOrange, 2000, "Repeat 0x%04X set, but move hooks failed: only works in Stand still. %s", m->id, what);
-    else ToastF(cGreen, 2000, "Repeating 0x%04X: %s%s", m->id, what, switchedOn ? " (switched ON)" : "");
+    else ToastF(cGreen, 2000, "Repeating 0x%04X: %s%s.%s", m->id, what, switchedOn ? " (switched ON)" : "", state);
     return true;
 }
 void MoveToggle(int item, int dir) {
@@ -321,7 +325,7 @@ void MoveToggle(int item, int dir) {
     snprintf(g_msg, sizeof g_msg, "%s", rc == 1 ? (on ? "Allow ON (saved): the boss may choose this move. A toggles repeat." : "Allow OFF (saved): block the boss from choosing this move.") :
         rc == -1 ? "Changed this session, but saving failed. Retry to save." : "This action is required by the idle fallback and stays ON.");
 }
-// ---- D export helpers (moved from boss_rematch/rematch.cpp) ----
+// ---- D export helpers (moved from bossrush/one/rematch.cpp) ----
 int TrainingGetInt(const char* name) {
     using G = int (*)();
     const auto g = (G)TrainingExport(name);
@@ -329,7 +333,7 @@ int TrainingGetInt(const char* name) {
 }
 // Training on/off setting with a menu message (int set(on, save=1) returns the value now on): dir 0 flips `cur`, > 0 on, < 0 off.
 // cur < 0 or no setter: g_msg = needs. (Boss aggro on me, Player can't die)
-// ---- E aggro / player / repeat (moved from boss_rematch/rematch.cpp) ----
+// ---- E aggro / player / repeat (moved from bossrush/one/rematch.cpp) ----
 int AggroGet() { return TrainingGetInt("Nioh3Training_GetBossAggro"); }
 int CantDieGet() { return TrainingGetInt("Nioh3Training_GetPlayerCantDie"); }
 // human 2026-12-05: three modes OFF (0) / ON (1, no HP lost) / Can't die (2, hits take HP, never the last 1). A / Right = next, Left = previous.
@@ -345,7 +349,7 @@ void CantDieToggle(int dir) {  // user #14150: dir 0 / > 0 next mode, < 0 previo
     Log("Training menu: Player can't die -> %d", on);
     snprintf(g_msg, sizeof g_msg, "%s", on == 2 ? "Can't die: hits take HP as normal, but you never die: your HP refills before it gets low. Shift + 9 turns it on and off. Saved."
                                       : on ? "Infinite health ON: hits take no HP. Shift + 9 turns it on and off. Saved."
-                                           : "Infinite health OFF: normal damage. Training and arena Boss Matches retry in place after defeat. Saved.");
+                                           : "Infinite health OFF: normal damage. Training retries in place after defeat. Saved.");
 }
 int RepGapGet() {
     using G = int (*)();

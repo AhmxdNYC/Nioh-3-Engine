@@ -104,7 +104,7 @@ constexpr Def kDefs[] = {
     {0x43138F, kCode, "E8 ?? ?? ?? ?? 45 33 C0 44 38 40 02 75 0A 44 38 40 03 0F 84 ?? ?? ?? ?? 83 7D C3 FF 74 39 45 38", 0, 0x0, 0, 0, 0, ""},  // padguard.cpp, padguard_cave.h, padguard_inline.h
     {0x431690, kCode, "00 00 C3 CC 48 8B C1 C3 48 83 EC 28 4C 8B D1 49 B8 25 23 22 84 E4 9C F2", 8, 0x0, 0, 0, 0, ""},  // padguard.cpp, padguard_cave.h, padguard_inline.h
     {0x4316F9, kCode, "48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? CC CC CC 48 8B 41 30 4C 8B 59 18 49 23 C1 4C 8B 51 08 48 03 C0 4D 8B 4C C3 08 4D 3B CA 74 1F 49 8B 0C C3 41 8B 00 41 3B 41 10 0F 85 ?? ?? ?? ?? 49 8B 01 48 89 02 4C 89 4A 08 48 8B C2 C3 4C 89 12 E9 ?? ?? ?? ?? CC 41", 0, 0x0, 0, 0, 0, ""},  // padguard.cpp, padguard_cave.h, padguard_inline.h
-    {0x431E6C, kCode, "39 01 0F 94 C0 C3 CC CC 48 83 EC 28 4C 8B D1 49 B8 25 23 22 84 E4 9C F2 CB 45 33 C9 41 0F B6 04 11 48 B9 B3 01 00 00 00 01 00 00 4C 33 C0 49 FF C1 4C 0F AF C1 49 83 F9 04 72 E1 49 8B 4A 30 49 23 C8 4D 8B 42 18 48 03 C9 49 8B 44 C8 08 49 3B 42 08 74 1D 4D 8B 04 C8", 8, 0x0, 0, 0, 0, ""},  // padguard.cpp, padguard_cave.h, padguard_inline.h
+    {0x431E6C, kCode, "00 CC CC CC 48 8B 02 48 39 01 0F 95 C0 C3 CC CC 48 8B 02 48 39 01 0F 94 C0 C3 CC CC 48 83 EC 28 4C 8B D1 49 B8 25 23 22 84 E4 9C F2 CB 45 33 C9 41 0F B6 04 11 48 B9 B3 01 00 00 00 01 00 00 4C 33 C0 49 FF C1 4C 0F AF C1 49 83 F9 04 72 E1 49 8B 4A 30 49 23 C8 4D 8B 42 18 48 03 C9 49 8B 44 C8 08 49 3B 42 08 74 1D 4D 8B 04 C8", 28, 0x0, 0, 0, 0, ""},  // padguard.cpp, padguard_cave.h, padguard_inline.h
     {0x431ED5, kCode, "48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? CC CC CC 48 8B 41 30 4C 8B 59 18 49 23 C1 4C 8B 51 08 48 03 C0 4D 8B 4C C3 08 4D 3B CA 74 1F 49 8B 0C C3 41 8B 00 41 3B 41 10 0F 85 ?? ?? ?? ?? 49 8B 01 48 89 02 4C 89 4A 08 48 8B C2 C3 4C 89 12 48 83 62 08 00 EB F2", 0, 0x0, 0, 0, 0, ""},  // padguard.cpp, padguard_cave.h, padguard_inline.h
     {0x433AD6, kCode, "48 3B D8 0F 84 ?? ?? ?? ?? 44 8B 7B 10 41 8B D7 48 8B 0D ?? ?? ?? ?? 44 89 BC 24 B0 00 00 00", 0, 0x0, 0, 0, 0, ""},  // padguard.cpp, padguard_cave.h, padguard_inline.h
     {0x433B16, kCode, "E8 ?? ?? ?? ?? 48 8B F8 8A 48 02 66", 0, 0x0, 0, 0, 0, ""},  // padguard.cpp, padguard_cave.h, padguard_inline.h
@@ -151,8 +151,10 @@ constexpr Def kDefs[] = {
     {0x901BA4, kCode, "48 83 EC 28 4C 63 CA 4C 8B D1 E8 ?? ?? ?? ?? F3 0F 10 0D ?? ?? ?? ?? 0F 57 C0 43 8B 8C 8A A4 00 00 00 44 8B", 0, 0x0, 0, 0, 0, ""},  // holdkeygap.cpp
     {0x90CA90, kCode, "40 53 48 83 EC 20 80 B9 30 14 00 00 00 48 8B D9 74 18 48 85 D2 74 0C 48 81 C1 70 14 00 00 E8 ?? ?? ?? ?? C6 83 30 14 00 00 00 83 25 ?? ?? ?? ?? 00 48 83 C4 20 5B C3 CC CC CC CC CC CC CC CC CC", 0, 0x0, 0, 0, 0, ""},  // charhelp.cpp, charhelp_sites.h
     {0xB94250, kCode, "48 8B C1 4C 8D 15 ?? ?? ?? ?? 49 83 F8 0F 0F 87 0C 01 00 00 66 66 66 66 0F 1F 84 00 00 00 00 00 47 8B 8C 82 ?? ?? ?? ?? 4D 03 CA 41 FF E1 C3 90", 0, 0x0, 0, 0, 0, ""},  // cbvupload.cpp
+    {0xE34E41, kCode, "41 8B 80 1C 06 00 00 EB 36 C7 85 50", 0, 0x0, 0, 0, 0, ""},  // ef_present.cpp
     {0xE6DA30, kCode, "48 89 5C 24 20 55 41 54 41 55 41 56 41 57 48 8D", 0, 0x0, 0, 0, 0, ""},  // bootnotice.cpp
     {0x10F17E0, kCode, "40 53 55 56 57 41 56 48 83 EC 70 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 44 24 60 48 8B 05 ?? ?? ?? ?? 4D 8B F0", 0, 0x0, 0, 0, 0, ""},  // fgstamp.cpp
+    {0x10FD6FE, kCode, "80 BA 94 05 00 00 00 74 07 B8 04 00", 0, 0x0, 0, 0, 0, ""},  // loadonly.cpp, psojournal_prewarm.cpp
     {0x134B174, kCode, "48 89 5C 24 10 48 89 74 24 18 55 57 41 56 48 8D AC 24 10 EE", 0, 0x0, 0, 0, 0, ""},  // padmaplock.cpp, padmaplock_core.h
     {0x134B304, kCode, "48 89 5C 24 10 48 89 74 24 18 55 57 41 56 48 8D AC 24 20 EE", 0, 0x0, 0, 0, 0, ""},  // padmaplock.cpp, padmaplock_core.h
     {0x1350210, kCode, "48 89 5C 24 18 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 60 FF FF FF 48 81 EC A0 01 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 90 00 00 00 80 B9 39 01 00 00 00 4C", 0, 0x0, 0, 0, 0, ""},  // devresetguard.cpp, devresetguard.h, ef_guards.cpp
@@ -161,7 +163,6 @@ constexpr Def kDefs[] = {
     {0x18CBDAC, kCode, "48 8B C4 48 89 48 08 48 89 50 10 4C 89 40 18 4C 89 48 20 48 83 EC 48 BA 01 00 00 00", 0, 0x0, 0, 0, 0, ""},  // assertguard.cpp, assertguard.h, ef_guards.cpp
     {0x18D94E2, kCode, "48 89 05 ?? ?? ?? ?? 48 89 1D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8D 95 80 00", 0, 0x0, 0, 0, 0, ""},  // fwarp.cpp
     {0x18DFDF4, kCode, "4C 8B C2 48 8B D1 4D 85 C0 74 12 48 85 C9 74 0D 48 8B 01 48 8B 08 48 8B 01 48 FF 60 40 B8 06 00", 0, 0x0, 0, 0, 0, ""},  // fwarp_prepare.cpp
-    {0x19602E3, kCode, "48 8B 8F 78 03 00 00 E8 ?? ?? ?? ?? 48 8B 8F 80 03 00 00 4D 89 26 E8", 7, 0x0, 0, 0, 0, ""},  // uimirror.cpp
     {0x19A9246, kCode, "E8 ?? ?? ?? ?? 33 C9 48 89 08 E9 ?? ?? ?? ?? 49", 0, 0x0, 0, 0, 0, ""},  // padguard.cpp, padguard_cave.h, padguard_inline.h
     {0x1A25524, kCode, "E8 ?? ?? ?? ?? 48 89 45 30 48 8B F0 48 85 C0 74", 0, 0x0, 0, 0, 0, ""},  // asyncslots.cpp
     {0x1A3146A, kCode, "8B 95 A8 03 00 00 48 8B CD E8 ?? ??", 0, 0x0, 0, 0, 0, ""},  // loadonly.cpp
@@ -181,9 +182,13 @@ constexpr Def kDefs[] = {
     {0x1C35372, kCode, "B9 F1 AB C4 03 E8 ?? ?? ?? ?? 48 8B", 0, 0x0, 0, 0, 0, ""},  // bootnotice.cpp
     {0x1C35393, kCode, "E8 ?? ?? ?? ?? 44 38 6F ?? 0F 85 AD 01 00 00 E8", 0, 0x0, 0, 0, 0, ""},  // bootnotice.cpp
     {0x1C353A2, kCode, "44 38 6F ?? 0F 85 AD 01 00 00 E8 ?? ?? ?? ?? 84 C0 0F 84 A0 01 00 00", 10, 0x0, 0, 0, 0, ""},  // bootnotice.cpp
+    {0x1FDDF00, kCode, "40 53 48 83 EC 20 8B D9 E8 ?? ?? ?? ?? F6 D8 1B D2 23 D3 89", 0, 0x0, 0, 0, 0, ""},  // ef_gameopt.cpp
+    {0x1FDDFCC, kCode, "40 53 48 83 EC 20 8B D9 E8 ?? ?? ?? ?? 33 C9 84 C0 74 3E 89", 0, 0x0, 0, 0, 0, ""},  // ef_gameopt.cpp
+    {0x1FDE480, kCode, "48 83 EC 28 44 8B C9 E8 ?? ?? ?? ?? 39 05 ?? ?? ?? ?? 44 8B", 0, 0x0, 0, 0, 0, ""},  // ef_gameopt.cpp
     {0x1FE3D38, kCode, "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 40 32 F6 E8 ??", 0, 0x0, 0, 0, 0, ""},  // bootnotice.cpp
     {0x226A490, kCode, "81 7D 70 DE 10 00 00 74 14 48 8B C6", 0, 0x0, 0, 0, 0, ""},  // asyncslots.cpp
     {0x226A497, kCode, "74 14 48 8B C6 39 78 08 75 03 40 88", 0, 0x0, 0, 0, 0, ""},  // asyncslots.cpp
+    {0x283892C, kCode, "48 83 EC 28 80 3D ?? ?? ?? ?? 00 75 04 84 C9 74 16 48 8B 0D", 0, 0x0, 0, 0, 0, ""},  // ef_gameopt.cpp
     {0x297536E, kCode, "E8 ?? ?? ?? ?? 84 C0 0F 85 ?? ?? ?? ?? 44 88 64 24 40 4C 39", 0, 0x0, 0, 0, 0, ""},  // haptics.cpp
     {0x2978718, kCode, "E8 ?? ?? ?? ?? 48 8B F0 8A 48 02 F3", 0, 0x0, 0, 0, 0, ""},  // padguard.cpp, padguard_cave.h, padguard_inline.h
     {0x2978891, kCode, "E8 ?? ?? ?? ?? 80 78 02 00 0F 84 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? 41 8B D7 48 8B 89", 0, 0x0, 0, 0, 0, ""},  // padguard.cpp, padguard_cave.h, padguard_inline.h
@@ -215,7 +220,7 @@ constexpr Def kDefs[] = {
     {0x45BA780, kGlobal, "48 8B 05 ?? ?? ?? ?? 40 38 70 12 74 16 48 8D 4C 24 50 FF 15", 0, 0x40C08, 3, 7, 0, ""},  // framewaits.cpp, poolopt.cpp
     {0x45BAF3C, kGlobal, "89 3D ?? ?? ?? ?? E9 ?? ?? ?? ?? 48 8B 05 ?? ?? ?? ?? 40 88 78 77 E9 ??", 0, 0x134B12A, 2, 6, 0, ""},  // resetlog.cpp
     {0x45BAFF8, kGlobal, "8B 35 ?? ?? ?? ?? 88 83 55 20 00 00", 0, 0x39A93F, 2, 6, 0, ""},  // ef_fgstate.cpp
-    {0x45BB008, kGlobal, "8B 0D ?? ?? ?? ?? 2B CF 0F 84 ?? ?? ?? ?? 2B CF", 0, 0x2C9D00, 2, 6, 0, ""},  // ef_fgstate.cpp, fwarp.cpp, resetlog.cpp
+    {0x45BB008, kGlobal, "8B 0D ?? ?? ?? ?? 2B CF 0F 84 ?? ?? ?? ?? 2B CF", 0, 0x2C9D00, 2, 6, 0, ""},  // ef_fgstate.cpp, fwarp.cpp, presentwaits.cpp, resetlog.cpp
     {0x45C0460, kGlobal, "48 8D 0D ?? ?? ?? ?? 44 8D 42 01 E9", 0, 0x292BC, 3, 7, 0, ""},  // asyncslots.cpp, bootwait.cpp, ef_stats.cpp
     {0x45C8480, kGlobal, "48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 8B 43 10 0F", 0, 0x160496, 3, 7, 0, ""},  // bootnotice.cpp
     {0x45C84F8, kGlobal, "48 8B 0D ?? ?? ?? ?? 45 33 E4 44 8B F8 48 85 C9", 0, 0x164268, 3, 7, 0, ""},  // vrr.cpp
@@ -228,6 +233,41 @@ constexpr Def kDefs[] = {
     {0x4BD0AC0, kGlobal, "4C 8B 1D ?? ?? ?? ?? 48 8B F2 48 8B", 0, 0x136F93, 3, 7, 0, ""},  // uimirror.cpp
 };
 constexpr int kCount = (int)(sizeof(kDefs) / sizeof(kDefs[0]));
+#define GAMERVA_HAS_OLDER 1
+constexpr Def kOlder[] = {  // the same code as an older game version has it (rvas.json "older")
+    {0x118E28, kCode, "40 55 53 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 E9 48 81 EC A8 00 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 45 FF 4C 8B 7D 7F 4D", 0, 0x0, 0, 0, 0, ""},  // 2.02
+    {0x118F4D, kCode, "E8 ?? ?? ?? ?? 44 8B 45 9F 48 8D 55", 0, 0x0, 0, 0, 0, ""},  // 2.02
+    {0x12AB0C, kCode, "40 55 41 54 41 55 41 56 41 57 48 81 EC 90 00 00 00 48 8D 6C 24 30 48 89 9D 90 00 00 00 48 89 B5 98 00 00 00 48 89 BD A0 00 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C5 48 89 45 58 48 8B 99", 0, 0x0, 0, 0, 0, ""},  // 2.02
+    {0x1CD74A, kCode, "E8 ?? ?? ?? ?? 48 8B 2E 48 85 ED 0F", 0, 0x0, 0, 0, 0, ""},  // 2.02
+    {0x1CD949, kCode, "E8 ?? ?? ?? ?? 4C 89 26 4D 39 26 74", 0, 0x0, 0, 0, 0, ""},  // 2.02
+    {0x310C18, kCode, "40 53 48 83 EC 20 48 83 79 18 08 48 8B D9 72 12 E8 ?? ?? ?? ?? 48 8B 13 48 8B C8 4C 8B 00 41 FF 50 58 33 C0 48 C7 43 18 07 00 00 00 48 89 43 10 66 89 03 48 83 C4 20 5B C3 CC CC CC 40 53 48 83 EC 20 48 8B", 0, 0x0, 0, 0, 0, ""},  // 2.02
+    {0x3963A8, kCode, "40 53 48 83 EC 20 80 B9 08 14 00 00 00 48 8B C2 48 8B D9 74 16 48 85 C0 74 0A 33 D2 48 8B C8 E8 ?? ?? ?? ?? C6 83 08 14 00 00 00 83 25 ?? ?? ?? ?? 00 48 83 C4 20 5B C3 48 89 5C 24 08 57 48 83 EC 20 48 8B", 0, 0x0, 0, 0, 0, ""},  // 2.02
+    {0x39EE34, kCode, "48 83 EC 28 48 8B D1 48 8B 0D ?? ?? ?? ?? 48 85 C9 74 09 48 8B 52 08 E8 ?? ?? ?? ?? 48 83 C4 28 C3 CC CC CC 48 83 EC 78 0F 29 74 24", 0, 0x0, 0, 0, 0, ""},  // 2.02
+    {0x3A291E, kCode, "E8 ?? ?? ?? ?? C7 83 C0 03 00 00 01 00 00 00 4C 8D 9C 24 B0 00 00 00 49 8B 5B 30 49", 0, 0x0, 0, 0, 0, ""},  // 2.02
+    {0x4303C2, kCode, "66 37 4D 00 84 C0 75 DC 48 8D 55 67 48 8D 4E 50 E8 ?? ?? ?? ?? 45 33 C0 44 38 40 02", 16, 0x0, 0, 0, 0, ""},  // 2.02
+    {0x4304C2, kCode, "66 36 4D 00 84 C0 75 DC 48 8D 55 67 48 8D 4E 50 E8 ?? ?? ?? ?? 45 33 C0 44 38 40 02", 16, 0x0, 0, 0, 0, ""},  // 2.02
+    {0x43118D, kCode, "48 3B FB 0F 84 ?? ?? ?? ?? 4C 63 7F", 0, 0x0, 0, 0, 0, ""},  // 2.02
+    {0x43126F, kCode, "49 3B 5E 18 0F 84 ?? ?? ?? ?? 44 8B 63 10 44 89 65 58 45 3B", 0, 0x0, 0, 0, 0, ""},  // 2.02
+    {0x43138F, kCode, "E8 ?? ?? ?? ?? 33 C9 38 48 02 75 09 38 48 03 0F 84 ?? ?? ?? ?? 83 7D 60 FF 0F 85 ??", 0, 0x0, 0, 0, 0, ""},  // 2.02
+    {0x431690, kCode, "48 8B C1 C3 48 8B 02 48 39 01 0F 95 C0 C3 CC CC 48 8B 02 48 39 01 0F 94 C0 C3 CC CC 48 83 EC 28", 28, 0x0, 0, 0, 0, ""},  // 2.02
+    {0x431E6C, kCode, "0F 84 ?? ?? ?? ?? E9 ?? ?? ?? ?? CC CC CC 48 8B 02 48 39 01 0F 95 C0 C3 CC CC 48 8B 02 48 39 01 0F 94 C0 C3 CC CC 48 83 EC 28", 38, 0x0, 0, 0, 0, ""},  // 2.02
+    {0x435454, kCode, "48 83 EC 28 48 8B 05 ?? ?? ?? ?? 80 B8 08 0B 00 00 00 74 0B", 0, 0x0, 0, 0, 0, ""},  // 2.02
+    {0x436CF8, kCode, "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 07 8A 80 AB 01 00 00 C3 C3", 0, 0x0, 0, 0, 0, ""},  // 2.02
+    {0x4385B8, kCode, "40 53 48 83 EC 20 48 8B 05 ?? ?? ?? ?? 48 8B D9 33 C9 38 88 08 0B 00 00 74 2B 48 39", 0, 0x0, 0, 0, 0, ""},  // 2.02
+    {0x438659, kCode, "49 3B DE 74 CC 8B 73 10 48 8D 4F 50", 0, 0x0, 0, 0, 0, ""},  // 2.02
+    {0x43866E, kCode, "E8 ?? ?? ?? ?? 4C 8B 97 F0 00 00 00", 0, 0x0, 0, 0, 0, ""},  // 2.02
+    {0x89B2FD, kCode, "E8 ?? ?? ?? ?? 84 C0 75 0C 41 88 A9", 0, 0x0, 0, 0, 0, ""},  // 2.02
+    {0x90CA90, kCode, "40 53 48 83 EC 20 80 B9 08 14 00 00 00 48 8B D9 74 18 48 85 D2 74 0C 48 81 C1 48 14 00 00 E8 ?? ?? ?? ?? C6 83 08 14 00 00 00 83 25 ?? ?? ?? ?? 00 48 83 C4 20 5B C3 CC 48 8B D1 41", 0, 0x0, 0, 0, 0, ""},  // 2.02
+    {0xE34E41, kCode, "41 8B 80 14 06 00 00 EB 36 C7 85 50", 0, 0x0, 0, 0, 0, ""},  // 2.02
+    {0x10FD6FE, kCode, "80 BA 8C 05 00 00 00 74 07 B8 04 00", 0, 0x0, 0, 0, 0, ""},  // 2.02
+    {0x1350210, kCode, "48 89 5C 24 18 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 60 FF FF FF 48 81 EC A0 01 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 90 00 00 00 8B 05 ?? ??", 0, 0x0, 0, 0, 0, ""},  // 2.02
+    {0x1350A8B, kCode, "C7 87 3C 01 00 00 05 00 00 00 C6 87", 0, 0x0, 0, 0, 0, ""},  // 2.02
+    {0x1350CB0, kCode, "C6 87 38 01 00 00 00 48 85 D2 74 2B", 0, 0x0, 0, 0, 0, ""},  // 2.02
+    {0x19A9246, kCode, "E8 ?? ?? ?? ?? 33 C9 48 89 08 48 8B 3F EB C3 48 8D 0D ?? ??", 0, 0x0, 0, 0, 0, ""},  // 2.02
+    {0x1A31486, kCode, "49 8B 4E 10 E9 ?? ?? ?? ?? CC F3 0F", 0, 0x0, 0, 0, 0, ""},  // 2.02
+    {0x45BA554, kGlobal, "44 01 35 ?? ?? ?? ?? 41 8B C6 EB 02 33 C0 4C 8D 5C 24 50 49 8B 5B 30 49 8B 6B 38 49 8B 73 40 49 8B E3 41 5F 41 5E 41 5D 41 5C 5F C3 CC 48 8B C4 48 89 58 08", 0, 0x3DB82B, 3, 7, 0, ""},  // 2.02
+    {0x4B72A10, kGlobal, "48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8D 0D ?? ?? ?? ?? 66 C7 05 ?? ?? BC 03 01 0D 48 8D 15 ?? ?? ?? ?? 41 B8 F0 06 00 00 E8 ?? ?? ?? ?? 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? E9 ?? ?? ?? ?? CC CC CC CC CC CC CC CC CC CC CC CC CC CC 40 53 56", 0, 0xFA9617, 3, 7, 80, ""},  // 2.02
+};
 #define GAMERVA_HAS_USES 1
 struct Use { const char* file; uint32_t rva; };  // file: the source file name (gen_rvas.py used_in)
 constexpr Use kUses[] = {
@@ -344,6 +384,10 @@ constexpr Use kUses[] = {
     {"dxb_pack.cpp", 0x2EFBDA4},
     {"ef_fgstate.cpp", 0x45BAFF8},
     {"ef_fgstate.cpp", 0x45BB008},
+    {"ef_gameopt.cpp", 0x1FDDF00},
+    {"ef_gameopt.cpp", 0x1FDDFCC},
+    {"ef_gameopt.cpp", 0x1FDE480},
+    {"ef_gameopt.cpp", 0x283892C},
     {"ef_guards.cpp", 0xA0BA8},
     {"ef_guards.cpp", 0x20DFC0},
     {"ef_guards.cpp", 0x2E0384},
@@ -361,6 +405,7 @@ constexpr Use kUses[] = {
     {"ef_guards.cpp", 0x1A74A0B},
     {"ef_guards.cpp", 0x1A74A24},
     {"ef_guards.cpp", 0x2F00A82},
+    {"ef_present.cpp", 0xE34E41},
     {"ef_present.cpp", 0x4759910},
     {"ef_stats.cpp", 0x1A82298},
     {"ef_stats.cpp", 0x45C0460},
@@ -404,6 +449,7 @@ constexpr Use kUses[] = {
     {"kidswaits.cpp", 0x1A7C3F5},
     {"latency.cpp", 0x205530},
     {"loadonly.cpp", 0x48B9C},
+    {"loadonly.cpp", 0x10FD6FE},
     {"loadonly.cpp", 0x1A3146A},
     {"loadonly.cpp", 0x1A31470},
     {"loadonly.cpp", 0x1A31486},
@@ -547,11 +593,13 @@ constexpr Use kUses[] = {
     {"poolopt.cpp", 0x45BA780},
     {"poolopt.cpp", 0x4759910},
     {"poolopt.cpp", 0x4B72A10},
+    {"presentwaits.cpp", 0x45BB008},
     {"psojournal.cpp", 0x4759910},
     {"psojournal_bootlist.cpp", 0x4759910},
     {"psojournal_file.cpp", 0x4759910},
     {"psojournal_internal.h", 0x4759910},
     {"psojournal_pl.cpp", 0x4759910},
+    {"psojournal_prewarm.cpp", 0x10FD6FE},
     {"psojournal_prewarm.cpp", 0x4759910},
     {"psojournal_ser.cpp", 0x4759910},
     {"psomemo.cpp", 0x1196BD},
@@ -572,7 +620,6 @@ constexpr Use kUses[] = {
     {"uimirror.cpp", 0x4FD84},
     {"uimirror.cpp", 0x1CD74A},
     {"uimirror.cpp", 0x1CD949},
-    {"uimirror.cpp", 0x19602E3},
     {"uimirror.cpp", 0x4BD0AC0},
     {"unfocused.cpp", 0x436758},
     {"unfocused.cpp", 0x436A20},

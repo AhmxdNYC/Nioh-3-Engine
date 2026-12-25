@@ -5,7 +5,7 @@ r"""aob_audit.py - propose a unique byte pattern for every fixed RVA that tools/
 DUMP must be a DECRYPTED image of the running game (file offset == RVA, e.g. a /proc/<pid>/mem or ReadProcessMemory dump):
 the on-disk Nioh3.exe keeps .text encrypted, so a static scan of it matches nothing (#57885). The dump's TimeDateStamp /
 SizeOfImage must equal the build the RVAs were taken from (sites.json "build").
-Patterns come from mod/Nioh3BossRematch/tools/derive_sites.py (same rules as the shipped Site() table): rip-relative
+Patterns come from mod/bossrush/tools/derive_sites.py (same rules as the shipped Site() table): rip-relative
 displacements and rel32 branch targets are wildcarded, the window grows until the pattern matches EXACTLY ONCE in the
 executable sections. Code RVAs get a direct pattern (+offset); data RVAs (.data/.rdata globals) get a rip-relative anchor
 instruction (kind global: target = anchor + insn_len + disp32), like sites.json.
@@ -21,7 +21,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 import check_fixed_rvas  # noqa: E402
 
-spec = importlib.util.spec_from_file_location("derive_sites", ROOT / "mod/Nioh3BossRematch/tools/derive_sites.py")
+spec = importlib.util.spec_from_file_location("derive_sites", ROOT / "mod/bossrush/tools/derive_sites.py")
 ds = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ds)
 
@@ -130,7 +130,7 @@ def main():
     img = dump.read_bytes()
     pe = struct.unpack_from("<I", img, 0x3C)[0]
     ts, soi = struct.unpack_from("<I", img, pe + 8)[0], struct.unpack_from("<I", img, pe + 24 + 56)[0]
-    sites = json.loads((ROOT / "mod/Nioh3BossRematch/sites.json").read_text())
+    sites = json.loads((ROOT / "mod/bossrush/sites.json").read_text())
     want = sites["build"]
     if (ts, soi) != (int(want["timestamp"], 16), int(want["size_of_image"], 16)):
         raise SystemExit("dump build %X/%X != sites.json build %s/%s" % (ts, soi, want["timestamp"], want["size_of_image"]))

@@ -12,7 +12,7 @@
 #include <string>
 
 #include "../../crash_guards/resinfoguard.h"
-#include "dump_image.h"
+#include "../../shared/tests/dump_image.h"
 
 namespace {
 

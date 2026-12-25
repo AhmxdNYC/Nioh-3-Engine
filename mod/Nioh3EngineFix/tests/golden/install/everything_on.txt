@@ -55,7 +55,7 @@ log    [info][stream] POOLOPT: boot install complete (6 hook(s) active; SizeWork
 call   core.ctx_set ef.boot.worker_cap = 8
 call   core.ctx_set ef.boot = 2
 log    [info][core] code is decrypted (200 ms after start)
-log    [info][core] game RVAs (rvas.json, 211 entries): 211 resolved by pattern on this build (0 with a hook on them, 0 imports by name), 0 missing, 0 without a pattern (known build only) [0 ms]
+log    [info][core] game RVAs (rvas.json, 216 entries): 216 resolved by pattern on this build (0 with a hook on them, 0 imports by name), 0 missing, 0 without a pattern (known build only) [0 ms]
 log    [info][core] resolving sites:
 log    [info][fps]   W1   OK at RVA 35E114
 log    [info][core]   W2a  OK at RVA 46F15B
@@ -79,6 +79,11 @@ log    [info][core]   P2   OK at RVA 63BE8A
 log    [info][core]   P4   OK at RVA 63C040
 log    [info][core]   P1   OK at RVA 63BE57
 log    [info][core]   P11  OK at RVA 81634C
+log    [info][core]   T1   OK at RVA 4EA4BC
+log    [info][core]   T2   OK at RVA 4EA65B
+log    [info][core]   T3   OK at RVA 1C325F4
+log    [info][core]   T4   OK at RVA 1C55654
+log    [info][core]   T5   OK at RVA 4E8F6F
 log    [info][fps]   HV   OK at RVA 2B98DE0
 log    [info][fps]   W3   OK at RVA 1C659C1
 log    [info][core]   R1   OK at RVA 385802
@@ -94,6 +99,7 @@ log    [info][core]   B    OK at RVA 101E9B
 log    [info][core]   PP   OK at RVA E7A47
 log    [info][fps]   FPC  OK at RVA 3C0BEB0
 log    [info][fps]   AABB OK at RVA 487E0
+log    [info][core]   M1C  OK at RVA A0CF1
 log    [info][core]   M1   OK at RVA A0E51
 log    [info][core]   M2a  OK at RVA A0CD9
 log    [info][core]   M2b  OK at RVA A0D66
@@ -109,6 +115,18 @@ log    [info][core]   J1f  OK at RVA 9B621
 log    [info][core]   J1g  OK at RVA 9A325
 log    [info][core]   J1h  OK at RVA 9A351
 log    [info][menu]   X1   OK at RVA 912A63
+log    [info][fps]   X1A  OK at RVA 912B30
+log    [info][fps]   X1P  OK at RVA 31EABD
+log    [info][core]   VST  OK at RVA 14772A
+log    [info][core]   MPT  OK at RVA 80F97
+log    [info][core]   PGR  OK at RVA 324DBB
+log    [info][core]   SJW1 OK at RVA 12DD115
+log    [info][core]   SJW2 OK at RVA 63C9A7
+log    [info][core]   SJW3 OK at RVA 221D610
+log    [info][core]   SJW4 OK at RVA 2222A4A
+log    [info][core]   CLS1 OK at RVA 44D22
+log    [info][core]   CLS2 OK at RVA 453C7
+log    [info][core]   CLS3 OK at RVA 4030AA
 log    [info][core]   E1A  OK at RVA 5ABBF0
 log    [info][core]   E1B  OK at RVA 2E354F
 log    [info][core]   MWR  OK at RVA 9AD5A
@@ -119,6 +137,8 @@ log    [info][core]   AWW  OK at RVA 1C72590
 log    [info][core]   SRJ  OK at RVA 1B07CAD
 log    [info][core]   MWC  OK at RVA 1B07578
 log    [info][core]   PDS  OK at RVA 426486
+log    [info][core]   DPW1 OK at RVA E6A75
+log    [info][core]   DPW2 OK at RVA E6A87
 log    [info][fps]   W6   OK at RVA 87E26
 log    [info][core]   W6W  OK at RVA 1C73D65
 log    [info][core]   S1   OK at RVA EA568
@@ -292,6 +312,11 @@ log    [info][core]   OPF2b OK at RVA 129C62
 log    [info][core]   OPF3 OK at RVA 12DC60
 log    [info][core]   OPF4a OK at RVA 13C65ED
 log    [info][core]   OPF4b OK at RVA 129685
+log    [info][core]   GCV1 OK at RVA 11AD18
+log    [info][core]   GCV2 OK at RVA 11A83D
+log    [info][core]   GCV3 OK at RVA 11B63A
+log    [info][core]   GCV4 OK at RVA 11A754
+log    [info][core]   GCV5 OK at RVA 11A782
 log    [info][core] near page at <near2+0>
 write  +35E114 22 bytes #82eab1b15470  [W1/W1]
 log    [info][fps]   W1   RVA 35E114   patched: as written
@@ -348,6 +373,18 @@ log    [info][core]   P2   RVA 63BE8A   patched: as written
 log    [info][core]   P4   RVA 63C040   patched: as written
 log    [info][core]   P1   RVA 63BE57   patched: as written
 log    [info][fps] VRR: applied (16 site(s), <n> attempt(s))
+write  +4EA4BC 6 bytes E8 {caveTick} 90  [VRRTICK/T1]
+write  +4EA65B 6 bytes E8 {caveTick} 90  [VRRTICK/T2]
+write  +1C325F4 5 bytes E8 {caveTickGate}  [VRRTICK/T3]
+write  +1C55654 5 bytes E8 {caveTickGate}  [VRRTICK/T4]
+write  +4E8F6F 5 bytes E8 {caveTickGate}  [VRRTICK/T5]
+log    [info][core]   T1   RVA 4EA4BC   patched: as written
+log    [info][core]   T2   RVA 4EA65B   patched: as written
+log    [info][core]   T3   RVA 1C325F4  patched: as written
+log    [info][core]   T4   RVA 1C55654  patched: as written
+log    [info][core]   T5   RVA 4E8F6F   patched: as written
+log    [info][fps] VRR real ticks: applied (5 site(s), <n> attempt(s))
+log    [info][fps] VRR RealTick=1: shots, shot bursts and object scripts keep real time below the fps cap - installed
 write  +81634C 5 bytes E8 {caveHitStop}  [VRRHS/P11]
 log    [info][core]   P11  RVA 81634C   patched: as written
 log    [info][fps] VRR hit-stop (P11): applied (1 site(s), <n> attempt(s))
@@ -427,6 +464,12 @@ write  +1C73D65 7 bytes E8 {caveW6Wake} 66 90  [W6W/W6W]
 log    [info][core]   W6W  RVA 1C73D65  patched: as written
 log    [info][core] W6W: applied (1 site(s), <n> attempt(s))
 log    [warn][fps] W6: hybrid present wait on (spin 50 us, then WaitOnAddress, 1 ms timeout); waker at the Present thread's flag clear installed
+write  +E6A75 5 bytes E8 {caveDpwWait}  [DPW/DPW1]
+write  +E6A87 5 bytes E8 {caveDpwUpdate}  [DPW/DPW2]
+log    [info][core]   DPW1 RVA E6A75    patched: as written
+log    [info][core]   DPW2 RVA E6A87    patched: as written
+log    [info][core] DPW: applied (2 site(s), <n> attempt(s))
+log    [info][core] DPW: the first token of a frame goes to the command thread before the wait for the last Present: on (live: Tuning.DPW = 0 / 1)
 write  +101E9B 5 bytes E9 {caveGallop}  [B/B]
 log    [info][core]   B    RVA 101E9B   patched: as written
 log    [info][core] B: applied (1 site(s), <n> attempt(s))
@@ -440,9 +483,11 @@ write  +487E0 5 bytes E9 {caveAabb}  [AABB/AABB]
 log    [info][fps]   AABB RVA 487E0    patched: as written
 log    [info][fps] AABB: applied (1 site(s), <n> attempt(s))
 log    [info][fps] AABB: SSE character AABB cave installed, switch ON
+write  +A0CF1 5 bytes E9 {caveM1cReset}  [M1/M1C]
 write  +A0E51 7 bytes E9 {caveM1} 66 90  [M1/M1]
+log    [info][core]   M1C  RVA A0CF1    patched: as written
 log    [info][core]   M1   RVA A0E51    patched: as written
-log    [info][core] M1: applied (1 site(s), <n> attempt(s))
+log    [info][core] M1: applied (2 site(s), <n> attempt(s))
 write  +A0CD9 9 bytes #4f5689afd542  [M2/M2a]
 write  +A0D66 6 bytes #db9e49a36ffe  [M2/M2b]
 write  +A0F81 5 bytes #d3d82ef5cf80  [M2/M2c]
@@ -471,9 +516,44 @@ log    [info][core]   J1f  RVA 9B621    patched: as written
 log    [info][core]   J1g  RVA 9A325    patched: as written
 log    [info][core]   J1h  RVA 9A351    patched: as written
 log    [info][core] J1: applied (8 site(s), <n> attempt(s))
-write  +912A63 6 bytes 90 E8 {caveX1}  [X1/X1]
+log    [info][menu] X1: no search for controllers on a thread of its own - the game goes on asking the empty slots itself
+write  +912A63 6 bytes 90 E8 {hookPadRead}  [X1/X1]
+write  +912B30 6 bytes 90 E8 {hookPadRead}  [X1/X1A]
+write  +31EABD 6 bytes 90 E8 {hookPadRead}  [X1/X1P]
 log    [info][menu]   X1   RVA 912A63   patched: as written
-log    [info][menu] X1: applied (1 site(s), <n> attempt(s))
+log    [info][fps]   X1A  RVA 912B30   patched: as written
+log    [info][fps]   X1P  RVA 31EABD   patched: as written
+log    [info][menu] X1: applied (3 site(s), <n> attempt(s))
+write  +324DBB 7 bytes E9 {cavePgr} 66 90  [PGR/PGR]
+log    [info][core]   PGR  RVA 324DBB   patched: as written
+log    [info][core] PGR: applied (1 site(s), <n> attempt(s))
+log    [info][core] PGR: closed menu handlers skip the pause gate: on (live: Tuning.PGR = 0 / 1)
+write  +14772A 6 bytes E9 {caveVst} 90  [VST/VST]
+log    [info][core]   VST  RVA 14772A   patched: as written
+log    [info][core] VST: applied (1 site(s), <n> attempt(s))
+log    [info][core] VST: shadow tile test, four triangles at once: on (live: Tuning.VST = 0 / 1)
+write  +80F97 8 bytes E9 {caveMpt} 0F 1F 00  [MPT/MPT]
+log    [info][core]   MPT  RVA 80F97    patched: as written
+log    [info][core] MPT: applied (1 site(s), <n> attempt(s))
+log    [info][core] MPT: page countdown without a call per page: on (live: Tuning.MPT = 0 / 1)
+write  +12DD115 5 bytes E8 {SjwWait}  [SJW/SJW1]
+write  +63C9A7 6 bytes E8 {caveSjwWakeBL} 90  [SJW/SJW2]
+write  +221D610 6 bytes E8 {caveSjwWakeAL} 90  [SJW/SJW3]
+write  +2222A4A 6 bytes E8 {caveSjwWakeAL} 90  [SJW/SJW4]
+log    [info][core]   SJW1 RVA 12DD115  patched: as written
+log    [info][core]   SJW2 RVA 63C9A7   patched: as written
+log    [info][core]   SJW3 RVA 221D610  patched: as written
+log    [info][core]   SJW4 RVA 2222A4A  patched: as written
+log    [info][core] SJW: applied (4 site(s), <n> attempt(s))
+log    [info][core] SJW: the stage worker sleeps on its flag (12DD115; woken at 63C9A7, 221D610, 2222A4A): on (live: Tuning.SJW = 0 / 1)
+write  +44D22 9 bytes E9 {caveClsDistance} 0F 1F 40 00  [CLS/CLS1]
+write  +453C7 6 bytes E9 {caveClsBend} 90  [CLS/CLS2]
+write  +4030AA 6 bytes E9 {caveClsBox} 90  [CLS/CLS3]
+log    [info][core]   CLS1 RVA 44D22    patched: as written
+log    [info][core]   CLS2 RVA 453C7    patched: as written
+log    [info][core]   CLS3 RVA 4030AA   patched: as written
+log    [info][core] CLS: applied (3 site(s), <n> attempt(s))
+log    [info][core] CLS: cloth solver, four numbers at a time (distance 44D22, bend 453C7, box 4030AA): on (live: Tuning.CLS = 0 / 1)
 write  +5ABBF0 5 bytes E9 {caveE1A}  [E1/E1A]
 write  +2E354F 5 bytes E8 {caveE1B}  [E1/E1B]
 log    [info][core]   E1A  RVA 5ABBF0   patched: as written
@@ -552,6 +632,18 @@ log    [info][core]   LRL2 RVA C2CB8    patched: as written
 log    [info][core]   LRL3 RVA 12A491   patched: as written
 log    [info][stream] LRL: applied (2 site(s), <n> attempt(s))
 log    [info][stream] LRL: ON (ObjHandleResolve 1A1928 + ObjUpdatePerObject 1A83D1 read-only lock cmpxchg -> plain mov)
+write  +11AD18 6 bytes E8 {caveGcvA} 90  [GCV/GCV1]
+write  +11A83D 6 bytes E8 {caveGcvB} 90  [GCV/GCV2]
+write  +11B63A 6 bytes E8 {caveGcvB} 90  [GCV/GCV3]
+write  +11A754 6 bytes E8 {caveGcvD} 90  [GCV/GCV4]
+write  +11A782 5 bytes E8 {caveGcvAlloc}  [GCV/GCV5]
+log    [info][core]   GCV1 RVA 11AD18   patched: as written
+log    [info][core]   GCV2 RVA 11A83D   patched: as written
+log    [info][core]   GCV3 RVA 11B63A   patched: as written
+log    [info][core]   GCV4 RVA 11A754   patched: as written
+log    [info][core]   GCV5 RVA 11A782   patched: as written
+log    [info][core] GCV: applied (5 site(s), <n> attempt(s))
+log    [info][core] GCV: ON (the graphics card's progress is asked only when the last answer is too old, compute dispatches)
 write  +131934 9 bytes E9 {caveObjn} 0F 1F 40 00  [OBJN/OBJN1]
 log    [info][core]   OBJN1 RVA 131934   patched: as written
 log    [info][stream] OBJN: applied (1 site(s), <n> attempt(s))
@@ -824,7 +916,7 @@ write  +6406FE 6 bytes E8 {caveRco} 90  [RCO/RCO1]
 log    [info][core]   RCO1 RVA 6406FE   patched: as written
 log    [info][fps] RCO: applied (1 site(s), <n> attempt(s))
 log    [info][fps] RCO: update-rate knobs installed: LPVR ON (LPVUpdateFrequency = 2), SKYR ON (SkylightAmbientUpdateFreq = 4.000), FOGT ON (VolumetricFogTemporalFactor = 0.500), CLDR ON (VolumetricCloudReprojectionBlendWeightCurrentFrame = 0.500)
-log    [info][fps] EXTRA: render-config options installed (XCLD 0, XFOG 0, XSHD 0, XSHF 0, XTER 0, XAO 0, XFOGS 0, XSSR 0, XSHARP 0 = game, SkipRenewFilter 0)
+log    [info][fps] EXTRA: render-config options installed (XCLD 0, XFOG 0, XSHD 0, XSHF 0, XTER 0, XAO 0, XFOGS 0, XSSR 0, XSHARP 0 = game)
 log    [info][fps] EXTRA: SSR half-size flag installed (XSSR 0; RLR object lookup <img+2CB134>, table global <img+4EBD120> +538)
 log    [info][fps] EXTRA: GI gather scale installed (XGI 0 = x1.00)
 write  +282BDA 5 bytes E8 {caveGiScale}  [GIS/GIS1]
@@ -966,28 +1058,31 @@ log    [info][fps] IATS: CreateEventA slot RVA 3BF05C8 -> <fn:CreateEventA> is n
 log    [info][fps] IATS: AcquireSRWLockExclusive slot RVA 3BF0618 -> <fn:RtlAcquireSRWLockExclusive> is not loader code, left alone
 log    [info][fps] IATS: GetSystemInfo slot RVA 3BF06C0 -> <fn:GetSystemInfo> is not loader code, left alone
 log    [info][fps] IATS: 7 wanted kernel32 imports found, 0 pointed into the ASI loader, 0 restored, 0 not restored
-write  +4E4B52 5 bytes E9 {near10+0}
-write  +4E4BEA 9 bytes E9 {near10+40} 90 90 90 90
-write  +4E519D 9 bytes E9 {near10+80} 90 90 90 90
-write  +4E5234 10 bytes E9 {near10+C0} 90 90 90 90 90
-write  +4E532A 10 bytes E9 {near10+100} 90 90 90 90 90
-write  +4E53AD 10 bytes E9 {near10+140} 90 90 90 90 90
-write  +4E54AD 10 bytes E9 {near10+180} 90 90 90 90 90
-write  +214F0C 6 bytes E9 {near10+1C0} 90
-write  +4E3F4B 5 bytes E9 {near10+200}
-write  +2150B1 9 bytes E9 {near10+240} 90 90 90 90
-write  +2151E0 9 bytes E9 {near10+280} 90 90 90 90
-write  +215857 10 bytes E9 {near10+2C0} 90 90 90 90 90
-write  +2158EB 10 bytes E9 {near10+300} 90 90 90 90 90
-write  +4E466E 9 bytes E9 {near10+340} 90 90 90 90
-write  +4E49F0 9 bytes E9 {near10+380} 90 90 90 90
-write  +4E4A76 5 bytes E9 {near10+3C0}
-write  +1B95297 12 bytes #31b2d45e34b5 {near10+E00}
-write  +4E3FAA 10 bytes E9 {near10+D80} 90 90 90 90 90
-write  +215CB5 12 bytes E9 {near10+800} CC..
-write  +216521 12 bytes E9 {near10+A00} CC..
-write  +215C9E 9 bytes E9 {near10+C00} 90 90 90 90
-write  +21650A 9 bytes E9 {near10+C80} 90 90 90 90
+write  +4706B0 16 bytes #5d3801e651e5 {own function}
+write  +470450 8 bytes #1a8bc6896bc1 {own function}
+log    [info][fps] UQ: on (Map 1CD74A, Unmap 1CD949: 1 of 1)
+write  +4E4B52 5 bytes E9 {near11+0}
+write  +4E4BEA 9 bytes E9 {near11+40} 90 90 90 90
+write  +4E519D 9 bytes E9 {near11+80} 90 90 90 90
+write  +4E5234 10 bytes E9 {near11+C0} 90 90 90 90 90
+write  +4E532A 10 bytes E9 {near11+100} 90 90 90 90 90
+write  +4E53AD 10 bytes E9 {near11+140} 90 90 90 90 90
+write  +4E54AD 10 bytes E9 {near11+180} 90 90 90 90 90
+write  +214F0C 6 bytes E9 {near11+1C0} 90
+write  +4E3F4B 5 bytes E9 {near11+200}
+write  +2150B1 9 bytes E9 {near11+240} 90 90 90 90
+write  +2151E0 9 bytes E9 {near11+280} 90 90 90 90
+write  +215857 10 bytes E9 {near11+2C0} 90 90 90 90 90
+write  +2158EB 10 bytes E9 {near11+300} 90 90 90 90 90
+write  +4E466E 9 bytes E9 {near11+340} 90 90 90 90
+write  +4E49F0 9 bytes E9 {near11+380} 90 90 90 90
+write  +4E4A76 5 bytes E9 {near11+3C0}
+write  +1B95297 12 bytes #31b2d45e34b5 {near11+E00}
+write  +4E3FAA 10 bytes E9 {near11+D80} 90 90 90 90 90
+write  +215CB5 12 bytes E9 {near11+800} CC..
+write  +216521 12 bytes E9 {near11+A00} CC..
+write  +215C9E 9 bytes E9 {near11+C00} 90 90 90 90
+write  +21650A 9 bytes E9 {near11+C80} 90 90 90 90
 log    [warn][menu] PADGUARD: pad map guard installed at +215CB5 (#96: a pad missing from the pad map reads as no input for that frame instead of crashing)
 log    [warn][menu] PADGUARD: pad map guard installed at +216521 (#115: a pad missing from the pad state map reads as no input for that frame instead of crashing)
 log    [info][menu] PADGUARD: null-node guard installed at +215C9E (#96 map lookup, #167794: a pad state map node freed by a rehash on another thread reads as no input for that frame instead of crashing)
@@ -1004,7 +1099,7 @@ thread
 call   AddVectoredExceptionHandler
 thread
 log    [info][core] AICHAINGUARD: installed at +5D60A (v2.02) - [General] AiChainGuard = 1 (#95/#30: a boss AI chain list that runs into unreadable memory ends the copy at the last readable row instead of crashing)
-write  +5A98D0 16 bytes #eabb60161ec8 {near12+0}
+write  +5A98D0 16 bytes #eabb60161ec8 {near13+0}
 thread
 log    [info][core] CHARHELP: installed - [Perf] CharHelpWait = 1, limit 400 us: CharacterUpdateEventJoin (+90CA90, call +39EE4B) help-runs pool jobs (JobHelpStep +403A0, same group/mode as the phase-5 join +3963A8) until the phase-6 event is set, then waits as stock
 call   AddVectoredExceptionHandler
@@ -1012,11 +1107,13 @@ thread
 log    [warn][crash] MOTIONGUARD: installed (v2.02) - root-motion track +4D3550 on, motion key list +69728E on - [General] MotionGuard = 1 (#143/#144: missing or freed motion data reads as 'no motion data' instead of crashing)
 write  +31ABC 8 bytes #ffc818269657
 log    [info][crash] RESINFOGUARD: installed at +31ABC (v2.02) - a resource header whose sizes do not add up is rejected instead of closing the game (#145) - [General] ResInfoGuard = 1
-write  +2055378 7 bytes E9 {near13+0} 90 90
-write  +1FF813F 7 bytes E9 {near13+60} 90 90
-write  +20791D4 7 bytes E9 {near13+C0} 90 90
-write  +2060290 7 bytes E9 {near13+120} 90 90
+write  +2055378 7 bytes E9 {near14+0} 90 90
+write  +1FF813F 7 bytes E9 {near14+60} 90 90
+write  +20791D4 7 bytes E9 {near14+C0} 90 90
+write  +2060290 7 bytes E9 {near14+120} 90 90
 log    [info][core] COREGUARD: installed at 4 of 4 places (list +2055378): a soul core the game has no data for is skipped instead of crashing (#307)
+write  +13E8DC0 12 bytes #e755f5b12fd1 {own function}
+log    [info][core] EXITGUARD: installed at +13E8DC0: when the game has closed its process ends, before it frees memory its threads still use
 write  +58AE96 5 bytes E8 {cpp:Guard}
 log    [warn][crash] BANNERGUARD: installed at +58AE96 (v2.02) - an area banner whose area is missing (id 0 after a pause closed it) skips its text instead of crashing at +3A0130 (#213) - [General] BannerGuard = 1
 write  +13E9E60 7 bytes E8 {drgRs} 90 90
@@ -1032,6 +1129,15 @@ log    [info][menu] HidPollOnChange = 0 (off): game pad HID rescans stay every 5
 call   AddVectoredExceptionHandler
 thread
 log    [info][crash] ASSERTGUARD: installed at +B86EDB (v2.02) - a game assert logs its message and the game continues instead of closing on the debug break (#153) - [General] AssertGuard = 1
+thread
+call   AddVectoredExceptionHandler
+log    [info][crash] BITFLIPGUARD: installed - a tree pointer with one wrong bit is repaired when the right one can be proven, at most 64 times - [General] BitFlipGuard = 1
+thread
+call   AddVectoredExceptionHandler
+log    [warn][crash] UINODEGUARD: installed - a piece of a menu or HUD layout that cannot be read is left out for a frame instead of closing the game - [General] UiNodeGuard = 1
+thread
+call   AddVectoredExceptionHandler
+log    [info][crash] GADGETLISTGUARD: installed in 14 of 14 loops - a part of a stage object that is not there is passed over instead of closing the game - [General] GadgetListGuard = 1
 write  +32C030 16 bytes #ffe4e73d1770 {own function}
 log    [warn][menu] HOLDKEYGAP: installed at +32C034 (known build) - [General] HoldKeyGap = 3 (a move key between two uneven frames is tested instead of skipped; max gap 4.0 frames)
 log    [info][core] auto MaxFrameLatency = 0 (native Windows)
@@ -1039,13 +1145,13 @@ log    [warn][core] PRESENT: the Present tool is missing or too old (Mods\Tools\
 log    [warn][core] PRESENT: CbvMirror / SceneBufMirror / CBF / TileBatch are off for this session - the Present tool is missing
 log    [warn][core] TOOLS: the Menu tool is missing or too old: no startup popup and no version note about Engine Fix
 thread
-log    [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log    [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 call   core.ctx_set ef.boot = 3
 
 ## memory near the game (caves): number, size, hash
 0 1000 553E045C
 1 1000 DA1DF934
-2 1000 2F6FFFA9
+2 1000 B2BEB203
 3 1000 513163D7
 4 1000 95C673E2
 5 1000 A32722F4
@@ -1053,13 +1159,14 @@ call   core.ctx_set ef.boot = 3
 7 1000 629FB0AD
 8 1000 9FD132B7
 9 1000 EC8011F8
-10 1000 6C39DBB6
-11 1000 600C4875
-12 1000 629FB0AD
-13 1000 9EA5182C
-14 1000 986A7A1E
-15 1000 6AD50969
-16 1000 F2AD9B49
+10 1000 24FED63F
+11 1000 6C39DBB6
+12 1000 7C0C1A3D
+13 1000 629FB0AD
+14 1000 9EA5182C
+15 1000 986A7A1E
+16 1000 6AD50969
+17 1000 F2AD9B49
 
 ## pages whose protection is not what it was
 
@@ -1079,6 +1186,13 @@ bpo_resQH = img+4A6E4
 bpo_resQS = img+4A576
 bpo_tbl = ptr
 bpo_vStock = img+4BCD0
+cls_bendExit = img+456A6
+cls_bendResume = img+453CD
+cls_boxExit = img+4030FF
+cls_boxResume = img+4030B0
+cls_distExit = img+44F05
+cls_distResume = img+44D2B
+cls_enable = 1
 cp_enable = 1
 cp_resume = img+4E3D7
 dl_count = 1
@@ -1164,10 +1278,15 @@ lw_resSig = img+13E0ACD
 m1_enable = 1
 m1_resume = img+A0ECC
 m1_stock = img+A0E58
+m1c_resume = img+A0CF6
 mlm_enable = 1
 mlm_exit = img+9E383
 mlm_loop = img+9E1D2
 mlm_pSleep = fn:Sleep
+mpt_count = img+81080
+mpt_enable = 1
+mpt_exit = img+80FEA
+mpt_resume = img+80F9F
 mq_count = 1
 mq_enable = 1
 mq_resume = img+17560A
@@ -1184,6 +1303,9 @@ opf3_ret = img+12DC67
 opf4a_ret = img+13C65F6
 opf4b_ret = img+12968B
 pd_resume = img+426472
+pgr_enable = 1
+pgr_exit = img+324E15
+pgr_resume = img+324DC2
 pp_enable = 1
 pp_mask = 3
 pp_target = img+E9240
@@ -1199,12 +1321,17 @@ rd_resume = img+1C789E1
 rs_target = img+24ED198
 sfa_exit = img+97696
 sfb_exit = img+42458
+sjw_flag = img+48F9991
+sjw_wake = fn:RtlWakeAddressAll
 spf_enable = 1
 spf_gworld = img+48EC668
 spf_resume = img+53640
 spr_gfxFn = img+9BF914
 spr_slow = <set>
 spr_ufFn = img+70732C
+tick_fn = own-function
+tick_getter = img+4E90C8
+tick_passes = 1
 tsm_chkFall = img+9D7F5
 tsm_chkSkip = img+9D854
 tsm_enable = 1
@@ -1238,6 +1365,9 @@ vrr_minNs = 1FCA055 FE502A 7F2815
 vrr_pNear = near2+0
 vrr_scale = 3F800000
 vrr_tier = 3C
+vst_enable = 1
+vst_next = img+147A66
+vst_resume = img+147730
 w6_wakeAll = fn:RtlWakeAddressAll
 wg_installed = 1
 wk_enable = 1
@@ -1265,7 +1395,6 @@ Nioh3EngineFix.ini [Debug] ResetLog = 1
 Nioh3EngineFix.ini [Debug] SkipBootNotice = -1
 Nioh3EngineFix.ini [Debug] SkipDebugString = 1
 Nioh3EngineFix.ini [Debug] SkipFx = 0
-Nioh3EngineFix.ini [Debug] UiQuadMirror = 0
 Nioh3EngineFix.ini [ExtraPerf] Enabled = 1
 Nioh3EngineFix.ini [ExtraPerf] ParticleAmount = "100"
 Nioh3EngineFix.ini [ExtraPerf] ParticleLive = 0
@@ -1274,7 +1403,6 @@ Nioh3EngineFix.ini [ExtraPerf] ParticleVisibility = "100"
 Nioh3EngineFix.ini [ExtraPerf] Preset = 0
 Nioh3EngineFix.ini [ExtraPerf] RenderDistance = "1.00"
 Nioh3EngineFix.ini [ExtraPerf] RenderDistanceCharacters = 0
-Nioh3EngineFix.ini [ExtraPerf] SkipRenewFilter = "0"
 Nioh3EngineFix.ini [ExtraPerf] XAO = "0"
 Nioh3EngineFix.ini [ExtraPerf] XCLD = "0"
 Nioh3EngineFix.ini [ExtraPerf] XFOG = "0"
@@ -1294,9 +1422,11 @@ Nioh3EngineFix.ini [ExtraPerf] XTER = "0"
 Nioh3EngineFix.ini [General] AiChainGuard = 1
 Nioh3EngineFix.ini [General] AssertGuard = 1
 Nioh3EngineFix.ini [General] BannerGuard = 1
+Nioh3EngineFix.ini [General] BitFlipGuard = 1
 Nioh3EngineFix.ini [General] DecryptWaitSeconds = 60
 Nioh3EngineFix.ini [General] DeviceResetGuard = 1
 Nioh3EngineFix.ini [General] Enabled = 1
+Nioh3EngineFix.ini [General] GadgetListGuard = 1
 Nioh3EngineFix.ini [General] HoldKeyGap = 3
 Nioh3EngineFix.ini [General] Log = 1
 Nioh3EngineFix.ini [General] MotionGuard = 1
@@ -1304,6 +1434,7 @@ Nioh3EngineFix.ini [General] PadListGuard = 1
 Nioh3EngineFix.ini [General] PadMapLock = 1
 Nioh3EngineFix.ini [General] ReBarNotice = 1
 Nioh3EngineFix.ini [General] ResInfoGuard = 1
+Nioh3EngineFix.ini [General] UiNodeGuard = 1
 Nioh3EngineFix.ini [GpuOpt] AllowProxyLists = 0
 Nioh3EngineFix.ini [GpuOpt] AnyCaller = 0
 Nioh3EngineFix.ini [GpuOpt] Barriers = 1
@@ -1353,10 +1484,12 @@ Nioh3EngineFix.ini [Patches] CBN = 1
 Nioh3EngineFix.ini [Patches] CBS = 1
 Nioh3EngineFix.ini [Patches] CBT = 1
 Nioh3EngineFix.ini [Patches] CLDR = "1"
+Nioh3EngineFix.ini [Patches] CLS = 1
 Nioh3EngineFix.ini [Patches] CP = "1"
 Nioh3EngineFix.ini [Patches] CpuFixDefaultV = 9
 Nioh3EngineFix.ini [Patches] CpuStats = 1
 Nioh3EngineFix.ini [Patches] DL = "1"
+Nioh3EngineFix.ini [Patches] DPW = 1
 Nioh3EngineFix.ini [Patches] DQ = "1"
 Nioh3EngineFix.ini [Patches] DS = "1"
 Nioh3EngineFix.ini [Patches] DSDefaultV = 9
@@ -1377,6 +1510,7 @@ Nioh3EngineFix.ini [Patches] FewCoresOnly = 0
 Nioh3EngineFix.ini [Patches] FgAsync = 0
 Nioh3EngineFix.ini [Patches] FgQueue = "1"
 Nioh3EngineFix.ini [Patches] FgUiWait = 1
+Nioh3EngineFix.ini [Patches] GCV = 1
 Nioh3EngineFix.ini [Patches] GF = "1"
 Nioh3EngineFix.ini [Patches] GIMerge = 1
 Nioh3EngineFix.ini [Patches] GIMergeQualify = 60
@@ -1403,6 +1537,7 @@ Nioh3EngineFix.ini [Patches] M2S = 0
 Nioh3EngineFix.ini [Patches] MA = "1"
 Nioh3EngineFix.ini [Patches] MLM = 1
 Nioh3EngineFix.ini [Patches] MPCS = 1
+Nioh3EngineFix.ini [Patches] MPT = 1
 Nioh3EngineFix.ini [Patches] MQ = "1"
 Nioh3EngineFix.ini [Patches] MW = 1
 Nioh3EngineFix.ini [Patches] MWDefaultV = 9
@@ -1415,9 +1550,11 @@ Nioh3EngineFix.ini [Patches] P1E7 = "1"
 Nioh3EngineFix.ini [Patches] PCM = "1"
 Nioh3EngineFix.ini [Patches] PD = 1
 Nioh3EngineFix.ini [Patches] PFG = 1
+Nioh3EngineFix.ini [Patches] PGR = 1
 Nioh3EngineFix.ini [Patches] PJ = 1
 Nioh3EngineFix.ini [Patches] PJH = "1"
 Nioh3EngineFix.ini [Patches] PJ_KeepMax = 4096
+Nioh3EngineFix.ini [Patches] PJ_KeepOverUpdate = 1
 Nioh3EngineFix.ini [Patches] PJ_MaxMB = 64
 Nioh3EngineFix.ini [Patches] PJ_QuietMs = 3000
 Nioh3EngineFix.ini [Patches] PL = 1
@@ -1437,6 +1574,7 @@ Nioh3EngineFix.ini [Patches] RedFlagCleanV = 9
 Nioh3EngineFix.ini [Patches] S1 = "1"
 Nioh3EngineFix.ini [Patches] SFA = 1
 Nioh3EngineFix.ini [Patches] SFB = 1
+Nioh3EngineFix.ini [Patches] SJW = 1
 Nioh3EngineFix.ini [Patches] SKYR = "1"
 Nioh3EngineFix.ini [Patches] SPF = "1"
 Nioh3EngineFix.ini [Patches] SPR = 1
@@ -1447,10 +1585,12 @@ Nioh3EngineFix.ini [Patches] TGDefaultV = 9
 Nioh3EngineFix.ini [Patches] TS = "1"
 Nioh3EngineFix.ini [Patches] TSM = 1
 Nioh3EngineFix.ini [Patches] TSQ = 1
+Nioh3EngineFix.ini [Patches] UQ = 1
 Nioh3EngineFix.ini [Patches] UTM = 1
 Nioh3EngineFix.ini [Patches] VRR = "1"
 Nioh3EngineFix.ini [Patches] VRROnline = 1
 Nioh3EngineFix.ini [Patches] VSMA = "1"
+Nioh3EngineFix.ini [Patches] VST = 1
 Nioh3EngineFix.ini [Patches] VrrOnlineSaveFixV = 9
 Nioh3EngineFix.ini [Patches] W1 = 1
 Nioh3EngineFix.ini [Patches] W1B = "1"
@@ -1479,7 +1619,10 @@ Nioh3EngineFix.ini [Perf] VrsHandheldDefaultV = 9
 Nioh3EngineFix.ini [Perf] VrsKeepCharacters = 1
 Nioh3EngineFix.ini [Perf] VrsL2DefaultV = 9
 Nioh3EngineFix.ini [Perf] VrsLayouts = 7
+Nioh3EngineFix.ini [Perf] VrsLight = 1
 Nioh3EngineFix.ini [Perf] VrsRate = 0
+Nioh3EngineFix.ini [Perf] VrsReport = 0
+Nioh3EngineFix.ini [Perf] VrsShadowBlur = 0
 Nioh3EngineFix.ini [Perf] VrsSkipSkinned = 1
 Nioh3EngineFix.ini [Perf] VrsWideExclude = 0
 Nioh3EngineFix.ini [Profiler] CbvRecord = 0
@@ -1535,8 +1678,10 @@ Nioh3EngineFix.ini [Tuning] VSMA_K = 2
 Nioh3EngineFix.ini [Tuning] W3_TimeoutMs = -1
 Nioh3EngineFix.ini [Tuning] W6_SpinUs = 50
 Nioh3EngineFix.ini [Tuning] W6_TimeoutMs = 1
+Nioh3EngineFix.ini [Tuning] WG_Auto = 0
 Nioh3EngineFix.ini [Tuning] WG_MaxPending = 1
 Nioh3EngineFix.ini [Tuning] WG_WindowUs = 2000
+Nioh3EngineFix.ini [Tuning] WaitSpinUs = 0
 Nioh3EngineFix.ini [VRR] DtSmooth = 3
 Nioh3EngineFix.ini [VRR] GovFpsFix = 0
 Nioh3EngineFix.ini [VRR] GovTrace = 1
@@ -1550,6 +1695,7 @@ Nioh3EngineFix.ini [VRR] MenuQuantize = 0
 Nioh3EngineFix.ini [VRR] Min120 = 48
 Nioh3EngineFix.ini [VRR] Min30 = 20
 Nioh3EngineFix.ini [VRR] Min60 = 24
+Nioh3EngineFix.ini [VRR] RealTick = 1
 Nioh3EngineFix.ini [VRR] StockSites = ""
 Nioh3EngineFix.ini [VRR] Tier120 = 1
 Nioh3EngineFix.ini [VRR] Tier120Floor = 90
@@ -1558,6 +1704,5 @@ Nioh3EngineFix.ini [VRR] Tier120FloorProbeS = 30
 Nioh3EngineFix.ini [VRR] Tier30 = 1
 Nioh3EngineFix.ini [VRR] Tier60 = 1
 Nioh3EngineFix.ini [VRR] TimeEffectArm = 0
-Nioh3EngineFix.ini []  = ""
 manifest.ini [Mod] Name = ""
 manifest.ini [Mod] Version = ""

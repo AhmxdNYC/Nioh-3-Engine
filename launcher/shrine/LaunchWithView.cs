@@ -12,10 +12,55 @@ namespace Shrine {
         LaunchSettings launchSettings;
         bool launchUiSyncing;
 
+        readonly GameButton gameButton = new GameButton();
+        string playTip;
+        internal Action<Action> gameWork = work => System.Threading.ThreadPool.QueueUserWorkItem(delegate { work(); });  // beside the window; tests swap it
+
+        void OnWindow(Action action) {
+            if (Window.Dispatcher.CheckAccess()) action();
+            else Window.Dispatcher.BeginInvoke(action);
+        }
+
+        // "Launch Nioh 3", or "Stop Nioh 3" while the game runs.
+        void DrawPlay() {
+            var play = Find<Button>("Play");
+            var style = (Style)Window.Resources[gameButton.Stops ? "StopButton" : "LaunchButton"];
+            if (!ReferenceEquals(play.Style, style)) play.Style = style;
+            string text = gameButton.Text("Launch Nioh 3");
+            if (!text.Equals(play.Content)) play.Content = text;
+            play.IsEnabled = gameButton.State == GameButtonState.Launch ? library != null : !gameButton.IsBusy;
+            play.ToolTip = gameButton.Tip(playTip);
+        }
+
+        void StopGame() {
+            int[] pids = LiveBridge.GetGamePids();
+            if (pids.Length == 0) {
+                Say(LiveBridge.IsGameRunning() ? GameButton.Unknown : GameButton.Gone);
+                UpdateLiveBadge();
+                return;
+            }
+            if (!ConfirmEndGame(GameButton.AskTitle, GameButton.AskText, GameButton.AskYes) || gameButton.IsBusy) return;
+            if (gameButton.State != GameButtonState.Running) { Say(GameButton.Gone); return; }  // it ended while the question was open
+            gameButton.StopBegins();
+            DrawPlay();
+            Say(GameButton.Working);
+            string root = library != null ? library.Root : null;
+            gameWork(delegate {
+                var result = GameButton.Stop(pids, root);
+                OnWindow(delegate {
+                    gameButton.StopEnded(result.Runs);
+                    UpdateLiveBadge();
+                    if (result.Runs) ForgeAudio.Play(ForgeSound.Warn);
+                    Say(result.Text);
+                });
+            });
+        }
+
         public LaunchSettings LaunchWith { get { return launchSettings; } }
 
         // Play / Launch vanilla go through here. Returns true when the game (or the chosen launcher) was started.
         public bool LaunchGameConfigured(string logTag, string logDetail) {
+            if (gameButton.IsBusy) { Say(GameButton.Busy); return false; }
             var s = launchSettings ?? LaunchSettings.Load(settingsPath);
             string root = library != null ? library.Root : null;
             var plan = GameLauncher.Plan(s, root);
@@ -31,6 +76,8 @@ namespace Shrine {
             }
             ActivityLog.Record(root, logTag, logDetail + " via " + GameLauncher.MethodLabel(s.Method));
             string err = GameLauncher.Start(plan);
+            if (err == null) gameButton.Started(DateTime.UtcNow);
+            DrawPlay();
             if (err != null) { Say(err); ActivityLog.Record(root, "LAUNCH_FAILED", err); return false; }
             OnGameLaunched(GameLauncher.MethodLabel(s.Method), VanillaLaunch.IsVanillaMode(root));
             return true;

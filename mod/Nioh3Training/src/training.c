@@ -51,14 +51,13 @@
 #include "../../common/ini_defaults_gen.h"  // TASK #142228: shipped default changes reach an updated ini
 
 #include "../../common/mod_base.h"  // B, g_dir, Log, TrIniPath, inline hooks, Rd64 (common/, TASK #186060)
+#include "../../common/addr_ahead.h"  // GrAheadOn: the worker looks things up before a game thread needs them
 #include "../../common/site_hooks.h"  // step 4a: Common owns 3B3A28 and the 56529C chain (TASK #195642)
 #include "../../common/game_read.h"  // ActorCtrl / GameRead for every header below (rewrite M8 follow-up #158766)
 #include "../../common/game_readers.h"  // gap-2 readers: PlayerChar, stage, GameState, SeqState, ActorByHandle (section 3.5 step 1)
 #include "../../common/boss_spawn.h"  // shared with Nioh3Jumpscare: resources, CreateDynamic + team fix, owner pick, delete / fade, actor HP
 #include "../../common/boss_gauge.h"  // the boss HP bar game calls, shared with the Bosses tool (tools/bosses; batch A2)
 #include "../../common/tool_bind.h"  // hidden tools (Core v4 services): the Bosses tool owns FindWrapper when installed
-#include "../../shared/gate_ctx.h"  // gate.* / fight.lesson / training.retry ctx keys: Training never looks Boss Rematch up
-#include "../../shared/sc_actor_ctx.h"  // sc.actor.* ctx slots: soul-core yokai for 'Soul core damage'
 #include "../../common/ef_svc.h"  // the overlay / menustate services (batch D)
 #include "../../shared/session_ctx.h"  // session.mode / training.* ctx keys EngineFix reads instead of our exports (2.0.28 layers audit)
 #include "../../shared/abi/bosses_abi.h"
@@ -73,6 +72,7 @@
 #include "../../training/training_spawn.h"  // boss creation, boss gauge + second bar, spawn candidates and the spawn tick
 #include "../../training/training_boss_mode.h"  // stage log, warp, BGM, native boss battle mode, BossTick
 #include "../../training/training_arena.h"  // flags + doors, arena swap tick, fallback roster, arena table load, dead-body despawn
+#include "../../training/training_loot.h"  // the last round's ground pickups go with an in-place retry
 #include "../../training/training_session.h"  // summon + training session: fight begin/finish, train start/retry/stop/tick, preload, roster log
 #include "../../training/training_native_entry.h"  // native boss entry: placements, waves, sequences, roster, EnterTick
 #include "../../training/training_area_load.h"  // area object + cell loader state, loader gate patch
@@ -81,6 +81,7 @@
 #include "../../training/training_pipes.h"  // Fight now entry, prewarm, BR pipe thread, ini save threads, RhTick, LeaveTick
 #include "../../training/training_rush_flow.h"  // Boss Rush: arena travel (no boss), rush sessions (no retry / warp / gate), arena boss held
 #include "../../training/training_gate.h"  // spawn gates (scan, spawn, use), native modal checks, slot hold, GateTick
+static void TrRulePut(int rule, int value, int* cfg);  // boss_rules_host.h
 #include "../../training/training_dialogs.h"  // return request, end-confirm, dialog open and CW2 hooks
 #include "../../training/training_gold_ki.h"  // gold Ki style hook and gold quad painting
 #include "../../training/training_commands.h"  // phase sampling and the Nioh3Training.cmd command parser Exec
@@ -93,5 +94,7 @@
 #include "../../training/report_ctx_game.h"  // report state as Core ctx keys (shared/report_ctx.h): EngineFix's crash report reads them
 #include "../../training/trips_fill.h"  // batch C: Training's host table for the Trips tool, TpPublish
 #include "../../shared/n3abort.h"
+#include "../../training/boss_reset.h"  // 'Boss instant reset' in the game's own boss fights
+#include "../../training/boss_rules_host.h"  // the Fight options: the Bosses tool's values, carried out here
 #include "../../training/training_pump.h"  // game-thread pump hook, Worker thread (ini + hook install), DllMain
 #include "../../training/menu/tr_pages_bridge.h"  // the C side of Training's menu tabs (menu/training_pages.cpp)

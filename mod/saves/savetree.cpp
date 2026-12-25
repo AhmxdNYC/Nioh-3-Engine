@@ -278,12 +278,25 @@ void WriteNew(const std::wstring& p, const std::string& data) {  // exclusive cr
     }
     if (!FlushFileBuffers(f.h)) Fail("Flush failed: " + U8(p));
 }
+DWORD Patiently(const std::function<BOOL()>& rename, const std::function<void()>& ready, ULONGLONG waitMs) {
+    for (ULONGLONG first = 0;;) {
+        if (ready) ready();
+        if (rename()) return 0;
+        const DWORD e = GetLastError();
+        const ULONGLONG now = GetTickCount64();
+        if (!first) first = now;
+        if ((e != ERROR_ACCESS_DENIED && e != ERROR_SHARING_VIOLATION) || now - first >= waitMs) return e;
+        Sleep(100);
+    }
+}
 void WriteAtomic(const std::wstring& p, const std::string& data) {  // saveslot.write(): temp file + os.replace
     const std::wstring tmp = p + L"." + RandHex() + L".tmp";
     WriteNew(tmp, data);
-    if (!MoveFileExW(tmp.c_str(), p.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+    if (const DWORD e = Patiently([&] { return MoveFileExW(tmp.c_str(), p.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH); })) {
         DeleteFileW(tmp.c_str());
-        Fail("Cannot replace " + U8(p));
+        const std::string why = "Cannot replace " + U8(p) + " (" + std::to_string(e) + ")";
+        if (e == ERROR_ACCESS_DENIED || e == ERROR_SHARING_VIOLATION) throw Held(why);
+        Fail(why);
     }
 }
 std::string ShaOf(const std::string& d) { Sha s; s.Add(d.data(), d.size()); return s.Done(); }

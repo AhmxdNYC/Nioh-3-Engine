@@ -18,14 +18,11 @@ static int PlayerNativeHazard(uint64_t a) {
 static void PhNoteHazard(uint64_t a) {
     if (PlayerNativeHazard(a)) g_ph_hazard_actor = a;
 }
+#include "../../common/player_put.h"  // N3CameraReset: one copy (Training, Combo Trials)
 static int PlayerCameraReset(void) {
-    uintptr_t r = Grva(0x3B3B1C);
-    if (!r) return 0;
-    __try {
-        // Camera::Reset (238AB44 -> 3B3B1C), no VM arguments.
-        if (memcmp((void*)(B+r), "\x48\x83\xEC\x28\x48\x8B\x0D", 7)) { PSkip_Off("Training", "RECOVERY camera reset 3B3B1C", NULL); return 0; }  /* #163749 */
-        ((void (*)(void))(B+r))(); return 1;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+    const int r = N3CameraReset();
+    if (r < 0) PSkip_Off("Training", "RECOVERY camera reset 3B3B1C", NULL);  /* #163749 */
+    return r > 0;
 }
 static int PlayerRecoveryWarp(const float* p) {
     int ok = Warp(p[0], p[1], p[2], p[3], 1);

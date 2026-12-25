@@ -99,7 +99,7 @@ static void Rows_() {
     in.heading = false; r = FromText(in); CHECK(r.kind == N3MU_ROW_INFO);
 }
 static void Small() {
-    CHECK(SideRank("Mods") < SideRank("Optimize") && SideRank("Boss Rush") < SideRank("My Pack") && SideRank("My Pack") < SideRank("Hotkeys"));
+    CHECK(SideRank("Mods") < SideRank("Optimize") && SideRank("Combat & Gameplay") < SideRank("Bosses") && SideRank("Bosses") < SideRank("Training") && SideRank("Training") < SideRank("My Pack") && SideRank("My Pack") < SideRank("Hotkeys"));
     CHECK(SystemTab("Menu") && SystemTab("Saves") && !SystemTab("Outfits") && SideLabel("Report/Notes") == "Report & Notes");
     CHECK(!strcmp(PadName("A", 0), "A") && !strcmp(PadName("A", 1), "Cross") && !strcmp(PadName("LB / RB", 1), "L1 / R1") && !strcmp(PadName("B", 2), "A"));
     std::vector<Row> rows(20);
@@ -141,7 +141,7 @@ static void Follow_() {
     CHECK(Follow(a, 5, b) == 2 && Follow(a, 6, b) == -1);                          // ... but never a row whose own name is another one now
     static const char* const same[] = {"Empty", "Empty", "Empty", "Empty", "Empty", "Empty", "Empty"};
     CHECK(Follow(Window(0, 9, same), 4, Window(0, 9, same)) == 4 && Follow(Window(0, 9, same), 4, Window(1, 9, same)) == -1);  // cannot be told apart
-    static const char* const some[] = {"Mod menu", "Close", "Empty", "Empty", "Boss", "Empty", "Empty"};
+    static const char* const some[] = {"Start", "Run", "Empty", "Empty", "Boss", "Empty", "Empty"};
     CHECK(Follow(Window(0, 7, some), 3, Window(0, 7, some)) == 3);
     a = Window(0, 5); a[2].id = -1;
     CHECK(Follow(a, 2, a) == -1 && Follow(a, 3, a) == 3 && rowmark::IndexOf(a, 4) == 4 && rowmark::IndexOf(a, -1) == -1);

@@ -1,7 +1,7 @@
 // carnage.cpp - Nioh3Carnage.dll: "Carnage Select", Battlefield of Carnage floor / Depths layout / Commander start as its own mod
 // (2.0.28 user ruling; user rules 2, 3, 5, 12, 13). One translation unit. Original feature: Zack7214 (a62fc58e9 / 285313c8b), first in
 // Boss Rematch, then on Training's Player tab; moved here unchanged in behaviour (fail-closed DLC2 gate, byte patterns only).
-// Needs no other mod: its game reads come from mod/common (gamerva / dlc_read / scene_read / game_readers), its game-thread call
+// Needs no other mod; the start is the Trips tool's (carnage_game.h). Its game reads come from mod/common (gamerva / dlc_read / scene_read / game_readers), its game-thread call
 // from Core v4's tick (common/mod_tick.h), its tab from the Page Provider runtime (common/page_kit.h, "page.Carnage"). Training's
 // session state is read as Core ctx keys (shared/session_ctx.h); Training and Boss Rematch may be on, off or uninstalled.
 // Threads: DllMain starts one worker (waits for the decrypted code, resolves the game addresses, then publishes the tab); page_kit's
@@ -28,6 +28,7 @@
 #include "../common/page_kit.h"
 #include "../shared/abi/n3svc.h"
 #include "../shared/abi/overlay_abi.h"
+#include "../shared/abi/trips_abi.h"
 #include "../shared/session_ctx.h"
 #include "../shared/start_line.h"
 #include "../shared/n3abort.h"

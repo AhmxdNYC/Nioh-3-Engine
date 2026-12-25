@@ -4,7 +4,8 @@
 // draw 1D220C1 / 1CD7CD. Each site is found by byte pattern (Grva, rvas_gen.h) on any game version, its bytes checked, claimed in
 // Core's hook ledger (hook_claim) and patched chain-correctly (hookchain.h); a miss or a refused claim leaves its caps bit clear.
 // Parts: combat_calc.h (pure, tests/), combat_hits.h (HP / Ki hits), combat_speed.h (motion speed), combat_bosses.h (the boss list), combat_rush.h (Boss Rush
-// modifiers: speed events, health / real level, damage, momentum, move cancelling), combat_kibar.h (boss Ki bar colours).
+// modifiers: speed events, health / real level, damage, momentum, move cancelling), combat_kibar.h (boss Ki bar colours),
+// combat_level.h (the endless run: levels, elite rules).
 // Users bind the "combat" service (svc_get), acquire it while they need it; at 0 references every detour passes straight through.
 #pragma clang diagnostic ignored "-Wunused-function"
 #define WIN32_LEAN_AND_MEAN
@@ -20,6 +21,7 @@
 #include "../../shared/hookchain.h"
 #define N3_LOG_NAME "Nioh3Combat"
 #include "../../common/mod_base.h"
+#include "../../common/ini_watch.h"  // Nioh3Combat.ini, read by the log thread
 #include "../../common/game_read.h"
 #include "../../common/game_readers.h"
 #include "../../common/game_time.h"
@@ -68,6 +70,10 @@ static int CbActive(void) { return g_cb_refs > 0; }
 #define DC_CLAIM(site, len, what) CbClaim((uintptr_t)(site), (len), (what))
 #include "combat_decide.h"  // the boss decide frame (moved from Enemy AI): one hook, Boss Rush move cancelling + AttackRecoveryPct
 #include "combat_rush.h"
+#include "combat_kistate.h"  // what the fight is doing, for the heat on the Ki bar
+#include "combat_level.h"    // the endless run: one level per room, elite rules (ABI v6 run_*)
+#include "combat_mind.h"     // how a run's enemies are to think, passed on (service "runmind")
+#include "combat_turns_hook.h"  // how many of them attack at the same time (v8 run_attackers)
 #include "combat_bosses.h"  // the boss list (v3 boss_list): Bosses tool + this tool's targets
 #include "../../shared/n3abort.h"
 
@@ -88,6 +94,7 @@ static uint32_t CbHooksWant(uint32_t caps, const char* why) {
     if (caps & N3CB_CAP_SPEED) CbSpdInstall(why);
     if (caps & N3CB_CAP_KIBAR) CbKibarInstall(why);
     if (caps & N3CB_CAP_RELEVEL) RlInitWrite();
+    if (caps & N3CB_CAP_RUN) RnReady();
     return CbCapsNow();
 }
 static int CbAddLocked(int kind, int stage, int order, void* fn, void* fn2, void* ctx, volatile long* gate, const char* owner) {
@@ -112,6 +119,13 @@ static void CbRemove(int handle) {
     if (ok) Log("COMBAT user handle %d removed", handle);
 }
 
+static int CbFightRound(const char* owner, const char* why) {  // v7
+    static volatile LONG n;
+    const LONG k = InterlockedIncrement(&n);
+    if (NIOH3_CORE_HAS_V4(g_core) && g_core->ctx_set) g_core->ctx_set(N3CTX_FIGHT_ROUND, k);
+    Log("COMBAT: the fight starts again, round count %ld (%s: %s)", k, owner ? owner : "?", why ? why : "?");
+    return (int)k;
+}
 static const N3CombatApi g_api = {
     N3_SVC_HDR(N3CombatApi, N3_COMBAT_VERSION), 0, 0,
     CbCapsNow, CbHooksWant,
@@ -121,6 +135,9 @@ static const N3CombatApi g_api = {
     CbKiRowSeen, CbKiFillIs, CbKiStripIs, CbKiFillTint, CbQuadPaint, CbKiStripsSet,
     CbDecideInstall, CbDecideBosses, CbDecideStateRaw,
     CbBossList,
+    N3RnPlan, CbRunSet, CbRunFoe, CbRunInfo, CbRunRule,
+    CbFightRound,
+    CbRunAttackers,
 };
 // Old Core (no v4) or a user that cannot reach Core: the same table by name.
 __declspec(dllexport) const N3CombatApi* Nioh3Combat_GetApi(void) { return &g_api; }
@@ -130,7 +147,15 @@ static void CbWatch(void* ctx, int refs) {
     const LONG was = InterlockedExchange(&g_cb_refs, refs);
     if ((was > 0) != (refs > 0)) Log("COMBAT: %d user reference(s): %s", refs, refs > 0 ? "on" : "idle (every detour passes straight through)");
 }
-static void CbTickFn(void* ctx) { (void)ctx; __try { CbRushTick(); CbBossListTick(GetTickCount()); } __except (EXCEPTION_EXECUTE_HANDLER) { static int once; if (!once++) Log("COMBAT tick exception %08lX", GetExceptionCode()); } }
+// Nioh3Combat.ini next to the DLL (not shipped): switches for measuring, taken live.
+static void CbIniRead(const char* ini) {
+    const LONG v = GetPrivateProfileIntA("Perf", "KiBarFastWalk", 1, ini) != 0;
+    CbRunIni(ini);
+    if (InterlockedExchange(&g_kb_fast, v) != v) Log("COMBAT Ki bar: KiBarFastWalk %ld", v);
+}
+static IniWatch g_cb_ini = {.read = CbIniRead, .every = 250};
+static void CbIniWork(void) { IniWatchPoll(&g_cb_ini); }
+static void CbTickFn(void* ctx) { (void)ctx; LogAlsoHere(); __try { CbRunTick(); CbRushTick(); CbBossListTick(GetTickCount()); } __except (EXCEPTION_EXECUTE_HANDLER) { static int once; if (!once++) Log("COMBAT tick exception %08lX", GetExceptionCode()); } }
 
 static DWORD WINAPI CbReadyThread(LPVOID p) {
     (void)p;
@@ -152,6 +177,7 @@ __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
     { HANDLE t = CreateThread(0, 0, CbReadyThread, 0, 0, 0); if (t) CloseHandle(t); }
     if (!NIOH3_CORE_HAS_V4(api)) { Log("COMBAT: Core without the v4 tool registry: the table is only reachable as Nioh3Combat_GetApi, no tick (Boss Rush modifiers off)"); return 1; }
     const int pub = api->svc_publish(N3_COMBAT_SVC, N3_COMBAT_VERSION, &g_api, (uint32_t)sizeof g_api, "Combat");
+    if (!api->svc_publish(N3_RUNMIND_SVC, N3_RUNMIND_VERSION, &g_mn_api, (uint32_t)sizeof g_mn_api, "Combat")) Log("COMBAT: service \"%s\" REFUSED", N3_RUNMIND_SVC);
     if (api->svc_watch) api->svc_watch(N3_COMBAT_SVC, CbWatch, 0, "Combat");
     const int t = api->tick_add ? api->tick_add(100, CbTickFn, 0, 0, "Combat") : 0;
     Log("COMBAT: service \"%s\" v%d %s (%u bytes), tick %s; hooks go in when a user asks", N3_COMBAT_SVC, N3_COMBAT_VERSION,
@@ -168,6 +194,7 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID x) {
         GetModuleFileNameA(h, g_dir, sizeof g_dir);
         { char* s = strrchr(g_dir, '\\'); if (s) *s = 0; }
         LogStart();
+        { char ini[MAX_PATH]; snprintf(ini, sizeof ini, "%s\\Nioh3Combat.ini", g_dir); IniWatchFile(&g_cb_ini, ini); LogAlso(CbIniWork); }
         g_gr_mod = "Combat";
         GrInit(B, Log);
         Log("Nioh3Combat loaded, base %p, folder %s", (void*)B, g_dir);

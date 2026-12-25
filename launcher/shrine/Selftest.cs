@@ -67,7 +67,7 @@ namespace Shrine {
                 case "tidy-moved": TidyWindow(temp, game, true); break;
                 case "folders": FoldersWindow(temp, game); break;
                 case "tools": ToolsWindow(temp, game); break;
-                case "launch-with": LaunchWithWindow(temp, game); break;
+                case "launch-with": LaunchWithWindow(temp, game); StopWindow(temp, game); break;
                 case "packs": PacksWindow(temp, game); break;
                 case "combos": CombosWindow(temp, game); break;
                 case "compat": CompatWindow(temp, game); break;
@@ -169,6 +169,10 @@ namespace Shrine {
 
             Click(desktop.Find<Button>("Play"));
             Check(started.Count == 1 && started[0].FileName == GameLauncher.SteamUrl, "Play with Steam still asks Steam to launch");
+            Click(desktop.Find<Button>("Play"));
+            Check(started.Count == 1 && "Starting...".Equals(desktop.Find<Button>("Play").Content) && !desktop.Find<Button>("Play").IsEnabled, "until the game is there nothing starts it again");
+            Action given = () => desktop.UpdateLiveBadge(DateTime.UtcNow.AddMinutes(2));  // no game came: the button is Launch again
+            given();
 
             desktop.Find<TextBox>("LaunchCustomPathBox").Text = Path.Combine(tools, "gone.exe");
             box.SelectedIndex = 2;
@@ -186,6 +190,7 @@ namespace Shrine {
             Click(desktop.Find<Button>("Play"));
             Check(started.Count == 2 && started[1].FileName == exe && started[1].Arguments == "--start Nioh3" && !started[1].UseShellExecute,
                 "Play with Custom program starts exactly the chosen program and arguments");
+            given();
 
             gameRuns = true;
             Click(desktop.Find<Button>("Play"));
@@ -203,6 +208,76 @@ namespace Shrine {
             desktop.Window.Close();
             GameLauncher.StartHook = hookWas;
             LiveBridge.GameRunningOverride = runsWas;
+        }
+
+        // The button while the game runs. The programs are made up; nothing real is asked to close or ended.
+        static void StopWindow(string temp, string game) {
+            var hookWas = GameLauncher.StartHook;
+            var runsWas = LiveBridge.GameRunningOverride;
+            var pidsWas = LiveBridge.GamePidsOverride;
+            var killWas = LiveBridge.KillOverride;
+            var closeWas = LiveBridge.CloseOverride;
+            var confirmWas = Desktop.ConfirmEndGameOverride;
+            int waitWas = LiveBridge.CloseWaitMs, starts = 0;
+            var pids = new int[0];
+            var done = new List<string>();
+            Action work = null;
+            try {
+                GameLauncher.StartHook = psi => starts++;
+                LiveBridge.GameRunningOverride = null;
+                LiveBridge.GamePidsOverride = () => pids;
+                LiveBridge.CloseWaitMs = 100;
+                LiveBridge.CloseOverride = pid => { done.Add("close " + pid); pids = new int[0]; };
+                LiveBridge.KillOverride = pid => { done.Add("kill " + pid); pids = new int[0]; };
+                var desktop = new Desktop(Path.Combine(temp, "stop-ui", "game-folder.txt"), game, false);
+                desktop.gameWork = w => work = w;
+                var play = desktop.Find<Button>("Play");
+                Func<string> said = () => desktop.Find<TextBlock>("Status").Text;
+                Func<string, bool, bool> shows = (text, stop) => text.Equals(play.Content) && ReferenceEquals(play.Style, desktop.Window.Resources[stop ? "StopButton" : "LaunchButton"]);
+                Check(shows("Launch Nioh 3", false) && play.IsEnabled, "stop button: Launch while the game is closed");
+
+                pids = new[] { 4242 };  // started from Steam
+                desktop.UpdateLiveBadge();
+                Check(shows("Stop Nioh 3", true) && play.IsEnabled, "stop button: a running game turns it into Stop");
+                string before = said();
+                string asked = null;
+                Desktop.ConfirmEndGameOverride = text => { asked = text; return false; };
+                Click(play);
+                Check(asked == "Progress since your last save is lost." && work == null && done.Count == 0 && starts == 0 && shows("Stop Nioh 3", true) && said() == before, "stop button: No does nothing");
+                if (shotDir != null) desktop.Capture(Path.Combine(shotDir, "shrine-stop.png"));
+
+                Desktop.ConfirmEndGameOverride = text => true;
+                Click(play);
+                Check(shows("Stopping...", true) && !play.IsEnabled && done.Count == 0 && said() == "Stopping Nioh 3...", "stop button: Stopping, and the window does not wait");
+                Click(play);
+                Check(starts == 0, "stop button: no start meanwhile");
+                work();
+                Check(string.Join(",", done.ToArray()) == "close 4242" && shows("Launch Nioh 3", false) && play.IsEnabled && said() == "Nioh 3 closed.", "stop button: closed by asking, and Launch again: " + said());
+                Check(File.ReadAllText(ActivityLog.LogPath(game)).Contains("[STOP_GAME] Nioh 3 closed."), "stop button: it is in the activity log");
+
+                LiveBridge.CloseOverride = pid => { };
+                LiveBridge.KillOverride = pid => { throw new InvalidOperationException("made up: access denied"); };
+                LiveBridge.CloseWaitMs = 0;
+                pids = new[] { 4242 };
+                desktop.UpdateLiveBadge();
+                Click(play);
+                work();
+                Check(shows("Stop Nioh 3", true) && play.IsEnabled && said() == LiveBridge.DidNotEnd(new[] { 4242 }), "stop button: a game that cannot be ended is said: " + said());
+
+                work = null;
+                Desktop.ConfirmEndGameOverride = text => { pids = new int[0]; desktop.UpdateLiveBadge(); return true; };
+                Click(play);
+                Check(work == null && shows("Launch Nioh 3", false) && said() == GameButton.Gone, "stop button: a game that ends while it asks is not ended again: " + said());
+                desktop.Window.Close();
+            } finally {
+                GameLauncher.StartHook = hookWas;
+                LiveBridge.GameRunningOverride = runsWas;
+                LiveBridge.GamePidsOverride = pidsWas;
+                LiveBridge.KillOverride = killWas;
+                LiveBridge.CloseOverride = closeWas;
+                LiveBridge.CloseWaitMs = waitWas;
+                Desktop.ConfirmEndGameOverride = confirmWas;
+            }
         }
 
         static void PacksWindow(string temp, string game) {
@@ -235,7 +310,7 @@ namespace Shrine {
             var cbDesk = new Desktop(Path.Combine(temp, "combos-folder.txt"), game, false);
             cbDesk.Find<TextBox>("SearchBox").Text = "e";  // a search opens every pack, so each row is built
             foreach (var m in new Library(game).Read()) cbDesk.ShowModDetails(m.Name, true);
-            Check(RowShows(cbDesk.Find<StackPanel>("Rows"), "\u2726 With Boss Rematch: rank card after each boss fight")
+            Check(RowShows(cbDesk.Find<StackPanel>("Rows"), "\u2726 With Boss Rush: rank card after a boss fight, final score after a run")
                 && RowShows(cbDesk.Find<StackPanel>("Rows"), "\u2726 With Camera Customization: camera follows big soul core forms (turn on Camera Customization)"),
                 "Mod details show the combo lines (lit and dim)");
             if (shotDir != null) {
@@ -387,6 +462,15 @@ namespace Shrine {
                 && File.ReadAllBytes(Path.Combine(folder, "dinput8.dll")).SequenceEqual(ualBytes),
                 "Re-enabling AutoFixLoader resumes proxy auto-conversion safely");
 
+            // "How to report": due until it was closed once, then never again
+            Check(!new Desktop(Path.Combine(prefDir, "none.txt"), null, false).ReportTipDue && desktop.ReportTipDue, "How to report waits for a game folder and is due once");
+            string tipPicture = Path.Combine(temp, "report-tip.png");
+            desktop.DrawReportTip(tipPicture);
+            Check(new FileInfo(tipPicture).Length > 0, "How to report is drawn with one button");
+            desktop.ReportTipClosed();
+            Check(!desktop.ReportTipDue && ForgePrefs.Load(settingsFile).ReportTipShown && ForgePrefs.Load(settingsFile).AutoFixLoader
+                && !new Desktop(settingsFile, folder, false).ReportTipDue, "How to report does not come back after a restart; the other choices stay");
+
             // Clicking the gear button on a mod row jumps straight to that mod's Settings page
             desktop.SetAllGroupsOpen(true);
             foreach (var m in new Library(folder).Read()) desktop.ShowModDetails(m.Name, true);
@@ -411,8 +495,8 @@ namespace Shrine {
             // Interactive Keybind Conflict Picker -> Capture Spotlight Banner
             var bossGame = new FakeGame(folder, "");
             bossGame.Put("Nioh3Engine.asi", "ENGINE");
-            bossGame.Module("BossRematch");
-            bossGame.Put("Mods/BossRematch/Nioh3BossRematch.ini", "[Menu]\r\nHotkey=116\r\n");
+            bossGame.Module("Training");
+            bossGame.Put("Mods/Training/Nioh3Training.ini", "[Debug]\r\nFreezeKey=116\r\n");
             Directory.CreateDirectory(Path.Combine(folder, "Nioh3SkillMod"));
             File.WriteAllText(Path.Combine(folder, "Nioh3SkillMod", "SkillMod.default.yaml"),
                 "general:\n  menu_key: F5\n", new UTF8Encoding(false));
@@ -517,13 +601,13 @@ namespace Shrine {
             // Mod-first collapsible Settings sidebar
             desktop.SwitchTab("settings");
             var catPanel = desktop.Find<StackPanel>("CategoryList");
-            Check(RowShows(catPanel, "Engine Fix") && RowShows(catPanel, "Boss Rematch")
-                && RowShows(catPanel, "Cancel Mod") && !RowShows(catPanel, "Boss Matches"),
+            Check(RowShows(catPanel, "Engine Fix") && RowShows(catPanel, "Boss Rush")
+                && RowShows(catPanel, "Cancel Mod") && !RowShows(catPanel, "Fights and boss list"),
                 "Settings sidebar shows mod names cleanly and keeps non-active multi-section mods collapsed");
-            var bossMatchesCat = desktop.Settings.Categories.First(c => c.Name == "Boss Matches");
+            var bossMatchesCat = desktop.Settings.Categories.First(c => c.Name == "Fights and boss list");
             desktop.SelectCategory(bossMatchesCat.Id);
-            Check(RowShows(catPanel, "Boss Matches") && !RowShows(catPanel, "On-screen overlay"),
-                "selecting Boss Rematch expands its sections and collapses Engine Fix");
+            Check(RowShows(catPanel, "Fights and boss list") && !RowShows(catPanel, "On-screen overlay"),
+                "selecting One boss's page expands its sections and collapses Engine Fix");
 
             var dualStatus = UpdateChecker.ParseReleasesList("1.9.24", "1.0.0", TwoChannels);
             desktop.ApplyDualUpdateStatus(dualStatus, true, "both");
@@ -704,7 +788,7 @@ namespace Shrine {
             desktop.Select(demo, true);
             Check(File.ReadAllText(settings).Trim() == new Library(demo).Root, "chosen folder is saved and reread");
             Check(!RowShows(desktop.Find<StackPanel>("Rows"), "Night training") && RowShows(desktop.Find<StackPanel>("Rows"), "Other mods")
-                && desktop.Find<Grid>("DropArea").Visibility == Visibility.Visible && desktop.Find<TextBlock>("ExpandAllText").Text == "Expand all", "every group starts closed, with the drop box under them");
+                && desktop.Find<Grid>("DropArea").Visibility == Visibility.Visible && desktop.Find<TextBlock>("ExpandAllText").Text == "Expand all", "every group with mods starts closed, with the drop box under them");
             desktop.Find<TextBox>("SearchBox").Text = "night";
             Check(RowShows(desktop.Find<StackPanel>("Rows"), "Night training"), "a search looks inside closed groups");
             desktop.Find<TextBox>("SearchBox").Text = "";
@@ -1029,17 +1113,19 @@ namespace Shrine {
         static void KeybindsUiTests(string temp, string shot) {
             string folder = Path.Combine(temp, "keybinds-ui");
             Directory.CreateDirectory(Path.Combine(folder, "Performance", "EngineFix"));
-            Directory.CreateDirectory(Path.Combine(folder, "Mods", "BossRematch"));
+            Directory.CreateDirectory(Path.Combine(folder, "Mods", "BossRush"));
             Directory.CreateDirectory(Path.Combine(folder, "Mods", "Training"));
             File.WriteAllBytes(Path.Combine(folder, "Nioh3.exe"), new byte[] { 0x4D, 0x5A });
             File.WriteAllBytes(Path.Combine(folder, "Nioh3Engine.asi"), Encoding.ASCII.GetBytes("ENGINE"));
             File.WriteAllBytes(Path.Combine(folder, "Performance", "EngineFix", "Nioh3EngineFix.dll"), Encoding.ASCII.GetBytes("EF"));
-            File.WriteAllBytes(Path.Combine(folder, "Mods", "BossRematch", "Nioh3BossRematch.dll"), Encoding.ASCII.GetBytes("BR"));
+            File.WriteAllBytes(Path.Combine(folder, "Mods", "BossRush", "Nioh3BossRush.dll"), Encoding.ASCII.GetBytes("BR"));
             File.WriteAllBytes(Path.Combine(folder, "Mods", "Training", "Nioh3Training.dll"), Encoding.ASCII.GetBytes("TR"));
             File.WriteAllBytes(Path.Combine(folder, "dxgi.dll"), Encoding.ASCII.GetBytes("PROXY"));
             new FakeGame(temp, "keybinds-ui").Menu("[Menu]\r\nEnabled = 1\r\nKey = F10\r\nKeyTripleTap = Escape\r\nHoldButton = Start\r\n");
-            File.WriteAllText(Path.Combine(folder, "Mods", "BossRematch", "Nioh3BossRematch.ini"),
-                "[Menu]\r\nOverlay = 1\r\nHotkey = F9\r\nPadGesture = 1\r\n", new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(folder, "Mods", "BossRush", "Nioh3BossRush.ini"),
+                "[Menu]\r\nOverlay = 1\r\n", new UTF8Encoding(false));
+            File.WriteAllBytes(Path.Combine(folder, "Lantern.asi"), Encoding.ASCII.GetBytes("LANTERN"));
+            File.WriteAllText(Path.Combine(folder, "Lantern.ini"), "[Hotkeys]\r\nToggleKey = F9\r\n", new UTF8Encoding(false));
             File.WriteAllText(Path.Combine(folder, "Mods", "Training", "Nioh3Training.ini"),
                 "[Debug]\r\nHotkeys = 1\r\nFreezeKey = 120\r\nBugKey = 119\r\n[Practice]\r\nBossHotkeys = 1\r\nBossHotkeysShift = 1\r\n", new UTF8Encoding(false));
             File.WriteAllText(Path.Combine(folder, "OptiScaler.ini"),
@@ -1117,8 +1203,8 @@ namespace Shrine {
             Directory.CreateDirectory(Path.Combine(g, "Nioh3SkillMod"));
             File.WriteAllText(Path.Combine(g, "Nioh3SkillMod", "SkillMod.default.yaml"), "general:\n  menu_key: F5\n", new UTF8Encoding(false));
             var bossGame = new FakeGame(g, "");
-            bossGame.Module("BossRematch");
-            bossGame.Put("Mods/BossRematch/Nioh3BossRematch.ini", "[Menu]\r\nHotkey=116\r\n");
+            bossGame.Module("Training");
+            bossGame.Put("Mods/Training/Nioh3Training.ini", "[Debug]\r\nFreezeKey=116\r\n");
             File.WriteAllBytes(Path.Combine(g, "cancel.asi"), Encoding.ASCII.GetBytes("CANCEL"));
             File.WriteAllText(Path.Combine(g, "cancel.ini"), "[cancel]\r\n; enabled_at_start=0\r\n; hotkey_vk=118\r\ndodge=1\r\n", new UTF8Encoding(false));
             string host = Path.Combine(g, "Mods", "BigHost");
@@ -1132,7 +1218,7 @@ namespace Shrine {
             WriteOutfit(g, "zz-last", "ZZ Last", 7, 1002, 1003);
             var lib = new Library(g);
             var hostMod = lib.Read().First(m => m.ModuleKey == "BigHost");
-            string boss = lib.Read().First(m => m.ModuleKey == "BossRematch").Name;
+            string boss = lib.Read().First(m => m.ModuleKey == "Training").Name;
             if (hostMod.Enabled) lib.Toggle(hostMod);
             if (!lib.Read().First(m => m.IsFeature).Enabled) lib.Toggle(lib.Read().First(m => m.IsFeature));
 
@@ -1163,10 +1249,10 @@ namespace Shrine {
             Func<string, bool> landed = file => desktop.ActiveTab == "mods" && Lit(desktop.ModRowOf(file)) && OnScreen(list, desktop.ModRowOf(file));
 
             start(null);
-            Check(desktop.ModRowOf("zz-old.asi") == null && warning(other, "warnings") != null && warning(outfits, "2 warnings") != null && warning(pack, "1 warning") != null, "closed groups carry their warning buttons");
-            Click(warning(outfits, "2 warnings"));
+            Check(desktop.ModRowOf("zz-old.asi") == null && warning(other, "warnings") != null && warning(outfits, "warning") == null && warning(pack, "1 warning") != null, "closed groups carry their warning buttons");
+            Click(warning(pack, "1 warning"));
             Settle();
-            Check(landed("skins/aa-first") && !Lit(desktop.ModRowOf("skins/zz-last")), "a group's warning opens the group and lights up its first problem mod");
+            Check(landed(feature), "a group's warning opens the group and lights up its first problem mod");
             start(null);
             Click(warning(other, "warnings"));
             Settle();
@@ -1174,9 +1260,9 @@ namespace Shrine {
             Check(list.VerticalOffset >= 0 && desktop.Find<TextBlock>("ModsTitle").Text == "All mods", "it stays in the list the player was looking at");
             desktop.SetModsFilter("attention");
             Settle();
-            Click(warning(outfits, "2 warnings"));
+            Click(warning(pack, "1 warning"));
             Settle();
-            Check(landed("skins/aa-first") && desktop.Find<TextBlock>("ModsTitle").Text == "Needs attention", "a group's warning also works inside Needs attention, where a click used to change nothing");
+            Check(landed(feature) && desktop.Find<TextBlock>("ModsTitle").Text == "Needs attention", "a group's warning also works inside Needs attention, where a click used to change nothing");
             Click(desktop.Find<Button>("ModsFilterAttention"));
             Check(desktop.ModRowOf("zz-old.asi") != null && desktop.ModRowOf("filler10.asi") == null, "Needs attention still lists only the mods with a warning");
 
@@ -1201,9 +1287,8 @@ namespace Shrine {
             Check(warning("cancel.asi", "Starts off") == null && File.ReadAllText(Path.Combine(g, "cancel.ini")).Contains("enabled_at_start=1"), "Start it on fixes it and the warning goes away");
 
             start(outfits);
-            Click(warning("skins/aa-first", "Overlaps ZZ Last"));
-            Settle();
-            Check(landed("skins/zz-last") && list.VerticalOffset > 0 && Lit(desktop.ModRowOf("skins/aa-first")), "Overlaps: scrolls to the other outfit and lights up both");
+            string heads = string.Join(",", desktop.Find<StackPanel>("Rows").Children.OfType<Border>().Select(b => b.Tag as string).Where(t => t != null && t.StartsWith("outfits:")).ToArray());
+            Check(heads == "outfits:nioh3,outfits:nioh2,outfits:nioh1,outfits:other", "the outfits are under the headings Nioh 3, Nioh 2 and Nioh 1: " + heads);
 
             start(pack);
             desktop.Find<TextBox>("SearchBox").Text = "Extra Thing";
@@ -1230,7 +1315,7 @@ namespace Shrine {
             desktop.SwitchTab("mods");
             Click(warning(boss, "F5 conflict"));
             Settle();
-            const string bossKey = "BossRematch:Menu.Hotkey", skillKey = "Nioh3SkillMod:general.menu_key";
+            const string bossKey = "Training:Debug.FreezeKey", skillKey = "Nioh3SkillMod:general.menu_key";
             Check(desktop.ActiveTab == "keybinds" && desktop.Find<TextBox>("KeybindsSearchBox").Text == "" && Lit(desktop.KeyRowOf(bossKey)) && OnScreen(keys, desktop.KeyRowOf(bossKey)) && !Lit(desktop.KeyRowOf(skillKey)),
                 "Key conflict: lands on that exact row of the Hotkeys page");
             Click(FindButtons(desktop.KeyRowOf(bossKey)).First(b => (b.ToolTip as string ?? "").StartsWith("Same key as")));

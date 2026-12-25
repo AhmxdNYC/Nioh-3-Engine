@@ -8,6 +8,11 @@
 //                         above count only while this is younger than N3SESS_FRESH_MS (Training off / unloaded = none)
 //   training.menu_pause   Training's menu-pause thread: GetTickCount64 ms of the last sample that allowed a menu freeze (a live
 //                         boss, no load / swap / summon running), 0 = not allowed. Allowed only while younger than 250 ms.
+//   session.fight_held    whoever runs a fight session or keeps a summoned boss alive: GetTickCount64 ms of its last look, 0 = none. A mod that
+//                         cleans up stale fight state leaves it alone while this is younger than N3SESS_FRESH_MS.
+//   session.match_held    whoever runs a boss match as its own mission: GetTickCount64 ms of its last look (from the start of the load to the
+//                         way home), 0 = none. No other mod summons, warps or offers its own exits while this is younger than N3SESS_FRESH_MS.
+//                         Both keys name no owner: a reader never learns or needs to know which mod it is.
 //   soulcores.pad_block   Soul Cores: GetTickCount64 ms of the last tick that saw FormBlockPad hiding the pad from the game
 //                         (= Nioh3SoulCores_PadBlockActive), 0 = not. Active only while younger than N3SESS_PADBLOCK_MS.
 #ifndef N3_SESSION_CTX_H
@@ -19,6 +24,8 @@
 #define N3CTX_TR_BEAT "training.beat"
 #define N3CTX_TR_MENU_PAUSE "training.menu_pause"
 #define N3CTX_SC_PAD_BLOCK "soulcores.pad_block"
+#define N3CTX_FIGHT_HELD "session.fight_held"
+#define N3CTX_MATCH_HELD "session.match_held"
 
 #define N3SESS_REFRESH_MS 250
 #define N3SESS_FRESH_MS 2000

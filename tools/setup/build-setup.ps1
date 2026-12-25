@@ -1,5 +1,5 @@
-# Builds dist/Nioh3-Setup.exe with the given full-install zip embedded (human #60944).
-#   powershell -ExecutionPolicy Bypass -File tools/setup/build-setup.ps1 -Zip Nioh3-1.7.90-full-install.zip
+# Builds dist/Nioh3-Setup.exe with the given manual-setup zip embedded (human #60944).
+#   powershell -ExecutionPolicy Bypass -File tools/setup/build-setup.ps1 -Zip Nioh3-1.7.90-manual-setup.zip
 # -Incremental (tools/fastrel): keep PyInstaller's analysis cache from the last build (no --clean); only the payload and
 #   version change between releases, so only the archive is rebuilt. The clean-folder launch gate below runs either way.
 param([Parameter(Mandatory = $true)][string]$Zip, [string]$Python = '', [switch]$Incremental)
@@ -8,8 +8,8 @@ $Zip = (Resolve-Path -LiteralPath $Zip).Path
 Set-Location $PSScriptRoot
 $repo = (Resolve-Path ..\..).Path
 & py -3 -I "$repo/release/full_install_zip.py" check $Zip
-if ($LASTEXITCODE -ne 0) { throw 'Payload is not a complete full-install zip' }
-if ($Zip -like '*-linux.zip') { throw 'REFUSED: this zip is for Linux; the Setup for Windows needs the full-install zip' }
+if ($LASTEXITCODE -ne 0) { throw 'Payload is not a complete manual-setup zip' }
+if ($Zip -like '*-linux.zip') { throw 'REFUSED: this zip is for Linux; the Setup for Windows needs the manual-setup zip' }
 if (!$Python) {
     $Python = Join-Path $PSScriptRoot '.venv-build/Scripts/python.exe'
     if (!(Test-Path -LiteralPath $Python)) {

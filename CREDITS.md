@@ -16,6 +16,8 @@ Every mod, tool, article and thread this work used, and what it was used for.
 - **[universal-modder](https://github.com/rehan-remade/universal-modder)** by rehan-remade: AI modding workflow and safety rules (backups, anti-cheat checks), plus the camera-interpolation precedent from its Assassin's Creed notes.
 - **Nioh 3 Skill Mod** by Bonhomme (v2.4): basic weapon move names (Quick / Strong strings, plunges), the weapon hashes and the row signature of the move tables behind the Attack Names overlay, used with his permission.
 - **Attack Names overlay** by Zack7214 (public v2.0.28): the idea, the naming rules, the look and the name list; here it is a mod of its own (`mod/attacknames`).
+- **Public v2.0.29** by Zack7214: the ways to the bosses no mission belongs to, a boss's moves by his state, Boss instant reset, a fresh round for the meters, and fixes (crouch cancel, attack names, the Rodrigo & Cerberus crash); each went into the mod that owns it here.
+- **Enemy AI overhaul** by [Hennadiy1](https://github.com/Hennadiy1) (public pull request 359): the smarter enemies, extra enemies, ambushes and second wind of the Enemy AI mod (`mod/enemyai/ai`), with its guide and the scripts behind its data, and the 48 wave fights in the Roguelike's table.
 
 ## Same-engine games (Team Ninja / Koei Tecmo)
 - **[Nioh1Fix](https://github.com/RobertTausig/Nioh1Fix)** by RobertTausig / Quabai ([Nexus](https://www.nexusmods.com/nioh/mods/38), [research notes](https://github.com/RobertTausig/Nioh1Fix/blob/main/docs/research.md)): the only real fps unlock with a game-speed fix in this engine family; the blueprint and checklist for our real-time frame step.

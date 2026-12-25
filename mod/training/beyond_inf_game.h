@@ -11,6 +11,7 @@
 //    learning since 2026-12-15). Your press stays on the bar (green good / red bad) and the text says early / late against the window.
 //    [BeyondInfinity] X / Y = its top-left in 1/1000 of the 16:9 picture (default 560 / 560).
 //  - Ids: [BeyondInfinity] StartIds (default 25411 fists, 25247 Talon, 25285 Talon fire); each weapon: bad parts start+1..+7, good start+8..+11.
+#include "../common/panel_beside.h"
 #include "beyond_inf.h"
 #include "../shared/gdi_stroke_text.h"
 #include "../boss_numbers/boss_numbers.h"
@@ -132,7 +133,7 @@ N3T_API int Nioh3Training_BifSet(int on) {
 #define BIF_KEY RGB(255, 0, 255)
 #define BIF_TEXT_COLS 24  // text column (chars) before the bars
 #define BIF_BAR_COLS 30   // bar width (chars)
-static int g_bif_W, g_bif_H;
+static int g_bif_W, g_bif_H, g_bif_aside;  // aside: the own window stands beside the menu (common/panel_beside.h); the layer lies under it
 static void BifRect(HDC dc, int x0, int y0, int x1, int y1, COLORREF c) { if (x1 <= x0) x1 = x0 + 1; RECT r = {x0, y0, x1, y1}; HBRUSH b = CreateSolidBrush(c); FillRect(dc, &r, b); DeleteObject(b); }
 static void BifPaint(HDC dc, int w, int h) {
     BifTrain b; double gms, wall;
@@ -141,6 +142,7 @@ static void BifPaint(HDC dc, int w, int h) {
     char l[BIF_LINES][64]; BifLines(&b, (int)g_bif_input, l);
     const BnGeo g = BnGeom(g_bif_W, g_bif_H, g_cfg_bif_x, g_cfg_bif_y); const int adv = N3StrokeWidth(g.fontPx);
     const BifChain* ch = BifShown(&b);
+    if (g_bif_aside) N3BesideNote(dc, 0, BIF_LINES * g.pitch, g.fontPx, N3_BESIDE_NOTE);
     for (int i = 0; i < BIF_LINES; ++i) {
         COLORREF col = RGB(235, 230, 225);
         if (i == 0) col = RGB(120, 200, 255);
@@ -220,7 +222,7 @@ static DWORD WINAPI BifThread(LPVOID p) {
         MSG msg; while (PeekMessageW(&msg, 0, 0, 0, PM_REMOVE)) DispatchMessageW(&msg);
         if (!g_bif_game || !IsWindow(g_bif_game)) { g_bif_game = 0; EnumWindows(BifFind, 0); }
         const uint8_t* gs = GameState();
-        const int want = g_bif_on && PlayerChar() && !(gs && gs[2]) && g_bif_game && !IsIconic(g_bif_game) && GetForegroundWindow() == g_bif_game && !GateMenuOpen();
+        const int want = g_bif_on && PlayerChar() && !(gs && gs[2]) && g_bif_game && !IsIconic(g_bif_game) && GetForegroundWindow() == g_bif_game && !N3OverlayHidden();
         const int lay = !layBad && BifLayerOk();
         if (!want || lay) { if (shown) { ShowWindow(g_bif_wnd, SW_HIDE); shown = 0; } }
         if (!want || !lay) { if (layShown) { BifLayerHide(BIF_LAYER); layShown = 0; } }
@@ -228,17 +230,19 @@ static DWORD WINAPI BifThread(LPVOID p) {
         RECT cr; GetClientRect(g_bif_game, &cr); POINT o = {0, 0}; ClientToScreen(g_bif_game, &o);
         g_bif_W = cr.right; g_bif_H = cr.bottom;
         const BnGeo g = BnGeom(cr.right, cr.bottom, g_cfg_bif_x, g_cfg_bif_y);
-        const int ww = N3StrokeWidth(g.fontPx) * (BIF_TEXT_COLS + BIF_BAR_COLS + 1), wh = g.pitch * BIF_LINES;
+        int ww = N3StrokeWidth(g.fontPx) * (BIF_TEXT_COLS + BIF_BAR_COLS + 1), wh = g.pitch * BIF_LINES;
         AcquireSRWLockShared(&g_bif_lock); moving = g_bif.cur.reached && !g_bif.cur.done && g_bif.sec >= 0 && g_bif.sec < BIF_PRESSES; ReleaseSRWLockShared(&g_bif_lock);
         const LONG v = g_bif_ver;
-        if (lay) {  // into the game's frames (OBS Game Capture records it); redrawn every loop (cheap), which also keeps the layer alive
+        if (lay) {
+            g_bif_aside = 0;  // into the game's frames (OBS Game Capture records it); redrawn every loop (cheap), which also keeps the layer alive
             const int ok = BifLayerDraw(g.x, g.top, ww, wh, cr.right, cr.bottom);
             if (ok != saidLay) { saidLay = ok; Log(ok ? "BEYOND INFINITY: drawing into the game's frames through the overlay (OBS Game Capture records it)"
                                                      : "BEYOND INFINITY: the overlay has no free layer (older version) - own window, not recorded by OBS Game Capture"); }
             if (!ok) { layBad = 1; continue; }
             layShown = 1; lastVer = v; continue;
         }
-        RECT want_r = {o.x + g.x, o.y + g.top, o.x + g.x + ww, o.y + g.top + wh};
+        const int px = N3PanelBeside(g.x, g.top, &ww, wh, cr.right, cr.bottom, g.fontPx, &g_bif_aside); wh += g_bif_aside * g.pitch;
+        RECT want_r = {o.x + px, o.y + g.top, o.x + px + ww, o.y + g.top + wh};
         if (!shown || memcmp(&want_r, &last, sizeof last)) {
             SetWindowPos(g_bif_wnd, HWND_TOPMOST, want_r.left, want_r.top, ww, wh, SWP_NOACTIVATE | SWP_SHOWWINDOW);
             last = want_r; shown = 1; lastVer = -1;

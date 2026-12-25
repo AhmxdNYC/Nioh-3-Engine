@@ -18,11 +18,13 @@
 #include "../shared/hookchain.h"
 #define N3_LOG_NAME "Nioh3ExtraWeapons"  // its own log, not the shared Nioh3Training.log name (2.0.28)
 #include "../common/mod_base.h"
+#include "../common/addr_ahead.h"
 #include "../common/game_read.h"
 #include "../common/game_readers.h"
 #include "../shared/pattern_skip.h"
 #include "../shared/n3modules.h"
 #include "../common/own_ini.h"
+#include "../common/ini_watch.h"      // the settings, read by the log thread
 #include "../common/input_link.h"     // the controllers, from the Input tool
 #include "../common/mod_tick.h"
 #include "../shared/abi/trips_abi.h"  // N3CTX_TRIP_KEEPGEAR
@@ -51,18 +53,23 @@ static void DrForceNative(uint64_t ctrl, uint32_t id) { ((void (*)(uint64_t, uin
 
 // Core tick (game thread, every frame, also while the Mods page has the mod off: turning it off must still put weapons 1 / 2 back,
 // so the off state reads as Enabled 0 and EwTick runs its restore). The Mods tab rows write Enabled / Control straight into the ini
-// (manifest.ini): picked up once a second.
+// (manifest.ini): picked up when the file changed.
+static volatile LONG g_ew_ini_on, g_ew_ini_ctrl, g_ew_ini_kgw = 1, g_ew_ini_fla = 1;  // the file's values
+static void EwIniRead(const char* ini) {
+    InterlockedExchange(&g_ew_ini_on, GetPrivateProfileIntA("ExtraWeapons", "Enabled", 0, ini) ? 1 : 0);
+    InterlockedExchange(&g_ew_ini_ctrl, GetPrivateProfileIntA("ExtraWeapons", "Control", 0, ini) == 1 ? 1 : 0);
+    InterlockedExchange(&g_ew_ini_kgw, GetPrivateProfileIntA("ExtraWeapons", "WaitInModTrips", 1, ini) ? 1 : 0);
+    InterlockedExchange(&g_ew_ini_fla, GetPrivateProfileIntA("ExtraWeapons", "DirectFlash", 1, ini) ? 1 : 0);
+}
+static IniWatch g_ew_w = {.read = EwIniRead, .every = 250};
+static void EwWork(void) { IniWatchPoll(&g_ew_w); }  // the log thread (LogAlso)
 static void EwCoreTick(void* ctx) {
     (void)ctx;
-    static DWORD t; static LONG iniOn; static int modWas = 1;
-    const DWORD now = GetTickCount();
-    if (g_ew_ini[0] && now - t >= 1000) {
-        t = now;
-        const LONG on = GetPrivateProfileIntA("ExtraWeapons", "Enabled", 0, g_ew_ini) ? 1 : 0;
-        const LONG ctrl = GetPrivateProfileIntA("ExtraWeapons", "Control", 0, g_ew_ini) == 1 ? 1 : 0;
-        const LONG kgw = GetPrivateProfileIntA("ExtraWeapons", "WaitInModTrips", 1, g_ew_ini) ? 1 : 0;
+    static LONG iniOn, seen; static int modWas = 1;
+    LogAlsoHere();
+    if (IniWatchNew(&g_ew_w, &seen)) {
+        const LONG on = g_ew_ini_on, ctrl = g_ew_ini_ctrl, kgw = g_ew_ini_kgw, fla = g_ew_ini_fla;
         if (kgw != g_ew_kgwait) { InterlockedExchange(&g_ew_kgwait, kgw); Log("EXTRA WEAPONS: WaitInModTrips %d (Mods tab)", (int)kgw); }
-        const LONG fla = GetPrivateProfileIntA("ExtraWeapons", "DirectFlash", 1, g_ew_ini) ? 1 : 0;
         if (fla != g_ew_flOn) { InterlockedExchange(&g_ew_flOn, fla); Log("EXTRA WEAPONS: DirectFlash %d (Mods tab)", (int)fla); }
         if (on != iniOn) { iniOn = on; if (MtModOn()) { InterlockedExchange(&g_ew_on, on); Log("EXTRA WEAPONS: Enabled %d (Mods tab)", (int)on); } }
         if (ctrl != g_ew_ctrl) { InterlockedExchange(&g_ew_ctrl, ctrl); Log("EXTRA WEAPONS: Control %d (Mods tab)", (int)ctrl); }
@@ -70,7 +77,7 @@ static void EwCoreTick(void* ctx) {
     const int modOn = MtModOn();
     if (modOn != modWas) {
         modWas = modOn;
-        iniOn = g_ew_ini[0] ? (GetPrivateProfileIntA("ExtraWeapons", "Enabled", 0, g_ew_ini) ? 1 : 0) : 0;
+        iniOn = g_ew_ini_on;
         InterlockedExchange(&g_ew_on, modOn ? iniOn : 0);  // off on the Mods page = Enabled 0 for this session (the ini keeps the player's choice)
         Log("EXTRA WEAPONS: %s on the Mods page", modOn ? "turned on" : "turned off (weapons 1 / 2 go back)");
     }
@@ -90,6 +97,7 @@ __declspec(dllexport) void Nioh3ExtraWeapons_Cmd(int mode, long long arg) { EwCm
 __declspec(dllexport) int Nioh3Mod_Init(const void* api) {
     N3_START_LOG(Log, api);
     N3Abort_Install(api, "ExtraWeapons", Log);
+    GrAheadStart("ExtraWeapons");  // no game code search on a game thread later
     {   // own ini
         char ini[MAX_PATH]; OwnIniPath((const void*)&EwCoreTick, "Nioh3ExtraWeapons.ini", ini);
         // WaitInModTrips is new: its first value is what Extra Weapons always did with Training (wait during a mod trip), written once
@@ -98,6 +106,8 @@ __declspec(dllexport) int Nioh3Mod_Init(const void* api) {
         if (GetPrivateProfileIntA("ExtraWeapons", "DirectFlash", -1, ini) < 0) WritePrivateProfileStringA("ExtraWeapons", "DirectFlash", "1", ini);  // new key, on
         g_ew_flOn = GetPrivateProfileIntA("ExtraWeapons", "DirectFlash", 1, ini) ? 1 : 0;
         EwLoadIni(ini);
+        g_ew_ini_on = g_ew_on;
+        IniWatchFile(&g_ew_w, ini); LogAlso(EwWork);
     }
     MtStart(api, "ExtraWeapons", 420, EwCoreTick, 0);
     if (!MtModOn()) InterlockedExchange(&g_ew_on, 0);

@@ -26,6 +26,11 @@ namespace Shrine {
                 d.SettingsTip = "Open " + own.Count + " settings for " + row.Name + " (" + (own.Count > 0 ? own[0].IniDisplay : settings.IniDisplay) + ")";
                 d.SettingsLink = new ForgeLink { Page = ForgeLink.Settings, Target = settings.Id };
             }
+            if (Library.IsTrialsMod(item) && !item.Conflict) {
+                d.FolderText = "Open trials folder";
+                d.FolderTip = "Your combos are here, one small text file each. Send one to a friend. To add one you got, drop it on this window.";
+                d.OpenFolder = delegate { OpenTrials(item); };
+            }
             var issue = compat.ForMod(item.Name);
             if (issue != null && !item.Enabled) { d.Badge = issue.Badge; d.BadgeTip = issue.Detail; }
             bool showFile = Session.Names.HasCustom(item.Name) || !string.Equals(row.Name, item.Name, StringComparison.OrdinalIgnoreCase);

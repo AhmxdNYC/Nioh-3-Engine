@@ -35,6 +35,11 @@ static void LogAppendFile(const char* data, DWORD n) {
 static DWORD LogTake(void) {  // caller holds g_logcs
     DWORD n = g_logqn; memcpy(g_logw, g_logq, n); g_logqn = 0; return n;
 }
+// A mod's other slow work (writing a file of its own, looking at its settings) on the same thread, after each batch: LogAlso(fn), once.
+// Its tick calls LogAlsoHere(), which does it only when there is no such thread, as Log() does.
+static void (*volatile g_logalso)(void);
+static __attribute__((unused)) void LogAlso(void (*fn)(void)) { g_logalso = fn; }
+static __attribute__((unused)) void LogAlsoHere(void) { if (!g_logthr && g_logalso) g_logalso(); }
 static DWORD WINAPI LogWriter(LPVOID x) {
     (void)x;
     for (;;) {
@@ -43,6 +48,7 @@ static DWORD WINAPI LogWriter(LPVOID x) {
         LONG d = InterlockedExchange(&g_logdrop, 0);
         if (d) { char m[96]; int k = snprintf(m, sizeof m, "[log] %ld lines dropped (queue full)\n", d); if (n + k <= LOGQ_CAP) { memcpy(g_logw + n, m, k); n += k; } }
         if (n) LogAppendFile(g_logw, n);
+        if (g_logalso) g_logalso();
     }
 }
 // 2.0.28 log tags: "[HH:MM:SS.mmm] [mod][level][area] msg" (n3logtag.h; mod = N3_LOG_NAME without "Nioh3", lower case)

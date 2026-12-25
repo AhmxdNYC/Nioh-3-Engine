@@ -35,21 +35,24 @@ BUILT = {"win-x64": ("ForgeApp.exe", WINDOWS), "linux-x64": ("ForgeApp", LINUX)}
 # tools/updater/updater.py MAX_FILE: the Nioh3Updater players have refuses a larger file. "Update Mods" of Mod Forge up to 2.0.28 refuses a
 # larger full-install zip. So with the new app the zips for Windows hold no Linux app: linux_zip() is the whole install for Linux.
 LARGEST = 128 * 1024 * 1024
+# The zip to install by hand. Its name was Nioh3-X.Y.Z-full-install.zip up to 2.0.30. Every Mod Forge up to that version unpacks a zip with
+# "full-install" in its name over the old folders, which breaks the install from the version after it on. It leaves a zip with "setup" alone.
+MANUAL, OLD_MANUAL, LAST_OLD = "manual-setup", "full-install", (2, 0, 30)  # LAST_OLD: also in site/api/latest.py
 
 # For the notes of the first release with the new app: Mod Forge up to 2.0.28 takes no download over 32 MB and does not say where to go.
 NOTE = ("Mod Forge is a new program in this version. If your Mod Forge says \"Forge download failed: Downloaded update exceeds 32 MB safety "
         "limit\", download Nioh3-Setup.exe or Nioh3ModForge.exe from this page (Linux: Nioh3-Setup-Linux.pyz or Nioh3ModForge-Linux). "
-        "To install by hand on Linux, take the zip that ends in -linux.zip; the full-install zip is for Windows now.")
+        "To install by hand on Linux, take the zip that ends in -linux.zip; the manual-setup zip is for Windows.")
 
 # What the texts in the zips say only when the new app ships: file -> [(as it is in the source, for players)].
 TEXTS = {
-    "FIRST_TIME_INSTALL.md": [("**Manual install (if the installer won't work):** download `Nioh3-<version>-full-install.zip` from",
-                               "**Manual install (if the installer won't work):** download `Nioh3-<version>-full-install.zip` (Steam Deck / ROG Ally / "
+    "FIRST_TIME_INSTALL.md": [("**Manual install (if the installer won't work):** download `Nioh3-<version>-manual-setup.zip` from",
+                               "**Manual install (if the installer won't work):** download `Nioh3-<version>-manual-setup.zip` (Steam Deck / ROG Ally / "
                                "Linux: `Nioh3-<version>-linux.zip`, and follow `INSTALL.txt` in it) from"),
                               ("or `Nioh3Updater.exe` in the game folder.", "or `Nioh3Updater.exe` in the game folder. On Linux: Mod Forge, or a newer "
                                "`Nioh3-Setup-Linux.pyz`.")],
     "USER_GUIDE.md": [("There is one zip for everything: any Windows PC, and any Linux device",
-                       "There are two zips with the same mods, each with Mod Forge for its system: `Nioh3-<version>-full-install.zip` for any Windows PC, "
+                       "There are two zips with the same mods, each with Mod Forge for its system: `Nioh3-<version>-manual-setup.zip` for any Windows PC, "
                        "and `Nioh3-<version>-linux.zip` for any Linux device"),
                       ("2. Close the game and extract the ZIP elsewhere.", "2. Close the game and extract `Nioh3-<version>-linux.zip` elsewhere.")],
 }
@@ -64,8 +67,28 @@ def text(name: str, data: bytes) -> bytes:
     return data
 
 
+def manual_zip(ver: str) -> str:
+    return f"Nioh3-{ver}-{MANUAL}.zip"
+
+
+def replaced_by_setup(ver: str) -> bool:
+    """an install of this version is not updated: Setup moves the whole old one away and installs the new version fresh"""
+    return tuple(map(int, ver.split("."))) <= LAST_OLD
+
+
+def released_manual_zip(folder: Path, ver: str) -> Path:
+    """That zip of a release that is out: the older ones have the old name."""
+    return next((p for n in (MANUAL, OLD_MANUAL) if (p := Path(folder) / f"Nioh3-{ver}-{n}.zip").is_file()), Path(folder) / manual_zip(ver))
+
+
+def old_forge_would_take(names) -> list:
+    """The zips that "Update Mods" of a Mod Forge up to LAST_OLD would unpack over the old folders (UpdateCheck.cs, ParseReleaseJson)."""
+    return [n for n in names if (l := n.lower()).endswith(".zip") and "source" not in l and "forge" not in l
+            and (OLD_MANUAL in l or "-win.zip" in l or not any(w in l for w in ("linux", "combined", "setup")))]
+
+
 def linux_zip(ver: str) -> str:
-    """Mod Forge up to 2.0.28 takes the zip with "full-install" in its name, on every system, and leaves one with "linux" alone."""
+    """No Mod Forge takes a zip with "linux" in its name for its own update."""
     return f"Nioh3-{ver}-linux.zip"
 
 

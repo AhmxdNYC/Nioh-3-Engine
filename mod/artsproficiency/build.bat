@@ -9,10 +9,8 @@ py -I "%~dp0tests\manifest_test.py" || (echo ERROR: manifest_test failed & exit 
 py -m ziglang cc -target x86_64-windows-gnu -mcx16 -std=c11 -Wall ../common/tests/ap_track_test.c -o build/ap_track_test.exe || (echo ERROR: ap_track_test did not build & exit /b 1)
 build\ap_track_test.exe || (echo ERROR: ap_track_test failed & exit /b 1)
 echo ap_track_test: PASS
-py -m ziglang cc -target x86_64-windows-gnu -mcx16 -std=c11 -Wall tests/ap_fx_test.c -o build/ap_fx_test.exe || (echo ERROR: ap_fx_test did not build & exit /b 1)
-build\ap_fx_test.exe || (echo ERROR: ap_fx_test failed & exit /b 1)
-py -m ziglang cc -target x86_64-windows-gnu -mcx16 -std=gnu11 -fms-extensions -Xclang -fasync-exceptions -Wall -Wno-unused-function tests/ap_fx_walk_test.c -o build/ap_fx_walk_test.exe || (echo ERROR: ap_fx_walk_test did not build & exit /b 1)
-build\ap_fx_walk_test.exe || (echo ERROR: ap_fx_walk_test failed & exit /b 1)
+py -m ziglang cc -target x86_64-windows-gnu -std=c11 -Wall tests/ap_rows_test.c -o build/ap_rows_test.exe || (echo ERROR: ap_rows_test did not build & exit /b 1)
+build\ap_rows_test.exe manifest.ini || (echo ERROR: ap_rows_test failed & exit /b 1)
 py -m ziglang cc -target x86_64-windows-gnu -mcx16 -shared -O2 -fms-extensions -Xclang -fasync-exceptions -Wall "%~dp0artsproficiency.c" -o "%~dp0build\Nioh3ArtsProficiency.dll" -lgdi32 -lmsimg32 -lole32 || exit /b 1
 echo built %~dp0build\Nioh3ArtsProficiency.dll
 exit /b 0

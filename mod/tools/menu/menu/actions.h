@@ -33,7 +33,7 @@ void EnterFirstTab() {
 // test8: reopening the menu returns to where the player left it (tab, sub-tab, page, row; the scroll follows the row).
 // The first open of a game session, RememberPosition=0, or a remembered tab that is gone now (Combat & Gameplay outside
 // Training, Saves away from the title screen, a hidden tab) -> the first tab of the strip. Before this the open shortcut
-// jumped to the Training / Boss Matches page whenever Nioh3Training reported a mode (user: "always lands on Combat practice").
+// jumped to the Training / Boss Matches page whenever Nioh3Training reported a mode (always the practice page).
 struct MenuSpot {
     bool valid = false;
     bool hosted = false;
@@ -51,6 +51,7 @@ static void RememberSpot() {
     g_spot.pages = g_pages;
 }
 static bool RestoreSpot();
+static bool OpenInPractice();
 void Open(const char* how) {
     RefreshButtonStyle();  // UO #10
     InterlockedExchange(&g_pressed, 0);
@@ -60,7 +61,7 @@ void Open(const char* how) {
     InterlockedExchange(&g_open, 1);
     MessageBeep(MB_OK);  // audible confirmation of the hold gesture, even if the overlay can't draw
     look::Refresh("open");
-    if (!RestoreSpot()) EnterFirstTab();
+    if (!OpenInPractice() && !RestoreSpot()) EnterFirstTab();
     for (auto& repeat : g_rep) repeat = 0;
     MLOG("opened (%s) - game pad%s input is held neutral while open", how, g_keyHooked ? " and navigation-key" : "");
     inputlog::NoteMenu("open", PageName(g_pages.page), "", "", "");
@@ -79,7 +80,7 @@ void Close(const char* how) {
     const bool autoSave = g_dirty;  // with no ini of its own to write, the other mods still save theirs
     MLOG("closed (%s)%s", how, autoSave ? " - auto-saving the changed settings to the ini" : "");
     inputlog::NoteMenu("close", "", "", "", "");
-    if (autoSave) StartSave();  // user #13197/#13223: no Save row on the first page; every change is kept when the menu closes
+    if (autoSave) StartSave();  // no Save row on the first page; every change is kept when the menu closes
     CloseReportBoxOnMenuClose();
 }
 
@@ -96,7 +97,7 @@ void LaunchUpdatePage() {
     updatecheck::OpenPage();
 }
 
-// user #13529: the open shortcut (Start x3, Esc x3, the menu key) opens the CURRENT mode's page: Practice / Training session (or summoned
+// the open shortcut (Start x3, Esc x3, the menu key) opens the CURRENT mode's page: Practice / Training session (or summoned
 // bosses) -> the Practice page, a Boss Match (Fight now) -> the Boss Matches page, otherwise the first page. Mode from Training's
 // ctx keys (shared/session_ctx.h: session.mode 1 Boss Match / 2 Practice, training.active bit 2 = summoned bosses alive, fresh
 // training.beat; 2.0.28 layers audit: no Training export). B on that page returns to the first page.
@@ -107,6 +108,10 @@ int TrainingMode() {
 }
 menu_mode::Selection g_modeSelection;
 int g_hostTab = 0;  // #44232: hosted tab row id on screen (valid while g_rematchPage)
+// Boss Rush is one tab of three pages: its first page (the tab's own row), One boss and A run. The last one open comes back with the tab.
+bool BossRushPart(int id) { return id == kRematchRow || id == kBossRunRow; }
+int TabOf(int id) { return BossRushPart(id) ? kBossRushRow : id; }
+int g_bossRushPage = kBossRushRow;
 ULONGLONG g_hostSwitchAt = 0;  // tick of latest hosted tab entry/switch so Waiting avoids 1-frame flash
 bool OpenHostedTab(int id, bool resume);
 void OpenModePage(bool ready) {
@@ -116,19 +121,23 @@ void OpenModePage(bool ready) {
     const int tab = m == 1 ? kRematchRow : kPracticeRow;
     if (HostedModLoaded(tab) && OpenHostedTab(tab, false)) {
         for (auto& repeat : g_rep) repeat = 0;
-        MLOG("opened on the %s page (current mode, #13529)", m == 1 ? "Boss Matches" : "Practice");
+        MLOG("opened on the %s page (current mode, #13529)", m == 1 ? "One boss" : "Boss Practice");
     }
 }
 
-void CloseCover(const char* why) {
+void CloseCover(const char* why, const char* say) {  // why: the log; say: the player, "" = nothing to tell him
     g_coverTombstone=g_coverToken.load();g_coverTombstoneSession=g_coverSession.load();
     CloseRematchHostPage();
     for(PadSlot& p:g_pad)p.latch=false;
     g_keyLatch=0;g_pressed=0;g_toggleReq=0;for(auto& repeat:g_rep)repeat=0;g_open=0;g_coverEnabled=false;g_coverToken=0;g_coverPresented=0;
-    snprintf(g_coverNotice,sizeof(g_coverNotice),"%s",why);g_coverNoticeUntil=Now()+8000;g_coverNoticeColor=0;
+    snprintf(g_coverNotice,sizeof(g_coverNotice),"%s",say);g_coverNoticeUntil=say[0]?Now()+8000:0;g_coverNoticeColor=0;
     MLOG("transition cover closed: %s (native ownership unchanged)",why);
 }
+int g_fromModeHome = -1;  // the mode that was opened from its front page (B goes back there), -1 = opened another way
+bool BackToModes(int m);  // below
+bool OnOpenedMode();
 void Back() {
+    if (OnOpenedMode() && BackToModes(g_fromModeHome)) return;  // a mode whose page is its manifest tab: to the page it was opened from
     if (!g_cfg.layout && g_pages.depth <= 1) { Close("B / Esc"); for (auto& repeat : g_rep) repeat = 0; return; }
     if (!g_pages.Back(g_sel)) Close("B / Esc");
     for (auto& repeat : g_rep) repeat = 0;
@@ -194,6 +203,12 @@ bool ApplyConfigValue(int index) {
     return true;
 }
 
+void LoadPressColor() {  // the pressed colour of the controller display from the menu's own settings
+    for (const colorrow::Own& o : colorrow::Owns()) {
+        const auto num = [&](int k) { return atoi(g_configValues.values[(size_t)o.sub[k]].text.c_str()); };
+        padviz::SetPress(g_configValues.values[(size_t)o.pick].text.c_str(), num(0), num(1), num(2));
+    }
+}
 bool ApplyMenuLive(const char* key, const char* label, const std::string& v) {
     if (!strcmp(key, "ButtonStyle")) {
         g_btnStyleIni = pad_family::ParseStyle(v.c_str());  // UO #10: Auto or an override
@@ -209,8 +224,8 @@ bool ApplyMenuLive(const char* key, const char* label, const std::string& v) {
         const int pv = std::clamp((int)std::lround(atof(v.c_str())), -100, 100);
         (key[17] == 'X' ? padviz::g_posX : padviz::g_posY) = pv;
         snprintf(g_configReply, sizeof(g_configReply), "Controller display position applies now. Save to keep it.");
-    } else if (!strcmp(key, "ControllerDisplayPressColor")) {
-        padviz::g_pressRGB = padviz::PressColor(v.c_str());
+    } else if (!strncmp(key, "ControllerDisplayPressColor", 27)) {  // the pick and its three sliders
+        LoadPressColor();
         snprintf(g_configReply, sizeof(g_configReply), "Pressed-button colour applies now. Save to keep it.");
     } else if (!strcmp(key, "InputDisplay")) {
         inputhist::g_on = atoi(v.c_str()) ? 1 : 0;
@@ -235,9 +250,12 @@ bool ApplyMenuLive(const char* key, const char* label, const std::string& v) {
     } else if (!strcmp(key, "GameMenuRepeat")) {  // #137071
         g_cfg.gmRepeat = atoi(v.c_str()) ? 1 : 0;
         snprintf(g_configReply, sizeof(g_configReply), g_cfg.gmRepeat ? "Held buttons repeat in game menus now. Save to keep it." : "Game menu hold-repeat off. Save to keep it.");
-    } else if (!strcmp(key, "HideOverlaysInGameMenus")) {  // human #156704
+    } else if (!strcmp(key, "HideOverlaysInGameMenus")) {
         g_cfg.ovMenuHide = atoi(v.c_str()) ? 1 : 0;
         snprintf(g_configReply, sizeof(g_configReply), g_cfg.ovMenuHide ? "Mod overlays hide while a game menu is open. Save to keep it." : "Mod overlays stay on in game menus. Save to keep it.");
+    } else if (!strcmp(key, "HideOverlaysInModMenu")) {
+        g_cfg.ovModMenuHide = atoi(v.c_str()) ? 1 : 0;
+        snprintf(g_configReply, sizeof(g_configReply), g_cfg.ovModMenuHide ? "Mod overlays hide while this menu is open. Save to keep it." : "Mod overlays stay on while this menu is open. Save to keep it.");
     } else if (!strcmp(key, "GameMenuRepeatSpeed")) {
         g_cfg.gmRepeatSpeed = !_stricmp(v.c_str(), "Slow") ? 0 : !_stricmp(v.c_str(), "Fast") ? 2 : 1;
         snprintf(g_configReply, sizeof(g_configReply), "Game menu repeat speed %s applies now. Save to keep it.", menurepeat::SpeedName(g_cfg.gmRepeatSpeed));
@@ -259,20 +277,25 @@ bool ChangeConfig(int index, int dir) {  // false = not changed: no such row, no
     if (index < 0 || index >= kConfigN) return false;
     const auto was = g_configValues.values[(size_t)index];
     if (!g_configValues.Change(kConfigSettings, (size_t)index, dir)) return false;
+    bool slider = false;
+    if (const colorrow::Own* o = colorrow::OwnOf(index, &slider); o && slider) {  // a slider that moved picks the own colour
+        const char* mine = k_color[ColorOwnPick(0)].name;
+        if (g_configValues.values[(size_t)o->pick].text != mine) { g_configValues.values[(size_t)o->pick] = {mine, true}; ++g_configValues.editSeq[(size_t)o->pick]; }
+    }
     if (ApplyConfigValue(index)) return true;
     g_configValues.values[(size_t)index] = was;
     return false;
 }
 
 // Camera Customization: CamKi's own page now ("page.CamKi", kCamKiTabRow; 2.0.28 audit #6). EngineFix keeps no camera code.
-#include "../../../shared/n3modules.h"  // N3ModW: .dll first, then the root .asi (TASK #195988)
+#include "../../../shared/n3modules.h"  // N3ModW: .dll first, then the root .asi
 
 #include "../menu_defaults_impl.h"
 
 bool IsHostedRow(int id) {
-    // 2.0.28 (user): Style Meter and Extra Weapons are never hosted; their settings live only in their own manifest tab
+    // 2.0.28: Style Meter and Extra Weapons are never hosted; their settings live only in their own manifest tab
     return id == kRematchRow || id == kPracticeRow || id == kPlayerRow || id == kSoulCoresRow || id == kBossRushRow || id == kFrameMeterTabRow ||
-           id == kColorFiltersTabRow || id == kCamKiTabRow || id == kCarnageRow || id == kOutfitsTabRow || id == kOutfitBodyTabRow || id == kSavesTabRow;
+           id == kColorFiltersTabRow || id == kCamKiTabRow || id == kCarnageRow || id == kOutfitsTabRow || id == kOutfitBodyTabRow || id == kSavesTabRow || id == kBossRunRow;
 }
 // A provider that was just attached may not have published its first snapshot yet: its open is kept for 1.5 s (present.h posts it).
 uint32_t g_hostPendingAct = 0;
@@ -296,16 +319,25 @@ bool OpenModTabPage(int tab) {
     for (auto& repeat : g_rep) repeat = 0;
     return true;
 }
+// A mod whose page has the tab's own name draws the whole tab: the menu goes straight to it, without its manifest rows in between. They
+// show while the page is not there (the mod is switched on, but not running).
+bool OwnPageIsTab(int tab) {
+    const N3PageProvider* p = ModTabProvider(tab);
+    return p && p->title && !strcmp(p->title, ModTabTitle(tab));
+}
 // Opens hosted tab id on the host that owns it now. true = the page is (being) opened.
 bool OpenHostedTab(int id, bool resume) {
+    g_fromModeHome = -1;
     const int slot = HostedSlot(id);
     if (slot < 0 || !ActivateHost(slot)) return false;
     const uint32_t act = resume ? N3PG_RESUME : N3PG_OPEN;
     if (!RefreshRematchHost(Now())) PendHostOpen(act);
     else if (!PostHostOpen(act)) return false;
     g_rematchPage = true; g_rematchOpened = false; g_hostTab = id; g_hostSwitchAt = Now();
+    if (TabOf(id) == kBossRushRow) g_bossRushPage = id;
     return true;
 }
+void OpenMode(int m);  // below
 // dir: -1 left, +1 right, 0 = A / Enter
 bool g_resumeHosted = false;  // #79226: set by SwitchTab while it opens a hosted tab
 void Change(int id, int dir) {
@@ -315,25 +347,34 @@ void Change(int id, int dir) {
         return;
     }
     if (id < 0) return;
+    if (!dir && colorrow::Press(id)) return;  // opens / closes the sliders of a colour
     if (look::Change(id, dir)) return;  // Menu look, Mods page groups
     if (id == kResetPageRow) { if (!dir) ResetCurrentPage(); return; }
     if (IsHostedRow(id)) {
+        if (id == kBossRushRow && g_resumeHosted && HostedModLoaded(g_bossRushPage)) id = g_bossRushPage;
         if (dir == 0 && OpenHostedTab(id, g_resumeHosted)) {
             if (id == kRematchRow || id == kPracticeRow) g_modeSelection.Choose(id == kRematchRow ? 1 : 2, TrainingMode());
             for (auto& repeat : g_rep) repeat = 0;
         }
         return;
     }
-    if (id == kModMenuRow) {  // jump back to the first tab
-        if (dir == 0) { EnterFirstTab(); for (auto& repeat : g_rep) repeat = 0; MLOG("Mod menu row: first tab"); }
+    if (id == kUpdatePageRow) { if (dir == 0) LaunchUpdatePage(); return; }
+    if (id == kModsTabRow) { if (dir >= 0) { modtabs::ReadOn(); modtabs::g_note[0] = 0; EnterPage(pModsList); } return; }
+    if (id >= kModsOnFirst && id < kModsOnFirst + kModsOnMax) { ModsRowToggle(id - kModsOnFirst, dir); return; }  // + live meter on/off
+    if (IsCardRow(id)) { ModsCardToggle(id - kModsCardFirst, dir); return; }
+    if (id >= kModTabFirst && id < kModTabFirst + kModTabMax) {
+        if (dir >= 0 && id - kModTabFirst < modtabs::TabCount()) { g_modTab = id - kModTabFirst; modtabs::ReadVals(g_modTab); if (!OwnPageIsTab(g_modTab) || !OpenModTabPage(g_modTab)) EnterPage(pModPage); }
         return;
     }
-    if (id == kCloseTopRow) { if (dir == 0) Close("Close row"); return; }
-    if (id == kUpdatePageRow) { if (dir == 0) LaunchUpdatePage(); return; }
-    if (id == kModsTabRow) { if (dir >= 0) { modtabs::ReadOn(); modtabs::g_note[0] = 0; EnterPage(pModsList); } return; }  // TASK #197309
-    if (id >= kModsOnFirst && id < kModsOnFirst + kModsOnMax) { ModsRowToggle(id - kModsOnFirst, dir); return; }  // + live meter on/off (human 2026-12-19)
-    if (id >= kModTabFirst && id < kModTabFirst + kModTabMax) {
-        if (dir >= 0 && id - kModTabFirst < modtabs::TabCount()) { g_modTab = id - kModTabFirst; modtabs::ReadVals(g_modTab); EnterPage(pModPage); }
+    if (const n3m::Row* tr = id >= kModItemFirst && id < kModItemFirst + kModItemMax ? modtabs::TextyRow(g_modTab, id - kModItemFirst) : nullptr) {
+        const int row = id - kModItemFirst;
+        if (dir != 0 || modtabs::RowOff(g_modTab, row)) return;
+        if (tr->type == n3m::kText) { rbox::OpenText(g_modTab, row, g_okFromPad); g_rbOn = 1; return; }
+        std::string s = modtabs::TextOf(row);
+        s = s.substr(0, s.find(' '));
+        if (s.empty()) snprintf(modtabs::g_note, sizeof modtabs::g_note, "Nothing to copy yet.");
+        else if (textclip::Put(s.c_str())) snprintf(modtabs::g_note, sizeof modtabs::g_note, "Copied: %s", s.c_str());
+        else snprintf(modtabs::g_note, sizeof modtabs::g_note, "The clipboard is in use by another program: try again.");
         return;
     }
     if (id >= kModItemFirst && id < kModItemFirst + kModItemMax) { modtabs::ChangeRow(g_modTab, id - kModItemFirst, dir); return; }
@@ -342,6 +383,9 @@ void Change(int id, int dir) {
         return;
     }
     if (id == kMenuLayoutTabRow) { if (dir >= 0) EnterPage(pMenuLayout); return; }
+    if (const int g = modehome::HomeOf(id); g >= 0) { if (dir >= 0) { g_modeGroup = g; modtabs::ReadOn(); modtabs::g_note[0] = 0; EnterPage(pModeHome); } return; }
+    if (const int m = modehome::IndexIn(id, kModeFirst); m >= 0) { if (dir == 0) OpenMode(m); return; }
+    if (const int m = modehome::IndexIn(id, kModeSwitchFirst); m >= 0) { if (const int i = modehome::ModRow(m); i >= 0) ModsRowToggle(i, dir); return; }
     if (id == kMenuDockRow) {
         g_cfg.panelDock = dir == 0 ? (g_cfg.panelDock + 1) % 3 : (g_cfg.panelDock + (dir > 0 ? 1 : 2)) % 3;
         g_cfg.panelPosX = 0;  // snapping to a new side resets manual horizontal nudge
@@ -455,12 +499,13 @@ void Change(int id, int dir) {
         return;
     }
     if (ReadOnly(id)) return;
-    if (id == kSave) {
-        if (dir == 0) StartSave();
+    if (id == kExpOff) {
+        if (dir == 0) optpage::ExperimentsOff();
+        AfterSection();
         return;
     }
-    if (id == kClose) {
-        if (dir == 0) Close("Close menu item");
+    if (id == kSave) {
+        if (dir == 0) StartSave();
         return;
     }
     if (id == kPage) {
@@ -488,7 +533,6 @@ void Change(int id, int dir) {
             else v = std::clamp(v + (dir < 0 ? -20 : 20), id == kOffX ? -1900 : -1060, id == kOffX ? 1900 : 1060);
             break;
         }
-        case kPerfNote: return;
         case kScale: {
             float v = o.scale + (dir < 0 ? -0.5f : 0.5f);
             if (dir == 0 && v > 6.0f) v = 0.5f;
@@ -528,7 +572,7 @@ void MovePage(int dir) {
 //   custom mod packs or standalone installed mods, Mods, Saves, Menu, Report, Notes).
 // - Row 2 (LT / RT or [ / ]): Sub-tabs inside any pack that has 2+ mods/sections (hidden on 1-sub packs).
 bool IsTabRow(int id) { return IsHostedRow(id) || id == kPatchNotesRow || (id >= kPageRow && id < kBackRow) ||
-                               id == kModsTabRow || id == kMenuLayoutTabRow || id == kReportTabRow || id == kHotkeysTabRow || id == kQolTabRow || id == kPtclTabRow ||
+                               id == kModsTabRow || id == kMenuLayoutTabRow || id == kReportTabRow || id == kHotkeysTabRow || modehome::HomeOf(id) >= 0 || id == kQolTabRow || id == kPtclTabRow ||
                                (id >= kModTabFirst && id < kModTabFirst + kModTabMax); }
 int TabRows(int* out) {
     const int page = g_pages.page;
@@ -542,9 +586,10 @@ int TabRows(int* out) {
     return k;
 }
 const char* TabName(int id) {
-    if (id == kModsTabRow) return "Mods";  // TASK #197309
+    if (id == kModsTabRow) return "Mods";
     if (id == kMenuLayoutTabRow) return "Mod Menu";
     if (id == kReportTabRow) return "Report & Support";
+    if (const int g = modehome::HomeOf(id); g >= 0) return ModeGroupLabel(g);
     if (id == kHotkeysTabRow) return "Active Hotkeys";
     if (id == kOutfitsTabRow) return "Outfits";
     if (id == kOutfitBodyTabRow) return "Outfit Body";
@@ -558,14 +603,16 @@ const char* TabName(int id) {
     if (id == kColorFiltersTabRow) return "Color Filter";
     if (id == kCamKiTabRow) return "Camera Customization";  // 2.0.28 audit #6: the title EngineFix's own Camera page had
     if (id >= kModTabFirst && id < kModTabFirst + kModTabMax) return ModTabTitle(id - kModTabFirst);
-    return id == kPatchNotesRow ? "Patch notes" : id == kRematchRow ? "Boss Matches" : id == kPracticeRow ? "Training" : id == kPlayerRow ? "Player" : PageName(id - kPageRow);
+    return id == kPatchNotesRow ? "Patch notes" : id == kRematchRow ? "One boss" : id == kBossRunRow ? "A run" : id == kPracticeRow ? "Boss Practice" : id == kPlayerRow ? "Player" : PageName(id - kPageRow);
 }
 // Short label for sub-tabs and standalone 1-sub pack tabs
 const char* TabShort(int id) {
-    if (!id) return "Presets";
-    if (id == kRematchRow) return "Boss Matches";
+    if (!id) return "Optimize";
+    if (id == kRematchRow) return "One boss";
+    if (id == kBossRunRow) return "A run";
+    if (modehome::HomeOf(id) >= 0) return "Choose a mode";
     if (id == kPlayerRow) return "Player";
-    if (id == kPracticeRow) return "Training";
+    if (id == kPracticeRow) return "Boss Practice";
     if (id == kSoulCoresRow) return "Soul Cores";
     if (id == kSavesTabRow) return "Saves";
     if (id == kCarnageRow) return "Carnage Select";
@@ -584,11 +631,8 @@ const char* TabShort(int id) {
     if (id == kOutfitBodyTabRow) return "Body";
     if (id >= kModTabFirst && id < kModTabFirst + kModTabMax) return ModTabTitle(id - kModTabFirst);
     const int pg = id - kPageRow;
-    if (pg == pSettings) return "Presets";
-    if (pg == pSCpu) return "CPU";
-    if (pg == pSGpu) return "GPU";
-    if (pg == pSGame) return "Game";
-    if (pg == pFrameGen) return "Frame Gen";
+    if (pg == pSettings) return "Main";
+    if (pg == pAdvanced) return "Advanced";
     if (pg == pOvLook) return "Color Filter";
     if (pg == pOvHud) return "Game HUD";
     if (pg == pOvController) return "Controller";
@@ -630,14 +674,19 @@ static bool RankModOn(int rank) {
         if (modtabs::TabGroupRank(i) == rank && ModTabOn(i)) return true;
     return false;
 }
-static bool SkipLoadPromptOn() {  // the Skip Load Prompt mod's row, as the last page build read it
-    const N3SectionRowV3* r = secs::DataOf(secs::MapId(kAutoCont, false));
-    return r && !strcmp(r->raw, "1");
+static bool FasterLoadingOn() {  // one of the rows under that heading, as the last page build read them
+    const auto on = [](int id) {
+        const N3SectionRowV3* r = secs::DataOf(secs::MapId(id, false));
+        return r && !strcmp(r->raw, "1");
+    };
+    for (const optpage::Place& p : optpage::kQol)
+        if (strcmp(p.section ? p.section : "", "Menu") && on(optpage::IdOf(p))) return true;
+    return false;
 }
 static bool QolPackOn() {
     const int d = CurrentDest();
     return HostedModLoaded(kCamKiTabRow) || HostedModLoaded(kColorFiltersTabRow) || RankModOn(1) || CfgOn("GameMenuRepeat") ||
-           CfgOn("HideOverlaysInGameMenus") || CfgOn("HideGameHud") || SkipLoadPromptOn() ||
+           CfgOn("HideOverlaysInGameMenus") || CfgOn("HideGameHud") || FasterLoadingOn() ||
            (secs::AtPlace(kEp7) && atoi(secs::AtPlace(kEp7)->raw) > 0) || d == kQolTabRow || d == kPtclTabRow || d == kPageRow + pOvHud;
 }
 static bool HudPackOn() {
@@ -661,7 +710,7 @@ static int BuildDefaultPackTabs(PackTab* out, int cap) {
     };
     auto addRankModTabs = [&](PackTab* p, int rank) {
         for (int i = 0; i < modtabs::TabCount() && i < kModTabMax; ++i)
-            if (modtabs::TabGroupRank(i) == rank && ModTabOn(i)) addSub(p, kModTabFirst + i);
+            if (modtabs::TabGroupRank(i) == rank && modehome::GroupOfTab(i) < 0 && ModTabOn(i)) addSub(p, kModTabFirst + i);
     };
 
     const bool qolOn = QolPackOn(), hudOn = HudPackOn();
@@ -670,10 +719,7 @@ static int BuildDefaultPackTabs(PackTab* out, int cap) {
     if (PackTab* p = pushPack("Menu")) addSub(p, kMenuLayoutTabRow);
     if (PackTab* p = pushPack("Optimize")) {
         addSub(p, kPageRow + pSettings);
-        addSub(p, kPageRow + pSCpu);
-        addSub(p, kPageRow + pSGpu);
-        addSub(p, kPageRow + pSGame);
-        addSub(p, kPageRow + pFrameGen);
+        addSub(p, kPageRow + pAdvanced);
         if (!hudOn) addSub(p, kPageRow + pOvFps);  // the FPS counter is Engine Fix's, not a pack feature: never lost with the pack
         addRankModTabs(p, 0);
     }
@@ -708,19 +754,20 @@ static int BuildDefaultPackTabs(PackTab* out, int cap) {
     {
         PackTab tmp{};
         tmp.label = "Combat & Gameplay";
-        for (int id : {kRematchRow, kPracticeRow, kPlayerRow, kSoulCoresRow, kCarnageRow})  // page_route_calc.h: each mod's own provider (Boss Matches: or BR's bridge)
+        for (int id : {kSoulCoresRow, kCarnageRow})  // page_route_calc.h: each mod's own provider
             if (HostedModLoaded(id)) addSub(&tmp, id);
         addRankModTabs(&tmp, 3);
         if (tmp.subCount > 0 && n < cap) out[n++] = tmp;
     }
-    // Boss Rush: fight a run of bosses back to back (Nioh3BossRematch hosts the page, like Boss Matches)
-    if (HostedModLoaded(kBossRushRow)) {
-        if (PackTab* p = pushPack("Boss Rush")) addSub(p, kBossRushRow);
-    }
+    // Bosses, Training: the front page, then each mode's own page (mods of their own; one that is off has no page here). It stays while
+    // the player is on the front page, so switching the last mode off there does not pull the page away.
+    for (int g = 0; g < kModeGroupN; ++g)
+        if (modehome::AnyOpen(g) || CurrentDest() == kModeHomeFirst + g)
+            if (PackTab* p = pushPack(ModeGroupLabel(g))) modehome::AddTabs(g, [&](int id) { addSub(p, id); });
 
     // 3. Custom Mod Packs & Standalone Installed Mods (rank >= 4)
     for (int i = 0; i < modtabs::TabCount() && i < kModTabMax; ++i) {
-        if (modtabs::TabGroupRank(i) < 4 || !ModTabOn(i)) continue;
+        if (modtabs::TabGroupRank(i) < 4 || modehome::GroupOfTab(i) >= 0 || !ModTabOn(i)) continue;
         const char* grp = modtabs::TabGroupName(i);
         const bool isCustomPack = grp && grp[0] && _stricmp(grp, "Installed Mods") != 0;
         if (isCustomPack) {
@@ -765,7 +812,7 @@ int TopTabCount() {
 
 // The active sub-tab / destination row ID for the currently displayed page.
 int CurrentDest() {
-    if (g_rematchPage) return g_hostTab;
+    if (g_rematchPage) return TabOf(g_hostTab);
     if (!g_pages.depth) return 0;
     const int pg = g_pages.page;
     if (pg == pModPage) return kModTabFirst + g_modTab;
@@ -774,6 +821,7 @@ int CurrentDest() {
     if (pg == pModsList) return kModsTabRow;
     if (pg == pMenuLayout) return kMenuLayoutTabRow;
     if (pg == pReportTab) return kReportTabRow;
+    if (pg == pModeHome) return kModeHomeFirst + g_modeGroup;
     if (pg == pHotkeys) return kHotkeysTabRow;
     if (pg == pPatchNotes || pg == pPatchRelease) return kPatchNotesRow;
     if (pg == pDisplay) return HostedModLoaded(kColorFiltersTabRow) ? kColorFiltersTabRow : HostedModLoaded(kCamKiTabRow) ? kCamKiTabRow : kPageRow + pg;
@@ -939,7 +987,8 @@ void DrawSubTabBar(float x, float y, int cols, float cw, float lineH, float sc, 
 
 // Opens any flat, private, manifest/community, or hosted destination directly without reload flash.
 bool OpenTabDest(int next, const char* how) {
-    if (next == CurrentDest()) return true;
+    if (next == (g_rematchPage ? g_hostTab : CurrentDest())) return true;
+    g_fromModeHome = -1;
     const bool hosted = IsHostedRow(next);
     if (hosted && g_rematchPage && HostedSlot(next) >= 0 && HostedSlot(next) == g_activeHost && g_hostWanted < 0 && HostedModLoaded(next)) {  // that host is already drawing: in place
         const bool ok = PostRematchAction(N3PG_RESUME) || PostRematchAction(N3PG_OPEN);
@@ -955,13 +1004,42 @@ bool OpenTabDest(int next, const char* how) {
     for (auto& repeat : g_rep) repeat = 0;
     g_sel = next;
     // returning to a hosted tab restores its page, row and filter; Saves starts on its first row, only a reopened menu keeps the row
-    g_resumeHosted = next != kSavesTabRow || !strcmp(how, "reopen");
+    g_resumeHosted = (next != kSavesTabRow || !strcmp(how, "reopen")) && !(BossRushPart(next) && !strcmp(how, "page provider jump"));  // One boss / A run chosen on the first page: from its start
     Change(next, 0);
     g_resumeHosted = false;
-    if (CurrentDest() != next) return false;
-    MLOG("%s: %s", how, TabName(next));
+    if (CurrentDest() != TabOf(next)) return false;
+    MLOG("%s: %s", how, TabName(g_rematchPage ? g_hostTab : next));
     return true;
 }
+
+// A on a mode of a front page: its own page. B there comes back with the cursor on that mode.
+void OpenMode(int m) {
+    const modehome::State s = modehome::Of(m);
+    if (s != modehome::kOpen) {
+        snprintf(modtabs::g_note, sizeof modtabs::g_note, "%s", modehome::NotOpenText(m, "It is off: turn it on with its switch below.").c_str());
+        return;
+    }
+    const int dest = modehome::Dest(m);
+    if (dest == kBossRushRow) g_bossRushPage = dest;  // chosen here: from its first page, not where it was left
+    if (!OpenTabDest(dest, "mode")) return;
+    RememberPackSub(ModeGroupLabel(modehome::kModes[m].group), dest);
+    g_fromModeHome = m;
+}
+bool BackToModes(int m) {
+    const int g = modehome::kModes[m].group;
+    if (!OpenTabDest(kModeHomeFirst + g, "back to the modes")) return false;
+    RememberPackSub(ModeGroupLabel(g), kModeHomeFirst + g);
+    g_sel = kModeFirst + m;
+    return true;
+}
+// B at the first page of One boss / A run: Boss Rush's first page. home: the front page the tab was opened from, kept for the next B
+bool BackToBossRush(int home) {
+    g_bossRushPage = kBossRushRow;
+    if (!HostedModLoaded(kBossRushRow) || !OpenTabDest(kBossRushRow, "back to Boss Rush")) return false;
+    g_fromModeHome = home;
+    return true;
+}
+bool OnOpenedMode() { return g_fromModeHome >= 0 && !g_rematchPage && g_pages.page == pModPage && CurrentDest() == modehome::Dest(g_fromModeHome); }
 
 // LB / RB step across main Pack tabs, remembering each pack's active sub-tab during the session.
 void SwitchTab(int dir) {
@@ -997,14 +1075,25 @@ static void EnterFirstVisibleTab() {
     }
 }
 
-static bool RestoreSpot() {
-    if (!g_cfg.rememberPos || !g_spot.valid || !g_spot.dest) return false;
+static bool OnStrip(int dest) {
     PackTab packs[kMaxPacks];
     const int n = BuildPackTabs(packs, kMaxPacks);
-    bool shown = false;
-    for (int i = 0; i < n && !shown; ++i)
-        for (int j = 0; j < packs[i].subCount; ++j) shown |= packs[i].subs[j] == g_spot.dest;
-    if (!shown) return false;  // that tab is not on the strip now
+    for (int i = 0; i < n; ++i)
+        for (int j = 0; j < packs[i].subCount; ++j) if (packs[i].subs[j] == dest) return true;
+    return false;
+}
+
+// While a Practice session runs the menu opens on Boss Practice, where that boss is controlled (2026-12-23: seven tabs away while it attacked).
+// The session itself, not a boss that was only added (TrainingMode() says 2 for both).
+static bool OpenInPractice() {
+    int mode = -1, active = -1;
+    N3SessRead(CoreCtxGet(N3CTX_TR_BEAT), CoreCtxGet(N3CTX_SESSION_MODE), CoreCtxGet(N3CTX_TR_ACTIVE), GetTickCount64(), &mode, &active);
+    return mode == 2 && HostedModLoaded(kPracticeRow) && OnStrip(kPracticeRow) && OpenTabDest(kPracticeRow, "practice session") && g_rematchPage;
+}
+
+static bool RestoreSpot() {
+    if (!g_cfg.rememberPos || !g_spot.valid || !g_spot.dest) return false;
+    if (!OnStrip(g_spot.dest)) return false;  // that tab is not on the strip now
     g_pages.Reset();
     if (!OpenTabDest(g_spot.dest, "reopen")) return false;  // enters the tab the normal way (refreshes its data; hosted: resumes)
     if (g_spot.hosted) return g_rematchPage;

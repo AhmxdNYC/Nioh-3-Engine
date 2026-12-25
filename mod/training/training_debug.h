@@ -50,12 +50,13 @@ static int DbgShot(const char* tag, char* out, int cap) {
     return ok;
 }
 static volatile LONG* DbgStopCounter(void) { uint64_t g = 0; if (!GrRd64(Grva(0x4759910), &g) || !g) return 0; return (volatile LONG*)(g + (TrIsDlc2() ? 0x598u : 0x590u) + 4 * 3); }
+#include "../common/stop_request.h"
 #include "../common/game_time.h"  // DbgTimeScale (shared with the Combat tool)
 static __attribute__((noinline)) void DbgFreeze(int on) {
     volatile LONG* c = DbgStopCounter(); if (!c) { Log("DBG FREEZE: no frame manager"); return; }
     __try {
-        if (on) { InterlockedIncrement(c); InterlockedExchange(&g_dbg_frozen, 1); }
-        else { LONG v; do { v = *c; if (v <= 0) break; } while (InterlockedCompareExchange(c, v - 1, v) != v); InterlockedExchange(&g_dbg_frozen, 0); }
+        if (on) { N3StopAdd(c); InterlockedExchange(&g_dbg_frozen, 1); }
+        else { N3StopTake(c); InterlockedExchange(&g_dbg_frozen, 0); }
     } __except (EXCEPTION_EXECUTE_HANDLER) { Log("DBG FREEZE: stop counter write faulted"); }
 }
 static DWORD WINAPI DbgThread(LPVOID p) {
@@ -91,8 +92,8 @@ static int g_cfg_menupause = 1;
 static __attribute__((noinline)) void MenuFreeze(int on, const char* why) {
     volatile LONG* c = DbgStopCounter(); if (!c) return;
     __try {
-        if (on) { if (InterlockedCompareExchange(&g_menu_frozen, 1, 0) == 0) InterlockedIncrement(c); else return; }
-        else { if (InterlockedCompareExchange(&g_menu_frozen, 0, 1) != 1) return; LONG v; do { v = *c; if (v <= 0) break; } while (InterlockedCompareExchange(c, v - 1, v) != v); }
+        if (on) { if (InterlockedCompareExchange(&g_menu_frozen, 1, 0) == 0) N3StopAdd(c); else return; }
+        else { if (InterlockedCompareExchange(&g_menu_frozen, 0, 1) != 1) return; N3StopTake(c); }
     } __except (EXCEPTION_EXECUTE_HANDLER) { Log("MENU PAUSE: stop counter write faulted"); return; }
     Log("MENU PAUSE %s (%s; time scale now %.3f)", on ? "ON" : "OFF", why, DbgTimeScale());
 }

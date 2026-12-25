@@ -9,4 +9,5 @@ from own_manifest import Manifest  # noqa: E402
 m = Manifest(__file__)
 m.is_mod("ArtsProficiency")
 m.check(not m.tool and not m.internal, "a mod of its own with a card, no hidden tool")
+m.check(all(r.get("section") == "ArtsProficiency" for r in m.rows), "only the panel: the colours are Combat Colors'")
 m.done()

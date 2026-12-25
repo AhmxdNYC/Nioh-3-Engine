@@ -16,8 +16,6 @@
 #include "../shared/soul_core_api.h"  // the sc_* rules, compiled into this DLL (no ScLogic table any more)
 #include "../shared/hit_owner.h"  // TASK #142938
 #include "../n3engine/src/core_api.h"
-#include "../shared/assist_ctx.h"  // S25: the Practice soul core damage % as a Core ctx key
-#include "../shared/sc_actor_ctx.h"  // the soul-core yokai slots Training's soul core damage reads (forms_api.inc writes them)
 #include "../shared/abi/menustate_abi.h"  // PickMenuGate
 #include "../common/game_menu.h"         // PickMenuGate
 #include "../shared/abi/soulcores_abi.h"
@@ -42,10 +40,11 @@
 #include <new>
 #include "../controller_features.h"  // human 2026-12-13 [General] ControllerFeatures
 
+extern "C" { int ScDmgGet(int which); int ScDmgSet(int which, int pct); }  // soul_damage_game.h: 0 summons, 1 transformations
 namespace addon {
 const Nioh3CoreApi* ScCore();  // sc_base.cpp (sc_menu.h): the Core table (ctx writes / reads)
 namespace bosslog {
-void ScActorFormTick();  // forms_api.inc: a live soul-core yokai seen in a form becomes a form yokai (ctx slot republished)
+void ScActorFormTick();  // forms_api.inc: a live soul-core yokai seen in a form becomes a form yokai
 namespace {
 
 // ---- the few bosslog.cpp helpers the form code reads (Boss Rematch keeps its own copies for its logs) ----
@@ -232,7 +231,7 @@ void ScFormsStart() {
 
 }  // namespace addon
 
-// "soulcores" service (shared/abi/soulcores_abi.h): what the Style Meter, Training and Camera Customization read. soulcores.cpp publishes it.
+// "soulcores" service (shared/abi/soulcores_abi.h): what the Style Meter and Camera Customization read. soulcores.cpp publishes it.
 extern "C" const N3SoulCoresSvc* ScServiceTable(void) {
     using namespace addon;
     static const N3SoulCoresSvc t = {N3_SVC_HDR(N3SoulCoresSvc, N3_SOULCORES_SVC_VERSION), &bosslog::FormUseTick, &bosslog::SoulCameraSession,
@@ -257,20 +256,11 @@ extern "C" __declspec(dllexport) int Nioh3SoulCores_SoulCoreDetected(uint32_t* i
 extern "C" __declspec(dllexport) int Nioh3SoulCores_SoulCoreCallGet(uint32_t id) { return bosslog::FormCoreCallGet(id); }
 extern "C" __declspec(dllexport) int Nioh3SoulCores_SoulCoreCallSet(uint32_t id, int call) { return bosslog::FormCoreCallSet(id, call); }
 // TASK #136492 (human #136487): one move sensitivity for every Transform moveable core ([Spirit] FormSteerMove, menu row Move sensitivity).
-// TASK #136492: 1 = chr is a soul-core yokai seen in the last 60 s, 2 = seen in a form (Training reads the same from the sc.actor ctx slots).
+// TASK #136492: 1 = chr is a soul-core yokai seen in the last 60 s, 2 = seen in a form (soul_damage_game.h asks per hit).
 extern "C" __declspec(dllexport) int Nioh3SoulCores_SoulCoreActorIs(uint64_t chr) { return bosslog::ScActorIs(chr); }
-// TASK #136492: 'Soul core damage' % is a Practice stat ([Practice] SoulCoreDamagePct, set on Training's Practice page). S25: Soul Cores
-// only reads it from Core ctx (shared/assist_ctx.h N3_ASSIST_SOULCORE_DMG, published by Training with a fresh beat); -1 = no publisher.
-static int ScSoulDmgCtx() {
-    const Nioh3CoreApi* c = ScCore();
-    if (!NIOH3_CORE_HAS_V4(c)) return -1;
-    const int64_t beat = c->ctx_get(N3_ASSIST_BEAT, 0);
-    if (beat <= 0 || (int64_t)GetTickCount64() - beat >= N3_ASSIST_FRESH_MS) return -1;
-    return (int)c->ctx_get(N3_ASSIST_SOULCORE_DMG, -1);
-}
-extern "C" __declspec(dllexport) int Nioh3SoulCores_SoulCoreDamageGet(void) { return ScSoulDmgCtx(); }
-// Read only here (the value is Training's): -1, nothing changed. Set it on Training's Practice page.
-extern "C" __declspec(dllexport) int Nioh3SoulCores_SoulCoreDamageSet(int pct) { (void)pct; return -1; }
+// Soul core damage % of the summons (soul_damage_game.h, the first of the two rows on the tab)
+extern "C" __declspec(dllexport) int Nioh3SoulCores_SoulCoreDamageGet(void) { return ScDmgGet(0); }
+extern "C" __declspec(dllexport) int Nioh3SoulCores_SoulCoreDamageSet(int pct) { return ScDmgSet(0, pct); }
 extern "C" __declspec(dllexport) int Nioh3SoulCores_SoulCoreMoveSensGet(void) { return (int)bosslog::SoulTune(20, 0, nullptr); }
 extern "C" __declspec(dllexport) int Nioh3SoulCores_SoulCoreMoveSensSet(int x) {
     const int want = sc_move_sens_clamp(x);

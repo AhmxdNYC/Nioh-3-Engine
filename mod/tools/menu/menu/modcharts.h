@@ -10,6 +10,7 @@
 #include <vector>
 #include <windows.h>
 #include "../../../shared/n3png.h"
+#include "overlay_rule.h"
 
 namespace modcharts {
 
@@ -189,6 +190,7 @@ inline void TickPresent(const std::wstring& path, float menuX, float menuW, floa
     const int ly = (int)std::lround(dstY * (float)refH / screenH);
 
     const void* px = g_st.uploaded ? nullptr : g_st.bgra.data();
+    ovrule::LayerFrom(kLayerSlot, nullptr);  // the menu's own picture
     if (menu::g_overlay->layer_set(kLayerSlot, lx, ly, g_st.w, g_st.h, refW, refH, px, g_st.w * 4, alpha)) {
         g_st.uploaded = true;
         g_st.visible = true;

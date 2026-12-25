@@ -1,4 +1,4 @@
-r"""sitefeed.py - the site's fallback/stable2.json for a release, generated from the FINAL asset hashes, checked with the updater's own
+r"""sitefeed.py - the site's fallback/stable3.json for a release, generated from the FINAL asset hashes, checked with the updater's own
 manifest validation, staged next to the live site source, and deployed only on request.
 
     py -I tools\fastrel\sitefeed.py stage  --sitelive DIR --out ASSETS_DIR --version 2.0.28 --news "..." --stage-dir DIR
@@ -24,7 +24,9 @@ sys.path.insert(0, str(ROOT / "release"))
 import forge_app as app  # noqa: E402
 
 NEWS_MAX = 240
-LIVE_STABLE2 = "https://nioh3-mod-feedback.vercel.app/updates/stable2.json"
+FEED = "stable3.json"  # the list of this tree's updater. stable2.json is for the updaters up to 2.0.30 and stays at 2.0.30 (site/api/latest.py)
+LIVE = f"https://nioh3-mod-feedback.vercel.app/updates/{FEED}"
+ROUTE = {"source": f"/updates/{FEED}", "destination": "/api/latest?kind=stable3"}  # in the live vercel.json, once
 
 
 def updater_validate():
@@ -45,10 +47,11 @@ def load_layout():
     return m
 
 
-def build(raw: bytes, sums: dict, version: str, news: str, sl=None) -> bytes:
+def build(raw: bytes, sums: dict, version: str, news: str, sl=None, split_files: bool = False) -> bytes:
     """the new fallback bytes from the current ones: version, news, every url moved to the new tag, every sha from sums.
     The file list follows the layout (release/stage_layout2.py SOURCES): an entry install_mod lists as RETIRED or RELOCATED
     goes (the updater retires the installed copy), a layout file the feed lacks is added under its flat asset name.
+    split_files: the files are on the release files-vX.Y.Z (release/publish_github.py --split-files), not on vX.Y.Z.
     Keeps the file's indent, line endings and (when sorted) the name order."""
     if len(news) > NEWS_MAX or "\n" in news or "\r" in news:
         raise SystemExit(f"REFUSED: news must be one line of at most {NEWS_MAX} characters (got {len(news)}); "
@@ -61,11 +64,14 @@ def build(raw: bytes, sums: dict, version: str, news: str, sl=None) -> bytes:
         raise SystemExit("REFUSED: news repeats the previous release's news")  # 1.8.26-1.8.37 shipped 1.8.25's (#128383)
     if tuple(map(int, version.split("."))) < tuple(map(int, str(d.get("version", "0")).split("."))):
         raise SystemExit(f"REFUSED: the site already offers {d['version']}, higher than {version}")
+    first = app.replaced_by_setup(str(d.get("version", "0.0.0"))) and not app.replaced_by_setup(version)  # the first list of the new layout
     d["version"], d["news"] = version, news
     sl = sl or load_layout()
     gone = set(sl.layout.RETIRED) | set(sl.layout.RELOCATED)
     was_sorted = [f["name"] for f in d["files"]] == sorted(f["name"] for f in d["files"])
     base_url = d["files"][0]["url"].rsplit("/", 1)[0] if d["files"] else ""
+    if first:
+        gone |= {f["name"] for f in d["files"]} - set(sl.layout.FILES)
     d["files"] = [f for f in d["files"] if f["name"] not in gone or f["name"] in sl.SOURCES]
     have = {f["name"] for f in d["files"]}
     for rel in sorted(set(sl.SOURCES) - have):
@@ -80,13 +86,14 @@ def build(raw: bytes, sums: dict, version: str, news: str, sl=None) -> bytes:
             d["files"].append({"name": app.TARBALL, "sha256": "", "url": f"{base_url}/{app.TARBALL}"})
     if was_sorted:
         d["files"].sort(key=lambda f: f["name"])
+    tag = ("files-v" if split_files else "v") + version
     for f in d["files"]:
         base = f["url"].rsplit("/", 1)[1]
         if base not in sums:
             raise SystemExit(f"REFUSED: {f['name']} -> {base} is not in SHA256SUMS.txt")
-        f["url"] = re.sub(r"/v\d+\.\d+\.\d+/", f"/v{version}/", f["url"])
-        if f"/v{version}/" not in f["url"]:
-            raise SystemExit(f"REFUSED: {f['url']} does not point at v{version}")
+        f["url"] = re.sub(r"/(files-)?v\d+\.\d+\.\d+/", f"/{tag}/", f["url"])
+        if f"/{tag}/" not in f["url"]:
+            raise SystemExit(f"REFUSED: {f['url']} does not point at {tag}")
         f["sha256"] = sums[base]
     nl = b"\r\n" if b"\r\n" in raw else b"\n"
     ind = 2 if raw.startswith(b"{" + nl + b'  "') else 1
@@ -94,27 +101,41 @@ def build(raw: bytes, sums: dict, version: str, news: str, sl=None) -> bytes:
     return out.replace(b"\n", b"\r\n") if nl == b"\r\n" else out
 
 
-def stage(sitelive: Path, out: Path, version: str, news: str, stage_dir: Path) -> Path:
-    src = sitelive / "fallback" / "stable2.json"
+def stage(sitelive: Path, out: Path, version: str, news: str, stage_dir: Path, split_files: bool = False) -> Path:
+    src = sitelive / "fallback" / FEED
+    if not src.is_file():  # the first version after 2.0.30 starts from the old list: build() makes it follow the layout
+        src = src.with_name("stable2.json")
+        print(f"no {FEED} on the site yet: the first one is made from {src.name}")
     sums = {ln.split(None, 1)[1].strip(): ln.split()[0]
             for ln in (out / "SHA256SUMS.txt").read_text(encoding="utf-8").splitlines() if ln.strip()}
-    data = build(src.read_bytes(), sums, version, news)
+    data = build(src.read_bytes(), sums, version, news, split_files=split_files)
     m = json.loads(data)
     updater_validate()(m)  # exactly what every player's updater will run on it
-    dst = stage_dir / "fallback" / "stable2.json"
+    dst = stage_dir / "fallback" / FEED
     dst.parent.mkdir(parents=True, exist_ok=True)
     dst.write_bytes(data)
     print(f"staged {dst}: version {version}, {len(m['files'])} files, news {len(news)} chars, updater validate() OK")
     return dst
 
 
+def check_site(sitelive: Path) -> None:
+    """the site must serve the list under its address, and hold the old lists at 2.0.30"""
+    routes = json.loads((sitelive / "vercel.json").read_text(encoding="utf-8")).get("rewrites", [])
+    if ROUTE not in routes:
+        raise SystemExit(f"REFUSED: {sitelive / 'vercel.json'} has no route for {FEED}: add {json.dumps(ROUTE)} to its rewrites")
+    if '"stable3"' not in (sitelive / "api/latest.py").read_text(encoding="utf-8"):
+        raise SystemExit("REFUSED: the site's api/latest.py does not know stable3: copy site/api/latest.py there")
+
+
 def deploy(sitelive: Path, stage_dir: Path, backup: Path) -> None:
     """copy the staged fallback into the live site source (backup first) and deploy it to production"""
-    src = stage_dir / "fallback" / "stable2.json"
+    src, live = stage_dir / "fallback" / FEED, sitelive / "fallback" / FEED
     json.loads(src.read_bytes())
-    backup.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(sitelive / "fallback" / "stable2.json", backup / "stable2.json")
-    shutil.copy2(src, sitelive / "fallback" / "stable2.json")
+    check_site(sitelive)
+    if live.is_file():
+        backup.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(live, backup / FEED)
+    shutil.copy2(src, live)
     subprocess.run("npx vercel deploy --prod --yes", cwd=sitelive, shell=True, check=True)
 
 
@@ -127,9 +148,10 @@ def main(argv=None) -> int:
     a.add_argument("--version")
     a.add_argument("--news")
     a.add_argument("--backup", type=Path)
+    a.add_argument("--split-files", action="store_true", help="the files are on files-vX.Y.Z (publish_github.py --split-files)")
     o = a.parse_args(argv)
     if o.mode == "stage":
-        stage(o.sitelive, o.out, o.version, o.news, o.stage_dir)
+        stage(o.sitelive, o.out, o.version, o.news, o.stage_dir, o.split_files)
     else:
         deploy(o.sitelive, o.stage_dir, o.backup or o.stage_dir / "backup")
     return 0

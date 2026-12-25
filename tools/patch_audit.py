@@ -127,7 +127,7 @@ def main() -> int:
 
     ef = load_rva_map(ROOT / "mod" / "Nioh3EngineFix" / "rvas.json")
     tr = load_rva_map(ROOT / "mod" / "Nioh3Training" / "rvas.json")
-    br = load_rva_map(ROOT / "mod" / "Nioh3BossRematch" / "rvas.json")
+    br = load_rva_map(ROOT / "mod" / "bossrush" / "rvas.json")
 
     print("\n--- Struct Offset Anchors ---")
 

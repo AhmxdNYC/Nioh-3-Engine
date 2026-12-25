@@ -7,7 +7,7 @@ r"""gen_rvas.py - the pattern table behind Grva() (src/gamerva.h): rvas.json -> 
 
 DUMP = decrypted image of the running game (file offset == RVA; the on-disk exe keeps .text encrypted). The RVA list comes
 from tools/check_fixed_rvas.py (every base + fixed RVA in mod/Nioh3EngineFix/src, Grva-wrapped or not); profiling label
-tables (replayprof_names.h) are left out. Patterns follow mod/Nioh3BossRematch/tools/derive_sites.py (via tools/aob_audit.py):
+tables (replayprof_names.h) are left out. Patterns follow mod/bossrush/tools/derive_sites.py (via tools/aob_audit.py):
 unique in the executable sections, rip-relative displacements and branch targets wildcarded.
 """
 import json
@@ -41,6 +41,8 @@ def render(doc):
     kinds = {"code": "kCode", "global": "kGlobal", "iat": "kIat", "none": "kNone"}
     rows = []
     for e in doc["rvas"]:
+        if e.get("older"):  # the lookup of this mod has no second table: never drop such a pattern without a word
+            raise SystemExit("%s in %s/rvas.json has an \"older\" pattern, which this generator does not support (mod/Nioh3EngineFix/tools/gen_rvas.py does)" % (e["rva"], MOD.name))
         rows.append('    {0x%X, %s, %s, %d, 0x%X, %d, %d, %d, %s},  // %s' % (
             int(e["rva"], 16), kinds[e["kind"]], json.dumps(e.get("pattern", "")), e.get("offset", 0), int(e.get("anchor", "0x0"), 16),
             e.get("disp_off", 0), e.get("insn_len", 0), e.get("addend", 0), json.dumps(e.get("iat", "")),

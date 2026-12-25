@@ -68,13 +68,15 @@ static int Actors(uint64_t* o, int m) { int n = 0; for (int i = 0; i < g_nsp && 
 static int Despawn2(int i, int defer) { (void)defer; if (!g_sp_actor[i]) return 0; g_sp_actor[i] = 0; return 1; }
 static int DespawnAll(const char* why) { (void)why; int n = 0; g_sp.active = 0; for (int i = 0; i < g_nsp; ++i) if (g_sp_actor[i]) { g_sp_actor[i] = 0; ++n; } g_nsp = 0; return n; }
 static void SumNoDeathRelease(const char* w) { (void)w; }
+static void EndStuckArena(void) {}
 static void TrainStop(const char* why) { ++stops; snprintf(stopWhy, sizeof stopWhy, "%s", why); g_tr.active = 0; }  // production TrainStop ends with g_tr.active = 0
 static void TrainClear(const char* w) { (void)w; }
 static uint32_t TokChr(const char* t, uint32_t* b) { (void)t; (void)b; return 1; }
 static int TrNoDeath(void) { return 0; }
 static int TrDlcBlockChr(uint32_t chr) { (void)chr; return 0; }
+''' + (root.parent / 'common/dlc_text.h').read_text(encoding='utf-8') + r'''
 static int PlayerSetNoDeath(int on) { (void)on; return 1; }
-static void IhDefaultSession(void) {} static void BossMatchDefaults(void) {} static void FightBeginSession(void) {}
+static void IhDefaultSession(void) {} static void BossMatchDefaults(void) {} static void FightBeginSession(void) {} static void TripsFightFirst(void) {}
 static void RushSessionTake(void) {}  // training_rush_flow.h: no Boss Rush armed here (sessionNext 0) = no-op
 '''
 

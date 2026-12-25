@@ -18,7 +18,7 @@ static inline TpPose TpPlacePose(const float p[4], const float b[3], int bossDis
     TpPose o; memcpy(o.pp, p, sizeof o.pp); memcpy(o.b, b, sizeof o.b); o.kind = TP_POSE_ROW;
     const float dx = b[0] - p[0], dz = b[2] - p[2], d = sqrtf(dx * dx + dz * dz);
     if (anchor && bossDist > 0 && d > bossDist && startKind) {
-        // bridge 4852: a 'start' row's boss is far from the mission start point, usually on another level. Keep the boss on its own floor
+        // a 'start' row's boss is far from the mission start point, usually on another level. Keep the boss on its own floor
         // and put the player BossDistance away from it, towards the start point, facing it.
         const float k = bossDist / d;
         o.pp[0] = b[0] - dx * k; o.pp[1] = b[1] + 50.0f; o.pp[2] = b[2] - dz * k; o.pp[3] = atan2f(dx, dz) * TP_RAD2DEG;
@@ -160,6 +160,20 @@ static inline int TpTravelEntryKind(int hostEntry, int haveRow, int curWorld, in
     if (xworld && curWorld >= 0 && (curWorld != rowWorld || xwActive)) return TP_ENTRY_XWORLD;
     return curWorld == rowWorld ? TP_ENTRY_SAME_WORLD : TP_ENTRY_NO_XWORLD;
 }
+// Who offers "Fight again" at the Return object: the mod whose fight ended there (trips_abi.h version 11). What a press does: trips_again_calc.h.
+enum { TP_AGAIN_MS = 3000 };
+typedef struct { char owner[25]; uint32_t at; } TpAgain;
+static inline int TpAgainLive(const TpAgain* a, uint32_t now) { return a->owner[0] && now - a->at < TP_AGAIN_MS; }
+static inline int TpAgainMine(const TpAgain* a, const char* owner) { return owner && *owner && !strncmp(a->owner, owner, sizeof a->owner - 1); }
+static inline int TpAgainOffer(TpAgain* a, const char* owner, int on, uint32_t now) {
+    if (!owner || !*owner || (TpAgainLive(a, now) && !TpAgainMine(a, owner))) return 0;
+    if (!on || !TpAgainLive(a, now)) memset(a, 0, sizeof *a);
+    if (on) { strncpy(a->owner, owner, sizeof a->owner - 1); a->at = now; }
+    return 1;
+}
+// The run ended. Its travel still under way lands without the boss (without it, the landing would be a plain Fight now with the arena's own
+// boss); with no travel running there is nothing left to land.
+static inline int TpEndMidTravel(uint32_t travel, int running) { return travel && running; }
 // The service's arrivals counter: one per trip that went from busy (pending / placing / settling) to ARRIVED.
 static inline int TpArrivedEdge(int before, int after) { return TpBusy(before) && after == TPS_ARRIVED; }
 

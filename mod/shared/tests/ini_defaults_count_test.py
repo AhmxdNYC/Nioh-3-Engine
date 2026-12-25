@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 MOD = Path(__file__).resolve().parents[2]
-TABLES = ['common/ini_defaults_gen.h', 'boss_rematch/common/ini_defaults_gen.h']
+TABLES = ['common/ini_defaults_gen.h', 'bossrush/one/common/ini_defaults_gen.h']
 fail = 0
 for rel in TABLES:
     p = MOD / rel

@@ -4,6 +4,7 @@
 #endif
 #include <windows.h>
 #include "../shared/gamerva.h"
+#include "../shared/older_layout.h"
 #include <d3d12.h>
 #include <dxgi1_4.h>
 
@@ -12,6 +13,7 @@
 #include <cstdio>
 #include <string>
 
+#include "gpuclass.h"
 #include "rebar.h"
 #include "rebar_notice.h"
 #include "../common/menu_link.h"
@@ -36,7 +38,8 @@ volatile LONG g_verdict = -1;
 
 constexpr double kSysMB = 600.0;   // engine UPLOAD ring 700 MB + READBACK 100 MB; ReBAR systems show 160-212 MB non-local
 constexpr double kMB = 1024.0 * 1024.0;
-constexpr uintptr_t kRvaGfxDevice = 0x45BA588, kOffD3D12Device = 0x4268;   // v2.02 (memstats.cpp)
+constexpr uintptr_t kRvaGfxDevice = 0x45BA588, kOffD3D12Device = 0x4268;   // the same place on 2.02 and 3.00.x (memstats.cpp)
+const char* const kAnyBuildRebar[] = {"rebar.cpp", nullptr};
 
 bool ReadEngineDevice(void** out) {
     __try {
@@ -141,12 +144,11 @@ bool WaitForRender() {
     }
 }
 
-// UMA architecture and GPUUploadHeapSupported of `dev` (1 / 0, -1 n/a); releases `dev`
+// integrated GPU (gpuclass.h) and GPUUploadHeapSupported of `dev` (1 / 0, -1 n/a); releases `dev`
 void DeviceCaps(ID3D12Device* dev, int* uma, int* gpuUp) {
     *uma = *gpuUp = -1;
     if (!dev) return;
-    D3D12_FEATURE_DATA_ARCHITECTURE arch{};
-    if (SUCCEEDED(dev->CheckFeatureSupport(D3D12_FEATURE_ARCHITECTURE, &arch, sizeof arch))) *uma = arch.UMA ? 1 : 0;
+    *uma = gpuclass::Of(dev, g_log);
     struct Opt16 { BOOL dynDepthBias; BOOL gpuUploadHeap; } o16{};   // D3D12_OPTIONS16 (feature 45; 43 was OPTIONS14), raw for older SDKs
     if (SUCCEEDED(dev->CheckFeatureSupport((D3D12_FEATURE)45, &o16, sizeof o16))) *gpuUp = o16.gpuUploadHeap ? 1 : 0;
     dev->Release();
@@ -190,7 +192,7 @@ void NoticeSystemMemory() {
         return;
     }
     if (!g_notice) return;
-    RLOG("RB: Resizable BAR / Smart Access Memory is off: enabling it in the BIOS can give up to ~30%% more fps in this game "
+    RLOG("RB: Resizable BAR / Smart Access Memory is off: enabling it in the BIOS takes load off the graphics card in this game "
          "(see README)");
     if (GetFileAttributesW(g_marker.c_str()) != INVALID_FILE_ATTRIBUTES) {
         RLOG("RB: notice already shown once (Nioh3EngineFix.rebarnotice exists) - no toast");
@@ -202,7 +204,7 @@ void NoticeSystemMemory() {
     }
     static const char* const kLines[3] = {
         "Resizable BAR / Smart Access Memory is OFF",
-        "Enabling it in the BIOS can give up to ~30% more fps in this game (see README).",
+        "Enabling it in the BIOS takes load off the graphics card in this game (see README).",
         "Shown once. Set [General] ReBarNotice = 0 to hide it for good."};
     switch (ShowNotice(&menulink::NoticeBox, [](DWORD ms) { Sleep(ms); }, kLines, 3, 25.0f)) {
         case NoticeEnd::Seen: WriteNoticeMarker(); break;
@@ -253,8 +255,8 @@ void Start(const StartInfo& info) {
     g_log = info.log;
     g_base = info.base;
     g_lastPresent = info.lastPresent;
-    // #anybuild: the engine device is read on any DLC2 build where GfxDevice is found by pattern (else the DXGI adapter only)
-    g_known = gamerva::SitesOk(info.knownBuild, "rebar.cpp") && Grva(kRvaGfxDevice) != 0;
+    // #anybuild: the engine device is read on any build where GfxDevice is found by pattern (else the DXGI adapter only)
+    g_known = gamerva::LayoutOk(info.base, info.knownBuild, kAnyBuildRebar, nullptr, 0) && Grva(kRvaGfxDevice) != 0;
     if (info.wine) g_wine = info.wine;
     if (!info.iniPath) return;
     g_ini = info.iniPath;

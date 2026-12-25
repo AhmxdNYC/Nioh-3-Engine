@@ -6,9 +6,12 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
 
 #include "../Nioh3EngineFix/src/patcher.h"
 #include "diag_site.h"
+#include "presentorder.h"
 #include "../shared/ef/presentwaits.h"
 #include "../shared/pattern_skip.h"
 
@@ -22,6 +25,7 @@ extern uint64_t wl_prev, wl_prevSc, wl_closed, wl_dropped, wl_closeHandle;
 namespace presentwaits {
 
 Settings set;
+bool (*noGeneratedFrames)() = nullptr;
 volatile LONG g_w6Waits = 0, g_w6Sleeps = 0;
 volatile LONG64 g_w6Ticks = 0;
 volatile long g_gfWaits = 0, g_gfFallbacks = 0;
@@ -141,6 +145,52 @@ void TickGf(unsigned sec) {
     }
 }
 
+// ---- DPW (presentorder.h): two call sites in E6A50 (2.02: 7D9B6C), one group
+presentorder::Order g_dpw;
+bool s_dpwDone = false;
+
+void LoadDPW(const ef::LoadCtx& c) { set.dpw = std::clamp(c.num(L"Patches", L"DPW", set.dpw), 0, 2); }
+void InstallDPW(const ef::InstallCtx& c) {
+    s_dpwDone = c.on("DPW", [&]() {
+        Item* w = c.item("DPW1");
+        Item* u = c.item("DPW2");
+        if (!w || !w->addr || !u || !u->addr || u->addr - w->addr != 0x12) return false;  // both in the one function
+        g_dpw.wait = reinterpret_cast<void (*)(uint8_t*)>(ef::Callee(w->addr));
+        g_dpw.update = reinterpret_cast<void (*)(void*, uint8_t*)>(ef::Callee(u->addr));
+        if (!c.inModule((uintptr_t)g_dpw.wait) || !c.inModule((uintptr_t)g_dpw.update)) return false;
+        uint64_t option = 0;  // FRAME_GENERATION
+        if (!c.gameAddr(0x45BB008, option, "DPW", nullptr)) return false;
+        g_dpw.fgSetting = reinterpret_cast<const volatile int*>(option);
+        g_dpw.enable = set.dpw == 1;
+        return true;
+    });
+    if (s_dpwDone) c.log("DPW: the first token of a frame goes to the command thread before the wait for the last Present: %s (live: Tuning.DPW = 0 / 1)",
+                         g_dpw.enable ? "on" : "installed, off");
+}
+void TickDPW(unsigned sec) {
+    if (!s_dpwDone) return;
+    InterlockedExchange(&g_dpw.fg, noGeneratedFrames && noGeneratedFrames() ? 0 : 1);
+    if (sec % 30 || !g_dpw.enable) return;
+    LARGE_INTEGER f;
+    QueryPerformanceFrequency(&f);
+    static LONG pF = 0, pA = 0;
+    static LONG64 pT = 0;
+    const LONG n = g_dpw.frames, a = g_dpw.ahead;
+    const LONG64 t = g_dpw.ticks;
+    if (N3EngineFix_Log) N3EngineFix_Log("stats/s DPW: frames %ld, last Present still running %ld, command thread started %.0f us earlier%s", (n - pF) / 30, (a - pA) / 30,
+        a > pA ? (double)(t - pT) * 1e6 / (double)f.QuadPart / (a - pA) : 0.0, g_dpw.fg ? " (frame generation: stock order)" : "");
+    pF = n; pA = a; pT = t;
+}
+bool TuneDPW(const char* key, const char* val, char* reply, size_t n) {
+    if (_stricmp(key, "DPW") != 0) return false;
+    if (strcmp(val, "0") != 0 && strcmp(val, "1") != 0) { snprintf(reply, n, "DPW must be 0 or 1 (got %s)", val); return false; }
+    if (!s_dpwDone) { snprintf(reply, n, "DPW is not installed: set [Patches] DPW = 1 or 2 and start the game again"); return false; }
+    g_dpw.enable = atoi(val) != 0;
+    snprintf(reply, n, "DPW = %s", val);
+    N3EngineFix_Log("LIVE tuning: %s", reply);
+    return true;
+}
+
 struct W6Counts {
     LONG w6w, w6s;
     LONG64 w6t;
@@ -178,7 +228,12 @@ void StatsBegin() { g_prev = Take(); }
 
 const ef::Feature kW6 = {"W6", &LoadW6, &InstallW6, nullptr, &StatsW6, nullptr, &kW6Row, 1};
 const ef::Feature kGF = {"GF", &LoadGf, &InstallGf, &TickGf, nullptr, nullptr, &kGfRow, 1};
+const ef::Feature kDPW = {"DPW", &LoadDPW, &InstallDPW, &TickDPW, nullptr, &TuneDPW};
 const ef::Feature kWL = {"WL", &LoadWl, &InstallWl, &TickWl, nullptr, nullptr, &kWlRow, 1};
+
+// ---- DPW: main thread, in place of the two calls
+extern "C" void caveDpwWait(uint8_t* dev) { g_dpw.Wait(dev); }
+extern "C" void caveDpwUpdate(void* pool, uint8_t* dev) { g_dpw.Update(pool, dev); }
 
 // ---- W6: replaces the Sleep(0) of 7D9E90 `while ([ctx+7728h]) Sleep(0)` (the main thread waiting for the Present
 // thread to return from Present). Hybrid: pause-spin for W6_SpinUs, then WaitOnAddress on the flag byte with a

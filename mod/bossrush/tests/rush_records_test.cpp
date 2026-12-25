@@ -3,7 +3,8 @@
 #include <windows.h>
 #include <cstdio>
 #include <string>
-#include "bossrush/bossrush_calc.h"
+#include "bossrush/bossrush_ident.h"
+#include "common/boss_run/bossrush_calc.h"
 #include "shared/tsv_file.h"
 static int checks = 0, fails = 0;
 #define CHECK(c) do { ++checks; if (!(c)) { ++fails; std::printf("FAIL line %d: %s\n", __LINE__, #c); } } while (0)
@@ -58,16 +59,23 @@ int main() {
         CHECK(a == RecRushPart(kStory, ids));                               // same every time
         CHECK(RecRushPart(kRandom5, ids) == "random5-n3" && RecRushPart(kRandom5, ids2) == "random5-n3");  // a random draw: the preset's record
         CHECK(RecRushPart(kCustom, ids).rfind("custom-", 0) == 0);
-        CHECK(RecDiffPart(kDiffDemon, DiffMods(kDiffDemon)) == "demon-h3");  // test11 rules tag (base-game health, light damage)
+        CHECK(RecDiffPart(kDiffDemon, DiffMods(kDiffDemon)) == "demon-" + RecRules() && RecDiffPart(kDiffDefault, DiffMods(kDiffDefault)) == "default-h10");  // Default is what it was: its records go on
+        CHECK(RecRules(kDiffVeteran) == "h13" && RecRules(kDiffDemon) == "h13f2");   // the two ways of kFeelTier never share a record
+        // the older tiers' records: another key, never deleted, told apart in the list
+        for (const char* o : {"s-1|nightmare-h10|R1", "s-1|nightmare-h11|R1", "s-1|nightmare-h10-fast|R1", "s-1|veteran-h9|R1", "s-1|customh10-9E3779B9|R1", "s-1|demon|R1", "s-1|default-h8|R1"}) CHECK(RecOld(o) && RecKeyOk(o));
+        for (int df = 0; df < kDiffCount; ++df) for (int mo = 0; mo < kModeCount; ++mo) CHECK(!RecOld(RecKey("s-1", RecDiffPart(df, DiffMods(df), mo), "R1")) && !RecOld(RecKey("s-1", RecDiffPart(df, DiffMods(df), mo) + "-picks", "R1")));
+        { RecTable t; CHECK(RecApply(t, Res("s-1|nightmare-h10|R1", true, 5, 5, 200000, 200000)) & kRecTime); const std::string nk = RecKey("s-1", RecDiffPart(kDiffNightmare, DiffMods(kDiffNightmare)), "R1");
+          CHECK((RecApply(t, Res(nk.c_str(), true, 5, 5, 300000, 300000)) & kRecTime) && t.r.size() == 2); RecTable u; const RecLoad l = RecParse(RecSerialize(t), u); CHECK(l.records == 2 && !l.bad && u.Find("s-1|nightmare-h10|R1", false) >= 0 && u.r[(size_t)u.Find("s-1|nightmare-h10|R1", false)].bestMs == 200000); }
         Mods m = DiffMods(kDiffDemon);
         const std::string c1 = RecDiffPart(kDiffCustom, m);
-        m.v[kMHpPct] += 10;
-        CHECK(c1.rfind("customh3-", 0) == 0 && c1 != RecDiffPart(kDiffCustom, m));  // other slider values = another record
+        m.v[kMDmgPct] += 10;
+        CHECK(c1.rfind("customh13-", 0) == 0 && c1 != RecDiffPart(kDiffCustom, m));  // other slider values = another record
         const std::string k = RecKey(a, "demon", "R15FF");
         CHECK(k == a + "|demon|R15FF" && RecKeyOk(k.c_str()));
         CHECK(RecKey(a, "demon", "bad id") == a + "|demon|-" && RecKeyOk(RecKey(a, "demon", "").c_str()));
         CHECK(!RecKeyOk("") && !RecKeyOk("a|b") && !RecKeyOk("a|b|c d") && !RecKeyOk("a\t|b|c") && !RecKeyOk(std::string(130, 'a').c_str()));
         CHECK(RecName(kStory, 12, kDiffDemon, "Arena X") == "Main story, Demon, Arena X" && RecName(kCustom, 1, kDiffDefault, "") == "Custom (1 boss), Default");
+        CHECK(RecShown("Main story, Demon, Arena X, run picks") == "Main story, Demon, Arena X, Roguelike" && RecShown("Main story, Demon, Arena X") == "Main story, Demon, Arena X" && std::string(kRecPicksTag) == ", run picks");
     }
     // ---- compare / apply ----
     {

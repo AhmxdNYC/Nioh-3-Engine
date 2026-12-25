@@ -17,7 +17,7 @@ if not exist build\libdeflate mkdir build\libdeflate
 where py >nul 2>nul && py -I tools\gen_rvas.py --check || exit /b 1
 set "CF=/nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE"
 cl %CF% /Fobuild\ streaming.cpp st_gamerva.cpp bootio.cpp loadmem.cpp loadstats.cpp zinflate.cpp ^
-    readhook.cpp readprobe.cpp readfix.cpp prefetch.cpp || exit /b 1
+    readhook.cpp readprobe.cpp readfix.cpp prefetch.cpp openfiles.cpp proporder.cpp loadphases.cpp loadend.cpp || exit /b 1
 cl /nologo /c /O2 /MT /GS /Gy /Gw /std:c11 /W3 /DNDEBUG /Fobuild\libdeflate\ ^
     ..\common\third_party\libdeflate\lib\deflate_decompress.c ^
     ..\common\third_party\libdeflate\lib\zlib_decompress.c ^
@@ -26,7 +26,8 @@ cl /nologo /c /O2 /MT /GS /Gy /Gw /std:c11 /W3 /DNDEBUG /Fobuild\libdeflate\ ^
     ..\common\third_party\libdeflate\lib\x86\cpu_features.c || exit /b 1
 link /nologo /DLL /OUT:build\Nioh3Streaming.dll /PDB:build\Nioh3Streaming.pdb /DEBUG:FULL /OPT:REF /OPT:ICF ^
     build\streaming.obj build\st_gamerva.obj build\bootio.obj build\loadmem.obj build\loadstats.obj build\zinflate.obj ^
-    build\readhook.obj build\readprobe.obj build\readfix.obj build\prefetch.obj ^
+    build\readhook.obj build\readprobe.obj build\readfix.obj build\prefetch.obj build\openfiles.obj build\proporder.obj ^
+    build\loadphases.obj build\loadend.obj ^
     build\libdeflate\deflate_decompress.obj build\libdeflate\zlib_decompress.obj build\libdeflate\adler32.obj ^
     build\libdeflate\utils.obj build\libdeflate\cpu_features.obj ^
     kernel32.lib user32.lib advapi32.lib psapi.lib version.lib || exit /b 1
@@ -42,4 +43,16 @@ build\st_ini_test.exe || exit /b 1
 rem start order with and without EngineFix
 cl %TF% /Febuild\st_boot_calc_test.exe tests\st_boot_calc_test.cpp || exit /b 1
 build\st_boot_calc_test.exe || exit /b 1
+rem OpenFiles: the cap check's replacement run for real, the room test for a higher limit
+cl %TF% /Febuild\openfiles_test.exe tests\openfiles_test.cpp || exit /b 1
+build\openfiles_test.exe || exit /b 1
+rem PropOrder: nearest first in the loader's list, the code at the two places run for real
+cl %TF% /Febuild\proporder_test.exe tests\proporder_test.cpp || exit /b 1
+build\proporder_test.exe || exit /b 1
+rem ShortLoadEnd: the bytes and times it checks, the changed place run for real
+cl %TF% /Febuild\loadend_test.exe tests\loadend_test.cpp || exit /b 1
+build\loadend_test.exe || exit /b 1
+rem LoadPhases: phases of a start, a load with a tip page and a fast travel
+cl %TF% /Febuild\loadphases_test.exe tests\loadphases_test.cpp || exit /b 1
+build\loadphases_test.exe || exit /b 1
 exit /b 0

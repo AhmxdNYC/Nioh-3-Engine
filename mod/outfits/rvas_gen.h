@@ -15,7 +15,7 @@ struct Def {
     const char* iat;      // iat: "dll!func"
 };
 constexpr Def kDefs[] = {
-    {0x45C84F8, kGlobal, "48 8B 0D ?? ?? ?? ?? 45 33 E4 44 8B F8 48 85 C9", 0, 0x164268, 3, 7, 0, ""},  // of_addr.h, of_game.h, outfits.h
+    {0x45C84F8, kGlobal, "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 07 8A 80 DC 01 00 00 C3 C3", 0, 0x2086D4, 3, 7, 0, ""},  // of_addr.h, of_game.h, outfits.h
     {0x4709B50, kGlobal, "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 04 8B 40 30 C3 C3 CC CC CC", 0, 0x85800, 3, 7, 0, ""},  // of_addr.h, of_game.h, outfits.h
     {0x4745348, kGlobal, "48 8B 0D ?? ?? ?? ?? 48 85 C9 74 43 0F 28 00 48 8D 54 24 40 48 8B 84 24 88 00 00 00 48 81 C1 60 0C 00 00 48", 0, 0xAA8C3, 3, 7, 0, ""},  // of_addr.h, of_game.h, outfits.h
 };

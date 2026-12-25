@@ -6,7 +6,7 @@ r"""gen_rvas.py - Nioh3SoulCores' pattern table behind the C++ Grva() (shared/ga
     py -I tools/gen_rvas.py            # drop rows no source uses, rvas.json -> sc_rvas_gen.h
     py -I tools/gen_rvas.py --seed     # one-time: start rvas.json from Boss Rematch's entries for the RVAs these sources use
 
-Same rules and pattern derivation as mod/Nioh3BossRematch/tools/gen_rvas.py (render / derive are that file's); only the
+Same rules and pattern derivation as mod/bossrush/tools/gen_rvas.py (render / derive are that file's); only the
 paths differ. The RVA list is every fixed RVA tools/check_fixed_rvas.py finds under mod/soulcores (owner "soulcores"),
 plus every address these sources name that a table entry exists for (tools/rva_rows.py: Grva(kSite) kept in a variable, a loop).
 The C side of the DLL (soulcores.cpp, crouchcancel.c) uses Training's common/gamerva.h table, not this one.
@@ -22,13 +22,13 @@ sys.path.insert(0, str(ROOT / "tools"))
 import check_fixed_rvas  # noqa: E402
 import rva_rows  # noqa: E402
 
-_spec = importlib.util.spec_from_file_location("br_gen_rvas", ROOT / "mod" / "Nioh3BossRematch" / "tools" / "gen_rvas.py")
+_spec = importlib.util.spec_from_file_location("br_gen_rvas", ROOT / "mod" / "bossrush" / "tools" / "gen_rvas.py")
 br = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(br)
 
 JSON = MOD / "rvas.json"
 HDR = MOD / "sc_rvas_gen.h"
-BR_JSON = ROOT / "mod" / "Nioh3BossRematch" / "rvas.json"
+BR_JSON = ROOT / "mod" / "bossrush" / "rvas.json"
 
 
 def wanted(keys=()):

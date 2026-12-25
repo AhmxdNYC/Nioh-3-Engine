@@ -17,6 +17,7 @@
 
 #include "cbvupload.h"
 #include "cbvstage.h"
+#include "srt_driver_check.h"
 #include "../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 
 namespace cbvupload {
@@ -71,7 +72,11 @@ struct Rec {  // last upload of one slot
     uint8_t* bytes = nullptr;
     uint32_t cap = 0, size = 0;
     uint64_t epoch = 0, tag = 0, list = 0, stag = 0;
+    uint32_t miss = 0, rest = 0;  // CBN: uploads in a row that repeated nothing; uploads still to go without looking
 };
+// A slot whose bytes are new nearly every time (an object's own matrices) costs a compare and a copy per draw for nothing. After
+// kMisses uploads without a repeat it is uploaded as in the stock game for kRest uploads, then a few are looked at again.
+constexpr uint32_t kMisses = 32, kRest = 64, kLookAgain = 4;
 struct Tbl {  // last CBV table copy of one stage
     uint64_t epoch = 0, tag = 0, list = 0, stag = 0, handle = 0;
     uint32_t n = 0;
@@ -79,7 +84,7 @@ struct Tbl {  // last CBV table copy of one stage
 };
 struct Counts {
     uint64_t calls = 0, uploads = 0, bytes = 0, noopAny = 0, noopSame = 0, noopSameBytes = 0, skipped = 0, skippedBytes = 0, tblCand = 0, tblHit = 0,
-             cuts = 0, cutRedo = 0;
+             cuts = 0, cutRedo = 0, rested = 0;
 };
 struct Ctx {
     uint8_t* c = nullptr;
@@ -288,6 +293,7 @@ extern "C" void CbuTableCall(uint8_t* c, int* rootIdx, int stage, uint8_t* layou
     const uint32_t mask0 = *maskp, count = At<uint32_t>(layout, 0x40), n = At<uint32_t>(layout, 0x44);
     const uint32_t* ent = At<uint32_t*>(layout, 0x38);
     uint32_t mask = mask0, maskWould = mask0;  // maskWould: as if CBN were on (CBT candidates in the census)
+    uint32_t resting = 0;                      // slots uploaded without looking (Rec::rest); the census looks at every one
     for (uint32_t i = 0; i < count; ++i) {
         const uint32_t size = ent[2 * i], slot = ent[2 * i + 1];
         if (!(mask0 >> (slot & 31) & 1) || slot >= (uint32_t)kSlots) continue;
@@ -295,12 +301,25 @@ extern "C" void CbuTableCall(uint8_t* c, int* rootIdx, int stage, uint8_t* layou
         Rec& r = x->rec[idx];
         ++k.uploads;
         k.bytes += size;
+        if (st) r.rest = 0;
+        if (r.rest) {
+            --r.rest;
+            ++k.rested;
+            r.epoch = 0;  // what it remembers is no longer its last upload
+            resting |= 1u << slot;
+            continue;
+        }
+        if (++r.miss >= kMisses && !st) {
+            r.miss = kMisses - kLookAgain;
+            r.rest = kRest;
+        }
         const uint8_t* sh = At<uint8_t*>(c, kShadow + idx * 8);
         const bool eq = r.epoch == x->epoch && r.size == size && sh && memcmp(r.bytes, sh, size) == 0;
         if (!eq) continue;
         ++k.noopAny;
         if (r.tag != tag || r.list != list || r.stag != stag || At<uint32_t>(c, kSizes + idx * 4) != size) continue;
         ++k.noopSame;
+        r.miss = r.rest = 0;
         k.noopSameBytes += size;
         maskWould &= ~(1u << (slot & 31));
         if (cbn) {
@@ -349,9 +368,13 @@ extern "C" void CbuTableCall(uint8_t* c, int* rootIdx, int stage, uint8_t* layou
     }
     for (uint32_t i = 0; i < count; ++i) {
         const uint32_t size = ent[2 * i], slot = ent[2 * i + 1];
-        if (!(mask >> (slot & 31) & 1) || slot >= (uint32_t)kSlots) continue;
+        if (!(mask >> (slot & 31) & 1) || slot >= (uint32_t)kSlots || resting >> slot & 1) continue;
         const int idx = stage * kSlots + (int)slot;
         Rec& r = x->rec[idx];
+        if (r.rest) {  // it goes to rest with this upload
+            r.epoch = 0;
+            continue;
+        }
         const uint8_t* sh = At<uint8_t*>(c, kShadow + idx * 8);
         if (sh && Store(r, sh, size)) {
             r.epoch = x->epoch;
@@ -514,8 +537,27 @@ const uint8_t* SrtDescBytes(uint64_t stag, uint32_t inc) {
     return reinterpret_cast<const uint8_t*>(p);
 }
 
+// Once, on the thread that sends the draws, with the game's device: may the bytes of descriptors be compared at all?
+volatile LONG g_srtDriver = 0;  // 0 not asked, 1 yes, 2 no
+bool SrtDriverOk(uint64_t list) {
+    if (!g_srtDriver) {
+        const char* why = "no device";
+        ID3D12Device* dev = nullptr;
+        if (list && SUCCEEDED(reinterpret_cast<ID3D12GraphicsCommandList*>(list)->GetDevice(IID_PPV_ARGS(&dev))) && dev) {
+            why = srtcheck::Ask(dev, &SrtDescBytes);
+            dev->Release();
+        }
+        g_srtDriver = why ? 2 : 1;
+        if (g_log) g_log("SRT: %s%s", why ? "off, this graphics driver's texture tables cannot be compared: " : "this graphics driver's texture tables can be compared", why ? why : "");
+    }
+    return g_srtDriver == 1;
+}
+
 void SrtNewList(SrtCtx* x, uint64_t tag, uint64_t list, uint64_t stag, uint32_t inc) {
-    if (stag != x->stag || !x->tag) x->bytes = SrtDescBytes(stag, inc);
+    if (stag != x->stag || !x->tag) {
+        x->bytes = SrtDescBytes(stag, inc);
+        if (x->bytes && (inc > 256 || !srtcheck::FastToRead(x->bytes + (size_t)0x70 * inc))) x->bytes = nullptr;
+    }
     x->tag = tag, x->list = list, x->stag = stag;
     x->arenaUsed = 0;
     x->used = 0;
@@ -554,7 +596,7 @@ extern "C" void SrtCall(uint8_t* c, uint8_t** layouts, uint64_t* fenceCache) {
         g_origSrv(c, layouts, fenceCache);
         return;
     }
-    SrtCtx* x = SrtFind(c);
+    SrtCtx* x = g_srtDriver != 2 && SrtDriverOk(At<uint64_t>(c, kList)) ? SrtFind(c) : nullptr;
     if (!x) {
         g_origSrv(c, layouts, fenceCache);
         return;
@@ -744,7 +786,7 @@ Counts Sum() {
         if (!x) break;
         s.calls += x->n.calls, s.uploads += x->n.uploads, s.bytes += x->n.bytes, s.noopAny += x->n.noopAny;
         s.noopSame += x->n.noopSame, s.noopSameBytes += x->n.noopSameBytes, s.skipped += x->n.skipped, s.skippedBytes += x->n.skippedBytes;
-        s.tblCand += x->n.tblCand, s.tblHit += x->n.tblHit, s.cuts += x->n.cuts, s.cutRedo += x->n.cutRedo;
+        s.tblCand += x->n.tblCand, s.tblHit += x->n.tblHit, s.cuts += x->n.cuts, s.cutRedo += x->n.cutRedo, s.rested += x->n.rested;
     }
     return s;
 }
@@ -845,7 +887,7 @@ void TestSetup(UploadFn orig, int cbs, int cbn, int cbt, int stats) {
 TestCounts TestGet() {
     const Counts c = Sum();
     return TestCounts{c.calls, c.uploads, c.bytes, c.noopAny, c.noopSame, c.skipped, c.skippedBytes, c.tblCand, c.tblHit,
-                      (uint64_t)g_copies, (uint64_t)g_copyBytes};
+                      (uint64_t)g_copies, (uint64_t)g_copyBytes, c.rested};
 }
 #endif
 
@@ -891,6 +933,7 @@ void TestSetupSrt(void (*orig)(uint8_t* c, uint8_t** layouts, uint64_t* fenceCac
     g_srt = (uint32_t)on, g_srtStats = (uint32_t)stats;
     g_instSrt = true;
     g_srtWine = false;
+    g_srtDriver = 1;  // the harness has no driver
 }
 void TestSetSrtWine(int on) { g_srtWine = on != 0; }
 void TestResetSrt() {

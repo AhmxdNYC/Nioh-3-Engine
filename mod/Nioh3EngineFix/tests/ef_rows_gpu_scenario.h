@@ -21,7 +21,7 @@ static const char* const kGpuIds[] = {"XPRE", "VRS", "XCLD", "XFOG", "XGI", "XSH
                                       "ParticleVisibility", "ParticleSize", "XSHARP", "Barriers", "R2a", "R2b", "R1gpu"};
 static const char kGpuIni[] =  // the file both runs start with
     "[ExtraPerf]\r\nPreset=0\r\nXCLD=0\r\nXFOG=0\r\nXGI=0\r\nXSHD=0\r\nXSHF=0\r\nXLOD=0\r\nXTER=0\r\nXPRT=0\r\nXAO=0\r\nXFOGS=0\r\nXSSR=0\r\n"
-    "XSHARP=0\r\nXHALF=1\r\nXRES=0\r\nRenderDistance=1.00\r\nParticleAmount=100\r\nParticleVisibility=100\r\nParticleSize=100\r\nSkipRenewFilter=0\r\n"
+    "XSHARP=0\r\nXHALF=1\r\nXRES=0\r\nRenderDistance=1.00\r\nParticleAmount=100\r\nParticleVisibility=100\r\nParticleSize=100\r\n"
     "[Perf]\r\nVrsCeiling=0\r\nVrsLayouts=7\r\nVrsRate=0\r\nVrsSkipSkinned=1\r\nVrsKeepCharacters=1\r\nVrsWideExclude=0\r\n"
     "[GpuOpt]\r\nBarriers=0\r\nR2a=0\r\nR2b=0\r\nR1=0\r\n";
 inline std::string With(std::string text, const std::string& key, const std::string& v) {  // the same file with one other value
@@ -96,7 +96,7 @@ std::string GpuPage(D& d) {
     say("== Mod Forge");
     std::string f = kGpuIni;
     for (const auto& e : {std::pair<const char*, const char*>{"Preset", "7"}, {"Preset", "0"}, {"XGI", "4"}, {"XPRT", "9"}, {"RenderDistance", "0.72"}, {"RenderDistance", "x"},
-                          {"ParticleAmount", "50"}, {"ParticleVisibility", "20"}, {"ParticleSize", "61"}, {"SkipRenewFilter", "1"}, {"XSHARP", "3"}, {"Barriers", "1"}, {"Barriers", "2"},
+                          {"ParticleAmount", "50"}, {"ParticleVisibility", "20"}, {"ParticleSize", "61"}, {"XSHARP", "3"}, {"Barriers", "1"}, {"Barriers", "2"},
                           {"R2b", "1"}, {"VrsCeiling", "3"}, {"VrsLayouts", "5"}, {"VrsRate", "2"}, {"VrsKeepCharacters", "0"}, {"VrsWideExclude", "70"}, {"VrsCeiling", "9"}}) {
         f = With(f, e.first, e.second);
         d.File(f);

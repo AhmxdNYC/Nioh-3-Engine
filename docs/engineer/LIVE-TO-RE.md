@@ -59,7 +59,7 @@ No hard-coded `base + 0xRVA` in a mod. Pick the table that matches what you need
 | You need to | Table | Generator |
 |---|---|---|
 | Read or call the address | that mod's `rvas.json` | `mod/<mod>/tools/gen_rvas.py` |
-| Hook or retarget a Boss Rematch site | `mod/Nioh3BossRematch/sites.json` | `mod/Nioh3BossRematch/tools/derive_sites.py` |
+| Hook or retarget a Boss Rematch site | `mod/bossrush/sites.json` | `mod/bossrush/tools/derive_sites.py` |
 | Patch EngineFix code bytes | `mod/Nioh3EngineFix/patches.json` | `mod/Nioh3EngineFix/tools/gen_header.py` |
 
 Take the pattern from your dump. It must match **once** in the executable sections. Wildcard rip-relative displacements and branch targets. On the known build the resolved RVA must equal the one you measured, and the bytes must equal the recorded originals. On any other build, zero matches or several matches skip the feature. The code then does nothing instead of writing to a wrong address.

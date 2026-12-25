@@ -14,7 +14,7 @@
       <CheckBox Name="Option" Content="{Binding OptionText}" IsChecked="{Binding OptionOn, Mode=OneTime}" IsVisible="{Binding OptionText, Converter={x:Static ObjectConverters.IsNotNull}}" Foreground="{StaticResource textMuted}" FontSize="{StaticResource fontNote}" Margin="40,0,0,18"/>
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
         <Button Name="No" Content="{Binding No}" Padding="16,7" Click="Cancel"/>
-        <Button Name="Yes" Content="{Binding Yes}" Padding="16,7" FontSize="{StaticResource fontButton}" Click="YesClicked"/>
+        <Button Name="Yes" Content="{Binding Yes}" IsVisible="{Binding Yes, Converter={x:Static ObjectConverters.IsNotNull}}" Padding="16,7" FontSize="{StaticResource fontButton}" Click="YesClicked"/>
       </StackPanel>
     </StackPanel>
   </Border>

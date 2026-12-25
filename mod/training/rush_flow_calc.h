@@ -45,6 +45,19 @@ static inline int RushDefeatStep(RushDefeat* d, uint32_t now, int fadeOk, long a
 // a return already running: the old end (TrainStop + fade in, no object).
 enum { RDB_STAY = 0, RDB_ARENA = 1 };
 static inline int RushDefeatAfterBlack(int homeValid, int returnBusy) { return homeValid && !returnBusy ? RDB_ARENA : RDB_STAY; }
+// A run that ended any other way (End run, a boss that could not start, a death the game itself played): nobody was beaten here, so the session,
+// its boss, boss bar and music were left standing. at = the run's end (0 = none). defeat = the defeat above is on its way and does it all.
+// busy = a trip, a load or the game's own death still runs: the boss of a trip can still arrive. REN_FADE = take the boss away behind a short
+// fade, as after a defeat; REN_STOP = the player is elsewhere (never warped back); REN_DROP = nothing (left) to clear.
+enum { RUSH_END_IDLE_MS = 3000, RUSH_END_MAX_MS = 180000 };
+enum { REN_WAIT = 0, REN_FADE = 1, REN_STOP = 2, REN_DROP = 3 };
+static inline int RushEndStep(uint32_t at, uint32_t now, int session, int defeat, int returning, int busy, int nearArena) {
+    if (!at) return REN_WAIT;
+    if (defeat || returning || now - at >= RUSH_END_MAX_MS) return REN_DROP;
+    if (busy) return REN_WAIT;
+    if (session) return nearArena ? REN_FADE : REN_STOP;
+    return now - at >= RUSH_END_IDLE_MS ? REN_DROP : REN_WAIT;
+}
 // A cleared run: Boss Rematch ends it (Nioh3Training_RushFlowEnd "Cleared") on the last boss's death; the kill and the 'Cleared!' card
 // show for RUSH_CLEAR_SHOW_MS. 2.0.16-test10 (user 01:41 'After I clear it I should not get sent back ... that object spawns in the
 // arenas and I can use it to go in menus'): no return home any more (test7 did one); the player stays in the arena and the Boss Match /
@@ -56,9 +69,4 @@ enum { RCR_WAIT = 0, RCR_GATE = 1, RCR_DROP = 2 };
 static inline int RushClearStep(uint32_t at, uint32_t now, int homeValid, int returnBusy) {
     if (!at || now - at < RUSH_CLEAR_SHOW_MS) return RCR_WAIT;
     return homeValid && !returnBusy ? RCR_GATE : RCR_DROP;
-}
-// A rush fight started in the same world as a post-clear Return object (arena swap in place: no load removes the gadget): the game's
-// MissionRequestReturn from that object must not end the mission (#9324: its native Yes closed the game) while the rush runs. 1 = swallow.
-static inline int RushGateSwallow(int rushSession, int gateWorld, int curWorld, float distU) {
-    return rushSession && gateWorld && gateWorld == curWorld && distU >= 0.0f && distU < 600.0f;
 }

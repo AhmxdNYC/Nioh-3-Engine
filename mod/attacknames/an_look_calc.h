@@ -2,16 +2,13 @@
 #ifndef N3_AN_LOOK_CALC_H
 #define N3_AN_LOOK_CALC_H
 #include <stdint.h>
-#include "../common/picture_geom.h"
+#include "../common/overlay_place_calc.h"
 #include "an_list_calc.h"
 
 typedef struct { const char* key; int def, lo, hi, step, back; } AoSpec;  // back 1 = a value outside the range means the default
-enum { AOS_ON, AOS_SIZE, AOS_X, AOS_Y, AOS_LINES, AOS_LIFE, AOS_SHIFT, AOS_N };
+enum { AOS_ON, AOS_LINES, AOS_LIFE, AOS_SHIFT, AOS_N };
 static const AoSpec k_ao_spec[AOS_N] = {
     {"On", 0, 0, 1, 1, 0},        // the overlay itself, off until the player turns it on
-    {"Size", 26, 16, 36, 2, 0},   // text height in pixels at 1080p, grows with the resolution
-    {"X", 790, 0, 950, 10, 1},    // left end of the text column, in 1/1000 of the 16:9 picture
-    {"Y", 200, 0, 950, 10, 1},    // top
     {"Lines", 4, 1, AO_MAX, 1, 1},
     {"LifeMs", 8000, 2000, 30000, 1000, 1},  // game time: a pause keeps the list
     {"HotKeyShift", 1, 0, 1, 1, 0},
@@ -21,8 +18,10 @@ static inline int AoSetting(int i, int v) {
     if (s->back && (v < s->lo || v > s->hi)) return s->def;
     if (v < s->lo) v = s->lo;
     if (v > s->hi) v = s->hi;
-    return i == AOS_SIZE ? s->lo + (v - s->lo) / s->step * s->step : v;
+    return v;
 }
+// X = left end of the text column, Y = the top (common/OVERLAYS.md)
+static const N3OvpSpec k_ao_place = {"AttackNames", "", {N3OVP_SIZE_PX("Size", 26, N3OVP_SNAP), N3OVP_AT("X", 790), N3OVP_AT("Y", 200), N3OVP_SEE("Opacity", 100)}};
 
 #define AO_TEXT_W_EM 19  // the usual text column in text heights
 #define AO_SURF_W_EM 30  // the drawing surface: a longer name is pulled left and still ends at the same right edge

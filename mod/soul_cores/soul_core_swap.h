@@ -8,6 +8,7 @@
 #include <stdint.h>
 #include <string.h>
 #include <stdio.h>
+#include "../common/item_master.h"  // the Summoning Seal row, sorted id lists
 
 #define SCW_SLOTS_OFF 0x23B6B8u
 #define SCW_COUNT_OFF 0x927D0u
@@ -29,27 +30,10 @@ static inline int ScwIsCoreRow(const uint8_t* r) {
 }
 // TASK #141276: the Summoning Seal item row a soul core links to (its +0x54 is the yokai's spawn character; formcore::BuildMap's rule)
 #define SCW_SC_STRIDE 0x54u
-static inline int ScwIsSealRow(const uint8_t* r) {
-    uint32_t cat, chr; memcpy(&cat, r + 0x64, 4); memcpy(&chr, r + 0x54, 4);
-    return cat == 700000000u && r[0x182] == 7 && chr && chr != 0xFFFFFFFFu;
-}
-static inline uint16_t ScwRowId(const uint8_t* r) { uint16_t v; memcpy(&v, r + 0x152, 2); return v; }
-
-// sorted insert, no duplicates; returns the new count
-static inline int ScwAddId(uint16_t* ids, int n, int cap, uint16_t id) {
-    int lo = 0, hi = n;
-    while (lo < hi) { int m = (lo + hi) / 2; if (ids[m] < id) lo = m + 1; else hi = m; }
-    if (lo < n && ids[lo] == id) return n;
-    if (n >= cap) return n;
-    memmove(ids + lo + 1, ids + lo, (size_t)(n - lo) * sizeof *ids);
-    ids[lo] = id;
-    return n + 1;
-}
-static inline int ScwHasId(const uint16_t* ids, int n, uint16_t id) {
-    int lo = 0, hi = n;
-    while (lo < hi) { int m = (lo + hi) / 2; if (ids[m] < id) lo = m + 1; else hi = m; }
-    return lo < n && ids[lo] == id;
-}
+static inline int ScwIsSealRow(const uint8_t* r) { return N3ImIsSeal(r); }
+static inline uint16_t ScwRowId(const uint8_t* r) { return N3ImRowId(r); }
+static inline int ScwAddId(uint16_t* ids, int n, int cap, uint16_t id) { return N3ImAddId(ids, n, cap, id); }  // sorted, no duplicates; the new count
+static inline int ScwHasId(const uint16_t* ids, int n, uint16_t id) { return N3ImHasId(ids, n, id); }
 
 // A request is sent to the game only for a real slot, an owned core and a different core than the one already there.
 // The game's own shrine check (Nioh3.exe 2285C48) still runs first on the game thread and may refuse.

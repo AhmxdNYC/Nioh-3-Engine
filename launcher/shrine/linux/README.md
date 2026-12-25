@@ -4,6 +4,8 @@ Same behavior as the Windows Shrine (WPF, `launcher/shrine/*.cs`), same file rul
 
 - Drop an `.asi`, a folder of `.asi` files, or a zip holding exactly one `.asi`. New mods land **off**
   (`Name.asi.shrine-off`). Nothing already in the game folder is replaced; case variants count as taken (Proton).
+- Drop a combo trial (`.txt`, of the Combo Trials mod): it goes to `Mods/ComboTrials/trials`, checked as strictly as the mod does
+  (`trial_files.py`). "Open trials folder" is on the Combo Trials card.
 - Click the crest to turn a mod on or off. That is one rename in place; the bytes never change.
 - `name` gives a mod a custom name. It shows large with the real filename under it, and lives in
   `shrine-names.json` in the game folder, keyed by the `.asi` filename, so it survives on/off. Blank clears it.

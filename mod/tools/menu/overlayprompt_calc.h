@@ -128,6 +128,53 @@ inline Answer Step(State& s, const Inputs& in, const Press& p, uint64_t now) {
     return Answer::None;  // presses already queued belong to the moment before it appeared
 }
 
+// ---- the second first-launch popup: how to report (menu/overlayprompt.h) ----------------------------------------------------------
+// Once, right after the player closed the first popup ([Menu] ReportTipShown = 0). A player who answered that one in an earlier
+// session gets it at the title screen of the next start. A pause may be a paused fight, so a pause opens it only right after the first
+// popup, or while no title screen was seen (a game version where it cannot be told). Not shown while there is nothing to report with
+// (ready: the Reports tool runs, the menu has a key, the Report tab is not hidden). A / B / Enter / Esc close it for good.
+constexpr const char* kTip1 = "Found a bug or a performance drop, or have an idea? Tell us. Anything helps.";
+constexpr const char* kTip2 = "Report it right after it happens. The sooner, the better.";
+// under step 2 while Share data is off: why to turn it on, and what it sends (the same list as the Share data row in menu/draw.h)
+constexpr const char* kTipWhy = "It shows us what you were doing, so we can find the cause faster.";
+constexpr const char* kTipSent = "Your report then has recent logs and button presses. Crashes report themselves.";
+constexpr const char* kTipSend = "3. Choose Report a problem, type it in, then Send.";
+constexpr const char* kTipOk = "OK";
+
+struct TipState {
+    Phase phase = Phase::Pending;
+    Ctx ctx = Ctx::None;
+    bool titleSeen = false;   // this session was at a title screen: this game version has the signal
+    uint64_t safeSince = 0, shownAt = 0;
+};
+
+// One Present tick of it. after: the first popup was closed in this very tick. true = the player closed it (then the phase is Done).
+inline bool StepTip(TipState& s, const Inputs& in, bool ready, bool after, const Press& p, uint64_t now) {
+    if (s.phase == Phase::Done) return false;
+    s.titleSeen = s.titleSeen || in.titleScreen;
+    if (s.phase == Phase::Showing) {
+        if (!ready || !Holds(in)) {
+            s.phase = Phase::Pending;
+            s.safeSince = 0;
+            return false;
+        }
+        if (now - s.shownAt < kGraceMs || !(p.ok || p.back)) return false;
+        s.phase = Phase::Done;
+        return true;
+    }
+    const Ctx c = OpenCtx(in);
+    if (!ready || c == Ctx::None || (c == Ctx::Paused && !after && s.titleSeen)) {
+        s.safeSince = 0;
+        return false;
+    }
+    if (!s.safeSince) s.safeSince = now ? now : 1;
+    if (!after && now - s.safeSince < kSettleMs) return false;
+    s.phase = Phase::Showing;
+    s.ctx = c;
+    s.shownAt = now;
+    return false;
+}
+
 // highlight strength 0..1 (smooth triangle wave, kPulseMs period, starts at 1 when the popup appears)
 inline float Pulse(uint64_t sinceShownMs) {
     const float ph = (float)(sinceShownMs % kPulseMs) / (float)kPulseMs;  // 0..1

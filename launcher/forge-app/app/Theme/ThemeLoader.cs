@@ -33,4 +33,7 @@ public static class ThemeLoader {
         }
         foreach (var entry in root.GetProperty("spacing").EnumerateObject()) resources.Add(entry.Name, Thickness.Parse(entry.Value.GetString()!));
     }
+
+    /// <summary>A colour the player picked for a mod (0xRRGGBB), not one of this app's own.</summary>
+    public static IBrush Picked(int rgb) => new ImmutableSolidColorBrush(Color.FromUInt32(0xFF000000u | (uint)rgb));
 }

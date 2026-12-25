@@ -221,7 +221,7 @@ def main(argv=None):
         print(f"zip {target} sha256 {hashlib.sha256(target.read_bytes()).hexdigest()}")
     if args.manifest:
         m = manifest(sums, *args.manifest)
-        (args.out.parent / (args.out.name + "-stable2.json")).write_text(json.dumps(m, indent=2) + "\n", encoding="utf-8")
+        (args.out.parent / (args.out.name + "-stable3.json")).write_text(json.dumps(m, indent=2) + "\n", encoding="utf-8")
     print(f"PASS layout 2: {len(sums)} files staged in {args.out}, SoulCoreForms in Nioh3SoulCores.dll, asset names unique")
     return 0
 

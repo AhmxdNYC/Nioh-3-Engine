@@ -16,8 +16,8 @@ static void Damage(void) {
     CHECK(DjScale(0, 1000) == 0 && DjScale(-50, 200) == -50 && DjScale(0x7FFFFFFF, 10) == 0x7FFFFFFF);
 }
 static void Who(void) {
-    CHECK(DjHostile(0, 0, 1, 0) && DjHostile(0, 0, 0, 1));
-    CHECK(!DjHostile(1, 0, 1, 0) && !DjHostile(0, 1, 1, 0) && !DjHostile(0, 0, 0, 0) && !DjHostile(0, 0, -999, 0) && !DjHostile(0, 0, 1, -999));
+    CHECK(DjHostile(0, 1, 0) && DjHostile(0, 0, 1));
+    CHECK(!DjHostile(1, 1, 0) && !DjHostile(0, 0, 0) && !DjHostile(0, -999, 0) && !DjHostile(0, 1, -999));
 }
 static void Where(void) {
     static const char kT[] = "id\tregion_byte\tlesson\treplay_mission_id\tmission_class\r\n# note\nA\t0xdf\t1\t0xF5E5\tdojo-way\r\nB\t0xdf\t0\t0x6E65\tdojo-way\nC\t0xdf\t0\t0xC1D9\tprologue\nD\t0x10\t1\t0x77\tmain\nE\t0xdf\t0\t-\tdojo-way";
@@ -26,9 +26,9 @@ static void Where(void) {
     CHECK(n == 3 && m[0].mission == 0xF5E5 && m[0].world == 0xDF && m[0].dojo && m[0].lesson && !m[1].lesson && !m[2].dojo && m[2].lesson);
     CHECK(DjParse("a\tb\n1\t2\n", m, 8) == -1 && DjParse("", m, 8) == -1 && DjParse(0, m, 8) == -1 && DjParse(kT, m, 1) == 1);
     DjParse(kT, m, 8);
-    CHECK(DjPlace(m, n, 0x6E65, 0xDF, 0, 0) == DJ_DOJO && DjPlace(m, n, 0xF5E5, 0xDF, 0, 0) == (DJ_DOJO | DJ_LESSON));
-    CHECK(!DjPlace(m, n, 0xC1D9, 0xDF, 0, 0) && !DjPlace(m, n, 0, 0xDF, 0, 0) && !DjPlace(m, n, 0x6E65, 0x10, 0, 0) && !DjPlace(m, n, 0x77, 0x10, 0, 1));
-    CHECK(DjPlace(m, n, 0, 1, 1, 0) == DJ_PRACTICE && DjPlace(m, n, 0x77, 0x10, 1, 0) == (DJ_PRACTICE | DJ_LESSON) && DjPlace(m, n, 0x6E65, 0xDF, 0, 1) == (DJ_DOJO | DJ_LESSON));
+    CHECK(DjPlace(m, n, 0x6E65, 0xDF, 0) == DJ_DOJO && DjPlace(m, n, 0xF5E5, 0xDF, 0) == (DJ_DOJO | DJ_LESSON));
+    CHECK(!DjPlace(m, n, 0xC1D9, 0xDF, 0) && !DjPlace(m, n, 0, 0xDF, 0) && !DjPlace(m, n, 0x6E65, 0x10, 0));
+    CHECK(DjPlace(m, n, 0, 1, 1) == DJ_PRACTICE && DjPlace(m, n, 0x77, 0x10, 1) == (DJ_PRACTICE | DJ_LESSON));
 }
 static DjEnt g_e[DJ_ENTS];
 static void Enemies(void) {
@@ -63,7 +63,7 @@ static void Shipped(const char* path) {
     DjMission m[32]; const int n = DjParse(text, m, 32); int dojo = 0, lesson = 0;
     for (int i = 0; i < n; ++i) { dojo += m[i].dojo; lesson += m[i].dojo && m[i].lesson; CHECK(!m[i].dojo || m[i].world == 0xDF); }
     CHECK(dojo == 9 && lesson == 4);
-    CHECK(DjPlace(m, n, 0x6E65, 0xDF, 0, 0) == DJ_DOJO && DjPlace(m, n, 0xD759, 0xDF, 0, 0) == (DJ_DOJO | DJ_LESSON) && !DjPlace(m, n, 0xC1D9, 0xDF, 0, 0));
+    CHECK(DjPlace(m, n, 0x6E65, 0xDF, 0) == DJ_DOJO && DjPlace(m, n, 0xD759, 0xDF, 0) == (DJ_DOJO | DJ_LESSON) && !DjPlace(m, n, 0xC1D9, 0xDF, 0));
 }
 int main(int argc, char** argv) {
     Settings(); Damage(); Who(); Where(); Enemies();

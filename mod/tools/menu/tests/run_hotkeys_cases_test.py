@@ -5,7 +5,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 REPO = ROOT.parents[2]
 OUT = ROOT / "build" / "menutest-hotkeys_cases_test"
 OUT.mkdir(parents=True, exist_ok=True)
-setup = next((p for p in (REPO / "tools/msvc/setup_x64.bat", pathlib.Path(r"D:/nioh3-wt/rc-187/tools/msvc/setup_x64.bat"), pathlib.Path.home() / "nioh3-engine/tools/msvc/setup_x64.bat") if p.exists()), None)
+setup = next((p for p in (REPO / "tools/msvc/setup_x64.bat", pathlib.Path.home() / "nioh3-engine/tools/msvc/setup_x64.bat") if p.exists()), None)
 src = ROOT / "tests/hotkeys_cases_test.cpp"
 exe = OUT / "hotkeys_cases_test.exe"
 batch = OUT / "hotkeys_cases_build.cmd"

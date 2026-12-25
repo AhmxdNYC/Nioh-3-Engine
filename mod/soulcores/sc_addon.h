@@ -100,9 +100,9 @@ void FormKeySealNote(uint64_t chr, uint32_t motion, float dist);
 void FormKeySealDesc(uint32_t id);
 double SoulTune(int which, int dir, bool* live);
 int SealBodyOpacityMenu(int dir);
-void SoulTuneReset();
 void FormCoreReset();
 bool SoulCoreForms(bool* hooked);
+const char* SoulCoreFormsWhy();  // why no soul core can transform (short, for a row); nullptr = they can
 bool SoulCoreFormsSet(int dir, bool* formUp);
 int FormCoreChrOf(const uint16_t* items, int n, uint32_t* chr);
 int FormCoreSeen(uint32_t* ids, int* dirs, int max);

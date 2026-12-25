@@ -32,15 +32,17 @@ except ImportError as _tk_err:  # system Python without tkinter: the native buil
 from typing import Callable, Dict, List, Optional, Set
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import color_list  # noqa: E402
 import shrine_lib as lib  # noqa: E402
 import shrine_settings as settings_mod  # noqa: E402
 import shrine_keybinds as keybinds_mod  # noqa: E402
 import shrine_launch as launch_mod  # noqa: E402
 import shrine_report as report_mod  # noqa: E402
+import outfit_origin  # noqa: E402
 import shrine_notes  # noqa: E402
 import shrine_prefs  # noqa: E402
 
-IMPORT_TYPES = " ".join(f"*.{t} *.{t.upper()}" for t in ("asi", "dll", "addon", "addon64", "zip", "rar", "7z", "json", "fdata"))
+IMPORT_TYPES = " ".join(f"*.{t} *.{t.upper()}" for t in ("asi", "dll", "addon", "addon64", "zip", "rar", "7z", "json", "fdata", "txt"))
 
 try:  # optional native drag and drop
     from tkinterdnd2 import DND_FILES, TkinterDnD  # type: ignore
@@ -677,7 +679,7 @@ class ShrineApp:
         searching = bool(query.strip())
         visible_cats = [
             c for c in self.settings_store.categories
-            if searching or any(self.show_experimental or not it.experimental for it in c.items)
+            if searching or any(it.shown(self.show_experimental) for it in c.items)
         ]
         if visible_cats and not any(c.id == self.selected_category_id for c in visible_cats):
             self.selected_category_id = visible_cats[0].id
@@ -688,7 +690,7 @@ class ShrineApp:
                 last_group = cat.group
                 tk.Label(self.cat_list, text=cat.group.upper(), bg=LACQUER, fg=GOLD,
                          font=self.f_tag, anchor="w").pack(fill="x", padx=8, pady=(8, 2))
-            cnt = sum(1 for it in cat.items if (self.show_experimental or not it.experimental) and (not searching or it.matches(query)))
+            cnt = sum(1 for it in cat.items if it.shown(self.show_experimental) and (not searching or it.matches(query)))
             active = (not searching) and cat.id == self.selected_category_id
             row = tk.Frame(self.cat_list, bg=BAR_HI if active else LACQUER, cursor="hand2")
             row.pack(fill="x", padx=4, pady=1)
@@ -702,11 +704,11 @@ class ShrineApp:
             for w in (row, lbl, clbl):
                 w.bind("<Button-1>", lambda e, cid=cat.id: (self.settings_search_var.set("") if searching else None, self.select_category(cid)))
 
-        total_vis = sum(1 for c in self.settings_store.categories for it in c.items if self.show_experimental or not it.experimental)
+        total_vis = sum(1 for c in self.settings_store.categories for it in c.items if it.shown(self.show_experimental))
         if searching:
             hits = [
                 (c, it) for c in self.settings_store.categories for it in c.items
-                if (self.show_experimental or not it.experimental) and it.matches(query)
+                if it.shown(self.show_experimental) and it.matches(query)
             ]
             self.settings_cat_title.configure(text=f'Search results for "{query.strip()}"')
             self.settings_ini_label.configure(text=f"{len(hits)} match" + ("" if len(hits) == 1 else "es"))
@@ -732,7 +734,7 @@ class ShrineApp:
             self.settings_count_label.configure(text="0 settings")
             self.reset_sec_btn.set_enabled(False)
             return
-        items = [it for it in current.items if self.show_experimental or not it.experimental]
+        items = [it for it in current.items if it.shown(self.show_experimental)]
         self.settings_cat_title.configure(text=current.name)
         self.settings_ini_label.configure(text=current.ini_display)
         self.settings_count_label.configure(text=f"{len(items)} shown · {total_vis} total")
@@ -759,7 +761,7 @@ class ShrineApp:
         bg = BAR
         lit = item.is_modified or (item.kind == "toggle" and item.display_value() == "On")
         row = tk.Frame(self.settings_list, bg=bg, highlightthickness=1, highlightbackground=EDGE)
-        row.pack(fill="x", pady=(0, 6))
+        row.pack(fill="x", padx=(22 if item.color_of else 0, 0), pady=(0, 6))
         tk.Frame(row, width=4, bg=GOLD_HOT if lit else DIM).pack(side="left", fill="y")
 
         right = tk.Frame(row, bg=bg)
@@ -772,6 +774,11 @@ class ShrineApp:
             btn.configure(fg=GOLD_HOT if on else PAPER, highlightbackground=GOLD if on else EDGE)
             btn.pack()
         elif item.kind == "choice" and item.choices:
+            now = color_list.swatch(item)
+            if now:
+                patch = tk.Canvas(right, width=24, height=18, bg=bg, highlightthickness=1, highlightbackground=EDGE)
+                patch.create_rectangle(1, 1, 25, 19, fill=now, width=0)
+                patch.pack(side="left", padx=(0, 8))
             labels = [lbl for _, lbl in item.choices]
             raw_by_lbl = {lbl: raw for raw, lbl in item.choices}
             cur_lbl = item.display_value()
@@ -1188,11 +1195,12 @@ class ShrineApp:
         notes = getattr(self.library, "pack_notes", None) or []
         soft = lib.soft_note_suffix(self.library)
         if notes and not errors:
-            self._say(notes[0] + soft)
+            self._say(self.library.with_trials(notes[0], 1) + soft)
             return
         n = len(ok)
         msg = f"{n} mod imported, off until you light its crest." if n == 1 else \
             f"{n} mods imported, off until you light their crests."
+        msg = self.library.with_trials(msg, n)
         if errors:
             msg += f" {len(errors)} skipped. {errors[0]}"
         self._say(msg + soft)
@@ -1278,6 +1286,9 @@ class ShrineApp:
         members = [m for m in self._all_mods if m.pack_id == pack_id]
         if members and (on or self._turn_off_ok(members, members[0].pack_name)):
             self._mods_action("PACK_TOGGLE", lambda: self.library.switch_pack(pack_id, on))
+
+    def open_trials(self, mod: lib.Mod):
+        self._run(lambda: self._say(lib.open_location(lib.ForgeLocation("", "The trials folder", "", self.library.trials_dir(mod)))))
 
     def enable_at_start(self, mod: lib.Mod):
         def go():
@@ -1676,6 +1687,31 @@ class ShrineApp:
         InkButton(bar, "Copy", copy, font=self.f_body).pack(side="right", padx=8)
         top.bind("<Escape>", lambda e: top.destroy())
 
+    def report_tip(self, over=None, closed: Callable[[], None] = lambda: None) -> None:
+        """"How to report": one button, Enter or Escape closes it too."""
+        top = tk.Toplevel(over or self.root, bg=PANEL)
+        top.title(report_mod.TIP_TITLE)
+        top.transient(over or self.root)
+        tk.Label(top, text=report_mod.TIP_TITLE, bg=PANEL, fg=PAPER, font=self.f_head).pack(anchor="w", padx=18, pady=(14, 6))
+        text = report_mod.tip_text("Report issue (at the bottom of this window)")
+        tk.Label(top, text=text, bg=PANEL, fg=PAPER, font=self.f_body, wraplength=460, justify="left").pack(anchor="w", padx=18)
+
+        def close(_event=None) -> None:
+            top.destroy()
+            closed()
+        ok = InkButton(top, "Got it", close, primary=True, font=self.f_body)
+        ok.pack(anchor="e", padx=18, pady=14)
+        for key in ("<Escape>", "<Return>"):
+            top.bind(key, close)
+        top.protocol("WM_DELETE_WINDOW", close)
+        top.focus_set()
+        self.tip_window = {"top": top, "text": text, "close": close}
+
+    def report_tip_at_start(self) -> None:
+        """Once, when there is a game folder to report about."""
+        if self.library is not None and not shrine_prefs.report_tip_shown(self.settings):
+            self.report_tip(closed=lambda: shrine_prefs.set_report_tip_shown(self.settings))
+
     def open_report(self, button: str = "Report issue button") -> None:
         """Report window (same flow as Windows ToolsView.ReportIssueOrCrash): text, category, contact, consent, preview, Send."""
         import threading
@@ -1755,6 +1791,7 @@ class ShrineApp:
             threading.Thread(target=work, daemon=True).start()
         InkButton(bar, "Send", send, primary=True, font=self.f_body).pack(side="right")
         InkButton(bar, "Close", top.destroy, font=self.f_body).pack(side="right", padx=8)
+        InkButton(bar, report_mod.TIP_TITLE, lambda: self.report_tip(top), font=self.f_body).pack(side="left")
         top.bind("<Escape>", lambda e: top.destroy())
         self.report_window = {"top": top, "box": box, "contact": contact, "share": share, "category": cat, "status": status,
                               "included": included, "send": send, "state": state}
@@ -1876,7 +1913,6 @@ class ShrineApp:
         self.no_match_label = None
         mods = self.library.read() if ready else []
         self._all_mods = mods  # mod combos read the other mods' state (lib.combo_lines)
-        self._skin_overlaps = shrine_notes.skin_overlaps(self.library.root, mods) if ready else {}
         if ready and self.auto_fix_loader and not settings_mod.is_game_running():
             try:
                 parked, kept = lib.fix_duplicate_loaders(self.library.root)
@@ -1942,6 +1978,9 @@ class ShrineApp:
                     self._mod_rows([by_name[fname.lower()] for fname in cat.mods], searching)
             else:
                 self._mod_rows(matched, searching)
+        if ready and not searching and not any(m.is_skin and not m.pack_id for m in mods):
+            self._category_header("Outfits", 0)
+            self._outfit_rows([], True)  # always there, so that a player knows which outfits can be added
         clashes = [m for m in mods if m.conflict]
         loader_clashes = lib.scan_loader_clashes(self.library.root) if ready else []
         if clashes or loader_clashes or self.compat_report.enabled_outdated:
@@ -1973,7 +2012,10 @@ class ShrineApp:
 
     def _mod_rows(self, mods: List[lib.Mod], flat: bool):
         """Rows of one list; two or more mods of a pack share a card there. While searching every hit has its own row."""
-        for m in mods:
+        outfits = [m for m in mods if m.is_skin and not m.pack_id]
+        if outfits:
+            self._outfit_rows(outfits, not flat)
+        for m in [x for x in mods if not (x.is_skin and not x.pack_id)]:
             mates = [x for x in mods if x.pack_id == m.pack_id] if m.pack_id and not flat else []
             if len(mates) < 2:
                 self._row(m)
@@ -1982,6 +2024,14 @@ class ShrineApp:
                 if m.pack_id in self.open_packs:
                     for x in mates:
                         self._row(x, indent=22)
+
+    def _outfit_rows(self, outfits: List[lib.Mod], with_empty: bool):
+        for name, empty, mine in outfit_origin.under_headings(outfits, with_empty):
+            tk.Label(self.list, text=name, bg=INK, fg=GOLD, font=(self.sans, 10, "bold"), anchor="w").pack(fill="x", padx=8, pady=(4, 2))
+            if not mine:
+                tk.Label(self.list, text=empty, bg=INK, fg=ASH, font=self.f_small, anchor="w").pack(fill="x", padx=22, pady=(0, 6))
+            for m in mine:
+                self._row(m, indent=22)
 
     def _pack_card(self, first: lib.Mod):
         members = [m for m in self._all_mods if m.pack_id == first.pack_id]
@@ -2003,7 +2053,7 @@ class ShrineApp:
                   tk.Label(cap, text=" · ".join(m.shown_name for m in members), bg=PANEL, fg=ASH, font=self.f_small,
                            anchor="w", justify="left", wraplength=560)]
         flagged = [m.shown_name for m in members if m.conflict or self.library.disarmed_at_start(m)
-                   or shrine_notes.mod_notes(m, self._all_mods, self._skin_overlaps)["warnings"]]
+                   or shrine_notes.mod_notes(m, self._all_mods)["warnings"]]
         if flagged:  # a closed card must not hide a warning
             labels.append(tk.Label(cap, text="⚠ Look at: " + ", ".join(flagged), bg=PANEL, fg=AMBER_TEXT, font=self.f_small, anchor="w",
                                    justify="left", wraplength=560))
@@ -2025,7 +2075,7 @@ class ShrineApp:
         tk.Frame(row, width=4, bg=GOLD_HOT if (m.conflict or m.enabled) else DIM).pack(side="left", fill="y")
 
         crest = tk.Canvas(row, width=54, height=54, bg=bg, highlightthickness=0,
-                          cursor="arrow" if m.conflict else "hand2")
+                          cursor="hand2" if m.can_switch else "arrow")
         crest.pack(side="left", padx=(10, 6), pady=6)
         if m.conflict:
             crest.create_rectangle(9, 9, 45, 45, fill=GOLD, outline=GOLD_HOT)
@@ -2038,7 +2088,7 @@ class ShrineApp:
             crest.create_oval(5, 5, 49, 49, outline=DIM, width=2)
             crest.create_oval(12, 12, 42, 42, fill=INK, outline=DIM)
             crest.create_oval(21, 21, 33, 33, fill=DIM, outline="")
-        if not m.conflict:
+        if m.can_switch:
             crest.bind("<Button-1>", lambda e, mod=m: self.toggle(mod))
 
         right = tk.Frame(row, bg=bg)
@@ -2083,7 +2133,7 @@ class ShrineApp:
             clash.pack(anchor="w")
         elif compat is not None and compat.kind == "outdated_broken" and m.enabled:
             tk.Label(cap, text=compat.short_reason, bg=bg, fg=GOLD_HOT, font=self.f_small, anchor="w").pack(anchor="w")
-        notes = shrine_notes.mod_notes(m, self._all_mods, self._skin_overlaps)
+        notes = shrine_notes.mod_notes(m, self._all_mods)
         if self.show_details and notes["about"]:
             tk.Label(cap, text=notes["about"], bg=bg, fg=ASH, font=self.f_small, anchor="w", justify="left",
                      wraplength=560).pack(anchor="w")
@@ -2101,6 +2151,8 @@ class ShrineApp:
             for c in lib.combo_lines(m, getattr(self, "_all_mods", [])):
                 tk.Label(cap, text="\u2726 " + c["line"], bg=bg, fg=GOLD_HOT if c["lit"] else DIM, font=self.f_small,
                          anchor="w", justify="left", wraplength=560).pack(anchor="w")
+        if lib.is_trials_mod(m) and not m.conflict:
+            InkButton(cap, "Open trials folder", lambda mod=m: self.open_trials(mod), font=self.f_small, padx=8, pady=2).pack(anchor="w", pady=2)
         if self.show_details:
             kb = max(1, -(-m.size // 1024))
             tk.Label(cap, text=f"{kb:,} KB   " + ", ".join(m.files), bg=bg, fg=GOLD_DIM,
@@ -2219,6 +2271,8 @@ def main(argv=None) -> int:
     if a.shot:
         root.update()
         root.after(400, lambda: (app.capture(a.shot), root.destroy()))
+    elif not a.files:
+        root.after(600, app.report_tip_at_start)
     root.mainloop()
     return 0
 

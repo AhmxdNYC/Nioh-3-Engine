@@ -17,6 +17,7 @@ static int g_fm_show=1,g_fmp_show=1,g_fm_ki_show=1;
 static SRWLOCK g_fm_lock=SRWLOCK_INIT;
 static const char* g_fm_ki_label="KI DEBT";
 static char g_fm_who[48]="Boss A";
+#include "../../common/panel_beside.h"
 #include "../../frame_meter/frame_meter_draw.h"
 static int assertions;
 #define CHECK(x) do { ++assertions; if(!(x)){fprintf(stderr,"FAIL %d: %s\n",__LINE__,#x);exit(1);} } while(0)
@@ -179,7 +180,27 @@ static void CacheEquivalence(void) {
     }
     CHECK(FmPositionX(1920)==0);Drop(&a);Drop(&b);
 }
+// Beside the open mod menu: never over it while there is room for the smallest meter, on the screen, exactly the player's place without the menu.
+static void BesideMenu(void) {
+    static const int size[][2]={{1920,1080},{1280,800},{2560,1440},{3440,1440},{3840,2160}},menus[][6]={{1190,24,700,1030,1920,1080},{30,24,700,1030,1920,1080},{610,24,700,1030,1920,1080}},shut[6]={0};
+    int kept=0,moved=0,small=0;
+    for(int i=0;i<5;++i)for(int m=0;m<3;++m)for(int style=0;style<2;++style)for(int s=50;s<=150;s+=10)for(int X=-5;X<=100;X+=15)for(int Y=-10;Y<=90;Y+=20){
+        Seed();g_pst.v[PS_FRAME_STYLE]=style;
+        const int W=size[i][0],H=size[i][1],*r=menus[m],mx=r[0]*W/1920,mw=r[2]*W/1920;FmBeside b;
+        const FmPlace own=FmPlaceMeter(W,H,s,X<0?-1:X,Y<0?-1:Y);
+        FmPlace p=FmPlaceShown(W,H,s,X<0?-1:X,Y<0?-1:Y,shut,&b);CHECK(!b.aside&&!memcmp(&p,&own,sizeof p));
+        p=FmPlaceShown(W,H,s,X<0?-1:X,Y<0?-1:Y,r,&b);
+        if(!b.aside){CHECK(!memcmp(&p,&own,sizeof p));++kept;continue;}
+        const int l=p.x+b.noteX,e=p.x+p.w-b.noteX;  // what is drawn: centred in the window
+        CHECK(p.h>b.noteH && p.y>=0 && p.y+p.h<=H && l>=0 && e<=W+1);
+        if(m<2)CHECK(e<=mx || l>=mx+mw);  // the menu on a side: always room
+        CHECK((b.aside==2)==(p.w<own.w));++moved;small+=b.aside==2;
+    }
+    CHECK(kept&&moved&&small);
+    Seed();FmBeside b;const FmPlace p=FmPlaceShown(1920,1080,100,-1,-1,menus[0],&b);CHECK(b.aside==1&&p.w==1920);  // as the game starts it: beside the menu at full size
+}
 int main(int argc,char** argv) {
+    BesideMenu();
     CHECK(FmRingBlend(0x00ff00ff,0xff0000,128)==0x80800000); // no magenta fringe over transparency
     CHECK(FmRingBlend(0xff000000,0x00ff00,128)==0xff008000);
     CHECK(FmRingBlend(0x0010151e,0xff0000,128)==0xb9830407); // premultiplied shared-panel edge

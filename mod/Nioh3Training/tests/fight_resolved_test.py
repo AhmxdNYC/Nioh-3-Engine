@@ -17,6 +17,8 @@ EXCLUDED = {
     0x1CEE8C8: 'the row clear is optional: GaugeForceHide skips just that call when Grva is 0',
     0x31E0B2: 'CellCapSet byte-checks it (memcmp) before any write',
     0x31E0BB: 'CellCapSet byte-checks it (memcmp) before any write',
+    0x85930: 'N3OnlineCheck: 0 = unknown, and then the refill does nothing',
+    0x4751530: 'N3Items returns 0 without it; the refill only counts soul core uses with it for its log',
 }
 
 

@@ -1,33 +1,34 @@
-# arch-3.0: 0 bad links
+# arch-3.0: the current state of our work
 
-This branch shows where the mod pack is going, so mods can be matched to it. **It is not a release.** You can match and convert your mod against it now; open a pull request against `arch-3.0`. Every update here is one commit.
+This branch shows where the mod pack is going, so mods can be matched to it. **It is not a release.** Match and convert your mod against it, and open pull requests against `arch-3.0`. Every update here is one commit.
 
-**Bad links left: 0.** A bad link is one mod quietly depending on another. The menu and overlay now live in their own module, `mod/tools/menu`, and Engine Fix no longer contains or calls them.
-
-The structure is done. From here on only mods and features change, unless a shared part really needs it.
-
-State of this snapshot: the link check passes (1,100 links). Full test run: 244 passed, 3 failed, 1 skipped. None of the three was a fault in a mod (a missing line in the test list, a test run started without a shell on the path, a missing sign-off); all three pass now. Real game (Steam 3.00.02, one PC), on the version just before the last small fixes: no crash. Not tested: real fights with saving on, frame generation, online play.
+State of this snapshot: it starts in the real game (Steam 3.00.02, one PC), all mods load, and it was fine for the first minutes in the field. Not tested: online play. Some of the newest parts have only been tested outside the game.
 
 New since the last snapshot:
 
-- The link check also runs in every mod's `build.bat`: a mod with an undeclared link does not build.
-- Shortcuts and the controller are read by one tool, `mod/tools/input`. Put `[Hotkey]` in your manifest instead of reading keys yourself.
-- New mod `mod/heaviermove` (Heavier Movement): jump, fall, animation speed, turn speed, hit stop. A good small example of a mod with its own hooks and tests.
-- Attack Names and other parts of the public v2.0.28 now live in this structure.
-- Boss Rematch is split: `rematch.cpp` went from 6,440 lines to about 340, the rest is in 16 `rm_*.cpp` files. Picture Scroll fights open the scroll that was picked again.
-- The new Mod Forge app (`launcher/forge-app`, `launcher/forge-core`) copies files that several mods of a pack share. Releases still use the old app.
+- **Enemy AI overhaul** by Hennadiy1 (pull request #359, up to `fe17bf2f4`), brought into `mod/enemyai`. What changed against the pull request is listed below.
+- **Public v2.0.29** by Zack7214, ported: every boss reachable, the boss move lists and the instant reset.
+- **Roguelike** (`mod/roguelike`): a full run until you die, or a boss run. Its normal rooms use the 48 wave fights from the Enemy AI overhaul.
+- **One boss** (`mod/bossrush/one`): the old Boss Match, now part of Boss Rush.
+- **Mod Combos** (`mod/modcombos`): every bonus one mod gives another is declared, and can be switched off there.
+- **Trips** (`mod/tools/trips`): one tool that moves the player to a fight and back. Bosses and Combat have grown as shared tools as well.
+
+## What changed in the Enemy AI overhaul
+
+- Ambushes and extra enemies are made by the shared summon service (`mod/tools/bosses`, version 4). The two ideas behind it, enemies that know you at once and characters held loaded, come from the pull request.
+- It no longer reads Training's keys. The Trips tool's `session` service says that a mode is on, without naming a mod.
+- It keeps out of a boss that has a difficulty of its own (Boss Rush, One boss, the Boss run). In a Roguelike run the enemies think with it, but it adds no extra enemies, ambushes or second wind.
+- Six struct offsets have a new second place in the code, so they are confirmed on 2.02, 3.00.01 and 3.00.02.
+- The menu tab has a few rows; the rest is on an Advanced page.
+
+`docs/engineer/ENEMY-AI.md` describes all of it.
 
 ## Safe to match now
 
 - One folder per mod with its own `manifest.ini`, settings file and log. Look at `mod/weather` (small) or `mod/stylemeter`.
 - Find game code by byte pattern, never by a fixed address or game version.
-- Every mod writes a log with a start line: `mod/shared/start_line.h`. The commit check refuses a mod without one.
+- Every mod writes a log with a start line: `mod/shared/start_line.h`.
 - Read and write only your own settings and files. Keep working when any other mod is off or missing.
-- Shared things come from the tools in `mod/tools`, named in the manifest with `Uses=`.
-- Keep game logic apart from menu and drawing code. A mod adds its own menu page and draws through the shared services; it never needs an edit in Engine Fix.
-
-## Useful
-
-- `CLAUDE.md` for a short tour, `docs/BUILDING.md` to build.
-- `py -I tools/arch/arch.py explain "Style Meter"`: what a mod is, needs and gives.
-- `py -I tools/arch/arch.py ui`: the map of all mods and links in a window.
+- Shared things come from the tools in `mod/tools`, named in the manifest with `Uses=`. Shortcuts and the controller come from `mod/tools/input`.
+- A mod that depends on another mod directly needs a person's approval. Ask for a shared tool first.
+- The link check runs in every mod's `build.bat`: a mod with an undeclared link does not build.

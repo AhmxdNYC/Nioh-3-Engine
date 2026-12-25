@@ -268,13 +268,8 @@ public class HotkeysPageTests {
     [AvaloniaFact]
     public void A_mod_that_always_needs_a_key_has_no_way_to_turn_it_off() {
         var (window, forge, list) = Open();
-        string ini = forge.Game.At(Path.Combine("Mods", "BossRematch", "Nioh3BossRematch.ini"));
-        forge.Shell.SetActive(false);
-        Directory.CreateDirectory(Path.GetDirectoryName(ini)!);
-        File.WriteAllText(ini, "[Menu]\r\nHotkey=F7\r\n");
-        forge.Shell.SetActive(true);
-        forge.Hotkeys.SetShowDisabled(true);
-        var row = Key(forge, "Boss Rematch menu hotkey");
+        var row = Key(forge, Numbers);
+        ((KeybindEntry)typeof(HotkeyRow).GetField("Entry", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(row)!).NeverOff = true;  // "neverOff" in catalog.json; none of our own mods needs it now
         row.Listen();
         Setup.Settle();
         Assert.False(forge.Hotkeys.Capture.CanTurnOff);

@@ -10,7 +10,7 @@
 #include "n3svc.h"
 
 #define N3_MENUSTATE_SVC "menustate"
-#define N3_MENUSTATE_VERSION 6  // v2: take_action (2.0.28 layers audit); v3: last_right_stick; v4: the test-tool part (remote_get .. virtual_input); v5: swallow_message .. input_tail; v6: mask_buttons_as
+#define N3_MENUSTATE_VERSION 8  // v2: take_action (2.0.28 layers audit); v3: last_right_stick; v4: the test-tool part (remote_get .. virtual_input); v5: swallow_message .. input_tail; v6: mask_buttons_as; v7: open_page; v8: button_style
 // A service without functions, published with menustate. Its Core reference opens the write functions of v4 (svc_acquire): a test tool, never shipped, holds it,
 // and Engine Fix does for the length of one write of LiveCtl ([Debug] LiveCtl = 1, a file a tester writes). While nobody does,
 // remote_set and virtual_input change nothing and answer N3MS_REFUSED, and what was set through them has no effect.
@@ -24,7 +24,8 @@ typedef struct N3MenuStateApi {
     uint32_t caps;    // N3MS_CAP_*
     uint32_t reserved;
     int (*game_menu_gate)(void);  // N3MS_GATE_GAME_MENU: a game menu / time stop holds the pad (debounced); N3MS_GATE_MOD_MENU: mod menu open
-    int (*overlay_hide)(void);    // 1 while mod overlays should hide for an open game menu ([Menu] HideOverlaysInGameMenus)
+    int (*overlay_hide)(void);    // 1 while the overlays of the mod that calls should hide: a game menu is open ([Menu] HideOverlaysInGameMenus) or the
+                                  // mod menu is ([Menu] HideOverlaysInModMenu) on a page that is not this mod's. Call it from the mod's own DLL
     int (*menu_open)(void);       // 1 while the mod menu is open
     int (*menu_close)(const char* why);  // ask the mod menu to close (runs on the next Present); returns 1 if it was open
     int (*mask_buttons)(int mask, int ms);  // hide these XInput buttons from the GAME (not from mod menus) for ms; ms 0 ends it
@@ -61,6 +62,12 @@ typedef struct N3MenuStateApi {
     // misses all leased buttons together. mask_buttons stays one lease that all its callers share. A button that is down when its lease
     // ends stays hidden until it is let go. 1 = hidden, 0 = not (menu off, no name, or 8 names in use already). Any thread.
     int (*mask_buttons_as)(const char* who, int mask, int ms);
+    // v7: open the mod menu on a mod's own page (svc = its page service, e.g. "page.X") because something in the game asked for it: that page is
+    // then the whole menu, Back closes it. 1 = it opens with the next frame; 0 = it cannot (menu off, page absent, its mod off, menu open already). Any thread.
+    int (*open_page)(const char* svc);
+    // v8: which button icons the menu shows: 0 Xbox, 1 PlayStation, 2 Nintendo (common/pad_family.h: the connected controller, or the player's
+    // [Menu] ButtonStyle). Any thread, one plain read.
+    int (*button_style)(void);
     // ---- append below, bump N3_MENUSTATE_VERSION ----
 } N3MenuStateApi;
 N3_SVC_ASSERT_HDR(N3MenuStateApi);

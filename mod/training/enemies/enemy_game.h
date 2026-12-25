@@ -3,17 +3,19 @@
 // Nothing asked for = EnemyTick returns on two flags, and the table is read only by TrPagesEnemyOpen: never per frame.
 // The summon itself is Nioh3Training_SummonSlotChr (DLC block, letters, the limit of tracked actors: all unchanged). In front of it, here:
 // the table row must allow the load, the load gets EN_LOAD_MS, and a load that fails gives its resource reference back.
-// A character that is not a boss needs [Dojo] SummonRegular = 1 (default 0). enemy_notice.h decides when it counts as 'worked before'.
+// Regular enemies too, unless [Dojo] AddRegularEnemies = 0. (The older key SummonRegular was written as 0 into every ini by the default list, not by the
+// player, so it is not read any more.) enemy_notice.h decides when it counts as 'worked before'.
 #include "enemy_list.h"
 #include "../../common/chr_names_game.h"
+#include "../../common/dlc_text.h"  // N3_BLOCK_*
 enum { EN_IDLE, EN_ASKED, EN_LOADING, EN_SPAWNING, EN_WATCH };
 enum { EN_LOAD_MS = 15000, EN_SPAWN_MS = 15000, EN_WATCH_MS = 5000 };
 static struct { volatile LONG phase; int slot, boss, mine, load; uint32_t chr; DWORD t0; uint64_t act; float p[3]; char name[EN_NAME]; } g_enemy;
 static SRWLOCK g_en_lock = SRWLOCK_INIT;  // the list, the marks and the note
 static EnRow g_en_row[EN_MAX]; static int g_en_n; static EnStats g_en_st; static volatile LONG g_en_ver;
 static uint32_t g_en_ok[EN_MAX], g_en_bad[EN_MAX]; static int g_en_nok = -1, g_en_nbad;  // worked (file) / failed (this game start); nok -1 = file not read
-static char g_en_note[160]; static int g_cfg_en_regular;
-static void EnLoadIni(const char* ini) { g_cfg_en_regular = GetPrivateProfileIntA("Dojo", "SummonRegular", 0, ini) == 1; if (g_cfg_en_regular) Log("ENEMY adding regular enemies is on ([Dojo] SummonRegular)"); }
+static char g_en_note[160]; static int g_cfg_en_regular = 1;
+static void EnLoadIni(const char* ini) { g_cfg_en_regular = GetPrivateProfileIntA("Dojo", "AddRegularEnemies", 1, ini) != 0; if (!g_cfg_en_regular) Log("ENEMY adding regular enemies is off ([Dojo] AddRegularEnemies = 0)"); }
 static void EnPath(char* o) { snprintf(o, MAX_PATH, "%s\\Nioh3Training_enemies_moved.txt", g_dir); }  // the older Nioh3Training_enemies.txt marked every enemy that was only alive: not read any more
 static void EnMarksLoad(void) {  // once, with the lock held
     if (g_en_nok >= 0) return;
@@ -124,6 +126,9 @@ int TrPagesEnemyOpen(void) {
     if (gd) n = EnRead(ScnGameRead, EnGameText, 0, gd, row, EN_MAX, &st);
     const N3BossesApi* const b = n ? (const N3BossesApi*)N3ToolGet(N3_BOSSES_SVC, 1, N3_BOSSES_DLL) : 0; int bosses = 0;
     for (int i = 0; i < n; ++i) if (EnIsBoss(row[i].chr, b)) { row[i].flags |= EN_F_BOSS; ++bosses; }
+    int k = 0;  // no model and no moves: invisible, without a mind of its own. A known boss stays, its row is not all the game has for it
+    for (int i = 0; i < n; ++i) if ((row[i].flags & (EN_F_NOBODY | EN_F_BOSS)) == EN_F_NOBODY) ++st.noBody; else row[k++] = row[i];
+    st.listed = n = k;
     AcquireSRWLockExclusive(&g_en_lock);
     EnMarksLoad();
     memcpy(g_en_row, row, sizeof row[0] * (size_t)n); g_en_n = n;
@@ -132,16 +137,16 @@ int TrPagesEnemyOpen(void) {
     ReleaseSRWLockExclusive(&g_en_lock);
     InterlockedIncrement(&g_en_ver);
     if (st.slot < 0) Log("ENEMY list: %s", gd ? "no character table found in the game data" : "the game data is not there yet");
-    else Log("ENEMY list: table at GameData+0x%X, %u rows of 0x%X bytes: %d listed (%d bosses, %d enemies that worked), left out: %d without a readable name, %d repeated ids, %d not read, %d known not to work", st.slot, st.rows, st.stride, n, bosses, ok, st.noName, st.twice, st.broken, st.dead);
+    else Log("ENEMY list: table at GameData+0x%X, %u rows of 0x%X bytes: %d listed (%d bosses, %d enemies that worked), left out: %d without a readable name, %d repeated ids, %d not read, %d known not to work, %d without a body", st.slot, st.rows, st.stride, n, bosses, ok, st.noName, st.twice, st.broken, st.dead, st.noBody);
     return st.slot < 0 ? -1 : n;
 }
 int TrPagesEnemyVersion(void) { return (int)g_en_ver; }
 int TrPagesEnemyRegular(void) { return g_cfg_en_regular; }
-unsigned TrPagesEnemyRow(int i, char* name, int cap, int* flags) {  // the character id, 0 = no such row
+unsigned TrPagesEnemyRow(int i, char* name, int cap, int* flags, unsigned* hp) {  // the character id, 0 = no such row
     unsigned chr = 0;
     AcquireSRWLockShared(&g_en_lock);
     if (i >= 0 && i < g_en_n) {
-        chr = g_en_row[i].chr; snprintf(name, (size_t)cap, "%s", g_en_row[i].name);
+        chr = g_en_row[i].chr; *hp = g_en_row[i].hp; snprintf(name, (size_t)cap, "%s", g_en_row[i].name);
         *flags = g_en_row[i].flags | (EnMarkHas(g_en_ok, g_en_nok, chr) ? EN_F_WORKS : EnMarkHas(g_en_bad, g_en_nbad, chr) ? EN_F_FAILED : 0);
     }
     ReleaseSRWLockShared(&g_en_lock);
@@ -150,16 +155,16 @@ unsigned TrPagesEnemyRow(int i, char* name, int cap, int* flags) {  // the chara
 // 1 = asked (the result comes as a note), 0 = busy, -1 = regular enemies are off, -2 = the game cannot load it, -3 = DLC not owned, -4 = online or co-op,
 // -5 = the game does not say if it is online
 int TrPagesEnemySummon(int i, int slot) {
-    char nm[EN_NAME]; int fl = 0; const uint32_t chr = TrPagesEnemyRow(i, nm, sizeof nm, &fl);
+    char nm[EN_NAME]; int fl = 0; unsigned hp = 0; const uint32_t chr = TrPagesEnemyRow(i, nm, sizeof nm, &fl, &hp);
     if (!chr || slot < 0 || slot >= N3T_SLOTS) return 0;
     const int online = N3OnlineRead();
     if (online) return online > 0 ? -4 : -5;
     if (!(fl & EN_F_BOSS) && !g_cfg_en_regular) return -1;
     if (fl & EN_F_NOLOAD) return -2;
-    if (TrDlcBlockChr(chr)) { Log("ENEMY %u refused (Buy DLC support Team Ninja!)", chr); return -3; }
+    if (TrDlcBlockChr(chr) == N3_BLOCK_NOT_OWNED) { Log("ENEMY %u refused (Buy DLC support Team Ninja!)", chr); return -3; }
     if (g_enemy.phase || g_rq_op || g_sp.active || SpLive() >= MAXSP || SlotAlive(slot)) return 0;
     g_enemy.chr = chr; g_enemy.slot = slot; g_enemy.boss = fl & EN_F_BOSS; g_enemy.mine = g_enemy.load = 0; g_enemy.act = 0; snprintf(g_enemy.name, sizeof g_enemy.name, "%s", nm);
-    Log("ENEMY %u %s: asked for as Boss %c (%s)", chr, nm, 'A' + slot, g_enemy.boss ? "a boss" : "regular enemy, [Dojo] SummonRegular");
+    Log("ENEMY %u %s: asked for as Boss %c (%s)", chr, nm, 'A' + slot, g_enemy.boss ? "a boss" : "regular enemy");
     EnNext(EN_ASKED);
     return 1;
 }

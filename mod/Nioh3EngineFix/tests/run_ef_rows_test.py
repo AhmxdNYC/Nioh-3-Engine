@@ -30,6 +30,11 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             shutil.copy(out / "fake_core.dll", out / name)
     cmds = [[out / "calc.exe"], [out / "rows.exe", HERE / "golden", out], [out / "gpu.exe", HERE / "golden", out / "gpu"],
             *([d / "remote.exe", HERE / "golden", d, p] for d, p in ((out / ("remote_gpu" if p == "gpu" else p), p) for p in ("game", "cpu_live", "cpu_boot", "fg_live", "fg_boot", "gpu", "reload")))]
+    if "--write" in sys.argv:  # the golden files anew: look at the diff before it is committed
+        G = HERE / "golden"
+        for cmd in cmds[1:-1]:
+            page = cmd[3] if len(cmd) > 3 else ""
+            cmd.append(G / ("ef_rows_game.txt" if "rows.exe" in str(cmd[0]) else "ef_rows_gpu.txt" if "gpu.exe" in str(cmd[0]) else f"ef_rows_remote_{page}.txt"))
     runs = [subprocess.Popen([str(c) for c in cmd], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) for cmd in cmds]  # each has its own ini
     code = 0
     for r in runs:

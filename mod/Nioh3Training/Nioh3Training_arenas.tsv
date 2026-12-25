@@ -1,5 +1,5 @@
 # Nioh3Training arena table (tools/auto_arena.py, generated from the game data; do not edit). mission, start point, world, boss char id, boss placement id, player x y z yaw, boss x y z, kind (arena = inside the trigger; start = the Fight-now start point; summon = roster only), id, name[, cells (arena cells admitted by CrossWorldForceCells, and the CellSkip whitelist unless wl_cells), wl_cells (CellSkip / PlaceableSkip whitelist)]; the two cell columns are carried over by id
-# game data fingerprint 7F9C2289 (archive sizes + times): rerun tools/auto_arena.py when it changes
+# game data fingerprint 031F9CCA (archive sizes + times): rerun tools/auto_arena.py when it changes
 0xC1D9	557889	0xDF	803396	555606	74584	1257	40842	149.0	75426	1262	39489	start	RC1D9	Tokugawa Kunimatsu
 0x1CBC	67064	0x4B	307259	65092	334650	10200	206713	89.1	336153	10107	206736	arena	R1CBC	Yamagata Masakage
 0x0034	77032	0x96	947280	76781	204630	12490	237546	180.0	204630	12393	236640	arena	R0034	Jakotsu-baba
@@ -30,7 +30,7 @@
 0xF8CE	9011778	0xEA	545691	9018157	22018	12502	25295	25.7	22362	12392	26009	arena	RF8CE	Amakusa Shiro
 0x916A	9029901	0xEA	481955	9026555	54459	10168	47894	83.0	56549	10004	51766	start	R916A	Joseph (Desecrated Azure)
 0x7BAC	9050490	0xEA	219384	9050925	32928	13968	117229	-38.6	38423	15296	122506	start	R7BAC	Yamahime
-0xEAED	9075974	0xEA	248941	9073832	74609	15273	124616	-146.3	74493	15173	124442	arena	REAED	Arie Kenmotsu (Fortress of Terror)
+0xEAED	9073173	0xEA	138854	9075113	83535	21169	124640	-101.3	82288	21097	124391	arena	REAED	Tsuchigumo (Fortress of Terror)
 0x4A21	9088708	0xEA	478923	9080723	177038	16875	179308	77.0	178570	16752	179661	arena	R4A21	Rodrigo (A Hell Deeper than the Abyss)
 0x1C95	1008183	0x96	466641	1008922	204735	12381	237661	-171.0	204760	12393	236124	start	D1C95	Takeda Shingen
 0x7F16	1010297	0x4B	307259	1010621	336974	10205	206824	-93.3	335411	10105	206734	arena	D7F16	Yamagata Masakage (The Battle of Hitokoto Slope)
@@ -107,6 +107,7 @@
 0xB3FE	8065909	0x35	428785	8062848	247109	23972	97312	143.2	248364	23897	95632	arena	S428785	Yui Shosetsu
 0x916A	9029901	0xEA	161580	9021299	54459	10168	47894	83.0	57815	10020	37168	start	S161580	Onryoki (Desecrated Azure)
 0xEAED	9079861	0xEA	830269	9077457	83093	20109	124312	82.2	83636	20011	124386	arena	S830269	Sagebari Kinsaku (Fortress of Terror)
+0xEAED	9075974	0xEA	248941	9073832	74609	15273	124616	-146.3	74493	15173	124442	arena	S248941	Arie Kenmotsu
 0x4A21	9081915	0xEA	627214	9088577	179815	14360	178450	-115.0	180675	12383	179365	start	S627214	Beatrice the Prudent
 0x4A21	9081915	0xEA	311642	9082692	179269	14483	178883	-87.3	176965	14458	178991	arena	S311642	Nue
 0xA0CB	1167258	0x59	765992	1162241	249633	23592	77988	5.0	249857	23608	79884	start	S765992	Demon of Envy
@@ -301,3 +302,4 @@
 0	0	0x00	937607	0	0	0	0	0.0	0	0	0	summon	S937607	Remnant of Carnage
 0	0	0x00	114325	0	0	0	0	0.0	0	0	0	summon	S114325	Tatarimokke
 0	0	0x00	97312	0	0	0	0	0.0	0	0	0	summon	S97312	Hiruko
+0	0	0x00	248941	0	0	0	0	0.0	0	0	0	summon	S248941	Arie Kenmotsu

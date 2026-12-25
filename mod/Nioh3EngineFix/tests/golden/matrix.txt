@@ -14,8 +14,8 @@ state:rs_target  gone
 write:RS/RS1  gone
 log - [info][crash] RS: applied (1 site(s), <n> attempt(s))
 log - [info][crash] RS: display reset result log installed (DisplaySettingsWatcher -> 226D140; grep RESET)
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Debug.SkipDebugString = 0
 (nothing at install)
@@ -65,7 +65,7 @@ write:RDP/RDP6  gone
 write:RDP/RDP7  gone
 write:RDP/RDP8  gone
 write:RDP/RDP9  gone
-log - [info][fps] EXTRA: render-config options installed (XCLD 0, XFOG 0, XSHD 0, XSHF 0, XTER 0, XAO 0, XFOGS 0, XSSR 0, XSHARP 0 = game, SkipRenewFilter 0)
+log - [info][fps] EXTRA: render-config options installed (XCLD 0, XFOG 0, XSHD 0, XSHF 0, XTER 0, XAO 0, XFOGS 0, XSSR 0, XSHARP 0 = game)
 log - [info][fps] EXTRA: SSR half-size flag installed (XSSR 0; RLR object lookup <img+2CB134>, table global <img+4EBD120> +538)
 log - [info][fps] EXTRA: GI gather scale installed (XGI 0 = x1.00)
 log - [info][core] GIS: applied (4 site(s), <n> attempt(s))
@@ -84,8 +84,8 @@ log - [info][fps] RDP: applied (10 site(s), <n> attempt(s))
 log - [info][fps] EXTRA: foliage view distance installed (x1.00, property copy <img+C41680>)
 log - [info][fps] RDF: applied (1 site(s), <n> attempt(s))
 log - [info][fps] RenderDistance: entities on, placeables on, characters off, foliage on (x1.00)
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 69 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## General.AiApproachReal = 0
 (nothing at install)
@@ -116,6 +116,12 @@ write:+58AE96  gone
 log - [warn][crash] BANNERGUARD: installed at +58AE96 (v2.02) - an area banner whose area is missing (id 0 after a pause closed it) skips its text instead of crashing at +3A0130 (#213) - [General] BannerGuard = 1
 log + [err][crash] BANNERGUARD: off ([General] BannerGuard = 0) - an area banner closed while it starts can still crash the game (+3A0130)
 
+## General.BitFlipGuard = 0
+call:AddVectoredExceptionHandler  changed
+threads  changed
+log - [info][crash] BITFLIPGUARD: installed - a tree pointer with one wrong bit is repaired when the right one can be proven, at most 64 times - [General] BitFlipGuard = 1
+log + [info][crash] BITFLIPGUARD: off ([General] BitFlipGuard = 0) - one wrong bit in a tree pointer closes the game
+
 ## General.ControllerFeatures = 0
 group:HV  gone
 group:X1  gone
@@ -129,14 +135,17 @@ state:x1_pmgr  gone
 write:+32C030  gone
 write:HV/HV  gone
 write:X1/X1  gone
+write:X1/X1A  gone
+write:X1/X1P  gone
 log - [info][fps] HV: applied (1 site(s), <n> attempt(s))
 log - [info][fps] HV: installed (haptic stream loop 2975210: 1 ms sleep per pass instead of a spin; #165354)
-log - [info][menu] X1: applied (1 site(s), <n> attempt(s))
+log - [info][menu] X1: no search for controllers on a thread of its own - the game goes on asking the empty slots itself
+log - [info][menu] X1: applied (3 site(s), <n> attempt(s))
 log - [info][menu] IK: input kick at the logic-frame start (pad-stage wait cap 0 ms); TS probes on
 log + [info][menu] IK: input kick stock (switch off) (pad-stage wait cap 0 ms); TS probes on
 log - [warn][menu] HOLDKEYGAP: installed at +32C034 (known build) - [General] HoldKeyGap = 3 (a move key between two uneven frames is tested instead of skipped; max gap 4.0 frames)
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 75 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 83 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## General.DeviceResetGuard = 0
 write:+13E9E60  gone
@@ -152,6 +161,12 @@ log + [err][crash] DEVRESETGUARD: off ([General] DeviceResetGuard = 0) - a faile
 
 ## General.FullRate120 = 0
 (nothing at install)
+
+## General.GadgetListGuard = 0
+call:AddVectoredExceptionHandler  changed
+threads  changed
+log - [info][crash] GADGETLISTGUARD: installed in 14 of 14 loops - a part of a stage object that is not there is passed over instead of closing the game - [General] GadgetListGuard = 1
+log + [warn][crash] GADGETLISTGUARD: off ([General] GadgetListGuard = 0) - a missing part of a stage object closes the game
 
 ## General.GroupTimer120 = 0
 (nothing at install)
@@ -217,6 +232,12 @@ write:+31ABC  gone
 log - [info][crash] RESINFOGUARD: installed at +31ABC (v2.02) - a resource header whose sizes do not add up is rejected instead of closing the game (#145) - [General] ResInfoGuard = 1
 log + [info][crash] RESINFOGUARD: off ([General] ResInfoGuard = 0) - a bad resource header still hits the game breakpoint
 
+## General.UiNodeGuard = 0
+call:AddVectoredExceptionHandler  changed
+threads  changed
+log - [warn][crash] UINODEGUARD: installed - a piece of a menu or HUD layout that cannot be read is left out for a frame instead of closing the game - [General] UiNodeGuard = 1
+log + [info][crash] UINODEGUARD: off ([General] UiNodeGuard = 0) - a wrong pointer to a piece of a menu or HUD layout closes the game
+
 ## Menu.Enabled = 0
 (nothing at install)
 
@@ -230,8 +251,8 @@ state:aabb_resume  gone
 write:AABB/AABB  gone
 log - [info][fps] AABB: applied (1 site(s), <n> attempt(s))
 log - [info][fps] AABB: SSE character AABB cave installed, switch ON
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.AS = 0
 log - [info][stream] AS0: superseded by AS (AS_Slots has slot 0)
@@ -260,8 +281,8 @@ log - [info][stream] AX thread lifetime: <counts>
 log - [info][stream] AX: applied (2 site(s), <n> attempt(s))
 log - [info][stream] AX: ON (AW extras: SubReqLoad join 4A2D0 + MW task path 3FD10 wait on the KIDS task; startup-only; no work skipped)
 log + [warn][stream] AX: skipped (needs AW = 1 or 2 installed), stock retained
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 75 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 83 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.AX = 0
 group:AX  gone
@@ -271,8 +292,8 @@ log - [info][stream] AX install diagnostics: <counts>
 log - [info][stream] AX thread lifetime: <counts>
 log - [info][stream] AX: applied (2 site(s), <n> attempt(s))
 log - [info][stream] AX: ON (AW extras: SubReqLoad join 4A2D0 + MW task path 3FD10 wait on the KIDS task; startup-only; no work skipped)
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.B = 0
 group:B  gone
@@ -280,8 +301,8 @@ state:gal_enable  gone
 state:gal_resume  gone
 write:B/B  gone
 log - [info][core] B: applied (1 site(s), <n> attempt(s))
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.BPO = 0
 group:BPO  gone
@@ -306,8 +327,8 @@ write:BPO/BPOV5  gone
 write:BPO/BPOV6  gone
 log - [info][fps] BPO: applied (10 site(s), <n> attempt(s))
 log - [info][fps] BPO: BoundsFromPartObbs caves installed (quaternion memo yes with 16384 entries, plain ready loads yes, Vec4CopyW0 copy yes), switch ON
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.C419 = 0
 write:+9CA58  gone
@@ -332,6 +353,23 @@ log + [info][fps] CBU: table wrapper at 118E19: CBN ON, CBT -, stats off (every 
 log - [info][fps] RCO: update-rate knobs installed: LPVR ON (LPVUpdateFrequency = 2), SKYR ON (SkylightAmbientUpdateFreq = 4.000), FOGT ON (VolumetricFogTemporalFactor = 0.500), CLDR ON (VolumetricCloudReprojectionBlendWeightCurrentFrame = 0.500
 log + [info][fps] RCO: update-rate knobs installed: LPVR ON (LPVUpdateFrequency = 2), SKYR ON (SkylightAmbientUpdateFreq = 4.000), FOGT ON (VolumetricFogTemporalFactor = 0.500), CLDR - (VolumetricCloudReprojectionBlendWeightCurrentFrame = 0.500)
 
+## Patches.CLS = 0
+group:CLS  gone
+state:cls_bendExit  gone
+state:cls_bendResume  gone
+state:cls_boxExit  gone
+state:cls_boxResume  gone
+state:cls_distExit  gone
+state:cls_distResume  gone
+state:cls_enable  gone
+write:CLS/CLS1  gone
+write:CLS/CLS2  gone
+write:CLS/CLS3  gone
+log - [info][core] CLS: applied (3 site(s), <n> attempt(s))
+log - [info][core] CLS: cloth solver, four numbers at a time (distance 44D22, bend 453C7, box 4030AA): on (live: Tuning.CLS = 0 / 1)
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+
 ## Patches.CP = 0
 state:cp_enable  gone
 log - [info][core] CP/SPF: worker prefetch caves installed: CP ON, SPF ON
@@ -346,6 +384,15 @@ state:dl_enable  gone
 log - [info][fps] DL: dead first part-map lookup (D83F4, CP group) switch ON
 log + [info][fps] DL: dead first part-map lookup (D83F4, CP group) switch off
 
+## Patches.DPW = 0
+group:DPW  gone
+write:DPW/DPW1  gone
+write:DPW/DPW2  gone
+log - [info][core] DPW: applied (2 site(s), <n> attempt(s))
+log - [info][core] DPW: the first token of a frame goes to the command thread before the wait for the last Present: on (live: Tuning.DPW = 0 / 1)
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+
 ## Patches.DQ = 0
 state:dp_dq_enable  gone
 state:dp_dq_exit  gone
@@ -358,8 +405,8 @@ group:DS  gone
 write:DS/DS  gone
 log - [info][fps] DS: applied (1 site(s), <n> attempt(s))
 log - [info][fps] DS: 1 ms retry spin of the main loop (1A74BDA) sleeps on a timer, margin 150 us (switch ON)
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.DXB = 0
 write:+111A90  gone
@@ -384,8 +431,8 @@ state:e1_enq  gone
 write:E1/E1A  gone
 write:E1/E1B  gone
 log - [info][core] E1: applied (2 site(s), <n> attempt(s))
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.ED = 0
 group:ED  gone
@@ -396,15 +443,15 @@ write:ED/EDj  gone
 write:ED/EDk  gone
 log - [info][fps] ED: applied (2 site(s), <n> attempt(s))
 log - [info][fps] ED: EffectDisp empty-list skip installed, switch ON
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.ESM1 = 0
 group:ESM1  gone
 write:ESM1/ESM1  gone
 log - [info][core] ESM1: applied (1 site(s), <n> attempt(s))
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.FG = 0
 (nothing at install)
@@ -416,8 +463,8 @@ write:FGC/FGC1  gone
 write:FGC/FGC2  gone
 log - [info][fps] FGC: applied (2 site(s), <n> attempt(s))
 log - [info][fps] FGC: frame-generation copy-job null guard installed ([Patches] FGC = 1)
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.FGOnWine = 0
 (nothing at install)
@@ -435,8 +482,8 @@ state:fpc_rhi  gone
 state:fpc_rlo  gone
 write:FPC/FPC  gone
 log - [info][fps] FPC: applied (1 site(s), <n> attempt(s))
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.FgQueue = 0
 group:FGQ  gone
@@ -445,8 +492,8 @@ write:FGQ/FGQ1  gone
 log - [info][core] FGQ: applied (1 site(s), <n> attempt(s))
 log - [info][fps] FgQueue: ON (game may queue 1 more real frame(s) under FSR frame generation)
 log + [info][fps] FgQueue: off (stock; [Patches] FgQueue=1 or Settings > Frame Gen to try it)
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.FgUiWait = 0
 group:FGU  gone
@@ -454,8 +501,20 @@ write:FGU/FGU1  gone
 log - [info][core] FGU: applied (1 site(s), <n> attempt(s))
 log - [info][fps] FgUiWait: ON (game queue waits for the frame-gen composite one Present older)
 log + [info][fps] FgUiWait: off (stock)
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+
+## Patches.GCV = 0
+group:GCV  gone
+write:GCV/GCV1  gone
+write:GCV/GCV2  gone
+write:GCV/GCV3  gone
+write:GCV/GCV4  gone
+write:GCV/GCV5  gone
+log - [info][core] GCV: applied (5 site(s), <n> attempt(s))
+log - [info][core] GCV: ON (the graphics card's progress is asked only when the last answer is too old, compute dispatches)
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.GF = 0
 group:GF  gone
@@ -465,8 +524,8 @@ log - [info][fps] GF: applied (2 site(s), <n> attempt(s))
 log - [info][fps] GF: GPU-fence waits use SetEventOnCompletion + an event wait (100 ms rounds) instead of Sleep(0)
 log - [info][load] LoadOnlyCpuFixes = 0 (off, GF/W6/RWb follow their own keys); user GF 1 W6 1 RWb 1
 log + [info][load] LoadOnlyCpuFixes = 0 (off, GF/W6/RWb follow their own keys); user GF 0 W6 1 RWb 1
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.GIMerge = 0
 threads  changed
@@ -487,8 +546,8 @@ write:GL1/GL1a  gone
 write:GL1/GL1b  gone
 log - [info][fps] GL1: applied (2 site(s), <n> attempt(s))
 log - [info][fps] GL1: task-list prefetch installed (E266D1 proximity pass, E26690 task-state pass)
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.GpuUploadHeap = 0
 write:+3BF0E18  changed
@@ -504,8 +563,8 @@ state:hv_loop  gone
 write:HV/HV  gone
 log - [info][fps] HV: applied (1 site(s), <n> attempt(s))
 log - [info][fps] HV: installed (haptic stream loop 2975210: 1 ms sleep per pass instead of a spin; #165354)
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.HybridPin = 0
 write:+323EEA0  gone
@@ -533,8 +592,8 @@ write:J1/J1f  gone
 write:J1/J1g  gone
 write:J1/J1h  gone
 log - [info][core] J1: applied (8 site(s), <n> attempt(s))
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.J2 = 0
 group:J2  gone
@@ -563,8 +622,8 @@ write:J2/J2p4  gone
 write:J2/J2p5  gone
 log - [info][fps] J2: applied (15 site(s), <n> attempt(s))
 log - [info][fps] J2: savedPriority double-xchg plain-load guard (5 sites) + 10 extended plain-load atomics installed
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.KidstsCap = 0
 (nothing at install)
@@ -582,8 +641,8 @@ write:LC/LCa  gone
 write:LC/LCb  gone
 log - [info][stream] LC: applied (2 site(s), <n> attempt(s))
 log - [info][stream] LC: resource-load managers A/B in-flight cap 10 -> 16 (ini LC = 1)
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.LK = 0
 group:LK  gone
@@ -605,8 +664,8 @@ write:LK/LKO1  gone
 write:LK/LKO2  gone
 write:LK/LKO3  gone
 log - [info][core] LK: applied (17 site(s), <n> attempt(s))
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.LPVR = 0
 log - [info][fps] RCO: update-rate knobs installed: LPVR ON (LPVUpdateFrequency = 2), SKYR ON (SkylightAmbientUpdateFreq = 4.000), FOGT ON (VolumetricFogTemporalFactor = 0.500), CLDR ON (VolumetricCloudReprojectionBlendWeightCurrentFrame = 0.500
@@ -618,8 +677,8 @@ write:LRL/LRL2  gone
 write:LRL/LRL3  gone
 log - [info][stream] LRL: applied (2 site(s), <n> attempt(s))
 log - [info][stream] LRL: ON (ObjHandleResolve 1A1928 + ObjUpdatePerObject 1A83D1 read-only lock cmpxchg -> plain mov)
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.LW = 0
 group:LW  gone
@@ -639,18 +698,20 @@ log - [info][stream] TSQ: ON (RequestLoadJob 1343CDD & TrySyncJob 1343D1E no-pro
 log + [info][stream] TSQ: ON (RequestLoadJob 1343CDD & TrySyncJob 1343D1E no-progress Sleep(1) + wake skip; LW=off)
 log - [info][stream] TSM: ON ([App]TrySyncManager 1FF0D2/1FF12E progress-gated Sleep(1) fallthrough; LW=ON)
 log + [info][stream] TSM: ON ([App]TrySyncManager 1FF0D2/1FF12E progress-gated Sleep(1) fallthrough; LW=off)
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.M1 = 0
 group:M1  gone
 state:m1_enable  gone
 state:m1_resume  gone
 state:m1_stock  gone
+state:m1c_resume  gone
 write:M1/M1  gone
-log - [info][core] M1: applied (1 site(s), <n> attempt(s))
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+write:M1/M1C  gone
+log - [info][core] M1: applied (2 site(s), <n> attempt(s))
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.M2 = 0
 group:M2  gone
@@ -660,8 +721,8 @@ write:M2/M2c  gone
 write:M2/M2d  gone
 write:M2/M2e  gone
 log - [info][core] M2: applied (5 site(s), <n> attempt(s))
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.MA = 0
 group:MA  gone
@@ -694,8 +755,8 @@ log - [info][core] MA: applied (25 site(s), <n> attempt(s))
 log - [info][core] MA: 25 main-thread locked atomic loads -> plain loads (4AA34 x5, 4B104 x3, 419A8 x16, 1E835B x1)
 log - [info][core] C419: MeshletUpdateEntryFlags 419A8 -> one CAS per changed entry, none when unchanged (MA body, switch ON)
 log + [info][core] C419: MeshletUpdateEntryFlags 419A8 -> one CAS per changed entry, none when unchanged (stock body, switch ON)
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.MLM = 0
 group:MLM  gone
@@ -706,11 +767,23 @@ state:mlm_pSleep  gone
 write:MLM/MLM1  gone
 log - [info][stream] MLM: applied (1 site(s), <n> attempt(s))
 log - [info][stream] MLM: ON ([App]MuscleLoadManager 1FFD0D zero-erase spin -> Sleep(1) after mutex unlock)
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.MPCS = 0
 log - [warn][fps] MPCS: NOT installed - shader_dx12\0x29ee0902.file not readable (install the mpc item first: gpu-shaders\apply_sweep.ps1 -Item mpc)
+
+## Patches.MPT = 0
+group:MPT  gone
+state:mpt_count  gone
+state:mpt_enable  gone
+state:mpt_exit  gone
+state:mpt_resume  gone
+write:MPT/MPT  gone
+log - [info][core] MPT: applied (1 site(s), <n> attempt(s))
+log - [info][core] MPT: page countdown without a call per page: on (live: Tuning.MPT = 0 / 1)
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.MQ = 0
 group:MQ  gone
@@ -720,8 +793,8 @@ state:mq_resume  gone
 write:MQ/MQ  gone
 log - [info][fps] MQ: applied (1 site(s), <n> attempt(s))
 log - [info][fps] MQ: MatrixFromScaleQuatTrans SSE cave installed, switch ON
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.MW = 0
 group:MW  gone
@@ -731,8 +804,8 @@ log - [info][fps] MW install diagnostics: <counts>
 log - [info][fps] MW thread lifetime: <counts>
 log - [info][fps] MW: applied (2 site(s), <n> attempt(s))
 log - [info][fps] MW: ON (paired meshlet completion wait/wake; startup-only; no job work skipped)
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.NS = 0
 group:NS  gone
@@ -742,8 +815,8 @@ write:NS/NSa  gone
 write:NS/NSb  gone
 log - [info][fps] NS: applied (2 site(s), <n> attempt(s))
 log - [info][fps] NS: JobHelpStep NoSleepFlag PAUSE/yield backoff installed (NS_Pauses=8, NS_YieldEvery=32)
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.OBJN = 0
 group:OBJN  gone
@@ -752,8 +825,8 @@ state:objn_skip  gone
 write:OBJN/OBJN1  gone
 log - [info][stream] OBJN: applied (1 site(s), <n> attempt(s))
 log - [info][stream] OBJN: ON (per-object loop: a null or non-canonical table entry at 131934 skips that item instead of faulting at 131957)
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.OPF = 0
 group:OPF  gone
@@ -771,8 +844,8 @@ write:OPF/OPF4a  gone
 write:OPF/OPF4b  gone
 log - [info][stream] OPF: applied (6 site(s), <n> attempt(s))
 log - [info][stream] OPF: ON (6 KIDS object-loop software prefetch caves: 204584/2040A0/1A7B38/1A7BF0->3AF00/13233B0/1A7408)
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.P12 = 0
 write:+226C372  gone
@@ -796,16 +869,27 @@ log - [info][fps] PD install diagnostics: <counts>
 log - [info][fps] PD thread lifetime: <counts>
 log - [info][fps] PD: applied (1 site(s), <n> attempt(s))
 log - [info][fps] PD: ON (present-queue drain spin 252730: PAUSE x64 then SwitchToThread; native re-check decides; startup-only)
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.PFG = 0
 group:PFG  gone
 write:PFG/PFG  gone
 log - [info][stream] PFG: applied (1 site(s), <n> attempt(s))
 log - [info][stream] PFG: ObjUpdateJobRoot JobParallelForSplit grainSize 1 -> 16 installed (18296B)
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+
+## Patches.PGR = 0
+group:PGR  gone
+state:pgr_enable  gone
+state:pgr_exit  gone
+state:pgr_resume  gone
+write:PGR/PGR  gone
+log - [info][core] PGR: applied (1 site(s), <n> attempt(s))
+log - [info][core] PGR: closed menu handlers skip the pause gate: on (live: Tuning.PGR = 0 / 1)
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.PJ = 0
 threads  changed
@@ -824,8 +908,8 @@ state:pp_enable  gone
 state:pp_target  gone
 write:PP/PP  gone
 log - [info][core] PP: applied (1 site(s), <n> attempt(s))
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.PT1 = 0
 group:PT1  gone
@@ -844,8 +928,8 @@ write:PT1/PT1d  gone
 write:PT1/PT1r  gone
 log - [info][fps] PT1: applied (5 site(s), <n> attempt(s))
 log - [info][fps] PT1: pool lock held once per texture in TextureStreamRequestTiles, switch ON
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.PTS = 0
 write:+1C73D2D  gone
@@ -880,8 +964,8 @@ log - [info][fps] RD install diagnostics: <counts>
 log - [info][fps] RD thread lifetime: <counts>
 log - [info][fps] RD: applied (2 site(s), <n> attempt(s))
 log - [info][fps] RD: ON (paired renderer drain; startup-only; full native predicate retained)
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.RPA = 0
 state:dp_rpa_enable  gone
@@ -895,15 +979,15 @@ write:RWb/RWb  gone
 log - [info][core] RWb: applied (1 site(s), <n> attempt(s))
 log - [info][load] LoadOnlyCpuFixes = 0 (off, GF/W6/RWb follow their own keys); user GF 1 W6 1 RWb 1
 log + [info][load] LoadOnlyCpuFixes = 0 (off, GF/W6/RWb follow their own keys); user GF 1 W6 1 RWb 0
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.S1 = 0
 group:S1  gone
 write:S1/S1  gone
 log - [info][core] S1: applied (1 site(s), <n> attempt(s))
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.SFA = 0
 group:SFA  gone
@@ -911,8 +995,8 @@ state:sfa_exit  gone
 write:SFA/SFA1  gone
 log - [info][fps] SFA: applied (1 site(s), <n> attempt(s))
 log - [info][fps] SFA: ON (ObjCountValidSlots 428E0 register-built 8B slot record)
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.SFB = 0
 group:SFB  gone
@@ -920,8 +1004,21 @@ state:sfb_exit  gone
 write:SFB/SFB1  gone
 log - [info][fps] SFB: applied (1 site(s), <n> attempt(s))
 log - [info][fps] SFB: ON (ObjUpdateEntryList CE29E Full-SSE inlined CE5F0 + transpose + origin-delta + prefetch)
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+
+## Patches.SJW = 0
+group:SJW  gone
+state:sjw_flag  gone
+state:sjw_wake  gone
+write:SJW/SJW1  gone
+write:SJW/SJW2  gone
+write:SJW/SJW3  gone
+write:SJW/SJW4  gone
+log - [info][core] SJW: applied (4 site(s), <n> attempt(s))
+log - [info][core] SJW: the stage worker sleeps on its flag (12DD115; woken at 63C9A7, 221D610, 2222A4A): on (live: Tuning.SJW = 0 / 1)
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.SKYR = 0
 log - [info][fps] RCO: update-rate knobs installed: LPVR ON (LPVUpdateFrequency = 2), SKYR ON (SkylightAmbientUpdateFreq = 4.000), FOGT ON (VolumetricFogTemporalFactor = 0.500), CLDR ON (VolumetricCloudReprojectionBlendWeightCurrentFrame = 0.500
@@ -936,8 +1033,8 @@ write:SPF/SPF  gone
 log - [info][fps] SPF: applied (1 site(s), <n> attempt(s))
 log - [info][core] CP/SPF: worker prefetch caves installed: CP ON, SPF ON
 log + [info][core] CP/SPF: worker prefetch caves installed: CP ON, SPF -
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.SPR = 0
 group:SPR  gone
@@ -947,8 +1044,8 @@ state:spr_ufFn  gone
 write:SPR/SPg  gone
 write:SPR/SPu  gone
 log - [info][fps] SPR: applied (2 site(s), <n> attempt(s))
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.SRT = 0
 threads  changed
@@ -972,8 +1069,8 @@ write:TS/TSw  gone
 log - [info][fps] TS: applied (4 site(s), <n> attempt(s))
 log - [info][menu] IK: input kick at the logic-frame start (pad-stage wait cap 0 ms); TS probes on
 log + [info][menu] IK: input kick at the logic-frame start (pad-stage wait cap 0 ms)
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.TSM = 0
 group:TSM  gone
@@ -985,8 +1082,8 @@ write:TSM/TSMa  gone
 write:TSM/TSMb  gone
 log - [info][stream] TSM: applied (2 site(s), <n> attempt(s))
 log - [info][stream] TSM: ON ([App]TrySyncManager 1FF0D2/1FF12E progress-gated Sleep(1) fallthrough; LW=ON)
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.TSQ = 0
 group:TSQ  gone
@@ -1001,8 +1098,13 @@ write:TSQ/TSQr  gone
 write:TSQ/TSQt  gone
 log - [info][stream] TSQ: applied (2 site(s), <n> attempt(s))
 log - [info][stream] TSQ: ON (RequestLoadJob 1343CDD & TrySyncJob 1343D1E no-progress Sleep(1) + wake skip; LW=ON)
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+
+## Patches.UQ = 0
+write:+470450  gone
+write:+4706B0  gone
+log - [info][fps] UQ: on (Map 1CD74A, Unmap 1CD949: 1 of 1)
 
 ## Patches.UTM = 0
 group:UTM  gone
@@ -1015,8 +1117,8 @@ state:utm_pSleep  gone
 write:UTM/UTM1  gone
 log - [info][stream] UTM: applied (1 site(s), <n> attempt(s))
 log - [info][stream] UTM: ON (KTGLGraph.Cache.UpdateTileMapping 126689 ring-full spin -> Sleep(1) after SRWLock release)
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.VRR = 0
 state:vrr_enable  gone
@@ -1028,8 +1130,19 @@ write:VSMA/VSMA2  gone
 write:VSMA/VSMA3  gone
 log - [info][fps] VSMA: VSM waiting-tile amortisation installed, switch ON (K 2, front 2 x budget, first-visit draw off)
 log - [info][fps] VSMA: applied (3 site(s), <n> attempt(s))
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+
+## Patches.VST = 0
+group:VST  gone
+state:vst_enable  gone
+state:vst_next  gone
+state:vst_resume  gone
+write:VST/VST  gone
+log - [info][core] VST: applied (1 site(s), <n> attempt(s))
+log - [info][core] VST: shadow tile test, four triangles at once: on (live: Tuning.VST = 0 / 1)
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.W1 = 0
 group:W1  gone
@@ -1040,8 +1153,8 @@ order  changed
 log - [info][fps] W1: applied (1 site(s), <n> attempt(s))
 log - [info][fps] W1B: glyph padding clear 61BAC -> plain stores (switch ON; off = W1 rep stosd)
 log + [info][fps] W1B: glyph padding clear 61BAC -> plain stores (switch ON; off = original read-modify-write loop)
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.W1B = 0
 state:dp_w1b_enable  gone
@@ -1064,8 +1177,8 @@ log - [info][core] W2a: applied (1 site(s), <n> attempt(s))
 log - [info][core] W2b: applied (1 site(s), <n> attempt(s))
 log - [info][core] W2c: applied (1 site(s), <n> attempt(s))
 log - [info][core] W2d: applied (1 site(s), <n> attempt(s))
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 73 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 81 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.W3 = 0
 (nothing at install)
@@ -1084,8 +1197,8 @@ log - [info][core] W6W: applied (1 site(s), <n> attempt(s))
 log - [warn][fps] W6: hybrid present wait on (spin 50 us, then WaitOnAddress, 1 ms timeout); waker at the Present thread's flag clear installed
 log - [info][load] LoadOnlyCpuFixes = 0 (off, GF/W6/RWb follow their own keys); user GF 1 W6 1 RWb 1
 log + [info][load] LoadOnlyCpuFixes = 0 (off, GF/W6/RWb follow their own keys); user GF 1 W6 0 RWb 1
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 75 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 83 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.WF = 0
 group:WF  gone
@@ -1095,8 +1208,8 @@ write:WF/WF2a  gone
 write:WF/WF2b  gone
 log - [info][fps] WF: applied (4 site(s), <n> attempt(s))
 log - [info][fps] WF: Wake-Forward installed (JobWakeOneInPool 48B9C + JobWakeOne 48C84 scan 0..N-1; Worker 0 first)
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.WG = 0
 state:wg_installed  gone
@@ -1111,8 +1224,8 @@ state:wl_closeHandle  gone
 state:wl_enable  gone
 write:WL/WL  gone
 log - [info][fps] WL: applied (1 site(s), <n> attempt(s))
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.WakeStats = 0
 state:ws_enable  gone
@@ -1123,9 +1236,12 @@ state:x1_enable  gone
 state:x1_iat  gone
 state:x1_pmgr  gone
 write:X1/X1  gone
-log - [info][menu] X1: applied (1 site(s), <n> attempt(s))
-log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+write:X1/X1A  gone
+write:X1/X1P  gone
+log - [info][menu] X1: no search for controllers on a thread of its own - the game goes on asking the empty slots itself
+log - [info][menu] X1: applied (3 site(s), <n> attempt(s))
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Perf.CharHelpWait = 0
 threads  changed
@@ -1160,3 +1276,17 @@ log - [info][fps] IATS: 7 wanted kernel32 imports found, 0 pointed into the ASI 
 state:vrr_hsOn  gone
 log - [info][fps] VRR HitStopFix=1: hit-stop timers drain by real time while armed - P11 installed, ON (GH #159, live menu switch)
 log + [info][fps] VRR HitStopFix=0: hit-stop timers drain by real time while armed - P11 installed, OFF (GH #159, live menu switch)
+
+## VRR.RealTick = 0
+group:VRR real ticks  gone
+state:tick_fn  gone
+state:tick_getter  gone
+write:VRRTICK/T1  gone
+write:VRRTICK/T2  gone
+write:VRRTICK/T3  gone
+write:VRRTICK/T4  gone
+write:VRRTICK/T5  gone
+log - [info][fps] VRR real ticks: applied (5 site(s), <n> attempt(s))
+log - [info][fps] VRR RealTick=1: shots, shot bursts and object scripts keep real time below the fps cap - installed
+log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).

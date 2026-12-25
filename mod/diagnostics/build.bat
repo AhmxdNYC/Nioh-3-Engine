@@ -19,9 +19,15 @@ set "TF=/nologo /EHsc /std:c++17 /W4 /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNI
 rem CLOCK log: made-up clock faults -> flags
 cl %TF% /Febuild\clockhealth_test.exe /Fobuild\t\ tests\clockhealth_test.cpp || exit /b 1
 build\clockhealth_test.exe || exit /b 1
+rem is the graphics card the limit (common/gpu_busy.h)
+cl %TF% /WX /Febuild\gpu_busy_test.exe /Fobuild\t\ tests\gpu_busy_test.cpp || exit /b 1
+build\gpu_busy_test.exe || exit /b 1
 rem freeze cause of a pause reason (GH #297)
 cl %TF% /Febuild\hitch_cause_test.exe /Fobuild\t\ tests\hitch_cause_test.cpp || exit /b 1
 build\hitch_cause_test.exe || exit /b 1
+rem who holds a freeze up: over 200 threads, the logic threads named, one line per freeze, off by default
+cl %TF% /Febuild\hitchwho_test.exe /Fobuild\t\ tests\hitchwho_test.cpp hitchwho.cpp /link kernel32.lib user32.lib || exit /b 1
+build\hitchwho_test.exe || exit /b 1
 rem #299 FileLinger: every way out of the ring closes the handle; the RefRelease template on the dumps
 cl %TF% /Febuild\fhlinger_test.exe /Fobuild\t\ tests\fhlinger_test.cpp || exit /b 1
 build\fhlinger_test.exe || exit /b 1
@@ -57,14 +63,14 @@ rem its keys are in its own ini only, with the values the code uses
 where py >nul 2>nul && py -I tests\test_dg_ini.py || exit /b 1
 set "CF=/nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE"
 cl %CF% /Fobuild\ diagnostics.cpp dg_feed.cpp dg_log.cpp dg_sink.cpp dg_sites.cpp dg_gamerva.cpp ^
-    hitchlog.cpp perfsnap.cpp memstats.cpp dxgidiag.cpp gpuprof.cpp mlprobe.cpp mpccheck.cpp ^
+    hitchlog.cpp hitchwho.cpp perfsnap.cpp memstats.cpp dxgidiag.cpp gpuprof.cpp mlprobe.cpp mpccheck.cpp ^
     jt.cpp sp.cpp fhlinger.cpp fnprobe.cpp livectl.cpp replayprof.cpp assetlog.cpp ossprobe.cpp dsubcount.cpp vfxstats.cpp bkstats.cpp padlat.cpp || exit /b 1
 ml64 /nologo /c /W3 /Fobuild\jt_caves.obj jt.asm || exit /b 1
 ml64 /nologo /c /W3 /Fobuild\replayprof_thunks.obj replayprof.asm || exit /b 1
 ml64 /nologo /c /W3 /Fobuild\ossprobe_thunks.obj ossprobe.asm || exit /b 1
 link /nologo /DLL /OUT:build\Nioh3Diagnostics.dll /PDB:build\Nioh3Diagnostics.pdb /DEBUG:FULL /OPT:REF /OPT:ICF ^
     build\diagnostics.obj build\dg_feed.obj build\dg_log.obj build\dg_sink.obj build\dg_sites.obj build\dg_gamerva.obj ^
-    build\hitchlog.obj build\perfsnap.obj build\memstats.obj build\dxgidiag.obj build\gpuprof.obj build\mlprobe.obj ^
+    build\hitchlog.obj build\hitchwho.obj build\perfsnap.obj build\memstats.obj build\dxgidiag.obj build\gpuprof.obj build\mlprobe.obj ^
     build\mpccheck.obj build\jt.obj build\jt_caves.obj build\sp.obj build\fhlinger.obj build\fnprobe.obj build\livectl.obj ^
     build\replayprof.obj build\replayprof_thunks.obj build\assetlog.obj build\ossprobe.obj build\ossprobe_thunks.obj build\dsubcount.obj build\vfxstats.obj build\bkstats.obj build\padlat.obj ^
     kernel32.lib user32.lib psapi.lib dxgi.lib d3d12.lib advapi32.lib version.lib || exit /b 1

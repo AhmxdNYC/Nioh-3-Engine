@@ -1,7 +1,6 @@
-// rows_golden_test.cpp - both pages show exactly what they showed inside Engine Fix's menu: the states of rows_scenarios.h are played
-// on this mod's own page code and every row, value, color, help text, press and status line is compared with the recording made from
-// the old menu code before the move (fixtures/rows_before_move.txt). No game.
-//   rows_golden_test <fixtures folder>
+// rows_golden_test.cpp - both pages show exactly what was recorded: the states of rows_scenarios.h are played on the page code and every
+// row, value, color, help text, press and status line is compared with fixtures/rows_recorded.txt. No game.
+//   rows_golden_test <fixtures folder> [record]   (record: write the file anew after a wanted change, then read its diff)
 #define _CRT_SECURE_NO_WARNINGS
 #include <cstdlib>
 #include <string>
@@ -48,7 +47,15 @@ int main(int argc, char** argv) {
     rewind(f);
     for (size_t k; (k = fread(b, 1, sizeof b, f)) > 0;) now.append(b, k);
     fclose(f);
-    const std::string was = scen::ReadAll((std::string(argv[1]) + "/rows_before_move.txt").c_str());
+    const std::string file = std::string(argv[1]) + "/rows_recorded.txt";
+    if (argc > 2 && !strcmp(argv[2], "record")) {
+        if (fopen_s(&f, file.c_str(), "wb") || !f) return 2;
+        fwrite(now.data(), 1, now.size(), f);
+        fclose(f);
+        printf("rows_golden_test: recorded\n");
+        return 0;
+    }
+    const std::string was = scen::ReadAll(file.c_str());
     int bad = was.size() < 1000, line = 0;
     std::string state;
     for (size_t i = 0, j = 0; i < was.size() || j < now.size();) {
@@ -57,7 +64,7 @@ int main(int argc, char** argv) {
         if (!x.empty() && x.back() == '\r') x.pop_back();
         if (!y.compare(0, 3, "== ")) state = y;
         ++line;
-        if (x != y && ++bad <= 10) printf("FAIL line %d (%s)\n  before: %s\n  now:    %s\n", line, state.c_str(), x.c_str(), y.c_str());
+        if (x != y && ++bad <= 10) printf("FAIL line %d (%s)\n  recorded: %s\n  now:      %s\n", line, state.c_str(), x.c_str(), y.c_str());
         i = a == std::string::npos ? was.size() : a + 1;
         j = c == std::string::npos ? now.size() : c + 1;
     }

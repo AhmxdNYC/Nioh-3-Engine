@@ -1,6 +1,7 @@
 // ---- per-present processing -----------------------------------------------------------------------------------------------
 ULONGLONG g_lastOwnPad = 0, g_lastOwnPadScan = 0, g_lastOwnKey = 0;
 bool g_ownConnected[4] = {};
+padsearch::Search g_ownSearch;  // new controllers: not on this thread, the picture waits for it
 bool g_loggedPadFallback = false, g_loggedKeyFallback = false;
 
 bool g_paused = false;  // the reminder's "game is paused" (PauseDetect)
@@ -22,12 +23,16 @@ void OwnPolling(ULONGLONG t) {
                  g_padHooked ? "the game has not polled its pad for 0.5 s" : "the game's XInputGetState is not hooked");
         }
         g_lastOwnPad = t;
-        const bool scan = t - g_lastOwnPadScan >= 2000;  // empty slots are expensive on Windows: probe them every 2 s
+        g_ownSearch.Start(reinterpret_cast<padsearch::Read>(g_xiOwn));
+        // empty slots are expensive on Windows: without the search thread probe them every 2 s
+        const bool scan = g_ownSearch.state() == padsearch::kNo && t - g_lastOwnPadScan >= 2000;
         if (scan) g_lastOwnPadScan = t;
         for (DWORD i = 0; i < 4; ++i) {
-            if (!g_ownConnected[i] && !scan) continue;
+            if (!g_ownConnected[i] && !scan && !g_ownSearch.Found(i)) continue;
             XINPUT_STATE st{};
             g_ownConnected[i] = g_xiOwn(i, &st) == ERROR_SUCCESS;
+            g_ownSearch.Use(i, g_ownConnected[i]);
+            if (!g_ownConnected[i]) g_ownSearch.Lost(i);
             if (g_ownConnected[i]) PadFeedSafe(i, &st, true);
         }
     }
@@ -91,6 +96,22 @@ void PauseDetect() {
     PauseGateSnapshot(g, s.control_mask);
 }
 
+// The mod whose page the menu shows: a hosted page, or the tab made from its manifest. "" = none.
+const char* OpenPageMod() {
+    if (!g_open) return "";
+    const int id = g_rematchPage ? g_hostTab : g_pages.page == pModPage ? kModTabFirst + g_modTab : -1, slot = HostedSlot(id), tab = id - kModTabFirst;
+    if (slot >= 0) return pageroute::kSlotTable[slot].mod;
+    return tab >= 0 && tab < (int)modtabs::g_tabs.size() ? modtabs::g_tabs[(size_t)tab].m.name.c_str() : "";
+}
+// Once per picture, for overlay_rule.h: whose overlays stay on screen while the menu is open.
+void OverlayPageFrame() {
+    static std::string was;
+    const char* mod = OpenPageMod();
+    if (was != mod || (*mod && !ovrule::g_pageModule.load())) { was = mod; ovrule::g_pageModule = *mod ? modtabs::ImageOf(mod) : nullptr; }
+    const int pg = g_pages.page;
+    ovrule::g_menuPage = g_open && !g_rematchPage && (pg == pOvFps || pg == pOvController || pg == pOvInput);
+}
+
 // Direct settings sliders have no modal edit session. While a value is being
 // adjusted/accepted, consume Y without closing. Hosted modal editors advertise
 // Editing; outstanding provider actions also retain input ownership.
@@ -117,17 +138,19 @@ void RowLabel(int id, char* out, int cap) {
     if (id >= 0 && id < kCount) snprintf(out, (size_t)cap, "%s", kItems[id].plain);
     else if (secs::IsRow(id)) { const N3SectionRow* r = secs::RowOf(id); snprintf(out, (size_t)cap, "%s", r ? r->label : "row"); }
     else if (id == kBackRow) snprintf(out, (size_t)cap, "Back");
-    else if (id == kModMenuRow) snprintf(out, (size_t)cap, "Mod menu");
-    else if (id == kCloseTopRow) snprintf(out, (size_t)cap, "Close");
     else if (id == kReportRow) snprintf(out, (size_t)cap, "Report");
-    else if (id == kRematchRow) snprintf(out, (size_t)cap, "Boss Matches");
+    else if (id == kRematchRow) snprintf(out, (size_t)cap, "One boss");
+    else if (id == kBossRunRow) snprintf(out, (size_t)cap, "A run");
+    else if (modehome::HomeOf(id) >= 0) snprintf(out, (size_t)cap, "%s", ModeGroupLabel(modehome::HomeOf(id)));
+    else if (id >= kModeFirst && id < kModeSwitchFirst) snprintf(out, (size_t)cap, "Open %s", modehome::kModes[id - kModeFirst].name);
+    else if (id >= kModeSwitchFirst && id < kModeSwitchFirst + kModeN) snprintf(out, (size_t)cap, "%s on / off", modehome::kModes[id - kModeSwitchFirst].name);
     else if (id == kBossRushRow) snprintf(out, (size_t)cap, "Boss Rush");
     else if (id == kCarnageRow) snprintf(out, (size_t)cap, "Carnage Select");
     else if (id == kSavesTabRow) snprintf(out, (size_t)cap, "Saves");
     else if (id == kFrameMeterTabRow) snprintf(out, (size_t)cap, "Frame Meter");
     else if (id == kColorFiltersTabRow) snprintf(out, (size_t)cap, "Color Filter");
     else if (id == kCamKiTabRow) snprintf(out, (size_t)cap, "Camera Customization");
-    else if (id == kPracticeRow) snprintf(out, (size_t)cap, "Training");
+    else if (id == kPracticeRow) snprintf(out, (size_t)cap, "Boss Practice");
     else if (id == kPlayerRow) snprintf(out, (size_t)cap, "Player");
     else if (id == kQolTabRow) snprintf(out, (size_t)cap, "QoL Settings");
     else if (id == kPtclTabRow) snprintf(out, (size_t)cap, "Particles");
@@ -140,9 +163,10 @@ void RowLabel(int id, char* out, int cap) {
     }
     else if (id == kResetPageRow) snprintf(out, (size_t)cap, "Reset to defaults");
     else if (id == kShareDataRow) snprintf(out, (size_t)cap, "Share data");
-    else if (id == kModsTabRow || (id >= kModTabFirst && id < kModTabFirst + kModTabMax)) snprintf(out, (size_t)cap, "%s", TabName(id));  // TASK #197309
+    else if (id == kModsTabRow || (id >= kModTabFirst && id < kModTabFirst + kModTabMax)) snprintf(out, (size_t)cap, "%s", TabName(id));
     else if (id >= kModsOnFirst && id < kModsOnFirst + kModsOnMax)
         snprintf(out, (size_t)cap, "%s", id - kModsOnFirst < (int)modtabs::g_names.size() ? modtabs::Disp(id - kModsOnFirst) : "mod");
+    else if (IsCardRow(id)) snprintf(out, (size_t)cap, "%s", id - kModsCardFirst < (int)modtabs::g_mods.size() ? modtabs::g_mods[id - kModsCardFirst].card.c_str() : "card");
     else if (id >= kModItemFirst && id < kModItemFirst + kModItemMax) {
         const int r = id - kModItemFirst;
         const bool ok = g_modTab >= 0 && g_modTab < (int)modtabs::g_tabs.size() && r < (int)modtabs::g_tabs[g_modTab].m.rows.size();
@@ -173,7 +197,7 @@ void NoteSelection() {
     const int nowHost = g_rematchPage ? (g_hostTab == kPlayerRow ? 3 : g_hostTab == kPracticeRow ? 2 : 1) : 0;
     if (nowHost != host) {
         host = nowHost;
-        if (nowHost) inputlog::NoteMenu("page", nowHost == 3 ? "Player" : nowHost == 2 ? "Training" : "Boss Matches", "", "", "");
+        if (nowHost) inputlog::NoteMenu("page", nowHost == 3 ? "Player" : nowHost == 2 ? "Boss Practice" : g_hostTab == kRematchRow ? "One boss" : TabName(g_hostTab), "", "", "");
     }
     if (!g_open) { prev = -99999; return; }
     if (g_sel == prev) return;
@@ -184,7 +208,7 @@ void NoteSelection() {
 }
 
 // Up/Down/Left/Right: the edge, then (held pad / key) the first repeat after 400 ms and every 90 ms. Shared by the mod menu and the
-// hosted Boss Match pages. Returns the directions to act on now.
+// hosted pages. Returns the directions to act on now.
 static const uint32_t kNavDirs[4] = {N_UP, N_DOWN, N_LEFT, N_RIGHT};
 uint32_t NavRepeat(uint32_t pressed, ULONGLONG t) {
     uint32_t held = 0;
@@ -223,7 +247,32 @@ static void PollMouse(ULONGLONG t, bool allowActions);
 void PromptTick(ULONGLONG t);      // menu/overlayprompt.h
 void OverlayKeyTick(ULONGLONG t);
 
+// menustate open_page: a mod's page asked for from the game (Training's Return object). The page is the whole menu, like Boss Rematch's own.
+std::atomic<int> g_askPage{-1};
+std::atomic<ULONGLONG> g_askPageAt{0};
+// A page a button press in the game opened: a quick second press must not choose its first row (that could be the way home). In ms from its opening
+constexpr ULONGLONG kAskQuietMs = 400;
+ULONGLONG g_askQuiet = 0;  // present thread
+int OpenPage(const char* svc) {
+    const int row = HostedRowOfSlot(pageroute::SlotOfSvc(svc));
+    if (row < 0 || !Enabled() || g_disabled || g_open || !HostedModLoaded(row)) return 0;
+    g_askPageAt = Now();
+    g_askPage = row;
+    return 1;
+}
+void AskedPageTick(ULONGLONG t) {
+    const int row = g_askPage.load();
+    if (row < 0) return;
+    if (t - g_askPageAt.load() > 1500 || g_open || g_disabled) { g_askPage = -1; return; }  // opened by hand meanwhile, or no frame for too long
+    if (g_rematchClosePending || g_rematchAwait || g_coverToken.load()) return;
+    g_askPage = -1;
+    Open("a mod's page");
+    if (OpenTabDest(row, "asked page")) { g_rematchFromAddon = true; g_askQuiet = t + kAskQuietMs; }
+    else Close("asked page unavailable");
+}
+
 constexpr uint32_t kActBits = N_OK | N_LEFT | N_RIGHT;  // presses that change the selected row
+bool RowReady(ULONGLONG t) { return look::RowSeen() && t >= g_askQuiet; }
 void OnPresentImpl() {
     if (!g_btnStyleChecked) RefreshButtonStyle();  // UO #10: first frame, pad glyphs for the overlays too
     hudhide::Sync();
@@ -258,14 +307,17 @@ void OnPresentImpl() {
         g_coverSession=g_rematchView.session;g_coverWorker=g_rematchView.workerTickMs;
         g_coverDeadline=g_rematchView.coverDeadline;g_coverEnabled=captureHooks;
         if(!captureHooks || !rematchReady || !CoverCaptures(t)) {
-            CloseCover("cancelled/stale/unavailable");
+            const bool own=g_coverCancel.load(), started=g_rematchView.coverPhase>=3;
+            CloseCover(own?"closed by the player":"cover unavailable",
+                own?(started?"Loading screen hidden. The boss fight goes on.":"Loading screen hidden."):
+                started?"The loading screen closed early. The boss fight goes on.":"The loading screen could not be shown.");
         } else {
             // Keep native simulation running; do not call PauseDetect/frame-advance.
             g_lastPresent=(LONG64)t;OwnPolling(t);return;
         }
     } else if(g_coverToken.load()) {
         MLOG("transition finished: %s",g_rematchView.coverReason);
-        CloseCover(g_rematchView.coverReason);
+        CloseCover("finished",g_rematchView.coverReason);
     }
 
     g_lastPresent = (LONG64)t;
@@ -274,21 +326,23 @@ void OnPresentImpl() {
     ProcessRemote();  // menustate / LiveCtl: 'menu get / set' (1.7.37)
     ProcessShrineReload();  // Shrine launcher live settings reload (zero-I/O fast path)
     // The add-on opened its own menu (arena Return gate page): the host draws and drives it, so open the host menu on the Rematch page.
-    // Without this the add-on's menu state was 'open' but nothing was drawn and no input reached it (user: Return / Fight again did nothing).
+    // Without this the add-on's menu state was 'open' but nothing was drawn and no input reached it (Return / Fight again did nothing).
     if (rematchReady && !g_disabled && !g_open && !g_rematchPage && !g_rematchClosePending && !g_rematchAwait && !g_coverToken.load() &&
         (g_rematchView.flags & rmb::Open) && t >= g_rematchNoAutoOpenUntil) {
         Open("Boss Rematch request");
         g_rematchPage = true; g_rematchOpened = true; g_rematchFromAddon = true;
         for (auto& repeat : g_rep) repeat = 0;
     }
+    AskedPageTick(t);
     if (InterlockedExchange(&g_extCloseReq, 0) && g_open) Close("add-on request: a native box is open, the player answers it");  // #13796 safety net
     if (InterlockedExchange(&g_toggleReq, 0) && t - (ULONGLONG)g_toggleAt < 1000) {
         const LONG src = g_toggleSrc;
         if (g_open) Close(SrcName(src));
-        else Open(SrcName(src));  // test8: where the player left it, not the Training / Boss Matches page (#13529 dropped)
+        else Open(SrcName(src));  // test8: where the player left it, not the Training / One boss page (#13529 dropped)
     }
     OverlayKeyTick(t);  // [Menu] OverlayKey: show / hide the top-right reminder
     PromptTick(t);      // first-launch popup: shown only at a safe moment, hidden the moment that ends (also while the menu is open)
+    OverlayPageFrame();
     secs::Frame(g_open != 0);  // sections that save late are asked to save when the menu closes
     if (!g_open) {
         NoteSelection();
@@ -338,18 +392,20 @@ void OnPresentImpl() {
         // #13796: a mode page opened by the shortcut (OpenModePage, g_rematchOpened false) that B closed at its base also leaves at once
         // (B = back one page = the host's first page), instead of waiting for a second B on a page that no longer draws anything.
         if ((g_rematchOpened || g_rematchLastAction == rmb::Back) && !(g_rematchView.flags & rmb::Open) && !g_rematchAwait) {
-            // user #13796: a page the add-on opened by itself (the physical Return object) is the whole menu: B closes it, it never
+            // a page the add-on opened by itself (the physical Return object) is the whole menu: B closes it, it never
             // falls back to the mod menu's first page (that second screen is where the player got stuck).
-            const bool toHost = (g_rematchView.flags & rmb::HostMenu) != 0;  // #38077: hosted 'Mod menu' row
-            const bool back = g_rematchLastAction == rmb::Back || toHost, fromAddon = g_rematchFromAddon && !toHost;
-            // pages_abi.h cross-tab jump: the provider closed its page asking for another provider's tab (Training > Boss Matches)
+            const bool back = g_rematchLastAction == rmb::Back, fromAddon = g_rematchFromAddon;
+            // pages_abi.h cross-tab jump: the provider closed its page asking for another provider's tab (Boss Rush's first page > One boss)
             const char* gotoSvc = nullptr;
             if (g_activeHost >= 0 && (g_provGotoFlags & pageroute::kFlagGoto) && g_prov[g_activeHost].p && N3PAGES_HAS(g_prov[g_activeHost].p, goto_tab) &&
                 g_prov[g_activeHost].p->goto_tab)
                 gotoSvc = g_prov[g_activeHost].p->goto_tab(g_rematchSession.load());
             const int gotoTab = HostedRowOfSlot(pageroute::SlotOfSvc(gotoSvc));
-            const bool modTabPage = g_hostTab >= kModTabFirst && g_hostTab < kModTabFirst + kModTabMax;
+            const bool modTabPage = g_hostTab >= kModTabFirst && g_hostTab < kModTabFirst + kModTabMax && !OwnPageIsTab(g_hostTab - kModTabFirst);
             const bool closeReq = (g_rematchView.flags & rmb::CloseRequested) != 0;
+            const int from = TabOf(g_hostTab);
+            const bool part = BossRushPart(g_hostTab);  // B at the first page of One boss / A run: Boss Rush's first page
+            const int home = g_fromModeHome;  // B at the first page of a mode opened from a front page goes back there
             CloseRematchHostPage();
             if (modTabPage && !closeReq) {  // B on the mod's own page: back to its tab (pModPage)
                 for (auto& repeat : g_rep) repeat = 0;
@@ -358,22 +414,24 @@ void OnPresentImpl() {
             if (gotoSvc) {
                 const bool ok = gotoTab >= 0 && HostedModLoaded(gotoTab) && OpenTabDest(gotoTab, "page provider jump");
                 MLOG("page provider jump to %s: %s", gotoSvc, ok ? "opened" : "target absent, ignored");
+                if (ok && TabOf(gotoTab) == from) g_fromModeHome = home;  // still the same tab
                 if (ok) return;
             }
-            if (toHost) EnterFirstTab();
-            else if (!back) CloseRematchAction();
+            if (!back) CloseRematchAction();
+            else if (!fromAddon && part && BackToBossRush(home)) {}
+            else if (!fromAddon && home >= 0 && BackToModes(home)) {}
             else if (fromAddon || !g_cfg.layout) Close(fromAddon ? "B on the Return object page" : "B / Esc");
             return;
         }
         if (g_rematchAwait || !(g_rematchView.flags & rmb::Open)) {
-            if (pressed & N_BACK) { const bool fromAddon = g_rematchFromAddon; CloseRematchHostPage(); if (fromAddon || !g_cfg.layout) Close("B / Esc"); }
+            if (pressed & N_BACK) { const bool fromAddon = g_rematchFromAddon; const int home = g_fromModeHome; const bool part = BossRushPart(g_hostTab); CloseRematchHostPage(); if (!fromAddon && ((part && BackToBossRush(home)) || (home >= 0 && BackToModes(home)))) return; if (fromAddon || !g_cfg.layout) Close("B / Esc"); }
             return;
         }
         // One normalized edge per frame; Back wins, then paging/navigation.
         // The addon worker rechecks the displayed generation before dispatch.
         // #44232: bumpers switch tabs, except inside a value editor and on the Return object's own page (that page is the whole menu).
         uint32_t acts = NavRepeat(pressed, t);  // held pad/key repeats here too (400 ms, then 90 ms)
-        const bool unseen = ((pressed | acts) & kActBits) && !look::RowSeen();  // no press on a row that is not on screen yet
+        const bool unseen = ((pressed | acts) & kActBits) && !RowReady(t);  // no press on a row that is not on screen yet
         if (unseen) acts &= ~kActBits;
         const uint32_t tab = pressed & (N_TAB_PREV | N_TAB_NEXT);
         const uint32_t sub = pressed & (N_SUB_PREV | N_SUB_NEXT);
@@ -414,7 +472,7 @@ void OnPresentImpl() {
         return;
     }
     uint32_t acts = NavRepeat(pressed, t);
-    const bool unseen = ((pressed | acts) & kActBits) && !look::RowSeen();  // no press on a row that is not on screen yet
+    const bool unseen = ((pressed | acts) & kActBits) && !RowReady(t);  // no press on a row that is not on screen yet
     if (unseen) acts &= ~kActBits;
     for (int d = 0; d < 4; ++d) {
         if (!(acts & kNavDirs[d])) continue;
@@ -427,7 +485,7 @@ void OnPresentImpl() {
     NoteSelection();
 }
 
-// human #121835: 'MENU: closed (rematch action)' named no page and no row, so a real Boss Match
+// 'MENU: closed (rematch action)' named no page and no row, so a real Boss Match
 // could not be told from the Training row the player pressed. Captured on Accept, while the
 // hosted snapshot still shows the page title and the selected row.
 // After OnPresentImpl on purpose: nav_repeat_axis_offline and menu_pad_input_offline compile
@@ -476,7 +534,7 @@ static void CaptureRematchAction() {
     }
     if (!g_actPage[0]) {
         const char* tab = TabName(g_hostTab);
-        CopyMenuLabel(g_actPage, sizeof g_actPage, tab && tab[0] ? tab : "Boss Matches");
+        CopyMenuLabel(g_actPage, sizeof g_actPage, tab && tab[0] ? tab : "One boss");
     }
     for (uint32_t i = 0; i < HostRowCount(); ++i) {
         if (!HostRow(i).selected) continue;

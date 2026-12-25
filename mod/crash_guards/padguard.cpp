@@ -117,12 +117,13 @@ struct Install {
 
 // Every walk site: exact original bytes and the first instruction at its exit; each installs on its own. Bit k = kWalks[k]
 // ok; the others are listed in skipped (" %X" per rva).
-uint32_t VerifyWalks(uintptr_t base, uintptr_t* site, uintptr_t* exitAt, char* skipped, size_t cap) {
+uint32_t VerifyWalks(uintptr_t base, const padguard_cave::Site** row, uintptr_t* site, uintptr_t* exitAt, char* skipped, size_t cap) {
     uint32_t okMask = 0;
     size_t so = 0;
     for (int k = 0; k < kNumSites; ++k) {
-        const padguard_cave::Site& s = kWalks[k];
         site[k] = base + Grva(kWalks[k].rva);  // 0 on another build when the pattern is missing / not unique
+        const padguard_cave::Site& s = site[k] != base ? padguard_cave::SiteAt(k, (const uint8_t*)site[k]) : kWalks[k];
+        row[k] = &s;
         bool ok = site[k] != base && padguard_cave::Shaped(s);
         if (ok) ok = memcmp((const void*)site[k], s.orig, s.len) == 0;
         if (ok) {
@@ -149,10 +150,10 @@ void AddUnwind(Install& in, uintptr_t at, uint8_t* uw, uint8_t* cave, size_t len
 }
 
 // Walk caves for the verified sites; a site whose cave or jump cannot be built drops out of okMask.
-void BuildWalkCaves(Install& in, uint32_t& okMask, const uintptr_t* site, const uintptr_t* exitAt) {
+void BuildWalkCaves(Install& in, uint32_t& okMask, const padguard_cave::Site* const* row, const uintptr_t* site, const uintptr_t* exitAt) {
     for (int k = 0; k < kNumSites; ++k) {
         if (!(okMask & (1u << k))) continue;
-        const padguard_cave::Site& s = kWalks[k];
+        const padguard_cave::Site& s = *row[k];
         uint8_t* cave = in.p + padguard_cave::kBlock * k;
         const size_t len = padguard_cave::Build(cave, s, site[k] + s.len, exitAt[k], (uintptr_t)Counter(k));
         if (!len || !padguard_cave::SiteBytes(in.w[in.nw].bytes, s, site[k], (uintptr_t)cave)) {
@@ -327,7 +328,8 @@ void Start(const StartInfo& info) {
     }
     uintptr_t site[kNumSites] = {}, exitAt[kNumSites] = {};
     char skipped[256] = "";
-    uint32_t okMask = VerifyWalks(info.base, site, exitAt, skipped, sizeof skipped);
+    const padguard_cave::Site* row[kNumSites] = {};
+    uint32_t okMask = VerifyWalks(info.base, row, site, exitAt, skipped, sizeof skipped);
     if (!okMask) {
         g_log("PADGUARD: not installed (pad manager code bytes differ at every site - another patch or build)");
         PSkip_Off("EngineFix", "PADGUARD", "PadListGuard");  // #163749
@@ -357,7 +359,7 @@ void Start(const StartInfo& info) {
     in.rf = (RUNTIME_FUNCTION*)(p + padguard_cave::kTable);
     in.nrf = 0;
     in.nw = 0;
-    BuildWalkCaves(in, okMask, site, exitAt);
+    BuildWalkCaves(in, okMask, row, site, exitAt);
     InstallMapGuards(in, info);
     FlushInstructionCache(GetCurrentProcess(), p, 4096);
     const bool unwound = in.nrf > 0 && RtlAddFunctionTable(in.rf, (DWORD)in.nrf, in.tableBase);

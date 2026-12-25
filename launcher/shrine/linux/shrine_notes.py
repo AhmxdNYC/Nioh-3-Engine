@@ -6,7 +6,6 @@ import os
 from typing import Dict, List, Optional
 
 import mod_catalog
-import rdb_skins
 import shrine_lib as lib
 
 
@@ -38,14 +37,7 @@ def module_off_note(cat, mods: List[lib.Mod]) -> str:
     return ""
 
 
-def skin_overlaps(root: str, mods: List[lib.Mod]) -> Dict[str, list]:
-    """Outfits that are on and change the same game files, by mod name in lower case."""
-    if sum(1 for m in mods if m.is_skin and m.enabled) < 2:
-        return {}
-    return rdb_skins.detect_overlaps(rdb_skins.read_all(root))
-
-
-def mod_notes(mod: lib.Mod, mods: List[lib.Mod], overlaps: Dict[str, list]) -> Dict[str, object]:
+def mod_notes(mod: lib.Mod, mods: List[lib.Mod]) -> Dict[str, object]:
     """{"about": what the mod is, "warnings": [why it may not work as expected]}."""
     warnings: List[str] = []
     if mod.is_feature and mod.enabled and not mod.parent_enabled:
@@ -56,9 +48,8 @@ def mod_notes(mod: lib.Mod, mods: List[lib.Mod], overlaps: Dict[str, list]) -> D
             if m is mod:
                 name = need.shown_name if need else (lib.module_display_name(need_key) or need_key)
                 warnings.append(f"Needs {name}, which is {'off' if need else 'not installed'}")
-    for other, shared, wins in overlaps.get(mod.name.lower(), []):
-        warnings.append(f"Shares {shared} file(s) with {other}. {'This outfit' if wins else other} was turned on later, so its "
-                        "parts are used. Turn one off if the mix looks wrong.")
+    if mod.why_off:
+        warnings.append(mod.why_off)
     return {"about": mod.skin_meta if mod.is_skin else mod.description, "warnings": warnings}
 
 

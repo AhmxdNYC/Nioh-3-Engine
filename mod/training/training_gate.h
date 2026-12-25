@@ -21,146 +21,20 @@ static uint32_t TrNativeGateMission(void) {
     if (!st || st[2] || g_rh.active || g_rh.want || !g_en.warped || !(NativePhaseMatches() || NativeFallbackOwns() || NativeArenaOnlyOwns())) return 0;
     return g_en.row->mission;
 }
-// user #6789/#6798: 'Return to where I was' as a PHYSICAL object in the arena = the game's own mission clear gadget (the one the mission script spawns at the boss
-// after the kill: Function::CreateClearGadgetBossPosition(10|11|13, x, y, z) -> Gadget::CreatePlacementGadgetPosition -> 1C1F07C -> GadgetCreateFromRecord 7D39E8;
-// clear gadget = placement record of type 0x353 (851), record 0x6C B: +8 type). Record lookup 7D4480(id) (set, default set for unknown ids) + 7D41E0(set, id).
-// Spawned (once per arena session, gadgets have no delete native) when a session is running, a spot is stored and no boss is alive and no respawn is pending (#7138: not right after the arena load or a retry any more).
-// Interacting: the native clear gadget ends the mission through MissionRequestReturn 22396D8; while our gate is up that call is diverted into ReturnHome.
-// Fallback 'touch': standing ReturnGateTouchMs on the gate (after having left it once) also returns (ReturnGateTouchMs 0 = off).
-static int g_cfg_gate = 1, g_cfg_gate_fake = 1, g_cfg_gate_dist = 220, g_cfg_gate_touch = 1500, g_cfg_gate_radius = 110; static char g_gate_ids[64] = "10,11,13,12";
-// user #13255 [Return] ReturnGateAlways (default 1): the gate is spawned at session start (round-1 pose stored, the round-1 boss alive for 3 s, so the
-// gadget is never created before the boss exists: #7138) instead of only once the session goes idle; same spot/ground logic. While a boss is alive the
-// native interact (gadget prompt / end-mission box, both already swallowed) opens OUR gate page instead of nothing. The idle-only parts stay idle-only:
-// no face-button mask, no raw pad A and no stand-on open during a fight, so fight inputs are untouched. 0 = old (spawn when idle, inactive in a fight).
-static int g_cfg_gate_always = 1;
-static struct { int up, tried, left; uint32_t id, mission; float pos[4]; DWORD tTry, tIn; int session; } g_gate;
-static uint8_t g_gate_fakerec[0x100];
-typedef void (*ReqRetFn)(const uint32_t*, uint8_t);
-static ReqRetFn o_reqret;
-static __attribute__((noinline)) int GateRecType(uint64_t rec) { __try { return rec ? *(int32_t*)(rec + 8) : -1; } __except (EXCEPTION_EXECUTE_HANDLER) { return -1; } }
-static uint64_t GateRecord(uint32_t id) {
-    uint64_t set = ((uint64_t (*)(uint32_t))GrFn(0x7D4480))(id); if (!set) return 0;
-    return ((uint64_t (*)(uint64_t, uint32_t))GrFn(0x7D41E0))(set, id);
-}
-// scan the default gadget placement set for any 0x353 record: set G: [[G]+0x488]+0x418 = header (count +4, records +8, 0x6C B each), id map G[3] {+4 empty key, +8..+10 (id, idx) pairs}
-static __attribute__((noinline)) uint64_t GateScan(uint32_t* outId) {
-    __try {
-        uint64_t g = ((uint64_t (*)(uint32_t))GrFn(0x7D4480))(0x7FFFFFF1u); if (!g) return 0;
-        uint64_t d0 = *(uint64_t*)g; if (!d0) return 0; uint64_t res = *(uint64_t*)(d0 + 0x488); if (!res || !*(uint32_t*)(res + 0x460)) return 0;
-        uint64_t hdr = *(uint64_t*)(res + 0x418); if (!hdr) return 0; uint32_t cnt = *(uint32_t*)(hdr + 4); if (cnt > 100000) return 0;
-        uint64_t map = *(uint64_t*)(g + 0x18); if (!map) return 0; uint64_t mb = *(uint64_t*)(map + 8), me = *(uint64_t*)(map + 0x10); int32_t empty = *(int32_t*)(map + 4);
-        for (uint32_t i = 0; i < cnt; ++i) {
-            uint64_t rec = hdr + 8 + (uint64_t)i * 0x6C; if (*(int32_t*)(rec + 8) != 0x353) continue;
-            for (uint64_t e = mb; e < me; e += 8) if (*(int32_t*)e != empty && *(uint32_t*)(e + 4) == i) { *outId = *(uint32_t*)e; Log("GATE: default gadget set has clear gadget record #%u id %u", i, *outId); return rec; }
-        }
-    } __except (EXCEPTION_EXECUTE_HANDLER) { Log("GATE: scan faulted"); }
-    return 0;
-}
-// user #9330/#9543: the gate floated in the air. Its y was the stored round-1 player pose (g_tr.pp, log 00:28:59: 15111), taken right after the arena
-// teleport while the player still drops ~1 m to the floor (standing y 15000-15016 in BOSSMON/SPAWNPOS of the same session). No native raycast is known
-// (TECH_DEBT), so the floor height comes from where the player actually stood: the trail (0.5 s feet samples, last 20 s). Samples within 500 u of the
-// gate x/z (|dy| < 300 from the old y): lowest of the 3 nearest (a jump/dodge sample is higher, never lower). Else the median of all recent samples
-// within |dy| < 300 (flat arena floor around the fight). Else the player's current y if within 300. Else the old y.
-// #13529 (user log 11:48:10, Yoritomo cross-world Fight now, ReturnGateAlways): the gate floated ~95 u again ('y 15111 -> 15111, trail near the gate',
-// player standing at 15016). The cross-world arena hold kept the player frozen at the warp pose (y 15111) for ~9 s before control, and those trail
-// samples have the SAME x/z as the later standing ones (the player had not moved yet), so the 'nearest 3' pick tied and kept the oldest (frozen) ones.
-// Now: the LOWEST sample within 500 u of the gate x/z, and the player's current feet when near (a held warp pose, a jump or a dodge is higher, never
-// lower). Else the median of the recent samples, else the player's y, else the old y. All within |dy| < 300 of the old y.
-static float GateGroundY(float x, float z, float y0, const char** src) {
-    DWORD now = GetTickCount(); float low = 1e9f, all[TRAILN]; int na = 0, nn = 0;
-    for (int i = 0; i < g_trN; ++i) {
-        if (now - g_trail[i].t > 30000 || fabsf(g_trail[i].p[1] - y0) > 300.0f) continue;
-        all[na++] = g_trail[i].p[1];
-        float ddx = g_trail[i].p[0] - x, ddz = g_trail[i].p[2] - z; if (ddx * ddx + ddz * ddz > 500.0f * 500.0f) continue;
-        ++nn; if (g_trail[i].p[1] < low) low = g_trail[i].p[1];
-    }
-    float pp[4]; if (PlayerPos(pp) && fabsf(pp[1] - y0) < 300.0f) { float ddx = pp[0] - x, ddz = pp[2] - z; if (ddx * ddx + ddz * ddz <= 500.0f * 500.0f && pp[1] < low) { low = pp[1]; ++nn; } }
-    if (nn) { *src = "lowest trail sample near the gate"; return low; }
-    if (na > 0) { for (int i = 1; i < na; ++i) { float v = all[i]; int j = i - 1; while (j >= 0 && all[j] > v) { all[j + 1] = all[j]; --j; } all[j + 1] = v; } *src = "trail median"; return all[na / 2]; }
-    if (PlayerPos(pp) && fabsf(pp[1] - y0) < 300.0f) { *src = "player now"; return pp[1]; }
-    *src = "round-1 pose (no floor sample)"; return y0;
-}
-static int g_cfg_gate_ground = 1;  // [Return] ReturnGateGround (default 1): gate y = floor from the player trail (0 = old: round-1 pose y)
-static __attribute__((noinline)) int GateSpawn(const char* why) {
-    float pp[4] = {0}; if (!PlayerPos(pp)) return 0;
-    float base[3] = {pp[0], pp[1], pp[2]}, dx = 1.0f, dz = 0.0f;
-    if (g_tr.hasStart) { base[0] = g_tr.pp[0]; base[1] = g_tr.pp[1]; base[2] = g_tr.pp[2]; float vx = g_tr.pp[0] - g_tr.bp[0], vz = g_tr.pp[2] - g_tr.bp[2], l = sqrtf(vx * vx + vz * vz); if (l > 1.0f) { dx = vx / l; dz = vz / l; } }
-    __attribute__((aligned(16))) float pos[4] = {base[0] + dx * g_cfg_gate_dist, base[1], base[2] + dz * g_cfg_gate_dist, 1.0f};
-    if (g_cfg_gate_ground) { const char* src = "?"; float gy = GateGroundY(pos[0], pos[2], base[1], &src);
-        Log("GATE ground (#9543): y %.0f -> %.0f (%s; %d trail samples, player now y %.0f)", base[1], gy, src, g_trN, pp[1]); pos[1] = gy; }
-    __attribute__((aligned(16))) float mat[16]; memcpy(mat, ((const float* (*)(void))GrFn(0x20F030))(), sizeof mat);
-    uint32_t mis = 0, mode = 0; uint8_t jr = 0; MsRead(&mis, &jr, &mode);
-    uint64_t rec = 0; uint32_t id = 0; char ids[64]; snprintf(ids, sizeof ids, "%s", g_gate_ids);
-    for (char* s = strtok(ids, ", "); s && !rec; s = strtok(0, ", ")) { uint32_t c = (uint32_t)strtoul(s, 0, 0); uint64_t r = 0; __try { r = GateRecord(c); } __except (EXCEPTION_EXECUTE_HANDLER) { r = 0; } int t = GateRecType(r); Log("GATE: candidate id %u -> record %p type 0x%X", c, (void*)r, t); if (t == 0x353) { rec = r; id = c; } }
-    if (!rec) rec = GateScan(&id);
-    if (!rec && g_cfg_gate_fake) {  // no clear gadget record loaded here: synthesize one (type 0x353, all else zero; risky, ReturnGateFakeRecord = 0 turns it off)
-        memset(g_gate_fakerec, 0, sizeof g_gate_fakerec); *(int32_t*)(g_gate_fakerec + 8) = 0x353; id = 0x7FFF0353u; rec = (uint64_t)g_gate_fakerec;
-        Log("GATE: no clear gadget record in the loaded placement sets, using a synthesized 0x353 record (id 0x%X)", id);
-    }
-    if (!rec) { Log("GATE (%s): no clear gadget record, nothing spawned", why); return 0; }
-    __try { ((void (*)(uint64_t, uint32_t, uint32_t, float*, float*, uint8_t))GrFn(0x7D39E8))(rec, id, mis, pos, mat, 1); }
-    __except (EXCEPTION_EXECUTE_HANDLER) { Log("GATE (%s): GadgetCreateFromRecord 7D39E8 faulted %08lX", why, GetExceptionCode()); return 0; }
-    g_gate.up = 1; g_gate.id = id; g_gate.mission = mis; memcpy(g_gate.pos, pos, sizeof g_gate.pos); g_gate.left = 0; g_gate.tIn = 0;
-    Log("GATE (%s): clear gadget id %u spawned at %.0f %.0f %.0f (mission 0x%X, record %p): interact (or stand on it %d ms) = Return to where I was", why, id, pos[0], pos[1], pos[2], mis, (void*)rec, g_cfg_gate_touch);
-    return 1;
-}
-// 2.0.16-test10: a cleared Boss Rush (training_rush_flow.h RushClearTick) gets this session's Return object, the same GateSpawn a Boss
-// Match / Training session uses (GateTick below); GateTick then runs its zone / page / diversion as after a Boss Match win. 1 = placed.
-static int GateRushCleared(DWORD now) {
-    g_gate.session = 1; g_gate.up = 0; g_gate.tried = 3; g_gate.tTry = now;  // this session's gate: no extra spawn tries
-    const int ok = GateSpawn("Boss Rush cleared");
-    if (ok) { g_rf.gateWorld = CurWorld(); memcpy(g_rf.gatePos, g_gate.pos, sizeof g_rf.gatePos); }
-    return ok;
-}
+// The Return object itself (the game's clear gadget in the arena, its place and floor, the button at it, the game's own "This will end the mission" boxes)
+// is the Trips tool's since 2.0.28 (tools/trips/trips_gate.h, trips_gate_box.h). Training holds it while one of its sessions is in an arena, says
+// when it may appear (GateTick) and owns the page: menu/tr_pages.h uReturn. The settings stay in Training's ini ([Return] ReturnGate*), written into the
+// tool through trips_access.h.
 static int GateBossAlive(void) { int f = Nioh3Training_ReturnInfo(); return !(f & 2) && !(f & 4); }
 N3T_API int Nioh3Training_GetIdleHold(void);  // idle_hold.h (included further down)
-// gate used: a live gate page owner (shared/gate_ctx.h: today Boss Rematch's 2-option page, Return to where I was / Fight again) opens
-// its page when gate.use changes; with no fresh gate.page.beat (no page owner) return directly. 2 = choice shown. Never a module lookup.
-static volatile LONG g_gate_again; static volatile DWORD g_gate_tUse;  // #10022: last time our gate page was requested (dialog hook window)
-static int GateUse(void) {
-    g_gate_tUse = GetTickCount();
-    const Nioh3CoreApi* c = N3ToolCore();
-    if (NIOH3_CORE_HAS_V4(c) && c->ctx_get && c->ctx_set && N3GateBeatFresh(c->ctx_get(N3CTX_GATE_PAGE_BEAT, 0), GetTickCount64())) {
-        c->ctx_set(N3CTX_GATE_USE, c->ctx_get(N3CTX_GATE_USE, 0) + 1);
-        return 2;
-    }
-    Log("GATE: no gate page owner (gate.page.beat), returning directly"); return Nioh3Training_ReturnHome();
-}
-// #9664/#9670 [Return] ReturnGateOpenOnA (default 1): raw pad A (XInputGetState read directly from xinput1_4, not through the game's hooked IAT
-// slot, so the menu's mask does not hide it from us) near the gate opens our page. GateMenuOpen: menustate's menu_open (0 when the service is missing).
-static int g_cfg_gate_opena = 1;
-// #170153 the pads come from the Input tool (common/input_link.h: raw, so the menu's mask does not hide them from us). [StyleMeter]
-// PadPollFast = 1 (default): one reading per pump tick, shared with every mod, empty slots re-asked every 2 s. 0 = all four slots at every
-// call, the old way: each empty slot is a device re-enumeration (DeviceIoControl) on KIDSTaskScheduler0 while the Return gate is up.
+static volatile LONG g_gate_again;  // 'Fight again' on the Return page (tr_pages_bridge.h)
+// The pads come from the Input tool (common/input_link.h: raw, so the menu's mask does not hide them from us).
 #include "../shared/sm_abi.h"
 #include "../common/input_link.h"
-static int g_cfg_sm_padfast;     // #169692 [StyleMeter] PadPollFast (read in training_pump.h; the Style Meter reads its own copy)
-static volatile LONG g_ticks;    // ++ per pump tick (h_pump)
-static int GatePadButtons(void) {  // every answering pad's buttons OR'd
-    static SmPadPoll p; static int init; if (!init) { init = 1; SmPadPollInit(&p); }
-    if (g_cfg_sm_padfast) N3PadTick(&p, (uint32_t)g_ticks); else N3PadRead(&p, N3IN_PAD_NOW);
-    { const char* w = N3InputWhy(); if (w) Log("GATE: %s", w); }
-    uint16_t b; uint8_t lt, rt; SmPadOr(&p, &b, &lt, &rt); return b;
-}
-static int GatePadA(void) { return (GatePadButtons() & 0x1000) != 0; }
 static int GateMenuOpen(void) {
     int (*mo)(void) = N3Ef()->menu_open;  // menustate service
     return mo ? mo() : 0;
 }
-#include "gate_zone.h"
-// user #13796 [Return] ReturnGateZone (1), ReturnGateOpenButtons (0x1000 = A), ReturnGateTapMs (350): see gate_zone.h
-static int g_cfg_gate_zone = 1, g_cfg_gate_open_btn = 0x1000, g_cfg_gate_tap_ms = 350;
-static void GateMenuClose(void) { int (*mc)(const char*) = N3Ef()->menu_close; if (mc) mc("native box at the Return object"); }  // menustate service
-// safety net: a native modal (the game's own Yes/No box) is open. Our dialog hooks below stamp g_gate_nat_t when they see a box they
-// let through. (2.0.28, tools batch D: the old lookup of an EngineFix "Nioh3EngineFix_NativeModal" export is gone: EngineFix never
-// exported it, so it always came back NULL. A real game-UI check would be Menu State's native_modal, not in menustate v1.)
-static volatile DWORD g_gate_nat_t; static const char* g_gate_nat_why = "?";
-static int GateNativeModal(void) {
-    const DWORD now = GetTickCount();
-    if (g_gate_nat_t && now - g_gate_nat_t < 500) { g_gate_nat_why = "native dialog hook"; return 1; }
-    return 0;
-}
-static const char* GateNativeWhy(void) { return g_gate_nat_why; }
 // 'Fight again' from the gate page: queued, the pump runs TrainRetry (same boss, round reset, player back to the round-1 spot). 1 = queued, 0 = no session.
 // bridge 12666: Training menu (Boss Rematch UI) -> game thread. op 1 summon into slot A/B (replaces that slot's boss), 2 despawn all, 3 despawn one slot.
 static volatile LONG g_rq_op, g_rq_slot; static volatile uint32_t g_rq_mission, g_rq_chr;
@@ -169,7 +43,7 @@ static volatile LONG g_rq_op, g_rq_slot; static volatile uint32_t g_rq_mission, 
 #undef N3_SLOT_ALIVE_HERE
 // user #14309: slot 0..N3T_SLOTS-1 (Boss A, B, C ...); -1 = the first free letter ('Summon another boss'). A taken slot is replaced.
 N3T_API int Nioh3Training_SummonSlot(int slot, uint32_t mission) {
-    if (TrDlcBlockMission(mission)) { Log("MENU summon slot mission 0x%X refused (Buy DLC support Team Ninja!)", mission); return 0; }
+    if (TrDlcBlockMission(mission)) { Log("MENU summon slot mission 0x%X refused (%s)", mission, N3BlockWhy(TrDlcBlockMission(mission))); return 0; }
     if (slot == -1) slot = SlotFree();
     if (slot < 0 || slot >= N3T_SLOTS || !mission || g_rq_op || g_sp.active) return 0;
     if (g_slot_native[slot] && SlotAlive(slot)) return 0;
@@ -178,7 +52,7 @@ N3T_API int Nioh3Training_SummonSlot(int slot, uint32_t mission) {
 }
 // user #22984: summon a roster boss (character id from Nioh3Training_RosterEntry) as the given letter, -1 = the first free one
 N3T_API int Nioh3Training_SummonSlotChr(int slot, uint32_t chr) {
-    if (TrDlcBlockChr(chr)) { Log("MENU summon slot chr %u refused (Buy DLC support Team Ninja!)", chr); return 0; }
+    if (TrDlcBlockChr(chr)) { Log("MENU summon slot chr %u refused (%s)", chr, N3BlockWhy(TrDlcBlockChr(chr))); return 0; }
     if (slot == -1) slot = SlotFree();
     if (slot < 0 || slot >= N3T_SLOTS || !chr || g_rq_op || g_sp.active) return 0;
     if (g_slot_native[slot] && SlotAlive(slot)) return 0;
@@ -187,7 +61,7 @@ N3T_API int Nioh3Training_SummonSlotChr(int slot, uint32_t chr) {
 }
 N3T_API int Nioh3Training_TrainHere(uint32_t mission) {
     if (!mission) return 0;
-    if (TrDlcBlockMission(mission)) { Log("TRAINHERE mission 0x%X: refused (Buy DLC support Team Ninja!)", mission); return 0; }
+    if (TrDlcBlockMission(mission)) { Log("TRAINHERE mission 0x%X: refused (%s)", mission, N3BlockWhy(TrDlcBlockMission(mission))); return 0; }
     if (g_rq_op || g_sp.active) return 0;
     g_rq_mission = mission; InterlockedExchange(&g_rq_op, 4); return 1;
 }  // user #13223
@@ -221,6 +95,12 @@ static void SumBossModeEndIfEmpty(const char* why) {
 static void TrainStopIfNoBoss(const char* why) {
     if (g_tr.active && !g_sp.active && !AnySlotAlive() && !SessionBossAlive()) TrainStop(why);
 }
+int TrPagesStuckArena(void);  // menu/tr_pages_bridge.h
+static void TpHostArenaEnd(const char* why);
+static void EndStuckArena(void) {
+    if (!TrPagesStuckArena()) return;
+    TpHostArenaEnd("new Training pick");  // trips_fill.h: what Leave arena ends, without the trip back
+}
 static void RqTick(void) {
     LONG op = InterlockedExchange(&g_rq_op, 0); if (!op) return;
     int s = (int)g_rq_slot;
@@ -237,9 +117,10 @@ static void RqTick(void) {
     else if (op == 3) { const int had = SlotAlive(s); SlotDespawn(s, 1); Log("MENU despawn slot %c", 'A' + s); if (had) { TrainStopIfNoBoss("last boss removed"); SumBossModeEndIfEmpty("last boss removed"); } }
     else if (op == 4) {  // user #13223: Practice > Training here (no load, no teleport: boss summoned where the player stands, Idle stance, retry in place)
         if (GameState() && GameState()[2]) { Log("MENU training here: a load is running, refused"); return; }
+        EndStuckArena();
         g_practice_next = 1; int ok = Nioh3Training_Summon(g_rq_mission); if (!ok) g_practice_next = 0;
         Log("MENU training here mission 0x%X -> %d", g_rq_mission, ok);
-    }
+    } else if (op == 5) EndStuckArena();
 }
 // user #13197: player NoDeath switched on by a summon (SummonNoDeath 1) must not outlive the summoned bosses: off on despawn-all, when the last
 // summoned boss is dead or gone, and on session stop (TrainStop). Kept while a Training session runs with PlayerNoDeath 1 (that session owns it).
@@ -374,111 +255,57 @@ N3T_API int Nioh3Training_SetSummonPassive(int ms, int persist) {
     if (persist) SUMMON_SAVE1("SummonPassiveMs", g_cfg_sum_passive);
     return ms;
 }
-static int TrGateFightAgain(void) { if (!g_tr.active || g_rh.active) return 0; InterlockedExchange(&g_gate_again, 1); return 1; }
+// ---- the Return object, every tick: who has it now, and whether it may appear
+#define TR_GATE "Training"
+static int GateBusy(void) { return g_tr.tRespawn || g_sp.active || g_vf.respawnAt || g_tr.beaten || (g_ar.active && !g_ar.spawned); }
+static int GateIdle(void) { return !GateBossAlive() && !GateBusy() && !(g_tr.tWin && g_cfg_tr_win > 0); }
+static void GateHold(uint32_t flags, uint32_t mission) {
+    N3GateReq r; memset(&r, 0, sizeof r);
+    r.size = sizeof r; r.flags = flags; r.mission = mission; snprintf(r.owner, sizeof r.owner, TR_GATE); snprintf(r.page, sizeof r.page, "page.Training");
+    if (flags & N3GATE_F_AT) { memcpy(r.at, g_tr.pp, 3 * sizeof(float)); memcpy(r.from, g_tr.bp, 3 * sizeof(float)); }
+    TripsGateHold(&r);
+}
 static void GateTick(void) {
-    if (g_en.confirmed) return; // native mission trips use the real exit, including fallback fights
-    if (InterlockedExchange(&g_gate_again, 0) && g_tr.active && !g_rh.active) { Log("GATE: Fight again (Boss Rematch gate page)"); TrainRetry("gate: fight again"); }
-    if (!g_cfg_gate) return;
-    static DWORD tBossSeen;  // #13255: when the boss was first seen alive this session (0 = not alive)
-    if (g_tr.active && g_rf.session) return;  // Boss Rush fights have no Return gate (the run moves on or ends)
-    if (!g_tr.active) { if (g_gate.session) { g_gate.session = 0; g_gate.up = 0; g_gate.tried = 0; } tBossSeen = 0; return; }
-    if (!g_gate.session) { g_gate.session = 1; g_gate.up = 0; g_gate.tried = 0; g_gate.tTry = 0; tBossSeen = 0; }
-    if (g_rh.active || g_xw.active || g_fd.pend) return;
-    const uint8_t* st = GameState(); if (!st || st[2] || !PlayerChar() || StageState() != 5) return;
-    DWORD now = GetTickCount();
-    // #7118/#7138: only while the session is idle (no boss, no respawn pending). The removed 'or now - tCmd < 1500' clause also matched the 2 s window after every
-    // TrainRetry (tCmd reset): the clear gadget was created 2 s before the retry boss (log 22:34:19.5 gadget, 22:34:21.5 boss) and that boss stayed passive
-    // (ai+1AA8 = -1, walks up and hops back to its spawn = the 'jumping' boss; the confirmed-good 20:39 retry without a gadget went 0 at once).
-    // Also never before the round-1 arena boss exists (Fight now arena swap still loading its resources: no boss yet, but one is about to spawn).
-    int idle = !GateBossAlive() && !g_tr.tRespawn && !g_sp.active && !g_vf.respawnAt && !g_tr.beaten && !(g_tr.tWin && g_cfg_tr_win > 0) && !(g_ar.active && !g_ar.spawned);
-    // #13255 ReturnGateAlways: also spawn at session start, 3 s after the round-1 boss is alive (pose stored, nothing pending), trail has floor samples
-    const int alive = GateBossAlive(); if (!alive) tBossSeen = 0; else if (!tBossSeen) { tBossSeen = now; if (!tBossSeen) tBossSeen = 1; }
-    int early = g_cfg_gate_always && g_tr.hasStart && alive && tBossSeen && now - tBossSeen >= 3000 && !g_tr.tRespawn && !g_sp.active && !g_vf.respawnAt && !g_tr.beaten && !(g_ar.active && !g_ar.spawned);
-    if (!g_gate.up && g_home.valid && g_gate.tried < 3 && (!g_gate.tTry || now - g_gate.tTry > 3000) && (idle || early)) {
-        g_gate.tTry = now; g_gate.tried++; GateSpawn(g_gate.tried == 1 ? (early && !idle ? "session start (ReturnGateAlways)" : "arena session") : "retry");
+    static int held;
+    if (!p_osdMask) p_osdMask = N3Ef()->mask_buttons;  // the menu & overlay tool came later than Training's worker (the entry cover uses it)
+    if (g_en.confirmed) {  // a native mission trip of Training's, fallback fights too: no object, the end of that mission opens the page
+        const uint32_t m = g_cfg_gate && g_tp_gate->block ? TrNativeGateMission() : 0;
+        if (m) { GateHold(N3GATE_F_MISSION | (g_tp_gate->script ? 0 : N3GATE_F_KEEP_SCRIPT), m); held = 1; } else if (held) { held = 0; TripsGateDrop(TR_GATE); }
+        return;
     }
-    // #9324 (user screen 22:4x): the gate is the game's own mission clear gadget; its interact (A near it) opens the native 'This will end the mission.
-    // Proceed?' prompt on top of our gate page, and its Yes ended the game process (22:14: no MissionRequestReturn, the game just closed). While the player
-    // is within ReturnGateMaskRadius of the gate and no boss is alive, the face buttons are hidden from the GAME (the menu's mask lease, renewed every tick;
-    // our menus still read them), so the native prompt never opens; our gate page opens by standing on it (ReturnGateTouchMs).
-    // #9664/#9670 (user log 01:23: 'EngineFix export MISSING'): the installed EngineFix had no MaskGameButtons, so A near the gate opened the native
-    // 'end the mission' prompt (alone, or under our page after standing 1500 ms = both). Now: (1) the export is re-resolved here if it was missing at
-    // start; (2) a pad A press within ReturnGateMaskRadius opens OUR gate page at once (ReturnGateOpenOnA, raw XInput read, not the game's), unless the
-    // mod menu is already open (menustate's menu_open) or a page was opened < 1.5 s ago; (3) the mask lease covers the whole radius as before.
-    if (g_gate.up && !p_osdMask) { static DWORD tRes; if (!tRes || now - tRes > 5000) { tRes = now; 
-        p_osdMask = N3Ef()->mask_buttons; static int nl; if (!p_osdMask && nl++ < 2) Log("GATE: no menustate service (the Menu & Overlay tool is missing or old): A near the gate can still open the native end-mission prompt"); } }
-    // #9909 (user log 02:58:12-02:58:16, mark_025821_305_freeze.jpg: our gate page AND the native 'This will end the mission. Proceed?' box): right after the
-    // lost-round teleport onto the round-1 spot (220 u from the gate) the mask flickered off for 1.3 s (02:58:13.318 'away' -> 02:58:14.593 'near') while
-    // the player stood in the gadget's interact range; an A in that gap (or an A held through it: unmasking a held A is a fresh press for the game) opened
-    // the native prompt, and standing on the gate 1.5 s later opened ours on top. Now the mask (a) stays on ReturnGateMaskHoldMs (2000) after the last
-    // 'near' sample, (b) stays on while our gate page is open or the player position is unreadable, (c) is forced on for 2.5 s after a lost round put the
-    // player back next to the gate (g_gate_maskUntil), and (d) the menu keeps a masked button hidden until it is released, so a held A never re-presses.
-    // The 'away' line logs why (distance, height, boss, page).
-    // user #13796: ONE gate zone for every mode (gate_zone.h; replaces the idle-only 400 u block and the boss-alive 110 u block below, which
-    // left the native interact reachable between 110 u and its real reach and re-opened our page over the native box). [Return]
-    // ReturnGateZone 1 (default); 0 = the old two blocks.
-    if (g_gate.up && g_cfg_gate_zone) {
-        static GzState gz; static int masked, nativeLogged;
-        float q[4]; const int posOk = PlayerPos(q); float d = -1.0f, dy = 0.0f;
-        if (posOk) { float mx = q[0] - g_gate.pos[0], mz = q[2] - g_gate.pos[2]; d = sqrtf(mx * mx + mz * mz); dy = fabsf(q[1] - g_gate.pos[1]); }
-        const int boss = GateBossAlive(), page = GateMenuOpen(), nat = GateNativeModal();
-        const int inZ = posOk ? (d < (float)g_cfg_gate_mask_r && dy < 400.0f) : masked;  // position unreadable: keep the last state
-        const int hold = boss ? 300 : g_cfg_gate_mask_hold;  // in a fight the face buttons come back fast after leaving the zone
-        const int force = g_gate_maskUntil && (LONG)(g_gate_maskUntil - now) > 0;
-        const int r = GzStep(&gz, now, inZ || (force && !nat), page, nat, g_cfg_gate_opena ? (GatePadButtons() & g_cfg_gate_open_btn) != 0 : 0, g_cfg_gate_tap_ms, hold);
-        const int m = (r & GZ_MASK) != 0;
-        if (m && p_osdMask) p_osdMask(g_cfg_gate_mask_btn, 300);
-        if (m != masked) { masked = m; if (!m && p_osdMask) p_osdMask(0, 0);
-            Log(m ? "GATE zone: player at the Return object (%.0f u, dy %.0f, boss %d, page %d): face buttons hidden from the game, tap A opens our page"
-                  : "GATE zone: player left the Return object (%.0f u, dy %.0f, boss %d, page %d): game buttons back", d, dy, boss, page); }
-        if (r & GZ_NATIVE) { if (p_osdMask) p_osdMask(0, 0); masked = 0;
-            if (nativeLogged++ < 50) Log("GATE zone: a native modal is open (%s): mask off, our page %s - the player answers the game's box", GateNativeWhy(), page ? "closed" : "not opened");
-            if (page) GateMenuClose(); }
-        if (r & GZ_HOLD_CANCEL) Log("GATE zone: button held > %d ms at the Return object: cancelled (nothing opens, the game never saw it)", g_cfg_gate_tap_ms);
-        if (r & GZ_OPEN) { g_gate.tIn = 0; g_gate.left = 0; int u = GateUse(); Log("GATE zone: tap at the Return object (%.0f u, boss %d) -> our gate page (%d)", d, boss, u); }
+    if (InterlockedExchange(&g_gate_again, 0) && g_tr.active && !g_rh.active) { Log("GATE: Fight again (Return page)"); TrainRetry("gate: fight again"); }
+    if (!g_cfg_gate || !g_tr.active || g_rf.session) {  // a Boss Rush fight has no Return object (the run moves on or ends)
+        if (held) { held = 0; TripsGateDrop(TR_GATE); }
+        return;
     }
-    if (g_gate.up && g_cfg_gate_mask_r > 0 && !g_cfg_gate_zone) {
-        float q[4]; static int masked; static DWORD tNear;
-        int boss = GateBossAlive(), posOk = PlayerPos(q), page = GateMenuOpen(); float d = -1.0f, dy = 0.0f;
-        if (posOk) { float mx = q[0] - g_gate.pos[0], mz = q[2] - g_gate.pos[2]; d = sqrtf(mx * mx + mz * mz); dy = fabsf(q[1] - g_gate.pos[1]); }
-        int inR = posOk && d < (float)g_cfg_gate_mask_r && dy < 400.0f;
-        if (!boss && (inR || page || (!posOk && masked))) tNear = now;
-        int nearG = !boss && (inR || page || (!posOk && masked) || (tNear && now - tNear < (DWORD)g_cfg_gate_mask_hold) || (g_gate_maskUntil && (LONG)(g_gate_maskUntil - now) > 0));
-        if (nearG && p_osdMask) p_osdMask(g_cfg_gate_mask_btn, 300);
-        if (nearG != masked) { masked = nearG;
-            if (nearG) Log("GATE: player near the gate (%.0f u, dy %.0f%s%s): native interact %s", d, dy, page ? ", gate page open" : "", posOk ? "" : ", position unreadable", p_osdMask ? "hidden (no end-mission prompt), A opens the gate page" : "NOT hidden (no menustate service), A opens the gate page");
-            else Log("GATE: player away from the gate (%.0f u of %d, dy %.0f, boss alive %d, page %d, pos %d, %lu ms since near): native interact back", d, g_cfg_gate_mask_r, dy, boss, page, posOk, tNear ? now - tNear : 0);
-            if (!nearG && p_osdMask) p_osdMask(0, 0); }
-        static int aWas; static DWORD tOpen; int aNow = GatePadA();
-        if (nearG && g_cfg_gate_opena && aNow && !aWas && (!tOpen || now - tOpen > 1500) && !GateMenuOpen()) { tOpen = now; g_gate.tIn = 0; g_gate.left = 0; int r = GateUse(); Log("GATE: pad A near the return gate -> our gate page (%d)", r); }
-        aWas = aNow;
-    }
-    // #13529 (user log 11:48, Training arena: the gate opened no menu): with ReturnGateAlways the Practice boss is alive (Idle stance) for the whole
-    // session, and every one of OUR open paths (raw pad A, stand-on, face-button mask) was idle-only (!boss), so only the native gadget interact was
-    // left - and that gadget floated ~95 u above the floor (GateGroundY fix above), out of its interact reach. Now in a Practice session, or while
-    // Stand still (Idle hold) holds the boss, a pad A press while standing at the gate (ReturnGateRadius, |dy| < 250) opens our gate page with the
-    // boss alive. A Boss Match fight with a fighting boss keeps the native interact only (fight inputs untouched). One log line per approach.
-    if (g_gate.up && g_cfg_gate_opena && GateBossAlive() && !g_cfg_gate_zone) {
-        static int aWas2, inWas; static DWORD tOpen2;
-        const int calm = g_tr.practice || Nioh3Training_GetIdleHold() == 2;
-        float q[4]; int in = 0;
-        if (calm && PlayerPos(q)) { float mx = q[0] - g_gate.pos[0], mz = q[2] - g_gate.pos[2]; in = mx * mx + mz * mz < (float)g_cfg_gate_radius * g_cfg_gate_radius && fabsf(q[1] - g_gate.pos[1]) < 250.0f; }
-        // #13548: one tap of A opens our page; the face buttons are hidden from the GAME while standing at the gate (the menu's mask lease, a button held
-        // when it ends stays hidden until released = hold-cancel), so the native hold-to-interact never completes and no in-game mission menu opens.
-        if (in && p_osdMask) p_osdMask(g_cfg_gate_mask_btn, 300);
-        if (in != inWas) { inWas = in; if (!in && p_osdMask) p_osdMask(0, 0);
-            if (in) Log("GATE: player at the gate with the boss alive (%s): tap A opens the gate page, native interact %s", g_tr.practice ? "Practice session" : "Stand still stance", p_osdMask ? "hidden (hold cancelled)" : "NOT hidden (no menustate service)"); }
-        const int aNow = GatePadA();
-        if (in && aNow && !aWas2 && (!tOpen2 || now - tOpen2 > 1500) && !GateMenuOpen()) { tOpen2 = now; int r = GateUse(); Log("GATE: pad A at the gate (boss alive, %s) -> our gate page (%d)", g_tr.practice ? "Practice" : "Stand still", r); }
-        aWas2 = aNow;
-    }
-    if (g_gate.up && g_cfg_gate_touch > 0) {
-        float p[4]; if (!PlayerPos(p)) return;
-        float dx = p[0] - g_gate.pos[0], dz = p[2] - g_gate.pos[2], dy = p[1] - g_gate.pos[1]; int in = dx * dx + dz * dz < (float)g_cfg_gate_radius * g_cfg_gate_radius && fabsf(dy) < 250.0f;
-        if (!in) { g_gate.left = 1; g_gate.tIn = 0; return; }
-        if (GateMenuOpen()) { g_gate.tIn = 0; return; }  // our menu already up: no second open; the stand timer restarts after it closes
-        if (!g_gate.left || GateBossAlive() || GateNativeModal()) return;
-        if (!g_gate.tIn) g_gate.tIn = now;
-        if (now - g_gate.tIn >= (DWORD)g_cfg_gate_touch) { g_gate.tIn = 0; g_gate.left = 0; int r = GateUse(); Log("GATE: player stood on the return gate %d ms -> %d", g_cfg_gate_touch, r); }
-    }
+    const DWORD now = GetTickCount();
+    // #7138: idle = no boss, no respawn pending, and never before the round-1 arena boss exists: a boss spawned right after the gadget stays passive.
+    // Never while a boss or another enemy is there (the user, 12-24): the tool looks for itself (trips_gate_foe.h), this says what we know.
+    const int alive = GateBossAlive(), rushOver = g_rf.over != 0;
+    const int idle = GateIdle();
+    held = 1;
+    GateHold(N3GATE_F_OBJECT | (g_tr.hasStart ? N3GATE_F_AT : 0) | (rushOver || idle ? N3GATE_F_PLACE : 0) | (rushOver ? N3GATE_F_CLOSE : 0) | (alive ? N3GATE_F_FIGHT : 0) |
+             (g_gate_maskUntil && (LONG)(g_gate_maskUntil - now) > 0 ? N3GATE_F_PUT_BACK : 0), 0);
+}
+// ---- what the tool asks Training (trips_host_abi.h version 9)
+// The game's own mission return, called by the page's row, the pause menu or the game: Training's native fight ends with its mission.
+static int TpHostMissionExit(void) {
+    if (!g_en.confirmed) return 0;
+    Log("ENTER native exit: mission=0x%X route=%d; clean Training session and pass through MissionRequestReturn", g_en.row ? g_en.row->mission : 0, g_en.route);
+    g_en.active = 0; g_en.confirmed = 0; g_en.route = 0;
+    g_sp.active = 0; g_vf.active = 0; g_vf.respawnAt = 0;
+    if (g_tr.active) TrainStop("native mission exit");
+    else FightFinish(PlayerDeadNow() ? FL_LOSS : FL_QUIT);
+    TripsGateDrop(TR_GATE);
+    g_gate_again = 0; g_rh.want = 0; g_home.valid = 0;
+    if (p_osdMask) p_osdMask(0, 0);
+    return 1;
+}
+// over: set at the clear's and the defeat's end (training_rush_flow.h). A run that ended another way (from the menu, a failed summon) has neither: then as soon
+// as nothing fights any more, as Training's own object appears
+static int TpHostEndReady(void) { return g_tr.active && !g_rf.session && (g_rf.over || GateIdle()); }
+static int TpHostGateSpot(float* at, float* from) {
+    if (!g_tr.active || !g_tr.hasStart) return 0;
+    memcpy(at, g_tr.pp, 3 * sizeof(float)); memcpy(from, g_tr.bp, 3 * sizeof(float));
+    return 1;
 }

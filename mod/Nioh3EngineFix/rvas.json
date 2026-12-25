@@ -268,6 +268,13 @@
    "offset": 0,
    "used_in": [
     "cbvupload.cpp"
+   ],
+   "older": [
+    {
+     "build": "2.02",
+     "pattern": "40 55 53 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 E9 48 81 EC A8 00 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 45 FF 4C 8B 7D 7F 4D",
+     "offset": 0
+    }
    ]
   },
   {
@@ -277,6 +284,13 @@
    "offset": 0,
    "used_in": [
     "cbvupload.cpp"
+   ],
+   "older": [
+    {
+     "build": "2.02",
+     "pattern": "E8 ?? ?? ?? ?? 44 8B 45 9F 48 8D 55",
+     "offset": 0
+    }
    ]
   },
   {
@@ -376,6 +390,13 @@
    "offset": 0,
    "used_in": [
     "gridfast.cpp"
+   ],
+   "older": [
+    {
+     "build": "2.02",
+     "pattern": "40 55 41 54 41 55 41 56 41 57 48 81 EC 90 00 00 00 48 8D 6C 24 30 48 89 9D 90 00 00 00 48 89 B5 98 00 00 00 48 89 BD A0 00 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C5 48 89 45 58 48 8B 99",
+     "offset": 0
+    }
    ]
   },
   {
@@ -403,6 +424,13 @@
    "offset": 0,
    "used_in": [
     "uimirror.cpp"
+   ],
+   "older": [
+    {
+     "build": "2.02",
+     "pattern": "E8 ?? ?? ?? ?? 48 8B 2E 48 85 ED 0F",
+     "offset": 0
+    }
    ]
   },
   {
@@ -413,6 +441,13 @@
    "note": "#anybuild: REX byte fixed to the DLC2 code (4D: mov [r14],r12); v2.02 (4C) no longer matches - UQ refuses pre-DLC2 exes",
    "used_in": [
     "uimirror.cpp"
+   ],
+   "older": [
+    {
+     "build": "2.02",
+     "pattern": "E8 ?? ?? ?? ?? 4C 89 26 4D 39 26 74",
+     "offset": 0
+    }
    ]
   },
   {
@@ -518,6 +553,13 @@
    "offset": 0,
    "used_in": [
     "bootnotice.cpp"
+   ],
+   "older": [
+    {
+     "build": "2.02",
+     "pattern": "40 53 48 83 EC 20 48 83 79 18 08 48 8B D9 72 12 E8 ?? ?? ?? ?? 48 8B 13 48 8B C8 4C 8B 00 41 FF 50 58 33 C0 48 C7 43 18 07 00 00 00 48 89 43 10 66 89 03 48 83 C4 20 5B C3 CC CC CC 40 53 48 83 EC 20 48 8B",
+     "offset": 0
+    }
    ]
   },
   {
@@ -528,6 +570,13 @@
    "used_in": [
     "charhelp.cpp",
     "charhelp_sites.h"
+   ],
+   "older": [
+    {
+     "build": "2.02",
+     "pattern": "40 53 48 83 EC 20 80 B9 08 14 00 00 00 48 8B C2 48 8B D9 74 16 48 85 C0 74 0A 33 D2 48 8B C8 E8 ?? ?? ?? ?? C6 83 08 14 00 00 00 83 25 ?? ?? ?? ?? 00 48 83 C4 20 5B C3 48 89 5C 24 08 57 48 83 EC 20 48 8B",
+     "offset": 0
+    }
    ]
   },
   {
@@ -547,6 +596,13 @@
    "used_in": [
     "charhelp.cpp",
     "charhelp_sites.h"
+   ],
+   "older": [
+    {
+     "build": "2.02",
+     "pattern": "48 83 EC 28 48 8B D1 48 8B 0D ?? ?? ?? ?? 48 85 C9 74 09 48 8B 52 08 E8 ?? ?? ?? ?? 48 83 C4 28 C3 CC CC CC 48 83 EC 78 0F 29 74 24",
+     "offset": 0
+    }
    ]
   },
   {
@@ -558,6 +614,13 @@
     "bannerguard.cpp",
     "bannerguard.h",
     "ef_guards.cpp"
+   ],
+   "older": [
+    {
+     "build": "2.02",
+     "pattern": "E8 ?? ?? ?? ?? C7 83 C0 03 00 00 01 00 00 00 4C 8D 9C 24 B0 00 00 00 49 8B 5B 30 49",
+     "offset": 0
+    }
    ]
   },
   {
@@ -754,6 +817,13 @@
     "padguard.cpp",
     "padguard_cave.h",
     "padguard_inline.h"
+   ],
+   "older": [
+    {
+     "build": "2.02",
+     "pattern": "66 37 4D 00 84 C0 75 DC 48 8D 55 67 48 8D 4E 50 E8 ?? ?? ?? ?? 45 33 C0 44 38 40 02",
+     "offset": 16
+    }
    ]
   },
   {
@@ -776,6 +846,13 @@
     "padguard.cpp",
     "padguard_cave.h",
     "padguard_inline.h"
+   ],
+   "older": [
+    {
+     "build": "2.02",
+     "pattern": "66 36 4D 00 84 C0 75 DC 48 8D 55 67 48 8D 4E 50 E8 ?? ?? ?? ?? 45 33 C0 44 38 40 02",
+     "offset": 16
+    }
    ]
   },
   {
@@ -820,6 +897,13 @@
     "padguard.cpp",
     "padguard_cave.h",
     "padguard_inline.h"
+   ],
+   "older": [
+    {
+     "build": "2.02",
+     "pattern": "48 3B FB 0F 84 ?? ?? ?? ?? 4C 63 7F",
+     "offset": 0
+    }
    ]
   },
   {
@@ -831,6 +915,13 @@
     "padguard.cpp",
     "padguard_cave.h",
     "padguard_inline.h"
+   ],
+   "older": [
+    {
+     "build": "2.02",
+     "pattern": "49 3B 5E 18 0F 84 ?? ?? ?? ?? 44 8B 63 10 44 89 65 58 45 3B",
+     "offset": 0
+    }
    ]
   },
   {
@@ -842,6 +933,13 @@
     "padguard.cpp",
     "padguard_cave.h",
     "padguard_inline.h"
+   ],
+   "older": [
+    {
+     "build": "2.02",
+     "pattern": "E8 ?? ?? ?? ?? 33 C9 38 48 02 75 09 38 48 03 0F 84 ?? ?? ?? ?? 83 7D 60 FF 0F 85 ??",
+     "offset": 0
+    }
    ]
   },
   {
@@ -853,6 +951,13 @@
     "padguard.cpp",
     "padguard_cave.h",
     "padguard_inline.h"
+   ],
+   "older": [
+    {
+     "build": "2.02",
+     "pattern": "48 8B C1 C3 48 8B 02 48 39 01 0F 95 C0 C3 CC CC 48 8B 02 48 39 01 0F 94 C0 C3 CC CC 48 83 EC 28",
+     "offset": 28
+    }
    ]
   },
   {
@@ -869,12 +974,19 @@
   {
    "rva": "0x431E6C",
    "kind": "code",
-   "pattern": "39 01 0F 94 C0 C3 CC CC 48 83 EC 28 4C 8B D1 49 B8 25 23 22 84 E4 9C F2 CB 45 33 C9 41 0F B6 04 11 48 B9 B3 01 00 00 00 01 00 00 4C 33 C0 49 FF C1 4C 0F AF C1 49 83 F9 04 72 E1 49 8B 4A 30 49 23 C8 4D 8B 42 18 48 03 C9 49 8B 44 C8 08 49 3B 42 08 74 1D 4D 8B 04 C8",
-   "offset": 8,
+   "pattern": "00 CC CC CC 48 8B 02 48 39 01 0F 95 C0 C3 CC CC 48 8B 02 48 39 01 0F 94 C0 C3 CC CC 48 83 EC 28 4C 8B D1 49 B8 25 23 22 84 E4 9C F2 CB 45 33 C9 41 0F B6 04 11 48 B9 B3 01 00 00 00 01 00 00 4C 33 C0 49 FF C1 4C 0F AF C1 49 83 F9 04 72 E1 49 8B 4A 30 49 23 C8 4D 8B 42 18 48 03 C9 49 8B 44 C8 08 49 3B 42 08 74 1D 4D 8B 04 C8",
+   "offset": 28,
    "used_in": [
     "padguard.cpp",
     "padguard_cave.h",
     "padguard_inline.h"
+   ],
+   "older": [
+    {
+     "build": "2.02",
+     "pattern": "0F 84 ?? ?? ?? ?? E9 ?? ?? ?? ?? CC CC CC 48 8B 02 48 39 01 0F 95 C0 C3 CC CC 48 8B 02 48 39 01 0F 94 C0 C3 CC CC 48 83 EC 28",
+     "offset": 38
+    }
    ]
   },
   {
@@ -962,6 +1074,13 @@
    "used_in": [
     "padmaplock.cpp",
     "padmaplock_core.h"
+   ],
+   "older": [
+    {
+     "build": "2.02",
+     "pattern": "48 83 EC 28 48 8B 05 ?? ?? ?? ?? 80 B8 08 0B 00 00 00 74 0B",
+     "offset": 0
+    }
    ]
   },
   {
@@ -1009,6 +1128,13 @@
    "offset": 0,
    "used_in": [
     "unfocused.cpp"
+   ],
+   "older": [
+    {
+     "build": "2.02",
+     "pattern": "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 07 8A 80 AB 01 00 00 C3 C3",
+     "offset": 0
+    }
    ]
   },
   {
@@ -1019,6 +1145,13 @@
    "used_in": [
     "padmaplock.cpp",
     "padmaplock_core.h"
+   ],
+   "older": [
+    {
+     "build": "2.02",
+     "pattern": "40 53 48 83 EC 20 48 8B 05 ?? ?? ?? ?? 48 8B D9 33 C9 38 88 08 0B 00 00 74 2B 48 39",
+     "offset": 0
+    }
    ]
   },
   {
@@ -1030,6 +1163,13 @@
     "padguard.cpp",
     "padguard_cave.h",
     "padguard_inline.h"
+   ],
+   "older": [
+    {
+     "build": "2.02",
+     "pattern": "49 3B DE 74 CC 8B 73 10 48 8D 4F 50",
+     "offset": 0
+    }
    ]
   },
   {
@@ -1041,6 +1181,13 @@
     "padguard.cpp",
     "padguard_cave.h",
     "padguard_inline.h"
+   ],
+   "older": [
+    {
+     "build": "2.02",
+     "pattern": "E8 ?? ?? ?? ?? 4C 8B 97 F0 00 00 00",
+     "offset": 0
+    }
    ]
   },
   {
@@ -1281,6 +1428,13 @@
    "offset": 0,
    "used_in": [
     "unfocused.cpp"
+   ],
+   "older": [
+    {
+     "build": "2.02",
+     "pattern": "E8 ?? ?? ?? ?? 84 C0 75 0C 41 88 A9",
+     "offset": 0
+    }
    ]
   },
   {
@@ -1309,6 +1463,13 @@
    "used_in": [
     "charhelp.cpp",
     "charhelp_sites.h"
+   ],
+   "older": [
+    {
+     "build": "2.02",
+     "pattern": "40 53 48 83 EC 20 80 B9 08 14 00 00 00 48 8B D9 74 18 48 85 D2 74 0C 48 81 C1 48 14 00 00 E8 ?? ?? ?? ?? C6 83 08 14 00 00 00 83 25 ?? ?? ?? ?? 00 48 83 C4 20 5B C3 CC 48 8B D1 41",
+     "offset": 0
+    }
    ]
   },
   {
@@ -1318,6 +1479,22 @@
    "offset": 0,
    "used_in": [
     "cbvupload.cpp"
+   ]
+  },
+  {
+   "rva": "0xE34E41",
+   "kind": "code",
+   "pattern": "41 8B 80 1C 06 00 00 EB 36 C7 85 50",
+   "offset": 0,
+   "used_in": [
+    "ef_present.cpp"
+   ],
+   "older": [
+    {
+     "build": "2.02",
+     "pattern": "41 8B 80 14 06 00 00 EB 36 C7 85 50",
+     "offset": 0
+    }
    ]
   },
   {
@@ -1336,6 +1513,23 @@
    "offset": 0,
    "used_in": [
     "fgstamp.cpp"
+   ]
+  },
+  {
+   "rva": "0x10FD6FE",
+   "kind": "code",
+   "pattern": "80 BA 94 05 00 00 00 74 07 B8 04 00",
+   "offset": 0,
+   "used_in": [
+    "loadonly.cpp",
+    "psojournal_prewarm.cpp"
+   ],
+   "older": [
+    {
+     "build": "2.02",
+     "pattern": "80 BA 8C 05 00 00 00 74 07 B8 04 00",
+     "offset": 0
+    }
    ]
   },
   {
@@ -1367,6 +1561,13 @@
     "devresetguard.cpp",
     "devresetguard.h",
     "ef_guards.cpp"
+   ],
+   "older": [
+    {
+     "build": "2.02",
+     "pattern": "48 89 5C 24 18 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 60 FF FF FF 48 81 EC A0 01 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 90 00 00 00 8B 05 ?? ??",
+     "offset": 0
+    }
    ]
   },
   {
@@ -1378,6 +1579,13 @@
     "devresetguard.cpp",
     "devresetguard.h",
     "ef_guards.cpp"
+   ],
+   "older": [
+    {
+     "build": "2.02",
+     "pattern": "C7 87 3C 01 00 00 05 00 00 00 C6 87",
+     "offset": 0
+    }
    ]
   },
   {
@@ -1389,6 +1597,13 @@
     "devresetguard.cpp",
     "devresetguard.h",
     "ef_guards.cpp"
+   ],
+   "older": [
+    {
+     "build": "2.02",
+     "pattern": "C6 87 38 01 00 00 00 48 85 D2 74 2B",
+     "offset": 0
+    }
    ]
   },
   {
@@ -1421,16 +1636,6 @@
    ]
   },
   {
-   "rva": "0x19602E3",
-   "kind": "code",
-   "pattern": "48 8B 8F 78 03 00 00 E8 ?? ?? ?? ?? 48 8B 8F 80 03 00 00 4D 89 26 E8",
-   "offset": 7,
-   "note": "#anybuild: REX byte fixed to the DLC2 code (4D: mov [r14],r12); v2.02 (4C) no longer matches - UQ refuses pre-DLC2 exes",
-   "used_in": [
-    "uimirror.cpp"
-   ]
-  },
-  {
    "rva": "0x19A9246",
    "kind": "code",
    "pattern": "E8 ?? ?? ?? ?? 33 C9 48 89 08 E9 ?? ?? ?? ?? 49",
@@ -1439,6 +1644,13 @@
     "padguard.cpp",
     "padguard_cave.h",
     "padguard_inline.h"
+   ],
+   "older": [
+    {
+     "build": "2.02",
+     "pattern": "E8 ?? ?? ?? ?? 33 C9 48 89 08 48 8B 3F EB C3 48 8D 0D ?? ??",
+     "offset": 0
+    }
    ]
   },
   {
@@ -1475,6 +1687,13 @@
    "offset": 0,
    "used_in": [
     "loadonly.cpp"
+   ],
+   "older": [
+    {
+     "build": "2.02",
+     "pattern": "49 8B 4E 10 E9 ?? ?? ?? ?? CC F3 0F",
+     "offset": 0
+    }
    ]
   },
   {
@@ -1616,6 +1835,33 @@
    ]
   },
   {
+   "rva": "0x1FDDF00",
+   "kind": "code",
+   "pattern": "40 53 48 83 EC 20 8B D9 E8 ?? ?? ?? ?? F6 D8 1B D2 23 D3 89",
+   "offset": 0,
+   "used_in": [
+    "ef_gameopt.cpp"
+   ]
+  },
+  {
+   "rva": "0x1FDDFCC",
+   "kind": "code",
+   "pattern": "40 53 48 83 EC 20 8B D9 E8 ?? ?? ?? ?? 33 C9 84 C0 74 3E 89",
+   "offset": 0,
+   "used_in": [
+    "ef_gameopt.cpp"
+   ]
+  },
+  {
+   "rva": "0x1FDE480",
+   "kind": "code",
+   "pattern": "48 83 EC 28 44 8B C9 E8 ?? ?? ?? ?? 39 05 ?? ?? ?? ?? 44 8B",
+   "offset": 0,
+   "used_in": [
+    "ef_gameopt.cpp"
+   ]
+  },
+  {
    "rva": "0x1FE3D38",
    "kind": "code",
    "pattern": "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 40 32 F6 E8 ??",
@@ -1640,6 +1886,15 @@
    "offset": 0,
    "used_in": [
     "asyncslots.cpp"
+   ]
+  },
+  {
+   "rva": "0x283892C",
+   "kind": "code",
+   "pattern": "48 83 EC 28 80 3D ?? ?? ?? ?? 00 75 04 84 C9 74 16 48 8B 0D",
+   "offset": 0,
+   "used_in": [
+    "ef_gameopt.cpp"
    ]
   },
   {
@@ -1923,6 +2178,18 @@
    "what": "add dword ptr [rip + 0x4876e56], r14d",
    "used_in": [
     "vfxlatch.cpp"
+   ],
+   "older": [
+    {
+     "build": "2.02",
+     "pattern": "44 01 35 ?? ?? ?? ?? 41 8B C6 EB 02 33 C0 4C 8D 5C 24 50 49 8B 5B 30 49 8B 6B 38 49 8B 73 40 49 8B E3 41 5F 41 5E 41 5D 41 5C 5F C3 CC 48 8B C4 48 89 58 08",
+     "offset": 0,
+     "anchor": "0x3DB82B",
+     "disp_off": 3,
+     "insn_len": 7,
+     "addend": 0,
+     "what": "add dword ptr [rip + 0x41ded22], r14d"
+    }
    ]
   },
   {
@@ -2000,6 +2267,7 @@
    "used_in": [
     "ef_fgstate.cpp",
     "fwarp.cpp",
+    "presentwaits.cpp",
     "resetlog.cpp"
    ]
   },
@@ -2140,6 +2408,18 @@
    "what": "lea rcx, [rip + 0x3e63962] (+0x50)",
    "used_in": [
     "poolopt.cpp"
+   ],
+   "older": [
+    {
+     "build": "2.02",
+     "pattern": "48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8D 0D ?? ?? ?? ?? 66 C7 05 ?? ?? BC 03 01 0D 48 8D 15 ?? ?? ?? ?? 41 B8 F0 06 00 00 E8 ?? ?? ?? ?? 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? E9 ?? ?? ?? ?? CC CC CC CC CC CC CC CC CC CC CC CC CC CC 40 53 56",
+     "offset": 0,
+     "anchor": "0xFA9617",
+     "disp_off": 3,
+     "insn_len": 7,
+     "addend": 80,
+     "what": "lea rcx, [rip + 0x3bc93a2] (+0x50)"
+    }
    ]
   },
   {

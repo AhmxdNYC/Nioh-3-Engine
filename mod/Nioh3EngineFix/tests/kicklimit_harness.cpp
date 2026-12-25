@@ -70,14 +70,23 @@ int main() {
     Sleep(250);
     kicklimit::Status(stock, div);
     Check(g_lines.empty() && limit == 256 && stock == -1 && div == 0, "KL_Div 0 without live control does nothing");
-    // live control on; a pre-DLC2 exe and a DLC2 exe with a missing address are refused
+    // live control on; an exe with a missing address is refused, game 2.02 like 3.00.x (2.02 also while its addresses were not looked up)
     static N3ProbeSink sink = {N3_SVC_HDR(N3ProbeSink, N3_PROBE_SINK_VERSION)};
     sink.live_control = 1;
     diag::g_sink = &sink;
     si.knownBuild = false;
     gamerva::g_isDlc2 = false;
     kicklimit::Start(si);
-    Check(Logged("KL not started on this game build - game exe older than 3.00.01"), "pre-DLC2 exe refused with its reason");
+    Check(Logged("KL not started on this game build - 0 game address(es) not found"), "2.02 without looked-up addresses refused");
+    g_lines.clear();
+    gamerva::g_sitesMissing = [](const char* f, uint32_t* first) { *first = 0x45BA588; return strcmp(f, "kicklimit.cpp") ? 0 : 1; };
+    kicklimit::Start(si);
+    Check(Logged("(first: v2.02 RVA 45BA588)") && !Logged("BKS: layout"), "2.02 with a missing address refused");
+    g_lines.clear();
+    gamerva::g_sitesMissing = [](const char*, uint32_t*) { return 0; };
+    kicklimit::Start(si);
+    Check(Logged("layout check FAILED"), "2.02 with every address goes on to the byte check");
+    g_lines.clear();
     gamerva::g_isDlc2 = true;
     gamerva::g_sitesMissing = [](const char* f, uint32_t* first) { *first = 0x45BA588; return strcmp(f, "kicklimit.cpp") ? 0 : 1; };
     kicklimit::Start(si);

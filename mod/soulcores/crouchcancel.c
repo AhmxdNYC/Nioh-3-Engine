@@ -17,27 +17,28 @@
 #include "../shared/hookchain.h"
 #define N3_LOG_NAME "Nioh3SoulCores"  // same file as soulcores.cpp: one log per DLL
 #include "../common/mod_base.h"
+#include "../common/addr_ahead.h"
 #include "../common/game_read.h"
 #include "../common/game_readers.h"
 #include "../common/tool_bind.h"
 #include "../common/frame_probe.h"
 #include "../shared/abi/frames_abi.h"
 #include "../shared/gdi_stroke_text.h"
+#include "../common/panel_beside.h"
 #include "../common/picture_geom.h"  // BnGeom: the 16:9 picture geometry and font size (shared)
 #include "crouch_cancel.h"
 
 #define N3_FRAMES_DLL "Nioh3Frames"
 static volatile LONG g_cc_on;  // [CrouchCancel] On: the Frames feed gate and the panel
 static SmTmtmCfg g_cc_ids;     // [CrouchCancel] ThrowIds / ContinueIds / CrouchIds / MaxMs (defaults: common/tmtm.h)
-int ScMenuOpenAny(void);       // sc_overlay.cpp: the mod menu is open (any tab)
-static int GateMenuOpen(void) { return ScMenuOpenAny(); }
+int ScOverlayHiddenAny(void);  // sc_overlay.cpp: overlays hide over a game menu or the mod menu
 #include "crouch_cancel_game.h"
 
 // [CrouchCancel] id lists: the style meter's crouch-cancel rule (common/tmtm.h), Soul Cores' own copy. Empty / bad = the defaults.
 static void CcLoadIds(const char* ini) {
     char tb[160]; uint32_t ids[SM_TMTM_IDS]; int k;
     SmTmtmCfgDefaults(&g_cc_ids);
-    GetPrivateProfileStringA("CrouchCancel", "ThrowIds", "", tb, sizeof tb, ini); if ((k = SmTmtmParse(tb, ids)) > 0) { g_cc_ids.nThr = k; for (int i = 0; i < k; ++i) g_cc_ids.thr[i] = ids[i]; }
+    GetPrivateProfileStringA("CrouchCancel", "ThrowIds", "", tb, sizeof tb, ini); SmTmtmAddThrows(&g_cc_ids, ids, SmTmtmParse(tb, ids));
     GetPrivateProfileStringA("CrouchCancel", "ContinueIds", "", tb, sizeof tb, ini); if ((k = SmTmtmParse(tb, ids)) > 0) { g_cc_ids.nCont = k; for (int i = 0; i < k; ++i) g_cc_ids.cont[i] = ids[i]; }
     GetPrivateProfileStringA("CrouchCancel", "CrouchIds", "", tb, sizeof tb, ini); if ((k = SmTmtmParse(tb, ids)) > 0) { g_cc_ids.nCrouch = k; for (int i = 0; i < k; ++i) g_cc_ids.crouch[i] = ids[i]; }
     g_cc_ids.maxMs = (int)GetPrivateProfileIntA("CrouchCancel", "MaxMs", SM_TMTM_MAX_MS, ini);
@@ -100,6 +101,8 @@ void N3CcInit(void) {
     { char* s = strrchr(g_dir, '\\'); if (s) *s = 0; }
     GrInit(B, Log);
 }
+// soulcores.cpp Nioh3Mod_Init: this file's addresses, looked up before the first use (common/addr_ahead.h).
+void N3CcAhead(void) { GrAheadStart("SoulCores crouch cancel"); }
 // soulcores.cpp DllMain, after the ini is there: the trainer's settings from Nioh3SoulCores.ini.
 void N3CcLoadIni(const wchar_t* iniW) {
     char ini[MAX_PATH * 2];

@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Media;
 using Forge.App.Dialogs;
@@ -64,6 +65,49 @@ public class OutfitTests {
             Readable(window, why);
         }
         window.Close();
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_headings_are_there_without_any_outfit(bool tidy) {
+        var (window, forge) = Setup.Open(1280, 900, tidy, args: game => { Directory.Delete(game.At("shrine-skins"), true); return []; });
+        Assert.True(forge.Group(Outfits).Open);
+        Assert.Equal(["Nioh 3", "Nioh 2", "Nioh 1"], forge.Group(Outfits).Parts.Select(p => p.Name));
+        foreach (var part in forge.Group(Outfits).Parts) {
+            Assert.True(window.Shows(part.Name) && window.Shows(part.Empty), part.Name);
+            Assert.False(part.HasMods);
+        }
+        Picture(window, "outfits-none");
+        window.Close();
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Outfits_are_under_the_game_they_were_made_for(bool tidy) {
+        var (window, forge) = Setup.Open(1280, 900, tidy, args: game => {
+            string Skin(string slug) => game.At(Path.Combine("shrine-skins", slug, "skin.json"));
+            string robe = File.ReadAllText(Skin("snow-monk-robe"));
+            File.WriteAllText(Skin("snow-monk-robe"), robe.Replace("Snow Monk Robe", "Snow Monk Robe (from Nioh 2, experimental)"));
+            Directory.CreateDirectory(Path.GetDirectoryName(Skin("fox-mask-coat"))!);
+            File.WriteAllText(Skin("fox-mask-coat"), "{\"displayName\":\"Fox Mask Coat\",\"kind\":\"nioh1-source\",\"game\":\"nioh1\",\"bytes\":9000000}");
+            return [];
+        });
+        forge.OpenGroup(Outfits);
+        Assert.Equal(["Nioh 3: Crimson Kimono, Night Heron Armor", "Nioh 2: Snow Monk Robe (from Nioh 2, experimental)", "Nioh 1: Fox Mask Coat"],
+            forge.Group(Outfits).Parts.Select(p => p.Name + ": " + string.Join(", ", p.Rows.Select(r => r.Name))));
+        Assert.True(window.Shows(OutfitOrigin.WhyKept));
+        Assert.Equal(["Fox Mask Coat"], window.Seen<Button>().Where(b => b.Classes.Contains("switch") && !b.IsEffectivelyEnabled).Select(b => ((ModRow)b.DataContext!).Name));
+        Picture(window, "outfits-grouped");
+        window.Close();
+    }
+
+    static void Picture(MainWindow window, string name) {
+        if (Pictures.Folder is not { } folder) return;
+        Setup.Settle();
+        using var picture = window.CaptureRenderedFrame();
+        picture!.Save(Path.Combine(folder, name + ".png"), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
     }
 
     [AvaloniaTheory]

@@ -1,0 +1,139 @@
+// spawn_seed.h - spawn codes: the same extra enemies for everybody who enters the same code.
+//   World code      W + map version + 8 characters (40 bits) + 2 check characters: decides every group of the game at once ([Spawns] SeededSpawns).
+//   Encounter code  E1 + group, placement table, kind, enemies + 2 check characters: this one group; everything else stays as it is.
+// A world code is never compared with what happens to stand there: how many enemies a group has and of which kind comes from the game's placement tables
+// (spawn_seed_gen.h), and the limits (3 bosses in 100 m, 2 bosses and 5 reinforcements per base, a brute on top) are applied once, in a fixed order. So neither the way you come
+// from, nor what you killed on the way, nor your ini changes the answer: the chances below are fixed. What can differ: the exact spots.
+// Not in a code: graves (Biwa Boku-boku, revenants) and everything enemies do. Alphabet: digits and letters without I L O U; O reads as 0, I and L as 1.
+// Pure logic, no game access; spawn_seed_game.h uses it. Tests: tests/ai/spawn_seed_test.c.
+#pragma once
+#include <stdint.h>
+#include <string.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include "spawn_seed_gen.h"
+#include "spawn_plan.h"   // which enemies: the same plans as the live rules
+#define SD_VER 8             // the map version: raise it when a change to the lists or rules makes a world code give other enemies
+#define SD_MAXA 7
+#define SD_MAXB 3
+#define SD_NOTAB 127
+#define SD_BOX 48            // a code as text
+static const char kSdAbc[33] = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+typedef struct { int owner, tab, kind, na, nb, nl; uint32_t a[SD_MAXA], b[SD_MAXB]; } SdEnc;   // owner = camp, or EL_NCAMP + pocket; tab = index of kSdTable or SD_NOTAB; kind 1 human, 2 yokai (as in persist.h); nl = so many of the last a[] come late (late_wave.h)
+// ---- types ----
+static int16_t g_sd_ix[1024]; static int g_sd_ixok;
+static void SdIndex(void) { if (g_sd_ixok) return; for (int i = 0; i < 1024; ++i) g_sd_ix[i] = -1;
+    for (int i = 0; i < SD_NTYPE; ++i) { uint32_t h = kSdType[i].key * 2654435761u >> 22; while (g_sd_ix[h] >= 0) h = (h + 1) & 1023; g_sd_ix[h] = (int16_t)i; } g_sd_ixok = 1; }
+static int SdType_(uint32_t key) { SdIndex(); for (uint32_t h = key * 2654435761u >> 22; g_sd_ix[h] >= 0; h = (h + 1) & 1023) if (kSdType[g_sd_ix[h]].key == key) return g_sd_ix[h]; return -1; }
+static int SdOk(uint32_t key, int human) { const int i = SdType_(key); return i >= 0 && kSdType[i].kind == human && !AddBlocked(key); }
+static int SdDlc(uint32_t key) { return ElIsDlcType(key) || DlcIdx(key) >= 0; }
+// ---- text ----
+static int SdVal(char c) { if (c >= 'a' && c <= 'z') c = (char)(c - 32); if (c == 'O') c = '0'; if (c == 'I' || c == 'L') c = '1'; const char* p = c ? strchr(kSdAbc, c) : 0; return p ? (int)(p - kSdAbc) : -1; }
+static unsigned SdCheck(const uint8_t* v, int n) { unsigned c = 0x155; for (int i = 0; i < n; ++i) { c ^= (unsigned)v[i] << 5; for (int k = 0; k < 5; ++k) c = c & 0x200 ? (c << 1 ^ 0x233) & 0x3FF : c << 1 & 0x3FF; } return c; }
+static void SdText(uint8_t* v, int n, char* out) { const unsigned c = SdCheck(v, n); v[n++] = (uint8_t)(c >> 5); v[n++] = (uint8_t)(c & 31); int o = 0; for (int i = 0; i < n; ++i) { if (i && i % 4 == 0) out[o++] = '-'; out[o++] = kSdAbc[v[i]]; } out[o] = 0; }
+typedef struct { uint8_t* v; int n; uint32_t acc; int bits; } SdW;
+static void SdPut(SdW* w, uint32_t x, int bits) { w->acc = w->acc << bits | (x & ((1u << bits) - 1)); w->bits += bits; while (w->bits >= 5) { w->bits -= 5; w->v[w->n++] = (uint8_t)(w->acc >> w->bits & 31); } }
+static void SdEnd(SdW* w) { if (w->bits) SdPut(w, 0, 5 - w->bits); }
+static void SdWorldText(uint64_t seed, char* out) { uint8_t v[16]; v[0] = (uint8_t)SdVal('W'); v[1] = SD_VER; for (int i = 0; i < 8; ++i) v[2 + i] = (uint8_t)(seed >> (35 - 5 * i) & 31); SdText(v, 10, out); }
+static int SdEncText(const SdEnc* e, char* out) {   // 0 = nothing in it that a code can hold (a grave's Biwa Boku-boku is left out)
+    uint8_t v[32]; SdW w = {v, 2, 0, 0}; int ta[SD_MAXA], tb[SD_MAXB], na = 0, nb = 0; const int pk = e->owner >= EL_NCAMP, ix = pk ? e->owner - EL_NCAMP : e->owner; out[0] = 0;
+    for (int i = 0; i < e->na && na < SD_MAXA; ++i) { const int t = SdType_(e->a[i]); if (t >= 0) ta[na++] = t; } for (int i = 0; i < e->nb && nb < SD_MAXB; ++i) { const int t = SdType_(e->b[i]); if (t >= 0) tb[nb++] = t; }
+    if (na + nb < 1 || ix < 0 || ix > 1023) return 0;
+    const int nl = e->nl < 0 ? 0 : e->nl > 3 ? 3 : e->nl > na ? na : e->nl; v[0] = (uint8_t)SdVal('E'); v[1] = nl ? 2 : 1;   /* E2 = with late ones; a group without them keeps the E1 form */ SdPut(&w, (uint32_t)pk, 1); SdPut(&w, (uint32_t)ix, 10); SdPut(&w, (uint32_t)(e->tab >= 0 && e->tab < SD_NTABLE ? e->tab : SD_NOTAB), 7); SdPut(&w, e->kind == 2, 1); SdPut(&w, (uint32_t)na, 3); SdPut(&w, (uint32_t)nb, 2); if (nl) SdPut(&w, (uint32_t)nl, 2);
+    for (int i = 0; i < na; ++i) SdPut(&w, (uint32_t)ta[i], 9); for (int i = 0; i < nb; ++i) SdPut(&w, (uint32_t)tb[i], 9); SdEnd(&w); SdText(v, w.n, out); return 1;
+}
+enum { SD_E_OK = 0, SD_E_WORLD = 1, SD_E_ENC = 2, SD_E_NOCODE = -1, SD_E_TYPO = -2, SD_E_VERSION = -3 };
+// one code (dashes and case do not matter). Returns SD_E_WORLD (*seed) or SD_E_ENC (*e), below 0 = why not
+static int SdRead(const char* s, int len, uint64_t* seed, SdEnc* e) {
+    uint8_t v[32]; int n = 0; for (int i = 0; i < len; ++i) { if (s[i] == '-' || s[i] == '_') continue; const int x = SdVal(s[i]); if (x < 0 || n >= 32) return SD_E_NOCODE; v[n++] = (uint8_t)x; }
+    if (n < 5 || (kSdAbc[v[0]] != 'W' && kSdAbc[v[0]] != 'E')) return SD_E_NOCODE;
+    if (SdCheck(v, n - 2) != ((unsigned)v[n - 2] << 5 | v[n - 1])) return SD_E_TYPO;
+    n -= 2;
+    if (kSdAbc[v[0]] == 'W') { if (v[1] != SD_VER) return SD_E_VERSION; if (n != 10) return SD_E_TYPO; uint64_t x = 0; for (int i = 0; i < 8; ++i) x = x << 5 | v[2 + i]; *seed = x; return SD_E_WORLD; }
+    if (v[1] != 1 && v[1] != 2) return SD_E_VERSION;
+    int bit = 0; const int tot = (n - 2) * 5; int bad = 0;
+#define SD_GET(k) ({ uint32_t x_ = 0; for (int q_ = 0; q_ < (k); ++q_) { if (bit >= tot) { bad = 1; break; } x_ = x_ << 1 | (v[2 + bit / 5] >> (4 - bit % 5) & 1u); ++bit; } x_; })
+    memset(e, 0, sizeof *e); const int pk = (int)SD_GET(1), ix = (int)SD_GET(10); e->tab = (int)SD_GET(7); e->kind = SD_GET(1) ? 2 : 1; e->na = (int)SD_GET(3); e->nb = (int)SD_GET(2); if (v[1] == 2) e->nl = (int)SD_GET(2); if (e->nl > e->na) return SD_E_VERSION;
+    e->owner = pk ? EL_NCAMP + ix : ix; if (ix >= (pk ? EL_NPOCKET : EL_NCAMP) || (e->tab != SD_NOTAB && e->tab >= SD_NTABLE) || e->na + e->nb < 1) return SD_E_VERSION;   // a group or list this version does not know
+    for (int i = 0; i < e->na + e->nb; ++i) { const int t = (int)SD_GET(9), boss = i >= e->na; if (bad) return SD_E_TYPO; if (t >= SD_NTYPE || (kSdType[t].kind == 2) != boss || (!boss && kSdType[t].kind != (e->kind == 1)) || SpawnDenied(kSdType[t].key)) return SD_E_VERSION;   // never anything the mod would not add itself
+        if (boss) e->b[i - e->na] = kSdType[t].key; else e->a[i] = kSdType[t].key; }
+#undef SD_GET
+    return SD_E_ENC;
+}
+// "2x Gaki, Enki + Tomoe Gozen", "2x Gaki, later Enki"
+static void SdSay(const SdEnc* e, char* out, int cap) {
+    int o = 0; out[0] = 0;
+    for (int part = 0; part < 2; ++part) { const int a = part ? e->na - e->nl : 0, b = part ? e->na : e->na - e->nl; int first = part;
+        for (int i = a; i < b && o < cap - 1; ++i) { const int t = SdType_(e->a[i]); if (t < 0) continue; int n = 0, before = 0; for (int j = a; j < b; ++j) { const int u = SdType_(e->a[j]); if (u >= 0 && !strcmp(kSdType[u].name, kSdType[t].name)) { ++n; before |= j < i; } }
+            if (!before) { char num[16] = ""; if (n > 1) snprintf(num, sizeof num, "%dx ", n); o += snprintf(out + o, (size_t)(cap - o), "%s%s%s%s", o ? ", " : "", first ? "later " : "", num, kSdType[t].name); first = 0; } } }
+    for (int i = 0; i < e->nb && o < cap - 1; ++i) { const int t = SdType_(e->b[i]); if (t >= 0) o += snprintf(out + o, (size_t)(cap - o), "%s%s", o ? " + " : "", kSdType[t].name); }
+}
+// ---- a world: every group's answer from one number ----
+typedef struct { uint8_t na[2], nb, plan[2], sig[2], nl[2]; uint16_t a[2][SD_MAXA], b[SD_MAXB]; } SdAns;   // [0] while the group is yokai, [1] while a human belongs to it; numbers of kSdType. Bosses only with humans
+static uint64_t SdMix(uint64_t z) { z = (z ^ z >> 30) * 0xBF58476D1CE4E5B9ull; z = (z ^ z >> 27) * 0x94D049BB133111EBull; return z ^ z >> 31; }
+static uint32_t SdR(uint64_t* s) { *s += 0x9E3779B97F4A7C15ull; return (uint32_t)SdMix(*s); }
+static int SdPct(uint64_t* s, int pct) { return (int)(SdR(s) % 100u) < pct; }
+static uint64_t SdKey(uint64_t seed, uint32_t table, int owner) { return SdMix(SdMix(seed + 0x5EED0001u) ^ ((uint64_t)table << 16 | (uint64_t)(owner >= EL_NCAMP ? 0x8000 | (owner - EL_NCAMP) : owner)) * 0x9E3779B97F4A7C15ull); }   // stays the same when camps are appended
+static void SdPos(int owner, float* x, float* z) { *x = (float)(owner < EL_NCAMP ? kElCamp[owner].cx : kElPocket[owner - EL_NCAMP].cx); *z = (float)(owner < EL_NCAMP ? kElCamp[owner].cz : kElPocket[owner - EL_NCAMP].cz); }
+// the kinds the game itself puts within RG_NATIVE of a place, all states of the map together (region.h)
+static void SdNative(int map, float x, float z, uint64_t* b) { b[0] = b[1] = 0; for (int i = 0; i < SD_NGROUP; ++i) { const SdGroup* g = &kSdGroup[i]; if (kSdTabMap[g->tab] != map) continue; float a, c; SdPos(g->owner, &a, &c); if ((a - x) * (a - x) + (c - z) * (c - z) > RG_NATIVE * RG_NATIVE) continue;
+        for (int k = 0; k < g->nn; ++k) { const int q = kPlType[kSdNat[g->nat + k].t].name; b[q >> 6] |= 1ull << (q & 63); } } }
+static void SdRegion(uint64_t seed, int map, float x, float z, uint8_t* w, uint64_t* b) { SdNative(map, x, z, b); RgWeights(seed, map, x, z, kPlFam, PL_NFAM, PL_NNAME, b, w); }
+static int SdBase(int owner, int map) { return owner < EL_NCAMP && ElAreaOn(owner, map) >= 2; }   // map: kSdTabMap of the table, or the one you are on
+static int SdSize(int placed) { const int n = (placed * 2 + 2) / 5; return n < 1 ? 1 : n; }   // the tables list every state of a place; about 40 % stand there at once (30 groups of the logs)
+typedef struct { int n; uint32_t t[64]; } SdPool;
+static void SdFill(SdPool* p, int owner, int human) {   // the types of the area, as ElHumPool: add pockets and DLC placements within 150 m (humans) / 600 m, bases within 600 m; nothing there = the nearest add pocket
+    float x, z; SdPos(owner, &x, &z); const float r = human ? 15000.0f : 60000.0f; const int m2 = owner >= EL_CAMP2 && owner < EL_NCAMP; p->n = 0;
+#define SD_ADD(k) do { const uint32_t t_ = (k); int d_ = !t_ || p->n >= 64 || !SdOk(t_, human); for (int j_ = 0; !d_ && j_ < p->n; ++j_) d_ = p->t[j_] == t_; if (!d_) p->t[p->n++] = t_; } while (0)
+    for (int i = 0; i < AD_NPOCKETS; ++i) { const float dx = (float)kAdPocket[i].cx - x, dz = (float)kAdPocket[i].cz - z; if (dx * dx + dz * dz <= r * r) for (int k = 0; k < kAdPocket[i].nadd; ++k) SD_ADD(kAdChar[kAdPocket[i].add0 + k]); }
+    for (int c = 0; c < EL_NCAMP; ++c) { if (kElCamp[c].area < 2 || (c >= EL_CAMP2) != m2) continue; const float dx = (float)kElCamp[c].cx - x, dz = (float)kElCamp[c].cz - z; if (dx * dx + dz * dz <= 60000.0f * 60000.0f) for (int k = 0; k < EL_BASETY; ++k) SD_ADD(kElBaseTy[c][k]); }
+    for (int i = 0; i < DLC_NPOS; ++i) { const float dx = (float)kDlcPos[i].cx - x, dz = (float)kDlcPos[i].cz - z; if (dx * dx + dz * dz <= r * r) SD_ADD(kDlcPos[i].key); }
+    if (!p->n) { int bi = -1; float bd = 1e30f; for (int i = 0; i < AD_NPOCKETS; ++i) { const float dx = (float)kAdPocket[i].cx - x, dz = (float)kAdPocket[i].cz - z, d = dx * dx + dz * dz; int ok = 0; for (int k = 0; d < bd && k < kAdPocket[i].nadd; ++k) ok |= SdOk(kAdChar[kAdPocket[i].add0 + k], human); if (ok) { bd = d; bi = i; } }
+        if (bi >= 0) for (int k = 0; k < kAdPocket[bi].nadd; ++k) SD_ADD(kAdChar[kAdPocket[bi].add0 + k]); }
+#undef SD_ADD
+}
+static uint32_t SdRnd(void* s) { return SdR((uint64_t*)s); }
+// n adds of one kind by the plans of spawn_plan.h, with the fixed chances of the codes. nat = who the tables say stands there (kSdNat); none = the group is not in the tables
+enum { SD_SIG_PCT = 35, SD_ANY_PCT = 50, SD_W_AMBUSH = 50, SD_W_RITUAL = 50, SD_SQ3_PCT = 35, SD_LATE_PCT = 0 };
+static void SdAdds(uint64_t* s, const SdPool* P, int human, int base, int n, int max, int size, const SdNat* nat, int nnat, int k, const uint8_t* rw, const uint64_t* here, SdAns* o) {
+    PlReq r; PlOut a; memset(&r, 0, sizeof r); r.rnd = SdRnd; r.st = s; r.human = human; r.base = base; r.size = size; r.pool = P->t; r.np = P->n; r.n = n; r.max = max; memcpy(r.rw, rw, sizeof r.rw); memcpy(r.here, here, sizeof r.here); r.brute = 1; r.sigPct = SD_SIG_PCT; r.anyPct = SD_ANY_PCT; r.dlc = 1;
+    r.wAmbush = SD_W_AMBUSH; r.wRitual = SD_W_RITUAL; r.sq3Pct = SD_SQ3_PCT; r.latePct = SD_LATE_PCT; for (int i = 0; i < EL_NNINJA; ++i) r.nw[i] = SdOk(kElNinja[i], 1);
+    for (int i = 0; i < nnat && r.nnat < PL_NATS; ++i) { const PlType* t = &kPlType[nat[i].t]; if (!human && t->human) continue; r.nat[r.nnat].key = t->key; r.nat[r.nnat].cls = t->cls; r.nat[r.nnat++].n = nat[i].n; }
+    PlRun(&r, &a); o->plan[k] = (uint8_t)a.plan; o->sig[k] = (uint8_t)a.sig;
+    for (int i = 0; i < a.n && o->na[k] < SD_MAXA; ++i) { const int t = SdType_(a.a[i]); if (t >= 0) { o->a[k][o->na[k]++] = (uint16_t)t; o->nl[k] += i >= a.n - a.late; } } }
+// one group. placed / hum / yok = what the tables put there; roomB / roomNear / roomA = what the limits leave (base bosses, bosses in 100 m, base reinforcements)
+static void SdGroupAns(uint64_t seed, uint32_t table, int map, int owner, int placed, int hum, int yok, int roomB, int roomNear, int roomA, const SdNat* nat, int nnat, const SdPool* P, SdAns* o) {
+    uint64_t s = SdKey(seed, table, owner); const int base = SdBase(owner, map), small = owner < EL_NCAMP ? kElCamp[owner].records < 3 : owner - EL_NCAMP >= EL_POCKET_PAIRS, size = SdSize(placed); memset(o, 0, sizeof *o); (void)yok;
+    uint8_t rw[PL_NNAME]; uint64_t here[2]; { float x, z; SdPos(owner, &x, &z); SdRegion(seed, map, x, z, rw, here); }
+    uint32_t rg = SdR(&s) | 1; int rows[3] = {0}, nb = 0; const int rb = SdPct(&s, base ? 100 : ElSizePct(size, 50, 40, 30)), r2 = SdPct(&s, 50), r3 = SdPct(&s, 10);
+    if (hum >= 2 && !small && rb) { rows[0] = ElPickDistinct(&rg, 1, rows, 0); nb = 1;
+        if (base && r2) { rows[1] = ElBaseSecondRow(&rg, 1, rows[0], 70); nb += rows[1] != rows[0] && ElPairOk(rows[0], rows[1], 4); }
+        else if (!base && r3) { rows[1] = ElPickDistinct(&rg, 1, rows, 1); nb += rows[1] != rows[0] && ElPairOk(rows[0], rows[1], 4); } }
+    if (base && nb > roomB) nb = roomB < 0 ? 0 : roomB; if (nb > roomNear) nb = roomNear < 0 ? 0 : roomNear;
+    for (int i = 0; i < nb; ++i) { const int t = SdType_(kEl[rows[i]].chr); if (t >= 0) o->b[o->nb++] = (uint16_t)t; }
+    for (int k = 0; k < 2; ++k) { uint64_t q = SdMix(s + 77u + (uint64_t)k); if (k ? hum < 1 && yok > 0 : hum > 0 && yok < 1) continue;   // a group that is never of this kind
+        int n; if (base) { n = ElBaseAddCount(size, 50, 6); if (n > roomA) n = roomA; if (n > 0) SdAdds(&q, &P[k], k, 1, n, roomA > SD_MAXA - 1 ? SD_MAXA - 1 : roomA, size, nat, nnat, k, rw, here, o); continue; }
+        const int hit = SdPct(&q, k ? ElAddPct(size, 80, 80, 75, 70) : ElAddPct(size, 85, 80, 75, 70)), ex = SdPct(&q, 35); if (hit) SdAdds(&q, &P[k], k, 0, ElFieldAddCount(size, !k && ex, 3), 3, size, nat, nnat, k, rw, here, o); }
+}
+static int SdFind(int tab, int owner) { for (int i = 0; i < SD_NGROUP; ++i) if (kSdGroup[i].tab == tab && kSdGroup[i].owner == owner) return i; return -1; }
+static int SdKnown(int owner) { for (int i = 0; i < SD_NGROUP; ++i) if (kSdGroup[i].owner == owner) return 1; return 0; }   // is it in any table at all?
+static SdPool* g_sd_pool;   // [owner][kind], built once
+static int SdPools(void) { if (g_sd_pool) return 1; SdPool* p = (SdPool*)calloc((size_t)(EL_NCAMP + EL_NPOCKET) * 2, sizeof *p); if (!p) return 0; for (int o = 0; o < EL_NCAMP + EL_NPOCKET; ++o) for (int k = 0; k < 2; ++k) SdFill(&p[o * 2 + k], o, k); g_sd_pool = p; return 1; }
+// all groups. Two names of one group: the first one in the list holds the answer, as in the live rules: its bosses count for 40 m around it, its adds for PsSame (30 m, 15 m when it got none)
+static int SdWorld(uint64_t seed, SdAns* out) {
+    if (!SdPools()) return 0; memset(out, 0, sizeof *out * SD_NGROUP);
+    static uint8_t held[SD_NGROUP]; memset(held, 0, sizeof held);
+    for (int i = 0; i < SD_NGROUP; ++i) { const SdGroup* g = &kSdGroup[i]; float x, z; SdPos(g->owner, &x, &z); const int map = kSdTabMap[g->tab], base = SdBase(g->owner, map); int dupA = 0, dupB = 0, near_ = 0, cb = 0, ca = 0, of = 0;
+        for (int j = i - 1; j >= 0 && kSdGroup[j].tab == g->tab; --j) { if (!held[j]) continue; float x2, z2; SdPos(kSdGroup[j].owner, &x2, &z2); const float d = (x2 - x) * (x2 - x) + (z2 - z) * (z2 - z); const SdAns* a = &out[j];
+            if (d < EL_CL_R * EL_CL_R) { if (!base) { const int m = a->na[0] > a->na[1] ? a->na[0] : a->na[1]; const float sm = PsSame(m); dupB = 1; dupA |= d < sm * sm || SdBase(kSdGroup[j].owner, map); } else { cb += a->nb; ca += a->na[0] > a->na[1] ? a->na[0] : a->na[1]; } } if (d < EL_BS_R * EL_BS_R) near_ += a->nb; if (d < EL_FA_R * EL_FA_R) of += a->na[0] > a->na[1] ? a->na[0] : a->na[1]; }
+        if (dupA && dupB) continue; held[i] = 1; SdGroupAns(seed, kSdTable[g->tab], map, g->owner, g->n, g->h, g->y, EL_CL_BOSS - cb, EL_BS_MAX - near_, EL_CL_ADDS - ca, &kSdNat[g->nat], g->nn, &g_sd_pool[g->owner * 2], &out[i]);
+        if (!base) for (int k = 0; k < 2; ++k) if (out[i].na[k] > ElFieldRoom(of)) { out[i].na[k] = (uint8_t)ElFieldRoom(of); out[i].nl[k] = 0; }   // one place, one allowance (EL_FA_MAX)
+        if (dupB) out[i].nb = 0; if (dupA) out[i].na[0] = out[i].na[1] = out[i].plan[0] = out[i].plan[1] = out[i].sig[0] = out[i].sig[1] = out[i].nl[0] = out[i].nl[1] = 0; }
+    return 1;
+}
+// no DLC: a fixed enemy of the base game for one that does not load, the same for everybody without it
+static uint32_t SdStandIn(uint32_t key, int owner, int k) {
+    const int t = SdType_(key); if (t < 0 || kSdType[t].kind == 2 || !SdDlc(key) || !SdPools()) return 0; const SdPool* p = &g_sd_pool[owner * 2 + kSdType[t].kind]; uint32_t c[64]; int n = 0;
+    for (int i = 0; i < p->n; ++i) { const int q = PlFind(p->t[i]); if (q >= 0 && (kPlType[q].fl & PL_F_ADD) && !SdDlc(p->t[i]) && !ElIsNinja(p->t[i])) c[n++] = p->t[i]; }   // only who a plan may bring
+    return n ? c[SdMix((uint64_t)key << 20 ^ (uint64_t)(owner * 8 + k)) % (uint64_t)n] : 0;
+}

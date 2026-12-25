@@ -487,10 +487,11 @@ namespace Shrine {
             if (btn != null) btn.Visibility = Visibility.Collapsed;
         }
 
-        bool ConfirmEndGame(string text) {
+        bool ConfirmEndGame(string text) { return ConfirmEndGame("End Nioh 3?", text, "End Nioh 3"); }
+        bool ConfirmEndGame(string title, string text, string yes) {
             if (ConfirmEndGameOverride != null) return ConfirmEndGameOverride(text);
             if (ForgeAudio.HeadlessSilent) return false;
-            return AskYesNo("End Nioh 3?", text, "End Nioh 3");
+            return AskYesNo(title, text, yes);
         }
 
         public void EndGameAndResume() {
@@ -515,7 +516,7 @@ namespace Shrine {
             }
             HideEndGame();
             Say("Ended Nioh 3 (" + who + ").");
-            UpdateLiveBadge(false);
+            UpdateLiveBadge();
             if (resume != null) resume();
         }
 
@@ -949,6 +950,23 @@ namespace Shrine {
             ShowCrashBanner(null, false);
         }
 
+        // "How to report", once at the start (ReportTip in forge-core/ViewReport.cs), and from the report window.
+        void ShowReportTip(Window over, string picture) {
+            AskYesNo(ReportTip.Title, ReportTip.Text("More (the three dots) > Report issue"), null, ReportTip.Close, over, picture);
+        }
+
+        internal void DrawReportTip(string picture) { ShowReportTip(null, picture); }
+
+        internal bool ReportTipDue { get { return !prefs.ReportTipShown && library != null && pendingCrash == null; } }
+
+        internal void ReportTipClosed() { ReportTip.Seen(prefs, settingsPath); }
+
+        public void ReportTipAtStart() {
+            if (!ReportTipDue) return;
+            ShowReportTip(Window, null);
+            ReportTipClosed();
+        }
+
         // Report window = the in-game Report box: type the problem, Send, see "Sent. Thank you! Reference X" or "Not sent: ...".
         // Same endpoint / JSON / install id as the game (ReportSender), so it lands in the same inbox.
         void ReportIssueOrCrash(CrashRecord crash, string button) {
@@ -1015,7 +1033,13 @@ namespace Shrine {
             };
             btns.Children.Add(closeB);
             btns.Children.Add(sendB);
-            stack.Children.Add(btns);
+            var how = new Button { Content = ReportTip.Title, Padding = new Thickness(12, 6, 12, 6), FontSize = Theme.FontControl, Margin = new Thickness(0, 14, 0, 0) };
+            how.Click += delegate { ShowReportTip(dlg, null); };
+            var bottom = new DockPanel { LastChildFill = false };
+            DockPanel.SetDock(btns, Dock.Right);
+            bottom.Children.Add(btns);
+            bottom.Children.Add(how);
+            stack.Children.Add(bottom);
             dlg.Content = stack;
 
             bool sending = false, sent = false;

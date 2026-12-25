@@ -173,38 +173,13 @@ static volatile LONG g_pst_dmg_logs, g_pst_live;  // g_pst_live: PsTick (a Pract
 // RVAs and byte signatures that are not RE'd yet; hooking 787268 itself would also catch heals and our own call. They stay unscaled.
 static int PstIsBossActor(uint64_t a);  // practice_stats_game.h
 static volatile LONG g_pst_atk_ok;  // 1 = the Combat tool has the attacker getter 325F40 (HpDmgHookInstall); otherwise no attacker = no scaling
-// TASK #136492: which chrs are soul-core yokai (1 summon, 2 form): shared/sc_actor_ctx.h ctx slots, written by whoever sees the seal spawn
-// (today Soul Cores, mod/soulcores/forms_api.inc). No writer = 0. Never a module lookup (rules 3 / 13).
-static int PstSoulActor(uint64_t atk) {
-    const Nioh3CoreApi* c = N3ToolCore();
-    if (!atk || !NIOH3_CORE_HAS_V4(c) || !c->ctx_get) return 0;
-    char k[48];
-    for (int i = 0; i < N3_SC_ACTOR_SLOTS; ++i) {
-        N3ScActorKey(k, 'c', i);
-        if ((uint64_t)c->ctx_get(k, 0) != atk) continue;
-        N3ScActorKey(k, 'v', i);
-        return N3ScActorKind(c->ctx_get(k, 0), GetTickCount());
-    }
-    return 0;
-}
-// Combat SCALE user: the Practice % by attacker side and the soul-core % (the hit's pct; Combat applies it, and the Boss Rush rule on top)
+// Combat SCALE user: the Practice % by attacker side, on top of what other users set for this hit (Combat applies it, and the Boss Rush rule on top)
 static void TrHpScale(void* ctx, N3CbHpHit* h) {
     (void)ctx;
-    const int dealt = g_pst.v[PS_DMG_DEALT], boss = g_pst.v[PS_DMG_TAKEN], soul = g_pst.v[PS_SOUL_DMG], soulTf = g_pst.v[PS_SOUL_DMG_TF];  // TASK #148044: summons / transformations
-    const int practice = g_pst_live && (dealt != 100 || boss != 100);  // 'Damage I deal' / 'Boss damage' stay Practice-only
-    if ((!practice && soul == 100 && soulTf == 100) || h->raw <= 0 || !h->hp || !h->hit || !h->attacker) return;
-    const uint64_t me = h->player, atk = h->attacker;
+    const int dealt = g_pst.v[PS_DMG_DEALT], boss = g_pst.v[PS_DMG_TAKEN];
+    if (!g_pst_live || (dealt == 100 && boss == 100) || h->raw <= 0 || !h->hp || !h->hit || !h->attacker) return;  // Practice only
     const int atkPlayer = (h->flags & N3CB_HIT_ATK_PLAYER) != 0, vicPlayer = (h->flags & N3CB_HIT_VIC_PLAYER) != 0;
-    const int atkBoss = practice && !atkPlayer && PstIsBossActor(atk);
-    int pct = practice ? PstDmgPct(atkPlayer, atkBoss, vicPlayer, dealt, boss) : 100, atkSoul = 0;
-    if ((soul != 100 || soulTf != 100) && me && atk && !atkPlayer && !vicPlayer) {  // TASK #136492: a soul-core yokai's hit (live: not the player's own hit)
-        const int tm = ActorTeam(me);
-        atkSoul = tm != -999 && ActorTeam(atk) == tm ? PstSoulActor(atk) : 0;  // 2 = Soul Transformation form, 1 = summon (TASK #148044)
-        if (atkSoul) pct = PstSoulDmgPct(1, vicPlayer, atkSoul == 2 ? soulTf : soul);
-        else if (tm != -999 && ActorTeam(atk) == tm && InterlockedIncrement(&g_pst_dmg_logs) <= 30) Log("SOULDMG: ally hit %d by %p is not a soul-core yokai (Boss Rematch list): unscaled", h->raw, (void*)atk);
-    }
-    if (atkSoul) h->flags |= atkSoul == 2 ? N3CB_HIT_SOUL_FORM : N3CB_HIT_SOUL_SUMMON;
-    h->pct = pct;
+    h->pct = PstPctOnTop(h->pct, PstDmgPct(atkPlayer, !atkPlayer && PstIsBossActor(h->attacker), vicPlayer, dealt, boss));
 }
 static int BvHpDmgFloor(uint64_t hp, int dmg);  // #127382 boss_vitals_game.h: delayed infinite boss health never lets the boss die
 // Combat ADJUST user (was NfHpDamage around the call 329890): entry-cover note, roster note, can't die / infinite health, the delayed
@@ -213,7 +188,13 @@ static int BvHpDmgFloor(uint64_t hp, int dmg);  // #127382 boss_vitals_game.h: d
 // lay on the ground for seconds with full HP). With Infinite health or Can't die ON that decision sees a hit the player survives (player_hp.h PhSurviveHit).
 static void TrHpJudge(void* ctx, N3CbHpHit* h) {
     (void)ctx;
-    if (!(h->flags & N3CB_HIT_VIC_PLAYER) || h->dmg <= 0 || !PhMode() || !PhCanBlock(h->player)) return;
+    if (!(h->flags & N3CB_HIT_VIC_PLAYER) || h->dmg <= 0 || !PhCanBlock(h->player)) return;
+    if (!PhMode()) {  // 'Boss instant reset': does it kill with the damage % on it?
+        if (!g_brs_live) return;
+        N3CbHpHit l = *h; l.raw = h->dmg; l.pct = 100; TrHpScale(0, &l);
+        h->dmg = BrsHit(h->player, h->hp, h->dmg, (int)((int64_t)h->dmg * l.pct / 100), "lethal decision");
+        return;
+    }
     uint64_t cur = 0;
     if (!Rd64(h->hp + 0x20, &cur)) return;
     const int d0 = h->dmg, d = PhSurviveApply(h->hp, d0);  // -1 = already dead: the game's

@@ -23,6 +23,7 @@ struct Settings {
     int ax = 0;  // #185491 AW extras SRJ + MWC (needs AW installed)
     int pd = 0;  // #185491 present-queue drain spin backoff
     int fwp = 0, fwpSpinUs = 200, fwpSleepUs = 100;  // #101247 frame-wait park (0 stock, 1 park, 2 measure-only)
+    int waitSpinUs = 0;  // MW / AW: check this long before the sleep while a processor is free (0 = sleep at once)
 };
 extern Settings set;
 

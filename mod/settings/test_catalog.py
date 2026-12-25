@@ -20,7 +20,11 @@ def ini_values(text):
     config.read_string(text)
     return {(s, k): v for s in config.sections() for k, v in config[s].items()}
 
+WAS = (('mod/bossrush/one/', 'mod/boss_rematch/'), ('mod/bossrush/Nioh3BossRematch', 'mod/Nioh3BossRematch/Nioh3BossRematch'))  # where the old commits have them
+
 def content(ref, path):
+    for now, was in WAS:
+        if path.startswith(now): path = was + path[len(now):]
     return subprocess.check_output(['git', 'show', ref + ':' + path], cwd=ROOT).decode().replace('\r\n', '\n')
 
 def section(source, start, end):
@@ -30,9 +34,12 @@ def section(source, start, end):
 # every default flip and version bump since; bump RELEASE when a new release ships.
 RELEASE = '801c76d25'  # try/30: "Fight again directly" works on 3.00.x too: the only addon_prefix drift is F_FRESHMISSION -> g_freshAt (FreshMissionTick and FightAgainDirect: Boss Rematch no longer calls the game's flag reset, which on 3.00.x also clears Shura battlefield fields, it clears the same flag row and three counters itself at offsets read from the game's code, fresh_mission_calc.h; every other line compared, no native request / pump / observer change); all other checks here and the ini checks passed on the old pin too; was c2062461f: feat/gear-everywhere: the gear guards moved into the Trips tool: the only addon_prefix drift is the two GearGate calls (mission + world, no keepgear::Guards); [Rematch] KeepGearInArenas left the ini, it is in the tool's own Nioh3Trips.ini (OWNER_INI); no native request / pump / observer change; every other ini value checked against the old pin too; was 6cc9a01b9: feat/fix-trips: Boss Rematch has no direct link to Training or the Trips tool's files left (training_svc.h, trips_client.h, the "match" service), says when its own trip starts and refuses gear-stripping arenas without protection; each drifted addon_prefix line read, the native request / pump / observer calls are the same; the ini checks passed on the old pin too; was 69b6f9d4b: feat/fresh-carnage: the only addon_prefix drift was request id 17 (kReqCarnage -> kReqRetired17 and its name string, Carnage Select is its own mod; no native request / pump / observer change); was 0d1585b03: 2.0.28 stack with both BR branches (trips layers 7f1cdac1e + G-br br-off-training 955741fde: Training's death / loot / finisher rows left Boss Rematch for Training's tab, rules 2 / 4; Training session state through Core ctx keys, TrCtxNow; reviewed, no native request / pump / observer change); was 7f1cdac1e: 2.0.28 RC + trips layers (rule 13: the trip lookups in rematch.cpp's addon_prefix - FightNow swap, ReturnInfo, XwPending, SetArenaOnlyNext, Preload/PreloadCancel, NativeEntryRoute/Result, the Training ini path - now go through the Trips tool's service, trips_client.h; reviewed, no native request / pump / observer change); was 25954023b (release/2.0.28-stack after F-sc; was a9f3e92cf: the only addon_prefix drift since was the Soul Cores DLC-lock block, ItemDlcFlags / DlcLockCoreItem + sc_logic_bind.h, moving to Nioh3SoulCores in S25 73fb4bbd0, MOD_VERSION 2.0.28 / ADDON_VERSION 1.5.6); was d2baafd6 (1.9.19) + the 8359ad28 rewrite pin since v2.0.0. Accepted with this bump (all shipped in v2.0.0-v2.0.27 or reviewed for 2.0.28): Layout-2 rematch.cpp (G_WAVEMGR, any-build offsets QueueSlotSize / ChEmakiOff / GameStateOff / EmakiRec*, DLC2 cover anchors, Fight again direct route), 2.0.28 moves out of rematch.cpp (FindMissionRecord / HasDLC gate -> common/dlc_read.h, Carnage start -> Training tr_carnage.h, Boss Rush -> Nioh3BossRush, bossstance through Nioh3Training_GetSlotStance), [Rematch] Enable gone (B8), ini defaults below.
 # The Layout-2 rewrite pin (8359ad28) was dropped as its comment asked: v2.0.0 was the first release cut from the rewrite, so
-# RELEASE is a Layout-2 commit and every protected section is read from it (mod/boss_rematch/rematch.cpp, menu.cpp + menu/*.h).
+# RELEASE is a Layout-2 commit and every protected section is read from it (mod/bossrush/one/rematch.cpp, menu.cpp + menu/*.h).
 # v1.8.22 loading fix ON by default (PC2 #109923, Ally #110220; RC is a key of Nioh3Streaming.ini now)
-INTENDED_FLIPS = {}  # cleared at the 2.0.28 bump; RELEASE's inis now hold every earlier flip (EF RD 0->-1, PL 0->1, PrioFix 0->-1, GpuOpt Barriers 2->0 #180459 (the only one new since v2.0.27), PJ/PJH/AS/FgQueue/MW/AW/LW/Dred/...; BR SealExitEndPct / SealBodyOpacity)
+INTENDED_FLIPS = {'Nioh3EngineFix': {('Patches', 'MeshletCap'): ('4', '0'),
+                                    # docs/fix-audit.md: DL is the same result with less work; E1 and ESM1 change the picture and gain nothing
+                                    ('Patches', 'DL'): ('0', '1'), ('Patches', 'X1'): ('0', '1'), ('Patches', 'E1'): ('1', '0'), ('Patches', 'ESM1'): ('1', '0')},  # back to the game's own number: no test or reason for 4 (docs/fps-threads.md)
+                  'Nioh3BossRush': {('Rematch', 'Catalog'): ('Nioh3BossRematch_bosses.tsv', '')}}  # the boss list is the Bosses tool's. Before that: cleared at the 2.0.28 bump; RELEASE's inis now hold every earlier flip (EF RD 0->-1, PL 0->1, PrioFix 0->-1, GpuOpt Barriers 2->0 #180459 (the only one new since v2.0.27), PJ/PJH/AS/FgQueue/MW/AW/LW/Dred/...; BR SealExitEndPct / SealBodyOpacity)
 
 # INTENDED_REMOVALS: shipped ini keys deliberately dropped since RELEASE; clear when RELEASE is bumped
 # v1.9.33 (GH #269 4-core freezes) shipped PoolConsolidate = 0 again, so its old 0 -> -1 flip was removed from INTENDED_FLIPS.
@@ -43,7 +50,10 @@ REPORTS_OWN = ({('Debug', k) for k in 'CrashDump CrashReport CrashTest CrashTest
                {('Report', k) for k in 'CrashUpload CrashUrl ShareData Open ReportBypass ReportUrl Url'.split()})  # 2.0.28: the Reports tool's, in Nioh3Reports.ini
 TESTKIT_OWN = {('Debug', k) for k in ('Tour TourDwellSec TourPointsPerStage TourList TourPasses TourLoadTimeoutSec TourWarpTimeoutSec TourStartDelaySec '
                                      'TourSettleSec TourMinPointDist VirtualPad VirtualPadIdleReleaseSec InputRecord').split()}  # 2.0.28: the TestKit tool's, in Nioh3TestKit.ini
-INTENDED_REMOVALS = {'Nioh3EngineFix': {('ExtraPerf', 'XPOST')} | REPORTS_OWN | TESTKIT_OWN}  # 2.0.28 audit #6: camera effects off is CamKi's own ([CamKiProbe] CamEffectsOff). Cleared at the 2.0.28 bump; already absent from RELEASE: EF Patches.FWP (#188110), General.AllowUnknownBuild (25ba3d5c9 any-build); BR General.Enabled, Rematch.Enable, Menu.Overlay (audit M20 / B8, new since v2.0.27)
+INTENDED_REMOVALS = {'Nioh3BossRush': {('Menu', 'Hotkey'), ('Menu', 'PadGesture'),  # its own menu window is gone: the mod menu is the only way in
+                                            ('Training', 'Observe'), ('Training', 'Enable')},  # Boss Rematch and Training are separate mods: no Training group here
+                     'Nioh3Training': {('ArenaSwap', 'HookFightNow')},  # it swapped the fights another mod asked the game for
+                     'Nioh3EngineFix': {('ExtraPerf', 'XPOST'), ('ExtraPerf', 'SkipRenewFilter'), ('Debug', 'UiQuadMirror')} | REPORTS_OWN | TESTKIT_OWN}  # UiQuadMirror: now [Patches] UQ. 2.0.28 audit #6: camera effects off is CamKi's own ([CamKiProbe] CamEffectsOff); SkipRenewFilter never worked and repaired saved 0.46 % (docs/fps-gpu.md). Cleared at the 2.0.28 bump; already absent from RELEASE: EF Patches.FWP (#188110), General.AllowUnknownBuild (25ba3d5c9 any-build); BR General.Enabled, Rematch.Enable, Menu.Overlay (audit M20 / B8, new since v2.0.27)
 
 def protected(engine):
     return {'engine_enum': section(engine, 'enum Id {', '#include "settings_catalog.h"'),
@@ -80,29 +90,181 @@ def in_order(old, new):
     return all(any(o == n for n in it) for o in old)
 
 # Boss Rematch's engine without its menu: the mission start, the clear guard, the requests, the pump, the observers, the pipe. Each file is
-# compared with itself in REMATCH_PIN (the commit that had split rematch.cpp into these files; that nothing changed in the split itself is
-# proven once in docs/engineer/rematch-split): lines may be added, no line may change, move or go, unless REMATCH_CHANGED names it.
-DRAW = 'the draw takes (kind, table, seed, tier) since 3.00.01; the old call gave the wrong scroll'
-REMATCH_PIN = '581c5dd0e'
+# compared with itself in REMATCH_PIN (that nothing changed when rematch.cpp was split into these files is proven once in
+# docs/engineer/rematch-split): lines may be added, no line may change, move or go, unless REMATCH_CHANGED names it.
+REMATCH_PIN = '75d0f63dd'  # was 94f61592c (Training taken out of the engine), before that 581c5dd0e (the split into these files). Moved once, on purpose: this commit
+                           # moves the start of a Picture Scroll into the Trips tool, which removes whole functions. From here on every changed or removed line counts again.
 REMATCH_FILES = ['rematch'] + ['rm_' + n for n in 'say start rows attempt calls level warp waves fight scroll cover again arena commands'.split()]
-REMATCH_CHANGED = [  # (file, line in REMATCH_PIN, its lines now, why)
-    ('rm_scroll.cpp', 'int ScrollDrawByte(uint32_t seed) {', ['int ScrollDrawByte(uint32_t seed, uint8_t kind, uint8_t table) {'], DRAW),
-    ('rm_scroll.cpp', 'const uint8_t tier = ((uint8_t (*)(uint64_t, uint32_t))tierFn)(0, seed);', ['const uint8_t tier = ((uint8_t (*)(uint64_t, uint32_t))tierFn)(table, seed);'], DRAW),
-    ('rm_scroll.cpp', 'void ScrollSeedScan() {', ['void ScrollSeedScan(uint8_t kind, uint8_t table) {'], DRAW),
-    ('rm_scroll.cpp', 'const int b = ScrollDrawByte(seed);', ['const int b = ScrollDrawByte(seed, kind, table);'], DRAW),
-    ('rm_scroll.cpp', 'Log("Rematch: seed scan: %d different bytes, seed 1 -> %d, %d failed, %llu ms", hits, ScrollDrawByte(1), bad, GetTickCount64() - t0);',
-     ['Log("Rematch: seed scan: %d different bytes, seed 1 -> %d, %d failed, %llu ms", hits, ScrollDrawByte(1, kind, table), bad, GetTickCount64() - t0);'], DRAW),
-    ('rm_scroll.cpp', 'ScrollSeedScan();', ['ScrollSeedScan(sc.key[7], sc.key[6]);'], DRAW),
-]
+# (rm_endbox is no longer in this list: its hooks are in the Trips tool, tools/trips/trips_gate_box.h, with their tests in trips_gate_test.c;
+# what is left only asks that tool for the gate: bossrush/one/tests endbox_test.cpp)
+REMATCH_CHANGED = [
+    ('rematch.cpp', 'g_match.store(MatchNext(g_match.load(), MatchModeOf(ReplayIn(), FightOn(), PracticeOwned()), t));',
+     ['g_match.store(MatchNext(g_match.load(), MatchModeOf(ReplayIn(), FightOn() || ReachFighting(), PracticeOwned()), t));'],
+     'a boss without a mission is a fight of ours too (rm_reach.cpp): its trip is the Trips tool\'s'),
+    ('rm_arena.cpp', 'if (r.atFight) return nullptr;', ['if (r.atFight || ReachRow(row)) return nullptr;'], 'the same: he has no shrine to start from'),
+    ('rematch.cpp', 'const bool now = StateNow() != kIdle || PhaseNow() != aNone || NativeGateMission() || WavesGateNow();',
+     ['const bool now = StateNow() != kIdle || PhaseNow() != aNone || NativeGateMission() || WavesGateNow() || ResumeHold().armed.load() != 0;'],
+     'the save hold counts as a match: another mod that starts a trip from under it would record the boss mission as home'),
+    ('rm_attempt.cpp', 'return g_saveWrite(dir, name, buf, size, err);', ['return SwSave(&g_writers, g_saveWrite, dir, name, buf, size, err);'],
+     'the same call, and its result is kept: a trip starts only from a save that was written'),
+    ('rm_attempt.cpp', 'return g_backupWrite(a, b, c, n);', ['return SwBackup(&g_writers, g_backupWrite, a, b, c, n);'], 'the same'),
+    ('rm_scroll.cpp', 'for (const Row& r : Rows())', ['for (const Row& row : Rows())'], 'only a new name: the inner r hid the outer r (warning C4456)'),
+    ('rm_scroll.cpp', 'if (r.route == rcore::kE && r.emakiIndex == got) name = r.name;', ['if (row.route == rcore::kE && row.emakiIndex == got) name = row.name;'], 'the same'),
+    ('rm_rows.cpp', 'const std::wstring cpath = Beside(L"Catalog", L"Nioh3BossRematch_bosses.tsv");',
+     ['wchar_t own[MAX_PATH] = {};', 'GetPrivateProfileStringW(L"Rematch", L"Catalog", L"", own, MAX_PATH, IniPath());'],
+     'the boss list is the Bosses tool\'s, one for all boss mods; [Rematch] Catalog may still name a file of the player\'s own'),
+    ('rm_rows.cpp', 'if (!ReadText(cpath, text) || rcore::ParseCatalogue(text, g_rows, kMaxRows) <= 0) {',
+     ['const bool mine = own[0] && ReadText(Beside(L"Catalog", L""), text) && rcore::ParseCatalogue(text, g_rows, kMaxRows) > 0;',
+      'if (!mine && (!n3cat::CatalogueText(N3ToolCore(), text) || rcore::ParseCatalogue(text, g_rows, kMaxRows) <= 0)) {'], 'the same'),
+    ('rm_rows.cpp', 'Log("Rematch: off - catalogue %ls not found or without id/name/route columns", cpath.c_str());', ['Log("Rematch: off - no boss catalogue from the Bosses tool");'], 'the same'),
+    ('rm_rows.cpp', 'const std::vector<N3TripArenaPoint> pts = BrTripsArenaPoints();', ['const int nt = n3cat::FillArenaPoints(BrTrips(), g_rows);'],
+     'the same list and rule, in common/arena_points.h for all boss mods'),
+    ('rm_rows.cpp', 'int nt = 0;', [], 'the same'),
+    ('rm_rows.cpp', 'for (const N3TripArenaPoint& p : pts) nt += rcore::ApplyTrainingArena(p.mission, p.pos, p.kind, g_rows);', [], 'the same'),
+    ('rm_rows.cpp', 'if (nt) Log("Rematch: %d rows without an arena point take it from the Trips tool\'s arena list (%zu points)", nt, pts.size());', [], 'the same: one log line for both cases'),
+    ('rm_rows.cpp', 'else if (pts.empty()) Log("Rematch: no arena list from the Trips tool: rows without their own arena point have no Fight now in the arena");', [], 'the same'),
+    ('rm_cover.cpp', 'if(RequestWord() || RequestPending()){g_cover.End(transition_cover::Failed,"Another request is pending; no transition request sent");return true;}',
+     ['if(RequestWord() || RequestPending()){g_cover.End(transition_cover::Failed,"Another request is pending; no transition request sent",g_cover.kNotStarted);return true;}'],
+     'the same end; the player reads plain words, the old text is for the log'),
+    ('rm_cover.cpp', 'if(const char* why=Gates(s,false)){g_cover.End(transition_cover::Failed,why);return true;}',
+     ['if((s.st[3]||s.st[4]) && Ms()-g_cover.requestedAt<2000)return true;', 'if(const char* why=Gates(s,false)){',
+      'g_cover.End(transition_cover::Failed,why,say);return true;', '}'],
+     'the same gate and end, with plain words; before it, up to 2 s for the pause of the menu the match was picked in to end'),
+    ('rm_cover.cpp', 'g_cover.End(transition_cover::Failed,"Leave this dojo before starting another boss match");return true;',
+     ['g_cover.End(transition_cover::Failed,"Leave this dojo before starting another boss match","Leave this dojo before you start another boss match.");return true;'],
+     'the same end, with a text for the player'),
+    ('rm_cover.cpp', 'snprintf(out.reason,sizeof(out.reason),"%s",g_cover.reason);return true;',
+     ['snprintf(out.reason,sizeof(out.reason),"%s",g_cover.say);', 'return true;'],
+     'the menu shows this to the player: the plain text, no longer the log text'),
+    ('rm_start.cpp', 'case brmenu::kHotkey: addon::ui::SetMenuKeys(setting_ui::Wide(t).c_str(), -1); break;', [], 'its own menu window and that window\'s key and pad gesture are gone'),
+    ('rm_start.cpp', 'case brmenu::kPadGesture: addon::ui::SetMenuKeys(nullptr, brmenu::FlagOf(t, true) ? 1 : 0); break;', [], 'the same'),
+    ('rm_start.cpp', '#include "rm_endbox.h"', [], 'the two hooks of the end gate are the Trips tool\'s; rm_endbox.cpp asks it each tick'),
+    ('rm_start.cpp', 'InstallEndBox();', [], 'the same'),
+    ('rm_attempt.cpp', ['uint8_t ResumeSaveWrite(void* dir, void* name, void* buf, uint32_t size, uint32_t* err) {',
+      'if (ResumeSkipNow()) {'],
+     ['uint8_t ResumeSaveWrite(void* dir, void* name, void* buf, uint32_t size, uint32_t* err) {',
+      'const bool held = ResumeSkipNow();',
+      'g_saveHeld.store(held);',
+      'if (held) {'],
+     'the same hold, and it is remembered: the rolling backup of 3.00.x goes with its save'),
+    ('rm_attempt.cpp', ['uint8_t ResumeBackupWrite(void* a, void* b, void* c, uint32_t n) {',
+      'if (ResumeSkipNow()) {',
+      'g_resume.skipped.fetch_add(1);',
+      'g_resume.entered.store(1);',
+      'return 1;',
+      '}',
+      'return SwBackup(&g_writers, g_backupWrite, a, b, c, n);',
+      '}'],
+     ['uint8_t ResumeBackupWrite(void* a, void* b, void* c, uint32_t n) {',
+      'return SwBackup(&g_writers, g_backupWrite, a, b, c, n);',
+      '}'],
+     'no longer held: the game has deleted BACKUP.BIN by then and writes it again from the file on the disk; held, the player had none'),
+    ('rm_attempt.cpp', ['if (!g_saveWrite || !g_backupWrite) Log("Rematch: resume hold is incomplete (a save writer was not hooked)");'],
+     ['g_holdOk = g_saveWrite && backupOrig && backupOrig2 && more;',
+      'if (!g_holdOk) Log("Rematch: resume hold is incomplete (a save writer was not hooked): no boss match starts");'],
+     'every way to write a save must be held, or no boss match starts'),
+    ('rm_waves.cpp', ['std::atomic<uint32_t> g_unbeaten{0};',
+      'std::atomic<int> g_unbeatenSeen{0}, g_unbeatenVetoes{0};',
+      'ULONGLONG g_unbeatenAt = 0;',
+      'uint8_t g_unbeatenClear0 = 0xFF;'],
+     ['CgState g_unbeaten{};'],
+     'the rule is common/clear_guard.h, one for all boss mods (common/tests/clear_guard_test.c)'),
+    ('rm_waves.cpp', ['bool VetoClear(int) {',
+      'const uint32_t m = g_unbeaten.load();',
+      'uint64_t g = 0, ms = 0;',
+      'uint32_t run = 0;',
+      'if (!Rd(at::MissionMgr(), g) || !g || !Rd(g + 8, ms) || !ms || !Rd(ms + 0x28, run)) run = g_runningMission;',
+      'fight::ConfirmNativeWin(run);',
+      'if (!m || run != m) return false;',
+      'g_unbeatenVetoes.fetch_add(1);',
+      'Log("Rematch: UNBEATEN 0x%04X: the game\'s mission-clear call was SKIPPED (boss beaten in a Boss Match of a mission this save has not cleared; no clear/unlock/story write) (#256)", m);',
+      'return true;',
+      '}'],
+     ['bool VetoClear(int) {',
+      'uint64_t g = 0, ms = 0;',
+      'uint32_t run = 0;',
+      'if (!Rd(at::MissionMgr(), g) || !g || !Rd(g + 8, ms) || !ms || !Rd(ms + 0x28, run)) run = g_runningMission;',
+      'fight::ConfirmNativeWin(run);',
+      'if (!CgSkips(&g_unbeaten, run)) return false;',
+      '++g_unbeaten.skipped;',
+      'Log("Rematch: UNBEATEN 0x%04X: the game\'s mission-clear call was SKIPPED (boss beaten in a Boss Match of a mission this save has not cleared; no clear/unlock) (#256)", run);',
+      'return true;',
+      '}'],
+     'the rule is common/clear_guard.h, one for all boss mods (common/tests/clear_guard_test.c); the story has its own calls, held in VetoProgress'),
+    ('rm_waves.cpp', ['g_clearGuardOk = InstallVeto("Mission::SetMissionClearFlag", &VetoClear, &why);'],
+     ['g_clearGuardOk = true;',
+      'for (int i = 0; i < CG_NCALLS && g_clearGuardOk; ++i) g_clearGuardOk = InstallVeto(calls[i], i ? &VetoProgress : &VetoClear, &why);'],
+     'the story and quest calls of the script are held too'),
+    ('rm_waves.cpp', ['void UnbeatenArm(uint16_t id, const char* row) {',
+      'g_unbeatenClear0 = ClearByte(id);',
+      'g_unbeatenSeen.store(0);',
+      'g_unbeatenVetoes.store(0);',
+      'g_unbeatenAt = Ms();',
+      'g_unbeaten.store(id);',
+      'Log("Rematch: UNBEATEN 0x%04X (%s) armed: clear byte now 0x%02X; the game\'s clear call is skipped while this mission runs", id, row, g_unbeatenClear0);',
+      '}'],
+     ['void UnbeatenArm(uint16_t id, const char* row) {',
+      'CgArm(&g_unbeaten, id, ClearByte(id), (uint32_t)Ms());',
+      'Log("Rematch: UNBEATEN 0x%04X (%s) armed: clear byte now 0x%02X; the game\'s clear call is skipped while this mission runs", id, row, g_unbeaten.clear0);',
+      '}'],
+     'the rule is common/clear_guard.h, one for all boss mods (common/tests/clear_guard_test.c)'),
+    ('rm_waves.cpp', ['void UnbeatenTick(const Snap& s, ULONGLONG t) {',
+      'if (s.msOk) g_runningMission = s.ms28;',
+      'const uint32_t m = g_unbeaten.load();',
+      'if (!m) return;',
+      'if (s.msOk && s.ms28 == m) {',
+      'if (!g_unbeatenSeen.exchange(1)) Log("Rematch: UNBEATEN 0x%04X: the mission is running (guard active)", m);',
+      'return;',
+      '}',
+      'const bool left = g_unbeatenSeen.load() && s.msOk && s.ms28 != m;',
+      'const bool never = !g_unbeatenSeen.load() && t - g_unbeatenAt > 180000 &&',
+      's.msOk && s.queueOk && !s.st[2] && PhaseNow() == aNone;',
+      'if (!left && !never) return;',
+      'const uint8_t c = ClearByte((uint16_t)m);',
+      'g_unbeaten.store(0);',
+      'g_mjArm = 0;',
+      'Log("Rematch: UNBEATEN 0x%04X disarmed (%s): %d clear call(s) skipped; clear byte before 0x%02X after 0x%02X -> %s", m,',
+      'left ? "left the mission" : "mission never loaded", g_unbeatenVetoes.load(), g_unbeatenClear0, c,',
+      'c == 0xFF ? "unreadable" : (c & 1) == (g_unbeatenClear0 & 1) ? "save progress unchanged" : "WARNING the clear changed");',
+      '}'],
+     ['void UnbeatenTick(const Snap& s, ULONGLONG t) {',
+      'if (s.msOk) g_runningMission = s.ms28;',
+      'const uint32_t m = g_unbeaten.mission;',
+      'if (!m) return;',
+      'const bool quiet = s.queueOk && !s.st[2] && PhaseNow() != aAwaitLoad;',
+      'const int ev = CgStep(&g_unbeaten, (uint32_t)t, s.msOk, s.ms28, quiet && (g_unbeaten.seen || PhaseNow() == aNone));',
+      'if (ev == CG_RUNS) Log("Rematch: UNBEATEN 0x%04X: the mission is running (guard active)", m);',
+      'else if (ev != CG_NONE) UnbeatenOver(m, ev == CG_LEFT ? "left the mission" : "mission never loaded");',
+      '}'],
+     'the rule is common/clear_guard.h, one for all boss mods (common/tests/clear_guard_test.c); its end is UnbeatenOver'),
+]  # (file, line or run of lines in REMATCH_PIN, its lines now, why)
+
+# Boss Match became One boss, a part of Boss Rush: the files are one folder deeper, the module's name in calls is Boss Rush's, and what the player
+# reads does not name the old mod. Nothing else may differ through the move.
+ONE_BOSS_WORDS = [('"Boss Matches: direct', '"Direct'), ('"Boss Match difficulty: ', '"Journey: '), ('%s: Boss Match difficulty %s', '%s: Journey %s'),
+    ('"online session: Boss Match sync removed" : "Boss Match ended"', '"online session: sync removed" : "the fight is over"'),
+    ('the chosen Boss Match difficulty', 'the chosen Journey'), ('"Boss match refused: ', '"Not started: '), ('"Boss Matches: pick ', '"Pick '),
+    ('"Boss Matches: replay', '"Replay'), ('"Boss Matches: into', '"Into'), ('"Boss Matches: to the', '"To the'), ('"Boss Matches: starting', '"Starting'),
+    ('"Boss Matches: the ', '"The '), ('"Boss Matches: online', '"Online'),
+    ('next Boss Match load', 'next fight'), ('after the boss match. Pray', 'after the boss fight. Pray'), ('The boss match was not started', 'The boss fight was not started'),
+    ('another boss match."', 'another boss fight."'), ('"Boss Matches self-test:', '"One boss self-test:')]
+
+def moved_to_boss_rush(line):
+    line = re.sub(r'^#include "\.\./', '#include "../../', line)
+    line = re.sub(r'(PSkip_Off\(|sizeof kMatchSvc, )"BossRematch"', r'\1"BossRush"', line)
+    for old, new in ONE_BOSS_WORDS:
+        line = line.replace(old, new)
+    return line
 
 def rematch_ok(name, pin, now):
     pin = code_lines(pin)
     for file, old, new, _ in REMATCH_CHANGED:
         if file == name:
-            assert pin.count(old) == 1, ('REMATCH_CHANGED: not exactly once in REMATCH_PIN', name, old)
-            at = pin.index(old)
-            pin[at:at + 1] = new
-    return in_order(pin, code_lines(now))
+            run = [old] if isinstance(old, str) else old
+            at = [i for i in range(len(pin)) if pin[i:i + len(run)] == run]
+            assert len(at) == 1, ('REMATCH_CHANGED: not exactly once in REMATCH_PIN', name, old)
+            pin[at[0]:at[0] + len(run)] = new
+    return in_order([moved_to_boss_rush(l) for l in pin], code_lines(now))
 
 def tree(path):
     return (ROOT / path).read_text(encoding='utf-8').replace(chr(13) + chr(10), chr(10))
@@ -157,7 +319,7 @@ def moved_rows(read=tree):
     places = dict(re.findall(r'\{(k\w+), "(\w+)"\}', section(read(menu_src.FOLDERS['menu'] + '/menu/sections.h'), 'kPlaces[] = {', '};')))
     rows = ''.join(p.read_text(encoding='utf-8') for p in sorted(src.glob('ef_rows_*.cpp')))
     for i, name in places.items():
-        assert re.search(r'\{\{\d+, "' + name + '", "', rows), ('no row for the place', i, name)
+        assert re.search(r'[{(]\{\d+, "' + name + '", "', rows), ('no row for the place', i, name)
     if any(i.startswith('kX') for i in places):  # they move together: the shared code for them goes at once
         ids = re.findall(r'\bkX\w+', re.sub(r'//.*', '', section(read('mod/tools/menu/menu/items.h'), 'enum Id {', '};')))
         owned = re.findall(r'\{(k\w+), ', section(read('mod/tools/menu/menu/sections.h'), 'kOwnedIds[] = {', '};'))
@@ -197,13 +359,6 @@ def menu_unit(read=tree, src=menu_src.FOLDERS['menu'] + '/'):
     piece = lambda m: re.sub(r'#include "(?:[./\w]*/settings_)?catalog\.h"', '#include "settings_catalog.h"', read(src + m.group(1)))
     return re.sub(r'^#include "(menu/[\w.]+)"[^\n]*$', piece, read(src + 'menu.cpp'), flags=re.M)
 
-def training_unit():
-    # rewrite: training.c is split into training_*.h pieces that it #includes in order; inline them back so the checks read one unit.
-    src = 'mod/Nioh3Training/src/'
-    # #186944: the pieces moved to mod/training/ and training.c includes them as ../../training/training_*.h
-    piece = lambda m: tree(m.group(1).replace('../../training/', 'mod/training/') if m.group(1).startswith('../') else src + m.group(1))
-    return re.sub(r'^#include "((?:\.\./\.\./training/)?training_\w+\.h)"[^\n]*$', piece, tree(src + 'training.c'), flags=re.M)
-
 # Tools plan S25: the soul core settings left Nioh3BossRematch.ini for Nioh3SoulCores.ini (mod/soulcores). Same keys and values: they count as the Boss Rematch ini's for these checks.
 def soul_cores_moved(section, key):
     s, k = section.lower(), key.lower()
@@ -213,7 +368,7 @@ def soul_cores_moved(section, key):
 def fps_shaders_moved(section, key):
     return section in ('ShaderSwap', 'ShaderHot')
 
-MOVED_INI = {'Nioh3BossRematch': [('mod/soulcores/Nioh3SoulCores.ini', soul_cores_moved)],
+MOVED_INI = {'Nioh3BossRush': [('mod/soulcores/Nioh3SoulCores.ini', soul_cores_moved)],
              'Nioh3EngineFix': [('mod/fpsshader/Nioh3FpsShaders.ini', fps_shaders_moved)]}
 MOVED_HIDDEN = {'Nioh3EngineFix': {('Shaders', 'FileSwap'): 'mod/fpsshader/Nioh3FpsShaders.ini'}}  # moved keys without a menu row: only the default is checked
 
@@ -277,7 +432,8 @@ def main():
     for mod, data in CATALOG.items():
         if not data['settings']:  # only shortcuts or quick profiles (test_catalog_blocks.py)
             continue
-        values = ini_values((ROOT / 'mod' / mod / (mod + '.ini')).read_text())
+        own = {'Nioh3BossRush': 'mod/bossrush/Nioh3BossRematch.ini'}.get(mod, 'mod/' + mod + '/' + mod + '.ini')  # One boss's settings: Boss Match's until 2.0.28
+        values = ini_values((ROOT / own).read_text())
         for path, moved in MOVED_INI.get(mod, []):
             extra = {key: v for key, v in ini_values((ROOT / path).read_text()).items() if moved(*key)}
             assert not set(extra) & set(values), (mod, 'a moved key is in both inis', set(extra) & set(values))
@@ -293,7 +449,7 @@ def main():
         for key, path in MOVED_HIDDEN.get(mod, {}).items():
             assert key not in values, (mod, key, 'a moved key is in both inis')
             values[key] = ini_values((ROOT / path).read_text())[key]
-        baseline = ini_values(content(RELEASE, 'mod/' + mod + '/' + mod + '.ini'))
+        baseline = ini_values(content(RELEASE, own))
         # INTENDED_FLIPS: deliberate default changes since RELEASE (key -> (old, new)); clear when RELEASE is bumped
         flips = INTENDED_FLIPS.get(mod, {})
         pending = PENDING_DEFAULTS.get(mod, {})
@@ -332,30 +488,32 @@ def main():
     new_ids = [i for i in entries(actual['engine_enum']) if i not in entries(original['engine_enum'])]
     for key, expected in original.items():
         if key in ADDITIVE:
+            expected = re.sub(r'\{\s*(?:kClose|kPerfNote)\s*,[^}]*\},?|\b(?:kClose|kPerfNote)\b,?', '', expected).replace('"Save & exit"', '"Save"')  # gone: "Close menu", and the text-only "Game's own performance display"
             assert additive_ok(expected, actual[key]), ('protected source drift', key)
         elif key == 'remote':
             # the switches' own table gives their number now (kNumExp went to Engine Fix with the fixes): the same loop over all of them
             assert 'constexpr int kExpN = (int)(sizeof kExpIniKey / sizeof kExpIniKey[0]);' in menu_unit()
             expected = expected.replace('e < kNumExp;', 'e < kExpN;')
-            assert remote_ok(without_moved(expected, {*moved_rows(), *owned_ids()}, owned_ids()), actual[key], new_ids), ('protected source drift', key)
+            assert remote_ok(without_moved(expected, {*moved_rows(), *owned_ids(), 'kClose'}, owned_ids()), actual[key], new_ids), ('protected source drift', key)
         else:
             assert actual[key] == expected, ('protected source drift', key)
     for name in ['rm_base.h'] + [n + e for n in REMATCH_FILES for e in ('.cpp', '.h')]:
-        path = 'mod/boss_rematch/' + name
+        path = 'mod/bossrush/one/' + name
         assert rematch_ok(name, content(REMATCH_PIN, path), tree(path)), ('protected source drift', path)
-    assert 'bool g_hostedUiAction=false;' in tree('mod/boss_rematch/rm_menu.cpp')  # a start from the hosted menu begins switched off
+    assert 'bool g_hostedUiAction=false;' in tree('mod/bossrush/one/rm_menu.cpp')  # a start from the hosted menu begins switched off
     # Prepare installs the hooks: only PSkip_ report lines may be added to it (#168787, fail-soft #163749)
-    old, new = (code_lines(section(s, 'bool Prepare() {', '\n}\n')) for s in (content(REMATCH_PIN, 'mod/boss_rematch/rm_start.cpp'), tree('mod/boss_rematch/rm_start.cpp')))
+    old, new = (code_lines(section(s, 'bool Prepare() {', '\n}\n')) for s in (content(REMATCH_PIN, 'mod/bossrush/one/rm_start.cpp'), tree('mod/bossrush/one/rm_start.cpp')))
     only = re.compile(r'^(char \w+\[\d+\];\s*snprintf\([^;]*\);\s*)?(if\s*\([^;]*\)\s*)?PSkip_\w+\([^;]*\);$')  # #168861: the added line is only the report
     extra = list((Counter(new) - Counter(l for o in old for l in next((n for f, x, n, _ in REMATCH_CHANGED if f == 'rm_start.cpp' and x == o), [o]))).elements())
     assert all(only.match(l) for l in extra), ('protected source drift', 'Prepare', [l for l in extra if not only.match(l)])
-    assert tree('mod/boss_rematch/training.cpp') == content(RELEASE, 'mod/boss_rematch/training.cpp')  # Pump split #161755 (cf2ecc74)
-    for ref, path, macro in ((REMATCH_PIN, 'mod/boss_rematch/common/addon.h', '#define ADDON_VERSION '), (RELEASE, 'mod/Nioh3EngineFix/src/dllmain.cpp', '#define MOD_VERSION ')):
+    assert not (ROOT / 'mod/bossrush/one/training.cpp').exists() and not any(r['section'] == 'Training' for r in CATALOG['Nioh3BossRush']['settings'])  # Training is its own mod
+    # One boss has no version of its own: it says Boss Rush's
+    rush = re.search(r'^Version=(\S+)', tree('mod/bossrush/manifest.ini'), re.M).group(1)
+    assert '#define ADDON_VERSION "' + rush + '"' in tree('mod/bossrush/one/common/addon.h'), ('one/common/addon.h', 'version differs from manifest.ini', rush)
+    for ref, path, macro in ((RELEASE, 'mod/Nioh3EngineFix/src/dllmain.cpp', '#define MOD_VERSION '),):
         line = next(l for l in content(ref, path).splitlines() if l.startswith(macro))
         assert line in tree(path), (path, 'version differs from release', line)
-    reserved = next(r for r in CATALOG['Nioh3BossRematch']['settings'] if (r['section'], r['key']) == ('Training', 'Enable'))
-    assert reserved['kind'] == 'manual' and reserved['default'] == '0'
-    print('PASS: catalog/defaults, enum/order/keys/Remote semantics, native v4 routes/commands, and default-off training preserved')
+    print('PASS: catalog/defaults, enum/order/keys/Remote semantics, native v4 routes/commands preserved, no Training group in Boss Rematch')
 
 def merged_1201_present():
     # regression #157059: today's merged features must stay present (a later merge or a catalog regenerate must not drop them).
@@ -363,10 +521,12 @@ def merged_1201_present():
     harness = tree('mod/Nioh3EngineFix/tests/menu_harness.cpp')
     # 8ae47264 / #156832: overlay hide gate = game menu signal or control-off bit 0 only; the stop flags (Practice freeze F9) keep overlays
     assert 'g_ovMenuGate = g.overlay ? 1 : 0;' in menu and 'g.overlay = on(N3GS_GATE_OVERLAY);' in tree('mod/common/game_gate_calc.h'), 'overlay gate'
-    assert 'return g_cfg.ovMenuHide && g_ovMenuGate && !IsOpen();' in menu, 'OverlaysHiddenForGameMenu reads the overlay gate'
+    assert 'ovrule::Hide({g_ovMenuGate != 0, g_cfg.ovMenuHide != 0, IsOpen(), g_cfg.ovModMenuHide != 0}' in menu, 'OverlaysHidden reads the overlay gate and both switches'
     assert 'regression #157059 (8ae47264' in harness, 'menu_harness PauseDetect stop-flag case'
     row = next((r for r in CATALOG['Nioh3EngineFix']['settings'] if (r['section'], r['key']) == ('Menu', 'HideOverlaysInGameMenus')), None)
     assert row and row['default'] == '1' and row['mode'] == 'MenuLive', 'HideOverlaysInGameMenus catalog row (4b1802ac)'
+    row = next((r for r in CATALOG['Nioh3EngineFix']['settings'] if (r['section'], r['key']) == ('Menu', 'HideOverlaysInModMenu')), None)
+    assert row and row['default'] == '1' and row['mode'] == 'MenuLive', 'HideOverlaysInModMenu catalog row'
     # 9ea897ab / #155320 #155516: restart note first, long value column shared by clip and draw
     rows = tree('mod/Nioh3EngineFix/src/ef_rows_gpu.cpp')  # the Preset row is Engine Fix's section's
     assert 'const char* name = extraperf::PresetName(m);' in rows and '"Restart needed: %s", name)' in rows and '(restart needed)' not in rows and '(restart needed)' not in menu, 'preset Restart needed text'
@@ -391,20 +551,19 @@ def padfast_keyfast_present():
     assert sm, 'shipped Nioh3Training.ini lacks [StyleMeter]'
     gen = tree('mod/common/ini_defaults_gen.h')
     game = tree('mod/style_meter/style_meter_game.h')
-    tr = training_unit()  # rewrite: training.c #includes its training_*.h pieces (GatePad* live in training_gate.h)
-    # tools batch B: the Style Meter reads both from its own Nioh3StyleMeter.ini (code default 1); Training's pad gate keeps PadPollFast
-    # in Nioh3Training.ini [StyleMeter] (shipped 1, carried by ini_defaults_gen.h) and reads it in training_pump.h.
+    gate = tree('mod/tools/trips/trips_gate.h')
+    # tools batch B: the Style Meter reads both from its own Nioh3StyleMeter.ini (code default 1); the Return object's pad read keeps PadPollFast
+    # in Nioh3Training.ini [StyleMeter] (shipped 1, carried by ini_defaults_gen.h): training_pump.h reads it and writes it into the Trips tool.
     for k, var in (('PadPollFast', 'g_cfg_sm_padfast'), ('KeyScanFast', 'g_cfg_sm_keyfast')):
         assert re.search(r'%s = \(int\)GetPrivateProfileIntA\("StyleMeter", "%s", 1, ini\)' % (var, k), game), ('ini read default 1 missing', k)
     assert re.search(r'^PadPollFast\s*=\s*1\s*$', sm.group(1), re.M), 'shipped Nioh3Training.ini [StyleMeter] lacks PadPollFast = 1 (#170341)'
     assert re.search(r'\{L"StyleMeter", L"PadPollFast", L"1"', gen), 'ini_defaults_gen.h lacks PadPollFast default 1'
-    assert 'g_cfg_sm_padfast = (int)GetPrivateProfileIntA("StyleMeter", "PadPollFast", 1, ini) ? 1 : 0;' in tree('mod/training/training_pump.h'), 'Training reads PadPollFast (default 1)'
+    assert 'g_tp_gate->pad_fast = (int)GetPrivateProfileIntA("StyleMeter", "PadPollFast", 1, ini) ? 1 : 0;' in tree('mod/training/training_pump.h'), 'Training reads PadPollFast (default 1)'
     # meter fast paths (pad snapshot, key scan only after events)
     assert 'if (g_cfg_sm_padfast) N3PadTick(&p, g_sm_feedSeq); else N3PadRead(&p, N3IN_PAD_NOW);' in game, 'style meter PadPollFast path'
     assert 'if (g_cfg_sm_keyfast) { SmKeysNow(' in game, 'style meter KeyScanFast path'
     # cbc8734f / #170264: Return gate pad reads share one snapshot per tick (from the Input tool); all 4 slots at every read for PadPollFast = 0
-    assert 'if (g_cfg_sm_padfast) N3PadTick(&p, (uint32_t)g_ticks); else N3PadRead(&p, N3IN_PAD_NOW);' in tr, 'GatePadButtons per-tick snapshot'
-    assert 'return (GatePadButtons() & 0x1000) != 0;' in tr, 'GatePadA goes through it'
+    assert 'if (g_tgc.pad_fast) N3PadTick(&p, ++tick); else N3PadRead(&p, N3IN_PAD_NOW);' in gate and '(TgButtons() & g_tgc.open_btn) != 0' in gate, 'Return object: per-tick snapshot'
     if os.name != 'nt':
         print('SKIP: padpoll/keyscan unit tests (Windows programs); PadPollFast/KeyScanFast text checks passed')
         return

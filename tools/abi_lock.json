@@ -169,6 +169,20 @@
      "char[16]"
     ]
    ],
+   "N3BossRulesHost": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "get",
+     "int(*)(int)"
+    ],
+    [
+     "set",
+     "int(*)(int,int,int)"
+    ]
+   ],
    "N3BossesApi": [
     [
      "hdr",
@@ -233,11 +247,43 @@
     [
      "catalogue",
      "int(*)(char*,int)"
+    ],
+    [
+     "fav_has",
+     "int(*)(const char*)"
+    ],
+    [
+     "fav_set",
+     "int(*)(const char*,int)"
+    ],
+    [
+     "rule",
+     "int(*)(int)"
+    ],
+    [
+     "rule_set",
+     "int(*)(int,int,int)"
+    ],
+    [
+     "rules_ready",
+     "uint64_t(*)(void)"
+    ],
+    [
+     "rules_host",
+     "void(*)(const N3BossRulesHost*,uint64_t)"
+    ],
+    [
+     "rules_carry",
+     "int(*)(const int*,int)"
+    ],
+    [
+     "rules_fix",
+     "void(*)(const char*,int)"
     ]
    ]
   },
   "versions": {
-   "N3_BOSSES_VERSION": 4
+   "N3_BOSSES_VERSION": 6
   }
  },
  "mod/shared/abi/bossrush_abi.h": {
@@ -578,6 +624,234 @@
     [
      "boss_list",
      "int(*)(N3CbBoss*,int)"
+    ],
+    [
+     "run_plan",
+     "int(*)(const N3RunAsk*,N3RunPlan*)"
+    ],
+    [
+     "run_set",
+     "int(*)(const char*,const N3RunRoom*)"
+    ],
+    [
+     "run_foe",
+     "int(*)(uint32_t,N3RunFoeInfo*)"
+    ],
+    [
+     "run_info",
+     "int(*)(N3RunInfo*)"
+    ],
+    [
+     "run_rule",
+     "const char*(*)(uint32_t,int)"
+    ],
+    [
+     "fight_round",
+     "int(*)(const char*,const char*)"
+    ],
+    [
+     "run_attackers",
+     "int(*)(const char*,int)"
+    ]
+   ],
+   "N3RunAsk": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "loop",
+     "int32_t"
+    ],
+    [
+     "room",
+     "int32_t"
+    ],
+    [
+     "rooms",
+     "int32_t"
+    ],
+    [
+     "kind",
+     "int32_t"
+    ],
+    [
+     "elite",
+     "int32_t"
+    ],
+    [
+     "tier",
+     "int32_t"
+    ],
+    [
+     "start",
+     "int32_t"
+    ],
+    [
+     "seed",
+     "uint32_t"
+    ]
+   ],
+   "N3RunFoe": [
+    [
+     "handle",
+     "uint32_t"
+    ],
+    [
+     "chr",
+     "uint32_t"
+    ],
+    [
+     "kind",
+     "int32_t"
+    ],
+    [
+     "rules",
+     "uint32_t"
+    ],
+    [
+     "mate",
+     "uint32_t"
+    ]
+   ],
+   "N3RunFoeInfo": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "state",
+     "int32_t"
+    ],
+    [
+     "level",
+     "int32_t"
+    ],
+    [
+     "hpPct",
+     "int32_t"
+    ],
+    [
+     "rules",
+     "uint32_t"
+    ],
+    [
+     "now",
+     "uint32_t"
+    ]
+   ],
+   "N3RunInfo": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "live",
+     "int32_t"
+    ],
+    [
+     "level",
+     "int32_t"
+    ],
+    [
+     "foes",
+     "int32_t"
+    ],
+    [
+     "set",
+     "int32_t"
+    ],
+    [
+     "refused",
+     "int32_t"
+    ],
+    [
+     "kills",
+     "int32_t[3]"
+    ],
+    [
+     "avgMs",
+     "int32_t[3]"
+    ]
+   ],
+   "N3RunPlan": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "level",
+     "int32_t"
+    ],
+    [
+     "speedPct",
+     "int32_t"
+    ],
+    [
+     "dmgPct",
+     "int32_t"
+    ],
+    [
+     "groups",
+     "int32_t"
+    ],
+    [
+     "groupSize",
+     "int32_t"
+    ],
+    [
+     "alive",
+     "int32_t"
+    ],
+    [
+     "nextAt",
+     "int32_t"
+    ],
+    [
+     "heavyPct",
+     "int32_t"
+    ],
+    [
+     "elites",
+     "int32_t"
+    ],
+    [
+     "ruled",
+     "int32_t"
+    ],
+    [
+     "rules",
+     "uint32_t"
+    ],
+    [
+     "bossTier",
+     "int32_t"
+    ]
+   ],
+   "N3RunRoom": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "level",
+     "int32_t"
+    ],
+    [
+     "speedPct",
+     "int32_t"
+    ],
+    [
+     "dmgPct",
+     "int32_t"
+    ],
+    [
+     "n",
+     "int32_t"
+    ],
+    [
+     "foe",
+     "N3RunFoe[N3RN_FOES]"
     ]
    ],
    "N3RushCfg": [
@@ -704,12 +978,149 @@
     [
      "cancelCdMs",
      "int"
+    ],
+    [
+     "kiPct",
+     "int"
     ]
    ]
   },
   "versions": {
    "N3RUSH_VERSION": 1,
-   "N3_COMBAT_VERSION": 4
+   "N3_COMBAT_VERSION": 8
+  }
+ },
+ "mod/shared/abi/combos_abi.h": {
+  "structs": {
+   "N3ComboInfo": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "on",
+     "int32_t"
+    ],
+    [
+     "mod_state",
+     "int32_t"
+    ],
+    [
+     "partner_state",
+     "int32_t"
+    ],
+    [
+     "mod",
+     "const char*"
+    ],
+    [
+     "partner",
+     "const char*"
+    ],
+    [
+     "mod_shown",
+     "const char*"
+    ],
+    [
+     "partner_shown",
+     "const char*"
+    ],
+    [
+     "text",
+     "const char*"
+    ]
+   ],
+   "N3ComboSetting": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "kind",
+     "int32_t"
+    ],
+    [
+     "def",
+     "int32_t"
+    ],
+    [
+     "lo",
+     "int32_t"
+    ],
+    [
+     "hi",
+     "int32_t"
+    ],
+    [
+     "step",
+     "int32_t"
+    ],
+    [
+     "mod",
+     "const char*"
+    ],
+    [
+     "partner",
+     "const char*"
+    ],
+    [
+     "label",
+     "const char*"
+    ],
+    [
+     "help",
+     "const char*"
+    ],
+    [
+     "section",
+     "const char*"
+    ],
+    [
+     "key",
+     "const char*"
+    ],
+    [
+     "items",
+     "const char*"
+    ],
+    [
+     "ini",
+     "const wchar_t*"
+    ]
+   ],
+   "N3CombosApi": [
+    [
+     "hdr",
+     "N3SvcHeader"
+    ],
+    [
+     "count",
+     "int32_t(*)(void)"
+    ],
+    [
+     "get",
+     "int32_t(*)(int32_t,N3ComboInfo*)"
+    ],
+    [
+     "flag",
+     "const volatile long*(*)(const char*,const char*)"
+    ],
+    [
+     "set",
+     "int32_t(*)(const char*,const char*,int32_t)"
+    ],
+    [
+     "setting_count",
+     "int32_t(*)(void)"
+    ],
+    [
+     "setting",
+     "int32_t(*)(int32_t,N3ComboSetting*)"
+    ]
+   ]
+  },
+  "versions": {
+   "N3_COMBOS_VERSION": 2
   }
  },
  "mod/shared/abi/darkrealm_abi.h": {
@@ -1371,11 +1782,19 @@
     [
      "mask_buttons_as",
      "int(*)(const char*,int,int)"
+    ],
+    [
+     "open_page",
+     "int(*)(const char*)"
+    ],
+    [
+     "button_style",
+     "int(*)(void)"
     ]
    ]
   },
   "versions": {
-   "N3_MENUSTATE_VERSION": 6
+   "N3_MENUSTATE_VERSION": 8
   }
  },
  "mod/shared/abi/menuui_abi.h": {
@@ -1895,11 +2314,15 @@
     [
      "ef_status",
      "int(*)(const struct N3EfStatus*)"
+    ],
+    [
+     "panel_at",
+     "int(*)(int,int[6])"
     ]
    ]
   },
   "versions": {
-   "N3_OVERLAY_VERSION": 5
+   "N3_OVERLAY_VERSION": 9
   }
  },
  "mod/shared/abi/pages_abi.h": {
@@ -3355,6 +3778,61 @@
    "N3_REPORTS_VERSION": 2
   }
  },
+ "mod/shared/abi/runmind_abi.h": {
+  "structs": {
+   "N3RunMind": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "on",
+     "int32_t"
+    ],
+    [
+     "attackers",
+     "int32_t"
+    ],
+    [
+     "attackersBig",
+     "int32_t"
+    ],
+    [
+     "ratePct",
+     "int32_t"
+    ],
+    [
+     "bossRhythm",
+     "int32_t"
+    ]
+   ],
+   "N3RunMindApi": [
+    [
+     "hdr",
+     "N3SvcHeader"
+    ],
+    [
+     "want",
+     "int(*)(const char*,const N3RunMind*)"
+    ],
+    [
+     "get",
+     "int(*)(N3RunMind*)"
+    ],
+    [
+     "here",
+     "int(*)(const char*,int)"
+    ],
+    [
+     "state",
+     "int(*)(void)"
+    ]
+   ]
+  },
+  "versions": {
+   "N3_RUNMIND_VERSION": 1
+  }
+ },
  "mod/shared/abi/saves_abi.h": {
   "structs": {},
   "versions": {
@@ -3572,6 +4050,27 @@
    "N3_SECTIONS_VERSION": 3
   }
  },
+ "mod/shared/abi/session_abi.h": {
+  "structs": {
+   "N3SessionApi": [
+    [
+     "hdr",
+     "N3SvcHeader"
+    ],
+    [
+     "hold",
+     "int(*)(const char*,int)"
+    ],
+    [
+     "on",
+     "int(*)(void)"
+    ]
+   ]
+  },
+  "versions": {
+   "N3_SESSION_VERSION": 1
+  }
+ },
  "mod/shared/abi/soulcores_abi.h": {
   "structs": {
    "N3SoulCoresSvc": [
@@ -3748,16 +4247,146 @@
     [
      "grade_run",
      "int(*)(const N3SmRunGradeIn*,N3SmRunGradeOut*)"
+    ],
+    [
+     "rank",
+     "int(*)(void)"
+    ],
+    [
+     "rank_rgb",
+     "uint32_t(*)(int)"
+    ],
+    [
+     "result_hold",
+     "void(*)(int)"
     ]
    ]
   },
   "versions": {
    "N3SMFIGHTLOG_VERSION": 1,
-   "N3_STYLEMETER_SVC_VERSION": 1
+   "N3_STYLEMETER_SVC_VERSION": 4
   }
  },
  "mod/shared/abi/summon_abi.h": {
   "structs": {
+   "N3EnemyGroup": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "asked",
+     "int32_t"
+    ],
+    [
+     "waiting",
+     "int32_t"
+    ],
+    [
+     "alive",
+     "int32_t"
+    ],
+    [
+     "dead",
+     "int32_t"
+    ],
+    [
+     "gone",
+     "int32_t"
+    ],
+    [
+     "failed",
+     "int32_t"
+    ],
+    [
+     "seen",
+     "int32_t"
+    ],
+    [
+     "cleared",
+     "int32_t"
+    ],
+    [
+     "interrupted",
+     "int32_t"
+    ]
+   ],
+   "N3EnemyInfo": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "id",
+     "int32_t"
+    ],
+    [
+     "state",
+     "int32_t"
+    ],
+    [
+     "why",
+     "int32_t"
+    ],
+    [
+     "chr",
+     "uint32_t"
+    ],
+    [
+     "group",
+     "uint32_t"
+    ],
+    [
+     "handle",
+     "uint32_t"
+    ],
+    [
+     "owner_placement",
+     "uint32_t"
+    ],
+    [
+     "actor",
+     "uint64_t"
+    ],
+    [
+     "y",
+     "float"
+    ],
+    [
+     "owner",
+     "char[16]"
+    ]
+   ],
+   "N3EnemyReq": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "chr",
+     "uint32_t"
+    ],
+    [
+     "flags",
+     "uint32_t"
+    ],
+    [
+     "group",
+     "uint32_t"
+    ],
+    [
+     "pos",
+     "float[4]"
+    ],
+    [
+     "yaw",
+     "float"
+    ],
+    [
+     "owner",
+     "char[16]"
+    ]
+   ],
    "N3SpawnReq": [
     [
      "size",
@@ -3820,11 +4449,85 @@
     [
      "last_why",
      "int(*)(char*,int)"
+    ],
+    [
+     "enemy_queue",
+     "int(*)(const N3EnemyReq*,int,int*)"
+    ],
+    [
+     "enemy_info",
+     "int(*)(int,N3EnemyInfo*)"
+    ],
+    [
+     "enemy_cancel",
+     "int(*)(const char*,uint32_t)"
+    ],
+    [
+     "enemy_remove",
+     "int(*)(int)"
+    ],
+    [
+     "enemy_is",
+     "int(*)(uint32_t)"
+    ],
+    [
+     "enemy_group",
+     "int(*)(const char*,uint32_t,N3EnemyGroup*)"
+    ],
+    [
+     "enemy_group_remove",
+     "int(*)(const char*,uint32_t)"
+    ],
+    [
+     "wave_repeat",
+     "int(*)(int,uint32_t)"
+    ],
+    [
+     "wave_info",
+     "int(*)(N3WaveInfo*)"
+    ],
+    [
+     "enemy_preload",
+     "int(*)(const char*,const uint32_t*,int)"
+    ]
+   ],
+   "N3WaveInfo": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "state",
+     "int32_t"
+    ],
+    [
+     "left",
+     "int32_t"
+    ],
+    [
+     "rounds",
+     "int32_t"
+    ],
+    [
+     "running",
+     "int32_t"
+    ],
+    [
+     "members",
+     "int32_t"
+    ],
+    [
+     "woken",
+     "int32_t"
+    ],
+    [
+     "dead",
+     "int32_t"
     ]
    ]
   },
   "versions": {
-   "N3_SUMMON_VERSION": 1
+   "N3_SUMMON_VERSION": 4
   }
  },
  "mod/shared/abi/training_abi.h": {
@@ -3886,6 +4589,170 @@
  },
  "mod/shared/abi/trips_abi.h": {
   "structs": {
+   "N3ArenaPlace": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "world",
+     "int32_t"
+    ],
+    [
+     "pos",
+     "float[4]"
+    ],
+    [
+     "name",
+     "char[48]"
+    ],
+    [
+     "title",
+     "char[48]"
+    ]
+   ],
+   "N3CarnageReq": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "floor",
+     "int32_t"
+    ],
+    [
+     "layout",
+     "int32_t"
+    ],
+    [
+     "target",
+     "int32_t"
+    ],
+    [
+     "owner",
+     "char[24]"
+    ],
+    [
+     "seed",
+     "uint32_t"
+    ],
+    [
+     "shown",
+     "int32_t"
+    ]
+   ],
+   "N3GateReq": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "flags",
+     "uint32_t"
+    ],
+    [
+     "mission",
+     "uint32_t"
+    ],
+    [
+     "at",
+     "float[4]"
+    ],
+    [
+     "from",
+     "float[4]"
+    ],
+    [
+     "owner",
+     "char[24]"
+    ],
+    [
+     "page",
+     "char[40]"
+    ]
+   ],
+   "N3ScrollArenaReq": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "mission",
+     "uint32_t"
+    ],
+    [
+     "record",
+     "int32_t"
+    ],
+    [
+     "offset",
+     "float[3]"
+    ],
+    [
+     "name",
+     "const char*"
+    ],
+    [
+     "owner",
+     "char[24]"
+    ]
+   ],
+   "N3ScrollKey": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "flags",
+     "uint32_t"
+    ],
+    [
+     "record",
+     "int32_t"
+    ],
+    [
+     "start",
+     "uint32_t"
+    ],
+    [
+     "ref",
+     "uint64_t"
+    ],
+    [
+     "key",
+     "uint8_t[12]"
+    ],
+    [
+     "pad",
+     "uint32_t"
+    ]
+   ],
+   "N3ScrollRecord": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "record",
+     "int32_t"
+    ],
+    [
+     "start",
+     "uint32_t"
+    ],
+    [
+     "gadget",
+     "uint32_t"
+    ],
+    [
+     "box",
+     "uint32_t"
+    ],
+    [
+     "place",
+     "float[4]"
+    ]
+   ],
    "N3TripArenaPoint": [
     [
      "mission",
@@ -3940,6 +4807,10 @@
     [
      "arena",
      "char[48]"
+    ],
+    [
+     "what",
+     "char[16]"
     ]
    ],
    "N3TripReq": [
@@ -4088,12 +4959,152 @@
     [
      "tip_count",
      "int(*)(void)"
+    ],
+    [
+     "again_offer",
+     "int(*)(const char*,int)"
+    ],
+    [
+     "again_ask",
+     "int(*)(void)"
+    ],
+    [
+     "again_take",
+     "int(*)(const char*)"
+    ],
+    [
+     "scroll_prepare",
+     "int(*)(N3ScrollKey*,char*,int)"
+    ],
+    [
+     "scroll_request",
+     "int(*)(const N3ScrollKey*)"
+    ],
+    [
+     "scroll_restore",
+     "int(*)(const char*)"
+    ],
+    [
+     "scroll_map",
+     "int(*)(void)"
+    ],
+    [
+     "scroll_record",
+     "int(*)(int,N3ScrollRecord*)"
+    ],
+    [
+     "scroll_arena",
+     "int(*)(const N3ScrollArenaReq*)"
+    ],
+    [
+     "scroll_arena_state",
+     "int(*)(void)"
+    ],
+    [
+     "refill",
+     "int(*)(const char*,int)"
+    ],
+    [
+     "refill_now",
+     "int(*)(const char*)"
+    ],
+    [
+     "gate_hold",
+     "int(*)(const N3GateReq*)"
+    ],
+    [
+     "gate_drop",
+     "void(*)(const char*)"
+    ],
+    [
+     "gate_used",
+     "int(*)(const char*)"
+    ],
+    [
+     "fight_again",
+     "int(*)(const char*,const char*)"
+    ],
+    [
+     "fight_first",
+     "void(*)(const char*)"
+    ],
+    [
+     "try_begin",
+     "int(*)(const char*)"
+    ],
+    [
+     "try_again",
+     "int(*)(const char*)"
+    ],
+    [
+     "try_end",
+     "void(*)(const char*)"
+    ],
+    [
+     "refill_parts",
+     "int(*)(const char*,uint32_t)"
+    ],
+    [
+     "saves_hold",
+     "int(*)(const char*,int)"
+    ],
+    [
+     "saves_state",
+     "int(*)(void)"
+    ],
+    [
+     "run_begin",
+     "int(*)(const char*,const N3ScrollArenaReq*)"
+    ],
+    [
+     "run_state",
+     "int(*)(char*,int)"
+    ],
+    [
+     "run_ready",
+     "int(*)(const char*)"
+    ],
+    [
+     "run_end",
+     "int(*)(const char*,const char*)"
+    ],
+    [
+     "run_capture",
+     "int(*)(const char*)"
+    ],
+    [
+     "run_begin_as",
+     "int(*)(const char*,const N3ScrollArenaReq*,int)"
+    ],
+    [
+     "boss_trip",
+     "int(*)(const N3TripReq*,uint32_t)"
+    ],
+    [
+     "carnage_start",
+     "int(*)(N3CarnageReq*)"
+    ],
+    [
+     "arena_ahead",
+     "int(*)(const char*,const N3ArenaPlace*)"
+    ],
+    [
+     "arena_ahead_state",
+     "int(*)(void)"
+    ],
+    [
+     "run_move",
+     "int(*)(const char*,const N3ArenaPlace*)"
+    ],
+    [
+     "run_move_state",
+     "int(*)(char*,int)"
     ]
    ]
   },
   "versions": {
-   "N3TRIPLABEL_VERSION": 1,
-   "N3_TRIPS_VERSION": 10
+   "N3TRIPLABEL_VERSION": 2,
+   "N3_TRIPS_VERSION": 21
   }
  },
  "mod/shared/abi/trips_host_abi.h": {
@@ -4274,6 +5285,84 @@
     [
      "tBase",
      "uint32_t"
+    ]
+   ],
+   "N3TripGateCfg": [
+    [
+     "on",
+     "int"
+    ],
+    [
+     "fake",
+     "int"
+    ],
+    [
+     "dist",
+     "int"
+    ],
+    [
+     "touch",
+     "int"
+    ],
+    [
+     "radius",
+     "int"
+    ],
+    [
+     "ground",
+     "int"
+    ],
+    [
+     "always",
+     "int"
+    ],
+    [
+     "open_a",
+     "int"
+    ],
+    [
+     "zone",
+     "int"
+    ],
+    [
+     "open_btn",
+     "int"
+    ],
+    [
+     "tap_ms",
+     "int"
+    ],
+    [
+     "mask_r",
+     "int"
+    ],
+    [
+     "mask_btn",
+     "int"
+    ],
+    [
+     "mask_hold",
+     "int"
+    ],
+    [
+     "block",
+     "int"
+    ],
+    [
+     "dialog",
+     "int"
+    ],
+    [
+     "script",
+     "int"
+    ],
+    [
+     "pad_fast",
+     "int"
+    ],
+    [
+     "ids",
+     "char[64]"
     ]
    ],
    "N3TripHome": [
@@ -4642,6 +5731,26 @@
     [
      "ScrollCover",
      "int(*)(const char*,int)"
+    ],
+    [
+     "MissionExit",
+     "int(*)(void)"
+    ],
+    [
+     "EndReady",
+     "int(*)(void)"
+    ],
+    [
+     "GateSpot",
+     "int(*)(float*,float*)"
+    ],
+    [
+     "AgainClose",
+     "void(*)(const char*)"
+    ],
+    [
+     "AgainStart",
+     "void(*)(const char*)"
     ]
    ],
    "N3TripsHostApi": [
@@ -4974,11 +6083,44 @@
     [
      "KeepGear",
      "int(*)(void)"
+    ],
+    [
+     "gate_cfg",
+     "N3TripGateCfg*"
     ]
    ]
   },
   "versions": {
-   "N3_TRIPS_HOST_VERSION": 8
+   "N3_TRIPS_HOST_VERSION": 10
+  }
+ },
+ "mod/shared/abi/weather_abi.h": {
+  "structs": {
+   "N3WeatherSvc": [
+    [
+     "hdr",
+     "N3SvcHeader"
+    ],
+    [
+     "state",
+     "int32_t(*)(void)"
+    ],
+    [
+     "request",
+     "int32_t(*)(const char*,int32_t)"
+    ],
+    [
+     "release",
+     "int32_t(*)(const char*)"
+    ],
+    [
+     "name",
+     "const char*(*)(int32_t)"
+    ]
+   ]
+  },
+  "versions": {
+   "N3_WEATHER_SVC_VERSION": 1
   }
  }
 }

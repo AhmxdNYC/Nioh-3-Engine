@@ -52,7 +52,7 @@ static std::string Next() {  // everything a preset decides, as a start with thi
     std::string o;
     for (int i = 0; i < extraperf::kNumOpts; ++i)
         if (extraperf::Key(i)[0]) o += std::string(extraperf::Key(i)) + "=" + std::to_string(extraperf::Level(i)) + " ";
-    o += "XRES=" + std::to_string(extraperf::PendingRes()) + " Renew=" + std::to_string(extraperf::SkipRenewFilterLevel()) + " Distance=" + std::to_string(extraperf::RdPct());
+    o += "XRES=" + std::to_string(extraperf::PendingRes()) + " Distance=" + std::to_string(extraperf::RdPct());
     const vrscfg::Ini v = vrscfg::Read(g_ini.c_str());  // vrs_ceiling.cpp Start
     const bool preset = vrscfg::PresetTurnsOn(v);
     const int mode = preset ? vrscfg::kPresetMode : vrscfg::Mode(v.mode);
@@ -113,7 +113,6 @@ static int Game(const std::string& act, int preset) {
     else if (act == "other") Press("Barriers", 0);
     else if (act.rfind("shading", 0) == 0) Press("VRS", act.back() == '+' ? 1 : act.back() == '-' ? -1 : 0);
     else if (act == "config far" || act == "config locked" || act.rfind("config both", 0) == 0) Type("ExtraPerf.RenderDistance", "0.90");
-    else if (act == "config filter") Type("ExtraPerf.SkipRenewFilter", "0");
     else if (act == "config level") Type("ExtraPerf.XSHD", "1");
     else if (act == "config preset") {  // the preset the player types there stays, also with a level typed along
         Type("ExtraPerf.XSHD", "1");
@@ -162,7 +161,7 @@ int wmain(int argc, wchar_t** argv) {
     }
     if (argc < 2) return 2;  // <scratch folder>
     const std::string shipped = "[ExtraPerf]\r\nEnabled=1\r\nPreset=0\r\nXCLD=0\r\nXFOG=0\r\nXGI=0\r\nXSHD=0\r\nXSHF=0\r\nXLOD=0\r\nXTER=0\r\nXPRT=0\r\nXAO=0\r\nXFOGS=0\r\nXSSR=0\r\n"
-        "XSHARP=0\r\nXRES=0\r\nRenderDistance=1.00\r\nParticleAmount=100\r\nSkipRenewFilter=0\r\n[Latency]\r\nFrameWarp=0\r\n"
+        "XSHARP=0\r\nXRES=0\r\nRenderDistance=1.00\r\nParticleAmount=100\r\n[Latency]\r\nFrameWarp=0\r\n"
         "[Perf]\r\nVrsCeiling=0\r\nVrsLayouts=7\r\nVrsRate=0\r\nVrsSkipSkinned=1\r\nVrsKeepCharacters=1\r\nVrsWideExclude=0\r\n";
     const std::string levels = With(With(With(With(shipped, "XGI", 1), "XFOGS", 2), "XRES", 1), "XSHF", 1);  // the player's own from before: the preset hides them
     struct Case {
@@ -193,10 +192,6 @@ int wmain(int argc, wchar_t** argv) {
             cases.push_back({name + ", the same with the ini read-only at the first close", ini, "config both locked", 0, OtherShading(at90, "shading")});
             cases.push_back({name + ", a level typed on All config", ini, "config level", 0, as.substr(0, sh) + "1" + as.substr(sh + 1)});
             cases.push_back({name + ", render distance typed on All config, the ini is read-only", ini, "config locked", 0, as});
-            const std::string skips = With(ini, "SkipRenewFilter", 1);
-            std::string kept = start(skips);
-            kept[kept.find("Renew=") + 6] = '0';
-            cases.push_back({name + ", the skipped post filter turned off on All config", skips, "config filter", 0, kept});
             const int typed = p == 8 ? 6 : 8;
             cases.push_back({name + ", then another preset typed on All config", ini, "config preset", typed, start(With(With(own, "Preset", typed), "XSHD", 1))});
             if (p == 2 || p == 4 || p == 6 || p == 8) cases.push_back({name + " from Mod Forge while the game runs, one level changed", own, "forge", p, OtherShadow(as)});

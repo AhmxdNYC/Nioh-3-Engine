@@ -31,9 +31,7 @@ static __attribute__((noinline)) void Exec(char* line) {
     if (n < 1) return;
     float pos[4] = {0};
     __try {
-        if (!strcmp(op, "gate")) {  // (the 'ew' Extra Weapons probe is gone: that mod's own commands, never through Training)  // spawn the return gate now (test)
-            Log("CMD gate -> %d", GateSpawn("command"));
-        } else if (!strcmp(op, "pos")) {
+        if (!strcmp(op, "pos")) {  // (the 'ew' Extra Weapons probe is gone: that mod's own commands, never through Training)
             uint64_t ch = PlayerChar(); int ok = PlayerPos(pos);
             Log("CMD pos ch=%p ok=%d %.1f %.1f %.1f %.1f", (void*)ch, ok, pos[0], pos[1], pos[2], pos[3]);
         } else if (!strcmp(op, "reg")) {
@@ -155,7 +153,7 @@ static __attribute__((noinline)) void Exec(char* line) {
             g_kill_act = live; ((void (*)(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t))GrFn(0x786C84))(comp, 0, 0, 0xFFFFFFFFull, drop ? 1 : 0, 1, 0, 0, 1); g_kill_act = 0;
             Log("CMD kill #%d: 786C84 called", idx);
         } else if (!strcmp(op, "nofin")) {  // #7465: nofin <0|1> [windowMs]: KiBreakNoFinisher at run time (hooks installed on first use)
-            g_cfg_nofin = (int)a[0]; if (n >= 3 && a[1] >= 200) g_cfg_nofin_ms = (int)a[1];
+            TrRulePut(N3_BR_NO_GRAPPLE, (int)a[0], &g_cfg_nofin); if (n >= 3 && a[1] >= 200) TrRulePut(N3_BR_COMBO_MS, (int)a[1], &g_cfg_nofin_ms);
             if (g_cfg_nofin && !g_gold_hooked) GoldKiHooks("nofin command"); if (g_cfg_nofin) NfInstallHooks();
             Log("CMD nofin: KiBreakNoFinisher %d window %d ms", g_cfg_nofin, g_cfg_nofin_ms);
         } else if (!strcmp(op, "kibreaknow")) {  // test aid: Ki break the watched boss now (KiSetCur to the floor), as a natural Ki break
@@ -196,7 +194,7 @@ static __attribute__((noinline)) void Exec(char* line) {
         } else if (!strcmp(op, "bosshp")) {  // test aid: bosshp <hp>: set the watched boss HP (native HP set 66C188 on hp+0x38)
             uint64_t a0 = NfFirstBoss(), st = 0; if (a0 && Rd64(a0 + 0x3A0, &st) && st) { ((void (*)(uint64_t, uint64_t))GrFn(0x66C188))(st + 0x38, a[0]); uint64_t c = 0, m = 0; ActorHp(a0, &c, &m); Log("CMD bosshp %p: HP now %llu / %llu", (void*)a0, c, m); } else Log("CMD bosshp: no boss");
         } else if (!strcmp(op, "deathcfg")) {  // #6185: deathcfg BossLoot DeathBlowRequired CutsceneOnKill (run-time INI override)
-            if (n >= 4) { g_cfg_loot = (int)a[0]; g_cfg_deathblow = (int)a[1]; g_cfg_cutscene = (int)a[2]; }
+            if (n >= 4) { TrRulePut(N3_BR_LOOT, (int)a[0], &g_cfg_loot); TrRulePut(N3_BR_FINAL_BLOW, (int)a[1], &g_cfg_deathblow); TrRulePut(N3_BR_DEATH_ANIM, (int)a[2], &g_cfg_cutscene); }
             Log("CMD deathcfg: BossLoot %d DeathBlowRequired %d CutsceneOnKill %d", g_cfg_loot, g_cfg_deathblow, g_cfg_cutscene);
         } else if (!strcmp(op, "bbm")) { BossModeBegin((uint32_t)a[0], n >= 3 ? (int)a[1] : g_cfg_notify);
         } else if (!strcmp(op, "bgm")) { if (n >= 2 && a[0]) BgmStart((uint32_t)a[0]); else { g_bgm_on = 1; BgmStop("cmd"); }
@@ -253,8 +251,6 @@ static __attribute__((noinline)) void Exec(char* line) {
             Log("CMD fnow mission 0x%llX", a[0]);
             int r = Nioh3Training_FightNow((uint32_t)a[0]);
             if (!r) { Nioh3Training_NativeEntryResult((uint32_t)a[0], 0); Log("CMD fnow: native mission entry requires BossRematch Fight now (progress guard), no raw request sent"); }
-        } else if (!strcmp(op, "rm")) {  // bridge 6473 test aid: send the rest of the line to the Boss Rematch pipe (from inside the game process: no second wine process) and log the reply
-            const char* t = line + 2; while (*t == ' ') ++t; char* dup = _strdup(t); if (dup) { char* e = dup + strlen(dup); while (e > dup && (e[-1] == '\n' || e[-1] == '\r')) *--e = 0; CloseHandle(CreateThread(0, 0, RmPipeThread, dup, 0, 0)); }
         } else if (!strcmp(op, "fade")) { FadeWant((int)a[0], "CMD fade");
         } else if (!strcmp(op, "lstart")) { LoadScreen(1);
         } else if (!strcmp(op, "lend")) { LoadScreen(0);
@@ -308,7 +304,7 @@ static __attribute__((noinline)) void Exec(char* line) {
             Log("CMD lchr %llu done (loader %p)", a[0], (void*)g_loader);
         } else if (!strcmp(op, "mission")) {
             __attribute__((aligned(16))) uint32_t p[8] = {0x101, 0x1000000, 0x10100, 0, 0, 0, 0, 0};
-            ((ReqFn)(o_req ? (void*)o_req : (void*)GrFn(0x2239600)))((uint32_t)a[0], (uint8_t)a[1], (uint32_t)a[2], p);  // always the native load (bypasses the arena-swap hook)
+            ((ReqFn)GrFn(0x2239600))((uint32_t)a[0], (uint8_t)a[1], (uint32_t)a[2], p);  // always the native load (bypasses the arena-swap hook)
             Log("CMD mission 0x%llX slot %llu start %llu requested", a[0], a[1], a[2]);
             g_ms.t0 = GetTickCount(); g_ms.last = g_ms.t0; g_ms.ticks0 = g_ticks; g_ms.hadPlayer = PlayerChar() != 0; g_ms.active = 1; g_ms.lastTick = g_ms.t0; g_ms.lastBeat = 0; g_ms.window = 60000; PlayerPos(g_ms.lastPos); g_ms.lastTicks = g_ticks; g_ms.lastReg = RegCount();
             g_ms.id = (uint32_t)a[0];

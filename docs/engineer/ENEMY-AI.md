@@ -1,0 +1,349 @@
+# Enemy AI (`mod/enemyai`)
+
+What the mod does, where each part lives, what it takes from the shared tools and how to check it. For an engineer who wants to change it.
+
+The DLL holds two things:
+
+- the **`[BossAI]` settings** (`boss_ai_cd.h`): attack cooldown, follow-up timing, groups attack together. They work while the overhaul is
+  off. While it is on they are at stock and greyed out on the Advanced page: both change the same attack timing.
+- the **AI overhaul** (`ai/`, by Hennadiy1): everything below. One switch, `[AiMaster] Enable` ("Smarter enemies" on the Enemy AI tab), off by default, applied within a second.
+  Off means stock enemies: hooks stay in and pass through, nothing is forced, nothing is spawned.
+
+The other rows of the tab (`choices.h`, live too): Strength (`[AiMaster] Strength`: attackers at a time and attack rate), Extra enemies (`[Spawns] ExtraEnemies`),
+Ambushes, Second wind. The page **Advanced** at the end of the tab is the mod's own (`page.EnemyAI`: `advanced_page.h`, pure parts `advanced_page_calc.h`, ini and
+clipboard `mod/shared/clip_text.h` through `ai/advanced_io.h`): same extras all session, the world codes (a code is pasted from the clipboard, the page has no text box) and the three `[BossAI]` settings.
+Every other key is ini-only and read at game start.
+
+Whose fight it is (`ai_host.h`, `AiOwners`, asked every 250 ms):
+
+- **A boss with a difficulty of its own is up** (Combat `mods_info`: Boss Rush, One boss, the Boss run): the whole overhaul keeps out until that fight is over,
+  helpers of the boss included. Without a difficulty (Default) nothing is sent, and the overhaul works there.
+- **A Roguelike run is live** (Combat `run_info`): the enemies think with the overhaul, but get no extra enemies, ambushes or second wind of ours.
+- **That run has the combo with Enemy AI on** (Mod Combos page, on by default): it asks for smarter enemies through the Combat tool's service `runmind`
+  (`shared/abi/runmind_abi.h`: on, attackers at a time, attack rate). That counts instead of the player's own rows, bosses of the run included unless they have a rhythm of their own (`bossRhythm`), and ends with the run
+  (or 3 s after it was last said). The hooks are in from game start, whatever the switch says, so nothing is installed in a run. The three `[BossAI]` settings are at stock meanwhile.
+- **Stun rule** (`ai/stun.h`, in such a run only): while the player is stunned or on the floor (motion 30000 .. 39999) nobody starts an attack; a swing under way finishes.
+  The log line `STUN` has the motion number, `AI COST` the time per frame with three enemies or more.
+
+## Files
+
+| File in `ai/` | Settings | What it does |
+|---|---|---|
+| `ai_run.h` | | start order and the game-thread tick; a fault in one feature turns off that feature only |
+| `ai_host.h` | | everything from outside: tools, hooks, spawning |
+| `ai_sites.h` | | struct offsets, read from game code |
+| `ai_master.h` | `[AiMaster]` | the switch, and the rows of the tab |
+| `choices.h` | `[AiMaster] Strength` | what the rows mean in numbers, and when the overhaul runs (pure) |
+| `online.h` | - | online co-op: the overhaul is off while somebody else can be in your session (connected and 2 players or more, or the play mode is visitors / expedition, or nothing can be read). What we added is taken away. Only log lines (`ONLINE`), nothing is sent |
+| `group_ai.h`, `slots.h`, `slots_tick.h` | `[GroupAI]` | attack turns: how many enemies may attack at once, who is next; how fast the countdown runs |
+| `iframe.h`, `iframe_tick.h` | `[GroupAI] RespectIFrames` | nobody starts an attack while you cannot be hit |
+| `breakoff.h` | `[GroupAI] BreakOff` | a human enemy ends his string of attacks when you are out of reach, and follows |
+| `reactions.h`, `roles.h`, `encounter_cfg.h` | `[Reactions]` `[Roles]` `[Encounter]` | punishes openings (healing, items, ninjutsu, bow aim, low Ki); who is in the fight; roles |
+| `squad_rules.h` | `[SquadRules]` | tag-team rules |
+| `pressure.h`, `breakout.h` | `[Pressure]` | long hit strings make the enemy faster; a way out in the gap between two swings |
+| `spin_punish.h` | `[SpinPunish]` | the katana's Severing Spin: enemies hit you between its deflect and its blow |
+| `readpunish.h`, `repeat_esc.h` | `[ReadPunish]` `[Repeat]` | an answer to a repeated attack: a dodge into the enemy's own fast poke |
+| `deflect_ai.h`, `deflect_read.h`, `evade_ai.h` | `[Deflect]` `[Evade]` | bosses with a real deflect or evade use it against repetition |
+| `steer.h`, `steer_tick.h`, `steer_sites.h`, `flank.h` | `[Flank]` | whoever may not attack yet walks to your side, your back or in front of you |
+| `ledge.h`, `ledge_tick.h` | `[Ledge]` | an enemy who stands or paces in front of a small step comes straight at you and jumps it ("Ledges" below) |
+| `unstick.h`, `unstick_tick.h` | `[Unstick]` | an enemy who pushes against a door, a table, a corner or somebody else walks round it ("Stuck on things" below) |
+| `pursuit.h`, `pursuit_tick.h` | `[Pursuit]` | who fights you stays on you, and notices what runs past in front of him ("What enemies see, and how long they stay on you" below) |
+| `chara_file_gen.h` | | character -> his move file |
+| `tempo.h`, `aggmeter.h` | `[Tempo]` `[AggMeter]` | ends lulls; measures aggression (log only) |
+| `ki_regen.h`, `secondwind.h`, `pulse.h` | `[KiRegen]` `[SecondWind]` | Ki regeneration; an enemy that gets up again, cursed; the purple pulse on the screen edge |
+| `elite.h`, `adds.h`, `scatter.h`, `graves.h`, `spawndeny.h` | `[Spawns]` | extra enemies: when, which, where |
+| `popin.h` | | nobody of ours appears before your eyes or at a shrine ("Where and when they appear" below) |
+| `region.h` | | who belongs where: the cast changes slowly over the map |
+| `blacklist.h` | `[Spawns] AddBlacklist` | enemies the mod never adds, by name (all variants) or key; shipped with the Jailer Oni. Whoever picks somebody asks `AddBlocked`; who is a member of a group asks `SpawnDenied` |
+| `late_wave.h`, `late_tick.h` | `[Spawns] LateWavePct` | late arrivals: part of an add event comes when half of the fight is dead |
+| `found_groups.h`, `found_tick.h` | | a group on no list is made while you play |
+| `ambush.h`, `ambush_zones_gen.h` | `[Spawns] Ambushes` | ambushes: which places are armed, when a fight starts there |
+| `solo.h`, `solo_tick.h`, `solo_spots_gen.h` | `[Spawns] AmbushSoloPct`, `AmbushEmptyPct` | a weak enemy who stands all alone is a trap: bait, or gone and an ambush at his place |
+| `ambush_site.h` | | does the ground here do for a fight (level, open, dry)? |
+| `cue.h`, `rest.h` | `[Spawns] AmbushSound`, `AmbushFlash` | a drum and a flash for an ambush, off by default; you kneel at a shrine |
+| `clip_tick.h` | | nobody of ours stays below the ground (`CLIP` lines) |
+| `wave_show.h` | | the 48 fights in waves of the ambushes; developer test: `TEST 1` to `TEST 48` in "Enter A Code" with `Nioh3EnemyAI_dev.ini` `[Spawns] TestEntrance` |
+| `persist.h` | `[Spawns] PersistSpawns` | "Same extras all session": what every group got, kept in memory until the game is closed |
+| `spawn_seed.h`, `spawn_seed_game.h` | `[Spawns] SeededSpawns` and the code keys | spawn codes: the same extra enemies for everybody with the same code |
+| `hud_count.h` | `[Spawns]` | counts the extra enemies in the "Enemy base" objective |
+| `force_lock.h` | `[ForceLock]` | one move at a time; a running grab is never cancelled |
+| `entrance_test.h` | `Nioh3EnemyAI_dev.ini` `[Spawns] TestEntrance` | developer test: a spawned enemy makes the game's own wave entrance |
+| `ini_sec.h` | | the live settings: the ini is read once on a thread, the tick takes the values from memory |
+| `dev_ini.h` | `Nioh3EnemyAI_dev.ini` | switches for testing; the file is not shipped |
+
+## Rules that must stay
+
+- Allies, neutrals and mission actors are never touched.
+- Yokai bosses keep their own moves; nothing is forced on them. Mages and alchemists choose their own moves too.
+- Extra enemies come from the game's original groups only, never from an enemy this mod added and never from a revenant.
+- No extra enemies in Demon scrolls, on the Battlefield of Carnage or in a Training / Boss Match session. If the Demon scroll flag cannot be found, all spawning is off.
+
+Every forced move goes through `RxForce`, which refuses an enemy who has not noticed the player (`RxAware`, the game's own check), one inside a grab, a dying one, mages and
+alchemists. Companions and neutrals run the stock group code. A base's conquest waits for the extra enemies of that base only (area id).
+
+## Attack turns and movement
+
+- **Turns** (`slots.h`, no game code in it): three enemies attack at once, four in a fight of eight or more. A turn starts when an enemy may attack (he still walks in) and
+  ends with his last hit, when he is hit, or when he cannot reach you in time. Two attacks never arrive within `GapMs`. The moment a turn is free the best ready enemy is
+  called: his countdown is set to 0. Forced attacks need a turn too. Shots from range and one grab come on top; mages and alchemists keep their own pace.
+- **Hooks**: the game's "may he attack" question (`2757A8` / `A83D4` in the RVA list) and its countdown. An enemy who wants to attack without a turn has his wish taken back
+  the way the game does it.
+- **Movement** (`steer.h` plans, `steer_tick.h` acts): the enemies walk with the game's own `MoveToTarget` and path search. When their behaviour tree sends them to you, the
+  target is a point beside or behind you instead; when the tree gives them nothing to do, the mod asks for the walk itself, after the game's own "must not act" check.
+  Never steered: shooters, casters, companions, flyers, yokai bosses in their own fight, whoever stands on another level or attacks. A point must be on walkable ground.
+- **While you cannot be hit** for 0.25 s without a break (a grapple, a finisher) no attack starts: the question is answered with no, a standing wish is taken back, forced moves are
+  refused. The state comes from the game's own hit handler and damage test. A dodge is shorter, so the end of a dodge can still be punished. A running attack is not touched.
+- **Break off**: when one attack of a string ends and the next begins, a human enemy looks where you are. More than `BreakOffCm` away and not coming nearer: he goes over to an attack
+  that covers the distance, or dashes at you. Not for shooters, casters, grabs, an enemy in his second wind, or yokai. `AggressionHumanBoss` applies to humans with a boss bar.
+- When you run, enemies who only run after you get no turn; the ones nearest to your way get in front of you.
+- The log says what happened every 10 s: `SLOTS` (how many attacked at once) and `FLANK` (who walked where, and why not).
+
+## Roles
+
+Every enemy has a role: Presser, Breaker, Anchor, Skirmisher, Ranged, Disruptor, Swarmer, Zoner, Support, Setup or Magnet. Yokai have one fixed role per
+type (`roles_data_gen.h`, by move file); humans and skeletons take what the group lacks. `kRoKey` holds the characters whose build decides instead of their
+move file: the small Jailer Oni and the grown Gaki. An enemy with a boss bar has no role.
+
+- **In a fight** a squad rule picks somebody whose role fits it: quick pokes go to Pressers, Skirmishers and Swarmers, heavy and delayed attacks to Anchors,
+  Breakers and Zoners, grabs to the Breaker, stepping out of a loop to a Skirmisher. How often is `[Roles] Lean...`, by size of the fight. Nobody waits for a role:
+  if none of them can do it, the nearest enemy with a move for his distance does.
+- **In the spawns** the adds bring what the group lacks. Four classes count (presser, skirmisher / swarmer, control, core = anchor / breaker; `elite_role_gen.h`),
+  and a missing core comes first.
+- `SQF_RANGEDROLE` = shoots first, the one the others cover. `SQF_NOCAP` = his shots need no attack turn. Human bosses have only the second one: their move
+  files hold the bows of every human, but they are no archers.
+
+## Who gets extra enemies
+
+- **Groups**: camps (30 m) and pockets (25 m) of `elites_gen.h`. From `EL_POCKET_PAIRS` on they are pairs and single enemies (`tools/add_uncovered_groups.py`): adds, never a human boss.
+- **On no list**: a living enemy that no camp (30 m) or pocket (25 m) reaches gets a pocket at the place the game put him (his row of the placement table, `[actor+F8]`, which must carry his own
+  placement id). Not in or near a boss arena, not for a crucible wave, not for characters of the deny list. `FOUND` in the log. No code can name such a group; with a world code it rolls at random.
+- **Adds** are decided when the group has stopped growing for 0.7 s (`EL_SETTLE`), 25 to 85 m from you, or at once when it is first seen closer. They do not wait for the human boss rule
+  (two humans, decided by 40 m). `HumanAddChance2..5` / `YokaiAddChance2..5`, by the number of enemies; none below 65 % (70 % as shipped).
+- **One event per group**: a group that got adds speaks for 30 m around it, one whose roll failed for 15 m. A boss still counts for 40 m.
+- **Who comes** (`spawn_plan.h`): the plan says what the group lacks (a leader, somebody quick, somebody who controls ...), the family says who of those belongs there. Nine families (`kPlFam`: Water, Undead, Fire, Ice,
+  Oni, Mountain, Parade, Vermin, Made), plus the pairs the game itself makes at least twice as often as chance (`kPlMate`), both from `tools/gen_spawn_seed.py`. In 60 % of the events a second one of the family, who does
+  something nobody there does yet, takes a place that would be one more of their own. 28 recipes (`kPlSig`); a group that fits only one gets it less often. Soldiers: their own faction in 60 %, else one that stands with
+  it (`kPlAlly`), always one unit. Never two of the same big yokai; a kind the game itself puts within 200 m belongs too, whatever its family. `spawn_plan_test.c` runs all 2521 groups of the game and fails when 1 % of the new kinds are strangers.
+- **Where they belong** (`region.h`): every kind has a smooth field over the map, two layers (its family in stretches of about 420 m, the kind itself 350 m), strong in some places and missing in others, no borders. All
+  picks, the plan and the recipe are weighted with it (`PlReq.rw`), a kind the game puts near by counts extra, and an ambush prefers the fights whose enemies live there (`AbFit`). So a kind that joins one
+  group is met again within 250 m in 72 % of the cases, and the cast changes one by one on the way (`region_test.c` measures it over 10 worlds). The fields come from the world code, without one from a number per session: a stretch keeps its face when you rest.
+- **Where and when they appear** (`popin.h`): the game builds its own enemies 48 to 60 m from you, some kinds at 74 or 87 m. Ours need 50 m, or 40 m and 80 degrees off the picture, or 30 m and something between (eight lines,
+  from your head and the camera). The plan is moved away from you by up to 22 m, to the far side of the group, and the way there is walked with the line test (`ScTrace`). Never within 40 m of a shrine or of the place where you rested or
+  arrived. Until then he waits. A group that knows about you gets nobody; is it dead (`ElGroupDead`: nobody of it there for 1.5 s, and you have been within 30 m of the place; out of the game's range is not dead), or stands it at a shrine, the spawn is dropped. The same for reinforcements, human bosses and Biwas; not for ambushes. In missions and battle scrolls 0.7 of these distances. Log: `ADD chr N: .. m from you, far / outside of the picture / hidden`.
+  He stands within 22 m of one of the game's own enemies of his group, or he waits (`ElWithOwn`); while the game has put the group away because you are far off, within 22 m of his planned place.
+- **One place, one allowance** (`EL_FA_MAX`, `ElFieldRoom`): at most 5 of ours alive within 50 m of a field group, all neighbours together; a group where that is full still gets one. The dead do not count. In a world code the
+  neighbours that come first in the list count. A single enemy gets his two and no brute on top.
+- **They look like part of the group** (`ElFace`): somebody added looks where the enemy of the game next to him looks; if one of them has noticed you, at you.
+- **Their HP** (`ElStrTick`, `AddHpFit`): an enemy made without a placement lacks the factor 0.85 that the game's ordinary field enemies have, so ours had 18 % more HP. 1.5 s after the last one of an event stands they get the
+  factor of the weakest of the game's own within 50 m; never more than they had. Ambushes, Biwa and human bosses keep theirs.
+- **Bases**: a camp is a base only on the map where the game counts its enemies as one (`kElBaseMap`, `ElAreaOn`): the maps share coordinates. A base the list does not know is
+  recognised by the area id of its living enemies (`HcBaseAt`). Reinforcements always come; they count in the objective label and hold back the conquest.
+- **Late arrivals** are off for normal groups (`LateWavePct = 0`; waves are kept for the ambushes). When on, in that share of the events in the field, never in a base: the big one of the event, a ninja squad, or two more of a kind that comes anyway stay away until half of
+  the group and its adds are dead. Then yokai rise 6 to 7 m from you and humans run in from 20 m behind you. Yokai play start action 588 of their own move file, the entrance of the Demon scroll waves; humans have none.
+  `LATE` lines in the log. Decided with the event, remembered by Persist, part of a spawn code.
+- **Biwa Boku-boku**: 4 red graves within 10 m or 5 within 20 m, 15 % and 17 % more per extra grave, 65 % at the most.
+
+## Ledges
+
+`ledge.h` (pure, `tests/ai/ledge_test.c`), `ledge_tick.h`, `[Ledge] Enable`. How the game walks (function 15B540, "MoveToTarget"):
+
+- Both on the walkable map: he follows the path search, corner by corner. One of you off the map (a rock, the lip of a step): no path, straight at you (brain `+1401` or the check 3D6B14). Each time one of you crosses
+  the edge of the map the two change over; that is the pacing in front of a step.
+- He presses jump (virtual button 0x3E) by himself only after pushing against something for 60 frames, then not again for 240 (`brain +158C`); after 30 when the next corner is 1.5 m higher. 94 of 97 move files of
+  the enemies have moves on that button (0x73A, 0x73B, 0x898, 0x4Exx); Sentry, Oni-bi and Biwa have none. Links of the map (jump down here) exist, with their own rules (15B3C4).
+- More than 180 AI frames off the map: he walks back to where he last stood on it (`+1934`, `+1920`).
+
+What the mod adds: an enemy who wants to come to you and stands still for 0.8 s, paces, comes no nearer for 0.6 s while you are 45 cm or more above or below, or pushes against something, gets the ground between you looked at
+(every 50 cm, 10 m at the most, one enemy per 100 ms). A step up to 2 m, down to 3.2 m, or something knee-high, with no wall, hole or water: he walks straight at you with the game's own walk (its flag `+1401` set for the
+call only) and presses the game's jump button at the edge. 2.6 s at the most; if it did not work he is left alone for 2 to 8 s. Never shooters, casters, companions, flyers, bosses, nor anybody who has not noticed you.
+`LEDGE` lines in the log say why, which step, and whether he got over it.
+
+## Stuck on things
+
+`unstick.h` (pure, `tests/ai/unstick_test.c`), `unstick_tick.h`, `[Unstick] Enable, RangeM`. The game never goes round an obstacle its walkable map does not know: it presses jump after 60 frames of pushing and
+starts his AI afresh after 120, and he picks the same way again. Here, for every enemy within `RangeM` (30 m), in a fight or not:
+
+- **Stuck** = the game sends him somewhere and he pushes (contact sensor, 15 frames or 6 looks in a row), or he stands (0.8 s) or paces with something in his way. `ledge.h` comes first: a step is jumped.
+- **The way round** = A* on the ground round him with the game's line test: cells of 60 cm, 6.6 m each way; no way: again with 38 cm. Other enemies count as obstacles. At most 90 line tests a frame, one search
+  at a time. He has got round when he is nearer to where he wanted to go and has 2.5 m of open ground before him. He walks it on the game's own walk (brain +1401 = straight, position 6 = our point).
+- **What the line test does not see** (some doors, others) is learned: a bar across his way where he pushes, wider each time, forgotten after 15 s.
+- **No way**: without the learned bars, then without the other enemies (he queues). Still none: he does not push for 1 to 5 s; at once again when it opens or he wants to go elsewhere.
+- Not for bosses, flyers and rollers, nor in an entrance. `UNSTICK` lines in the log.
+
+## What enemies see, and how long they stay on you
+
+`pursuit.h` (pure, `tests/ai/pursuit_test.c`), `pursuit_tick.h`, `[Pursuit]`. The game (6B223E95):
+
+- **Sight**: a table of 71 rows (`brain +193C` = his row). Nearly half of all placed enemies: 15 m, 80 degrees to each side at 4 m narrowing to 55, 25 degrees up, 30 down. 18 % see only 5 to 10 m, 9 % 28 to 33 m; one row in six
+  has no limit and sees all round (mostly crucibles). One ray every 15 AI frames checks for walls. Within about 16 m he has you at once. Every enemy senses alone: there is no alarm from one to the other.
+- **Forgetting** (`20D004`): 11 s after he last saw you, 17 s at 10 m, at once beyond 33 m. Then he walks home. While the countdown at `selector +570` runs he forgets nothing (the game sets 10 s when you hit him).
+- **Sent home while he sees you**: a territory (placement `+60`, 10 to 70 m, about one open-field enemy in five; function `20F368`), and both of you more than 10 m from his place for 10 s (`brain +1538`).
+- `selector +3B0` > 0: he is made to forget you (he fled, you left a crucible).
+
+What the mod does, four times a second, for ordinary enemies:
+
+- **After you** = he knows you, you are within 15 m and nothing is between you (an ambush: from its first moment). Then `+570` is kept at two seconds, `+1538` at zero, and his territory is 20 m larger. It ends when he has not seen you
+  for `HoldSec` (25), you are more than `RangeM` (45) away, he is more than `HomeM` (70) from where it began, or you are within 15 m of a shrine; from then on the game's own rules.
+- **Notices you** when you run (2.5 m/s and more) in front of him within `NoticeM` (12), up to 75 degrees off his nose (85 within 4 m) and 45 degrees up or down, nothing between you, for 0.4 s. Slowly, or behind him: only the game's own
+  eyes. The game's stealth factor of your gear and arts shortens the distance.
+- **Hears a fight** (`HearFight`): a friend within 8 m has fought you for 1.2 s, you are within 18 m, fewer than four are on you. One after the other, 0.5 to 2 s later.
+- Never: bosses (health bar or boss move file, for good once seen), the never-touch files, somebody in his wave entrance, whoever the game makes forget. Rows without sight or with unlimited sight are not touched, so far-away packs
+  behave as in the game.
+
+`PURSUIT` lines in the log say who let go and why, and who noticed you and why.
+
+## Severing Spin
+
+`spin_punish.h` knows the move by its animation (5513) and the skill word of the action row (+0xDC, AC06). It deflects and has armour until frame 65 and hits at 98, 108 and 118. The first part (act 0x6334, after a deflect 0x63F6) ends
+at frame 48, always after 660 ms; the rest is 0x63DA, where the controller's frame counter (+0x78) starts at 0 again: animation frame = counter + 48. While a swing that starts now would still land in the deflect, nobody starts one (`g_if_safe`). Then up to two enemies (three when four or more are near) within 5 m go into their own fast poke (`RpnFastPoke`), each
+started so that it lands at frame 78 or 84 (`SpNow`), without waiting for an attack turn. `ChancePct` for each, `RepeatPct` more for every spin of the last 20 s. `DodgePct` of the others within 4.5 m dodge 0.12 to 0.33 s before the blow. Not: who is in a hit reaction, on the floor, out of Ki, in a move of his own, a
+mage, or a boss with a deflect or evade of his own. Log: `SPINPUNISH`; the line at the end of a spin counts what everybody near did and why not.
+
+## Ambushes
+
+Fights of the mod's own on empty ground of the open field, in two to five waves (48 of them, `wave_show.h`; humans and yokai may mix there).
+
+- **Ambushes first.** After every load, rest, death or warp the places are chosen before any group decides about added enemies (`AbChoose`, called by `AbTick` or by the first group that rolls).
+  `ambush_zones_gen.h` lists 635 places somebody can walk to, on five maps (`tools/gen_ambush_zones.py`: pickups, plants, routes and enemies of the game, and the ground between them). A random
+  choice, `AmbushApartM` (50 m) between two and at most `AmbushMaxNear` (10) within 200 m, takes as many as fit, so every part of a map has its share.
+- **Groups make room** (`AbThin`): a group within `AmbushThinM` (40 m) of a chosen place gets one added enemy at the most and half the chance of a field boss. Its chance of adds stays the same.
+  Bases are not touched. The same with a world code and Persist.
+- **By place, never by time.** An ambush catches you within `AmbushReachM` (120 m) of its place, at the first good ground you walk on. Standing still never starts anything. 60 m of road between two.
+- **Seeds**: with a world code the armed places, the traps and the fight of each come from the code, a new set each round (`AbRoundSeed`, `AbSeeded`, `AbSeedFight`). Round 0 begins when the game is started or a
+  code is entered; one more each time the game deals its enemies anew (rest, death, warp) and you had walked more than 15 m since the last time, so kneeling twice, or kneeling and travelling on, is one. With
+  Persist Spawns the set stays the same all session, with a code too. `set %08X, round N` in the log: the same number in two logs = the same ambushes. The groups' own added enemies do not change with the
+  round, only the room they make for the ambushes does.
+- **Lone enemies are traps** (`solo.h`, `solo_tick.h`): `solo_spots_gen.h` lists 43 weak enemies who stand all alone (at most 1800 HP, nobody of the same table within 25 m, level ground;
+  `tools/gen_solo_spots.py`). After every rest `AmbushSoloPct` of them are chosen, before the other places; other ambushes keep 80 m away. *Bait*: he stands there, and the ambush comes when he notices
+  you, when you hit him or walk up to him. *Empty spot* (`AmbushEmptyPct` of them, never a Kappa): he is switched off before you can see him (70 m away, or 35 m and out of the picture, or 45 m and built by the game this very moment), and it comes when
+  you walk to his place. The switch is the game's own: the actor's "active" byte (+860, `Character::SetActiveFlag`); he is out of the picture, the physics and the AI, still in every list, and on again at
+  the next rest, when the overhaul goes off or in a session. `RxAliveRead` says no for him, so nothing of the mod counts him. A group within 50 m gets no added enemies (`AbSolo`: rolls, Persist, world
+  codes). For an empty spot the ground there is tested while you are still far away, as for any ambush (4 of 8 ways); without it he is bait. For bait only the ground round you counts, when it starts. Nobody else within 25 m; no shrine, NPC,
+  base, boss or arena. The game builds him only when you are 48 to 87 m away, so the ground is looked
+  at from 100 m on at the place of the table, and he is waited for until you are 45 m from it. Is nobody there even then (the state of the map has him not), the place is an empty spot all the same. Company or a forbidden place: he stays an
+  ordinary enemy, his neighbours get their adds, and the ordinary places that had made room for him (`AB_ROOM`) are armed again. Log: `AMBUSH lone`.
+- **What stops it**: a living enemy within `AmbushClearM` (35 m), or one within 60 m who has noticed you. Only the living count, so a camp you have cleared is ambush ground, 40 m from where the last fight
+  held it back. `kAbKeep` (radii cut by `AbKeepR`): 35 m around every shrine and lesser crucible, 45 m around the camps of a base, every NPC the game places and every boss of the open field; 40 m around
+  the arenas; and any NPC who stands within 45 m right now (`NpcTalk`). The first wave stands up to 15 m from you, so none is nearer than 30 m to an NPC. Bad ground: fewer than 4 of 8 directions open for 8 m or 2 for 12 m, more than 3 m of height, a wall or a drop where the camera looks, more than
+  40 cm of water (the game's own water height, `5EDF40`). 50 m around the place where you last rested or arrived. A mission, a scroll or a session,
+  and also when the mission number or the Demon scroll flag cannot be read. All of it is `AbForbid`; it is asked again during the fight: a mission or scroll ends it, a later wave waits until you are away from the place.
+- **The first wave stands in front of the camera**, 7 to 14 m away, everybody within half a second: 60 m before an armed zone its fight is loaded (`enemy_preload` of the summon service), and each
+  spot is found by straight walks from where you are at that moment, a little ahead if you run (`ElFront`, `ScFrontStep`). When you are under the open sky, no spot under a bridge, a roof or
+  in a hole under the hill (`ScUnder`). No signal of ours: the entrance of the yokai is the only one (`cue.h` has a drum and a red flash, off). The later waves: yokai rise close to you, humans run in from behind.
+- **They know you at once** (`WsWake`, `RxWake`): everybody of an ambush is told about you from his first frame with the game's own function for scripted ambushes (109E080, behind `Character::SetAwareFlg`), without his
+  "who is there" reaction, and again if he loses you within 40 m. The attack turns then call them like everybody else. `WAVES <who> knows you after N ms` in the log.
+- **The next wave** comes when the last one is half dead (or dead, or the first enemy is hurt enough) and in most fights after 10 to 40 s anyway (`sec`), so waves overlap. Never more than 7 of a fight live at once (`WS_LIVE`): a wave waits for room. `WS_BOSS` in the table = one of the human field bosses, under the same rule of 3 within 100 m.
+- **The end**: you rest (`rest.h`), a load, 60 m away from everybody for 8 s, or the game takes everybody away while they live. Then no further wave comes.
+- **Every fight comes complete**, also where nearly everybody is dead: see "More enemies than placements" below. All 48 come once before one repeats. Log: `AMBUSH`, `WAVES`.
+
+**A rest has no load screen**: the game takes every enemy away when the kneeling action (0x2332, at a new shrine 0x2788 right after 0x5A8) begins and deals its own anew. `rest.h` watches that action; the
+groups, the queue, the ambushes, the second winds and a running wave fight all start over then (`RestNew`). Nothing is decided for 2.5 s (the old enemies still stand there), and whoever of ours the game left
+standing is removed after 1.2 s (`AiSpawnSweep`). Nothing else counts as a rest. A live count that jumps is no sign: they walk back into the circle. Nor are enemies of the game that are gone alive:
+it puts them away at the edge of its range, also in the middle of a fight (until 2026-12-24 that made us remove our own, twice). A load is seen in its first frame. A spawn that waits for its ground stays queued when you walk away, and goes when its group starts over.
+
+**Somebody is below the ground** (`clip_tick.h`, 4 times a second, everybody of ours within 60 m): no ground under him and some over his head for a second = taken away and put on another spot in his first 15 s, only logged
+later (`CLIP`).
+
+**Somebody falls through the floor** (6 m below his spot within 3 s): once again, then another enemy of his kind takes his place (`PlInstead`); in an ambush at once.
+
+**Who decides what a group is**: quest NPCs and summoned helpers (`npc_keys_gen.h`, from `deny_keys.h`) are no members. Where the game itself mixes humans and yokai, the larger half decides.
+
+## What it costs
+
+The tick runs on the game thread, every frame. Rules that keep it cheap:
+
+- Walk the characters with `RxNear` (living enemies within so many cm) unless you need all of them. The list, "is he a living enemy" and the distances are read once per frame (`RxFrame`); somebody
+  far away is not read again before he could be near. Hooks may run on other threads: they do not use these caches.
+- No file access on the game thread: the log, the ini and the learned moves have threads of their own.
+- The game's line test costs about 3 us. A search for a spawn spot runs over some frames (`ScStart` / `ScStep`), the ground check of an ambush half a direction a frame.
+- Ask the cheap questions (distance) before the dear ones (whose move file, is he ours).
+
+## Same extras all session (PersistSpawns)
+
+Off (default): a rest or a load (death, warp, save) clears every group and it is rolled again. On: the group gets the same extra enemies again.
+A group that got no adds rolls them again; "no human boss" stays. A decision has two parts, the adds and the human bosses, and is stored per map, mission and group (camp or pocket). It is
+always stored, so ticking the box keeps what the groups have at that moment. Things to know:
+
+- a part that was never rolled stays open: a group first seen from closer than `EliteMinM` gets no boss that visit and may still roll one later;
+- a camp and a pocket within 40 m are one group for the bosses (30 m for the adds); a neighbour's memory that does not fit the group is ignored; the camps of one base answer for themselves, and the boss and reinforcement limits count
+  remembered enemies that do not stand yet;
+- without a load, a group is placed again only after you were over 150 m away for `EliteResetS`, and whoever is still alive is not placed twice;
+- a group that looks different while it loads in (yokai instead of humans) gets 10 s, then nothing for that visit;
+- the spots are chosen anew each time. The Biwa Boku-boku at graves keeps its answer too, as long as the graves are there.
+
+## Spawn codes
+
+Two kinds of text a player can send to somebody else. Both are entered in the same row ("Enter A Code") and need the same map data on both sides.
+
+- **World code** (`W1TZ-0N2Q-RBRY`: W, map version, 40 bits, 2 check characters) with "Use a world code" on: it decides every group of every mission, the DLCs
+  included. `SdWorld` makes all answers at once on a worker thread (about 25 ms) from the seed and from what the game itself places at each group
+  (`spawn_seed_gen.h`), never from who happens to stand there. The limits (3 bosses in 100 m, 2 bosses and 5 reinforcements per base) are applied in that pass, in
+  a fixed order, so the order of visiting does not matter. The chances are fixed in the code; the ini's do not count.
+- **Encounter code** (`E13H-42H4-61RZ-X`: E, format, group, placement table, kind, enemies, 2 check characters): that one group always gets these enemies, all
+  others stay as they are, seeded or random. Up to 16 at once. `Recent1..5` hold the codes of the last groups that got something.
+  A code that starts with E2 also holds late arrivals; without them it keeps the E1 form.
+
+How it plugs in: `SdPrime` writes the answer into the group's record of `persist.h` before `PsPlay` looks there, so placing, limits, base hold and the counter are one path.
+
+- The placement table is found from the living natives' placement ids ([actor+4]); each id is in exactly one table. A group where humans and yokai are both placed
+  has two answers; the human one counts while one of its own humans lives, wherever he walked to.
+- A group none of whose own enemies are loaded waits, 6 s at the most, then it rolls as without a code; one the game leaves empty in this mission gets nothing, one that is in no table is
+  answered from the group alone.
+- `NewWorldCode` swaps to a different world; the code before it stays in `PrevWorldCode`.
+- A change of code or switch counts from the next load on; groups that were placed already stay.
+- Not in a code: graves, revenants, everything enemies do, and the exact spots.
+- A code can only name types the mod adds itself (`kSdType`); anything else is refused.
+- No DLC: a DLC enemy that does not load is replaced by a base game one, the same for everybody without it (`SdStandIn`).
+- `kSdType` and `kSdTable` are append-only: their positions are inside encounter codes. A change that makes a world code give other enemies needs a higher
+  `SD_VER`; `spawn_seed_test.c` fails until that is done.
+
+## What it takes from others
+
+| From | For | When it is missing |
+|---|---|---|
+| Combat | the boss list (which enemies must never be forced) and the hit callbacks | the overhaul stays off |
+| Bosses, service `summon` v2 | building, tracking and removing extra enemies | no extra enemies |
+| Bosses, service `bosses` | the bosses behind that list, setting an enemy's HP | the overhaul stays off |
+| GameState | loading state | no extra enemies |
+| Menu, service `overlay` | the pulse (layer 6) | no pulse |
+
+Training is not needed, and no key of another mod is read. "A mode is on" (`AiSession`) comes from tools only: the "session" service of Trips
+(`mod/shared/abi/session_abi.h`: a practice or a mode that says so, a trip, a run), the bosses the Bosses tool holds, and the Combat tool's run and difficulty.
+A mode says it with `N3SessionHold` (`mod/common/session_hold.h`). Without Trips there are no extra enemies at all, and one log line says so.
+
+`summon` v2 is new with this mod (`mod/shared/abi/summon_abi.h`, code in `mod/tools/bosses/enemies_*.h`): one queue of regular enemies for
+every mod that wants them. An enemy made there is not a boss: it is in no boss list and has no HP bar. The tool picks an owner placement,
+holds the resources until the last actor is gone, and can watch for a fall through the floor.
+A spawned enemy takes the team of its owner placement. The service prefers owners on a hostile team, lends any other owner the enemy team for the
+call, and for 3 s puts an enemy that still stands on the player's or a neutral team on the enemy team (`TeamEnforce`).
+
+**More enemies than placements** (`N3_SUMMON_CAP_MANY`, `EnOwnerDecide` in `enemies_calc.h`, `ErCreate` in `enemies_game.h`). Each free living placement takes one enemy. With none free the tool asks for the
+enemy without an owner, under a number of its own, so a whole fight fits anywhere. (The branch this mod came from put several on one placement instead.)
+
+## Finding the game code
+
+- Functions and globals: `mod/Nioh3Training/rvas.json` (byte patterns; `mod/common/rvas_gen.h` is made from it).
+- Struct offsets: `ai_sites.h`. Each is read out of two instructions in two different functions, and both must agree.
+- The three hook groups with patterns of their own (`scatter.h`, `graves.h`, `hud_count.h`) search in the same single pass.
+- Not found, or found twice: that feature stays off and the log says so.
+- Hooks go through `mod/shared/hookchain.h` and are claimed in Core's ledger first.
+
+## Tests
+
+- `py -I tests\run_enemyai_tests.py` (part of `build.bat`): one C test per part in `tests/ai`, no game needed.
+- `py -I tests\ai_sites_test.py [dump ...]`: every address and offset against the decrypted game images, where there are any.
+- `mod/tools/bosses/tests/enemies_calc_test.c`: the queue of the summon service, including random sessions that check that every resource is given back.
+
+## The data headers
+
+The `ai/*_gen.h` files are tables made from the game's own data. The scripts are in `mod/enemyai/tools`; their inputs are unpacked game files and
+sheets made from them, so those are not in the repository. After a game update, run them again in this order:
+
+1. `add_dlc_files.py` (new move files), `gen_rx_header.py`, then `gen_sq_header.py`, `gen_roles_header.py`, `gen_cancel_header.py`
+2. `gen_deflect_ai_header.py`, `gen_evade_acts.py`, `gen_dodge_moves.py`, `gen_fast_poke.py`, `gen_grab_init.py`
+3. `gen_adds_all.py`, `gen_base_roles.py` (needs the roles from step 1), `gen_arena_zones.py`
+4. `gen_chara_files.py`, `add_grab_init_files.py`
+5. `add_uncovered_groups.py`: groups no camp or pocket reaches, and which camp is a base on which map
+6. `gen_spawn_seed.py` last: it reads the lists above and keeps the order of its own old ones
+
+`dlc_gen.h`, `elite_kind_gen.h`, `elite_types_gen.h`, `elites_gen.h`, `grab_exempt_gen.h` and `harmless_gen.h` have no script here; their first lines say where they come from.

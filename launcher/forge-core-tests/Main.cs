@@ -16,7 +16,7 @@ namespace Shrine {
             Directory.CreateDirectory(temp);
             OwnPlaces(temp);
             try {
-                foreach (var group in CoreGroups.Concat(new Action<string>[] { WindowLockTests, CrashTests, DroppedFilesTests, PackFilesTests })) {
+                foreach (var group in CoreGroups.Concat(new Action<string>[] { WindowLockTests, CrashTests, DroppedFilesTests, PackFilesTests, TrialTests })) {
                     if (args.Length > 0 && group.Method.Name.IndexOf(args[0], StringComparison.OrdinalIgnoreCase) < 0) continue;
                     LiveBridge.GameRunningOverride = () => false;  // the real game may be running on this PC
                     try { group(temp); }

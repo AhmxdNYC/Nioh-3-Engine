@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><title>Nioh 3 architecture</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-:root{color-scheme:dark;--bg:#121315;--panel:#131417;--hover:#202125;--on:#28292E;--line:#2E2F34;--line2:#3A3B40;--text:#F4F5F8;--mid:#DADCE2;--dim:#A9ADB8;--faint:#8B8F9C;--gold:#F2B94B;--gold2:#FFC75A;--ink:#17130A;--red:#F88282;--redbg:#2A1718}
+:root{color-scheme:dark;--bg:#121315;--panel:#131417;--hover:#202125;--on:#28292E;--line:#2E2F34;--line2:#3A3B40;--text:#F4F5F8;--mid:#DADCE2;--dim:#A9ADB8;--faint:#8B8F9C;--gold:#F2B94B;--gold2:#FFC75A;--ink:#17130A;--red:#F88282;--redbg:#2A1718;--blue:#5B93E6;--blue2:#9CC3FF;--blue0:#2C4467}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--mid);font:14px/1.45 "Segoe UI",system-ui,sans-serif;display:grid;grid-template-rows:auto auto 1fr;overflow:hidden}
@@ -33,7 +33,7 @@ nav button:hover,.row:hover,tbody tr:hover{background:var(--hover)}
 nav button.on{background:var(--on);color:var(--text);box-shadow:inset 3px 0 var(--gold)}
 nav button span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 nav em{font-style:normal;color:var(--red)}
-#tabs{display:flex;gap:24px;padding:0 24px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:3}
+#tabs{display:flex;gap:min(24px,1.5vw);padding:0 24px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:3}
 #tabs button{padding:11px 0 9px;color:var(--dim);border-bottom:2px solid transparent}
 #tabs button:hover{color:var(--text)}#tabs .on{color:var(--text);border-color:var(--gold)}
 .view{padding:20px 24px 40px}
@@ -52,7 +52,7 @@ nav em{font-style:normal;color:var(--red)}
 .jump{display:flex;flex-wrap:wrap;gap:4px 20px}.row .ok{color:var(--mid)}.row .n{padding-left:16px}#tabs{white-space:nowrap}.sec{scroll-margin-top:52px}
 .gives{color:var(--gold)}.row.sub{padding-left:28px}
 .none{padding:8px 10px;color:var(--faint)}
-.bar{display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+.bar{display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap}.bar.mid{align-items:center;gap:8px 20px;margin:0}
 input,select{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line2);border-radius:4px;padding:6px 10px}
 input{flex:1;min-width:200px}input::placeholder{color:var(--faint)}
 table{width:100%;border-collapse:collapse;table-layout:fixed}
@@ -73,7 +73,7 @@ td:nth-child(4){color:var(--text)}
 .path{overflow-wrap:anywhere;color:var(--mid)}
 #load{padding:60px 24px;color:var(--dim)}
 main.time,main.full{grid-template-columns:minmax(0,1fr) 400px}main.full.noside{grid-template-columns:minmax(0,1fr)}main.time nav,main.full nav{display:none}
-main.full .view{padding:12px 20px 8px}main.full .key{margin-bottom:6px;min-height:20px}
+main.full .view{padding:10px 20px 8px}main.full .key{margin-bottom:6px;min-height:20px}
 .line{display:flex;margin:0 0 8px;position:relative}
 .line:before{content:"";position:absolute;left:6px;right:0;top:9px;height:2px;background:var(--line2)}
 .line button{flex:1;padding:24px 12px 8px 0;position:relative;color:var(--dim)}
@@ -82,20 +82,39 @@ main.full .view{padding:12px 20px 8px}main.full .key{margin-bottom:6px;min-heigh
 .line .on{color:var(--mid)}.line .on:before{background:var(--gold);border-color:var(--gold)}.line .was:before{background:var(--mid);border-color:var(--mid)}
 .line b{display:block;color:var(--text);font-weight:600}.line small{display:block;font-size:12.5px}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:16px}
-.two h3{margin-bottom:4px}
+.two.one{grid-template-columns:minmax(0,1fr)}.two h3{margin-bottom:4px}
 .net{display:block;width:100%;user-select:none}
 .net text{fill:var(--mid);font-size:12.5px;paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}
-.net path{fill:none;stroke:#54565F}.net path.core{stroke:#303239}.net path.bad{stroke:var(--red)}.net path.hot{stroke:var(--gold)}.net path.hot.bad{stroke:var(--red)}
-.net path.new{stroke:var(--text)}.net path.new.bad{stroke:var(--red)}.net path.halo{stroke:var(--text);opacity:.22}.net path.halo.bad{stroke:var(--red);opacity:.4}
+/* a line says what it is: blue = expected, gold = a declared combo of two mods, red = a bad link. Picking a module only brightens its lines. */
+.net path{fill:none;stroke:var(--blue);pointer-events:none}.net path.core{stroke:var(--blue0)}.net path.hot{stroke:var(--blue2)}.net path.core.hot{stroke:var(--blue)}.net path.combo{stroke:var(--gold)}.net path.combo.hot{stroke:var(--gold2)}.net path.bad{stroke:var(--red)}
+.net path.halo{stroke:var(--text);opacity:.22}.net path.halo.bad{stroke:var(--red);opacity:.4}.net path.halo.off{opacity:.07}.net path.hit{opacity:0;pointer-events:stroke}.net .can{cursor:pointer}
 .net .tag{pointer-events:none}.net .tag rect{fill:var(--text)}.net .tag.bad rect{fill:var(--red)}.net .tag text{fill:var(--ink);stroke:none;font-size:12px;font-weight:600}
-.net g.loose circle{stroke:var(--red);stroke-width:3}
-.net .off{opacity:.1}.net g.off{opacity:.3}
-.net g{cursor:pointer;outline:none}.net circle{fill:#3A3B40;stroke:var(--faint);stroke-width:1.5}
+.net g{outline:none}.net [data-id]{cursor:pointer}.net circle{fill:#3A3B40;stroke:var(--faint);stroke-width:1.5}
 .net .tool circle{fill:var(--bg);stroke-dasharray:3 2}.net .core circle{fill:#4B3D20;stroke:var(--gold)}
-.net g:hover circle,.net g:focus-visible circle{stroke:var(--text);stroke-width:2.5}.net g.sel circle{fill:var(--gold);stroke:var(--gold)}
+.net g:hover>circle,.net g:focus-visible>circle{stroke:var(--text);stroke-width:2.5}.net g.sel circle{fill:var(--gold);stroke:var(--gold)}
+.net g.loose circle{stroke:var(--red);stroke-width:3}
+.net path,.net g,.net rect,.net text{transition:opacity .14s,fill .14s,stroke .14s}
+.net .off{opacity:.1}.net g.off{opacity:.3}
+.net .band{fill:#17181B;stroke:var(--line)}.net text.h{fill:var(--text);font-size:14px;font-weight:600;stroke:none}.net text.s{fill:var(--dim);font-size:12px;stroke:none}.net text.alarm{fill:var(--red);stroke:none}
+.net .bar{opacity:.5}.net .bar.core{opacity:1}.net .bar.off{opacity:.12}.net path.quiet{opacity:0}.net path.quiet.hot{opacity:1}.net path.rule{stroke:var(--line2)}
+.net .card rect{fill:#26272C;stroke:#50525B;stroke-width:1.2}.net .card text{stroke:none}.net .card .t{fill:var(--text);font-weight:600}.net .card.tool rect{fill:var(--bg);stroke:var(--faint);stroke-dasharray:4 3}.net .card.core rect{fill:#1A2536;stroke:var(--blue0)}
+.net .card.hub rect{stroke:var(--text);stroke-width:2}.net .card.loose rect{stroke:var(--red);stroke-width:2.5;stroke-dasharray:none}.net .card:hover rect,.net .card:focus-visible rect{stroke:var(--text);stroke-width:2}
+.net .card.sel rect{fill:var(--text);stroke:var(--text)}.net .card.sel text{fill:var(--ink)}
+.net g.card.off{opacity:1}.net .card.off rect{fill:#17181B;stroke:var(--line2)}.net .card.off text{fill:#676A75}
+.net .say rect{fill:var(--bg);stroke:var(--gold);stroke-width:1.6}.net .say.bad rect{fill:var(--redbg);stroke:var(--red)}.net .say text{fill:var(--text);font-size:13px;stroke:none}.net .say.hot rect,.net .say:focus-visible rect{stroke-width:2.6}.net .say:hover rect{fill:var(--on)}
+.net .lab{pointer-events:none}.net .lab rect{fill:var(--panel);stroke:var(--blue)}.net .lab.core rect{stroke:var(--blue0)}.net .lab.combo rect{stroke:var(--gold)}.net .lab.bad rect{fill:var(--redbg);stroke:var(--red)}.net .lab text{fill:var(--text);font-size:12px;stroke:none}
+.net .strip{fill:transparent}.net .axis:hover .strip,.net .axis:focus-visible .strip,.net .axis.sel .strip{fill:var(--on)}.net .axis.tool>.strip,.net .axis.core>.strip{pointer-events:none}.net .axis text{stroke:none}.net .axis.sel text,.net .axis:hover text,.net .axis:focus-visible text{fill:var(--text);font-weight:600}.net .axis.loose text{fill:var(--red)}
+.net text.g{stroke:none;fill:var(--mid)}.net rect.none{fill:#18191C;pointer-events:none}.net .cell rect{fill:var(--blue)}.net .cell.core rect{fill:var(--blue0)}.net .cell.combo rect{fill:var(--gold)}.net .cell.bad rect{fill:var(--red)}.net .cell text{fill:var(--text);stroke:none;font-size:12px;pointer-events:none}.net .cell.combo text,.net .cell.bad text{fill:var(--ink);font-weight:600}
+.net .cell.new rect,.net .cell:hover rect{stroke:var(--text);stroke-width:1.5}.net g.cell.off{opacity:.22}
+.net.in{animation:in .18s ease-out}@keyframes in{from{opacity:0}}
+@media(prefers-reduced-motion:reduce){.net,.net *{transition:none!important;animation:none!important}}
+.look{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:center;margin-bottom:10px}.seg{display:flex;border:1px solid var(--line2);border-radius:6px;overflow:hidden}
+.seg button{padding:5px 14px;color:var(--dim);border-right:1px solid var(--line2)}.seg button:last-child{border:0}.seg button:hover{background:var(--hover);color:var(--text)}.seg .on,.seg .on:hover{background:var(--text);color:var(--ink);font-weight:600}
+.sw{display:flex;flex-wrap:wrap;gap:4px 20px}.sw button{display:flex;align-items:center;gap:8px;color:var(--mid);padding:4px 2px}.sw button:hover{color:var(--text)}.sw button:disabled{opacity:.4;cursor:default}
+.sw i{width:26px;height:14px;border-radius:7px;background:var(--line2);position:relative;flex:none}.sw i:before{content:"";position:absolute;left:2px;top:2px;width:10px;height:10px;border-radius:50%;background:var(--dim)}.sw [aria-checked=true] i{background:var(--dim)}.sw [aria-checked=true] i:before{left:14px;background:var(--bg)}
 .key{display:flex;flex-wrap:wrap;gap:4px 20px;color:var(--dim);font-size:12.5px;align-items:center}
-.key i{display:inline-block;width:22px;height:0;border-top:2px solid #54565F;margin-right:6px;vertical-align:middle}.key i.c{border-color:#3A3C44}.key i.r{border-color:var(--red)}.key b{background:var(--text);color:var(--ink);border-radius:3px;padding:0 5px;margin-right:6px;font-weight:600}.key u.r{border:2px solid var(--red)}
-.key u{display:inline-block;width:11px;height:11px;border-radius:50%;background:#3A3B40;border:1.5px solid var(--faint);margin-right:6px;vertical-align:-1px}.key u.t{background:none;border-style:dashed}
+.key i{display:inline-block;width:22px;height:0;border-top:2px solid var(--blue);margin-right:6px;vertical-align:middle}.key i.c{border-color:var(--blue0)}.key i.g{border-color:var(--gold)}.key i.r{border-color:var(--red)}.key b{background:var(--text);color:var(--ink);border-radius:3px;padding:0 5px;margin-right:6px;font-weight:600}.key u.r{border:2px solid var(--red)}
+.key u{display:inline-block;width:11px;height:11px;border-radius:50%;background:#3A3B40;border:1.5px solid var(--faint);margin-right:6px;vertical-align:-1px}.key u.t{background:none;border-style:dashed}.key u.q{border-radius:3px;width:15px}
 .fact{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;padding:9px 0;border-bottom:1px solid var(--line);align-items:end}
 .fact span{color:var(--dim)}.fact b{display:block;color:var(--text);font-size:19px;font-weight:600}.fact small{color:var(--dim);font-size:12.5px;grid-column:1/-1}
 .bars{display:flex;gap:2px;align-items:flex-end;height:34px}
@@ -205,8 +224,9 @@ function go(k) { focus = k; view = "map"; pick = group = null; $("#mid").scrollT
 function drawMid() {
   const main = document.querySelector("main");
   main.classList.toggle("time", view === "time"); main.classList.toggle("full", view === "full");
-  if (view === "full") main.classList.toggle("noside", !picked() && !mN);  // before the picture is made: it fills what is left
-  const mid = $("#mid"), top = mid.scrollTop, had = document.activeElement && document.activeElement.id === "q";
+  if (view === "full" || view === "map") main.classList.toggle("noside", !picked() && !group && !(view === "full" && mN));  // before the picture is made: it fills what is left
+  const mid = $("#mid"), top = mid.scrollTop, was = document.activeElement, had = was && was.id === "q";
+  const again = was && mid.contains(was) && (was.dataset.look ? `[data-look=${JSON.stringify(was.dataset.look)}]` : was.dataset.id ? `.net [data-id=${JSON.stringify(was.dataset.id)}]` : was.dataset.p ? `.net [role=button][data-p=${JSON.stringify(was.dataset.p)}]` : "");
   const tabs = el("div"); tabs.id = "tabs";
   for (const [v, t] of [["full", "Full map"], ["mods", "Mod to mod"], ["map", "One module"], ["links", `All links (${S.links.length})`], ["new", `New since ${S.base} (${S.added.length})`], ["guard", "Protection"], ["time", "Over time"]])
     tabs.append(btn(v === view ? "on" : "", () => { view = v; pick = group = null; mid.scrollTop = 0; draw(); }, t));
@@ -215,6 +235,8 @@ function drawMid() {
   ({full: drawFull, mods: drawMods, map: drawMap, links: drawLinks, new: drawNew, guard: drawGuard, time: drawTime})[view](body);
   mid.scrollTop = top;
   if (had && $("#q")) $("#q").focus();
+  if (again && $(again)) $(again).focus({preventScroll: true});
+  turned = false;
 }
 
 // ---- the first view: two mods and what they give the player together
@@ -245,8 +267,8 @@ function bundle(side) {
     if (!by.has(l[side])) by.set(l[side], []);
     by.get(l[side]).push(l);
   }
-  const bad = xs => xs.filter(l => BAD.has(l.state)).length;
-  return [...by].map(([k, xs]) => ({k, xs, bad: bad(xs)})).sort((a, b) => (b.bad > 0) - (a.bad > 0) || title(a.k).localeCompare(title(b.k)));
+  const bad = xs => xs.filter(l => BAD.has(l.state)).length, combo = k => S.pairs.some(p => p.combo && (p.a === focus && p.b === k || p.b === focus && p.a === k));
+  return [...by].map(([k, xs]) => ({k, xs, bad: bad(xs), combo: combo(k)})).sort((a, b) => (b.bad > 0) - (a.bad > 0) || title(a.k).localeCompare(title(b.k)));
 }
 function kindsOf(xs) {
   const by = {};
@@ -254,12 +276,12 @@ function kindsOf(xs) {
   return Object.entries(by).map(([k, n]) => n.size === 1 ? `${S.kinds[k]} ${[...n][0]}` : `${n.size} × ${S.kinds[k]}`).join(", ");
 }
 function column(side, head, empty) {
-  const col = el("div", "col " + side, el("h3", "", head)), rows = bundle(side);
+  const col = el("div", "col " + side, el("h3", "", head)), rows = bundle(side).filter(r => r.bad || !(N[r.k] && (N[r.k].role === "tool" && !look.tools || N[r.k].role === "core" && !look.core)) && (!look.only || r.combo));
   for (const r of rows) {
     const id = side + "|" + r.k;
     const b = btn("row" + (group === id ? " on" : ""), () => { group = id; pick = null; draw(); },
       el("span", "n", r.bad ? el("span", "red", plural(r.bad, "problem")) : String(r.xs.length)), el("b", "", title(r.k)), el("small", "", kindsOf(r.xs)));
-    b.dataset.bad = r.bad ? 1 : ""; b.title = kindsOf(r.xs); b.ondblclick = () => N[r.k] && go(r.k);
+    b.dataset.bad = r.bad ? 1 : ""; b.dataset.combo = r.combo ? 1 : ""; b.title = kindsOf(r.xs); b.ondblclick = () => N[r.k] && go(r.k);
     col.append(b);
   }
   if (!rows.length) col.append(el("div", "none", empty));
@@ -268,10 +290,13 @@ function column(side, head, empty) {
 function drawMap(body) {
   const n = N[focus], m = S.modules[focus];
   body.append(el("h2", "", n.title), el("p", "dim", m ? (m.about || m.folder) : "A feature compiled into Engine Fix"));
+  body.append(lookBar(true));
+  if (look.v !== "web") drawOne(body); else {
   const map = el("div"); map.id = "map";
   const hub = el("div", "", n.title, el("small", "", {core: "core loader", mod: "mod", tool: "tool", feature: "feature"}[n.role])); hub.id = "hub";
   map.append(column("from", "Needs it", "No other module"), hub, column("to", "It needs", "Nothing from another module"));
   body.append(map);
+  }
   const ends = S.links.filter(l => l.from === focus && !l.to && l.kind !== "manifest" || l.from === focus && l.kind === "manifest" && l.state !== "declared")
     .sort((a, b) => BAD.has(b.state) - BAD.has(a.state) || a.state.localeCompare(b.state));
   if (off && off.m === focus) for (const [h, rows] of off.rows) if (h.startsWith("What happens")) {
@@ -291,6 +316,18 @@ function drawMap(body) {
     fetch(url("/explain", {m: want})).then(r => r.json()).then(rows => { off = {m: want, at, rows}; if (focus === want && view === "map") drawMid(); });
   }
 }
+// this module and its neighbours, in the view that was picked
+function drawOne(body) {
+  const xs = S.links.filter(l => l.from && l.to && l.from !== l.to && (l.from === focus || l.to === focus) && l.kind !== "manifest"), near = new Set([focus, ...xs.flatMap(l => [l.from, l.to])]);
+  for (const p of S.pairs) if (p.combo && (p.a === focus || p.b === focus)) near.add(p.a).add(p.b);
+  const mods = {}, ids = {}, roles = {mod: 0, tool: 0, core: 0};
+  for (const k of near) { const role = N[k] ? N[k].role : "mod"; mods[k] = {title: title(k), role, lines: 0, dlls: []}; ids[k] = k; roles[role] = (roles[role] || 0) + 1; }
+  const d = {id: "now", label: title(focus), modules: mods, ids, links: xs, one: true, part: N[focus].role === "feature", numbers: {modules: near.size, links: xs.length, tools: roles.tool, core: roles.core}}, slot = el("div", "one"), l = picked();
+  body.append(key2(d), slot);
+  const [dir, k] = group && !group.startsWith("pair|") ? [group.slice(0, group.indexOf("|")), group.slice(group.indexOf("|") + 1)] : [];
+  net(slot, d, [d], 1, {one: focus, sel: dir ? k : "", only: l && ids[l.from] && ids[l.to] ? [l.from, l.to].sort().join("|") : pairPicked(d), fresh: new Set(S.unsaved), height: innerHeight - slot.getBoundingClientRect().top - 40,
+    pick: k => { group = k && k !== focus ? "both|" + k : null; pick = null; draw(); }, pair: k => pickPair(d, k)});
+}
 function wires() {
   const map = $("#map"); if (!map) return;
   map.querySelector("svg")?.remove();
@@ -302,13 +339,13 @@ function wires() {
     const x1 = left ? r.right - o.left : r.left - o.left, x2 = left ? h.left - o.left : h.right - o.left, mx = (x1 + x2) / 2;
     const p = document.createElementNS(NS, "path");
     p.setAttribute("d", `M${x1} ${y}C${mx} ${y} ${mx} ${hy} ${x2} ${hy}`);
-    p.setAttribute("fill", "none"); p.setAttribute("stroke", b.classList.contains("on") ? "#F2B94B" : b.dataset.bad ? "#F88282" : "#45464D");
-    p.setAttribute("stroke-width", b.classList.contains("on") ? 2 : 1.2);
+    p.setAttribute("fill", "none"); p.style.stroke = `var(--${b.dataset.bad ? "red" : b.dataset.combo ? "gold" : b.classList.contains("on") ? "blue2" : "blue"})`;
+    p.setAttribute("stroke-width", b.classList.contains("on") ? 3 : 1.2);
     svg.append(p);
   }
   map.prepend(svg);
 }
-addEventListener("resize", () => S && (view === "time" || view === "full" ? drawMid() : wires()));
+addEventListener("resize", () => S && (view === "time" || view === "full" || view === "map" && look.v !== "web" ? drawMid() : wires()));
 
 // ---- tables
 function table(xs, empty) {
@@ -409,11 +446,15 @@ function drawFull(body) {
   const fresh = new Set(S.unsaved), key = key2(d), l = picked(), ends = loose();
   if (ends.length) key.append(el("span", "", el("u", "r"), "with a problem inside it or a missing end"));
   if (fresh.size) key.append(el("span", "", el("b", "", "new"), "not in your last commit"));
-  key.append(el("span", "", "Pick a module to see its links."));
-  const slot = el("div"); body.append(key, slot);
-  net(slot, d, [d], Math.max(...Object.values(d.modules).map(m => m.lines)), {sel: mN, pick: id => { mN = id; pick = null; draw(); }, height: innerHeight - slot.getBoundingClientRect().top - 12, wide: true,
-    fresh, loose: new Set(ends.map(x => idOf(d, x.k))), only: l && l.from && l.to ? [idOf(d, inPicture(l.from)), idOf(d, inPicture(l.to))].sort().join("|") : ""});
+  if (!mN && !l && !group) key.append(el("span", "", "Point at a module to see its links, click to list them."));
+  const slot = el("div"); body.append(lookBar(), key, slot);
+  net(slot, d, [d], Math.max(...Object.values(d.modules).map(m => m.lines)), {sel: mN, pick: id => { mN = id; pick = group = null; draw(); }, pair: k => pickPair(d, k), height: innerHeight - slot.getBoundingClientRect().top - 12, wide: true,
+    fresh, loose: new Set(ends.map(x => idOf(d, x.k))), only: l && l.from && l.to ? [idOf(d, inPicture(l.from)), idOf(d, inPicture(l.to))].sort().join("|") : pairPicked(d)});
 }
+// a click on what links two mods: the panel of "Mod to mod" for them
+const pairKey = (d, p) => [idOf(d, p.a), idOf(d, p.b)].sort().join("|");
+function pickPair(d, k) { const p = S.pairs.find(p => pairKey(d, p) === k), id = p && "pair|" + p.a + "|" + p.b; if (!p) return; group = group === id ? null : id; pick = null; mN = ""; draw(); }
+const pairPicked = d => { const p = group && S.pairs.find(p => group === "pair|" + p.a + "|" + p.b); return p ? pairKey(d, p) : ""; };
 function fullSide(side, close) {
   const d = TL && TL.list && snap("now"); if (!d) return;
   const k = Object.keys(d.ids).find(k => d.ids[k] === mN), open = l => { at = l; pick = key(l); draw(); };
@@ -450,71 +491,427 @@ function drawTime(body) {
   const cmp = el("select"); cmp.setAttribute("aria-label", "Compare with"); cmp.append(new Option("Show one version", ""));
   for (const d of TL.list) if (d.id !== tA) cmp.append(new Option("Compare with " + d.label, d.id));
   cmp.value = tB; cmp.onchange = () => { tB = cmp.value; tD = null; draw(); };
-  body.append(el("div", "bar", cmp, key2(a, b)));
-  const slot = el("div", b ? "two" : ""), max = Math.max(...TL.list.flatMap(d => Object.values(d.modules).map(m => m.lines)));
-  body.append(slot);
+  body.append(lookBar(), el("div", "bar mid", cmp, key2(a, b)));
+  const slot = el("div", b ? body.clientWidth > 1300 ? "two" : "two one" : ""), max = Math.max(...TL.list.flatMap(d => Object.values(d.modules).map(m => m.lines)));
+  slot.style.marginTop = "10px"; body.append(slot);
   const shown = b ? inOrder(a, b) : [a], boxes = shown.map(d => { const x = el("div", "", b ? el("h3", "", d.label) : null); slot.append(x); return x; });
-  shown.forEach((d, i) => net(boxes[i], d, shown, max, {sel: tN, pick: id => { tN = id; draw(); }, height: Math.min(760, innerHeight - (b ? 345 : 315))}));
+  shown.forEach((d, i) => net(boxes[i], d, shown, max, {sel: tN, pick: id => { tN = id; draw(); }, height: Math.min(760, innerHeight - slot.getBoundingClientRect().top - (b ? 44 : 16))}));
 }
 const inOrder = (a, b) => TL.list.indexOf(a) < TL.list.indexOf(b) ? [a, b] : [b, a];
+// ---- how a map is drawn: one of four views, and what is shown in it. It changes the picture only; the links, the panel and the checks stay the same
+const VIEWS = {layers: ["Layers", "Mods on top, the shared tools they stand on, Core at the bottom"], combos: ["Combos only", "Only the mods that work together, and what the player gets"],
+  grid: ["Grid", "A table without lines: a coloured cell is a link"], web: ["Web", "Every line at once"]};
+const SHOWS = {tools: ["Tools", "Show the shared tools"], core: ["Core", "Show the Core loader"], only: ["Only combos and bad links", "Hide every expected link"], names: ["Names on links", "Write on the lines what they are. Expected links get theirs when you point at a module"]};
+const look = {v: "layers", tools: true, core: true, only: false, names: false};
+let turned = false;  // the view was just changed by hand: it fades in. A live update does not
+{ // a cookie, because the port, and so everything else a browser keeps for a page, is a new one at every start
+  const m = /(?:^|; )arch_look=([a-z]+)-([01]{4})(?:;|$)/.exec(document.cookie);
+  if (m && VIEWS[m[1]]) { look.v = m[1]; Object.keys(SHOWS).forEach((k, i) => look[k] = m[2][i] === "1"); }
+}
+function setLook(k, v) {
+  look[k] = v; turned = k === "v";
+  document.cookie = `arch_look=${look.v}-${Object.keys(SHOWS).map(k => +look[k]).join("")}; max-age=34000000; path=/; SameSite=Strict`;
+  drawMid();
+}
+function lookBar(lists) {
+  const bar = el("div", "look"), seg = el("div", "seg"), sw = el("div", "sw");
+  for (const [box, name] of [[seg, "View"], [sw, "Show in the picture"]]) { box.setAttribute("role", "group"); box.setAttribute("aria-label", name); }
+  for (const [v, [t, tip]] of Object.entries(VIEWS)) {
+    const b = btn(look.v === v ? "on" : "", () => setLook("v", v), v === "web" && lists ? "Lists" : t);
+    b.dataset.look = v; b.title = v === "web" && lists ? "Who needs it on the left, what it needs on the right" : tip; b.setAttribute("aria-pressed", look.v === v); seg.append(b);
+  }
+  const idle = {combos: ["tools", "core", "names"], grid: ["names"], web: lists ? ["names"] : []}[look.v] || [];
+  for (const [k, [t, tip]] of Object.entries(SHOWS)) {
+    const b = btn("", () => setLook(k, !look[k]), el("i"), t);
+    b.dataset.look = k; b.title = tip; b.setAttribute("role", "switch"); b.setAttribute("aria-checked", look[k]);
+    if (idle.includes(k)) { b.disabled = true; b.title = "Changes nothing in this view"; }
+    sw.append(b);
+  }
+  bar.append(seg, sw);
+  return bar;
+}
 function key2(...ds) {
-  const some = f => ds.some(d => d && f(d)), k = el("div", "key");
-  k.append(el("span", "", el("u"), "mod, bigger = more code"));
-  if (some(d => d.numbers.tools)) k.append(el("span", "", el("u", "t"), "tool"));
-  k.append(el("span", "", el("i"), "linked, thicker = more links"));
-  if (some(d => d.numbers.core)) k.append(el("span", "", el("i", "c"), "to the Core loader"));
-  if (some(d => d.numbers.undeclared)) k.append(el("span", "", el("i", "r"), "with undeclared links"));
+  const some = f => ds.some(d => d && f(d)), k = el("div", "key"), web = look.v === "web", box = web ? "" : " q", add = (...xs) => k.append(el("span", "", ...xs));
+  if (look.v !== "grid") {
+    add(el("u", box), web ? "mod, bigger = more code" : ds[0].part ? "part of Engine Fix" : "mod");
+    if (look.v !== "combos" && some(d => d.numbers.tools)) add(el("u", "t" + box), "tool");
+  }
+  add(el("i"), {layers: ds[0].one ? "expected link" : "expected link, thicker = more mods", combos: "expected link", grid: "expected link, brighter = more links", web: "expected link, thicker = more links"}[look.v]);
+  if (some(d => combosOf(d).size)) add(el("i", "g"), "combo of two mods");
+  if (look.v !== "combos" && some(d => d.numbers.core)) add(el("i", "c"), "to the Core loader");
+  add(el("i", "r"), "bad link");
   return k;
 }
-// o: sel = the module picked, pick(id), height; Full map also: wide, fresh (keys of new links), loose (modules with a problem no line shows), only (a pair)
+// the declared combos of today's code; the data of the old versions does not name them
+const combosOf = d => new Set(d.id === "now" ? S.pairs.filter(p => p.combo && idOf(d, p.a) && idOf(d, p.b)).map(p => [idOf(d, p.a), idOf(d, p.b)].sort().join("|")) : []);
+
+const mk = (t, a, c) => { const e = document.createElementNS("http://www.w3.org/2000/svg", t); for (const k in a) e.setAttribute(k, a[k]); if (c) e.setAttribute("class", c); return e; };
+const words = (x, y, s, c, anchor) => { const e = mk("text", {x, y, "text-anchor": anchor || "middle"}, c); e.textContent = s; return e; };
+const pen = document.createElement("canvas").getContext("2d");
+const wide = (s, px, bold) => { pen.font = `${bold ? 600 : 400} ${px}px "Segoe UI",system-ui,sans-serif`; return pen.measureText(s).width; };
+const cut = (s, w, px, bold) => { if (wide(s, px, bold) <= w) return s; while (s.length > 1 && wide(s + "\u2026", px, bold) > w) s = s.slice(0, -1); return s.trimEnd() + "\u2026"; };
+function wrap(s, w, px, most, bold) {
+  const out = [""];
+  for (const x of s.split(" ")) { const t = out.at(-1) ? out.at(-1) + " " + x : x; if (wide(t, px, bold) <= w || !out.at(-1)) out[out.length - 1] = t; else out.push(x); }
+  return (out.length > most ? [...out.slice(0, most - 1), out.slice(most - 1).join(" ")] : out).map(t => cut(t, w, px, bold));
+}
+const sum = xs => xs.reduce((a, b) => a + b, 0), KIND = ["core ", "", "combo ", "bad "], otherEnd = (k, id) => k.split("|").find(i => i !== id);
+
+// o: sel = the module picked, pick(id), height; also: pair(key) = a click on a link of two mods, fresh (keys of new links), loose (modules with a problem
+// no line shows), only (the pair picked), one = the module this picture is about
 function net(box, d, shown, max, o) {
-  const NS = "http://www.w3.org/2000/svg", mk = (t, a, c) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); if (c) e.setAttribute("class", c); return e; };
-  const W = Math.max(380, box.clientWidth), H = Math.max(420, Math.floor(o.height)), cx = W / 2, cy = H / 2;
-  const R = n => 5 + Math.sqrt(n / max) * Math.min(42, W / 14), all = new Map();
+  const W = Math.max(380, box.clientWidth), H = Math.max(o.one ? 260 : 420, Math.floor(o.height));
+  const p = {d, o, max, all: new Map(), pairs: new Map(), every: new Map(), have: new Map(), nodes: [], parts: [], lines: [], solid: [], combos: combosOf(d), told: shown.some(s => combosOf(s).size > 0) || d.id === "now"};
   // both pictures of a comparison use one layout, so a module is at the same place in each
-  for (const s of shown) for (const [k, m] of Object.entries(s.modules)) { const id = idOf(s, k), was = all.get(id); all.set(id, {role: m.role, r: Math.max(R(m.lines), was ? was.r : 0), t: m.title}); }
-  const at = new Map(), pad = W < 620 ? 112 : o.wide && W > 1000 ? 250 : 170;
+  for (const s of shown) for (const [k, m] of Object.entries(s.modules)) { const id = idOf(s, k), was = p.all.get(id); p.all.set(id, {role: m.role === "feature" ? "mod" : m.role, lines: Math.max(m.lines, was ? was.lines : 0), t: m.title}); }
+  for (const [k, m] of Object.entries(d.modules)) p.have.set(idOf(d, k), m);
+  const by = new Map();
+  for (const l of d.links) { const k = [idOf(d, l.from), idOf(d, l.to)].sort().join("|"); if (!by.has(k)) by.set(k, []); by.get(k).push(l); }
+  for (const k of p.combos) if (!by.has(k) && (!o.one || k.split("|").includes(o.one))) by.set(k, []);
+  const role = i => p.all.get(i).role, worst = xs => xs.some(l => BAD.has(l.state));
+  const off = i => role(i) === "tool" && !look.tools || role(i) === "core" && !look.core;
+  const must = new Set([...(o.loose || []), ...[...by].filter(([, xs]) => worst(xs)).flatMap(([k]) => k.split("|")), o.one]);  // a switch never hides a problem
+  for (const [k, xs] of by) {
+    const [i, j] = k.split("|"), add = o.fresh ? xs.filter(l => o.fresh.has(key(l))) : [];
+    const x = {k, i, j, xs, rank: worst(xs) ? 3 : p.combos.has(k) ? 2 : role(i) === "core" || role(j) === "core" ? 0 : 1, mods: role(i) === "mod" && role(j) === "mod", fresh: add.length > 0, freshBad: worst(add)};
+    p.every.set(k, x);
+    if (x.rank === 3 || !off(i) && !off(j) && (!look.only || x.rank === 2)) p.pairs.set(k, x);
+  }
+  p.sorted = [...p.pairs.values()].sort((a, b) => a.rank - b.rank);
+  if (look.v !== "combos") for (const i of [...p.all.keys()]) if (off(i) && !must.has(i)) p.all.delete(i);
+  p.svg = mk("svg", {role: "group", "aria-label": `${d.label}, ${VIEWS[look.v][0]}: ${d.numbers.modules} modules, ${d.numbers.links} links`}, "net " + look.v + (turned ? " in" : ""));
+  p.size = (w, h, s) => { p.svg.setAttribute("viewBox", `0 0 ${w} ${h}`); p.svg.setAttribute("height", Math.round(h * s)); };
+  p.of = r => [...p.all].filter(([, m]) => m.role === r).map(([i]) => i).sort((a, b) => p.all.get(a).t.localeCompare(p.all.get(b).t));
+  p.uses = (i, r) => [...p.every.values()].filter(x => (x.i === i || x.j === i) && p.have.has(otherEnd(x.k, i)) && !group_(otherEnd(x.k, i)) && role2(p, otherEnd(x.k, i)) === r).length;
+  ({layers: layers, combos: together, grid: grid, web: web})[look.v](p, W, H);
+  p.labels = mk("g", {}, "labs"); p.svg.append(p.labels);
+  const base = o.only ? {pair: o.only} : o.sel ? {id: o.sel} : null, from = e => { const g = e.target.closest("[data-id],[data-p]"); return g && (g.dataset.id ? {id: g.dataset.id} : {pair: g.dataset.p}); };
+  p.svg.onpointerover = e => shine(p, from(e) || base);
+  p.svg.onpointerleave = () => shine(p, base);
+  p.svg.addEventListener("focusin", e => { if (e.target.matches(":focus-visible")) shine(p, from(e) || base); });
+  p.svg.addEventListener("focusout", () => shine(p, base));
+  shine(p, base);
+  box.append(p.svg);
+}
+const group_ = i => i[0] === "(";  // "(every module)" is a name for all of them, not one more mod
+const role2 = (p, i) => { const m = p.have.get(i); return m.role === "feature" ? "mod" : m.role; };
+// brightens a module or a pair with its links and lets the rest fade
+function shine(p, x) {
+  const ends = x ? x.pair ? x.pair.split("|") : [x.id] : [], here = ends.length > 0 && ends.every(i => p.have.has(i)), on = k => x.pair ? k === x.pair : k.split("|").includes(x.id), near = new Set(ends);
+  if (here) for (const k of p.pairs.keys()) if (on(k)) k.split("|").forEach(i => near.add(i));
+  for (const {e, ks} of p.parts) { const hot = here && ks.some(on); e.classList.toggle("hot", hot); e.classList.toggle("off", here && !hot); }
+  for (const {e, id} of p.nodes) e.classList.toggle("off", here && !near.has(id));
+  // the words on the lines: only where there is room, the brightest first
+  p.labels.replaceChildren();
+  const used = p.solid.slice();
+  for (const l of p.lines.slice().sort((a, b) => b.x.rank - a.x.rank)) {
+    const hot = here && on(l.x.k);
+    if (here && !hot || !(look.names ? hot || l.x.rank > 1 : hot && l.x.rank > 1)) continue;
+    for (const [most, lines] of [[210, 2], [128, 3]]) {
+    const rows = wrap(saysPair(p, l.x), most, 12, lines), w = Math.max(...rows.map(t => wide(t, 12))) + 16, h = rows.length * 15 + 7;
+    let done = false;
+    for (const t of [.5, .42, .58, .34, .66, .26, .74, .18, .82]) {
+      const [cx, cy] = point(l.c, t), b = [Math.min(Math.max(cx - w / 2, 2), p.w - w - 2), cy - h / 2, w, h];
+      if (b[1] < 1 || used.some(u => b[0] < u[0] + u[2] + 3 && u[0] < b[0] + w + 3 && b[1] < u[1] + u[3] + 2 && u[1] < b[1] + h + 2)) continue;
+      used.push(b);
+      const g = mk("g", {}, "lab " + KIND[l.x.rank]); g.append(mk("rect", {x: b[0], y: b[1], width: w, height: h, rx: 5}), ...rows.map((t, i) => words(b[0] + w / 2, b[1] + 15 + i * 15, t)));
+      p.labels.append(g); done = true; break;
+    }
+    if (done) break;
+    }
+  }
+}
+function saysPair(p, x) {
+  const bad = x.xs.find(l => BAD.has(l.state)), kinds = S.kinds, s = bad && `${SAY[bad.state]}: ${kinds[bad.kind]} ${bad.name}`;
+  if (s) return s;
+  const g = p.combos.has(x.k) && S.pairs.find(q => [idOf(p.d, q.a), idOf(p.d, q.b)].sort().join("|") === x.k);
+  if (g) return g.gives.join("; ") || "A combo without a text for the player";
+  const names = [...new Set(x.xs.map(l => l.name))];
+  return names[0] + (names.length > 1 ? ` and ${names.length - 1} more` : "");
+}
+const point = (c, t) => [0, 1].map(i => (1 - t) ** 3 * c[0][i] + 3 * (1 - t) ** 2 * t * c[1][i] + 3 * (1 - t) * t * t * c[2][i] + t ** 3 * c[3][i]);
+const curve = c => `M${c[0].map(r1)}C${c.slice(1).map(q => q.map(r1)).join(" ")}`, r1 = n => Math.round(n * 10) / 10;
+const glow = (p, x, c, thick) => { const e = mk("path", {d: curve(c), "stroke-width": r1(thick + 8)}, "halo " + (x.freshBad ? "bad" : "")); p.parts.push({e, ks: [x.k]}); p.svg.append(e); };
+// one line; quiet = only seen while one of its ends is bright
+function line(p, x, c, thick, quiet, tags) {
+  const way = curve(c), part = e => { p.parts.push({e, ks: [x.k]}); p.svg.append(e); };
+  if (x.fresh) { if (!p.under) glow(p, x, c, thick); tags.push([x, ...point(c, .5)]); }
+  part(mk("path", {d: way, "stroke-width": r1(thick + (x.fresh ? 1 : 0))}, KIND[x.rank] + (x.fresh ? "new " : "") + (quiet ? "quiet" : "")));
+  if (x.rank > 1) { const h = mk("path", {d: way, "stroke-width": 14}, "hit halo"), t = mk("title"); t.textContent = saysPair(p, x); h.append(t); asPair(p, h, x); p.svg.append(h); }
+  p.lines.push({x, c});
+}
+function asPair(p, e, x) { e.dataset.p = x.k; if (p.o.pair && x.mods) { e.classList.add("can"); e.onclick = () => p.o.pair(x.k); } }
+function newTags(p, tags) {
+  for (const [x, cx, cy] of tags) { const g = mk("g", {}, "tag" + (x.freshBad ? " bad" : "")); g.append(mk("rect", {x: cx - 17, y: cy - 9, width: 34, height: 18, rx: 4}), words(cx, cy + 4, "new")); p.parts.push({e: g, ks: [x.k]}); p.svg.append(g); }
+}
+// a module in any view: a button that can be reached with the keyboard
+function node(p, id, ...kids) {
+  const m = p.have.get(id), o = p.o, first = !p.nodes.some(n => n.id === id), picked = o.only ? o.only.split("|").includes(id) : id === o.sel;
+  const g = mk("g", {role: "button", tabindex: first ? 0 : -1, "aria-label": m.title, "data-id": id}, (m.role === "feature" ? "mod" : m.role) + (o.loose && o.loose.has(id) ? " loose" : "") + (picked ? " sel" : "") + (o.one === id ? " hub" : "")), tip = mk("title");
+  if (picked) g.setAttribute("aria-current", "true");
+  tip.textContent = m.title + (m.dlls.length ? `\n${m.lines.toLocaleString("en")} lines of source\n${m.dlls.join(", ")}` : "");
+  g.append(tip, ...kids);
+  g.onclick = () => o.pick(o.sel === id ? "" : id);
+  press(g); p.nodes.push({e: g, id}); p.svg.append(g);
+  return g;
+}
+const press = g => g.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); g.onclick(); } };
+function card(p, id, b, sub, px = 13) {
+  const s = p.have.get(id).title, room = b.w - 14, two = wide(s, px, true) > room && b.h >= (sub ? 50 : 34), rows = two ? wrap(s, room, px, 2, true) : [cut(s, room, px, true)], cx = b.x + b.w / 2, y = b.y + b.h / 2 - (rows.length - 1) * 8 - (sub ? 2 + (two ? 5 : 0) : -px * .36);
+  p.solid.push([b.x, b.y, b.w, b.h]);
+  const g = node(p, id, mk("rect", {x: b.x, y: b.y, width: b.w, height: b.h, rx: 7}), ...rows.map((t, i) => words(cx, y + i * 16, t, "t")), ...(sub ? [words(cx, y + (rows.length - 1) * 16 + 16, cut(sub, b.w - 6, 12), "s")] : []));
+  g.classList.add("card"); for (const e of g.querySelectorAll(".t")) e.style.fontSize = px + "px";
+  return g;
+}
+// cards in as few rows as fit, the rows about equally full and stretched to the same width
+function rowsOf(ids, w, natural, gap) {
+  const fill = most => { const rows = [[]]; let x = 0; for (const i of ids) { const n = Math.min(natural(i), w); if (x && x + gap + n > most) { rows.push([]); x = 0; } rows.at(-1).push(i); x += (x ? gap : 0) + n; } return rows; };
+  if (!ids.length) return [];
+  const n = fill(w).length; let lo = 0, hi = w;
+  while (hi - lo > 4) { const m = (lo + hi) / 2; if (fill(m).length > n || ids.some(i => natural(i) > m)) lo = m; else hi = m; }
+  return fill(hi).map(r => { const free = w - gap * (r.length - 1), k = Math.min(1.5, free / sum(r.map(i => Math.min(natural(i), w)))), ws = r.map(i => Math.min(natural(i), w) * k); let x = (free - sum(ws)) / 2; return r.map((i, j) => { const b = {id: i, x, w: ws[j]}; x += ws[j] + gap; return b; }); });
+}
+// the order in which arcs between neighbours cross least and stay short
+function calm(ids, pairs) {
+  const cost = o => { const at = new Map(o.map((i, n) => [i, n])), a = pairs.map(x => [at.get(x.i), at.get(x.j)].sort((p, q) => p - q)); let c = 0; a.forEach(([l, r], n) => { c += r - l; for (const [s, t] of a.slice(n + 1)) if (l < s && s < r && r < t || s < l && l < t && t < r) c += 6; }); return c; };
+  let best = ids, low = cost(ids);
+  for (let turn = 0; turn < Math.min(ids.length, 8); turn++) {
+    let o = [...ids.slice(turn), ...ids.slice(0, turn)], c = cost(o);
+    for (let again = true; again;) { again = false; for (let i = 0; i < o.length; i++) for (let j = 0; j < o.length; j++) if (i !== j) { const q = o.slice(); q.splice(j, 0, ...q.splice(i, 1)); const n = cost(q); if (n < c) { o = q; c = n; again = true; } } }
+    if (c < low) { low = c; best = o; }
+  }
+  return best;
+}
+// the biggest text that still fits the height
+function fitted(W, H, plan) { for (let s = Math.min(1.6, Math.max(1, Math.min(W / 1150, H / 540)));; s = Math.max(1, s - .08)) { const g = plan(W / s, H / s); if (g.need <= H / s || s === 1) return [g, s]; } }
+
+// ---- Layers
+function layers(p, W0, H0) {
+  const {all, o, d} = p, title = i => all.get(i).t, few = !!o.one, loud = [...p.pairs.values()].filter(x => x.mods && (few || x.rank > 1)), inner = new Set(loud.flatMap(x => [x.i, x.j]));
+  if (o.one && all.get(o.one).role === "mod") inner.add(o.one);
+  const front = calm(p.of("mod").filter(i => inner.has(i)), loud), rest = p.of("mod").filter(i => !inner.has(i)), count = new Map(p.of("tool").map(i => [i, p.uses(i, "mod")])), tools = [...count.keys()].sort((a, b) => count.get(b) - count.get(a)), core = p.of("core")[0];
+  const sub = i => { if (!p.have.has(i)) return ""; if (few && i !== o.one) return plural((p.every.get([i, o.one].sort().join("|")) || {xs: []}).xs.length, "link"); const t = p.uses(i, "tool"), m = p.uses(i, "mod"); return all.get(i).role === "tool" ? m ? plural(m, "mod") : "tools only" : [t && plural(t, "tool"), m && plural(m, d.part ? "part" : "mod")].filter(Boolean).join(", ") || "no mod or tool"; };
+  const gap = 9, pad = 12, ch0 = 40, bands = few ? 40 : 28;
+  const [g, s] = fitted(W0, H0, (W, H) => {
+    const side = W < 760 ? 0 : 112, head = side ? 0 : 24, room = W - side - 2 * pad - (core ? 24 : 0), natural = i => Math.max(wide(title(i), 13, true), wide(sub(i), 12)) + 22;
+    const slim = i => Math.max(56, ...title(i).split(" ").map(t => wide(t, 13, true)), wide(sub(i), 12)) + 18, whole = rowsOf(front, room, natural, gap), thin = whole.length > 1 && rowsOf(front, room, slim, gap), one = thin && thin.length === 1, ahead = one ? thin : whole;
+    const mods = [...ahead, ...rowsOf(rest, room, natural, gap)], tall = one ? 19 : 0, loose = ahead.length > 1 ? 22 : 0, ts = rowsOf(tools, room, natural, gap), n = mods.length + ts.length;
+    const arcs = loud.length ? look.names ? 104 : 62 : 0, gaps = (ts.length && mods.length ? 1 : 0) + (core ? 1 : 0), need = arcs + (mods.length ? 2 * pad + head - gap : 0) + (ts.length ? 2 * pad + head - gap : 0) + n * (ch0 + gap) + tall + loose * ahead.length + gaps * bands + (core ? 44 : 0) + 4;
+    return {W, H, side, head, room, mods, ts, arcs, gaps, need, n, tall, loose, ahead: ahead.length};
+  });
+  let free = Math.max(0, (few ? Math.min(g.H, g.need + 60) : g.H) - g.need);
+  const up = g.arcs ? Math.min(free * .5, 150) : 0, between = bands + Math.min(free * .3 / Math.max(1, g.gaps), 74); free -= up + (between - bands) * g.gaps;
+  const ch = ch0 + Math.min(18, free / Math.max(1, g.n)), arcs = g.arcs + up, W = g.W, x0 = g.side + pad, right = W - (core ? 24 : 0) - 1, at = new Map(), back = mk("g", {"aria-hidden": "true"}), soft = [];
+  p.w = W; p.svg.append(back);
+  let y = 2;
+  const band = (name, small, rows, air) => {
+    const top = y; y += pad + g.head + air;
+    rows.forEach((r, n) => { const front = name !== "Tools" && n < g.ahead, h = ch + (front ? g.tall : 0); for (const b of r) at.set(b.id, {...b, x: b.x + x0, y, h, row: (name === "Tools" ? "Tools" : "Mods") + n}); y += h + gap + (front ? g.loose : 0); });
+    y += pad - gap;
+    back.append(mk("rect", {x: 1, y: top, width: right - 1, height: y - top, rx: 10}, "band"), words(15, top + (g.side ? 26 : 19), name, "h", "start"));
+    if (g.side) small.slice(0, Math.floor((y - top - 32) / 17)).forEach((t, i) => back.append(words(15, top + 45 + i * 17, t, "s", "start"))); else back.append(words(15 + wide(name, 14, true) + 10, top + 19, small.join(", "), "s", "start"));
+    return [top, y];
+  };
+  const bad = loud.filter(x => x.rank === 3).length, plain = [...p.every.values()].filter(x => x.mods && x.rank === 1).length, nc = loud.filter(x => x.rank === 2).length;
+  const M = g.mods.length ? band(d.part ? "Parts" : "Mods", [String(p.of("mod").filter(i => p.have.has(i) && !group_(i)).length), nc && plural(nc, "combo"), bad && plural(bad, "bad pair"), plain && plural(plain, p.told && !d.part ? "other pair" : "linked pair")].filter(Boolean), g.mods, arcs) : null;
+  if (M && g.ts.length) y += between;
+  const T = g.ts.length ? band("Tools", [String(tools.filter(i => p.have.has(i)).length), few ? "" : "shared by mods"].filter(Boolean), g.ts, 0) : null;
+  if (core) { y += between; at.set(core, {id: core, x: 1, y, w: right - 1, h: 44, row: "core"}); y += 44; }
+  p.size(W, Math.ceil(y + 2), s);
+  // at rest the links to tools and Core are one bar per tool: what stands on it
+  if (!few && !look.only) {
+    const bar = (way, w, c) => { const e = mk("path", {d: way, "stroke-width": r1(w)}, "bar " + c); p.parts.push({e, ks: []}); back.append(e); };
+    if (M && T) for (const i of tools) if (count.get(i) && p.have.has(i)) { const b = at.get(i); bar(`M${r1(b.x + b.w / 2)} ${M[1]}V${b.y}`, 2 + count.get(i) * .4, ""); }
+    if (core && p.have.has(core)) {
+      const c = at.get(core), low = T || M, foot = (T ? g.ts : g.mods).at(-1) || [];
+      if (low) for (const b of foot) if (p.every.has([b.id, core].sort().join("|"))) bar(`M${r1(at.get(b.id).x + b.w / 2)} ${low[1]}V${c.y}`, 3, "core");
+      if (T && M) bar(`M${right} ${r1((M[0] + M[1]) / 2)}H${W - 6}V${r1(c.y + 22)}H${right}`, 5, "core");
+    }
+  }
+  // where each arc leaves its card, so that two arcs of one card do not lie on each other
+  const mid = b => b.x + b.w / 2, port = new Map();
+  for (const i of front) {
+    const xs = p.sorted.filter(x => x.mods && (x.i === i || x.j === i) && at.get(otherEnd(x.k, i)).row === at.get(i).row), me = mid(at.get(i)), dx = x => mid(at.get(otherEnd(x.k, i))) - me;
+    xs.sort((a, b) => (dx(a) < 0 ? 0 : 1) - (dx(b) < 0 ? 0 : 1) || dx(b) - dx(a)).forEach((x, n) => port.set(x.k + i, at.get(i).x + at.get(i).w * (n + 1) / (xs.length + 1)));
+  }
+  const far = Math.max(1, ...loud.map(x => Math.abs(mid(at.get(x.i)) - mid(at.get(x.j))))), tags = [];
+  const way = x => {
+    let a = at.get(x.i), b = at.get(x.j);
+    if (a.row === b.row) {
+      const [l, r] = mid(a) < mid(b) ? [a, b] : [b, a], tool = a.row.startsWith("Tools"), xa = port.get(x.k + l.id) || mid(l), xb = port.get(x.k + r.id) || mid(r);
+      const h = a.row === "Mods0" ? Math.min(arcs - 14, 24 + (arcs - 38) * Math.min(1, (xb - xa) / far)) : tool ? 16 : 13, yy = tool ? a.y + a.h : a.y, c = yy + (tool ? 1 : -1) * h * 4 / 3, in_ = (xb - xa) * .12;
+      return [[xa, yy], [xa + in_, c], [xb - in_, c], [xb, yy]];
+    }
+    if (a.y > b.y) [a, b] = [b, a];
+    const xa = a.row === "core" ? mid(b) : mid(a), xb = b.row === "core" ? xa : mid(b), ya = a.y + a.h, k = (b.y - ya) * .5;
+    return [[xa, ya], [xa, ya + k], [xb, b.y - k], [xb, b.y]];
+  };
+  const draw = xs => { for (const x of xs) line(p, x, way(x), x.rank > 1 ? 2.2 + Math.log2(Math.max(1, x.xs.length)) * .35 : 1.6, x.rank < 2 && !x.fresh && !few, tags); };
+  draw(p.sorted.filter(x => x.rank < 3));
+  for (const x of p.sorted) if (x.rank === 3 && x.fresh) glow(p, x, way(x), 2.6);
+  for (const [i, b] of at) if (p.have.has(i)) card(p, i, b, i === core && !few ? plain2(p) : sub(i));
+  p.under = true; draw(p.sorted.filter(x => x.rank === 3));  // over the cards
+  newTags(p, tags);
+}
+const plain2 = p => `linked with ${plural(p.uses("core", "mod"), "mod")}${p.uses("core", "tool") ? " and " + plural(p.uses("core", "tool"), "tool") : ""}`;
+
+// ---- Combos only: the mods left and right, what the player gets in the middle
+function together(p, W0, H0) {
+  const T = i => p.have.get(i).title, xs = [...p.every.values()].filter(x => x.mods), loud = xs.filter(x => x.rank > 1), rest = look.only ? [] : xs.filter(x => x.rank === 1);
+  const side = new Map(), next = (i, n) => { if (side.has(i)) return; side.set(i, n); for (const x of loud) if (x.i === i || x.j === i) next(otherEnd(x.k, i), 1 - n); };
+  const degree = i => loud.filter(x => x.i === i || x.j === i).length;
+  for (const i of [...new Set(loud.flatMap(x => [x.i, x.j]))].sort((a, b) => (b === p.o.one) - (a === p.o.one) || degree(b) - degree(a) || T(a).localeCompare(T(b)))) next(i, 0);
+  let order = loud.slice();
+  const spot = (o, i) => { const n = o.flatMap((x, n) => x.i === i || x.j === i ? [n] : []); return sum(n) / n.length; }, place = i => spot(order, i);
+  // the order of the rows in which the lines on both sides cross least
+  const cost = o => { const at = new Map([...side.keys()].map(i => [i, spot(o, i)])), two = o.map(x => [x.i, x.j].sort((a, b) => side.get(a) - side.get(b)).map(i => at.get(i))); let c = 0; two.forEach((a, n) => { c += .1 * (Math.abs(a[0] - n) + Math.abs(a[1] - n)); for (const b of two.slice(n + 1)) c += (a[0] > b[0]) + (a[1] > b[1]); }); return c; };
+  const sorted = [...side.keys()].filter(i => !side.get(i)), first = x => side.get(x.i) ? x.j : x.i;
+  let least = Infinity;
+  for (let turn = 0; turn < Math.max(1, Math.min(12, sorted.length * 2)); turn++) {
+    const lead = [...sorted.slice(turn % sorted.length), ...sorted.slice(0, turn % sorted.length)]; if (turn >= sorted.length) lead.reverse();
+    let o = loud.slice().sort((a, b) => lead.indexOf(first(a)) - lead.indexOf(first(b))), low = cost(o);
+    for (let again = o.length < 40; again;) {
+      again = false;
+      for (let i = 0; i < o.length; i++) for (let j = 0; j < o.length; j++) if (i !== j) for (const swap of [0, 1]) { const q = o.slice(); if (swap) [q[i], q[j]] = [q[j], q[i]]; else q.splice(j, 0, ...q.splice(i, 1)); const c = cost(q); if (c < low - 1e-6) { o = q; low = c; again = true; } }
+    }
+    if (low < least) { least = low; order = o; }
+  }
+  // pairs without a combo: the module with the most of them first, its partners beside it
+  const stars = [], left = new Set(rest);
+  while (left.size) {
+    const n = new Map(); for (const x of left) for (const i of [x.i, x.j]) n.set(i, (n.get(i) || 0) + 1);
+    const hub = [...n].sort((a, b) => b[1] - a[1] || T(a[0]).localeCompare(T(b[0])))[0][0], mine = [...left].filter(x => x.i === hub || x.j === hub).sort((a, b) => T(otherEnd(a.k, hub)).localeCompare(T(otherEnd(b.k, hub))));
+    mine.forEach(x => left.delete(x)); stars.push([hub, mine]);
+  }
+  const linked = new Set(xs.flatMap(x => [x.i, x.j])), alone = p.o.one || look.only ? [] : [...p.have.keys()].filter(i => role2(p, i) === "mod" && !linked.has(i)).sort((a, b) => T(a).localeCompare(T(b)));
+  const hidden = [...p.every.values()].filter(x => x.rank === 3 && !x.mods).length + (p.o.loose ? [...p.o.loose].filter(i => p.have.has(i) && role2(p, i) !== "mod").length : 0);
+  const small = i => wide(T(i), 12.5, true) + 22, rh0 = 46, sh = 27;
+  const [g, s] = fitted(W0, H0, (W, H) => {
+    const mw = Math.min(230, W * .24), hubW = Math.min(W * .3, Math.max(0, ...stars.map(([h]) => small(h)))), flow = (ids, w) => { const rows = [[]]; let x = 0; for (const i of ids) { const n = Math.min(small(i), w); if (x && x + n > w) { rows.push([]); x = 0; } rows.at(-1).push({id: i, x, w: n}); x += n + 8; } return rows; };
+    const st = stars.map(([h, m]) => [h, m, flow(m.map(x => otherEnd(x.k, h)), W - hubW - 44)]), al = alone.length ? flow(alone, W) : [];
+    const low = (st.length ? 34 : 0) + sum(st.map(x => x[2].length * (sh + 6) + 3)) + (al.length ? 34 + al.length * (sh + 6) : 0) + (hidden ? 26 : 0);
+    return {W, H, mw, hubW, st, al, low, need: Math.max(1, order.length) * rh0 + low + 4};
+  });
+  const W = g.W, rh = Math.min(74, order.length ? (g.H - g.low - 4) / order.length : rh0) > rh0 && !p.o.one ? Math.min(74, (g.H - g.low - 4) / order.length) : rh0, mh = Math.min(48, rh - 8), full = Math.min(W, 1180), x0 = (W - full) / 2, tw = Math.min(470, full - 2 * g.mw - 2 * Math.max(40, full * .09)), tx = W / 2 - tw / 2;
+  p.w = W;
+  const at = new Map();
+  for (const n of [0, 1]) {
+    const ids = [...side.keys()].filter(i => side.get(i) === n).sort((a, b) => place(a) - place(b)), ys = ids.map(i => (place(i) + .5) * rh);
+    for (let i = 1; i < ys.length; i++) ys[i] = Math.max(ys[i], ys[i - 1] + mh + 8);
+    const over = ys.length ? ys.at(-1) + mh / 2 - order.length * rh : 0;
+    if (over > 0) { ys[ys.length - 1] -= over; for (let i = ys.length - 2; i >= 0; i--) ys[i] = Math.min(ys[i], ys[i + 1] - mh - 8); }
+    ids.forEach((i, k) => at.set(i, {x: n ? x0 + full - g.mw : x0, y: ys[k] - mh / 2, w: g.mw, h: mh}));
+  }
+  const tags = [], text = [];
+  order.forEach((x, n) => {
+    const y = (n + .5) * rh, ends = [x.i, x.j].sort((a, b) => side.get(a) - side.get(b));
+    for (const i of ends) {
+      const b = at.get(i), l = !side.get(i), mine = order.filter(q => q.i === i || q.j === i), yy = b.y + b.h * (mine.indexOf(x) + 1) / (mine.length + 1), a = [l ? b.x + b.w : b.x, yy], c = [l ? tx : tx + tw, y], mx = (a[0] + c[0]) / 2;
+      const e = mk("path", {d: curve([a, [mx, a[1]], [mx, y], c]), "stroke-width": 2.4}, KIND[x.rank] + (x.fresh ? "new" : "")); p.parts.push({e, ks: [x.k]}); p.svg.append(e);
+    }
+    const th = Math.min(rh - 8, 44), rows = wrap(saysPair(p, x), tw - 28, 13, 2), t = mk("g", {}, "say " + KIND[x.rank]); asPair(p, t, x);
+    if (p.o.pair) { t.setAttribute("role", "button"); t.setAttribute("tabindex", 0); t.setAttribute("aria-label", `${T(ends[0])} and ${T(ends[1])}: ${saysPair(p, x)}`); press(t); }
+    const tip = mk("title"); tip.textContent = `${T(ends[0])} + ${T(ends[1])}\n${saysPair(p, x)}`;
+    t.append(tip, mk("rect", {x: tx, y: y - th / 2, width: tw, height: th, rx: th / 2}), ...rows.map((r, k) => words(W / 2, y + 4.5 + (k - (rows.length - 1) / 2) * 16, r)));
+    p.parts.push({e: t, ks: [x.k]}); p.svg.append(t);
+    if (x.fresh) tags.push([x, tx + tw - 26, y - th / 2]);
+  });
+  for (const [i, b] of at) card(p, i, b, "", 14.5);
+  let y = Math.max(1, order.length) * rh;
+  if (!order.length) p.svg.append(words(W / 2, 28, p.d.id === "now" ? p.o.one ? "No combo with another mod" : "No combos" : "Which links were combos is not known for this version", "s"));
+  const headline = t => { p.svg.append(words(1, y + 22, t, "s", "start"), mk("path", {d: `M${wide(t, 12) + 14} ${y + 18}H${W}`, "stroke-width": 1}, "rule")); y += 34; };
+  if (g.st.length) {
+    headline(`${p.d.id === "now" ? "Linked, but not a combo" : "Linked mods"} (${plural(rest.length, "pair")})`);
+    for (const [hub, mine, rows] of g.st) {
+      const x1 = g.hubW + 44;
+      rows.forEach((r, n) => r.forEach((b, k) => {
+        const x = mine[sum(rows.slice(0, n).map(q => q.length)) + k], yy = y + n * (sh + 6) + sh / 2, e = mk("path", {d: k ? `M${r1(x1 + b.x - 8)} ${yy}h8` : `M${r1(small(hub))} ${y + sh / 2}H${x1 - 22}V${yy}H${x1}`, "stroke-width": 1.6}, x.fresh ? "new" : "");
+        p.parts.push({e, ks: k ? [x.k] : r.map((_, q) => mine[sum(rows.slice(0, n).map(z => z.length)) + q].k)}); p.svg.append(e);
+        card(p, b.id, {x: x1 + b.x, y: y + n * (sh + 6), w: b.w, h: sh}, "", 12.5);
+        if (x.fresh) tags.push([x, x1 + b.x + b.w - 14, y + n * (sh + 6)]);
+      }));
+      card(p, hub, {x: 1, y, w: Math.min(small(hub), g.hubW), h: sh}, "", 12.5);
+      y += rows.length * (sh + 6) + 3;
+    }
+  }
+  if (g.al.length) { headline(`Linked to no other mod (${alone.length})`); g.al.forEach(r => { for (const b of r) card(p, b.id, {x: b.x + 1, y, w: b.w, h: sh}, "", 12.5); y += sh + 6; }); }
+  if (hidden) { const t = words(1, y + 18, `${plural(hidden, "problem")} with a tool or Core: see Layers or Grid`, "alarm", "start"); p.svg.append(t); y += 26; }
+  p.size(W, Math.ceil(y + 4), s);
+  newTags(p, tags);
+}
+
+// ---- Grid: a coloured cell where there is a link
+function grid(p, W0, H0) {
+  const {all, o} = p, get = (a, b) => p.pairs.get([a, b].sort().join("|")), T = i => all.get(i).t;
+  let rows, cols, cell;
+  if (o.one) {
+    rows = [...p.pairs.values()].sort((a, b) => b.rank - a.rank || T(otherEnd(a.k, o.one)).localeCompare(T(otherEnd(b.k, o.one)))).map(x => otherEnd(x.k, o.one));
+    cols = [...new Set([...p.pairs.values()].flatMap(x => x.xs.map(l => l.kind)))].map(k => ({t: S.kinds[k], k}));
+    cell = (r, c) => { const x = get(r, o.one), xs = x.xs.filter(l => l.kind === c.k); return xs.length && {n: xs.length, ks: [x.k], rank: xs.some(l => BAD.has(l.state)) ? 3 : x.rank === 3 ? 1 : x.rank, xs: [x], tip: `${plural(xs.length, "link")}: ${[...new Set(xs.map(l => l.name))].slice(0, 8).join(", ")}`}; };
+  } else {
+    const use = new Map([...all.keys()].map(i => [i, p.uses(i, all.get(i).role === "tool" ? "mod" : "tool")])), most = (a, b) => use.get(b) - use.get(a);
+    const tool = i => all.get(i).role !== "mod", apart = new Set([...p.pairs.values()].filter(x => tool(x.i) && tool(x.j) && (x.rank === 3 || x.fresh)).map(x => all.get(x.i).role === "tool" ? x.i : x.j));  // a tool gets a row only for what must be seen
+    rows = [...p.of("mod").sort(most), ...apart];
+    cols = [...(p.told ? [{t: "Combos", with: 2}] : []), {t: p.told ? "Other mods" : "Mods", with: 1}, ...p.of("tool").sort(most).map(i => ({t: T(i), id: i})), ...p.of("core").map(i => ({t: "Core", id: i}))];
+    cell = (r, c) => {
+      const xs = c.id ? [get(r, c.id)].filter(Boolean) : tool(r) ? [] : [...p.pairs.values()].filter(x => x.mods && (x.i === r || x.j === r) && (p.combos.has(x.k) ? 2 : 1) === c.with);
+      return xs.length && {n: c.id ? xs[0].xs.length : xs.length, ks: xs.map(x => x.k), rank: Math.max(...xs.map(x => x.rank)), xs, tip: c.id ? plural(xs[0].xs.length, "link") + (xs[0].rank === 3 ? "\n" + saysPair(p, xs[0]) : "") : xs.map(x => `${T(otherEnd(x.k, r))}: ${saysPair(p, x)}`).join("\n")};
+    };
+  }
+  if (!rows.length) { p.w = W0; p.size(W0, 60, 1); p.svg.append(words(W0 / 2, 34, "No link to show", "s")); return; }
+  const [g, s] = fitted(W0, H0, (W, H) => {
+    const lw = Math.min(W * .4, Math.max(...rows.map(i => wide(T(i), 12.5))) + 16), long = Math.max(...cols.map(c => wide(c.t, 12.5))), flat = (W - lw) / cols.length > long + 10, over = flat ? 0 : long * .72 + 4, cw = Math.min(flat ? 120 : 84, (W - lw - over) / cols.length), head = flat ? 28 : long * .72 + 16;
+    return {W, H, lw, flat, cw, head, need: head + rows.length * 18.5 + 2, over};
+  });
+  const {W, lw, cw, head, flat} = g, rh = Math.min(o.one ? 26 : 32, Math.max(18.5, (g.H - head - 2) / rows.length)), x0 = o.one ? 0 : Math.max(0, (W - lw - cw * cols.length - g.over) / 2), cx = n => x0 + lw + cw * n;
+  p.w = W; p.size(W, Math.ceil(head + rh * rows.length + 2), s);
+  cols.forEach((c, n) => {
+    const mx = cx(n) + cw / 2, y = head - 9, t = words(mx, y, c.t, "g", flat ? "middle" : "start"); if (!flat) t.setAttribute("transform", `rotate(-45 ${r1(mx)} ${r1(y)})`);
+    const band = mk("rect", {x: cx(n), y: head, width: cw, height: rh * rows.length}, "strip");
+    if (c.id && p.have.has(c.id)) node(p, c.id, band, t).classList.add("axis"); else if (!c.id) p.svg.append(t);
+  });
+  const tags = [];
+  rows.forEach((r, n) => {
+    if (!p.have.has(r)) return;
+    const y = head + rh * n;
+    node(p, r, mk("rect", {x: x0, y, width: lw + cw * cols.length, height: rh}, "strip"), words(x0 + 6, y + rh / 2 + 4.5, cut(T(r), lw - 10, 12.5), "g", "start")).classList.add("axis");
+    cols.forEach((c, m) => {
+      const v = (!c.id || p.have.has(c.id)) && cell(r, c), box = {x: r1(cx(m) + 1.5), y: r1(y + 1.5), width: r1(Math.max(4, cw - 3)), height: r1(rh - 3), rx: 3};
+      if (c.id && !p.have.has(c.id) || c.with === 2 && p.d.id !== "now") return;  // not in this version, or not known
+      if (!v) { p.svg.append(mk("rect", box, "none")); return; }
+      const e = mk("g", {"data-p": v.ks[0]}, "cell " + KIND[v.rank] + (v.xs.some(x => x.fresh) ? "new" : "")), tip = mk("title"), q = mk("rect", box); tip.textContent = `${T(r)}, ${c.t}\n${v.tip}`;
+      if (v.rank === 1) q.style.fillOpacity = r1(.3 + .4 * Math.min(1, Math.log2(v.n) / 4));
+      e.append(tip, q); if (cw > 17) e.append(words(cx(m) + cw / 2, y + rh / 2 + 4, v.xs.some(x => x.fresh) && cw > 30 ? "new" : v.n));
+      if (v.ks.length === 1) asPair(p, e, v.xs[0]); else { delete e.dataset.p; e.dataset.id = r; }
+      if (!e.onclick) e.onclick = () => o.pick(o.sel === r ? "" : r);
+      e.classList.add("can"); p.parts.push({e, ks: v.ks}); p.svg.append(e);
+    });
+  });
+}
+
+// ---- Web: every line at once
+function web(p, W, H) {
+  const {all, o} = p, cx = W / 2, cy = H / 2, R = n => 5 + Math.sqrt(n / p.max) * Math.min(42, W / 14), at = new Map(), pad = W < 620 ? 112 : o.wide && W > 1000 ? 250 : 170;
+  p.w = W; p.size(W, H, 1);
   const arcs = (ids, rx, h) => { for (const side of [0, 1]) {
-    const xs = ids.filter((_, i) => i % 2 === side), want = xs.map(i => 2 * all.get(i).r + 6), sum = want.reduce((a, b) => a + b, 0), gap = (h - sum) / xs.length;
+    const xs = ids.filter((_, i) => i % 2 === side), want = xs.map(i => 2 * R(all.get(i).lines) + 6), gap = (h - sum(want)) / xs.length;
     let y = cy - h / 2;
     xs.forEach((id, i) => { const s = want[i] + gap, my = y + s / 2, t = (my - cy) / (h / 2); at.set(id, {x: cx + (side ? 1 : -1) * rx * Math.sqrt(1 - .72 * t * t), y: my, side}); y += s; });
   } };
-  const of = role => [...all].filter(([, o]) => o.role === role).map(([i]) => i).sort();
-  arcs(of("mod"), cx - pad, H - 8); arcs(of("tool"), (cx - pad) * .48, H * .8);
-  for (const id of of("core")) at.set(id, {x: cx, y: cy, side: 2});
-  const svg = mk("svg", {viewBox: `0 0 ${W} ${H}`, height: H, role: "group", "aria-label": `${d.label}: ${d.numbers.modules} modules, ${d.numbers.links} links`}, "net");
-  const pairs = new Map();
-  for (const l of d.links) { const k = [idOf(d, l.from), idOf(d, l.to)].sort().join("|"); if (!pairs.has(k)) pairs.set(k, []); pairs.get(k).push(l); }
-  const ends = o.only ? o.only.split("|") : [], near = new Set(o.only ? ends : [o.sel]), here = o.only ? ends.every(i => at.has(i)) : Object.values(d.ids).includes(o.sel), tags = [];
-  const rank = ([k, xs]) => xs.some(l => BAD.has(l.state)) ? 2 : k.split("|").includes("core") ? 0 : 1;
-  for (const [k, xs] of [...pairs].sort((a, b) => rank(a) - rank(b))) {
-    const [i, j] = k.split("|"), p = at.get(i), q = at.get(j), hot = o.only ? k === o.only : o.sel && (i === o.sel || j === o.sel);
-    if (hot) near.add(i).add(j);
-    const mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2, qx = mx + (cx - mx) * .4, qy = my + (cy - my) * .25;
-    const way = `M${p.x} ${p.y}Q${qx} ${qy} ${q.x} ${q.y}`, thick = 1 + Math.log2(xs.length) * .55, add = o.fresh ? xs.filter(l => o.fresh.has(key(l))) : [];
-    const bad = add.some(l => BAD.has(l.state)) ? "bad " : "", dim = hot ? "" : here ? "off" : "";
-    if (add.length) {
-      svg.append(mk("path", {d: way, "stroke-width": (thick + 8).toFixed(1)}, "halo " + bad + dim));
-      tags.push([bad + dim, (p.x + 2 * qx + q.x) / 4, (p.y + 2 * qy + q.y) / 4]);  // the middle of the curve
-    }
-    svg.append(mk("path", {d: way, "stroke-width": (thick + (add.length ? 1 : 0)).toFixed(1)}, ["core ", "", "bad "][rank([k, xs])] + (add.length ? "new " : "") + (hot ? "hot" : dim)));
+  arcs(p.of("mod").sort(), cx - pad, H - 8); arcs(p.of("tool").sort(), (cx - pad) * .48, H * .8);
+  for (const id of p.of("core")) at.set(id, {x: cx, y: cy, side: 2});
+  const tags = [];
+  for (const x of p.sorted) {
+    const a = at.get(x.i), b = at.get(x.j), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, q = [mx + (cx - mx) * .4, my + (cy - my) * .25], to = e => [e.x + (q[0] - e.x) * 2 / 3, e.y + (q[1] - e.y) * 2 / 3];
+    line(p, x, [[a.x, a.y], to(a), to(b), [b.x, b.y]], 1 + Math.log2(Math.max(1, x.xs.length)) * .55, false, tags);
   }
-  for (const [k, m] of Object.entries(d.modules).sort((a, b) => b[1].lines - a[1].lines)) {
-    const id = idOf(d, k), p = at.get(id), r = R(m.lines), g = mk("g", {tabindex: 0, role: "button", "aria-label": m.title}, m.role + (o.loose && o.loose.has(id) ? " loose" : "") + (near.has(id) && here && (o.only || id === o.sel) ? " sel" : here && !near.has(id) ? " off" : ""));
-    const tip = mk("title", {}); tip.textContent = `${m.title}\n${m.lines.toLocaleString("en")} lines of source\n${m.dlls.join(", ")}`;
-    const out = all.get(id).role === "mod", tx = mk("text", out ? {x: p.x + (p.side ? 1 : -1) * (r + 7), y: p.y + 4, "text-anchor": p.side ? "start" : "end"} : {x: p.x, y: p.y + r + 14, "text-anchor": "middle"});
-    const room = out ? Math.floor((p.side ? W - p.x - r - 7 : p.x - r - 7) / 6.6) : 24;
-    tx.textContent = m.title.length > room ? m.title.slice(0, Math.max(3, room - 1)).trimEnd() + "\u2026" : m.title;
-    g.append(tip, mk("circle", {cx: p.x, cy: p.y, r}), tx);
-    g.onclick = () => o.pick(o.sel === id ? "" : id);
-    g.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); g.onclick(); } };
-    svg.append(g);
+  for (const [id, m] of [...p.have].sort((a, b) => b[1].lines - a[1].lines)) {
+    const c = at.get(id); if (!c) continue;
+    const r = R(m.lines), out = all.get(id).role === "mod", room = out ? (c.side ? W - c.x : c.x) - r - 9 : 160, t = cut(m.title, room, 12.5), w = wide(t, 12.5), x = out ? c.x + (c.side ? 1 : -1) * (r + 7) : c.x, y = out ? c.y + 4 : c.y + r + 14;
+    p.solid.push([c.x - r, c.y - r, 2 * r, 2 * r], [out ? c.side ? x : x - w : x - w / 2, y - 12, w, 16]);
+    node(p, id, mk("circle", {cx: c.x, cy: c.y, r}), words(x, y, t, "", out ? c.side ? "start" : "end" : "middle"));
   }
-  for (const [cls, x, y] of tags) {
-    const g = mk("g", {}, "tag " + cls), t = mk("text", {x, y: y + 4, "text-anchor": "middle"}); t.textContent = "new";
-    g.append(mk("rect", {x: x - 17, y: y - 9, width: 34, height: 18, rx: 4}), t); svg.append(g);
-  }
-  box.append(svg);
+  newTags(p, tags);
 }
 const VAL = [n => n.dlls, n => n.modules, n => n.links, n => n.undeclared, n => n.biggest && n.biggest[1], n => n.fix_lines];
 function timeSide(side) {
@@ -588,8 +985,9 @@ function drawSide() {
   const row = view === "guard" && !l && !group && C && C.groups && C.groups.flatMap(g => g.rows).find(r => r.id === check);
   if (row) { document.querySelector("main").classList.remove("noside"); return oneCheck(side, row, close); }
   if (l) return one(side, l, close);
-  if (view === "full") return mN ? fullSide(side, close) : undefined;
+  if (view === "full" && !group) return mN ? fullSide(side, close) : undefined;
   if (!group) return wires();
+  if (view === "full" && !group.startsWith("pair|")) return;
   if (group.startsWith("pair|")) {
     const p = S.pairs.find(p => group === "pair|" + p.a + "|" + p.b);
     side.append(el("div", "top", el("h3", "", p ? `${title(p.a)} + ${title(p.b)}` : "These mods are no longer linked"), close));
@@ -599,9 +997,9 @@ function drawSide() {
     return list(side, p.links);
   }
   const [dir, k] = [group.slice(0, group.indexOf("|")), group.slice(group.indexOf("|") + 1)];
-  const xs = (bundle(dir).find(r => r.k === k) || {xs: []}).xs.slice().sort((a, b) => BAD.has(b.state) - BAD.has(a.state));
+  const xs = (dir === "both" ? ["to", "from"] : [dir]).flatMap(s => (bundle(s).find(r => r.k === k) || {xs: []}).xs).sort((a, b) => BAD.has(b.state) - BAD.has(a.state));
   const [a, b] = dir === "to" ? [focus, k] : [k, focus];
-  side.append(el("div", "top", el("h3", "", `${title(a)} needs ${title(b)}`), close), el("div", "dim", plural(xs.length, "link")));
+  side.append(el("div", "top", el("h3", "", dir === "both" ? `${title(focus)} and ${title(k)}` : `${title(a)} needs ${title(b)}`), close), el("div", "dim", plural(xs.length, "link")));
   if (N[k]) side.append(btn("lnk", () => go(k), `Page of ${title(k)}`));
   list(side, xs);
 }
@@ -633,7 +1031,7 @@ function end(side, name, file, line) {
 }
 addEventListener("keydown", e => {
   if (e.key === "Escape" && view === "time" && tN) { tN = ""; draw(); }
-  if (e.key === "Escape" && view === "full" && mN && !pick) { mN = ""; draw(); }
+  if (e.key === "Escape" && view === "full" && mN && !pick && !group) { mN = ""; draw(); }
   if (e.key === "Escape" && (pick || group || check)) { pick = group = check = null; draw(); }
   if (e.key === "/" && S && document.activeElement.tagName !== "INPUT") { e.preventDefault(); view = "links"; draw(); $("#q").focus(); }
 });

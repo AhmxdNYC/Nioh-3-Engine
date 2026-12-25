@@ -1,6 +1,5 @@
-// rows_scenarios.h - the page states behind tests/fixtures/rows_before_move.txt: what the Outfits and Outfits > Body pages showed
-// while they were drawn by Engine Fix's menu (recorded on feat/perf-split 0fffb153d, before the move). rows_golden_test.cpp plays the
-// same states on this mod's own page code and compares every row, value, color, help text and status line.
+// rows_scenarios.h - the page states behind tests/fixtures/rows_recorded.txt. rows_golden_test.cpp plays them on the page code and
+// compares every row, value, color, help text and status line.
 // The includer supplies: Page(which) = make page 0 (Outfits) / 1 (Body) current with its first row selected; Rows() = lines of the page;
 // Select(i) = select the i-th selectable row, false = there is none; Act(dir) = A (0) / Left (-1) / Right (1) on the selected row;
 // Help(what, effect); Line(i) = one line of the page as text.
@@ -49,6 +48,7 @@ inline std::string ReadAll(const char* path) {
 inline void List(const std::string& tsv) {
     outfits::g_saved = outfits::Saved{};
     outfits::g_savedLoaded = true;
+    outfitany::g_on = 0;
     outfits::g_status[0] = 0;
     for (bool& c : outfits::g_collapsed) c = false;
     outfits::g_count = outfits::ParseList(tsv.c_str(), outfits::g_list, outfits::kMaxOutfits, &outfits::g_unsafe);

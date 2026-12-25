@@ -5,9 +5,9 @@
 
 namespace fgstate {
 
-inline const char* const kSites[] = {"ef_fgstate.cpp", nullptr};  // whose game addresses Read needs (gamerva::SitesOk)
+inline const char* const kSites[] = {"ef_fgstate.cpp", nullptr};  // whose game addresses Read needs (gamerva::LayoutOk)
 
-// Any thread. base = Nioh3.exe; only after SitesOk(kSites). The rates come from the Present tool, the pause from the GameState tool:
+// Any thread. base = Nioh3.exe; only after LayoutOk(kSites). The rates come from the Present tool, the pause from the GameState tool:
 // without one of them the state is less exact ("measuring...").
 Status Read(const uint8_t* base);
 

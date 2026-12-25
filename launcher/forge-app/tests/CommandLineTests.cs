@@ -161,6 +161,7 @@ public class CommandLineTests {
     [AvaloniaTheory]
     [InlineData("{\"ok\":true,\"version\":\"1.0.0\",\"changed\":3}", "Nioh3Updater.exe updated 3 files to v1.0.0; installed Mod Suite v" + DemoUpdate.Installed + ".")]
     [InlineData("{\"ok\":false,\"error\":\"made-up reason\"}", "Nioh3Updater.exe stopped: made-up reason; installed Mod Suite v" + DemoUpdate.Installed + ".")]
+    [InlineData("{\"ok\":true,\"version\":null,\"changed\":0,\"no_list\":true,\"message\":\"No update list is online yet. Nothing was changed.\"}", "No update list is online yet. Nothing was changed.")]
     public void After_an_update_the_new_start_says_how_it_went(string result, string text) {
         var (window, forge) = Setup.Open(1280);
         long since = DateTime.UtcNow.Ticks;

@@ -45,6 +45,7 @@ void Start(const StartInfo& info);  // never blocks
 
 // osd Hooked(): outermost non-test Present on the game's presenting thread (not the FSR presenter). now = QPC.
 void OnGamePresent(int64_t now);
+void OnGameQueue(void* queue);  // the queue the game draws with, every frame: whether the card is busy (common/gpu_busy.h)
 void FramesResume();  // same thread, first frame after a time nobody reported frames: that time is no frame
 // #192866 heartbeat: newest game frame time (ms) and ms since that Present. False before the first two frames. Any thread.
 bool LastFrame(float& ms, int& ageMs);

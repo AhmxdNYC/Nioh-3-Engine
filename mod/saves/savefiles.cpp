@@ -31,7 +31,7 @@ HANDLE setupChild=nullptr;bool setupAttempted=false;
 bool native=true;std::atomic<bool> gateOk{false};std::atomic<uint64_t> gateAt{0};
 bool NativeGate(){return gateOk.load()&&GetTickCount64()-gateAt.load()<500;}
 DWORD ExitCode(HANDLE h){DWORD c=1;if(!GetExitCodeThread(h,&c)&&!GetExitCodeProcess(h,&c))c=1;return c;}
-void Result(const char* what){const char* r=savelib::LastResult();snprintf(note,sizeof note,"%s%s%s",what,*r?": ":"",r);}
+void Result(const char* what){const char* r=savelib::LastResult();if(savelib::LastIsPlain()){snprintf(note,sizeof note,"%s",r);return;}snprintf(note,sizeof note,"%s%s%s",what,*r?": ":"",r);}
 void SetActive(){activeSlot=pendingLive;const std::wstring f=sandbox+L"\\active.txt";HANDLE h=CreateFileW(f.c_str(),GENERIC_WRITE,0,nullptr,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr);if(h!=INVALID_HANDLE_VALUE){DWORD w;WriteFile(h,activeSlot.data(),(DWORD)activeSlot.size(),&w,nullptr);CloseHandle(h);}}
 // Engine objects can disappear between samples. Every individual load is SEH
 // protected, including the last admission read before helper dispatch.
@@ -154,7 +154,7 @@ void Poll(){
   if(memcmp(v,last,sizeof v)){logfn("LiveTitleWatch: reset279A=%u countdown=%u m+10=%u S+28(slot)=%d S+41(ckfail)=%u S+38(busy)=%u op=%u top=%p state=%u title=%d",v[0],v[1],v[2],(int)v[3],v[4],v[5],v[6],(void*)s.top,s.state,s.title);memcpy(last,v,sizeof v);}
  }
  if(child){if(WaitForSingleObject(child,0)==WAIT_OBJECT_0){const DWORD code=ExitCode(child);CloseHandle(child);child=nullptr;if(logfn)logfn("SaveFiles: helper exited code=%lu live=%d cancelled=%d native=%d %s",code,(int)liveChild,(int)requestCancelled,(int)native,native?savelib::LastResult():"");if(liveChild&&code==0&&!requestCancelled){SetActive();liveResetArmed=true;liveCloseMenu=true;liveArmedAt=now;snprintf(note,sizeof note,"Imported. Refreshing title in this session...");}
-  else if(native&&code==0&&!requestCancelled&&!liveChild){snprintf(note,sizeof note,"Backup saved.");RefreshSlots();}
+  else if(native&&code==0&&!requestCancelled&&!liveChild){snprintf(note,sizeof note,"Backup saved.");RefreshSlots();if(savelib::StillLocked())snprintf(note,sizeof note,"Backup saved. The save library is still locked (virus scan?): restart the game to free it.");}
   else if(native)Result(requestCancelled?"Cancelled":"Refused; nothing overwritten");
   else snprintf(note,sizeof note,"Helper ended (%lu). Check helper receipt.",code);liveChild=false;cancel.clear();}
  }
@@ -166,7 +166,7 @@ void Poll(){
   uintptr_t holder=0,app=0;uint8_t pend=1;
   const uint32_t offPend=gamerva::IsDlc2()?0x27B2u:0x279Au;
   if(!Rd((uintptr_t)base+Grva(0x45B9E40),holder)||!Rd(holder,app)||!app||!Rd(app+offPend,pend)||pend!=0){snprintf(note,sizeof note,"Imported, reset refused (game busy). Choose Load Game.");return;}
-  __try{reinterpret_cast<void(*)(void*)>((uintptr_t)base+Grva(0x1C205A4))(reinterpret_cast<void*>(holder));snprintf(note,sizeof note,"Imported; title reloading with the newest save.");doneAt=GetTickCount64();if(logfn)logfn("SaveFiles: live soft reset requested (holder=%p app=%p)",(void*)holder,(void*)app);}
+  __try{reinterpret_cast<void(*)(void*)>((uintptr_t)base+Grva(0x1C205A4))(reinterpret_cast<void*>(holder));snprintf(note,sizeof note,savelib::StillLocked()?"Imported; title reloading. The save library is still locked (virus scan?): restart the game to free it.":"Imported; title reloading with the newest save.");doneAt=GetTickCount64();if(logfn)logfn("SaveFiles: live soft reset requested (holder=%p app=%p)",(void*)holder,(void*)app);}
   __except(EXCEPTION_EXECUTE_HANDLER){snprintf(note,sizeof note,"Soft reset faulted.");if(logfn)logfn("SaveFiles: soft reset FAULT");}
  }
 }

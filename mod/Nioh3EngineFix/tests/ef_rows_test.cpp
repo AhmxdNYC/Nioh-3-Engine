@@ -58,9 +58,11 @@ struct Provider {
     N3SectionRowV3 Get(const std::string& anchor) {
         N3SectionRowV3 r{};
         uint32_t n = 0;
-        t->count(&n);
+        // the watch thread has the lock while it takes the file over: ask again, as the menu does
+        const auto ask = [](auto call) { int got = call(); for (int k = 0; k < 2000 && got == N3SEC_BUSY; ++k) { Sleep(1); got = call(); } return got; };
+        ask([&] { return t->count(&n); });
         for (uint32_t i = 0; i < n; ++i)
-            if (t->row(i, &r.v2, sizeof r) == N3SEC_OK && anchor == r.v2.anchor) return r;
+            if (ask([&] { return t->row(i, &r.v2, sizeof r); }) == N3SEC_OK && anchor == r.v2.anchor) return r;
         r = {};
         return r;
     }
@@ -143,6 +145,7 @@ int main(int argc, char** argv) {
     Provider p;
 
     const std::string got = GamePage(p);
+    if (argc > 3) std::ofstream(argv[3], std::ios::binary) << got;
     std::ifstream f(gold + "/ef_rows_game.txt", std::ios::binary);
     std::stringstream want;
     want << f.rdbuf();
@@ -169,7 +172,7 @@ int main(int argc, char** argv) {
     N3SectionStatus s{};
     CHECK(p.t->status(&s, sizeof s) == N3SEC_OK && s.save == N3SEC_SAVE_UNSAVED);
     CHECK(p.Save() == N3SEC_SAVE_OK && Ini("Patches", "P12") == "1" && Ini("Patches", "VRR") == "(none)" && Ini("Other", "X") == "1");
-    CHECK(g_log.find("MENU: Keep 3 more pool threads (P12) -> ON  * restart") != std::string::npos);
+    CHECK(g_log.find("MENU: Three more worker threads (P12) -> ON  * restart") != std::string::npos);
     {   // another program holds the ini while the menu saves: the save waits for it
         p.Press("P12", 0);
         Hold h1(g_ini.c_str(), 600);
@@ -198,7 +201,7 @@ int main(int argc, char** argv) {
     CHECK(Ini("General", "HoldKeyGap") == "0");
     N3SectionHelp help;
     CHECK(p.t->help(r.v2.key, &help, sizeof help) == N3SEC_OK && strstr(help.what, "[General] HoldKeyGap: "));
-    CHECK(p.t->help(p.Item("VRR").v2.key, &help, sizeof help) == N3SEC_OK && !strncmp(help.what, "Game speed stays real", 21));
+    CHECK(p.t->help(p.Item("VRR").v2.key, &help, sizeof help) == N3SEC_OK && !strncmp(help.what, "When the PC cannot reach the frame cap", 38));
 
     // ---- the other catalog rows: live ones reach their fix at once, a row of ours for the same setting moves along
     {
@@ -222,8 +225,8 @@ int main(int argc, char** argv) {
         CHECK(p.Save() == N3SEC_SAVE_OK && Ini("Patches", "CBS") == "2" && Ini("Tuning", "SKYR_V") == "4.5" && Ini("Tuning", "TG_Floor") == "32" && Ini("Patches", "P12") == "1");
         CHECK(set("Patches.P12", "0") && p.Press("P12", 0) && val("Patches.P12") == "ON" && p.Save() == N3SEC_SAVE_OK && Ini("Patches", "P12") == "1");  // here ours
         p.Press("P12", 0);
-        // the shipped ini's default, also where the catalog's own differs
-        CHECK(set("Patches.E1", "0") && p.t->change(key("Patches.E1"), N3SEC_DIR_RESET, nullptr, 0) == N3SEC_OK && val("Patches.E1").substr(0, 2) == "ON");
+        // the shipped ini's default
+        CHECK(set("Patches.E1", "1") && p.t->change(key("Patches.E1"), N3SEC_DIR_RESET, nullptr, 0) == N3SEC_OK && val("Patches.E1").substr(0, 3) == "OFF");
         p.Save();
         // an edit of the file while the game runs: shown, marked for a restart, a live one applied once
         g_tuned.clear();
@@ -231,6 +234,8 @@ int main(int argc, char** argv) {
         Touch((std::wstring(tmp.begin(), tmp.end()) + L"\\.shrine-reload").c_str(), "first");
         for (int i = 0; i < 200 && g_tuned.find("SKYR_V") == std::string::npos; ++i) Sleep(20);
         CHECK(g_tuned.find("SKYR_V=6;") != std::string::npos && g_tuned.find("SKYR_V", g_tuned.find("SKYR_V") + 1) == std::string::npos);
+        // the live row is told in the middle of taking the file over: until the watch thread is through, a reader still gets the old text
+        for (int i = 0; i < 100 && val("Tuning.SKYR_V") != "6  * changed"; ++i) Sleep(20);
         CHECK(val("Tuning.TG_Floor") == "40  * restart to apply" && val("Patches.WorkerCap") == "9  * restart to apply" && val("Tuning.SKYR_V") == "6  * changed");
         Sleep(600);  // the watch thread is done with it
     }
@@ -277,13 +282,13 @@ int main(int argc, char** argv) {
     auto& host = const_cast<efrows::RowHost&>(efrows::Host());
     host.vrrEnable = nullptr;
     host.hitStopOn = nullptr;
-    CHECK(p.Show("VRR") == "Smoother frame pacing|(VRR)|hook was not found - see the log|7A848A|RD|0");
-    CHECK(p.Show("HitStopFix") == "Fix slow-mo in moves|(HitStopFix)|move slow-mo patch (P11) not installed: needs VRR - see the log|7A848A|RD|0");
+    CHECK(p.Show("VRR") == "Real speed below the frame cap||hook was not found - see the log|7A848A|RD|0");
+    CHECK(p.Show("HitStopFix") == "Normal length of slow moments in moves||move slow-mo patch (P11) not installed: needs VRR - see the log|7A848A|RD|0");
     CHECK(p.Help("VRR") == "hook was not found - see the log|" && !strcmp(p.Item("VRR").v2.what, "hook was not found - see the log") && !p.Item("VRR").v2.effect[0]);
     CHECK(p.t->change(1, 0, nullptr, 0) == N3SEC_UNAVAILABLE && p.t->set(1, "1", nullptr, 0) == N3SEC_UNAVAILABLE);
     CHECK(p.Press("VRR", N3SEC_DIR_RESET) && p.Save() == N3SEC_SAVE_OK && Ini("Patches", "VRR") == "1");  // the reset still reaches the ini
     // ---- frame generation as measured: on any game version whose addresses were found, never pressed
-    const auto shown = [&] { efrows::FgStart(g_ini.c_str()); return p.Item("FrameGen").v2.key && p.Item("FrameGenState").v2.key && p.Item("Upscaler").v2.key; };
+    const auto shown = [&] { efrows::FgStart(g_ini.c_str()); return p.Item("FrameGenState").v2.key && p.Item("Upscaler").v2.key; };
     static int s_missing = 0;
     gamerva::g_sitesMissing = [](const char* f, uint32_t*) { return s_missing && !strcmp(f, "ef_fgstate.cpp") ? 1 : 0; };
     host.knownBuild = true;
@@ -291,13 +296,42 @@ int main(int argc, char** argv) {
     host.base = reinterpret_cast<decltype(host.base)>(&g_m);
     CHECK(shown());
     host.knownBuild = false;
-    CHECK(!shown() && g_log.find("frame generation / upscaler rows off on this game build - game exe older") != std::string::npos);
+    CHECK(shown() && g_log.find("frame generation / upscaler rows: game addresses found by pattern") != std::string::npos);  // before 3.00.01: the addresses decide, not the age
+    s_missing = 1;
+    CHECK(!shown() && g_log.find("frame generation / upscaler rows off on this game build - 1 game address(es) not found by byte pattern") != std::string::npos);
+    s_missing = 0;
     gamerva::g_isDlc2 = true;
     CHECK(shown() && g_log.find("frame generation / upscaler rows: game addresses found by pattern") != std::string::npos);
     s_missing = 1;
     CHECK(!shown());
     s_missing = 0;
-    CHECK(shown() && p.Item("FrameGen").v2.flags == N3SEC_ROW_INFO && !p.Press("FrameGen", 0) && !p.Press("FrameGen", N3SEC_DIR_RESET) && !p.Item("FWP").v2.key);
+    CHECK(shown() && !p.Item("FWP").v2.key);
+    // ---- the game's own options: a press asks for the next kind this PC can do, and nothing of it goes to our ini
+    using namespace gameopt;
+    CHECK(!p.Item("FrameGen").v2.key && !p.Item("VSync").v2.key);  // not known: no row
+    g_shown[kFrameGen] = g_shown[kVsync] = 0;
+    g_shown[kFpsCap] = 2;
+    CHECK(p.Show("FrameGen").find("Off  (game's Options)") != std::string::npos && (p.Item("FrameGen").v2.flags & N3SEC_ROW_DISABLED));
+    CHECK(p.Show("FpsCap").find("120 fps  (game's Options)") != std::string::npos && !p.Item("FrameGenMulti").v2.key);
+    g_can = true;
+    g_values = 1u << 0 | 1u << 2;  // Off and FSR
+    CHECK(p.Press("FrameGen", 1) && g_wanted[kFrameGen] == 2 && p.Show("FrameGen").find("FSR  switching...") != std::string::npos);
+    CHECK(p.Press("FrameGen", -1) && g_wanted[kFrameGen] == 0);
+    CHECK(!p.Press("FrameGen", N3SEC_DIR_RESET));  // the game's own choice: "Reset to defaults" leaves it
+    g_values = 0xF;
+    CHECK(p.Press("VSync", 0) && g_wanted[kVsync] == 1);
+    g_wanted[kFrameGen] = 1;
+    g_values = 0xF;
+    CHECK(p.Item("FrameGenMulti").v2.key == 0);  // its value is not known here
+    g_shown[kMulti] = 0;
+    CHECK(p.Press("FrameGenMulti", 1) && g_wanted[kMulti] == 1 && p.Show("VSync").find("off with DLSS frame generation") != std::string::npos);
+    CHECK(p.Save() == N3SEC_SAVE_OK);
+    {
+        std::ifstream ini(g_ini.c_str());
+        std::stringstream text;
+        text << ini.rdbuf();
+        CHECK(text.str().find("FrameGen") == std::string::npos && text.str().find("VSync") == std::string::npos);
+    }
 
     host.knownBuild = false;
     CHECK(p.Show("VRR").find("not found on this game version - see the log") != std::string::npos);

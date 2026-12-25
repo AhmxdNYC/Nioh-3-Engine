@@ -128,6 +128,21 @@ def other_build(b):
 
 variant("build", other_build)
 
+# PJ_KeepOverUpdate missing (= 1): only the exe changed -> the records stay and the header names the new exe; another class -> new journal
+jk = variant("buildkeep", other_build)
+if jk.read_bytes() != j.read_bytes():
+    fails += 1
+    print("FAIL kept journal: want the same records and the header of the running exe again")
+
+
+def other_class(b):
+    b[8] ^= 1
+    b[16] ^= 1
+    return b
+
+
+variant("buildclass", other_class)
+
 # PJH hand-over on copies of the warm journal (3 records): on, then installed + off
 for m in ("hand", "handoff"):
     d = OUT / m

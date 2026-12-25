@@ -73,6 +73,7 @@ void CpuStart(const wchar_t* ini);
 void ExpStart(const wchar_t* ini);
 void FgStart(const wchar_t* ini);
 void VrsStart();
+void GpuPoll();  // the watch thread, every half second
 void VrsForPreset(int preset);  // a preset was picked: the Handheld ones include World shading
 
 }  // namespace efrows

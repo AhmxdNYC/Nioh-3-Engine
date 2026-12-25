@@ -93,7 +93,7 @@ namespace Shrine {
         // its manifest.ini (ModCatalog).
         public static readonly Dictionary<string, string> ModArea = new Dictionary<string, string> {
             { "loading", "load" }, { "fpsshader", "fps" }, { "fps120", "fps" }, { "meterhost", "meters" }, { "negkimeter", "meters" },
-            { "darkrealm", "rush" }, { "practice", "training" }, { "skins", "outfit" }, { "bodypartmask", "outfit" },
+            { "darkrealm", "rush" }, { "bossrematch", "rush" }, { "practice", "training" }, { "skins", "outfit" }, { "bodypartmask", "outfit" },
             { "loader", "update" }, { "modforge", "update" }, { "updater", "update" },
         };
         // Report area of a mod name (NormMod form), or null when nothing says so.

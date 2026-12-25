@@ -8,8 +8,11 @@ int main(void) {
     const uint64_t M = 51712; const float K = 1040.0f;  // live log 'Boss HP 51712/51712 Ki 1040/1040'
     BvCfg c; BvDefaults(&c);
     // defaults: everything OFF, levels 100 %: no write ever
-    // human #122116: Training dummies start infinite; a Boss Match (session active, not practice) does not; ini 0 = off
-    assert(BvDummyInf(1, 1, 1) && !BvDummyInf(1, 0, 0) && !BvDummyInf(1, 1, 0) && !BvDummyInf(0, 1, 1) && !BvDummyInf(0, 0, 0));  // 2026-11-29: no session = native vitals
+    // human #122116 / 2026-12-23: a boss put there in Practice or without a session is a dummy; one of a Boss Match / Boss Rush is not
+    assert(BvDummy(1, 1, 0) && BvDummy(1, 1, 1) && BvDummy(0, 0, 0) && !BvDummy(1, 0, 0) && !BvDummy(1, 0, 1) && !BvDummy(0, 0, 1));
+    // lowest HP of an infinite boss: 5 %, half of a lower level, never 0 or (on a real boss) the 1 HP of the death blow
+    assert(BvHpLowest(47280, 100) == 2364 && BvHpLowest(47280, 33) == 2364 && BvHpLowest(47280, 1) == 236 && BvHpLowest(1, 1) == 1 && BvHpLowest(0, 100) == 1);
+    assert(BvHpFloorDmg(1, 3323, BvHpLowest(47280, 100), 1285) == 959 && BvHpFloorDmg(1, 2364, 2364, 1285) == 0);  // the log's 'hit of 1285 cut to 322 (HP 323, floor 1)'
     uint64_t h = 0; float k = 0;
     assert(c.infHp == 0 && c.infKi == 0 && c.hpPct == 100 && c.kiPct == 100);
     assert(!BvHpHold(&c, 0, 0, 1, M, &h) && !BvKiHold(&c, 0, 0, 0, 1.0f, K, &k));

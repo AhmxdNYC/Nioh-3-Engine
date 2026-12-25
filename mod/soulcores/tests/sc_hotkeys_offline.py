@@ -1,6 +1,6 @@
 """TASK #137007 (human #137004): F3 / F4 flip Yang 1 / Yang 2's core between summon and Transform (detection decides moving),
-and the soul core overlay look rows (size, place, opacity, background, colors, font). Compiles the production ScCallKey, ScOvStep,
-ScOvClamp and the theme table against fakes. Never touches the game."""
+and the soul core overlay look rows (size, place, opacity, background, font). Compiles the production ScCallKey, ScOvStep,
+ScOvClamp and the ink table against fakes. Never touches the game."""
 from pathlib import Path
 import subprocess, tempfile, shutil, sys
 root = Path(__file__).resolve().parent.parent
@@ -13,7 +13,7 @@ def cut(a, b):
 rows = cut('constexpr int uScOverlay = 951;', 'std::atomic<int> g_scOv[kScOvN];')
 clamp = cut('int ScOvClamp(int w, int v)', 'int ScOvGet(int w) {')
 step = cut('int ScOvStep(int w, int v, int dir) {', 'void ScOvValueText(')
-theme = cut('const uint32_t kScOvTheme[3][4] = {', 'int g_scEqSlot = 0;')
+ink = cut('const uint32_t kScOvInk[4] = {', 'int g_scEqSlot = 0;')
 key = cut('void ScCallKey(int y, bool back = false) {', 'bool ScEqChange(int item, int dir) {')
 assert 'FormCoreSummonKinds' not in key and 'sc_call_step(cur, back ? -1 : 1)' in key, 'TASK #141276: one cycle for every core, no per-core summon memory'
 # wiring: F3 / F4 read in the same place as F2, the overlay thread reads the look and is woken by the keys
@@ -26,7 +26,7 @@ assert 'add(kItScEqCore); add(kItScEqYang2);' in s and 'human #176598' in s, 'hu
 assert 'if (p == uScEquipList) ScListAddPage(add);' in rm, 'the name list is its own page'
 assert 'add(kItScOvOpen);' in s, 'Player > Soul cores has the look page row'
 assert '(op * 255 + 50) / 100' in ui, 'opacity rounds: 92% = alpha 235 (#137543)'
-assert "colors[n] = (tag[0] == 'S' || tag[0] == 'F') ? th[0]" in rm, "'?' lines use the T colour (white), not the S gray (#137543)"
+assert "colors[n] = (tag[0] == 'S' || tag[0] == 'F') ? kScOvInk[0]" in rm, "'?' lines use the T colour (white), not the S gray (#137543)"
 assert 'SC_CALL_TRANSFORM_MOVE' not in key, 'F3 / F4 never choose Transform moveable (#136987)'
 code = r'''
 #include <cstdint>
@@ -54,8 +54,9 @@ bool FormCoreEquippedIds(uint32_t out[2]) { out[0] = eqIds[0]; out[1] = eqIds[1]
 int FormCoreCallGet(uint32_t id) { auto it = calls.find(id); return it == calls.end() ? SC_CALL_TRANSFORM : it->second; }
 int FormCoreCallSet(uint32_t id, int c) { calls[id] = sc_call_norm(c); return calls[id]; }
 bool SoulCoreForms(bool*) { return formsOn; }
+const char* SoulCoreFormsWhy() { return nullptr; }
 }
-''' + rows + clamp + step + theme + key + r'''
+''' + rows + clamp + step + ink + key + r'''
 int n = 0; void check(bool v, const char* w) { ++n; if (!v) { printf("FAIL %d %s\n", n, w); exit(1); } }
 int main() {
   // TASK #141276 (human #141268): F3 / F4 = Summon -> Transform -> Fast summon -> Summon for every core; Shift = the other way
@@ -93,12 +94,12 @@ int main() {
   check(ScOvStep(kScOvX, 1000, 1) == 1000 && ScOvStep(kScOvY, 0, -1) == 0, "position clamps 0..100%");
   check(ScOvStep(kScOvAlpha, 20, -1) == 20 && ScOvStep(kScOvAlpha, 90, 1) == 92 && ScOvStep(kScOvAlpha, 92, 1) == 100 && kScOv[kScOvAlpha].def == 92, "opacity steps");
   check(ScOvStep(kScOvBox, 1, -1) == 0 && ScOvStep(kScOvBox, 0, 0) == 1, "background on/off");
-  check(ScOvStep(kScOvColors, 2, 1) == 0 && ScOvStep(kScOvColors, 0, -1) == 2 && ScOvStep(kScOvFont, 0, 0) == 1 && ScOvStep(kScOvFont, 3, 1) == 0 && ScOvStep(kScOvFont, 0, -1) == 3, "choices wrap (font has Game = 3, #138501)");
-  check(ScOvClamp(kScOvAlpha, 5) == 20 && ScOvClamp(kScOvColors, 9) == 2 && ScOvClamp(kScOvSize, 999) == 400, "bad ini values clamp");
+  check(ScOvStep(kScOvFont, 0, 0) == 1 && ScOvStep(kScOvFont, 3, 1) == 0 && ScOvStep(kScOvFont, 0, -1) == 3, "choices wrap (font has Game = 3, #138501)");
+  check(ScOvClamp(kScOvAlpha, 5) == 20 && ScOvClamp(kScOvFont, 9) == 3 && ScOvClamp(kScOvSize, 999) == 400, "bad ini values clamp");
   for (int w = 0; w < kScOvN; ++w) check(ScOvClamp(w, kScOv[w].def) == kScOv[w].def && kScOv[w].foot && kScOv[w].foot[0], "defaults in range, every row has a footer");
-  check(kScOv[kScOvX].def == 92 && kScOv[kScOvY].def == 970 && kScOv[kScOvSize].def == 130 && kScOv[kScOvBox].def == 0 && kScOv[kScOvColors].def == 0 && kScOv[kScOvFont].def == 3 && !wcscmp(kScOv[kScOvX].key, L"SoulCoreOverlayCenterX"),
-        "defaults = #138501: centred under the left item HUD, Game letters, no panel, menu colours");
-  check(kScOvTheme[0][0] == cGray && kScOvTheme[0][1] == cWhite && kScOvTheme[0][2] == cGreen, "Menu theme = #137000 colours");
+  check(kScOv[kScOvX].def == 92 && kScOv[kScOvY].def == 970 && kScOv[kScOvSize].def == 130 && kScOv[kScOvBox].def == 0 && kScOv[kScOvFont].def == 3 && !wcscmp(kScOv[kScOvX].key, L"SoulCoreOverlayCenterX"),
+        "defaults = #138501: centred under the left item HUD, Game letters, no panel");
+  check(kScOvInk[0] == cGray && kScOvInk[1] == cWhite && kScOvInk[2] == cGreen && kScOvInk[3] == 0x181210, "the menu's colours = #137000 colours");
   printf("sc hotkeys + overlay look ok: %d checks\n", n); return 0;
 }
 '''

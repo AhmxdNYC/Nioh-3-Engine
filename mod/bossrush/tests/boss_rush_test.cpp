@@ -11,9 +11,10 @@
 #include <cwchar>
 #include <filesystem>
 #include <string>
-#include "bossrush/bossrush_calc.h"
-#include "bossrush/bossrush_fight_calc.h"
-#include "bossrush/bossrush_page_calc.h"
+#include "bossrush/bossrush_ident.h"
+#include "common/boss_run/bossrush_calc.h"
+#include "common/boss_run/bossrush_fight_calc.h"
+#include "common/boss_run/bossrush_page_calc.h"
 #include "shared/abi/bossrush_abi.h"
 #include "common/list_pick_calc.h"
 #include "common/gear_gate.h"
@@ -112,6 +113,7 @@ int main(int argc, char** argv) {
         r.diff = "Demon";
         in.wait = "game menu open";
         CHECK(FillHud(r, 1000, in, s) && s.mode == N3HUD_RUN && s.phase == N3HUD_QUEUED && s.nextSecs == -1 && !strcmp(s.status, "game menu open"));
+        CHECK(!s.tag[0]); in.name = "Boss run"; CHECK(FillHud(r, 1000, in, s) && !strcmp(s.tag, "BOSS RUN"));  // the mode's own name
         CHECK(s.cur == 0 && s.total == 3 && !strcmp(s.boss, "Alpha") && !strcmp(s.diff, "Demon") && s.nSplits == 3 && s.split[0].state == N3HUD_SPLIT_CURRENT);
         in.wait = "";
         CHECK(FillHud(r, 1000, in, s) && s.nextSecs == 0 && !s.status[0]);
@@ -127,63 +129,53 @@ int main(int argc, char** argv) {
         CHECK(FillHud(r, 10500, in, s) && s.pos == N3HUD_POS_LEFT);  // a bad position draws left
         Posted(r, 15000); Started(r);
         CHECK(Died(r, 20000));
-        in.summaryUntil = 20000 + kSummaryShowMs;
+        in.summaryUntil = 20000 + kEndCardMs;
         CHECK(FillHud(r, 21000, in, s) && s.mode == N3HUD_SUMMARY && s.outcome == N3HUD_OUT_DIED && !strcmp(s.outcomeText, "Died"));
         CHECK(s.runMs == 19000 && s.cleared == 1 && s.split[1].state == N3HUD_SPLIT_DIED && s.split[2].state == N3HUD_SPLIT_PENDING && strstr(s.status, "Died to Beta"));
-        CHECK(!FillHud(r, 20000 + kSummaryShowMs, in, s));  // the card's time is over
+        CHECK(!FillHud(r, 20000 + kEndCardMs, in, s));  // the card's time is over
         CHECK(s.infHp == 0 && !NoteInfHp(r, 1));  // a finished run notes nothing
-        // 2.0.16-test6: the card stays through Training's return home and kSummaryAfterReturnMs after it
-        const uint64_t until = 20000 + kSummaryShowMs;
-        CHECK(SummaryHold(until, 21000, false) == until);                              // no return: unchanged
-        CHECK(SummaryHold(until, 21000, true) == until);                               // returning, plenty left: unchanged
-        CHECK(SummaryHold(until, until - 1000, true) == until - 1000 + kSummaryAfterReturnMs);  // returning near the end: extended
-        CHECK(SummaryHold(until, until, true) == until && SummaryHold(0, 5000, true) == 0);    // over / none: stays over
-        uint64_t u = until;  // a 25 s return (cross-world): the card lasts until 6 s after it ends
-        for (uint64_t t = 21000; t <= 46000; t += 100) u = SummaryHold(u, t, true);
-        CHECK(u == 46000 + kSummaryAfterReturnMs);
         // 2.0.16-test6: the player's Infinite health while the run is live goes on the card
         Run q;
         CHECK(Begin(q, es, "Test", 1000) && !NoteInfHp(q, 0) && NoteInfHp(q, 1) && !NoteInfHp(q, 1) && NoteInfHp(q, 2) && !NoteInfHp(q, 3) && !NoteInfHp(q, -1));
         CHECK(q.infHp == (N3HUD_INFHP_ON | N3HUD_INFHP_CANTDIE));
         CHECK(FillHud(q, 2000, in, s) && s.infHp == (N3HUD_INFHP_ON | N3HUD_INFHP_CANTDIE));
         Run q2; CHECK(Begin(q2, es, "Test", 1000) && FillHud(q2, 2000, in, s) && s.infHp == 0);  // a new run starts clean
-        // 2.0.16-test8: Style Meter's cards wait for the run and its end card (through the return home)
+        // 2.0.16-test8: Style Meter's cards wait for the run and its end card
         CHECK(!RushCardHold(Run{}, 5000, 0) && RushCardHold(q2, 2000, 0));
-        Posted(q2, 2500); Started(q2); CHECK(Died(q2, 3000) && RushCardHold(q2, 4000, 3000 + kSummaryShowMs) && !RushCardHold(q2, 3000 + kSummaryShowMs, 3000 + kSummaryShowMs));
+        Posted(q2, 2500); Started(q2); CHECK(Died(q2, 3000) && RushCardHold(q2, 4000, 3000 + kEndCardMs) && !RushCardHold(q2, 3000 + kEndCardMs, 3000 + kEndCardMs));
         // 2.0.16-test11 end card (user 02:14): Style Meter's result card rule, the same code (shared/result_card.h): fades in over 250 ms,
-        // A armed after 800 ms closes it at once (350 ms fade), no fixed timer (ResultShowMs 0 = until confirm), Style Meter's card after it
+        // A armed after 800 ms closes it at once (350 ms fade), it always times out (12 s), Style Meter's card after it
         {
-            EndCard e; EndCardOpen(e, 10000, 0);
-            CHECK(e.open && EndCardUntil(e) == kNoDeadline && EndCardAlphaPermille(e, 10000) == 0 && EndCardAlphaPermille(e, 10125) == 500 && EndCardAlphaPermille(e, 10250) == 1000);
+            EndCard e; EndCardOpen(e, 10000, 600000);
+            CHECK(e.open && EndCardUntil(e) == 610000 && EndCardAlphaPermille(e, 10000) == 0 && EndCardAlphaPermille(e, 10125) == 500 && EndCardAlphaPermille(e, 10250) == 1000);
             CHECK(N3CARD_FADE_IN_MS == 250 && N3CARD_FADE_OUT_MS == 350 && N3CARD_ARM_MS == 800);
-            // the button held from the kill does nothing; a press before the arm time does nothing; the card stays (no fixed timer)
-            for (uint64_t t = 10000; t < 10800; t += 33) CHECK(!EndCardTick(e, t, true, true, false));
-            CHECK(!EndCardTick(e, 10833, true, true, false));   // still held since the kill: must be released first
-            CHECK(!EndCardTick(e, 10866, true, false, false));  // released
-            CHECK(!EndCardTick(e, 600000, true, false, false) && e.open && EndCardAlphaPermille(e, 600000) == 1000);  // 10 minutes later: still up
-            CHECK(!EndCardTick(e, 600033, false, true, false)); // a press while the menu is open / the game is not in front: ignored
-            CHECK(!EndCardTick(e, 600066, true, false, false));
-            CHECK(EndCardTick(e, 600100, true, true, false) && e.st.closed);  // A: closes now
+            // the button held from the kill does nothing; a press before the arm time does nothing
+            for (uint64_t t = 10000; t < 10800; t += 33) CHECK(!EndCardTick(e, t, true, true));
+            CHECK(!EndCardTick(e, 10833, true, true));   // still held since the kill: must be released first
+            CHECK(!EndCardTick(e, 10866, true, false));  // released
+            CHECK(!EndCardTick(e, 600000, true, false) && e.open && EndCardAlphaPermille(e, 600000) == 1000);  // the longest time a player can set
+            CHECK(!EndCardTick(e, 600033, false, true)); // a press while the menu is open / the game is not in front: ignored
+            CHECK(!EndCardTick(e, 600066, true, false));
+            CHECK(EndCardTick(e, 600100, true, true) && e.st.closed);  // A: closes now
             CHECK(EndCardUntil(e) == 600100 + N3CARD_FADE_OUT_MS && EndCardAlphaPermille(e, 600275) == 500);
             CHECK(RushCardHold(q2, 600300, EndCardUntil(e)));  // Style Meter's card waits for the fade out: no overlap
-            CHECK(!EndCardTick(e, 600450, true, true, false) && !e.open && EndCardAlphaPermille(e, 600450) == 0 && !RushCardHold(q2, 600450, EndCardUntil(e)));
+            CHECK(!EndCardTick(e, 600450, true, true) && !e.open && EndCardAlphaPermille(e, 600450) == 0 && !RushCardHold(q2, 600450, EndCardUntil(e)));
             Run dn = q2; N3RushHud hs; HudInputs hi; hi.summaryUntil = EndCardUntil(e);
             CHECK(!FillHud(dn, 600450, hi, hs));  // gone from the HUD too
             // a press during the arm time that is still held when armed does not count (a fresh press is needed), as Style Meter's
             EndCard f; EndCardOpen(f, 0, 0);
-            CHECK(!EndCardTick(f, 100, true, false, false) && !EndCardTick(f, 500, true, true, false) && !EndCardTick(f, 900, true, true, false) && !EndCardTick(f, 950, true, false, false) && EndCardTick(f, 1000, true, true, false));
-            // ResultShowMs > 0: it also times out like Style Meter's (fade out at the end), kept through the return home (SummaryHold)
+            CHECK(!EndCardTick(f, 100, true, false) && !EndCardTick(f, 500, true, true) && !EndCardTick(f, 900, true, true) && !EndCardTick(f, 950, true, false) && EndCardTick(f, 1000, true, true));
+            // its timeout fades out like Style Meter's; it never comes back
             EndCard g; EndCardOpen(g, 0, 5000);
-            CHECK(EndCardUntil(g) == 5000 && EndCardAlphaPermille(g, 4825) == 500 && !EndCardTick(g, 4000, true, false, false));
-            CHECK(!EndCardTick(g, 4500, true, false, true) && EndCardUntil(g) == 4500 + kSummaryAfterReturnMs);  // returning: extended
-            CHECK(!EndCardTick(g, 4500 + kSummaryAfterReturnMs, true, false, false) && !g.open);
-            EndCard bad; EndCardOpen(bad, 0, 900); CHECK(bad.showMs == 0 && EndCardUntil(bad) == kNoDeadline);  // Style Meter's range: 0 or 2000 .. 600000
+            CHECK(EndCardUntil(g) == 5000 && EndCardAlphaPermille(g, 4825) == 500 && !EndCardTick(g, 4000, true, false));
+            CHECK(!EndCardTick(g, 5000, true, false) && !g.open && !EndCardTick(g, 5100, true, true) && EndCardUntil(g) == 0);
+            for (int v : {0, 900, -5, 700000}) { EndCard d; EndCardOpen(d, 1000, v); CHECK(d.showMs == kEndCardMs && EndCardUntil(d) == 1000 + kEndCardMs); }  // no "for good"
             // FillHud carries the card's opacity
-            HudInputs ha; ha.summaryUntil = kNoDeadline; ha.alphaPermille = 640; N3RushHud hh;
+            HudInputs ha; ha.summaryUntil = 700001; ha.alphaPermille = 640; N3RushHud hh;
             CHECK(FillHud(dn, 700000, ha, hh) && hh.mode == N3HUD_SUMMARY && hh.alphaPermille == 640 && hh.version >= 3);
             // the source: Style Meter and the end card call the same shared functions (no copy of the rule)
             auto rd = [](const char* path) { std::ifstream f(path, std::ios::binary); std::stringstream ss; ss << f.rdbuf(); return ss.str(); };
-            const std::string sm = rd("../style_meter/style_meter_game.h"), sd = rd("../style_meter/style_result_draw.h"), dr = rd("../bossrush/bossrush_driver.h");
+            const std::string sm = rd("../style_meter/style_meter_game.h"), sd = rd("../style_meter/style_result_draw.h"), dr = rd("../common/boss_run/bossrush_driver.h");
             CHECK(sm.find("N3CardPoll(&cs, now, ok && shown,") != std::string::npos && sm.find("N3CardAlphaNow(&cs, now, g_cfg_sr_show)") != std::string::npos);
             CHECK(sm.find("N3CardConfirmDown(pad)") != std::string::npos && sm.find("N3CardShowMsClamp(SmIni(ini, \"ResultShowMs\"") != std::string::npos);
             CHECK(sd.find("#define SR_ARM_MS N3CARD_ARM_MS") != std::string::npos && sd.find("return N3CardAlpha(ageMs, showMs, closeMs);") != std::string::npos);
@@ -205,24 +197,22 @@ int main(int argc, char** argv) {
             { char tb[40]; HudPlaceText(-1, kHudDefX, tb, sizeof tb); CHECK(!strcmp(tb, "99.0 % (default)")); HudPlaceText(984, kHudDefX, tb, sizeof tb); CHECK(!strcmp(tb, "98.4 %")); }
             { HudInputs hp; hp.place.x = 300; hp.place.y = 5000; hp.place.scale = 10; Run rr; std::vector<Entry> e1(1); e1[0].id = "R0001"; e1[0].name = "A";
               CHECK(Begin(rr, e1, "T", 0) && FillHud(rr, 100, hp, hh) && hh.placeX == 300 && hh.placeY == 1000 && hh.scalePct == 50); }
-            const std::string ps = rd("../practice/practice_stats_menu.h"), hu = rd("../bossrush/bossrush_hud.h");
+            const std::string ps = rd("../practice/practice_stats_menu.h"), hu = rd("../common/boss_run/bossrush_hud.h");
             // 2.0.28: the Style Meter's place rows moved to its own tab (stylemeter/manifest.ini): 1 % steps (Step=10 per mille), like N3PlaceStep
             CHECK(ps.find("kSty") == std::string::npos);
             { std::string mf = rd("../stylemeter/manifest.ini"); mf.erase(std::remove(mf.begin(), mf.end(), '\r'), mf.end());
               CHECK(mf.find("Key=StyleMeterX\nDefault=200\nMin=0\nMax=1100\nStep=10") != std::string::npos && mf.find("Key=StyleMeterY\nDefault=270\nMin=0\nMax=1000\nStep=10") != std::string::npos); }
             CHECK(sm.find("N3PlaceAnchor(cr.right, g_cfg_sm_x,") != std::string::npos && sm.find("N3PlaceAnchor(cr.bottom, g_cfg_sm_y,") != std::string::npos);
-            CHECK(hu.find("IniInt(L\"BossRush\", L\"HudX\", brush::kHudDefX)") != std::string::npos && hu.find("WritePrivateProfileStringW(L\"BossRush\", L\"HudScale\"") != std::string::npos);
+            CHECK(hu.find("IniInt(BR_SEC, L\"HudX\", brush::kHudDefX)") != std::string::npos && hu.find("WritePrivateProfileStringW(BR_SEC, L\"HudScale\"") != std::string::npos);
             // test12 (user 02:47): the cancel lock rows head the Difficulty values page (every row, every tier; editing makes it Custom
-            // from the tier's values, as the other sliders); each speed row names its Ki bar colour in that colour
-            { int seen[kModCount] = {0}; for (int i = 0; i < kModCount; ++i) ++seen[ModPageOrder(i)];
-              bool perm = true; for (int f = 0; f < kModCount; ++f) perm = perm && seen[f] == 1; CHECK(perm);
+            // from the tier's values, as the other sliders)
+            { int seen[kModCount] = {0}; for (int i = 0; i < kModRows; ++i) ++seen[ModPageOrder(i)];
+              bool perm = true; for (int f = 0; f < kModCount; ++f) perm = perm && seen[f] == (f != kMOdSec && f != kMTempoW); CHECK(perm);
               CHECK(ModPageOrder(0) == kMRecovery && ModPageOrder(1) == kMCancelChance && ModPageOrder(2) == kMCancelCd && ModPageOrder(3) == kMBaseSpd); }
-            CHECK(ModKiColour(kMFastPct) == 1 && ModKiColour(kMFastW) == 1 && ModKiColour(kMSlowPct) == 2 && ModKiColour(kMOdPct) == 3 && ModKiColour(kMBaseSpd) == 4 && ModKiColour(kMHpPct) == 0 && ModKiColour(kMCancelCd) == 0);
             CHECK(!strncmp(ModInfo(kMCancelChance).label, "Cancel lock", 11) && !strncmp(ModInfo(kMCancelCd).label, "Cancel lock", 11));
-            { const std::string mn = rd("../bossrush/menu/boss_rush_menu.h"), tg = rd("../training/combat_access.h");  // Training's forwarder (the tool paints)
-              CHECK(mn.find("add(kItRushMod + brush::ModPageOrder(i));") != std::string::npos && mn.find("N3RkColor(vis, 0)") != std::string::npos);
-              CHECK(mn.find("g_rushCfg.difficulty = brush::kDiffCustom;") != std::string::npos);  // a slider edit = Custom, the values kept
-              CHECK(tg.find("__declspec(dllexport) int Nioh3Training_RushKiColors(int on)") != std::string::npos && tg.find("WritePrivateProfileStringA(\"BossAI\", \"RushKiBarColors\"") != std::string::npos); }
+            { const std::string mn = rd("../common/boss_run/menu/boss_rush_menu.h");
+              CHECK(mn.find("add(kItRushMod + brush::ModPageOrder(i));") != std::string::npos && mn.find("ice blue = slower, orange = faster, red = a lot faster") != std::string::npos);
+              CHECK(mn.find("g_rushCfg.difficulty = brush::kDiffCustom;") != std::string::npos); }  // a slider edit = Custom, the values kept
             CHECK(dr.find("N3CardConfirmDown(pad)") != std::string::npos && dr.find("brush::EndCardTick(") != std::string::npos && dr.find("kSummaryShowMs") == std::string::npos);
         }
     }
@@ -406,7 +396,7 @@ int main(int argc, char** argv) {
         CHECK(PresetIds(kEdoStory, rows) == (V{"R3513", "R0C12", "RA4B4"}));  // RB24D (A Sinister End) has a catalogue warning
         CHECK(PresetIds(kBakumatsuStory, rows) == (V{"R4D8E", "R401E", "R1DEA"}));
         CHECK(PresetIds(kKeianSolos, rows) == (V{"R1359", "RB3FE", "RDC12", "R3B58"}));
-        CHECK(PresetIds(kShimabaraSolos, rows) == (V{"RF8CE", "R7BAC", "R4419", "R9C20"}));
+        CHECK(PresetIds(kShimabaraSolos, rows) == (V{"RF8CE", "R7BAC", "REAED", "R4419", "R9C20"}));
         CHECK(PresetIds(kCrucibleYokai, rows) == (V{"R1352", "R23E5", "RCC53", "RDC12"}));
         CHECK(PresetIds(kWarlords, rows) == (V{"R1CBC", "R15FF", "R7B35", "R4D8E"}));
         CHECK(PresetIds(kDuellists, rows) == (V{"RC362", "R5CC4", "R3B58", "R4419"}));
@@ -508,30 +498,30 @@ int main(int argc, char** argv) {
         char b[24];
         CHECK(!strcmp(TimeText(0, b, sizeof b), "0:00.0") && !strcmp(TimeText(61234, b, sizeof b), "1:01.2") && !strcmp(TimeText(3725000, b, sizeof b), "1:02:05"));
     }
-    // ---- Rush modifiers: source contract (run from mod/Nioh3BossRematch, as build.bat does) ----
+    // ---- Rush modifiers: source contract (run from mod/bossrush, as build.bat does) ----
     // The rush page shows the Boss Matches page's own pre-pick rows (AddBossFightItems, the same item ids), so the same row text,
     // handlers and saved values apply to every rush fight. No copy of their logic, no death setting left.
     {
         auto slurp = [](const char* path) { std::ifstream f(path, std::ios::binary); std::stringstream ss; ss << f.rdbuf(); return ss.str(); };
         auto count = [](const std::string& s, const std::string& w) { int k = 0; for (size_t at = s.find(w); at != std::string::npos; at = s.find(w, at + 1)) ++k; return k; };
-        const std::string menu = slurp("../bossrush/menu/boss_rush_menu.h"), rem = RematchSource("../boss_rematch");
+        const std::string menu = slurp("../common/boss_run/menu/boss_rush_menu.h"), rem = RematchSource("one");
         CHECK(!menu.empty() && !rem.empty());
         // rule 13 (coordinator 12-20): no Boss Matches rows and no link row to its tab (death and loot rules are Boss Matches' own), and
         // no Player can't die row (Training's, on the Player page)
         CHECK(count(menu, "AddBossFightItems(add);") == 0 && count(menu, "kItFightOpts") == 0);
         CHECK(menu.find("add(kItCantDie)") == std::string::npos && menu.find("shared with them") == std::string::npos);
-        CHECK(menu.find("needs a newer Nioh3Training") == std::string::npos);  // M24: SummonNeedWhy() says "off" when Training is not loaded
-        {   const std::string hud = slurp("../bossrush/bossrush_hud.h"), trn = slurp("../bossrush/bossrush_mods.h");
-            CHECK(hud.find("IniInt(L\"BossRush\", L\"ResultShowMs\", N3CARD_SHOW_MS_DEF)") != std::string::npos && hud.find("StyleMeter") == std::string::npos);
+        CHECK(menu.find("needs a newer Nioh3Training") == std::string::npos);  // M24: RushToolsWhy() says what is missing when Training is not loaded
+        {   const std::string hud = slurp("../common/boss_run/bossrush_hud.h"), trn = slurp("../common/boss_run/bossrush_mods.h");
+            CHECK(hud.find("EndCardShowMs(IniInt(BR_SEC, L\"ResultShowMs\", 0))") != std::string::npos && hud.find("StyleMeter") == std::string::npos);
             CHECK(trn.find("g_rushCfg.kiColors") != std::string::npos && menu.find("RushKiColorsWant()") != std::string::npos);  // Boss Rush's own Ki colours
         }
         const size_t pg = rem.find("static void ItemsPageRematch(ItemAdd& add) {");
         CHECK(pg != std::string::npos && rem.find("AddBossFightItems(add);", pg) < rem.find("add.BossList()", pg));  // Boss Matches: the same rows, before the boss list
-        CHECK(menu.find("bool IsRushItem(int item) { return item >= kItRushStart && item < kItRushLast; }") != std::string::npos);  // rush handlers never take a modifier row
+        CHECK(menu.find("bool IsRushItem(int item) { return (item >= kItRushStart && item < kItRushLast) || fightopt::Is(item); }") != std::string::npos);  // rush handlers never take a modifier row
         {   // test11 (user 2:17): no Boss Rush boss pick reads save progress (g_status = Boss Matches' beaten-on-this-save state); the only
             // g_status read left is RushArenaWhy's copy of CanMatchArena's clear-guard check (rematch.cpp), not a boss filter
-            const std::string st = slurp("../bossrush/bossrush_state.h"), drv = slurp("../bossrush/bossrush_driver.h"),
-                              rec = slurp("../bossrush/bossrush_records.h"), lst = slurp("../bossrush/bossrush_list_calc.h");
+            const std::string st = slurp("../common/boss_run/bossrush_state.h"), drv = slurp("../common/boss_run/bossrush_driver.h"),
+                              rec = slurp("../common/boss_run/bossrush_records.h"), lst = slurp("../common/boss_run/bossrush_list_calc.h");
             const size_t a = st.find("const char* RushRowWhy(int row) {"), b = st.find("\n}", a);
             CHECK(a != std::string::npos && b != std::string::npos);
             const std::string body = a != std::string::npos && b != std::string::npos ? st.substr(a, b - a) : std::string("g_status");
@@ -539,7 +529,7 @@ int main(int argc, char** argv) {
             CHECK(count(st, "g_status") == 0);  // Boss Rush's own DLL: no Boss Matches save-progress state at all
             CHECK(drv.find("g_status") == std::string::npos && rec.find("g_status") == std::string::npos && menu.find("g_status") == std::string::npos && lst.find("g_status") == std::string::npos);
             CHECK(st.find("brush::PresetIds(preset, g_rows, g_rushShuffle, &RushDlcLocked())") != std::string::npos);
-            CHECK(menu.find("rcore::DlcLockRowName()") != std::string::npos);  // the pick list blocks a DLC row as Boss Matches' lists do
+            CHECK(menu.find("rcore::DlcLockRowName(dl, ") != std::string::npos);  // the pick list blocks a DLC row as Boss Matches' lists do
         }
         for (const char* w : {"DeathCfgToggle", "LvSyncToggle", "NoFinToggle", "TuneStep", "Nioh3Training_SetDeathCfg", "Nioh3Training_SetNoFinisher", "Nioh3Training_SetTuning"})
             CHECK(menu.find(w) == std::string::npos);  // no second copy of their logic
@@ -553,64 +543,51 @@ int main(int argc, char** argv) {
         const Mods d = DiffMods(kDiffDefault), v = DiffMods(kDiffVeteran), m = DiffMods(kDiffDemon), n = DiffMods(kDiffNightmare);
         CHECK(ModsStock(d) && !ModsStock(v) && !ModsStock(m) && !ModsStock(n));
         { const N3RushCfg dc = BuildRushCfg(d, 0, 1); CHECK(dc.on && BuildRushCfg(d, 7, 1).on && dc.hpPct == 100); }  // test11: Default on for the base-game HP, stock speed (rush_phases_test.cpp)
-        CHECK(v.v[kMChance] == 30 && m.v[kMChance] == 45 && n.v[kMChance] == 55);
-        CHECK(v.v[kMEnrage] == 10 && m.v[kMEnrage] == 20 && n.v[kMEnrage] == 25);
-        CHECK(v.v[kMHpPct] == 102 && v.v[kMDmgPct] == 102 && m.v[kMHpPct] == 104 && m.v[kMDmgPct] == 104 && n.v[kMHpPct] == 106 && n.v[kMDmgPct] == 106);  // test11: very light (user 02:09 / 02:20)
-        CHECK(d.v[kMDmgPct] == 100 && ModInfo(kMDmgPct).def == 100 && ModInfo(kMDmgPct).lo == 50 && ModInfo(kMDmgPct).hi == 300 && ModInfo(kMMomDmg).hi == 10);  // Custom range kept, default 100
-        for (int dd = 0; dd < kDiffCustom; ++dd) { const Mods x = DiffMods(dd); CHECK(x.v[kMMomDmg] == 0 && x.v[kMDmgPct] == 100 + 2 * dd && x.v[kMDmgPct] == x.v[kMHpPct]); for (int k = 0; k < 40; ++k) CHECK(BuildRushCfg(x, k, 1).dmgPct == x.v[kMDmgPct]); }  // no momentum damage: no stacking
-        // 2.0.16-test8 health rule (user: only modest HP increases): Default stock, each tier a small step (<= 5 points), none above +25 %,
-        // and the bosses' health never grows along the run (momentum is damage / speed only): no stacking
-        CHECK(d.v[kMHpPct] == 100 && n.v[kMHpPct] == 106 && ModInfo(kMHpPct).lo == 100 && ModInfo(kMHpPct).hi == 150);  // test11: base game, Custom 100 .. 150
-        // 2.0.16-test8 light tempo retune (user 01:11): every changed value within 20 % of test7's table; slower weighs more, the rest less
-        {   static const int old[3][kModCount] = {
-                {35, 10, 50, 130, 20, 80, 10, 130, 6, 20, 103, 150, 3, 1, 70, 100, 20, 6000},  // test7 table (the tempo retune's base)
-                {50, 20, 45, 145, 15, 75, 20, 150, 8, 25, 106, 200, 5, 2, 50, 110, 30, 4500},
-                {65, 25, 40, 160, 10, 70, 25, 170, 10, 30, 110, 260, 6, 2, 35, 115, 40, 3500}};
-            for (int t = 0; t < 3; ++t) {
-                const Mods x = DiffMods(kDiffVeteran + t);
-                for (int f = 0; f < kMCancelChance; ++f) if (f != kMDmgPct && f != kMMomDmg) CHECK(std::abs(x.v[f] - old[t][f]) * 100 <= 20 * old[t][f]);
-                const int sumNew = x.v[kMFastW] + x.v[kMSlowW] + x.v[kMOdW] + x.v[kMTempoW], sumOld = old[t][kMFastW] + old[t][kMSlowW] + old[t][kMOdW] + old[t][kMTempoW];
-                CHECK(x.v[kMSlowW] * sumOld > old[t][kMSlowW] * sumNew);  // slower: a bigger share of the events
-                CHECK(x.v[kMChance] < old[t][kMChance] && x.v[kMBaseSpd] <= old[t][kMBaseSpd]);  // more time at the base, base not higher
+        // 2026-12-25: t13's Nightmare is one tier's feel (kFeelTier), the harder ones go up from it; both ways of the switch
+        static const int feelRow[kModCount] = {60, 25, 60, 135, 55, 70, 80, 160, 9, 40, 100, 150, 0, 2, 35, 100, 100, 3500, 150};
+        static_assert(kFeelTier == kDiffVeteran || kFeelTier == kDiffDemon, "the t13 feel is Veteran or Demon");
+        for (int feel = kDiffVeteran; feel <= kDiffDemon; ++feel) {
+            const Mods t[4] = {DiffModsAt(0, feel), DiffModsAt(1, feel), DiffModsAt(2, feel), DiffModsAt(3, feel)};
+            CHECK(ModsStock(t[0]) && ModsText(t[0]) == ModsText(d) && ModsText(t[3]) == ModsText(DiffModsAt(3, kDiffVeteran)));  // Default and Nightmare are the same either way
+            for (int f = 0; f < kModCount; ++f) CHECK(t[feel].v[f] == feelRow[f]);
+            CHECK(t[3].v[kMDmgPct] == 205 && t[3].v[kMHpPct] == 100 && t[3].v[kMChance] == 85 && t[3].v[kMEnrage] == 50 && t[3].v[kMFastPct] == 145 && t[3].v[kMSlowPct] == 80 && t[3].v[kMOdPct] == 171 && t[3].v[kMCancelCd] == 2000);
+            if (feel == kDiffVeteran) CHECK(t[2].v[kMDmgPct] == 185 && t[2].v[kMHpPct] == 100 && t[2].v[kMChance] == 70 && t[2].v[kMEnrage] == 35 && t[2].v[kMFastPct] == 140 && t[2].v[kMSlowPct] == 75 && t[2].v[kMOdPct] == 165 && t[2].v[kMCancelCd] == 2750);
+            else { CHECK(t[1].v[kMDmgPct] == 125 && t[1].v[kMHpPct] == 100 && t[1].v[kMKiPct] == 125 && t[1].v[kMFastPct] == 117 && t[1].v[kMSlowPct] == 85 && t[1].v[kMOdPct] == 130 && t[1].v[kMCancelChance] == 50 && t[1].v[kMCancelCd] == 9750);
+                for (int f = 0; f < kModCount; ++f) { const int z = f == kMCancelChance ? 0 : f == kMCancelCd ? 16000 : d.v[f]; CHECK(t[1].v[f] == z + (feelRow[f] - z) / 2); } }   // halfway to the plain game
+            for (int i = 1; i < 4; ++i) {
+                for (int f : {kMChance, kMEnrage, kMFastPct, kMOdW, kMOdPct, kMHpPct, kMDmgPct, kMKiPct, kMBaseSpd, kMMomSpd, kMMomDmg}) CHECK(t[i - 1].v[f] <= t[i].v[f]);  // each tier at least as hard
+                CHECK(t[i - 1].v[kMDmgPct] < t[i].v[kMDmgPct] && t[i].v[kMHpPct] == 100 && t[i].v[kMDmgPct] <= 300 && t[i].v[kMMomDmg] == 0);
+                if (i > 1) CHECK(t[i].v[kMCancelCd] < t[i - 1].v[kMCancelCd] && t[i].v[kMCancelCd] >= 2000 && t[i].v[kMCancelChance] >= t[i - 1].v[kMCancelChance] && t[i].v[kMRecovery] <= t[i - 1].v[kMRecovery]);
+                for (int f = 0; f < kModCount; ++f) CHECK(t[i].v[f] == ClampMod(f, t[i].v[f]));   // inside the Custom editor's range
+                for (int k = 0; k < 40; ++k) { const N3RushCfg c = BuildRushCfg(t[i], k, 1); CHECK(c.dmgPct == t[i].v[kMDmgPct] && c.hpPct == t[i].v[kMHpPct] && c.kiPct == t[i].v[kMKiPct]); }   // nothing cuts them on the way to the Combat tool, nothing stacks
             }
         }
-        for (int dd = 0; dd < kDiffCustom; ++dd) {
-            const Mods x = DiffMods(dd);
-            CHECK(x.v[kMHpPct] >= 100 && x.v[kMHpPct] <= 106 && (dd == 0 || x.v[kMHpPct] - DiffMods(dd - 1).v[kMHpPct] == 2));
-            for (int k = 0; k < 40; ++k) CHECK(BuildRushCfg(x, k, 1).hpPct == x.v[kMHpPct]);
-        }
+        if (kFeelTier == kDiffVeteran) CHECK(TierText(kMHpPct) == "100 / 100 / 100 / 100 %" && TierText(kMDmgPct) == "100 / 150 / 185 / 205 %" && TierText(kMKiPct) == "100 / 150 / 150 / 150 %");
+        CHECK(d.v[kMDmgPct] == 100 && ModInfo(kMDmgPct).def == 100 && ModInfo(kMDmgPct).lo == 50 && ModInfo(kMDmgPct).hi == 300 && ModInfo(kMMomDmg).hi == 10);  // Custom range kept, default 100
+        CHECK(ModInfo(kMHpPct).lo == 100 && ModInfo(kMHpPct).hi == 100);  // the base game's, Custom too
         // test11 real max HP: rush_speed_test.c (Combat tool)
         {   // user 02:24: no hit multiplier at all: the player's hits on a rush boss are 100 % whatever the tier (and the fallback is gone)
             std::ifstream f("../tools/combat/combat_rush.h", std::ios::binary); std::stringstream ss; ss << f.rdbuf(); const std::string g = ss.str();
             CHECK(!g.empty() && g.find("g_rush_hpFallback") == std::string::npos && g.find("InterlockedExchange(&g_rush_toBoss, g_rhp.act && g_rhp.comp > 100 ? g_rhp.comp : 100); InterlockedExchange(&g_rush_byBoss, c.dmgPct);") != std::string::npos);  // test13: >= 100 always (arena level compensation only raises)
         }
-        CHECK(BuildRushCfg(n, 7, 1).hpPct == 106 && BuildRushCfg(d, 0, 1).hpPct == 100);  // test11: real max HP x the tier (Training), hits unscaled
+        CHECK(BuildRushCfg(n, 7, 1).hpPct == 100 && BuildRushCfg(d, 0, 1).hpPct == 100);  // test11: real max HP x the tier (Training), hits unscaled
         CHECK(BuildRushCfg(d, 0, 1).on == 1 && ModsStock(d));  // Default is stock but still on: every boss gets its base-game max HP
         { Mods lo = d; lo.v[kMHpPct] = 30; CHECK(ClampMods(lo).v[kMHpPct] == 100); }
-        CHECK(v.v[kMOdW] > 0 && m.v[kMOdW] > v.v[kMOdW] && n.v[kMOdSec] == 9 && n.v[kMOdPct] == 170 && n.v[kMFastPct] == 150);  // rhythm2: 160 x base 108 hit the 170 cap (= overdrive)
-        CHECK(m.v[kMMomDmg] == 0 && n.v[kMMomDmg] == 0 && n.v[kMMomSpd] == 2 && v.v[kMRecovery] == 70 && m.v[kMRecovery] == 50 && n.v[kMRecovery] == 35);
-        CHECK(d.v[kMBaseSpd] == 100 && v.v[kMBaseSpd] == 100 && m.v[kMBaseSpd] == 105 && n.v[kMBaseSpd] == 108);
-        for (int f : {kMChance, kMEnrage, kMFastPct, kMOdW, kMOdPct, kMOdSec, kMTempoW, kMHpPct, kMDmgPct, kMMomDmg, kMMomSpd, kMBaseSpd})
-            CHECK(d.v[f] <= v.v[f] && v.v[f] <= m.v[f] && m.v[f] <= n.v[f]);  // each tier at least as hard
-        CHECK(v.v[kMRecovery] > m.v[kMRecovery] && m.v[kMRecovery] > n.v[kMRecovery]);  // move cancelling: sooner each tier
-        // move-cancel lockout: a chance per attack and a cooldown after a cancel; more and sooner each tier, Default = off (100 / 0)
-        CHECK(d.v[kMCancelChance] == 100 && d.v[kMCancelCd] == 0);
-        CHECK(v.v[kMCancelChance] == 15 && v.v[kMCancelCd] == 12000 && m.v[kMCancelChance] == 25 && m.v[kMCancelCd] == 9000 && n.v[kMCancelChance] == 35 && n.v[kMCancelCd] == 7000);
-        // test10: the lockout is at least twice test8's on every tier and the chance lower (user 01:33 'lock noticeably longer')
-        CHECK(v.v[kMCancelCd] >= 2 * 6000 && m.v[kMCancelCd] >= 2 * 4500 && n.v[kMCancelCd] >= 2 * 3500 && v.v[kMCancelChance] < 20 && m.v[kMCancelChance] < 30 && n.v[kMCancelChance] < 40);
-        CHECK(n.v[kMCancelCd] == ClampMod(kMCancelCd, n.v[kMCancelCd]) && v.v[kMCancelCd] == ClampMod(kMCancelCd, v.v[kMCancelCd]));  // inside the Custom editor's range
-        CHECK(BuildRushCfg(n, 0, 1).cancelChancePct == 35 && BuildRushCfg(n, 0, 1).cancelCdMs == 7000 && BuildRushCfg(d, 0, 1).cancelChancePct == 100);
+        { const Mods old = ModsParse("85,50,60,145,45,80,100,171,9,40,155,205,0,2,35,100,100,2000,150", d); CHECK(ModsText(old) == ModsText(n)); }   // a Custom saved with more health: only that is clamped, all the rest stays
+        CHECK(d.v[kMBaseSpd] == 100 && d.v[kMCancelChance] == 100 && d.v[kMCancelCd] == 0 && d.v[kMKiPct] == 100 && BuildRushCfg(n, 5, 1).kiPct == 150 && BuildRushCfg(d, 5, 1).kiPct == 100);
+        { Mods c = d; c.v[kMKiPct] = 101; CHECK(!ModsStock(c)); c.v[kMKiPct] = 900; CHECK(ClampMods(c).v[kMKiPct] == 300); c.v[kMKiPct] = 20; CHECK(ClampMods(c).v[kMKiPct] == 100); }
+        CHECK(BuildRushCfg(n, 0, 1).cancelChancePct == 100 && BuildRushCfg(n, 0, 1).cancelCdMs == 2000 && BuildRushCfg(d, 0, 1).cancelChancePct == 100);
         { const Mods old = ModsParse("0,0,0,100,0,100,0,100,6,0,100,100,0,0,50,100", d); CHECK(old.v[kMRecovery] == 50 && old.v[kMCancelChance] == 100 && old.v[kMCancelCd] == 0); }  // a v2 mods= line: no lockout
         { Mods c = d; c.v[kMCancelCd] = 99999; c.v[kMCancelChance] = -5; c = ClampMods(c); CHECK(c.v[kMCancelCd] == 15000 && c.v[kMCancelChance] == 0); }
         { N3RushCfg c = BuildRushCfg(n, 0, 1); c.cancelCdMs = 99999; c.cancelChancePct = 300; CHECK(N3RushSanitize(&c) && c.cancelCdMs == 30000 && c.cancelChancePct == 100); }
         for (int dd = 0; dd < kDiffCount; ++dd) { const Mods x = DiffMods(dd); for (int f = 0; f < kModCount; ++f) CHECK(x.v[f] == ClampMod(f, x.v[f])); }
         // momentum: boss k gets k steps
         const N3RushCfg c0 = BuildRushCfg(n, 0, 9), c4 = BuildRushCfg(n, 4, 9);
-        CHECK(c0.on && c0.size == (int)sizeof(N3RushCfg) && c0.version == N3RUSH_VERSION && c0.dmgPct == 106 && c4.dmgPct == 106 && c0.basePct == 108 && c4.basePct == 116);
-        CHECK(c0.chancePct == 55 && c0.enrageHpPct == 40 && c0.enrageAddPct == 25 && c0.hpPct == 106 && c0.recoveryPct == 35 && c0.odMaxMs == 6000 && c0.odMinMs == 4000 && c0.tempoW == 0 && c0.tempoSlowPct == 70 && c0.tempoFastPct == 140);
-        CHECK(c0.fastPct == 150 && c0.odPct == 170 && c0.odCoolMs == 32000 && N3RushClampSpeed(c0.basePct * c0.fastPct / 100) == 162 && N3RushClampSpeed(c0.basePct * c0.slowPct / 100) == 75 && c0.slowMinMs == 6000 && c0.slowMaxMs == 9000);
+        CHECK(c0.on && c0.size == (int)sizeof(N3RushCfg) && c0.version == N3RUSH_VERSION && c0.dmgPct == 205 && c4.dmgPct == 205 && c0.basePct == 100 && c4.basePct == 108);
+        CHECK(c0.chancePct == 85 && c0.enrageHpPct == 40 && c0.enrageAddPct == 50 && c0.hpPct == 100 && c0.recoveryPct == 35 && c0.odMaxMs == 6000 && c0.odMinMs == 4000 && c0.tempoW == 0 && c0.tempoSlowPct == 70 && c0.tempoFastPct == 140);
+        CHECK(c0.fastPct == 145 && c0.odPct == 171 && c0.odCoolMs == 32000 && N3RushClampSpeed(c0.basePct * c0.fastPct / 100) == 145 && N3RushClampSpeed(c0.basePct * c0.slowPct / 100) == 80 && c0.slowMinMs == 6000 && c0.slowMaxMs == 9000);
         CHECK(c0.fastMinMs == 6000 && c0.fastMaxMs == 10000 && c0.odW == DiffMods(kDiffNightmare).v[kMOdW] / 2);  // test11 phases: held 6-10 s, overdrive rarer
-        CHECK(BuildRushCfg(n, 200, 9).basePct == 170 && BuildRushCfg(n, 200, 9).dmgPct == 106);  // clamps hold for a long run
+        CHECK(BuildRushCfg(n, 5, 9).basePct == 110 && BuildRushCfg(n, 200, 9).basePct == 110 && BuildRushCfg(n, 200, 9).dmgPct == 205);  // clamps hold for a long run
         {   // test11 Modifiers (user 02:22 'slow mode only fast mode ... and cancel only'): the phase-picker filter on the real stepper, per tier.
             // Only the mode's phase kinds ever run; a phase-only mode has no move cancelling, Cancels only no phases at stock base speed,
             // None neither; health and damage stay the tier's; Mixed = the plain config.
@@ -618,7 +595,7 @@ int main(int argc, char** argv) {
                 const Mods x = DiffMods(t);
                 for (int mode = 0; mode < kModeCount; ++mode) {
                     const N3RushCfg c = BuildRushCfgMode(x, 2, 11, mode), plain = BuildRushCfg(x, 2, 11);
-                    CHECK(c.on == 1 && c.hpPct == plain.hpPct && c.dmgPct == plain.dmgPct && c.tempoW == 0);
+                    CHECK(c.on == 1 && c.hpPct == plain.hpPct && c.dmgPct == plain.dmgPct && c.kiPct == plain.kiPct && c.tempoW == 0);
                     if (mode == kModeMixed) CHECK(!memcmp(&c, &plain, sizeof c));
                     const bool cancels = mode == kModeMixed || mode == kModeCancels;
                     CHECK(cancels ? (c.cancelChancePct == x.v[kMCancelChance] && c.cancelCdMs == x.v[kMCancelCd] && c.recoveryPct == x.v[kMRecovery])
@@ -630,7 +607,7 @@ int main(int argc, char** argv) {
             CHECK(ModeParse("bogus", kModeMixed) == kModeMixed && !strcmp(ModeName(99), "Mixed"));
             { Settings u; CHECK(LoadText("preset=story\n", u) && u.mode == kModeMixed); }  // an older file: Mixed
             CHECK(RecDiffPart(kDiffDemon, DiffMods(kDiffDemon)) == RecDiffPart(kDiffDemon, DiffMods(kDiffDemon), kModeMixed));
-            CHECK(RecDiffPart(kDiffDemon, DiffMods(kDiffDemon), kModeFast) == "demon-" N3_RUSH_REC_RULES "-fast");
+            CHECK(RecDiffPart(kDiffDemon, DiffMods(kDiffDemon), kModeFast) == "demon-" + RecRules() + "-fast");
             CHECK(RecDiffPart(kDiffCustom, DiffMods(kDiffDemon), kModeCancels).find("-cancels") != std::string::npos);
             for (int a2 = 0; a2 < kModeCount; ++a2) for (int b2 = a2 + 1; b2 < kModeCount; ++b2) CHECK(RecDiffPart(kDiffNightmare, n, a2) != RecDiffPart(kDiffNightmare, n, b2));
         }
@@ -642,15 +619,20 @@ int main(int argc, char** argv) {
         // clamp / parse
         Mods wild = d; wild.v[kMFastPct] = 400; wild.v[kMSlowPct] = 10; wild.v[kMHpPct] = 900; wild.v[kMChance] = -5;
         wild = ClampMods(wild);
-        CHECK(wild.v[kMFastPct] == 170 && wild.v[kMSlowPct] == 50 && wild.v[kMHpPct] == 150 && wild.v[kMChance] == 0);
+        CHECK(wild.v[kMFastPct] == 200 && wild.v[kMSlowPct] == 40 && wild.v[kMHpPct] == 100 && wild.v[kMChance] == 0);
         CHECK(ModsText(ModsParse(ModsText(n), d)) == ModsText(n));
         const Mods p = ModsParse("40,x,,999", d);
-        CHECK(p.v[kMChance] == 40 && p.v[kMEnrage] == d.v[kMEnrage] && p.v[kMFastPct] == 170);
+        CHECK(p.v[kMChance] == 40 && p.v[kMEnrage] == d.v[kMEnrage] && p.v[kMFastPct] == 200);
         // state file: a preset always loads its own values; Custom keeps the saved ones; stock default
         Settings s0;
         CHECK(s0.difficulty == kDiffDefault && ModsStock(s0.mods));
         Settings sv;
         CHECK(LoadText("difficulty=demon\nmods=1,2,3\n", sv) && sv.difficulty == kDiffDemon && ModsText(sv.mods) == ModsText(m));
+        {   // a saved Nightmare with an older version's values takes this version's; only Custom keeps saved values
+            const char* const was = "mods=55,25,35,150,12,70,22,170,9,27,106,106,0,2,35,108,35,7000\n";
+            for (int o = 0; o < 2; ++o) { Settings u; CHECK(LoadText(o ? std::string(was) + "difficulty=nightmare\n" : std::string("difficulty=nightmare\n") + was, u) && u.difficulty == kDiffNightmare && ModsText(u.mods) == ModsText(n)); }
+            Settings u; CHECK(LoadText(std::string("difficulty=custom\n") + was, u) && ModsText(u.mods) == "55,25,35,150,12,70,22,170,9,27,100,106,0,2,35,108,35,7000,100");  // a line from before the Ki value: base-game Ki; its 106 % health is the base game's now
+        }
         Settings sc; Mods cm = m; cm.v[kMChance] = 55;
         sc.difficulty = kDiffCustom; sc.mods = cm;
         Settings back;
@@ -741,43 +723,44 @@ int main(int argc, char** argv) {
     // ---- Rush modifiers: driver contract (the run's end always turns them off) ----
     {
         auto slurp = [](const char* path) { std::ifstream f(path, std::ios::binary); std::stringstream ss; ss << f.rdbuf(); return ss.str(); };
-        const std::string drv = slurp("../bossrush/bossrush_driver.h");
+        const std::string drv = slurp("../common/boss_run/bossrush_driver.h");
         const size_t end = drv.find("void RushEnd(brush::Outcome o, const char* why) {");
         CHECK(end != std::string::npos && drv.find("RushModsSend(false, now);", end) < drv.find("\n}", end));
         CHECK(drv.find("if (!r.Active()) {\n        g_rushWatch.store(false); g_rushArenaRow.store(-1); RushModsSend(false, now);") != std::string::npos);
         const std::string tr = slurp("../tools/combat/combat_rush.h"), spd = slurp("../tools/combat/combat_speed.h"), calc = slurp("../tools/combat/combat_calc.h");
         CHECK(tr.find("const int on = N3CbLeaseLive((uint64_t)lease, c.on, real);") != std::string::npos && calc.find("now - lease < N3RUSH_LEASE_MS") != std::string::npos);  // a lapsed lease = stock
         // paused (mod menu pause, F9 freeze, the game's pause, time scale 0): the event clock holds and no event starts or ends
-        CHECK(tr.find("const ULONGLONG now = N3RushClockStep(&g_rush_clk, real, paused);") != std::string::npos);
+        CHECK(tr.find("const ULONGLONG now = N3RushClockStep(&g_rush_clk, (uint64_t)RushMs(), paused);") != std::string::npos);
         CHECK(tr.find("if (paused) return;") != std::string::npos && tr.find("if (paused) return;") < tr.find("N3RushStep(&c, &g_rush_st, now, hp)"));
         CHECK(tr.find("g_core->ctx_get(\"training.frozen\", 0)) return 1;") != std::string::npos && tr.find("gs && (gs[3] | gs[4])") != std::string::npos);  // Training's menu pause / F9 freeze via Fight Context
         CHECK(tr.find("if (gs && gs[2]) { InterlockedExchange(&g_ntg, 0); RushTick(0); return; }") != std::string::npos);  // loading = stock
-        CHECK(tr.find("static int CbRushSpeedFor(uint64_t a) { return g_rush_live && CbRushActor(a) ? N3RushClampSpeed((int)g_rush_pct) : 0; }") != std::string::npos);  // the hook clamps again
+        CHECK(tr.find("if (!g_rush_live || !CbRushActor(a)) return 0;") != std::string::npos && tr.find("return g_rush_pct == N3BT_HELD_PCT ? N3BT_HELD_PCT : N3RushClampSpeed((int)g_rush_pct);") != std::string::npos);  // the hook clamps again
+        CHECK(tr.find("GetTickCount() - g_rush_holdT <= 300u && RushRowNow(a) == (uint64_t)held) return (int)g_rush_midPct;") != std::string::npos);  // slower than that only in a middle gap, as long as that very attack runs
         CHECK(spd.find("const int rush = a == me ? 0 : CbRushSpeedFor(a);") != std::string::npos);
         // the run's arena: the Trips tool's in-place swap (Fight now's transition) or the Bosses tool's summon, only with the player verified
         // there; the trip is the Trips tool's Fight now with no boss (g_arenaOnlyRow) or its travel; a failure is retried once, then the run
         // ends with "Couldn't summon <boss> in <arena>" - never another arena. Boss Rush is its own DLL: every capability is a tool's.
-        const std::string game = slurp("../bossrush/bossrush_game.h"), rem = RematchSource("../boss_rematch");
-        const std::string menu = slurp("../bossrush/menu/boss_rush_menu.h"), tools = slurp("../bossrush/bossrush_tools.h");
+        const std::string game = slurp("../common/boss_run/bossrush_game.h"), rem = RematchSource("one");
+        const std::string menu = slurp("../common/boss_run/menu/boss_rush_menu.h"), tools = slurp("../common/boss_run/bossrush_tools.h");
         CHECK(game.find("if (!RushInArenaNow(ar, w)) { Refuse(") != std::string::npos && game.find("if (!RushInArenaNow(ar, w))") < game.find("g_trips->rush_fight(&q)"));
         CHECK(game.find("g_trips->rush_fight(&q)") < game.find("g_summon->spawn(&q)") && game.find("if (g_trips->caps & N3TRIPS_CAP_SWAP)") < game.find("g_trips->rush_fight(&q)"));
         // the run's first arena is a mission load: the gear check comes before the request, for the page's rows and the run alike
-        {   const std::string st = slurp("../bossrush/bossrush_state.h"), arena = st.substr(st.find("const char* CanArena(int row)"), 1200);
+        {   const std::string st = slurp("../common/boss_run/bossrush_state.h"), arena = st.substr(st.find("const char* CanArena(int row)"), 1200);
             CHECK(arena.find("return N3GearGate(g_trips, r.missionId, r.world);") < arena.find("const char* CanMatchArena") && arena.find("return nullptr;") > arena.find("const char* CanMatchArena"));
             CHECK(game.find("if (const char* why = CanArena(row)) { Refuse(why); return; }") < game.find("g_trips->fight_now(&q)"));
         }
         CHECK(game.find("TrainingExport") == std::string::npos && game.find("Nioh3Training_RushFight") == std::string::npos && game.find("ResumeArm") == std::string::npos);
         for (const char* f : {"bossrush_game.h", "bossrush_driver.h", "bossrush_state.h", "bossrush_mods.h", "bossrush_hud.h", "bossrush_records.h", "menu/boss_rush_menu.h"}) {
-            const std::string src = slurp((std::string("../bossrush/") + f).c_str());  // rule 13: nothing reaches into Boss Rematch's or Training's code
+            const std::string src = slurp((std::string("../common/boss_run/") + f).c_str());  // rule 13: nothing reaches into Boss Rematch's or Training's code
             CHECK(!src.empty() && src.find("TrainingExport(") == std::string::npos && src.find("Nioh3EngineFix_RushHud") == std::string::npos && src.find("g_live") == std::string::npos);
         }
         // from Boss Rematch's menu_rules_test (M24 / M11): Training off is never "too old"; the rush cancel rows follow the Combat tool's move_cancel_state
-        {   const std::string st = slurp("../bossrush/bossrush_state.h"), md = slurp("../bossrush/bossrush_mods.h");
+        {   const std::string st = slurp("../common/boss_run/bossrush_state.h"), md = slurp("../common/boss_run/bossrush_mods.h");
             CHECK(menu.find("newer Nioh3Training") == std::string::npos && st.find("newer Nioh3Training") == std::string::npos && md.find("newer Nioh3Training") == std::string::npos);
-            CHECK(menu.find("g_combat->move_cancel_state()") != std::string::npos && menu.find("if (cancelOk || !IsRushCancelField(") != std::string::npos);
+            CHECK(menu.find("g_combat->move_cancel_state()") != std::string::npos && menu.find("(cancelOk || !IsRushCancelField(") != std::string::npos);
             CHECK(menu.find("add(kItCantDie)") == std::string::npos && menu.find("AddBossFightItems(add);") == std::string::npos);
         }
-        CHECK(tools.find("N3SvcGet(g_core, x.name, x.ver)") != std::string::npos && tools.find("g_core->svc_acquire(n, \"BossRush\")") != std::string::npos);
+        CHECK(tools.find("N3SvcGet(g_core, x.name, x.ver)") != std::string::npos && tools.find("g_core->svc_acquire(n, BR_ID)") != std::string::npos);
         {
             // C1 slice 2: Boss Rush's trips and the cover core live in the Trips tool (tools/trips/trips_rush.h, trips_cover.h, trips_place.h)
             const std::string fnow = slurp("../training/training_fightnow.h"), ec = slurp("../tools/trips/trips_cover.h"), rush = slurp("../tools/trips/trips_rush.h");
@@ -800,9 +783,8 @@ int main(int argc, char** argv) {
                 CHECK(a0 != std::string::npos && rush.find("if (RushSwapImpl(boss, tr->mission)) return 1;", a0) != std::string::npos);
                 CHECK(rush.find("InterlockedIncrement(&g_rf.travelRefused);", a0) < rush.find("return RushTravelPlace(tr);", a0));
                 CHECK(rush.find("static int RushSwapImpl(uint32_t bossMission, uint32_t arenaMission);") < rush.find("static int TpTravelArrival(uint32_t mission) {"));
-                CHECK(rf.find("N3T_API int Nioh3Training_RushTravelFight(uint32_t arenaMission, uint32_t bossMission)") != std::string::npos);
                 CHECK(rush.find("g_rf.travelBoss = bossMission;") < rush.find("const int ok = FightNowEntry(ra->mission);"));
-                CHECK(rf.find("InterlockedIncrement(&g_rf.sessions);") != std::string::npos && rf.find("N3T_API int Nioh3Training_RushSessions(void)") != std::string::npos);
+                CHECK(rf.find("InterlockedIncrement(&g_rf.sessions);") != std::string::npos);
                 // the cross-world hold also holds the no-boss release (23:06:39.972: released in the same tick the hold began)
                 const size_t h0 = arena.find("cross-world: holding boss spawn + control until the arena cells are in");
                 CHECK(h0 != std::string::npos && arena.find("holding = 1;", h0) < arena.find("goto owner_wait;", h0));
@@ -828,7 +810,7 @@ int main(int argc, char** argv) {
             CHECK(arena.find("if (!g_ar.spawned && !g_ar.noBoss) {") != std::string::npos && arena.find("int res = g_ar.noBoss ||") != std::string::npos);
             CHECK(rush.find("RushSessionNext(1);  // host edit: g_rf.sessionNext = 1\n    const int ok = FightNowPlace(&c);") != std::string::npos);
             CHECK(ses.find("if (g_tr.beaten && g_rf.session) { RushLost(); return; }") < ses.find("TrainRetry(\"player beaten (Practice: retry in place)\")"));
-            CHECK(ses.find("!g_rf.session && now - g_tr.tWin >= (DWORD)g_cfg_tr_win") != std::string::npos && gate.find("if (g_tr.active && g_rf.session) return;") != std::string::npos);
+            CHECK(ses.find("!g_rf.session && now - g_tr.tWin >= (DWORD)g_cfg_tr_win") != std::string::npos && gate.find("if (!g_cfg_gate || !g_tr.active || g_rf.session) {") != std::string::npos);
             CHECK(rf.find("InterlockedIncrement(&g_rf.losses);") != std::string::npos && rf.find("TrainStop(\"Boss Rush: player beaten\");") != std::string::npos && rf.find("PlayerRecoveryWarp") == std::string::npos && rf.find("TrainRetry") == std::string::npos);
             CHECK(rush.find("ClearPicks();") < rush.find("FightNowEntry(ra->mission)") && rush.find("SetPracticeNext") == std::string::npos);
             CHECK(rush.find("ArenaNativeDuplicateOf(g_rf.suppressPl, g_rf.suppressChr, g_rf.suppressWorld, \"RUSH arena boss\")") != std::string::npos && rf.find("TpRushSuppressTick();") != std::string::npos);
@@ -846,8 +828,8 @@ int main(int argc, char** argv) {
         CHECK(drv.find("brush::TravelFightStep(g_rushSessions0, TripsSessions(), g_rushTravelRefused0, TripsTravelRefused(), began)") != std::string::npos);
         CHECK(game.find("RushReq(q, bm, g_rows[(size_t)row].missionId, 0);") < game.find("const int rc = g_trips->travel(&q);"));
         // trace: queue changes (the 10 s 'mission queue busy'), run phases, death / win inputs
-        CHECK(rem.find("BossRush TRACE") == std::string::npos && rem.find("bossrush/") == std::string::npos && drv.find("BossRush TRACE: phase %s -> %s") != std::string::npos);  // Boss Matches traces no rush any more
-        CHECK(drv.find("BossRush TRACE: death inputs:") < drv.find("if (brush::Died(r, now))") && drv.find("BossRush TRACE: win inputs:") < drv.find("brush::Won(r, now);"));
+        CHECK(rem.find("BossRush TRACE") == std::string::npos && rem.find("bossrush/") == std::string::npos && drv.find("BR_LOG \" TRACE: phase %s -> %s") != std::string::npos);  // Boss Matches traces no rush any more
+        CHECK(drv.find("BR_LOG \" TRACE: death inputs:") < drv.find("if (brush::Died(r, now))") && drv.find("BR_LOG \" TRACE: win inputs:") < drv.find("brush::Won(r, now);"));
         CHECK(drv.find("g_rushDeathSeen != d || lost") != std::string::npos && drv.find("TripsFlowEnd(") != std::string::npos);
         CHECK(drv.find("RushNextStep() == brush::kStepSummon ? RushHereGate() : Gates(0)") != std::string::npos);
         {   // the summon's gate: the Trips tool's (loading, paused, online, no save, a trip running, a native request pending, a Picture
@@ -855,17 +837,17 @@ int main(int argc, char** argv) {
             const size_t g0 = game.find("const char* RushHereGate() {"), g1 = g0 == std::string::npos ? g0 : game.find("\n}", g0);
             const std::string hg = g0 != std::string::npos && g1 != std::string::npos ? game.substr(g0, g1 - g0) : std::string();
             CHECK(hg.find("Gates(N3TRIP_F_SWAP_ONLY)") != std::string::npos && hg.find("N3TRIPS_ST_PENDING | N3TRIPS_ST_RUNNING | N3TRIPS_ST_RETURNING") != std::string::npos);
-            CHECK(hg.find("BossFightActive() && SessionMode() != 2") != std::string::npos && game.find("RosterStillPending") == std::string::npos);
+            CHECK(hg.find("BossFightActive() && !RushPracticeOn()") != std::string::npos && game.find("RosterStillPending") == std::string::npos);
             CHECK(game.find("g_trips->can_start(tripFlags, why, (int)sizeof why)") != std::string::npos);
         }
         CHECK(menu.find("g_uiPages.Enter(uRushPresets, g_sel)") != std::string::npos && menu.find("g_uiPages.Enter(uRushArenas, g_sel)") != std::string::npos);
         // the arena picker is Training's arena list (common/list_pick_calc.h): the same filter row, order, favorites; no copy of the sort
         {
-            const std::string page = slurp("../bossrush/bossrush_page.h");
+            const std::string page = slurp("../common/boss_run/bossrush_page.h");
             CHECK(menu.find("rcore::ArenaPickItems(g_rows, g_listCycle, filtered ? ListStopRef() : 0, kItRushArenaPick, brush::ArenaListRow,") != std::string::npos);
-            CHECK(menu.find("add(kItListFilter);") != std::string::npos && menu.find("FavHas(kFavTrain, g_rows[i].id)") != std::string::npos);
+            CHECK(menu.find("add(kItListFilter);") != std::string::npos && menu.find("FavHas(g_rows[i].id)") != std::string::npos);
             // F-tr: Training's own arena list (Choose an arena) is in Training's tab now (training/menu/tr_pages.h), not Boss Rematch
-            CHECK(page.find("rcore::BuildListCycle(g_rows, g_listCycle, false, false);") != std::string::npos && page.find("rcore::FavParse(text, g_favs)") != std::string::npos);
+            CHECK(page.find("rcore::BuildListCycle(g_rows, g_listCycle, false, false);") != std::string::npos && page.find("n3cat::BossFavHas(FavTool(), id)") != std::string::npos);
             CHECK(menu.find("SortItemsByName") == std::string::npos && menu.find("ArenaPickOrder") == std::string::npos);
         }
         CHECK(menu.find("if (brush::PresetRandom(g_rushCfg.preset)) RushReshuffle();") != std::string::npos);
@@ -878,7 +860,7 @@ int main(int argc, char** argv) {
         // so the driver hands nothing to Boss Matches; every gate wait is still logged and bounded (a paused game never times out).
         CHECK(drv.find("NoteNativeWin") == std::string::npos && drv.find("brush::Won(r, now);") != std::string::npos);
         CHECK(drv.find("g_rushGate.Step(gate, now, &changed, s.paused != 0)") != std::string::npos);
-        CHECK(drv.find("if (changed) Log(\"BossRush: %d/%d %s waits: %s\"") != std::string::npos);
+        CHECK(drv.find("if (changed) Log(BR_LOG \": %d/%d %s waits: %s\"") != std::string::npos);
         CHECK(rem.find("if (AttemptWonTake() && PhaseNow() == aActive) RetireWonAttempt();") != std::string::npos);
         CHECK(rem.find("void NoteNativeWin() {  // any thread") != std::string::npos);
         CHECK(menu.find("g_rushGate.Reset();") != std::string::npos);
@@ -905,23 +887,28 @@ int main(int argc, char** argv) {
     }
     // ---- the tab's layout and moves, as Boss Matches drew it (bossrush_page_calc.h) ----
     {
-        PageWindow w = PageLayout(5, 24, true, true, 0);
-        CHECK(!w.pinBack && w.nList == 5 && w.vis == 15 && w.first == 0);
-        w = PageLayout(40, 24, true, true, 30); CHECK(w.pinBack && w.nList == 39 && w.vis == 14 && w.first == 23);
-        w = PageLayout(40, 24, true, true, 39); CHECK(w.first == 25);           // Back selected: the window shows the list's end
-        w = PageLayout(40, 24, false, true, -2); CHECK(w.pinBack && w.vis == 19 && w.first == 0);
-        w = PageLayout(18, 24, true, true, 0); CHECK(w.pinBack); w = PageLayout(17, 24, true, true, 0); CHECK(!w.pinBack);  // n > cap - 2 - 5
-        w = PageLayout(17, 24, true, false, 0); CHECK(!w.pinBack && w.nList == 17);
-        CHECK(PageMove(0, -1, 5) == -1 && PageMove(-1, -1, 5) == -2 && PageMove(-2, -1, 5) == 4 && PageMove(4, 1, 5) == -2);  // wraps over Mod menu / Close
-        CHECK(PageMove(0, 10, 5) == 4 && PageMove(4, 10, 5) == 4 && PageMove(3, -10, 5) == -2);  // PgDn / PgUp stop at the ends
-        CHECK(PageClampSel(9, 5) == 4 && PageClampSel(-7, 5) == -2 && PageClampSel(3, 0) == 0);
+        PageWindow w = PageLayout(5, 24, true, true, 0, 1);
+        CHECK(!w.pinBack && w.nList == 5 && w.vis == 17 && w.first == 0);
+        w = PageLayout(40, 24, true, true, 30, 1); CHECK(w.pinBack && w.nList == 39 && w.vis == 16 && w.first == 22);
+        w = PageLayout(40, 24, true, true, 39, 1); CHECK(w.first == 23);           // Back selected: the window shows the list's end
+        w = PageLayout(18, 24, true, true, 0, 5); CHECK(w.pinBack); w = PageLayout(17, 24, true, true, 0, 5); CHECK(!w.pinBack); w = PageLayout(19, 24, true, true, 0, 3); CHECK(!w.pinBack);  // title + headers + rows > 23
+        w = PageLayout(17, 24, true, false, 0, 1); CHECK(!w.pinBack && w.nList == 17);
+        CHECK(PageMove(0, -1, 5) == 4 && PageMove(4, 1, 5) == 0 && PageMove(1, 1, 5) == 2);  // goes round
+        CHECK(PageMove(0, 10, 5) == 4 && PageMove(4, 10, 5) == 4 && PageMove(3, -10, 5) == 0);  // PgDn / PgUp stop at the ends
+        CHECK(PageClampSel(9, 5) == 4 && PageClampSel(-7, 5) == 0 && PageClampSel(3, 0) == 0);
     }
     // ---- Boss Rush keeps its own files only; move cancelling is its own switch ([BossRush] MoveCancel), published as the declared Core ctx
     // key for the Combat tool, which reads only that key (no Training key, no wait-and-arm fallback) and treats a missing one as "not early" ----
     {
         auto slurp = [](const char* path) { std::ifstream f(path, std::ios::binary); std::stringstream ss; ss << f.rdbuf(); return ss.str(); };
-        const std::string st = slurp("../bossrush/bossrush_state.h"), rec = slurp("../bossrush/bossrush_records.h"), cpp = slurp("../bossrush/bossrush.cpp");
-        CHECK(st.find("DataPath(L\"Nioh3BossRush_lists.txt\")") != std::string::npos && rec.find("DataPath(L\"Nioh3BossRush_records.tsv\")") != std::string::npos);
+        const std::string st = slurp("../common/boss_run/bossrush_state.h"), rec = slurp("../common/boss_run/bossrush_records.h"), cpp = slurp("../bossrush/bossrush.cpp");
+        CHECK(st.find("DataPath(BR_LISTS)") != std::string::npos && rec.find("DataPath(BR_RECORDS)") != std::string::npos);
+        CHECK(!strcmp(BR_LISTS_A, "Nioh3BossRush_lists.txt") && !strcmp(BR_RECORDS_A, "Nioh3BossRush_records.tsv") && !strcmp(BR_INI_A, "Nioh3BossRush.ini") && !strcmp(BR_SEC_A, "BossRush"));  // its own, as before
+        // Roguelike's boss run is the same code with files and a page of its own
+        const std::string rl = slurp("../roguelike/rl_boss.h");
+        for (const char* d : {"#define BR_ID \"Roguelike\"", "#define BR_PAGE \"page.Roguelike\"", "#define BR_INI_A \"Nioh3Roguelike.ini\"", "#define BR_SEC_A \"BossRun\"", "#define BR_LISTS_A \"Nioh3Roguelike_bossrun.txt\"",
+                              "#define BR_RECORDS_A \"Nioh3Roguelike_bossrun_records.tsv\"", "#define BR_CARDS 1"}) CHECK(rl.find(d) != std::string::npos);
+        CHECK(!BR_CARDS && cpp.find("bossrush_nopicks.h") != std::string::npos && cpp.find("bossrush_picks") == std::string::npos);  // Boss Rush has no cards
         CHECK(MoveCancelPub(true, 1) == 1 && MoveCancelPub(true, 7) == 1 && MoveCancelPub(true, 0) == 0 && MoveCancelPub(false, 1) == 0);
         CHECK(!strcmp(N3CTX_RUSH_MOVE_CANCEL, "rush.move_cancel"));
         CHECK(cpp.find("IniInt(L\"BossRush\", L\"MoveCancel\", 1)") != std::string::npos);
@@ -930,12 +917,12 @@ int main(int argc, char** argv) {
         CHECK(cr.find("ctx_get(N3CTX_RUSH_MOVE_CANCEL, -1)") != std::string::npos && cr.find("rush_move_cancel") == std::string::npos && cr.find("60000") == std::string::npos);
         CHECK(cr.find("rmc == 1") != std::string::npos);  // -1 (nobody wrote it) arms nothing
         CHECK(cr.find("Nioh3Training_learned") == std::string::npos && cr.find("Nioh3Combat_learned.ini") != std::string::npos);  // a tool never needs a mod
-        CHECK(cr.find("N3ModA(\"Nioh3BossRematch\")") == std::string::npos && tp.find("rush_move_cancel") == std::string::npos);
+        CHECK(cr.find("N3ModA(\"bossrush\")") == std::string::npos && tp.find("rush_move_cancel") == std::string::npos);
     }
     // ---- the Practice stat ids the records read (Core ctx assist.ps.<id>, shared/assist_ctx.h) match the shared PS_* ids ----
     {
         auto slurp = [](const char* path) { std::ifstream f(path, std::ios::binary); std::stringstream ss; ss << f.rdbuf(); return ss.str(); };
-        const std::string ps = slurp("../shared/pst_ids.h"), tl = slurp("../bossrush/bossrush_tools.h");  // the PS_* ids live in shared/pst_ids.h (F-tr)
+        const std::string ps = slurp("../shared/pst_ids.h"), tl = slurp("../common/boss_run/bossrush_tools.h");  // the PS_* ids live in shared/pst_ids.h (F-tr)
         const std::pair<const char*, const char*> ids[] = {{"PS_PLAYER_INF_KI = ", "kPsInfKi = "}, {"PS_DMG_DEALT = ", "kPsDmgDealt = "}, {"PS_DMG_TAKEN = ", "kPsDmgTaken = "},
             {"PS_BOSS_KI_DRAIN = ", "kPsBossKiDrain = "}, {"PS_BOSS_SPEED = ", "kPsBossSpeed = "}, {"PS_PLAYER_INF_NIN = ", "kPsInfNin = "}, {"PS_PLAYER_SPEED = ", "kPsPlayerSpeed = "},
             {"PS_KI_DEALT = ", "kPsKiDealt = "}, {"PS_ONE_HIT_KI = ", "kPsOneHitKi = "}, {"PS_HOLD_KI_BREAK = ", "kPsHoldKi = "}, {"PS_KI_FLOOR = ", "kPsKiFloor = "}, {"PS_PLAYER_INF_SOUL = ", "kPsInfSoul = "}};
@@ -968,7 +955,7 @@ int main(int argc, char** argv) {
                                "bossrush_records.h", "bossrush_hud.h", "bossrush_style.h", "bossrush_driver.h", "bossrush_page.h", "bossrush_page_ui.h",
                                "bossrush_provider.h", "menu/boss_rush_menu.h"};
         for (const char* f : files) {
-            const std::string s = slurp((std::string("../bossrush/") + f).c_str());
+            const std::string s = slurp(!strcmp(f, "bossrush.cpp") ? "../bossrush/bossrush.cpp" : (std::string("../common/boss_run/") + f).c_str());
             CHECK(!s.empty());
             for (const char* bad : {"\"Nioh3Training", "L\"Nioh3Training", "Nioh3Training_", "Nioh3BossRematch_", "mod_flag(\"BossRematch\")", "mod_flag(\"Training\")",
                                     "page.BossRematch", "page.Training", "Mods\\\\Training", "Mods\\\\BossRematch", "Nioh3BossRematch", "Tools\\\\Bosses\\\\Nioh3Bosses_", "TrainingOpt", "RosterStillPending"})
@@ -977,24 +964,21 @@ int main(int argc, char** argv) {
             while ((at = s.find("GetModuleHandle", at)) != std::string::npos) { if (s.compare(at, 18, "GetModuleHandleA(0") != 0) ++gm; ++at; }  // (0) = the game
             CHECK(gm == 0 && s.find("N3ModA") == std::string::npos && s.find("GetProcAddress") == std::string::npos);  // the Style Meter combo is a Core service too
         }
-        const std::string st = slurp("../bossrush/bossrush_state.h");
-        CHECK(st.find("n3cat::CatalogueText(g_core, text) : ReadText(DataPath(L\"Nioh3BossRush_bosses.tsv\"), text)") != std::string::npos &&  // the tool's, else its own copy
-              st.find("DataPath(L\"Nioh3BossRush_arenas.tsv\")") != std::string::npos);
-        const std::string ship = slurp("../bossrush/ship.ini");  // its own copies of the two tables; release/gen_modules.py makes the lists from it
-        CHECK(ship.find("\nNioh3BossRush_bosses.tsv=Nioh3BossRematch/Nioh3BossRematch_bosses.tsv") != std::string::npos);
-        CHECK(ship.find("\nNioh3BossRush_arenas.tsv=Nioh3Training/Nioh3Training_arenas.tsv") != std::string::npos);
+        const std::string st = slurp("../common/boss_run/bossrush_state.h");
+        CHECK(st.find("n3cat::CatalogueText(g_core, text)") != std::string::npos && st.find("n3cat::FillArenaPoints(") != std::string::npos && st.find(".tsv") == std::string::npos);  // the tools' tables, no copy
     }
     // ---- the tab: Boss Rush's own Page Provider in the slot Boss Rush always had (only the owner changed) ----
     {
         auto slurp = [](const char* path) { std::ifstream f(path, std::ios::binary); std::stringstream ss; ss << f.rdbuf(); return ss.str(); };
-        const std::string pv = slurp("../bossrush/bossrush_provider.h"), ui = slurp("../bossrush/bossrush_page_ui.h"), pg = slurp("../bossrush/bossrush_page.h");
-        CHECK(pv.find("g_core->svc_publish(\"page.BossRush\", N3PAGES_VERSION, &g_pageProvider, sizeof g_pageProvider, \"BossRush\")") != std::string::npos);
-        CHECK(pv.find("\"BossRush\", \"Boss Rush\",") != std::string::npos);  // mod = the [Mods] name, title = the tab's name players know
-        CHECK(ui.find("\"%s Mod menu   A: open\"") != std::string::npos && ui.find("\"%s Close   A: close the mod menu\"") != std::string::npos);
+        const std::string pv = slurp("../common/boss_run/bossrush_provider.h"), ui = slurp("../common/boss_run/bossrush_page_ui.h"), pg = slurp("../common/boss_run/bossrush_page.h");
+        const std::string own = slurp("../bossrush/bossrush.cpp");
+        CHECK(own.find("g_core->svc_publish(\"page.BossRush\", N3PAGES_VERSION, &g_pageProvider, sizeof g_pageProvider, \"BossRush\")") != std::string::npos);
+        CHECK(own.find("\"BossRush\", \"Boss Rush\",") != std::string::npos && !strcmp(BR_ID, "BossRush") && !strcmp(BR_NAME, "Boss Rush") && !strcmp(BR_PAGE, "page.BossRush"));  // mod = the [Mods] name, title = the tab's name players know
+        CHECK(ui.find("Mod menu   A") == std::string::npos && ui.find("s Close") == std::string::npos);
         CHECK(ui.find("\"%s Back   B / Esc / Backspace\"") != std::string::npos && ui.find("Death and loot rules") == std::string::npos);
         CHECK(ui.find("\"%s List: %s   A / Left / Right\"") != std::string::npos && ui.find("\"-- %s --\"") != std::string::npos);
         CHECK(pg.find("page.BossRematch") == std::string::npos && pg.find("FightOpts") == std::string::npos);  // rule 13: no link to another mod's tab
-        CHECK(pv.find("&PgAttach, &PgDetach, &PgPost, &PgCopy, nullptr, nullptr};") != std::string::npos && pv.find("N3PG_F_GOTO") == std::string::npos);
+        CHECK(own.find("&PgAttach, &PgDetach, &PgPost, &PgCopy, nullptr, nullptr};") != std::string::npos && pv.find("N3PG_F_GOTO") == std::string::npos);
         CHECK(ui.find("if (const int ra = RushAct(item)) return ra == 2;") != std::string::npos);  // Start closes the menu
     }
     std::printf("boss rush: %d checks, %d failed\n", checks, fails);

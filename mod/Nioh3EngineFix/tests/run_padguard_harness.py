@@ -21,5 +21,5 @@ from _harness import ROOT, run_on_dumps  # noqa: E402
 # dir / cwd on sys.path) keep the planted-module protection that -I was for.
 r = subprocess.run([sys.executable, "-E", "-P", str(ROOT / "tests" / "test_padguard.py")] + sys.argv[1:], capture_output=True, text=True)
 print(r.stdout[-6000:], r.stderr[-2000:], flush=True)
-run_on_dumps("padguard_harness", ["crash_guards/padguard.cpp"], "padguardtest", skip={"2.02": "the walk table holds the 3.00 code"},
+run_on_dumps("padguard_harness", ["crash_guards/padguard.cpp"], "padguardtest",
              fails=["test_padguard.py failed"] if r.returncode else [])

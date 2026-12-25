@@ -1,0 +1,545 @@
+// rl_kit_game.h - Roguelike kit, the part in the running game: carries out what the run content decides (rl_item.h Orders) and brings the character to a class
+// start. It decides nothing itself.
+// The rule over everything: the character on the field is only touched while the host says that a run is held, that is, while everything the player really owns
+// is put away (KitHost.ready). It is asked directly before EVERY change, not once per order. No answer, no host, a place that was not found, an item the game
+// itself would not hand out, a result that does not read back: refuse, say so in the log, and a new piece that went wrong is taken out again. After one fault
+// nothing is touched for the rest of the session.
+// Everything goes through the game's own functions (rl_kit_calc.h: found by script name), but the stats, which the game's level-up writes the same way, the
+// ninjutsu gauges, and an emptied line of the talisman list.
+// "My build": his own things stay where they are, and run_ready says 2 instead of 1. Then only a stat step, elixirs, uses and health are his to get (OwnMay); every
+// other order and KitClear find no run, by the same question that guards each single change.
+// KitFind: any thread, once. All the rest: the game's own thread, never during a load.
+#pragma once
+#include <windows.h>
+#include <cstdarg>
+#include <cstdio>
+#include "rl_kit_calc.h"
+#include "rl_kit_keys.h"
+#include "../common/run_cards_own_calc.h"
+#include "../common/move_names/an_names_gen.h"
+
+namespace rl {
+namespace kit {
+
+// What the kit needs from the outside. ready: the Trips tool's run_ready(owner) (1 = this owner's run, held and put away; 2 = held, and he keeps what is his). refill: its refill_parts(owner, parts).
+struct KitHost {
+    void* me;
+    int (*ready)(void* me);
+    int (*refill)(void* me, uint32_t parts);
+    void (*log)(void* me, const char* line);
+};
+constexpr uint32_t kFillBody = 1;  // N3REFILL_BODY
+
+static KitHost g_host;
+static Offs g_at;
+static KeyOffs g_keys; static bool g_keysOk;  // written before g_can
+static volatile LONG g_can = -1;  // Can, -1 = not looked yet
+static Keep g_keep;               // tools and talismans of this run
+
+inline void Say(const char* f, ...) {
+    char b[400]; va_list a;
+    if (!g_host.log) return;
+    va_start(a, f); vsnprintf(b, sizeof b, f, a); va_end(a);
+    g_host.log(g_host.me, b);
+}
+inline void KitInit(const KitHost& h) { g_host = h; }
+inline int KitCan() { const LONG c = g_can; return c < 0 ? 0 : (int)c; }
+inline int KitFind() {
+    if (g_can >= 0) return (int)g_can;
+    int can = 0; const uint8_t* m[kPlaceCount] = {}; Offs o; std::memset(&o, 0, sizeof o);
+    __try {
+        Image im; im.at = (const uint8_t*)GetModuleHandleW(nullptr); im.q = (uint64_t)im.at;
+        uint32_t pe; std::memcpy(&pe, im.at + 0x3C, 4); std::memcpy(&im.size, im.at + pe + 80, 4);
+        FindPlaces(im, m);
+        can = Decode(m, im.at, im.at + im.size, &o);
+        if ((can & kCanTalismans) && DecodeSupplies(m[kPlRecover], im.at, im.at + im.size, &o)) can |= kCanSupplies;
+        g_keysOk = KeyFind(im, &g_keys);
+    } __except (EXCEPTION_EXECUTE_HANDLER) { can = 0; }
+    g_at = o;
+    InterlockedExchange(&g_can, can);
+    Say("RUN KIT found: gear %d, arts %d, ninjutsu %d, stats %d, talismans %d, elixirs %d, soul cores %d, ninjutsu uses %d", !!(can & kCanGear), !!(can & kCanSkills), !!(can & kCanNinjutsu),
+        !!(can & kCanStats), !!(can & kCanTalismans), !!(can & kCanSupplies), !!(can & kCanCores), !!(can & kCanGauge));
+    Say("RUN KIT the player's buttons: %s", g_keysOk ? "found" : "not found, no combos are shown");
+    return can;
+}
+
+// ---- small readers. Inside the __try of the caller
+inline int Ready() { return g_host.ready ? g_host.ready(g_host.me) : 0; }
+static bool g_ownOk;  // game thread: the order that runs now is one his own character may get
+inline bool OwnRun() { return Ready() == 2; }
+inline bool Held() { const int r = Ready(); return r == 1 || (r == 2 && g_ownOk); }
+inline bool OwnMay(const Order& o) { return o.item.kind == kItStat ? o.op == kOpRaise : o.item.kind == kItSupply && o.op == kOpGive && o.item.supply != kSupItem; }
+inline uint64_t Q(uint64_t a) { return *(const volatile uint64_t*)a; }
+template <class T> inline T& At(uint64_t a) { return *(T*)a; }
+struct Now { uint64_t items, save, sys, st, data; };  // the player's items and their data, his skills and stats and their data, the game's tables
+inline bool Look(Now* n) {
+    n->items = Q((uint64_t)g_at.items); n->sys = Q((uint64_t)g_at.player); n->data = Q((uint64_t)g_at.data);
+    n->save = n->items ? Q(n->items) : 0; n->st = n->sys ? Q(n->sys) : 0;
+    return n->save && n->st && n->data;
+}
+inline uint64_t Me() { return g_at.me ? ((uint64_t(*)(uint32_t))g_at.me)(0) : 0; }
+inline const uint8_t* RowOfItem(const Now& n, uint16_t id) { return ((const uint8_t* (*)(uint64_t, uint32_t))g_at.lookup)(Q(n.data + g_at.itemTable), id); }
+inline bool Allowed(uint16_t id) { return ((uint8_t(*)(uint16_t))g_at.allowed)(id) != 0; }
+inline int CountOf(uint64_t rec) { return ((int (*)(uint64_t))g_at.count)(rec); }
+inline uint32_t BagN(const Now& n) { const uint64_t c = Q(n.save + g_at.bag + g_at.bagN); return c > kGearMax + 1 ? kGearMax + 1 : (uint32_t)c; }
+inline uint64_t Rec(const Now& n, uint32_t i) { return n.save + g_at.bag + (uint64_t)i * g_at.bagStep; }
+inline uint32_t Worn(uint64_t rec, int style) { return At<uint32_t>(rec + g_at.worn + (uint64_t)style * 4); }
+inline int32_t FindWorn(const Now& n, int style, uint32_t slot, int32_t not_) {
+    for (uint32_t i = 0; i < BagN(n); ++i) if ((int32_t)i != not_ && At<uint16_t>(Rec(n, i)) && Worn(Rec(n, i), style) == slot) return (int32_t)i;
+    return -1;
+}
+
+// ---- gear ----
+inline int DropAt(const Now& n, uint32_t i) {
+    alignas(16) uint8_t out[0x200] = {};
+    if (!Held()) return kNotHeld;
+    const int c = CountOf(Rec(n, i));
+    ((void (*)(uint64_t, void*, uint32_t, uint32_t, uint8_t))g_at.drop)(n.items, out, i, (uint32_t)(c < 1 ? 1 : c), 0);
+    return At<uint16_t>(Rec(n, i)) ? kNotRight : kOk;
+}
+inline bool Wear(const Now& n, uint32_t slot, uint32_t i, int style) {
+    if (!Held()) return false;
+    ((void (*)(uint64_t, uint32_t, uint32_t, uint32_t, uint32_t, uint8_t))g_at.wear)(n.items, slot, i, 0, (uint32_t)style, 1);
+    return Worn(Rec(n, i), style) == slot;
+}
+// makes exactly this item and puts it into the bag. *at = its place there
+inline int MakeGear(const Now& n, uint16_t id, int level, int kind, uint32_t* at) {
+    alignas(16) uint8_t rec[0x200] = {}, out[0x200] = {};
+    alignas(16) const GearRow row = RowOf(id, level);
+    const uint8_t* r = RowOfItem(n, id); Made m;
+    if (!r || r[g_at.itemKind] != kind) return kBadOrder;
+    if (!Allowed(id)) return kNotAllowed;
+    ((void (*)(const void*, void*, uint16_t, uint32_t, uint32_t, float, uint8_t))g_at.make)(&row, rec, 0, row.level, 8, 0.f, 0);
+    ((void (*)(void*, uint8_t))g_at.flag)(rec, 0);
+    std::memcpy(&m, rec, sizeof m);
+    if (!MadeRight(m, row)) { Say("RUN KIT item 0x%X level %u: the game made 0x%X level %u plus %u instead, not used", id, row.level, m.id, m.level, m.plus); return kNotRight; }
+    if (!Held()) return kNotHeld;
+    *at = ~0u;
+    ((void* (*)(uint64_t, void*, void*, uint32_t*, uint8_t))g_at.add)(n.items, out, rec, at, 1);
+    if (*at > kGearMax || *at >= BagN(n)) return kNoRoom;
+    return At<uint16_t>(Rec(n, *at)) == id && At<uint16_t>(Rec(n, *at) + 8) == row.level ? kOk : kNotRight;
+}
+// the game's slot for a weapon of the run. The player may have changed the order of his two in the game's own menu: the place of the same weapon, or the one where the
+// weapon that stays is not; else the run's own place
+inline uint32_t WeaponSlot(const Now& n, const Item& it) {
+    const int s = StyleOf(it.weapon); uint32_t to = it.place > 0 ? kGsWeapon2 : kGsWeapon;
+    static_assert(kGsWeapon == 0 && kGsWeapon2 == 1, "the two places");
+    for (uint32_t k = kGsWeapon; k <= kGsWeapon2; ++k) {
+        const int32_t i = FindWorn(n, s, k, -1); const uint16_t id = i >= 0 ? At<uint16_t>(Rec(n, (uint32_t)i)) : (uint16_t)0;
+        if (id && id == it.mateId) to = k == kGsWeapon ? kGsWeapon2 : kGsWeapon;
+        else if (id && id == it.gameId) to = k;
+    }
+    return to;
+}
+inline int GiveGear(const Now& n, const Item& it, int op) {
+    const bool weapon = it.kind == kItWeapon;
+    const uint32_t slot = weapon ? WeaponSlot(n, it) : (uint32_t)GameSlotOf(it.slot), beside = slot == kGsWeapon ? kGsWeapon2 : kGsWeapon;
+    const int from = weapon ? (int)StyleOf(it.weapon) : 0, to = weapon ? from : 1;  // armour goes into both styles' sets
+    int32_t old[2] = {-1, -1}; uint32_t at = 0; bool on = true;
+    for (int s = from; s <= to; ++s) old[s] = FindWorn(n, s, slot, -1);
+    if (op == kOpRaise) {  // already as good as asked
+        for (int s = from; s <= to; ++s) on = on && old[s] >= 0 && At<uint16_t>(Rec(n, (uint32_t)old[s])) == it.gameId && At<uint16_t>(Rec(n, (uint32_t)old[s]) + 8) >= it.level;
+        if (on) return kOk;
+        on = true;
+    }
+    const int made = MakeGear(n, it.gameId, it.level, weapon ? kRowWeapon : kRowArmour, &at);
+    if (made) return made;
+    for (int s = from; s <= to && on; ++s) on = Wear(n, slot, at, s);
+    if (!on) {  // back to what he wore; the new one goes
+        for (int s = from; s <= to; ++s) if (old[s] >= 0) Wear(n, slot, (uint32_t)old[s], s);
+        const int gone = DropAt(n, at);
+        Say("RUN KIT item 0x%X could not be put on (slot %u): taken out again: %s", it.gameId, slot, WhyText(gone));
+        return gone == kNotHeld ? kNotHeld : kNotRight;
+    }
+    for (int s = from; s <= to; ++s) {  // the old piece, and for a weapon also what stands beside it when the run knows nothing of it
+        if (old[s] >= 0 && (uint32_t)old[s] != at && At<uint16_t>(Rec(n, (uint32_t)old[s]))) { const int d = DropAt(n, (uint32_t)old[s]); if (d) return d; }
+        const int32_t two = weapon ? FindWorn(n, s, beside, (int32_t)at) : -1;
+        if (two >= 0 && At<uint16_t>(Rec(n, (uint32_t)two)) != it.mateId) { const int d = DropAt(n, (uint32_t)two); if (d) return d; }
+    }
+    return kOk;
+}
+inline int TakeGear(const Now& n, const Item& it) {  // the one he wears, else one in the bag. Not there = done
+    const uint32_t slot = it.kind == kItWeapon ? WeaponSlot(n, it) : (uint32_t)GameSlotOf(it.slot); int32_t at = -1;
+    for (uint32_t i = 0; i < BagN(n); ++i) {
+        if (At<uint16_t>(Rec(n, i)) != it.gameId) continue;
+        const bool on = it.kind == kItWeapon ? Worn(Rec(n, i), StyleOf(it.weapon)) == slot : Worn(Rec(n, i), 0) == slot || Worn(Rec(n, i), 1) == slot;
+        if (at < 0 || on) at = (int32_t)i;
+        if (on) break;
+    }
+    return at < 0 ? kOk : DropAt(n, (uint32_t)at);
+}
+
+// ---- Martial Arts, ninjutsu ----
+inline bool Has(const Now& n, uint16_t skill) { return ((uint8_t(*)(uint64_t, uint16_t))g_at.has)(n.sys, skill) != 0; }
+inline int Learn(const Now& n, uint16_t skill) {
+    if (Has(n, skill)) return kOk;
+    if (!((uint64_t(*)(uint64_t, uint32_t))g_at.skillRow)(Q(n.data + g_at.skillTable), skill)) return kBadOrder;
+    if (!Held()) return kNotHeld;
+    ((void (*)(uint64_t, uint16_t, uint32_t, uint32_t, uint8_t))g_at.learn)(n.sys, skill, 1, 0, 1);
+    return Has(n, skill) ? kOk : kNotAllowed;  // the game says nothing when it does not want to
+}
+// on how many buttons the art is; off = take it from them; other = the art that stands there instead. Each art has one button of its own in the game's table, so
+// two arts of a weapon with the same one cannot both be on
+inline int Buttons(const Now& n, uint16_t skill, bool off, uint16_t* other = nullptr) {
+    const uint64_t row = ((uint64_t(*)(uint64_t, uint32_t))g_at.skillRow)(Q(n.data + g_at.skillTable), skill); int k = 0;
+    if (!row) return -1;
+    const uint16_t b = At<uint16_t>(row + g_at.rowButton); const int w = At<int8_t>(row + g_at.rowWeapon);
+    if (!b || w < 0) return 0;
+    for (int i = w < kButtonWeapons ? w : 0; i <= (w < kButtonWeapons ? w : kButtonWeapons - 1); ++i)
+        for (int p = 0; p < kPages; ++p) {
+            if (!At<uint8_t>(row + g_at.rowPage + (uint64_t)p)) continue;
+            const uint16_t on = ((uint16_t(*)(uint64_t, uint32_t, uint32_t, uint16_t))g_at.buttonGet)(n.sys, (uint32_t)i, (uint32_t)p, b);
+            if (on != skill) { if (on && other) *other = on; continue; }
+            if (off) { if (!Held()) return -2; ((void (*)(uint64_t, uint32_t, uint32_t, uint16_t, uint16_t))g_at.buttonSet)(n.sys, (uint32_t)i, (uint32_t)p, b, 0); }
+            ++k;
+        }
+    return k;
+}
+// Read only: the command and the stances of an art, by the same rows and the same question as above
+inline void SpotOf(const Now& n, uint16_t skill, ArtSpot* a) {
+    *a = ArtSpot{};
+    const uint64_t row = ((uint64_t(*)(uint64_t, uint32_t))g_at.skillRow)(Q(n.data + g_at.skillTable), skill);
+    if (!row) return;
+    uint16_t other = 0; const int on = Buttons(n, skill, false, &other);
+    a->button = At<uint16_t>(row + g_at.rowButton);
+    for (int p = 0; p < kPages; ++p) a->page[p] = At<uint8_t>(row + g_at.rowPage + (uint64_t)p);
+    a->over = on > 0 ? 0 : other;
+}
+inline int KeyChar(uint32_t scan) { const UINT vk = MapVirtualKeyW(scan, MAPVK_VSC_TO_VK), c = vk ? MapVirtualKeyW(vk, MAPVK_VK_TO_CHAR) : 0; return c & 0x80000000u ? 0 : (int)c; }
+inline int ReadCombosRaw(const Now& n, int padShow, Combos* c) {
+    static ArtSpot spot[kArtsAll]; Keys k;  // game thread
+    const uint64_t set = Q((uint64_t)g_keys.settings); if (!set) return kNotThere;
+    int show = ((int (*)())g_keys.show)();
+    if (show != kKsKeyboard && padShow) show = padShow;
+    KeysRead(g_keys, set, show, KeyChar, &k);
+    for (int i = 0; i < kArtsAll; ++i) SpotOf(n, ArtAt(i / kArtsEach, i % kArtsEach).skill, &spot[i]);
+    CombosFill(spot, k, c);
+    return kOk;
+}
+inline int ReadCombos(const Now& n, int padShow, Combos* c) {
+    if (!(KitCan() & kCanSkills) || !g_keysOk) return kNoPart;
+    __try { return ReadCombosRaw(n, padShow, c); } __except (EXCEPTION_EXECUTE_HANDLER) { g_keysOk = false; return kFault; }  // only the words are gone, not the kit
+}
+inline int DoArt(const Now& n, const Item& it, int op) {
+    if (op == kOpTake) {
+        const int k = Buttons(n, it.skillId, true);
+        return k == -2 ? kNotHeld : k < 0 ? kBadOrder : Buttons(n, it.skillId, false) ? kNotRight : kOk;
+    }
+    const int l = Learn(n, it.skillId); if (l) return l;
+    uint16_t was = 0;
+    if (Buttons(n, it.skillId, false, &was) > 0) return kOk;
+    if (was) Say("RUN KIT skill 0x%X takes the button of skill 0x%X", it.skillId, was);
+    if (!Held()) return kNotHeld;
+    ((void (*)(uint16_t, uint8_t))g_at.button)(it.skillId, 1);
+    return Buttons(n, it.skillId, false) > 0 ? kOk : kNotRight;
+}
+inline int NinN() { return KitCan() & kCanGauge ? g_at.gaugeN : 3; }
+inline void NinRead(const Now& n, uint16_t s[kNinSlots]) { for (int i = 0; i < kNinSlots; ++i) s[i] = i < NinN() ? At<uint16_t>(n.st + g_at.ninSlot + (uint64_t)i * 2) : 0; }
+inline void NinPut(const Now& n, int slot, uint16_t skill) { ((void (*)(uint64_t, uint8_t, uint16_t))g_at.ninSet)(n.sys, (uint8_t)slot, skill); }
+inline int GaugeUp(int slot, int uses, int back) {
+    const uint64_t me = Me(); if (!(KitCan() & kCanGauge) || !me || slot < 0 || slot >= g_at.gaugeN) return kNoPart;
+    const uint64_t st = Q(me + g_at.status); if (!st) return kNotThere;
+    const uint64_t g = ((uint64_t(*)(uint64_t, uint8_t))g_at.gaugeAt)(st + g_at.gauge, (uint8_t)slot); if (!g) return kNotThere;
+    if (!Held()) return kNotHeld;
+    float& now = At<float>(g + g_at.gaugeNow); now = GaugeBack(now, At<float>(g + g_at.gaugeMax), uses, back);
+    return kOk;
+}
+inline int DoTool(const Now& n, const Item& it, int op) {
+    uint16_t s[kNinSlots]; NinRead(n, s);
+    int at = SlotWith(s, NinN(), it.skillId, it.gameId);
+    if (op == kOpTake) {
+        if (at >= 0) { if (!Held()) return kNotHeld; NinPut(n, at, 0); NinRead(n, s); if (SlotWith(s, NinN(), it.skillId, it.gameId) >= 0) return kNotRight; }
+        g_keep.Drop(kItTool, it.gameId, it.skillId);
+        return kOk;
+    }
+    if (at < 0) {
+        const int free = SlotFree(s, NinN());
+        if (free < 0) return kNoRoom;
+        const int l = Learn(n, it.skillId); if (l) return l;  // the game puts a new one into the first free slot by itself
+        NinRead(n, s); at = SlotWith(s, NinN(), it.skillId, it.gameId);
+        if (at < 0) {
+            const int f = SlotFree(s, NinN()); if (f < 0) return kNoRoom;
+            if (!Held()) return kNotHeld;
+            NinPut(n, f, it.skillId); NinRead(n, s); at = SlotWith(s, NinN(), it.skillId, it.gameId);
+            if (at < 0) return kNoRoom;  // slots 4 to 6 want a skill of their own first
+        }
+        GaugeUp(at, it.amount, 99);
+    }
+    return g_keep.Set(kItTool, it.gameId, it.skillId, it.amount) ? kOk : kNoRoom;
+}
+
+// ---- talismans, elixirs, uses, health ----
+inline uint64_t MagicLine(const Now& n, uint16_t id) {
+    for (int i = 0; i < g_at.magicN; ++i) { const uint64_t r = n.save + g_at.magic + (uint64_t)i * g_at.magicStep; if (At<uint16_t>(r) == id) return r; }
+    return 0;
+}
+inline int TalismanTo(const Now& n, uint16_t id, int want) {
+    const uint64_t l = MagicLine(n, id); const int have = l ? CountOf(l) : 0;
+    if (have >= want) return kOk;
+    alignas(16) uint8_t rec[0x200] = {};
+    if (!Held()) return kNotHeld;
+    ((void* (*)(void*, uint16_t, uint32_t))g_at.plain)(rec, id, (uint32_t)(want - have));
+    ((void (*)(void*, uint8_t))g_at.flag)(rec, 0);
+    if (((int (*)(uint64_t, void*))g_at.magicAdd)(n.items, rec) < 0) return kNoRoom;
+    const uint64_t a = MagicLine(n, id);
+    return a && CountOf(a) == want ? kOk : kNotRight;
+}
+inline int DoTalisman(const Now& n, const Item& it, int op) {
+    if (op == kOpTake) {
+        const uint64_t l = MagicLine(n, it.gameId);
+        if (l) { if (!Held()) return kNotHeld; At<uint16_t>(l) = 0; }  // no id = a free line, as the game itself asks
+        g_keep.Drop(kItTalisman, it.gameId, 0);
+        return kOk;
+    }
+    const uint8_t* r = RowOfItem(n, it.gameId);
+    if (!r || r[g_at.itemKind] != kRowMagic || r[g_at.itemKind + 1] != kMagicTalisman) return kBadOrder;
+    if (!Allowed(it.gameId)) return kNotAllowed;
+    const int w = TalismanTo(n, it.gameId, it.amount);
+    return w ? w : g_keep.Set(kItTalisman, it.gameId, 0, it.amount) ? kOk : kNoRoom;
+}
+inline int UsesBack(const Now& n, int back) {
+    int bad = kOk;
+    if (KitCan() & kCanNinjutsu) {
+        uint16_t s[kNinSlots]; NinRead(n, s);
+        for (int i = 0; i < NinN(); ++i) {
+            if (!s[i]) continue;
+            int uses = 0; for (int k = 0; k < g_keep.n; ++k) if (g_keep.k[k].kind == kItTool && (g_keep.k[k].skill == s[i] || g_keep.k[k].id == s[i])) uses = g_keep.k[k].uses;
+            const int w = GaugeUp(i, uses, back); if (w) bad = w;
+        }
+    }
+    if (KitCan() & kCanTalismans)
+        for (int k = 0; k < g_keep.n; ++k) {
+            if (g_keep.k[k].kind != kItTalisman) continue;
+            const uint64_t l = MagicLine(n, g_keep.k[k].id); const int have = l ? CountOf(l) : 0;
+            const int want = back >= 99 || have + back > g_keep.k[k].uses ? g_keep.k[k].uses : have + back;
+            const int w = TalismanTo(n, g_keep.k[k].id, want); if (w) bad = w;
+        }
+    return bad;
+}
+// how full a kept tool or talisman is, 0..1; 2 = it cannot be said (not in a slot now), so it gets nothing
+inline float FullOf(const Now& n, const Kept& k, const uint16_t slots[kNinSlots], int* slot) {
+    if (k.kind == kItTalisman) { const uint64_t l = MagicLine(n, k.id); return KitCan() & kCanTalismans && k.uses > 0 ? (float)(l ? CountOf(l) : 0) / (float)k.uses : 2.f; }
+    *slot = SlotWith(slots, NinN(), k.skill, k.id);
+    const uint64_t me = Me(), st = me ? Q(me + g_at.status) : 0;
+    if (*slot < 0 || !(KitCan() & kCanGauge) || !st) return 2.f;
+    const uint64_t g = ((uint64_t(*)(uint64_t, uint8_t))g_at.gaugeAt)(st + g_at.gauge, (uint8_t)*slot);
+    const float most = g ? At<float>(g + g_at.gaugeMax) : 0, now = g ? At<float>(g + g_at.gaugeNow) : 0;
+    return most > 0 && most <= 100000.f && now >= 0 && now <= most ? now / most : 2.f;
+}
+inline int OneBack(const Now& n, int which, int amount) {  // nothing to refill = done
+    uint16_t s[kNinSlots]; NinRead(n, s);
+    for (; amount > 0; --amount) {
+        const Kept* low = nullptr; float least = 1.f; int slot = -1;
+        for (int k = 0; k < g_keep.n; ++k) {
+            const Kept& e = g_keep.k[k]; int at = -1;
+            if ((which == kUseTool && e.kind != kItTool) || (which == kUseTalisman && e.kind != kItTalisman)) continue;
+            const float f = FullOf(n, e, s, &at);
+            if (f < least) { least = f; low = &e; slot = at; }
+        }
+        if (!low) return kOk;
+        int w;
+        if (low->kind == kItTool) w = GaugeUp(slot, low->uses, 1);
+        else { const uint64_t l = MagicLine(n, low->id); w = TalismanTo(n, low->id, (l ? CountOf(l) : 0) + 1); }
+        if (w) return w;
+    }
+    return kOk;
+}
+inline int CountItem(const Now& n, uint16_t id) {
+    const N3ItOffs& t = g_at.it;
+    for (uint32_t i = 0; i < t.n; ++i) { const uint64_t r = n.save + t.list + (uint64_t)i * t.size; if (At<uint16_t>(r) == id) return CountOf(r); }
+    return 0;
+}
+inline int DoSupply(const Now& n, const Item& it) {
+    if (it.supply == kSupUses) return UsesBack(n, it.amount);
+    if (it.supply >= kUseTool && it.supply <= kUseAny) return OneBack(n, it.supply, it.amount);
+    if (it.supply == kSupHealth) return !g_host.refill ? kNoPart : !Held() ? kNotHeld : g_host.refill(g_host.me, kFillBody) == 1 ? kOk : kNotRight;
+    const N3ItOffs& t = g_at.it; const uint16_t id = it.supply == kSupElixir && !it.gameId ? t.elixir : it.gameId;
+    if (t.other && At<uint8_t>(n.save + t.other)) return kNotAllowed;  // a mode of the game with its own elixir
+    const uint8_t* r = RowOfItem(n, id);
+    if (!r || (it.supply == kSupElixir && id != t.elixir)) return kBadOrder;
+    const int kind = r[g_at.itemKind];
+    if (kind == kRowWeapon || kind == kRowWeapon + 1 || kind == kRowArmour || kind == kRowMagic || kind == kRowCore) return kBadOrder;
+    if (!Allowed(id)) return kNotAllowed;
+    const int most = ((int (*)(const uint8_t*))t.limit)(r), have = CountItem(n, id), give = have + it.amount > most ? most - have : it.amount;
+    if (most <= 0 || most > 9999) return kNotRight;
+    if (give <= 0) return kOk;  // he carries all he can
+    alignas(16) uint8_t rec[0x200] = {}, out[0x200] = {};
+    if (!Held()) return kNotHeld;
+    ((void* (*)(void*, uint16_t, uint32_t))g_at.plain)(rec, id, (uint32_t)give);
+    ((void* (*)(uint64_t, void*, void*, void*, uint8_t))g_at.add)(n.items, out, rec, nullptr, 1);
+    return CountItem(n, id) == have + give ? kOk : kNotRight;
+}
+
+// ---- stats ----
+inline void ReadStats(const Now& n, int s[kStats]) { for (int i = 0; i < kStats; ++i) s[i] = At<int32_t>(n.st + g_at.stat + (uint64_t)i * 4); }
+inline int DoStat(const Now& n, const Item& it, int op) {
+    int s[kStats]; ReadStats(n, s);
+    for (int i = 0; i < kStats; ++i) if (s[i] < 1 || s[i] > 999) return kNotRight;
+    const int to = StatTo(s[it.stat], op, it.amount);
+    if (to < 0) return kBadOrder;
+    if (!Held()) return kNotHeld;
+    const int was = s[it.stat]; s[it.stat] = to;
+    At<int32_t>(n.st + g_at.stat + (uint64_t)it.stat * 4) = to; At<int32_t>(n.st + g_at.stat2 + (uint64_t)it.stat * 4) = to;  // the game keeps two copies and its reset writes both
+    At<int32_t>(n.st + g_at.level) = OwnRun() ? At<int32_t>(n.st + g_at.level) + to - was : LevelOf(s);  // his own level stays his own, plus the steps
+    ((void (*)())g_at.recompute)();
+    return At<int32_t>(n.st + g_at.stat + (uint64_t)it.stat * 4) == to ? kOk : kNotRight;
+}
+
+// ---- soul cores: not in rl_item.h, so a call of their own. slot 0..7; a fight has the uses of the cores that are on ----
+inline int CoreAt(const Now& n, int slot) { const uint64_t r = ((uint64_t(*)(uint64_t, uint8_t))g_at.coreAt)(n.items, (uint8_t)slot); return r ? At<uint16_t>(r) : 0; }
+inline int CoreOff(const Now& n, int slot) {
+    if (!CoreAt(n, slot)) return kOk;
+    if (!Held()) return kNotHeld;
+    ((void (*)(uint64_t, uint8_t, uint8_t))g_at.coreOff)(n.items, (uint8_t)slot, 1);
+    return CoreAt(n, slot) ? kNotRight : kOk;
+}
+inline int CoreOn(const Now& n, uint16_t id, int slot, int level) {
+    uint32_t at = 0;
+    const int off = CoreOff(n, slot); if (off) return off;
+    const int made = MakeGear(n, id, level, kRowCore, &at); if (made) return made;
+    const uint64_t rec = Rec(n, at);
+    if (!((uint8_t(*)(uint8_t, uint64_t))g_at.coreAllowed)((uint8_t)slot, rec)) { DropAt(n, at); return kNotAllowed; }
+    if (!Held()) return kNotHeld;
+    ((void (*)(uint64_t, uint8_t, uint64_t))g_at.coreWear)(n.items, (uint8_t)slot, rec);
+    if (CoreAt(n, slot) != id) { DropAt(n, at); return kNotRight; }
+    return kOk;
+}
+// the game builds its list of uses again whenever a core changes: the talismans are put back as many as they were
+inline int CoreJob(const Now& n, uint16_t id, int slot, int level) {
+    int had[kKeepMax] = {};
+    for (int k = 0; k < g_keep.n; ++k) if (g_keep.k[k].kind == kItTalisman) { const uint64_t l = MagicLine(n, g_keep.k[k].id); had[k] = l ? CountOf(l) : 0; }
+    const int w = id ? CoreOn(n, id, slot, level) : CoreOff(n, slot);
+    for (int k = 0; k < g_keep.n; ++k) if (had[k] > 0) TalismanTo(n, g_keep.k[k].id, had[k]);
+    return w;
+}
+
+// ---- "My build": what he came with. Reads the character only; keep: remembered as the run's tools and talismans, so that "uses back" has something to fill ----
+struct OwnNow { n3run::PickOwn own; int level = 0, stat[kStats] = {}; };
+inline int ReadOwn(const Now& n, OwnNow* o, bool keep) {
+    const int can = KitCan(); n3run::PickOwn w; Keep k;
+    o->level = At<int32_t>(n.st + g_at.level); ReadStats(n, o->stat);
+    if (o->level < 1 || o->level > 9999) return kNotRight;
+    for (int i = 0; i < kStats; ++i) if (o->stat[i] < 1 || o->stat[i] > 999) return kNotRight;
+    w.arts = w.ninjutsu = w.talismans = w.cores = -1;
+    if (can & kCanSkills) { w.arts = 0; for (const AoSkillName& s : k_ao_skills) if (s.kind == AO_K_MA && Buttons(n, s.id, false) > 0) ++w.arts; }
+    if (can & kCanNinjutsu) {
+        uint16_t s[kNinSlots]; NinRead(n, s); w.ninjutsu = 0;
+        for (int i = 0; i < NinN(); ++i) if (s[i]) { ++w.ninjutsu; k.Set(kItTool, s[i], s[i], kOwnUses); }
+    }
+    if (can & kCanTalismans) {
+        w.talismans = 0;
+        for (int i = 0; i < g_at.magicN; ++i) {
+            const uint64_t l = n.save + g_at.magic + (uint64_t)i * g_at.magicStep; const uint16_t id = At<uint16_t>(l);
+            const uint8_t* r = id ? RowOfItem(n, id) : nullptr; const int c = r ? CountOf(l) : 0;
+            if (c < 1 || r[g_at.itemKind] != kRowMagic || r[g_at.itemKind + 1] != kMagicTalisman) continue;
+            ++w.talismans; k.Set(kItTalisman, id, 0, c);
+        }
+    }
+    if (can & kCanCores) { w.cores = 0; for (int i = 0; i < kCoreSlots; ++i) w.cores += CoreAt(n, i) != 0; }
+    w.known = 1; o->own = w;
+    if (keep) g_keep = k;
+    return kOk;
+}
+
+// ---- the class start ----
+inline int Clear(const Now& n) {
+    int things = 0, s[kStats], w;
+    for (uint32_t i = 0; i < BagN(n); ++i) things += At<uint16_t>(Rec(n, i)) != 0;
+    if (things > kStrangers) { Say("RUN KIT clear: %d things in the bag: that is not a run's bag, nothing touched", things); return kNotRight; }
+    for (int i = 0; i < kCoreSlots && (KitCan() & kCanCores); ++i) if ((w = CoreOff(n, i)) != 0) return w;
+    for (uint32_t i = 0; i < BagN(n); ++i) if (At<uint16_t>(Rec(n, i)) && (w = DropAt(n, i)) != 0) return w;
+    for (int k = g_keep.n - 1; k >= 0; --k) if (g_keep.k[k].kind == kItTalisman) { Item t; t.gameId = g_keep.k[k].id; if ((w = DoTalisman(n, t, kOpTake)) != 0) return w; }
+    for (int i = 0; i < 2; ++i) { if (!Held()) return kNotHeld; ((void (*)(uint64_t, uint8_t, uint32_t))g_at.spiritSet)(n.sys, (uint8_t)i, 0); if (At<uint32_t>(n.st + g_at.spirit + (uint64_t)i * 4)) return kNotRight; }
+    if (KitCan() & kCanNinjutsu) {
+        uint16_t t[kNinSlots]; NinRead(n, t);
+        for (int i = 0; i < NinN(); ++i) if (t[i]) { if (!Held()) return kNotHeld; NinPut(n, i, 0); }
+        NinRead(n, t); for (int i = 0; i < NinN(); ++i) if (t[i]) return kNotRight;
+    }
+    if (!Held()) return kNotHeld;
+    ((uint64_t(*)(uint64_t))g_at.reset)(n.sys);  // the game's own: level 1, every stat at its start. What it returns (the Amrita of the old levels) is not paid out
+    ((void (*)())g_at.recompute)();
+    ReadStats(n, s);
+    for (int i = 0; i < kStats; ++i) if (s[i] < kStatLow || s[i] > kStatLow + 2) return kNotRight;
+    if (At<int32_t>(n.st + g_at.level) != 1) return kNotRight;
+    g_keep.n = 0;
+    return kOk;
+}
+
+inline int One(const Now& n, const Order& o) {
+    switch (o.item.kind) {
+        case kItWeapon: case kItArmour: return o.op == kOpTake ? TakeGear(n, o.item) : GiveGear(n, o.item, o.op);
+        case kItArt: return DoArt(n, o.item, o.op);
+        case kItTool: return DoTool(n, o.item, o.op);
+        case kItTalisman: return DoTalisman(n, o.item, o.op);
+        case kItStat: return DoStat(n, o.item, o.op);
+        case kItSupply: return DoSupply(n, o.item);
+        default: return kBadOrder;
+    }
+}
+enum Job : int { kJobOrder, kJobClear, kJobCore, kJobMay, kJobOwn, kJobCombos };  // the last three only read
+struct Work { Job job; const Order* o; uint16_t id; int slot, level; OwnNow* own = nullptr; Combos* combos = nullptr; };
+inline int RunJob(const Work& w) {
+    __try {
+        Now n;
+        if (w.job < kJobMay && !Held()) return kNotHeld;
+        if (!Look(&n) || !Me()) return kNotThere;
+        switch (w.job) {
+            case kJobOrder: return One(n, *w.o);
+            case kJobClear: return Clear(n);
+            case kJobCore: return CoreJob(n, w.id, w.slot, w.level);
+            case kJobOwn: return ReadOwn(n, w.own, OwnRun());
+            case kJobCombos: return ReadCombos(n, w.slot, w.combos);
+            case kJobMay: return !RowOfItem(n, w.id) ? kNoId_ : Allowed(w.id) ? kOk : kNotAllowed;
+        }
+        return kBadOrder;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { InterlockedExchange(&g_can, 0); return kFault; }
+}
+inline int Run(const Work& w) {
+    g_ownOk = w.job == kJobOrder && OwnMay(*w.o);
+    const int r = RunJob(w);
+    g_ownOk = false;
+    return r;
+}
+
+// ---- what the run loop calls. Game thread ----
+// Read only, no run needed: would the game hand him this item at all (story flags, DLC)? Ask before it is offered.
+inline bool KitMayHave(uint16_t id) { Work w = {kJobMay, nullptr, id, 0, 0}; return (KitCan() & kCanGear) && (KitCan() & kCanGauge) && id && Run(w) == kOk; }
+// Read only, no run needed: his own build. In a run with it, "uses back" fills what it finds here from now on. False = it cannot be read.
+inline bool KitOwn(OwnNow* o) {
+    const int need = kCanStats | kCanGauge; Work w = {kJobOwn, nullptr, 0, 0, 0, o};
+    const int r = (KitCan() & need) != need ? kNoPart : Run(w);
+    Say("RUN KIT his own build: %s: level %d, %d Martial Arts, %d ninjutsu, %d talismans, %d soul cores (-1 = not readable)", WhyText(r), o->level, o->own.arts, o->own.ninjutsu, o->own.talismans, o->own.cores);
+    return r == kOk;
+}
+// Read only, no run needed: the button combo of every art as the player's controls are now. padShow: the look of a controller's buttons (KeyShow), 0 = as the game shows them.
+inline bool KitCombos(Combos* c, int padShow) { Work w = {kJobCombos, nullptr, 0, padShow, 0, nullptr, c}; return (KitCan() & kCanGauge) && Run(w) == kOk; }
+// Before the first order of a run: an empty bag, no cores, no spirits, no ninjutsu, level 1, every stat at its start. False = do not start this run.
+inline bool KitClear() {
+    const int need = kCanGear | kCanStats | kCanGauge; Work w = {kJobClear, nullptr, 0, 0, 0};
+    const int r = (KitCan() & need) != need ? kNoPart : Run(w);
+    Say("RUN KIT clear: %s", WhyText(r));
+    return r == kOk;
+}
+// Each order in turn; done[i] = it is so now (also for a card or a trait, where the kit has nothing to do). Returns how many are.
+inline int KitDo(const Orders& list, bool* done) {
+    int good = 0;
+    for (int i = 0; i < list.n && i < kOrdersMax; ++i) {
+        const Order& o = list.o[i]; Work w = {kJobOrder, &o, 0, 0, 0};
+        int r = Check(o, KitCan());
+        if (r == kOk) r = KitCan() & kCanGauge ? Run(w) : kNoPart;  // no way to see whether there is a player: nothing
+        const bool ok = r == kOk || r == kNothing;
+        if (done) done[i] = ok;
+        good += ok;
+        if (r != kNothing) Say("RUN KIT %s \"%s\" (item 0x%X, skill 0x%X, level %d, amount %d): %s", o.op == kOpGive ? "give" : o.op == kOpRaise ? "raise" : "take", o.item.name, o.item.gameId, o.item.skillId, (int)o.item.level, (int)o.item.amount, WhyText(r));
+    }
+    return good;
+}
+inline bool KitCore(uint16_t id, int slot, int level) {  // id 0 = take the one there off
+    Work w = {kJobCore, nullptr, id, slot, level};
+    const int r = slot < 0 || slot >= kCoreSlots || (id && (level < 1 || level > kLevelTop)) ? kBadOrder : (KitCan() & (kCanCores | kCanGauge)) != (kCanCores | kCanGauge) ? kNoPart : Run(w);
+    Say("RUN KIT soul core 0x%X into slot %d, level %d: %s", id, slot, level, WhyText(r));
+    return r == kOk;
+}
+
+}  // namespace kit
+}  // namespace rl

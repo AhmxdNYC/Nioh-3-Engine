@@ -257,7 +257,6 @@ static __attribute__((noinline)) void Bar2Tick(void) {
     Log("GAUGE2 insert bar for actor %p (handle 0x%X, owner %u -> %p), fake id 0x%X, fight bar %s", (void*)a, g_b2.handle, g_b2.owner, (void*)tmpl, g_b2.id, g_gg.shown ? "kept" : "none");
     GaugeShowIds("insert bar");
 }
-static int g_cfg_gate;  // [Return] ReturnGate (defined with the gate code)
 static int g_cfg_autoretry = 1;  // [Summon] AutoRetryOnDeath (merged with jumpfix InstantRespawn #7118). user #13229/#13230: ALWAYS 1 in Training/Rematch (ini and API cannot turn it off); see TrainTick / TrainLost
 static uint32_t g_practice_arena_mission;  // human #121995, see NativeFirst
 // Boss Rush flow (Boss Rematch, training_rush_flow.h): sessionNext = the next session is a rush fight (no Practice, no retry, no round-1
@@ -268,7 +267,7 @@ static uint32_t g_practice_arena_mission;  // human #121995, see NativeFirst
 #include "rush_flow_calc.h"
 // C1 slice 2: travel / travelBoss / travelRefused / suppress* moved to the Trips tool (tools/trips/trips_rush.h; TpTravel() reads travel).
 static struct { int sessionNext, session; volatile LONG losses, sessions;
-                int traceOn, tracePhase, traceN; DWORD traceT0, traceHitAt, traceNextPoll; uint64_t traceHp; RushCoverCount traceCovers; RushDefeat defeat; uint64_t defeatBoss; DWORD defeatAiAt; DWORD clearAt; int gateWorld; float gatePos[3]; } g_rf;
+                int traceOn, tracePhase, traceN; DWORD traceT0, traceHitAt, traceNextPoll; uint64_t traceHp; RushCoverCount traceCovers; RushDefeat defeat; uint64_t defeatBoss; DWORD defeatAiAt; DWORD clearAt; volatile DWORD endAt; int over; } g_rf;  // over: the run whose arena session this is has ended, and that was shown
 static void RushSessionTake(void);  // training_rush_flow.h
 static void RushTrace(int phase, const char* fmt, ...);
 static void RushTraceBegin(const char* what);
@@ -339,12 +338,18 @@ static void VerifyTick(void) {
     Log("SPAWNPOS verify: boss 0x%X %.0f from the player after %lu ms (start %.0f), attempt %d: %s", g_vf.h, d, dt, g_vf.d0, g_vf.attempt, d > 700.0f ? "not closing but out of candidates" : "ok");
 }
 static void SumNoDeathRelease(const char* why); static int PlayerSetNoDeath(int on); static int g_cfg_tr_nodeath_summon = 0, g_tr_nodeath_now, g_sum_nodeath;  // user #13197: SummonNoDeath default 0; g_sum_nodeath = NoDeath was switched on by a summon
+static void EnNote(const char* fmt, ...);  // enemies/enemy_game.h: one line on screen, also with the menu closed
+static void SpawnGaveUp(uint32_t chr, const char* why) {
+    const char* name = "The boss";
+    for (int i = 0; i < g_nrows; ++i) if (g_rows[i].chr == chr && g_rows[i].name[0]) { name = g_rows[i].name; break; }
+    EnNote("%s was not summoned: %s.", name, why);
+}
 static void SpawnTick(void) {
-    if (!g_sp.active) return;
+    if (!g_sp.active || ActorDeletePending()) return;  // the boss it replaces leaves at the start of the next frame
     uint64_t e = ResEntry(g_sp.id);
     DWORD dt = GetTickCount() - g_sp.t0;
     if (!e || !*(uint8_t*)(e + 0x2c8)) {
-        if (dt > 30000) { Log("SPAWN %u: resources not ready after %lu ms, giving up", g_sp.id, dt); g_sp.active = 0; }
+        if (dt > 30000) { Log("SPAWN %u: resources not ready after %lu ms, giving up", g_sp.id, dt); SpawnGaveUp(g_sp.id, "the game could not load this boss"); g_sp.active = 0; }
         return;
     }
     float pos[4]; uint64_t ch = PlayerChar();
@@ -369,10 +374,11 @@ static void SpawnTick(void) {
         if (!g_tr.hasStart) { memcpy(g_tr.pp, pos, 4 * sizeof(float)); g_tr.bp[0] = p[0]; g_tr.bp[1] = p[1]; g_tr.bp[2] = p[2]; g_tr.face = face; g_tr.hasStart = 1; }
         else { p[0] = g_tr.bp[0]; p[1] = g_tr.bp[1]; p[2] = g_tr.bp[2]; face = g_tr.face; Log("SPAWN round %d: round-1 pose %.0f %.0f %.0f (player live %.0f %.0f %.0f)", g_tr.round, p[0], p[1], p[2], pos[0], pos[1], pos[2]); }
     }
-    g_nsnap = Actors(g_snap, 1024);
+    SnapTake();
     uint32_t r = CreateBoss(g_sp.id, p, face, owner, "SPAWN");
     g_watch = r != 0; g_watch_id = r; g_watch_t0 = GetTickCount(); g_watch_chr = g_sp.id; g_watch_slot = r ? g_sp.slot : -1; g_watch_session = r && g_tr.active && g_sp.boss && g_sp.slot < 0;
     Log("SPAWN %u: resources ready after %lu ms; camyaw %.1f fwd %.2f %.2f; CreateDynamic(owner %u) player %.0f %.0f %.0f -> at %.0f %.0f %.0f yaw %.1f -> 0x%X%s", g_sp.id, dt, cy, dx, dz, owner, pos[0], pos[1], pos[2], p[0], p[1], p[2], face, r, r ? "" : " (refused)");
+    if (!r) SpawnGaveUp(g_sp.id, "the game refused to place this boss here");
     if (r && g_autogauge) { FakeGaugeRequest(r, owner); Log("SPAWN %u: boss gauge requested for 0x%X", g_sp.id, r); }
     // ally #89 / #13167: a Training round boss (retry / Training here) in Idle stance is held from its first frame and handed to Idle stance,
     // as the arena boss is, instead of attacking until its first native idle

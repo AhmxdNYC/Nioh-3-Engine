@@ -29,6 +29,9 @@
 //   Category=HUD & Meters      optional: the heading the Mods page and Mod Forge show the mod under. Which mods make up a pack is Mod
 //                              Forge's own list (launcher/forge-core/default_packs.ini) and the player's choice, never the mod's.
 //                              Pack= / SubPack= of older mods by others are accepted and not used here.
+//   Card=Bosses                optional: installed mods with the same Card= are shown as one mod of that name (max 32, plain ASCII) with
+//                              one switch for all of them and one for each inside, in Mod Forge and on the Mods page. Only how they are
+//                              shown: each keeps its own [Mods] key, DLL and settings, and none needs another.
 //   SettingsHeading=Camera & Look  optional: the heading Mod Forge lists the mod's settings page under (max 40 characters; default =
 //                              Installed Mods). A new one is fine: Mod Forge makes it. Only a heading: it groups no mods and is no pack.
 //   ReportArea=meters          optional: the report group its log lines and settings go to (core, stream, fps, meters, rush, training,
@@ -55,14 +58,30 @@
 //                              Mod Forge and the in-game Mods page show it lit / dim / hidden (n3combo_calc.h). A bad Combo=
 //                              line is dropped, never a reason to skip the mod. Mods without a manifest: n3combo_calc.h Builtin().
 //   [Row]
-//   Type=toggle|slider|list|key
+//   Type=toggle|slider|list|key|color|text|copy
+//                              text: a line the player types or pastes in the menu's input box (max 800 characters, the ini value is the
+//                              text itself); copy: shown only, A copies its first word (a code) to the clipboard
 //   Label=Show meter           required, max 48 characters
 //   Section=StyleMeter         required ini section
 //   Key=ShowMeter              required ini key
-//   Default=1                  required, inside the row's range
+//   Default=1                  required, inside the row's range (not for text and copy: there it is the text, usually left out)
 //   Min=0 / Max=100 / Step=5   slider only (Step default 1)
 //   Items=Off,Small,Large      list only: 2..16 names, the stored value is the index
+//                              color: the mod's own choices in front of the shared colours (common/color_calc.h), 1..16, first = what is
+//                              drawn without a pick (default "The mod's own"). The stored value is the index in both together.
+//   Hue=45                     color only: where the hue slider of "My own colour" stands at first (default 200)
+//                              A color row is one row with a swatch; A opens its three sliders. They are saved in the same section as Hue,
+//                              Saturation, Brightness when Key is Preset or Color, else as <Key>Hue, <Key>Saturation, <Key>Brightness.
+//   Sets=all                   color only: a row for every color row of the mod at once. Its first choice leaves them alone, its other own choices
+//                              turn them all to their first one, a colour goes into each of them (Together below)
+//   ForCombo=StyleMeter        toggle, slider and list only: the row belongs to this mod's combo with that partner (a Combo= line above). It is
+//                              shown on the Mod Combos page, under that combo, and nowhere else; the value stays in this mod's own Ini.
+//                              The first toggle of a combo is the combo's own switch there (so Default=0 is a combo that starts off).
+//   When=ComboTrials.Mode      optional Section.Key of another row of this manifest: while that is 0 (off, the first choice) this row does nothing.
+//                              The menu greys it and says which setting it needs; the value can still be changed
 //   Help=One line of help      optional
+//   OffWhile=AiMaster.Enable   optional Section.Key in the same ini: while that value is not 0 the row is greyed out, shows its Default and
+//                              takes no input. The saved value stays. The mod itself must ignore the setting then
 //   [Hotkey]                   2.0.28 (audit #8): a shortcut the mod reads from its ini, listed on the mod menu's Hotkeys page (no tab row).
 //   Kind=key|pad|padmask       key: a key combo in Section/Key ("F7", "120", "Ctrl+F10"); padmask: an XInput button mask number;
 //                              pad: a fixed controller gesture, the Pad= text (Section/Key not needed)
@@ -85,16 +104,26 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include "../common/color_calc.h"
 
 namespace n3m {
 
-enum RowType { kToggle = 0, kSlider = 1, kList = 2, kKey = 3 };
+enum RowType { kToggle = 0, kSlider = 1, kList = 2, kKey = 3, kColor = 4, kText = 5, kCopy = 6 };
+constexpr int kMaxTextValue = 800;  // characters in a text row's ini value
 
 struct Row {
     RowType type = kToggle;
     std::string label, section, key, help;
     int def = 0, lo = 0, hi = 1, step = 1;
-    std::vector<std::string> items;  // list rows
+    std::vector<std::string> items;  // list and color rows
+    int front = 0;                   // color: how many of the items are the mod's own
+    int parent = -1;                 // a slider of a color row: the index of that row, which stands before its three sliders
+    bool all = false;                // a color row that sets all others (Sets=all)
+    std::string forCombo;            // ForCombo=: the partner's Name. Only in Manifest::comboRows
+    std::string offSection, offKey;  // OffWhile=
+    std::string defText;             // text and copy rows: Default=
+    bool Texty() const { return type == kText || type == kCopy; }  // its ini value is text, not a number
+    int when = -1;                   // When=: the index of the row this one needs (not 0), -1 = none
 };
 
 struct Feature {
@@ -118,7 +147,7 @@ struct ComboDecl {
 };
 
 struct Manifest {
-    std::string name, display, desc, version, dll, tab, ini, category;
+    std::string name, display, desc, version, dll, tab, ini, category, card;
     bool iniRoot = false;
     bool internal = false;  // Mod Forge internal helper flag (hidden from main Mods list)
     bool tool = false;      // Tool=1: a hidden tool in Mods\Tools\<Folder>\ (tools/README-tools.md): always loaded, no [Mods] key
@@ -145,12 +174,14 @@ struct Manifest {
     std::vector<ComboDecl> combos;   // Combo= lines: optional bonuses with another mod (valid ones only, max kMaxCombos)
     std::vector<std::string> ignored;  // "line 12: [Mod] Color" - unknown keys / blocks skipped (max kMaxIgnored kept)
     std::vector<Row> rows;
+    std::vector<Row> comboRows;     // the rows with ForCombo=: on the Mod Combos page only (n3combo_calc.h Settings)
     std::vector<Feature> features;  // Built-in toggleable features hosted inside this module
     std::vector<Hotkey> hotkeys;    // [Hotkey] blocks (valid ones only, max kMaxHotkeys)
     std::string folder;  // set by the caller: the Mods/<Folder> it came from
 };
 
-constexpr size_t kMaxRows = 48;
+constexpr size_t kMaxRows = 64;
+constexpr size_t kMaxShownRows = 160;  // with the sliders of the color rows
 constexpr size_t kMaxFeatures = 48;
 constexpr size_t kMaxText = 16384;  // bytes per manifest file read by callers
 constexpr size_t kMaxLabel = 48;
@@ -254,7 +285,8 @@ inline int Step(const Row& r, int v, int dir) {
             long nv = (long)v + (long)dir * r.step;
             return nv < r.lo ? r.lo : nv > r.hi ? r.hi : (int)nv;
         }
-        case kList: {
+        case kList:
+        case kColor: {
             if (!dir) return r.def;
             const int n = (int)r.items.size();
             return n ? ((v + dir) % n + n) % n : 0;
@@ -267,6 +299,7 @@ inline int Step(const Row& r, int v, int dir) {
             i = ((i + dir) % n + n) % n;
             return Keys(&n)[i].vk;
         }
+        case kText: case kCopy: break;  // the menu's input box / clipboard
     }
     return v;
 }
@@ -275,15 +308,50 @@ inline int Clamp(const Row& r, int v) {
     switch (r.type) {
         case kToggle: return v ? 1 : 0;
         case kSlider: return v < r.lo ? r.lo : v > r.hi ? r.hi : v;
-        case kList: return v >= 0 && v < (int)r.items.size() ? v : r.def;
+        case kList:
+        case kColor: return v >= 0 && v < (int)r.items.size() ? v : r.def;
         case kKey: return KeyIndex(v) >= 0 ? v : r.def;
+        case kText: case kCopy: return 0;
     }
     return v;
 }
 
+// The values of all rows after `row` went to now[row] (was = before that). A slider that moved picks "My own colour"; the row for all colours
+// (Sets=all) and the single ones follow each other. singles = the caller's: what the single ones were, so that "each its own" brings them back.
+inline std::vector<int> Together(const Manifest& m, int row, const std::vector<int>& was, std::vector<int> now, std::vector<int>& singles) {
+    const auto& rows = m.rows;
+    const int pick = rows[row].parent >= 0 ? rows[row].parent : row, n = (int)rows.size();
+    if (rows[pick].type != kColor) return now;
+    const Row& p = rows[pick];
+    if (pick != row) now[pick] = ColorOwnPick(p.front);
+    if (!p.all) {
+        for (int i = 0; i < n; ++i) if (rows[i].all && now[i]) { now[i] = 0; singles.clear(); }
+        return now;
+    }
+    if (!was[pick] && now[pick]) singles = was;
+    for (int i = 0; i < n; ++i) {
+        if (rows[i].type != kColor || i == pick) continue;
+        if (!now[pick]) {
+            if (singles.size() == now.size()) for (int k = 0; k < 4; ++k) now[i + k] = singles[i + k];
+            continue;
+        }
+        now[i] = now[pick] < p.front ? 0 : rows[i].front + now[pick] - p.front;
+        if (now[pick] == ColorOwnPick(p.front)) for (int k = 1; k < 4; ++k) now[i + k] = now[pick + k];
+    }
+    return now;
+}
+
+// What a row with When= needs, for the menu: "Trial mode: One by one", "Turn on: ON". "" = nothing, or it has it (vals = the values of all rows).
+inline std::string Lacks(const Manifest& m, int row, const std::vector<int>& vals) {
+    const int w = row >= 0 && row < (int)m.rows.size() ? m.rows[row].when : -1;
+    if (w < 0 || w >= (int)vals.size() || vals[w]) return "";
+    const Row& n = m.rows[w];
+    return n.label + ": " + (n.type == kToggle ? "ON" : n.type == kList && n.items.size() == 2 ? n.items[1] : "not " + (n.type == kList ? n.items[0] : std::string("0")));
+}
+
 namespace detail {
 struct RowDraft {
-    std::string type, label, section, key, help, items, def, lo, hi, step;
+    std::string type, label, section, key, help, items, def, lo, hi, step, hue, sets, forCombo, offWhile, when;
     int line = 0;
 };
 inline bool Fail(std::string& err, int line, const std::string& what) {
@@ -296,12 +364,22 @@ inline bool BuildRow(const RowDraft& d, Row& r, std::string& err) {
     else if (t == "slider") r.type = kSlider;
     else if (t == "list") r.type = kList;
     else if (t == "key") r.type = kKey;
-    else return Fail(err, d.line, "row Type must be toggle, slider, list or key");
+    else if (t == "color") r.type = kColor;
+    else if (t == "text") r.type = kText;
+    else if (t == "copy") r.type = kCopy;
+    else return Fail(err, d.line, "row Type must be toggle, slider, list, key, color, text or copy");
     if (d.label.empty() || d.label.size() > kMaxLabel) return Fail(err, d.line, "row Label missing or longer than 48 characters");
     if (d.section.empty() || d.key.empty() || d.section.size() > 64 || d.key.size() > 64 ||
         d.section.find_first_of("[]=") != std::string::npos || d.key.find_first_of("[]=;") != std::string::npos)
         return Fail(err, d.line, "row Section and Key are required (no [ ] = ;)");
     r.label = d.label; r.section = d.section; r.key = d.key; r.help = d.help.substr(0, 200);
+    if (!d.offWhile.empty()) {
+        const size_t dot = d.offWhile.find('.');
+        if (dot == std::string::npos || dot == 0 || dot + 1 >= d.offWhile.size() || d.offWhile.size() > 96 || d.offWhile.find_first_of("[]=;") != std::string::npos)
+            return Fail(err, d.line, "row OffWhile must be Section.Key");
+        r.offSection = d.offWhile.substr(0, dot); r.offKey = d.offWhile.substr(dot + 1);
+    }
+    if (r.Texty()) { r.defText = d.def.substr(0, kMaxTextValue); return true; }
     if (!ParseInt(d.def, r.def)) return Fail(err, d.line, "row Default must be a whole number");
     switch (r.type) {
         case kToggle: r.lo = 0; r.hi = 1; break;
@@ -316,13 +394,43 @@ inline bool BuildRow(const RowDraft& d, Row& r, std::string& err) {
             for (auto& s : r.items) if (s.empty() || s.size() > 24) return Fail(err, d.line, "list item empty or longer than 24 characters");
             r.lo = 0; r.hi = (int)r.items.size() - 1;
             break;
+        case kColor: {
+            int hue = COLOR_HUE;
+            if (!d.hue.empty() && (!ParseInt(d.hue, hue) || hue < 0 || hue > 359)) return Fail(err, d.line, "color Hue must be 0..359");
+            r.items = d.items.empty() ? std::vector<std::string>{"The mod's own"} : SplitItems(d.items);
+            if (r.items.size() > kMaxItems) return Fail(err, d.line, "color takes at most 16 Items of its own");
+            for (auto& s : r.items) if (s.empty() || s.size() > 24) return Fail(err, d.line, "color item empty or longer than 24 characters");
+            r.front = (int)r.items.size();
+            r.all = Lower(d.sets) == "all";
+            for (int i = 0; i < COLOR_COUNT; ++i) r.items.push_back(k_color[i].name);
+            r.lo = 0; r.hi = (int)r.items.size() - 1; r.step = hue;  // step: only on its way to ColorSliders
+            break;
+        }
         case kKey:
             if (KeyIndex(r.def) < 0) return Fail(err, d.line, "key Default must be a key code from the key list (0 = off)");
             r.lo = 0; r.hi = 255;
             return true;
+        case kText: case kCopy: break;
     }
     if (r.def < r.lo || r.def > r.hi) return Fail(err, d.line, "row Default is outside the row's range");
     return true;
+}
+// The three sliders of the color row at the end of rows.
+inline void ColorSliders(std::vector<Row>& rows) {
+    static const struct { const char *name, *help; int hi, step; } k[3] = {
+        {"Hue", "0 red, 60 yellow, 120 green, 180 cyan, 240 blue, 300 pink. Moving it picks My own colour.", 355, 5},
+        {"Saturation", "0 white, 100 the full colour. Moving it picks My own colour.", 100, 5},
+        {"Brightness", "100 = as bright as usual, 0 = black. Moving it picks My own colour.", 100, 5}};
+    const int parent = (int)rows.size() - 1, def[3] = {rows.back().step, COLOR_SAT, COLOR_BRI};
+    const std::string section = rows.back().section, stem = ColorKeyStem(rows.back().key.c_str());
+    rows.back().step = 1;
+    for (int i = 0; i < 3; ++i) {
+        Row r;
+        r.type = kSlider; r.parent = parent;
+        r.label = k[i].name; r.help = k[i].help; r.section = section; r.key = stem + k[i].name;
+        r.def = def[i]; r.lo = 0; r.hi = k[i].hi; r.step = k[i].step;
+        rows.push_back(r);
+    }
 }
 struct FeatureDraft {
     std::string id, display, desc, category, section, key, def, live, ini, iniIn, onVal, offVal;
@@ -391,7 +499,7 @@ inline bool Parse(const std::string& text, Manifest& m, std::string& err) {
                 if (sawMod) return detail::Fail(err, line, "second [Mod] block");
                 sawMod = true; sec = kModSec;
             } else if (s == "[row]") {
-                if (drafts.size() >= kMaxRows) { ignore(line, "more than 48 rows"); sec = kOtherSec; }
+                if (drafts.size() >= kMaxRows) { ignore(line, "more than 64 rows"); sec = kOtherSec; }
                 else { drafts.push_back({}); drafts.back().line = line; sec = kRowSec; }
             } else if (s == "[feature]") {
                 if (featDrafts.size() >= kMaxFeatures) { ignore(line, "more than 48 features"); sec = kOtherSec; }
@@ -422,6 +530,11 @@ inline bool Parse(const std::string& text, Manifest& m, std::string& err) {
             else if (k == "iniin") iniIn = Lower(v);
             else if (k == "internal") m.internal = (v == "1" || Lower(v) == "true");
             else if (k == "category") m.category = v.substr(0, 48);
+            else if (k == "card") {
+                bool plain = !v.empty() && v.size() <= 32;
+                for (char c : v) plain = plain && c >= ' ' && c <= '~';
+                if (plain) m.card = v; else ignore(line, "bad Card");
+            }
             else if (k == "pack" || k == "subpack") {}
             else if (k == "tool") m.tool = (v == "1" || Lower(v) == "true");
             else if (k == "loadfirst") m.loadFirst = (v == "1" || Lower(v) == "true");
@@ -486,7 +599,12 @@ inline bool Parse(const std::string& text, Manifest& m, std::string& err) {
             else if (k == "max") d.hi = v;
             else if (k == "step") d.step = v;
             else if (k == "items") d.items = v;
+            else if (k == "hue") d.hue = v;
+            else if (k == "sets") d.sets = v;
+            else if (k == "forcombo") d.forCombo = v;
+            else if (k == "when") d.when = v;
             else if (k == "help") d.help = v;
+            else if (k == "offwhile") d.offWhile = v;
             else ignore(line, "unknown [Row] key " + k);
         } else if (sec == kHotSec) {
             auto& d = hkDrafts.back();
@@ -541,11 +659,28 @@ inline bool Parse(const std::string& text, Manifest& m, std::string& err) {
     auto drop = [&](const char* block, const std::string& why) {  // why starts with "line N: "
         if (m.ignored.size() < kMaxIgnored) m.ignored.push_back(why + ": this [" + block + "] is left out");
     };
+    std::vector<std::pair<size_t, const detail::RowDraft*>> whens;
     for (const auto& d : drafts) {
         Row r;
         std::string why;
-        if (detail::BuildRow(d, r, why)) m.rows.push_back(r);
-        else drop("Row", why);
+        if (!detail::BuildRow(d, r, why)) { drop("Row", why); continue; }
+        if (!d.forCombo.empty()) {  // of a combo: never among the mod's own rows, also when it is wrong
+            const ComboDecl* c = nullptr;
+            for (const auto& x : m.combos) if (Lower(x.partner) == Lower(d.forCombo)) c = &x;
+            if (!c || r.type == kKey || r.type == kColor) { drop("Row", "line " + std::to_string(d.line) + (c ? ": ForCombo takes a toggle, slider or list" : ": ForCombo names no Combo= of this mod")); continue; }
+            r.forCombo = c->partner;
+            m.comboRows.push_back(r);
+            continue;
+        }
+        if (m.rows.size() + (r.type == kColor ? 4 : 1) > kMaxShownRows) { drop("Row", "line " + std::to_string(d.line) + ": too many rows"); continue; }
+        if (!d.when.empty()) whens.push_back({m.rows.size(), &d});
+        m.rows.push_back(r);
+        if (r.type == kColor) detail::ColorSliders(m.rows);
+    }
+    for (const auto& w : whens) {  // only the line is dropped: the row still works
+        for (size_t i = 0; i < m.rows.size(); ++i)
+            if (i != w.first && Lower(m.rows[i].section + "." + m.rows[i].key) == Lower(w.second->when)) m.rows[w.first].when = (int)i;
+        if (m.rows[w.first].when < 0) ignore(w.second->line, "[Row] When names no other row of this manifest");
     }
     for (const auto& d : featDrafts) {
         Feature f;

@@ -324,7 +324,7 @@ DWORD WINAPI Thread(void*) {
     DWORD lastLog = 0;
     for (;;) {
         Sleep(50);
-        const bool press = N3KeyPressed(&key, "FramePacing", "Profiler", "NodeTimerKey") != 0;  // F11 ([Hotkey] in manifest.ini)
+        const bool press = N3KeyPressed(&key, "FramePacing", "Profiler", "NodeTimerKey") != 0;  // no key at first ([Hotkey] in manifest.ini)
         if (const char* why = N3InputWhy()) RLOG("%s", why);
         if (!g_armed) {
             if (!press) continue;
@@ -375,7 +375,7 @@ void StartImpl(const StartInfo& info) {
         return;
     }
     if (!info.knownBuild) RLOG("%s", "other game build - render-graph code found by pattern, bytes match");
-    RLOG("%s", "waiting for the key ([Profiler] NodeTimerKey, F11). Set nothing until then. Writes entry+40h only, no code patch.");
+    RLOG("%s", "waiting for the key ([Profiler] NodeTimerKey, none is set at first). Set nothing until then. Writes entry+40h only, no code patch.");
     HANDLE th = CreateThread(nullptr, 0, Thread, nullptr, 0, nullptr);
     if (th) CloseHandle(th);
     else RLOG("%s", "thread failed");

@@ -13,11 +13,13 @@
 #include "arena_row_abi.h"
 #include "darkrealm_abi.h"  // the cross-world path's tables (DarkRealmApi, DrStateView, DrHost)
 
-#define N3_TRIPS_HOST_VERSION 8  // 2: the cover core, the trip label and the Boss Rush trips moved into Trips (C1 slice 2); 3: return home / leave arena (C1b);
+#define N3_TRIPS_HOST_VERSION 10 // 2: the cover core, the trip label and the Boss Rush trips moved into Trips (C1 slice 2); 3: return home / leave arena (C1b);
                                  // 4: the cross-world path and the native Fight now request (C2); 5: host Preload / PracticeNext (layers audit);
                                  // 6: view KeepGear* (the trip state N3CTX_TRIP_KEEPGEAR is the tool's);
                                  // 7: N3TripsHostApi (was the Nioh3Trips_View / _Attach / _Xw* DLL exports);
-                                 // 8: host ScrollCover
+                                 // 8: host ScrollCover;
+                                 // 9: the Return object: view gate_cfg, host MissionExit / EndReady / GateSpot, session RUSH;
+                                 // 10: host AgainClose / AgainStart (Fight again is the tool's)
 
 // The arena place state (was Training's g_ar in training_arena.h; field order unchanged).
 typedef struct N3TripArena {
@@ -47,6 +49,14 @@ struct N3TripLabel;
 typedef struct N3TripHome { int valid; uint8_t world, journey; uint32_t mission, mode, start; float pos[4]; } N3TripHome;
 typedef struct N3TripHomeKeep { int valid; uint8_t world, journey; uint32_t mission, mode; } N3TripHomeKeep;
 typedef struct N3TripReturn { volatile long want; int active, phase, arena; uint32_t t0, tPh, tStable; } N3TripReturn;  // DarkRealm reads .active (2nd field)
+
+// The Return object's settings, [Return] ReturnGate* (names: tools/trips/trips_gate.h TgIni). Training's ini has them and Training writes them here;
+// without it the tool reads the same names from its own ini. tap_ms: not used any more (12-25, one press opens it), it only keeps its place.
+typedef struct N3TripGateCfg {
+    int on, fake, dist, touch, radius, ground, always, open_a, zone, open_btn, tap_ms, mask_r, mask_btn, mask_hold, block, dialog, script, pad_fast;
+    char ids[64];
+} N3TripGateCfg;
+#define N3_TRIP_GATE_CFG {1, 1, 220, 1500, 110, 1, 1, 1, 1, 0x1000, 350, 400, 0xF000, 2000, 1, 1, 1, 1, "10,11,13,12"}
 
 typedef struct N3TripsView {
     uint32_t size, version;
@@ -113,6 +123,8 @@ typedef struct N3TripsView {
     void (*KeepGearBegin)(uint32_t mission, int world);  // world <= 0: the arena table's
     void (*KeepGearRefused)(void);                  // the trip begun last did not start
     int (*KeepGear)(void);                          // N3TRIP_KEEPGEAR_*
+    // ---- version 9
+    N3TripGateCfg* gate_cfg;
 } N3TripsView;
 
 typedef struct N3TripsHost {
@@ -191,8 +203,16 @@ typedef struct N3TripsHost {
     void (*PracticeNext)(int on);  // Nioh3Training_SetPracticeNext: the swap request's mode N3TRIP_TRAINING (a Training page pick = a Practice session)
     // ---- version 8
     int (*ScrollCover)(const char* name, int on);  // the service's scroll_cover(): Training's entry cover for a Picture Scroll trip
+    // ---- version 9: the Return object (trips_gate.h). The game thread, but MissionExit: whoever calls the game's own mission return
+    int (*MissionExit)(void);                      // 1 = Training's native fight ends with this mission: it cleaned up, the game's own exit goes on
+    int (*EndReady)(void);                         // a Boss Rush is over: 1 = its end was shown, the player stands in the arena's session; 0 = not yet, or no session
+    int (*GateSpot)(float* at, float* from);       // 1 = the session's round-1 spots of player and boss (3 floats each)
+    // ---- version 10: Fight again (trips_again.h), game thread. The tool fills the player up between the two
+    void (*AgainClose)(const char* why);           // the round that ran is over: boss, loot and its bookkeeping are gone
+    void (*AgainStart)(const char* why);           // the next round of the same session: player to his spot, boss again
 } N3TripsHost;
-enum { N3TRIPS_SESSION_ACTIVE = 0, N3TRIPS_SESSION_ARENA = 1, N3TRIPS_SESSION_ROUND = 2, N3TRIPS_SESSION_WON = 3, N3TRIPS_SESSION_HAS_START = 4 };
+enum { N3TRIPS_SESSION_ACTIVE = 0, N3TRIPS_SESSION_ARENA = 1, N3TRIPS_SESSION_ROUND = 2, N3TRIPS_SESSION_WON = 3, N3TRIPS_SESSION_HAS_START = 4,
+       N3TRIPS_SESSION_RUSH = 5, N3TRIPS_SESSION_PRACTICE = 6 };
 
 // What Training calls to attach, from the trips service (N3TripsApi.host_api). NULL service / an older tool = Training runs without it:
 // no in-place swap, no cross-world switch, the native Fight now stays.

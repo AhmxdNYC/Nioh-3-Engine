@@ -47,7 +47,7 @@ namespace Shrine {
             return settingsStore.Categories.FirstOrDefault(c => isIts(c.IniPath) && !c.Id.StartsWith("Manifest:", StringComparison.Ordinal))
                 ?? settingsStore.Categories.FirstOrDefault(c => c.Id.Equals("Manifest:" + key, StringComparison.OrdinalIgnoreCase))
                 ?? settingsStore.Categories.FirstOrDefault(c => isIts(c.IniPath))
-                ?? settingsStore.Categories.FirstOrDefault(c => c.Items.Any(it => isIts(it.IniPath)));
+                ?? settingsStore.Categories.FirstOrDefault(c => c.Id != SettingsStore.ComboPage && c.Items.Any(it => isIts(it.IniPath)));  // what a mod does with another one is Mod Combos' page
         }
 
         // The name of a mod's settings file, without extension: its DLL's ("Performance/Streaming" -> Nioh3Streaming).

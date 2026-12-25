@@ -47,7 +47,7 @@ static int CcSet(int on) {
     return (int)g_cc_on;
 }
 #define CC_KEY RGB(255, 0, 255)
-static int g_cc_W, g_cc_H;
+static int g_cc_W, g_cc_H, g_cc_aside;  // aside: shown beside the menu (common/panel_beside.h)
 static void CcPaint(HDC dc, int w, int h) {
     CcTrain c;
     AcquireSRWLockShared(&g_cc_lock); c = g_cc; ReleaseSRWLockShared(&g_cc_lock);
@@ -60,6 +60,7 @@ static void CcPaint(HDC dc, int w, int h) {
         else if (i == 1 && c.have) col = c.lastMiss ? RGB(170, 170, 170) : c.last <= c.best ? RGB(110, 255, 110) : RGB(255, 225, 150);  // green = your best
         SetTextColor(dc, col); N3StrokeText(dc, 0, i * g.pitch, l[i], (int)strlen(l[i]), g.fontPx, adv);
     }
+    if (g_cc_aside) N3BesideNote(dc, 0, CC_LINES * g.pitch, g.fontPx, N3_BESIDE_NOTE);
 }
 static BOOL CALLBACK CcFind(HWND h, LPARAM lp) { (void)lp;
     DWORD pid; GetWindowThreadProcessId(h, &pid); if (pid != GetCurrentProcessId() || !IsWindowVisible(h) || h == g_cc_wnd || GetWindow(h, GW_OWNER)) return TRUE;
@@ -89,13 +90,13 @@ static DWORD WINAPI CcThread(LPVOID p) {
         MSG msg; while (PeekMessageW(&msg, 0, 0, 0, PM_REMOVE)) DispatchMessageW(&msg);
         if (!g_cc_game || !IsWindow(g_cc_game)) { g_cc_game = 0; EnumWindows(CcFind, 0); }
         const uint8_t* gs = GameState();
-        const int want = g_cc_on && PlayerChar() && !(gs && gs[2]) && g_cc_game && !IsIconic(g_cc_game) && GetForegroundWindow() == g_cc_game && !GateMenuOpen();
+        const int want = g_cc_on && PlayerChar() && !(gs && gs[2]) && g_cc_game && !IsIconic(g_cc_game) && GetForegroundWindow() == g_cc_game && !ScOverlayHiddenAny();
         if (!want) { if (shown) { ShowWindow(g_cc_wnd, SW_HIDE); shown = 0; } continue; }
         RECT cr; GetClientRect(g_cc_game, &cr); POINT o = {0, 0}; ClientToScreen(g_cc_game, &o);
         g_cc_W = cr.right; g_cc_H = cr.bottom;
         const BnGeo g = BnGeom(cr.right, cr.bottom, g_cfg_cc_x, g_cfg_cc_y);
-        const int ww = N3StrokeWidth(g.fontPx) * 26, wh = g.pitch * CC_LINES;
-        RECT want_r = {o.x + g.x, o.y + g.top, o.x + g.x + ww, o.y + g.top + wh};
+        int ww = N3StrokeWidth(g.fontPx) * 26; const int px = N3PanelBeside(g.x, g.top, &ww, g.pitch * CC_LINES, cr.right, cr.bottom, g.fontPx, &g_cc_aside), wh = g.pitch * (CC_LINES + g_cc_aside);
+        RECT want_r = {o.x + px, o.y + g.top, o.x + px + ww, o.y + g.top + wh};
         if (!shown || memcmp(&want_r, &last, sizeof last)) {
             SetWindowPos(g_cc_wnd, HWND_TOPMOST, want_r.left, want_r.top, ww, wh, SWP_NOACTIVATE | SWP_SHOWWINDOW);
             last = want_r; shown = 1; lastVer = -1;

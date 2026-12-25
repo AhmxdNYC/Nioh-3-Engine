@@ -38,7 +38,7 @@ public class SpeedTests(ITestOutputHelper output) {
         for (int i = 0; i < 7; i++) {
             page.Select(SettingsPageTests.Camera);
             Setup.Settle();
-            opens.Add(Time(window, "122 settings", () => page.Select(SettingsPageTests.Patches)));
+            opens.Add(Time(window, "all settings", () => page.Select(SettingsPageTests.Patches)));
         }
         Assert.True(Middle(opens) < Limit);
         var row = SettingsPageTests.Rows(forge).First(r => r.Kind == SettingKind.Toggle);

@@ -2,8 +2,9 @@
 // practice_stats_menu.h). Same helpers: g_msg, g_sel, g_uiPages, Log, colours. Game side: bosslog::SoulTune (soulcores/forms_api.inc) = the live globals the
 // effect reads at use time (next LEFT use picks a change up) + WritePrivateProfileStringW to Nioh3SoulCores.ini [Spirit].
 //   Player > Soul core tuning: A opens the page; on it Left / Right (A = Right) step the value.
-constexpr int uSoulTune = 950;
+constexpr int uSoulTune = 950, uSoulTuneAdv = 953;  // the values most players change / all others
 constexpr int kItSctOpen = 0xE0000, kItSctBase = 0xE0010, kSctN = 35;
+constexpr int kItSctAdv = 0xE00F1;  // opens uSoulTuneAdv
 constexpr int kItSctBody = 0xE00F0;  // #177762 yokai body opacity (SealBodyOpacity). Not an overlay row.  // human #143831: row 34 = Fast summon yokai earlier  // human #143826: row 33 = Fast summon spawn left/right  // human #143782: row 32 = Fast summon spawn distance  // human #143572: row 31 = Fast summon your speed  // human #143486: row 30 = Extra shrink, huge forms  // human #143437: row 29 = Speed after last hit  // human #143310: see-through attacks row (29 Attack opacity) hidden from the menu  // TASK #143133 (human #143083/#143099/#143119/#143086): +4 form size rows (26 shrink, 27 shrink %, 28 scale attacks, 29 attack opacity)  // TASK #137323: +2 Fast summon startup / end pose speed rows (22, 23); TASK #136502: +1 Fast summon speed row (21); TASK #136492: +1 move sensitivity row (20); TASK #136113: +1 after-last-projectile row (19); TASK #135613: +4 exit rows (15-18);  // human #128855: +3 throw layers; #129070: row 14 = start + end speed together (menu-only, steps 11 and 6);  // kItSctBase + bosslog::SoulTune 'which' (0xE0000: no other range uses it)
 bool IsSctItem(int item) { return item == kItSctOpen || (item >= kItSctBase && item < kItSctBase + kSctN); }
 // human #61869: Player settings row 'Soul core transformations: ON/OFF' (bosslog::SoulCoreFormsSet, [Spirit] SoulCoreForms, default ON).
@@ -14,7 +15,20 @@ template <class Add> void SctAddHubRow(Add&& add) { add(kItSctOpen); }
 // (OFF = the game's own summon for that core). [Spirit] FormCoresOff.
 constexpr int kItScCore = 0xE0200, kScCoreN = 12;  // two equipped + eight learned IDs + two pending unknown seals
 bool IsScCoreItem(int item) { return item >= kItScCore && item < kItScCore + kScCoreN; }
-template <class Add> void SctAddPage(Add&& add) { add(kItSctBody); for (int i = 0; i < kSctN; ++i) add(kItSctBase + i); }
+// The two tuning pages: rows by value (kSctLabel), -1 = yokai body opacity. Every value is on one of them (last_hit_exit_offline.py).
+struct SctGroup { const char* name; int n, rows[16]; };
+const SctGroup kSctMain[] = {{"Fast summon", 8, {21, 31, 22, 23, 25, 34, 32, 33}}, {"Big forms", 3, {26, 27, 30}}, {"Moving", 1, {24}}};
+const SctGroup kSctAdv[] = {{"Look and moving", 3, {-1, 28, 20}}, {"Transform", 7, {14, 11, 12, 5, 4, 7, 10}}, {"Turning back", 14, {6, 13, 29, 9, 16, 17, 18, 19, 15, 0, 1, 2, 3, 8}}};
+int SctRowItem(int w) { return w < 0 ? kItSctBody : kItSctBase + w; }
+template <class F> void SctEach(bool adv, F&& f) {  // f(group, item)
+    const SctGroup* const g = adv ? kSctAdv : kSctMain;
+    for (int k = 0; k < 3; ++k) for (int i = 0; i < g[k].n; ++i) f(g[k].name, SctRowItem(g[k].rows[i]));
+}
+template <class Add> void SctAddPage(bool adv, Add&& add) { SctEach(adv, [&](const char*, int item) { add(item); }); if (!adv) add(kItSctAdv); }
+const char* SctGroupOf(bool adv, int item) { const char* n = nullptr; SctEach(adv, [&](const char* g, int it) { if (it == item) n = g; }); return n; }
+void SctResetPage(bool adv) {  // only the values that are on the page
+    SctEach(adv, [&](const char*, int item) { if (item == kItSctBody) bosslog::SealBodyOpacityMenu(2); else if (item != kItSctBase + 14) bosslog::SoulTune(item - kItSctBase, 2, nullptr); });  // 14 has no value of its own
+}
 // Two selectable seal placeholders exist immediately; learning replaces them with rows keyed by core ID.
 template <class Add> void SctAddCoreRows(Add&& add) {
     uint32_t ids[kScCoreN]; int dirs[kScCoreN];
@@ -91,8 +105,8 @@ const char* ScOverlayTag(uint32_t chr, bool formsOn) {
 // TASK #137007 (human #137004): the overlay's look, on its own page (Player > Soul core overlay look), styled like the style meter rows.
 // [Menu] SoulCoreOverlay* keys, live (the overlay thread reads them every repaint) and saved.
 constexpr int uScOverlay = 951;
-constexpr int kItScOvOpen = 0xE0303, kItScOvBase = 0xE0310, kScOvN = 7;
-enum { kScOvSize = 0, kScOvX, kScOvY, kScOvAlpha, kScOvBox, kScOvColors, kScOvFont };
+constexpr int kItScOvOpen = 0xE0303, kItScOvBase = 0xE0310, kScOvN = 6;
+enum { kScOvSize = 0, kScOvX, kScOvY, kScOvAlpha, kScOvBox, kScOvFont };
 struct ScOvRow { const char* label; const wchar_t* key; int def, kind, lo, hi; int steps[12]; const char* foot; };  // kind 0 on/off, 1 %, 4 per-mille (1% steps), 5 choice
 const ScOvRow kScOv[kScOvN] = {
     {"Overlay size:", L"SoulCoreOverlaySize", 130, 1, 50, 400, {50, 60, 75, 85, 100, 115, 130, 150, 200, 260, 400, -1}, "Size of the soul core overlay text. 100% = the mod menu's text size; default 130%, up to 400% (human #144997: the test script uses 2x). Applies at once. Saved."},
@@ -102,10 +116,9 @@ const ScOvRow kScOv[kScOvN] = {
     {"Overlay up/down:", L"SoulCoreOverlayY", 970, 4, 0, 1000, {}, "Where the overlay sits down the screen (its bottom edge): 0% = top, 100% = bottom. 1% steps. Applies at once. Saved."},
     {"Overlay opacity:", L"SoulCoreOverlayOpacity", 92, 1, 20, 100, {20, 30, 40, 50, 60, 70, 80, 90, 92, 100, -1}, "How see-through the whole overlay is. 100% = solid; default 92%. Applies at once. Saved."},
     {"Overlay background:", L"SoulCoreOverlayBox", 0, 0, 0, 1, {}, "ON = text on a dark panel. OFF = outlined text only, nothing behind it (like the style meter). Applies at once. Saved."},
-    {"Overlay colors:", L"SoulCoreOverlayColors", 0, 5, 0, 2, {}, "Menu = the mod menu's white / green / gray. Style meter = the style meter's purple. Gold = warm gold. S lines are dimmer, TM lines brightest. Applies at once. Saved."},
     {"Overlay font:", L"SoulCoreOverlayFont", 3, 5, 0, 3, {}, "Letter style: Game (the style meter's letters: cream with a soft shadow, default), Normal (the menu's), Wide (more space between letters) or Bold (heavier strokes). Applies at once. Saved."},
 };
-const char* const kScOvChoice[2][4] = {{"Menu", "Style meter", "Gold", "Gold"}, {"Normal", "Wide", "Bold", "Game"}};  // TASK #138501: font 3 = Game
+const char* const kScOvFontName[4] = {"Normal", "Wide", "Bold", "Game"};  // TASK #138501: font 3 = Game
 std::atomic<int> g_scOv[kScOvN];  // value + 1 (0 = not read from the ini yet)
 bool IsScOvItem(int item) { return item == kItScOvOpen || (item >= kItScOvBase && item < kItScOvBase + kScOvN); }
 int ScOvClamp(int w, int v) { return v < kScOv[w].lo ? kScOv[w].lo : v > kScOv[w].hi ? kScOv[w].hi : v; }
@@ -123,7 +136,8 @@ int ScOvSet(int w, int v) {
     return v;
 }
 void ScOvReset() { for (int w = 0; w < kScOvN; ++w) ScOvSet(w, kScOv[w].def); }
-void ScOvPageReset() { ScOvReset(); g_scOverlay.store(0); WritePrivateProfileStringW(L"Menu", L"SoulCoreOverlay", L"0", IniPath()); }  // default off (user 2026-11-26)
+void ScOverlayOff() { g_scOverlay.store(0); WritePrivateProfileStringW(L"Menu", L"SoulCoreOverlay", L"0", IniPath()); }
+void ScOvPageReset() { ScOvReset(); ScOverlayOff(); }  // default off (user 2026-11-26)
 int ScOvStep(int w, int v, int dir) {
     const int k = kScOv[w].kind;
     if (k == 0) return dir > 0 ? 1 : dir < 0 ? 0 : !v;
@@ -137,16 +151,12 @@ int ScOvStep(int w, int v, int dir) {
 void ScOvValueText(int w, int v, char* b, size_t n) {
     const int k = kScOv[w].kind;
     if (k == 0) snprintf(b, n, "%s", v ? "ON" : "OFF");
-    else if (k == 5) snprintf(b, n, "%s", kScOvChoice[w == kScOvFont][v < 0 ? 0 : v > kScOv[w].hi ? kScOv[w].hi : v]);
+    else if (k == 5) snprintf(b, n, "%s", kScOvFontName[v < 0 ? 0 : v > kScOv[w].hi ? kScOv[w].hi : v]);
     else if (k == 4) snprintf(b, n, "%d.%d %%", v / 10, v % 10);
     else snprintf(b, n, "%d %%", v);
 }
-// Overlay colours (COLORREF): [theme][0 = S, 1 = T, 2 = TM, 3 = panel]
-const uint32_t kScOvTheme[3][4] = {
-    {0xB4B4B4, 0xFFFFFF, 0x6CFF6C, 0x181210},   // Menu: the mod menu's gray / white / green on its dark panel
-    {0xBE8CA0, 0xFFE1EB, 0xFF78D6, 0x260E1A},   // Style meter: muted / pale / bright purple on dark purple
-    {0x6E96AA, 0x96E1FF, 0x3CBEFF, 0x081218},   // Gold
-};
+// Overlay colours (COLORREF), the mod menu's: gray S, white T, green TM lines on its dark panel
+const uint32_t kScOvInk[4] = {0xB4B4B4, 0xFFFFFF, 0x6CFF6C, 0x181210};
 int g_scEqSlot = 0;
 // human #176523: the 117-name chart as its own page. Ids sit above the overlay rows (0xE0310) and below sub-page opens (0xF1000).
 constexpr int uScEquipList = 952;
@@ -161,9 +171,11 @@ bool ScEqRead(ScEqState* st) {
     st->n = f ? f(st->slots, st->idx, st->item, 64) : -1;
     return st->n >= 0;
 }
-template <class Add> void ScEqAddRows(Add&& add) {
+template <class Add> void ScOvAddRows(Add&& add) {
     add(kItScOverlay);  // TASK #137000
     add(kItScOvOpen);  // TASK #137007: overlay look page
+}
+template <class Add> void ScEqAddRows(Add&& add) {
     if (!ScSwapFn("SoulCoreEquip")) return;  // swap engine not built in: no rows
     add(kItScEqCore); add(kItScEqYang2);  // human #176598: Yang 1 and Yang 2 each open the list
 }
@@ -334,7 +346,7 @@ bool ScOvRowText(int item, bool sel, const char* mk, char* buf, size_t n, uint32
     return true;
 }
 const char* ScOvFooter(int item) {
-    if (item == kItScOvOpen) return "Size, place, opacity, background, colors and letters of the soul core overlay (bottom left while you play). F2 changes the core pair, F3 / F4 step Yang 1 / Yang 2 through Summon, Transform and Fast summon (Shift+F3 / Shift+F4 step back).";
+    if (item == kItScOvOpen) return "Size, place, opacity, background and letters of the soul core overlay (bottom left while you play). F2 changes the core pair, F3 / F4 step Yang 1 / Yang 2 through Summon, Transform and Fast summon (Shift+F3 / Shift+F4 step back).";
     if (item >= kItScOvBase && item < kItScOvBase + kScOvN) return kScOv[item - kItScOvBase].foot;
     return nullptr;
 }
@@ -763,6 +775,7 @@ bool SctChange(int item, int dir) {
         snprintf(g_msg, 256, "Yokai body opacity %d%%. The body draws at this now. Saved.", v);
         return true;
     }
+    if (item == kItSctAdv) { if (!dir) EnterPage(uSoulTuneAdv); return true; }
     if (!IsSctItem(item)) return false;
     if (item == kItSctOpen) {
         if (dir) return true;  // the open row has no value
@@ -798,7 +811,8 @@ bool SctRowText(int item, bool sel, const char* mk, char* buf, size_t n, uint32_
         if (!ScCoreAt(item - kItScCore, &id, &d)) { buf[0] = 0; *color = cDim; return true; }
         if (!id) {
             const bool v = bosslog::FormCorePendingTransforms(d);
-            snprintf(buf, n, "%s %s seal (not used yet): %s   A / Left / Right", mk, d == 1 ? "LEFT" : "DOWN", v ? "transforms" : "game summon");
+            const char* why = v ? bosslog::SoulCoreFormsWhy() : nullptr;  // a tab: the menu puts what follows in the value column (a ':' after brackets it does not)
+            snprintf(buf, n, "%s %s seal (not used yet)\t%s   A / Left / Right", mk, d == 1 ? "LEFT" : "DOWN", why ? why : v ? "transforms" : "game summon");
             *color = sel ? cWhite : v ? cGray : cYellow;
             return true;
         }
@@ -807,14 +821,16 @@ bool SctRowText(int item, bool sel, const char* mk, char* buf, size_t n, uint32_
         const char* label = (d & 12) == 12 ? "(Yang 1 + 2)" : (d & 4) ? "(Yang 1)" : (d & 8) ? "(Yang 2)" :
             d == 1 ? "(LEFT last used)" : d == 2 ? "(DOWN last used)" : d == 3 ? "(LEFT/DOWN last used)" : "";
         char nm[48]; ScCoreMenuName(id, 1, nm, sizeof nm);
-        snprintf(buf, n, "%s %s %s: %s   A / Left / Right", mk, nm, label, sc_call_name(c));
+        const char* why = sc_call_forms(c) ? bosslog::SoulCoreFormsWhy() : nullptr;
+        snprintf(buf, n, "%s %s %s\t%s   A / Left / Right", mk, nm, label, why ? why : sc_call_name(c));
         *color = sel ? cWhite : v ? cGray : cYellow;
         return true;
     }
     if (item == kItScForms) {  // human #61869
         bool hooked = true;
         const bool v = bosslog::SoulCoreForms(&hooked);
-        snprintf(buf, n, "%s Soul core transformations: %s   A / Left / Right%s", mk, v ? "ON" : "OFF", hooked ? "" : "  (FormKey off)");
+        const char* why = bosslog::SoulCoreFormsWhy();
+        snprintf(buf, n, "%s Soul core transformations: %s   A / Left / Right%s%s%s", mk, v ? "ON" : "OFF", why ? "   (" : "", why ? why : "", why ? ")" : "");
         *color = sel ? cWhite : !hooked ? cDim : v ? cGray : cYellow;
         return true;
     }
@@ -824,6 +840,7 @@ bool SctRowText(int item, bool sel, const char* mk, char* buf, size_t n, uint32_
         *color = sel ? cWhite : v == 80 ? cGray : cYellow;
         return true;
     }
+    if (item == kItSctAdv) { snprintf(buf, n, "%s Advanced   A: open", mk); *color = sel ? cWhite : cGray; return true; }
     if (!IsSctItem(item)) return false;
     if (item == kItSctOpen) { snprintf(buf, n, "%s Soul core tuning   A: open", mk); *color = sel ? cWhite : cGray; return true; }
     const int w = item - kItSctBase;
@@ -878,11 +895,12 @@ static __forceinline const char* SctTuneFooter(int item) {
     case 25: return "Every Fast summon soul core: how long the player holds the body pose after the toss, in ms. OFF (0) = the game's own toss, default 200. 100 ms steps, 0-3000. [Spirit] FastSummonPoseMs. Live, saved.";  // TASK #142639 (human #142609)
     case 24: return "Every soul core yokai that moves: the speed the left stick moves it at, in cm/s. Each core is scaled from its own live speed toward this one value (Move sensitivity is the most it may boost). OFF (0) = the flat Move sensitivity step. 100 steps, 0-5000, default 1500. [Spirit] FormSteerSpeed. Live, saved.";  // human #141255
     case 9: return "Exit smoke when the final hit starts, plus this delay. 50 ms steps, -500..1000. Negative values fire at the observed start; no prediction. Unknown counts use idle fallback. Live, saved.";
-    default: return "A: open. Live LEFT soul core values: exit reveal delay, smoke position / repeat, hide delay, transform speed. Saved to Nioh3SoulCores.ini [Spirit].";
+    default: return "A: open. Fast summon speeds and place, how much big forms shrink, how fast you move as a yokai. The rest is under Advanced there. Saved to Nioh3SoulCores.ini [Spirit].";
     }
 }
 const char* SctFooter(int item) {
     if (const char* f = ScOvFooter(item)) return f;  // TASK #137007
+    if (item == kItSctAdv) return "A: open. How the transformation starts and ends, its smoke, the yokai's body, and other values that rarely need a change.";
     if (item == kItSctBody) return "How solid the transformed yokai body is. 100% is the game's full body. 80% is the current look. The overlay is a different row. Applies now. Saved.";
     if (item == kItScOverlay) return "Small text at the bottom left while you play: each Yang slot's core and how it plays. S = summon (the game's own or Fast summon), T = Transform, TM = Transform whose yokai has been seen moving (detected, nothing to set). Updates at once. [Menu] SoulCoreOverlay. Saved.";  // TASK #137000
     if (IsScListItem(item)) {

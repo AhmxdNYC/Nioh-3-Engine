@@ -9,12 +9,12 @@ namespace Shrine {
         static void KeybindsTests(string temp) {
             string folder = Path.Combine(temp, "keybinds-test");
             Directory.CreateDirectory(Path.Combine(folder, "Performance", "EngineFix"));
-            Directory.CreateDirectory(Path.Combine(folder, "Mods", "BossRematch"));
+            Directory.CreateDirectory(Path.Combine(folder, "Mods", "BossRush"));
             Directory.CreateDirectory(Path.Combine(folder, "Mods", "Training"));
             File.WriteAllBytes(Path.Combine(folder, "Nioh3.exe"), new byte[] { 0x4D, 0x5A });
             File.WriteAllBytes(Path.Combine(folder, "Nioh3Engine.asi"), Encoding.ASCII.GetBytes("ENGINE"));
             File.WriteAllBytes(Path.Combine(folder, "Performance", "EngineFix", "Nioh3EngineFix.dll"), Encoding.ASCII.GetBytes("EF"));
-            File.WriteAllBytes(Path.Combine(folder, "Mods", "BossRematch", "Nioh3BossRematch.dll"), Encoding.ASCII.GetBytes("BR"));
+            File.WriteAllBytes(Path.Combine(folder, "Mods", "BossRush", "Nioh3BossRush.dll"), Encoding.ASCII.GetBytes("BR"));
             File.WriteAllBytes(Path.Combine(folder, "Mods", "Training", "Nioh3Training.dll"), Encoding.ASCII.GetBytes("TR"));
             File.WriteAllBytes(Path.Combine(folder, "dxgi.dll"), Encoding.ASCII.GetBytes("PROXY"));
             File.WriteAllBytes(Path.Combine(folder, "FreeCam.asi"), Encoding.ASCII.GetBytes("FREECAM"));
@@ -25,11 +25,14 @@ namespace Shrine {
             File.WriteAllText(Path.Combine(folder, "Mods", "Tools", "Menu", "manifest.ini"),
                 "[Mod]\r\nName=Menu\r\nTool=1\r\nDll=Nioh3Menu.dll\r\nDisplayName=Menu & Overlay\r\nIni=Nioh3Menu.ini\r\n[Feature]\r\nId=InputDisplay\r\nSection=Menu\r\nKey=InputDisplay\r\n", new UTF8Encoding(false));
 
-            // EngineFix F10, BossRematch F9 (collides with Training FreezeKey=120=F9!),
+            // The menu F10, Lantern F9 (collides with Training FreezeKey=120=F9!),
             // OptiScaler auto (FG=Home collides with ReShade KeyOverlay=36,0,0,0=Home!),
             // FreeCam.ini ToggleKey=F10 (collides with EngineFix F10!)
-            File.WriteAllText(Path.Combine(folder, "Mods", "BossRematch", "Nioh3BossRematch.ini"),
-                "[Menu]\r\nOverlay = 1\r\nHotkey = F9\r\nPadGesture = 1\r\n", new UTF8Encoding(false));
+            File.WriteAllBytes(Path.Combine(folder, "Lantern.asi"), Encoding.ASCII.GetBytes("LANTERN"));
+            File.WriteAllText(Path.Combine(folder, "Lantern.ini"), "[Hotkeys]\r\nToggleKey = F9\r\n", new UTF8Encoding(false));
+            // One boss had a key and a pad gesture of its own once: lines that stayed in its file are no shortcut
+            File.WriteAllText(Path.Combine(folder, "Mods", "BossRush", "Nioh3BossRush.ini"),
+                "[Menu]\r\nOverlay = 1\r\nHotkey = F10\r\nPadGesture = 1\r\n", new UTF8Encoding(false));
             File.WriteAllText(Path.Combine(folder, "Mods", "Training", "Nioh3Training.ini"),
                 "[Debug]\r\nHotkeys = 1\r\nFreezeKey = 120\r\nBugKey = 119\r\n[Practice]\r\nBossHotkeys = 1\r\nBossHotkeysShift = 1\r\n", new UTF8Encoding(false));
             File.WriteAllText(Path.Combine(folder, "OptiScaler.ini"),
@@ -44,6 +47,7 @@ namespace Shrine {
             var kb = new KeybindStore(folder);
             kb.Reload(lib, settings);
 
+            Check(() => kb.Entries.All(e => e.ModKey != "BossRush" && e.IniDisplay.IndexOf("BossRush", StringComparison.OrdinalIgnoreCase) < 0), "Boss Rush has no shortcut, whatever its old file says");
             Check(() => kb.Conflicts.Count == 3, "detects all 3 cross-format conflicts (F10, F9, Home)");
             var menuKey = kb.Entries.First(e => e.Id == "Menu:Menu.Key");
             Check(() => menuKey.IsModEnabled && menuKey.ModKey == "Menu" && menuKey.ModDisplayName == "Mod Menu" && menuKey.IniPath == Path.Combine(folder, "Mods", "Tools", "Menu", "Nioh3Menu.ini") && !File.Exists(menuKey.IniPath),
@@ -100,19 +104,19 @@ namespace Shrine {
             // Real third-party mods tested with Shrine: Nioh3SkillMod (SkillMod.yaml general.menu_key), YokaiMorphRevival (plugins/*.ini), Nioh3fps
             string tpFolder = Path.Combine(temp, "keybinds-thirdparty");
             Directory.CreateDirectory(Path.Combine(tpFolder, "Performance", "EngineFix"));
-            Directory.CreateDirectory(Path.Combine(tpFolder, "Mods", "BossRematch"));
+            Directory.CreateDirectory(Path.Combine(tpFolder, "Mods", "Training"));
             Directory.CreateDirectory(Path.Combine(tpFolder, "Nioh3SkillMod"));
             Directory.CreateDirectory(Path.Combine(tpFolder, "plugins"));
             File.WriteAllBytes(Path.Combine(tpFolder, "Nioh3.exe"), new byte[] { 0x4D, 0x5A });
             File.WriteAllBytes(Path.Combine(tpFolder, "dinput8.dll"), Encoding.ASCII.GetBytes("UAL"));
             File.WriteAllBytes(Path.Combine(tpFolder, "Nioh3Engine.asi"), Encoding.ASCII.GetBytes("ENGINE"));
             File.WriteAllBytes(Path.Combine(tpFolder, "Performance", "EngineFix", "Nioh3EngineFix.dll"), Encoding.ASCII.GetBytes("EF"));
-            File.WriteAllBytes(Path.Combine(tpFolder, "Mods", "BossRematch", "Nioh3BossRematch.dll"), Encoding.ASCII.GetBytes("BR"));
+            File.WriteAllBytes(Path.Combine(tpFolder, "Mods", "Training", "Nioh3Training.dll"), Encoding.ASCII.GetBytes("TR"));
             File.WriteAllBytes(Path.Combine(tpFolder, "Nioh3SkillMod.asi"), Encoding.ASCII.GetBytes("SKILLMOD"));
             File.WriteAllBytes(Path.Combine(tpFolder, "plugins", "YokaiMorphRevival.dll"), Encoding.ASCII.GetBytes("YOKAI"));
             new FakeGame(temp, "keybinds-thirdparty").Menu("[Menu]\r\nEnabled = 1\r\nKey = F10\r\n");
-            File.WriteAllText(Path.Combine(tpFolder, "Mods", "BossRematch", "Nioh3BossRematch.ini"),
-                "[Menu]\r\nOverlay = 1\r\nHotkey = F5\r\n", new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(tpFolder, "Mods", "Training", "Nioh3Training.ini"),
+                "[Debug]\r\nHotkeys = 1\r\nFreezeKey = 116\r\n", new UTF8Encoding(false));
             File.WriteAllText(Path.Combine(tpFolder, "Nioh3SkillMod", "SkillMod.default.yaml"),
                 "general:\r\n  writes: live\r\n  menu_key: F5  # opens options\r\nitems:\r\n  sample: on\r\n", new UTF8Encoding(false));
             File.WriteAllText(Path.Combine(tpFolder, "plugins", "YokaiMorphRevival.ini"),
@@ -131,7 +135,7 @@ namespace Shrine {
                 && tpKb.Entries.Any(e => e.Id == "YokaiMorphRevival:General.KbmShrineMenuKey" && e.DisplayKey == "L"),
                 "YokaiMorphRevival.ini parses LAlt, Mouse 4, and L shortcuts cleanly");
             Check(() => tpKb.Conflicts.Any(c => c.CanonicalKey == "KB:F5") && tpKb.Conflicts.Any(c => c.CanonicalKey == "KB:F10"),
-                "detects BossRematch F5 clashing with Nioh3SkillMod F5 and nioh3fps F10 clashing with EngineFix F10");
+                "detects Training F5 clashing with Nioh3SkillMod F5 and nioh3fps F10 clashing with EngineFix F10");
 
             // YokaiMorphRevival allows letter rebinding (not blocked by EngineFix key restrictions)
             var yokaiMenu = tpKb.Entries.First(e => e.Id == "YokaiMorphRevival:General.KbmShrineMenuKey");
@@ -146,14 +150,14 @@ namespace Shrine {
                 "rebind writes ctrl+F6 into Nioh3SkillMod/SkillMod.yaml preserving YAML comments and items");
             tpKb.ResetEntry(skillEntry);
 
-            // Auto-Resolve moves SkillMod.yaml off F5 (keeping BossRematch priority 2 on F5) and moves nioh3fps off F10
+            // Auto-Resolve moves SkillMod.yaml off F5 (keeping Training priority 3 on F5) and moves nioh3fps off F10
             var tpRes = tpKb.AutoResolveConflicts();
             string yamlResolved = File.ReadAllText(Path.Combine(tpFolder, "Nioh3SkillMod", "SkillMod.yaml"));
             Check(() => tpRes.ResolvedCount == 2 && tpKb.Conflicts.Count == 0
                 && !yamlResolved.Contains("menu_key: F5 ")
-                && tpKb.Entries.First(e => e.Id == "BossRematch:Menu.Hotkey").DisplayKey == "F5"
+                && tpKb.Entries.First(e => e.Id == "Training:Debug.FreezeKey").DisplayKey == "F5"
                 && tpKb.Entries.First(e => e.Id == "Menu:Menu.Key").DisplayKey == "F10",
-                "AutoResolve rewrites SkillMod.yaml to a free F-key and keeps BossRematch F5 + EngineFix F10");
+                "AutoResolve rewrites SkillMod.yaml to a free F-key and keeps Training F5 + EngineFix F10");
 
             // Fail-soft: mods with no INI / no hotkeys / no manifest OR corrupt binary INI still import, toggle, and run cleanly
             string plainSrc = Path.Combine(temp, "NoHotkeysPassive.asi");

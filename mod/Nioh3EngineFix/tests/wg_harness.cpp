@@ -19,6 +19,7 @@
 #include <thread>
 #include <vector>
 
+#include "../../shared/ef/waitspin.h"
 extern "C" uint64_t ws_iatSetEvent = 0, ws_iatWait = 0;
 static BOOL(WINAPI* g_setEv)(HANDLE) = &SetEvent;
 static DWORD(WINAPI* g_wait)(HANDLE, DWORD) = &WaitForSingleObject;

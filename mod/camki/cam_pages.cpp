@@ -79,17 +79,19 @@ static void CampRows(N3Pk* k, int page, N3PkSink* out) {
     const bool live = CampLive();
     char val[48];
     n3pk_title(out, "Camera Customization");
-    for (int r = 0; r < cammenu::kRowN; ++r) {
+    const auto row = [&](int r) {
         cammenu::ValueText(s, r, live, val, sizeof val);
         const bool dim = !live && r != cammenu::kReset && r != cammenu::kMargin;
         n3pk_row_vc(out, r, dim ? CAMP_DIM : CAMP_GRAY, cammenu::Label(r), val,
                     dim ? CAMP_DIM : cammenu::On(s, r) ? CAMP_YELLOW : CAMP_GRAY);
-    }
+    };
+    for (int r = 0; r < cammenu::kRowN; ++r) if (r != cammenu::kReset) row(r);
     const int pl = CamPostLevel(), st = CamPostState();
     if (st < 0) snprintf(val, sizeof val, "not on this game version");
     else snprintf(val, sizeof val, "%s", campost::LevelName(pl));  // as EngineFix's level rows showed it
     n3pk_row_vc(out, CAMP_ID_POSTFX, st < 0 ? CAMP_DIM : CAMP_GRAY, "Camera effects off", val,
                 st < 0 ? CAMP_DIM : pl ? CAMP_CYAN : CAMP_GRAY);
+    row(cammenu::kReset);  // a reset is last on every page
 }
 
 static void CampAct(N3Pk* k, int page, int id, uint32_t a) {

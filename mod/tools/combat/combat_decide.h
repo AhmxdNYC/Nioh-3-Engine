@@ -1,4 +1,4 @@
-// combat_decide.h - the boss "may decide again" frame (row+0xEA), moved here from Enemy AI (training/boss_ai/boss_ai_cd.h, TASK #153400 /
+// combat_decide.h - the boss "may decide again" frame (row+0xEA), moved here from Enemy AI (training/boss_ai/boss_ai_cd.h,
 // #153902 / #160312) so Boss Rush move cancelling works with Enemy AI off (rules 3 and 13). One hook, one owner: the five sites are
 // found by byte pattern (Grva, rvas.json), byte-checked, hook_claim'ed (CbClaim) and patched once. Users: Enemy AI ([BossAI]
 // AttackRecoveryPct, through decide_install / decide_bosses) and this tool's Boss Rush (live % + the cancel lockout, combat_rush.h).
@@ -43,7 +43,7 @@ static int DcFindBoss(uint64_t actor, N3CbBoss* out) {
     if (!r && g_dc_extra) { N3CbBoss t; memset(&t, 0, sizeof t); if (g_dc_extra(actor, &t)) { t.actor = actor; if (out) *out = t; r = 1; } }
     return r;
 }
-// TASK #153400 (human #153397 'make one based on data'; cx-ops #153384 / #153399, notes/boss-ai-recovery.md section 4): lever 4, the boss's
+// lever 4 (notes/boss-ai-recovery.md section 4), the boss's
 // "may decide again" frame. There is no recovery timer: the AI's 'move over' signal (BrainCondition 34 and the act-set end 49E364) is
 // state+0x330 & 0xA, set in 0x47FCEC when the action frame clock passes s16 row+0xEA of the current row (bit 0x2, row+0x18 bit 19) or of the
 // sub action (bit 0x8). On Yoritomo R7B35 EA = 158-300 frames, mostly after the move's own end, so he only decides after the full recovery.
@@ -63,7 +63,7 @@ static int EaScale(int ea, int pct) {
     const int v = (int)((long long)ea * pct / 100);
     return v < 1 ? 1 : v > 0x7FFF ? 0x7FFF : v;
 }
-// TASK #153902 (pc #153902, coverage cx-pc/1 #153892): fallback decide frame. The native move-over bit 0x2 / 0x8 is set only when u32
+// fallback decide frame. The native move-over bit 0x2 / 0x8 is set only when u32
 // row+0x18 bit 19 is set (0x480105 / 0x4801C2 'mov eax,[row+0x18]; bt rax,0x13; jae') and EA >= 0. 7 bosses (Yasha, Yoshitsune, Enki,
 // Onmoraki, Onryoki, Ryomen Sukuna, Red Kappa) have EA 0xFFFF (-1) on every attack, so lever 4 had nothing to scale. For such a row (bit 19
 // clear or EA < 0) the decide frame is taken from the row's OWN transition list instead: the action object (state+0xE8 main / state+0x2E8
@@ -107,7 +107,7 @@ static int EaFallbackFrame(const uint8_t* row, const uint8_t* const* rec, int n)
     }
     return best;
 }
-// TASK #160312 second tier: an attack row with neither a native EA nor an own record end (every own record window open to motion end, all
+// second tier: an attack row with neither a native EA nor an own record end (every own record window open to motion end, all
 // row marks -1: Red Kappa, Onryoki, most of Enki / Onmoraki / Yoki ...) takes the end of its OWN last timed damaging hitbox row instead:
 // action+0x40 pointer array / u16 +0x48 first / u16 +0x4A count (accessor 0x2E98F0, same header as the +0x50 records); a row is timed when
 // start +0x08 != 0xFFFF (untimed rows belong to spawned objects, 0x35A3DF) and damaging when power +0x10 or element +0x12 is set; end = +0x0A,
@@ -127,8 +127,71 @@ static int EaHitEndFrame(const uint8_t* const* hb, int n) {
     }
     return best;
 }
+// First frame at which the attack can hit: the earliest timed damaging hitbox row (same rows as EaHitEndFrame). 0 = none.
+static int EaHitFirstFrame(const uint8_t* const* hb, int n) {
+    int best = 0;
+    for (int i = 0; i < n; ++i) {
+        const uint8_t* h = hb[i];
+        if (!h) continue;
+        const uint16_t start = EaU16(h, 0x08);
+        if (start == 0xFFFF || start >= 0x7FFF || !(EaU16(h, 0x10) || EaU16(h, 0x12))) continue;
+        if (!best || start < best) best = start;
+    }
+    return best;
+}
+// A hit reaction or Ki-break action: its motion number (row +0x20) is 30000 or more (move_catalog.h reads it the same way; 0x4E38, 0x4E4B, 0x4E3B ..).
+// A Boss Rush never hurries or shortens those: a stagger is what the player earned.
+static int EaReactRow(const uint8_t* row) { const unsigned m = EaU16(row, 0x20); return m >= 30000 && m < 40000; }
+// The action's own follow-up (row +0xE0) is another part of a string, not standing or a step.
+static int EaLinkRow(const uint8_t* row) { const unsigned n = EaU16(row, 0xE0); return n != 0xFFFF && n != EaU16(row, 0x0C) && n >= 0x800; }
+// The boss's running action, read only (Boss Rush's beat): state = [[actor+0x3B0]+8], checked by state+0xE0 = the actor. 0 = not read.
+// end without a hit frame of its own (a blow made by a spawned object): the frame he can follow up from at the earliest, pct % of the row's decide frame.
+#define EA_WINS 12
+typedef struct EaAct { uint64_t row; int attack, hit, end, react, link, id; float frame; int rec, next, motion, nw, grab; short ws[EA_WINS], we[EA_WINS]; } EaAct;  // row 0 = no action; hit / end 0 = not known; frame = the action frame the hit rows run on (state+0x78); rec = the row's own decide frame, 0 = it has none
+// The attack's blows one by one: from .. until frame of its timed damaging hitbox rows (as in EaHitEndFrame), sorted; rows that overlap or touch are one blow. More than fit: 0 = not known.
+// *grab: a timed row of the hit type FFFF (+0x14), a catch or a throw (auto_moves.h AmGrabs).
+static int EaHitWindows(const uint8_t* const* hb, int n, short* ws, short* we, int max, int* grab) {
+    int k = 0; *grab = 0;
+    for (int i = 0; i < n; ++i) {
+        const uint8_t* h = hb[i]; if (!h) continue;
+        const unsigned start = EaU16(h, 0x08), endf = EaU16(h, 0x0A); if (start == 0xFFFF) continue;
+        if (EaU16(h, 0x14) == 0xFFFF) *grab = 1;
+        if (!(EaU16(h, 0x10) || EaU16(h, 0x12))) continue;
+        unsigned s = start, e = endf != 0xFFFF ? endf : start + EaU16(h, 0x0C); if (s >= 0x7FFF || e >= 0x7FFF || e < s) continue;
+        for (int j = 0; j < k;) { if ((int)s <= we[j] + 1 && ws[j] <= (int)e + 1) { if (ws[j] < (int)s) s = (unsigned)ws[j]; if (we[j] > (int)e) e = (unsigned)we[j]; --k; ws[j] = ws[k]; we[j] = we[k]; j = 0; } else ++j; }
+        if (k >= max) return 0;
+        ws[k] = (short)s; we[k++] = (short)e;
+    }
+    for (int i = 1; i < k; ++i) for (int j = i; j > 0 && ws[j] < ws[j - 1]; --j) { const short a = ws[j], b = we[j]; ws[j] = ws[j - 1]; we[j] = we[j - 1]; ws[j - 1] = a; we[j - 1] = b; }
+    return k;
+}
+static __attribute__((noinline)) int EaActRead(uint64_t actor, int pct, EaAct* o) {
+    memset(o, 0, sizeof *o);
+    __try {
+        const uint64_t p = actor ? *(volatile uint64_t*)(actor + 0x3B0) : 0;
+        const uint64_t state = p ? *(volatile uint64_t*)(p + 8) : 0;
+        if (!state || *(volatile uint64_t*)(state + EA_OFF_ACTOR) != actor) return 0;
+        const uint64_t act = *(volatile uint64_t*)(state + EA_OFF_ACT_MAIN);
+        if (!act) return 1;
+        const uint64_t r = *(volatile uint64_t*)(act + 0x20);
+        if (!r) return 1;
+        EaAct x; memset(&x, 0, sizeof x); x.row = r; x.frame = *(volatile float*)(state + 0x78); if (!(x.frame > 0.0f && x.frame < 20000.0f)) x.frame = 0;
+        const uint8_t* row = (const uint8_t*)r;
+        const int first = *(volatile uint16_t*)(act + 0x48), n = *(volatile uint16_t*)(act + 0x4A);
+        const uint64_t arr = *(volatile uint64_t*)(act + 0x40);
+        x.id = EaU16(row, 0x0C); x.react = EaReactRow(row); x.attack = !x.react && EaAttackRow(row, (unsigned)n); x.link = EaLinkRow(row); x.next = EaU16(row, 0xE0); x.motion = EaU16(row, 0x20);
+        if (x.attack && arr && n > 0 && n <= 512) {
+            const uint8_t* const* hb = (const uint8_t* const*)(arr + (uint64_t)first * 8); const int e = EaHitEndFrame(hb, n);
+            x.hit = EaHitFirstFrame(hb, n); x.end = e > 0 ? e : 0; x.nw = EaHitWindows(hb, n, x.ws, x.we, EA_WINS, &x.grab);
+        }
+        const int ea = EaS16(row, EA_OFF_FRAME);
+        if (x.attack && !x.end && ea > 0 && EaNative(*(const uint32_t*)(row + 0x18), ea)) x.end = pct > 0 && pct < 100 ? ea * pct / 100 : ea;
+        if (x.attack && ea > 0 && EaNative(*(const uint32_t*)(row + 0x18), ea)) x.rec = ea;
+        *o = x; return 1;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { memset(o, 0, sizeof *o); return 0; }
+}
 // Stub for one site. rowIsRsi: row in rsi (else rdi). outEdx: result to edx (else eax). Returns its size (<= 64).
-// btTail (TASK #153902, the two bit-19 sites): result in eax (zero-extended) and the stub ends with 'bt rax,0x13' right before ret, so
+// btTail (the two bit-19 sites): result in eax (zero-extended) and the stub ends with 'bt rax,0x13' right before ret, so
 // the native 'jae' that follows the replaced 'mov eax,[row+0x18]; bt rax,0x13' sees the carry from the returned flags word.
 static int EaStubEx(uint8_t* out, int rowIsRsi, int outEdx, uint64_t fn, int btTail);
 static int EaStub(uint8_t* out, int rowIsRsi, int outEdx, uint64_t fn) { return EaStubEx(out, rowIsRsi, outEdx, fn, 0); }
@@ -153,7 +216,7 @@ static int EaStubEx(uint8_t* out, int rowIsRsi, int outEdx, uint64_t fn, int btT
     *p++ = 0xC3;                                      // ret
     return (int)(p - out);
 }
-// ---- decide frame hook (TASK #153400, lever 4) ----
+// ---- decide frame hook (lever 4) ----
 static volatile LONG g_ea_pct = 100, g_ea_state, g_ea_logs;
 static DWORD g_ea_log_t;
 static uint64_t g_ea_last_row[DC_BOSS_MAX];
@@ -203,8 +266,39 @@ static int EaSetGate(int chance, int cdMs) {
     Log("AGGREA: cancel lockout %d %% / %d ms -> %d %% / %d ms%s", wasC, wasD, chance, cdMs, EaGateOff(chance, cdMs) ? " (off: every attack may cancel)" : "");
     return 1;
 }
-// TASK #153902: the row's fallback frame (EaFallbackFrame) read from the game's action object; -1 = none / unreadable / not an attack.
-// TASK #160312: when no own record has an end frame, the own last hit end (EaHitEndFrame); *src = 1 record end, 2 last hit end.
+// Boss Rush's pressure leads the follow-ups (rush_beat.h): 1 = the running attack flows into the next one, 0 = it plays out like stock,
+// -1 = not led (no rhythm, or a boss whose attacks cannot be read): the chance and the cooldown decide.
+// The game looks at the frame only as it passes: allowed later, he plays the whole recovery (log of 2026-12-24 15:48:27). So a follow-up that shall come
+// late in an attack is told ahead: from = that frame, 0 = as early as it can.
+static volatile LONG g_ea_lead = -1, g_ea_from;
+static void EaSetLead(int lead, int from) { InterlockedExchange(&g_ea_from, from); InterlockedExchange(&g_ea_lead, from > 0 ? 1 : lead); }
+// The last frame at which the running attack `row` deals damage (EaHitEndFrame), -1 = not known.
+static __attribute__((noinline)) int EaHitEndSafe(uint64_t state, uint64_t row) {
+    __try {
+        uint64_t act = *(volatile uint64_t*)(state + EA_OFF_ACT_MAIN);
+        if (!act || *(volatile uint64_t*)(act + 0x20) != row) {
+            act = *(volatile uint64_t*)(state + EA_OFF_ACT_SUB);
+            if (!act || *(volatile uint64_t*)(act + 0x20) != row) return -1;
+        }
+        const uint64_t harr = *(volatile uint64_t*)(act + 0x40);
+        const int hfirst = *(volatile uint16_t*)(act + 0x48), hn = *(volatile uint16_t*)(act + 0x4A);
+        return harr && hn > 0 && hn <= 512 ? EaHitEndFrame((const uint8_t* const*)(harr + (uint64_t)hfirst * 8), hn) : -1;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }
+}
+// The frame an attack really goes early at in a Boss Rush: 0 = not (stock). An early decision before the last hit frame would drop the hit
+// (decide frame 46 -> 16 in the run's log), so the hit lands first and the next attack follows at once.
+static __attribute__((noinline)) int EaReactSafe(uint64_t row) { __try { return EaReactRow((const uint8_t*)row); } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; } }
+static int EaEarly(uint64_t state, uint64_t actor, uint64_t row, int stock, int v, const N3CbBoss* b) {
+    const int lead = (int)g_ea_lead;
+    if (lead == 0) return 0;
+    if (lead < 0 && EaGateOff(*(volatile int*)&g_ea_gate.chance, *(volatile int*)&g_ea_gate.cdMs)) return v;
+    if (EaReactSafe(row)) return 0;                                      // a stagger plays as the game has it
+    const int end = EaHitEndSafe(state, row), at = lead == 1 && g_ea_from > v ? (int)g_ea_from : v, after = end > 0 && at <= end ? end + 1 : at;
+    if (lead < 0 && !EaGateOk(actor, row, after, b)) return 0;
+    return stock > 0 && after > stock ? stock : after;
+}
+// the row's fallback frame (EaFallbackFrame) read from the game's action object; -1 = none / unreadable / not an attack.
+// when no own record has an end frame, the own last hit end (EaHitEndFrame); *src = 1 record end, 2 last hit end.
 #define EA_SRC_RECORD 1
 #define EA_SRC_HIT 2
 static __attribute__((noinline)) int EaFallbackSafe(uint64_t state, uint64_t row, int* src) {
@@ -241,13 +335,13 @@ static int EaDecide(uint64_t state, uint64_t row, int* fb, int* isBoss, N3CbBoss
     const uint64_t actor = *(volatile uint64_t*)(state + EA_OFF_ACTOR);
     *isBoss = DcFindBoss(actor, b);
     if (!(g_dc_scope || *isBoss)) return ea;
-    if (EaNative(f18, ea)) { const int v = EaScale(ea, pct); return EaGateOk(actor, row, v, b) ? v : ea; }  // Boss Rush lockout: stock
+    if (EaNative(f18, ea)) { const int v = EaEarly(state, actor, row, ea, EaScale(ea, pct), b); return v > 0 ? v : ea; }  // Boss Rush lockout: stock
     if (!EaFallbackOn(pct)) return ea;
     int src;
     const int f = EaFallbackSafe(state, row, &src);
     if (f <= 0) return ea;
-    const int v = src == EA_SRC_HIT ? f : EaScale(f, pct);   // last hit end: never earlier than the last hit (TASK #160312)
-    if (!EaGateOk(actor, row, v, b)) return ea;               // Boss Rush lockout: the row keeps its stock frame (no bit 19 either)
+    int v = src == EA_SRC_HIT ? f : EaScale(f, pct);   // last hit end: never earlier than the last hit
+    if ((v = EaEarly(state, actor, row, f, v, b)) <= 0) return ea;               // Boss Rush lockout: the row keeps its stock frame (no bit 19 either)
     *fb = src;
     return v;
 }
@@ -267,7 +361,7 @@ static void EaLogRow(uint64_t state, uint64_t row, const N3CbBoss* b, int ea, in
     }
 }
 // Called from the load stubs with the native state (rbx) and row (rdi / rsi). Returns what the native movsx would load, scaled for the
-// scoped AI (EA rows) or the scaled fallback frame (TASK #153902).
+// scoped AI (EA rows) or the scaled fallback frame.
 static int EaGet(uint64_t state, uint64_t row) {
     int fb, isBoss; N3CbBoss b;
     const int ea = *(volatile int16_t*)(row + EA_OFF_FRAME);
@@ -322,7 +416,7 @@ static int EaInstallLocked(int pct_ini, int arm) {
         site[i] = i == 0 ? (uint8_t*)(B + Grva(0x48008D)) : i == 1 ? (uint8_t*)(B + Grva(0x4800D4)) : (uint8_t*)(B + Grva(0x4801CC));
         if (site[i] == (uint8_t*)B || memcmp(site[i], kEaLoad[i], 7)) { g_ea_state = -1; Log("AGGREA: load %zX mismatch, decide frame not scaled (pct=%d ignored)", (size_t)kRva[i], pct); if (!stockArm) PSkip_Off("Combat", "AGGREA decide frame", "AttackRecoveryPct");  /* #163749 */ return 0; }
     }
-    // TASK #153902: the two bit-19 tests (main row rdi, sub row rsi) report bit 19 for a fallback row; all five sites or nothing.
+    // the two bit-19 tests (main row rdi, sub row rsi) report bit 19 for a fallback row; all five sites or nothing.
     uint8_t* bit[2] = {(uint8_t*)(B + Grva(0x480105)), (uint8_t*)(B + Grva(0x4801C2))};
     for (int i = 0; i < 2; ++i)
         if (bit[i] == (uint8_t*)B || memcmp(bit[i], kEaBit[i], 8)) {

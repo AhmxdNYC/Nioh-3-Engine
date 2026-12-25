@@ -33,10 +33,8 @@ void Turn(bool on) {
     Choose(on ? g_before : off);
 }
 
-const char* Missing(const Row&, bool) {
-    const int s = gpuopt::VrsSupport();
-    return s == 1 ? nullptr : s == 0 ? "unavailable: waiting for renderer" : "unavailable: hardware VRS unsupported";
-}
+bool Shown(const Row&) { return gpuopt::VrsSupport() >= 0; }  // a card that cannot do it has no row
+const char* Missing(const Row&, bool) { return gpuopt::VrsSupport() == 1 ? nullptr : "waiting for the graphics card"; }
 Now NowOf(const Row&) {
     const bool live = vrsmenu::RowEffect(vrsmenu::kRowStrength, g_vals, gpuopt::VrsBootMode(), gpuopt::VrsBootTracking()) == vrsmenu::kLive;
     return {Say(On() ? kGreen : kGray, "%s (%s)", vrsmenu::StrengthName(vrsmenu::StrengthOf(g_vals), gpuopt::Vrs4x4() != 0), live ? "live" : "next launch"), On()};
@@ -85,10 +83,10 @@ constexpr Row KeyRow(const char* key, int arg) {
 
 const Row kRows[] = {
     {{101, "VRS", "World shading strength", "(VRS)",
-      "Left/Right: Off, then 1 (weakest) to 6 (most fps, softest). 1-2 world surfaces only, 3 whole frame 2x2 with characters sharp, 4 the tested World shading, 5 2x2 on everything, 6 4x4 on everything. A: Off, and back to the strength before it.",
-      "Default 2 (integrated GPUs and handhelds: 4). Saved when the menu closes; applies at the next launch. Requires hardware variable-rate shading.",
+      "Colours the world in larger dots. Off, then 1 (weakest) to 6 (most FPS, softest). 1-2: world surfaces only. 3-4: the whole picture in dots of 2x2. 5-6: dots of 4x4. 3 and 5 keep everything that moves sharp. A: Off, and back to the strength before it.",
+      "Changes the look. 4 instead of Off, measured: about 11-15 % more FPS on an RX 9070, 3-5 % on the Ally. The others were never measured. Switching it on needs a restart.",
       N3SEC_KIND_NONE, true, true, 0, 0, 0},
-     "Perf", "VrsCeiling", nullptr, Missing, NowOf, nullptr, Set, Reset, NoSave, nullptr, 0, Press, false, true},
+     "Perf", "VrsCeiling", Shown, Missing, NowOf, nullptr, Set, Reset, NoSave, nullptr, 0, Press, false, true},
     KeyRow("VrsLayouts", kLayouts), KeyRow("VrsRate", kRate), KeyRow("VrsKeepCharacters", kKeep), KeyRow("VrsSkipSkinned", kSkip),
     KeyRow("VrsWideExclude", kWide), KeyRow("VrsCeiling", kCeiling),
 };

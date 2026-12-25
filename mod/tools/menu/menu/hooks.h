@@ -67,7 +67,7 @@ void GameInputLogSafe(const uint8_t* keys) {
     }
 }
 
-// TASK #138323 (human #138321): held keyboard directions repeat in the game's own menus, like the pad (#137071). The game reads
+// held keyboard directions repeat in the game's own menus, like the pad (#137071). The game reads
 // the keyboard with GetDeviceState and moves its cursor once per key press (live 11-26: arrows and S held 2 s = 1 row). Same
 // gate, delay and rate as the pad (menurepeat::Step on the D-pad bits): arrows and W/A/S/D map to up/down/left/right, and a
 // repeat clears those keys for one short window so the game sees a fresh press. Off outside game menus and while the mod menu

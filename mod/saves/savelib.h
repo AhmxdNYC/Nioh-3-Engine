@@ -38,6 +38,8 @@ void SetLog(LogFn log);
 
 // Results / errors of the last operation (thread-safe to read after the worker exited).
 const char* LastResult();
+bool LastIsPlain();  // LastResult is a whole sentence for the player: show it alone
+bool StillLocked();  // the last operation could not remove its lock: the library works again after a restart of the game
 
 // Starts a worker thread; returns its handle (nullptr: not started, LastResult says why). Exit code 0 = ok, 1 = refused.
 void* StartBootstrap(const std::wstring& sandbox, const std::wstring& saveRoot);

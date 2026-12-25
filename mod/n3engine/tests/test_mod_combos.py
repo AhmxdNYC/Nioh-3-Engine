@@ -4,7 +4,8 @@ Combo=Partner|text in each mod's manifest.ini is the truth. Built-in modules tha
 that must agree: mod/shared/n3combo_calc.h Builtin() (loader + in-game menu), launcher/forge-core/ModDeps.cs BuiltInCombos (Mod Forge
 Windows) and launcher/shrine/linux/shrine_lib.py BUILTIN_COMBOS (Mod Forge Linux). This checks that the three lists are equal,
 that no module in them ships a manifest.ini (the manifest would win, so the entry would be a second, stale truth), and that every
-combo names real modules (n3modlist.h kMods or a shipped manifest). Run: python -I test_mod_combos.py [repo root].
+combo names real modules (n3modlist.h kMods or a shipped manifest). Each Combo= line has its call in the code and each call its line
+(mod/shared/tests/combo_lines.py). Run: python -I test_mod_combos.py [repo root].
 """
 import glob
 import os
@@ -12,6 +13,9 @@ import re
 import sys
 
 ROOT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "shared", "tests"))
+import combo_lines  # noqa: E402
+
 TRIPLE = r'"(\w+)", "(\w+)", "([^"]*)"'
 
 
@@ -84,6 +88,7 @@ def main():
             bad.append(f"{mod} ships a manifest.ini: declare Combo= there and drop it from the built-in lists")
         if not text or len(text) > 64:
             bad.append(f"n3combo_calc.h: {mod} + {partner}: text empty or longer than 64")
+    bad += combo_lines.selftest() + combo_lines.check(os.path.join(ROOT, "mod"))
     for b in bad:
         print("FAIL " + b)
     print(f"test_mod_combos: {len(mf)} manifests, {declared} Combo= lines, {len(c)} built-in combos, {len(bad)} failures")

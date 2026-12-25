@@ -1,5 +1,5 @@
 // tsv_file.h - the record files of tsv_store.h on disk (Windows): read every line, save complete or not at all. Shared by the Style Meter's
-// best scores (style_meter/style_meter_game.h) and Boss Rush records (boss_rematch/bossrush/bossrush_records.h). Plain C (also C++).
+// best scores (style_meter/style_meter_game.h) and Boss Rush records (bossrush/one/bossrush/bossrush_records.h). Plain C (also C++).
 // Kept apart from tsv_store.h so the pure *_calc.h headers and their tests do not pull in windows.h.
 #ifndef N3_TSV_FILE_H
 #define N3_TSV_FILE_H

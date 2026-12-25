@@ -11,8 +11,9 @@ constexpr const char* kSuite = "EngineFix";  // the "mod" of a record, and the g
 
 // "log": the groups with a place of their own; key = the module's file name without Nioh3 (roster::ByKey). wide = lines of up to 2047 characters (else 200). last = its lines are
 // also in "last" (not one that writes a line every second).
+// Boss Match's group is Boss Rush's now, which it became a part of; the site knows the old name only.
 struct Group { const char* name; const wchar_t* key; bool wide, last; };
-constexpr Group kGroups[] = {{"BossRematch", L"BossRematch", false, true}, {"Training", L"Training", true, true}, {"CamKiProbe", L"CamKiProbe", false, false}};
+constexpr Group kGroups[] = {{"BossRematch", L"BossRush", false, true}, {"Training", L"Training", true, true}, {"CamKiProbe", L"CamKiProbe", false, false}};
 
 // "settings": numeric values of these keys only, and whose ini they are in. name = what the site calls that mod: the soul core forms
 // were part of Boss Rematch once.

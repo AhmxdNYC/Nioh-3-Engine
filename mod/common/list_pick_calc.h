@@ -1,10 +1,9 @@
-// list_pick_calc.h (was boss_rematch/arena_pick_calc.h) - the arena pick list shared by 'Training - Choose an arena' (rematch.cpp ItemsPageTraining) and 'Boss Rush - Choose
+// list_pick_calc.h (was bossrush/one/arena_pick_calc.h) - the arena pick list shared by 'Training - Choose an arena' (rematch.cpp ItemsPageTraining) and 'Boss Rush - Choose
 // the run's arena' (menu/boss_rush_menu.h): the list filter's current stop (rcore::ListCycle: All / Multi / each era / Dojos / Scrolls /
 // Favorites), one case-insensitive A-Z run by name, favorites first. Each page keeps its own membership rule (listed). Pure, no game
 // access: bossrush/tests/boss_rush_test.cpp.
 #pragma once
 #include <cstddef>
-#include <set>
 #include <string>
 #include <vector>
 #include "boss_catalog.h"  // the boss catalogue rows (T-static Boss Catalogue)
@@ -13,7 +12,7 @@ namespace rcore { using namespace n3cat; }
 namespace rcore {
 
 // Multi is a catalogue row whose generated roster has more than one member (members(id): its roster size, 0 = none). isFavorite belongs
-// to the list being drawn (Boss Matches, Training and Boss Rush keep separate favorites, #79069). Moved from rematch_core.h RowInListStop.
+// to the player: one list for all three (boss_favs.h). Moved from rematch_core.h RowInListStop.
 template <class Members>
 inline bool ListRowInStop(const Row& r, const ListCycle& c, int stop, bool isFavorite, Members members) {
     const int k = c.Kind(stop);
@@ -31,35 +30,6 @@ inline bool ListRowInStop(const Row& r, const ListCycle& c, int stop, bool isFav
     }
     if (!r.missionId || r.route == kE || r.route == kX) return false;
     return members(r.id) > 1;
-}
-
-// #79069 favorites file, one row a line: "B <row id>" Boss Matches, "T <row id>" Training. Row ids, never list positions: the
-// catalogue can reorder. A line this build cannot read is dropped, so a damaged file loses that line and nothing else.
-inline bool FavIdOk(const char* id) {
-    if (!id || !id[0]) return false;
-    int n = 0;
-    for (; id[n]; ++n) {
-        const char c = id[n];
-        if (n >= 31 || !((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_' || c == '-')) return false;
-    }
-    return true;
-}
-inline std::string FavKey(char list, const char* id) { return std::string(1, list) + " " + id; }
-inline void FavParse(const std::string& text, std::set<std::string>& out) {
-    size_t at = 0;
-    while (at < text.size()) {
-        size_t end = text.find('\n', at);
-        if (end == std::string::npos) end = text.size();
-        std::string line = text.substr(at, end - at);
-        at = end + 1;
-        if (!line.empty() && line.back() == '\r') line.pop_back();
-        if (line.size() > 2 && (line[0] == 'B' || line[0] == 'T') && line[1] == ' ' && FavIdOk(line.c_str() + 2)) out.insert(line);
-    }
-}
-inline std::string FavText(const std::set<std::string>& favs) {
-    std::string text;
-    for (const auto& f : favs) { text += f; text += "\r\n"; }
-    return text;
 }
 
 // #83427: partition the existing display order, never catalogue rows/IDs or menu controls.

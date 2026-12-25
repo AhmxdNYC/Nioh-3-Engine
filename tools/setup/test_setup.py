@@ -61,7 +61,7 @@ class PayloadPaths(unittest.TestCase):
             g, s = Path(t) / "g", Path(t) / "s"
             g.mkdir(); s.mkdir()
             with self.assertRaises(Exception) as cm:
-                setup.install_payload(self.zipped(["Mods/BossRematch/Nioh3BossRematch.dll"]), g, s)
+                setup.install_payload(self.zipped(["Mods/BossRush/Nioh3BossRush.dll"]), g, s)
             self.assertNotIn("Unexpected path", str(cm.exception))
 
 class ForgeAutoOpen(unittest.TestCase):
@@ -271,7 +271,7 @@ class SetupFolder(unittest.TestCase):
 def minimal_payload():
     """A tiny installable Layout-2 payload: loader + Core + one module, with its SHA256SUMS."""
     import hashlib, io, zipfile
-    files = {"Nioh3Engine.asi": b"asi", "Common/Core.dll": b"core", "Mods/BossRematch/Nioh3BossRematch.dll": b"br"}
+    files = {"Nioh3Engine.asi": b"asi", "Common/Core.dll": b"core", "Mods/BossRush/Nioh3BossRush.dll": b"br"}
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as z:
         for n, b in files.items():

@@ -14,6 +14,7 @@
 #include "../../perf/meshletwait.h"
 #include "../../perf/samelook.h"
 #include "../../shared/codepatch.h"  // FreezeGuard, PageUnlock
+#include "../../shared/ef/padslots.h"  // hookPadRead
 #include "../../shared/gamerva.h"
 #include "../../shared/pattern_skip.h"
 

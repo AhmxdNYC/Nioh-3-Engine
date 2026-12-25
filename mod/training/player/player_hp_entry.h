@@ -1,6 +1,10 @@
 // #69771: guard the common HP damage entry, not only hit-apply's 329890 call.
 // Native 787268 writes death at hp+10 and zero at hp+20 before tick refills.
 // Uses the current player identity on EVERY call; no cached actor survives load.
+#ifndef PH_RESET_HIT
+#define PH_RESET_LIVE() 0  // boss_reset_hit.h: a hit that would kill starts the boss fight again
+#define PH_RESET_HIT(player, hp, dmg) (dmg)
+#endif
 typedef uint64_t (*PhDamageFn)(uint64_t, int, uint8_t, uint8_t);
 #include "../../shared/pattern_skip.h"  /* #163749: PSkip_Off on a pattern miss (also when a test includes this header alone) */
 #ifndef PH_EXTRA_PROTECTION
@@ -54,6 +58,10 @@ static __attribute__((noinline)) uint64_t PhDamageEntry(uint64_t hp,int dmg,uint
                     (unsigned long long)(caller>=B && caller<B+g_imgSize ? caller-B : 0),keep,p4);
             }
         }
+    }
+    else if (PH_RESET_LIVE() && hp && dmg>0) {
+        uint64_t player=PlayerChar(), stats=0;
+        if (player && PhCanBlock(player) && Rd64(player+0x3A0,&stats) && stats && stats+0x38==hp) dmg=PH_RESET_HIT(player,hp,dmg);
     }
     else if (!protected_player && PH_NODEATH_PROTECT() && hp && dmg>0) {
         uint64_t player=PlayerChar(), stats=0;

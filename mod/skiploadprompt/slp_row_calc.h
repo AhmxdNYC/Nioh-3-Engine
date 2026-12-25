@@ -1,4 +1,4 @@
-// slp_row_calc.h - the mod's one menu row: its texts and its value for every state (pure, no Windows: tests/slp_test.cpp).
+// slp_row_calc.h - the load prompt's menu row: its texts and its value for every state (pure, no Windows: tests/slp_test.cpp).
 // The label, texts and values are the ones Engine Fix's own row had before this mod owned it.
 #pragma once
 #include <cstdint>

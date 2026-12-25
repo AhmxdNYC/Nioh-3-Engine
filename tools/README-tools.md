@@ -135,7 +135,7 @@ Core publishes one service itself: `modules` (`mod/shared/abi/modules_abi.h`), o
 version, files, size, date and load state, from the loader's manifest scan. Use it instead of a list of mod names or another mod's files.
 A mod whose log is not `<Dll name>.log` in its own folder says so in its manifest (`Log=`, `LogIn=`; `mod/shared/n3manifest.h`).
 
-A mod may publish a service too, for a combo bonus (rule 4): `soulcores`, `stylemeter`, `bossrush`. Its users bind it with
+A mod may publish a service too, for a combo bonus (rule 4): `soulcores`, `stylemeter`, `bossrush`, `weather`. Its users bind it with
 `common/combo_bind.h` (the partner may load later, be off, or not be installed) and show no bonus without it.
 
 ## 4. ABI header rules (`mod/shared/abi/<tool>_abi.h`)

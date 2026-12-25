@@ -63,8 +63,8 @@ enum { DJ_NOWHERE = 0, DJ_DOJO = 1, DJ_PRACTICE = 2, DJ_LESSON = 4, DJ_ONLINE = 
 // online: 1 online or co-op, 0 offline, -1 the game does not say (then it stays off as well)
 static inline int DjHeld(int online) { return !online ? 0 : online > 0 ? DJ_ONLINE : DJ_UNSURE; }
 // A Dojo mission counts only in its own world; other missions in that world do not. A Practice session counts anywhere.
-static inline int DjPlace(const DjMission* t, int n, uint32_t mission, int world, int practice, int lessonCtx) {
-    int r = practice ? DJ_PRACTICE : DJ_NOWHERE, lesson = lessonCtx != 0;
+static inline int DjPlace(const DjMission* t, int n, uint32_t mission, int world, int practice) {
+    int r = practice ? DJ_PRACTICE : DJ_NOWHERE, lesson = 0;
     for (int i = 0; mission && i < n; ++i) if (t[i].mission == mission) {
         if (t[i].dojo && t[i].world == world) r |= DJ_DOJO;
         lesson |= t[i].lesson;
@@ -72,8 +72,8 @@ static inline int DjPlace(const DjMission* t, int n, uint32_t mission, int world
     return r ? r | (lesson ? DJ_LESSON : 0) : DJ_NOWHERE;
 }
 
-// ---- who: the game's own test for a target is 'another team'. team -999 = unreadable; soul = a soul core yokai / form ----
-static inline int DjHostile(int isPlayer, int soul, int team, int playerTeam) { return !isPlayer && !soul && team >= 0 && playerTeam >= 0 && team != playerTeam; }
+// ---- who: the game's own test for a target is 'another team'. team -999 = unreadable ----
+static inline int DjHostile(int isPlayer, int team, int playerTeam) { return !isPlayer && team >= 0 && playerTeam >= 0 && team != playerTeam; }
 
 // ---- damage: health 200 % = half damage. A real hit never becomes 0; heals (<= 0) stay ----
 static inline int DjScale(int dmg, int hpPct) {

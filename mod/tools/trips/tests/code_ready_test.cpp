@@ -30,6 +30,9 @@ static void h_tp_pump() {}
 static void TpPumpPublish(void*, uintptr_t) {}
 static void TpCoverEnsure(int) {}
 static void TpTableEnsure() {}
+static void TgFoeFind() {} static void TgIni(const char*) {} static void TgHooks() {}  // trips_gate_test.c
+static int RnLookBack() { return -1; } static void RnTestStart() {}  // trips_run_test.c: files only, no game address
+static void RefillFind() {}  // trips_refill_test.c and player_refill_patterns_test.py
 static int N3PumpChain(void*, void (*)(void*, uintptr_t), void*, uintptr_t* prev, int*, uint8_t**) { *prev = B; return HC_OK; }
 static const uint32_t kPlace = 0x45B9E58, kNative = 0x1C1DF80;
 static uint32_t TpCaps() { return (Grva(kPlace) ? 1u : 0u) | (Grva(kNative) ? 2u : 0u); }

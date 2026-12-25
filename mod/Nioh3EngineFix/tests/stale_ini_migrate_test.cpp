@@ -51,13 +51,13 @@ int main(int argc, char** argv) {
         want += b;
         ++listed0;
     }
-    // user 0s for keys that never shipped 0 (rule #155562) must survive the migration
-    const wchar_t* keep0[] = {L"WorkerCap", L"AS0", L"M1", L"X1", L"TS", L"LC", L"SPR"};
+    // user 0s for keys that never shipped 0 (rule #155562), or ship 0 again (E1), must survive the migration
+    const wchar_t* keep0[] = {L"WorkerCap", L"AS0", L"M1", L"X1", L"TS", L"LC", L"SPR", L"E1"};
     for (auto k : keep0) CHECK(Raw(k, a) == 0);
     std::string note = patchdef::MigrateCpuFixDefaults(a.c_str());
     printf("old ini migrate (%d keys):\n%s", listed0, note.c_str());
     CHECK(note == want);
-    CHECK(listed0 == 14);  // AABB J1 LK + FPC M2 E1 S1 IK ED WG SPF RWb GL1 LW (#155560 / #155562)
+    CHECK(listed0 == 13);  // AABB J1 LK + FPC M2 S1 IK ED WG SPF RWb GL1 LW (#155560 / #155562)
     CHECK(note.find("ini migrate: AABB 0->1\n") != std::string::npos && note.find("ini migrate: GL1 0->1\n") != std::string::npos);
     for (auto k : keep0) CHECK(Raw(k, a) == 0);
     for (const wchar_t* k : patchdef::kCpuFixMigrateKeys) CHECK(Raw(k, a) != 0);

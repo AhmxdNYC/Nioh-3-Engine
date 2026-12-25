@@ -11,15 +11,6 @@ uintptr_t CwScan(const char* pat) {
     const uint8_t* hit = nullptr;
     return GrParse(pat, &p) && GrScan(&p, &hit) == 1 ? (uintptr_t)hit : 0;
 }
-// SEH-guarded game calls (no C++ objects in these frames: this DLL is built with -fasync-exceptions, as Boss Rush).
-__attribute__((noinline)) int CarnageTemplateCall(uintptr_t fn, uint32_t seed, int floor) {  // game thread; -1 = fault
-    if (!fn) return -1;
-    __try { return ((uint8_t (*)(uint32_t, uint8_t, uint8_t))fn)(seed, (uint8_t)floor, 0); } __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }
-}
-__attribute__((noinline)) int CarnageRequestCall(uintptr_t fn, uint8_t* blk, const uint32_t* params) {  // game thread; 1 = fault
-    if (!fn) return 1;
-    __try { ((void (*)(uint8_t*, uint8_t, uint32_t, const uint32_t*))fn)(blk, 0, 0, params); return 0; } __except (EXCEPTION_EXECUTE_HANDLER) { return 1; }
-}
 // 1 owned, 0 not, -1 unreadable (common/dlc_read.h, the game's own DLC check found by pattern). Bit 8 = DLC1, bit 9 = DLC2.
 int OwnsDlcBit(int bit) { return g_grReady.load() ? N3OwnsDlcBit(bit) : -1; }
 // ---- toasts: the tab's toast line (page_kit) and, with the menu closed, the overlay's toast (shared/abi/overlay_abi.h) ----

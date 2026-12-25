@@ -140,7 +140,7 @@ int main(int argc, char** argv) {
     auto& host = const_cast<efrows::RowHost&>(efrows::Host());
     gpuopt::g_rewriteStub[0] = false;
     gpuopt::g_stateStub = gpuopt::State::Waiting;
-    CHECK(p.Show("R2a") == "Cheaper barriers A (Proton)|(R2a)|off|7A848A|RD|0" && p.Help("R2a") == "waiting for the renderer|");
+    CHECK(p.Show("R2a") == "Lighter GPU waits, A (Linux/Proton)||off|7A848A|RD|0" && p.Help("R2a") == "waiting for the renderer|");
     gpuopt::g_stateStub = gpuopt::State::Standby;
     CHECK(p.Help("R2a") == "GPU hook is off in the settings file|" && p.Item("Barriers").v2.flags == N3SEC_ROW_RESET);
     host.wine = false;
@@ -215,6 +215,23 @@ int main(int argc, char** argv) {
     restart("");
     p.Press("VRS", 0);
     CHECK(strength() == "2 S");
+    // what a three-step row of a test build saved (Off, "Normal" = 2, "Strong" = 4): the same keys, so the same strength here
+    for (int s : {0, 2, 4}) {
+        const vrsmenu::Values v = vrsmenu::StrengthValues(s);
+        char ini[256];
+        snprintf(ini, sizeof ini, "[Perf]\r\nVrsLayouts=%d\r\nVrsRate=%d\r\nVrsKeepCharacters=%d\r\nVrsSkipSkinned=%d\r\nVrsWideExclude=%d\r\nVrsCeiling=%d\r\n",
+                 v.layouts, v.rate, v.keep, v.skip, v.wide, v.mode);
+        restart(ini);
+        CHECK(strength() == want[s]);
+    }
+    CHECK(!p.Item("VrsStrength").v2.key);  // the setting has one row
+    // Lighter effects: one press sets the three levers, the next takes them back; on a handheld the clouds too
+    p.Press("Lighter", 0);
+    p.Save();
+    CHECK(p.Item("Lighter").v2.value[0] && Ini("ExtraPerf", "XGI") == "3" && Ini("ExtraPerf", "XFOG") == "1" && Ini("ExtraPerf", "XAO") == "1");
+    p.Press("Lighter", 0);
+    p.Save();
+    CHECK(Ini("ExtraPerf", "XGI") == "0" && Ini("ExtraPerf", "XFOG") == "0" && Ini("ExtraPerf", "XAO") == "0");
     printf(g_fail ? "FAILED %d\n" : "ef_rows_gpu: ALL PASSED\n", g_fail);
     return g_fail != 0;
 }

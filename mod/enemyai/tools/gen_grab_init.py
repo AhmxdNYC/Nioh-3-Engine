@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""gen_grab_init.py <modlocal-dir> <out.h>: per AI file, the INITIATOR move of every throw (grab damage) move.
+A throw is only the second half of a grab: forcing it directly plays a partial animation (user test 2026-12-07 19:00, every sample failed).
+The initiator is the move whose connect transition (flags +0x48 == 0) targets the throw. Hub sources (feed >= 3 throws of the file, or are
+idle / reaction / throw moves themselves) are dropped. kind: 1 = Grab catch (a grab hitbox without damage), 2 = other (wind-up / link)."""
+import sys,csv,collections,openpyxl,pickle,os,re
+ml=sys.argv[1]; out=sys.argv[2]
+M=openpyxl.load_workbook(os.path.join(ml,'Nioh3_Enemy_Move_Profiles.xlsx'),read_only=True)['Moves']
+kind={};motion={}
+for r in M.iter_rows(values_only=True,min_row=2): kind[(r[2],r[3])]=r[6]; motion[(r[2],r[3])]=r[4]
+thr=collections.defaultdict(dict)
+G=openpyxl.load_workbook(os.path.join(ml,'Nioh3_Enemy_Grabs.xlsx'),read_only=True)['Every grab move']
+for r in G.iter_rows(values_only=True,min_row=2):
+    if r[4]=='Throw': thr[r[3]][r[5]]=r   # r[7]=first hit frame
+src=collections.defaultdict(lambda: collections.defaultdict(set))
+for r in csv.DictReader(open(os.path.join(ml,'ai_pools/action_transitions.tsv')),delimiter='\t'):
+    f=r['ai_file']
+    if f in thr and r['flags48']=='0x00' and r['action_id']!=r['targets']: src[f][r['action_id']].add(r['targets'])
+rx=open(sys.argv[3] if len(sys.argv)>3 else 'reactions_data_gen.h').read()
+keys=[int(x,16) for x in re.search(r'kRxFileKey\[RX_NFILES\]\s*=\s*\{(.*?)\}',rx,re.S).group(1).replace('0x','').replace('u','').replace('U','').split(',') if x.strip()]
+rows=[];stat=collections.Counter();mapped={}
+alltg=collections.defaultdict(dict)
+for r in csv.DictReader(open(os.path.join(ml,'ai_pools/action_transitions.tsv')),delimiter='\t'):
+    if r['ai_file'] in thr and r['flags48'] in ('0x00','0x01'): alltg[r['ai_file']].setdefault(r['action_id'],set()).add(r['targets'])
+for f in sorted(thr):
+    fk=int(f,16)
+    hub={a for a,t in src[f].items() if len(t & set(thr[f]))>=3}
+    for t,row in sorted(thr[f].items(),key=lambda x:int(x[0],16)):
+        cands=[]
+        for a,tg in src[f].items():
+            if t not in tg or a in thr[f]: continue
+            k=kind.get((f,a)); m=motion.get((f,a))
+            if a in hub and k!='Grab catch': continue
+            if k is None or (m is not None and 1000<=m<=1079) or k.startswith('Reaction') or k.startswith('Throw') or (m is not None and m>=30000) or int(a,16)<0x1000: continue
+            cands.append((0 if k=='Grab catch' else 1,int(a,16),a))
+        # walk back to the root of a pure wind-up chain: a dedicated parent whose only connect targets are this move (Enki 0x4E29 -> 0x4E2A -> throw)
+        def parents(a):
+            return [p for p,tg in src[f].items() if a in tg and p not in hub and p not in thr[f] and int(p,16)>=0x1000 and kind.get((f,p)) is not None and not kind.get((f,p)).startswith(('Reaction','Throw')) and not (motion.get((f,p)) is not None and (1000<=motion.get((f,p))<=1079 or motion.get((f,p))>=30000))]
+        roots=[]
+        for c0,v,a in cands:
+            for _ in range(2):
+                ps=parents(a)
+                if len(ps)==1 and src[f][ps[0]]=={a}: a=ps[0]
+                else: break
+            roots.append((c0,int(a,16),a))
+        cands=sorted(set(roots))
+        if not cands:   # human catch -> link move -> throw: search back up to 3 hops for a Grab catch through non-hub moves (flags 0)
+            found=set(); frontier={t}; seen={t}
+            for _ in range(3):
+                nxt=set()
+                for x in frontier:
+                    for a,tg in src[f].items():
+                        if x not in tg or a in seen or int(a,16)<0x1000 or a in thr[f] or a in hub: continue
+                        k=kind.get((f,a)); m=motion.get((f,a)); seen.add(a); nxt.add(a)
+                        if k=='Grab catch' and not (m is not None and m>=30000): found.add(a)
+                if found: break
+                frontier=nxt
+            cands=sorted((0,int(a,16),a) for a in found)
+        mapped[(f,t)]=cands
+# chain throws (fed by an already mapped throw, flags 0/1) belong to that throw's initiators
+for _ in range(3):
+    for f in thr:
+        for t in thr[f]:
+            if mapped.get((f,t)): continue
+            for p in thr[f]:
+                if p!=t and mapped.get((f,p)) and t in alltg[f].get(p,()): mapped[(f,t)]=mapped[(f,p)]; break
+for f in sorted(thr):
+    fk=int(f,16)
+    for t,row in sorted(thr[f].items(),key=lambda x:int(x[0],16)):
+        first=int(row[7] or 0); cands=mapped.get((f,t))
+        if cands:
+            for c,_,a in cands: rows.append((fk,int(a,16),int(t,16),first,1 if c==0 else 2))
+            stat['throws with initiator']+=1
+        else: stat['throws without']+=1
+rows.sort(); rows=sorted(set(rows))
+with open(out,'w') as o:
+    o.write('// grab_init_gen.h - GENERATED by mod/enemyai/tools/gen_grab_init.py (2026-12-07). Do not edit.\n// Per AI file key: initiator move -> throw move it connects into. kind 1 = grab catch hitbox, 2 = wind-up/link.\n#pragma once\n#include <stdint.h>\ntypedef struct { uint32_t file; uint16_t init, thr, first; uint8_t kind; } GiMove;\n')
+    o.write('enum { GI_N = %d };\nstatic const GiMove kGi[GI_N + 1] = {\n'%len(rows))
+    for i in range(0,len(rows),4): o.write('    '+' '.join('{0x%08X,0x%X,0x%X,%d,%d},'%x for x in rows[i:i+4])+'\n')
+    o.write('    {0,0,0,0,0}\n};\n')
+print(stat,len(rows),'rows;',len({r[0] for r in rows}),'files')

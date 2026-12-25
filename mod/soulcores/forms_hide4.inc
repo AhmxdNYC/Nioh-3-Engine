@@ -315,7 +315,7 @@ static void Fh4BeginApply(uint64_t player, double now, bool edge, bool keepArmed
         // human #58208: started = the trigger, not the delayed begin: the DOWN seal's spawn hit lands inside the delay and was missed
         FormFollowGroundBegin(player);
         g_fh4.owner = player; g_fh4.started = pendTrig > 0 && pendTrig <= now ? pendTrig : now; g_fh4Fault.store(false);
-        g_formUseTick.store(GetTickCount());  // human #60993: Training's infinite soul core keys off any form start
+        g_formUseTick.store(GetTickCount());  // human #60993: the Style Meter counts any form start
         // #66107: the x8 RunThrow window belongs to this accept only up to the hide. Test C: after a no-seal press hide ended at 0.58 s the
         // window (1.2 s) came back -> a 2nd 'rate 1.000 -> 8.000' on the idle player. Close it here so no end can re-open it.
         if (g_rtT0.exchange(-100) > -50) Log("RunThrow: closed at the form/hide begin - normal speed after it t=%.3f", now);

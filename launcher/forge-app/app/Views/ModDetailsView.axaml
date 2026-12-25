@@ -14,6 +14,8 @@
               BorderBrush="{StaticResource edge}" FontSize="{StaticResource fontSmall}" FontWeight="Medium" VerticalAlignment="Center" ToolTip.Tip="{Binding KeysTip}"/>
       <Button Content="{Binding SettingsText}" Click="OpenSettings" ToolTip.Tip="{Binding SettingsTip}" IsVisible="{Binding SettingsText, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="8,0,0,0" Padding="10,3,10,4"
               FontSize="{StaticResource fontNote}" VerticalAlignment="Center"/>
+      <Button Content="{Binding FolderText}" Command="{Binding OpenFolder, Converter={x:Static app:Look.Run}}" ToolTip.Tip="{Binding FolderTip}" IsVisible="{Binding FolderText, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="8,0,0,0" Padding="10,3,10,4"
+              FontSize="{StaticResource fontNote}" VerticalAlignment="Center"/>
     </WrapPanel>
     <TextBlock Text="{Binding FileText}" IsVisible="{Binding FileText, Converter={x:Static ObjectConverters.IsNotNull}}" Foreground="{StaticResource textDim}" TextWrapping="Wrap"/>
     <TextBlock Text="{Binding ClashText}" IsVisible="{Binding ClashText, Converter={x:Static ObjectConverters.IsNotNull}}" Foreground="{StaticResource textMuted}" FontSize="{StaticResource fontNote}" TextWrapping="Wrap"/>

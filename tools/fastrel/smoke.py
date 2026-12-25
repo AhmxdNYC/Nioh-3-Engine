@@ -1,9 +1,9 @@
 r"""smoke.py - scratch-folder update test: the real updater (tools\updater\updater.py) updates a fresh extract of the PREVIOUS
-release's full-install zip to the new release; every installed file must then match the manifest's sha256, except a player
+release's manual-setup zip to the new release; every installed file must then match the manifest's sha256, except a player
 .ini that was already there, which the updater keeps (it must come out byte for byte unchanged).
 
-    py tools\fastrel\smoke.py --prev-zip Nioh3-2.0.27-full-install.zip --work DIR --live                    (after the deploy)
-    py tools\fastrel\smoke.py --prev-zip ... --work DIR --out ASSETS_DIR --stable2 staged\stable2.json      (local bytes)
+    py tools\fastrel\smoke.py --prev-zip Nioh3-X.Y.Z-manual-setup.zip --work DIR --live                    (after the deploy)
+    py tools\fastrel\smoke.py --prev-zip ... --work DIR --out ASSETS_DIR --feed staged\stable3.json      (local bytes)
 
 Live: reads the deployed https manifest and downloads from GitHub, exactly like a player. Local: same code path, but fetch()
 returns the staged manifest and the staged assets (by the url's file name), so it can run before anything is public.
@@ -23,13 +23,13 @@ import hashlib, json, sys
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 import updater
-game, out, stable2, expect = sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5]
-MURL = "https://fastrel.invalid/updates/stable2.json" if out else updater.MANIFEST_URL
+game, out, feed, expect = sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5]
+MURL = "https://fastrel.invalid/updates/stable3.json" if out else updater.MANIFEST_URL
 if out:
-    out, stable2 = Path(out), Path(stable2)
+    out, feed = Path(out), Path(feed)
     def fetch(url, limit=updater.MAX_FILE):
         updater.https(url)
-        data = stable2.read_bytes() if url == MURL else (out / url.rsplit("/", 1)[1]).read_bytes()
+        data = feed.read_bytes() if url == MURL else (out / url.rsplit("/", 1)[1]).read_bytes()
         if len(data) > limit:
             raise OSError("too big")
         return data
@@ -58,7 +58,7 @@ sys.exit(rc or (1 if bad else 0))
 '''
 
 
-def smoke(prev_zip: Path, work: Path, out: Path = None, stable2: Path = None, log=print, expect: str = "") -> bool:
+def smoke(prev_zip: Path, work: Path, out: Path = None, feed: Path = None, log=print, expect: str = "") -> bool:
     game = work / "game"
     if work.exists():
         shutil.rmtree(work)
@@ -68,7 +68,7 @@ def smoke(prev_zip: Path, work: Path, out: Path = None, stable2: Path = None, lo
     (game / "Nioh3.exe").write_bytes(b"MZ stand-in for the scratch updater test")
     script = work / "smoke_child.py"
     script.write_text(CHILD, encoding="utf-8")
-    r = subprocess.run([sys.executable, str(script), str(ROOT / "tools/updater"), str(game), str(out or ""), str(stable2 or ""), expect],
+    r = subprocess.run([sys.executable, str(script), str(ROOT / "tools/updater"), str(game), str(out or ""), str(feed or ""), expect],
                        capture_output=True, text=True, cwd=str(work), stdin=subprocess.DEVNULL)
     (work / "smoke.log").write_text(r.stdout + r.stderr, encoding="utf-8")
     log("smoke: " + (r.stdout.strip().splitlines() or ["(no output)"])[-1] + ("" if r.returncode == 0 else f" FAILED rc={r.returncode}"))
@@ -81,12 +81,12 @@ def main(argv=None) -> int:
     a.add_argument("--work", required=True, type=Path)
     a.add_argument("--live", action="store_true")
     a.add_argument("--out", type=Path)
-    a.add_argument("--stable2", type=Path)
+    a.add_argument("--feed", type=Path)
     a.add_argument("--expect", default="", help="the version the manifest must carry (else nothing was tested: fail)")
     o = a.parse_args(argv)
-    if not o.live and not (o.out and o.stable2):
-        raise SystemExit("--live, or --out + --stable2")
-    return 0 if smoke(o.prev_zip, o.work, None if o.live else o.out, None if o.live else o.stable2, expect=o.expect) else 1
+    if not o.live and not (o.out and o.feed):
+        raise SystemExit("--live, or --out + --feed")
+    return 0 if smoke(o.prev_zip, o.work, None if o.live else o.out, None if o.live else o.feed, expect=o.expect) else 1
 
 
 if __name__ == "__main__":

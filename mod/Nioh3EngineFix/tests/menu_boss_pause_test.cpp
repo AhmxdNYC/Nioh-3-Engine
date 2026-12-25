@@ -15,6 +15,11 @@ int main(){
  bossAllowed=0;SyncFreeze();CHECK(*counter==2&&!g_freezeCounter); // boss gone while menu stays open
  bossAllowed=1;SyncFreeze();CHECK(*counter==3);g_open=0;SyncFreeze();CHECK(*counter==2);
  g_open=1;g_menuPauseAllowed=nullptr;SyncFreeze();CHECK(*counter==2&&!g_freezeCounter);
+ // A loading cover hides the menu while g_open stays set: no pause under it, a held one ends, and MenuOpen() (what Training pauses by) returns MenuShown().
+ g_menuPauseAllowed=PauseAllowed;SyncFreeze();CHECK(*counter==3&&MenuShown());
+ g_coverToken=7;SyncFreeze();CHECK(*counter==2&&!g_freezeCounter&&!MenuShown());SyncFreeze();CHECK(*counter==2);
+ CloseCover("test","");SyncFreeze();CHECK(*counter==2&&!g_open&&!MenuShown());
+ g_open=1;SyncFreeze();CHECK(*counter==3);g_open=0;SyncFreeze();CHECK(*counter==2);
  g_host.base=nullptr;VirtualFree(base,0,MEM_RELEASE);
- puts("PASS: empty scene never freezes; live boss freezes once; disappearance/close release only the menu request; missing provider stays running");
+ puts("PASS: empty scene never freezes; live boss freezes once; disappearance/close release only the menu request; missing provider stays running; a loading cover never pauses");
 }

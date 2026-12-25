@@ -17,10 +17,14 @@ extern volatile unsigned g_vrsWideExclude;
 // Fixed at startup: which draw hooks exist and whether tracking slots are routed. A later Off must not unhook anything.
 extern int g_vrsBootMode;
 extern bool g_vrsBootTracking;
+// [Perf] VrsLight: a pipeline's data is read once. VrsReport: the debug counts and samples, and the rate sent on every draw. Both live (Tuning.*).
+extern volatile bool g_vrsLight, g_vrsReport;
+// [Perf] VrsShadowBlur: the blur of the sun's shadow mask is computed for 2 (1) or 4 (2) pixels at once. Live (Tuning.VrsShadowBlur).
+extern volatile int g_vrsShadowBlur;
 
 inline bool SelectiveTracking() { return g_vrsMode == 3 || (g_vrsMode && (g_vrsMotionGuard || g_vrsWideExclude)); }
-// SlowVrs gate: the same condition VrsTrack starts with, so a call with VRS tracking off stays in gpuopt.cpp.
-inline bool TrackWanted() { return g_vrsBootTracking || SelectiveTracking(); }
+// SlowVrs gate: with World shading on since the start, everything that changes a list's rate has to be seen.
+inline bool TrackWanted() { return g_vrsBootMode || SelectiveTracking(); }
 
 // gpuopt seam: its log sink and its per-set command-list vtable slot counts (read when a list's caps are cached).
 void SetSeam(LogFn log, const int* vtSlots);
@@ -31,6 +35,6 @@ void VrsTrack(void* self, int set, int slot, uintptr_t a1);               // eve
 void VrsApply(void* self, int set, bool reset, bool indirect = false);    // draw (or list Reset): set the rate
 void* ResetHook(int set);   // the command-list Reset hook gpuopt installs in slot Reset when VRS was on at boot
 void VrsDiagFrame();        // once per presented frame (draw-sample window)
-void ReportTick(unsigned tick);  // gpuopt watch thread, every 2 s: signatures every 5th tick + the mode counters
+void ReportTick(unsigned tick);  // gpuopt watch thread, every 2 s: one line every 30 s; VrsReport = 1: signatures and samples every 10 s
 
 }  // namespace vrsceil

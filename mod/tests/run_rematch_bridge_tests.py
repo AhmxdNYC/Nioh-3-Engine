@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SETUP = Path(r'tools/msvc/setup_x64.bat')
 with tempfile.TemporaryDirectory(prefix='nioh3-menu-bridge-') as temp:
     out = Path(temp)
-    for source in (ROOT/'tests/rematch_menu_bridge_test.cpp', ROOT/'Nioh3BossRematch/tests/menu_bridge_harness.cpp', ROOT/'Nioh3BossRematch/tests/hosted_input_harness.cpp'):
+    for source in (ROOT/'tests/rematch_menu_bridge_test.cpp', ROOT/'bossrush/tests/menu_bridge_harness.cpp'):
         exe = out/(source.stem+'.exe')
         command = f'call "{SETUP}" >nul && cl /nologo /std:c++17 /EHsc /W4 /WX /DUNICODE /D_UNICODE /Fo"{out / (source.stem + ".obj")}" /Fe"{exe}" "{source}" /link kernel32.lib user32.lib gdi32.lib'
         result = subprocess.run('cmd /d /s /c "'+command+'"', capture_output=True, text=True)

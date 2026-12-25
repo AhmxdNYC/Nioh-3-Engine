@@ -92,7 +92,7 @@ static uint64_t h_js_pump(uint64_t c, uint64_t d, uint64_t r8, uint64_t r9) {
 static void JsPumpPublish(void* ctx, uintptr_t prev) { (void)ctx; o_js_pump = (JsPumpFn)prev; }
 
 // Core addresses: without any one of them the mod stays off (never a call through address 0, never a half-working wave).
-static const uint32_t kJsCore[] = {0x56529C, 0x1C0C5E0, 0x134314, 0x133440, 0x45B9E60, 0x3F9E58, 0x1C1DF80, 0x45B9E40, 0x2BF7E8,
+static const uint32_t kJsCore[] = {0x56529C, 0x1C0C5E0, 0x134314, 0x133440, 0x45B9E60, 0x3F9E58, 0x1C1DF80, 0x45B9E40, 0x681E9C,
                                    0x4745348, 0x4759910, 0x45B9E58, 0x45BA21C};
 static int JsInstall(void) {
     char miss[160] = ""; int bad = 0;

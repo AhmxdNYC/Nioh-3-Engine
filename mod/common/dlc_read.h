@@ -14,6 +14,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include "dlc_text.h"
 
 #if defined(__cplusplus)
 #define N3DL_FN static inline
@@ -34,10 +35,11 @@ N3DL_FN N3DL_NOINLINE int N3DlRd(void* dst, uintptr_t src, size_t n) {
 N3DL_FN int N3DlRd64(uintptr_t a, uint64_t* o) { *o = 0; return N3DlRd(o, a, 8); }
 
 // gdata = the absolute address of the data-manager root pointer (B + Grva(0x45B9E30)); 0 = not found
-N3DL_FN uint64_t N3MissionRec(uintptr_t gdata, uint32_t id) {
-    uint64_t root = 0, dm = 0, tab = 0, map = 0, begin = 0, end = 0, bytes, cap, slot, step;
-    uint32_t count = 0, empty = 0, h, c, hash;
-    if (!gdata || !id || id > 0xFFFFu) return 0;
+typedef struct { uint64_t tab, begin, cap; uint32_t count, empty; } N3MissionMap;
+N3DL_FN int N3MissionMapRead(uintptr_t gdata, N3MissionMap* m) {
+    uint64_t root = 0, dm = 0, tab = 0, map = 0, begin = 0, end = 0, bytes, cap;
+    uint32_t count = 0, empty = 0;
+    if (!gdata) return 0;
     if (!N3DlRd64(gdata, &root) || !root || !N3DlRd64((uintptr_t)root, &dm) || !dm || !N3DlRd64((uintptr_t)dm, &tab) || !tab) return 0;
     if (!N3DlRd(&count, (uintptr_t)(tab + 4), 4) || count == 0 || count > 4096) return 0;
     if (!N3DlRd64((uintptr_t)(dm + 0x20), &map) || !map || !N3DlRd(&empty, (uintptr_t)(map + 4), 4) || !N3DlRd64((uintptr_t)(map + 8), &begin) ||
@@ -46,27 +48,62 @@ N3DL_FN uint64_t N3MissionRec(uintptr_t gdata, uint32_t id) {
     if (bytes < 8 || (bytes & 7)) return 0;
     cap = bytes >> 3;
     if (!cap || cap > 200000) return 0;
+    m->tab = tab; m->begin = begin; m->cap = cap; m->count = count; m->empty = empty;
+    return 1;
+}
+// 1 = *rec is the record, 0 = the map has no such id, -1 = unreadable
+N3DL_FN int N3MissionLookup(const N3MissionMap* m, uint32_t id, uint64_t* rec) {
+    uint64_t slot, step;
+    uint32_t h, c, hash;
+    *rec = 0;
+    if (!id || id > 0xFFFFu || id == m->empty) return -1;
     h = (id * 9u) & 0x7FFFFFFFu;
     c = h ^ (h >> 11);
     hash = ((c << 15) + c + (id >> 16)) & 0x7FFFFFFFu;
-    slot = hash % cap;
-    for (step = 0; step < cap; ++step) {
+    slot = hash % m->cap;
+    for (step = 0; step < m->cap; ++step) {
         uint32_t pair[2] = {0, 0};
-        if (!N3DlRd(pair, (uintptr_t)(begin + slot * 8), 8)) return 0;
+        if (!N3DlRd(pair, (uintptr_t)(m->begin + slot * 8), 8)) return -1;
         if (pair[0] == id) {
-            if (pair[0] == empty || pair[1] >= count) return 0;
-            return tab + 8 + (uint64_t)pair[1] * 0x198;
+            if (pair[1] >= m->count) return -1;
+            *rec = m->tab + 8 + (uint64_t)pair[1] * 0x198;
+            return 1;
         }
-        if (pair[0] == empty) return 0;
-        if (++slot >= cap) slot = 0;
+        if (pair[0] == m->empty) return 0;
+        if (++slot >= m->cap) slot = 0;
     }
     return 0;
 }
-// era byte (+0x160), -1 = no record
+N3DL_FN uint64_t N3MissionRec(uintptr_t gdata, uint32_t id) {
+    N3MissionMap m; uint64_t rec = 0;
+    return N3MissionMapRead(gdata, &m) && N3MissionLookup(&m, id, &rec) == 1 ? rec : 0;
+}
+// "Not there" may only be believed when this code reads the running game's map right: every id the map holds is found again by its hash,
+// and the map is filled (at least half as many ids as the table has rows). Anything else (another layout, a table still loading) = 0.
+// A good map is checked once; a changed one again.
+N3DL_FN int N3MissionMapSound(const N3MissionMap* m) {
+    static N3MissionMap good;
+    uint64_t i, rec; uint32_t used = 0;
+    if (good.cap && !memcmp(&good, m, sizeof good)) return 1;
+    for (i = 0; i < m->cap; ++i) {
+        uint32_t pair[2] = {0, 0};
+        if (!N3DlRd(pair, (uintptr_t)(m->begin + i * 8), 8)) return 0;
+        if (pair[0] == m->empty) continue;
+        if (N3MissionLookup(m, pair[0], &rec) != 1) return 0;
+        ++used;
+    }
+    if (used < 8 || used * 2 < m->count) return 0;
+    good = *m;
+    return 1;
+}
+// era byte (+0x160), N3_ERA_MISSING = this game has no such mission, -1 = unreadable
 N3DL_FN int N3MissionEra(uintptr_t gdata, uint32_t id) {
-    const uint64_t rec = N3MissionRec(gdata, id);
-    uint8_t era = 0;
-    return rec && N3DlRd(&era, (uintptr_t)(rec + 0x160), 1) ? (int)era : -1;
+    N3MissionMap m; uint64_t rec = 0; uint8_t era = 0; int r;
+    memset(&m, 0, sizeof m);
+    if (!N3MissionMapRead(gdata, &m)) return -1;
+    r = N3MissionLookup(&m, id, &rec);
+    if (r == 1) return N3DlRd(&era, (uintptr_t)(rec + 0x160), 1) ? (int)era : -1;
+    return r == 0 && N3MissionMapSound(&m) ? N3_ERA_MISSING : -1;
 }
 
 // HasDLC prologue: 48 83 EC 28 4C 8B 05 <bitset disp32> 4D 85 C0 74 ?? E8 <IsTrial rel32> 84 C0. Three other prologues share the head
@@ -133,12 +170,20 @@ N3DL_FN int N3OwnsDlcBitEx(int bit, void (*onResolve)(int hits, uint64_t bitset,
     return (int)((q >> (unsigned)(bit & 63)) & 1);
 }
 N3DL_FN int N3OwnsDlcBit(int bit) { return N3OwnsDlcBitEx(bit, NULL); }
-// A mission is locked when its era is 8 / 9 and that DLC is confirmed not owned (unreadable never locks).
+// N3_BLOCK_*: a mission is locked when its era is 8 / 9 and that DLC is confirmed not owned, or when this game has no such mission
+// (unreadable never locks). `mission` must be a mission id: a character id is not in the table either.
 N3DL_FN int N3DlcBlockMission(uintptr_t gdata, uint32_t mission) {
     const int era = N3MissionEra(gdata, mission);
     if (era == 8) return N3OwnsDlcBit(8) == 0;
     if (era == 9) return N3OwnsDlcBit(9) == 0;
-    return 0;
+    return era == N3_ERA_MISSING ? N3_BLOCK_NOT_IN_GAME : N3_BLOCK_NONE;
+}
+// A character by its arena missions: not owned when every one is blocked and one of them by that. Missing missions alone say nothing about
+// the character (some stand in a newer DLC's missions only here, but are in the older game too): chr_present.h N3BlockChr looks him up.
+N3DL_FN int N3BlockAll(const int* block, int n) {
+    int i, r = N3_BLOCK_NONE;
+    for (i = 0; i < n; ++i) { if (!block[i]) return N3_BLOCK_NONE; if (block[i] == N3_BLOCK_NOT_OWNED) r = N3_BLOCK_NOT_OWNED; }
+    return r;
 }
 
 #endif

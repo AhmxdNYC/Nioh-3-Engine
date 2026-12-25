@@ -26,6 +26,7 @@
 #include "style_meter.h"
 #include "style_meter_fx.h"  // #127085 pop-ups + motion
 #include "style_result.h"    // boss fight result card (average rank first boss hit -> boss death)
+#include "../shared/fight_round.h"
 #include "../common/tmtm.h"  // human 2026-11-26: crouch (TMTM) cancel count for the result card
 #include "style_jump.h"  // human 2026-11-28: jump grace / Jump Dodge! / air bonus
 #include "style_gap.h"   // human 2026-11-29: Gap Closer!
@@ -101,6 +102,7 @@ static unsigned g_sm_bar_rgb = 0xA89A6Cu;  // human #129320 [StyleMeter] BarColo
 static int g_sm_bar_style = 0;  // human #129306 [StyleMeter] BarStyle 0 = shaded rank-colour bar, 1 = flat game-HUD bar (gold, dark outline, no sheen), live
 static uint64_t g_sm_maRun;  // #127295 the player move (run key) that scored the martial art bonus (move log tag)
 static uint64_t g_sm_swapRun;  // #127057 the player move (run key) that scored the weapon swap attack bonus (move log tag)  // human #126980: [StyleMeter] ActLog=1 logs every player action id change (finds stance/weapon swap, guardian, martial art ids)
+static volatile LONG g_sm_rank_now = -1;  // the service's rank(): -1 while idle
 static volatile LONG g_sm_hits, g_sm_taken, g_sm_thread, g_sm_vis, g_sm_rank, g_sm_gauge;  // g_sm_gauge in 1/1000
 static int g_sm_enemy; static double g_sm_clock;
 static int g_cfg_sm_lpfree = 1, g_cfg_sm_lpfreems = SM_LOOP_FREE_KI_MS;  // human 2026-11-25: [StyleMeter] LoopFreeHumanZeroKi / LoopFreeKiMs
@@ -136,22 +138,23 @@ static volatile LONG g_sm_allyOpen, g_sm_allyOther; static volatile LONG64 g_sm_
 static volatile LONG g_sm_allyHits, g_sr_allyMask;  // SmHpEvent: hits on an enemy by a same-team actor (summoned guardian spirit), boss slots hit so
 static volatile LONG g_sr_hitMask;  // SmHpEvent: bit s = the player's hit took HP off boss slot s since the last tick
 static SrResult g_sr_card; static double g_sr_cardT = -1e18; static LONG g_sr_cardGen;
-// One BossRematch entry. Bind once. A missing export keeps scoring and skips the result card.
-static int g_sm_br_ok, g_sm_br_missing;  // Boss Rematch's "match" service is there / its absence was logged
+// Boss Rush's One boss. Bind once. A missing export keeps scoring and skips the result card.
+static volatile LONG g_sm_br_card = 0;  // Boss Rush's "match" service is there, its combo and [StyleMeter] ResultCard are on: rank cards come up. Boss fights are rated without it too (Boss Rush, Best scores)
+static int g_sm_br_ok, g_sm_br_missing;  // Boss Rush's "match" service (One boss) is there / its absence was logged
 static unsigned g_sm_br_tick;
 static int g_sm_br_phase = -1, g_sm_br_in = -1, g_sm_br_slot = -2;
-static int SmCardOn(void) { return g_cfg_sr && g_sm_br_ok; }
 // Boss Rush's hold (1 while a run or its end card is up) and the soul-form tick (it scores the Soul core points for a form Soul Cores
 // starts): the declared Style Meter + Boss Rush / + Soul Cores combos (manifest.ini), from those mods' services (style_combo.h).
 #include "style_combo.h"
-static int SmRushHold(void) { return SmRushHoldAt(g_core, GetTickCount64()); }
+static int SmRushHold(void) { const ULONGLONG now = GetTickCount64(); return SmRushHoldAt(g_core, now) || SmRunHoldAt(now); }
 static unsigned SmScTick(void) { return N3SoulFormTick(g_core, GetTickCount64()); }
 static void SmBrPull(void) {
     int in = 0, phase = 0;
     g_sm_br_ok = SmMatchAt(g_core, GetTickCount64(), &in, &phase);
+    g_sm_br_card = g_cfg_sr && g_sm_br_ok && SmRankCardAt(g_core, GetTickCount64());
     g_sm_br_tick = SmScTick();
     if (!g_sm_br_ok) {
-        if (!g_sm_br_missing) { g_sm_br_missing = 1; Log("STYLE METER: Boss Rematch is not there (yet); scoring stays on, no result screen"); }
+        if (!g_sm_br_missing) { g_sm_br_missing = 1; Log("STYLE METER: Boss Rush is not there (yet); fights are still rated, no result card"); }
         return;
     }
     if (phase != g_sm_br_phase || in != g_sm_br_in) {  // tools batch B: the boss slot is the Bosses tool's (SmBossSlotNow)
@@ -444,7 +447,7 @@ static inline __attribute__((always_inline)) void SmReadIniBonus(const char* ini
 }
 // SmReadIni part: soul core, burst break and the TMTM / skill-id lists.
 static inline __attribute__((always_inline)) void SmReadIniSoul(const char* ini, SmCfg* c) {
-    c->soul = (float)SmIni(ini, "SoulCorePts", SM_SOUL_PTS);            // #126850 / #126913 (PstPlayerSoul use count)
+    c->soul = (float)SmIni(ini, "SoulCorePts", SM_SOUL_PTS);            // #126850 / #126913 (style_soul.h: one per use)
     c->burst = (float)SmIni(ini, "BurstBreakPts", SM_BURST_PTS);  // human: Burst Break
     c->burstMs = SmIni(ini, "BurstBreakMs", SM_BURST_MS);
     c->burstSkill = SmIni(ini, "BurstBreakSkillOnly", 0);
@@ -689,6 +692,20 @@ _Static_assert(SR_HUD_BIT + SR_HUD <= 32, "HUD boss bits must fit the 32 bit mas
 static volatile LONG64 g_sr_hudAct[SR_HUD]; static SrHud g_sr_hud;
 // Blocked hits (BlockPct): the player's hits on an enemy, noted per (hit object, victim status block) from both damage calls of the hit apply.
 static SmBlkQ g_sm_blk; static SRWLOCK g_sm_blk_lock = SRWLOCK_INIT;
+// The same fight starts again (N3CTX_FIGHT_ROUND, boss instant reset): the meter begins it like a new fight. Everything that carries points or a run is put
+// back to what it is at game start: the whole SmState and result card, the trackers here, and in SmFeed each static with a SM_FRESH() block at its
+// declaration (once per block and fresh round). Test: stylemeter/tests/style_fresh_wiring_test.py finds a static that has neither. By Zack7214, public v2.0.29.
+static LONG g_sm_fresh_gen;  // game thread
+#define SM_FR_CAT2(a, b) a##b
+#define SM_FR_CAT(a, b) SM_FR_CAT2(a, b)
+#define SM_FRESH() static LONG SM_FR_CAT(sm_fg_, __LINE__); if (SM_FR_CAT(sm_fg_, __LINE__) != g_sm_fresh_gen && ((SM_FR_CAT(sm_fg_, __LINE__) = g_sm_fresh_gen), 1))
+static void SmFreshGlobals(void) {  // under g_sm_lock
+    memset(&g_jmp, 0, sizeof g_jmp); memset(&g_gap, 0, sizeof g_gap); memset(g_jug, 0, sizeof g_jug); memset(&g_dn, 0, sizeof g_dn);
+    AcquireSRWLockExclusive(&g_sm_blk_lock); memset(&g_sm_blk, 0, sizeof g_sm_blk); ReleaseSRWLockExclusive(&g_sm_blk_lock);
+    AcquireSRWLockExclusive(&g_smfx_lock); memset(&g_smfx_q, 0, sizeof g_smfx_q); g_smfx_shakeT = -1e18; ReleaseSRWLockExclusive(&g_smfx_lock);
+    InterlockedExchange(&g_sr_hitMask, 0); InterlockedExchange(&g_sr_lethalMask, 0);
+    g_sm_apNote = 0; g_sm_apLbl[0] = 0;
+}
 static void SmBlkAdd(uint64_t hit, uint64_t vst, int fl, float ki) { AcquireSRWLockExclusive(&g_sm_blk_lock); SmBlkNote(&g_sm_blk, hit, vst, fl, ki); ReleaseSRWLockExclusive(&g_sm_blk_lock); }
 // The victim of the player's hit is a live enemy: [hit+0x1C8] (the hit apply's victim) is not the player, owns status block vst, is not on the
 // player's team (ally / summon), status+0x48 != 1 (dead) and HP (status+0x58) > 0. Read only.
@@ -831,7 +848,7 @@ static void SmHpEvent(uint64_t hp, int raw, uint64_t hit) {
                 }
             }
             const uint64_t vmx = *(volatile uint64_t*)(hp + 0x18), pmx = st ? *(volatile uint64_t*)(st + 0x50) : 0;
-            if (SmCardOn() && !boss && atk == me && pmx && vmx >= 3 * pmx) {  // diagnosis: a big enemy (max HP >= 3x the player's) that is not a boss slot
+            if (!boss && atk == me && pmx && vmx >= 3 * pmx) {  // diagnosis: a big enemy (max HP >= 3x the player's) that is not a boss slot
                 static uint64_t seen[48]; static int nSeen;                  // (a Picture Scroll boss with no HUD bar would show up here)
                 int k = 0; while (k < nSeen && seen[k] != hp) ++k;
                 if (k == nSeen && nSeen < 48) { seen[nSeen++] = hp;
@@ -846,7 +863,7 @@ static void SmHpEvent(uint64_t hp, int raw, uint64_t hit) {
 // HP block ^ handle (a Picture Scroll wave reuses the actor address for the next boss, with a new handle and HP block). Read only.
 static __attribute__((noinline)) void SrHudTick(double wall) {
     const uint8_t* gs = GameState(); const uint64_t me = PlayerChar();
-    if (!SmCardOn() || !me || !gs || gs[2]) { for (int k = 0; k < SR_HUD; ++k) SrHudDrop(&g_sr_hud, k); }
+    if (!me || !gs || gs[2]) { for (int k = 0; k < SR_HUD; ++k) SrHudDrop(&g_sr_hud, k); }
     else {
         uint64_t act[KB_MAX]; uint32_t who[KB_MAX] = {0}; const int n = KbCollect(act, KB_MAX, who);
         for (int i = 0; i < n; ++i) {
@@ -1099,69 +1116,69 @@ static void SmFeed(double gdt) {
     // #126821 startup of the current run = its first hit window (frame probe, player row); #126843 counter = i-frames inside an enemy
     // hit window during this same run. Both are per run, read from the frame meter's own signals (no move ids).
     const float startupF = pl && g_fp[FP_PL].run.hits > 0 && g_fp[FP_PL].run.hit[0] >= 0 ? (float)FpFrames60(g_fp[FP_PL].run.hit[0]) : -1.f;
-    static uint64_t ctrRun; static int ctr;
+    static uint64_t ctrRun; static int ctr; SM_FRESH() { ctrRun = 0; ctr = 0; }
     if (run != ctrRun) { ctrRun = run; ctr = 0; }
     if (pl && ifr && g_sm_enemy) ctr = 1;
     // #127065 one per throw (the gauge can drop twice ~10 ms apart) / #127075 only in Ninja mode (chr +0xA95C, same byte as the switch)
-    static double ninT = -1e18;
+    static double ninT = -1e18; SM_FRESH() { ninT = -1e18; }
     int sstyle = -1;
     if (pl) { uint8_t v = 0xFF; __try { v = *(volatile uint8_t*)(g_fp[FP_PL].a + (TrIsDlc2() ? 0xA96Cu : 0xA95Cu)); } __except (EXCEPTION_EXECUTE_HANDLER) { v = 0xFF; } sstyle = v <= 1 ? v : -1; }
     const int nin = pl ? SmNinGate(&ninT, g_sm_clock, SmNinjutsuUsed(g_fp[FP_PL].a), sstyle) : 0;
     const int wslot = pl ? SmWeaponSlot() : -1;  // #127057
     int swapEv = 0;
-    {   static int prevSlot = -1; static uint64_t pa;
+    {   static int prevSlot = -1; static uint64_t pa; SM_FRESH() { prevSlot = -1; pa = 0; }
         const uint64_t a = pl ? g_fp[FP_PL].a : 0;
         if (wslot < 0 || a != pa) prevSlot = -1; else if (prevSlot >= 0 && wslot != prevSlot) swapEv = 1;
         if (wslot >= 0) prevSlot = wslot;
         pa = a;
     }
-    static uint64_t rsRun; static double rsT;  // game ms the current player move started (swap attack window)
+    static uint64_t rsRun; static double rsT; SM_FRESH() { rsRun = 0; rsT = 0; }  // game ms the current player move started (swap attack window)
     if (run != rsRun) { rsRun = run; rsT = g_sm_clock; }
     // #127213 guardian spirit skill: Spirit Force spent at the start of this move (SmGsStep), paid once when the move scores (SmGsPay)
-    static SmGsMove gsm; static int gsInit; static uint64_t gsPtsRun; static float gsPts;
+    static SmGsMove gsm; static int gsInit; static uint64_t gsPtsRun; static float gsPts; SM_FRESH() { memset(&gsm, 0, sizeof gsm); gsInit = 0; gsPtsRun = 0; gsPts = 0.f; }
     if (!gsInit) { gsInit = 1; SmGsReset(&gsm); }
     float sfMax = 0.f; const float sfPrev = gsm.prev, sfCur = pl ? SmSpiritForce(g_fp[FP_PL].a, &sfMax) : -1.f;
     int gsMark = pl ? SmGsStep(&gsm, g_sm_clock, run, sfCur, g_smc.gsMs) : 0;
     if (!pl) SmGsReset(&gsm);
     if (run != gsPtsRun) { gsPtsRun = run; gsPts = 0.f; }
-    static SmSummon gsum; static int gsumInit;
+    static SmSummon gsum; static int gsumInit; SM_FRESH() { memset(&gsum, 0, sizeof gsum); gsumInit = 0; }
     if (!gsumInit) { gsumInit = 1; SmSummonReset(&gsum); }
     // #127295 martial art: the move's action row carries the game's skill word (SmSkillWord) and it is not a guardian spirit / ninjutsu move
-    static SmMaMove mam; static uint64_t ninRun; static int ninMove;
+    static SmMaMove mam; static uint64_t ninRun; static int ninMove; SM_FRESH() { memset(&mam, 0, sizeof mam); ninRun = 0; ninMove = 0; }
     if (run != ninRun) { ninRun = run; ninMove = 0; }
     if (nin) ninMove = 1;
     uint32_t skw = 0xFFFFFFFFu; const int skill = pl ? SmSkillWord(g_fp[FP_PL].ctrl, act, &skw) : -1;
     if (pl) SmGsRow(&gsm, skill);
     // any guardian spirit spend on a skill row (or an unreadable one): its spirit's own hits may follow. human 2026-12-15: a spend during a
     // plain move (gauge fell for another reason) opens no window; a new window forgets the last one's attacker
-    static uint32_t gsNoRow; int gsNoRowNow = 0;
+    static uint32_t gsNoRow; int gsNoRowNow = 0; SM_FRESH() { gsNoRow = 0; }
     if (gsMark && gsm.row == 0) { gsNoRow++; gsNoRowNow = 1; gsm.gs = 0; gsm.paid = 1; gsMark = 0; }  // not a guardian spirit move at all
     else if (gsMark) { SmSummonOpen(&gsum, g_sm_clock, run, act); InterlockedExchange64(&g_sm_allyLock, 0); }
     const LONG allyHits = InterlockedExchange(&g_sm_allyHits, 0), allyMask = InterlockedExchange(&g_sr_allyMask, 0);
     const int summonLive = SmSummonLive(&gsum, &g_smc, g_sm_clock);
     InterlockedExchange(&g_sm_allyOpen, summonLive);
     // human 2026-11-26: Flux 1 / Flux 2 (Ki pulse + switch to another stance): the game's flux row (skill word FluxSkill)
-    static SmFluxDet fluxd; static int fluxInit; if (!fluxInit) { fluxInit = 1; SmFluxReset(&fluxd); }
+    static SmFluxDet fluxd; static int fluxInit; SM_FRESH() { memset(&fluxd, 0, sizeof fluxd); fluxInit = 0; } if (!fluxInit) { fluxInit = 1; SmFluxReset(&fluxd); }
     const int fluxDone = SmFluxStep(&fluxd, pl ? run : 0, skill < 0 ? -1 : skill > 0 && skw == g_cfg_flux_skill);
     
     const int maMark = pl ? SmMaStep(&mam, run, skill, gsm.gs || ninMove) : 0;
     // multi-segment martial arts (Infinite Retribution 25351 -> 25352 -> 25353): back-to-back runs of one skill word are one use for the
     // multi-hit cap / loop penalty (style_meter.h SmChainStep); variety, startup and the counter bonus stay per run
-    static SmChain useCh; static int useChInit;
+    static SmChain useCh; static int useChInit; SM_FRESH() { memset(&useCh, 0, sizeof useCh); useChInit = 0; }
     if (!useChInit) { useChInit = 1; SmChainReset(&useCh); }
     const uint64_t useKey = SmChainStep(&useCh, pl ? run : 0, act, skill, skw);
     // human 2026-11-26: crouch (TMTM) cancel: a Summoning Seal throw cut off by a crouch within a few frames (common/tmtm.h)
-    static SmTmtm tmtm; static int tmtmInit; if (!tmtmInit) { tmtmInit = 1; SmTmtmReset(&tmtm); }
+    static SmTmtm tmtm; static int tmtmInit; SM_FRESH() { memset(&tmtm, 0, sizeof tmtm); tmtmInit = 0; } if (!tmtmInit) { tmtmInit = 1; SmTmtmReset(&tmtm); }
     const int crouchCancel = SmTmtmStep(&tmtm, &g_tmc, g_sm_clock, pl ? act : 0, pl && g_fp[FP_PL].run.hits > 0);
     if (crouchCancel) { static int ccl; if (ccl++ < 2000) Log("STYLE CROUCH CANCEL: seal throw cut off by crouch act %u (%u so far)", (unsigned)act, tmtm.n); }
     // human 2026-11-26: slow move = the use's first landed hit came SlowMoveMs or more after the use started (its first run's start, so a
     // charge / wind-up segment of a chained martial art counts). General rule, no move ids. Acts that opened a hit window are learned as
     // attacks (SmAtkSet), so a later use is known as an attack during its wind-up (before its window opens).
-    static SmSlow slw; static SmAtkSet atkSet; static int slwInit;
+    static SmSlow slw; static SmAtkSet atkSet; static int slwInit; SM_FRESH() { memset(&slw, 0, sizeof slw); slwInit = 0; }  // atkSet = learned attack acts (knowledge, kept)
     if (!slwInit) { slwInit = 1; SmSlowReset(&slw); }
     if (pl) { SmSlowUse(&slw, useKey, g_fp[FP_PL].run.t0); if (g_fp[FP_PL].run.hits > 0) SmAtkLearn(&atkSet, act); } else SmSlowReset(&slw);
     if (!pl) SmMaReset(&mam);
-    const LONG soul = InterlockedExchange(&g_soul_uses, 0);  // #126913 soul core uses (PstPlayerSoul: inventory drop in the seal throw / form start)
+    const LONG soul = InterlockedExchange(&g_soul_uses, 0);  // #126913 soul core uses (stylemeter.c SmSoulTick)
     // human: Displacement! inputs (style_displace.h): player and boss positions (actor+0x110 x / z floats, cm), the boss whose hit window is
     // open (nearest one if several; else the nearest boss slot, for the bearing at the use start), eligible = a skill row that is not the
     // deflect / a guardian spirit spend, or a DisplaceActs id.
@@ -1185,7 +1202,7 @@ static void SmFeed(double gdt) {
         }
     }
     if (g_cfg_sm_movelog && pl) {  // #127003 one STYLE MOVE line per player move (hit or miss) when it ends; ids are logged, not interpreted
-        static uint64_t mrun; static SmMoveRec mr; static double mt0, soulT = -1e18; static int mon, mlines;
+        static uint64_t mrun; static SmMoveRec mr; static double mt0, soulT = -1e18; static int mon, mlines; SM_FRESH() { mrun = 0; memset(&mr, 0, sizeof mr); mt0 = 0; soulT = -1e18; mon = 0; }
         if (soul > 0) soulT = g_sm_clock;
         if (mon) { mr.landed += (int)hits; if (nin) mr.nin = 1; }
         if (run != mrun) {
@@ -1220,8 +1237,8 @@ static void SmFeed(double gdt) {
     int deflectNow = 0;
     if (pl && skill > 0) for (int i = 0; i < g_sm_ndefl; ++i) if ((skw & 0xFFFFu) == g_sm_defl[i]) deflectNow = 1;
     const int skillNow = pl && !deflectNow && (skill > 0 || gsm.gs || ninMove);
-    static uint64_t ctrPaidRun;  // the move that already counted as a counter (hit counter or avoid counter: one per move)
-    static int avIn; static uint8_t avFl; static float avP0[3], avMove; static int avHave;
+    static uint64_t ctrPaidRun; SM_FRESH() { ctrPaidRun = 0; }  // the move that already counted as a counter (hit counter or avoid counter: one per move)
+    static int avIn; static uint8_t avFl; static float avP0[3], avMove; static int avHave; SM_FRESH() { avIn = 0; avFl = 0; memset(avP0, 0, sizeof avP0); avMove = 0.f; avHave = 0; }
     {   float p3[3]; int hp = 0;
         if (pl) __try { for (int k = 0; k < 3; ++k) p3[k] = *(volatile float*)(g_fp[FP_PL].a + 0x110 + 4 * k); hp = 1; } __except (EXCEPTION_EXECUTE_HANDLER) { hp = 0; }
         if (g_sm_enemy && !avIn) { avIn = 1; avFl = 0; avMove = 0.f; avHave = hp; if (hp) memcpy(avP0, p3, sizeof avP0); }
@@ -1232,7 +1249,7 @@ static void SmFeed(double gdt) {
     // human 2026-11-25: zero-Ki loop exception. A human boss (automatic binding: a composed CP_HUMAN_* boss, FmHumanBoss, the same test
     // as the frame meter's negative-Ki row) at Ki <= 0 (or a negative pool) makes looping free at any rank, and LoopFreeKiMs after (the
     // hit that lands as its Ki comes back is still part of the loop).
-    { static double lpFreeT = -1e18; static int lpFreeWas;
+    { static double lpFreeT = -1e18; static int lpFreeWas; SM_FRESH() { lpFreeT = -1e18; }
       if (g_cfg_sm_lpfree) for (int s = 0; s < N3T_SLOTS; ++s) {
           if (!g_fp[s].valid || !g_fp[s].a || !FmHumanBoss(g_fp[s].a, g_fp[s].chr)) continue;
           float kc = 0.f, km = 0.f, k2 = 0.f; int kd = 0;
@@ -1243,27 +1260,26 @@ static void SmFeed(double gdt) {
     // Result card. srSlotA / srSlotT: the actor of each boss slot and the wall ms it was first seen there (kept after the slot clears), so
     // a boss hit in the end wait can be told apart: next form (seen as the fight went down) or the next boss of a gauntlet (SrBossHitEx).
     uint64_t srHit[SR_BOSSES], srLethal[SR_BOSSES], srTag[SR_BOSSES] = {0}; uint32_t srChr[SR_BOSSES] = {0}; double srSeen[SR_BOSSES]; int nSrHit = 0, nSrLethal = 0;
-    static uint64_t srSlotA[N3T_SLOTS]; static double srSlotT[N3T_SLOTS];
+    static uint64_t srSlotA[N3T_SLOTS]; static double srSlotT[N3T_SLOTS]; SM_FRESH() { memset(srSlotA, 0, sizeof srSlotA); memset(srSlotT, 0, sizeof srSlotT); }
     const double srWall = SmWallMs();
     SrHudTick(srWall);  // Picture Scroll bosses (HUD bar, no boss slot)
     for (int s = 0; s < N3T_SLOTS; ++s) if (g_slot_act[s] && g_slot_act[s] != srSlotA[s]) { srSlotA[s] = g_slot_act[s]; srSlotT[s] = srWall; }
     const LONG bbPl = InterlockedExchange(&g_sr_hitMask, 0), bbAl = summonLive ? allyMask : 0;  // human: Burst Break, per boss slot
     {   const LONG m = bbPl | bbAl, lm = InterlockedExchange(&g_sr_lethalMask, 0);
-        if (SmCardOn() && m) for (int s = 0; s < N3T_SLOTS && s < 32 && nSrHit < SR_BOSSES; ++s) if (m & (LONG)(1u << s)) {
+        if (m) for (int s = 0; s < N3T_SLOTS && s < 32 && nSrHit < SR_BOSSES; ++s) if (m & (LONG)(1u << s)) {
             uint64_t a = BvActor(s);
             if (!a) a = (uint64_t)g_sr_hitAct[s];  // the slot cleared since the hit (the hit killed it): still that boss's hit
             if (!a) continue;
             srHit[nSrHit] = a; srChr[nSrHit] = g_slot_act[s] == a ? g_slot_chr[s] : 0; srSeen[nSrHit] = srSlotA[s] == a ? srSlotT[s] : srWall; nSrHit++;  // human 2026-11-26: chr = its name / best scores
             if ((lm & (LONG)(1u << s)) && nSrLethal < SR_BOSSES) srLethal[nSrLethal++] = a;
         }
-        if (SmCardOn() && m) for (int k = 0; k < SR_HUD && nSrHit < SR_BOSSES; ++k) {  // HUD-only bosses: tagged, first seen = when that identity got the bar
+        if (m) for (int k = 0; k < SR_HUD && nSrHit < SR_BOSSES; ++k) {  // HUD-only bosses: tagged, first seen = when that identity got the bar
             const int b = SR_HUD_BIT + k; if (!(m & (LONG)(1u << b))) continue;
             const uint64_t a = (uint64_t)g_sr_hitAct[b]; if (!a) continue;
             const int e = SrHudFind(&g_sr_hud, a);
             srHit[nSrHit] = a; srTag[nSrHit] = e >= 0 ? g_sr_hud.e[e].tag : 0; srSeen[nSrHit] = e >= 0 ? g_sr_hud.e[e].seen : srWall; nSrHit++;
             if ((lm & (LONG)(1u << b)) && nSrLethal < SR_BOSSES) srLethal[nSrLethal++] = a;
         }
-        if (!SmCardOn() && g_sr.on) SrReset(&g_sr);
     }
     // human: Burst Break inputs per boss slot (row reads outside the lock); stepped under it once this tick's hit points are known
     static SmBurst bbs[N3T_SLOTS]; static int bbInit;
@@ -1285,8 +1301,14 @@ static void SmFeed(double gdt) {
         }
         varDead = d;
     }
+    static int64_t frSeen; const int freshRound = N3FightRoundEdge(g_core, &frSeen);
     SrResult srRes[2]; int srDone = 0;  // [0] a gauntlet split this tick, then the fight's own end (a newer card replaces the older one)
     AcquireSRWLockExclusive(&g_sm_lock);
+    if (freshRound) {
+        Log("STYLE METER: the fight starts again: meter %s %.0f pts and result card (%s) dropped", sm_rank_name[g_sm.rank], g_sm.pts, g_sr.on ? "running" : "idle");
+        SmReset(&g_sm); SrReset(&g_sr); for (int k = 0; k < N3T_SLOTS; ++k) { memset(&bbs[k], 0, sizeof bbs[k]); SmBurstReset(&bbs[k]); }
+        SmFreshGlobals(); ++g_sm_fresh_gen;  // the SM_FRESH() blocks below this line follow in this tick, those above in the next
+    }
     for (int i = 0; i < nSrHit; ++i) {
         if (SrBossHitTag(&g_sr, &g_sm, srHit[i], srTag[i], srSeen[i], SR_FORM_MS) == 1) {  // the next boss: this fight's card now, a fresh fight from this hit
             Log("STYLE RESULT: next boss %p hit %.1f s after the fight went down (first seen %+.1f s from it, a next form is seen within %.1f s): card now, new fight",
@@ -1304,7 +1326,8 @@ static void SmFeed(double gdt) {
     if (varReset && (g_sm.dispLanded || g_sm.dispStreaks)) { Log("STYLE DISPLACE: new run, x3 streak count reset (%u landed, %u streaks)", g_sm.dispLanded, g_sm.dispStreaks); SmDispRunReset(&g_sm); }  // 2026-12-12: the x3 streak bonus is per run too
     {   // human 2026-12-07: Arts Proficiency (common/ap_tracker.h): a boss fight start is a new run; the chain multiplier + the card's AP rows
         if (varReset == 2) ApNewRun("boss fight start");
-        static int apWas;
+        if (freshRound) ApNewRun("the fight starts again");
+        static int apWas; SM_FRESH() { apWas = 0; }
         const int ap = ApPctNow();
         if (ap > apWas && ap > 0) {
             snprintf(g_sm_apLbl, sizeof g_sm_apLbl, "Arts Proficiency x%.3f", 1.0 + ap / 1000.0); g_sm_apNote = 1;  // human 2026-12-07: show the multiplier like Variety / Defense Versatility
@@ -1320,7 +1343,7 @@ static void SmFeed(double gdt) {
     const int deflFresh = deflectNow && pl && g_fp_gms - g_fp[FP_PL].run.t0 <= SM_DEFL_CLOSE_MS;  // human 2026-12-01: projectile deflect on the closing frame
     int avoid = SmDodgeStepDf(&g_sm.dodge, g_sm_enemy, ifr, taken > 0, deflectNow, skillNow, deflFresh);  // may be taken by a burst counter below
     {   // human 2026-11-29: which player moves showed i-frames in each boss hit window (a Counter! needs them during the skill move itself)
-        static int wOn, wN; static uint32_t wAct[6]; static int wSk[6];
+        static int wOn, wN; static uint32_t wAct[6]; static int wSk[6]; SM_FRESH() { wOn = wN = 0; memset(wAct, 0, sizeof wAct); memset(wSk, 0, sizeof wSk); }
         if (g_sm_enemy) {
             if (!wOn) { wOn = 1; wN = 0; }
             if (pl && ifr) { int k = 0; for (; k < wN; ++k) if (wAct[k] == act) break; if (k == wN && wN < 6) { wAct[wN] = act; wSk[wN] = skillNow ? 1 : deflectNow ? 2 : 0; ++wN; } }
@@ -1332,8 +1355,8 @@ static void SmFeed(double gdt) {
                     g_sm.dodge.closeDefl ? " (deflect met the hitbox on its last frame: a projectile)" : ""); }
         }
     }
-    static double avHurtT = -1e18; if (taken > 0) avHurtT = g_sm_clock;
-    {   static SmHurtChain hch; static int hchInit; if (!hchInit) { hchInit = 1; SmHurtReset(&hch); }
+    static double avHurtT = -1e18; SM_FRESH() { avHurtT = -1e18; } if (taken > 0) avHurtT = g_sm_clock;
+    {   static SmHurtChain hch; static int hchInit; SM_FRESH() { memset(&hch, 0, sizeof hch); hchInit = 0; } if (!hchInit) { hchInit = 1; SmHurtReset(&hch); }
         if (SmHurtStep(&hch, g_sm_clock, pl ? run : 0, taken > 0)) avHurtT = g_sm_clock;  // human 2026-11-26: the whole knockdown + get-up
     }
     { const int av0 = avoid; avoid = SmDodgeHurtGate(avoid, g_sm_clock, avHurtT);  // knockdown / get-up i-frames are not a dodge
@@ -1351,6 +1374,7 @@ static void SmFeed(double gdt) {
     // repetition sequence (SmOnDodge / SmOnLastSecDodge / SmOnPerfectEvade).
     static int g_evadeNow, g_stepDodgeNow; g_evadeNow = 0; g_stepDodgeNow = 0;
     {   static int dnGuard, wOpen, winDodgeIfr; static double winOpenT, lastDodgeT = -1e18, lastEvadeT = -1e18; static uint32_t winDodgeAct, lastDodgeAct, winIfrAct;
+        SM_FRESH() { dnGuard = wOpen = winDodgeIfr = 0; winOpenT = 0; lastDodgeT = lastEvadeT = -1e18; winDodgeAct = lastDodgeAct = winIfrAct = 0; }
         int dEv = 0; const int dMove = pl ? SmDodgeRow(g_fp[FP_PL].ctrl, act, &dEv) : 0;
         if (dMove) { lastDodgeT = g_sm_clock; lastDodgeAct = (uint32_t)act; if (dEv) lastEvadeT = g_sm_clock; }
         if (g_sm_enemy) {
@@ -1408,7 +1432,7 @@ static void SmFeed(double gdt) {
     LONG grapN = InterlockedExchange(&g_sm_grappleEv, 0); float pgrap = 0.f;  // human 2026-11-26: grapple on a Ki-broken boss
     {   // 1.8.48: the grapple row (skill word GrappleSkill) landing on a boss = one grapple per throw. The finisher-state path (KiBreakTick) above
         // missed a real one (Takeda); both can see the same grapple, so one pays and the other is dropped within 3 s.
-        static uint64_t grapRun; static double grapT = -1e18;
+        static uint64_t grapRun; static double grapT = -1e18; SM_FRESH() { grapRun = 0; grapT = -1e18; }
         const int rowHit = pl && run && skill > 0 && skw == g_cfg_grapple_skill && bbPl != 0 && run != grapRun;
         if (rowHit) grapRun = run;
         const int recent = g_sm_clock - grapT < 3000.0;
@@ -1425,7 +1449,7 @@ static void SmFeed(double gdt) {
     if (fluxDone) { static int fxl; if (fxl++ < 2000) Log("STYLE FLUX: Flux %d (act %u ends the chain) +%.0f%s", fluxDone, (unsigned)act, pflux, pflux > 0.f ? "" : " (no hit in the last 3 s: no points)"); }
     if (swapEv) SmOnSwap(&g_sm, g_sm_clock);
     const int slowLand = pl && (hits > 0 || blocked > 0) && SmSlowLand(&slw, g_fp_gms);  // the use's first landed hit
-    static int slowNear;  // human 2026-11-26: x2 only when a boss was within SlowMovePauseCm as the slow move landed (no far-away farming)
+    static int slowNear; SM_FRESH() { slowNear = 0; }  // human 2026-11-26: x2 only when a boss was within SlowMovePauseCm as the slow move landed (no far-away farming)
     if (slowLand) {
         slowNear = SmSlowNear(&g_smc, slowCm);
         if (!slowNear && SmSlowMult(&g_smc, slw.landMs) > 1.f) { static int slf; if (slf++ < 2000) Log("STYLE SLOW: act %u landed %.0f ms after the move started, but no boss within %d cm (nearest %.0f cm): no x2", (unsigned)act, slw.landMs, g_smc.slowCm, slowCm); }
@@ -1484,7 +1508,7 @@ static void SmFeed(double gdt) {
     const float pgs = pgs0 + sumB;
     const int plLoop = (hits > 0 || blocked > 0) && g_sm.lpOn && g_sm.lpPen == SM_LP_FULL;  // this tick's player hits are a looped use (scored 0)
     float pbb = 0.f, bbHitPts = 0.f; int bbN = 0; SmBurstEnd bbE[N3T_SLOTS]; int bbR[N3T_SLOTS], bbNew[N3T_SLOTS], bbCand[N3T_SLOTS], bbOut[N3T_SLOTS];
-    static double bbCtrT = -1e18;  // the last burst-counter Burst Break (its avoid may close a tick later)
+    static double bbCtrT = -1e18; SM_FRESH() { bbCtrT = -1e18; }  // the last burst-counter Burst Break (its avoid may close a tick later)
     for (int s = 0; s < N3T_SLOTS; ++s) {  // human: Burst Break (style_meter.h SmBurstStep)
         const int valid = g_fp[s].valid && g_fp[s].a, pbit = s < 32 && (bbPl >> s) & 1, ab = s < 32 && (bbAl >> s) & 1;
         const int hk = pbit && !plLoop ? SmBurstHitKind(&g_smc, act, bbSkill) : ab ? SM_BB_HIT_SKILL : 0;
@@ -1514,7 +1538,7 @@ static void SmFeed(double gdt) {
     for (int s = 0; s < N3T_SLOTS && !avoid; ++s) if (bbR[s] == SM_BB_MISS && bbE[s].held) avoid = avBack = bbE[s].held;
     // human: Displacement!: the window's avoid is held while a displacement candidate is open, replaced on an award, always paid on a miss
     // (a Counter! of a displacement move is paid as a Dodge!: Counter! is for parry skills)
-    static SmDisp dps; static int dpInit; if (!dpInit) { dpInit = 1; SmDispReset(&dps); }
+    static SmDisp dps; static int dpInit; SM_FRESH() { memset(&dps, 0, sizeof dps); dpInit = 0; } if (!dpInit) { dpInit = 1; SmDispReset(&dps); }
     SmDispOut dpo; memset(&dpo, 0, sizeof dpo); float pdp = -1.f; int dpAv = avoid, dpBack = 0;
     SmDispIn dpi; memset(&dpi, 0, sizeof dpi);
     dpi.run = run; dpi.use = useKey; dpi.act = act; dpi.skw = skill > 0 ? skw : 0; dpi.elig = dpElig; dpi.ifr = ifr; dpi.move = pl && (g_fp[FP_PL].run.hits > 0 || skill > 0 || gsm.gs || ninMove); dpi.plOk = dpPlOk; dpi.pl[0] = dpPl[0]; dpi.pl[1] = dpPl[1];
@@ -1525,7 +1549,7 @@ static void SmFeed(double gdt) {
     if (dpo.ate) { if (avoid == SM_AV_COUNTER) ctrPaidRun = run; avoid = SM_AV_NONE; }  // held (no hit-counter bonus on top for this move)
     int dpConv = 0; if (dpo.conv && avoid == SM_AV_COUNTER) { avoid = SM_AV_DODGE; dpConv = 1; }  // a displacement move's avoid is a Dodge!
     // a released held avoid is always paid: this tick, or the next one when this tick has an avoid of its own (never dropped)
-    static int dpQueued; int dpQueuedNow = 0;
+    static int dpQueued; int dpQueuedNow = 0; SM_FRESH() { dpQueued = 0; }
     if (dpr == SM_DP_MISS && dpo.release) { if (!avoid) avoid = dpBack = dpo.release; else { dpQueued = dpo.release; dpQueuedNow = 1; } }
     else if (!avoid && dpQueued) { avoid = dpBack = dpQueued; dpQueued = 0; }
     const uint32_t dst0 = g_sm.dispStreaks;
@@ -1565,7 +1589,7 @@ static void SmFeed(double gdt) {
     if (ki) pk = SmOnKiEx(&g_sm, &g_smc, g_sm_clock, kiPerf);
     float ppur = 0.f;
     {   // human 2026-11-28: a Ki pulse that purified a Yokai Realm pool (the game's purify check, KIFLAG hook, ran next to the pulse)
-        static SmPurify pur; static int purInit; static uint32_t flagSeen; if (!purInit) { purInit = 1; SmPurifyReset(&pur); flagSeen = g_kp_flag.seq; }
+        static SmPurify pur; static int purInit; static uint32_t flagSeen; SM_FRESH() { memset(&pur, 0, sizeof pur); purInit = 0; } if (!purInit) { purInit = 1; SmPurifyReset(&pur); flagSeen = g_kp_flag.seq; }
         const uint32_t fseq = g_kp_flag.seq, fn = fseq - flagSeen; flagSeen = fseq;
         // human 2026-11-29: any Ki pulse can purify, not only one that landed in the Ki window (Demon of Pride 23:58:18: R1 straight out of a
         // martial art into a Flux purified a pool, the frame meter saw no landed pulse and it was not paid). An RB press (R1) is a pulse too.
@@ -1599,7 +1623,7 @@ static void SmFeed(double gdt) {
                                               : SmOnAvoidCounterUse(&g_sm, &g_smc, g_sm_clock, run != ctrPaidRun, act, useKey); ctrPaidRun = run; }
     // human 2026-11-28 Block Counter!: a guarded hit then a martial art at once, or a listed parry row (Bracing Breeze 0x16DC)
     float pbc = -1.f; int bcKind = 0;
-    {   static SmBlkCtr bct; static int bcInit; if (!bcInit) { bcInit = 1; SmBlkCtrReset(&bct); }
+    {   static SmBlkCtr bct; static int bcInit; SM_FRESH() { memset(&bct, 0, sizeof bct); bcInit = 0; } if (!bcInit) { bcInit = 1; SmBlkCtrReset(&bct); }
         int listed = 0; for (int i = 0; i < g_cfg_bc_nacts && pl; ++i) if (act == g_cfg_bc_acts[i]) listed = 1;
         int skListed = 0; for (int i = 0; i < g_cfg_bc_nsk && pl && skill > 0; ++i) if (skw == g_cfg_bc_sk[i]) skListed = 1;  // human 2026-12-19
         const int guarded = pl && plGuard > 0 && taken <= 0, ma = skill < 0 ? -1 : (skill > 0 && !deflectNow) ? 1 : 0;
@@ -1618,7 +1642,7 @@ static void SmFeed(double gdt) {
     {   // human 2026-12-06: a deflect that met a boss hit holds the drain until the avoid it belongs to is paid (the avoid is judged when the
         // boss's attack ends, a Displacement! check can hold it longer). Scoring is unchanged: only the drain clock stops while it waits.
         // Ends when an avoid of that attack is paid (any kind), a hit is taken, the attack ends with nothing held, or SlowMovePauseMaxMs.
-        static int dfOn; static double dfHeld; static uint32_t dfAct; dfHold = 0;
+        static int dfOn; static double dfHeld; static uint32_t dfAct; dfHold = 0; SM_FRESH() { dfOn = 0; dfHeld = 0; dfAct = 0; }
         if (pl && g_sm.active && g_sm_enemy && deflectNow && ifr && !dfOn) { dfOn = 1; dfHeld = 0.0; dfAct = act;
             static int dfl; if (dfl++ < 2000) Log("STYLE PAUSE: deflect act %u met a boss hit: drain held until its points are paid", (unsigned)act); }
         if (dfOn) {
@@ -1641,7 +1665,7 @@ static void SmFeed(double gdt) {
     if (pbc > 0.f) SmDefNote(&g_sm, SM_DEF_BLOCKCTR, g_sm_clock);
     if (pdp > 0.f) SmDefNote(&g_sm, SM_DEF_DISPLACE, g_sm_clock);
     {   const int dn = SmDefCount(&g_sm, &g_smc, g_sm_clock), dp = g_smc.defMs > 0 ? g_smc.defPct[dn] : 0;
-        static int dnWas;
+        static int dnWas; SM_FRESH() { dnWas = 0; }
         if (dn != dnWas) {
             char tl[120]; int k = 0; tl[0] = 0;
             for (int i = 0; i < SM_DEF_N; ++i) if ((g_sm.defHas >> i & 1) && g_sm_clock - g_sm.defT[i] <= (double)g_smc.defMs) k += snprintf(tl + k, sizeof tl - k, "%s%s", k ? ", " : "", sm_def_name[i]);
@@ -1669,7 +1693,7 @@ static void SmFeed(double gdt) {
         if (pl && jo.hold) g_sm.drainHold = 1;  // human 2026-11-28: jump grace (takeoff near a boss, once per airtime)
         if (dfHold) g_sm.drainHold = 1;  // human 2026-12-06: a deflect waiting for its points (above)
         {   // human 2026-11-28: grapple / Bracing Breeze: no drain while the move plays (DrainPauseSkills, at most SlowMovePauseMaxMs per use)
-            static SmSkillHold skh; static int skhInit, skhWas; if (!skhInit) { skhInit = 1; SmSkillHoldReset(&skh); }
+            static SmSkillHold skh; static int skhInit, skhWas; SM_FRESH() { memset(&skh, 0, sizeof skh); skhInit = 0; skhWas = 0; } if (!skhInit) { skhInit = 1; SmSkillHoldReset(&skh); }
             int match = 0; if (pl && g_sm.active && skill > 0) for (int i = 0; i < g_cfg_pause_n; ++i) if (skw == g_cfg_pause_sk[i]) match = 1;
             const int on = SmSkillHoldStep(&skh, pl ? useKey : 0, match, dt, g_smc.slowMaxMs);
             if (on) g_sm.drainHold = 1;
@@ -1681,10 +1705,10 @@ static void SmFeed(double gdt) {
         {   // human 2026-12-05: Swift Step Heavy cancel grace (CancelGraceSkills): a boss within SlowMovePauseCm as the move starts = no drain
             // while it plays (at most SlowMovePauseMaxMs) and CancelGraceMs after it ends, so a crouch cancel into the next move costs nothing.
             // human 2026-12-05: only the first 2 in a row get it (a landed hit by any move starts the count over), so cancel spam cannot freeze the meter.
-            static uint64_t cgKey; static int cgNear, cgOn, cgRow; static double cgHeld, cgUntil = -1e18;
+            static uint64_t cgKey; static int cgNear, cgOn, cgRow; static double cgHeld, cgUntil = -1e18; SM_FRESH() { cgKey = 0; cgNear = cgOn = cgRow = 0; cgHeld = 0; cgUntil = -1e18; }
             if (hits > 0 || blocked > 0) cgRow = 0;
             int match = 0, cgMs = g_cfg_cg_ms; if (pl && g_sm.active && skill > 0) for (int i = 0; i < g_cfg_cg_n; ++i) if (skw == g_cfg_cg_sk[i]) { match = 1; if (g_cfg_cg_skms[i] >= 0) cgMs = g_cfg_cg_skms[i]; }
-            static int cgLastMs;
+            static int cgLastMs; SM_FRESH() { cgLastMs = 0; }
             static int cgl;
             if (match) {
                 if (useKey != cgKey) { cgKey = useKey; cgHeld = 0.0; cgNear = SmSlowNear(&g_smc, slowCm);
@@ -1702,7 +1726,7 @@ static void SmFeed(double gdt) {
         }
         {   // human 2026-11-28: Bracing Breeze only when it worked: the parry row paid Block Counter! (the stance alone pauses nothing). From then
             // the drain holds while the same skill row plays (parry, then the follow-up that hits: 0x885C), at most SlowMovePauseMaxMs.
-            static int bbOn; static uint32_t bbSkw; static double bbHeld;
+            static int bbOn; static uint32_t bbSkw; static double bbHeld; SM_FRESH() { bbOn = 0; bbSkw = 0; bbHeld = 0; }
             if (pl && g_cfg_bc_pause && bcKind && pbc >= 0.f && skill > 0) { bbOn = 1;  // human 2026-12-06: every Block Counter! (a martial art after a guarded hit too), not only the parry row
                 bbSkw = skw; bbHeld = 0.0;
                 static int bbl; if (bbl++ < 2000) Log("STYLE PAUSE: Block Counter! act %u (skill 0x%X): drain held through the move", (unsigned)act, skw); }
@@ -1713,7 +1737,7 @@ static void SmFeed(double gdt) {
             (unsigned)act, g_smc.slowMaxMs, g_fp_gms - slw.t0); }
     }
     {   // human 2026-11-30: the nearest boss jumped / flew higher than a double jump above the player: no drain at all until it is back down
-        static int highWas; static float highPeak;
+        static int highWas; static float highPeak; SM_FRESH() { highWas = 0; highPeak = 0.f; }
         const int high = pl && g_sm.active && slowCm >= 0.f && SmBossHigh(&g_jmp, g_cfg_high_cm, nbYOk, nbY);
         if (high) { g_sm.drainHold = 1; if (nbY - g_jmp.ground > highPeak) highPeak = nbY - g_jmp.ground; }
         static int hgl;
@@ -1725,7 +1749,7 @@ static void SmFeed(double gdt) {
     SmTick(&g_sm, &g_smc, g_sm_clock, dt);
     g_sm.drainHold = 0; g_sm.drainFar = 0;
     {   // human 2026-11-25: button presses for the card's APM (sampled every tick so a fight start mid-hold is not a press)
-        static SrInput srIn; uint16_t ib; uint8_t il, ir; uint32_t ik[8];
+        static SrInput srIn; SM_FRESH() { memset(&srIn, 0, sizeof srIn); } uint16_t ib; uint8_t il, ir; uint32_t ik[8];
         SmInputNow(&ib, &il, &ir, ik);
         SrInputs(&g_sr, SrInputStep(&srIn, ib, il, ir, ik), dt);
     }
@@ -1776,9 +1800,10 @@ static void SmFeed(double gdt) {
         SrFmtPts(b, sizeof b, &srRes[i]); Log("STYLE RESULT POINTS: %s", b);  // human 2026-11-26: card page 2
         if (!showNow) { srHeld = srRes[i]; ++srHeldN; Log("STYLE RESULT: Boss Rush running: card held until the run is over (fight %d of the run)", srHeldN); continue; }
         srHeldN = 0;
+        if (!g_sm_br_card) { Log("STYLE RESULT: no card (Boss Rush, its combo or the card is off)"); continue; }
         AcquireSRWLockExclusive(&g_smfx_lock); g_sr_card = srRes[i]; g_sr_cardT = SmWallMs(); g_sr_cardGen++; ReleaseSRWLockExclusive(&g_smfx_lock);
     }
-    if (showNow && !srDone) {  // the run (and its end card) is over: the last fight's card, once
+    if (showNow && !srDone && g_sm_br_card) {  // the run (and its end card) is over: the last fight's card, once
         Log("STYLE RESULT: Boss Rush over: showing the run's last fight card now (%d fight card(s) held; cards are per fight, not combined)", srHeldN);
         srHeldN = 0;
         AcquireSRWLockExclusive(&g_smfx_lock); g_sr_card = srHeld; g_sr_cardT = SmWallMs(); g_sr_cardGen++; ReleaseSRWLockExclusive(&g_smfx_lock);
@@ -1860,7 +1885,7 @@ static void SmFeed(double gdt) {
                 (void*)blkEv[i].hit, (void*)blkEv[i].vic, !!(blkEv[i].fl & SM_BLK_KI), blkEv[i].ki, !!(blkEv[i].fl & SM_BLK_HP0), pb / (float)blocked, g_smc.blockPct, blN, (int)g_pst_ki_hooked);
         }
     }
-    static uint32_t gsGuardSeen; const int gsGuardNow = g_sm.gsGuarded > gsGuardSeen; gsGuardSeen = g_sm.gsGuarded;  // human 2026-12-15
+    static uint32_t gsGuardSeen; SM_FRESH() { gsGuardSeen = 0; } const int gsGuardNow = g_sm.gsGuarded > gsGuardSeen; gsGuardSeen = g_sm.gsGuarded;  // human 2026-12-15
     const LONG allyOtherNow = InterlockedExchange(&g_sm_allyOther, 0);
     if (gsNoRowNow || gsGuardNow || allyOtherNow || hits > 0 || blocked > 0 || allyHits > 0 || pcombo > 0.f || varN || ki || avoid || taken > 0 || nin || sty || soul > 0 || swapEv || gsMark || pgs > 0.f || maMark || pma > 0.f || bbN || bcKind) {
         static int evl;
@@ -1898,6 +1923,7 @@ static void SmFeed(double gdt) {
             Log("STYLE EVENT: t %.0f act %u%s -> %s%s %.0f/%.0f", g_sm_clock, act, e, sm_rank_name[r1], a1 ? "" : " (idle)", gp, g_smc.rankPts[r1]);
         }
     }
+    InterlockedExchange(&g_sm_rank_now, a1 ? r1 : -1);
     InterlockedExchange(&g_sm_rank, r1); InterlockedExchange(&g_sm_gauge, (LONG)(gg * 1000.f)); InterlockedExchange(&g_sm_vis, vis);
     if (r0 != r1 || a0 != a1) SmFeedRankLog(r0, a0, r1, a1, nh, nd, nk, nt, fight, act);
     if (!g_sm_enemy && !g_sm.dodge.inWin) avIn = 0;
@@ -1969,19 +1995,21 @@ static void SrCardTick(int ok, int lay) {
     if (g_sr_cardGen != gen) { gen = g_sr_cardGen; r = g_sr_card; N3CardOpen(&cs, g_sr_cardT); N3CardPadsNew(&cp); w = 0; page = 0; }
     ReleaseSRWLockShared(&g_smfx_lock);
     const double now = SmWallMs(), age = now - cs.t0;
+    if (!g_sm_br_card && !r.note[0] && !cs.closed) { cs.closed = 1; cs.closeT = now; }  // switched off while it is up: it fades out. A card from the Best scores page stays
     // A and the D-pad are the card's until a new fight begins (common/card_fight.h). g_sr.on: this card's own fight is over before it comes up,
     // so a fight that is on is the next one; not for a card from the Best scores page, which the player may open during a fight.
-    const uint16_t pad = N3CardPadsTick(&cp, "StyleMeter", now, cs.t0, gen != 0 && !cs.closed && !(g_cfg_sr_show > 0 && age >= g_cfg_sr_show) && g_cfg_sm && SmCardOn(), ok && shown, g_sr.on && !r.note[0]);
+    const uint16_t pad = N3CardPadsTick(&cp, "StyleMeter", now, cs.t0, gen != 0 && !cs.closed && !(g_cfg_sr_show > 0 && age >= g_cfg_sr_show) && g_cfg_sm, ok && shown, g_sr.on && !r.note[0]);
     { const char* w = N3CardPadsSay(&cp); if (w) Log("STYLE RESULT: A and the D-pad go back to the game (%s); the card stays, A closes it after the fight", w); }
     const int armed = !cs.closed && ok && shown && age >= SR_ARM_MS;  // shared/result_card.h N3CardPoll (Boss Rush's end card uses the same)
     if (N3CardPoll(&cs, now, ok && shown, armed ? N3CardConfirmDown(pad) : 0)) Log("STYLE RESULT: card closed by the player (confirm)");
     const int closed = cs.closed;
     const float a = N3CardAlphaNow(&cs, now, g_cfg_sr_show);
     if (lay != wasLay) { if (shown) { if (wasLay == 1) SmLayerHide(SM_LAYER_CARD); else if (g_sr_wnd) ShowWindow(g_sr_wnd, SW_HIDE); } shown = 0; dirty = 1; wasLay = lay; }
-    if (!ok || a <= 0.f || !SmCardOn() || !g_sm_game) { if (shown) { if (lay) SmLayerHide(SM_LAYER_CARD); else ShowWindow(g_sr_wnd, SW_HIDE); shown = 0; } return; }
+    static int broken;
+    if (!ok || a <= 0.f || !g_sm_game || broken) { if (shown) { if (lay) SmLayerHide(SM_LAYER_CARD); else ShowWindow(g_sr_wnd, SW_HIDE); shown = 0; } return; }
     if (!g_sr_wnd) {
         g_sr_wnd = N3OverlayCreate(L"Nioh3TrainingStyleResult");
-        if (!g_sr_wnd) { Log("STYLE RESULT: card window failed (%lu)", GetLastError()); g_cfg_sr = 0; return; }
+        if (!g_sr_wnd) { Log("STYLE RESULT: card window failed (%lu)", GetLastError()); broken = 1; return; }
     }
     RECT cr; GetClientRect(g_sm_game, &cr); POINT o = {0, 0}; ClientToScreen(g_sm_game, &o);
     if (cr.right <= 0 || cr.bottom <= 0) return;
@@ -2071,9 +2099,10 @@ static DWORD WINAPI SmThread(LPVOID p) {
         const uint8_t* lgs = GameState(); const int loading = lgs && lgs[2];
         const int menu = GateMenuOpen();
         const int lay = SmLayerOk();
-        SrCardTick(g_cfg_sm && gameOk && fg && !loading && !menu, lay);
+        const int hide = OvGameMenuHide();  // human #156704: over a game menu or the mod menu; the card waits and comes back
+        SrCardTick(g_cfg_sm && gameOk && fg && !loading && !menu && !hide, lay);
         if (lay != wasLay) { if (shown) { if (wasLay) SmLayerHide(SM_LAYER_METER); else ShowWindow(g_sm_wnd, SW_HIDE); } shown = 0; wasLay = lay; }
-        const int want = g_cfg_sm && g_cfg_sm_show && g_sm_vis && gameOk && fg && !loading && !menu && !OvGameMenuHide();  // ShowMeter 0: card only; human #156704 game menus
+        const int want = g_cfg_sm && g_cfg_sm_show && g_sm_vis && gameOk && fg && !loading && !menu && !hide;  // ShowMeter 0: card only
         if (!want) { if (shown) { if (lay) SmLayerHide(SM_LAYER_METER); else ShowWindow(g_sm_wnd, SW_HIDE); shown = 0; } continue; }
         RECT cr; GetClientRect(g_sm_game, &cr); POINT o = {0, 0}; ClientToScreen(g_sm_game, &o);
         if (cr.right <= 0 || cr.bottom <= 0) continue;

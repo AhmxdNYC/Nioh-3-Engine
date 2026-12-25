@@ -8,7 +8,11 @@ static int g_fail;
 #define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); ++g_fail; } } while (0)
 
 static const N3SoulCoresSvc* g_sc;
+static volatile long g_sw = 1;  // Core's switch for this combo
+static const volatile long* Flag(const char* a, const char* b) { return !strcmp(a, "CamKi") && !strcmp(b, "SoulCores") ? &g_sw : nullptr; }
+static const N3CombosApi g_combos = {N3_SVC_HDR(N3CombosApi, N3_COMBOS_VERSION), nullptr, nullptr, Flag, nullptr, nullptr, nullptr};
 static const void* Get(const char* name, uint32_t min, uint32_t* size) {
+    if (!strcmp(name, "combos")) { if (size) *size = g_combos.hdr.size; return &g_combos; }
     if (!g_sc || strcmp(name, "soulcores") || g_sc->hdr.version < min) return nullptr;
     if (size) *size = g_sc->hdr.size;
     return g_sc;
@@ -31,6 +35,8 @@ int main() {
     f.Bind(&core, 3000); CHECK(f.Session() == 5 && f.Target() == 200.f && f.Scale() == 1.5f);
     g_sc = nullptr;
     f.Bind(&core, 9000); CHECK(f.Session() == 5);  // a table stays valid for the session
+    g_sw = 0; f.Bind(&core, 9001); CHECK(off());  // the player switches the combo off in the middle of a form
+    g_sw = 1; f.Bind(&core, 9002); CHECK(f.Session() == 5);
     printf(g_fail ? "cam_soul_test: %d FAILED\n" : "cam_soul_test: ok\n", g_fail);
     return g_fail != 0;
 }

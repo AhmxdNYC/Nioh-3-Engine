@@ -28,6 +28,7 @@
 #include <cwchar>
 
 #include "../n3engine/src/core_api.h"  // first: n3svc.h only has N3SvcGet after it
+#include "../shared/abi/overlay_abi.h"
 #include "../shared/abi/present_abi.h"
 #include "../shared/abi/efstatus_abi.h"
 #include "menu_host.h"
@@ -196,6 +197,7 @@ int LayerSet(int id, int x, int y, int w, int h, int refW, int refH, const void*
     return LayerSetImpl(id, x, y, w, h, refW, refH, px, stride, alpha);
 }
 void LayerHide(int id) { LayerHideImpl(id); }
+int PanelAt(int i, int r[6]) { return PanelAtImpl(i, r); }
 static std::atomic<const N3EfStatus*> g_efStatus{nullptr};
 int SetEfStatus(const N3EfStatus* st) {
     g_efStatus = st;

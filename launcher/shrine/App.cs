@@ -376,23 +376,21 @@ namespace Shrine {
             Find<Button>("ResetSection").Click += delegate {
                 Run(ResetCurrentSection);
             };
-            liveTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
-            liveTimer.Tick += delegate { UpdateLiveBadge(true); };
+            liveTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+            liveTimer.Tick += delegate { LookForGame(); };
             Window.StateChanged += delegate {
                 if (Window.WindowState == WindowState.Minimized) {
                     liveTimer.Stop();
                 } else {
-                    UpdateLiveBadge(false);
+                    UpdateLiveBadge();
                     if (!liveTimer.IsEnabled) liveTimer.Start();
                 }
             };
             Window.Activated += delegate {
-                liveTimer.Interval = TimeSpan.FromSeconds(5);
-                UpdateLiveBadge(false);
+                UpdateLiveBadge();
                 RefreshIfChangedWhileAway();
             };
             Window.Deactivated += delegate {
-                liveTimer.Interval = TimeSpan.FromSeconds(10);
                 MarkAway();
             };
             Window.Closed += delegate {
@@ -430,6 +428,7 @@ namespace Shrine {
             Find<Button>("ToggleAllModsBtn").Click += delegate { Run(ToggleAllMods); };
             Find<Button>("Play").Click += delegate {
                 Run(delegate {
+                    if (gameButton.State == GameButtonState.Running) { StopGame(); return; }
                     bool vanilla = VanillaLaunch.IsVanillaMode(library != null ? library.Root : null);
                     if (LaunchGameConfigured("LAUNCH_GAME", vanilla ? "Launch (Vanilla mode active)" : "Launch (Modded)")) {
                         ForgeAudio.Play(ForgeSound.Launch);
@@ -477,7 +476,7 @@ namespace Shrine {
         void BrowseForMods() {
             var dlg = new OpenFileDialog {
                 Multiselect = true,
-                Filter = "Mods & Outfits (*.asi, *.dll, *.addon64, *.zip, *.rar, *.7z)|*.asi;*.dll;*.addon;*.addon64;*.zip;*.rar;*.7z;*.json;*.fdata|All files|*.*"
+                Filter = "Mods, Outfits & Combo Trials (*.asi, *.dll, *.addon64, *.zip, *.rar, *.7z, *.txt)|*.asi;*.dll;*.addon;*.addon64;*.zip;*.rar;*.7z;*.json;*.fdata;*.txt|All files|*.*"
             };
             if (dlg.ShowDialog(Window) != true) return;
             SwitchTab("mods");  // the import result shows there
@@ -665,7 +664,6 @@ namespace Shrine {
 
         string lastConnectedRoot;
         int lastLiveBadgeState = -1;
-        int livePollTick;
 
         // Header: every game version we support, the player's own one lit.
         void ShowGameVersions(string root) {
@@ -693,9 +691,9 @@ namespace Shrine {
             return chip;
         }
 
-        public void UpdateLiveBadge() { UpdateLiveBadge(false); }
+        public void UpdateLiveBadge() { UpdateLiveBadge(DateTime.UtcNow); }
 
-        void UpdateLiveBadge(bool fromTimer) {
+        internal void UpdateLiveBadge(DateTime now) {
             string curRoot = library != null ? library.Root : null;
             if (!string.Equals(curRoot, lastConnectedRoot, StringComparison.OrdinalIgnoreCase)) {
                 lastConnectedRoot = curRoot;
@@ -716,11 +714,27 @@ namespace Shrine {
                 }
             }
 
-            // On timer ticks, avoid Process.GetProcessesByName enumeration on every tick:
-            // check fast Win32 kernel event first, and only probe process list every 3rd tick (~15-30s).
-            bool fastOnly = fromTimer && (++livePollTick % 3 != 0);
-            bool running = LiveBridge.IsGameRunning(fastOnly);
-            bool liveHook = running && (LiveBridge.GameRunningOverride != null || LiveBridge.IsLiveEventListening());
+            bool running = LiveBridge.SeesGame();
+            ShowGame(running, IsLive(running), now);
+        }
+
+        static bool IsLive(bool running) { return running && (LiveBridge.GameRunningOverride != null || LiveBridge.IsLiveEventListening()); }
+
+        // The timer: listing the running programs takes a few milliseconds, so it is done beside the window.
+        bool lookBusy;
+        void LookForGame() {
+            if (lookBusy) return;
+            lookBusy = true;
+            gameWork(delegate {
+                bool running = false, live = false;
+                try { running = LiveBridge.SeesGame(); live = IsLive(running); } catch { }
+                OnWindow(delegate { lookBusy = false; ShowGame(running, live, DateTime.UtcNow); });
+            });
+        }
+
+        void ShowGame(bool running, bool liveHook, DateTime now) {
+            gameButton.Saw(running, now);
+            DrawPlay();
             int state = liveHook ? 2 : (running ? 1 : 0);
             if (state == lastLiveBadgeState) return;
             lastLiveBadgeState = state;
@@ -768,7 +782,8 @@ namespace Shrine {
         }
 
         // Our own yes/no question, in place of the plain Windows message box. Enter = no change (Cancel).
-        bool AskYesNo(string title, string text, string yesLabel) {
+        // yesLabel null: nothing to answer, one button. picture: only draws the card into this file.
+        bool AskYesNo(string title, string text, string yesLabel, string noLabel = "Cancel", Window over = null, string picture = null) {
             bool yes = false;
             var body = new StackPanel();
             var head = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
@@ -778,21 +793,34 @@ namespace Shrine {
             body.Children.Add(head);
             body.Children.Add(new TextBlock { Text = text, Foreground = Brush(Theme.TextBody), FontSize = Theme.FontButton, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(40, 0, 0, 18) });
             var dlg = new Window {
-                Title = title, Owner = Window, Width = 460, SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Title = title, Owner = picture != null ? null : over ?? Window, Width = 460, SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterOwner,
                 WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = Brushes.Transparent, ShowInTaskbar = false, ResizeMode = ResizeMode.NoResize,
                 FontFamily = Window.FontFamily, UseLayoutRounding = true
             };
             var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-            var no = new Button { Content = "Cancel", IsCancel = true, IsDefault = true, Style = (Style)Window.Resources[typeof(Button)], Padding = new Thickness(16, 7, 16, 7) };
+            var no = new Button { Content = noLabel, IsCancel = true, IsDefault = true, Style = (Style)Window.Resources[typeof(Button)], Padding = new Thickness(16, 7, 16, 7) };
             var ok = new Button { Content = yesLabel, Style = (Style)Window.Resources["ForgePrimaryButton"], Padding = new Thickness(16, 7, 16, 7), FontSize = Theme.FontButton, Margin = new Thickness(8, 0, 0, 0) };
             no.Click += delegate { dlg.Close(); };
             ok.Click += delegate { yes = true; dlg.Close(); };
             row.Children.Add(no);
-            row.Children.Add(ok);
+            if (yesLabel != null) row.Children.Add(ok);
             body.Children.Add(row);
             var card = new Border { Child = body, Background = Brush(Theme.Panel), BorderBrush = Brush(Theme.Edge), BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(Theme.RadiusDialog), Padding = new Thickness(20) };
             card.MouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e) { if (e.ButtonState == MouseButtonState.Pressed) dlg.DragMove(); };
+            if (picture != null) {
+                System.Windows.Documents.TextElement.SetFontFamily(card, Window.FontFamily);
+                card.Width = 460;
+                card.Measure(new Size(460, double.PositiveInfinity));
+                card.Arrange(new Rect(card.DesiredSize));
+                card.UpdateLayout();
+                var bitmap = new RenderTargetBitmap((int)(card.ActualWidth * 2), (int)(card.ActualHeight * 2), 192, 192, PixelFormats.Pbgra32);
+                bitmap.Render(card);
+                var encoder = new PngBitmapEncoder();
+                encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                using (var stream = File.Create(picture)) encoder.Save(stream);
+                return false;
+            }
             dlg.Content = card;
             dlg.ShowDialog();
             return yes;

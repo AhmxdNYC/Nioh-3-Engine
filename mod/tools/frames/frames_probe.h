@@ -1,4 +1,4 @@
-// user #22356 / #22310: FRAMEPROBE, the frame probe for boss and player frame data (startup / active / recovery). The Frames tool's game side
+// FRAMEPROBE, the frame probe for boss and player frame data (startup / active / recovery). The Frames tool's game side
 // (tools/frames/frames.c, moved from frame_meter/frame_probe_game.h). No game memory is written (the only patch is the hook itself). The hook goes
 // in on the first user need (shared/abi/frames_abi.h); FRAMEPROBE log lines only with the Frame Meter's [Debug] FrameProbe 1 (log_set).
 // Hook: the hit-record setup 2B4A3C(rcx = hit record H, rdx = attacker AI object (= actor+0x3B0), r8d -> H+0x16C, r9 = hitbox row R -> H+0)
@@ -11,12 +11,12 @@
 //   FRAMEPROBE hit    chr .. act .. #k at T ms ..                   one hit-record creation = one hit window opening
 //   FRAMEPROBE hitend chr .. act .. #k window W ms ..               the attack collision object left its pool slot
 //   FRAMEPROBE run    chr .. act .. ran .. startup .. active .. recovery ..   at the next action id (summary)
-// Clock (user #22575, notes/frame-fps-independence-22575.md): every "ms" is GAME time, the sum of the game's own step per update tick
+// Clock (notes/frame-fps-independence-22575.md): every "ms" is GAME time, the sum of the game's own step per update tick
 // (G = [4759910]: ticks G+0x610 x 1000 * time scale G+0x624 / fps-for-dt G+0x614, notes/frame-timing.md), so 1 f60 = 1/60 s of game time at any
 // frame rate, slow-down (stock engine below its fps cap) and pause included. The real-time (QPC) value of each edge is printed next to it as "wall".
 #include "../../common/frame_probe.h"
 static int g_cfg_fp;
-#define FP_PL N3T_SLOTS  // user #22796: the extra g_fp entry that follows the PLAYER (same bookkeeping as a boss slot, only the player frame meter reads it)
+#define FP_PL N3T_SLOTS  // the extra g_fp entry that follows the PLAYER (same bookkeeping as a boss slot, only the player frame meter reads it)
 #define FPB(s) ((s) == FP_PL ? 'P' : 'A' + (s))
 static volatile LONG g_fp_hooked;  // 0 not tried, 1 on, 2 bytes differ
 typedef uint64_t (*FpFn)(uint64_t, uint64_t, uint64_t, uint64_t);
@@ -86,7 +86,7 @@ static __attribute__((noinline)) void FpHit(uint64_t H, uint64_t atk, uint32_t r
     int s = -1, how = 0;
     const uint64_t owner = atk ? FpOwnerChar(atk, (FpRd64)Rd64) : 0;  // projectiles / shots: the owner character (game resolver 325F4C), match kind 4
     for (int i = 0; i < N3T_SLOTS; ++i) if (atk && g_fp[i].a) { const int h = g_fp[i].a == atk ? 1 : g_fp[i].ai == atk ? 2 : g_fp[i].ctrl && a8 == g_fp[i].ctrl ? 3 : owner && owner == g_fp[i].a ? 4 : 0; if (h) { s = i; how = h; } }
-    if (s < 0 && (g_fr_want & N3FR_NEED_PLAYER) && g_fp[FP_PL].a && atk) { const int h = g_fp[FP_PL].a == atk ? 1 : g_fp[FP_PL].ai == atk ? 2 : g_fp[FP_PL].ctrl && a8 == g_fp[FP_PL].ctrl ? 3 : owner && owner == g_fp[FP_PL].a ? 4 : 0; if (h) { s = FP_PL; how = h; } }  // user #22796: the player's own hits
+    if (s < 0 && (g_fr_want & N3FR_NEED_PLAYER) && g_fp[FP_PL].a && atk) { const int h = g_fp[FP_PL].a == atk ? 1 : g_fp[FP_PL].ai == atk ? 2 : g_fp[FP_PL].ctrl && a8 == g_fp[FP_PL].ctrl ? 3 : owner && owner == g_fp[FP_PL].a ? 4 : 0; if (h) { s = FP_PL; how = h; } }  // the player's own hits
     if (s < 0) {  // not a tracked boss (player, allies, NPCs, projectiles without an owner link); the first 40 are logged for the attacker mapping
         if (g_cfg_fp && InterlockedIncrement(&g_fp_diag) <= 40) Log("FRAMEPROBE diag call from %X atk %p [atk+8] %p owner %p H %p R %p obj %p | boss A a %p ai %p ctrl %p | player %p ai %p", (uint32_t)(ra - B), (void*)atk, (void*)a8, (void*)owner, (void*)H, (void*)R, (void*)obj,
             (void*)g_fp[0].a, (void*)g_fp[0].ai, (void*)g_fp[0].ctrl, (void*)PlayerChar(), (void*)(PlayerChar() ? *(volatile uint64_t*)(PlayerChar() + 0x3B0) : 0));
@@ -135,7 +135,7 @@ static void FpInstall(void) {
     LARGE_INTEGER f; QueryPerformanceFrequency(&f); g_fp_qpf = 1000.0 / (double)f.QuadPart;
     static const uint8_t head[5] = {0x48, 0x85, 0xC9, 0x0F, 0x84};  // test rcx,rcx; je rel32 (disp32 = 0xF80 on v2.02, 0xFE5 on DLC2)
     static const uint8_t body[12] = {0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x10, 0x4C, 0x89, 0x48, 0x20, 0x55};
-    const uint32_t site = Grva(0x2B4A3C);  // TASK #194914: hook the byte-verified +9 of this same lookup, never a second unverified one (2B4A45)
+    const uint32_t site = Grva(0x2B4A3C);  // hook the byte-verified +9 of this same lookup, never a second unverified one (2B4A45)
     const uint8_t* p = site ? (const uint8_t*)(B + site) : 0;
     if (!p || memcmp(p, head, sizeof head) || memcmp(p + 9, body, sizeof body)) { g_fp_hooked = 2; Log("FRAMEPROBE hook 2B4A3C: bytes differ, probe off (not on this game version)"); PSkip_Off("Frames", "FRAMEPROBE hook 2B4A3C", NULL);  /* #163749 */ return; }
     if (!FrClaim(B + site + 9, 12, "2B4A3C")) { g_fp_hooked = 2; return; }  // another owner holds the site: use its service, never patch twice
@@ -143,7 +143,7 @@ static void FpInstall(void) {
     if (!o_fp) return;
     Log("FRAMEPROBE hook 2B4A3C (+9 = 2B4A45): on, read only (%s)", g_cfg_fp ? "log on, [Debug] FrameProbe 1" : "no log lines");
 }
-// user #22796: the player's action run, same bookkeeping as a boss slot (actor = PlayerChar(), ctrl = [[actor+0x3B0]+8], id = 358528(ctrl)).
+// the player's action run, same bookkeeping as a boss slot (actor = PlayerChar(), ctrl = [[actor+0x3B0]+8], id = 358528(ctrl)).
 // UNTESTED live: that the player's ctrl gives a changing action id the same way (notes/player-frame-meter-22796.md); the hit windows are proven (the probe
 // already sees the player's 2B30A0 calls, atk == player actor).
 static void FpPlayerTick(double now, double gdt) {

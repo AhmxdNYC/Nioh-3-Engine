@@ -38,7 +38,22 @@ DEFAULT_BASE = "https://nioh3-mod-feedback.vercel.app"
 TEXT_CAP = 1000
 SNAPSHOT_CAP = 220 * 1024
 BODY_CAP = 256 * 1024
-CATEGORIES = ["Something else", "Game crash or freeze", "A mod is not working", "Outfit / skin mod", "Performance / FPS", "Mod Forge app"]
+CATEGORIES = ["Something else", "Bug", "Game crash or freeze", "A mod is not working",
+              "Outfit / skin mod", "Performance / FPS", "Feature idea", "Mod Forge app"]
+
+# "How to report": once at the start of Mod Forge, and behind the button in the report window. The same text as ReportTip in ViewReport.cs.
+TIP_TITLE = "How to report"
+
+
+def tip_text(where: str) -> str:
+    return "\n\n".join((
+        "Found a bug or a performance drop, or have an idea? Tell us. Anything helps.",
+        "Report it right after it happens. The sooner, the better. After a crash, report it here before you start the game again.",
+        "1. Go to " + where + " and pick Bug, Performance / FPS or Feature idea.",
+        "2. Tick 'Attach logs and diagnostics' (needed to send). The logs show us what you were doing, so we can find the cause faster.",
+        "3. Write what happened and what you were doing, then Send.",
+        "Mods, settings, PC details, file list and logs are sent. Your user name, PC name and Steam id are removed."))
+
 
 MAX_ZIP = 10 * 1024 * 1024
 MAX_TREE_ROWS = 30000

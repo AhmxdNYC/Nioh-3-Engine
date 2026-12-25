@@ -31,7 +31,7 @@ namespace Shrine {
         // What the player made: outfits, names, icons, profiles, scores, lists. Shipped tables have other names (a test compares them with the installer's list).
         static readonly Regex PersonalTop = Rx(@"^(?:Nioh3Outfits\.state|shrine-(?:names|icons|layout|defaults)\.json|\.shrine-packs\.json|\.shrine-pack-files\.tsv|shrine-profiles|Backup)$");
         static readonly Regex PersonalData = Rx(@"^(?:(?!Nioh3Training_action_records\.).*_(?:scores|records|lists|favorites|learned|flags|verified|bossrush)\.(?:tsv|txt|ini)|Nioh3BossRematch_arenas\.tsv)$");
-        static readonly HashSet<string> OwnFolders = new HashSet<string>(ModCatalog.Shipped.Select(m => m.Dir).Concat(new[] { ModCatalog.MenuDir, "Mods/DarkRealm", "Mods/TokoyamiWatch", "Mods/PlayerLog" }), StringComparer.OrdinalIgnoreCase);
+        static readonly HashSet<string> OwnFolders = new HashSet<string>(ModCatalog.Shipped.Select(m => m.Dir).Concat(new[] { ModCatalog.MenuDir, "Mods/DarkRealm", "Mods/BossRematch", "Mods/TokoyamiWatch", "Mods/PlayerLog" }), StringComparer.OrdinalIgnoreCase);
         static readonly HashSet<string> ModParts = Names("manifest.ini", "overlay", "save_helpers", "Selawik-OFL.txt");
 
         static Regex Rx(string s) { return new Regex(s, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant); }
@@ -209,7 +209,7 @@ namespace Shrine {
                 foreach (string f in Directory.GetFileSystemEntries(p)) {
                     string n = Path.GetFileName(f);
                     bool folder = Directory.Exists(f);
-                    if (folder && n.Equals("marks", StringComparison.OrdinalIgnoreCase)) Whole(f, Personal, null);
+                    if (folder && (n.Equals("marks", StringComparison.OrdinalIgnoreCase) || n.Equals(Library.TrialsFolder, StringComparison.OrdinalIgnoreCase) && below.Equals("Mods/ComboTrials", StringComparison.OrdinalIgnoreCase))) Whole(f, Personal, null);
                     else if (folder && n.Equals("overlay", StringComparison.OrdinalIgnoreCase) && below.Equals("Mods/Outfits", StringComparison.OrdinalIgnoreCase)) Overlay(f, "");
                     else if (OursByName(n) || Forge.IsMatch(n) || ModParts.Contains(n) || n.StartsWith("manifest.ini.", StringComparison.OrdinalIgnoreCase) || !folder && Listed(f)) { if (folder) Whole(f, Programs, null); else Sort(f, KindOf(n)); }
                     else Stays(f, Others, "not ours");

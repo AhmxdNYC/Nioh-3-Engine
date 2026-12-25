@@ -26,7 +26,7 @@ int32_t PsoJournal(N3PbPsoJournal* out) {
     pj::Stats s{};
     pj::GetStats(s);
     out->mode = s.mode;
-    out->seen = s.seen;
+    out->seen = s.seen - s.handed;  // really built: one handed over ready takes no time and must not explain a freeze
     out->hand_miss = s.handMiss;
     return 1;
 }

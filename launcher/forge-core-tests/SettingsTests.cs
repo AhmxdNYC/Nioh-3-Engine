@@ -47,7 +47,7 @@ namespace Shrine {
             LiveBridge.EventNameOverride = testEvent;
             try {
                 var store = new SettingsStore(root);
-                Check(() => store.Categories.Count >= 16, "settings catalog loads EngineFix, Look, CamKi, BossRematch, and manifest categories");
+                Check(() => store.Categories.Count >= 16, "settings catalog loads EngineFix, Look, CamKi, BossRush, and manifest categories");
                 var camera = store.Categories.Where(c => c.IniPath != null && c.IniPath.EndsWith("Nioh3CamKiProbe.ini", StringComparison.OrdinalIgnoreCase)).ToList();
                 Check(() => camera.Count == 1 && camera[0].Name == "Camera Customization" && camera[0].Items.Count == 9 && camera[0].Items.All(i => i.Kind == SettingKind.Number && i.ApplyNote == "Applies live (~2 s)"),
                     "one page has all camera settings");
@@ -179,7 +179,7 @@ namespace Shrine {
             string folder = Path.Combine(temp, "scaling-all-mods");
             Directory.CreateDirectory(Path.Combine(folder, "Common"));
             Directory.CreateDirectory(Path.Combine(folder, "Performance", "EngineFix"));
-            Directory.CreateDirectory(Path.Combine(folder, "Mods", "BossRematch"));
+            Directory.CreateDirectory(Path.Combine(folder, "Mods", "BossRush"));
             Directory.CreateDirectory(Path.Combine(folder, "Mods", "Training"));
             Directory.CreateDirectory(Path.Combine(folder, "Nioh3SkillMod"));
             Directory.CreateDirectory(Path.Combine(folder, "plugins"));
@@ -191,17 +191,17 @@ namespace Shrine {
             File.WriteAllBytes(Path.Combine(folder, "Nioh3Engine.asi"), Encoding.ASCII.GetBytes("ENGINE"));
             File.WriteAllBytes(Path.Combine(folder, "Common", "Core.dll"), Encoding.ASCII.GetBytes("CORE"));
             File.WriteAllBytes(Path.Combine(folder, "Performance", "EngineFix", "Nioh3EngineFix.dll"), Encoding.ASCII.GetBytes("EF"));
-            File.WriteAllBytes(Path.Combine(folder, "Mods", "BossRematch", "Nioh3BossRematch.dll"), Encoding.ASCII.GetBytes("BR"));
+            File.WriteAllBytes(Path.Combine(folder, "Mods", "BossRush", "Nioh3BossRush.dll"), Encoding.ASCII.GetBytes("BR"));
             File.WriteAllBytes(Path.Combine(folder, "Mods", "Training", "Nioh3Training.dll"), Encoding.ASCII.GetBytes("TR"));
             File.WriteAllBytes(Path.Combine(folder, "Nioh3SkillMod.asi"), Encoding.ASCII.GetBytes("SKILL"));
             File.WriteAllBytes(Path.Combine(folder, "plugins", "YokaiMorphRevival.dll"), Encoding.ASCII.GetBytes("YOKAI"));
             File.WriteAllBytes(Path.Combine(folder, "dxgi.dll"), Encoding.ASCII.GetBytes("OPTISCALER"));
 
             new FakeGame(temp, "scaling-all-mods").Menu("[Menu]\r\nEnabled = 1\r\nKey = F10\r\n");
-            File.WriteAllText(Path.Combine(folder, "Mods", "BossRematch", "Nioh3BossRematch.ini"),
-                "[Menu]\r\nOverlay = 1\r\nHotkey = F7\r\n", new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(folder, "Mods", "BossRush", "Nioh3BossRush.ini"),
+                "[Menu]\r\nOverlay = 1\r\n", new UTF8Encoding(false));
             File.WriteAllText(Path.Combine(folder, "Mods", "Training", "Nioh3Training.ini"),
-                "[Debug]\r\nHotkeys = 1\r\nFreezeKey = 120\r\nBugKey = 119\r\n", new UTF8Encoding(false));
+                "[Debug]\r\nHotkeys = 1\r\nFreezeKey = 118\r\nBugKey = 119\r\n", new UTF8Encoding(false));
             File.WriteAllText(Path.Combine(folder, "Nioh3SkillMod", "SkillMod.default.yaml"),
                 "general:\r\n  menu_key: F5\r\n", new UTF8Encoding(false));
             File.WriteAllText(Path.Combine(folder, "plugins", "YokaiMorphRevival.ini"),
@@ -235,13 +235,13 @@ namespace Shrine {
                 new[] { cancelProxyBytes, Encoding.UTF8.GetBytes("[cancel]\r\ndodge=1\r\n") });
             Check(() => lib.LooksLikeProxyModPack(cancelZip), "detects nested dist/dinput8.dll proxy mod inside a dropped ZIP");
 
-            // Turn cancel.asi ON and verify F7 clash with BossRematch + Home clash with OptiScaler/ReShade are BOTH detected & auto-resolved!
+            // Turn cancel.asi ON and verify F7 clash with Training + Home clash with OptiScaler/ReShade are BOTH detected & auto-resolved!
             var cancelMod = lib.Read().First(m => m.Name == "cancel.asi");
             lib.Toggle(cancelMod);
             var kb = new KeybindStore(folder);
             kb.Reload(lib, new SettingsStore(folder));
             Check(() => kb.Conflicts.Any(c => c.CanonicalKey == "KB:F7" && c.Entries.Any(e => e.IniDisplay == "cancel.ini")),
-                "auto-detects cancel.ini commented default hotkey_vk=118 (F7) clashing with BossRematch F7");
+                "auto-detects cancel.ini commented default hotkey_vk=118 (F7) clashing with Training F7");
 
             var resolved = kb.AutoResolveConflicts();
             var cancelIniDisk = IniFile.Read(Path.Combine(folder, "cancel.ini"));
@@ -397,22 +397,22 @@ namespace Shrine {
                 var esm1 = item("Nioh3EngineFix:Patches.ESM1");
                 var pool = item("Nioh3EngineFix:Patches.PoolConsolidate");
                 var barriers = item("Nioh3EngineFix:GpuOpt.Barriers");
-                Check(() => e1 != null && e1.DefaultValue == "1" && esm1 != null && esm1.DefaultValue == "1",
-                    "B5 M2: E1 / ESM1 reset to the shipped 1 (not the code default 0)");
+                Check(() => e1 != null && e1.DefaultValue == "0" && esm1 != null && esm1.DefaultValue == "0",
+                    "B5 M2: E1 / ESM1 reset to the shipped 0");
                 Check(() => pool != null && pool.DefaultValue == "0" && pool.Kind == SettingKind.Toggle,  // choices 0|1 = an on/off switch
                     "B5 M2: PoolConsolidate defaults to 0 with choices 0|1 (GH #269)");
                 Check(() => barriers != null && barriers.DefaultValue == "0",
                     "B5 M2: Barriers resets to 0, what the PerfDefaultV migration leaves after the first boot");
-                File.WriteAllText(efIni, File.ReadAllText(efIni).Replace("E1 = 1", "E1 = 0"), new UTF8Encoding(false));
+                File.WriteAllText(efIni, File.ReadAllText(efIni).Replace("E1 = 0", "E1 = 1"), new UTF8Encoding(false));
                 store.ResetItem(e1);
-                Check(() => IniFile.Read(efIni)["Patches"]["E1"] == "1", "B5 M2: Reset of E1 writes 1 to the ini");
+                Check(() => IniFile.Read(efIni)["Patches"]["E1"] == "0", "B5 M2: Reset of E1 writes 0 to the ini");
                 var patchesCat = store.Categories.First(c => c.Items.Contains(e1));
                 store.ResetCategory(patchesCat);
-                Check(() => IniFile.Read(efIni)["Patches"]["E1"] == "1" && IniFile.Read(efIni)["Patches"]["ESM1"] == "1",
-                    "B5 M2: Reset section keeps E1 / ESM1 on");
+                Check(() => IniFile.Read(efIni)["Patches"]["E1"] == "0" && IniFile.Read(efIni)["Patches"]["ESM1"] == "0",
+                    "B5 M2: Reset section keeps E1 / ESM1 off");
 
                 // M27: the Pass 5 ExtraPerf rows are live and signal the engine
-                foreach (string k in new[] { "RenderDistance", "ParticleAmount", "ParticleVisibility", "ParticleSize", "SkipRenewFilter" }) {
+                foreach (string k in new[] { "RenderDistance", "ParticleAmount", "ParticleVisibility", "ParticleSize" }) {
                     var it = item("Nioh3EngineFix:ExtraPerf." + k);
                     Check(() => it != null && it.Apply == ApplyMode.Live && it.NeedsEngineSignal,
                         "B5 M27: ExtraPerf." + k + " is live and signals the engine");
@@ -454,14 +454,18 @@ namespace Shrine {
                 Check(() => filt != null && filt.Apply == ApplyMode.NextLaunch && filt.ApplyNote == "Applies live only if a filter was on at launch; turn on \"Arm live color filter at boot\" to make it always live. Otherwise next launch" && !filt.NeedsEngineSignal
                     && filt.IniPath.EndsWith("Nioh3ColorFilters.ini", StringComparison.OrdinalIgnoreCase) && filt.Value == "0",
                     "B5 labels: color filter rows say when they are live while [Look] Live=0; they write Color Filters' own ini (audit #7)");
+                var outfit = item("Outfits:Outfits.AnyArmor");
+                Check(() => outfit != null && outfit.Kind == SettingKind.Toggle && outfit.Value == "0" && outfit.Apply == ApplyMode.Live && outfit.ApplyNote == "Applies live (~0.5 s)"
+                    && outfit.IniPath.EndsWith("Nioh3Outfits.ini", StringComparison.OrdinalIgnoreCase),
+                    "Outfits, show on any armor: the same switch as on the game's Outfits tab, in the mod's own ini");
                 var rcRow = item("Nioh3EngineFix:Patches.RC");
                 Check(() => rcRow != null && rcRow.IniPath.EndsWith("Nioh3Streaming.ini", StringComparison.OrdinalIgnoreCase) && !rcRow.NeedsEngineSignal
-                    && rcRow.Label == "Repeat-read fix",
+                    && rcRow.Label == "Small files are read only once",
                     "audit #1: Streaming's rows (catalog owner) write Nioh3Streaming.ini, keep their label, need no EngineFix signal");
-                var kgRow = item("Nioh3BossRematch:Rematch.KeepGearInArenas");
+                var kgRow = item("Nioh3BossRush:Rematch.KeepGearInArenas");
                 Check(() => kgRow != null && kgRow.IniPath.EndsWith("Nioh3Trips.ini", StringComparison.OrdinalIgnoreCase) && !kgRow.NeedsEngineSignal
                     && kgRow.Label == "Keep my items and gear in arenas",
-                    "Keep gear in arenas: shown with Boss Matches, written to the Trips tool's own Nioh3Trips.ini");
+                    "Keep gear in arenas: shown with One boss, written to the Trips tool's own Nioh3Trips.ini");
                 var ssRow = item("Nioh3EngineFix:ShaderSwap.Enabled");
                 Check(() => ssRow != null && ssRow.IniPath.EndsWith("Nioh3FpsShaders.ini", StringComparison.OrdinalIgnoreCase) && !ssRow.NeedsEngineSignal
                     && ssRow.Label == "Enable at next launch",
@@ -532,7 +536,7 @@ namespace Shrine {
             };
             file("Nioh3.exe", "MZ");
             file("Nioh3Engine.asi", "ENGINE-ASI");
-            foreach (string n in new[] { "EngineFix", "Streaming", "FramePacing", "Diagnostics", "FpsShaders", "Outfits", "Training", "CamKi", "BossRematch" }) {
+            foreach (string n in new[] { "EngineFix", "Streaming", "FramePacing", "Diagnostics", "FpsShaders", "Outfits", "Training", "CamKi", "BossRush" }) {
                 var m = ModCatalog.ShippedFind(n);
                 file(m.Dir + "/" + m.Dll, "DLL " + n);
                 file(m.Dir + "/manifest.ini", "[Mod]\r\nName=" + n + "\r\nDll=" + m.Dll + "\r\n");
@@ -573,7 +577,7 @@ namespace Shrine {
                     Check(() => id != null && store.Categories.First(c => c.Id == id).Items.Any(i => i.IniPath.EndsWith("Nioh3" + n + ".ini", StringComparison.OrdinalIgnoreCase)),
                         n + "'s card opens the page that has its settings (" + id + ")");
                 }
-                Check(() => ModFacts.SettingsOf(store, mods.First(m => m.ModuleKey == "Outfits")) == null, "Outfits has no settings, so its card has no Settings button");
+                Check(() => ModFacts.SettingsOf(store, mods.First(m => m.ModuleKey == "Outfits")).Id == "Outfits:Outfits", "Outfits' card opens the page with its one switch");
 
                 var folders = ForgeFolders.Resolve(dir, Path.Combine(temp, "split-ui.txt"));
                 Check(() => new[] { "Streaming", "FramePacing", "Diagnostics", "FpsShaders" }.All(n => folders.Count(l => l.Path != null && ForgePath.Same(l.Path, Path.Combine(dir, "Performance", n)) && l.Exists) == 1), "every performance module's folder is listed");

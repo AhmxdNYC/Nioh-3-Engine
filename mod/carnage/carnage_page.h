@@ -7,7 +7,7 @@
 constexpr int uCarnage = 1;
 constexpr int kItBack = -5;
 constexpr int kItDepths = 0xF4211;  // 'Depths: all floor bosses' (Zack7214, public v2.0.28)
-constexpr int kItCwFloor = 0xF420C, kItCwLayout = 0xF420D, kItCwGo = 0xF420E, kItCwNoDlc = 0xF420F;  // the ids the rows had on Training's tab
+constexpr int kItCwFloor = 0xF420C, kItCwLayout = 0xF420D, kItCwGo = 0xF420E, kItCwNoDlc = 0xF420F, kItCwTarget = 0xF4210;  // the ids the rows had on Training's tab
 int g_cwFloor = 1, g_cwLayout = 0, g_cwTarget = 6;
 char (&g_msg)[pk::kMsgSize] = *reinterpret_cast<char (*)[pk::kMsgSize]>(pk::Msg());
 
@@ -33,12 +33,12 @@ void CwTargetStep(int dir) { g_cwTarget = carn::TargetStep(g_cwTarget, dir); Pic
 void CwGo() {
     const int layout = g_cwFloor > 20 ? g_cwLayout : 0;
     Log("Carnage: menu pick: floor %d, layout %d, %s", g_cwFloor, layout, CwTargetName(g_cwTarget));
-    if (const char* no = carn::DlcRefusal(g_cwFloor, OwnsDlcBit(8), OwnsDlcBit(9))) {  // 2026-12-19: fail-closed, checked again in ExecCarnage
+    if (const char* no = N3CarnageDlcWhy(g_cwFloor, OwnsDlcBit(8), OwnsDlcBit(9))) {  // 2026-12-19: fail-closed, checked again by the Trips tool
         snprintf(g_msg, sizeof g_msg, "Not started: %s.", no);
         return;
     }
-    if (!CwResolve()) {  // the one-time code scan runs here (menu), not on the game thread
-        snprintf(g_msg, sizeof g_msg, "Not available: the game's Carnage functions were not found in this game version. Nothing started.");
+    if (const char* no = CwNoStart()) {
+        snprintf(g_msg, sizeof g_msg, "Not available: %s. Nothing started.", no);
         return;
     }
     g_cwPendAt.store(GetTickCount64());
@@ -64,8 +64,9 @@ int PgItems(int* out, int cap) {
     if (carn::RowsShown(OwnsDlcBit(9))) {  // 2026-12-19: DLC2 content: rows only with DLC2 confirmed owned
         add(kItCwFloor);
         if (g_cwFloor > 20) add(kItCwLayout);
-        add(kItCwGo);
         add(kItDepths);
+        add(kItCwTarget);
+        add(kItCwGo);  // last: what the rows above picked
     } else {
         add(kItCwNoDlc);
     }
@@ -81,10 +82,12 @@ void PgRow(pk::Add& add, const int* it, int i, bool sel, const char* mk) {
     } else if (it[i] == kItCwLayout) {  // human 2026-12-18
         if (g_cwLayout) add(sel ? cWhite : cGray, sel, "%s Depths layout: floor %d's (Floor Boss %s)   Left / Right", mk, g_cwLayout, DepthsOn() ? "random, any boss" : CwWho(g_cwLayout, 6));
         else add(sel ? cWhite : cGray, sel, "%s Depths layout: random (the game's pick)   Left / Right", mk);
-    } else if (it[i] == kItCwGo) {  // human 2026-12-18
+    } else if (it[i] == kItCwTarget) {
         const int lay = g_cwFloor <= 20 ? g_cwFloor : g_cwLayout;
         const char* who = g_cwTarget == 6 && g_cwFloor > 20 && DepthsOn() ? "any boss" : g_cwTarget && lay ? CwWho(lay, g_cwTarget) : "";
-        add(sel ? cWhite : cGray, sel, "%s Carnage start: %s%s%s   Left / Right, A = go", mk, CwTargetName(g_cwTarget), who[0] ? " - " : "", who);
+        add(sel ? cWhite : cGray, sel, "%s Target: %s%s%s   Left / Right", mk, CwTargetName(g_cwTarget), who[0] ? " - " : "", who);
+    } else if (it[i] == kItCwGo) {  // human 2026-12-18
+        add(sel ? cWhite : cGray, sel, "%s Carnage start: floor %d, %s   A = go", mk, g_cwFloor, CwTargetName(g_cwTarget));
     } else if (it[i] == kItDepths) {
         const bool on = g_dpOn.load() == 1, off = g_dpState.load() < 0;
         add(sel ? cWhite : off ? cDim : cGray, sel, "%s Depths: all floor bosses: %s%s   A / Left / Right", mk, on ? "ON" : "OFF", off ? " (not on this game version)" : "");
@@ -99,6 +102,8 @@ void PgFooter(char* footer, size_t nf, const int* it, int n) {
     const int item = sel >= 0 && sel < n ? it[sel] : 0;
     if (item == kItCwLayout)
         snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Depths floors (21-100) use the 5 Commanders and the Floor Boss of one floor 1-20. Random = the game's pick; or pick the floor whose bosses you want.");
+    else if (item == kItCwTarget)
+        snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Where Carnage start puts you: at the start of the floor, straight at Commander 1-5, or at the Floor Boss.");
     else if (item == kItCwFloor || item == kItCwGo)
         snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Starts Battlefield of Carnage at any floor (Depths 21-100 too), the game's own way: at the start of the floor, straight at Commander 1-5, or at the Floor Boss. Offline, outside fights. A win counts as normal.");
     else if (item == kItDepths)
@@ -108,16 +113,17 @@ void PgFooter(char* footer, size_t nf, const int* it, int n) {
     else
         snprintf(footer, nf, "%s", g_msg);
 }
-const char* PgGroup(int item) { return item == kItDepths ? "Depths" : item == kItCwFloor || item == kItCwLayout || item == kItCwGo || item == kItCwNoDlc ? "Battlefield of Carnage" : nullptr; }
+const char* PgGroup(int item) { return item == kItCwFloor || item == kItCwLayout || item == kItDepths || item == kItCwTarget || item == kItCwGo || item == kItCwNoDlc ? "Battlefield of Carnage" : nullptr; }
 void PgChange(int item, int dir) {
     if (item == kItCwFloor) CwFloorStep(dir);  // human 2026-12-18
     else if (item == kItCwLayout) CwLayoutStep(dir);
-    else if (item == kItCwGo) CwTargetStep(dir);
+    else if (item == kItCwTarget) CwTargetStep(dir);
     else if (item == kItDepths) DepthsPress(dir);
 }
 bool PgAct(int item) {
     if (item == kItCwFloor) CwFloorStep(0);  // human 2026-12-18 (A = +10)
     else if (item == kItCwLayout) CwLayoutStep(1);
+    else if (item == kItCwTarget) CwTargetStep(1);
     else if (item == kItCwGo) CwGo();  // the only row that starts anything
     else if (item == kItDepths) DepthsPress(0);
     return false;

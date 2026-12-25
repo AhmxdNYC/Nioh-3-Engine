@@ -19,8 +19,11 @@
 #include "perfsnap_test.h"
 #include "perfsnap_core.h"
 #include "../common/ownthreads.h"
+#include "../common/gpu_busy.h"
+#include "../common/n3logtag.h"
 #include "vfx_window_calc.h"
 #include "dg_settings_calc.h"
+#include "tuning_defaults_gen.h"
 #include "../shared/abi/probe_abi.h"
 
 namespace perfsnap {
@@ -54,6 +57,7 @@ struct Sample {
     uint64_t thr = 0, proc = 0;      // 100 ns CPU time: presenting thread, whole process
     long long w6 = 0, gf = 0, ds = 0; // QPC ticks
     long l1 = 0;
+    gpubusy::Reading card;           // how long the graphics card worked for the game
     bool bk = false;
     double bkMs[4] = {};
     uint32_t draws = 0;  // #169553: engine draws in the last frame at this sample (0 = unknown)
@@ -507,11 +511,59 @@ bool MovedAway(const wchar_t* section, const wchar_t* key) {
     return false;
 }
 
-// RefreshMod part: one ini section's key=value lines -> JSON members + text (patches: only the ones turned off).
+// [Tuning] key at its default (tuning_defaults_gen.h, from the settings catalog)? A key without a known default never is.
+bool SameValue(const wchar_t* a, const wchar_t* b) {
+    if (!_wcsicmp(a, b)) return true;
+    wchar_t *ea, *eb;
+    const double x = wcstod(a, &ea), y = wcstod(b, &eb);
+    return ea != a && eb != b && !*ea && !*eb && x == y;  // 4 = 4.0
+}
+bool AtDefault(const wchar_t* key, const wchar_t* value) {
+    for (const tuningdef::Row& r : tuningdef::kRows)
+        if (!_wcsicmp(r.key, key)) return SameValue(r.value, value);
+    return false;
+}
+
+// One section of the report. Every line is seen twice: first counted, then written, so the last entry can say how many did not fit.
+constexpr int kLevelMax = 48;  // site limit: 48 keys per level
+struct RmSection {
+    Buf &bj, &bt;
+    const bool patches, tuning;
+    bool write = false;
+    int fits = 0;       // reported lines
+    int atDefault = 0;  // [Tuning] lines left out
+    int room = 0, wk = 0;
+    void Entry(const char* key, const char* value) {  // value nullptr = a list entry
+        if (wk++) bj.raw(",");
+        bj.str(key, 60);
+        if (value) { bj.raw(":"); bj.str(value, 90); }
+    }
+    void StartWriting() {
+        write = true;
+        const int max = kLevelMax - (tuning ? 1 : 0);  // the note
+        room = fits > max ? max - 1 : fits;
+    }
+    void Finish() {
+        char m[90];
+        if (tuning) {
+            snprintf(m, sizeof m, "only changed values are listed; %d left out as default", atDefault);
+            Entry("_note", m);
+            bt.f(" (%s)", m);
+        }
+        if (fits > room) {
+            snprintf(m, sizeof m, "%d more not shown", fits - room);
+            if (patches) Entry(m, nullptr);
+            else Entry("_missing", m);
+            bt.f(" (%s)", m);
+        }
+    }
+};
+
+// RefreshMod part: one ini section's key=value lines -> JSON members + text (patches: only the ones turned off; tuning: only the changed ones).
 // skip(key) = true: not a setting of this ini's mod.
 template <class Skip>
-void RmKeys(Buf& bj, Buf& bt, bool patches, wchar_t* sec, int& wk, Skip skip) {
-    for (wchar_t* line = sec; *line; line += wcslen(line) + 1) {
+void RmKeys(RmSection& out, const wchar_t* sec, Skip skip) {
+    for (const wchar_t* line = sec; *line; line += wcslen(line) + 1) {
         wchar_t buf[512];
         wcsncpy_s(buf, line, _TRUNCATE);
         wchar_t* k = buf;
@@ -525,22 +577,19 @@ void RmKeys(Buf& bj, Buf& bt, bool patches, wchar_t* sec, int& wk, Skip skip) {
         if (skip(k)) continue;
         Trim(v, v + wcslen(v));
         if (wchar_t* c = wcschr(v, L';')) { *c = 0; Trim(v, c); }
+        if (out.patches && wcscmp(v, L"0")) continue;  // only the patches the player turned off
+        if (out.tuning && AtDefault(k, v)) {
+            if (!out.write) ++out.atDefault;
+            continue;
+        }
+        if (!out.write) { ++out.fits; continue; }
+        if (out.wk >= out.room) continue;
         char ka[64], va[96];
         WideCharToMultiByte(CP_UTF8, 0, k, -1, ka, sizeof ka, nullptr, nullptr);
         WideCharToMultiByte(CP_UTF8, 0, v, -1, va, sizeof va, nullptr, nullptr);
-        if (wk >= 48) continue;  // site limit: 48 keys / 64 items per level
-        if (patches) {  // only the patches the player turned off
-            if (strcmp(va, "0")) continue;
-            if (wk++) bj.raw(",");
-            bj.str(ka, 60);
-            bt.f(" %s", ka);
-            continue;
-        }
-        if (wk++) bj.raw(",");
-        bj.str(ka, 60);
-        bj.raw(":");
-        bj.str(va, 90);
-        bt.f(" %s=%s", ka, va);
+        out.Entry(ka, out.patches ? nullptr : va);
+        if (out.patches) out.bt.f(" %s", ka);
+        else out.bt.f(" %s=%s", ka, va);
     }
 }
 
@@ -569,9 +618,13 @@ void RefreshMod() {
             otherText[i].assign(sec, got ? got + 1 : 0);  // with the second end mark
             anyOther |= got != 0;
         }
+        std::wstring ownText;  // FileLinger
+        if (own && patches) {
+            const DWORD got = GetPrivateProfileSectionW(name, sec, kCap, own);
+            ownText.assign(sec, got ? got + 1 : 0);
+        }
+        const bool haveOwn = !ownText.empty();
         const DWORD n = settings ? settings(name, sec, kCap) : GetPrivateProfileSectionW(name, sec, kCap, g_si.iniPath);
-        wchar_t probe[4];
-        const bool haveOwn = own && patches && GetPrivateProfileSectionW(name, probe, 4, own);  // FileLinger
         if (!n && !haveOwn && !anyOther) continue;
         char sn[32];
         WideCharToMultiByte(CP_UTF8, 0, patches ? L"patches_off" : name, -1, sn, sizeof sn, nullptr, nullptr);
@@ -579,7 +632,7 @@ void RefreshMod() {
         bj.str(sn, 30);
         bj.raw(patches ? ":[" : ":{");
         bt.f("%s:", sn);
-        int wk = 0;
+        RmSection out{bj, bt, patches, !wcscmp(name, L"Tuning")};
         const auto all = [](const wchar_t*) { return false; };
         // not EngineFix's: a key that moved, or one that a loaded mod holds in its own ini
         const auto moved = [&](const wchar_t* k) {
@@ -588,11 +641,17 @@ void RefreshMod() {
                 if (dgset::Find(otherText[i].c_str(), k)) return true;
             return false;
         };
-        if (n) RmKeys(bj, bt, patches, sec, wk, moved);
-        if (haveOwn && GetPrivateProfileSectionW(name, sec, kCap, own)) RmKeys(bj, bt, patches, sec, wk, all);
-        for (int i = 0; i < others; ++i)
-            if (!otherText[i].empty()) RmKeys(bj, bt, patches, &otherText[i][0], wk, all);
-        if (patches && !wk) bt.raw(" (none)");
+        const auto each = [&] {
+            if (n) RmKeys(out, sec, moved);
+            if (!ownText.empty()) RmKeys(out, ownText.c_str(), all);
+            for (int i = 0; i < others; ++i)
+                if (!otherText[i].empty()) RmKeys(out, otherText[i].c_str(), all);
+        };
+        each();
+        out.StartWriting();
+        each();
+        out.Finish();
+        if (patches && !out.wk) bt.raw(" (none)");
         bj.raw(patches ? "]" : "}");
         bt.raw("\r\n    ");
     }
@@ -981,6 +1040,7 @@ void Build(Snap& s, bool crashPath) {
             s.w.frames = fr;
             s.w.gameThreadMs = a.tid == b.tid ? (double)(b.thr - a.thr) / 1e4 / fr : -1;
             s.w.procCores = (double)(b.proc - a.proc) / 1e7 / spanS;
+            s.w.gpuBusy = gpubusy::Share(a.card, b.card, 50);
             s.w.gpuFenceMs = (double)(b.gf - a.gf) * tk;
             s.w.presentWaitMs = (double)(b.w6 - a.w6) * tk;
             s.w.dsRetryMs = (double)(b.ds - a.ds) * tk;
@@ -1224,10 +1284,11 @@ void Start(const StartInfo& info) {
     QueryPerformanceFrequency(&f);
     g_freq = f.QuadPart > 0 ? f.QuadPart : 1;
     ReadCpu();
+    gpubusy::Watch(25);
     if (HANDLE h = CreateThread(nullptr, 0, Worker, nullptr, 0, nullptr)) CloseHandle(h);
     ThreadInit();
     if (HANDLE h = CreateThread(nullptr, 0, ThreadWorker, nullptr, 0, nullptr)) CloseHandle(h);
-    if (g_si.log) g_si.log("PERFSNAP: armed (last 10 s fps / 1%% low / CPU-GPU bound in every report and crash record)");
+    if (g_si.log) g_si.log(N3L_LEVEL("info") "PERFSNAP: armed (last 10 s fps / 1%% low / CPU-GPU bound in every report and crash record)");
 }
 
 bool LastFrame(float& ms, int& ageMs) {
@@ -1243,6 +1304,8 @@ bool LastFrame(float& ms, int& ageMs) {
 }
 
 void FramesResume() { g_lastQpc = 0; }
+
+void OnGameQueue(void* queue) { gpubusy::OnPresent(queue); }
 
 void OnGamePresent(int64_t now) {
     const DWORD tid = GetCurrentThreadId();
@@ -1292,6 +1355,7 @@ void OnGamePresent(int64_t now) {
     s.gf = Rd(n.gf_ticks);
     s.ds = Rd(n.ds_ticks);
     s.l1 = Rd(n.l1);
+    s.card = gpubusy::Now();
     s.bk = g_si.backendWaitsMs && g_si.backendWaitsMs(s.bkMs);
     uint32_t d = 0;
     s.draws = g_si.lastFrameDraws && g_si.lastFrameDraws(d) ? d : 0;
@@ -1320,6 +1384,7 @@ size_t Json(char* out, size_t cap, bool crashPath) {
     if (s.haveWindow)
         j.f(",\"game_thread_ms\":%.2f,\"process_cores\":%.2f,\"gpu_fence_wait_ms\":%.2f,\"present_wait_ms\":%.2f,\"limiter_per_frame\":%.2f",
             s.w.gameThreadMs, s.w.procCores, s.w.gpuFenceMs, s.w.presentWaitMs, s.w.limiterPerFrame);
+    if (s.haveWindow && s.w.gpuBusy >= 0) j.f(",\"gpu_busy_pct\":%.0f", s.w.gpuBusy * 100);
     j.raw(",\"cpu\":");
     j.str(g_cpu, 63);
     j.f(",\"cpu_threads\":%d,\"gpu\":", g_cores);

@@ -52,7 +52,7 @@ namespace Shrine {
             string before = null;
             WithShell(temp, "old-list", g.Dir, (shell, host) => {
                 var page = shell.Mods;
-                Check(() => page.Groups.All(x => !x.Open) && page.ShowDropBox && page.ExpandAllText == "Expand all" && RowOf(page, "Katana.asi") == null, "every group starts closed, with the drop box under them (core)");
+                Check(() => page.Groups.All(x => x.Open == (x.Name == Library.OutfitPack)) && page.ShowDropBox && page.ExpandAllText == "Expand all" && RowOf(page, "Katana.asi") == null, "every group starts closed but the empty outfit list, with the drop box under them (core)");
                 page.Search = "night";
                 Check(() => RowOf(page, "Katana.asi") != null && RowOf(page, "Katana.asi").Name == "Night training" && RowOf(page, "Lantern.asi") == null && page.CountText.StartsWith("1 of "), "a search finds a nickname inside closed groups (core)");
                 page.Search = "";
@@ -187,8 +187,8 @@ namespace Shrine {
             WriteFakePe(Path.Combine(g, "zz-old.asi"), 0x65000000u);
             WriteFakePe(Path.Combine(g, "Nioh3SkillMod.asi"), 0x65000000u);
             put("Nioh3SkillMod/SkillMod.default.yaml", "general:\n  menu_key: F5\n");
-            put("Mods/BossRematch/Nioh3BossRematch.dll", "BOSS-REMATCH");
-            put("Mods/BossRematch/Nioh3BossRematch.ini", "[Menu]\r\nHotkey=116\r\n");
+            put("Mods/Training/Nioh3Training.dll", "TRAINING");
+            put("Mods/Training/Nioh3Training.ini", "[Debug]\r\nFreezeKey=116\r\n");
             put("cancel.asi", "CANCEL");
             put("cancel.ini", "[cancel]\r\n; enabled_at_start=0\r\n; hotkey_vk=118\r\ndodge=1\r\n");
             put("Mods/BigHost/BigHost.dll", "HOST-DLL");
@@ -204,7 +204,7 @@ namespace Shrine {
                 var page = shell.Mods;
                 var lib = shell.Session.Library;
                 var big = lib.Read().First(m => m.ModuleKey == "BigHost");
-                string boss = lib.Read().First(m => m.ModuleKey == "BossRematch").Name;
+                string boss = lib.Read().First(m => m.ModuleKey == "Training").Name;
                 if (big.Enabled) lib.Toggle(big);
                 var feature = lib.Read().First(m => m.IsFeature);
                 if (!feature.Enabled) lib.Toggle(feature);
@@ -220,13 +220,14 @@ namespace Shrine {
                 };
                 start(null);
                 var outfits = GroupWith(page, "skins/aa-first");
-                Check(() => !outfits.Open && outfits.Warning.Text == "2 warnings" && GroupWith(page, feature.Name).Warning.Text == "1 warning" && GroupWith(page, "zz-old.asi").Warning != null, "closed groups carry their warnings (core)");
-                outfits.Warning.Go();
-                Check(() => landed("skins/aa-first") && outfits.Open, "a group's warning opens the group and goes to its first problem mod (core)");
+                var pack = GroupWith(page, feature.Name);
+                Check(() => !outfits.Open && outfits.Warning == null && pack.Warning.Text == "1 warning" && GroupWith(page, "zz-old.asi").Warning != null, "closed groups carry their warnings, and outfits on the same armor are none (core)");
+                pack.Warning.Go();
+                Check(() => landed(feature.Name) && pack.Open, "a group's warning opens the group and goes to its first problem mod (core)");
                 page.SetFilter("attention");
                 host.Opened = null;
-                outfits.Warning.Go();
-                Check(() => landed("skins/aa-first") && page.Title == "Needs attention" && RowOf(page, "zz-old.asi") != null && RowOf(page, "filler.asi") == null, "also inside Needs attention, which lists only the mods with a warning (core)");
+                pack.Warning.Go();
+                Check(() => landed(feature.Name) && page.Title == "Needs attention" && RowOf(page, "zz-old.asi") != null && RowOf(page, "filler.asi") == null, "also inside Needs attention, which lists only the mods with a warning (core)");
 
                 start("zz-double.asi");
                 ProblemOf(page, "zz-double.asi", "Two copies").Go();
@@ -241,9 +242,6 @@ namespace Shrine {
                 if (startOn != null) startOn.Run();
                 Check(() => ProblemOf(page, "cancel.asi", "Starts off") == null && File.ReadAllText(Path.Combine(g, "cancel.ini")).Contains("enabled_at_start=1"), "Start it on fixes it and the warning goes away (core)");
 
-                start("skins/aa-first");
-                ProblemOf(page, "skins/aa-first", "Overlaps ZZ Last").Go();
-                Check(() => landed("skins/zz-last") && host.Opened.Files.Contains("skins/aa-first"), "Overlaps: goes to the other outfit and lights up both (core)");
                 start(feature.Name);
                 page.Search = "Extra Thing";
                 bool hidden = RowOf(page, big.Name) == null;
@@ -254,7 +252,7 @@ namespace Shrine {
                 page.ExpandAll();
                 if (page.ExpandAllText != "Collapse all") page.ExpandAll();
                 Check(() => page.Groups.SelectMany(x => x.Parts).SelectMany(p => p.Rows).SelectMany(r => r.Problems).All(p => p.Tip.Contains("Click to ")), "every warning says where a click goes (core)");
-                const string bossKey = "BossRematch:Menu.Hotkey", skillKey = "Nioh3SkillMod:general.menu_key";
+                const string bossKey = "Training:Debug.FreezeKey", skillKey = "Nioh3SkillMod:general.menu_key";
                 Func<string, HotkeyRow> key = id => shell.Hotkeys.Groups.SelectMany(x => x.Rows).FirstOrDefault(r => r.Id == id);
                 shell.Hotkeys.Search = "zzz";
                 ProblemOf(page, boss, "F5 conflict").Go();
@@ -279,7 +277,7 @@ namespace Shrine {
         static void OldSettingsTests(string temp) {
             var g = new FakeGame(temp, "old-settings");
             g.Put("Nioh3Engine.asi", "ENGINE");
-            foreach (string name in new[] { "EngineFix", "BossRematch" }) g.Module(name);
+            foreach (string name in new[] { "EngineFix", "BossRush" }) g.Module(name);
             g.Put("Mods/StyleMeter/Nioh3StyleMeter.dll", "SM");
             g.Put("Mods/StyleMeter/manifest.ini", "[Mod]\r\nName=StyleMeter\r\nDisplayName=Style Meter\r\nDll=Nioh3StyleMeter.dll\r\nIni=Nioh3Training.ini\r\nIniIn=root\r\n\r\n"
                 + "[Row]\r\nType=toggle\r\nLabel=Turn on\r\nSection=StyleMeter\r\nKey=StyleMeter\r\nDefault=0\r\n");
@@ -292,9 +290,9 @@ namespace Shrine {
                 Check(() => shell.Page == ForgeLink.Mods, "Mod Forge starts on the Mods page (core)");
                 shell.Go(ForgeLink.Settings);
                 Func<string, SettingsNav> nav = name => page.Nav.FirstOrDefault(n => n.Name == name);
-                Check(() => nav("Engine Fix") != null && nav(SettingsStore.MenuHeading) != null && nav("Style Meter") != null && nav("Cancel Mod") != null && nav("Boss Matches") == null, "the settings list has one entry for each mod (core): " + string.Join(", ", page.Nav.Select(n => n.Name).ToArray()));
-                page.Select(shell.Session.Settings.Categories.First(c => c.Name == "Boss Matches").Id);
-                Check(() => nav("Boss Rematch").Open && nav("Boss Rematch").Pages.Any(p => p.Name == "Boss Matches" && p.Selected) && !nav("Engine Fix").Open, "an open page opens its mod in the list and closes the one before (core)");
+                Check(() => nav("Engine Fix") != null && nav(SettingsStore.MenuHeading) != null && nav("Style Meter") != null && nav("Cancel Mod") != null && nav("Fights and boss list") == null, "the settings list has one entry for each mod (core): " + string.Join(", ", page.Nav.Select(n => n.Name).ToArray()));
+                page.Select(shell.Session.Settings.Categories.First(c => c.Name == "Fights and boss list").Id);
+                Check(() => nav("Boss Rush").Open && nav("Boss Rush").Pages.Any(p => p.Name == "Fights and boss list" && p.Selected) && !nav("Engine Fix").Open, "an open page opens its mod in the list and closes the one before (core)");
                 Check(() => shell.GameText == null, "no badge while the game is closed (core)");
                 gameRuns = true;
                 shell.Tick(DateTime.UtcNow.AddMinutes(1));
@@ -328,10 +326,11 @@ namespace Shrine {
         static void OldHotkeyTests(string temp) {
             var g = new FakeGame(temp, "old-hotkeys");
             g.Put("Nioh3Engine.asi", "ENGINE");
-            foreach (string name in new[] { "EngineFix", "BossRematch", "Training" }) g.Module(name);
+            foreach (string name in new[] { "EngineFix", "BossRush", "Training" }) g.Module(name);
             g.Put("dxgi.dll", "PROXY");
             g.Put("Performance/EngineFix/Nioh3EngineFix.ini", "[Menu]\r\nEnabled = 1\r\nKey = F10\r\nKeyTripleTap = Escape\r\nHoldButton = Start\r\n");
-            g.Put("Mods/BossRematch/Nioh3BossRematch.ini", "[Menu]\r\nOverlay = 1\r\nHotkey = F9\r\nPadGesture = 1\r\n");
+            g.Put("Lantern.asi", "LANTERN");
+            g.Put("Lantern.ini", "[Hotkeys]\r\nToggleKey = F9\r\n");
             g.Put("Mods/Training/Nioh3Training.ini", "[Debug]\r\nHotkeys = 1\r\nFreezeKey = 120\r\nBugKey = 119\r\n[Practice]\r\nBossHotkeys = 1\r\nBossHotkeysShift = 1\r\n");
             g.Put("OptiScaler.ini", "[Menu]\r\nOverlayMenu=auto\r\nShortcutKey=auto\r\nFGShortcutKey=auto\r\n");
             g.Put("ReShade.ini", "[INPUT]\r\nKeyOverlay=36,0,0,0\r\n");
@@ -555,7 +554,7 @@ namespace Shrine {
         static void ComboPageChecks(string temp, string game) {
             WithShell(temp, "old-combos", game, (shell, host) => {
                 Func<string, IList<ModCombo>> lines = file => { shell.Mods.Reveal(file); shell.Mods.ShowDetails(file, true); return RowOf(shell.Mods, file).Details.Combos; };
-                Check(() => lines("Mods/StyleMeter").Any(c => c.Lit && c.Text == "\u2726 With Boss Rematch: rank card after each boss fight")
+                Check(() => lines("Mods/StyleMeter").Any(c => c.Lit && c.Text == "\u2726 With Boss Rush: rank card after a boss fight, final score after a run")
                     && lines("Mods/SoulCores").Any(c => !c.Lit && c.Text == "\u2726 With Camera Customization: camera follows big soul core forms (turn on Camera Customization)"), "a mod's details have its combo lines, lit and dim (core)");
             });
         }

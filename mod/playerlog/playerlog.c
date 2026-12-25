@@ -3,7 +3,7 @@
 // action id (ActIdOf below) and the active weapon slot (common/weapon_slot_read.h) itself.
 // 2.0.28 (user): part of logging and data sharing, on by default. A hidden Tool=1 tool (Mods\Tools\PlayerLog, tools/README-tools.md):
 // always loaded, no Mods-page row, no Forge card, no tab, never tied to another mod. [Record] PlayerLog / PlayerClock default to 1;
-// they stay only as a hidden opt-out in its own Nioh3PlayerLog.ini next to the DLL (0 = off, re-read once a second). Nothing is
+// they stay only as a hidden opt-out in its own Nioh3PlayerLog.ini next to the DLL (0 = off, re-read when the file changed). Nothing is
 // taken over from Nioh3Training.ini (the old shipped value there was 0). The file has a 20 MB cap per part (player_log_cap_calc.h).
 // Nioh3PlayerLog_Get / _Set stay exported for EngineFix's old menu code. No call into any other mod (rule 13).
 #define N3_PLAYERLOG_DLL
@@ -19,11 +19,13 @@
 #include "../shared/hookchain.h"
 #define N3_LOG_NAME "Nioh3PlayerLog"  // its own log, not the shared Nioh3Training.log name (2.0.28)
 #include "../common/mod_base.h"
+#include "../common/addr_ahead.h"
 #include "../common/game_read.h"
 #include "../common/game_readers.h"
 #include "../shared/pattern_skip.h"
 #include "../shared/n3modules.h"
 #include "../common/own_ini.h"         // OwnIniPath: Nioh3PlayerLog.ini beside the DLL
+#include "../common/ini_watch.h"       // the settings, read by the log thread
 #include "../common/input_link.h"      // the controllers, from the Input tool
 #include "player_log_cap_calc.h"        // PL_CAP_BYTES, PlRollDue, PlPadFirst
 #include "../shared/ef_ctx_keys.h"       // EngineFix state as Core ctx keys (audit #25), not its ini / exports
@@ -64,22 +66,22 @@ static void PlLoadOwnIni(void) {
     }
     PlLoadIni(ini);
 }
-// Core tick (game thread, every frame; not gated: a tool, part of logging). The hidden opt-out keys are re-read once a second.
+static IniWatch g_pl_w = {.read = PlIniRead, .every = 1000};
+static void PlWork(void) { IniWatchPoll(&g_pl_w); PlwWork(); }  // the log thread (LogAlso)
+// Core tick (game thread, every frame; not gated: a tool, part of logging). The hidden opt-out keys count a moment after the file changed.
 static void PlCoreTick(void* ctx) {
     (void)ctx;
-    static DWORD t;
-    if (!g_pl_ini[0]) PlLoadOwnIni();
-    const DWORD now = GetTickCount();
-    if (now - t >= 1000) {
-        t = now;
-        const int lg = GetPrivateProfileIntA("Record", "PlayerLog", 1, g_pl_ini), ck = GetPrivateProfileIntA("Record", "PlayerClock", 1, g_pl_ini);
+    static LONG seen;
+    LogAlsoHere();
+    if (IniWatchNew(&g_pl_w, &seen)) {
+        const int lg = (int)g_pl_ini_log, ck = (int)g_pl_ini_clk;
         if (lg != g_cfg_plog || ck != g_cfg_pclk) {
             g_cfg_plog = lg; g_cfg_pclk = ck;
-            if (!lg && !ck && g_pl_f) fflush(g_pl_f);
+            if (!lg && !ck) PlwFlush();
             Log("PLAYERLOG: [Record] PlayerLog %d PlayerClock %d (ini changed)", lg, ck);
         }
     }
-    __try { PlTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_cfg_plog = 0; g_cfg_pclk = 0; Log("PLAYERLOG tick exception %08lX - off", GetExceptionCode()); }
+    __try { PlTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_cfg_plog = 0; g_cfg_pclk = 0; Log("PLAYERLOG tick exception %08lX - off", GetExceptionCode()); IniWatchAgain(&g_pl_w); }
 }
 
 __declspec(dllexport) int Nioh3PlayerLog_Get(void) { return PlayerLogGet(); }
@@ -88,7 +90,9 @@ __declspec(dllexport) int Nioh3PlayerLog_Set(int on) { return PlayerLogSet(on); 
 __declspec(dllexport) int Nioh3Mod_Init(const void* api) {
     N3_START_LOG(Log, api);
     N3Abort_Install(api, "PlayerLog", Log);
+    GrAheadStart("PlayerLog");  // no game code search on a game thread later
     PlLoadOwnIni();  // the menu row reads it before the first tick
+    IniWatchFile(&g_pl_w, g_pl_ini); LogAlso(PlWork);
     MtStart(api, "PlayerLog", 430, PlCoreTick, 0);  // not gated: a tool, part of logging, always on (no [Mods] row)
     return 7;
 }
@@ -106,7 +110,7 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID x) {
         g_gr_mod = "PlayerLog";
         Log("Nioh3PlayerLog loaded, base %p", (void*)B);
     } else if (reason == DLL_PROCESS_DETACH) {
-        if (g_pl_f) fflush(g_pl_f);
+        PlwAtDetach();
         LogFlushAtDetach();
     }
     return TRUE;

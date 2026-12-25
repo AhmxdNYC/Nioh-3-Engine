@@ -10,6 +10,7 @@ static unsigned char actor[32];static int dead;
 static int Actors(uint64_t*out,int max){out[0]=(uint64_t)actor;return 1;}
 static int ActorDeadNow(uint64_t a,int*d,uint64_t*c,uint64_t*m){*d=dead;*c=dead?0:100;*m=100;return dead;}
 static int ActorHp(uint64_t a,uint64_t*c,uint64_t*m){*c=dead?0:100;*m=100;return 1;}
+static int LiveDelPending(void){return 0;}
 static void BgmEnd(void){}
 static void BossModeEnd(const char*s){}
 static void GaugeHideOnKill(uint64_t a,const char*s){}

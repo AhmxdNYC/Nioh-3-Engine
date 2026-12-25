@@ -1,0 +1,62 @@
+// rl_acts.h - Roguelike: the way from one room of the full run to the next arena (which one: rl_acts_calc.h). From the last wave of a room on (RlEarly), the next arena is
+// loaded ahead by the Trips tool, on through the rewards and the doors; all three doors lead to it. When a door is taken, the enemies of the last room go, the player is
+// put there, then the room begins. After an act's boss the next arena is on another map: nothing can be loaded ahead then (one map fits into memory), and the
+// loading screen comes. An arena that does not come is no end: the next room is where he stands. The hold on the saves stays as it is all the way (trips_abi.h
+// run_move). Included by rl_driver.h before RlRoom. The worker. Tests: tests/rl_acts_run_test.h.
+#pragma once
+constexpr int kActTries = 2;                    // so many arenas of an act may fail; the rest of it is played where he stands
+constexpr uint64_t kMoveMaxMs = 200000;         // the Trips tool gives up earlier; this is for a tool that never answers
+
+bool RlActsCan() { return N3_SVC_HAS(g_trips, N3TripsApi, run_move_state) && g_trips->arena_ahead && g_trips->run_move && g_trips->run_move_state; }
+// The arena of the room that comes. false = he stands in it already, or it cannot be had
+bool RlNextPlace(N3ArenaPlace* p, int* arena) {
+    RlRun& g = g_rl; RlActs& a = g.acts; const int room = g.r.room + (g.r.phase == rl::kPhGear || g.r.phase == rl::kPhFight);  // the run counts on when the find is taken or left
+    const rl::Place at = rl::PlaceOf(room);
+    if (at.loop != a.act) { a.act = at.loop; a.fails = 0; }
+    *arena = rl::ArenaOf(g.code, room, a.maps, g.r.can);
+    if (*arena == a.here || a.fails >= kActTries || !RlActsCan()) return false;
+    const rl::ArenaRow& t = rl::ArenaAt(*arena); float pos[4]; int world = 0;
+    memset(p, 0, sizeof *p);
+    if (!RlPlace(t.id, pos, &world)) return false;
+    p->size = sizeof *p; p->world = world; memcpy(p->pos, pos, sizeof pos);
+    snprintf(p->name, sizeof p->name, "%s", t.name); snprintf(p->title, sizeof p->title, "Act %d: %s", at.loop + 1, rl::MapAt(t.map).name);
+    return true;
+}
+// Players take a door about 3 s after the last kill: too short for a whole arena. So it begins while the last wave is there and nobody else comes. The Trips
+// tool brings one part after the other then, and no new one while the frames take longer. Not before an act's end: that arena is on another map.
+bool RlLoadEarly();  // rl_config.h: the player's switch
+bool RlEarly() {
+    const RlRun& g = g_rl;
+    return RlLoadEarly() && g.fighting && g.r.phase == rl::kPhFight && !rl::MoreComes(g.f) && rl::PlaceOf(g.r.room + 1).loop == g.acts.act;
+}
+void RlAheadTick(uint64_t now) {  // until a door is taken
+    RlRun& g = g_rl; N3ArenaPlace p; int arena;
+    if (g.state < kRlDoors || g.state > kRlSwap || (g.state == kRlFight && !RlEarly()) || (now >= g.acts.saidAt && now - g.acts.saidAt < 1000) || !RlMayTouch()) return;
+    g.acts.saidAt = now;
+    if (RlNextPlace(&p, &arena) && rl::ArenaAt(arena).map == g.acts.map) g_trips->arena_ahead(RL_OWNER, &p);
+}
+void RlGo(int door) {  // a door is taken
+    RlRun& g = g_rl; RlActs& a = g.acts; N3ArenaPlace p; int arena;
+    if (!RlNextPlace(&p, &arena)) { RlRoom(door); return; }
+    RlFightOff();  // whoever still lies there goes now: nobody is carried into the next arena
+    if (!RlMayTouch() || !g_trips->run_move(RL_OWNER, &p)) {
+        char why[96] = ""; if (g_trips->last_refusal) g_trips->last_refusal(why, sizeof why);
+        ++a.fails;
+        Log(RL_OWNER ": the way to %s was refused (%s): room %d is here", p.name, why, g.r.room + 1);
+        RlRoom(door); return;
+    }
+    if (rl::ArenaAt(arena).map == a.map) RlLoadRoom(g.r.door[door].room);  // the kinds of the taken door stay loaded; through a loading screen RlRoom asks again
+    a.door = door; a.to = arena;
+    Log(RL_OWNER ": on the way to %s (act %d, %s)", p.name, a.act + 1, rl::ArenaAt(arena).map == a.map ? "the same map" : "another map");
+    RlSet(kRlMove);
+}
+void RlMoveTick(uint64_t now) {
+    RlRun& g = g_rl; RlActs& a = g.acts; char why[120] = "";
+    const int s = g_trips->run_move_state(why, sizeof why);
+    if (s == N3MOVE_GOING) { if (now - g.since > kMoveMaxMs) RlEnd("the next arena did not load", false); return; }
+    if (s == N3MOVE_LOST) { RlEnd(why[0] ? why : "the next arena did not load", false); return; }
+    if (s == N3MOVE_THERE) { a.here = a.to; a.map = rl::ArenaAt(a.to).map; Log(RL_OWNER ": in %s after %llu ms", rl::ArenaAt(a.to).name, (unsigned long long)(now - g.since)); }
+    else { ++a.fails; Log(RL_OWNER ": %s did not come (%s): room %d is here", rl::ArenaAt(a.to).name, why, g.r.room + 1); }
+    AcquireSRWLockExclusive(&g_rlEyeLock); g_rlEye.me = false; g_rlEye.at = 0; ReleaseSRWLockExclusive(&g_rlEyeLock);  // where he was seen last is the old arena: nobody is called there
+    RlRoom(a.door);
+}

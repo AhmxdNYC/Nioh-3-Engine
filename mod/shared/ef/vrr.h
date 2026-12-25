@@ -12,6 +12,8 @@ void caveGov();
 void caveHold();
 void caveHitStop();
 void caveMenu();
+void caveTick();      // RealTick (perf/realtick_calc.h)
+void caveTickGate();
 // what dllmain publishes
 extern uint32_t tg_cap;
 extern uint32_t vrr_fpsOut;
@@ -36,6 +38,7 @@ struct Settings {
     int dtSmooth = 0;  // GitHub #98 (pc/1 #113171): VRR game dt = EMA of the frame interval, weight 1/2^N (0 = off, 1..6)
     int holdWindowFix = 0;  // GitHub #98 (DeepSeek #112736): P10 ages the player notice list in real 60 Hz ticks while VRR is armed
     int hitStopFix = 1;  // GH #159: P11 drains the motion hit-stop timers by real time while VRR is armed (stock: per frame = slow-mo below the cap)
+    int realTick = 1;    // the game's fixed 1/60 s ticks (shots, shot bursts, object scripts) from real time while VRR is armed
     int govFpsFix = 0, govTrace = 0;  // GitHub #98 (DeepSeek #112015): P8d governor threshold uses the stock GetFps / log it
     char stockSites[128] = {};  // GitHub #98 bisection (test only): VRR site ids left stock, e.g. "P3a,P3b" (P3a-g, P6, P8a-d, P9)
     int tg = 0, tgFloor = 30, tgRatioPct = 125;

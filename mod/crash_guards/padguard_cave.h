@@ -24,7 +24,7 @@ struct Site {
     uint32_t rva;         // v2.02 RVA of the loop-head `cmp node, head` (patches.json PGn, rvas.json)
     uint8_t len;          // cmp + je bytes replaced by `jmp cave` + nop pad
     uint8_t cmpLen;       // leading cmp bytes, copied verbatim into the cave (none is rip-relative)
-    uint8_t node;         // kRbx / kRdi
+    uint8_t node;         // kRax / kRbx / kRdi
     uint8_t orig[10];     // exact original bytes (cmp ; je rel8 / je rel32)
     uint8_t exitLen;      // first instruction at the je target, verified before patching
     uint8_t exitBytes[7];
@@ -54,8 +54,23 @@ inline constexpr Site kWalks[] = {
     {0x433E58,  9, 3, kRbx, {0x49,0x3B,0xDC,0x0F,0x84,0xB0,0x00,0x00,0x00},       5, {0x0F,0x28,0x74,0x24,0x60}},
     {0x433EDE,  5, 3, kRdi, {0x49,0x3B,0xFF,0x74,0x26},                          3, {0x48,0x8B,0x1B}},
 };
+// The five walks that game 2.02 has in other registers or with other distances: the same `cmp node, head ; je done` of the same walk, with
+// its own bytes and its own exit. The other eleven are byte for byte the ones above. Same proofs (tests/test_padguard.py runs on 2.02 too).
+inline constexpr Site kOlderWalks[] = {
+    {0x438659,  5, 3, kRbx, {0x49,0x3B,0xDE,0x74,0xCC},                          5, {0x48,0x8B,0x5C,0x24,0x48}},
+    {0x430BC1,  9, 3, kRbx, {0x49,0x3B,0xDC,0x0F,0x84,0xDE,0x00,0x00,0x00},       4, {0x49,0x8B,0x46,0x18}},
+    {0x430CB7,  9, 3, kRbx, {0x48,0x3B,0xD8,0x0F,0x84,0xB2,0x04,0x00,0x00},       3, {0x49,0x8B,0xCE}},
+    {0x43118D,  9, 3, kRdi, {0x48,0x3B,0xFB,0x0F,0x84,0x5F,0x01,0x00,0x00},       4, {0x4C,0x8B,0x45,0xB8}},
+    {0x43126F, 10, 4, kRbx, {0x49,0x3B,0x5E,0x18,0x0F,0x84,0x80,0x01,0x00,0x00},  4, {0x48,0x8B,0x7D,0xA8}},
+};
 // clang-format on
 constexpr int kNumSites = (int)(sizeof(kWalks) / sizeof(kWalks[0]));
+// The row of walk k whose bytes are at `at`; none of them: kWalks[k], which the caller's own check then refuses.
+inline const Site& SiteAt(int k, const uint8_t* at) {
+    for (const Site& s : kOlderWalks)
+        if (s.rva == kWalks[k].rva && memcmp(at, s.orig, s.len) == 0) return s;
+    return kWalks[k];
+}
 static_assert(kNumSites <= 16, "the page holds 16 site blocks, counters and unwind entries");
 
 // page layout: one kBlock per site, then the per-site hit counters, then unwind data

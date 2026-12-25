@@ -20,6 +20,7 @@ static int Stats(uint64_t* a, uint64_t* b, uint64_t* c, uint64_t* d, uint64_t* e
 int main(void) {
     CHECK(TripsHostApi() == 0);  // no Core.dll in this process
     CHECK(TripsHostOf(0) == 0);  // no tool
+    { N3GateReq r; memset(&r, 0, sizeof r); CHECK(!TripsGateHold(&r) && !TripsGateUsed("Training")); TripsGateDrop("Training"); }  // no tool: no Return object, no crash
     N3TripsApi t; memset(&t, 0, sizeof t);
     t.hdr.size = sizeof t; t.hdr.version = N3_TRIPS_VERSION;
     CHECK(TripsHostOf(&t) == 0);  // no host_api

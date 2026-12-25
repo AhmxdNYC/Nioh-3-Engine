@@ -9,7 +9,7 @@
 #include <thread>
 
 #include "../../input/hidpoll.h"
-#include "dump_image.h"
+#include "../../shared/tests/dump_image.h"
 
 static int g_fail = 0;
 static void Check(bool ok, const char* what) {

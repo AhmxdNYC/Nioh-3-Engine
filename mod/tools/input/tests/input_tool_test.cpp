@@ -13,7 +13,7 @@ static Now g_front{true}; static bool g_since[256];
 static struct { bool k[256]; struct Ref { bool& b; int vk; bool operator=(bool v) { b = v; if (vk >= VK_SHIFT && vk <= VK_MENU) Sleep(6); return v; } operator bool() const { return b; } };
     Ref operator[](int vk) { return Ref{k[vk], vk}; } } g_down;
 static std::atomic<int> g_asked[4], g_inside, g_most, g_keyLooks;
-static int g_conn[4] = {0, 1, 0, 0};
+static std::atomic<int> g_conn[4] = {{0}, {1}, {0}, {0}};
 static std::atomic<uint32_t> g_btn{0};
 static int g_slowMs;
 static HWND TestFront() { return g_front ? (HWND)1 : (HWND)2; }
@@ -22,7 +22,10 @@ static SHORT WINAPI TestKey(int vk) { ++g_keyLooks; const bool s = g_since[vk & 
 static HKL g_layout = (HKL)1;
 static HKL WINAPI TestLayout(DWORD) { return g_layout; }
 static UINT WINAPI TestPlace(UINT vk, UINT, HKL l) { return vk == '1' ? (l == (HKL)1 ? 0x02 : 0x03) : vk == VK_INSERT ? 0xE052 : vk == VK_PAUSE ? 0xE11D : 0; }
+static DWORD g_modThread;                 // the thread of the mods that ask
+static std::atomic<int> g_modsEmpty;  // ... and how often it had to ask an empty slot
 static DWORD WINAPI TestXInput(DWORD i, void* st) {
+    if (GetCurrentThreadId() == g_modThread && !g_conn[i]) ++g_modsEmpty;
     const int in = ++g_inside;
     if (in > g_most) g_most = in;
     ++g_asked[i];
@@ -126,6 +129,25 @@ int main(int argc, char** argv) {
         CHECK(id > 0 && g_pub->pressed(id) == 1);
         return Done(man.c_str());
     }
+
+    if (argc > 1 && !strcmp(argv[1], "search")) {  // empty slots are asked on the tool's own thread, never on the mods' one
+        g_search.watch = [](padsearch::Search*) { return true; };
+        g_modThread = GetCurrentThreadId();
+        auto until = [&](int slot, int there, DWORD max) {
+            const DWORD t = GetTickCount();
+            do { N3PadRead(&mine, N3IN_PAD_SHARED); Sleep(8); } while ((mine.ok[slot] != 0) != (there != 0) && GetTickCount() - t < max);
+            return (mine.ok[slot] != 0) == (there != 0);
+        };
+        CHECK(N3PadRead(&mine, N3IN_PAD_SHARED) && mine.ok[1] && Asked() == 4);  // the first reading asks all four itself
+        g_modsEmpty = 0;
+        CHECK(until(1, 0, 3000) == false && g_modsEmpty == 0);                   // 3 s with a pad
+        g_conn[1] = 0; CHECK(until(1, 0, 100)); CHECK(g_modsEmpty == 1);           // unplugged: the reading that failed
+        g_modsEmpty = 0; CHECK(until(2, 1, 2500) == false && g_modsEmpty == 0);  // none at all
+        g_conn[3] = 1; CHECK(until(3, 1, 2000) && B(mine.st[3]) == 0x1000);        // without a device report
+        g_conn[0] = 1; g_search.DeviceChanged(); CHECK(until(0, 1, 2000) && mine.ok[3] && g_modsEmpty == 0);  // a second one, reported
+        return Done(man.c_str());
+    }
+    g_search.watch = [](padsearch::Search*) { return false; };  // no device reports: the mods' thread asks, every 2 s
 
     // pads
     CHECK(N3PadRead(&mine, N3IN_PAD_SHARED) && mine.ok[1] && !mine.ok[0] && B(mine.st[1]) == 0x1000 && Asked() == 4);

@@ -16,6 +16,7 @@
 #include "../../../shared/abi/sections_abi.h"
 #include "../../../shared/code_ready.h"
 #include "../gamestate_sites.h"
+#include "../../../common/tests/dump_file.h"
 
 static int pass, fail;
 #define CHECK(c) do { if (c) ++pass; else { ++fail; printf("  FAIL line %d: %s\n", __LINE__, #c); } } while (0)
@@ -238,7 +239,7 @@ static void ScenarioMissing(const char* dll) {  // another game version: one sit
     CHECK(g_callsA == 0 && g_callsB == 0);
 }
 static void ScenarioDump(const char* dll, const char* path) {  // the real game code (raw offset == RVA), its heap is gone
-    FILE* f = fopen(path, "rb"); if (!f) { printf("  %s missing, skipped\n", path); return; }
+    FILE* f = DumpOpen(path); if (!f) return;
     fseek(f, 0, SEEK_END); const long n = ftell(f); fseek(f, 0, SEEK_SET);
     g_img = (uint8_t*)VirtualAlloc(0, (SIZE_T)n + 0x10000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     const int read = g_img && fread(g_img, 1, (size_t)n, f) == (size_t)n; fclose(f);

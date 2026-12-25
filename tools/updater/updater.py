@@ -100,6 +100,7 @@ def put(staged, target):
 # The running Nioh3Updater.exe cannot replace itself, so it is never in a manifest.
 ALLOWED_2 = set(layout.FILES) - {"Nioh3Updater.exe"}
 RESTORABLE = (ALLOWED | ALLOWED_2 | set(layout.LEGACY) | set(layout.RETIRED) | set(layout.RELOCATED)
+              | {layout.FAVORITES, *layout.OLD_FAVORITES}
               | {layout.module_path(mod, n) for n, (mod, kind) in layout.LEGACY.items() if kind == "player"})
 
 
@@ -116,7 +117,7 @@ def soul_cores_module(data):
         raise ValueError("package refused: Nioh3SoulCores.dll has no SoulCoreForms (stale build, soul cores missing)")
 
 
-MANIFEST_URL = "https://nioh3-mod-feedback.vercel.app/updates/stable2.json"  # schema 2 (layout 2); shipped schema-1 updaters keep reading stable.json (pc #197365)
+MANIFEST_URL = "https://nioh3-mod-feedback.vercel.app/updates/stable3.json"  # schema 2. The updaters up to 2.0.30 read stable2.json, the 1.x ones stable.json: both stay at 2.0.30 (site/api/latest.py)
 MAX_FILE = 128 * 1024 * 1024
 # #121461 updates badge: after an update that changed files, one POST of the two version numbers
 # (no install id, machine id, path or account). Only for the official manifest, and only when the
@@ -282,7 +283,7 @@ def fetch(url, limit=MAX_FILE):
     raise OSError(
         f"{first} (also failed with TLS 1.2 and with Windows' own downloader). Something on this PC or network "
         "is blocking secure downloads, often an antivirus 'HTTPS scanning' / 'web shield' feature or a proxy. "
-        "Turn that off for a minute and run the updater again, or download the full-install zip from "
+        "Turn that off for a minute and run the updater again, or download the manual-setup zip from "
         "https://github.com/AhmxdNYC/Nioh-3-Engine/releases/latest in your browser and extract it into the "
         "game folder (skip replacing your existing .ini files to keep your settings)")
 
@@ -435,6 +436,8 @@ def restore(root, backup):
     write_json(backup / "journal.json", journal)
 
 
+NO_LIST = "No update list is online yet. Nothing was changed."
+NO_LIST_UNDONE = "No update list is online yet. An earlier update that had stopped halfway was undone; nothing else was changed."
 RESULT_FILE = "nioh3-update-result.json"  # #287: Mod Forge reads this after it ran the updater
 ASIDE_GLOB = ".*.exe.*.old"
 
@@ -446,6 +449,8 @@ def write_result(root, result=None, error=None):
         value = {"ok": error is None, "time": int(time.time())}
         if result:
             value.update({k: result.get(k) for k in ("version", "changed", "from", "backup", "already_newer")})
+            if result.get("no_list"):
+                value.update(no_list=True, message=result["message"])
         if error is not None:
             value["error"] = str(error) or type(error).__name__
         write_json(Path(root) / RESULT_FILE, value)
@@ -540,16 +545,25 @@ def update(root, manifest_url=MANIFEST_URL, progress=print):
         ensure_stopped()
         backups = backup_root(inst.engine)
         clean_aside(inst.engine)
+        undone = False
         for j in backups.glob("*/journal.json"):
             if json.loads(j.read_text(encoding="utf-8"))["state"] == "prepared":
                 # #287: roll an interrupted update back here instead of refusing every later run.
                 progress(f"Undoing an interrupted update (backup {j.parent.name})...")
                 try:
                     restore(root, j.parent)
+                    undone = True
                 except Exception as e:
                     raise RuntimeError(f"Interrupted update {j.parent.name} could not be rolled back: {e}") from e
         progress("Checking for updates...")
-        m = validate(json.loads(fetch(manifest_url, 65536)))
+        try:
+            listed = fetch(manifest_url, 65536)
+        except urllib.error.HTTPError as e:
+            if e.code != 404:
+                raise
+            # Only this: the list itself is not there (before the first release that uses its address). Everything else stays an error.
+            return {"version": None, "changed": 0, "backup": None, "no_list": True, "message": NO_LIST_UNDONE if undone else NO_LIST}
+        m = validate(json.loads(listed))
         current = installed_version(root)
         if current and version_tuple(current) > version_tuple(m["version"]):
             progress(f"Already newer: installed {current}; public stable {m['version']}. No files changed.")
@@ -558,6 +572,8 @@ def update(root, manifest_url=MANIFEST_URL, progress=print):
         names = {f["name"] for f in m["files"]}
         moves, retires = legacy_moves(root, names) if m["schema"] == 2 else ([], [])
         moved_into = {dst for _, dst in moves}
+        favs, old_favs = layout.carry_favorites(inst.regular, names) if m["schema"] == 2 else (None, [])
+        retires += [n for n in old_favs if n not in retires]
         with tempfile.TemporaryDirectory(prefix=".nioh3-update-", dir=inst.engine) as td:
             stage = Path(td)
             changed = []
@@ -586,7 +602,8 @@ def update(root, manifest_url=MANIFEST_URL, progress=print):
             # Also snapshot existing player INIs, even though we preserve them on update.
             inis = ALLOWED if m["schema"] == 1 else ALLOWED_2 | set(layout.LEGACY)
             touched = sorted({f["name"] for f in changed} | {n for n in inis if layout.is_player_ini(n) and inst.at(n).exists()}
-                             | {src for src, _ in moves} | moved_into | set(retires))
+                             | {src for src, _ in moves} | moved_into | set(retires)
+                             | ({layout.FAVORITES} if favs is not None else set()))
             for name in touched:
                 target = inst.regular(name)
                 existed = target.exists()
@@ -607,6 +624,10 @@ def update(root, manifest_url=MANIFEST_URL, progress=print):
                     ensure_stopped()
                     put(inst.at(src), inst.at(dst))
                     inst.at(src).unlink()  # moved, not copied (regression #197332)
+                if favs is not None:
+                    ensure_stopped()
+                    (stage / "favorites").write_bytes(favs)
+                    put(stage / "favorites", inst.at(layout.FAVORITES))
                 for name in retires:
                     ensure_stopped()
                     inst.at(name).unlink()  # the copy stays in this backup
@@ -615,7 +636,7 @@ def update(root, manifest_url=MANIFEST_URL, progress=print):
             except Exception:
                 restore(root, backup)
                 raise
-            return {"version": m["version"], "changed": len(changed) + len(moves) + len(retires),
+            return {"version": m["version"], "changed": len(changed) + len(moves) + len(retires) + (favs is not None),
                     "backup": backup.name, "from": current}
 
 
@@ -790,6 +811,9 @@ def main(argv=None):
                 write_result(game, error=e or "Cancelled")
                 raise
             write_result(game, result)
+            if result.get("no_list"):
+                print(result["message"])
+                return 0
             print(f"Ready: version {result['version']}; {result['changed']} files updated. You can launch Nioh 3.")
             if result['backup']:
                 print(f"Backup ID: {result['backup']}")

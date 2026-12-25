@@ -295,6 +295,74 @@
       "what": "GH #159: motion step 0x20DAD4 calls the hit-stop drain 0x7D13EC (xmm1 = local step); drain per frame, scaled to real time while VRR is armed"
     },
     {
+      "id": "T1",
+      "group": "VRRTICK",
+      "rva": "0x4EA4BC",
+      "len": 6,
+      "orig": "8B DE 41 0F 45 DB",
+      "kind": "call",
+      "target": "caveTick",
+      "call_at": 0,
+      "pattern": "E8 ?? ?? ?? ?? 84 C0 8B DE 41 0F 45 DB 4C 8D BF",
+      "offset": 7,
+      "what": "RealTick: projectile update 4E9F4C, passes of 1/60 s per frame (shot motion 13A4E4); stock = every 2nd frame at the 120 cap"
+    },
+    {
+      "id": "T2",
+      "group": "VRRTICK",
+      "rva": "0x4EA65B",
+      "len": 6,
+      "orig": "8B DE 41 0F 45 DB",
+      "kind": "call",
+      "target": "caveTick",
+      "call_at": 0,
+      "pattern": "E8 ?? ?? ?? ?? 84 C0 8B DE 41 0F 45 DB 4C 8D A7",
+      "offset": 7,
+      "what": "RealTick: same, the script-driven shots (CE1FC); after the game's own getter call, which stays"
+    },
+    {
+      "id": "T3",
+      "group": "VRRTICK",
+      "rva": "0x1C325F4",
+      "len": 5,
+      "orig": "E8 CF 6A 8B FE",
+      "kind": "call",
+      "target": "caveTickGate",
+      "call_at": 0,
+      "reads": "callee_rel32@1",
+      "pattern": "E8 ?? ?? ?? ?? 84 C0 0F 84 ?? ?? ?? ?? 32 C0 E9 ?? ?? ?? ?? 45 85 C9 0F 84",
+      "offset": 0,
+      "what": "RealTick: character shot burst, `fire now?` (9A0094)"
+    },
+    {
+      "id": "T4",
+      "group": "VRRTICK",
+      "rva": "0x1C55654",
+      "len": 5,
+      "orig": "E8 6F 3A 89 FE",
+      "kind": "call",
+      "target": "caveTickGate",
+      "call_at": 0,
+      "reads": "callee_rel32@1",
+      "pattern": "8B 42 04 FF C8 E9 ?? ?? ?? ?? E8 ?? ?? ?? ?? 84 C0 0F 85 ?? ?? ?? ?? E9",
+      "offset": 10,
+      "what": "RealTick: character shot burst, frame countdowns (ABD848)"
+    },
+    {
+      "id": "T5",
+      "group": "VRRTICK",
+      "rva": "0x4E8F6F",
+      "len": 5,
+      "orig": "E8 54 01 00 00",
+      "kind": "call",
+      "target": "caveTickGate",
+      "call_at": 0,
+      "reads": "callee_rel32@1",
+      "pattern": "48 89 07 E8 ?? ?? ?? ?? 84 C0 75 20 F3 0F 10 06 0F 2F 05",
+      "offset": 3,
+      "what": "RealTick: per-character object script (4E8F28)"
+    },
+    {
       "id": "HV",
       "group": "HV",
       "rva": "0x2B98DE0",
@@ -560,6 +628,17 @@
       "offset": 0
     },
     {
+      "id": "M1C",
+      "group": "M1",
+      "rva": "0xA0CF1",
+      "len": 5,
+      "orig": "44 89 6C 24 50",
+      "kind": "jmp",
+      "target": "caveM1cReset",
+      "pattern": "44 0F B6 D8 44 89 5C 24 5C 44 89 6C 24 50 85 FF 0F 84 ?? ?? ?? ?? 8B 7C 24 64",
+      "offset": 9
+    },
+    {
       "id": "M1",
       "group": "M1",
       "rva": "0xA0E51",
@@ -720,12 +799,164 @@
       "len": 6,
       "orig": "FF 15 E7 E1 2D 03",
       "kind": "call",
-      "target": "caveX1",
+      "target": "hookPadRead",
       "call_at": 1,
       "iat_disp_at": 2,
       "iat_name": "XINPUT1_4.DLL!#2",
       "pattern": "FF 15 ?? ?? ?? ?? 85 C0 0F 85 ?? ?? ?? ?? 66 0F 6F 05 ?? ?? ?? ??",
       "offset": 0
+    },
+    {
+      "id": "X1A",
+      "group": "X1",
+      "rva": "0x912B30",
+      "len": 6,
+      "orig": "FF 15 1A E1 2D 03",
+      "kind": "call",
+      "target": "hookPadRead",
+      "call_at": 1,
+      "iat_disp_at": 2,
+      "iat_name": "XINPUT1_4.DLL!#2",
+      "pattern": "48 8B D7 8B CB FF 15 ?? ?? ?? ?? 85 C0 0F 94 C0 48 8B 4C 24",
+      "offset": 5
+    },
+    {
+      "id": "X1P",
+      "group": "X1",
+      "rva": "0x31EABD",
+      "len": 6,
+      "orig": "FF 15 8D 21 8D 03",
+      "kind": "call",
+      "target": "hookPadRead",
+      "call_at": 1,
+      "iat_disp_at": 2,
+      "iat_name": "XINPUT1_4.DLL!#2",
+      "pattern": "41 8B DF 48 8D B7 50 98 06 00 48 8D AF 54 98 06 00 48 8B D5 8B CB FF 15 ?? ?? ?? ?? 85 C0 74 1B FF C3 48 83 C5 14 48 83 C6 14 83 FB 04 72 E2 44 89 BF A0 98 06 00 E9 ?? ?? ?? ?? C6 06 01 EB E0",
+      "offset": 22
+    },
+    {
+      "id": "VST",
+      "group": "VST",
+      "rva": "0x14772A",
+      "len": 6,
+      "orig": "F3 0F 10 74 24 54",
+      "kind": "jmp",
+      "target": "caveVst",
+      "pattern": "F3 0F 10 74 24 54 F3 0F 10 7C 24 50 8B 5C 24 30 45 33 ED 85 DB 0F 84 ?? ?? ?? ?? 41 8B F6 44 8B 74 24 34 41 0F AF F6",
+      "offset": 0,
+      "what": "VST: VsmClipmapUpdateLevels 1474AC (2.02: 77AB0), start of the tile loop of one shadow level; the cave goes on at 147A66 (next level)"
+    },
+    {
+      "id": "MPT",
+      "group": "MPT",
+      "rva": "0x80F97",
+      "len": 8,
+      "orig": "45 33 C9 E8 E1 00 00 00",
+      "kind": "jmp",
+      "target": "caveMpt",
+      "pattern": "48 83 EC 28 4C 8B D1 45 33 C9 E8 ?? ?? ?? ?? 85 C0 74 47 41 8B 42 20 C1 E0 10 8B C8 85 C0 74 2A 49 8B 42 18 8B 40 48 48 81 F9 00 00 04 00 75 6F 48 C1 E8 12 44 3B C8 73 11 49 8B 02 4A 8D 14 48 42 0F B7 04 48 66 85 C0 75 43 49 8B CA 41 FF C1 E8 ?? ?? ?? ?? 44 3B C8 72 B9",
+      "offset": 7,
+      "what": "MPT: MeshletPageCountdownTick 80F90 (2.02: 5DF70), start of the counter loop; the cave goes on at 80FEA behind it"
+    },
+    {
+      "id": "PGR",
+      "group": "PGR",
+      "rva": "0x324DBB",
+      "len": 7,
+      "orig": "80 BA B2 00 00 00 00",
+      "kind": "jmp",
+      "target": "cavePgr",
+      "pattern": "48 85 D2 74 6E 48 89 5C 24 08 57 48 83 EC 20 80 BA B2 00 00 00 00 48 8B DA 48 8B F9 75 4B E8 ?? ?? ?? ?? 84 C0 75 42 48 8B 03 48 8B CB FF 50 48 84 C0 74 20 48 83 BB D0 00 00 00 00 74 08 48 8B CB E8 ?? ?? ?? ?? 48 8B 03 48 8B D7 48 8B CB FF 50 28 EB 15 80 7B 1F 00 74 0F 48 8B 03 48 8B D7 48 8B CB FF 90 98 00 00 00 48 8B 5C 24 30 48 83 C4 20 5F C3",
+      "offset": 15,
+      "what": "PGR: ScreenHandlerUpdateGated 324DAC (2.02: F317C), the first compare. The pattern is the whole function up to its ret: the cave leaves through its own exit at 324E15"
+    },
+    {
+      "id": "SJW1",
+      "group": "SJW",
+      "rva": "0x12DD115",
+      "len": 5,
+      "orig": "E8 86 A7 D5 FE",
+      "kind": "call",
+      "target": "SjwWait",
+      "call_at": 0,
+      "pattern": "E8 ?? ?? ?? ?? 48 8B F8 E8 ?? ?? ?? ?? 48 81 FF 80 96 98 00 75 06 48 6B C8 64 EB 21 48 99 48 F7 FF 4C 8B C0 48 69 C2 00 CA 9A 3B 48 99 48 F7 FF 48 8B C8 49 69 C0 00 CA 9A 3B 48 03 C8 48 2B CB 49 8B C6 48 F7 E9 48 C1 FA 07 48 8B C2 48 C1 E8 3F 48 03 D0 48 81 FA D0 07 00 00 7F 14 48 8B CE E8 ?? ?? ?? ?? 0F B6 05 ?? ?? ?? ?? 90 84 C0 75 8F",
+      "offset": 96,
+      "what": "SJW: stage worker 12DCDF0, the call to 378A0 (run a job or step back) in its wait for the flag, at most 2 ms. The pattern is the whole loop"
+    },
+    {
+      "id": "SJW2",
+      "group": "SJW",
+      "rva": "0x63C9A7",
+      "len": 6,
+      "orig": "86 1D E4 CF 2B 04",
+      "kind": "call",
+      "target": "caveSjwWakeBL",
+      "call_at": 0,
+      "pattern": "40 53 48 83 EC 20 8A 05 ?? ?? ?? ?? 33 DB 90 84 C0 74 12 48 81 C1 18 18 00 00 E8 ?? ?? ?? ?? 86 1D ?? ?? ?? ?? 48 83 C4 20 5B C3",
+      "offset": 31,
+      "what": "SJW: 63C988 (the sync job) clears the flag: the same xchg, then a wake"
+    },
+    {
+      "id": "SJW3",
+      "group": "SJW",
+      "rva": "0x221D610",
+      "len": 6,
+      "orig": "86 05 7B C3 6D 02",
+      "kind": "call",
+      "target": "caveSjwWakeAL",
+      "call_at": 0,
+      "pattern": "8A 05 ?? ?? ?? ?? 90 84 C0 74 14 48 8D 8B 18 18 00 00 E8 ?? ?? ?? ?? 8B C7 86 05 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ??",
+      "offset": 25,
+      "what": "SJW: 221D5F7 clears the flag: the same xchg, then a wake"
+    },
+    {
+      "id": "SJW4",
+      "group": "SJW",
+      "rva": "0x2222A4A",
+      "len": 6,
+      "orig": "86 05 41 6F 6D 02",
+      "kind": "call",
+      "target": "caveSjwWakeAL",
+      "call_at": 0,
+      "pattern": "33 C0 C6 05 ?? ?? ?? ?? 00 86 05 ?? ?? ?? ?? B9 2E 00 00 00",
+      "offset": 9,
+      "what": "SJW: stage start clears the flag: the same xchg, then a wake"
+    },
+    {
+      "id": "CLS1",
+      "group": "CLS",
+      "rva": "0x44D22",
+      "len": 9,
+      "orig": "44 8B E7 39 BB B8 01 00 00",
+      "kind": "jmp",
+      "target": "caveClsDistance",
+      "pattern": "44 8B E7 39 BB B8 01 00 00 0F 86 ?? ?? ?? ?? 4C 8B BB B0 04 00 00 41 8B C4 4C 8D 34 80 4F 0F BF 6C B7 12 42 38 7C 2C 30 0F 84 A0 01 00 00 47 0F B7 04 B7 43 0F B7 74 B7 02 41 8B D0 48 C1 E2 04 48 03 D1 48 C1 E6 04 48 03 F1 48 89 55 97 F3 0F 10 32 F3 44 0F 10 42 04 F3 0F 5C 36 F3 44 0F 5C 46 04 F3 44 0F 10 4A 08 F3 44 0F 5C 4E 08 F3 44 0F 10 72 0C F3 44 0F 5C 76 0C 41 0F 28 D0 0F 28 C6 F3 41 0F 59 D0 F3 0F 59 C6 41 0F 28 C9 F3 41 0F 59 C9 F3 0F 58 D0 F3 0F 58 D1 F3 0F 11 54 24 40 8B 44 24 40 0F BA F0 1F 3D 00 00 80 7F 0F 83 ?? ?? ?? ?? 44 0F 2F EA 77 0D 0F 2F 15 ?? ?? ?? ?? 0F 86 ?? ?? ?? ?? 0F 28 C2 E8 ?? ?? ?? ?? 48 8B 55 97 41 0F 28 E2 47 0F B7 04 B7 0F 28 D8 F3 0F 5E E0 0F 28 FC 0F 28 EC F3 0F 59 FE 0F 28 F4 F3 41 0F 59 F0 F3 41 0F 59 E9 F3 41 0F 59 E6 F3 43 0F 5C 5C B7 0C 43 0F B7 4C B7 10 F3 42 0F 59 5C AD 9F F6 C1 01 74 5F 48 8B 83 28 05 00 00 42 39 3C 80 74 52 0F 28 D3 0F 28 CE F3 43 0F 59 54 B7 04 F3 0F 59 CA 0F 28 C2 F3 0F 59 C7 F3 0F 58 4A 04 F3 0F 58 02 F3 0F 11 4A 04 0F 28 CC F3 0F 59 CA F3 0F 11 02 0F 28 C5 F3 0F 59 C2 F3 0F 58 4A 0C F3 0F 58 42 08 F3 0F 11 4A 0C F3 0F 11 42 08 43 0F B7 4C B7 10 F6 C1 02 74 52 43 0F B7 4C B7 02 48 8B 83 28 05 00 00 39 3C 88 74 40 F3 43 0F 59 5C B7 08 0F 28 C3 F3 0F 59 F3 F3 0F 59 C7 F3 0F 58 76 04 F3 0F 59 EB F3 0F 58 06 F3 0F 59 E3 F3 0F 58 6E 08 F3 0F 11 76 04 F3 0F 58 66 0C F3 0F 11 06 F3 0F 11 6E 08 F3 0F 11 66 0C 48 8B 4C 24 38 41 FF C4 44 3B A3 B8 01 00 00 0F 82 2C FE FF FF 4C 8B F1 F7 83 98 01 00 00 00 00 01 00",
+      "offset": 0,
+      "what": "CLS: ClothDistancePass 44BBC, the loop over the distance constraints. The pattern is the whole loop: the cave does its work in ClsDistance and leaves at 44F05"
+    },
+    {
+      "id": "CLS2",
+      "group": "CLS",
+      "rva": "0x453C7",
+      "len": 6,
+      "orig": "39 9F BC 01 00 00",
+      "kind": "jmp",
+      "target": "caveClsBend",
+      "pattern": "39 9F BC 01 00 00 0F 86 D3 02 00 00 F3 0F 10 0D ?? ?? ?? ?? 44 0F 29 94 24 80 00 00 00 F3 44 0F 10 15 ?? ?? ?? ?? 44 0F 29 6C 24 50 F3 44 0F 10 2D ?? ?? ?? ?? 44 0F 29 74 24 40 44 0F 29 7C 24 30 44 0F 29 84 24 A0 00 00 00 4C 8B 87 B8 04 00 00 48 8D 14 5B 45 0F B7 4C D0 06 41 F6 C1 08 0F 85 ?? ?? ?? ?? 45 0F 28 C1 41 0F B7 34 D0 45 0F B7 5C D0 02 8B CE 45 0F B7 54 D0 04 48 C1 E1 04 49 03 CE 49 C1 E3 04 4D 03 DE 49 C1 E2 04 4D 03 D6 F3 44 0F 10 31 F3 44 0F 10 79 04 41 0F 28 C6 F3 41 0F 58 03 F3 41 0F 10 22 F3 41 0F 10 6A 04 F3 41 0F 10 72 08 F3 41 0F 10 7A 0C F3 0F 58 C4 F3 0F 59 C1 F3 0F 5C E0 41 0F 28 C7 F3 41 0F 58 43 04 F3 0F 58 C5 F3 0F 59 C1 F3 0F 5C E8 F3 0F 10 41 08 F3 41 0F 58 43 08 0F 28 D5 F3 0F 58 C6 F3 0F 59 D5 F3 0F 59 C1 F3 0F 5C F0 F3 0F 10 41 0C F3 41 0F 58 43 0C F3 0F 58 C7 F3 0F 59 C1 0F 28 CE F3 0F 59 CE F3 0F 5C F8 0F 28 C4 F3 0F 59 C4 F3 0F 58 D0 F3 0F 58 D1 0F 2F 15 ?? ?? ?? ?? 72 0A 44 0F 2F D2 0F 83 60 01 00 00 F3 41 0F 10 44 D0 14 41 0F 28 DB F3 0F 5E C2 F3 0F 5C D8 0F 28 C3 41 0F 54 C5 41 0F 2F C4 0F 86 3C 01 00 00 F3 41 0F 59 D8 41 F6 C1 01 74 60 48 8B 87 28 05 00 00 83 3C B0 00 74 53 0F 28 C4 0F 28 CD 0F 28 D3 F3 41 0F 59 54 D0 08 F3 0F 59 C2 F3 0F 59 CA F3 41 0F 58 C6 F3 41 0F 58 CF F3 0F 11 01 0F 28 C6 F3 0F 59 C2 F3 0F 11 49 04 0F 28 CF F3 0F 59 CA F3 0F 58 41 08 F3 0F 58 49 0C F3 0F 11 41 08 F3 0F 11 49 0C 45 0F B7 4C D0 06 41 F6 C1 02 74 6D 41 0F B7 4C D0 02 48 8B 87 28 05 00 00 83 3C 88 00 74 5A 0F 28 C4 0F 28 CD 0F 28 D3 F3 41 0F 59 54 D0 0C F3 0F 59 C2 F3 0F 59 CA F3 41 0F 58 03 F3 41 0F 58 4B 04 F3 41 0F 11 03 0F 28 C6 F3 0F 59 C2 F3 41 0F 11 4B 04 0F 28 CF F3 0F 59 CA F3 41 0F 58 43 08 F3 41 0F 58 4B 0C F3 41 0F 11 43 08 F3 41 0F 11 4B 0C 45 0F B7 4C D0 06 41 F6 C1 04 74 58 41 0F B7 4C D0 04 48 8B 87 28 05 00 00 83 3C 88 00 74 45 F3 41 0F 59 5C D0 10 F3 0F 59 E3 F3 0F 59 EB F3 41 0F 58 22 F3 0F 59 F3 F3 41 0F 58 6A 04 F3 0F 59 FB F3 41 0F 58 72 08 F3 41 0F 11 22 F3 41 0F 58 7A 0C F3 41 0F 11 6A 04 F3 41 0F 11 72 08 F3 41 0F 11 7A 0C F3 0F 10 0D ?? ?? ?? ?? FF C3 F3 0F 10 BC 24 F0 00 00 00 3B 9F BC 01 00 00 0F 82 8F FD FF FF 44 0F 28 7C 24 30 44 0F 28 74 24 40 44 0F 28 6C 24 50 44 0F 28 94 24 80 00 00 00 44 0F 28 84 24 A0 00 00 00 0F 28 B4 24 C0 00 00 00 4C 8D 9C 24 D8 00 00 00",
+      "offset": 0,
+      "what": "CLS: ClothBendPass 45310, the loop over the bend constraints (whole loop in the pattern; the cave leaves at 456A6)"
+    },
+    {
+      "id": "CLS3",
+      "group": "CLS",
+      "rva": "0x4030AA",
+      "len": 6,
+      "orig": "48 8D 41 08 8B CA",
+      "kind": "jmp",
+      "target": "caveClsBox",
+      "pattern": "48 8D 41 08 8B CA F3 0F 10 50 F8 0F 2F D6 0F 82 ?? ?? ?? ?? F3 0F 10 60 FC 0F 2F E7 0F 82 ?? ?? ?? ?? F3 0F 10 28 41 0F 2F E8 0F 82 ?? ?? ?? ?? 0F 2F DA 0F 82 ?? ?? ?? ?? 0F 2F CC 0F 82 ?? ?? ?? ?? 0F 2F C5 0F 82 ?? ?? ?? ?? 48 83 C0 10 48 83 E9 01 75 B1 F3 0F 11 75 B0 F3 0F 11 7D B4 F3 44 0F 11 45 B8",
+      "offset": 0,
+      "what": "CLS: PointsBox 403048, the loop over all points (whole loop in the pattern; the cave leaves at 4030FF)"
     },
     {
       "id": "E1A",
@@ -881,6 +1112,36 @@
       "target": "cavePDS",
       "pattern": "66 90 8B 41 30 39 41 2C 0F 95 05 ?? ?? ?? ?? 0F B6 05 ?? ?? ?? ?? 84 C0 75 E8 C3",
       "offset": 22
+    },
+    {
+      "id": "DPW1",
+      "group": "DPW",
+      "rva": "0xE6A75",
+      "len": 5,
+      "orig": "E8 9A 13 FA FF",
+      "kind": "call",
+      "target": "caveDpwWait",
+      "call_at": 0,
+      "callee": "0x87E14",
+      "pattern": "80 B9 80 3F 00 00 00 8B F2 0F 29 74 24 40 48 8B D9 0F 28 F3 74 05 E8 ?? ?? ?? ?? 48 8D BB A0 61 00 00 48 8B D3 48 8B CF E8 ?? ?? ?? ?? 48 8B 8B 18 47 00 00",
+      "offset": 22,
+      "callee_pattern": "40 53 48 83 EC 20 80 B9 28 77 00 00 00 48 8B D9",
+      "what": "DPW: frame begin E6A50 (2.02: 7D9B6C), the call that waits for the Present thread. It moves behind the next call"
+    },
+    {
+      "id": "DPW2",
+      "group": "DPW",
+      "rva": "0xE6A87",
+      "len": 5,
+      "orig": "E8 54 0E 00 00",
+      "kind": "call",
+      "target": "caveDpwUpdate",
+      "call_at": 0,
+      "callee": "0xE78E0",
+      "pattern": "80 B9 80 3F 00 00 00 8B F2 0F 29 74 24 40 48 8B D9 0F 28 F3 74 05 E8 ?? ?? ?? ?? 48 8D BB A0 61 00 00 48 8B D3 48 8B CF E8 ?? ?? ?? ?? 48 8B 8B 18 47 00 00",
+      "offset": 40,
+      "callee_pattern": "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 48 89 78 20 41 57 48 81 EC 50 01 00 00 80 B9 20 0D 00 00 00",
+      "what": "DPW: PagePoolFrameUpdate, which writes token 0x95 and flushes; the wait for the last Present runs right after it"
     },
     {
       "id": "W6",
@@ -3578,9 +3839,120 @@
       "pattern": "4C 8B 03 4D 85 C0 74 47",
       "offset": 0,
       "what": "OPF: 1A7408 attached-child loop K=2/1 child obj prefetch (pure prefetcht0, preserves eax=1)"
+    },
+    {
+      "id": "GCV1",
+      "group": "GCV",
+      "rva": "0x11AD18",
+      "len": 6,
+      "orig": "48 8B 01 FF 50 40",
+      "kind": "call",
+      "target": "caveGcvA",
+      "call_at": 0,
+      "pattern": "48 8B 4B 20 48 8D BB 28 05 00 00 48 8B 01 FF 50 40 44 8B 47 44 48 8B 4F 30",
+      "offset": 11,
+      "what": "GCV: SynFlushComputeStateEx 11AC2C `mov rax, [rcx]; call [rax+40h]` = GetCompletedValue of the fence [ctx+20h] -> caveGcvA: ring rdi = ctx+528h, n = esi; the kept value when it is >= the stamp the game compares next"
+    },
+    {
+      "id": "GCV2",
+      "group": "GCV",
+      "rva": "0x11A83D",
+      "len": 6,
+      "orig": "48 8B 01 FF 50 40",
+      "kind": "call",
+      "target": "caveGcvB",
+      "call_at": 0,
+      "pattern": "48 8B 4F 20 48 8D 9F D8 04 00 00 48 8B 01 FF 50 40 44 8B 43 44 48 8B D0",
+      "offset": 11,
+      "what": "GCV: SynFlushComputeDescriptors 11A6CC `mov rax, [rcx]; call [rax+40h]` = GetCompletedValue of the fence [ctx+20h] -> caveGcvB: ring rbx = ctx+4D8h, n = esi"
+    },
+    {
+      "id": "GCV3",
+      "group": "GCV",
+      "rva": "0x11B63A",
+      "len": 6,
+      "orig": "48 8B 01 FF 50 40",
+      "kind": "call",
+      "target": "caveGcvB",
+      "call_at": 0,
+      "pattern": "48 8D 99 78 05 00 00 48 8B 49 20 48 8B 01 FF 50 40 44 8B 43 44 48 8B D0",
+      "offset": 11,
+      "what": "GCV: SynComputeStateReserveDescRingRange 11B604 `mov rax, [rcx]; call [rax+40h]` = GetCompletedValue of the fence [ctx+20h] -> caveGcvB: ring rbx = ctx+578h, n = esi"
+    },
+    {
+      "id": "GCV4",
+      "group": "GCV",
+      "rva": "0x11A754",
+      "len": 6,
+      "orig": "48 8B 01 FF 50 40",
+      "kind": "call",
+      "target": "caveGcvD",
+      "call_at": 0,
+      "pattern": "48 8B 4F 20 48 8B 01 FF 50 40 4C 8B 87 80 00 00 00 48 8D 4C 24 38",
+      "offset": 4,
+      "what": "GCV: SynFlushComputeDescriptors 11A6CC `mov rax, [rcx]; call [rax+40h]` = GetCompletedValue of the fence [ctx+20h] -> caveGcvD: the kept value for the upload ring allocator called at GCV5"
+    },
+    {
+      "id": "GCV5",
+      "group": "GCV",
+      "rva": "0x11A782",
+      "len": 5,
+      "orig": "E8 B1 E4 FF FF",
+      "kind": "call",
+      "target": "caveGcvAlloc",
+      "call_at": 0,
+      "callee": "0x118C38",
+      "pattern": "4C 8B C8 48 8D 4C 24 40 48 8B D3 48 89 4C 24 20 48 8D 8F 88 01 00 00 E8 ?? ?? ?? ?? 84 C0 75 2B",
+      "offset": 23,
+      "what": "GCV: UploadRingAllocate 118C38(ring, size, stamp, completed, out*, needed*), rdi = ctx -> caveGcvAlloc: when it fails with the kept value the fence is read and it runs again"
     }
   ],
   "deps": [
+    {
+      "group": "MPT",
+      "rva": "0x80F9F",
+      "len": 151,
+      "fnv1a": "0x7FDC6DBB",
+      "what": "MPT: the replaced counter loop",
+      "pattern": "85 C0 74 47 41 8B 42 20 C1 E0 10 8B C8 85 C0 74 2A 49 8B 42 18 8B 40 48 48 81 F9 00 00 04 00 75 6F 48 C1 E8 12 44 3B C8 73 11 49 8B 02 4A 8D 14 48 42 0F B7 04 48 66 85 C0 75 43 49 8B CA 41 FF C1 E8 ?? ?? ?? ?? 44 3B C8 72 B9 41 8B 52 14 41 39 52 24 41 0F 43 52 24 41 89 52 08 8D 4A 01 66 41 39 4A 28 66 41 0F 43 4A 28 41 FF 42 10 66 41 89 4A 0C 41 39 52 10 73 0D 48 83 C4 28 C3 66 FF C8 66 89 02 EB B5 41 C7 42 10 00 00 00 00 EB E9 33 D2 48 F7 F1 EB 8E",
+      "poff": 0
+    },
+    {
+      "group": "MPT",
+      "rva": "0x81080",
+      "len": 43,
+      "fnv1a": "0x930835E0",
+      "what": "MPT: the number of counters",
+      "pattern": "8B 41 20 C1 E0 10 44 8B C0 85 C0 74 1B 48 8B 41 18 8B 40 48 49 81 F8 00 00 04 00 75 05 48 C1 E8 12 C3 33 D2 49 F7 F0 C3 33 C0 C3",
+      "poff": 0
+    },
+    {
+      "group": "VST",
+      "rva": "0x1474AC",
+      "len": 638,
+      "fnv1a": "0x66A768BE",
+      "what": "VST: the per level setup (constants in xmm8..xmm11, stack places)",
+      "pattern": "48 8B C4 48 89 58 18 55 56 57 41 54 41 55 41 56 41 57 48 8D A8 A8 FD FF FF 48 81 EC 20 03 00 00 0F 29 70 B8 0F 29 78 A8 44 0F 29 40 98 44 0F 29 48 88 44 0F 29 90 78 FF FF FF 44 0F 29 98 68 FF FF FF 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 B0 01 00 00 8B 81 D8 00 04 00 4C 8B FA 44 8B A1 F8 00 04 00 48 8B F9 44 8B B1 00 01 04 00 44 3B E0 48 89 55 C8 44 0F 47 E0 44 89 74 24 40 8B 81 E4 00 04 00 89 44 24 30 8B 81 E8 00 04 00 89 44 24 34 44 89 64 24 70 45 3B F4 0F 83 ?? ?? ?? ?? F3 44 0F 10 15 ?? ?? ?? ?? 4B 8D 04 B6 F3 44 0F 10 05 ?? ?? ?? ?? 48 8D B5 70 01 00 00 F3 44 0F 10 1D ?? ?? ?? ?? 48 8D 4C 24 50 48 C1 E0 06 4C 8D 92 00 01 00 00 48 2B F1 48 05 C0 01 04 00 48 03 C7 48 89 75 C0 48 89 44 24 78 41 BD 01 00 00 00 8B 8F FC 00 04 00 41 8B D5 45 8B 87 58 01 00 00 41 03 CE 41 0F 10 47 10 D3 E2 41 B9 02 00 00 00 41 D1 E8 48 8D 4D 40 45 22 C5 F3 0F 7F 44 24 50 66 44 0F 6E CA 49 8B D2 45 0F 5B C9 F3 45 0F 59 C8 E8 ?? ?? ?? ?? 45 33 C9 C7 44 24 20 03 00 00 00 48 8D 55 00 48 8D 4D 40 45 8D 41 05 E8 ?? ?? ?? ?? 45 8B CD C7 44 24 20 03 00 00 00 41 B8 05 00 00 00 48 8D 55 10 48 8D 4D 40 0F 10 00 66 0F 7F 85 70 01 00 00 E8 ?? ?? ?? ?? 45 8B CD C7 44 24 20 02 00 00 00 41 BD 05 00 00 00 48 8D 55 20 45 8B C5 48 8D 4D 40 0F 10 00 66 0F 7F 85 80 01 00 00 E8 ?? ?? ?? ?? 45 33 C9 C7 44 24 20 02 00 00 00 45 8B C5 48 8D 55 30 48 8D 4D 40 0F 10 00 66 0F 7F 85 90 01 00 00 E8 ?? ?? ?? ?? 41 0F 28 F1 48 8D 9D 70 01 00 00 F3 41 0F 5E B7 44 01 00 00 4F 8D 3C B6 41 BD 04 00 00 00 49 C1 E7 06 0F 10 00 66 0F 7F 85 A0 01 00 00 33 C9 48 8D 44 24 50 48 03 C1 F3 0F 10 04 06 F3 0F 5C 00 F3 0F 11 44 0D F0 48 83 C1 04 48 83 F9 10 7C DF 0F 28 DE 4C 8D 45 F0 48 8D 54 24 50 48 8B CB E8 ?? ?? ?? ?? 48 8D 97 10 02 04 00 4C 8B C3 49 03 D7 E8 ?? ?? ?? ?? 48 83 C3 10 48 83 C6 10 49 83 ED 01 75 A9 48 8D 97 10 02 04 00 49 03 D7 4C 8D 44 24 50 48 8D 4C 24 50 E8 ?? ?? ?? ?? 8B 44 24 34 45 33 D2 44 89 54 24 38 85 C0 0F 84 ?? ?? ?? ??",
+      "poff": 0
+    },
+    {
+      "group": "VST",
+      "rva": "0x147730",
+      "len": 951,
+      "fnv1a": "0x69BA0EED",
+      "what": "VST: the replaced tile loop and its way out",
+      "pattern": "F3 0F 10 7C 24 50 8B 5C 24 30 45 33 ED 85 DB 0F 84 ?? ?? ?? ?? 41 8B F6 44 8B 74 24 34 41 0F AF F6 41 03 F2 0F AF F3 48 8B 87 20 17 04 00 46 8D 3C 2E 42 F7 04 B8 00 00 02 00 0F 85 ?? ?? ?? ?? 48 8B 44 24 78 0F 57 C0 44 8B 87 E4 00 04 00 33 D2 44 8B 8F E8 00 04 00 41 0F 28 CB 83 65 9C 00 41 0F 28 DB 0F 10 10 83 65 88 00 45 32 DB 83 65 8C 00 83 64 24 5C 00 F3 0F 5C CA 83 64 24 6C 00 83 65 DC 00 F3 49 0F 2A C0 8B C3 44 89 5C 24 3C C7 45 98 CD CC CC 3D 0F C6 D2 55 F3 0F 5C DA 41 0F 28 D1 F3 0F 59 C1 41 0F 28 C9 F3 48 0F 2C C8 0F 57 C0 F3 48 0F 2A C0 42 8D 04 29 41 F7 F0 F3 0F 5E C8 8B CA 33 D2 0F 57 C0 F3 49 0F 2A C6 F3 0F 11 4D 90 F3 0F 58 C9 F3 0F 5E D0 0F 57 C0 F3 48 0F 2A C1 F3 0F 11 55 94 F3 0F 58 D2 F3 41 0F 58 C0 F3 0F 59 C1 F3 41 0F 5C C1 41 0F 57 C2 F3 0F 11 45 80 0F 57 C0 F3 49 0F 2A C1 F3 0F 59 C3 F3 48 0F 2C C0 0F 57 C0 41 03 C2 41 F7 F1 33 C0 8B CA F3 48 0F 2A C1 F3 41 0F 58 C0 F3 0F 59 C2 F3 41 0F 5C C1 41 0F 57 C2 F3 0F 11 45 84 F3 0F 10 44 04 60 F3 0F 58 44 04 50 F3 0F 11 44 05 D0 48 83 C0 04 48 83 F8 10 7C E4 0F 28 4C 24 50 0F 28 1D ?? ?? ?? ?? 0F 28 45 D0 0F 28 55 80 83 65 EC 00 0F 59 C3 33 C0 0F 5C D0 0F 28 44 24 60 0F 58 C2 0F 58 CA 0F 29 44 24 60 0F 29 4C 24 50 F3 0F 10 44 04 60 F3 0F 58 44 04 50 F3 0F 11 44 05 E0 48 83 C0 04 48 83 F8 10 7C E4 0F 28 4D 90 45 33 E4 0F 28 55 E0 0F 59 D3 0F 28 C2 0F 5C C1 0F 58 CA 0F 29 44 24 60 0F 29 4C 24 50 45 84 DB 0F 85 ?? ?? ?? ?? 83 65 A8 00 4C 8D 0D ?? ?? ?? ?? 83 65 AC 00 48 8D 4D 40 83 65 B8 00 BA 10 00 00 00 83 65 BC 00 41 8B DC 48 03 DB F3 0F 11 7D A0 41 FF C4 F3 0F 11 75 A4 41 8B C4 44 8D 42 F3 83 E0 03 48 03 C0 F3 0F 10 84 C5 70 01 00 00 F3 0F 10 8C C5 74 01 00 00 F3 0F 11 45 B0 F3 0F 11 4D B4 E8 ?? ?? ?? ?? 0F 28 45 A0 4C 8D 4D 60 F3 0F 10 8C DD 70 01 00 00 4C 8D 45 50 83 65 58 00 48 8D 55 40 83 65 5C 00 48 8D 4D 70 66 0F 7F 45 40 F3 0F 10 84 DD 74 01 00 00 83 65 4C 00 F3 0F 11 45 54 0F 28 45 B0 66 0F 7F 45 60 83 65 6C 00 F3 0F 11 4D 50 E8 ?? ?? ?? ?? BA 10 00 00 00 48 8D 44 24 50 48 89 85 C0 00 00 00 4C 8D 0D ?? ?? ?? ?? 48 8D 45 40 48 8D 8D 40 01 00 00 48 89 85 C8 00 00 00 44 8D 42 F3 E8 ?? ?? ?? ?? 48 8D 8D C0 00 00 00 E8 ?? ?? ?? ?? 44 8B 5C 24 3C 84 C0 45 0F B6 DB B8 01 00 00 00 44 0F 45 D8 44 89 5C 24 3C 41 83 FC 04 0F 82 ?? ?? ?? ?? 48 8B 87 20 17 04 00 44 8B 54 24 38 8B 5C 24 30 45 84 DB 0F 85 ?? ?? ?? ?? 42 0F BA 34 B8 12 41 FF C5 44 3B EB 0F 82 ?? ?? ?? ?? 44 8B 74 24 40 8B 44 24 34 41 BD 01 00 00 00 45 03 D5 44 89 54 24 38 44 3B D0 0F 82 ?? ?? ?? ?? 44 8B 64 24 70 4C 8B 7D C8 45 03 F5 48 81 44 24 78 40 01 00 00 48 8B 75 C0 44 89 74 24 40 4D 8D 97 00 01 00 00 45 3B F4 0F 82 ?? ?? ?? ?? 48 8B 8D B0 01 00 00 48 33 CC E8 ?? ?? ?? ?? 4C 8D 9C 24 20 03 00 00 49 8B 5B 50 41 0F 28 73 F0 41 0F 28 7B E0 45 0F 28 43 D0 45 0F 28 4B C0 45 0F 28 53 B0 45 0F 28 5B A0 49 8B E3 41 5F 41 5E 41 5D 41 5C 5F 5E 5D C3 42 0F BA 2C B8 12 E9 ?? ?? ?? ??",
+      "poff": 0
+    },
+    {
+      "group": "VST",
+      "rva": "0x147B50",
+      "len": 2013,
+      "fnv1a": "0x0EBC7F79",
+      "what": "VST: the triangle-box test the replacement repeats",
+      "pattern": "48 8B C4 48 89 58 10 55 48 8D A8 68 FF FF FF 48 81 EC 90 01 00 00 0F 29 70 E8 0F 29 78 D8 44 0F 29 40 C8 44 0F 29 48 B8 44 0F 29 50 A8 44 0F 29 58 98 44 0F 29 60 88 44 0F 29 A8 78 FF FF FF 44 0F 29 B0 68 FF FF FF 44 0F 29 B8 58 FF FF FF 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 45 E0 48 8B D9 48 8D 54 24 60 48 8B 09 E8 ?? ?? ?? ?? 48 8B 4B 08 4C 8D 44 24 60 48 8D 54 24 30 E8 ?? ?? ?? ?? 48 8B 4B 08 4C 8D 44 24 60 48 83 C1 10 48 8D 54 24 70 E8 ?? ?? ?? ?? 48 8B 4B 08 4C 8D 44 24 60 48 83 C1 20 48 8D 54 24 40 E8 ?? ?? ?? ?? 48 8B 0B 4C 8D 44 24 60 48 8D 55 80 E8 ?? ?? ?? ?? 4C 8D 44 24 30 48 8D 55 B0 48 8D 4C 24 70 E8 ?? ?? ?? ?? 4C 8D 44 24 70 48 8D 55 C0 48 8D 4C 24 40 E8 ?? ?? ?? ?? 4C 8D 44 24 40 48 8D 55 D0 48 8D 4C 24 30 E8 ?? ?? ?? ?? F3 44 0F 10 45 B0 0F 57 F6 44 0F 2F C6 F3 0F 10 3D ?? ?? ?? ?? 45 0F 28 D8 0F 82 ?? ?? ?? ?? F3 0F 10 65 B4 0F 2F E6 44 0F 28 D4 73 04 44 0F 57 D7 F3 0F 10 4D B8 0F 2F CE 44 0F 28 C9 0F 82 ?? ?? ?? ?? F3 0F 10 5C 24 44 F3 44 0F 10 7C 24 38 F3 0F 10 6C 24 34 41 0F 28 C7 F3 44 0F 10 74 24 48 F3 44 0F 10 6D 84 F3 44 0F 10 65 88 41 0F 28 D5 F3 0F 59 C4 F3 0F 59 D9 F3 0F 59 E9 F3 41 0F 59 D1 F3 0F 5C E8 41 0F 28 C6 F3 0F 59 C4 F3 0F 5C D8 41 0F 28 C4 F3 41 0F 59 C2 F3 0F 58 D0 0F 28 C3 F3 0F 5D C5 0F 2F C2 0F 87 ?? ?? ?? ?? F3 0F 5F DD 0F 57 D7 0F 2F DA 0F 82 ?? ?? ?? ?? F3 0F 10 44 24 30 41 0F 28 D0 F3 0F 10 6C 24 40 41 0F 28 D8 F3 0F 59 C1 F3 41 0F 59 D6 F3 44 0F 10 75 80 F3 41 0F 59 DF F3 0F 5C D8 0F 28 C5 F3 0F 59 C1 41 0F 28 CE F3 41 0F 59 C9 F3 0F 5C D0 41 0F 28 C4 F3 41 0F 59 C3 F3 0F 58 C8 0F 28 C2 F3 0F 5D C3 0F 2F C1 0F 87 ?? ?? ?? ?? F3 0F 5F D3 0F 57 CF 0F 2F D1 0F 82 ?? ?? ?? ?? F3 0F 10 5C 24 70 41 0F 28 C0 F3 44 0F 10 4C 24 74 0F 28 D5 F3 44 0F 59 44 24 44 41 0F 28 CE F3 41 0F 59 C1 F3 0F 59 D4 F3 0F 59 DC F3 41 0F 5C D0 F3 41 0F 59 CA F3 0F 5C D8 41 0F 28 C5 F3 41 0F 59 C3 F3 0F 58 C8 0F 28 C2 F3 0F 5D C3 0F 2F C1 0F 87 ?? ?? ?? ?? F3 0F 5F D3 0F 57 CF 0F 2F D1 0F 82 ?? ?? ?? ?? F3 0F 10 6D C0 0F 2F EE 0F 83 ?? ?? ?? ?? 0F 28 C5 0F 57 C7 F3 0F 11 44 24 24 F3 0F 10 4D C4 0F 2F CE 0F 82 ?? ?? ?? ?? F3 0F 11 4C 24 20 F3 0F 10 55 C8 0F 2F D6 44 0F 28 DA 0F 82 ?? ?? ?? ?? F3 44 0F 10 44 24 44 0F 28 C1 F3 41 0F 59 C7 0F 28 E2 F3 41 0F 59 E0 44 0F 28 D2 F3 44 0F 59 54 24 34 41 0F 28 DD F3 41 0F 59 DB F3 44 0F 5C D0 0F 28 C1 F3 0F 59 44 24 48 F3 0F 5C E0 41 0F 28 C4 F3 0F 59 44 24 20 F3 0F 58 D8 0F 28 C4 F3 41 0F 5D C2 0F 2F C3 0F 87 ?? ?? ?? ?? F3 41 0F 5F E2 0F 57 DF 0F 2F E3 0F 82 ?? ?? ?? ?? 0F 28 C2 0F 28 E5 F3 0F 59 44 24 30 44 0F 28 D5 F3 0F 59 64 24 48 41 0F 28 DE F3 0F 59 54 24 40 F3 41 0F 59 DB F3 44 0F 10 5C 24 24 F3 0F 5C E2 F3 45 0F 59 D7 F3 44 0F 5C D0 41 0F 28 C4 F3 41 0F 59 C3 F3 0F 58 D8 0F 28 C4 F3 41 0F 5D C2 0F 2F C3 0F 87 ?? ?? ?? ?? F3 41 0F 5F E2 0F 57 DF 0F 2F E3 0F 82 ?? ?? ?? ?? F3 0F 10 64 24 70 0F 28 D9 F3 0F 59 5C 24 30 0F 28 C5 F3 0F 59 44 24 34 41 0F 28 D6 F3 0F 59 54 24 20 F3 0F 5C D8 F3 0F 59 CC 41 0F 28 C5 F3 41 0F 59 E9 F3 41 0F 59 C3 F3 0F 5C CD F3 0F 58 D0 0F 28 C1 F3 0F 5D C3 0F 2F C2 0F 87 ?? ?? ?? ?? F3 0F 5F CB 0F 57 D7 0F 2F CA 0F 82 ?? ?? ?? ?? F3 0F 10 5D D0 0F 2F DE 44 0F 28 D3 73 04 44 0F 57 D7 F3 0F 10 55 D4 0F 2F D6 0F 82 ?? ?? ?? ?? F3 0F 11 54 24 24 F3 0F 10 6D D8 0F 2F EE 0F 82 ?? ?? ?? ?? F3 0F 11 6C 24 20 0F 28 CD 0F 28 C2 F3 0F 59 4C 24 34 44 0F 28 DD F3 41 0F 59 C7 F3 45 0F 59 D9 F3 0F 5C C8 F3 0F 11 4C 24 28 F3 0F 10 4C 24 78 0F 28 C1 F3 0F 59 C2 F3 44 0F 5C D8 41 0F 28 C4 F3 0F 59 44 24 24 F3 44 0F 11 5C 24 50 45 0F 28 DD F3 44 0F 59 5C 24 20 F3 44 0F 58 D8 F3 0F 10 44 24 50 F3 0F 5D 44 24 28 41 0F 2F C3 0F 87 ?? ?? ?? ?? F3 0F 10 44 24 50 44 0F 57 DF F3 0F 5F 44 24 28 41 0F 2F C3 0F 82 ?? ?? ?? ?? 0F 28 C5 44 0F 28 DB F3 0F 59 44 24 30 F3 45 0F 59 DF F3 0F 59 EC F3 44 0F 5C D8 41 0F 28 C4 F3 41 0F 59 C2 F3 44 0F 11 5C 24 28 44 0F 28 D9 F3 44 0F 59 DB F3 44 0F 5C DD 41 0F 28 EE F3 0F 59 6C 24 20 F3 0F 58 E8 41 0F 28 C3 F3 0F 5D 44 24 28 0F 2F C5 0F 87 ?? ?? ?? ?? F3 44 0F 5F 5C 24 28 0F 57 EF 44 0F 2F DD 0F 82 ?? ?? ?? ?? 44 0F 28 DA 0F 28 C3 F3 0F 59 54 24 40 41 0F 28 EE F3 0F 59 6C 24 24 F3 41 0F 59 C1 F3 44 0F 59 DC F3 41 0F 59 D8 F3 44 0F 5C D8 41 0F 28 C5 F3 41 0F 59 C2 F3 0F 5C D3 F3 0F 58 E8 0F 28 C2 F3 41 0F 5D C3 0F 2F C5 0F 87 ?? ?? ?? ?? F3 41 0F 5F D3 0F 57 EF 0F 2F D5 0F 82 ?? ?? ?? ?? 0F 28 C4 F3 0F 5D 44 24 30 F3 0F 5D 44 24 40 41 0F 2F C6 0F 87 ?? ?? ?? ?? F3 0F 5F 64 24 30 44 0F 57 F7 F3 0F 5F 64 24 40 41 0F 2F E6 0F 82 ?? ?? ?? ?? 41 0F 28 C1 F3 0F 5D 44 24 34 F3 41 0F 5D C0 41 0F 2F C5 0F 87 ?? ?? ?? ?? F3 44 0F 5F 4C 24 34 44 0F 57 EF F3 45 0F 5F C8 45 0F 2F CD 0F 82 ?? ?? ?? ?? 0F 28 C1 F3 41 0F 5D C7 F3 0F 5D 44 24 48 41 0F 2F C4 0F 87 ?? ?? ?? ?? F3 41 0F 5F CF 44 0F 57 E7 F3 0F 5F 4C 24 48 41 0F 2F CC 0F 82 ?? ?? ?? ?? 48 8B 4B 08 48 8D 54 24 60 E8 ?? ?? ?? ?? F3 0F 10 4C 24 68 0F 2F CE 48 8B 0B 0F 87 ?? ?? ?? ?? F3 0F 10 59 18 F3 0F 10 44 24 64 0F 2F C6 0F 87 ?? ?? ?? ?? F3 0F 10 51 14 F3 0F 10 44 24 60 0F 2F C6 0F 87 ?? ?? ?? ?? F3 0F 10 49 10 48 8D 4D 90 E8 ?? ?? ?? ?? 48 8B 4B 08 48 8D 55 90 48 83 C1 30 E8 ?? ?? ?? ?? 48 8D 55 80 0F 28 F8 48 8D 4C 24 60 E8 ?? ?? ?? ?? 48 8B 0B 0F 2F 70 08 0F 82 ?? ?? ?? ?? F3 0F 10 59 18 0F 2F 70 04 0F 82 ?? ?? ?? ?? F3 0F 10 51 14 0F 2F 30 0F 82 ?? ?? ?? ?? F3 0F 10 49 10 48 8D 4D A0 E8 ?? ?? ?? ?? 48 8B 4B 08 48 8D 55 A0 48 83 C1 30 E8 ?? ?? ?? ?? F3 0F 59 C7 0F 2F C6 77 04 B0 01 EB 02 32 C0 48 8B 4D E0 48 33 CC E8 ?? ?? ?? ?? 4C 8D 9C 24 90 01 00 00 49 8B 5B 18 41 0F 28 73 F0 41 0F 28 7B E0 45 0F 28 43 D0 45 0F 28 4B C0 45 0F 28 53 B0 45 0F 28 5B A0 45 0F 28 63 90 45 0F 28 6B 80 45 0F 28 B3 70 FF FF FF 45 0F 28 BB 60 FF FF FF 49 8B E3 5D C3 44 0F 57 DF E9 ?? ?? ?? ?? 0F 28 C1 0F 57 C7 F3 0F 11 44 24 20 E9 ?? ?? ?? ?? F3 0F 11 6C 24 24 E9 ?? ?? ?? ?? 44 0F 57 CF E9 ?? ?? ?? ?? F3 0F 10 59 08 E9 ?? ?? ?? ?? F3 0F 10 59 08 E9 ?? ?? ?? ?? 0F 28 C2 0F 57 C7 F3 0F 11 44 24 24 E9 ?? ?? ?? ?? 44 0F 57 DF E9 ?? ?? ?? ?? 0F 28 C5 0F 57 C7 F3 0F 11 44 24 20 E9 ?? ?? ?? ?? F3 0F 10 51 04 E9 ?? ?? ?? ?? F3 0F 10 51 04 E9 ?? ?? ?? ?? F3 0F 10 09 E9 ?? ?? ?? ?? F3 0F 10 09 E9 ?? ?? ?? ??",
+      "poff": 0
+    },
     {
       "group": "LO",
       "rva": "0x1C2EB8E",
@@ -3728,15 +4100,6 @@
       "what": "mov rcx,[45BA1E0] (padMgr global)",
       "pattern": "40 80 3A 00 48 8B FA 48 8B D9 0F 85 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ??",
       "poff": 16
-    },
-    {
-      "group": "X1",
-      "rva": "0x31EAA7",
-      "len": 64,
-      "fnv1a": "0x1085B0FE",
-      "what": "434E18 2-s probe writes the connected bytes +69850h",
-      "pattern": "41 8B DF 48 8D B7 50 98 06 00 48 8D AF 54 98 06 00 48 8B D5 8B CB FF 15 ?? ?? ?? ?? 85 C0 74 1B FF C3 48 83 C5 14 48 83 C6 14 83 FB 04 72 E2 44 89 BF A0 98 06 00 E9 ?? ?? ?? ?? C6 06 01 EB E0",
-      "poff": 0
     },
     {
       "group": "MW",
@@ -4978,6 +5341,38 @@
       "what": "UTM: KTGLGraph.Cache.UpdateTileMapping 126630..1266D4 (SRWLock loop + 0x290900 call)",
       "pattern": "40 53 57 41 57 48 83 EC 20 0F B6 81 C8 0C 00 00 48 8B F9 84 C0 75 7C 48 89 6C 24 40 48 89 74 24 48 4C 89 74 24 50 66 66 0F 1F 84 00 00 00 00 00 48 8D 8F C0 0C 00 00 FF 15 ?? ?? ?? ?? 4C 8D 8F F0 08 00 00 4C 8D 87 A8 00 00 00 48 8D 97 08 06 00 00 48 8D 8F A8 06 00 00 E8 ?? ?? ?? ?? 0F B6 87 C8 0C 00 00 48 8D 8F C0 0C 00 00 84 C0 75 2C FF 15 ?? ?? ?? ?? 8B 87 B4 06 00 00 39 87 B8 06 00 00 75 AC 48 8B 74 24 48 48 8B 6C 24 40 4C 8B 74 24 50 48 83 C4 20 41 5F 5F 5B C3",
       "poff": 0
+    },
+    {
+      "group": "GCV",
+      "rva": "0x11AD1E",
+      "bytes": "44 8B 47 44 48 8B 4F 30 4C 8B 93 80 00 00 00 45 8D 0C 30 41 8D 51 FF 4C 8B 3C D1 49 3B C7 0F 82 DC 00 00 00",
+      "what": "GCV1: stamp r15 = [rdi+30h][(u32)([rdi+44h] + esi - 1)], cmp rax, r15; jb wait",
+      "pattern": "44 8B 47 44 48 8B 4F 30 4C 8B 93 80 00 00 00 45 8D 0C 30 41 8D 51 FF 4C 8B 3C D1 49 3B C7 0F 82 ?? ?? ?? ??",
+      "poff": 0
+    },
+    {
+      "group": "GCV",
+      "rva": "0x11A843",
+      "bytes": "44 8B 43 44 48 8B D0 48 8B 43 30 4C 8B 97 80 00 00 00 45 8D 0C 30 41 8D 49 FF 4C 8B 34 C8 49 3B D6 72 58",
+      "what": "GCV2: stamp r14 = [rbx+30h][(u32)([rbx+44h] + esi - 1)], cmp rdx, r14; jb wait",
+      "pattern": "00 00 48 8B 01 FF 50 40 44 8B 43 44 48 8B D0 48 8B 43 30 4C 8B 97 80 00 00 00 45 8D 0C 30 41 8D 49 FF 4C 8B 34 C8 49 3B D6 72 58",
+      "poff": 8
+    },
+    {
+      "group": "GCV",
+      "rva": "0x11B640",
+      "bytes": "44 8B 43 44 48 8B D0 48 8B 43 30 4C 8B 97 80 00 00 00 45 8D 0C 30 41 8D 49 FF 4C 8B 34 C8 49 3B D6 72 58",
+      "what": "GCV3: the same with the ring ctx+578h",
+      "pattern": "8D 99 78 05 00 00 48 8B 49 20 48 8B 01 FF 50 40 44 8B 43 44 48 8B D0 48 8B 43 30 4C 8B 97 80 00 00 00 45 8D 0C 30 41 8D 49 FF 4C 8B 34 C8 49 3B D6 72 58",
+      "poff": 16
+    },
+    {
+      "group": "GCV",
+      "rva": "0x118C38",
+      "bytes": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 4C 8B 59 40 49 8B F1 49 8B E8 48 8B FA 48 8B D9 4D 3B 4B 10 72 65 4D 8B 53 08 4C 3B D7 0F 83 90 00 00 00 49 8B 4B 20 49 8B D2 4C 8B C1 4C 8B D2 49 8B C0 48 85 C9 74 2B 48 3B 71 10 72 25 4C 8B 41 08 49 8B D3 48 8B CB E8 2F 01 00 00 4D 8B 53 08 49 8B 4B 20 49 8B D2 4C 8B C1 48 8B C1 4C 3B D7 72 CA 4C 3B D7 73 4B 48 85 C0 75 36 4C 8B 5B 38 4C 89 5B 40 49 3B 73 10 73 9B 48 8B 4C 24 58 48 85 C9 74 07 49 8B 43 10 48 89 01 32 C0 48 8B 5C 24 30 48 8B 6C 24 38 48 8B 74 24 40 48 83 C4 20 5F C3 48 8B 4C 24 58 48 85 C9 74 DF 48 8B 40 10 EB D6 48 8B 54 24 50 48 8B 4B 10 49 03 0B 4D 8B 4B 18 48 89 0A 48 8B 4B 18 49 03 0B 48 89 4A 08 4D 85 C9 74 19 49 39 69 10 75 13 4C 8B C7 49 8B D1 48 8B CB E8 92 00 00 00 4D 8B",
+      "what": "GCV5: UploadRingAllocate: hands out the current block when tag <= completed, joins the next free ones, fails without handing out",
+      "pattern": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 4C 8B 59 40 49 8B F1 49 8B E8 48 8B FA 48 8B D9 4D 3B 4B 10 72 65 4D 8B 53 08 4C 3B D7 0F 83 ?? ?? ?? ?? 49 8B 4B 20 49 8B D2 4C 8B C1 4C 8B D2 49 8B C0 48 85 C9 74 2B 48 3B 71 10 72 25 4C 8B 41 08 49 8B D3 48 8B CB E8 ?? ?? ?? ?? 4D 8B 53 08 49 8B 4B 20 49 8B D2 4C 8B C1 48 8B C1 4C 3B D7 72 CA 4C 3B D7 73 4B 48 85 C0 75 36 4C 8B 5B 38 4C 89 5B 40 49 3B 73 10 73 9B 48 8B 4C 24 58 48 85 C9 74 07 49 8B 43 10 48 89 01 32 C0 48 8B 5C 24 30 48 8B 6C 24 38 48 8B 74 24 40 48 83 C4 20 5F C3 48 8B 4C 24 58 48 85 C9 74 DF 48 8B 40 10 EB D6 48 8B 54 24 50 48 8B 4B 10 49 03 0B 4D 8B 4B 18 48 89 0A 48 8B 4B 18 49 03 0B 48 89 4A 08 4D 85 C9 74 19 49 39 69 10 75 13 4C 8B C7 49 8B D1 48 8B CB E8 ?? ?? ?? ?? 4D 8B",
+      "poff": 0
     }
   ],
   "_comment_groups": "Group manifest (M3 D-F1): resolve = C++ condition evaluated in ef_install.cpp (platform::, <file>::set, samelook::, extraperf::) deciding whether the group's sites are resolved at boot. gen_header.py emits GEN_FOR_EACH_GROUP and fails if a site group has no row.",
@@ -5006,6 +5401,11 @@
       "group": "VRRHOLD",
       "resolve": "vrr::set.vrr != 0 && vrr::set.holdWindowFix != 0",
       "why": ""
+    },
+    {
+      "group": "VRRTICK",
+      "resolve": "vrr::set.realTick != 0",
+      "why": "installed with VRR; stock ticks while VRR is off"
     },
     {
       "group": "VRRHS",
@@ -5080,6 +5480,31 @@
     {
       "group": "X1",
       "resolve": "cpucaves::set.x1 != 0",
+      "why": ""
+    },
+    {
+      "group": "VST",
+      "resolve": "cpucaves::set.vst != 0",
+      "why": ""
+    },
+    {
+      "group": "MPT",
+      "resolve": "cpucaves::set.mpt != 0",
+      "why": ""
+    },
+    {
+      "group": "PGR",
+      "resolve": "cpucaves::set.pgr != 0",
+      "why": ""
+    },
+    {
+      "group": "SJW",
+      "resolve": "stagewait::set.sjw != 0",
+      "why": ""
+    },
+    {
+      "group": "CLS",
+      "resolve": "clothsolve::set.cls != 0",
       "why": ""
     },
     {
@@ -5180,6 +5605,11 @@
     {
       "group": "GF",
       "resolve": "presentwaits::set.gf != 0",
+      "why": ""
+    },
+    {
+      "group": "DPW",
+      "resolve": "presentwaits::set.dpw != 0",
       "why": ""
     },
     {
@@ -5355,6 +5785,11 @@
     {
       "group": "SFB",
       "resolve": "objopt::set.sfb != 0",
+      "why": ""
+    },
+    {
+      "group": "GCV",
+      "resolve": "replaycuts::set.gcv != 0",
       "why": ""
     },
     {

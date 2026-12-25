@@ -48,7 +48,7 @@ LEVEL_ALIASES: Dict[str, str] = {
 # prefix dropped) -> default area for its untagged lines. A module's own area is ReportArea= in its manifest.ini (mod_catalog.py).
 OTHER_MOD_AREA: Dict[str, str] = {
     "loading": "load", "fpsshader": "fps", "fps120": "fps", "meterhost": "meters", "negkimeter": "meters",
-    "darkrealm": "rush", "practice": "training", "skins": "outfit", "bodypartmask": "outfit",
+    "darkrealm": "rush", "bossrematch": "rush", "practice": "training", "skins": "outfit", "bodypartmask": "outfit",
     "loader": "update", "modforge": "update", "updater": "update",
 }
 MOD_AREA: Dict[str, str] = {**OTHER_MOD_AREA, **mod_catalog.areas(mod_catalog.SHIPPED)}
@@ -150,10 +150,10 @@ FIRST_PARTY: List[str] = OTHER_FIRST_PARTY + [m.stem for m in mod_catalog.SHIPPE
 OTHER_AREA_SETTINGS: Dict[str, List[str]] = {
     "stream": ["FileLinger", "StreamAhead", "P12", "PFG", "AssetLog", "Debug.AssetLog", "Inflate", "FileLoadPrio_Stream",
                "FileLoadPoll_MaxCpus", "AS_Slots", "PoolConsolidate", "LoadOnlyCpuFixes", "RenderDistance", "XLOD"],
-    "load": ["PL", "PJ", "AutoContinueLoad", "LoadOnlyCpuFixes", "Inflate", "FileLinger", "SaveFilesGate", "StallSeconds"],
+    "load": ["PL", "PJ", "AutoContinueLoad", "SkipStartLogos", "ShortDeath", "LoadOnlyCpuFixes", "Inflate", "FileLinger", "SaveFilesGate", "StallSeconds"],
     "fps": ["VRR.*", "Latency.*", "MaxFps", "FullRate120", "AiTimer120", "AiClock120", "AiStepReal", "GroupTimer120", "GpuOpt.*",
             "VrsCeiling", "VrsRate", "XHALF", "FgAsync", "FGC"],
-    "crash": ["Debug.CrashReport", "DeviceResetGuard", "AssertGuard", "ResInfoGuard", "PadListGuard", "MotionGuard"],
+    "crash": ["Debug.CrashReport", "DeviceResetGuard", "AssertGuard", "ResInfoGuard", "PadListGuard", "MotionGuard", "BitFlipGuard", "UiNodeGuard", "GadgetListGuard"],
     "meters": ["StyleMeter.*", "DpsMeter.*", "FrameMeter.*"],
     "rush": ["Mods.DarkRealm", "Rematch.*", "Rush.*", "Spirit.SoulCoreForms"],
     "training": ["Training.*", "Summon.*", "Practice.*"],

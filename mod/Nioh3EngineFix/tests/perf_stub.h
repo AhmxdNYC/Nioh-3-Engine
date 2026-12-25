@@ -8,6 +8,7 @@
 #include "../../perf/pso_client.h"
 #include "../../perf/vrs_menu.h"
 
+#include "gameopt_stub.h"
 namespace gpuopt {
 State g_stateStub = State::Off;
 bool g_batchStub = false, g_rewriteStub[3] = {};
@@ -21,6 +22,8 @@ void SetBatching(bool on) {  // Standby: the first switch-on installs the hooks
     if (g_stateStub == State::Active || g_stateStub == State::Paused || (on && g_stateStub == State::Standby)) g_stateStub = on ? State::Active : State::Paused;
 }
 void SetRewrite(int i, bool on) { g_rewriteStub[i] = on; }
+int g_umaStub = 0;
+int DefaultAdapterUma(void (*)(const char* fmt, ...)) { return g_umaStub; }  // 1 = a handheld's graphics chip
 int g_vrsSupportStub = 0, g_vrsBootStub = 0, g_vrsLiveCalls = 0, g_vrs4x4Stub = 1;
 bool g_vrsTrackStub = false;
 vrsmenu::Values g_vrsLiveStub;
@@ -40,7 +43,7 @@ bool g_testHooks = false;  // every hook found
 bool g_testAny = false;    // regression #157059: preset row available only inside its test
 const char* g_testPresetName = nullptr;  // regression #157059: the preset row text under test
 bool g_testRestart = false;
-int g_lvStub[kNumOpts] = {}, g_rdStub = 100, g_pvisStub = 100, g_psizeStub = 100, g_sharpStub = 0, g_skipStub = 0, g_resStub = 0;
+int g_lvStub[kNumOpts] = {}, g_rdStub = 100, g_pvisStub = 100, g_psizeStub = 100, g_sharpStub = 0, g_resStub = 0;
 constexpr int kPresetStub[kNumPresets][kNumOpts] = {{},
     {1, 0, 1, 1, 1, 0, 0, 1, 0, 0, 0, 0}, {1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0}, {2, 2, 2, 2, 2, 2, 2, 2, 1, 0, 0, 0}, {2, 2, 2, 2, 2, 2, 3, 2, 1, 0, 0, 0},
     {2, 0, 3, 0, 1, 0, 0, 0, 0, 0, 1, 1}, {2, 1, 2, 1, 1, 1, 1, 1, 1, 0, 0, 1}, {1, 1, 2, 1, 1, 0, 1, 1, 1, 0, 0, 1}, {2, 2, 3, 2, 2, 2, 2, 2, 1, 0, 0, 2}};
@@ -69,7 +72,6 @@ const char* PresetName(int p) {
 void ApplyPreset(int p) {
     for (int o = 0; o < kNumOpts; ++o) g_lvStub[o] = kPresetStub[p][o];
     g_resStub = kPresetResStub[p];
-    g_skipStub = PresetWantsRenewFilter(p) ? 1 : 0;
     if (PresetRdPct(p)) g_rdStub = std::min(g_rdStub, PresetRdPct(p));
 }
 int MatchPreset() {
@@ -108,7 +110,5 @@ void StepPsize(int d) { g_psizeStub = StepStub(kPsizeStub, g_psizeStub, d); }
 int SharpLevel() { return g_sharpStub; }
 void SetSharpLevel(int l) { g_sharpStub = std::clamp(l, 0, kSharpLevels - 1); }
 const char* SharpName(int l) { return LevelName(0, std::min(l, 4)); }
-int SkipRenewFilterLevel() { return g_skipStub; }
-void SetSkipRenewFilterLevel(int l) { g_skipStub = l ? 1 : 0; }
 }
 #endif

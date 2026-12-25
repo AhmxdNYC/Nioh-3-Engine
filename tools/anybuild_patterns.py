@@ -1,7 +1,7 @@
 r"""anybuild_patterns.py - #anybuild pattern proof for a mod that resolves game addresses through its own rvas.json (Grva) and,
 optionally, a BossRematch-style site table (sites_gen.h, Site("name")).
 
-    py -I tools/anybuild_patterns.py --name BossRematch --rvas mod/Nioh3BossRematch/rvas.json --sites mod/boss_rematch/common/sites_gen.h
+    py -I tools/anybuild_patterns.py --name BossRematch --rvas mod/bossrush/rvas.json --sites mod/bossrush/one/common/sites_gen.h
     py -I tools/anybuild_patterns.py --name CamKiProbe --rvas mod/Nioh3CamKiProbe/rvas.json
 
 For every rvas.json entry and every compiled site row (all #if blocks, the release build defines them all):
@@ -121,6 +121,53 @@ def wildcard_fields(img, start, toks, cs):
         if not rest:
             return None
     return best[0] if best else 0
+
+
+def address_of(img, secs, row, pat=None):
+    """(address, match start) by the row's own pattern, or by `pat` (an entry of its "older"); (None, number of matches) if it is not there exactly once"""
+    p = dict(row, **(pat or {}))
+    h = scan(img, secs, p["pattern"])
+    if len(h) != 1:
+        return None, len(h)
+    at = h[0] + p.get("offset", 0)
+    if row["kind"] == "global":
+        at += p["insn_len"] + struct.unpack_from("<i", img, at + p["disp_off"])[0] + p.get("addend", 0)
+    return at, h[0]
+
+
+def find_row(img, secs, row):
+    """the address as the mod finds it: the own pattern, and only if that is nowhere the ones of older versions"""
+    at, n = address_of(img, secs, row)
+    if at is None and n == 0:
+        for o in row.get("older", []):
+            at = at or address_of(img, secs, row, o)[0]
+    return at
+
+
+def check_older(rows, cs=None):
+    """Every "older" pattern: on its own version the row's own pattern is nowhere and this one is at the row's v2.02 address
+    (the entry's own "rva" where the row is named after a newer version's address), once, with every ?? in a
+    field; on the newer versions it is nowhere, or where the own pattern is. So a newer version can never get another address from it."""
+    rows = [e for e in rows if e.get("older")]
+    for ver, path in [("2.02", V202)] + list(DUMPS.items()):
+        if not rows or not path.exists():
+            continue
+        img = map_dump(path)
+        secs = exec_sections(img)
+        for e in rows:
+            own, n = address_of(img, secs, e)
+            for o in e["older"]:
+                at, m = address_of(img, secs, e, o)
+                what = "%s: %s, pattern of %s" % (ver, e["rva"], o["build"])
+                if o["build"] == ver:
+                    check(own is None and n == 0, "%s: not needed, the own pattern matches" % what)
+                    if check(at == int(o.get("rva", e["rva"]), 16), "%s: found at %s" % (what, "%X" % at if at else "%d places" % m)) and cs:
+                        w = wildcard_fields(img, m, o["pattern"].split(), cs)
+                        check(w is None, "%s: byte +%s is a wildcard outside a field" % (what, w))
+                else:
+                    check(own is not None and (at == own or at is None and m == 0), "%s: also matches here (%s)" % (what, "%X" % at if at else "%d places" % m))
+        print("  %s: %d older patterns checked" % (ver, sum(len(e["older"]) for e in rows)))
+        img.close()
 
 
 def native_table(img):

@@ -5,10 +5,20 @@
 #define SCANS() g_gr_scans
 #define COUNT GR_COUNT
 #define STEP 7
-#define IS_CODE(i) (k_grdefs[i].kind == GRV_CODE)
+static int HasOlder(uint32_t rva);  // steps 1 to 7 count the searches: rows with one pattern only
+#define IS_CODE(i) (k_grdefs[i].kind == GRV_CODE && !HasOlder(k_grdefs[i].rva))
 #define PATTERN(i) k_grdefs[i].pattern
 #define OFFSET(i) k_grdefs[i].offset
 #define RVA(i) k_grdefs[i].rva
+#ifdef GR_OLDER_COUNT
+static int HasOlder(uint32_t rva) { for (int k = 0; k < GR_OLDER_COUNT; ++k) if (k_grolder[k].rva == rva) return 1; return 0; }
+static int OlderCode(void) { int k = 0; while (k_grolder[k].kind != GRV_CODE) ++k; return k; }  // the first code row
+#define OLDER_ROW GrIndex(k_grolder[OlderCode()].rva)
+#define OLDER_PATTERN k_grolder[OlderCode()].pattern
+#define OLDER_OFFSET k_grolder[OlderCode()].offset
+#else
+static int HasOlder(uint32_t rva) { (void)rva; return 0; }
+#endif
 static void Reset(uintptr_t b) {
     memset((void*)g_gr_cache, 0, sizeof g_gr_cache);
     memset((void*)g_gr_miss, 0, sizeof g_gr_miss);

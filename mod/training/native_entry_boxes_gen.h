@@ -6,6 +6,7 @@ static const NativeEntryBox g_native_entry_boxes[] = {
     {"RB3FE", 8066787u, 8060204u, {242678.218750f, 14006.099609f, 114789.570312f, -140.000000f}},
     {"R1CBC", 65092u, 66599u, {337047.000000f, 10228.000000f, 206774.000000f, -92.500000f}},
     {"R1DEA", 4092708u, 4092678u, {181138.000000f, 28423.000000f, 142030.000000f, 178.700000f}},
+    {"RF8CE", 9018157u, 9018111u, {20702.000000f, 12530.000000f, 23461.000000f, 33.100000f}},
 };
 typedef struct { const char* id; uint32_t placement, chr, wave; } NativeEntryWaveMember;
 static const NativeEntryWaveMember g_native_entry_wave_members[] = {

@@ -47,12 +47,46 @@ int main() {
     CHECK(m.rows[2].type == n3m::kList && m.rows[2].items.size() == 2 && m.rows[2].items[1] == "Thin" && m.rows[2].hi == 1);
     CHECK(m.rows[3].type == n3m::kKey && m.rows[3].def == 120);
 
+    {   // a color row: one row and its three sliders behind it; the mod's own choices, then the shared colours
+        const std::string c = "[Mod]\nName=Cc\nDll=c.dll\n[Row]\nType=color\nLabel=Glow\nSection=Glow\nKey=Preset\nDefault=0\nItems=Off\n"
+            "[Row]\nType=color\nLabel=Text\nSection=Look\nKey=TextColor\nDefault=3\nItems=As it is, Pale\nHue=45\n[Row]\nType=toggle\nLabel=T\nSection=Look\nKey=T\nDefault=0\n";
+        CHECK(P(c, m, e) && m.ignored.empty() && m.rows.size() == 9);
+        const auto& r = m.rows;
+        CHECK(r[0].type == n3m::kColor && r[0].front == 1 && r[0].parent == -1 && (int)r[0].items.size() == 1 + COLOR_COUNT && r[0].items[0] == "Off" && r[0].items[1] == "Red" && r[0].items[10] == "My own colour");
+        CHECK(r[1].type == n3m::kSlider && r[1].parent == 0 && r[1].section == "Glow" && r[1].key == "Hue" && r[1].def == 200 && r[1].hi == 355 && r[1].step == 5);
+        CHECK(r[2].key == "Saturation" && r[2].def == 80 && r[2].hi == 100 && r[3].key == "Brightness" && r[3].def == 100 && r[3].parent == 0);
+        CHECK(r[4].front == 2 && r[4].def == 3 && r[5].key == "TextColorHue" && r[5].def == 45 && r[5].parent == 4 && r[7].key == "TextColorBrightness" && r[8].type == n3m::kToggle && r[8].parent == -1);
+        CHECK(n3m::Step(r[0], 0, -1) == COLOR_COUNT && n3m::Step(r[0], COLOR_COUNT, 1) == 0 && n3m::Clamp(r[0], 99) == 0 && n3m::Clamp(r[0], 10) == 10 && n3m::Clamp(r[0], 1 + COLOR_COUNT) == 0);
+        std::string both = "[Mod]\nName=Cc\nDll=c.dll\n[Row]\nType=color\nLabel=All\nSection=All\nKey=Preset\nDefault=0\nItems=Each its own,All off\nSets=all\n" + c.substr(c.find("[Row]"));
+        CHECK(P(both, m, e) && m.ignored.empty() && m.rows.size() == 13 && m.rows[0].all && !m.rows[4].all);
+        std::vector<int> v = {0, 200, 80, 100, 7, 10, 20, 30, 3, 45, 80, 100, 1}, own, kept = v;
+        const auto go = [&](int row, int to) { std::vector<int> now = v; now[row] = to; v = n3m::Together(m, row, v, now, own); };
+        go(0, 2); CHECK((v == std::vector<int>{2, 200, 80, 100, 1, 10, 20, 30, 2, 45, 80, 100, 1}));   // all red, each in its own numbers; the sliders and the switch stay
+        go(0, 1); CHECK(v[4] == 0 && v[8] == 0); go(0, 0); CHECK(v == kept);                              // all off; each its own again: as they were
+        go(1, 90); CHECK((v == std::vector<int>{11, 90, 80, 100, 10, 90, 80, 100, 11, 90, 80, 100, 1}));   // a slider of the row for all: an own colour for all
+        go(5, 30); CHECK(v[0] == 0 && v[4] == 10 && v[5] == 30 && v[9] == 90 && own.empty());              // one of them afterwards
+        go(0, 0); CHECK(v[5] == 30); go(12, 0); CHECK(v[12] == 0 && v[0] == 0);
+        P(c, m, e);
+        std::string bad = c; bad.replace(bad.find("Hue=45"), 6, "Hue=400"); CHECK(P(bad, m, e) && m.rows.size() == 5 && m.ignored.size() == 1);
+        std::string many = "[Mod]\nName=Cc\nDll=c.dll\n";
+        for (int i = 0; i < 48; ++i) many += "[Row]\nType=color\nLabel=G\nSection=S\nKey=K" + std::to_string(i) + "\nDefault=0\n";
+        CHECK(P(many, m, e) && m.rows.size() == n3m::kMaxShownRows && !m.ignored.empty()); }
+    // text and copy rows: the ini value is text, Default= is optional and never a number that has to parse
+    CHECK(P("[Mod]\nName=Tx\nDll=t.dll\n[Row]\nType=text\nLabel=Code\nSection=S\nKey=K\n[Row]\nType=Copy\nLabel=Out\nSection=S\nKey=O\nDefault=none yet\n", m, e) && m.ignored.empty() && m.rows.size() == 2);
+    CHECK(m.rows[0].type == n3m::kText && m.rows[0].Texty() && m.rows[0].defText.empty() && m.rows[1].type == n3m::kCopy && m.rows[1].defText == "none yet");
+    CHECK(n3m::Clamp(m.rows[0], 7) == 0 && n3m::Step(m.rows[1], 3, 1) == 3);
+    CHECK(P("[Mod]\nName=Tx\nDll=t.dll\n[Row]\nType=memo\nLabel=Code\nSection=S\nKey=K\nDefault=0\n", m, e) && m.rows.empty() && m.ignored.size() == 1);  // an older menu drops only the row it does not know
+
     // defaults: Tab = Name, Ini = <Name>.ini in the mod folder, no rows is fine
     CHECK(P("[Mod]\nName=Foo_2\nDll=foo.DLL\n", m, e) && m.tab == "Foo_2" && m.display == "Foo_2" && m.ini == "Foo_2.ini" && !m.iniRoot && m.rows.empty());
 
     // DisplayName wins over Tab for the shown name (TASK #197409)
     CHECK(P("[Mod]\nName=A_b\nDisplayName=A b\nTab=Ab tab\nDll=a.dll\n", m, e) && m.display == "A b" && m.tab == "Ab tab" && m.name == "A_b");
     CHECK(P("[Mod]\nName=Cd\nTab=C d\nDll=c.dll\n", m, e) && m.display == "C d");
+    // Card: the mods shown as one. A bad one is left out and noted, the mod stays
+    CHECK(P("[Mod]\nName=A\nDll=a.dll\nCard=Bosses\n", m, e) && m.card == "Bosses" && m.ignored.empty());
+    CHECK(P("[Mod]\nName=A\nDll=a.dll\n", m, e) && m.card.empty());
+    CHECK(P("[Mod]\nName=A\nDll=a.dll\nCard=" + std::string(33, 'x') + "\n", m, e) && m.card.empty() && m.ignored.size() == 1);
     // Core v4 tools: Tool=1 marks a hidden tool; Uses= lists the tools a mod uses when present (deduplicated, names only)
     CHECK(P("[Mod]\nName=Combat\nDll=Nioh3Combat.dll\nTool=1\n", m, e) && m.tool && m.uses.empty());
     CHECK(P("[Mod]\nName=Cd\nDll=c.dll\n", m, e) && !m.tool);
@@ -112,6 +146,13 @@ int main() {
     CHECK(Slip("[Mod]\nName=A\nDll=a.dll\n[Row]\nType=toggle\nLabel=x\nSection=s\nKey=k\n", "Default"));
     CHECK(Slip("[Mod]\nName=A\nDll=a.dll\n[Row]\nType=toggle\nLabel=x\nSection=s\nKey=k\nDefault=2\n", "outside"));
     CHECK(Slip("[Mod]\nName=A\nDll=a.dll\n[Row]\nType=slider\nLabel=x\nSection=s\nKey=k\nDefault=0\nMin=5\nMax=5\n", "Min < Max"));
+    {   // OffWhile=: greyed out while another value of the same ini is on
+        n3m::Manifest om; std::string oe;
+        CHECK(P("[Mod]\nName=A\nDll=a.dll\n[Row]\nType=toggle\nLabel=x\nSection=s\nKey=k\nDefault=0\nOffWhile=AiMaster.Enable\n[Row]\nType=toggle\nLabel=y\nSection=s\nKey=j\nDefault=0\n", om, oe) &&
+              om.rows.size() == 2 && om.rows[0].offSection == "AiMaster" && om.rows[0].offKey == "Enable" && om.rows[1].offKey.empty() && om.ignored.empty());
+        for (const char* bad : {"Enable", ".Enable", "AiMaster.", "[a].b", "a.b=c"})
+            CHECK(Slip((std::string("[Mod]\nName=A\nDll=a.dll\n[Row]\nType=toggle\nLabel=x\nSection=s\nKey=k\nDefault=0\nOffWhile=") + bad + "\n").c_str(), "OffWhile"));
+    }
     CHECK(Slip("[Mod]\nName=A\nDll=a.dll\n[Row]\nType=slider\nLabel=x\nSection=s\nKey=k\nDefault=0\nMin=0\nMax=10\nStep=0\n", "Step"));
     CHECK(Slip("[Mod]\nName=A\nDll=a.dll\n[Row]\nType=slider\nLabel=x\nSection=s\nKey=k\nDefault=11\nMin=0\nMax=10\n", "outside"));
     CHECK(Slip("[Mod]\nName=A\nDll=a.dll\n[Row]\nType=slider\nLabel=x\nSection=s\nKey=k\nDefault=abc\nMin=0\nMax=10\n", "Default"));
@@ -123,8 +164,8 @@ int main() {
     CHECK(P("[Mod]\nName=A\nDll=a.dll\nTab=My\tmod\n", m, e) && m.tab == "My mod" && m.ignored.size() == 1);
     CHECK(Bad(std::string(17000, 'x'), "16384"));
     {   std::string many = "[Mod]\nName=A\nDll=a.dll\n";
-        for (int i = 0; i < 49; ++i) many += "[Row]\nType=toggle\nLabel=x\nSection=s\nKey=k\nDefault=0\n";
-        CHECK(P(many, m, e) && m.rows.size() == 48 && m.ignored.size() == 1); }  // one row too many: the first 48 stay
+        for (int i = 0; i < 65; ++i) many += "[Row]\nType=toggle\nLabel=x\nSection=s\nKey=k\nDefault=0\n";
+        CHECK(P(many, m, e) && m.rows.size() == 64 && m.ignored.size() == 1); }  // one row too many: the first 64 stay
     // a line with no newline at the end still counts
     CHECK(P("[Mod]\nName=A\nDll=a.dll", m, e) && m.dll == "a.dll");
 
@@ -210,14 +251,13 @@ int main() {
     };
     {   n3m::Manifest sm;
         CHECK(shipped("..\\stylemeter\\manifest.ini", sm));
-        CHECK(sm.combos.size() == 3 && sm.combos[0].partner == "BossRematch" && sm.combos[0].text == "rank card after each boss fight");
-        CHECK(sm.combos.size() == 3 && sm.combos[1].partner == "BossRush" && sm.combos[1].text == "final style score and rank on the Boss Rush clear card");
-        CHECK(sm.combos.size() == 3 && sm.combos[2].partner == "SoulCores"); }
+        CHECK(sm.combos.size() == 2 && sm.combos[0].partner == "BossRush" && sm.combos[0].text == "rank card after a boss fight, final score after a run");
+        CHECK(sm.combos.size() == 2 && sm.combos[1].partner == "SoulCores"); }
     for (const char* path : {"..\\extraweapons\\manifest.ini", "..\\artsproficiency\\manifest.ini", "..\\playerlog\\manifest.ini", "..\\tokoyamiwatch\\manifest.ini",
                              "..\\stylemeter\\manifest.ini"}) {
         n3m::Manifest sm;
         const bool sok = shipped(path, sm);
-        CHECK(sok && sm.combos.size() == (sm.name == "StyleMeter" ? 3u : 0u));
+        CHECK(sok && sm.combos.size() == (sm.name == "StyleMeter" ? 2u : 0u));
     }
     {   n3m::Manifest ck;
         const bool cok = shipped("..\\Nioh3CamKiProbe\\manifest.ini", ck);
@@ -259,6 +299,19 @@ int main() {
         CHECK(hok && hm.hotkeys.size() == 3 && hm.hotkeys[0].kind == n3m::kHkKey && hm.hotkeys[0].def == "F7" && hm.hotkeys[0].when.size() == 2 &&
               hm.hotkeys[0].when[1].first == "Menu" && hm.hotkeys[0].when[1].second == "Pad" && hm.hotkeys[0].shiftKey == "Shift");
         CHECK(hok && hm.hotkeys.size() == 3 && hm.hotkeys[1].kind == n3m::kHkPad && hm.hotkeys[1].pad == "Back + D-Up" && hm.hotkeys[2].kind == n3m::kHkPadMask);
+    }
+    // When=: the row that needs another one (not 0). A name that is no other row costs only that line
+    {   const std::string h = "[Mod]\nName=A\nDll=a.dll\n[Row]\nType=color\nLabel=C\nSection=S\nKey=C\nDefault=0\n[Row]\nType=toggle\nLabel=L\nSection=S\nKey=K\nDefault=0\n",
+                          t = "[Row]\nType=toggle\nLabel=On\nSection=S\nKey=On\nDefault=0\n";
+        CHECK(P(h + "When=s.on\n" + t, m, e) && m.ignored.empty() && m.rows.size() == 6 && m.rows[4].when == 5 && m.rows[5].when == -1);
+        CHECK(n3m::Lacks(m, 4, {0, 0, 0, 0, 0, 0}) == "On: ON" && n3m::Lacks(m, 4, {0, 0, 0, 0, 0, 1}).empty() && n3m::Lacks(m, 5, {0, 0, 0, 0, 0, 0}).empty() && n3m::Lacks(m, 4, {}).empty());
+        for (const char* bad : {"When=S.K\n", "When=S.Gone\n"}) CHECK(P(h + bad + t, m, e) && m.rows.size() == 6 && m.rows[4].when == -1 && m.ignored.size() == 1);
+        CHECK(shipped("..\\combotrials\\manifest.ini", m));
+        for (int i = 0; i < (int)m.rows.size(); ++i) {
+            std::vector<int> v(m.rows.size(), 1);
+            v[0] = 0;  // Trial mode: Full
+            CHECK(n3m::Lacks(m, i, v) == (m.rows[i].key == "Freeze" ? "Trial mode: One by one" : ""));
+        }
     }
     // when the loader tells, and what (tellbroken_calc.h)
     {

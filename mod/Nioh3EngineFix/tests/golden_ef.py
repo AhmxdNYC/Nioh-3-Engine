@@ -107,10 +107,10 @@ TUNING = set("WorkerCap FileLingerMax FileLingerFree FWP_SpinUs FWP_SleepUs PJ_M
              "PFThreads PFLeadMB PFTraces PFMatchPct GIMergeQualify MeshletCap VRROnline LoadOnlyCpuFixes".split())
 OTHER_SWITCHES = [("General", k) for k in (
     "PadListGuard PadMapLock AiChainGuard AiTimer120 FullRate120 AiStepReal AiApproachReal AiClock120 GroupTimer120 "
-    "MotionGuard ResInfoGuard BannerGuard DeviceResetGuard AssertGuard HoldKeyGap ControllerFeatures ReBarNotice").split()]
+    "MotionGuard ResInfoGuard BannerGuard DeviceResetGuard AssertGuard BitFlipGuard UiNodeGuard GadgetListGuard HoldKeyGap ControllerFeatures ReBarNotice").split()]
 OTHER_SWITCHES += [("Perf", k) for k in "FgSpinTrim InputHistCache IATS CharHelpWait".split()]
 OTHER_SWITCHES += [("Debug", k) for k in "PresentModeLog ResetLog SkipDebugString HitchLog".split()]
-OTHER_SWITCHES += [("ExtraPerf", "Enabled"), ("Menu", "Enabled"), ("Overlay", "FpsCounter"), ("VRR", "HitStopFix"),
+OTHER_SWITCHES += [("ExtraPerf", "Enabled"), ("Menu", "Enabled"), ("Overlay", "FpsCounter"), ("VRR", "HitStopFix"), ("VRR", "RealTick"),
                    ("Update", "Check"), ("Report", "AiLog")]
 
 
@@ -127,7 +127,8 @@ def everything(on):
         # values where "on" is not 1; M2S and FgAsync are the alternatives of M2 and FgUiWait and have their own scenario
         it.update({("Patches", "WorkerCap"): "8", ("Patches", "RC"): "2", ("Patches", "LW"): "2", ("Patches", "M2S"): "0", ("Patches", "FgAsync"): "0",
                    ("Patches", "FewCoresOnly"): "0", ("Patches", "VRROnline"): "1", ("General", "HoldKeyGap"): "3",
-                   ("VRR", "Tier120Floor"): "90", ("VRR", "DtSmooth"): "3", ("VRR", "GovTrace"): "1", ("GpuOpt", "Barriers"): "1"})
+                   ("VRR", "Tier120Floor"): "90", ("VRR", "DtSmooth"): "3", ("VRR", "GovTrace"): "1", ("GpuOpt", "Barriers"): "1",
+                   ("Patches", "MeshletCap"): "4"})
     else:
         it.update({("Patches", "MeshletCap"): "0"})
     return it
@@ -554,6 +555,7 @@ CONFIG = {  # name: (what, ini text, host arguments)
     "vrr_suspended": ("VRR = 0 saved while an online session had suspended it", lambda: ini_text(with_(shipped(), Patches__VRR="0")), []),
     "vrr_off_kept": ("VRR = 0 after that migration", lambda: ini_text(with_(shipped(), Patches__VRR="0", Patches__VrrOnlineSaveFixV="1")), []),
     "handheld": ("integrated GPU", lambda: ini_text(shipped()), ["--uma", "1"]),
+    "handheld_wine": ("integrated GPU on Proton", lambda: ini_text(shipped()), ["--wine", "--uma", "1"]),
     "gpu_unknown": ("no D3D12 device yet", lambda: ini_text(shipped()), ["--uma", "-1"]),
     "vrs_guard": ("World shading 2 without the guard bits", lambda: ini_text(with_(shipped(), Perf__VrsCeiling="2", Perf__VrsWideExclude="6")), []),
     "wine": ("the shipped ini on Proton", lambda: ini_text(shipped()), ["--wine"]),

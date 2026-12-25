@@ -8,7 +8,7 @@
 #include "n3svc.h"
 
 #define N3_BOSSES_SVC "bosses"
-#define N3_BOSSES_VERSION 4  // v2 (tools batch B): name(); v3: hp_set(); v4: catalogue()
+#define N3_BOSSES_VERSION 6  // v2 (tools batch B): name(); v3: hp_set(); v4: catalogue(); v5: fav_has(), fav_set(); v6: rule ... rules_fix
 
 // caps: what resolved on this game version (a clear bit = "not on this game version" for that part)
 #define N3_BOSSES_CAP_SLOTS 0x1u      // slot table (tool-spawned + registered bosses)
@@ -64,6 +64,33 @@ typedef void (*N3BossEventFn)(void* ctx, int kind, int slot);
 // FindWrapper resolver (a mod with its own fake gauge ids, e.g. Training's fight bar): return the wrapper for `id`, 0 = not mine.
 typedef uint64_t (*N3FwResolveFn)(uint32_t id);
 
+// v6: the Fight options, one set for every mode (page: common/fight_options.h). Numbers are fixed for good; new ones append.
+// 0 .. N3_BR_OWN - 1: the boss rules. The value and its saving are the tool's (Nioh3Bosses_rules.ini).
+#define N3_BR_FINAL_BLOW 0     // 1 (default) = at zero HP a final blow is needed, 0 = he dies there
+#define N3_BR_NO_GRAPPLE 1     // 1 = no grapple in a Ki break, 0 (default)
+#define N3_BR_LOOT 2           // 1 = he drops his loot and Amrita, 0 (default)
+#define N3_BR_DEATH_ANIM 3     // 1 = his death animation after one final blow, 0 (default)
+#define N3_BR_FINAL_BLOW_MS 4  // ms, 500 .. 30000: kill at the latest this long after the final blow began (6000)
+#define N3_BR_COMBO_MS 5       // ms, 200 .. 5000: with no grapple, zero HP and this long without a hit = dead (1000)
+#define N3_BR_OWN 6
+// from 32: a setting of the mod that carries the rules out. The tool only passes it on, the value stays with that mod.
+#define N3_BR_INF_HEALTH 32    // 0 off, 1 infinite, 2 cannot die
+#define N3_BR_INF_KI 33        // 0 / 1
+#define N3_BR_DAMAGE 34        // your damage, %, 100 = the game's own
+#define N3_BR_BOSS_DAMAGE 35   // boss damage, %
+#define N3_BR_BOSS_SPEED 36    // boss speed, %
+#define N3_BR_NUMBERS 37       // HP / Ki numbers at the boss bars, 0 / 1
+#define N3_BR_DARK_REALM 38    // a boss with a Dark Realm keeps it up the whole fight, 0 / 1
+#define N3_BR_INSTANT_RESET 39 // a deadly hit starts a mission or field boss fight again, 0 / 1
+#define N3_BR_BIT(rule) (1ull << (rule))
+// The mod that carries rules out (Training). set: dir 0 = `value` as given, -1 / 1 = one step left / right from what it is now. Both
+// answer the value that counts now, -1 = not that rule. Called on any thread.
+typedef struct N3BossRulesHost {
+    uint32_t size;
+    int (*get)(int rule);
+    int (*set)(int rule, int value, int dir);
+} N3BossRulesHost;
+
 typedef struct N3BossesApi {
     N3SvcHeader hdr;  // N3_SVC_HDR(N3BossesApi, N3_BOSSES_VERSION)
     uint32_t caps;    // N3_BOSSES_CAP_*
@@ -105,6 +132,27 @@ typedef struct N3BossesApi {
     // most cap - 1 bytes plus the 0; out = NULL / cap <= 0 only asks for the length. 0 = the tool's table is missing. Any thread, from the
     // moment the service is published; reads the tool's file on each call, so not every frame. Boss Rush and Training's menu.
     int (*catalogue)(char* out, int cap);
+    // ---- v5 (append only; check N3_SVC_HAS(api, N3BossesApi, fav_set) before use) ----
+    // The player's favourites, one list for every page with bosses or arenas (common/boss_favs.h). id = a catalogue row's id, or "E-<character
+    // id>" for an enemy: 1 to 31 letters, digits, _ or -. Kept in the tool's own file. Any thread.
+    // fav_has: 1 = marked. fav_set: 1 = done and saved, 0 = changed for this session but not saved, -1 = no usable id or the list is full.
+    int (*fav_has)(const char* id);
+    int (*fav_set)(const char* id, int on);
+    // ---- v6 (append only; check N3_SVC_HAS(api, N3BossesApi, rules_fix) before use) ----
+    // The Fight options. All any thread; rule() and rules_ready() are cheap enough for every frame.
+    // rule: the value that counts now (N3_BR_*); a mode that fixes the rules has their defaults. -1 = unknown, or nobody carries it out.
+    // rule_set: the player changed it. dir as in N3BossRulesHost. Saved at once. Returns the value now, -1 = refused.
+    int (*rule)(int rule);
+    int (*rule_set)(int rule, int value, int dir);
+    // The bits (N3_BR_BIT) of the rules somebody carries out right now. A clear bit = the page shows the row dim.
+    uint64_t (*rules_ready)(void);
+    // For the mod that carries them out: say so at least once a second with the bits it can do; 0 = no longer. host stays valid for the session.
+    void (*rules_host)(const N3BossRulesHost* host, uint64_t bits);
+    // The values of its own old settings file (N3_BR_OWN of them, -1 = none): taken once, while the tool has none saved. 1 = taken.
+    int (*rules_carry)(const int* v, int n);
+    // A mode in which the rules are not the player's (Roguelike's full run): on = rule() answers the defaults and rule_set refuses. Say it at
+    // least once a second; it ends by itself 3 s after the last call.
+    void (*rules_fix)(const char* who, int on);
 } N3BossesApi;
 N3_SVC_ASSERT_HDR(N3BossesApi);
 

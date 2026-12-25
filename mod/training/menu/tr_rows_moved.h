@@ -1,6 +1,6 @@
-// tr_rows_moved.h - the Training and Player tab row texts and footers, moved verbatim from Boss Rematch (boss_rematch/rematch.cpp
+// tr_rows_moved.h - the Training and Player tab row texts and footers, moved verbatim from Boss Rematch (bossrush/one/rematch.cpp
 // UiFillRowMove / UiFillRowBoss / UiFillRowNavTools / UiFillFooterTraining). Included by menu/tr_pages.h.
-// ---- F boss and move rows (moved from boss_rematch/rematch.cpp) ----
+// ---- F boss and move rows (moved from bossrush/one/rematch.cpp) ----
 static __forceinline void UrmSeq(UiAdd& add, const int* const& it, const int& i, const bool& sel, const char* const& mk) {
     const auto& m = kN3Moves[it[i] - kItSeqBase];
     const bool rpt = MoveRepeating(m) && RepeatIsSeq(m.chr);
@@ -96,7 +96,7 @@ static bool UiFillRowBoss(UiAdd& add, const int* it, int i, bool sel, const char
     else return UiFillRowMove(add, it, i, sel, mk);
     return true;
 }
-// ---- G tool rows (moved from boss_rematch/rematch.cpp) ----
+// ---- G tool rows (moved from bossrush/one/rematch.cpp) ----
 static bool UiFillRowNavTools(UiAdd& add, const int* it, int i, bool sel, const char* mk) {
     if (it[i] == kItSumPassive) {
         const int v = SumPassiveGet();
@@ -168,18 +168,17 @@ static bool UiFillRowNavTools(UiAdd& add, const int* it, int i, bool sel, const 
     else return false;
     return true;
 }
-// ---- H footers (moved from boss_rematch/rematch.cpp) ----
+// ---- H footers (moved from bossrush/one/rematch.cpp) ----
 static bool UiFillFooterTraining(char* footer, size_t nf, int item) {
     if (IsMoveItem(item)) {
         using StatusFn = int (*)();
         const auto status = (StatusFn)TrainingExport("Nioh3Training_GetMoveHookStatus");
         const int hook = status ? status() : 0;
         const int allowed = MoveAllowed(kN3Moves[item - kItMoveBase]);
+        if (!g_msg[0] && hook >= 0 && (hook || allowed) && !(g_uiPages.page == uMoveCat && g_moveCat == kMcKiBreak)) return false;  // the move itself: FooterPages
         snprintf(footer, nf, "%s", g_msg[0] ? g_msg : hook < 0 ? "Move hooks unavailable: OFF switches cannot veto actions and repeat works only in Stand still." :
             !hook && allowed == 0 ? "Saved OFF; activation is pending until the game resumes. A: repeat this move." :
-            g_uiPages.page == uMoveCat && g_moveCat == kMcKiBreak ?  // user #14291
-            "A toggles repeat; Left blocks; Right allows. Seen live means observed during a Ki break; other entries are related animations." :
-            "A toggles repeat (one per boss). Left blocks the move; Right allows it. Saved by boss type. (?) means the name is unverified.");
+            "A toggles repeat; Left blocks; Right allows. Seen live means observed during a Ki break; other entries are related animations.");
     } else if (IsMoveCatItem(item)) {  // user #14291
         snprintf(footer, nf, "%s", g_msg[0] ? g_msg : kItMoveCatBase - item == kMcSeq ? "Linked move chains. Open the group, then press A to repeat a chain." : N3MoveCatHelp(kItMoveCatBase - item));
     } else if (item == kItIdleHold) {
@@ -197,7 +196,7 @@ static bool UiFillFooterTraining(char* footer, size_t nf, int item) {
     } else if (item == kItAggro) {  // user #13787
         snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "ON: the boss keeps you as its target and walks up to you, then does the repeating move at you. Works in both stances (Stand still: it walks up when you are out of range (5 m), then drills). Saved.");
     } else if (item == kItCantDie) {  // user #14150
-        snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Training and Boss Matches: ON refills your health. CAN'T DIE: hits take HP but you never die (Shift + 9). OFF allows damage; Training and arena Boss Matches retry in place after defeat. Saved.");
+        snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "ON refills your health. CAN'T DIE: hits take HP but you never die (Shift + 9). OFF allows damage; Training retries in place after defeat. Saved.");
     } else if (item == kItBif) {  // human 2026-12-15
         snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "ON: a panel for Beyond Infinity (fists): one bar per timed press. Your press is marked on it (green = good, red = bad, early / late), the dark green zone is the window you have found so far (it is remembered) and the grey tick is where the next part starts. Pad presses need Controller features ON. OFF by default. Saved.");
     } else if (item == kItSop) {  // human 2026-12-17; effect line first (HP / Ki / damage of the picked +value, the game's own table)
@@ -218,7 +217,7 @@ static bool UiFillFooterTraining(char* footer, size_t nf, int item) {
     } else if (item == kItMovesA || item == kItMovesB) {
         snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Move switches for the boss in this slot. Each boss keeps its own list. A opens, B returns.");
     } else if (item >= kItSummonA && item < kItSummonRosterEnd) {
-        snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Add this boss beside you in the next free slot. During Training it waits; otherwise it fights normally. A: summon.");
+        snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Add this boss beside you in the next free slot. It stands still with infinite health until you pick Fight normally on its page. A: summon.");
     } else if (item == kItSumPassive) {
         snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Seconds a summoned boss waits (AI off) before it attacks. 0 = at once. Left / Right 1 s. Applies to the next summon, saved.");
     } else if (item == kItSumSlot) {

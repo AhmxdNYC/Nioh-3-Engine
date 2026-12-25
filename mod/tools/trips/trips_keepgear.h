@@ -10,6 +10,8 @@ static void GdTick(int trip);        // trips_guard.h
 static void GdBegin(void);
 static const Nioh3CoreApi* g_core;  // set by Nioh3Mod_Init (trips_svc.h)
 static int KgBusy(void);            // trips_svc.h
+static void SvReturned(int moved);  // trips_saves.h
+static void TcEnd(const char* why); // trips_clear.h
 static KgState g_kg;                // under g_kg_mx: Boss Rush starts its native request on its own thread
 static SRWLOCK g_kg_mx = SRWLOCK_INIT;  // held for plain copies only (nothing inside can raise or log)
 static int g_kg_level = -1;         // the value last published
@@ -41,6 +43,7 @@ static void KgPublish(void) {
     g_core->ctx_set(N3CTX_TRIP_KEEPGEAR, v);
 }
 static int KgRowWorld(uint32_t mission) {  // the table as it is now: a trip start never waits for the table load
+    if (mission == TP_BOSS) { const ArenaRow* t = FindRow(TP_BOSS); return t ? t->world : -1; }
     for (int i = 0; i < g_nrows; ++i) if (g_rows[i].mission == mission && g_rows[i].id[0] != 'S') return g_rows[i].world;
     return -1;
 }
@@ -77,6 +80,8 @@ static void KeepGearReturned(int moved, const char* why) {
         Log("KEEPGEAR trip 0x%X goes on: Return did not move the player (%s); items and gear stay protected until the arena is left", s.cur.mission, why); return;
     }
     KeepGearEnd(moved ? "returned" : why);
+    SvReturned(moved);
+    if (moved) TcEnd("back where the trip began");  // also when that is the same mission: it is the player's own again
 }
 // Human #95193: in a sandbox (dojo) trip the player lost the Samurai/Ninja style switch. The style seal is the byte the script
 // native Player::SetSealStyleChange (23AB934) writes: GetPlayer(0) [+0x3B0] [+8] +0xA6C (1 = sealed). Generic: any trip into a

@@ -3,34 +3,32 @@
 #pragma once
 #include "../../menu_navigation.h"
 #include "../../overlay/patchnotes_gen.h"
-#include "../../shared/n3manifest.h"  // TASK #197309 manifest tabs
+#include "../../shared/n3manifest.h"  // manifest tabs
 #include "menu/sections_calc.h"  // page sections: row id span (audit #1)
 
 enum MenuPage { pRoot, pSettings, pDisplay, pFrameGen, pGameplay, pSafe, pExtra,
                 pExperimental, pCpu, pGpu, pScheduling, pProton, pDiagnostics, pBoot, pAll,
-                pConfig, pOvController, pRetiredFrameMeter, pOvInput, pOvFps, pRetiredCamera, pSCpu, pSGpu, pSGame, pOvHud, pOvLook,
+                pConfig, pOvController, pRetiredFrameMeter, pOvInput, pOvFps, pRetiredCamera, pAdvanced, pRetiredGpu, pRetiredGame, pOvHud, pOvLook,
                 pCfgFirst, pCount = pCfgFirst + catplace::kGroupN };
 constexpr int kPageRow = kCount;
 constexpr int kBackRow = kPageRow + pCount;
 constexpr int kSettingRow = kBackRow + 1;
 constexpr int kRematchRow = kSettingRow + kPlaceN;
-constexpr int kPracticeRow = kRematchRow + 1;  // user #13223: first page = Settings / Boss Matches (#13293 rename) / Practice
+constexpr int kPracticeRow = kRematchRow + 1;  // first page = Settings / Boss Matches (#13293 rename) / Practice
 // Ids reserved by EngineFix's old Frame Meter rows (batch B: the Frame Meter draws page.FrameMeter itself). Unused; kept so no
-// later id moves: kPracticeRow + 1 .. + 2, kReportRow + 1 .. + 18, kUpdatePageRow + 1 .. + 2, kPatchLineFirst + kPatchLineMax + 0 .. + 2.
+// later id moves: kPracticeRow + 1 .. + 4 (+ 3 / + 4: the old Mod menu and Close rows), kReportRow + 1 .. + 18, kUpdatePageRow + 1 .. + 2, kPatchLineFirst + kPatchLineMax + 0 .. + 2.
 constexpr int kRetiredFmLast = kPracticeRow + 2;  // last reserved id of the first block
-constexpr int kModMenuRow = kRetiredFmLast + 1;  // #38077: first row of every page: jump to the menu's top-level page
-constexpr int kCloseTopRow = kRetiredFmLast + 2;  // #38077: second row of every page: close the menu
-constexpr int kReportRow = kRetiredFmLast + 3;  // #38437: third always-visible top row: state snapshot + report website
+constexpr int kReportRow = kRetiredFmLast + 3;  // #38437: always-visible top row: state snapshot + report website
 constexpr int kCamRowFirst = kReportRow + 1 + 18;  // retired (2.0.28 audit #6: CamKi draws its own Camera page); ids kept so nothing moves
 constexpr int kCamRowN = 5;
 constexpr int kCamRight = 0, kCamUp = 1, kCamDistance = 2, kCamLens = 3, kCamReset = 4;
 constexpr int kUpdatePageRow = kCamRowFirst + kCamRowN + 2;  // + 0 .. + 1 reserved (old time of day / weather rows: the Weather mod's tab)
 // Pages -2 / -3 and the 73 row ids after the update page are reserved: they were Engine Fix's Save files page (the Saves mod has its own).
-constexpr int kReverseModsRow = kUpdatePageRow + 76;  // human #45507: first page, after 'Update + Page'
+constexpr int kReverseModsRow = kUpdatePageRow + 76;  // first page, after 'Update + Page'
 constexpr int kPlayerRow = kReverseModsRow + 12;  // + 1..11 reserved (the VRS values page, no longer reachable since #79450; its page id -4 too)  // #83530 append-only hosted Player tab
 constexpr int kResetPageRow = kPlayerRow + 1;
 constexpr int kShareDataRow = kResetPageRow + 2;  // + 1 reserved (old Player log row: Player Log is a hidden always-on tool now)  // 1.8.41: first page, top: opt-in for crash upload + Report sends ([Report] ShareData)
-// human #150388 / TASK #150390: first page 'Patch notes' (a tab) -> one row per release -> that release's short bullets, player
+// first page 'Patch notes' (a tab) -> one row per release -> that release's short bullets, player
 // reports it answers highlighted. Data: patchnotes_gen.h (tools/gen_patch_notes.py from the GitHub release notes).
 constexpr int pPatchNotes = -5;    // private subpage, keeps all existing page/row IDs stable
 constexpr int pPatchRelease = -6;  // one release's lines
@@ -43,10 +41,10 @@ constexpr int kLockOnCamRow = kPatchLineFirst + kPatchLineMax + 5;  // + 0 .. + 
 constexpr int kCamYawRow = kLockOnCamRow + 1;      // #178512 Camera settings. Degrees. 0 = today's camera.
 constexpr int kCamPitchRow = kCamYawRow + 1;       // #178512 Camera settings. Degrees. 0 = today's camera.
 constexpr int kLookRowFirst = kCamPitchRow + 1;  // retired (audit #7: Nioh3ColorFilters draws the [Look] rows); ids kept so nothing moves
-constexpr int kLookRowN = 6;  // TASK #194554 adds Sharpen
+constexpr int kLookRowN = 6;  // adds Sharpen
 constexpr int kLookFilter = 0, kLookSat = 1, kLookCon = 2, kLookBri = 3, kLookWarm = 4, kLookSharp = 5;
-constexpr int kCamMarginRow = kLookRowFirst + kLookRowN;  // TASK #194554 Camera settings: CamFloorMargin, 15 = default
-// TASK #197309 (human #197307): 'Mods' tab (one on/off row per mod, [Mods] in Nioh3Engine.ini) and one tab per
+constexpr int kCamMarginRow = kLookRowFirst + kLookRowN;  // Camera settings: CamFloorMargin, 15 = default
+// 'Mods' tab (one on/off row per mod, [Mods] in Nioh3Engine.ini) and one tab per
 // Mods/<Folder>/manifest.ini with rows. Append-only ids; the pages are private (negative) like Patch notes.
 constexpr int kModsTabRow = kCamMarginRow + 1;
 constexpr int kModsOnMax = 40;
@@ -54,8 +52,8 @@ constexpr int kModsOnFirst = kModsTabRow + 1;
 constexpr int kModTabMax = 48;
 constexpr int kModTabFirst = kModsOnFirst + kModsOnMax;
 constexpr int kModItemFirst = kModTabFirst + kModTabMax;
-constexpr int kModItemMax = 160;  // TASK #197722: automatic tabs show up to n3ac::kMaxItems rows of another mod's file
-static_assert(kModItemMax >= (int)n3m::kMaxRows, "manifest rows must fit");
+constexpr int kModItemMax = 160;  // automatic tabs show up to n3ac::kMaxItems rows of another mod's file
+static_assert(kModItemMax >= (int)n3m::kMaxShownRows, "manifest rows must fit");
 constexpr int pModsList = -7;
 constexpr int pModPage = -8;
 constexpr int pMenuLayout = -9;  // Dedicated 'Mod Menu' tab: width (tabs shown), dock side, X/Y position, height, scale, icons
@@ -64,6 +62,7 @@ constexpr int pQolGeneral = -11; // QoL & Visuals -> QoL sub-tab (menu repeat, s
 constexpr int pHotkeys = -12;    // Dedicated 'Hotkeys' tab: lists all active hotkeys and which mod owns each
 constexpr int pRetiredOutfits = -13;  // Engine Fix's own Outfits page until 2.0.27 (now Nioh3Outfits, "page.Outfits"); the number stays reserved
 constexpr int pQolParticles = -14;  // QoL & Visuals -> Particles sub-tab: Amount (XPRT), Visibility, Size in one place
+constexpr int pModeHome = -18;  // the front page of a tab that holds several modes, e.g. Bosses (-15 .. -17 are retired pages)
 constexpr int kMenuLayoutTabRow = kModItemFirst + kModItemMax;
 constexpr int kMenuDockRow = kMenuLayoutTabRow + 1;
 constexpr int kMenuWidthRow = kMenuDockRow + 1;
@@ -88,7 +87,7 @@ constexpr int kTabOrderRowFirst = kPtclTabRow + 1;            // Menu -> Mod Men
 constexpr int kTabOrderRowMax = 48;                            // == kMaxPacks (static_assert in menu/actions.h)
 constexpr int kTabOrderResetRow = kTabOrderRowFirst + kTabOrderRowMax;  // "Reset tab order"
 constexpr int kRetiredOutfitPieceRows = 7 + 5 + 6 * 24;           // Outfits sections and pieces until 2.0.27: ids stay reserved
-constexpr int kBossRushRow = kTabOrderResetRow + 1 + kRetiredOutfitPieceRows;  // Boss Rush top tab (drawn by Nioh3BossRush: "page.BossRush")
+constexpr int kBossRushRow = kTabOrderResetRow + 1 + kRetiredOutfitPieceRows;  // Boss Rush top tab (drawn by Nioh3BossRush: "page.BossRush.Home")
 // Append-only ids. kSmScoresRow .. kEwPosFirst + kEwPosMax and pages -15 / -16 were EngineFix's own Style Meter Best scores /
 // Extra Weapons slot rows (fix/228-small); those pages are now drawn by the mods themselves (Page Provider "page.StyleMeter" /
 // "page.ExtraWeapons", shared/abi/pages_abi.h). The ids stay reserved and unused so no saved selection or test maps onto them.
@@ -123,16 +122,28 @@ constexpr int kMenuLookRow = kOutfitBodyTabRow + kRetiredOutfitBodyRows + 1;
 constexpr int kModsGroupFirst = kMenuLookRow + 1;
 constexpr int kModsGroupMax = 24;
 constexpr int kSavesTabRow = kModsGroupFirst + kModsGroupMax;  // Saves tab, drawn by the Saves mod ("page.Saves")
-constexpr int kMenuRowCap = kSavesTabRow + 1;
+// The front pages of Bosses and Training (menu/mode_home.h): pick a mode, and each mode's switch. Append-only ids.
+constexpr int kModeGroupN = 2;
+constexpr int kModeHomeFirst = kSavesTabRow + 1;  // + group
+constexpr int kModeN = 5;
+constexpr int kModeIds = 6;  // ids kept for them (Boss Match was one until 2.0.28)
+constexpr int kModeFirst = kModeHomeFirst + kModeGroupN;
+constexpr int kModeSwitchFirst = kModeFirst + kModeIds;
+// Mods page: the switch for all mods of one card (n3manifest.h Card=), id = its first mod's place in the list.
+constexpr int kModsCardFirst = kModeSwitchFirst + kModeIds;
+constexpr int kBossRunRow = kModsCardFirst + kModsOnMax;  // Boss Rush > A run ("page.BossRush"); One boss is kRematchRow. Both belong to the tab kBossRushRow
+constexpr int kMenuRowCap = kBossRunRow + 1;
 static_assert(patchnotes::kReleaseN <= kPatchRelMax, "patch notes: more releases than menu rows (gen_patch_notes.py KEEP)");
 inline int g_patchRel = 0;  // release shown on pPatchRelease
-const char* ModTabTitle(int i);  // menu/modtabs.h (TASK #197309)
+const char* ModTabTitle(int i);  // menu/modtabs.h
 inline int g_modTab = 0;         // manifest tab shown on pModPage
-static_assert(kCloseTopRow < kMenuRowCap, "top rows must fit the menu id cap");
-const char* const kPageNames[] = {"Mod menu", "Optimizations", "Display Overlays", "Frame Gen", "Load / Auto",
+const char* ModeGroupLabel(int g);  // menu/mode_home.h
+inline int g_modeGroup = 0;      // group shown on pModeHome
+static_assert(kReportRow < kMenuRowCap, "top rows must fit the menu id cap");
+const char* const kPageNames[] = {"Mod menu", "Optimize", "Display Overlays", "Frame Gen", "Load / Auto",
     "Performance fixes", "Extra performance (changes the look)", "Experimental settings", "CPU experiments",
     "GPU experiments", "CPU scheduling", "GPU / Proton experiments", "Diagnostics & logging", "Next launch", "Original controls (flat order)", "Configuration by ini section",
-    "Controller overlay settings", "Frame meter settings", "Input display", "FPS", "Camera Customization", "CPU", "GPU", "Game", "Game HUD", "Color filter"};
+    "Controller overlay settings", "Frame meter settings", "Input display", "FPS", "Camera Customization", "Advanced", "(retired)", "(retired)", "Game HUD", "Color filter"};
 inline const char* PageName(int page) {
     if (page == pPatchNotes) return "Patch notes";
     if (page == pModsList) return "Mods";
@@ -142,12 +153,15 @@ inline const char* PageName(int page) {
     if (page == pQolGeneral) return "QoL Settings";
     if (page == pQolParticles) return "Particles";
     if (page == pHotkeys) return "Active Hotkeys";
+    if (page == pModeHome) return ModeGroupLabel(g_modeGroup);
     if (page == pPatchRelease) return g_patchRel >= 0 && g_patchRel < patchnotes::kReleaseN ? patchnotes::kReleases[g_patchRel].tag : "Patch notes";
-    return page >= pCfgFirst && page < pCount ? catplace::kGroupLabels[page - pCfgFirst] : kPageNames[page];  // user #13296: plain group names
+    return page >= pCfgFirst && page < pCount ? catplace::kGroupLabels[page - pCfgFirst] : kPageNames[page];  // plain group names
 }
 inline int SettingsPage(int id) {
     if (id == kPage) return pDisplay;  // grouped mode hides it (Visible); the two-page menu does not use this
-    if (id == kVrs || id == kRd || id == kSharp || (id >= kEpPre && id <= kEp11)) return pExtra;
+    if (id == kFgMulti || id == kVsync || id == kFpsCap || id == kFpsNow) return pFrameGen;
+    if (id == kExpNote || id == kExpOff) return pSafe;  // only shown on Advanced (Layout=0)
+    if (id == kVrs || id == kLighter || id == kRd || id == kSharp || (id >= kEpPre && id <= kEp11)) return pExtra;
     if (id == kXTS || id == kXWS) return pDisplay;  // #37433: timing / wake diagnostics are on-screen readouts, not a fix
     if (id == kXRTP || id == kXPCM) return pScheduling;
     if (id == kXAS || id == kXPJH || (id >= kXVSMA && id <= kXCLDR)) return pGpu;
@@ -162,7 +176,6 @@ inline int SettingsPage(int id) {
 }
 inline bool PageContains(int page, int id) {
     if (page == pAll) return true;
-    if (id == kClose) return page == pRoot;
-    if (id == kSave) return page == pBoot;  // user #13223: no Save row on the first page (closing the menu auto-saves); manual Save stays under Next launch
+    if (id == kSave) return page == pBoot;  // no Save row on the first page (closing the menu auto-saves); manual Save stays under Next launch
     return SettingsPage(id) == page;
 }

@@ -14,7 +14,7 @@ namespace Shrine {
             string fakeSnapStore = Path.Combine(temp, "fake-snaps");
             Directory.CreateDirectory(Path.Combine(folder, "Common"));
             Directory.CreateDirectory(Path.Combine(folder, "Performance", "EngineFix"));
-            Directory.CreateDirectory(Path.Combine(folder, "Mods", "BossRematch"));
+            Directory.CreateDirectory(Path.Combine(folder, "Mods", "BossRush"));
             Directory.CreateDirectory(Path.Combine(folder, "Mods", "Training"));
             Directory.CreateDirectory(Path.Combine(fakeSave, "123456"));
 
@@ -23,7 +23,7 @@ namespace Shrine {
             File.WriteAllBytes(Path.Combine(folder, "Nioh3Engine.asi"), Encoding.ASCII.GetBytes("ENGINE-ASI-BYTES"));
             File.WriteAllBytes(Path.Combine(folder, "Common", "Core.dll"), Encoding.ASCII.GetBytes("CORE-DLL"));
             File.WriteAllBytes(Path.Combine(folder, "Performance", "EngineFix", "Nioh3EngineFix.dll"), Encoding.ASCII.GetBytes("EF"));
-            File.WriteAllBytes(Path.Combine(folder, "Mods", "BossRematch", "Nioh3BossRematch.dll"), Encoding.ASCII.GetBytes("BR"));
+            File.WriteAllBytes(Path.Combine(folder, "Mods", "BossRush", "Nioh3BossRush.dll"), Encoding.ASCII.GetBytes("BR"));
             File.WriteAllBytes(Path.Combine(folder, "Mods", "Training", "Nioh3Training.dll"), Encoding.ASCII.GetBytes("TR"));
             File.WriteAllText(Path.Combine(folder, "Performance", "EngineFix", "Nioh3EngineFix.ini"),
                 "[ExtraPerf]\r\nPreset = 2\r\n[Overlay]\r\nFpsCounter = 1\r\n", new UTF8Encoding(false));
@@ -48,7 +48,7 @@ namespace Shrine {
 
                 var perfOnly = ProfileStore.GetBuiltInProfiles().First(p => p.Id == "builtin:perfonly");
                 ProfileStore.Apply(perfOnly, lib, settings);
-                Check(() => !lib.Read().First(m => m.ModuleKey == "BossRematch").Enabled && lib.Read().First(m => m.ModuleKey == "EngineFix").Enabled,
+                Check(() => !lib.Read().First(m => m.ModuleKey == "BossRush").Enabled && lib.Read().First(m => m.ModuleKey == "EngineFix").Enabled,
                     "Performance Only profile disables gameplay modules while keeping EngineFix on");
 
                 var custom = ProfileStore.SnapshotCurrent("My Custom Lab", lib, settings);

@@ -14,7 +14,7 @@
 #include <string>
 
 #include "../../crash_guards/bannerguard.h"
-#include "dump_image.h"
+#include "../../shared/tests/dump_image.h"
 
 namespace {
 

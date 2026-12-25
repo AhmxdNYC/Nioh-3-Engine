@@ -39,6 +39,12 @@
       <Setter Property="Margin" Value="87,-3,0,0"/>
     </Style>
     <Style Selector="ItemsControl.parts > ContentPresenter:nth-last-child(1) Panel.part.shut Border.hair.open"><Setter Property="Margin" Value="0"/></Style>
+    <Style Selector="ItemsControl.parts > ContentPresenter:nth-last-child(1) Panel.empty Border.tree">
+      <Setter Property="VerticalAlignment" Value="Top"/>
+      <Setter Property="Height" Value="17"/>
+      <Setter Property="Margin" Value="87,-3,0,0"/>
+    </Style>
+    <Style Selector="ItemsControl.parts > ContentPresenter:nth-last-child(1) Panel.empty Border.hair.open"><Setter Property="Margin" Value="0"/></Style>
     <Style Selector="TextBlock.mod"><Setter Property="Foreground" Value="{StaticResource textModOff}"/></Style>
     <Style Selector="TextBlock.mod.on"><Setter Property="Foreground" Value="{StaticResource textMod}"/></Style>
     <Style Selector="TextBlock.combo"><Setter Property="Foreground" Value="{StaticResource textFaint}"/></Style>
@@ -155,7 +161,7 @@
                                 </Panel>
                               </StackPanel>
                             </Button>
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="8,0,2,0">
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="8,0,2,0" IsVisible="{Binding HasMods}">
                               <TextBlock Text="{Binding ActiveText}" Foreground="{StaticResource textCount}" VerticalAlignment="Center"/>
                               <Border Classes="divider" Margin="28,0,18,0"/>
                               <Button Theme="{StaticResource DotsButton}" ToolTip.Tip="{Binding Name, StringFormat='More for {0}'}" AutomationProperties.Name="{Binding Name, StringFormat='More for {0}'}">
@@ -167,6 +173,13 @@
                           <Border Classes="tree"/>
                         </Panel>
 
+                        <Panel Classes="line" IsVisible="{Binding Open}">
+                          <Panel Name="EmptyPart" Classes="empty" IsVisible="{Binding Empty, Converter={x:Static ObjectConverters.IsNotNull}}">
+                            <TextBlock Text="{Binding Empty}" Foreground="{StaticResource textCount}" TextWrapping="Wrap" Margin="131,2,24,14"/>
+                            <Border Classes="hair open"/>
+                            <Border Classes="tree"/>
+                          </Panel>
+                        </Panel>
                         <ItemsControl Classes="mods" v:Same.Items="{Binding Rows}" IsVisible="{Binding Open}">
                           <ItemsControl.ItemTemplate>
                             <!-- A MOD -->
@@ -176,7 +189,15 @@
                                   <Grid Classes="drag" Height="45" ColumnDefinitions="*,Auto" Background="{StaticResource clear}" Cursor="Hand" Tapped="LineTapped" DoubleTapped="LineTapped">
                                     <Grid.ContextFlyout><v:EntryMenu/></Grid.ContextFlyout>
                                     <StackPanel Orientation="Horizontal" Margin="131,0,0,0">
+                                      <Border Width="26" IsVisible="{Binding InCard}"/>
                                       <TextBlock Classes="mod" Classes.on="{Binding On}" Text="{Binding Name}" FontSize="{StaticResource fontMod}" VerticalAlignment="Center" Margin="0,0,0,2" ToolTip.Tip="{Binding Tip}"/>
+                                      <StackPanel Orientation="Horizontal" IsVisible="{Binding IsCard}" Margin="10,0,0,0">
+                                        <Panel VerticalAlignment="Center">
+                                          <Path IsVisible="{Binding DetailsOpen}" Data="M0,0 L4,4 L8,0" Stroke="{StaticResource packTitle}" StrokeThickness="1.5"/>
+                                          <Path IsVisible="{Binding !DetailsOpen}" Data="M0,0 L4,4 L0,8" Stroke="{StaticResource packTitle}" StrokeThickness="1.5"/>
+                                        </Panel>
+                                        <TextBlock Text="{Binding CardText}" Foreground="{StaticResource textCount}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                                      </StackPanel>
                                       <ItemsControl ItemsSource="{Binding Problems}" VerticalAlignment="Center">
                                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                         <ItemsControl.ItemTemplate>
@@ -194,7 +215,7 @@
                                       </ItemsControl>
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="8,0,2,0">
-                                      <Button Classes="switch" Theme="{StaticResource SwitchButton}" Classes.on="{Binding On}" IsVisible="{Binding CanSwitch}" Command="{Binding Toggle}" VerticalAlignment="Center"
+                                      <Button Classes="switch" Theme="{StaticResource SwitchButton}" Classes.on="{Binding On}" IsVisible="{Binding !Conflict}" IsEnabled="{Binding CanSwitch}" Command="{Binding Toggle}" VerticalAlignment="Center"
                                               AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding SwitchText}"/>
                                       <Border IsVisible="{Binding Conflict}" Background="{StaticResource warnBg}" BorderBrush="{StaticResource warnEdge}" BorderThickness="1" CornerRadius="{StaticResource radiusButton}"
                                               Padding="10,3,10,4" VerticalAlignment="Center" Opacity="0.4">
@@ -206,6 +227,7 @@
                                       </Button>
                                     </StackPanel>
                                   </Grid>
+                                  <TextBlock Name="WhyOff" Text="{Binding WhyOff}" IsVisible="{Binding WhyOff, Converter={x:Static ObjectConverters.IsNotNull}}" Foreground="{StaticResource textCount}" TextWrapping="Wrap" Margin="131,-6,24,12"/>
                                   <v:ModDetailsView DataContext="{Binding Details}" IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="131,0,24,14"/>
                                 </StackPanel>
                                 <Border Classes="hair open"/>

@@ -33,6 +33,15 @@ static inline int FrLettersStep(FrLetters* m, const int32_t* ids, int n, int* ou
     return used;
 }
 
+// Letters whose actor is not in the game's actor table (live, nl) any more are emptied: its memory may be freed or reused.
+static inline void FrDropGone(uint64_t* act, uint32_t* chr, int n, const uint64_t* live, int nl) {
+    for (int i = 0; i < n; ++i) {
+        int in = 0;
+        for (int k = 0; act[i] && k < nl && !in; ++k) in = live[k] == act[i];
+        if (!in) { act[i] = 0; chr[i] = 0; }
+    }
+}
+
 // ---- 2. needs ----
 #define FR_NEEDS 16
 typedef struct { char owner[16]; uint32_t flags; } FrNeed;
@@ -64,23 +73,34 @@ static inline uint32_t FrNeedAll(const FrNeeds* t) {
 
 // ---- 3. feeds ----
 #define FR_FEEDS 24
-typedef struct { int order, used, removed; } FrFeedSlot;
-typedef struct { FrFeedSlot s[FR_FEEDS]; int n; } FrFeeds;
-// Adds one; returns the handle (index + 1), 0 = full.
+// A removed feed's place is used again (Combo Trials and Attack Names add one each time they start), its handle never is: handle = n-th add * FR_FEEDS
+// + place + 1, so an old handle removes nobody else's feed.
+typedef struct { int order, handle; } FrFeedSlot;  // handle 0 = free
+typedef struct { FrFeedSlot s[FR_FEEDS]; int adds; } FrFeeds;
+static inline int FrFeedPlace(int handle) { return (handle - 1) % FR_FEEDS; }
+// Adds one; returns the handle, 0 = full.
 static inline int FrFeedAdd(FrFeeds* t, int order) {
-    if (t->n >= FR_FEEDS) return 0;
-    t->s[t->n].order = order; t->s[t->n].used = 1; t->s[t->n].removed = 0;
-    return ++t->n;
+    for (int i = 0; i < FR_FEEDS; ++i) {
+        if (t->s[i].handle) continue;
+        t->s[i].order = order;
+        return t->s[i].handle = t->adds++ * FR_FEEDS + i + 1;
+    }
+    return 0;
 }
-static inline void FrFeedRemove(FrFeeds* t, int handle) { if (handle > 0 && handle <= t->n) t->s[handle - 1].removed = 1; }
-// The run order: out[] = handles (index + 1) of the live feeds, lower order first, ties in add order. Returns the count.
+static inline void FrFeedRemove(FrFeeds* t, int handle) { if (handle > 0 && t->s[FrFeedPlace(handle)].handle == handle) t->s[FrFeedPlace(handle)].handle = 0; }
+// The run order: out[] = handles of the live feeds, lower order first, ties in add order. Returns the count.
 static inline int FrFeedOrder(const FrFeeds* t, int* out) {
     int n = 0;
-    for (int i = 0; i < t->n; ++i) {
-        if (!t->s[i].used || t->s[i].removed) continue;
+    for (int i = 0; i < FR_FEEDS; ++i) {
+        const FrFeedSlot a = t->s[i];
+        if (!a.handle) continue;
         int j = n++;
-        while (j > 0 && t->s[out[j - 1] - 1].order > t->s[i].order) { out[j] = out[j - 1]; --j; }
-        out[j] = i + 1;
+        for (; j > 0; --j) {
+            const FrFeedSlot b = t->s[FrFeedPlace(out[j - 1])];
+            if (b.order < a.order || (b.order == a.order && b.handle < a.handle)) break;
+            out[j] = out[j - 1];
+        }
+        out[j] = a.handle;
     }
     return n;
 }

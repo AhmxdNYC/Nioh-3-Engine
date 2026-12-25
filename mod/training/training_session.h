@@ -56,13 +56,54 @@ static int SummonStart(const char* tok, float d) {
     g_sp.active = 1; SpawnTick();
     return 1;
 }
-static void TrainClear(const char* why) {  // remove our boss and its HUD/BGM state
+// A LIVE boss that a round reset removes: the game's own AI-off first, a short fade, the delete LIVE_DEL_MS later. The game updates a boss's AI on a thread
+// of its own; a boss deleted in the middle of that crashed the game (Rodrigo & Cerberus, R4A21; found and fixed by Zack7214, public v2.0.29). The next
+// round's boss waits for it (TrainTick). A dead boss's AI does not run: he keeps the ways he had.
+static void IhNativeAi(uint64_t actor, int on);
+static int BhAiOn(uint64_t a);
+#define LIVE_DEL_MS 250
+static struct { uint64_t a; uint32_t h0, h1; DWORD due; int tries; } g_ld[8];
+static int LiveDelPending(void) { for (int k = 0; k < 8; ++k) if (g_ld[k].a) return 1; return 0; }
+static int LiveDeleteQueue(int idx, const char* why) {
+    uint64_t hc = 0, hm = 0; int k = 0;
+    if (idx < 0 || idx >= g_nsp || !g_sp_actor[idx]) return 0;
+    const uint64_t a = g_sp_actor[idx];
+    if (!ActorInTable(a) || !ActorHp(a, &hc, &hm) || !hm || !hc) return 0;
+    while (k < 8 && g_ld[k].a) ++k;
+    if (k == 8) return 0;
+    __try { IhNativeAi(a, 0); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("DESPAWN #%d %p (%s): AI off faulted, deleted at once", idx, (void*)a, why); return 0; }
+    FadeOutActor(idx, 6.0f);
+    g_ld[k].h0 = *(uint32_t*)a; g_ld[k].h1 = *(uint32_t*)(a + 4); g_ld[k].due = GetTickCount() + LIVE_DEL_MS; g_ld[k].tries = 0; g_ld[k].a = a;
+    if (g_aw.a == a) g_aw.a = 0;
+    if (g_mon.a == a) g_mon.a = 0;
+    Log("DESPAWN #%d %p (%s): alive (HP %llu / %llu): AI off (now %d), deleted in %d ms", idx, (void*)a, why, hc, hm, BhAiOn(a), LIVE_DEL_MS);
+    SlotForget(a); g_sp_actor[idx] = 0; g_sp_handle[idx] = 0;
+    return 1;
+}
+static void LiveDelTick(void) {
+    const DWORD now = GetTickCount();
+    for (int k = 0; k < 8; ++k) {
+        const uint64_t a = g_ld[k].a;
+        if (!a || (int)(now - g_ld[k].due) < 0) continue;
+        if (GameState() && GameState()[2]) { g_ld[k].due = now + 500; continue; }  // never during a load
+        if (!ActorInTable(a) || *(uint32_t*)a != g_ld[k].h0 || *(uint32_t*)(a + 4) != g_ld[k].h1) { g_ld[k].a = 0; Log("DESPAWN %p: already gone", (void*)a); continue; }
+        if (BhAiOn(a) == 1 && g_ld[k].tries < 4) {  // something switched it back on
+            g_ld[k].tries++; g_ld[k].due = now + LIVE_DEL_MS;
+            __try { IhNativeAi(a, 0); } __except (EXCEPTION_EXECUTE_HANDLER) { }
+            continue;
+        }
+        g_ld[k].a = 0; ActorDelete(a);
+        Log("DESPAWN %p: deleted (AI %d, switched off again %d times)", (void*)a, BhAiOn(a), g_ld[k].tries);
+    }
+}
+static void TrainClear2(const char* why, int reset) {  // remove our boss and its HUD/BGM state. reset: the session goes on, a living boss leaves as above
     IhStop(why, 0);
     if (g_bm.active) { BossModeEnd(why); g_bm.active = 0; }
     BgmStop(why); FakeGaugeHide(why);  // the force-hide inside is required: without it the HUD gauge row keeps reading the despawned actor (crash 0xC0000005 at 4893CC, bridge 4942 test)
-    for (int i = 0; i < g_nsp; ++i) if (g_sp_actor[i]) Despawn(i);
+    for (int i = 0; i < g_nsp; ++i) if (g_sp_actor[i] && !(reset && LiveDeleteQueue(i, why))) Despawn(i);
     g_nsp = 0; g_watch = 0; g_mon.a = 0;
 }
+static void TrainClear(const char* why) { TrainClear2(why, 0); }
 // bridge 12614 (cx-pc study 10541): one despawn-all transaction for every entry point. Cancels a pending spawn so a late actor cannot appear after it, deletes every tracked actor,
 // and resets the 32-slot counter only after the removal pass (individual Despawn never lowers g_nsp, so tracking otherwise stops after 32 cumulative spawns).
 static int DespawnAll(const char* why) {
@@ -164,28 +205,22 @@ static void FightBeginSession(void) {
 }
 // The mission-record and HasDLC reads moved to common/dlc_read.h (one copy with Boss Rematch and the Bosses tool); same bodies.
 #include "../common/dlc_read.h"
+#include "../common/chr_present.h"
 static int TrMissionEra(uint32_t id) { const uint32_t r = Grva(0x45B9E30); return r ? N3MissionEra(B + r, id) : -1; }
 // System::HasDLC1 (bit 8, Keian / era 8) and System::HasDLC2 (bit 9, Shimabara / era 9) share one bitset reader (0x605300 on v2.02, 0x58129C on DLC2).
 static int TrOwnsDlcBit(int bit) { return bit < 0 || bit >= 64 ? -1 : N3OwnsDlcBit(bit); }
 __declspec(dllexport) int Nioh3Training_ChrMissions(uint32_t chr, uint32_t* ids, int cap);
-static int TrDlcBlockEra(int era) {
-    if (era == 8) return TrOwnsDlcBit(8) == 0;
-    if (era == 9) return TrOwnsDlcBit(9) == 0;
-    return 0;
-}
-static int TrDlcBlockMission(uint32_t mission) {
-    return TrDlcBlockEra(TrMissionEra(mission));
-}
+static int TrDlcBlockMission(uint32_t mission) { const uint32_t r = Grva(0x45B9E30); return r ? N3DlcBlockMission(B + r, mission) : 0; }  // N3_BLOCK_*
 static int TrDlcBlockChr(uint32_t chr) {
     if (!chr) return 0;
-    uint32_t mids[32];
+    uint32_t mids[32]; int bl[32];
     const int n = Nioh3Training_ChrMissions(chr, mids, 32);
-    if (n <= 0 || n > 32) return 0;
-    for (int i = 0; i < n; ++i) if (!TrDlcBlockMission(mids[i])) return 0;
-    return 1;
+    for (int i = 0; i < n && n <= 32; ++i) bl[i] = TrDlcBlockMission(mids[i]);
+    const uint32_t gd = Grva(0x45B9E30);
+    return gd ? N3BlockChr(B + gd, chr, bl, n <= 32 ? n : 0) : 0;
 }
 static int TrainStart(const char* tok, float d) {
-    if (TrDlcBlockChr(TokChr(tok, 0))) { g_practice_next = 0; Log("TRAIN %s: refused (Buy DLC support Team Ninja!)", tok); return 0; }
+    if (TrDlcBlockChr(TokChr(tok, 0))) { g_practice_next = 0; Log("TRAIN %s: refused (%s)", tok, N3BlockWhy(TrDlcBlockChr(TokChr(tok, 0)))); return 0; }
     if (GameState() && GameState()[2]) { g_practice_next = 0; Log("TRAIN %s: a load is running, refused", tok); return 0; }  // #121923: a refused session never leaves Practice set
     memset(&g_np, 0, sizeof g_np);
     memset(&g_fb, 0, sizeof g_fb);
@@ -200,20 +235,17 @@ static int TrainStart(const char* tok, float d) {
     if (TrNoDeath()) PlayerSetNoDeath(1);
     g_tr.tRespawn = GetTickCount() + 300;  // the native delete of the previous boss is applied on a later frame: spawn shortly after
     g_tr.active = 1; IhDefaultSession(); BossMatchDefaults(); Log("TRAIN start %s dist %.0f (round 1)", tok, d); g_cfg_tr_dist = (int)d;
-    FightBeginSession();
+    FightBeginSession(); TripsFightFirst();
     return 1;
 }
 static int g_cfg_tr_respawn = 2000;
 // user #7118 / round-2: [Summon] AutoRetryOnDeath (g_cfg_autoretry, default 0; legacy key InstantRespawn read as fallback). 0 = player beaten -> TrainLost: the boss is
 // removed (boss mode / BGM / bar ended), player healed and put back on the round-1 spot, NO respawn: the Return gate appears. 1 = instant round reset (TrainRetry).
-static void TrainRetry(const char* why) {
-    if (!g_tr.active) { Log("TRAIN retry (%s): no session", why); return; }
+// Fight again is the Trips tool's: every way in asks it (TrainRetry), and it calls the two halves here with the refill in between.
+static void TrainAgainClose(const char* why) {
+    if (!g_tr.active) return;
     if (g_np.armed) FightFinish(PlayerDeadNow() ? FL_LOSS : FL_QUIT); // commit held kill before replacing the attempt
-    // #65174: an in-place rematch does not reload the area, so the last round's ground pickups stay.
-    // A ground-loot owner (today Boss Rematch, shared/gate_ctx.h training.retry) frees type-0x10 drop objects through the game's own remove
-    // on its next game-thread tick. Nobody listening = leave them. Never a module lookup.
-    { const Nioh3CoreApi* c = N3ToolCore();
-      if (NIOH3_CORE_HAS_V4(c) && c->ctx_get && c->ctx_set) c->ctx_set(N3CTX_TR_RETRY, c->ctx_get(N3CTX_TR_RETRY, 0) + 1); }
+    LootClearAsk();  // #65174: no reload here, so the last round's pickups would stay (training_loot.h)
     if (FallbackMulti()) {
         g_fb.index = 0; g_fb.ended = g_fb.complete = 0; g_fb.handle = 0; g_sp.active = 0;
         memset(&g_np, 0, sizeof g_np);
@@ -222,19 +254,30 @@ static void TrainRetry(const char* why) {
         g_ar.placement = g_arena_placement = g_fb.row->placement[0];
         g_ar.active = 0;
     }
-    TrainClear(why); PlayerRecoverFull(); if (TrNoDeath() && !g_tr.nodeath) PlayerSetNoDeath(1);
+    TrainClear2(why, 1); PlayerRecoverFull();  // health at once, as at every end of a round; the rest is the tool's refill
+}
+static int g_cfg_brs; static void TrFreshRound(const char* why); static void BrsSay(int round);  // boss_reset.h
+static void TrainAgainStart(const char* why) {
+    if (!g_tr.active) return;
+    if (TrNoDeath() && !g_tr.nodeath) PlayerSetNoDeath(1);
     TrSafeStart("retry");
     if (g_tr.hasStart) { int w = PlayerRecoveryWarp(g_tr.pp); Log("TRAIN retry: player back to the round-1 position %.0f %.0f %.0f -> %d", g_tr.pp[0], g_tr.pp[1], g_tr.pp[2], w); }
     g_dead_at = 0; g_dead_id = 0;
     g_tr.round++; g_tr.beaten = 0; g_tr.lost = 0; g_tr.tWin = 0; g_tr.bodyGone = 0; g_tr.tFade = 0; g_tr.tFadeAt = 0; g_tr.tBeat = 0; g_tr.tCmd = GetTickCount(); g_tr.tRespawn = GetTickCount() + g_cfg_tr_respawn;  // bridge 6566: 300 ms after the delete the new boss kept ai+1AA8 = -1 (passive, only jumps)
     IhDefault(0);
     Log("TRAIN retry (%s): round %d", why, g_tr.round);
+    if (g_cfg_brs) { TrFreshRound("a round of our own"); BrsSay(g_tr.round); }  // boss_reset.h
     FightBeginSession();
 }
-static volatile DWORD g_gate_maskUntil; static int g_cfg_gate_mask_hold = 2000;  // #9909 [Return] ReturnGateMaskHoldMs; mask forced on after a lost round's put-back
+static void TrainRetry(const char* why) {
+    if (!g_tr.active) { Log("TRAIN retry (%s): no session", why); return; }
+    if (!g_rf.session && TripsFightAgain("Training", why)) return;  // a stuck Boss Rush fight goes on by the run's own rules: health, no items
+    TrainAgainClose(why); TrainAgainStart(why);
+}
+static volatile DWORD g_gate_maskUntil;  // #9909: the buttons stay the Return object's until then, after a lost round's put-back
 static void TrainLost(void) {  // AutoRetryOnDeath 0: player beaten -> boss gone, no respawn, wait for the Return gate choice
     g_gate_maskUntil = GetTickCount() + 2500; if (!g_gate_maskUntil) g_gate_maskUntil = 1;  // #9909: the put-back lands next to the gate: no unmasked frames while the position settles
-    TrainClear("player beaten"); PlayerRecoverFull(); if (TrNoDeath() && !g_tr.nodeath) PlayerSetNoDeath(1);
+    TrainClear2("player beaten", 1); PlayerRecoverFull(); if (TrNoDeath() && !g_tr.nodeath) PlayerSetNoDeath(1);
     g_sp.active = 0; g_vf.active = 0; g_vf.respawnAt = 0;
     TrSafeStart("lost");
     if (g_tr.hasStart) { int w = PlayerRecoveryWarp(g_tr.pp); Log("TRAIN lost: player back to the round-1 position %.0f %.0f %.0f -> %d", g_tr.pp[0], g_tr.pp[1], g_tr.pp[2], w); }
@@ -250,7 +293,7 @@ static void TrainStop(const char* why) {
     memset(&g_fb, 0, sizeof g_fb);
     g_sum_nodeath = 0;
     g_ar.active = 0; g_ar.placement = g_arena_placement = 0;
-    g_tr.active = 0; g_rf.session = 0; BossMatchRestore(why); Log("TRAIN stop (%s)", why);
+    g_tr.active = 0; g_rf.session = 0; Log("TRAIN stop (%s)", why);
 }// human #121968 (live 23:19: Hanzo killed in a Training-here session, the menu stayed on Active bosses and 'Train here' / 'Train in a boss
 // arena' stayed hidden): an in-place Training session (no arena, no native Boss Match) whose won boss body is gone has nothing left to run,
 // so it ends like Despawn all (#121923). Fight again = the Training page pick / Repeat last. Arena sessions keep their Return gate.
@@ -355,6 +398,7 @@ static inline __attribute__((always_inline)) void TrainBodyFadeTick(DWORD now) {
 static void TrainTick(void) {
     if (!g_tr.active) return;
     DWORD now = GetTickCount();
+    if (g_tr.tRespawn && (int)(now - g_tr.tRespawn) >= 0 && LiveDelPending()) g_tr.tRespawn = (now + 50) | 1;  // the old boss leaves first
     if (g_tr.tRespawn && (int)(now - g_tr.tRespawn) >= 0) { g_tr.tRespawn = 0; g_tr.tReport = 1; FallbackSpawn(); }
     if (g_tr.tReport && g_nsp > 0 && g_sp_actor[g_nsp - 1]) { Log("TRAIN round %d: boss in the world %lu ms after the command", g_tr.round, now - g_tr.tCmd); g_tr.tReport = 0; }
     TrainNoDeathTick(now);
@@ -382,7 +426,7 @@ static void TrainTick(void) {
 // where any of them is not found the three exports return 0 (not handled) and write one Report line. The list is every Grva() reached from
 // the three exports (tests/fight_resolved_test.py recomputes it from the source and fails when it is out of date), minus 1CEE8C8 (optional:
 // skipped inside GaugeForceHide) and 31E0B2 / 31E0BB (byte-checked by CellCapSet before any write).
-#define FIGHT_RVAS(X) X(0xD3B9C) X(0x133440) X(0x134314) X(0x135B78) X(0x20A914) X(0x20CF24) X(0x2BC5DC) X(0x2BF7E8) X(0x300F44) \
+#define FIGHT_RVAS(X) X(0xD3B9C) X(0x133440) X(0x134314) X(0x135B78) X(0x20A914) X(0x20CF24) X(0x2BC5DC) X(0x681E9C) X(0x300F44) \
     X(0x3A083C) X(0x3B28FC) X(0x3F9E58) X(0x59FFDC) X(0x5D1D8C) X(0x668D74) X(0x66982C) X(0x66BBF4) X(0x9DECF8) X(0xA429B4) X(0x1BF7D68) \
     X(0x1C0CEEC) X(0x1C0CFB4) X(0x1C0D068) X(0x1C0E83C) X(0x1C1AE20) X(0x1C208BC) X(0x1C27010) X(0x1C2A3CC) X(0x1CEC2E0) X(0x1D115D4) \
     X(0x22399B8) X(0x2386460) X(0x45B9E30) X(0x45B9E40) X(0x45B9E58) X(0x45B9E60) X(0x45BC428) X(0x45BC42C) X(0x45C84A8) X(0x4745348) X(0x47514D0) \
@@ -399,10 +443,14 @@ static int FightResolved(void) {
     InterlockedExchange(&st, bad ? 2 : 1);
     return !bad;
 }
+static volatile LONG g_tr_summon;  // for Boss Practice's page: 0 = the game's code is not looked at yet, 1 = bosses can be put into the world, -1 = not on this game version
 // C API (bridge 4942) for Boss Rematch: Nioh3Training_Summon(missionId or charId) starts a no-load session (1 = started), _Retry() resets the round, _StopTraining() ends it.
 __declspec(dllexport) int Nioh3Training_Summon(uint32_t id) {
     if (!FightResolved()) return 0;  // #194914
-    if (TrDlcBlockMission(id) || TrDlcBlockChr(id)) { Log("SUMMON %u (0x%X): refused (Buy DLC support Team Ninja!)", id, id); return 0; }
+    int bl = TrDlcBlockMission(id);
+    if (bl == N3_BLOCK_NOT_IN_GAME && !FindRow(id)) bl = 0;  // no mission of ours: a character id
+    if (!bl) bl = TrDlcBlockChr(id);
+    if (bl) { Log("SUMMON %u (0x%X): refused (%s)", id, id, N3BlockWhy(bl)); return 0; }
     const char* t = SummonTok(id); char tok[32];
     if (t) snprintf(tok, sizeof tok, "%s", t); else snprintf(tok, sizeof tok, "%u", id);
     return TrainStart(tok, (float)g_cfg_tr_dist);
@@ -410,22 +458,19 @@ __declspec(dllexport) int Nioh3Training_Summon(uint32_t id) {
 __declspec(dllexport) void Nioh3Training_Retry(void) { TrainRetry("API"); }
 __declspec(dllexport) void Nioh3Training_StopTraining(void) { TrainStop("API"); }
 
-// ---- Fight now without a loading screen: MissionRequestById 2239600 called by an add-on (BossRematch) for a catalogued boss in the world we stand in
+// ---- Fight now without a loading screen: a catalogued boss in the world we stand in (asked through the Trips tool)
 typedef uint64_t (*ReqFn)(uint32_t, uint8_t, uint32_t, void*);
 __declspec(dllexport) int Nioh3Training_FightNow(uint32_t mission);
-static ReqFn o_req;
 static uint32_t g_imgSize;
 #define PH_EXTRA_PROTECTION() EntryCoverProtect()
 #define PH_MODE() PhMode()  // human 2026-12-18 Can't die everywhere (online gate)
+#include "player/boss_reset_hit.h"
+#define PH_RESET_LIVE() (g_brs_live != 0)
+#define PH_RESET_HIT(player, hp, dmg) BrsHit(player, hp, dmg, dmg, "health damage")
 #include "player/player_hp_entry.h"
 // [BossAI] AttackCooldownPct is not Training's (2.0.28: another mod's own setting).
 // SwapGate (the in-place swap's game-state gate) moved to the Trips tool (tools/trips/trips_rush.h); trips_access.h forwards it.
-static uint64_t h_req(uint32_t id, uint8_t slot, uint32_t start, void* prm) {  // opt-in HookFightNow = 1: swaps for any add-on caller (Boss Rematch 1.4.13 then reports 'native request uncertain; restart game')
-    uintptr_t ret = (uintptr_t)__builtin_return_address(0);
-    if (g_cfg_enable && ret - B >= g_imgSize && Nioh3Training_FightNow(id)) return 0;  // game-internal callers (story, retry) are never touched
-    return o_req(id, slot, start, prm);
-}
-// preload: when the game pauses (the Boss Rematch menu opens) request the model resources of the nearest catalogued bosses of this world
+// preload: when the game pauses (the mod menu opens) request the model resources of the nearest catalogued bosses of this world
 static void PreloadNearby(const char* tag) {
     float pos[4]; if (!PlayerPos(pos)) return;
     int w = CurWorld(), done[8] = {0}, nsel = 0, idx[8];
@@ -464,17 +509,15 @@ static void PreloadTick(void) {
     }
 }
 
-// ---- C API for Nioh3BossRematch (bridge 4506): call both on the game thread, resolved with GetProcAddress(GetModuleHandle("Nioh3Training.asi"), ...)
+// ---- C API (bridge 4506), game thread; the Trips tool calls it through its host table:
 //   int  Nioh3Training_FightNow(uint32_t missionId)  1 = the boss was swapped in place (warp + live spawn, no mission load): do NOT call MissionRequestById;
 //                                                    0 = not handled (other world, row not in the table, Enable=0, a load is running): do the native request.
-//   void Nioh3Training_Preload(void)                 call when the Boss Rematch menu opens: requests the model resources of the nearest bosses of this world.
+//   void Nioh3Training_Preload(void)                 requests the model resources of the nearest bosses of this world.
 //   int  Nioh3Training_Version(void)
 #define N3T_API __declspec(dllexport)
 // ally #89: boss name for a character id (arena table), for the menu's Boss A / B rows of bosses with no recorded move list. 1 = found.
 // Report (EngineFix GetProcAddress). Missing on an older Training build: the Fights section is skipped.
 // mode: 1 Boss Match, 2 Practice, 3 normal boss. phase: 1 start, 2 win (boss died), 3 loss (player died), 4 quit/left.
-static int NativePhaseMatches(void);
-static void TrNativePhase(int phase) { if (NativePhaseMatches()) NativePhaseEvent(phase); }
 static int TrRosterPending(void) {
     return (g_np.armed && !g_np.ended && g_np.logOpen) || (FallbackMulti() && !g_fb.complete && !g_fb.ended);
 }

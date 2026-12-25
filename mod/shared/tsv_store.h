@@ -1,7 +1,7 @@
 // tsv_store.h - small local record files: one tab-separated line per record, '#' = comment, bad lines skipped, saved complete or not at
 // all (a temp file beside it, then an atomic replace). Plain C (also C++). Moved here from the Style Meter's best scores
 // (style_meter/style_scores.h ScCopy / ScNameCmp / the line split, style_meter_game.h ScLoadLocked / ScSaveLocked) so Boss Rush records
-// (boss_rematch/bossrush/bossrush_records_calc.h) use the same code.
+// (bossrush/one/bossrush/bossrush_records_calc.h) use the same code.
 //   This header (pure, no Windows): N3TsvClean, N3TsvNameCmp, N3TsvSplit.
 //   tsv_file.h (Windows): N3TsvReadA/W (every line to a callback; an overlong line is skipped whole and counted bad),
 //   N3TsvSaveA/W (write through a callback into <path>.tmp, then MoveFileEx over <path>; the old file stays on any failure).

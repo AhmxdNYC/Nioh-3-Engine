@@ -4,14 +4,17 @@
 #include <windows.h>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 extern "C" {
 extern uint32_t cp_enable, spf_enable;
 extern uint64_t cp_resume, spf_resume, spf_gworld;
-void L1Wait() {} void W6Wait() {} void MWWait() {} void MWComplete() {} void WgWake() {} void WgSleep() {}
+void L1Wait() {} void W6Wait() {} void MWWait() {} void MWComplete() {} void WgWake() {} void WgSleep() {} void VstLevel() {}
 void GfWait() {} void DsQpc() {} void RDWait() {} void RDComplete() {} void FwpRound() {} void HvPace() {}
 void AWWait() {} void AWComplete() {} void SRJWait() {} void PdsBackoff() {}
 uint64_t RunCP(void* mgr, uint64_t i);
 uint64_t RunSPF(void* entry, void* end);
+extern uint32_t pgr_enable, pgr_skip, pgr_pass, pgr_other;
+int RunPGR(void* table, void* handler);
 }
 static int fails = 0;
 #define CHECK(c, m) do { if (!(c)) { printf("FAIL %s\n", m); ++fails; } else printf("ok   %s\n", m); } while (0)
@@ -67,6 +70,32 @@ int main() {
     CHECK(RunCP(mgr, 30) == (uint64_t)list, "CP on: look-ahead past the array end -> nothing read");
     cp_enable = 0;
     CHECK(RunCP(mgr, 0) == (uint64_t)list, "CP off: stock path");
+    // PGR: a closed menu handler ([+2Ch] == 0, [+1Fh] == 0) with the game's own "open" test leaves at once; every other one, and all of them
+    // with the switch off, goes on with the game's compare of [+B2h] and its flags
+    {
+        static const uint8_t openGame[8] = {0x83, 0x79, 0x2C, 0x00, 0x0F, 0x95, 0xC0, 0xC3}, openOwn[8] = {0x83, 0x79, 0x30, 0x00, 0x0F, 0x95, 0xC0, 0xC3};
+        static uint64_t vtGame[16] = {}, vtOwn[16] = {};
+        vtGame[9] = (uint64_t)openGame;
+        vtOwn[9] = (uint64_t)openOwn;
+        alignas(16) static uint8_t h[0x100];
+        int bad = 0, table = 0;
+        uint32_t skips = 0, others = 0, passes = 0;
+        for (int m = 0; m < 32; ++m) {
+            memset(h, 0xCD, sizeof h);
+            *(uint64_t*)h = (uint64_t)(m & 1 ? vtOwn : vtGame);
+            *(uint32_t*)(h + 0x2C) = m & 2 ? 0x100u : 0u;  // the game compares all 32 bits
+            h[0x1F] = m & 4 ? 1 : 0;
+            h[0xB2] = m & 8 ? 1 : 0;
+            pgr_enable = m & 16 ? 1 : 0;
+            const bool skip = (m & 16) && !(m & 7);
+            if (RunPGR(&table, h) != (skip ? 0 : m & 8 ? 2 : 1)) ++bad;
+            skips += skip;
+            passes += !skip;
+            others += (m & 16) && (m & 7) == 1;
+        }
+        CHECK(!bad, "PGR: every kind of handler, on and off, takes the way the game's own order gives");
+        CHECK(pgr_skip == skips && pgr_pass == passes && pgr_other == others && skips == 2 && others == 2, "PGR: counts");
+    }
     printf(fails ? "pfcave_test: %d FAILED\n" : "pfcave_test: ALL PASS\n", fails);
     return fails ? 1 : 0;
 }

@@ -186,7 +186,7 @@ def generate(lfm):
     def path(rec,off,archive):
         name=ids.get(struct.unpack_from('<I',rec,off)[0]);p=lfm/archive/name.lstrip('/') if name else None
         return p if p and p.exists() else None
-    with (ROOT/'mod/Nioh3BossRematch/Nioh3BossRematch_bosses.tsv').open() as f:rows=list(csv.DictReader((l for l in f if not l.startswith('#')),delimiter='\t'))
+    with (ROOT/'mod/bossrush/Nioh3BossRematch_bosses.tsv').open() as f:rows=list(csv.DictReader((l for l in f if not l.startswith('#')),delimiter='\t'))
     global LAST_WAVES
     out=[];rejected=[];cache={};waves={}
     for row in rows:
@@ -321,7 +321,7 @@ def render_waves(chains):
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--lfm',type=Path,required=True);p.add_argument('--check',action='store_true');a=p.parse_args()
     rows,rejected=generate(a.lfm)
-    outputs={'mod/training/native_entry_sequences_gen.h':render_sequences(rows),'mod/common/native_entry_gates_gen.h':render(rows),'mod/boss_rematch/native_entry_waves_gen.h':render_waves(LAST_WAVES),'notes/native-entry-gates-72263.json':json.dumps(dict(rows=rows,rejected=rejected),indent=2)+'\n'}
+    outputs={'mod/training/native_entry_sequences_gen.h':render_sequences(rows),'mod/common/native_entry_gates_gen.h':render(rows),'mod/bossrush/one/native_entry_waves_gen.h':render_waves(LAST_WAVES),'notes/native-entry-gates-72263.json':json.dumps(dict(rows=rows,rejected=rejected),indent=2)+'\n'}
     for n,t in outputs.items():
         f=ROOT/n
         if a.check:assert f.read_text()==t,n

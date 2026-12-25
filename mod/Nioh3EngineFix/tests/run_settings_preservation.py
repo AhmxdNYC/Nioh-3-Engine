@@ -35,8 +35,12 @@ def source_checks():
     for value in ('0x1FDDFCC', '0x45C6F80', '0x4B736F0', 'config.xml', '.fgmarker'):
         assert value.lower() not in (menu + dll).lower(), value
     rows = ''.join((ROOT / 'src' / n).read_text(encoding='utf-8') for n in ('ef_rows.cpp', 'ef_rows_fg.cpp'))
-    assert '{kFg, "FrameGen"}' in (menu_src.DIR / 'menu/sections.h').read_text(encoding='utf-8') and re.search(r'bool ReadOnly\(int id\).*!seccalc::Selectable', menu)  # a readout of Engine Fix's section
-    assert re.search(r'\{\{90, "FrameGen", [^{}]*N3SEC_KIND_NONE, false, false, 0, 0, 0, true\},\s*"", "", ReadoutsShown, nullptr, SettingNow, nullptr, nullptr, nullptr, nullptr, nullptr\}', rows)
+    assert '{kFg, "FrameGen"}' in (menu_src.DIR / 'menu/sections.h').read_text(encoding='utf-8') and re.search(r'bool ReadOnly\(int id\).*!seccalc::Selectable', menu)  # a row of Engine Fix's section
+    # frame generation, VSync and the frame limit are switched by the game's own functions: nothing of ours writes a file for them
+    assert re.search(r'GameRow\(\{90, "FrameGen", [^{}]*N3SEC_KIND_NONE, true, false, 0, 0, 0\}, gameopt::kFrameGen, GameShown\)', rows)
+    assert 'r.section = r.key = "";' in rows and 'void NoSave(const Row&, Sink&) {}' in rows and 'r.save = NoSave;' in rows
+    game = re.sub(r'//.*', '', (ROOT / 'src/ef_gameopt.cpp').read_text(encoding='utf-8'))
+    assert not re.search(r'CreateFile|WriteFile|WritePrivateProfile|fopen|ofstream|\.xml', game, re.I)
     assert rows.count('if (r->w.info) return N3SEC_BAD_ARG;') == 2  # no press and no value reaches it
     assert re.search(r'void Change\(int id, int dir\)\s*{(?:(?!\n}\n).)*?\n    if \(ReadOnly\(id\)\) return;', menu, re.S)
     assert 'FrameGenToggle' not in menu  # no legacy value can enable writes

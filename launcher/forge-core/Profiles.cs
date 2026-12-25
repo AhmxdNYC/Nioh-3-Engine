@@ -75,7 +75,7 @@ namespace Shrine {
             var bossLab = new ModProfile {
                 Id = "builtin:bosslab",
                 Name = "Boss Lab / Practice",
-                Description = "Enables Boss Rematch, Training, Style Meter, Frame Meter, DPS Meter, Enemy AI, and Auto-Continue loading skip.",
+                Description = "Enables Boss Rush, Training, Style Meter, Frame Meter, DPS Meter, Enemy AI, and Auto-Continue loading skip.",
                 BuiltIn = true
             };
             foreach (string m in PerformanceModules) bossLab.Modules[m] = true;

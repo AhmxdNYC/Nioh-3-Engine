@@ -11,6 +11,6 @@ int main(int argc, char** argv) {
     int nw = 0; for (int w = 0; w < 256; ++w) if (as_kg_worlds[w]) { printf("item/gear-script world 0x%02X\n", w); ++nw; }
     printf("%d rows; %d rows in world 0xDF flagged, %d rows in other flagged worlds; %d flagged worlds\n", nrow, ndf, nother, nw);
     if (!as_kg_worlds[0xDF]) { printf("FAIL: world 0xDF (tutorial / dojo) not flagged\n"); return 1; }
-    if (nother) { printf("FAIL: bosses in another flagged world: add it to Boss Rematch's GearStrippingWorld (boss_rematch/trips_client.h)\n"); return 1; }
+    if (nother) { printf("FAIL: bosses in another flagged world: add it to Boss Rematch's GearStrippingWorld (bossrush/one/trips_client.h)\n"); return 1; }
     printf("PASS\n"); return 0;
 }

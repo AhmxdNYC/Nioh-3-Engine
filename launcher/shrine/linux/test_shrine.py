@@ -8,6 +8,7 @@ import json
 import types
 import os
 from pathlib import Path
+import re
 import shlex
 import shutil
 import socket
@@ -20,10 +21,12 @@ import urllib.request
 import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import color_list  # noqa: E402
 import mod_catalog  # noqa: E402
 import shrine_lib as lib  # noqa: E402
 import shrine_settings as smod  # noqa: E402
 import shrine_keybinds as kmod  # noqa: E402
+import trial_files  # noqa: E402
 
 # No test may reach the internet: a report whose test address is not read would otherwise go to the real report site.
 _real_lookup, _real_connect = socket.getaddrinfo, socket.socket.connect
@@ -172,15 +175,15 @@ class B5ForgeCatalog(unittest.TestCase):
     def test_reset_writes_shipped_defaults(self):
         store = smod.SettingsStore(self.game)
         it = self.items(store)
-        self.assertEqual(it["Nioh3EngineFix:Patches.E1"].default, "1")
-        self.assertEqual(it["Nioh3EngineFix:Patches.ESM1"].default, "1")
+        self.assertEqual(it["Nioh3EngineFix:Patches.E1"].default, "0")
+        self.assertEqual(it["Nioh3EngineFix:Patches.ESM1"].default, "0")
         self.assertEqual(it["Nioh3EngineFix:Patches.PoolConsolidate"].default, "0")
         self.assertEqual(it["Nioh3EngineFix:Patches.PoolConsolidate"].kind, "toggle")  # 0|1, no "-1 auto" (GH #269)
         self.assertEqual(it["Nioh3EngineFix:GpuOpt.Barriers"].default, "0")
         cat = next(c for c in store.categories if it["Nioh3EngineFix:Patches.E1"] in c.items)
         store.reset_category(cat)
-        self.assertEqual(smod.read_ini(self.ef_ini)["patches"]["e1"], "1")
-        self.assertEqual(smod.read_ini(self.ef_ini)["patches"]["esm1"], "1")
+        self.assertEqual(smod.read_ini(self.ef_ini)["patches"]["e1"], "0")
+        self.assertEqual(smod.read_ini(self.ef_ini)["patches"]["esm1"], "0")
 
     # settings that left Engine Fix's ini for their own module's ---------------
     def test_split_modules_keep_their_own_ini(self):
@@ -229,7 +232,7 @@ class B5ForgeCatalog(unittest.TestCase):
     def test_pass5_rows_are_live_and_signal(self):
         store = smod.SettingsStore(self.game)
         it = self.items(store)
-        for k in ("RenderDistance", "ParticleAmount", "ParticleVisibility", "ParticleSize", "SkipRenewFilter"):
+        for k in ("RenderDistance", "ParticleAmount", "ParticleVisibility", "ParticleSize"):
             row = it["Nioh3EngineFix:ExtraPerf." + k]
             self.assertTrue(row.live and row.needs_engine_signal, k)
         self.assertNotIn("restart", it["Nioh3EngineFix:ExtraPerf.RenderDistance"].help.lower())
@@ -263,11 +266,14 @@ class B5ForgeCatalog(unittest.TestCase):
         self.assertFalse(flt.live)
         self.assertFalse(flt.needs_engine_signal)  # Color Filters re-reads its own ini
         self.assertTrue(flt.ini_path.endswith("Nioh3ColorFilters.ini"))
+        outfit = it["Outfits:Outfits.AnyArmor"]  # a page from the catalog; the game's Outfits tab has the same switch
+        self.assertEqual((outfit.kind, outfit.value, outfit.live, outfit.apply_note), ("toggle", "0", True, "Applies live (~0.5 s)"))
+        self.assertTrue(outfit.ini_path.endswith("Nioh3Outfits.ini"))
         rc = it["Nioh3EngineFix:Patches.RC"]  # catalog owner Streaming: its own ini
         self.assertTrue(rc.ini_path.endswith("Nioh3Streaming.ini") and not rc.needs_engine_signal)
         sh = it["Nioh3EngineFix:ShaderHot.Enabled"]  # catalog owner FpsShaders: its own ini
         self.assertTrue(sh.ini_path.endswith("Nioh3FpsShaders.ini") and not sh.needs_engine_signal)
-        kg = it["Nioh3BossRematch:Rematch.KeepGearInArenas"]  # shown with Boss Matches, kept by the Trips tool in its own ini
+        kg = it["Nioh3BossRush:Rematch.KeepGearInArenas"]  # shown with One boss, kept by the Trips tool in its own ini
         self.assertTrue(kg.ini_path.endswith("Nioh3Trips.ini") and kg.label and kg.default == "1" and not kg.live)
         self.assertEqual(flt.apply_note, smod.LOOK_NOT_ARMED_NOTE)
         os.makedirs(os.path.dirname(flt.ini_path), exist_ok=True)
@@ -681,6 +687,21 @@ class Window(Base):
         self.app.toggle(self.row("My Mod.asi")["mod"])
         self.assertTrue(os.path.exists(self.g("My Mod.asi")))
         self.assertTrue(self.row("My Mod.asi")["mod"].enabled)
+
+    def test_window_combo_trials(self):
+        import shrine_tk
+        write(self.g("Nioh3Engine.asi"), b"ENGINE-HOST")
+        os.makedirs(self.g("Mods/ComboTrials"))
+        write(self.g("Mods/ComboTrials/Nioh3ComboTrials.dll"), b"DLL")
+        self.assertIn("*.txt", shrine_tk.IMPORT_TYPES)
+        self.app.on_drop("{" + self.src("Sword 1.txt", trial_text("Fast loop")) + "}")
+        self.assertTrue(self.app.status.cget("text").startswith('Added the combo "Fast loop" to Combo Trials (Sword 1.txt).'), self.app.status.cget("text"))
+        self.app.on_drop("{" + self.src("Bad.txt", b"format = 1\n[step]\n") + "}")
+        self.assertIn("1 skipped. Bad.txt - This combo trial has a mistake", self.app.status.cget("text"))
+        shutil.rmtree(self.g("Mods/ComboTrials/trials"))
+        with mock.patch.object(lib, "open_location", side_effect=lambda loc: "Opened " + loc.path) as opened:
+            self.app.open_trials(self.row("Mods/ComboTrials")["mod"])
+        self.assertTrue(os.path.isdir(opened.call_args[0][0].path) and opened.call_args[0][0].path.replace("\\", "/").endswith("/Mods/ComboTrials/trials"))
 
     def test_window_custom_name_above_file_name(self):
         self.app.rename(self.row("Nioh3EngineFix.asi")["mod"], "Engine Fix")
@@ -1496,6 +1517,66 @@ class SettingsTab(unittest.TestCase):
         pull = next(i for i in page.items if i.key == "LockOnPull")
         self.assertEqual((pull.default, pull.lo, pull.hi, pull.step), ("0", -100, 100, 10))
 
+    def test_color_rows(self):
+        total = 0
+        for h in range(360):
+            for s in range(101):
+                for v in range(101):
+                    total = (total * 31 + int(color_list.rgb(h, s, v)[1:], 16)) & 0xFFFFFFFFFFFF
+        self.assertEqual(total, 149305487918119)  # every hue, saturation and brightness as in the game (color_calc.h)
+        folder = os.path.join(self.game, "Mods", "CombatColors")
+        os.makedirs(folder, exist_ok=True)
+        shutil.copy(REPO / "mod" / "combatcolors" / "manifest.ini", folder)
+        ini = os.path.join(folder, "Nioh3CombatColors.ini")
+        with open(ini, "w", encoding="utf-8", newline="") as f:
+            f.write("[KiPulse]\r\nPreset=3\r\n[PerfectKiPulse]\r\nColor=11\r\nHue=120\r\nSaturation=100\r\nBrightness=50\r\n")
+
+        def rows():
+            store = smod.SettingsStore(self.game)
+            page = next(c for c in store.categories if c.id == "Manifest:CombatColors")
+            return store, page, {(i.section, i.key): i for i in page.items}
+        store, page, by = rows()
+        picks = [i for i in page.items if i.color_parts and i.key != "OutlineColor" and i.section != "Body"]
+        self.assertEqual((len(picks), picks[0].section), (11, "All"))
+        for p in picks:  # the three sliders stand right under their colour
+            at = page.items.index(p)
+            self.assertEqual([id(i) for i in page.items[at + 1:at + 4]], [id(i) for i in p.color_parts])
+        ki, perfect = by["KiPulse", "Preset"], by["PerfectKiPulse", "Color"]
+        self.assertEqual((ki.display_value(), color_list.swatch(ki), [p.shown(True) for p in ki.color_parts]), ("Gold", "#FFC619", [False] * 3))
+        self.assertEqual((perfect.display_value(), color_list.swatch(perfect), [p.shown(False) for p in perfect.color_parts]), (color_list.OWN, "#008000", [True] * 3))
+        self.assertEqual((perfect.color_parts[0].default, ki.color_parts[0].default, color_list.swatch(by["KiColor", "Preset"])), ("45", "200", None))
+        store.set_value(ki, "11")
+        _, _, by = rows()
+        self.assertEqual((color_list.swatch(by["KiPulse", "Preset"]), by["KiPulse", "Preset"].value), (None, "11"))
+        self.assertEqual(by["KiPulse", "Preset"].display_value(), "RGB")  # every colour, so no swatch
+        def singles():
+            _, page, by = rows()
+            return by, " ".join(i.value for i in page.items if i.color_parts and i.key != "OutlineColor" and i.section != "Body")
+        by, _ = singles()
+        store.set_value(by["All", "Preset"], "2")
+        by, now = singles()
+        self.assertEqual(now, "2 1 1 2 1 1 1 1 1 1 1")
+        self.assertEqual([by[s, "OutlineColor"].value for s in ("KiColor", "KiPulse", "Shockwave", "Slash", "MartialArts", "HandGlow")], ["1"] * 6)
+        store.set_value(by["All", "Preset"], "11")
+        by, _ = singles()
+        store.set_value(by["All", "Hue"], "60")
+        by, now = singles()
+        self.assertEqual((now, by["Shockwave", "Hue"].value), ("11 10 10 11 10 10 10 10 10 10 10", "60"))
+        store.set_value(by["Shockwave", "Preset"], "4")  # one of them afterwards
+        by, now = singles()
+        self.assertEqual(now, "0 10 10 11 4 10 10 10 10 10 10")
+        store.set_value(by["All", "Preset"], "1")
+        by, now = singles()
+        self.assertEqual(now, "1 0 0 0 0 0 0 0 0 0 0")
+        for value, want in (("Red", "#FF3B3B"), ("Gold", "#FFC619"), ("#12ab34", "#12AB34"), ("Rainbow", None), ("nonsense", None), (color_list.OWN, "#33BBFF")):
+            press = next(i for c in store.categories for i in c.items if i.key == "ControllerDisplayPressColor")
+            press.value = value
+            self.assertEqual((color_list.swatch(press), press.color_parts[0].tucked), (want, value != color_list.OWN))
+
+    def test_forge_has_the_colors_of_the_game(self):
+        done = subprocess.run([sys.executable, "-I", str(REPO / "tools" / "gen_colors.py"), "--check"], capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
     def test_catalog_layout2_atomic_ini_and_live_trigger(self):
         store = smod.SettingsStore(self.game)
         self.assertGreaterEqual(len(store.categories), 16)
@@ -1616,7 +1697,7 @@ class KeybindsTab(unittest.TestCase):
         self.game = os.path.join(self.tmp, "game")
         for sub in (
             "Performance/EngineFix",
-            "Mods/BossRematch",
+            "Mods/BossRush",
             "Mods/Training",
             "Mods/StyleMeter",
             "plugins",
@@ -1626,11 +1707,11 @@ class KeybindsTab(unittest.TestCase):
         write(os.path.join(self.game, "Nioh3.exe"), b"MZ")
         write(os.path.join(self.game, "Nioh3Engine.asi"), b"ENGINE")
         write(os.path.join(self.game, "Performance/EngineFix/Nioh3EngineFix.dll"), b"EF")
-        write(os.path.join(self.game, "Mods/BossRematch/Nioh3BossRematch.dll"), b"BR")
+        write(os.path.join(self.game, "Mods/BossRush/Nioh3BossRush.dll"), b"BR")
         write(os.path.join(self.game, "Mods/Training/Nioh3Training.dll"), b"TR")
         write(os.path.join(self.game, "Mods/StyleMeter/Nioh3StyleMeter.dll"), b"SM")
         self.ef_ini = os.path.join(self.game, "Performance/EngineFix/Nioh3EngineFix.ini")
-        self.br_ini = os.path.join(self.game, "Mods/BossRematch/Nioh3BossRematch.ini")
+        self.br_ini = os.path.join(self.game, "Mods/BossRush/Nioh3BossRush.ini")
         self.tr_ini = os.path.join(self.game, "Mods/Training/Nioh3Training.ini")
         write(self.ef_ini, b"; EF header\n[ExtraPerf]\nPreset=8\n")
         # the menu as a fresh install has it: its DLL, the manifest we ship and its settings file
@@ -1639,7 +1720,7 @@ class KeybindsTab(unittest.TestCase):
         write(self.menu_ini[:-4] + ".dll", b"MENU")
         write(os.path.join(os.path.dirname(self.menu_ini), "manifest.ini"), (REPO / "mod" / "tools" / "menu" / "manifest.ini").read_bytes())
         write(self.menu_ini, b"; menu header\n[Menu]\nEnabled=1\nKey=F10 ; keep menu\nKeyTripleTap=Escape\nFrameGenToggle=0\nHoldButton=Start\n")
-        write(self.br_ini, b"[Menu]\nOverlay=1\nHotkey=F7\nPadGesture=1\n")
+        write(self.br_ini, b"[Menu]\nOverlay=1\nHotkey=F7\nPadGesture=1\n")  # lines of an old version: no shortcut any more
         write(
             self.tr_ini,
             b"[Debug]\nHotkeys=1\nFreezeKey=120\nBugKey=119\n[Practice]\nBossHotkeys=1\nBossHotkeysShift=1\nBossKeyStill=49\n[Return]\nReturnGateOpenButtons=4096\n",
@@ -1951,15 +2032,12 @@ class KeybindsTab(unittest.TestCase):
                 refused(e, vk)
         for vk in (0x70, 0x2D, ord("A")):
             refused(by["Menu:Menu.KeyTripleTap"], vk)
-        for vk in (0, 0x2D, ord("A")):  # Boss Rematch reads "None" and any other name as F7
-            refused(by["BossRematch:Menu.Hotkey"], vk)
+        self.assertFalse([e.id for e in rows if "BossRush" in e.id])  # its old [Menu] Hotkey / PadGesture lines are not listed
         style = next(e for e in rows if e.id.startswith("ManifestKey:"))
         for vk in (ord("A"), 0x13):
             refused(style, vk)
         K.rebind_keyboard(style, ord("5"))
         K.rebind_keyboard(by["Menu:Menu.KeyTripleTap"], 0x1B)
-        K.rebind_keyboard(by["BossRematch:Menu.Hotkey"], 0x77)
-        self.assertEqual(by["BossRematch:Menu.Hotkey"].display_key, "F8")
 
     def test_menu_keys_are_the_menus_own(self):
         """A fresh install: its own ids, written to Nioh3Menu.ini and to no other file (KeybindTests.cs MenuKeyTests)"""
@@ -2065,11 +2143,11 @@ class KeybindsTab(unittest.TestCase):
 
 class ModForgeParityAndCoexistence(Base):
     def test_scenario_a_cancel_mod_drop_auto_converts_and_resolves_f7(self):
-        # Engine Fix + UAL dinput8.dll + Boss Rematch (F7) already installed
+        # Engine Fix + UAL dinput8.dll + Training (F7) already installed
         ual = b"Ultimate-ASI-Loader-v4.68"
         write(self.g("dinput8.dll"), ual)
-        write(self.g("Nioh3BossRematch.asi"), b"BR-ASI")
-        write(self.g("Nioh3BossRematch.ini"), b"[Menu]\nMenuKey=F7\n")
+        write(self.g("Nioh3Training.asi"), b"TR-ASI")
+        write(self.g("Nioh3Training.ini"), b"[Debug]\nFreezeKey=118\n")
 
         # Drop Cancel Mod folder (dinput8.dll + cancel.ini)
         cancel_src = os.path.join(self.tmp, "drop-cancel")
@@ -2135,6 +2213,21 @@ class ModForgeParityAndCoexistence(Base):
             self.assertEqual(fh.read(), proxy)
         self.assertEqual(lib.scan_loader_clashes(self.game), [])
 
+    def test_our_cancel_and_the_other_cancel_mod(self):
+        def ours():
+            return [c for c in lib.scan_loader_clashes(self.game) if c[0] == "Cancel"]
+        write(self.g("cancel.asi"), b"MZ")
+        self.assertEqual(ours(), [])
+        dll = os.path.join(self.game, "Mods", "Cancel")
+        os.makedirs(dll, exist_ok=True)
+        write(os.path.join(dll, "Nioh3Cancel.dll"), b"MZ")
+        write(self.g("Nioh3Engine.ini"), b"[Mods]\nCancel=0\n")
+        self.assertEqual(ours(), [])
+        write(self.g("Nioh3Engine.ini"), b"[Mods]\nCancel=1\n")
+        self.assertEqual([c[1] for c in ours()], ["cancel.asi"])
+        os.rename(self.g("cancel.asi"), self.g("cancel.asi" + lib.PARKED))
+        self.assertEqual(ours(), [])
+
     def test_tk_toggle_all_mods_and_autofix_button(self):
         try:
             import tkinter as tk
@@ -2171,8 +2264,8 @@ class WebUiFallbackTests(Base):
         import shrine_web
 
         write(self.g("dinput8.dll"), b"Ultimate-ASI-Loader-v4.68")
-        write(self.g("Nioh3BossRematch.asi"), b"BR-ASI")
-        write(self.g("Nioh3BossRematch.ini"), b"[Menu]\nMenuKey=F7\n")
+        write(self.g("Nioh3Training.asi"), b"TR-ASI")
+        write(self.g("Nioh3Training.ini"), b"[Debug]\nFreezeKey=118\n")
         write(self.g("cancel.asi"), b"CANCEL-PROXY")
         write(self.g("cancel.ini"), b"[cancel]\ndodge=1\n; hotkey_vk=118\n")
 
@@ -2819,7 +2912,7 @@ class ForgeFolders(Base):
                          os.path.normcase(os.path.join(self.game, "Mods")))
         inis = {os.path.basename(l.path) for l in locs if l.group == lib.GROUP_INIS}
         self.assertEqual(inis, {"Nioh3Engine.ini", "Nioh3EngineFix.ini", "Nioh3Training.ini", "SomePlugin.ini"})
-        self.assertIn("Training & Practice Suite", by["Nioh3Training.ini"].description)
+        self.assertIn("Boss Practice", by["Nioh3Training.ini"].description)
         self.assertTrue(by["Nioh3EngineFix.log"].is_file and by["Nioh3EngineFix.log"].exists)
         self.assertEqual(by["Crash reports (Nioh3CrashReports)"].path, self.g("Nioh3CrashReports"))
         self.assertEqual(by["Sent reports (Nioh3Reports)"].path, self.g("Nioh3Reports"))
@@ -2875,6 +2968,7 @@ class ForgeFolders(Base):
             idx = next(i for i, l in enumerate(locs) if l["label"] == "scripts")
             self.assertIn("not found", post("/api/open_location", {"index": idx, "path": locs[idx]["path"]})["error"])
             self.assertIn("changed", post("/api/open_location", {"index": 0, "path": "/etc"})["error"])
+            self.assertIn("not installed", post("/api/open_trials", {})["error"])
         finally:
             srv.shutdown()
             srv.server_close()
@@ -3824,6 +3918,48 @@ class ForgeReportTests(Base):
                 self.assertFalse(self.lib.toggle(mod))
         self.assertTrue(os.path.isfile(parked) and not os.path.lexists(src))
 
+    def test_report_tip_text_is_the_one_of_the_windows_app(self):
+        src = (Path(__file__).resolve().parents[2] / "forge-core" / "ViewReport.cs").read_text(encoding="utf-8")
+        for line in self.rep.tip_text("X").split("\n\n"):
+            self.assertIn('"' + line.replace("X", '" + where + "', 1) + '"' if line.startswith("1. Go to X") else '"' + line + '"', src)
+        core = (Path(__file__).resolve().parents[2] / "forge-core" / "ReportSender.cs").read_text(encoding="utf-8")
+        self.assertIn(", ".join('"' + c + '"' for c in self.rep.CATEGORIES), core)
+        for kind in ("Bug", "Performance / FPS", "Feature idea"):
+            self.assertIn(kind, self.rep.CATEGORIES)
+            self.assertIn(kind, self.rep.tip_text("X"))
+
+    def test_tk_report_tip_once_and_from_the_report_window(self):
+        try:
+            import tkinter as tk
+            root = tk.Tk()
+        except Exception as e:  # noqa: BLE001
+            self.skipTest("tkinter/display unavailable: " + str(e))
+        root.withdraw()
+        import shrine_prefs
+        import shrine_tk
+        try:
+            def app(game):
+                a = shrine_tk.ShrineApp(tk.Toplevel(root), settings=self.settings, initial_root=game, discover=False, launcher=lambda: None)
+                a.tip_window = None
+                a.report_tip_at_start()
+                return a
+            self.assertIsNone(app(None).tip_window)  # no game folder yet
+            first = app(self.game)
+            self.assertIn("The sooner, the better", first.tip_window["text"])
+            self.assertFalse(shrine_prefs.report_tip_shown(self.settings))
+            shrine_prefs.set_auto_fix_loader(self.settings, False)
+            first.tip_window["close"]()
+            self.assertTrue(shrine_prefs.report_tip_shown(self.settings))
+            self.assertFalse(shrine_prefs.auto_fix_loader(self.settings))  # the other choices stay
+            again = app(self.game)
+            self.assertIsNone(again.tip_window)
+            again.open_report()
+            again.report_tip(again.report_window["top"])
+            again.tip_window["close"]()
+            self.assertTrue(again.report_window["top"].winfo_exists())
+        finally:
+            root.destroy()
+
     def test_tk_report_window_launch_line_and_logging(self):
         try:
             import tkinter as tk
@@ -3873,6 +4009,8 @@ class ForgeReportTests(Base):
             st = post("/api/last_launch", {})
             self.assertIn("Launched", st["details"])
             self.assertIn("waiting for the mod loader", st["state"]["last_launch"])
+            self.assertTrue(post("/api/last_launch", {})["state"]["report_tip"])
+            self.assertFalse(post("/api/report_tip_seen", {})["state"]["report_tip"])
             o = post("/api/report_open", {"button": "footer Report issue button"})
             self.assertTrue(o["preview"].startswith("Included: system + game build"))
             self.assertIn("Something else", o["categories"])
@@ -3905,10 +4043,10 @@ class ModCombosTests(Base):
         self.mod = mod
         mod("Performance", "EngineFix")
         mod("Mods", "Training")
-        mod("Mods", "BossRematch", manifest="[Mod]\r\nName=BossRematch\r\nDisplayName=Boss Rematch\r\nDll=Nioh3BossRematch.dll\r\n"
-                                            "Combo=Training|Training trips from Boss Matches; Return gate opens Training\r\n")
+        mod("Mods", "OneDuel", manifest="[Mod]\r\nName=OneDuel\r\nDisplayName=One Duel\r\nDll=Nioh3OneDuel.dll\r\n"
+                                           "Combo=Training|made up\r\n")
         mod("Mods", "StyleMeter", manifest="[Mod]\r\nName=StyleMeter\r\nDisplayName=Style Meter\r\nDll=Nioh3StyleMeter.dll\r\n"
-                                           "Combo=BossRematch|rank card after each boss fight\r\n"
+                                           "Combo=OneDuel|rank card after a boss fight\r\n"
                                            "Combo=BossRush|final style score and rank on the Boss Rush clear card\r\nCombo=Bad name|dropped\r\n")
         mod("Mods", "BossRush", manifest="[Mod]\r\nName=BossRush\r\nDisplayName=Boss Rush\r\nDll=Nioh3BossRush.dll\r\n")
         mod("Mods", "CamKi", dll="Nioh3CamKiProbe.dll", manifest="[Mod]\r\nName=CamKi\r\nDisplayName=Camera Customization\r\n"
@@ -3930,35 +4068,35 @@ class ModCombosTests(Base):
         self.assertEqual(lib.combo_text("Boss Rematch", "x", lib.COMBO_HIDDEN), "")
 
     def test_parse(self):
-        self.assertEqual(lib.parse_combo("StyleMeter", " BossRematch | style rank "), ("StyleMeter", "BossRematch", "style rank"))
+        self.assertEqual(lib.parse_combo("StyleMeter", " BossRush | style rank "), ("StyleMeter", "BossRush", "style rank"))
         for bad in ("B", "|x", "Bad name|x", "B|", "a|self", "B|x|y", "B|caf\u00e9", "B|" + "x" * 65):
             self.assertIsNone(lib.parse_combo("A", bad), bad)
         self.assertIsNotNone(lib.parse_combo("A", "B|" + "x" * 64))
-        self.assertEqual(lib.BUILTIN_COMBOS, [])  # 2.0.28: Boss Rematch ships a manifest.ini (Combo=Training there)
-        self.assertEqual(lib.combos_for("BossRematch", False, []), [])
-        self.assertEqual(lib.combos_for("BossRematch", True, []), [])  # a manifest is the truth
+        self.assertEqual(lib.BUILTIN_COMBOS, [])
+        self.assertEqual(lib.combos_for("BossRush", False, []), [])
+        self.assertEqual(lib.combos_for("BossRush", True, []), [])  # a manifest is the truth
         self.assertEqual(len(lib.combos_for("A", True, [("A", "B", str(i)) for i in range(6)])), 4)
 
     def test_rows_lit_dim_hidden(self):
         sm = self.lines("StyleMeter")
-        self.assertEqual([c["line"] for c in sm], ["With Boss Rematch: rank card after each boss fight",
+        self.assertEqual([c["line"] for c in sm], ["With One Duel: rank card after a boss fight",
                                                    "With Boss Rush: final style score and rank on the Boss Rush clear card"])
         self.assertTrue(all(c["lit"] for c in sm))
-        br = self.lines("BossRematch")
+        br = self.lines("OneDuel")
         self.assertEqual(sorted(c["other"] for c in br), ["StyleMeter", "Training"])
         self.assertEqual([c["line"] for c in self.lines("SoulCores")], ["With Camera Customization: camera follows big soul core forms"])
         self.assertEqual([c["line"] for c in self.lines("CamKi")], ["With Soul Cores: camera follows big soul core forms"])
         self.assertEqual([c["line"] for c in self.lines("BossRush")],
                          ["With Style Meter: final style score and rank on the Boss Rush clear card"])
-        self.assertEqual([c["other"] for c in self.lines("Training")], ["BossRematch"])
+        self.assertEqual([c["other"] for c in self.lines("Training")], ["OneDuel"])
         self.lib.toggle(next(x for x in self.lib.read() if x.module_key == "CamKi"))  # off: Soul Cores' camera line dims
         cam = next(c for c in self.lines("SoulCores") if c["other"] == "CamKi")
         self.assertEqual(cam["line"], "With Camera Customization: camera follows big soul core forms (turn on Camera Customization)")
         self.assertEqual(self.lines("Lonely"), [])
         # off: dim; not installed: hidden
-        self.lib.toggle(next(x for x in self.lib.read() if x.module_key == "BossRematch"))
+        self.lib.toggle(next(x for x in self.lib.read() if x.module_key == "OneDuel"))
         self.assertEqual([c["state"] for c in self.lines("StyleMeter")], [lib.COMBO_DIM, lib.COMBO_LIT])  # Boss Rush still on
-        shutil.rmtree(self.g("Mods/BossRematch"))
+        shutil.rmtree(self.g("Mods/OneDuel"))
         self.assertEqual([c["other"] for c in self.lines("StyleMeter")], ["BossRush"])
         shutil.rmtree(self.g("Mods/BossRush"))
         self.assertEqual(self.lines("StyleMeter"), [])
@@ -3970,7 +4108,7 @@ class ModCombosTests(Base):
         # forward compatible: a key / block from a newer release is skipped and logged once; the mod and its combos stay
         write(self.g("Mods/StyleMeter/manifest.ini"),
               b"[Mod]\r\nName=StyleMeter\r\nDisplayName=Style Meter\r\nDll=Nioh3StyleMeter.dll\r\nFutureKey=1\r\n"
-              b"Combo=BossRematch|rank card after each boss fight\r\n[Row]\r\nType=toggle\r\nLabel=L\r\nSection=S\r\nKey=K\r\n"
+              b"Combo=BossRush|rank card after a boss fight\r\n[Row]\r\nType=toggle\r\nLabel=L\r\nSection=S\r\nKey=K\r\n"
               b"Default=1\r\nGlow=2\r\n[Future]\r\nX=1\r\n[Hotkey]\r\nKind=pad\r\nLabel=H\r\nPad=Back\r\nHold=1\r\n")
         info = lib.Library._read_manifest_info(self.g("Mods/StyleMeter"))
         self.assertEqual(info["ignored"], ["line 5: unknown [Mod] key FutureKey", "line 13: unknown [Row] key Glow", "line 14: unknown block [Future]",
@@ -3985,7 +4123,7 @@ class ModCombosTests(Base):
         self.assertIn("Mods/StyleMeter/manifest.ini: line 5: unknown [Mod] key FutureKey (not known to this Mod Forge version)", log)
 
     def test_shipped_manifests(self):
-        # the real manifests: Style Meter names Boss Rematch + Boss Rush + Soul Cores, Camera Customization names Soul Cores
+        # the real manifests: Style Meter names Boss Rush + Soul Cores, Camera Customization names Soul Cores
         here = os.path.dirname(os.path.abspath(__file__))
         root = os.path.abspath(os.path.join(here, "..", "..", ".."))
         found = {}
@@ -3993,7 +4131,7 @@ class ModCombosTests(Base):
             info = lib.Library._read_manifest_info(os.path.join(root, "mod", folder))
             self.assertTrue(info["exists"], folder)
             found[info["name"]] = [lib.parse_combo(info["name"], v) for v in info["combos"]]
-        self.assertEqual([c[1] for c in found["StyleMeter"]], ["BossRematch", "BossRush", "SoulCores"])
+        self.assertEqual([c[1] for c in found["StyleMeter"]], ["BossRush", "SoulCores"])
         self.assertEqual([c[1] for c in found["CamKi"]], ["SoulCores"])
         self.assertEqual(found["DpsMeter"], [])
         self.assertEqual(found["Jumpscare"], [])
@@ -4045,6 +4183,25 @@ class DroppedInModTests(Base):
         self.assertEqual(rows["Manifest:DropPerf:Drop.Fast"].apply_note, "Applies on next launch")
         self.assertEqual(Path(rows["Manifest:DropPerf:Drop.Fast"].ini_path), Path(self.g("Performance/DropPerf/DropPerf.ini")))
 
+    def test_settings_of_a_combo(self):
+        self.drop("Mods/DropDuo", b"[Mod]\r\nName=DropDuo\r\nDll=DropDuo.dll\r\nDisplayName=Dropped Duo\r\nIniPollMs=500\r\nCombo=DropMod|both\r\nCombo=NotHere|x\r\n"
+                  b"[Row]\r\nType=toggle\r\nLabel=Both glow\r\nSection=Duo\r\nKey=Glow\r\nDefault=0\r\nForCombo=DropMod\r\n"
+                  b"[Row]\r\nType=slider\r\nLabel=Points\r\nSection=Duo\r\nKey=Points\r\nDefault=40\r\nMin=0\r\nMax=200\r\nForCombo=NotHere\r\n")
+        ini = self.g("Mods/DropDuo/DropDuo.ini")
+        write(ini, b"[Duo]\r\nGlow=1\r\nPoints=55\r\nPlain=1\r\n")
+
+        def pages():
+            store = smod.SettingsStore(self.game)
+            return store, {c.id: [(i.label, i.value) for i in c.items] for c in store.categories if any(i.ini_path == ini for i in c.items) or c.id == "Manifest:ModCombos"}
+        self.assertNotIn("Glow", str(pages()[1]))  # Mod Combos is not here: on no page
+        self.drop("Mods/ModCombos", b"[Mod]\r\nName=ModCombos\r\nDll=ModCombos.dll\r\nDisplayName=Mod Combos\r\n[Row]\r\nType=toggle\r\nLabel=All combos\r\nSection=Combos\r\nKey=All\r\nDefault=1\r\n")
+        store, by = pages()
+        self.assertEqual(by["Manifest:ModCombos"], [("All combos", "1"), ("Dropped Duo + Dropped Mod: Both glow", "1"), ("Dropped Duo + Not Here: Points", "55")])
+        self.assertNotIn("Manifest:DropDuo", by)
+        row = next(i for c in store.categories for i in c.items if i.key == "Points" and i.source == "DropDuo")
+        store.set_value(row, "60")
+        self.assertEqual((smod.read_ini(ini)["duo"]["points"], row.apply_note), ("60", "Applies live (~0.5 s)"))  # in the ini of the mod that has the row
+
     def test_report_area(self):
         import area_rules
         self.assertIsNone(area_rules.mod_area("dropmod"))  # not known before Mod Forge reads the folder
@@ -4092,6 +4249,18 @@ class ShaderFilesModGone(Base):
         self.assertFalse(os.path.exists(self.g("Nioh3Mod_shader_dx12")))
         self.assertEqual(os.listdir(self.g("shader_dx12")), [self.NAME])
 
+    def test_deleting_keeps_the_recorded_combos(self):
+        """Combo Trials: the trials folder is the player's own (OurModsTests.cs: the same)."""
+        for d in ("other", "trials"):
+            os.makedirs(self.g("Mods/ComboTrials/" + d))
+        write(self.g("Mods/ComboTrials/Nioh3ComboTrials.dll"), b"DLL")
+        write(self.g("Mods/ComboTrials/other/x.bin"), b"x")
+        write(self.g("Mods/ComboTrials/trials/Sword 1.txt"), b"format = 1")
+        self.lib.delete(next(x for x in self.lib.read() if x.module_key == "ComboTrials"))
+        self.assertEqual(os.listdir(self.g("Mods/ComboTrials")), ["trials"])
+        self.assertEqual(Path(self.g("Mods/ComboTrials/trials/Sword 1.txt")).read_bytes(), b"format = 1")
+        self.assertFalse([x for x in self.lib.read() if x.module_key == "ComboTrials"])
+
     def test_deleted_by_hand(self):
         shutil.rmtree(self.g("Performance/FpsShaders"))
         self.assertEqual((lib.put_back_shader_files(self.game), self.now()), (1, b"game"))
@@ -4129,7 +4298,7 @@ class ModRequiresTests(Base):
                 write(self.g(f"{grp}/{key}/manifest.ini"), manifest.encode())
         mod("Performance", "EngineFix")
         mod("Mods", "Training")
-        mod("Mods", "BossRematch")
+        mod("Mods", "BossRush")
         mod("Mods", "StyleMeter", "[Mod]\r\nName=StyleMeter\r\nDll=Nioh3StyleMeter.dll\r\nRequires=Training\r\n"
                                    "Category=HUD & Meters\r\n")
         mod("Mods", "DpsMeter", "[Mod]\r\nName=DpsMeter\r\nDll=Nioh3DpsMeter.dll\r\nRequires=Training\r\n"
@@ -4146,22 +4315,22 @@ class ModRequiresTests(Base):
         self.assertEqual(lib.requires_for("EnemyAI", False, []), [])  # 2.0.28: works with Training off
         self.assertEqual(lib.requires_for("BossInsert", False, []), [])
         self.assertEqual(lib.requires_for("EnemyAI", True, []), [])
-        self.assertEqual(lib.parse_requires(" Training ,BossRematch, training,bad name"), ["Training", "BossRematch"])
+        self.assertEqual(lib.parse_requires(" Training ,BossRush, training,bad name"), ["Training", "BossRush"])
 
     def test_off_cascades_on_pulls_requirements(self):
         self.assertEqual(sorted(d.module_key for d in self.lib.dependents_turned_off_by([self.m("Training")])), ["DpsMeter", "StyleMeter"])
         self.lib.toggle(self.m("Training"))
         self.assertFalse(self.m("StyleMeter").enabled or self.m("DpsMeter").enabled or self.m("Training").enabled)
         self.assertEqual(len(self.lib.last_dep_changes), 2)
-        self.assertTrue(self.m("BossRematch").enabled)
+        self.assertTrue(self.m("BossRush").enabled)
         self.lib.toggle(self.m("StyleMeter"))
         self.assertTrue(self.m("StyleMeter").enabled and self.m("Training").enabled)
         self.assertFalse(self.m("DpsMeter").enabled)
         self.assertIn("turned on (Style Meter needs it)", self.lib.last_dep_changes[0])
 
     def test_pack_toggle_follows_the_same_rules(self):
-        combat = [x for x in self.lib.read() if x.sub_pack_id == "subpack:combat"]
-        self.assertEqual(sorted(x.module_key for x in combat), ["BossRematch", "Training"])
+        combat = [x for x in self.lib.read() if x.sub_pack_id == "subpack:bosses-training"]
+        self.assertEqual(sorted(x.module_key for x in combat), ["BossRush", "Training"])
         self.lib.toggle_pack(combat, False)
         self.assertFalse(self.m("StyleMeter").enabled)  # outside the pack, needs Training
         self.lib.toggle_pack([x for x in self.lib.read() if x.sub_pack_id == "subpack:hud"], True)
@@ -4174,7 +4343,7 @@ class ModRequiresTests(Base):
         write(self.g("Mods/Jumpscare/manifest.ini"), b"[Mod]\r\nName=Jumpscare\r\nDll=Nioh3Jumpscare.dll\r\n"
                                                       b"Category=Combat & Gameplay\r\n")
         write(self.g("Nioh3Engine.ini"), b"[Mods]\r\nGhostly=0\r\nJumpscare=0\r\nTraining=0\r\n")
-        self.lib.toggle_pack([x for x in self.lib.read() if x.sub_pack_id == "subpack:combat"], True)
+        self.lib.toggle_pack([x for x in self.lib.read() if x.sub_pack_id in ("subpack:combat", "subpack:bosses-training")], True)
         self.assertTrue(self.m("Training").enabled)
         self.assertFalse(self.m("Jumpscare").enabled)
         write(self.g("Nioh3Engine.ini"), b"[Mods]\r\nGhostly=0\r\nJumpscare=1\r\n")
@@ -4298,12 +4467,21 @@ class ForgeParityTests(Base):
             os.makedirs(self.g(f"shrine-skins/{slug}"))
             write(self.g(f"shrine-skins/{slug}/skin.json"), json.dumps(
                 {"slug": slug, "displayName": slug, "kind": "loose", "assetHashes": [7], "features": [{"choice": "B"}]}).encode())
+        os.makedirs(self.g("shrine-skins/ccc"))
+        write(self.g("shrine-skins/ccc/skin.json"), json.dumps({"slug": "ccc", "displayName": "ccc", "kind": "loose", "assetHashes": [7, 8]}).encode())
+        on = lambda: [s.slug for s in rdb_skins.bake_order(rdb_skins.read_all(self.game)) if s.enabled]
         with mock.patch.object(rdb_skins, "sync_package_rdb"):
-            for slug in ("bbb", "aaa"):
+            for slug in ("ccc", "bbb"):
                 self.assertTrue(rdb_skins.toggle_skin(self.game, slug))
-        skins = rdb_skins.read_all(self.game)
-        self.assertEqual([s.slug for s in rdb_skins.bake_order(skins)], ["bbb", "aaa"])
-        self.assertEqual(rdb_skins.detect_overlaps(skins), {"skins/aaa": [("bbb", 1, True)], "skins/bbb": [("aaa", 1, False)]})
+            self.assertEqual(on(), ["ccc", "bbb"])  # each still shows something
+            stale = {m.name: m for m in self.lib.read()}
+            self.lib.toggle(stale["skins/aaa"])
+            self.assertEqual((on(), self.lib.last_dep_changes), (["ccc", "aaa"], ["bbb turned off (same armor)"]))
+            self.assertFalse(self.lib.toggle(stale["skins/bbb"]))  # a list read before does not turn it on by mistake
+        with mock.patch.object(rdb_skins, "sync_package_rdb", side_effect=IOError("no")):
+            with self.assertRaises(IOError):
+                rdb_skins.toggle_skin(self.game, "bbb")
+        self.assertEqual(on(), ["ccc", "aaa"])
         with open(self.g("shrine-skins/aaa/skin.json"), encoding="utf-8") as fh:
             self.assertEqual(json.load(fh)["features"], [{"choice": "B"}])
 
@@ -4314,16 +4492,58 @@ class ForgeParityTests(Base):
                         requires=["Training"], description="Style rank HUD")
         page = smod.SettingCategory("Manifest:StyleMeter", "Style Meter", "Installed Mods", self.g("x.ini"), "x.ini")
         self.assertIn("needs Training, which is off", shrine_notes.module_off_note(page, [host, meter]))
-        self.assertEqual(shrine_notes.mod_notes(meter, [host, meter], {}),
+        self.assertEqual(shrine_notes.mod_notes(meter, [host, meter]),
                          {"about": "Style rank HUD", "warnings": ["Needs Training, which is off"]})
         host.enabled = True
         self.assertEqual(shrine_notes.module_off_note(page, [host, meter]), "")
-        self.assertEqual(shrine_notes.mod_notes(meter, [host, meter], {})["warnings"], [])
+        self.assertEqual(shrine_notes.mod_notes(meter, [host, meter])["warnings"], [])
         meter.enabled = False
         self.assertIn("Style Meter is off, so these settings do nothing", shrine_notes.module_off_note(page, [host, meter]))
-        skin = lib.Mod(name="Skin:robe", enabled=True, size=1, is_skin=True)
-        warn = shrine_notes.mod_notes(skin, [skin], {"skin:robe": [("Coat", 3, False)]})["warnings"]
-        self.assertIn("Shares 3 file(s) with Coat. Coat was turned on later", warn[0])
+        skin = lib.Mod(name="Skin:robe", enabled=False, size=1, is_skin=True, why_off="Not yet.")
+        self.assertEqual(shrine_notes.mod_notes(skin, [skin])["warnings"], ["Not yet."])
+
+    def test_outfits_are_under_the_game_they_were_made_for(self):
+        import outfit_origin
+        import rdb_skins
+        import shrine_web
+        one, two = "hash = EE01E9072281E3C6\nrun = CommandListN2General\n", "hash = 91ea5a0a0fc326fa\nrun = CommandListN2General\n"
+        self.assertEqual([outfit_origin.of_ini(t) for t in (one, two, one + two, "run = CommandListN2General", "hash = 1")], ["nioh1", "nioh2", "nioh2", "nioh2", ""])
+        with open(os.path.join(os.path.dirname(os.path.abspath(rdb_skins.__file__)), "..", "..", "forge-core", "OutfitOrigin.cs"), encoding="utf-8") as fh:
+            windows = fh.read()
+        for text in outfit_origin.NIOH1_SHADERS + (outfit_origin.WHY_KEPT, outfit_origin.NIOH2_MARK, outfit_origin.KEPT_KIND):
+            self.assertIn(text, windows)
+        empty = outfit_origin.under_headings([], True)
+        self.assertEqual([(h[0], h[2]) for h in empty], [("Nioh 3", []), ("Nioh 2", []), ("Nioh 1", [])])
+        self.assertEqual(empty[2][1], "None yet. Only Mod Forge for Windows can bring in Nioh 1 outfits so far.")
+
+        os.makedirs(self.g("package"))
+        write(self.g("package/root.rdb"), OutfitSkinTests._fake_rdb([(7, 1, 20, 0)]))
+        for slug, name, files in (("robe", "Robe", [7]), ("coat", "Coat (from Nioh 2, experimental)", [9]), ("odd", "Odd", [8])):
+            os.makedirs(self.g(f"shrine-skins/{slug}"))
+            write(self.g(f"shrine-skins/{slug}/skin.json"), json.dumps({"slug": slug, "displayName": name, "kind": "loose", "assetHashes": files}).encode())
+        maid = os.path.join(self.tmp, "Shrine Maid")
+        os.makedirs(maid)
+        for name, text in (("a.ini", one), ("body.vb", "v"), ("body.ib", "i")):
+            write(os.path.join(maid, name), text.encode())
+        ok, errors = self.lib.import_paths([maid])
+        self.assertEqual((ok, errors), (["skins/shrine-maid"], []))
+        self.assertTrue(os.path.isfile(self.g("shrine-skins/shrine-maid/source/body.vb")))
+        mods = [m for m in self.lib.read() if m.is_skin]
+        self.assertEqual([(h[0], [m.display_name for m in h[2]]) for h in outfit_origin.under_headings(mods, True)],
+                         [("Nioh 3", ["Robe"]), ("Nioh 2", ["Coat (from Nioh 2, experimental)"]), ("Nioh 1", ["Shrine Maid"]), ("Other", ["Odd"])])
+        kept = next(m for m in mods if m.name == "skins/shrine-maid")
+        self.assertFalse(kept.can_switch or kept in self.lib.bulk_mods())
+        with self.assertRaisesRegex(lib.ShrineError, "Kept as it came"):
+            self.lib.toggle(kept)
+        write(os.path.join(maid, "a.ini"), two.encode())
+        ok, errors = self.lib.import_paths([maid])
+        self.assertEqual(ok, [])
+        self.assertIn("Only Mod Forge for Windows", errors[0])
+
+        state = shrine_web.ForgeState(self.settings_file, initial_root=self.game, discover=False).snapshot()
+        self.assertEqual([h["name"] for h in state["outfit_headings"]], ["Nioh 3", "Nioh 2", "Nioh 1", "Other"])
+        self.assertEqual({m["name"]: (m["outfit_game"], m["can_switch"]) for m in state["mods"] if m["is_skin"]},
+                         {"skins/robe": ("nioh3", True), "skins/coat": ("nioh2", True), "skins/odd": ("", True), "skins/shrine-maid": ("nioh1", False)})
 
     def test_web_ui_routes(self):
         import threading
@@ -4426,6 +4646,154 @@ class ForgeParityTests(Base):
             with self.assertRaisesRegex(IOError, "has a password"):
                 rdb_skins.extract_archive_safe(one, os.path.join(self.tmp, "out"))
         self.assertEqual((len(seen), seen[0]["stdin"], seen[0]["env"]["LC_ALL"]), (1, subprocess.DEVNULL, "C.UTF-8"))
+
+
+TRIAL_HEAD, TRIAL_STEP = "format = 1\ntitle = T\nweapon = Sword", "[step]\nname = A\ninput = 1\nwait = 0\ndelay = 0\nmove = 0x61CC"
+
+
+def trial_text(title):
+    return (TRIAL_HEAD.replace("= T", "= " + title) + "\n" + TRIAL_STEP + "\n").encode()
+
+
+class TrialFormatTests(unittest.TestCase):
+    """Combo trials are read as the mod reads them (TrialTests.cs has the same examples)."""
+
+    def test_examples(self):
+        def one(m):
+            n = int(m.group(2) or 1)
+            return "\n".join([TRIAL_HEAD if m.group(1) == "HEAD" else TRIAL_STEP] * n) if m.group(1) in ("HEAD", "STEP") else chr(int(m.group(1), 16)) * n
+        cases = re.split("(?m)^=== ", (REPO / "launcher/forge-core-tests/trial_cases.txt").read_text(encoding="ascii"))[1:]
+        self.assertGreater(len(cases), 40)
+        for case in cases:
+            head, text = case.split("\n", 1)
+            name, *want = head.split(" | ")
+            with self.subTest(name):
+                try:
+                    trial_files.parse(re.sub(r"<(HEAD|STEP|[0-9A-F]{2})(?:\*(\d+))?>", one, text).encode("latin-1"))
+                    got = ["good"]
+                except trial_files.TrialError as e:
+                    got = [str(e.line), e.why]
+                self.assertEqual(got, want)
+
+    def test_same_rules_as_the_mod(self):
+        """Limits, words and reasons, from the headers of the mod: a change there has to come here and to TrialFiles.cs."""
+        calc = (REPO / "mod/combotrials/ct_trial_calc.h").read_text(encoding="utf-8")
+        inputs = (REPO / "mod/combotrials/ct_input_calc.h").read_text(encoding="utf-8")
+        files = (REPO / "mod/combotrials/ct_files.h").read_text(encoding="utf-8")
+        names = "".join((REPO / "mod/common/move_names" / n).read_text(encoding="utf-8") for n in ("an_name_calc.h", "an_names_gen.h"))
+        sharp = (REPO / "launcher/forge-core/TrialFiles.cs").read_text(encoding="utf-8")
+
+        def number(text, name):
+            return eval(re.search(r"#define " + name + r"\s+([0-9() *]+)", text).group(1))  # digits, brackets and * only
+
+        def words(text, name):
+            return tuple(re.findall('"([^"]*)"', re.search(name + r"\[\w+\] = \{(.*?)\};", text).group(1)))
+        for text, name, py, cs in ((calc, "CT_FORMAT", "FORMAT", "Format"), (calc, "CT_STEPS", "MAX_STEPS", "MaxSteps"), (calc, "CT_ALSO", "MAX_ALSO", "MaxAlso"), (inputs, "CT_IDS", "MAX_IDS", "MaxIds"),
+                                   (calc, "CT_FILE_MAX", "MAX_BYTES", "MaxBytes"), (calc, "CT_LINE_MAX", "MAX_LINE", "MaxLine"), (calc, "CT_TITLE", "TITLE_SIZE", "TitleSize"), (names, "AO_NAME", "NAME_SIZE", "NameSize"),
+                                   (calc, "CT_MS_MAX", "MAX_MS", "MaxMs"), (files, "CT_FILE_NAME", "FILE_NAME_SIZE", "FileNameSize"), (files, "CT_LIST", "MAX_LISTED", "MaxListed")):
+            self.assertEqual(getattr(trial_files, py), number(text, name), name)
+            self.assertEqual(eval(re.search(r"\b" + cs + r" = ([0-9 *]+)[,;]", sharp).group(1)), number(text, name), name)
+        table = re.search(r"k_ao_weapons\[\] = \{(.*?)\n\};", names, re.S).group(1)
+        for want, py, cs in ((tuple(re.findall('"([^"]*)"', table)), "WEAPONS", "Weapons"), (words(inputs, "k_ct_word")[1:], "BUTTONS", "Buttons"), (words(inputs, "k_ct_dir")[1:], "STICKS", "Sticks"),
+                             (words(calc, "k_ct_stance"), "STANCES", "Stances")):
+            self.assertTrue(want)
+            self.assertEqual(getattr(trial_files, py), want)
+            self.assertEqual(tuple(re.findall('"([^"]*)"', re.search(cs + r" = \{(.*?)\};", sharp, re.S).group(1))), want)
+        keys = words(calc, "k_ct_key")
+        self.assertEqual((set(trial_files.HEAD_KEYS) | set(trial_files.STEP_KEYS), len(keys)), (set(keys), 15))
+        python = (REPO / "launcher/shrine/linux/trial_files.py").read_text(encoding="utf-8")
+        reasons = {r for r in re.findall(r'CtBad\(e, \w+, "([^"]*)"', calc)}
+        self.assertGreater(len(reasons), 25)
+        for r in reasons:
+            tail = r.split(" ", 1)[1] if r.endswith("0 to 60000") else r  # wait, delay and hold share one line
+            self.assertTrue(tail in python and tail in sharp, r)
+
+    def test_known_by_content(self):
+        for text in (trial_text("A"), b"format = 7\nnew = 1\n[step]\n", b"; Combo trial for Nioh 3 (Combo Trials mod).\nbroken", b"title = A\n[step]\ninput = 1\nmove = 0x1\n", trial_text("A").decode().encode("utf-16")):
+            self.assertTrue(trial_files.looks(text), text)
+        for text in (b"", b"Install: copy the files into the game folder.\nformat = zip\ntitle = My mod\n", b"[Main]\nformat = 1\ntitle = A\nweapon = Sword\n", b"[step]\nStep one: open the zip.\n[step]\nmove = the files\n",
+                     b"Combo trial for Nioh 3: how to\n1. press K", b"steps\nname = A\ninput = 1\nmove = 2\n"):
+            self.assertFalse(trial_files.looks(text), text)
+
+    def test_file_names(self):
+        t = trial_files.parse(trial_text("My combo"))
+        self.assertEqual([trial_files.stem_for(t, n) for n in ("Sword 1.txt", "A.TXT")], ["Sword 1", "A"])
+        for n in ("CON.txt", "nul.x.txt", "com1.txt", " a.txt", ".a.txt", "a..b.txt", "a..txt", "M\u00fcller.txt", "a\u202etxt.txt", "a:b.txt", "a\\b.txt", "a\nb.txt", "a" * 71 + ".txt", ".txt"):
+            self.assertEqual(trial_files.stem_for(t, n), "My combo", n)
+        self.assertEqual(trial_files.stem_for(trial_files.parse(trial_text("../../x")), "\u00fc.txt"), "Sword trial")
+
+
+class TrialTests(Base):
+    """Trials of other players go to the mod that plays them (TrialTests.cs: the same)."""
+
+    def setUp(self):
+        super().setUp()
+        self.addCleanup(mod_catalog.set_installed, [])
+        write(self.g("Nioh3Engine.asi"), b"ENGINE-HOST")
+        write(self.g("Nioh3Engine.ini"), b"[Mods]\r\n")
+
+    def install(self):
+        os.makedirs(self.g("Mods/ComboTrials"))
+        write(self.g("Mods/ComboTrials/Nioh3ComboTrials.dll"), b"DLL")
+
+    def there(self):
+        return sorted(os.listdir(self.g("Mods/ComboTrials/trials")))
+
+    def drop(self, *paths):
+        ok, errors = self.lib.import_paths(list(paths))
+        return ok, errors, self.lib.trial_note
+
+    def test_added(self):
+        self.install()
+        one = self.src("Sword 1.txt", trial_text("Fast loop"))
+        self.assertEqual(self.drop(one), ([], [], 'Added the combo "Fast loop" to Combo Trials (Sword 1.txt). In the game: Combo Trials tab, page Trials. No restart needed.'))
+        self.assertEqual((self.there(), Path(self.g("Mods/ComboTrials/trials/Sword 1.txt")).read_bytes()), (["Sword 1.txt"], trial_text("Fast loop")))
+        os.unlink(one)
+        self.drop(self.src("sword 1.TXT", trial_text("Second")))
+        self.assertEqual(self.there(), ["Sword 1.txt", "sword 1 (2).txt"])  # the game sees one name in both
+        self.assertEqual(Path(self.g("Mods/ComboTrials/trials/Sword 1.txt")).read_bytes(), trial_text("Fast loop"))
+        ok, errors, note = self.drop(self.src("Axe 1.txt", trial_text("A")), self.src("Axe 2.txt", trial_text("B")), self.src("New.asi", b"MZ"))
+        self.assertEqual((ok, errors), (["New.asi"], []))
+        self.assertTrue(note.startswith("Added 2 combos to Combo Trials: Axe 1.txt, Axe 2.txt."), note)
+        self.lib.toggle(next(m for m in self.lib.read() if lib.is_trials_mod(m)))
+        self.assertTrue(self.drop(self.src("Tonfa 1.txt", trial_text("A")))[2].endswith("Combo Trials is off: turn it on to play it."))
+
+    def test_other_text(self):
+        self.install()
+        ok, errors, note = self.drop(self.src("About.txt", b"Copy this into the game folder."))
+        self.assertEqual((ok, errors, note), (["About.txt"], [], ""))
+        self.assertTrue(os.path.isfile(self.g("About.txt")) and not os.path.exists(self.g("Mods/ComboTrials/trials")))
+        self.assertIn("About.txt is not a combo trial, so it is treated like any other file.", self.lib.soft_notes)
+
+    def test_refused(self):
+        self.assertIn("Combo Trials is not installed. Install that mod first", self.drop(self.src("Sword 1.txt", trial_text("A")))[1][0])
+        self.assertFalse(os.path.exists(self.g("Mods/ComboTrials")) or os.path.exists(self.g("Sword 1.txt")))
+        self.install()
+        bad = self.src("Bad.txt", trial_text("A").replace(b"wait = 0", b"wait = 99999"))
+        ok, errors, note = self.drop(bad, self.src("New.txt", b"format = 2\nspeed = fast\n[step]\n"), self.src("Big.txt", trial_text("A") + b"\n" * 30000), self.src("Good.txt", trial_text("Good")))
+        self.assertEqual((ok, errors), ([], [
+            "Bad.txt - This combo trial has a mistake and was not added. Line 7: wait is no time from 0 to 60000.",
+            "New.txt - This trial was made with a newer version of Combo Trials (format 2). Update your mods, then add it again.",
+            "Big.txt - This combo trial has a mistake and was not added. The file is too big for a trial."]))
+        self.assertTrue(note.startswith('Added the combo "Good"') and self.there() == ["Good.txt"])
+        self.assertFalse([n for n in ("Bad.txt", "New.txt", "Big.txt", "Good.txt") if os.path.exists(self.g(n))])
+        self.assertIn("in the trials folder already", self.drop(self.g("Mods/ComboTrials/trials/Good.txt"))[1][0])
+        for i in range(1, trial_files.MAX_LISTED):
+            write(self.g(f"Mods/ComboTrials/trials/n{i}.txt"), b"")
+        self.assertIn("already has 200 files", self.drop(os.path.join(self.tmp, "Good.txt"))[1][0])
+
+    def test_links(self):
+        self.install()
+        real, link, away = self.src("Real.txt", trial_text("A")), os.path.join(self.tmp, "Link.txt"), os.path.join(self.tmp, "away")
+        os.makedirs(away)
+        try:
+            os.symlink(real, link)
+            os.symlink(away, self.g("Mods/ComboTrials/trials"), target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("this process cannot create a symlink")
+        self.assertIsNone(trial_files.read(link))
+        self.assertTrue(self.drop(real)[1])
+        self.assertEqual(os.listdir(away), [])
 
 
 if __name__ == "__main__":

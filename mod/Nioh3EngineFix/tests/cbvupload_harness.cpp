@@ -479,6 +479,7 @@ struct SynCfg {
     int cbs, cbn, cbt;
     uint64_t seed;
     int f8 = 0;  // 1 = CBF on, 2 = CBF toggled on / off at random during the stream
+    bool own = false;  // as in the game: no census, and slots 0-6 get new bytes at nearly every draw (an object's own data)
 };
 
 static void FreeSim(Sim& s) {  // each run maps up to 3 rings of 512 MB per arm: give them back
@@ -508,7 +509,7 @@ static void RunSynthetic(const SynCfg& cfg) {
     A.checkClose = B.checkClose = true;
     cbvupload::TestReset();
     SetupF8(B, cfg.f8);
-    cbvupload::TestSetup((cbvupload::UploadFn)g_patchCode.mem, cfg.cbs, cfg.cbn, cfg.cbt, 1);
+    cbvupload::TestSetup((cbvupload::UploadFn)g_patchCode.mem, cfg.cbs, cfg.cbn, cfg.cbt, cfg.own ? 0 : 1);
     const cbvupload::TestCounts c0 = cbvupload::TestGet();
     std::mt19937_64 rng(cfg.seed);
     auto R = [&](uint64_t n) { return (uint32_t)(rng() % n); };
@@ -544,7 +545,7 @@ static void RunSynthetic(const SynCfg& cfg) {
         Layout& L = pool[cur[stage]];
         for (size_t i = 0; i < L.ent.size(); i += 2) {
             const uint32_t size = L.ent[i], slot = L.ent[i + 1];
-            const uint32_t k = R(10);
+            const uint32_t k = cfg.own && slot < 7 && R(200) ? 5 : R(10);
             uint8_t* shA = *(uint8_t**)(A.c + 0xBB0 + (stage * 14 + slot) * 8);
             if (k < 4) {  // no-op write: same bytes again (whole or a part)
                 const uint32_t off = R(2) ? 0 : 16 * R(size / 16), n = size - off;
@@ -591,8 +592,9 @@ static void RunSynthetic(const SynCfg& cfg) {
            (unsigned long long)(c1.skipped - c0.skipped), (unsigned long long)(c1.tblHit - c0.tblHit), (unsigned long long)(c1.copies - c0.copies),
            (unsigned long long)A.cutsInside, (unsigned long long)B.cutsInside, (unsigned long long)A.ringFails, (unsigned long long)B.ringFails);
     if (cfg.cbn) CHECK(c1.skipped > c0.skipped, "%s: CBN never skipped", cfg.name);
+    if (cfg.cbn && cfg.own) CHECK(c1.rested > c0.rested + 1000, "%s: no slot ever rested", cfg.name);
     if (cfg.cbt && cfg.cbn) CHECK(c1.tblHit > c0.tblHit, "%s: CBT never hit", cfg.name);
-    if (cfg.cbs) CHECK(c1.copies > c0.copies, "%s: CBS never copied", cfg.name);
+    if (cfg.cbs && !cfg.own) CHECK(c1.copies > c0.copies, "%s: CBS never copied", cfg.name);  // counted only with the census
 }
 
 // ---------------------------------------------------------------- recorded trace replay
@@ -767,6 +769,9 @@ int main(int argc, char** argv) {
         {"big ring, CBF + CBS+CBN+CBT", 512ull << 20, 4096, 20000, false, 1, 1, 1, 22, 1},
         {"small rings, CBF toggled live", 1ull << 20, 160, 20000, true, 1, 1, 1, 23, 2},
         {"tiny rings (cuts), CBF + all", 256ull << 10, 64, 20000, true, 1, 1, 1, 24, 1},
+        {"big ring, CBN, own data", 512ull << 20, 4096, 40000, false, 0, 1, 0, 25, 0, true},
+        {"small rings, all, own data", 1ull << 20, 160, 40000, true, 1, 1, 1, 26, 0, true},
+        {"tiny rings (cuts), all, own data", 256ull << 10, 64, 40000, true, 1, 1, 1, 27, 0, true},
     };
     for (const auto& c : cfgs) RunSynthetic(c);
     for (int i = 2; i < argc; ++i) {

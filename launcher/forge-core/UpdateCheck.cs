@@ -301,7 +301,9 @@ namespace Shrine {
                         && aname.IndexOf("source", StringComparison.OrdinalIgnoreCase) < 0
                         && aname.IndexOf("forge", StringComparison.OrdinalIgnoreCase) < 0) {
                         int rank = 0;
-                        if (aname.IndexOf("full-install", StringComparison.OrdinalIgnoreCase) >= 0) rank = 3;
+                        // The name up to 2.0.30 was full-install; Mod Forge up to that version must not take a newer zip (release/forge_app.py).
+                        if (aname.IndexOf("manual-setup", StringComparison.OrdinalIgnoreCase) >= 0) rank = 4;
+                        else if (aname.IndexOf("full-install", StringComparison.OrdinalIgnoreCase) >= 0) rank = 3;
                         else if (aname.IndexOf("-win.zip", StringComparison.OrdinalIgnoreCase) >= 0) rank = 2;
                         else if (aname.IndexOf("linux", StringComparison.OrdinalIgnoreCase) < 0
                             && aname.IndexOf("combined", StringComparison.OrdinalIgnoreCase) < 0
@@ -398,9 +400,6 @@ namespace Shrine {
                 if (isLayout2) {
                     var legacyPlayerMoves = new[] {
                         new[] { "Nioh3EngineFix.ini", @"Performance\EngineFix\Nioh3EngineFix.ini" },
-                        new[] { "Nioh3BossRematch.ini", @"Mods\BossRematch\Nioh3BossRematch.ini" },
-                        new[] { "Nioh3BossRematch_favorites.txt", @"Mods\BossRematch\Nioh3BossRematch_favorites.txt" },
-                        new[] { "Nioh3BossRematch_arenas.tsv", @"Mods\BossRematch\Nioh3BossRematch_arenas.tsv" },
                         new[] { "Nioh3Training.ini", @"Mods\Training\Nioh3Training.ini" },
                         new[] { "Nioh3Training_learned.ini", @"Mods\Training\Nioh3Training_learned.ini" },
                         new[] { "Nioh3CamKiProbe.ini", @"Mods\CamKi\Nioh3CamKiProbe.ini" }
@@ -835,7 +834,7 @@ namespace Shrine {
 }
 
 namespace Shrine {
-    // v2.0.6 (report #274): an old Nioh3EngineFix/Training/BossRematch/CamKiProbe .asi in update\ (which overrides the
+    // v2.0.6 (report #274): an old Nioh3EngineFix/Training/CamKiProbe .asi in update\ (which overrides the
     // game folder), scripts\ or plugins\ keeps the old version running whatever installed the new one (an old
     // Nioh3Updater, an old Mod Forge). Run at every Mod Forge start, including the automatic one at game boot: move
     // each such copy to Nioh3-old-asi-backup\<time>\ when a replacement at least as new is installed (the root .asi
@@ -893,7 +892,6 @@ namespace Shrine {
         static readonly string[][] Map = {
             new[] { "Nioh3EngineFix.asi", @"Performance\EngineFix\Nioh3EngineFix.dll" },
             new[] { "Nioh3Training.asi", @"Mods\Training\Nioh3Training.dll" },
-            new[] { "Nioh3BossRematch.asi", @"Mods\BossRematch\Nioh3BossRematch.dll" },
             new[] { "Nioh3CamKiProbe.asi", @"Mods\CamKi\Nioh3CamKiProbe.dll" },
         };
         static readonly string[] Subs = { "update", "scripts", "plugins" };
@@ -935,10 +933,13 @@ namespace Shrine {
 
         // Retired modules (release/install_mod.py RETIRED, the same list): no new location, so every old copy is moved to
         // Nioh3-old-asi-backup\<time>\<its folder>\ whenever present. 2.0.28: Nioh3DarkRealm.dll (the Trips tool has its cross-world
-        // path since C2). An emptied Mods\DarkRealm folder goes too.
+        // path since C2). An emptied Mods\DarkRealm folder goes too. After 2.0.28: Boss Match is part of Boss Rush, which takes its
+        // settings and data over itself at its first start (bossrush/match_carry.h) and removes the folder then.
         internal static readonly string[] Retired = {
             @"Mods\DarkRealm\Nioh3DarkRealm.dll", @"Mods\DarkRealm\manifest.ini", @"Mods\DarkRealm\Nioh3DarkRealm.ini",
             "Nioh3DarkRealm.asi", @"scripts\Nioh3DarkRealm.asi", @"plugins\Nioh3DarkRealm.asi", @"update\Nioh3DarkRealm.asi",
+            @"Mods\BossRematch\Nioh3BossRematch.dll", @"Mods\BossRematch\manifest.ini",
+            "Nioh3BossRematch.asi", @"scripts\Nioh3BossRematch.asi", @"plugins\Nioh3BossRematch.asi", @"update\Nioh3BossRematch.asi",
         };
         static int RetireModules(string root, string stamp) {
             int moved = 0;
@@ -956,11 +957,10 @@ namespace Shrine {
                         + (string.IsNullOrEmpty(sub) ? "" : "\\" + sub) + " (a module this release no longer has)");
                 } catch { }
             }
-            string drDir = EngineLayout.At(root, "Mods", "DarkRealm");
-            try {
-                if (Directory.Exists(drDir) && !AtomicIo.IsLink(drDir) && !Directory.EnumerateFileSystemEntries(drDir).Any())
-                    Directory.Delete(drDir);
-            } catch { }
+            foreach (string gone in new[] { "DarkRealm", "BossRematch" }) {
+                string dir = EngineLayout.At(root, "Mods", gone);
+                try { if (Directory.Exists(dir) && !AtomicIo.IsLink(dir) && !Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir); } catch { }
+            }
             return moved;
         }
 
@@ -1002,6 +1002,7 @@ namespace Shrine {
         public string Version;        // version the updater installed or found
         public int Changed = -1;
         public string Error;
+        public string NoList;         // the update list is not online (404 on the list itself): the updater's own words, else null
         public int ExitCode = int.MinValue;
         public string InstalledVersion;
         public List<string> StuckBackups = new List<string>();
@@ -1009,6 +1010,7 @@ namespace Shrine {
 
     public static class UpdaterRun {
         public const string ResultFile = "nioh3-update-result.json";
+        public const string NoListText = "No update list is online yet. Nothing was changed.";  // updater.py NO_LIST
         public const string ExitFile = ".nioh3-updater-exit.txt";
         public const string ScriptName = ".forge-run-updater.cmd";
 
@@ -1133,6 +1135,8 @@ namespace Shrine {
                         if (d.TryGetValue("version", out v) && v != null) o.Version = Convert.ToString(v, CultureInfo.InvariantCulture);
                         if (d.TryGetValue("changed", out v) && v is int) o.Changed = (int)v;
                         if (d.TryGetValue("error", out v) && v != null) o.Error = Convert.ToString(v, CultureInfo.InvariantCulture);
+                        if (o.Ok && d.TryGetValue("no_list", out v) && v is bool && (bool)v)
+                            o.NoList = d.TryGetValue("message", out v) && v is string && ((string)v).Length > 0 ? (string)v : NoListText;
                     }
                 }
             } catch { }
@@ -1154,6 +1158,8 @@ namespace Shrine {
             } else if (!o.Ok) {
                 msg = "Nioh3Updater.exe stopped" + (!string.IsNullOrEmpty(o.Error) ? (": " + o.Error) : (o.ExitCode != int.MinValue ? (" (exit " + o.ExitCode + ")") : ""))
                     + "; installed Mod Suite v" + inst + ".";
+            } else if (o.NoList != null) {
+                msg = o.NoList;
             } else if (o.Changed > 0) {
                 msg = "Nioh3Updater.exe updated " + o.Changed + " file" + (o.Changed == 1 ? "" : "s") + " to v" + (o.Version ?? inst) + "; installed Mod Suite v" + inst + ".";
             } else if (o.Changed == 0) {

@@ -85,13 +85,16 @@ const uint8_t* Rel32Target(const uint8_t* at, size_t relOff, size_t insnEnd) {
 }
 
 // 3B7D7C (v2.02 A1D280) prologue up to `call lookup`. '?' bytes are rel32 / cookie operands.
-bool CalleeMatches(const uint8_t* f) {
-    static const char kSig[] =
-        "48 89 5C 24 18 55 56 57 41 54 41 56 48 8D AC 24 90 FB FF FF 48 81 EC 70 05 00 00 48 8B 05 ?? ?? ?? ?? "
-        "48 33 C4 48 89 85 60 04 00 00 48 8B 1D ?? ?? ?? ?? 48 8B F2 8B 12 4C 8B F1 48 8B 8B 78 02 00 00 E8";
+const char kBuildSig[] =
+    "48 89 5C 24 18 55 56 57 41 54 41 56 48 8D AC 24 90 FB FF FF 48 81 EC 70 05 00 00 48 8B 05 ?? ?? ?? ?? "
+    "48 33 C4 48 89 85 60 04 00 00 48 8B 1D ?? ?? ?? ?? 48 8B F2 8B 12 4C 8B F1 48 8B 8B 78 02 00 00 E8";
+const char kBuildSigOlder[] =  // game 2.02: the same instructions, a larger stack frame
+    "48 89 5C 24 18 55 56 57 41 54 41 56 48 8D AC 24 50 FB FF FF 48 81 EC B0 05 00 00 48 8B 05 ?? ?? ?? ?? "
+    "48 33 C4 48 89 85 A0 04 00 00 48 8B 1D ?? ?? ?? ?? 48 8B F2 8B 12 4C 8B F1 48 8B 8B 78 02 00 00 E8";
+bool CalleeMatches(const uint8_t* f, const char* sig) {
     if (!Readable(f, 0x47)) return false;
     size_t i = 0;
-    for (const char* s = kSig; *s;) {
+    for (const char* s = sig; *s;) {
         if (*s == ' ') {
             ++s;
             continue;
@@ -118,14 +121,20 @@ bool LookupMatches(const uint8_t* f) {
 }
 
 // The call at 58AE96 (v2.02 3A291E) and the instructions around it: key copy from +0x410 / +0x420 into rdx,
-// rcx = widget (rdi in DLC2), then `mov dword [rdi+0x3C0], 1`.
-bool SiteMatches(const uint8_t* call) {
-    static const uint8_t kPre[] = {0x0F, 0x10, 0x87, 0x10, 0x04, 0x00, 0x00, 0x48, 0x8D, 0x55, 0xA7, 0x48, 0x8B, 0xCF, 0x0F,
-                                   0x10, 0x8F, 0x20, 0x04, 0x00, 0x00, 0x0F, 0x29, 0x45, 0xA7, 0x0F, 0x29, 0x4D, 0xB7};
-    static const uint8_t kPost[] = {0xC7, 0x87, 0xC0, 0x03, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00};
-    const uint8_t* pre = call - sizeof kPre;
-    if (!Readable(pre, sizeof kPre + 5 + sizeof kPost)) return false;
-    return memcmp(pre, kPre, sizeof kPre) == 0 && call[0] == 0xE8 && memcmp(call + 5, kPost, sizeof kPost) == 0;
+// rcx = widget (rdi), then `mov dword [rdi+0x3C0], 1`. Game 2.02 is the same with the widget in rbx.
+struct SiteBytes {
+    uint8_t pre[29], post[10];
+};
+const SiteBytes kSite = {{0x0F, 0x10, 0x87, 0x10, 0x04, 0x00, 0x00, 0x48, 0x8D, 0x55, 0xA7, 0x48, 0x8B, 0xCF, 0x0F,
+                          0x10, 0x8F, 0x20, 0x04, 0x00, 0x00, 0x0F, 0x29, 0x45, 0xA7, 0x0F, 0x29, 0x4D, 0xB7},
+                         {0xC7, 0x87, 0xC0, 0x03, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00}};
+const SiteBytes kSiteOlder = {{0x0F, 0x10, 0x83, 0x10, 0x04, 0x00, 0x00, 0x48, 0x8D, 0x55, 0xA7, 0x48, 0x8B, 0xCB, 0x0F,
+                               0x10, 0x8B, 0x20, 0x04, 0x00, 0x00, 0x0F, 0x29, 0x45, 0xA7, 0x0F, 0x29, 0x4D, 0xB7},
+                              {0xC7, 0x83, 0xC0, 0x03, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00}};
+bool SiteMatches(const uint8_t* call, const SiteBytes& b) {
+    const uint8_t* pre = call - sizeof b.pre;
+    if (!Readable(pre, sizeof b.pre + 5 + sizeof b.post)) return false;
+    return memcmp(pre, b.pre, sizeof b.pre) == 0 && call[0] == 0xE8 && memcmp(call + 5, b.post, sizeof b.post) == 0;
 }
 
 // An executable page within rel32 reach of the call site: `jmp [rip+0]; dq Guard`.
@@ -221,8 +230,9 @@ void Start(const StartInfo& info) {
         return;
     }
     uint8_t* call = reinterpret_cast<uint8_t*>(info.base + Grva(kCall));
-    const uint8_t* build = SiteMatches(call) ? Rel32Target(call, 1, 5) : nullptr;
-    const uint8_t* lookup = build && CalleeMatches(build) ? Rel32Target(build, 0x43, 0x47) : nullptr;
+    const bool older = SiteMatches(call, kSiteOlder);
+    const uint8_t* build = older || SiteMatches(call, kSite) ? Rel32Target(call, 1, 5) : nullptr;
+    const uint8_t* lookup = build && CalleeMatches(build, older ? kBuildSigOlder : kBuildSig) ? Rel32Target(build, 0x43, 0x47) : nullptr;
     if (!build || !lookup || !LookupMatches(lookup)) {
         g_log("BANNERGUARD: not installed (area banner bytes differ - another patch or build)");
         PSkip_Off("EngineFix", "BANNERGUARD", "BannerGuard");  // #163749

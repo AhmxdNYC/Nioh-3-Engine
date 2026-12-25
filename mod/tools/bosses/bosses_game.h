@@ -7,7 +7,7 @@
 static BsTable g_bs; static SRWLOCK g_bsLock = SRWLOCK_INIT;   // API threads and the tick share it (short holds)
 static BsCat g_cat; static volatile LONG g_catOk;
 static volatile LONG g_ready;          // worker: code decrypted, addresses resolved, caps set
-static volatile LONG g_spawnOk, g_barOk, g_fadeOk, g_lifeOk;
+static volatile LONG g_spawnOk, g_barOk, g_fadeOk, g_lifeOk, g_hpSetOk;
 static char g_why[160]; static SRWLOCK g_whyLock = SRWLOCK_INIT;
 static void BsWhySet(const char* fmt, ...) {
     char t[160]; va_list a; va_start(a, fmt); vsnprintf(t, sizeof t, fmt, a); va_end(a);
@@ -169,10 +169,11 @@ static void BsNativeTick(void) {
 
 // ---- spawn / track / delete ----
 typedef struct { const BsTable* t; } BsSkipCtx;
+static int EnOwnerUsed(uint32_t id);  // enemies_game.h: a regular enemy of the summon service lives on this owner
 static int BsOwnerSkip(uint32_t id, void* ctx) {
     const BsSkipCtx* c = (const BsSkipCtx*)ctx;
     // one dynamic actor per owner: ours (reserved), or any mod's live dynamic actor (Training, BossInsert, Jumpscare)
-    return BsOwnerReserved(c->t, id) || N3OwnerBusy(id, 0, 1, ActorByHandle(N3_DYN_HANDLE(id)) != 0);
+    return BsOwnerReserved(c->t, id) || EnOwnerUsed(id) || N3OwnerBusy(id, 0, 1, ActorByHandle(N3_DYN_HANDLE(id)) != 0);
 }
 static void BsRelease(int idx) {
     BsSlot* s = &g_bs.s[idx];
@@ -230,7 +231,7 @@ static void BsDespawnStep(BsSlot* s, uint64_t now, int loading) {
     const int isDead = a && ActorDeadNow(a, &dead, &c, &m);
     const int plan = BsDespawnPlan(a != 0, isDead, s->fade, g_fadeOk);
     if (plan == BS_DP_FORGET) { BsState(s, N3_BS_GONE, "already gone"); return; }
-    if (plan == BS_DP_DELETE) { ActorDelete(a); Log("BOSSES slot %d: native delete 2BF7E8 (alive)", s->id); BsState(s, N3_BS_GONE, "despawned"); return; }
+    if (plan == BS_DP_DELETE) { ActorDelete(a); Log("BOSSES slot %d: queued for removal (alive)", s->id); BsState(s, N3_BS_GONE, "despawned"); return; }
     uint64_t comp = 0; const int f = g_fadeOk ? ActorFadeStart(a, 30.0f, &comp) : 0;
     s->actor = a; s->h0 = *(volatile uint32_t*)a; s->del = 1; s->delAt = now + BS_DELETE_AFTER_MS;
     Log("BOSSES slot %d: %s, %s; delete in %u ms", s->id, isDead ? "dead" : "fade requested", f > 0 ? "fading out" : "no fade", BS_DELETE_AFTER_MS);
@@ -241,13 +242,13 @@ static void BsDelayedDelete(BsSlot* s, uint64_t now, int loading, int worldChang
     s->del = 2;
     if (!ActorInTable(s->actor) || *(volatile uint32_t*)s->actor != s->h0 || *(volatile uint32_t*)(s->actor + 4) != s->handle) { BsState(s, N3_BS_GONE, "already gone at the delayed delete"); return; }
     ActorDelete(s->actor);
-    Log("BOSSES slot %d: native delete 2BF7E8 (after the fade)", s->id);
+    Log("BOSSES slot %d: queued for removal (after the fade)", s->id);
     BsState(s, N3_BS_GONE, "deleted");
 }
 static void BsTrack(BsSlot* s, uint64_t now, int loading) {
     if (loading) { BsState(s, N3_BS_GONE, "a load freed it (left to the engine)"); s->del = 0; return; }
     const uint64_t a = ActorByHandle(s->handle);
-    if (!a) { BsState(s, N3_BS_GONE, "left the actor table"); return; }
+    if (!a) { if (BsMissingIsGone(s, now)) BsState(s, N3_BS_GONE, s->actor ? "left the actor table" : "never appeared in the actor table"); return; }
     s->actor = a;
     int dead = 0; uint64_t c = 1, m = 0;
     const int isDead = ActorDeadNow(a, &dead, &c, &m);
@@ -255,6 +256,9 @@ static void BsTrack(BsSlot* s, uint64_t now, int loading) {
     if (isDead && s->state == N3_BS_ALIVE) { s->deadAt = now; BsState(s, N3_BS_DEAD, 0); }
     if (BsAutoFadeDue(s, now)) { s->fade = 1; BsDespawnStep(s, now, loading); }
 }
+#include "enemies_game.h"   // summon v2 / v3: regular enemies and their groups
+#include "enemies_waves.h"  // summon v3: the Picture Scroll's waves again
+#include "enemies_cmd.h"    // the test commands (off for players)
 static void BsTickWork(void) {
     static uint64_t last; static int lastWorld = -2;
     const uint64_t now = GetTickCount64();
@@ -274,6 +278,9 @@ static void BsTickWork(void) {
         else if ((s->state == N3_BS_ALIVE || s->state == N3_BS_DEAD) && !s->del) BsTrack(s, now, loading);
         if (BsRefDue(s, now, loading)) BsRelease(i);
     }
+    if (g_spawnOk) EnTick(now, loading);
+    WvTick(now, loading);
+    EcTick(now, loading);
     if (!loading && g_barOk) BsNativeTick();
     {   // the player's alive -> dead edge (bosses_calc.h BsLifeStep)
         static BsLife life; int dead = 0; uint64_t c = 0, m = 0;
@@ -292,14 +299,13 @@ static void BsTickCb(void* ctx) {
 }
 
 // ---- DLC lock and catalogue (any thread) ----
-static int BsDlcLocked(uint32_t id, int byChr) {
+static int BsDlcLocked(uint32_t id, int byChr) {  // N3_BLOCK_*
     const uint32_t gd = Grva(0x45B9E30);
     if (!gd) return 0;
     if (!byChr) return N3DlcBlockMission(B + gd, id);
-    uint32_t mids[32]; const int n = BsCatChrMissions(&g_cat, id, mids, 32);
-    if (n <= 0) return 0;
-    for (int i = 0; i < n; ++i) if (!N3DlcBlockMission(B + gd, mids[i])) return 0;
-    return 1;  // every arena mission of this character is a DLC the player does not own
+    uint32_t mids[32]; int bl[32]; const int n = BsCatChrMissions(&g_cat, id, mids, 32);
+    for (int i = 0; i < n; ++i) bl[i] = N3DlcBlockMission(B + gd, mids[i]);
+    return N3BlockChr(B + gd, id, bl, n);
 }
 static void BsCatLoad(void) {
     static char buf[256 * 1024];

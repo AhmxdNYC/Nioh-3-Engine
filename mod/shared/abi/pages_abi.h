@@ -49,7 +49,7 @@ enum { N3PG_OK = 0, N3PG_BUSY = 1, N3PG_UNAVAILABLE = 2, N3PG_BAD_VERSION = 3, N
 // actions. OPEN = the tab's first page; RESUME = back on the page / row the tab was left on
 enum { N3PG_OPEN = 0, N3PG_CLOSE = 1, N3PG_UP = 2, N3PG_DOWN = 3, N3PG_LEFT = 4, N3PG_RIGHT = 5, N3PG_PAGE_UP = 6, N3PG_PAGE_DOWN = 7,
        N3PG_ACCEPT = 8, N3PG_BACK = 9, N3PG_RESUME = 10, N3PG_ACTION_LAST = N3PG_RESUME };
-// snapshot flags
+// snapshot flags. HOST_MENU: nobody sets it since the "Mod menu" row is gone and the menu does nothing with it; the bit stays taken.
 enum { N3PG_F_READY = 1u, N3PG_F_OPEN = 2u, N3PG_F_CLOSE_REQ = 4u, N3PG_F_COVER = 8u, N3PG_F_HOST_MENU = 16u, N3PG_F_EDITING = 32u, N3PG_F_GOTO = 64u };
 // provider capabilities
 enum { N3PG_CAP_SNAPSHOT = 1u, N3PG_CAP_INPUT = 2u, N3PG_CAP_EXCLUSIVE = 4u, N3PG_CAP_COVER = 8u,

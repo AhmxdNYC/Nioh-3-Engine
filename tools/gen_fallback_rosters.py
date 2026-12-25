@@ -89,9 +89,9 @@ def render_header(results):
 
 
 def generate(root):
-    results = resolve(read_csv(root/'mod/Nioh3BossRematch/Nioh3BossRematch_bosses.tsv', '\t'),
+    results = resolve(read_csv(root/'mod/bossrush/Nioh3BossRematch_bosses.tsv', '\t'),
                       read_csv(root/'notes/boss-names.csv'), read_csv(root/'notes/rematch-enemy-index.csv'))
-    report = {'sources': ['mod/Nioh3BossRematch/Nioh3BossRematch_bosses.tsv', 'notes/boss-names.csv', 'notes/rematch-enemy-index.csv'],
+    report = {'sources': ['mod/bossrush/Nioh3BossRematch_bosses.tsv', 'notes/boss-names.csv', 'notes/rematch-enemy-index.csv'],
               'policy': 'sequential catalogue order; same-mission name match; prefer boss flag0x4; reject distinct remaining key64 variants; equivalent placements prefer catalogue selected then lowest placement ID',
               'script_schedule_recovered': False, 'rows': results}
     return {'mod/common/fallback_rosters_gen.h': render_header(results),

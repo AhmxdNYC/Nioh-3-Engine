@@ -19,8 +19,6 @@ pre = r'''
 #include <cstdlib>
 #include <cstring>
 #include "@CORE_API@"
-#include "@SC_ACTOR@"
-const Nioh3CoreApi* ScCore() { return nullptr; }  // no Core offline: the sc.actor ctx slots are not written
 std::map<uint64_t, uint32_t> mem;
 template <class T> bool Rd(uint64_t a, T& x) { auto i = mem.find(a); if (i == mem.end() || sizeof(T) != 4) return false; memcpy(&x, &i->second, 4); return true; }
 double clockNow = 0; double Now() { return clockNow; }
@@ -41,7 +39,7 @@ unsigned long GetTickCount() { return 0; } unsigned long long GetTickCount64() {
 bool PickFormActive() { return false; } void FastActorNote(uint64_t) {}  // main since 11-19: Fast summon note, not under test
 double g_fkLeftT = -1, g_fkSealT = -1; float g_fkSealDist = -1.f;
 '''
-pre = pre.replace('@CORE_API@', (root.parent / 'n3engine/src/core_api.h').as_posix()).replace('@SC_ACTOR@', (root.parent / 'shared/sc_actor_ctx.h').as_posix())
+pre = pre.replace('@CORE_API@', (root.parent / 'n3engine/src/core_api.h').as_posix())
 code = (pre + between('std::atomic<int> g_formHelperMs{1500};', '// PickLearn helpers (split #163701)')  # rewrite: PickLearn's helpers sit between
         + between('std::atomic<int> g_sehMode{0};', '// human #61056')
         # rewrite: FormKeyInstall's helpers (M12l) sit before it

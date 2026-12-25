@@ -11,7 +11,7 @@ namespace Shrine {
         VkDecimal,     // Training / manifest.ini: 120, 49, 0
         VkHexOrAuto,   // OptiScaler: 0x2D, auto, 0
         ReshadeTuple,  // ReShade: 36,0,0,0 (vk,ctrl,shift,alt)
-        Gamepad,       // EngineFix HoldButton / BossRematch PadGesture / Training ReturnGate
+        Gamepad,       // EngineFix HoldButton / Training ReturnGate
         SkillModYaml   // Nioh3SkillMod\SkillMod.yaml: general -> menu_key: F5 (F1..F12, ctrl+F5, shift+F9)
     }
 

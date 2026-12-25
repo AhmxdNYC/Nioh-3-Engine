@@ -1,4 +1,4 @@
-// crashreport.h - crash report writer ([Debug] CrashReport, 1.7.x; bridge #38361 / human #38315).
+// crashreport.h - crash report writer ([Debug] CrashReport, 1.7.x).
 // When the game dies (unhandled exception, abort/terminate/invalid-parameter/purecall, or the engine's modal "Fatal error"
 // dialog) a small text report is written in the engine root (never in a save folder; nothing in this file reads or writes save
 // data): Nioh3EngineFix-crash-<date>-<time>.txt + Nioh3EngineFix-crash-latest.txt. It holds the exception code/address, the

@@ -310,7 +310,7 @@ class ForgeAppTests(unittest.TestCase):
         for prev_tar in (True, False):  # False: back from the new app
             with mock.patch.object(forge_app, "windows_exe", lambda: exe):
                 out, sums = self.stage({"Nioh3-1.0.0-linux.zip": b"x", "Nioh3ModForge-Linux": b"x"}.items() if not prev_tar else (), "old", prev_tar)
-            for kind in ("combined", "full-install"):
+            for kind in ("combined", "manual-setup"):
                 z = self.read(out / f"Nioh3-{VERSION}-{kind}.zip")
                 self.assertEqual((z["Nioh3ModForge.exe"], z[forge_app.TARBALL]), (EXE, NEW_OLD_TAR))
                 self.assertEqual(z["INSTALL.txt"].decode(), fiz.INSTALL_TXT)
@@ -318,8 +318,17 @@ class ForgeAppTests(unittest.TestCase):
             self.assertFalse([p.name for p in out.iterdir() if "linux.zip" in p.name or p.name == forge_app.LINUX])
             self.assertFalse([n for n in sums if "linux.zip" in n or n == forge_app.LINUX])
 
+    def test_the_old_name_is_only_read_from_older_releases(self):
+        self.assertEqual(forge_app.released_manual_zip(self.tmp, "2.0.30").name, "Nioh3-2.0.30-manual-setup.zip")
+        for name in ("full-install", "manual-setup"):
+            (self.tmp / f"Nioh3-2.0.30-{name}.zip").write_bytes(b"x")
+            self.assertEqual(forge_app.released_manual_zip(self.tmp, "2.0.30").name, f"Nioh3-2.0.30-{name}.zip")
+        names = [f"Nioh3-2.0.31-{k}.zip" for k in ("full-install", "manual-setup", "combined", "linux", "win", "extra")] + ["Nioh3-Setup.exe", "source.zip"]
+        self.assertEqual(forge_app.old_forge_would_take(names), [n for n in names if zip_2_0_28_takes([n])])
+        self.assertEqual(len(forge_app.old_forge_would_take(names)), 3)
+
     def test_a_zip_for_the_wrong_system_is_refused(self):
-        path = self.tmp / "Nioh3-9.9.9-full-install.zip"
+        path = self.tmp / forge_app.manual_zip("9.9.9")
         linux = self.tmp / forge_app.linux_zip("9.9.9")
         for p in (path, linux):
             p.write_bytes(b"x")
@@ -378,7 +387,7 @@ class ForgeAppTests(unittest.TestCase):
 
     def test_the_linux_setup_refuses_the_windows_zip(self):
         import build_linux
-        src = self.tmp / "Nioh3-9.9.9-full-install.zip"
+        src = self.tmp / forge_app.manual_zip("9.9.9")
         with zipfile.ZipFile(src, "w") as z:
             z.writestr("Nioh3ModForge.exe", b"MZ")
         for app, why in (("new", "has no Mod Forge for Linux"), ("old", None)):
@@ -413,7 +422,7 @@ class ForgeAppTests(unittest.TestCase):
         self.assertEqual((out / "Nioh3ModForge-Linux").read_bytes(), ELF)
         self.assertEqual(sums["Nioh3ModForge-Linux"], forge_app.sha(out / "Nioh3ModForge-Linux"))
         self.assertEqual((out / "Nioh3ModForge.exe").read_bytes(), EXE)
-        full, combined, linux = (self.read(out / f"Nioh3-{VERSION}-{kind}.zip") for kind in ("full-install", "combined", "linux"))
+        full, combined, linux = (self.read(out / f"Nioh3-{VERSION}-{kind}.zip") for kind in ("manual-setup", "combined", "linux"))
         for z in (full, combined):
             self.assertEqual(z["Nioh3ModForge.exe"], EXE)
             self.assertNotIn(forge_app.TARBALL, z)
@@ -428,10 +437,10 @@ class ForgeAppTests(unittest.TestCase):
         self.assertNotIn(b"Nioh3ModForge.exe", linux["INSTALL.txt"])
         self.assertEqual(sums[f"Nioh3-{VERSION}-linux.zip"], forge_app.sha(out / f"Nioh3-{VERSION}-linux.zip"))
         self.assertIn(forge_app.TARBALL, sums, "the updater's list names it")
-        # What players have: Mod Forge 2.0.28 takes the zip for Windows on every system, up to 128 MB, and needs these two files in it.
-        self.assertEqual(zip_2_0_28_takes(sums), f"Nioh3-{VERSION}-full-install.zip")
-        self.assertEqual(zip_2_0_28_takes(reversed(list(sums))), f"Nioh3-{VERSION}-full-install.zip")
-        self.assertIsNone(zip_2_0_28_takes([f"Nioh3-{VERSION}-linux.zip"]))
+        # What players have: Mod Forge up to 2.0.30 would unpack a full-install zip over the old folders, so it must find none.
+        self.assertIsNone(zip_2_0_28_takes(sums))
+        self.assertEqual(forge_app.old_forge_would_take(sums), [])
+        self.assertNotIn("full-install", " ".join([*sums, *(p.name for p in out.iterdir())]))
         self.assertLessEqual({"Nioh3Engine.asi", "Common/Core.dll"}, set(full))
         self.assertLessEqual(forge_app.LARGEST, 128 * 1024 * 1024)
         # the release after it: the zips before have no tarball, and the Linux zip before does not come along

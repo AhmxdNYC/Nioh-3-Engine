@@ -1,4 +1,4 @@
-// padguard_harness.cpp - offline test of padguard.cpp (PadListGuard, GitHub #79 / #55): copies of a whole 3.00 game dump with stops at
+// padguard_harness.cpp - offline test of padguard.cpp (PadListGuard, GitHub #79 / #55): copies of a whole game dump with stops at
 // every pad list-walk site (and the first instruction at each exit), Start() for each ini / byte case, then every site is entered
 // with a node of 0 / head / another node, unpatched and patched, and the stop address (ud2 at the walk's continue / exit),
 // all GPRs and the arithmetic flags are compared. Also checks the chained unwind of the caves and the PADGUARD log line.
@@ -14,7 +14,7 @@
 
 #include "../../crash_guards/padguard.h"
 #include "../../crash_guards/padguard_cave.h"
-#include "dump_image.h"
+#include "../../shared/tests/dump_image.h"
 
 using padguard_cave::kNumSites;
 using padguard_cave::kWalks;
@@ -58,8 +58,10 @@ static uint32_t g_rva[kNumSites];          // the sites of this game version, fo
 static RUNTIME_FUNCTION g_hostRf[kNumSites];
 static int g_hosts = 0;
 
-static uint32_t ExitRva(int k) { return (uint32_t)padguard_cave::ExitOf(kWalks[k], g_rva[k]); }
-static uint32_t ContRva(int k) { return g_rva[k] + kWalks[k].len; }
+// the row of walk k on this game version
+static const padguard_cave::Site& W(int k) { return padguard_cave::SiteAt(k, g_stock + g_rva[k]); }
+static uint32_t ExitRva(int k) { return (uint32_t)padguard_cave::ExitOf(W(k), g_rva[k]); }
+static uint32_t ContRva(int k) { return g_rva[k] + W(k).len; }
 
 // The functions the sites are in, from the image's own .pdata, with the fake prolog above.
 static void FindHosts() {
@@ -123,8 +125,8 @@ static void Imm(std::vector<uint8_t>& c, uint8_t rex, uint8_t op, uint64_t v) {
 static CONTEXT Run(uint8_t* img, int k, uint64_t v, Regs* in) {
     const uint64_t H = (uint64_t)g_head;
     Regs r{H, H, 0x1111, 0x2222, H, H, 0x3333, 0x8888, 0x9999, 0xAAAA, H, 0xDDDD, H, H};  // r15 = H: 433EDE compares with r15
-    if (kWalks[k].node == padguard_cave::kRbx) r.rbx = v;
-    else if (kWalks[k].node == padguard_cave::kRdi) r.rdi = v;
+    if (W(k).node == padguard_cave::kRbx) r.rbx = v;
+    else if (W(k).node == padguard_cave::kRdi) r.rdi = v;
     else r.rax = v;
     *in = r;
     std::vector<uint8_t> c = {0x53, 0x55, 0x56, 0x57, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x83, 0xEC, 0x08};
@@ -191,8 +193,8 @@ int main(int argc, char** argv) {
     g_stock = dumpimg::Load(argc > 1 ? argv[1] : "re\\Nioh3.dump.exe");
     if (!g_stock) return 2;
     for (int k = 0; k < kNumSites; ++k) {
-        g_rva[k] = Grva(kWalks[k].rva);
-        CHECK(g_rva[k] && !memcmp(g_stock + g_rva[k], kWalks[k].orig, kWalks[k].len), "walk %X not found (%X)", kWalks[k].rva, g_rva[k]);
+        g_rva[k] = Grva(W(k).rva);
+        CHECK(g_rva[k] && !memcmp(g_stock + g_rva[k], W(k).orig, W(k).len), "walk %X not found (%X)", W(k).rva, g_rva[k]);
     }
     if (g_fail) return 1;
     FindHosts();
@@ -207,11 +209,11 @@ int main(int argc, char** argv) {
 
     // table sanity: shapes, continue / exit stubs never overlap a site
     for (int k = 0; k < kNumSites; ++k) {
-        CHECK(padguard_cave::Shaped(kWalks[k]), "site %X shape", kWalks[k].rva);
+        CHECK(padguard_cave::Shaped(W(k)), "site %X shape", W(k).rva);
         for (int j = 0; j < kNumSites; ++j)
             for (uint32_t a : {ContRva(k), ExitRva(k)})
-                CHECK(a + 2 <= g_rva[j] || a >= g_rva[j] + kWalks[j].len || a == g_rva[j],
-                      "stub %X overlaps site %X", a, kWalks[j].rva);
+                CHECK(a + 2 <= g_rva[j] || a >= g_rva[j] + W(j).len || a == g_rva[j],
+                      "stub %X overlaps site %X", a, W(j).rva);
     }
 
     // ---- default ini: install, semantics, unwind, log
@@ -229,12 +231,12 @@ int main(int argc, char** argv) {
             for (int c = 0; c < 3; ++c) {
                 Regs in;
                 ref[k][c] = Run(b, k, vals[c], &in);
-                CHECK(g_stopCode == STATUS_ILLEGAL_INSTRUCTION, "site %X unpatched case %d stop %08lX", kWalks[k].rva, c, g_stopCode);
-                CHECK(RegsAre(ref[k][c], in), "site %X unpatched case %d regs", kWalks[k].rva, c);
+                CHECK(g_stopCode == STATUS_ILLEGAL_INSTRUCTION, "site %X unpatched case %d stop %08lX", W(k).rva, c, g_stopCode);
+                CHECK(RegsAre(ref[k][c], in), "site %X unpatched case %d regs", W(k).rva, c);
             }
-            CHECK(ref[k][0].Rip == (DWORD64)(b + ContRva(k)), "site %X: stock code walks on with a null node", kWalks[k].rva);
-            CHECK(ref[k][1].Rip == (DWORD64)(b + ExitRva(k)), "site %X: stock head -> exit", kWalks[k].rva);
-            CHECK(ref[k][2].Rip == (DWORD64)(b + ContRva(k)), "site %X: stock other -> continue", kWalks[k].rva);
+            CHECK(ref[k][0].Rip == (DWORD64)(b + ContRva(k)), "site %X: stock code walks on with a null node", W(k).rva);
+            CHECK(ref[k][1].Rip == (DWORD64)(b + ExitRva(k)), "site %X: stock head -> exit", W(k).rva);
+            CHECK(ref[k][2].Rip == (DWORD64)(b + ContRva(k)), "site %X: stock other -> continue", W(k).rva);
         }
         Exits(b);
         padguard::StartInfo si;
@@ -248,11 +250,15 @@ int main(int argc, char** argv) {
         CHECK(Logged("PADGUARD: pad map guard installed at") && Logged("(#96: a pad missing") && Logged("(#115: a pad missing"),
               "both pad map guards installed");
         CHECK(Logged("(#96 map lookup, #167794") && Logged("(#115 map lookup, #167794"), "both null-node guards installed");
-        CHECK(Logged("PADGUARD: inlined pad map lookup guarded at"), "inlined lookup guarded");
+        // 3.00.x has a copy of the lookup in the ninth caller; 2.02 calls at() there, so all nine calls are on the list
+        const bool ninthCalls = b[Grva(0x43866E)] == 0xE8;
+        CHECK(ninthCalls != Logged("PADGUARD: inlined pad map lookup guarded at"), "inlined lookup guarded");
+        CHECK(!Logged("inlined pad map lookup is not") && !Logged("pad map guard #96: ") && !Logged("pad map guard #115: "),
+              "every call of both lookups guarded");
         for (int k = 0; k < kNumSites; ++k) {
             const uint8_t* s = b + g_rva[k];
-            CHECK(s[0] == 0xE9, "site %X not patched", kWalks[k].rva);
-            for (int i = 5; i < kWalks[k].len; ++i) CHECK(s[i] == 0x90, "site %X pad byte %d", kWalks[k].rva, i);
+            CHECK(s[0] == 0xE9, "site %X not patched", W(k).rva);
+            for (int i = 5; i < W(k).len; ++i) CHECK(s[i] == 0x90, "site %X pad byte %d", W(k).rva, i);
         }
         Stubs(b);
         for (int k = 0; k < kNumSites; ++k) {
@@ -260,28 +266,28 @@ int main(int argc, char** argv) {
             Regs in;
             const CONTEXT n0 = Run(b, k, 0, &in);
             CHECK(g_stopCode == STATUS_ILLEGAL_INSTRUCTION && n0.Rip == (DWORD64)(b + ExitRva(k)), "site %X: null node must end the walk",
-                  kWalks[k].rva);
-            CHECK(RegsAre(n0, in), "site %X: null case changed a register", kWalks[k].rva);
+                  W(k).rva);
+            CHECK(RegsAre(n0, in), "site %X: null case changed a register", W(k).rva);
             CHECK((n0.EFlags & kFlags) == (ref[k][1].EFlags & kFlags), "site %X: null exit flags %lX != stock end-of-list flags %lX",
-                  kWalks[k].rva, n0.EFlags & kFlags, ref[k][1].EFlags & kFlags);
-            CHECK(padguard::Hits() == before + 1, "site %X: hit not counted", kWalks[k].rva);
+                  W(k).rva, n0.EFlags & kFlags, ref[k][1].EFlags & kFlags);
+            CHECK(padguard::Hits() == before + 1, "site %X: hit not counted", W(k).rva);
             const CONTEXT n1 = Run(b, k, (uint64_t)g_head, &in);
             CHECK(n1.Rip == ref[k][1].Rip && SameRegs(n1, ref[k][1]) && (n1.EFlags & kFlags) == (ref[k][1].EFlags & kFlags),
-                  "site %X: head case differs from stock", kWalks[k].rva);
+                  "site %X: head case differs from stock", W(k).rva);
             const CONTEXT n2 = Run(b, k, (uint64_t)g_other, &in);
             CHECK(n2.Rip == ref[k][2].Rip && SameRegs(n2, ref[k][2]) && (n2.EFlags & kFlags) == (ref[k][2].EFlags & kFlags),
-                  "site %X: non-null walk differs from stock", kWalks[k].rva);
-            CHECK(padguard::Hits() == before + 1, "site %X: non-null cases counted", kWalks[k].rva);
+                  "site %X: non-null walk differs from stock", W(k).rva);
+            CHECK(padguard::Hits() == before + 1, "site %X: non-null cases counted", W(k).rva);
         }
         // chained unwind: a stack walk stopped anywhere in a cave unwinds like the host (push rbx ; sub rsp,20h)
         for (int k = 0; k < kNumSites; ++k) {
             uint8_t* cave = CaveOf(b, k);
-            const size_t c = kWalks[k].cmpLen;
+            const size_t c = W(k).cmpLen;
             const size_t pcs[] = {0, 5, 5 + c + 2, 14 + c, 21 + c, 31 + c};  // test, cmp, jmp cont, jmp exit, lock inc, jmp exit
             for (size_t off : pcs) {
                 DWORD64 ib = 0;
                 PRUNTIME_FUNCTION rf = RtlLookupFunctionEntry((DWORD64)(cave + off), &ib, nullptr);
-                CHECK(rf != nullptr, "site %X: no function entry for cave+%zu", kWalks[k].rva, off);
+                CHECK(rf != nullptr, "site %X: no function entry for cave+%zu", W(k).rva, off);
                 if (!rf) continue;
                 alignas(16) uint64_t stack[8] = {0, 0, 0, 0, 0xB0B0B0B0, 0x7777777700, 0, 0};
                 CONTEXT ctx{};
@@ -293,7 +299,7 @@ int main(int argc, char** argv) {
                 DWORD64 est = 0;
                 RtlVirtualUnwind(UNW_FLAG_NHANDLER, ib, ctx.Rip, rf, &ctx, &hd, &est, nullptr);
                 CHECK(ctx.Rip == 0x7777777700 && ctx.Rsp == (DWORD64)(stack + 6) && ctx.Rbx == 0xB0B0B0B0,
-                      "site %X: unwind from cave+%zu -> rip %llX rsp +%lld rbx %llX", kWalks[k].rva, off, (unsigned long long)ctx.Rip,
+                      "site %X: unwind from cave+%zu -> rip %llX rsp +%lld rbx %llX", W(k).rva, off, (unsigned long long)ctx.Rip,
                       (long long)(ctx.Rsp - (DWORD64)stack), (unsigned long long)ctx.Rbx);
             }
         }
@@ -325,7 +331,7 @@ int main(int argc, char** argv) {
         si.base = (uintptr_t)b;
         si.knownBuild = false;
         padguard::Start(si);
-        for (int k = 0; k < kNumSites; ++k) CHECK(!memcmp(b + g_rva[k], kWalks[k].orig, kWalks[k].len), "site %X written while off", kWalks[k].rva);
+        for (int k = 0; k < kNumSites; ++k) CHECK(!memcmp(b + g_rva[k], W(k).orig, W(k).len), "site %X written while off", W(k).rva);
         CHECK(Logged("PADGUARD: off"), "off line");
     }
     // ---- one site's bytes differ (another patch): that walk alone is skipped; an exit that differs skips its site too
@@ -343,7 +349,7 @@ int main(int argc, char** argv) {
         si.knownBuild = false;
         padguard::Start(si);
         CHECK(b[g_rva[7]] == 0x48 && b[g_rva[7] + 3] == 0x50, "differing site written");
-        CHECK(!memcmp(b + g_rva[8], kWalks[8].orig, kWalks[8].len), "site with a differing exit written");
+        CHECK(!memcmp(b + g_rva[8], W(8).orig, W(8).len), "site with a differing exit written");
         CHECK(b[g_rva[0]] == 0xE9, "other sites must still install");
         CHECK(Logged("PADGUARD: installed at 14 of 16") && Logged("walks NOT guarded (bytes differ - another patch or build): 430A38 438659"),
               "partial install lines");

@@ -23,7 +23,7 @@
 
 #include "../../perf/cbvupload.h"
 #include "../../shared/codehash_calc.h"
-#include "dump_image.h"
+#include "../../shared/tests/dump_image.h"
 
 #define CHECK(c, ...)                                   \
     do {                                                \

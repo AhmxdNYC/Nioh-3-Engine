@@ -3,11 +3,6 @@
 // Settings (saved in Nioh3Training.ini [Practice], every one defaults OFF / 100 % except NegKiMeter / FrameMeterReadout / KiWindow = ON):
 //   PS_PLAYER_INF_KI   PlayerInfiniteKi    0/1    player Ki (stamina) refilled to max whenever it drops (st+0xAC = st+0xB0, Player::RecoverStamina 5FB5C8)
 //   PS_DMG_DEALT       DamageDealtPct      10..1000 HP damage of hits whose attacker is the player (x0.1 .. x10) x pct / 100
-//   PS_SOUL_DMG        SoulCoreDamagePct   10..1000, default 200 = 2x (TASK #136831, human #136823/#136827) (TASK #136492, human #136487) HP damage of hits whose attacker is a soul-core yokai (Boss Rematch
-//                                         the sc.actor ctx slots of shared/sc_actor_ctx.h, same team as the player) on anyone but the player. One value for every core,
-//                                         everywhere (not only Practice). Live: a form hit is NOT the player's own, so 'Damage I deal' never scaled it.
-//   PS_SOUL_DMG_TF     SoulCoreTransformDamagePct 10..1000, default 400 = 4x (TASK #148044, human #148021/#148041): the same hits while a Soul
-//                                         Transformation form runs (sc.actor kind 2); SoulCoreDamagePct (default 2x) is then the summons' value.
 //   PS_DMG_TAKEN       DamageTakenPct      0..1000 HP damage of hits whose attacker is a Training boss (x0 .. x10) x pct / 100 ('Damage boss deals')
 //   PS_BOSS_KI_DRAIN   BossKiDrainPerSec   0..1000 Training bosses lose this much Ki per second (0 = off; floor Ki 0.5 = one hit from a break)
 //   PS_BOSS_SPEED     BossSpeedPct        10..300 Training/Rematch boss animation speed (ComputeMotionSpeed 134E68 hook, notes/boss-speed-lever-22389.md)
@@ -85,18 +80,27 @@ static const PstSpec kPstSpec[] = {
     {   0,   0,    1, 1},  // 33 PS_FRAME_STYLE
     {   0,   0,    2, 0},  // 34 PS_FRAME_SIZE
     {   0,   0,    1, 1},  // 35 PS_PLAYER_INF_SOUL
-    { 200,  10, 1000, 0},  // 36 PS_SOUL_DMG
-    { 400,  10, 1000, 0},  // 37 PS_SOUL_DMG_TF
+    {   0,   0,    0, 0},  // 36 PS_FREE_36 (no setting)
+    {   0,   0,    0, 0},  // 37 PS_FREE_37 (no setting)
     { 100,  50,  150, 0},  // 38 PS_FRAME_SCALE
     {  -1,  -1,  100, 0},  // 39 PS_FRAME_X
     {  -1,  -1,   90, 0},  // 40 PS_FRAME_Y
     {   0,   0,    1, 1},  // 41 PS_DARK_REALM (human #156969/#156988)
     {   0,   0,    1, 1},  // 42 PS_BOSS_NUMBERS (human 2026-12-03)
+    {   0,   0,    1, 1},  // 43 PS_AP_FULL
+    {   0,   0,    1, 1},  // 44 PS_AP_HOLD
 };
 typedef char PstSpecRowsMatchEnum[sizeof kPstSpec / sizeof kPstSpec[0] == PS_N ? 1 : -1];
 static inline const PstSpec* PstSpecOf(int what) { static const PstSpec other = {0, 0, 1000, 0}; return what >= 0 && what < PS_N ? &kPstSpec[what] : &other; }
 static inline int PstIsToggle(int what) { return PstSpecOf(what)->toggle; }
 typedef struct { int v[PS_N]; } PstCfg;
+// PS_AP_FULL / PS_AP_HOLD: only in practice (a session or a Training boss, no Boss Match), Training on, and surely offline (online: 1 yes, 0 no, -1 unknown)
+// PstApWhy: the first condition that says no, for the log; 0 = they run.
+static inline const char* PstApWhy(int set, int modOn, int live, int bossMatch, int online) {
+    return !set ? "both switches are off" : !modOn ? "Training is off" : !live ? "no practice session and no Training boss" : bossMatch ? "this fight is Boss Rush, not practice"
+         : online > 0 ? "online play" : online < 0 ? "cannot tell whether this is online play" : 0;
+}
+static inline int PstApOn(int set, int modOn, int live, int bossMatch, int online) { return !PstApWhy(set, modOn, live, bossMatch, online); }
 static inline int PstDefault(int what) { return PstSpecOf(what)->def; }  // #38077: NegKiMeter + KiWindow overlays default OFF; style defaults Row
 static inline void PstDefaults(PstCfg* c) { for (int i = 0; i < PS_N; ++i) c->v[i] = PstDefault(i); }
 static inline int PstClamp(int what, int v) { const PstSpec* p = PstSpecOf(what); return v < p->lo ? p->lo : v > p->hi ? p->hi : v; }
@@ -117,7 +121,7 @@ static inline int PstStep(int what, int v, int dir) {
         for(int i = n - 1; i >= 0; --i) if(sc[i] < v) return sc[i];
         return sc[0];
     }
-    static const int dmg[] = {0, 10, 25, 50, 75, 100, 125, 150, 200, 300, 400, 500, 1000};  // 400: TASK #148044 transform default  // PS_DMG_DEALT starts at 10 (PstClamp); PS_KI_DEALT / PS_DMG_TAKEN at 0
+    static const int dmg[] = {0, 10, 25, 50, 75, 100, 125, 150, 200, 300, 400, 500, 1000};  // PS_DMG_DEALT starts at 10 (PstClamp); PS_KI_DEALT / PS_DMG_TAKEN at 0
     static const int drain[] = {0, 5, 10, 20, 30, 50, 100, 200, 500, 1000};  // Ki per second (a boss's max Ki is ~1000)
     static const int spd[] = {10, 25, 50, 75, 100, 125, 150, 200, 300};
     static const int depth[] = {0, 50, 100, 150, 200, 300, 500, 1000};  // Ki floor depth, % of the stock floor
@@ -154,12 +158,12 @@ static inline int PstNinjutsuFill(int on, float cur, float max) {
 }
 // Damage multiplier of one hit by ATTACKER side (hit apply 327DEC: attacker = 325F40(hit) = owner character of [hit+0x198], victim = [hit+0x1C8]).
 // Player's hits on someone else -> dealt; a Training boss's hits -> boss; anyone else (allies, NPCs, the player hurting itself, unknown attacker) -> 100.
-// TASK #136492: a soul-core yokai's hit on anyone but the player uses 'Soul core damage' (soul %); otherwise unchanged (100).
-static inline int PstSoulDmgPct(int atkSoul, int vicPlayer, int soul) { return atkSoul && !vicPlayer ? soul : 100; }
 static inline int PstDmgPct(int atkPlayer, int atkBoss, int vicPlayer, int dealt, int boss) {
     if (atkPlayer) return vicPlayer ? 100 : dealt;
     return atkBoss ? boss : 100;
 }
+// This % on top of the % the hit has from another user of the Combat tool (100 = none): they multiply, neither wipes the other out.
+static inline int PstPctOnTop(int have, int mine) { const int64_t p = (int64_t)have * mine / 100; return p > 100000 ? 100000 : (int)p; }
 // user #22588 Ki damage of one hit (KiDamage 844604(K = victim st+0x98, xmm1 = amount) at 329E9D in the hit apply 327DEC; KiDamage = KiSetCur(cur - amount)).
 // Scaled only when the PLAYER is the attacker and the victim is not the player (same sides as PstDmgPct 'Damage I deal'). Only a positive amount is
 // scaled (0 / negative / NaN untouched); 100 % = unchanged; 0 % = no Ki damage.

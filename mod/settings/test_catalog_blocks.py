@@ -5,7 +5,9 @@ Mod Forge reads it as it is (launcher/forge-core/SettingsCatalog.cs, Keybinds.cs
 default there. Shortcuts: Mod Forge reads [Hotkey] in the installed manifests, like the in-game menu; what is here is for our mods of before they
 had such blocks and for what a manifest cannot say. That both pages list the same is launcher/forge-core-tests/ManifestHotkeyTests.cs.
 """
+import fnmatch
 import json
+import os
 import re
 import unittest
 from pathlib import Path
@@ -31,8 +33,17 @@ def blocks(text):
     return out
 
 
+def manifests(name):
+    """our manifests, without the made-up ones in build folders: another test may write or delete those at this moment"""
+    out = []
+    for folder, dirs, files in os.walk(ROOT / "mod"):
+        dirs[:] = [d for d in dirs if d != "build"]
+        out += [Path(folder) / f for f in fnmatch.filter(files, name)]
+    return sorted(out)
+
+
 MANIFESTS = {}
-for path in (ROOT / "mod").rglob("manifest.ini"):
+for path in manifests("manifest.ini"):
     found = blocks(path.read_text(encoding="utf-8-sig"))
     head = next((d for b, d in found if b == "mod"), {})
     if head.get("Dll"):
@@ -42,6 +53,7 @@ for path in (ROOT / "mod").rglob("manifest.ini"):
 READ_IN = {  # mods whose code reads keys that no ini and no manifest lists
     "Nioh3ColorFilters": ("mod/colorfilters/cf_settings_calc.h", "mod/colorfilters/colorfilters.cpp"),
     "Nioh3CamKiProbe": ("mod/shared/camki_ini.h",),
+    "Nioh3Outfits": ("mod/outfits/outfitany.h",),
     "Nioh3Training": ("mod/practice/practice_keys.h",),
 }
 
@@ -93,12 +105,12 @@ class Blocks(unittest.TestCase):
                     self.assertTrue(r.get("default") or keys.get(at), "no default")
                     for other in [at] + [tuple(r[k].split(".", 1)) for k in ("when", "shift", "gesture") if k in r]:
                         self.assertIn(other, keys)
-        self.assertGreaterEqual(seen, 18)
+        self.assertGreaterEqual(seen, 16)
 
     def test_a_shortcut_waits_only_for_settings_that_exist(self):
         """When= and TellWhen= in a manifest. A key that is not there counts as 1 (tools/menu/menu/hotkeys.h), so a dead one is never noticed."""
         seen = 0
-        for path in sorted((ROOT / "mod").rglob("manifest*.ini")):
+        for path in manifests("manifest*.ini"):
             found = blocks(path.read_text(encoding="utf-8-sig"))
             head = next((d for b, d in found if b == "mod"), {})
             for block, d in found:

@@ -1,6 +1,6 @@
 // Offline loader smoke (#162900). Run from a staged fake game root holding this exe, Nioh3Engine.asi, Common/Core.dll,
-// stub dlls for ColorFilters/Diagnostics/FramePacing/Streaming/FpsShaders/EngineFix/BossInsert/SoulCores/EnemyAI/StyleMeter/FrameMeter/ExtraWeapons/ArtsProficiency/PlayerLog/TokoyamiWatch/Training/CamKi/Jumpscare/BossRush (BossRematch missing on purpose).
-// Expects in Nioh3Engine.log: those modules loaded with init 7, BossRematch missing.
+// stub dlls for ColorFilters/Diagnostics/FramePacing/Streaming/FpsShaders/EngineFix/BossInsert/SoulCores/EnemyAI/StyleMeter/FrameMeter/ExtraWeapons/ArtsProficiency/PlayerLog/TokoyamiWatch/Training/CamKi/Jumpscare/BossRush (Cancel missing on purpose).
+// Expects in Nioh3Engine.log: those modules loaded with init 7, Cancel missing.
 // "dbl": leftover root Nioh3ColorFilters.asi, Nioh3Diagnostics.asi, Nioh3FramePacing.asi, Nioh3Streaming.asi, Nioh3FpsShaders.asi, Nioh3Training.asi, Nioh3StyleMeter.asi, Nioh3FrameMeter.asi and Nioh3CamKiProbe.asi are skipped once each (TASK #196308).
 #undef NDEBUG
 #define WIN32_LEAN_AND_MEAN
@@ -14,6 +14,8 @@
 #include <vector>
 #include "../src/core_api.h"
 #include "../src/startgate.h"
+#include "../../shared/abi/combos_abi.h"
+#include "../../shared/abi/pages_abi.h"
 #include "../../shared/abi/modules_abi.h"
 #include "../../shared/n3manifest.h"
 #include "../../shared/n3modlist.h"
@@ -107,10 +109,10 @@ static std::wstring Wide(const std::string& s) { return std::wstring(s.begin(), 
 static void MakeDirs(const std::wstring& dir) {  // dir ends in a backslash
     for (size_t k = dir.find(L'\\', 3); k != std::wstring::npos; k = dir.find(L'\\', k + 1)) CreateDirectoryW(dir.substr(0, k).c_str(), nullptr);
 }
-// "stage <stub.dll>": every module of n3modlist.h as a stub DLL and no manifest (BossRematch stays missing on purpose).
+// "stage <stub.dll>": every module of n3modlist.h as a stub DLL and no manifest (Cancel stays missing on purpose).
 static int Stage(const std::wstring& root, const std::wstring& stub) {
     for (auto& m : kMods) {
-        if (!wcscmp(m.name, L"BossRematch")) continue;
+        if (!wcscmp(m.name, L"Cancel")) continue;
         const std::wstring p = root + L"\\" + m.rel;
         MakeDirs(p.substr(0, p.find_last_of(L'\\') + 1));
         if (!CopyFileW(stub.c_str(), p.c_str(), FALSE)) { printf("FAIL stage %ls\n", m.rel); return 1; }
@@ -201,7 +203,7 @@ static int RunOrder(const std::wstring& root, const std::wstring& log, const std
     if (got != want) { printf("FAIL order:\n  want %s\n  got  %s\n", want.c_str(), got.c_str()); ++bad; }
     for (auto& k : kMods) {
         const std::string n = Narrow(k.name);
-        const bool js = std::count(offByDefault.begin(), offByDefault.end(), n) > 0, none = n == "BossRematch";
+        const bool js = std::count(offByDefault.begin(), offByDefault.end(), n) > 0, none = n == "Cancel";
         const std::string w = "Loader: " + n + (none ? " missing" : js ? (std::count(live.begin(), live.end(), n) ? " loaded dormant ([Mods] " + n + "=0, live toggle) + init (7)" : " off ([Mods] " + n + "=0)") : " loaded + init (7)");
         if (s.find(w) == std::string::npos) { printf("FAIL order: missing '%s'\n", w.c_str()); ++bad; }
         // its lines through Core keep the area they had when the log header listed the mods
@@ -270,6 +272,86 @@ static int RunDrop(const std::wstring& root, const std::wstring& log, const std:
     return 0;
 }
 
+// "combos": a mod combo is one Combo= line and one N3ComboBind call (stub_combo.cpp). Two made-up mods nobody here knows get a row in Core's
+// list and a switch that works, with nothing added to Core, to Mod Combos or to the partner. modCombos: also through the built Mod Combos DLL.
+static int RunCombos(const std::wstring& root, const std::wstring& log, const std::wstring& stub, const std::wstring& modCombos) {
+    auto mod = [&](const char* name, const std::wstring& dll, const char* keys) {
+        const std::wstring dir = root + L"\\Mods\\" + Wide(name) + L"\\";
+        MakeDirs(dir);
+        return PutFile(dir + L"manifest.ini", "[Mod]\nName=" + std::string(name) + "\nDll=" + name + ".dll\n" + keys) && CopyFileW(dll.c_str(), (dir + Wide(name) + L".dll").c_str(), FALSE);
+    };
+    const std::wstring choice = root + L"\\Mods\\ModCombos\\Nioh3ModCombos.ini";
+    if (!mod("PairA", stub, "DisplayName=Pair A\nIni=PairA.ini\nCombo=PairB|a made-up bonus\nCombo=PairGone|never\n"
+                          "[Row]\nType=toggle\nLabel=Gone\nSection=G\nKey=On\nDefault=0\nForCombo=PairGone\n[Row]\nType=slider\nLabel=Points\nSection=G\nKey=P\nDefault=40\nMin=0\nMax=200\nStep=5\nForCombo=PairB\nHelp=Points for it.\n") || !mod("PairB", stub, "LiveToggle=1\n") ||
+        (!modCombos.empty() && (!mod("ModCombos", modCombos, "LiveToggle=1\n") || !PutFile(choice, "[Combos]\nPairA+PairB=0\n")))) { puts("FAIL combos staging"); return 1; }
+    const std::string s = RunLoader(root, log);
+    HMODULE core = GetModuleHandleW(L"Core.dll"), a = GetModuleHandleW(L"PairA.dll");
+    auto get = core ? (Nioh3Core_GetApi_t)GetProcAddress(core, "Nioh3Core_GetApi") : nullptr;
+    const Nioh3CoreApi* api = get ? get(4) : nullptr;
+    const auto* c = (const N3CombosApi*)N3SvcGet(api, N3_COMBOS_SVC, 1);
+    const auto bonus = a ? (int (*)())GetProcAddress(a, "PairBonus") : nullptr;
+    int bad = 0;
+#define WANT(x) do { if (!(x)) { printf("FAIL combos line %d: %s\n", __LINE__, #x); ++bad; } } while (0)
+    WANT(c && bonus);
+    if (!c || !bonus) { printf("--- log ---\n%s", s.c_str()); return 1; }
+    N3ComboInfo pair{}, gone{};
+    int rows = 0;
+    for (int i = 0; i < c->count(); ++i) {
+        N3ComboInfo x{};
+        x.size = sizeof x;
+        WANT(c->get(i, &x));
+        if (!strcmp(x.mod, "PairA") && !strcmp(x.partner, "PairB")) pair = x, ++rows;
+        if (!strcmp(x.partner, "PairGone")) gone = x;
+    }
+    WANT(rows == 1 && pair.mod_state == N3COMBO_ON && pair.partner_state == N3COMBO_ON && !strcmp(pair.mod_shown, "Pair A") && !strcmp(pair.partner_shown, "PairB") && !strcmp(pair.text, "a made-up bonus"));
+    WANT(gone.size && gone.partner_state == N3COMBO_MISSING && !strcmp(gone.partner_shown, "Pair Gone"));
+    // the ForCombo= rows of PairA: in PairA's ini
+    const std::wstring ini = root + L"\\Mods\\PairA\\PairA.ini";
+    N3ComboSetting set[2] = {};
+    set[0].size = set[1].size = sizeof set[0];
+    WANT(c->hdr.version == 2 && c->setting_count() == 2 && c->setting(0, &set[0]) && c->setting(1, &set[1]) && !c->setting(2, &set[0]));
+    if (bad) { printf("--- log ---\n%s", s.c_str()); return 1; }
+    for (const auto& x : set) WANT(!strcmp(x.mod, "PairA") && !strcmp(x.section, "G") && !_wcsicmp(x.ini, ini.c_str()));
+    WANT(set[0].kind == N3COMBO_SET_SLIDER && !strcmp(set[0].partner, "PairB") && set[0].def == 40 && set[0].hi == 200 && set[0].step == 5 && !strcmp(set[0].help, "Points for it."));
+    WANT(set[1].kind == N3COMBO_SET_SWITCH && !strcmp(set[1].partner, "PairGone") && !set[1].def);
+    N3ComboInfo small{};
+    small.size = 8;
+    WANT(!c->get(0, &small) && !c->get(-1, &pair) && !c->get(c->count(), &pair));
+    auto until = [&](int want) { for (int i = 0; i < 300 && bonus() != want; ++i) Sleep(10); return bonus() == want; };
+    if (modCombos.empty()) {
+        WANT(pair.on == 1 && bonus() == 42);  // nobody set anything: on
+        WANT(s.find("combo: PairA + PairB: a made-up bonus\r\n") != std::string::npos);
+        WANT(c->set("pairb", "PairA", 0) && bonus() == 0 && c->set("PairA", "PairB", 1) && bonus() == 42);  // live
+        volatile long* f = api->mod_flag("PairB");
+        *f = 0;
+        for (int i = 0; i < c->count(); ++i) { N3ComboInfo x{}; x.size = sizeof x; if (c->get(i, &x) && !strcmp(x.partner, "PairB")) WANT(x.partner_state == N3COMBO_OFF); }
+        *f = 1;
+    } else {
+        WANT(pair.on == 0 && bonus() == 0 && s.find("a made-up bonus (switched off)") != std::string::npos);  // the saved choice
+        const auto* page = (const N3PageProvider*)N3SvcGet(api, "page.ModCombos", 1);
+        uint64_t ses = 0;
+        N3PageSnapshot shot{};
+        shot.size = sizeof shot;
+        shot.version = N3PAGES_SNAPSHOT_VERSION;
+        WANT(page && page->attach(1, &ses) == N3PG_OK && page->copy_snapshot(ses, &shot, sizeof shot) == N3PG_OK && page->post(ses, shot.generation, N3PG_OPEN) == N3PG_OK &&
+             page->copy_snapshot(ses, &shot, sizeof shot) == N3PG_OK);
+        bool listed = false, points = false, other = false;
+        for (uint32_t i = 0; i < shot.row_count; ++i) listed |= !strcmp(shot.rows[i].text, "Pair A + PairB\ta made-up bonus  [OFF]"), points |= !strcmp(shot.rows[i].text, "  Points\t< 40 >"), other |= !strcmp(shot.rows[i].text, "Pair A + Pair Gone\tPair Gone is not installed  [OFF]");
+        WANT(listed && points && other);
+        WritePrivateProfileStringW(L"Combos", L"PairA+PairB", L"1", choice.c_str());
+        WANT(until(42));
+        WritePrivateProfileStringW(L"Combos", L"All", L"0", choice.c_str());
+        WANT(until(0));
+        const auto on = (void (*)(int))GetProcAddress(GetModuleHandleW(L"ModCombos.dll"), "Nioh3Mod_SetEnabled");
+        if (on) on(0);
+        WANT(on && bonus() == 42);  // Mod Combos switched off: as if it were not there
+    }
+#undef WANT
+    if (bad) { printf("--- log ---\n%s", s.c_str()); return 1; }
+    printf("loader_smoke combos%s OK\n", modCombos.empty() ? "" : " with Mod Combos");
+    return 0;
+}
+
 // "busy": another program holds Nioh3Engine.log. No line may be lost (that none holds its caller up: edge_smoke "slowlog"), and the last one must come
 // out without a next one ("Loader: done:" is the last line of a start). how 0: the file does not open; 1: it opens but the write fails.
 static int RunBusy(const std::wstring& root, const std::wstring& log) {
@@ -330,6 +412,7 @@ int main(int argc, char** argv) {
     if (argc > 1 && strcmp(argv[1], "busy") == 0) return RunBusy(root, log);
     if (argc > 2 && strcmp(argv[1], "stage") == 0) return Stage(root, Wide(argv[2]));
     if (argc > 1 && strcmp(argv[1], "order") == 0) return RunOrder(root, log, argc > 2 ? Wide(argv[2]) : L"");
+    if (argc > 2 && strcmp(argv[1], "combos") == 0) return RunCombos(root, log, Wide(argv[2]), argc > 3 ? Wide(argv[3]) : L"");
     if (argc > 1 && strcmp(argv[1], "drop") == 0) return RunDrop(root, log, argc > 2 ? Wide(argv[2]) : L"");
     // "off <n>" (rule 13: turning a mod off never affects another): module n of kMods is off, every other staged one still loads.
     const int offN = argc > 2 && strcmp(argv[1], "off") == 0 ? atoi(argv[2]) : -1;
@@ -477,12 +560,12 @@ int main(int argc, char** argv) {
     const char* want[] = {"Core API v4", "ColorFilters loaded + init (7)", "Weather loaded + init (7)", "Diagnostics loaded + init (7)",
                           "FramePacing loaded + init (7)", "Streaming loaded + init (7)", "FpsShaders loaded + init (7)",
                           "EngineFix loaded + init (7)", "Stub: init ok, hook_register=0",
-                          "BossRematch missing", "BossInsert loaded + init (7)",
+                          "Cancel missing", "BossInsert loaded + init (7)",
                           "SoulCores loaded + init (7)", "EnemyAI loaded + init (7)", "StyleMeter loaded + init (7)",
                           "FrameMeter loaded + init (7)", "DpsMeter loaded + init (7)", "ExtraWeapons loaded + init (7)",
                           "ArtsProficiency loaded + init (7)",
                           "Training loaded + init (7)", "CamKi loaded + init (7)", "Jumpscare loaded + init (7)", "BossRush loaded + init (7)", "Carnage loaded + init (7)", "Outfits loaded + init (7)"};
-    const char* want_dbl[] = {"Core API v4", "EngineFix loaded + init (7)", "BossRematch missing",
+    const char* want_dbl[] = {"Core API v4", "EngineFix loaded + init (7)", "Cancel missing",
                               "BossInsert loaded + init (7)",
                               "SoulCores loaded + init (7)", "EnemyAI loaded + init (7)",
                               "ColorFilters skipped: old Nioh3ColorFilters.asi in the game folder; delete it",
@@ -497,7 +580,7 @@ int main(int argc, char** argv) {
                               "Weather loaded + init (7)",
                               "DpsMeter loaded + init (7)", "ExtraWeapons loaded + init (7)", "ArtsProficiency loaded + init (7)",
                               "Jumpscare loaded + init (7)", "BossRush loaded + init (7)", "Carnage loaded + init (7)", "Outfits loaded + init (7)"};
-    // what this run did not load: BossRematch (never staged) + the old copies of "dbl" / the switched-off Weather of "dormant"
+    // what this run did not load: Cancel (never staged) + the old copies of "dbl" / the switched-off Weather of "dormant"
     const std::string done = Done(kN - 1, kN), doneDbl = Done(kN - 10, kN), doneDormant = Done(kN - 2, kN), doneMf = Done(kN + 1, kN + 5) + " (3 from manifests)";
     int bad = 0;
     if (offN >= 0) {
@@ -505,7 +588,7 @@ int main(int argc, char** argv) {
             char n[64], w[128];
             snprintf(n, sizeof n, "%ls", kMods[i].name);
             snprintf(w, sizeof w, "] Loader: %s loaded + init (7)", n);
-            const bool on = s.find(w) != std::string::npos, shall = i != offN && strcmp(n, "BossRematch") != 0;  // BossRematch is never staged
+            const bool on = s.find(w) != std::string::npos, shall = i != offN && strcmp(n, "Cancel") != 0;  // Cancel is never staged
             if (on != shall) { printf("FAIL off %ls: %s %s\n", kMods[offN].name, n, on ? "is still on" : "did not load"); ++bad; }
         }
         WritePrivateProfileStringW(L"Mods", kMods[offN].name, nullptr, (root + L"\\Nioh3Engine.ini").c_str());
@@ -817,7 +900,7 @@ static int RunTools(const std::wstring& root, const std::wstring& log) {
         const N3ModuleInfo* const u = ModRow(m, "Usery");
         const N3ModuleInfo* const st = ModRow(m, "Stubsvc");
         const N3ModuleInfo* const own = ModRow(m, "ColorFilters");
-        const N3ModuleInfo* const br = ModRow(m, "BossRematch");
+        const N3ModuleInfo* const br = ModRow(m, "Cancel");
         const N3ModuleInfo* const nf = ModRow(m, "NoFlag");
         const N3ModuleInfo* const co = m->get(0, sizeof(N3ModuleInfo));
         auto want = [&](bool ok, const char* what) { if (!ok) { printf("FAIL tools: modules: %s\n", what); ++bad; } };

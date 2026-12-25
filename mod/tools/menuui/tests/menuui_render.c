@@ -99,6 +99,7 @@ int main(int argc, char** argv) {
     v = ModsView(2000, 1125, 1); ok &= Shot(dir, "mods-mock", &v);     // the size of the approved mock
     v = CamView(2000, 1125, 1); ok &= Shot(dir, "camera-mock", &v);
     v = ModsView(1920, 1080, 1); ok &= Shot(dir, "mods-1080", &v);
+    v = CamView(1920, 1080, 1); ok &= Shot(dir, "camera-1080", &v);
     v = LongView(1920, 1080, 1); ok &= Shot(dir, "long-1080", &v);
     v.scroll = 99; ok &= Shot(dir, "long-end-1080", &v);
     v = LongView(1920, 1080, 1.5f); ok &= Shot(dir, "long-text150", &v);

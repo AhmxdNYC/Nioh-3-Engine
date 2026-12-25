@@ -28,6 +28,7 @@ struct Cfg {
     float scale = 0;    // 0 = auto
     int pauseHint = 2;  // [Menu] PauseHint: 2 always, 1 while a game menu is open, 0 off
     int promptShown = 1;  // [Menu] OverlayPromptShown: 0 = the first-launch 'keep the shortcuts?' popup has not been answered (1 = never ask)
+    int tipShown = 1;     // [Menu] ReportTipShown: 0 = the 'how to report' popup that follows it has not been closed yet
     int pauseHintOn = 2;  // the PauseHint value OverlayKey turns the reminder back on to (the last non-zero one)
     UINT ovVk = 0;        // [Menu] OverlayKey: toggles the top-right reminder (0 = none)
     uint8_t ovDik = 0;
@@ -36,7 +37,8 @@ struct Cfg {
     int pauseSrc = 2;          // [Menu] PauseHintSource: 0 Menu (the game's own "menu open" signal), 1 StopFlags (G+58B/58C), 2 Both
     int freezeGame = 1;        // [Menu] FreezeGame: request the 58B stop flag (game time stops) while the mod menu is open
     int gmRepeat = 1;          // [Menu] GameMenuRepeat: held D-pad / bumpers repeat, a held left stick pulses the D-pad (#138311; triggers untouched, #137566) in the game's own menus (#137069); the left stick is centred for the game while a time-running game menu is open (#140978)
-    int ovMenuHide = 1;        // human #156704 [Menu] HideOverlaysInGameMenus: mod overlays hide while a game menu is open
+    int ovMenuHide = 1;        // [Menu] HideOverlaysInGameMenus: mod overlays hide while a game menu is open
+    int ovModMenuHide = 1;     // [Menu] HideOverlaysInModMenu: they hide while the mod menu is open (menu/overlay_rule.h)
     int gmRepeatSpeed = 1;     // [Menu] GameMenuRepeatSpeed: 0 Slow, 1 Normal (= mod menu 400 / 90 ms), 2 Fast
     uint8_t escDik = 0x01;     // [Menu] KeyTripleTap = Escape: press Escape 3x to open the menu (0 = off)
     int panelCols = 84;        // [Menu] PanelWidth: 58..104 columns (default 84 = ~8 tabs visible at once, extended left)

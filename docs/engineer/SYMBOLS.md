@@ -1,7 +1,7 @@
 # The symbol / reverse-engineering database
 
 This is the engineer's guide to how a name for a function in `Nioh3.exe` is born, stored, shared with Ghidra, IDA and x64dbg,
-and how an address from that work ends up inside the four ASI mods.
+and how an address from that work ends up inside the mods.
 `symbols/symbols.tsv` is the single source of truth: about 16,000 rows (RVA, kind, name, signature, description, confidence, source) for Steam v2.02.
 The mods never read that file. They carry their own byte patterns (`rvas.json`, `sites.json`, `patches.json`) and find every address by pattern at game start.
 Most addresses the mods use have no name yet, which makes them the best first task for a new contributor (see section 7).
@@ -173,10 +173,10 @@ Counts in the current source:
 | file | entries | breakdown |
 |---|---|---|
 | `mod/Nioh3EngineFix/rvas.json` | 269 | 210 code, 44 global, 11 iat, 4 none |
-| `mod/Nioh3BossRematch/rvas.json` | 121 | 113 code, 8 global |
+| `mod/bossrush/rvas.json` | 121 | 113 code, 8 global |
 | `mod/Nioh3Training/rvas.json` | 229 | 205 code, 22 global, 1 iat, 1 none |
 | `mod/Nioh3CamKiProbe/rvas.json` | 18 | 10 code, 8 global |
-| `mod/Nioh3BossRematch/sites.json` | 138 | 51 native, 48 hook, 17 check, 11 global, 8 fn, 3 call |
+| `mod/bossrush/sites.json` | 138 | 51 native, 48 hook, 17 check, 11 global, 8 fn, 3 call |
 | `mod/Nioh3EngineFix/patches.json` | 299 | 98 check, 94 call, 72 bytes, 25 jmp, 9 ripload, 1 vptr; 82 groups |
 
 The copies in this repository's `mod/` come from an older source copy (2026-11-02) and have fewer entries. The tables are generated from a decrypted dump, so anyone with a dump can regenerate them.
@@ -200,7 +200,7 @@ Each entry also lists `used_in`, the source files that use it. That makes `rvas.
 
 At run time, `mod/Nioh3EngineFix/src/gamerva.h` defines `Grva(rva)`. On the known build it returns the RVA unchanged: zero cost, behaviour unchanged.
 On another build it calls the pattern lookup in `src/gamerva.cpp` and returns the RVA on that build, or 0 if the pattern is missing or not unique. An RVA that is not in `rvas.json` also returns 0: the table never guesses.
-Callers then read nothing and the feature stays off instead of writing to a wrong address. The same files exist per mod: `mod/Nioh3BossRematch/src/gamerva.{h,cpp}`,
+Callers then read nothing and the feature stays off instead of writing to a wrong address. The same files exist per mod: `mod/bossrush/src/gamerva.{h,cpp}`,
 `mod/Nioh3CamKiProbe/src/gamerva.{h,cpp}`, and, for the C code of Training, `mod/Nioh3Training/src/gamerva.h`.
 `gamerva::Init` runs right after the PE header is read; `gamerva::Verify` runs once `.text` is decrypted (BossRematch: once the player exists), checks every entry at its v2.02 place and logs
 one line starting `game RVAs (rvas.json, N entries)` with counts of verified, hooked-over, import and missing entries.
@@ -212,7 +212,7 @@ Build-time guards: `tools/check_fixed_rvas.py` lists every fixed address that is
 
 ### `sites.json` (BossRematch)
 
-BossRematch hooks and calls many game functions, so its table is richer. `mod/Nioh3BossRematch/tools/derive_sites.py` (a `SPEC` list of name, group, kind, RVA, head) writes
+BossRematch hooks and calls many game functions, so its table is richer. `mod/bossrush/tools/derive_sites.py` (a `SPEC` list of name, group, kind, RVA, head) writes
 `sites.json` and `src/sites_gen.h`. Kinds:
 
 | kind | meaning |
@@ -224,12 +224,12 @@ BossRematch hooks and calls many game functions, so its table is richer. `mod/Ni
 | `global` | a `.data` pointer or array resolved from a rip-relative reference; target = ip + len + disp32 + addend |
 | `check` | a code reference that proves struct offsets; resolved, never patched |
 
-Each site has a `group` (`PUMP`, `FIGHT`, `BOSSLOG`, `RLOG`, `STAGED` and others). A group self-disables when any of its sites fails to resolve. Resolution is in `mod/Nioh3BossRematch/src/sites.cpp`:
+Each site has a `group` (`PUMP`, `FIGHT`, `BOSSLOG`, `RLOG`, `STAGED` and others). A group self-disables when any of its sites fails to resolve. Resolution is in `mod/bossrush/src/sites.cpp`:
 a site is checked at its v2.02 RVA first (fast path); otherwise, or if that fails, the executable sections are scanned and the pattern must match **exactly once**.
 A site already hooked by another module still resolves because the head is skipped in the match, and `hooks.cpp` chains onto the other module's jump.
 Soul-core sites (groups `SC`, `ACANCEL`) are compiled out of the release line by `BR_SOULCORE=0` in `addon.h`.
 
-`mod/Nioh3BossRematch/tests/test_sites.py` verifies the table offline against a dump. The checks include a patch simulation: 16 bytes are inserted in the middle of `.text` so every later address and rip target moves,
+`mod/bossrush/tests/test_sites.py` verifies the table offline against a dump. The checks include a patch simulation: 16 bytes are inserted in the middle of `.text` so every later address and rip target moves,
 and every later site must still be found exactly once, 16 bytes later.
 
 ### `patches.json` (EngineFix)
@@ -266,7 +266,7 @@ no overlapping sites, replacement shapes, values the mod reads from original byt
 
 ### Generated gameplay tables
 
-Not address data, but generated the same way: `*_gen.h` files in `mod/Nioh3BossRematch/src/` (`native_branch_entrances_gen.h`, `native_entry_gates_gen.h`, `native_entry_waves_gen.h`) and
+Not address data, but generated the same way: `*_gen.h` files in `mod/bossrush/src/` (`native_branch_entrances_gen.h`, `native_entry_gates_gen.h`, `native_entry_waves_gen.h`) and
 `mod/Nioh3Training/src/` (`fallback_rosters_gen.h`, `native_entry_boxes_gen.h`, `native_entry_sequences_gen.h`, `native_no_boss_mode_gen.h`, `style_atlas_gen.h`) are written by scripts in `tools/`
 (`gen_native_entry_gates.py`, `gen_native_branch_entrances.py`, `gen_native_entry_boxes.py`, `gen_native_no_boss_mode.py`, `gen_fallback_rosters.py`, and others; current source only).
 Treat the headers as output: edit the generator or its inputs.
@@ -315,7 +315,7 @@ The mods touch a bounded set of game addresses. Those are where a name saves the
    grep -c '"rva"' mod/*/rvas.json
    grep -B1 -A8 '"rva": "0x3EB04"' mod/Nioh3EngineFix/rvas.json    # the entry plus used_in
    ```
-   `rvas_gen.h` has the same table with the file name in a trailing comment. For hooks, read `mod/Nioh3BossRematch/sites.json` (`name`, `group`, `native`; RVAs there are decimal).
+   `rvas_gen.h` has the same table with the file name in a trailing comment. For hooks, read `mod/bossrush/sites.json` (`name`, `group`, `native`; RVAs there are decimal).
    For patches, read `mod/Nioh3EngineFix/patches.json` (`id`, `group`).
 2. For each RVA, check whether a row exists: `grep -i '^0x3eb04' symbols/symbols.tsv`.
 3. If a row exists but has a placeholder name, replace it. If none exists, decompile the code in your dump, understand it, and add one. A call site inside a larger function becomes a `label` plus a `function` row for the container.

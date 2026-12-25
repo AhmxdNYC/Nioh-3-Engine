@@ -44,7 +44,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import modlist  # noqa: E402
 
 MODS = modlist.rva_tables()  # every folder below mod/ with an rvas.json
-SHORT = {m: {"Nioh3EngineFix": "EF", "Nioh3BossRematch": "BR", "Nioh3Training": "TR", "Nioh3CamKiProbe": "CamKi"}.get(m, m) for m in MODS}
+SHORT = {m: {"Nioh3EngineFix": "EF", "bossrush": "BR", "Nioh3Training": "TR", "Nioh3CamKiProbe": "CamKi"}.get(m, m) for m in MODS}
 DLL = {m.folder: pathlib.PurePath(m.dll).stem for m in modlist.mods()}
 PASS_STATES = {"FOUND", "NOPAT", "FIXED"}
 
@@ -343,7 +343,7 @@ def natives(img):
 
 
 def check_sites(img):
-    doc = json.loads((ROOT / "mod" / "Nioh3BossRematch" / "sites.json").read_text())
+    doc = json.loads((ROOT / "mod" / "bossrush" / "sites.json").read_text())
     out = []
     nat, nat_why = natives(img)
     for s in doc["sites"]:
@@ -441,7 +441,7 @@ def asi_coverage(rows, asi_dir: pathlib.Path):
         ps |= {e["pattern"] for e in doc["rvas"] if e.get("pattern")}
         if mod == "Nioh3EngineFix":
             ps |= {s["pattern"] for s in json.loads((ROOT / "mod" / mod / "patches.json").read_text())["sites"] if s.get("pattern")}
-        if mod == "Nioh3BossRematch":
+        if mod == "bossrush":
             ps |= {s["pattern"] for s in json.loads((ROOT / "mod" / mod / "sites.json").read_text())["sites"] if s.get("pattern")}
         pats[short] = ps
     out = {}

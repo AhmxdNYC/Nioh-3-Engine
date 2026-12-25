@@ -23,10 +23,22 @@ The window opens on "Full map": every module of this checkout and every link bet
 - Pick a module: its links stay bright, the rest fades, and the panel lists them, problems first. A link there opens its code; "Open its
   page" goes to "One module". Esc closes it.
 
+"Full map", "One module" and "Over time" share a row of views. They change the picture only: the links, the panel and the checks are the same.
+
+- **Layers** (the start): mods on top, the shared tools below them, Core at the bottom. Combos are gold arcs, bad links red. All other links
+  are one bar per tool, thicker when more mods use it; point at a module to see its own lines.
+- **Combos only**: the mods that work together, with what the player gets written between them; below them the pairs without a combo.
+- **Grid**: a mod per row, a tool per column, a coloured cell with the number of links. "Combos" and "Other mods" count mods. A tool has a row of its
+  own only while it has a bad or new link to another tool or Core. In "One module" the columns are the kinds of link.
+- **Web**: every line at once. In "One module" it is "Lists": what needs it on the left, what it needs on the right.
+- Switches: Tools, Core, Only combos and bad links, Names on links. A bad link and a red ring stay whatever is switched off. The choice is kept in a
+  browser cookie (`arch_look`), because the page has a new port at every start.
+- Click a combo to see what is behind it.
+
 "Mod to mod" has the pairs of mods that use each other, problems first, then the declared combos with what they give the player, then
 pairs linked without a combo. Tools (`Tool=1` in the manifest), menu pages, Core and shared code are not in it; "Full map" and "All links"
 have everything. Engine Fix's extra DLLs count as Engine Fix. The goal is that only declared combos are left there. "One module" has one
-module in the middle, with what needs it on the left and what it needs on the right.
+module with its neighbours, and what happens when it is off.
 
 In VS Code, "Architecture: watch links" (Terminal, Run Task) puts the warnings in the Problems panel. It starts with the folder
 once you allow automatic tasks.
@@ -128,7 +140,7 @@ shows the newest result of the two. A check that ran inside a build shows "found
 
 ## Old versions
 
-`snapshot` and the tab "Over time" show the architecture of earlier versions beside today's, with the picture of "Full map" and the
+`snapshot` and the tab "Over time" show the architecture of earlier versions beside today's, with the pictures of "Full map" and the
 same numbers. `tools/arch/snapshots/refs.json` says which commits, how each was picked and what it cannot tell. `snapshot make` reads each
 commit from git and writes `<id>.json`; nothing in those files is typed by hand. Run it again after the engine learned something new.
 To add a version, add an entry and run `snapshot make <id>`. "Now" has no file: it is measured from the working tree.

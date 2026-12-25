@@ -86,7 +86,7 @@ namespace Shrine {
             var here = store.Entries.Where(e => owners.Contains(e.ModKey) && !e.Id.StartsWith("ManifestKey:")).Select(e => e.ModKey + " | " + e.Label).ToList();
             Check(said.Count > 10 && said.OrderBy(x => x).SequenceEqual(here.OrderBy(x => x)), "what our mods declare is on the page: missing " + string.Join("; ", said.Except(here)) + ", too much " + string.Join("; ", here.Except(said)));
             Check(store.Entries.GroupBy(e => e.IniPath + "|" + e.Section + "|" + e.Key, StringComparer.OrdinalIgnoreCase).All(x => x.Count() == 1), "each shortcut is there once");
-            Check(store.Entries.Any(e => e.Id == "BossRematch:Menu.Hotkey" && e.NeverOff && !e.Takes('A') && e.Priority == 2) && store.Entries.Any(e => e.Id == "Training:Debug.FreezeKey" && e.Takes(5) && e.Priority == 3),
+            Check(store.Entries.Any(e => e.Id == "Training:Debug.FreezeKey" && e.Takes(5) && e.Priority == 3),
                 "what only catalog.json says still counts");
         }
 

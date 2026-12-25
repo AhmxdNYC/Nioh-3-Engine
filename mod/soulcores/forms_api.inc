@@ -104,10 +104,6 @@ double SoulTune(int which, int dir, bool* live) {
     return v;
 }
 
-void SoulTuneReset() {
-    for (int which = 0; which < 22; ++which) if (which != 14) SoulTune(which, 2, nullptr);  // TASK #136502: 21 Fast summon speed  // 14 = Start + end speed (no value)
-}
-
 // human #61869: Player settings 'Soul core transformations'. dir 0 flips, > 0 ON, < 0 OFF; live + saved to [Spirit] SoulCoreForms.
 // *formUp = a form (or its ghost exit) is still running and ends normally; *hooked = FormKey hooks are in this session.
 // human #81220: menu API for the per-core transformation picks.
@@ -216,7 +212,11 @@ int FormCoreCallSet(uint32_t id, int call) {
     Log("FormCore %X: call -> %s (asked %s, TASK #136197)", id, sc_call_name(now), sc_call_name(call));
     return now;
 }
-bool SoulCoreForms(bool* hooked) { if (hooked) *hooked = g_fkOn.load() != 0; return g_scForms.load(); }
+bool SoulCoreForms(bool* hooked) { if (hooked) *hooked = g_fkOn.load() != 0 && g_fkReady.load() > 0; return g_scForms.load(); }
+const char* SoulCoreFormsWhy() {  // why no soul core can transform this session, for the menu; nullptr = they can
+    const int r = g_fkReady.load();
+    return !g_fkOn.load() ? "off in the ini, FormKey" : r > 0 ? nullptr : r < 0 ? "not on this game version" : "still loading";
+}
 bool FormCoreMoved(uint32_t id) { return FormCoreMovedImpl(id); }  // TASK #137000
 bool FormCoreEquippedIds(uint32_t out[2]) { return FormCoreEquippedIdsImpl(out); }
 int SurveyCoreRecord(unsigned item, uint32_t* count, int* total) { return SurveyCoreRecordImpl(item, count, total); }
@@ -311,52 +311,38 @@ void TenshinSetForm(uint32_t v) { g_tenSetForm.store(v); }
 void TenshinMove(uint32_t v) { g_tenMove.store(v); }
 void TenshinGo() { g_tenGo.store(24); }  // ~6 calls per state: every input state gets the bit once (the first one is not the player's)
 void FormKeySealDesc(uint32_t id) { if (PressSpawnForeign(id, 0)) return; g_fkSealDesc.store(id); PickLearn(id); }  // #95567
-// TASK #136492 (human #136487): chrs the seal spawn note saw next to the player = soul-core yokai (any core, any call). Training's
-// 'Soul core damage' reads them per hit from the shared/sc_actor_ctx.h Core ctx slots this writes (live 11-25: a form hit's attacker is
-// not the player); no lookup either way (rules 3 / 13). Nioh3SoulCores_SoulCoreActorIs answers the same for any other reader.
-// 8 most recent, each counts for 60 s after its last note; Training also requires the player's team.
+// TASK #136492 (human #136487): chrs the seal spawn note saw next to the player = soul-core yokai (any core, any call). Soul core damage
+// (soul_damage_game.h) asks ScActorIs per hit (live 11-25: a form hit's attacker is not the player).
+// 8 most recent, each counts for 60 s after its last note; the damage also requires the player's team.
 static std::atomic<uint64_t> g_scActor[8];
 static std::atomic<uint32_t> g_scActorTick[8];
 static std::atomic<unsigned> g_scActorN{0};
 static std::atomic<uint8_t> g_scActorForm[8];  // TASK #148044: 1 = this yokai was live during a Soul Transformation form
-static_assert(N3_SC_ACTOR_SLOTS == 8, "sc_actor_ctx.h slots = this table");
-// slot i -> ctx (shared/sc_actor_ctx.h): the address is cleared first, so a reader never pairs a new address with the old note
-static void ScActorPublish(int i) {
-    const Nioh3CoreApi* c = ScCore();
-    if (i < 0 || i >= N3_SC_ACTOR_SLOTS || !NIOH3_CORE_HAS_V4(c) || !c->ctx_set) return;
-    char kc[48], kv[48];
-    N3ScActorKey(kc, 'c', i); N3ScActorKey(kv, 'v', i);
-    c->ctx_set(kc, 0);
-    c->ctx_set(kv, N3ScActorPack(g_scActorTick[i].load(), g_scActorForm[i].load() ? 2 : 1));
-    c->ctx_set(kc, (int64_t)g_scActor[i].load());
-}
 static void ScActorNote(uint64_t chr) {
     const uint32_t now = GetTickCount();
-    for (int i = 0; i < 8; ++i) if (g_scActor[i].load() == chr) { g_scActorTick[i].store(now); ScActorPublish(i); return; }
+    for (int i = 0; i < 8; ++i) if (g_scActor[i].load() == chr) { g_scActorTick[i].store(now); return; }
     const unsigned k = g_scActorN.fetch_add(1) % 8;
     g_scActorTick[k].store(now);
     g_scActorForm[k].store(0);  // TASK #148044: a reused slot starts as a summon until a form runs
     g_scActor[k].store(chr);
-    ScActorPublish((int)k);
     static std::atomic<int> logs{0};
     if (logs.fetch_add(1) < 40) Log("SoulCoreActor: %llX is a soul-core yokai for 60 s (Soul core damage, TASK #136492)", (unsigned long long)chr);
 }
 // TASK #148044 (human #148021/#148041: separate damage for transformations and summons): 2 = the yokai hit while a Soul Transformation
 // form was running (PickFormActive: the form owns the player), 1 = a summon (fast summon or the game's own). A yokai seen in a form stays
 // 2 for its later hits (fired objects landing after the turn back), so one form's hits never split between the two values.
-// PickPoll (game thread): a live yokai seen while a Soul Transformation form runs becomes a form yokai (2) for its later hits; the
-// ctx slot is republished so Training (which reads ctx, never asks per hit) sees it too.
+// PickPoll (game thread): a live yokai seen while a Soul Transformation form runs becomes a form yokai (2) for its later hits.
 void ScActorFormTick() {
     if (!PickFormActive()) return;
     const uint32_t now = GetTickCount();
     for (int i = 0; i < 8; ++i)
-        if (g_scActor[i].load() && now - g_scActorTick[i].load() < 60000u && !g_scActorForm[i].load()) { g_scActorForm[i].store(1); ScActorPublish(i); }
+        if (g_scActor[i].load() && now - g_scActorTick[i].load() < 60000u && !g_scActorForm[i].load()) g_scActorForm[i].store(1);
 }
 int ScActorIs(uint64_t chr) {
     if (!chr) return 0;
     const uint32_t now = GetTickCount();
     for (int i = 0; i < 8; ++i) if (g_scActor[i].load() == chr && now - g_scActorTick[i].load() < 60000u) {
-        if (PickFormActive() && !g_scActorForm[i].load()) { g_scActorForm[i].store(1); ScActorPublish(i); }
+        if (PickFormActive() && !g_scActorForm[i].load()) g_scActorForm[i].store(1);
         return g_scActorForm[i].load() ? 2 : 1;
     }
     return 0;
@@ -481,6 +467,7 @@ bool FormKeyInstall() {
     OrbSkipInstall();
     AttackCancelInstall();
     ok = grp && n > 0;
+    g_fkReady.store(ok ? 1 : -1);
     return ok;
 }
 // FormKeyCmd helpers (split #164562)

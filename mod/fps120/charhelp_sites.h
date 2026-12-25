@@ -15,8 +15,11 @@ inline constexpr uint32_t kPhase5Join = 0x3963A8; // CharacterUpdateJoin(mgr, G)
 inline constexpr uint32_t kGroupWait = 0x3E7CC;   // JobGroupWait(G, mode): while [G+34h] > 1: JobHelpStep([G+8], G, &flag, mode)
 inline constexpr uint32_t kHelpStep = 0x403A0;    // JobHelpStep(pool, G, flag*, mode): runs/steals one job of depth >= [G+20h]
 
-inline constexpr uint32_t kKickedOff = 0x1430;    // mgr: phase kicked, 90CA90 waits only when set (DLC2 +0x28 from v2.02 0x1408)
-inline constexpr uint32_t kEventOff = 0x1470;     // mgr: phase-6 join event (DLC2 +0x28 from v2.02 0x1448)
+struct MgrFields {
+    uint32_t kicked;  // phase kicked, 90CA90 waits only when set
+    uint32_t event;   // phase-6 join event
+};
+inline constexpr MgrFields kMgrNew = {0x1430, 0x1470}, kMgrOlder = {0x1408, 0x1448};  // 3.00.x / game 2.02
 inline constexpr uint32_t kSignalledOff = 0x99;   // event: signalled byte (KtglEventWait 3D7CDE)
 
 // masked byte checks (0x100 = any byte: rip displacements and call rel32 checked as targets instead)
@@ -26,10 +29,16 @@ inline const uint16_t kCallerBytes[] = {0x48, 0x83, 0xEC, 0x28, 0x48, 0x8B, 0xD1
 inline const uint16_t kJoinBytes[] = {0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x80, 0xB9, 0x30, 0x14, 0x00, 0x00, 0x00, 0x48, 0x8B, 0xD9,
                                0x74, 0x18, 0x48, 0x85, 0xD2, 0x74, 0x0C, 0x48, 0x81, 0xC1, 0x70, 0x14, 0x00, 0x00, 0xE8, W,
                                W,    W,    W,    0xC6, 0x83, 0x30, 0x14, 0x00, 0x00, 0x00};
+inline const uint16_t kJoinBytesOlder[] = {0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x80, 0xB9, 0x08, 0x14, 0x00, 0x00, 0x00, 0x48, 0x8B, 0xD9,
+                                    0x74, 0x18, 0x48, 0x85, 0xD2, 0x74, 0x0C, 0x48, 0x81, 0xC1, 0x48, 0x14, 0x00, 0x00, 0xE8, W,
+                                    W,    W,    W,    0xC6, 0x83, 0x08, 0x14, 0x00, 0x00, 0x00};
 inline constexpr size_t kJoinCallOff = 30;
 inline const uint16_t kPhase5Bytes[] = {0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x80, 0xB9, 0x30, 0x14, 0x00, 0x00, 0x00, 0x48, 0x8B, 0xC2,
                                  0x48, 0x8B, 0xD9, 0x74, 0x16, 0x48, 0x85, 0xC0, 0x74, 0x0A, 0x33, 0xD2, 0x48, 0x8B, 0xC8, 0xE8,
                                  W,    W,    W,    W,    0xC6, 0x83, 0x30, 0x14, 0x00, 0x00, 0x00};
+inline const uint16_t kPhase5BytesOlder[] = {0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x80, 0xB9, 0x08, 0x14, 0x00, 0x00, 0x00, 0x48, 0x8B, 0xC2,
+                                      0x48, 0x8B, 0xD9, 0x74, 0x16, 0x48, 0x85, 0xC0, 0x74, 0x0A, 0x33, 0xD2, 0x48, 0x8B, 0xC8, 0xE8,
+                                      W,    W,    W,    W,    0xC6, 0x83, 0x08, 0x14, 0x00, 0x00, 0x00};
 inline constexpr size_t kPhase5CallOff = 31;
 // JobGroupWait 3E7CC .. its loop: rsi = [G+8]; flag = 1; ... r9d = mode; rdx = G; rcx = rsi; call 403A0; ... cmp eax,1; jg
 inline const uint16_t kGroupWaitBytes[] = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x6C, 0x24, 0x18, 0x56, 0x57, 0x41, 0x56, 0x48, 0x83,
@@ -53,6 +62,14 @@ inline bool MatchBytes(const uint8_t* p, const uint16_t* pat, size_t n) {
     for (size_t i = 0; i < n; ++i)
         if (pat[i] != W && p[i] != (uint8_t)pat[i]) return false;
     return true;
+}
+
+// Which places the exe's own two join functions use for the manager's fields; null = neither set, all bytes of one have to match.
+inline const MgrFields* MgrOf(const uint8_t* join, const uint8_t* phase5) {
+    if (MatchBytes(join, kJoinBytes, sizeof kJoinBytes / 2) && MatchBytes(phase5, kPhase5Bytes, sizeof kPhase5Bytes / 2)) return &kMgrNew;
+    if (MatchBytes(join, kJoinBytesOlder, sizeof kJoinBytesOlder / 2) && MatchBytes(phase5, kPhase5BytesOlder, sizeof kPhase5BytesOlder / 2))
+        return &kMgrOlder;
+    return nullptr;
 }
 
 // JobGroupWait 3E7CC: fixed bytes plus each count read either stock (lock cmpxchg) or J1 (plain mov)

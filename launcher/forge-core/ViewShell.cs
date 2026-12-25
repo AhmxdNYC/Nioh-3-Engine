@@ -8,11 +8,12 @@ namespace Shrine {
     // The frame around the pages: the pages themselves, the More menu, Launch, the footer, and what is said over a page (a crash, an
     // update in ViewUpdates.cs). A window makes one of these, calls Start, and draws it.
     public sealed class ForgeShell : ViewObject {
-        const int LiveSeconds = 5, AwaySeconds = 10, LaunchSeconds = 3;
+        const int LiveMs = 1500, LaunchSeconds = 3;  // LiveMs: at every second tick, so the launch button follows the game within two seconds
 
         readonly IForgeWindow window;
         LaunchState lastLaunch;
-        bool lastLaunchWatched, launchBusy, liveBusy, away, hidden;
+        bool lastLaunchWatched, launchBusy, liveBusy, hidden;
+        readonly GameButton button = new GameButton();
         DateTime nextLive, nextLaunch;
         int liveCount;
         Timer timer;
@@ -69,7 +70,7 @@ namespace Shrine {
             Mods.Changed += Draw;
             Mods.Searched += delegate { if (Page != ForgeLink.Mods) Go(ForgeLink.Mods); };
             Hotkeys.Changed += Draw;
-            session.Opened += delegate { ReadVersion(); CheckGame(false); RefreshOther(); Draw(); };
+            session.Opened += delegate { ReadVersion(); CheckGame(); RefreshOther(); Draw(); };
             lastLaunch = LaunchTracker.Load(session.SettingsPath);
             lastLaunchWatched = lastLaunch != null && (!LaunchTracker.Final(lastLaunch) || DateTime.UtcNow - lastLaunch.StartUtc() < LaunchTracker.CrashWatch || !lastLaunch.ResultLogged);
             crash = CrashGuard.LoadPendingCrash(session.SettingsPath);
@@ -98,6 +99,13 @@ namespace Shrine {
             timer = new Timer(delegate { window.Post(Tick); }, null, 1000, 1000);
             if (Session.Prefs.AutoUpdateOnStartup && !ForgeAudio.HeadlessSilent && start.Shot == null) Updates.Check(false, "both");
             Updates.WindowWorks();
+            if (!ForgeAudio.HeadlessSilent) TipAtStart();
+        }
+
+        // "How to report", once. A start that is about something else leaves it for the next one.
+        public void TipAtStart() {
+            if (Session.Prefs.ReportTipShown || !Session.Ready || crash != null || waiting != null || start.Files.Count > 0 || start.Shot != null || start.AfterUpdate != null || Leaving) return;
+            window.Post(delegate { window.Ask(ReportTip.Card, delegate { ReportTip.Seen(Session.Prefs, Session.SettingsPath); }); });
         }
 
         // --tab and --search.
@@ -118,9 +126,8 @@ namespace Shrine {
         // The window is in front again, or not any more.
         public void SetActive(bool active) {
             if (Leaving) return;
-            away = !active;
             if (!active) { awaySignature = Session.DiskSignature(); return; }
-            CheckGame(false);
+            CheckGame();
             // The game's own menu writes the same files.
             if (awaySignature == 0 || awaySignature == Session.DiskSignature()) return;
             if (Page == ForgeLink.Mods) Mods.Refresh();
@@ -139,7 +146,7 @@ namespace Shrine {
         // A minimized window does not look whether the game runs.
         public void SetHidden(bool value) {
             hidden = value;
-            if (!value) CheckGame(false);
+            if (!value) CheckGame();
         }
 
         // The mods are being removed, or are gone: nothing of Mod Forge may look at the files or save something now.
@@ -151,8 +158,8 @@ namespace Shrine {
             if (Leaving) return;
             Settings.Tick(now);
             if (!hidden && now >= nextLive) {
-                nextLive = now.AddSeconds(away ? AwaySeconds : LiveSeconds);
-                CheckGame(++liveCount % 3 != 0);  // listing the running programs is slow: only every third time
+                nextLive = now.AddMilliseconds(LiveMs);
+                CheckGame(now, ++liveCount % 3 == 0);
             }
             if (lastLaunchWatched && now >= nextLaunch) {
                 nextLaunch = now.AddSeconds(LaunchSeconds);
@@ -193,7 +200,7 @@ namespace Shrine {
             } else if (Page == ForgeLink.Hotkeys) Hotkeys.RefreshIfChanged();
             else if (Page == ForgeLink.Mods) Mods.RefreshIfChanged();
             else RefreshOther();
-            CheckGame(true);
+            CheckGame();
             Draw();
         }
 
@@ -242,9 +249,9 @@ namespace Shrine {
         // ---- mods in, the game started
 
         public bool CanInstall { get { return Mods.CanInstall; } }
-        public string InstallTip { get { return "Pick mod files on this PC: .asi, .dll, .addon64, .zip, .rar, .7z. You can also drop them anywhere on this window."; } }
+        public string InstallTip { get { return "Pick mod files on this PC: .asi, .dll, .addon64, .zip, .rar, .7z, or combo trials (.txt). You can also drop them anywhere on this window."; } }
 
-        internal static readonly string[] ModFiles = { "asi", "dll", "addon", "addon64", "zip", "rar", "7z", "json", "fdata" };
+        internal static readonly string[] ModFiles = { "asi", "dll", "addon", "addon64", "zip", "rar", "7z", "json", "fdata", "txt" };
 
         public void Install() {
             window.PickFiles(new ForgeFileQuestion { Title = "Install mod", Many = true, TypeName = "Mods & Outfits",
@@ -298,16 +305,19 @@ namespace Shrine {
             if (files != null) Try(delegate { InstallFiles(files); });
         }
 
-        public bool CanLaunch { get { return Mods.CanPlay; } }
-        public string LaunchText { get { return ClashText == null ? "Launch Nioh 3" : "Launch anyway"; } }
+        public bool CanLaunch { get { return button.State == GameButtonState.Launch ? Mods.CanPlay : !button.IsBusy; } }  // the button works: it starts the game, or stops it
+        public string LaunchText { get { return button.Text(ClashText == null ? "Launch Nioh 3" : "Launch anyway"); } }
+        public bool StopsGame { get { return button.Stops; } }  // the button is drawn as one that stops
         public string ClashText { get { return Mods.ClashText; } }  // the mods that clash, beside the launch button; null: none
         public void ShowClashes() {
             if (Page != ForgeLink.Mods) Go(ForgeLink.Mods);
             Mods.ShowClashes();
         }
-        public string LaunchTip { get { return Mods.PlayTip; } }
+        public string LaunchTip { get { return button.Tip(Mods.PlayTip); } }
 
+        // The button: starts the game, or stops the one that runs.
         public void Launch() {
+            if (button.State == GameButtonState.Running) { StopGame(); return; }
             Try(delegate {
                 bool vanilla = VanillaLaunch.IsVanillaMode(Session.Root);
                 StartGame(vanilla ? "Launch (Vanilla mode active)" : "Launch (Modded)", delegate(LaunchPlan plan) {
@@ -320,10 +330,8 @@ namespace Shrine {
             });
         }
 
-        bool starting;
-
         void StartGame(string detail, Action<LaunchPlan> then) {
-            if (starting) return;
+            if (button.IsBusy) { window.Say(GameButton.Busy, null); return; }
             var plan = GameLauncher.Plan(LaunchWith, Session.Root);
             if (!plan.Ok) {
                 ForgeAudio.Play(ForgeSound.ToggleOff);
@@ -337,11 +345,12 @@ namespace Shrine {
             }
             string method = GameLauncher.MethodLabel(LaunchWith.Method);
             ActivityLog.Record(Session.Root, "LAUNCH_GAME", detail + " via " + method);
-            starting = true;
+            button.Started(DateTime.UtcNow);
+            Draw();
             worker(delegate {
                 string error = GameLauncher.Start(plan);
                 window.Post(delegate {
-                    starting = false;
+                    if (error != null) { button.NotStarted(); Draw(); }
                     Try(delegate {
                         if (error == null) { Watch(method); then(plan); return; }
                         ForgeAudio.Play(ForgeSound.Warn);
@@ -367,8 +376,9 @@ namespace Shrine {
             window.Ask(new ForgeQuestion { Title = "End Nioh 3?", Yes = "End Nioh 3", Tone = Tone.Danger,
                 Text = "Nioh 3 is already running (" + who + ").\n\nEnd it and start it again? Unsaved progress in the game is lost." }, delegate(ForgeAnswer answer) {
                 if (answer == null || !answer.Yes) { window.Say("Nioh 3 is already running.", null); return; }
-                if (starting) return;
-                starting = true;
+                if (button.IsBusy) return;
+                button.StopBegins();
+                Draw();
                 ActivityLog.Record(Session.Root, "END_GAME", who);
                 window.Say("Ending Nioh 3...", null);
                 worker(delegate {
@@ -376,11 +386,38 @@ namespace Shrine {
                     bool runs = true;
                     try { left = LiveBridge.EndGame(pids, 5000, Session.Root); runs = LiveBridge.IsGameRunning(); } catch { }
                     window.Post(delegate {
-                        starting = false;
-                        CheckGame(false);
+                        button.StopEnded(left.Length > 0 || runs);
+                        CheckGame();
+                        Draw();
                         if (left.Length == 0 && !runs) { Try(then); return; }
                         ForgeAudio.Play(ForgeSound.Warn);
                         window.Say(left.Length > 0 ? LiveBridge.DidNotEnd(left) : "Nioh 3 is already running.", null);
+                    });
+                });
+            });
+        }
+
+        void StopGame() {
+            int[] pids = LiveBridge.GetGamePids();
+            if (pids.Length == 0) {
+                window.Say(LiveBridge.IsGameRunning() ? GameButton.Unknown : GameButton.Gone, null);
+                CheckGame();
+                return;
+            }
+            window.Ask(new ForgeQuestion { Title = GameButton.AskTitle, Text = GameButton.AskText, Yes = GameButton.AskYes, Tone = Tone.Danger }, delegate(ForgeAnswer answer) {
+                if (answer == null || !answer.Yes || button.IsBusy) return;
+                if (button.State != GameButtonState.Running) { window.Say(GameButton.Gone, null); return; }  // it ended while the question was open
+                button.StopBegins();
+                Draw();
+                window.Say(GameButton.Working, null);
+                worker(delegate {
+                    var result = GameButton.Stop(pids, Session.Root);
+                    window.Post(delegate {
+                        button.StopEnded(result.Runs);
+                        CheckGame();
+                        Draw();
+                        if (result.Runs) ForgeAudio.Play(ForgeSound.Warn);
+                        window.Say(result.Text, null);
                     });
                 });
             });
@@ -474,25 +511,30 @@ namespace Shrine {
             VersionTip = mine == 0 ? null : GameBuilds.IsKnown(mine) ? "Your game version is supported" : GameBuilds.UnknownNote;
         }
 
-        void CheckGame(bool quick) {
+        void CheckGame() { CheckGame(DateTime.UtcNow, true); }
+        // `draw`: also when nothing about the game is different.
+        void CheckGame(DateTime now, bool draw) {
             if (liveBusy) return;
             liveBusy = true;
             worker(delegate {
                 bool runs = false, live = false;
                 try {
-                    runs = LiveBridge.IsGameRunning(quick);
+                    runs = LiveBridge.SeesGame();
                     live = runs && (LiveBridge.GameRunningOverride != null || LiveBridge.IsLiveEventListening());
                 } catch { }
                 window.Post(delegate {
                     liveBusy = false;
                     bool other = runs != GameRuns;
+                    var before = button.State;
+                    button.Saw(runs, now);
+                    draw |= other || live != GameIsLive || before != button.State;
                     GameRuns = runs;
                     GameIsLive = live;
                     if (other) {
                         Updates.GameChanged(runs);
                         if (Page == ForgeLink.Saves) Saves.Refresh();
                     }
-                    Draw();
+                    if (draw) Draw();
                 });
             });
         }
@@ -609,7 +651,7 @@ namespace Shrine {
             var menu = BuildMenu();
             string shown = string.Join("\n", menu.Select(Shown).ToArray());
             if (shown != menuShown) { menuShown = shown; Menu = menu; }
-            RaiseIfChanged(Page, menuShown, CanInstall, CanLaunch, LaunchTip, ClashText, LastLaunchText, LastLaunchTone, versionRoot, gameStamp, ActiveText, GameText,
+            RaiseIfChanged(Page, menuShown, CanInstall, CanLaunch, LaunchText, LaunchTip, ClashText, LastLaunchText, LastLaunchTone, versionRoot, gameStamp, ActiveText, GameText,
                 Crash == null ? null : Crash.Title + Crash.Detail, Updates.BannerState);
         }
     }

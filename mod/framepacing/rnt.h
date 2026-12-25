@@ -1,7 +1,7 @@
 // rnt.h - per-render-node timer. [Profiler] NodeTimer = 0 by default. Measurement only.
 // The engine already times a render entry in FrameRenderViews 113204 when entry+0x40 is set.
 // This stores a record there. It does not patch code and it does not hook 1113B4 or 113204.
-// F11 ([Profiler] NodeTimerKey, read by the Input tool, only while NodeTimer = 1) arms the current graph. Retail leaves +0x40 null.
+// The key ([Profiler] NodeTimerKey, none at first, read by the Input tool, only while NodeTimer = 1) arms the current graph. Retail leaves +0x40 null.
 #pragma once
 #include <cstdint>
 

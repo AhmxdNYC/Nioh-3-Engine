@@ -23,6 +23,7 @@
 #include "../shared/hookchain.h"
 #define N3_LOG_NAME "Nioh3StyleMeter"  // its own log, not the shared Nioh3Training.log name (2.0.28)
 #include "../common/mod_base.h"
+#include "../common/addr_ahead.h"
 #include "../common/game_read.h"
 #include "../common/game_readers.h"
 #include "../shared/pattern_skip.h"
@@ -171,15 +172,40 @@ static int SmBossSlotNow(void) {
 #include "../common/xinput_raw.h"
 #include "../common/player_read.h"  // FmPlayerKiOpen / FmPlayerKiLanded / FmPlayerIfrBits / FmPadRB / NkmRead
 
-// ---- soul core uses (common/soul_use_game.h, read only: PstPlayerSoul(0) counts, writes nothing) ----
+// ---- soul core uses (common/soul_use_game.h SoulDropScan, read only; style_meter/style_soul.h: one bonus per use) ----
 static volatile LONG g_pst_logs;
 static void PstLog(const char* fmt, ...) { if (InterlockedIncrement(&g_pst_logs) > 200) return; char m[400]; va_list ap; va_start(ap, fmt); vsnprintf(m, sizeof m, fmt, ap); va_end(ap); Log("%s", m); }
 static const char* ScnLogName(unsigned itemId) { (void)itemId; return ""; }  // soul core names live in Nioh3SoulCores (log text only)
 static __attribute__((noinline)) uint32_t ActIdOf(uint64_t ctrl) { uint64_t p = 0; if (!ctrl || !Rd64(ctrl + 0xE8, &p)) return 0xFFFFFFFFu; if (!p) return 0xFFFF; __try { return *(volatile uint32_t*)p; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0xFFFFFFFFu; } }
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wunused-function"
+#include "../common/soul_form_tick.h"  // the "soulcores" service: when Soul Cores last started a form
 #include "../common/soul_use_game.h"
 #pragma clang diagnostic pop
+#include "../style_meter/style_soul.h"
+static volatile LONG g_soul_uses;  // uses not scored yet (SmFeed takes them)
+static SmSoul g_soul;
+static void SmSoulMissing(void) {  // says once that the "soulcores" service (N3SoulFormTick) is not there; 2 s, so a mod that loads after us counts as there
+    static ULONGLONG since; static int said;
+    const ULONGLONG now = GetTickCount64();
+    if (said) return;
+    if (!since) since = now;
+    if (now - since < 2000) return;
+    said = 1;
+    if (!N3SvcGet(g_core, N3_SOULCORES_SVC, 1)) Log("STYLE METER: Soul Cores (service soulcores) is not there (yet); soul cores count by their throw and item count only");
+}
+static void SmSoulTick(void) {  // every frame, game thread: a crouched throw lasts one frame. The counts at 20 Hz, every frame while a throw is undecided
+    static uint64_t was; static DWORD scanT; static LONG lines;
+    SmSoulMissing();
+    const DWORD now = GetTickCount(); const uint64_t me = PlayerChar(), ctrl = me ? ActorCtrl(me) : 0;
+    if (!ctrl || me != was) { was = ctrl ? me : 0; memset(&g_soul, 0, sizeof g_soul); g_soul.tick = N3SoulFormTick(g_core, GetTickCount64()); return; }
+    int drop = 0;
+    if (now - scanT >= 50 || SmSoulWatch(&g_soul, now)) { scanT = now; drop = SoulDropScan(); }
+    const uint32_t act = ActIdOf(ctrl);
+    if (!SmSoulStep(&g_soul, now, act, drop, N3SoulFormTick(g_core, GetTickCount64()))) return;
+    InterlockedIncrement(&g_soul_uses);
+    if (lines++ < 500) Log("STYLE SOUL CORE: use %ld seen by %s (action 0x%X)", (long)lines, drop ? "its item count" : g_soul.act == 0x28FB || g_soul.act == 0x28AF ? "the throw" : "the form", (unsigned)act);
+}
 
 // ---- Arts Proficiency tracker (common/ap_tracker.h, one per DLL; the style meter's AP multiplier). The Info panel is Nioh3ArtsProficiency.dll's own. ----
 #include "../common/ap_tracker.h"
@@ -196,6 +222,7 @@ static void SmGrappleTick(void) {
     static struct { uint64_t a; KbGrState g; DWORD seen; } k[4];
     uint64_t act[4]; const int n = KbCollect(act, 4, 0); const DWORD now = GetTickCount();
     for (int i = 0; i < n; ++i) {
+        if (!ActorInTable(act[i])) continue;  // removed: its memory may be freed or reused, no game function on it
         uint64_t a = act[i], st = 0, ai = 0, hc = 0, hm = 0; int s = -1;
         if (!Rd64(a + 0x3A0, &st) || !st || !Rd64(a + 0x3B0, &ai) || !ai || !ActorHp(a, &hc, &hm) || !hm) continue;
         for (int j = 0; j < 4 && s < 0; ++j) if (k[j].a == a) s = j;
@@ -228,9 +255,10 @@ static void SmNeedUpdate(void) {
 }
 
 // ---- feeds and ticks ----
-static void SmCaptureCb(void* ctx, double gdt) { (void)ctx; (void)gdt; SmCapture(); }
+static void SmCaptureCb(void* ctx, double gdt) { (void)ctx; (void)gdt; if (!GrAheadBusy()) SmCapture(); }
 static void SmFeedCb(void* ctx, double gdt) {
     (void)ctx;
+    if (GrAheadBusy()) return;
     if (g_sm_kiflag_frames <= 120) InterlockedIncrement(&g_sm_kiflag_frames);
     SmFeed(gdt);
 }
@@ -241,9 +269,10 @@ static void SmCoreTick(void* ctx) {  // Core tick (game thread, every frame): wh
     (void)ctx;
     SmIniPoll();
     SmNeedUpdate();
-    if (!g_cfg_sm) { memset(g_soul_have, 0, sizeof g_soul_have); return; }
+    if (!g_cfg_sm) { memset(&g_soul, 0, sizeof g_soul); return; }
     __try { SmGrappleTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { }
     __try { ApTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_ap_ok = 0; }
+    { const uint8_t* gs = GameState(); if (!gs || !gs[2]) __try { SmSoulTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { } }
     const DWORD now = GetTickCount();
     if (now - g_sm_pst_t < 50) return;  // 20 Hz part (the old PstTick's meter part)
     g_sm_pst_t = now;
@@ -252,7 +281,6 @@ static void SmCoreTick(void* ctx) {  // Core tick (game thread, every frame): wh
     int live = 0;
     for (int s = 0; s < N3T_SLOTS && !live; ++s) if (BvActor(s)) live = 1;
     if (live != g_pst_live) InterlockedExchange(&g_pst_live, live);
-    __try { PstPlayerSoul(0); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // read only: counts uses, writes nothing
 }
 
 // ---- exports ----
@@ -286,7 +314,10 @@ __declspec(dllexport) int Nioh3StyleMeter_WeaponSlot(void) { return SmWeaponSlot
 __declspec(dllexport) int Nioh3StyleMeter_SetOn(int want) { const int v = SmSetOn(want); SmNeedUpdate(); return v; }
 // "stylemeter" service (shared/abi/stylemeter_abi.h): the recent boss fight grades and the card's grading rules. Boss Rush's end card reads
 // the run's fights and its rank here, Training on or off.
-static const N3StyleMeterSvc g_sm_svc = {N3_SVC_HDR(N3StyleMeterSvc, N3_STYLEMETER_SVC_VERSION), SmFightLogGet, SmGradeRun};
+static int SmRankNow(void) { return g_cfg_sm ? (int)g_sm_rank_now : -1; }
+static uint32_t SmRankRgbNow(int rank) { return rank < 0 || rank >= SM_RANKS ? 0 : (g_cfg_sm_classic ? g_sm_rank_classic : g_sm_rank_nioh)[rank]; }
+static void SmResultHold(int on) { SmRunHoldSet(GetTickCount64(), on); }
+static const N3StyleMeterSvc g_sm_svc = {N3_SVC_HDR(N3StyleMeterSvc, N3_STYLEMETER_SVC_VERSION), SmFightLogGet, SmGradeRun, SmRankNow, SmRankRgbNow, SmResultHold};
 __declspec(dllexport) void Nioh3Mod_SetEnabled(int on) {
     SmSetOn(on ? 1 : 0);
     SmNeedUpdate();
@@ -294,6 +325,7 @@ __declspec(dllexport) void Nioh3Mod_SetEnabled(int on) {
 __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
     N3_START_LOG(Log, api);
     N3Abort_Install(api, "StyleMeter", Log);
+    GrAheadStart("StyleMeter");  // no game code search on a game thread later
     g_core = api;
     {
         const SmPagesData d = {Nioh3Training_ScoreBosses, Nioh3Training_ScoreBoss, Nioh3Training_ScoreText, Nioh3Training_ScoreShowCard,
@@ -317,7 +349,7 @@ __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
     if (g_fr && g_fr->feed_add) { g_fr->feed_add(10, SmCaptureCb, 0, lg_flag(), "StyleMeter"); g_fr->feed_add(30, SmFeedCb, 0, lg_flag(), "StyleMeter"); }
     if (g_cb && g_cb->hp_add) g_cb->hp_add(N3CB_OBSERVE, 100, SmHpObs, 0, lg_flag(), "StyleMeter");
     if (g_cb && g_cb->ki_add) g_cb->ki_add(N3CB_PRE, 100, SmKiPre, 0, lg_flag(), "StyleMeter");
-    if (NIOH3_CORE_HAS_V4(api) && api->tick_add) api->tick_add(110, SmCoreTick, 0, lg_flag(), "StyleMeter");
+    if (NIOH3_CORE_HAS_V4(api) && api->tick_add) GrTickAdd(api->tick_add, 110, SmCoreTick, 0, lg_flag(), "StyleMeter");
     if (bound && !lg_on()) {  // loaded dormant ([Mods] StyleMeter=0): idle until the Mods page turns it on
         SmSetOn(0);
         Log("STYLE METER: loaded dormant ([Mods] StyleMeter=0), idle until turned on in the Mods page");

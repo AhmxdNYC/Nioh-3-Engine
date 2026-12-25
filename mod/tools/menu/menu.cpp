@@ -21,6 +21,7 @@
 #include "controller_features_ini.h"  // [General] ControllerFeatures, Nioh3Menu.ini (audit #10)
 #include "../../shared/gamerva.h"
 #include "../../shared/freeze_guard.h"
+#include "../../common/stop_request.h"
 #define DIRECTINPUT_VERSION 0x0800
 #include <dinput.h>
 #include <xinput.h>
@@ -47,10 +48,12 @@
 #include "../../overlay/osd.h"
 #include "../../common/reports_client.h"
 #include "steam_text.h"
+#include "text_clip.h"
 #include "../../overlay/menu_style.h"
 #include "help_wrap.h"
 #include "menurepeat.h"
 #include "../../common/pad_family.h"
+#include "../../common/pad_search.h"
 #include "../../common/pad_list.h"
 #include "../../common/padcard.h"
 #include "btnstyle_migrate.h"
@@ -62,7 +65,7 @@ static_assert(padcard::kDeadL == XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE && padcard::
 #include "../../overlay/hudhide.h"
 #include "../../rematch_menu_bridge.h"
 #include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
-#include "../../common/coremod.h"  // Core API v2 module finder (TASK #197037). Global, so the menu headers can call it.
+#include "../../common/coremod.h"  // Core API v2 module finder. Global, so the menu headers can call it.
 #include "../../shared/session_ctx.h"  // Training / Soul Cores state as Core ctx keys (2.0.28 layers audit: no mod exports)
 #include "../../shared/mask_lease_calc.h"
 #include "menu/menu_action_slot.h"  // the accepted action Training logs on Fight now (menustate take_action)
@@ -71,6 +74,7 @@ static_assert(padcard::kDeadL == XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE && padcard::
 #include "../../shared/abi/pages_abi.h"  // Page Provider service: one tab per provider (menu_rematch_host.h)
 #include "../../shared/abi/input_abi.h"  // the shortcuts of all mods (menu/hooks.h)
 #include "menu/page_route_calc.h"
+#include "menu/overlay_rule.h"  // when a mod's overlay hides
 #include "../../common/game_gate_calc.h"  // the GameState tool's sample -> the menu's gates
 #include "menu/pagelines_calc.h"  // all lines of a long hosted page
 namespace toolsvc { void Start(); }  // tool_services.h, included at the end
@@ -222,7 +226,9 @@ void Configure(const Host& h) {
     padviz::g_posX = std::clamp((int)GetPrivateProfileIntW(L"Menu", L"ControllerDisplayX", 0, f), -100, 100);
     padviz::g_posY = std::clamp((int)GetPrivateProfileIntW(L"Menu", L"ControllerDisplayY", 0, f), -100, 100);
     GetPrivateProfileStringW(L"Menu", L"ControllerDisplayPressColor", L"White", b, 96, f);
-    { char nb[96]; WideCharToMultiByte(CP_UTF8, 0, b, -1, nb, sizeof(nb), nullptr, nullptr); padviz::g_pressRGB = padviz::PressColor(nb); }
+    { char nb[96]; WideCharToMultiByte(CP_UTF8, 0, b, -1, nb, sizeof(nb), nullptr, nullptr);
+      padviz::SetPress(nb, GetPrivateProfileIntW(L"Menu", L"ControllerDisplayPressColorHue", COLOR_HUE, f), GetPrivateProfileIntW(L"Menu", L"ControllerDisplayPressColorSaturation", COLOR_SAT, f),
+                       GetPrivateProfileIntW(L"Menu", L"ControllerDisplayPressColorBrightness", COLOR_BRI, f)); }
     inputhist::g_on = GetPrivateProfileIntW(L"Menu", L"InputDisplay", 0, f) ? 1 : 0;
     inputhist::g_cache = GetPrivateProfileIntW(L"Perf", L"InputHistCache", 1, f) ? 1 : 0;  // #189943
     paddebug::g_on = GetPrivateProfileIntW(L"Menu", L"PadDebug", 0, f) ? 1 : 0;  // #97485 read-only pad debug row (Input display page)
@@ -265,6 +271,7 @@ void Configure(const Host& h) {
     }
     g_cfg.pauseHint = (int)GetPrivateProfileIntW(L"Menu", L"PauseHint", 2, f);
     g_cfg.promptShown = GetPrivateProfileIntW(L"Menu", L"OverlayPromptShown", 0, f) != 0;  // missing key = not asked yet
+    g_cfg.tipShown = GetPrivateProfileIntW(L"Menu", L"ReportTipShown", 0, f) != 0;  // missing key = also shown to players who answered the first one
     {   // v2.0.16: everyone is asked once, also a player who had turned the reminder off (overlayprompt_calc.h)
         const int ph = overlayprompt::MigratePauseHint(g_cfg.promptShown != 0, g_cfg.pauseHint);
         if (ph != g_cfg.pauseHint) MLOG("overlay prompt: PauseHint %d -> %d once, so the shortcuts popup asks (OverlayPromptShown 0)", g_cfg.pauseHint, ph);
@@ -291,7 +298,8 @@ void Configure(const Host& h) {
     g_cfg.ovPad = GetPrivateProfileIntW(L"Menu", L"OverlayPad", 1, f) ? 1 : 0;  // controller twin of OverlayKey: View + D-pad Down
     g_cfg.freezeGame = GetPrivateProfileIntW(L"Menu", L"FreezeGame", 1, f) != 0;
     g_cfg.gmRepeat = GetPrivateProfileIntW(L"Menu", L"GameMenuRepeat", 1, f) ? 1 : 0;  // #137071
-    g_cfg.ovMenuHide = GetPrivateProfileIntW(L"Menu", L"HideOverlaysInGameMenus", 1, f) ? 1 : 0;  // human #156704
+    g_cfg.ovMenuHide = GetPrivateProfileIntW(L"Menu", L"HideOverlaysInGameMenus", 1, f) ? 1 : 0;
+    g_cfg.ovModMenuHide = GetPrivateProfileIntW(L"Menu", L"HideOverlaysInModMenu", 1, f) ? 1 : 0;
     GetPrivateProfileStringW(L"Menu", L"GameMenuRepeatSpeed", L"Normal", b, 96, f);
     g_cfg.gmRepeatSpeed = !_wcsicmp(b, L"Slow") ? 0 : !_wcsicmp(b, L"Fast") ? 2 : 1;
     GetPrivateProfileStringW(L"Menu", L"PauseHintSource", L"Both", b, 96, f);
@@ -425,7 +433,7 @@ bool CoverTipAllowed() {
 bool IsOpen() { return g_open != 0 && !g_disabled; }
 // GH #238: where the Report box's windows end. Game time stopped by the menu freeze -> its start (the fight the player stopped to
 // report); game time running -> now (the box is opening). Kept until the menu closes and reopens, so typing time is not counted.
-// No present-thread state here (pc #192103: presents move off the game thread under frame generation).
+// No present-thread state here (presents move off the game thread under frame generation).
 void MarkReportAnchor() {
     const ULONGLONG stop = g_stopTick;
     g_reportAnchorTick = stop ? stop : GetTickCount64();
@@ -442,7 +450,18 @@ unsigned long long ReportAnchorMs() {
 // GH #238: perfsnap freezes its "last 10 s" while this is true: the menu stopped game time, or the Report box is open.
 bool ReportWindowHeld() { return IsOpen() && (g_stopTick != 0 || g_rbOn != 0); }
 int GamePauseReason() { return (int)g_pauseReason; }
-bool OverlaysHiddenForGameMenu() { return g_cfg.ovMenuHide && g_ovMenuGate && !IsOpen(); }
+int PanelRect(int r[6]) {
+    if (!r || !MenuShown() || g_panelW <= 0.f || g_panelH <= 0.f || !g_panelRenderW || !g_panelRenderH) return 0;
+    r[0] = (int)g_panelX; r[1] = (int)g_panelY; r[2] = (int)g_panelW; r[3] = (int)g_panelH; r[4] = (int)g_panelRenderW; r[5] = (int)g_panelRenderH;
+    return 1;
+}
+bool OverlaysHidden(const void* code) {
+    return ovrule::Hide({g_ovMenuGate != 0, g_cfg.ovMenuHide != 0, IsOpen(), g_cfg.ovModMenuHide != 0}, code ? ovrule::OnPageOf(code) : ovrule::g_menuPage.load());
+}
+bool LayerHidden(int id) {
+    const void* from = ovrule::LayerFrom(id);
+    return from && OverlaysHidden(from);
+}
 int GameMenuRepeatGate() { return (g_gameMenuOpen ? 1 : 0) | (g_ctlOff ? 2 : 0) | (g_gameMenuStick ? 4 : 0); }  // #137478 vpad state; bit2 #140978
 void LastRightStick(int* rx, int* ry, uint64_t* atMs) {
     if (rx) *rx = (int)InterlockedCompareExchange(&g_lastStickRx, 0, 0);
@@ -564,13 +583,13 @@ int MaskButtonsAs(const char* who, int mask, int ms) {
 }
 // #9664/#9670 MenuOpen(): 1 while the mod menu (host of the Boss Rematch pages) is open. Nioh3Training reads it so a pad A press
 // near the Return gate opens the gate page only when no menu is up (the A that picks a menu row must not reopen the page).
-int MenuOpen() { return menu::g_open ? 1 : 0; }
-// pc2 #145252 (TASK #145294): Boss Rematch reads this game menu gate (#137071/#183: menu signal, time stop or control-off
+// Not under a loading cover: Training pauses the fight while this says 1 (training_debug.h MenuPauseThread).
+int MenuOpen() { return menu::MenuShown() ? 1 : 0; }
+// Boss Rematch reads this game menu gate (#137071/#183: menu signal, time stop or control-off
 // bit 0, debounced in PauseDetect) so a d-pad / stick-as-d-pad pulse inside a game menu is never taken as a soul core press.
 // One gate for both mods: bit 0 = a game menu holds the pad, bit 1 = the mod menu is open.
-// human #156704: 1 while the mod's overlays should hide for an open game menu (menu::OverlaysHiddenForGameMenu); Training and
-// Boss Rematch ask it from their overlay threads. 
-int OverlayHide() { return menu::OverlaysHiddenForGameMenu() ? 1 : 0; }
+// 1 while the calling mod's overlays should hide: a game menu or the mod menu is open (menu/overlay_rule.h).
+int OverlayHide() { return menu::OverlaysHidden(_ReturnAddress()) ? 1 : 0; }
 int GameMenuGate() { return (menu::GameMenuRepeatGate() & 1) | (menu::IsOpen() ? 2 : 0); }
 // #13796 safety net: Nioh3Training asks to close the mod menu when a native modal (the game's own Yes/No box) opened at the Return object,
 // so our menu never masks the pad over a box the player must answer. Any thread; the close itself runs on the overlay's Present.

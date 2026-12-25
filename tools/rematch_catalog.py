@@ -8,7 +8,7 @@ Outputs
   notes/rematch-all-bosses.csv   one row per boss name (every boss-master name, junk included, + the online cross-check
                                  additions): route, mission, placement, stage, arena, defeat check, variants, what is unverified,
                                  or the exact reason a rematch is not possible.
-  <TSV> (default mod/Nioh3BossRematch/Nioh3BossRematch_bosses.tsv, skipped when that folder does not exist)
+  <TSV> (default mod/bossrush/Nioh3BossRematch_bosses.tsv, skipped when that folder does not exist)
                                  the runtime catalogue of the Nioh3BossRematch add-on: one row per startable entry (route R / H / D /
                                  E0) plus one row per boss without a route (route X, greyed in the menu with its reason). The add-on
                                  reads columns by header name, ASCII only. --check: exit 1 if the TSV or the CSV differ from a rebuild.
@@ -23,9 +23,7 @@ Routes (notes/rematch-all-bosses.md s.1)
       the colon in its right column). SCROLL_REGION overrides one record index, so a row can leave Waves
       without a code change.
   X   no route: field-only (open-world region mission), unshipped record, not a boss, or no data. 'reason' says which.
-      A field-only row with a picked CHxx enemy record also carries that record's spawn (summon_chr, warp, placement).
-      summon_chr is the enemy record's +4 key, the same id Load::Character and the arena table use, not the param char_id.
-      The pick is every bit-4 field hit of the name: a record name containing WORLD, else BOSS, else the lowest mission and placement.
+      'reach' says how the player gets to such a boss all the same (boss_reach.py): his own place, a named arena, the Carnage.
 
 Fight now (route E1 "straight to the boss", notes/boss-rematch-build.md s.E1): for every R / H / D row the mission start point
 (mission record +0x6C table, 0xA4-byte records: +0 id, +8 flags, +0xC gadget kind 0/906-909, +0x40 spawn x y z yaw) nearest the boss
@@ -52,6 +50,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 import boss_evidence  # noqa: E402
+import boss_reach  # noqa: E402
 N = ROOT / "notes"
 LFM = pathlib.Path(os.environ.get("NIOH3_LFM") or os.environ.get("NIOH3_TEST_LFM") or (ROOT / "data" / "extract" / "lfm"))
 IDTAB = ("archive_08", "AE", "50B70535D0EDD19523951019C533295915AE7D4F65FE37E351E09D3858A8C5")
@@ -89,7 +88,24 @@ EXTRA = ["Marubashi Chuya"]      # second boss of the Yagyu Principles duel (0xF
 WAKE_STEP = {0: 4, 1: 1, 4: 2, 7: 9, 8: 1, 9: 3, 10: 2, 17: 1, 18: 1}
 # rows whose generated name hides the boss the player looks for: 0x4A21 is the last DLC2 main mission, its final boss is Rodrigo
 # with Cerberus (mission text), but the sorted name began with Beatrice. (found by Zack7214)
-ROW_NAME = {0x4A21: "Rodrigo & Cerberus (DLC2 final boss)"}
+ROW_NAME = {0x4A21: "Rodrigo & Cerberus (DLC2 final boss)", 0xEAED: "Tsuchigumo (Fortress of Terror)"}
+# the boss a row starts, where the first boss record of the mission is not a fight of its own. 0xEAED: Arie Kenmotsu (9073832) only appears on a
+# mission condition and her script never calls BossBattleMode; the mission's boss fight is Tsuchigumo (9075113), begun by the door 2551360129.
+ROW_BOSS = {0xEAED: 9075113}
+# rows without Fight now in the arena, only the start point (the shrine), and why; the text is what the menu shows (at most 55 characters).
+# boss_catalog.h reads it (Row::noArena): the arena list of the Trips tool would otherwise give the start point as the arena, and a fight that
+# never begins would be offered. Remove an entry once its fight has a start that works.
+NO_ARENA = "no arena start: "
+ROW_NO_ARENA = {
+    # The script starts the fight only for a player inside the box 573194, about 250 m from the start point, and it calls BossBattleMode for
+    # Hiruko (572110) later on, never for Death Veil: nothing starts at the start point, and our check could not see it start.
+    0xB24D: "this fight begins far from the start point",
+    # No BossBattleMode for them in the script, no trigger and no door: ordinary enemies that stand in the level.
+    0x4811: "these enemies only stand in the level",
+    0x9C20: "this enemy only stands in the level",
+    # The start point is 58 m from him; no trigger or door is known that begins the duel.
+    0x95FA: "how this fight begins is not known yet",
+}
 # warning (human #94922): a known live problem shown on the row's menu line and footer, keyed by replay mission id. Data, not code:
 # the menu shows any non-empty warning the same way. Remove the entry once the live fix is proven.
 ROW_WARN = {0xB24D: "Known bug: Death Veil may not appear (bar only, wave never starts). Fix in progress."}
@@ -98,7 +114,7 @@ COLS = ["id", "name", "mission_name", "region", "route", "replay_mission_id", "h
         "emaki_byte", "emaki_key_u32", "placement_id", "stage_mission", "warp_x", "warp_y", "warp_z", "warp_yaw", "box_id", "hell_id",
         "region_byte", "verified", "seen", "emaki_index", "boss", "reason", "fight_kind", "fight_dist_m", "fight_conf", "arena_x",
         "arena_y", "arena_z", "arena_yaw", "arena_box", "arena_src", "arena_conf", "arena_boxgeo", "gate_id", "gate_kind", "boss_pos", "lesson", "wake_step", "warning", "mission_class", "confirmed", "summon_chr",
-        "fight_signal", "wave_groups", "clear_x", "clear_y", "clear_z"]
+        "fight_signal", "wave_groups", "clear_x", "clear_y", "clear_z", "reach"]
 ACOLS = ["boss", "aliases", "type", "region", "route", "mission_id", "mission_name", "mission_class", "placement_id", "record_name",
          "stage", "warp", "arena", "defeat_check", "variants", "verified", "unverified", "reason", "sources"]
 ASCII_MAP = {0x014D: "o", 0x016B: "u", 0x2019: "'", 0x2013: "-", 0x2014: "-"}
@@ -220,12 +236,15 @@ def build_index():
     print("wrote notes/rematch-enemy-index.csv (%d rows), notes/rematch-emaki.csv (%d records)" % (len(rows), len(er)))
 
 
+OWN_DOOR = "own door"  # a door that counts only for the bosses its function creates (REAED: its one door leads to another boss)
+
+
 def _script_box_calls(path):
     """Read script triggers with the validated LFM decoder; return placement -> calls and proven starts.
 
     A gate is a WaitWarpStart(G) whose later Create of the selected body is either in the same
-    function, or in a parallel function that EndWarpRights(G) then Creates. Kind is door when any
-    StartWarpByGadgetRights uses G, else box when StartWarp uses G. CALL_NATIVE ids are 1-based
+    function, or in a parallel function that EndWarpRights(G) then Creates. Without a
+    WaitWarpStart, the EndWarpRights(G) of a StartWarp(G) door counts. Kind is door: the add-on asks for G as the game does. CALL_NATIVE ids are 1-based
     (lfm_disasm.insn_name). A later IsInteractionPlayer on that body is not a gate: it can start a
     different placement's BossBattleMode.
     """
@@ -288,9 +307,9 @@ def _script_box_calls(path):
             if nm.startswith(TRIG_CALLS) and ("Box" in nm or "Invade" in nm):
                 for v in vals:
                     out[v].add(nm)
-            if not vals or vals[0] <= 0:
+            gid = vals[0] & 0xFFFFFFFF if vals else 0  # a door's id is a hash: half of them read as negative numbers
+            if not gid:
                 continue
-            gid = vals[0] & 0xFFFFFFFF
             if nm == "Function::WaitWarpStart":
                 waits.append((fn, k, gid))
             elif nm == "Function::EndWarpRights":
@@ -306,7 +325,7 @@ def _script_box_calls(path):
         for ins in insns[begin:]:
             if ins.op not in (0x1B, 0x1F):
                 continue
-            if names(ins) in ("Character::Create", "Character::CreateAndWait"):
+            if names(ins) in ("Character::Create", "Character::CreateAndWait", "Character::CreateExchangeHead"):  # the last one: Shimabara's scripts (RF8CE)
                 found.update(v & 0xFFFFFFFF for v in literal_args(s.insns.index(ins)) if v > 0)
         return found
 
@@ -317,8 +336,16 @@ def _script_box_calls(path):
             created |= creates_after(efn, ek + 1)
         if not created:
             continue
-        kind = "door" if gate in doors else "box" if gate in boxes else "other"
-        gates.append((fn, gate, kind, sorted(created)))
+        gates.append((fn, gate, "door" if gate in doors or gate in boxes else "other", sorted(created)))
+    # A door the player opens: StartWarp(G) when he uses it, and the boss's function waits in EndWarpRights(G) (R7BAC, R4A21).
+    waited = {g[1] for g in gates}
+    for gate, ends in end_rights.items():
+        if gate in waited or gate not in boxes:
+            continue
+        for efn, ek in ends:
+            created = creates_after(efn, ek + 1)
+            if created:
+                gates.append((efn, gate, OWN_DOOR, sorted(created)))
 
     out[None] = gates
     return out
@@ -519,7 +546,9 @@ def pick_gate(fi, mid, pid):
     m = fi.get(mid)
     if not m or not m["gate"]:
         return None
-    gs = m["gate"]
+    gs = [dict(g, flags="door") if g["flags"] == OWN_DOOR else g for g in m["gate"] if g["flags"] != OWN_DOOR or str(pid) in g["sub"].split()]
+    if not gs:
+        return None
     if len({g["id"] for g in gs}) == 1:
         return gs[0]["id"], gs[0]["flags"]
     for g in gs:
@@ -546,7 +575,9 @@ FIGHT_SEEN = _load_fight_seen()
 def pick_arena(fi, mid, pid, f, train=False):
     """-> dict(x, y, z, yaw, box, src, conf) = a point just inside the arena trigger, or None.  f = pick_fight_start() result.
     Box: a script trigger box (kind trig) with BOSS in its name <= 40 m from the boss (conf medium; high when ARENA_SEEN), else a
-    BOSS area box of the table <= 40 m (low, not seen as a trigger in the script).  Point: from the box centre towards the start
+    BOSS area box of the table <= 40 m (low, not seen as a trigger in the script).  Instead of a
+    low one: the trigger box that IS the gate the boss's start waits for (pick_gate), whatever its name (RF8CE: ..._START_RTM_BOX;
+    from its BOSSAREA box the fight never began).  Point: from the box centre towards the start
     point, 60 % of the way to the box edge (box +0x28 = full size, rotated by +0x20 yaw about y), so it is inside the box under
     either size convention; y = the start / boss heights interpolated + 1 m (the player drops onto the floor); yaw faces the boss
     (yaw 0 = +z, as Jakotsu-baba's boss retry point (yaw -180, north of the boss) shows)."""
@@ -565,6 +596,10 @@ def pick_arena(fi, mid, pid, f, train=False):
     else:
         cands = [b for b in m["box"] if _dist_m(b["pos"], bp) <= 40 and not any(k in b["name"].upper() for k in BAD_TRIG)]
         src, conf = "boss area box", "low"
+        gate = pick_gate(fi, mid, pid)
+        own = [b for b in m["trig"] if gate and b["id"] == gate[0] and _dist_m(b["pos"], bp) <= 40]
+        if cands and own:
+            cands, src, conf = own, "script trigger", "medium"
     if not cands:
         return None
     # human #129412: Fight now is the true way into the arena, so when a Fight now log shows where the game itself put the player at
@@ -701,75 +736,6 @@ def apply_placeholder_labels(out, bs, idx):
         o["mission_name"] = display_mission_name(game, o.get("name") or "", other)
 
 
-def _pid_int(pid):
-    try:
-        return int(pid)
-    except (TypeError, ValueError):
-        return 1 << 31
-
-
-def enemy_positions():
-    """(mission id, placement id) -> (x, y, z, yaw) from each mission's +0x54 enemy table, including open-field regions."""
-    if getattr(enemy_positions, "cache", None) is not None:
-        return enemy_positions.cache
-    found = {}
-    enemy_positions.cache = found
-    base = _game_data_root()
-    if base is None:
-        return found
-    lfm_root = base / "data" / "extract" / "lfm"
-    d = lfm_root.joinpath(*IDTAB).read_bytes()
-    E = {}
-    for i in range(struct.unpack_from("<I", d, 4)[0]):
-        e = 8 + i * 8
-        k, o = struct.unpack_from("<Ii", d, e)
-        E[k] = d[e + o:d.index(b"\0", e + o)].decode("latin1")
-    files = {}
-    for root, _, fs in os.walk(lfm_root):
-        for f in fs:
-            p = pathlib.Path(root) / f
-            files["/".join(p.relative_to(lfm_root).parts[1:])] = p
-    md = lfm_root.joinpath(*MISSIONDB).read_bytes()
-    n = struct.unpack_from("<I", md, 4)[0]
-    for i in range(n):
-        rec = md[8 + i * 0x198:8 + (i + 1) * 0x198]
-        mid = struct.unpack_from("<H", rec, 0x158)[0]
-        nm = E.get(struct.unpack_from("<I", rec, 0x54)[0])
-        p = files.get(nm) if nm else None
-        if not p:
-            continue
-        t = p.read_bytes()
-        if len(t) < 8 or t[:4] != b"\x00\x22\x04\x20":
-            continue
-        c = struct.unpack_from("<I", t, 4)[0]
-        if c == 0 or 8 + c * 0x138 > len(t):
-            continue
-        for j in range(c):
-            r = t[8 + j * 0x138:8 + (j + 1) * 0x138]
-            pid = struct.unpack_from("<I", r, 0)[0]
-            found[(mid, pid)] = struct.unpack_from("<4f", r, 0x40)
-    return found
-
-
-def pick_field_spawn(hits, positions, summon_keys):
-    """One table-derived spawn. WORLD in the record name, else BOSS, else the lowest mission and placement.
-    summon_keys maps (mission, placement) to the enemy record +4 key (Load::Character id)."""
-    def rank(h):
-        m, pid, rn = h
-        u = (rn or "").upper()
-        return (0 if "WORLD" in u else 1, 0 if "BOSS" in u else 1, m, _pid_int(pid))
-
-    for m, pid, rn in sorted(hits, key=rank):
-        ip = _pid_int(pid)
-        if ip >= 1 << 31:
-            continue
-        pos = positions.get((m, ip))
-        summon = summon_keys.get((m, ip), 0)
-        if pos and summon:
-            return m, ip, pos, summon, rn
-    return None
-
-
 def classify(mid, bs, mi, ma):
     """-> (route letter or None, reason) for one mission id."""
     b = bs.get(mid)
@@ -808,16 +774,8 @@ def build():
     for r in rd("boss-names.csv"):
         cnames[r["english_name"].strip().lower()].add(int(r["char_id"]))
     byc = collections.defaultdict(list)
-    summon_keys, recname = {}, {}
     for r in idx:
         byc[int(r["char_id"])].append(r)
-        try:
-            key = (int(r["mission_id"], 16), int(r["placement_id"]))
-            summon_keys[key] = int(r["key64"] or 0)
-            recname[key] = r["record_name"]
-        except (TypeError, ValueError):
-            continue
-    positions = enemy_positions()
 
     groups = collections.OrderedDict()
     for r in bm:
@@ -901,22 +859,14 @@ def build():
                                           if anyw else "no record at all in the 120 mission tables (cut, scripted-only or a different char id)"))
                 rec = ""
             else:
-                reason = "no data: the name matches no char id (boss-names.csv) and no boss-master row (online-only name, mission unconfirmed)"
+                reason = "Not possible yet: it is not known where the game keeps this boss."
                 rec = ""
-            spawn = None
-            if field_hits and all(w.startswith("field:") for w in why_x):
-                spawn = pick_field_spawn(field_hits, positions, summon_keys)
-                if spawn:
-                    sm, spid, _pos, schr, srn = spawn
-                    rb = bs[sm]["region_15c"] if sm in bs else "-"
-                    spawn = (sm, spid, _pos, schr, rb, recname.get((sm, spid), srn))
-                else:
-                    print("open-world: %s has field records but no table position and char id" % name)
             allrows.append({"boss": name, "aliases": c.get("alt_names", "")[:60], "type": btype, "region": region, "route": "X",
                             "record_name": rec, "verified": "-", "reason": reason,
                             "unverified": ("web: %s" % c.get("mission", ""))[:80] if c else "",
                             "sources": "boss-master;enemy-index" + (";crosscheck" if c else "")})
-            xtsv.append(xrow(name, region, reason, spawn))
+            if name not in boss_reach.NO_BOSS:
+                xtsv.append(xrow(name, region, reason))
             continue
         _, rt, m, pid, rn, src, x, _q = routes[0]
         b = bs[m]
@@ -976,7 +926,7 @@ def build():
     # f2e80b34 refused this row by editing the TSV only; keep the refusal when the catalogue is regenerated.
     for o in out:
         if o["id"] == "RBAB8":
-            o.update({"route": "X", "replay_mission_id": "-", "verified": "0", "reason": 'script leaves Mori Gentatsu and Yamada Shinryuken frozen (AI off, invincible); only Anazawa Morihide can be hit, and his death does not end the mission'})
+            o.update({"route": "X", "replay_mission_id": "-", "verified": "0", "reason": 'refused as a mission: see boss_reach.TOGETHER'})
     apply_placeholder_labels(out, bs, idx)
     cnt = collections.Counter(o["name"] for o in out)
     for o in out:
@@ -1014,7 +964,7 @@ def apply_confirmed(out, path=CONFIRMED_JSON):
 
 
 _LESSON_IDS = None
-TSV_DEFAULT = ROOT / "mod" / "Nioh3BossRematch" / "Nioh3BossRematch_bosses.tsv"
+TSV_DEFAULT = ROOT / "mod" / "bossrush" / "Nioh3BossRematch_bosses.tsv"
 
 
 def _game_data_root():
@@ -1299,11 +1249,22 @@ def fight_text(f):
     return "fight now: start point %d (%s, %.0f m from the boss, %s confidence)" % (f["start"], f["kind"], f["dist"], f["conf"])
 
 
+def apply_no_arena(rows):
+    """ROW_NO_ARENA rows: no arena point, the reason in arena_src."""
+    for o in rows:
+        why = ROW_NO_ARENA.get(int(o["replay_mission_id"], 16)) if o.get("replay_mission_id", "-") not in ("-", "") else None
+        if why:
+            o.update({k: "-" for k in ("arena_x", "arena_y", "arena_z", "arena_yaw", "arena_box", "arena_conf", "arena_boxgeo")})
+            o["arena_src"] = NO_ARENA + why
+    return rows
+
+
 def mrow(rt, mid, b, lst, ma, fi):
     names = sorted({n for n, _ in lst})
     mb = ma.get(mid, {}).get("boss_placement_id", "")
     pids = [p for _, p in sorted(lst) if p]
     pid = mb if (mb and (mb in pids or not pids)) else (pids[0] if pids else "")
+    pid = str(ROW_BOSS.get(mid, pid))
     o = blank()
     mt = mtitle(b, ma.get(mid, {}).get("boss_name", ""))
     nm = ROW_NAME.get(mid, ascii_(" & ".join(names)) if names else mt)
@@ -1347,6 +1308,7 @@ def mrow(rt, mid, b, lst, ma, fi):
         clear = facts.get("clear")
         if clear:
             o["clear_x"], o["clear_y"], o["clear_z"] = ("%.0f" % clear[0], "%.0f" % clear[1], "%.0f" % clear[2])
+    apply_no_arena([o])
     if mid in ROW_WARN:
         o["warning"] = ascii_(ROW_WARN[mid])[:120]
     return o
@@ -1386,22 +1348,11 @@ def erow(e):
     return o
 
 
-# Open-world field spawns are parked (human #92460, 2026-11-12): X rows carry no spawn data until the human resumes that work.
-OPEN_WORLD = False
-
-
-def xrow(name, region, reason, spawn=None):
+def xrow(name, region, reason):  # how the player gets to him: boss_reach.py
     o = blank()
     o.update({"id": "X" + re.sub(r"[^A-Za-z0-9]", "", ascii_(name))[:14], "name": ascii_(name),
               "region": region_of(region) if region else "-", "route": "X", "hidden": "0", "verified": "0", "boss": ascii_(name),
               "reason": ascii_(reason)[:240], "lesson": "0"})
-    if spawn and OPEN_WORLD:
-        m, pid, pos, chr_id, region_byte, rn = spawn
-        o.update({"replay_mission_id": "0x%04X" % m, "placement_id": str(pid),
-                  "warp_x": "%.0f" % pos[0], "warp_y": "%.0f" % pos[1], "warp_z": "%.0f" % pos[2], "warp_yaw": "%.1f" % pos[3],
-                  "summon_chr": str(chr_id), "region_byte": region_byte, "fight_kind": "field spawn",
-                  "boss_pos": "%.0f_%.0f_%.0f" % (pos[0], pos[1], pos[2]),
-                  "mission_name": ascii_(rn)[:60]})
     return o
 
 
@@ -1560,6 +1511,7 @@ def build_dlc2_from_game(game_dir, tsv_path):
         for bn in names:
             dlc2_playable_bosses.add(bn.lower())
         prim = next((b for b in blist if "BOSS" in b["rec"].upper()), None) or blist[0]
+        prim = bosses_by_pid.get(ROW_BOSS.get(mid), prim)
         pid = prim["id"]
 
         # Start points (+0x6C)
@@ -1680,7 +1632,11 @@ def build_dlc2_from_game(game_dir, tsv_path):
             mt = o["mission_name"]
             o["name"] = "%s (%s)" % (o["name"], mt.split(": ", 1)[1] if ": " in mt else mt)
 
-    out = base_rows + dlc2_rows
+    era = {}
+    for i in range(mn):
+        rec = md[8 + i * 0x198:8 + (i + 1) * 0x198]
+        era[struct.unpack_from("<H", rec, 0x158)[0]] = rec[0x160]
+    out = boss_reach.apply(apply_no_arena(base_rows + dlc2_rows), blank, chnames, era)
     apply_confirmed(out)
     order = {v: i for i, (_, v) in enumerate(ERA)}
     rorder = {"R": 0, "H": 1, "D": 2, "E0": 3, "X": 4}
@@ -1703,7 +1659,7 @@ def main():
     ap.add_argument("--index", action="store_true")
     ap.add_argument("--fight-index", action="store_true")
     ap.add_argument("--game", help="Nioh3 game folder: sync DLC2 Era-9 rows straight from LFM archives into the TSV")
-    ap.add_argument("--out", default=str(ROOT / "mod" / "Nioh3BossRematch" / "Nioh3BossRematch_bosses.tsv"))
+    ap.add_argument("--out", default=str(ROOT / "mod" / "bossrush" / "Nioh3BossRematch_bosses.tsv"))
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--confirmed", action="store_true", help="only the 'confirmed' column of the TSV, from tools/boss_confirmed.json (no game data needed)")
     a = ap.parse_args()
@@ -1746,6 +1702,7 @@ def main():
         print("wrote %s: %d rows (%s)" % (tp, len(out), ", ".join("%s %d" % kv for kv in sorted(c2.items()))))
         return 0
     allrows, out = build()
+    out = boss_reach.keep(out, _read_existing_tsv(pathlib.Path(a.out)))
     csvtext = render_csv(allrows)
     tsvtext = render_tsv(out)
     cp = N / "rematch-all-bosses.csv"
@@ -1761,8 +1718,8 @@ def main():
     if tp.parent.exists():
         tp.write_bytes(tsvtext.encode("ascii"))
         c2 = collections.Counter(o["route"] for o in out)
-        ow = sum(1 for o in out if o["route"] == "X" and o.get("summon_chr") not in ("-", "", None))
-        print("wrote %s: %d rows (%s); open world spawns %d" % (tp, len(out), ", ".join("%s %d" % kv for kv in sorted(c2.items())), ow))
+        ow = sum(o["reach"] != "-" for o in out)
+        print("wrote %s: %d rows (%s); without a mission %d" % (tp, len(out), ", ".join("%s %d" % kv for kv in sorted(c2.items())), ow))
     else:
         print("runtime TSV skipped: %s does not exist on this checkout (branch rematch3 has it)" % tp.parent)
     return 0

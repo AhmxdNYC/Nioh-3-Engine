@@ -41,8 +41,15 @@ static int g_slot_ih[N3T_SLOTS];  // 1 = this slot is the Training session boss 
 #undef N3_SLOT_OF_HERE
 static int SlotFree(void) { for (int s = 0; s < N3T_SLOTS; ++s) if (!SlotAlive(s)) return s; return -1; }
 static void SlotNew(int s);  // per-boss defaults for a boss that just took slot s
-static uint64_t g_snap[1024]; static int g_nsnap; static DWORD g_watch_t0; static int g_watch; static uint32_t g_watch_id;
-static int InSnap(uint64_t a) { for (int i = 0; i < g_nsnap; ++i) if (g_snap[i] == a) return 1; return 0; }
+// The actors that are there just before CreateDynamic. An address alone does not name one: a character Practice asked to remove leaves only in the next
+// frame, and the game then builds the boss at the very same address (2026-12-23, Yoritomo three times: no slot, no bar, no card). So its two ids belong to it.
+typedef struct { uint64_t a; uint32_t h0, h1; } SnapActor;
+static SnapActor g_snap[1024]; static int g_nsnap; static DWORD g_watch_t0; static int g_watch; static uint32_t g_watch_id;
+static void SnapTake(void) {
+    uint64_t cur[1024]; const int n = Actors(cur, 1024); g_nsnap = 0;
+    for (int i = 0; i < n; ++i) if (cur[i]) { SnapActor* s = &g_snap[g_nsnap++]; s->a = cur[i]; s->h0 = *(volatile uint32_t*)cur[i]; s->h1 = *(volatile uint32_t*)(cur[i] + 4); }
+}
+static int InSnap(uint64_t a) { for (int i = 0; i < g_nsnap; ++i) if (g_snap[i].a == a) return g_snap[i].h0 == *(volatile uint32_t*)a && g_snap[i].h1 == *(volatile uint32_t*)(a + 4); return 0; }
 static int InSp(uint64_t a) { for (int i = 0; i < g_nsp; ++i) if (g_sp_actor[i] == a) return 1; return 0; }
 static int g_dump_pending, g_dump_full; static uint32_t g_dump_owner;
 // bridge 4650: log-only diagnostics for "no live registered actor to own the boss" (passive boss)
@@ -179,6 +186,7 @@ static __attribute__((noinline)) int SetAware(uint64_t actor, const char* why) {
 }
 static void AwareTick(void) {
     if (!g_aw.a || (int)(GetTickCount() - g_aw.t) < 0) return;
+    if (!ActorInTable(g_aw.a)) { Log("AWARE %s: actor %p is gone, skipped", g_aw.n ? "retry" : "spawn", (void*)g_aw.a); g_aw.a = 0; return; }  // its AI object is freed
     SetAware(g_aw.a, g_aw.n ? "retry" : "spawn");
     if (g_aw.n++ >= 1) g_aw.a = 0; else g_aw.t = GetTickCount() + 1500;
 }
@@ -188,6 +196,7 @@ static uint64_t g_newActor; static uint32_t g_newH, g_newSeq;
 // off (668D74, the #9133 BOSSHOLD call) for that long after it appears, re-held when the game switches it back on, then gets it back (66982C). SphTick.
 #define SUM_PASSIVE_MAX 60000
 static int g_cfg_sum_passive = 3000;
+static int g_cfg_start_idle = 1;  // [Summon] SummonStartsIdle: 1 = a boss added in Training stands still until the player picks Fight normally, 0 = it wakes up after SummonPassiveMs
 static struct { uint64_t a; DWORD t0, tRe; int ms, phase, nOff, sess, chase; } g_sph[N3T_SLOTS];  // chase: #14462 aggro walk-up, AI on while set
 // user #14304: in a Training session every boss starts in the Training idle stance. g_sph[s].ms = SPH_TRAINING = slot boss held (AI off) until
 // the user picks: stance 'Fight normally' (IhIdleStance 0), a repeat move for that boss (MvRepeatId), or the session ends. Used for bosses
@@ -195,10 +204,17 @@ static struct { uint64_t a; DWORD t0, tRe; int ms, phase, nOff, sess, chase; } g
 #include "slot_hold.h"  // SPH_TRAINING, SphReleaseWhy / SphAiAction / SphChaseWanted (user #14462)
 static int SlotIdleDefault(void); static int IhIdleStance(void); static uint32_t MvRepeatId(uint32_t chr); static void IhKeepForSummon(void); static int TrActive(void); static int MvRepFresh(uint32_t chr);
 static float g_slot_sp[N3T_SLOTS][4]; static int g_slot_sp_ok[N3T_SLOTS];  // user #13787: where the boss in each slot appeared ('Reset boss position', aggro.h)
+// The actor CreateDynamic made. After a second also one that was there before, when it is what the handle names and the right character (CreateDynamic
+// hands back the old one while it still lives): better its bar, card and controls than a boss nobody holds.
+static int WatchNew(uint64_t a) {
+    if (*(volatile uint32_t*)(a + 4) != g_watch_id || InSp(a)) return 0;
+    if (!InSnap(a)) return 1;
+    return GetTickCount() - g_watch_t0 > 1000 && g_watch_chr && *(volatile uint32_t*)a >> 4 == g_watch_chr && a != PlayerChar() && ActorByHandle(g_watch_id) == a;
+}
 static __attribute__((noinline)) void WatchTick(void) {  // after CreateDynamic: collect actors that were not in the pre-spawn snapshot
     if (!g_watch) return;
     uint64_t cur[1024]; int n = Actors(cur, 1024);
-    for (int i = 0; i < n; ++i) if (!InSnap(cur[i]) && !InSp(cur[i]) && *(uint32_t*)(cur[i] + 4) == g_watch_id && (g_nsp < MAXSP || SpCompact() < MAXSP)) {
+    for (int i = 0; i < n; ++i) if (WatchNew(cur[i]) && (g_nsp < MAXSP || SpCompact() < MAXSP)) {
         float xyz[4] = {0}; memcpy(xyz, (void*)(cur[i] + 0x110), 16);
         g_sp_chr[g_nsp] = g_watch_chr;
         if (g_watch_session) FallbackTracked(g_watch_id, g_watch_chr);
@@ -215,11 +231,12 @@ static __attribute__((noinline)) void WatchTick(void) {  // after CreateDynamic:
         if (g_watch_slot >= 0 && g_watch_slot < N3T_SLOTS) { g_slot_act[g_watch_slot] = cur[i]; g_slot_chr[g_watch_slot] = g_watch_chr;
             memcpy(g_slot_sp[g_watch_slot], xyz, sizeof xyz); g_slot_sp_ok[g_watch_slot] = 1; SlotNew(g_watch_slot);
             // user #14304 / #14336 item 7: every summoned boss starts idle (AI held) until its own stance is set to Fight normally or a move repeats;
-            // the old SummonPassiveMs 'wait before attacking' timer is no longer used for menu summons.
-            if (SlotIdleDefault()) {  // #38077: only a Practice session starts summons idle; Boss Matches summons fight (CPU) from the start
+            // SummonStartsIdle 0: the SummonPassiveMs 'wait before attacking' timer instead. 2026-12-23: also without a session (Add a boss in the open).
+            if (SlotIdleDefault()) {  // #38077: not in a Boss Match or Boss Rush: summons fight (CPU) from the start there
                 memset(&g_sph[g_watch_slot], 0, sizeof g_sph[0]); g_sph[g_watch_slot].a = cur[i]; g_sph[g_watch_slot].t0 = GetTickCount();
-                g_sph[g_watch_slot].ms = SPH_TRAINING; g_sph[g_watch_slot].phase = 1; g_sph[g_watch_slot].sess = TrActive();
-                Log("SUMPASSIVE slot %c actor %p: idle by default, AI held until this boss is set to Fight normally or repeats a move (#14304 / #14309)", 'A' + g_watch_slot, (void*)cur[i]);
+                g_sph[g_watch_slot].ms = g_cfg_start_idle ? SPH_TRAINING : g_cfg_sum_passive; g_sph[g_watch_slot].phase = 1; g_sph[g_watch_slot].sess = TrActive();
+                if (g_cfg_start_idle) Log("SUMPASSIVE slot %c actor %p: idle by default, AI held until this boss is set to Fight normally (#14304 / #14309)", 'A' + g_watch_slot, (void*)cur[i]);
+                else Log("SUMPASSIVE slot %c actor %p: SummonStartsIdle 0, AI held for %d ms", 'A' + g_watch_slot, (void*)cur[i], g_cfg_sum_passive);
             } else { InterlockedExchange(&g_slot_fight[g_watch_slot], 1); Log("SUMPASSIVE slot %c actor %p: CPU-controlled by default (Boss Matches, #38077)", 'A' + g_watch_slot, (void*)cur[i]); }
             g_watch_slot = -1; }
         MvRepFresh(g_watch_chr);  // user #14462: a repeat armed for this character starts over for the new boss (idle first, one gap)
@@ -255,8 +272,10 @@ static int Despawn2(int idx, int deferDead) {
     for (int i = 0; i < n; ++i) if (cur[i] == a) found = 1;
     if (!found) { Log("DESPAWN #%d %p: not in actor table any more (already gone)", idx, (void*)a); SlotForget(g_sp_actor[idx]); g_sp_actor[idx] = 0; g_sp_handle[idx] = 0; return 0; }
     if (deferDead && DespawnDeadDefer(idx)) return 1;
+    if (g_aw.a == a) g_aw.a = 0;
+    if (g_mon.a == a) g_mon.a = 0;
     ActorDelete(a);
-    Log("DESPAWN #%d %p: native delete 2BF7E8 called", idx, (void*)a);
+    Log("DESPAWN #%d %p: queued for removal", idx, (void*)a);
     SlotForget(g_sp_actor[idx]); g_sp_actor[idx] = 0; g_sp_handle[idx] = 0;
     return 1;
 }
@@ -282,9 +301,8 @@ static __attribute__((noinline)) int FadeOutActor(int idx, float frames) {
 static int g_cfg_loot = 0, g_cfg_deathblow = 1, g_cfg_cutscene = 0, g_cfg_fin_timeout = 6000;
 // #7465/#7467 [Summon] KiBreakNoFinisher (default 0): no grapple finisher on a watched boss, gold Ki bar while it is Ki-broken, HP-0 window (see NfTick).
 static int g_cfg_nofin = 0, g_cfg_nofin_ms = 1000;
-// #38077: a Boss Matches session (practice 0) starts with the Boss Match defaults: boss loot OFF and no-finisher / HP-0 window OFF (live only, not saved).
-// A Practice session keeps whatever was set; the user's own values come back when the Boss Match ends (BossMatchRestore in TrainStop). The boss itself is CPU-controlled in a Boss Match (IhDefaultSession), summons included (SlotIdleDefault).
-static void BossMatchDefaults(void); static void BossMatchRestore(const char* why); static int g_bmd_on, g_bmd_loot, g_bmd_nofin;  // stash of the user's values while a Boss Match runs
+static void BossMatchDefaults(void);
+static volatile LONG g_rulesIni;  // 1 = the rules above are read from the ini (boss_rules_host.h: the Bosses tool has them from then on)
 static void MvSet(const uint32_t* ids, int n); static int MvForce(uint32_t id); static volatile LONG g_mv_hooked; static volatile int g_mv_nblock; static volatile LONG g_mv_vetoes, g_mv_rerolls;  // #9928 move toggles (defined before KiBreakTick)
 static void BhStart(uint32_t handle); static void IhStop(const char* why, int failed); static void IhDefault(int fresh); static void IhDefaultSession(void); static int IhWantIdle(void); static int IhAdoptBossHold(uint32_t handle, uint64_t actor);
 static int HpDmgHookInstall(const char* who); static void NfInstallHooks(void); static void NfBreakNow(uint64_t st, const char* why, uint64_t a); static uint64_t NfFirstBoss(void); static int NfPrimeHold(uint64_t a, DWORD ms);

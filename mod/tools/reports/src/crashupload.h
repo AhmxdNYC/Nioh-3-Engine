@@ -1,4 +1,4 @@
-// crashupload.h - automatic crash upload (bridge #64881, human #64860 / #64870; design notes/auto-report.md "crash" record).
+// crashupload.h - automatic crash upload (design notes/auto-report.md "crash" record).
 //
 // Every crash that crashreport.cpp catches (unhandled exception, abort, terminate, invalid parameter, purecall, engine fatal
 // popup) is also written as one JSON record to Nioh3CrashReports\pending\ in the engine root and then posted, with no prompt,

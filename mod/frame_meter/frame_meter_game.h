@@ -1314,6 +1314,7 @@ static void FmFeed(double gdt) {
     InterlockedIncrement(&g_fm_ver); g_fm_show = 1;
 }
 // ---- drawing (own thread; offline-testable) ----
+#include "../common/panel_beside.h"
 #include "frame_meter_draw.h"
 static BOOL CALLBACK FmFind(HWND h, LPARAM lp) { (void)lp;
     DWORD pid; GetWindowThreadProcessId(h, &pid); if (pid != GetCurrentProcessId() || !IsWindowVisible(h) || (GetWindowLongPtrW(h, GWL_EXSTYLE) & WS_EX_TRANSPARENT) || h == g_ap_wnd || h == g_fm_wnd || h == g_fd_wnd || h == g_sm_wnd || GetWindow(h, GW_OWNER)) return TRUE;
@@ -1321,6 +1322,7 @@ static BOOL CALLBACK FmFind(HWND h, LPARAM lp) { (void)lp;
     g_fm_game = h; return FALSE;
 }
 static int g_fm_H;  // game client height (font / bar scale)
+static FmBeside g_fm_beside;  // the note while the meter stands beside the menu
 // #38961: per-pixel alpha. Draw with GDI into a 32-bit DIB, then set alpha per pixel: colour key = clear, panel background = the
 // mod-panel translucency (menu_style kPanelBg 0x73), everything else (bars, text) opaque.
 static void FmRender(HWND wnd) {
@@ -1335,7 +1337,7 @@ static void FmRender(HWND wnd) {
     if (bmp && px) {
         HGDIOBJ ob = SelectObject(mem, bmp);
         n3_stroke_layered=1;
-        __try { FmPaint(mem, w, h, g_fm_H); } __except (EXCEPTION_EXECUTE_HANDLER) { }
+        __try { FmPaint(mem, w, h, g_fm_H); if (g_fm_beside.aside) N3BesideNote(mem, g_fm_beside.noteX, h - g_fm_beside.noteH, g_fm_beside.notePx, g_fm_beside.aside > 1 ? N3_BESIDE_SMALL : N3_BESIDE_NOTE); } __except (EXCEPTION_EXECUTE_HANDLER) { }
         n3_stroke_layered=0;
         GdiFlush();
         FmFinalizeAlpha(px,w,h);
@@ -1359,12 +1361,6 @@ static void FmRender(HWND wnd) {
                 style?"Ring":"Row",w,h,count[style],paint[style]/count[style],total[style]/count[style],peak[style]);
     }
 }
-static FmPlace FmPlaceMeter(int W, int H, int scale, int px, int py) {
-    const int s = FmScaleClamp(scale), sw = W * s / 100, sH = H * s / 100;
-    int cw, barH, lineH, pad; FmGeom(sw, sH, &cw, &barH, &lineH, &pad);
-    const int contentW = g_pst.v[PS_FRAME_STYLE] ? FmRingContentWidth(sw, sH) : cw * FM_DISPLAY_CELLS + lineH * 3 + pad * 2;
-    return FmPlaceRect(W, H, s, px, py, FmDrawHeight(sw, sH), contentW);
-}
 static inline __attribute__((always_inline)) int FmThreadWant(void) {
     const int have = g_fm_show || g_fmp_show;
     const int gameOk = g_fm_game && !IsIconic(g_fm_game);
@@ -1373,9 +1369,9 @@ static inline __attribute__((always_inline)) int FmThreadWant(void) {
     const int menu = GateMenuOpen();
     const uint8_t* lgs = GameState(); const int loading = lgs && lgs[2];  // #38144: no meter over a loading screen
     const int scope = FmScope(g_pst.v[PS_FRAME_METER], g_pst.v[PS_PLAYER_METER] || g_pst.v[PS_KI_WINDOW], g_pst_live != 0);
-    const int gameMenu = OvGameMenuHide();  // human #156704: hidden while a game menu is open (menustate's gate; the mod menu keeps it, #38920)
+    const int gameMenu = OvGameMenuHide();  // human #156704: hidden while a game menu or the mod menu is open (menustate's rule)
     const int want = scope && FmPanels() && gameOk && fg && !loading && !gameMenu;
-    { static int lastGm = -1, gmLogs; if (have && gameMenu != lastGm && gmLogs < 60) { ++gmLogs; Log("FRAME METER: game menu %s -> meter %s (#156704)", gameMenu ? "open" : "closed", want ? "shown" : "hidden"); } if (have) lastGm = gameMenu; }  // #38920: stays visible while the mod menu is open
+    { static int lastGm = -1, gmLogs; if (have && gameMenu != lastGm && gmLogs < 60) { ++gmLogs; Log("FRAME METER: menu %s -> meter %s (#156704)", gameMenu ? "open" : "closed", want ? "shown" : "hidden"); } if (have) lastGm = gameMenu; }
     if (have) {
         static int toldOn, toldWhy;
         if (want && !toldOn) { toldOn = 1; Log("FRAME METER: on screen"); }
@@ -1401,7 +1397,9 @@ static DWORD WINAPI FmThread(LPVOID p) {
         RECT cr; GetClientRect(g_fm_game, &cr); POINT o = {0, 0}; ClientToScreen(g_fm_game, &o);
         // human #156704: FrameMeterScale draws the whole meter (Row or Ring) as if the window were scale % as large, so every
         // size (cells, text, rings, legend) grows together; FrameMeterX / FrameMeterY place it (-1 = the automatic spot).
-        const FmPlace pl = FmPlaceMeter(cr.right, cr.bottom, g_pst.v[PS_FRAME_SCALE], g_pst.v[PS_FRAME_X], g_pst.v[PS_FRAME_Y]);
+        // While the mod menu covers that spot the meter stands beside the menu, smaller when there is no room for all of it.
+        int menu[6]; N3MenuPlace(menu);
+        const FmPlace pl = FmPlaceShown(cr.right, cr.bottom, g_pst.v[PS_FRAME_SCALE], g_pst.v[PS_FRAME_X], g_pst.v[PS_FRAME_Y], menu, &g_fm_beside);
         g_fm_H = pl.refH;
         const int hh = pl.h;
         RECT want_r = {o.x + pl.x, o.y + pl.y, o.x + pl.x + pl.w, o.y + pl.y + hh};

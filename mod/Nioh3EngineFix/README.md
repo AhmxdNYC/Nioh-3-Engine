@@ -8,8 +8,8 @@ files are changed, and nothing is left behind when the game exits.
 
 ## Which settings for which device
 
-- **ROG Ally X (RC72LA, Z1 Extreme, Radeon 780M, Bazzite + Proton):** GPU-bound (about 99 %; stock about 16 fps at MAX in Futamata). The GHDM shadow shader gives +6.4 to +8.7 % fps and the fogpar fog shader a little more (+0.15 to +0.30 fps). CPU fixes (W6, GF, WK, WG, CP, SPF, LK, ED) are fps-neutral but save CPU power. Loads: about 94 s -> 37-38 s with EP + SR (automatic under Proton). Needs `WINEDLLOVERRIDES="dinput8=n,b" %command%`.
-- **Desktop PC (Ryzen 5 7600X, RX 9070, 1440p, Windows 11):** CPU main-thread-bound, so the CPU fixes are the ones that matter. Stock all-off baseline about 149-153 fps standing, p99 14.3-14.7 ms; PP is kept (+2.9 %), B / GF / MQ gave nothing. Both devices use the same zip and ini.
+- **ROG Ally X (RC72LA, Z1 Extreme, Radeon 780M, Bazzite + Proton):** GPU-bound (about 99 %; stock about 16 fps at MAX in Futamata). The GHDM shadow shader gives about +0.5 % fps (the older +6.4 to +8.7 % is withdrawn) and the fogpar fog shader a little more (+0.15 to +0.30 fps). CPU fixes (W6, GF, WK, WG, CP, SPF, LK, ED) are fps-neutral but save CPU power. Loads, two separate tests: 96.0 -> 47.3 s with EP, 47.25 -> 38.45 s with SR on top (automatic under Proton). Needs `WINEDLLOVERRIDES="dinput8=n,b" %command%`.
+- **Desktop PC (Ryzen 5 7600X, RX 9070, 1440p, Windows 11):** CPU main-thread-bound, so the CPU fixes are the ones that matter. Stock all-off baseline about 149-153 fps standing, p99 14.3-14.7 ms; PP, B, GF and MQ gave no measurable gain (the older +2.9 % for PP is withdrawn). Both devices use the same zip and ini.
 
 ### What is new in 1.7.13 and 1.7.14 (plain language first)
 - **Open the menu three ways:** F10, Esc three times, or Start three times on a controller.
@@ -46,19 +46,19 @@ bytes and the original code it depends on (`patches.json` `deps`) are verified.
 | Key | What | Thread | Source script | Live switch | Stats (log `stats/s exp:` every 30 s, menu `Exp/s` line) |
 |---|---|---|---|---|---|
 | **W6** | The main thread's wait for Present to return (`while (flag) Sleep(0)`, 7D9E90) becomes a short pause-spin (`W6_SpinUs`, 50 µs) then `WaitOnAddress` on the flag (`W6_TimeoutMs`, 1 ms per round). A waker at the Present thread's flag clear (1A822D9) calls `WakeByAddressAll` when someone waits, so the wake is immediate; without the waker the timeout bounds it. GPU-bound handhelds spend most of the frame in this loop (Ally: [App]Game 96-99 % busy at 33 fps). | [App]Game | notes\d3d12-submission.md | yes | waits/s, average wait µs, slept vs spun, wakes |
-| **B** | Draw-list group-length search (3BC0C, type-3 path at 3BC17): galloping instead of a full binary search. +5 % main thread on PC in round 9. | [App]Game | patcher\gallop_live.fsx | yes (added: off = the original binary search) | - |
+| **B** | Draw-list group-length search (3BC0C, type-3 path at 3BC17): galloping instead of a full binary search. No gain on PC (-0.11 %; the older +5 % is withdrawn). | [App]Game | patcher\gallop_live.fsx | yes (added: off = the original binary search) | - |
 | **PP** | Streaming page-pool usage sweep (2523FC via 252677) only every `PP_Period`-th frame (4); skipped frames republish the last measurement. | [App]Game | patcher\drawprep_elim.fsx | yes | sweeps skipped/s |
 | **FPC** | Per-frame cache for material `FindParam` (vtable slot 38FB9D8). Cached only on [App]Game, for string-literal names; entries expire every frame. The mod finds [App]Game by its thread name once frames advance (log `FPC: [App]Game is TID ...`). | [App]Game | patcher\drawprep_elim.fsx | yes | hit rate |
 | **AABB** | OBB→AABB (6EA50) in SSE, bit-identical results (300k random boxes in the script). | game update (Scheduler0) | re\scripts_logic\logic_live.fsx | yes | - |
-| **M1** | Meshlet-request workers cache the page-pool capacity sum (rdtsc window + list-head key) instead of re-walking the list per chunk (49131). | workers | re\scripts_workers\workers_live.fsx | yes | cache refreshes/s |
+| **M1** | Meshlet-request workers walk the page-pool list once per call and keep the capacity sum in their own stack frame, instead of re-walking the list per chunk (A0E51, reset A0CF1 on 3.00.02). | workers | re\scripts_workers\workers_live.fsx | yes | cache refreshes/s |
 | **M2** | 5 `lock cmpxchg` "atomic loads" in the meshlet worker become plain loads. | workers | workers_live.fsx | next launch | - |
 | **J1** | 8 `lock cmpxchg` loads in the job-queue polls (411C0/40800/403A0/3E7CC) become plain loads. | all job workers | workers_live.fsx | next launch | - |
-| **X1** | The per-frame active-pad scan (435BB7) skips XInput slots the game already marked as not connected. Chains through the current IAT entry, so the mod menu's pad hook keeps working. | [App]InputUpdateWorker | re\scripts_input\input_live.fsx | yes | skipped calls/s |
+| **X1** | The game asks XInput only for slots with a pad, in the per-frame active-pad scan and in its own search every 2 s. A thread of ours looks for new pads (once a second without a pad, else when Windows reports a device) and hands them to the game's own search. In doubt (Proton / Wine, foreign XInput hook, no device reports, our thread hangs) every call goes through. Chains through the current IAT entry, so the mod menu's pad hook keeps working. | [App]InputUpdateWorker | re\scripts_input\input_live.fsx | yes | skipped calls/s |
 | **E1** | Effects nobody can see (NoDisp) update every `E1_N`-th pass (2) with N× the time step. Visible effects untouched. | game update | re\scripts_fx\fx_live.fsx | yes | skipped/s |
 | **S1** | `PAUSE` in the main thread's end-of-frame busy spin on the dispatcher (418F68, 17 bytes). | [App]Game | re\scripts_d3d12\drainspin_pause.fsx | next launch | - |
 
-**W6 is confirmed on the ROG Ally** (FG off): main thread 98 % -> 23 % CPU, GPU clock 1064 -> 1450 MHz, +7-12 % fps.
-The others are still untested in-game.
+**W6 saves processor time, not frames:** about 0.75 of a core on the ROG Ally, 0.2 to 0.5 on PC 2. The older "+7-12 % fps" on the Ally is
+withdrawn: that test also changed `VKD3D_SWAPCHAIN_LATENCY_FRAMES`. All results: `docs/PERFORMANCE_CHANGES.md`.
 
 Skipped: none of the requested patches. AABB's optional call counter (`count` mode of the script) was not ported (a
 shared counter on a multi-threaded hot path).
@@ -221,7 +221,7 @@ shorter quantum. **P1E7**: prefetch of the next texture's streaming object in th
   third-party loader (Ultimate ASI Loader, also used by Nioh3Fix); whether a loader version needs its shims after
   loading cannot be proven from the game side, and the saving after GF is 0.01-0.05 core.
 
-### 1.7.12: MQ, PT1, DL - three offline-proved CPU patches (all default 0)
+### 1.7.12: MQ, PT1, DL - three offline-proved CPU patches (first shipped off; PT1 and DL are on now)
 From `notes\streaming-anim.md` section 4 (MQ, PT1) and `notes\collision-opt.md` (DL); ports of `patcher\mq_live.fsx`,
 `pt1_live.fsx`, `collbook_live.fsx`. Every site, original byte and dependency range is verified before writing.
 Same results as stock; PC-side CPU only (the Ally is GPU-bound: expect 0 fps there, a little less worker CPU / power).
@@ -376,7 +376,7 @@ compute chain on the graphics queue vs a compute queue with the engine's fence p
 
 * Nioh 3 on Steam, **3.00.01 or later**. On a game version the mod does not know, each patch goes in only when its addresses are
   found by byte pattern and the original bytes match; the rest stays off and the log says so. On an exe older than 3.00.01 (the log
-  says `UNKNOWN BUILD`) most features stay off.
+  says `UNKNOWN BUILD`) that is the same: many fixes also know the code of 2.02, a fix that does not stays off.
 * Windows 10/11 x64, or Linux/Steam Deck via Proton.
 * An ASI/DLL loader (see below). The mod is a plain x64 DLL with no runtime dependencies (static CRT).
 
@@ -421,7 +421,7 @@ how the online sync code reacts. **For online co-op set `VRR = 0`** in the ini. 
   * `MaxFps`: with the in-game cap at 120, raise the limiter to 144/165/240, or 0 = unlocked. This is
     **experimental**: script timers and frame pacing above 120 have not been fully verified.
   * `MenuQuantize = 1` only if menu key-repeat misbehaves. Leave it at 0 if you use Nioh3Fix.
-* `[Patches]` also has the experimental keys `W6 B PP FPC AABB M1 M2 J1 X1 E1 S1` (0 = off, see above).
+* `[Patches]` also has the experimental keys `W6 B PP FPC AABB M1 M2 J1 E1 S1` (0 = off, see above).
 * `[Tuning]`: W3/R1 wait times and the L1 margin. The defaults match the tested values. Experimental:
   `PP_Period` (2/4/8/16), `E1_N` (1/2/4/8), `W6_SpinUs` (0-2000), `W6_TimeoutMs` (1-16).
 * `[Patches] IK`, `TS` (input latency, 0 = off) and `[Tuning] IK_PadWaitCapMs` (0-8, default 0 = no wait).
@@ -544,7 +544,7 @@ game's pause menu, or on the title screen.
 * All of this is configurable in `[Menu]`: key, hold button or combo (`Back+Start`, `L3+R3`, ...), hold time, text
   size, the reminder, and `FrameGenToggle` (see below).
 
-What it shows (1.7.13 layout): every row has a **plain name** with the technical id small and dim after it (`CPU waits sleep instead of spinning  (W6)`), grouped under the headers **Display & overlay**, **Frame generation**, **Performance fixes (safe)**, **Experimental** (CPU / GPU Proton), **Diagnostics / logging**, **Next launch** and **Save & exit**. The bottom of the panel explains the selected row in two lines: what it does, then whether it changes the picture or only timing, whether it applies now or at the next launch, and the measured effect where known (for example `CPU only: no fps change on the Ally`, `About 0 on the Ally, 2-3 % on PC`). The list scrolls when it does not fit (`rows a-b of N` in the title).
+What it shows (1.7.13 layout): every row has a **plain name** with the technical id small and dim after it (`CPU waits sleep instead of spinning  (W6)`), grouped under the headers **Display & overlay**, **Frame generation**, **Performance fixes (safe)**, **Experimental** (CPU / GPU Proton), **Diagnostics / logging**, **Next launch** and **Save**. The bottom of the panel explains the selected row in two lines: what it does, then whether it changes the picture or only timing, whether it applies now or at the next launch, and the measured effect where known (for example `CPU only: no fps change on the Ally`, `About 0 on the Ally, 2-3 % on PC`). The list scrolls when it does not fit (`rows a-b of N` in the title).
 * **Game's own performance display:** Nioh 3 has no retail setting for it. The KTGL fps overlay (`GfxDevice+0x76F0`) is compiled out (`notes\osd-design.md` section 1A), so the menu row says `not in this game build`; the mod's own counter is the one to use.
 
 Details by group (older description):

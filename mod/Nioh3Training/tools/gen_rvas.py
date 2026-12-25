@@ -2,6 +2,7 @@ r"""gen_rvas.py (Nioh3Training) - the pattern table behind Grva() (src/common/ga
 
     py tools/gen_rvas.py DUMP          # add patterns for every new fixed RVA the sources use (needs capstone + numpy)
     py tools/gen_rvas.py DUMP --all    # re-derive every entry
+    py tools/gen_rvas.py --older 2.02 DUMP RVA[=PLACE]...   # add that version's own pattern to these rows ("older"), DUMP = its image
     py -I tools/gen_rvas.py --check    # exit 1 if rvas_gen.h is stale, a fixed RVA of Training is not in rvas.json or a row has no user
     py -I tools/gen_rvas.py            # drop rows no source uses, rvas.json -> src/common/rvas_gen.h
 
@@ -19,6 +20,12 @@ spec = importlib.util.spec_from_file_location("ef_gen_rvas", ROOT / "mod" / "Nio
 g = importlib.util.module_from_spec(spec)
 sys.path.insert(0, str(ROOT / "tools"))
 spec.loader.exec_module(g)
+
+
+def older_table(doc, kinds):  # nothing at all without such rows
+    rows = g.older_rows(doc, kinds)
+    return ["static const GrDef k_grolder[] = {  // the same code as an older game version has it (rvas.json \"older\")"] + rows + [
+        "};", "#define GR_OLDER_COUNT ((int)(sizeof(k_grolder) / sizeof(k_grolder[0])))"] if rows else []
 
 
 def render(doc):
@@ -50,6 +57,7 @@ def render(doc):
     ] + rows + [
         "};",
         "#define GR_COUNT ((int)(sizeof(k_grdefs) / sizeof(k_grdefs[0])))",
+    ] + older_table(doc, kinds) + [
         "",
     ])
 

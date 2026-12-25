@@ -7,6 +7,9 @@
 //   Nioh3Weather_Set(int what, int value, int save) sets live value and persists to Nioh3Weather.ini
 //   Nioh3Mod_Init(const void* api)                  Layout-2 module entrypoint (returns 7)
 //
+// Service "weather" (shared/abi/weather_abi.h): another mod borrows the weather for a while (Boss Rush's "Random weather"); weather_hold_calc.h.
+// A borrowed weather is only drawn: it is never the player's choice, never in Get, never in the ini.
+//
 // Reads Nioh3Weather.ini in its own folder (Mods/Weather/Nioh3Weather.ini); it is made with the stock sky when missing.
 // Training has no sky code of its own (#204526).
 //
@@ -35,6 +38,9 @@
 #include "../common/env_weather.h"  // time of day / weather presets, sky field writes (shared with Training)
 #include "../shared/start_line.h"
 #include "../shared/n3abort.h"
+#include "../shared/abi/n3svc.h"
+#include "../shared/abi/weather_abi.h"
+#include "weather_hold_calc.h"
 
 typedef void (*WxEnvFn)(uint64_t);
 
@@ -45,6 +51,8 @@ static volatile LONG g_wx_ready = 0;    // 1 once .text is decrypted and GrVerif
 static volatile LONG g_wx_logs = 0;
 static volatile LONG g_wx_saving = 0;
 static int g_wx_evOk = -1;
+static WxHold g_wx_hold;                // the weather another mod borrowed (service "weather")
+static SRWLOCK g_wx_holdLock = SRWLOCK_INIT;  // its writers only; the game's thread just reads
 static uint64_t g_wx_S = 0;
 static PstEnvField g_wx_fTod, g_wx_fWx[PS_EF_N];
 static char g_wx_ini[MAX_PATH];
@@ -134,15 +142,32 @@ static __attribute__((noinline)) void WxField1(uint64_t S, uint32_t off, PstEnvF
     }
 }
 
-static __attribute__((noinline)) void WxApplyAll(uint64_t S) {
+// what the sky shows now: nothing of ours while the mod is turned off live (as Stock, so the values we wrote go back), a borrowed weather
+// before the player's own
+static void WxWanted(int* tod, int* wx) {
+    const int on = lg_on();
+    *tod = on ? (int)g_wx_tod : 0;
+    *wx = on ? WxHoldShown(&g_wx_hold, (int)g_wx_preset, GetTickCount64()) : 0;
+}
+
+// live = 0: only take back what we wrote
+static void WxWriteSky(uint64_t S, int live, int tod, int wx) {
     static const char* const nm[PS_EF_N] = {
         "Cloudy", "Temperature", "Humidity", "Precipitation", "Foggy", "Hazy",
         "SkyClearly", "RainDropPrecipitation", "FogKeyLightScatter",
         "GustPower", "GustIntervalPower", "Tree2WindScaler"
     };
-    const int live_on = lg_on();  // turned off live: as Stock, so the values we wrote go back below
-    const int tod = live_on ? (int)g_wx_tod : 0;
-    const int wx = live_on ? (int)g_wx_preset : 0;
+    WxField1(S, 0xB0, &g_wx_fTod, live && tod > 0, PstTodFraction(tod), "SkylightDateTime");
+    for (int f = 0; f < PS_EF_N; ++f) {
+        float v = 0;
+        const int on = live && PstWeatherValue(wx, f, &v);
+        if (on || g_wx_fWx[f].wrote) WxField1(S, PstEnvFieldOff(f), &g_wx_fWx[f], on, v, nm[f]);
+    }
+}
+
+static __attribute__((noinline)) void WxApplyAll(uint64_t S) {
+    int tod, wx;
+    WxWanted(&tod, &wx);
     int any = g_wx_fTod.wrote;
     for (int f = 0; f < PS_EF_N && !any; ++f) any = g_wx_fWx[f].wrote;
     if (!any && !tod && !wx) return;
@@ -157,13 +182,7 @@ static __attribute__((noinline)) void WxApplyAll(uint64_t S) {
         memset(&g_wx_fTod, 0, sizeof g_wx_fTod);
         memset(g_wx_fWx, 0, sizeof g_wx_fWx);
     }
-    const int live = scope == 2;
-    WxField1(S, 0xB0, &g_wx_fTod, live && tod > 0, PstTodFraction(tod), "SkylightDateTime");
-    for (int f = 0; f < PS_EF_N; ++f) {
-        float v = 0;
-        const int on = live && PstWeatherValue(wx, f, &v);
-        if (on || g_wx_fWx[f].wrote) WxField1(S, PstEnvFieldOff(f), &g_wx_fWx[f], on, v, nm[f]);
-    }
+    WxWriteSky(S, scope == 2, tod, wx);
 }
 
 static void WxEnvDetour(uint64_t S) {
@@ -276,7 +295,7 @@ static DWORD WINAPI WxWorker(LPVOID p) {
     GrVerify();  // fills the RVA table on an unknown build (DLC2); logs "game RVAs ..."
     InterlockedExchange(&g_wx_ready, 1);
     for (;;) {
-        if ((g_wx_tod || g_wx_preset) && g_wx_hooked == 0) {
+        if ((g_wx_tod || g_wx_preset || WxHoldNow(&g_wx_hold, GetTickCount64())) && g_wx_hooked == 0) {
             WxHookInstall();
         }
         if (g_wx_saving == 0 && g_wx_ini[0]) {
@@ -323,10 +342,37 @@ __declspec(dllexport) int Nioh3Weather_Set(int what, int value, int persist) {
     return v;
 }
 
+// ---- the service "weather" (weather_abi.h). Any thread; the hook goes in on our worker. ----
+_Static_assert(N3WEATHER_CLEAR == PS_WX_CLEAR && N3WEATHER_SNOW == PS_WX_SNOW && N3WEATHER_COUNT == PS_WX_N - 1, "the service's weathers are the presets");
+static int32_t WxSvcState(void) {
+    if (g_wx_hooked == 2) return N3WEATHER_UNAVAILABLE;
+    return lg_on() ? N3WEATHER_READY : N3WEATHER_OFF;
+}
+static int32_t WxSvcRelease(const char* owner) {
+    AcquireSRWLockExclusive(&g_wx_holdLock);
+    const int was = WxHoldDrop(&g_wx_hold, owner, GetTickCount64());
+    ReleaseSRWLockExclusive(&g_wx_holdLock);
+    if (was) Log("WEATHER: %s gave the weather back, the player's own is %s", owner, PstWeatherName((int)g_wx_preset));
+    return was;
+}
+static int32_t WxSvcRequest(const char* owner, int32_t weather) {
+    if (WxSvcState() != N3WEATHER_READY) { WxSvcRelease(owner); return 0; }
+    AcquireSRWLockExclusive(&g_wx_holdLock);
+    const int rc = WxHoldTake(&g_wx_hold, owner, weather, GetTickCount64());
+    ReleaseSRWLockExclusive(&g_wx_holdLock);
+    if (rc == 2) Log("WEATHER: %s for %s; the player's own (%s) stays saved", PstWeatherName(weather), owner, PstWeatherName((int)g_wx_preset));
+    return rc != 0;
+}
+static const char* WxSvcName(int32_t weather) { return PstWeatherName(weather); }
+static const N3WeatherSvc g_wx_svc = {N3_SVC_HDR(N3WeatherSvc, N3_WEATHER_SVC_VERSION), WxSvcState, WxSvcRequest, WxSvcRelease, WxSvcName};
+
 __declspec(dllexport) int Nioh3Mod_Init(const void* api) {
+    const Nioh3CoreApi* const core = (const Nioh3CoreApi*)api;
     N3_START_LOG(Log, api);
     N3Abort_Install(api, "Weather", Log);
-    lg_bind((const Nioh3CoreApi*)api, "Weather");
+    lg_bind(core, "Weather");
+    if (NIOH3_CORE_HAS_V4(core) && !core->svc_publish(N3_WEATHER_SVC, N3_WEATHER_SVC_VERSION, &g_wx_svc, (uint32_t)sizeof g_wx_svc, "Weather"))
+        Log("WEATHER: service \"%s\" refused (another owner holds the name)", N3_WEATHER_SVC);
     return 7;
 }
 

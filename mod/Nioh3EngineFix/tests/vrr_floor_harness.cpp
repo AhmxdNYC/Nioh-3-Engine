@@ -5,6 +5,15 @@
 extern "C" {
 uint32_t CallFps(void* g, uint32_t tier);
 uint32_t CallHold(void* entry);
+uint32_t CallTick();
+uint32_t CallTickGate();
+void TickClobber();
+void StubGetter();
+uint32_t g_stubAl = 0;
+extern void (*tick_fn)();
+extern void (*tick_getter)();
+extern uint64_t vrr_rawNs;
+extern uint32_t tick_on, tick_passes, tick_off;
 uint32_t CallFpsOvr(void* g, uint32_t tier, uint32_t g620);
 extern uint32_t vrr_teArm, vrr_ovrFrames, vrr_ovrVal, vrr_teFrames, vrr_clampFrames;
 extern uint64_t vrr_clampLostNs;
@@ -13,19 +22,20 @@ extern float vrr_hsK;  // GH #159 HitStopFix drain scale
 extern uint64_t vrr_minNs[3], vrr_maxNs[3], vrr_pNear, vrr_floorNs, vrr_floorHoldNs, vrr_floorProbeNs;
 extern uint32_t vrr_enable, vrr_tier, vrr_capCur, vrr_arm[3], vrr_cap[3], vrr_fpsOut, vrr_floorOn, vrr_floorEnters;
 // caves.asm externs not used by caveFps
-void L1Wait() {} void W6Wait() {} void MWWait() {} void MWComplete() {} void WgWake() {} void WgSleep() {}
+void L1Wait() {} void W6Wait() {} void MWWait() {} void MWComplete() {} void WgWake() {} void WgSleep() {} void VstLevel() {}
 void GfWait() {} void DsQpc() {} void RDWait() {} void RDComplete() {} void FwpRound() {} void HvPace() {}
 void AWWait() {} void AWComplete() {} void SRJWait() {} void PdsBackoff() {}
 }
 static uint8_t G[0x800];
 static uint32_t nearPage[4];
 static uint64_t now = 1000000000ull;
+static uint32_t g_mode = 0;  // what the game hands to SetFrameMode after P1
 static int fails = 0;
 #define CHECK(c, ...) do { if (!(c)) { ++fails; printf("FAIL " __VA_ARGS__); printf("\n"); } } while (0)
 static void Frame(double fps, uint32_t tier = 120) {
     now += (uint64_t)(1e9 / fps);
     memcpy(G + 0x7D8, &now, 8);
-    CallFps(G, tier);
+    g_mode = CallFps(G, tier);
 }
 static void FrameOvr(double fps, uint32_t tier, uint32_t g620) {
     now += (uint64_t)(1e9 / fps);
@@ -53,6 +63,7 @@ int main() {
     Setup(0);
     for (int i = 0; i < 68 * 5; ++i) Frame(68);
     CHECK(vrr_floorOn == 0 && vrr_tier == 120 && vrr_capCur == 120 && StepFps() == 68, "off: on=%u tier=%u cap=%u stepfps=%u", vrr_floorOn, vrr_tier, vrr_capCur, StepFps());
+    CHECK(g_mode == 120, "off: the game keeps its 120 mode (%u)", g_mode);
     // 2. floor 90: 68 fps -> after ~2 s acts as the 60 tier
     Setup(90);
     for (int i = 0; i < 68; ++i) Frame(68);
@@ -62,6 +73,7 @@ int main() {
     for (int i = 0; i < 10; ++i) Frame(60);
     CHECK(vrr_tier == 60 && vrr_capCur == 60 && StepFps() == 60 && nearPage[0] == 2 && nearPage[1] == 1,
           "floor mode = 60 tier: tier=%u cap=%u stepfps=%u t120=%u t60=%u", vrr_tier, vrr_capCur, StepFps(), nearPage[0], nearPage[1]);
+    CHECK(g_mode == 60, "floor mode: the game must leave its half-rate 120 mode too (%u)", g_mode);
     // 3. probe after 30 s: back to 120 for re-measure
     for (int i = 0; i < 60 * 31; ++i) Frame(60);
     CHECK(vrr_floorEnters >= 1, "probe");
@@ -177,6 +189,32 @@ int main() {
         vrr_enable = 0; Frame(80);
         CHECK(vrr_hsK == 1.0f, "hsK with VRR off = %.3f (want 1.0)", vrr_hsK);
         vrr_enable = 1;
+    }
+    // 10. RealTick: tick_fn runs once per frame and may change any volatile register; the site caves
+    {
+        Setup(0);
+        tick_fn = &TickClobber;
+        for (int i = 0; i < 10; ++i) Frame(84);
+        CHECK(g_mode == 120 && StepFps() == 84 && vrr_tier == 120 && vrr_capCur == 120, "tick_fn: r8d=%u stepfps=%u", g_mode, StepFps());
+        CHECK(vrr_rawNs == (uint64_t)(1e9 / 84), "raw interval %llu", (unsigned long long)vrr_rawNs);
+        Frame(500);
+        CHECK(vrr_rawNs == 2000000ull && StepFps() == 120, "raw interval is not clamped (%llu)", (unsigned long long)vrr_rawNs);
+        FrameOvr(84, 120, 60);
+        CHECK(vrr_rawNs == 0, "a stock frame has no interval");
+        tick_fn = nullptr;
+        tick_getter = &StubGetter;
+        for (uint32_t al = 0; al < 2; ++al) {
+            g_stubAl = al;
+            tick_on = 0;
+            CHECK(CallTick() == 1 - al && CallTickGate() == al, "stock parity %u: passes %u gate %u", al, CallTick(), CallTickGate());
+            tick_on = 1;
+            for (uint32_t p = 0; p < 3; ++p) {
+                tick_passes = p;
+                tick_off = p == 0;
+                CHECK(CallTick() == p && CallTickGate() == (p == 0), "passes %u: %u gate %u", p, CallTick(), CallTickGate());
+            }
+        }
+        tick_on = 0;
     }
     printf(fails ? "vrr floor harness FAILED (%d)\n" : "vrr floor harness ALL PASSED\n", fails);
     return fails ? 1 : 0;

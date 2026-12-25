@@ -9,8 +9,14 @@
 #include "../../common/menu_link.h"
 #include "../../crash_guards/assertguard.h"
 #include "../../crash_guards/bannerguard.h"
+#include "bitflipguard.h"
 #include "../../crash_guards/coreguard.h"
 #include "../../crash_guards/devresetguard.h"
+#include "exitguard.h"
+#include "ef_context.h"
+#include "gadgetlistguard.h"
+#include "uinodeguard.h"
+#include "install_notice.h"
 #include "../../crash_guards/motionguard.h"
 #include "../../crash_guards/padguard.h"
 #include "../../crash_guards/resinfoguard.h"
@@ -21,6 +27,7 @@
 #include "../../input/padmaplock.h"
 #include "../../input/unfocused.h"
 #include "../../loading/bootnotice.h"
+#include "../../shared/ef_ctx_keys.h"
 
 namespace efguards {
 namespace {
@@ -66,6 +73,11 @@ void StartResinfoguard(const Ctx& c) { resinfoguard::Start(Info<resinfoguard::St
 // coreguard.h (#307): a soul core with no game data is skipped
 void StartCoreguard(const Ctx& c) { coreguard::Start(reinterpret_cast<uintptr_t>(c.base), &Log); }
 
+// exitguard.h: the process ends when the game has closed, before the game frees memory its render threads still use
+void StartExitguard(const Ctx& c) {
+    exitguard::Start(reinterpret_cast<uintptr_t>(c.base), &Log, [] { reports::SetState("game", "closed"); });
+}
+
 // BannerGuard (bannerguard.cpp, [General] BannerGuard = 1): an area-name banner closed by a pause while it starts
 // (key reset to id 0) skips its text instead of reading a missing area record (GitHub #213; game-side)
 void StartBannerguard(const Ctx& c) { bannerguard::Start(Info<bannerguard::StartInfo>(c)); }
@@ -87,6 +99,42 @@ void StartHidpoll(const Ctx& c) {
 // AssertGuard (assertguard.cpp, [General] AssertGuard = 1): a game assert logs its message and continues past the
 // game's leftover debug break instead of closing (GitHub #153; the call sites' own recovery code runs)
 void StartAssertguard(const Ctx& c) { assertguard::Start(Info<assertguard::StartInfo>(c)); }
+
+// BitFlipGuard (bitflipguard.cpp, [General] BitFlipGuard = 1): a std::map walk whose pointer has one wrong bit gets the right one when it
+// can be proven. The count goes to the crash report, and the player is told once.
+DWORD WINAPI TellBitFlip(void*) {
+    static const char* const kLines[1] = {"The game hit a bad value and was kept running."};
+    switch (installnotice::Queue(&menulink::NoticeBox, [](DWORD ms) { Sleep(ms); }, kLines, 1, 10.0f)) {
+    case installnotice::End::Queued: Log("BITFLIPGUARD: the player was told on screen"); break;
+    case installnotice::End::NoOverlay:
+    case installnotice::End::Busy: Log("BITFLIPGUARD: no free overlay notice, so this stays a log line"); break;
+    }
+    return 0;
+}
+void OnBitFlip(long repairs, const char* last) {
+    reports::SetStateF("memory bit errors", "%ld repaired, last %s", repairs, last);
+    if (repairs == 1)
+        if (const HANDLE h = CreateThread(nullptr, 0, TellBitFlip, nullptr, 0, nullptr)) CloseHandle(h);
+}
+void StartBitflipguard(const Ctx& c) {
+    auto bi = Info<bitflipguard::StartInfo>(c);
+    bi.onRepair = &OnBitFlip;
+    bitflipguard::Start(bi);
+}
+
+// UiNodeGuard (uinodeguard.cpp, [General] UiNodeGuard = 1): a null piece in a menu or HUD layout is left out for a frame
+void StartUinodeguard(const Ctx& c) {
+    auto ui = Info<uinodeguard::StartInfo>(c);
+    ui.onSkip = [](long n, const char* last) { reports::SetStateF("null menu pieces", "%ld left out, last %s", n, last); };
+    uinodeguard::Start(ui);
+}
+
+// GadgetListGuard (gadgetlistguard.cpp, [General] GadgetListGuard = 1): a missing part in a stage object's part list is read again or passed over
+void StartGadgetlistguard(const Ctx& c) {
+    auto gi = Info<gadgetlistguard::StartInfo>(c);
+    gi.onSkip = [](long n, const char* last) { reports::SetStateF("missing object parts", "%ld passed over or read again, last %s", n, last); };
+    gadgetlistguard::Start(gi);
+}
 
 // HoldKeyGap (holdkeygap.cpp, [General] HoldKeyGap = 3 default): a move branch key that falls between two uneven frames
 // (held attack -> martial art at frame 12) is tested instead of skipped (human #120716, notes/hold-re-120730.md)
@@ -113,10 +161,14 @@ void Start(const Ctx& c) {
     StartMotionguard(c);
     StartResinfoguard(c);
     StartCoreguard(c);
+    StartExitguard(c);
     StartBannerguard(c);
     StartDevresetguard(c);
     StartHidpoll(c);
     StartAssertguard(c);
+    StartBitflipguard(c);
+    StartUinodeguard(c);
+    StartGadgetlistguard(c);
     StartHoldkeygap(c);
     StartBootnotice(c);
 }

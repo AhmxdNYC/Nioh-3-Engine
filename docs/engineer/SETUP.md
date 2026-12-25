@@ -1,10 +1,11 @@
 # Developer setup: toolchain, builds, install, logs, releases
 
-**What this is.** An end-to-end setup guide for a new engineer on the Nioh 3 (Steam, 3.00.01 or later) ASI mod project.
-It covers what to install, how each of the four mods is built, where files go in the game folder, how settings
+**What this is.** An end-to-end setup guide for a new engineer on the Nioh 3 (Steam, 3.00.01 or later) mod project.
+It covers what to install, how the modules are built (the four oldest ones in detail), where files go in the game folder, how settings
 and logs work, how to put a dev build over a release and roll back, and how releases are packaged.
 **Truth source.** Written against the 1.8.x tree. The public repository now carries the live source, and the mod has
-since split into 22 modules (a loader plus `Performance` and `Mods` DLLs). For the current toolchain, build commands,
+since split into 48 modules: Core with its loader, 16 tools and 31 mods ([ARCHITECTURE.md](../dev/ARCHITECTURE.md)). Where a
+section below says "next to the `.asi`", read "in the module's own folder". For the current toolchain, build commands,
 incremental builds and tests, use [docs/BUILDING.md](../BUILDING.md). It replaces sections 2.3, 4 and 4.6 below where
 they differ.
 **Read next.** [CONTRIBUTING.md](../../CONTRIBUTING.md) (decompiling workflow), [PUBLIC_EXCLUSIONS.md](../../PUBLIC_EXCLUSIONS.md)
@@ -12,17 +13,18 @@ they differ.
 
 ---
 
-## 1. The four mods at a glance
+## 1. The four oldest mods at a glance
 
-All four are 64-bit DLLs renamed `.asi`. They are loaded by an ASI loader (section 3) into `Nioh3.exe`. All patching
-is done in memory at run time; no game file is changed.
+Until November 2026 these four were the whole project, each an `.asi` of its own. Now they are 4 of 31 mods, and every mod is a 64-bit
+DLL that `Nioh3Engine.asi` loads into `Nioh3.exe` (section 3). Three of the build scripts still name their output `.asi`; it is
+installed as `.dll`. All patching is done in memory at run time; no game file is changed.
 
 | Mod | Language / compiler | Source | Role |
 |---|---|---|---|
-| `Nioh3EngineFix.asi` | C++17, MSVC + MASM (`ml64`) | `mod/Nioh3EngineFix/` | Engine fixes and CPU/GPU optimizations, crash guards. |
-| `Nioh3BossRematch.asi` | C++17, MSVC | `mod/Nioh3BossRematch/` | Boss logger, Boss Matches (rematch / "Fight now"), Practice catalogue, Spirit camera add-on, soul-core forms. Has its own overlay and an optional local pipe for tests. |
-| `Nioh3Training.asi` | C (clang via `zig cc`) | `mod/Nioh3Training/` | Training engine: arena swap, summon, drills, frame meter, style meter, boss vitals, player log. Driven by a command file and by the hosted menu. |
-| `Nioh3CamKiProbe.asi` | C++17, MSVC | `mod/Nioh3CamKiProbe/` | Read-only probe (camera / Ki); it ships with a self-test executable that the build runs. |
+| `Nioh3EngineFix.dll` | C++17, MSVC + MASM (`ml64`) | `mod/Nioh3EngineFix/` | Engine fixes and CPU/GPU optimizations, crash guards. |
+| `Nioh3BossRush.dll` | C++17, MSVC | `mod/bossrush/` | Boss Rush: One boss (`mod/bossrush/one`: boss logger, one boss in its own arena, "Fight now", Practice catalogue) and A run. Has an optional local pipe for tests. The soul-core forms are a mod of their own, `mod/soulcores`. |
+| `Nioh3Training.dll` | C (clang via `zig cc`) | `mod/Nioh3Training/` | Training engine: summon, drills, boss vitals. Frame meter, style meter and player log are modules of their own. Driven by a command file and by the hosted menu. |
+| `Nioh3CamKiProbe.dll` | C++17, MSVC | `mod/Nioh3CamKiProbe/` | Camera distance, lens, angle and lock-on; it ships with a self-test executable that the build runs. |
 
 The in-game mod menu, the overlay and the update notice are a tool, `Nioh3Menu.dll` (C++17, MSVC; `mod/tools/menu/` and `mod/overlay/`),
 loaded from `Mods\Tools\Menu`. It also hosts the other mods' pages.
@@ -48,7 +50,7 @@ Individual patches also verify their own bytes, so a mismatch skips that patch i
 | Windows 10/11 x64 | building and running tests | Builds are Windows-native. Linux/Proton is a *runtime* target only. |
 | MSVC x64 (`cl`, `link`, `ml64`, `rc`) + Windows SDK | EngineFix, BossRematch, CamKiProbe, and the C++ test harnesses | Visual Studio or Build Tools with the "VC.Tools.x86.x64" component. Everything is built Release x64, `/O2 /MT` (static CRT, so no VC++ redistributable is needed on the player's PC). |
 | Python 3.10+ (`py` launcher) | generators, checks, packaging, installer, most tests | Scripts are run as `py -I script.py` (isolated mode: no `sys.path` pollution). Standard library only for everything in `release/`. |
-| `ziglang` (`pip install --user ziglang`) | `Nioh3Training.asi` only | Training is C and is built with `py -m ziglang cc`. No MSVC needed for it. |
+| `ziglang` (`pip install --user ziglang`) | Training and the other C modules (table in BUILDING.md) | Built with `py -m ziglang cc`. No MSVC needed for them. |
 | Your own copy of the game, 3.00.01 or later | live testing, and any step that needs a decrypted dump | See CONTRIBUTING.md for making the decrypted dump from your own install. Never commit it. |
 
 ### 2.2 Optional
@@ -78,35 +80,38 @@ If none is found the script prints `ERROR: no MSVC toolchain found` and exits 1.
 
 ### 3.1 Game folder layout
 
-The game folder is the one with `Nioh3.exe` (Steam: Manage, Browse local files). A full install puts everything
-**next to `Nioh3.exe`**:
+The game folder is the one with `Nioh3.exe` (Steam: Manage, Browse local files). A full install puts this
+next to `Nioh3.exe`:
 
 ```
 Nioh3.exe
 dinput8.dll                       Ultimate ASI Loader (ThirteenAG, MIT) - not built here, not in this repo
-Nioh3EngineFix.asi / .ini         (+ .log, .rebarnotice after first run)
-Nioh3BossRematch.asi / .ini / _bosses.tsv
-Nioh3Training.asi / .ini + Nioh3Training_action_records.tsv, _actionsets.tsv, _arenas.tsv, _bgm.tsv
-Nioh3CamKiProbe.asi / .ini
-Nioh3FightRecorder.ps1            only used when Nioh3Training.ini [Record] Enable = 1
+Nioh3Engine.asi / .log            our loader, the only .asi
+Common\Core.dll
+Performance\<Name>\               EngineFix, FramePacing, Streaming, FpsShaders, Diagnostics
+Mods\<Name>\                      every other mod
+Mods\Tools\<Name>\                the tools
 Nioh3Updater.exe                  standalone updater (optional)
 Restore Vanilla Game.cmd, Put the mod back.cmd, restore-vanilla.sh, put-mod-back.sh
 ```
 
-The authoritative file list for the installer is `FILES` at the top of `release/install_mod.py`. `Nioh3EngineFix.asi`
-also uses folders created next to itself at run time: `Nioh3CrashReports\`, `Nioh3Reports\`, and (opt-in) `Nioh3EngineFix_pj\`.
+Each module folder holds the DLL, its `manifest.ini`, its ini and its data files. The full list of names is in
+[BUILDING.md](../BUILDING.md), section 2.
+
+The authoritative file list for the installer is `FILES` at the top of `release/install_mod.py`. The modules
+also create folders at run time: `Nioh3CrashReports\`, `Nioh3Reports\`, and `Nioh3EngineFix_pj\`.
 
 ### 3.2 Loading
 
 `dinput8.dll` is a proxy: the game (or Windows) loads it in place of the system `dinput8.dll`, and it loads every
-`.asi` in the game folder. Each mod's `DllMain` (BossRematch: `mod/Nioh3BossRematch/src/main.cpp`, then `addon::Boot`;
-EngineFix: `mod/Nioh3EngineFix/src/dllmain.cpp`) starts a worker and waits for the game's code to be decrypted before
+`.asi` in the game folder. Ours is `Nioh3Engine.asi`: it loads `Core.dll`, the tools and then the mods, and calls `Nioh3Mod_Init` in each.
+A mod does no work in its `DllMain`; it starts a worker that waits for the game's code to be decrypted before
 scanning (Steam's DRM wrapper keeps `.text` encrypted on disk and in memory until it has run).
 Ini keys `DecryptWaitSeconds` (EngineFix default 60; BossRematch default 120, but it never waits longer than 60) control that wait.
 
 Things worth knowing:
 
-- Each mod finds its own folder from its own module path, so INI/TSV/log files must sit next to the `.asi`.
+- Each mod finds its own folder from its own module path, so INI/TSV/log files sit beside its DLL.
 - EngineFix allows one instance per process (a named mutex); a second copy logs "another instance is already active".
 - Every game address is resolved by byte pattern at startup, not a fixed RVA, where possible. See section 4.3.
 - Under Proton/Wine the loader is enabled with the Steam launch option `WINEDLLOVERRIDES="dinput8=n,b" %command%`.
@@ -160,7 +165,7 @@ Notes:
 ### 4.2 Nioh3BossRematch
 
 ```
-mod\Nioh3BossRematch\build.bat
+mod\bossrush\build.bat
 ```
 
 Output: `bin\Nioh3BossRematch.asi` plus `Nioh3BossRematch.ini` and `Nioh3BossRematch_bosses.tsv` copied into `bin\`.
@@ -172,7 +177,7 @@ Before compiling it runs `tools/check_fixed_rvas.py` (warn-only) to list hard-co
 by a byte pattern. Game sites are described in `sites.json`; `tools/derive_sites.py` derives patterns and `gen_rvas.py` +
 `sites_gen.h` / `rvas_gen.h` are generated headers (check them in after regenerating).
 
-BossRematch tests are in `mod/Nioh3BossRematch/tests/` (C++ harnesses with `run_*.py` wrappers, plus Python "offline"
+BossRematch tests are in `mod/bossrush/tests/` (C++ harnesses with `run_*.py` wrappers, plus Python "offline"
 replays that read the source) and `mod/tests/` (the menu-bridge ABI test, `run_rematch_bridge_tests.py`).
 `run_rematch_bridge_tests.py` and `tests/run_*_harness.py` look for `tools/msvc/setup_x64.bat` and call it if present;
 if you build from a native tools prompt, remove or adapt the `call "...setup_x64.bat"` line locally (it is a hard-coded
@@ -228,7 +233,7 @@ rows have something to load.
 | Where | What | How |
 |---|---|---|
 | `mod/Nioh3EngineFix/tests/` | About 70 `run_*.py` wrappers around C++ harnesses, plus `test_patterns.py` (pattern scan of a dump) | `build.bat` runs a subset. `py -I release/check_release.py --full` runs `test_patterns.py` and every `run_*_harness.py`. |
-| `mod/Nioh3BossRematch/tests/`, `mod/tests/` | Harnesses and offline replays | Run the `run_*.py` wrappers or the individual `*_offline.py` / `test_*.py` files. |
+| `mod/bossrush/tests/`, `mod/tests/` | Harnesses and offline replays | Run the `run_*.py` wrappers or the individual `*_offline.py` / `test_*.py` files. |
 | `mod/Nioh3Training/tests/` | C tests and Python tests | Python tests compile with `zig cc`; run them with `py -I`. |
 | `mod/shared/tests/` | stroke-font and `known_build` tests | `run_gdi_stroke_tests.py`, `known_build_test.c`. |
 | `mod/settings/test_catalog.py` | Settings catalog guard (section 6) | `py -I mod/settings/test_catalog.py` (needs `git` history). |
@@ -247,11 +252,11 @@ There are four mechanisms. Pick by how much safety you need.
 
 ### 5.1 Hand copy (fastest, no backup)
 
-Close the game. Copy the freshly built `.asi` over the installed one; leave the `.ini` alone unless you changed a
-default. EngineFix keeps its log open with `_SH_DENYWR`, so the game must be fully closed; a loaded `.asi` may not be
+Close the game. Copy the freshly built file over the installed DLL, under the installed name (table in BUILDING.md, section 2); leave the `.ini` alone unless you changed a
+default. EngineFix keeps its log open with `_SH_DENYWR`, so the game must be fully closed; a loaded DLL may not be
 overwritten while the game runs. Run the game, read `Nioh3EngineFix.log`.
 
-Keep the release `.asi` files you replace (copy them to a folder outside the game folder). Rolling back is copying them back.
+Keep the release files you replace (copy them to a folder outside the game folder). Rolling back is copying them back.
 
 ### 5.2 `release/install_mod.py` (the player installer)
 
@@ -283,7 +288,7 @@ silently, it just installs the package you point it at), or copy files from `mod
 
 | Action | How | What it does |
 |---|---|---|
-| Windows, game closed | `Restore Vanilla Game.cmd` (in the game folder) | Renames `dinput8.dll`, `Nioh3EngineFix.asi`, `Nioh3BossRematch.asi`, `Nioh3Training.asi`, `Nioh3CamKiProbe.asi` to `*.mod-off`. Saves and `.ini` files are untouched. Refuses if `Nioh3.exe` is running or a `.mod-off` already exists. |
+| Windows, game closed | `Restore Vanilla Game.cmd` (in the game folder) | Renames `dinput8.dll`, `Nioh3Engine.asi` and any old `.asi` of ours to `*.mod-off`. Saves and `.ini` files are untouched. Refuses if `Nioh3.exe` is running or a `.mod-off` already exists. |
 | Turn back on | `Put the mod back.cmd` | Reverses the rename. |
 | Linux / Proton | `restore-vanilla.sh`, `put-mod-back.sh` | Same, for a shell. |
 | In game | Mod menu, first page, **Reverse Mods**, press A twice (within 5 s) | Same rename from inside the game (`reversemods` namespace in `mod/tools/menu/menu.cpp`); takes effect at the next start, pressing it twice again puts the mod back. It rolls back a partial rename. |
@@ -390,7 +395,7 @@ rows that say "Saved."). Frame generation is status-only: the mod never changes 
 | `Nioh3EngineFix.rebarnotice` | EngineFix | beside the `.asi` | Marker so the Resizable BAR notice shows once. Delete to see it again. |
 | `Nioh3BossRematch_favorites.txt` | BossRematch | beside the `.asi` | Menu favourites. |
 | `Nioh3Diagnostics_mlp.csv`, `Nioh3EngineFix_cbvtrace.bin` | Diagnostics (`_mlp.csv`), EngineFix (`_cbvtrace.bin`) profiling | beside the `.asi` | Only with the matching `[Profiler]` / `[Debug]` switches. |
-| `Nioh3EngineFix_pj\` | EngineFix PSO journal | beside the `.asi` | Only with `[Patches]` PJ options on. |
+| `Nioh3EngineFix_pj\` | EngineFix PSO journal | beside the `.asi` | Learned pipelines, `[Patches]` PJ and PJH (on by default). |
 | `Nioh3ModEvents.jsonl` | none | - | Referenced as a tail source by crash/report code but **no mod writes it** (see the comment in `crashupload.cpp`); do not rely on it. |
 
 Named pipes (all local only, off by default) are for scripted tests:
@@ -405,16 +410,16 @@ no names or Steam id by design, but a raw log pasted by hand is yours to scrub.
 ## 8. The in-game mod menu, basics
 
 The menu belongs to `Nioh3Menu.dll` (`mod/tools/menu/menu.cpp`, `menu_pages.h`; `mod/overlay/osd.cpp` draws into the game's own frames through
-the Present tool). BossRematch and Training do not draw their own full UI when the menu hosts them: it asks Core for their page
-providers (`mod/shared/abi/pages_abi.h`, services `page.<Mod>`) and shows their pages as **Boss Matches**, **Training** and **Player**. The BossRematch standalone window (`[Menu] Hotkey = F7`,
-View + D-pad Up gesture) is suppressed while hosted.
+the Present tool). BossRematch and Training draw no menu of their own: the menu asks Core for their page
+providers (`mod/shared/abi/pages_abi.h`, services `page.<Mod>`) and shows their pages as **Boss Matches**, **Training** and **Player**. Without the
+Menu tool those pages are not reachable (pipe / log only).
 
 | Control | Input |
 |---|---|
 | Open | **F10** (`[Menu] Key`), **Escape three times** (`KeyTripleTap`), or **triple-tap Start** on a pad (`Gesture = TripleTap`, `HoldButton = Start`, `TapWindowMs`) |
 | Move / change | D-pad or stick / Left, Right; **A** (Enter) toggles or opens; **B** goes back; Y/Triangle closes outside edits |
-| Close | **B**, the same gesture, or the "Close" row |
-| Always-visible rows | Mod menu (jump to top), Close, **Report** |
+| Close | **B** on the first page, or the same key / gesture |
+| Always-visible row | **Report** (a tab with own pages has Back as its last row) |
 
 Layout: `[Menu] Layout = 0` (default) has two pages, Optimizations (picture-preserving) and look-changing options, with Boss
 Matches, Training, Display Overlays and Settings on the first screen. `Layout = 1` is the older grouped layout. Rows
@@ -445,7 +450,7 @@ Two separate pieces:
    A numeric downgrade is refused. After an update that changed files it sends only the old and new version numbers
    (`[Update] CountUpdate`, `--no-count`).
 
-`tools/fastrel/sitefeed.py stage` writes the manifest `stable2.json` for a release from the final file hashes (it deploys nothing) and refuses news
+`tools/fastrel/sitefeed.py stage` writes the manifest `stable3.json` for a release from the final file hashes (it deploys nothing) and refuses news
 that does not start with the new version or repeats the previous release's. `site/` holds the website API
 and `version.json`.
 
@@ -456,19 +461,19 @@ and `version.json`.
 A release is one set of files published to the public GitHub repository, plus the same manifest on the update site.
 
 ```
-build 4 ASIs  ->  release gates  ->  full-install zip + combined (update) zip + Nioh3Updater.exe + SHA256SUMS
+build the changed modules  ->  release gates  ->  manual-setup zip + combined (update) zip + Nioh3Updater.exe + SHA256SUMS
               ->  publish to the public repo  ->  update-site manifest  ->  bump the catalog pin
 ```
 
 | Step | Script | Notes |
 |---|---|---|
 | Lint / regression | `release/check_release.py` (`--source`, `--full`, `--strict`, `--sc PATH`) | ini lint, source keys against every shipped ini, `profiles.json` against the shipped values, generated tables (ini defaults, patch notes), `MOD_VERSION` vs built ASI, changelog mention, and with `--full` all harnesses. `--source` leaves out what needs a build; `release.py` runs it first. `--sc` checks only the soul-core gate (`Nioh3SoulCores.dll`). |
-| Fresh-install zip | `release/full_install_zip.py build / check / check-tag` | Rule: every GitHub release carries `Nioh3-<ver>-full-install.zip` that installs from scratch (loader, `Nioh3Engine.asi`, `Common/Core.dll`, every module folder, installer, `INSTALL.txt`, `SHA256SUMS.txt`). What belongs in it comes from the manifests (`release/gen_modules.py`); `check` and `check-tag` refuse a missing or foreign file, one left from an old layout, test and dump files, secrets and personal paths (`stage_layout2.audit`), and a zip over 128 MiB (Mod Forge up to 2.0.28 takes no larger one). With the new Mod Forge (`release/forge_app.py`) this zip and the combined one are for Windows, and `Nioh3-<ver>-linux.zip` is the same install for Linux. |
+| Fresh-install zip | `release/full_install_zip.py build / check / check-tag` | Rule: every GitHub release carries `Nioh3-<ver>-manual-setup.zip` (up to 2.0.30: `-full-install.zip`) that installs from scratch (loader, `Nioh3Engine.asi`, `Common/Core.dll`, every module folder, installer, `INSTALL.txt`, `SHA256SUMS.txt`). What belongs in it comes from the manifests (`release/gen_modules.py`); `check` and `check-tag` refuse a missing or foreign file, one left from an old layout, test and dump files, secrets and personal paths (`stage_layout2.audit`), and a zip over 128 MiB (Mod Forge up to 2.0.28 takes no larger one). With the new Mod Forge (`release/forge_app.py`) this zip and the combined one are for Windows, and `Nioh3-<ver>-linux.zip` is the same install for Linux. |
 | Release files | `tools/fastrel/package.py` (called by `tools/fastrel/release.py`) | The real release path: builds only the changed modules, takes the rest from the previous release, writes all assets and runs the same audit. Publishes only with `release.py --publish`. The player settings files are left out of the update (combined) zip, so unzipping it over the game folder cannot overwrite them. |
 | PDB path scrub | `release/scrub_pdb.py` | Writes a distinct PE copy with PDB pathnames replaced by a bare file name, so no home path ships in an ASI. Refuses a result that still contains path markers. |
 | Publish | `release/publish_github.py --tag vX.Y.Z --notes FILE --dir OUT [--dry-run]` | The only allowed target is the public repository; it refuses any other `--repo`, uploads every file in `SHA256SUMS.txt`, marks it Latest and re-checks the GitHub digests. A bare `gh release create` from a private checkout goes to the wrong repository. |
 | Source export | `tools/export_public.py` | Dry run by default: overlays the mod source onto a worktree of the public branch and gates for binaries, personal paths, newer-in-public files and soul-core code. A separate manual step pushes. |
-| Setup programs | `tools/setup/` (`build-setup.ps1`, `build_linux.py`) | One-click `Nioh3-Setup.exe` / `.pyz` embedding the full-install zip (`.pyz` with the new Mod Forge: the `-linux.zip`). |
+| Setup programs | `tools/setup/` (`build-setup.ps1`, `build_linux.py`) | One-click `Nioh3-Setup.exe` / `.pyz` embedding the manual-setup zip (`.pyz` with the new Mod Forge: the `-linux.zip`). |
 
 Per release, also: add a bullet changelog entry (the `MODLOG.md` entry is checked by `check_release.py`), and
 **bump `RELEASE` in `mod/settings/test_catalog.py` to the commit you shipped**, otherwise the catalog guard compares against stale history.
@@ -487,12 +492,12 @@ Never ship: game files, a decrypted dump, unscrubbed ASIs, or save data (see PUB
 4. **Confirm your game build**: Steam 3.00.02 (PE timestamp `0x6B223E95`) or 3.00.01. On any other build a mod finds its addresses by byte pattern; what it cannot find stays off and is logged.
 5. **Back up your saves** (`%LOCALAPPDATA%\KoeiTecmo\NIOH3`) by hand, once, before the first run of any mod.
 6. **Build everything** from a clean tree, in this order, and read the first failure rather than the last:
-   `mod\Nioh3EngineFix\build.bat`, `mod\Nioh3BossRematch\build.bat`, `mod\Nioh3CamKiProbe\build.bat`, `mod\Nioh3Training\build.bat` (or `build.sh`).
+   `mod\Nioh3EngineFix\build.bat`, `mod\bossrush\build.bat`, `mod\Nioh3CamKiProbe\build.bat`, `mod\Nioh3Training\build.bat` (or `build.sh`).
    Expect the EngineFix script to run many offline harnesses; that is normal.
 7. **Run the cheap checks**: `py -I mod/settings/generate_catalog.py --check`, `py -I mod/settings/test_catalog.py`
    (needs git history), `py -I tools/check_fixed_rvas.py`, `py -I release/check_release.py`.
 8. **Install a dev build**: close the game, run `Install-Mod.cmd --game-dir "<Nioh 3 folder>"` from a package folder (or hand-copy
-   your four `.asi` files plus `dinput8.dll` once). Keep the release `.asi` files somewhere safe for rollback.
+   the modules you built). Keep the release files somewhere safe for rollback.
 9. **Launch and verify**: after about 3 s of rendering a popup says the mod loaded. Open the menu with F10. Open
    `Nioh3EngineFix.log` and confirm each patch line says `applied` (a `SKIPPED` line has the reason).
 10. **Practise the escape hatch**: press **Reverse Mods** twice in the menu (or run `Restore Vanilla Game.cmd`), start the game

@@ -193,6 +193,7 @@ static void NothingDrawn() {
     CHECK(g_ov->notice_show(lines, 1, 5.0f) == 0 || g_ov->notice_done() == 0);
     CHECK(g_ov->layer_set(0, 0, 0, 1, 1, 1, 1, &px, 4, 1.0f) == 0 || g_ov->layer_live() == 0);
     g_ov->layer_hide(0);
+    { int box[6]; CHECK(g_ov->panel_at(N3OV_PANEL_MENU, box) == 0);  /* closed */ CHECK(g_ov->panel_at(N3OV_PANEL_INPUTS, box) <= 0 && g_ov->panel_at(N3OV_LAYER_ATTACKS, box) <= 0 && g_ov->panel_at(N3OV_PANEL_ROGUE + 1, box) == -1); }
     CHECK(g_ov->layer_live() == 0 && g_ov->fade_alpha() == -1);
 }
 

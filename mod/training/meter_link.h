@@ -2,7 +2,7 @@
 // dps_access.h / fm_access.h / sm_access.h used to be (deleted with mod/meterhost). Training hosts no meter and feeds no meter
 // (user rules 3 / 12 / 13): the Style, DPS and Frame meters bind the Frames / Combat tools and Core's tick themselves.
 //  - the timing trainers (Beyond Infinity, Ki Pulse) read the Frames tool's player row in their own feeds (orders 50 / 60), asking
-//    for the player row only while one of them is on (S25: the crouch cancel trainer is Soul Cores', it binds the tool itself);
+//    for the player row only while one of them is on;
 //  - Training publishes Fight Context keys (shared/fight_ctx_keys.h): its freezes (the meters stop their clocks) and its human bosses;
 //  - the old Training exports (Nioh3Training_Style* / Dps*, the Frame Meter ids of PracticeStatGet / Set, SmWeaponSlot)
 //    forward by name to the meter DLLs for Boss Rematch's pages and the player log. A missing meter DLL = -1 / 0 (rows hide).

@@ -4,10 +4,11 @@
 // Boss Rush fills an N3RushCfg per boss of a rush run and hands it to the Combat tool, which keeps it for
 // N3RUSH_LEASE_MS (Boss Rematch re-sends it every second while the run is on, so a stuck or unloaded Boss Rematch, a crash of the
 // run, the title screen or a load all end the override on their own). NULL / on = 0 ends it at once.
-// Speed model (no action reads): a "check" runs a random 1.5 .. 3.5 s after the previous check or the previous event ended. Each check
+// Speed model: waves of pressure on the boss's own attacks, one speed per attack, then an opening (tools/combat/rush_beat.h; there a weight of 0 takes that speed
+// out and chancePct says how short the openings are). A boss whose attacks cannot be read gets timed phases: a "check" runs a random 1.5 .. 3.5 s after the previous check or the previous event ended. Each check
 // starts an event with chancePct (+ enrageAddPct while the lowest live rush boss is under enrageHpPct HP); the event kind is picked by
 // weight (faster / slower / overdrive / tempo shift) and lasts a random time inside its range; no check runs during an event. With no
-// event the boss plays at basePct (the difficulty's base speed + the run's momentum). Every speed is clamped to 50 .. 170 %. Applied by the Combat tool's
+// event the boss plays at basePct (the difficulty's base speed + the run's momentum). Every speed is clamped to 40 .. 200 %. Applied by the Combat tool's
 // ComputeMotionSpeed hook to the rush bosses only (the bosses on the boss HUD plus the users' target lists), so it takes effect at each motion start / layer refresh.
 #ifndef N3_RUSH_ABI_H
 #define N3_RUSH_ABI_H
@@ -39,6 +40,7 @@ static inline int N3RushSanitize(N3RushCfg* c) {
     c->recoveryPct = N3RushClampI(c->recoveryPct, 10, 100);
     c->cancelChancePct = N3RushClampI(c->cancelChancePct, 0, 100);
     c->cancelCdMs = N3RushClampI(c->cancelCdMs, 0, 30000);
+    c->kiPct = c->kiPct <= 0 ? 100 : N3RushClampI(c->kiPct, 100, 300);  // never below the base game; 0 = not set
     return 1;
 }
 static inline const char* N3RushKindName(int k) {

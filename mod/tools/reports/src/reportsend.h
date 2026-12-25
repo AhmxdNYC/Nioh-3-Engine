@@ -1,4 +1,4 @@
-// reportsend.h - player report from the menu Report box (bridge #64882, human #64860 / #64870; design notes/auto-report.md).
+// reportsend.h - player report from the menu Report box (design notes/auto-report.md).
 //
 // The menu's Report row opens a text box (menu_reportbox.h). Send hands the typed note to this module, which on its own thread:
 //   1. writes the existing report text (crashreport::Snapshot -> Nioh3EngineFix-report-latest.txt) and reads it back,

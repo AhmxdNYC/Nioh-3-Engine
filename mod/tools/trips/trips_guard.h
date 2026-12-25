@@ -1,4 +1,4 @@
-// trips_guard.h - a trip into a sandbox mission (tutorial, dojo) keeps the player's own items and gear (site report #7, human #65467).
+// trips_guard.h - a trip into a sandbox mission (tutorial, dojo) keeps the player's own items and gear (site report #7).
 // MOVED from Boss Rematch (keepgear.cpp / hooks.cpp InstallVeto): whoever starts the trip owns the protection, so every caller has it with
 // any mod off. Those missions' scripts call Item::ReserveAllItem* (stash every item), Item::ClearEquipment, then give the mission's own kit.
 // While a trip runs (KeepGearLevel() not 0) these script natives are skipped:
@@ -17,7 +17,7 @@
     X(4, "Item::AddEquipment", 0) X(5, "Item::AddEquipmentBySlot", 0) X(6, "Item::AddEquipmentPreset", 0) X(7, "Item::AddFixItem", 0) \
     X(8, "Item::AddItem", 0) X(9, "Item::AddItemNoNotice", 0) X(10, "Item::AddMagicItem", 0) X(11, "Item::SetShortCut", 0) \
     X(12, "Player::EquipNinjutsu", 0) X(13, "Player::AddSkill", 0) X(14, "Player::AddSkillDojo", 0) \
-    /* human #95193: the dojo flow switches damage off for every character while it waits for the duel and forces the lesson's style */ \
+    /* the dojo flow switches damage off for every character while it waits for the duel and forces the lesson's style */ \
     X(15, "Mission::NoDamageMode", 0) X(16, "Player::RequestStyleChange", 0)
 enum { GD_N = 17, GD_STRIPS = 4 };
 typedef struct { const char* name; int strip; uint64_t ctor, fin; void* orig; uintptr_t fn; volatile LONG on; } GdNative;
@@ -102,6 +102,14 @@ static int GdEntry(uintptr_t p, uintptr_t end, char* name, size_t cap, uint64_t*
     return strstr(name, "::") != 0;
 }
 // the script native table {char* name, fn*}: from the string "Mission::BossBattleMode" to the pointer to it, then back to the first entry
+static void GdLookup(GdNative* list, int n) {  // their functions, from the table found
+    const uintptr_t end = GdImageEnd(); uint64_t fn; char nm[96];
+    uintptr_t p = g_gd_table;
+    for (int k = 0; p && k < 8192 && GdEntry(p, end, nm, sizeof nm, &fn); ++k, p += 16) {
+        for (int i = 0; i < n; ++i) if (!list[i].fn && !strcmp(nm, list[i].name)) list[i].fn = (uintptr_t)fn;
+        if (!strcmp(nm, "Item::ResetReserveItem")) g_gd_reset = (uintptr_t)fn;
+    }
+}
 static int GdFindTable(void) {
     static const char key[] = "Mission::BossBattleMode";
     const uintptr_t end = GdImageEnd(); uintptr_t s = 0, p; uint64_t va, fn; char nm[96];
@@ -112,10 +120,13 @@ static int GdFindTable(void) {
     if (!(p = GdFind(B, end, &va, 8, 8))) return 0;
     for (int k = 0; k < 4096 && GdEntry(p - 16, end, nm, sizeof nm, &fn); ++k) p -= 16;
     g_gd_table = p;
-    for (int k = 0; k < 8192 && GdEntry(p, end, nm, sizeof nm, &fn); ++k, p += 16) {
-        for (int i = 0; i < GD_N; ++i) if (!g_gd[i].fn && !strcmp(nm, g_gd[i].name)) g_gd[i].fn = (uintptr_t)fn;
-        if (!strcmp(nm, "Item::ResetReserveItem")) g_gd_reset = (uintptr_t)fn;
-    }
+    GdLookup(g_gd, GD_N);
+    return 1;
+}
+static int GdFindNatives(GdNative* list, int n) {  // others in the tool: 1 = all of them are in the table
+    if (!g_gd_table && !GdFindTable()) return 0;
+    GdLookup(list, n);
+    for (int i = 0; i < n; ++i) if (!list[i].fn) return 0;
     return 1;
 }
 static uint64_t GdCallTarget(const uint8_t* b, uint64_t at) {
@@ -140,26 +151,30 @@ static void GdBack(void* ctx, const uint8_t* head, int chained, uintptr_t prev) 
     FlushInstructionCache(GetCurrentProcess(), c->tramp, 32);
     *c->slot = c->tramp; MemoryBarrier();  // before the function's start is exchanged: the detour may run right after
 }
-static int GdHook(int i, const char** why) {
-    GdNative* g = &g_gd[i]; uint8_t head[16];
+// one hook at a function's own first bytes: stub = our jump to the detour, tramp = the way on. 1 = on
+static int GdPut(uint8_t* site, const uint8_t* head, int n, uint8_t* stub, uint8_t* tramp, void* detour, void** slot, int* chained) {
+    uintptr_t prev = 0; GdHookCtx ctx = {site, tramp, n, slot};
+    stub[0] = 0xFF; stub[1] = 0x25; memset(stub + 2, 0, 4); memcpy(stub + 6, &detour, 8);  // jmp [rip+0] -> detour
+    return HcChainHead(site, head, (unsigned)n, (uintptr_t)stub, GdBack, &ctx, chained, &prev) == HC_OK;
+}
+static int GdHookTo(GdNative* g, void* detour, int i, const char** why) {  // i = its place in the page
+    uint8_t head[16];
     if (!g->fn) { *why = "not in the script table"; return 0; }
     if (!GdParse(g->fn, &g->ctor, &g->fin)) { *why = "binding layout not recognised"; return 0; }
     if (!GdCopy(head, g->fn, sizeof head)) { *why = "not readable"; return 0; }
-    uintptr_t dest = 0, prev = 0; int chained = 0, n = KgHeadLen(head);
+    uintptr_t dest = 0; int chained = 0, n = KgHeadLen(head);
     if (!n) {  // another module's hook is on it: chain to it (HcChainHead takes a jump whatever the stock bytes are)
         if (!HcForeignJump((const uint8_t*)g->fn, head, &dest)) { *why = "function start not recognised"; return 0; }
         n = 5; memset(head, 0xCC, sizeof head);
     }
     if (!g_gd_page && !(g_gd_page = HcNearPage((const uint8_t*)g->fn, 0x1000))) { *why = "no memory near the game code"; return 0; }
     uint8_t* stub = g_gd_page + i * 64;
-    stub[0] = 0xFF; stub[1] = 0x25; memset(stub + 2, 0, 4); memcpy(stub + 6, &g_gd_detour[i], 8);  // jmp [rip+0] -> detour
-    GdHookCtx ctx = {(uint8_t*)g->fn, stub + 32, n, &g->orig};
-    const int rc = HcChainHead((uint8_t*)g->fn, head, (unsigned)n, (uintptr_t)stub, GdBack, &ctx, &chained, &prev);
-    if (rc != HC_OK) { *why = "the hook could not be written"; return 0; }
+    if (!GdPut((uint8_t*)g->fn, head, n, stub, stub + 32, detour, &g->orig, &chained)) { *why = "the hook could not be written"; return 0; }
     InterlockedExchange(&g->on, 1);
     Log("KEEPGEAR guard on %s (+%llX%s)", g->name, (unsigned long long)(g->fn - B), chained ? ", chained" : "");
     return 1;
 }
+static int GdHook(int i, const char** why) { return GdHookTo(&g_gd[i], g_gd_detour[i], i, why); }
 
 // ---- the game's reserve flag + restore, parsed from Item::ResetReserveItem:
 // mov rcx,[g1]; call IsReserved; test ax,ax; jz; ... mov rcx,[g2]; call Restore
@@ -191,19 +206,21 @@ static int GdCalm(void) {
     const int w = CurWorld();
     return w > 0 && !KgStripsWorld(w, as_kg_worlds) && !(mis && KgStripsWorld(KgRowWorld(mis), as_kg_worlds));
 }
+static int RnOn(void);  // trips_writers.h: in a run the stash is where the player's items belong, and only the load of his save brings them back
 static void GdGiveBack(void) {
     const DWORD now = GetTickCount(); uint64_t a = 0;
     if (!GdCalm()) { g_gd_net.tCalm = 0; return; }
     if (!g_gd_net.tCalm) { g_gd_net.tCalm = now | 1u; return; }
     if (now - g_gd_net.tCalm < KG_MISSION_MS) return;  // a lesson about to load names its mission before the loading starts
     const int r = GdReserved();
-    if (r < 0) return;
+    if (r < 0 || RnOn()) return;
     g_gd_net.due = 0; g_gd_net.tCalm = 0;
     if (!r || !Rd64(g_gd_restoreArg, &a) || !a) return;
     __try { ((void (*)(uint64_t))g_gd_restore)(a); Log("KEEPGEAR SAFETY NET: items were stashed during the trip; the game's own restore put them back (now %d)", GdReserved()); }
     __except (EXCEPTION_EXECUTE_HANDLER) { Log("KEEPGEAR SAFETY NET: the restore raised an exception"); }
 }
 static void GdTick(int trip) {  // KeepGearTick: a trip runs / none
+    if (RnOn()) { g_gd_net.trip = g_gd_net.due = 0; g_gd_net.atStart = -1; g_gd_net.tCalm = 0; return; }
     if (trip) { GdBegin(); return; }
     if (g_gd_net.trip) {
         const int r = GdReserved();

@@ -132,7 +132,6 @@ public class RealModsTests {
         Assert.NotEmpty(forge.Mods.Notices);
         var said = forge.Rows.SelectMany(r => r.Problems).Select(p => p.Text).ToList();
         Assert.All(new[] { "Two copies", "F8 conflict", "Pre-DLC2 build" }, text => Assert.Contains(text, said));
-        Assert.Contains(said, t => t.StartsWith("Overlaps "));
         Assert.All(said, text => Assert.True(window.Shows(text), text));
         window.Close();
     }

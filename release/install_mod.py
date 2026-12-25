@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import stat
 import subprocess
@@ -46,23 +47,27 @@ MODULES = (
     ("EngineFix", "Performance/EngineFix/Nioh3EngineFix.dll"),
     ("SkipLoadPrompt", "Mods/SkipLoadPrompt/Nioh3SkipLoadPrompt.dll"),
     ("SoulCores", "Mods/SoulCores/Nioh3SoulCores.dll"),
-    ("BossRematch", "Mods/BossRematch/Nioh3BossRematch.dll"),
+    ("BossRush", "Mods/BossRush/Nioh3BossRush.dll"),
     ("BossInsert", "Mods/BossInsert/Nioh3BossInsert.dll"),
     ("EnemyAI", "Mods/EnemyAI/Nioh3EnemyAI.dll"),
     ("StyleMeter", "Mods/StyleMeter/Nioh3StyleMeter.dll"),
     ("FrameMeter", "Mods/FrameMeter/Nioh3FrameMeter.dll"),
     ("DpsMeter", "Mods/DpsMeter/Nioh3DpsMeter.dll"),
     ("AttackNames", "Mods/AttackNames/Nioh3AttackNames.dll"),
+    ("ComboTrials", "Mods/ComboTrials/Nioh3ComboTrials.dll"),
     ("ExtraWeapons", "Mods/ExtraWeapons/Nioh3ExtraWeapons.dll"),
     ("ArtsProficiency", "Mods/ArtsProficiency/Nioh3ArtsProficiency.dll"),
+    ("CombatColors", "Mods/CombatColors/Nioh3CombatColors.dll"),
     ("HeavierMovement", "Mods/HeavierMovement/Nioh3HeavierMovement.dll"),
+    ("Cancel", "Mods/Cancel/Nioh3Cancel.dll"),
     ("Training", "Mods/Training/Nioh3Training.dll"),
     ("CamKi", "Mods/CamKi/Nioh3CamKiProbe.dll"),
     ("Jumpscare", "Mods/Jumpscare/Nioh3Jumpscare.dll"),
-    ("BossRush", "Mods/BossRush/Nioh3BossRush.dll"),
+    ("Roguelike", "Mods/Roguelike/Nioh3Roguelike.dll"),
     ("Carnage", "Mods/Carnage/Nioh3Carnage.dll"),
     ("Outfits", "Mods/Outfits/Nioh3Outfits.dll"),
     ("Saves", "Mods/Saves/Nioh3Saves.dll"),
+    ("ModCombos", "Mods/ModCombos/Nioh3ModCombos.dll"),
 )
 # Hidden tools (Tool=1, tools/README-tools.md): the loader always loads them, before the mods.
 TOOLS = (
@@ -93,25 +98,29 @@ MODULE_DATA = {
     "EngineFix": ("manifest.ini", "Nioh3EngineFix.ini"),
     "SkipLoadPrompt": ("manifest.ini", "Nioh3SkipLoadPrompt.ini", "Nioh3SkipLoadPrompt.ini.default"),
     "SoulCores": ("manifest.ini", "Nioh3SoulCores.ini.default"),
-    "BossRematch": ("manifest.ini", "Nioh3BossRematch.ini", "Nioh3BossRematch_bosses.tsv"),
+    "BossRush": ("manifest.ini", "Nioh3BossRush.ini"),
     "BossInsert": ("manifest.ini",),
-    "EnemyAI": ("manifest.ini",),
+    "EnemyAI": ("manifest.ini", "Nioh3EnemyAI.ini"),
     "StyleMeter": ("manifest.ini",),
     "FrameMeter": ("manifest.ini",),
     "DpsMeter": ("manifest.ini",),
     "AttackNames": ("manifest.ini", "Nioh3AttackNames.ini"),
+    "ComboTrials": ("manifest.ini", "Nioh3ComboTrials.ini"),
     "ExtraWeapons": ("manifest.ini",),
     "ArtsProficiency": ("manifest.ini",),
+    "CombatColors": ("manifest.ini",),
     "HeavierMovement": ("manifest.ini", "Nioh3HeavierMovement.ini"),
+    "Cancel": ("manifest.ini", "Nioh3Cancel.ini"),
     "Training": ("manifest.ini", "Nioh3Training.ini", "Nioh3Training.ini.default", "Nioh3Training_action_records.tsv",
-                 "Nioh3Training_actionsets.tsv", "Nioh3Training_arenas.tsv", "Nioh3Training_bgm.tsv"),
+                 "Nioh3Training_actionsets.tsv", "Nioh3Training_bgm.tsv", "Nioh3Training_boss_moves.tsv"),
     "CamKi": ("manifest.ini", "Nioh3CamKiProbe.ini"),
     "Jumpscare": ("manifest.ini",),
-    "BossRush": ("manifest.ini", "Nioh3BossRush_arenas.tsv", "Nioh3BossRush_bosses.tsv"),
+    "Roguelike": ("manifest.ini", "Nioh3Roguelike.ini"),
     "Carnage": ("manifest.ini",),
     "Outfits": ("manifest.ini",),
     "Saves": ("manifest.ini", "Nioh3Saves.ini", "Nioh3Saves.ini.default", "save_helpers/SaveSlots-after-exit.pyz",
               "save_helpers/SaveSlots-live-title.pyz"),
+    "ModCombos": ("manifest.ini", "Nioh3ModCombos.ini"),
     "Bosses": ("manifest.ini", "Nioh3Bosses.tsv", "Nioh3Bosses_catalog.tsv"),
     "Combat": ("manifest.ini", "Nioh3Combat_bosses.tsv"),
     "Frames": ("manifest.ini",),
@@ -140,9 +149,12 @@ RELOCATED = {
 }
 # Retired modules: no new location. Each old file is backed up and removed whenever present (whatever else the package holds).
 # 2.0.28: Nioh3DarkRealm.dll (empty since the Trips tool took its cross-world path, C2) is gone, with any root / ASI-folder .asi
-# copy an old layout could have left. Mod Forge (UpdateCheck.cs LegacyAsiRepair) and Nioh3Updater (updater.py) retire the same list.
+# copy an old layout could have left. After 2.0.28: Boss Match (Nioh3BossRematch.dll) is part of Boss Rush; two of them must not be loaded.
+# Its settings and data files are not in this list: Boss Rush takes them over at its first start and keeps the old files (match_carry.h). Mod Forge (UpdateCheck.cs LegacyAsiRepair) and Nioh3Updater (updater.py) retire the same list.
 RETIRED = ("Mods/DarkRealm/Nioh3DarkRealm.dll", "Mods/DarkRealm/manifest.ini", "Mods/DarkRealm/Nioh3DarkRealm.ini",
-           "Nioh3DarkRealm.asi", "scripts/Nioh3DarkRealm.asi", "plugins/Nioh3DarkRealm.asi", "update/Nioh3DarkRealm.asi")
+           "Nioh3DarkRealm.asi", "scripts/Nioh3DarkRealm.asi", "plugins/Nioh3DarkRealm.asi", "update/Nioh3DarkRealm.asi",
+           "Mods/BossRematch/Nioh3BossRematch.dll", "Mods/BossRematch/manifest.ini",
+           "Nioh3BossRematch.asi", "scripts/Nioh3BossRematch.asi", "plugins/Nioh3BossRematch.asi", "update/Nioh3BossRematch.asi")
 _UAL_SIGS = (b"Ultimate-ASI-Loader", b"IsUltimateASILoader", b"ThirteenAG", "Ultimate ASI Loader".encode("utf-16-le"))
 _GFX_SIGS = (b"OptiScaler", b"reshade.me", b"crosire", b"ReShade64", "ReShade".encode("utf-16-le"), b"SpecialK", b"Special K", b"dxvk", b"vkd3d")
 _MS_SIG = "Microsoft Corporation".encode("utf-16-le")
@@ -309,6 +321,7 @@ ENGINE_INI = "Nioh3Engine.ini"
 #           when the module folder already has one, that one stays and the root copy goes to the backup.
 # "shipped": an old root .asi / shipped data the module folder now holds: moved to the backup (the loader skips a
 #           module while its old root .asi exists, loader.cpp #163962, so it must go).
+# "unused": a file nothing reads any more: to the backup.
 LEGACY = {name.rsplit("/", 1)[1].rsplit(".", 1)[0] + ".asi": (mod, "shipped") for mod, name in MODULES}
 LEGACY["Nioh3CamKiProbe.dll"] = ("CamKi", "shipped")  # 1.8.x root loader-module copy
 for _mod, _names in MODULE_DATA.items():
@@ -316,9 +329,34 @@ for _mod, _names in MODULE_DATA.items():
         if _n == "manifest.ini" or "/" in _n:
             continue  # layout-2 only; never existed as a layout-1 root file
         LEGACY[_n] = (_mod, "player" if is_player_ini(_n) else "shipped")
-for _mod, _n in (("BossRematch", "Nioh3BossRematch_favorites.txt"), ("BossRematch", "Nioh3BossRematch_arenas.tsv"),
-                 ("Training", "Nioh3Training_learned.ini")):
-    LEGACY[_n] = (_mod, "player")
+LEGACY["Nioh3Training_learned.ini"] = ("Training", "player")
+# No mod opens these any more: the lists are the Bosses and Trips tools', the favorites are one new file in the Bosses tool.
+for _mod, _n in (("BossRush", "Nioh3BossRematch_favorites.txt"), ("BossRush", "Nioh3BossRematch_bosses.tsv"), ("Training", "Nioh3Training_arenas.tsv")):
+    LEGACY[_n] = (_mod, "unused")
+# The one list of favorites (the Bosses tool), and the old lists of Boss Matches and Training it is made from. First one there counts.
+FAVORITES = "Mods/Tools/Bosses/Nioh3Bosses_favorites.txt"
+OLD_FAVORITES = ("Mods/BossRematch/Nioh3BossRematch_favorites.txt", "Nioh3BossRematch_favorites.txt")
+
+
+def favorites(data):
+    """The old list of Boss Matches ("B <id>") and Training ("T <id>") as the Bosses tool's one list: an id a line, each once.
+    The ids are the same; a line that is not from that list is left out, as the mod did."""
+    ids = re.findall(rb"^[BT] ([0-9A-Za-z_-]{1,31})\r?$", data, re.M)
+    return b"".join(i + b"\r\n" for i in dict.fromkeys(ids))
+
+
+def carry_favorites(file, offered):
+    """For an update in place (this installer and the updater): (the new list's bytes or None, old files to take away).
+    file(rel) = the checked path of a name; offered = the names the update brings. Once: the old files go to the backup, and a
+    list that is there already is never written. Without the Bosses tool nothing happens."""
+    if MODULE_DLL["Bosses"] not in offered and not file(MODULE_DLL["Bosses"]).is_file():
+        return None, []
+    old = [rel for rel in OLD_FAVORITES if file(rel).is_file()]
+    if not old or file(FAVORITES).exists():
+        return None, old
+    return favorites(file(old[0]).read_bytes()) or None, old
+
+
 # The ASI loader also loads *.asi from these subfolders (Clash.cs AsiDirs). A layout-1 .asi left in one is loaded
 # like a root one, so the loader skips that module (#163962) and the player stays on the old build: retire those too.
 ASI_SUBDIRS = ("scripts", "plugins", "update")
@@ -504,6 +542,10 @@ def plan(package, lay, sums):
     for rel in RETIRED:
         if safe_target(lay, rel).is_file() and all(r["path"] != rel for r in removals):
             removals.append({"path": rel, "src": None, "after": None})
+    data, old = carry_favorites(lambda rel: safe_target(lay, rel), offered)
+    if data is not None:
+        writes.append({"path": FAVORITES, "src": ["text", data.decode("ascii")], "after": hashlib.sha256(data).hexdigest()})
+    removals += [{"path": rel, "src": None, "after": None} for rel in old if all(r["path"] != rel for r in removals)]
     for op in writes + removals:
         target = at(op["path"])
         op["before"] = sha(target) if target.exists() else None

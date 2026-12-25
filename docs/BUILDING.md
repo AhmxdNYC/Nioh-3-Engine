@@ -16,7 +16,7 @@ tests run there (section 7).
 
 | Tool | Needed for | Install |
 |---|---|---|
-| MSVC x64 tools (`cl`, `link`, `ml64`) + Windows 10/11 SDK (`rc`, headers, libs) | the loader, EngineFix, BossRematch, CamKiProbe, the four `Performance\` DLLs, most C++ test harnesses | Visual Studio or Build Tools 2019 16.7 or newer, workload "Desktop development with C++" (component `VC.Tools.x86.x64`) plus a Windows SDK. Releases are built with MSVC 14.51 and SDK 10.0.26100. |
+| MSVC x64 tools (`cl`, `link`, `ml64`) + Windows 10/11 SDK (`rc`, headers, libs) | the loader, EngineFix, CamKiProbe, the four `Performance\` DLLs, most C++ test harnesses | Visual Studio or Build Tools 2019 16.7 or newer, workload "Desktop development with C++" (component `VC.Tools.x86.x64`) plus a Windows SDK. Releases are built with MSVC 14.51 and SDK 10.0.26100. |
 | Python 3.10+ with the **`py` launcher** | every build script (generators, checks, tests, the incremental wrapper) | python.org installer or the Python install manager. The scripts call `py`, not `python`. |
 | zig through pip | Training and the 14 C `Mods\` modules | `py -m pip install --user ziglang`. The version is not pinned; releases are built with 0.16.0 (`py -m pip install --user ziglang==0.16.0` to match). Check with `py -m ziglang version`. |
 | .NET Framework 4.x `csc.exe` | Mod Forge (`launcher/shrine`) | Already part of Windows 10/11 (`%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe`). No .NET SDK is needed. |
@@ -30,7 +30,7 @@ own. You need it, because the script lookup order differs per module:
 
 | Script | Looks for MSVC in this order |
 |---|---|
-| `mod\Nioh3EngineFix`, `mod\Nioh3BossRematch` | `cl` on PATH, then the shim, then Visual Studio through `vswhere` |
+| `mod\Nioh3EngineFix` | `cl` on PATH, then the shim, then Visual Studio through `vswhere` |
 | `mod\Nioh3CamKiProbe`, `mod\n3engine` | `cl` on PATH, then the shim. No `vswhere`. |
 | `mod\diagnostics`, `mod\framepacing`, `mod\streaming`, `mod\fpsshader` | **only the shim**. They call it unconditionally and stop if it is missing, even when `cl` is already on PATH. |
 | `mod\*\tests\run_*.py` harnesses | the shim when it exists; otherwise they expect `cl` on PATH |
@@ -85,17 +85,17 @@ $env:QG_BUILD_NOWAIT = '1'            # see the env var table in section 4
   builds "everything" for you. Its first line checks the mod's links: one that nobody declared stops the build
   (`docs/engineer/ARCH-TOOL.md`; needs Python). The loader `Nioh3Engine.asi` (`mod\n3engine`) loads the module DLLs from the game's
   `Performance\` and `Mods\` folders (table below).
-- **MSVC C++ modules**: the loader + `Common\Core.dll`, EngineFix, BossRematch, CamKiProbe, and the four `Performance\`
+- **MSVC C++ modules**: the loader + `Common\Core.dll`, EngineFix, CamKiProbe, and the four `Performance\`
   DLLs that were split out of EngineFix (Diagnostics, FramePacing, Streaming, FpsShaders). **zig modules**: Training
   and most of the small `Mods\` DLLs. The table below names the toolchain of each one.
 - **Shared code** lives in `mod\common\` (C helpers for the zig modules: `gamerva.h`, `game_read*.h`, `mod_base.h`, ...),
   `mod\shared\` (ABIs, `hookchain.h`, `gamerva_impl.h`, `pattern_skip.h`, the build helper `clinc.py`) and feature
   folders (`mod\perf`, `mod\loading`, `mod\overlay`, `mod\input`, `mod\crash_guards`, `mod\fps120`, `mod\training`,
-  `mod\boss_rematch`, `mod\camki`, ...). A module compiles files from several of these folders.
+  `mod\bossrush\one`, `mod\camki`, ...). A module compiles files from several of these folders.
 - **What forces a multi-module rebuild:** a change to a shared header, to a feature `.cpp` that two DLLs compile, or to
   Training's `rvas.json` (it generates `mod\common\rvas_gen.h`, which every zig module that includes `common\gamerva.h`
   picks up). Section 3 has the full list.
-- **Feature dependency gate:** in EngineFix and BossRematch, a `mod\<feature>\*.cpp` may include only its own folder,
+- **Feature dependency gate:** in EngineFix, a `mod\<feature>\*.cpp` may include only its own folder,
   `mod\common`, `mod\shared`, and the edges listed in `mod\shared\feature_deps.json`. A new cross-feature `#include`
   fails the compile with `error: feature dependency: ...`. If the edge is intended, rebuild once with
   `NIOH3_DEPCHECK_RECORD=1` to add it to the JSON. Otherwise, move the shared part into `mod\shared`.
@@ -114,23 +114,27 @@ $env:QG_BUILD_NOWAIT = '1'            # see the env var table in section 4
 | EngineFix | `mod\Nioh3EngineFix\build.bat` | MSVC | `bin\Nioh3EngineFix.asi` | `Performance\EngineFix\Nioh3EngineFix.dll` |
 | SkipLoadPrompt | `mod\skiploadprompt\build.bat` | MSVC | `build\Nioh3SkipLoadPrompt.dll` | `Mods\SkipLoadPrompt\Nioh3SkipLoadPrompt.dll` |
 | SoulCores | `mod\soulcores\build.bat` | zig | `build\Nioh3SoulCores.dll` | `Mods\SoulCores\Nioh3SoulCores.dll` |
-| BossRematch | `mod\Nioh3BossRematch\build.bat` | MSVC | `bin\Nioh3BossRematch.asi` | `Mods\BossRematch\Nioh3BossRematch.dll` |
+| BossRush | `mod\bossrush\build.bat` | zig | `build\Nioh3BossRush.dll` | `Mods\BossRush\Nioh3BossRush.dll` |
 | BossInsert | `mod\bossinsert\build.bat` | zig | `build\Nioh3BossInsert.dll` | `Mods\BossInsert\Nioh3BossInsert.dll` |
 | EnemyAI | `mod\enemyai\build.bat` | zig | `build\Nioh3EnemyAI.dll` | `Mods\EnemyAI\Nioh3EnemyAI.dll` |
 | StyleMeter | `mod\stylemeter\build.bat` | zig | `build\Nioh3StyleMeter.dll` | `Mods\StyleMeter\Nioh3StyleMeter.dll` |
 | FrameMeter | `mod\framemeter\build.bat` | zig | `build\Nioh3FrameMeter.dll` | `Mods\FrameMeter\Nioh3FrameMeter.dll` |
 | DpsMeter | `mod\dpsmeter\build.bat` | zig | `build\Nioh3DpsMeter.dll` | `Mods\DpsMeter\Nioh3DpsMeter.dll` |
 | AttackNames | `mod\attacknames\build.bat` | zig | `build\Nioh3AttackNames.dll` | `Mods\AttackNames\Nioh3AttackNames.dll` |
+| ComboTrials | `mod\combotrials\build.bat` | zig | `build\Nioh3ComboTrials.dll` | `Mods\ComboTrials\Nioh3ComboTrials.dll` |
 | ExtraWeapons | `mod\extraweapons\build.bat` | zig | `build\Nioh3ExtraWeapons.dll` | `Mods\ExtraWeapons\Nioh3ExtraWeapons.dll` |
 | ArtsProficiency | `mod\artsproficiency\build.bat` | zig | `build\Nioh3ArtsProficiency.dll` | `Mods\ArtsProficiency\Nioh3ArtsProficiency.dll` |
+| CombatColors | `mod\combatcolors\build.bat` | zig | `build\Nioh3CombatColors.dll` | `Mods\CombatColors\Nioh3CombatColors.dll` |
 | HeavierMovement | `mod\heaviermove\build.bat` | zig | `build\Nioh3HeavierMovement.dll` | `Mods\HeavierMovement\Nioh3HeavierMovement.dll` |
+| Cancel | `mod\cancel\build.bat` | zig | `build\Nioh3Cancel.dll` | `Mods\Cancel\Nioh3Cancel.dll` |
 | Training | `mod\Nioh3Training\build.bat` | zig | `Nioh3Training.asi` | `Mods\Training\Nioh3Training.dll` |
 | CamKi | `mod\Nioh3CamKiProbe\build.bat` | MSVC | `bin\Mods\CamKi\Nioh3CamKiProbe.dll` | `Mods\CamKi\Nioh3CamKiProbe.dll` |
 | Jumpscare | `mod\jumpscare\build.bat` | zig | `build\Nioh3Jumpscare.dll` | `Mods\Jumpscare\Nioh3Jumpscare.dll` |
-| BossRush | `mod\bossrush\build.bat` | zig | `build\Nioh3BossRush.dll` | `Mods\BossRush\Nioh3BossRush.dll` |
+| Roguelike | `mod\roguelike\build.bat` | zig | `build\Nioh3Roguelike.dll` | `Mods\Roguelike\Nioh3Roguelike.dll` |
 | Carnage | `mod\carnage\build.bat` | zig | `build\Nioh3Carnage.dll` | `Mods\Carnage\Nioh3Carnage.dll` |
 | Outfits | `mod\outfits\build.bat` | MSVC | `build\Nioh3Outfits.dll` | `Mods\Outfits\Nioh3Outfits.dll` |
 | Saves | `mod\saves\build.bat` | MSVC | `build\Nioh3Saves.dll` | `Mods\Saves\Nioh3Saves.dll` |
+| ModCombos | `mod\modcombos\build.bat` | zig | `build\Nioh3ModCombos.dll` | `Mods\ModCombos\Nioh3ModCombos.dll` |
 | Bosses | `mod\tools\bosses\build.bat` | zig | `build\Nioh3Bosses.dll` | `Mods\Tools\Bosses\Nioh3Bosses.dll` |
 | Combat | `mod\tools\combat\build.bat` | zig | `build\Nioh3Combat.dll` | `Mods\Tools\Combat\Nioh3Combat.dll` |
 | Frames | `mod\tools\frames\build.bat` | zig | `build\Nioh3Frames.dll` | `Mods\Tools\Frames\Nioh3Frames.dll` |
@@ -153,7 +157,7 @@ Not in the table because it never ships: TestKit, the developers' tour and virtu
 build, install and use it: `tools/README-tools.md` section 6).
 
 Each `build.bat` lists the real source files. Some `mod\Nioh3*\src\` folders still hold old copies of files that now
-live in a feature folder. For example, BossRematch compiles `mod\boss_rematch\*.cpp`, not `mod\Nioh3BossRematch\src`.
+live in a feature folder. For example, Boss Rush also compiles `mod\bossrush\one\*.cpp`.
 Read the build script before you edit a file.
 
 ## 3. Build only what you changed
@@ -170,9 +174,9 @@ git grep -l "hookchain.h" -- mod                       # who includes a header (
 | `mod\Nioh3EngineFix\**` (incl. `patches.json`, `rvas.json`, `Nioh3EngineFix.ini`) | EngineFix |
 | `mod\overlay`, `mod\tools\menu` | Menu (`mod\tools\menu\build.bat`) |
 | `mod\perf`, `mod\loading`, `mod\input`, `mod\crash_guards`, `mod\fps120` | EngineFix, plus whichever of FramePacing, Streaming or Menu lists that file (`git grep` above). Examples: `perf\psojournal*.cpp` ships in EngineFix only; `fps120\aitimer120.cpp` and `perf\thrsched*.cpp` in FramePacing; `loading\zinflate.cpp` in Streaming. |
-| `mod\shared\gamerva_impl.h` | EngineFix, BossRematch, CamKiProbe (its only includers; the other modules include `shared\gamerva.h`, a declaration) |
+| `mod\shared\gamerva_impl.h` | EngineFix, CamKiProbe (its only includers; the other modules include `shared\gamerva.h`, a declaration) |
 | other `mod\shared\*.h` | every module whose sources include it (`git grep`). The `*_abi.h` / `*_host.h` pairs usually connect EngineFix or Training with one sub-module. |
-| `mod\boss_rematch\**`, `mod\Nioh3BossRematch\**` (`rvas.json`, `sites.json`, ini, tsv) | BossRematch. Exception: `boss_rematch\sc_menu_host.h` is also compiled into SoulCores. |
+| `mod\bossrush\one\**`, `mod\bossrush\**` (`rvas.json`, `sites.json`, ini, tsv) | Boss Rush. Exception: `bossrush\one\sc_menu_host.h` is also compiled into SoulCores. |
 | `mod\camki\**`, `mod\Nioh3CamKiProbe\**` | CamKiProbe |
 | `mod\n3engine\**` | Loader + Core |
 | `mod\Nioh3Training\src\**`, `mod\training\**` | Training, plus the zig mods that include that `training\` header (bossinsert, enemyai, stylemeter, dpsmeter, extraweapons, artsproficiency, playerlog, tokoyamiwatch, soulcores, depending on the file) |
@@ -183,13 +187,13 @@ git grep -l "hookchain.h" -- mod                       # who includes a header (
 | `launcher\shrine\linux\**` | nothing to build. Run the Linux tests (section 5). |
 | `tools\updater\**` | nothing for the mods. Run the updater tests (section 5). |
 
-After you edit an `rvas.json`, regenerate its header and commit both files. The EngineFix, BossRematch and
+After you edit an `rvas.json`, regenerate its header and commit both files. The EngineFix, BossRush and
 CamKiProbe builds check them with `tools\gen_rvas.py --check`. EngineFix only warns and the other two fail. The Training
 build does not check, so run Training's generator yourself:
 
 ```powershell
 py -I mod\Nioh3EngineFix\tools\gen_rvas.py        # rvas.json -> src\rvas_gen.h
-py -I mod\Nioh3BossRematch\tools\gen_rvas.py      # -> mod\boss_rematch\common\rvas_gen.h
+py -I mod\bossrush\tools\gen_rvas.py      # -> mod\bossrush\one\common\rvas_gen.h
 py -I mod\Nioh3CamKiProbe\tools\gen_rvas.py       # -> mod\camki\rvas_gen.h
 py -I mod\Nioh3Training\tools\gen_rvas.py         # -> mod\common\rvas_gen.h
 ```
@@ -203,8 +207,8 @@ in the section 2 table. Built `.asi` files are installed renamed to `.dll`.
 
 ## 4. Incremental builds and stamps
 
-**Which modules are incremental.** Only **EngineFix** and **BossRematch** are. Their `cl` / `ml64` / `rc` / `link` steps
-run through `mod\shared\clinc.py`. Every other module recompiles everything on each run; they are small. The BossRematch
+**Which modules are incremental.** Only **EngineFix** is. Its `cl` / `ml64` / `rc` / `link` steps
+run through `mod\shared\clinc.py`. Every other module recompiles everything on each run; they are small. The Boss Rush
 test programs are also compiled every time.
 
 **How `clinc.py` decides.** Each step writes a stamp next to its first output: `<output>.inc.json`. Most stamps are in
@@ -231,7 +235,7 @@ the copied binary, and `build.bat` exits 0. The binary then has old code and the
 in that case:
 
 ```powershell
-Get-ChildItem mod\Nioh3EngineFix, mod\Nioh3BossRematch -Recurse -Filter *.inc.json | Remove-Item
+Get-ChildItem mod\Nioh3EngineFix -Recurse -Filter *.inc.json | Remove-Item
 ```
 
 Delete the stamps (or set `NIOH3_FULL_BUILD=1` once) when:
@@ -249,7 +253,7 @@ You do **not** need to delete them after a `git checkout`, a branch switch or a 
 |---|---|---|
 | `NIOH3_FULL_BUILD=1` | `mod\shared\clinc.py` | rerun every incremental step (ignore stamps) |
 | `NIOH3_DEPCHECK_RECORD=1` | `clinc.py` feature gate | record a new cross-feature include in `feature_deps.json` instead of failing |
-| `QG_BUILD_NOWAIT=1` | EngineFix, BossRematch, CamKiProbe and Training `build.bat`; the four `Performance\` scripts set it themselves | skips an optional wait at the start of the build. The scripts wait only if a maintainer-side measuring helper exists at `%UO_ROOT%\tools\harness\quiet.py` (default `%USERPROFILE%\universal-optimizer`) while an fps measurement holds its lock. Contributors do not have that helper, so for them it is a no-op; set it to `1` anyway, as CI does. |
+| `QG_BUILD_NOWAIT=1` | EngineFix, CamKiProbe and Training `build.bat`; the four `Performance\` scripts set it themselves | skips an optional wait at the start of the build. The scripts wait only if a maintainer-side measuring helper exists at `%UO_ROOT%\tools\harness\quiet.py` (default `%USERPROFILE%\universal-optimizer`) while an fps measurement holds its lock. Contributors do not have that helper, so for them it is a no-op; set it to `1` anyway, as CI does. |
 | `ZIG_GLOBAL_CACHE_DIR`, `ZIG_LOCAL_CACHE_DIR` | zig itself; the build scripts do not set them | where zig keeps compiled objects and its MinGW libc build. The default global cache is `%LOCALAPPDATA%\zig`. If that cache is broken or slow, point both at a folder on a fast local SSD. |
 | `NIOH3_HUD_DUMP`, `NIOH3_PTCL_DUMPS` | EngineFix `build.bat` tests | optional decrypted dumps for the HUD pattern and particle kernel tests (`;` separated for the latter) |
 
@@ -273,7 +277,7 @@ and stops at the first failure. Building a module therefore tests it. No switch 
 | Suite | Command | Notes |
 |---|---|---|
 | one module | `& .\mod\<module>\build.bat` | builds and runs its gate tests |
-| one EngineFix / BossRematch / Training harness | `py -I mod\Nioh3EngineFix\tests\run_<name>.py` | about 100 `run_*.py` harnesses, most **not** run by `build.bat`. Run the ones next to the code you changed. They call `tools\msvc\setup_x64.bat` when it exists. A few expect `cl` on PATH; run those as `cmd /c "call tools\msvc\setup_x64.bat && py -I mod\Nioh3EngineFix\tests\run_crashupload_test.py"`. |
+| one EngineFix / BossRush / Training harness | `py -I mod\Nioh3EngineFix\tests\run_<name>.py` | about 100 `run_*.py` harnesses, most **not** run by `build.bat`. Run the ones next to the code you changed. They call `tools\msvc\setup_x64.bat` when it exists. A few expect `cl` on PATH; run those as `cmd /c "call tools\msvc\setup_x64.bat && py -I mod\Nioh3EngineFix\tests\run_crashupload_test.py"`. |
 | Training C tests not in `build.bat` | `py -m ziglang cc -target x86_64-windows-gnu mod/Nioh3Training/tests/rush_speed_test.c -o mod/Nioh3Training/build/rush_speed_test.exe` (same for `rush_flow_test.c`), then run the exe | Boss Rush tests that `build.bat` does not build |
 | Mod Forge selftest | `powershell -NoProfile -ExecutionPolicy Bypass -File launcher\shrine\build.ps1 -Verify` | builds, then runs `Nioh3ModForge.exe --selftest` (a window opens briefly) and checks that it left the game files in the default Steam folder unchanged. It writes `launcher\shrine\proof\*.png` and `selftest.log`; those are ignored, never commit them. |
 | Mod Forge Linux (any OS with Python 3) | `cd launcher\shrine\linux; py -m unittest -v test_shrine` (on Linux: `python3 -m unittest -v test_shrine`) | run **without** `-I`: the tests import modules from the current folder. A few tests skip on Windows. `python3 shrine_tk.py --selftest` prints `SELFTEST OK`. |
@@ -294,7 +298,7 @@ Get-ChildItem mod\*\build.bat | ForEach-Object {
 
 Then run the Mod Forge selftest, the Linux and updater tests, and the `run_*.py` harnesses for the areas you touched.
 Measured on one PC from a clean v2.0.26 tree: EngineFix about 12 minutes cold, and a no-change EngineFix build still
-took about 13 minutes. Its gate tests dominate, especially the dump pattern tests when dumps are present. BossRematch
+took about 13 minutes. Its gate tests dominate, especially the dump pattern tests when dumps are present. BossRush
 took about 1.5 minutes, Training 4, the loader about 1, FramePacing under 1, and a small zig mod about 1.5 (empty zig
 cache). So for a quick edit-compile loop on EngineFix, run the single `run_*.py` or test for your area while you work,
 and run the full `build.bat` gate before you push. EngineFix also packages files from `tools\saves\` and
@@ -323,8 +327,8 @@ Players run more than one game version. Supported today: Steam **3.00.02** and *
 **v2.02** that `symbols.tsv` and every `rvas.json` RVA are written against. Rules for every mod in this repo:
 
 - **Every game address is found by byte pattern.** Never use `base + 0x1234567` directly. Code goes through `Grva(rva)`
-  (EngineFix, BossRematch, CamKiProbe, and Training plus the zig mods via `mod\common\gamerva.h`) or `Site("name")`
-  (BossRematch `sites.json`). On v2.02 `Grva` returns the RVA unchanged. On any other build it scans for the entry's
+  (EngineFix, CamKiProbe, and Training plus the zig mods via `mod\common\gamerva.h`) or `Site("name")`
+  (Boss Rush `sites.json`). On v2.02 `Grva` returns the RVA unchanged. On any other build it scans for the entry's
   pattern from `rvas.json` and returns the address on that build, or 0 if the pattern is missing or not unique.
 - **A pattern must match exactly once** in the executable sections of every supported dump. Its `??` wildcards may only
   cover displacements and relative branch targets, and a match must start on an instruction boundary.
@@ -338,7 +342,7 @@ How the tests enforce it. These checks run inside the `build.bat` files:
 | Test | Module | Checks |
 |---|---|---|
 | `mod\Nioh3EngineFix\tests\test_anybuild_sites.py`, `test_anybuild_boot_patterns.py`, `test_anybuild_menu_sites.py`, `test_anybuild_r292.py`, `test_r330_relocation.py`, `psojournal_gate_test.cpp`, and others | EngineFix | every patch site, boot pattern, menu site and reported feature resolves uniquely on 3.00.02 and 3.00.01 |
-| `tools\anybuild_patterns.py --name BossRematch ...` / `--name CamKiProbe ...` | BossRematch, CamKiProbe | every `rvas.json` / `sites_gen.h` pattern is unique on both dumps; wildcards checked by disassembly; v2.02 report-only |
+| `tools\anybuild_patterns.py --name BossRematch ...` / `--name CamKiProbe ...` | Boss Rush (One boss), CamKiProbe | every `rvas.json` / `sites_gen.h` pattern is unique on both dumps; wildcards checked by disassembly; v2.02 report-only |
 | `mod\Nioh3Training\tests\test_anybuild_patterns.py`, `rushki_patterns_test.py`, `rush_reallevel_patterns_test.py`, `grfn_test.c` | Training (also run by Jumpscare) | the same for Training's `rvas.json`; `GrFn` never calls `base + 0` |
 
 **These tests need decrypted dumps, and without them they skip and exit 0.** A skip is not a pass. To make a dump of
@@ -365,7 +369,7 @@ the pull request; the maintainer runs the two-dump check before a release. Never
 | `ERROR: no MSVC toolchain found` | no `cl` on PATH, no shim, no Visual Studio found by `vswhere` | install the C++ x64 tools (section 1) or create the shim |
 | `'ml64' is not recognized` / `clinc: ml64 not on PATH` | x86-only or ARM tools on PATH | use the **x64** environment (`vcvars64.bat`, `bin\Hostx64\x64`) |
 | `clinc: rc not on PATH`, `cannot open include file 'windows.h'`, `LNK1104: cannot open file 'kernel32.lib'` | Windows SDK missing or not on `INCLUDE` / `LIB` | install a Windows 10/11 SDK; with a portable shim, check `SK` / `SV` |
-| EngineFix builds with zig / clang / MinGW and fails | EngineFix, BossRematch, CamKiProbe, the loader and the `Performance\` DLLs are **MSVC only** (MASM `.asm`, `/MERGE`, MSVC flags) | use MSVC; only Training and the 14 zig mods use zig |
+| EngineFix builds with zig / clang / MinGW and fails | EngineFix, CamKiProbe, the loader and the `Performance\` DLLs are **MSVC only** (MASM `.asm`, `/MERGE`, MSVC flags) | use MSVC; only Training and the 14 zig mods use zig |
 | `D9002 ignoring unknown option '/sourceDependencies...'` and header edits are not picked up | MSVC older than VS 2019 16.7 | update the build tools, or build with `NIOH3_FULL_BUILD=1` every time |
 | `'py' is not recognized`, or `build_package.py` fails at the end | no Python launcher; EngineFix packages its save helpers with `py` | install Python with the `py` launcher |
 | `ERROR: gen_header.py failed` / `packaged menu defaults stale` / `flip keys differ` | a generated file is out of date after your edit | run the generator named in the message (section 3) and commit its output |

@@ -61,8 +61,8 @@ class EntryPoints(unittest.TestCase):
   return [r['id'] for r in self.rows if not g.in_box(r['geo'],*entries.get((r['id'],r['placement']),r['spot'])[:3])]
  def test_every_fight_starts_inside_its_box(self):
   self.assertGreaterEqual(len(self.rows),19);self.assertEqual(self.outside(self.entries()),[])
- def test_the_table_alone_fails_for_yamagata_and_okita(self):  # what 7b544a962 did: the game never created them
-  self.assertEqual(self.outside({}),['R1CBC','R1DEA'])
+ def test_the_table_alone_fails_for_yamagata_okita_and_shiro(self):  # what 7b544a962 did: the game never created them
+  self.assertEqual(self.outside({}),['R1CBC','R1DEA','RF8CE'])
  def test_practice_spot_is_not_the_entry_point(self):  # practice starts where the game puts the player after the intro
   spot={r['id']:r['spot'] for r in self.rows};self.assertEqual(spot['R1CBC'],[334650,10200,206713,89.1]);self.assertEqual(spot['R1DEA'],[181124,28406,140840,175.2])
  def test_header_is_the_generated_one(self):

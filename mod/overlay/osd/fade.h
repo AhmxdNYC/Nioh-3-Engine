@@ -113,6 +113,7 @@ static void PlacePadViz(UINT W, UINT H, float k1080, float margin, float offX, f
     }
     if (PadAtlasReady(skin) && padviz::Draw(px, py, H, (uint64_t)GetTickCount64(), skin)) {
         g_padScale = 1.0f;  // sprites only (no text in this group)
+        PanelDrawn(1, px, py, padviz::SkinFor(skin).canvasW * padviz::Scale(H, skin), padviz::SkinFor(skin).canvasH * padviz::Scale(H, skin), W, H);
         g_padSkin = skin;
     } else {
         g_n = g_nMain;
@@ -139,6 +140,7 @@ static void PlaceInputHist(UINT W, UINT H, float k1080, float margin, float offX
             const float ts = InputHistEmit(L, skin);
             if (ts > 0) {
                 g_padScale = ts;
+                PanelDrawn(0, L.x, L.y, L.w, L.h, W, H);
                 g_padSkin = skin;
         } else {
             g_n = before;
@@ -213,8 +215,8 @@ void BuildOverlay(UINT W, UINT H, int64_t now) {
     const bool right = g_cfg.pos == 1 || g_cfg.pos == 3;  // TopRight / BottomRight anchor to the right edge
     const bool bottom = g_cfg.pos >= 2;
 
-    // human #156704: the FPS counter, controller and input display hide while a game menu is open ([Menu] HideOverlaysInGameMenus);
-    // notices, the startup popup and the mod menu still draw
+    // human #156704: the FPS counter, controller and input display hide while a game menu or the mod menu is open (the menu's rule:
+    // tools/menu/menu/overlay_rule.h); notices, the startup popup and the mod menu still draw
     const bool ovHide = g_menu->hide_overlays();
     Line counter;
     if (g_cfg.fpsCounter && !ovHide) CounterLine(counter);
@@ -254,12 +256,12 @@ void BuildOverlay(UINT W, UINT H, int64_t now) {
     if (padviz::g_on && !ovHide) PlacePadViz(W, H, k1080, margin, offX, offY, sc);
     // input history (inputhist_draw.h): same quad group (its face-button glyphs are the controller display's atlas sprites; its
     // numbers are text, so this group then carries the text scale). Left: below the FPS counter and, when the controller picture sits
-    // top-left, below that; right: the top-right corner. Stays visible while the mod menu is open (#38920).
+    // top-left, below that; right: the top-right corner.
     if (inputhist::g_on && !ovHide) PlaceInputHist(W, H, k1080, margin, offX, offY, sc);
     g_nPad = g_n;
     // Boss Rush HUD (osd/rushhud.h): an external layer drawn by its publisher's thread; this frame gives it the back buffer size and
-    // hides it while a game menu or the mod menu is open. Its old text-panel quad group stays empty.
-    RushHudFrame(W, H, ovHide || g_menu->is_open());
+    // hides it by the same rule as every layer. The end card stays hidden while the mod menu is open, on Boss Rush's own page too. Its old text-panel quad group stays empty.
+    RushHudFrame(W, H, g_menu->hide_layer(kRushLayer) || (g_rushAboveFade && g_menu->is_open()));
     g_nRush = g_n;
     g_cap = kMaxInst;  // the menu may use the reserve
     g_menuScale = g_menu->draw(W, H);  // mod menu / pause hint / hold indicator, drawn at its own scale

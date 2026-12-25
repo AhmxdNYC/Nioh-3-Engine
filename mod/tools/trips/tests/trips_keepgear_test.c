@@ -2,6 +2,7 @@
 // the whole tool (trips.c) with a fake Core and NO Training attached, so the key has a writer with Training off; then the
 // gear guards for every caller. Exit 0 = PASS.
 #include "../trips.c"
+#include "../../../shared/tests/game_aligned.h"
 static int g_n, g_f;
 #define CHECK(c) do { ++g_n; if (!(c)) { ++g_f; printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); } } while (0)
 
@@ -191,11 +192,13 @@ static void FakeBody(void) { ++g_bodyN; }
 static uint64_t FakeIsReserved(uint64_t a) { return a == 0x77 ? (uint64_t)g_reserved : 0; }
 static void FakeRestore(uint64_t a) { if (a == 0x88) { ++g_restoreN; g_reserved = 0; } }
 static void FakeRequest(uint32_t mission, uint8_t slot, uint32_t start, const uint32_t* p) {  // MissionRequestById: the mission queue takes it
-    uint8_t* q = (uint8_t*)(B + 0x45BC420); const uint64_t mode = 2; (void)slot; (void)p;
+    GAME_ALIGNED(p, 16);  // 24BAD35
+    uint8_t* q = (uint8_t*)(B + 0x45BC420); const uint64_t mode = 2; (void)slot;
     ++g_reqN; g_reqMission = mission; memset(q, 0, 0x138); memcpy(q + 4, &mission, 4); memcpy(q + 0xC, &start, 4); memcpy(q + 0x14, &mode, 8);
 }
 static uint8_t* Jump(uintptr_t at, void* fn) { uint8_t* p = (uint8_t*)at; p[0] = 0x48; p[1] = 0xB8; memcpy(p + 2, &fn, 8); p[10] = 0xFF; p[11] = 0xE0; return p; }
 static uint8_t* Rel(uint8_t* q, uintptr_t to) { const int32_t r = (int32_t)(to - (uintptr_t)(q + 4)); memcpy(q, &r, 4); return q + 4; }
+static uint64_t FakeBeaten(uint64_t db, uint32_t id) { (void)db; (void)id; return 1; }  // bosses he has beaten: the clear guard (trips_scroll_test.c) stays out of it
 #define NATIVE(i) (B + 0x100000 + (uintptr_t)(i) * 0x600)
 static void Binding(uintptr_t at, int form) {  // the three starts the game's bindings have
     static const uint8_t h0[] = {0x40, 0x53, 0x48, 0x81, 0xEC, 0x60, 0x01, 0, 0}, h1[] = {0x48, 0x89, 0x5C, 0x24, 0x10, 0x48, 0x81, 0xEC, 0x68, 0x01, 0, 0};
@@ -213,6 +216,7 @@ static void FakeScripts(void) {
     IMAGE_NT_HEADERS64* nt = (IMAGE_NT_HEADERS64*)(B + 0x100); nt->Signature = IMAGE_NT_SIGNATURE; nt->OptionalHeader.SizeOfImage = 0x4800000;
     Jump(B + 0x400000, (void*)FakeCtor); Jump(B + 0x400020, (void*)FakeFin); Jump(B + 0x400040, (void*)FakeBody);
     Jump(B + 0x400060, (void*)FakeIsReserved); Jump(B + 0x400080, (void*)FakeRestore); Jump(B + 0x2239600, (void*)FakeRequest);
+    Jump(B + 0x702B64, (void*)FakeBeaten); *(uint64_t*)(B + 0x4751848) = 0x77;
     memcpy((void*)(B + 0x1FF000), "xMission::BossBattleMode", 25);  // the same text inside another string is not the name
     uint64_t* t = (uint64_t*)(B + 0x300000);
     for (int i = 0; i < GD_N + 2; ++i) {
@@ -239,6 +243,7 @@ static int Start(int who, uint32_t mission) {  // one caller's own request, as i
     else { r.mode = N3TRIP_TRAINING; snprintf(r.owner, sizeof r.owner, "Training"); }                                               // tr_pages.h
     host.size = sizeof host; host.version = N3_TRIPS_HOST_VERSION; host.FightNowApi = HostSwap; host.NativeEntryRoute = HostRoute; host.NativeEntryResult = HostResult;
     if (who == C_TRAINING) TpAttach(&host);
+    g_sv_go = (LONG)GetCurrentThreadId();  // the save before a start and the hold are not looked at here: trips_saves_test.c
     const int ok = g_tp_api.fight_now(&r);
     TpAttach(0);
     if (who == C_TRAINING) CHECK(g_hostSwaps == 1 && g_hostTold == ok);  // the in-place swap is still tried first; the armed entry hears the answer

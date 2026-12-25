@@ -86,9 +86,17 @@ int main() {
         }
     }
     CHECK(Merge(5, 5, 5) == 0);  // Show beats Hide on a clash (BodyRegions.Normalize)
-    CHECK(Step(kAuto, 1) == kHide && Step(kHide, 1) == kShow && Step(kShow, 1) == kAuto && Step(kAuto, -1) == kShow && Step(kShow, -1) == kHide);
-    CHECK(!strcmp(ModAction(hands, 0x7FFFFFFAu, 0), "Game default") && !strcmp(ModAction(p.region[3], 0x7FFFFFFAu, 0), "Mod hides") &&
-          !strcmp(ModAction(hands, 1, 0), "Mod hides part") && !strcmp(ModAction(p.region[1], 0, 0x30), "Mod shows"));
+    {   // On / Off: what the row shows now, and a change taken back leaves no override
+        Region r; r.bits = 5;
+        Skin k;
+        Auto shown, hidden, part;
+        hidden.all = hidden.any = 0xFF; part.all = 1; part.any = 5;
+        CHECK(RegionOn(r, k, shown) && !RegionOn(r, k, hidden) && RegionOn(r, k, part) && RegionPart(r, k, part) && !RegionPart(r, k, shown));
+        CHECK(ModeFor(r, false, shown) == kHide && ModeFor(r, true, shown) == kAuto && ModeFor(r, true, hidden) == kShow && ModeFor(r, false, hidden) == kAuto);
+        CHECK(ModeFor(r, true, part) == kShow && ModeFor(r, false, part) == kHide);
+        k.hide = 5; CHECK(!RegionOn(r, k, shown) && !RegionOn(r, k, part));
+        k.hide = 0; k.show = 5; CHECK(RegionOn(r, k, hidden) && !RegionPart(r, k, part));
+    }
 
     // a changed override recomputes only the rows the outfit owns; back to the baked overrides = baked rows
     p.skin[1].hide = 0;

@@ -111,5 +111,10 @@ typedef void (*Nioh3Core_DropModule_t)(const char* name, void* module);
 struct N3ModuleInfo;
 typedef int (*Nioh3Core_ModuleAdd_t)(const struct N3ModuleInfo* entry);
 typedef void (*Nioh3Core_ModuleState_t)(int index, int state, uint32_t code, void* image);
+// Core.dll internal export (loader only): one mod combo of the manifests, for Core's "combos" service (shared/abi/combos_abi.h). 1 = listed.
+typedef int (*Nioh3Core_ComboAdd_t)(const char* mod, const char* partner, const char* modShown, const char* partnerShown, const char* text);
+// The same for one setting of a combo that is listed (the manifests' ForCombo= rows). 1 = listed.
+struct N3ComboSetting;
+typedef int (*Nioh3Core_ComboSettingAdd_t)(const struct N3ComboSetting* s);
 // Core.dll internal export (loader only): the report area (ReportArea=, lower case) of a module, for the lines it logs through Core.
 typedef void (*Nioh3Core_NoteArea_t)(const char* name, const char* area);

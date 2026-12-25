@@ -49,7 +49,7 @@ static int Allowed(void) { ++g_asked; return g_cover; }
 static const void* FakeGet(const char* name, uint32_t minv, uint32_t* size) { if (size) *size = g_ov.hdr.size; return g_ovOn && !strcmp(name, "overlay") && g_ov.hdr.version >= minv ? &g_ov : 0; }
 static int FakeClaim(uintptr_t site, uint32_t len, const char* owner) { ++g_claims; CHECK(site == B + kTipSite && len == 5 && !strcmp(owner, "Trips")); return g_claimOk; }
 static const char* FakeOwner(uintptr_t site) { (void)site; return "Other"; }
-static int g_published; static int FakePub(const char* n, uint32_t v, const void* t, uint32_t s, const char* o) { (void)o; g_published = !strcmp(n, "trips") && v >= 10 && t == &g_tp_api && s == sizeof g_tp_api; return 1; }
+static int g_published, g_session; static int FakePub(const char* n, uint32_t v, const void* t, uint32_t s, const char* o) { (void)o; if (!strcmp(n, N3_SESSION_SVC)) { g_session = v == N3_SESSION_VERSION && t == &g_ss_api && s == sizeof g_ss_api; return g_session; } g_published = !strcmp(n, "trips") && v >= 10 && t == &g_tp_api && s == sizeof g_tp_api; return 1; }
 static int FakeTick(int order, void (*fn)(void*), void* ctx, volatile long* fl, const char* o) { (void)order; (void)fn; (void)ctx; (void)fl; (void)o; return 1; }
 static void Refused(const char* what, int i) {  // nothing written, the switch is taken nowhere, the page behaves as the plain game
     static uint8_t before[96]; memcpy(before, (void*)(B + kTipCheck), sizeof before);
@@ -116,7 +116,7 @@ int main(void) {
     // the tool's start brings the hook up by itself, on its own thread, once the game's code is unpacked
     g_gr_exec[0].p = (const uint8_t*)(B + 0x2000); g_gr_exec[0].n = 0x1000; g_gr_nexec = 1;  // where the spots go
     Game(); g_tt.state = N3TRIPS_TIP_PENDING; g_tt.page = 0; *(uint8_t*)(B + kTipTick) = 0;
-    CHECK(Nioh3Mod_Init(&core) == 7 && g_published); Sleep(600); CHECK(t->tip_state() == N3TRIPS_TIP_PENDING);
+    CHECK(Nioh3Mod_Init(&core) == 7 && g_published && g_session); Sleep(600); CHECK(t->tip_state() == N3TRIPS_TIP_PENDING);
     *(uint8_t*)(B + kTipTick) = 0x40; Unpacked(); for (int i = 0; i < 100 && !t->tip_state(); ++i) Sleep(50);
     CHECK(t->tip_state() == N3TRIPS_TIP_READY && !Ask() && t->tip_skip(1) && Ask());
     printf("%s trips_tip_test: %d checks, %d failed\n", g_f ? "FAIL" : "PASS", g_n, g_f);

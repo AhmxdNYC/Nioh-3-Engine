@@ -21,5 +21,5 @@ bytes, no game text. Tools in `tools/progress/` rebuild local data from **your o
 `data/local/`, which is gitignored. Never commit or share it.
 
 Small factual tables the mods need at run time (boss names, mission / character ids, action ids, hashes and timing
-numbers in `mod/Nioh3BossRematch/*.tsv` and `mod/Nioh3Training/*.tsv`) are included because the mods cannot work
+numbers in `mod/bossrush/*.tsv` and `mod/Nioh3Training/*.tsv`) are included because the mods cannot work
 without them; they contain no game files or game text beyond names.

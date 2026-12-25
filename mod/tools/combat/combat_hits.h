@@ -45,6 +45,7 @@ static void CbRunKi(int stage, N3CbKiHit* h) {
 static int CbRushVictim(uint64_t hp);    // combat_rush.h: hp is a Boss Rush boss's HP object
 static int CbRushActor(uint64_t a);      // combat_rush.h: a is a Boss Rush boss
 static int CbRushHitPcts(int* toBoss, int* byBoss);  // combat_rush.h: 1 while the rush owns its bosses' hits
+static void CbRushStruck(uint64_t attacker);  // combat_rush.h: a blow of a rush boss landed on the player
 static void CbRushTally(int who, int raw, int out);  // combat_rush.h
 
 // ---- HP damage 329890 ----
@@ -70,6 +71,7 @@ static __attribute__((noinline)) uint64_t CbHpDamage(uint64_t hp, int dmg, uint8
         const int pct = N3CbRushHit(live, h.pct, h.flags, live && CbRushVictim(hp), live && CbRushActor(h.attacker), toBoss, byBoss, &rf);
         h.flags |= rf; h.pct = pct;
         h.scaled = h.dmg = N3CbScaleDmg(dmg, pct);
+        if (rf == N3CB_HIT_RUSH_BY_BOSS) CbRushStruck(h.attacker);
         if (rf) CbRushTally(rf == N3CB_HIT_RUSH_TO_BOSS ? 0 : 1, dmg, h.dmg);
         if (h.dmg != dmg && InterlockedIncrement(&g_cb_dmg_logs) <= 30)
             Log("COMBAT damage x%d.%02d: %s hit %d -> %d (attacker %p%s)", pct / 100, pct % 100,
@@ -145,6 +147,7 @@ typedef uint8_t (*CbKiFn)(uint64_t, float);
 static volatile CbKiFn o_cb_ki;
 static volatile LONG g_cb_ki_state;
 static void CbKiPublish(void* c, uintptr_t prev) { (void)c; o_cb_ki = (CbKiFn)prev; }
+static float CbRushKiAmt(uint64_t K, float amt);  // combat_rush.h: a rush boss's Ki pool counts as larger
 static __attribute__((noinline)) uint8_t CbKiDamage(uint64_t K, float amt, uint64_t hit) {
     if (!CbActive()) return o_cb_ki(K, amt);
     N3CbKiHit h;
@@ -155,6 +158,7 @@ static __attribute__((noinline)) uint8_t CbKiDamage(uint64_t K, float amt, uint6
     if (K && hit) { h.attacker = CbAttacker(hit); if (h.player && h.attacker == h.player) h.flags |= N3CB_HIT_ATK_PLAYER; }
     CbRunKi(N3CB_PRE, &h);
     CbRunKi(N3CB_SCALE, &h);
+    h.amt = CbRushKiAmt(K, h.amt);
     CbRunKi(N3CB_ADJUST, &h);
     __try { h.before = *(volatile float*)(K + 0x14); } __except (EXCEPTION_EXECUTE_HANDLER) { }
     const uint8_t r = o_cb_ki(K, h.amt);

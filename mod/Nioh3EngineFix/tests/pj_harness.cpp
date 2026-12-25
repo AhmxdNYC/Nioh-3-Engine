@@ -792,10 +792,12 @@ int main(int argc, char** argv) {
     const std::wstring ini = dir + L"\\test.ini";
     WritePrivateProfileStringW(L"Patches", L"PJ", L"1", ini.c_str());
     WritePrivateProfileStringW(L"Patches", L"PJ_MaxMB", L"8", ini.c_str());
-    WritePrivateProfileStringW(L"Patches", L"PJH", mode == "hand" ? L"1" : mode == "handoff" ? L"2" : L"0", ini.c_str());
+    WritePrivateProfileStringW(L"Patches", L"PJH", mode == "hand" || mode == "buildkeep" ? L"1" : mode == "handoff" ? L"2" : L"0", ini.c_str());
     // v2.0.16: PL ships 1; these launches test PJ alone (with PL on, a boot create could be loaded from the library or come
     // 'before the library was ready' depending on timing, and the spy would see different creates)
     WritePrivateProfileStringW(L"Patches", L"PL", L"0", ini.c_str());
+    // buildkeep and buildclass: the key is missing, as in the ini of an older version. 1 is the default
+    WritePrivateProfileStringW(L"Patches", L"PJ_KeepOverUpdate", mode == "build" ? L"0" : nullptr, ini.c_str());
 
     Engine e;
     e.Init();
@@ -888,13 +890,30 @@ int main(int argc, char** argv) {
         CHECK(st.fileRecs == 3 && st.pwAlready == 1 && st.pwOk == 0 && st.pwMissing == 2 && st.pwFailed == 0,
               "records %u already %u ok %u missing %u failed %u (want 3/1/0/2/0: VS chunk corrupt)", st.fileRecs, st.pwAlready,
               st.pwOk, st.pwMissing, st.pwFailed);
-    } else if (mode == "build") {
+    } else if (mode == "build") {  // PJ_KeepOverUpdate = 0
         CHECK(SUCCEEDED(e.Gfx(0)), "gfx");
         CHECK(pj::WaitIdleForTest(10000), "writer idle");
         CHECK(pj::WaitPrewarmForTest(10000), "prewarm finished");
         pj::GetStats(st);
         CHECK(st.fileRecs == 0 && st.newRecs == 1 && st.pwOk == 0, "records file %u new %u ok %u (want 0/1/0: new journal)",
               st.fileRecs, st.newRecs, st.pwOk);
+    } else if (mode == "buildkeep") {  // only the exe changed: learned records prewarmed and handed over
+        CHECK(pj::WaitPrewarmForTest(20000), "prewarm finished");
+        const LONG before = s_spyCreates;
+        CHECK(SUCCEEDED(e.Gfx(0x33)), "gfx (engine)");
+        CHECK(SUCCEEDED(e.Cs()), "cs (engine)");
+        CHECK(SUCCEEDED(e.Stream()), "stream (engine)");
+        const LONG reached = s_spyCreates - before;
+        CHECK(pj::WaitIdleForTest(10000), "writer idle");
+        pj::GetStats(st);
+        CHECK(st.fileRecs == 3 && st.newRecs == 0 && st.pwOk == 3 && st.handed == 3 && reached == 0,
+              "records file %u new %u ok %u handed %llu, creates that reached D3D12 %ld (want 3/0/3/3/0)", st.fileRecs, st.newRecs, st.pwOk,
+              (unsigned long long)st.handed, reached);
+        CHECK(g_logText.find("the learned pipelines are kept") != std::string::npos, "the log names the update");
+    } else if (mode == "buildclass") {  // exe and device class changed: still a new journal
+        CHECK(pj::WaitIdleForTest(10000) && pj::WaitPrewarmForTest(10000), "idle");
+        pj::GetStats(st);
+        CHECK(st.fileRecs == 0 && st.pwOk == 0, "records file %u ok %u (want 0/0: new journal)", st.fileRecs, st.pwOk);
     } else if (mode == "hand" || mode == "handoff") {
         const bool on = mode == "hand";
         CHECK(pj::WaitPrewarmForTest(20000), "prewarm finished");
@@ -921,6 +940,10 @@ int main(int argc, char** argv) {
                   (unsigned long long)st.kept);
             CHECK(reached == 4, "%ld creates reached the driver (want 4)", reached);
         }
+        // three handed over: only the fourth was built. Off: all four
+        CHECK(st.playN == (on ? 1u : 4u) && st.playMs > 0 && st.playMaxMs > 0 && st.playMaxMs <= st.playMs + 1e-6 && st.playSlow <= st.playN,
+              "built in play %llu, %.2f ms, max %.2f (want %d)", (unsigned long long)st.playN, st.playMs, st.playMaxMs, on ? 1 : 4);
+        CHECK(st.seen - st.handed - st.bootCreates == st.playN, "what the freeze lines count: %llu", (unsigned long long)(st.seen - st.handed));
         CHECK(e.used == 4 && e.useFail == 0, "handed / created objects used %d, failed %d (want 4/0)", e.used, e.useFail);
         CHECK(st.newRecs == 0, "nothing new journaled (%u)", st.newRecs);
     } else {

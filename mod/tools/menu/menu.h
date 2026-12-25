@@ -36,6 +36,7 @@ struct Overlay {
     int (*notice_show)(const char* const* lines, int n, float seconds);
     int (*notice_done)(void);
     int (*ef_status)(const N3EfStatus* st);
+    int (*panel_at)(int i, int r[6]);
 };
 inline const Overlay* volatile g_overlay = nullptr;
 
@@ -75,10 +76,12 @@ void CoverPresented(const cover_present::Ticket& ticket,uint64_t currentGenerati
 // why the game is paused right now (any thread; set by the Present thread): 0 none, 1 a game menu is open (the engine's own
 // "menu open" getters 0x5A37D4 / 0xD63C0), 2 game time stopped (stop flags 58B / 58C), 3 loading (58A)
 int GamePauseReason();
-// human #156704 [Menu] HideOverlaysInGameMenus (default 1): true while a game menu is open (the GameMenuRepeatGate bit 0 signal:
-// menu getters, time stop or player control off) and the mod menu is closed; the mod's overlays (FPS, controller, input display,
-// Training frame / style / negative-Ki meters, Boss Rematch soul core HUD) hide then. Service "menustate", overlay_hide.
-bool OverlaysHiddenForGameMenu();
+// Mod overlays hide now (menu/overlay_rule.h): a game menu is open (menu signal or player control off; [Menu] HideOverlaysInGameMenus),
+// or the mod menu is ([Menu] HideOverlaysInModMenu), except those of the mod whose page it shows. code = an address in
+// the mod that asks, nullptr = the menu's own counter, controller and input display. Any thread. Service "menustate", overlay_hide.
+bool OverlaysHidden(const void* code = nullptr);
+int PanelRect(int r[6]);   // the open menu: x, y, w, h and the size of the picture they are measured in; 0 = closed. Any thread
+bool LayerHidden(int id);  // the same for an image a mod sent through the "overlay" service; false for the menu's own
 int GameMenuRepeatGate();  // bit0 hold-repeat gate on, bit1 game control-off reason active (#137478), bit2 left stick centred for the game (#140978)
 // Raw right-stick axes (-32768..32767) and timestamp (GetTickCount64 ms) from the last pad poll (lock-free, read-only).
 void LastRightStick(int* rx, int* ry, uint64_t* atMs);

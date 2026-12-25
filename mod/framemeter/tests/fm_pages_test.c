@@ -32,13 +32,15 @@ int main(void) {
     CHECK(g_s.flags & N3PG_F_OPEN);
     // 1 title + 5 look rows + All frame rows + Ki window + 16 toggles + All key indicators = 24 (= the snapshot's 24 rows)
     CHECK(g_s.row_count == 24 && !strcmp(g_s.rows[0].text, "Frame Meter"));
-    static const char* order[] = {"Frame meter style", "Ring size", "Meter size", "Position X", "Position Y", "All frame rows", "Ki window",
+    static const char* order[] = {"Frame meter style", "All frame rows", "Ki window",
         "Player frame meter", "I-frame lane", "Player row", "Negative Ki meter", "Colour key (legend)", "Readout line", "Ki lane",
         "All key indicators", "Key: Startup", "Key: Active", "Key: Recovery", "Key: Unblockable", "Key: Grab", "Key: Other", "Key: Timing",
-        "Key: Ki", "Key: I-frames"};
+        "Key: Ki", "Key: I-frames", "Ring size", "Meter size", "Left-right", "Up-down"};
     for (int i = 0; i < 23; ++i) CHECK(Row(order[i]) == i + 1);
+    Post(N3PG_UP); CHECK(Row("Up-down") == Sel() && Row("Left-right") == Sel() - 1 && Row("Meter size") == Sel() - 2 && Row("Ring size") == Sel() - 3 && Row("Key: I-frames") == Sel() - 4);  // the place is last
+    CHECK(!strcmp(Val("Up-down"), "< Auto >")); Post(N3PG_DOWN);
     CHECK(!strcmp(Val("Frame meter style"), "< Row >") && !strcmp(Val("Ring size"), "< Small >") && !strcmp(Val("Meter size"), "< 100% >"));
-    CHECK(!strcmp(Val("Position X"), "< Auto >") && !strcmp(Val("Position Y"), "< Auto >") && !strcmp(Val("Ki window"), "OFF"));
+    CHECK(!strcmp(Val("Left-right"), "< Auto >") && !strcmp(Val("Ki window"), "OFF"));
     CHECK(!strcmp(Val("All frame rows"), "MIXED") && !strcmp(Val("All key indicators"), "ON") && !strcmp(Val("Player frame meter"), "OFF"));
     CHECK(Sel() == 1 && strstr(g_s.footer, "Row bars or separate PLAYER and BOSS rings") && strstr(g_s.footer, "Saved in Nioh3FrameMeter.ini"));
     Post(N3PG_RIGHT); CHECK(g_c.v[PS_FRAME_STYLE] == 1 && !strcmp(Val("Frame meter style"), "< Ring >") && strstr(g_s.footer, "Ring style. Saved."));
@@ -46,8 +48,8 @@ int main(void) {
     Goto("Ring size"); Post(N3PG_RIGHT); Post(N3PG_RIGHT); Post(N3PG_RIGHT); CHECK(g_c.v[PS_FRAME_SIZE] == 2 && !strcmp(Val("Ring size"), "< Large >"));
     Post(N3PG_ACCEPT); CHECK(g_c.v[PS_FRAME_SIZE] == 0);
     Goto("Meter size"); Post(N3PG_LEFT); CHECK(g_c.v[PS_FRAME_SCALE] == 90); Post(N3PG_ACCEPT); CHECK(g_c.v[PS_FRAME_SCALE] == 100);
-    Goto("Position X"); Post(N3PG_RIGHT); CHECK(g_c.v[PS_FRAME_X] == 55 && !strcmp(Val("Position X"), "< 55% >")); Post(N3PG_ACCEPT); CHECK(g_c.v[PS_FRAME_X] == -1);
-    Goto("Position Y"); Post(N3PG_LEFT); CHECK(g_c.v[PS_FRAME_Y] == 60);
+    Goto("Left-right"); Post(N3PG_RIGHT); CHECK(g_c.v[PS_FRAME_X] == 55 && !strcmp(Val("Left-right"), "< 55% >")); Post(N3PG_ACCEPT); CHECK(g_c.v[PS_FRAME_X] == -1);
+    Goto("Up-down"); Post(N3PG_LEFT); CHECK(g_c.v[PS_FRAME_Y] == 60);
     Goto("All frame rows"); Post(N3PG_ACCEPT);  // mixed -> all on
     CHECK(g_c.v[PS_PLAYER_METER] && g_c.v[PS_FRAME_PROW] && g_c.v[PS_FRAME_IFR] && !strcmp(Val("All frame rows"), "ON") && strstr(g_s.footer, "All frame rows ON"));
     Post(N3PG_LEFT); CHECK(!g_c.v[PS_PLAYER_METER] && !g_c.v[PS_FRAME_PROW] && !g_c.v[PS_FRAME_IFR]);
@@ -61,7 +63,7 @@ int main(void) {
         CHECK(FmPages_provider.caps & N3PG_CAP_VALUE_COLOR);
         memset(&v3, 0, sizeof v3); v3.v2.size = sizeof v3; v3.v2.version = N3PAGES_SNAPSHOT_VERSION_VC;
         CHECK(FmPages_provider.copy_snapshot(g_sess, &v3.v2, sizeof v3) == N3PG_OK);
-        const int ki = Row("Ki window"), keys = Row("All key indicators"), grab = Row("Key: Grab"), style = Row("Position Y");  // the window scrolled: 25 lines, 24 shown (the title stays)
+        const int ki = Row("Ki window"), keys = Row("All key indicators"), grab = Row("Key: Grab"), style = Row("Up-down");  // the window scrolled: 25 lines, 24 shown (the title stays)
         CHECK(style > 0 && v3.v2.row_count == g_s.row_count && !strcmp(v3.v2.rows[ki].text, g_s.rows[ki].text));
         CHECK(v3.value_color[ki] == FMP_GRAY && v3.value_color[keys] == FMP_YELLOW && v3.value_color[grab] == FMP_GREEN && v3.value_color[style] == FMP_GRAY);
         CHECK(v3.v2.rows[grab].color == FMP_GRAY && v3.value_color[0] == 0);

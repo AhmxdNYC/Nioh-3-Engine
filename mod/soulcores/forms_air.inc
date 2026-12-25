@@ -943,7 +943,7 @@ int Fh4FollowDecide(double now) {
     return g_fh4.follow;
 }
 // human #60993: GetTickCount of the last soul-core form start (any core, any start path: d-pad, attack cancel, spawn hit).
-// Read through the "soulcores" service: a core used through a path whose throw act Training's infinite soul core never sees is put back.
+// Read through the "soulcores" service: the Style Meter counts a use whose throw act it never sees.
 static std::atomic<unsigned> g_formUseTick{0};
 uint32_t FormUseTick() { return g_formUseTick.load(); }
 // human #58117: [Spirit] FormHideDelayMs (default 0 = unchanged) postpones the FormHide=4 begin (player hidden + input blocked) by this

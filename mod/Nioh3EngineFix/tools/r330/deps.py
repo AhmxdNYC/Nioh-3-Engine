@@ -2,7 +2,7 @@ import json, struct, sys, importlib.util
 from pathlib import Path
 import capstone
 REPO = Path("D:/nioh3-wt/fix-subdir-asi"); EF = REPO/"mod/Nioh3EngineFix"
-spec = importlib.util.spec_from_file_location("ds", REPO/"mod/Nioh3BossRematch/tools/derive_sites.py"); ds = importlib.util.module_from_spec(spec); spec.loader.exec_module(ds)
+spec = importlib.util.spec_from_file_location("ds", REPO/"mod/bossrush/tools/derive_sites.py"); ds = importlib.util.module_from_spec(spec); spec.loader.exec_module(ds)
 NEW = Path("D:/nioh3-re/exe-dlc2-30002/Nioh3.dump.exe").read_bytes()
 OLD = Path("D:/nioh3-re/exe-dlc2-day1/Nioh3.dump.exe").read_bytes()
 SN, SO = ds.exec_sections(NEW), ds.exec_sections(OLD)

@@ -2,11 +2,11 @@
 // shared/abi/pages_abi.h); nothing here looks another mod's DLL up (rule 13; tools/fastrel/tests/test_links.py).
 namespace rmb = rematch_menu_bridge;
 // The ACTIVE host: the one hosted page on screen draws from it (g_rematchView). It is one mod's Page Provider, switched by ActivateHost.
-// With no hosted page on screen it is the HOME host, Boss Rematch's provider (page.BossRematch): that one may open its own page (the
+// With no hosted page on screen it is the HOME host, One boss's provider (page.BossRush.Match): that one may open its own page (the
 // Return object) and shows the fight transition cover. Only the render thread switches it, only while no hosted page is mid-action.
 rmb::Api g_rematchApi{};
 std::atomic<uint64_t> g_rematchSession{0};
-// Host index: -1 = none (Boss Rematch is not there); 0..kSlots-1 = a fixed tab slot's provider (page_route_calc.h); kSlots + i = the provider of
+// Host index: -1 = none (Boss Rush is not there); 0..kSlots-1 = a fixed tab slot's provider (page_route_calc.h); kSlots + i = the provider of
 // manifest tab i ("page.<Mod>", opened from that tab's own row: Style Meter > Best scores, Extra Weapons > Weapon slots).
 constexpr int kModTabHostMax = 48;  // = kModTabMax (static_assert in items.h)
 constexpr int kHostMax = pageroute::kSlots + kModTabHostMax;
@@ -156,7 +156,7 @@ bool ActivateHost(int host) {
     return true;
 }
 // No hosted page on screen: back to the home host. Its session is held also while Boss Rematch is switched off on the Mods page (only
-// its tab hides, SlotRoute): letting go of it would let Boss Rematch's own window and pad hook start.
+// its tab hides, SlotRoute): letting go of it would lose the end gate's page and the messages of One boss.
 void ActivateHome() {
     if (g_activeHost == kHomeHost && g_rematchSession.load(std::memory_order_acquire)) return;
     bool busy = false;

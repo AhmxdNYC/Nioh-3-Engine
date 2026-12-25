@@ -18,10 +18,10 @@ static uint8_t g_tab[8 + ROWS * 0x39C], g_other[8 + 4 * 0x39C]; static uint64_t 
 static uint32_t g_stride; static int g_reads, g_texts;
 static void P32(uint8_t* p, uint32_t v) { memcpy(p, &v, 4); }
 static uint8_t* RowAt(int i) { return g_tab + 8 + (size_t)i * g_stride; }
-static void Put(int i, uint32_t id, uint32_t nid) { P32(RowAt(i) + 0x64, id); P32(RowAt(i) + 0xA0, nid); RowAt(i)[0x78] = 0; }
+static void Put(int i, uint32_t id, uint32_t nid) { P32(RowAt(i) + 0x64, id); P32(RowAt(i) + 0xA0, nid); P32(RowAt(i) + 0x18, 1000); P32(RowAt(i) + 0x248, 0xA237C8AA); RowAt(i)[0x78] = 0; }
 #define NID(k) (0x400000u + (k))
-static const wchar_t* const kText[] = {L"", L"Yamagata Masakage", L"Enki", L"Gaki", L"gaki", L"Ōdachi ^00~x~Samurai", L"\x9B3C", L"Takeda Shingen", L"Zombie"};
-static const wchar_t* GameText(uint32_t nid) { ++g_texts; if (nid == 0x1C00005u) return L"An item text"; const uint32_t k = nid - 0x400000u; return k == 99 ? (const wchar_t*)(uintptr_t)8 : k < 9 ? kText[k] : 0; }
+static const wchar_t* const kText[] = {L"", L"Yamagata Masakage", L"Enki", L"Gaki", L"gaki", L"Ōdachi ^00~x~Samurai", L"\x9B3C", L"Takeda Shingen", L"Zombie", L"??? ??", L"Enemy A"};
+static const wchar_t* GameText(uint32_t nid) { ++g_texts; if (nid == 0x1C00005u) return L"An item text"; const uint32_t k = nid - 0x400000u; return k == 99 ? (const wchar_t*)(uintptr_t)8 : k < 11 ? kText[k] : 0; }
 static void World(uint32_t stride, uint32_t known) {
     memset(g_tab, 0, sizeof g_tab); memset(g_gd, 0, sizeof g_gd); g_stride = stride;
     P32(g_tab, SCN_MAGIC); P32(g_tab + 4, 11);
@@ -60,7 +60,7 @@ static int ResReady(uint32_t c) { (void)c; return g_loaded; }
 static uint64_t ResEntry(uint32_t c) { (void)c; return 0; }
 static uint8_t g_gs[4]; static const uint8_t* GameState(void) { return g_gs; }
 static volatile LONG g_rq_op; static struct { int active; } g_sp; static int g_nsp, g_dlc, g_sumRc = 1, g_sums, g_sumSlot; static uint32_t g_sumChr;
-static uint64_t g_slot_act[N3T_SLOTS]; static uint32_t g_slot_chr[N3T_SLOTS];
+static uint64_t g_slot_act[N3T_SLOTS]; static uint32_t g_slot_chr[N3T_SLOTS]; static struct { int phase; } g_sph[N3T_SLOTS];  // phase: its AI is held
 static int SlotAlive(int s) { return s >= 0 && s < N3T_SLOTS && g_slot_act[s] != 0; }
 static int SlotFree(void) { for (int s = 0; s < N3T_SLOTS; ++s) if (!SlotAlive(s)) return s; return -1; }
 static int SpLive(void) { return g_nsp; }
@@ -75,7 +75,8 @@ static int BhAiOn(uint64_t a) { (void)a; return 1; }
 #include "../../training/enemies/enemy_game.h"
 
 static int Find(uint32_t chr) { for (int i = 0; i < g_en_n; ++i) if (g_en_row[i].chr == chr) return i; return -1; }
-static int Flags(uint32_t chr) { char nm[EN_NAME]; int f = -1; TrPagesEnemyRow(Find(chr), nm, sizeof nm, &f); return f; }
+static unsigned g_hp;
+static int Flags(uint32_t chr) { char nm[EN_NAME]; int f = -1; TrPagesEnemyRow(Find(chr), nm, sizeof nm, &f, &g_hp); return f; }
 static void Tick(DWORD ms) { g_clock += ms; __try { EnemyTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { EnemyFault(); } }
 static void Fresh(void) {
     g_enp.act = 0; g_hurt = 0; memset(g_act, 0, sizeof g_act); memset(g_pl, 0, sizeof g_pl); g_pl[0x110 / 4] = 600.0f;
@@ -123,6 +124,18 @@ int main(void) {
     Put(2, 2427, NID(4));
     CHECK(TrPagesEnemyOpen() == 5 && Find(2427) < 0 && g_en_st.dead == 1 && Logged("1 known not to work"));
     Put(2, 502, NID(4));
+    // what the row says: health, a soul core's yokai, the weapon; no model and no moves = left out, but not when it is a known boss
+    P32(RowAt(2) + 0x18, 1900); P32(RowAt(2) + 0x80, 6); P32(RowAt(2) + 0x258, 0x3889A69D); CHECK(EnHash("CP_HUMAN_YARI") == 0x3889A69Du && EnHash("CP_HUMAN_KATANA") == 0x89035586u);  // the game's own keys
+    TrPagesEnemyOpen(); CHECK(Flags(502) == (EN_F_CORE | 3 << EN_F_WEAPON) && g_hp == 1900 && !strcmp(kEnWeapon[3].name, "spear") && Flags(503) == 0 && g_hp == 1000);
+    P32(RowAt(2) + 0x80, 0); P32(RowAt(2) + 0x258, 0x12345678); TrPagesEnemyOpen(); CHECK(Flags(502) == 0); P32(RowAt(2) + 0x258, 0);
+    P32(RowAt(2) + 0x248, 0); P32(RowAt(0) + 0x248, 0); CHECK(TrPagesEnemyOpen() == 5 && Find(502) < 0 && Flags(500) == (EN_F_BOSS | EN_F_NOBODY) && g_en_st.noBody == 1 && Logged("1 without a body"));
+    for (int o = 0x218; o <= 0x258; o += o == 0x218 ? 4 : o == 0x21C ? 0x2C : 0x10) { P32(RowAt(2) + o, 7); CHECK(TrPagesEnemyOpen() == 6 && Find(502) >= 0); P32(RowAt(2) + o, 0); }  // any one of the four is enough
+    P32(RowAt(2) + 0x248, 1); P32(RowAt(0) + 0x248, 1); P32(RowAt(2) + 0x18, 1000);
+    Put(2, 502, NID(9)); CHECK(TrPagesEnemyOpen() == 5 && Find(502) < 0); Put(2, 502, NID(10)); CHECK(TrPagesEnemyOpen() == 5 && Find(502) < 0 && EnNoName("?") && !EnNoName("Enemy Ace") && !EnNoName("Who?"));  // "???", "Enemy A"
+    Put(2, 502, NID(4));
+    // on unless the ini says 0; the older key does not count
+    { char ini[MAX_PATH]; snprintf(ini, sizeof ini, "%s\\t.ini", g_dir); WritePrivateProfileStringA("Dojo", "SummonRegular", "0", ini); CHECK(g_cfg_en_regular == 1); g_cfg_en_regular = 0; EnLoadIni(ini); CHECK(g_cfg_en_regular == 1);
+      WritePrivateProfileStringA("Dojo", "AddRegularEnemies", "0", ini); EnLoadIni(ini); CHECK(g_cfg_en_regular == 0); WritePrivateProfileStringA("Dojo", "AddRegularEnemies", "1", ini); EnLoadIni(ini); CHECK(g_cfg_en_regular == 1); DeleteFileA(ini); }
     // the marks file
     { uint32_t ids[4]; CHECK(EnMarkParse("5\r\n\r\nx7\n12abc\n0\n5\n4294967296\n-3\n 8\n77", ids, 4) == 2 && ids[0] == 5 && ids[1] == 77); CHECK(EnMarkParse("1\n2\n3\n4\n5\n", ids, 4) == 4 && EnMarkParse("", ids, 4) == 0); }
 
@@ -189,6 +202,9 @@ int main(void) {
     g_act[0x110 / 4] = 1620.0f; Tick(16); CHECK(Flags(503) == EN_F_WORKS);                                                                // then it walks
     g_en_nok = 0; Fresh(); ADD(e503); Tick(1100); for (int i = 0; i < 70; ++i) Tick(1000); CHECK(!g_enp.act && Flags(503) == 0 && Logged("no mark"));         // like 2427: alive, never moves
     Fresh(); ADD(e503); Tick(1100); g_slot_act[0] = 0; Tick(16); CHECK(!g_enp.act && Flags(503) == 0);
+    // held idle from the start (2026-12-23): the minute runs only from Fight normally on, then walking counts as before
+    Fresh(); ADD(e503); g_sph[0].phase = 1; for (int i = 0; i < 90; ++i) Tick(1000); CHECK(g_enp.act && Flags(503) == 0);
+    g_sph[0].phase = 0; Tick(1100); Tick(16); g_act[0x110 / 4] += 150.0f; Tick(16); CHECK(Flags(503) == EN_F_WORKS && !g_enp.act);
     Fresh(); ADD(e503); Tick(5200); CHECK(!g_enemy.phase && g_enp.act && TrPagesEnemySummon(e500, 1) == 1);                              // the watch does not block the next one
     DeleteFileA(file); RemoveDirectoryA(g_dir);
     printf("enemy_list_test: %d checks, %d failed\n", g_n, g_bad);

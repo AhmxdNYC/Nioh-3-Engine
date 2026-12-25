@@ -1,4 +1,4 @@
-// outfitbody.h - the mod menu's Outfits > Body page: per outfit that is On, per body region Auto / Hide / Show, applied
+// outfitbody.h - the mod menu's Outfits > Body page: per outfit that is On, each body region On (shown) / Off (hidden), applied
 // live. Logic: outfitbody_calc.h. Included right after outfits.h (it reuses the Outfits tab's game-thread
 // queue, safety gate and look rebuild: a body change is one more step in that queue, kStepBody).
 //
@@ -213,8 +213,8 @@ inline void Request(const char* what) {
     outfits::Enqueue(&st, 1);
 }
 
-// Page side: one region of the shown outfit to Auto / Hide / Show; saved to its skin.json, then applied live.
-inline void SetRegion(int region, Mode m) {
+// Page side: one region of the shown outfit On (shown) / Off (hidden); saved to its skin.json, then applied live.
+inline void SetRegion(int region, bool on) {
     if (!g_planOk || g_cur < 0 || g_cur >= g_plan.nSkins || region < 0 || region >= g_plan.nRegions) return;
     Skin& k = g_plan.skin[g_cur];
     const Region& r = g_plan.region[region];
@@ -222,6 +222,9 @@ inline void SetRegion(int region, Mode m) {
         snprintf(g_status, sizeof g_status, "%s has no body mask rows (no mask file and no known armor it replaces): nothing to change", k.name);
         return;
     }
+    const Auto a = AutoOf(g_plan, g_cur);
+    if (RegionOn(r, k, a) == on) return;
+    const Mode m = ModeFor(r, on, a);
     uint32_t h = k.hide, s = k.show;
     SetMode(r, m, h, s);
     if (h == k.hide && s == k.show) return;
@@ -236,7 +239,7 @@ inline void SetRegion(int region, Mode m) {
     k.hide = h;
     k.show = s;
     Publish();
-    snprintf(g_status, sizeof g_status, "%s: %s %s (saved; applying)", k.name, r.name, ModeName(m));
+    snprintf(g_status, sizeof g_status, "%s: %s %s (saved; applying)", k.name, r.name, on ? "on" : "off");
     if (g_log) g_log("OUTFITS: body parts %s %s -> %s (hide %08X show %08X)", k.slug, r.id, ModeName(m), h, s);
     Request(r.name);
 }
@@ -244,7 +247,7 @@ inline void ResetAll() {
     if (!g_planOk || g_cur < 0 || g_cur >= g_plan.nSkins) return;
     Skin& k = g_plan.skin[g_cur];
     if (!k.hide && !k.show) {
-        snprintf(g_status, sizeof g_status, "%s: every region is already Auto", k.name);
+        snprintf(g_status, sizeof g_status, "%s: every part is already as the outfit has it", k.name);
         return;
     }
     const std::wstring path = SkinJsonPath(k.slug);
@@ -256,7 +259,7 @@ inline void ResetAll() {
     }
     k.hide = k.show = 0;
     Publish();
-    snprintf(g_status, sizeof g_status, "%s: all regions back to Auto (saved; applying)", k.name);
+    snprintf(g_status, sizeof g_status, "%s: every part as the outfit has it (saved; applying)", k.name);
     if (g_log) g_log("OUTFITS: body parts %s reset to Auto", k.slug);
     Request("reset");
 }

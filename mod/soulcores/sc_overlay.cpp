@@ -1,6 +1,6 @@
 // sc_overlay.cpp - the soul core overlay window (TASK #137000 / #137007 / #138501), moved from Boss Rematch's ui.cpp (tools plan S25).
-// Its own small layered topmost window and thread, bottom left of the game window. Hidden while the mod menu is open, a game menu
-// is open ([Menu] HideOverlaysInGameMenus through the mod menu, else the GameState tool), the game is not in front or minimized, Soul Cores is off on the Mods
+// Its own small layered topmost window and thread, bottom left of the game window. Hidden while a game menu or the mod menu
+// is open (the mod menu's rule, without one the GameState tool for game menus), the game is not in front or minimized, Soul Cores is off on the Mods
 // page, or there is nothing to show. Lines and look come from sc_menu.cpp (ScOverlayLines / ScOverlayLook).
 #include "sc_addon.h"
 #include "sc_menu.h"
@@ -10,6 +10,7 @@
 #include <cstring>
 
 #include "../shared/gdi_stroke_text.h"
+#include "../common/panel_beside.h"
 #include "../common/game_menu.h"
 #include "../shared/abi/menustate_abi.h"
 #include "../shared/loader_ctx.h"
@@ -35,7 +36,7 @@ const N3MenuStateApi* MenuState() {
     if (core->ctx_get(N3CTX_LOADER_DONE, 0) == 1 && !said.exchange(true)) Log("SOULCORES: no 'menustate' service (the Menu & Overlay tool is missing or off): no mod menu; the GameState tool says when the overlay hides");
     return nullptr;
 }
-// human #156704: hidden while a game menu is open: the mod menu's rule with the player's switch ([Menu] HideOverlaysInGameMenus),
+// human #156704: hidden while a game menu or the mod menu is open: the mod menu's rule with the player's switches,
 // without a mod menu the GameState tool
 bool OverlayHide() {
     const N3MenuStateApi* ms = MenuState();
@@ -44,22 +45,16 @@ bool OverlayHide() {
     if (why) Log("SOULCORES: %s: the overlay stays on screen while a game menu is open", why);
     return hide;
 }
-// Hidden while the mod menu is open: any tab (Menu State service), or this DLL's own tab.
-bool ModMenuOpen() {
-    if (ScMenuOpen()) return true;
-    if (const N3MenuStateApi* ms = MenuState()) return ms->menu_open && ms->menu_open();
-    return false;
-}
 }  // namespace
 
 // TASK #137000 (human #136998 / #137004): soul core overlay, bottom left of the game window. Its own small layered topmost window and thread,
-// so it shows with the mod menu and the standalone one alike. Hidden while the mod menu is open, the game is not in front or minimized,
+// so it needs no overlay service. Hidden while a menu is open (OverlayHide), the game is not in front or minimized,
 // or there is nothing to show. Text is the menu's stroke font on the toast panel colour; redrawn only when a line changes.
 namespace scov {
 HWND g_wnd = nullptr, g_gameWnd = nullptr;
 HANDLE g_kick = CreateEventW(nullptr, FALSE, FALSE, nullptr);  // TASK #137007: F2 / F3 / F4 wake the thread at once
-char g_lines[2][64] = {};
-uint32_t g_colors[2] = {};
+char g_lines[3][64] = {};  // two of the overlay, one for the note beside the menu
+uint32_t g_colors[3] = {};
 int g_n = 0, g_px = 20, g_adv = 10, g_box = 1, g_bold = 0;
 uint32_t g_panel = 0x181210;
 BOOL CALLBACK FindGameOv(HWND h, LPARAM) {
@@ -167,13 +162,13 @@ DWORD WINAPI OvThread(void*) {
     if (!g_wnd) { Log("SoulCoreOverlay: window could not be created (%lu)", GetLastError()); return 0; }
     Log("SoulCoreOverlay: ready ([Menu] SoulCoreOverlay, TASK #137000)");
     bool shown = false; RECT last = {};
-    char was[2][64] = {}; uint32_t wasC[2] = {}; int wasN = -1, wasPx = 0;
-    int wasLook[8] = {};
+    char was[3][64] = {}; uint32_t wasC[3] = {}; int wasN = -1, wasPx = 0;
+    int wasLook[7] = {};
     for (;;) {
         WaitForSingleObject(g_kick, 250);  // TASK #137007: F2 / F3 / F4 set it
         MSG msg; while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&msg);
         if (!g_gameWnd || !IsWindow(g_gameWnd)) { g_gameWnd = nullptr; EnumWindows(FindGameOv, 0); }
-        char lines[2][64] = {}; uint32_t colors[2] = {};
+        char lines[3][64] = {}; uint32_t colors[3] = {};
         // human #144039 ('Soul core overlay broke not showing at all'): live 01:25 the foreground window was this overlay window itself
         // (class Nioh3BossRematchSoulCoreOverlay then, pid of the game), so 'game in front' was false and the overlay stayed hidden; keys went to it too.
         // A launcher/focus helper that activates the game process's first visible top-level window can pick it. The overlay must never hold
@@ -186,29 +181,41 @@ DWORD WINAPI OvThread(void*) {
             fgw = GetForegroundWindow();
         }
         const bool fg = g_gameWnd && !IsIconic(g_gameWnd) && (fgw == g_gameWnd || fgw == g_wnd);
-        // human #156704: hidden while a game menu is open (OverlayHide)
-        const bool gameMenu = OverlayHide();
+        const bool hidden = OverlayHide();  // human #156704: over a game menu or the mod menu
         int n = 0;
-        if (fg && !gameMenu && !ModMenuOpen() && ModOn()) {
+        if (fg && !hidden && ModOn()) {
             n = ScOverlayLines(lines, colors, 2);  // Boss Rush has its own HUD (the overlay), not this window
         }
         if (n <= 0) { if (shown) { ShowWindow(g_wnd, SW_HIDE); shown = false; } continue; }
         RECT cr; GetClientRect(g_gameWnd, &cr); POINT o = {0, 0}; ClientToScreen(g_gameWnd, &o);
         if (cr.right <= 0 || cr.bottom <= 0) continue;
-        int look[8] = {}; ScOverlayLook(look);  // TASK #137007: size %, x / y per-mille, opacity %, box, colors, font, panel
+        int look[7] = {}; ScOverlayLook(look);  // TASK #137007: size %, x / y per-mille, opacity %, box, font, panel
         const int base = cr.bottom / 54 < 14 ? 14 : cr.bottom / 54;  // 20 px at 1080p, the menu's size
         const int px = base * look[0] / 100 < 8 ? 8 : base * look[0] / 100;
-        const bool game = look[6] == 3;  // TASK #138501: the style meter's letters
-        const int adv = look[6] == 1 ? N3StrokeWidth(px) * 6 / 5 : N3StrokeWidth(px), bold = look[6] == 2;
+        const bool game = look[5] == 3;  // TASK #138501: the style meter's letters
+        const int adv = look[5] == 1 ? N3StrokeWidth(px) * 6 / 5 : N3StrokeWidth(px), bold = look[5] == 2;
         const int ol = game ? 2 + 2 * (px / 16 > 1 ? px / 16 : 1) : look[4] ? 0 : 2 * (px / 14 > 1 ? px / 14 : 1);  // room for the outline / shadow
-        int wmax = 0;
-        for (int i = 0; i < n; ++i) { const int cx = game ? GameMeasure(lines[i], px) : N3StrokeMeasure((int)strlen(lines[i]), px, adv).cx; if (cx > wmax) wmax = cx; }
-        const int lh = game ? px + px / 4 : px + px / 5, pad = px / 3, w = wmax + 2 * pad + ol + (bold ? px / 14 + 1 : 0), h = n * lh + 2 * pad + (game ? ol : 0);
-        // TASK #138501: x = the overlay's centre (under the game's left item HUD by default), y = its bottom edge
-        int x = o.x + (int)((long long)cr.right * look[1] / 1000) - w / 2, y = o.y + (int)((long long)cr.bottom * look[2] / 1000) - h;
-        if (x + w > o.x + cr.right) x = o.x + cr.right - w;
-        if (x < o.x) x = o.x;
-        if (y < o.y) y = o.y;
+        const int lh = game ? px + px / 4 : px + px / 5, pad = px / 3;
+        int x = 0, y = 0, w = 0, h = 0;
+        const auto place = [&] {  // where the settings put it, client coordinates
+            int wmax = 0;
+            for (int i = 0; i < n; ++i) { const int cx = game ? GameMeasure(lines[i], px) : N3StrokeMeasure((int)strlen(lines[i]), px, adv).cx; if (cx > wmax) wmax = cx; }
+            w = wmax + 2 * pad + ol + (bold ? px / 14 + 1 : 0); h = n * lh + 2 * pad + (game ? ol : 0);
+            // TASK #138501: x = the overlay's centre (under the game's left item HUD by default), y = its bottom edge
+            x = (int)((long long)cr.right * look[1] / 1000) - w / 2; y = (int)((long long)cr.bottom * look[2] / 1000) - h;
+            if (x + w > cr.right) x = cr.right - w;
+            if (x < 0) x = 0;
+            if (y < 0) y = 0;
+        };
+        place();
+        int aside = 0, bw = w;
+        N3PanelBeside(x, y, &bw, h, cr.right, cr.bottom, px, &aside);
+        if (aside) {  // on its own page the open mod menu covers that spot: beside the menu, with one line that says so (common/panel_beside.h)
+            snprintf(lines[n], sizeof lines[n], "%s", N3_BESIDE_NOTE); colors[n++] = RGB(255, 200, 90);
+            place();
+            x = N3PanelBeside(x, y, &w, h, cr.right, cr.bottom, px, &aside);
+        }
+        x += o.x; y += o.y;
         const RECT want = {x, y, x + w, y + h};
         const bool changed = n != wasN || px != wasPx || memcmp(lines, was, sizeof was) || memcmp(colors, wasC, sizeof wasC) || memcmp(look, wasLook, sizeof look);
         if (!shown || memcmp(&want, &last, sizeof last)) {
@@ -217,7 +224,7 @@ DWORD WINAPI OvThread(void*) {
         }
         if (changed || wasN < 0) {
             memcpy(g_lines, lines, sizeof g_lines); memcpy(g_colors, colors, sizeof g_colors); g_n = n; g_px = px;
-            g_adv = adv; g_box = look[4]; g_bold = bold; g_panel = (uint32_t)look[7];
+            g_adv = adv; g_box = look[4]; g_bold = bold; g_panel = (uint32_t)look[6];
             const int op = look[3] < 20 ? 20 : look[3] > 100 ? 100 : look[3];
             if (game) PaintGameOv(g_wnd, (BYTE)((op * 255 + 50) / 100));  // TASK #138501
             else N3StrokeWindowAlpha(g_wnd, PaintOv, (BYTE)((op * 255 + 50) / 100));  // TASK #137543: rounded, 92% = 235 like #137000
@@ -231,5 +238,8 @@ void ScOverlayStart() {
     if (HANDLE ov = CreateThread(nullptr, 0, scov::OvThread, nullptr, 0, nullptr)) CloseHandle(ov);  // TASK #137000
 }
 }  // namespace addon
-// crouchcancel.c (C): the crouch cancel panel hides while the mod menu is open, the same test as the soul core overlay.
-extern "C" int ScMenuOpenAny(void) { return addon::ModMenuOpen() ? 1 : 0; }
+// crouchcancel.c (C): the crouch cancel panel asks the mod menu's rule; no menu mod = it stays.
+extern "C" int ScOverlayHiddenAny(void) {
+    const N3MenuStateApi* ms = addon::MenuState();
+    return ms && ms->overlay_hide ? ms->overlay_hide() : 0;
+}

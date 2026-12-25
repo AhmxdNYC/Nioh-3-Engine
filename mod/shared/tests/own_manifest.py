@@ -6,6 +6,10 @@ its own manifest has to say. Find a row by its key, never by its number, and do 
 import sys
 from pathlib import Path
 
+MOD_DIR = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import combo_lines  # noqa: E402
+
 
 class Manifest:
     def __init__(self, test_file):
@@ -26,6 +30,8 @@ class Manifest:
             elif line and line[0] not in ";#" and "=" in line:
                 key, value = line.split("=", 1)
                 now[key.strip().lower()] = value.strip()
+        self.combo_rows = [r for r in self.rows if r.get("forcombo")]  # on the Mod Combos page, not on the mod's own
+        self.rows[:] = [r for r in self.rows if not r.get("forcombo")]
         self.name = self.mod.get("name", "")
         self.tab = self.mod.get("tab") or self.name
         self.display = self.mod.get("displayname") or self.tab
@@ -57,5 +63,8 @@ class Manifest:
         return found[0] if len(found) == 1 else {}
 
     def done(self):
+        for what in combo_lines.check(MOD_DIR, self.name):  # a Combo= line without its call, or a call without its line
+            self.bad += 1
+            print(f"FAIL {what}")
         print(f"{self.name} manifest_test: {'FAILED' if self.bad else 'PASS'}")
         sys.exit(1 if self.bad else 0)

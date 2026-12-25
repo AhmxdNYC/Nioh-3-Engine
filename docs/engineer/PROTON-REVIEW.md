@@ -105,7 +105,7 @@ No code was found that must break under Proton. The Wine checks listed under "Wi
 | Where | What differs | Player sees | Severity | Confidence |
 |---|---|---|---|---|
 | `input/hidpoll.cpp:296-300` | Proton 9.0 and 10.0 do not export `CM_Unregister_Notification`; 11.0, Experimental, Hotfix and both GE builds do [checked] | The game's stock 500 ms pad check stays. The gain from this option is lost | fine | high |
-| `perf/cbvupload.cpp:501-515` | `SRT` reads vkd3d-proton's private handle layout. A new vkd3d-proton could change it | Nothing by default (`SRT = 0`). Wrong textures are possible if switched on | fine while off | medium |
+| `perf/cbvupload.cpp:501-515` | `SRT` reads vkd3d-proton's private handle layout. A new vkd3d-proton could change it; `perf/srt_driver_check.h` tests that first and switches SRT off | Nothing by default (`SRT = 0`). Wrong textures are possible if switched on | fine while off | medium |
 | `Nioh3EngineFix/src/heartbeat.cpp:139-186` | Thread state and wait reason come from `NtQuerySystemInformation`. Wine may fill in placeholders [memory] | Nothing. Stall lines in the log may mislead whoever reads them | fine | low |
 | Paths in logs, menu and reports | Proton can map the game library to `S:` [old log, and Proton's script]. Only the Update notice turns it into a Linux path (`updatecheck.cpp:149-162`) | Paths such as `S:\steamapps\...` | cosmetic | high |
 | `n3engine/src/loader.cpp:192-201`, `common/engine_paths.h:88` | Folders outside the ANSI code page need a short 8.3 name. Wine makes these up itself [memory] | If it fails, a mod may not find its ini or log | degraded, rare | low |

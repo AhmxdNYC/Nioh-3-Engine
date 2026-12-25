@@ -71,25 +71,53 @@ static void Outfits() {
     Host h = Open(0);
     CHECK(h.l[0].text == "Outfits" && h.Sel() == "No outfits - turn one on in Mod Forge\tA: refresh");
     CHECK(ofpages::g_opened == 1 && g_wakes > 0);
+    for (bool c : outfits::g_collapsed) CHECK(c);  // every section starts closed
     scen::List(scen::kThree);
+    for (bool& c : outfits::g_collapsed) c = true;
+    h.Snap();
+    CHECK(h.Has("+ Full sets (2)\tA: open") && h.Has("+ Legs (1)\tA: open") && !h.Has("Alice - Head\tOff") && h.Has("Reset all: every outfit off\tA: reset"));
+    for (bool& c : outfits::g_collapsed) c = false;
     snprintf(outfits::g_saved.piece[1], sizeof outfits::g_saved.piece[1], "yorha");
     h.Snap();
-    CHECK(h.Sel() == "- Full sets (2)\tA: fold" && h.Has("Alice (2 pieces)\tA: wear all") && h.Has("- Body (2): YoRHa\tA: fold"));
-    CHECK(h.Has("YoRHa - Body\tWearing  A: wear") && h.Has("Original Head\tWearing  A: wear") && h.Has("Old\tnot available"));
-    for (const Line& x : h.l) if (x.text.find("\tWearing") != std::string::npos) CHECK(x.vcolor == ofpage::kGreen);
+    CHECK(h.Sel() == "Show on any armor\tOff" && h.Do(N3PG_DOWN) == N3PG_OK);  // the switch is the first row
+    CHECK(h.Sel() == "- Full sets (2)\tA: fold" && h.Has("Alice (2 pieces)\tOff") && h.Has("- Body (2): YoRHa\tA: fold"));
+    CHECK(h.Has("YoRHa - Body\tOn") && h.Has("YoRHa (2 pieces)\tOff") && h.Has("Alice - Head\tOff") && h.Has("Old\tnot available"));
+    for (const Line& x : h.l) if (x.text.find("\tOn") != std::string::npos) CHECK(x.vcolor == ofpage::kGreen);
     // one step wraps, Left / Right / A on a section, the same rows in the shorter snapshots
-    CHECK(h.Do(N3PG_UP) == N3PG_OK && h.Sel() == "None\tnot available" && h.Do(N3PG_DOWN) == N3PG_OK && h.Sel() == "- Full sets (2)\tA: fold");
-    CHECK(h.Do(N3PG_LEFT) == N3PG_OK && h.Sel() == "+ Full sets (2)\tA: open" && !h.Has("Alice (2 pieces)\tA: wear all"));
+    CHECK(h.Do(N3PG_UP) == N3PG_OK && h.Do(N3PG_UP) == N3PG_OK && h.Sel() == "Reset all: every outfit off\tA: reset" && h.Do(N3PG_DOWN) == N3PG_OK && h.Do(N3PG_DOWN) == N3PG_OK && h.Sel() == "- Full sets (2)\tA: fold");
+    CHECK(h.Do(N3PG_LEFT) == N3PG_OK && h.Sel() == "+ Full sets (2)\tA: open" && !h.Has("Alice (2 pieces)\tOff"));
     CHECK(h.Do(N3PG_RIGHT) == N3PG_OK && h.Do(N3PG_ACCEPT) == N3PG_OK && h.Sel()[0] == '+' && h.Do(N3PG_ACCEPT) == N3PG_OK && h.Sel()[0] == '-');
-    for (int v : {2, 3}) CHECK(h.Snap(v) == N3PG_OK && h.l.size() == 22 && h.Sel() == "- Full sets (2)\tA: fold");
-    // a pick that can't be checked yet says why and queues nothing; Original look needs no check
+    for (int v : {2, 3}) CHECK(h.Snap(v) == N3PG_OK && h.l.size() == 18 && h.Sel() == "- Full sets (2)\tA: fold");
+    // a pick that can't be checked yet says why and queues nothing; turning one off needs no check
     ofpages::g_notReady = []() -> const char* { return "not ready"; };
     h.Do(N3PG_DOWN);
     CHECK(h.Do(N3PG_ACCEPT) == N3PG_OK && !strcmp(outfits::g_status, "not ready") && !outfits::g_pending && h.Toast() == "not ready");
+    auto go = [&](const char* t) { for (int i = 0; i < 40 && h.Sel().compare(0, strlen(t), t); ++i) h.Do(N3PG_DOWN); };
+    outfits::g_status[0] = 0;
+    go("Alice - Body");
+    CHECK(h.Footer().find("Turns off YoRHa (Body), it uses the same slot.") == 0);
+    go("YoRHa - Body");
+    CHECK(h.Do(N3PG_RIGHT) == N3PG_OK && h.Sel() == "YoRHa - Body\tOn" && !outfits::g_pending);  // on already
+    CHECK(h.Do(N3PG_ACCEPT) == N3PG_OK && outfits::g_pending == 1 && h.Sel() == "YoRHa - Body\tOff" && h.Toast() == "YoRHa: off");  // shows at once
     ofpages::g_notReady = nullptr;
-    h.Do(N3PG_DOWN);
-    h.Do(N3PG_DOWN);
-    CHECK(h.Sel().compare(0, 13, "Original look") == 0 && h.Do(N3PG_ACCEPT) == N3PG_OK && outfits::g_pending == 1);
+    outfits::Drop("");
+    CHECK(h.Snap() == N3PG_OK && h.Sel() == "YoRHa - Body\tOn");  // given up: the row says what is so
+    // a press while the change waits: the newest one wins, and the other outfit's row goes off with it
+    outfits::Step st = outfits::WearStep(outfits::g_list[0], {0x101, outfits::kArmorKeys[1]});
+    outfits::Enqueue(&st, 1);
+    h.Snap();
+    CHECK(h.Has("Alice - Body\tOn") && h.Sel() == "YoRHa - Body\tOff" && h.Has("- Body (2): Alice\tA: fold"));
+    outfits::Drop("");
+    // a full set is on when all its pieces are, also without a piece the game's tables refuse
+    snprintf(outfits::g_saved.piece[0], sizeof outfits::g_saved.piece[0], "alice");
+    h.Snap();
+    CHECK(h.Has("Alice (2 pieces)\tOff"));
+    outfits::g_lackKnown[0] = true, outfits::g_lack[0] = 2;
+    h.Snap();
+    CHECK(h.Has("Alice (2 pieces)\tOn"));
+    outfits::g_lackKnown[0] = false, outfits::g_lack[0] = 0;
+    go("Reset all");
+    CHECK(h.Do(N3PG_ACCEPT) == N3PG_OK && outfits::g_pending == 1 && h.Has("YoRHa - Body\tOff") && h.Has("Alice - Head\tOff"));
     outfits::Drop("");
     // B leaves; coming back is on the same row
     CHECK(h.Do(N3PG_BACK) == N3PG_OK && !(h.s.v3.v2.flags & N3PG_F_OPEN));
@@ -111,15 +139,16 @@ static void LongList() {
         CHECK(!h.Sel().empty());
         seen.insert(h.Sel().substr(0, h.Sel().find('\t')));
         h.Do(N3PG_DOWN);
-    } while (++steps < 400 && h.Sel().compare(2, 9, "Full sets"));
-    CHECK(steps == 24 * 6 + 6 + 6 && (int)seen.size() >= steps - 6);  // sets, 5 x 24 pieces, 6 Original rows, 6 headers (folded and open)
-    CHECK(seen.count("S23 (5 pieces)") && seen.count("S0 - Head") && seen.count("S23 - Legs") && seen.count("Original Legs"));
+    } while (++steps < 400 && h.Sel().compare(0, 4, "Show"));
+    CHECK(steps == 24 * 6 + 1 + 6 + 1 && (int)seen.size() >= steps - 6);  // sets, 5 x 24 pieces, Reset all, 6 headers (folded and open), the switch
+    CHECK(seen.count("S23 (5 pieces)") && seen.count("S0 - Head") && seen.count("S23 - Legs") && seen.count("Reset all: every outfit off"));
     // a page step is 10 rows and stops at the ends
-    CHECK(h.Do(N3PG_PAGE_DOWN) == N3PG_OK && h.Sel() == "S9 (5 pieces)\tA: wear all");
+    CHECK(h.Do(N3PG_DOWN) == N3PG_OK && h.Sel().compare(2, 9, "Full sets") == 0);
+    CHECK(h.Do(N3PG_PAGE_DOWN) == N3PG_OK && h.Sel() == "S9 (5 pieces)\tOff");
     h.Do(N3PG_PAGE_DOWN);
-    CHECK(h.Sel() == "S19 (5 pieces)\tA: wear all" && h.Do(N3PG_PAGE_UP) == N3PG_OK && h.Sel() == "S9 (5 pieces)\tA: wear all");
+    CHECK(h.Sel() == "S19 (5 pieces)\tOff" && h.Do(N3PG_PAGE_UP) == N3PG_OK && h.Sel() == "S9 (5 pieces)\tOff");
     for (int i = 0; i < 3; ++i) h.Do(N3PG_PAGE_UP);
-    CHECK(h.Sel().compare(2, 9, "Full sets") == 0);
+    CHECK(h.Sel().compare(0, 4, "Show") == 0);
     CHECK(h.Snap(2) == N3PG_OK && h.l.size() == N3PAGES_MAX_ROWS && !h.Sel().empty());
     scen::List("");
 }
@@ -130,8 +159,8 @@ static void Body() {
     scen::LoadPlan(scen::kPlan);
     h.Snap();
     // steppers carry the "Left / Right" hint the host turns into its < > arrows
-    CHECK(h.Sel() == "Outfit  changed\tAlice SB X Nikke  Left / Right" && h.Has("-- Torso --") && h.Has("Hands\tHide  Left / Right"));
-    CHECK(h.Has("+ Advanced (other bits)\tA: open") && h.Has("Reset all to mod default\tA: reset"));
+    CHECK(h.Sel() == "Outfit  changed\tAlice SB X Nikke  Left / Right" && h.Has("-- Torso --") && h.Has("Hands\tOff"));
+    CHECK(h.Has("+ Advanced (other bits)\tA: open") && h.Has("Reset all: as the outfit has it\tA: reset"));
     CHECK(h.Do(N3PG_LEFT) == N3PG_OK && h.Sel().find("Plain") != std::string::npos && h.Sel().find("no body rows") != std::string::npos);
     CHECK(h.Do(N3PG_RIGHT) == N3PG_OK && h.Do(N3PG_DOWN) == N3PG_OK && h.Sel().compare(0, 5, "Neck\t") == 0);  // group headers are skipped
     snprintf(outfitbody::g_status, sizeof outfitbody::g_status, "Neck Hide (saved; applying)");
@@ -146,11 +175,10 @@ static void Texts() {
     ofpage::Row r;
     memset(r.label, 'x', 127);
     r.label[127] = 0;
-    snprintf(r.state, sizeof r.state, "Wearing");
-    snprintf(r.value, sizeof r.value, "A: wear all");
+    snprintf(r.value, sizeof r.value, "not available");
     char a[160], v[128];
     ofpages::Cells(r, a, sizeof a, v, sizeof v);
-    CHECK(!strcmp(v, "Wearing  A: wear all") && strlen(a) + strlen(v) == sizeof(N3PkLine::text) - 2);
+    CHECK(!strcmp(v, "not available") && strlen(a) + strlen(v) == sizeof(N3PkLine::text) - 2);
     for (int i = 0; i + 1 < 126; i += 2) r.label[i] = '\xC3', r.label[i + 1] = '\xA9';
     ofpages::Cells(r, a, sizeof a, v, sizeof v);
     CHECK(strlen(a) % 2 == 0);

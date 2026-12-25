@@ -2,7 +2,7 @@
 #include "../shared/meter_onoff_calc.h"  // human 2026-12-19: frame meter loaded = on ([Mods] FrameMeter is the switch), PstLoadIni / PstIniPoll
 // user #22389: Practice stats, game side. Included by training.c after boss_vitals_game.h; PstTick runs on the game thread (h_pump, after BvTick).
 // Decisions: practice_stats.h. Menu: Boss Rematch practice_stats_menu.h (Practice > Player page and the Boss pages).
-// soul-core names for log lines live in Nioh3SoulCores.dll (its own log); Training's lines keep the item id (no Soul Cores lookup, rule 13)
+// Training's log lines name a soul core by its item id
 static const char* ScnLogName(unsigned itemId) { (void)itemId; return "?"; }
 // Levers (notes/practice-stats-22389.md has the evidence table):
 //   Player infinite Ki : player status st = [player+0x3A0]. The game's own Player::RecoverStamina binding (23AACA4, slot 397EA60) does
@@ -268,7 +268,7 @@ static __attribute__((noinline)) void PstPlayerNin(void) {
         } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
     }
 }
-#include "../common/soul_use_game.h"  // soul core use detection + infinite soul cores (shared with the Style Meter's read-only use counter)
+#include "../common/soul_use_game.h"  // soul core use detection + infinite soul cores (the Style Meter reads the same counts)
 // 'Reset fight' (user #22592): one press = every Training boss full HP + Ki (BV_REFILL) and back at its start point (Nioh3Training_ResetBossPos),
 // player full HP + Ki, player back at the Practice start (g_tr.pp, the round-1 player pose that TrainRetry / TrainLost also Warp to).
 // Boss parts reuse the existing exports (they queue to the game thread); the player parts run in PstResetFightTick on the game thread.
@@ -276,19 +276,12 @@ static volatile LONG g_pst_reset_req; static volatile LONG g_pst_reset_warp;
 static __attribute__((noinline)) void PstResetFightTick(void) {
     if (!InterlockedExchange(&g_pst_reset_req, 0)) return;
     const int warp = InterlockedExchange(&g_pst_reset_warp, 0);
-    int hpOk = 0, kiOk = 0, w = -9;
-    __try { PlayerRecoverFull(); hpOk = 1; } __except (EXCEPTION_EXECUTE_HANDLER) { Log("RESETFIGHT player RecoverFull faulted %08lX", GetExceptionCode()); }
-    {   // Ki: same raw write as infinite Ki (st+0xAC = st+0xB0), with its sanity bounds
-        uint64_t me = PlayerChar(), st = 0;
-        if (me && Rd64(me + 0x3A0, &st) && st) {
-            __try { volatile float* cur = (volatile float*)(st + 0xAC); const float km = *(volatile float*)(st + 0xB0); if (km > 0.0f && km <= 100000.0f) { *cur = km; kiOk = 1; } } __except (EXCEPTION_EXECUTE_HANDLER) {}
-        }
-    }
+    int w = -9; const int all = TripsRefill();  // everything a Fight again gives
     if (warp && g_tr.active && g_tr.hasStart) {
         TrSafeStart("reset fight");
         __try { w = PlayerRecoveryWarp(g_tr.pp); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("RESETFIGHT player Warp faulted %08lX", GetExceptionCode()); }
     }
-    Log("RESETFIGHT player: HP refill %d, Ki refill %d, back to start %s (Warp %d, start %.0f %.0f %.0f)", hpOk, kiOk, warp ? "requested" : "no start recorded", w, g_tr.pp[0], g_tr.pp[1], g_tr.pp[2]);
+    Log("RESETFIGHT player: refill by the Trips tool %d, back to start %s (Warp %d, start %.0f %.0f %.0f)", all, warp ? "requested" : "no start recorded", w, g_tr.pp[0], g_tr.pp[1], g_tr.pp[2]);
 }
 // user #22918 'Hold Ki break' (PS_HOLD_KI_BREAK). Native break timers (static RE of re/Nioh3.dump.exe, capstone; not run in game):
 //   KiTick 2F8068(K = st+0x98, dt): K+0x74 counts down by dt while > 0; at <= 0 the phase-2 timer K+0x7C counts down (unless K+0x85), then
@@ -395,6 +388,77 @@ static void BnTick(int live);  // human 2026-12-03 boss HP / Ki numbers (boss_nu
 static void BhkTick(int live);  // human 2026-12-03 boss action keyboard shortcuts (boss_hotkeys_game.h)
 static void AssistCtxTick(void);  // assist_ctx_game.h: the assists as Core ctx keys (Boss Rush records)
 static void ReportCtxTick(void);  // training/report_ctx_game.h: report state as Core ctx keys (EngineFix crash report)
+#include "../common/ap_status_read.h"
+#define N3_ARTS_GAUGE_KEEP
+#include "../common/arts_gauge.h"
+static uint8_t* PstApgStub(uint8_t* page, int i, void* fn) {  // jmp fn, 16 bytes each
+    uint8_t* const s = page + i * 16; uint8_t* p = E_mov_rax(s, (uint64_t)fn); *p++ = 0xFF; *p++ = 0xE0; FlushInstructionCache(GetCurrentProcess(), s, p - s);
+    return s;
+}
+static void PstGlowHook(void) {  // once, the first time one of the switches runs: every place that asks "is an enemy engaged" for the glow and for AP asks us
+    static const char* const what[APG_AT_N] = {"start", "end", "instant charge", "status 480D"};
+    static int done; if (done) return;
+    done = 1;
+    const int ok = ApgWatchFind() == 1; uint8_t* const site = (uint8_t*)(B + Grva(0x358EC2) + 5); uint8_t* const s = ok ? NearPage(site) : 0;
+    if (!s) { Log("PRACTICE Arts Proficiency: %s: the gauge stays full, the weapon glow only starts in a fight", ok ? "no room for the hook" : "the glow's test was not found on this game version"); return; }
+    uint8_t* at[APG_AT_N]; ApgSites(at);  // before the first change: it compares with the game's own calls
+    const uintptr_t test = (uintptr_t)g_apg_test;
+    if (ApgCallTo(site) != test) Log("PRACTICE Arts Proficiency: another mod changed the glow's test, left alone");
+    else if (NfPatchCall(site, test, PstApgStub(s, 0, (void*)ApgGlowTest), "AP glow test")) Log("PRACTICE Arts Proficiency: the weapon glow can start without an enemy (hook at %llX)", (unsigned long long)((uintptr_t)site - B));
+    // the same addresses as in ApgSites, written out: what is hooked must be readable here
+    uint8_t* const start = (uint8_t*)(B + Grva(0x1A5F3C7) - 0x20); uint8_t* const start202 = (uint8_t*)(B + Grva(0x1A5F3C7) - 0x24);
+    uint8_t* const end = (uint8_t*)(B + Grva(0x968A5F) + 5); uint8_t* const charge = (uint8_t*)(B + Grva(0x1A59B60) + 12); uint8_t* const cond = (uint8_t*)(B + Grva(0xA41FF) + 18);
+    int on[APG_AT_N] = {0};
+    if (at[APG_AT_START] == start) on[APG_AT_START] = NfPatchCall(start, test, PstApgStub(s, 1, (void*)ApgGlowTest), "AP start");
+    else if (at[APG_AT_START] == start202) on[APG_AT_START] = NfPatchCall(start202, test, PstApgStub(s, 1, (void*)ApgGlowTest), "AP start");
+    if (at[APG_AT_END] == end) on[APG_AT_END] = NfPatchCall(end, test, PstApgStub(s, 2, (void*)ApgEndTest), "AP end");
+    if (at[APG_AT_CHARGE] == charge) on[APG_AT_CHARGE] = NfPatchCall(charge, test, PstApgStub(s, 3, (void*)ApgGlowTest), "AP charge");
+    if (at[APG_AT_COND] == cond) {
+        const uintptr_t was = ApgCallTo(cond); g_apg_cond = (uint8_t (*)(uint64_t, uint32_t, int32_t, int32_t))was;
+        on[APG_AT_COND] = NfPatchCall(cond, was, PstApgStub(s, 4, (void*)ApgCond), "status condition");
+    }
+    for (int i = 0; i < APG_AT_N; ++i) {
+        if (on[i]) Log("PRACTICE Arts Proficiency: %s works without an enemy (hook at %llX)", what[i], (unsigned long long)((uintptr_t)at[i] - B));
+        else Log("PRACTICE Arts Proficiency: %s: not found on this game version or changed by another mod, it needs a fight", what[i]);
+    }
+}
+static void PstArtsAnswer(uint64_t me, int full, int hold) {  // the answers above, for the player only; and one line that says whether the glow came
+    static DWORD t0; static int said; uint64_t ai = 0; const DWORD now = GetTickCount();
+    PstGlowHook();
+    for (int i = 0; i < 4; ++i) if (g_apg_seen[i].seen == 2) {
+        g_apg_seen[i].seen = 3; Log("AP GLOW WATCH: status %X has condition %X (%d, %d)", kApgSeen[i], g_apg_seen[i].cond, g_apg_seen[i].a, g_apg_seen[i].b);
+    }
+    if (!me || !Rd64(me + 0x3B0, &ai) || !ai) { t0 = 0; ApgAnswer(0, 0, 0, 0); return; }
+    if (g_apg_ctrl != ai || now - (DWORD)g_apg_at >= APG_FRESH_MS) t0 = now;
+    ApgAnswer(me, ai, full, hold);
+    if (!full) return;
+    const int on = ApgGlowing(me);
+    if (on && !(said & 1)) { said |= 1; Log("PRACTICE Arts Proficiency: the weapon glows (%lu ms after the start)", now - t0); }
+    if (!on && !said && now - t0 > 10000) { said |= 2; Log("PRACTICE Arts Proficiency: gauge full for 10 s and no weapon glow yet (weapon put away, or the game's status 480D is missing)"); }
+}
+static void PstArtsWatch(void) {  // log only, changes only: when the glow's conditions come and go, in any fight, switch on or off
+    static int was = -1, lines; float now = 0, max = 0; if (lines >= 300) return;
+    const int s = TrModOn() ? ApgWatch(PlayerChar(), &now, &max) : -1;
+    if (s == was || s < 0) return;
+    was = s; ++lines;
+    Log("AP GLOW WATCH: gauge %.0f / %.0f, enemy engaged %s, status 3F78 %s, status 480D %s, glow %s, Arts Proficiency %s (always full %s)", now, max, s & APG_S_ENGAGED ? "yes" : "no", s & APG_S_READY ? "on" : "off",
+        s & APG_S_480D ? "on" : "off", s & APG_S_GLOW ? "on" : "off", s & APG_S_AP ? "on" : "off", g_pst.v[PS_AP_FULL] ? "on" : "off");
+}
+static void PstArtsTick(int live) {  // Arts Proficiency always full / never ends. Off, out of practice or online = not called: the game's own rules at once
+    PstArtsWatch();
+    static const char* was = ""; static int told; const int any = g_pst.v[PS_AP_FULL] || g_pst.v[PS_AP_HOLD];
+    const char* const why = PstApWhy(any, TrModOn(), live, PstBossMatchOn(), any ? N3OnlineRead() : -1); const int ok = !why;
+    if (why != was && (any || !was)) {  // switched on and still not running: the log says what is in the way
+        if (ok) Log("PRACTICE Arts Proficiency: on (always full / never ends as set)"); else Log("PRACTICE Arts Proficiency: not running, the game's own rules: %s", why);
+        told = 0;
+    }
+    was = why;
+    if (!ok) { ApgAnswer(0, 0, 0, 0); return; }
+    const uint64_t me = PlayerChar(); const int r = ApgKeep(me, g_pst.v[PS_AP_FULL], g_pst.v[PS_AP_HOLD]);
+    if (r >= 0) PstArtsAnswer(me, g_pst.v[PS_AP_FULL], g_pst.v[PS_AP_HOLD]);
+    else ApgAnswer(0, 0, 0, 0);
+    if (r > 0 && (r & ~told)) { told |= r; Log("PRACTICE Arts Proficiency: gauge%s%s%s (each logged once)", r & APG_FILLED ? " filled" : "", r & APG_WAITING ? " does not drain" : "", r & APG_AP_HELD ? ", time of Arts Proficiency held" : ""); }
+}
 static void PstTick(void) {
     AssistCtxTick();
     ReportCtxTick();
@@ -402,7 +466,7 @@ static void PstTick(void) {
     if (now - g_pst_t < 50) return;
     const int dt = g_pst_t ? (int)(now - g_pst_t) : 50; g_pst_t = now;
     // training.frozen (the Combat tool's Boss Rush clock, the meters' clocks): published every frame by meter_link.h TrMeterLinkTick
-    if (GameState() && GameState()[2]) { __try { BnTick(0); } __except (EXCEPTION_EXECUTE_HANDLER) { } return; }  // loading (#23400: no stale negative Ki meter over a load)
+    if (GameState() && GameState()[2]) { ApgAnswer(0, 0, 0, 0); __try { BnTick(0); } __except (EXCEPTION_EXECUTE_HANDLER) { } return; }  // loading (#23400: no stale negative Ki meter over a load)
     PstIniPoll();
     PstResetFightTick();
     int live = g_tr.active != 0;
@@ -411,10 +475,10 @@ static void PstTick(void) {
     KfRefresh(live);  // user #23013: Training boss Ki structs for the floor hook / KiLog
     __try { BnTick(live); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // human 2026-12-03 boss HP / Ki numbers (read only)
     __try { BhkTick(live); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // human 2026-12-03 boss action keyboard shortcuts
-    if (g_pst.v[PS_PLAYER_INF_SOUL]) PstPlayerSoul(1);  // pc #57367: everywhere (the Style Meter counts soul core uses itself)
+    if (g_pst.v[PS_PLAYER_INF_SOUL]) PstPlayerSoul();  // pc #57367: everywhere (the Style Meter counts soul core uses itself)
     else memset(g_soul_have, 0, sizeof g_soul_have);
-    if ((g_pst.v[PS_SOUL_DMG] != 100 || g_pst.v[PS_SOUL_DMG_TF] != 100) && !g_hpdmg_hooked) HpDmgHookInstall("soul core damage (TASK #136492)");  // everywhere, like infinite soul core
     __try { DrTick(g_pst.v[PS_DARK_REALM]); } __except (EXCEPTION_EXECUTE_HANDLER) { DrFail(); }  // human #156969/#156988 Dark Realm whole fight (any live boss, Training or Boss Match; before the !live return)
+    PstArtsTick(live);
     if (!live) { memset(g_pst_hb, 0, sizeof g_pst_hb); memset(g_kl, 0, sizeof g_kl); return; }  // user #22918: no session and no Training boss = nothing held (no actor left to touch)
     if ((g_pst.v[PS_DMG_DEALT] != 100 || g_pst.v[PS_DMG_TAKEN] != 100) && !g_hpdmg_hooked) HpDmgHookInstall("damage multipliers (#22389)");
     if (g_pst.v[PS_BOSS_SPEED] != 100 || g_pst.v[PS_PLAYER_SPEED] != 100) PstSpdHookInstall();
@@ -450,19 +514,19 @@ N3T_API int Nioh3Training_ResetFight(void) {
 // C API for Practice pages and Display time/weather rows. what = PS_* (practice_stats.h).
 // Get: the value (-1 = bad what). Set: value clamped (PS_PLAYER_INF_KI: -1 flips), persist = save [Practice] in Nioh3Training.ini; returns the new value.
 N3T_API int Nioh3Training_PracticeStatGet(int what) {
-    if (what == PS_TIME_OF_DAY || what == PS_WEATHER) return -1;  // the Weather mod's own settings (no relay)
+    if (PstSkyKey(what)) return -1;  // the Weather mod's own settings (no relay); a number without a setting
     return what >= 0 && what < PS_N ? g_pst.v[what] : -1;
 }
 N3T_API int Nioh3Training_PracticeStatSet(int what, int value, int persist) {
     if (what < 0 || what >= PS_N) return -1;
-    if (what == PS_TIME_OF_DAY || what == PS_WEATHER) return -1;  // the Weather mod's own settings (no relay)
+    if (PstSkyKey(what)) return -1;  // the Weather mod's own settings (no relay); a number without a setting
     if (PstIsToggle(what) && value < 0) value = !g_pst.v[what];
     if (persist) {  // B4: only what the player changed is saved (flag first, so a concurrent disk merge keeps the new value)
         PsyMarkDirty(g_pst_dirty, what);
     }
     const int v = g_pst.v[what] = PstClamp(what, value);
     if (what == PS_PLAYER_INF_KI) g_pst_kiFail = 0, g_pst_kiSeen = 0;
-    if (what == PS_DMG_DEALT || what == PS_DMG_TAKEN || what == PS_SOUL_DMG || what == PS_SOUL_DMG_TF) InterlockedExchange(&g_pst_dmg_logs, 0);
+    if (what == PS_DMG_DEALT || what == PS_DMG_TAKEN) InterlockedExchange(&g_pst_dmg_logs, 0);
     if (what == PS_KI_DEALT || what == PS_ONE_HIT_KI) InterlockedExchange(&g_pst_ki_logs, 0);
     if (what == PS_BOSS_KI_DRAIN) for (int s = 0; s < N3T_SLOTS; ++s) g_pst_drainOn[s] = 0;
     if (what == PS_KI_LOG || what == PS_KI_FLOOR) { InterlockedExchange(&g_kl_lines, 0); InterlockedExchange(&g_kf_logs, 0); }

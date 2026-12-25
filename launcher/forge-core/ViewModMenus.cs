@@ -8,7 +8,7 @@ namespace Shrine {
         static ForgeMenuItem Entry(string text, Action run, bool enabled = true, Tone tone = Tone.Normal) { return new ForgeMenuItem { Text = text, Run = run, Enabled = enabled, Tone = tone }; }
 
         void AddOnOff(List<ForgeMenuItem> menu, List<Mod> members, string name) {
-            var usable = members.Where(m => !m.Conflict).ToList();
+            var usable = members.Where(m => m.CanSwitch).ToList();
             bool staysOff = usable.Any(m => !m.Enabled && m.IsModule && m.OptIn);  // Library.TogglePack leaves those out
             var on = Entry("Turn all on", delegate { Switch(members, name, true); }, usable.Any(m => !m.Enabled && !(m.IsModule && m.OptIn)));
             if (staysOff) on.Tip = "Mods that are off by default stay off";
@@ -42,14 +42,19 @@ namespace Shrine {
 
         internal IList<ForgeMenuItem> MenuOf(ModPart part) {
             var menu = new List<ForgeMenuItem>();
-            if (part.Name != null) AddOnOff(menu, part.Members, part.Name);
+            if (part.Name != null && part.HasMods) AddOnOff(menu, part.Members, part.Name);
             return menu;
         }
 
         internal IList<ForgeMenuItem> MenuOf(ModRow row) {
             var item = row.Item;
             var menu = new List<ForgeMenuItem>();
-            if (!item.Conflict) menu.Add(Entry(item.Enabled ? "Turn off" : "Turn on", delegate { Toggle(row); }));
+            if (row.IsCard) {
+                menu.Add(Entry(row.DetailsOpen ? "Hide what is inside" : "Show what is inside", row.FlipDetails));
+                AddOnOff(menu, row.Members, row.Name);
+                return menu;
+            }
+            if (item.CanSwitch) menu.Add(Entry(item.Enabled ? "Turn off" : "Turn on", delegate { Toggle(row); }));
             menu.Add(Entry(row.DetailsOpen ? "Hide details" : item.IsSkin ? "Outfit options and details" : "Details", row.FlipDetails));
             var settings = ModFacts.SettingsOf(Session.Settings, item);
             if (settings != null) menu.Add(Entry("Settings (" + ModFacts.OwnRows(settings, item).Count + ")", delegate { Follow(new ForgeLink { Page = ForgeLink.Settings, Target = settings.Id }); }));

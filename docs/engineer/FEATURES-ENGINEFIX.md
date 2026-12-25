@@ -9,7 +9,7 @@ packaged ini). Where a file is missing from this repository's `mod/` copy (a 202
 . Files present in both trees may also be older here.
 
 Related pages, not repeated here: [docs/BENCHMARKS.md](../BENCHMARKS.md) (the only checked fps/load numbers),
-[docs/WHY_NIOH_RUNS_BADLY.md](../WHY_NIOH_RUNS_BADLY.md), [docs/subsystems/](../subsystems/README.md) (what each engine
+[docs/NIOH_3_PERFORMANCE.md](../NIOH_3_PERFORMANCE.md), [docs/subsystems/](../subsystems/README.md) (what each engine
 area costs), [research/README.md](../../research/README.md), [PUBLIC_EXCLUSIONS.md](../../PUBLIC_EXCLUSIONS.md),
 [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
@@ -69,6 +69,7 @@ example `B`, `PP` and `[GpuOpt] Barriers` at 0) that do not match the ini or the
 | VRR in co-op | `VRROnline = -1` | VRR suspends itself in an online session (net manager connected or online play mode) and returns 5 s after it ends. `1` forces on (unsafe for co-op), `0` forces off. | Detected in `dllmain.cpp`; logged on `VRR:` lines. Only offline play has been tested. |
 | High-refresh cap | `[VRR] MaxFps = 120` | With the in-game cap at 120: 144/165/240 raise the cap, `0` = unlocked (1000). Above 120 the engine's tier stays 120 (experimental). | Raises the clamp upper bound. |
 | Tier 120 floor | `[VRR] Tier120Floor = 0` | Stopgap for held-attack misfires under the 120 cap well below 120 fps: below the floor for `Tier120FloorHoldMs` the mod runs the 60 cap for `Tier120FloorProbeS` s, then re-measures. | `tests/run_vrr_floor_harness.py`. `HoldKeyGap` is the targeted fix. |
+| Real ticks | `[VRR] RealTick = 1` | Shots, an enemy's shot bursts and object scripts advance one fixed 1/60 s unit per tick, and the game takes the tick from the frame count (every 2nd frame at the 120 cap). Below the cap they fell behind real time (84 of 120 fps: 0.70x). Now real time decides; at the full cap the pattern is the game's own. Bursts and scripts do at most one unit a frame, so below 60 fps they still lag. | Group `VRRTICK` (5 sites, all or none). `perf/realtick_calc.h`, `tests/run_realtick_harness.py`. Log: `stats/30s VRR RealTick`. |
 | Menu key repeat | `[VRR] MenuQuantize = 0` | Only for menu key-repeat oddities. | Quantizes menu hold/repeat timers. |
 | **L1 limiter** | `L1 = 1`, `L1_MarginUs`, `L1_MinSleepUs`; `L1OnWine = 0` | Frame limiter sleeps on a high-resolution timer instead of `Sleep(0)` spinning. | `call` site `0x19DF57E`. Needs Windows 10 1803+. Skipped under Proton unless `L1OnWine = 1` (Wine may accept the flag without honouring it). |
 | **DS / DQ** | `DS = 1`, `DQ = 1`; `DS_MarginUs`, `DS_DqMarginUs`, `DQ_QuantumUs = 200` | Less main-thread CPU near the cap. The main loop retries the frame function after a blind 1 ms QPC spin when the logic packet is not ready; DQ re-checks every `DQ_QuantumUs`, DS sleeps most of the quantum. | `src/drawprep.cpp` + `drawprep.asm`; sites in groups `DS` (`0x1A74BDA`) and `DQ`. `tests/run_drawprep_harness.py`. Background: [research/mainthread-drawprep.md](../../research/mainthread-drawprep.md). |
@@ -115,15 +116,15 @@ what was actually measured.
 | `AABB = 1` (`2` = installed, off) | Character bounding boxes in SSE, bit-identical (`jmp` cave at `0x6EA50`). |
 | `BPO = 1`, `BPO_Mask = 7`, `BPO_TableBits = 14` | `BoundsFromPartObbs` (`0x71C60`): per-part rotation rebuilt from packed halves every frame; cached per 8-byte key (bit-identical), plus plain loads for the ready word and a forwarded box copy. |
 | `MQ = -1` | Skeleton bone matrices (`MatrixFromScaleQuatTrans`) in SSE; on under Proton, off on Windows (no gain measured). Needs SSE4.1. |
-| `E1 = 1`, `E1_N = 2` | Effects nobody can see update every Nth pass with Nx the time step (logic thread). |
+| `E1 = 0`, `E1_N = 2` | Effects nobody can see update every Nth pass with Nx the time step (logic thread). |
 | `ED = 1` | Effect-update workers whose list is empty are neither woken nor waited for. |
 | `CP = 1`, `SPF = 1` | Collision workers and the stage-update worker prefetch the next colliders/placeables. |
-| `DL = 0` | Collision skips a part-map search whose result is discarded. |
+| `DL = 1` | Collision skips a part-map search whose result is discarded. |
 | `PT1 = 1` | Texture tile requests take the streaming pool lock once per texture instead of once per tile touch. |
 | `GL1 = 1` | Mission thread prefetches task entries 3 ahead in two list walks (sites `0xE266D1`, `0xE26690`). |
 | `LK = 1` | 18 locked "atomic loads" in worker code become plain loads. |
 | `M1 = 0`, `M2 = 1`, `M2S = 0`, `J1 = 1` | Meshlet-request workers: no per-chunk capacity re-sum (M1), plain loads for page bitmaps (M2), completion-CAS seed reads only (M2S, startup only), idle job polls with plain loads (J1). |
-| `X1 = 0` | Per-frame pad scan skips XInput slots known to be empty. |
+| `X1 = 1` | The game asks XInput only for slots with a pad: the active-pad scan (`X1`, `X1A`) and the game's own search every 2 s (`X1P`). Without it the logic thread waits 3-9 ms about once a second for Windows' device search (mouse and keyboard, or an idle pad). New pads are found by a low-priority thread (`common/pad_search.h`, `perf/padslots.cpp`), woken by Windows' device reports. Not on Proton / Wine. |
 | `CpuStats = 0` | Counts MQ calls and DL skips on a `stats cpu:` line. |
 
 The "atomic load" rewrites (`LK`, `MA`, `M2`, `J1`) rest on one argument in the sources: an aligned load is already atomic, and the
@@ -170,9 +171,10 @@ logs the loader cap, and its hooks go in after EngineFix's.
 | `LC = 0`, `LW = 1` | In-flight limit of the two resource-load managers (10 -> 16, or 11..64); `LW` replaces their three `Sleep(1)` polls with an event wait capped at 1 ms (`LW = 2`: a finished step signals once per armed wait, not on every completion; #185491). | groups `LC`, `LW` |
 | `RWb = 1` | The resource-state spin wakes a ResourceLoad worker once per 256 spins instead of every spin. | `0x1A3146A` |
 | `LoadOnlyCpuFixes = 0` | GF, W6 and RWb are active only while a level loads (a 10 ms thread watches the load-window byte `G+58Ah`); stock code while playing. | `mod/loading/loadonly.cpp` |
-| `Inflate = 0` (`2` = verify) | libdeflate in place of the game's zlib 1.1.4 for its 16 KiB chunks, same bytes out, falls back to the game on error. | `mod/streaming/zinflate.cpp`, `mod/common/third_party/libdeflate` |
+| `Inflate = 1` (`2` = verify) | libdeflate in place of the game's zlib 1.1.4 for its 16 KiB chunks, same bytes out, falls back to the game on error. | `mod/streaming/zinflate.cpp`, `mod/common/third_party/libdeflate` |
 | `FileLinger = 0` (`FileLingerMax = 32`, `FileLingerFree = 24`) | Keep released archive handles open instead of close/reopen per streaming touch. Off by default (more hitches on one device, neutral on another). | `src/fhlinger.cpp` |
 | `[General] AutoContinueLoad = 0` (`Nioh3SkipLoadPrompt.ini`) | Closes the post-load tip page as soon as the game would accept a press (one call site, `0x1CECAED`, made to read "pressed"). The switch is the side mod Skip Load Prompt; the hook is in the Trips tool, which Training also uses for its entry cover. Live menu row "Skip load tip screen". | `../skiploadprompt/skiploadprompt.cpp`, `../tools/trips/trips_tip.h` |
+| `[General] SkipStartLogos = 0`, `ShortDeath = 0` (`Nioh3SkipLoadPrompt.ini`) | Skip Load Prompt's own two code changes, both QoL: the start logos' picture list is emptied (about 10 s sooner at the title), and the defeat screen waits 0.5 instead of 2.0 s after the player's own defeat, not online. Next launch. | `../skiploadprompt/startskip.cpp`, `../skiploadprompt/shortdeath.cpp` |
 | `[Memory] LM = 0` | Load-memory sweeper: once a second `VirtualAlloc(MEM_RESET)` on dead pages of free heap chunks, with a start-up self-test that disables it on failure. | `mod/streaming/loadmem.cpp` |
 | `[Profiler] LoadStats`, `LoadGates`, `ReadProbe` | Measurement of each load window (section 11). | `mod/streaming/loadstats.cpp`, `readprobe.cpp` |
 
@@ -184,7 +186,7 @@ Research: [research/stutter.md](../../research/stutter.md).
 
 | Key (default) | What it does | Source |
 |---|---|---|
-| `[Patches] PJ = 0` (`PJ_MaxMB`, `PJ_QuietMs`) | PSO journal: records pipelines the game builds after its boot list into `Nioh3EngineFix_pj\` and prewarms them on one lowest-priority thread while the title screen is idle (pauses during loads). `2` = journal only. | `src/psojournal.cpp` |
+| `[Patches] PJ = 0` (`PJ_MaxMB`, `PJ_QuietMs`, `PJ_KeepOverUpdate = 1`: kept when only the game's exe changed) | PSO journal: records pipelines the game builds after its boot list into `Nioh3EngineFix_pj\` and prewarms them on one lowest-priority thread while the title screen is idle (pauses during loads). `2` = journal only. | `src/psojournal.cpp` |
 | `PJH = 0` (live "Pipelines ready before first use", `PJ_KeepMax = 4096`) | Hand-over: the game's `Create*PipelineState` for a desc the prewarm already built returns that object instead of compiling mid-frame. Implies `PJ = 1`. | `src/psojournal.cpp` |
 | `PL = 0` (`PL_MaxMB`) | `ID3D12PipelineLibrary` for the boot pipeline list (`Nioh3EngineFix_pj\pl_*.bin`), checked against game build, GPU, driver, size and checksum. Windows only; off when ShaderSwap, GPUProf 2, GIProbe or GIMerge hook PSO creation. | `src/psojournal.cpp` |
 | `SPR = 0` | Measurement: times runtime graphics-PSO creates and upload-heap fallbacks (`stats spr:`). | `dllmain.cpp` |
@@ -212,7 +214,7 @@ Research: [research/renderer/](../../research/renderer/00-map.md), [research/gpu
 | `[Tuning] KL_Div = 0` | Hands command-stream segments to the replay thread sooner (live only). |
 | `AllowProxyLists = 0`, `InstallDelaySec = 20` | If another mod wraps the D3D12 command lists (a ReShade-style proxy) GpuOpt leaves them alone; hooks install a while after d3d12/dxgi load. |
 | `[Patches] AS = 0`, `AS0 = 0`, `[Tuning] AS_Slots` | Create the engine's own async-compute "slots" that stock disables on non-NVIDIA GPUs (slot 0 effects, 11 grass, 12 trees), with a live on/off row. Risk: stock disables slot 0 for unknown reasons; corruption or a hang is possible. `src/asyncslots.cpp`. |
-| `ESM1 = 1` | Directional exponential shadow map at 1024 instead of 2048 (it feeds fog in-scattering and indirect shadowing only). Fog light shafts may be slightly softer. Code bytes, launch. |
+| `ESM1 = 0` | Directional exponential shadow map at 1024 instead of 2048 (it feeds fog in-scattering and indirect shadowing only). Fog light shafts may be slightly softer. Code bytes, launch. |
 | `MPCS = 0` | Drops redundant MeshletPreculling tail recordings; requires a specific replacement shader file whose hash the mod checks (file not distributed). Self-check: `[Profiler] MpcCheck`. `src/mpccheck.cpp`, `mpcskip.asm`. |
 | `VSMA = 0` (live "Fewer shadow tile redraws"; `VSMA_K`, `VSMA_Front`, `VSMA_First`) | The virtual shadow map redraws waiting tiles on every visit although nothing samples them; VSMA draws them 1 visit in K. `src/samelook.cpp`. |
 | `LPVR`, `SKYR`, `FOGT`, `CLDR` (all 0; values `LPVR_N`, `SKYR_V`, `FOGT_V`, `CLDR_V`) | Write one render-config field right after the game's `ApplyGraphicsSettings` (light-propagation volume, skylight, fog history blend, cloud reprojection update rates). "Same look" package; none is a default. |
@@ -235,7 +237,9 @@ terrain tessellation, `XPRT` GPU particle share, `XAO` ambient occlusion, `XPOST
 `[Perf] VrsCeiling` (`0` off, `1` whole-frame 2x2, `2` 4x4 where supported, `3` selective) with `VrsLayouts`, `VrsRate`,
 `VrsSkipSkinned`, `VrsKeepCharacters`, `VrsGBufferMotion1x1`, `VrsWideExclude`. Mode 3 captures per-PSO metadata at creation
 (`src/vrs_selective.h`) and coarsens only audited world meshlet draws. Menu page "Variable rate shading" (`vrs_menu.h`). Started
-with 0, nothing is hooked and a restart is needed to turn it on. Hook code: `gpuopt.cpp`, `vrs_ceiling.inl`.
+with 0, nothing is hooked and a restart is needed to turn it on. Alone it hooks only the slots in `gpuopt_vrs` plus Reset; batching or a
+rewrite switched on later hooks the rest (`HookTheRest`). A rate the list already has is not sent again. `VrsReport = 1` (debug) = counts,
+samples and a rate per draw. Hook code: `gpuopt.cpp`, `vrs_ceiling.inl`.
 
 ### 6.4 ReBAR notice
 
@@ -259,6 +263,10 @@ fault, and leaves every other fault to the normal crash report.
 | `BannerGuard = 1` | Area-name banner closed by a pause (e.g. Steam overlay) as it starts reads area id 0 and crashes (`0x3A0130`, GitHub #213). | The banner text call (`0x3A291E`) skips the text build when the area is not in the area table, as every other caller of that lookup already does. | `bannerguard.cpp` |
 | `DeviceResetGuard = 1` | Swapchain rebuild after a VSync / Frame Generation change fails; the game ignored the result and crashed on the next frame (`0x2526D1` / `0x4A5335`, GitHub #215 / #216). | The watcher's own retry (`0x1350CB0`) is re-armed on failure; while the command stream / swapchain is null the frame loop skips the frame (`0x1A749CB`, the frame's own "not rendered" result) and the renderer's pre-frame stream work (`0x1A746EE`). Steps aside after 30 s of failures. | `devresetguard.cpp`, `devresetguard.asm` |
 | `AssertGuard = 1` | Any failed game assert reaches the same leftover `int3` and closes the game. | Handler on that one breakpoint resumes after it and logs the game's message (`ASSERTGUARD:`). | `assertguard.cpp` |
+| `BitFlipGuard = 1` | One wrong bit in a `std::map` / `std::set` pointer, cause not known (`+0x4E538`, `+0x768B37` on 3.00.02). | Vectored handler on the tree-end check (`cmp byte [node+19h], 0`, recognised by decoding). The only candidate that is one bit away and correctly linked into the tree being walked replaces the pointer; no proof = the crash as before. At most 64 per session, counted in the crash report, one message on screen (`BITFLIPGUARD:`). | `bitflipguard.cpp` |
+| `UiNodeGuard = 1` | A null or unreadable node pointer in a menu / HUD layout (`+0x2A871F`, damage number layout, 3.00.02; `+0x66577`, 2.02). | Vectored handler on the first read of a piece in the layout walks (`+0x2A8708`, `+0x2A8A38`, animation step `+0x2A66EC` and their loops, the question walks `+0x2A84FB` / `+0x2A864D` / `+0x35B10D`), recognised by their code; that piece is left out for the frame and counted in the crash report (`UINODEGUARD:`). | `uinodeguard.cpp` |
+| `GadgetListGuard = 1` | A null or unreadable part in a stage object's part list (`+0x4D430`, 3.00.02), cause not known: no code of the game was found that stores a null there. | Vectored handler on the first read of a part in 14 loops over that list (`+0x4D421` position update, `+0x4F5F02`, `+0xA90BDE`, `+0x4ABEF1`, `+0x4ABF30`, `+0x4ABDC0`, `+0x6271CA`, `+0xA18DFF`, `+0x4C8EB0`, `+0x24CF62B`, `+0x24CF6C3`, `+0x24D0AB9`, `+0x24D0D96`, `+0x24D4F6A`), found by pattern; the entry is read again, and if it is still bad the loop goes on with the next one, as the game's own loops with a null test do (`+0x4ABE2F`, `+0x2B5B398`). Counted in the crash report (`GADGETLISTGUARD:`). The first ten faults of a session each log a `proof` line: the part as read, read again, read past the processor's cache and a moment later, the entries next to it, the list and whether it changed, the thread. | `gadgetlistguard.cpp` |
+| ExitGuard (no key) | The game stays behind as a hung process after it is closed: its last cleanup (`0x13E8DC0`) frees the heap while `KTGLGraph.Cache.Release` still runs, that thread crashes and the game's error box waits unseen. | That cleanup is replaced: the last log writes finish, then the process ends (`EXITGUARD:`). | `exitguard.cpp` |
 | `[Patches] PTS = 1` | Start-up race: the Present thread starts before its wake event exists (fatal error 1-2 s into boot). | A 7-byte load becomes a call to a stub that waits for the handle. | `ptstart.cpp` |
 | `FGC` | See section 2. | | |
 
@@ -272,8 +280,8 @@ fault, and leaves every other fault to the normal crash report.
 | Crash blame | (part of the above) | Names the owner of each frame: our mods, the game, Windows, a GPU driver, a proxy DLL in the game folder (mod loaders, injectors) or an injected overlay. Classes come from paths and version resources; nothing is hardcoded per mod. | `src/crashblame.cpp` |
 | GPU removal reason | `[Debug] Dred = 0` | Adds `GetDeviceRemovedReason` to crash records; DRED breadcrumbs only when `Dred = 1` (costs GPU time). | `src/devremoved.cpp` |
 | **Automatic crash upload** | `[Report] CrashUpload = 1`, `CrashUrl` | Each crash is also written as JSON to `Nioh3CrashReports\pending\` and posted without a prompt (once at crash time, then by a low-priority thread on later launches until accepted). A 4xx answer moves the record to `rejected\`. No names or user paths. | `src/crashupload.cpp` |
-| **Report box** | `[Report] Url`, `ReportUrl`, `SteamKeyboard = 1` | The menu "Report" row opens a text box (on a controller: Steam's keyboard, else a built-in key grid). Send writes the snapshot, adds log tails and the last menu/input edges, scrubs user and computer names, home paths and 17-digit ids, keeps a copy in `Nioh3Reports\`, and POSTs JSON with WinHTTP (works under Wine). Body cap 256 KB; the game thread never waits. | `src/reportsend.cpp`, `menu_reportbox.h` |
-| Performance snapshot | (part of reports) | Last ~10 s of fps, 1 % low and frame time, a CPU-bound / GPU-bound verdict, hardware, the game settings that matter (decoded on v2.02), the mod's perf keys, per-thread CPU. One float per frame; no new hook. | `src/perfsnap.cpp` |
+| **Report box** | `[Report] Url`, `ReportUrl`, `SteamKeyboard = 1` | The menu "Report" row opens a text box (on a controller: Steam's keyboard, else a built-in key grid). Send writes the snapshot, adds log tails and the last menu/input edges, scrubs user and computer names, home paths and 17-digit ids, keeps a copy in `Nioh3Reports\`, and POSTs JSON with WinHTTP (works under Wine). Body cap 256 KB; the game thread never waits. The same box is the input box of a mod page's `Type=text` row (`n3manifest.h`): Paste, Save, Clear; Enter saves, Ctrl+V pastes. A `Type=copy` row copies its first word (`text_clip.h`). | `src/reportsend.cpp`, `menu_reportbox.h` |
+| Performance snapshot | (part of reports) | Last ~10 s of fps, 1 % low and frame time, a CPU-bound / GPU-bound verdict, hardware, the game settings that matter (decoded on v2.02), the mod's perf keys, per-thread CPU. One float per frame; no new hook. Of `[Tuning]` only values that differ from the settings catalog's default are listed (a key without a catalog default always), so **a missing `[Tuning]` key means "at its default", not "unknown" or "off"**; `_note` says how many were left out. `_missing` (in a list: "N more not shown") = the section was over the site's 48 keys. | `src/perfsnap.cpp` |
 | Input ring | (part of reports) | Last 150 controller, hotkey and menu edges kept in memory for crash records; typed report-box characters are ignored. | `src/inputlog.cpp` |
 | **Update check** | `[Update] Check = 1`, `Url` | Background HTTPS fetch of a small version json; only the parsed numeric version reaches the HUD (a line under the pause hint). The "Update + Page" menu row opens the website and shows the updater in the game folder. No identifiers, cookies or redirects; silent offline. | `src/updatecheck.cpp`, `updatecheck_core.h` |
 | Reverse Mods row | (menu) | Same effect as the "Restore Vanilla Game" script: marks the mods off for the next start. | `menu.cpp` `DoReverseMods` |
@@ -299,6 +307,7 @@ and on generated frames, with no external files. The menu draws through the same
 | `[General] StartupPopup = 1` (`StartupPopupSeconds`, `StartupPopupDelay`) | Status popup once the game renders: mod loaded, active fixes, frame generation, VRR, warnings. |
 | Notice toast | The one-time ReBAR notice (up to 4 lines) after the popup. |
 | `[Menu] PauseHint = 2`, `PauseHintSource = Both`; `[Menu] PauseHintFlags = 58B 58C` (`Nioh3GameState.ini`) | Top-right "Mod menu: F10 / Esc x3 / Start x3" reminder. The source decides "a game menu is open" from the game's own menu signal, the engine stop flags, or both. |
+| `[Menu] OverlayPromptShown = 0`, `ReportTipShown = 0` | Two popups, each once: keep the reminder above? Then how to report from inside the game (with the player's own keys). At the title screen or right after each other; the second never without the Reports tool. |
 
 ### 9.2 Controller and input displays
 
@@ -326,7 +335,7 @@ settings?" warning. `1` skips both (the warning is treated as No); `2` only logs
   sequences from the game. Works on the title screen, in gameplay and in the game's pause menu.
 - **Freeze:** `FreezeGame = 1` adds one request to the engine stop-flag counter (`58B`) while the menu is open and takes exactly that one back.
 - **Layout:** `[Menu] Layout = 0` (default) is the two-page menu. The first screen has Boss Matches and Practice (hosted by the add-on
-  mods), Display Overlays, Camera settings, Optimize and Close. `Layout = 1` is the older grouped pages. Pages are the `MenuPage`
+  mods), Display Overlays, Camera settings and Optimize. `Layout = 1` is the older grouped pages. Pages are the `MenuPage`
   enum in `menu_pages.h`; row ids are append-only so saved state and remote control stay stable.
 
 | Page | Contents |
@@ -359,7 +368,7 @@ These do not change what the game does unless noted. Default 0 unless noted. Mos
 | `Backend`, `ReplayProf`, `CbvStats`, `CbvRecord` | D3D12 back-end waits (`BKS:`); per-token-handler and per-D3D12-call profile of the replay thread (`RPF:`); constant-upload counters; offline-replay trace. | `mod/diagnostics/bkstats.cpp`, `replayprof.cpp`, `mod/perf/cbvupload.cpp` |
 | `LoadStats` (1-3), `LoadGates`, `ReadProbe` (1-2) | Per-load window summary, gate timing of `LoadIsLoadEnd`, and per-call-site read statistics with an optional binary trace. Keys of `Nioh3Streaming.ini`. | `mod/streaming/loadstats.cpp`, `readprobe.cpp` |
 | `MemStats` (1-2), `VSForceSysUpload`, `SceneBufProbe`, `TileStats` | Process, VRAM and system memory census with a VRAM-streaming probe; scene-buffer census; tile-mapping census. | `memstats.cpp`, `scenemirror.cpp`, `tilestats.cpp` |
-| `NodeTimer` (F11 arms) | Stores the engine's own stats record on each render entry so the game times that pass. No code patch. | `rnt.cpp` |
+| `NodeTimer` (`NodeTimerKey` arms, no key at first) | Stores the engine's own stats record on each render entry so the game times that pass. No code patch. | `rnt.cpp` |
 | `OctreeProbe`, `StreamPumpProbe`, `SaveSnapProbe`, `BindFlushProbe`, `DirtyCommitProbe`, `PostPrepProbe` | Time one game function each (`OSS ...` lines). | `mod/diagnostics/ossprobe.cpp` |
 | `DrawSubmitCount` | Draws per frame by the reason their material is applied again (`DSC:` lines). | `mod/diagnostics/dsubcount.cpp` |
 | `FnProbe` (+ `FnProbeList`) | Live hit, caller and argument probe of up to 32 functions chosen by RVA (their first bytes must be plain moves/pushes). | `fnprobe.cpp` |

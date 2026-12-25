@@ -26,7 +26,7 @@ ROOT = MOD.parent.parent
 NEW = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else r"D:\nioh3-re\exe-dlc2-30002\Nioh3.dump.exe")
 OLD = pathlib.Path(sys.argv[2] if len(sys.argv) > 2 else r"D:\nioh3-re\exe-dlc2-day1\Nioh3.dump.exe")
 
-_spec = importlib.util.spec_from_file_location("derive_sites", ROOT / "mod/Nioh3BossRematch/tools/derive_sites.py")
+_spec = importlib.util.spec_from_file_location("derive_sites", ROOT / "mod/bossrush/tools/derive_sites.py")
 ds = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(ds)
 

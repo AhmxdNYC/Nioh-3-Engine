@@ -52,7 +52,7 @@ std::atomic<int> g_fastFxLog{0};  // TASK #137013 stub: fx log cap (defined with
 std::atomic<int> g_formSteer{0};  // TASK #136197: global FormSteer stub (FormCoreCallGet default)
 WORD PickPadButtons(){return buttons;}
 int menuGate=0;int PickMenuGate(){return menuGate;}  // TASK #145294: EngineFix game menu gate stub
-bool formActive=false;bool PickFormActive(){return formActive;}void ScActorFormTick(){}  // forms_api.inc: the sc.actor ctx slots (not under test)
+bool formActive=false;bool PickFormActive(){return formActive;}void ScActorFormTick(){}  // forms_api.inc: the yokai list (not under test)
 bool ghostAlive=false;bool PickGhostAlive(){return ghostAlive;}
 void PickEquipmentTick(){} // live reads are tested independently; model delayed worker completion here
 int FormCoreCallGet(uint32_t id); bool FormCoreMoved(uint32_t id);  // TASK #146237: the press log reads the overlay tag (defined in the api/moved slices)
@@ -60,6 +60,7 @@ std::atomic<float> g_ftMul{0}, g_afterHitMul{3.f}, g_fastPlayerMul{2.f}; std::at
 '''
 ui = r'''
 bool SoulCoreForms(bool* hooked){if(hooked)*hooked=true;return g_scForms.load();}
+const char* g_why;const char* SoulCoreFormsWhy(){return g_why;}
 bool SoulCoreFormsSet(int dir,bool* up){*up=false;bool v=dir?dir>0:!g_scForms.load();g_scForms=v;return v;}
 double SoulTune(int,int,bool*){return 0;}void FccPress(double,int){}void FccPadTick(WORD,double){}
 } namespace rematch {
@@ -73,6 +74,7 @@ constexpr uint32_t cGreen=5;ULONGLONG Ms(){return 0;}void ToastF(uint32_t,ULONGL
 } }
 using namespace addon::bosslog;
 using namespace addon::rematch;
+#include "menu_row_parse.h"  // the menu's own row reader, cut out of tools/menu/menu/draw.h below
 int checks=0;
 void check_(bool v,int line){++checks;if(!v){printf("FAIL check %d (picker.cpp line %d)\n",checks,line);fflush(stdout);abort();}}
 #define check(v) check_((v),__LINE__)
@@ -107,6 +109,14 @@ int main(){
  std::vector<int> rows;SctAddCoreRows([&](int r){rows.push_back(r);});check(rows.size()==2);
  check(row(0).find("LEFT seal (not used yet)")!=std::string::npos);
  check(row(1).find("DOWN seal (not used yet)")!=std::string::npos);
+ {   // the menu shows the state in its value column, and what is really the case
+  auto shown=[](int slot,const char* label,const char* value){hostui::Item o;hostui::Parse(row(slot).c_str(),0,false,o);bool ok=!strcmp(o.label,label)&&!strcmp(o.value,value)&&o.adj&&!o.note[0];if(!ok)printf("label '%s' value '%s' note '%s'\n",o.label,o.value,o.note);return ok;};
+  check(shown(0,"LEFT seal (not used yet)","transforms")&&shown(1,"DOWN seal (not used yet)","transforms"));
+  g_why="not on this game version";check(shown(0,"LEFT seal (not used yet)","not on this game version"));
+  FormCorePendingSet(1,false);check(shown(0,"LEFT seal (not used yet)","game summon"));
+  g_equippedCore[0]=0x5129B;g_equippedReady=true;check(shown(0,"core 5129B (Yang 1)","not on this game version"));g_why=nullptr;check(shown(0,"core 5129B (Yang 1)",sc_call_name(SC_CALL_TRANSFORM)));
+  char b[112];uint32_t c=0;hostui::Item o;g_why="still loading";SctRowText(kItScForms,false," ",b,sizeof b,&c);hostui::Parse(b,0,false,o);check(!strcmp(o.value,"[ON]")&&strstr(o.note,"still loading"));g_why=nullptr;reset();
+ }
  check(FormCoreSeen(nullptr,dirs,10)==0&&FormCoreSeen(ids,dirs,0)==0);
  check(FormCoreSeen(ids,dirs,1)==1&&dirs[0]==1);
  check(!ScCoreAt(-1,&ids[0],&dirs[0]));
@@ -231,6 +241,10 @@ int main(){
 out = root / 'build' / 'form-core-test'
 out.mkdir(parents=True, exist_ok=True)
 unit = out / 'picker.cpp'
+draw = (root.parent / 'tools/menu/menu/draw.h').read_text(encoding='utf-8')
+pill = (root.parent / 'overlay/menu_style.h').read_text(encoding='utf-8')
+pill = pill[pill.index('inline const char* PillText('):]
+(out / 'menu_row_parse.h').write_text('namespace menu_style {\n' + pill[:pill.index('\n}\n') + 3] + '}\n' + draw[draw.index('namespace hostui {'):draw.index('}  // namespace hostui')] + '}\n', encoding='utf-8')
 unit.write_text(pre + state + api + moved + ui, encoding='utf-8')
 setup = Path('tools/msvc/setup_x64.bat')
 exe = out / 'picker.exe'

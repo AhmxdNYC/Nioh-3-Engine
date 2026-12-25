@@ -18,7 +18,7 @@
 #include <initializer_list>
 
 #include "../../crash_guards/devresetguard.h"
-#include "dump_image.h"
+#include "../../shared/tests/dump_image.h"
 
 namespace {
 
@@ -238,6 +238,16 @@ int main(int argc, char** argv) {
         printf("%d failure(s)\n", g_fail);
         return 1;
     }
+    // The watcher's register and fields as this exe's own code has them: `mov dword [reg+countdown],5` (1350A8B) and
+    // `mov byte [reg+full],0` (1350C9D). reg: 3 = rbx, 7 = rdi.
+    const uint8_t reg = g_stock[R(0x1350A8B) + 1] & 7;
+    CHECK((reg == 3 || reg == 7) && (g_stock[R(0x1350C9D) + 1] & 7) == reg && (g_stock[R(0x1350CB0) + 1] & 7) == reg,
+          "watcher register differs between its own writes");
+    uint32_t cd = 0, full = 0;
+    memcpy(&cd, g_stock + R(0x1350A8B) + 2, 4);
+    memcpy(&full, g_stock + R(0x1350C9D) + 2, 4);
+    CHECK(cd < 0x200 && full < 0x200 && cd != full, "watcher fields %X %X", cd, full);
+    if (g_fail) return 1;
     CHECK(img[R(0x1350CB0)] == 0xE8 && img[R(0x1350CB5)] == 0x90 && img[R(0x1350CB6)] == 0x90, "reset site not a call + pad");
     CHECK(img[R(0x1A749CB)] == 0xE8 && memcmp(img + R(0x1A749CB), frameOrig, 5) != 0, "frame call not retargeted");
     CHECK(img[R(0x1A746EE)] == 0xE8 && img[R(0x1A746F3)] == 0x90, "pre-frame site not a call + pad");
@@ -294,6 +304,7 @@ int main(int argc, char** argv) {
         uint8_t b[] = {0x53, 0x41, 0x57, 0x48, 0x83, 0xEC, 0x40, 0x48, 0x8B, 0xD9, 0x4D, 0x8B, 0xF9,
                        0x44, 0x88, 0x44, 0x24, 0x31, 0x8A, 0xC2, 0, 0, 0, 0, 0,
                        0x48, 0x83, 0xC4, 0x40, 0x41, 0x5F, 0x5B, 0xC3};
+        if (reg == 7) b[0] = 0x57, b[9] = 0xF9, b[31] = 0x5F;  // game 2.02: the watcher in rdi
         memcpy(rs, b, sizeof b);
         PutCall(rs + 20, img + R(0x1350CB0));
     }
@@ -407,13 +418,13 @@ int main(int argc, char** argv) {
     // 5. The #215 case: the recreate fails and leaves the device torn down.
     setDev(false, false);
     watcher[0x138] = 1;
-    watcher[0x13A] = 0;  // the watcher cleared it before the call; its saved copy is the stack byte
-    *reinterpret_cast<int32_t*>(watcher + 0x140) = 0;
+    watcher[full] = 0;  // the watcher cleared it before the call; its saved copy is the stack byte
+    *reinterpret_cast<int32_t*>(watcher + cd) = 0;
     reset(watcher, 0, 1, renderer);
     CHECK(watcher[0x138] == 1, "failed reset: retry not armed");
-    CHECK(*reinterpret_cast<int32_t*>(watcher + 0x140) == devresetguard::kRetryFrames, "failed reset: countdown %d",
-          *reinterpret_cast<int32_t*>(watcher + 0x140));
-    CHECK(watcher[0x13A] == 1, "failed reset: full-reset byte not restored");
+    CHECK(*reinterpret_cast<int32_t*>(watcher + cd) == devresetguard::kRetryFrames, "failed reset: countdown %d",
+          *reinterpret_cast<int32_t*>(watcher + cd));
+    CHECK(watcher[full] == 1, "failed reset: full-reset byte not restored");
     CHECK(LogHas("retry 1"), "failed reset not logged");
     CHECK(devresetguard::ResetFails() == 1, "fail count %llu", (unsigned long long)devresetguard::ResetFails());
 
@@ -482,7 +493,7 @@ int main(int argc, char** argv) {
     // 7. Second try fails too (re-armed again), third succeeds: logged, cleared, next frame stock.
     g_clock += 500;
     reset(watcher, 0, 0, renderer);
-    CHECK(watcher[0x138] == 1 && watcher[0x13A] == 0, "second failure: retry not armed (or 13Ah wrong)");
+    CHECK(watcher[0x138] == 1 && watcher[full] == 0, "second failure: retry not armed (or full-reset byte wrong)");
     g_clock += 500;
     setDev(true, true);
     LogClear();

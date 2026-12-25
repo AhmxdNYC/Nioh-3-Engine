@@ -48,7 +48,7 @@ static int BossModeBegin(uint32_t id, int notify) {
         ((void (*)(uint32_t))GrFn(0x1C20600))(0);
         if (((uint8_t (*)(void))GrFn(0x85948))() && *(uint8_t*)(c0 + (dlc2 ? 0x30BAu : 0x305Au)) == 0) ((void (*)(uint8_t))GrFn(0x1CA885C))(1);
     } else Log("BBM %u: 1341F8 true (script lock set), HUD/mode steps skipped as the native does", id);
-    if (notify && w) {  // listener message {wrapper+0x20}, as at 23A2EBD..F3B
+    if (notify && w && Grva(0xE33410) && Grva(0x66BBF4)) {  // listener message {wrapper+0x20}, as at 23A2EBD..F3B; never an empty one
         uint32_t v = *(uint32_t*)(w + 0x20); uint64_t out[2] = {0, 0};
         ((void (*)(uint64_t*, uint32_t*))GrFn(0xE33410))(out, &v);
         uint64_t tmp[2] = {out[0], out[1]}; out[0] = out[1] = 0;
@@ -115,7 +115,12 @@ static __attribute__((noinline)) void BossTick(void) {
     }
     static uint64_t lastHc, lastHm; { uint64_t c = 0, m = 0; if (ActorHp(ActorByHandle(g_bm.id), &c, &m) && m) { lastHc = c; lastHm = m; } }
     int v = BossAliveSensor(g_bm.id);
-    if (g_bm.v0 < 0) { if (v >= 0) { g_bm.v0 = v; Log("BBM +%lu ms actor in table, death sensor baseline %d", now - g_bm.t0, v); } else if (now - g_bm.t0 > 8000) { Log("BBM actor never appeared, giving up"); g_bm.active = 0; } return; }
+    if (g_bm.v0 < 0) { if (v >= 0) { g_bm.v0 = v; Log("BBM +%lu ms actor in table, death sensor baseline %d", now - g_bm.t0, v); } else if (now - g_bm.t0 > 8000) {
+            // the boss the handle names stands there: its fight goes on, whatever did not recognise it (2026-12-23: giving up here ended the idle hold of a living boss)
+            const uint64_t there = ActorByHandle(g_bm.id);
+            if (g_bm.await && there && ActorInTable(there)) { g_bm.await = 0; g_bm.actor = there; Log("BBM +%lu ms new actor not seen, but handle %u names %p: goes on with it", now - g_bm.t0, g_bm.id, (void*)there); }
+            else { Log("BBM actor never appeared, giving up"); g_bm.active = 0; }
+        } return; }
     {   // #6185 [Summon] DeathBlowRequired / CutsceneOnKill / BossLoot, summoned (ASI-spawned) bosses only. Without its mission script a summoned boss sits at HP 1
         // after the death blow (log 12:30: HP 1 / 51712, sensor 0->1 for ~2.3 s = the finisher, then 1->0 = back up) and needs a second finisher.
         //  DeathBlowRequired = 0: kill natively as soon as the boss HP reaches the floor (<= 1), no finisher needed.

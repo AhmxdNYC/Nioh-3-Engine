@@ -1,4 +1,6 @@
+import contextlib
 import copy
+import io
 import json
 import os
 from pathlib import Path
@@ -425,14 +427,14 @@ class Layout2UpdateTests(unittest.TestCase):
     FILES = {"Nioh3Engine.asi": b"loader2", "Common/Core.dll": b"core2",
              "Performance/EngineFix/Nioh3EngineFix.dll": b"MZ\0Nioh3EngineFix 2.0.0 (built Dec 14 2026)\0",
              "Performance/EngineFix/Nioh3EngineFix.ini": b"ef defaults",
-             "Mods/BossRematch/Nioh3BossRematch.dll": b"br2", "Mods/BossRematch/Nioh3BossRematch.ini": b"br defaults",
-             "Mods/BossRematch/Nioh3BossRematch_bosses.tsv": b"bosses2"}
+             "Mods/BossRush/Nioh3BossRush.dll": b"br2", "Mods/BossRush/Nioh3BossRush.ini": b"br defaults",
+             "Mods/Tools/Bosses/Nioh3Bosses_catalog.tsv": b"bosses2"}
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
-        self.url = "https://updates.example/stable2.json"
+        self.url = "https://updates.example/stable3.json"
         self.manifest = {"schema": 2, "version": "2.0.0", "news": "Layout 2",
                          "files": [{"name": n, "sha256": u.digest(d), "url": "https://updates.example/" + n}
                                    for n, d in self.FILES.items()]}
@@ -459,10 +461,10 @@ class Layout2UpdateTests(unittest.TestCase):
         result = u.update(self.root, self.url, progress=lambda *_: None)
         t = self.tree()
         self.assertEqual(t["Performance/EngineFix/Nioh3EngineFix.ini"], b"MY EF")
-        self.assertEqual(t["Mods/BossRematch/Nioh3BossRematch.ini"], b"MY BR")
-        self.assertEqual(t["Mods/BossRematch/Nioh3BossRematch_favorites.txt"], b"my favs")
-        self.assertEqual(t["Mods/BossRematch/Nioh3BossRematch_bosses.tsv"], b"bosses2")
-        for gone in ("Nioh3EngineFix.asi", "Nioh3EngineFix.ini", "Nioh3BossRematch.asi", "Nioh3BossRematch.ini",
+        self.assertEqual(t["Nioh3BossRematch.ini"], b"MY BR")  # Boss Match's old settings: Boss Rush takes them over when the game starts (match_carry.h)
+        self.assertEqual(t["Mods/Tools/Bosses/Nioh3Bosses_catalog.tsv"], b"bosses2")
+        self.assertFalse([n for n in t if n.startswith("Mods/BossRush/") and n.endswith((".txt", ".tsv"))])  # its old list and favorites: only in the backup
+        for gone in ("Nioh3EngineFix.asi", "Nioh3EngineFix.ini", "Nioh3BossRematch.asi",
                      "Nioh3BossRematch_bosses.tsv", "Nioh3BossRematch_favorites.txt"):
             self.assertNotIn(gone, t)
         self.assertEqual(t["Nioh3Training.asi"], b"tr1 (no module in manifest)")
@@ -472,6 +474,85 @@ class Layout2UpdateTests(unittest.TestCase):
         u.rollback(self.root, result["backup"])
         self.assertEqual(self.tree(), self.layout1)
 
+    FAVS = "Mods/Tools/Bosses/Nioh3Bosses_favorites.txt"
+    OLD_FAVS = "Mods/BossRematch/Nioh3BossRematch_favorites.txt"
+
+    def at(self, name):
+        return u.Install(self.root).at(name)
+
+    def with_bosses_tool(self, **old):
+        self.FILES = dict(type(self).FILES, **{"Mods/Tools/Bosses/Nioh3Bosses.dll": b"MZ bosses"})
+        self.manifest["files"].append({"name": "Mods/Tools/Bosses/Nioh3Bosses.dll", "sha256": u.digest(b"MZ bosses"), "url": "https://updates.example/Mods/Tools/Bosses/Nioh3Bosses.dll"})
+        for name, data in old.items():
+            p = self.at({"root": "Nioh3BossRematch_favorites.txt", "mod": self.OLD_FAVS, "new": self.FAVS}[name])
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(data)
+
+    def test_old_favorites_become_the_one_list_once(self):
+        for where in ("root", "mod"):
+            with self.subTest(where):
+                self.__dict__.pop("FILES", None)
+                self.setUp()
+                self.at("Nioh3BossRematch_favorites.txt").unlink(missing_ok=True)
+                self.with_bosses_tool(**{where: b"B R1\r\nT E02\r\nT R1\r\nnot a line\r\n"})
+                before = self.tree()
+                first = u.update(self.root, self.url, progress=lambda *_: None)
+                t = self.tree()
+                self.assertEqual(self.at(self.FAVS).read_bytes(), b"R1\r\nE02\r\n")
+                self.assertFalse([n for n in t if n.endswith("BossRematch_favorites.txt")])  # its bytes are in the backup:
+                kept = list((u.Install(self.root).engine / "nioh3-update-backups" / first["backup"]).rglob("Nioh3BossRematch_favorites.txt"))
+                self.assertEqual([p.read_bytes() for p in kept], [b"B R1\r\nT E02\r\nT R1\r\nnot a line\r\n"])
+                # the player empties the list; a second update does not bring the old one back
+                self.at(self.FAVS).write_bytes(b"")
+                self.assertEqual(u.update(self.root, self.url, progress=lambda *_: None)["changed"], 0)
+                self.assertEqual(self.at(self.FAVS).read_bytes(), b"")
+                u.rollback(self.root, first["backup"])
+                self.assertEqual(self.tree(), before)
+
+    def test_favorites_of_the_new_list_are_never_overwritten(self):
+        self.with_bosses_tool(root=b"B OLD1\r\n", mod=b"B OLD2\r\n", new=b"MINE\r\n")
+        u.update(self.root, self.url, progress=lambda *_: None)
+        t = self.tree()
+        self.assertEqual(self.at(self.FAVS).read_bytes(), b"MINE\r\n")
+        self.assertFalse([n for n in t if n.endswith("BossRematch_favorites.txt")])
+
+    def test_no_old_favorites_make_no_new_list(self):
+        self.at("Nioh3BossRematch_favorites.txt").unlink(missing_ok=True)
+        self.with_bosses_tool()
+        u.update(self.root, self.url, progress=lambda *_: None)
+        self.assertFalse(self.at(self.FAVS).exists())
+
+    def online(self, answer):
+        """The whole program against a list that answers like this. -> exit code, what it said, its result file, the tree"""
+        (self.root / "Nioh3.exe").write_bytes(b"MZ")
+        out = io.StringIO()
+        with patch.object(u, "fetch", side_effect=answer), contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            code = u.main(["--game-dir", str(self.root), "--manifest", self.url, "--no-pause", "--no-count"])
+        f = u.Install(self.root).engine / u.RESULT_FILE
+        result = json.loads(f.read_bytes())
+        f.unlink()
+        return code, out.getvalue(), result, self.tree()
+
+    def test_only_a_missing_list_is_no_failure(self):
+        def http(code):
+            return u.urllib.error.HTTPError(self.url, code, "made up", {}, None)
+        whole = dict(self.layout1, **{"Nioh3.exe": b"MZ"})
+        code, said, result, t = self.online([http(404)])
+        self.assertEqual((code, t), (0, whole))
+        self.assertIn("No update list is online yet. Nothing was changed.", said)
+        self.assertNotIn("Ready", said)
+        self.assertEqual((result["ok"], result["no_list"], result["message"], result["changed"]), (True, True, u.NO_LIST, 0))
+        for answer in (http(500), http(403), OSError("no network"), b"<html>", b"{}"):
+            with self.subTest(answer):
+                code, said, result, t = self.online([answer])
+                self.assertEqual((code, result["ok"], t), (1, False, whole))
+                self.assertIn("Update stopped", said)
+                self.assertNotIn("no_list", result)
+        # a 404 on a file of the list, and a file with the wrong bytes: failures
+        for second in (http(404), b"other bytes"):
+            code, said, result, t = self.online([json.dumps(self.manifest).encode(), second])
+            self.assertEqual((code, result["ok"], t), (1, False, whole))
+
     def test_retired_darkrealm_module_is_backed_up_and_removed(self):
         # 2.0.28: Mods/DarkRealm/Nioh3DarkRealm.dll is retired (install_mod.RETIRED): backed up, removed, put back by rollback
         (self.root / "Mods/DarkRealm").mkdir(parents=True)
@@ -479,6 +560,20 @@ class Layout2UpdateTests(unittest.TestCase):
         before = self.tree()
         result = u.update(self.root, self.url, progress=lambda *_: None)
         self.assertNotIn("Mods/DarkRealm/Nioh3DarkRealm.dll", self.tree())
+        u.rollback(self.root, result["backup"])
+        self.assertEqual(self.tree(), before)
+
+    def test_retired_boss_match_module_goes_and_its_settings_stay(self):
+        # Boss Match is part of Boss Rush: its DLL must not load next to the new one; its files are for Boss Rush's first start (match_carry.h)
+        old = {"Nioh3BossRematch.dll": b"MZ old", "manifest.ini": b"[Mod]", "Nioh3BossRematch.ini": b"MY SETTINGS", "Nioh3BossRematch_verified.tsv": b"mine"}
+        (self.root / "Mods/BossRematch").mkdir(parents=True)
+        for name, data in old.items():
+            (self.root / "Mods/BossRematch" / name).write_bytes(data)
+        before = self.tree()
+        result = u.update(self.root, self.url, progress=lambda *_: None)
+        t = self.tree()
+        self.assertEqual({n for n in t if n.startswith("Mods/BossRematch/")}, {"Mods/BossRematch/Nioh3BossRematch.ini", "Mods/BossRematch/Nioh3BossRematch_verified.tsv"})
+        self.assertEqual(t["Mods/BossRush/Nioh3BossRush.dll"], b"br2")
         u.rollback(self.root, result["backup"])
         self.assertEqual(self.tree(), before)
 
@@ -509,7 +604,7 @@ class Layout2UpdateTests(unittest.TestCase):
     def test_failed_install_restores_layout1(self):
         original = u.os.replace
         def fail(src, dst):
-            if Path(dst).as_posix().endswith("Mods/BossRematch/Nioh3BossRematch.ini"): raise OSError("disk full")
+            if Path(dst).as_posix().endswith("Mods/BossRush/Nioh3BossRush.ini"): raise OSError("disk full")
             return original(src, dst)
         with patch.object(u.os, "replace", fail), self.assertRaises(OSError):
             u.update(self.root, self.url, progress=lambda *_: None)
@@ -517,18 +612,18 @@ class Layout2UpdateTests(unittest.TestCase):
 
     def test_second_update_keeps_module_ini(self):
         u.update(self.root, self.url, progress=lambda *_: None)
-        (self.root / "Mods/BossRematch/Nioh3BossRematch.ini").write_bytes(b"CHANGED IN GAME")
+        (self.root / "Mods/BossRush/Nioh3BossRush.ini").write_bytes(b"CHANGED IN GAME")
         (self.root / "Mods/DpsMeter").mkdir(parents=True, exist_ok=True)
         (self.root / "Mods/DpsMeter/manifest.ini").write_bytes(b"OLD MANIFEST")
         self.FILES = dict(self.FILES, **{
-            "Mods/BossRematch/Nioh3BossRematch.dll": b"br3",
+            "Mods/BossRush/Nioh3BossRush.dll": b"br3",
             "Mods/DpsMeter/manifest.ini": b"NEW MANIFEST",
         })
         self.manifest["files"] = [{"name": n, "sha256": u.digest(d), "url": "https://updates.example/" + n}
                                   for n, d in self.FILES.items()]
         u.update(self.root, self.url, progress=lambda *_: None)
-        self.assertEqual((self.root / "Mods/BossRematch/Nioh3BossRematch.ini").read_bytes(), b"CHANGED IN GAME")
-        self.assertEqual((self.root / "Mods/BossRematch/Nioh3BossRematch.dll").read_bytes(), b"br3")
+        self.assertEqual((self.root / "Mods/BossRush/Nioh3BossRush.ini").read_bytes(), b"CHANGED IN GAME")
+        self.assertEqual((self.root / "Mods/BossRush/Nioh3BossRush.dll").read_bytes(), b"br3")
         self.assertEqual((self.root / "Mods/DpsMeter/manifest.ini").read_bytes(), b"NEW MANIFEST")
 
     def test_shipped_ini_is_replaced_and_the_player_ini_stays(self):
@@ -602,7 +697,7 @@ class TidyLayoutTests(Layout2UpdateTests):
         self.layout1 = {"Nioh3.exe": b"game", "dinput8.dll": b"ual", "Nioh3Engine.asi": b"loader1", "Nioh3Engine/Common/Core.dll": b"core1",
                         "Nioh3Engine/Nioh3Engine.ini": b"[Paths]\r\n",
                         "Nioh3Engine/Performance/EngineFix/Nioh3EngineFix.dll": b"MZ\0Nioh3EngineFix 1.9.15 (built Dec 14 2026)\0",
-                        "Nioh3Engine/Performance/EngineFix/Nioh3EngineFix.ini": b"MY EF", "Nioh3Engine/Mods/BossRematch/Nioh3BossRematch.dll": b"br1"}
+                        "Nioh3Engine/Performance/EngineFix/Nioh3EngineFix.ini": b"MY EF", "Nioh3Engine/Mods/BossRush/Nioh3BossRush.dll": b"br1"}
         for n, d in self.layout1.items():
             (self.root / n).parent.mkdir(parents=True, exist_ok=True)
             (self.root / n).write_bytes(d)
@@ -611,7 +706,7 @@ class TidyLayoutTests(Layout2UpdateTests):
         self.assertEqual((self.root / "Nioh3Engine.asi").read_bytes(), b"loader2")
         self.assertEqual((self.eng / "Common/Core.dll").read_bytes(), b"core2")
         self.assertEqual((self.eng / "Performance/EngineFix/Nioh3EngineFix.ini").read_bytes(), b"MY EF")
-        self.assertEqual((self.mods / "BossRematch/Nioh3BossRematch.dll").read_bytes(), b"br2")
+        self.assertEqual((self.mods / "BossRush/Nioh3BossRush.dll").read_bytes(), b"br2")
         self.assertEqual(sorted(p.name for p in self.root.iterdir()), ["Nioh3.exe", "Nioh3Engine", "Nioh3Engine.asi", "dinput8.dll"])
         self.assertTrue((self.eng / "nioh3-update-backups" / result["backup"]).is_dir())
         self.assertEqual((result["from"], u.installed_version(self.root)), ("1.9.15", "2.0.0"))
@@ -636,8 +731,8 @@ class TidyLayoutTests(Layout2UpdateTests):
         self.check_update(result)
         self.assertFalse(old.exists())
         u.rollback(self.root, result["backup"])
-        self.assertEqual((self.mods / "BossRematch/Nioh3BossRematch.dll").read_bytes(), b"br1")
-        self.assertFalse((self.mods / "BossRematch/Nioh3BossRematch.ini").exists())
+        self.assertEqual((self.mods / "BossRush/Nioh3BossRush.dll").read_bytes(), b"br1")
+        self.assertFalse((self.mods / "BossRush/Nioh3BossRush.ini").exists())
         self.mods.rename(self.mods.with_name("gone"))
         with self.assertRaisesRegex(RuntimeError, "is not there"):
             u.update(self.root, self.url, progress=lambda *_: None)
@@ -650,6 +745,7 @@ class TidyLayoutTests(Layout2UpdateTests):
     # about the classic folder only
     test_layout1_to_layout2_moves_settings_and_retires_root_asi = None
     test_retired_darkrealm_module_is_backed_up_and_removed = None
+    test_retired_boss_match_module_goes_and_its_settings_stay = None
     test_relocated_tool_folders_retire_the_old_copy = None
     test_second_update_keeps_module_ini = None
     test_running_mod_forge_exe_is_renamed_aside_not_fatal = None

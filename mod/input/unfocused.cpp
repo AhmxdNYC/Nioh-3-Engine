@@ -3,6 +3,7 @@
 #define NOMINMAX
 #include <windows.h>
 #include "../shared/gamerva.h"
+#include "../shared/older_layout.h"
 #include "../shared/codepatch.h"
 
 #include <cstring>
@@ -31,6 +32,12 @@ const Site kSites[] = {
     {0x89B2FD, "focus-loss pause 89B230", {0x84, 0xC0, 0x75, 0x0C, 0x41, 0x88, 0xA9}, 7, {0x84, 0xC0, 0x75, 0x0C, 0x45, 0x88, 0xB1}, 7},
 };
 constexpr uint32_t kRvaGameMain = 0x4759910;  // G (GameMain): +1ABh appActive
+
+const char* const kAnyBuildUnfocused[] = {"unfocused.cpp", nullptr};
+// Before 3.00.01: the game's own code has to say that the field is there (shared/older_layout.h).
+constexpr gamerva::FieldAt kFields[] = {
+    {0x436CF8, 14, 4, 0x1AB},  // IsAppActive: mov al, [G+1ABh]
+};
 
 void (*g_log)(const char* fmt, ...) = nullptr;
 #define ULOG(...) \
@@ -156,12 +163,11 @@ void Start(const StartInfo& info) {
     g_log = info.log;
     if (!info.iniPath || !info.base) return;
     if (!GetPrivateProfileIntW(L"Debug", L"KeepRunningUnfocused", 0, info.iniPath)) return;
-    // #anybuild: the known build, or another DLC2 build whose addresses are all found by pattern (InstallUnfocused still
+    // #anybuild: the known build, or another build whose addresses are all found by pattern (InstallUnfocused still
     // byte-checks IsAppActive and its three call sites)
-    uint32_t miss = 0;
-    int nMiss = 0;
-    if (!gamerva::SitesOk(info.knownBuild, "unfocused.cpp", &miss, &nMiss)) {
-        ULOG("KeepRunningUnfocused: not installed on this game build (%s)", gamerva::SitesWhy(info.knownBuild, miss, nMiss));
+    const char* why = nullptr;
+    if (!gamerva::LayoutOk((uintptr_t)info.base, info.knownBuild, kAnyBuildUnfocused, kFields, sizeof kFields / sizeof kFields[0], &why)) {
+        ULOG("KeepRunningUnfocused: not installed on this game build (%s)", why);
         PSkip_UnknownBuild("EngineFix", "KeepRunningUnfocused", "KeepRunningUnfocused");  // #169438
         return;
     }

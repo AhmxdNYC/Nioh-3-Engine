@@ -47,7 +47,8 @@ constexpr size_t kMaxQueueBytes = 32u << 20;
 constexpr uint32_t kMaxRecords = 32768;  // 2026-12-18: 16384 -> 32768 (runtime PSOs only now; the boot list is migrated out)
 constexpr size_t kMaxRsPtrs = 65536;
 constexpr size_t kMaxRecKeys = 200000;
-constexpr uint32_t kGameMainPtr = 0x4759910, kGm58A = 0x592;  // DLC2: GameMain*, level-load window byte (+8)
+constexpr double kSlowCreateMs = 5.0;  // a create in play this long is counted apart
+constexpr uint32_t kGameMainPtr = 0x4759910;  // GameMain*
 
 // IIDs + stream subobject layout: d3dpso.h (rewrite M5 F8).
 using d3dpso::kIID_Device;
@@ -71,6 +72,7 @@ struct Cfg {
     std::wstring folder;
     int handover = 0;           // PJH: 0 off, 1 on, 2 installed + off (live switch)
     uint32_t keepMax = 4096;    // PJ_KeepMax: prewarmed PSOs held for the hand-over
+    bool keepOverUpdate = true;  // PJ_KeepOverUpdate: a new game build goes on with the learned journal
     int pl = 0;                 // PL: 0 off, 1 boot pipeline library, 2 installed + off (boot timing line only)
     uint64_t plMaxBytes = 1024ull << 20;  // PL_MaxMB: largest library written
     gate::Cfg gate;             // boot gate (psojournal_gate_calc.h): quietMs mirrors quietMs above
@@ -137,6 +139,7 @@ extern std::atomic<bool> g_full, g_loaded;
 
 // counters
 extern std::atomic<uint64_t> g_seen, g_skipped, g_dropped, g_bootCreates;
+extern std::atomic<uint64_t> g_playN, g_playTicks, g_playMax, g_playSlow;
 extern std::atomic<uint64_t> g_handed, g_handMiss, g_keptN, g_keepRefused;
 extern std::atomic<uint32_t> g_fileRecs, g_newRecs, g_shaders, g_rootSigs;
 extern std::atomic<uint64_t> g_fileBytes;

@@ -24,6 +24,7 @@ namespace Shrine {
         public bool LaunchWithGame = true;
         public bool? AskBeforeGame;  // null: the player never chose
         public bool ShareDiagnosticData = true;
+        public bool ReportTipShown;  // "How to report" was closed once (ReportTip)
         public string LastAutoUpdateTag = "";
 
         // A start of the game through Mod Forge (--launch-game) looks for updates first, and asks. On Linux only when the player wants that:
@@ -49,6 +50,7 @@ namespace Shrine {
                 if (dict.TryGetValue("launchWithGame", out v) && v is bool) prefs.LaunchWithGame = (bool)v;
                 if (dict.TryGetValue("askBeforeGame", out v) && v is bool) prefs.AskBeforeGame = (bool)v;
                 if (dict.TryGetValue("shareDiagnosticData", out v) && v is bool) prefs.ShareDiagnosticData = (bool)v;
+                if (dict.TryGetValue("reportTipShown", out v) && v is bool) prefs.ReportTipShown = (bool)v;
                 if (dict.TryGetValue("lastAutoUpdateTag", out v) && v is string) prefs.LastAutoUpdateTag = (string)v;
             } catch { }
             return prefs;
@@ -69,6 +71,7 @@ namespace Shrine {
                     { "shareDiagnosticData", ShareDiagnosticData },
                     { "lastAutoUpdateTag", LastAutoUpdateTag ?? "" }
                 };
+                if (ReportTipShown) all["reportTipShown"] = true;
                 if (AskBeforeGame != null) all["askBeforeGame"] = AskBeforeGame.Value;
                 string json = ser.Serialize(all);
                 string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";

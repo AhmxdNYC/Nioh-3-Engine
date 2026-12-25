@@ -66,7 +66,7 @@ inline Text FrameWarpText(int mode, bool failed, bool fgActive) {
     if (!mode) return Say(kGray, "OFF");
     if (failed) return Say(kDim, "failed - see the log");
     if (mode == 2) return Say(kYellow, "ON (diagnostic)");
-    return fgActive ? Say(kGreen, "ON (FSR Frame Gen)") : Say(kYellow, "ON (waiting for FSR FG)");
+    return fgActive ? Say(kGreen, "ON") : Say(kYellow, "ON (needs FSR frame generation)");
 }
 
 // ---- Render wait timeout ([Tuning] R1_TimeoutMs): 0 = the game's busy poll
@@ -89,15 +89,23 @@ inline Text ExpBootText(int v, int launch, bool applied, bool knownBuild, bool a
 }
 
 // ---- the game's frame generation and upscaler settings: name = nullptr when it could not be read
-inline Text FgSettingText(const char* name, int setting, bool running) {
-    return Say(!name ? kDim : !setting ? kGray : running ? kGreen : kYellow, "%s  (read-only)", name ? name : "?");
+// name = its value, nullptr = not known; can = the menu can switch it here and now
+inline Text GameOptText(const char* name, const char* unit, bool on, bool pending, bool can, bool dlss) {
+    if (!name) return Say(kDim, "?");
+    if (dlss) return Say(kDim, "%s (off with DLSS frame generation)", name);
+    if (!can) return Say(on ? kGreen : kGray, "%s%s  (game's Options)", name, unit);
+    return Say(pending ? kYellow : on ? kGreen : kGray, "%s%s%s", name, unit, pending ? "  switching..." : "");
+}
+inline Text FpsText(bool measured, bool generated, double real, double shown) {
+    if (!measured) return Say(kDim, "measuring...");
+    return generated ? Say(kGreen, "%.0f real, %.0f on screen", real, shown) : Say(kWhite, "%.0f", real);
 }
 inline Text UpscalerText(const char* name, int setting) { return Say(name ? kWhite : kDim, "%s", !name ? "?" : setting ? name : "OFF (native)"); }
 
 // ---- one row -------------------------------------------------------------------------------------------------------------------
 struct Words {  // what never changes
     uint32_t key;  // stable, never 0
-    const char *id, *label, *tech, *what, *effect;  // id: the place "item.<id>" in the menu
+    const char *id, *label, *tech, *what, *effect;  // id: the place "item.<id>" in the menu; tech: for the log only, players see no code names
     uint32_t kind;  // N3SEC_KIND_*
     bool stepper, reset;
     double lo, hi, step;  // N3SEC_KIND_NUMBER
@@ -120,7 +128,6 @@ inline void Fill(const Words& w, const Now& n, N3SectionRow* o, uint32_t bytes) 
     o->flags = Flags(w, n);
     o->value_color = n.value.color;
     std::snprintf(o->label, sizeof o->label, "%s", w.label);
-    std::snprintf(o->tech, sizeof o->tech, "%s", w.tech);
     std::snprintf(o->value, sizeof o->value, "%s", n.value.s);
     std::snprintf(o->what, sizeof o->what, "%s", n.usable ? w.what : n.value.s);  // unusable: why is all there is to say
     std::snprintf(o->effect, sizeof o->effect, "%s", n.usable ? w.effect : "");

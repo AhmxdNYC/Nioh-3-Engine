@@ -4,8 +4,10 @@
 ## resolved settings that differ from shipped
 as0 = 1   (shipped 0)
 cpuStats = 1   (shipped 0)
-dl = 1   (shipped 0)
+dpw = 1   (shipped 0)
 dtSmooth = 3   (shipped 0)
+e1 = 1   (shipped 0)
+esm1 = 1   (shipped 0)
 fgOnWine = 1   (shipped 0)
 fgTrim = 1   (shipped 0)
 fgc = 1   (shipped 0)
@@ -21,13 +23,13 @@ mq = 1   (shipped 0)
 p12 = 1   (shipped 0)
 r1 = 1   (shipped 0)
 rd = 1   (shipped -1)
+sjw = 1   (shipped 0)
 spr = 1   (shipped 0)
 t120Floor = 90   (shipped 0)
 ts = 1   (shipped 0)
 vrrOnline = 1   (shipped -1)
 wakeStats = 1   (shipped 0)
 workerCap = 8   (shipped 0)
-x1 = 1   (shipped 0)
 
 ## keys read here but not for shipped, or the other way round
 
@@ -65,6 +67,7 @@ Nioh3EngineFix.ini Patches TGDefaultV 1
 Nioh3EngineFix.ini Patches FewCoreOptDefaultV 1
 Nioh3EngineFix.ini Patches FewCoreOptDefaultV 2
 Nioh3EngineFix.ini Patches PerfDefaultV 4
+Nioh3EngineFix.ini Patches PerfDefaultV 5
 Nioh3EngineFix.ini Patches DSDefaultV 1
 
 ## the ini file afterwards
@@ -96,7 +99,7 @@ Nioh3EngineFix.ini Patches DSDefaultV 1
 +HoldKeyGapDefaultV=1
 +CpuFixDefaultV=1
 +PLDefaultV=1
-+PerfDefaultV=4
++PerfDefaultV=5
 +TGDefaultV=1
 +FewCoreOptDefaultV=2
 +DSDefaultV=1

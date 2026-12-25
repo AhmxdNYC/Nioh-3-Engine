@@ -3,7 +3,7 @@
 // (common/ap_tracker.h, the same code the style meter host runs for its points multiplier). Run reset: a death or a load (the
 // tracker), and a boss fight start = the game's boss HP bar going from no boss to a boss (ap_track_calc.h ApBossBarEdge,
 // common/boss_hud_read.h). Boss Rematch's Player row calls Nioh3ArtsProficiency_InfoGet/Set. Settings: its own Nioh3ArtsProficiency.ini
-// next to the DLL ([ArtsProficiency] Info / InfoX / InfoY, StepPct / StepSec; [KiColor], ap_fx_game.h) (common/own_ini.h).
+// next to the DLL ([ArtsProficiency] Info / InfoSize / InfoX / InfoY / InfoOpacity, StepPct / StepSec) (common/own_ini.h). The colours are a mod of their own: mod/combatcolors.
 #define N3_ARTSPROFICIENCY_DLL
 #define N3T_API static
 #define WIN32_LEAN_AND_MEAN
@@ -18,33 +18,35 @@
 #include "../shared/hookchain.h"
 #define N3_LOG_NAME "Nioh3ArtsProficiency"  // its own log, not the shared Nioh3Training.log name (2.0.28)
 #include "../common/mod_base.h"
+#include "../common/addr_ahead.h"
 #include "../common/game_read.h"
 #include "../common/game_readers.h"
 #include "../common/boss_spawn.h"      // ActorDeadNow (the tracker's death check)
 #include "../common/own_ini.h"
+#include "../common/ini_watch.h"  // the settings, read by the log thread
 #include "../common/mod_tick.h"
 static int InSp(uint64_t a) { (void)a; return 0; }  // boss_hud_read.h: no spawns of our own
 #include "../common/boss_hud_read.h"
 #include "../common/ap_tracker.h"
-static int GateMenuOpen(void) { return MtMenuOpen(); }
 #include "ap_panel_game.h"
-#include "ap_fx_preview.h"
-#include "ap_fx_game.h"
 #include "../shared/start_line.h"
 #include "../shared/n3abort.h"
 
 // Core tick (game thread, every frame while the Mods page has the mod on). The tracker runs only while the panel is on.
-// The Mods tab row writes [ArtsProficiency] Info straight into the ini (manifest.ini): re-read once a second.
+// The Mods tab rows write [ArtsProficiency] Info and the place (ap_place.h) straight into the ini (manifest.ini): re-read when the file changed.
+static volatile LONG g_ap_ini_info;  // the file's value
+static void ApIniRead(const char* ini) { InterlockedExchange(&g_ap_ini_info, GetPrivateProfileIntA("ArtsProficiency", "Info", 0, ini) ? 1 : 0); N3OvpLoad(&g_ap_place, ini); }
+static IniWatch g_ap_w = {.read = ApIniRead, .every = 250};
+static void ApWork(void) { IniWatchPoll(&g_ap_w); }  // the log thread (LogAlso)
 static void ApCoreTick(void* ctx) {
     (void)ctx;
-    static DWORD t, tBoss; static int bossPrev;
+    static DWORD tBoss; static LONG seen; static int bossPrev;
     const DWORD now = GetTickCount();
-    if (g_ap_ini[0] && now - t >= 1000) {
-        t = now;
-        const LONG on = GetPrivateProfileIntA("ArtsProficiency", "Info", 0, g_ap_ini) ? 1 : 0;
+    LogAlsoHere();
+    if (IniWatchNew(&g_ap_w, &seen)) {
+        const LONG on = g_ap_ini_info;
         if (on != g_ap_info) { InterlockedExchange(&g_ap_info, on); Log("ARTS PROFICIENCY: info panel %s (Mods tab)", on ? "on" : "off"); }
     }
-    ApFxTick(now);  // the ki colour and the effect log do not need the panel
     if (!g_ap_info) { bossPrev = 0; return; }
     if (now - tBoss >= 250) {  // the boss bar rows: 4 times a second is enough for a run reset
       tBoss = now; uint64_t a[8]; int n = 0; __try { n = KbCollectHud(a, 8, 0); } __except (EXCEPTION_EXECUTE_HANDLER) { n = 0; }
@@ -60,9 +62,11 @@ __declspec(dllexport) int Nioh3ArtsProficiency_InfoSet(int on) { return ApInfoSe
 __declspec(dllexport) int Nioh3Mod_Init(const void* api) {
     N3_START_LOG(Log, api);
     N3Abort_Install(api, "ArtsProficiency", Log);
+    GrAheadStart("ArtsProficiency");  // no game code search on a game thread later
     {   // own ini
         char ini[MAX_PATH]; OwnIniPath((const void*)&ApCoreTick, "Nioh3ArtsProficiency.ini", ini);
         ApLoadIni(ini); ApPanelLoadIni(ini);
+        IniWatchFile(&g_ap_w, ini); LogAlso(ApWork);
     }
     MtStart(api, "ArtsProficiency", 410, ApCoreTick, 1);
     return 7;

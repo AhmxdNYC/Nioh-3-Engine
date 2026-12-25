@@ -173,6 +173,7 @@ void StartPresent(const efstart::Ctx& c) {
     pr.knownBuild = c.known;
     pr.wine = c.wine;
     if (vrr::Installed()) pr.onRates = &vrr::TgOnRates, pr.onRatesLost = &vrr::TgRatesLost;
+    presentwaits::noGeneratedFrames = &efpresent::NoGeneratedFrames;
     efpresent::Start(pr);
 }
 

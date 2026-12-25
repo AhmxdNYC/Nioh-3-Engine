@@ -1,9 +1,9 @@
-"""test_padguard.py - PadListGuard (#79 / #55) sites in every 3.00 game dump (needs capstone + numpy).
+"""test_padguard.py - PadListGuard (#79 / #55) sites in every game dump: kWalks, on 2.02 with the rows of kOlderWalks (needs capstone + numpy).
 
     py -I tests/test_padguard.py [dump ...]
 
 For every entry of ../crash_guards/padguard_cave.h kWalks:
-  * the table == patches.json PGn (len, orig) and rvas.json has the pattern that finds it (img.grva)
+  * the table == patches.json PGn (len, orig; the 3.00 code only) and rvas.json has the pattern that finds it (img.grva)
   * the dump bytes at the site == orig; it decodes as `cmp node, head ; je exit` and the table shape agrees (Shaped())
   * the first instruction at the je target == exitBytes, and the site is a loop head (a back edge lands on it, or the
     node load right before it is one)
@@ -40,8 +40,19 @@ def check(cond, msg):
     return cond
 
 
-def table():
+def table(version):
+    """The 16 rows padguard.cpp uses on this version"""
     src = (ROOT / ".." / "crash_guards" / "padguard_cave.h").read_text(encoding="utf-8")
+    walks, older = (rows_of(src.split("Site %s[] = {" % name)[1].split("\n};")[0]) for name in ("kWalks", "kOlderWalks"))
+    check(len(older) == 5, "padguard_cave.h: parsed %d older rows, want 5" % len(older))
+    if version == "2.02":
+        own = {s["rva"]: s for s in older}
+        walks = [own.pop(s["rva"], s) for s in walks]
+        check(not own, "kOlderWalks: %s not in kWalks" % ["%X" % r for r in own])
+    return walks
+
+
+def rows_of(src):
     rows = re.findall(r"\{0x([0-9A-F]+),\s*(\d+), (\d), (kRax|kRbx|kRdi), \{([^}]*)\},\s*(\d), \{([^}]*)\}\}", src)
     out = []
     for rva, ln, cl, node, orig, el, ex in rows:
@@ -69,15 +80,16 @@ def test(game):
     md = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_64)
     md.detail = True
     ents = pdata(img)
-    sites = table()
+    sites = table(game.version)
+    old = game.version == "2.02"
     for s in sites:
         s["key"], s["rva"] = s["rva"], game.grva(s["rva"])
     hosts = {next(b for b, e, u in ents if b <= s["rva"] < e) for s in sites}
     check(len(hosts) == 5, "the walks are in %d functions, want the 5 pad manager walkers" % len(hosts))
     check(len(sites) == 16, "padguard_cave.h: parsed %d sites, want 16" % len(sites))
     doc = json.loads((ROOT / "patches.json").read_text(encoding="utf-8"))
-    pg = {game.site(s["id"]): s for s in doc["sites"] if s["group"] == "PG"}
-    check(sorted(pg) == sorted(s["rva"] for s in sites), "patches.json PG sites != padguard_cave.h kWalks")
+    pg = {} if old else {game.site(s["id"]): s for s in doc["sites"] if s["group"] == "PG"}
+    check(old or sorted(pg) == sorted(s["rva"] for s in sites), "patches.json PG sites != padguard_cave.h kWalks")
     rv = {int(e["rva"], 16) for e in json.loads((ROOT / "rvas.json").read_text(encoding="utf-8"))["rvas"]}
 
     # executable sections for the global rel32 scan
@@ -113,7 +125,7 @@ def test(game):
         rva, ln, tag = s["rva"], s["len"], "PG %X" % s["rva"]
         ok = check(img[rva:rva + ln] == s["orig"], "%s: dump bytes %s != orig %s" % (tag, img[rva:rva + ln].hex(), s["orig"].hex()))
         p = pg.get(rva)
-        ok &= check(p is not None and p["len"] == ln and bytes(int(x, 16) for x in p["orig"].split()) == s["orig"],
+        ok &= check(old or p is not None and p["len"] == ln and bytes(int(x, 16) for x in p["orig"].split()) == s["orig"],
                     "%s: patches.json entry differs" % tag)
         ok &= check(s["key"] in rv, "%s: not in rvas.json (run tools/gen_rvas.py DUMP)" % tag)
         ins = list(md.disasm(img[rva:rva + 16], rva))[:2]
@@ -220,8 +232,6 @@ def test(game):
 def main():
     imgs = dumps(sys.argv[1:])
     for game in imgs:
-        if game.version == "2.02":
-            continue  # the table holds the 3.00 bytes
         print("== " + game.version)
         test(game)
     print()
