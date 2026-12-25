@@ -17,6 +17,9 @@
 
 #define N3_SUMMON_CAP_ENEMY 0x8u    // v2: enemy_queue works on this game version (the same addresses as SPAWN)
 
+#define N3_SUMMON_CAP_SHARE 0x10u   // several regular enemies fit on one living placement (EN_SLOT_* in tools/bosses/enemies_calc.h): one living
+                                    // placement anywhere in the area is enough for a whole fight. Without it: one enemy per living placement
+
 // spawn flags
 #define N3_SP_AT 0x1u         // pos / yaw given; else `dist` cm in front of the camera, facing the player
 #define N3_SP_BAR 0x2u        // show its HP bar (bosses bar_show) once it is in the world
@@ -36,9 +39,10 @@ typedef struct N3SpawnReq {
 
 // ---- v2: regular enemies ----
 // A regular enemy is not a boss: no slot in the "bosses" service (so it is in no boss list, HP bar or boss event), no catalogue, no
-// fade. The tool keeps one queue for every user: enemies are built one after another, each on an owner placement nobody uses, and the
-// tool holds their resources until the last actor that needs them is gone.
+// fade. The tool keeps one queue for every user: enemies are built one after another, each on an owner placement nobody uses; when all
+// living ones have one, on another slot of the one with the fewest (N3_SUMMON_CAP_SHARE). The tool holds their resources until the last actor that needs them is gone.
 #define N3_EN_GROUP_MAX 16     // enemies in one enemy_queue call
+#define N3_EN_PRELOAD 8        // characters one enemy_preload list holds
 #define N3_EN_FALL_CM 600.0f   // N3_EF_FLOOR: this far below the asked height = it fell through the floor
 // request flags
 #define N3_EF_FLOOR 0x1u       // watch it for 3 s: under the floor = deleted (after 0.6 s), state FAILED, why N3_EW_FELL
@@ -101,6 +105,9 @@ typedef struct N3SummonApi {
     int (*enemy_remove)(int id);
     // 1 = the actor with this handle was made by enemy_queue (any owner) and is still tracked.
     int (*enemy_is)(uint32_t handle);
+    // Characters to hold ready (at most N3_EN_PRELOAD, one list for everybody; n 0 = none): their resources load now, so an enemy_queue later stands in the
+    // world at once instead of up to 2 s later. The list before it is given back. Returns how many of the wanted ones are loaded already.
+    int (*enemy_preload)(const uint32_t* chr, int n);
 } N3SummonApi;
 N3_SVC_ASSERT_HDR(N3SummonApi);
 

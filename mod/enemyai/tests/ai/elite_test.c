@@ -13,7 +13,8 @@ int main(void) {
     CK(ElAddsKind(3, 2, 1, 1) == 1 && ElAddsKind(1, 1, 0, 1) == 1);
     CK(ElAddsKind(3, 0, 3, 1) == 2 && ElAddsKind(1, 0, 1, 1) == 2);
     CK(ElAddsKind(3, 0, 2, 1) == 2);   // an unidentified enemy no longer blocks yokai adds (2026-12-21)
-    CK(ElAddsKind(2, 1, 1, 1) == 1);   // one human among yokai: human adds
+    CK(ElAddsKind(2, 1, 1, 1) == 1 && ElAddsKind(5, 1, 4, 1) == 2 && ElAddsKind(5, 3, 2, 1) == 1);   // both kinds: the larger half, humans when equal
+    CK(NpcKey(682372) && NpcKey(705446) && !NpcKey(884683) && !NpcKey(629808) && !NpcKey(0));   // the quest soldier beside the Gaki of Sengoku, "Enemy A"
     CK(ElAddsKind(3, 0, 0, 1) == 1);   // only unidentified enemies: human adds
     CK(ElAddsKind(3, 0, 3, 0) == 0);   // YokaiAdds off
     CK(SpawnDenied(26273) && SpawnDenied(26280));   // mermaids
@@ -30,13 +31,10 @@ int main(void) {
     for (int i = 0; i < EL_NMAGE; ++i) CK(ElRole(kElMage[i]) == 2 && !SpawnDenied(kElMage[i]));
     {   // alchemists: all 14, casters; DLC guests: right kind, never denied, never a caster or ninja; every list entry can be drawn
         for (int i = 0; i < EL_NALCH; ++i) CK(ElRole(kElAlch[i]) == 2 && !SpawnDenied(kElAlch[i]) && ElIsDlcType(kElAlch[i]));
-        int h1 = 0, h2 = 0, ga = 0; for (uint32_t r = 0; r < 24000; ++r) { const uint32_t h = ElDlcPick(1, r), y = ElDlcPick(0, r); CK(!SpawnDenied(h) && !SpawnDenied(y) && !ElIsCaster(h) && !ElIsNinja(h) && !ElKindFixYokai(h) && ElIsDlcType(h) && ElIsDlcType(y));
-            int in1 = 0; for (int i = 0; i < EL_NDH1; ++i) in1 |= kElDlcH1[i] == h; h1 += in1; h2 += !in1; ga += y == 859974; }
-        CK(h1 == 12000 && h2 == 12000 && ga == 3000);
+        for (int i = 0; i < EL_NDH1 + EL_NDH2 + EL_NDY; ++i) { const uint32_t k = i < EL_NDH1 ? kElDlcH1[i] : i < EL_NDH1 + EL_NDH2 ? kElDlcH2[i - EL_NDH1] : kElDlcY[i - EL_NDH1 - EL_NDH2]; const int hu = i < EL_NDH1 + EL_NDH2;
+            CK(!SpawnDenied(k) && !ElIsCaster(k) && !ElIsNinja(k) && ElIsDlcType(k) && ElKindFixYokai(k) <= !hu && ElTypeOk(k, hu) && !ElTypeOk(k, !hu)); const int t = PlFind(k); CK(t >= 0 && (kPlType[t].fl & (PL_F_ADD | PL_F_ANY | PL_F_DLC)) == (PL_F_ADD | PL_F_ANY | PL_F_DLC)); }   // each of them can come on every map
         CK(SpawnDenied(450193) && SpawnDenied(541994) && SpawnDenied(225553));   // Ichimokuren (wind dragon), Mujina (NPC)
         for (int q = 0; q < EL_NKIND; ++q) for (int i = 0; i < EL_NALCH; ++i) if (kElKindKey[q] == kElAlch[i]) CK(kElKindVal[q] == 1);
-        for (int q = 0; q < EL_NKIND; ++q) for (uint32_t r = 0; r < 1900; ++r) { if (kElKindKey[q] == ElDlcPick(1, r)) CK(kElKindVal[q] == 1 || ElDlcPick(1, r) == 367292); if (kElKindKey[q] == ElDlcPick(0, r)) CK(kElKindVal[q] == 0 || ElKindFixYokai(ElDlcPick(0, r))); }
-        for (uint32_t r = 0; r < 1900; ++r) { int k1 = 0, k0 = 0; for (int q = 0; q < EL_NKIND; ++q) { k1 |= kElKindKey[q] == ElDlcPick(1, r); k0 |= kElKindKey[q] == ElDlcPick(0, r); } CK(k1 || DlcKind(ElDlcPick(1, r)) == 1); CK(k0 || DlcKind(ElDlcPick(0, r)) == 0); }
         CK(DlcIdx(665531) < 0 && DlcIdx(569286) >= 0); for (int i = 0; i < DLC_NPOS; ++i) if (DlcIdx(kDlcPos[i].key) < 0) CK(0); }
     CK(ElIsCaster(240622) && ElIsCaster(798417) && !ElIsCaster(12014) && !ElIsNinja(626769));
     CK(ElFileHumanExtra(0xF18404FBu) && !ElFileHumanExtra(0x0D57172Fu));
@@ -49,9 +47,14 @@ int main(void) {
         nf += ElFieldOk(i);
     }
     CK(EL_N >= 30 && nf >= 5 && nf <= EL_N);   // 2026-12-08: field-eligible = tier 1 or 2 (kElTier), no longer the old 13-row flag
-    for (int i = 0; i < EL_NCAMP; ++i) CK(kElCamp[i].records >= (i < EL_CAMP2 ? 3 : 2) && (kElCamp[i].cx != 0 || kElCamp[i].cz != 0) && kElCamp[i].stem[0]);
+    for (int i = 0; i < EL_NCAMP; ++i) CK(kElCamp[i].records >= (i < EL_CAMP2 ? 3 : 1) && (kElCamp[i].cx != 0 || kElCamp[i].cz != 0) && kElCamp[i].stem[0]);
     // bases / pockets (2026-12-04): enemy bases always get 2-3 distinct bosses, host pockets roll by size, second boss only with a tier-legal partner
     { int nb = 0; for (int i = 0; i < EL_NCAMP; ++i) nb += kElCamp[i].area >= 2; CK(nb >= 40); }
+    // which camp is a base depends on the map: Edo Ueno (camp 531) only in Edo, the Sengoku base 217 only in Sengoku; a map the table does not name keeps the old answer
+    CK(ElAreaOn(531, 0x35) == 8 && ElAreaOn(531, 0x96) == 0 && ElAreaOn(217, 0x96) == 5 && ElAreaOn(217, 0x35) == 0 && ElAreaOn(217, 0) == kElCamp[217].area && ElAreaOn(217, 0x39) == kElCamp[217].area && ElAreaOn(-1, 0x96) == 0 && ElAreaOn(EL_NCAMP, 0x96) == 0);
+    { int maps[5] = {0x96, 0xB1, 0x35, 0xE0, 0xEA}; for (int m = 0; m < 5; ++m) { int k = 0; for (int i = 0; i < EL_NCAMP; ++i) k += ElAreaOn(i, maps[m]) >= 2; CK(k >= 5 && k < 60); } }
+    // every enemy of the open world stands in the circle of a camp (30 m) or a pocket (25 m): the pair of Gaki near the first shrine of the log had none
+    { int hit = 0; for (int i = 0; i < EL_NPOCKET; ++i) { const float dx = (float)kElPocket[i].cx - 304923, dz = (float)kElPocket[i].cz - 243219; hit |= dx * dx + dz * dz < 2500.0f * 2500.0f; } CK(hit); }
     { int has238 = 0; for (int i = 0; i < EL_NCAMP; ++i) if (kElCamp[i].area >= 7) has238 = 1; CK(has238); }   // the Ikeda Ferry base (7 ENEMYAREA records) is a base
     { int c2 = 0, c3 = 0; for (uint32_t r = 0; r < 3000; ++r) { const int c = ElBaseCount(r, 2, 3); CK(c == 2 || c == 3); c2 += c == 2; c3 += c == 3; } CK(c2 > 1000 && c3 > 1000); }
     CK(ElBaseCount(5, 3, 2) == 3 && ElBaseCount(9, 1, 1) == 1);
@@ -60,7 +63,7 @@ int main(void) {
       CK(a1 >= 0 && a2 >= 0 && b1 >= 0 && b2 >= 0 && ElPairOk(a1, a2, 4) && ElPairOk(a1, b1, 4) && ElPairOk(b1, b2, 4) && !ElPairOk(b1, b2, 3) && ElPairOk(b1, b2, 6)); }
     { uint32_t rng = 12345; int taken[3]; int n = 0; for (int k = 0; k < 3; ++k) { const int r = ElPickDistinct(&rng, 1, taken, n); for (int j = 0; j < n; ++j) CK(taken[j] != r); taken[n++] = r; } }
     { float ox, oz, ox2, oz2; ElSpotAng(0, 0, -1000, 0, 600, 0, &ox, &oz); CK(fabsf(ox - 600) < 1 && fabsf(oz) < 1); ElSpotAng(0, 0, -1000, 0, 600, 40, &ox2, &oz2); CK(fabsf(sqrtf(ox2 * ox2 + oz2 * oz2) - 600) < 1 && fabsf(oz2) > 100); }
-    CK(EL_NPOCKET > 100); for (int i = 0; i < EL_NPOCKET; ++i) CK(kElPocket[i].size >= 2 && kElPocket[i].humans >= 1 && (kElPocket[i].cx != 0 || kElPocket[i].cz != 0));
+    CK(EL_NPOCKET > 100); for (int i = 0; i < EL_NPOCKET; ++i) CK((i >= EL_POCKET_PAIRS || (kElPocket[i].size >= 2 && kElPocket[i].humans >= 1)) && kElPocket[i].size >= 1 && (kElPocket[i].cx != 0 || kElPocket[i].cz != 0));
     // HP scale
     CK(ElHpMax(41814, 100) == 41814 && ElHpMax(41814, 50) == 20907 && ElHpMax(1, 1) == 1 && ElHpMax(10, 1) == 1 && ElHpMax(1000, 2000) == 10000 && ElHpMax(0, 50) == 1);
     CK(ElHpMax(0xFFFFFFFFFFull, 100) == 0x7FFFFFFF);
@@ -124,17 +127,12 @@ int main(void) {
       CK(ElBaseAddCount(7, 0, 6) == 0 && ElBaseAddCount(7, 50, 0) == 0);
       const uint32_t ty[3] = {11, 22, 0}; CK(ElBaseAddType(ty, 3, 0) == 11 && ElBaseAddType(ty, 3, 1) == 22 && ElBaseAddType(ty, 3, 2) == 11 && ElBaseAddType(ty, 3, 5) == 22);
       const uint32_t none[2] = {0, 0}; CK(ElBaseAddType(none, 2, 0) == 0); }
-    {   /* composition-aware adds: cap 2 per type, role classes balanced (ElRoleOf: unknown keys = melee) */
-        uint32_t k3[3] = {kElRoleKey[0], kElRoleKey[1], kElRoleKey[2]}; int cnt[3] = {0, 0, 0}, cc[3] = {0, 0, 0}; int pick[8], n = 0;
-        for (int i = 0; i < 8; ++i) { pick[i] = ElPickAdd(k3, 3, cnt, cc); if (pick[i] >= 0) ++n; }
-        CK(n == 6);                                  /* 3 types x cap 2 */
-        CK(cnt[0] <= 2 && cnt[1] <= 2 && cnt[2] <= 2);
-        uint32_t one[1] = {kElRoleKey[0]}; int c1[1] = {0}, cc1[3] = {0, 0, 0}; int m = 0; for (int i = 0; i < 6; ++i) if (ElPickAdd(one, 1, c1, cc1) >= 0) ++m;
-        CK(m == 2);                                  /* one type: never 3+ of the same */
-        /* a melee type and a ranged type: ranged is taken before a second melee */
-        uint32_t mk = 0, rk = 0; for (int i = 0; i < EL_NROLE; ++i) { if (!mk && kElRoleCls[i] == 0) mk = kElRoleKey[i]; if (!rk && kElRoleCls[i] == 2) rk = kElRoleKey[i]; }
-        uint32_t two[2] = {mk, rk}; int c2[2] = {0, 0}, cc2[3] = {0, 0, 0}; ElPickAdd(two, 2, c2, cc2); ElPickAdd(two, 2, c2, cc2);
-        CK(c2[0] == 1 && c2[1] == 1);
+    {   /* role classes */
+        /* both DLCs: the class comes from the role, not from the name (they all were "melee") */
+        CK(ElRole(766716) == 2 && ElRole(279367) == 2 && ElRole(808646) == 1 && ElRole(149808) == 3 && ElRole(859974) == 3 && ElRole(97403) == 3 && ElRole(774101) == 3 && ElRole(272983) == 0 && ElRole(766841) == 0);
+        CK(ElRole(144085) == 2 && ElRole(771222) == 3 && ElRole(183574) == 3 && ElRole(784697) == 0);   /* small / big Jailer Oni, grown / normal Gaki */
+        CK(ElRole(854502) == 2 && SpawnDenied(341630) && SpawnDenied(702304) && SpawnDenied(938553) && SpawnDenied(141060));
+        for (int i = 0; i < EL_NMAGE; ++i) CK(ElIsMage(kElMage[i]));
     }
     {   /* 2026-12-12 tier sets: 2 + 2 ok, 1 + 1 + 1 ok, a tier 3 only with a tier 1, no 4th, no tier 2 in a trio */
         const int a11[2] = {1, 1}, a12[2] = {1, 2}, a22[2] = {2, 2}, a31[2] = {3, 1}, a13[2] = {1, 3}, a32[2] = {3, 2}, a33[2] = {3, 3};

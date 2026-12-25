@@ -312,6 +312,17 @@ void Change(int id, int dir) {
         if (dir >= 0 && id - kModTabFirst < modtabs::TabCount()) { g_modTab = id - kModTabFirst; modtabs::ReadVals(g_modTab); EnterPage(pModPage); }
         return;
     }
+    if (const n3m::Row* tr = id >= kModItemFirst && id < kModItemFirst + kModItemMax ? modtabs::TextyRow(g_modTab, id - kModItemFirst) : nullptr) {
+        const int row = id - kModItemFirst;
+        if (dir != 0 || modtabs::RowOff(g_modTab, row)) return;
+        if (tr->type == n3m::kText) { rbox::OpenText(g_modTab, row, g_okFromPad); g_rbOn = 1; return; }
+        std::string s = modtabs::TextOf(row);
+        s = s.substr(0, s.find(' '));
+        if (s.empty()) snprintf(modtabs::g_note, sizeof modtabs::g_note, "Nothing to copy yet.");
+        else if (textclip::Put(s.c_str())) snprintf(modtabs::g_note, sizeof modtabs::g_note, "Copied: %s", s.c_str());
+        else snprintf(modtabs::g_note, sizeof modtabs::g_note, "The clipboard is in use by another program: try again.");
+        return;
+    }
     if (id >= kModItemFirst && id < kModItemFirst + kModItemMax) { modtabs::ChangeRow(g_modTab, id - kModItemFirst, dir); return; }
     if (id == kModPageRow) {  // the manifest tab's own page, drawn by its mod (Page Provider); B at its first page comes back here
         if (dir == 0 && !OpenModTabPage(g_modTab)) snprintf(modtabs::g_note, sizeof modtabs::g_note, "That page is not ready yet: try again.");

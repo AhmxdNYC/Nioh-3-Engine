@@ -83,6 +83,16 @@ static __attribute__((noinline)) uint32_t HcAreaAt(float cx, float cz) {
     } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
     return best;
 }
+// the enemy base the game's own enemies within r of (cx, cz) belong to: its area id if two or more of them carry one, else 0. For a base our list does not know (a new DLC or patch)
+static __attribute__((noinline)) uint32_t HcBaseAt(float cx, float cz, float r) {
+    const uint64_t c0 = HcMgr(); if (!c0) return 0; struct { uint32_t a; int n; } t[8]; int nt = 0; memset(t, 0, sizeof t);
+    __try { const uint64_t* reg = *(uint64_t**)(c0 + 0x48); if (!reg) return 0; const uint64_t arr = reg[0], cnt = reg[1]; if (cnt > 20000) return 0;
+        for (uint64_t i = 0; i < cnt; ++i) { const uint64_t w = *(uint64_t*)(arr + i * 16 + 8); uint64_t live = 0, rec = 0; if (!w || !Rd64(w, &live) || !live || !Rd64(w + 0x18, &rec) || !rec) continue;
+            const uint32_t a = *(uint16_t*)(rec + 0x18); if (!a) continue; const float dx = *(float*)(live + 0x110) - cx, dz = *(float*)(live + 0x118) - cz; if (dx * dx + dz * dz > r * r) continue;
+            int k = 0; while (k < nt && t[k].a != a) ++k; if (k == nt) { if (nt == 8) continue; t[nt++].a = a; } if (++t[k].n >= 2) return a; }
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+    return 0;
+}
 static __attribute__((noinline)) void HcRefresh(uint32_t area) {
     if (!g_hc_ok) return;
     __try { const uint64_t c0 = HcMgr(); const uint32_t cur = c0 ? *(uint32_t*)(c0 + 0xA4) : 0; const int busy = c0 && cur == area ? g_hc_busy(area) : 0;

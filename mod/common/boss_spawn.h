@@ -97,6 +97,58 @@ static uint32_t CreateBossTeam(uint32_t chr, const float* p, float yaw, uint32_t
     if (tp) { *tp = old; Log("%s TEAM: owner %u is on team %d, boss created on enemy team %d (%s) instead (owner's team restored)", tag, owner, old, et, src); }
     return r;
 }
+// ---- Several enemies on one owner (user 2026-12-23: every fight complete, also where nearly everybody is dead) ----
+// The game itself hangs up to 15 actors on one placement (a summoner and what he calls): handle = slot << 28 | placement id. How many it
+// allows stands in the owner's character row: +386 slots made with the level, +388 the last slot CreateDynamic may give out; both 0 for most
+// characters, and then every call gets slot 1. The slot is chosen in 1E34BF4 (build 6B223E95): the first one from [+386] + 1 whose bit in the
+// owner wrapper's +108 is clear. So for the length of our call every bit but the wanted one is set and the limit is 15; both are put back
+// right after it, and the game's own bookkeeping (summoner scripts, session sync) never sees our slots. Game thread only.
+// The two functions are found through the calls inside CreateDynamic and compared byte for byte: another build = no sharing, one each as before.
+static struct { int st; uint64_t (*tab)(void); uint64_t (*row)(uint64_t tab, uint32_t chr); } g_dynShare;   // st 0 = not looked yet, 1 = ok, -1 = no
+static uint64_t DynCallee(uint64_t at) { return *(const uint8_t*)at == 0xE8 ? at + 5 + (int64_t)*(const int32_t*)(at + 1) : 0; }
+static int DynSame(uint64_t at, const char* hex) {   // "8B 57 ?? .."
+    const uint8_t* p = (const uint8_t*)at;
+    for (; *hex; ++p) { while (*hex == ' ') ++hex; if (!*hex) break; if (*hex == '?') { hex += 2; continue; }
+        const int h = (hex[0] <= '9' ? hex[0] - '0' : hex[0] - 'A' + 10) << 4 | (hex[1] <= '9' ? hex[1] - '0' : hex[1] - 'A' + 10); if (*p != h) return 0; hex += 2; }
+    return 1;
+}
+static __attribute__((noinline, unused)) int DynShareOk(void) {
+    if (g_dynShare.st) return g_dynShare.st > 0;
+    g_dynShare.st = -1;
+    __try {
+        const uint64_t c = (uint64_t)GrFn(0x1C0C5E0); if (!c || !DynSame(c + 0xBD, "8B CE 44 89 74 24 60 E8")) return 0;
+        const uint64_t h = DynCallee(c + 0xC4);   // the handle
+        if (!h || !DynSame(h, "40 53 48 83 EC 20 8B D9 F7 C1 00 00 00 F0 75 22 8B D1 48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 85 C0 74 0F 48 8B C8 E8 ?? ?? ?? ?? C1 E0 1C 0B C3")) return 0;
+        const uint64_t s = DynCallee(h + 0x26);   // the slot
+        if (!s || !DynSame(s, "48 89 5C 24 08 57 48 83 EC 20 48 8B F9 BB 01 00 00 00 E8 ?? ?? ?? ?? 8B 57 28 48 8B C8 E8 ?? ?? ?? ?? 48 85 C0 74 52 0F B7 98 86 03 00 00 0F B7 90 88 03 00 00 FF C3 FF C2 B8 10 00 00 00 3B D0 0F 47 D0 3B DA 73 32")
+            || !DynSame(s + 0x57, "8B 84 87 08 01 00 00 0F A3 C8 73 04 FF C3 EB DC 41 B0 01 48 8D 8F 08 01 00 00")) return 0;
+        g_dynShare.tab = (uint64_t (*)(void))DynCallee(s + 0x12); g_dynShare.row = (uint64_t (*)(uint64_t, uint32_t))DynCallee(s + 0x1D);
+        g_dynShare.st = 1;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { g_dynShare.st = -1; }
+    return g_dynShare.st > 0;
+}
+// the owner's wrapper and character row; *native = how many slots of him the game uses itself (0 for most). 0 = unknown
+static __attribute__((noinline)) int DynOwner(uint32_t owner, uint64_t* wrap, uint64_t* row, int* native) {
+    uint64_t cm = 0, c0 = 0, reg = 0, arr = 0, cnt = 0, w = 0; if (!DynShareOk()) return 0;
+    if (!GrRd64(Grva(0x45B9E40), &cm) || !cm || !Rd64(cm, &c0) || !c0 || !Rd64(c0 + 0x48, &reg) || !reg || !Rd64(reg, &arr) || !Rd64(reg + 8, &cnt)) return 0;
+    __try {
+        uint64_t lo = 0, hi = cnt; while (lo < hi) { const uint64_t m = (lo + hi) / 2; if (*(const uint32_t*)(arr + m * 16) < owner) lo = m + 1; else hi = m; }
+        if (lo >= cnt || *(const uint32_t*)(arr + lo * 16) != owner || !(w = *(const uint64_t*)(arr + lo * 16 + 8))) return 0;
+        const uint64_t t = g_dynShare.tab(), r = t ? g_dynShare.row(t, *(const uint32_t*)(w + 0x28)) : 0; if (!r) return 0;
+        *wrap = w; *row = r; *native = *(const uint16_t*)(r + 0x386) + *(const uint16_t*)(r + 0x388);
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+    return 1;
+}
+// CreateBossTeam on a slot of our choice (above the owner's native ones, nobody on it: the caller checks). 0 = refused
+static __attribute__((unused)) uint32_t CreateBossTeamOn(uint32_t chr, const float* p, float yaw, uint32_t owner, int slot, const char* tag, int teamfix, int iniTeam) {
+    uint64_t w = 0, r = 0; int nat = 0; if (slot < 1 || slot > 15 || !DynOwner(owner, &w, &r, &nat) || slot <= nat) return 0;
+    volatile uint32_t* bits = (volatile uint32_t*)(w + 0x108); volatile uint16_t* last = (volatile uint16_t*)(r + 0x388); uint32_t b0 = 0; uint16_t l0 = 0;
+    __try { b0 = *bits; l0 = *last; *last = 15; *bits = ~(1u << slot); } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }   // the row goes first: if it cannot be written nothing has changed
+    const uint32_t h = CreateBossTeam(chr, p, yaw, owner, tag, teamfix, iniTeam);
+    *bits = b0; *last = l0;
+    if (h && h != ((uint32_t)slot << 28 | owner)) Log("%s SLOT: asked for slot %d of owner %u, got 0x%X", tag, slot, owner, h);
+    return h;
+}
 // after the spawn: an enemy of ours that still is not on a hostile team is moved to one. 1 = moved.
 static __attribute__((unused)) int TeamEnforce(uint64_t actor, const char* tag, uint32_t handle, int iniTeam) {
     int32_t* tp = TeamPtr(actor); const char* src = ""; if (!tp) return 0;

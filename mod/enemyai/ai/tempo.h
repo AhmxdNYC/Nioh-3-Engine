@@ -3,9 +3,9 @@
 //   1. LULL BREAKER: engaged enemies are within RangeCm but NOBODY is in an attack move for LullMs -> every engaged enemy's attack countdown runs LullPct %
 //      faster until someone attacks (the AggMeter 'gap' numbers: coverage was 25-47 %, mean gap 0.6 s). Needs no new veto rule: it only shortens the wait for the next 'want'.
 //   2. PASSIVITY PUNISHER: the player has neither started an attack nor landed a hit for PassiveAfterMs while enemies are engaged (kiting, turtling, peeking) ->
-//      +PassivePct attack speed per level, one level per PassiveStepMs after that, max PassiveMaxLevel, gone the moment the player attacks or hits.
+//      (not with PassiveCrowd or more around you, 2026-12-23) +PassivePct attack speed per level, one level per PassiveStepMs after that, max PassiveMaxLevel, gone the moment the player attacks or hits.
 // Both ride on the combo-pressure attack-speed hook (pressure.h PrAggFor adds TpAggNow(); needs [Pressure] Enable 1 and [GroupAI] Enable 1), are capped by [Pressure] AggMax and
-// never touch the attacker cap. Pure part: tests/tempo_test.c.
+// never touch the attack slots. Pure part: tests/tempo_test.c.
 #ifndef TEMPO_H
 #define TEMPO_H
 #include <stdint.h>
@@ -20,7 +20,7 @@ static inline int TpPassiveLevel(uint32_t idleMs, int afterMs, int stepMs, int m
 }
 #ifndef RX_PURE_ONLY
 static int g_tp_solo = 1, g_tp_soloMax = 2, g_tp_soloPct = 60, g_tp_soloLullMs = 300;   // d92: small-fight boost
-static int g_tp_on, g_tp_lull = 1, g_tp_pas = 1, g_tp_lullMs = 600, g_tp_lullPct = 60, g_tp_pasAfter = 4000, g_tp_pasStep = 2000, g_tp_pasMax = 3, g_tp_pasPct = 20, g_tp_range = 1200;
+static int g_tp_on, g_tp_lull = 1, g_tp_pas = 1, g_tp_lullMs = 600, g_tp_lullPct = 60, g_tp_pasAfter = 4000, g_tp_pasStep = 2000, g_tp_pasMax = 3, g_tp_pasPct = 20, g_tp_pasCrowd = 5, g_tp_range = 1200;
 static volatile LONG g_tp_ext;   // current extra attack-speed percent for every engaged enemy (written by TpTick, read by the countdown hook)
 static ULONGLONG g_tp_lullSince, g_tp_engSince, g_tp_active; static uint32_t g_tp_act = 0xFFFFFFFFu;
 static int g_tp_lvl; static volatile LONG g_tp_nlull, g_tp_nlog, g_tp_nprobe; static ULONGLONG g_tp_lullMsSum, g_tp_sumT; static int g_tp_maxLvl;
@@ -31,6 +31,7 @@ static void TpLoadIni(const char* ini) {
     g_tp_lullMs = (int)GetPrivateProfileIntA("Tempo", "LullMs", 600, ini); g_tp_lullPct = (int)GetPrivateProfileIntA("Tempo", "LullPct", 60, ini);
     g_tp_pasAfter = (int)GetPrivateProfileIntA("Tempo", "PassiveAfterMs", 4000, ini); g_tp_pasStep = (int)GetPrivateProfileIntA("Tempo", "PassiveStepMs", 2000, ini);
     g_tp_pasMax = (int)GetPrivateProfileIntA("Tempo", "PassiveMaxLevel", 3, ini); g_tp_pasPct = (int)GetPrivateProfileIntA("Tempo", "PassivePctPerLevel", 20, ini);
+    g_tp_pasCrowd = (int)GetPrivateProfileIntA("Tempo", "PassiveCrowd", 5, ini);
     g_tp_range = (int)GetPrivateProfileIntA("Tempo", "RangeCm", 1200, ini);
     g_tp_solo = GetPrivateProfileIntA("Tempo", "Solo", 1, ini) != 0; g_tp_soloMax = (int)GetPrivateProfileIntA("Tempo", "SoloMax", 2, ini);
     g_tp_soloPct = (int)GetPrivateProfileIntA("Tempo", "SoloPct", 60, ini); g_tp_soloLullMs = (int)GetPrivateProfileIntA("Tempo", "SoloLullMs", 300, ini);
@@ -50,9 +51,9 @@ static __attribute__((noinline)) void TpTick(void) {
     static ULONGLONG last; const ULONGLONG now = GetTickCount64(); if (now - last < 50) return; last = now;
     const uint64_t me = PlayerChar(); if (!me) { g_tp_ext = 0; return; }
     const DWORD now32 = (DWORD)now;
-    uint64_t list[RX_LIST_GUARD]; const int cnt = RxList(list, RX_LIST_GUARD); int n = 0, anyBusy = 0; int pd[8], ps[8];
+    uint64_t list[RX_LIST_GUARD]; const int cnt = RxNear(list, RX_LIST_GUARD, me, g_tp_range); int n = 0, anyBusy = 0; int pd[8], ps[8];
     for (int i = 0; i < cnt; ++i) {
-        const uint64_t c = list[i]; if (!RxAliveEnemy(c, me) || RxSkip(c, now32)) continue; const int d = RxDist(c, me); if (d < 0 || d > g_tp_range) continue;
+        const uint64_t c = list[i]; if (!RxAliveEnemy(c, me) || RxSkip(c, now32)) continue; const int d = RxDist(c, me); if (d < 0 || d > g_tp_range || !RxAware(c, now32)) continue;   // sneaking up is not being passive
         const int st = RxStateOf(c, now32); if (n < 8) { pd[n] = d; ps[n] = st; }
         ++n; if (st == RX_ST_BUSY) anyBusy = 1;
     }
@@ -78,8 +79,9 @@ static __attribute__((noinline)) void TpTick(void) {
         ext += lp;
     }
     if (g_tp_pas) {
+        if (g_if_ms > 700) g_tp_active = now;   // held by a grab, or in a grapple: he cannot act, that is not passive (his log 2026-12-23: 11 of 79 levels, +75 % while a Konaki-Jiji sat on him)
         const uint32_t idle = now > g_tp_active ? (uint32_t)(now - g_tp_active) : 0;
-        const int lvl = TpPassiveLevel(idle, g_tp_pasAfter, g_tp_pasStep, g_tp_pasMax);
+        const int lvl = g_tp_pasCrowd > 0 && n >= g_tp_pasCrowd ? 0 : TpPassiveLevel(idle, g_tp_pasAfter, g_tp_pasStep, g_tp_pasMax);   // a crowd: running from it must not make it faster (21 Dec: at the top level all the time, he could only run)
         if (lvl > g_tp_lvl && InterlockedIncrement(&g_tp_nlog) <= 80) Log("TEMPO passive: player idle %u ms with %d enemies engaged -> level %d (+%d%% attack speed)", idle, n, lvl, lvl * g_tp_pasPct);
         if (lvl > g_tp_maxLvl) g_tp_maxLvl = lvl;
         g_tp_lvl = lvl; ext += lvl * g_tp_pasPct;

@@ -21,8 +21,23 @@ static void EnFail(EnSlot* s, int why, uint64_t now) {
     EnEnd(s, N3_BS_FAILED, why, now); BsWhySet("%s", EnWhy(why));
     Log("BOSSES enemy %d (%s, chr %u, handle 0x%X) failed: %s", s->id, s->tag, s->chr, s->handle, EnWhy(why));
 }
-// a live actor on this owner, whatever the top digit of its handle (1..4 seen live)
-static int EnOwnerActor(uint32_t id) { for (uint32_t d = 1; d <= 4; ++d) if (EnActor(d << 28 | id)) return 1; return 0; }
+// a live actor on this owner, whatever the top digit of its handle
+static uint32_t EnOwnerSlots(uint32_t id) { uint32_t b = 0; for (int i = 0; i < g_enSnap.n; ++i) if ((g_enSnap.h[i] & 0x0FFFFFFFu) == id) b |= 1u << (g_enSnap.h[i] >> 28); return b & ~1u; }  // bit 0 = he himself
+static int EnOwnerActor(uint32_t id) { return EnOwnerSlots(id) != 0; }
+// the slot for a further enemy on this owner, 0 = none (or this build does not allow it)
+static int EnShareSlot(uint32_t id) {
+    static uint32_t turn; uint64_t w, r; int nat = 0; uint32_t busy = EnOwnerSlots(id);
+    if (!DynOwner(id, &w, &r, &nat)) return 0;
+    for (uint32_t d = 1; d <= EN_SLOT_MAX; ++d) if (EnHandleTaken(&g_en, d << 28 | id)) busy |= 1u << d;  // built, not in the world yet
+    return EnSlotPick(nat, busy, turn++);
+}
+static int EnOwnerNative(uint32_t id) { uint64_t w, r; int nat = 0; return DynOwner(id, &w, &r, &nat) ? nat : 0; }
+// every living placement carries somebody: the one with the fewest of ours that has a slot left (1 = none)
+static int EnShareSkip(uint32_t id, void* ctx) { return EnOwnerFixed(id) || BsOwnerReserved(&g_bs, id) || EnOwnerLoad(&g_en, id) > *(const int*)ctx || !EnShareSlot(id); }
+static uint32_t EnSharePick(void) {
+    if (DynShareOk()) for (int most = 0; most < EN_SLOT_MAX; ++most) { const uint32_t id = PickOwnerWith(EnShareSkip, &most); if (id > 1) return id; }
+    return 1;
+}
 static int EnOwnerSkip(uint32_t id, void* ctx) {
     (void)ctx;
     return EnOwnerFixed(id) || EnOwnerTaken(&g_en, id) || BsOwnerReserved(&g_bs, id) || N3OwnerBusy(id, 0, 1, EnOwnerActor(id));
@@ -45,30 +60,51 @@ static void EnBuild(EnSlot* s, uint64_t now) {
     if (!s->reqd) { ResRequest(s->chr); s->reqd = 1; }  // somebody else's copy is loaded: hold our own ref, or it may be freed under this enemy
     if (!PlayerPos(pp)) return;
     if (!s->tOwn) s->tOwn = now;
-    const uint32_t picked = PickOwnerWith(EnOwnerSkip, 0);
-    const int d = EnOwnerDecide(&g_en, s, picked, BsOwnerReserved(&g_bs, 1), now);
+    uint32_t picked = PickOwnerWith(EnOwnerSkip, 0);
+    if (picked <= 1) picked = EnSharePick();
+    const int d = EnOwnerDecide(&g_en, s, picked, BsOwnerReserved(&g_bs, 1), picked <= 1 && EnShareSlot(1) > 0, now);
     if (!d) return;
     if (d < 0) { EnFail(s, N3_EW_NO_OWNER, now); return; }
     __attribute__((aligned(16))) float p[4] = {s->pos[0], s->pos[1], s->pos[2], 1.0f};
     s->owner = picked > 1 ? picked : 1;
-    s->handle = CreateBossTeam(s->chr, p, s->yaw, s->owner, "BOSSES enemy", 1, -1);
+    const int more = EnOwnerLoad(&g_en, s->owner) > 1 || EnOwnerActor(s->owner), nat = EnOwnerNative(s->owner);  // this one counts itself
+    const int slot = more || nat ? EnShareSlot(s->owner) : 0;  // a summoner keeps his own slots for what he calls himself
+    s->handle = slot ? CreateBossTeamOn(s->chr, p, s->yaw, s->owner, slot, "BOSSES enemy", 1, -1) : more && EnActor(DYN_HANDLE(s->owner)) ? 0 : CreateBossTeam(s->chr, p, s->yaw, s->owner, "BOSSES enemy", 1, -1);
     s->tCreated = now;
+    if (slot) Log("BOSSES enemy %d: slot %d of owner %u (%d of ours on him, the game's own slots there: %d)", s->id, slot, s->owner, EnOwnerLoad(&g_en, s->owner) - 1, nat);
     Log("BOSSES enemy %d (%s): CreateDynamic(chr %u, owner %u) at %.0f %.0f %.0f yaw %.1f -> 0x%X", s->id, s->tag, s->chr, s->owner, p[0], p[1], p[2], s->yaw, s->handle);
     if (!s->handle) EnFail(s, N3_EW_REFUSED, now);
 }
 static void EnTrack(EnSlot* s, uint64_t now) {
     const uint64_t a = EnActor(s->handle);
     int dead = 0; uint64_t c = 1, m = 0;
-    if (!a) { EnEnd(s, N3_BS_GONE, 0, now); return; }
+    if (!a) {
+        static int said;  // taken away while he lived: a rest, or the game unloaded the place (his own or his owner's)
+        if (s->state == N3_BS_ALIVE && ++said <= 300) Log("BOSSES enemy %d (chr %u, handle 0x%X) is gone alive after %llu s, his owner %u %s", s->id, s->chr, s->handle, (unsigned long long)((now - s->tAlive) / 1000), s->owner, OwnerActor(s->owner) ? "is still there" : "is gone too");
+        EnEnd(s, N3_BS_GONE, 0, now); return;
+    }
     s->actor = a;
     if (now - s->tAlive < EN_TEAM_MS) TeamEnforce(a, "BOSSES enemy", s->handle, -1);  // only at first: later the player may turn him on purpose
     if (EnRemoveNow(s, now)) { EnDelete(a); EnEnd(s, N3_BS_GONE, 0, now); return; }
-    if (s->state == N3_BS_ALIVE && EnActorY(a, &s->y) && EnFloor(s, s->y, now) == 2) { EnDelete(a); EnFail(s, N3_EW_FELL, now); return; }
+    if (s->state == N3_BS_ALIVE && EnActorY(a, &s->y) && EnFloor(s, s->y, now) == 2) { Log("BOSSES enemy %d (chr %u): %.1f m under the asked height, %llu ms after he appeared", s->id, s->chr, (s->pos[1] - s->y) / 100.0f, (unsigned long long)(now - s->tAlive)); EnDelete(a); EnFail(s, N3_EW_FELL, now); return; }
     if (!ActorDeadNow(a, &dead, &c, &m)) s->state = N3_BS_ALIVE;
     else if (s->state != N3_BS_DEAD) { s->state = N3_BS_DEAD; s->tDead = now; }
 }
+// characters held ready for somebody (enemy_preload): one Load::Character ref each. New ones are taken before old ones go, so what is on both lists never unloads
+static struct { uint32_t want[N3_EN_PRELOAD], have[N3_EN_PRELOAD]; int nWant, nHave, ready; } g_enPre;
+static void EnPreload(void) {
+    int same = g_enPre.nWant == g_enPre.nHave && !memcmp(g_enPre.want, g_enPre.have, sizeof(uint32_t) * (size_t)g_enPre.nWant), k = 0;
+    if (!same) {
+        for (int i = 0; i < g_enPre.nWant; ++i) ResRequest(g_enPre.want[i]);
+        for (int i = 0; i < g_enPre.nHave; ++i) ResRelease(g_enPre.have[i]);
+        memcpy(g_enPre.have, g_enPre.want, sizeof g_enPre.have); g_enPre.nHave = g_enPre.nWant;
+    }
+    for (int i = 0; i < g_enPre.nHave; ++i) k += ResReady(g_enPre.have[i]) != 0;
+    g_enPre.ready = k;
+}
 static void EnTick(uint64_t now, int loading) {
     int used = 0;
+    if (!loading && PlayerChar()) EnPreload();
     for (int i = 0; i < EN_MAX && !used; ++i) used = g_en.s[i].id && (EnLive(&g_en.s[i]) || g_en.s[i].reqd);
     if (!used) return;
     if (!loading) EnSnap();

@@ -24,6 +24,10 @@ static int bad(const float p[3]) {   // a body (radius 50 cm) in something, over
     for (int k = 0; k < 3; ++k) if (gapTo(&W[k], p) < 50.0f) return 2 + k;
     return 0;
 }
+// flat ground at 0, a layer of it 4 m up from x 1000 on, and nothing below that layer from x 2000 on
+static int rayL(const float a[3], const float b[3], int wide, float hit[3], float nrm[3]) { (void)wide; const float x = (a[0] + b[0]) / 2; int ok = 0; float by = 0; const int down = a[1] > b[1];
+    for (int k = 0; k < 2; ++k) { const float y = k ? 400.0f : 0.0f; if (k ? x < 1000.0f : x > 2000.0f) continue; if ((a[1] - y) * (b[1] - y) > 0 || a[1] == b[1]) continue; if (!ok || (down ? y > by : y < by)) { ok = 1; by = y; } }
+    if (!ok) return 0; hit[0] = x; hit[1] = by; hit[2] = (a[2] + b[2]) / 2; nrm[0] = nrm[2] = 0; nrm[1] = 1; return 1; }
 int main(void) {
     const float pl[3] = {-300, 0, 2500}, want[3] = {0, 0, 0}; const float one[1][3] = {{0, 0, 100}};
     int full = 0;
@@ -38,5 +42,22 @@ int main(void) {
       const float s4[4][3] = {{0, 480, 0}, {120, 480, 90}, {-60, 480, -80}, {-900, 0, 300}}; float busy[16][3]; int nb = 0;
       for (uint32_t k = 0; k < 7; ++k) { float o[3]; const int r = ScPick(ray, s4, 4, (const float (*)[3])busy, nb, pl, want, SC_GAP, -350, 200, k * 7919u + 3u, o); if (!r) break; CK(o[1] < 100 && !bad(o) && ScGap(o, (const float (*)[3])busy, nb, SC_GAP)); memcpy(busy[nb++], o, 12); }
       CK(nb >= 4); float o[3]; CK(ScPick(ray, s4, 3, 0, 0, pl, want, SC_GAP, -350, 200, 5, o) == 0); }   // only roof samples: wait
+    {   // the first wave of an ambush: straight in front of the camera, one after the other, also while you run
+      for (int run = 0; run < 2; ++run) for (int y = -60; y <= 60; y += 15) { const float c[3] = {-300, 0, 2500}; float busy[8][3]; int nb = 0;
+          for (int k = 0; k < 4; ++k) { int t = 0, r; float o[3]; while ((r = ScFrontStep(ray, c, (float)y - 30.0f, 20.0f * ((float)k - 1.5f), 700.0f, 0, run ? 280.0f : 0, (const float (*)[3])busy, nb, &t, o)) < 0) {} if (r != 1) continue;
+              float d = atan2f(o[0] - c[0], o[2] - c[2]) * 57.2957795f - ((float)y - 30.0f); while (d < -180) d += 360; while (d > 180) d -= 360; const float l = sqrtf(ScD2(o, c)); CK(fabsf(d) <= SC_CONE + 0.5f && l >= 499.0f && l <= 1250.0f && !bad(o) && ScGap(o, (const float (*)[3])busy, nb, SC_GAP)); memcpy(busy[nb++], o, 12); }
+          CK(nb >= 3); }
+      { const float c[3] = {200, 0, 2500}; int t = 0, r; float o[3]; while ((r = ScFrontStep(ray, c, 90.0f, 0, 700.0f, 0, 0, 0, 0, &t, o)) < 0) {} CK(r == 0); }   // a wall 2 m in front of you: nowhere
+      { const float c[3] = {0, 0, 200}; int t = 0, r, n = 0; float o[3]; while ((r = ScFrontStep(ray, c, 180.0f, 0, 700.0f, 0, 0, 0, 0, &t, o)) < 0) ++n; CK(r == 0 || !bad(o)); CK(n <= 44); } }   // a pit
+    {   // popin.h: the plan lies 20 m beyond the ground we know, and nobody within 50 m of you: reached on foot, never through the wall, over the pit or up the hill
+      const float s1[2][3] = {{-300, 0, 1000}, {0, 0, 1200}}, far_[3] = {-300, 0, 3000}, you[3] = {-300, 0, -2200}; float busy[8][3]; int nb = 0, n = 0; g_sc_far = 1; g_sc_pmin = 5000.0f;
+      for (uint32_t k = 0; k < 6; ++k) { float o[3]; const int r = ScPick(ray, s1, 2, (const float (*)[3])busy, nb, you, far_, SC_GAP, -350, 200, k * 7919u + 3u, o); if (r != 2) break; ++n; CK(!bad(o) && sqrtf(ScD2(o, you)) >= 4999.0f && sqrtf(ScD2(o, far_)) <= 1001.0f && ScGap(o, (const float (*)[3])busy, nb, SC_GAP)); memcpy(busy[nb++], o, 12); }
+      CK(n >= 4); { const float beyond[3] = {2000, 0, 1000}, y2[3] = {-4000, 0, 1000}; float o[3]; CK(ScPick(ray, s1, 2, 0, 0, y2, beyond, SC_GAP, -350, 200, 5, o) == 0); }   // the wall stands between
+      g_sc_far = 0; g_sc_pmin = SC_PLAYER; }
+    {   // clip_tick.h: below the ground, in it, or fine
+      const float open[3] = {0, 0, 0}, cave[3] = {1500, 0, 0}, under[3] = {2500, 100, 0}, on[3] = {2500, 400, 0}, sunk[3] = {0, -80, 0}, air[3] = {0, 900, 0}, step[3] = {0, -40, 0};
+      CK(!ScUnder(rayL, open) && ScUnder(rayL, cave) && ScUnder(rayL, under) && !ScUnder(rayL, on)); CK(ScBelow(rayL, open) == 0 && ScBelow(rayL, cave) == 0 && ScBelow(rayL, under) == 2 && ScBelow(rayL, on) == 0 && ScBelow(rayL, sunk) == 1 && ScBelow(rayL, air) == 0 && ScBelow(rayL, step) == 0);
+      const float c[3] = {600, 0, 0}; int t = 0, r, in = 0, n = 0; float o[3]; g_sc_open = 1; for (int y = 0; y < 360; y += 30) { t = 0; while ((r = ScFrontStep(rayL, c, (float)y, 0, 900.0f, 0, 0, 0, 0, &t, o)) < 0) {} if (r == 1) { ++n; in += o[0] > 1000; } } CK(n >= 8 && !in);   // out in the open: nobody under the layer
+      g_sc_open = 0; n = in = 0; for (int y = 60; y < 121; y += 30) { t = 0; while ((r = ScFrontStep(rayL, c, (float)y, 0, 900.0f, 0, 0, 0, 0, &t, o)) < 0) {} if (r == 1) { ++n; in += o[0] > 1000; } } CK(in); }   // you are in there too: allowed
     if (!fails) printf("scatter_test: all ok\n"); return fails ? 1 : 0;
 }

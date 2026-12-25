@@ -56,6 +56,7 @@ inline std::vector<std::string> g_disp;   // parallel display list
 inline std::vector<std::string> g_vers;   // parallel version list
 inline std::vector<int> g_on;             // [Mods] value per g_mods, read when the Mods tab opens
 inline std::vector<int> g_vals;           // values of the open mod settings sub-page
+inline std::vector<std::string> g_texts;  // the same for its text and copy rows ("" for the others)
 inline std::vector<n3req::Dep> g_deps;    // report #304: Requires= of every manifest + n3requires.h (read with the manifests)
 inline std::vector<std::string> g_needOff;  // per g_names: a Requires= target set off in [Mods] ("" = none)
 struct Fact { std::string name, dll; bool liveToggle = false; };
@@ -915,8 +916,43 @@ inline std::string OffText(const Tab& t, const n3m::Row& r) {  // names the sett
         if (n3m::Lower(o.section) == n3m::Lower(r.offSection) && n3m::Lower(o.key) == n3m::Lower(r.offKey)) return "Off while \"" + o.label + "\" is on.";
     return "Off while [" + r.offSection + "] " + r.offKey + " is on.";
 }
+inline std::string ReadText(const Tab& t, const n3m::Row& r) {
+    wchar_t b[n3m::kMaxTextValue + 1];
+    GetPrivateProfileStringW(W(r.section).c_str(), W(r.key).c_str(), W(r.defText).c_str(), b, n3m::kMaxTextValue + 1, t.ini.c_str());
+    std::string s;
+    for (const wchar_t* p = b; *p; ++p) s += *p >= 32 && *p < 127 ? (char)*p : '?';  // the menu font is ASCII
+    return s;
+}
+inline void ReadRows(const Tab& t) {
+    g_vals.clear();
+    g_texts.clear();
+    for (const auto& r : t.m.rows) {
+        g_vals.push_back(r.Texty() ? 0 : n3m::Clamp(r, (int)GetPrivateProfileIntW(W(r.section).c_str(), W(r.key).c_str(), r.def, t.ini.c_str())));
+        g_texts.push_back(r.Texty() ? ReadText(t, r) : std::string());
+    }
+    ReadRowOff(t);
+}
+// A page with text or copy rows shows what the mod itself writes there (a result, a code): look at the file again when it changed.
+inline void Follow(int tab, unsigned long long now) {
+    static unsigned long long at = 0;
+    static FILETIME seen = {};
+    static int of = -1;
+    if (tab < 0 || tab >= (int)g_tabs.size() || (tab == of && now - at < 400)) return;
+    at = now;
+    const Tab& t = g_tabs[tab];
+    if (t.chartTab || t.autoTab || g_vals.size() != t.m.rows.size()) return;
+    bool any = false;
+    for (const auto& r : t.m.rows) any = any || r.Texty();
+    if (!any) return;
+    WIN32_FILE_ATTRIBUTE_DATA fa;
+    if (!GetFileAttributesExW(t.ini.c_str(), GetFileExInfoStandard, &fa) || (tab == of && !CompareFileTime(&fa.ftLastWriteTime, &seen))) return;
+    of = tab;
+    seen = fa.ftLastWriteTime;
+    ReadRows(t);
+}
 inline void ReadVals(int tab) {
     g_vals.clear();
+    g_texts.clear();
     g_rowOff.clear();
     if (tab < 0 || tab >= (int)g_tabs.size()) return;
     Tab& t = g_tabs[tab];
@@ -933,9 +969,7 @@ inline void ReadVals(int tab) {
         g_vals.assign(t.m.rows.size(), 0);
         return;
     }
-    for (const auto& r : t.m.rows)
-        g_vals.push_back(n3m::Clamp(r, (int)GetPrivateProfileIntW(W(r.section).c_str(), W(r.key).c_str(), r.def, t.ini.c_str())));
-    ReadRowOff(t);
+    ReadRows(t);
     g_note[0] = 0;
 }
 inline void ChangeChart(Tab& t, int row, int dir) {
@@ -1005,6 +1039,21 @@ inline void StoreRow(const Tab& t, int row, int v) {  // a manifest row's new va
              r.section.c_str(), r.key.c_str(), v);
     MLOG("mod tabs: %s [%s] %s=%d", t.m.ini.c_str(), r.section.c_str(), r.key.c_str(), v);
 }
+inline const n3m::Row* TextyRow(int tab, int row) {  // a text or copy row of a manifest page, else null
+    if (tab < 0 || tab >= (int)g_tabs.size() || g_tabs[tab].chartTab || g_tabs[tab].autoTab || row < 0 || row >= (int)g_tabs[tab].m.rows.size()) return nullptr;
+    return g_tabs[tab].m.rows[row].Texty() ? &g_tabs[tab].m.rows[row] : nullptr;
+}
+inline std::string TextOf(int row) { return row >= 0 && row < (int)g_texts.size() ? g_texts[row] : std::string(); }
+inline void StoreText(int tab, int row, const char* s) {
+    const n3m::Row* r = TextyRow(tab, row);
+    if (!r || RowOff(tab, row)) return;
+    const Tab& t = g_tabs[tab];
+    const bool ok = WritePrivateProfileStringW(W(r->section).c_str(), W(r->key).c_str(), W(s).c_str(), t.ini.c_str()) != 0;
+    if (ok && row < (int)g_texts.size()) g_texts[row] = s;
+    if (ok) snprintf(g_note, sizeof g_note, "Saved. The mod applies it when it re-reads its settings.");
+    else snprintf(g_note, sizeof g_note, "Cannot write %s (read only or in use).", t.m.ini.c_str());
+    MLOG("mod tabs: %s [%s] %s: %d characters%s", t.m.ini.c_str(), r->section.c_str(), r->key.c_str(), (int)strlen(s), ok ? "" : " NOT saved");
+}
 inline bool IsSliderRow(int tab, int row) {
     return tab >= 0 && tab < (int)g_tabs.size() && !g_tabs[tab].chartTab && !g_tabs[tab].autoTab && row >= 0 &&
            row < (int)g_tabs[tab].m.rows.size() && g_tabs[tab].m.rows[row].type == n3m::kSlider;
@@ -1021,7 +1070,7 @@ inline void ChangeRow(int tab, int row, int dir) {
     if (g_tabs[tab].chartTab) { ChangeChart(g_tabs[tab], row, dir); return; }
     if (g_tabs[tab].autoTab) { ChangeAuto(g_tabs[tab], row, dir); return; }
     const Tab& t = g_tabs[tab];
-    if (row < 0 || row >= (int)t.m.rows.size()) return;
+    if (row < 0 || row >= (int)t.m.rows.size() || t.m.rows[row].Texty()) return;  // text rows: actions.h
     if (g_vals.size() != t.m.rows.size()) ReadVals(tab);
     StoreRow(t, row, n3m::Step(t.m.rows[row], g_vals[row], dir));
 }
@@ -1061,6 +1110,13 @@ inline void ValueText(int tab, int row, char* out, size_t cap) {
         case n3m::kSlider: snprintf(out, cap, "< %d >", v); break;
         case n3m::kList: snprintf(out, cap, "< %s >", v >= 0 && v < (int)r.items.size() ? r.items[v].c_str() : "?"); break;
         case n3m::kKey: snprintf(out, cap, "< %s >", n3m::KeyLabel(v)); break;
+        case n3m::kText: case n3m::kCopy: {
+            const std::string s = RowOff(tab, row) ? r.defText : TextOf(row);
+            if (s.empty()) snprintf(out, cap, "%s", r.type == n3m::kText ? "(empty)" : "-");
+            else if (s.size() < cap) snprintf(out, cap, "%s", s.c_str());
+            else snprintf(out, cap, "%.*s...", (int)cap - 4, s.c_str());
+            break;
+        }
     }
 }
 }  // namespace modtabs

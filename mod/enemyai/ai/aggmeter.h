@@ -41,7 +41,7 @@ static void AqTick(void) {
     double dt = g_aq_last ? (double)(now - g_aq_last) : 0.0; if (dt > 250.0) dt = 250.0; g_aq_last = now; if (!g_aq_w0) { g_aq_w0 = now; g_aq_c0 = g_ga_n_check; g_aq_cap0 = g_ga_n_cap; g_aq_stag0 = g_ga_n_stag; g_aq_held0 = g_ga_n_held; }
     if (!g_aq_warned && g_rx_guard == 0) { g_aq_warned = 1; Log("AGG warning: [Reactions] Guard is 0, attack states read as FREE; set `rx 8 2`"); }
     const uint64_t me = PlayerChar(); if (!me || dt <= 0.0) return; const DWORD now32 = (DWORD)now;
-    uint64_t list[RX_LIST_GUARD]; const int cnt = RxList(list, RX_LIST_GUARD); int n = 0, anyBusy = 0;
+    uint64_t list[RX_LIST_GUARD]; const int cnt = RxNear(list, RX_LIST_GUARD, me, g_aq_range); int n = 0, anyBusy = 0;
     for (int i = 0; i < cnt; ++i) {
         const uint64_t c = list[i]; if (!RxAliveEnemy(c, me) || RxSkip(c, now32)) continue; if (RxDist(c, me) > g_aq_range) continue;
         float xyz[4]; __try { memcpy(xyz, (void*)(c + 0x110), 16); } __except (EXCEPTION_EXECUTE_HANDLER) { continue; }

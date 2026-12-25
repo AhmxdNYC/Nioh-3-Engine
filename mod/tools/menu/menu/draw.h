@@ -5,7 +5,7 @@ static_assert(kBodyMax >= secs::kBlockRowsMax + 384);
 struct Row {
     char label[128];
     char tech[24];
-    char value[48];
+    char value[96];
     uint32_t lc, vc;
     bool sel, rule;
     int id = -1;
@@ -751,9 +751,15 @@ static bool PutNavRows(P& put, Row (&body)[kBodyMax], int& nb, int& selRow, cons
         const std::string& ln = okTab ? modtabs::g_tabs[g_modTab].loadNote : std::string();
         if (r == 0 && !ln.empty()) put(body, nb, kBodyMax, ln.c_str(), "", "", cGold, cGold, false, false);
         if (id == g_sel) selRow = nb;
-        char lab[64], val[48];
+        char lab[64], val[96];
+        if (r == 0) modtabs::Follow(g_modTab, Now());
         snprintf(lab, sizeof lab, "%s%s", id == g_sel ? "> " : "  ", okTab ? modtabs::g_tabs[g_modTab].m.rows[r].label.c_str() : "?");
         modtabs::ValueText(g_modTab, r, val, sizeof val);
+        if (modtabs::TextyRow(g_modTab, r) && !look::Showing() && strlen(val) > 26) {  // the text menu has one narrow line: the code, or the start
+            const char* gap = strstr(val, "  ");
+            if (gap && gap - val <= 26) val[gap - val] = 0;
+            else memcpy(val + 23, "...", 4);
+        }
         const bool off = modtabs::RowOff(g_modTab, r);  // OffWhile=
         const uint32_t vc = !ln.empty() || off ? cDim : !strcmp(val, "[VIEWING]") ? cGold : !strcmp(val, "[ON]") ? cGreen : !strcmp(val, "[OFF]") ? cDim : cCyan;
         put(body, nb, kBodyMax, lab, ln.empty() ? "" : "(not loaded)", val, ln.empty() && !off ? cWhite : cDim, vc, id == g_sel, false);

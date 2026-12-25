@@ -70,7 +70,7 @@ static void RpnLoadIni(const char* ini) {
 static int RpnEligible(uint64_t c, DWORD now32, int* f) {
     const uint64_t ctrl = RxCtrl(c), row = ctrl ? RxRow(ctrl) : 0; if (!row) return 0;
     const int fi = RxFileOf(c, row, now32); if (f) *f = fi; if (fi < 0 || fi >= RX_NFILES) return 0;
-    if (RxSkip(c, now32)) return 0;
+    if (RxSkip(c, now32) || RxHandsOff(c)) return 0;   // mages, and whoever has not noticed the player: RxForce would refuse, the turn goes to somebody else
     uint32_t fk = kRxFileKey[fi]; { const uint32_t pf = DaEvPinned(c); if (pf) fk = pf; }
     return RpnAnswers(DaIsBoss(c), (kSqFlags[fi] & SQF_HUMAN) != 0, DaFindRaiseRow(fk) >= 0 || (g_ev_on && EvHasDodge(fk)));
 }
@@ -163,10 +163,11 @@ static __attribute__((noinline)) void RpnTick(void) {
         if (hit || RxStateOf(c, now32) == RX_ST_REACT) { InterlockedIncrement(&g_rpn_nhit); RPNLOG("READPUNISH POKE: enemy %p was hit through its dodge - no poke", (void*)c); continue; }
         InterlockedIncrement(&g_rpn_nwhiff);
         const int d = RxDist(c, me); const uint32_t pid = d >= 0 && d <= g_rpn_prange ? RpnFastPoke(c, g_rpn_e[i].f, d) : 0;
-        if (pid) { float pp[4]; if (PlayerPos(pp)) FkTurnTo(c, pp[0], pp[2]); }
-        const int ok = pid ? RpnForce(c, pid) : 0;
+        const int turn = !pid || !g_rx_slot || g_rx_slot(c, pid, 0);   // no attack turn free: he does not even turn round
+        if (pid && turn) { float pp[4]; if (PlayerPos(pp)) FkTurnTo(c, pp[0], pp[2]); }
+        const int ok = pid && turn ? RpnForce(c, pid) : 0;
         if (ok) { FrcClaim(c, FRC_PRI_PUNISH, now32); InterlockedIncrement(&g_rpn_npun); g_rpn_e[i].kind = RPN_POKE; g_rpn_e[i].id = pid; g_rpn_e[i].fT = now + 500; }
-        RPNLOG("READPUNISH POKE: enemy %p at %d cm -> poke 0x%X (first hit frame %d, motion %d) %s", (void*)c, d, pid, pid ? RpnFpFrame(kRxFileKey[g_rpn_e[i].f], pid) : -1, pid ? RpnOwnMotion(c, pid) : -1, ok ? "forced" : pid ? "FAULTED" : "- no verified poke for that distance"); }
+        RPNLOG("READPUNISH POKE: enemy %p at %d cm -> poke 0x%X (first hit frame %d, motion %d) %s", (void*)c, d, pid, pid ? RpnFpFrame(kRxFileKey[g_rpn_e[i].f], pid) : -1, pid ? RpnOwnMotion(c, pid) : -1, ok ? "forced" : !turn ? "- not his turn" : pid ? "refused" : "- no verified poke for that distance"); }
     const uint64_t pc = RxCtrl(me); if (!pc) return; const uint32_t a = ActIdOf(pc);
     if (a != 0xFFFFFFFFu && a != g_rpn_act) {   // the player started a new act: a plain attack with a known (or assumed) first hit frame is evidence
         g_rpn_act = a;
@@ -176,7 +177,7 @@ static __attribute__((noinline)) void RpnTick(void) {
         if (fh < 0 && file != g_da_pfile) { const int fb = DaFirstHitM(g_da_pfile, a, pmo); if (fb >= 0) fh = fb; }
         if (fh < 0 && g_ev_on && g_ev_defhit > 0 && DaPlayerSwing(pmo)) fh = g_ev_defhit;
         if (fh >= 0 && DaPlayerMoveAllowed(pmo, g_da_mmin, g_da_mmax)) {
-            int nearE = 0; uint64_t list[RX_LIST_GUARD]; const int n = RxList(list, RX_LIST_GUARD);
+            int nearE = 0; uint64_t list[RX_LIST_GUARD]; const int n = RxNear(list, RX_LIST_GUARD, me, g_rpn_obs);
             for (int i = 0; i < n && !nearE; ++i) { const uint64_t c = list[i]; if (!RxAliveEnemy(c, me)) continue; const int d = RxDist(c, me); if (d >= 0 && d <= g_rpn_obs && RpnEligible(c, now32, 0)) nearE = 1; }
             if (nearE) {
                 const DrRead rd = DrCheck(&g_rpn_hist, a, now32, &g_rpn_rc); DrPush(&g_rpn_hist, a, now32);
@@ -189,7 +190,7 @@ static __attribute__((noinline)) void RpnTick(void) {
     const ULONGLONG el = now - g_rpn_p.t0; if (el > 2500) { g_rpn_p.on = 0; return; }
     uint64_t list[RX_LIST_GUARD]; int n = 0; static uint64_t cand[32]; static int cd[32], cf[32];
     if (!g_rpn_p.dodged && el >= (ULONGLONG)RpnDodgeDue(g_rpn_p.fh, g_rpn_dlead)) {
-        g_rpn_p.dodged = 1; n = RxList(list, RX_LIST_GUARD); int nc = 0;
+        g_rpn_p.dodged = 1; n = RxNear(list, RX_LIST_GUARD, me, g_rpn_drange); int nc = 0;
         for (int i = 0; i < n && nc < 32; ++i) { const uint64_t c = list[i]; if (!RxAliveEnemy(c, me)) continue; const int d = RxDist(c, me); if (d < 0 || d > g_rpn_drange) continue;
             int f = -1; if (!RpnEligible(c, now32, &f)) continue; const int st = RxStateOf(c, now32); if (st == RX_ST_BUSY || st == RX_ST_REACT) continue;
             const int k = RpnSlot(c, now); if (g_rpn_e[k].cdD && now - g_rpn_e[k].cdD < (ULONGLONG)g_rpn_dcd) continue; if (FrcOwned(c, FRC_PRI_PUNISH, now32)) continue; cand[nc] = c; cd[nc] = d; cf[nc] = f; ++nc; }

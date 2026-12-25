@@ -1,5 +1,5 @@
 // GENERATED 2026-12-16 offline (v3.00.01 + DLC archives): chara key +0x64, name +0xA0 (archive_17 English), move file = id at +0x21C (archive_08), placements = mission tables key +4 pos +0x40/+0x48.
-// DLC / new-patch REGULAR enemy types that kElKindKey did not know. kind: 0 yokai, 1 human; role: 0 melee, 1 skirmisher, 2 ranged. Name-classified; yokai bosses (base HP >= 8000: Yatsu-no-Kami, Tatarimokke, Tsuchigumo ...), duel variants, ally NPCs and one-offs are NOT listed (= excluded).
+// DLC / new-patch REGULAR enemy types that kElKindKey did not know. kind: 0 yokai, 1 human (roles: elite_role_gen.h). Name-classified; yokai bosses (base HP >= 8000: Yatsu-no-Kami, Tatarimokke, Tsuchigumo ...), duel variants, ally NPCs and one-offs are NOT listed (= excluded).
 // 2026-12-22: 6 of the 11 below removed again (665531, 155915, 244898, 984728, 322455, 471927): their own move files hold only 4-13 moves; 665531 vanished 5 s after spawning.
 // d68: +11 unplaced DLC2 sibling rows (Doronyudo x3, Fuku Kappa x2, Garappa, Takurobi, Rebel Member x4) cloned onto their placed name-mates' cells (same model, assets loaded there). Bosses/NPCs stay excluded.
 #pragma once
@@ -7,11 +7,9 @@
 #define DLC_NKEY 57
 static const uint32_t kDlcKey[DLC_NKEY] = {25701,31978,32745,39022,51908,60469,65438,77891,111243,149808,214635,218579,240622,252006,271960,272983,278238,279367,322604,326026,342264,375616,401434,489938,512025,521423,524660,563516,565885,576149,604933,618519,621629,651974,660021,664980,682946,704208,714906,743166,766716,766841,774101,798417,808646,838145,841488,881869,890939,916093,933423,991293,569286,21288,446611,221029,549174};
 static const uint8_t kDlcKind[DLC_NKEY] = {1,1,1,1,1,1,1,1,1,0,1,1,1,1,1,0,1,0,1,1,1,1,1,1,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,1,0,1,0,1,1,1,1,1,1,1,0,1,1,1,1};
-static const uint8_t kDlcRole[DLC_NKEY] = {0,0,0,0,0,0,0,0,0,0,0,0,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,0,0,0,0,0,2,0,0,0,0,0,0,0,0,0,0};
 /* names: 25701=Rebel Member; 31978=Rebel Member; 32745=Rebel Member; 39022=Rebel Member; 51908=Rebel Member; 60469=Rebel Member; 65438=Black Knight; 77891=Rebel Member; 111243=Rebel Member; 149808=Abura-sumashi; 214635=Rebel Member; 218579=Rebel Member; 240622=Alchemist Soldier; 252006=Shogunate Soldier; 271960=Rebel Member; 272983=Garappa; 278238=Rebel Member; 279367=Doronyudo; 322604=Rebel Member; 326026=Rebel Member; 342264=Takeda Soldier; 375616=Rebel Member; 401434=Rebel Member; 489938=Rebel Member; 512025=Doronyudo; 521423=Rebel Member; 524660=Shinsengumi Member; 563516=Rebel Member; 565885=Rebel Member; 576149=Rebel Member; 604933=Rebel Member; 618519=Rebel Ronin; 621629=Rebel Member; 651974=Rebel Member; 660021=Yamatai Soldier; 664980=Rebel Member; 682946=Rebel Member; 704208=Rebel Member; 714906=Rebel Member; 743166=Black Knight; 766716=Takurobi; 766841=Black Knight; 774101=Garappa; 798417=Alchemist; 808646=Fuku Kappa; 838145=Kamakura Warrior; 841488=Alchemist Soldier; 881869=Rebel Member; 890939=Yamatai Soldier; 916093=Alchemist; 933423=Rebel Member; 991293=Shinsengumi Member; 984728=Doronyudo; 322455=Doronyudo; 471927=Doronyudo; 665531=Fuku Kappa; 569286=Fuku Kappa; 244898=Garappa; 155915=Takurobi; 21288=Rebel Member; 446611=Rebel Member; 221029=Rebel Member; 549174=Rebel Member */
 static int DlcIdx(uint32_t k) { for (int i = 0; i < DLC_NKEY; ++i) if (kDlcKey[i] == k) return i; return -1; }
 static int DlcKind(uint32_t k) { const int i = DlcIdx(k); return i < 0 ? 2 : kDlcKind[i]; }
-static int DlcRole(uint32_t k) { const int i = DlcIdx(k); return i < 0 ? 0 : kDlcRole[i]; }
 typedef struct { int32_t cx, cz; uint32_t key; } DlcPos;   /* one entry per type per 30 m cell */
 #define DLC_NPOS 889
 static const DlcPos kDlcPos[DLC_NPOS] = {

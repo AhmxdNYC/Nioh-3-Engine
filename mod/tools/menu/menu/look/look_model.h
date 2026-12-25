@@ -265,7 +265,8 @@ inline void Hints(View& v) {
             const int st = menu_style::g_btnStyle;
             add(lookview::PadName("A", st), "Type"); add(lookview::PadName("B", st), "Delete"); add(lookview::PadName("X", st), "Space");
             add(lookview::PadName("Y", st), "Caps"); add(lookview::PadName("RB", st), "Done");
-        } else if (InputModality() == MOD_KEY) { add("Enter", rbox::g_focus == rbox::fText ? "New line" : "Select"); add("Ctrl+Enter", "Send"); add("Up / Down", "Rows"); add("Esc", "Cancel"); }
+        } else if (InputModality() == MOD_KEY && rbox::g_line) { add("Enter", rbox::g_focus == rbox::fText ? "Save" : "Select"); add("Ctrl+V", "Paste"); add("Up / Down", "Rows"); add("Esc", "Cancel"); }
+        else if (InputModality() == MOD_KEY) { add("Enter", rbox::g_focus == rbox::fText ? "New line" : "Select"); add("Ctrl+Enter", "Send"); add("Up / Down", "Rows"); add("Esc", "Cancel"); }
         else {
             const int st = menu_style::g_btnStyle;
             add(lookview::PadName("A", st), "Select"); add(lookview::PadName("B", st), "Cancel"); add("Up / Down", "Move");
@@ -302,19 +303,19 @@ inline void ReportDialog(View& v, ULONGLONG t) {
     const int len = rbox::g_len;
     ReleaseSRWLockShared(&rbox::g_lock);
     char st[300] = "";
-    const reports::State ss = reports::Status(st, sizeof st);
+    const reports::State ss = rbox::g_line ? reports::State{} : reports::Status(st, sizeof st);
     const bool text = rbox::g_focus == rbox::fText || rbox::g_focus == rbox::fGrid;
     v.dialog = v.dlgHasInput = true;
-    v.dlgTitle = "Report a problem";
+    v.dlgTitle = rbox::g_line ? rbox::g_lineTitle : "Report a problem";
     v.dlgInput = copy;
     v.dlgCaret = text && !rbox::g_steam && (t / 500) % 2 == 0 ? len : -1;
     const char* how = len || rbox::g_grid ? "" : rbox::g_steam ? "  (Steam keyboard is open)" : rbox::g_via[0] == 'p' ? "  Press the select button to type with the controller." : "  Type here.";
     char cnt[64];
-    snprintf(cnt, sizeof cnt, "%d / %d characters", len, rbox::kMax);
-    v.dlgText = std::string("What just went wrong?") + how + "\n" + cnt + "\n" +
-                (rbox::g_hint[0] ? rbox::g_hint : st[0] ? st : "Sends your text, the mod report and the recent logs. No name or Steam id: user folders become <user>.");
-    const bool sent = ss == reports::State::Sent;
-    const char* names[3] = {ss == reports::State::Sending ? "Sending..." : "Send", sent ? "Close" : "Cancel", "Open website & folder"};
+    snprintf(cnt, sizeof cnt, "%d / %d characters", len, rbox::MaxChars());
+    v.dlgText = std::string(rbox::g_line ? "Type or paste, then Save." : "What just went wrong?") + how + "\n" + cnt + "\n" +
+                (rbox::g_hint[0] ? rbox::g_hint : rbox::g_line ? rbox::g_lineHelp.c_str() : st[0] ? st : "Sends your text, the mod report and the recent logs. No name or Steam id: user folders become <user>.");
+    const char* names[3];
+    rbox::ButtonNames(names, ss);
     for (int i = 0; i < 3; ++i) {
         lookview::Row b;
         b.id = rbox::fSend + i;

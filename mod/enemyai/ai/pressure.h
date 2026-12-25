@@ -63,7 +63,7 @@ static int PrSlot(uint64_t chr, uint64_t now) {
     const int k = fr >= 0 ? fr : old; memset(&g_pr[k], 0, sizeof g_pr[k]); g_pr[k].chr = chr; g_pr[k].seenT = now; return k;
 }
 static int PrSlotFind(uint64_t chr) { for (int i = 0; i < PR_N; ++i) if (g_pr[i].chr == chr) return i; return -1; }
-static int g_pr_capheat = 3, g_pr_capplus = 1, g_pr_guar = 4, g_pr_guarcd = 1200;   // 2026-12-07 heat extras: +CapPlus attackers at heat >= CapHeat; a step-out/reversal is certain at heat >= GuaranteeHeat (cooldown GuaranteeCdMs)
+static int g_pr_guar = 4, g_pr_guarcd = 1200;   // 2026-12-07 heat extras: a step-out/reversal is certain at heat >= GuaranteeHeat (cooldown GuaranteeCdMs)
 static int g_pr_grp = 1, g_pr_grpcm = 1200, g_pr_grpheat; static volatile LONG g_pr_n_grp;   // 2026-12-07 group-wide heat: every engaged enemy near you uses the highest heat of the fight (the one you hit is in hit-stun and cannot attack)
 static int g_pr_stagcut = 0, g_pr_stagmin = 40, g_pr_kihot = 0, g_pr_kihotmax = 40;   // 2026-12-15 [Pressure] StaggerCutPerHeat / StaggerMinPct (shorter stagger while hot), KiRegenPerHeat / KiRegenHotMax (extra human Ki regen while hot)
 static int g_pr_baseheat = 0;   // 2026-12-08 [Pressure] BaseHeat: a floor under every enemy's heat, with or without a hit yet - "heat level N is the default for everyone", not something you have to earn by stringing hits. Only moves the aggression% (PrAggFor) and the group-wide chance bonus / cap bump (PrTick's maxHeat); it does NOT make an untouched enemy do a step-out/reversal (breakout.h only looks at an enemy you have actually been hitting).
@@ -157,7 +157,7 @@ static __attribute__((noinline)) int PrForceId(uint64_t c, uint32_t id) { return
 static void BkPlayerTick(uint64_t me, DWORD now32); static void BkEnemy(int k, uint64_t me, uint64_t now, int react, int stunEnd); static void BkLoadIni(const char* ini);
 static void PrTick(void) {
     if (g_pr_hitlog) PrTrace();   // deflect research: move trace while the hit log is on (independent of Enable)
-    if (!g_pr_on) { g_pr_bonus = 0; InterlockedExchange(&g_ga_heat_cap, 0); return; }
+    if (!g_pr_on) { g_pr_bonus = 0; return; }
     static ULONGLONG last; const ULONGLONG now = GetTickCount64(); if (now - last < 15) return; last = now;   // 15 ms = one frame: a gap in a combo is only a few frames long
     if (!g_pr_rng) g_pr_rng = (uint32_t)now ^ 0x51ED270Bu;
     const uint64_t me = PlayerChar(); if (!me) return;
@@ -175,7 +175,6 @@ static void PrTick(void) {
     }
     if (maxHeat < g_pr_baseheat) maxHeat = g_pr_baseheat;
     g_pr_grpheat = maxHeat;
-    InterlockedExchange(&g_ga_heat_cap, g_pr_capheat > 0 && maxHeat >= g_pr_capheat ? g_pr_capplus : 0);
     g_pr_bonus = PrBonusPts(maxHeat, g_pr_bpt, g_pr_bcap);
 }
 static void PrApply(void) { g_ga_pr_pct = PrAggFor; g_ga_pr_stag = PrStagNow; g_kr_hot_pct = PrKiHotNow; g_ga_pr_on = g_pr_on && g_pr_agg > 0; if (g_pr_on) { if (g_ga_pr_on && g_ga_enable) GaInstallTick(); } else g_pr_bonus = 0; }
@@ -191,13 +190,12 @@ static void PrLoadIni(const char* ini) { g_pr_hitlog = DevIniInt("Debug", "Press
     g_pr_escshare = (int)GetPrivateProfileIntA("Pressure", "StepOutSharePct", 60, ini); g_pr_cd = (int)GetPrivateProfileIntA("Pressure", "EscapeCooldownMs", 3500, ini);
     g_pr_bpt = (int)GetPrivateProfileIntA("Pressure", "ChanceBonusPerHeat", 3, ini); g_pr_bcap = (int)GetPrivateProfileIntA("Pressure", "ChanceBonusMax", 25, ini);
     g_pr_reach = (int)GetPrivateProfileIntA("Pressure", "ReachCm", 1500, ini) ;
-    g_pr_capheat = (int)GetPrivateProfileIntA("Pressure", "CapHeat", 3, ini); g_pr_capplus = (int)GetPrivateProfileIntA("Pressure", "CapPlus", 1, ini); if (g_pr_capplus < 0) g_pr_capplus = 0; if (g_pr_capplus > 2) g_pr_capplus = 2;
     g_pr_guar = (int)GetPrivateProfileIntA("Pressure", "GuaranteeHeat", 4, ini); g_pr_guarcd = (int)GetPrivateProfileIntA("Pressure", "GuaranteeCdMs", 1200, ini); if (g_pr_guarcd < 0) g_pr_guarcd = 0;
     g_pr_grp = GetPrivateProfileIntA("Pressure", "GroupHeat", 1, ini) != 0; g_pr_grpcm = (int)GetPrivateProfileIntA("Pressure", "GroupHeatCm", 1200, ini); if (g_pr_grpcm < 300) g_pr_grpcm = 300;
     g_pr_baseheat = (int)GetPrivateProfileIntA("Pressure", "BaseHeat", 0, ini);
     g_pr_stagcut = EcClamp((int)GetPrivateProfileIntA("Pressure", "StaggerCutPerHeat", 0, ini), 0, 20); g_pr_stagmin = EcClamp((int)GetPrivateProfileIntA("Pressure", "StaggerMinPct", 40, ini), 10, 100);
     g_pr_kihot = EcClamp((int)GetPrivateProfileIntA("Pressure", "KiRegenPerHeat", 0, ini), 0, 30); g_pr_kihotmax = EcClamp((int)GetPrivateProfileIntA("Pressure", "KiRegenHotMax", 40, ini), 0, 150);
-    Log("PRESSURE heat extras: stagger -%d%% per heat (floor %d%% of StaggerMs), human Ki regen +%d pts per heat (max +%d)", g_pr_stagcut, g_pr_stagmin, g_pr_kihot, g_pr_kihotmax);
+    Log("PRESSURE heat extras: stagger -%d%% per heat (floor %d%% of [GroupAI] GapMs), human Ki regen +%d pts per heat (max +%d)", g_pr_stagcut, g_pr_stagmin, g_pr_kihot, g_pr_kihotmax);
     if (g_pr_c.gap < 300) g_pr_c.gap = 300; if (g_pr_c.start < 1) g_pr_c.start = 1; if (g_pr_c.step < 1) g_pr_c.step = 1; if (g_pr_c.maxHeat < 1) g_pr_c.maxHeat = 1; if (g_pr_c.maxHeat > 12) g_pr_c.maxHeat = 12;
     if (g_pr_baseheat < 0) g_pr_baseheat = 0; if (g_pr_baseheat > g_pr_c.maxHeat) g_pr_baseheat = g_pr_c.maxHeat;
     if (g_pr_c.decayMs < 200) g_pr_c.decayMs = 200; if (g_pr_c.hold < 0) g_pr_c.hold = 0; if (g_pr_c.hold > 60000) g_pr_c.hold = 60000; if (g_pr_agg < 0) g_pr_agg = 0; if (g_pr_aggmax < 100) g_pr_aggmax = 100; if (g_pr_aggmax > 600) g_pr_aggmax = 600;

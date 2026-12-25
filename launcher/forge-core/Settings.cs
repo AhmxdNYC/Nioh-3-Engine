@@ -766,7 +766,8 @@ namespace Shrine {
                     r.TryGetValue("Items", out itemsStr);
                     if (string.IsNullOrEmpty(type) || string.IsNullOrEmpty(label) || string.IsNullOrEmpty(section) || string.IsNullOrEmpty(key))
                         continue;
-                    if (defStr == null) defStr = "0";
+                    bool texty = type.Equals("text", StringComparison.OrdinalIgnoreCase) || type.Equals("copy", StringComparison.OrdinalIgnoreCase);
+                    if (defStr == null) defStr = texty ? "" : "0";
                     var item = new SettingItem {
                         Id = "Manifest:" + modName + ":" + section + "." + key,
                         Source = modName,
@@ -799,6 +800,8 @@ namespace Shrine {
                     } else if (type.Equals("key", StringComparison.OrdinalIgnoreCase)) {
                         item.Kind = SettingKind.Choice;
                         item.Choices.AddRange(ManifestKeyChoices);
+                    } else if (texty) {
+                        item.Kind = SettingKind.Text;  // copy rows too: a box is where text can be selected and copied
                     } else {
                         continue;
                     }

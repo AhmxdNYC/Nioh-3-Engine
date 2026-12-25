@@ -1,8 +1,8 @@
-"""gen_roles_header.py <Nioh3-Modding-Local> <out roles_data_gen.h> - per AI file (reactions file order): primary / secondary role + fixed flag,
-from ai_pools/enemy_safe_pools_summary.tsv (column `roles`, `roles_from`). Run: py -I mod/enemyai/tools/gen_roles_header.py <modlocal> <out.h>"""
-import csv, re, sys, os
+"""gen_roles_header.py <Nioh3-Modding-Local> <out roles_data_gen.h> <dir with the unpacked archive_03 files> <dir with the unpacked archive_17 files> - per AI file (reactions file order):
+primary / secondary role + fixed flag, from ai_pools/enemy_safe_pools_summary.tsv (column `roles`, `roles_from`), and the characters whose build gives them another role than their move file (kRoKey)."""
+import csv, re, struct, sys, os
 ROLES = ["None", "Presser", "Breaker", "Anchor", "Skirmisher", "Ranged", "Disruptor", "Swarmer", "Zoner", "Support", "Setup", "Magnet"]
-ml, out = sys.argv[1], sys.argv[2]
+ml, out, A3, A17 = sys.argv[1:5]
 rows = {r['ai_file'].upper(): r for r in csv.DictReader(open(os.path.join(ml, 'ai_pools', 'enemy_safe_pools_summary.tsv'), encoding='utf-8'), delimiter='\t')}
 src = open(os.path.join(os.path.dirname(os.path.abspath(out)), 'reactions_data_gen.h')).read()
 keys = re.findall(r'0x([0-9A-Fa-f]{8})', re.search(r'kRxFileKey\[[^\]]*\]\s*=\s*\{([^}]*)\}', src).group(1))
@@ -20,19 +20,36 @@ for r in csv.DictReader(open(os.path.join(ml, 'ai_pools', 'yokai_roles_review.ts
     k = r['Main AI file'].strip().upper(); t = parse(r['Suggested role(s)'])
     if k and t and not r['Tier'].startswith('Free'): review[k] = t
 # user overrides (2026-12-03 16:59): Oni-bi = Magnet (contact damage: it should stay on the player); Flying Bolt = Skirmisher first (lunges from far away), Support second (slow cloth)
-OVERRIDE = {'B46C2B99': ['Magnet', 'Support'], 'BB272FEB': ['Skirmisher', 'Support']}
+OVERRIDE = {'B46C2B99': ['Magnet', 'Support'], 'BB272FEB': ['Skirmisher', 'Support'],
+            # 2026-12-22: the DLC yokai get one fixed role per type like every other yokai (their moves: slow and heavy with shots / grabs, the kappa-like Garappa up close), Biwa Boku-boku and two Jailer Oni files too
+            '38CE6BC7': ['Anchor', 'Ranged'], '28900D68': ['Zoner', 'Breaker'], 'FD292269': ['Breaker', 'Presser'], '9EC60595': ['Presser', 'Breaker'], '88643664': ['Ranged', 'Zoner'], '591BC770': ['Anchor', 'Breaker'],
+            '2C7F6F72': ['Anchor', 'Breaker'], '46A235C8': ['Skirmisher', 'Breaker'], 'D7A5E1C4': ['Support', 'Setup'], 'FCEE1395': ['Ranged', 'Zoner'], 'A3412C7B': ['Breaker', 'Anchor'], '36495FDC': ['Zoner', 'Breaker']}
+# human bosses and soldiers share move files that also hold the bows and guns of every human: by their moves they came out as Ranged, so 34 of our 35 elites ran as archers. Not fixed: they fill what the group lacks, like any human
+FLEX = {'98F9DCE2': ['Presser', 'Breaker'], '748E8B76': ['Presser', 'Breaker'], 'EC38D185': ['Presser', 'Breaker'], 'B1F2FCDD': ['Presser', 'Breaker'], '95A50CA1': ['Presser', 'Breaker']}
+# the build decides (user review 2026-12-03, DESIGN 8.6): small Jailer Oni Ranged / Zoner (they share the big one's move file), a grown Gaki Breaker. scale = chara row +2D8
+BUILD = [('Jailer Oni', lambda s: s < 0.8, ['Ranged', 'Zoner']), ('Gaki', lambda s: s > 1.3, ['Breaker', 'Presser']), ('Thorned Gaki', lambda s: s > 1.3, ['Breaker', 'Presser'])]
 vals = []
 for k in keys:
     r = rows[k.upper()]
     reviewed = r['roles_from'].startswith('user review') or r['roles_from'] == 'never touch'   # the pools already carry the user's FINAL review (DESIGN 8.6, incl. Support / Setup)
-    t = OVERRIDE.get(k.upper()) or (parse(r['roles']) if reviewed else None) or review.get(k.upper()) or parse(r['roles'])
+    t = FLEX.get(k.upper()) or OVERRIDE.get(k.upper()) or (parse(r['roles']) if reviewed else None) or review.get(k.upper()) or parse(r['roles'])
     p = ROLES.index(t[0]) if t else 0; q = ROLES.index(t[1]) if len(t) > 1 else 0
-    fixed = k.upper() in OVERRIDE or k.upper() in review or r['roles_from'].startswith('user review') or r['roles_from'] == 'never touch'
+    fixed = k.upper() not in FLEX and (k.upper() in OVERRIDE or k.upper() in review or r['roles_from'].startswith('user review') or r['roles_from'] == 'never touch')
     vals.append(p | q << 4 | (256 if fixed else 0))
+fx = [x for x in os.listdir(A17) if x.startswith('27158B1C')][0]; b = open(os.path.join(A17, fx), 'rb').read(); TX = {}; p = 0
+while p + 8 <= len(b):
+    h, l = struct.unpack_from('<II', b, p)
+    if l > 4000 or p + 8 + 2 * l > len(b): break
+    TX[h] = b[p + 8:p + 8 + 2 * l].decode('utf-16le', 'ignore').rstrip('\0'); p += 8 + 2 * l
+fx = [x for x in os.listdir(A3) if x.startswith('C4E1CBAE')][0]; b = open(os.path.join(A3, fx), 'rb').read(); bykey = {}
+for i in range((len(b) - 8) // 924):
+    r = 8 + 924 * i; k, = struct.unpack_from('<I', b, r + 0x64); n = TX.get(struct.unpack_from('<I', b, r + 0xA0)[0], ''); sc, = struct.unpack_from('<f', b, r + 0x2D8)
+    for name, test, t in BUILD:
+        if n == name and test(sc): bykey[k] = ROLES.index(t[0]) | ROLES.index(t[1]) << 4 | 256
 with open(out, 'w', newline='\n') as f:
     f.write("// roles_data_gen.h - GENERATED by mod/enemyai/tools/gen_roles_header.py from ai_pools/enemy_safe_pools_summary.tsv. Do not edit.\n"
             "// Per AI file (index = reactions file index): bits 0-3 primary role, 4-7 secondary role (0 = none), bit 8 = fixed (reviewed yokai: never re-assigned).\n"
             "#pragma once\n#include <stdint.h>\n#include \"reactions_data_gen.h\"\nstatic const uint16_t kRoData[RX_NFILES] = {\n")
     for i in range(0, len(vals), 16): f.write("    " + ",".join(str(v) for v in vals[i:i + 16]) + ",\n")
-    f.write("};\n")
-print(len(vals), 'files,', sum(1 for v in vals if v & 256), 'fixed')
+    f.write("};\n// characters whose build decides (same bits), by character key\n#define RO_NKEY %d\nstatic const struct { uint32_t key; uint16_t v; } kRoKey[RO_NKEY] = {\n    " % len(bykey) + ', '.join('{%d, %d}' % e for e in sorted(bykey.items())) + "\n};\n")
+print(len(bykey), 'characters by build,', len(vals), 'files,', sum(1 for v in vals if v & 256), 'fixed')

@@ -252,6 +252,15 @@ static int SmEnemyRemove(int id) {
     ReleaseSRWLockExclusive(&g_bsLock);
     return ok;
 }
+static int SmEnemyPreload(const uint32_t* chr, int n) {
+    int k;
+    if (!g_ready || !g_spawnOk || n < 0 || n > N3_EN_PRELOAD || (n && !chr)) return 0;
+    AcquireSRWLockExclusive(&g_bsLock);
+    if (n != g_enPre.nWant || memcmp(g_enPre.want, chr, sizeof *chr * (size_t)n)) { if (n) memcpy(g_enPre.want, chr, sizeof *chr * (size_t)n); g_enPre.nWant = n; g_enPre.ready = 0; }
+    k = g_enPre.ready;
+    ReleaseSRWLockExclusive(&g_bsLock);
+    return k;
+}
 static int SmEnemyIs(uint32_t handle) {
     int ok = 0;
     AcquireSRWLockShared(&g_bsLock);
@@ -304,12 +313,12 @@ static void BsTablesInit(void) {
     b.catalogue = BsCatalogueApi;
     s.hdr.size = sizeof s; s.hdr.version = N3_SUMMON_VERSION;
     s.chr_of = SmChrOf; s.can = SmCan; s.spawn = SmSpawn; s.despawn = SmDespawn; s.despawn_owner = SmDespawnOwner; s.last_why = SmLastWhy;
-    s.enemy_queue = SmEnemyQueue; s.enemy_info = SmEnemyInfo; s.enemy_cancel = SmEnemyCancel; s.enemy_remove = SmEnemyRemove; s.enemy_is = SmEnemyIs;
+    s.enemy_queue = SmEnemyQueue; s.enemy_info = SmEnemyInfo; s.enemy_cancel = SmEnemyCancel; s.enemy_remove = SmEnemyRemove; s.enemy_is = SmEnemyIs; s.enemy_preload = SmEnemyPreload;
     g_bosses_api = b; g_summon_api = s;
 }
 static void BsCapsSet(void) {
     g_bosses_api.caps = N3_BOSSES_CAP_SLOTS | (g_barOk ? N3_BOSSES_CAP_BAR | N3_BOSSES_CAP_NATIVE | N3_BOSSES_CAP_BOSSMODE : 0) | (g_lifeOk ? N3_BOSSES_CAP_PLAYERDIED : 0) | (g_catOk ? N3_BOSSES_CAP_NAMES : 0) | (g_hpSetOk ? N3_BOSSES_CAP_HPSET : 0);
-    g_summon_api.caps = (g_spawnOk ? N3_SUMMON_CAP_SPAWN | N3_SUMMON_CAP_ENEMY : 0) | (g_fadeOk ? N3_SUMMON_CAP_FADE : 0) | (g_catOk ? N3_SUMMON_CAP_CATALOG : 0);
+    g_summon_api.caps = (g_spawnOk ? N3_SUMMON_CAP_SPAWN | N3_SUMMON_CAP_ENEMY | (DynShareOk() ? N3_SUMMON_CAP_SHARE : 0) : 0) | (g_fadeOk ? N3_SUMMON_CAP_FADE : 0) | (g_catOk ? N3_SUMMON_CAP_CATALOG : 0);
 }
 
 // ---- interim lookup (no v4 Core): the same tables, own reference counts ----
@@ -357,6 +366,7 @@ static DWORD WINAPI BsWorker(LPVOID p) {
     if (!g_spawnOk) { Log("BOSSES: summon off, game address(es)%s not found on this build", m1); PSkip_Off("Bosses", "boss summon (game address not found)", NULL); }
     if (!g_barOk) { Log("BOSSES: boss HP bar off, game address(es)%s not found on this build", m2); PSkip_Off("Bosses", "boss HP bar (game address not found)", NULL); }
     BsCatLoad();
+    if (g_spawnOk) Log("BOSSES: several enemies on one owner placement: %s", DynShareOk() ? "on" : "off (the game's slot code looks different on this build), one each");
     BsCapsSet();
     InterlockedExchange(&g_ready, 1);
     Log("BOSSES ready: summon %s, HP bar %s, fade %s, catalogue %s; dormant until a mod uses it", g_spawnOk ? "on" : "OFF", g_barOk ? "on" : "OFF", g_fadeOk ? "on" : "off", g_catOk ? "on" : "OFF");

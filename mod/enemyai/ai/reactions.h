@@ -25,6 +25,7 @@
 #include <string.h>
 #include <math.h>
 #include "reactions_data_gen.h"
+#include "chara_file_gen.h"   // character -> his move file, from the game data
 #include "force_lock.h"   // FrcOwned/FrcClaim - shared priority lock vs squad/pressure/flank (2026-12-07)
 
 // ---- pure logic ------------------------------------------------------------------------------------------------------------
@@ -103,8 +104,13 @@ static int RxBestFile(const uint16_t* votes, int rows) {
 // ENGINE-RUN STATES (crash 2026-12-21 21:43): motion 9000-9199 holds acts the game enters and leaves by itself (no transition leads there). A forced move into
 // Hijikata's 0x697 (motion 9100) was followed 3 ms later by a game crash (Nioh3.exe+0xA219D, null object). Never force an enemy while it is in one.
 static int RxEngineMotion(int motion) { return motion >= 9000 && motion < 9200; }
+// Motions from 30000 up are hit reactions, but for a few sets of ATTACKS (move sheet, 2026-12-22): 41000-43999 and 51000-51999 (all attacks of Mikoshi Nyudo, Jubei's stances), 64000-64499 (all
+// attacks of the splitstaff ninja 5D68E0A7). They read as "being hit": nobody seemed to attack while they did.
+static int RxAttackSet(int motion) { return (motion >= 41000 && motion < 44000) || (motion >= 51000 && motion < 52000) || (motion >= 64000 && motion < 64500); }
+static int RxIsReact(int motion) { return motion >= RX_REACT_MOTION && !RxAttackSet(motion); }
 static int RxState(int motion, int mode, int known, int last, float frame) {
-    if (motion >= RX_REACT_MOTION) return RX_ST_REACT;
+    if (RxIsReact(motion)) return RX_ST_REACT;
+    if (mode && RxAttackSet(motion)) known = 1;   // an attack, whether the table knows it or not
     if (mode == 0 || !known) return RX_ST_FREE;
     if (mode == 2 && last >= 0 && frame > (float)last) return RX_ST_TAIL;
     return RX_ST_BUSY;
@@ -178,6 +184,8 @@ static const uint32_t kRxBossKeys[] = {
     0x13CB12A5u, 0x25F5C14Du, 0xAC428900u, 0x0B1085DBu, 0x18E76800u,   /* CE_RYOUMENSUKUNA_00 / _01 */
     0x248ADFC8u, 0x123CE4CCu, 0x22A9D51Fu, 0xCAD87F9Du,       /* CE_SORANAKI_* (Death Veil) */
     0x5EB7FA06u, 0xE5D7F891u, 0xFA5FBD42u, 0x00A4B656u, 0xD19BBCBFu, 0xD747D6FBu,   /* yokai forms of human bosses */
+    // 2026-12-23, DLC audit: Giant Toad, Yui Shosetsu, Kanai Hanbei (yokai forms), Fabricated Warrior; Jakotsu-baba, Bloodedge Demon, three demons, Ibaraki Doji, Hiruko (3), Kusanagi, Yamagata
+    0x98A39544u, 0x1575F98Fu, 0xA3EFAE15u, 0xA50B9635u, 0x4AE9D22Fu, 0x585AE9ECu, 0xBDB50E0Du, 0x1BDDD36Fu, 0x10465DAFu, 0x2820CE74u, 0x1F9ED5A4u, 0xDA859533u, 0x2E84FBFAu, 0x7670C402u, 0x20FB1583u,
 };
 // HANDS OFF (user 2026-12-21): alchemists and Onmyo mages are great adds with their own AI, and forcing their moves tested badly. Their move files are
 // never forced, held or re-timed by anything in this mod (they still count as engaged enemies). A2356ED4 / A2975C9B mages, 45D2ACC0 Alchemist, A204F078 Alchemist Soldier.
@@ -285,8 +293,8 @@ static RxLearnTab g_rx_lt;
 static uint32_t g_rx_rng, g_rx_prev = 0xFFFFFFFFu;
 static DWORD g_rx_pending, g_rx_deadline, g_rx_last_squad, g_rx_last_tick, g_rx_last_save, g_rx_tick_n;
 static int g_rx_pending_bit, g_rx_key_down, g_rx_nlog;
-enum { RX_CHR_MAX = 64, RX_SCAN_MAX = 2500, RX_SCAN_BAD = 6, RX_LIST_GUARD = 1024 };
-static struct { uint64_t chr, lo, hi; int file; uint32_t lastId; DWORD lastFire, seen; } g_rx_chr[RX_CHR_MAX];
+enum { RX_CHR_MAX = 160, RX_SCAN_MAX = 2500, RX_SCAN_BAD = 6, RX_LIST_GUARD = 1024 };
+static struct { uint64_t chr, who, lo, hi; int file, aware, foreign; uint32_t lastId; DWORD lastFire, seen, awareT; } g_rx_chr[RX_CHR_MAX];
 
 static __attribute__((noinline)) int RxRd32(uint64_t a, uint32_t* o) { __try { *o = *(volatile uint32_t*)a; return 1; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; } }
 static __attribute__((noinline)) int RxRd16(uint64_t a, uint16_t* o) { __try { *o = *(volatile uint16_t*)a; return 1; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; } }
@@ -301,12 +309,19 @@ static int RxDist(uint64_t a, uint64_t b) {
     const float dx = p[0] - q[0], dy = p[1] - q[1], dz = p[2] - q[2];
     return (int)sqrtf(dx * dx + dy * dy + dz * dz);
 }
+// One tick of ours looks at the same characters some 15 times (every feature walks the list). Inside the tick (RxFrame) the list and "is he a living enemy" are read once and kept; the hooks,
+// which the game may call on other threads, read for themselves.
+static volatile DWORD g_rx_tid; static uint32_t g_rx_tn; static int g_rx_lcn = -1; static uint64_t g_rx_lc[RX_LIST_GUARD]; static struct { uint64_t c; uint32_t tn; int alive; } g_rx_fact[256];
+static void RxFrame(int on) { if (on) { ++g_rx_tn; g_rx_lcn = -1; } g_rx_tid = on ? GetCurrentThreadId() : 0; }
+static int RxInFrame(void) { return g_rx_tid && g_rx_tid == GetCurrentThreadId(); }
+static int (*g_rx_gone)(uint64_t c);   // solo_tick.h: he is switched off, nobody of the mod sees him
+static int RxAliveRead(uint64_t c) { uint32_t alive = 0; if (g_rx_gone && g_rx_gone(c)) return 0; return RxRd32(c + OFF_ENEMYFLAG, &alive) && alive == 0xFFFFFFFFu && RxBrain(c) && RxHostileTeam(ActorTeam(c)); }
 static int RxAliveEnemy(uint64_t c, uint64_t pl) {  // live AI character (same test as the native veto walk: [chr+0xAB84] == -1, has a brain)
-    uint32_t alive = 0;
-    return c && c != pl && RxRd32(c + OFF_ENEMYFLAG, &alive) && alive == 0xFFFFFFFFu && RxBrain(c) && RxHostileTeam(ActorTeam(c));
+    if (!c || c == pl) return 0; if (!RxInFrame()) return RxAliveRead(c);
+    __typeof__(g_rx_fact[0])* f = &g_rx_fact[(c >> 6 ^ c >> 14) & 255]; if (f->c != c || f->tn != g_rx_tn) { f->alive = RxAliveRead(c); f->c = c; f->tn = g_rx_tn; } return f->alive;
 }
 // character list, hookless: [8C8C00()] = sentinel, node = [sentinel], next = [node], chr = [node+0x10]
-static int RxList(uint64_t* out, int cap) {
+static int RxListRead(uint64_t* out, int cap) {
     uint64_t t = 0, at = 0, head = 0, node = 0; int n = 0;
     if (!GrRd64(Grva(0x4745348), &t) || !t) return 0;
     __try { at = ((uint64_t (*)(void))GrFn(0x8C8C00))(); } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }   // the game's own getter: where the list is
@@ -317,18 +332,43 @@ static int RxList(uint64_t* out, int cap) {
     }
     return n;
 }
+static int RxList(uint64_t* out, int cap) {
+    if (!RxInFrame()) return RxListRead(out, cap); if (g_rx_lcn < 0) g_rx_lcn = RxListRead(g_rx_lc, RX_LIST_GUARD);
+    const int n = g_rx_lcn < cap ? g_rx_lcn : cap; memcpy(out, g_rx_lc, sizeof *out * (size_t)n); return n;
+}
+// the living enemies within cm of the player, in the order of the list. Most of the 60 and more characters of an area are far away: a feature that only looks at the fight asks for these
+#define RX_NEARMAX 6000
+static int RxNear(uint64_t* out, int cap, uint64_t pl, int cm) {
+    static uint64_t c[RX_LIST_GUARD]; static int d[RX_LIST_GUARD], m; static uint32_t tn; static uint64_t of; int n = 0;
+    if (!RxInFrame()) { uint64_t l[RX_LIST_GUARD]; const int k = RxListRead(l, RX_LIST_GUARD); for (int i = 0; i < k && n < cap; ++i) if (RxAliveEnemy(l[i], pl)) { const int e = RxDist(l[i], pl); if (e >= 0 && e <= cm) out[n++] = l[i]; } return n; }
+    if (cm > RX_NEARMAX) { uint64_t l[RX_LIST_GUARD]; const int k = RxList(l, RX_LIST_GUARD); for (int i = 0; i < k && n < cap; ++i) if (RxAliveEnemy(l[i], pl)) { const int e = RxDist(l[i], pl); if (e >= 0 && e <= cm) out[n++] = l[i]; } return n; }
+    // who is 100 m away cannot be within 60 m a moment later: he is not looked at again before he could be (40 m a second, his own way and yours; half a second at the most). Reading an actor costs memory, not arithmetic: every
+    // one of them is a dozen places that no other code has touched lately. The handle tells whether another actor stands at that address by now
+    static struct { uint64_t c; uint32_t h; int d; DWORD t; } far_[512];
+    if (tn != g_rx_tn || of != pl) { uint64_t l[RX_LIST_GUARD]; const int k = RxList(l, RX_LIST_GUARD); const DWORD now = GetTickCount(); m = 0; float pp[2] = {0, 0}; static float lp[2]; RxRdF(pl + 0x110, &pp[0]); RxRdF(pl + 0x118, &pp[1]);
+        const int warp = of != pl || fabsf(pp[0] - lp[0]) > 1500.0f || fabsf(pp[1] - lp[1]) > 1500.0f; lp[0] = pp[0]; lp[1] = pp[1]; if (warp) memset(far_, 0, sizeof far_);
+        for (int i = 0; i < k; ++i) { if (l[i] == pl) continue; __typeof__(far_[0])* f = &far_[(l[i] >> 6 ^ l[i] >> 15) & 511]; uint32_t h = 0; if (!GameRead32(l[i] + 4, &h)) continue;
+            if (f->c == l[i] && f->h == h && now - f->t < 500 && (int64_t)f->d - 4 * (int64_t)(now - f->t) > RX_NEARMAX) continue;
+            const int e = RxDist(l[i], pl); if (e < 0) continue; if (e > RX_NEARMAX) { f->c = l[i]; f->h = h; f->d = e; f->t = now; continue; } if (RxAliveEnemy(l[i], pl)) { d[m] = e; c[m++] = l[i]; } }
+        tn = g_rx_tn; of = pl; }
+    for (int i = 0; i < m && n < cap; ++i) if (d[i] <= cm) out[n++] = c[i];
+    return n;
+}
 static int RxSlot(uint64_t chr, DWORD now) {  // per-character state; evicts the stalest
+    static volatile uint8_t hint[256]; volatile uint8_t* const h = &hint[(chr >> 6 ^ chr >> 14) & 255]; const uint64_t who = ActorWho(chr);
+    { const int i = *h; if (g_rx_chr[i].chr == chr && g_rx_chr[i].who == who) { g_rx_chr[i].seen = now; return i; } }   // where he was the last time: no search
     int free_ = -1, old = 0;
     for (int i = 0; i < RX_CHR_MAX; ++i) {
-        if (g_rx_chr[i].chr == chr) { g_rx_chr[i].seen = now; return i; }
+        if (g_rx_chr[i].chr == chr) { if (g_rx_chr[i].who != who) { free_ = i; break; } g_rx_chr[i].seen = now; *h = (uint8_t)i; return i; }   // another character at a reused address starts from zero
         if (!g_rx_chr[i].chr && free_ < 0) free_ = i;
         if (g_rx_chr[i].seen < g_rx_chr[old].seen) old = i;
     }
     const int s = free_ >= 0 ? free_ : old;
-    memset(&g_rx_chr[s], 0, sizeof g_rx_chr[s]); g_rx_chr[s].chr = chr; g_rx_chr[s].file = -1; g_rx_chr[s].lastId = 0xFFFFFFFFu; g_rx_chr[s].seen = now;
+    memset(&g_rx_chr[s], 0, sizeof g_rx_chr[s]); g_rx_chr[s].chr = chr; g_rx_chr[s].who = who; g_rx_chr[s].file = -1; g_rx_chr[s].lastId = 0xFFFFFFFFu; g_rx_chr[s].seen = now; *h = (uint8_t)s;
     return s;
 }
 // Move file of a character from its live row (cached while the row stays inside the block scanned last time).
+static volatile LONG g_rx_n_twin;
 static int RxFileOf(uint64_t chr, uint64_t r0, DWORD now) {
     if (!r0) return -1;
     const int s = RxSlot(chr, now);
@@ -347,6 +387,10 @@ static int RxFileOf(uint64_t chr, uint64_t r0, DWORD now) {
         }
     }
     int f = RxBestFile(votes, rows);
+    // 2026-12-23: the vote alone cannot tell twins apart (Flying Bolt was taken for Takurobi, 88 rows to 85: wrong role, dead shots). The game's own data says whose file a
+    // character uses; it wins when his live rows nearly agree, or when the vote only found the shared human block. Anything else (he changed form) stays with the vote.
+    { uint32_t w = 0; const int cf = RxRd32(chr, &w) ? CfFileOf(w >> 4) : -1; g_rx_chr[s].foreign = cf == -2;
+      if (cf >= 0 && cf != f && f >= 0 && (votes[cf] * 10 >= votes[f] * 8 || kRxFileKey[f] == 0x95A50CA1u)) { f = cf; InterlockedIncrement(&g_rx_n_twin); } }
     // d89: after a grapple / ki-out the enemy's live rows move into the shared CP_HUMAN_COMMON block, the vote flips to that file and Pressure /
     // Reactions then force one of ITS moves (0x8E0A on a spear soldier = another weapon's animation, 22:40:04). A model keeps its weapon file: once
     // a specific file was resolved for this character, a later COMMON result is ignored.
@@ -355,30 +399,59 @@ static int RxFileOf(uint64_t chr, uint64_t r0, DWORD now) {
     if (f < 0) InterlockedIncrement(&g_rx_n_nofile);
     return f;
 }
+// has he noticed the player? The game's own check +27E788(ai = [chr+0x3B0], player index 0): TargetSelector [[ai+0x50]+0x10], 8 target slots of 0x58, the slot of the player -> its aware byte
+// (what SetAwareFlg writes). 1 / 0, -1 = cannot be read. In his logs 439 of 444 enemies he had just hit were aware
+static __attribute__((noinline)) int RxAwareRead(uint64_t c) {
+    uint64_t ai = 0; if (!Grva(0x27E788) || !Rd64(c + 0x3B0, &ai) || !ai) return -1;
+    __try { return ((uint8_t (*)(uint64_t, uint32_t))GrFn(0x27E788))(ai, 0) != 0; } __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }
+}
+// make him notice you: what the game's mission scripts do for their own ambushes (Character::SetAwareFlg, 2616FE4 -> 109E080(target selector, 1, player 0)). It finds your slot in his target list; you are not in it
+// in his first frames, so the caller asks again until RxAwareRead says 1. Then his "who is there?" reaction is called off (+540, which the game rolls at 50 % and clears itself with 22A4094)
+static void (*g_rx_wake)(uint64_t sel, uint8_t on, uint32_t player); static uint32_t g_rx_react;
+static void RxWakeInstall(void) { AiPat P[2] = {{"48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 41 8B F0 40 8A EA 48 8B F9 33 DB 8B D3 48 8B CF E8 ?? ?? ?? ?? 48 85 C0 74 16 39 B0"}, {"48 8B 41 10 C6 80 ?? ?? 00 00 00 C3 88 91"}}; AiFind(P, 2);
+    if (P[0].hits == 1) g_rx_wake = (void*)P[0].at; if (P[1].hits == 1) memcpy(&g_rx_react, P[1].at + 6, 4); if (g_rx_react > 0x1000) g_rx_react = 0; Log("AWARE: the game's \"he has noticed you\" %s", g_rx_wake ? g_rx_react ? "found" : "found, without his first reaction" : "NOT found: ambushes notice you by themselves"); }
+static __attribute__((noinline)) int RxWake(uint64_t c) {
+    uint64_t ai = 0, br = 0, sel = 0; if (!g_rx_wake || !Rd64(c + 0x3B0, &ai) || !ai || !Rd64(ai + 0x50, &br) || !br || !Rd64(br + 0x10, &sel) || !sel) return 0;
+    __try { g_rx_wake(sel, 1, 0); if (g_rx_react) *(volatile uint8_t*)(sel + g_rx_react) = 0; } __except (EXCEPTION_EXECUTE_HANDLER) { g_rx_wake = 0; Log("AWARE faulted: off"); return 0; }
+    return RxAwareRead(c) == 1; }
+// An enemy who has not noticed you does not know what you do: no punish, no squad move, no flank step (2026-12-22: healing or a missed heavy near a sentry could pull him into an attack). Unreadable = noticed
+static int RxAware(uint64_t c, DWORD now) {
+    const int s = RxSlot(c, now);
+    if (!g_rx_chr[s].awareT || now - g_rx_chr[s].awareT >= 100) { g_rx_chr[s].aware = RxAwareRead(c) != 0; g_rx_chr[s].awareT = now | 1; }
+    return g_rx_chr[s].aware;
+}
 static uint64_t g_rx_bar[8]; static int g_rx_nbar;   // actors with a boss health bar this tick (AiBossBars)
 static int RxHasBossBar(uint64_t c) { for (int i = 0; i < g_rx_nbar; ++i) if (g_rx_bar[i] == c) return 1; return 0; }
+static int (*g_rx_entering)(uint64_t c);   // late_tick.h: he is in his wave entrance
 static int RxHandsOff(uint64_t c) {   // every forced-move site asks this first
+    if (g_rx_entering && g_rx_entering(c)) return 1;
     const uint64_t ct = RxCtrl(c), r = ct ? RxRow(ct) : 0; uint16_t motion = 0;
     if (!ct) return 0;
     if (r && RxRd16(r + 0x20, &motion) && RxEngineMotion(motion)) return 1;
-    return RxHandsOffFile(RxFileOf(c, r, GetTickCount()));
+    const DWORD now = GetTickCount(); return !RxAware(c, now) || RxHandsOffFile(RxFileOf(c, r, now));
 }
+// may he start this attack now, by the attack slots? id 0 = an attack in general; take 1 = book the slot. Steps, dodges, grabs and shots always may (slots_tick.h GaForceMay)
+static int (*g_rx_slot)(uint64_t c, uint32_t id, int take);
 // THE ONLY CALL OF AiForce in this mod (tests/force_sites_test.c enforces it). Every forced move goes through here, so a new crash guard is added once.
-// Refuses: engine-run animation or hands-off file, an enemy that is no longer live (pressure keeps pointers across ticks).
+// Refuses: engine-run animation or hands-off file, an enemy who has not noticed the player, an enemy that is no longer live (pressure keeps pointers across ticks).
+static int RxCall(uint64_t ctrl, uint32_t id) { __try { AiForce(ctrl, id); return 1; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; } }   // the only place that starts a move; ask RxForce, not this
+static int RxForeign(uint64_t c) { for (int i = 0; i < RX_CHR_MAX; ++i) if (g_rx_chr[i].chr == c) return g_rx_chr[i].foreign; return 0; }   // his real move file is not in our tables: what the vote found belongs to somebody else
 static int RxForce(uint64_t c, uint32_t id, const char* site, volatile LONG* fault) {
-    const uint64_t ctrl = RxCtrl(c); if (!ctrl || !id || RxHandsOff(c) || !RxAliveEnemy(c, 0)) return 0;
+    const uint64_t ctrl = RxCtrl(c); if (!ctrl || !id || RxHandsOff(c) || RxForeign(c) || !RxAliveEnemy(c, 0)) return 0;
+    if (g_frc_commit && g_frc_commit(c)) return 0;   // a grab is never cancelled, whoever asks
     { uint64_t hp = 1, mx = 0; if (ActorHp(c, &hp, &mx) && mx && !hp) return 0; }   // 2026-12-22: dying (0 HP, still in the list for a second or two)
+    if (g_rx_slot && !g_rx_slot(c, id, 1)) return 0;   // an attack needs a slot like any other (slots_tick.h)
     uint16_t from = 0; const uint64_t row = RxRow(ctrl); if (row) RxRd16(row + 0x20, &from);
     if (g_ai_audit) { static int n; if (n < 3000) { ++n; Log("FORCEAUDIT %p: motion %u -> act 0x%X (%s)", (void*)c, from, id, site); } }   // developer switch ([Debug] ForceAudit)
     int ok = 1;
-    __try { AiForce(ctrl, id); } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; if (fault) InterlockedIncrement(fault); }
+    ok = RxCall(ctrl, id); if (!ok && fault) InterlockedIncrement(fault);
     return ok;
 }
 static int RxSkip(uint64_t c, DWORD now) { return RxSkipFor(RxExcl(RxFileOf(c, RxRow(RxCtrl(c)), now)), RxHasBossBar(c), g_rx_bosses); }
 static int RxStateOf(uint64_t chr, DWORD now) {
     const uint64_t ctrl = RxCtrl(chr), r = RxRow(ctrl); uint16_t motion = 0, id = 0; float fr = 0;
     if (!r || !RxRd16(r + 0x20, &motion) || !RxRd16(r + 0x0C, &id)) return RX_ST_FREE;
-    if (motion >= RX_REACT_MOTION) return RX_ST_REACT;
+    if (RxIsReact(motion)) return RX_ST_REACT;
     const int f = g_rx_guard ? RxFileOf(chr, r, now) : -1; int last = -1;
     const int known = f >= 0 && RxBusyLast(f, id, &last);
     RxRdF(ctrl + 0x78, &fr);
@@ -416,7 +489,7 @@ static void RxLearnSave(void) {  // game thread: snapshot, write on a worker thr
 
 // Every 4th tick: for enemies within 20 m, record the distance at which each new attack STARTS (their own AI fits it to the range).
 static void RxLearnTick(uint64_t pl, DWORD now) {
-    uint64_t list[RX_LIST_GUARD]; const int n = RxList(list, RX_LIST_GUARD);
+    uint64_t list[RX_LIST_GUARD]; const int n = RxNear(list, RX_LIST_GUARD, pl, 2000);
     for (int i = 0; i < n; ++i) {
         const uint64_t c = list[i]; if (!RxAliveEnemy(c, pl)) continue;
         const int d = RxDist(c, pl); if (d < 0 || d >= 2000) continue;
@@ -429,19 +502,20 @@ static void RxLearnTick(uint64_t pl, DWORD now) {
     }
 }
 static int RxEngaged(uint64_t pl) {
-    uint64_t list[RX_LIST_GUARD]; const int n = RxList(list, RX_LIST_GUARD); int k = 0;
+    uint64_t list[RX_LIST_GUARD]; const int n = RxNear(list, RX_LIST_GUARD, pl, g_rx_engaged); int k = 0;
     const DWORD now = GetTickCount();
     for (int i = 0; i < n; ++i) {
         if (!RxAliveEnemy(list[i], pl)) continue;
         const int d = RxDist(list[i], pl); if (d < 0 || d > g_rx_engaged) continue;
-        if (RxExcl(RxFileOf(list[i], RxRow(RxCtrl(list[i])), now)) == RX_EX_NEVER) continue;   // friendly / scripted yokai: not a fighter
+        if (RxExcl(RxFileOf(list[i], RxRow(RxCtrl(list[i])), now)) == RX_EX_NEVER || !RxAware(list[i], now)) continue;   // friendly / scripted yokai, or somebody who has not noticed you: not a fighter
         ++k;
     }
     return k;
 }
-// nearest free enemy in range and off cooldown; *busy = enemies skipped because they are mid-attack
+// nearest free enemy in range, off cooldown and with a move for his distance; *busy = enemies worth waiting for (mid-attack, or claimed by another system for a moment).
+// Mages / alchemists are passed over: before, the nearest one took the punish and dropped it although somebody else could have answered
 static uint64_t RxPick(uint64_t pl, DWORD now, int ignoreCd, int* dOut, int* busy, int* stOut) {
-    uint64_t list[RX_LIST_GUARD], best = 0; const int n = RxList(list, RX_LIST_GUARD); int bd = 0;
+    uint64_t list[RX_LIST_GUARD], best = 0; const int n = RxNear(list, RX_LIST_GUARD, pl, g_rx_range); int bd = 0, bm = 0;
     *busy = 0;
     for (int i = 0; i < n; ++i) {
         const uint64_t c = list[i]; if (!RxAliveEnemy(c, pl)) continue;
@@ -452,8 +526,13 @@ static uint64_t RxPick(uint64_t pl, DWORD now, int ignoreCd, int* dOut, int* bus
         const int st = RxStateOf(c, now);
         if (st == RX_ST_REACT) continue;
         if (st == RX_ST_BUSY) { ++*busy; continue; }
-        if (!best || d < bd) { best = c; bd = d; *stOut = st; }
+        if (RxHandsOff(c)) continue;
+        if (FrcOwned(c, FRC_PRI_PUNISH, now)) { ++*busy; continue; }
+        if (g_rx_slot && !g_rx_slot(c, 0, 0)) { ++*busy; continue; }   // enough of them swing already: wait for a slot (WaitMs)
+        int how = 0; const int mv = RxChooseMove(&g_rx_lt, RxFileOf(c, RxRow(RxCtrl(c)), now), d, g_rx_reach, g_rx_tol, &g_rx_rng, &how) != 0;
+        if (!best || mv > bm || (mv == bm && d < bd)) { best = c; bd = d; bm = mv; *stOut = st; }
     }
+    if (best && !bm && *busy) best = 0;   // nobody free can answer from where he stands: wait for a busy one
     *dOut = bd;
     return best;
 }

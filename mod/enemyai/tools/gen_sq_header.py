@@ -15,8 +15,13 @@ FLAGS = [  # name, bit, test(file entry)
     ("SQF_BIG", 8, lambda v: v["group"].startswith("Yokai") and "Anchor" in v.get("roles", "")),
     ("SQF_BEAST", 16, lambda v: any(s in v["character"] for s in ("WILDDOG", "YAMAINU", "GAKI_00", "WAIRA"))),
     ("SQF_MERMAID", 32, lambda v: "NINGYO" in v["character"]),
-    ("SQF_RANGEDROLE", 64, lambda v: "Ranged" in v.get("roles", "")),
+    ("SQF_RANGEDROLE", 64, lambda v: v.get("roles", "").startswith("Ranged") or v.get("roles", "") in ("Setup/Ranged", "Disruptor/Ranged")),   # shoots first: the one the others cover
+    ("SQF_NOCAP", 128, lambda v: "Ranged" in v.get("roles", "")),   # never held back by the attacker cap (group_ai.h)
 ]
+# 2026-12-22: human bosses and the common human file were "ranged" only because their files also hold every bow and gun: they keep the freedom from the cap (leaders), but they are no archers
+BOSS_HUMAN = {"98F9DCE2", "748E8B76", "EC38D185", "B1F2FCDD"}; COMMON_HUMAN = {"95A50CA1"}
+# user 2026-12-06: Flying Bolt, Kappa and Karakasa are never held back by the cap either (the first two never had it)
+NOCAP_FORCE = {"BB272FEB", "69442B3E", "03CAA46C", "46A235C8", "23B996B9"}
 # user 2026-12-08 12:55 ("Human includes mages and ninjas"): AI files found by spawning every Onmyo Mage / Ninja type (runbook TMN1, log 12:52, actor pointer -> spawn order)
 # are forced to HUMAN (and no longer YOKAI): Onmyo Mage A2356ED4 A2975C9B; Ninja 46B51A4C 5CF0AF7E BA51B11B 5BFA6B6E 5D68E0A7 F7B7E2E0 (the last five were classed Yokai / creature CE_NINJA_00).
 HUMAN_FORCE = {"A2356ED4", "A2975C9B", "46B51A4C", "5CF0AF7E", "BA51B11B", "5BFA6B6E", "5D68E0A7", "F7B7E2E0"}
@@ -31,6 +36,10 @@ HUMAN_FORCE |= {"4CFC2E99", "89C69D86", "C823DA5B"}
 # 2026-12-22: regular yokai files without a name (chara table +21C): Jailer Oni FCEE1395 (156 placements) and A3412C7B (49), Gamatsuki 591BC770 (DLC 1, 38), Tesso 2C7F6F72 (31), Mujina 50F32F26 (9).
 # Without the flag a group of only them counted as "unidentified" = human adds instead of yokai adds; FCEE1395 also ran as an archer. Not here: Biwa Boku-boku D7A5E1C4 (harmless singer).
 YOKAI_FORCE = {"FCEE1395", "A3412C7B", "591BC770", "2C7F6F72", "50F32F26"}
+# 2026-12-23 (DLC audit): the pools listed 0x12 (motion 52, the landing of a hop) as a grab of the two toads: a forced "grab" on a guarding player would only have played a landing.
+GRAB_DROP = {("591BC770", 0x12), ("98A39544", 0x12)}
+# ... and left out the throw of both Garappa (their Kappa cousins have theirs): (move, first hit, last active); the start is in grab_init_gen.h
+GRAB_ADD = {"9EC60595": [(0x1700, 95, 120)], "FD292269": [(0x1702, 95, 120)]}
 BUCKETS = [("GRAB", "GUARD_BREAKER"), ("RANGED", "RANGED"), ("HEAVY", "HEAVY")]
 
 
@@ -61,6 +70,10 @@ def main(modlocal, srcdir):
         if k in HUMAN_FORCE: f = (f | 1) & ~2
         if k in YOKAI_FORCE: f = (f | 2) & ~(1 | 4 | 64)
         if k in WEAPON_FORCE: f = (f | 5) & ~(2 | 64)
+        if k in WEAPON_FORCE or k in YOKAI_FORCE or k in COMMON_HUMAN: f &= ~128
+        if k in BOSS_HUMAN: f = (f | 1 | 128) & ~(2 | 64)
+        if k in COMMON_HUMAN: f &= ~64
+        if k in NOCAP_FORCE: f |= 128
         flags.append(f)
         for name, src in BUCKETS:
             mv = []
@@ -68,6 +81,7 @@ def main(modlocal, srcdir):
                 for m in v.get("buckets", {}).get(src, []):
                     last = m.get("last_active") or 0
                     mv.append((hexid(m["id"]), m.get("first_hit") or 0, last if last < 32768 else 0))   # 65535 / 655xx = open end -> unknown
+            if name == "GRAB": mv = [m for m in mv if (k, m[0]) not in GRAB_DROP] + GRAB_ADD.get(k, [])
             lists[name].append(sorted(set(mv)))
         r = research.get(k, {}).get("buckets", {}).get("DELAY", [])
         lists["DELAY"].append(sorted({(hexid(m["id"]), m.get("first_hit") or 0, 0) for m in r if m.get("opener", 1)}))

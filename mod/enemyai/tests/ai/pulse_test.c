@@ -13,7 +13,7 @@ int main(void) {
     for (uint32_t t = 0; t < 1300; ++t) { const float a = PuEnv(t, 1100); CK(a >= 0 && a <= 1); if (t >= 1100) CK(a == 0); if (a > top) top = a; }
     CK(PuEnv(0, 1100) == 0 && top > 0.6f);
     CK(PuEnv(0xFFFFFFFFu, 1100) == 0);
-    PuPicture(px);
+    PuPicture(px, 0.62f, 0.16f, 0.95f);
     for (int i = 0; i < PU_W * PU_H; ++i) { const uint32_t p = px[i], a = p >> 24; CK((p >> 16 & 255) <= a && (p >> 8 & 255) <= a && (p & 255) <= a); }   // premultiplied
     CK(px[PU_H / 2 * PU_W + PU_W / 2] == 0);                                        // the middle of the screen stays clear
     CK((px[0] >> 24) > 180 && px[0] >> 24 == px[PU_W * PU_H - 1] >> 24);            // corners strong and even

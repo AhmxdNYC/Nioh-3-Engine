@@ -35,6 +35,12 @@ static int ScRoom(ScRay ray, const float p[3]) {
     for (int k = 0; k < 9; ++k) { const float q = k < 8 ? 70.0f : 0.0f, x = p[0] + sinf(k * 0.785398f) * q, z = p[2] + cosf(k * 0.785398f) * q; if (!ScClear(ray, x, p[1] + 70.0f, z, x, p[1] + 230.0f, z)) return 0; }   // headroom, shoulders too
     return 1;
 }
+// Is there ground over him, 0.6-12 m up: a cave, a cellar, the space under a bridge, or a hole in the world under the hill? When you stand under the open sky an ambush does not belong in there (user 2026-12-24 21:32:
+// "Something seems to have spawned below the ground, maybe we need to look into making sure nothing can clip")
+static int ScUnder(ScRay ray, const float p[3]) { const float a[3] = {p[0], p[1] + 1200.0f, p[2]}, b[3] = {p[0], p[1] + 60.0f, p[2]}; float h[3], n[3]; return ray(a, b, 0, h, n) && n[1] > 0.6f; }
+static int g_sc_open;   // 1 = spots under something are no good (ElPlace, ElFront)
+// 0 = he stands on something, or flies. 1 = his feet are 60 cm and more in the ground, 2 = no ground under him within 3 m, but some over his head: he is below the world
+static int ScBelow(ScRay ray, const float p[3]) { const float a[3] = {p[0], p[1] + 170.0f, p[2]}, b[3] = {p[0], p[1] - 300.0f, p[2]}; float h[3], n[3]; if (ray(a, b, 0, h, n) && n[1] > 0.3f) return h[1] > p[1] + 60.0f; return ScUnder(ray, p) ? 2 : 0; }
 // a straight walk from the anchor to p: ground every metre without a step or a drop, nothing in the way at knee and chest height
 static int ScWalk(ScRay ray, const float a[3], const float p[3]) {
     const float len = sqrtf(ScD2(a, p)); const int n = (int)(len / 100.0f) + 1; float px = a[0], py = a[1], pz = a[2];
@@ -46,32 +52,64 @@ static int ScWalk(ScRay ray, const float a[3], const float p[3]) {
 }
 // lo / hi: allowed height (the floor the real enemies stand on, ElFloor in elite.h): samples and spots outside are never used. gap: free space around a spot.
 // smp: known-walkable samples. busy: living enemies + spots already used. want: the planned spot. Returns 2 = a tested spot, 1 = a sample with the gap, 0 = none (the caller waits and tries again)
-static int ScPick(ScRay ray, const float (*smp)[3], int nsmp, const float (*busy)[3], int nbusy, const float pl[3], const float want[3], float gap, float lo, float hi, uint32_t seed, float out[3]) {
-    float A[10][3]; int na = 0;   // anchors: the nearest samples to the planned spot, 2 m apart, same level, within 25 m
+static float g_sc_pull = 0.35f;       // how much a spot loses per cm away from the plan (free space counts 1); elite.h raises it for who rises out of the ground close to you
+static float g_sc_pmin = SC_PLAYER;   // nobody is placed closer to the player than this; elite.h asks for more while there is a choice
+// The search in steps: a spot costs up to 120 line tests of the game, a whole search some 300 (1 ms on average, 3 ms at worst, all in one frame before 2026-12-23). ScStart finds the anchors, every
+// ScStep tests at most `heavy` spots; -1 = go on in the next frame. The result is the same as in one go.
+// g_sc_far (popin.h): the plan lies up to 22 m beyond the ground we know. The spots are taken around the plan, and the way there from the nearest known ground is walked to the end
+static int g_sc_far;
+static int ScTrace(ScRay ray, const float a[3], float x, float z, float* gy) {   // as ScWalk, but the height at the end is found on the way; what is in the way is looked for every two metres
+    float y = a[1], px = a[0], py = a[1], pz = a[2]; const float l = sqrtf((x - a[0]) * (x - a[0]) + (z - a[2]) * (z - a[2])); const int n = (int)(l / 100.0f) + 1;
+    for (int i = 1; i <= n; ++i) { const float t = (float)i / (float)n, qx = a[0] + (x - a[0]) * t, qz = a[2] + (z - a[2]) * t; float g; if (!ScGround(ray, qx, y, qz, &g) || fabsf(g - y) > SC_STEP) return 0; y = g;
+        if (i & 1 && i < n) continue; if (!ScClear(ray, px, py + 80.0f, pz, qx, g + 80.0f, qz) || !ScClear(ray, px, py + 150.0f, pz, qx, g + 150.0f, qz)) return 0; px = qx; py = g; pz = qz; }
+    *gy = y; return 1; }
+typedef struct { float A[10][3], want[3], out[3], best, gap, lo, hi, pull, pmin; int na, t, good, far_, open; uint32_t r; } ScJob;
+static void ScStart(ScJob* j, ScRay ray, const float (*smp)[3], int nsmp, const float want[3], float gap, float lo, float hi, uint32_t seed) {
+    memset(j, 0, sizeof *j); memcpy(j->want, want, 12); j->gap = gap; j->lo = lo; j->hi = hi; j->pull = g_sc_pull; j->pmin = g_sc_pmin; j->far_ = g_sc_far; j->open = g_sc_open; j->best = -1e30f; j->r = seed | 1u; float (*A)[3] = j->A; int na = 0;   // anchors: the nearest samples to the planned spot, 2 m apart, same level, within 25 m
     while (na < 10) { int b = -1; float bd = 2500.0f * 2500.0f;
         for (int i = 0; i < nsmp; ++i) { const float d = ScD2(smp[i], want); if (d >= bd || smp[i][1] < lo || smp[i][1] > hi) continue; int near_ = 0; for (int k = 0; k < na && !near_; ++k) near_ = ScD2(smp[i], A[k]) < 200.0f * 200.0f; if (!near_) { b = i; bd = d; } }
         if (b < 0) break;
         memcpy(A[na++], smp[b], 12); }
-    int good = 0; float best = -1e30f; uint32_t r = seed | 1u;
     if (ray) for (int i = 0; i < na; ++i) { float g; if (!ScGround(ray, A[i][0], A[i][1], A[i][2], &g) || fabsf(g - A[i][1]) > 45.0f) { memmove(A[i], A[i + 1], sizeof A[0] * (size_t)(na - 1 - i)); --na; --i; } else A[i][1] = g; }   // the line test must agree with ground we know
-    if (ray && na) for (int t = 0; t < SC_TRIES && good < SC_GOOD; ++t) {
-        r ^= r << 13; r ^= r >> 17; r ^= r << 5; const float* a = A[t % na];
+    j->na = na;
+}
+static int ScStep(ScJob* j, ScRay ray, const float (*smp)[3], int nsmp, const float (*busy)[3], int nbusy, const float pl[3], int heavy, float out[3]) {
+    const float lo = j->lo, hi = j->hi, gap = j->gap, *want = j->want;
+    if (ray && j->na) for (; j->t < SC_TRIES && j->good < SC_GOOD; ++j->t) {
+        if (heavy <= 0) return -1;
+        const int t = j->t; uint32_t r = j->r; r ^= r << 13; r ^= r >> 17; r ^= r << 5; j->r = r; const float* a = j->A[t % j->na];
         const float ang = (float)t * 2.399963f + (float)(r & 255u) * 0.004f, rad = 250.0f + (float)((r >> 8) & 1023u) / 1023.0f * (t < SC_TRIES / 2 ? 550.0f : 950.0f);
         float p[3] = {a[0] + sinf(ang) * rad, a[1], a[2] + cosf(ang) * rad};
-        if (ScD2(p, pl) < SC_PLAYER * SC_PLAYER || !ScGap(p, busy, nbusy, gap)) continue;
-        float gy = 0; int ok = 0; for (int k = 0; k < 3 && !ok; ++k) { static const float off[3] = {0.0f, 150.0f, -150.0f}; ok = ScGround(ray, p[0], a[1] + off[k], p[2], &gy); }
-        if (!ok || gy < lo - 100.0f || gy > hi + 100.0f) continue;
-        p[1] = gy;
-        if (!ScWalk(ray, a, p) || !ScRoom(ray, p)) continue;
+        if (j->far_) { const float q = (float)((r >> 8) & 1023u) / 1023.0f * (t < SC_TRIES / 2 ? 500.0f : 1000.0f); p[0] = want[0] + sinf(ang) * q; p[2] = want[2] + cosf(ang) * q; }
+        if (ScD2(p, pl) < j->pmin * j->pmin || !ScGap(p, busy, nbusy, gap)) continue;
+        float gy = 0; int ok = j->far_ ? ScTrace(ray, a, p[0], p[2], &gy) : 0; for (int k = 0; k < 3 && !ok && !j->far_; ++k) { static const float off[3] = {0.0f, 150.0f, -150.0f}; ok = ScGround(ray, p[0], a[1] + off[k], p[2], &gy); }
+        if (j->far_ && !ok) --heavy; if (!ok || gy < lo - (j->far_ ? 400.0f : 100.0f) || gy > hi + (j->far_ ? 400.0f : 100.0f)) continue;
+        p[1] = gy; --heavy;
+        if ((!j->far_ && !ScWalk(ray, a, p)) || !ScRoom(ray, p) || (j->open && ScUnder(ray, p))) continue;
         float nn = 700.0f; for (int k = 0; k < nbusy; ++k) { const float dd = sqrtf(ScD2(p, busy[k])); if (dd < nn) nn = dd; }
-        const float sc = nn - 0.35f * sqrtf(ScD2(p, want)); ++good; if (sc > best) { best = sc; memcpy(out, p, 12); }
+        const float sc = nn - j->pull * sqrtf(ScD2(p, want)); ++j->good; if (sc > j->best) { j->best = sc; memcpy(j->out, p, 12); }
     }
-    if (good) return 2;
-    float bd = 4000.0f * 4000.0f; int b = -1;
-    for (int i = 0; i < nsmp; ++i) { const float d = ScD2(smp[i], want); if (d < bd && smp[i][1] >= lo && smp[i][1] <= hi && ScD2(smp[i], pl) >= 400.0f * 400.0f && ScGap(smp[i], busy, nbusy, gap)) { bd = d; b = i; } }
+    if (j->good) { memcpy(out, j->out, 12); return 2; }
+    float bd = j->far_ ? 1500.0f * 1500.0f : 4000.0f * 4000.0f; int b = -1;   // far_: a spawn of a group stays with it
+    for (int i = 0; i < nsmp; ++i) { const float d = ScD2(smp[i], want); if (d < bd && smp[i][1] >= lo && smp[i][1] <= hi && ScD2(smp[i], pl) >= (j->pmin > SC_PLAYER ? j->pmin * j->pmin : 400.0f * 400.0f) && ScGap(smp[i], busy, nbusy, gap)) { bd = d; b = i; } }
     if (b < 0) return 0;
     memcpy(out, smp[b], 12); return 1;
 }
+// a spot in the picture of the camera (elite.h ElFront): from the player's own ground c a straight walk to (yaw + ang, dist), then a little beside it, nearer or further, never more than
+// SC_CONE from the middle and never closer than 5 m. (lx, lz) = how far he will have run until the enemy stands there. *t = the next try, one tested line a call: -1 = call again, 0 = none left, 1 = out
+#define SC_CONE 46.0f
+static int ScFrontStep(ScRay ray, const float c[3], float yaw, float ang, float dist, float lx, float lz, const float (*busy)[3], int nb, int* t, float out[3]) {
+    static const float dA[11] = {0, 9, -9, 18, -18, 27, -27, 38, -38, 50, -50}, dR[4] = {0, -200.0f, 250.0f, -400.0f};
+    for (; *t < 44; ++*t) { const float a0 = ang + dA[*t % 11], d = dist + dR[*t / 11], a = (yaw + a0) / 57.2957795f; if (fabsf(a0) > SC_CONE || d < 500.0f) continue;
+        float p[3] = {c[0] + sinf(a) * d, c[1], c[2] + cosf(a) * d}, y = c[1]; const float k = sinf(a) * lx + cosf(a) * lz; if (k > 0) { p[0] += sinf(a) * k; p[2] += cosf(a) * k; }   // only what he runs towards it
+        if (!ScGap(p, busy, nb, SC_GAP)) continue;
+        const float len = sqrtf(ScD2(c, p)); const int n = (int)(len / 100.0f) + 1; int ok = 1; for (int i = 1; i <= n && ok; ++i) { const float q = (float)i / (float)n; float g; ok = ScGround(ray, c[0] + (p[0] - c[0]) * q, y, c[2] + (p[2] - c[2]) * q, &g) && fabsf(g - y) <= SC_STEP; if (ok) y = g; }
+        if (!ok) { ++*t; return -1; } p[1] = y; if (!ScWalk(ray, c, p) || !ScRoom(ray, p) || (g_sc_open && ScUnder(ray, p))) { ++*t; return -1; }
+        memcpy(out, p, 12); return 1; }
+    return 0;
+}
+static int ScPick(ScRay ray, const float (*smp)[3], int nsmp, const float (*busy)[3], int nbusy, const float pl[3], const float want[3], float gap, float lo, float hi, uint32_t seed, float out[3]) {
+    ScJob j; ScStart(&j, ray, smp, nsmp, want, gap, lo, hi, seed); return ScStep(&j, ray, smp, nsmp, busy, nbusy, pl, SC_TRIES + 1, out); }   // all at once
 #ifndef RX_PURE_ONLY
 // ---- game side ---- the call is copied from the game's own "drop this onto the ground" (same mask 0x4013 = what characters stand on); 0x4313 = what stops a projectile
 static int g_sc_on = 1; static uint64_t (*g_sc_fn)(uint64_t, const float*, const float*, float*, float*, uint64_t, uint8_t, uint64_t); static uint64_t g_sc_ctx; static volatile LONG g_sc_nlog, g_sc_rays;

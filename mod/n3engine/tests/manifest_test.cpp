@@ -44,6 +44,12 @@ int main() {
     CHECK(m.rows[2].type == n3m::kList && m.rows[2].items.size() == 2 && m.rows[2].items[1] == "Thin" && m.rows[2].hi == 1);
     CHECK(m.rows[3].type == n3m::kKey && m.rows[3].def == 120);
 
+    // text and copy rows: the ini value is text, Default= is optional and never a number that has to parse
+    CHECK(P("[Mod]\nName=Tx\nDll=t.dll\n[Row]\nType=text\nLabel=Code\nSection=S\nKey=K\n[Row]\nType=Copy\nLabel=Out\nSection=S\nKey=O\nDefault=none yet\n", m, e) && m.ignored.empty() && m.rows.size() == 2);
+    CHECK(m.rows[0].type == n3m::kText && m.rows[0].Texty() && m.rows[0].defText.empty() && m.rows[1].type == n3m::kCopy && m.rows[1].defText == "none yet");
+    CHECK(n3m::Clamp(m.rows[0], 7) == 0 && n3m::Step(m.rows[1], 3, 1) == 3);
+    CHECK(P("[Mod]\nName=Tx\nDll=t.dll\n[Row]\nType=memo\nLabel=Code\nSection=S\nKey=K\nDefault=0\n", m, e) && m.rows.empty() && m.ignored.size() == 1);  // an older menu drops only the row it does not know
+
     // defaults: Tab = Name, Ini = <Name>.ini in the mod folder, no rows is fine
     CHECK(P("[Mod]\nName=Foo_2\nDll=foo.DLL\n", m, e) && m.tab == "Foo_2" && m.display == "Foo_2" && m.ini == "Foo_2.ini" && !m.iniRoot && m.rows.empty());
 

@@ -1,4 +1,4 @@
-// group_ai_test.c - [GroupAI] cap + stagger + outer ring + enemy types (LeaveAlone, per-type aggression), no game. Real src/group_ai.h; every game call goes to a fake:
+// group_ai_test.c - [GroupAI] attack turns + enemy types (LeaveAlone, per-type aggression), no game. Real src/group_ai.h; every game call goes to a fake:
 // Grva(rva) returns the address of a stub, B = 0, characters are byte buffers with the offsets the native code reads.
 // Build: zig cc -target x86_64-windows-gnu -O0 -fms-extensions -Xclang -fasync-exceptions tests/group_ai_test.c -o group_ai_test.exe
 #include <windows.h>
@@ -99,42 +99,38 @@ static void World(void) {
     nodes[NCH][0] = (uint64_t)nodes[0];  // head -> first; last -> head
     listbox = (uint64_t)nodes[NCH];
     player = (uint64_t)chr[0]; tgt[0] = (uint64_t)elsewhere[0]; Pos(0, 0, 0);  // chr 0 is the player (different target)
-    g_ga_enable = 1; g_ga_max = 2; g_ga_ring = 700; g_ga_outer = 800; g_ga_stag_ms = 400; g_ga_lift = 0;
-    g_ga_last_t = 0; g_ga_last_chr = 0; veto_native_calls = 0; g_ga_leave = 1; NoTypes();
+    g_ga_enable = 1; g_ga_lift = 0; memset(&g_ga_tab, 0, sizeof g_ga_tab); g_ga_tab.live = 5; g_fake_now += 100000;
+    g_ga_n_check = g_ga_n_cap = g_ga_n_stag = g_ga_n_far = g_ga_n_allow = g_ga_n_outer = g_ga_n_pass = g_ga_n_fast = 0; veto_native_calls = 0; g_ga_leave = 1; NoTypes();
     o_ga_veto = f_native_veto; o_ga_tick = f_native_tick;
 }
-static uint8_t Ask(int i) { return h_ga_veto((uint64_t)chr[i], 1); }
+static uint8_t Ask(int i) { chr[i][OFF_WANT] = 1; return h_ga_veto((uint64_t)chr[i], 1); }
 
 static void Offsets(void) { OFF_ENEMYFLAG = 0xAB94; OFF_ROLE = 0x1AE4; OFF_TIMER = 0xFB4; OFF_WANT = 0x3BA; OFF_WANT2 = 0x515; }   // game 3.0.1; any values would do
 int main(void) {
     Offsets();
-    // pure verdict
-    assert(GaVerdict(0, 2, 5000, 0, 1, 0, 400) == GA_ALLOW);
-    assert(GaVerdict(2, 2, 5000, 0, 1, 0, 400) == GA_VETO_CAP);
-    assert(GaVerdict(1, 1, 5000, 0, 1, 0, 400) == GA_VETO_CAP);            // cap 1 = stock
-    assert(GaVerdict(1, 2, 5000, 4800, 1, 2, 400) == GA_VETO_STAGGER);     // other enemy started 200 ms ago
-    assert(GaVerdict(1, 2, 5000, 4800, 1, 1, 400) == GA_ALLOW);            // same enemy asking again
-    assert(GaVerdict(1, 2, 5000, 4500, 1, 2, 400) == GA_ALLOW);            // 500 ms ago: window over
-    assert(GaVerdict(1, 2, 5000, 4900, 1, 2, 0) == GA_ALLOW);              // stagger off
-
-    // 1. nobody attacking: allowed, stamped
-    World();
-    assert(Ask(1) == 0 && (uint64_t)g_ga_last_chr == (uint64_t)chr[1]);
-    // 2. another enemy asks 100 ms later: stagger veto, even with nobody mid-attack yet (same-frame race)
-    g_fake_now += 100; assert(Ask(2) == 1);
-    // 3. 500 ms later, enemy 1 is attacking: 1 other < cap 2 -> allowed
-    g_fake_now += 500; attacking[1] = 1; assert(Ask(2) == 0);
-    // 4. 500 ms later, enemies 1 and 2 attacking: cap full for enemy 3
-    g_fake_now += 500; attacking[2] = 1; assert(Ask(3) == 1);
-    // 5. state 0x42 or the exclusion test take an attacker out of the count (same as native)
-    st42[2] = 1; assert(Ask(3) == 0); st42[2] = 0;
-    g_fake_now += 500; excl[1] = 1; assert(Ask(4) == 0); excl[1] = 0;
-    // 6. an attacker outside the melee ring does not count
-    g_fake_now += 500; World(); attacking[1] = attacking[2] = 1; Pos(2, 900, 0); assert(Ask(3) == 0);
-    // 7. the asking enemy is beyond the outer ring: never vetoed, not stamped
-    g_fake_now += 500; World(); attacking[1] = attacking[2] = 1; Pos(4, 1000, 0); assert(Ask(4) == 0 && g_ga_last_chr == 0);
-    // 8. a different target does not count
-    g_fake_now += 500; World(); attacking[1] = attacking[2] = 1; tgt[2] = (uint64_t)elsewhere[1]; assert(Ask(3) == 0);
+    // 1. attack turns (slots.h holds the rules, tests/ai/slots_test.c): the first may go, the next 300 ms later, three at once, the fourth waits
+    World(); assert(Ask(1) == 0 && SlFind(&g_ga_tab, (uint64_t)chr[1])->grantT == g_fake_now);
+    g_fake_now += 100; assert(Ask(2) == 1 && g_ga_n_stag == 1);
+    g_fake_now += 300; assert(Ask(2) == 0); g_fake_now += 300; assert(Ask(3) == 0); g_fake_now += 300; assert(Ask(4) == 1 && g_ga_n_cap == 1);
+    // 2. a turn that is not used comes back; a shot from range is never held back and takes no turn
+    g_fake_now += 5000; assert(Ask(4) == 0);
+    { int f = -1; for (int i = 0; i < RX_NFILES && f < 0; ++i) if (kSqFlags[i] & SQF_NOCAP) f = i; assert(f >= 0 && GaShoots(f, 900) && !GaShoots(f, 300) && !GaShoots(-1, 900));
+      World(); Type(0, 5, f, GA_C_REG, 0); Pos(5, 900, 0); for (int i = 1; i <= 3; ++i) { assert(Ask(i) == 0); g_fake_now += 300; } assert(Ask(5) == 0 && Ask(4) == 1 && SlTaken(&g_ga_tab, &g_ga_sl, g_fake_now, 0) == 3); }
+    // 3. beyond RangeCm: free to come, takes no turn
+    World(); Pos(4, 1600, 0); assert(Ask(4) == 0 && SlTaken(&g_ga_tab, &g_ga_sl, g_fake_now, 0) == 0);
+    // 4. an enemy who fights your companion: counted at his target, not in your turns
+    World(); tgt[1] = tgt[2] = tgt[3] = tgt[4] = (uint64_t)elsewhere[1]; attacking[1] = attacking[2] = attacking[3] = 1; assert(Ask(4) == 1); attacking[1] = 0; assert(Ask(4) == 0 && SlTaken(&g_ga_tab, &g_ga_sl, g_fake_now, 0) == 0);
+    st42[2] = 1; assert(GaCountOthers((uint64_t)chr[4], tgt[4]) == 1); excl[3] = 1; assert(GaCountOthers((uint64_t)chr[4], tgt[4]) == 0);
+    // 5. a wish without a turn (his ran out, or he comes from far): taken back, and only then
+    { World(); g_ga_ready = 1; const int spear0 = RxFileByKey(0xEEB022BCu); for (int i = 1; i <= 5; ++i) Type(i - 1, i, spear0, GA_C_REG, 0);
+      for (int i = 1; i <= 3; ++i) { assert(Ask(i) == 0); g_fake_now += 300; }
+      for (int i = 1; i <= 5; ++i) { SlMeasure(&g_ga_tab, (uint64_t)chr[i], SL_ST_FREE, 0, 300, 0, g_fake_now); SlFind(&g_ga_tab, (uint64_t)chr[i])->aware = 1; chr[i][OFF_WANT] = 1; }
+      h_ga_tick((uint64_t)chr[1], 1.0f); assert(chr[1][OFF_WANT] == 1); h_ga_tick((uint64_t)chr[4], 1.0f); assert(chr[4][OFF_WANT] == 0 && chr[4][OFF_WANT2] == 1 && g_ga_n_late == 1);
+      g_ga_enable = 0; h_ga_tick((uint64_t)chr[5], 1.0f); assert(chr[5][OFF_WANT] == 1); g_ga_enable = 1;
+      g_fake_now += 200; h_ga_tick((uint64_t)chr[5], 1.0f); assert(chr[5][OFF_WANT] == 1); }   // not measured lately: hands off
+    // 6. the enemy whose turn it is: his countdown is 0 in this very frame
+    World(); { static int called; Type(0, 1, RxFileByKey(0xEEB022BCu), GA_C_REG, 0); *(int32_t*)(chr[1] + OFF_TIMER) = 777; g_ga_call_c = (LONG64)chr[1]; g_ga_call_t = (LONG64)g_fake_now; h_ga_tick((uint64_t)chr[1], 1.0f); assert(*(int32_t*)(chr[1] + OFF_TIMER) == 0);
+      *(int32_t*)(chr[1] + OFF_TIMER) = 777; g_fake_now += 300; h_ga_tick((uint64_t)chr[1], 1.0f); assert(*(int32_t*)(chr[1] + OFF_TIMER) == 777); g_ga_call_c = 0; (void)called; }
     // 9. bool 0 and Enable 0 go to the native function
     World(); assert(h_ga_veto((uint64_t)chr[1], 0) == 0 && veto_native_calls == 1);
     g_ga_enable = 0; assert(Ask(1) == 1 && veto_native_calls == 2);
@@ -154,8 +150,9 @@ int main(void) {
     const int yasha = RxFileByKey(0x30B3D498u), yasha2 = RxFileByKey(0x284A4AFDu), spear = RxFileByKey(0xEEB022BCu);
     const int scampuss = RxFileByKey(0x67E2408Au), gozuki = RxFileByKey(0x0DF39322u);
     assert(yasha >= 0 && yasha2 >= 0 && spear >= 0 && scampuss >= 0 && gozuki >= 0);
-    assert(RxExclInit() == 57);   // every listed never-touch / boss key except Saoirse 7880FF77, whose file is not in this link data
+    assert(RxExclInit() == 72);   // every listed never-touch / boss key except Saoirse 7880FF77, whose file is not in this link data
     // 13. class / info / pack / lookup
+    g_ga_leave = 0; assert(GaLeftAlone(GaInfo(-1, GA_C_ALLY, 0)) && !GaLeftAlone(GaInfo(-1, GA_C_NEVER, 0))); g_ga_leave = 1; assert(GaLeftAlone(GaInfo(-1, GA_C_ALLY, 0)) && !GaLeftAlone(-1));   // a companion: native whatever LeaveAlone says
     assert(GaClassFor(RX_EX_NEVER, 0) == GA_C_NEVER && GaClassFor(RX_EX_NEVER, 1) == GA_C_NEVER);
     assert(GaClassFor(RX_EX_BOSS, 1) == GA_C_BOSSFIGHT && GaClassFor(RX_EX_BOSS, 0) == GA_C_REG);   // regular Gozuki placement
     assert(GaClassFor(RX_EX_NONE, 1) == GA_C_REG);                                                 // boss-bar Yasha / Yoki stays in
@@ -167,18 +164,12 @@ int main(void) {
       World(); Type(0, 3, spear, GA_C_REG, 0); Type(1, 4, scampuss, GA_C_NEVER, 0);
       assert(GaInfoFile(GaLookup(g_ga_tb, (uint64_t)chr[4])) == scampuss && GaLookup(g_ga_tb, (uint64_t)chr[2]) == -1);
       g_ga_tb[0] = 0; assert(GaLookup(g_ga_tb, (uint64_t)chr[4]) == -1); }                       // first empty slot ends the list
-    // 14. LeaveAlone: a never-touch yokai asking is answered by the game; LeaveAlone 0 = our rule again
-    World(); attacking[1] = attacking[2] = 1; Type(0, 3, scampuss, GA_C_NEVER, 0);
-    assert(Ask(3) == 1 && veto_native_calls == 1 && g_ga_n_pass == 1);
-    g_ga_leave = 0; assert(Ask(3) == 1 && veto_native_calls == 1 && g_ga_n_cap > 0);            // cap 2 full: our veto
-    // 15. a never-touch yokai mid-"attack" does not count toward the cap
-    g_fake_now += 500; World(); attacking[1] = attacking[2] = 1; Type(0, 2, scampuss, GA_C_NEVER, 0);
-    assert(Ask(3) == 0 && veto_native_calls == 0);
-    g_fake_now += 500; World(); attacking[1] = attacking[2] = 1; Type(0, 2, gozuki, GA_C_BOSSFIGHT, 1);
-    assert(Ask(3) == 1);                                                                         // a fighting yokai boss counts
-    // 16. a yokai boss in its boss fight -> native; a boss-bar Yasha (dual type) -> our rule
-    g_fake_now += 500; World(); Type(0, 3, gozuki, GA_C_BOSSFIGHT, 1); assert(Ask(3) == 1 && veto_native_calls == 1);
-    g_fake_now += 500; World(); Type(0, 3, yasha, GA_C_REG, 1); assert(Ask(3) == 0 && veto_native_calls == 0);
+    // 14. LeaveAlone: a never-touch yokai and a yokai boss in his own fight are answered by the game; LeaveAlone 0 = our turns; a boss-bar Yasha always gets our turns
+    World(); Type(0, 3, scampuss, GA_C_NEVER, 0); assert(Ask(3) == 1 && veto_native_calls == 1 && g_ga_n_pass == 1);
+    g_ga_leave = 0; assert(Ask(3) == 0 && veto_native_calls == 1); World(); Type(0, 3, gozuki, GA_C_BOSSFIGHT, 1); assert(Ask(3) == 1 && veto_native_calls == 1);
+    World(); Type(0, 3, yasha, GA_C_REG, 1); assert(Ask(3) == 0 && veto_native_calls == 0);
+    // 15. a mage: his own countdown decides
+    { const int mage = RxFileByKey(0xA2356ED4u); World(); Type(0, 3, mage, GA_C_NEVER, 0); for (int i = 1; i <= 2; ++i) { Ask(i); g_fake_now += 300; } assert(Ask(3) == 0 && veto_native_calls == 0 && g_ga_n_cast >= 1); }
     // 17. per-type aggression: parse, Yasha key, counting, clamps
     memset(g_ga_pct, 0, sizeof g_ga_pct); g_ga_nboost = 0;
     assert(GaParseAggr(" EEB022BC:150, DEADBEEF:300,30B3D498:50 ,junk,") == 2 && g_ga_nboost == 2);   // unknown key skipped
@@ -186,8 +177,8 @@ int main(void) {
     GaSetYasha(200); assert(GaPctOfFile(yasha) == 200 && GaPctOfFile(yasha2) == 200 && g_ga_nboost == 3);
     GaSetYasha(9999); assert(g_ga_yasha == GA_PCT_HI && GaPctOfFile(yasha) == GA_PCT_HI);
     GaSetYasha(100); assert(GaPctOfFile(yasha) == 100 && g_ga_nboost == 1);
-    GaSetPct(spear, 100); assert(g_ga_nboost == 0 && !GaNeedTick());
-    GaSetYasha(250); assert(GaNeedTick());
+    GaSetPct(spear, 100); assert(g_ga_nboost == 0);
+    GaSetYasha(250);
     // 18. countdown hook: Yasha counts down 2.5x, an unknown / unlisted enemy at stock speed, a yokai boss fight untouched
     World(); { static uint8_t brain[0x2000]; int32_t* role = (int32_t*)(brain + OFF_ROLE);
       Type(0, 1, yasha, GA_C_REG, 0);
@@ -205,12 +196,10 @@ int main(void) {
     g_ini_list = "30B3D498:300,EEB022BC:125"; g_ini_yasha = 175; g_ini_leave = 0;
     GaLoadIni("x.ini");
     assert(g_ga_ready == 1 && g_ga_leave == 0 && g_ga_yasha == 175 && GaPctOfFile(yasha) == 175 && GaPctOfFile(yasha2) == 175);
-    assert(GaPctOfFile(spear) == 125 && g_ga_nboost == 3 && GaNeedTick());
+    assert(GaPctOfFile(spear) == 125 && g_ga_nboost == 3);
     g_ini_list = ""; g_ini_yasha = 100; g_ini_leave = 1; GaLoadIni("x.ini");
     assert(g_ga_nboost == 0 && g_ga_leave == 1 && GaPctOfFile(spear) == 100);
 
-    // human cap
-    assert(GaCapFor(1, 2, 0) == 2 && GaCapFor(1, 2, 4) == 4 && GaCapFor(0, 2, 4) == 2 && GaCapFor(1, 3, 2) == 3);
     printf("group_ai_test: ALL OK\n");
     return 0;
 }

@@ -1,21 +1,17 @@
-// group_ai.h - [GroupAI]: capped + staggered group attack turns for every AI enemy (regular enemies and bosses).
+// group_ai.h - [GroupAI]: attack slots and attack rate for every AI enemy (regular enemies and human bosses).
 //
 // Stock game (Groupthink, archive_05 script + brain natives; addresses v2.02):
 //   - roles by distance: brain +0x1AA4 = 1 nearest, 2 next, 3 rest (0 = not grouped)
-//   - per-brain attack countdown 0x2757A8(brain, float dt): role 1 counts down fastest; at 0 the brain "wants to attack"
+//   - per-brain attack countdown 0x2757A8(brain, float dt): role 1 counts down fastest; at 0 the brain "wants to attack" in the same frame
 //   - veto 0xA83D4(brain, bool): the only body of script native IsTargetOtherCharacterAttacked. True when another live
-//     character with the same target is in its attacking state (0x4893B8(comp,0x11) && !0x4893B8(comp,0x42) && !0xA6BB0(comp)).
-//     True cancels the want and reloads the countdown, so stock never lets two enemies start an attack together.
-//   Measured live (open field, 3 melee + 2 ranged bandits): stock vetoes ~89% of attack wants.
+//     character with the same target is in its attacking state. True cancels the want and reloads the countdown, so stock never lets two enemies attack together
+//     (open field, 3 melee + 2 ranged bandits: ~89% of the attack wants refused).
 //
-// This module replaces the veto answer (only for the bool=1 form; bool=0 stays native):
-//   - an enemy further than OuterRingCm from the player is never vetoed (outer ring / ranged pressure)
-//   - otherwise count the OTHER attackers on the same target that are within MeleeRingCm of the player
-//   - count >= MaxMeleeAttackers          -> veto (cap full)
-//   - a different enemy was allowed to start less than StaggerMs ago -> veto (stagger: attacks arrive one after another)
-//   - else allow, and stamp the time
-// Optional LiftRoles hooks the countdown (0x2757A8) and lifts role 2/3 to 1 so every grouped enemy counts down at role-1 speed.
-// Proven live with the Cheat Engine prototype Nioh3_Group_Cap_v3.ct (cap 2, ring 700, outer 800, stagger 400 = these defaults).
+// This module answers the veto itself (only the bool=1 form; bool=0 stays native) with the attack slots of slots.h: 3 enemies at once, 4 in a big fight, every start at least
+// GapMs apart. It counts everybody who swings or has permission, wherever he comes from; forced moves of ours ask too (RxForce). The countdown hook is where a waiting enemy is
+// called (countdown = 0), where LiftRoles lifts role 2/3 to 1, and where the attack rate is scaled.
+// Before 2026-12-23: a cap of 4 that counted only within 7 m, did not apply beyond 8 m, let grabs-capable humans through and never saw a forced move
+// (21 Dec 22:13: 71 % of the decisions were outside it, up to 17 enemies within 5 m).
 // Fails closed: a prologue mismatch installs nothing and logs why.
 //
 // Enemy types (2026-12-03, DESIGN 8.6 / rules 52, TODO 3.16 / 3.17). The tick fills a small table (GaTypeTick, every 200 ms):
@@ -23,8 +19,7 @@
 // whether it has a boss health bar right now (AiBossBars). The hooks only read that table (one packed qword per enemy, so a
 // reader never sees half an entry). With it:
 //   - LeaveAlone 1: never-touch yokai (Scampuss, Sudama, Kodama, Nurikabe) and yokai field / story bosses IN their boss fight
-//     go straight to the native code in both hooks (no cap, no stagger, no role lift, no speed-up), and never-touch yokai do
-//     not count as attackers. Their regular placements (no boss bar) are normal enemies.
+//     go straight to the native code in both hooks (no slots, no role lift, no speed-up). Their regular placements (no boss bar) are normal enemies.
 //   - Per-type aggression: the countdown dt of a listed type is scaled by its percent (200 = counts down twice as fast).
 //     AggressionYasha (Yasha's two AI files) and Aggression = KEY:PCT,... (8-hex AI file keys, as in the reactions files).
 //     Boss-bar instances of these types (side-mission bosses) are included and keep their boss status.
@@ -34,29 +29,15 @@
 // An enemy the table does not know yet (not in the list, no live row) is a regular enemy: exactly the behaviour before.
 #pragma once
 #include <stdint.h>
-#include "squad_rules_data_gen.h"   // type flags (SQF_HUMAN) for the human cap
+#include "slots.h"
+#include "iframe.h"
+#include "squad_rules_data_gen.h"   // type flags (SQF_HUMAN, SQF_NOCAP)
 #include "roles.h"
 #include "reactions.h"   // link data (RX_NFILES, RxFileByKey), exclusions (RxExcl); game side: RxFileOf, RxList ...
 
-enum { GA_ALLOW = 0, GA_VETO_CAP = 1, GA_VETO_STAGGER = 2 };
-
-// Pure decision (unit-tested in tests/group_ai_test.c).
-// others  = attackers on the same target within the melee ring, not counting self
-// now/lastT in ms; lastChr = character allowed last; stagMs 0 = no stagger
-static int GaVerdict(int others, int cap, uint64_t now, uint64_t lastT, uint64_t self, uint64_t lastChr, int stagMs) {
-    if (others >= cap) return GA_VETO_CAP;
-    if (stagMs > 0 && self != lastChr && lastT && now - lastT < (uint64_t)stagMs) return GA_VETO_STAGGER;
-    return GA_ALLOW;
-}
-
-// Human cap (user 2026-12-03): a group of humans (bandits, samurai ...) may attack with a higher cap than yokai. cap for an asking enemy:
-// humCap 0 = same as the general cap; otherwise a human enemy uses max(cap, humCap). Yokai and the anti-turtle delta are unaffected.
-static int GaCapFor(int selfHuman, int cap, int humCap) { return selfHuman && humCap > cap ? humCap : cap; }
-
-
 // ---- enemy type table (pure part, unit-tested) ----------------------------------------------------------------------------
 // info (16 bits): bits 0-9 = move file index + 1 (0 = unknown), bits 10-11 = class, bit 12 = has a boss bar now
-enum { GA_C_REG = 0, GA_C_NEVER = 1, GA_C_BOSSFIGHT = 2 };
+enum { GA_C_REG = 0, GA_C_NEVER = 1, GA_C_BOSSFIGHT = 2, GA_C_ALLY = 3 };   // ALLY: your companion or a neutral, native AI whatever the settings say
 enum { GA_I_FILE = 0x3FF, GA_I_CSHIFT = 10, GA_I_BAR = 0x1000, GA_TT_N = 64, GA_PCT_LO = 25, GA_PCT_HI = 500 };
 static int GaClassFor(int excl, int bossBar) {   // mirrors RxSkipFor without the Bosses switch: boss-bar dual types stay in
     if (excl == RX_EX_NEVER) return GA_C_NEVER;
@@ -95,6 +76,7 @@ static int GaPctOfFile(int f) { return f >= 0 && f < RX_NFILES && g_ga_pct[f] ? 
 // General attack rate: effective countdown percent = all x class x type / 10^4 (each 100 = stock), clamped. Pure, unit tested.
 static int g_ga_all = 100, g_ga_hum = 100, g_ga_yok = 100;
 static int g_ga_yboss = 100;   // [GroupAI] AggressionYokaiBoss (user 2026-12-22): attack countdown speed of a yokai boss in his own fight. The ONLY thing the mod does to him: no forced move, no turn cap, no heat
+static int g_ga_hboss = 150;   // [GroupAI] AggressionHumanBoss (user 2026-12-23: a master "didn't feel as aggressive as elites"): on top of Human x, for a human with a boss bar
 static int GaEffPct(int all, int cls, int type) {
     long long v = (long long)all * cls * type / 10000;
     return v < GA_PCT_LO ? GA_PCT_LO : v > GA_PCT_HI ? GA_PCT_HI : (int)v;
@@ -122,32 +104,24 @@ static void GaSetYasha(int pct) {
     for (size_t i = 0; i < sizeof kGaYashaKeys / sizeof kGaYashaKeys[0]; ++i) GaSetPct(RxFileByKey(kGaYashaKeys[i]), g_ga_yasha);
 }
 
-static int g_ga_max_hum = 0;   // [GroupAI] MaxMeleeAttackersHuman
-static int g_ga_enable = 0, g_ga_max = 2, g_ga_stag_ms = 400, g_ga_lift = 0, g_ga_log = 0, g_ga_leave = 1;
-static float g_ga_ring = 700.0f, g_ga_outer = 800.0f;
+static int g_ga_enable = 0, g_ga_lift = 0, g_ga_log = 0, g_ga_leave = 1;
+static SlCfg g_ga_sl = {3, 8, 4, 300, 800, 1500, 2600, 200, 400, 3};   // the slots' numbers (GaLoadIni)
 static volatile LONG g_ga_hooked = 0;  // 0 not tried, 1 installed, -1 refused
 static volatile LONG g_ga_ready = 0;   // set by GaLoadIni (runs after the game code is decrypted): no hook before that
-static volatile LONG g_ga_n_check, g_ga_n_stock, g_ga_n_cap, g_ga_n_stag, g_ga_n_allow, g_ga_n_outer, g_ga_n_lift, g_ga_n_fault;
-#include "veto_wait.h"
-static VwState g_vw; static int g_ga_maxwait = 0;   // [GroupAI] MaxVetoWaitMs (user 2026-12-15): stagger-vetoed this long = let through (0 = off); g_vw also records every enemy's wait for the GAWAIT log
+static volatile LONG g_ga_n_check, g_ga_n_cap, g_ga_n_stag, g_ga_n_far, g_ga_n_allow, g_ga_n_outer, g_ga_n_shot, g_ga_n_cast, g_ga_n_call, g_ga_n_force_ok, g_ga_n_force_no, g_ga_n_late, g_ga_n_lift, g_ga_n_fault;
+// the slot table: written by the tick (slots_tick.h) and by the game's AI through the two hooks. A short spin lock; whoever does not get it is told to wait
+static SlTab g_ga_tab; static volatile LONG g_ga_lk;
+static int GaLock(void) { for (int i = 0; i < 4000; ++i) { if (!InterlockedCompareExchange(&g_ga_lk, 1, 0)) return 1; YieldProcessor(); } return 0; }
+static void GaUnlock(void) { InterlockedExchange(&g_ga_lk, 0); }
 static volatile LONG g_ga_n_pass, g_ga_n_fast;   // veto calls left to the game (LeaveAlone), countdown ticks sped up (per-type)
-// ---- cap exceptions (user 2026-12-06/07): grabs and ranged support should never be held back by the melee cap -------------------
-// RangedExemptFromCap: an asking enemy whose AI file is SQF_RANGEDROLE (flying bolt, kappa, umbrella-type skirmishers, same flag
-//   GroupAI/SquadRules already use for that role) is let straight through, cap AND stagger both, regardless of ring distance - this
-//   is the same enemy class, just never gated by the cap even when well inside the melee ring.
-// GrabExemptFromCap: the veto hook fires BEFORE the native AI has chosen a specific move (confirmed: the whole game only ever
-//   calls the native veto 0xA83D4 from ONE call site - a shared script-native dispatch slot used for every "may I attack" check,
-//   with no move id anywhere nearby), so we can never know for certain the blocked attempt would have been a grab. Approximation
-//   used instead, only when the cap itself is what's blocking (n >= cap): if the asking enemy is human, has any grab move in its
-//   kit at all (kSqGRAB via the same tables squad_rules.h's SqHas() reads), and is within GrabExemptRangeCm of its target (250 cm
-//   default, matching squad_rules.h's own "nothing learned: grab <= 250 cm" fallback), let it through instead of a blanket veto.
-//   This can occasionally let a regular swing slip through uncapped too (the trade-off of not knowing the move in advance) - flagged
-//   here rather than silently assumed to be exact; GrabExemptFromCap can be turned off if that trade-off turns out to feel wrong.
-static int g_ga_rangedexempt = 1, g_ga_grabexempt = 1, g_ga_grab_cm = 250;
+// ---- on top of the slots (user 2026-12-06/07, 2026-12-23) -------------------------------------------------------------------
+// Shots: an enemy whose AI file shoots (SQF_NOCAP) is never held back while he is farther than ShotCm; closer than that he fights like anybody else and needs a slot.
+// Mages and alchemists have their own AI: nobody tells them to wait (stock refuses them whenever somebody else attacks, so they stood around in a busy fight).
+// Grabs: the one grab at a time (GrabCap) is a forced one (squad rules 17 / 20 / 24 / 49), those need no slot. A native grab is picked after the permission, like any swing.
 static int (*g_ga_grab_active)(void);   // squad_rules.h: how many enemies are in a grab right now (GRAB CAP, 2026-12-07)
 static int g_ga_grabcap = 1;            // [GroupAI] GrabCap: most enemies grabbing at once, 0 = no limit
-static volatile LONG g_ga_n_rangedfree, g_ga_n_grabfree;
-static int GaHasGrab(int f) { return f >= 0 && f < RX_NFILES && kSqGRABOff[f + 1] > kSqGRABOff[f]; }
+static int g_ga_shot_cm = 450, g_ga_range_cm = 1500;   // [GroupAI] ShotCm; RangeCm: farther away an enemy only gets ready to come, no slot needed
+
 // ---- HOLD lever (squad_rules.h, DESIGN 10.1): keep chosen enemies from STARTING an attack for a while -------------------------
 // The tick sets {brain, until}; the hooks read it. Held: the veto answers "someone else is attacking" (the game then cancels the
 // want and reloads the timer itself), and the countdown hook runs the native tick with dt 0 and clears the want the same way the
@@ -155,8 +129,7 @@ static int GaHasGrab(int f) { return f >= 0 && f < RX_NFILES && kSqGRABOff[f + 1
 // the TargetSelector slot [[brain+0x10]+0x2D0] is 7, as native). An attack already running is never touched.
 enum { GA_HOLD_N = 32 };
 static volatile LONG64 g_ga_hold_b[GA_HOLD_N], g_ga_hold_t[GA_HOLD_N];   // brain, until (GetTickCount64 ms)
-static volatile LONG g_ga_hold_on, g_ga_cap_delta, g_ga_n_held;
-static volatile LONG g_ga_heat_cap;   // 2026-12-07 pressure.h: +N melee attackers while the fight is hot (0 = none)
+static volatile LONG g_ga_hold_on, g_ga_n_held;
 static int GaHeld(uint64_t brain, uint64_t now) {
     if (!g_ga_hold_on || !brain) return 0;
     for (int i = 0; i < GA_HOLD_N; ++i) if ((uint64_t)g_ga_hold_b[i] == brain && (uint64_t)g_ga_hold_t[i] > now) return 1;
@@ -187,8 +160,7 @@ static int g_ga_pr_on;                       // combo pressure (pressure.h) want
 static int (*g_ga_pr_stag)(void);             // combo pressure heat extra: percent of StaggerMs left this moment (100 = none), set by pressure.h
 static int (*g_ga_pr_pct)(uint64_t chr);
 static int (*g_ga_rage_pct)(uint64_t chr);   // second wind: aggression percent for an enemy in its rage state (secondwind.h)      // per-enemy countdown percent from combo pressure (100 = none); set by pressure.h
-static int GaLeftAlone(int info) { const int c = GaInfoClass(info); return g_ga_leave && (c == GA_C_NEVER || c == GA_C_BOSSFIGHT); }
-static volatile LONG64 g_ga_last_t, g_ga_last_chr, g_ga_last_log;
+static int GaLeftAlone(int info) { const int c = GaInfoClass(info); if (c == GA_C_ALLY) return 1; return g_ga_leave && (c == GA_C_NEVER || c == GA_C_BOSSFIGHT); }
 
 static uint8_t (*o_ga_veto)(uint64_t brain, uint8_t attacking);
 static uint64_t (*o_ga_tick)(uint64_t brain, float dt);
@@ -199,82 +171,78 @@ static float GaDist2(uint64_t a, uint64_t b) {
     return dx * dx + dy * dy + dz * dz;
 }
 
-// Same walk as 0xA83D4, but it counts instead of stopping at the first attacker. Returns -1 when the native answer is wanted.
-// d2Out (optional, pass 0 to skip): self-to-target distance^2 (cm^2) - target is usually the player, so this doubles as the
-// "is this enemy in grab range" distance for GrabExemptFromCap without a second native call.
-static __attribute__((noinline)) int GaCountOthers(uint64_t brain, uint64_t* selfOut, int* outerFree, int* swarmOut, int* selfSwarm, float* d2Out) {
-    *outerFree = 0; *swarmOut = 0; *selfSwarm = 0; if (d2Out) *d2Out = -1.0f;
-    uint64_t self = ((uint64_t (*)(uint64_t, int))GrFn(0x2081D8))(brain, 1);  // brain -> own character
-    if (!self) return -1;
-    uint64_t (*tgtOf)(uint64_t) = (uint64_t (*)(uint64_t))GrFn(0xA8520);     // character -> current target
-    uint64_t tgt = tgtOf(self);
-    if (!tgt) return -1;
-    *selfOut = self;
-    uint64_t pl = PlayerChar();
-    float ring2 = g_ga_ring * g_ga_ring, outer2 = g_ga_outer * g_ga_outer;
-    if (d2Out) *d2Out = GaDist2(self, tgt);   // self-to-TARGET distance (almost always the player) - unchanged from here on: the
-                                               // outer-ring check below still uses self-to-PLAYER exactly as before
-    if (pl && GaDist2(self, pl) > outer2) { *outerFree = 1; return 0; }
+static uint64_t GaSelf(uint64_t brain) { return ((uint64_t (*)(uint64_t, int))GrFn(0x2081D8))(brain, 1); }   // brain -> own character
+static uint64_t GaTarget(uint64_t c) { return ((uint64_t (*)(uint64_t))GrFn(0xA8520))(c); }                  // character -> current target
+// An enemy who fights somebody else than you (your companion): how many others swing at the same target. Same walk as 0xA83D4, it counts instead of stopping at the first
+static __attribute__((noinline)) int GaCountOthers(uint64_t self, uint64_t tgt) {
     uint8_t (*state)(uint64_t, int) = (uint8_t (*)(uint64_t, int))GrFn(0x4893B8);
     uint8_t (*excl)(uint64_t) = (uint8_t (*)(uint64_t))GrFn(0xA6BB0);
     uint64_t list = *(uint64_t*)((uint64_t (*)(void))GrFn(0x8C8C00))();
     int n = 0, guard = 0;
     for (uint64_t node = *(uint64_t*)list; node != list && guard < 4096; node = *(uint64_t*)node, ++guard) {
         uint64_t c = *(uint64_t*)(node + 0x10);
-        if (!c || c == self || *(int32_t*)(c + OFF_ENEMYFLAG) != -1) continue;
-        if (tgtOf(c) != tgt) continue;
-        if (pl && GaDist2(c, pl) > ring2) continue;
+        if (!c || c == self || *(int32_t*)(c + OFF_ENEMYFLAG) != -1 || GaTarget(c) != tgt) continue;
         if (g_ga_leave && GaInfoClass(GaLookup(g_ga_tc, c)) == GA_C_NEVER) continue;   // friendly / scripted yokai: not a fighter
         uint64_t comp = *(uint64_t*)(c + 0x3B0);
-        if (comp) {  // native: no component counts as attacking
-            if (!state(comp, 0x11) || state(comp, 0x42) || excl(comp)) continue;
-        }
+        if (comp && (!state(comp, 0x11) || state(comp, 0x42) || excl(comp))) continue;   // native: no component counts as attacking
         ++n;
     }
     return n;
 }
-
-static void GaMaybeLog(uint64_t now) {
-    if (!g_ga_log || now - (uint64_t)g_ga_last_log < 10000) return;
-    InterlockedExchange64(&g_ga_last_log, (LONG64)now);
-    Log("GROUPAI checks %ld | stock would veto %ld | veto cap %ld, stagger %ld | allowed (stock would veto) %ld | outer ring free %ld | role lifts %ld | left alone %ld | sped-up ticks %ld | typed enemies %ld | faults %ld | ranged-exempt free %ld | grab-exempt free %ld",
-        g_ga_n_check, g_ga_n_stock, g_ga_n_cap, g_ga_n_stag, g_ga_n_allow, g_ga_n_outer, g_ga_n_lift, g_ga_n_pass, g_ga_n_fast, g_ga_tt_n, g_ga_n_fault, g_ga_n_rangedfree, g_ga_n_grabfree);
-    if (g_vw.cnt > 0) { Log("GAWAIT last 10 s: %ld waits (veto start -> allowed), mean %ld ms, max %ld ms | <300 ms %ld, <600 %ld, <1000 %ld, <2000 %ld, >=2000 %ld | let through by the max-wait rule (%d ms, 0 = off) %ld",
-        g_vw.cnt, g_vw.sum / g_vw.cnt, g_vw.max, g_vw.b[0], g_vw.b[1], g_vw.b[2], g_vw.b[3], g_vw.b[4], g_ga_maxwait, g_vw.bypass); g_vw.cnt = g_vw.sum = g_vw.max = g_vw.bypass = 0; memset(g_vw.b, 0, sizeof g_vw.b); }
+static int GaGap(void) {   // ms between two attack starts; a hot fight ([Pressure] StaggerCutPerHeat) shortens it down to StaggerMinPct
+    int g = g_ga_sl.gapMs; if (g_ga_pr_stag && g > 0) { const int sp = g_ga_pr_stag(); if (sp < 100) g = g * (sp < 10 ? 10 : sp) / 100; } return g;
 }
+static int GaShoots(int f, int d) { return f >= 0 && f < RX_NFILES && (kSqFlags[f] & SQF_NOCAP) && d > g_ga_shot_cm; }
 
+static void (*g_ga_on_slot)(uint64_t brain);   // [Flank]: whoever may attack is not sent to a spot any more
+static __attribute__((noinline)) int GaAnswer(uint64_t brain, int info) {   // 1 = wait, 0 = go, -1 = the game's own answer
+    const uint64_t self = GaSelf(brain); if (!self) return -1;
+    const uint64_t tgt = GaTarget(self), pl = PlayerChar(); if (!tgt) return -1;
+    if (tgt != pl) return GaCountOthers(self, tgt) >= g_ga_sl.cap;
+    const float d2 = GaDist2(self, pl); const int d = d2 < 1e10f ? (int)sqrtf(d2) : 100000, f = GaInfoFile(info);
+    InterlockedIncrement(&g_ga_n_check);
+    if (g_if_safe) { InterlockedIncrement(&g_if_n); return 1; }   // iframe.h: you cannot be hit right now
+    if (d > g_ga_range_cm) { InterlockedIncrement(&g_ga_n_outer); return 0; }
+    const int shot = GaShoots(f, d); if (shot) InterlockedIncrement(&g_ga_n_shot);
+    const int wish = *(volatile uint8_t*)(brain + OFF_WANT) != 0;   // his script also asks while he does not want to attack: answered, not booked
+    if (!GaLock()) return 1;
+    const int v = SlAsk(&g_ga_tab, &g_ga_sl, self, d, shot, wish, GaGap(), GetTickCount64());
+    GaUnlock();
+    if (v == SL_ALLOW && wish && !shot && g_ga_on_slot) g_ga_on_slot(brain);
+    InterlockedIncrement(v == SL_FULL ? &g_ga_n_cap : v == SL_GAP ? &g_ga_n_stag : v == SL_FAR ? &g_ga_n_far : &g_ga_n_allow);
+    return v != SL_ALLOW;
+}
 static uint8_t h_ga_veto(uint64_t brain, uint8_t attacking) {
     if (!attacking || !g_ga_enable) return o_ga_veto(brain, attacking);
-    if (GaLeftAlone(GaLookup(g_ga_tb, brain))) { InterlockedIncrement(&g_ga_n_pass); return o_ga_veto(brain, attacking); }
+    const int info = GaLookup(g_ga_tb, brain);
+    if (GaLeftAlone(info)) {
+        if (GaInfoClass(info) == GA_C_NEVER && RxHandsOffFile(GaInfoFile(info))) { InterlockedIncrement(&g_ga_n_cast); return 0; }   // a mage / alchemist: his own countdown decides, nobody else's swing
+        InterlockedIncrement(&g_ga_n_pass); return o_ga_veto(brain, attacking);
+    }
     if (GaHeld(brain, GetTickCount64())) { InterlockedIncrement(&g_ga_n_held); return 1; }   // squad rule HOLD
-    uint64_t self = 0; int outer = 0, n, sw = 0, selfSw = 0; float d2 = -1.0f;
-    __try { n = GaCountOthers(brain, &self, &outer, &sw, &selfSw, &d2); }
-    __except (EXCEPTION_EXECUTE_HANDLER) { InterlockedIncrement(&g_ga_n_fault); n = -1; }
-    if (n < 0) return o_ga_veto(brain, attacking);
-    InterlockedIncrement(&g_ga_n_check);
-    uint64_t now = GetTickCount64();
-    GaMaybeLog(now);
-    if (outer) { InterlockedIncrement(&g_ga_n_outer); return 0; }
-    if (n > 0) InterlockedIncrement(&g_ga_n_stock);
-    int cap = g_ga_max + g_ga_cap_delta + (int)g_ga_heat_cap < 1 ? 1 : g_ga_max + g_ga_cap_delta + (int)g_ga_heat_cap;
-    int sf = GaInfoFile(GaLookup(g_ga_tc, self));
-    if (sf >= 0 && sf < RX_NFILES) cap = GaCapFor((kSqFlags[sf] & SQF_HUMAN) != 0, cap, g_ga_max_hum);   // anti-turtle may lower it (squad rule 17)
-    // cap exceptions (user 2026-12-06/07): ranged support is never gated by the cap at all; a grab-capable human within grab
-    // range is let through specifically when the cap itself is what's blocking it (n >= cap) - see the comment on the globals above.
-    if (g_ga_rangedexempt && sf >= 0 && sf < RX_NFILES && (kSqFlags[sf] & SQF_RANGEDROLE)) { InterlockedIncrement(&g_ga_n_rangedfree); return 0; }
-    if (g_ga_grabexempt && n >= cap && sf >= 0 && sf < RX_NFILES && (kSqFlags[sf] & SQF_HUMAN) && GaHasGrab(sf) && !(g_ga_grabcap > 0 && g_ga_grab_active && g_ga_grab_active() >= g_ga_grabcap) && d2 >= 0.0f && d2 <= (float)g_ga_grab_cm * (float)g_ga_grab_cm) { InterlockedIncrement(&g_ga_n_grabfree); return 0; }
-    int stag = g_ga_stag_ms; if (g_ga_pr_stag && stag > 0) { const int sp = g_ga_pr_stag(); if (sp < 100) stag = stag * (sp < 10 ? 10 : sp) / 100; }   // shorter stagger while the fight is hot
-    int v = GaVerdict(n, cap, now, (uint64_t)g_ga_last_t, self, (uint64_t)g_ga_last_chr, stag);
-    if (v == GA_VETO_CAP) { VwVeto(&g_vw, self, now, 600, 0, 0); InterlockedIncrement(&g_ga_n_cap); return 1; }
-    if (v == GA_VETO_STAGGER) { if (VwVeto(&g_vw, self, now, 600, g_ga_maxwait, 1)) v = GA_ALLOW; else { InterlockedIncrement(&g_ga_n_stag); return 1; } }
-    else VwAllow(&g_vw, self, now, 600);
-    InterlockedExchange64(&g_ga_last_t, (LONG64)now);
-    InterlockedExchange64(&g_ga_last_chr, (LONG64)self);
-    if (n > 0) InterlockedIncrement(&g_ga_n_allow);
-    return 0;
+    int r; __try { r = GaAnswer(brain, info); } __except (EXCEPTION_EXECUTE_HANDLER) { InterlockedIncrement(&g_ga_n_fault); r = -1; }   // the locked part reads only our own table
+    return r < 0 ? o_ga_veto(brain, attacking) : (uint8_t)r;
 }
 
 // dt is in 60 Hz frames; a percent > 100 makes the attack countdown run faster for that enemy type (rule 52)
+#ifdef RX_PURE_ONLY
+static int GaOwns(uint64_t c, uint64_t brain) { (void)c; (void)brain; return 1; }
+#else
+static int GaOwns(uint64_t c, uint64_t brain) { return RxBrain(c) == brain; }   // the two tables are written one after the other: never pair a brain with somebody else
+#endif
+static uint64_t GaChrOf(uint64_t brain) { for (int i = 0; i < GA_TT_N; ++i) { const uint64_t e = (uint64_t)g_ga_tb[i]; if (!e) break; if ((e & 0xFFFFFFFFFFFFull) == brain) { const uint64_t c = (uint64_t)g_ga_tc[i] & 0xFFFFFFFFFFFFull; return c && GaOwns(c, brain) ? c : 0; } } return 0; }
+static volatile LONG64 g_ga_call_c, g_ga_call_t;   // the enemy the tick calls, and when (slots_tick.h)
+static int GaIsCalled(uint64_t c) { return c && (uint64_t)g_ga_call_c == c && GetTickCount64() - (uint64_t)g_ga_call_t < 250; }
+// an enemy that wants to attack without a slot asks again, else his wish is taken back like the game's own refusal does
+static __attribute__((noinline)) void GaWish(uint64_t brain, int info) {
+    __try {
+        if (info < 0 || !*(volatile uint8_t*)(brain + OFF_WANT)) return;
+        const uint64_t c = GaChrOf(brain), pl = PlayerChar(); if (!c || !pl || GaTarget(c) != pl) return; if (g_if_safe) { GaCancelWant(brain); InterlockedIncrement(&g_if_n); return; } if (!GaLock()) return;
+        const int ok = SlWish(&g_ga_tab, &g_ga_sl, c, g_ga_range_cm, GaGap(), GetTickCount64()); const SlE* e = SlFind(&g_ga_tab, c); const int has = e && SlHolds(e, &g_ga_sl, GetTickCount64()); GaUnlock();
+        if (has && g_ga_on_slot) g_ga_on_slot(brain);
+        if (!ok) { GaCancelWant(brain); InterlockedIncrement(&g_ga_n_late); }
+    } __except (EXCEPTION_EXECUTE_HANDLER) { InterlockedIncrement(&g_ga_n_fault); }
+}
 static float GaScaleDt(float dt, int pct) { return pct == 100 ? dt : dt * (float)pct * 0.01f; }
 static uint64_t h_ga_tick(uint64_t brain, float dt) {
     if (g_ga_enable) {
@@ -289,18 +257,20 @@ static uint64_t h_ga_tick(uint64_t brain, float dt) {
                 if (*role >= 2) { *role = 1; InterlockedIncrement(&g_ga_n_lift); }
             } __except (EXCEPTION_EXECUTE_HANDLER) { InterlockedIncrement(&g_ga_n_fault); }
         }
+        GaWish(brain, info);
         const int fi = GaInfoFile(info);
         int pct = GaPctOfFile(fi);
         if (GaAnyClassPct()) {   // general attack rate: all x (human | yokai) x per-type
             const int hum = fi >= 0 && fi < RX_NFILES ? (kSqFlags[fi] & SQF_HUMAN) != 0 : -1;   // -1 = file unknown: AggressionAll only
             pct = GaEffPct(g_ga_all, hum < 0 ? 100 : hum ? g_ga_hum : g_ga_yok, pct);
         }
+        if (info >= 0 && (info & GA_I_BAR) && fi >= 0 && fi < RX_NFILES && (kSqFlags[fi] & SQF_HUMAN)) pct = GaEffPct(pct, g_ga_hboss, 100);
         if ((g_ga_pr_on && g_ga_pr_pct) || g_ga_rage_pct) {   // combo pressure / second-wind rage: this enemy only (the character that owns this brain)
-            uint64_t chr = 0;
-            for (int i = 0; i < GA_TT_N; ++i) { const uint64_t e = (uint64_t)g_ga_tb[i]; if (!e) break; if ((e & 0xFFFFFFFFFFFFull) == brain) { chr = (uint64_t)g_ga_tc[i] & 0xFFFFFFFFFFFFull; break; } }
+            const uint64_t chr = GaChrOf(brain);
             if (g_ga_pr_on && g_ga_pr_pct) { const int pp = chr ? g_ga_pr_pct(chr) : 100; if (pp != 100) pct = (int)((int64_t)pct * pp / 100); }
             if (g_ga_rage_pct && chr) { const int rp = g_ga_rage_pct(chr); if (rp != 100) pct = (int)((int64_t)pct * rp / 100); }
         }
+        if (info >= 0 && GaIsCalled(GaChrOf(brain))) { __try { *(volatile int32_t*)(brain + OFF_TIMER) = 0; InterlockedIncrement(&g_ga_n_call); if (g_ga_on_slot) g_ga_on_slot(brain); } __except (EXCEPTION_EXECUTE_HANDLER) { InterlockedIncrement(&g_ga_n_fault); } }   // his turn: he wants to attack in this frame
         if (pct != 100) { dt = GaScaleDt(dt, pct > GA_PCT_HI * 2 ? GA_PCT_HI * 2 : pct); InterlockedIncrement(&g_ga_n_fast); }
     }
     return o_ga_tick(brain, dt);
@@ -309,18 +279,21 @@ static uint64_t h_ga_tick(uint64_t brain, float dt) {
 static int GaClampI(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 static void GaLoadIni(const char* ini) {
     g_ga_enable = GetPrivateProfileIntA("GroupAI", "Enable", 0, ini) != 0;
-    g_ga_max = GaClampI((int)GetPrivateProfileIntA("GroupAI", "MaxMeleeAttackers", 2, ini), 1, 8);
-    g_ga_ring = (float)GaClampI((int)GetPrivateProfileIntA("GroupAI", "MeleeRingCm", 700, ini), 100, 100000);
-    g_ga_outer = (float)GaClampI((int)GetPrivateProfileIntA("GroupAI", "OuterRingCm", 800, ini), 100, 100000);
-    g_ga_stag_ms = GaClampI((int)GetPrivateProfileIntA("GroupAI", "StaggerMs", 400, ini), 0, 5000);
-    g_ga_maxwait = GaClampI((int)GetPrivateProfileIntA("GroupAI", "MaxVetoWaitMs", 0, ini), 0, 10000);
+    g_ga_sl.cap = GaClampI((int)GetPrivateProfileIntA("GroupAI", "MaxAttackers", 3, ini), 1, 8);
+    g_ga_sl.bigN = GaClampI((int)GetPrivateProfileIntA("GroupAI", "BigFight", 8, ini), 0, 64);
+    g_ga_sl.bigCap = GaClampI((int)GetPrivateProfileIntA("GroupAI", "MaxAttackersBig", 4, ini), 1, 8);
+    g_ga_sl.gapMs = GaClampI((int)GetPrivateProfileIntA("GroupAI", "GapMs", 300, ini), 0, 5000);
+    g_ga_sl.approachMs = GaClampI((int)GetPrivateProfileIntA("GroupAI", "ApproachMs", 1500, ini), 300, 10000);
+    g_ga_sl.approachFarMs = GaClampI((int)GetPrivateProfileIntA("GroupAI", "ApproachFarMs", 2600, ini), g_ga_sl.approachMs, 15000);
+    g_ga_sl.linkMs = GaClampI((int)GetPrivateProfileIntA("GroupAI", "LinkMs", 200, ini), 0, 2000);
+    g_ga_sl.pressMs = GaClampI((int)GetPrivateProfileIntA("GroupAI", "PressMs", 400, ini), 100, 10000);
+    g_ga_range_cm = GaClampI((int)GetPrivateProfileIntA("GroupAI", "RangeCm", 1500, ini), 500, 5000);
+    g_ga_shot_cm = GaClampI((int)GetPrivateProfileIntA("GroupAI", "ShotCm", 450, ini), 100, 5000);
+    g_ga_grabcap = GaClampI((int)GetPrivateProfileIntA("GroupAI", "GrabCap", 1, ini), 0, 4);
     g_ga_lift = GetPrivateProfileIntA("GroupAI", "LiftRoles", 0, ini) != 0;
     g_ga_log = GetPrivateProfileIntA("GroupAI", "Log", 0, ini) != 0;
     g_ga_leave = GetPrivateProfileIntA("GroupAI", "LeaveAlone", 1, ini) != 0;
-    g_ga_max_hum = GaClampI((int)GetPrivateProfileIntA("GroupAI", "MaxMeleeAttackersHuman", 0, ini), 0, 8);
-    g_ga_rangedexempt = GetPrivateProfileIntA("GroupAI", "RangedExemptFromCap", 1, ini) != 0;
-    g_ga_grabexempt = GetPrivateProfileIntA("GroupAI", "GrabExemptFromCap", 1, ini) != 0; g_ga_grabcap = (int)GetPrivateProfileIntA("GroupAI", "GrabCap", 1, ini); if (g_ga_grabcap < 0) g_ga_grabcap = 0; if (g_ga_grabcap > 4) g_ga_grabcap = 4;
-    g_ga_grab_cm = GaClampI((int)GetPrivateProfileIntA("GroupAI", "GrabExemptRangeCm", 250, ini), 50, 2000);
+    g_if_on = GetPrivateProfileIntA("GroupAI", "RespectIFrames", 1, ini) != 0; g_if_min = GaClampI((int)GetPrivateProfileIntA("GroupAI", "IFrameMs", 250, ini), 50, 3000);
     RxExclInit();   // the exclusion classes (reactions.h); idempotent, RxLoadIni runs it again
     memset(g_ga_pct, 0, sizeof g_ga_pct); g_ga_nboost = 0;
     char list[1024] = ""; GetPrivateProfileStringA("GroupAI", "Aggression", "", list, sizeof list, ini);
@@ -329,24 +302,23 @@ static void GaLoadIni(const char* ini) {
     g_ga_all = GaClampPct((int)GetPrivateProfileIntA("GroupAI", "AggressionAll", 100, ini));
     g_ga_hum = GaClampPct((int)GetPrivateProfileIntA("GroupAI", "AggressionHuman", 100, ini));
     g_ga_yok = GaClampPct((int)GetPrivateProfileIntA("GroupAI", "AggressionYokai", 100, ini));
-    g_ga_yboss = GaClampPct((int)GetPrivateProfileIntA("GroupAI", "AggressionYokaiBoss", 100, ini)); Log("GROUPAI yokai bosses in their own fight: attack countdown %d%%, nothing else is touched", g_ga_yboss);
+    g_ga_hboss = GaClampPct((int)GetPrivateProfileIntA("GroupAI", "AggressionHumanBoss", 150, ini));
+    g_ga_yboss = GaClampPct((int)GetPrivateProfileIntA("GroupAI", "AggressionYokaiBoss", 100, ini)); Log("GROUPAI yokai bosses in their own fight: attack countdown %d%%, nothing else is touched; human bosses with a health bar: x%d%% on top", g_ga_yboss, g_ga_hboss);
     InterlockedExchange(&g_ga_ready, 1);
-    Log("GROUPAI ini: Enable %d, MaxMeleeAttackers %d, MeleeRingCm %d, OuterRingCm %d, StaggerMs %d, LiftRoles %d, Log %d, LeaveAlone %d, MaxMeleeAttackersHuman %d, RangedExemptFromCap %d, GrabExemptFromCap %d, GrabExemptRangeCm %d, AggressionYasha %d%%, All/Human/Yokai %d/%d/%d%%, Aggression list %d entries; %d AI files sped up",
-        g_ga_enable, g_ga_max, (int)g_ga_ring, (int)g_ga_outer, g_ga_stag_ms, g_ga_lift, g_ga_log, g_ga_leave, g_ga_max_hum, g_ga_rangedexempt, g_ga_grabexempt, g_ga_grab_cm, g_ga_yasha, g_ga_all, g_ga_hum, g_ga_yok, nl, g_ga_nboost);
+    Log("GROUPAI ini: Enable %d, attackers at once %d (%d in a fight of %d+), %d ms between two starts, a slot waits %d / %d ms for its attacker, link %d ms, calls somebody after %d ms of too few attackers, range %d cm, shots free beyond %d cm, grab cap %d, LiftRoles %d, Log %d, LeaveAlone %d, AggressionYasha %d%%, All/Human/Yokai %d/%d/%d%%, Aggression list %d entries; %d AI files sped up",
+        g_ga_enable, g_ga_sl.cap, g_ga_sl.bigCap, g_ga_sl.bigN, g_ga_sl.gapMs, g_ga_sl.approachMs, g_ga_sl.approachFarMs, g_ga_sl.linkMs, g_ga_sl.pressMs, g_ga_range_cm, g_ga_shot_cm, g_ga_grabcap, g_ga_lift, g_ga_log, g_ga_leave, g_ga_yasha, g_ga_all, g_ga_hum, g_ga_yok, nl, g_ga_nboost);
 }
 
-// The veto hook is installed once Enable is on (at start or by the console); the countdown hook once LiftRoles is on or a type
-// is sped up (GaNeedTick).
+// Both hooks are installed once Enable is on (the countdown hook calls the next attacker).
 // Turning a setting off later leaves the hook in place and passes everything to the native code.
 static volatile LONG g_ga_tick_hooked = 0;
-static int GaNeedTick(void) { return g_ga_lift || g_ga_nboost > 0 || g_ga_hold_on || GaAnyClassPct() || g_ga_pr_on; }
 static void GaInstallTick(void) {
     if (g_ga_tick_hooked || !g_ga_ready) return;
     static const uint8_t tickp[15] = {0x48,0x89,0x5C,0x24,0x08,0x48,0x89,0x74,0x24,0x10,0x57,0x48,0x83,0xEC,0x20};
     const uint32_t st = Grva(0x2757A8);  // attack countdown tick
     const int ok = AI_NEED("[GroupAI] attack countdown", AO_ROLE, AO_TIMER, AO_WANT, AO_WANT2) && AI_HOOK(o_ga_tick, st ? B + st : 0, tickp, 5, h_ga_tick, "GROUPAI attack countdown (2757A8)");
     InterlockedExchange(&g_ga_tick_hooked, ok ? 1 : -1);
-    if (!ok) Log("GROUPAI: role lift, holds and per-type aggression unavailable (cap + stagger still on)");
+    if (!ok) Log("GROUPAI: role lift, holds and per-type aggression unavailable (the slots still hold, nobody is called)");
 }
 static void GaInstall(void) {
     if (!g_ga_enable || g_ga_hooked || !g_ga_ready) return;
@@ -357,7 +329,7 @@ static void GaInstall(void) {
     }
     const int ok = AI_HOOK(o_ga_veto, B + sv, vetop, 5, h_ga_veto, "GROUPAI attack turns (A83D4)");
     InterlockedExchange(&g_ga_hooked, ok ? 1 : -1);
-    if (ok && GaNeedTick()) GaInstallTick();
+    if (ok) GaInstallTick();
 }
 
 #ifndef RX_PURE_ONLY
@@ -369,7 +341,7 @@ static void GaInstall(void) {
 enum { GA_TT_CM = 5000, GA_TT_MS = 200 };
 static DWORD g_ga_tt_last;
 static void GaTypeTick(void) {
-    if (!g_ga_enable || !g_ga_ready || !g_rx_ready || !(g_ga_leave || g_ga_nboost || GaAnyClassPct())) return;
+    if (!g_ga_enable || !g_ga_ready || !g_rx_ready) return;
     const DWORD now = GetTickCount();
     if (now - g_ga_tt_last < GA_TT_MS) return;
     g_ga_tt_last = now;
@@ -379,12 +351,16 @@ static void GaTypeTick(void) {
     uint64_t list[RX_LIST_GUARD]; const int n = RxList(list, RX_LIST_GUARD);
     int k = 0;
     for (int i = 0; i < n && k < GA_TT_N; ++i) {
-        const uint64_t c = list[i]; if (!RxAliveEnemy(c, pl)) continue;
+        const uint64_t c = list[i]; const int team = ActorTeam(c), ally = team == 0 || team == 2; if (c == pl || (!ally && !RxAliveEnemy(c, pl))) continue;
         const int d = RxDist(c, pl); if (d < 0 || d > GA_TT_CM) continue;
         const uint64_t brain = RxBrain(c); if (!brain) continue;
+        if (ally) {   // 2026-12-22: a companion was "unknown = regular enemy": our slots held him back, his swings started the gap for the enemies, his role was lifted
+            const uint16_t ai = GaInfo(-1, GA_C_ALLY, 0); const int64_t b = GaPack(brain, ai), a = GaPack(c, ai); if (!b || !a) continue;
+            InterlockedExchange64(&g_ga_tb[k], b); InterlockedExchange64(&g_ga_tc[k], a); ++k; continue;
+        }
         int hasBar = 0; for (int j = 0; j < nbar; ++j) if (bar[j] == c) hasBar = 1;
         const int f = RxFileOf(c, RxRow(RxCtrl(c)), now);
-        const uint16_t info = GaInfo(f, GaClassFor(RxHandsOffFile(f) ? RX_EX_NEVER : RxExcl(f), hasBar), hasBar)   /* mages / alchemists: native AI, no cap / stagger / hold / speed-up */;
+        const uint16_t info = GaInfo(f, GaClassFor(RxHandsOffFile(f) ? RX_EX_NEVER : RxExcl(f), hasBar), hasBar)   /* mages / alchemists: their own AI, no slots / hold / speed-up */;
         const int64_t eb = GaPack(brain, info), ec = GaPack(c, info);
         if (!eb || !ec) continue;
         InterlockedExchange64(&g_ga_tb[k], eb); InterlockedExchange64(&g_ga_tc[k], ec); ++k;

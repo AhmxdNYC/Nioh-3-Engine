@@ -54,6 +54,7 @@ int main(void) {
     // 6. neutral guard
     assert(RxEngineMotion(9100) && RxEngineMotion(9000) && RxEngineMotion(9199) && !RxEngineMotion(8999) && !RxEngineMotion(9200) && !RxEngineMotion(3300) && !RxEngineMotion(1080));
     assert(RxState(30000, 1, 1, 40, 10.0f) == RX_ST_REACT);   // hit reaction: never
+    assert(RxState(64100, 2, 0, -1, 10.0f) == RX_ST_BUSY && RxState(41030, 2, 0, -1, 10.0f) == RX_ST_BUSY && RxState(51010, 1, 1, 40, 10.0f) == RX_ST_BUSY && RxState(30102, 2, 1, 40, 10.0f) == RX_ST_REACT && RxState(65535, 2, 0, -1, 0) == RX_ST_REACT);   // attacks with high motion numbers
     assert(RxState(4100, 0, 1, 40, 10.0f) == RX_ST_FREE);     // guard off
     assert(RxState(4100, 1, 0, -1, 0.0f) == RX_ST_FREE);      // not an attack (idle / move): free
     assert(RxState(4100, 1, 1, 40, 99.0f) == RX_ST_BUSY);     // strict: an attack is busy to the end
@@ -108,7 +109,7 @@ int main(void) {
     }
 
     // 10. exclusions: every listed never-touch / boss file exists in the link data; the categories land where expected
-    assert(RxExclInit() == 57);   // every listed boss / never-touch key except Saoirse 7880FF77, whose file is not in this link data
+    assert(RxExclInit() == 72);   // every listed boss / never-touch key except Saoirse 7880FF77, whose file is not in this link data
     assert(RxExcl(FileOf("CE81267D")) == RX_EX_NEVER && RxExcl(FileOf("52D75C87")) == RX_EX_NEVER);   // Scampuss, Sudama
     assert(RxExcl(FileOf("A4DE8500")) == RX_EX_BOSS && RxExcl(FileOf("0DF39322")) == RX_EX_BOSS);     // Onryoki, Gozuki
     assert(RxExcl(spear) == RX_EX_NONE && RxExcl(FileOf("4D7175D7")) == RX_EX_NONE && RxExcl(-1) == RX_EX_NONE);  // soldier, Jailer

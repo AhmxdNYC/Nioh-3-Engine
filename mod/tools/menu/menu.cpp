@@ -47,6 +47,7 @@
 #include "../../overlay/osd.h"
 #include "../../common/reports_client.h"
 #include "steam_text.h"
+#include "text_clip.h"
 #include "../../overlay/menu_style.h"
 #include "help_wrap.h"
 #include "menurepeat.h"

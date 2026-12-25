@@ -51,6 +51,8 @@ static int DaFirstHitM(uint32_t file, uint32_t act, unsigned motion) {
 }
 // ms after the attack act started at which the raise must be forced (frames at 60 fps); never negative
 static int DaDueMs(int firstHitFrame, int leadFrames) { const int f = firstHitFrame - leadFrames; return f <= 0 ? 0 : (f * 1000 + 59) / 60; }
+// the hit has landed already (one frame of slack): too late for an answer
+static int DaTooLate(int ms, int firstHitFrame) { return ms > firstHitFrame * 1000 / 60 + 17; }
 // motion classes on the defender side
 static int DaIsDeflectMotion(unsigned mo) { return mo >= 2090 && mo <= 2099; }
 static int DaIsRaiseMotion(unsigned mo) { return mo >= 2080 && mo <= 2084; }
@@ -91,12 +93,14 @@ static void DaRegBoss(uint32_t h) { if (!h) return; for (int i = 0; i < 32; ++i)
 static struct { uint32_t h; uint32_t file; } g_da_evpin[8]; static int g_da_nevpin;
 static void DaRegEvFile(uint32_t h, const char* name) { const uint32_t f = EvEliteFile(name); if (!h || !f) return; g_da_evpin[g_da_nevpin++ & 7].h = h; g_da_evpin[(g_da_nevpin - 1) & 7].file = f; }
 static uint32_t DaEvPinned(uint64_t c) { for (int i = 0; i < 8; ++i) if (g_da_evpin[i].h && ActorByHandle(g_da_evpin[i].h) == c) return g_da_evpin[i].file; return 0; }
+// handles are reused within a session (owner placement + slot): whoever is spawned on an old boss handle is not that boss
+static void DaForget(uint32_t h) { for (int i = 0; h && i < 32; ++i) if (g_da_bossh[i] == h) g_da_bossh[i] = 0; for (int i = 0; h && i < 8; ++i) if (g_da_evpin[i].h == h) g_da_evpin[i].h = 0; }
 static int DaIsHuman(uint64_t c) { const uint64_t ct = RxCtrl(c), rw = ct ? RxRow(ct) : 0; if (!rw) return 0; const int f = RxFileOf(c, rw, GetTickCount()); return f >= 0 && f < RX_NFILES && (kSqFlags[f] & SQF_HUMAN) != 0; }
 static int DaIsOurElite(uint64_t c) { const uint32_t h = ActorHandle(c); for (int i = 0; h && i < 32; ++i) if (g_da_bossh[i] == h) return 1; return 0; }
 static int DaIsBoss(uint64_t c) { if (RxHasBossBar(c)) return 1; return DaIsOurElite(c); }
 static int DaEligible(uint64_t c) { return DaIsBoss(c) || (!g_da_bossonly && DaIsHuman(c)); }   // 2026-12-07: BossesOnly 0 = every human (plus bosses) reads and punishes repeated moves
 static int DaBossNear(uint64_t me, int cm) {
-    uint64_t list[RX_LIST_GUARD]; const int n = RxList(list, RX_LIST_GUARD);
+    uint64_t list[RX_LIST_GUARD]; const int n = RxNear(list, RX_LIST_GUARD, me, cm);
     for (int i = 0; i < n; ++i) { const uint64_t c = list[i]; if (!RxAliveEnemy(c, me)) continue; const int d = RxDist(c, me); if (d >= 0 && d <= cm && DaEligible(c)) return 1; }
     return 0;
 }
@@ -235,9 +239,10 @@ static __attribute__((noinline)) void DaTick(void) {
         g_da_p.act = a; g_da_p.t0 = now; g_da_p.fh = fh; g_da_p.fired = 0; g_da_p.guess = guess; g_da_p.file = file; g_da_p.mo = pmo; g_da_p.rd = rd;
         if (fh >= 0) DaLog("player attack act 0x%X motion %u (file %08X) first hit frame %d -> raise due at +%d ms", a, pmo, file, fh, DaDueMs(fh, g_da_lead));
     }
-    if (g_da_p.fh < 0 || g_da_p.fired || g_da_w.stage) return;
+    if (g_da_p.fh < 0 || g_da_p.fired || g_da_w.stage == 1) return;   // stage 2 (FollowMs) only writes the log: it must not keep him from answering the next hit
     const int dueDa = DaDueMs(g_da_p.fh, g_da_lead), dueEv = g_ev_on ? EvDueMs(g_da_p.fh, g_ev_lead) : dueDa, dueMin = dueEv < dueDa ? dueEv : dueDa;   // the evade fires earlier than the deflect (its lead is longer)
     if (now - g_da_p.t0 < (ULONGLONG)dueMin) return;
+    if (DaTooLate((int)(now - g_da_p.t0), g_da_p.fh)) { g_da_p.fired = 1; InterlockedIncrement(&g_da_n_skip); return; }
     // nearest deflect-capable enemy within range
     uint64_t list[RX_LIST_GUARD]; const int n = RxList(list, RX_LIST_GUARD); uint64_t best = 0; int bd = 1 << 30, bisev = 0; uint32_t bfile = 0, braise = 0; uint16_t bmo = 0; int nofile = 0, why = DA_WHY_NONE, wd = 1 << 30; uint16_t wmo = 0;
     for (int i = 0; i < n; ++i) {
@@ -255,6 +260,7 @@ static __attribute__((noinline)) void DaTick(void) {
         if (g_da_p.guess && !isEv) continue;   // an assumed hit frame is only good enough for the evade
         if (!ra) { ++nofile; if (why <= DA_WHY_RANGE || d < wd) { wd = d; why = DA_WHY_FILE; wmo = 0; } continue; }
         if (!(isEv ? EvCanDodge(mo) : (g_da_read && g_da_intr ? DaCanGuardIntr(mo) : DaCanGuard(mo, DaFirstHitM(fk, id, mo) >= 0)))) { if (why <= DA_WHY_RANGE || d < wd) { wd = d; why = mo >= 30000 ? DA_WHY_HIT : DA_WHY_BUSY; wmo = mo; } continue; }
+        if (g_frc_commit && g_frc_commit(c)) { if (why <= DA_WHY_RANGE || d < wd) { wd = d; why = DA_WHY_BUSY; wmo = mo; } continue; }   // he is in a grab: he commits to it
         if (DaOnCooldown(c, now)) { if (why <= DA_WHY_RANGE || d < wd) { wd = d; why = DA_WHY_CD; wmo = 0; } continue; }
         best = c; bd = d; bfile = fk; braise = ra; bmo = mo; bisev = isEv;
     }
@@ -265,7 +271,7 @@ static __attribute__((noinline)) void DaTick(void) {
     if (!DaRoll(RxRand(&g_da_rng), g_da_chance)) { InterlockedIncrement(&g_da_n_roll_no); DaSetCooldown(best, now); DaLog("enemy %p at %d cm: roll failed (%d%%), takes the hit", (void*)best, bd, g_da_chance); return; }
     float pp[4]; if (PlayerPos(pp)) FkTurnTo(best, pp[0], pp[2]);
     if (bisev) braise = EvPickAct(bfile, g_ev_back, RxRand(&g_da_rng));   // the dodge act (back / side) of his file
-    const int ok = FkForce(best, braise); int win = 0;
+    const int ok = RxForce(best, braise, "deflect", 0); int win = 0;
     if (ok) FrcClaim(best, FRC_PRI_DEFLECT, now32);   // deflect is top priority: always claims, overriding any lower-priority system's claim on this enemy
     if (ok && g_da_native) { win = DaWrWindow(best, g_da_winframes); if (win) InterlockedIncrement(&g_da_n_native); }
     if (!ok) InterlockedIncrement(&g_da_n_fault); else InterlockedIncrement(&g_da_n_force);

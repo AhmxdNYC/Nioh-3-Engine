@@ -43,7 +43,7 @@ static void KrTick(void) {
     if (now - g_kr_last < KR_TICK_MS) return;
     g_kr_last = now;
     const uint64_t pl = PlayerChar(); if (!pl) return;
-    uint64_t list[RX_LIST_GUARD]; const int n = RxList(list, RX_LIST_GUARD);
+    uint64_t list[RX_LIST_GUARD]; const int n = RxNear(list, RX_LIST_GUARD, pl, 6000);
     uint64_t live[KR_LIST_N]; int nlive = 0;
     for (int i = 0; i < n && nlive < KR_LIST_N; ++i) {
         const uint64_t c = list[i]; if (!RxAliveEnemy(c, pl)) continue;

@@ -1,5 +1,5 @@
 // ai_master.h - ONE switch for the whole AI overhaul: [AiMaster] Enable in Nioh3EnemyAI.ini (the "Enemy AI overhaul" row of the Enemy AI tab).
-// The tick watches the ini and applies a change within a second; the mod's own switch ([Mods] EnemyAI) counts as off too, and so
+// A thread watches the ini and the tick applies a change within a second; the mod's own switch ([Mods] EnemyAI) counts as off too, and so
 // does a missing Combat or Bosses tool (ai_host.h AiKnowsBosses).
 // ON  = every feature runs as its own ini keys say.
 // OFF = everything the overhaul adds is off, spawns included, so the game plays stock. The features' switches are kept while it is off and put back
@@ -14,26 +14,36 @@ static struct { int ga, rx, sq, pr, da, fk, elc, elp, bx, kr, rpn, sw, mg; } g_a
 static void AiMasterApply(int on) {
     if (on == g_am_state) return;
     if (!on) {
-        g_am_s.ga = g_ga_enable; g_am_s.rx = g_rx_enable; g_am_s.sq = g_sq_enable; g_am_s.pr = g_pr_on; g_am_s.da = g_da_on; g_am_s.fk = g_fk_on;
+        g_am_s.ga = g_ga_enable; g_am_s.rx = g_rx_enable; g_am_s.sq = g_sq_enable; g_am_s.pr = g_pr_on; g_am_s.da = g_da_on; g_am_s.fk = g_st_on;
         g_am_s.elc = g_el_camps; g_am_s.elp = g_el_pockets; g_am_s.bx = g_bx_on; g_am_s.kr = g_kr_enable; g_am_s.rpn = g_rpn_on; g_am_s.sw = g_sw_on; g_am_s.mg = g_mg_on;
-        g_ga_enable = 0; g_rx_enable = 0; g_sq_enable = 0; g_pr_on = 0; g_da_on = 0; g_fk_on = 0;
+        g_ga_enable = 0; g_rx_enable = 0; g_sq_enable = 0; g_pr_on = 0; g_da_on = 0; g_st_on = 0;
         g_el_camps = 0; g_el_pockets = 0; g_bx_on = 0; g_kr_enable = 0; g_rpn_on = 0; g_sw_on = 0; g_mg_on = 0;
     } else {
-        g_ga_enable = g_am_s.ga; g_rx_enable = g_am_s.rx; g_sq_enable = g_am_s.sq; g_pr_on = g_am_s.pr; g_da_on = g_am_s.da; g_fk_on = g_am_s.fk;
+        g_ga_enable = g_am_s.ga; g_rx_enable = g_am_s.rx; g_sq_enable = g_am_s.sq; g_pr_on = g_am_s.pr; g_da_on = g_am_s.da; g_st_on = g_am_s.fk;
         g_el_camps = g_am_s.elc; g_el_pockets = g_am_s.elp; g_bx_on = g_am_s.bx; g_kr_enable = g_am_s.kr; g_rpn_on = g_am_s.rpn; g_sw_on = g_am_s.sw; g_mg_on = g_am_s.mg;
-        if (g_ga_enable) GaInstall();
+        if (g_ga_enable) GaInstall(); StInstall();
     }
     g_am_state = on;
     Log("AI overhaul %s (group turns %d, punishes %d, squad %d, pressure %d, deflect %d, flank %d, spawns %d, pockets %d, base hold %d, ki regen %d, readpunish %d, second wind %d, mageprod %d)",
         on ? "ON: features as configured" : "OFF: stock behaviour, no spawns",
-        g_ga_enable, g_rx_enable, g_sq_enable, g_pr_on, g_da_on, g_fk_on, g_el_camps, g_el_pockets, g_bx_on, g_kr_enable, g_rpn_on, g_sw_on, g_mg_on);
+        g_ga_enable, g_rx_enable, g_sq_enable, g_pr_on, g_da_on, g_st_on, g_el_camps, g_el_pockets, g_bx_on, g_kr_enable, g_rpn_on, g_sw_on, g_mg_on);
 }
 static int AiMasterRead(const char* ini) { return GetPrivateProfileIntA("AiMaster", "Enable", 0, ini) != 0; }
-static void AiMasterWatch(void) {   // from the tick, every 500 ms: the ini only when it changed on disk
-    static ULONGLONG last; static FILETIME seen; const ULONGLONG now = GetTickCount64();
-    if (!g_am_ready || now - last < 500) return; last = now;
-    char ini[MAX_PATH]; AiPath(ini, sizeof ini, "Nioh3EnemyAI.ini"); WIN32_FILE_ATTRIBUTE_DATA fa;
-    if (GetFileAttributesExA(ini, GetFileExInfoStandard, &fa) && CompareFileTime(&fa.ftLastWriteTime, &seen)) { seen = fa.ftLastWriteTime; g_am_want = AiMasterRead(ini);
-        const int ps = GetPrivateProfileIntA("Spawns", "PersistSpawns", 0, ini) != 0; if (ps != g_ps_on) { g_ps_on = ps; Log("PERSIST spawns during the session: %s (%d group(s) remembered)", ps ? "ON" : "off", g_ps_n); } }   // the second box of the tab, live too
-    AiMasterApply(g_am_want && lg_on() && AiKnowsBosses());
+// The settings that work live. A thread of its own looks at the ini twice a second and reads it when it changed (our own writer changes it after every new group: twelve reads of the file, 1-2 ms, did not
+// belong into a frame); the tick takes over what it read.
+static char g_mw_sec[32768]; static int g_mw_on; static volatile LONG g_mw_ready, g_mw_run;
+static DWORD WINAPI AiMasterThread(LPVOID p) {
+    (void)p; char ini[MAX_PATH]; AiPath(ini, sizeof ini, "Nioh3EnemyAI.ini"); FILETIME seen = {0, 0}, cand = {0, 0};
+    for (;; Sleep(500)) { WIN32_FILE_ATTRIBUTE_DATA fa; memset(&fa, 0, sizeof fa); if (g_mw_ready || g_sd_wrun || !GetFileAttributesExA(ini, GetFileExInfoStandard, &fa)) continue;   // the last one is not taken yet, or our own values are still being written
+        // read only once the file has stood still for half a second: a read in the middle of a write once switched the codes and the overhaul off for a moment (2026-12-23 12:47:40)
+        if (CompareFileTime(&fa.ftLastWriteTime, &seen) && !CompareFileTime(&fa.ftLastWriteTime, &cand)) { g_mw_on = AiMasterRead(ini); memset(g_mw_sec, 0, 2); GetPrivateProfileSectionA("Spawns", g_mw_sec, sizeof g_mw_sec, ini);
+            if (!g_sd_wrun && g_mw_sec[0]) { seen = fa.ftLastWriteTime; MemoryBarrier(); InterlockedExchange(&g_mw_ready, 1); } }
+        cand = fa.ftLastWriteTime; }
+}
+static void AiMasterWatch(void) {   // from the tick
+    if (!g_am_ready) return; if (!g_mw_run && !InterlockedExchange(&g_mw_run, 1)) { HANDLE t = CreateThread(0, 0, AiMasterThread, 0, 0, 0); if (t) CloseHandle(t); }
+    static ULONGLONG last; const ULONGLONG now = GetTickCount64(); const int news = g_mw_ready && !g_sd_wrun; if (!news && now - last < 250) return; last = now;
+    if (news) { g_am_want = g_mw_on; const int ps = IsInt(g_mw_sec, "PersistSpawns", 0) != 0; if (ps != g_ps_on) { g_ps_on = ps; Log("PERSIST spawns during the session: %s (%d group(s) remembered)", ps ? "ON" : "off", g_ps_n); }   // the second box of the tab, live too
+        SdReadIni(g_mw_sec); InterlockedExchange(&g_mw_ready, 0); }
+    AiMasterApply(g_am_want && lg_on() && AiKnowsBosses() && !g_on.on);   // online.h: never while somebody else is in the session
 }

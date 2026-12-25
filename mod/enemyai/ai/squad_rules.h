@@ -57,7 +57,7 @@ static int SqMotionKind(int motion, int* dir) {
     if ((c >= 60 && c <= 69) || (c >= 80 && c <= 89)) return SQ_MK_GUARD;
     return SQ_MK_NONE;
 }
-enum { SQ_B_GRAB = 0, SQ_B_RANGED = 1, SQ_B_HEAVY = 2, SQ_B_DELAY = 3 };
+enum { SQ_B_GRAB = 0, SQ_B_RANGED = 1, SQ_B_HEAVY = 2, SQ_B_DELAY = 3, SQ_B_STEP = 4 };   // STEP: a step out of its file (SqCancelPick), no list of its own
 // 2026-12-17: the ninja firearm chain (motion 63C4 raise -> 75BE aim hold -> 75B0 fire) is a scripted sequence of the ninja AI. The data tagged its first
 // row as a heavy/grab (hit window 273..278), so squad rules forced the raise alone (splitstaff R18, log 10:45:32) and the actor then held the aim
 // pose (arms raised) until killed. These rows are never forced by squad rules; the natural AI still uses them (the parked ninja port watched them: archive/ninja_skillmod_2026-12-19).
@@ -201,11 +201,12 @@ static volatile LONG g_sq_ready, g_sq_n_hold, g_sq_n_force, g_sq_n_nomove, g_sq_
 static uint32_t g_sq_rng, g_sq_rolesig; static int g_sq_nroles;   // roles: signature of the living set, log lines written
 static int g_sq_nlog;
 enum { SQ_SLOTS = 48, SQ_RANGE = 2500, SQ_PEND = 8 };
-typedef struct { uint64_t chr, brain; int file, d, motion, alive; uint32_t id; float x, z; uint64_t seenT, busyT; SqSeen seen; int hpPct; uint64_t featT, comboT; int combo, wasBusy; uint32_t cid; uint8_t st; int role; uint64_t fightT; uint8_t inFight, aware; uint64_t awareT; } SqEnemy;   // cid = live char id, st = ES_* flags
+typedef struct { uint64_t chr, who, brain; int file, d, motion, alive; uint32_t id; float x, z; uint64_t seenT, busyT; SqSeen seen; int hpPct; uint64_t featT, comboT; int combo, wasBusy; uint32_t cid; uint8_t st; int role; uint64_t fightT; uint8_t inFight, aware; uint64_t awareT; } SqEnemy;   // cid = live char id, st = ES_* flags
 static uint32_t g_sq_loopId; static int g_sq_loopN;
 static int g_sq_pokes; static uint64_t g_sq_pokeT; static int g_sq_pokes_need = 3;
 static int g_sq_nstate;   // state-change log lines written (cap 200)
 static int g_sq_fightN, g_sq_lean;   // live fight size (engaged + linked + held, never-touch excluded) and its role lean % (DESIGN 8.9 / 8.10)
+static volatile LONG g_sq_n_role_yes, g_sq_n_role_no;   // picks that went to a fitting role / to somebody else
 static volatile LONG g_sq_n_lean_yes, g_sq_n_lean_no;   // role-preferred pick honoured / skipped by the lean roll
 // one lean roll per role-aware decision: 1 = try the role-preferred performer first (TODO 3.18). Solo fights lean 0 = plain rule.
 static int SqRoleFirst(void) { const int h = EcHonour(g_sq_lean, RxRand(&g_sq_rng)); InterlockedIncrement(h ? &g_sq_n_lean_yes : &g_sq_n_lean_no); return h; }
@@ -223,26 +224,19 @@ static int SqHpPct(uint64_t a) { uint64_t c = 0, m = 0; return ActorHp(a, &c, &m
 // live char id (u32 at chr+0x2B8, FINDINGS 20.1; unverified until T51 / T02 logs): 0 when unreadable
 static uint32_t SqCharId(uint64_t a) { uint64_t v = 0; return Rd64(a + 0x2B8, &v) ? (uint32_t)v : 0u; }
 static int SqPos(uint64_t a, float* x, float* z) { return RxRdF(a + 0x110, x) && RxRdF(a + 0x118, z); }
-// enemy aware of the host player (FINDINGS 27): the game's own check +27E788(ai = [chr+0x3B0], player index 0) = TargetSelector [[ai+0x50]+0x10],
-// 8 target slots of 0x58: slot whose character has +0xAB84 == 0 -> aware byte slot+0x10 (the byte SetAwareFlg 1FF1FA0 -> FC4EA0 sets). Read-only, game thread.
-// Script natives Character::IsAwareAll / IsGroupNoticePlayer are loops over this check. 0 = not aware or unreadable.
-static __attribute__((noinline)) int SqAware(uint64_t c) {
-    uint64_t ai = 0; if (!Grva(0x27E788) || !Rd64(c + 0x3B0, &ai) || !ai) return 0;
-    int r = 0; __try { r = ((uint8_t (*)(uint64_t, uint32_t))GrFn(0x27E788))(ai, 0) != 0; } __except (EXCEPTION_EXECUTE_HANDLER) { r = 0; }
-    return r;
-}
+static int SqAware(uint64_t c) { return RxAwareRead(c) == 1; }   // for the fight size: unreadable = not aware (distance decides then)
 static SqEnemy* SqSlotOf(uint64_t chr, uint64_t now) {
-    int fr = -1, old = 0;
+    int fr = -1, old = 0; const uint64_t who = ActorWho(chr);
     for (int i = 0; i < SQ_SLOTS; ++i) {
-        if (g_sq_e[i].chr == chr) return &g_sq_e[i];
+        if (g_sq_e[i].chr == chr) { if (g_sq_e[i].who == who) return &g_sq_e[i]; fr = i; break; }   // a reused address: not the enemy whose moves were seen
         if (!g_sq_e[i].chr && fr < 0) fr = i;
         if (g_sq_e[i].seenT < g_sq_e[old].seenT) old = i;
     }
     SqEnemy* e = &g_sq_e[fr >= 0 ? fr : old];
-    memset(e, 0, sizeof *e); e->chr = chr; e->file = -1; e->id = 0xFFFFFFFFu; e->seenT = now; return e;
+    memset(e, 0, sizeof *e); e->chr = chr; e->who = who; e->file = -1; e->id = 0xFFFFFFFFu; e->seenT = now; return e;
 }
 static int SqFree(uint64_t c, DWORD now32) {   // eligible to be forced: not excluded, neutral (reactions' guard), off its cooldown
-    if (RxSkip(c, now32)) return 0;
+    if (RxSkip(c, now32) || RxHandsOff(c)) return 0;   // a mage / alchemist is never picked, the next enemy is
     const int st = RxStateOf(c, now32); if (st == RX_ST_BUSY || st == RX_ST_REACT) return 0;
     const int s = RxSlot(c, now32);
     return !(g_rx_chr[s].lastFire && now32 - g_rx_chr[s].lastFire < (DWORD)g_rx_ecd);
@@ -262,6 +256,7 @@ static int SqForce(uint64_t c, int bucket, int r, uint64_t now) {
     if (RxHandsOff(c)) return 0;
     const DWORD now32 = (DWORD)now;
     if (!SqFree(c, now32)) return 0;
+    if (bucket != SQ_B_GRAB && bucket != SQ_B_STEP && g_rx_slot && !g_rx_slot(c, 0, 0)) return 0;   // enough of them swing already: the rule keeps its cooldown for later
     if (bucket == SQ_B_GRAB && g_ga_grabcap > 0 && SqGrabActive() >= g_ga_grabcap) { SqLogf("R%d enemy %p: grab refused (grab cap %d: another enemy is already grabbing)", kSqRuleNo[r], (void*)c, g_ga_grabcap); return 0; }
     if (g_sq_last_force && now - g_sq_last_force < (uint64_t)g_sq_lanegap) return 0;   // one forced move at a time across all rules
     const uint64_t ctrl = RxCtrl(c), row = RxRow(ctrl); if (!ctrl || !row) return 0;
@@ -279,7 +274,7 @@ static int SqForce(uint64_t c, int bucket, int r, uint64_t now) {
     const int s = RxSlot(c, now32); g_rx_chr[s].lastFire = now32 ? now32 : 1;
     g_sq_last_force = now; g_sq_last[r] = now;
     if (ok) { InterlockedIncrement(&g_sq_n_force); InterlockedIncrement(&g_sq_n_fire[r]); if (bucket == SQ_B_GRAB) g_gr_until = now + 2500; }
-    SqLogf("R%d %s: enemy %p at %d cm forced 0x%X (bucket %d) from file %08X, out of motion %u%s", kSqRuleNo[r], kSqKey[r], (void*)c, d, id, bucket, f >= 0 ? kRxFileKey[f] : 0, from, ok ? "" : " FAULTED");
+    SqLogf("R%d %s: enemy %p (%s) at %d cm forced 0x%X (bucket %d) from file %08X, out of motion %u%s", kSqRuleNo[r], kSqKey[r], (void*)c, kRoName[e->role], d, id, bucket, f >= 0 ? kRxFileKey[f] : 0, from, ok ? "" : " FAULTED");
     return ok;
 }
 // force one specific move id (rule 15b cancel); same guards as SqForce
@@ -297,6 +292,7 @@ static int SqForceId(uint64_t c, uint32_t id, int r, uint64_t now) {
     return ok;
 }
 static void SqLater(uint64_t c, int bucket, int r, uint64_t due) {   // after the reaction delay; the enemy is re-checked then
+    for (int i = 0; i < SQ_PEND; ++i) if (g_sq_pend[i].due && g_sq_pend[i].rule == r) return;   // a lasting trigger asks again every tick: one entry per rule, or it fills the queue
     for (int i = 0; i < SQ_PEND; ++i) if (!g_sq_pend[i].due) { g_sq_pend[i].due = due ? due : 1; g_sq_pend[i].chr = c; g_sq_pend[i].rule = r; g_sq_pend[i].bucket = bucket; return; }
 }
 // nearest enemy (alive, in range) matching: mask of SQF flags (0 = any), excluding 'not'; needFree = eligible to be forced
@@ -309,6 +305,31 @@ static SqEnemy* SqNearest(int maxD, int flagsAny, uint64_t notChr, int needFree,
         if (needFree && !SqFree(e->chr, (DWORD)now)) continue;
         if (!best || e->d < best->d) best = e;
     }
+    return best;
+}
+// which roles do a rule's job (DESIGN 8.1 / 8.9). The bigger the fight, the more often the rule goes to one of them ([Roles] Lean); nobody waits for them: if none of them can, the nearest enemy who can does it
+#define RO_M(r) (1u << (r))
+#define SQ_WHO_POKE (RO_M(RO_PRESSER) | RO_M(RO_SKIRM) | RO_M(RO_SWARM))
+#define SQ_WHO_HEAVY (RO_M(RO_ANCHOR) | RO_M(RO_BREAKER) | RO_M(RO_ZONER))
+#define SQ_WHO_FRONT (RO_M(RO_ANCHOR) | RO_M(RO_PRESSER) | RO_M(RO_SWARM))
+#define SQ_WHO_SKIRM RO_M(RO_SKIRM)
+static int DaIsOurElite(uint64_t c);   // deflect_ai.h
+static int SqCan(SqEnemy* e, int bucket) {   // has he a move of this kind for where he stands? (SqForce picks the move later the same way)
+    int why = 0;
+    if (bucket == -1 || bucket == -2) return (bucket == -2 && SqChooseLearned(&g_rx_lt, e->file, e->d, g_rx_tol, &g_sq_rng)) || ((bucket == -1 || e->d <= g_rx_reach) && RxChooseMove(&g_rx_lt, e->file, e->d, g_rx_reach, g_rx_tol, &g_sq_rng, &why));
+    return bucket == SQ_B_STEP ? SqCancelPick(e->file, 1) != 0 : SqChoose(&g_rx_lt, bucket, e->file, e->d, g_rx_reach, g_rx_tol, &e->seen, &g_sq_rng) != 0;
+}
+// the free enemy for a rule: able before unable, a fitting role before another (lean roll), then the nearest
+static SqEnemy* SqPick(int maxD, int flagsAny, int flagsNot, uint64_t notChr, int bucket, unsigned who, uint64_t now) {
+    SqEnemy* best = 0; int bs = -1; const int lean = SqRoleFirst();
+    for (int i = 0; i < SQ_SLOTS; ++i) {
+        SqEnemy* e = &g_sq_e[i];
+        if (!e->chr || !e->alive || e->chr == notChr || e->d > maxD || e->seenT != now) continue;
+        if ((flagsAny && !(SqFlags(e->file) & flagsAny)) || (SqFlags(e->file) & flagsNot) || !SqFree(e->chr, (DWORD)now)) continue;
+        const int s = SqCan(e, bucket) * 2 + (lean && (who & RO_M(e->role)) != 0);
+        if (s > bs || (s == bs && e->d < best->d)) { best = e; bs = s; }
+    }
+    if (best) InterlockedIncrement(who & RO_M(best->role) ? &g_sq_n_role_yes : &g_sq_n_role_no);
     return best;
 }
 static int SqAnyBusyNear(int maxD, uint64_t notChr, uint64_t now) {
@@ -343,7 +364,7 @@ static void SqTick(void) {
     if (kind == SQ_MK_GUARD) { if (newKind) g_sq_p.guardT0 = now; } else g_sq_p.guardT0 = 0;
     SqPos(pl, &g_sq_p.x, &g_sq_p.z);
     // ---- enemies
-    uint64_t list[RX_LIST_GUARD]; const int n = RxList(list, RX_LIST_GUARD);
+    uint64_t list[RX_LIST_GUARD]; const int n = RxNear(list, RX_LIST_GUARD, pl, SQ_RANGE);
     for (int i = 0; i < n; ++i) {
         const uint64_t c = list[i]; if (!RxAliveEnemy(c, pl)) continue;
         const int d = RxDist(c, pl); if (d < 0 || d > SQ_RANGE) continue;
@@ -353,16 +374,16 @@ static void SqTick(void) {
         const uint32_t prevId = e->id;
         e->brain = RxBrain(c); e->file = row ? RxFileOf(c, row, now32) : e->file; e->d = d; e->motion = m; e->id = id; e->alive = 1; e->seenT = now;
         SqPos(c, &e->x, &e->z);
-        if (id != prevId && m < RX_REACT_MOTION) SqSeenAdd(&e->seen, id);
+        if (id != prevId && !RxIsReact(m)) SqSeenAdd(&e->seen, id);
         {   // special state (rules 46 / 47 / 50): live char id + action id -> ES_* flags; log every change once (T53)
             const uint32_t cid = SqCharId(c); const uint8_t st = EsFlags(cid, id);
             if ((cid != e->cid || st != e->st) && e->cid != 0 && g_sq_nstate < 200) { ++g_sq_nstate; Log("SQUAD state chr %p char %u -> %u flags %u -> %u (%s) action 0x%X", (void*)c, e->cid, cid, e->st, st, EsName(st), id); }
             e->cid = cid; e->st = st;
         }
         // 18: a new attack of a nearby enemy while you are guarding counts as a poke you blocked
-        if (id != prevId && m < RX_REACT_MOTION && g_sq_p.kind == SQ_MK_GUARD && d <= 500) { if (now - g_sq_pokeT > 3000) g_sq_pokes = 0; ++g_sq_pokes; g_sq_pokeT = now; }
+        if (id != prevId && !RxIsReact(m) && g_sq_p.kind == SQ_MK_GUARD && d <= 500) { if (now - g_sq_pokeT > 3000) g_sq_pokes = 0; ++g_sq_pokes; g_sq_pokeT = now; }
         // 32 give the big one room / 21 cross-fire: an attack STARTS (new busy move)
-        if (id != prevId && prevId != 0xFFFFFFFFu && m < RX_REACT_MOTION) {
+        if (id != prevId && prevId != 0xFFFFFFFFu && !RxIsReact(m)) {
             const int fl = SqFlags(e->file);
             const SqMove* hv = (fl & SQF_BIG) ? SqFind(SQ_B_HEAVY, e->file, id) : 0;
             // 32 BigOneRoom and 35 HoldHimDown REMOVED 2026-12-05 (humans never wait for a yokai)
@@ -388,25 +409,25 @@ static void SqTick(void) {
     { const SqMove* hv = SqFind(SQ_B_HEAVY, g_sq_p.file, pid);
       if (hv && hv->last && g_sq_p.frame > (float)hv->last && !g_sq_p.heavyDoneFor) {
           g_sq_p.heavyDoneFor = 1;
-          SqEnemy* t = SqNearest(g_rx_range, 0, 0, 1, now);
+          SqEnemy* t = SqPick(g_rx_range, 0, 0, 0, -1, SQ_WHO_POKE, now);
           if (t && SqRoll(SQ_R9, now, &g_sq_rng)) SqLater(t->chr, -1, SQ_R9, now + 150);
       } }
     // 10 BowSpacing and 11 Finisher REMOVED 2026-12-05 (no holds while you aim / break)
     // 12 landing punish: 0x835 jump, then 0x803 landing
     if (g_sq_p.id == 0x835) g_sq_p.lastJumpT = now;
     if (g_sq_p.id == 0x803 && g_sq_p.prevId != 0x803 && g_sq_p.lastJumpT && now - g_sq_p.lastJumpT < 3000) {
-        SqEnemy* t = SqNearest(600, 0, 0, 1, now);
+        SqEnemy* t = SqPick(600, 0, 0, 0, -1, SQ_WHO_POKE, now);
         if (t && SqRoll(SQ_R12, now, &g_sq_rng)) SqLater(t->chr, -1, SQ_R12, now + 100);
     }
     // 13 read the roll / 33 use the beast: on a new dodge
     if (kind == SQ_MK_DODGE && newKind) {
         if (SqRollAdd(&g_sq_roll, dir, now, 6000)) {
-            SqEnemy* t = SqNearest(g_rx_range, 0, 0, 1, now);
+            SqEnemy* t = SqPick(g_rx_range, 0, 0, 0, SQ_B_DELAY, SQ_WHO_HEAVY, now);
             if (t && SqRoll(SQ_R13, now, &g_sq_rng)) SqLater(t->chr, SQ_B_DELAY, SQ_R13, now + 100);
         }
         int beast = 0; for (int i = 0; i < SQ_SLOTS; ++i) { SqEnemy* e = &g_sq_e[i];
             if (e->chr && e->alive && e->seenT == now && e->d <= 700 && e->busyT && now - e->busyT < 2500) beast = 1; }
-        if (beast) { SqEnemy* t = SqNearest(600, SQF_HUMAN, 0, 1, now); if (t && SqRoll(SQ_R33, now, &g_sq_rng)) SqLater(t->chr, -1, SQ_R33, now + 250); }
+        if (beast) { SqEnemy* t = SqPick(600, SQF_HUMAN, 0, 0, -1, SQ_WHO_POKE, now); if (t && SqRoll(SQ_R33, now, &g_sq_rng)) SqLater(t->chr, -1, SQ_R33, now + 250); }
     }
     // roles (DESIGN 8.2 / TODO 3.3): decided when the set of living enemies in range changes (aggro, death), never per frame
     // fight membership first (TODO 3.19, DESIGN 8.10): engaged <= EngageM, linked <= LinkM of an engaged one, held HoldMs; never-touch types are no fighters
@@ -417,23 +438,23 @@ static void SqTick(void) {
       for (int i = 0; i < m; ++i) { fe[i]->fightT = ft[i]; fe[i]->inFight = fin[i]; }
       for (int i = 0; i < SQ_SLOTS; ++i) if (!g_sq_e[i].inFight) g_sq_e[i].role = RO_NONE;   // outside the fight: no role (rules 27 / 39 / 41 read it)
       g_sq_lean = g_sq_fightN ? EcLeanFor(g_sq_fightN) : 0; }
-    { SqEnemy* li[SQ_SLOTS]; int fl[SQ_SLOTS], rl[SQ_SLOTS], n = 0;
-      for (int i = 0; i < SQ_SLOTS; ++i) { SqEnemy* e = &g_sq_e[i]; if (e->chr && e->alive && e->seenT == now && e->inFight) li[n++] = e; }
+    { SqEnemy* li[SQ_SLOTS]; int rd[SQ_SLOTS], rl[SQ_SLOTS], n = 0;
+      for (int i = 0; i < SQ_SLOTS; ++i) { SqEnemy* e = &g_sq_e[i]; if (RxHasBossBar(e->chr)) { e->role = RO_NONE; continue; }   // a boss of a mission keeps his whole moveset: no role (DESIGN 8.6)
+          if (e->chr && e->alive && e->seenT == now && e->inFight) li[n++] = e; }
       for (int i = 1; i < n; ++i) { SqEnemy* x = li[i]; int j = i - 1; while (j >= 0 && li[j]->chr > x->chr) { li[j + 1] = li[j]; --j; } li[j + 1] = x; }   // stable order by pointer
-      uint32_t sig = 2166136261u; for (int i = 0; i < n; ++i) sig = (sig ^ (uint32_t)(li[i]->chr >> 4)) * 16777619u;
+      uint32_t sig = 2166136261u; for (int i = 0; i < n; ++i) { rd[i] = RoData(li[i]->file, (uint32_t)(li[i]->who >> 32)); sig = ((sig ^ (uint32_t)(li[i]->chr >> 4)) * 16777619u ^ (uint32_t)rd[i]) * 16777619u; }   // also when a move file becomes known only now
+      if (!n) g_sq_rolesig = 0;   // the fight is over and took the roles with it: the same enemies get theirs again when you come back
       if (n && sig != g_sq_rolesig) {
           g_sq_rolesig = sig;
-          for (int i = 0; i < n; ++i) fl[i] = li[i]->file;
-          RoAssign(n, fl, rl);
+          RoAssignData(n, rd, rl);
           char b[420]; int o = snprintf(b, sizeof b, "roles %d (lean %d%%):", n, g_sq_lean);
-          for (int i = 0; i < n; ++i) { li[i]->role = rl[i]; if (o < (int)sizeof b - 44) o += snprintf(b + o, sizeof b - o, " %p=%s%s/%c%s", (void*)li[i]->chr, kRoName[rl[i]], RoFixed(fl[i]) ? "" : "*",
+          for (int i = 0; i < n; ++i) { li[i]->role = rl[i]; if (o < (int)sizeof b - 44) o += snprintf(b + o, sizeof b - o, " %p=%s%s/%c%s", (void*)li[i]->chr, kRoName[rl[i]], rd[i] & 256 ? "" : "*",
               "?ELH"[li[i]->inFight & 3], li[i]->aware ? "a" : ""); }   // /E engaged, /L linked, /H held; a = aware of you
           if (g_sq_nroles < 200) { ++g_sq_nroles; SqLogf("%s", b); }
       } }
     // 17 anti-turtle (+ cap - 1) / 20 block-and-grab
     { const int guardMs = g_sq_p.guardT0 ? (int)(now - g_sq_p.guardT0) : 0;
       const int turtle = guardMs >= g_sq_turtle && SqAnyBusyNear(700, 0, now);
-      InterlockedExchange(&g_ga_cap_delta, 0);   // 2026-12-05: turtling no longer lowers the attacker cap
       if (turtle && SqRoll(SQ_R17, now, &g_sq_rng)) {
           for (int ps = SqRoleFirst() ? 0 : 1, done = 0; ps < 2 && !done; ++ps) for (int i = 0; i < SQ_SLOTS && !done; ++i) { SqEnemy* e = &g_sq_e[i];   // pass 0: Breakers first (lean roll)
               if (ps == 0 && e->role != RO_BREAKER) continue;
@@ -446,7 +467,7 @@ static void SqTick(void) {
     if (g_sq_p.kind != SQ_MK_GUARD || now - g_sq_pokeT > 3000) g_sq_pokes = 0;
     // 18 combo-to-heavy: several pokes blocked in a row -> a free enemy comes with its heavy
     if (g_sq_on[SQ_R18] && g_sq_pokes >= g_sq_pokes_need && SqRoll(SQ_R18, now, &g_sq_rng)) {
-        SqEnemy* t = SqNearest(600, 0, 0, 1, now);
+        SqEnemy* t = SqPick(600, 0, 0, 0, SQ_B_HEAVY, SQ_WHO_HEAVY, now);
         if (t && SqHas(SQ_B_HEAVY, t->file)) { g_sq_pokes = 0; SqLater(t->chr, SQ_B_HEAVY, SQ_R18, now + (uint64_t)g_sq_react); }
     }
     // 24 feint and grab: you guard while one enemy winds up a slow attack -> it cancels, another one grabs
@@ -459,7 +480,8 @@ static void SqTick(void) {
             pr = e; }
         if (pr) {
             SqEnemy* gb = 0;
-            for (int i = 0; i < SQ_SLOTS && !gb; ++i) { SqEnemy* e = &g_sq_e[i];
+            for (int ps = SqRoleFirst() ? 0 : 1; ps < 2 && !gb; ++ps) for (int i = 0; i < SQ_SLOTS && !gb; ++i) { SqEnemy* e = &g_sq_e[i];   // pass 0: the Breaker (lean roll)
+                if (ps == 0 && e->role != RO_BREAKER) continue;
                 if (e != pr && e->chr && e->alive && e->seenT == now && e->d <= 350 && SqHas(SQ_B_GRAB, e->file) && SqFree(e->chr, now32)) gb = e; }
             if (gb && SqForceId(pr->chr, SqCancelPick(pr->file, RxRand(&g_sq_rng)), SQ_R24, now)) { pr->featT = now; SqLater(gb->chr, SQ_B_GRAB, SQ_R24, now + 250); }
         }
@@ -470,17 +492,17 @@ static void SqTick(void) {
     if (g_sq_p.id != g_sq_p.prevId) {
         const SqMove* ph = SqFind(SQ_B_HEAVY, g_sq_p.file, pid);
         if (ph && ph->first >= 70 && g_sq_on[SQ_R2] && SqRoll(SQ_R2, now, &g_sq_rng)) {
-            SqEnemy* t = SqNearest(450, 0, 0, 1, now); if (t) SqLater(t->chr, -1, SQ_R2, now + (uint64_t)g_sq_react); }
+            SqEnemy* t = SqPick(450, 0, 0, 0, -1, SQ_WHO_POKE, now); if (t) SqLater(t->chr, -1, SQ_R2, now + (uint64_t)g_sq_react); }
         if (pm >= 2100 && pm < 5000 && pm % 1000 >= 100 && pm % 1000 < 400) {
             if (pid == g_sq_loopId) ++g_sq_loopN; else { g_sq_loopId = pid; g_sq_loopN = 1; }
             if (g_sq_loopN >= 3 && g_sq_on[SQ_R16] && SqRoll(SQ_R16, now, &g_sq_rng)) {
-                SqEnemy* t = SqNearest(500, 0, 0, 1, now); const uint32_t cid = t ? SqCancelPick(t->file, RxRand(&g_sq_rng)) : 0;
+                SqEnemy* t = SqPick(500, 0, 0, 0, SQ_B_STEP, SQ_WHO_SKIRM, now); const uint32_t cid = t ? SqCancelPick(t->file, RxRand(&g_sq_rng)) : 0;
                 if (cid && SqForceId(t->chr, cid, SQ_R16, now)) g_sq_loopN = 0; }
         }
     }
     for (int i = 0; i < SQ_SLOTS; ++i) { SqEnemy* e = &g_sq_e[i];
         if (!e->chr || !e->alive || e->seenT != now) continue;
-        int last = -1; const int busy = RxBusyLast(e->file, e->id, &last) && e->motion < RX_REACT_MOTION;
+        int last = -1; const int busy = (RxBusyLast(e->file, e->id, &last) && !RxIsReact(e->motion)) || RxAttackSet(e->motion);
         if (e->wasBusy && !busy && e->combo >= 2 && now - e->comboT < 1500 && g_sq_on[SQ_R23] && e->d <= 700 && SqRoll(SQ_R23, now, &g_sq_rng)) {
             const uint32_t cid = SqCancelPick(e->file, RxRand(&g_sq_rng));
             if (cid && SqForceId(e->chr, cid, SQ_R23, now)) { e->combo = 0; SqEnemy* t = SqNearest(900, 0, e->chr, 1, now); if (t) SqLater(t->chr, -2, SQ_R23, now + 250); } }
@@ -498,8 +520,8 @@ static void SqTick(void) {
     // 22 protect the archer
     { int close = 0; uint64_t archer = 0;
       for (int i = 0; i < SQ_SLOTS; ++i) { SqEnemy* e = &g_sq_e[i];
-          if (e->chr && e->alive && e->seenT == now && e->d <= 400 && (SqFlags(e->file) & SQF_RANGEDROLE)) { close = 1; archer = e->chr; } }
-      if (close) { SqEnemy* t = SqNearest(1000, 0, archer, 1, now); if (t && !(SqFlags(t->file) & SQF_RANGEDROLE) && SqRoll(SQ_R22, now, &g_sq_rng)) SqLater(t->chr, -2, SQ_R22, now + (uint64_t)g_sq_react); } }
+          if (e->chr && e->alive && e->seenT == now && e->d <= 400 && ((SqFlags(e->file) & SQF_RANGEDROLE) || DaIsOurElite(e->chr))) { close = 1; archer = e->chr; } }   // or one of our human bosses: the others cover their leader
+      if (close && SqRoll(SQ_R22, now, &g_sq_rng)) { SqEnemy* t = SqPick(1000, 0, SQF_RANGEDROLE, archer, -2, SQ_WHO_FRONT, now); if (t) SqLater(t->chr, -2, SQ_R22, now + (uint64_t)g_sq_react); } }
     // (42 FlankFair removed 2026-12-05; 15 HeavyFeint, 19 AntiKite, 21 CrossFire, 25 AllyDown, 34 HuntingPack, 38 BeastFrenzy, 39 TunnelVision, 41 ChaseLane deleted 2026-12-08 - never fired in any test and they hold back aggression)
     // 27 off-angle: two enemies already press the front -> a spare human enemy off your front darts in (quick poke; real flanking walk needs the MOVE lever)
     if (g_sq_on[SQ_R27] && nearE && nearE->d <= 600) {

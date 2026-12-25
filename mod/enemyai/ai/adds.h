@@ -29,7 +29,8 @@ static void AdNoteOurs(uint32_t h) { if (!h) return; g_ours_h[g_ours_w] = h; g_o
 // (a game-state flag 0 pulse, then the live count jumps) and that sweeps dynamic spawns made just before it. No elite / add decision or spawn is made for MissionReloadHoldMs after such a pulse.
 static ULONGLONG g_mr_until; static int g_mr_on = 1, g_mr_ms = 6000; static volatile LONG g_mr_n;
 static void MrNote(ULONGLONG now, const char* why) { if (!g_mr_on) return; const int fresh = now >= g_mr_until; g_mr_until = now + (ULONGLONG)g_mr_ms; if (fresh && InterlockedIncrement(&g_mr_n) <= 40) Log("MISSIONRELOAD: %s -> no elite / add decisions or spawns for %d ms", why, g_mr_ms); }
-static int MrHold(ULONGLONG now) { return g_mr_on && now < g_mr_until; }
+static ULONGLONG g_mr_rest;   // the same after a rest, whatever MissionReloadHold says: the old enemies still stand there for 0.1 s
+static int MrHold(ULONGLONG now) { return now < g_mr_rest || (g_mr_on && now < g_mr_until); }
 static void MrPoll(ULONGLONG now) { static int prev; const int s = AiStop(), f = s >= 0 && (s & AI_STOP_REDEAL); if (f && !prev) MrNote(now, "game-state flag 0 pulse (mission redeals its natives)"); prev = f; }
 #endif  // RX_PURE_ONLY
 #endif  // ADDS_H

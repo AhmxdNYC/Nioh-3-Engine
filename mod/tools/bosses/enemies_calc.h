@@ -88,13 +88,29 @@ static inline int EnOwnerTaken(const EnTable* t, uint32_t owner) {
     for (int i = 0; owner && i < EN_MAX; ++i) if (EnLive(&t->s[i]) && t->s[i].owner == owner) return 1;
     return 0;
 }
+static inline int EnOwnerLoad(const EnTable* t, uint32_t owner) { int n = 0; for (int i = 0; owner && i < EN_MAX; ++i) n += EnLive(&t->s[i]) && t->s[i].owner == owner; return n; }
+static inline int EnHandleTaken(const EnTable* t, uint32_t h) { for (int i = 0; h && i < EN_MAX; ++i) if (EnLive(&t->s[i]) && t->s[i].handle == h) return 1; return 0; }
+// The slot of a further enemy on one owner (handle = slot << 28 | owner; boss_spawn.h CreateBossTeamOn). native = the slots the game uses
+// itself there (summoners; 0 = most), plus one: a call that finds them all taken gets the next number. busy = bit per slot somebody stands on.
+// 2..7 in turn (then 8..10), so that the handle of somebody who has just gone does not come back at once if there is another; 8..10 only when 2..7 are full (the game's own
+// largest summoner has 10). 0 = no room.
+#define EN_SLOT_TURN 7
+#define EN_SLOT_MAX 10
+static inline int EnSlotPick(int native, uint32_t busy, uint32_t turn) {
+    for (int part = 0; part < 2; ++part) {
+        const int lo = native + 2, a = part && lo <= EN_SLOT_TURN ? EN_SLOT_TURN + 1 : lo, n = (part ? EN_SLOT_MAX : EN_SLOT_TURN) - a + 1;
+        for (int i = 0; i < n; ++i) { const int d = a + (int)((turn + (uint32_t)i) % (uint32_t)n); if (!(busy >> d & 1)) return d; }
+    }
+    return 0;
+}
 // 0x3A..0x3D: the fixed placement ids the game gives raised revenants and helpers; an enemy built on a living one's id replaces him
 static inline int EnOwnerFixed(uint32_t owner) { return owner >= 0x3A && owner <= 0x3D; }
-// 1 = build now, 0 = wait, -1 = give up. picked 1 = only the player is left, who may own one.
-static inline int EnOwnerDecide(const EnTable* t, const EnSlot* s, uint32_t picked, int playerBusy, uint64_t now) {
+// 1 = build now, 0 = wait, -1 = give up. picked 1 = only the player is left, who may own one; share = more than one (a free slot).
+static inline int EnOwnerDecide(const EnTable* t, const EnSlot* s, uint32_t picked, int playerBusy, int share, uint64_t now) {
     if (picked > 1) return 1;
+    if (share && !playerBusy && EnOwnerTaken(t, 1)) return 1;  // waited once already
     if (now - s->tOwn < EN_OWNER_WAIT_MS) return 0;
-    return playerBusy || EnOwnerTaken(t, 1) ? -1 : 1;
+    return playerBusy || (!share && EnOwnerTaken(t, 1)) ? -1 : 1;
 }
 // N3_EF_FLOOR: 0 = fine, 1 = under the floor but too fresh to delete, 2 = delete now
 static inline int EnFloor(const EnSlot* s, float y, uint64_t now) {

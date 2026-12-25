@@ -47,11 +47,13 @@
 //                              Mod Forge and the in-game Mods page show it lit / dim / hidden (n3combo_calc.h). A bad Combo=
 //                              line is dropped, never a reason to skip the mod. Mods without a manifest: n3combo_calc.h Builtin().
 //   [Row]
-//   Type=toggle|slider|list|key
+//   Type=toggle|slider|list|key|text|copy
+//                              text: a line the player types or pastes in the menu's input box (max 800 characters, the ini value is the
+//                              text itself); copy: shown only, A copies its first word (a code) to the clipboard
 //   Label=Show meter           required, max 48 characters
 //   Section=StyleMeter         required ini section
 //   Key=ShowMeter              required ini key
-//   Default=1                  required, inside the row's range
+//   Default=1                  required, inside the row's range (not for text and copy: there it is the text, usually left out)
 //   Min=0 / Max=100 / Step=5   slider only (Step default 1)
 //   Items=Off,Small,Large      list only: 2..16 names, the stored value is the index
 //   Help=One line of help      optional
@@ -82,7 +84,8 @@
 
 namespace n3m {
 
-enum RowType { kToggle = 0, kSlider = 1, kList = 2, kKey = 3 };
+enum RowType { kToggle = 0, kSlider = 1, kList = 2, kKey = 3, kText = 4, kCopy = 5 };
+constexpr int kMaxTextValue = 800;  // characters in a text row's ini value
 
 struct Row {
     RowType type = kToggle;
@@ -90,6 +93,8 @@ struct Row {
     int def = 0, lo = 0, hi = 1, step = 1;
     std::vector<std::string> items;  // list rows
     std::string offSection, offKey;  // OffWhile=
+    std::string defText;             // text and copy rows: Default=
+    bool Texty() const { return type == kText || type == kCopy; }  // its ini value is text, not a number
 };
 
 struct Feature {
@@ -259,6 +264,7 @@ inline int Step(const Row& r, int v, int dir) {
             i = ((i + dir) % n + n) % n;
             return Keys(&n)[i].vk;
         }
+        case kText: case kCopy: break;  // the menu's input box / clipboard
     }
     return v;
 }
@@ -269,6 +275,7 @@ inline int Clamp(const Row& r, int v) {
         case kSlider: return v < r.lo ? r.lo : v > r.hi ? r.hi : v;
         case kList: return v >= 0 && v < (int)r.items.size() ? v : r.def;
         case kKey: return KeyIndex(v) >= 0 ? v : r.def;
+        case kText: case kCopy: return 0;
     }
     return v;
 }
@@ -288,7 +295,9 @@ inline bool BuildRow(const RowDraft& d, Row& r, std::string& err) {
     else if (t == "slider") r.type = kSlider;
     else if (t == "list") r.type = kList;
     else if (t == "key") r.type = kKey;
-    else return Fail(err, d.line, "row Type must be toggle, slider, list or key");
+    else if (t == "text") r.type = kText;
+    else if (t == "copy") r.type = kCopy;
+    else return Fail(err, d.line, "row Type must be toggle, slider, list, key, text or copy");
     if (d.label.empty() || d.label.size() > kMaxLabel) return Fail(err, d.line, "row Label missing or longer than 48 characters");
     if (d.section.empty() || d.key.empty() || d.section.size() > 64 || d.key.size() > 64 ||
         d.section.find_first_of("[]=") != std::string::npos || d.key.find_first_of("[]=;") != std::string::npos)
@@ -300,6 +309,7 @@ inline bool BuildRow(const RowDraft& d, Row& r, std::string& err) {
             return Fail(err, d.line, "row OffWhile must be Section.Key");
         r.offSection = d.offWhile.substr(0, dot); r.offKey = d.offWhile.substr(dot + 1);
     }
+    if (r.Texty()) { r.defText = d.def.substr(0, kMaxTextValue); return true; }
     if (!ParseInt(d.def, r.def)) return Fail(err, d.line, "row Default must be a whole number");
     switch (r.type) {
         case kToggle: r.lo = 0; r.hi = 1; break;
@@ -318,6 +328,7 @@ inline bool BuildRow(const RowDraft& d, Row& r, std::string& err) {
             if (KeyIndex(r.def) < 0) return Fail(err, d.line, "key Default must be a key code from the key list (0 = off)");
             r.lo = 0; r.hi = 255;
             return true;
+        case kText: case kCopy: break;
     }
     if (r.def < r.lo || r.def > r.hi) return Fail(err, d.line, "row Default is outside the row's range");
     return true;

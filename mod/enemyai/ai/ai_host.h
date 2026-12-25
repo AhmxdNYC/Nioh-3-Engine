@@ -22,6 +22,8 @@ static int ActorHp(uint64_t a, uint64_t* cur, uint64_t* max) {   // Character::G
 }
 static int PlayerHp(uint64_t* cur, uint64_t* max) { return ActorHp(PlayerChar(), cur, max) && *max && *max <= 100000000ull && *cur <= *max; }
 static int ActorTeam(uint64_t a) { uint64_t c = 0; uint32_t v = 0; return a && Rd64(a + 0xB0, &c) && c && GameRead32(c + 0x10, &v) ? (int)v : -999; }
+// who stands at this address: character key + handle. The game reuses addresses, so state kept by pointer is checked against it
+static uint64_t ActorWho(uint64_t a) { uint32_t k = 0, h = 0; return a && GameRead32(a, &k) && GameRead32(a + 4, &h) ? (uint64_t)(k >> 4) << 32 | h : 0; }
 static uint32_t ActorHandle(uint64_t a) { uint32_t h = 0; return a && GameRead32(a + 4, &h) ? h : 0; }
 
 // ---- tools ----
@@ -118,6 +120,7 @@ static int AiHookCall(void** slot, uint8_t* site, void* detour, const char* what
 
 // ---- Summon service: one enemy at a time (elite.h plans, the tool builds). AiSpawn queues; AiSpawnPoll reports the handle as soon as the
 // game took it, then watches the last ones for a fall through the floor (the tool has deleted those already). ----
+static int g_ai_ids[96], g_ai_idw;   // everybody of ours the game took since the last load or rest (as many as the tool keeps)
 static struct { int id; uint32_t h; ULONGLONG t; } g_ai_sp[8]; static int g_ai_spw, g_ai_cur;   // g_ai_cur: the id being built, 0 = none
 static int AiSpawn(uint32_t chr, const float p[3], float yaw) {
     const N3SummonApi* s = AiSummon(); N3EnemyReq r; int id = 0; if (!s || g_ai_cur) return 0;
@@ -129,7 +132,7 @@ static void AiSpawnPoll(void (*done)(uint32_t handle, uint32_t owner), void (*fe
     const N3SummonApi* s = AiSummon(); if (!s) return;
     if (g_ai_cur) {
         N3EnemyInfo i; memset(&i, 0, sizeof i); i.size = sizeof i; const int ok = s->enemy_info(g_ai_cur, &i);
-        if (ok && i.handle) { const int k = g_ai_spw++ & 7; g_ai_sp[k].id = g_ai_cur; g_ai_sp[k].h = i.handle; g_ai_sp[k].t = GetTickCount64(); g_ai_cur = 0; done(i.handle, i.owner_placement); }
+        if (ok && i.handle) { const int k = g_ai_spw++ & 7; g_ai_sp[k].id = g_ai_cur; g_ai_sp[k].h = i.handle; g_ai_sp[k].t = GetTickCount64(); g_ai_ids[g_ai_idw++ % 96] = g_ai_cur; g_ai_cur = 0; done(i.handle, i.owner_placement); }
         else if (!ok || i.state != N3_BS_LOADING) { g_ai_cur = 0; done(0, 0); }
     }
     for (int k = 0; k < 8; ++k) if (g_ai_sp[k].id) {
@@ -139,6 +142,25 @@ static void AiSpawnPoll(void (*done)(uint32_t handle, uint32_t owner), void (*fe
     }
 }
 static void AiSpawnDrop(void) { const N3SummonApi* s = AiSummon(); g_ai_cur = 0; memset(g_ai_sp, 0, sizeof g_ai_sp); if (s) s->enemy_cancel(AI_TAG, 0); }
+
+// A rest does not take all of ours (2026-12-23: in 4 of 8 rests one of them lived on, at 20:03 through two rests in a row). Who is still there goes, or every rest would put new ones beside him.
+// Only the character we made: the game may have given the handle to somebody else by now. Returns how many
+static int AiSpawnSweep(void) {
+    const N3SummonApi* s = AiSummon(); int n = 0;
+    for (int k = 0; k < 96; ++k) { const int id = g_ai_ids[k]; g_ai_ids[k] = 0; if (!s || !id) continue; N3EnemyInfo i; memset(&i, 0, sizeof i); i.size = sizeof i; uint32_t key = 0;
+        if (!s->enemy_info(id, &i) || (i.state != N3_BS_LOADING && i.state != N3_BS_ALIVE)) continue; if (i.actor && (!GameRead32(i.actor, &key) || key >> 4 != i.chr)) continue;
+        n += s->enemy_remove(id) == 1; }
+    return n;
+}
+// one of ours by his handle. 1 = he goes
+static int AiTake(uint32_t h) { const N3SummonApi* s = AiSummon(); if (s) for (int k = 0; k < 96; ++k) { const int id = g_ai_ids[k]; if (!id) continue; N3EnemyInfo i; memset(&i, 0, sizeof i); i.size = sizeof i; if (s->enemy_info(id, &i) && i.handle == h && i.state == N3_BS_ALIVE) { g_ai_ids[k] = 0; return s->enemy_remove(id) == 1; } } return 0; }
+static void AiRemoveAll(void) { AiSpawnDrop(); const int k = AiSpawnSweep(); Log("SPAWN %d enemies of ours are taken away", k); }   // online.h: somebody joins
+
+// the camera's yaw in degrees (common/boss_spawn.h N3CamYawDeg): camera 20A914(0), yaw getter 356018. 0 = no camera or not found
+static __attribute__((noinline)) float AiCamYaw(void) {
+    const uint32_t a = Grva(0x20A914), b = Grva(0x356018); if (!a || !b) return 0; void* c = ((void* (*)(int))(B + a))(0);
+    return c ? ((float (*)(void*))(B + b))(c) * 57.2957764f : 0;
+}
 
 // ---- files: next to this DLL ----
 static void AiPath(char* out, size_t n, const char* file) { snprintf(out, n, "%s\\%s", g_ea_self, file); }

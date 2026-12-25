@@ -13,7 +13,7 @@ static int g_sw_packPct = 50;   /* d154: [SecondWind] PackChancePct - chance per
 static int g_sw_on = 1, g_sw_hp = 35, g_sw_countMs = 5000, g_sw_winMs = 1900, g_sw_encCm = 4500, g_sw_resetMs = 15000, g_sw_rage = 300, g_sw_dodgePct = 100, g_sw_packCm = 3000;
 static int g_sw_guardMs = 1, g_sw_zeroCnt = 1; static volatile LONG g_sw_guardRun, g_sw_guardFix, g_sw_guardCnt, g_sw_guardLog;
 #define SW_N 48
-static struct { uint64_t chr; int st; DWORD t0, tArm; uint32_t pAct; int dodged; DWORD absent; DWORD noEff, rearmT; int hold; DWORD farT, flapT0; int flapN; } g_sw[SW_N];   // st: 0 none, 1 counting, 2 armed (dodge window), 3 cursed, 4 pack decided: not this one, 5 chosen by a won pack roll: starts below HpPct
+static struct { uint64_t chr, who; int st; DWORD t0, tArm; uint32_t pAct; int dodged; DWORD absent; DWORD noEff, rearmT; int hold; DWORD farT, flapT0; int flapN; } g_sw[SW_N];   // st: 0 none, 1 counting, 2 armed (dodge window), 3 cursed, 4 pack decided: not this one, 5 chosen by a won pack roll: starts below HpPct
 static DWORD g_sw_last; static volatile LONG g_sw_cnt, g_sw_dodges; static uint32_t g_sw_rng = 0xC0FFEE11u; static int g_sw_hpbad; static volatile LONG g_sw_reasserts;
 static void SwLoadIni(const char* ini) {
     g_sw_on = GetPrivateProfileIntA("SecondWind", "Enable", 1, ini) != 0 && AI_NEED("[SecondWind]", AO_CURSE, AO_SUPPRESS, AO_COUNTER) && Grva(0x78CE2C) && Grva(0x2F88D0); g_sw_guardMs = GetPrivateProfileIntA("SecondWind", "GuardMs", 1, ini); if (g_sw_guardMs < 0) g_sw_guardMs = 0; if (g_sw_guardMs > 20) g_sw_guardMs = 20; g_sw_zeroCnt = GetPrivateProfileIntA("SecondWind", "GuardZeroCounter", 1, ini) != 0; g_sw_hp = GetPrivateProfileIntA("SecondWind", "HpPct", 35, ini);
@@ -30,7 +30,7 @@ static DWORD SwT(DWORD now) { return now ? now : 1; }   // 0 = "not running"; ne
 static int SwFind(uint64_t c, int make) {
     int free_ = -1; for (int i = 0; i < SW_N; ++i) { if (g_sw[i].chr == c) return i; if (free_ < 0 && !g_sw[i].chr) free_ = i; }
     if (!make) return -1; if (free_ < 0) { for (int i = 0; i < SW_N; ++i) if (g_sw[i].st == 0 || g_sw[i].st == 1) { free_ = i; break; } } if (free_ < 0) return -1;
-    memset(&g_sw[free_], 0, sizeof g_sw[free_]); g_sw[free_].chr = c; return free_;
+    memset(&g_sw[free_], 0, sizeof g_sw[free_]); g_sw[free_].who = ActorWho(c); g_sw[free_].chr = c; return free_;
 }
 // rage aggression multiplier for group_ai (percent, 100 = none)
 static int SwRagePct(uint64_t chr) { if (!g_sw_on) return 100; for (int i = 0; i < SW_N; ++i) if (g_sw[i].chr == chr && (g_sw[i].st == 2 || g_sw[i].st == 3)) return g_sw_rage; return 100; }
@@ -61,8 +61,8 @@ static __attribute__((noinline)) int SwSuppressClear(uint64_t chr) {   if (SwHel
 // A ~1 ms thread clears the suppress bits (kinds 0xE/0xF) and the nullify counter on every cursed second-wind enemy so the icon / buffs never drop out between two frames. Ini: [SecondWind] GuardMs (1..20, 0 = off), GuardZeroCounter (1).
 
 static DWORD WINAPI SwGuardThread(LPVOID x) { (void)x;
-    for (;;) { Sleep((DWORD)g_sw_guardMs);
-        for (int i = 0; i < SW_N; ++i) { const uint64_t c = g_sw[i].chr; const int s = g_sw[i].st; if (!c || (s != 2 && s != 3) || g_sw[i].hold) continue;
+    for (;;) { int any = 0; for (int i = 0; i < SW_N; ++i) any |= g_sw_on && (g_sw[i].st == 2 || g_sw[i].st == 3); Sleep(any ? (DWORD)g_sw_guardMs : 30u);   // nobody cursed: 33 looks a second are enough
+        for (int i = 0; i < SW_N; ++i) { const uint64_t c = g_sw[i].chr; const int s = g_sw[i].st; if (!g_sw_on || !c || (s != 2 && s != 3) || g_sw[i].hold || ActorWho(c) != g_sw[i].who) continue;
             __try { uint64_t hc = 0, hm = 0; if (!ActorHp(c, &hc, &hm) || hc == 0) continue; uint64_t st = 0; if (!Rd64(c + 0x3A0, &st) || !st) continue;
                 volatile uint32_t* sp = (volatile uint32_t*)(st + OFF_SUPPRESS); volatile uint32_t* cnt = (volatile uint32_t*)(st + OFF_COUNTER); volatile uint32_t* bits = (volatile uint32_t*)(st + OFF_CURSE + 0x4C);
                 const uint32_t sv = *sp, cv = *cnt;
@@ -72,6 +72,29 @@ static DWORD WINAPI SwGuardThread(LPVOID x) { (void)x;
                 if (((sv & 0xC000u) || (g_sw_zeroCnt && cv && cv < 16u)) && InterlockedIncrement(&g_sw_guardLog) <= 12) Log("SECONDWIND guard: enemy %p suppress 0x%X counter %u cleared between frames (fixes %ld, counter resets %ld)", (void*)c, sv, cv, (long)g_sw_guardFix, (long)g_sw_guardCnt);
             } __except (EXCEPTION_EXECUTE_HANDLER) {} } }
     return 0;
+}
+// 2026-12-23 (user 13:15: "curse icon was flickering like crazy"): the icon list of a character (exe+3542BC, rcx, rdx = the list, r8 = &character) leaves the curse icon out while ANY
+// bit of the suppress word is set, and during a grapple the game writes the whole word (0xFBFF) again every frame. Clearing it between two frames is a race, so for a cursed second-wind
+// enemy the word reads 0 for exactly the time the list is built.
+static uint64_t (*o_sw_icons)(uint64_t, uint64_t, uint64_t*); static volatile LONG g_sw_iconN;
+static int SwBusy(uint64_t c) { for (int i = 0; i < SW_N; ++i) if (g_sw[i].chr == c && g_sw[i].st >= 1 && g_sw[i].st <= 3) return 1; return 0; }
+static int SwIsCursed(uint64_t c) { for (int i = 0; i < SW_N; ++i) if (g_sw[i].chr == c && (g_sw[i].st == 2 || g_sw[i].st == 3)) return 1; return 0; }
+static __attribute__((noinline)) volatile uint32_t* SwSupWord(uint64_t* pc) {
+    __try { uint64_t c = pc ? *(volatile uint64_t*)pc : 0, st = 0; if (!g_sw_on || !c || !SwIsCursed(c) || !Rd64(c + 0x3A0, &st) || !st) return 0; volatile uint32_t* w = (volatile uint32_t*)(st + OFF_SUPPRESS); return *w ? w : 0; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+}
+static __attribute__((noinline)) uint32_t SwSupSwap(volatile uint32_t* w, uint32_t to, int always) { __try { if (!w) return 0; const uint32_t v = *w; if (always || !v) *w = to; return v; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; } }
+static __attribute__((noinline)) void SwSupBits(uint64_t c) { __try { uint64_t st = 0; if (Rd64(c + 0x3A0, &st) && st) { volatile uint32_t* w = (volatile uint32_t*)(st + OFF_SUPPRESS); if (*w & 0xC000u) *w &= ~0xC000u; } } __except (EXCEPTION_EXECUTE_HANDLER) {} }
+static uint64_t h_sw_icons(uint64_t a, uint64_t out, uint64_t* pc) {
+    volatile uint32_t* w = SwSupWord(pc); const uint32_t v = SwSupSwap(w, 0, 1); if (v) InterlockedIncrement(&g_sw_iconN);
+    const uint64_t r = o_sw_icons(a, out, pc);
+    if (v) SwSupSwap(w, v & ~0xC000u, 0);
+    return r;
+}
+static void SwInstall(void) {
+    static int tried; if (tried || !g_sw_on) return; tried = 1;
+    static AiPat P[1] = {{"48 8B C4 48 89 58 10 48 89 70 18 48 89 78 20 48 89 48 08 55 41 56 41 57 48 8D 68 A1 48 81 EC C0 00 00 00 49 8B 38 45 33 FF"}}; AiFind(P, 1);
+    static const uint8_t pro[15] = {0x48,0x8B,0xC4,0x48,0x89,0x58,0x10,0x48,0x89,0x70,0x18,0x48,0x89,0x78,0x20};
+    if (P[0].hits != 1 || !AI_HOOK(o_sw_icons, P[0].at, pro, 7, h_sw_icons, "SECONDWIND status icons")) Log("SECONDWIND: status icon list found %d times: the curse icon may flicker during a grapple", P[0].hits);
 }
 static void SwGuardStart(void) { if (g_sw_guardMs > 0 && InterlockedCompareExchange(&g_sw_guardRun, 1, 0) == 0) CreateThread(0, 0, SwGuardThread, 0, 0, 0); }
 // the curse damage buff: the game's own multiplier fields were never proven to change anything, so the player's incoming damage from a cursed second-wind enemy is scaled here (percent, 100 = none)
@@ -98,10 +121,10 @@ static __attribute__((noinline)) void SwCurseOff(uint64_t chr) {
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
 }
 static volatile LONG g_sw_rearms;
-/* d84 (user 21:10): the curse must be brand new every visit. Respawn / shrine rest / death / teleport, or leaving the area, ends it: tracked ids of every enemy WE cursed, so a cursed enemy that comes back later is cleansed. */
-static uint64_t g_sw_ever[64]; static int g_sw_everN; static float g_sw_ppos[3]; static int g_sw_pposOk; static uint64_t g_sw_pHpPrev = 1;
-static void SwEverAdd(uint64_t c) { for (int i = 0; i < g_sw_everN; ++i) if (g_sw_ever[i] == c) return; if (g_sw_everN < 64) g_sw_ever[g_sw_everN++] = c; else { memmove(g_sw_ever, g_sw_ever + 1, 63 * sizeof(uint64_t)); g_sw_ever[63] = c; } }
-static int SwEverTake(uint64_t c) { for (int i = 0; i < g_sw_everN; ++i) if (g_sw_ever[i] == c) { g_sw_ever[i] = g_sw_ever[--g_sw_everN]; return 1; } return 0; }
+/* d84 (user 21:10): the curse must be brand new every visit. Respawn / shrine rest / death / teleport, or leaving the area, ends it: tracked ids of every enemy WE cursed, so a cursed enemy that comes back later is cleansed. With key + handle: another enemy at the same address keeps a curse the game itself gave him (2026-12-22) */
+static struct { uint64_t c, who; } g_sw_ever[64]; static int g_sw_everN; static float g_sw_ppos[3]; static int g_sw_pposOk; static uint64_t g_sw_pHpPrev = 1;
+static void SwEverAdd(uint64_t c) { int i = 0; while (i < g_sw_everN && g_sw_ever[i].c != c) ++i; if (i == 64) { memmove(g_sw_ever, g_sw_ever + 1, 63 * sizeof g_sw_ever[0]); i = 63; } g_sw_ever[i].c = c; g_sw_ever[i].who = ActorWho(c); if (i == g_sw_everN) ++g_sw_everN; }
+static int SwEverTake(uint64_t c) { for (int i = 0; i < g_sw_everN; ++i) if (g_sw_ever[i].c == c) { const int same = g_sw_ever[i].who == ActorWho(c); g_sw_ever[i] = g_sw_ever[--g_sw_everN]; return same; } return 0; }
 static void SwEffCheck(int k, DWORD now) {
     const uint64_t c = g_sw[k].chr; if (g_sw[k].st != 3) { g_sw[k].noEff = 0; g_sw[k].hold = 0; return; }
     if (g_sw[k].hold) { if (now - g_sw[k].rearmT >= 100) { uint32_t b = 0, a = 0; SwCurseOn(c, &b, &a); g_sw[k].hold = 0; g_sw[k].noEff = 0; g_sw[k].rearmT = SwT(now); if (InterlockedIncrement(&g_sw_rearms) <= 40) Log("SECONDWIND effect re-created on %p from zero fields (rearm %ld, effect mask now 0x%X)", (void*)c, (long)g_sw_rearms, (unsigned)a); } return; }
@@ -139,27 +162,33 @@ static int SwPlayerAttack(uint64_t pl, DWORD now32, uint32_t* act) {
 }
 static int SwIsHuman(uint64_t c, DWORD now32) { const uint64_t ct = RxCtrl(c), rw = ct ? RxRow(ct) : 0; const int f = rw ? RxFileOf(c, rw, now32) : -1; return f >= 0 && f < RX_NFILES && (kSqFlags[f] & SQF_HUMAN) ? 1 : (f < 0 ? -1 : 0); }
 static void ElTrailTick(void);
+// the feature or the whole AI overhaul was switched off: nobody stays cursed
+static void SwStop(void) { for (int i = 0; i < SW_N; ++i) { const uint64_t c = g_sw[i].chr, w = g_sw[i].who; const int s = g_sw[i].st; if (!c) continue; memset(&g_sw[i], 0, sizeof g_sw[i]);
+    if ((s == 2 || s == 3) && ActorWho(c) == w) { SwCurseOff(c); SwEverTake(c); Log("SECONDWIND switched off: curse removed from %p", (void*)c); } } }
 static void SwTick(void) {
     ElTrailTick();
-    if (!g_sw_on) return; SwGuardStart(); const DWORD now = GetTickCount(); if (now - g_sw_last < 33) return; g_sw_last = now;
+    if (!g_sw_on) { SwStop(); return; } SwGuardStart(); SwInstall(); const DWORD now = GetTickCount(); if (now - g_sw_last < 33) return; g_sw_last = now;
     const uint64_t pl = PlayerChar(); if (!pl) { memset(g_sw, 0, sizeof g_sw); return; }
     { uint64_t php = 0, pmx = 0; const int hpok = PlayerHp(&php, &pmx); float pp[3]; int pok = 1; for (int q = 0; q < 3; ++q) pok &= RxRdF(pl + 0x110 + 4 * q, &pp[q]);
       int why = 0; if (hpok && pmx) { if (php == 0 && g_sw_pHpPrev != 0) why = 1; else if (php > 0 && g_sw_pHpPrev == 0) why = 2; g_sw_pHpPrev = php; }
       if (!why && pok && g_sw_pposOk) { const float dx = pp[0] - g_sw_ppos[0], dz = pp[2] - g_sw_ppos[2]; if (dx * dx + dz * dz > 5000.0f * 5000.0f) why = 3; }
       if (pok) { memcpy(g_sw_ppos, pp, sizeof pp); g_sw_pposOk = 1; }
-      if (why) { int had = 0; for (int i = 0; i < SW_N; ++i) if (g_sw[i].chr) ++had; if (had) Log("SECONDWIND RESET (%s): every second-wind entry cleared, cursed enemies lose the curse when seen, next encounter is brand new", why == 1 ? "player died" : why == 2 ? "player respawned" : "player teleported > 50 m (shrine / load)"); memset(g_sw, 0, sizeof g_sw); } }
-    uint64_t list[RX_LIST_GUARD]; const int n = RxList(list, RX_LIST_GUARD);
+      { static int rest; if (RestNew(&rest)) why = 4; }   // the same enemy at the same address is a new one
+      if (why) { int had = 0; for (int i = 0; i < SW_N; ++i) if (g_sw[i].chr) ++had; if (had) Log("SECONDWIND RESET (%s): every second-wind entry cleared, cursed enemies lose the curse when seen, next encounter is brand new", why == 1 ? "player died" : why == 2 ? "player respawned" : why == 4 ? "you rested" : "player teleported > 50 m (shrine / load)"); memset(g_sw, 0, sizeof g_sw); } }
+    for (int i = 0; i < SW_N; ++i) if (g_sw[i].chr && ActorWho(g_sw[i].chr) != g_sw[i].who) memset(&g_sw[i], 0, sizeof g_sw[i]);   // gone, another character stands at that address
+    uint64_t list[RX_LIST_GUARD]; int n = RxNear(list, RX_LIST_GUARD - SW_N, pl, 6000);   // the enemies around you, and whoever has an entry, wherever he is
+    { int any = 0; for (int i = 0; i < SW_N; ++i) any |= g_sw[i].chr != 0; if (any) { uint64_t all[RX_LIST_GUARD]; const int na = RxList(all, RX_LIST_GUARD), n0 = n; for (int i = 0; i < SW_N; ++i) { const uint64_t c = g_sw[i].chr; if (!c) continue; int in = 0; for (int j = 0; j < n0 && !in; ++j) in = list[j] == c; for (int j = 0; j < na && !in; ++j) if (all[j] == c) { list[n++] = c; in = 1; } } } }
     uint32_t pAct = 0; int pAtk = -1;
-    for (int i = 0; i < SW_N; ++i) if (g_sw[i].chr && (g_sw[i].st == 2 || g_sw[i].st == 3)) { uint64_t hc = 0, hm = 0; if (ActorHp(g_sw[i].chr, &hc, &hm) && hc > 0) { SwEffCheck(i, now); SwSuppressClear(g_sw[i].chr); } }   /* every tick, whatever the enemy is doing (grabbed, staggered, off the list) */
+    for (int i = 0; i < SW_N; ++i) if (g_sw[i].chr && (g_sw[i].st == 2 || g_sw[i].st == 3)) { uint64_t hc = 0, hm = 0; if (ActorHp(g_sw[i].chr, &hc, &hm) && hc > 0) { if (!g_sw[i].hold) SwSupBits(g_sw[i].chr); SwEffCheck(i, now); SwSuppressClear(g_sw[i].chr); } }   /* every tick, whatever the enemy is doing (grabbed, staggered, off the list). First the suppress bits, then the look, then everything else: the game sets the word every frame of a grapple, and a look before that read "no effect" and re-created the curse every 1.5 s. The cared bit is written after the look, so a curse the game really took away is still seen */
     for (int i = 0; i < n; ++i) {
         const uint64_t c = list[i]; if (!RxAliveEnemy(c, pl)) continue; const int d = RxDist(c, pl);
         int k = SwFind(c, 0);
-        if (SwFind(c, 0) < 0 && SwEverTake(c)) { uint64_t hc = 0, hm = 0; if (ActorHp(c, &hc, &hm) && hc > 0) { SwCurseOff(c); Log("SECONDWIND: enemy %p was cursed by an earlier second wind: curse removed, he is a normal enemy again", (void*)c); } }
+        if (k < 0 && SwEverTake(c)) { uint64_t hc = 0, hm = 0; if (ActorHp(c, &hc, &hm) && hc > 0) { SwCurseOff(c); Log("SECONDWIND: enemy %p was cursed by an earlier second wind: curse removed, he is a normal enemy again", (void*)c); } }
         { const int kk = SwFind(c, 0); if (kk >= 0 && (g_sw[kk].st == 2 || g_sw[kk].st == 3)) { if (d > 5000) { if (!g_sw[kk].farT) g_sw[kk].farT = SwT(now); else if (now - g_sw[kk].farT > 8000) { SwCurseOff(c); SwEverTake(c); g_sw[kk].st = 4; Log("SECONDWIND: cursed enemy %p left behind (%d cm for 8 s): curse removed (no new roll for him)", (void*)c, d); continue; } } else g_sw[kk].farT = 0; } }
         if (k >= 0 && (g_sw[k].st == 2 || g_sw[k].st == 3)) SwSuppressClear(c);
         uint64_t cur = 0, mx = 0; if (!ActorHp(c, &cur, &mx)) continue;
         if (!mx || cur > mx || mx > 50000000ull) { if (!g_sw_hpbad++) Log("SECONDWIND: implausible HP read (cur %llu max %llu) - HP offsets on v3 wrong?", cur, mx); continue; }
-        const int below = cur > 0 && cur * 100ull < mx * (uint64_t)g_sw_hp;
+        const int below = g_sw_pHpPrev > 0 && cur > 0 && cur * 100ull < mx * (uint64_t)g_sw_hp;
         if (k < 0 && below && !DaIsBoss(c) && !RxSkip(c, now)) {   /* d154: first of his pack below the threshold -> ONE roll for the whole pack; never a boss or one of our elites (DaIsBoss) */
             k = SwFind(c, 1); if (k < 0) continue;
             uint64_t mem[16]; int pm = 0; mem[pm++] = c;

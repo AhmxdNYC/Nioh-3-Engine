@@ -1239,7 +1239,8 @@ class SettingsStore:
             label = r.get("label", "")
             sec = r.get("section", "")
             key = r.get("key", "")
-            default = r.get("default", "0")
+            texty = rtype in ("text", "copy")
+            default = r.get("default", "" if texty else "0")
             help_s = r.get("help", "")
             if not (rtype and label and sec and key):
                 continue
@@ -1263,6 +1264,8 @@ class SettingsStore:
             elif rtype == "key":
                 item.kind = "choice"
                 item.choices = list(MANIFEST_KEYS)
+            elif texty:
+                item.kind = "text"  # copy rows too: a box is where text can be selected and copied
             else:
                 continue
             cat.items.append(item)

@@ -1,0 +1,88 @@
+// unstick_tick.h - [Unstick], the game side of unstick.h. UsMove runs inside the game's walk function (steer_tick.h), UsTick every frame (a few line tests) and 10 times a second (who is stuck).
+#pragma once
+enum { US_N_E = 40, US_LEARN = 24, US_BUDGET = 90, US_FORGET = 15000 };
+static int g_us_on = 1, g_us_ready, g_us_range = 3000; static uint32_t g_us_pos, g_us_straight;   // brain: the table of positions, and "he walks straight, without a path"
+// walk / kind: when and where the game last sent him; go: he walks our way, to x z; hold: he is not to push until then (written by the tick, read by the game's AI)
+static struct { volatile LONG64 brain; volatile LONG go, moved, kind, hkind; volatile float x, y, z; volatile ULONGLONG walk, hold; } g_us_l[US_N_E];
+typedef struct { uint64_t c, who, seen, cool, start, bestT, busyT, chkT; LdTrail t; int asked, tries, fails, n, at, tch; float best, pt[US_PTS][3], ax[3], gx[3]; } UsMem;   // ax: 1.5 m ahead when he was stopped, gx: where he wanted to go
+static UsMem g_us_m[US_N_E]; static UsJob g_us_job; static int g_us_who = -1; static LONG g_us_n[6];   // searches, ways found, no way, past it, stuck again, learned
+static struct { float x, y, z, ux, uz, l; ULONGLONG t; } g_us_b[US_LEARN];   // where somebody pushed and the line test saw nothing
+static int UsOf(uint64_t brain) { for (int i = 0; i < US_N_E; ++i) if ((uint64_t)g_us_l[i].brain == brain) return i; return -1; }
+static void UsKind(uint64_t brain, int kind) { const int k = UsOf(brain); if (k >= 0) { g_us_l[k].kind = kind; g_us_l[k].walk = GetTickCount64(); } }
+static int UsYou(int kind) { return kind < 3 || kind == ST_KIND; }
+static int UsMove(uint64_t brain, int kind, int speed, int a4, uint8_t a6, uint64_t* ret) {   // 1 = the call was made here
+    const int k = UsOf(brain); if (k < 0) return 0; const ULONGLONG now = GetTickCount64(); g_us_l[k].walk = now; g_us_l[k].kind = kind; if (g_us_l[k].hold > now && (kind == g_us_l[k].hkind || (UsYou(kind) && UsYou(g_us_l[k].hkind)))) { g_us_l[k].moved = 1; *ret = 0; return 1; } if (!g_us_l[k].go) return 0;
+    const __attribute__((aligned(16))) float p[4] = {g_us_l[k].x, g_us_l[k].y, g_us_l[k].z, 1.0f}; if (!StGo(brain, p)) return 0;
+    volatile uint8_t* const d = (volatile uint8_t*)(brain + g_ld_direct); const uint8_t was = *d; *d = 1; *ret = o_st_move(brain, ST_KIND, speed, a4, kStNoOff, a6); *d = was; g_us_l[k].moved = 1; return 1; }
+static void UsAfter(uint64_t brain) { const int k = UsOf(brain); if (k < 0 || !g_us_l[k].go) return; if (InterlockedExchange(&g_us_l[k].moved, 0)) return; uint64_t r; if (!StIdle(brain)) { UsMove(brain, 2, 5, 4, 0, &r); g_us_l[k].moved = 0; } }
+static void UsInstall(void) {
+    static int once; if (once || !g_us_on || g_st_hooked != 1) return; once = 1; if (!g_ld_ready) { Log("UNSTICK off: the game's walk is not what it was on the known version"); return; }
+    const uint8_t *s = (const uint8_t*)g_st_setpos, *f = g_st_movefn; static const uint8_t a[3] = {0x49, 0x8D, 0x83}, b[7] = {0x48, 0xC1, 0xE0, 0x05, 0x42, 0xC6, 0x84}, c[3] = {0x44, 0x88, 0xA7}; uint32_t v = 0;
+    if (!memcmp(s + 0x2D, a, 3) && !memcmp(s + 0x34, b, 7) && !memcmp(f + 0x76E, c, 3)) { memcpy(&v, s + 0x30, 4); memcpy(&g_us_straight, f + 0x771, 4); }
+    if (!v || v > 0x400 || !g_us_straight || g_us_straight > 0x4000) { Log("UNSTICK off: the game's positions are not where they were on the known version"); return; }
+    g_us_pos = v * 32; g_us_ready = 1; Log("UNSTICK on: enemies within %d m look for a way round what they are stuck on", g_us_range / 100); }
+static int UsWet(const float* p) { return AsWet(p); }
+// where he wants to go now: the next corner of his path, or what he walks straight to
+static int UsGoal(uint64_t c, uint64_t brain, int kind, const float* a, const float* pp, uint64_t me, float* g) {
+    uint32_t st = 0; float q[3]; const int you = kind < 3 && GaAtYou(c, me); GameRead32(brain + (g_us_straight & ~3u), &st); const int straight = (st >> 8 * (g_us_straight & 3u)) & 255;
+    for (int i = straight ? 1 : 0; i < 2; ++i) { const int k = i ? kind : 0x11; if (i && you) { memcpy(g, pp, 12); return 1; } if (k < 3 || k > 20) return 0; const uint64_t t = brain + g_us_pos + 32u * (unsigned)k;
+        if (!RxRdF(t, &q[0]) || !RxRdF(t + 4, &q[1]) || !RxRdF(t + 8, &q[2]) || (q[0] == 0 && q[2] == 0)) continue; const float d = hypotf(q[0] - a[0], q[2] - a[2]); if (d < 120.0f || d > 20000.0f || !(d == d)) continue; memcpy(g, q, 12); return 1; }
+    return 0; }
+static uint32_t UsKey(uint64_t c) { uint32_t k = 0; GameRead32(c, &k); return k >> 4; }
+static int UsBig(uint32_t key) { const int t = PlFind(key); return t >= 0 && !kPlType[t].human && kPlType[t].hp >= PL_BIG; }
+static int UsBlocks(const uint64_t* list, const float (*p)[3], int n, uint64_t c, const float* a, ULONGLONG now, UsBlk* b) {   // other enemies, and what was learned
+    int k = 0; for (int i = 0; i < n && k < US_BLK - 10; ++i) if (list[i] != c && fabsf(p[i][1] - a[1]) < 200.0f && ScD2(p[i], a) < 700.0f * 700.0f) { b[k].x = p[i][0]; b[k].z = p[i][2]; b[k].lx = b[k].lz = 0; b[k++].r = 70.0f; }
+    for (int i = 0; i < US_LEARN && k < US_BLK; ++i) if (g_us_b[i].t && now - g_us_b[i].t < US_FORGET && fabsf(g_us_b[i].y - a[1]) < 200.0f && ScD2(&g_us_b[i].x, a) < 800.0f * 800.0f) { b[k].x = g_us_b[i].x; b[k].z = g_us_b[i].z; b[k].lx = g_us_b[i].uz * g_us_b[i].l; b[k].lz = -g_us_b[i].ux * g_us_b[i].l; b[k++].r = 36.0f; } return k; }
+static void UsLearn(const float* a, const float* to, ULONGLONG now) {   // a bar across his way; the same place again: it is wider than thought
+    const float d = hypotf(to[0] - a[0], to[2] - a[2]) + 0.01f, ux = (to[0] - a[0]) / d, uz = (to[2] - a[2]) / d, x = a[0] + ux * 76.0f, z = a[2] + uz * 76.0f; int o = 0; ++g_us_n[5];
+    for (int i = 0; i < US_LEARN; ++i) { if (g_us_b[i].t && now - g_us_b[i].t < US_FORGET && g_us_b[i].ux * ux + g_us_b[i].uz * uz > 0.7f && hypotf(g_us_b[i].x - x, g_us_b[i].z - z) < g_us_b[i].l + 40.0f && fabsf((g_us_b[i].x - x) * ux + (g_us_b[i].z - z) * uz) < 60.0f) { if (g_us_b[i].l < 300.0f) g_us_b[i].l += 65.0f; g_us_b[i].t = now; return; } if (g_us_b[i].t < g_us_b[o].t) o = i; }
+    g_us_b[o].x = x; g_us_b[o].y = a[1]; g_us_b[o].z = z; g_us_b[o].ux = ux; g_us_b[o].uz = uz; g_us_b[o].l = 45.0f; g_us_b[o].t = now; }
+static int UsOther(const uint64_t* list, const float (*p)[3], int n, uint64_t c, const float* a, const float* to) {   // it is one of them he pushes against
+    const float dx = to[0] - a[0], dz = to[2] - a[2], d = hypotf(dx, dz) + 0.01f; for (int i = 0; i < n; ++i) { if (list[i] == c || fabsf(p[i][1] - a[1]) > 200.0f) continue; const float x = p[i][0] - a[0], z = p[i][2] - a[2], l = hypotf(x, z); if (l < 170.0f && x * dx + z * dz > 0.5f * l * d) return 1; } return 0; }
+static void UsSay(const UsMem* m, const char* what) { static int nl; if (nl < 500) { ++nl; uint32_t k = 0; GameRead32(m->c, &k); const int t = PlFind(k >> 4); Log("UNSTICK %s %p: %s", t < 0 ? "enemy" : kPlName[kPlType[t].name], (void*)m->c, what); } }
+static void UsEnd(int k, ULONGLONG now, const char* how, int good) { UsMem* m = &g_us_m[k]; g_us_l[k].go = 0; m->start = 0; m->asked = 0; m->t.n = 0; m->tries = 0; m->tch = 0; if (good) m->fails = 0; else if (m->fails < 4) ++m->fails; m->cool = now + (good ? 700u : 2500u * (unsigned)m->fails); ++g_us_n[good ? 3 : 4]; UsSay(m, how); }
+static void UsTo(int k, ULONGLONG now, const float* a) { UsMem* m = &g_us_m[k]; g_us_l[k].go = 0; g_us_l[k].x = m->pt[m->at][0]; g_us_l[k].y = m->pt[m->at][1]; g_us_l[k].z = m->pt[m->at][2]; MemoryBarrier(); g_us_l[k].go = 1; m->best = hypotf(m->pt[m->at][0] - a[0], m->pt[m->at][2] - a[2]); m->bestT = now; }
+static int UsOpen(const float* a, const float* b, float r) { static UsJob j; j.r = r; j.nb = 0; j.rays = 0; return UsWalk(&j, ScGameRay, 0, a, b); }
+static int UsAt(uint64_t c, float* a) { return RxRdF(c + 0x110, &a[0]) && RxRdF(c + 0x114, &a[1]) && RxRdF(c + 0x118, &a[2]); }
+static __attribute__((noinline)) void UsTick(void) {
+    static ULONGLONG last; const ULONGLONG now = GetTickCount64(); const uint64_t me = PlayerChar(); float pp[4];
+    if (!g_us_on || !g_us_ready || !g_ga_enable || !g_am_state || !g_sc_fn || !me || !PlayerPos(pp)) { if (last) { for (int i = 0; i < US_N_E; ++i) { g_us_l[i].go = 0; g_us_l[i].hold = 0; g_us_l[i].brain = 0; } memset(g_us_m, 0, sizeof g_us_m); memset(g_us_b, 0, sizeof g_us_b); g_us_who = -1; last = 0; } return; }
+    if (g_us_who >= 0) { UsMem* m = &g_us_m[g_us_who]; int s = m->c && now - m->seen < 400 ? UsStep(&g_us_job, ScGameRay, UsWet, US_BUDGET) : -2;   // the search goes on, a few line tests a frame
+        if (s == -1 && g_us_job.cell == US_CELL) { const UsJob t = g_us_job; UsStart(&g_us_job, t.o, t.goal, t.r, t.b, t.nb); g_us_job.cell = US_FINE; s = 0; if (!m->start && LdTouch(m->c)) { g_us_l[g_us_who].hkind = g_us_l[g_us_who].kind; g_us_l[g_us_who].hold = now + 1500; } }   // smaller cells; he does not push meanwhile
+        else if (s == -1) { UsBlk b[US_BLK]; int nb = 0, old = 0; for (int i = 0; i < g_us_job.nb; ++i) if (g_us_job.b[i].lx == 0 && g_us_job.b[i].lz == 0) b[nb++] = g_us_job.b[i]; else ++old;   // only what was learned closes the way: perhaps it was not so, once more without
+            if (old && !m->start) { for (int i = 0; i < US_LEARN; ++i) if (g_us_b[i].t && ScD2(&g_us_b[i].x, g_us_job.o) < 800.0f * 800.0f) g_us_b[i].t = 0; const float o[3] = {g_us_job.o[0], g_us_job.o[1], g_us_job.o[2]}, g[3] = {g_us_job.goal[0], g_us_job.goal[1], g_us_job.goal[2]}, r = g_us_job.r; UsStart(&g_us_job, o, g, r, b, nb); s = 0; }
+            else if (nb && !m->start) { const float o[3] = {g_us_job.o[0], g_us_job.o[1], g_us_job.o[2]}, g[3] = {g_us_job.goal[0], g_us_job.goal[1], g_us_job.goal[2]}, r = g_us_job.r; UsStart(&g_us_job, o, g, r, b, 0); s = 0; } }   // only others stand in the way: he queues behind them
+        if (s) { const int k = g_us_who; g_us_who = -1; float a[3]; char w[120]; if (s == -2 || !UsAt(m->c, a)) m->cool = now + 1000; else if (s > 0) { ++g_us_n[1]; m->n = g_us_job.n; memcpy(m->pt, g_us_job.pt, sizeof m->pt); m->at = 0; if (!m->start) m->start = now; g_us_l[k].hold = 0; UsTo(k, now, a); snprintf(w, sizeof w, "a way round it, %d point(s) (%d line tests)", m->n, g_us_job.rays); UsSay(m, w); }
+            else { ++g_us_n[2]; int crowd = 0; for (int i = 0; i < g_us_job.nb; ++i) crowd += g_us_job.b[i].lx == 0 && g_us_job.b[i].lz == 0; if (m->start) UsEnd(k, now, "no way round it any more", 0); else if (crowd) { m->cool = now + 900; m->asked = 0; m->t.n = 0; m->tch = 0; } else { m->cool = now + 1500u * (unsigned)(m->fails + 1); if (m->fails < 3) ++m->fails; m->asked = 0; m->t.n = 0; } if (LdTouch(m->c)) { g_us_l[k].hkind = g_us_l[k].kind; const float* g = g_us_job.goal; const float d = hypotf(g[0] - a[0], g[2] - a[2]) + 0.01f; for (int i = 0; i < 3; ++i) m->ax[i] = i == 1 ? a[1] : a[i] + (g[i] - a[i]) / d * 150.0f; memcpy(m->gx, g, 12); g_us_l[k].hold = m->cool = now + (crowd ? 500 : 1300 * (unsigned)m->fails + RxRand(&g_st_rng) % 900); } snprintf(w, sizeof w, "no way round it (%d line tests) -> he stops pushing for a moment", g_us_job.rays); UsSay(m, w); } } }
+    if (now - last < 100) return; last = now; const DWORD now32 = (DWORD)now; static uint64_t list[RX_LIST_GUARD]; static float pos[RX_LIST_GUARD][3]; int cnt = RxNear(list, RX_LIST_GUARD, me, g_us_range), n = 0; for (int i = 0; i < cnt; ++i) if (UsAt(list[i], pos[n])) list[n++] = list[i]; cnt = n;
+    for (int i = 0; i < cnt; ++i) { const uint64_t c = list[i], brain = RxBrain(c), ct = RxCtrl(c), row = ct ? RxRow(ct) : 0; const float* a = pos[i]; uint16_t mo = 0; if (!brain || !row || RxSkip(c, now32) || (g_rx_entering && g_rx_entering(c)) || (RxRd16(row + 0x20, &mo) && RxEngineMotion(mo))) continue;
+        const int f = RxFileOf(c, row, now32); if (f < 0 || RxHandsOffFile(f) || StNever(kRxFileKey[f])) continue; const uint64_t who = ActorWho(c); int s = -1, old = -1;
+        for (int k = 0; k < US_N_E; ++k) { if (g_us_m[k].c == c && g_us_m[k].who == who) s = k; else if (old < 0 && k != g_us_who && now - g_us_m[k].seen > 1500) old = k; }
+        if (s < 0) { if (old < 0) continue; s = old; g_us_l[s].go = 0; g_us_l[s].hold = 0; g_us_l[s].walk = 0; memset(&g_us_m[s], 0, sizeof g_us_m[s]); g_us_m[s].c = c; g_us_m[s].who = who; }
+        UsMem* m = &g_us_m[s]; if ((uint64_t)g_us_l[s].brain != brain) InterlockedExchange64(&g_us_l[s].brain, (LONG64)brain); m->seen = now;
+        const int free_ = GaStateOf(c, f, row) == SL_ST_FREE && RxStateOf(c, now32) == RX_ST_FREE, walks = now - g_us_l[s].walk < 250; LdPut(&m->t, a[0], a[1], a[2]); m->asked = free_ && walks && g_us_l[s].hold < now ? m->asked + 1 : 0; if (free_) m->busyT = now;
+        if (m->start) { if (s == g_us_who) continue;   // on his way round
+            const float* q = m->pt[m->at]; const float d = hypotf(q[0] - a[0], q[2] - a[2]);
+            if (now - m->busyT > 600) UsEnd(s, now, "something else to do", 1);
+            else if (now - m->start > 9000) UsEnd(s, now, "it takes too long", 0);
+            else if (GaAtYou(c, me) && ScD2(a, pp) < 170.0f * 170.0f) UsEnd(s, now, "at you", 1);
+            else if (d < 28.0f || (d < 75.0f && (m->at + 1 >= m->n || UsOpen(a, m->pt[m->at + 1], UsBig(UsKey(c)) ? 75.0f : 40.0f)))) { if (++m->at >= m->n) UsEnd(s, now, "past it", 1); else UsTo(s, now, a); }   // round the corner only when he does not catch on it
+            else if (d < m->best - 12.0f) { m->best = d; m->bestT = now; }
+            else if (now - m->bestT > 700) { if (!free_ || !walks) { m->bestT = now - 300; continue; } if (m->tries && UsOther(list, pos, cnt, c, a, q)) { m->bestT = now - 300; continue; }   // he waits behind the other one
+                if (++m->tries > 3) { UsEnd(s, now, "still stuck", 0); continue; } if (g_us_who >= 0) continue;
+                const int other = UsOther(list, pos, cnt, c, a, q); if (!other) UsLearn(a, q, now); UsBlk b[US_BLK]; const float goal[3] = {m->pt[m->n - 1][0], m->pt[m->n - 1][1], m->pt[m->n - 1][2]}; const int nb = UsBlocks(list, pos, cnt, c, a, now, b); g_us_l[s].go = 0; UsStart(&g_us_job, a, goal, UsBig(UsKey(c)) ? 75.0f : 40.0f, b, nb); g_us_who = s; ++g_us_n[0]; UsSay(m, other ? "somebody stands in the way: another way" : "something there that cannot be seen: another way"); }
+            continue; }
+        if (g_us_l[s].hold > now) { float g[3]; if (now - m->chkT > 400) { m->chkT = now; if (UsOpen(a, m->ax, 40.0f) || (UsGoal(c, brain, g_us_l[s].hkind, a, pp, me, g) && ScD2(g, m->gx) > 300.0f * 300.0f)) { g_us_l[s].hold = 0; m->cool = now; } } continue; }   // it is open now, or he wants to go somewhere else
+        if (g_us_who >= 0 || now < m->cool || !m->asked) continue; { const int l = LdOf(brain); if (l >= 0 && g_ld_l[l].go) { m->asked = 0; continue; } }   // ledge.h has him
+        const int touch = LdTouch(c); m->tch += touch ? m->tch < 10 : -(m->tch > 0); const int push = touch >= 15 || m->tch >= 6;   // 6 looks: the sensor may flicker
+        if (!(push && m->asked >= 4) && m->asked < 8) continue; float g[3]; if (!UsGoal(c, brain, g_us_l[s].kind, a, pp, me, g) || hypotf(g[0] - a[0], g[2] - a[2]) < 180.0f || (GaAtYou(c, me) && ScD2(a, pp) < 260.0f * 260.0f)) continue;
+        const int why = LdStuck(&m->t, m->asked, g[0], g[2], 0); if (!(push && m->asked >= 4) && why != 1 && why != 2) continue; { const int at = LdAt(&m->t, 5); if (touch && at >= 0 && hypotf(m->t.x[at] - a[0], m->t.z[at] - a[2]) > 90.0f && why != 2) continue; }   // he slides along it and gets on
+        const float r = UsBig(UsKey(c)) ? 75.0f : 40.0f; UsBlk b[US_BLK]; int nb = UsBlocks(list, pos, cnt, c, a, now, b); UsStart(&g_us_job, a, g, r, b, nb); float gy;
+        if (!ScGround(ScGameRay, a[0], a[1], a[2], &gy) || fabsf(gy - a[1]) > 60.0f) { m->cool = now + 1000; continue; } g_us_job.o[1] = g_us_job.h[US_R * US_W + US_R] = gy;
+        const float d = hypotf(g[0] - a[0], g[2] - a[2]), go = d < 150.0f ? d : 150.0f, o[3] = {a[0], gy, a[2]}, e[3] = {a[0] + (g[0] - a[0]) / d * go, gy, a[2] + (g[2] - a[2]) / d * go}; const int open_ = UsWalk(&g_us_job, ScGameRay, UsWet, o, e); if (open_ && !push) { m->cool = now + 500; continue; }   // nothing there and he does not push: he stands for a reason of his own
+        if (open_) { if (!UsOther(list, pos, cnt, c, a, g)) UsLearn(a, g, now); nb = UsBlocks(list, pos, cnt, c, a, now, b); UsStart(&g_us_job, o, g, r, b, nb); }
+        g_us_who = s; ++g_us_n[0]; char w[160]; snprintf(w, sizeof w, "%s for %d frames, %.1f m from you, %s -> looks for a way round", push ? "pushes against something" : why == 2 ? "walks to and fro" : "gets nowhere", touch, sqrtf(ScD2(a, pp)) / 100.0f, open_ ? "the line test sees nothing there" : "a wall, a thing or a step"); UsSay(m, w); }
+    for (int k = 0; k < US_N_E; ++k) if (g_us_m[k].c && g_us_m[k].seen != now && now - g_us_m[k].seen > 400) { g_us_l[k].go = 0; g_us_l[k].hold = 0; g_us_l[k].brain = 0; g_us_m[k].start = 0; if (k == g_us_who) g_us_who = -1; }
+    static ULONGLONG said; static LONG was[6]; if (now - said > 30000) { said = now; if (memcmp(was, g_us_n, sizeof was)) Log("UNSTICK so far: %ld search(es), %ld way(s) found, %ld time(s) none; %ld time(s) past it, %ld time(s) still stuck, %ld unseen thing(s) learned", g_us_n[0], g_us_n[1], g_us_n[2], g_us_n[3], g_us_n[4], g_us_n[5]); memcpy(was, g_us_n, sizeof was); }
+}
+static void UsLoadIni(const char* ini) { g_us_on = GetPrivateProfileIntA("Unstick", "Enable", 1, ini) != 0; g_us_range = EcClamp((int)GetPrivateProfileIntA("Unstick", "RangeM", 30, ini), 5, 60) * 100; }   // the addresses come from the walk hook (StInstall)

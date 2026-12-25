@@ -64,8 +64,9 @@ static int BkTry(int k, uint64_t me, uint64_t now, int fromStun) {
     if (f < 0 || f >= RX_NFILES || d < 0 || d > g_pr_reach || RxHandsOffFile(f)) return 0;
     { uint64_t hp = 1, mx = 0; if (ActorHp(c, &hp, &mx) && mx && !hp) return 0; }   // dying
     if (kSqFlags[f] & SQF_HUMAN) { const float ki = PrKi(c); if (ki >= 0.0f && ki < 1.0f) return 0; }   // out of Ki: your reward, no way out
-    const uint32_t dod = RpnDodgePick(c, f, RxRand(&g_pr_rng)), pok = RpnFastPoke(c, f, d); const int pfh = pok ? RpnFpFrame(kRxFileKey[f], pok) : -1;
+    const uint32_t dod = RpnDodgePick(c, f, RxRand(&g_pr_rng)); uint32_t pok = RpnFastPoke(c, f, d); int pfh = pok ? RpnFpFrame(kRxFileKey[f], pok) : -1;
     if (!dod && !pok && kDmOff[f + 1] > kDmOff[f]) return -1;
+    if (pok && g_rx_slot && !g_rx_slot(c, pok, 0)) { pok = 0; pfh = -1; }   // enough of them swing already: he gets out of the way instead
     InterlockedIncrement(&g_pr_n_opp);
     const int guar = fromStun && g_pr_guar > 0 && heat >= g_pr_guar; const int cd = !fromStun ? g_bk_ncd : guar && g_pr_guarcd < g_pr_cd ? g_pr_guarcd : g_pr_cd;
     if (g_pr[k].cdT && now - g_pr[k].cdT < (uint64_t)cd) return 0;
@@ -90,7 +91,7 @@ static void BkFollow(int k, uint64_t me, uint64_t now) {
         g_bk[k].folT = 0; const int d = RxDist(c, me);
         if (!hit && RxStateOf(c, now32) != RX_ST_REACT && g_bk_p.attacks && d >= 0 && d <= g_rpn_prange && (int)(RxRand(&g_pr_rng) % 100u) < g_bk_fpct && !FrcOwned(c, FRC_PRI_SQUAD, now32)) {
             const uint32_t pok = RpnFastPoke(c, g_bk[k].f, d); float pp[4];
-            if (pok) { if (PlayerPos(pp)) FkTurnTo(c, pp[0], pp[2]); if (PrForceId(c, pok)) { FrcClaim(c, FRC_PRI_PRESSURE, now32); InterlockedIncrement(&g_bk_nfol);
+            if (pok && (!g_rx_slot || g_rx_slot(c, pok, 0))) { if (PlayerPos(pp)) FkTurnTo(c, pp[0], pp[2]); if (PrForceId(c, pok)) { FrcClaim(c, FRC_PRI_PRESSURE, now32); InterlockedIncrement(&g_bk_nfol);
                 PrLog("enemy %p dodged, you are still swinging: poke 0x%X at %d cm (first hit frame %d)", (void*)c, pok, d, RpnFpFrame(kRxFileKey[g_bk[k].f], pok)); } }
         }
     }

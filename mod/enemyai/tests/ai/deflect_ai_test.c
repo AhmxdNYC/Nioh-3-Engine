@@ -26,6 +26,7 @@ int main(void) {
     for (int i = 1; i < DA_NATK; ++i) if (kDaAtk[i - 1].file > kDaAtk[i].file || (kDaAtk[i - 1].file == kDaAtk[i].file && kDaAtk[i - 1].act >= kDaAtk[i].act)) { printf("FAIL table not sorted at %d\n", i); ++fails; break; }
     // timing: frame 14, lead 4 -> force at frame 10 = 167 ms; the hit then lands 4 frames (~67 ms) into the raise, inside the ~12-frame window
     EQ(DaDueMs(14, 4), 167); EQ(DaDueMs(14, 0), 234); EQ(DaDueMs(3, 4), 0); EQ(DaDueMs(4, 4), 0); EQ(DaDueMs(60, 4), 934);
+    EQ(DaTooLate(233, 14), 0); EQ(DaTooLate(250, 14), 0); EQ(DaTooLate(283, 14), 1); EQ(DaTooLate(0, 0), 0);   // 283 ms: the hit of a frame 14 swing is over (log 2026-12-21 21:39:32)
     // guard eligibility
     EQ(DaCanGuard(2000, 0), 1);                  // stance idle
     EQ(DaCanGuard(4000, 0), 1);
