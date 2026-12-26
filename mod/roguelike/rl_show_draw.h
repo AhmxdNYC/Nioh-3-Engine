@@ -4,7 +4,7 @@
 #include "../common/run_cards_draw.h"
 
 struct RlHudPic { char room[32], time[24], title[64], left[64], line[8][64]; int n; };       // line: the cards, one each. All of these are compared byte by byte: start from {}
-constexpr int kRlHudW = 330;
+constexpr int kRlHudW = 390;
 inline int RlHudTall(const RlHudPic& p) { return 92 + (p.n ? 8 + 20 * p.n : 0); }
 
 struct RlPaint {  // the surface and the fonts of one picture; ok = Windows gave the memory

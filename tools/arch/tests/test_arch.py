@@ -951,6 +951,61 @@ class Ui(Case):
         self.assertEqual(page.ask("(s => [s.animationName, s.transitionDuration])(getComputedStyle(document.querySelector('.net')))"), ["none", "0s"])
         self.assertEqual(page.errors, [])
 
+    @unittest.skipUnless(server.browser(), "no Edge or Chrome to draw the page")
+    def test_live_groups_and_marks(self):
+        """a closed group shows what is wrong and who works in it, the search opens it, and every agent is on the map by name, also after an update"""
+        self.r.add(BETA, UNDECLARED)
+        pulses = Path(self.r.root) / ".git" / "arch-pulse"
+        pulses.mkdir()
+
+        def pulse(name, module, doing):
+            (pulses / f"{name}.json").write_text(json.dumps({"worker": name, "phase": "building", "module": module, "detail": f"{name}: {doing}", "ts": time.time() + 600}), encoding="utf-8")
+        pulse("Anna", "Beta", "first thing")
+        pulse("Ben", "Beta", "other thing")
+        srv, st, url = server.start(self.r.root, toast=False)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        self.addCleanup(st.watcher.join, 30)
+        self.addCleanup(st.stop.set)
+        page = Page(url, 1366, 900)
+        self.addCleanup(page.close)
+        many = lambda css: f"document.querySelectorAll({css!r}).length"
+        click = lambda css: page.ask(f"document.querySelector({css!r}).click(), 1")
+        text = lambda css: page.ask(f"document.querySelector({css!r}).innerText")
+        page.until("CREW.length > 1 && " + many(".net .mark") + " > 1")  # the normal map has the marks too
+        self.assertEqual(sorted(page.ask("[...document.querySelectorAll('.net .mark')].map(m => m.textContent)"))[:2], ["Anna, building", "Ben, building"])
+        click("#livepill")
+        page.until(many(".wcard") + " > 1")
+        self.assertIn("first thing", text(".view"))
+        self.assertEqual(page.ask(many("nav .fold[aria-expanded=true]")), 0)
+        mods = text("[data-fold='nav|mod']")
+        self.assertIn("1 problem", mods)
+        self.assertIn("1 active", mods)
+        page.ask("(i => { i.value = 'beta'; i.oninput(); })(document.querySelector('#find')), 1")
+        self.assertEqual(page.ask("[...document.querySelectorAll('nav .fbody button span')].map(b => b.textContent)"), ["Beta"])
+        page.ask("(i => { i.value = ''; i.oninput(); })(document.querySelector('#find')), 1")
+        for v in ("full", "mods", "map"):
+            click(f"[data-lv={v}]")
+            page.until(many(".net .mark") + " > 1")
+            self.assertEqual(page.ask(many(".strip .who b") + " >= 2"), True)
+        click("[data-lv=full]")
+        page.until(many(".net .mark") + " > 1")
+        page.ask("[...document.querySelectorAll('.strip .who')].find(b => b.textContent.includes('Anna')).click(), 1")
+        self.assertIn("first thing", text(".bub"))
+        # an update moves the marks and keeps the picture and the choice
+        page.ask("document.querySelector('.net').kept = true")
+        pulse("Anna", "Beta", "second thing")
+        page.until("(document.querySelector('.bub') || {innerText: ''}).innerText.includes('second thing')")
+        self.assertTrue(page.ask("document.querySelector('.net').kept"))
+        # the list of links: the closed group says that there is a problem in it
+        page.ask("[...document.querySelectorAll('#tabs button')].find(b => b.textContent.startsWith('All links')).click(), 1")
+        self.assertEqual(page.ask(many("#mid table")), 0)
+        self.assertIn("1 problem", text("#mid .fold"))
+        click("#mid .fold")
+        self.assertEqual(page.ask(many("#mid td.undeclared")), 1)
+        self.assertEqual(page.errors, [])
+
     def test_editor_command_has_no_shell(self):
         os.environ["ARCH_EDITOR"] = "ed {file}:{line}"
         try:

@@ -284,7 +284,7 @@ int main() {
   for(const wchar_t* f:{L"update/Nioh3SkillMod.asi",L"scripts/Nioh3SkillMod.asi",L"Nioh3SkillMod/SkillMod.yaml",L"scripts/Other.asi",L"scripts/Other.ini",L"update/Nioh3EngineFix.asi"})DeleteFileW((d+f).c_str());
   RemoveDirectoryW((d+L"update").c_str());RemoveDirectoryW((d+L"scripts").c_str());RemoveDirectoryW((d+L"Nioh3SkillMod").c_str());
   // 2.0.28 own-tab block below: its manifests and stand-in DLLs must not leak into this check after an interrupted run
-  for(const wchar_t* f:{L"Mods\\DpsMeter\\manifest.ini",L"Mods\\ExtraWeapons\\manifest.ini",L"Mods\\BossRush\\manifest.ini",L"Mods\\Outfits\\manifest.ini",L"Nioh3Outfits.dll",L"Nioh3Training.dll",L"Nioh3StyleMeter.dll",L"Nioh3ExtraWeapons.dll",L"Nioh3BossRush.dll"})DeleteFileW((d+f).c_str());
+  for(const wchar_t* f:{L"Mods\\DpsMeter\\manifest.ini",L"Mods\\CombatFlow\\manifest.ini",L"Mods\\BossRush\\manifest.ini",L"Mods\\Outfits\\manifest.ini",L"Nioh3Outfits.dll",L"Nioh3Training.dll",L"Nioh3StyleMeter.dll",L"Nioh3CombatFlow.dll",L"Nioh3BossRush.dll"})DeleteFileW((d+f).c_str());
   for(const wchar_t* m:{L"LiveA",L"PlainB",L"DupC",L"Another"}){DeleteFileW((d+L"Mods\\"+m+L"\\manifest.ini").c_str());RemoveDirectoryW((d+L"Mods\\"+m).c_str());}
   auto put=[](const std::wstring& p,const char* s){FILE* f=nullptr;if(_wfopen_s(&f,p.c_str(),L"wb")||!f)return false;fputs(s,f);fclose(f);return true;};
   CHECK(put(d+L"Mods\\Foo\\manifest.ini","[Mod]\nName=Foo\nVersion=0.3\nDll=Foo.dll\nDisplayName=Foo Mod\nTab=Foo Tab\n[Row]\nType=toggle\nLabel=Foo on\nSection=Foo\nKey=On\nDefault=1\n"
@@ -360,19 +360,19 @@ int main() {
    g_sel=kModItemFirst;osd::drawnTexts.clear();osd::drawnTextColor.clear();osd::drawnRects.clear();osd::drawnTextX.clear();osd::drawnTextY.clear();osd::drawnTextScale.clear();
    CHECK(DrawImpl(1920,1080)>0&&FindSub("Show on screen")>=0&&FindSub("Boss Rush: rank card")<0);  // no combo line in game
    Close("futurekey");modtabs::g_dirOverride.clear();modtabs::g_loaded=false;}
-  // 2.0.28 (user rules 2, 12, 13): Style Meter, DPS Meter and Extra Weapons each have exactly one settings entry, their own manifest
+  // 2.0.28 (user rules 2, 12, 13): Style Meter, DPS Meter and Combat Flow each have exactly one settings entry, their own manifest
   // tab, in every Training x Boss Rush case. Their own pages (Best scores, Weapon slots) are Page Providers their DLLs publish
-  // ("page.StyleMeter" / "page.ExtraWeapons", shared/abi/pages_abi.h); EngineFix only draws them, from the mod's own tab.
+  // ("page.StyleMeter" / "page.CombatFlow", shared/abi/pages_abi.h); EngineFix only draws them, from the mod's own tab.
   {wchar_t me[MAX_PATH];GetModuleFileNameW(nullptr,me,MAX_PATH);std::wstring ex(me);ex.resize(ex.rfind(L'\\')+1);
    const std::wstring repoMod=ex+L"..\\..\\..\\";  // mod/Nioh3EngineFix/build/menutest-menu_tabbar/ -> mod/
    auto copyIn=[&](const wchar_t* folder,const wchar_t* src){CreateDirectoryW((d+L"Mods\\"+folder).c_str(),nullptr);
     return CopyFileW((repoMod+src).c_str(),(d+L"Mods\\"+folder+L"\\manifest.ini").c_str(),FALSE)!=0;};
-   CHECK(copyIn(L"StyleMeter",L"stylemeter\\manifest.ini")&&copyIn(L"DpsMeter",L"dpsmeter\\manifest.ini")&&copyIn(L"ExtraWeapons",L"extraweapons\\manifest.ini"));
+   CHECK(copyIn(L"StyleMeter",L"stylemeter\\manifest.ini")&&copyIn(L"DpsMeter",L"dpsmeter\\manifest.ini")&&copyIn(L"CombatFlow",L"combatflow\\manifest.ini"));
    auto load=[&](const wchar_t* fake,const wchar_t* as)->HMODULE{const std::wstring to=d+as;return CopyFileW((ex+fake).c_str(),to.c_str(),FALSE)?LoadLibraryW(to.c_str()):nullptr;};
    HMODULE core=GetModuleHandleW(L"Core.dll");CHECK(core&&NIOH3_CORE_HAS_V4(CoreApi()));  // loaded with Training's pages above
    using InitFn=int(*)(const Nioh3CoreApi*);using FlagFn=void(*)(const char*,int);using UnpubFn=void(*)(const char*);
    const FlagFn setFlag=(FlagFn)GetProcAddress(core,"fake_core_set_flag");const UnpubFn unpub=(UnpubFn)GetProcAddress(core,"fake_core_unpublish");CHECK(setFlag&&unpub);
-   HMODULE sm=load(L"fake_stylemeter.dll",L"Nioh3StyleMeter.dll"),ew=load(L"fake_extraweapons.dll",L"Nioh3ExtraWeapons.dll"),tr=nullptr;CHECK(sm&&ew);
+   HMODULE sm=load(L"fake_stylemeter.dll",L"Nioh3StyleMeter.dll"),ew=load(L"fake_combatflow.dll",L"Nioh3CombatFlow.dll"),tr=nullptr;CHECK(sm&&ew);
    CHECK(((InitFn)GetProcAddress(sm,"Nioh3Mod_Init"))(CoreApi())==1&&((InitFn)GetProcAddress(ew,"Nioh3Mod_Init"))(CoreApi())==1);
    // Boss Rush: one page of the Bosses tab, drawn by Nioh3BossRush's own providers: its first page ("page.BossRush.Home"), One boss
    // ("page.BossRush.Match", hf) and A run ("page.BossRush"). Rowless manifest: no second "Boss Rush" tab.
@@ -935,13 +935,13 @@ int main() {
      Change(row,0);CHECK(!FasterLoadingOn());}}
    modtabs::g_dirOverride=d;modtabs::g_loaded=false;Open("own mod tabs");
    int st=-1,dp=-1,wp=-1;
-   for(int i=0;i<modtabs::TabCount();++i){const std::string& nm=modtabs::g_tabs[i].m.name;if(nm=="StyleMeter")st=i;if(nm=="DpsMeter")dp=i;if(nm=="ExtraWeapons")wp=i;}
+   for(int i=0;i<modtabs::TabCount();++i){const std::string& nm=modtabs::g_tabs[i].m.name;if(nm=="StyleMeter")st=i;if(nm=="DpsMeter")dp=i;if(nm=="CombatFlow")wp=i;}
    CHECK(st>=0&&dp>=0&&wp>=0);
    CHECK(st>=0&&modtabs::g_tabs[st].m.rows.size()==24&&modtabs::g_tabs[st].m.comboRows.size()==2);  // every [StyleMeter] key of sm_menu_keys 1..26 (0 = the Mods page switch); two are on the Mod Combos page only
    CHECK(!strcmp(ModTabSvcName(st),"page.StyleMeter")&&ModTabProvider(st)&&ModTabProvider(wp)&&!ModTabProvider(dp));
    {   // "Reset all mods" keeps what Mod Forge's keeps (menu_reset_keeps_gen.h)
     auto has=[&](const char* mod,const wchar_t* key){int c=0;resetrows::EachMod(mod,[&](const resetrows::Mod& m){for(const auto& r:m.rows)c+=r.key==key;});return c;};
-    CHECK(has("StyleMeter",L"ShowMeter")==1&&has("ExtraWeapons",L"Enabled")==0);
+    CHECK(has("StyleMeter",L"ShowMeter")==1&&has("CombatFlow",L"Enabled")==0&&has("CombatFlow",L"Dodge")==1);
     CHECK(resetrows::KeptAnchor("General.Enabled")&&resetrows::KeptAnchor("Menu.HideGameHud")&&!resetrows::KeptAnchor("Menu.Scale")&&resetrows::Kept("spawns","WorldCode")&&!resetrows::Kept("ComboTrials","WorldCode"));
    }
    auto count=[&](const int* r,int k,int want){int c=0;for(int i=0;i<k;++i)c+=r[i]==want;return c;};
@@ -962,13 +962,16 @@ int main() {
      Change(kModTabFirst+t,0);CHECK(g_pages.page==pModPage&&g_modTab==t&&!g_rematchPage&&hf::posted==rmb::OpenMenu);
      int r[kMenuRowCap];const int k=PageRows(r,true);
      CHECK(count(r,k,kModItemFirst)==1&&count(r,k,kModPageRow)==(t!=dp));
-     if(t!=dp)CHECK(r[0]==kModItemFirst&&r[1]==kModPageRow);  // Weapon slots right under Turn on, Best scores near the top
+     if(t==st)CHECK(r[0]==kModItemFirst&&r[1]==kModPageRow);  // Best scores near the top
+     if(t==wp){int on=-1,at=0;const auto& w=modtabs::g_tabs[wp].m.rows;for(int i=0;i<(int)w.size();++i)if(w[i].key=="Enabled")on=i;
+      while(at<k&&r[at]!=kModPageRow)++at;
+      CHECK(on>0&&r[0]==kModItemFirst&&at>0&&at<k&&r[at-1]==kModItemFirst+on);}  // Weapon slots right under Extra Weapons: Turn on
      if(t==st){auto*pv=const_cast<N3PageProvider*>(ModTabProvider(st));const char*was=pv->title;DWORD old=0;CHECK(VirtualProtect(&pv->title,sizeof pv->title,PAGE_READWRITE,&old));
       pv->title="Advanced";int a[kMenuRowCap];const int an=PageRows(a,true);pv->title=was;VirtualProtect(&pv->title,sizeof pv->title,old,&old);
       CHECK(an==k&&an>3&&a[an-3]==kModPageRow&&a[an-2]==kResetModRow&&a[an-1]==kBackRow&&a[1]!=kModPageRow);}}  // a page called Advanced stands last
    }
    hf::Gone();
-   // turning Style Meter off (Core flag) takes its page row away; Extra Weapons keeps its own (rule 13)
+   // turning Style Meter off (Core flag) takes its page row away; Combat Flow keeps its own (rule 13)
    setFlag("StyleMeter",0);
    {g_pages.Reset();g_modTab=st;g_pages.Enter(pModPage,0);int r[kMenuRowCap];int k=PageRows(r,true);CHECK(count(r,k,kModPageRow)==0);
     g_modTab=wp;k=PageRows(r,true);CHECK(count(r,k,kModPageRow)==1);}
@@ -1044,7 +1047,7 @@ int main() {
    Change(kModPageRow,0);CHECK(RefreshRematchHost(Now())&&PostRematchAction(rmb::Accept)&&RefreshRematchHost(Now())&&PostRematchAction(rmb::Accept)&&RefreshRematchHost(Now()));
    CHECK(*shown==0&&(g_rematchView.flags&rmb::CloseRequested));
    g_pressed=0;OnPresentImpl();CHECK(!g_rematchPage&&!g_open);
-   // Extra Weapons > Weapon slots: pick weapon 3, A sets it through the mod's own EwSetRing
+   // Combat Flow > Weapon slots: pick weapon 3, A sets it through the mod's own EwSetRing
    Open("own mod tabs");g_pages.Reset();g_modTab=wp;g_pages.Enter(pModPage,0);g_sel=kModPageRow;
    Change(kModPageRow,0);CHECK(g_rematchPage&&g_activeHost==pageroute::kSlots+wp&&RefreshRematchHost(Now()));
    osd::drawnTexts.clear();osd::drawnTextColor.clear();CHECK(DrawImpl(1920,1080)>0);
@@ -1054,13 +1057,13 @@ int main() {
    CHECK(*setBag==-9&&strstr(g_rematchView.toast,"Pick a weapon"));
    CHECK(PostRematchAction(rmb::Right)&&RefreshRematchHost(Now())&&PostRematchAction(rmb::Accept)&&RefreshRematchHost(Now()));
    CHECK(*setBag==9&&strstr(g_rematchView.toast,"Samurai extra weapon: Odachi"));
-   // Extra Weapons unpublished (mod gone): its row disappears, nothing else changes
-   CloseRematchHostPage();OnPresentImpl();unpub("page.ExtraWeapons");
+   // Combat Flow unpublished (mod gone): its row disappears, nothing else changes
+   CloseRematchHostPage();OnPresentImpl();unpub("page.CombatFlow");
    {int r[kMenuRowCap];const int k=PageRows(r,true);CHECK(count(r,k,kModPageRow)==0);}
    Close("own mod tabs");modtabs::g_dirOverride.clear();modtabs::g_loaded=false;
    if(tr)FreeLibrary(tr);
-   for(const wchar_t* f:{L"Nioh3Training.dll",L"Mods\\DpsMeter\\manifest.ini",L"Mods\\ExtraWeapons\\manifest.ini"})DeleteFileW((d+f).c_str());
-   RemoveDirectoryW((d+L"Mods\\DpsMeter").c_str());RemoveDirectoryW((d+L"Mods\\ExtraWeapons").c_str());
+   for(const wchar_t* f:{L"Nioh3Training.dll",L"Mods\\DpsMeter\\manifest.ini",L"Mods\\CombatFlow\\manifest.ini"})DeleteFileW((d+f).c_str());
+   RemoveDirectoryW((d+L"Mods\\DpsMeter").c_str());RemoveDirectoryW((d+L"Mods\\CombatFlow").c_str());
    CHECK(put(d+L"Mods\\StyleMeter\\manifest.ini","[Mod]\nName=StyleMeter\nDisplayName=Style Meter\nDll=Nioh3StyleMeter.dll\n"));}
   // TASK #197722: mods that are not ours and have no manifest get a live settings sub-menu inside Mods (community first)
   CreateDirectoryW((d+L"plugins").c_str(),nullptr);CreateDirectoryW((d+L"Nioh3ZedMod").c_str(),nullptr);

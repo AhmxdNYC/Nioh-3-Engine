@@ -3,7 +3,7 @@ import sys as _sys; from pathlib import Path as _P; _sys.path.insert(0, str(_P(_
 from pathlib import Path
 import subprocess,sys,tempfile
 root=Path(__file__).resolve().parents[1];s=training_source()
-a=s.index('static uint32_t NativeEntrySequenceLive(');b=s.index('static int g_native_fallback,',a);code=s[a:b]
+a=s.index('static uint32_t NativeEntrySequenceLive(');b=s.index('\n}\n',a)+3;code=s[a:b]  # this one function
 pre=r'''
 #include <stdint.h>
 #include <stdio.h>

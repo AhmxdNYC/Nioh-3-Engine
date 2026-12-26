@@ -54,7 +54,6 @@ KEEP = {"SaveSlots-after-exit.pyz", "Nioh3Updater.exe"}
 LEGACY_FLAT = (("Nioh3EngineFix.asi", "Performance/EngineFix/Nioh3EngineFix.dll"),
                ("Nioh3Training.asi", "Mods/Training/Nioh3Training.dll"),
                ("Nioh3CamKiProbe.asi", "Mods/CamKi/Nioh3CamKiProbe.dll"))
-RETIRED_FLAT = {"Nioh3BossRematch.asi"}  # part of Boss Rush now, and never under that name again: both would load
 FORGE_EXE, LINUX_TGZ = "Nioh3ModForge.exe", "Nioh3-Mod-Forge-Linux.tar.gz"
 SETUPS = ("Nioh3-Setup.exe", "Nioh3-Setup-Linux.pyz")
 
@@ -501,7 +500,7 @@ def stage(prev: Path, prev_version: str, version: str, out: Path, rebuilt: set, 
             raise SystemExit(f"REFUSED {path.name}: " + "; ".join(bad))
     flat = {sl.asset_name(n): n for n in members}
     flat.update({legacy: n for legacy, n in LEGACY_FLAT})
-    gone_flat = {sl.asset_name(n) for n in dropped} - set(flat) | RETIRED_FLAT  # e.g. Nioh3DarkRealm.dll (PlayerLog's assets keep their names)
+    gone_flat = {sl.asset_name(n) for n in dropped} - set(flat) | {n for n in sl.layout.RETIRED if "/" not in n}  # those and the ones another mod took the place of (both would load); e.g. Nioh3DarkRealm.dll (PlayerLog's assets keep their names)
     new_flat = [a for a in sorted({sl.asset_name(n) for n in sources}) if a not in prev_sums]
     lines = {}
     renamed = lambda pn: pn.replace(prev_version, version).replace(f"-{app.OLD_MANUAL}.zip", f"-{app.MANUAL}.zip")

@@ -103,5 +103,27 @@ for ref, old in (("cut off", was), ("whole", short)):
     check(f"{ref}: a row nobody expects", rush(now + ["  Something new"], old))
     check(f"{ref}: the reference lists no boss", rush(now, [x for x in old if x not in MEN]))
 
+# --- the HUD layout, and the pages without the Menu tool
+hud = ["HUD layout", "Style Meter: on, usual place and size", "Roguelike HUD: on, usual place and size", "Boss run HUD: on, usual place and size"]
+check("Roguelike gone: both its parts go", not rr.hud_page(hud, hud[:2], {"Roguelike"}))
+check("a mod without a part: nothing goes", not rr.hud_page(hud, hud, {"Weather"}))
+check("Roguelike gone, one part is left", rr.hud_page(hud, hud[:3], {"Roguelike"}))
+check("Roguelike gone and another part went too", rr.hud_page(hud, hud[:1], {"Roguelike"}))
+check("nothing is missing and a part is", rr.hud_page(hud, hud[:2], set()))
+check("the reference lacks the part", rr.hud_page(hud[:2], hud[:2], {"Roguelike"}))
+cam = ["Camera and Ki", "Shake: ON", "Reset this mod"]
+check("no Menu: the reset row goes", not rr.menu_rows("page.CamKi", cam, cam[:2]))
+check("no Menu: the reset row is still there", rr.menu_rows("page.CamKi", cam, cam))
+check("no Menu: another row went too", rr.menu_rows("page.CamKi", cam, cam[:1]))
+check("no Menu: the reference lacks the reset row", rr.menu_rows("page.CamKi", cam[:2], cam[:2]))
+
+combos = ["Mod Combos", "Reset  this page", "A + B"]
+less = rr.without_menu_rows("page.ModCombos", combos)
+check("no Menu: Mod Combos keeps all but its reset row", less == ["Mod Combos", "A + B"])
+check("no Menu: the combos as they should be", not rr.combo_page(less, less, [], None, str))
+check("no Menu: a combo went too", rr.combo_page(less, less[:1], [], None, str))
+check("no Menu: a row nobody expects on Mod Combos", rr.combo_page(less, less + ["C + D"], [], None, str))
+check("no Menu: Mod Combos still has its reset row", rr.combo_page(less, combos, [], None, str))
+
 print("row_rules_test: " + ("ALL OK" if not fails else f"{fails} FAILED"))
 sys.exit(1 if fails else 0)

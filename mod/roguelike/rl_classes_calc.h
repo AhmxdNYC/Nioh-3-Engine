@@ -5,6 +5,7 @@
 // (kFromTable); that the kit can give them is game test T7. Which of our lists a name belongs to was read from the item's category, never guessed.
 #pragma once
 #include "rl_item.h"
+#include "rl_arts_calc.h"
 
 namespace rl {
 
@@ -77,7 +78,7 @@ inline const ArmourRow& ArmourAt(int set) {
     };
     return k[set >= 0 && set < kArmourSets ? set : 0];
 }
-// ---- Martial Arts: three a weapon, all three come with it. Each has a button of its own in the game's skill table (+0x2C, stances +0xBA), so all three are on at
+// ---- the three Martial Arts of a weapon a run can make stronger. A weapon comes with every art it has (rl_arts_gen.h, the kit), these three first on the buttons. Each has a button of its own in the game's skill table (+0x2C, stances +0xBA), so all three are on at
 // once, and each Samurai weapon has one for the High Stance (tests/rl_kit_test.cpp). The weapon of each is the one in its row of that table (+0xAC) ----
 struct ArtRow { uint16_t skill; const char* name; };
 constexpr int kArtsEach = 3;
@@ -98,7 +99,7 @@ inline const ArtRow& ArtAt(int weapon, int i) {
         {{0x203C, "Dual Hawks"}, {0xE10B, "Mountain Hawk"}, {0x4016, "Heaven's Clash"}},
         {{0xA164, "Orion's Belt"}, {0xD6F9, "Heron Kick"}, {0x2E00, "Fill the Void"}},
         {{0x1A98, "Mist Slash"}, {0x6A48, "Flying Buck"}, {0x8CFB, "Dragonfly Reversal"}},
-        {{0x60A3, "Bedrock Breaker"}, {0x5439, "Erosion Wave"}, {0xE11D, "Slashing Butterfly"}},
+        {{0x60A3, "Bedrock Breaker"}, {0x35B7, "Flying Roundhouse"}, {0xE11D, "Slashing Butterfly"}},
     };
     return k[weapon >= 0 && weapon < kWeapons ? weapon : 0][i >= 0 && i < kArtsEach ? i : 0];
 }
@@ -121,11 +122,11 @@ struct ClassRow {
 };
 inline const ClassRow& ClassAt(int c) {
     static const ClassRow k[kWho] = {
-        {"Warrior", "Heavy armour, most health and damage.", kFootsoldier, {kConstitution, kStrength}, {{kAxe, kOdachi, kHoko}, {kNinjaHoko, kTonfa, kHatchets}}, {"", "", ""}, "Ryomen Sukuna's Bow", "Medicine Case",
+        {"Samurai", "Heavy armour, most health and strength.", kFootsoldier, {kConstitution, kStrength}, {{kAxe, kOdachi, kHoko}, {kNinjaHoko, kTonfa, kHatchets}}, {"", "", ""}, "Ryomen Sukuna's Bow", "Medicine Case",
          kFxStrongHeals, 50, "Blood for Blood", "A strong attack that hits heals half of the last hit you took.", kWayHeal, kWayRisk, kWayRisk | kWayArts | kWayStay | kWaySpirit},
-        {"Shinobi", "Light armour, fast weapons, ninjutsu.", kShinobiSet, {kSkill, kStamina}, {{kFists, kDualSwords, kSword}, {kKusarigama, kTalons, kNinjaDuals}}, {"Shuriken", "", ""}, "Seer's Bow", "Yata Mirror",
+        {"Ninja", "Light armour, three ninjutsu.", kShinobiSet, {kSkill, kStamina}, {{kFists, kDualSwords, kSword}, {kKusarigama, kTalons, kNinjaDuals}}, {"Shuriken", "Storm Kunai", "Groundfire"}, "Seer's Bow", "Yata Mirror",
          kFxDodgeGivesUse, 1, "Empty Sleeve", "Ninja style: an Evade right before a hit gives back one ninjutsu use.", kWayClean, kWayTools, kWayTools | kWaySwap | kWayClean | kWayCore},
-        {"Mage", "Light armour, talismans.", kOnmyoHunting, {kMagic, kIntellect}, {{kSwitchglaive, kSpear, kFists}, {kSplitstaff, kHatchets, kNinjaSword}},
+        {"Onmyo Mage", "Light armour, three talismans.", kOnmyoHunting, {kMagic, kIntellect}, {{kSwitchglaive, kSpear, kFists}, {kSplitstaff, kHatchets, kNinjaSword}},
          {"Fire Talisman", "Sloth Talisman", "Barrier Talisman"}, "Seer's Bow", "Prayer Beads",
          kFxHitsGiveUse, 12, "Ink and Steel", "Every twelfth weapon hit gives back one talisman use.", kWayTalismans, kWayTalismans, kWayTalismans | kWaySwap | kWayCore | kWaySpirit | kWayHeal},
         {"My build", "Your own character as it is.", 0, {-1, -1}, {{0, 0, 0}, {8, 8, 8}}, {"", "", ""}, "", "", kFxNone, 0, "", "", 0, 0, 0},  // the page and the records name it; nothing of it is handed out

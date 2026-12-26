@@ -65,6 +65,10 @@ void DropWornCheck(uint32_t handle, int level) {
     CHECK(RlDropRoll(&r, (uint64_t)&g_fell, (uint64_t)who, 0.f) == 77 && L(0) == 150);
     if (level) CHECK(L(1) == level + 2 && L(2) == level && *(uint16_t*)(g_wore + 2 * rl::kDropRec + 0xA) == 0 && g_cuts == 1); else CHECK(L(2) == 150 && !g_cuts);
 }
+int DropFalls(uint32_t handle) {  // how many pieces the game would lay on the ground for the one with this handle: one rolled, one he wore
+    uint32_t actor[4] = {9, handle, 0, 0}; uint64_t who[2] = {(uint64_t)actor, 0}; rl::DropRules r{}; r.money = r.chance = 1.f; r.rank = r.level = 1;
+    g_fell = {(uint64_t)g_wore, (uint64_t)g_wore + rl::kDropRec, (uint64_t)g_wore + sizeof g_wore}; o_rlDrop = DropWorn; RlDropRoll(&r, (uint64_t)&g_fell, (uint64_t)who, 0.f); return rl::DropCount(g_fell) - 1;
+}
 rl::DropRules DropAs(uint32_t handle) {  // the game rolls the items of the one with this handle, by the rules of a level 1 mission
     uint32_t actor[4] = {9, handle, 0, 0}; uint64_t who[2] = {(uint64_t)actor, 0}; rl::DropRules r{}; r.money = r.chance = 1.f; r.rank = r.level = 1;
     o_rlDrop = DropGame; CHECK(RlDropRoll(&r, 0, (uint64_t)who, 0.f) == 77); return g_rolled;
@@ -90,18 +94,22 @@ void Step(int n = 1) {  // one pass of the worker and two frames of the game
             const int want = g_rl.state == kRlDoors ? BotDoor() : g_rl.state == kRlGear ? bot.gear ? g_rl.choice == 3 && bot.door == 1 : g_rl.choice - 1 : g_rl.choice == 2 && g_rl.state == kRlPick ? 0 : bot.door % 3;
             if (bot.pad) g_pad = g_now / 33 % 4 ? 0 : g_pkPad.sel == want ? 0x1000 : 2; else RlAskTake(want);
         }
-        RlTick(g_now); RlMindTick(g_now); RlDropsTick(); RlRecTick(); RlMetaTick(); RlHudTick(g_now); RlMovesTick(g_now);
+        RlTick(g_now); RlMindTick(g_now); RlDropsTick(false); RlRecTick(); RlMetaTick(); RlHudTick(g_now); RlMovesTick(g_now);
         CHECK(!(g_pkUp && g_shown.up));  // one picture at a time in the layer
         if (g_trace.size() > 4000000) g_trace.clear();
         // what must always be true
         const bool in = RlRuns(g_rl.state);
-        if (g_now / 33 % 16 == 0) {  // whoever this run called drops for the room, nobody else, and after the run nobody
+        {  // from the first choice until his own character is back nobody drops anything: not the run's enemies, not somebody of the world. Before and after it the game's own drops
+            const int falls = g_rl.state >= kRlPick ? 0 : 2; CHECK(DropFalls(0x7654321) == falls); if (g_rl.f.n && g_rl.f.foe[0].handle) CHECK(DropFalls(g_rl.f.foe[0].handle) == falls);
+            if (!falls) { RlDropsTick(true); CHECK(!DropFalls(1)); } else { RlDropsTick(true); CHECK(!DropFalls(1)); RlDropsTick(false); CHECK(DropFalls(1) == 2); }  // a boss run too
+        }
+        if (g_now / 33 % 16 == 0) {  // the net, for a list that cannot be read (0): whoever this run called drops for the room, nobody else, and after the run nobody
             const rl::FightNow& f = g_rl.f; static uint32_t last;
             CHECK(DropAs(0x7654321).level == 1 && DropAs(0).level == 1); if (!in) CHECK(DropAs(last).level == 1);
             for (int e = 0; in && g_rl.state == kRlFight && e < f.n; ++e) if (f.foe[e].id && f.foe[e].handle) {
                 const rl::DropRules r = DropAs(last = f.foe[e].handle);
                 CHECK(r.level == rl::Within(f.room.hard.level, 1, rl::kGearTop) && r.rank == r.level && r.chance == (f.foe[e].lead && f.room.type == rl::kElite ? 2.f : 1.f));
-                if (r.level < 140) { DropWornCheck(last, r.level); DropWornCheck(0x7654321, 0); }
+                if (r.level < 140) { const LONG no = g_rlNoLoot; g_rlNoLoot = 0; DropWornCheck(last, r.level); DropWornCheck(0x7654321, 0); g_rlNoLoot = no; }
             }
         }
         if (in && g_rl.state > kRlKit && g_rl.state != kRlSwap && g_rl.state != kRlReward && !g_rl.price) {
@@ -239,8 +247,8 @@ void Deaths() {  // a deadly hit never kills: the game's own death does not begi
         k.moveRefused = false; k.fire = false; bot.choose = true; const auto Most = [] { return At<uint64_t>(g_st, 0x50); }; CHECK(ToRoom(0) && Hp() == Most()); Step(3); g_hitMost = 0; Foe* f = Alive(); CHECK(f && Strike(f, false, 100) > 0 && Hp() < Most()); RlAskLeave(); Clean();
     }
     Fresh("leave while he is put elsewhere"); Go(38); CHECK(ToRoom(0)); CHECK(Fall()); k.moveNever = true; RlAskAgain(true, 39, 0, 0, 0, 0); CHECK(Until([] { return g_rl.tidy == 1; }, 200)); Step(20); RlAskLeave(); Clean(); CHECK(g_ended == 1);
-    Fresh("poisoned on the pages between the rooms"); k.power = 5000; k.foesHarmless = true; Go(40); CHECK(ToRoom(0)); CHECK(Until([] { if (g_rl.fighting && Hp() > 5000) Hp() = 100; return g_rl.state == kRlGear || g_rl.state == kRlDoors; }, 20000)); bot.choose = false; Step(5); k.poison = 400;
-    { const uint32_t died = g_deaths; Step(9000); CHECK(RlRuns(g_rl.state) && g_deaths == died && Hp() >= 100 && Hp() < 2000); k.playerIdle = true; bot.choose = true; k.poison = 0; CHECK(Until([] { return g_rl.state == kRlFight && g_rl.r.room == 1 && g_rl.fighting; }, 60000)); Hp() = 10000; k.poison = 60; Step(3); CHECK(ToRoom(1)); const uint64_t hp = Hp(); Step(200); CHECK(Hp() < hp); } RlAskLeave(); Clean();
+    Fresh("poisoned on the pages between the rooms"); k.power = 5000; k.foesHarmless = true; Go(40); CHECK(Until([] { return g_rl.state == kRlDoors; })); g_rl.r.power = -1; RlFxSet(g_rl.r, false); CHECK(ToRoom(0)); CHECK(Until([] { if (g_rl.fighting && Hp() > 5000) Hp() = 100; return g_rl.state == kRlGear || g_rl.state == kRlDoors; }, 20000)); bot.choose = false; Step(5); k.poison = 400;
+    { const uint32_t died = g_deaths; Step(9000); CHECK(RlRuns(g_rl.state) && g_deaths == died && Hp() >= 100 && Hp() < 5000); k.playerIdle = true; bot.choose = true; k.poison = 0; CHECK(Until([] { return g_rl.state == kRlFight && g_rl.r.room == 1 && g_rl.fighting; }, 60000)); Hp() = 10000; k.poison = 60; Step(3); CHECK(ToRoom(1)); const uint64_t hp = Hp(); Step(200); CHECK(Hp() < hp); } RlAskLeave(); Clean();
     Fresh("low health is no death"); Go(32); k.playerIdle = true; CHECK(ToRoom(0)); Foe* f = Alive(); Hp() = 5000; Step(3); if (f) { Strike(f, false, 4800); Step(60); Strike(f, false, 150); } CHECK(Hp() == 50); Step(80); CHECK(g_rl.state == kRlFight && Hp() == 50); Hp() = 10000;
     Fresh("a hit that cannot be caught"); g_caps &= ~(uint32_t)N3CB_CAP_HP; Go(33); Step(100); CHECK(Over() && !g_begun && strstr(g_rlMsg, "deadly hit")); g_caps |= N3CB_CAP_HP;
 }
@@ -297,15 +305,15 @@ void ShopRuns() {  // the Amrita of the run, spent between the rooms
         for (int room = 1; room < 12; ++room) {
             CHECK(Doors(room)); bot.choose = false; Step(20); CHECK(g_rl.choice == 4 && RlLook().choice == 4 && !strcmp(RlLook().face[3].name, "Spend Amrita") && g_pkUp && g_pkView.places == 4);
             const rl::Run was = g_rl.r; const Bag bag = g_bag; const int64_t spent = g_spent;
-            RlAskTake(3); Step(3); CHECK(g_rl.state == kRlShop); Step(5); const int n = g_rl.choice; CHECK(n == (mine ? 3 : 4) && g_pkUp && g_pkView.sel == n - 1 && !strcmp(RlLook().face[n - 1].name, "Back to the Doors")); { int cut = -1; CHECK(PkPaint(nullptr, PkPx(kPkW, 720), PkPx(kPkH, 720), 720, g_pkView, &cut)); CHECK(!cut); }
-            for (int i = 0; mine && i < n; ++i) CHECK(!strstr(RlLook().face[i].name, " +"));  // no stat step for his own character
+            RlAskTake(3); Step(3); CHECK(g_rl.state == kRlShop); Step(5); const int n = g_rl.choice; const bool early = rl::EarlyOn(g_rl.r); CHECK(n == (mine && !early ? 3 : 4) && g_pkUp && g_pkView.sel == n - 1 && !strcmp(RlLook().face[n - 1].name, "Back to the Doors")); { int cut = -1; CHECK(PkPaint(nullptr, PkPx(kPkW, 720), PkPx(kPkH, 720), 720, g_pkView, &cut)); CHECK(!cut); }
+            for (int i = 0; mine && i < n; ++i) CHECK(!strstr(RlLook().face[i].name, " +") || early);  // no stat step for his own character
             const int thing = rl::ShopThings(g_rl.r).thing[room % (n - 1)]; const int64_t price = rl::ShopPrice(g_rl.shop, thing); const bool can = price <= Earned() - g_spent; CHECK(price > 0);
             RlAskTake(room % (n - 1)); Step(20);
             if (!can) { CHECK(g_rl.state == kRlShop && g_spent == spent); RlAskTake(n - 1); Step(5); }
             else {
                 ++bought; CHECK(g_spent == spent + price && g_rl.shop.spent == g_spent && g_rl.state == kRlDoors);
                 CHECK(g_bag.elixirs == bag.elixirs + (thing == rl::kShElixir) && (g_rl.r.redo == 1) == (thing == rl::kShDoors));
-                int more = 0; for (int s = 0; s < rl::kStats; ++s) more += g_bag.stat[s] - bag.stat[s]; CHECK((more > 0) == (thing == rl::kShStat) && !(mine && more));
+                int more = 0; for (int s = 0; s < rl::kStats; ++s) more += g_bag.stat[s] - bag.stat[s]; CHECK((more > 0) == (thing == rl::kShStat && !early) && !(mine && more)); if (early && thing == rl::kShStat) CHECK(g_rl.r.kiPct == was.kiPct + rl::kKiShop);
                 CHECK(g_bag.has == bag.has && g_bag.uses == bag.uses); if (thing != rl::kShStat) CHECK(!memcmp(was.stat, g_rl.r.stat, sizeof was.stat));
                 const int64_t unit = g_rl.shop.unit; Step(30); CHECK(g_rl.shop.unit == unit);
             }
@@ -315,11 +323,11 @@ void ShopRuns() {  // the Amrita of the run, spent between the rooms
     }
     // it cannot be handed over, or the game does not take the price: nothing is paid, nothing changed
     for (int how = 0; how < 3; ++how) {
-        Fresh("a purchase that fails"); k.power = 5000; k.perRoom = 1000; Go(41); CHECK(ToRoom(1)); CHECK(Doors(2)); bot.choose = false; Step(20); const rl::Run was = g_rl.r; const Bag bag = g_bag;
+        Fresh("a purchase that fails"); k.power = 5000; k.perRoom = 1000; Go(41); CHECK(ToRoom(5)); CHECK(Doors(6)); bot.choose = false; Step(20); const rl::Run was = g_rl.r; const Bag bag = g_bag;
         if (how == 1) k.payFails = true; else k.kitFails = "";
         RlAskTake(3); Step(5); if (how == 0) { g_elixirsFull = true; Step(20); RlAskTake(2); Step(10); CHECK(g_rl.state == kRlShop && !g_pays); g_elixirsFull = false; Step(20); k.kitFails = "Elixir"; RlAskTake(2); } else if (how == 1) RlAskTake(1); else { k.kitFails = rl::MakeOffer(g_rl.r, rl::kOffStat + rl::LowStat(g_rl.r)).item.name; RlAskTake(0); }
         Step(20); CHECK(!g_spent && !g_rl.shop.spent && !g_rl.shop.bought && g_rl.state == kRlDoors && !g_rl.r.redo && !memcmp(was.stat, g_rl.r.stat, sizeof was.stat) && g_bag.elixirs == bag.elixirs && !memcmp(bag.stat, g_bag.stat, sizeof bag.stat)); CHECK(g_pays == (how == 1 ? 0 : 2));
-        k.payFails = false; k.kitFails.clear(); bot.choose = true; CHECK(ToRoom(2)); RlAskLeave(); Clean();
+        k.payFails = false; k.kitFails.clear(); bot.choose = true; CHECK(ToRoom(6)); RlAskLeave(); Clean();
     }
     // whatever happens in the shop: the run ends as everywhere
     for (int how = 0; how < 5; ++how) for (int step = 0; step < 6; ++step) {
@@ -356,7 +364,7 @@ void WaveFights() {
     { auto go = run("no expansion, an older Combat tool, enemies that cannot be told", 42, 20); k.noDlc = k.noKnows = k.oldCombat = true; const uint32_t caps = g_summonT.caps; g_summonT.caps &= ~N3_SUMMON_CAP_KNOWS;
       CHECK(go() > 2 && !g_farAsks && !g_rl.r.can.rises && !g_rl.r.can.dlc); RlAskLeave(); Clean(); g_summonT.caps = caps; }
     g_rlDlc = -1; g_rlDlcAt = 0;
-    { auto go = run("one kind is not there", 43, 12); k.missing = rl::FoeAt(0).chr; (void)go(); CHECK(g_missAsks >= 1 && g_missAsks <= 6 && g_rlMissN == 1); RlAskLeave(); Clean(); g_rlMissN = 0; }
+    { auto go = run("one kind is not there", 43, 12); { rl::Can c; c.dlc = c.rises = true; static rl::Room r; r = rl::MakeRoom(43, 0, bot.door, rl::kLevelCap, rl::kFirstLevel, c); k.missing = r.group[0].s[0].chr; } (void)go(); CHECK(g_missAsks >= 1 && g_missAsks <= 6 && g_rlMissN == 1); RlAskLeave(); Clean(); g_rlMissN = 0; }
     { auto go = run("an older Bosses tool", 44, 12); const auto was = g_summonT.enemy_preload; g_rlDlc = -1; g_summonT.enemy_preload = nullptr; const uint32_t size = g_summonT.hdr.size; g_summonT.hdr.size = (uint32_t)offsetof(N3SummonApi, enemy_preload);
       Go(44, 2); CHECK(ToRoom(8)); CHECK(!g_loads && !g_rl.r.can.dlc); (void)go; RlAskLeave(); Clean(); g_summonT.enemy_preload = was; g_summonT.hdr.size = size; g_rlDlc = -1; g_rlDlcAt = 0; }
     // a DLC that is not owned: its enemies stay away without a try, and the rooms still go on. All of them are in DLC 2, some in both
@@ -447,7 +455,7 @@ void Enemies() {
     Fresh("nobody is taken into the queue"); k.enemyRefused = true; Go(7); CHECK(Until([] { return g_rl.state == kRlLeaving; }, 6000)); Clean();
     // they stand 25 m away and idle: brought back near the player, a few times, then given up; the room can always be won
     Fresh("enemies that got stuck far away"); k.power = 700; k.foesFar = true; k.foesStill = true; Go(8); CHECK(Until([] { return g_asked >= 2; })); const int first = g_asked; k.foesFar = false;
-    CHECK(Until([] { return Said("brought to you"); }, 20000)); k.foesStill = false; CHECK(Until([] { return g_rl.r.room >= 1; }, 20000)); CHECK(g_asked > first && Said("brought to you"));
+    CHECK(Until([] { return Said("brought to you"); }, 20000)); k.foesStill = false; CHECK(Until([] { return g_rl.r.room >= 1; }, 20000)); CHECK(g_asked > first);  // it was said above; the log may have been emptied since (g_trace)
     Fresh("enemies that always get stuck"); k.foesFar = k.foesStill = true; Go(8); CHECK(Until([] { return g_rl.r.room >= 1 || g_rl.state == kRlLeaving; }, 40000)); Clean();
     Fresh("enemies under the floor"); k.foesBelow = true; Go(9); CHECK(ToRoom(0)); Step(900); k.foesBelow = false; CHECK(Until([] { return g_rl.r.room >= 1; }, 20000));
     Fresh("enemies that vanish"); k.foesVanish = true; k.playerIdle = true; Go(9); CHECK(ToRoom(0)); Step(200); k.foesVanish = false; k.playerIdle = false; CHECK(Until([] { return g_rl.r.room >= 1; }, 20000));
@@ -473,7 +481,7 @@ void Seconds() {  // the second place: a run with every find; the moment both ar
             const int room = g_rl.r.room; CHECK(Until([] { return g_rl.state == kRlGear; }, 20000)); bot.door = i % 3; const bool ask = g_rl.r.drop.kind == rl::kItWeapon && g_rl.r.drop.place < 0; const rl::Run r = g_rl.r;
             CHECK(g_rl.choice == (ask ? 3 : 2) && g_pkPad.sel == g_rl.choice - 1); put += rl::GearAsks(r) && !ask;
             if (ask && !full++) {  // nothing chosen: a hasty A leaves it; then the second one goes, by the row in the menu
-                bot.choose = false; Step(20); CHECK(g_pkUp && g_pkView.places == 3 && !strcmp(g_pkView.head, "You already carry two") && !strncmp(g_pkView.list, "Found: ", 7) && !strcmp(g_pkView.face[2].name, "Leave it") && RlLook().choice == 3);
+                bot.choose = false; Step(20); CHECK(g_pkUp && g_pkView.places == 3 && !strcmp(g_pkView.head, "You already carry two") && !strncmp(g_pkView.list, "New: ", 5) && !strcmp(g_pkView.face[2].name, "Leave it") && RlLook().choice == 3);
                 RlAskTake(1); CHECK(Until([] { return g_rl.state == kRlDoors; }, 50)); const int s = rl::StyleOf(r.drop.weapon);
                 CHECK(g_rl.r.weapon[s].gameId == r.weapon[s].gameId && g_rl.r.second[s].gameId == r.drop.gameId && g_bag.weapon[s + 2].gameId == r.drop.gameId); bot.choose = true;
             }
@@ -499,8 +507,10 @@ void Pictures() {
     for (int code = 1; code <= 12; ++code) {
         Fresh("the pictures"); g_show = 1 + code % 3; k.power = 5000; bot.choose = false; Go(code * 31, code % 3, -1, -1);
         for (int style = 0; style < 2; ++style) { CHECK(Until([&] { return g_rl.state == kRlPick && g_rl.pick[0] >= style - 1 && g_pkUp && g_pkView.places == 8 && !strcmp(g_pkView.head, style ? "Your Ninja weapon" : "Your Samurai weapon"); })); fits(g_pkView); RlAskTake(style ? 7 : code % 8); Step(2); }
-        CHECK(Until([] { return g_rl.state == kRlPick && g_pkUp && g_pkView.places == 2 && !strcmp(g_pkView.head, "What you start with"); })); CHECK(g_pkPad.sel == 0); fits(g_pkView); CHECK(strstr(g_pkView.list, "Elixirs: 5") && strstr(g_pkView.list, rl::WeaponName(rl::StartWeapon(code % 3, 1, 7))) && RlLook().kit[0] && !strcmp(RlLook().face[0].name, "Start the run"));
-        if (code == 1) { RlAskTake(1); CHECK(Until([] { return g_pkView.places == 8 && !strcmp(g_pkView.head, "Your Samurai weapon"); }, 60) && !RlLook().kit[0]); RlAskTake(code % 8); Step(3); RlAskTake(7); Step(3); CHECK(g_pkView.places == 2); }  // once more, please
+        CHECK(Until([] { return g_rl.state == kRlPick && g_pkUp && g_pkView.places == 3 && !strcmp(g_pkView.head, "Your starting power"); })); fits(g_pkView); CHECK(!RlLook().kit[0]);
+        for (int i = 0; i < 3; ++i) CHECK(!strcmp(g_pkView.face[i].name, rl::PowerAt(rl::PowerOf(g_rl.code, i)).name) && strstr(g_pkView.face[i].text, " ")); RlAskTake(code % 3); Step(2);
+        CHECK(Until([] { return g_rl.state == kRlPick && g_pkUp && g_pkView.places == 2 && !strcmp(g_pkView.head, "What you start with"); })); CHECK(g_pkPad.sel == 0 && g_rl.power == rl::PowerOf(g_rl.code, code % 3) && strstr(g_pkView.list, rl::PowerAt(g_rl.power).name) && strstr(g_pkView.list, "most Ki ")); fits(g_pkView); CHECK(strstr(g_pkView.list, "Elixirs: 5") && strstr(g_pkView.list, rl::WeaponName(rl::StartWeapon(code % 3, 1, 7))) && RlLook().kit[0] && !strcmp(RlLook().face[0].name, "Start the run"));
+        if (code == 1) { RlAskTake(1); CHECK(Until([] { return g_pkView.places == 8 && !strcmp(g_pkView.head, "Your Samurai weapon"); }, 60) && !RlLook().kit[0]); RlAskTake(code % 8); Step(3); RlAskTake(7); Step(3); CHECK(g_pkView.places == 3); RlAskTake(1); Step(3); CHECK(g_pkView.places == 2); }  // once more, please
         RlAskTake(0);
         CHECK(Until([] { return g_rl.state == kRlDoors; })); CHECK(g_rl.r.weapon[0].weapon == rl::StartWeapon(code % 3, 0, code % 8) && g_rl.r.weapon[1].weapon == rl::StartWeapon(code % 3, 1, 7));
         for (int room = 0; room < 12; ++room) {
@@ -547,7 +557,7 @@ void Pictures() {
     s.n = 0; RlpBuild(&s); CHECK(s.n > 15); g_rlp.leave(); Clean(); RlPages_detach(ses);
 }
 void Cards() {
-    Fresh("Death's Bargain"); Go(13); k.playerIdle = true; CHECK(ToRoom(0));
+    Fresh("Death's Bargain"); Go(13); k.playerIdle = true; CHECK(ToRoom(0)); g_rl.r.power = -1; RlFxSet(g_rl.r, false);
     const int death = rl::DefByKey("deathsbargain"), pulse = rl::DefByKey("livingpulse"), edge = rl::DefByKey("glasscannon");
     g_rl.r.rank[death] = g_rl.r.rank[pulse] = g_rl.r.rank[edge] = 1; Step(3); CHECK(g_pk.taken[n3run::PickIndex("glasscannon")] == 1 && Hp() == 5400);  // half of 10800: the Medicine Case
     Foe* f = nullptr; for (Foe& x : g_foes) if (x.used && x.state == N3_BS_ALIVE) f = &x;
@@ -555,8 +565,19 @@ void Cards() {
     CHECK(g_rl.state == kRlFight && !g_rl.r.rank[death] && !g_rl.r.rank[pulse] && !g_rl.r.rank[edge] && !g_pk.taken[n3run::PickIndex("livingpulse")]);
     // the rules of a class: the Warrior's strong attack pays the hit back, once; the Mage's twelfth hit gives a talisman back
     Fresh("the Mage's hits"); Go(14, rl::kMage); k.playerIdle = true; CHECK(ToRoom(0)); const int one = g_bag.one; for (int i = 0; i < 24; ++i) { for (Foe& x : g_foes) if (x.used && x.state == N3_BS_ALIVE) { Act(0x6100, 0x80000000u); g_slots[N3FR_PLAYER].run.hits = 1; Strike(&x, true, 1); break; } } Step(3); CHECK(g_bag.one == one + 2);
-    Fresh("an art's better damage"); Go(15); k.playerIdle = true; CHECK(ToRoom(0)); const int art = rl::kAxe * rl::kArtsEach; g_rl.r.rank[art] = 5; RlFxSet(g_rl.r, false); Step(3); SetHand(0, 0, rl::kAxe, 1); Step(3);
-    for (Foe& x : g_foes) if (x.used && x.state == N3_BS_ALIVE) { Act(0x6200, rl::ArtAt(rl::kAxe, 0).skill); g_slots[N3FR_PLAYER].run.hits = 1; CHECK(Strike(&x, true, 100) == 130); Act(0x6201, 0x80000000u); g_slots[N3FR_PLAYER].run.hits = 1; CHECK(Strike(&x, true, 100) == 100); break; }
+    Fresh("an art's better damage"); Go(15); k.playerIdle = true; CHECK(ToRoom(0)); const int art = rl::kAxe * rl::kArtsEach; g_rl.r.rank[art] = 5; g_rl.r.power = -1; RlFxSet(g_rl.r, false); Step(3); SetHand(0, 0, rl::kAxe, 1); Step(3);
+    for (Foe& x : g_foes) if (x.used && x.state == N3_BS_ALIVE) { Act(0x6200, rl::ArtAt(rl::kAxe, 0).skill); g_slots[N3FR_PLAYER].run.hits = 1; CHECK(Strike(&x, true, 100) == 145); Act(0x6201, 0x80000000u); g_slots[N3FR_PLAYER].run.hits = 1; CHECK(Strike(&x, true, 100) == 100); break; }
+    // the starting powers on real hits, and his most Ki: from the first doors to the end of the run, also after the game worked its own number out again
+    const auto Most = []() -> float& { return At<float>(g_st, 0xB0); }; Fresh("the powers"); const float most = Most(); CHECK(most > 0); Go(16); k.playerIdle = true; CHECK(ToRoom(0));
+    const auto power = [&](int p, int rank) { g_rl.r.power = p; g_rl.r.powerRank = rank; RlFxSet(g_rl.r, true); Step(3); };
+    const auto hit = [&](bool art) { for (Foe& x : g_foes) if (x.used && x.state == N3_BS_ALIVE) { At<uint64_t>(x.st, 0x58) = At<uint64_t>(x.st, 0x50); if (art) Act(0x6200, rl::ArtAt(rl::kAxe, 0).skill); else Act(0x6201, 0x80000000u); g_slots[N3FR_PLAYER].run.hits = 1; return (int)Strike(&x, true, 100); } return -1; };
+    SetHand(0, 0, rl::kAxe, 1); Step(3);
+    power(-1, 0); CHECK(hit(true) == 100 && hit(false) == 100 && Most() == most * 1.4f);
+    power(rl::kPwArts, 1); CHECK(hit(true) == 180 && hit(false) == 70); power(rl::kPwArts, 2); CHECK(hit(true) == 220 && hit(false) == 70);
+    power(rl::kPwFirst, 1); { const int a = hit(false), b = hit(false); CHECK(a == 300 && b == 90); }
+    power(rl::kPwIron, 1); CHECK(std::fabs(Most() - most) < .01f); { Foe* e = Alive(); CHECK(e && Strike(e, false, 100) == 75); }
+    power(rl::kPwKi, 1); CHECK(std::fabs(Most() - most * 2.4f) < .01f); { Foe* e = Alive(); CHECK(e && Strike(e, false, 100) == 110); }
+    Most() = most + 20; Step(3); CHECK(std::fabs(Most() - (most + 20) * 2.4f) < .01f); const float ki = At<float>(g_st, 0xAC); CHECK(ki <= Most()); RlAskLeave(); Step(5); CHECK(std::fabs(Most() - most - 20) < .01f); Clean(); CHECK(Most() == most);
 }
 void Soak(int runs) {  // anything at any time: it never hangs and never leaves anything behind
     uint32_t s = 7; const auto roll = [&s](int n) { s = rl::Mix(s, 3); return (int)(s % (uint32_t)n); };

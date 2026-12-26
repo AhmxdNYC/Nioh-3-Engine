@@ -30,7 +30,7 @@ std::string RushPickTag() { return g_rush.Active() ? brush::PickRecTag(g_pk.on, 
 std::string RushPickEnd(const char* style) { return g_rush.phase == brush::kDone ? brush::PickEndLine(g_pk, style) : std::string(style ? style : ""); }
 
 // ---- the names bossrush.cpp, the HUD and the menu use ----
-std::string RushPickList() { return RunCardsList(); }
+std::string RushPickList() { const std::string s = RunCardsList(true); return s.size() < sizeof(N3RushHud{}.picks) ? s : RunCardsList(); }  // too many cards for both: the names alone
 bool RushPickUp() { return g_pkUp; }  // bossrush_hud.h: the HUD waits (the same layer)
 int g_pkOwnTries = 0;     // left to ask for his build; -1 = asked, the answer is on its way
 uint64_t g_pkOwnAt = 0;

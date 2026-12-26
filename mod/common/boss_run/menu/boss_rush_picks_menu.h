@@ -63,7 +63,8 @@ bool PicksRowText(int item, bool sel, const char* mk, char* out, size_t n, uint3
         const int i = offer ? g_pk.offer[item - kItPicksTake] : item - kItPicksCard;
         if (offer) {
             const brush::PickFace f = brush::PickFaceOf(g_pk, item - kItPicksTake);
-            snprintf(out, n, "%s %s%s: %s  %s%s%s", mk, g_pk.stage == brush::kStCards ? "Take " : "", f.name, f.text, f.foot, f.right[0] ? "  " : "", f.right);
+            char both[96]; brush::PickBoth(f.name, f.say, both, sizeof both);
+            snprintf(out, n, "%s %s%s%s %s  %s%s%s", mk, g_pk.stage == brush::kStCards ? "Take " : "", both, f.say[0] ? "." : ":", f.text, f.foot, f.right[0] ? "  " : "", f.right);
             if (color) *color = sel ? cWhite : f.kind == brush::kPkBuff ? cGreen : f.kind == brush::kPkDeal ? cYellow : cOrange;
             return true;
         }
@@ -72,7 +73,8 @@ bool PicksRowText(int item, bool sel, const char* mk, char* out, size_t n, uint3
         char have[24] = "", score[24];
         if (g_rush.Active() && g_pk.taken[i]) snprintf(have, sizeof have, "  (you have %d)", g_pk.taken[i]);
         if (p.score) snprintf(score, sizeof score, "score %+d%%", p.score); else snprintf(score, sizeof score, "%s", p.once ? "score x2" : "score +0%");
-        snprintf(out, n, "%s %s%s: %s  %s%s", mk, p.flags & brush::kPfRare ? "Rare: " : p.flags & brush::kPfMerged ? "Merged: " : "", p.name, p.text, score, have);
+        const char* const say = brush::PickPlain(p.key); char both[96]; brush::PickBoth(p.name, say, both, sizeof both);
+        snprintf(out, n, "%s %s%s%s %s  %s%s", mk, p.flags & brush::kPfRare ? "Rare: " : p.flags & brush::kPfMerged ? "Merged: " : "", both, say[0] ? "." : ":", p.text, score, have);
         if (!sel) c = p.kind == brush::kPkBuff ? cGreen : p.kind == brush::kPkDeal ? cYellow : cOrange;
     }
     if (color) *color = c;

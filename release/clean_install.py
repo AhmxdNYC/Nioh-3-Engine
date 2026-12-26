@@ -22,7 +22,8 @@ NOTE = "READ ME - old mod files.txt"
 PARKED = r"(?:\.(?:mod-off|shrine-off|shrine-vanilla-off)(?:\.\d+)?)?"
 # Everything we write starts with one of these, then the name ends or goes on with . _ - (Nioh3Training_learned.ini, ...).
 STEMS = tuple(sorted({Path(dll).stem for dll in install_mod.MODULE_DLL.values()}
-                     | {"Nioh3Engine", "Nioh3DarkRealm", "Nioh3BossRematch", "Nioh3ModForge", "Nioh3Updater", "Nioh3Outfits", "Nioh3ModEvents",
+                     | {"Nioh3" + old for old, _ in install_mod.REPLACED}
+                     | {"Nioh3Engine", "Nioh3ModForge", "Nioh3Updater", "Nioh3Outfits", "Nioh3ModEvents",
                         "Nioh3CrashReports", "Nioh3Reports", "Nioh3FightRecorder"}, key=len, reverse=True))
 _STEM = re.compile("(?:" + "|".join(map(re.escape, STEMS)) + r")(?=$|[._-])", re.I)
 _CODE = re.compile("(?:" + "|".join(map(re.escape, STEMS)) + r")\.(?:asi|dll)" + PARKED, re.I)

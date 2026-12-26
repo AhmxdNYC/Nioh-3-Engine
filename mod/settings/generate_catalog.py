@@ -157,14 +157,6 @@ def render_tuning_defaults(catalog=None):
 # rewrite layout (#186944): Boss Rematch's menu headers live in mod/bossrush/one/menu/
 SETTINGS_TARGET = 'mod/bossrush/one/menu/settings_catalog.h'
 
-# M4: Mod Forge (Windows embeds it, Linux ships it) reads a byte-identical copy of this catalog. Edit only
-# mod/settings/catalog.json; this script writes the copy and --check fails when it differs.
-FORGE_COPY = 'launcher/shrine/catalog.json'
-
-def forge_copy_matches():
-    copy = ROOT / FORGE_COPY
-    return copy.exists() and copy.read_bytes() == (ROOT / 'mod/settings/catalog.json').read_bytes()
-
 def main():
     for target, expected in {ROOT / SETTINGS_TARGET: render(CATALOG['Nioh3BossRush']), **owner_outputs()}.items():
         if '--check' in sys.argv:
@@ -172,12 +164,6 @@ def main():
                 raise SystemExit('stale generated catalog: ' + str(target))
         else:
             target.write_bytes(expected.encode())
-    if '--check' in sys.argv:
-        if not forge_copy_matches():
-            raise SystemExit('stale Mod Forge catalog: ' + FORGE_COPY + ' differs from mod/settings/catalog.json'
-                             ' (run python mod/settings/generate_catalog.py)')
-    else:
-        (ROOT / FORGE_COPY).write_bytes((ROOT / 'mod/settings/catalog.json').read_bytes())
     print('PASS: generated settings catalogs' + (' match' if '--check' in sys.argv else ' written'))
 
 if __name__ == '__main__':

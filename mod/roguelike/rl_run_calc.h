@@ -15,13 +15,14 @@
 #include "rl_rewards_calc.h"
 #include "rl_meta_calc.h"
 #include "../common/run_cards_own_calc.h"
+#include "rl_powers_calc.h"
 
 namespace rl {
 
 enum Phase : int { kPhNone = 0, kPhDoors, kPhFight, kPhGear, kPhOver };
 constexpr int kDoors = 3, kRewardsMax = 2, kRecent = 12, kPouch = 6, kCoreCarry = 2, kRangedCarry = 1, kAccCarry = 2, kStatStep = 10, kReforge = 3;
 // What an offer is, as one number: a Def, a stat, a weapon (+ Arm) or armour (+ Slot) made better, or supplies.
-constexpr int kOffStat = 1000, kOffReforge = 1100, kOffArmReforge = 1120, kOffSupply = 1200;
+constexpr int kOffStat = 1000, kOffReforge = 1100, kOffArmReforge = 1120, kOffSupply = 1200, kOffBig = 1300;  // from kOffBig on: the big ones of the first rooms (rl_early_calc.h)
 struct Offer {
     int id = -1;        // see above
     int op = 0;         // kOpGive new, kOpRaise better
@@ -29,7 +30,7 @@ struct Offer {
     int partner = -1;   // the Def (or kClassPartner / kTraitPartner) it goes with, -1 = none
     int makes = -1;     // Def two cards become when this one is taken, -1 = none
 };
-constexpr int kClassPartner = 2000, kTraitPartner = 2100 /* + Arm */, kArmTraitPartner = 2110 /* + Slot */, kOwnPartner = 2200;  // + the way: his own arts, ninjutsu, talismans or cores
+constexpr int kClassPartner = 2000, kTraitPartner = 2100 /* + Arm */, kArmTraitPartner = 2110 /* + Slot */, kOwnPartner = 2200, kPowerPartner = 2300;  // + the way: his own arts, ninjutsu, talismans or cores
 struct Door { Room room; int nRewards = 0; Offer reward[kRewardsMax]; int dropKind = kItNone, dropHeavy = 0, dropSlot = -1; };
 struct Run {
     int phase = kPhNone, code = 0, cls = 0, levelCap = 0, spirit = 0;  // spirit: SpiritAt, -1 = could not be given
@@ -41,6 +42,7 @@ struct Run {
     bool artsPlain = false;  // this game version cannot tell which move is on: a Martial Art can be had, but its improvements would do nothing
     Item weapon[2], armour[kSlots], second[2];  // by style; second: the second weapon of a style, empty until one is found (rl_gear_calc.h)
     int stat[kStats] = {};
+    int power = -1, powerRank = 0, kiPct = kKiOwn;  // the starting power (rl_powers_calc.h), and his most Ki without it, % of the game's own
     int16_t coreAt[2] = {-1, -1}, accAt[2] = {-1, -1};  // what sits in the two places for soul cores and for accessories
     int recent[kRecent] = {};  // offers of the last doors, not to be repeated at once
     int nRecent = 0;
@@ -54,6 +56,7 @@ struct Run {
     n3run::PickOwn own;
     int first = kFirstLevel;  // the level of the first room
     Can can;                  // what this game can do, for the rooms
+    Seen seen;                // who fought in the last two rooms: the next ones have others
     bool Mine() const { return cls == kMine; }
 };
 inline const Item& Arm(const Run& r, int i) { return i & 2 ? r.second[i & 1] : r.weapon[i & 1]; }  // the four weapons: rl_item.h ArmOf
@@ -106,6 +109,7 @@ inline int PartnerOf(const Run& r, int gives, int likes, int self) {
             if ((likes & d.gives) || (gives & d.likes)) return i;
         }
         if (!pass) {
+            if ((likes | gives) & PowerWays(r.power)) return kPowerPartner;
             if ((likes & c.gives) || (gives & c.likes)) return kClassPartner;
             for (int w : {kWayArts, kWayTools, kWayTalismans, kWayCore}) if (likes & w & OwnWays(r)) return kOwnPartner + w;
             for (int s = 0; s < 4; ++s) { const int t = TraitOf(Arm(r, s)); if (t >= 0 && ((likes & TraitAt(t).gives) || (gives & TraitAt(t).likes))) return kTraitPartner + s; }
@@ -116,7 +120,7 @@ inline int PartnerOf(const Run& r, int gives, int likes, int self) {
 }
 inline const char* PartnerName(const Run& r, int p) {
     static_assert(kDefs < kOffStat && kOffSupply < kClassPartner, "numbers overlap");
-    return p >= kOwnPartner ? p == kOwnPartner + kWayArts ? "your Martial Arts" : p == kOwnPartner + kWayTools ? "your ninjutsu" : p == kOwnPartner + kWayCore ? "your soul cores" : "your talismans" :
+    return p == kPowerPartner ? "your power" : p >= kOwnPartner ? p == kOwnPartner + kWayArts ? "your Martial Arts" : p == kOwnPartner + kWayTools ? "your ninjutsu" : p == kOwnPartner + kWayCore ? "your soul cores" : "your talismans" :
            p >= kArmTraitPartner ? SlotName(p - kArmTraitPartner) :
            p >= kTraitPartner ? WeaponName(Arm(r, p - kTraitPartner).weapon) :
            p == kClassPartner ? "your class bonus" : p >= 0 ? DefAt(p).name : "";
@@ -176,13 +180,20 @@ inline Item DefItem(int def, int rank) {
     else SetText(it.text, sizeof it.text, d.text);
     return it;
 }
+inline Offer BigOffer(const Run& r, int id);
+inline bool EarlyCore(const Run& r, int def);
+inline bool EarlyOn(const Run& r);
+inline const char* EarlyText(int def);
 inline Offer MakeOffer(const Run& r, int id) {
+    if (id >= kOffBig) return BigOffer(r, id);
     Offer o; o.id = id;
     const int level = HardFor(r).level;
     if (id < kDefs) {
         const Def d = DefAt(id);
         o.op = r.rank[id] ? kOpRaise : kOpGive;
         o.item = DefItem(id, r.rank[id] + 1);
+        if (EarlyOn(r) && !r.rank[id] && EarlyText(id)[0]) SetText(o.item.text, sizeof o.item.text, EarlyText(id));  // before -> after
+        if (EarlyCore(r, id)) { char t[100]; snprintf(t, sizeof t, "%s With a full gauge: you can throw it at once.", d.text); SetText(o.item.text, sizeof o.item.text, t); }
         if (d.kind == kItCore) { o.item.slot = (int16_t)SeatOf(r, r.coreAt, id); o.item.level = level; }
         if (d.kind == kItRanged) { o.item.level = level + (r.rank[id] ? kReforge : 0); }
         if (d.kind == kItAccessory) { o.item.slot = (int16_t)SeatOf(r, r.accAt, id); o.item.level = level + (r.rank[id] ? kReforge : 0); }
@@ -214,6 +225,7 @@ inline Offer MakeOffer(const Run& r, int id) {
 inline bool RunDoors(Run& r);  // the three doors: rl_doors_calc.h
 
 }  // namespace rl
+#include "rl_early_calc.h"    // the first four rooms
 #include "rl_doors_calc.h"    // RunDoors: what stands at the three doors
 #include "rl_run_steps_calc.h"  // Take, RunStart, RunEnter, RunClear, RunFailed
 #include "rl_gear_calc.h"     // RunGear and the finds

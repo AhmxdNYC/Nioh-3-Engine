@@ -26,10 +26,10 @@ struct PkView {
 inline void PkSet(PkView& v, int i, const n3run::PickFace& f) { v.face[i] = f; }
 constexpr int kPkW = 1340, kPkH = 974;     // at 1080 lines
 constexpr int kPkY = 46;                   // where it starts, of 1000 of the window's height
-constexpr int kPsW = 960, kPsH = 648;      // the small one, at most; it stands in the middle
+constexpr int kPsW = 960, kPsH = 742;      // the small one, at most; it stands in the middle
 constexpr int kPsTop = 82, kPsLine = 25, kPsFoot = 34;
-inline int PsRow(int places, bool full = false) { return places > 4 ? 76 : places > 3 ? 104 : places > 2 ? 130 : full ? 132 : 62; }  // full: two rows, and one says more than a name and a line
-inline bool PsFull(const PkView& v) { for (int i = 0; i < 2; ++i) if (v.face[i].foot[0] || v.face[i].keys[0]) return true; return false; }
+inline int PsRow(int places, bool full = false) { return places > 4 ? 76 : places > 3 ? full ? 127 : 104 : places > 2 ? 130 : full ? 132 : 62; }  // full: two rows, and one says more than a name and a line; four, and one has its name in plain words too
+inline bool PsFull(const PkView& v) { if (v.places == 4) { for (int i = 0; i < 4; ++i) if (v.face[i].say[0]) return true; return false; } for (int i = 0; i < 2; ++i) if (v.face[i].foot[0] || v.face[i].keys[0]) return true; return false; }
 inline int PsGap(int places) { return places > 3 ? 6 : 8; }
 inline int PsEnd(int places, bool full = false) { const int n = places > 4 ? (places + 1) / 2 : places; return kPsTop + n * (PsRow(places, full) + PsGap(places)); }  // where the text below the rows begins
 inline int PsLines(const PkView& v) { int n = 1; for (const char* s = v.list; *s; ++s) n += *s == '\n'; return n > 3 ? n : 3; }
@@ -192,10 +192,12 @@ inline void PkRow(PkArt& a, const PkFonts& f, const n3run::PickFace& c, const Pk
     const int nh = a.P(dense ? 40 : 56), th = a.P(dense ? 31 : 42), qh = a.P(dense ? 30 : 36);
     // a text too long for one line gets smaller letters or a second line; both, if something stands below it
     const bool wide = a.Wide(f.text, c.text) > room, less = wide && c.foot[0], two = wide && (!less || a.Wide(f.note, c.text) > room);
-    const int tall = (two ? 2 : 1) * (less ? qh : th);
-    int ty = at.y + (at.h - nh - tall - (c.foot[0] ? qh : 0) - (c.keys[0] ? qh : 0)) / 2;
-    a.Say(a.Wide(f.name, c.name) > room ? f.slim : f.name, c.name, tx, ty, room, nh, DT_LEFT, 0xFFFFFF);
-    a.Say(less ? f.note : f.text, c.text, tx, ty += nh, room, tall, two ? DT_LEFT | DT_WORDBREAK : DT_LEFT, on ? 0xF1EAD8 : 0xDDDDDD);
+    const int tall = (two ? 2 : 1) * (less ? qh : th), sh = c.say[0] ? qh : 0;
+    a.cut += nh + sh + tall + (c.foot[0] ? qh : 0) + (c.keys[0] ? qh : 0) > at.h;
+    int ty = at.y + (at.h - nh - sh - tall - (c.foot[0] ? qh : 0) - (c.keys[0] ? qh : 0)) / 2;
+    a.Say(a.Wide(f.name, c.name) > room ? f.slim : f.name, c.name, tx, ty, room, nh, DT_LEFT, 0xFFFFFF); ty += nh;
+    char say[sizeof c.say]; n3run::PickPlainLine(c.say, say, sizeof say); a.Say(f.note, say, tx, ty, room, sh, DT_LEFT, rgb); ty += sh;
+    a.Say(less ? f.note : f.text, c.text, tx, ty, room, tall, two ? DT_LEFT | DT_WORDBREAK : DT_LEFT, on ? 0xF1EAD8 : 0xDDDDDD);
     a.Say(f.note, c.foot, tx, ty + tall, room, qh, DT_LEFT, 0xB9B3A6);
     a.Say(a.Wide(f.tag, c.keys) > room0 ? f.tiny : f.tag, c.keys, tx, ty + tall + (c.foot[0] ? qh : 0), room0, qh, DT_LEFT, 0xF0CE86);  // below the two words at the right end
 }
@@ -211,11 +213,12 @@ inline void PsRowDraw(PkArt& a, const PkFonts& f, const n3run::PickFace& c, cons
     a.Say(f.tag, c.tag, rx, ry, right, l1, DT_RIGHT, rgb); a.Say(f.tiny, c.right, rx, ry + (c.tag[0] ? l1 : 0), right, l1, DT_RIGHT, 0xB4B0A8);
     const int nh = a.P(30), th = a.P(27), qh = a.P(23), lines2 = a.P(51);
     const bool wide = a.Wide(f.text, c.text) > room, wrap = wide && a.Wide(f.note, c.text) > room; const int tall = !c.text[0] ? 0 : wrap ? lines2 : wide ? qh : th;
-    const int half = a.Wide(f.note, c.foot) + a.P(16), all = nh + tall + (c.foot[0] ? qh : 0) + (c.keys[0] ? qh : 0);
+    const int half = a.Wide(f.note, c.foot) + a.P(16), sh = c.say[0] ? qh : 0, all = nh + sh + tall + (c.foot[0] ? qh : 0) + (c.keys[0] ? qh : 0);
     const bool one = all > at.h && c.foot[0] && c.keys[0] && half + a.Wide(f.tag, c.keys) <= room;  // no room for four lines: the last two side by side
     a.cut += all - (one ? qh : 0) > at.h;
     int y = at.y + (at.h - all + (one ? qh : 0)) / 2;
     a.Say(a.Wide(f.name, c.name) > room ? f.slim : f.name, c.name, tx, y, room, nh, DT_LEFT, 0xFFFFFF); y += nh;
+    char say[sizeof c.say]; n3run::PickPlainLine(c.say, say, sizeof say); a.Say(f.note, say, tx, y, room, sh, DT_LEFT, rgb); y += sh;
     a.Say(wide ? f.note : f.text, c.text, tx, y, room, tall, wrap ? DT_LEFT | DT_WORDBREAK : DT_LEFT, on ? 0xF1EAD8 : 0xDDDDDD); y += tall;
     a.Say(a.Wide(f.note, c.foot) > room ? f.tiny : f.note, c.foot, tx, y, room, qh, DT_LEFT, 0xB9B3A6); if (c.foot[0] && !one) y += qh;
     a.Say(a.Wide(f.tag, c.keys) > room ? f.tiny : f.tag, c.keys, one ? tx + half : tx, y, one ? room - half : room, qh, DT_LEFT, 0xF0CE86);

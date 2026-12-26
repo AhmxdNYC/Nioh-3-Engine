@@ -24,11 +24,7 @@ import ini_defaults
 
 RELOAD_TRIGGER_FILE = ".shrine-reload"
 
-_HERE_PARENTS = Path(__file__).resolve().parents
-CATALOG_CANDIDATES = (
-    lib.RESOURCE_DIR / "catalog.json",
-    *((_HERE_PARENTS[3] / "mod" / "settings" / "catalog.json",) if len(_HERE_PARENTS) > 3 else ()),
-)
+CATALOG_CANDIDATES = lib.CATALOG_PATHS
 
 # B8: Boss Rematch applies its live flags when it re-reads its ini: at every menu open, and once a second while the menu is open
 BOSS_REMATCH_LIVE_NOTE = "Applies live (when the One boss page opens)"

@@ -16,7 +16,7 @@ inline void DropBegin(DropRoom& d, int code, int room, int level) { d.code = cod
 inline bool DropSee(DropRoom& d, uint32_t handle, bool elite) {  // kept when he is dead: that is when he drops something. true = new
     if (!handle) return false;
     for (int i = 0; i < d.n; ++i) if (d.foe[i].handle == handle) { const bool turned = d.foe[i].elite != elite; d.foe[i].elite = elite; return turned; }
-    if (d.n >= kDropFoes) return false;
+    if (d.n >= kDropFoes) { for (int i = 1; i < d.n; ++i) d.foe[i - 1] = d.foe[i]; --d.n; }  // full: the oldest goes
     d.foe[d.n].handle = handle; d.foe[d.n++].elite = elite;
     return true;
 }

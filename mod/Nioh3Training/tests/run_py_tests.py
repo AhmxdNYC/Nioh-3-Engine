@@ -17,6 +17,7 @@ TESTS = [
     "entry_cover_test.py",
     "fallback_kill_identity_test.py",
     "fallback_sequence_test.py",
+    "field_camera_test.py",
     "fight_resolved_test.py",
     "kill_ends_session_test.py",
     "live_delete_test.py",

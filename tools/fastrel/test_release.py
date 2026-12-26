@@ -49,9 +49,15 @@ class ForgePlan(unittest.TestCase):
         self.assertEqual(f["linux"], "rebuild")
 
     def test_any_other_linux_input_needs_ci(self):
-        for p in ("launcher/shrine/linux/shrine_lib.py", "launcher/shrine/catalog.json", "launcher/shrine/rules.json",
+        for p in ("launcher/shrine/linux/shrine_lib.py", "mod/settings/catalog.json", "mod/x/ship.ini", "launcher/shrine/rules.json",
                   ".github/workflows/linux-forge-native.yml", "launcher/shrine/linux/build_native.sh"):
             self.assertEqual(self.plan([p], {}, {})["linux"], "rebuild", p)
+
+    def test_a_mods_text_is_in_the_linux_list_and_its_rows_are_not(self):
+        f, old = "mod/x/manifest.ini", "[Mod]\nName=X\nDescription=One\n\n[Row]\nLabel=A\n"
+        self.assertEqual(self.plan([f], {f: old}, {f: old.replace("=One", "=Two")})["linux"], "rebuild")
+        self.assertEqual(self.plan([f], {f: old}, {f: old + "[Row]\nLabel=B\n"})["linux"], "reuse")
+        self.assertEqual(self.plan([f], {}, {f: old})["linux"], "rebuild")  # a new mod
 
     def test_enginefix_only_rebuilds_windows_forge_reuses_linux(self):
         # the Windows Mod Forge is rebuilt for every release (never the previous exe); the Linux tarball keeps its reuse proof

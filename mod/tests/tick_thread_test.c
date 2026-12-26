@@ -41,6 +41,10 @@ static int T_fflush(FILE* f) { Disk("fflush"); return fflush(f); }
 #define fopen T_fopen
 #define fflush T_fflush
 #include MOD_C
+#ifdef CF_HUD_STANDIN  // Combat Flow's weapon picture (cf_hud.cpp) is not part of this build
+void CfHudShow(const CfHudLinks* l, const EwHudModel* m, int corner, int changed) { (void)l; (void)m; (void)corner; (void)changed; }
+void CfHudDrop(void) {}
+#endif
 #undef fopen
 #undef fflush
 

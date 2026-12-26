@@ -36,6 +36,7 @@ static uint64_t g_ctrlOf, g_ctrl; static uint64_t ActorCtrl(uintptr_t a) { retur
 static DWORD g_tnow; static uint32_t RbRgbT(int rank) { return rank >= 4 ? ColorTurn(g_tnow) : 0; }  // Style Meter's colour, here one that follows the test's clock
 #define RbTick(m, on, t) (g_tnow = (t), RbTick((m), (on), (t)))
 #define CHECK(c) do { if (!(c)) { ++g_bad; printf("FAIL line %d: %s\n", __LINE__, #c); } } while (0)
+static uint32_t g_status; static uint64_t HasStatus(uint64_t c, uint32_t s) { return c && c == g_me && s == g_status ? 1 : 0; }  // the game's own question
 static uint8_t g_mem[0x100000] __attribute__((aligned(16)));
 static uint32_t g_at;
 static uint8_t* New(uint32_t n) { uint8_t* p = g_mem + g_at; g_at += (n + 15) & ~15u; return p; }
@@ -724,6 +725,37 @@ int main(void) { setvbuf(stdout, 0, _IONBF, 0); g_rb_rgb = RbRgbT;
         SMOVE(BLADE); g_ma_state = 2; CHECK(GOT(180805, me) == (void*)GameFade); g_ma_state = 1;
         P(me + 0xB0, (void*)(uintptr_t)hadTeam); g_sp_on = 0; g_sp_seen = 0; g_ma_state = 0; g_ctrlOf = 0; g_actorN = 0; g_loose = loose; g_fx_state = st; g_ol_state = ol; for (int k = 0; k < KPC_N; ++k) g_kpc_color[k] = 0;
         DeleteFileA(g_cc_ini); g_cc_ini[0] = 0; CcLookLoad("", 0, 1); CcOlLoad("", 0); }
+    {   // the talismans: the weapon while one is on it, and what one throws or puts down; the player's own only
+        char dir[MAX_PATH]; GetTempPathA(MAX_PATH, dir); snprintf(g_cc_ini, sizeof g_cc_ini, "%scc_talisman_%lu.ini", dir, GetCurrentProcessId()); DeleteFileA(g_cc_ini);
+        #define YSET(sec, key, v) (WritePrivateProfileStringA(sec, key, v, g_cc_ini), KpcLoad(g_cc_ini, 0), CcLookLoad(g_cc_ini, 0, 1), CcOlLoad(g_cc_ini, 0), g_ta_on = KpcRead(g_cc_ini, KPC_TALISMAN) || CcLookRead(g_cc_ini, KPC_TALISMAN) || CcOlSize(g_cc_ini, CCOL_TALISMAN))
+        #define THING(o, row, by) (I(o, (int32_t)((row) << 4 | 4)), P((o) + 0x260, (by)))
+        uint8_t* rec; static uint8_t blade[0x270], foeBlade[0x270], shot[0x270], burst[0x270], foeShot[0x270], bomb[0x270], yctrl[0x200], yact[0x40], yrow[0x150]; void* const paint = (void*)KpcPaintTalisman; const uint32_t meWord = *(uint32_t*)me, foeWord = *(uint32_t*)foe, mode = g_cc_mode; g_cc_mode = 0x3C0; I(me + 0x3C0, 0); I(me, 0); I(foe, 0);
+        const int st = g_fx_state, ol = g_ol_state, loose = g_loose; g_fx_state = g_ol_state = 1; g_loose = 0; g_ap_on = 0; g_fx_ap = 0; g_fx_color = 0; g_rb_color = 0; g_rb_on = 0; g_mod_on = 1; g_me = (uint64_t)me; g_ma_on = g_sp_on = 0; g_ma_state = 0;
+        I(blade, 3); P(blade + 0x1E0, me); I(foeBlade, 3); P(foeBlade + 0x1E0, foe); THING(shot, 442012, blade); THING(burst, 1, shot); THING(foeShot, 442012, foe); THING(bomb, 2, me);
+        const int nRows = (int)(sizeof k_ta_rows / sizeof k_ta_rows[0]); CHECK(nRows == 93); for (int i = 0; i < nRows; ++i) CHECK(CcTaRow(k_ta_rows[i]) && (!i || k_ta_rows[i - 1] < k_ta_rows[i])); CHECK(!CcTaRow(0) && !CcTaRow(1) && !CcTaRow(996964) && !CcTaRow(0xFFFFFFFu));
+        g_ta_has = HasStatus; g_ta_state = 1; g_status = 0x38D3;
+        YSET("KiPulse", "Preset", "0"); CHECK(!g_ta_on && GOT(80104, blade) == (void*)GameFade && GOT(180999, shot) == (void*)GameFade && GOT(10064, me) == (void*)GameFade);
+        YSET("SlashSamurai", "Preset", "4"); CHECK(!g_ta_on); YSET("Talisman", "Preset", "7"); const uint32_t purple = ColorPack(275, 85, 100); CHECK(g_ta_on && KpcOn() && KpcWant(g_cc_ini) && KpcC(KPC_TALISMAN) == purple);
+        // the weapon: each of the four, only while it is on, only the element's glow and slash
+        static const uint16_t four[] = {0x38D3, 0x00AF, 0x4CEB, 0x41AE};
+        for (int i = 0; i < 4; ++i) { g_status = four[i]; CHECK(CcTaElement(g_me) == i + 1 && GOT(80104, blade) == paint && ApFxShade(Cb(0)) == purple && ApFxIsPaint(Cb(0)) && GOT(81903, blade) == paint && GOT(10064, me) == paint && GOT(10133, blade) == paint); }
+        CHECK(GOT(10060, me) == (void*)KpcPaintSamurai && GOT(10061, me) == (void*)KpcPaintSamurai && GOT(80104, foeBlade) != paint && GOT(80104, me) != paint && GOT(10064, foe) != paint && GOT(82000, blade) != paint && GOT(79999, blade) != paint && GOT(1000, me) != paint && GOT(10500, me) != paint);
+        g_status = 0x1234; CHECK(!CcTaElement(g_me) && GOT(80104, blade) == (void*)GameFade && GOT(10064, me) == (void*)KpcPaintSamurai); g_status = 0; CHECK(GOT(80104, blade) == (void*)GameFade);
+        // thrown and shot: also what a shot starts itself, with no talisman on the weapon; no ninjutsu, no enemy's, nothing for ever in a ring
+        static const uint32_t any[] = {180999, 601, 1000, 206482, 10740};
+        for (int i = 0; i < 5; ++i) CHECK(GOT(any[i], shot) == paint && GOT(any[i], burst) == paint && GOT(any[i], foeShot) != paint && GOT(any[i], bomb) != paint && GOT(any[i], me) != paint);
+        for (int i = 0; i < nRows; ++i) { THING(shot, k_ta_rows[i], me); CHECK(CcTaThing((uint64_t)shot, g_me)); } P(burst + 0x260, burst); CHECK(!CcTaThing((uint64_t)burst, g_me)); THING(burst, 442012, 0); CHECK(!CcTaThing((uint64_t)burst, g_me)); THING(burst, 1, shot);
+        // a Martial Art keeps its colour on the slash, the shot keeps the talisman's; Arts Proficiency keeps the slash
+        { const AoOffs offs = {0xE8, 0x20, 0xDC, 0x2}; g_ma_offs = offs; g_ma_state = 1; g_ctrlOf = g_me; g_ctrl = (uint64_t)yctrl; P(yctrl + 0xE8, yact); P(yact + 0x20, yrow); I(yrow + 0xDC, 0xAC06); g_ma_at = 0; g_ma_seen = 0; g_ma_other = 0; g_status = 0x41AE;
+          YSET("MartialArts", "Preset", "1"); g_ma_on = 1; CHECK(GOT(10064, me) == (void*)KpcPaintMartial && GOT(180999, shot) == paint && GOT(80104, blade) == paint); I(yrow + 0xDC, (int32_t)0x80000000u); g_ma_at = 0; g_ma_seen = 0; memset(g_ma_run, 0, sizeof g_ma_run); CHECK(GOT(10064, me) == paint);
+          YSET("MartialArts", "Preset", "0"); g_ma_on = 0; g_ma_state = 0; g_ctrlOf = 0; }
+        g_fx_color = (LONG)ColorPack(0, 80, 100); g_fx_ap = (LONG64)g_me; CHECK(GOT(10064, me) != paint && GOT(80104, blade) == paint); g_fx_ap = 0; CHECK(GOT(10064, me) == paint); g_fx_color = 0;
+        // size, outline and RGB of its own; off = the game's own; not found on a game version = the weapon stays as it is, a shot has its colour
+        g_loose = 1; YSET("Talisman", "Size", "150"); CHECK(SIZED(180999, shot) == 15.f && SIZED(80104, blade) == 15.f && SIZED(1000, me) == 10.f); YSET("Talisman", "Preset", "0"); CHECK(g_ta_on && SIZED(180999, shot) == 15.f && Cb(0) == (void*)GameFade); YSET("Talisman", "Use", "0"); CHECK(!g_ta_on && SIZED(180999, shot) == 10.f && SIZED(80104, blade) == 10.f); g_loose = 0;
+        YSET("Talisman", "Use", "1"); YSET("Talisman", "Size", "100"); CHECK(!g_ta_on); YSET("Talisman", "Preset", "11"); YSET("Talisman", "Outline", "20"); CHECK(g_ta_on && ColorIsTurn((uint32_t)g_kpc_color[KPC_TALISMAN]) && CcOlOf(KPC_TALISMAN) == CCOL_TALISMAN && CcOlIs((void*)CcOlPaint7) == CCOL_TALISMAN + 1 && g_ol_size[CCOL_TALISMAN] == 20);
+        g_ta_state = 2; CHECK(GOT(80104, blade) == (void*)GameFade && GOT(10064, me) == (void*)KpcPaintSamurai && GOT(180999, shot) == paint);
+        g_ta_has = 0; g_ta_state = 0; g_ta_on = 0; g_ta_seen = 0; g_status = 0; I(me, (int32_t)meWord); I(foe, (int32_t)foeWord); g_cc_mode = mode; g_loose = loose; g_fx_state = st; g_ol_state = ol; for (int k = 0; k < KPC_N; ++k) g_kpc_color[k] = 0;
+        DeleteFileA(g_cc_ini); g_cc_ini[0] = 0; CcLookLoad("", 0, 1); CcOlLoad("", 0); (void)rec; }
     {   // RGB of a row and of its outline: the row turns in what already runs, its outline half a turn away, no other row, no glow, no preview
         char dir[MAX_PATH]; GetTempPathA(MAX_PATH, dir); snprintf(g_cc_ini, sizeof g_cc_ini, "%scc_turn_%lu.ini", dir, GetCurrentProcessId()); DeleteFileA(g_cc_ini);
         #define TSET(sec, key, v) (WritePrivateProfileStringA(sec, key, v, g_cc_ini), KpcLoad(g_cc_ini, 0), CcOlLoad(g_cc_ini, 0))

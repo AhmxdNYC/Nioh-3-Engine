@@ -95,7 +95,7 @@ inline const char* BuiltinDisplayName(const std::string& name) {
     if (l == "framemeter") return "Frame Meter";
     if (l == "training") return "Boss Practice";
     if (l == "soulcores") return "Soul Core Forms & Crouch Cancel";
-    if (l == "extraweapons") return "Extra Weapons";
+    if (l == "combatflow") return "Combat Flow";
     return nullptr;
 }
 inline int GroupRankOf(const std::string& group) {
@@ -112,7 +112,7 @@ inline std::string BuiltinGroup(const std::string& name) {
     if (l == "weather" || l == "colorfilters" || l == "camki") return "QoL & Visuals";
     if (l == "stylemeter" || l == "dpsmeter" || l == "framemeter") return "HUD & Meters";
     if (l == "training" || l == "bossrush" || l == "combotrials") return "Bosses & Training";
-    if (l == "soulcores" || l == "extraweapons") return "Combat & Gameplay";
+    if (l == "soulcores" || l == "combatflow") return "Combat & Gameplay";
     return "Installed Mods";
 }
 inline int TabGroupRank(int i) { return i >= 0 && i < (int)g_tabs.size() ? g_tabs[i].groupRank : 4; }

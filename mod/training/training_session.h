@@ -425,7 +425,8 @@ static void TrainTick(void) {
 // into StartArena, Warp, XwStart, TrainStart, PlayerSetNoDeath, ... which call / dereference these game addresses without SEH. On a build
 // where any of them is not found the three exports return 0 (not handled) and write one Report line. The list is every Grva() reached from
 // the three exports (tests/fight_resolved_test.py recomputes it from the source and fails when it is out of date), minus 1CEE8C8 (optional:
-// skipped inside GaugeForceHide) and 31E0B2 / 31E0BB (byte-checked by CellCapSet before any write).
+// skipped inside GaugeForceHide) and 31E0B2 / 31E0BB (byte-checked by CellCapSet before any write),
+// and what the test lists as OPTIONAL (the camera reset, the start point: they do without, and the test checks that).
 #define FIGHT_RVAS(X) X(0xD3B9C) X(0x133440) X(0x134314) X(0x135B78) X(0x20A914) X(0x20CF24) X(0x2BC5DC) X(0x681E9C) X(0x300F44) \
     X(0x3A083C) X(0x3B28FC) X(0x3F9E58) X(0x59FFDC) X(0x5D1D8C) X(0x668D74) X(0x66982C) X(0x66BBF4) X(0x9DECF8) X(0xA429B4) X(0x1BF7D68) \
     X(0x1C0CEEC) X(0x1C0CFB4) X(0x1C0D068) X(0x1C0E83C) X(0x1C1AE20) X(0x1C208BC) X(0x1C27010) X(0x1C2A3CC) X(0x1CEC2E0) X(0x1D115D4) \

@@ -180,9 +180,10 @@ inline std::string PickScoreText(int64_t v) {
     for (int i = (int)s.size() - 3; i > 0; i -= 3) s.insert((size_t)i, 1, ',');
     return s;
 }
+constexpr size_t kPickLineMost = 40;  // letters in a line of the HUD
 inline std::string PickPctText(int pct) { char b[24]; snprintf(b, sizeof b, "x%d.%02d", pct / 100, pct % 100); return b; }
-// the list on screen, one card a line: the score first; "" = picks off. m = the fight that is on (what a card is doing now), nullptr = none
-inline std::string PickList(const PickRun& p, int fight, const PickMood* m = nullptr) {
+// the list on screen, one card a line: the score first; "" = picks off. m = the fight that is on (what a card is doing now), nullptr = none. plain: the plain words beside the name, where the line has room for them
+inline std::string PickList(const PickRun& p, int fight, const PickMood* m = nullptr, bool plain = false) {
     if (!p.on) return std::string();
     const PickFx f = PickSum(p, fight);
     std::string s = "Score " + PickScoreText(p.score) + "  " + PickPctText(PickScorePct(f));
@@ -199,7 +200,11 @@ inline std::string PickList(const PickRun& p, int fight, const PickMood* m = nul
             if (!std::strcmp(key, "brokenmask") && f.mask >= 3) note = "whole";
             if (!std::strcmp(key, "sealedscroll")) note = p.shown == fight ? PickScrollText(p, fight, f.scroll) : "???";
             if (p.rooms && !std::strcmp(key, "doomclock")) note = p.doom ? "enemies +" + std::to_string(PickDoomPct(p)) + "%" : "";
-            if (PickSleeps(p, i)) note = "waits for a boss";
+            if (PickSleeps(p, i)) note = "boss only";
+            if (const char* say = PickPlain(key); plain && say[0]) {
+                const size_t at = s.rfind('\n') + 1;
+                if (s.size() - at + 2 + std::strlen(say) + (note.empty() ? 0 : note.size() + 2) <= kPickLineMost) note = std::string(say) + (note.empty() ? "" : ", " + note);
+            }
             if (!note.empty()) s += ": " + note;
         }
     return s;

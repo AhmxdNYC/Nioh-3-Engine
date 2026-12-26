@@ -36,7 +36,7 @@ sys.path.insert(0, str(SRC.parent / "tools"))
 import anybuild_patterns as ab  # noqa: E402
 ROOTS = [MOD / "src" / "training.c"] + [SRC / d / f for d, f in (
     ("artsproficiency", "artsproficiency.c"), ("combatcolors", "combatcolors.c"), ("bossinsert", "bossinsert.c"),
-    ("dpsmeter", "dpsmeter.c"), ("enemyai", "enemyai.c"), ("extraweapons", "extraweapons.c"), ("framemeter", "framemeter.c"),
+    ("dpsmeter", "dpsmeter.c"), ("enemyai", "enemyai.c"), ("combatflow", "combatflow.c"), ("framemeter", "framemeter.c"),
     ("playerlog", "playerlog.c"), ("soulcores", "crouchcancel.c"), ("soulcores", "soulcores.cpp"), ("stylemeter", "stylemeter.c"),
     ("tokoyamiwatch", "tokoyamiwatch.c"), ("weather", "weather.c"), ("jumpscare", "jumpscare.c"), ("tools/trips", "trips.c"), ("tools/combat", "combat.c"), ("tools/frames", "frames.c"))]
 RVAS = {int(e["rva"], 16): e for e in json.loads((MOD / "rvas.json").read_text(encoding="utf-8"))["rvas"]}

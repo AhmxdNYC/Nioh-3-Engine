@@ -39,7 +39,7 @@ enum ItemKind : int {
     kItNone = 0,
     kItWeapon,      // gameId = item id; weapon, level. place = first or second of its style; what stood there is taken out of the inventory, mateId stays
     kItArmour,      // gameId = item id; slot, level. Goes into BOTH style sets, the old piece is taken out
-    kItArt,         // skillId = Martial Art; weapon. Learned and put on a free button of that weapon
+    kItArt,         // skillId = Martial Art; weapon. Every art comes with its weapon, with all levels (rl_arts_gen.h); this is one of the three the run can make stronger
     kItTool,        // gameId = ninjutsu item, skillId = its skill; amount = uses it holds when full
     kItTalisman,    // gameId = talisman item; amount = uses when full. Handled like kItTool
     kItStat,        // stat, amount = points to add. The kit writes the sum and recomputes
@@ -92,8 +92,11 @@ enum Fx : int {
     // soul core ranks (RankFxOf for kItCore)
     kFxCoreDamage,    // soul core attacks deal value % more damage
     kFxCoreSpirit,    // throwing a soul core fills value % Amrita & Spirit Force gauge
+    kFxArtFocus,      // a Martial Art: it deals value % more damage, every other Martial Art kArtFocusLess % less
     kFxCount
 };
+
+constexpr int kArtFocusLess = 10;
 
 struct Item {
     int16_t kind = kItNone;

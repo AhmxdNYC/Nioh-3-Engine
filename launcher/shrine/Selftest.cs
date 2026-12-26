@@ -310,8 +310,8 @@ namespace Shrine {
             var cbDesk = new Desktop(Path.Combine(temp, "combos-folder.txt"), game, false);
             cbDesk.Find<TextBox>("SearchBox").Text = "e";  // a search opens every pack, so each row is built
             foreach (var m in new Library(game).Read()) cbDesk.ShowModDetails(m.Name, true);
-            Check(RowShows(cbDesk.Find<StackPanel>("Rows"), "\u2726 With Boss Rush: rank card after a boss fight, final score after a run")
-                && RowShows(cbDesk.Find<StackPanel>("Rows"), "\u2726 With Camera Customization: camera follows big soul core forms (turn on Camera Customization)"),
+            Check(RowShows(cbDesk.Find<StackPanel>("Rows"), "\u2726 With Boss Rush: a made-up line about ranks")
+                && RowShows(cbDesk.Find<StackPanel>("Rows"), "\u2726 With Camera Customization: a made-up line about the camera (turn on Camera Customization)"),
                 "Mod details show the combo lines (lit and dim)");
             if (shotDir != null) {
                 string comboShot = Path.Combine(shotDir, "shrine-combos.png");

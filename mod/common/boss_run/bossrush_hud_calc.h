@@ -106,6 +106,15 @@ inline int HudPhase(Phase p) { return p == kQueued ? N3HUD_QUEUED : p == kStarti
 // 2.0.16-test8: Style Meter keeps its per-fight result cards while this is true: the run is live, or it is over and its end card is still
 // up. The HUD's on / off setting does not matter.
 inline bool RushCardHold(const Run& r, uint64_t now, uint64_t summaryUntil) { return r.Active() || (r.phase == kDone && now < summaryUntil); }
+// the cards for the HUD: whole lines only; the last one says how many more there are
+inline void PicksFit(const char* s, char* out, int cap) {
+    const int len = (int)strlen(s);
+    if (len < cap) { memcpy(out, s, (size_t)len + 1); return; }
+    int at = 0;  // the end of the last line that leaves room for "and 99 more"
+    for (int i = 0; i < cap - 14; ++i) if (s[i] == '\n') at = i;
+    int more = 0; for (int i = at; i < len; ++i) more += s[i] == '\n';
+    snprintf(out, (size_t)cap, "%.*s\nand %d more", at, s, more);
+}
 // fills h; false = nothing to show (HUD off, no run, or the card's time is over): send mode HIDE
 inline bool FillHud(const Run& r, uint64_t now, const HudInputs& in, N3RushHud& h) {
     memset(&h, 0, sizeof h);
@@ -136,7 +145,7 @@ inline bool FillHud(const Run& r, uint64_t now, const HudInputs& in, N3RushHud& 
         h.alphaPermille = in.alphaPermille < 0 ? 0 : in.alphaPermille > 1000 ? 1000 : in.alphaPermille;
         return true;
     }
-    snprintf(h.picks, sizeof h.picks, "%s", in.picks ? in.picks : "");
+    PicksFit(in.picks ? in.picks : "", h.picks, (int)sizeof h.picks);
     h.phase = HudPhase(r.phase);
     const int secs = NextInSecs(r, now);
     const bool waiting = r.phase == kQueued && !secs && in.wait && in.wait[0];

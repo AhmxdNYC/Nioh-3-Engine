@@ -157,6 +157,7 @@ struct PadSlot {
     volatile bool latch = false;  // keep the pad neutral for the game until every button is released
     bool ovEat = false;           // [Menu] OverlayPad: the chord's D-pad Down stays hidden from the game until released
     WORD maskHeld = 0;            // #9909: buttons a mask lease hid that are still held: stay hidden after the lease until released
+    uint32_t loadHeld = 0;        // D-pad, X, Y held since a load (game_gate_calc.h LoadHeld): hidden from the game until released
     uint32_t modalSnap = 0;       // UO #14: bits held when the input modality switched to keyboard; inert for the menu until released
 };
 PadSlot g_pad[4];
@@ -167,8 +168,11 @@ volatile LONG g_ovMenuGate = 0;  // #156832: overlay hide gate = game menu signa
 volatile LONG g_gameMenuOpen = 0;  // PauseDetect (Present thread): a game menu is open (menu signal or pause stop flags)
 volatile LONG g_gameMenuLive = 0;   // #192 PauseDetect: a game menu still holds the pad at this poll (StickPulseGate): left stick D-pad pulses only then
 volatile LONG g_gameMenuStick = 0;  // #140978 PauseDetect: the game menu signal is on and game time runs (the player could walk): centre the left stick
+const N3GameStateApi* volatile g_gsTool = nullptr;  // PauseDetect: the GameState tool, for the live flags at a pad read
+bool g_stopPaused = false;          // PauseDetect: game time is stopped, a pause menu
+volatile LONG g_loadPad = 0;        // PauseDetect: gamegate::LoadPad, a load runs or its signals are still on: no menu yet
 volatile LONG g_mstkBlockLogged = 0;
-volatile LONG g_mrepLogged = 0;
+volatile LONG g_mrepLogged = 0, g_loadHeldLogged = 0;
 // UO open #14: input modality = the device the player is using (pad / keyboard), for the menu and overlays (#9's glyph / keycap
 // hints follow InputModality()). It switches only on TRUSTED input: a press edge from the player's own device, never VPad's
 // scripted pad or keys (they ride on the game's reads; menustate virtual_input tells which read carried them). They still drive

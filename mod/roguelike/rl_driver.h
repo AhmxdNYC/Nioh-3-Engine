@@ -49,6 +49,7 @@ struct RlRun {
     bool told[rl::kArtDefs] = {};  // an art whose buttons were said at the start of a room
     int choice = 0;              // how many places wait for the player, 0 = none
     char got[200] = "";          // what the last room gave
+    int power = -1;              // the starting power (rl_powers_calc.h), -1 = not chosen yet
     char kitText[1200] = "";     // what he starts with, a line each: the last look before a run
     uint32_t assist = 0; uint64_t assistAt = 0;  // help seen during the run (common/assist_calc.h)
     char leaveWhy[96] = "";      // for the hold
@@ -152,14 +153,15 @@ void RlLootRead() {  // once a second
     static uint64_t next = 0; const uint64_t t = GetTickCount64(); int id = 0, is = 0; const int level = (int)g_rlLootLevel;
     if (!level || !g_ports.kit.above || (t < next && next - t < 2000)) return;
     next = t + 1000;
-    if (!RlMayTouch() || !g_ports.kit.above(level, rl::kLootOver, &id, &is)) return;
+    if (!RlMayTouch() || !g_ports.kit.above(level, -level, &id, &is)) return;
     rl::Spot at; uint64_t hp = 0, max = 0; const uint64_t me = PlayerChar(); if (me) RlReadActor(me, &at, &hp, &max);
-    Log(RL_OWNER ": item 0x%X of level %d came into the bag in a room of level %d, he stands at %.0f %.0f %.0f: not by way of an enemy of the run", id, is, level, at.x, at.y, at.z);
+    Log(RL_OWNER ": item 0x%X of level %d came into the bag in a room of level %d, he stands at %.0f %.0f %.0f. No enemy of a run drops anything: it lay in the world, or the game gave it", id, is, level, at.x, at.y, at.z);
 }
 #include "rl_moves_read.h"
 void RlFrame(void*) {
     static uint64_t next = 0;
     if (g_rlOwnAt == 1) { RlOwnRead(g_rlOwn); InterlockedExchange(&g_rlOwnAt, 2); }
+    RlKiFrame();  // also after a run: the game's own number comes back
     if (!g_rlRunGate) return;
     { uint64_t st = 0; PkBody b{}; const bool ok = PkRead(PlayerChar(), &st, &b); if (ok) b.hp = RlHeldFrame(st, b.hp, b.max); RlDieFrame(GetTickCount64(), ok ? b.hp : 0, ok ? b.max : 0); RlBossMostFrame(GetTickCount64(), ok ? b.hp : 0); }
     if (InterlockedCompareExchange(&g_rlJobAt, 1, 1) == 1 && RlMayTouch()) { RlJobRun();  // not ready: it waits, and RlWatch ends the run when that lasts
@@ -316,6 +318,7 @@ void RlEnd(const char* why, bool died) {
         rl::RunOver(g.r);
     }
     RunPickClose();
+    InterlockedExchange(&g_rlKiPct, 100);
     g.choice = 0;
     InterlockedCompareExchange(&g_rlJobAt, 0, 1);  // orders nobody carried out yet are not carried out any more
     if (begun) RlFightOff();
@@ -374,7 +377,7 @@ void RlStart(bool here) {  // here: straight after a death, on the same hold
     const RlEndInfo last = g.end; const RlActs stood = g.acts;
     g = RlRun{};
     g.end = last; g.onSame = here;
-    g.code = w.code >= 1 && w.code <= rl::kCodeMax ? w.code : RunCardsNewCode();
+    g.code = w.code >= 1 && w.code <= rl::kCodeMax ? w.code : rl::FreshCode((uint32_t)RunCardsNewCode() ^ ((uint32_t)RunCardsNewCode() << 13), last.have ? last.code : 0);
     g.cls = w.cls; g.pick[0] = w.sam; g.pick[1] = w.nin; g.tier = rl::Within(w.tier, 0, 3); g.rhythm = RlRhythmWant(); g.spirit = RlSpiritWant();
     char ct[8]; InterlockedExchange(&g_rlMine, g.cls == rl::kMine);
     g.acts.maps = RlMaps(); g.acts.here = rl::ArenaOf(g.code, 0, g.acts.maps); g.acts.map = rl::ArenaAt(g.acts.here).map;
@@ -442,7 +445,7 @@ void RlBegin() {  // he stands in an arena, the hold is complete
     if (!RlFrameHook()) { RlEnd("the game's frame is not reachable", false); return; }
     if (!g_dieIn) { RlEnd("a deadly hit cannot be caught", false); return; }
     InterlockedExchange(&g_meSafe, 1); InterlockedExchange(&g_dieGot, 0); InterlockedExchange(&g_dieGate, 1);  // safe first: what killed him may still hit him three times a second
-    g.kitStep = 0; RlSet(g.cls == rl::kMine ? kRlKit : kRlPick);
+    g.kitStep = 0; RlSet(kRlPick);
 }
 void RlHoldTick(uint64_t now, const N3World& w) {
     RlRun& g = g_rl; char why[96] = "";
@@ -482,14 +485,15 @@ template <class Face, class More> int RlChoose(uint64_t now, const char* head, c
     return take;
 }
 bool RlShopFace(int i, n3run::PickFace* f);  // rl_shop.h
+int RlPickStep() { const RlRun& g = g_rl; return g.cls != rl::kMine && g.pick[0] < 0 ? 0 : g.cls != rl::kMine && g.pick[1] < 0 ? 1 : g.power < 0 ? 2 : 3; }  // kRlPick: the Samurai weapon, the Ninja weapon, the starting power, the last look
+n3run::PickFace RlPowerFace(int i) { return rl::PowerFace(g_rl.code, i, g_rl.cls == rl::kMine ? rl::kKiOwn : rl::kKiStart); }
 void RlViewFaces(RlView& v) {  // the same places as rows for the page
-    const RlRun& g = g_rl; snprintf(v.kit, sizeof v.kit, "%s", g.state == kRlPick && g.pick[0] >= 0 && g.pick[1] >= 0 ? g.kitText : "");
+    const RlRun& g = g_rl; snprintf(v.kit, sizeof v.kit, "%s", g.state == kRlPick && RlPickStep() == 3 ? g.kitText : "");
     for (int i = 0; i < g.choice && i < 8; ++i) {
         if (RlShopFace(i, &v.face[i])) continue;
         if (g.state == kRlDoors && i < 3) { v.face[i] = rl::DoorFace(g.r, i, g.combos); rl::DoorLine(g.r, i, g.combos, v.more[i], sizeof v.more[i]); }
         else if (g.state == kRlGear) v.face[i] = rl::GearFace(g.r, i, g.combos);
-        else if (g.state == kRlPick && g.pick[0] >= 0 && g.pick[1] >= 0) v.face[i] = rl::StartFace(i);
-        else if (g.state == kRlPick) v.face[i] = rl::WeaponFace(g.cls, g.pick[0] < 0 ? 0 : 1, i, g.combos);
+        else if (g.state == kRlPick) { const int step = RlPickStep(); v.face[i] = step == 3 ? rl::StartFace(i) : step == 2 ? RlPowerFace(i) : rl::WeaponFace(g.cls, step, i, g.combos); }
     }
 }
 
@@ -537,7 +541,7 @@ bool RlOwnStart(uint64_t now) {  // My build: read him, then the run begins at h
     }
     if (!RlJobDone()) return false;
     RlOwn& w = g_rlJob.own; w.own.weapons = arms;
-    if (!w.ok || !rl::RunStartOwn(g.r, g.code, w.own, w.level, w.stat, rl::kLevelCap)) { RlEnd("your own build could not be read", false); return false; }
+    if (!w.ok || !rl::RunStartOwn(g.r, g.code, w.own, w.level, w.stat, rl::kLevelCap, g.power)) { RlEnd("your own build could not be read", false); return false; }
     Log(RL_OWNER ": My build: level %d, weapons %04X, %d Martial Arts, %d ninjutsu, %d talismans, %d soul cores; the first room has level %d", w.level, arms, w.own.arts, w.own.ninjutsu, w.own.talismans, w.own.cores, g.r.first);
     g.was = g.r;
     return true;
@@ -549,7 +553,7 @@ void RlKitStart(uint64_t now) {
     if (g.cls == rl::kMine) { o.n = 0; if (!RlOwnStart(now)) return; }
     else if (g.kitStep == 0) {
         if (!g_pkCan && now - g.since < 5000) return;  // the cards look at the game first
-        if (!rl::RunStart(g.r, g.code, g.cls, g.pick[0], g.pick[1], o, rl::kLevelCap, g.spirit, RlMetaBonusNow())) { RlEnd("the run could not be made", false); return; }
+        if (!rl::RunStart(g.r, g.code, g.cls, g.pick[0], g.pick[1], o, rl::kLevelCap, g.spirit, RlMetaBonusNow(), g.power)) { RlEnd("the run could not be made", false); return; }
         g.was = g.r;
     }
     if (!RlKitTick(&o, true)) return;
@@ -603,9 +607,9 @@ void RlCall(const RlEye& eye, uint64_t now) {  // those whose time has come, one
         // a second try stands nearer and on another side: where the first one fell through or found no room, nobody can stand
         const int again = e.tries + e.backs + e.quiets + e.fars;
         const float reach = e.boss ? rl::BossReach(e.dist, wide) : (knows && wide) || e.dist < 400.f ? e.dist : 400.f;  // one that is not told about the player only idles from 6 m; a narrow arena has no floor there
-        const float dist = again ? reach * (again == 1 ? .8f : .6f) : reach, want = eye.yaw + e.angle + (float)(again * 100);
-        const float head = rl::FreeHeading(eye.pos, want, dist < 180.f ? 180.f : dist, others, n); float yaw = head + 180.f;
-        rl::Spot s = rl::SpotAt(eye.pos, head, dist < 180.f ? 180.f : dist);
+        const float near_ = again ? reach * (again == 1 ? .8f : .6f) : reach, want = eye.yaw + e.angle + (float)(again * 100);
+        const float dist = rl::FreeDist(eye.pos, want, near_ < 180.f ? 180.f : near_, others, n), head = rl::FreeHeading(eye.pos, want, dist, others, n); float yaw = head + 180.f;
+        rl::Spot s = rl::SpotAt(eye.pos, head, dist);
         if (e.here && !again && rl::Flat(e.spot, eye.pos) >= 180.f && rl::Flat(e.spot, eye.pos) < 1500.f) {  // where one of the group before fell
             bool free = true; for (int k = 0; k < n && free; ++k) free = rl::Flat(e.spot, others[k]) >= rl::kRoomToStand;
             if (free) { s = e.spot; yaw = rl::HeadingTo(e.spot, eye.pos); }
@@ -814,12 +818,20 @@ void RlTick(uint64_t now) {
             case kRlHold: RlHoldTick(now, w); break;
             case kRlPick: {
                 RlDlcKnown(now);
-                const int style = g.pick[0] < 0 ? 0 : g.pick[1] < 0 ? 1 : 2;
-                if (style == 2) {  // the last look: all of what he starts with
+                const int style = RlPickStep();
+                if (style == 2) {  // what changes how he fights, before the first room
+                    if (!g.choice) RlChoice(rl::kPowerPicks);
+                    const int t = RlChoose(now, "Your starting power", rl::ClassAt(g.cls).name, RlPowerFace, [&](int, char* out, int cap) { snprintf(out, (size_t)cap, "It holds for the whole run. 100 = without it."); });
+                    if (t < 0) break;
+                    g.power = rl::PowerOf(g.code, t); Log(RL_OWNER ": starting power: %s", rl::PowerAt(g.power).name);
+                    if (g.cls == rl::kMine) { g.kitStep = 0; RlSet(kRlKit); }
+                    break;
+                }
+                if (style == 3) {  // the last look: all of what he starts with
                     static rl::StartText kit; static rl::Run room;
-                    if (!g.choice) { rl::StartOf(g.cls, g.pick[0], g.pick[1], g.spirit, g.code, RlMetaBonusNow(), kit, room, o); g.kitText[0] = 0; for (int i = 0, n = 0; i < kit.n && n < (int)sizeof g.kitText; ++i) n += snprintf(g.kitText + n, sizeof g.kitText - (size_t)n, "%s%s", i ? "\n" : "", kit.line[i]); RlChoice(2); g_pkPad.sel = 0; }
+                    if (!g.choice) { rl::StartOf(g.cls, g.pick[0], g.pick[1], g.spirit, g.code, RlMetaBonusNow(), kit, room, o, g.power); g.kitText[0] = 0; for (int i = 0, n = 0; i < kit.n && n < (int)sizeof g.kitText; ++i) n += snprintf(g.kitText + n, sizeof g.kitText - (size_t)n, "%s%s", i ? "\n" : "", kit.line[i]); RlChoice(2); g_pkPad.sel = 0; }
                     const int t = RlChoose(now, "What you start with", rl::ClassAt(g.cls).name, [&](int i) { return rl::StartFace(i); }, [&](int, char* out, int cap) { snprintf(out, (size_t)cap, "%s", g.kitText); });
-                    if (t == 1) g.pick[0] = g.pick[1] = -1; else if (!t) { g.kitStep = 0; RlSet(kRlKit); }
+                    if (t == 1) g.pick[0] = g.pick[1] = g.power = -1; else if (!t) { g.kitStep = 0; RlSet(kRlKit); }
                     break;
                 }
                 if (!g.choice) RlChoice(rl::kStartPicks);
@@ -864,7 +876,7 @@ void RlTick(uint64_t now) {
     const bool rules = g.state != kRlOff;
     if ((rules != ruled || (rules && now - ruleAt >= 500)) && N3_SVC_HAS(g_bosses, N3BossesApi, rules_fix)) { g_bosses->rules_fix(RL_OWNER, rules); ruled = rules; ruleAt = now; }
     if (g.state == kRlLeaving) RlLeavingTick(now, w.loading != 0);
-    { const bool here = w.player && !w.loading, run = (RlRuns(g.state) || g.state == kRlRest) && here; InterlockedExchange(&g_rlCalm, run && !(g.state == kRlFight && g.fighting)); InterlockedExchange(&g_rlRunGate, run); InterlockedExchange(&g_rlLootLevel, run && RlRuns(g.state) && g.cls != rl::kMine && g.r.phase != rl::kPhNone && g.f.n > 0 ? g.f.room.hard.level : 0); InterlockedExchange(&g_rlPurseWant, run && g.state >= kRlDoors && g.state <= kRlShop && g.state != kRlFight); InterlockedExchange(&g_rlTickGate, run || (g_rlOwnAt == 1 && here)); }
+    { const bool here = w.player && !w.loading, run = (RlRuns(g.state) || g.state == kRlRest) && here; InterlockedExchange(&g_rlCalm, run && !(g.state == kRlFight && g.fighting)); InterlockedExchange(&g_rlRunGate, run); InterlockedExchange(&g_rlLootLevel, run && RlRuns(g.state) && g.cls != rl::kMine && g.r.phase != rl::kPhNone && g.f.n > 0 ? g.f.room.hard.level : 0); InterlockedExchange(&g_rlPurseWant, run && g.state >= kRlDoors && g.state <= kRlShop && g.state != kRlFight); InterlockedExchange(&g_rlTickGate, run || ((g_rlOwnAt == 1 || g_rlKiOurs) && here)); }
     RunCardsTick(now);
     RlPublish(w);
 }

@@ -1,6 +1,6 @@
 r"""cn_dump_test.py - runs cn_dump_test.exe (see cn_dump_test.c) on every game dump that is there, in every way.
 
-    py -I mod/cancel/tests/cn_dump_test.py EXE
+    py -I mod/combatflow/tests/cn_dump_test.py EXE
 """
 import pathlib
 import subprocess

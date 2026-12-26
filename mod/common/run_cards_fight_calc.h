@@ -199,7 +199,7 @@ inline std::string PickNote(const char* key, const PickFx& f, const PickMood& m)
         if (!m.torn) return "strong";
         if (f.clean < 2) return "broken";
         snprintf(b, sizeof b, "broken, pulses %d/%d", m.streak < kStreak ? m.streak : kStreak, kStreak);
-    } else if (is("twofaces")) return m.half ? "wild" : "calm";
+    } else if (is("twofaces")) return m.half ? "double now" : "half now";
     else if (is("drunkenmonk")) return m.charged ? "next hit!" : "";
     else if (is("tides")) snprintf(b, sizeof b, "%s, %d s", PickTideMine(f, m) ? "yours" : f.b.rooms ? "theirs" : "the boss's", (int)((PickTideMs(f.tides) - (int)(m.ms % (uint64_t)PickTideMs(f.tides)) + 999) / 1000));
     else if (is("doomclock")) {
@@ -211,7 +211,7 @@ inline std::string PickNote(const char* key, const PickFx& f, const PickMood& m)
     else if (is("stoicguard")) snprintf(b, sizeof b, "%s", m.stoicCdMs <= 0 ? "ready" : "charging");
     else if (is("yokaiecho") && m.coreEchoMs > 0) snprintf(b, sizeof b, "echo, %d s", (m.coreEchoMs + 999) / 1000);
     else if (is("spiritwell") && m.spiritHigh) return "surging";
-    else if (is("glasscrown") && m.crowned) return "shattered!";
+    else if (is("glasscrown") && m.crowned) return "you take double";
     else return PickBuildNote(key, f.b, m.play, f.seed, m.ms);
     return b;
 }

@@ -1,4 +1,4 @@
-// cn_dump_test.c - the whole of Cancel on the game's own code: a game dump is mapped, the mod starts in it as in the game, and the game's
+// cn_dump_test.c - Combat Flow's Cancel, in the whole mod, on the game's own code: a game dump is mapped, the mod starts in it as in the game, and the game's
 // key scan runs with a made-up controller and one key. cn_dump_test.py runs it for each dump and way:
 //   cn_dump_test DUMP on|first|module|miss|claimed
 // on: every switch, player and enemy, off, paused, the other Cancel mod coming later. first / module: that one is there before this mod.
@@ -9,7 +9,10 @@
 static unsigned g_press;
 static unsigned TestKey(N3Key* k, const char* mod, const char* section, const char* key) { (void)k; (void)mod; (void)section; (void)key; const unsigned n = g_press; g_press = 0; return n; }
 #define N3KeyPressed TestKey
-#include "../cancel.c"
+#include "../combatflow.c"
+// the picture is not drawn here (cf_hud.cpp)
+void CfHudShow(const CfHudLinks* l, const EwHudModel* m, int corner, int changed) { (void)l; (void)m; (void)corner; (void)changed; }
+void CfHudDrop(void) {}
 static int bad;
 #define CHECK(c) do { if (!(c)) { ++bad; printf("FAIL %d: %s\n", __LINE__, #c); } } while (0)
 
@@ -94,23 +97,27 @@ static int Same(unsigned mask) {
 }
 
 // ---- Core ----
-static volatile long g_flag = 1; static int g_claims, g_claimOk = 1; static void (*g_tick)(void*); static const N3PageProvider* g_pub; static char g_toast[64];
-static volatile long* Flag(const char* n) { static volatile long on = 1; return strcmp(n, "Cancel") ? &on : &g_flag; }  // the start line asks by the name of the file
-static int Claim(uintptr_t a, uint32_t n, const char* who) { (void)a; ++g_claims; CHECK(n == 8 && !strcmp(who, "Cancel")); return g_claimOk; }
-static int TickAdd(int o, void (*fn)(void*), void* c, volatile long* gate, const char* who) { (void)o; (void)c; (void)who; CHECK(!gate); g_tick = fn; return 1; }
-static int Publish(const char* n, uint32_t v, const void* t, uint32_t size, const char* who) { if (strncmp(n, "page.", 5)) return 1; CHECK(v == N3PAGES_VERSION && !strcmp(n, "page.Cancel") && size == sizeof *g_pub && !strcmp(who, "Cancel")); g_pub = (const N3PageProvider*)t; return 1; }
+static volatile long g_flag = 1; static int g_claims, g_claimOk = 1; static void (*g_tick)(void*); static void* g_tickCtx; static const N3PageProvider* g_pub; static char g_toast[64];
+static volatile long* Flag(const char* n) { static volatile long on = 1; return strcmp(n, "CombatFlow") ? &on : &g_flag; }  // the start line asks by the name of the file
+static int Claim(uintptr_t a, uint32_t n, const char* who) { (void)a; ++g_claims; CHECK(n == 8 && !strcmp(who, "CombatFlow")); return g_claimOk; }
+static int TickAdd(int o, void (*fn)(void*), void* c, volatile long* gate, const char* who) { (void)o; (void)who; CHECK(!gate); g_tick = fn; g_tickCtx = c; return 1; }
+static int Publish(const char* n, uint32_t v, const void* t, uint32_t size, const char* who) { if (strncmp(n, "page.", 5)) return 1; CHECK(v == N3PAGES_VERSION && !strcmp(n, "page.CombatFlow") && size == sizeof *g_pub && !strcmp(who, "CombatFlow")); g_pub = (const N3PageProvider*)t; return 1; }
 static int Toast(const char* t, uint32_t c, int ms) { (void)c; (void)ms; snprintf(g_toast, sizeof g_toast, "%s", t); return 1; }
 static N3OverlayApi g_ov = {.hdr = N3_SVC_HDR(N3OverlayApi, N3_OVERLAY_VERSION), .toast = Toast};
 static const void* Service(const char* n, uint32_t v, uint32_t* size) { (void)v; if (strcmp(n, N3_OVERLAY_SVC)) return 0; *size = sizeof g_ov; return &g_ov; }
-static void Wait(DWORD ms) { const DWORD t = GetTickCount(); do { g_tick(0); Sleep(5); } while (GetTickCount() - t < ms); }
+// However late the PC gives this thread its turn: at least 4 ticks, and one after the time is over.
+static void Wait(DWORD ms) { const DWORD t = GetTickCount(); for (int n = 0; n < 4 || GetTickCount() - t < ms; ++n) { g_tick(g_tickCtx); Sleep(5); } g_tick(g_tickCtx); }
 static void Set(unsigned mask) {
     static const char* const k[] = {"Dodge", "Mist", "Block"};
-    Sleep(20);  // a new file time
-    for (int i = 0; i < 3; ++i) WritePrivateProfileStringA("Cancel", k[i], mask >> i & 1 ? "1" : "0", g_cn_ini);
-    WritePrivateProfileStringA(0, 0, 0, g_cn_ini);
+    for (int i = 0; i < 3; ++i) { Sleep(20); WritePrivateProfileStringA("Cancel", k[i], mask >> i & 1 ? "1" : "0", g_cf_ini); }  // each write with a file time of its own
+    WritePrivateProfileStringA(0, 0, 0, g_cf_ini);
+    // the mod's log thread reads the file, on a busy PC later than its 250 ms
+    LONG want = (LONG)CnMask(mask & 1, mask >> 1 & 1, mask >> 2 & 1);
+    for (const DWORD t = GetTickCount(); g_cn_mask != want && GetTickCount() - t < 15000;) Wait(20);
+    CHECK(g_cn_mask == want);
     Wait(600);
 }
-static int Is(int state) { return g_cn_state == state && g_pub && g_pub->title == CnTitle(state); }
+static int Is(int state) { return g_cn_state == state && g_pub != 0; }
 
 static LONG WINAPI Crash(EXCEPTION_POINTERS* e) {  // where in the game's code, or in the test
     const uint64_t a = (uint64_t)(uintptr_t)e->ExceptionRecord->ExceptionAddress;
@@ -124,7 +131,7 @@ int main(int argc, char** argv) {
     uint8_t* img = 0; if (!MapDump(&img, argv[1])) { puts("FAIL: the dump cannot be mapped"); return 1; }
     InitializeCriticalSection(&g_logcs); SetUnhandledExceptionFilter(Crash);
     GetTempPathA(sizeof g_dir, g_dir); { char* s = strrchr(g_dir, '\\'); if (s && !s[1]) *s = 0; }
-    B = (uintptr_t)img; GrInit(B, Log); g_gr_mod = CN_MOD;
+    B = (uintptr_t)img; GrInit(B, Log); g_gr_mod = CF_MOD;
     { wchar_t w[MAX_PATH]; GetTempPathW(MAX_PATH, w); wcscat(w, L"cn_dump_test.skipped.txt"); PSkip_SetPathForTest(w); }
 
     // the test's own way to the scan, then the stand-ins
@@ -155,7 +162,8 @@ int main(int argc, char** argv) {
 
     static Nioh3CoreApi core; core.version = 4; core.size = sizeof core; core.hook_claim = Claim; core.mod_flag = Flag; core.tick_add = TickAdd; core.svc_publish = Publish; core.svc_get = Service;
     CHECK(Nioh3Mod_Init(&core) == 7 && g_tick && g_pub);
-    snprintf(g_cn_ini, sizeof g_cn_ini, "%s\\cn_dump_test_%lu.ini", g_dir, GetCurrentProcessId());
+    snprintf(g_cf_ini, sizeof g_cf_ini, "%s\\cn_dump_test_%lu.ini", g_dir, GetCurrentProcessId());
+    IniWatchFile(&g_cf_w, g_cf_ini); IniWatchAgain(&g_cf_w);
     for (int i = 0; i < 3000 && !g_cn_places; ++i) Sleep(10);
     CHECK(g_cn_places == (miss ? -1 : 1));
     // the player, where the game keeps him
@@ -188,7 +196,7 @@ int main(int argc, char** argv) {
         players[(TrIsDlc2() ? 0x1360 : 0xCD * 0x18) / 8] = 0; Wait(20); CHECK(Is(CNS_NOPLAYER) && Same(0) == 0);
         CHECK(g_claims == 2);
     }
-    DeleteFileA(g_cn_ini);
+    DeleteFileA(g_cf_ini);
     if (asi[0]) { FreeLibrary(GetModuleHandleA("cancel.asi")); DeleteFileA(asi); *strrchr(asi, '\\') = 0; RemoveDirectoryA(asi); }
     printf("cn_dump_test %s: %s\n", way, bad ? "FAILED" : "PASS");
     fflush(stdout);

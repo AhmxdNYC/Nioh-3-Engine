@@ -3,9 +3,10 @@
 //   2  its last step would put the title there. Ours stands before it: the save on the disk is proven to be the one from before the run, then a mode of our
 //      own takes the title's place. It drops the world like the title does, shows a loading screen and asks for the title's own load of a character.
 //   3  loaded: "in the game" follows, as after Continue. From here on the hold's compare decides, exactly as after the title.
-//      A save made inside a mission is compared before that, OlProve below: the world would start the mission anew.
+//      He is compared before that already, OlProve below: the world changes things as soon as it starts.
 //   4  he is back and saved: he is put where the run was started if the game put him somewhere else, then the loading screen goes.
-// The hold does not know this file: nothing here lifts it. Whatever goes wrong before the compare said yes leads to the title screen, and the log says why.
+// The hold does not know this file: nothing here lifts it. If the load does not work, the title screen comes; if it does and he is not himself, the same load runs
+// once more (RnAgain), and after that he stays where he is and is told to start the game again. Never title after title.
 #pragma once
 #include "trips_own_load_calc.h"
 enum { OL_OFF = 0, OL_ASKED, OL_LOADING, OL_USED };
@@ -18,13 +19,14 @@ static const char* (*g_ol_find)(OlCalls*);  // tests: the made-up game's calls; 
 static struct { int step, out; uint32_t t; } g_olm;            // our mode, the game's thread
 static struct { int on; uint32_t t0; } g_olc;                   // the loading screen
 static struct { float at[4]; int world; uint32_t t0, mission; } g_olh;   // where the run was started
-static void RnTitleAsk(void); static const char* RnBroken(void);
+static void RnTitleAsk(void); static const char* RnBroken(void); static void RnStuck(const char* why); static int RnAgain(const char* why);
 
+static void OlText(void) { snprintf(g_el.title, sizeof g_el.title, "Back to your character"); snprintf(g_el.stage, sizeof g_el.stage, g_rn.again ? "Loading your save once more" : "Everything is as before the run"); }
 static void OlCover(int on, const char* why) {
-    if (on == g_olc.on) return;
+    if (on == g_olc.on) { if (on) { g_olc.t0 = GetTickCount(); OlText(); } return; }
     if (on) TpScrollCover(0, 0);  // the arena's own loading screen may still be up
     g_olc.on = on; g_olc.t0 = GetTickCount();
-    if (on) { snprintf(g_el.title, sizeof g_el.title, "Back to your character"); snprintf(g_el.stage, sizeof g_el.stage, "Everything is as before the run"); g_el.t0 = g_olc.t0; g_el.tSwap = g_el.tStable = 0; g_el.left = 0; g_el.on = 0; }
+    if (on) { OlText(); g_el.t0 = g_olc.t0; g_el.tSwap = g_el.tStable = 0; g_el.left = 0; g_el.on = 0; }
     FadeWant(on, why); EntryLs(on, why);
 }
 static void OlBack(const char* why) {  // not this way: the title is the way out. The hold stays as it is
@@ -35,25 +37,28 @@ static void OlBack(const char* why) {  // not this way: the title is the way out
 }
 static void OlTitle(void) { __try { ((void (*)(void))o_ol_title)(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("RUN: the title's own step raised an exception"); } }  // the game's, or who was there before us
 
-// ---- a save made inside a mission. "In the game" starts that mission anew from its checkpoint (2.02: 2237244), and what this resets is no part of the question
-// whether he is himself. But the load unpacks the whole save into memory and only then says that it is done (1B2B5C -> 297D708 -> 134CC20), and nothing of the
+// ---- is it him, asked before the world starts. It fills up his elixirs and soul core uses, moves him and counts what he does; "in the game" even starts the
+// mission of a save made inside one anew from its checkpoint (2.02: 2237244). None of that is part of the question whether he is himself. But the load unpacks
+// the whole save into memory and only then says that it is done (1B2B5C -> 297D708 -> 134CC20), and nothing of the
 // world runs before "in the game". So he is compared in between: the game's own save is asked for there, it reads the memory at once (5B76DC) and hands the
-// hold the very same blocks the load just filled. Nothing is excused for it. Equal = saved, the hold is over, and the game starts his mission as after any Continue
+// hold the very same blocks the load just filled. Nothing is excused for it. Equal = saved, the hold is over, and the game goes on as after any Continue.
+// No answer, or not equal in the open field: the compare in the world decides. In a mission it cannot, so there not equal is the answer
 static int OlInMission(uint32_t* mission) { uint32_t mis = 0, mode = 0; uint8_t jr = 0; const int in = MsRead(&mis, &jr, &mode) && mode == 2; if (mission) *mission = in ? mis : 0; return in; }  // the game's own mark for one
 enum { OL_PROVE_MS = 8000 };
 static __attribute__((noinline)) int OlProve(void) {  // the game's thread, loaded, no world yet. 1 = he is himself and saved, 2 = he is not, 0 = no answer: compared later, in the world
     uint64_t m = 0; const uint32_t t = GetTickCount();
-    if (!g_rn_hold.on || g_rn_st != RN_LOAD || !OlInMission(0)) return 0;
+    if (!g_rn_hold.on || g_rn_st != RN_LOAD) return 0;
+    const int in = OlInMission(0);
     InterlockedExchange(&g_ol_cmp, 0);
     __try {
         if (!Rd64((uint64_t)(uintptr_t)g_ol.mgr, &m) || !m) return 0;
         ((void (*)(uint64_t, uint32_t, uint32_t, uint8_t))g_ol.save)(m, g_ol.autosave, OL_REASON, 1);
-    } __except (EXCEPTION_EXECUTE_HANDLER) { Log("RUN: the save before the mission raised an exception"); return 0; }
+    } __except (EXCEPTION_EXECUTE_HANDLER) { Log("RUN: the save before the world raised an exception"); return 0; }
     while (!g_ol_cmp && GetTickCount() - t < OL_PROVE_MS) Sleep(2);  // the game's save thread compares and writes
     const LONG r = g_ol_cmp; const int same = r == 1 && !g_rn_hold.on;
     if (same) RnMarkGone();  // his save is his again: the mission may save anew before he stands
-    Log("RUN: his save was made inside a mission: compared before it starts: %s (%lu ms)", same ? "he is himself, his saves are free" : r ? "he is not the one in the save" : "no answer, compared again in the world", (unsigned long)(GetTickCount() - t));
-    return same ? 1 : r ? 2 : 0;
+    Log("RUN: compared before the world starts (%s): %s (%lu ms)", in ? "a save from inside a mission" : "the open field", same ? "he is himself, his saves are free" : r ? in ? "he is not the one in the save" : "not the same, compared again in the world" : "no answer, compared again in the world", (unsigned long)(GetTickCount() - t));
+    return same ? 1 : r && in ? 2 : 0;
 }
 static void OlIngame(void) { ((void (*)(void))(o_ol_ingame ? o_ol_ingame : (const void*)g_ol.ingame))(); }
 static void h_ol_ingame(void) { __try { OlProve(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("RUN: the compare before the world raised an exception"); } OlIngame(); }  // the title's Continue comes by here
@@ -77,7 +82,11 @@ static __attribute__((noinline)) const char* OlStep(int* done) {  // 0 = go on. 
         SgTitleIs("the player's own character is loaded again");
         g_rn.tSeen = 0; g_rn.tries = g_rn.asks = 0; g_rn.tOut = now | 1u; InterlockedExchange(&g_rn_res, 0); InterlockedExchange(&g_rn_over, 0);
         InterlockedExchange(&g_ol_way, OL_USED); RnSet(RN_LOAD);  // before the world: its first save is compared already
-        if (OlProve() == 2) return "the character that was loaded is not the one in the save";
+        if (OlProve() == 2) {
+            const char* const why = "the character that was loaded is not the one in the save";
+            if (RnAgain(why)) { InterlockedExchange(&g_ol_way, OL_LOADING); RnSet(RN_TITLE); OlCover(1, "once more"); g_olm.step = 0; g_olm.t = GetTickCount(); return 0; }
+            RnStuck(why);  // twice: into the world with the hold on
+        }
         *done = 1; OlIngame();
         return 0;
     } __except (EXCEPTION_EXECUTE_HANDLER) { return "the game's own load raised an exception"; }

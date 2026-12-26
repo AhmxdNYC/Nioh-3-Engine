@@ -20,10 +20,10 @@ namespace Shrine {
 
         // Our own names start with one of these and end there or go on with . _ -: every module's file name (ModCatalog) and the rest here.
         static readonly string[] OtherStems = new[] {
-            "Nioh3Engine", "Nioh3DarkRealm", "Nioh3BossRematch", "Nioh3ModForge", "Nioh3Updater", "Nioh3ModEvents", "Nioh3CrashReports", "Nioh3Reports",
+            "Nioh3Engine", "Nioh3ModForge", "Nioh3Updater", "Nioh3ModEvents", "Nioh3CrashReports", "Nioh3Reports",
             "Nioh3FightRecorder", "Nioh3Mod", "Nioh3-Mod-Forge", "Nioh3-old-asi-backup", "Nioh3-Emergency-Report", "nioh3-update", "SaveSlots",
         };
-        public static readonly string[] Stems = ModCatalog.Shipped.Select(m => m.Stem).Concat(OtherStems).ToArray();
+        public static readonly string[] Stems = ModCatalog.Shipped.Select(m => m.Stem).Concat(ModCatalog.Replaced.Select(r => "Nioh3" + r[0])).Concat(OtherStems).ToArray();
         static readonly Regex OwnFile = new Regex(@"^(?:(?:" + string.Join("|", Stems.Select(Regex.Escape)) + @")(?=$|[._-])|\.?shrine-|\.nioh3-|\.forge-|Nioh3 Mod Website\.url$"
             + @"|Restore Vanilla Game\.cmd$|Put the mod back\.cmd$|restore-vanilla\.sh$|put-mod-back\.sh$|update-linux\.sh$|catalog\.json$)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
         // Loaders and .asi mods stay beside Nioh3.exe, switched off or not: that is where the ASI loader looks.

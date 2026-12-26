@@ -24,7 +24,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 ENV = {**os.environ, "GIT_CONFIG_NOSYSTEM": "1", "PYTHONDONTWRITEBYTECODE": "1"}
 FOLDER, NAME, DLL = "zz_dropin", "DropIn", "Nioh3DropIn"
-GENERATED = {"release/install_mod.py", "launcher/forge-core/ModCatalog.cs", "launcher/shrine/linux/mod_catalog.py", "docs/BUILDING.md",
+GENERATED = {"release/install_mod.py", "docs/BUILDING.md",
              "mod/shared/our_modules_gen.h", "mod/shared/n3modlist.h"}
 GUARDS = [["tools/gen_mods.py"], ["tools/fastrel/tests/test_isolation.py"], ["tools/fastrel/tests/test_links.py"],
           ["tools/fastrel/tests/test_links_unit.py"], ["tools/fastrel/tests/test_abi_lock.py"], ["tools/fastrel/tests/test_rules.py"],
@@ -113,7 +113,7 @@ im = load("release/install_mod.py")
 out["the installer installs it"] = (N, f"Mods/{N}/{D}.dll") in im.MODULES
 out["the installer brings its settings file"] = D + ".ini" in im.MODULE_DATA.get(N, ())
 out["Mod Forge on Linux lists it"] = any(m.name == N for m in load("launcher/shrine/linux/mod_catalog.py").SHIPPED)
-out["Mod Forge on Windows lists it"] = f'Name = "{N}"' in (top / "launcher/forge-core/ModCatalog.cs").read_text(encoding="utf-8")
+out["Mod Forge on Windows lists it"] = f'Name = "{N}"' in load("release/gen_modules.py").forge_text("cs")
 sys.path.insert(0, str(top / "launcher/shrine/linux"))
 import shrine_lib
 game = top / "zz_game"

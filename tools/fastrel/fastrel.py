@@ -11,6 +11,10 @@ Selection (default, "affected"):
   * mod\shared, mod\common and the mod\*.h at the root are like any source: the modules whose include closure (or clinc
     *.inc.json dependency stamps, when built) contains the file are affected; a header no build includes affects none;
   * the build helpers, this tool, or another unmapped file under mod\ means FULL: every module and every suite;
+  * ONE MOD: when every changed file is in the folder of one mod that was there before, only that mod is built and only its tests, the mod mix
+    cases it is in and every link check run (one_mod). suites.json "one_mod" names each suite left out, the mods it does read and why no other
+    one can change its result; a suite that is not in that table runs. The mod mix gets the unchanged DLLs from a green build of the same
+    sources in this or another checkout (built_key); what has none is built. Never for a release, --full or a change in shared code;
   * an affected module runs its build.bat (which is also its test gate) and its extra suites from suites.json.
 Always, whatever changed (the cross-cutting checks): every any-build pattern test of every module (inside the build.bat of a
 module that is being built, standalone otherwise), the updater unit tests (+ the frozen-exe e2e when dist\Nioh3Updater.exe
@@ -26,6 +30,7 @@ the .asi must contain the MOD_VERSION of src\dllmain.cpp.
 Pattern tests that SKIP for lack of dumps are reported as SKIP, never as PASS; --require-dumps makes a skip fail.
 tools\fastrel\quarantine.json lists known failures with a reason: a quarantined failure is shown as QUARANTINED on every run
 and does not fail it; a quarantined test that passes is shown as XPASS (remove it from the list).
+Every suite that runs or is left out has its reason in plain words: "suites" in report.json, last.json and plan --json FILE.
 build\fastrel\last.json keeps the last run and the last full run of this checkout; `py -I tools\arch\arch.py checks` reads it. A new
 suite needs a "protects" text in suites.json (one plain sentence).
 --linux-ci-ref BRANCH starts the native Linux Mod Forge workflow (linux-forge-native.yml) on that already-pushed branch
@@ -33,6 +38,8 @@ before the local jobs and waits for it at the end, so it runs in parallel with t
 Exit 0 = every non-quarantined job passed. Logs and report.json go to --logs (default build\fastrel\<time>).
 """
 import argparse
+import fnmatch
+import hashlib
 import importlib.util
 import json
 import os
@@ -68,7 +75,7 @@ ASM_INC_RX = re.compile(r'^\s*include\s+([^\s;]+)', re.M | re.I)
 # repo). The native binary bundles every launcher\shrine\linux module + rules.json + catalog.json. When none of those changed except
 # the FORGE_VERSION stamp line (report text only; Linux Mod Forge has no update check), the previous release's tarball is reused
 # byte for byte and the CI run is skipped (package.py proves it by rebuilding the tar from this tree + the old native = same sha).
-LINUX_NATIVE_INPUTS = ("launcher/shrine/linux/", "launcher/shrine/rules.json", "launcher/shrine/catalog.json",
+LINUX_NATIVE_INPUTS = ("launcher/shrine/linux/", "launcher/shrine/rules.json", "mod/settings/catalog.json", "launcher/forge-core/default_packs.ini",
                        "launcher/shrine/clash.py", "launcher/shrine/modcoexist.py", ".github/workflows/linux-forge-native.yml")
 VERSION_STAMPS = {"launcher/shrine/linux/shrine_report.py": re.compile(r'^(FORGE_VERSION = ")\d+\.\d+\.\d+(")', re.M)}
 SKIP_RX = re.compile(r"dumps not found|SKIP \(dumps|SKIP: dumps|pattern tests skipped|pattern part skipped|anybuild patterns: dumps", re.I)
@@ -202,12 +209,21 @@ def is_forge_source(f: str) -> bool:
     return f.startswith(("launcher/shrine/", "launcher/forge-core/")) and not f.startswith("launcher/shrine/linux/")
 
 
+def forge_list_input(f: str, old_text, new_text) -> bool:
+    """a mod's file that changes the list of our mods inside Mod Forge (release/gen_modules.py --forge-py): ship.ini, or the [Mod] block of
+    a manifest; its rows are read from the installed manifest, never from Mod Forge"""
+    if not f.startswith("mod/") or not f.endswith(("/manifest.ini", "/ship.ini")):
+        return False
+    block = lambda t: re.findall(r"(?ms)^\[Mod\]\s*?$(.*?)(?=^\[|\Z)", (t or "").replace("\r\n", "\n"))
+    return f.endswith("/ship.ini") or block(old_text(f)) != block(new_text(f))
+
+
 def forge_plan(changed, full_why="", base="", old_text=None, new_text=None) -> dict:
     """windows: 'rebuild' | 'reuse'; linux: 'rebuild' (needs the Linux CI run) | 'reuse' (previous release's tarball)"""
     old_text = old_text or (lambda p: base_text(base, p))
     new_text = new_text or work_text
     win = [f for f in changed if is_forge_source(f)]
-    lin = [f for f in changed if f.startswith(LINUX_NATIVE_INPUTS)]
+    lin = [f for f in changed if f.startswith(LINUX_NATIVE_INPUTS) or forge_list_input(f, old_text, new_text)]
     stamps = [f for f in lin if f in VERSION_STAMPS and stamp_only(f, old_text(f), new_text(f))]
     real = [f for f in lin if f not in stamps]
     if full_why:
@@ -245,6 +261,187 @@ def load_json(name) -> dict:
     return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
 
 
+def shown_name(module: str) -> str:
+    """a module as the player knows it"""
+    text = work_text(f"mod/{module}/manifest.ini") or ""
+    m = re.search(r"(?mi)^[ \t]*DisplayName[ \t]*=[ \t]*(.+?)[ \t]*$", text) or re.search(r"(?mi)^[ \t]*Name[ \t]*=[ \t]*(.+?)[ \t]*$", text)
+    name = m[1] if m else {"n3engine": "Core"}.get(module, module.split("/")[-1])
+    return f"the {name} tool" if module.startswith("tools/") and not m else name
+
+
+# ---------------------------------------------------------------- a change inside one mod
+SAID_ELSEWHERE = re.compile(r"(?i)^(description|version)\s*=|^combo\s*=\s*\w+\s*\|")  # texts of [Mod]: no list of our mods is made from them
+
+
+def mod_block(text) -> list:
+    """what a manifest says about the mod itself, without its texts"""
+    block = "\n".join(re.findall(r"(?ms)^\[Mod\]\s*?$(.*?)(?=^\[|\Z)", (text or "").replace("\r\n", "\n")))
+    out = [ln.strip() for ln in block.split("\n") if ln.strip() and ln.strip()[0] not in ";#"]
+    return [SAID_ELSEWHERE.match(ln)[0] if SAID_ELSEWHERE.match(ln) else ln for ln in out]
+
+
+def one_mod(changed, mods, old_text=None) -> str:
+    """the folder below mod/ that holds every changed file, when it is a mod that was there before with the same name, partners and shipped
+    files; "" = the usual plan. old_text(path): the text at the base; None = a what-if plan, which has none to compare with"""
+    tops = {f.split("/")[1] if f.startswith("mod/") and f.count("/") > 1 else "" for f in changed}
+    x = tops.pop() if len(tops) == 1 else ""
+    manifest = f"mod/{x}/manifest.ini"
+    if x not in mods or not (ROOT / manifest).is_file() or f"mod/{x}/ship.ini" in changed:
+        return ""
+    if old_text and manifest in changed and mod_block(old_text(manifest)) != mod_block(work_text(manifest)):
+        return ""
+    return x
+
+
+def reads_of(entry, touched, changed) -> list:
+    """the touched modules a suite of the one_mod table does read: named there, or a rule fits. has:FILE = that file is in their folder,
+    says:TEXT = that text is in their manifest, changed:FILE = that file of theirs changed"""
+    def fits(rule, m):
+        if rule.startswith("has:"):
+            return any(ROOT.glob(f"mod/{m}/{rule[4:]}"))
+        if rule.startswith("says:"):
+            return rule[5:].lower() in (work_text(f"mod/{m}/manifest.ini") or "").lower()
+        if rule.startswith("changed:"):
+            return any(fnmatch.fnmatch(f, f"mod/{m}/{rule[8:]}") for f in changed)
+        return rule == m
+    return [m for m in sorted(touched) if any(fits(r, m) for r in entry.get("reads", []))]
+
+
+def mix_cases(touched) -> list:
+    """what run_mod_matrix.py --only gets: every case that takes one of these mods away or switches it, and those that take away what it works with"""
+    who = {}
+    for p in sorted([*(ROOT / "mod").glob("*/manifest.ini"), *(ROOT / "mod" / "tools").glob("*/manifest.ini")]):
+        said = [ln.split("=", 1) for ln in p.read_text(encoding="utf-8-sig").splitlines() if "=" in ln and ln.strip()[:1] not in (";", "#")]
+        keys = {}
+        for k, v in said:
+            keys.setdefault(k.strip().lower(), []).append(v.strip())
+        with_ = {n.strip() for k in ("uses", "requires") for v in keys.get(k, []) for n in v.split(",")} | {v.split("|")[0].strip() for v in keys.get("combo", [])}
+        who[keys["name"][0]] = (p.parent.relative_to(ROOT / "mod").as_posix(), with_ - {""})
+    mine = {n for n, (folder, _) in who.items() if folder in touched}
+    near = {o for n in mine for o in who[n][1]} | {n for n, (_, w) in who.items() if w & mine}
+    out = sorted(mine)
+    for n in sorted((near & set(who)) - mine):
+        out += [f"tool:{n}", f"tool-gone:{n}"] if who[n][0].startswith("tools/") else [f"no-dll:{n}", f"gone:{n}", f"off:{n}"]
+    return out
+
+
+# ---- built files of an unchanged module: proved by the content of what they are made from, never by a date
+BUILT = "build/fastrel/built.json"
+NOT_BUILT_FROM = ("mod/tests/", "tools/arch/", "tools/fastrel/", "tools/hooks/", "tools/triage/", "tools/updater/", "tools/setup/", "tools/testmatrix/")
+
+
+def tree_state() -> dict:
+    """{path: git's hash of its content now} of everything a build can read; line endings do not count"""
+    where = ("mod", "tools", "data")
+    ids = {}
+    for ln in git("ls-files", "-s", "-z", "--", *where).split("\0"):
+        if ln:
+            meta, path = ln.split("\t", 1)
+            ids[path] = meta.split()[1]
+    dirty = set((git("diff-files", "--name-only", "-z", "--", *where) + git("ls-files", "-o", "--exclude-standard", "-z", "--", *where)).split("\0")) - {""}
+    there = sorted(p for p in dirty if (ROOT / p).is_file())
+    for p in dirty - set(there):
+        ids.pop(p, None)
+    if there:
+        r = subprocess.run(["git", "hash-object", "--stdin-paths"], cwd=ROOT, input="\n".join(there), capture_output=True, text=True, encoding="utf-8", check=True)
+        ids.update(zip(there, r.stdout.split()))
+    shim = ROOT / "tools" / "msvc" / "setup_x64.bat"  # not in git: which compiler
+    ids["tools/msvc/setup_x64.bat"] = hashlib.sha256(shim.read_bytes()).hexdigest() if shim.is_file() else ""
+    return ids
+
+
+def built_key(m, mods, inputs, state) -> str:
+    """of everything module m's build can read: the files found for it (module_inputs), all that is in no module's folder (shared code, tools,
+    data), and the whole folder of another module that one of its build scripts names"""
+    folder = {n: rel(b.parent) + "/" for n, b in mods.items()}
+    words = set()
+    for f in inputs:
+        if f.endswith((".bat", ".py")) and (ROOT / f).is_file():
+            words |= set(re.findall(r"\w+", (ROOT / f).read_text(encoding="utf-8", errors="replace")))
+    away = tuple(d for n, d in folder.items() if n == m or n.split("/")[-1] not in words)
+    mine = [f for f in state if f in inputs or not (f.startswith(away + NOT_BUILT_FROM) or f.endswith(".md"))]
+    return hashlib.sha256("\n".join(f"{f} {state[f]}" for f in sorted(mine)).encode()).hexdigest()
+
+
+def built_files(mods) -> dict:
+    """module -> the shipped files its build makes"""
+    out = {}
+    for src in map(Path, release_sources().values()):
+        for m, b in mods.items():
+            if b.parent in src.parents and (src.suffix in (".dll", ".asi") or src.relative_to(b.parent).parts[0] in ("build", "bin")):
+                out.setdefault(m, set()).add(rel(src))
+    return out
+
+
+def file_sha(p: Path) -> str:
+    return hashlib.sha256(p.read_bytes()).hexdigest() if p.is_file() else ""
+
+
+def read_built(root: Path) -> dict:
+    try:
+        return json.loads((root / BUILT).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def write_built(new: dict) -> None:
+    p = ROOT / BUILT
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(f".{os.getpid()}.tmp")
+    tmp.write_text(json.dumps({**read_built(ROOT), **new}, indent=1), encoding="utf-8")
+    os.replace(tmp, p)
+
+
+def checkouts() -> list:
+    """this checkout, then every other one of the repo"""
+    all_ = [Path(ln[9:]) for ln in git("worktree", "list", "--porcelain").splitlines() if ln.startswith("worktree ")]
+    return [ROOT] + [p for p in all_ if p.resolve() != ROOT]
+
+
+def find_built(need, mods, inputs) -> dict:
+    """{module: the checkout whose built files are made from exactly these sources and are still as they were built}"""
+    state, files, out = tree_state(), built_files(mods), {}
+    keys = {m: built_key(m, mods, inputs[m], state) for m in need}
+    for top in checkouts():
+        for m, e in (read_built(top) if len(out) < len(keys) else {}).items():
+            if m in keys and m not in out and e.get("key") == keys[m] and set(e["files"]) == files.get(m) and all(file_sha(top / f) == h for f, h in e["files"].items()):
+                out[m] = top
+    return out
+
+
+def take_built(found: dict) -> None:
+    """copies the files find_built() found in another checkout to this one, and proves the copy"""
+    new = {}
+    for m, top in found.items():
+        if top == ROOT:
+            continue
+        e = read_built(top).get(m, {"files": {"": "?"}})
+        for f, h in e["files"].items():
+            data = (top / f).read_bytes() if f and (top / f).is_file() else b""
+            if hashlib.sha256(data).hexdigest() != h:
+                raise SystemExit(f"{top / f} changed while it was copied; run this again")
+            (ROOT / f).parent.mkdir(parents=True, exist_ok=True)
+            (ROOT / f).write_bytes(data)
+        new[m] = e
+    if new:
+        write_built(new)
+
+
+def record_built(jobs, mods, before: dict) -> None:
+    """after a run: what each green build was made from. before: tree_state() at the start; a source edited since then proves nothing"""
+    state, files, new = tree_state(), built_files(mods), {}
+    for j in jobs:
+        m = j.id.split(":", 1)[1]
+        if j.kind != "build" or j.status != "PASS" or m not in files:
+            continue
+        inputs = module_inputs(m, mods[m])
+        key = built_key(m, mods, inputs, state)
+        if key == built_key(m, mods, inputs, before) and all((ROOT / f).is_file() for f in files[m]):
+            new[m] = dict(key=key, files={f: file_sha(ROOT / f) for f in sorted(files[m])})
+    if new:
+        write_built(new)
+
+
 def plan(base: str, full: bool, files=None, forge=False):
     """forge=True (release.py): the Windows Mod Forge build-verify job is always planned, package.py packs only that exe"""
     mods = modules()
@@ -274,10 +471,16 @@ def plan(base: str, full: bool, files=None, forge=False):
     if full_why:
         affected = set(mods)
     launcher = forge or full_why or any(is_forge_source(f) for f in changed)
-    jobs = build_jobs(mods, affected, suites, changed, bool(full_why), bool(launcher))
-    forge = forge_plan(changed, full_why, base)
+    one = "" if full_why or forge else one_mod(changed, mods, None if files is not None else lambda p: base_text(base, p))
+    says, found = {}, {}
+    if one and files is None:
+        found = find_built(set(built_files(mods)) - affected, mods, inputs)
+    jobs = build_jobs(mods, affected, suites, changed, full_why, bool(launcher), one, says, found if one and files is None else None)
+    # a what-if plan (files given) has no old text to compare a manifest with
+    forge = forge_plan(changed, full_why, base, *(() if files is None else (lambda p: None, lambda p: "[Mod]\n?")))
     return dict(base=base, changed=changed, affected=sorted(affected), reasons=reasons, full=full_why, unmapped=unmapped,
-                launcher=bool(launcher), forge=forge), jobs
+                launcher=bool(launcher), forge=forge, one_mod=one, taken={m: str(p) for m, p in sorted(found.items())},
+                suites=[dict(id=i, runs=r, why=w) for i, (r, w) in says.items()]), jobs
 
 
 def unbuilt(mods) -> set:
@@ -296,40 +499,79 @@ def release_sources() -> dict:
     return m.SOURCES
 
 
-def build_jobs(mods, affected, suites, changed, full, launcher) -> list:
+def why_on(s, affected, changed, full, menu_changed) -> str:
+    """why this suite is in the plan, in plain words; "" = it is not"""
+    also = [a for a in s.get("also", []) if a in affected]  # its own files are in another module's folder, or it reads that one's sources
+    if full:
+        return full if isinstance(full, str) and full != "--full" else "everything runs"
+    if s.get("module") in affected or also:
+        m = s["module"] if s.get("module") in affected else also[0]
+        return shown_name(m) + (" changed" if any(f.startswith(f"mod/{m}/") for f in changed) else " uses something that changed")
+    hit = [f for f in changed if f.startswith(tuple(s.get("watch", [])))]
+    if hit:
+        m = next((m for m in sorted(affected, key=len, reverse=True) if hit[0].startswith(f"mod/{m}/")), "")
+        return f"{shown_name(m) if m else hit[0]} changed"
+    if s.get("menu") and menu_changed:
+        return "the in-game menu changed"
+    return "every change runs it" if s.get("always") else ""
+
+
+def why_off(s) -> str:
+    if s.get("when") == "launcher":
+        return "Mod Forge's code did not change"
+    return f"{shown_name(s['module'])} did not change" if s.get("module") else "nothing it tests changed"
+
+
+def build_jobs(mods, affected, suites, changed, full, launcher, one="", says=None, found=None) -> list:
+    """one: the only changed mod (one_mod). says: gets {id: (runs, why)}. found: the unchanged modules whose built files are there or can be
+    taken (find_built); None = a DLL that is there counts as built"""
     jobs = []
+    says = {} if says is None else says
     est = load_json("estimates.json")
+    table = suites.get("one_mod", {}) if one else {}
     # a suite that runs every module's DLL together ("all_built") also needs the ones this checkout never built; they are built for
     # it, not affected: package.py does not pack them
     if any(s.get("all_built") and any(f.startswith(tuple(s["watch"])) for f in changed) for s in suites.get("suites", [])):
-        built = set(affected) | unbuilt(mods)
+        built = set(affected) | (unbuilt(mods) if found is None else set(built_files(mods)) - set(found))
     else:
         built = set(affected)
     for m in sorted(built):
         bat = mods[m]
+        why = (shown_name(m) + (" changed" if any(f.startswith(f"mod/{m}/") for f in changed) else " uses something that changed") if not full else why_on({}, affected, changed, full, False)) \
+            if m in affected else ("the mod mix needs it, and " + ("it was never built here" if found is None else "no checkout has it built from these sources"))
+        says[f"build:{m}"] = (True, why)
         jobs.append(Job(f"build:{m}", ["cmd", "/d", "/c", "call", str(bat)], bat.parent, kind="build",
                         est=est.get(f"build:{m}", 60), timeout=5400, skipcheck=True))
+    for m, top in sorted((found or {}).items()):
+        says[f"build:{m}"] = (False, "did not change, " + ("it is built here" if top == ROOT else f"its built file comes from {top}"))
     menu = "".join(menu_folders()[:1]) + "/"
     menu_changed = any(f.startswith(menu) for f in changed) or any(menu.startswith(rel(mods[m].parent) + "/") for m in affected)
     for s in suites.get("suites", []):
         owner = s.get("module")
-        watch = s.get("watch", [])
-        always = s.get("always", False)
-        also = [a for a in s.get("also", []) if a in affected]  # its own files are in another module's folder, or it reads that one's sources
-        on = full or always or (owner in affected) or also or any(f.startswith(tuple(watch)) for f in changed) or (s.get("menu") and menu_changed)
+        also = [a for a in s.get("also", []) if a in affected]
+        why = why_on(s, affected, changed, full, menu_changed)
         if s.get("when") == "launcher" and not launcher:
-            on = False
-        if not on:
+            why = ""
+        says[s["id"]] = (bool(why), why or why_off(s))
+        if not why:
             continue
         # an always-on pattern suite is already part of its module's build.bat gate when that module is being built
         if s.get("in_build_of") and s["in_build_of"] in affected:
+            says[s["id"]] = (True, f"as a part of building {shown_name(s['in_build_of'])}")
             continue
+        entry, more = table.get(s["id"], {}), []
+        if entry.get("why") and not reads_of(entry, set(affected) | {one}, changed):
+            says[s["id"]] = (False, entry["why"])
+            continue
+        for a in entry.get("args", []):
+            more += mix_cases(set(affected) | {one}) if a == "{cases}" else [a.replace("{folder}", one)]
         if s.get("needs_file") and not (ROOT / s["needs_file"]).exists():
             j = Job(s["id"], [], kind="test")
             j.status, j.why = "SKIP", f"{s['needs_file']} not built"
+            says[s["id"]] = (False, j.why)
             jobs.append(j)
             continue
-        cmd = [PY if c == "{py}" else c for c in s["cmd"]]
+        cmd = [PY if c == "{py}" else c for c in s["cmd"]] + more
         after = [f"build:{owner}"] if owner in affected and s.get("after_build", True) else []
         after += [f"build:{a}" for a in also]
         after += [f"build:{a}" for a in (sorted(mods) if s.get("all_built") else s.get("after_builds", [])) if a in built]
@@ -574,6 +816,8 @@ def show_plan(info, jobs) -> None:
     print(f"base {info['base']}: {len(info['changed'])} changed file(s)")
     if info["full"]:
         print(f"FULL: {info['full']}")
+    if info["one_mod"]:
+        print(f"ONE MOD: only {shown_name(info['one_mod'])} changed (mod/{info['one_mod']}/)")
     for m in info["affected"]:
         r = info["reasons"].get(m, [])
         print(f"  module {m}" + (f"  <- {', '.join(r[:4])}{' ...' if len(r) > 4 else ''}" if r else ""))
@@ -583,10 +827,18 @@ def show_plan(info, jobs) -> None:
     if f:
         print(f"Mod Forge Windows exe: {f['windows'].upper()} ({f['why_windows']}); Linux tarball: {f['linux'].upper()}"
               f"{' (Linux CI needed)' if f['linux'] == 'rebuild' else ' (previous release bytes, no Linux CI)'} ({f['why_linux']})")
+    says = {s["id"]: s["why"] for s in info["suites"]}
     print(f"{len(jobs)} job(s):")
     for j in jobs:
-        print(f"  {j.id:<44} {j.status if j.status != 'PENDING' else ''}{(' after ' + ', '.join(j.after)) if j.after else ''}"
-              f"{(' - ' + j.why) if j.why else ''}")
+        after = f" after {', '.join(j.after)}" if len(j.after) < 5 else f" after {len(j.after)} builds"
+        print(f"  {j.id:<44} {j.status if j.status != 'PENDING' else ''}{after if j.after else ''} - runs: {says.get(j.id, '')}{(' - ' + j.why) if j.why else ''}")
+    off = {}
+    for s in info["suites"]:
+        if not s["runs"]:
+            off.setdefault(s["why"], []).append(s["id"])
+    print(f"{sum(map(len, off.values()))} left out:")
+    for why, ids in sorted(off.items(), key=lambda x: len(x[1])):
+        print(f"  {', '.join(ids[:6])}{f' and {len(ids) - 6} more' if len(ids) > 6 else ''} - skipped: {why}")
 
 
 def shard_id(mod: str, args) -> str:
@@ -619,7 +871,7 @@ def save_last(report: dict, logs: Path) -> None:
         old = json.loads(p.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         old = {}
-    run = {k: report[k] for k in ("commit", "dirty", "at", "base", "full", "wall_s", "jobs")}
+    run = {k: report[k] for k in ("commit", "dirty", "at", "base", "full", "wall_s", "jobs", "one_mod", "suites") if k in report}
     run["logs"] = str(logs)
     old["last"] = run
     if run["full"]:
@@ -645,6 +897,7 @@ def main(argv=None) -> int:
     a.add_argument("--base", default=None)
     a.add_argument("--full", action="store_true")
     a.add_argument("--files", nargs="*", default=None, help="plan for these changed paths instead of git (what-if)")
+    a.add_argument("--json", default=None, metavar="FILE", help="write the plan as data too: what runs, what is left out, each with its reason")
     a.add_argument("--jobs", type=int, default=max(1, min(4, (os.cpu_count() or 2) // 2)))
     a.add_argument("--logs", default=None)
     a.add_argument("--require-dumps", action="store_true")
@@ -653,11 +906,19 @@ def main(argv=None) -> int:
     a.add_argument("--no-shard", action="store_true", help="run build.bat's slow py checks inside it, one after another")
     o = a.parse_args(argv)
     base = o.base or default_base()
+    if o.mode == "run":  # the lists that are made from the mods' folders: nobody edits them by hand
+        for g in ("release/gen_modules.py", "tools/gen_our_modules.py"):
+            r = subprocess.run([PY, "-I", str(ROOT / g), "--write"], cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
+            print("".join(f"list made anew, commit it with your change: {ln[8:]}\n" for ln in r.stdout.splitlines() if ln.startswith("updated ")), end="")
+            if r.returncode:
+                raise SystemExit(r.stdout + r.stderr)
     os.environ["ARCH_BASE"] = base  # the guards name the links added since the same commit as this run
     info, jobs = plan(base, o.full, o.files)
     if o.files is not None and o.mode == "run":
         raise SystemExit("--files is for plan only")
     show_plan(info, jobs)
+    if o.json:
+        Path(o.json).write_text(json.dumps(info, indent=1), encoding="utf-8")
     if o.mode == "plan":
         return 0
     logs = Path(o.logs) if o.logs else ROOT / "build" / "fastrel" / time.strftime("%Y%m%d-%H%M%S")
@@ -670,6 +931,8 @@ def main(argv=None) -> int:
         o.linux_ci_ref = None
     state = head_state()
     rid = linux_ci_start(o.linux_ci_ref) if o.linux_ci_ref else None
+    take_built({m: Path(p) for m, p in info["taken"].items()})
+    sources = tree_state()
     env = msvc_env()
     # Tests write fixed file names to the temp folder: two runs at once (two worktrees) would overwrite each other's files.
     tmp = tempfile.mkdtemp(prefix="fastrel-")
@@ -680,6 +943,7 @@ def main(argv=None) -> int:
     run_jobs(jobs, o.jobs, logs, env, quarantine, o.require_dumps)
     finish_shards(jobs)
     wall = time.time() - t0
+    record_built(jobs, modules(), sources)
     shutil.rmtree(tmp, ignore_errors=True)
     if rid:
         jobs.append(linux_ci_wait(rid, o.linux_ci_download))

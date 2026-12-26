@@ -607,7 +607,7 @@ def pl_default_on():
     assert 'if (plWhy) pl = info.wine ? 0 : 2;' in pj and 'return wine ? pl == 2 : pl != 0;' in pj, 'PL not fully off on Wine'
     assert 'pj::Wanted(c.iniPath, platform::IsWine())' in tree('mod/Nioh3EngineFix/src/ef_early.cpp'), 'Wanted() lacks the Wine flag'
     assert '{"Patches", "PL", "1"},' in tree('mod/Nioh3EngineFix/src/menu_shipped_defaults.h'), 'menu shipped default PL is not 1'
-    for cat in ('mod/settings/catalog.json', 'launcher/shrine/catalog.json'):
+    for cat in ('mod/settings/catalog.json',):
         rows = [r for r in json.loads(tree(cat))['Nioh3EngineFix']['settings'] if (r['section'], r['key']) == ('Patches', 'PL')]
         assert len(rows) == 1 and rows[0]['default'] == '1', (cat, 'PL default is not 1')
     print('PASS: EF PL default 1 in shipped ini, code fallback, menu defaults and catalogs; off on Wine')

@@ -43,7 +43,7 @@ void Test() {
         Give("firmguard"); CHECK(KiHit(false, 100.f) == 75.f && KiHit(true, 100.f) == 100.f);
         Give("twofaces"); Give("sig_talons"); SetHand(0, 0, 14, 1); Pass(80);
         At<uint64_t>(g_foeSt, 0x58) = 20000; CHECK(Hit(true, 1000, true) == 1120 && Hit(true, 1000, true) == 1120 && Hit(false, 1000, true) == 1150);  // even one that carries the mark
-        CHECK(RunCardsList().find("Two Faces: waits for a boss") != std::string::npos);
+        CHECK(RunCardsList().find("Two Faces: boss only") != std::string::npos);
         Give("doomclock"); Hp() = 10000; Clear(); Room(n3run::kFoeGroup); CHECK(Hit(false, 1000, false) == 1200);  // 15 % and one cleared room
         Clear();
         // the boss: they wake up, and its half counts

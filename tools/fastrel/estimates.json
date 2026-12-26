@@ -22,7 +22,7 @@
  "build:diagnostics": 11,
  "build:dpsmeter": 1,
  "build:enemyai": 1,
- "build:extraweapons": 1,
+ "build:combatflow": 1,
  "build:fpsshader": 5,
  "build:framemeter": 2,
  "build:framepacing": 8,

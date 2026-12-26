@@ -3,7 +3,7 @@
 // Core ticks it every frame (common/mod_tick.h). Until a colour or the log is on, the game's code is untouched. Settings: its own
 // Nioh3CombatColors.ini next to the DLL ([KiColor], [KiPulse], [PerfectKiPulse], [Shockwave], [SlashSamurai], [SlashNinja]: ap_fx_game.h,
 // ap_kp_color.h; [AfterImageSamurai], [AfterImageNinja]: cc_after_image.h; which mode: cc_mode.h;
-// lasts, size, thickness: cc_look_game.h; martial arts: cc_martial.h; the Guardian Spirit attack: cc_spirit.h; outlines: cc_outline.h, [Body] cc_body_outline.h).
+// lasts, size, thickness: cc_look_game.h; martial arts: cc_martial.h; the Guardian Spirit attack: cc_spirit.h; talismans: cc_talisman.h; outlines: cc_outline.h, [Body] cc_body_outline.h).
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <stdio.h>

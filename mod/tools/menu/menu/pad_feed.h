@@ -26,8 +26,12 @@ void PadFeed(DWORD idx, XINPUT_STATE* st, bool own) {
     const BYTE trigOff = g_open ? 40 : 30;
     if (g.bLeftTrigger > ((prev & B_LT) ? trigOff : trigOn)) raw |= B_LT;
     if (g.bRightTrigger > ((prev & B_RT) ? trigOff : trigOn)) raw |= B_RT;
+    const N3GameStateApi* const gs = g_gsTool;
+    const int stops = gs ? gs->stop_flags() : -1, loadPad = g_loadPad;
+    const bool loading = gamegate::LoadRuns(loadPad, stops), noMenu = gamegate::NoMenuYet(loadPad, g_stopPaused, stops);
     AcquireSRWLockExclusive(&g_modalLock);         // #105887: vs ModalityToKey on the keyboard thread
     s.prev = raw;
+    s.loadHeld = gamegate::LoadHeld(s.loadHeld, raw, loading);
     s.modalSnap &= raw;                            // UO #14: a released snapshot bit is live again
     const uint32_t live = raw & ~s.modalSnap;      // what the menu may act on (gestures and the game side still see raw)
     ReleaseSRWLockExclusive(&g_modalLock);
@@ -124,8 +128,12 @@ void PadFeed(DWORD idx, XINPUT_STATE* st, bool own) {
         const WORD mk = masklease::Hide((WORD)(shared | masklease::Active(g_maskLeases, t)), g.wButtons, s.maskHeld);
         if (mk) { g.wButtons &= (WORD)~mk; st->dwPacketNumber += 0x40000000u; dbgBlock |= paddebug::kMaskLease; }
     }
+    if (!loading && (g.wButtons & s.loadHeld)) {
+        if (!InterlockedExchange(&g_loadHeldLogged, 1)) MLOG("after a load: a button held since then stays hidden from the game until it is released (pad %lu, bits %04X)", idx, s.loadHeld);
+        g.wButtons &= (WORD)~s.loadHeld; st->dwPacketNumber += 0x40000000u; dbgBlock |= paddebug::kMaskLease;
+    }
     {   // #137071: hold-to-repeat in the game's own menus (menurepeat.h); never while the mod menu or a latch owns the pad
-        const bool act = g_cfg.gmRepeat && g_gameMenuOpen && !g_open && !s.latch;
+        const bool act = g_cfg.gmRepeat && g_gameMenuOpen && !g_open && !s.latch && !noMenu;
         const uint32_t rel = menurepeat::Step(g_mrep[idx], raw, act, t, g_cfg.gmRepeatSpeed);
         if (rel) {
             g.wButtons &= (WORD)~(rel & 0xFFFFu);

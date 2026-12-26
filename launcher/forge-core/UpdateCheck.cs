@@ -931,19 +931,11 @@ namespace Shrine {
             return moved;
         }
 
-        // Retired modules (release/install_mod.py RETIRED, the same list): no new location, so every old copy is moved to
-        // Nioh3-old-asi-backup\<time>\<its folder>\ whenever present. 2.0.28: Nioh3DarkRealm.dll (the Trips tool has its cross-world
-        // path since C2). An emptied Mods\DarkRealm folder goes too. After 2.0.28: Boss Match is part of Boss Rush, which takes its
-        // settings and data over itself at its first start (bossrush/match_carry.h) and removes the folder then.
-        internal static readonly string[] Retired = {
-            @"Mods\DarkRealm\Nioh3DarkRealm.dll", @"Mods\DarkRealm\manifest.ini", @"Mods\DarkRealm\Nioh3DarkRealm.ini",
-            "Nioh3DarkRealm.asi", @"scripts\Nioh3DarkRealm.asi", @"plugins\Nioh3DarkRealm.asi", @"update\Nioh3DarkRealm.asi",
-            @"Mods\BossRematch\Nioh3BossRematch.dll", @"Mods\BossRematch\manifest.ini",
-            "Nioh3BossRematch.asi", @"scripts\Nioh3BossRematch.asi", @"plugins\Nioh3BossRematch.asi", @"update\Nioh3BossRematch.asi",
-        };
+        // The files of our earlier mods that another one took the place of (ModCatalog.Retired; install_mod.py has the same list): every old copy is moved
+        // to Nioh3-old-asi-backup\<time>\<its folder>\ whenever present, an emptied folder goes too. The settings wait for the new mod's first start.
         static int RetireModules(string root, string stamp) {
             int moved = 0;
-            foreach (string rel in Retired) {
+            foreach (string rel in ModCatalog.Retired) {
                 string src = EngineLayout.At(root, rel);
                 if (!File.Exists(src) || AtomicIo.IsLink(src)) continue;
                 string sub = ForgePath.Parent(rel);
@@ -957,7 +949,7 @@ namespace Shrine {
                         + (string.IsNullOrEmpty(sub) ? "" : "\\" + sub) + " (a module this release no longer has)");
                 } catch { }
             }
-            foreach (string gone in new[] { "DarkRealm", "BossRematch" }) {
+            foreach (string gone in ModCatalog.Replaced.Select(r => r[0])) {
                 string dir = EngineLayout.At(root, "Mods", gone);
                 try { if (Directory.Exists(dir) && !AtomicIo.IsLink(dir) && !Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir); } catch { }
             }

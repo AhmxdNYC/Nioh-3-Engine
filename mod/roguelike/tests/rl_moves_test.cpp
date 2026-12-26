@@ -18,6 +18,7 @@ static MvKeys PadKeys(int style) {  // the game's own controller settings
     k.of[kMvStrong] = Pad(CTB_Y); k.of[kMvQuick] = Pad(CTB_X); k.of[kMvDodge] = Pad(CTB_A); k.of[kMvGuard] = Pad(CTB_LB); k.of[kMvArt1] = Pad(CTB_X, CTB_LB); k.of[kMvArt2] = Pad(CTB_Y, CTB_LB); k.of[kMvStance] = Pad(CTB_RB);
     k.of[kMvItem] = Pad(CTB_UP); k.of[kMvItem + 1] = Pad(CTB_LEFT); k.of[kMvItem + 2] = Pad(CTB_RIGHT); k.of[kMvItem + 3] = Pad(CTB_DOWN);
     k.of[kMvSpirit1] = Pad(CTB_Y, CTB_RT); k.of[kMvSpirit2] = Pad(CTB_X, CTB_RT); k.of[kMvBurst] = Pad(CTB_B, CTB_RT);
+    k.of[kMvSheathe] = Pad(CTB_RB, CTB_RT); k.of[kMvHigh] = Pad(CTB_Y, CTB_RB); k.of[kMvMid] = Pad(CTB_X, CTB_RB); k.of[kMvLow] = Pad(CTB_A, CTB_RB);
     k.of[kMvNin] = Pad(CTB_Y, CTB_RB); k.of[kMvNin + 1] = Pad(CTB_X, CTB_RB); k.of[kMvNin + 2] = Pad(CTB_A, CTB_RB);
     return k;
 }
@@ -84,11 +85,15 @@ int main(int argc, char** argv) {
     Same(Ninja(x), "Ninja Hoko and Shield|\nY>X Bedrock Breaker\nX>Y Slashing Butterfly\nLB+X Erosion Wave\n--RB+Y Shuriken 6\n(RB+X Caltrops 0)\nUp Elixir 3\nLeft Fire Talisman 3\nRT+Y[or]X Guardian Spirit\n", "Ninja");
     { MvNow n = Ninja(x); n.style = 0; n.stance = 0; n.weapon = 0; Same(n, "Spear|High Stance\nUp Elixir 3\nLeft Fire Talisman 3\nRT+Y[or]X Guardian Spirit\n", "Samurai style: no ninjutsu, no Ninja arts"); }
     // ---- every command that is proven, and no other
-    { int known = 0; for (int c = 0; c < 256; ++c) { known += MvCommandKnown(c); Keys k; for (auto& o : k.of) snprintf(o, sizeof o, "k"); ArtSpot a; a.button = (uint16_t)c; char t[96]; Is(MvCommandKnown(c) == ComboText(a, k, t, sizeof t), "the same commands as the texts of the cards"); } Is(known == 13, "13 commands"); }
-    { MvNow n = Now0(1, 0, x); Art(n, "Proven", 40, 1); Art(n, "Nobody knows", 47, 1); Same(n, "Sword|High Stance\nLB+X Proven\n", "an unknown command has no line"); }
+    { int known = 0; for (int c = 0; c < 256; ++c) { known += MvCommandKnown(c); Keys k; for (auto& o : k.of) snprintf(o, sizeof o, "k"); ArtSpot a; a.button = (uint16_t)c; char t[96]; Is(MvCommandKnown(c) || !ComboText(a, k, t, sizeof t), "all commands the texts of the cards know"); } Is(known == 34, "34 commands");
+      for (const FullArt& a : kFull) Is(!a.command || MvCommandKnown(a.command), "a line for the command of every Martial Art there is"); }
+    { MvNow n = Now0(1, 0, x); Art(n, "Proven", 40, 1); Art(n, "Nobody knows", 63, 1); Same(n, "Sword|High Stance\nLB+X Proven\n", "an unknown command has no line"); }
     { MvNow n = Now0(1, 0, x); n.keys.of[kMvArt1].have = 0; Art(n, "No button", 40, 1); Art(n, "Half", 35, 1); Art(n, "Good", 49, 1); Same(n, "Sword|High Stance\nLB+Y Good\n", "a button that is not set or not known: no line"); }
     { MvNow n = Now0(1, 0, x); Art(n, "A", 14, 1); Art(n, "B", 24, 1); Art(n, "C", 29, 7); Art(n, "D", 53, 1); Art(n, "E", 60, 1); Same(n, "Sword|High Stance\nLB[+ hold]A A\nA>Y B\n[in air, hold]Y C\n[in air]LB+X D\n[attack]>RB E\n", "holding, in the air, after an attack"); }
     { MvNow n = Now0(1, 0, x); Use(n.item[0], "", 4); Use(n.item[2], "Elixir", -1); n.keys.of[kMvItem + 3].have = 0; Use(n.item[3], "Stone", 1); Same(n, "Sword|High Stance\nRight Elixir\n", "a thing without a name or button has no line; uses that are not known are not shown"); }
+    { MvNow n = Now0(1, 0, x); Art(n, "Iai", 17, 1); Art(n, "Ruse", 18, 1); Art(n, "Moon", 46, 1); Art(n, "Parry", 45, 1); Art(n, "Rush", 61, 1); Same(n, "Sword|High Stance\n[hold]RT+RB Iai\n[with Ki Pulse] Ruse\n[Ki Pulse]>RB+Y Moon\n[before a hit]LB[+ forward] Parry\n[attack]>RB[+ forward] Rush\n", "sheathing, a Ki Pulse, a parry"); }
+    { MvNow n = Now0(1, 0, x); Art(n, "Sword Ki", 3, 7); n.art[0].next = kKaQuick + 1; Art(n, "Long", 24, 1); n.art[1].next = kKaArt1 + 1; Art(n, "Half", 5, 1); n.art[2].next = kKaStrong + 1; n.keys.of[kMvStrong].two = 1; n.keys.of[kMvStrong].shift = Pad(CTB_LT).key;
+      const std::string s = Text(Pic(n)); Is(s.find("[hold]LT+Y>X Sword Ki\n") != std::string::npos, "with its follow-up"); Is(s.find("Long") != std::string::npos && s.find("A>LT+Y Long") != std::string::npos, "one that does not fit whole is left out"); }
     // ---- more than fits
     { MvNow n = Ninja(x); for (int i = 0; i < 20; ++i) { char t[24]; snprintf(t, sizeof t, "More %d", i); Art(n, t, 5, 8); }
       Use(n.item[2], "Barrier Talisman", 2); Use(n.item[3], "Kasha Core", 1); const MvPic p = Pic(n); Is(p.n == kMvLines, "never more than eight lines"); Is(!strcmp(p.line[2].name, "Erosion Wave") && !strcmp(p.line[3].name, "Shuriken"), "three arts stay, then the things"); }
@@ -107,6 +112,11 @@ int main(int argc, char** argv) {
     for (int H : {720, 1080, 1440, 2160}) for (int look = 0; look < kMvLooks; ++look) {
         Look(dir, "sword_xbox", Sword(0, x), look, H); Look(dir, "ninja_xbox", Ninja(x), look, H); Look(dir, "sword_ps", Sword(2, PadKeys(1)), look, H); Look(dir, "ninja_ps", Ninja(PadKeys(1)), look, H);
         Look(dir, "sword_nintendo", Sword(0, PadKeys(2)), look, H); Look(dir, "sword_keys", Sword(0, KbKeys()), look, H);
+    }
+    {   // a sword with all its arts: more lines than fit and follow-ups, and still no higher than eight lines nor much wider than before
+        MvNow n = Now0(1, 0, x); Art(n, "Sword Ki", 3, 7); n.art[0].next = kKaQuick + 1; Art(n, "Iai Quickdraw", 17, 7); Art(n, "Revolving Parry", 45, 1); for (const char* t : {"Heaven Flash", "Kinetic Strike", "Tempest", "Rainbow Ruse"}) Art(n, t, 40, 1);
+        Use(n.item[0], "Elixir", 5); Use(n.item[1], "Enki Core", 1); n.spirit = 1; const MvPic p = Pic(n); int w = 0, h = 0, w0 = 0, h0 = 0; Is(p.n == kMvLines && MvSize(p, 0, 1080, &w, &h) && MvSize(Pic(Ninja(x)), 0, 1080, &w0, &h0) && h == h0 && w * 10 <= w0 * 14, "not bigger");
+        for (int look = 0; look < kMvLooks; ++look) Look(dir, "sword_full", n, look, 1080);
     }
     { int w, h; const MvPic p = Pic(Now0(1, 0, x)); Is(!MvSize(p, 0, 1080, &w, &h), "no moves, no picture"); }
     printf("rl_moves_test: %d of %d ok\n", g_all - g_bad, g_all);

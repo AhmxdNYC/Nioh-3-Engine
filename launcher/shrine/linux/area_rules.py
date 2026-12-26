@@ -48,7 +48,7 @@ LEVEL_ALIASES: Dict[str, str] = {
 # prefix dropped) -> default area for its untagged lines. A module's own area is ReportArea= in its manifest.ini (mod_catalog.py).
 OTHER_MOD_AREA: Dict[str, str] = {
     "loading": "load", "fpsshader": "fps", "fps120": "fps", "meterhost": "meters", "negkimeter": "meters",
-    "darkrealm": "rush", "bossrematch": "rush", "practice": "training", "skins": "outfit", "bodypartmask": "outfit",
+    "practice": "training", "skins": "outfit", "bodypartmask": "outfit",
     "loader": "update", "modforge": "update", "updater": "update",
 }
 MOD_AREA: Dict[str, str] = {**OTHER_MOD_AREA, **mod_catalog.areas(mod_catalog.SHIPPED)}
@@ -121,14 +121,14 @@ OTHER_MOD_ALIASES: Dict[str, str] = {
     "soulcores": r"\bsoul ?cores?\b", "stylemeter": r"\bstyle ?meter\b|\bstyle rank\b", "dpsmeter": r"\bdps ?meter\b|\bdps\b",
     "framemeter": r"\bframe ?meter\b|\bframe data\b", "jumpscare": r"\bjump ?scares?\b", "weather": r"\bweather\b",
     "colorfilters": r"\bcolou?r ?filters?\b", "bossrematch": r"\bboss ?rematch\b|\brematch\b", "bossrush": r"\bboss ?rush\b", "carnage": r"\bcarnage\b",
-    "bossinsert": r"\bboss ?insert\b", "darkrealm": r"\bdark ?realm\b", "training": r"\btraining\b|\bpractice\b",
-    "tokoyamiwatch": r"\btokoyami\b", "artsproficiency": r"\barts? proficiency\b", "extraweapons": r"\bextra weapons?\b",
+    "bossinsert": r"\bboss ?insert\b", "training": r"\btraining\b|\bpractice\b",
+    "tokoyamiwatch": r"\btokoyami\b", "artsproficiency": r"\barts? proficiency\b",
     "playerlog": r"\bplayer ?log\b", "enemyai": r"\benemy ?ai\b", "camki": r"\bcam ?ki\b", "framepacing": r"\bframe ?pacing\b",
     "streaming": r"\bstreaming\b", "fpsshaders": r"\bfps ?shaders?\b", "enginefix": r"\bengine ?fix\b",
 }
 MOD_ALIASES: Dict[str, str] = {**OTHER_MOD_ALIASES, **{
-    m.name.lower(): r"\b" + re.sub(r"(?<=[a-z])(?=[A-Z])", " ?", re.sub(r"s$", "s?", m.name)) + r"\b"
-    for m in mod_catalog.SHIPPED if not m.hidden and m.name.lower() not in OTHER_MOD_ALIASES}}
+    n.lower(): r"\b" + re.sub(r"(?<=[a-z])(?=[A-Z])", " ?", re.sub(r"s$", "s?", n)) + r"\b"
+    for n in [m.name for m in mod_catalog.SHIPPED if not m.hidden] + list(mod_catalog.REPLACED) if n.lower() not in OTHER_MOD_ALIASES}}
 
 # In-game snapshot sections (header text after "-- ", case-insensitive prefix) -> area for their untagged lines.
 # Table sections ("-- loading times --") have no tags of their own; without this their rows fall to "core".
@@ -141,8 +141,8 @@ SECTION_AREA: List[Tuple[str, str]] = [
 
 # Our files that are no module (lower case, no extension). A shipped module is known by its manifest (mod_catalog.py); any other
 # .asi/.dll in the game's mod folders is third-party.
-OTHER_FIRST_PARTY: List[str] = ["nioh3engine", "nioh3darkrealm", "nioh3meterhost", "core", "dinput8"]
-FIRST_PARTY: List[str] = OTHER_FIRST_PARTY + [m.stem for m in mod_catalog.SHIPPED]
+OTHER_FIRST_PARTY: List[str] = ["nioh3engine", "nioh3meterhost", "core", "dinput8"]
+FIRST_PARTY: List[str] = OTHER_FIRST_PARTY + [m.stem for m in mod_catalog.SHIPPED] + ["nioh3" + old.lower() for old in mod_catalog.REPLACED]
 
 # Settings that matter per area (printed by triage --area, listed in the index).
 # "Key" = that key in any section, "Section.Key" = exact, "Section.*" = the whole section.
@@ -155,7 +155,7 @@ OTHER_AREA_SETTINGS: Dict[str, List[str]] = {
             "VrsCeiling", "VrsRate", "XHALF", "FgAsync", "FGC"],
     "crash": ["Debug.CrashReport", "DeviceResetGuard", "AssertGuard", "ResInfoGuard", "PadListGuard", "MotionGuard", "BitFlipGuard", "UiNodeGuard", "GadgetListGuard"],
     "meters": ["StyleMeter.*", "DpsMeter.*", "FrameMeter.*"],
-    "rush": ["Mods.DarkRealm", "Rematch.*", "Rush.*", "Spirit.SoulCoreForms"],
+    "rush": ["Rematch.*", "Rush.*", "Spirit.SoulCoreForms"],
     "training": ["Training.*", "Summon.*", "Practice.*"],
     "outfit": ["Look.*", "Outfits.*"],
     "menu": ["Menu.*", "Overlay.*", "ControllerFeatures", "HoldKeyGap"],

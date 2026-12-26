@@ -2,7 +2,7 @@
 // From the boss catalogue Boss Rush uses: the bosses of a mission it can place in an arena, and the members of its rosters. The same rows with their sources, and every
 // boss that is left out and why: rl_enemies.tsv; tests/rl_content_test.cpp compares the two with each other and with the arena table. rl_rooms_calc.h makes the rooms.
 #pragma once
-#include "rl_ambush_calc.h"
+#include "rl_cast_calc.h"
 
 namespace rl {
 enum BossRoll : int { kRollBoss = 80, kRollMid = 83, kRollMidDoor = 86, kRollMidReward = 87, kRollMate = 88 };  // Dice streams 80 .. 89 are the bosses'

@@ -22,6 +22,8 @@ jobs:
           sparse-checkout: |
             launcher/shrine
             launcher/forge-core
+            mod
+            release
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'

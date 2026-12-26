@@ -89,18 +89,20 @@ volatile LONG g_fxKi = 0, g_fxTools = 0, g_fxTalismans = 0, g_fxAny = 0, g_fxSpi
 volatile LONG g_fxStruck = 0;         // an enemy took Ki from the player since the last frame
 struct RlFxLock { RlFxLock() { AcquireSRWLockExclusive(&g_fxLock); } ~RlFxLock() { ReleaseSRWLockExclusive(&g_fxLock); } };
 
+volatile LONG g_rlKiPct = 100;        // his most Ki, % of the game's own: RlKiFrame writes it
 void RlFxSet(const rl::Run& r, bool room) {  // the worker: the build changed, or a room begins
     const rl::FxSet s = rl::FxOf(r);
     InterlockedExchange(&g_pkArmHpPct, rl::FxMaxHpPct(s));
     InterlockedExchange(&g_pkArmKiRegen, rl::FxKiRegen(s));
+    InterlockedExchange(&g_rlKiPct, s.kiPct);
     RlFxLock k;
     g_fxSet = s;
     if (room) g_fxNewRoom = true;
 }
-bool RlStrongLabel(const PkAct& a) {
+bool RlLabelHas(const PkAct& a, const char* word) {
     const int arm = PkArmOf(g_pkArm.load() >> 8);
     const char* s = AoBasicLabel(arm, a.id >= 0x6000, (uint16_t)a.id);
-    return s && strstr(s, "Strong");
+    return s && strstr(s, word);
 }
 rl::FxHitNow RlHitNow(uint64_t victim) {  // reads the game: never under the lock
     rl::FxHitNow h;
@@ -113,21 +115,21 @@ rl::FxHitNow RlHitNow(uint64_t victim) {  // reads the game: never under the loc
     const AoSkillName* s = AoSkill(a->word);
     h.thrown = PkThrows(a->act) || a->hits <= 0;  // the move that is on has no hit of its own: something that flies or lies there
     if (h.thrown) return h;
-    if (s && s->kind == AO_K_MA) h.skill = (int)(a->word & 0xFFFF);
-    h.strong = !s && RlStrongLabel(*a);
+    if (s && (s->kind == AO_K_MA || s->kind == AO_K_TA)) h.skill = rl::ArtRoot((uint16_t)a->word);  // a level, a follow-up or another form counts as its art
+    h.strong = !s && RlLabelHas(*a, "Strong"); h.quick = !s && !h.strong && RlLabelHas(*a, "Quick");
     return h;
 }
 void RlFxJudge(void*, N3CbHpHit* h) {
     PkLive n;
     if (h->dmg <= 0 || !PkOnPlayer(h->flags, h->attacker) || !PkNow(&n) || !n.fight) return;
     int pct; { RlFxLock k; pct = rl::FxTaken(g_fxSet); }
-    if (pct < 100) h->dmg = n3run::PickScale(h->dmg, pct);
+    if (pct != 100) h->dmg = n3run::PickScale(h->dmg, pct);
 }
 void RlFxAdjust(void*, N3CbHpHit* h) {
     PkLive n;
     if (h->dmg <= 0 || !PkNow(&n) || !n.fight) return;
     if (PkOnPlayer(h->flags, h->attacker)) {
-        if (!n.judge) { int pct; { RlFxLock k; pct = rl::FxTaken(g_fxSet); } if (pct < 100) h->dmg = n3run::PickScale(h->dmg, pct); }
+        if (!n.judge) { int pct; { RlFxLock k; pct = rl::FxTaken(g_fxSet); } if (pct != 100) h->dmg = n3run::PickScale(h->dmg, pct); }
         return;
     }
     if (PkCoreHit(h)) { int pct; { RlFxLock k; pct = rl::FxCoreDealt(g_fxSet); } h->dmg = n3run::PickScale(n3run::PickScale(h->dmg, pct), RlBossTake(h->hp)); return; }
@@ -180,6 +182,21 @@ void RlFxUses(volatile LONG* n, int supply) {
     g_ports.kit.act(o, done);
     static int lines; if (!done[0] && lines++ < 20) Log(RL_OWNER ": the kit gave no use back (kind %d)", supply);
 }
+// ---- his most Ki (rl_powers_calc.h KiMostStep). The game's own number in the status, right behind the Ki; only while his things are put away or the run is his own, and back to the game's own when it ends ----
+__attribute__((noinline)) bool RlKiPut(uint64_t st, float max, float ki) { __try { *(volatile float*)(st + 0xB0) = max; *(volatile float*)(st + 0xAC) = ki; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
+volatile LONG g_rlKiOurs = 0;         // the number in the game is ours: the frame goes on until it is the game's own again
+void RlKiFrame() {  // the game thread, every frame, also in the moments after a run
+    static rl::KiMost w; static LONG said = 100;
+    const LONG pct = RlMayTouch() ? g_rlKiPct : 100;
+    if (pct == 100 && w.mine <= 0.f) return;
+    const uint64_t me = PlayerChar(); uint64_t st = 0; PkBody b{};
+    if (!PkRead(me, &st, &b)) return;
+    const float want = rl::KiMostStep(w, me, b.kiMax, (int)pct); InterlockedExchange(&g_rlKiOurs, w.mine > 0.f);
+    if (want <= 0.f) return;
+    const float ki = b.kiMax > 0.f ? b.ki * want / b.kiMax : b.ki;  // he keeps his part of the bar
+    const bool put = RlKiPut(st, want, ki > want ? want : ki);
+    if (pct != said || !put) { said = pct; Log(RL_OWNER ": his most Ki: %.0f -> %.0f (%ld %% of the game's own)%s", b.kiMax, want, (long)pct, put ? "" : ", could not be written"); }
+}
 void RlFxFrame() {  // the game thread, every frame of a run
     static uint32_t evade = AO_ACT_NONE, lastCoreAct = AO_ACT_NONE; static double evadeAt = -1, lastCoreAt = -1;
     static ULONGLONG lastT = 0;
@@ -199,7 +216,7 @@ void RlFxFrame() {  // the game thread, every frame of a run
     bool attack = false, threwCore = false; int tools = 0, dodge = 0;
     if (a) {
         const AoSkillName* s = AoSkill(a->word);
-        attack = s ? s->kind == AO_K_MA : AoIsStrike(AoBasicLabel(PkArmOf(g_pkArm.load() >> 8), a->id >= 0x6000, (uint16_t)a->id)) != 0;
+        attack = s ? s->kind == AO_K_MA || s->kind == AO_K_TA : AoIsStrike(AoBasicLabel(PkArmOf(g_pkArm.load() >> 8), a->id >= 0x6000, (uint16_t)a->id)) != 0;
         if (SmDodgeRow(static_cast<const FmSlot*>(f->fp)[N3FR_PLAYER].ctrl, a->act, &dodge) && dodge && (a->act != evade || a->t0 != evadeAt)) { evade = a->act; evadeAt = a->t0; tools = -1; }
         if (PkThrows(a->act) && (a->act != lastCoreAct || a->t0 != lastCoreAt)) { lastCoreAct = a->act; lastCoreAt = a->t0; threwCore = true; }
     }

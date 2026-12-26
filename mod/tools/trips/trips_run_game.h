@@ -28,7 +28,8 @@ static struct {
     RnPath path; wchar_t name[40], back[310], home[300], copy[420];
     uint64_t hash; uint32_t size; uint8_t* second; volatile LONG haveSecond;
     RnMask mask[RN_MASKS]; int masks;
-    SwState sw; int tries, asks, titles; uint32_t t0, tAsk, tLook, tTold, tOut, tSeen, stageMs; StState title; int doneMark, placed; uint32_t tDone;
+    SwState sw; int tries, asks, titles; uint32_t t0, tAsk, tLook, tTold, tOut, tSeen, stageMs; StState title; int doneMark, placed, again; uint32_t tDone;  // again: his save was loaded a second time
+    RnFree top;                                  // what the game fills up at a world start, read before the compare in the world
 } g_rn;
 static int RnHeld(void) { return g_rn_hold.on != 0; }
 static int RnOn(void) { return g_rn_st != RN_OFF; }
@@ -299,11 +300,12 @@ static int RnCompare(const uint8_t* buf, uint32_t size) {  // g_rn_res' values. 
         memcpy(now, buf, size);
         if (h != g_rn.hash && !g_rn.doneMark) r.why = "the file is not the one from before the run any more";
         else if (N3SvOpen(own, n) != N3SV_USER || !N3SvWhole(own, n) || N3SvOpen(now, size) != N3SV_USER || !N3SvWhole(now, size)) r.why = "a save that cannot be read";
-        else if (!RnSame(own, now, g_rn.mask, g_rn.masks, kRnLoad, (int)(sizeof kRnLoad / sizeof kRnLoad[0]), RnToldOne, &told, &r)) { RnDump("compare-own", own, n, 1); RnDump("compare-now", now, size, 1); }
+        else if (!RnSameIn(own, now, g_rn.mask, g_rn.masks, kRnLoad, (int)(sizeof kRnLoad / sizeof kRnLoad[0]), &g_rn.top, RnToldOne, &told, &r)) { RnDump("compare-own", own, n, 1); RnDump("compare-now", now, size, 1); }
         else res = 1;
     }
     free(own); free(now);
     if (res != 3) Log("RUN: compared with %ls: %s; %d records, %d differ, %d of them may; %d list(s) only in another order", file, res == 1 ? "the same character" : r.why ? r.why : "?", r.records, r.differ + r.excused, r.excused, r.order);
+    if (res == 1 && (r.topped || r.counted)) Log("RUN: of these the world changed: %d with elixirs or ammo it filled up, %d with counters", r.topped, r.counted);
     return res;
 }
 // tests T2 and T4 read what the game would have saved: [folder]\captures\<name>.dec, readable (re/scripts_re/savediff.py)
@@ -330,7 +332,7 @@ static void RnSysTell(const wchar_t* dir, const wchar_t* name, const void* buf, 
     else if (n != size) Log("RUN: system save %s: %u bytes, the file has %u", when, size, n);
     else {
         for (uint32_t i = N3SV_HDR; i < n; ++i) if (a[i] != b[i] && !bytes++) first = i;
-        Log(bytes ? "RUN: system save %s: %u of %u bytes differ from the file, from byte 0x%X on" : "RUN: system save %s: the same as the file", when, bytes, n, first);
+        Log(bytes ? "RUN: system save %s: not the same as the file in %u of %u bytes, from byte 0x%X on" : "RUN: system save %s: the same as the file", when, bytes, n, first);
     }
     free(a); free(b);
 }
@@ -400,7 +402,7 @@ static int RnBakHeld(void) { return g_rn_files.on; }
 static int RnRollHeld(void) { return g_rn_hold.on && (DWORD)g_rn_roll != GetCurrentThreadId(); }  // the first save's own rolling backup is still his
 
 // ---- the start
-static void RnReset(void) { RmForget(); g_ol_way = g_ol_failed = 0; free(g_rn.second); g_rn.second = 0; g_rn.haveSecond = 0; g_rn.masks = 0; g_rn.how = N3RUN_OTHER; memset(&g_rn.sw, 0, sizeof g_rn.sw); memset(&g_rn.title, 0, sizeof g_rn.title); g_rn.tries = g_rn.asks = g_rn.titles = g_rn.doneMark = g_rn.placed = 0; g_rn.tTold = g_rn.tOut = g_rn.tSeen = g_rn.tLook = 0; }
+static void RnReset(void) { RmForget(); g_ol_way = g_ol_failed = 0; free(g_rn.second); g_rn.second = 0; g_rn.haveSecond = 0; g_rn.masks = 0; g_rn.how = N3RUN_OTHER; memset(&g_rn.sw, 0, sizeof g_rn.sw); memset(&g_rn.title, 0, sizeof g_rn.title); g_rn.tries = g_rn.asks = g_rn.titles = g_rn.doneMark = g_rn.placed = g_rn.again = 0; memset(&g_rn.top, 0, sizeof g_rn.top); g_rn.tTold = g_rn.tOut = g_rn.tSeen = g_rn.tLook = 0; }
 static void RnAbort(const char* why) {  // the character was not touched yet: everything is the player's again at once
     if (!InterlockedExchange(&g_rn_ask, 0) && g_rn_st == RN_SAVE) for (int i = 0; i < 200 && !g_rn_hold.on; ++i) Sleep(5);  // the save thread is just beginning the hold: first let it
     InterlockedExchange(&g_rn_files.on, 0); InterlockedExchange(&g_rn_hold.on, 0); InterlockedExchange(&g_rn_roll, 0);
@@ -563,23 +565,37 @@ static void RnTickTitle(int loading, int player) {
     if (!player || loading || GetTickCount() - g_rn.tOut < 10000u) return;  // he still stands there: asked again
     if (g_rn.titles >= 6) RnStuck("the title screen does not come"); else RnTitleAsk();
 }
+enum { RN_TELL_MS = 300000 };  // one message; again only so that nobody plays on for hours unsaved
 static void RnStuck(const char* why) {
     RnSet(RN_STUCK); RnWhy(why); g_rn.tTold = 0; g_rn.tOut = 0;
     Log("RUN: %s. Nothing is saved any more until the game is started again; the save on the disk is the one from before the run", why);
 }
-static void RnNotHim(const char* why) {  // after the load without the title: the title and once more. After the title: the end
-    if (g_ol_way != OL_USED) { RnStuck(why); return; }
-    OlBack(why); RnTitleAsk();
+static int RnAgain(const char* why) {  // his save from before the run may be loaded once more, without the title screen. Once in a run
+    if (g_rn.again || !g_ol_ready || !g_rn_hold.on || !g_rn_files.on || SgOnlineNow() || RnBroken()) return 0;
+    g_rn.again = 1; Log("RUN: %s. Nothing was saved; the save from before the run is loaded once more", why);
+    return 1;
+}
+static void RnNoWay(const char* why) { g_rn.again = 1; OlBack(why); RnTitleAsk(); }  // the load without the title did not end in a world, or cannot be asked for again: the title, once
+static void RnNotHim(const char* why) {
+    if (!RnAgain(why)) { if (g_ol_way == OL_USED && !g_rn.again) RnNoWay(why); else RnStuck(why); return; }
+    memset(&g_rn.title, 0, sizeof g_rn.title); g_rn.titles = 0; g_ol_failed = 0;
+    InterlockedExchange(&g_ol_way, OL_ASKED); RnSet(RN_TITLE); if (g_olc.on) OlCover(1, "once more"); RnTitleAsk();
+}
+static void RnTops(void) {  // the game's thread, he stands in the world
+    ItBag b; ItLine l[N3IT_ROWS]; RnFree f; memset(&f, 0, sizeof f);
+    const int n = g_it_can == 1 && ItBagRead(&b) ? ItLines(&b, l, N3IT_ROWS) : 0;
+    for (int i = 0; i < n && f.n < RN_FREE; ++i) { f.r[f.n].id = l[i].id; f.r[f.n++].base = l[i].base; }
+    AcquireSRWLockExclusive(&g_rn_smx); g_rn.top = f; ReleaseSRWLockExclusive(&g_rn_smx);
 }
 static void RnTickCheck(int loading, int paused, int player) {
     const LONG res = InterlockedExchange(&g_rn_res, 0); const uint32_t now = GetTickCount();
     if (res == 3) { RnNotHim("this character has no save to compare with"); return; }
     if (res == 2 && g_rn_st == RN_CHECK && ++g_rn.tries >= 3) { RnNotHim("the character that was loaded is not the one in the save"); return; }
-    if (g_ol_way == OL_USED && !player && now - g_rn.tOut > OL_WORLD_MS) { RnNotHim("the world did not come"); return; }
+    if (g_ol_way == OL_USED && !player && now - g_rn.tOut > OL_WORLD_MS) { RnNoWay("the world did not come"); return; }
     if (loading || paused || !player) { g_rn.tSeen = 0; return; }
     if (!g_rn.tSeen) { g_rn.tSeen = now | 1u; return; }
     if (now - g_rn.tSeen < 2000u) return;
-    if (g_rn_st == RN_LOAD) { RnSet(RN_CHECK); g_rn.asks = 0; g_rn.tries = 0; g_rn.tAsk = 0; }
+    if (g_rn_st == RN_LOAD) { RnTops(); RnSet(RN_CHECK); g_rn.asks = 0; g_rn.tries = 0; g_rn.tAsk = 0; }
     if (g_rn.tAsk && now - g_rn.tAsk < 5000u) return;
     if (g_rn.asks >= 12) { RnNotHim("the game did not save after the run"); return; }
     RnAsk();
@@ -613,7 +629,7 @@ static void RnTickIn1(void) {
     case RN_IN: RnTickIn(loading, player); break;
     case RN_TITLE: RnTickTitle(loading, player); break;
     case RN_LOAD: case RN_CHECK: RnTickCheck(loading, paused, player); break;
-    case RN_STUCK: if (player && !loading && (!g_rn.tOut || GetTickCount() - g_rn.tOut > 15000u)) RnTitleAsk(); break;
+    // RN_STUCK: he is left where he is and told (RnWatch). Sending him to the title again and again helped nobody (12-26)
     default: break;
     }
 }
@@ -633,7 +649,7 @@ static void RnWatch(void) {
         }
         ReleaseSRWLockExclusive(&mx);
     }
-    if (s == RN_STUCK && (!g_rn.tTold || GetTickCount() - g_rn.tTold > 7000u)) { g_rn.tTold = GetTickCount() | 1u; RnTell("Close and start the game again. Your own character is safe; nothing is saved until then."); }
+    if (s == RN_STUCK && (!g_rn.tTold || GetTickCount() - g_rn.tTold > RN_TELL_MS)) { g_rn.tTold = GetTickCount() | 1u; RnTell("Your character could not be loaded. Close and start the game again: your save is untouched, but nothing is saved until then."); }
     char t[200]; AcquireSRWLockExclusive(&g_rn_mx); memcpy(t, g_rn.tell, sizeof t); ReleaseSRWLockExclusive(&g_rn_mx);
     if (!t[0]) return;
     const N3OverlayApi* o = (const N3OverlayApi*)N3ToolGet(N3_OVERLAY_SVC, 1, NULL);

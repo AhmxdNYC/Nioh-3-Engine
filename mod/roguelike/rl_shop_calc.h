@@ -44,12 +44,13 @@ inline void ShopBought(Shop& s, int64_t price) { ++s.bought; s.spent += price; }
 struct ShopList { int n = 0, thing[kShThings] = {}; };
 inline ShopList ShopThings(const Run& r) {
     ShopList l;
-    if (!r.Mine() && LowStat(r) >= 0) l.thing[l.n++] = kShStat;
+    if (EarlyOn(r) || (!r.Mine() && LowStat(r) >= 0)) l.thing[l.n++] = kShStat;
     l.thing[l.n++] = kShDoors; l.thing[l.n++] = kShElixir;
     return l;
 }
 inline Offer ShopOffer(const Run& r, int thing) {
     Offer o;
+    if (thing == kShStat && EarlyOn(r)) return MakeOffer(r, kOffBig + kBigKiShop);  // in the first rooms something he feels
     if (thing == kShStat && LowStat(r) >= 0) return MakeOffer(r, kOffStat + LowStat(r));
     if (thing == kShElixir) { o = MakeOffer(r, kOffSupply); o.item.amount = 1; SetText(o.item.name, sizeof o.item.name, "One Elixir"); }
     return o;
@@ -60,6 +61,7 @@ inline void ShopTake(Run& r, int thing, Orders& out) {  // it is paid
     if (thing == kShDoors) { if (r.freeRerolls > 0) --r.freeRerolls; ++r.redo; RunDoors(r); return; }
     Take(r, ShopOffer(r, thing), out);
     if (thing != kShStat) return;
+    for (Door& d : r.door) for (int k = 0; k < d.nRewards; ++k) if (d.reward[k].id == kOffBig + kBigKi) d.reward[k] = MakeOffer(r, d.reward[k].id);  // from the new number
     for (Door& d : r.door) for (int k = 0; k < d.nRewards; ++k) if (d.reward[k].id >= kOffStat && d.reward[k].id < kOffReforge) {  // the same step, from the new number
         const bool full = r.stat[d.reward[k].id - kOffStat] >= kStatMax;
         d.reward[k] = MakeOffer(r, full ? kOffSupply : d.reward[k].id);
@@ -76,7 +78,7 @@ inline n3run::PickFace ShopRow(const Run& r, int64_t have) {  // under the doors
     n3run::PickFace f; char t[32]; AmritaText(have, t, sizeof t);
     f.kind = n3run::kPkPlain; f.icon = n3run::kIcCoins;
     snprintf(f.name, sizeof f.name, "Spend Amrita"); snprintf(f.tag, sizeof f.tag, "Shop"); snprintf(f.right, sizeof f.right, "You have %s", t);
-    snprintf(f.text, sizeof f.text, "%s", r.Mine() ? "New rewards behind the doors, or an elixir." : "A stat step, new rewards behind the doors, or an elixir.");
+    snprintf(f.text, sizeof f.text, "%s", EarlyOn(r) ? "More Ki, new rewards behind the doors, or an elixir." : r.Mine() ? "New rewards behind the doors, or an elixir." : "A stat step, new rewards behind the doors, or an elixir.");
     return f;
 }
 enum ShopNo : int { kShOk = 0, kShPoor, kShFull };
@@ -92,7 +94,8 @@ inline n3run::PickFace ShopFace(const Run& r, const Shop& s, int i, int64_t have
     if (thing == kShDoors) { snprintf(f.name, sizeof f.name, "New Rewards"); snprintf(f.text, sizeof f.text, "Other rewards behind the three doors. The rooms stay."); }
     else {
         RewardName(o, f.name, sizeof f.name);
-        if (thing == kShStat) snprintf(f.text, sizeof f.text, "From %d to %d.", r.stat[o.item.stat], r.stat[o.item.stat] + (int)o.item.amount); else snprintf(f.text, sizeof f.text, "One more for this run.");
+        if (BigIs(o.id)) snprintf(f.text, sizeof f.text, "%.95s", o.item.text);
+        else if (thing == kShStat) snprintf(f.text, sizeof f.text, "From %d to %d.", r.stat[o.item.stat], r.stat[o.item.stat] + (int)o.item.amount); else snprintf(f.text, sizeof f.text, "One more for this run.");
     }
     if (may == kShFull) snprintf(f.foot, sizeof f.foot, "You carry as many as you can");
     else if (may) { AmritaText(price - have, t, sizeof t); if (price) snprintf(f.foot, sizeof f.foot, "You need %s more", t); else snprintf(f.foot, sizeof f.foot, "You have no Amrita yet"); }

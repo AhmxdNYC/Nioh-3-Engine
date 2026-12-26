@@ -1,4 +1,4 @@
-// code_ready_test.cpp - Cancel starts once all of the game's code is unpacked (shared/code_ready.h). Built by run_code_ready.py.
+// code_ready_test.cpp - Combat Flow starts once all of the game's code is unpacked (shared/code_ready.h). Built by run_code_ready.py.
 #include "../../shared/tests/code_ready_image.h"
 #include "../../common/gamerva.h"
 #include "../../common/code_wait.h"
@@ -8,7 +8,7 @@ static void Log(const char* fmt, ...) {
     LogV(fmt, a);
     va_end(a);
 }
-#define CN_MOD "Cancel"
+#define CF_MOD "CombatFlow"
 #include "../../shared/tests/code_ready_old.h"
 static const uint32_t kOld[] = {0x39B67D, 0x39BEA4};
 // the player table

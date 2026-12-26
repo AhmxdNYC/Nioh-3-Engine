@@ -253,7 +253,7 @@ int main() {
         CHECK(shipped("..\\stylemeter\\manifest.ini", sm));
         CHECK(sm.combos.size() == 2 && sm.combos[0].partner == "BossRush" && sm.combos[0].text == "rank card after a boss fight, final score after a run");
         CHECK(sm.combos.size() == 2 && sm.combos[1].partner == "SoulCores"); }
-    for (const char* path : {"..\\extraweapons\\manifest.ini", "..\\artsproficiency\\manifest.ini", "..\\playerlog\\manifest.ini", "..\\tokoyamiwatch\\manifest.ini",
+    for (const char* path : {"..\\combatflow\\manifest.ini", "..\\artsproficiency\\manifest.ini", "..\\playerlog\\manifest.ini", "..\\tokoyamiwatch\\manifest.ini",
                              "..\\stylemeter\\manifest.ini"}) {
         n3m::Manifest sm;
         const bool sok = shipped(path, sm);

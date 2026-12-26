@@ -20,7 +20,7 @@ inline const MetaDef& MetaAt(int id) {
         {"rerolls", "New Rewards free once", "New Rewards in the shop is free once in a run.", 1, {60}},
         {"spirit", "Spirit and Amrita at the start", "The run starts with 10% / 20% / 30% of the Spirit and Amrita gauge filled.", 3, {20, 35, 55}},
         {"stats", "Higher main stats", "Your class's two main stats start 1 / 2 / 3 points higher.", 3, {30, 50, 80}},
-        {"traits", "More gear with a bonus", "In normal rooms the gear you find has a bonus more often: 5% / 10% / 15% on top.", 3, {25, 45, 70}},
+        {"traits", "More gear with a bonus", "In normal rooms the gear you get has a bonus more often: 5% / 10% / 15% on top.", 3, {25, 45, 70}},
         {"pouch", "Second accessory or soul core", "A new character starts with a second accessory. With step 2 you can choose a soul core instead. The run code decides which one it is.", 2, {60, 90}},
     };
     return k[id >= 0 && id < kMetaCount ? id : 0];

@@ -3,7 +3,7 @@
 // The run loop is rl_driver.h; what the player sees: the tab (rl_page.h), the choice pictures (common/run_cards_draw.h), the HUD and the end card (rl_hud.h). His settings:
 // rl_config.h, the best runs: rl_records.h. Needs no other mod; what it does in the game comes from the tools.
 // Tests in the game use Nioh3Roguelike.ini beside the DLL (looked at every second, only a CHANGED Go= does something, so nothing starts by itself):
-//   [Test] Go=1  Do=start  Class=0  Samurai=0  Ninja=0  Code=4711  Tier=0      a run (Class 0 Warrior, 1 Shinobi, 2 Mage, 3 My build; weapon -1 = asked in the arena)
+//   [Test] Go=1  Do=start  Class=0  Samurai=0  Ninja=0  Code=4711  Tier=0      a run (Class 0 Samurai, 1 Ninja, 2 Onmyo Mage, 3 My build; weapon -1 = asked in the arena)
 //   [Test] Go=2  Do=take   Take=0                                              the first place of the choice that waits
 //   [Test] Go=3  Do=leave                                                      out, through the title
 // Threads: the worker (~33 ms) decides everything and talks to the tools; the game thread runs the kit and the rules of the hits (rl_driver.h, rl_fx.h).
@@ -125,7 +125,7 @@ int32_t RlReset(int32_t page) {
     return 0;
 }
 const char* RlResetBusy() { return RlBusy(RlLook().state) || bossrush::g_rush.Active() ? "Not now: a run is on. Reset after it ends." : nullptr; }
-constexpr N3ResetOwner kResetOwner = {sizeof kResetOwner, 0, "Roguelike", "Roguelike", "Your run code, records, Embers, upgrades and the Fight options stay.", RlDiffer, RlReset, RlResetBusy};
+constexpr N3ResetOwner kResetOwner = {sizeof kResetOwner, 0, "Roguelike", "Roguelike", "Your run code, records, upgrade points, upgrades and the Fight options stay.", RlDiffer, RlReset, RlResetBusy};
 
 void PageOpen() {
     g_plBoss = RlSide{bossrush::PgAttach, bossrush::PgDetach, bossrush::PgPost, bossrush::PgCopy, bossrush::PgLines, bossrush::PlayFlip};
@@ -182,7 +182,7 @@ DWORD WINAPI Worker(LPVOID) {
     RlMetaLoad();
     bossrush::RushPassInit();
     for (;;) {
-        RlCfgTick(Ms()); ToolsBind(); TestSwitch(); RlTick(Ms()); RlMindTick(Ms()); RlDropsTick(); RlRecTick(); RlMetaTick(); RlHudTick(Ms()); RlMovesTick(Ms()); RlShareTick();
+        RlCfgTick(Ms()); ToolsBind(); TestSwitch(); RlTick(Ms()); RlMindTick(Ms()); RlDropsTick(bossrush::g_rush.Active() && !(N3_SVC_HAS(g_bosses, N3BossesApi, rule) && g_bosses->rule(N3_BR_LOOT) > 0)); RlRecTick(); RlMetaTick(); RlHudTick(Ms()); RlMovesTick(Ms()); RlShareTick();
         bossrush::RushResetTick();
         bossrush::RushPass();
         bossrush::RushWeatherTick(Ms());  // every pass, on or off: however a run ends, the weather goes back

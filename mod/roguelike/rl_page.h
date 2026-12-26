@@ -42,8 +42,8 @@ enum RlRow : int { kRwStart = 1, kRwClass, kRwSpirit, kRwTier, kRwCode, kRwDigit
 
 constexpr const char* kRlPlayHelp = "Full run: rooms of enemies and doors until you die, with a new character or your own build; afterwards your own character is as it was. Boss run: your own character and gear against bosses only, with a card after each boss.";
 constexpr const char* kRlRhythmHelp = N3_RHYTHM_BETA "Bosses fight in Boss Rush's rhythm: faster and slower stretches with openings to use. Not on Default. For the full run and the boss run, from the next run on, with records of its own.";
-constexpr const char* kRlWhoHelp = "New character: you pick a class and find everything in the run. My build: you keep your weapons, armour, stats, skills and soul cores, and rewards only add to them. The first enemies have your level. Each has its own records.";
-constexpr const char* kRlMetaCode = "Your upgrades are on: the rooms of a code stay the same, its rewards and finds can differ.";
+constexpr const char* kRlWhoHelp = "New character: you pick a class and get everything in the run. My build: you keep your weapons, armour, stats, skills and soul cores, and rewards only add to them. The first enemies have your level. Each has its own records.";
+constexpr const char* kRlMetaCode = "Your upgrades are on: the rooms of a code stay the same, its rewards and gear can differ.";
 uint32_t RlpKind(int k) { return k == n3run::kPkBuff ? kPgGreen : k == n3run::kPkDeal ? kPgYellow : kPgOrange; }
 void RlpCap(char* s) { if (*s >= 'a' && *s <= 'z') *s = (char)(*s - 32); }
 void RlpEndText(const RlEndInfo& e, char* out, int cap) {
@@ -63,10 +63,10 @@ void RlpRoot(const N3Pk* k, N3PkSink* s) {
     n3pk_title(s, "Roguelike");
     if (RlBusy(v.state)) {
         if (v.choice) {
-            n3pk_section(s, v.state == kRlPick ? v.kit[0] ? "What you start with" : "Choose a weapon" : v.state == kRlGear ? v.choice == 3 ? "You already carry two" : "Take or keep" : v.state == kRlShop ? "Spend Amrita" : "Choose a door");
+            n3pk_section(s, v.state == kRlPick ? v.kit[0] ? "What you start with" : v.choice == rl::kPowerPicks ? "Choose a starting power" : "Choose a weapon" : v.state == kRlGear ? v.choice == 3 ? "You already carry two" : "Take or keep" : v.state == kRlShop ? "Spend Amrita" : "Choose a door");
             for (int i = 0; i < v.choice && i < 8; ++i) {
                 const n3run::PickFace& f = v.face[i];
-                if (v.state == kRlGear && f.icon != n3run::kIcLeave && v.choice == 2) snprintf(t, sizeof t, "%s: %s", f.tag, f.name); else snprintf(t, sizeof t, "%s", f.name);
+                if (v.state == kRlGear && f.icon != n3run::kIcLeave && v.choice == 2) snprintf(t, sizeof t, "%s: %s", f.tag, f.name); else n3run::PickBoth(f.name, f.say, t, sizeof t);
                 n3pk_row(s, kRwTake + i, v.state == kRlDoors ? RlpKind(f.kind) : kPgWhite, t, v.state == kRlGear || v.state == kRlShop || (v.state == kRlDoors && i >= rl::kDoors) ? f.right : f.tag);
             }
             for (const char* at = v.state == kRlPick ? v.kit : ""; *at;) { const int n = (int)strcspn(at, "\n"); RlpNote(s, at, n); at += n + (at[n] != 0); }
@@ -113,7 +113,7 @@ void RlpRoot(const N3Pk* k, N3PkSink* s) {
     snprintf(t, sizeof t, "< %s >", brush::DiffName(c.tier)); n3pk_row(s, kRwTier, kPgWhite, "Difficulty", t);
     n3pk_row(s, kRwRhythm, kPgWhite, rhythm::kName, c.rhythm ? "[ON]" : "[OFF]");
     rl::Meta meta; if (g_rlp.meta) g_rlp.meta(&meta);
-    if (g_rlp.meta) { snprintf(t, sizeof t, "%s, %lld Embers", c.metaOn ? "on" : "off", (long long)meta.embers); n3pk_row(s, kRwMeta, kPgWhite, "Upgrades", t); }
+    if (g_rlp.meta) { snprintf(t, sizeof t, "%s, %lld upgrade points", c.metaOn ? "on" : "off", (long long)meta.embers); n3pk_row(s, kRwMeta, kPgWhite, "Upgrades", t); }
     n3pk_row(s, kRwCode, kPgWhite, "Run code", c.code ? "< My own >" : "< New for every run >");
     if (c.code) {
         char d[8], u[32]; int at = 0; snprintf(d, sizeof d, "%05d", c.code);
@@ -163,7 +163,7 @@ void RlpBuild(N3PkSink* s) {
             else if (k.kind == rl::kItSkill) snprintf(v, sizeof v, k.amount ? "Equipped" : "Learned");
             else if (pass == 1) snprintf(v, sizeof v, "Rank %d, %d uses", r.rank[d], rl::UsesOf(k, r.rank[d]));
             else snprintf(v, sizeof v, "Rank %d", r.rank[d]);
-            n3pk_row(s, kRwThing + d, rl::Active(r, d) ? kPgWhite : kPgDim, k.name, v);
+            char both[80]; n3run::PickBoth(k.name, pass == 5 ? n3run::PickPlain(k.key) : "", both, sizeof both); n3pk_row(s, kRwThing + d, rl::Active(r, d) ? kPgWhite : kPgDim, both, v);
             if (pass == 5) { const char* const say = n3run::PickRoomText(n3run::PickIndex(k.key), r.rank[d] - 1); RlpNote(s, say, (int)strlen(say)); continue; }
             if (pass || k.kind == rl::kItSkill) continue;
             const char* const over = rl::OverOf(combos, k.skillId);
@@ -174,6 +174,7 @@ void RlpBuild(N3PkSink* s) {
     if (!mine) n3pk_section(s, "Armour");
     for (int i = 0; i < rl::kSlots && !mine; ++i) { snprintf(v, sizeof v, "Level %d", (int)rl::Within(r.armour[i].level, 1, rl::kGearTop)); n3pk_row(s, kRwGear + 2 + i, kPgWhite, r.armour[i].name, v); }
     n3pk_section(s, mine ? "Stats" : "Class and stats");
+    if (r.power >= 0) { char both[80], say[96]; n3run::PickBoth(rl::PowerAt(r.power).name, rl::PowerAt(r.power).say, both, sizeof both); n3pk_row(s, kRwGear + 11, kPgWhite, both, r.powerRank > 1 ? "Starting power, stronger" : "Starting power"); rl::PowerText(r.power, r.powerRank, r.kiPct, say, sizeof say); RlpNote(s, say, (int)strlen(say)); }
     if (!mine) n3pk_row(s, kRwGear + 7, kPgWhite, "Class bonus", c.name);
     if (!mine && r.spirit >= 0) n3pk_row(s, kRwGear + 10, kPgWhite, rl::SpiritAt(r.spirit).name, "Guardian Spirit");
     for (int i = 0; i < rl::kStats; i += 2) {
@@ -253,19 +254,19 @@ void RlpMeta(N3PkSink* s) {
     n3pk_title(s, "Upgrades");
     n3pk_row(s, kRwMetaOn, kPgWhite, "Use my upgrades", c.metaOn ? "[ON]" : "[OFF]");
     if (rl::RankOf(m, rl::kMetaPouch)) { static const char* const kind[] = {"Second accessory", "Soul core"}; snprintf(a, sizeof a, "< %s >", kind[rl::MetaBonusOf(m, true, c.keepsake).pouch - 1]); n3pk_row(s, kRwKeepsake, c.metaOn ? kPgWhite : kPgDim, "The extra item", a); }
-    n3pk_note(s, kPgYellow, "You have %lld Embers.", (long long)m.embers);
+    n3pk_note(s, kPgYellow, "You have %lld upgrade points.", (long long)m.embers);
     n3pk_note(s, kPgDim, "You earn them in runs without help from Training.");
     n3pk_section(s, "Buy");
     for (int i = 0; i < rl::kMetaCount; ++i) {
         const int rk = rl::RankOf(m, i), cost = rl::MetaCost(i, rk);
         snprintf(a, sizeof a, "%s, %d of %d", rl::MetaAt(i).name, rk, rl::MetaAt(i).steps);
-        if (cost) snprintf(b, sizeof b, "A: %d Embers", cost); else snprintf(b, sizeof b, "complete");
+        if (cost) snprintf(b, sizeof b, "A: %d upgrade points", cost); else snprintf(b, sizeof b, "complete");
         n3pk_row(s, kRwMetaBuy + i, !cost ? kPgGreen : m.embers >= cost ? kPgWhite : kPgDim, a, b);
     }
     const int64_t spent = rl::MetaSpent(m);
-    if (spent > 0) { snprintf(b, sizeof b, "A: +%lld Embers", (long long)spent); n3pk_row(s, kRwMetaRefund, kPgWhite, "Give all upgrades back", b); }
+    if (spent > 0) { snprintf(b, sizeof b, "A: +%lld upgrade points", (long long)spent); n3pk_row(s, kRwMetaRefund, kPgWhite, "Give all upgrades back", b); }
     n3pk_section(s, "Milestones, each paid once");
-    for (int i = 0; i < rl::kMileCount; ++i) { const rl::MileDef& d = rl::MileAt(i); n3pk_note(s, m.miles & 1u << i ? kPgGreen : kPgDim, "%s: %s", d.text, m.miles & 1u << i ? "done" : (snprintf(b, sizeof b, "%d Embers", d.bonus), b)); }
+    for (int i = 0; i < rl::kMileCount; ++i) { const rl::MileDef& d = rl::MileAt(i); n3pk_note(s, m.miles & 1u << i ? kPgGreen : kPgDim, "%s: %s", d.text, m.miles & 1u << i ? "done" : (snprintf(b, sizeof b, "%d upgrade points", d.bonus), b)); }
 }
 void RlpRows(N3Pk* k, int page, N3PkSink* s) {
     switch (page) {
@@ -310,7 +311,7 @@ void RlpAct(N3Pk* k, int, int id, uint32_t action) {
         case kRwMeta: if (!dir) n3pk_push(k, kPgMeta); return;
         case kRwKeepsake: if (g_rlp.meta) { rl::Meta m; g_rlp.meta(&m); const int n = rl::RankOf(m, rl::kMetaPouch); if (n) c.keepsake = round(c.keepsake < n ? c.keepsake : n - 1, n); } break;
         case kRwMetaOn: c.metaOn = dir ? dir > 0 : !c.metaOn; break;
-        case kRwMetaRefund: if (!dir && g_rlp.metaRefund) { const int64_t back = g_rlp.metaRefund(); if (back > 0) n3pk_toast(k, kPgGreen, "You have %lld Embers more.", (long long)back); } return;
+        case kRwMetaRefund: if (!dir && g_rlp.metaRefund) { const int64_t back = g_rlp.metaRefund(); if (back > 0) n3pk_toast(k, kPgGreen, "You have %lld upgrade points more.", (long long)back); } return;
         case kRwBuild: if (!dir) n3pk_push(k, kPgBuild); return;
         case kRwEnd: if (!dir) n3pk_push(k, kPgEnd); return;
         case kRwStay: if (!dir) n3pk_pop(k); return;
@@ -335,7 +336,7 @@ void RlpAct(N3Pk* k, int, int id, uint32_t action) {
             else if (id >= kRwMetaBuy && id < kRwMetaBuy + rl::kMetaCount && !dir && g_rlp.metaBuy) {
                 const int m = id - kRwMetaBuy; rl::Meta now; g_rlp.meta(&now);
                 if (g_rlp.metaBuy(m)) n3pk_toast(k, kPgGreen, "%s: bought. For the next new character.", rl::MetaAt(m).name);
-                else n3pk_toast(k, kPgOrange, rl::RankOf(now, m) >= rl::MetaAt(m).steps ? "You have all steps of it." : "You have too few Embers for that.");
+                else n3pk_toast(k, kPgOrange, rl::RankOf(now, m) >= rl::MetaAt(m).steps ? "You have all steps of it." : "You have too few upgrade points for that.");
             }
             return;
     }
@@ -381,10 +382,10 @@ const char* RlpHelp(N3Pk*, int page, int id) {  // under the kit's lock
         case kRwMvX: case kRwMvY: return "Left / Right moves it, A puts it back to its usual place.";
         case kRwMvSize: return "Left / Right changes the size, A sets it back to 100 %.";
         case kRwHudX: case kRwHudY: return "Left / Right moves it, A puts it back to its usual place.";
-        case kRwMeta: return "Runs without help earn Embers, more for bosses and higher difficulties. They buy upgrades for your next new characters. My build earns Embers too, but plays without upgrades.";
-        case kRwMetaOn: return "Off: a new character starts without your upgrades. You keep them, and you earn Embers either way.";
+        case kRwMeta: return "Runs without help earn upgrade points, more for bosses and higher difficulties. They buy upgrades for your next new characters. My build earns upgrade points too, but plays without upgrades.";
+        case kRwMetaOn: return "Off: a new character starts without your upgrades. You keep them, and you earn upgrade points either way.";
         case kRwKeepsake: return "What your next new character starts with on top of its class. The run code decides which one it is.";
-        case kRwMetaRefund: return "Takes back every upgrade. You get all the Embers you paid for them.";
+        case kRwMetaRefund: return "Takes back every upgrade. You get all the upgrade points you paid for them.";
         case kRwHudSize: return "Left / Right changes the size, A sets it back to 100 %.";
         default: break;
     }
@@ -392,12 +393,12 @@ const char* RlpHelp(N3Pk*, int page, int id) {  // under the kit's lock
     if (id >= kRwTake && id < kRwTake + 8) {
         const n3run::PickFace& f = v.face[id - kRwTake];
         if (v.state == kRlShop || (v.state == kRlDoors && id >= kRwTake + rl::kDoors)) snprintf(t, sizeof t, "%s%s%s%s", f.text[0] ? f.text : "The three doors wait.", f.foot[0] ? " " : "", f.foot, f.foot[0] ? "." : "");
-        else if (v.state == kRlDoors) { const char* also = strstr(f.foot, "Also"); int n = also ? (int)(also - f.foot) : (int)strlen(f.foot);  // the second reward is in the door's own line
+        else if (v.state == kRlDoors) { const char* also = strstr(f.foot, "You also get"); int n = also ? (int)(also - f.foot) : (int)strlen(f.foot);  // the second reward is in the door's own line
             const size_t fl = strlen(f.text), ml = strlen(v.more[id - kRwTake]);
             if (fl + (size_t)n + ml > 232) n = 0;  // the help line holds no more
             const int mcap = fl + (size_t)n < 234 ? (int)(234 - fl - (size_t)n) : 0;
             snprintf(t, sizeof t, "%s %.*s%s%.*s", f.text, n, f.foot, n && !also ? ". " : "", mcap, v.more[id - kRwTake]); }
-        else snprintf(t, sizeof t, "%s %s%s A: %s.", f.text, f.foot, f.foot[0] ? "." : "", v.kit[0] ? id == kRwTake ? "the run begins" : "back to the Samurai weapon" : v.state == kRlPick ? "take this weapon" : id == kRwTake + v.choice - 1 ? "keep yours" : v.choice == 3 ? "it goes, the find takes its place" : !strcmp(f.right, "Second weapon") ? "take it, you lose nothing" : "take it, the old one is gone");
+        else snprintf(t, sizeof t, "%s %s%s A: %s.", f.text, f.foot, f.foot[0] ? "." : "", v.kit[0] ? id == kRwTake ? "the run begins" : "back to the Samurai weapon" : v.state == kRlPick ? v.choice == rl::kPowerPicks ? "take this power" : "take this weapon" : id == kRwTake + v.choice - 1 ? "keep yours" : v.choice == 3 ? "it goes, the new weapon takes its place" : !strcmp(f.right, "Second weapon") ? "take it, you lose nothing" : "take it, the old one is gone");
         return t;
     }
     if (id >= kRwPick && id < kRwPick + rl::kClasses) { const rl::ClassRow& k = rl::ClassAt(id - kRwPick); snprintf(t, sizeof t, "%s Class bonus: %s", k.what, k.text); return t; }

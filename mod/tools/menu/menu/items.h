@@ -451,11 +451,14 @@ int PageRowsBody(int* out, bool selectable) {
         const auto page = [&] { if (own) add(kModPageRow); own = false; };
         const bool rare = own && !strcmp(ModTabProvider(g_modTab)->title, "Advanced");  // the rarely changed rows of the mod: last
         if (modehome::GroupOfTab(g_modTab) >= 0) page();
+        int after = 0;  // a mod of several parts (Combat Flow): its page belongs to the part with the "Turn on" row
+        if (g_modTab >= 0 && g_modTab < modtabs::TabCount())
+            for (int i = 0; i < (int)modtabs::g_tabs[g_modTab].m.rows.size() && i < kModItemMax; ++i) if (modtabs::g_tabs[g_modTab].m.rows[i].key == "Enabled") { after = i; break; }
         if (g_modTab >= 0 && g_modTab < modtabs::TabCount())
             for (int i = 0; i < (int)modtabs::g_tabs[g_modTab].m.rows.size() && i < kModItemMax; ++i) {
                 if ((selectable && modtabs::IsAutoHeader(g_modTab, i)) || !colorrow::Listed(kModItemFirst + i)) continue;
                 add(kModItemFirst + i);
-                if (!i && !rare && modtabs::g_tabs[g_modTab].m.rows[0].type != n3m::kColor) page();  // never between a colour and its sliders
+                if (i == after && !rare && modtabs::g_tabs[g_modTab].m.rows[0].type != n3m::kColor) page();  // never between a colour and its sliders
             }
         page();
         if (ModCanReset(g_modTab)) add(kResetModRow);

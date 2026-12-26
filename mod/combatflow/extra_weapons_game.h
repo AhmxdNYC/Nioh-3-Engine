@@ -398,12 +398,22 @@ static void EwTick(void) {
     if (!wasOn && on) { Log("EXTRA WEAPONS: turned ON"); memset(g_ew_skip, 0, sizeof g_ew_skip); for (int s = 0; s < 2; ++s) if (g_ew_restore[s]) { g_ew_restore[s] = 0; EwSaveRestore(s); } }
     wasOn = on;
     const int menu = g_ew_want && now - (DWORD)g_ew_want < 3000;
-    if (!on && !g_ew_restore[0] && !g_ew_restore[1] && !menu && !g_ew_reqOn) return;  // OFF: nothing is read or called
+    if (!on && !g_ew_restore[0] && !g_ew_restore[1] && !menu && !g_ew_reqOn) {
+#ifdef N3_EW_HUD_H
+        EwHudClear();
+#endif
+        return;  // OFF: nothing is read or called
+    }
     if (!EwReady()) { if (menu) EwSnapNotReady(-1); return; }
     const uint8_t* gs = GameState();
     const int loading = !gs || gs[2], paused = gs && (gs[3] || gs[4]);
     uint64_t ctx = 0; const uint64_t inv = loading ? 0 : EwInv(&ctx);
-    if (!inv) { if (menu) EwSnapNotReady(0); tChange = now; return; }
+    if (!inv) {
+#ifdef N3_EW_HUD_H
+        EwHudClear();
+#endif
+        if (menu) EwSnapNotReady(0); tChange = now; return;
+    }
     const uint64_t pc = EwPc();
     int32_t style = -1, invStyle = -1; uint8_t alt = 0, b = 0;
     const int pcOk = pc && EwRd(pc + 0x2470, &style, 4) && (style == 0 || style == 1) && EwRd(inv + 0x23B62C, &invStyle, 4) && invStyle == style &&
@@ -419,7 +429,29 @@ static void EwTick(void) {
                 n0 == EW_NONE ? -1 : (int)n0, n1 == EW_NONE ? -1 : (int)n1, ls == style ? " - weapon switch seen" : "");
             ls = style; la = active;
         }
+#ifdef N3_EW_HUD_H
+        if (on && g_ewh_on) {
+            EwHudInput hi; memset(&hi, 0, sizeof hi);
+            hi.valid = 1; hi.style = style; hi.directMode = direct;
+            hi.activePos = (active == 0 || active == 1) ? g_ew_loaded[style][active] : -1;
+            if (hi.activePos < 0 || hi.activePos >= EW_MAXPOS) hi.activePos = active;
+            int bud = 3;
+            for (int p = 0; p < 3; ++p) {
+                const uint16_t id = g_ew_key[style][p].id;
+                if (id) {
+                    if (p == 2) hi.hasThird = 1;
+                    EwNameEnsure(id, &bud);
+                    const char* nm = EwNameCached(id);
+                    snprintf(hi.names[p], sizeof hi.names[p], "%s", nm && nm[0] ? nm : "Weapon");
+                }
+            }
+            EwHudPublish(&hi);
+        } else EwHudClear();
+#endif
     }
+#ifdef N3_EW_HUD_H
+    else EwHudClear();
+#endif
     int why = 0;
     if (acting) {
         const uint64_t sg = ((uint64_t)(style & 3) << 62) ^ ((uint64_t)(active & 3) << 60) ^ ((uint64_t)n0 << 30) ^ n1 ^ ((uint64_t)(paused != 0) << 59) ^ ((uint64_t)(alt & 2) << 57);

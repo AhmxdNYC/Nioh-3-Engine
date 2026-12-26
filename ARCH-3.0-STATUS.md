@@ -2,18 +2,18 @@
 
 This branch shows where the mod pack is going, so mods can be matched to it. **It is not a release.** Match and convert your mod against it, and open pull requests against `arch-3.0`. Every update here is one commit.
 
-State of this snapshot: it runs in the real game (Steam 3.00.02, one PC), all 30 mods load, and short checks of Roguelike, Boss Rush and arena changes passed. Not tested: online play, and what a player without the DLCs sees. Some of the newest parts have only been tested outside the game, and a few checks of the test that switches every mod on and off still fail.
+State of this snapshot: all mods load in the real game (Steam 3.00.02, one PC) in the build of today, and the offline tests pass, also the one that switches every mod on and off. What is new below has **not been played yet**, and the last few source changes (Engine Fix's start, the tools) are newer than the build that was started. Not tested: online play, game version 3.01.01, and what a player without the DLCs sees.
 
 New since the last snapshot:
 
-- **Roguelike** (`mod/roguelike`): Embers and upgrades that stay between runs, a shop between the rooms, drops at the room's level, soul cores, Guardian Spirits and skills in a run, a stronger start, easier first rooms and plainer texts. A run may change maps and may start inside a mission.
-- **Moves box**: a small panel with your martial arts and their inputs during a run.
-- **DLC checks**: bosses, enemies and arenas of a DLC need that DLC.
-- **Trips** (`mod/tools/trips`): the screen stays dark until the new arena is loaded, and the camera arrives with the player.
-- **One reset tool** for every page, and codes to share looks, trials, runs, HUD layouts and settings.
-- **Latest fixes**: a new Roguelike run after a death starts away from where you died, and nothing takes health outside a fight. The way home keeps your own start point (tested outside the game only).
-- **Combat Colors**: the Guardian Spirit attack has its own colour.
-- **Mod Forge**: Enable all, Disable all and Reset all mods.
+- **Combat Flow** (`mod/combatflow`): one mod in place of Cancel and Extra Weapons. Breaking off attacks, a third weapon for each style, and the speed of Guardian Spirit attacks. It takes over the settings of the two old mods.
+- **Replacing a mod**: one line in the manifest, `Replaces=`. Mod Forge, the installer, the updater and the loader follow it.
+- **Mod Forge, installer and updater keep no copy of what a mod says about itself.** Names, texts, rows and colours come from the mod's own manifest, so a change in a mod needs no edit there.
+- **A change inside one mod builds and tests that mod**, the cases it is part of and the link checks (`tools/fastrel`, `--base <last green commit>`). Shared code and releases still run everything.
+- **Architecture app** (`tools/arch`): a Live page that shows who edits, builds and tests what, a calmer look, closed groups with search.
+- **Roguelike**: more and different enemies in bigger groups, more Ki, starting powers, no loot on the ground, every Martial Art and ninjutsu with its levels, plain class names, cards with their real name and what they do.
+- **Leaving a run** after a used soul core no longer ends on the title screen, and no soul core starts by itself after loading (both tested outside the game only).
+- **Combat Colors**: a colour for talismans, on the weapon and for what is thrown or shot.
 
 ## What changed in the Enemy AI overhaul
 

@@ -9,7 +9,7 @@
 #include <vector>
 #pragma comment(lib, "d3d12.lib")
 #pragma comment(lib, "dxgi.lib")
-constexpr int kLayers = 11;
+constexpr int kLayers = 12;
 struct ExtLayer {
     uint8_t* px = nullptr;
     int w = 0, h = 0;

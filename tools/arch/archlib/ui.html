@@ -9,7 +9,7 @@ body{background:var(--bg);color:var(--mid);font:14px/1.45 "Segoe UI",system-ui,s
 button{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:left;cursor:pointer}
 button:focus-visible,input:focus-visible,select:focus-visible,tr:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
 h1,h2,h3{font-weight:600;color:var(--text);margin:0}
-h1{font-size:16px}h2{font-size:22px}h3{font-size:14px}
+h1{font-size:16px}h2{font-size:20px}h3{font-size:16px}
 code,pre{font-family:Consolas,"DejaVu Sans Mono",monospace;font-size:12.5px}
 .dim{color:var(--dim)}.gold{color:var(--gold)}.red{color:var(--red)}
 header{display:flex;align-items:center;gap:20px;padding:12px 20px;border-bottom:1px solid var(--line)}
@@ -18,26 +18,24 @@ header{display:flex;align-items:center;gap:20px;padding:12px 20px;border-bottom:
 #health.good i{background:var(--gold)}#health.bad i{background:var(--red)}#health.bad span{color:var(--red)}
 #at{white-space:nowrap}
 #alerts>div{display:flex;gap:16px;align-items:center;padding:10px 20px;border-bottom:1px solid var(--line)}
-#alerts .loud{background:var(--redbg);color:var(--text);box-shadow:inset 3px 0 var(--red)}
+#alerts .loud{background:var(--redbg);color:var(--text)}
 #alerts .ask span{white-space:normal}
-#alerts .note{box-shadow:inset 3px 0 var(--gold)}
 #alerts b{white-space:nowrap}#alerts span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 main{display:grid;grid-template-columns:232px minmax(0,1fr) 400px;min-height:0}
 main.noside{grid-template-columns:232px minmax(0,1fr) 0}
 main.noside #side{display:none}
 nav,#mid,#side{min-height:0;overflow:auto}
-nav{border-right:1px solid var(--line);padding:8px 0 20px}
-nav p{margin:16px 20px 4px;color:var(--faint);font-size:12px}
-nav button{display:flex;width:100%;padding:5px 20px;gap:8px}
+nav{border-right:1px solid var(--line);padding:0 0 20px}
+nav button{display:flex;gap:8px}nav .fold+div button{width:100%}
 nav button:hover,.row:hover,tbody tr:hover{background:var(--hover)}
-nav button.on{background:var(--on);color:var(--text);box-shadow:inset 3px 0 var(--gold)}
+nav button.on{background:var(--on);color:var(--text)}
 nav button span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 nav em{font-style:normal;color:var(--red)}
 #tabs{display:flex;gap:min(24px,1.5vw);padding:0 24px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:3}
 #tabs button{padding:11px 0 9px;color:var(--dim);border-bottom:2px solid transparent}
 #tabs button:hover{color:var(--text)}#tabs .on{color:var(--text);border-color:var(--gold)}
 .view{padding:20px 24px 40px}
-.view>p{max-width:80ch;margin:4px 0 20px}
+.view>p{max-width:80ch;margin:4px 0 20px}.fall{margin:0 0 8px}.row+.fall,.sec+.fall{margin-top:24px}
 #map{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 150px minmax(0,1fr);column-gap:64px;align-items:center;margin-top:8px}
 #map svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #map h3{margin-bottom:6px;color:var(--dim);font-weight:400}
@@ -48,8 +46,8 @@ nav em{font-style:normal;color:var(--red)}
 .row .n{float:right;color:var(--faint);font-size:12.5px}
 #hub{text-align:center;border:1px solid var(--gold);border-radius:6px;padding:14px 8px;color:var(--text);font-weight:600;background:var(--panel);overflow-wrap:anywhere;position:sticky;top:45vh}
 #hub small{display:block;font-weight:400;color:var(--dim)}
-.sec{margin-top:32px}.sec h3{padding-bottom:6px;border-bottom:1px solid var(--line2)}
-.jump{display:flex;flex-wrap:wrap;gap:4px 20px}.row .ok{color:var(--mid)}.row .n{padding-left:16px}#tabs{white-space:nowrap}.sec{scroll-margin-top:52px}
+.sec{margin-top:28px}.view>.sec:first-child{margin-top:0}.sec h3{padding-bottom:6px;border-bottom:1px solid var(--line2)}
+.row .ok{color:var(--mid)}.row .n{padding-left:16px}#tabs{white-space:nowrap}.sec{scroll-margin-top:52px}
 .gives{color:var(--gold)}.row.sub{padding-left:28px}
 .none{padding:8px 10px;color:var(--faint)}
 .bar{display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap}.bar.mid{align-items:center;gap:8px 20px;margin:0}
@@ -59,7 +57,7 @@ table{width:100%;border-collapse:collapse;table-layout:fixed}
 th{font-weight:400;color:var(--faint);text-align:left;padding:6px 8px;border-bottom:1px solid var(--line2);position:sticky;top:42px;background:var(--bg);z-index:2}
 td{padding:6px 8px;border-bottom:1px solid var(--line);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 tbody tr{cursor:pointer}tr.on td{background:var(--on)}
-td:nth-child(4){color:var(--text)}
+td:nth-child(3){color:var(--text)}
 .undeclared,.blocked,.broken,.row .undeclared,.row .blocked,.row .broken{color:var(--red)}.odd,.unresolved,.row .odd,.row .unresolved{color:var(--gold)}.declared{color:var(--dim)}
 #side{border-left:1px solid var(--line);background:var(--panel);padding:20px}
 #side h3{margin:0 0 4px;font-size:16px;overflow-wrap:anywhere}
@@ -82,7 +80,7 @@ main.full .view{padding:10px 20px 8px}main.full .key{margin-bottom:6px;min-heigh
 .line .on{color:var(--mid)}.line .on:before{background:var(--gold);border-color:var(--gold)}.line .was:before{background:var(--mid);border-color:var(--mid)}
 .line b{display:block;color:var(--text);font-weight:600}.line small{display:block;font-size:12.5px}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:16px}
-.two.one{grid-template-columns:minmax(0,1fr)}.two h3{margin-bottom:4px}
+.two.one{grid-template-columns:minmax(0,1fr)}.two h3{margin-bottom:4px}.map1{margin-bottom:24px}
 .net{display:block;width:100%;user-select:none}
 .net text{fill:var(--mid);font-size:12.5px;paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}
 /* a line says what it is: blue = expected, gold = a declared combo of two mods, red = a bad link. Picking a module only brightens its lines. */
@@ -124,10 +122,50 @@ main.full .view{padding:10px 20px 8px}main.full .key{margin-bottom:6px;min-heigh
 @media(max-width:1180px){main,main.noside{grid-template-columns:190px minmax(0,1fr)}#side{position:fixed;right:0;top:48px;bottom:0;width:min(400px,92vw);z-index:5;box-shadow:-12px 0 24px #0008}#map{column-gap:36px;grid-template-columns:minmax(0,1fr) 110px minmax(0,1fr)}main.time{display:block;overflow:auto}main.time #mid{overflow:visible}main.time #side{position:static;width:auto;box-shadow:none;border:0;border-top:1px solid var(--line)}
 main.full{grid-template-columns:minmax(0,1fr) 340px}main.full.noside{grid-template-columns:minmax(0,1fr)}main.full #side{position:static;width:auto;box-shadow:none}}
 @media(max-width:860px){main.full{grid-template-columns:minmax(0,1fr)}main.full #side{position:fixed;width:min(400px,92vw);box-shadow:-12px 0 24px #0008}}
+/* ---- groups that open, small menus, badges */
+:root{--green:#4CD98A;--greenbg:#12281D;--cyan:#52C7E8;--cyanbg:#122530;--amber:#F2B94B;--amberbg:#2A2110}
+[hidden]{display:none!important}
+.fold{display:flex;width:100%;align-items:center;gap:12px;padding:11px 10px;border-bottom:1px solid var(--line);color:var(--text)}
+.fold:hover{background:var(--hover)}.fold>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fold:before{content:"";width:6px;height:6px;border:solid var(--faint);border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);flex:none;margin:0 2px}.fold[aria-expanded=true]:before{transform:rotate(45deg)}
+.fold small,.fold em{font-size:12.5px;font-style:normal;white-space:nowrap}.fold small{color:var(--faint)}.fold em.bad{color:var(--red)}.fold em.soft{color:var(--gold)}
+.fold em.live{color:var(--green)}.fold em.live:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);margin-right:6px}
+.fbody{padding:4px 0 20px 10px}.fall{display:flex;gap:16px;font-size:12.5px}.fall button{color:var(--dim)}.fall button:hover{color:var(--text)}
+.pop{position:relative}.more{padding:5px 14px;border:1px solid var(--line2);border-radius:6px;color:var(--mid)}.more:hover,.more[aria-expanded=true]{background:var(--hover);color:var(--text)}.more.set:after{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--gold);margin-left:8px;vertical-align:2px}
+.menu{position:absolute;left:0;top:calc(100% + 6px);z-index:6;background:var(--panel);border:1px solid var(--line2);border-radius:8px;padding:8px;box-shadow:0 12px 28px #0009;min-width:250px}
+.menu.sw{flex-direction:column;gap:0}.menu.sw button{padding:8px;border-radius:4px}.menu.sw button:hover:enabled{background:var(--hover)}
+#livepill{display:flex;align-items:center;gap:8px;padding:4px 12px;border-radius:999px;border:1px solid var(--line2);background:var(--panel);color:var(--dim);font-size:12.5px;white-space:nowrap}
+#livepill:hover{border-color:var(--gold);color:var(--text)}#livepill i{width:8px;height:8px;border-radius:50%;background:var(--faint);flex:none}
+#livepill.on{color:var(--text)}#livepill.on i{background:var(--green)}#livepill.hot{border-color:var(--red);background:var(--redbg);color:var(--text)}#livepill.hot i{background:var(--red)}
+#find{width:100%;min-width:0}.nhead{padding:12px 16px 4px}.nhead .fall{margin:10px 4px 0}
+nav .fold{padding:10px 16px;border:0;width:100%}nav .fold+div button{padding:6px 16px 6px 36px}nav .dot{width:8px;height:8px;border-radius:50%;flex:none;align-self:center}
+.editing{--c:var(--amber);--b:var(--amberbg)}.building{--c:var(--blue2);--b:#15253B}.testing{--c:var(--green);--b:var(--greenbg)}.git{--c:var(--cyan);--b:var(--cyanbg)}.bad_{--c:var(--red);--b:var(--redbg)}.quiet_{--c:var(--dim);--b:var(--hover)}
+.dot{background:var(--c,var(--faint))}.pbadge{display:inline-block;padding:1px 9px;border-radius:999px;font-size:12.5px;font-weight:600;white-space:nowrap;color:var(--c);background:var(--b)}
+/* ---- Live */
+.bar.live{align-items:center;gap:12px;margin-bottom:20px}.bar.live input{flex:0 1 260px;min-width:120px;margin-left:auto}
+.lgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(380px,100%),1fr));gap:16px;margin-bottom:24px}
+.wcard{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px;display:flex;flex-direction:column;gap:8px;min-width:0}.wcard.wide{grid-column:1/-1}
+.whead{display:flex;align-items:center;gap:10px}.whead b{color:var(--text);font-size:16px;font-weight:600;min-width:0;overflow-wrap:anywhere}.whead .lnk{margin-left:auto;font-size:12.5px}.whead small+.lnk{margin-left:0}.whead small{margin-left:auto;color:var(--faint);font-size:12.5px;white-space:nowrap}
+.wnow{color:var(--text)}.wfoot{color:var(--faint);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wjob{display:flex;gap:10px;align-items:baseline}.wjob small{color:var(--dim);font-size:12.5px}
+.mpills{display:flex;flex-wrap:wrap;gap:8px}.mpill{padding:2px 9px;border-radius:4px;background:var(--hover);color:var(--text);font-size:12.5px}button.mpill:hover{color:var(--gold)}span.mpill{color:var(--dim)}
+.tests{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:2px 32px;border-top:1px solid var(--line);padding-top:8px}
+.test{display:flex;align-items:baseline;gap:10px;padding:4px 0;color:var(--dim)}.test i{width:8px;height:8px;border-radius:50%;flex:none;border:1.5px solid var(--faint)}
+.test span{flex:1;min-width:0}.test small{font-size:12.5px;white-space:nowrap}
+.test.running{color:var(--text)}.test.running i{background:var(--green);border-color:var(--green)}.test.passed i{background:var(--faint)}
+.test.failed{color:var(--red);font-weight:600}.test.failed i{background:var(--red);border-color:var(--red)}.test.stopped{color:var(--gold)}.test.stopped i{border-color:var(--gold)}
+.warn{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;padding:10px 14px;border-radius:8px;background:var(--redbg);color:var(--text);margin-bottom:12px}
+.lrow{display:grid;grid-template-columns:minmax(120px,1.2fr) minmax(0,2fr) auto;gap:16px;padding:7px 0;border-bottom:1px solid var(--line)}.lrow>*{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lrow small{color:var(--faint);font-size:12.5px}.lrow b{font-weight:400;color:var(--text)}
+.strip{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}.who{display:flex;align-items:center;gap:9px;padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);max-width:min(460px,100%);min-width:0}
+.who:hover{border-color:var(--line2);background:var(--hover)}.who.on{border-color:var(--gold)}.who b{color:var(--text);font-weight:600;white-space:nowrap}.who span{color:var(--dim);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.who .dot{width:8px;height:8px;border-radius:50%;flex:none}
+.netbox{position:relative}.net .mark{cursor:pointer}.net .mark rect{fill:var(--b);stroke:var(--c);stroke-width:1.4}.net .mark text{fill:var(--text);stroke:none;font-size:12px;font-weight:600}.net .mark:hover rect,.net .mark.on rect{stroke-width:2.6}
+.net .card.busy rect,.net g.busy>circle{stroke:var(--c);stroke-width:2.4}
+.net.live .card:not(.busy):not(.sel) rect{fill:#17181B;stroke:#303137}.net.live .card:not(.busy):not(.sel) text{fill:var(--faint)}.net.live path:not(.hot):not(.bad):not(.hit):not(.quiet):not(.off){opacity:.35}
+.bub{position:absolute;z-index:4;width:300px;background:var(--panel);border:1px solid var(--line2);border-radius:8px;padding:14px;box-shadow:0 12px 28px #0009;display:flex;flex-direction:column;gap:8px}
+@media(max-width:1180px){.fold{padding-left:6px}}
 </style></head><body>
-<header><h1>Architecture</h1><div id="health" role="status"><i></i><span>Reading the sources</span></div><div id="at" class="dim"></div></header>
+<header><h1>Architecture</h1><div id="health" role="status"><i></i><span>Reading the sources</span></div><button id="livepill" type="button" title="Open Live"><i></i><span>Looking</span></button><div id="at" class="dim"></div></header>
 <div id="alerts" aria-live="assertive"></div>
-<main class="noside"><nav aria-label="Modules"></nav><div id="mid"><div id="load">Reading the sources. The first look takes a few seconds.</div></div><aside id="side" aria-label="Details"></aside></main>
+<main class="noside"><nav aria-label="Modules"><div class="nhead"><input id="find" type="search" placeholder="Find a module" aria-label="Find a module"><div class="fall"></div></div><div id="nlist"></div></nav><div id="mid"><div id="load">Reading the sources</div></div><aside id="side" aria-label="Details"></aside></main>
 <script nonce="%NONCE%">
 "use strict";
 const T = new URLSearchParams(location.search).get("t") || "";
@@ -137,30 +175,99 @@ const $ = s => document.querySelector(s);
 const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; for (const k of kids) if (k != null) e.append(k); return e; };
 const btn = (cls, fn, ...kids) => { const b = el("button", cls, ...kids); b.type = "button"; b.onclick = fn; return b; };
 const BAD = new Set(["undeclared", "blocked", "broken"]);
-const SAY = {undeclared: "undeclared", blocked: "blocked: the owner has not said yes", broken: "one end missing", unresolved: "cannot be resolved", odd: "odd", declared: "declared"};
+const SAY = {undeclared: "undeclared", blocked: "blocked: the owner has not said yes", broken: "one end missing", unresolved: "target unknown", odd: "odd", declared: "declared"};
 const nice = n => (n || "").replace("feature:", "");
 const other = (l, side) => nice(l[side]) || (l.state === "unresolved" ? "(unknown)" : l.state === "undeclared" ? "(nothing)" : "(nobody)");
 const key = l => [l.kind, l.from, l.to, l.name].join("|");
 const plural = (n, w) => n + " " + w + (n === 1 ? "" : "s");
-let S = null, focus = "", view = "full", pick = null, group = null, off = null;
+let S = null, A = null, focus = "", view = "full", pick = null, group = null, off = null;
 let TL = null, tA = "now", tB = "", tN = "", tD = null;  // Over time: the data, the version shown, the one before it, the module picked, what changed
 let mN = "";  // Full map: the module picked
 const F = {q: "", kind: "", state: "", mod: ""};
+const LF = {q: ""};  // Live: the filter
+const LVS = {list: "List", full: "Full map", mods: "Mod to mod", map: "One module"};
+// what the page remembers is in cookies, because the port, and so everything else a browser keeps for a page, can be a new one at every start
+const cookie = (k, v) => { if (v == null) return decodeURIComponent((new RegExp("(?:^|; )" + k + "=([^;]*)").exec(document.cookie) || ["", ""])[1]); document.cookie = `${k}=${encodeURIComponent(v)}; max-age=34000000; path=/; SameSite=Strict`; };
+let LV = LVS[cookie("arch_live")] ? cookie("arch_live") : "list", said = "";  // Live: how it is shown; the mark whose words are open
+const shows = v => (view === "live" ? {full: "full", map: "map"}[LV] : view) === v;  // this map is on the page, in its own tab or in Live
+// ---- groups: closed until they are opened, and what was open is remembered
+const OPEN = new Set(cookie("arch_open").split("~").filter(Boolean));
+function setOpen(id, on) { OPEN.delete(id); if (on) OPEN.add(id); while (OPEN.size > 60) OPEN.delete(OPEN.values().next().value); cookie("arch_open", [...OPEN].join("~")); }
+// o: n = how many, live / bad / soft = the marks a closed group must show, force = open now (a search found something in it)
+function fold(id, name, o, fill) {
+  const box = el("div"), body = el("div", "fbody"), b = btn("fold", () => { const on = body.hidden; setOpen(id, on); put(on); }, el("span", "", name),
+    o.bad ? el("em", "bad", o.bad) : null, o.soft ? el("em", "soft", o.soft) : null, o.note ? el("small", "", o.note) : null, o.live ? el("em", "live", o.live) : null, o.n == null ? null : el("small", "", String(o.n)));
+  const put = on => { body.hidden = !on; b.setAttribute("aria-expanded", on); body.replaceChildren(...on ? [fill()].flat() : []); };
+  b.dataset.fold = id; put(!!o.force || OPEN.has(id)); box.append(b, body);
+  return box;
+}
+const foldAll = (ids, redraw) => [["Expand all", true], ["Collapse all", false]].map(([t, on]) => btn("", () => { ids().forEach(i => setOpen(i, on)); redraw(); }, t));
+// ---- a small menu for what is needed rarely
+let MENU = "";
+function menu(id, name, cls, ...items) {
+  const box = el("div", "menu " + cls, ...items), b = btn("more", () => { MENU = MENU === id ? "" : id; menus(); }, name);
+  b.setAttribute("aria-haspopup", "true"); box.dataset.menu = id; box.hidden = MENU !== id; b.setAttribute("aria-expanded", MENU === id);
+  return el("div", "pop", b, box);
+}
+function menus() { for (const m of document.querySelectorAll("[data-menu]")) { m.hidden = m.dataset.menu !== MENU; m.previousSibling.setAttribute("aria-expanded", !m.hidden); } }
+addEventListener("pointerdown", e => { if (MENU && !e.target.closest(".pop")) { MENU = ""; menus(); } if (said && !e.target.closest(".bub,.mark,.who")) { said = ""; NETS.forEach(bubble); } });
+const PHASES = {editing: "editing", building: "building", testing: "testing", git: "git"};
+const fmtAge = s => s == null || s >= 1e8 ? "" : s < 15 ? "now" : s < 60 ? `${Math.round(s)}s ago` : s < 3600 ? `${Math.round(s / 60)}m ago` : s < 86400 ? `${Math.round(s / 3600)}h ago` : `${Math.round(s / 86400)}d ago`;
+const took = s => s < 60 ? `${Math.floor(s)}s` : s < 3600 ? `${Math.floor(s / 60)}m ${Math.floor(s % 60)}s` : `${Math.floor(s / 3600)}h ${Math.floor(s % 3600 / 60)}m`;
+const since = t => { const e = el("small", "", took(Math.max(0, Date.now() / 1000 - t))); e.dataset.since = t; return e; };  // counts on by itself
+const ago = age => { const e = el("small", "", fmtAge(age)); if (age < 1e8) e.dataset.ago = Date.now() / 1000 - age; return e; };
+setInterval(() => document.querySelectorAll("[data-ago]").forEach(e => e.textContent = fmtAge(Date.now() / 1000 - e.dataset.ago)), 5000);
+setInterval(() => document.querySelectorAll("[data-since]").forEach(e => e.textContent = took(Math.max(0, Date.now() / 1000 - e.dataset.since))), 1000);
+function actFor(modKey) {
+  if (!A || !A.by_module) return null;
+  if (A.by_module[modKey]) return A.by_module[modKey];
+  const low = (modKey || "").toLowerCase();
+  for (const [k, v] of Object.entries(A.by_module)) if (k.toLowerCase() === low) return v;
+  return null;
+}
+// ---- who works: one entry per agent, or per checkout when nobody says its name
+const AREA = {ArchApp: "Architecture app", ModForge: "Mod Forge", Repo: "Other files", Tools: "Tools", Docs: "Docs", Release: "Release", shared: "Shared code", tests: "Tests", settings: "Settings"};
+const modName = k => N[k] ? title(k) : AREA[k] || k;
+const realKey = k => N[k] ? k : Object.keys(N).find(x => x.toLowerCase() === (k || "").toLowerCase()) || "";
+let CREW = [];
+function crew() {
+  const out = [];
+  for (const w of A && A.workers || []) {
+    if (!w.active && !w.tests) continue;
+    const jobs = new Map(), files = w.files || [];
+    for (const p of w.processes || []) { const k = p.phase + "|" + (p.module || ""), was = jobs.get(k); if (!was || was.age < p.age_s) jobs.set(k, {phase: p.phase, mods: p.modules || [], age: p.age_s, cmd: p.cmd}); }
+    const busy = [...new Set([...jobs.values()].flatMap(j => j.mods))], changed = [...new Set(files.map(f => f.module))], own = changed.filter(m => realKey(m) || AREA[m] && !["Repo", "shared", "tests", "settings"].includes(m));
+    const agents = (w.agents || []).length ? w.agents : [{worker: w.branch && w.branch !== "(detached)" ? w.branch : w.name, phase: w.phase, module: "", detail: "", role: "", age_s: w.latest_age_s, plain: true}];
+    const tester = Math.max(0, agents.findIndex(a => a.phase === "testing"));
+    agents.forEach((a, i) => {
+      const what = (a.detail || "").startsWith(a.worker + ": ") ? a.detail.slice(a.worker.length + 2) : a.detail, mods = a.module ? [a.module] : busy.length ? busy : a.plain ? changed : own.length < 5 ? own : [];
+      out.push({plain: !!a.plain, id: a.worker, name: a.worker, what, goal: a.role && a.role !== what ? a.role : "", state: PHASES[a.phase] ? a.phase : PHASES[w.phase] ? w.phase : "", mods, age: a.age_s, w, tests: i !== tester ? null : w.tests, jobs: i !== tester ? [] : [...jobs.values()]});
+    });
+  }
+  CREW = out;
+}
+const marksOf = k => CREW.filter(c => c.state && c.mods.some(m => realKey(m) === k));
+const markSig = () => JSON.stringify(CREW.filter(c => c.state).map(c => [c.name, c.state, c.mods]));
+const namesIn = wt => CREW.filter(c => c.w.name === wt).map(c => c.name).join(", ") || wt;
+const badge = c => el("span", "pbadge " + (c.state || (c.tests && c.tests.failed ? "bad_" : "quiet_")), c.state || (c.tests && c.tests.failed ? "tests failed" : "tests done"));
+const pills = xs => xs.length ? xs.map(m => realKey(m) ? btn("mpill", () => go(realKey(m)), modName(realKey(m))) : el("span", "mpill", modName(m))) : [];
 
 function readHash() {
   const h = new URLSearchParams(location.hash.slice(1));
-  view = ["full", "mods", "map", "links", "new", "guard", "time"].includes(h.get("v")) ? h.get("v") : "full";
+  view = ["full", "live", "mods", "map", "links", "new", "guard", "time"].includes(h.get("v")) ? h.get("v") : "full";
   focus = h.get("m") || ""; F.q = h.get("q") || ""; F.state = h.get("s") || ""; F.kind = h.get("k") || "";
   pick = h.get("l") || null;
   tA = h.get("t") || "now"; tB = h.get("b") || "";
-  tN = view === "time" && h.get("n") || ""; mN = view === "full" && h.get("n") || "";
+  if (view === "live" && LVS[h.get("w")]) LV = h.get("w");
+  tN = view === "time" && h.get("n") || ""; mN = shows("full") && h.get("n") || "";
 }
 function writeHash() {
   const h = new URLSearchParams({v: view});
   if (focus) h.set("m", focus);
   if (view === "links") { if (F.q) h.set("q", F.q); if (F.state) h.set("s", F.state); if (F.kind) h.set("k", F.kind); }
   if (view === "time") { h.set("t", tA); if (tB) h.set("b", tB); if (tN) h.set("n", tN); }
-  if (view === "full" && mN) h.set("n", mN);
+  if (view === "live") h.set("w", LV);
+  if (shows("full") && mN) h.set("n", mN);
   if (pick) h.set("l", pick);
   history.replaceState(null, "", "#" + h);
 }
@@ -178,15 +285,39 @@ async function load() {
   const d = await (await fetch(url("/state"))).json();
   if (d.loading) return;
   if (d.error && !d.links) { $("#load") && ($("#load").textContent = "Cannot read the repo: " + d.error); return; }
-  S = d; N = nodes();
-  if (!N[focus]) focus = Object.values(N).sort((a, b) => b.bad - a.bad || a.title.localeCompare(b.title))[0].k;
+  S = d; N = nodes(); crew();
+  if (!N[focus]) focus = Object.values(N).sort((a, b) => b.bad - a.bad || (b.role === "mod") - (a.role === "mod") || a.title.localeCompare(b.title))[0].k;
   draw();
+}
+async function loadActivity() {
+  try {
+    const d = await (await fetch(url("/activity"))).json();
+    A = d;
+    const was = markSig(); crew(); drawLivePill();
+    const gone = said && !CREW.some(c => c.state && said.startsWith(c.id + "|")); if (gone) said = "";  // the one that was looked at has ended
+    if (!S) return;
+    drawNav();
+    // a map stays as it is, only the marks on it move; the two that are no net or keep room for the names are drawn again when the marks changed
+    if (view === "live" && LV === "list" || gone && NETS.length || was !== markSig() && (look.v === "grid" && NETS.length || $("#map"))) drawMid();
+    else { NETS.forEach(p => { if (p.svg.isConnected) drawMarks(p); }); restrip(); }
+    const l = $("#livebox"); if (l && l.dataset.k) l.replaceWith(liveBox(l.dataset.k));
+  } catch (_) {}
+}
+function drawLivePill() {
+  const p = $("#livepill"); if (!p) return;
+  p.onclick = () => { view = "live"; pick = group = null; $("#mid").scrollTop = 0; draw(); };
+  if (!A || A.loading) { p.className = ""; p.lastChild.textContent = "Looking"; return; }
+  const c = A.counts || {}, n = CREW.filter(c => c.state).length, failed = (A.workers || []).reduce((n, w) => n + (w.tests ? w.tests.failed : 0), 0);
+  p.className = c.hotspots || failed ? "hot" : n ? "on" : "";
+  p.lastChild.textContent = [n ? `${n} working` : "Nobody working", c.hotspots && plural(c.hotspots, "overlap"), failed && `${plural(failed, "test")} failed`].filter(Boolean).join(", ");
 }
 function draw() {
   writeHash();
   $("#health").className = S.bad ? "bad" : "good";
-  $("#health span").textContent = S.health;
+  $("#health span").textContent = S.bad ? S.health.split("; ")[0] : S.health.split(". ")[0];  // the tabs have the counts
+  $("#health").title = S.health;
   $("#at").textContent = "checked " + S.at;
+  drawLivePill();
   drawAlerts(); drawNav(); drawMid(); drawSide();
 }
 
@@ -195,9 +326,8 @@ let notes = [];
 function drawAlerts() {
   const box = $("#alerts"); box.replaceChildren();
   if (S.error) box.append(el("div", "loud", el("b", "red", "Not checked"), el("span", "", S.error)));
-  if (S.ask.links.length || S.ask.problems.length) box.append(el("div", "loud", el("b", "red", S.ask.stop)));
-  for (const t of S.ask.links.slice(0, 12)) box.append(el("div", "loud ask", el("span", "", t.trim())));
-  for (const p of S.ask.problems.slice(0, 3)) box.append(el("div", "loud ask", el("span", "", p.what + (p.where ? ` [${p.where}]` : "")), btn("lnk", () => { view = "guard"; pick = group = null; draw(); }, "Show")));
+  for (const t of S.ask.links.slice(0, 12)) box.append(el("div", "loud ask", el("b", "red", "Waits for your yes"), el("span", "", t.trim())));
+  for (const p of S.ask.problems.slice(0, 3)) box.append(el("div", "loud ask", el("b", "red", "Waits for your yes"), el("span", "", p.what.replace(/(?:[\w.-]+\/)+(?=[\w.-]+ \()/g, "") + (p.where ? `, ${p.where}` : "")), btn("lnk", () => { view = "guard"; pick = group = null; draw(); }, "Show")));
   const list = (x, cls, head) => box.append(el("div", cls, el("b", cls === "loud" ? "red" : "gold", head),
     el("span", "", `${other(x, "from")} to ${other(x, "to")}, ${S.kinds[x.kind]} ${x.name}, ${x.file}:${x.line}`), btn("lnk", () => { pick = key(x); at = x; group = null; draw(); }, "Show")));
   for (const x of S.fresh.slice(0, 4)) list(x, "loud", x.state === "broken" ? "New link with a missing end" : x.state === "blocked" ? "New link from mod to mod, blocked" : "New undeclared link");
@@ -205,44 +335,152 @@ function drawAlerts() {
   for (const x of notes.slice(0, 3)) list(x, "note", "New link");
   document.title = (S.fresh.length ? `(${S.fresh.length}) ` : "") + "Nioh 3 architecture";
 }
+const ROLES = [["core", "Core"], ["mod", "Mods"], ["tool", "Tools"], ["feature", "Inside Engine Fix"]];
 function drawNav() {
-  const nav = $("nav"), top = nav.scrollTop; nav.replaceChildren();
-  for (const [role, name] of [["core", "Core"], ["mod", "Mods"], ["tool", "Tools"], ["feature", "Inside Engine Fix"]]) {
-    const xs = Object.values(N).filter(n => n.role === role).sort((a, b) => a.title.localeCompare(b.title));
+  const nav = $("nav"), top = nav.scrollTop, q = $("#find").value.trim().toLowerCase(), out = [];
+  for (const [role, name] of ROLES) {
+    const all = Object.values(N).filter(n => n.role === role).sort((a, b) => a.title.localeCompare(b.title)), xs = all.filter(n => !q || `${n.title} ${n.k}`.toLowerCase().includes(q));
     if (!xs.length) continue;
-    nav.append(el("p", "", name));
-    for (const n of xs) {
-      const b = btn(n.k === focus && view === "map" ? "on" : "", () => go(n.k), el("span", "", n.title), n.bad ? el("em", "", String(n.bad)) : null);
-      if (n.bad) b.title = plural(n.bad, "problem");
-      nav.append(b);
-    }
+    const live = all.filter(n => marksOf(n.k).length).length, bad = sum(all.map(n => n.bad));
+    out.push(fold("nav|" + role, name, {n: q ? `${xs.length} of ${all.length}` : all.length, live: live && `${live} active`, bad: bad && plural(bad, "problem"), force: !!q}, () => xs.map(n => {
+      const ms = marksOf(n.k), b = btn(n.k === focus && shows("map") ? "on" : "", () => go(n.k), el("span", "", n.title), n.bad ? el("em", "", String(n.bad)) : null, ms.length ? el("i", "dot " + ms[0].state) : null);
+      b.title = [...ms.map(c => `${c.name}: ${c.state}`), n.bad ? plural(n.bad, "problem") : ""].filter(Boolean).join("\n");
+      return b;
+    })));
   }
+  if (!out.length) out.push(el("div", "none", "No module has this name."));
+  const had = nav.contains(document.activeElement) && document.activeElement.dataset.fold;
+  $("#nlist").replaceChildren(...out);
+  if (had) $(`#nlist [data-fold=${JSON.stringify(had)}]`)?.focus({preventScroll: true});
   nav.scrollTop = top;
 }
-function go(k) { focus = k; view = "map"; pick = group = null; $("#mid").scrollTop = 0; draw(); }
+$("#find").oninput = () => S && drawNav();
+$("#find").onkeydown = e => { const b = e.key === "Enter" && $("#find").value && $("#nlist .fbody button"); if (b) b.click(); };
+$(".nhead .fall").append(...foldAll(() => ROLES.map(r => "nav|" + r[0]), drawNav));
+function go(k) { focus = k; said = ""; if (!(view === "live" && LV === "map")) view = "map"; pick = group = null; $("#mid").scrollTop = 0; draw(); }
 
 function drawMid() {
   const main = document.querySelector("main");
-  main.classList.toggle("time", view === "time"); main.classList.toggle("full", view === "full");
-  if (view === "full" || view === "map") main.classList.toggle("noside", !picked() && !group && !(view === "full" && mN));  // before the picture is made: it fills what is left
-  const mid = $("#mid"), top = mid.scrollTop, was = document.activeElement, had = was && was.id === "q";
-  const again = was && mid.contains(was) && (was.dataset.look ? `[data-look=${JSON.stringify(was.dataset.look)}]` : was.dataset.id ? `.net [data-id=${JSON.stringify(was.dataset.id)}]` : was.dataset.p ? `.net [role=button][data-p=${JSON.stringify(was.dataset.p)}]` : "");
+  main.classList.toggle("time", view === "time"); main.classList.toggle("full", view === "full" || view === "live" && LV !== "list");
+  if (shows("full") || shows("map") || view === "live") main.classList.toggle("noside", !picked() && !group && !(shows("full") && mN));  // before the picture is made: it fills what is left
+  const mid = $("#mid"), top = mid.scrollTop, was = document.activeElement, had = was && ["q", "lq"].includes(was.id) && [was.id, was.selectionStart, was.selectionEnd];
+  NETS = [];
+  const again = was && mid.contains(was) && (was.dataset.look ? `[data-look=${JSON.stringify(was.dataset.look)}]` : was.dataset.fold ? `[data-fold=${JSON.stringify(was.dataset.fold)}]` : was.dataset.lv ? `[data-lv=${was.dataset.lv}]` : was.dataset.id ? `.net [data-id=${JSON.stringify(was.dataset.id)}]` : was.dataset.p ? `.net [role=button][data-p=${JSON.stringify(was.dataset.p)}]` : "");
   const tabs = el("div"); tabs.id = "tabs";
-  for (const [v, t] of [["full", "Full map"], ["mods", "Mod to mod"], ["map", "One module"], ["links", `All links (${S.links.length})`], ["new", `New since ${S.base} (${S.added.length})`], ["guard", "Protection"], ["time", "Over time"]])
+  for (const [v, t] of [["full", "Full map"], ["live", "Live"], ["mods", "Mod to mod"], ["map", "One module"], ["links", `All links (${S.links.length})`], ["new", `New (${S.added.length})`], ["guard", "Protection"], ["time", "Over time"]])
     tabs.append(btn(v === view ? "on" : "", () => { view = v; pick = group = null; mid.scrollTop = 0; draw(); }, t));
+  tabs.children[5].title = `New since ${S.base}`;
   const body = el("div", "view");
   mid.replaceChildren(tabs, body);
-  ({full: drawFull, mods: drawMods, map: drawMap, links: drawLinks, new: drawNew, guard: drawGuard, time: drawTime})[view](body);
+  ({full: drawFull, live: drawLive, mods: drawMods, map: drawMap, links: drawLinks, new: drawNew, guard: drawGuard, time: drawTime})[view](body);
   mid.scrollTop = top;
-  if (had && $("#q")) $("#q").focus();
+  if (had && $("#" + had[0])) { const i = $("#" + had[0]); i.focus({preventScroll: true}); i.setSelectionRange(had[1], had[2]); }
   if (again && $(again)) $(again).focus({preventScroll: true});
   turned = false;
+}
+
+// ---- the test suites of one worker: what is tested, by a plain name; the command is on hover
+const TEST_ORDER = ["failed", "stopped", "running", "waiting", "not run", "passed"];
+function testsOf(t) {
+  const box = el("div", "tests");
+  for (const r of t.rows.slice().sort((a, b) => TEST_ORDER.indexOf(a.state) - TEST_ORDER.indexOf(b.state))) {
+    const x = el("div", "test " + r.state.replace(" ", "-"), el("i"), el("span", "", r.name), r.state === "running" ? since(r.start) : el("small", "", r.state));
+    x.title = r.script + (r.end ? `\n${took(r.end - r.start)}, ended ${new Date(r.end * 1000).toLocaleTimeString()}` : "") + (r.exit ? `, exit code ${r.exit}` : "");
+    box.append(x);
+  }
+  return box;
+}
+const testsLine = t => [t.total == null ? "Tests running" : t.live ? `${t.done} of ${t.total} tests done` : t.done < t.total ? `Tests stopped at ${t.done} of ${t.total}` : `${plural(t.total, "test")} done`,
+  t.failed ? `${t.failed} failed` : t.live || t.done < t.total ? "" : "all passed", t.live ? "" : fmtAge(Date.now() / 1000 - t.end)].filter(Boolean).join(", ");
+
+// ---- Live: who works on what, as a list or on a map
+function drawLive(body) {
+  if (!A || A.loading) { body.append(el("p", "dim", "Looking")); return; }
+  const bar = el("div", "bar live"), seg = el("div", "seg"); seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "Show the work as");
+  for (const [v, t] of Object.entries(LVS)) { const b = btn(LV === v ? "on" : "", () => setLV(v), t); b.dataset.lv = v; b.setAttribute("aria-pressed", LV === v); seg.append(b); }
+  bar.append(seg); body.append(bar);
+  if (LV === "list") { body.append(warnings()); return liveList(body, bar); }
+  body.append(strip());
+  if (LV === "map" && !CREW.some(c => c.mods.some(m => realKey(m) === focus)) && !setLV.by) { const k = CREW.flatMap(c => c.state ? c.mods.map(realKey) : []).find(Boolean); if (k) focus = k; }
+  if (LV === "map") return drawMap(body);
+  if (LV === "full") return drawFull(body);
+  const d = TL && TL.list && snap("now"), slot = el("div");
+  if (!d) { body.append(el("p", "dim", "Measuring the code")); if (!TL) loadTime(); return; }
+  body.append(key2("combos", d), slot);
+  net(slot, d, [d], 1, {v: "combos", sel: "", only: pairPicked(d), pick: id => { const k = Object.keys(d.ids).find(k => d.ids[k] === id && N[k]); if (k) { focus = k; setLV("map"); setLV.by = true; } }, pair: k => pickPair(d, k), height: innerHeight - slot.getBoundingClientRect().top - 16, fresh: new Set(S.unsaved), at: spotOf(d)});
+}
+function setLV(v) { LV = v; setLV.by = v === "map" && !!said; cookie("arch_live", v); pick = group = null; mN = ""; draw(); }
+// the module of the open mark, as the picture names it
+const spotOf = d => { const k = said && said.split("|")[1]; return k ? idOf(d, k) || "" : ""; };
+// the workers beside a map: a click goes to the module and says what is done there
+const restrip = () => { const s = $(".strip"); if (s) { s.previousSibling.remove(); s.replaceWith(strip()); } };
+function warnings() {
+  const box = el("div");
+  for (const h of A.hotspots || []) box.append(el("div", "warn", el("b", "red", `${modName(h.module)} is changed in ${h.workers.length} places`), el("span", "", h.workers.map(namesIn).join(" and ")), realKey(h.module) ? btn("lnk", () => go(realKey(h.module)), "Show") : null));
+  return box;
+}
+function strip() {
+  const out = document.createDocumentFragment(), box = el("div", "strip");
+  for (const c of CREW) if (c.state || c.tests && c.tests.failed) {
+    const k = c.state ? c.mods.map(realKey).find(Boolean) : "", b = btn("who" + (said && said.split("|")[0] === c.id ? " on" : ""), () => show(c, k), el("i", "dot " + (c.state || (c.tests && c.tests.failed ? "bad_" : "quiet_"))), el("b", "", c.name),
+      el("span", "", [c.state, c.mods.length ? c.mods.slice(0, 2).map(m => modName(realKey(m) || m)).join(", ") : c.plain ? "" : "whole package", c.tests ? testsLine(c.tests) : c.what].filter(Boolean).join(" \u00b7 ")));
+    b.title = [c.goal, c.what].filter(Boolean).join("\n");
+    box.append(b);
+  }
+  if (!box.firstChild) box.append(el("span", "dim", "Nobody is working right now."));
+  out.append(warnings(), box); return out;
+}
+function show(c, k) {
+  if (!k) { said = ""; setLV("list"); return; }  // it is on no module: its card says the rest
+  said = said === c.id + "|" + k ? "" : c.id + "|" + k; mN = ""; pick = group = null;
+  if (LV === "map" && said) { focus = k; setLV.by = true; }
+  draw();
+  if (said) $(".net .mark.on")?.scrollIntoView({block: "center", inline: "center"});
+}
+function liveList(body, bar) {
+  const q = el("input"); q.id = "lq"; q.type = "search"; q.placeholder = "Filter"; q.setAttribute("aria-label", "Filter by module, name, branch or file"); q.value = LF.q; q.oninput = () => { LF.q = q.value; drawMid(); };
+  bar.append(q);
+  const ql = LF.q.trim().toLowerCase(), has = (...xs) => !ql || xs.flat().some(s => String(s || "").toLowerCase().includes(ql)), names = ms => (ms || []).flatMap(m => [m, modName(m)]);
+  const cs = CREW.filter(c => has(c.name, c.what, c.goal, c.w.name, c.w.branch, names(c.mods), (c.w.files || []).map(f => f.file), c.jobs.map(j => j.cmd), c.tests ? c.tests.rows.map(r => r.name) : []));
+  const cards = el("div", "lgrid");
+  for (const c of cs) {
+    const fs = c.w.files || [], card = el("div", "wcard" + (c.tests ? " wide" : ""), el("div", "whead", el("b", "", c.name), badge(c), c.state && c.age >= 60 ? ago(c.age) : null, c.state && c.mods.some(realKey) ? btn("lnk", () => { said = ""; LV = "full"; cookie("arch_live", LV); show(c, c.mods.map(realKey).find(Boolean)); }, "Map") : null), c.what ? el("div", "wnow", c.what) : null, c.goal ? el("div", "dim", c.goal) : null, c.mods.length || !c.plain ? el("div", "mpills", ...(c.mods.length ? pills(c.mods) : [el("span", "mpill", "whole package")])) : null);
+    for (const j of c.jobs.slice(0, 6)) { const x = el("div", "wjob", el("span", "", `${j.phase[0].toUpperCase()}${j.phase.slice(1)} ${j.mods.map(modName).join(", ")}`), since(Date.now() / 1000 - j.age)); x.title = j.cmd; card.append(x); }
+    if (c.tests) card.append(el("div", c.tests.failed ? "red" : "wnow", testsLine(c.tests)), testsOf(c.tests));
+    const foot = el("div", "wfoot", [c.w.path && c.w.branch !== c.name && c.w.branch, c.w.file_count && `${plural(c.w.file_count, "file")} changed, last ${fs[0].file.split("/").pop()} ${fmtAge(fs[0].age_s)}`].filter(Boolean).join(" \u00b7 "));
+    foot.title = [c.w.path, c.w.last_commit && `Last commit: ${c.w.last_commit}, ${fmtAge(c.w.last_commit_age_s)}`, ...fs.map(f => `${f.file}, ${fmtAge(f.age_s)}`)].filter(Boolean).join("\n");
+    if (foot.textContent) card.append(foot);
+    cards.append(card);
+  }
+  body.append(cs.length ? cards : el("p", "dim", ql ? "Nobody at work matches." : "Nobody is working right now."));
+  const row = (a, b, age, tip) => { const r = el("div", "lrow", el("b", "", a), el("span", "dim", b), ago(age)); r.title = tip || ""; return r; };
+  const others = (A.workers || []).filter(w => !w.active && !w.tests && has(w.name, w.branch, w.last_commit, names(w.modules), (w.files || []).map(f => f.file))), fresh = others.filter(w => w.phase === "recent" || w.phase === "committed"), old = others.filter(w => !fresh.includes(w));
+  const tree = w => row(w.branch === "(detached)" ? w.name : w.branch, [w.file_count && `${plural(w.file_count, "file")} not committed`, (w.modules || []).slice(0, 4).map(modName).join(", "), w.last_commit].filter(Boolean).join(" \u00b7 "), w.latest_age_s, [w.path, ...(w.files || []).map(f => f.file)].join("\n"));
+  const built = (A.rebuilt || []).filter(r => has(r.name, r.file, names([r.module]), r.worktree, r.branch));
+  const seen = new Set(), evs = (A.events || []).filter(e => has(e.text, names([e.module]), e.worktree) && !seen.has(e.at + e.text) && seen.add(e.at + e.text));
+  const verb = e => /^Edited /.test(e.text) ? "Edited " + e.text.slice(7).split(" (")[0].split("/").pop() : e.text.split(/ on |: /)[0];
+  const add = (id, name, xs, fill, soft) => xs.length && body.append(fold("live|" + id, name, {n: xs.length, soft, force: !!ql}, () => xs.map(fill)));
+  add("built", "Built in the last hour", built, r => row(r.name, `${modName(r.module)} \u00b7 ${namesIn(r.worktree)}`, r.age_s, `${r.file}\n${r.kb} KB, ${r.at}\n${r.branch}`));
+  add("recent", "Worked on lately", fresh, tree);
+  add("old", "Old checkouts", old, tree, (n => n && `${n} with changes`)(old.filter(w => w.file_count).length));
+  add("events", "What happened", evs, e => row(verb(e), [e.module && modName(e.module), namesIn(e.worktree)].filter(Boolean).join(" \u00b7 "), A.ts - e.ts, e.text));
+}
+// in the panel of a module: who is on it now
+function liveBox(k) {
+  const box = el("div"), ms = marksOf(k), la = actFor(k); box.id = "livebox"; box.dataset.k = k;
+  if (!ms.length) return box;
+  const s = el("section", "", el("h3", "", "Being worked on"));
+  if (la && la.collision) s.append(el("div", "red", "Changed in more than one place"));
+  for (const c of ms) s.append(el("div", "row", el("div", "whead", el("b", "", c.name), badge(c)), c.what || c.goal ? el("div", "dim", c.what || c.goal) : null));
+  s.append(btn("lnk", () => { view = "live"; LV = "list"; LF.q = title(k); draw(); }, "Open in Live"));
+  box.append(s); return box;
 }
 
 // ---- the first view: two mods and what they give the player together
 function drawMods(body) {
   const bad = S.pairs.some(p => p.bad);
-  body.append(el("h2", bad ? "red" : "", S.mods_line), el("p", "", S.mods_all), el("p", "dim", "Only links between two mods. Tools, menu pages and Core links are in Full map and in All links."));
+  body.append(el("h2", bad ? "red" : "", S.mods_line.split(". ")[0]), el("p", "dim", (/\((\d+ blocked[^)]*)\)/.exec(S.mods_all) || ["", S.mods_all])[1] + (/Not known: (\d+)/.test(S.mods_all) ? `, ${/Not known: (\d+)/.exec(S.mods_all)[1]} not known` : "")));  // the pairs are the rows below
+  body.lastChild.title = S.mods_all;
   for (const [g, name] of Object.entries(S.groups)) {
     const ps = S.pairs.filter(p => p.group === g);
     if (!ps.length) continue;
@@ -251,7 +489,7 @@ function drawMods(body) {
       const id = "pair|" + p.a + "|" + p.b;
       s.append(btn("row" + (group === id ? " on" : ""), () => { group = id; pick = null; draw(); },
         el("span", "n", p.bad ? el("span", "undeclared", plural(p.bad, "problem")) : plural(p.links.length, "link")),
-        el("b", "", `${title(p.a)} + ${title(p.b)}`), el("div", p.gives.length ? "gives" : "dim", p.gives.join("; ") || (p.combo ? "A combo without a text for the player" : "No combo declared"))));
+        el("b", "", `${title(p.a)} + ${title(p.b)}`), el("div", p.gives.length ? "gives" : "dim", p.gives.join("; ") || (p.combo ? "A combo without a text for the player" : ""))));
       if (p.bad) for (const l of p.links.filter(l => BAD.has(l.state)).slice(0, 3))
         s.append(btn("row sub", () => { pick = key(l); at = l; group = id; draw(); }, el("span", "red", `${title(l.from)} to ${title(l.to)}: ${S.kinds[l.kind]} ${l.name}`), el("small", "", `${l.file}:${l.line}`)));
       if (p.bad > 3) s.append(btn("row sub lnk", () => { group = id; pick = null; draw(); }, `and ${p.bad - 3} more`));
@@ -281,7 +519,7 @@ function column(side, head, empty) {
     const id = side + "|" + r.k;
     const b = btn("row" + (group === id ? " on" : ""), () => { group = id; pick = null; draw(); },
       el("span", "n", r.bad ? el("span", "red", plural(r.bad, "problem")) : String(r.xs.length)), el("b", "", title(r.k)), el("small", "", kindsOf(r.xs)));
-    b.dataset.bad = r.bad ? 1 : ""; b.dataset.combo = r.combo ? 1 : ""; b.title = kindsOf(r.xs); b.ondblclick = () => N[r.k] && go(r.k);
+    b.dataset.bad = r.bad ? 1 : ""; b.dataset.combo = r.combo ? 1 : ""; b.title = kindsOf(r.xs); for (const c of marksOf(r.k)) b.append(el("span", "pbadge " + c.state, `${c.name}, ${c.state}`)); b.ondblclick = () => N[r.k] && go(r.k);
     col.append(b);
   }
   if (!rows.length) col.append(el("div", "none", empty));
@@ -289,7 +527,8 @@ function column(side, head, empty) {
 }
 function drawMap(body) {
   const n = N[focus], m = S.modules[focus];
-  body.append(el("h2", "", n.title), el("p", "dim", m ? (m.about || m.folder) : "A feature compiled into Engine Fix"));
+  body.append(el("h2", "", n.title), el("p", "dim", m ? (m.about || m.folder) : "Part of Engine Fix"));
+  if (look.v === "web") for (const c of marksOf(focus)) body.append(el("p", "", el("span", "pbadge " + c.state, `${c.name}, ${c.state}`), " " + (c.what || "")));
   body.append(lookBar(true));
   if (look.v !== "web") drawOne(body); else {
   const map = el("div"); map.id = "map";
@@ -313,7 +552,7 @@ function drawMap(body) {
   wires();
   if (m && (!off || off.m !== focus || off.at !== S.at)) {
     const want = focus, at = S.at;
-    fetch(url("/explain", {m: want})).then(r => r.json()).then(rows => { off = {m: want, at, rows}; if (focus === want && view === "map") drawMid(); });
+    fetch(url("/explain", {m: want})).then(r => r.json()).then(rows => { off = {m: want, at, rows}; if (focus === want && shows("map")) drawMid(); });
   }
 }
 // this module and its neighbours, in the view that was picked
@@ -323,9 +562,9 @@ function drawOne(body) {
   const mods = {}, ids = {}, roles = {mod: 0, tool: 0, core: 0};
   for (const k of near) { const role = N[k] ? N[k].role : "mod"; mods[k] = {title: title(k), role, lines: 0, dlls: []}; ids[k] = k; roles[role] = (roles[role] || 0) + 1; }
   const d = {id: "now", label: title(focus), modules: mods, ids, links: xs, one: true, part: N[focus].role === "feature", numbers: {modules: near.size, links: xs.length, tools: roles.tool, core: roles.core}}, slot = el("div", "one"), l = picked();
-  body.append(key2(d), slot);
+  body.append(key2(look.v, d), slot);
   const [dir, k] = group && !group.startsWith("pair|") ? [group.slice(0, group.indexOf("|")), group.slice(group.indexOf("|") + 1)] : [];
-  net(slot, d, [d], 1, {one: focus, sel: dir ? k : "", only: l && ids[l.from] && ids[l.to] ? [l.from, l.to].sort().join("|") : pairPicked(d), fresh: new Set(S.unsaved), height: innerHeight - slot.getBoundingClientRect().top - 40,
+  net(slot, d, [d], 1, {one: focus, at: view === "live" && said ? spotOf(d) : "", sel: dir ? k : "", only: l && ids[l.from] && ids[l.to] ? [l.from, l.to].sort().join("|") : pairPicked(d), fresh: new Set(S.unsaved), height: innerHeight - slot.getBoundingClientRect().top - 40,
     pick: k => { group = k && k !== focus ? "both|" + k : null; pick = null; draw(); }, pair: k => pickPair(d, k)});
 }
 function wires() {
@@ -345,19 +584,26 @@ function wires() {
   }
   map.prepend(svg);
 }
-addEventListener("resize", () => S && (view === "time" || view === "full" || view === "map" && look.v !== "web" ? drawMid() : wires()));
+addEventListener("resize", () => S && (view === "time" || shows("full") || view === "live" && LV !== "list" || shows("map") && look.v !== "web" ? drawMid() : wires()));
 
 // ---- tables
-function table(xs, empty) {
-  if (!xs.length) return el("div", "none", empty);
+// the links of one list, by the module they start from: closed, with what is wrong in them on the closed line
+function byModule(where, xs, empty, force, redraw) {
+  if (!xs.length) return [el("div", "none", empty)];
+  const by = new Map(), n = (ls, f) => ls.filter(f).length, soft = l => l.state === "unresolved" || l.state === "odd", now = picked();
+  for (const l of xs) { if (!by.has(l.from)) by.set(l.from, []); by.get(l.from).push(l); }
+  const gs = [...by].map(([k, ls]) => ({k, ls, bad: n(ls, l => BAD.has(l.state)), soft: n(ls, soft)})).sort((a, b) => b.bad - a.bad || (title(a.k) || "~").localeCompare(title(b.k) || "~")), id = g => where + "|" + g.k;
+  return [el("div", "fall", ...foldAll(() => gs.map(id), redraw)), ...gs.map(g => fold(id(g), title(g.k) || "(nobody)", {n: g.ls.length, bad: g.bad && plural(g.bad, "problem"), note: g.soft && `${g.soft} unclear`, force: force || now && g.ls.includes(now)}, () => table(g.ls)))];
+}
+function table(xs) {
   const t = el("table"), head = el("tr"), tb = el("tbody"), cg = el("colgroup");
-  for (const w of ["15%", "15%", "17%", "", "19%", "118px"]) { const c = el("col"); if (w) c.style.width = w; cg.append(c); }
-  for (const h of ["From", "To", "Kind", "Name", "Where", "State"]) head.append(el("th", "", h));
+  for (const w of ["19%", "18%", "", "22%", "128px"]) { const c = el("col"); if (w) c.style.width = w; cg.append(c); }
+  for (const h of ["To", "Kind", "Name", "Where", "State"]) head.append(el("th", "", h));
   for (const l of xs) {
-    const tr = el("tr", pick === key(l) ? "on" : "", el("td", "", title(l.from) || "(nobody)"), el("td", "", l.to ? title(l.to) : other(l, "to")), el("td", "dim", S.kinds[l.kind]),
+    const tr = el("tr", pick === key(l) ? "on" : "", el("td", "", l.to ? title(l.to) : other(l, "to")), el("td", "dim", S.kinds[l.kind]),
       el("td", "", l.name), el("td", "dim", `${l.file.split("/").pop()}:${l.line}`), el("td", l.state, SAY[l.state]));
     tr.tabIndex = 0; tr.title = `${l.name}\n${l.file}:${l.line}\n${l.why}`;
-    tr.onclick = () => { pick = key(l); at = l; group = null; writeHash(); tb.querySelector(".on")?.classList.remove("on"); tr.classList.add("on"); drawSide(); };
+    tr.onclick = () => { pick = key(l); at = l; group = null; writeHash(); document.querySelectorAll("#mid tr.on").forEach(x => x.classList.remove("on")); tr.classList.add("on"); drawSide(); };
     tr.onkeydown = e => { if (e.key === "Enter") tr.onclick(); };
     tb.append(tr);
   }
@@ -378,7 +624,8 @@ function drawLinks(body) {
     const words = F.q.toLowerCase().split(/\s+/).filter(Boolean);
     const xs = S.links.filter(l => (!F.kind || l.kind === F.kind) && (!F.state || (F.state === "problem" ? BAD.has(l.state) : l.state === F.state)) && (!F.mod || l.from === F.mod || l.to === F.mod)
       && words.every(w => `${title(l.from)} ${l.from} ${title(l.to)} ${l.to} ${l.name} ${l.file}:${l.line} ${l.why} ${S.kinds[l.kind]}`.toLowerCase().includes(w)));
-    slot.replaceChildren(el("p", "dim", plural(xs.length, "link")), table(xs, "No link matches. Clear a filter to see more."));
+    const some = xs.length < S.links.length;
+    slot.replaceChildren(some ? el("p", "dim", plural(xs.length, "link")) : "", ...byModule("links", xs, "No link matches.", some && xs.length <= 150, fill));
   };
   q.oninput = () => { F.q = q.value; fill(); writeHash(); };
   body.append(el("div", "bar", q,
@@ -388,10 +635,8 @@ function drawLinks(body) {
   fill();
 }
 function drawNew(body) {
-  body.append(el("h2", "", `New since ${S.base}`), el("p", "dim", "Compared with git: where this branch left it. Saved and uncommitted changes count."), table(S.added, "No link was added."));
-  const s = el("div", "sec", el("h3", "", `Gone since ${S.base} (${S.gone.length})`));
-  s.append(S.gone.length ? table(S.gone, "") : el("div", "none", "No link was removed."));
-  body.append(s);
+  body.append(...byModule("new", S.added, "No link was added.", false, drawMid));
+  if (S.gone.length) body.append(el("div", "sec", el("h3", "", `Gone since ${S.base} (${S.gone.length})`), ...byModule("gone", S.gone, "", false, drawMid)));
 }
 
 // ---- everything that stops a change from breaking the code, and the last test run
@@ -405,26 +650,24 @@ setInterval(() => { if (S && view === "guard") loadChecks(); }, 5000);
 function drawGuard(body) {
   if (!C) { body.append(el("p", "dim", "Reading the checks.")); loadChecks(); return; }
   if (C.error) { body.append(el("p", "red", "Cannot read the checks: " + C.error)); return; }
-  body.append(el("h2", C.bad ? "red" : "", C.state), el("p", "dim", `${C.head} Commit check: ${C.hook}.`));
-  const jump = el("div", "jump"); body.append(jump);
-  const said = (name, xs, none, row) => { const s = section(name, xs.length); for (const x of xs) s.append(row(x)); if (!xs.length) s.append(el("div", "none", none)); return s; };
-  const section = (name, n) => { const s = el("div", "sec", el("h3", "", n == null ? name : `${name} (${n})`)); jump.append(btn("lnk", () => s.scrollIntoView(), n == null ? name : `${name} (${n})`)); body.append(s); return s; };
+  body.append(el("h2", C.bad ? "red" : "", C.state), el("p", C.hook === "installed" ? "dim" : "red", `Commit check: ${C.hook}`));
+  body.firstChild.title = C.head;
+  const section = (name, n) => { const s = el("div", "sec", el("h3", "", `${name} (${n})`)); body.append(s); return s; }, box = () => el("div");
   const rows = (s, xs) => { for (const r of xs) {
     const b = btn("row" + (check === r.id ? " on" : ""), () => { check = r.id; pick = group = null; draw(); },
-      el("span", "n " + (r.result ? r.result.bad ? "undeclared" : r.result.ok ? "ok" : "odd" : ""), r.says), el("b", r.protects ? "" : "red", r.protects || "No text: add protects in suites.json"), el("small", "", `${r.when.join(", ")}  ·  ${r.id}`));
+      el("span", "n " + (r.result ? r.result.bad ? "undeclared" : r.result.ok ? "ok" : "odd" : ""), r.says), el("b", r.protects ? "" : "red", r.protects || "No text: add protects in suites.json"), el("small", "", r.when.join(", ")));
+    b.title = r.id;
     s.append(b);
-  } };
-  if (S.ask.problems.length) said("Waits for your yes", S.ask.problems, "", p => el("div", "row", el("b", "red", p.what), el("small", "", p.where), el("div", "", p.ask)));
-  said("Changes you agreed to", S.ask.approved, "No commit says so yet.", a => el("div", "row", el("b", "", a.words), el("small", "", `${a.title}  ·  ${a.commit}, ${a.date}, ${a.by}`)))
-    .append(el("div", "none", "Written by whoever made the commit. If you did not say one of these, that change was not yours."));
+  } return s; };
+  if (S.ask.problems.length) { const s = section("Waits for your yes", S.ask.problems.length); for (const p of S.ask.problems) s.append(el("div", "row", el("b", "red", p.what), el("small", "", p.where))); }
+  const agreed = a => { const r = el("div", "row", el("b", "", a.words), el("small", "", `${a.title}  ·  ${a.date}`)); r.title = `Commit ${a.commit} by ${a.by}`; return r; };
   const failed = C.groups.flatMap(g => g.rows).filter(r => r.result && r.result.bad);
   if (failed.length) rows(section("Failed in the last run", failed.length), failed);
-  const gap = () => { const s = section("Not protected"); s.append(el("div", "none", "Only a real game run can show this:")); for (const t of C.only_in_game) s.append(el("div", "row", t)); for (const t of C.not_run) s.append(el("div", "row", el("b", "gold", "Exists but is not run: "), t)); };
-  for (const g of C.groups) {
-    if (g.key === "units") gap();  // before the long list
-    const s = section(g.title, g.rows.length);
-    if (g.rows.length) rows(s, g.rows); else s.append(el("div", "none", "No check for this yet."));
-  }
+  const gs = C.groups.map(g => ["guard|" + g.key, g]), wrong = g => g.rows.filter(r => r.result && r.result.bad).length, mute = g => g.rows.filter(r => !r.protects).length;
+  body.append(el("div", "fall", ...foldAll(() => ["guard|yes", "guard|game", ...gs.map(g => g[0])], drawMid)));
+  if (S.ask.approved.length) body.append(fold("guard|yes", "Changes you agreed to", {n: S.ask.approved.length}, () => [el("div", "none", "If you did not say one of these, that change was not yours."), ...S.ask.approved.map(agreed)]));
+  for (const [id, g] of gs) body.append(fold(id, g.title, {n: g.rows.length, bad: wrong(g) && `${wrong(g)} failed`, soft: !g.rows.length ? "no check yet" : mute(g) && `${mute(g)} without a text`}, () => rows(box(), g.rows)));
+  body.append(fold("guard|game", "Only a real game run shows this", {n: C.only_in_game.length + C.not_run.length, soft: C.not_run.length && `${C.not_run.length} not run`}, () => [...C.not_run.map(t => el("div", "row", el("b", "gold", "Exists but is not run: "), t)), ...C.only_in_game.map(t => el("div", "row", t))]));
 }
 function oneCheck(side, r, close) {
   side.append(el("div", "top", el("h3", "", r.id), close), el("p", "", r.protects), el("div", "dim", `When: ${r.when.join(", ")}${r.note ? " (" + r.note + ")" : ""}.`));
@@ -442,13 +685,12 @@ const inPicture = k => k && k.startsWith("feature:") ? fixKey() : k;
 const loose = () => S.links.filter(l => BAD.has(l.state) && (!l.from || !l.to || inPicture(l.from) === inPicture(l.to))).map(l => ({l, k: inPicture(l.from) || inPicture(l.to)}));
 function drawFull(body) {
   const d = TL && TL.list && snap("now");
-  if (!d) { body.append(el("p", TL && TL.error ? "red" : "dim", TL && TL.error ? "Cannot draw the map: " + TL.error : "Measuring the code. This takes a few seconds.")); if (!TL) loadTime(); return; }
-  const fresh = new Set(S.unsaved), key = key2(d), l = picked(), ends = loose();
-  if (ends.length) key.append(el("span", "", el("u", "r"), "with a problem inside it or a missing end"));
+  if (!d) { body.append(el("p", TL && TL.error ? "red" : "dim", TL && TL.error ? "Cannot draw the map: " + TL.error : "Measuring the code")); if (!TL) loadTime(); return; }
+  const fresh = new Set(S.unsaved), key = key2(look.v, d), l = picked(), ends = loose();
+  if (ends.length) key.append(el("span", "", el("u", "r"), "problem inside, or a missing end"));
   if (fresh.size) key.append(el("span", "", el("b", "", "new"), "not in your last commit"));
-  if (!mN && !l && !group) key.append(el("span", "", "Point at a module to see its links, click to list them."));
   const slot = el("div"); body.append(lookBar(), key, slot);
-  net(slot, d, [d], Math.max(...Object.values(d.modules).map(m => m.lines)), {sel: mN, pick: id => { mN = id; pick = group = null; draw(); }, pair: k => pickPair(d, k), height: innerHeight - slot.getBoundingClientRect().top - 12, wide: true,
+  net(slot, d, [d], Math.max(...Object.values(d.modules).map(m => m.lines)), {sel: mN, pick: id => { mN = id; pick = group = null; draw(); }, pair: k => pickPair(d, k), height: innerHeight - slot.getBoundingClientRect().top - 12, wide: true, at: view === "live" ? spotOf(d) : "",
     fresh, loose: new Set(ends.map(x => idOf(d, x.k))), only: l && l.from && l.to ? [idOf(d, inPicture(l.from)), idOf(d, inPicture(l.to))].sort().join("|") : pairPicked(d)});
 }
 // a click on what links two mods: the panel of "Mod to mod" for them
@@ -471,7 +713,7 @@ async function loadTime() {
   const d = await (await fetch(url("/snapshots"))).json();
   if (!d.error && d.measuring && TL && TL.list) d.list.push(...TL.list.filter(x => x.id === "now"));  // the last good numbers stay until the new ones are there
   TL = d; tD = null;
-  if (view === "time" || view === "full") { drawMid(); drawSide(); }
+  if (view === "time" || view === "full" || view === "live" && LV !== "list") { drawMid(); drawSide(); }
 }
 const snap = id => TL.list.find(d => d.id === id);
 const idOf = (d, k) => d.ids[k];
@@ -487,11 +729,11 @@ function drawTime(body) {
   if (!snap("now")) { const b = btn("", () => {}, el("b", "", "Now"), el("small", "", "Being measured")); b.disabled = true; line.append(b); }
   body.append(line);
   const a = snap(tA), b = tB && snap(tB);
-  if (!a) { body.append(el("p", "dim", "Measuring today's code. This takes a few seconds.")); return; }
+  if (!a) { body.append(el("p", "dim", "Measuring today's code")); return; }
   const cmp = el("select"); cmp.setAttribute("aria-label", "Compare with"); cmp.append(new Option("Show one version", ""));
   for (const d of TL.list) if (d.id !== tA) cmp.append(new Option("Compare with " + d.label, d.id));
   cmp.value = tB; cmp.onchange = () => { tB = cmp.value; tD = null; draw(); };
-  body.append(lookBar(), el("div", "bar mid", cmp, key2(a, b)));
+  body.append(lookBar(), el("div", "bar mid", cmp, key2(look.v, a, b)));
   const slot = el("div", b ? body.clientWidth > 1300 ? "two" : "two one" : ""), max = Math.max(...TL.list.flatMap(d => Object.values(d.modules).map(m => m.lines)));
   slot.style.marginTop = "10px"; body.append(slot);
   const shown = b ? inOrder(a, b) : [a], boxes = shown.map(d => { const x = el("div", "", b ? el("h3", "", d.label) : null); slot.append(x); return x; });
@@ -503,6 +745,7 @@ const VIEWS = {layers: ["Layers", "Mods on top, the shared tools they stand on, 
   grid: ["Grid", "A table without lines: a coloured cell is a link"], web: ["Web", "Every line at once"]};
 const SHOWS = {tools: ["Tools", "Show the shared tools"], core: ["Core", "Show the Core loader"], only: ["Only combos and bad links", "Hide every expected link"], names: ["Names on links", "Write on the lines what they are. Expected links get theirs when you point at a module"]};
 const look = {v: "layers", tools: true, core: true, only: false, names: false};
+let NETS = [];  // the pictures on the page, so that marks can move on them without drawing them again
 let turned = false;  // the view was just changed by hand: it fades in. A live update does not
 { // a cookie, because the port, and so everything else a browser keeps for a page, is a new one at every start
   const m = /(?:^|; )arch_look=([a-z]+)-([01]{4})(?:;|$)/.exec(document.cookie);
@@ -515,7 +758,7 @@ function setLook(k, v) {
 }
 function lookBar(lists) {
   const bar = el("div", "look"), seg = el("div", "seg"), sw = el("div", "sw");
-  for (const [box, name] of [[seg, "View"], [sw, "Show in the picture"]]) { box.setAttribute("role", "group"); box.setAttribute("aria-label", name); }
+  seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "View");
   for (const [v, [t, tip]] of Object.entries(VIEWS)) {
     const b = btn(look.v === v ? "on" : "", () => setLook("v", v), v === "web" && lists ? "Lists" : t);
     b.dataset.look = v; b.title = v === "web" && lists ? "Who needs it on the left, what it needs on the right" : tip; b.setAttribute("aria-pressed", look.v === v); seg.append(b);
@@ -527,18 +770,19 @@ function lookBar(lists) {
     if (idle.includes(k)) { b.disabled = true; b.title = "Changes nothing in this view"; }
     sw.append(b);
   }
-  bar.append(seg, sw);
+  const pop = menu("look", "Show", "sw", ...sw.childNodes); pop.firstChild.classList.toggle("set", !look.tools || !look.core || look.only || look.names);
+  bar.append(seg, pop);
   return bar;
 }
-function key2(...ds) {
-  const some = f => ds.some(d => d && f(d)), k = el("div", "key"), web = look.v === "web", box = web ? "" : " q", add = (...xs) => k.append(el("span", "", ...xs));
-  if (look.v !== "grid") {
-    add(el("u", box), web ? "mod, bigger = more code" : ds[0].part ? "part of Engine Fix" : "mod");
-    if (look.v !== "combos" && some(d => d.numbers.tools)) add(el("u", "t" + box), "tool");
+function key2(v, ...ds) {
+  const some = f => ds.some(d => d && f(d)), k = el("div", "key"), web = v === "web", box = web ? "" : " q", add = (...xs) => k.append(el("span", "", ...xs));
+  if (v !== "grid") {
+    add(el("u", box), ds[0].part ? "part of Engine Fix" : "mod");
+    if (v !== "combos" && some(d => d.numbers.tools)) add(el("u", "t" + box), "tool");
   }
-  add(el("i"), {layers: ds[0].one ? "expected link" : "expected link, thicker = more mods", combos: "expected link", grid: "expected link, brighter = more links", web: "expected link, thicker = more links"}[look.v]);
+  add(el("i"), "expected link");
   if (some(d => combosOf(d).size)) add(el("i", "g"), "combo of two mods");
-  if (look.v !== "combos" && some(d => d.numbers.core)) add(el("i", "c"), "to the Core loader");
+  if (v !== "combos" && some(d => d.numbers.core)) add(el("i", "c"), "to the Core loader");
   add(el("i", "r"), "bad link");
   return k;
 }
@@ -561,7 +805,7 @@ const sum = xs => xs.reduce((a, b) => a + b, 0), KIND = ["core ", "", "combo ", 
 // no line shows), only (the pair picked), one = the module this picture is about
 function net(box, d, shown, max, o) {
   const W = Math.max(380, box.clientWidth), H = Math.max(o.one ? 260 : 420, Math.floor(o.height));
-  const p = {d, o, max, all: new Map(), pairs: new Map(), every: new Map(), have: new Map(), nodes: [], parts: [], lines: [], solid: [], combos: combosOf(d), told: shown.some(s => combosOf(s).size > 0) || d.id === "now"};
+  const v = o.v || look.v, p = {d, o, v, box, max, spot: new Map(), all: new Map(), pairs: new Map(), every: new Map(), have: new Map(), nodes: [], parts: [], lines: [], solid: [], combos: combosOf(d), told: shown.some(s => combosOf(s).size > 0) || d.id === "now"};
   // both pictures of a comparison use one layout, so a module is at the same place in each
   for (const s of shown) for (const [k, m] of Object.entries(s.modules)) { const id = idOf(s, k), was = p.all.get(id); p.all.set(id, {role: m.role === "feature" ? "mod" : m.role, lines: Math.max(m.lines, was ? was.lines : 0), t: m.title}); }
   for (const [k, m] of Object.entries(d.modules)) p.have.set(idOf(d, k), m);
@@ -578,20 +822,54 @@ function net(box, d, shown, max, o) {
     if (x.rank === 3 || !off(i) && !off(j) && (!look.only || x.rank === 2)) p.pairs.set(k, x);
   }
   p.sorted = [...p.pairs.values()].sort((a, b) => a.rank - b.rank);
-  if (look.v !== "combos") for (const i of [...p.all.keys()]) if (off(i) && !must.has(i)) p.all.delete(i);
-  p.svg = mk("svg", {role: "group", "aria-label": `${d.label}, ${VIEWS[look.v][0]}: ${d.numbers.modules} modules, ${d.numbers.links} links`}, "net " + look.v + (turned ? " in" : ""));
+  if (v !== "combos") for (const i of [...p.all.keys()]) if (off(i) && !must.has(i)) p.all.delete(i);
+  p.svg = mk("svg", {role: "group", "aria-label": `${d.label}, ${VIEWS[v][0]}: ${d.numbers.modules} modules, ${d.numbers.links} links`}, "net " + v + (turned ? " in" : ""));
   p.size = (w, h, s) => { p.svg.setAttribute("viewBox", `0 0 ${w} ${h}`); p.svg.setAttribute("height", Math.round(h * s)); };
   p.of = r => [...p.all].filter(([, m]) => m.role === r).map(([i]) => i).sort((a, b) => p.all.get(a).t.localeCompare(p.all.get(b).t));
   p.uses = (i, r) => [...p.every.values()].filter(x => (x.i === i || x.j === i) && p.have.has(otherEnd(x.k, i)) && !group_(otherEnd(x.k, i)) && role2(p, otherEnd(x.k, i)) === r).length;
-  ({layers: layers, combos: together, grid: grid, web: web})[look.v](p, W, H);
+  ({layers: layers, combos: together, grid: grid, web: web})[v](p, W, H);
   p.labels = mk("g", {}, "labs"); p.svg.append(p.labels);
-  const base = o.only ? {pair: o.only} : o.sel ? {id: o.sel} : null, from = e => { const g = e.target.closest("[data-id],[data-p]"); return g && (g.dataset.id ? {id: g.dataset.id} : {pair: g.dataset.p}); };
+  const base = o.only ? {pair: o.only} : o.sel ? {id: o.sel} : o.at ? {id: o.at} : null, from = e => { const g = e.target.closest("[data-id],[data-p]"); return g && (g.dataset.id ? {id: g.dataset.id} : {pair: g.dataset.p}); };
   p.svg.onpointerover = e => shine(p, from(e) || base);
   p.svg.onpointerleave = () => shine(p, base);
   p.svg.addEventListener("focusin", e => { if (e.target.matches(":focus-visible")) shine(p, from(e) || base); });
   p.svg.addEventListener("focusout", () => shine(p, base));
+  box.classList.add("netbox"); box.append(p.svg);
+  if (d.id === "now") { NETS.push(p); drawMarks(p); }
   shine(p, base);
-  box.append(p.svg);
+}
+// ---- who works where: a mark with the name and the state on each module, all of them when there are more than one
+function drawMarks(p) {
+  p.layer?.remove(); p.layer = mk("g", {}, "marks");
+  p.names = []; let any = false; const seen = new Set();
+  for (const {e, id} of p.nodes) {
+    const b = p.spot.get(id), k = Object.keys(p.d.ids).find(k => p.d.ids[k] === id && N[k]), ms = b && k ? marksOf(k) : [];
+    if (e.dataset.busy) { e.classList.remove("busy", e.dataset.busy); delete e.dataset.busy; }
+    if (!ms.length) continue;
+    any = true; e.classList.add("busy", ms[0].state); e.dataset.busy = ms[0].state;
+    if (seen.has(id)) continue;  // a mod can be in one picture twice
+    seen.add(id);
+    let x0 = b.x;
+    ms.forEach((c, n) => {
+      const id = c.id + "|" + k, text = cut(`${c.name}, ${c.state}`, Math.max(b.w, 250) - 14, 12, true), w = wide(text, 12, true) + 16, x = Math.min(Math.max(b.beside ? x0 : b.x + b.w / 2 - w / 2, 1), Math.max(1, p.w - w - 1)), y = b.beside ? b.y : Math.max(0, b.y - 15 - n * 20);
+      const g = mk("g", {role: "button", tabindex: 0, "aria-label": `${c.name} is ${c.state} ${title(k)}`, "data-mark": id}, "mark " + c.state + (said === id ? " on" : ""));
+      g.append(mk("rect", {x, y, width: w, height: 19, rx: 5}), words(x + w / 2, y + 13.5, text)); x0 += w + 5; p.names.push([x, y, w, 19]);
+      g.onclick = () => { said = said === id ? "" : id; NETS.forEach(drawMarks); restrip(); };
+      press(g); p.layer.append(g);
+    });
+  }
+  p.svg.classList.toggle("live", any && view === "live"); p.svg.append(p.layer);
+  bubble(p);
+}
+function bubble(p) {
+  p.bub?.remove(); p.bub = null;
+  const g = said && [...p.layer.childNodes].find(g => g.dataset.mark === said), c = g && CREW.find(c => said === c.id + "|" + said.split("|").at(-1));
+  for (const x of p.layer.childNodes) x.classList.toggle("on", x === g);
+  if (!c) return;
+  const k = said.split("|").at(-1), r = g.getBoundingClientRect(), o = p.box.getBoundingClientRect();
+  p.bub = el("div", "bub", el("div", "whead", el("b", "", c.name), badge(c), c.age >= 60 ? ago(c.age) : null), c.what ? el("div", "wnow", c.what) : null, c.goal ? el("div", "dim", c.goal) : null, el("div", "mpills", ...pills(c.mods)), c.w.path && c.w.branch !== c.name ? el("div", "wfoot", c.w.branch) : null);
+  p.bub.style.left = Math.max(0, Math.min(r.left - o.left, o.width - 304)) + "px"; p.bub.style.top = r.bottom - o.top + 6 + "px";
+  p.box.append(p.bub);
 }
 const group_ = i => i[0] === "(";  // "(every module)" is a name for all of them, not one more mod
 const role2 = (p, i) => { const m = p.have.get(i); return m.role === "feature" ? "mod" : m.role; };
@@ -603,7 +881,7 @@ function shine(p, x) {
   for (const {e, id} of p.nodes) e.classList.toggle("off", here && !near.has(id));
   // the words on the lines: only where there is room, the brightest first
   p.labels.replaceChildren();
-  const used = p.solid.slice();
+  const used = p.solid.concat(p.names || []);
   for (const l of p.lines.slice().sort((a, b) => b.x.rank - a.x.rank)) {
     const hot = here && on(l.x.k);
     if (here && !hot || !(look.names ? hot || l.x.rank > 1 : hot && l.x.rank > 1)) continue;
@@ -661,6 +939,7 @@ function card(p, id, b, sub, px = 13) {
   p.solid.push([b.x, b.y, b.w, b.h]);
   const g = node(p, id, mk("rect", {x: b.x, y: b.y, width: b.w, height: b.h, rx: 7}), ...rows.map((t, i) => words(cx, y + i * 16, t, "t")), ...(sub ? [words(cx, y + (rows.length - 1) * 16 + 16, cut(sub, b.w - 6, 12), "s")] : []));
   g.classList.add("card"); for (const e of g.querySelectorAll(".t")) e.style.fontSize = px + "px";
+  if (!p.spot.has(id)) p.spot.set(id, b);
   return g;
 }
 // cards in as few rows as fit, the rows about equally full and stretched to the same width
@@ -715,7 +994,7 @@ function layers(p, W0, H0) {
   const bad = loud.filter(x => x.rank === 3).length, plain = [...p.every.values()].filter(x => x.mods && x.rank === 1).length, nc = loud.filter(x => x.rank === 2).length;
   const M = g.mods.length ? band(d.part ? "Parts" : "Mods", [String(p.of("mod").filter(i => p.have.has(i) && !group_(i)).length), nc && plural(nc, "combo"), bad && plural(bad, "bad pair"), plain && plural(plain, p.told && !d.part ? "other pair" : "linked pair")].filter(Boolean), g.mods, arcs) : null;
   if (M && g.ts.length) y += between;
-  const T = g.ts.length ? band("Tools", [String(tools.filter(i => p.have.has(i)).length), few ? "" : "shared by mods"].filter(Boolean), g.ts, 0) : null;
+  const T = g.ts.length ? band("Tools", [String(tools.filter(i => p.have.has(i)).length), ""].filter(Boolean), g.ts, 0) : null;
   if (core) { y += between; at.set(core, {id: core, x: 1, y, w: right - 1, h: 44, row: "core"}); y += 44; }
   p.size(W, Math.ceil(y + 2), s);
   // at rest the links to tools and Core are one bar per tool: what stands on it
@@ -842,7 +1121,7 @@ function together(p, W0, H0) {
 
 // ---- Grid: a coloured cell where there is a link
 function grid(p, W0, H0) {
-  const {all, o} = p, get = (a, b) => p.pairs.get([a, b].sort().join("|")), T = i => all.get(i).t;
+  const {all, o, d} = p, get = (a, b) => p.pairs.get([a, b].sort().join("|")), T = i => all.get(i).t;
   let rows, cols, cell;
   if (o.one) {
     rows = [...p.pairs.values()].sort((a, b) => b.rank - a.rank || T(otherEnd(a.k, o.one)).localeCompare(T(otherEnd(b.k, o.one)))).map(x => otherEnd(x.k, o.one));
@@ -860,8 +1139,8 @@ function grid(p, W0, H0) {
   }
   if (!rows.length) { p.w = W0; p.size(W0, 60, 1); p.svg.append(words(W0 / 2, 34, "No link to show", "s")); return; }
   const [g, s] = fitted(W0, H0, (W, H) => {
-    const lw = Math.min(W * .4, Math.max(...rows.map(i => wide(T(i), 12.5))) + 16), long = Math.max(...cols.map(c => wide(c.t, 12.5))), flat = (W - lw) / cols.length > long + 10, over = flat ? 0 : long * .72 + 4, cw = Math.min(flat ? 120 : 84, (W - lw - over) / cols.length), head = flat ? 28 : long * .72 + 16;
-    return {W, H, lw, flat, cw, head, need: head + rows.length * 18.5 + 2, over};
+    const names = d.id === "now" ? Math.max(0, ...rows.map(i => { const k = Object.keys(d.ids).find(k => d.ids[k] === i && N[k]); return k ? sum(marksOf(k).map(c => Math.min(258, wide(`${c.name}, ${c.state}`, 12, true) + 21))) : 0; })) : 0, tw = Math.min(W * .3, Math.max(...rows.map(i => wide(T(i), 12.5))) + 16), lw = tw + Math.min(names, W * .3), long = Math.max(...cols.map(c => wide(c.t, 12.5))), flat = (W - lw) / cols.length > long + 10, over = flat ? 0 : long * .72 + 4, cw = Math.min(flat ? 120 : 84, (W - lw - over) / cols.length), head = flat ? 28 : long * .72 + 16;
+    return {W, H, tw, lw, flat, cw, head, need: head + rows.length * 18.5 + 2, over};
   });
   const {W, lw, cw, head, flat} = g, rh = Math.min(o.one ? 26 : 32, Math.max(18.5, (g.H - head - 2) / rows.length)), x0 = o.one ? 0 : Math.max(0, (W - lw - cw * cols.length - g.over) / 2), cx = n => x0 + lw + cw * n;
   p.w = W; p.size(W, Math.ceil(head + rh * rows.length + 2), s);
@@ -874,7 +1153,8 @@ function grid(p, W0, H0) {
   rows.forEach((r, n) => {
     if (!p.have.has(r)) return;
     const y = head + rh * n;
-    node(p, r, mk("rect", {x: x0, y, width: lw + cw * cols.length, height: rh}, "strip"), words(x0 + 6, y + rh / 2 + 4.5, cut(T(r), lw - 10, 12.5), "g", "start")).classList.add("axis");
+    node(p, r, mk("rect", {x: x0, y, width: lw + cw * cols.length, height: rh}, "strip"), words(x0 + 6, y + rh / 2 + 4.5, cut(T(r), g.tw - 10, 12.5), "g", "start")).classList.add("axis");
+    p.spot.set(r, {x: x0 + g.tw, y: y + rh / 2 - 9.5, w: 0, beside: true});
     cols.forEach((c, m) => {
       const v = (!c.id || p.have.has(c.id)) && cell(r, c), box = {x: r1(cx(m) + 1.5), y: r1(y + 1.5), width: r1(Math.max(4, cw - 3)), height: r1(rh - 3), rx: 3};
       if (c.id && !p.have.has(c.id) || c.with === 2 && p.d.id !== "now") return;  // not in this version, or not known
@@ -909,6 +1189,7 @@ function web(p, W, H) {
     const c = at.get(id); if (!c) continue;
     const r = R(m.lines), out = all.get(id).role === "mod", room = out ? (c.side ? W - c.x : c.x) - r - 9 : 160, t = cut(m.title, room, 12.5), w = wide(t, 12.5), x = out ? c.x + (c.side ? 1 : -1) * (r + 7) : c.x, y = out ? c.y + 4 : c.y + r + 14;
     p.solid.push([c.x - r, c.y - r, 2 * r, 2 * r], [out ? c.side ? x : x - w : x - w / 2, y - 12, w, 16]);
+    p.spot.set(id, {x: c.x - r, y: c.y - r, w: 2 * r});
     node(p, id, mk("circle", {cx: c.x, cy: c.y, r}), words(x, y, t, "", out ? c.side ? "start" : "end" : "middle"));
   }
   newTags(p, tags);
@@ -920,17 +1201,15 @@ function timeSide(side) {
   if (!a) return;
   if (tN) { for (const d of b ? inOrder(a, b) : [a]) oneModule(side, d, b, {sel: tN, close: btn("lnk", () => { tN = ""; draw(); }, "Close")}); return; }
   if (b) return changed(side, ...inOrder(a, b));
-  side.append(el("h3", "", a.label), el("div", "dim", a.what));
+  side.append(el("h3", "", a.label), a.id === "now" ? "" : el("div", "dim", a.what));
   a.rows.forEach(([w, v, small], i) => {
     const bars = el("div", "bars"), xs = TL.list.map(d => VAL[i](d.numbers)), top = Math.max(1, ...xs.map(x => x || 0));
     TL.list.forEach((d, j) => { const x = el("i", (xs[j] == null ? "no" : "") + (d === a ? " on" : "")); if (xs[j] != null) x.style.height = 100 * xs[j] / top + "%"; x.title = `${d.label}: ${d.rows[i][1]}`; bars.append(x); });
-    side.append(el("div", "fact", el("div", "", el("span", "", w), el("b", "", v)), bars, el("small", "", small)));
+    side.append(el("div", "fact", el("div", "", el("span", "", w), el("b", "", v)), bars, i ? el("small", "", small) : null));
+    if (!i) side.lastChild.title = small;
   });
-  side.append(el("p", "dim", "The small bars are the versions from left to right. Pick a module in the picture to see its links."));
-  const s = el("section", "", el("h3", "", "What this cannot tell")), u = el("ul");
-  for (const t of a.unknown) u.append(el("li", "", t));
-  s.append(u); side.append(s);
-  side.append(el("section", "", el("h3", "", "Where it comes from"), el("div", "dim", `Commit ${a.commit.slice(0, 9)}${a.date ? " of " + a.date : ", with the changes saved since"}. ${a.why}`)));
+  if (a.unknown.length) side.append(fold("time|unknown", "What this cannot tell", {n: a.unknown.length}, () => { const u = el("ul"); for (const t of a.unknown) u.append(el("li", "", t)); return u; }));
+  side.firstChild.title = `Commit ${a.commit.slice(0, 9)}${a.date ? " of " + a.date : ", with the changes saved since"}. ${a.why}`;
 }
 function changed(side, b, a) {
   side.append(el("h3", "", "Before and after"));
@@ -946,6 +1225,7 @@ function changed(side, b, a) {
   part("Newly linked", tD.pairs_added, x => `${x[0]} and ${x[1]}, ${plural(x[2], "link")}`);
 }
 // o: sel, close; Full map also: more = a button, open(link) shows a link with its code
+const WIDE = new Set();  // the rows of the panel that are open
 function oneModule(side, d, two, o) {
   const k = Object.keys(d.ids).find(k => d.ids[k] === o.sel), m = d.modules[k], box = el(side.childNodes.length ? "section" : "div");
   side.append(box);
@@ -954,6 +1234,7 @@ function oneModule(side, d, two, o) {
   if (two || !m) box.append(el("div", "", d.label));
   if (!m) { box.append(el("div", "none", "Not a module of its own in this version.")); return; }
   box.append(el("div", "dim", `${m.dlls.join(", ")}. ${m.lines.toLocaleString("en")} lines of source.`));
+  if (d.id === "now") box.append(liveBox(k));
   if (o.more) box.append(el("p", "", o.more));
   const by = new Map();
   for (const l of d.links) if (l.from === k || l.to === k) { const far = l.from === k ? l.to : l.from; if (!by.has(far)) by.set(far, []); by.get(far).push(l); }
@@ -962,11 +1243,12 @@ function oneModule(side, d, two, o) {
   for (const [far, xs] of [...by].sort((x, y) => (o.open ? worst(y[1]) - worst(x[1]) : 0) || y[1].length - x[1].length)) {
     const n = {}, bad = xs.filter(l => BAD.has(l.state)).length;
     for (const l of xs) n[l.kind] = (n[l.kind] || 0) + 1;
-    const list = el("div"), row = btn("row", () => {
-      if (list.childNodes.length) { list.replaceChildren(); return; }
+    const list = el("div"), id = `side|${d.id}|${k}|${far}`, row = btn("row", () => {
+      if (list.childNodes.length) { list.replaceChildren(); WIDE.delete(id); return; }
+      WIDE.add(id);
       for (const l of xs.slice().sort((p, q) => BAD.has(q.state) - BAD.has(p.state))) list.append((o.open ? (...xs) => btn("row sub", () => o.open(l), ...xs) : (...xs) => el("div", "row sub", ...xs))(el("b", "", l.name), el("small", BAD.has(l.state) ? "red" : "", `${d.modules[l.from].title} to ${d.modules[l.to].title}, ${TL.kinds[l.kind]}${BAD.has(l.state) ? ", undeclared" : ""}`), el("small", "", `${l.file}:${l.line}`)));
     }, el("span", "n", bad ? el("span", "red", `${bad} undeclared`) : String(xs.length)), el("b", "", d.modules[far].title), el("small", "", Object.entries(n).map(([k, c]) => `${c} × ${TL.kinds[k]}`).join(", ")));
-    box.append(row, list);
+    box.append(row, list); if (WIDE.has(id)) row.onclick();
   }
 }
 
@@ -977,17 +1259,18 @@ function picked() {
   return at && key(at) === pick && all.find(x => key(x) === pick && x.line === at.line && x.file === at.file) || all.find(x => key(x) === pick) || null;
 }
 function drawSide() {
-  const side = $("#side"); side.replaceChildren();
+  const side = $("#side"), same = side.dataset.of === [view, pick, group, mN, tN].join("|"), top = side.scrollTop; side.replaceChildren(); side.dataset.of = [view, pick, group, mN, tN].join("|");
+  if (same) requestAnimationFrame(() => side.scrollTop = top);
   if (view === "time") return timeSide(side);
   const l = picked();
-  document.querySelector("main").classList.toggle("noside", !l && !group && !(view === "full" && mN));
+  document.querySelector("main").classList.toggle("noside", !l && !group && !(shows("full") && mN));
   const close = btn("lnk", () => { pick = group = check = null; mN = ""; draw(); }, "Close");
   const row = view === "guard" && !l && !group && C && C.groups && C.groups.flatMap(g => g.rows).find(r => r.id === check);
   if (row) { document.querySelector("main").classList.remove("noside"); return oneCheck(side, row, close); }
   if (l) return one(side, l, close);
-  if (view === "full" && !group) return mN ? fullSide(side, close) : undefined;
+  if (shows("full") && !group) return mN ? fullSide(side, close) : undefined;
   if (!group) return wires();
-  if (view === "full" && !group.startsWith("pair|")) return;
+  if (shows("full") && !group.startsWith("pair|")) return;
   if (group.startsWith("pair|")) {
     const p = S.pairs.find(p => group === "pair|" + p.a + "|" + p.b);
     side.append(el("div", "top", el("h3", "", p ? `${title(p.a)} + ${title(p.b)}` : "These mods are no longer linked"), close));
@@ -1012,10 +1295,10 @@ function one(side, l, close) {
   side.append(el("div", "top", el("h3", "", l.name), close), el("div", l.state, SAY[l.state]),
     el("p", "", `${title(l.from) || "(nobody)"} to ${l.to ? title(l.to) : other(l, "to")}, ${S.kinds[l.kind]}. ${l.why[0].toUpperCase()}${l.why.slice(1)}.`));
   if (l.fix && l.state !== "declared") side.append(el("p", "gold", "What to do: " + l.fix + "."));
-  if (l.via) side.append(el("p", "dim", "Written in " + l.via + "; it counts for every module that builds it."));
+  if (l.via) side.append(el("p", "dim", "Written in " + l.via + ", for every module that builds it"));
   end(side, title(l.from) || "Here", l.file, l.line);
   if (l.to_file) end(side, title(l.to) || "Other end", l.to_file, l.to_line || 1);
-  if (group || view === "full" && mN) side.append(el("section", "", btn("lnk", () => { pick = null; draw(); }, "Back to the list")));
+  if (group || shows("full") && mN) side.append(el("section", "", btn("lnk", () => { pick = null; draw(); }, "Back to the list")));
   wires();
 }
 function end(side, name, file, line) {
@@ -1030,20 +1313,23 @@ function end(side, name, file, line) {
   });
 }
 addEventListener("keydown", e => {
+  if (e.key === "Escape" && (MENU || said)) { MENU = said = ""; menus(); NETS.forEach(bubble); restrip(); return; }
   if (e.key === "Escape" && view === "time" && tN) { tN = ""; draw(); }
-  if (e.key === "Escape" && view === "full" && mN && !pick && !group) { mN = ""; draw(); }
+  if (e.key === "Escape" && shows("full") && mN && !pick && !group) { mN = ""; draw(); }
   if (e.key === "Escape" && (pick || group || check)) { pick = group = check = null; draw(); }
   if (e.key === "/" && S && document.activeElement.tagName !== "INPUT") { e.preventDefault(); view = "links"; draw(); $("#q").focus(); }
 });
 
 readHash();
+const onMap = () => view === "time" || view === "full" || view === "live" && LV !== "list";
 const es = new EventSource(url("/events"));
-es.addEventListener("ready", load);
-es.addEventListener("measured", () => view === "time" || view === "full" ? loadTime() : TL = null);
+es.addEventListener("ready", () => { load(); loadActivity(); });
+es.addEventListener("activity", loadActivity);
+es.addEventListener("measured", () => onMap() ? loadTime() : TL = null);
 es.addEventListener("change", e => {
   const add = JSON.parse(e.data).added.filter(x => !BAD.has(x.state));
-  if (add.length) { notes = add; setTimeout(() => { if (notes === add) { notes = []; drawAlerts(); if (view === "full") drawMid(); } }, 15000); }
-  load().then(() => view === "time" || view === "full" ? loadTime() : TL = null);
+  if (add.length) { notes = add; setTimeout(() => { if (notes === add) { notes = []; drawAlerts(); if (shows("full")) drawMid(); } }, 15000); }
+  load().then(() => onMap() ? loadTime() : TL = null);
 });
 es.onerror = () => { $("#health").className = "bad"; $("#health span").textContent = "The checker has stopped. Start arch.py ui again."; };
 </script></body></html>

@@ -21,7 +21,7 @@ int RlKitReady(void*) { return N3_SVC_HAS(g_trips, N3TripsApi, refill_parts) && 
 int RlKitRefill(void*, uint32_t parts) { return g_trips->refill_parts(RL_OWNER, parts); }
 void RlKitLog(void*, const char* line) { Log(RL_OWNER ": %s", line); }
 int RlKitFind() {  // 0 = no run: without gear and stats there is no class to start with, and that has to be known before the player's things are put away
-    rl::kit::KitInit({nullptr, RlKitReady, RlKitRefill, RlKitLog});
+    rl::kit::KitInit({nullptr, RlKitReady, RlKitRefill, RlKitLog, [](void*) { return (int)RlOwns(); }});
     const int can = rl::kit::KitFind(), need = rl::kit::kCanGear | rl::kit::kCanStats;
     return (can & need) == need ? can : 0;
 }

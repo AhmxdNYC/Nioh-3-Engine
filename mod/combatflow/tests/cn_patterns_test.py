@@ -1,4 +1,4 @@
-r"""cn_patterns_test.py - Cancel finds its places by byte pattern on any game version (mod/cancel/cn_sites.h).
+r"""cn_patterns_test.py - Cancel finds its places by byte pattern on any game version (mod/combatflow/cn_sites.h).
 
 On the dumps of 3.00.02, 3.00.01 and 2.02 (the ones tools/anybuild_patterns.py uses):
   1. every pattern matches exactly once in the executable sections, and every ?? is a branch target or a distance (disassembly, needs capstone);
@@ -6,7 +6,7 @@ On the dumps of 3.00.02, 3.00.01 and 2.02 (the ones tools/anybuild_patterns.py u
   3. exactly one function table has both functions at the two places the mod changes.
 Also checks that the mod has no game address. Skips a dump that is not there.
 
-    py -I mod/cancel/tests/cn_patterns_test.py
+    py -I mod/combatflow/tests/cn_patterns_test.py
 """
 import pathlib
 import re
@@ -17,7 +17,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tools"))
 import anybuild_patterns as ab  # noqa: E402
 
-MOD = ROOT / "mod/cancel"
+MOD = ROOT / "mod/combatflow"
 SITES = (MOD / "cn_sites.h").read_text(encoding="utf-8")
 CALC = (MOD / "cn_calc.h").read_text(encoding="utf-8")
 PAT = dict(re.findall(r'#define CN_(\w+) "([0-9A-F? ]+)"', SITES))
@@ -32,7 +32,7 @@ def stock(name):
 
 def main():
     check(set(PAT) == {"SCAN", "COND", "KEEP"}, "cn_sites.h patterns: %s" % list(PAT))
-    for f in ("cancel.c", "cn_calc.h", "cn_sites.h"):
+    for f in ("cn_game.h", "cn_calc.h", "cn_sites.h"):
         src = re.sub(r"//[^\n]*", "", (MOD / f).read_text(encoding="utf-8"))
         big = [x for x in re.findall(r"\b0x([0-9A-Fa-f]{5,8})u?\b", src) if not x.startswith("00")]
         check(not big, "a game address in %s: %s" % (f, big))

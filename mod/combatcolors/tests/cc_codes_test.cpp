@@ -25,7 +25,8 @@ static CcsLook Sample() {
     const int m = At("MartialArts", "Preset"); l.v[m] = (int16_t)ColorOwnPick(1); l.hue[m] = 30; l.sat[m] = 90; l.bri[m] = 100; l.v[At("Slash", "Outline")] = 20; l.v[At("Body", "Outline")] = 2;
     return l;
 }
-#define GOLDEN "N3CC1-0XERu6wqlXTdQ2ucIhu7RXkO5RL0XnOmV1n"
+#define GOLDEN "N3CC1-0X5M22k5WCEVzKu76BVnGcrC1FzFTHSgzo2"
+#define GOLDEN_69 "N3CC1-0XERu6wqlXTdQ2ucIhu7RXkO5RL0XnOmV1n"  // the same look from before the 7 rows of the talismans
 #define GOLDEN_60 "N3CC1-0XBpT8a2IJghpD7FMTGrwavsI9jODgqKQjt"  // the same look from before the 8 rows of the Guardian Spirit attack: copied and saved ones are like this
 static N3Pk* const K = &g_ccs_kit;
 static N3PkLine g_line[N3PK_MAXROWS]; static N3PkSink g_s = {g_line, 0, N3PK_MAXROWS};
@@ -75,6 +76,7 @@ int main() {
     CHECK(c == GOLDEN);  // another code for the same look = codes that are out there cannot be read any more
     CHECK(Read(GOLDEN, r) && !CcsDiff(&s, &r));
     CHECK(Read(GOLDEN_60, r) && !CcsDiff(&s, &r) && !r.unknown && r.v[At("GuardianSpirit", "Use")] == 1 && r.v[At("GuardianSpirit", "Preset")] == 0 && r.v[At("GuardianSpirit", "Lasts")] == 100);  // the new rows: as the game has them
+    CHECK(Read(GOLDEN_69, r) && !CcsDiff(&s, &r) && !r.unknown && r.v[At("Talisman", "Use")] == 1 && r.v[At("Talisman", "Preset")] == 0 && r.v[At("Talisman", "Size")] == 100 && r.v[At("Talisman", "Outline")] == 0);
     for (int most : {0, 5, 15, 30, CCS_N}) {
         size_t sum = 0, top = 0;
         for (int i = 0; i < 40; ++i) { CcsLook l; CcsPlain(&l); snprintf(l.name, sizeof l.name, "Look %u", Rnd(99)); for (int j = 0; j < most; ++j) Row(l, most == CCS_N ? j : (int)Rnd((uint32_t)CCS_N)); const std::string k = Code(l); CHECK(!k.empty() && Read(k, r) && !CcsDiff(&l, &r) && !strcmp(l.name, r.name)); sum += k.size(); if (k.size() > top) top = k.size(); }

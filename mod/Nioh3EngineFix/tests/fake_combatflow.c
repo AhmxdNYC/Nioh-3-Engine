@@ -1,6 +1,6 @@
-/* fake_extraweapons.c - stand-in Nioh3ExtraWeapons.dll for menu_tabbar_test.cpp (built by run_menu_tabbar_test.py). Its
-   Nioh3Mod_Init publishes a small "page.ExtraWeapons" Page Provider (shared/page_kit.h) shaped like Weapon slots: Left / Right picks
-   weapon 3, A sets it. The Extra Weapons' own pages (extraweapons/ew_pages.h) are tested in extraweapons/tests/ew_pages_test.c and
+/* fake_combatflow.c - stand-in Nioh3CombatFlow.dll for menu_tabbar_test.cpp (built by run_menu_tabbar_test.py). Its
+   Nioh3Mod_Init publishes a small "page.CombatFlow" Page Provider (shared/page_kit.h) shaped like Weapon slots: Left / Right picks
+   weapon 3, A sets it. Combat Flow's own pages (combatflow/cf_pages.h) are tested in combatflow/tests/cf_pages_test.c and
    are not included here, so an edit there never rebuilds EngineFix (user rule 12, tools/fastrel/tests/test_isolation.py). */
 #include <stdio.h>
 #include "../../n3engine/src/core_api.h"
@@ -28,9 +28,9 @@ static void Act(N3Pk* k, int page, int id, uint32_t a) {
 }
 static const char* Help(N3Pk* k, int page, int id) { (void)k; (void)page; (void)id; return ""; }
 static const N3PkDef kDef = {Rows, Act, Help, 1};
-N3PK_PROVIDER(Fake, kit, "ExtraWeapons", "Weapon slots")
+N3PK_PROVIDER(Fake, kit, "CombatFlow", "Weapon slots")
 __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* core) {
     n3pk_init(&kit, &kDef);
     if (!NIOH3_CORE_HAS_V4(core) || !core->svc_publish) return 0;
-    return core->svc_publish("page.ExtraWeapons", N3PAGES_VERSION, &Fake_provider, (uint32_t)sizeof Fake_provider, "ExtraWeapons");
+    return core->svc_publish("page.CombatFlow", N3PAGES_VERSION, &Fake_provider, (uint32_t)sizeof Fake_provider, "CombatFlow");
 }

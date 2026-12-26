@@ -48,7 +48,7 @@ static const ArtRowReal kArtRows[48] = {
     {13, 49, {0, 0, 0, 1}},  // Flying Buck
     {13, 24, {0, 0, 0, 1}},  // Dragonfly Reversal
     {15, 6, {0, 0, 0, 1}},  // Bedrock Breaker
-    {15, 40, {0, 0, 0, 1}},  // Erosion Wave
+    {15, 40, {0, 0, 0, 1}},  // Flying Roundhouse
     {15, 5, {0, 0, 0, 1}},  // Slashing Butterfly
 };
 inline rl::Combos TestCombos(int show) {  // 1 = a PlayStation controller, 2 = Xbox, 3 = a keyboard with the longest names

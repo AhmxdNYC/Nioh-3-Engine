@@ -60,10 +60,10 @@ n3run::PickMood PkMoodCopy() {
     ReleaseSRWLockShared(&g_pkMoodLock);
     return m;
 }
-std::string RunCardsList() {  // for the HUD; "" = no run, no cards
+std::string RunCardsList(bool plain = false) {  // for the HUD; "" = no run, no cards
     if (!RcActive()) return std::string();
     const n3run::PickMood m = PkMoodCopy();
-    return n3run::PickList(g_pk, RcFight(), RcFighting() && m.run == g_pkRun ? &m : nullptr);
+    return n3run::PickList(g_pk, RcFight(), RcFighting() && m.run == g_pkRun ? &m : nullptr, plain);
 }
 
 bool PkNow(PkLive* o) {

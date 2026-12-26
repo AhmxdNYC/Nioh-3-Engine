@@ -160,9 +160,12 @@ namespace Shrine {
 
         public const string CustomPacksFile = ".shrine-packs.json";
 
-        // Retired modules (2.0.28: DarkRealm; after it: Boss Match, now part of Boss Rush; install_mod.py RETIRED, LegacyAsiRepair.Retired): no longer shipped. A leftover old copy
-        // the installer / updater / Mod Forge start did not move out yet is never shown as a card.
-        static readonly HashSet<string> RetiredModules = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "DarkRealm", "BossRematch" };
+        // An earlier mod of ours that another one took the place of (ship.ini Replaces=): a leftover the installer, the updater or Mod Forge's start did
+        // not move out yet is never a card. By name and file: somebody else's mod may be called "Cancel" too.
+        static bool IsRetired(string name, string dll) {
+            return ModCatalog.Replaced.Any(r => r[0].Equals(name, StringComparison.OrdinalIgnoreCase)
+                && ("Nioh3" + r[0]).Equals(Path.GetFileNameWithoutExtension(dll), StringComparison.OrdinalIgnoreCase));
+        }
 
         // Display name of a module folder (EngineFix -> "Nioh 3 Engine Fix"), or null.
         public static string BuiltInModuleName(string key) {
@@ -461,7 +464,7 @@ namespace Shrine {
         // mod the game takes that one.
         internal static List<ModShortcuts> Shortcuts(string root) {
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            return Manifests(root, ModuleDirs.Concat(new[] { ToolsDir })).Where(m => !m.Item3.GameSkips && !RetiredModules.Contains(m.Item3.Name))
+            return Manifests(root, ModuleDirs.Concat(new[] { ToolsDir })).Where(m => !m.Item3.GameSkips && !IsRetired(m.Item3.Name, m.Item4))
                 .OrderBy(m => { var known = ModCatalog.ShippedFind(m.Item3.Name); return known != null && ForgePath.Same(known.Dir, m.Item1) ? 0 : 1; })
                 .Where(m => seen.Add(m.Item3.Name) && m.Item3.Hotkeys.Count > 0).Select(m => {
                     string ini = m.Item3.IniName ?? m.Item3.Name + ".ini";
@@ -946,7 +949,7 @@ namespace Shrine {
                         if (key == null) continue;
                         var known = ModCatalog.ShippedFind(key);  // what we shipped it with, for whatever its manifest does not say (missing, damaged or older)
                         bool tool = group == ToolsDir || mf.Tool || (known != null && known.Hidden);
-                        if (mf.IsInternal || (tool && mf.Features.Count == 0) || RetiredModules.Contains(key)) continue;
+                        if (mf.IsInternal || (tool && mf.Features.Count == 0) || IsRetired(key, dllPath)) continue;
                         // Hide stale unmanifested legacy UI/Menu DLLs (the in-game mod menu is a built-in engine feature, not a standalone mod card).
                         if (group.Equals("UI", StringComparison.OrdinalIgnoreCase)
                             && key.Equals("Menu", StringComparison.OrdinalIgnoreCase)

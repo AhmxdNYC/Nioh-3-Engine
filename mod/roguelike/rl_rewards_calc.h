@@ -35,25 +35,25 @@ inline const Def& OtherAt(int i) {
         {kItTool, "", "Paralytic Groundfire", "A trap on the ground. It paralyses whoever steps on it.", T, C, 0, 0, -1, 0x0BA1, 0x40EE, 2},
         // talismans. Numbers: the game's own tables (3.00.02): what a talisman puts on somebody, in thousandths, and for how many 60ths of a second. "At least": it grows
         // with his Magic. No number stands where the table does not say it (Sloth, the shots, the ninjutsu)
-        {kItTalisman, "", "Fire Talisman", "Puts fire on your weapon for 30 s.", M, 0, 0, 0, -1, 0xD810, 0, 3},
-        {kItTalisman, "", "Water Talisman", "Puts water on your weapon for 30 s.", M, 0, 0, 0, -1, 0xCBC3, 0, 3},
-        {kItTalisman, "", "Lightning Talisman", "Puts lightning on your weapon for 30 s.", M, 0, 0, 0, -1, 0xF450, 0, 3},
-        {kItTalisman, "", "Wind Talisman", "Puts wind on your weapon for 30 s.", M, 0, 0, 0, -1, 0xF36A, 0, 3},
-        {kItTalisman, "", "Sloth Talisman", "Slows an enemy down for a while.", M, 0, 0, 0, -1, 0x3363, 0, 2},
-        {kItTalisman, "", "Barrier Talisman", "Ki comes back 50% faster for 30 s. Clears the Yokai Realm.", M, P, 0, 0, -1, 0xBBEB, 0, 2},
-        {kItTalisman, "", "Power Talisman", "You deal at least 15% more damage for 20 s.", M, A, 0, 0, -1, 0x729D, 0, 2},
-        {kItTalisman, "", "Steel Talisman", "You take at least 20% less damage for 60 s.", M, R, 0, 0, -1, 0xAFFD, 0, 2},
-        {kItTalisman, "", "Life Leech Talisman", "Hits on the marked enemy heal you for 45 s.", M | H, R, 0, 0, -1, 0x6E0A, 0, 2},
-        {kItTalisman, "", "Weakness Talisman", "An enemy takes 20% more damage for 20 s.", M, 0, 0, 0, -1, 0xED03, 0, 2},
+        {kItTalisman, "", "Fire Talisman", "Puts fire on your weapon for 30 s.", M, 0, 0, 0, -1, 0xD810, 0, 4},
+        {kItTalisman, "", "Water Talisman", "Puts water on your weapon for 30 s.", M, 0, 0, 0, -1, 0xCBC3, 0, 4},
+        {kItTalisman, "", "Lightning Talisman", "Puts lightning on your weapon for 30 s.", M, 0, 0, 0, -1, 0xF450, 0, 4},
+        {kItTalisman, "", "Wind Talisman", "Puts wind on your weapon for 30 s.", M, 0, 0, 0, -1, 0xF36A, 0, 4},
+        {kItTalisman, "", "Sloth Talisman", "Slows an enemy down for a while.", M, 0, 0, 0, -1, 0x3363, 0, 3},
+        {kItTalisman, "", "Barrier Talisman", "Ki comes back 50% faster for 30 s. Clears the Yokai Realm.", M, P, 0, 0, -1, 0xBBEB, 0, 3},
+        {kItTalisman, "", "Power Talisman", "You deal at least 15% more damage for 20 s.", M, A, 0, 0, -1, 0x729D, 0, 3},
+        {kItTalisman, "", "Steel Talisman", "You take at least 20% less damage for 60 s.", M, R, 0, 0, -1, 0xAFFD, 0, 3},
+        {kItTalisman, "", "Life Leech Talisman", "Hits on the marked enemy heal you for 45 s.", M | H, R, 0, 0, -1, 0x6E0A, 0, 3},
+        {kItTalisman, "", "Weakness Talisman", "An enemy takes 20% more damage for 20 s.", M, 0, 0, 0, -1, 0xED03, 0, 3},
         // the shots. The kit asks the game whether the item is a talisman and allowed
-        {kItTalisman, "", "Fire Shot", "Shoots a ball of fire at an enemy.", M, M, 0, 0, -1, 0x3FEA, 0, 4},
-        {kItTalisman, "", "Water Shot", "Shoots a ball of water at an enemy.", M, M, 0, 0, -1, 0x0F9F, 0, 4},
-        {kItTalisman, "", "Lightning Shot", "Shoots a bolt of lightning at an enemy.", M, M, 0, 0, -1, 0xB3E8, 0, 4},
-        {kItTalisman, "", "Wind Shot", "Shoots a blade of wind at an enemy.", M, M, 0, 0, -1, 0x4A3F, 0, 4},
-        {kItTalisman, "", "Explosive Shot", "A fireball that explodes and hits everyone near it.", M | R, M, 0, 0, -1, 0xEE79, 0, 3},
-        {kItTalisman, "", "Fire Familiar", "Fireballs circle you for 30 s and burn enemies close to you.", M | A, M, 0, 0, -1, 0x75C6, 0, 2},
+        {kItTalisman, "", "Fire Shot", "Shoots a ball of fire at an enemy.", M, M, 0, 0, -1, 0x3FEA, 0, 5},
+        {kItTalisman, "", "Water Shot", "Shoots a ball of water at an enemy.", M, M, 0, 0, -1, 0x0F9F, 0, 5},
+        {kItTalisman, "", "Lightning Shot", "Shoots a bolt of lightning at an enemy.", M, M, 0, 0, -1, 0xB3E8, 0, 5},
+        {kItTalisman, "", "Wind Shot", "Shoots a blade of wind at an enemy.", M, M, 0, 0, -1, 0x4A3F, 0, 5},
+        {kItTalisman, "", "Explosive Shot", "A fireball that explodes and hits everyone near it.", M | R, M, 0, 0, -1, 0xEE79, 0, 4},
+        {kItTalisman, "", "Fire Familiar", "Fireballs circle you for 30 s and burn enemies close to you.", M | A, M, 0, 0, -1, 0x75C6, 0, 3},
         // of a DLC: the kit asks the game whether he may have it
-        {kItTalisman, "", "Ki-Carving Talisman", "At least 30% more damage to an enemy's maximum Ki for 15 s.", M | A, M | A, 0, 0, -1, 0x3011, 0, 2},
+        {kItTalisman, "", "Ki-Carving Talisman", "At least 30% more damage to an enemy's maximum Ki for 15 s.", M | A, M | A, 0, 0, -1, 0x3011, 0, 3},
         // cards. text: "enemy" where the Boss Rush card says "boss"
         {kItCard, "livingpulse", "Living Pulse", "A perfect Ki Pulse heals 3% of your health.", H | P, P | R, 0, 3, -1, 0, 0, 0},
         {kItCard, "endlesspouch", "Endless Pouch", "Perfect Ki Pulse: ninjutsu refilled. Weapon hits deal 30% less.", P, T | M, kFlNeeds, 1, -1, 0, 0, 0},
@@ -136,10 +136,10 @@ inline const Def& OtherAt(int i) {
         {kItSkill, "", "Recoup", "A Ki Pulse gives back part of the Ki your guard lost.", H | P, P | R, 0, 1, -1, 0, 0x0F6A, 1},
         {kItSkill, "", "Thrown Blade Counter", "Ninja: after an Evade you can throw shuriken at your target.", T | C, T | C, 0, 1, -1, 0, 0x6674, 1},
         // a bow, a matchlock or a hand cannon, for both styles. Ammo comes with it and after every room (AmmoOfRanged)
-        {kItRanged, "", "Seer's Bow", "Light bow. 10 arrows, 5 more after every room.", T | C, T | C, 0, 0, -1, 0x3009, 0, 1},
-        {kItRanged, "", "Ryomen Sukuna's Bow", "Heavy bow. 10 arrows, 5 more after every room.", T | A, P | A, 0, 0, -1, 0x364D, 0, 1},
-        {kItRanged, "", "Inadome Matchlock", "Matchlock. 7 bullets, 4 more after every room.", A | O, A | O, 0, 0, -1, 0x10C9, 0, 1},
-        {kItRanged, "", "Dragon's Roar", "Hand cannon. 5 shells, 3 more after every room.", R | A, R | A, 0, 0, -1, 0x1A69, 0, 1},
+        {kItRanged, "", "Seer's Bow", "Light bow. 10 arrows, 8 more after every room.", T | C, T | C, 0, 0, -1, 0x3009, 0, 1},
+        {kItRanged, "", "Ryomen Sukuna's Bow", "Heavy bow. 10 arrows, 8 more after every room.", T | A, P | A, 0, 0, -1, 0x364D, 0, 1},
+        {kItRanged, "", "Inadome Matchlock", "Matchlock. 7 bullets, 6 more after every room.", A | O, A | O, 0, 0, -1, 0x10C9, 0, 1},
+        {kItRanged, "", "Dragon's Roar", "Hand cannon. 5 shells, 4 more after every room.", R | A, R | A, 0, 0, -1, 0x1A69, 0, 1},
         // two accessories, for both styles. The bonus is the run's own: rl_fx_calc.h FxOf
         {kItAccessory, "", "Soul Core Box", "15% more soul core damage; a kill fills 10% Spirit and Amrita.", K | G, K | G, 0, 0, -1, 0xD4C8, 0, 1},
         {kItAccessory, "", "Yasakani Magatama", "10% more Martial Art damage; your Ki recovers 8% faster.", A | S, A | P, 0, 0, -1, 0x4987, 0, 1},
@@ -171,14 +171,14 @@ inline const Def& OtherAt(int i) {
         // unlocked for both class runs (once a soul core is equipped) and My build (when o.cores > 0)
         {kItCard, "hungrycore", "Hungry Core", "Throwing a soul core costs 8% health: 50% more damage for 20 s.", K | R, K, kFlNeeds, 1, -1, 0, 0, 0},
         // only for the player's own build: a rule of ours on what he has. Without an upper end, so a long run never runs dry
-        {kItTrait, "t_arts", "Arts Training", "Hits of your Martial Arts give back 8% of your Ki.", A, 0, kFlMine, 0, -1, 0, 0, 0},
-        {kItTrait, "t_killki", "Second Wind", "A kill fills 40% of your Ki.", A, 0, kFlMine, 0, -1, 0, 0, kFxKillKi},
-        {kItTrait, "t_killheal", "Trophy Hunter", "A kill heals 5% of your health.", H, R, kFlMine, 0, -1, 0, 0, kFxKillHeal},
-        {kItTrait, "t_crowd", "Outnumbered", "8% more damage per extra living enemy.", R, 0, kFlMine, 0, -1, 0, 0, kFxCrowd},
-        {kItTrait, "t_first", "First Strike", "First hit on each enemy: 60% more damage.", S, 0, kFlMine, 0, -1, 0, 0, kFxFirstBlood},
-        {kItTrait, "t_swap", "Changing Winds", "After a weapon or style swap: first hit +70%.", S, S, kFlMine, 0, -1, 0, 0, kFxSwapHit},
-        {kItTrait, "t_low", "Cornered", "Under half health: 30% more damage.", R, R, kFlMine, 0, -1, 0, 0, kFxLowHealth},
-        {kItTrait, "t_ki", "Free Flow", "An attack unlike the last one costs 25% less Ki.", S, S, kFlMine, 0, -1, 0, 0, kFxRepeatKi},
+        {kItTrait, "t_arts", "Ki from Martial Arts", "Hits of your Martial Arts give back 8% of your Ki.", A, 0, kFlMine, 0, -1, 0, 0, 0},
+        {kItTrait, "t_killki", "Ki for a kill", "A kill fills 40% of your Ki.", A, 0, kFlMine, 0, -1, 0, 0, kFxKillKi},
+        {kItTrait, "t_killheal", "Health for a kill", "A kill heals 5% of your health.", H, R, kFlMine, 0, -1, 0, 0, kFxKillHeal},
+        {kItTrait, "t_crowd", "Damage against groups", "8% more damage per extra living enemy.", R, 0, kFlMine, 0, -1, 0, 0, kFxCrowd},
+        {kItTrait, "t_first", "Damage on the first hit", "First hit on each enemy: 60% more damage.", S, 0, kFlMine, 0, -1, 0, 0, kFxFirstBlood},
+        {kItTrait, "t_swap", "Damage after a swap", "After a weapon or style swap: first hit +70%.", S, S, kFlMine, 0, -1, 0, 0, kFxSwapHit},
+        {kItTrait, "t_low", "Damage at low health", "Under half health: 30% more damage.", R, R, kFlMine, 0, -1, 0, 0, kFxLowHealth},
+        {kItTrait, "t_ki", "Less Ki for a new move", "An attack unlike the last one costs 25% less Ki.", S, S, kFlMine, 0, -1, 0, 0, kFxRepeatKi},
     };
     return k[i >= 0 && i < kOtherDefs ? i : 0];
 }
@@ -202,26 +202,29 @@ inline const Pair& PairAt(int i) {
 // ---- what rank n of an owned thing does on top of n - 1. Rank 2 and 3 add a rule, from 4 on it grows and never ends ----
 struct RankFx { int fx, value; };
 constexpr int kRankTop = 30000;
-// How far a kind of thing can be improved. The use of a talisman is seen (its count goes down). The hit of a thrown tool is not told apart from a shot, a talisman or a trap that
-// lies there, and one thrown while a weapon hits would be missed: its rules of rank 3 and later are not offered until the run loop can see them (rl_fx.h).
-inline int RankMaxOf(int kind) { return kind == kItSkill ? 1 : kind == kItTool ? 2 : kRankTop; }
+// How far a kind of thing can be improved. Ninjutsu: not at all, one has all its uses from the start (the game keeps no number for more). The use of a talisman is seen
+// (its count goes down). The hit of a thrown tool is not told apart from a shot, a talisman or a trap that lies there, and one thrown while a weapon hits would be missed.
+inline int RankMaxOf(int kind) { return kind == kItSkill || kind == kItTool ? 1 : kRankTop; }
 inline RankFx RankFxOf(int kind, int rank, int which) {  // which = 0, 1, 2: every rule that holds at this rank; the run loop asks for all three
     const int more = rank > 3 ? (rank - 3) * 15 : 0;
     if (kind == kItArt) {
-        if (which == 0 && rank >= 2) return {kFxArtGivesKi, 8};
-        if (which == 1 && rank >= 3) return {kFxArtKillGivesUse, 1};
-        if (which == 2 && more) return {kFxArtDamage, more};
-    } else if (kind == kItTool) {
-        if (which == 1 && rank >= 3) return {kFxToolMarks, 25};
-        if (which == 2 && more) return {kFxToolDamage, more};
-    } else if (kind == kItTalisman && which == 1 && rank >= 3) return {kFxTalismanEdge, 25 + more};
+        if (which == 0 && rank >= 2) return {kFxArtFocus, 30 + (rank > 4 ? (rank - 4) * 15 : 0)};
+        if (which == 1 && rank >= 3) return {kFxArtGivesKi, 8};
+        if (which == 2 && rank >= 4) return {kFxArtKillGivesUse, 1};
+    } else if (kind == kItTalisman && which == 1 && rank >= 2) return {kFxTalismanEdge, 25 + (rank - 2) * 15};
     else if (kind == kItCore) {
         if (which == 0 && rank >= 2) return {kFxCoreDamage, 25 + more};
         if (which == 1 && rank >= 3) return {kFxCoreSpirit, 20};
     }
     return {kFxNone, 0};
 }
-inline int UsesOf(const Def& d, int rank) { return d.kind == kItCore || d.kind == kItSkill || d.kind == kItRanged || d.kind == kItAccessory ? d.amount : d.amount + (rank >= 2 ? (d.kind == kItTool ? 2 : 1) : 0); }
+inline RankFx ArtsTraining(int rank, int which) {  // t_arts: for every Martial Art of the player's own character
+    if (which == 0 && rank >= 1) return {kFxArtGivesKi, 8};
+    if (which == 1 && rank >= 2) return {kFxArtKillGivesUse, 1};
+    if (which == 2 && rank >= 3) return {kFxArtDamage, (rank - 2) * 15};
+    return {kFxNone, 0};
+}
+inline int UsesOf(const Def& d, int) { return d.amount; }
 inline void AmmoOfRanged(uint16_t gameId, uint16_t* ammoId, int* amount) {
     if (gameId == 0x10C9) { *ammoId = 0x79CF; *amount = 7; }        // Matchlock -> Rifle Ammunition
     else if (gameId == 0x1A69) { *ammoId = 0x9DA3; *amount = 5; }   // Hand Cannon -> Hand Cannon Ammunition
@@ -229,9 +232,8 @@ inline void AmmoOfRanged(uint16_t gameId, uint16_t* ammoId, int* amount) {
 }
 inline void RankText(int kind, int rank, char* out, int cap) {  // what the step TO this rank brings
     const char* t = "";
-    if (kind == kItArt) t = rank == 2 ? "Its hits give back 8% of your Ki." : rank == 3 ? "An enemy killed by it gives back one ninjutsu or talisman use." : "It deals 15% more damage.";
-    if (kind == kItTool) t = rank == 2 ? "Two more uses." : rank == 3 ? "An enemy hit by it takes 25% more from Martial Arts for 6 s." : "It deals 15% more damage.";
-    if (kind == kItTalisman) t = rank == 2 ? "One more use." : rank == 3 ? "After its use: 25% more weapon damage for 10 s." : "15% more weapon damage after its use.";
+    if (kind == kItArt) t = rank == 2 ? "30% more damage. Your other Martial Arts deal 10% less." : rank == 3 ? "Its hits give back 8% of your Ki." : rank == 4 ? "An enemy killed by it gives back one ninjutsu or talisman use." : "It deals 15% more damage.";
+    if (kind == kItTalisman) t = rank == 2 ? "After its use: 25% more weapon damage for 10 s." : "15% more weapon damage after its use.";
     if (kind == kItCore) t = rank == 2 ? "Soul core attacks deal 25% more damage." : rank == 3 ? "Throwing a soul core refills 20% Spirit and Amrita gauge." : "Soul core attacks deal 15% more damage.";
     if (kind == kItRanged) t = "The same weapon at a higher level, with new ammo.";
     if (kind == kItAccessory) t = rank <= 3 ? "A higher level and a stronger bonus." : "A higher level.";
@@ -267,8 +269,8 @@ inline const Trait& ArmourTraitAt(int i) {
 }
 inline const Trait* ArmourTraitOfFx(int fx) { for (int i = 0; i < kArmourTraits; ++i) if (ArmourTraitAt(i).fx == fx) return &ArmourTraitAt(i); return nullptr; }
 
-// ---- the trainings of "My build" (kFlMine, kItTrait). Def::amount = the rule of a weapon trait that they are; 0 = Arts Training, which goes the way of an improved
-// Martial Art, one step earlier, for every art he has ----
+// ---- the trainings of "My build" (kFlMine, kItTrait). Def::amount = the rule of a weapon trait that they are; 0 = Arts Training, which has steps of its own
+// (ArtsTraining) and holds for every art he has ----
 inline const Trait* TraitOfFx(int fx) { for (int i = 0; i < kTraits; ++i) if (TraitAt(i).fx == fx) return &TraitAt(i); return nullptr; }
 inline int TrainMost(const Def& d) { return d.amount == kFxRepeatKi ? 4 : d.amount == kFxKillKi ? 4 : d.amount == kFxKillHeal ? 5 : kRankTop; }  // more than all of the Ki, or a full heal for each kill, says nothing more
 inline int TrainValue(int fx, int rank) { const Trait* t = TraitOfFx(fx); return t && rank > 0 ? t->value + t->value * (rank < 200 ? rank - 1 : 199) / 2 : 0; }  // each step half of the first one more

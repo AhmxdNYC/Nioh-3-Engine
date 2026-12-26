@@ -57,8 +57,9 @@ void OwnPolling(ULONGLONG t) {
 }
 
 // ---- which game screen is up: the GameState tool's sample, turned into the menu's gates (common/game_gate_calc.h) ----
-bool g_menuShown = false, g_stopPaused = false;
+bool g_menuShown = false;
 volatile LONG g_ctlOff = 0;    // vpad state / tests: 1 = the game took control from the player (debounced)
+gamegate::LoadTail g_loadTail;
 gamegate::MenuBlockSeen g_blkSeen;  // #168467: the open menu has put an entry in the input-block list
 
 // #183: the report snapshot shows which game signal holds the gate (the tool's own change lines are capped per session)
@@ -91,6 +92,8 @@ void PauseDetect() {
     g_ctlOff = g.controlOff ? 1 : 0;
     g_gameMenuOpen = g.open ? 1 : 0;
     g_gameMenuLive = g.live ? 1 : 0;
+    g_gsTool = tool;
+    g_loadPad = g_loadTail.Update(s, have);
     g_ovMenuGate = g.overlay ? 1 : 0;
     g_gameMenuStick = g.stick ? 1 : 0;
     PauseGateSnapshot(g, s.control_mask);

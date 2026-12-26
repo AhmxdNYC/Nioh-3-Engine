@@ -1,5 +1,5 @@
 // mod_tick.h - the per-frame game-thread tick of a small mod DLL, from Core v4 (tools plan S13 "Tick (Core)", batch F; user rules 3, 13).
-// The four helper mods (Extra Weapons, Arts Proficiency, Player Log, Tokoyami Watch) used to be ticked by Training's pump through a
+// The four helper mods (Extra Weapons (now Combat Flow), Arts Proficiency, Player Log, Tokoyami Watch) used to be ticked by Training's pump through a
 // *_GetApi / *_Attach table, so they needed Training. Now each one asks Core for its own tick (tick_add) from Nioh3Mod_Init and runs
 // with Training off. Header-only C, one translation unit per DLL; needs Log (common/mod_base.h).
 // No Core v4 (an older Core.dll): the mod logs once and does nothing this session (never a crash, never Training's pump).
@@ -14,7 +14,7 @@ static volatile long* g_mt_flag;        // Core mod flag ([Mods] <Name>, the Mod
 static int g_mt_handle;
 
 // gated = 1: Core skips fn while the mod is off (read-only mods). gated = 0: fn runs every frame and reads MtModOn() itself
-// (a mod that must undo something when it is turned off, e.g. Extra Weapons puts weapons 1 / 2 back).
+// (a mod that must undo something when it is turned off, e.g. Combat Flow puts weapons 1 / 2 back).
 static __attribute__((unused)) int MtStart(const void* api, const char* mod, int order, void (*fn)(void*), int gated) {
     const Nioh3CoreApi* c = (const Nioh3CoreApi*)api;
     if (!NIOH3_CORE_HAS_V4(c) || !c->tick_add) {

@@ -81,7 +81,7 @@ int main() {
         if (felt != (PickTagOf(c) != kTagBoss)) std::printf("  %s: %s in a group\n", k.key, felt ? "felt" : "nothing");
         CHECK(felt == (PickTagOf(c) != kTagBoss));
         if (PickTagOf(c) == kTagBoss) {  // asleep: no effect and no score; awake against a boss, there or in its settings
-            CHECK(PickSleeps(one, c) && Same(PickSum(one, 3), PickSum(none, 3)) && PickList(one, 3).find(std::string(k.name)) != std::string::npos && PickList(one, 3).find("waits for a boss") != std::string::npos);
+            CHECK(PickSleeps(one, c) && Same(PickSum(one, 3), PickSum(none, 3)) && PickList(one, 3).find(std::string(k.name)) != std::string::npos && PickList(one, 3).find("boss only") != std::string::npos);
             const PickFx f = PickSum(boss, 3);
             CHECK(!PickSleeps(boss, c) && f.score == PickSum(bossNone, 3).score + k.score);
             CHECK(f.bossSpeed || f.bossKi || f.bossTaken != 100 || Feel(boss, true) != Feel(bossNone, true));

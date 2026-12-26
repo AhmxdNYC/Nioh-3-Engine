@@ -15,6 +15,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <map>
+#include <algorithm>
 #include <random>
 #include <set>
 #include <string>
@@ -404,9 +405,11 @@ void Fuzz(uint32_t seed) {
     std::mt19937_64 rng(seed);
     static const char* const kKind[6] = {"find", "lower_bound", "upper_bound", "++", "--", "the game's lower_bound"};
     long faults[6] = {}, fixed[6] = {}, two[6] = {}, lost[6] = {}, again[6] = {}, refused[6] = {}, wrong = 0;
-    const DWORD end = GetTickCount() + 15000;
+    // 15 s, and longer on a busy PC until every kind had enough faults to judge; after 120 s too few of them are a failure (below)
+    const DWORD t0 = GetTickCount();
+    const auto few = [&] { return *std::min_element(faults, faults + 6) <= 200; };
     g_print = false;
-    while (GetTickCount() < end) {
+    while (GetTickCount() - t0 < (few() ? 120000u : 15000u)) {
         Map m;
         const uint32_t n = 1 + static_cast<uint32_t>(rng() % (rng() % 4 ? 60 : 3000));
         for (uint32_t i = 0; i < n; ++i) m[static_cast<uint32_t>(rng() % 100000) + 1] = i;

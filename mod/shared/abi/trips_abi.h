@@ -35,7 +35,7 @@
 
 // ---- the Core ctx key (n3engine/src/core_api.h ctx_get) that says an arena trip runs. The tool is its only writer; set the moment a trip
 // starts and cleared when it ended (Return, another world, its mission over, refused). No Trips tool / no Core v4: never written = 0.
-// Two meanings: the tool's gear protection is on for every value but 0; "wait, a mod trip runs" (Extra Weapons,
+// Two meanings: the tool's gear protection is on for every value but 0; "wait, a mod trip runs" (Combat Flow,
 // [ExtraWeapons] WaitInModTrips) is TRIP or SANDBOX only. A start at the mission's own shrine is the plain mission (0) unless its world
 // strips gear (SANDBOX); GEAR_ONLY is that start while the world is not known yet.
 #define N3CTX_TRIP_KEEPGEAR "trip.keepgear"

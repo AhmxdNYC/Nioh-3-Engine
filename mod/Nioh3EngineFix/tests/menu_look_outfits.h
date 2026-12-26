@@ -2,6 +2,7 @@
 // fake_outfits.c: the mod's own two pages in the new look, made from a small outfit list. No game: the DLL finds no GameState tool, so
 // a pick only answers why it cannot happen, and nothing is ever written to game memory.
 #pragma once
+#include "../../common/tests/reset_fake.h"  // the pages show "Reset this page" only with the Menu tool's service
 namespace realoutfits {
 static std::wstring Dll() { wchar_t p[MAX_PATH] = L""; return GetEnvironmentVariableW(L"N3_LOOK_OUTFITS", p, MAX_PATH) ? p : L""; }
 static bool On() { return !Dll().empty(); }
@@ -15,6 +16,7 @@ static void Shown(const std::wstring& dir, const char* text) {
 }
 static const char* const kInGame = "active\tpackage\t5\tdinput8.dll 10.1.4\nactive\tmasks\t3\tdinput8.dll 10.1.4\n";
 static void Files(const std::wstring& dir) {
+    CHECK(CoreApi()->svc_publish(N3_RESET_SVC, N3_RESET_VERSION, fakereset::Api(), (uint32_t)sizeof(N3ResetApi), "Menu") == 1);  // tools load before the mods
     Shown(dir, kInGame);
     for (const wchar_t* f : {L"Nioh3Outfits.state", L"shrine-skins\\alice\\skin.json"}) DeleteFileW((dir + f).c_str());
     for (const wchar_t* f : {L"shrine-skins", L"shrine-skins\\alice"}) CreateDirectoryW((dir + f).c_str(), nullptr);

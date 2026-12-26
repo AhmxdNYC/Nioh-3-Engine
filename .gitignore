@@ -39,3 +39,6 @@ launcher/shrine/proof/*
 !launcher/shrine/proof/icon-preview.png
 # Mod Forge as built for a release (release/forge_app.py)
 release/dist/forge-app/
+# made from the mods' manifests when Mod Forge is built (release/gen_modules.py --forge-cs / --forge-py)
+ShippedMods.g.cs
+shipped_mods.py

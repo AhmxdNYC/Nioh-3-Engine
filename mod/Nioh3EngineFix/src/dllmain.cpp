@@ -253,9 +253,23 @@ efboot::End Worker() {
     return efboot::End::kRan;
 }
 
+// That our patches are on their way, said before the loader loads the next mod: by the worker or by Nioh3Mod_Init, whoever comes first. Not in
+// DllMain: Core is another module, and the loader lock is held there (mod/tests/dllmain_rules.py). The lock: the one that comes second waits until it
+// is said, and never says it again after the worker's DONE.
+bool g_worker = false;  // written in DllMain only
+void SayLoaded() {
+    static SRWLOCK lock = SRWLOCK_INIT;
+    static bool said = false;
+    AcquireSRWLockExclusive(&lock);
+    if (!said && efboot::SayStarting(efctx::ReadKey(N3CTX_START_STAGE, N3START_NONE))) efctx::Stage(N3START_STARTING);
+    said = true;
+    ReleaseSRWLockExclusive(&lock);
+}
+
 // The start, with its stage at DONE on every way out (disabled in the ini, unknown build): Streaming waits for it. A second copy leaves
 // that to the copy that patches the game.
 DWORD WINAPI WorkerMain(LPVOID) {
+    SayLoaded();
     const efboot::End end = Worker();
     if (end != efboot::End::kRan) efctx::Set(N3CTX_LOADER_READY "EngineFix", 1);  // off in its ini, or a second copy: nothing to wait for (else bootwait.cpp says it)
     if (efboot::SayDone(end, efrt::AnyCopyRuns())) efctx::Stage(N3START_DONE);
@@ -280,12 +294,9 @@ BOOL APIENTRY DllMain(HMODULE mod, DWORD reason, LPVOID reserved) {
         efrt::SetSelf(mod);
         DisableThreadLibraryCalls(mod);
         if (!HostIsNioh3()) return TRUE;  // loaded into something else: do nothing
-        const bool first = efboot::SayStarting(efctx::ReadKey(N3CTX_START_STAGE, N3START_NONE));
-        if (first) efctx::Stage(N3START_STARTING);
-        if (HANDLE h = CreateThread(nullptr, 0, WorkerMain, nullptr, 0, nullptr)) CloseHandle(h);
-        else {
-            if (first) efctx::Stage(N3START_DONE);
-            efctx::Set(N3CTX_LOADER_READY "EngineFix", 1);
+        if (HANDLE h = CreateThread(nullptr, 0, WorkerMain, nullptr, 0, nullptr)) {
+            g_worker = true;
+            CloseHandle(h);
         }
     }
     return TRUE;
@@ -300,6 +311,8 @@ static int32_t FrameStamps(N3PbStamps* out) {
 // The loader calls this right after the load, before it loads the next mod.
 extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
     if (!efrt::Self()) return N3_CANNOT_WORK(api, "this program is not Nioh 3");
+    if (g_worker) SayLoaded();
+    else efctx::Set(N3CTX_LOADER_READY "EngineFix", 1);  // no thread, so no patches: nobody waits for them
     diagfeed::Wiring w;  // the counters this mod keeps anyway, for a profiler (Probe tool)
     w.counters = {&framewaits::g_w3Count, &framewaits::g_l1Count, &framewaits::g_fgCount, &presentwaits::g_w6Waits, &presentwaits::g_gfWaits, &framewaits::g_dsWaits, &presentwaits::g_w6Ticks, &presentwaits::g_gfTicks, &framewaits::g_dsTicks};
     w.log = &Log;

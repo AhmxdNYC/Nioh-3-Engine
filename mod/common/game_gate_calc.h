@@ -83,4 +83,28 @@ inline Gates From(const N3GameState& s, bool have, int liveFlags, int source, Me
     return g;
 }
 
+// ---- a load, and what is left of it. The loading screen raises the menu signal (D63C0) too and keeps it 0.56 to 0.61 s longer than the load, while the player
+// has control again (237 of 239 loads in the kept logs; the other two were paused in between). Taken for an open menu, a stick pushed there became a D-pad
+// press and used a soul core (12-26, 9:41 AM). So from the first frame of a load until its signals (menu, control-off) have gone off, nothing is made up from
+// the stick and it is not held back either. Sooner only if a menu puts its own entry into the input-block list, or while the player pauses.
+// The title screen is not affected: no samples are taken there, every gate is closed.
+enum LoadPad { kPadFree = 0, kPadTail = 1, kPadLoading = 2 };
+struct LoadTail {
+    int now = kPadFree;
+    int Update(const N3GameState& s, bool have) {
+        if (!have || s.age_ms >= kStaleMs) return now = kPadFree;
+        if (s.on & N3GS_LOADING) return now = kPadLoading;
+        const bool left = (s.on & (N3GS_MENU | N3GS_MENU_NOW | N3GS_CONTROL_OFF | N3GS_CONTROL_NOW)) && s.input_blocks <= 0;
+        return now = now != kPadFree && left ? kPadTail : kPadFree;
+    }
+};
+// The sample is taken once per picture, so a pad read can come after a signal changed and before the next one (test of 12-26, 10:54 AM: one pulse 2 ms after the
+// load's end). live = the game's own flags at this pad read (stop_flags(), -1 = unknown)
+inline bool LoadRuns(int state, int live) { return live >= 0 ? (live & N3GS_STOP_LOADING) != 0 : state == kPadLoading; }
+inline bool NoMenuYet(int state, bool paused, int live) { return state == kPadLoading || (live >= 0 && (live & N3GS_STOP_LOADING)) || (state == kPadTail && !(paused && live > 0 && (live & N3GS_STOP_PAUSED))); }
+// Buttons that use a soul core, an item or an attack, held since the load: the game would take them for a fresh press. Hidden until each is let go. A press
+// after the load, the sticks and every other button are the game's
+constexpr uint32_t kUseButtons = 0x000F | 0x4000 | 0x8000;  // D-pad, X, Y
+inline uint32_t LoadHeld(uint32_t held, uint32_t raw, bool loading) { return raw & kUseButtons & (loading ? ~0u : held); }
+
 }  // namespace gamegate
