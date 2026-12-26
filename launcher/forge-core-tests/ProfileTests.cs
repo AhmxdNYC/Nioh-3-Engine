@@ -9,6 +9,7 @@ namespace Shrine {
         static void ProfileTests(string temp) {
             LiveBridge.GameRunningOverride = () => false;
             try {
+                QuickProfiles();
                 ProfileFilesTests(new FakeGame(temp, "profile-files"));
                 ProfileUndoTests(new FakeGame(temp, "profile-undo"));
                 ProfileNamesTests(new FakeGame(temp, "profile-names"));
@@ -16,6 +17,20 @@ namespace Shrine {
                 LiveBridge.GameRunningOverride = null;
                 ProfileStore.BeforeWrite = null;
             }
+        }
+
+        // What our mods say about the quick profiles in the catalog arrives as it always was.
+        static void QuickProfiles() {
+            var all = ProfileStore.GetBuiltInProfiles();
+            Func<string, string> of = id => { var p = all.First(x => x.Id == "builtin:" + id); return p.Description + " | " + string.Join(", ", p.Settings.Select(s => s.ModBase + "." + s.Section + "." + s.Key + "=" + s.Value).ToArray()); };
+            Check(of("desktop") == "Balanced desktop setup: Optimized CPU/GPU fixes, all gameplay modules on, FPS counter visible, FrameWarp off. | "
+                + "Nioh3EngineFix.ExtraPerf.Preset=2, Nioh3EngineFix.Latency.FrameWarp=0, Nioh3EngineFix.Overlay.FpsCounter=1", "quick profile: " + of("desktop"));
+            Check(of("handheld60") == "Tuned for Steam Deck / ROG Ally: Handheld 60 preset (ExtraPerf=8), FPS + frame-time counter on, FrameWarp off. | "
+                + "Nioh3EngineFix.ExtraPerf.Preset=8, Nioh3EngineFix.Latency.FrameWarp=0, Nioh3EngineFix.Overlay.FpsCounter=1, Nioh3EngineFix.Overlay.FrameTime=1", "quick profile: " + of("handheld60"));
+            Check(of("bosslab").EndsWith(" | Nioh3SkipLoadPrompt.General.AutoContinueLoad=1"), "quick profile: " + of("bosslab"));
+            var lab = all.First(x => x.Id == "builtin:bosslab").Modules;
+            Check(new[] { "StyleMeter", "FrameMeter", "DpsMeter" }.All(m => lab.ContainsKey(m) && lab[m]), "Boss Lab turns the meters on: their switch in [Mods] is the only one");
+            Check(of("perfonly").EndsWith(" | Nioh3EngineFix.ExtraPerf.Preset=2, Nioh3EngineFix.Latency.FrameWarp=0"), "quick profile: " + of("perfonly"));
         }
 
         static SettingItem Row(SettingsStore s, string ini, string key) {

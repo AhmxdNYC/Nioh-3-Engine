@@ -33,7 +33,7 @@ class KeybindFormat(str, Enum):
     VK_DECIMAL = "VkDecimal"        # Training / manifest.ini / FrameGenToggle
     VK_HEX_OR_AUTO = "VkHexOrAuto"  # OptiScaler: 0x2D, auto, 0
     RESHADE_TUPLE = "ReshadeTuple"  # ReShade: 36,0,0,0 (vk,ctrl,shift,alt)
-    GAMEPAD = "Gamepad"             # EngineFix HoldButton / BossRematch PadGesture / Training ReturnGate
+    GAMEPAD = "Gamepad"             # EngineFix HoldButton / Training ReturnGate
     SKILL_MOD_YAML = "SkillModYaml" # Nioh3SkillMod/SkillMod.yaml: general -> menu_key: F5
 
 
@@ -836,28 +836,22 @@ class KeybindStore:
 
         covered_inis: Set[str] = set()
 
-        # 1. Engine Fix
+        # 1. The mod menu: a tool with its own ini. Engine Fix has no key.
         try:
             ef_ini = settings_store.resolve_module_ini("Nioh3EngineFix")
-            ef_exists = os.path.isfile(ef_ini) or is_mod_on("EngineFix", "Nioh3EngineFix.asi")
-            ef_on = is_mod_on("EngineFix", "Nioh3EngineFix.asi")
-            # the mod menu: in Engine Fix's ini, or a module with its own
-            menu_ini = settings_store.ini_of("Nioh3EngineFix", "Menu", "Key")
-            own_menu = _norm_path(menu_ini) != _norm_path(ef_ini)
-            tool = next((t for t in lib.shown_tools(self.root) if _norm_path(t[1]) == _norm_path(os.path.dirname(menu_ini))), None) if own_menu else None
-            menu_dll = bool(tool) or (own_menu and os.path.isfile(os.path.splitext(menu_ini)[0] + ".dll"))
-            # no Menu module: Engine Fix runs the menu
-            ef_runs_menu = not own_menu or (not menu_dll and mod_catalog.dir_of_stem(mod_catalog.MENU_STEM) is None)
-            menu_mod, menu_name = ("EngineFix" if ef_runs_menu else tool[0] if tool else "Menu"), "Mod Menu"
-            menu_on = ef_on if ef_runs_menu else (menu_dll and engine_asi_on)
-            menu_enabled = read_ini(menu_ini, "Menu", "Enabled", "1") != "0"
-            if ef_exists:
+            if os.path.isfile(ef_ini):
                 covered_inis.add(_norm_path(ef_ini))
-            if ef_exists if ef_runs_menu else (menu_dll or os.path.isfile(menu_ini)):
+            menu_ini = settings_store.resolve_module_ini("Nioh3Menu")
+            tool = next((t for t in lib.shown_tools(self.root) if _norm_path(t[1]) == _norm_path(os.path.dirname(menu_ini))), None)
+            menu_dll = bool(tool) or os.path.isfile(os.path.splitext(menu_ini)[0] + ".dll")
+            menu_mod, menu_name = (tool[0] if tool else "Menu"), "Mod Menu"
+            menu_on = menu_dll and engine_asi_on
+            menu_enabled = read_ini(menu_ini, "Menu", "Enabled", "1") != "0"
+            if menu_dll or os.path.isfile(menu_ini):
                 covered_inis.add(_norm_path(menu_ini))
                 menu_disp = self._rel(menu_ini)
                 self._add_entry(KeybindEntry(
-                    id="EngineFix:Menu.Key", mod_key=menu_mod, mod_display_name=menu_name,
+                    id="Menu:Menu.Key", mod_key=menu_mod, mod_display_name=menu_name,
                     is_mod_enabled=menu_on, is_feature_enabled=menu_enabled, priority=1,
                     label="Open in-game Mod Menu", help="Opens and closes the main in-game overlay menu.",
                     ini_path=menu_ini, ini_display=menu_disp, section="Menu", key="Key",
@@ -865,7 +859,7 @@ class KeybindStore:
                     format=KeybindFormat.KEY_NAME, keys=KeyMap.MENU_KEYS, needs_engine_signal=True,
                 ))
                 self._add_entry(KeybindEntry(
-                    id="EngineFix:Menu.HoldButton", mod_key=menu_mod, mod_display_name=menu_name,
+                    id="Menu:Menu.HoldButton", mod_key=menu_mod, mod_display_name=menu_name,
                     is_mod_enabled=menu_on, is_feature_enabled=menu_enabled, priority=1,
                     label="Open Mod Menu (controller)", help="",  # parse_entry writes it
                     menu_gesture=read_ini(menu_ini, "Menu", "Gesture", "TripleTap"),
@@ -874,7 +868,7 @@ class KeybindStore:
                     format=KeybindFormat.GAMEPAD, needs_engine_signal=False,
                 ))
                 self._add_entry(KeybindEntry(
-                    id="EngineFix:Menu.KeyTripleTap", mod_key=menu_mod, mod_display_name=menu_name,
+                    id="Menu:Menu.KeyTripleTap", mod_key=menu_mod, mod_display_name=menu_name,
                     is_mod_enabled=menu_on, is_feature_enabled=menu_enabled, priority=1,
                     label="Open Mod Menu (second keyboard key)", help="Press 3 times quickly to open or close the mod menu.",
                     ini_path=menu_ini, ini_display=menu_disp, section="Menu", key="KeyTripleTap",
@@ -885,33 +879,12 @@ class KeybindStore:
         except Exception:
             pass
 
-        # 2. Boss Rematch
+        # 2. Boss Rush
         try:
-            br_ini = settings_store.resolve_module_ini("Nioh3BossRematch")
-            br_exists = os.path.isfile(br_ini) or is_mod_on("BossRematch", "Nioh3BossRematch.asi")
+            br_ini = settings_store.resolve_module_ini("Nioh3BossRush")
+            br_exists = os.path.isfile(br_ini) or is_mod_on("BossRush", "Nioh3BossRush.asi")
             if br_exists:
-                covered_inis.add(_norm_path(br_ini))
-                br_on = is_mod_on("BossRematch", "Nioh3BossRematch.asi")
-                overlay_on = True  # B8: [Menu] Overlay is gone (the Mods page entry is the only on/off)
-                br_disp = self._rel(br_ini)
-                self._add_entry(KeybindEntry(
-                    id="BossRematch:Menu.Hotkey", mod_key="BossRematch", mod_display_name="Boss Rematch",
-                    is_mod_enabled=br_on, is_feature_enabled=overlay_on, priority=2,
-                    label="Boss Rematch menu hotkey", help="Opens the standalone Boss Rematch overlay when active.",
-                    ini_path=br_ini, ini_display=br_disp, section="Menu", key="Hotkey",
-                    default_value="F7", raw_value=read_ini(br_ini, "Menu", "Hotkey", "F7"),
-                    format=KeybindFormat.KEY_NAME, keys=KeyMap.F_KEYS, never_off=True,  # it reads "None" as F7
-                ))
-                pad_gest = read_ini(br_ini, "Menu", "PadGesture", "1") != "0"
-                self._add_entry(KeybindEntry(
-                    id="BossRematch:Menu.PadGesture", mod_key="BossRematch", mod_display_name="Boss Rematch",
-                    is_mod_enabled=br_on, is_feature_enabled=overlay_on and pad_gest, priority=2,
-                    label="Boss Rematch gamepad gesture",
-                    help="Hold Back/View + D-pad Up for 1 s to open Boss Rematch.",
-                    ini_path=br_ini, ini_display=br_disp, section="Menu", key="PadGesture",
-                    default_value="1", raw_value="Back+DpadUp" if pad_gest else "None",
-                    format=KeybindFormat.GAMEPAD, editable=False,
-                ))
+                covered_inis.add(_norm_path(br_ini))  # no key of its own; an old [Menu] Hotkey line is not listed
         except Exception:
             pass
 

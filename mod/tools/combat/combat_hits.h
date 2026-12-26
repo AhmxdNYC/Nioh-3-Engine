@@ -45,6 +45,7 @@ static void CbRunKi(int stage, N3CbKiHit* h) {
 static int CbRushVictim(uint64_t hp);    // combat_rush.h: hp is a Boss Rush boss's HP object
 static int CbRushActor(uint64_t a);      // combat_rush.h: a is a Boss Rush boss
 static int CbRushHitPcts(int* toBoss, int* byBoss);  // combat_rush.h: 1 while the rush owns its bosses' hits
+static void CbRushStruck(uint64_t attacker);  // combat_rush.h: a blow of a rush boss landed on the player
 static void CbRushTally(int who, int raw, int out);  // combat_rush.h
 
 // ---- HP damage 329890 ----
@@ -70,6 +71,7 @@ static __attribute__((noinline)) uint64_t CbHpDamage(uint64_t hp, int dmg, uint8
         const int pct = N3CbRushHit(live, h.pct, h.flags, live && CbRushVictim(hp), live && CbRushActor(h.attacker), toBoss, byBoss, &rf);
         h.flags |= rf; h.pct = pct;
         h.scaled = h.dmg = N3CbScaleDmg(dmg, pct);
+        if (rf == N3CB_HIT_RUSH_BY_BOSS) CbRushStruck(h.attacker);
         if (rf) CbRushTally(rf == N3CB_HIT_RUSH_TO_BOSS ? 0 : 1, dmg, h.dmg);
         if (h.dmg != dmg && InterlockedIncrement(&g_cb_dmg_logs) <= 30)
             Log("COMBAT damage x%d.%02d: %s hit %d -> %d (attacker %p%s)", pct / 100, pct % 100,
@@ -104,11 +106,48 @@ static int CbHpInstall(const char* why) {
     return 1;
 }
 
+// ---- the lethal decision before the HP damage (N3CB_JUDGE, combat_judge_calc.h) ----
+typedef uint64_t (*CbVicFn)(uint64_t);
+static volatile CbVicFn o_cb_judge;
+static volatile LONG g_cb_judge_state;  // 0 not tried, 1 on, 2 failed
+static void CbJudgePublish(void* c, uintptr_t prev) { (void)c; o_cb_judge = (CbVicFn)prev; }
+static __attribute__((noinline)) float CbJudge(uint64_t vic, uint64_t hit, float raw) {
+    if (!CbActive() || !vic || !(raw > 0.0f)) return raw;
+    N3CbHpHit h;
+    memset(&h, 0, sizeof h);
+    { uint64_t st = 0; if (!Rd64(vic + 0x3A0, &st) || !st) return raw; h.hp = st + 0x38; }
+    h.size = sizeof h; h.hit = hit; h.raw = h.scaled = h.dmg = N3CbJudgeInt(raw); h.pct = 100;
+    h.player = PlayerChar();
+    { uint64_t st = 0; if (h.player && Rd64(h.player + 0x3A0, &st) && st && st + 0x38 == h.hp) h.flags |= N3CB_HIT_VIC_PLAYER; }
+    h.attacker = CbAttacker(hit); if (h.player && h.attacker == h.player) h.flags |= N3CB_HIT_ATK_PLAYER;
+    CbRunHp(N3CB_JUDGE, &h);
+    return h.dmg == h.raw ? raw : h.dmg > 0 ? (float)h.dmg : 0.0f;  // untouched: the game's own value, to the bit
+}
+static int CbJudgeInstall(const char* why) {
+    if (g_cb_judge_state) return g_cb_judge_state == 1;
+    if (InterlockedCompareExchange(&g_cb_judge_state, 2, 0) != 0) return g_cb_judge_state == 1;
+    const uint32_t rva = Grva(0x329890);
+    const uint8_t* const code = (const uint8_t*)(B + rva) - N3CB_JUDGE_BACK;
+    int at = -1, found = 0;
+    __try { if (rva > N3CB_JUDGE_BACK) at = N3CbJudgeFind(code, N3CB_JUDGE_BACK, &found); } __except (EXCEPTION_EXECUTE_HANDLER) { at = -1; }
+    if (at < 0) { Log("COMBAT lethal decision: found %d times before the HP damage, not on this game version (%s)", found, why ? why : "?"); PSkip_Off("Combat", "hook lethal decision", NULL); return 0; }
+    uint8_t* const site = (uint8_t*)code + at;
+    if (!CbClaim((uintptr_t)site, 5, "lethal decision")) return 0;
+    uint8_t* const s = CbNear(site);
+    if (s) FlushInstructionCache(GetCurrentProcess(), s, (SIZE_T)N3CbJudgeStub(s, (const void*)&o_cb_judge, (const void*)CbJudge));
+    uintptr_t prev = 0; const int r = s ? HcChainCall(site, (uintptr_t)s, CbJudgePublish, 0, &prev) : HC_RANGE;
+    if (r != HC_OK) { Log("COMBAT lethal decision: not hooked (hookchain %d)", r); return 0; }
+    g_cb_judge_state = 1; InterlockedOr(&g_cb_caps, N3CB_CAP_JUDGE);
+    Log("COMBAT lethal decision: on for %s (+%llX, previous target %p)", why ? why : "?", (unsigned long long)((uintptr_t)site - B), (void*)prev);
+    return 1;
+}
+
 // ---- Ki damage 329E9D ----
 typedef uint8_t (*CbKiFn)(uint64_t, float);
 static volatile CbKiFn o_cb_ki;
 static volatile LONG g_cb_ki_state;
 static void CbKiPublish(void* c, uintptr_t prev) { (void)c; o_cb_ki = (CbKiFn)prev; }
+static float CbRushKiAmt(uint64_t K, float amt);  // combat_rush.h: a rush boss's Ki pool counts as larger
 static __attribute__((noinline)) uint8_t CbKiDamage(uint64_t K, float amt, uint64_t hit) {
     if (!CbActive()) return o_cb_ki(K, amt);
     N3CbKiHit h;
@@ -119,6 +158,7 @@ static __attribute__((noinline)) uint8_t CbKiDamage(uint64_t K, float amt, uint6
     if (K && hit) { h.attacker = CbAttacker(hit); if (h.player && h.attacker == h.player) h.flags |= N3CB_HIT_ATK_PLAYER; }
     CbRunKi(N3CB_PRE, &h);
     CbRunKi(N3CB_SCALE, &h);
+    h.amt = CbRushKiAmt(K, h.amt);
     CbRunKi(N3CB_ADJUST, &h);
     __try { h.before = *(volatile float*)(K + 0x14); } __except (EXCEPTION_EXECUTE_HANDLER) { }
     const uint8_t r = o_cb_ki(K, h.amt);

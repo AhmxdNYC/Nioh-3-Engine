@@ -20,7 +20,7 @@ namespace Shrine {
 
         // Our own names start with one of these and end there or go on with . _ -: every module's file name (ModCatalog) and the rest here.
         static readonly string[] OtherStems = new[] {
-            "Nioh3Engine", "Nioh3DarkRealm", "Nioh3ModForge", "Nioh3Updater", "Nioh3ModEvents", "Nioh3CrashReports", "Nioh3Reports",
+            "Nioh3Engine", "Nioh3DarkRealm", "Nioh3BossRematch", "Nioh3ModForge", "Nioh3Updater", "Nioh3ModEvents", "Nioh3CrashReports", "Nioh3Reports",
             "Nioh3FightRecorder", "Nioh3Mod", "Nioh3-Mod-Forge", "Nioh3-old-asi-backup", "Nioh3-Emergency-Report", "nioh3-update", "SaveSlots",
         };
         public static readonly string[] Stems = ModCatalog.Shipped.Select(m => m.Stem).Concat(OtherStems).ToArray();
@@ -62,6 +62,21 @@ namespace Shrine {
             string up = Path.GetDirectoryName(dir);
             return Path.GetFileName(dir).Equals(FolderName, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(up)
                 && File.Exists(ForgePath.Join(up, "Nioh3.exe")) ? up : null;
+        }
+
+        // The game this Mod Forge lies in: beside it, or up to four folders up (<game>\Nioh3Engine\Nioh3ModForge on Linux). A link to the
+        // program counts as where the program is. null: it is in no game folder.
+        public static string FindGameOf(string program) {
+            if (string.IsNullOrEmpty(program)) return null;
+            foreach (string file in new[] { program, ForgePath.Real(program) }) {
+                string dir = Path.GetDirectoryName(file);
+                for (int up = 0; up < 4 && !string.IsNullOrEmpty(dir); up++) {
+                    string game = FindGame(dir);
+                    if (game != null) return game;
+                    dir = Path.GetDirectoryName(dir);
+                }
+            }
+            return null;
         }
 
         // A name below the game folder ("Mods/Training/Nioh3Training.ini", "package/root.rdb") -> the real path.
@@ -107,6 +122,17 @@ namespace Shrine {
             var l = Of(root);
             return l.Tidy ? new[] { root, l.Engine } : new[] { root };
         }
+        // Linux: Mods and mods can both be there. A Windows program under Wine then gets exactly the one it asks for: our DLLs Mods, the
+        // Loose File Loader mods. A link from one to the other is no second folder.
+        public const string TwoModsText = "There are two folders, Mods and mods. The game sees them as different, so some mods may not load.";
+        internal static Func<string, string[]> FolderNames = ForgePath.Windows ? (Func<string, string[]>)(dir => new string[0]) : dir => {
+            try { return Directory.GetDirectories(dir).Where(d => !AtomicIo.IsLink(d)).Select(d => Path.GetFileName(d)).ToArray(); }
+            catch (IOException) { return new string[0]; } catch (UnauthorizedAccessException) { return new string[0]; }
+        };
+        public static bool TwoModsFolders(string root) {
+            return Roots(root).Any(dir => FolderNames(dir).Count(n => n.Equals("Mods", StringComparison.OrdinalIgnoreCase)) > 1);
+        }
+
         public static IEnumerable<string> TopFiles(string root, string pattern = "*") {
             return Roots(root).SelectMany(d => ForgePath.Files(d, pattern));
         }

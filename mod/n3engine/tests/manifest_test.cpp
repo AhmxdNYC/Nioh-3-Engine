@@ -1,8 +1,11 @@
 // Offline tests for src/manifest.h (TASK #197309): parse, bad input, value steps, load order. No Windows, no game.
 #undef NDEBUG
 #include <stdio.h>
+#include <filesystem>
+#include <map>
 #include <string>
 #include "../../shared/n3manifest.h"
+#include "../src/tellbroken_calc.h"
 
 static int g_n = 0, g_bad = 0;
 #define CHECK(c) do { ++g_n; if (!(c)) { ++g_bad; printf("FAIL line %d: %s\n", __LINE__, #c); } } while (0)
@@ -44,6 +47,30 @@ int main() {
     CHECK(m.rows[2].type == n3m::kList && m.rows[2].items.size() == 2 && m.rows[2].items[1] == "Thin" && m.rows[2].hi == 1);
     CHECK(m.rows[3].type == n3m::kKey && m.rows[3].def == 120);
 
+    {   // a color row: one row and its three sliders behind it; the mod's own choices, then the shared colours
+        const std::string c = "[Mod]\nName=Cc\nDll=c.dll\n[Row]\nType=color\nLabel=Glow\nSection=Glow\nKey=Preset\nDefault=0\nItems=Off\n"
+            "[Row]\nType=color\nLabel=Text\nSection=Look\nKey=TextColor\nDefault=3\nItems=As it is, Pale\nHue=45\n[Row]\nType=toggle\nLabel=T\nSection=Look\nKey=T\nDefault=0\n";
+        CHECK(P(c, m, e) && m.ignored.empty() && m.rows.size() == 9);
+        const auto& r = m.rows;
+        CHECK(r[0].type == n3m::kColor && r[0].front == 1 && r[0].parent == -1 && (int)r[0].items.size() == 1 + COLOR_COUNT && r[0].items[0] == "Off" && r[0].items[1] == "Red" && r[0].items[10] == "My own colour");
+        CHECK(r[1].type == n3m::kSlider && r[1].parent == 0 && r[1].section == "Glow" && r[1].key == "Hue" && r[1].def == 200 && r[1].hi == 355 && r[1].step == 5);
+        CHECK(r[2].key == "Saturation" && r[2].def == 80 && r[2].hi == 100 && r[3].key == "Brightness" && r[3].def == 100 && r[3].parent == 0);
+        CHECK(r[4].front == 2 && r[4].def == 3 && r[5].key == "TextColorHue" && r[5].def == 45 && r[5].parent == 4 && r[7].key == "TextColorBrightness" && r[8].type == n3m::kToggle && r[8].parent == -1);
+        CHECK(n3m::Step(r[0], 0, -1) == COLOR_COUNT && n3m::Step(r[0], COLOR_COUNT, 1) == 0 && n3m::Clamp(r[0], 99) == 0 && n3m::Clamp(r[0], 10) == 10 && n3m::Clamp(r[0], 1 + COLOR_COUNT) == 0);
+        std::string both = "[Mod]\nName=Cc\nDll=c.dll\n[Row]\nType=color\nLabel=All\nSection=All\nKey=Preset\nDefault=0\nItems=Each its own,All off\nSets=all\n" + c.substr(c.find("[Row]"));
+        CHECK(P(both, m, e) && m.ignored.empty() && m.rows.size() == 13 && m.rows[0].all && !m.rows[4].all);
+        std::vector<int> v = {0, 200, 80, 100, 7, 10, 20, 30, 3, 45, 80, 100, 1}, own, kept = v;
+        const auto go = [&](int row, int to) { std::vector<int> now = v; now[row] = to; v = n3m::Together(m, row, v, now, own); };
+        go(0, 2); CHECK((v == std::vector<int>{2, 200, 80, 100, 1, 10, 20, 30, 2, 45, 80, 100, 1}));   // all red, each in its own numbers; the sliders and the switch stay
+        go(0, 1); CHECK(v[4] == 0 && v[8] == 0); go(0, 0); CHECK(v == kept);                              // all off; each its own again: as they were
+        go(1, 90); CHECK((v == std::vector<int>{11, 90, 80, 100, 10, 90, 80, 100, 11, 90, 80, 100, 1}));   // a slider of the row for all: an own colour for all
+        go(5, 30); CHECK(v[0] == 0 && v[4] == 10 && v[5] == 30 && v[9] == 90 && own.empty());              // one of them afterwards
+        go(0, 0); CHECK(v[5] == 30); go(12, 0); CHECK(v[12] == 0 && v[0] == 0);
+        P(c, m, e);
+        std::string bad = c; bad.replace(bad.find("Hue=45"), 6, "Hue=400"); CHECK(P(bad, m, e) && m.rows.size() == 5 && m.ignored.size() == 1);
+        std::string many = "[Mod]\nName=Cc\nDll=c.dll\n";
+        for (int i = 0; i < 48; ++i) many += "[Row]\nType=color\nLabel=G\nSection=S\nKey=K" + std::to_string(i) + "\nDefault=0\n";
+        CHECK(P(many, m, e) && m.rows.size() == n3m::kMaxShownRows && !m.ignored.empty()); }
     // text and copy rows: the ini value is text, Default= is optional and never a number that has to parse
     CHECK(P("[Mod]\nName=Tx\nDll=t.dll\n[Row]\nType=text\nLabel=Code\nSection=S\nKey=K\n[Row]\nType=Copy\nLabel=Out\nSection=S\nKey=O\nDefault=none yet\n", m, e) && m.ignored.empty() && m.rows.size() == 2);
     CHECK(m.rows[0].type == n3m::kText && m.rows[0].Texty() && m.rows[0].defText.empty() && m.rows[1].type == n3m::kCopy && m.rows[1].defText == "none yet");
@@ -56,11 +83,18 @@ int main() {
     // DisplayName wins over Tab for the shown name (TASK #197409)
     CHECK(P("[Mod]\nName=A_b\nDisplayName=A b\nTab=Ab tab\nDll=a.dll\n", m, e) && m.display == "A b" && m.tab == "Ab tab" && m.name == "A_b");
     CHECK(P("[Mod]\nName=Cd\nTab=C d\nDll=c.dll\n", m, e) && m.display == "C d");
+    // Card: the mods shown as one. A bad one is left out and noted, the mod stays
+    CHECK(P("[Mod]\nName=A\nDll=a.dll\nCard=Bosses\n", m, e) && m.card == "Bosses" && m.ignored.empty());
+    CHECK(P("[Mod]\nName=A\nDll=a.dll\n", m, e) && m.card.empty());
+    CHECK(P("[Mod]\nName=A\nDll=a.dll\nCard=" + std::string(33, 'x') + "\n", m, e) && m.card.empty() && m.ignored.size() == 1);
     // Core v4 tools: Tool=1 marks a hidden tool; Uses= lists the tools a mod uses when present (deduplicated, names only)
     CHECK(P("[Mod]\nName=Combat\nDll=Nioh3Combat.dll\nTool=1\n", m, e) && m.tool && m.uses.empty());
     CHECK(P("[Mod]\nName=Cd\nDll=c.dll\n", m, e) && !m.tool);
     CHECK(P("[Mod]\nName=Rp\nDll=r.dll\nLoadFirst=1\nTool=1\n", m, e) && m.loadFirst && m.ignored.empty());
     CHECK(P("[Mod]\nName=Cd\nDll=c.dll\nLoadFirst=1\n", m, e) && !m.loadFirst && P("[Mod]\nName=Cd\nDll=c.dll\nTool=1\n", m, e) && !m.loadFirst);
+    CHECK(P("[Mod]\nName=Tl\nDll=t.dll\nTool=1\nTell=It is gone.\nTellWhen=Menu.Enabled, Hud.Counter\n", m, e) && m.tell == "It is gone." && m.tellWhen.size() == 2 && m.tellWhen[1].first == "Hud" && m.tellWhen[1].second == "Counter" && m.ignored.empty());
+    CHECK(P("[Mod]\nName=Cd\nDll=c.dll\nTell=x\n", m, e) && m.tell.empty());  // tools only
+    CHECK(P("[Mod]\nName=Tl\nDll=t.dll\nTool=1\nTell=x\nTellWhen=Menu.Enabled,Hud\n", m, e) && m.tellWhen.empty() && m.ignored.size() == 1);
     CHECK(P("[Mod]\nName=BossRush\nDll=b.dll\nUses=Summon, Combat,summon\n", m, e) && m.uses.size() == 2 && m.uses[1] == "Combat" && m.needs.empty());
     CHECK(!P("[Mod]\nName=Br\nDll=b.dll\nUses=Sum mon\n", m, e) && e.find("Uses") != std::string::npos);
 
@@ -130,8 +164,8 @@ int main() {
     CHECK(P("[Mod]\nName=A\nDll=a.dll\nTab=My\tmod\n", m, e) && m.tab == "My mod" && m.ignored.size() == 1);
     CHECK(Bad(std::string(17000, 'x'), "16384"));
     {   std::string many = "[Mod]\nName=A\nDll=a.dll\n";
-        for (int i = 0; i < 49; ++i) many += "[Row]\nType=toggle\nLabel=x\nSection=s\nKey=k\nDefault=0\n";
-        CHECK(P(many, m, e) && m.rows.size() == 48 && m.ignored.size() == 1); }  // one row too many: the first 48 stay
+        for (int i = 0; i < 81; ++i) many += "[Row]\nType=toggle\nLabel=x\nSection=s\nKey=k\nDefault=0\n";
+        CHECK(P(many, m, e) && m.rows.size() == 80 && m.ignored.size() == 1); }  // one row too many: the first 80 stay
     // a line with no newline at the end still counts
     CHECK(P("[Mod]\nName=A\nDll=a.dll", m, e) && m.dll == "a.dll");
 
@@ -167,31 +201,71 @@ int main() {
         CHECK(names(n3m::LoadOrder({mk("Mods\\", "B", "Twin", -1), mk("Mods\\", "C", "twin", -1)}, {})) == "Twin !twin"); }
 
     // the keys that replaced the lists in the loader, Mod Forge and the report index
-    CHECK(P("[Mod]\nName=A\nDll=a.dll\n", m, e) && m.order == -1 && !m.liveToggle && !m.loadWhenOff && m.defaultOn && m.reportArea.empty() && !m.iniPollMs && m.profileGroup.empty());
-    CHECK(P("[Mod]\nName=A\nDll=a.dll\nOrder=60\nLiveToggle=1\nLoadWhenOff=1\nDefaultOn=0\nReportArea=Meters\nIniPollMs=500\nProfileGroup=Gameplay\n", m, e) &&
-          m.order == 60 && m.liveToggle && m.loadWhenOff && !m.defaultOn && m.reportArea == "meters" && m.iniPollMs == 500 && m.profileGroup == "gameplay" && m.ignored.empty());
+    CHECK(P("[Mod]\nName=A\nDll=a.dll\n", m, e) && m.order == -1 && !m.liveToggle && !m.loadWhenOff && !m.beforeGame && m.defaultOn && m.reportArea.empty() && !m.iniPollMs && m.profileGroup.empty());
+    CHECK(P("[Mod]\nName=A\nDll=a.dll\nOrder=60\nLiveToggle=1\nLoadWhenOff=1\nBeforeGame=1\nDefaultOn=0\nReportArea=Meters\nIniPollMs=500\nProfileGroup=Gameplay\n", m, e) &&
+          m.order == 60 && m.liveToggle && m.loadWhenOff && m.beforeGame && !m.defaultOn && m.reportArea == "meters" && m.iniPollMs == 500 && m.profileGroup == "gameplay" && m.ignored.empty());
     CHECK(P("[Mod]\nName=A\nDll=a.dll\nOrder=x\nReportArea=a b\nIniPollMs=-1\nProfileGroup=other\nDefaultOn=1\n", m, e) &&
           m.order == -1 && m.reportArea.empty() && !m.iniPollMs && m.profileGroup.empty() && m.defaultOn && m.ignored.size() == 4);  // bad value: ignored, the mod stays
 
-    // the shipped example (build.bat runs this from mod/n3engine)
-    {   std::string t; FILE* fp = nullptr;
-        if (!fopen_s(&fp, "..\\stylemeter\\manifest.ini", "rb") && fp) { static char b[n3m::kMaxText]; size_t k = fread(b, 1, sizeof b, fp); fclose(fp); t.assign(b, k); }
-        n3m::Manifest sm; std::string se;
-        const bool ok2 = n3m::Parse(t, sm, se);
-        if (!ok2) printf("  stylemeter manifest: %s\n", se.c_str());
-        CHECK(ok2 && sm.name == "StyleMeter" && sm.tab == "Style Meter" && sm.display == "Style Meter" && !sm.iniRoot && sm.ini == "Nioh3StyleMeter.ini" && sm.rows.size() == 26);  // tools batch B: own ini
-        CHECK(sm.rows.size() == 26 && sm.rows[8].type == n3m::kList && sm.rows[3].lo == 25 && sm.rows[3].hi == 400);
-        // 2.0.28 (user): every [StyleMeter] setting is in the Style Meter tab itself (sm_menu_keys 1..26; 0 = the Mods page switch)
-        {   static const char* const keys[] = {"RankPtsPct", "DrainPct", "DecayDelayMs", "KiPerfectPts", "PopUps", "Motion", "StyleMeterScale", "PopUpMs",
-                "HitPts", "DodgePts", "KiPts", "CounterPts", "NinjutsuPts", "SoulCorePts", "StyleSwitchPts", "WeaponSwapPts", "StartupBonusPct", "RepeatPct",
-                "DecayRampPct", "StyleMeterX", "StyleMeterY", "StyleMeterOpacity", "AlwaysOn", "ResultCard", "ShowMeter", "ClassicRankColors"};
-            for (const char* k : keys) { int c = 0; for (auto& r : sm.rows) c += r.key == k && r.section == "StyleMeter"; CHECK(c == 1); } }
-        bool on = false; for (auto& r : sm.rows) on = on || r.key == "StyleMeter";  // human 2026-12-19: the Mods page is the only on/off
-        CHECK(sm.rows.size() == 26 && !on && sm.rows[0].label == "Show on screen");
-        // combos (n3combo_calc.h): two with Boss Rematch, and the Combo= lines do not change the row count
-        CHECK(sm.combos.size() == 3 && sm.combos[0].partner == "BossRematch" && sm.combos[0].text == "rank card after each boss fight");
-        CHECK(sm.combos.size() == 3 && sm.combos[1].partner == "BossRush" && sm.combos[1].text == "final style score and rank on the Boss Rush clear card");
-        CHECK(sm.combos.size() == 3 && sm.combos[2].partner == "SoulCores"); }
+    CHECK(P("[Mod]\nName=A\nDll=a.dll\nSettingsHeading=Camera & Look\n", m, e) && m.ignored.empty());
+    CHECK(P(("[Mod]\nName=A\nDll=a.dll\nSettingsHeading=" + std::string(41, 'x') + "\n").c_str(), m, e) && m.ignored.size() == 1);
+
+    // Every shipped manifest (build.bat runs this from mod/n3engine): it parses, nothing in it is ignored (a 27-character list item
+    // once made the loader drop a whole tab), it has a name and a DLL, and no two mods share a name. What one mod's manifest
+    // says (its rows, labels, features) is tested by that mod.
+    {   namespace fs = std::filesystem;
+        std::map<std::string, std::string> names;
+        size_t found = 0;
+        std::error_code ec;
+        fs::recursive_directory_iterator it("..", ec), end;
+        CHECK(!ec);
+        for (; !ec && it != end; it.increment(ec)) {
+            const std::string leaf = it->path().filename().string();
+            if (it->is_directory()) {
+                if (leaf == "tests" || leaf == "test" || leaf == "build" || leaf == "bin") it.disable_recursion_pending();
+                continue;
+            }
+            if (leaf != "manifest.ini") continue;
+            ++found;
+            const std::string path = it->path().string();
+            std::string t; FILE* fp = nullptr;
+            if (!fopen_s(&fp, path.c_str(), "rb") && fp) { char b[4096]; for (size_t k; (k = fread(b, 1, sizeof b, fp)) != 0;) t.append(b, k); fclose(fp); }
+            n3m::Manifest sm; std::string se;
+            const bool sok = n3m::Parse(t, sm, se);
+            const bool one = names.emplace(sm.name, path).second;
+            if (!sok) printf("  %s: %s\n", path.c_str(), se.c_str());
+            for (const auto& note : sm.ignored) printf("  %s: ignored: %s\n", path.c_str(), note.c_str());
+            if (sok && !one) printf("  %s: the name %s is already used by %s\n", path.c_str(), sm.name.c_str(), names[sm.name].c_str());
+            CHECK(sok && sm.ignored.empty() && !sm.name.empty() && !sm.dll.empty() && one);
+        }
+        CHECK(!ec);
+        printf("manifest_test: %zu shipped manifests\n", found);
+        CHECK(found >= 30);  // an empty or cut-short walk must not pass
+    }
+
+    // the Combo= lines of our mods (n3combo_calc.h); everything else one mod's manifest says is in that mod's tests/manifest_test.py
+    auto shipped = [](const char* path, n3m::Manifest& sm) {
+        std::string t, se; FILE* fp = nullptr;
+        if (!fopen_s(&fp, path, "rb") && fp) { char b[4096]; for (size_t k; (k = fread(b, 1, sizeof b, fp)) != 0;) t.append(b, k); fclose(fp); }
+        return n3m::Parse(t, sm, se);
+    };
+    {   n3m::Manifest sm;
+        CHECK(shipped("..\\stylemeter\\manifest.ini", sm));
+        CHECK(sm.combos.size() == 2 && sm.combos[0].partner == "BossRush" && sm.combos[0].text == "rank card after a boss fight, final score after a run");
+        CHECK(sm.combos.size() == 2 && sm.combos[1].partner == "SoulCores"); }
+    for (const char* path : {"..\\extraweapons\\manifest.ini", "..\\artsproficiency\\manifest.ini", "..\\playerlog\\manifest.ini", "..\\tokoyamiwatch\\manifest.ini",
+                             "..\\stylemeter\\manifest.ini"}) {
+        n3m::Manifest sm;
+        const bool sok = shipped(path, sm);
+        CHECK(sok && sm.combos.size() == (sm.name == "StyleMeter" ? 2u : 0u));
+    }
+    {   n3m::Manifest ck;
+        const bool cok = shipped("..\\Nioh3CamKiProbe\\manifest.ini", ck);
+        CHECK(cok && ck.combos.size() == 1 && ck.combos[0].partner == "SoulCores" && ck.combos[0].text == "camera follows big soul core forms"); }
+    for (const char* path : {"..\\jumpscare\\manifest.ini", "..\\carnage\\manifest.ini", "..\\outfits\\manifest.ini"}) {
+        n3m::Manifest sm;
+        CHECK(shipped(path, sm) && sm.combos.empty());
+    }
 
     // Combo=Partner|text: optional, repeatable, a bad line is dropped (never a reason to skip the mod)
     {   CHECK(P("[Mod]\nName=A\nDll=a.dll\nCombo=B| does x \nCombo= C |y\n[Row]\nType=toggle\nLabel=L\nSection=S\nKey=K\nDefault=0\n", m, e) &&
@@ -205,126 +279,10 @@ int main() {
         CHECK(P("[Mod]\nName=A\nDll=a.dll\n[Row]\nCombo=B|x\n", m, e) && m.combos.empty() && m.rows.empty() && !m.ignored.empty());  // a [Row] needs its own keys; Combo= there is not a combo
         CHECK(P("[Mod]\nName=A\nDll=a.dll\n[Feature]\nId=F\nSection=S\nKey=K\nCombo=B|x\n", m, e) && m.combos.empty() && m.ignored.size() == 1); }
 
-    // TASK #197455: the shipped DPS Meter manifest (own mod, rows on Nioh3Training.ini [DpsMeter], defaults = DpsLoadIni / shipped ini)
-    {   std::string t; FILE* fp = nullptr;
-        if (!fopen_s(&fp, "..\\dpsmeter\\manifest.ini", "rb") && fp) { char b[5000]; size_t k = fread(b, 1, sizeof b, fp); fclose(fp); t.assign(b, k); }
-        n3m::Manifest dm; std::string de;
-        const bool ok3 = n3m::Parse(t, dm, de);
-        if (!ok3) printf("  dpsmeter manifest: %s\n", de.c_str());
-        CHECK(ok3 && dm.ignored.empty() && dm.name == "DpsMeter" && dm.display == "DPS Meter" && dm.tab == "DPS Meter" && dm.dll == "Nioh3DpsMeter.dll" && !dm.iniRoot && dm.ini == "Nioh3DpsMeter.ini");  // tools batch B: own ini
-        CHECK(dm.rows.size() == 5 && dm.rows[0].key == "TimerSec" && dm.rows[0].hi == 120);  // no "On" row (human 2026-12-19: Mods page)
-        bool sec = true; for (auto& r : dm.rows) sec = sec && r.section == "DpsMeter"; CHECK(sec); }
-    // TASK #197465: every shipped manifest of the mods split out of Training parses (a 27-char list item once made the
-    // loader skip ExtraWeapons' tab in game). Name, Dll and row count are pinned.
-    // 2.0.28 (batch F): Extra Weapons and Arts Proficiency are their own mods (own ini beside the DLL, own row and card, never
-    // Internal); Tokoyami Watch and Player Log are hidden tools (Tool=1, no rows, no tab, no ini key in the manifest; logging, always on).
-    {   struct { const char* path; const char* name; const char* dll; size_t rows; const char* ini; bool root, internal, tool; } ship[] = {
-            {"..\\extraweapons\\manifest.ini", "ExtraWeapons", "Nioh3ExtraWeapons.dll", 3, "Nioh3ExtraWeapons.ini", false, false, false},
-            {"..\\artsproficiency\\manifest.ini", "ArtsProficiency", "Nioh3ArtsProficiency.dll", 1, "Nioh3ArtsProficiency.ini", false, false, false},
-            {"..\\playerlog\\manifest.ini", "PlayerLog", "Nioh3PlayerLog.dll", 0, "Nioh3PlayerLog.ini", false, true, true},
-            {"..\\tokoyamiwatch\\manifest.ini", "TokoyamiWatch", "Nioh3TokoyamiWatch.dll", 0, "Nioh3TokoyamiWatch.ini", false, true, true},
-            {"..\\stylemeter\\manifest.ini", "StyleMeter", "Nioh3StyleMeter.dll", 26, "Nioh3StyleMeter.ini", false, false, false},
-        };
-        for (auto& s : ship) {
-            std::string t; FILE* fp = nullptr;
-            if (!fopen_s(&fp, s.path, "rb") && fp) { static char b[n3m::kMaxText]; size_t k = fread(b, 1, sizeof b, fp); fclose(fp); t.assign(b, k); }
-            n3m::Manifest sm; std::string se;
-            const bool sok = n3m::Parse(t, sm, se);
-            if (!sok) printf("  %s: %s\n", s.path, se.c_str());
-            CHECK(sok && sm.ignored.empty() && sm.name == s.name && sm.dll == s.dll && sm.rows.size() == s.rows && sm.iniRoot == s.root && sm.ini == s.ini &&
-                  sm.internal == s.internal && sm.tool == s.tool);
-            CHECK(sok && sm.combos.size() == (sm.name == "StyleMeter" ? 3u : 0u));
-        } }
-
-    // Declarative [Feature] blocks + Description/Category metadata (EngineFix + CamKi + Weather manifests)
+    // Declarative [Feature] blocks
     {   CHECK(Bad("[Feature]\nId=X\nSection=S\nKey=K\n", "no [Mod] block"));
         CHECK(Slip("[Mod]\nName=A\nDll=a.dll\n[Feature]\nId=bad id\nSection=S\nKey=K\n", "feature Id"));
         CHECK(Slip("[Mod]\nName=A\nDll=a.dll\n[Feature]\nId=Ok\nSection=S\n", "feature Section"));
-        std::string t; FILE* fp = nullptr;
-        if (!fopen_s(&fp, "..\\Nioh3EngineFix\\manifest.ini", "rb") && fp) { char b[16384]; size_t k = fread(b, 1, sizeof b, fp); fclose(fp); t.assign(b, k); }
-        n3m::Manifest ef; std::string ee;
-        const bool eok = n3m::Parse(t, ef, ee);
-        if (!eok) printf("  Nioh3EngineFix manifest: %s\n", ee.c_str());
-        CHECK(eok && ef.name == "EngineFix" && ef.dll == "Nioh3EngineFix.dll" && ef.ini == "Nioh3EngineFix.ini" && !ef.iniRoot);
-        CHECK(ef.features.size() == 1);
-        CHECK(ef.features[0].id == "ParticleAmount" && ef.features[0].category == "QoL & Visuals" && ef.features[0].key == "XPRT" && ef.features[0].onValue == "2" && ef.features[0].offValue == "0" && !ef.features[0].def && ef.features[0].live);
-    }
-    {   std::string t; FILE* fp = nullptr;  // the menu is a tool with switches: they write its own ini
-        if (!fopen_s(&fp, "..\\tools\\menu\\manifest.ini", "rb") && fp) { char b[16384]; size_t k = fread(b, 1, sizeof b, fp); fclose(fp); t.assign(b, k); }
-        n3m::Manifest mm; std::string me;
-        const bool mok = n3m::Parse(t, mm, me);
-        if (!mok) printf("  menu manifest: %s\n", me.c_str());
-        CHECK(mok && mm.name == "Menu" && mm.dll == "Nioh3Menu.dll" && mm.ini == "Nioh3Menu.ini" && !mm.iniRoot);
-        CHECK(mm.features.size() == 5 && mm.features[0].id == "GameMenuRepeat" && mm.features[0].category == "QoL & Visuals" && mm.features[0].def && mm.features[0].live);
-        CHECK(mm.features[3].id == "ControllerDisplay" && mm.features[3].category == "HUD & Meters" && !mm.features[3].def);
-    }
-    {   std::string t; FILE* fp = nullptr;  // the prompt switch is a mod of its own: its card writes its own ini, nothing in Engine Fix's
-        if (!fopen_s(&fp, "..\\skiploadprompt\\manifest.ini", "rb") && fp) { char b[8000]; size_t k = fread(b, 1, sizeof b, fp); fclose(fp); t.assign(b, k); }
-        n3m::Manifest sp; std::string se;
-        const bool sok = n3m::Parse(t, sp, se);
-        if (!sok) printf("  skiploadprompt manifest: %s\n", se.c_str());
-        CHECK(sok && sp.name == "SkipLoadPrompt" && sp.dll == "Nioh3SkipLoadPrompt.dll" && sp.ini == "Nioh3SkipLoadPrompt.ini" && !sp.iniRoot);
-        CHECK(sp.features.size() == 1 && sp.features[0].id == "AutoContinueLoad" && sp.features[0].section == "General" && sp.features[0].key == "AutoContinueLoad" && !sp.features[0].def && sp.features[0].live);
-    }
-    {   std::string t; FILE* fp = nullptr;
-        if (!fopen_s(&fp, "..\\Nioh3CamKiProbe\\manifest.ini", "rb") && fp) { char b[8000]; size_t k = fread(b, 1, sizeof b, fp); fclose(fp); t.assign(b, k); }
-        n3m::Manifest ck; std::string ce;
-        const bool cok = n3m::Parse(t, ck, ce);
-        if (!cok) printf("  CamKi manifest: %s\n", ce.c_str());
-        CHECK(cok && ck.name == "CamKi" && ck.display == "Camera Customization" && ck.category == "QoL & Visuals");
-        CHECK(cok && ck.rows.empty() && ck.combos.size() == 1 && ck.combos[0].partner == "SoulCores" && ck.combos[0].text == "camera follows big soul core forms");
-    }
-    // Jumpscare: own ini next to the dll; on/off is the Mods page entry only (no "Turn on" row, B11), test hotkey off by default
-    {   std::string t; FILE* fp = nullptr;
-        if (!fopen_s(&fp, "..\\jumpscare\\manifest.ini", "rb") && fp) { char b[8000]; size_t k = fread(b, 1, sizeof b, fp); fclose(fp); t.assign(b, k); }
-        n3m::Manifest js; std::string je;
-        const bool jok = n3m::Parse(t, js, je);
-        if (!jok) printf("  Jumpscare manifest: %s\n", je.c_str());
-        CHECK(jok && js.name == "Jumpscare" && js.dll == "Nioh3Jumpscare.dll" && js.ini == "Nioh3Jumpscare.ini" && !js.iniRoot);
-        CHECK(jok && js.category == "Combat & Gameplay" && js.rows.size() == 8);
-        CHECK(jok && js.rows.size() == 8 && js.rows[0].key == "ChancePct" && js.rows[7].key == "DebugKey" && js.rows[7].def == 0);
-        bool jsOnOffRow = false;
-        for (auto& r : js.rows) jsOnOffRow = jsOnOffRow || r.key == "Enabled";
-        CHECK(jok && !jsOnOffRow && js.combos.empty());
-    }
-    // 2.0.28 Boss Rush: its own mod (was in Boss Rematch); needs no other mod (no Requires), its settings live on its own tab (no rows)
-    {   std::string t; FILE* fp = nullptr;
-        if (!fopen_s(&fp, "..\\bossrush\\manifest.ini", "rb") && fp) { char b[8000]; size_t k = fread(b, 1, sizeof b, fp); fclose(fp); t.assign(b, k); }
-        n3m::Manifest br; std::string be;
-        const bool bok = n3m::Parse(t, br, be);
-        if (!bok) printf("  BossRush manifest: %s\n", be.c_str());
-        CHECK(bok && br.name == "BossRush" && br.dll == "Nioh3BossRush.dll" && br.ini == "Nioh3BossRush.ini" && !br.iniRoot && br.tab == "Boss Rush");
-        CHECK(bok && br.needs.empty() && br.rows.empty() && br.category == "Combat & Gameplay");
-    }
-
-    // 2.0.28 Carnage Select: its own mod (was on Training's Player tab); needs no other mod, no rows (its own tab), no combos
-    {   std::string t; FILE* fp = nullptr;
-        if (!fopen_s(&fp, "..\\carnage\\manifest.ini", "rb") && fp) { char b[8000]; size_t k = fread(b, 1, sizeof b, fp); fclose(fp); t.assign(b, k); }
-        n3m::Manifest cm; std::string ce;
-        const bool cok = n3m::Parse(t, cm, ce);
-        if (!cok) printf("  Carnage manifest: %s\n", ce.c_str());
-        CHECK(cok && cm.name == "Carnage" && cm.dll == "Nioh3Carnage.dll" && cm.ini == "Nioh3Carnage.ini" && !cm.iniRoot && cm.tab == "Carnage Select");
-        CHECK(cok && cm.needs.empty() && cm.rows.empty() && cm.combos.empty() && cm.category == "Combat & Gameplay");
-    }
-
-    // 2.0.28 Outfits: its own mod (was two pages of Engine Fix's menu); needs no other mod, no rows (its own tabs), no combos
-    {   std::string t; FILE* fp = nullptr;
-        if (!fopen_s(&fp, "..\\outfits\\manifest.ini", "rb") && fp) { char b[8000]; size_t k = fread(b, 1, sizeof b, fp); fclose(fp); t.assign(b, k); }
-        n3m::Manifest om; std::string oe;
-        const bool ook = n3m::Parse(t, om, oe);
-        if (!ook) printf("  Outfits manifest: %s\n", oe.c_str());
-        CHECK(ook && om.name == "Outfits" && om.dll == "Nioh3Outfits.dll" && om.tab == "Outfits" && !om.tool);
-        CHECK(ook && om.needs.empty() && om.rows.empty() && om.combos.empty() && om.category == "QoL & Visuals");
-    }
-
-    // 2.0.28 Soul Cores (S25): its own mod (the forms were in Boss Rematch); needs no other mod, its settings live on its own tab (no rows)
-    {   std::string t; FILE* fp = nullptr;
-        if (!fopen_s(&fp, "..\\soulcores\\manifest.ini", "rb") && fp) { char b[8000]; size_t k = fread(b, 1, sizeof b, fp); fclose(fp); t.assign(b, k); }
-        n3m::Manifest sc; std::string se;
-        const bool sok = n3m::Parse(t, sc, se);
-        if (!sok) printf("  SoulCores manifest: %s\n", se.c_str());
-        CHECK(sok && sc.name == "SoulCores" && sc.dll == "Nioh3SoulCores.dll" && sc.ini == "Nioh3SoulCores.ini" && !sc.iniRoot && sc.tab == "Soul Cores");
-        CHECK(sok && sc.needs.empty() && sc.rows.empty() && sc.category == "Combat & Gameplay");
     }
 
     // 2.0.28 audit #8: [Hotkey] blocks (EngineFix's Hotkeys page lists them; no tab row), lenient: a bad block is dropped
@@ -342,14 +300,29 @@ int main() {
               hm.hotkeys[0].when[1].first == "Menu" && hm.hotkeys[0].when[1].second == "Pad" && hm.hotkeys[0].shiftKey == "Shift");
         CHECK(hok && hm.hotkeys.size() == 3 && hm.hotkeys[1].kind == n3m::kHkPad && hm.hotkeys[1].pad == "Back + D-Up" && hm.hotkeys[2].kind == n3m::kHkPadMask);
     }
-    // the shipped Boss Rematch / Training manifests: built-in modules, no rows (no tab), their hotkeys only
-    for (const char* hf : {"..\\Nioh3BossRematch\\manifest.ini", "..\\Nioh3Training\\manifest.ini"}) {
-        std::string t; FILE* fp = nullptr;
-        if (!fopen_s(&fp, hf, "rb") && fp) { char b[8000]; size_t k = fread(b, 1, sizeof b, fp); fclose(fp); t.assign(b, k); }
-        n3m::Manifest hm; std::string he;
-        const bool hok = n3m::Parse(t, hm, he);
-        if (!hok) printf("  %s: %s\n", hf, he.c_str());
-        CHECK(hok && hm.rows.empty() && hm.ignored.empty() && !hm.hotkeys.empty() && (hm.name == "BossRematch" ? hm.hotkeys.size() == 2 : hm.hotkeys.size() == 13));
+    // When=: the row that needs another one (not 0). A name that is no other row costs only that line
+    {   const std::string h = "[Mod]\nName=A\nDll=a.dll\n[Row]\nType=color\nLabel=C\nSection=S\nKey=C\nDefault=0\n[Row]\nType=toggle\nLabel=L\nSection=S\nKey=K\nDefault=0\n",
+                          t = "[Row]\nType=toggle\nLabel=On\nSection=S\nKey=On\nDefault=0\n";
+        CHECK(P(h + "When=s.on\n" + t, m, e) && m.ignored.empty() && m.rows.size() == 6 && m.rows[4].when == 5 && m.rows[5].when == -1);
+        CHECK(n3m::Lacks(m, 4, {0, 0, 0, 0, 0, 0}) == "On: ON" && n3m::Lacks(m, 4, {0, 0, 0, 0, 0, 1}).empty() && n3m::Lacks(m, 5, {0, 0, 0, 0, 0, 0}).empty() && n3m::Lacks(m, 4, {}).empty());
+        for (const char* bad : {"When=S.K\n", "When=S.Gone\n"}) CHECK(P(h + bad + t, m, e) && m.rows.size() == 6 && m.rows[4].when == -1 && m.ignored.size() == 1);
+        CHECK(shipped("..\\combotrials\\manifest.ini", m));
+        for (int i = 0; i < (int)m.rows.size(); ++i) {
+            std::vector<int> v(m.rows.size(), 1);
+            v[0] = 0;  // Trial mode: Full
+            CHECK(n3m::Lacks(m, i, v) == (m.rows[i].key == "Freeze" ? "Trial mode: One by one" : ""));
+        }
+    }
+    // when the loader tells, and what (tellbroken_calc.h)
+    {
+        using namespace tellbroken;
+        CHECK(AfterInit(true, 1) == kFine && AfterInit(true, -1) == kFine && AfterInit(true, 0) == kNotStarted && AfterInit(false, 1) == kNotStarted);
+        n3m::Manifest w;
+        CHECK(Wanted(w, [](const std::string&, const std::string&) { return 0; }));
+        w.tellWhen = {{"A", "x"}, {"B", "y"}};
+        CHECK(!Wanted(w, [](const std::string&, const std::string&) { return 0; }) && Wanted(w, [](const std::string& s, const std::string&) { return s == "B" ? 1 : 0; }));
+        const std::wstring core = Text(L"Gone.", L"Common\\Core.dll", kOldCore);
+        CHECK(core.rfind(L"Gone.\n\nThis file is from an older version:\nCommon\\Core.dll\n\n", 0) == 0 && core.find(L"Mod Forge.") != std::wstring::npos);
     }
     printf("manifest_test: %d checks, %d failed\n", g_n, g_bad);
     return g_bad ? 1 : 0;

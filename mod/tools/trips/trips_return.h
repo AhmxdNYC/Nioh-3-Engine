@@ -23,6 +23,7 @@ static int Session(int what) {
         case N3TRIPS_SESSION_ACTIVE: case N3TRIPS_SESSION_ARENA: return g_tp_boss != 0 || (g_ar.active && !g_ar.noBoss);
         case N3TRIPS_SESSION_WON: return TpOwnBossDead();
         case N3TRIPS_SESSION_HAS_START: return g_tp_trace.on || g_tp_boss != 0;  // a Boss Rush run keeps the spot it started from
+        case N3TRIPS_SESSION_RUSH: return g_tp_trace.on && g_tp_boss != 0;
         default: return 0;
     }
 }
@@ -45,7 +46,7 @@ static int g_rh_quiet;  // 2.0.16-test6: this return shows no 'Return' loading s
 static void RhLoadScreen(int on) { if (on && g_rh_quiet) { Log("RETURN loading screen skipped (Boss Rush defeat: the 'Defeated' card shows on black)"); return; }
     if (!p_osdLoad || !g_cfg_rh_ls || on == g_rh_ls_on) return; g_rh_ls_on = on; int r = p_osdLoad(on, "Return", "Returning to where you were..."); Log("RETURN loading screen %s (overlay %s)", on ? "on" : "off", r ? "drawing" : "menu off: black only"); }
 // ---- training_crossworld.h:90-95
-// user #6779: 'Return to where I was' (Boss Rematch menu). g_home = where the player stood before the first Fight now of this arena session (world, spot,
+// 'Return to where I was' (Boss Rematch menu). g_home = where the player stood before the first Fight now of this arena session (world, spot,
 // running mission / journey / mode); chained Fight nows keep it, a Fight now with no arena session running (or after a mission change) takes a new one.
 static N3TripHome g_home;  // host edit: the struct is N3TripHome (shared/abi/trips_host_abi.h), same fields
 // home-mission-1790: after a WarpOtherWorld Return the mission state reads mission 0 (the trip starts a mission-less journey), so the next HomeCapture stored 'mission 0x0' and RhTick's "mission changed" guard (g_home.mission && ...) was skipped. g_homeKeep remembers the mission a Return went back to; HomeCapture reuses it while the state still reads 0 in that world.
@@ -55,6 +56,7 @@ static N3TripReturn g_rh;  // host edit: N3TripReturn, same fields. RhTick: 1 ca
 static void HomeCapture(int world, const float* pos, const char* why) {
     Record(why);  // host edit: RecStart(why) (Training's [Record] recorder)
     uint32_t mis = 0, mode = 0; uint8_t jr = 0; if (world < 0 || !MsRead(&mis, &jr, &mode)) return;
+    HsRemember();
     if (mis) g_homeKeep.valid = 0;
     else if (g_homeKeep.valid && g_homeKeep.world == (uint8_t)world) { Log("RETURN home: mission state reads 0 after a world trip, keeping mission 0x%X journey %u mode %u", g_homeKeep.mission, g_homeKeep.journey, g_homeKeep.mode); mis = g_homeKeep.mission; jr = g_homeKeep.journey; mode = g_homeKeep.mode; }
     if (g_home.valid && Session(N3TRIPS_SESSION_HAS_START) && mis == g_home.mission) return;  // still in the session that started there (host edit: g_tr.active && g_tr.hasStart)
@@ -62,8 +64,8 @@ static void HomeCapture(int world, const float* pos, const char* why) {
     Log("RETURN home stored (%s): world 0x%02X %.0f %.0f %.0f yaw %.1f, mission 0x%X journey %u mode %u", why, world, pos[0], pos[1], pos[2], pos[3], mis, jr, mode);
 }
 // ---- training_pipes.h:114-210
-// user #6779: 'Return to where I was' (Boss Rematch menu): ends the arena session (boss, boss mode, BGM, bar, NoDeath) and puts the player back at g_home, after a kill,
-// with no boss or mid-swap. A running cross-world swap / prewarm is cancelled through the bridge 6541/6550 abort path (XwCancel -> XwCancelTick WarpOtherWorld back
+// 'Return to where I was' (Boss Rematch menu): ends the arena session (boss, boss mode, BGM, bar, NoDeath) and puts the player back at g_home, after a kill,
+// with no boss or mid-swap. A running cross-world swap / prewarm is cancelled through the abort path (XwCancel -> XwCancelTick WarpOtherWorld back
 // -> XrTick puts the player on the spot), aimed at g_home; another world without a swap running uses the same WarpOtherWorld trip; the same world is a plain warp.
 // Fade to black around it like Fight now. Game thread (pump); the export only queues.
 static int g_rh_moved;  // this return put the player back: 1 = on the spot in the same world, 2 = by the trip to the home world, once it is there
@@ -89,6 +91,7 @@ static inline __attribute__((always_inline)) void RhWorldTrip(const DWORD now) {
     memset(&g_xr, 0, sizeof g_xr); g_xr.world = g_home.world; g_xr.start = DrReturnStart(g_home.world, g_home.pos, g_home.start); g_xr.t0 = now; memcpy(g_xr.pos, g_home.pos, sizeof g_xr.pos); g_xr.active = 1; { int ne = DrEvSnap(g_xr.ev); if (ne) Log("RETURN: %d event scene(s) running before the world trip (cleared if they hold the load)", ne); }
     Log("RETURN: world 0x%02X -> home world 0x%02X start %u (WarpOtherWorld), put back on the spot once its cells are loaded", CurWorld(), g_home.world, g_xr.start);
     g_ps_row = 0; DrStreamStart("RETURN", g_home.world); g_xs.maxMs = 180000;  // xworld-return-1790: same streaming relief as Fight now (area-objects gate, cell cap); without it the home world needs minutes (load flag stays set)
+    HsAsked(g_xr.start);
     ((void (*)(uint8_t, uint8_t, uint32_t, uint32_t, void*))GrFn(0x22399B8))(g_xr.world, g_home.journey, g_xr.start, g_home.mode, prm);
     g_rh.phase = 3; g_rh_moved = 2;
 }
@@ -117,7 +120,7 @@ static void RhTick(void) {
         if (g_home.mission && CurWorld() != g_home.world) { g_homeKeep.valid = 1; g_homeKeep.world = g_home.world; g_homeKeep.journey = g_home.journey; g_homeKeep.mode = g_home.mode; g_homeKeep.mission = g_home.mission; }
         g_home.valid = 0;
         if (CurWorld() == g_home.world) {
-            int w = Warp(g_home.pos[0], g_home.pos[1], g_home.pos[2], g_home.pos[3], 1);
+            int w = PcWarp(g_home.pos[0], g_home.pos[1], g_home.pos[2], g_home.pos[3]);
             Log("RETURN: same world 0x%02X, player put back at %.0f %.0f %.0f -> %d", g_home.world, g_home.pos[0], g_home.pos[1], g_home.pos[2], w);
             g_rh_moved = w > 0; g_rh.phase = 4; g_rh.tPh = now; return;
         }
@@ -136,12 +139,17 @@ static void RhTick(void) {
     }
 }
 // 1 = queued, 2 = no stored spot: only the running session / swap is ended, 0 = nothing to do (no spot, no session, no swap), -1 = a return is already running
+static int SvCancel(const char* why);  // trips_saves.h
+static int RnOn(void); static int SgLeaveAsk(void);  // trips_scroll_game.h: from an empty scroll arena the way home is the game's own return
 static int TpReturnHome(void) {  // host edit: was N3T_API int Nioh3Training_ReturnHome
+    if (RnOn()) return SgLeaveAsk() ? 1 : -1;  // a run: its one way out is the title
+    if (SvCancel("Return")) return 2;  // it had not started yet: he is where he was
     if (g_rh.active || g_rh.want) return -1;
+    if (SgLeaveAsk()) return 1;
     if (!g_home.valid && !Session(N3TRIPS_SESSION_ACTIVE) && !g_xw.active && !g_fd.pend) return 0;  // host edit: g_tr.active
     int had = g_home.valid; InterlockedExchange(&g_rh.want, 1); return had ? 1 : 2;
 }
-// user 20261018: a save made inside a Fight-now arena reloads the player IN the arena with no mission (mission 0, open world) and the native area script
+// a save made inside a Fight-now arena reloads the player IN the arena with no mission (mission 0, open world) and the native area script
 // starts BossBattleMode with no boss: no exit, no fast travel, no return record. 'Leave arena': on the game thread end any arena session, end the native
 // boss mode (BossBattleModeEnd steps, as 'bbmend') so the map fast travel / shrine works again, and run 'Return to where I was' if a spot is stored.
 // 1 = queued, -1 = already queued.
@@ -157,4 +165,4 @@ static void LeaveTick(void) {
     if (g_home.valid && !g_rh.active) InterlockedExchange(&g_rh.want, 1);
     c0 = 0; Log("LEAVE ARENA done: native boss mode now %d; %s", cm && Rd64(cm, &c0) && c0 ? *(uint8_t*)(c0 + bbmOff) : -1, g_home.valid ? "returning to the stored spot" : "no stored spot: use the map / a shrine to travel");
 }
-static int TpLeaveArena(void) { return InterlockedExchange(&g_leave, 1) ? -1 : 1; }  // host edit: was N3T_API int Nioh3Training_LeaveArena
+static int TpLeaveArena(void) { return RnOn() ? (SgLeaveAsk() ? 1 : -1) : SvCancel("Leave arena") || SgLeaveAsk() ? 1 : InterlockedExchange(&g_leave, 1) ? -1 : 1; }  // host edit: was N3T_API int Nioh3Training_LeaveArena

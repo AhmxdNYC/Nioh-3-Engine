@@ -1,14 +1,16 @@
 # Nioh3EngineFix benchmarks
 
-Status: shipping build **1.7.61** (2026-10-11). Defaults: frame overlap off, Extra Performance presets off (opt-in),
+Status: most rows were measured on builds up to **1.7.61** (October 2026, game 2.02); a row names its build. The mods have changed a lot
+since. What is on today, with later results: [PERFORMANCE_CHANGES.md](PERFORMANCE_CHANGES.md). Defaults of 1.7.61: frame overlap off, Extra Performance presets off (opt-in),
 constant-upload fix CBN=1 CBT=1 (CBS=0, CBF=0).
 
 This page lists only results that were re-checked against the raw captures (PresentMon CSVs, mod logs, per-session
 `report.md` files). Those captures stay in the private development repository: they are large and contain machine
 and save details. Specific reports can be shared on request. Evidence names below are capture folders or files there.
 
-**The big gap:** there is no full "stock game vs 1.7.61 with default settings" benchmark yet. The results below
-measure single features, or older builds. The second PC and ROG Ally smoke tests of 1.7.61 are still pending.
+**The big gap:** the only benchmark of everything together against the stock game is the small one of 24 October 2026
+([final-bench/report.md](final-bench/report.md)), two chunks per value. The current version was never measured that way. The results
+below measure single features, or older builds.
 
 ## Test hardware
 
@@ -18,7 +20,7 @@ measure single features, or older builds. The second PC and ROG Ally smoke tests
 | **pc2** | Ryzen 5 5600X | Radeon RX 6650 XT 8 GB | 1080p HIGH, FSR 65 % | Windows | **Not a typical PC.** The GPU sits in a chipset slot that measures about 0.8 GB/s CPU<->GPU. Treat pc2 gains as a slow-link worst case. |
 | **Ally** | ROG Ally X: Ryzen Z1 Extreme (8C/16T) | Radeon 780M (shared memory) | 1080p | Bazzite + Proton (vkd3d-proton / RADV) | About 99 % GPU-bound. Roughly 15-17 fps at MAX native 1080p in Futamata. |
 
-All three machines are AMD. Nothing has been measured on NVIDIA, Intel Arc or Intel CPUs (see section (e)).
+All three machines are AMD. We benchmarked nothing on NVIDIA, Intel Arc or Intel CPUs (see section (e)); Intel CPUs and NVIDIA cards appear only in [player reports](NIOH_3_PERFORMANCE.md#hardware-from-player-reports).
 
 ## Method
 
@@ -95,7 +97,7 @@ waiting for a button press, not loading.
 - On NVIDIA the game itself records effects differently (async slot 0), so CPU numbers will differ.
 - Steam Deck and other Proton handhelds: expected to behave like the Ally, not measured.
 - Online co-op: the frame-timing fix pauses itself in online sessions; tested offline only.
-- 1.7.61 on pc2 and the Ally: smoke tests queued, results pending.
+- 1.7.61 on pc2 and the Ally: smoke tests were queued in October; no result was ever recorded here.
 - CBN/CBT are on because the shipped ini turns them on. An ini from before 1.7.60 leaves them off.
 
 ## Numbers we no longer use

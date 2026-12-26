@@ -854,7 +854,7 @@ NotFreedFn g_notFreed = nullptr;  // the stub (also called by the harness)
 
 // PagePool token handlers on the replay thread take the PP lock
 using Handler = void(__fastcall*)(uintptr_t ctx, uint8_t** cur);
-constexpr uintptr_t kRvaTokTable = 0x3C02220;  // KtglTokenHandlerTable (owner: ktgl_tokens.h)
+constexpr uintptr_t kRvaTokTable = 0x3C02220;  // KtglTokenHandlerTable (owner: ktgl_order.h)
 static_assert(kRvaTokTable == ktgl::kTokenTableRva, "token table address is ktgl_order.h");
 constexpr uint8_t kPPToks[] = {0x82, 0x83, 0x95, 0x96, 0x97, 0x98, 0x9A};
 constexpr int kNPP = (int)sizeof(kPPToks);

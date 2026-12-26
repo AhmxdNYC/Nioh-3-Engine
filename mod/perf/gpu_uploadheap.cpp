@@ -15,7 +15,9 @@
 
 #include "../shared/gamerva.h"
 #include "../shared/freeze_guard.h"
+#include "gpuclass.h"
 #include "gpu_uploadheap.h"
+#include "gpu_uploadheap_live.h"
 
 namespace gpu_uploadheap {
 namespace {
@@ -99,7 +101,7 @@ volatile LONG64 g_promotedHeaps        = 0;
 volatile LONG64 g_promotedHeapBytes    = 0;
 volatile LONG64 g_promotedCom          = 0;
 volatile LONG64 g_promotedComBytes     = 0;
-volatile LONG64 g_promotedTotalBytes   = 0;
+volatile LONG64 g_promotedTotalBytes   = 0;  // in use now: given back when the game frees the memory (gpu_uploadheap_live.h)
 volatile LONG64 g_skippedCap           = 0;
 volatile LONG64 g_skippedCapBytes      = 0;
 volatile LONG64 g_skippedBudget        = 0;
@@ -392,22 +394,10 @@ Mode ProbeDeviceLocked(ID3D12Device* dev) {
     }
 
     // 2) Check UMA (skip APUs / integrated GPUs where L0 == L1)
-    bool uma = true;
-    bool umaKnown = false;
-    D3D12_FEATURE_DATA_ARCHITECTURE1 arch1{};
-    if (SUCCEEDED(dev->CheckFeatureSupport(D3D12_FEATURE_ARCHITECTURE1, &arch1, sizeof(arch1)))) {
-        uma = arch1.UMA != FALSE;
-        umaKnown = true;
-    } else {
-        D3D12_FEATURE_DATA_ARCHITECTURE arch0{};
-        if (SUCCEEDED(dev->CheckFeatureSupport(D3D12_FEATURE_ARCHITECTURE, &arch0, sizeof(arch0)))) {
-            uma = arch0.UMA != FALSE;
-            umaKnown = true;
-        }
-    }
-    if (!umaKnown || uma) {
+    const int cls = gpuclass::Of(dev, g_log);
+    if (cls != gpuclass::kDiscrete) {
         ULOG("GPUUP: adapter '%s' is %s - staying passive (L0 == L1)", g_adapterName,
-             umaKnown ? "UMA/APU" : "unknown architecture");
+             cls == gpuclass::kIntegrated ? "UMA/APU" : "unknown architecture");
         a3->Release();
         InterlockedExchange(&g_mode, static_cast<LONG>(Mode::Disabled));
         return Mode::Disabled;
@@ -542,7 +532,7 @@ bool CheckBudgetAndCap(uint64_t allocBytes) {
         InterlockedIncrement64(&g_skippedCap);
         InterlockedAdd64(&g_skippedCapBytes, static_cast<LONG64>(allocBytes));
         if (InterlockedCompareExchange(&g_capLogOnce, 1, 0) == 0) {
-            ULOG("GPUUP: reached MaxMB cap (%llu MB; promoted %.1f MB, next alloc %.2f MB) - remaining UPLOAD allocations stay stock",
+            ULOG("GPUUP: reached MaxMB cap (%llu MB; in use %.1f MB, next alloc %.2f MB) - UPLOAD allocations stay stock until some of it is freed",
                  static_cast<unsigned long long>(g_maxBytes / kMB),
                  static_cast<double>(alreadyPromoted) / static_cast<double>(kMB),
                  static_cast<double>(allocBytes) / static_cast<double>(kMB));
@@ -600,7 +590,7 @@ HRESULT STDMETHODCALLTYPE HkCreateHeap(ID3D12Device* dev, const D3D12_HEAP_DESC*
     if (SUCCEEDED(hr)) {
         InterlockedIncrement64(&g_promotedHeaps);
         InterlockedAdd64(&g_promotedHeapBytes, static_cast<LONG64>(allocBytes));
-        InterlockedAdd64(&g_promotedTotalBytes, static_cast<LONG64>(allocBytes));
+        CountWhileAlive(*ppvHeap, &g_promotedTotalBytes, static_cast<LONG64>(allocBytes));
         if (allocBytes >= 16ull * kMB) {
             ULOG("GPUUP: promoted UPLOAD heap %.1f MB (flags=0x%X) -> %s",
                  static_cast<double>(allocBytes) / static_cast<double>(kMB),
@@ -654,7 +644,7 @@ HRESULT STDMETHODCALLTYPE HkCreateCommitted(ID3D12Device* dev, const D3D12_HEAP_
     if (SUCCEEDED(hr)) {
         InterlockedIncrement64(&g_promotedCom);
         InterlockedAdd64(&g_promotedComBytes, static_cast<LONG64>(allocBytes));
-        InterlockedAdd64(&g_promotedTotalBytes, static_cast<LONG64>(allocBytes));
+        CountWhileAlive(*ppvResource, &g_promotedTotalBytes, static_cast<LONG64>(allocBytes));
         return hr;
     }
 
@@ -950,13 +940,13 @@ void LogStats() {
         }
     }
 
-    ULOG("stats gpuup: mode=%s | heaps %lld/%lld (%.1f MB) committed %lld/%lld (%.1f MB) total %.1f/%llu MB | "
+    ULOG("stats gpuup: mode=%s | heaps %lld/%lld (%.1f MB) committed %lld/%lld (%.1f MB) in use now %.1f of %llu MB | "
          "skip cap=%lld (%.1f MB) budget=%lld fallback=%lld | VRAM local %.0f/%.0f MB non-local %.0f MB",
          ModeName(mode), static_cast<long long>(hProm), static_cast<long long>(hSeen),
          static_cast<double>(hBytes) / static_cast<double>(kMB),
          static_cast<long long>(cProm), static_cast<long long>(cSeen),
          static_cast<double>(cBytes) / static_cast<double>(kMB),
-         static_cast<double>(hBytes + cBytes) / static_cast<double>(kMB),
+         static_cast<double>(InterlockedCompareExchange64(&g_promotedTotalBytes, 0, 0)) / static_cast<double>(kMB),
          static_cast<unsigned long long>(g_maxBytes / kMB),
          static_cast<long long>(skipCap),
          static_cast<double>(skipCapBytes) / static_cast<double>(kMB),

@@ -6,6 +6,55 @@
  },
  "rvas": [
   {
+   "rva": "0x19CD24",
+   "kind": "code",
+   "pattern": "48 8B 88 60 13 00 00 48 85 C9 74 21",
+   "offset": 0,
+   "older": [
+    {
+     "build": "2.02",
+     "pattern": "48 8B 88 38 13 00 00 48 85 C9 74 21",
+     "offset": 0
+    }
+   ],
+   "used_in": [
+    "tour.cpp",
+    "vpad.cpp"
+   ]
+  },
+  {
+   "rva": "0x233B73",
+   "kind": "code",
+   "pattern": "44 01 A7 18 06 00 00 48 8B 5C 24 48",
+   "offset": 0,
+   "older": [
+    {
+     "build": "2.02",
+     "pattern": "44 01 A7 10 06 00 00 48 8B 5C 24 48",
+     "offset": 0
+    }
+   ],
+   "used_in": [
+    "vpad.cpp"
+   ]
+  },
+  {
+   "rva": "0x3B2223",
+   "kind": "code",
+   "pattern": "80 B9 B8 27 00 00 03 75 1D 48 8B 44",
+   "offset": 0,
+   "older": [
+    {
+     "build": "2.02",
+     "pattern": "80 B9 A0 27 00 00 03 0F 84 ?? ?? ??",
+     "offset": 0
+    }
+   ],
+   "used_in": [
+    "tour.cpp"
+   ]
+  },
+  {
    "rva": "0x3B2528",
    "kind": "code",
    "pattern": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 20 57 41 56 41 57 48 83 EC 30 48 8B F1 44",
@@ -30,6 +79,29 @@
    "offset": 0,
    "used_in": [
     "vpad.cpp"
+   ],
+   "older": [
+    {
+     "build": "2.02",
+     "pattern": "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 07 8A 80 AB 01 00 00 C3 C3",
+     "offset": 0
+    }
+   ]
+  },
+  {
+   "rva": "0x550959",
+   "kind": "code",
+   "pattern": "80 B9 38 0D 00 00 00 75 04 32 C0 EB",
+   "offset": 0,
+   "older": [
+    {
+     "build": "2.02",
+     "pattern": "80 B9 F8 0C 00 00 00 75 04 32 C0 EB",
+     "offset": 0
+    }
+   ],
+   "used_in": [
+    "tour.cpp"
    ]
   },
   {
@@ -39,6 +111,13 @@
    "offset": 0,
    "used_in": [
     "tour.cpp"
+   ],
+   "older": [
+    {
+     "build": "2.02",
+     "pattern": "E8 ?? ?? ?? ?? 44 38 25 ?? ?? ?? ?? 8A D8 75 2C 44 38 A7 27",
+     "offset": 0
+    }
    ]
   },
   {
@@ -57,6 +136,13 @@
    "offset": -16,
    "used_in": [
     "tour.cpp"
+   ],
+   "older": [
+    {
+     "build": "2.02",
+     "pattern": "48 8B C4 48 89 58 18 89 50 10 57 48 83 EC 20 48 8B 59 08 4C 8D 40 10 48 8B F9 48 8D 50 08 48 8D 8B C8 02 00 00 E8 ?? ?? ?? ?? 48 8B 54 24 30 48 3B 93 D0 02 00 00 74 1C 48 8B CF E8 ?? ?? ?? ?? 48 63 C8 8A 44 11 38 24 01",
+     "offset": 0
+    }
    ]
   },
   {
@@ -69,12 +155,36 @@
    ]
   },
   {
+   "rva": "0x10FD6FE",
+   "kind": "code",
+   "pattern": "80 BA 94 05 00 00 00 74 07 B8 04 00",
+   "offset": 0,
+   "older": [
+    {
+     "build": "2.02",
+     "pattern": "80 BA 8C 05 00 00 00 74 07 B8 04 00",
+     "offset": 0
+    }
+   ],
+   "used_in": [
+    "tour.cpp",
+    "vpad.cpp"
+   ]
+  },
+  {
    "rva": "0x1FD9A48",
    "kind": "code",
    "pattern": "48 89 5C 24 10 48 89 6C 24 18 48 89 74 24 20 57 48 83 EC 30 33 DB 49 8B",
    "offset": 0,
    "used_in": [
     "tour.cpp"
+   ],
+   "older": [
+    {
+     "build": "2.02",
+     "pattern": "48 8B C4 48 89 58 08 48 89 68 18 48 89 70 20 48 89 50 10 57 48 83 EC 30 33 DB 49 8B",
+     "offset": 0
+    }
    ]
   },
   {
@@ -96,6 +206,22 @@
    ]
   },
   {
+   "rva": "0x223955E",
+   "kind": "code",
+   "pattern": "48 83 C1 68 48 8D 15 ?? ?? ?? ?? 41",
+   "offset": 0,
+   "older": [
+    {
+     "build": "2.02",
+     "pattern": "48 83 C1 58 48 8D 15 ?? ?? ?? ?? 41",
+     "offset": 0
+    }
+   ],
+   "used_in": [
+    "tour.cpp"
+   ]
+  },
+  {
    "rva": "0x22395AC",
    "kind": "code",
    "pattern": "48 83 EC 28 48 8B D1 48 8B 0D ?? ?? ?? ?? 48 85 C9 74 05 E8 ?? ?? ?? ?? 48 83 C4 28 C3 CC CC CC 40 53 48 83 EC 40 48 8B D9 E8 ?? ??",
@@ -111,6 +237,13 @@
    "offset": -24,
    "used_in": [
     "tour.cpp"
+   ],
+   "older": [
+    {
+     "build": "2.02",
+     "pattern": "48 8B C4 48 89 58 08 48 89 70 10 48 89 78 18 4C 89 60 20 55 41 56 41 57 48 8B EC 48 81 EC 80 00 00 00 45 33 E4 4D 8B F1 41 8B D8 44",
+     "offset": 0
+    }
    ]
   },
   {
@@ -153,6 +286,18 @@
    "what": "lea rcx, [rip + 0x432b987]",
    "used_in": [
     "tour.cpp"
+   ],
+   "older": [
+    {
+     "build": "2.02",
+     "pattern": "48 8D 0D ?? ?? ?? ?? 41 B8 60 01 00",
+     "offset": 0,
+     "anchor": "0xAE1182",
+     "disp_off": 3,
+     "insn_len": 7,
+     "addend": 0,
+     "what": "lea rcx, [rip + 0x3adb297]"
+    }
    ]
   },
   {
@@ -167,6 +312,18 @@
    "what": "mov rcx, qword ptr [rip + 0x4795d71]",
    "used_in": [
     "tour.cpp"
+   ],
+   "older": [
+    {
+     "build": "2.02",
+     "pattern": "48 8B 05 ?? ?? ?? ?? B3 FF 48 85 C0",
+     "offset": 0,
+     "anchor": "0x85A93",
+     "disp_off": 3,
+     "insn_len": 7,
+     "addend": 0,
+     "what": "mov rax, qword ptr [rip + 0x4542a5e]"
+    }
    ]
   },
   {

@@ -30,10 +30,23 @@ def auto_fix_loader(settings_file: str) -> bool:
 
 
 def set_auto_fix_loader(settings_file: str, on: bool) -> None:
+    _set(settings_file, "autoFixLoader", bool(on))
+
+
+def report_tip_shown(settings_file: str) -> bool:
+    return _read(settings_file).get("reportTipShown") is True
+
+
+def set_report_tip_shown(settings_file: str) -> None:
+    _set(settings_file, "reportTipShown", True)
+
+
+def _set(settings_file: str, key: str, value) -> None:
     """Keeps every other key. A choice that cannot be saved still counts until Mod Forge closes."""
     path = path_for(settings_file)
     tmp = f"{path}.{uuid.uuid4().hex}.tmp"
-    data = dict(_read(settings_file), autoFixLoader=bool(on))
+    data = dict(_read(settings_file))
+    data[key] = value
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(tmp, "w", encoding="utf-8") as fh:

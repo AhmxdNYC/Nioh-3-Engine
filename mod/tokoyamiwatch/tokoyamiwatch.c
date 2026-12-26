@@ -18,10 +18,12 @@
 #include "../shared/hookchain.h"
 #define N3_LOG_NAME "Nioh3TokoyamiWatch"  // its own log, not the shared Nioh3Training.log name (2.0.28)
 #include "../common/mod_base.h"
+#include "../common/addr_ahead.h"
 #include "../common/game_read.h"
 #include "../common/game_readers.h"
 #include "../common/mod_tick.h"
 #include "../common/own_ini.h"
+#include "../common/ini_watch.h"  // the settings, read by the log thread
 #include "tokoyami_watch_calc.h"
 static int InSp(uint64_t a) { (void)a; return 0; }  // boss_hud_read.h: no spawns of our own
 #include "../common/boss_hud_read.h"
@@ -76,15 +78,17 @@ static void TkOwnIni(char ini[MAX_PATH]) {
     OwnIniPath((const void*)&TkCoreTick, "Nioh3TokoyamiWatch.ini", ini);
 }
 // Core tick (game thread, every frame; always on: Tokoyami Watch is part of logging, not a mod with its own switch). Its ini is
-// re-read once a second (an edit by hand applies live).
+// re-read when the file changed (an edit by hand applies live).
+static volatile LONG g_tk_ini_log = 1;  // the file's value
+static void TkIniRead(const char* ini) { InterlockedExchange(&g_tk_ini_log, GetPrivateProfileIntA("Summon", "TokoyamiLog", 1, ini)); }
+static IniWatch g_tk_w = {.read = TkIniRead, .every = 1000};
+static void TkWork(void) { IniWatchPoll(&g_tk_w); }  // the log thread (LogAlso)
 static void TkCoreTick(void* ctx) {
     (void)ctx;
-    static DWORD t;
-    const DWORD now = GetTickCount();
-    if (!g_tk_ini[0]) { char ini[MAX_PATH]; TkOwnIni(ini); TkLoadIni(ini); }
-    if (now - t >= 1000) {
-        t = now;
-        const int on = GetPrivateProfileIntA("Summon", "TokoyamiLog", 1, g_tk_ini);
+    static LONG seen;
+    LogAlsoHere();
+    if (IniWatchNew(&g_tk_w, &seen)) {
+        const int on = (int)g_tk_ini_log;
         if (on != g_cfg_tklog) { g_cfg_tklog = on; Log("TokoyamiLog %d (ini changed)", on); }
     }
     TokoyamiTick();
@@ -93,7 +97,9 @@ static void TkCoreTick(void* ctx) {
 __declspec(dllexport) int Nioh3Mod_Init(const void* api) {
     N3_START_LOG(Log, api);
     N3Abort_Install(api, "TokoyamiWatch", Log);
+    GrAheadStart("TokoyamiWatch");  // no game code search on a game thread later
     { char ini[MAX_PATH]; TkOwnIni(ini); TkLoadIni(ini); }
+    IniWatchFile(&g_tk_w, g_tk_ini); LogAlso(TkWork);
     MtStart(api, "TokoyamiWatch", 400, TkCoreTick, 0);  // not gated: a tool, part of logging, always on (no [Mods] row, not tied to Training)
     return 7;
 }

@@ -99,10 +99,10 @@ static int AbForbid(uint64_t me, const float* pp) {
 static const char* AbWhy(int f) { static const char* const s[13] = {"", "a mission or a battle scroll", "a Demon scroll or the Battlefield of Carnage", "a training session", "the Eternal Rift", "", "", "", "", "", "a boss arena", "a shrine, a base, a boss, a lesser crucible or an NPC's place", "an NPC"}; return s[f < 0 || f > 12 ? 0 : f]; }
 static void AbForget(void) { g_ab.zone = -1; g_ab.hold = g_ab.dir = g_ab.hasTried = 0; }
 static uint32_t AbRnd(void* p) { (void)p; return ElRnd(); }
-// Every enemy we build hangs on a living placement of the game. The Bosses tool puts several on one when there are few (N3_SUMMON_CAP_SHARE, user 2026-12-23: "We need the full templates"), so every
-// fight comes complete wherever you are. Only where it cannot (another build of the game) one placement = one enemy, and then only a fight that fits comes, or none
+// The Bosses tool builds an enemy without a placement of the game where none is free (N3_SUMMON_CAP_MANY), so every fight comes complete wherever you are. Only where it cannot (another build of the
+// game) one placement = one enemy, and then only a fight that fits comes, or none
 static __attribute__((noinline)) int AbOwners(uint64_t me) {
-    { const N3SummonApi* s = AiSummon(); if (s && (s->caps & N3_SUMMON_CAP_SHARE)) return WS_MEN; }
+    { const N3SummonApi* s = AiSummon(); if (s && (s->caps & N3_SUMMON_CAP_MANY)) return WS_MEN; }
     int k = 0; __try { uint64_t cm = 0, c0 = 0; Rd64(B + Grva(0x45B9E40), &cm); if (!cm) return 0; Rd64(cm, &c0); if (!c0) return 0; const uint64_t* reg = *(uint64_t* const*)(c0 + 0x48); if (!reg) return 0;
         for (uint64_t i = 0; i < reg[1] && k < 32; ++i) { const uint32_t id = *(const uint32_t*)(reg[0] + i * 16); const uint64_t w = *(const uint64_t*)(reg[0] + i * 16 + 8); uint64_t live = 0;
             if (id <= 1 || id >= 0x10000000 || (id >= 0x3A && id <= 0x3D) || !w || !Rd64(w, &live) || !live || live == me) continue;

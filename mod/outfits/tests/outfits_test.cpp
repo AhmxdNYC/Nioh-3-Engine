@@ -305,7 +305,7 @@ static void TestQueue() {
     CHECK(q.n == kMaxSteps && q.s[kMaxSteps - 1].slot == 0x100 + 19);
 }
 
-// "Full sets", then Head .. Legs (each with Original), then Other for lines with no slot (an old tsv).
+// "Full sets", then Head .. Legs, then Other for lines with no slot (an old tsv).
 static void TestLayout() {
     const char* tsv =
         "outfit\talice\tAlice\tF\tr\t1:0df9\t0df9:11111111,2b2f:22222222,2b2f:33333333\tlooks-checked\t\n"
@@ -320,40 +320,93 @@ static void TestLayout() {
     CHECK(PieceWearable(l[0], 1) && !PieceWearable(l[0], 2) && !PieceWearable(l[4], 3) && !PieceWearable(l[2], 1));
     Entry e[64];
     const int k = BuildLayout(l, n, nullptr, e, 64);
-    // Full sets: header, alice, yorha, unchk, Original | 5 x (header, pieces..., Original) | Other: header, old, note
+    // Full sets: header, alice, yorha, unchk | 5 x (header, pieces...) | Other: header, old, note
     int at = 0;
     auto is = [&](int kind, int sec, int outfit) {
         const bool ok = at < k && e[at].kind == kind && e[at].sec == sec && e[at].outfit == outfit;
         ++at;
         return ok;
     };
-    CHECK(is(kEntHeader, 0, -1) && is(kEntSet, 0, 0) && is(kEntSet, 0, 1) && is(kEntSet, 0, 4) && is(kEntAllOriginal, 0, -1));
-    CHECK(is(kEntHeader, 1, -1) && is(kEntPiece, 1, 0) && is(kEntSlotOriginal, 1, -1));                          // head
-    CHECK(is(kEntHeader, 2, -1) && is(kEntPiece, 2, 0) && is(kEntSlotOriginal, 2, -1));                          // body (2 looks, 1 row)
-    CHECK(is(kEntHeader, 3, -1) && is(kEntPiece, 3, 1) && is(kEntSlotOriginal, 3, -1));                          // arms
-    CHECK(is(kEntHeader, 4, -1) && is(kEntPiece, 4, 4) && is(kEntSlotOriginal, 4, -1));                          // waist
-    CHECK(is(kEntHeader, 5, -1) && is(kEntPiece, 5, 1) && is(kEntSlotOriginal, 5, -1));                          // legs
+    CHECK(is(kEntHeader, 0, -1) && is(kEntSet, 0, 0) && is(kEntSet, 0, 1) && is(kEntSet, 0, 4));
+    CHECK(is(kEntHeader, 1, -1) && is(kEntPiece, 1, 0));                          // head
+    CHECK(is(kEntHeader, 2, -1) && is(kEntPiece, 2, 0));                          // body (2 looks, 1 row)
+    CHECK(is(kEntHeader, 3, -1) && is(kEntPiece, 3, 1));                          // arms
+    CHECK(is(kEntHeader, 4, -1) && is(kEntPiece, 4, 4));                          // waist
+    CHECK(is(kEntHeader, 5, -1) && is(kEntPiece, 5, 1));                          // legs
     CHECK(is(kEntHeader, 6, -1) && is(kEntOther, 6, 2) && is(kEntOther, 6, 3) && at == k);
     // folded sections show only their header
     bool fold[kSections] = {};
     fold[0] = fold[2] = true;
     const int k2 = BuildLayout(l, n, fold, e, 64);
-    CHECK(k2 == k - 4 - 2 && e[0].kind == kEntHeader && e[1].kind == kEntHeader && e[1].sec == 1);
+    CHECK(k2 == k - 3 - 1 && e[0].kind == kEntHeader && e[1].kind == kEntHeader && e[1].sec == 1);
     // an old file with no look column at all: everything in Other, never a crash; empty / null lists
     Outfit o2[4];
     const int n2 = ParseList("outfit\ta\tA\tF\tr\t1:0df9\noutfit\tb\tB\tM\tr\t2:2b2f\n", o2, 4);
     const int k3 = BuildLayout(o2, n2, nullptr, e, 64);
-    CHECK(n2 == 2 && k3 == 1 + 1 + 5 * 2 + 1 + 2 && e[k3 - 2].kind == kEntOther && e[k3 - 1].outfit == 1);
-    CHECK(BuildLayout(o2, 0, nullptr, e, 64) == 12 && BuildLayout(nullptr, 0, nullptr, e, 64) == 12);
+    CHECK(n2 == 2 && k3 == 1 + 5 + 1 + 2 && e[k3 - 2].kind == kEntOther && e[k3 - 1].outfit == 1);
+    CHECK(BuildLayout(o2, 0, nullptr, e, 64) == 6 && BuildLayout(nullptr, 0, nullptr, e, 64) == 6);
     CHECK(BuildLayout(l, n, nullptr, e, 3) == 3);  // capped
-    // 24 outfits with all five pieces: 1 + 24 + 1 + 5 * 26 rows
+    // 24 outfits with all five pieces
     std::string big;
     for (int i = 0; i < kMaxOutfits; ++i)
         big += "outfit\ts" + std::to_string(i) + "\tS\tF\tr\t\t0df9:1,2b2f:2,07b7:3,403b:4,09a9:5\tlooks-checked\t\n";
     Outfit lb[kMaxOutfits];
     const int nb = ParseList(big.c_str(), lb, kMaxOutfits);
     Entry eb[256];
-    CHECK(nb == kMaxOutfits && BuildLayout(lb, nb, nullptr, eb, 256) == 1 + 24 + 1 + 5 * 26);
+    CHECK(nb == kMaxOutfits && BuildLayout(lb, nb, nullptr, eb, 256) == 6 * 25);
+}
+
+// On / Off: a slot holds one outfit, so the newest one on turns the other off there, and only there.
+static void TestKeepShown() {
+    uint16_t w[kSets][kWords] = {};
+    int idx[5];
+    for (int g = 0; g < 5; ++g) idx[g] = kArmorLo + g;
+    Saved sv;
+    WearPiece(w, sv, idx[0], kArmorKeys[0], 0x100, "alice");
+    WearPiece(w, sv, idx[1], kArmorKeys[1], 0x101, "alice");
+    Saved a = sv;
+    KeepShown(a, w, idx);
+    CHECK(!strcmp(a.piece[0], "alice") && !strcmp(a.piece[1], "alice") && !strcmp(a.worn, "alice"));
+    w[1][idx[0]] = 0x55;  // the player changed the head in one style
+    a = sv;
+    KeepShown(a, w, idx);
+    CHECK(!a.piece[0][0] && !strcmp(a.piece[1], "alice") && !strcmp(a.worn, "alice"));
+    const uint16_t other[kSets][kWords] = {};  // another save, or the game was left without saving
+    a = sv;
+    KeepShown(a, other, idx);
+    CHECK(!a.piece[0][0] && !a.piece[1][0] && !a.worn[0] && a.touched[0][idx[0]]);
+    Outfit l = {};
+    snprintf(l.slug, sizeof l.slug, "alice");
+    l.look[l.nl++] = {kArmorKeys[0], 1};
+    CHECK(!Planned(a, Queue{}, &l, 1).Mask("alice"));  // and the old one-name record does not bring it back
+    const int none[5] = {-1, -1, -1, -1, -1};
+    a = sv;
+    KeepShown(a, other, none);
+    CHECK(!strcmp(a.piece[0], "alice"));
+}
+static void TestPlan() {
+    Outfit l[2];
+    CHECK(ParseList("outfit\talice\tAlice\tF\tr\t\t0df9:1,2b2f:2\tlooks-checked\t\noutfit\tyorha\tYoRHa\tF\tr\t\t2b2f:3,09a9:4\tlooks-checked\t\n", l, 2) == 2);
+    Saved sv;
+    Queue q;
+    auto wear = [&](const char* slug, int g) { Step st; st.kind = kStepWear; st.slot = kArmorKeys[g]; st.id = 1; snprintf(st.slug, sizeof st.slug, "%s", slug); q.Push(st); };
+    CHECK(!Planned(sv, q, l, 2).Mask("alice") && !Planned(sv, q, l, 2).Mask(""));
+    wear("alice", 0); wear("alice", 1);
+    CHECK(Planned(sv, q, l, 2).Mask("alice") == 3);
+    wear("yorha", 1); wear("yorha", 4);  // same body slot
+    CHECK(Planned(sv, q, l, 2).Mask("yorha") == 0x12 && Planned(sv, q, l, 2).Mask("alice") == 1);
+    Step off; off.kind = kStepRestoreSlot; off.slot = kArmorKeys[1];
+    q.Push(off);  // off = the game's look, not the outfit that was there before
+    CHECK(Planned(sv, q, l, 2).Mask("yorha") == 0x10 && Planned(sv, q, l, 2).Mask("alice") == 1);
+    Step all; all.kind = kStepRestoreAll;
+    q.Push(all);
+    CHECK(!Planned(sv, q, l, 2).Mask("yorha") && !Planned(sv, q, l, 2).Mask("alice"));
+    // an old record without pieces: each piece can go off alone
+    q.n = 0;
+    snprintf(sv.worn, sizeof sv.worn, "alice");
+    CHECK(Planned(sv, q, l, 2).Mask("alice") == 3 && !sv.piece[0][0]);
+    q.Push(off);
+    CHECK(Planned(sv, q, l, 2).Mask("alice") == 1);
 }
 
 int main() {
@@ -365,6 +418,8 @@ int main() {
     TestPieces();
     TestQueue();
     TestLayout();
+    TestKeepShown();
+    TestPlan();
     TestBlock();
     TestBusyAndRefresh();
     TestPace();

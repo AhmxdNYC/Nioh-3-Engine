@@ -2,7 +2,7 @@
 
 Windows: double-click Nioh3-Setup.exe.   Linux/Steam Deck/Ally: python3 Nioh3-Setup-Linux.pyz
 It finds Nioh 3 through Steam, waits for the game to close, backs up saves and replaced files, and installs the
-whole full-install zip embedded in it (dinput8.dll loader, mods, settings, data, updater, restore scripts).
+whole manual-setup zip embedded in it (dinput8.dll loader, mods, settings, data, updater, restore scripts).
 2.0.28: everything goes into <game>/Nioh3Engine; the game folder itself only holds dinput8.dll and Nioh3Engine.asi (the ASI
 loader needs both there). An older install in the game folder: Setup offers a clean install (old mod files move to a dated
 backup, see release/clean_install.py) or keeps it where it is. A tidy install is updated in place, settings kept. On Linux it also turns on the dinput8 loader in the game's Proton prefix,
@@ -159,7 +159,7 @@ def enable_loader(pfx):
 
 
 def install_payload(payload, game, saves, work=None, **kw):
-    """Unpack the embedded full-install zip (Layout 1 or Layout 2) and install it (backup of saves and replaced files first).
+    """Unpack the embedded manual-setup zip (Layout 1 or Layout 2) and install it (backup of saves and replaced files first).
 
     work: folder for the scratch copy (Setup's own folder); None = the system temp folder. Removed either way."""
     with tempfile.TemporaryDirectory(prefix="nioh3-setup-", dir=str(work) if work else None) as tmp:
@@ -463,10 +463,18 @@ def run(game_dir=None, saves=None, payload=None, launch=True, home_base=None, cl
     if cleaned is None:
         print("Existing .ini settings were kept.")
     print("Start Nioh 3; the mod menu opens with F10 (or Start x3 / Esc x3).")
-    print("Later updates: Nioh3ModForge.exe, in-game Update page, or Nioh3Updater.exe in the mod folder.")
+    print("Later updates: " + later_updates(engine))
     if launch:
         launch_forge(game)
     return backup
+
+
+def later_updates(engine, windows=os.name == "nt"):
+    """What updates the mods on this system. The old Linux Mod Forge (Python) has no update of its own."""
+    if windows:
+        return "Nioh3ModForge.exe, in-game Update page, or Nioh3Updater.exe in the mod folder."
+    own = (engine / "Nioh3ModForge" / "Nioh3ModForge-Linux").is_file()
+    return ("Mod Forge, or " if own else "") + "a newer Nioh3-Setup-Linux.pyz."
 
 
 def _create_windows_start_shortcut(target_exe: Path) -> None:

@@ -18,6 +18,7 @@ static int Live(void) { return 1; }
 static int Fade(int on, int ms) { return on + ms; }
 static int Alpha(void) { return 128; }
 static int Note(const char* t) { return t ? 1 : 0; }
+static int Panel(int i, int r[6]) { (void)r; return i; }
 static int Tip(int on) { return on; }
 static int Load(int on, const char* t, const char* s) { (void)t; (void)s; return on; }
 
@@ -31,6 +32,10 @@ int main(void) {
     CHECK(f.game_menu_gate() == 1 && f.overlay_hide() == 2 && f.menu_open() == 3 && f.menu_close("x") == 4 && f.mask_buttons(16, 5) == 21);
     CHECK(f.layer_set(3, 0, 0, 1, 1, 1, 1, NULL, 4, 1.f) == 3 && f.layer_live() == 1 && f.fade(1, 200) == 201 && f.fade_alpha() == 128);
     CHECK(f.note("a") == 1 && f.entry_tip(1) == 1 && f.load_screen(1, NULL, NULL) == 1 && f.layer_hide == LHide);
+    {   // panel_at came with version 7: an older table ends before it
+        N3OverlayApi v7 = ov; v7.panel_at = Panel;
+        N3EfFill(&f, &v7, &ms); CHECK(f.panel_at && f.panel_at(N3OV_PANEL_MENU, NULL) == N3OV_PANEL_MENU);
+        v7.hdr.size = offsetof(N3OverlayApi, panel_at); N3EfFill(&f, &v7, &ms); CHECK(!f.panel_at && f.layer_live); }
     memset(&f, 0, sizeof f);
     N3EfFill(&f, NULL, &ms);  // menustate only: its entries; the overlay entries stay NULL
     CHECK(!f.from_services && f.menu_open == Open && f.mask_buttons == Mask && !f.layer_set && !f.fade && !f.note);

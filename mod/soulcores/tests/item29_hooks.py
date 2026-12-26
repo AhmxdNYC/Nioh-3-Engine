@@ -1,7 +1,7 @@
 """Compile the real HasSkill + MotionSpeed hook bodies with fake game access. No game."""
 from pathlib import Path
 import sys as _sys; _sys.path.insert(0, str(Path(__file__).resolve().parent)); from sc_src import forms_src
-import subprocess
+import os, subprocess
 here = Path(__file__).resolve().parent
 src = forms_src()
 def function(signature):
@@ -55,7 +55,8 @@ bool UseFamilyAct(uint32_t a){for(int i=0,n=g_ftN.load();i<n;++i) if(g_ftActs[i]
 double g_throwDoneT=-100;
 float NativeRate(uint64_t,uint8_t,uint8_t){return 1.1f;}
 void* g_ftOrig=(void*)&NativeRate;
-uint64_t NativeSkill(uint64_t,uint32_t,uint32_t){return 0x100;}
+uint64_t skillAnswer=0x100;  // low byte = the game's yes / no
+uint64_t NativeSkill(uint64_t,uint32_t,uint32_t){return skillAnswer;}
 auto g_hasSkillOrig=&NativeSkill;
 '''
 tests = r'''
@@ -77,9 +78,12 @@ int main(){
  // A random same-category action is NOT evidence of a seal.
  reset();query();assert(tick(0x2810)==1.1f && g_runFadeAt==0);
  reset();query();assert(tick(0x28B2,.3)==1.1f); // expired, no configured FastThrow fallback in fixture
- // Forms off preserves native answer and rate; AirBlock still denies before arming.
+ // Forms off preserves native answer and rate; in the air the game's own answer goes through
+ // both ways (a 'yes' = its crouch cancel in an aerial's landing recovery) and nothing arms; on the ground our yes stands.
  reset();g_scForms=false;assert(HkHasSkill(1,0xEDC9,0)==0x100);assert(tick(0x28FD)==1.1f);
  reset();airborne=true;assert(HkHasSkill(1,0xEDC9,0)==0x100);assert(g_rtPendingT==-100);
+ reset();airborne=true;skillAnswer=0x101;assert(HkHasSkill(1,0xEDC9,0)==0x101);assert(g_rtPendingT==-100);skillAnswer=0x100;
+ reset();assert(HkHasSkill(1,0xEDC9,0)==1);
  reset();HkHasSkill(1,123,0);assert(g_rtPendingT==-100);
  puts("item29 actual hook replay PASS: talisman, empty UP, four seal actions, cancellation, timeout, forms OFF, AirBlock");
 }
@@ -89,6 +93,8 @@ build.mkdir(exist_ok=True)
 unit=build/'item29_hooks.cpp'
 unit.write_text(pre+''.join(function(f) for f in ('inline bool FastPress(','float ThrowMul(','static void MsSteerTick(','static void RtPendingTick(','static bool RtOpenTick(','static __forceinline void FastPoseProgress(','static float FastPoseRate(','float HkMotionSpeed('))+function('uint64_t HkHasSkill(')+tests)
 exe=build/'item29_hooks.exe'
-subprocess.run(['cl','/nologo','/EHsc','/std:c++17','/W4','/I'+str(here.parent.parent),
-                '/Fo'+str(build/'item29_hooks.obj'),'/Fe'+str(exe),str(unit)],check=True)
+setup=os.environ.get('MSVC_SETUP') or here.parents[2]/'tools'/'msvc'/'setup_x64.bat'  # cl need not be on PATH
+cmd=(f'call "{setup}" >nul && cl /nologo /EHsc /std:c++17 /W4 /I"{here.parent.parent}" '
+     f'/Fo"{build/"item29_hooks.obj"}" /Fe"{exe}" "{unit}"')
+subprocess.run('cmd /s /c "'+cmd+'"',check=True)
 subprocess.run([str(exe)],check=True)

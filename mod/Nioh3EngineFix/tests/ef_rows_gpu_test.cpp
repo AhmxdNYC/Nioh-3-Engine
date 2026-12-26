@@ -10,6 +10,7 @@
 #include "../../perf/fwarp.h"
 #include "../src/ef_fgstate.h"
 #include "../src/ef_rows.h"
+#include "../../perf/vrs_menu.h"
 #include "ef_rows_gpu_scenario.h"
 #include "max_latency_fake.h"
 
@@ -139,7 +140,7 @@ int main(int argc, char** argv) {
     auto& host = const_cast<efrows::RowHost&>(efrows::Host());
     gpuopt::g_rewriteStub[0] = false;
     gpuopt::g_stateStub = gpuopt::State::Waiting;
-    CHECK(p.Show("R2a") == "Cheaper barriers A (Proton)|(R2a)|off|7A848A|RD|0" && p.Help("R2a") == "waiting for the renderer|");
+    CHECK(p.Show("R2a") == "Lighter GPU waits, A (Linux/Proton)||off|7A848A|RD|0" && p.Help("R2a") == "waiting for the renderer|");
     gpuopt::g_stateStub = gpuopt::State::Standby;
     CHECK(p.Help("R2a") == "GPU hook is off in the settings file|" && p.Item("Barriers").v2.flags == N3SEC_ROW_RESET);
     host.wine = false;
@@ -164,6 +165,73 @@ int main(int argc, char** argv) {
     p.Press("RenderDistance", -1);
     p.Save();
     CHECK(Ini("ExtraPerf", "RenderDistance") == "0.95" && Ini("ExtraPerf", "Preset") == "(none)");
+
+    // ---- World shading: A turns it off and brings the same strength back, from a press and from "menu set"; Off outlives a restart and
+    // the strength before it too, as far as the ini tells (vrsmenu::StrengthBeforeOff)
+    const auto strength = [&] { return std::string(p.Item("VRS").v2.value).substr(0, 3); };
+    const auto restart = [&](const std::string& ini) {
+        if (!ini.empty()) std::ofstream(g_ini.c_str(), std::ios::binary) << ini;
+        GetPrivateProfileStringA(nullptr, nullptr, nullptr, nullptr, 0, Narrow(g_ini).c_str());
+        efrows::VrsStart();
+    };
+    const char* const want[] = {"Off", "1 S", "2 S", "3 2", "4 2", "5 4", "6 4"}, * const after[] = {"", "2 S", "2 S", "3 2", "4 2", "3 2", "4 2"};
+    for (int remote = 0; remote < 2; ++remote) {
+        const auto off = [&] { remote ? p.Remote("VRS", 0) : p.Press("VRS", 0); };
+        const auto on = [&] { remote ? p.Remote("VRS", 1) : p.Press("VRS", 0); };
+        restart(kGpuIni);  // off at the start, never on: the shipped default
+        CHECK(strength() == "Off");
+        on();
+        CHECK(strength() == "2 S");
+        for (int s = 1; s <= vrsmenu::kStrengthTop; ++s) {
+            for (int k = 0; k < 7; ++k) p.Press("VRS", -1);
+            for (int k = 0; k < s; ++k) p.Press("VRS", 1);
+            off();
+            CHECK(strength() == "Off");
+            on();
+            CHECK(strength() == want[s]);
+            off();
+            p.Save();
+            CHECK(Ini("Perf", "VrsCeiling") == "0");
+            restart("");
+            CHECK(strength() == "Off");
+            on();
+            CHECK(strength() == after[s]);
+            p.Save();
+            restart("");
+            CHECK(strength() == after[s]);  // every key of it was saved
+        }
+        for (int k = 0; k < 7; ++k) p.Press("VRS", -1);  // Left past 1 is Off too
+        on();
+        CHECK(strength() == "1 S");
+    }
+    restart(kGpuIni);  // a Handheld preset shades with its own 4: left again, A still gives the player's
+    p.Press("VRS", 0);
+    p.Press("VRS", 0);
+    efrows::VrsForPreset(extraperf::kPresetHandheldBalanced);
+    CHECK(strength() == "4 2");
+    efrows::VrsForPreset(0);
+    CHECK(strength() == "Off");
+    p.Save();
+    restart("");
+    p.Press("VRS", 0);
+    CHECK(strength() == "2 S");
+    // what a three-step row of a test build saved (Off, "Normal" = 2, "Strong" = 4): the same keys, so the same strength here
+    for (int s : {0, 2, 4}) {
+        const vrsmenu::Values v = vrsmenu::StrengthValues(s);
+        char ini[256];
+        snprintf(ini, sizeof ini, "[Perf]\r\nVrsLayouts=%d\r\nVrsRate=%d\r\nVrsKeepCharacters=%d\r\nVrsSkipSkinned=%d\r\nVrsWideExclude=%d\r\nVrsCeiling=%d\r\n",
+                 v.layouts, v.rate, v.keep, v.skip, v.wide, v.mode);
+        restart(ini);
+        CHECK(strength() == want[s]);
+    }
+    CHECK(!p.Item("VrsStrength").v2.key);  // the setting has one row
+    // Lighter effects: one press sets the three levers, the next takes them back; on a handheld the clouds too
+    p.Press("Lighter", 0);
+    p.Save();
+    CHECK(p.Item("Lighter").v2.value[0] && Ini("ExtraPerf", "XGI") == "3" && Ini("ExtraPerf", "XFOG") == "1" && Ini("ExtraPerf", "XAO") == "1");
+    p.Press("Lighter", 0);
+    p.Save();
+    CHECK(Ini("ExtraPerf", "XGI") == "0" && Ini("ExtraPerf", "XFOG") == "0" && Ini("ExtraPerf", "XAO") == "0");
     printf(g_fail ? "FAILED %d\n" : "ef_rows_gpu: ALL PASSED\n", g_fail);
     return g_fail != 0;
 }

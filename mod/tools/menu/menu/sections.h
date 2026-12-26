@@ -15,6 +15,7 @@
 // above it come or go; the provider refuses a key that is gone.
 #pragma once
 #include "sections_calc.h"
+#include "reset_keeps.h"
 #include <string>
 
 namespace secs {
@@ -101,6 +102,7 @@ inline const PlaceName kPlaces[] = {
     {kFg, "FrameGen"}, {kFgState, "FrameGenState"}, {kUpscaler, "Upscaler"}, {kF1, "FG"}, {kFgWine, "FGOnWine"}, {kFgQueue, "FgQueue"}, {kFwp, "FWP"},
     {kEpPre, "XPRE"}, {kVrs, "VRS"}, {kEp0, "XCLD"}, {kEp1, "XFOG"}, {kEp2, "XGI"}, {kEp3, "XSHD"}, {kEp4, "XSHF"}, {kEp5, "XLOD"}, {kEp6, "XTER"},
     {kEp7, "XPRT"}, {kEp8, "XAO"}, {kEp10, "XFOGS"}, {kEp11, "XSSR"}, {kRd, "RenderDistance"}, {kPvis, "ParticleVisibility"}, {kPsize, "ParticleSize"},
+    {kFgMulti, "FrameGenMulti"}, {kVsync, "VSync"}, {kFpsCap, "FpsCap"}, {kFpsNow, "FpsNow"}, {kLighter, "Lighter"},
     {kSharp, "XSHARP"}, {kGpu, "Barriers"}, {kGR2a, "R2a"}, {kGR2b, "R2b"}, {kGR1, "R1gpu"},
 };
 inline const char* PlaceOf(int id) {
@@ -304,10 +306,9 @@ inline uint32_t SaveNow(uint32_t* err = nullptr) {
     uint32_t worst = N3SEC_SAVE_IDLE;
     const auto rank = [](uint32_t s) { return s == N3SEC_SAVE_RUNNING ? 4 : s == N3SEC_SAVE_FAILED ? 3 : s == N3SEC_SAVE_UNSAVED ? 2 : s == N3SEC_SAVE_OK ? 1 : 0; };
     for (int s = 0; s < kSlotN; ++s) {
-        N3SectionStatus st{};
-        if (!SvcOf(s) || !seccalc::Status(Table(s), st) || rank(st.save) <= rank(worst)) continue;
-        worst = st.save;
-        if (err) *err = st.save_error;
+        if (!SvcOf(s) || rank(g_commit[s].Save(Table(s))) <= rank(worst)) continue;
+        worst = g_commit[s].save;
+        if (err) *err = g_commit[s].error;
     }
     return worst;
 }
@@ -388,6 +389,33 @@ inline int ResetOnPage(const Ids& ids, int n) {
     for (int s = 0; s < kSlotN && count; ++s)
         if (SvcOf(s)) Refresh(s);
     return count;
+}
+
+// "Reset all mods": every section's rows that are not at their default (its owner says so since v4), wherever they show.
+template <class F>
+inline void EachMoved(F&& f) {
+    for (int s = 0; s < kSlotN; ++s)
+        if (SvcOf(s) && On(s))
+            for (const seccalc::Item& it : g_cache[s].rows)
+                if ((it.r.v2.flags & (N3SEC_ROW_RESET | N3SEC_ROW_NOT_DEFAULT)) == (N3SEC_ROW_RESET | N3SEC_ROW_NOT_DEFAULT) && !resetrows::KeptAnchor(it.r.v2.anchor)) f(s, it.r.v2.key);
+}
+inline int Moved() {
+    RefreshAll();
+    int n = 0;
+    EachMoved([&](int, uint32_t) { ++n; });
+    return n;
+}
+inline int ResetMoved() {  // how many could not be
+    std::vector<std::pair<int, uint32_t>> rows;
+    EachMoved([&](int s, uint32_t key) { rows.push_back({s, key}); });
+    int failed = 0;
+    for (const auto& r : rows) {
+        int res = N3SEC_BUSY;
+        for (int i = 0; i < 5 && res == N3SEC_BUSY; ++i) { if (i) Sleep(1); res = seccalc::Press(Table(r.first), r.second, N3SEC_DIR_RESET, nullptr, 0); }
+        failed += res != N3SEC_OK;
+    }
+    RefreshAll();
+    return failed;
 }
 
 // The help of a section row: the provider's full texts, its answer to the last press instead of the second one. false = no such row.

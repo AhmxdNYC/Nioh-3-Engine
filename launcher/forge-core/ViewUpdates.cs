@@ -11,6 +11,7 @@ namespace Shrine {
         readonly IForgeWindow window;
         readonly Action refresh;       // all pages: the files of the mods are other ones now
         UpdateInfo mods, app;
+        UpdateInfo newest;             // the mods, found without a game folder: there is no installed version to compare with
         string failure;                // why Mod Forge did not update itself: said in the banner until the player closes it
         string staged;                 // the downloaded new Mod Forge, waiting for a restart
         bool dismissed, installing, downloading;
@@ -30,8 +31,17 @@ namespace Shrine {
             this.window = window;
             this.refresh = refresh;
             ReplacesItself = SelfUpdate.CanReplace(program);
-            session.Opened += Draw;
+            session.Opened += delegate { Compare(newest ?? mods); Draw(); };
             Draw();
+        }
+
+        // What was found, with the version in the game folder that is open now.
+        void Compare(UpdateInfo found) {
+            mods = Session.Root == null ? null : found;
+            newest = Session.Root == null ? found : null;
+            if (mods == null) return;
+            mods.InstalledVersion = UpdateChecker.DetectInstalledVersion(Session.Root);
+            mods.UpdateAvailable = UpdateChecker.CompareSemver(mods.LatestVersion, mods.InstalledVersion) > 0;
         }
 
         static bool Up(UpdateInfo info) { return info != null && info.UpdateAvailable; }
@@ -52,22 +62,24 @@ namespace Shrine {
         public bool CanEndGame { get { return gamePids.Length > 0; } }
         public string EndGameTip { get { return CanEndGame ? "End Nioh 3 (" + LiveBridge.DescribePids(gamePids) + ") so the update can continue" : null; } }
 
-        internal string BannerState { get { return Banner == null ? null : string.Join("\u001f", Banner.Title, Banner.ActionText, Banner.SecondTitle, Banner.SecondActionText, Banner.CanRun, string.Join("\n", Banner.Changes.ToArray())); } }
+        internal string BannerState { get { return Banner == null ? null : string.Join("\u001f", Banner.Title, Banner.Reason, Banner.ActionText, Banner.SecondTitle, Banner.SecondActionText, Banner.CanRun, string.Join("\n", Banner.Changes.ToArray())); } }
 
         void Draw() {
-            bool modUp = Up(mods), appUp = Up(app), ready = !string.IsNullOrEmpty(staged);
-            string installedMods = ModVersion, installedApp = AppVersion;
+            bool modUp = Up(mods), appUp = Up(app), ready = !string.IsNullOrEmpty(staged), game = Session.Root != null;
+            string installedMods = game ? ModVersion : null, installedApp = AppVersion;
             MenuText = Checking ? "Checking..." : modUp && appUp ? "2 Updates" : modUp ? "Update v" + mods.LatestVersion : appUp ? "Update Forge v" + app.LatestVersion : "Check updates";
             ModLine = new UpdateLine {
-                Text = modUp ? "Update available: v" + mods.LatestVersion + "  (installed: v" + installedMods + ") — preserves your INI settings." : "Installed: v" + installedMods + (mods != null ? "  ·  Up to date" : ""),
-                Tone = modUp ? Tone.Warn : Tone.Dim, ButtonText = !modUp ? null : installing ? "Updating..." : "Update mods (v" + mods.LatestVersion + ")", CanRun = !installing
+                Text = !game ? "Choose the game folder to see the installed version." + (newest != null ? "  Newest: v" + newest.LatestVersion : "") : modUp ? "Update available: v" + mods.LatestVersion + "  (installed: v" + installedMods + ") — preserves your INI settings." : "Installed: v" + installedMods + (mods != null ? "  ·  Up to date" : ""),
+                Tone = modUp ? Tone.Warn : Tone.Dim, ButtonText = !modUp ? CheckText : installing ? "Updating..." : "Update mods (v" + mods.LatestVersion + ")", CanRun = modUp ? !installing : !Checking,
+                Run = modUp ? (Action)UpdateMods : CheckMods, ButtonName = modUp ? null : "Check the Mod Suite for updates"
             };
             AppLine = new UpdateLine {
                 Text = appUp ? "Update available: v" + app.LatestVersion + "  (installed: v" + installedApp + ")" + (ready ? " — downloaded & ready to restart" : "") : "Installed: v" + installedApp + (app != null ? "  ·  Up to date" : ""),
-                Tone = appUp ? Tone.Warn : Tone.Dim, ButtonText = !appUp ? null : downloading ? "Downloading..." : ready ? "Restart & update Forge" : "Update Forge (v" + app.LatestVersion + ")", CanRun = !downloading
+                Tone = appUp ? Tone.Warn : Tone.Dim, ButtonText = !appUp ? CheckText : downloading ? "Downloading..." : ready ? "Restart & update Forge" : "Update Forge (v" + app.LatestVersion + ")", CanRun = appUp ? !downloading : !Checking,
+                Run = appUp ? (Action)UpdateApp : CheckApp, ButtonName = appUp ? null : "Check Mod Forge for updates"
             };
             Banner = null;
-            if (failure != null) Banner = new UpdateNote { Title = "Mod Forge was not updated", ActionText = "Open Release", CanRun = true, Changes = new List<string> { failure } };
+            if (failure != null) Banner = new UpdateNote { Title = "Mod Forge was not updated", Reason = failure, ActionText = "Open Release", CanRun = true, Changes = new List<string>() };
             else if ((modUp || appUp) && !dismissed) {
                 var first = modUp ? mods : app;
                 Banner = new UpdateNote {
@@ -87,6 +99,10 @@ namespace Shrine {
         }
 
         // ---- looking for them. Channel: mods, forge or both.
+
+        const string CheckText = "Check";
+        void CheckMods() { Check(true, "mods"); }
+        void CheckApp() { Check(true, "forge"); }
 
         public void Check(bool asked, string channel) {
             if (Checking) return;
@@ -108,14 +124,22 @@ namespace Shrine {
                 window.Post(delegate {
                     Checking = false;
                     if (asked) dismissed = false;
-                    Apply(found, asked, channel);
+                    bool other = Session.Root != root;
+                    Apply(found, asked && !other, channel);
+                    if (!other) return;
+                    Compare(mods);  // another game folder was opened meanwhile
+                    Draw();
+                    if (asked) TellResult(channel);
                 });
             });
         }
 
         // The result of a check.
         internal void Apply(DualUpdateStatus found, bool asked, string channel) {
-            if (found != null && channel != "forge") mods = found.ModUpdate;
+            if (found != null && channel != "forge") {
+                if (Session.Root == null) Compare(found.ModUpdate);
+                else mods = found.ModUpdate;
+            }
             if (found != null && channel != "mods") app = found.ForgeUpdate;
             Draw();
             if (asked) TellResult(channel);
@@ -124,7 +148,7 @@ namespace Shrine {
 
         void TellResult(string channel) {
             bool aboutMods = channel != "forge", aboutApp = channel != "mods";
-            if (!(aboutMods && mods != null) && !(aboutApp && app != null)) {
+            if (!(aboutMods && (mods ?? newest) != null) && !(aboutApp && app != null)) {
                 Play(ForgeSound.Warn);
                 window.Say("Could not reach GitHub releases — check your internet connection.", null);
                 return;
@@ -134,6 +158,8 @@ namespace Shrine {
             window.Say(modUp && appUp ? "Updates available: Mod Suite v" + mods.LatestVersion + " & Mod Forge v" + app.LatestVersion + "."
                 : modUp && aboutMods ? "Mod Suite update available: v" + mods.LatestVersion + " (installed: v" + mods.InstalledVersion + ")."
                 : appUp && aboutApp ? "Nioh 3 Mod Forge update available: v" + app.LatestVersion + " (installed: v" + app.InstalledVersion + ")."
+                : aboutMods && Session.Root == null ? (aboutApp && app != null ? "Nioh 3 Mod Forge is up to date (v" + AppVersion + "). " : "")
+                    + (newest != null ? "The newest Mod Suite is v" + newest.LatestVersion + ". " : "") + "Choose the game folder to see if the mods are up to date."
                 : channel == "mods" ? "Mod Suite is up to date (v" + ModVersion + ")."
                 : channel == "forge" ? "Nioh 3 Mod Forge is up to date (v" + AppVersion + ")."
                 : "Everything is up to date — Mod Suite v" + ModVersion + ", Mod Forge v" + AppVersion + ".", null);
@@ -377,12 +403,12 @@ namespace Shrine {
             worker(delegate {
                 int[] left = pids;
                 bool runs = true;
-                try { left = LiveBridge.EndGame(pids, 5000); runs = LiveBridge.IsGameRunning(); } catch { }
+                try { left = LiveBridge.EndGame(pids, 5000, Session.Root); runs = LiveBridge.IsGameRunning(); } catch { }
                 window.Post(delegate {
                     if (left.Length > 0 || runs) {
                         Play(ForgeSound.Warn);
                         Block(then);
-                        if (left.Length > 0) window.Say("Nioh 3 (" + LiveBridge.DescribePids(left) + ") did not end. Close it from " + (ForgePath.Windows ? "Task Manager" : "your system monitor") + ", then try again.", null);
+                        if (left.Length > 0) window.Say(LiveBridge.DidNotEnd(left), null);
                         return;
                     }
                     Unblock();
@@ -396,6 +422,7 @@ namespace Shrine {
     // What is said over the page when there is an update.
     public sealed class UpdateNote {
         public string Title { get; internal set; }
+        public string Reason { get; internal set; }            // under the title: why an update failed; null: it is an offer. Changes is empty then
         public string ActionText { get; internal set; }
         public bool CanRun { get; internal set; }
         public IList<string> Changes { get; internal set; }
@@ -407,7 +434,10 @@ namespace Shrine {
     public sealed class UpdateLine {
         public string Text { get; internal set; }
         public Tone Tone { get; internal set; }
-        public string ButtonText { get; internal set; }  // null: no button
+        public string ButtonText { get; internal set; }  // "Check", or the update that is there
+        public string ButtonName { get { return name ?? ButtonText; } internal set { name = value; } }  // read aloud: which one is checked
         public bool CanRun { get; internal set; }
+        public Action Run { get; internal set; }
+        string name;
     }
 }

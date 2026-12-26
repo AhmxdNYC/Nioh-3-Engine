@@ -107,9 +107,9 @@ namespace Shrine {
             foreach (var group in BuildGroups(groups, byFile, mod => names.Matches(mod.Name, query, mod.DisplayName) && passes(mod), searching || modsFilterMode != "all")) {
                 shownGroups.Add(group.Key);
                 foreach (var entry in group.Mods) shownMods.Add(entry.Key.Name);
-                bool open = GroupOpen(group.Key) && group.Mods.Count > 0;
+                bool open = GroupOpen(group.Key) && SubGroups(group).Count > 0;
                 var head = GroupRow(group, open);
-                rows.Children.Add(group.PackId != null
+                rows.Children.Add(group.PackId != null && group.All.Count > 0
                     ? DropTarget(head, group.Category, group.All[0].Name, group.PackId, true)
                     : DropTarget(head, group.Category, null, null, false));
                 if (!open) continue;
@@ -120,6 +120,7 @@ namespace Shrine {
                     bool shut = sub.Length > 0 && closedSubgroups.Contains(sub);
                     if (sub.Length > 0) rows.Children.Add(SubGroupRow(sub, parts[p].Value, shut, lastPart && shut));
                     if (shut) continue;
+                    if (parts[p].Value.Count == 0) rows.Children.Add(EmptyPart(OutfitOrigin.EmptyText(sub), lastPart));
                     for (int i = 0; i < parts[p].Value.Count; i++) {
                         var entry = parts[p].Value[i];
                         rows.Children.Add(ModRow(entry.Key, entry.Value, group.PackId, lastPart && i == parts[p].Value.Count - 1));
@@ -131,20 +132,20 @@ namespace Shrine {
             Find<TextBlock>("ExpandAllText").Text = allOpen ? "Collapse all" : "Expand all";
             Find<Button>("ExpandAll").IsEnabled = shownGroups.Count > 0;
             // The drop box sits under the closed list. With a group open the space is for its mods; dropping works anywhere.
-            Find<Grid>("DropArea").Visibility = !viewForcesOpen && !shownGroups.Any(GroupOpen) ? Visibility.Visible : Visibility.Collapsed;
+            Find<Grid>("DropArea").Visibility = !viewForcesOpen && !shownGroups.Any(key => GroupOpen(key) && !(key == OutfitsKey && noOutfits)) ? Visibility.Visible : Visibility.Collapsed;
         }
 
         // Packs are groups of their own. Mods without a pack go under their category; the built-in loose ones share "Other mods".
         List<ModGroup> BuildGroups(List<Category> groups, Dictionary<string, Mod> byFile, Func<Mod, bool> shown, bool hideEmpty) {
             var list = new List<ModGroup>();
             var other = new ModGroup { Key = Arrangement.Ungrouped, Name = "Other mods", Icon = "Box", Category = Arrangement.Ungrouped };
-            string outfits = Library.PackSlug(Library.OutfitPack);
+            string outfits = OutfitsKey;
             foreach (var category in groups) {
                 if (modsCategory != null && !category.Name.Equals(modsCategory, StringComparison.OrdinalIgnoreCase)) continue;
                 var here = category.Mods.Where(byFile.ContainsKey).Select(file => byFile[file]).ToList();
                 var packSizes = here.Where(m => !string.IsNullOrEmpty(m.PackId)).GroupBy(m => m.PackId, StringComparer.OrdinalIgnoreCase)
                     .ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
-                Func<Mod, bool> inPack = m => !string.IsNullOrEmpty(m.PackId) && packSizes[m.PackId] >= 2;
+                Func<Mod, bool> inPack = m => !string.IsNullOrEmpty(m.PackId) && (packSizes[m.PackId] >= 2 || m.PackId == outfits);
                 foreach (var pack in here.Where(inPack).GroupBy(m => m.PackId, StringComparer.OrdinalIgnoreCase)) {
                     list.Add(new ModGroup {
                         Key = pack.Key, PackId = pack.Key, Name = pack.First().PackName ?? pack.Key, Category = category.Name,
@@ -161,11 +162,15 @@ namespace Shrine {
                     if (ungrouped) list.Add(other);
                     continue;
                 }
+                // The outfit list is always there, so that a player knows which outfits can be added.
+                bool skins = category.Name.Equals(Arrangement.DefaultSkins, StringComparison.OrdinalIgnoreCase);
+                if (skins && noOutfits) list.Add(new ModGroup { Key = outfits, PackId = outfits, Name = Library.OutfitPack, Category = category.Name, Icon = "Kimono" });
+                if (skins && loose.Count == 0) continue;
                 // An empty category of the player's own stays on screen: mods are dropped on it.
                 if (loose.Count == 0 && (here.Count > 0 || (builtIn && modsCategory == null))) continue;
                 list.Add(new ModGroup {
                     Key = category.Name, Name = category.Name, Category = category.Name,
-                    Icon = category.Name.Equals(Arrangement.DefaultSkins, StringComparison.OrdinalIgnoreCase) ? "Kimono"
+                    Icon = skins ? "Kimono"
                         : category.Name.Equals(Arrangement.DefaultOverlays, StringComparison.OrdinalIgnoreCase) ? "Picture" : ungrouped ? "Box" : "Folder",
                     All = loose, Mods = loose.Where(shown).Select(m => new KeyValuePair<Mod, string>(m, category.Name)).ToList()
                 });
@@ -173,7 +178,11 @@ namespace Shrine {
             return list.Where(g => g.Mods.Count > 0 || (!hideEmpty && g != other)).ToList();
         }
 
-        static List<KeyValuePair<string, List<KeyValuePair<Mod, string>>>> SubGroups(ModGroup group) {
+        static readonly string OutfitsKey = Library.PackSlug(Library.OutfitPack);
+        bool noOutfits { get { return !currentMods.Any(m => m.PackId == OutfitsKey); } }
+
+        List<KeyValuePair<string, List<KeyValuePair<Mod, string>>>> SubGroups(ModGroup group) {
+            if (group.PackId == OutfitsKey) return OutfitOrigin.UnderHeadings(group.Mods, m => m.Key, modsFilterMode == "all" && string.IsNullOrWhiteSpace(Find<TextBox>("SearchBox").Text));
             return group.Mods.GroupBy(m => group.PackId != null ? m.Key.SubPackId ?? "" : "", StringComparer.OrdinalIgnoreCase)
                 .OrderBy(g => g.Key == "subpack:qol" ? 0 : g.Key == "subpack:hud" ? 1 : g.Key == "subpack:combat" ? 2 : g.Key.Length > 0 ? 3 : 4)
                 .Select(g => new KeyValuePair<string, List<KeyValuePair<Mod, string>>>(g.Key, g.ToList())).ToList();
@@ -257,11 +266,13 @@ namespace Shrine {
             int total = group.All.Count, active = group.All.Count(m => m.Enabled && !m.Conflict);
             var warned = group.All.Where(m => problems.ContainsKey(m.Name)).ToList();
             var line = new DockPanel { Height = 65, Background = Brushes.Transparent, Cursor = Cursors.Hand };
-            if (group.PackId != null) MakeDraggable(line, new DragUnit { PackId = group.PackId, From = group.Category, Shown = group.Name });
+            if (group.PackId != null && total > 0) MakeDraggable(line, new DragUnit { PackId = group.PackId, From = group.Category, Shown = group.Name });
 
+            bool outfits = group.PackId == OutfitsKey;
+            string things = outfits ? "outfits" : "mods";
             var right = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 0, 2, 0) };
             DockPanel.SetDock(right, Dock.Right);
-            right.Children.Add(new TextBlock { Text = total == 0 ? "Drop mods here" : active + "/" + total + " active", FontSize = Theme.FontTitle, Foreground = Brush(Theme.TextBar), VerticalAlignment = VerticalAlignment.Center });
+            right.Children.Add(new TextBlock { Text = total == 0 ? "Drop " + things + " here" : active + "/" + total + " active", FontSize = Theme.FontTitle, Foreground = Brush(Theme.TextBar), VerticalAlignment = VerticalAlignment.Center });
             if (warned.Count > 0) {
                 right.Children.Add(Divider(24, 21));
                 // The first one from the top, in the order the open group lists them.
@@ -276,8 +287,7 @@ namespace Shrine {
             right.Children.Add(Dots(group.Name, () => GroupMenu(group, open)));
             line.Children.Add(right);
 
-            string things = group.PackId == Library.PackSlug(Library.OutfitPack) ? "outfits" : "mods";
-            var arrow = new Button { Content = open ? "Hide " + things : "Show " + total + " " + things, Tag = open ? "open" : null, Style = (Style)Window.Resources["ArrowButton"],
+            var arrow = new Button { Content = open ? "Hide " + things : "Show " + (total > 0 || !outfits ? total + " " : "") + things, Tag = open ? "open" : null, Style = (Style)Window.Resources["ArrowButton"],
                 Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             System.Windows.Automation.AutomationProperties.SetName(arrow, (open ? "Collapse " : "Expand ") + group.Name);
             arrow.Click += delegate(object sender, RoutedEventArgs e) { e.Handled = true; FlipGroup(group.Key); };
@@ -287,7 +297,6 @@ namespace Shrine {
             line.Children.Add(icon);
             var title = new TextBlock { Text = group.Name, FontSize = Theme.FontGroup, FontWeight = FontWeights.SemiBold, Foreground = Brush(Theme.Text), TextTrimming = TextTrimming.CharacterEllipsis,
                 VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 3) };
-            bool outfits = group.PackId == Library.PackSlug(Library.OutfitPack);
             SetHelp(title, outfits ? ModFacts.HelpFor(Arrangement.DefaultSkins)
                 : group.PackId == "pack:engine-fix" || group.PackId == "pack:side-mods" ? ModFacts.HelpFor(group.PackId)
                 : ModFacts.HelpFor(group.PackId != null ? Arrangement.DefaultPacks : group.Category));
@@ -296,7 +305,7 @@ namespace Shrine {
             if (notShown != null) line.Children.Add(WarnPill("Not shown in the game", notShown));
             else if (outfits) line.Children.Add(Pill("Auto addresses", Theme.TextMuted, Theme.PanelRaised, "Mod Forge converts each outfit's addresses for you. Just drop it in."));
             line.LastChildFill = false;
-            line.MouseLeftButtonUp += delegate(object sender, MouseButtonEventArgs e) { e.Handled = true; if (group.Mods.Count > 0) FlipGroup(group.Key); };
+            line.MouseLeftButtonUp += delegate(object sender, MouseButtonEventArgs e) { e.Handled = true; if (SubGroups(group).Count > 0) FlipGroup(group.Key); };
             line.MouseRightButtonUp += delegate(object sender, MouseButtonEventArgs e) { e.Handled = true; OpenMenu(GroupMenu(group, open), line, PlacementMode.MousePoint); };
 
             if (notShown == null) return Lined(line, open ? NameX : 0);
@@ -325,14 +334,14 @@ namespace Shrine {
         }
 
         FrameworkElement SubGroupRow(string key, List<KeyValuePair<Mod, string>> mods, bool shut, bool last) {
-            string name = mods[0].Key.SubPackName ?? key;
+            string name = OutfitOrigin.NameOf(key) ?? mods[0].Key.SubPackName ?? key;
             var members = mods.Select(m => m.Key).ToList();
             var line = new DockPanel { Height = 38, Background = Brushes.Transparent, Cursor = Cursors.Hand, LastChildFill = false };
             var right = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 0, 2, 0) };
             DockPanel.SetDock(right, Dock.Right);
-            right.Children.Add(new TextBlock { Text = members.Count(m => m.Enabled && !m.Conflict) + "/" + members.Count + " active", FontSize = Theme.FontBase, Foreground = Brush(Theme.TextCount), VerticalAlignment = VerticalAlignment.Center });
-            right.Children.Add(Divider(28, 18));
-            right.Children.Add(Dots(name, () => {
+            if (members.Count > 0) right.Children.Add(new TextBlock { Text = members.Count(m => m.Enabled && !m.Conflict) + "/" + members.Count + " active", FontSize = Theme.FontBase, Foreground = Brush(Theme.TextCount), VerticalAlignment = VerticalAlignment.Center });
+            if (members.Count > 0) right.Children.Add(Divider(28, 18));
+            if (members.Count > 0) right.Children.Add(Dots(name, () => {
                 var menu = NewMenu();
                 AddOnOff(menu, members, name);
                 return menu;
@@ -351,6 +360,13 @@ namespace Shrine {
             return new Border { Child = box, Tag = key };
         }
 
+        // Said under a heading of the outfit list that has no outfit yet.
+        FrameworkElement EmptyPart(string text, bool last) {
+            var box = Lined(new TextBlock { Text = text, FontSize = Theme.FontBase, Foreground = Brush(Theme.TextCount), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(NameX, 2, 24, 14) }, last ? 0 : NameX);
+            AddTree(box, false, 14, last);
+            return box;
+        }
+
         // ---- one mod
 
         FrameworkElement ModRow(Mod item, string category, string insidePack, bool last) {
@@ -361,7 +377,7 @@ namespace Shrine {
 
             var right = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 0, 2, 0) };
             DockPanel.SetDock(right, Dock.Right);
-            var toggle = new Button { Content = item.Conflict ? "Conflict" : item.Enabled ? "On" : "Off", IsEnabled = !item.Conflict, Padding = new Thickness(10, 3, 10, 4), VerticalAlignment = VerticalAlignment.Center };
+            var toggle = new Button { Content = item.Conflict ? "Conflict" : item.Enabled ? "On" : "Off", IsEnabled = item.CanSwitch, ToolTip = item.WhyOff, Padding = new Thickness(10, 3, 10, 4), VerticalAlignment = VerticalAlignment.Center };
             if (item.Conflict) {
                 toggle.Background = Brush(Theme.WarnBg);
                 toggle.BorderBrush = Brush(Theme.WarnEdge);
@@ -387,6 +403,7 @@ namespace Shrine {
 
             var stack = new StackPanel();
             stack.Children.Add(line);
+            if (item.WhyOff != null) stack.Children.Add(new TextBlock { Text = item.WhyOff, FontSize = Theme.FontBase, Foreground = Brush(Theme.TextCount), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(NameX, -6, 24, 12) });
             if (open) stack.Children.Add(ModDetails(item));
             var box = Lined(stack, last ? 0 : NameX);
             AddTree(box, true, 22, last);
@@ -415,15 +432,6 @@ namespace Shrine {
                 list.Add(new Problem { Text = "Needs " + (item.ParentModuleKey ?? "host") + " on",
                     Tip = "This built-in feature runs inside " + hostName + ". Turn that on for it to work. Click to go to " + (host != null ? hostName + "'s switch." : "this mod's details."),
                     Go = host != null ? delegate { RevealMods(host.Name); } : details });
-            }
-            List<SkinOverlapInfo> overlaps;
-            if (item.IsSkin && currentSkinOverlaps != null && currentSkinOverlaps.TryGetValue(item.Name, out overlaps) && overlaps.Count > 0) {
-                var files = new List<string> { overlaps[0].OtherMod, item.Name };  // the other outfit first, then this one, then the rest
-                files.AddRange(overlaps.Skip(1).Select(o => o.OtherMod));
-                list.Add(new Problem { Text = "Overlaps " + overlaps[0].OtherName, Tip = string.Join("; ", overlaps.Select(o => "Shares " + o.SharedAssets + " asset(s) with " + o.OtherName
-                    + (o.Wins ? " — this outfit's pieces are used (turned On later)" : " — " + o.OtherName + "'s pieces are used (turned On later)")).ToArray())
-                    + ". Toggle one Off if the mix looks wrong. Click to see " + (overlaps.Count == 1 ? "both outfits." : "all of these outfits."),
-                    Go = delegate { RevealMods(files.ToArray()); } });
             }
             var clash = KeybindsForMod(item).FirstOrDefault(k => k.ConflictGroup > 0);
             if (clash != null)
@@ -463,7 +471,7 @@ namespace Shrine {
         }
 
         void ToggleMod(Mod item) {
-            if (item.Conflict) return;
+            if (!item.CanSwitch) return;
             if (item.IsModule && item.Enabled && !ConfirmDependentsOff(new[] { item }, names.Shown(item.Name, item.DisplayName))) return;
             Run(delegate {
                 library.LastDepChanges = new List<string>();
@@ -477,12 +485,9 @@ namespace Shrine {
                 }
                 Refresh();
                 bool liveNow = item.IsFeature && item.FeatureLive && LiveBridge.IsGameRunning();
-                List<SkinOverlapInfo> nowOvs;
-                string overlapNote = item.IsSkin && now && currentSkinOverlaps != null && currentSkinOverlaps.TryGetValue(item.Name, out nowOvs) && nowOvs.Count > 0
-                    ? " Shares pieces with " + string.Join(", ", nowOvs.Select(o => o.OtherName).ToArray()) + "; this outfit's are used." : "";
                 Say(names.Shown(item.Name, item.DisplayName) + (now
                     ? (liveNow ? " enabled — applied live in-game." : " enabled — ready for launch.")
-                    : (liveNow ? " disabled — applied live in-game." : " disabled.")) + overlapNote
+                    : (liveNow ? " disabled — applied live in-game." : " disabled."))
                     + (depNotes.Count > 0 ? " " + string.Join("; ", depNotes.ToArray()) + "." : ""));
             });
         }
@@ -533,7 +538,7 @@ namespace Shrine {
         void AddLine(ItemsControl menu) { menu.Items.Add(new Separator { Style = (Style)Window.Resources["MenuLine"] }); }
 
         void AddOnOff(ContextMenu menu, List<Mod> members, string name) {
-            var usable = members.Where(m => !m.Conflict).ToList();
+            var usable = members.Where(m => m.CanSwitch).ToList();
             AddItem(menu, "Turn all on", delegate { SwitchGroup(members, name, true); }).IsEnabled = usable.Any(m => !m.Enabled);
             AddItem(menu, "Turn all off", delegate { SwitchGroup(members, name, false); }).IsEnabled = usable.Any(m => m.Enabled);
         }
@@ -563,11 +568,11 @@ namespace Shrine {
 
         ContextMenu GroupMenu(ModGroup group, bool open) {
             var menu = NewMenu();
-            AddItem(menu, open ? "Collapse" : "Expand", delegate { FlipGroup(group.Key); }).IsEnabled = group.Mods.Count > 0;
+            AddItem(menu, open ? "Collapse" : "Expand", delegate { FlipGroup(group.Key); }).IsEnabled = SubGroups(group).Count > 0;
             AddOnOff(menu, group.All, group.Name);
             var clash = group.All.Where(m => m.Enabled).SelectMany(KeybindsForMod).FirstOrDefault(k => k.ConflictGroup > 0);
             if (clash != null) AddItem(menu, "Fix hotkey conflict...", delegate { RevealKeybind(clash.Id); }, Theme.WarnTag);
-            if (group.PackId != null) {
+            if (group.PackId != null && group.All.Count > 0) {
                 AddLine(menu);
                 if (library.IsCustomPack(group.Name)) AddItem(menu, "Edit, rename or ungroup...", delegate { OpenModPackDialog(group.Name); });
                 AddMoveTo(menu, group.Category, group.Name, to => Arrangement.MovePack(library, group.PackId, group.Category, to, null, false));
@@ -578,7 +583,7 @@ namespace Shrine {
         internal ContextMenu ModMenu(Mod item, string category) {
             string shown = names.Shown(item.Name, item.DisplayName);
             var menu = NewMenu();
-            if (!item.Conflict) AddItem(menu, item.Enabled ? "Turn off" : "Turn on", delegate { ToggleMod(item); });
+            if (item.CanSwitch) AddItem(menu, item.Enabled ? "Turn off" : "Turn on", delegate { ToggleMod(item); });
             AddItem(menu, openDetails.Contains(item.Name) ? "Hide details" : item.IsSkin ? "Outfit options and details" : "Details",
                 delegate { ShowModDetails(item.Name, !openDetails.Contains(item.Name)); });
             var settings = FindSettingCategoryObjForMod(item);

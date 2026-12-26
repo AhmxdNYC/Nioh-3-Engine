@@ -1,14 +1,17 @@
 // ai_host.h - everything the AI overhaul takes from outside its own files, in one place:
 //   Combat tool    hits (HP damage), the boss list          Bosses tool   set an enemy's HP
 //   Summon service regular enemies: queue, state, removal   GameState     loading / mission redeal
-//   Core           hook ledger, training.active             game code     rvas.json (Grva / GrFn) and ai_sites.h
+//   Trips tool     is a mode of ours on ("session")         Core          hook ledger
+//   game code     rvas.json (Grva / GrFn) and ai_sites.h
 // A missing tool turns off what needs it (one log line); nothing here reads another mod's files or calls another mod.
 #pragma once
 #include "../../common/tool_bind.h"
 #include "../../shared/abi/bosses_abi.h"
 #include "../../shared/abi/summon_abi.h"
 #include "../../shared/abi/gamestate_abi.h"
-#include "../../shared/session_ctx.h"
+#include "../../shared/abi/session_abi.h"
+#include "../../shared/abi/runmind_abi.h"
+#include "choices.h"
 #include "ai_sites.h"
 #define AI_TAG "EnemyAI"
 
@@ -28,20 +31,23 @@ static uint32_t ActorHandle(uint64_t a) { uint32_t h = 0; return a && GameRead32
 
 // ---- tools ----
 static const void* AiTool(const void* volatile* slot, const char* svc, uint32_t ver, uint32_t size, const char* dll, const char* without) {
-    static volatile LONG told[4]; const N3SvcHeader* t = (const N3SvcHeader*)*slot;
+    static volatile LONG told[6]; const N3SvcHeader* t = (const N3SvcHeader*)*slot;
     if (t) return t;
     t = (const N3SvcHeader*)N3ToolGet(svc, ver, dll);
     if (t && t->size < size) t = 0;
     if (t) { *slot = t; N3ToolAcquire(svc, AI_TAG, dll); return t; }
-    const int k = svc[0] == 'c' ? 0 : svc[0] == 'b' ? 1 : svc[0] == 's' ? 2 : 3;
+    const int k = svc[0] == 'c' ? 0 : svc[0] == 'b' ? 1 : !strcmp(svc, N3_SESSION_SVC) ? 4 : !strcmp(svc, N3_RUNMIND_SVC) ? 5 : svc[0] == 's' ? 2 : 3;
     if (!InterlockedExchange(&told[k], 1)) Log("AI overhaul: the %s service (version %u) is not there: %s", svc, ver, without);
     return 0;
 }
-static const void* volatile g_ai_cb; static const void* volatile g_ai_bs; static const void* volatile g_ai_sm; static const void* volatile g_ai_gs;
+static const void* volatile g_ai_cb; static const void* volatile g_ai_bs; static const void* volatile g_ai_sm; static const void* volatile g_ai_gs; static const void* volatile g_ai_ss; static const void* volatile g_ai_mn;
 static const N3CombatApi* AiCombat(void) { return (const N3CombatApi*)AiTool(&g_ai_cb, N3_COMBAT_SVC, 3, sizeof(N3CombatApi), "Nioh3Combat", "the overhaul stays off (which enemies are bosses is not known)"); }
 static const N3BossesApi* AiBosses(void) { return (const N3BossesApi*)AiTool(&g_ai_bs, N3_BOSSES_SVC, 3, (uint32_t)(offsetof(N3BossesApi, hp_set) + sizeof(void*)), N3_BOSSES_DLL, "the overhaul stays off (which enemies are bosses is not known)"); }
 static const N3SummonApi* AiSummon(void) { return (const N3SummonApi*)AiTool(&g_ai_sm, N3_SUMMON_SVC, 2, sizeof(N3SummonApi), N3_BOSSES_DLL, "no extra enemies"); }
 static const N3GameStateApi* AiGameState(void) { return (const N3GameStateApi*)AiTool(&g_ai_gs, N3_GAMESTATE_SVC, 1, sizeof(N3GameStateApi), "Nioh3GameState", "no extra enemies"); }
+
+static const N3RunMindApi* AiMinds(void) { return (const N3RunMindApi*)AiTool(&g_ai_mn, N3_RUNMIND_SVC, 1, sizeof(N3RunMindApi), 0, "a Roguelike run cannot ask for smarter enemies"); }
+static const N3SessionApi* AiModes(void) { return (const N3SessionApi*)AiTool(&g_ai_ss, N3_SESSION_SVC, 1, sizeof(N3SessionApi), 0, "no extra enemies and no ambushes (the Trips tool says whether a mode is on)"); }
 
 // ---- GameState: the game's stop bytes, live. bit 0 = the mission deals its enemies anew, bit 2 = loading (rest, death, warp, reload) ----
 #define AI_STOP_REDEAL 0x1
@@ -51,12 +57,28 @@ static volatile LONG64 g_ai_play;
 static ULONGLONG AiPlay(void) { return (ULONGLONG)g_ai_play; }
 static void AiPlayTick(void) { static ULONGLONG t; const ULONGLONG n = GetTickCount64(), d = n - t; g_ai_play = t ? g_ai_play + (LONG64)(d > 100 ? 100 : d) : (LONG64)n; t = n; }
 static int AiLoading(void) { const int f = AiStop(); return f >= 0 && (f & N3GS_STOP_LOADING); }
-// a Training / Boss Match session runs (Core ctx key, session_ctx.h): no spawn of ours in it
-static int AiSession(void) {
-    const Nioh3CoreApi* c = N3ToolCore(); int mode = -1, act = -1; if (!c || !c->ctx_get) return 0;
-    N3SessRead(c->ctx_get(N3CTX_TR_BEAT, 0), c->ctx_get(N3CTX_SESSION_MODE, 0), c->ctx_get(N3CTX_TR_ACTIVE, 0), GetTickCount64(), &mode, &act);
-    return mode > 0 || act > 0;
+// ---- whose fight is it? Tools only, asked every 250 ms from the tick (ai_master.h) ----
+static int g_ai_run;        // a Roguelike run is live (Combat run_info, also between its rooms): its enemies are its own, no extra ones and no second wind of ours
+static N3RunMind g_ai_mind; static int g_ai_asked;   // a run says how its enemies are to fight (Combat tool, "runmind"): that counts while it is on, not the player's [AiMaster] rows
+static int g_ai_tier;       // a boss with a difficulty is up (Combat mods_info: Boss Rush, One boss, Boss run; a full run that asks for smarter enemies only with its boss rhythm on): the overhaul keeps out
+static int g_ai_mode = 1;   // a mode of ours is on, or nobody can say: no spawn of ours
+static int AiSummonedBoss(void) {   // the Bosses tool: a boss a mod put there, coming or alive. The game's own (native) do not count
+    const N3BossesApi* b = AiBosses(); if (!b) return 1; N3BossInfo l[24]; memset(l, 0, sizeof l); for (int i = 0; i < 24; ++i) l[i].size = sizeof l[i];
+    const int n = b->slots(l, 24); for (int i = 0; i < n && i < 24; ++i) if (AiBossCounts(l[i].kind, l[i].state)) return 1; return 0;
 }
+static void AiOwners(void) {
+    const N3CombatApi* c = AiCombat(); const N3SessionApi* s = AiModes(); N3RunInfo r; memset(&r, 0, sizeof r); r.size = sizeof r;
+    const N3RunMindApi* q = AiMinds(); N3RunMind m; memset(&m, 0, sizeof m); m.size = sizeof m; const int asked = q && q->get(&m) == 1, rhythm = m.bossRhythm; m.bossRhythm = 0;
+    if (asked != g_ai_asked || (asked && memcmp(&m, &g_ai_mind, sizeof m))) { if (asked) Log("AI overhaul: a run asks for %s: %d attackers, %d in a big fight, attack rate %d %%", m.on ? "smarter enemies" : "the game's own enemies", m.attackers, m.attackersBig, m.ratePct); else Log("AI overhaul: the run is over, your own settings count again"); }
+    g_ai_mind = m; g_ai_asked = asked;
+    const int run = asked || (c && N3_SVC_HAS(c, N3CombatApi, run_rule) && c->run_info(&r) == 1), tier = AiTierOf(c && c->mods_info(0, 0) == 1, asked, rhythm), said = s ? s->on() : 0, boss = AiSummonedBoss();
+    const int mode = !s || said || boss || run || tier;
+    if (run != g_ai_run) Log("AI overhaul: Roguelike run %s", run ? "on: no extra enemies, ambushes or second wind of ours" : "over");
+    if (tier != g_ai_tier) Log("AI overhaul: boss fight with a difficulty %s", tier ? "on: the overhaul keeps out" : "over");
+    if (s && mode != g_ai_mode) Log("AI overhaul: %s (session %X, summoned boss %d)", mode ? "a mode is on: no extra enemies or ambushes" : "no mode is on: extra enemies and ambushes may come", said, boss);
+    g_ai_run = run; g_ai_tier = tier; g_ai_mode = mode;
+}
+static int AiSession(void) { return g_ai_mode; }   // 1 = no spawn of ours now
 
 // ---- Combat: enemies that are bosses of the fight now (bar on screen, summoned, registered) ----
 // A boss that is not known to be one would be treated like a normal enemy (forced moves, squad rules): without the list the overhaul stays off.
@@ -92,35 +114,7 @@ static int AiHeal(uint64_t a) { const N3BossesApi* b = AiBosses(); const uint32_
 // snaps the pose to its first frame (the game's own calls use mode 2 and 3..12 frames). RxForce (reactions.h) is the only caller. ----
 static void AiForce(uint64_t ctrl, uint32_t id) { ((void (*)(uint64_t, uint64_t, uint64_t, float))GrFn(0x66C4A8))(ctrl, id, 2, 8.0f); }
 
-// ---- hooks: shared/hookchain.h (another mod may hook the same place before or after us), claimed in Core's ledger first ----
-// site: the address in this game; stock[nstock]: the bytes expected there; nhead (5..16): whole instructions without a relative operand.
-static int AiHookAt(void** slot, uint64_t site, const uint8_t* stock, int nstock, int nhead, void* detour, const char* what) {
-    uint8_t* s = (uint8_t*)site; uint8_t* stub = 0; uintptr_t prev = 0, fd = 0; int chained = 0, rc = HC_FOREIGN; const Nioh3CoreApi* c = N3ToolCore();
-    *slot = 0; if (site < B + HOOK_MIN_RVA) { Log("%s: not found on this game version, stays stock", what); return 0; }
-    { const int same = !memcmp(s, stock, (size_t)nhead); const unsigned jl = same ? 0 : HcForeignJump(s, s, &fd); int ok = same || jl;
-      for (int i = (int)jl > nhead ? (int)jl : nhead; ok && i < nstock; ++i) ok = s[i] == stock[i] || (jl && s[i] == 0x90);   // an earlier hook (the [BossAI] ones too) may pad the head it replaced
-      if (!ok) { Log("%s: the game code there is not what it should be, stays stock", what); return 0; } }
-    if (c && !c->hook_claim(site, (uint32_t)nhead, AI_TAG)) { const char* o = c->hook_owner(site); Log("%s: this place belongs to %s, stays stock", what, o ? o : "another mod"); return 0; }
-    if ((stub = HcNearPage(s, 0x1000)) != 0) {
-        HookChainCtx x = {s, stub + 32, nhead, slot}; const uint64_t d = (uint64_t)detour;
-        stub[0] = 0xFF; stub[1] = 0x25; memset(stub + 2, 0, 4); memcpy(stub + 6, &d, 8);   // jmp [rip+0] -> detour
-        rc = HcChainHead(s, stock, (unsigned)nhead, (uintptr_t)stub, HookChainBack, &x, &chained, &prev);
-    } else rc = HC_RANGE;
-    if (rc != HC_OK) { *slot = 0; if (stub) VirtualFree(stub, 0, MEM_RELEASE); Log("%s: hook refused (%d), stays stock", what, rc); return 0; }
-    Log("%s: hooked at exe+%llX%s", what, (unsigned long long)(site - B), chained ? " (behind another mod's hook)" : ""); return 1;
-}
-#define AI_HOOK(slot, site, stock, nhead, detour, what) AiHookAt((void**)&(slot), (uint64_t)(site), (stock), (int)sizeof(stock), (nhead), (void*)(detour), (what))
-// one call instruction (E8 rel32) in the game: make it call detour; *slot = what it called
-static void AiCallPublish(void* ctx, uintptr_t prev) { *(void* volatile*)ctx = (void*)prev; MemoryBarrier(); }
-static int AiHookCall(void** slot, uint8_t* site, void* detour, const char* what) {
-    const Nioh3CoreApi* c = N3ToolCore(); uint8_t* stub = 0; uintptr_t prev = 0; int rc = HC_RANGE; const uint64_t d = (uint64_t)detour;
-    if (site[0] != 0xE8) { Log("%s: no call there, stays stock", what); return 0; }
-    if (c && !c->hook_claim((uint64_t)site, 5, AI_TAG)) { Log("%s: this place belongs to another mod, stays stock", what); return 0; }
-    if ((stub = HcNearPage(site, 0x1000)) != 0) { stub[0] = 0xFF; stub[1] = 0x25; memset(stub + 2, 0, 4); memcpy(stub + 6, &d, 8);
-        FlushInstructionCache(GetCurrentProcess(), stub, 14); rc = HcChainCall(site, (uintptr_t)stub, AiCallPublish, slot, &prev); }
-    if (rc != HC_OK) { Log("%s: hook refused (%d), stays stock", what, rc); if (stub) VirtualFree(stub, 0, MEM_RELEASE); return 0; }
-    return 1;
-}
+#include "ai_hook.h"
 
 // ---- Summon service: one enemy at a time (elite.h plans, the tool builds). AiSpawn queues; AiSpawnPoll reports the handle as soon as the
 // game took it, then watches the last ones for a fall through the floor (the tool has deleted those already). ----

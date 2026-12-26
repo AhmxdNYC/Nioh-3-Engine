@@ -8,6 +8,7 @@ namespace Shrine {
     public sealed class ForgeLocation {
         public string Group;
         public string Label;
+        public string ShownLabel { get { return ForgePath.Shown(Label); } }   // as the player reads it; Label itself is the name code looks it up by
         public string Description;
         public string Path;      // null when it cannot be known (no game folder chosen)
         public bool IsFile;
@@ -35,10 +36,12 @@ namespace Shrine {
         }
 
         // Newest shrine-update-backup-<stamp> folder the mod updater (UpdateCheck.ApplyModZipUpdate) left, or null.
-        public static string LatestUpdateBackup(string root) {
+        public static string LatestUpdateBackup(string root) { return Latest(root, "shrine-update-backup-"); }
+
+        static string Latest(string root, string prefix) {
             if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) return null;
             try {
-                return EngineLayout.Roots(root).SelectMany(r => ForgePath.Folders(r, "shrine-update-backup-*"))
+                return EngineLayout.Roots(root).SelectMany(r => ForgePath.Folders(r, prefix + "*"))
                     .Where(d => !AtomicIo.IsLink(d))
                     .OrderByDescending(d => Path.GetFileName(d), StringComparer.OrdinalIgnoreCase)
                     .FirstOrDefault();
@@ -56,19 +59,19 @@ namespace Shrine {
             Add(list, GroupGame, "Nioh 3 game folder", where.Tidy
                 ? "Where Nioh3.exe lives. Of this mod only dinput8.dll and Nioh3Engine.asi are here: the ASI loader needs them beside the game."
                 : "Where Nioh3.exe lives. The mod folders below are all inside it.", G(""), false);
-            Add(list, GroupGame, "Mod folder", where.Tidy ? "Install layout: tidy. Everything of this mod is in " + EngineLayout.FolderName + "\\."
+            Add(list, GroupGame, "Mod folder", !game ? "Where the files of this mod are." : where.Tidy ? "Install layout: tidy. Everything of this mod is in " + EngineLayout.FolderName + "\\."
                 : "Install layout: classic. The mod files are in the game folder; the clean install in Nioh3-Setup moves them into " + EngineLayout.FolderName + "\\.",
                 game ? where.Engine : null, false);
             Add(list, GroupGame, "Mods", where.MissingMods != null
-                ? "The Mods folder named in Nioh3Engine.ini is not there: " + where.MissingMods + ". The game uses this one instead."
-                : "Gameplay mods (Boss Rematch, Training, meters...). One subfolder per mod. To use another folder: [Paths] ModsFolder in Nioh3Engine.ini.", G("Mods"), false);
+                ? "The Mods folder named in Nioh3Engine.ini is not there: " + (ForgePath.FromGame(where.MissingMods) ?? where.MissingMods) + ". The game uses this one instead."
+                : "Gameplay mods (Boss Rush, Training, meters...). One subfolder per mod. To use another folder: [Paths] ModsFolder in Nioh3Engine.ini.", G("Mods"), false);
             Add(list, GroupGame, "Performance", "Engine Fix performance modules. One subfolder per module.", G("Performance"), false);
             Add(list, GroupGame, "Performance\\EngineFix", "Engine Fix: its DLL, Nioh3EngineFix.ini and log.", G(Path.Combine("Performance", "EngineFix")), false);
             foreach (var m in ModCatalog.All.Where(m => m.Dir.StartsWith("Performance/", StringComparison.OrdinalIgnoreCase) && m.Name != "EngineFix"))
                 Add(list, GroupGame, m.Dir.Replace('/', '\\'), m.DisplayName + ": its DLL, settings and log.", G(m.Dir.Replace('/', '\\')), false);
             Add(list, GroupGame, "UI", "UI and HUD modules.", G("UI"), false);
             Add(list, GroupGame, "Outfit mods (" + RdbSkins.SkinsFolder + ")", "Outfit and skin mods Mod Forge manages, one folder per outfit.", G(RdbSkins.SkinsFolder), false);
-            Add(list, GroupGame, "Loose File Loader folder (mods)", "Kassent's Loose File Loader reads replacement game files from <game>\\mods (the same folder as Mods on Windows).", game ? Path.Combine(root, "mods") : null, false);
+            Add(list, GroupGame, "Loose File Loader folder (mods)", "Kassent's Loose File Loader reads replacement game files from <game>\\mods (the same folder as Mods on Windows).", game ? ForgePath.Join(root, "mods") : null, false);
 
             // Loader folders (Clash.AsiDirs / LegacyAsiRepair.Subs / Library plugins)
             Add(list, GroupLoaders, "plugins", "Plugin Loader mods (*.dll) that Nioh3Engine.asi loads. The ASI loader also looks here for .asi files.", G("plugins"), false);
@@ -96,6 +99,8 @@ namespace Shrine {
             string upd = game ? LatestUpdateBackup(root) : null;
             Add(list, GroupBackups, "Latest mod update backup", "Old files the mod updater replaced (shrine-update-backup-<date>).",
                 upd, false);   // null when there is none: '<' and '>' are not path characters
+            string reset = game ? Latest(root, SettingsResetAll.BackupPrefix) : null;
+            if (reset != null) Add(list, GroupBackups, "Settings from before Reset all mods", "The settings files as they were before the last Reset all mods. Copy one back to have its settings again.", reset, false);
             Add(list, GroupBackups, "Old .asi backups", "Stale .asi copies moved out of update, scripts and plugins.", G("Nioh3-old-asi-backup"), false);
             Add(list, GroupBackups, "Old mod files (clean install)", "Everything the clean install in Nioh3-Setup moved out of the game folder, by date.",
                 game ? ForgePath.Join(root, EngineLayout.FolderName + "/Backup") : null, false);
@@ -107,9 +112,11 @@ namespace Shrine {
             Add(list, GroupForge, "Mod Forge data folder", "Mod Forge's saved game folder, preferences and state.", state, false);
             string exe = null;
             try { exe = ForgePlatform.ExePath(); } catch { }
-            Add(list, GroupForge, "Mod Forge program", "The Nioh3ModForge.exe you are running.", string.IsNullOrEmpty(exe) ? null : exe, true);
+            Add(list, GroupForge, "Mod Forge program", ProgramText(exe), string.IsNullOrEmpty(exe) ? null : exe, true);
             return list;
         }
+
+        internal static string ProgramText(string exe) { return "The " + (string.IsNullOrEmpty(exe) ? "program" : ForgePath.Name(exe)) + " you are running."; }
 
         static void Add(List<ForgeLocation> list, string group, string label, string desc, string path, bool isFile) {
             bool exists = false;
@@ -203,12 +210,12 @@ namespace Shrine {
             message = null;
             if (loc == null || string.IsNullOrEmpty(loc.Path)) { message = "Choose the Nioh 3 folder first."; return false; }
             bool exists = loc.IsFile ? File.Exists(loc.Path) : Directory.Exists(loc.Path);
-            if (!exists) { message = loc.Label + " was not found: " + loc.Path; return false; }
+            if (!exists) { message = loc.ShownLabel + " was not found: " + loc.Path; return false; }
             try {
                 ForgePlatform.Run(ShowCommands(loc.Path, loc.IsFile), "no program for folders was found (xdg-open).");
                 return true;
             } catch (Exception e) {
-                message = "Could not open " + loc.Label + ": " + e.Message;
+                message = "Could not open " + loc.ShownLabel + ": " + e.Message;
                 return false;
             }
         }

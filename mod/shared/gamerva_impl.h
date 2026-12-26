@@ -6,6 +6,8 @@
 //   global  data slot: rip-relative anchor instruction found by pattern; rva = anchor + insnLen + disp32 + addend
 //   iat     import slot dll!func: found in the game's import directory by name (no pattern)
 //   none    no unique pattern exists (rvas.json "why"): known build only, 0 elsewhere
+// Older builds: where an older game version compiled the same code differently, the row has that version's pattern as well (rvas.json
+// "older" -> kOlder, GAMERVA_HAS_OLDER). It is looked for only when the row's own pattern has NO match at all.
 // Known build: Grva() never gets here; Verify() only checks every entry at its v2.02 place and logs the count.
 #pragma once
 #include <windows.h>
@@ -145,6 +147,23 @@ uint32_t IatSlot(const char* name) {  // "KERNEL32.dll!ReadFile" or "XINPUT1_4.d
 // expected (v2.02) match start of an entry
 uint32_t Expected(const rvas::Def& d) { return (d.kind == rvas::kGlobal ? d.anchor : d.rva) - d.offset; }
 
+uint32_t FromHit(const rvas::Def& d, const uint8_t* hit) {  // the only match of d's pattern -> the rva it stands for
+    const uintptr_t site = (uintptr_t)hit + d.offset;
+    if (d.kind == rvas::kCode) return (uint32_t)(site - g_base);
+    int32_t disp = 0;
+    memcpy(&disp, (const void*)(site + d.dispOff), 4);
+    const int64_t r = (int64_t)(site - g_base) + d.insnLen + disp + d.addend;
+    return r > 0 && (uint64_t)r < g_hi ? (uint32_t)r : 0;
+}
+
+int ScanYield(const Pat& p, const uint8_t** hit) {
+    const int n = Scan(p, hit);
+#ifdef GAMERVA_YIELD_PER_SCAN
+    SwitchToThread();  // #77: a whole-exe scan per entry; let the game's threads run between scans (4-core PCs)
+#endif
+    return n;
+}
+
 uint32_t ResolveOne(int i) {
     const rvas::Def& d = rvas::kDefs[i];
     if (d.kind == rvas::kIat) return IatSlot(d.iat);
@@ -152,19 +171,16 @@ uint32_t ResolveOne(int i) {
     Pat p;
     if (!Parse(d.pattern, p)) return 0;
     const uint8_t* hit = nullptr;
-#ifdef GAMERVA_YIELD_PER_SCAN
-    const int n = Scan(p, &hit);
-    SwitchToThread();  // #77: a whole-exe scan per entry; let the game's threads run between scans (4-core PCs)
-    if (n != 1) return 0;
-#else
-    if (Scan(p, &hit) != 1) return 0;
+    const int n = ScanYield(p, &hit);
+    if (n == 1) return FromHit(d, hit);
+#ifdef GAMERVA_HAS_OLDER
+    if (n == 0)
+        for (const rvas::Def& o : rvas::kOlder) {
+            if (o.rva != d.rva || !Parse(o.pattern, p) || ScanYield(p, &hit) != 1) continue;
+            if (const uint32_t r = FromHit(o, hit)) return r;
+        }
 #endif
-    const uintptr_t site = (uintptr_t)hit + d.offset;
-    if (d.kind == rvas::kCode) return (uint32_t)(site - g_base);
-    int32_t disp = 0;
-    memcpy(&disp, (const void*)(site + d.dispOff), 4);
-    const int64_t r = (int64_t)(site - g_base) + d.insnLen + disp + d.addend;
-    return r > 0 && (uint64_t)r < g_hi ? (uint32_t)r : 0;
+    return 0;
 }
 
 int Index(uint32_t rva) {
@@ -221,20 +237,19 @@ uint32_t Resolve(uint32_t rva) {
     return c - 1;
 }
 
-int ResolveAllBatch() {
-    if (g_exec.empty() || rvas::kCount <= 0) return 0;
-    std::vector<Pat> pats(rvas::kCount);
-    std::vector<uint16_t> aoff(rvas::kCount, 0);
+// One pass over the code for the rows of `defs` with batched[i] != 0; a row that cannot be looked for gets batched[i] = 0. hits[i] = its
+// matches (stops at 2), firstHit[i] = the first one. false = nothing was searched, or the code could not be read.
+bool BatchRows(const rvas::Def* defs, int count, std::vector<uint8_t>& batched, std::vector<int>& hits, std::vector<const uint8_t*>& firstHit) {
+    std::vector<Pat> pats(count);
+    std::vector<uint16_t> aoff(count, 0);
     std::vector<int32_t> head(65536, -1);
-    std::vector<int32_t> next(rvas::kCount, -1);
-    std::vector<uint8_t> batched(rvas::kCount, 0);
-    std::vector<int> hits(rvas::kCount, 0);
-    std::vector<const uint8_t*> firstHit(rvas::kCount, nullptr);
+    std::vector<int32_t> next(count, -1);
 
     int queued = 0;
-    for (int i = 0; i < rvas::kCount; ++i) {
-        if (g_cache[i].load(std::memory_order_acquire) != 0) continue;
-        const rvas::Def& d = rvas::kDefs[i];
+    for (int i = 0; i < count; ++i) {
+        if (!batched[i]) continue;
+        batched[i] = 0;
+        const rvas::Def& d = defs[i];
         if (d.kind != rvas::kCode && d.kind != rvas::kGlobal) continue;
         if (!Parse(d.pattern, pats[i])) continue;
         int best = -1, bestScore = -1;
@@ -259,7 +274,7 @@ int ResolveAllBatch() {
         batched[i] = 1;
         ++queued;
     }
-    if (queued == 0) return 0;
+    if (queued == 0) return false;
 
     auto scanSec = [](const uint8_t* lo, const uint8_t* hi,
                       const int32_t* hd, const int32_t* nx,
@@ -296,27 +311,50 @@ int ResolveAllBatch() {
 
     for (const Sec& s : g_exec) {
         if (!scanSec(s.p, s.p + s.n, head.data(), next.data(), pats.data(), aoff.data(), hits.data(), firstHit.data()))
-            return 0;
+            return false;
     }
+    return true;
+}
+
+#ifdef GAMERVA_HAS_OLDER
+// The rows without any match, once more with the patterns of older builds: a second pass, made only if such a row has one.
+void BatchOlder(const std::vector<uint8_t>& batched, const std::vector<int>& hits, std::vector<uint32_t>& found) {
+    constexpr int kN = (int)(sizeof(rvas::kOlder) / sizeof(rvas::kOlder[0]));
+    std::vector<uint8_t> want(kN, 0);
+    std::vector<int> h(kN, 0);
+    std::vector<const uint8_t*> at(kN, nullptr);
+    bool any = false;
+    for (int k = 0; k < kN; ++k) {
+        const int i = Index(rvas::kOlder[k].rva);
+        if (i >= 0 && batched[i] && !hits[i]) want[k] = 1, any = true;
+    }
+    if (!any || !BatchRows(rvas::kOlder, kN, want, h, at)) return;
+    for (int k = 0; k < kN; ++k) {
+        const int i = Index(rvas::kOlder[k].rva);
+        if (want[k] && h[k] == 1 && !found[i]) found[i] = FromHit(rvas::kOlder[k], at[k]);
+    }
+}
+#endif
+
+int ResolveAllBatch() {
+    if (g_exec.empty() || rvas::kCount <= 0) return 0;
+    std::vector<uint8_t> batched(rvas::kCount, 0);
+    std::vector<int> hits(rvas::kCount, 0);
+    std::vector<const uint8_t*> firstHit(rvas::kCount, nullptr);
+    std::vector<uint32_t> found(rvas::kCount, 0);
+    for (int i = 0; i < rvas::kCount; ++i) batched[i] = g_cache[i].load(std::memory_order_acquire) == 0;
+    if (!BatchRows(rvas::kDefs, rvas::kCount, batched, hits, firstHit)) return 0;
+    for (int i = 0; i < rvas::kCount; ++i)
+        if (batched[i] && hits[i] == 1 && firstHit[i]) found[i] = FromHit(rvas::kDefs[i], firstHit[i]);
+#ifdef GAMERVA_HAS_OLDER
+    BatchOlder(batched, hits, found);
+#endif
 
     int filled = 0;
     for (int i = 0; i < rvas::kCount; ++i) {
         if (!batched[i]) continue;
-        uint32_t resolved = 0;
-        if (hits[i] == 1 && firstHit[i]) {
-            const rvas::Def& d = rvas::kDefs[i];
-            const uintptr_t site = (uintptr_t)firstHit[i] + d.offset;
-            if (d.kind == rvas::kCode) {
-                resolved = (uint32_t)(site - g_base);
-            } else {
-                int32_t disp = 0;
-                memcpy(&disp, (const void*)(site + d.dispOff), 4);
-                const int64_t r = (int64_t)(site - g_base) + d.insnLen + disp + d.addend;
-                if (r > 0 && (uint64_t)r < g_hi) resolved = (uint32_t)r;
-            }
-        }
         uint32_t expected0 = 0;
-        if (g_cache[i].compare_exchange_strong(expected0, resolved + 1, std::memory_order_release, std::memory_order_relaxed))
+        if (g_cache[i].compare_exchange_strong(expected0, found[i] + 1, std::memory_order_release, std::memory_order_relaxed))
             ++filled;
     }
     return filled;

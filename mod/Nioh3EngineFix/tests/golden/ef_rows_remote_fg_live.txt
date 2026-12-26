@@ -1,27 +1,27 @@
-OFF 98A3AA | ?  (read-only) 7A848A | FSR DEE9EF
-ON - running (60 -> 120 fps) B0D98A | ?  (read-only) 7A848A | FSR DEE9EF
-ON - paused (menu/loading/cutscene) 9491F2 | ?  (read-only) 7A848A | FSR DEE9EF
-ON - NOT running (no presenter thread) 67B5E5 | ?  (read-only) 7A848A | FSR DEE9EF
-ON - measuring... 67B5E5 | ?  (read-only) 7A848A | FSR DEE9EF
-unknown build 98A3AA | ?  (read-only) 7A848A | FSR DEE9EF
-OFF 98A3AA | OFF  (read-only) 98A3AA | DLSS DEE9EF
-ON - running (60 -> 120 fps) B0D98A | OFF  (read-only) 98A3AA | DLSS DEE9EF
-ON - paused (menu/loading/cutscene) 9491F2 | OFF  (read-only) 98A3AA | DLSS DEE9EF
-ON - NOT running (no presenter thread) 67B5E5 | OFF  (read-only) 98A3AA | DLSS DEE9EF
-ON - measuring... 67B5E5 | OFF  (read-only) 98A3AA | DLSS DEE9EF
-unknown build 98A3AA | OFF  (read-only) 98A3AA | DLSS DEE9EF
-OFF 98A3AA | DLSS  (read-only) 67B5E5 | OFF (native) DEE9EF
-ON - running (60 -> 120 fps) B0D98A | DLSS  (read-only) B0D98A | OFF (native) DEE9EF
-ON - paused (menu/loading/cutscene) 9491F2 | DLSS  (read-only) 67B5E5 | OFF (native) DEE9EF
-ON - NOT running (no presenter thread) 67B5E5 | DLSS  (read-only) 67B5E5 | OFF (native) DEE9EF
-ON - measuring... 67B5E5 | DLSS  (read-only) 67B5E5 | OFF (native) DEE9EF
-unknown build 98A3AA | DLSS  (read-only) 67B5E5 | OFF (native) DEE9EF
-OFF 98A3AA | FSR  (read-only) 67B5E5 | ? 7A848A
-ON - running (60 -> 120 fps) B0D98A | FSR  (read-only) B0D98A | ? 7A848A
-ON - paused (menu/loading/cutscene) 9491F2 | FSR  (read-only) 67B5E5 | ? 7A848A
-ON - NOT running (no presenter thread) 67B5E5 | FSR  (read-only) 67B5E5 | ? 7A848A
-ON - measuring... 67B5E5 | FSR  (read-only) 67B5E5 | ? 7A848A
-unknown build 98A3AA | FSR  (read-only) 67B5E5 | ? 7A848A
+OFF 98A3AA | not loaded 7A848A | FSR DEE9EF
+ON - running (60 -> 120 fps) B0D98A | not loaded 7A848A | FSR DEE9EF
+ON - paused (menu/loading/cutscene) 9491F2 | not loaded 7A848A | FSR DEE9EF
+ON - NOT running (no presenter thread) 67B5E5 | not loaded 7A848A | FSR DEE9EF
+ON - measuring... 67B5E5 | not loaded 7A848A | FSR DEE9EF
+unknown build 98A3AA | not loaded 7A848A | FSR DEE9EF
+OFF 98A3AA | Off  (game's Options) 98A3AA | DLSS DEE9EF
+ON - running (60 -> 120 fps) B0D98A | Off  (game's Options) 98A3AA | DLSS DEE9EF
+ON - paused (menu/loading/cutscene) 9491F2 | Off  (game's Options) 98A3AA | DLSS DEE9EF
+ON - NOT running (no presenter thread) 67B5E5 | Off  (game's Options) 98A3AA | DLSS DEE9EF
+ON - measuring... 67B5E5 | Off  (game's Options) 98A3AA | DLSS DEE9EF
+unknown build 98A3AA | Off  (game's Options) 98A3AA | DLSS DEE9EF
+OFF 98A3AA | DLSS  (game's Options) B0D98A | OFF (native) DEE9EF
+ON - running (60 -> 120 fps) B0D98A | DLSS  (game's Options) B0D98A | OFF (native) DEE9EF
+ON - paused (menu/loading/cutscene) 9491F2 | DLSS  (game's Options) B0D98A | OFF (native) DEE9EF
+ON - NOT running (no presenter thread) 67B5E5 | DLSS  (game's Options) B0D98A | OFF (native) DEE9EF
+ON - measuring... 67B5E5 | DLSS  (game's Options) B0D98A | OFF (native) DEE9EF
+unknown build 98A3AA | DLSS  (game's Options) B0D98A | OFF (native) DEE9EF
+OFF 98A3AA | FSR  (game's Options) B0D98A | ? 7A848A
+ON - running (60 -> 120 fps) B0D98A | FSR  (game's Options) B0D98A | ? 7A848A
+ON - paused (menu/loading/cutscene) 9491F2 | FSR  (game's Options) B0D98A | ? 7A848A
+ON - NOT running (no presenter thread) 67B5E5 | FSR  (game's Options) B0D98A | ? 7A848A
+ON - measuring... 67B5E5 | FSR  (game's Options) B0D98A | ? 7A848A
+unknown build 98A3AA | FSR  (game's Options) B0D98A | ? 7A848A
 F1 start: ON B0D98A | FG = 1
 F1 A: OFF 98A3AA | FG = 0
 F1 A: ON B0D98A | FG = 1
@@ -52,60 +52,60 @@ FgQueue A: OFF  * restart 67B5E5 | FgQueue = 0
 (F1 on Proton) Left: OFF  * restart 67B5E5 | FGOnWine = 0
 (F1 on Proton) reset: ON B0D98A | FGOnWine = -1
 (F1 on Proton) A: OFF  * restart 67B5E5 | FGOnWine = 0
-menu get F1: ok, Frame-gen presenter sleeps (F1) = OFF (value 0)
-menu set F1 on: ok, Frame-gen presenter sleeps (F1) = ON (value 1) | [Patches] FG = 1
-menu set F1 off: ok, Frame-gen presenter sleeps (F1) = OFF (value 0) | [Patches] FG = 0
-menu set F1 0: ok, Frame-gen presenter sleeps (F1) = OFF (value 0) | [Patches] FG = 0
-menu set F1 1: ok, Frame-gen presenter sleeps (F1) = ON (value 1) | [Patches] FG = 1
-menu set F1 2: ok, Frame-gen presenter sleeps (F1) = ON (value 1) | [Patches] FG = 1
-menu set F1 3: ok, Frame-gen presenter sleeps (F1) = ON (value 1) | [Patches] FG = 1
-menu set F1 5: ok, Frame-gen presenter sleeps (F1) = ON (value 1) | [Patches] FG = 1
-menu set F1 6: ok, Frame-gen presenter sleeps (F1) = ON (value 1) | [Patches] FG = 1
-menu set F1 12: ok, Frame-gen presenter sleeps (F1) = ON (value 1) | [Patches] FG = 1
-menu set F1 16: ok, Frame-gen presenter sleeps (F1) = ON (value 1) | [Patches] FG = 1
-menu set F1 31: ok, Frame-gen presenter sleeps (F1) = ON (value 1) | [Patches] FG = 1
-menu set F1 40: ok, Frame-gen presenter sleeps (F1) = ON (value 1) | [Patches] FG = 1
-menu set F1 99: ok, Frame-gen presenter sleeps (F1) = ON (value 1) | [Patches] FG = 1
-menu set F1 -1: ok, Frame-gen presenter sleeps (F1) = ON (value 1) | [Patches] FG = 1
-menu set F1 -7: ok, Frame-gen presenter sleeps (F1) = ON (value 1) | [Patches] FG = 1
-menu set F1 1: ok, Frame-gen presenter sleeps (F1) = ON (value 1) | [Patches] FG = 1
-menu set F1 0: ok, Frame-gen presenter sleeps (F1) = OFF (value 0) | [Patches] FG = 0
-menu get FgQueue: ok, Queue 1 more real frame (FgQueue) = OFF  * restart (value 0)
-menu set FgQueue on: ok, Queue 1 more real frame (FgQueue) = ON  * restart (value 1) | [Patches] FgQueue = 1
-menu set FgQueue off: ok, Queue 1 more real frame (FgQueue) = OFF  * restart (value 0) | [Patches] FgQueue = 0
-menu set FgQueue 0: ok, Queue 1 more real frame (FgQueue) = OFF  * restart (value 0) | [Patches] FgQueue = 0
-menu set FgQueue 1: ok, Queue 1 more real frame (FgQueue) = ON  * restart (value 1) | [Patches] FgQueue = 1
-menu set FgQueue 2: ok, Queue 1 more real frame (FgQueue) = ON  * restart (value 1) | [Patches] FgQueue = 1
-menu set FgQueue 3: ok, Queue 1 more real frame (FgQueue) = ON  * restart (value 1) | [Patches] FgQueue = 1
-menu set FgQueue 5: ok, Queue 1 more real frame (FgQueue) = ON  * restart (value 1) | [Patches] FgQueue = 1
-menu set FgQueue 6: ok, Queue 1 more real frame (FgQueue) = ON  * restart (value 1) | [Patches] FgQueue = 1
-menu set FgQueue 12: ok, Queue 1 more real frame (FgQueue) = ON  * restart (value 1) | [Patches] FgQueue = 1
-menu set FgQueue 16: ok, Queue 1 more real frame (FgQueue) = ON  * restart (value 1) | [Patches] FgQueue = 1
-menu set FgQueue 31: ok, Queue 1 more real frame (FgQueue) = ON  * restart (value 1) | [Patches] FgQueue = 1
-menu set FgQueue 40: ok, Queue 1 more real frame (FgQueue) = ON  * restart (value 1) | [Patches] FgQueue = 1
-menu set FgQueue 99: ok, Queue 1 more real frame (FgQueue) = ON  * restart (value 1) | [Patches] FgQueue = 1
-menu set FgQueue -1: ok, Queue 1 more real frame (FgQueue) = ON  * restart (value 1) | [Patches] FgQueue = 1
-menu set FgQueue -7: ok, Queue 1 more real frame (FgQueue) = ON  * restart (value 1) | [Patches] FgQueue = 1
-menu set FgQueue 1: ok, Queue 1 more real frame (FgQueue) = ON  * restart (value 1) | [Patches] FgQueue = 1
-menu set FgQueue 0: ok, Queue 1 more real frame (FgQueue) = OFF  * restart (value 0) | [Patches] FgQueue = 0
-menu get FG: refused, 'FG' (Frame generation (game setting)) is not settable remotely
-menu set FG on: refused, 'FG' (Frame generation (game setting)) is not settable remotely
-menu set FG off: refused, 'FG' (Frame generation (game setting)) is not settable remotely
-menu set FG 0: refused, 'FG' (Frame generation (game setting)) is not settable remotely
-menu set FG 1: refused, 'FG' (Frame generation (game setting)) is not settable remotely
-menu set FG 2: refused, 'FG' (Frame generation (game setting)) is not settable remotely
-menu set FG 3: refused, 'FG' (Frame generation (game setting)) is not settable remotely
-menu set FG 5: refused, 'FG' (Frame generation (game setting)) is not settable remotely
-menu set FG 6: refused, 'FG' (Frame generation (game setting)) is not settable remotely
-menu set FG 12: refused, 'FG' (Frame generation (game setting)) is not settable remotely
-menu set FG 16: refused, 'FG' (Frame generation (game setting)) is not settable remotely
-menu set FG 31: refused, 'FG' (Frame generation (game setting)) is not settable remotely
-menu set FG 40: refused, 'FG' (Frame generation (game setting)) is not settable remotely
-menu set FG 99: refused, 'FG' (Frame generation (game setting)) is not settable remotely
-menu set FG -1: refused, 'FG' (Frame generation (game setting)) is not settable remotely
-menu set FG -7: refused, 'FG' (Frame generation (game setting)) is not settable remotely
-menu set FG 1: refused, 'FG' (Frame generation (game setting)) is not settable remotely
-menu set FG 0: refused, 'FG' (Frame generation (game setting)) is not settable remotely
+menu get F1: ok, FSR frame generation waits without spinning (F1) = OFF (value 0)
+menu set F1 on: ok, FSR frame generation waits without spinning (F1) = ON (value 1) | [Patches] FG = 1
+menu set F1 off: ok, FSR frame generation waits without spinning (F1) = OFF (value 0) | [Patches] FG = 0
+menu set F1 0: ok, FSR frame generation waits without spinning (F1) = OFF (value 0) | [Patches] FG = 0
+menu set F1 1: ok, FSR frame generation waits without spinning (F1) = ON (value 1) | [Patches] FG = 1
+menu set F1 2: ok, FSR frame generation waits without spinning (F1) = ON (value 1) | [Patches] FG = 1
+menu set F1 3: ok, FSR frame generation waits without spinning (F1) = ON (value 1) | [Patches] FG = 1
+menu set F1 5: ok, FSR frame generation waits without spinning (F1) = ON (value 1) | [Patches] FG = 1
+menu set F1 6: ok, FSR frame generation waits without spinning (F1) = ON (value 1) | [Patches] FG = 1
+menu set F1 12: ok, FSR frame generation waits without spinning (F1) = ON (value 1) | [Patches] FG = 1
+menu set F1 16: ok, FSR frame generation waits without spinning (F1) = ON (value 1) | [Patches] FG = 1
+menu set F1 31: ok, FSR frame generation waits without spinning (F1) = ON (value 1) | [Patches] FG = 1
+menu set F1 40: ok, FSR frame generation waits without spinning (F1) = ON (value 1) | [Patches] FG = 1
+menu set F1 99: ok, FSR frame generation waits without spinning (F1) = ON (value 1) | [Patches] FG = 1
+menu set F1 -1: ok, FSR frame generation waits without spinning (F1) = ON (value 1) | [Patches] FG = 1
+menu set F1 -7: ok, FSR frame generation waits without spinning (F1) = ON (value 1) | [Patches] FG = 1
+menu set F1 1: ok, FSR frame generation waits without spinning (F1) = ON (value 1) | [Patches] FG = 1
+menu set F1 0: ok, FSR frame generation waits without spinning (F1) = OFF (value 0) | [Patches] FG = 0
+menu get FgQueue: ok, Less delay with FSR frame generation (FgQueue) = OFF  * restart (value 0)
+menu set FgQueue on: ok, Less delay with FSR frame generation (FgQueue) = ON  * restart (value 1) | [Patches] FgQueue = 1
+menu set FgQueue off: ok, Less delay with FSR frame generation (FgQueue) = OFF  * restart (value 0) | [Patches] FgQueue = 0
+menu set FgQueue 0: ok, Less delay with FSR frame generation (FgQueue) = OFF  * restart (value 0) | [Patches] FgQueue = 0
+menu set FgQueue 1: ok, Less delay with FSR frame generation (FgQueue) = ON  * restart (value 1) | [Patches] FgQueue = 1
+menu set FgQueue 2: ok, Less delay with FSR frame generation (FgQueue) = ON  * restart (value 1) | [Patches] FgQueue = 1
+menu set FgQueue 3: ok, Less delay with FSR frame generation (FgQueue) = ON  * restart (value 1) | [Patches] FgQueue = 1
+menu set FgQueue 5: ok, Less delay with FSR frame generation (FgQueue) = ON  * restart (value 1) | [Patches] FgQueue = 1
+menu set FgQueue 6: ok, Less delay with FSR frame generation (FgQueue) = ON  * restart (value 1) | [Patches] FgQueue = 1
+menu set FgQueue 12: ok, Less delay with FSR frame generation (FgQueue) = ON  * restart (value 1) | [Patches] FgQueue = 1
+menu set FgQueue 16: ok, Less delay with FSR frame generation (FgQueue) = ON  * restart (value 1) | [Patches] FgQueue = 1
+menu set FgQueue 31: ok, Less delay with FSR frame generation (FgQueue) = ON  * restart (value 1) | [Patches] FgQueue = 1
+menu set FgQueue 40: ok, Less delay with FSR frame generation (FgQueue) = ON  * restart (value 1) | [Patches] FgQueue = 1
+menu set FgQueue 99: ok, Less delay with FSR frame generation (FgQueue) = ON  * restart (value 1) | [Patches] FgQueue = 1
+menu set FgQueue -1: ok, Less delay with FSR frame generation (FgQueue) = ON  * restart (value 1) | [Patches] FgQueue = 1
+menu set FgQueue -7: ok, Less delay with FSR frame generation (FgQueue) = ON  * restart (value 1) | [Patches] FgQueue = 1
+menu set FgQueue 1: ok, Less delay with FSR frame generation (FgQueue) = ON  * restart (value 1) | [Patches] FgQueue = 1
+menu set FgQueue 0: ok, Less delay with FSR frame generation (FgQueue) = OFF  * restart (value 0) | [Patches] FgQueue = 0
+menu get FG: refused, 'FG' (Frame generation) is FSR  (game's Options)
+menu set FG on: refused, 'FG' (Frame generation) is FSR  (game's Options)
+menu set FG off: refused, 'FG' (Frame generation) is FSR  (game's Options)
+menu set FG 0: refused, 'FG' (Frame generation) is FSR  (game's Options)
+menu set FG 1: refused, 'FG' (Frame generation) is FSR  (game's Options)
+menu set FG 2: refused, 'FG' (Frame generation) is FSR  (game's Options)
+menu set FG 3: refused, 'FG' (Frame generation) is FSR  (game's Options)
+menu set FG 5: refused, 'FG' (Frame generation) is FSR  (game's Options)
+menu set FG 6: refused, 'FG' (Frame generation) is FSR  (game's Options)
+menu set FG 12: refused, 'FG' (Frame generation) is FSR  (game's Options)
+menu set FG 16: refused, 'FG' (Frame generation) is FSR  (game's Options)
+menu set FG 31: refused, 'FG' (Frame generation) is FSR  (game's Options)
+menu set FG 40: refused, 'FG' (Frame generation) is FSR  (game's Options)
+menu set FG 99: refused, 'FG' (Frame generation) is FSR  (game's Options)
+menu set FG -1: refused, 'FG' (Frame generation) is FSR  (game's Options)
+menu set FG -7: refused, 'FG' (Frame generation) is FSR  (game's Options)
+menu set FG 1: refused, 'FG' (Frame generation) is FSR  (game's Options)
+menu set FG 0: refused, 'FG' (Frame generation) is FSR  (game's Options)
 menu get FWP: refused, 'FWP' is not shown this session
 menu set FWP on: refused, 'FWP' is not shown this session
 menu set FWP off: refused, 'FWP' is not shown this session
@@ -125,7 +125,7 @@ menu set FWP -7: refused, 'FWP' is not shown this session
 menu set FWP 1: refused, 'FWP' is not shown this session
 menu set FWP 0: refused, 'FWP' is not shown this session
 menu set NoSuchRow 1: refused, no menu item 'NoSuchRow'
-menu set F1 1: refused, 'F1' (Frame-gen presenter sleeps) is hook was not found - see the log
-menu set FgQueue 1: ok, Queue 1 more real frame (FgQueue) = ON  * restart (value 1)
-menu set FG 1: refused, 'FG' (Frame generation (game setting)) is not settable remotely
+menu set F1 1: refused, 'F1' (FSR frame generation waits without spinning) is hook was not found - see the log
+menu set FgQueue 1: ok, Less delay with FSR frame generation (FgQueue) = ON  * restart (value 1)
+menu set FG 1: refused, 'FG' (Frame generation) is FSR  (game's Options)
 menu set FWP 1: refused, 'FWP' is not shown this session

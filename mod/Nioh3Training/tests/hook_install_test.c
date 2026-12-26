@@ -40,15 +40,15 @@ int main(void) {
 
     // 1) not on this build: HookTr gives 0, HookPatch writes nothing, the PE header is untouched, one address Report line (v2.02 rva)
     g_found = 0;
-    assert(HookTr(Grva(0x2B4A45), 12) == 0);
+    assert(HookTr(Grva(0x2B4A3C), 12) == 0);
     assert(g_logs == 1);
-    assert(HookPatch(Grva(0x2B4A45), 12, (void*)Detour) == 0);
-    HOOK_SET(o_slot, Grva(0x2B4A45), 12, Detour);
+    assert(HookPatch(Grva(0x2B4A3C), 12, (void*)Detour) == 0);
+    HOOK_SET(o_slot, Grva(0x2B4A3C), 12, Detour);
     assert(o_slot == 0);
     HOOK_SET(o_slot, Grva(0xA13878) + 8, 12, Detour);  // Grva(x) + small offset is below the first section page too
     assert(o_slot == 0);
     assert(!memcmp(hdr, g_img, sizeof hdr));
-    assert(SkipFileHas(path, PSKIP_PREFIX "Training" PSKIP_ADDR_TAG "2B4A45 (rvas.json)"));
+    assert(SkipFileHas(path, PSKIP_PREFIX "Training" PSKIP_ADDR_TAG "2B4A3C (rvas.json)"));
     assert(SkipFileHas(path, PSKIP_ADDR_TAG "A13878 (rvas.json)"));
     assert(!memcmp(g_img + 0x2000, code, sizeof code));
 

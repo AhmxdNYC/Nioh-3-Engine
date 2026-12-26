@@ -47,7 +47,7 @@ static WORD PadRead(WORD buttons) {  // one XInputGetState by the game; returns 
 // a fresh session: not asked yet, reminder Always, game paused (time stopped), ini at `ini`
 static void Session(const std::wstring& ini, int pauseHint = 2) {
     using namespace menu;
-    g_op = {};
+    g_op = {}; g_tip = {}; g_opSaveTip = false; g_cfg.tipShown = 1;
     g_opPolled = 0; g_opPlayer = -1; g_opWasLoading = false; g_opLoadEndAt = 0; g_opPlayerSince = 0; g_opPadInputAt = 0;
     g_opPlayerNow = [] { return -1; }; g_gameMenuOpen = 0; g_ctlOff = 0; g_ovKeySrc = 0;
     g_promptOn = 0; g_promptPressed = 0; g_keyLatch = 0; g_keyPrev = 0; g_ovKeyReq = 0; g_ovKeyPrev = false;
@@ -308,6 +308,79 @@ int main() {
         CHECK(g_cfg.pauseHint == 2 && WaitSave() && IniGet(ini, L"PauseHint") == L"2");
         g_coverNoticeUntil = 0;
     }
+    // ---- the second popup: how to report, right after the first one and only then
+    {
+        namespace op = overlayprompt;
+        auto first = [&](ULONGLONG at0) { Session(ini); g_cfg.tipShown = 0; reports::g_ready = true; reports::g_share = false; return Show(at0); };
+        const auto fits = [](float W, float H) {
+            for (size_t i = 0; i < osd::drawnTexts.size(); ++i)
+                CHECK(osd::drawnTextX[i] >= 0 && osd::drawnTextX[i] + osd::drawnTexts[i].size() * osd::kGlyphW * osd::drawnTextScale[i] <= W &&
+                      osd::drawnTextY[i] >= 0 && osd::drawnTextY[i] + osd::kGlyphH * osd::drawnTextScale[i] <= H);
+        };
+        for (int keys = 0; keys < 2; ++keys) {
+            const ULONGLONG s = first(1000000);
+            const Cfg keep = g_cfg;
+            g_modality = keys ? MOD_KEY : MOD_PAD;
+            DrawP(); CHECK(Has("Keep") && !Has(op::kTip1) && !ReportTipOn());  // never both
+            if (keys) KeyRead({0x1C}); else PadRead(XINPUT_GAMEPAD_A);
+            PromptTick(s + op::kGraceMs);
+            CHECK(g_promptOn && ReportTipOn() && g_cfg.promptShown == 1 && g_cfg.tipShown == 0);
+            g_cfg.vk = VK_F10; snprintf(g_cfg.keyName, sizeof g_cfg.keyName, "F10"); g_cfg.escDik = 0x01;
+            g_cfg.holdMask = XINPUT_GAMEPAD_START; snprintf(g_cfg.holdName, sizeof g_cfg.holdName, "Start"); g_cfg.gesture = 1;
+            DrawP();
+            CHECK(Has(op::kTip1) && Has(op::kTip2) && Has(op::kTipSend) && Has("OK") && !Has("Keep") && !Has(op::kLine1));
+            CHECK(Has("1. Open the mod menu: F10 or Esc x3 (keyboard) | Start x3 (controller)"));
+            const std::string tab = ReportTabLabel();
+            CHECK(!tab.empty() && Has(("2. Go to " + tab + " > Report and turn on 'Share data'.").c_str()) && Has(op::kTipWhy) && Has(op::kTipSent));
+            CHECK(Has(keys ? "Enter" : "A") && Has("Close"));
+            fits(1920, 1080); Dump(keys ? "tip_key" : "tip_pad", 1);
+            for (auto wh : {std::pair<unsigned, unsigned>{1280, 800}, {1280, 720}, {3840, 2160}}) { DrawP(wh.first, wh.second); CHECK(Has(op::kTip1)); fits((float)wh.first, (float)wh.second); if (wh.second == 800) Dump("tip800", 1); }
+            reports::g_share = true;  // Share data is on: nothing to turn on
+            DrawP(); CHECK(Has(("2. Go to " + tab + " > Report.").c_str()) && !Has(op::kTipWhy) && !Has(op::kTipSent));
+            snprintf(g_cfg.keyName, sizeof g_cfg.keyName, "F4"); g_cfg.escDik = 0; g_cfg.holdMask = 0;  // the player's own keys
+            DrawP(); CHECK(Has("1. Open the mod menu: F4 (keyboard)"));
+            g_cfg = keep; g_cfg.promptShown = 1;
+            uint8_t seen[256];
+            if (keys) { KeyRead({0x1C}, seen); CHECK(seen[0x1C] == 0); KeyRead({}); } else { CHECK(PadRead(XINPUT_GAMEPAD_A) == 0); PadRead(0); }
+            PromptTick(s + 2 * op::kGraceMs); CHECK(ReportTipOn());  // the press that closed the first one does not close it
+            if (keys) { KeyRead({0x01}, seen); CHECK(seen[0x01] == 0); } else CHECK(PadRead(XINPUT_GAMEPAD_B) == 0);  // Esc / B, hidden from the game
+            PromptTick(s + 2 * op::kGraceMs + 16);
+            CHECK(!g_promptOn && !ReportTipOn() && g_cfg.tipShown == 1);
+            CHECK(WaitSave() && IniGet(ini, L"ReportTipShown") == L"1" && IniGet(ini, L"OverlayPromptShown") == L"1" && IniGet(ini, L"PauseHint") == L"2");
+            if (keys) KeyRead({}); else { CHECK(PadRead(XINPUT_GAMEPAD_B) == 0); PadRead(0); }
+            DrawP(); CHECK(!Has(op::kTip1));
+            CHECK(Show(s + 5000) == 0);
+            g_op = {}; g_tip = {};  // the next start reads the ini
+            g_cfg.promptShown = IniGet(ini, L"OverlayPromptShown") == L"1"; g_cfg.tipShown = IniGet(ini, L"ReportTipShown") == L"1";
+            CHECK(Show(s + 20000) == 0);
+        }
+        // answered the first one in an earlier session: alone, once. The reminder stays off when it was turned off.
+        Session(ini, 0); g_cfg.promptShown = 1; g_cfg.tipShown = 0; g_modality = MOD_PAD;
+        const ULONGLONG a = Show(1100000);
+        CHECK(a != 0 && ReportTipOn());
+        DrawP(); CHECK(Has(op::kTip1) && !Has(op::kLine1) && !HasPrefix("Mod menu: "));
+        PadRead(XINPUT_GAMEPAD_A); PadRead(0); PromptTick(a + op::kGraceMs);
+        CHECK(!g_promptOn && WaitSave() && IniGet(ini, L"ReportTipShown") == L"1" && IniGet(ini, L"PauseHint") == L"0");
+        // it waits: in the field, while loading, in the mod menu
+        for (int k = 0; k < 3; ++k) {
+            Session(ini); g_cfg.promptShown = 1; g_cfg.tipShown = 0;
+            if (k == 0) { g_stopPaused = false; g_paused = false; } else if (k == 1) g_pauseReason = 3; else g_open = 1;
+            CHECK(Show(1200000) == 0 && g_cfg.tipShown == 0);
+        }
+        // nothing to report with: no Reports tool, no key for the menu, or the player hid the tab
+        for (int k = 0; k < 3; ++k) {
+            const ULONGLONG s = first(1300000);
+            const Cfg keep = g_cfg;
+            if (k == 0) reports::g_ready = false;
+            else if (k == 1) { g_cfg.vk = 0; g_cfg.escDik = 0; g_cfg.holdMask = 0; }
+            else g_cfg.tabHidden = "Report/Notes";
+            PadRead(XINPUT_GAMEPAD_A); PadRead(0); PromptTick(s + op::kGraceMs);
+            CHECK(!g_promptOn && Show(s + 1000) == 0 && g_cfg.tipShown == 0);
+            WaitSave(); CHECK(IniGet(ini, L"ReportTipShown") == L"?");
+            g_cfg = keep; reports::g_ready = true;
+        }
+        Session(ini); g_op.phase = op::Phase::Done;
+    }
     // ---- the Active Hotkeys tab lists the key
     {
         g_cfg.ovVk = VK_F11; g_cfg.ovDik = 0x57;
@@ -321,6 +394,6 @@ int main() {
         CHECK(listed && padListed);
     }
     DeleteFileW(ini.c_str());
-    puts("PASS: overlay prompt (safe-moment show, reminder + popup drawn, Right+Enter = Hide saved, A = Keep, B = Keep, input only while up + release latch, hides when unsafe, never re-asks, OverlayKey F11 + OverlayPad View+Down toggle + save, field waits for an idle player, hotkeys tab)");
+    puts("PASS: overlay prompt (safe-moment show, reminder + popup drawn, Right+Enter = Hide saved, A = Keep, B = Keep, input only while up + release latch, hides when unsafe, never re-asks, then how to report: once, after it or at the next start, never without Reports, OverlayKey F11 + OverlayPad View+Down toggle + save, field waits for an idle player, hotkeys tab)");
     return 0;
 }

@@ -1,6 +1,6 @@
 # Nioh3EngineFix
 
-A small native mod for **Nioh 3 (Steam, v2.02)**. It fixes CPU and power waste in the engine and makes the game
+A small native mod for **Nioh 3 (Steam, 3.00.01 or later)**. It fixes CPU and power waste in the engine and makes the game
 run at real speed when your frame rate is below the in-game cap. It patches the game in memory only. No game
 files are changed, and nothing is left behind when the game exits.
 
@@ -8,8 +8,8 @@ files are changed, and nothing is left behind when the game exits.
 
 ## Which settings for which device
 
-- **ROG Ally X (RC72LA, Z1 Extreme, Radeon 780M, Bazzite + Proton):** GPU-bound (about 99 %; stock about 16 fps at MAX in Futamata). The GHDM shadow shader gives +6.4 to +8.7 % fps and the fogpar fog shader a little more (+0.15 to +0.30 fps). CPU fixes (W6, GF, WK, WG, CP, SPF, LK, ED) are fps-neutral but save CPU power. Loads: about 94 s -> 37-38 s with EP + SR (automatic under Proton). Needs `WINEDLLOVERRIDES="dinput8=n,b" %command%`.
-- **Desktop PC (Ryzen 5 7600X, RX 9070, 1440p, Windows 11):** CPU main-thread-bound, so the CPU fixes are the ones that matter. Stock all-off baseline about 149-153 fps standing, p99 14.3-14.7 ms; PP is kept (+2.9 %), B / GF / MQ gave nothing. Both devices use the same zip and ini.
+- **ROG Ally X (RC72LA, Z1 Extreme, Radeon 780M, Bazzite + Proton):** GPU-bound (about 99 %; stock about 16 fps at MAX in Futamata). The GHDM shadow shader gives about +0.5 % fps (the older +6.4 to +8.7 % is withdrawn) and the fogpar fog shader a little more (+0.15 to +0.30 fps). CPU fixes (W6, GF, WK, WG, CP, SPF, LK, ED) are fps-neutral but save CPU power. Loads, two separate tests: 96.0 -> 47.3 s with EP, 47.25 -> 38.45 s with SR on top (automatic under Proton). Needs `WINEDLLOVERRIDES="dinput8=n,b" %command%`.
+- **Desktop PC (Ryzen 5 7600X, RX 9070, 1440p, Windows 11):** CPU main-thread-bound, so the CPU fixes are the ones that matter. Stock all-off baseline about 149-153 fps standing, p99 14.3-14.7 ms; PP, B, GF and MQ gave no measurable gain (the older +2.9 % for PP is withdrawn). Both devices use the same zip and ini.
 
 ### What is new in 1.7.13 and 1.7.14 (plain language first)
 - **Open the menu three ways:** F10, Esc three times, or Start three times on a controller.
@@ -40,25 +40,25 @@ Ports of memory patches that were built and verified offline with the live scrip
 game yet). They exist so a power-bound handheld (ROG Ally: CPU + GPU share 25 W) can A/B them: every CPU watt removed
 goes to the GPU clock. Each has its own `[Patches]` key (0 = not installed). An installed patch with a runtime switch
 is turned on/off **live** in the mod menu (section *EXPERIMENTAL CPU POWER*); M2, J1 and S1 are code bytes only and
-switch at the next launch. They are applied on **v2.02 only** (they use engine offsets), each after its sites, original
+switch at the next launch. Each is applied only after its sites, original
 bytes and the original code it depends on (`patches.json` `deps`) are verified.
 
 | Key | What | Thread | Source script | Live switch | Stats (log `stats/s exp:` every 30 s, menu `Exp/s` line) |
 |---|---|---|---|---|---|
 | **W6** | The main thread's wait for Present to return (`while (flag) Sleep(0)`, 7D9E90) becomes a short pause-spin (`W6_SpinUs`, 50 µs) then `WaitOnAddress` on the flag (`W6_TimeoutMs`, 1 ms per round). A waker at the Present thread's flag clear (1A822D9) calls `WakeByAddressAll` when someone waits, so the wake is immediate; without the waker the timeout bounds it. GPU-bound handhelds spend most of the frame in this loop (Ally: [App]Game 96-99 % busy at 33 fps). | [App]Game | notes\d3d12-submission.md | yes | waits/s, average wait µs, slept vs spun, wakes |
-| **B** | Draw-list group-length search (3BC0C, type-3 path at 3BC17): galloping instead of a full binary search. +5 % main thread on PC in round 9. | [App]Game | patcher\gallop_live.fsx | yes (added: off = the original binary search) | - |
+| **B** | Draw-list group-length search (3BC0C, type-3 path at 3BC17): galloping instead of a full binary search. No gain on PC (-0.11 %; the older +5 % is withdrawn). | [App]Game | patcher\gallop_live.fsx | yes (added: off = the original binary search) | - |
 | **PP** | Streaming page-pool usage sweep (2523FC via 252677) only every `PP_Period`-th frame (4); skipped frames republish the last measurement. | [App]Game | patcher\drawprep_elim.fsx | yes | sweeps skipped/s |
 | **FPC** | Per-frame cache for material `FindParam` (vtable slot 38FB9D8). Cached only on [App]Game, for string-literal names; entries expire every frame. The mod finds [App]Game by its thread name once frames advance (log `FPC: [App]Game is TID ...`). | [App]Game | patcher\drawprep_elim.fsx | yes | hit rate |
 | **AABB** | OBB→AABB (6EA50) in SSE, bit-identical results (300k random boxes in the script). | game update (Scheduler0) | re\scripts_logic\logic_live.fsx | yes | - |
-| **M1** | Meshlet-request workers cache the page-pool capacity sum (rdtsc window + list-head key) instead of re-walking the list per chunk (49131). | workers | re\scripts_workers\workers_live.fsx | yes | cache refreshes/s |
+| **M1** | Meshlet-request workers walk the page-pool list once per call and keep the capacity sum in their own stack frame, instead of re-walking the list per chunk (A0E51, reset A0CF1 on 3.00.02). | workers | re\scripts_workers\workers_live.fsx | yes | cache refreshes/s |
 | **M2** | 5 `lock cmpxchg` "atomic loads" in the meshlet worker become plain loads. | workers | workers_live.fsx | next launch | - |
 | **J1** | 8 `lock cmpxchg` loads in the job-queue polls (411C0/40800/403A0/3E7CC) become plain loads. | all job workers | workers_live.fsx | next launch | - |
-| **X1** | The per-frame active-pad scan (435BB7) skips XInput slots the game already marked as not connected. Chains through the current IAT entry, so the mod menu's pad hook keeps working. | [App]InputUpdateWorker | re\scripts_input\input_live.fsx | yes | skipped calls/s |
+| **X1** | The game asks XInput only for slots with a pad, in the per-frame active-pad scan and in its own search every 2 s. A thread of ours looks for new pads (once a second without a pad, else when Windows reports a device) and hands them to the game's own search. In doubt (Proton / Wine, foreign XInput hook, no device reports, our thread hangs) every call goes through. Chains through the current IAT entry, so the mod menu's pad hook keeps working. | [App]InputUpdateWorker | re\scripts_input\input_live.fsx | yes | skipped calls/s |
 | **E1** | Effects nobody can see (NoDisp) update every `E1_N`-th pass (2) with N× the time step. Visible effects untouched. | game update | re\scripts_fx\fx_live.fsx | yes | skipped/s |
 | **S1** | `PAUSE` in the main thread's end-of-frame busy spin on the dispatcher (418F68, 17 bytes). | [App]Game | re\scripts_d3d12\drainspin_pause.fsx | next launch | - |
 
-**W6 is confirmed on the ROG Ally** (FG off): main thread 98 % -> 23 % CPU, GPU clock 1064 -> 1450 MHz, +7-12 % fps.
-The others are still untested in-game.
+**W6 saves processor time, not frames:** about 0.75 of a core on the ROG Ally, 0.2 to 0.5 on PC 2. The older "+7-12 % fps" on the Ally is
+withdrawn: that test also changed `VKD3D_SWAPCHAIN_LATENCY_FRAMES`. All results: `docs/PERFORMANCE_CHANGES.md`.
 
 Skipped: none of the requested patches. AABB's optional call counter (`count` mode of the script) was not ported (a
 shared counter on a multi-threaded hot path).
@@ -115,7 +115,7 @@ non-local, system RAM, and the change since start. Measurement only.
 
 ### 1.6.0 (v10): opt-in CPU items - WG, TG, DS, LK, CP, SPF
 From `notes\cpu-hotspots-ally.md` (Ally SP profiles: 70 min of MAX gameplay) and `notes\worker-jobs-opt.md`. **Everything
-here is off by default** (main ini). v2.02 only; every site, original byte and dependency is verified before writing.
+here is off by default** (main ini). Every site, original byte and dependency is verified before writing.
 Menu section *1.6.0 - OPT-IN*; the `Exp/s` menu line adds `WG skip` and `DS`.
 
 | Key | What | Default (main / Ally zip) | Switch | Log line (30 s) |
@@ -197,7 +197,7 @@ installed but off; src\drawprep.cpp, notes\mainthread-25.md). **DQ**: the same r
 after DQ_QuantumUs instead of a blind 1 ms (cave on the spin's exit test 1A74C45; the 1A744E4 quantum load runs once
 before the loop). PC captures: 0.08-0.96 ms/frame of [App]Game sat in this spin. With DS on, DS only sleeps inside the
 shorter quantum. **P1E7**: prefetch of the next texture's streaming object in the per-texture loop of 1E7050 (cave at
-1E72C6; loads and prefetches only); target loop 0.28-0.46 ms/frame on PC, needs its own A/B. Both v2.02 only.
+1E72C6; loads and prefetches only); target loop 0.28-0.46 ms/frame on PC, needs its own A/B.
 
 **LK / CP / SPF - worker jobs** (notes\worker-jobs-opt.md; ports of `patcher\lockload_live.fsx`,
 `collprefetch_live.fsx`, `stageprefetch_live.fsx`, all offline-verified there with 0 mismatches).
@@ -205,7 +205,7 @@ shorter quantum. **P1E7**: prefetch of the next texture's streaming object in th
   jump follows), same length: object update 1A18C9 / 1A1935 / 42877, meshlet job 4A545 / 4A55A / 4A708 / 4A719,
   130096 / 1301B4 / 1301C5 / 1301E4 / 130225, job system 40921 / 40A14 / 40CE4 / 40D75 / 41325 / 41447. eax = [m] and
   memory unchanged in both cases; only rows with a clean StoreLoad screen. The four 1301xx rows sit in a function that
-  has a byte-identical twin at 12F3xx, so their patterns include the rel32 bytes (known build only anyway). Next launch.
+  has a byte-identical twin at 12F3xx, so their patterns include the rel32 bytes. Next launch.
 - **CP**: cave at the collision loop head D8180 (`CollisionObjectUpdate` D80B0): prefetch colliders 3 strides ahead,
   their part/count/radius arrays 2 ahead, their first 4 parts 1 ahead. Writes only rax/rcx/flags (dead there) and
   saves rdx/r8; no stores. Measured on the real code in a harness: -16 to -27 % of the loop.
@@ -221,7 +221,7 @@ shorter quantum. **P1E7**: prefetch of the next texture's streaming object in th
   third-party loader (Ultimate ASI Loader, also used by Nioh3Fix); whether a loader version needs its shims after
   loading cannot be proven from the game side, and the saving after GF is 0.01-0.05 core.
 
-### 1.7.12: MQ, PT1, DL - three offline-proved CPU patches (all default 0, v2.02 only)
+### 1.7.12: MQ, PT1, DL - three offline-proved CPU patches (first shipped off; PT1 and DL are on now)
 From `notes\streaming-anim.md` section 4 (MQ, PT1) and `notes\collision-opt.md` (DL); ports of `patcher\mq_live.fsx`,
 `pt1_live.fsx`, `collbook_live.fsx`. Every site, original byte and dependency range is verified before writing.
 Same results as stock; PC-side CPU only (the Ally is GPU-bound: expect 0 fps there, a little less worker CPU / power).
@@ -310,7 +310,7 @@ the drawing swapchain. Menu: *GPU barrier batching* (live on/off when hooked) pl
 Frame generation is status-only. The mod does not write the game's config.xml, call its FG setter,
 or restore settings at startup/exit. Old FG marker files are ignored. Save to ini saves only mod choices.
 
-### 1.7.14: GL1, LC, LW - queued game-logic and loading patches (all default 0, v2.02 only, next launch, no menu rows)
+### 1.7.14: GL1, LC, LW - queued game-logic and loading patches (all default 0, next launch, no menu rows)
 From `notes\gamelogic.md` (GL1) and `notes\loading.md` section 3 rows 4-5. Same checks as every patch (pattern, bytes,
 dependency hashes). None of them changes what the game computes or loads, only when memory is fetched or how soon a poll
 notices finished work. The faster zlib inflate (row 6) is not built: a bit-exact drop-in would be a new decoder and is
@@ -326,7 +326,7 @@ not worth the risk for an estimated 0.5-2 s.
 A/B plan: LoadStats baseline, then one flag per load pair on the same route (LoadStats total, stage-ready time, loaders
 last busy, in-flight at cap), plus `Mission` thread CPU at a fixed spot for GL1.
 
-### 1.7.40: BPO - BoundsFromPartObbs (default 0, v2.02 only, live row "Faster part bounds (BPO)")
+### 1.7.40: BPO - BoundsFromPartObbs (default 0, live row "Faster part bounds (BPO)")
 From `notes\bounds-partobbs.md`; port of the Iced caves in `re\scripts_logic\bounds_offline.fsx`. The game-update thread
 (KIDSTaskScheduler0) builds every body part's bounds each frame in 71C60. `[Patches] BPO = 1` (2 = installed, switched off)
 installs three parts, picked by `[Tuning] BPO_Mask` (default 7):
@@ -340,7 +340,7 @@ installs three parts, picked by `[Tuning] BPO_Mask` (default 7):
 Offline: the whole 71C60 copied from the dump runs stock vs patched on 200k random calls, 4 x 65536 halves and a 4-thread
 stress: 0 bitwise differences. Needs SSE4.1. Est. 0.1-0.2 ms/frame of the update thread on the PC; 0 fps on the GPU-bound Ally.
 
-### 1.7.42: W1B / RPA - two small main-thread copies (default 0, v2.02 only, live rows "Glyph clear plain stores (W1B)",
+### 1.7.42: W1B / RPA - two small main-thread copies (default 0, live rows "Glyph clear plain stores (W1B)",
 "Range copy render params (RPA)")
 From `notes\w1b-rpa.md` (whats-left #3 bundle; `notes\ally-drawprep-2.md` s.3). Both installed by drawprep.cpp, 0 / 1 / 2 as DQ.
 - **W1B** (`[Patches] W1B`): the glyph padding clear 61B1C clears pad = 1 dword per glyph row in the write-combined atlas
@@ -354,7 +354,7 @@ From `notes\w1b-rpa.md` (whats-left #3 bundle; `notes\ally-drawprep-2.md` s.3). 
 Proof: `py -I tests\run_w1b_rpa_harness.py` runs the original bytes from the dump against the real caves (200k rows,
 300k calls; all bytes, registers) - ALL PASSED. Est. Ally main thread 0.15-0.25 + 0.07-0.1 ms/frame; 0 fps while GPU-bound.
 
-### 1.7.44: AS - the engine's async-compute slots, live (default 0, v2.02 only, live row "Async compute slots (AS)")
+### 1.7.44: AS - the engine's async-compute slots, live (default 0, live row "Async compute slots (AS)")
 From `notes\gpu-async-wins.md`. KTGL runs selected compute passes on their own D3D12 COMPUTE queues ("async slots"); each
 user is written twice by KT (graphics-queue path / async path with the engine's fences: the async context waits on the
 graphics fence of that point, the consumer waits on the async fence right before it reads). Stock: 3 (sky clouds), 4 (fog),
@@ -368,14 +368,15 @@ graphics fence of that point, the consumer waits on the async fence right before
   Tree2Wind(12) ...`, every 30 s `stats/s AS: switch ON|off, ... producer calls: effects(0) N/s ...` and `stats/s ASYNC: 6
   async compute queue(s), slots 0 3 4 6 11 12`.
 - Gain only when GPU-bound (A/B with the GPU as the limit, not in a CPU-bound scene; the 1.7.16 AS0 "neutral" was CPU-bound).
-Proof: `py -I tests\run_asyncslots_harness.py` (the original AsyncSlotGetCtx bytes from the dump vs the cave path, 1.2M
+Proof: `py -I tests\run_asyncslots_harness.py` (the original AsyncSlotGetCtx and slot-4 producer bytes of each game image vs the cave paths, 1.2M
 random scheduler states, all GPRs / xmm) and `py -I tests\run_async_overlap_harness.py` (real D3D12 device: the same
 compute chain on the graphics queue vs a compute queue with the engine's fence pattern, bit-identical output, overlap gain).
 
 ## Requirements
 
-* Nioh 3 on Steam, **version 2.02**. The mod checks the executable and **refuses to patch any other build**
-  (the log says `UNKNOWN BUILD`). After a game update, wait for an updated mod.
+* Nioh 3 on Steam, **3.00.01 or later**. On a game version the mod does not know, each patch goes in only when its addresses are
+  found by byte pattern and the original bytes match; the rest stays off and the log says so. On an exe older than 3.00.01 (the log
+  says `UNKNOWN BUILD`) that is the same: many fixes also know the code of 2.02, a fix that does not stays off.
 * Windows 10/11 x64, or Linux/Steam Deck via Proton.
 * An ASI/DLL loader (see below). The mod is a plain x64 DLL with no runtime dependencies (static CRT).
 
@@ -420,7 +421,7 @@ how the online sync code reacts. **For online co-op set `VRR = 0`** in the ini. 
   * `MaxFps`: with the in-game cap at 120, raise the limiter to 144/165/240, or 0 = unlocked. This is
     **experimental**: script timers and frame pacing above 120 have not been fully verified.
   * `MenuQuantize = 1` only if menu key-repeat misbehaves. Leave it at 0 if you use Nioh3Fix.
-* `[Patches]` also has the experimental keys `W6 B PP FPC AABB M1 M2 J1 X1 E1 S1` (0 = off, see above).
+* `[Patches]` also has the experimental keys `W6 B PP FPC AABB M1 M2 J1 E1 S1` (0 = off, see above).
 * `[Tuning]`: W3/R1 wait times and the L1 margin. The defaults match the tested values. Experimental:
   `PP_Period` (2/4/8/16), `E1_N` (1/2/4/8), `W6_SpinUs` (0-2000), `W6_TimeoutMs` (1-16).
 * `[Patches] IK`, `TS` (input latency, 0 = off) and `[Tuning] IK_PadWaitCapMs` (0-8, default 0 = no wait).
@@ -435,7 +436,7 @@ how the online sync code reacts. **For online co-op set `VRR = 0`** in the ini. 
 * 1.7.5: `[Patches] AS0` (0/1, next launch, default 0 everywhere, EXPERIMENT): keeps the engine's async effects compute queue (async slot 0, `KIDS_ASync_LLCulling_Effect`) on for non-NVIDIA GPUs (one byte, `226A497` 74 -> EB, written in the decrypt-wait loop before the renderer initialises; refused if the live slot table at `.bss 0x45C0460` is already filled). Koei Tecmo disabled it on non-NVIDIA on purpose: outcomes may be faster, slower, effects one frame late, corruption or a GPU hang. Log: `AS0: slot 0 forced on`; `stats/s ASYNC: N async compute queue(s)` every 30 s. The culling-skip (CS) idea of notes\gpu-culling-rewrite.md section 3 is NOT in 1.7.5 (the draw-count equality with the shaders' constant buffer could not be proven statically).
 * 1.7.6: `[Memory] LM` load-memory sweeper (default 0 everywhere, see its section below): MEM_RESET of dead free-chunk pages in the engine heaps to cut the load-time swap burst. Self-test at start; `stats lm:` every 30 s.
 * 1.7.4: `[Profiler] GPUProf = 2` (per-PSO GPU attribution), `GPUProf2_MaxStamps` (1024-65536, 8192), `GPUProf2_Top` (5-100, 40), `GPUProf2_AB` (0/1, 1), 1.7.8: `GPUProf2_SampleEvery` (1-64, 8), `GPUProf2_MinRun` (1-64, 4); measurement only, GPUProf stays 0 by default.
-* 1.7.40 (diagnostics, measurement only, default 0): `[Profiler] GQ` (0/1, needs `GPUProf = 2`; graphics-queue gap census), `GQ_Top` (1-20, 5); `[Profiler] JT` (0/1, v2.02; job-timing / logic-join probe, 5 code sites written only when 1), `JT_Thread` (thread description, KIDSTaskScheduler0), `JT_Top` (1-20, 6), `JT_ReportSec` (5-600, = ReportSec). Log format and the decisions they feed: notes\gq-jt-probes.md.
+* 1.7.40 (diagnostics, measurement only, default 0): `[Profiler] GQ` (0/1, needs `GPUProf = 2`; graphics-queue gap census), `GQ_Top` (1-20, 5); `[Profiler] JT` (0/1; job-timing / logic-join probe, 5 code sites written only when 1), `JT_Thread` (thread description, KIDSTaskScheduler0), `JT_Top` (1-20, 6), `JT_ReportSec` (5-600, = ReportSec). Log format and the decisions they feed: notes\gq-jt-probes.md.
 * 1.7.2: `[Patches] RWb` (0/1, next launch), `SPR` (0/1, measurement), `[Profiler] TileStats` (0/1/2), `[GpuOpt] TileBatch` (0/1/2); all default 0.
 * `[Latency] MaxFrameLatency`: 0 = the game's value, 1-16 frames (see Input latency).
 * 1.7.44: `[Latency] VrrPresent` (-1 auto / 0 off / 1 on, default 0, next launch, Windows only) and `[Debug] PresentModeLog` (0/1/2, default 1, measurement only; 2 = 30 s summary); see Input latency.
@@ -444,7 +445,7 @@ how the online sync code reacts. **For online co-op set `VRR = 0`** in the ini. 
   `Nioh3EngineFix.rebarnotice` next to the ASI; delete it to see it again). Never on UMA / handhelds, under Proton, with
   `VSForceSysUpload` A/B runs; test scripts set it to 0. Measured reason: RX 6650 XT ReBAR off -> on =
   32.5 -> 24.0 ms GPU per frame (notes\user-settings.md, notes\rebar-fix-v3.md).
-* 1.7.57 (EXPERIMENT, default 0, next launch, v2.02 only): `[GpuOpt] SceneBufMirror` (0 off / 1 auto = only without
+* 1.7.57 (EXPERIMENT, default 0, next launch): `[GpuOpt] SceneBufMirror` (0 off / 1 auto = only without
   Resizable BAR, never UMA / Proton / 2 force) copies the meshlet scene buffers the CPU writes every frame (instances, LOD root
   lists, offsets) from UPLOAD memory into VRAM once per frame on its own COPY queue and points the game's views of them there;
   `SceneBufMirrorQueue` (1 own COPY queue / 0 the game's DIRECT queue); `[Profiler] SceneBufProbe` (0/1, census of those buffers
@@ -452,7 +453,7 @@ how the online sync code reacts. **For online co-op set `VRR = 0`** in the ini. 
 * Other game builds with the DLC2 layout (3.00.01 and later) need no switch: each feature finds its game addresses by byte
   pattern, verifies the original bytes, and is skipped with a log line when anything is unexpected.
 
-## Load-memory sweeper (`[Memory] LM`, 1.7.6, v2.02 only, default 0)
+## Load-memory sweeper (`[Memory] LM`, 1.7.6, default 0)
 
 Nioh 3 commits a 6 GiB arena at boot and never decommits it: when a stage is freed its chunks go back on the engine heap's bins but their pages stay committed and dirty, and on the Ally (RAM = VRAM pool, zram swap) the next stage pushes those dead pages to swap (class A load hitches, `notes\load-memory.md`). LM starts a sweeper thread (`src\loadmem.cpp`) that every `LM_PeriodMs` (1000) takes each engine heap's own mutex (the game's `_Mtx_lock`, heap+60h), walks the free bins and calls `VirtualAlloc(MEM_RESET)` on the page-aligned interior of free chunks of >= `LM_MinKB` (256) whose address and size were identical in the previous sweep (free and unchanged for >= 2 sweeps). The 0x20-byte chunk header and the next chunk's header are never touched, a chunk that changed is skipped until it is stable again, nothing is reset twice, and the lock is held at most `LM_BudgetUs` (1000 us) per bin walk and `LM_SliceMB` (128) per reset call. No game bytes are patched; contents of free memory become undefined (the allocator reads only free-chunk headers, proof + model: `re\scripts_stutter\loadmem_check.py`).
 
@@ -501,7 +502,7 @@ issued before any other operation on that queue and at every Present. Needs the 
 it). Main ini 0/0; Ally zip TileStats = 2, TileBatch = 2 (count only, nothing changes). Harness:
 `py -I tests\run_tilestats_harness.py` (real D3D12 device). Background: `notes\gpu-tiles.md`.
 
-## Stutter: RWb and SPR (`[Patches]`, 1.7.2, v2.02 only)
+## Stutter: RWb and SPR (`[Patches]`, 1.7.2)
 
 * **RWb** (default 0, code bytes: next launch). `ResStateWaitSwap` (behind `ResSetWithStateWait`) woke a ResourceLoad worker
   (JobWakeOneInPool, pool 1) on every iteration of its cold spin and called Sleep(0) only every 256th. Nothing is pushed,
@@ -543,7 +544,7 @@ game's pause menu, or on the title screen.
 * All of this is configurable in `[Menu]`: key, hold button or combo (`Back+Start`, `L3+R3`, ...), hold time, text
   size, the reminder, and `FrameGenToggle` (see below).
 
-What it shows (1.7.13 layout): every row has a **plain name** with the technical id small and dim after it (`CPU waits sleep instead of spinning  (W6)`), grouped under the headers **Display & overlay**, **Frame generation**, **Performance fixes (safe)**, **Experimental** (CPU / GPU Proton), **Diagnostics / logging**, **Next launch** and **Save & exit**. The bottom of the panel explains the selected row in two lines: what it does, then whether it changes the picture or only timing, whether it applies now or at the next launch, and the measured effect where known (for example `CPU only: no fps change on the Ally`, `About 0 on the Ally, 2-3 % on PC`). The list scrolls when it does not fit (`rows a-b of N` in the title).
+What it shows (1.7.13 layout): every row has a **plain name** with the technical id small and dim after it (`CPU waits sleep instead of spinning  (W6)`), grouped under the headers **Display & overlay**, **Frame generation**, **Performance fixes (safe)**, **Experimental** (CPU / GPU Proton), **Diagnostics / logging**, **Next launch** and **Save**. The bottom of the panel explains the selected row in two lines: what it does, then whether it changes the picture or only timing, whether it applies now or at the next launch, and the measured effect where known (for example `CPU only: no fps change on the Ally`, `About 0 on the Ally, 2-3 % on PC`). The list scrolls when it does not fit (`rows a-b of N` in the title).
 * **Game's own performance display:** Nioh 3 has no retail setting for it. The KTGL fps overlay (`GfxDevice+0x76F0`) is compiled out (`notes\osd-design.md` section 1A), so the menu row says `not in this game build`; the mod's own counter is the one to use.
 
 Details by group (older description):

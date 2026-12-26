@@ -1,5 +1,6 @@
 // early_lookup_body.h - the same checks for both pattern lookups (early_lookup_c.c: common/gamerva.h, early_lookup_cpp.cpp:
 // shared/gamerva_impl.h). A fake game image whose code section is noise ("encrypted"), then half real, then real.
+// With OLDER_ROW / OLDER_PATTERN / OLDER_OFFSET (a row that also has the pattern of an older game version) step 8 runs, too.
 // The including file defines: STEP (every how many table rows one is taken), LOOKUP(rva), VERIFY(), SCANS(), RESET(base), COUNT, IS_CODE(i), PATTERN(i), OFFSET(i), RVA(i).
 #include <stdio.h>
 #include <stdlib.h>
@@ -44,6 +45,30 @@ static void Plant(uint32_t at, const char* pat) {
         while (*c && *c != ' ') ++c;
     }
 }
+#ifdef OLDER_ROW
+// 8. an older version's pattern counts only when the row's own one is nowhere, and only if it is there exactly once
+static void Older(void) {
+    static const struct { int own, old, want; const char* what; } k[] = {  // how often each is planted; want 1 = the own place, 2 = the older one's, 0 = none
+        {0, 1, 2, "the older pattern alone"}, {1, 1, 1, "the own pattern goes first"}, {1, 0, 1, "the own pattern alone"},
+        {2, 1, 0, "the own one is not unique: no other is tried"}, {0, 2, 0, "the older one is not unique"}, {0, 0, 0, "neither"}};
+    uint8_t* const clean = (uint8_t*)malloc(kTextLen);
+    memcpy(clean, g_plain, kTextLen);
+    for (int t = 0; t < 6; ++t)
+        for (int verify = 0; verify < 2; ++verify) {  // asked for alone, and with all the others in one pass
+            const uint32_t own = 0x200123, old = 0x280123;
+            memcpy(g_plain, clean, kTextLen);
+            for (int i = 0; i < k[t].own; ++i) Plant(own + (uint32_t)i * 0x1000, PATTERN(OLDER_ROW));
+            for (int i = 0; i < k[t].old; ++i) Plant(old + (uint32_t)i * 0x1000, OLDER_PATTERN);
+            Decrypt(0, kTextLen);
+            RESET((uintptr_t)g_img);
+            if (verify) VERIFY();
+            OK(LOOKUP(RVA(OLDER_ROW)) == (k[t].want == 1 ? kText + own + OFFSET(OLDER_ROW) : k[t].want == 2 ? kText + old + OLDER_OFFSET : 0u), k[t].what);
+            if (verify) OK(LOOKUP(RVA(g_idx[2])) == g_at[2], "the other rows are found as before");
+        }
+    memcpy(g_plain, clean, kTextLen);
+    free(clean);
+}
+#endif
 static int Body(const char* name) {
     int n = 0;
     LONG s0;
@@ -122,6 +147,10 @@ static int Body(const char* name) {
     VERIFY();
     Decrypt(0, kTextLen);
     OK(LOOKUP(RVA(g_idx[2])) == g_at[2], "found after a Verify on encrypted code");
+
+#ifdef OLDER_ROW
+    Older();
+#endif
 
     printf("%s: %s (1M lookups of a real miss: %llu ms)\n", name, g_bad ? "FAILED" : "ALL PASSED", t0);
     return g_bad != 0;

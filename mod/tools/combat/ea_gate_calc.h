@@ -10,7 +10,7 @@
 
 #define EA_GATE_MAX 8          /* bosses tracked at once (a rush fight has 1..4) */
 #define EA_GATE_FRAME_MS 16.667 /* decide frames are 60 fps frames */
-// 2.0.16-test10 rhythm (user 01:39 'random rhythm ... not full randomness'): the cooldown after a cancel is cdMs +-EA_GATE_JITTER %,
+// 2.0.16-test10 rhythm (random, but not fully random): the cooldown after a cancel is cdMs +-EA_GATE_JITTER %,
 // and once it is over the chance ramps per attack that did not cancel: chance, then halfway to 100, then 100 (EA_GATE_RAMP_STEPS
 // attacks at most), so cancels land about one jittered cooldown apart: never in clumps, never a long drought.
 #define EA_GATE_JITTER 25

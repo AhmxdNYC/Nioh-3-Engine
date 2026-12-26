@@ -99,7 +99,7 @@ class ModTurnedOff(unittest.TestCase):
         (out / "b.cmd").write_text((f'@call "{SETUP}" >nul\n' if SETUP.is_file() else "") +
                                    f'@cl /nologo /MT "{out / "host.c"}" /Fo"{out}\\\\" /Fe"{out / "host.exe"}"\n', encoding="ascii")
         r = subprocess.run(["cmd", "/d", "/c", str(out / "b.cmd")], capture_output=True, text=True)
-        if not (out / "host.exe").is_file():
+        if r.returncode or not (out / "host.exe").is_file():
             raise AssertionError(r.stdout + r.stderr)
 
     def setUp(self):

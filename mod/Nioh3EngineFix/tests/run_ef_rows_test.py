@@ -10,13 +10,13 @@ rows = [SRC / "ef_rows.cpp"] + sorted(SRC.glob("ef_rows_*.cpp"))
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     out = pathlib.Path(tmp)
     batch = out / "build.cmd"
-    batch.write_text('@echo off\n' + (f'call "{setup}" >nul\nif errorlevel 1 exit /b 1\n' if setup.exists() else '') +
-                     f'{CL} "{HERE / "ef_rows_calc_test.cpp"}" /Fo"{out}\\\\" /Fe"{out / "calc.exe"}"\nif errorlevel 1 exit /b 1\n' +
+    batch.write_text('@echo off\n' + (f'call "{setup}" >nul || exit /b 1\n' if setup.exists() else '') +
+                     f'{CL} "{HERE / "ef_rows_calc_test.cpp"}" /Fo"{out}\\\\" /Fe"{out / "calc.exe"}" || exit /b 1\n' +
                      f'{CL} "{HERE / "ef_rows_test.cpp"}" ' + ' '.join(f'"{p}"' for p in rows) +
-                     f' /Fo"{out}\\\\" /Fe"{out / "rows.exe"}"\nif errorlevel 1 exit /b 1\n' +
+                     f' /Fo"{out}\\\\" /Fe"{out / "rows.exe"}" || exit /b 1\n' +
                      f'{CL} "{HERE / "ef_rows_gpu_test.cpp"}" ' + ' '.join(f'"{p}"' for p in rows) +
-                     f' /Fo"{out}\\\\" /Fe"{out / "gpu.exe"}"\nif errorlevel 1 exit /b 1\n' +
-                     f'cl /nologo /LD /MT /D_CRT_SECURE_NO_WARNINGS /std:c11 "{HERE / "fake_core.c"}" /Fo"{out}\\\\" /Fe"{out / "fake_core.dll"}"\nif errorlevel 1 exit /b 1\n' +
+                     f' /Fo"{out}\\\\" /Fe"{out / "gpu.exe"}" || exit /b 1\n' +
+                     f'cl /nologo /LD /MT /D_CRT_SECURE_NO_WARNINGS /std:c11 "{HERE / "fake_core.c"}" /Fo"{out}\\\\" /Fe"{out / "fake_core.dll"}" || exit /b 1\n' +
                      f'{CL.replace(" /WX", "").replace(" /D_CRT_SECURE_NO_WARNINGS", "")} /O2 /Gy {menu_src.CL} "{HERE / "ef_rows_remote_test.cpp"}" ' + ' '.join(f'"{p}"' for p in rows) +
                      f' /Fo"{out}\\\\" /Fe"{out / "remote.exe"}" /link /OPT:REF kernel32.lib user32.lib\nexit /b %errorlevel%\n')
     r = subprocess.run(["cmd.exe", "/d", "/c", str(batch)], capture_output=True, text=True)
@@ -30,6 +30,11 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             shutil.copy(out / "fake_core.dll", out / name)
     cmds = [[out / "calc.exe"], [out / "rows.exe", HERE / "golden", out], [out / "gpu.exe", HERE / "golden", out / "gpu"],
             *([d / "remote.exe", HERE / "golden", d, p] for d, p in ((out / ("remote_gpu" if p == "gpu" else p), p) for p in ("game", "cpu_live", "cpu_boot", "fg_live", "fg_boot", "gpu", "reload")))]
+    if "--write" in sys.argv:  # the golden files anew: look at the diff before it is committed
+        G = HERE / "golden"
+        for cmd in cmds[1:-1]:
+            page = cmd[3] if len(cmd) > 3 else ""
+            cmd.append(G / ("ef_rows_game.txt" if "rows.exe" in str(cmd[0]) else "ef_rows_gpu.txt" if "gpu.exe" in str(cmd[0]) else f"ef_rows_remote_{page}.txt"))
     runs = [subprocess.Popen([str(c) for c in cmd], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) for cmd in cmds]  # each has its own ini
     code = 0
     for r in runs:

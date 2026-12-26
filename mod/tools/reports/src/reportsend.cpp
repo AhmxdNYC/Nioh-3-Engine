@@ -33,7 +33,7 @@ constexpr size_t kBodyCap = 256 * 1024;  // site cap (api/report.py MAX_BODY)
 constexpr size_t kTextCap = 1000;
 constexpr int kInputCap = 400;  // of the site
 // site/feedback-api/report_api.py MAX_EVENTS / MAX_SNAPSHOT: one over = HTTP 400 "events must be a list of at most 200
-// objects" (v1.8.77, human #174910: d28e4466 added 90 key-line events on top of the 240 tail lines).
+// objects" (v1.8.77, d28e4466 added 90 key-line events on top of the 240 tail lines).
 constexpr size_t kMaxEvents = 200;
 constexpr size_t kSnapshotCap = 220 * 1024 - 64;
 
@@ -105,7 +105,7 @@ void DropCutLine(std::string& s, size_t cap) {
     s.erase(0, nl == std::string::npos ? s.size() : nl + 1);
 }
 
-// human #128257: the Report box attaches the file a module names for reports (ReportFile= in its manifest; the Player Log tool's
+// the Report box attaches the file a module names for reports (ReportFile= in its manifest; the Player Log tool's
 // Nioh3PlayerLog.txt), so a hold or slow-motion report carries the PAD / ACT / CLK timeline without the player sending it by hand.
 // Newest kPlayerLogCap bytes (whole lines), placed before the settings sections: the 256 KB body trim cuts the snapshot's END (module
 // lists) first, so it survives a large snapshot. No file (never switched on) = snapshot unchanged.
@@ -244,7 +244,7 @@ void TailLinesAt(const std::wstring& path, const char* mod, int maxLines, std::v
         out.push_back(std::string("{\"mod\":") + JsonString(mod) + ",\"event\":\"log\",\"fields\":{\"line\":" + JsonString(ln) + "}}");
 }
 
-// human #174843 (report #199): the 40/80-line tails above are all spam (ACTLOG / HOLDPRESS / InvLog), so a Ki or Dark Realm
+// report #199: the 40/80-line tails above are all spam (ACTLOG / HOLDPRESS / InvLog), so a Ki or Dark Realm
 // report carried no TOKOYAMI / KIBREAK line and no FULLRATE120 / AISTEPREAL install line. Key lines: the lines whose tag
 // (first word after the "[time] " stamp) is a boss-Ki / Dark Realm / 120-cap timer tag, from the log's first 256 KB
 // (install lines, max 16) and its newest 4 MB (newest maxLines). They go in the snapshot text as one "-- key log lines --"
@@ -448,7 +448,7 @@ std::string WithKeyLines(const std::string& snapshot) {
 // Players open the menu, then type for minutes; the 80-line log tail above then holds only menu-time lines (report #228:
 // 5 s of AILOG, 300 s after the menu opened, enemies 21-29 m away), never the fight the report is about. This section keeps
 // kAiLines AILOG lines stamped inside [menu open - kAiWindowS, menu open]: the newest kAiRecent in full, the rest spread evenly
-// over the older part of the window (pc #192157: 220 newest lines covered only the last 21 s of a 3 min fight; AILOG writes up to
+// over the older part of the window (220 newest lines covered only the last 21 s of a 3 min fight; AILOG writes up to
 // 600 lines/min). Lines after the menu opened are counted, not copied. No menu window (crash report, or no frozen perf window) = the newest lines up to now.
 // kAiLineChars: GH #244 (regression #193358) appends a ' | tmr ...' tail (~62 chars) to lines of 226-238, so 260 cut it off in
 // every report; 340 kept it whole. #193496 adds ' c1a .. prev a/b' (~36 chars): 380. GH #290 (v2.0.20) adds the ' | rate v ..
@@ -538,7 +538,7 @@ long long MenuOpenMs(const std::string& perfJson) {
     const double s = atof(perfJson.c_str() + at + 14);
     return s > 0.0 && s < 86400.0 ? (long long)(s * 1000.0) : 0;
 }
-// GH #228 / pc #192103 / GH #238: the menu's own clock decides (ms since game time last ran before the Report box; 0 = it ran
+// GH #228 / GH #238: the menu's own clock decides (ms since game time last ran before the Report box; 0 = it ran
 // until the send, so the window ends now). perfsnap's menu_open_s only when there is no menu clock at all (older host).
 long long PickMenuMs(bool haveClock, unsigned long long menuClockMs, const std::string& perfJson) {
     if (haveClock) return menuClockMs < 86400000ULL ? (long long)menuClockMs : 0;
@@ -714,10 +714,10 @@ std::string ReadSnapshot() {
     std::vector<std::wstring> dirs = side_logs::Folders(roots, true);  // every module writes its own <Module>.skipped.txt
     dirs.push_back(g_dir);
     snapshot = AttachPatternSkips(snapshot, ReadPatternSkips(dirs, GetCurrentProcessId()));  // #159253
-    snapshot = WithKeyLines(snapshot);  // human #174843; a text section, not events (#174910)
+    snapshot = WithKeyLines(snapshot);  // a text section, not events (#174910)
     return WithModules(snapshot, side_logs::Modules(roots), roots);
 }
-// + the player log (human #128257), last: it takes the room that is left
+// + the player log, last: it takes the room that is left
 std::string AddPlayerLog(const std::string& snapshot, size_t otherJson) {
     std::string out = snapshot;
     for (int32_t i = 0, n = roster::Count(); i < n; ++i) {

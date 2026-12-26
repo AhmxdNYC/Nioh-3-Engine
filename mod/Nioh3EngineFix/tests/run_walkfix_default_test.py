@@ -45,7 +45,7 @@ int wmain(int, wchar_t** argv) {
 }
 ''', encoding="utf-8")
 exe = OUT / "walkfix_default_test.exe"; batch = OUT / "build.cmd"
-batch.write_text('@echo off\n' + (f'call "{setup}" >nul\nif errorlevel 1 exit /b 1\n' if setup else '') +
+batch.write_text('@echo off\n' + (f'call "{setup}" >nul || exit /b 1\n' if setup else '') +
     f'cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /permissive- /DUNICODE /D_UNICODE "{src}" /Fo"{OUT}\\\\" /Fe"{exe}" /link kernel32.lib\nexit /b %errorlevel%\n')
 r = subprocess.run(["cmd.exe", "/d", "/c", str(batch)], capture_output=True, text=True)
 if r.returncode: print(r.stdout[-4000:], r.stderr[-2000:]); sys.exit("build failed")

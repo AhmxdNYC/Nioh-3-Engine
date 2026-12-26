@@ -78,9 +78,9 @@ int main() {
     Pump(); Pump();
     s = Snap(t0, s0);
     EXPECT(s.flags & N3PG_F_OPEN);
-    EXPECT(s.row_count == 6);  // title, Mod menu, Close, 10, 11, Back
+    EXPECT(s.row_count == 4);  // title, 10, 11, Back
     EXPECT(!strncmp(s.rows[0].text, "Fake - page 1", 13));
-    EXPECT(strstr(s.rows[1].text, "Mod menu") && s.rows[3].selected == 1);  // cursor on the first page row
+    EXPECT(s.rows[1].selected == 1);  // cursor on the first page row
     EXPECT(!(Snap(t1, s1).flags & N3PG_F_OPEN));  // the other tab is not open
     // Down, Right on row 11
     EXPECT(t0->post(s0, s.generation, N3PG_DOWN) == N3PG_OK); Pump(); s = Snap(t0, s0);
@@ -91,20 +91,17 @@ int main() {
     EXPECT(pk::Page() == 2 && !strncmp(s.rows[0].text, "Fake - page 2", 13));
     EXPECT(t0->post(s0, s.generation, N3PG_BACK) == N3PG_OK); Pump(); Pump(); s = Snap(t0, s0);
     EXPECT(pk::Page() == 1 && pk::Sel() == 1);
-    // Accept on 'Mod menu' closes with HOST_MENU
-    EXPECT(t0->post(s0, s.generation, N3PG_UP) == N3PG_OK); Pump(); s = Snap(t0, s0);
-    EXPECT(t0->post(s0, s.generation, N3PG_UP) == N3PG_OK); Pump(); s = Snap(t0, s0);
-    EXPECT(t0->post(s0, s.generation, N3PG_UP) == N3PG_OK); Pump(); s = Snap(t0, s0);
-    EXPECT(pk::Sel() == -2);
-    EXPECT(t0->post(s0, s.generation, N3PG_ACCEPT) == N3PG_OK); Pump(); Pump(); s = Snap(t0, s0);
-    EXPECT(!(s.flags & N3PG_F_OPEN) && (s.flags & N3PG_F_HOST_MENU));
-    // RESUME on tab 1 opens its root; RESUME on tab 0 comes back on page 1, row 'Mod menu' where it was left
+    // Back (B) on the first page leaves it
+    EXPECT(t0->post(s0, s.generation, N3PG_BACK) == N3PG_OK); Pump(); s = Snap(t0, s0);
+    EXPECT(!(s.flags & (N3PG_F_OPEN | N3PG_F_HOST_MENU)) && (s.flags & N3PG_F_CLOSE_REQ));
+    Pump(); s = Snap(t0, s0);
+    // RESUME on tab 1 opens its root; RESUME on tab 0 comes back on page 1, row 11 where it was left
     EXPECT(t1->post(s1, s.generation, N3PG_RESUME) == N3PG_OK); Pump(); Pump();
     s = Snap(t1, s1);
     EXPECT((s.flags & N3PG_F_OPEN) && pk::Page() == 3 && pk::CurrentTab() == 1);
     EXPECT(!(Snap(t0, s0).flags & N3PG_F_OPEN));
     EXPECT(t0->post(s0, s.generation, N3PG_RESUME) == N3PG_OK); Pump(); Pump();
-    EXPECT(pk::Page() == 1 && pk::Sel() == -2 && pk::CurrentTab() == 0);
+    EXPECT(pk::Page() == 1 && pk::Sel() == 1 && pk::CurrentTab() == 0);
     // tab 1's row 30 jumps to page.Other: CLOSE_REQ + GOTO, goto_tab names it; a later open clears it
     s = Snap(t1, s1);
     EXPECT(t1->post(s1, s.generation, N3PG_OPEN) == N3PG_OK); Pump(); Pump();

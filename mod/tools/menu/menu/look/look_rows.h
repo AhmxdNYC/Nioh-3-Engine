@@ -29,7 +29,7 @@ inline Place PosYPlace() { return g_active ? Place{&g_cfg.lookPosY, 50, 0, 100} 
 struct Group {
     std::string name;
     std::vector<int> rows;  // the menu row ids inside
-    int on = 0, warn = 0;
+    int on = 0, warn = 0, mods = 0;
     bool open = false;
     bool settings = false;  // links to the mods' own tabs, no switches
 };
@@ -53,7 +53,8 @@ inline std::vector<Group> Groups() {
     for (int i = 0; i < (int)modtabs::g_names.size() && i < kModsOnMax; ++i) {
         const char* n = modtabs::GroupOf(i);
         Group& x = at(!n[0] || !_stricmp(n, "Installed Mods") ? "Other mods" : n);
-        x.rows.push_back(kModsOnFirst + i);
+        AddModRows(i, [&](int id) { x.rows.push_back(id); });
+        ++x.mods;
         x.on += i >= (int)modtabs::g_on.size() || modtabs::g_on[i];
         x.warn += ModWarns(i, nullptr);
     }

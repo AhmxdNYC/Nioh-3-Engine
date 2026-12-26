@@ -29,6 +29,8 @@ bool IsFgActive() { return false; }
 bool Failed() { return false; }
 }
 static std::wstring g_ini;
+static volatile LONG g_rounds = 0;  // saves of the rows' own keys that were started
+static void CountLog(const char* fmt, ...) { if (strstr(fmt, "save: writing")) InterlockedIncrement(&g_rounds); }
 static std::string Slurp(const std::wstring& f) { std::ifstream s(f.c_str(), std::ios::binary); std::stringstream o; o << s.rdbuf(); return o.str(); }
 static void Spit(const std::wstring& f, const std::string& t) { std::ofstream(f.c_str(), std::ios::binary) << t; }
 
@@ -50,7 +52,7 @@ static std::string Next() {  // everything a preset decides, as a start with thi
     std::string o;
     for (int i = 0; i < extraperf::kNumOpts; ++i)
         if (extraperf::Key(i)[0]) o += std::string(extraperf::Key(i)) + "=" + std::to_string(extraperf::Level(i)) + " ";
-    o += "XRES=" + std::to_string(extraperf::PendingRes()) + " Renew=" + std::to_string(extraperf::SkipRenewFilterLevel()) + " Distance=" + std::to_string(extraperf::RdPct());
+    o += "XRES=" + std::to_string(extraperf::PendingRes()) + " Distance=" + std::to_string(extraperf::RdPct());
     const vrscfg::Ini v = vrscfg::Read(g_ini.c_str());  // vrs_ceiling.cpp Start
     const bool preset = vrscfg::PresetTurnsOn(v);
     const int mode = preset ? vrscfg::kPresetMode : vrscfg::Mode(v.mode);
@@ -91,12 +93,13 @@ static std::string With(std::string text, const std::string& key, int v) {
     return text.replace(a, text.find('\r', a) - a, std::to_string(v));
 }
 // One game: level | shading (A: on / off) | shading+ | shading- | far | near (render distance) | other (a row of another kind) | pick <preset> | forge <preset>
-// | config far / level / preset / both / filter / locked (the ini cannot be written: the save fails once and ends): typed on the "All config" pages (both = and World shading on its own page)
+// | config far / level / preset / both / filter / locked / both locked (locked = the ini cannot be written: the save fails once and ends): typed on the "All config" pages (both = and World shading on its own page)
 static int Game(const std::string& act, int preset) {
     Levers();
     efrows::RowHost h;
     h.iniPath = g_ini.c_str();
     h.knownBuild = true;
+    h.log = CountLog;
     efrows::Start(h);
     if (act == "forge") {  // Mod Forge picks a preset while the game runs, then the player changes a level
         Spit(g_ini, With(With(Slurp(g_ini), "Preset", preset), "FrameWarp", 1));
@@ -109,18 +112,26 @@ static int Game(const std::string& act, int preset) {
     if (act == "pick") Pick(preset);
     else if (act == "other") Press("Barriers", 0);
     else if (act.rfind("shading", 0) == 0) Press("VRS", act.back() == '+' ? 1 : act.back() == '-' ? -1 : 0);
-    else if (act == "config far" || act == "config locked" || act == "config both") Type("ExtraPerf.RenderDistance", "0.90");
-    else if (act == "config filter") Type("ExtraPerf.SkipRenewFilter", "0");
+    else if (act == "config far" || act == "config locked" || act.rfind("config both", 0) == 0) Type("ExtraPerf.RenderDistance", "0.90");
     else if (act == "config level") Type("ExtraPerf.XSHD", "1");
     else if (act == "config preset") {  // the preset the player types there stays, also with a level typed along
         Type("ExtraPerf.XSHD", "1");
         Type("ExtraPerf.Preset", std::to_string(preset).c_str());
     } else if (act == "far" || act == "near") Press("RenderDistance", act == "far" ? 1 : -1);
     else Press("XSHD", extraperf::Level(extraperf::kShadowDist) ? -1 : 1);
-    if (act == "config both") Press("VRS", 0);
-    if (act == "config locked") SetFileAttributesW(g_ini.c_str(), FILE_ATTRIBUTE_READONLY);
+    if (act.rfind("config both", 0) == 0) Press("VRS", 0);
+    const bool locked = act.find("locked") != std::string::npos;
+    if (locked) SetFileAttributesW(g_ini.c_str(), FILE_ATTRIBUTE_READONLY);
     Save();
     SetFileAttributesW(g_ini.c_str(), FILE_ATTRIBUTE_NORMAL);
+    if (!locked) return 0;
+    N3SectionStatus s{};
+    while (efrows::Table()->status(&s, sizeof s) == N3SEC_BUSY) Sleep(0);
+    if (s.save != N3SEC_SAVE_FAILED || !s.save_error || g_rounds > 1) {
+        printf("a locked ini: save state %u, error %u, %ld rounds\n", s.save, s.save_error, g_rounds);
+        return 1;
+    }
+    if (act == "config both locked") Save();  // the menu closes again and the file can be written: nothing was lost
     return 0;
 }
 static std::string OtherShadow(std::string p) {  // the picture after one press on Shadow distance
@@ -131,7 +142,7 @@ static std::string OtherShadow(std::string p) {  // the picture after one press 
 static std::string OtherShading(std::string p, const char* act) {  // ... on World shading: off is 0/0, the presets' own is strength 4
     const size_t at = p.find("VRS=") + 4;
     vrsmenu::Values v = p.substr(at) == "0/0" ? vrsmenu::Values{} : vrsmenu::StrengthValues(4);
-    if (!strcmp(act, "shading")) v = v.mode ? vrsmenu::Values{} : vrsmenu::StrengthValues(4);
+    if (!strcmp(act, "shading")) v = v.mode ? vrsmenu::Values{} : vrsmenu::StrengthValues(vrsmenu::kDefaultStrength);  // nothing on before
     else vrsmenu::Step(v, vrsmenu::kRowStrength, strchr(act, '+') ? 1 : -1);
     return p.substr(0, at) + std::to_string(v.mode) + "/" + std::to_string(v.mode == 1 || v.mode == 2 ? v.wide : 0);
 }
@@ -150,7 +161,7 @@ int wmain(int argc, wchar_t** argv) {
     }
     if (argc < 2) return 2;  // <scratch folder>
     const std::string shipped = "[ExtraPerf]\r\nEnabled=1\r\nPreset=0\r\nXCLD=0\r\nXFOG=0\r\nXGI=0\r\nXSHD=0\r\nXSHF=0\r\nXLOD=0\r\nXTER=0\r\nXPRT=0\r\nXAO=0\r\nXFOGS=0\r\nXSSR=0\r\n"
-        "XSHARP=0\r\nXRES=0\r\nRenderDistance=1.00\r\nParticleAmount=100\r\nSkipRenewFilter=0\r\n[Latency]\r\nFrameWarp=0\r\n"
+        "XSHARP=0\r\nXRES=0\r\nRenderDistance=1.00\r\nParticleAmount=100\r\n[Latency]\r\nFrameWarp=0\r\n"
         "[Perf]\r\nVrsCeiling=0\r\nVrsLayouts=7\r\nVrsRate=0\r\nVrsSkipSkinned=1\r\nVrsKeepCharacters=1\r\nVrsWideExclude=0\r\n";
     const std::string levels = With(With(With(With(shipped, "XGI", 1), "XFOGS", 2), "XRES", 1), "XSHF", 1);  // the player's own from before: the preset hides them
     struct Case {
@@ -178,12 +189,9 @@ int wmain(int argc, wchar_t** argv) {
             const std::string at90 = as.substr(0, d) + "90" + as.substr(as.find(' ', d));
             cases.push_back({name + ", render distance typed on All config", ini, "config far", 0, at90});
             cases.push_back({name + ", render distance typed on All config and World shading pressed", ini, "config both", 0, OtherShading(at90, "shading")});
+            cases.push_back({name + ", the same with the ini read-only at the first close", ini, "config both locked", 0, OtherShading(at90, "shading")});
             cases.push_back({name + ", a level typed on All config", ini, "config level", 0, as.substr(0, sh) + "1" + as.substr(sh + 1)});
             cases.push_back({name + ", render distance typed on All config, the ini is read-only", ini, "config locked", 0, as});
-            const std::string skips = With(ini, "SkipRenewFilter", 1);
-            std::string kept = start(skips);
-            kept[kept.find("Renew=") + 6] = '0';
-            cases.push_back({name + ", the skipped post filter turned off on All config", skips, "config filter", 0, kept});
             const int typed = p == 8 ? 6 : 8;
             cases.push_back({name + ", then another preset typed on All config", ini, "config preset", typed, start(With(With(own, "Preset", typed), "XSHD", 1))});
             if (p == 2 || p == 4 || p == 6 || p == 8) cases.push_back({name + " from Mod Forge while the game runs, one level changed", own, "forge", p, OtherShadow(as)});

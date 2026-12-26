@@ -27,7 +27,7 @@ namespace Shrine {
         public IList<UninstallRow> Rows { get; set; }
     }
 
-    // More > Uninstall... It works without a session that could be opened, so also when the mods or their files are broken.
+    // Uninstall in the sidebar, or More > Uninstall... It works without a session that could be opened, so also when the mods or their files are broken.
     // The window calls Refresh when it shows the page, and closes the program on CloseWanted without writing anything.
     public sealed class UninstallPage : ForgePage {
         public Action<Action> Worker = work => ThreadPool.QueueUserWorkItem(delegate { work(); });
@@ -63,10 +63,7 @@ namespace Shrine {
         public bool CanUninstall { get { return BusyText == null && DoneText == null && plan != null && plan.Blocked == null && !plan.Nothing; } }
 
         string Folder {
-            get {
-                string exe = ForgePlatform.ExePath();
-                return root ?? Session.Root ?? EngineLayout.FindGame(string.IsNullOrEmpty(exe) ? null : Path.GetDirectoryName(exe));
-            }
+            get { return root ?? Session.Root ?? EngineLayout.FindGameOf(ForgePlatform.ExePath()); }
         }
 
         public void Refresh() { Read(false); }

@@ -27,7 +27,7 @@ def main():
     if not kmods:
         bad.append("no kMods entry read")
     bad += [f"{m.name}: Order={m.order} is used twice" for a, m in zip(mods, mods[1:]) if a.order == m.order != gen_modules.NO_ORDER]
-    for name, src, pat in (("BossRematch", "boss_rematch/common/addon.h", r'define ADDON_VERSION "([^"]+)"'),
+    for name, src, pat in (("BossRush", "bossrush/one/common/addon.h", r'define ADDON_VERSION "([^"]+)"'),
                            ("Training", "training/training_pipes.h", r"int Nioh3Training_Version\(void\) \{ return (\d+); \}")):
         with open(os.path.join(ROOT, "mod", *src.split("/")), encoding="utf-8", errors="replace") as f:
             code = re.search(pat, f.read())

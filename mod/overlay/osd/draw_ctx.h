@@ -342,7 +342,8 @@ void BuildLayers(UINT W, UINT H) {
     for (int i = 0; i < kLayers; ++i) {
         const ExtLayer& L = g_layer[i];
         if (LayerFailed(i) || !L.on || !L.px || L.w <= 0 || L.h <= 0 || L.alpha <= 0.0f || nowMs - L.stampMs > (uint64_t)kLayerStaleMs) continue;
-        if (i == kRushLayer && g_rushLayerHide) continue;  // Boss Rush HUD: hidden under a game menu / the mod menu (osd/rushhud.h)
+        // hidden over a game menu / the mod menu, whoever sent it (the sender need not ask)
+        if (i == kRushLayer ? g_rushLayerHide : i != kMenuLayer && g_menu->hide_layer(i)) continue;
         if (g_n >= kMaxInst) break;
         // caller pixels -> back buffer pixels (the same when the back buffer matches the client area); whole pixels keep it sharp
         const float sx = (float)W / (float)L.refW, sy = (float)H / (float)L.refH;

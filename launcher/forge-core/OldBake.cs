@@ -26,7 +26,7 @@ namespace Shrine {
             string[] real = Names.Select(n => Path.Combine(pkg, n)).ToArray(), orig = real.Select(r => r + RdbSkins.OrigSuffix).ToArray();
             if (!File.Exists(sp) && !orig.Any(File.Exists)) return BodyPartMasks.RemoveOldLayer(root);
             foreach (string p in real.Concat(orig).Concat(new[] { sp }))
-                if (File.Exists(p) && AtomicIo.IsLink(p)) throw new IOException("package\\" + Path.GetFileName(p) + " is a link." + Help);
+                if (File.Exists(p) && AtomicIo.IsLink(p)) throw new IOException(ForgePath.Shown("package\\") + Path.GetFileName(p) + " is a link." + Help);
             var st = RdbSkins.LoadRdbState(sp);
             string[] was = { st.OrigRdbSha256, st.OrigRdxSha256 }, baked = { st.PatchedRdbSha256, st.PatchedRdxSha256 };
 
@@ -36,28 +36,28 @@ namespace Shrine {
                 string now = RdbSkins.Sha256File(real[i]), kept = File.Exists(orig[i]) ? RdbSkins.Sha256File(orig[i]) : "";
                 if (Same(now, was[i]) || Same(now, kept)) continue;                    // already the original
                 if (Same(now, baked[i])) {
-                    if (kept.Length == 0) throw new IOException("The original package\\" + Names[i] + " that outfit mods replaced is gone." + Help);
-                    if (was[i].Length > 0 && !Same(kept, was[i])) throw new IOException("The saved original of package\\" + Names[i] + " is damaged." + Help);
+                    if (kept.Length == 0) throw new IOException(ForgePath.Shown("The original package\\") + Names[i] + " that outfit mods replaced is gone." + Help);
+                    if (was[i].Length > 0 && !Same(kept, was[i])) throw new IOException(ForgePath.Shown("The saved original of package\\") + Names[i] + " is damaged." + Help);
                     put[i] = true;
                 } else if (baked[i].Length == 0) {
                     // the state file is lost: the file is ours only when what it adds to the original are data files of our own outfits
                     List<string> added;
                     int k = Ours(root, orig[1], real[1], out added);
-                    if (k < 0 || (k == 1 && kept.Length == 0)) throw new IOException("Mod Forge cannot tell whether package\\" + Names[i] + " is the original." + Help);
+                    if (k < 0 || (k == 1 && kept.Length == 0)) throw new IOException(ForgePath.Shown("Mod Forge cannot tell whether package\\") + Names[i] + " is the original." + Help);
                     put[i] = k == 1;
                     if (put[i]) st.ManagedFdatas = st.ManagedFdatas.Concat(added).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
                 } else if (RdbSkins.FdataNames(File.ReadAllBytes(real[1])).Any(n => st.ManagedFdatas.Contains(n, StringComparer.OrdinalIgnoreCase))) {
                     // changed since, and root.rdx still names our outfits' files: another tool's edit, neither an original nor ours
-                    throw new IOException("Another program changed package\\" + Names[i] + " while outfits were in it." + Help);
+                    throw new IOException(ForgePath.Shown("Another program changed package\\") + Names[i] + " while outfits were in it." + Help);
                 }                                                                       // else: Steam wrote a newer one; that is the original now
             }
             var vanilla = new HashSet<string>(RdbSkins.FdataNames(File.ReadAllBytes(put[1] ? orig[1] : real[1])), StringComparer.OrdinalIgnoreCase);
-            if (vanilla.Count == 0) throw new IOException("package\\root.rdx cannot be read." + Help);
+            if (vanilla.Count == 0) throw new IOException(ForgePath.Shown("package\\root.rdx cannot be read.") + Help);
             BodyPartMasks.RemoveOldLayer(root);
             for (int i = 0; i < 2; i++) {
                 if (!put[i]) continue;
                 AtomicIo.WriteBytesAtomic(pkg, real[i], File.ReadAllBytes(orig[i]), Names[i] + " is a link.");
-                if (!Same(RdbSkins.Sha256File(real[i]), RdbSkins.Sha256File(orig[i]))) throw new IOException("package\\" + Names[i] + " could not be put back; its original is still there as " + Names[i] + RdbSkins.OrigSuffix + ".");
+                if (!Same(RdbSkins.Sha256File(real[i]), RdbSkins.Sha256File(orig[i]))) throw new IOException(ForgePath.Shown("package\\") + Names[i] + " could not be put back; its original is still there as " + Names[i] + RdbSkins.OrigSuffix + ".");
             }
             // both are originals from here on: the copies, our data files and the state file can go (state last: a crash before
             // that only repeats this)

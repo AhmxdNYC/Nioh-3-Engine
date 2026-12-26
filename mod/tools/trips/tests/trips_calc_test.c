@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include "../trips_scroll_calc.h"
 #include "../trips_calc.h"
+#include "../trips_again_calc.h"
 static int g_n, g_f;
 #define CHECK(c) do { ++g_n; if (!(c)) { ++g_f; printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); } } while (0)
 static int near(float a, float b) { return fabsf(a - b) < 0.05f; }
@@ -176,6 +177,24 @@ int main(void) {
         CHECK(TpNativeStep(13000, 1000, 0, &saw, 1, &tr, 3000, 300000) == TN_READY);
         CHECK(TpNativeStep(16001, 1000, 0, &saw, 1, &tr, 3000, 300000) == TN_WARP);
         CHECK(TpNativeStep(301001, 1000, 0, &saw, 1, &tr, 3000, 300000) == TN_TIMEOUT); }
+    // "Fight again" taken over by the mod whose fight ended there: only its owner, told once, gone when the owner stops renewing it
+    {   TpAgain a; memset(&a, 0, sizeof a);
+        CHECK(!TpAgainLive(&a, 1000) && !TpAgainOffer(&a, "", 1, 1000) && !TpAgainOffer(&a, 0, 1, 1000));
+        CHECK(TpAgainOffer(&a, "BossRush", 1, 1000) && TpAgainLive(&a, 1001) && !TpAgainOffer(&a, "Other", 1, 1002) && !TpAgainOffer(&a, "Other", 0, 1002));
+        CHECK(TpAgainOffer(&a, "BossRush", 1, 1133) && TpAgainOffer(&a, "BossRush", 0, 1210) && !TpAgainLive(&a, 1212));
+        CHECK(TpAgainOffer(&a, "BossRush", 1, 2000) && !TpAgainLive(&a, 5000) && TpAgainOffer(&a, "Other", 1, 5000) && !strcmp(a.owner, "Other")); }
+    // Fight again, step by step
+    {   TfAgain a; memset(&a, 0, sizeof a);
+        CHECK(!TfAsk(&a, 0, "x", 0) && !TfAsk(&a, "", "x", 0) && TfStep(&a, 0, 1, 0) == TF_NOTHING);
+        CHECK(TfAsk(&a, "Training", "x", 1000) == 1 && TfAsk(&a, "Training", "x", 1001) == 2 && !TfAsk(&a, "BossRush", "x", 1002));  // pressed twice; somebody else
+        CHECK(TfStep(&a, 1, 1, 1500) == TF_NOTHING && TfStep(&a, 0, 1, 30000) == TF_HOST && TfStep(&a, 0, 1, 30001) == TF_NOTHING);  // a load runs: after it, once
+        CHECK(TfAsk(&a, "Training", "x", 30500) == 2 && a.st == TF_NONE && TfAsk(&a, "Training", "x", 31100) == 1);
+        CHECK(TfStep(&a, 1, 1, 31100 + TF_LOAD_MS) == TF_LATE && a.st == TF_NONE);  // a load without an end
+        CHECK(TfAsk(&a, "BossRush", "y", 200000) == 1 && !TfTake(&a, "BossRush", 200000) && TfStep(&a, 0, 0, 200010) == TF_TELL && TfStep(&a, 0, 0, 200011) == TF_NOTHING);
+        CHECK(!TfTake(&a, "Training", 200020) && TfTake(&a, "BossRush", 200020) && !TfTake(&a, "BossRush", 200021) && !TfBegan(&a, "Training", 200030) && TfBegan(&a, "BossRush", 200030) && !TfBegan(&a, "BossRush", 200031));
+        CHECK(TfAsk(&a, "BossMatches", 0, 300000) == 1 && TfStep(&a, 0, 0, 300001) == TF_TELL && TfStep(&a, 0, 0, 300001 + TF_TAKE_MS) == TF_LATE && !TfTake(&a, "BossMatches", 310100));  // it never answers
+        CHECK(TfAsk(&a, "BossMatches", 0, 400000) == 1 && TfStep(&a, 0, 0, 400001) == TF_TELL && TfTake(&a, "BossMatches", 400002) && TfAsk(&a, "BossMatches", 0, 400500) == 2 && TfAsk(&a, "BossMatches", 0, 402000) == 1); }  // it was refused there: asked anew
+    CHECK(TpEndMidTravel(0x1CBC, 1) && !TpEndMidTravel(0x1CBC, 0) && !TpEndMidTravel(0, 1));
     printf("trips_calc_test: %d checks, %d failed\n", g_n, g_f);
     return g_f != 0;
 }

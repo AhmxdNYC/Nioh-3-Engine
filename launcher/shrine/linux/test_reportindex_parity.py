@@ -1,6 +1,7 @@
 """ReportIndex.cs (Windows Mod Forge) vs report_index.py / area_rules.py (the reference).
 
-TableParity runs everywhere: it reads the C# tables out of launcher/forge-core/ReportIndex.cs and compares them with area_rules.py.
+TableParity runs everywhere: it reads the C# tables out of launcher/forge-core/ReportIndex.cs, with what the mods declare in catalog.json
+("reportAreas"), and compares them with area_rules.py.
 BuildParity runs on Windows when csc.exe (.NET Framework 4) is present: it builds tests/reportindex_cli.cs + ReportIndex.cs,
 runs both builders over one fixture (the sample() of test_report_index.py) and compares the indexes.
 
@@ -23,13 +24,15 @@ import test_report_index as tri  # noqa: E402
 
 CS = os.path.join(HERE, "..", "..", "forge-core", "ReportIndex.cs")
 CATALOG = os.path.join(HERE, "..", "..", "forge-core", "ModCatalog.cs")
+SETTINGS = os.path.join(HERE, "..", "..", "forge-core", "SettingsCatalog.cs")
+DECLARED = os.path.join(HERE, "..", "catalog.json")
 CLI = os.path.join(HERE, "..", "tests", "reportindex_cli.cs")
 FX = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Microsoft.NET", "Framework64", "v4.0.30319")
 CSC = os.path.join(FX, "csc.exe")
 
 
 def _block(src, name):
-    m = re.search(r"\b" + name + r"\s*=\s*(?:new [^{]*)?\{", src)
+    m = re.search(r"\b" + name + r"\s*=\s*(?:(?:\w+\()?new[ \[][^{]*)?\{", src)
     assert m, name
     i, depth, in_str, verb = m.end(), 1, False, False
     while depth:
@@ -87,11 +90,30 @@ def _entries(block):
     return out
 
 
+def declared():
+    """[(mod, area, {"settings": [...], "tags": [...], "words": [...]})] in the order of catalog.json"""
+    with open(DECLARED, encoding="utf-8") as fh:
+        return [(mod, area, says) for mod, d in json.load(fh).items() for area, says in d.get("reportAreas", {}).items()]
+
+
+def own(area, what):
+    return [w for _, a, says in declared() if a == area for w in says.get(what, [])]
+
+
+def rule_parts(rule):
+    """(the first words, the rest) of a TAG_RULES regex; the order of the words says nothing"""
+    m = re.match(r"\^\((.*?)\)\\b", rule)
+    return (sorted(m.group(1).split("|")), rule[m.end():]) if m else ([], rule)
+
+
 def cs_tables():
     with open(CS, encoding="utf-8") as fh:
         src = fh.read()
     t = {}
-    t["AREAS"] = [tuple(_strings(e)) for e in _entries(_block(src, "Areas"))]
+    t["AREAS"] = []
+    for e in _entries(_block(src, "Areas")):
+        e = re.sub(r'" \+ Declared\("(\w+)", "(\w+)"\)\.First\(\) \+ "', lambda m: own(m.group(1), m.group(2))[0], e)
+        t["AREAS"].append(tuple(_strings(e)))
     t["LEVEL_ALIASES"] = dict(tuple(_strings(e)) for e in _entries(_block(src, "LevelAliases")))
     t["MOD_AREA"] = dict(tuple(_strings(e)) for e in _entries(_block(src, "ModArea")))
     t["PLAYERLOG_KINDS"] = dict(tuple(_strings(e)) for e in _entries(_block(src, "PlayerlogKinds")))
@@ -102,16 +124,16 @@ def cs_tables():
             s = _strings(e)
             out.append((s[0], "".join(s[1:])))
         return out
-    t["TAG_RULES"] = rules("TagRules")
-    t["ENGINEFIX_WORDS"] = [tuple(_strings(e)) for e in _entries(_block(src, "EngineFixWords"))]
+    t["TAG_RULES"] = []
+    for area, rule in rules("TagRules"):
+        first, rest = rule_parts(rule)
+        t["TAG_RULES"].append((area, sorted(first + [w.replace("*", r"\w*") for w in own(area, "tags")]), rest))
+    t["ENGINEFIX_WORDS"] = [(w, area) for mod, area, says in declared() if mod == "Nioh3EngineFix" for w in says.get("words", [])]
     t["MOD_ALIASES"] = dict(tuple(_strings(e)) for e in _entries(_block(src, "ModAliases")))
     t["SECTION_AREA"] = [tuple(_strings(e)) for e in _entries(_block(src, "SectionArea"))]
     t["FIRST_PARTY"] = _strings(_block(src, "FirstParty"))
-    aset = {}
-    for e in _entries(_block(src, "AreaSettings")):
-        s = _strings(e)
-        aset[s[0]] = s[1:]
-    t["AREA_SETTINGS"] = aset
+    switches = dict(tuple(_strings(e)) for e in _entries(_block(src, "Switches")))
+    t["AREA_SETTINGS"] = {a[0]: sorted(own(a[0], "settings") + [s for area, s in switches.items() if area == a[0]]) for a in t["AREAS"]}
     t["GAME_BUILDS"] = {int(m.group(1), 16): m.group(2) for m in re.finditer(r'\{\s*0x([0-9A-Fa-f]+),\s*"([^"]+)"\s*\}', _block(src, "GameBuilds"))}
     t["GPU_VENDORS"] = dict(tuple(_strings(e)) for e in _entries(_block(src, "GpuVendors")))
     m = re.search(r'LatestGame\s*=\s*"([^"]+)"', src)
@@ -126,13 +148,13 @@ class TableParity(unittest.TestCase):
         self.assertEqual(t["LEVEL_ALIASES"], ar.LEVEL_ALIASES)
         self.assertEqual(t["MOD_AREA"], ar.OTHER_MOD_AREA)  # the modules: ModCatalog.cs / mod_catalog.py, both generated (gen_modules.py)
         self.assertEqual(t["PLAYERLOG_KINDS"], ar.PLAYERLOG_KINDS)
-        self.assertEqual(t["TAG_RULES"], [tuple(r) for r in ar.TAG_RULES])
+        self.assertEqual(t["TAG_RULES"], [(a, *rule_parts(r)) for a, r in ar.TAG_RULES])
         self.assertEqual(t["ENGINEFIX_WORDS"], [tuple(r) for r in ar.ENGINEFIX_WORDS])
         self.assertEqual(t["MOD_ALIASES"], ar.OTHER_MOD_ALIASES)
         self.assertEqual(list(t["MOD_ALIASES"]), list(ar.OTHER_MOD_ALIASES))
         self.assertEqual(t["SECTION_AREA"], [tuple(r) for r in ar.SECTION_AREA])
         self.assertEqual(t["FIRST_PARTY"], ar.OTHER_FIRST_PARTY)
-        self.assertEqual(t["AREA_SETTINGS"], ar.OTHER_AREA_SETTINGS)
+        self.assertEqual(t["AREA_SETTINGS"], {a: sorted(s) for a, s in ar.OTHER_AREA_SETTINGS.items()})
         self.assertEqual(t["GAME_BUILDS"], ar.GAME_BUILDS)
         self.assertEqual(t["GPU_VENDORS"], ar.GPU_VENDORS)
         self.assertEqual(t["LATEST_GAME"], ar.LATEST_GAME)
@@ -223,7 +245,8 @@ class BuildParity(unittest.TestCase):
         cls.tmp = tempfile.mkdtemp(prefix="ri-parity-")
         cls.exe = os.path.join(cls.tmp, "ri.exe")
         r = subprocess.run([CSC, "-nologo", "-out:" + cls.exe, "-r:" + os.path.join(FX, "System.Web.Extensions.dll"),
-                            os.path.abspath(CS), os.path.abspath(CATALOG), os.path.abspath(CLI)], capture_output=True, text=True)
+                            "-resource:" + os.path.abspath(DECLARED) + ",Shrine.catalog.json",
+                            os.path.abspath(CS), os.path.abspath(CATALOG), os.path.abspath(SETTINGS), os.path.abspath(CLI)], capture_output=True, text=True)
         if r.returncode:
             raise AssertionError("csc failed:\n" + r.stdout + r.stderr)
 

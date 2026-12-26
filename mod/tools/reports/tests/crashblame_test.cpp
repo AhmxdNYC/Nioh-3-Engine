@@ -1,4 +1,4 @@
-// Offline check of crashblame (the "who crashed" section; human #94391/#94396). Run by run_crashblame_test.py, which
+// Offline check of crashblame (the "who crashed" section). Run by run_crashblame_test.py, which
 // builds blamedll.cpp three ways and copies it next to this exe: ours (our CompanyName) = Nioh3Fake.asi; no version resource
 // = Nioh3Training.asi (ours by shipped name), Nioh3CamKiProbe.asi (ours, unloaded before a crash), Nioh3NoVer.asi (not ours);
 // foreign CompanyName = winmm.dll (Windows DLL name = proxy), other.dll, Nioh3Other.asi (another author's). Real exceptions.

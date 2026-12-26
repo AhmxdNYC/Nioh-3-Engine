@@ -1,7 +1,7 @@
 // sc_remote.cpp - Nioh3SoulCores: \\.\pipe\nioh3soulcores ([Remote] Pipe = 1 in Nioh3SoulCores.ini, default 0 = off). The soul core
 // dev / research commands (spirit ..., tenshin ..., sc_commands.cpp rematch::Command) used to come through Boss Rematch's pipe; Boss
 // Rematch no longer forwards them (no module looks another up), so Soul Cores has its own. One command per line, one reply line each;
-// local only (PIPE_REJECT_REMOTE_CLIENTS). 'ping' answers 'pong Nioh3SoulCores'. Same shape as boss_rematch/remote.cpp.
+// local only (PIPE_REJECT_REMOTE_CLIENTS). 'ping' answers 'pong Nioh3SoulCores'. Same shape as bossrush/one/remote.cpp.
 #include "sc_addon.h"
 
 #include <cstdio>

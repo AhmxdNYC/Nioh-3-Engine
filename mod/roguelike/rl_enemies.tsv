@@ -1,0 +1,266 @@
+# Roguelike: enemies and bosses of the first version. rl_rooms_calc.h holds the same rows; tests/rl_content_test.cpp compares the two.
+# chr = the id Load::Character and CreateDynamic take (character table +0x64); param = the row's own number (+0x08); hp = the table's health before the level scales it.
+# chr, param, name and hp: notes/boss-enemy-params.csv (branch codex-combined-cover-training, all 1022 rows of the 2.02 table). role and threat are our own judgement, to tune by feel.
+# proof: live = it stood in the running game when summoned by its id (the evidence says whether it also fought); table = only the row is known, never summoned by us as far as the repo shows.
+# boss rows (rl_bosses_calc.h): role = how strong (small: a door inside an act; easy, middle, hard: the end of an act), big = only where there is room; threat = the DLC it belongs to (0 none, 1, 2).
+# out = a boss character of Nioh3Training_arenas.tsv that no run has, and why. Every one of that table is in or out: rl_content_test.cpp.
+kind	chr	param	name	role	threat	hp	proof	evidence
+enemy	448668	26959	Gaki	rusher	1	600	live	mod/training/enemies/enemy_list.h: "the Gaki that works"; first enemy of game test T3
+enemy	629808	27006	Thorned Gaki	rusher	1	1000	live	stood in the first real run (25 December); named for game test T3 (groups of 4), its result is not in the repo
+enemy	884683	32082	Outlaw	fighter	2	1060	live	stood in the first real run (25 December); 30 placements in the missions
+enemy	553568	48253	Kappa	fighter	2	1800	live	stood in the first real run (25 December); 107 placements; named as a spare for game test T3
+enemy	226987	40767	Ninja	ranged	2	1320	table	19 placements in 8 missions
+enemy	477936	41100	Onmyo Mage	ranged	2	960	live	stood in the first real run (25 December); 25 placements in 6 missions
+enemy	999088	28704	Yoki	heavy	4	3400	live	stood in the first real run (25 December); 64 placements in 22 missions
+enemy	482715	30408	One-eyed Oni	heavy	4	3620	table	40 placements in 16 missions
+enemy	3842	26808	Gaki	rusher	1	1000	table	wave fights by Hennadiy1 (PR 359)
+enemy	986563	26815	Gaki	heavy	3	2600	table	wave fights by Hennadiy1 (PR 359)
+enemy	243822	30462	One-eyed Oni	heavy	4	3620	table	wave fights by Hennadiy1 (PR 359)
+enemy	198204	30484	Snowclops	heavy	4	3620	table	wave fights by Hennadiy1 (PR 359)
+enemy	561851	29152	Skeleton Warrior	rusher	1	700	table	wave fights by Hennadiy1 (PR 359)
+enemy	972465	29195	Skeleton Warrior	fighter	2	1300	table	wave fights by Hennadiy1 (PR 359)
+enemy	445093	30787	Magatsu Warrior	heavy	4	3400	table	wave fights by Hennadiy1 (PR 359)
+enemy	149808	?	Abura-sumashi	ranged	3	3000	table	DLC; wave fights by Hennadiy1 (PR 359)
+enemy	143228	29441	Oni-bi	ranged	1	360	table	wave fights by Hennadiy1 (PR 359)
+enemy	429222	30648	Ubume	ranged	4	3400	table	wave fights by Hennadiy1 (PR 359)
+enemy	977294	30555	Konaki-Jiji	fighter	3	2600	table	wave fights by Hennadiy1 (PR 359)
+enemy	163259	48364	Red Kappa	rusher	2	1400	table	wave fights by Hennadiy1 (PR 359)
+enemy	272983	?	Garappa	heavy	4	4000	table	DLC; wave fights by Hennadiy1 (PR 359)
+enemy	528612	30907	Spider	ranged	3	2500	table	wave fights by Hennadiy1 (PR 359)
+enemy	17288	30875	Spider	ranged	1	195	table	wave fights by Hennadiy1 (PR 359)
+enemy	278238	?	Rebel Member	fighter	2	1450	table	DLC; wave fights by Hennadiy1 (PR 359)
+enemy	766841	?	Black Knight	fighter	2	1900	table	DLC; wave fights by Hennadiy1 (PR 359)
+enemy	955921	42715	Alchemist	ranged	2	1900	table	DLC; wave fights by Hennadiy1 (PR 359)
+enemy	321979	35572	Takeda Soldier	fighter	2	1060	table	wave fights by Hennadiy1 (PR 359)
+enemy	560912	30942	Yasha	heavy	4	3600	table	wave fights by Hennadiy1 (PR 359)
+enemy	663148	30702	Flying Bolt	rusher	3	2400	table	wave fights by Hennadiy1 (PR 359)
+enemy	931704	40818	Ninja	ranged	2	1320	table	wave fights by Hennadiy1 (PR 359)
+enemy	626769	41071	Onmyo Mage	ranged	2	960	table	wave fights by Hennadiy1 (PR 359)
+enemy	109203	30265	Enki	heavy	4	3600	table	wave fights by Hennadiy1 (PR 359)
+enemy	168877	40937	Ninja	ranged	2	1320	table	wave fights by Hennadiy1 (PR 359)
+enemy	240622	?	Alchemist Soldier	ranged	2	1900	table	DLC; wave fights by Hennadiy1 (PR 359)
+enemy	512025	?	Doronyudo	heavy	5	5000	table	DLC; wave fights by Hennadiy1 (PR 359)
+enemy	322604	?	Rebel Member	heavy	4	3400	table	DLC; wave fights by Hennadiy1 (PR 359)
+enemy	26204	30743	Karakasa Umbrella	ranged	1	750	table	wave fights by Hennadiy1 (PR 359)
+enemy	353832	30336	One-eyed Imp	rusher	1	1000	table	wave fights by Hennadiy1 (PR 359)
+enemy	340807	26479	Shunobon	ranged	2	1700	table	wave fights by Hennadiy1 (PR 359)
+enemy	460253	29825	Wheelmonk	rusher	2	1800	table	wave fights by Hennadiy1 (PR 359)
+enemy	912932	26153	Yamabiko	ranged	2	1500	table	wave fights by Hennadiy1 (PR 359)
+enemy	257993	26136	Yagyo Soldier	heavy	4	3600	table	wave fights by Hennadiy1 (PR 359)
+enemy	521334	30689	Tsurara-onna	ranged	4	3840	table	wave fights by Hennadiy1 (PR 359)
+enemy	281442	29341	Akaname	ranged	3	2600	table	wave fights by Hennadiy1 (PR 359)
+enemy	97403	30965	Tesso	heavy	4	3600	table	DLC; wave fights by Hennadiy1 (PR 359)
+enemy	270192	26210	Crucible Wasp	ranged	1	250	table	wave fights by Hennadiy1 (PR 359)
+enemy	970966	29760	Karasu Tengu	heavy	4	3600	table	wave fights by Hennadiy1 (PR 359)
+enemy	27859	29835	Ippon-Datara	heavy	4	3200	table	wave fights by Hennadiy1 (PR 359)
+enemy	112396	29722	Lesser Umi-bozu	rusher	1	500	table	wave fights by Hennadiy1 (PR 359)
+enemy	875240	30255	Nure-onna	heavy	3	2600	table	wave fights by Hennadiy1 (PR 359)
+enemy	433499	30520	Itsumade	heavy	5	6000	table	wave fights by Hennadiy1 (PR 359)
+enemy	317568	40852	Ninja	ranged	2	1320	table	wave fights by Hennadiy1 (PR 359)
+enemy	874309	36093	Takeda Soldier	fighter	2	1450	table	wave fights by Hennadiy1 (PR 359)
+enemy	743166	?	Black Knight	fighter	2	1900	table	DLC; wave fights by Hennadiy1 (PR 359)
+enemy	572983	26080	Nozuchi	heavy	4	3800	table	wave fights by Hennadiy1 (PR 359)
+enemy	98643	39371	Yamatai Soldier	fighter	1	500	table	wave fights by Hennadiy1 (PR 359)
+enemy	309651	34906	Kamakura Warrior	fighter	2	1060	table	wave fights by Hennadiy1 (PR 359)
+enemy	97634	38622	Shinsengumi Member	fighter	2	1450	table	wave fights by Hennadiy1 (PR 359)
+enemy	530144	28814	Ninja Yoki	rusher	3	2245	table	wave fights by Hennadiy1 (PR 359)
+enemy	410613	26066	Yamainu	heavy	3	3000	table	wave fights by Hennadiy1 (PR 359)
+enemy	115893	30609	Waira	heavy	4	3500	table	wave fights by Hennadiy1 (PR 359)
+enemy	863061	30602	Yamanba	fighter	2	1800	table	wave fights by Hennadiy1 (PR 359)
+enemy	697167	26197	Sunakake-baba	ranged	4	3200	table	wave fights by Hennadiy1 (PR 359)
+enemy	315139	30020	Bakegani	heavy	3	2500	table	wave fights by Hennadiy1 (PR 359)
+enemy	536709	29263	Kyokotsu	rusher	3	2600	table	wave fights by Hennadiy1 (PR 359)
+enemy	929389	29270	Dweller	fighter	2	1225	table	wave fights by Hennadiy1 (PR 359)
+enemy	365788	26374	Mikoshi Nyudo	ranged	5	6500	table	wave fights by Hennadiy1 (PR 359)
+enemy	766716	?	Takurobi	ranged	3	2400	table	DLC; wave fights by Hennadiy1 (PR 359)
+enemy	47997	33709	Rogue	fighter	2	1450	table	wave fights by Hennadiy1 (PR 359)
+enemy	56972	33663	Rogue	fighter	2	1450	table	wave fights by Hennadiy1 (PR 359)
+enemy	268425	33424	Rogue	fighter	2	1900	table	wave fights by Hennadiy1 (PR 359)
+enemy	192469	41288	Onmyo Mage	ranged	2	1320	table	wave fights by Hennadiy1 (PR 359)
+enemy	808646	?	Fuku Kappa	rusher	2	1800	table	DLC; wave fights by Hennadiy1 (PR 359)
+enemy	60140	41138	Onmyo Mage	ranged	2	960	table	wave fights by Hennadiy1 (PR 359)
+enemy	714984	31696	Aberrant Soldier	fighter	2	1700	live	stood in the first real run (25 December); DLC; wave fights by Hennadiy1 (PR 359)
+enemy	829851	42653	Alchemist	ranged	2	1900	live	stood in the first real run (25 December); DLC; wave fights by Hennadiy1 (PR 359)
+enemy	125223	37889	Shogunate Soldier	fighter	2	1060	table	wave fights by Hennadiy1 (PR 359)
+enemy	271157	38138	Shogunate Soldier	fighter	2	1450	table	wave fights by Hennadiy1 (PR 359)
+enemy	193768	38358	Shogunate Soldier	fighter	2	1900	table	wave fights by Hennadiy1 (PR 359)
+enemy	375229	38645	Shinsengumi Member	fighter	2	1450	table	wave fights by Hennadiy1 (PR 359)
+enemy	42179	38888	Shinsengumi Member	fighter	2	1900	table	wave fights by Hennadiy1 (PR 359)
+enemy	871444	32187	Outlaw	fighter	2	1060	table	wave fights by Hennadiy1 (PR 359)
+boss	307259	22178	Yamagata Masakage	easy	0	15000	live	fought: notes/training-live-spawn-4318.md (branch cx-pc/scroll-summon-77255)
+boss	889237	22348	Okita Soji	easy	0	12000	table	Boss Rush fights him: R1DEA
+boss	656503	22389	Kusanagi	easy big	0	14000	table	Boss Rush fights him: R3513
+boss	778951	22307	Takasugi Shinsaku	easy	0	14000	table	Boss Rush fights him: R4D8E
+boss	983905	22616	Honda Tadakatsu	easy	0	13000	table	Boss Rush fights him: RD22D
+boss	816820	21672	Kamaitachi	easy big	0	10800	table	Boss Rush fights him: RFCCB
+boss	210803	22036	Giant Toad	easy big	1	13000	table	Boss Rush fights him: RDC12
+boss	412493	22600	Yagyu Jubei	easy	1	12000	table	Boss Rush fights him: R1359
+boss	803396	22536	Tokugawa Kunimatsu	easy	0	14000	table	Boss Rush fights him: RC1D9
+boss	745563	22510	Hiruko (Human)	easy	0	11000	table	Boss Rush fights him: R0C12
+boss	466641	22199	Takeda Shingen (Human)	easy	0	13000	table	Boss Rush fights him: D1C95
+boss	264763	22026	Onryoki	easy big	0	13000	table	Boss Rush fights him: R61A2
+boss	14625	30831	Bloodedge Demon	easy big	0	11000	table	Boss Rush fights him: S14625
+boss	947280	20833	Jakotsu-baba	middle	0	16000	table	Boss Rush fights him: R0034
+boss	83953	21695	Hino-enma	middle	0	14000	table	Boss Rush fights him: R23E5
+boss	724394	22248	Kajiwara Kagetoki	middle	0	15000	table	Boss Rush fights him: R9A25
+boss	829576	21809	Kasha	middle big	0	16000	table	Boss Rush fights him: RCC53
+boss	799359	22013	Onmoraki	middle big	0	16000	table	Boss Rush fights him: RE7BD
+boss	392871	21008	Nuribotoke	middle big	0	16600	table	Boss Rush fights him: R401E
+boss	598115	20878	Yamagata Masakage (Yokai)	middle	0	16000	table	Boss Rush fights him: R0F7F
+boss	269750	20920	Great Tengu	middle big	0	16000	table	Boss Rush fights him: RC72E
+boss	665148	21584	Gozuki	middle big	0	14000	table	Boss Rush fights him: R6351
+boss	492278	21429	Mezuki	middle big	0	14000	table	Boss Rush fights him: S492278
+boss	96976	21796	Joro-gumo	middle big	0	13000	table	Boss Rush fights him: RAC1F
+boss	96759	21356	Kanai Hanbei (Yokai)	middle	1	16000	table	Boss Rush fights him: R19EA
+boss	482895	20843	Baba Nobuharu	middle	0	18000	table	Boss Rush fights him: R1C7C
+boss	311748	?	Tachibana Muneshige	middle	2	14000	table	Boss Rush fights him: RA7E8 (health not known, a guess)
+boss	481955	?	Joseph	middle	2	14000	table	Boss Rush fights him: R916A (health not known, a guess)
+boss	219384	?	Yamahime	middle big	2	15000	table	Boss Rush fights him: R7BAC (health not known, a guess)
+boss	42450	20899	Takeda Shingen	hard	0	17000	live	fought and won against the player in a run of 12-25; did not attack within 60 s at 7 m: notes/noload-boss-spawn-pc2-4943.md (same branch)
+boss	451004	21715	Ryomen Sukuna	hard big	0	18000	table	Boss Rush fights him: R1352
+boss	371449	20995	Otoroshi	hard big	0	18000	table	Boss Rush fights him: R2EE9
+boss	894462	21175	Ibaraki Doji	hard big	0	17000	table	Boss Rush fights him: REA75
+boss	16102	20973	Minamoto no Yoritomo	hard	0	17500	live	stood there, but did not attack within 60 s at 7 m: notes/noload-boss-spawn-pc2-4943.md (same branch)
+boss	478320	22046	Minamoto no Yoshitsune	hard	0	17000	table	Boss Rush fights him: RB3F8
+boss	488671	21705	Enenra	hard big	0	20000	table	Boss Rush fights him: S488671
+boss	306399	21134	Hiruko (Yokai)	hard big	0	17000	table	Boss Rush fights him: S306399
+boss	268880	21113	Tokugawa Yoshinobu	hard	0	18000	table	Boss Rush fights him: S268880
+boss	428785	21385	Yui Shosetsu	hard	1	17500	table	Boss Rush fights him: S428785
+boss	810814	21232	Demon of Pride	hard big	0	20000	table	Boss Rush fights him: RA0CB
+boss	765992	21254	Demon of Envy	hard big	0	20000	table	Boss Rush fights him: S765992
+boss	510357	21334	Demon of Obsession	hard big	0	20000	table	Boss Rush fights him: S510357
+boss	545691	?	Amakusa Shiro	hard	2	17500	table	Boss Rush fights him: RF8CE (health not known, a guess)
+boss	642653	?	Miyamoto Musashi	hard	2	17000	table	Boss Rush fights him: D628C (health not known, a guess)
+boss	131751	23230	Hattori Hanzo	small	0	10000	table	Boss Rush fights him: RC362
+boss	132808	24157	Otazu no Kata	small	0	9000	table	Boss Rush fights him: R2068
+boss	847229	24120	Cavern Ascetic	small	0	9000	table	Boss Rush fights him: R8FF1
+boss	485999	24958	Kumagai Naoyoshi	small	1	9000	table	Boss Rush fights him: RB3FE
+boss	63946	24824	Kanai Hanbei	small	1	9000	table	Boss Rush fights him: R3B58
+boss	502003	24094	Naito Masatoyo	small	0	9000	table	Boss Rush fights him: R0B0B
+boss	274906	24107	Kosaka Masanobu	small	0	9000	table	Boss Rush fights him: S274906
+boss	982853	24046	Anayama Nobutada	small	0	9000	table	Boss Rush fights him: S982853
+boss	586715	24200	Tomoe Gozen	small	0	9000	table	Boss Rush fights him: RCB08
+boss	236383	24242	Nasu no Yoichi	small	0	9000	table	Boss Rush fights him: D95FA
+boss	614441	24268	Nagakura Shinpachi	small	0	9000	table	Boss Rush fights him: R7C85
+boss	745986	24281	Saito Hajime	small	0	9000	table	Boss Rush fights him: S745986
+boss	223221	24375	Hijikata Toshizo	small	0	9000	table	Boss Rush fights him: S223221
+boss	128741	24328	Kondo Isami	small	0	9000	table	Boss Rush fights him: S128741
+boss	381593	24853	Marubashi Chuya	small	1	9000	table	Boss Rush fights him: S381593
+boss	602366	24913	Kawara Jurobei	small	1	9000	table	Boss Rush fights him: RD84E
+boss	826751	23942	Fuma Kotaro	small	0	9000	table	Boss Rush fights him: DB90D
+boss	512653	23958	Ito Ittosai	small	0	9000	table	Boss Rush fights him: D084F
+boss	321472	23974	Sugitani Zenjubo	small	0	9000	table	Boss Rush fights him: DCE5A
+boss	950461	24532	Takahashi Deishu	small	0	9000	table	Boss Rush fights him: DA30C
+boss	686458	24462	Sawamura Yasusuke	small	0	9000	table	Boss Rush fights him: D5A7B
+boss	800450	24235	Shinran	small	0	9000	table	Boss Rush fights him: D63A9
+boss	64826	24867	Maeda Mitsutaka	small	1	9000	table	Boss Rush fights him: DA709
+boss	766640	24932	Nakane Masamori	small	1	9000	table	Boss Rush fights him: D7BA1
+boss	776661	22700	Yagyu Munenori	small	0	3500	table	Boss Rush fights him: R1D60
+boss	671570	22910	Saito Fuku	small	0	4000	table	Boss Rush fights him: R2826
+boss	352684	29924	Ippon-Datara	small	0	3200	table	Boss Rush fights him: R25E4
+boss	405836	48374	Red Kappa	small	0	2100	table	Boss Rush fights him: R3B19
+boss	200413	21372	Fabricated Warrior	small	2	9000	table	Boss Rush fights him: R9C20
+boss	632120	?	Yoshioka Seijuro	small	2	9000	table	Boss Rush fights him: R459A (health not known, a guess)
+boss	73909	?	Takada Matabei	small	2	9000	table	Boss Rush fights him: S73909 (health not known, a guess)
+boss	966721	24503	Shishido Kagetoshi	small	2	9000	table	Boss Rush fights him: S966721
+boss	55790	?	Sasaki Kojiro	small	2	9000	table	Boss Rush fights him: S55790 (health not known, a guess)
+boss	830269	?	Sagebari Kinsaku	small	2	9000	table	Boss Rush fights him: S830269 (health not known, a guess)
+boss	248941	?	Arie Kenmotsu	small	2	9000	table	Boss Rush fights him: S248941 (health not known, a guess)
+boss	627214	?	Beatrice the Prudent	small	2	9000	table	Boss Rush fights him: S627214 (health not known, a guess)
+boss	708128	?	Mochizuki Yoemon	small	2	9000	table	Boss Rush fights him: D65D7 (health not known, a guess)
+out	311642	?	Nue	-	0	0	table	a boss of the web and the air, never seen in another arena
+out	138854	?	Tsuchigumo (Fortress of Terror)	-	0	0	table	a boss of the web and the air, never seen in another arena
+out	835773	23061	Himiko	-	0	0	table	a helper of the story who has no fight of his own
+out	970926	23080	Ii Naotora	-	0	0	table	a helper of the story who has no fight of his own
+out	744182	23645	Kusumoto Ine	-	0	0	table	a helper of the story who has no fight of his own
+out	67912	23680	Maria	-	0	0	table	a helper of the story who has no fight of his own
+out	761230	23763	Matsudaira Nobutsuna	-	0	0	table	a helper of the story who has no fight of his own
+out	946425	23449	Matsunaga Hisahide	-	0	0	table	a helper of the story who has no fight of his own
+out	833653	23512	Mysterious Ninja	-	0	0	table	a helper of the story who has no fight of his own
+out	22946	23593	Nakane Masateru	-	0	0	table	a helper of the story who has no fight of his own
+out	931361	23803	Robust Spear Samurai	-	0	0	table	a helper of the story who has no fight of his own
+out	892516	23619	Sakai Tadatsugu	-	0	0	table	a helper of the story who has no fight of his own
+out	455184	23606	Sakakibara Yasumasa	-	0	0	table	a helper of the story who has no fight of his own
+out	105687	23093	Shizuka Gozen	-	0	0	table	a helper of the story who has no fight of his own
+out	170511	23462	Tatsumaro	-	0	0	table	a helper of the story who has no fight of his own
+out	826546	23632	Thomas Glover	-	0	0	table	a helper of the story who has no fight of his own
+out	607333	23580	Todo Heisuke	-	0	0	table	a helper of the story who has no fight of his own
+out	553084	23309	Tokugawa Ieyasu	-	0	0	table	a helper of the story who has no fight of his own
+out	166930	23789	Tokugawa Mitsukuni	-	0	0	table	a helper of the story who has no fight of his own
+out	246537	24567	Tsurara-onna	-	0	0	table	a helper of the story who has no fight of his own
+out	859779	?	Yamada Emosaku (Dummy)	-	0	0	table	a stand-in of the game that does not fight
+out	109203	30265	Enki	-	0	0	table	an ordinary enemy of the rooms
+out	986563	26815	Gaki	-	0	0	table	an ordinary enemy of the rooms
+out	141706	27120	Gaki Chief	-	0	0	table	an ordinary enemy of the rooms
+out	450193	26798	Ichimokuren	-	0	0	table	an ordinary enemy of the rooms
+out	433499	30520	Itsumade	-	0	0	table	an ordinary enemy of the rooms
+out	970966	29760	Karasu Tengu	-	0	0	table	an ordinary enemy of the rooms
+out	536709	29263	Kyokotsu	-	0	0	table	an ordinary enemy of the rooms
+out	445093	30787	Magatsu Warrior	-	0	0	table	an ordinary enemy of the rooms
+out	257162	26296	Mikoshi Nyudo	-	0	0	table	an ordinary enemy of the rooms
+out	702734	48683	Mujina	-	0	0	table	an ordinary enemy of the rooms
+out	597530	28792	Ninja Yoki	-	0	0	table	an ordinary enemy of the rooms
+out	530144	28814	Ninja Yoki (open field)	-	0	0	table	an ordinary enemy of the rooms
+out	304746	26090	Nozuchi	-	0	0	table	an ordinary enemy of the rooms
+out	904088	30923	Nuppeppo	-	0	0	table	an ordinary enemy of the rooms
+out	482715	30408	One-eyed Oni	-	0	0	table	an ordinary enemy of the rooms
+out	368726	26073	Raiju	-	0	0	table	an ordinary enemy of the rooms
+out	97403	30965	Tesso	-	0	0	table	an ordinary enemy of the rooms
+out	521334	30689	Tsurara-onna (open field)	-	0	0	table	an ordinary enemy of the rooms
+out	115893	30609	Waira	-	0	0	table	an ordinary enemy of the rooms
+out	410613	26066	Yamainu	-	0	0	table	an ordinary enemy of the rooms
+out	560912	30942	Yasha	-	0	0	table	an ordinary enemy of the rooms
+out	999088	28704	Yoki	-	0	0	table	an ordinary enemy of the rooms
+out	309015	?	Arie Kenmotsu (The Hollow Schoolhouse)	-	0	0	table	another version of a boss that is in
+out	339773	22799	Hattori Hanzo (Adept)	-	0	0	table	another version of a boss that is in
+out	139791	22762	Hattori Hanzo (Novice)	-	0	0	table	another version of a boss that is in
+out	865761	22836	Hattori Hanzo (Veteran)	-	0	0	table	another version of a boss that is in
+out	51699	24400	Hijikata Toshizo (Kiyomizu Defiled)	-	0	0	table	another version of a boss that is in
+out	97312	?	Hiruko	-	0	0	table	another version of a boss that is in
+out	606073	21153	Hiruko (A Sinister End)	-	0	0	table	another version of a boss that is in
+out	90358	23167	Kajiwara Kagetoki (open field)	-	0	0	table	another version of a boss that is in
+out	308102	24350	Kondo Isami (Kiyomizu Defiled)	-	0	0	table	another version of a boss that is in
+out	468979	24988	Marubashi Chuya (open field)	-	0	0	table	another version of a boss that is in
+out	27230	21027	Nuribotoke (A Sinister End)	-	0	0	table	another version of a boss that is in
+out	170729	22361	Okita Soji (Solitary Blade)	-	0	0	table	another version of a boss that is in
+out	161580	?	Onryoki (Desecrated Azure)	-	0	0	table	another version of a boss that is in
+out	32793	23658	Rodrigo	-	0	0	table	another version of a boss that is in
+out	344466	?	Sagebari Kinsaku (The Hollow Schoolhouse)	-	0	0	table	another version of a boss that is in
+out	631242	23419	Saito Fuku (Novice)	-	0	0	table	another version of a boss that is in
+out	485856	24303	Saito Hajime (open field)	-	0	0	table	another version of a boss that is in
+out	70102	?	Tokugawa Kunimatsu (Ghosts at Hirakawa Gate)	-	0	0	table	another version of a boss that is in
+out	989823	22529	Tokugawa Kunimatsu (Light of Hope)	-	0	0	table	another version of a boss that is in
+out	540782	22669	Yagyu Munenori (Adept)	-	0	0	table	another version of a boss that is in
+out	696121	23277	Yagyu Munenori (Novice)	-	0	0	table	another version of a boss that is in
+out	38227	25052	Anazawa Morihide	-	0	0	table	its own mission leaves two of its three bosses standing still and unhurt
+out	626327	25113	Mori Gentatsu	-	0	0	table	its own mission leaves two of its three bosses standing still and unhurt
+out	613533	25081	Yamada Shinryuken	-	0	0	table	its own mission leaves two of its three bosses standing still and unhurt
+out	478923	?	Rodrigo (A Hell Deeper than the Abyss)	-	0	0	table	known to break: comes with a second body, and taking him away while he lives crashed the game
+out	720656	48739	Death Veil	-	0	0	table	known to break: it may never appear, only its bar does, and its fight is a wave of others
+out	966334	48614	Daidara Bocchi	-	0	0	table	needs a place of its own: a giant no arena of an act has room for
+out	189627	24018	Aggrieved Warrior	-	0	0	table	only met in the open world: Boss Rush cannot place him either
+out	100898	24720	All-Seeing Mage	-	0	0	table	only met in the open world: Boss Rush cannot place him either
+out	60383	25017	Araki Mataemon	-	0	0	table	only met in the open world: Boss Rush cannot place him either
+out	245775	24972	Berenguela the Whimsical	-	0	0	table	only met in the open world: Boss Rush cannot place him either
+out	314396	24671	Blood-Spurting Ogin	-	0	0	table	only met in the open world: Boss Rush cannot place him either
+out	566824	24210	Demon Slayer	-	0	0	table	only met in the open world: Boss Rush cannot place him either
+out	972886	25142	Denrinbo Raikei	-	0	0	table	only met in the open world: Boss Rush cannot place him either
+out	539321	?	Fourth Blood-spurting Ogin	-	0	0	table	only met in the open world: Boss Rush cannot place him either
+out	804607	24622	Green Shadow's Blade	-	0	0	table	only met in the open world: Boss Rush cannot place him either
+out	240225	24775	Hattori Takeo	-	0	0	table	only met in the open world: Boss Rush cannot place him either
+out	305842	?	Ignacio the Schemer	-	0	0	table	only met in the open world: Boss Rush cannot place him either
+out	773019	25363	Iron-Fisted Rogue	-	0	0	table	only met in the open world: Boss Rush cannot place him either
+out	334318	24428	Ishikawa Goemon	-	0	0	table	only met in the open world: Boss Rush cannot place him either
+out	143867	25298	Jinnosuke the Shadow Slicer	-	0	0	table	only met in the open world: Boss Rush cannot place him either
+out	19372	?	Matsukura Katsuie	-	0	0	table	only met in the open world: Boss Rush cannot place him either
+out	219299	?	Mori Soiken	-	0	0	table	only met in the open world: Boss Rush cannot place him either
+out	253407	25174	Ooka Genzaburo	-	0	0	table	only met in the open world: Boss Rush cannot place him either
+out	770346	25239	Rattan-Clad Ninja Oni	-	0	0	table	only met in the open world: Boss Rush cannot place him either
+out	937607	?	Remnant of Carnage	-	0	0	table	only met in the open world: Boss Rush cannot place him either
+out	687202	?	Ryuzoji Takanobu	-	0	0	table	only met in the open world: Boss Rush cannot place him either
+out	198738	23990	Taigen Sessai	-	0	0	table	only met in the open world: Boss Rush cannot place him either
+out	524713	24475	Takashima Shuhan	-	0	0	table	only met in the open world: Boss Rush cannot place him either
+out	114325	?	Tatarimokke	-	0	0	table	only met in the open world: Boss Rush cannot place him either
+out	287588	24255	Usui Sadamitsu	-	0	0	table	only met in the open world: Boss Rush cannot place him either
+out	996993	?	Yamada Emosaku (open field)	-	0	0	table	only met in the open world: Boss Rush cannot place him either
+out	358668	?	Yatsu-no-Kami	-	0	0	table	only met in the open world: Boss Rush cannot place him either

@@ -716,7 +716,7 @@ int wmain(int argc, wchar_t** argv) {
         else { fprintf(stderr, "waits_host: unknown option %ls\n", a.c_str()); return 2; }
     }
     if (_wfopen_s(&g_out, out.c_str(), L"wb") || !g_out) return 2;
-    g_ctx[N3CTX_FP_VRR_READY] = 1;
+    g_ctx[N3CTX_PRESENT_PACED] = 1;
     MapImage();
     g_asiName = g_asi.substr(g_asi.find_last_of(L'\\') + 1);
     using Reg = LONG(NTAPI*)(ULONG, void (CALLBACK*)(ULONG, const NotifyData*, PVOID), PVOID, PVOID*);

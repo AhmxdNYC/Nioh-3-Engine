@@ -190,7 +190,7 @@ static void SwTick(void) {
         uint64_t cur = 0, mx = 0; if (!ActorHp(c, &cur, &mx)) continue;
         if (!mx || cur > mx || mx > 50000000ull) { if (!g_sw_hpbad++) Log("SECONDWIND: implausible HP read (cur %llu max %llu) - HP offsets on v3 wrong?", cur, mx); continue; }
         const int below = g_sw_pHpPrev > 0 && cur > 0 && cur * 100ull < mx * (uint64_t)g_sw_hp;
-        if (k < 0 && below && !DaIsBoss(c) && !RxSkip(c, now)) {   /* d154: first of his pack below the threshold -> ONE roll for the whole pack; never a boss or one of our elites (DaIsBoss) */
+        if (k < 0 && below && !g_ai_run && !DaIsBoss(c) && !RxSkip(c, now)) {   /* d154: first of his pack below the threshold -> ONE roll for the whole pack; never a boss or one of our elites (DaIsBoss) */
             k = SwFind(c, 1); if (k < 0) continue;
             uint64_t mem[16]; int pm = 0; mem[pm++] = c;
             for (int j = 0; j < n && pm < 16; ++j) { const uint64_t o = list[j]; if (o == c || !RxAliveEnemy(o, pl) || SwFind(o, 0) >= 0 || DaIsBoss(o) || RxSkip(o, now)) continue; const int dd = RxDist(o, c); if (dd >= 0 && dd <= g_sw_packCm) mem[pm++] = o; }

@@ -1,0 +1,114 @@
+"""Which menu rows may change when a mod or tool is missing (run_mod_matrix.py, tested by row_rules_test.py). Everywhere else no row may go."""
+import collections
+import re
+
+BOSSES_WHY = "needs the Bosses tool"
+NO_LIST = ("No bosses: the Bosses tool is missing or did not start", "Close the game and install the mods again with Nioh3-Setup.exe")
+HEADS = ("-- Combos --", "-- Needs another mod --")  # a combo goes from one to the other when its partner is off or missing
+RUSH_END = ("-- Display --", r"Boss Rush HUD: < (ON|OFF) > A: place and size")  # what stands after the bosses, with single spaces
+
+
+def spaced(s):
+    """a missing mod's name as the game writes it (shared/n3combo_calc.h Spaced)"""
+    return re.sub(r"(?<=[a-z])(?=[A-Z])|(?<=[A-Za-z])(?=[A-Z][a-z])", " ", s)
+
+
+def manifest_combos(text):
+    """(Name, DisplayName, the partners of its Combo= lines, its ForCombo= rows as (partner, type, label))"""
+    mod, combos, sets, block, kind = {}, [], [], {}, ""
+
+    def close():
+        if kind == "row" and "forcombo" in block:
+            sets.append((block["forcombo"], block.get("type", "").lower(), block.get("label", "")))
+    for raw in text.splitlines():
+        ln = raw.strip()
+        if not ln or ln[0] in ";#":
+            continue
+        if ln[0] == "[":
+            close()
+            kind, block = ln.strip("[]").lower(), {}
+        elif "=" in ln:
+            k, v = (x.strip() for x in ln.split("=", 1))
+            if kind == "mod":
+                if k.lower() == "combo":
+                    combos.append(v.split("|")[0].strip())
+                else:
+                    mod[k.lower()] = v
+            else:
+                block[k.lower()] = v
+    close()
+    return mod["name"], mod.get("displayname", ""), combos, sets
+
+
+def combo_rows(manifests):
+    """the rows the Mod Combos page has for these manifests: one per two mods, and one per setting that is not the combo's own switch"""
+    shown = {n: d for n, d, _, _ in manifests if d}
+    out, seen = [], set()
+    for name, _, combos, _ in manifests:
+        for p in combos:
+            if frozenset((name, p)) in seen:
+                continue
+            seen.add(frozenset((name, p)))
+            out.append(f"{shown.get(name) or spaced(name)} + {shown.get(p) or spaced(p)}")
+            switch = False
+            for n, _, _, sets in manifests:
+                for q, kind, label in sets:
+                    if (n, q) not in ((name, p), (p, name)):
+                        continue
+                    if kind == "toggle" and not switch:
+                        switch = True
+                    else:
+                        out.append(label[:48])
+    return collections.Counter(out)
+
+
+def combo_page(r0, r1, manifests, gone, norm):
+    """page.ModCombos without the mod `gone` (None = its manifest is still there): exactly its combos go. A combo that only names it stays,
+    with its name as the game can still write it."""
+    def n(c):
+        return collections.Counter({norm(k): v for k, v in c.items()})
+    have, left = n(combo_rows(manifests)), n(combo_rows([m for m in manifests if m[0] != gone]))
+    a, b, bad = (*(collections.Counter(x for x in r if x not in HEADS) for r in (r0, r1)), [])
+    if have - a:
+        bad.append(f"with everything present these combos of the manifests are not shown: {sorted((have - a).elements())}")
+    want = a - (have - left) + (left - have)
+    if want - b:
+        bad.append(f"lost rows: {sorted((want - b).elements())}")
+    if b - want:
+        bad.append(f"rows that should not be there: {sorted((b - want).elements())}")
+    return bad
+
+
+def rush_page(raw0, raw1, norm):
+    """page.BossRush without the Bosses tool: the title, Start and Run arena say that it is missing, the two 'No bosses' rows stand where the
+    numbered bosses were, every other row is as before. Takes the rows as shown (numbers and all). A page shows 24 lines at most, so a long run's
+    bosses push the last rows off the reference; without the bosses they are in view and have to be RUSH_END."""
+    is_boss = re.compile(r"^\W*\d+\. ").match
+    bad, rest0, rest1 = [], [], [norm(x) for x in raw1]
+    for x in raw0:
+        if not is_boss(x):
+            rest0.append(norm(x))
+    if not any(is_boss(x) for x in raw0):
+        bad.append("with everything present it lists no boss")
+    if left := [x for x in raw1 if is_boss(x)]:
+        bad.append(f"still lists bosses: {left}")
+    for what, find in (("title", r"^Boss Rush \("), ("Start", r"^\W*Start: "), ("Run arena", r"^\W*Run arena: ")):
+        old, new = [x for x in rest0 if re.match(find, x)], [x for x in rest1 if re.match(find, x)]
+        if len(old) != 1 or len(new) != 1:
+            bad.append(f"{what}: {len(new)} rows, with everything present {len(old)}, should be 1")
+        elif BOSSES_WHY not in new[0]:
+            bad.append(f"{what} does not say '{BOSSES_WHY}': {new[0]}")
+        rest0, rest1 = [x for x in rest0 if x not in old], [x for x in rest1 if x not in new]
+    said = [int(m[1]) for x in raw0 if (m := re.match(r"^\W*Start: .*\((\d+) boss", x))]
+    if said and sum(1 for x in raw0 if is_boss(x)) < said[0]:  # cut off
+        end = [x for x in rest1 if x not in rest0 and any(re.fullmatch(e, re.sub(r"\s+", " ", x)) for e in RUSH_END)]
+        if len(end) != len(RUSH_END):
+            bad.append(f"the rows after the bosses are not all there: {end}")
+        rest0 += end
+    a, b = collections.Counter(rest0), collections.Counter(rest1)
+    want = a + collections.Counter(norm(x) for x in NO_LIST)
+    if want - b:
+        bad.append(f"lost rows: {sorted((want - b).elements())}")
+    if b - want:
+        bad.append(f"rows that should not be there: {sorted((b - want).elements())}")
+    return bad

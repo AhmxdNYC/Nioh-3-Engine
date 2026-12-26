@@ -1,5 +1,5 @@
 // training_abi.h - "training" service: Training's side of a Boss Match. C and C++. No code that runs.
-// User: Boss Rematch (boss_rematch/training_svc.h, which says what holds without each call). No service = Training off or not installed.
+// RETIRED: Boss Matches and Training are separate mods. Nobody publishes or reads this service; the layout stays because a published one never changes.
 // Append-only: a new field bumps the version (N3_SVC_HAS before use).
 #ifndef N3_TRAINING_ABI_H
 #define N3_TRAINING_ABI_H

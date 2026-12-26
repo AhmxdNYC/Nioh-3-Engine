@@ -3,6 +3,7 @@
 // signals, turns the answer into the setting and writes the ini. Input: PadFeed / KeyFeed collect N_* edges into g_promptPressed
 // while g_promptOn is 1 (and hide those buttons from the game, like an open menu). Drawing: menu/draw.h DrawOverlayPrompt.
 overlayprompt::State g_op;
+overlayprompt::TipState g_tip;     // the popup after it: how to report
 titlegate::Gate g_opTitleGate;     // only for the live-reset title object (the boot title is another object: see overlayprompt_calc.h)
 ULONGLONG g_opPolled = 0;
 titlegate::Sample g_opSample;      // the game's mode stack, polled every 100 ms (read-only, guarded reads)
@@ -44,6 +45,7 @@ void PromptPoll(ULONGLONG t) {
 SRWLOCK g_opSaveLock = SRWLOCK_INIT;
 std::wstring g_opSaveIni;
 int g_opSaveWant = 0;
+bool g_opSaveTip = false;          // also write ReportTipShown = 1
 bool g_opSavePending = false, g_opSaveRunning = false, g_opSaveOk = true;
 DWORD WINAPI PromptSaveThread(LPVOID) {
     for (;;) {
@@ -59,14 +61,16 @@ DWORD WINAPI PromptSaveThread(LPVOID) {
         g_opSavePending = false;
         const std::wstring ini = g_opSaveIni;
         const int pauseHint = g_opSaveWant;
+        const bool tip = g_opSaveTip;
         ReleaseSRWLockExclusive(&g_opSaveLock);
         N3Menu_MakeFolder(ini.c_str());
         bool ok = WritePrivateProfileStringW(L"Menu", L"OverlayPromptShown", L"1", ini.c_str()) != 0;
+        if (tip) ok = WritePrivateProfileStringW(L"Menu", L"ReportTipShown", L"1", ini.c_str()) != 0 && ok;
         if (pauseHint >= 0)
             ok = WritePrivateProfileStringW(L"Menu", L"PauseHint", std::to_wstring(pauseHint).c_str(), ini.c_str()) != 0 && ok;
         WritePrivateProfileStringW(nullptr, nullptr, nullptr, ini.c_str());  // flush the profile cache
-        MLOG("overlay prompt: ini %s (OverlayPromptShown = 1%s%d)", ok ? "written" : "write FAILED", pauseHint >= 0 ? ", PauseHint = " : "",
-             pauseHint >= 0 ? pauseHint : 1);
+        MLOG("overlay prompt: ini %s (OverlayPromptShown = 1%s, PauseHint %d%s)", ok ? "written" : "write FAILED",
+             tip ? ", ReportTipShown = 1" : "", pauseHint, pauseHint >= 0 ? "" : " = not touched");
         AcquireSRWLockExclusive(&g_opSaveLock);
         g_opSaveOk = g_opSaveOk && ok;
         ReleaseSRWLockExclusive(&g_opSaveLock);
@@ -77,7 +81,8 @@ void PromptSave(int pauseHint) {
     if (g_menuIni.empty()) return;  // no ini path (offline harness without one): an empty name would mean WIN.INI
     AcquireSRWLockExclusive(&g_opSaveLock);
     g_opSaveIni = g_menuIni;
-    g_opSaveWant = pauseHint;
+    if (pauseHint >= 0 || !g_opSavePending) g_opSaveWant = pauseHint;  // "leave it alone" never drops a value still to be written
+    g_opSaveTip = g_cfg.tipShown != 0;
     g_opSavePending = true;
     InterlockedExchange(&g_opSaveState, 1);
     bool start = !g_opSaveRunning;
@@ -109,36 +114,98 @@ void PromptRelease(bool latch = true) {
     InterlockedExchange(&g_promptPressed, 0);
 }
 
+// what is on screen now, for both popups
+overlayprompt::Inputs PromptInputs(ULONGLONG t) {
+    overlayprompt::Inputs in;
+    in.shown = false;
+    in.pauseHint = g_cfg.pauseHint;
+    PromptPoll(t);
+    const titlegate::Sample& smp = g_opSample;
+    in.loading = g_pauseReason == 3 || g_lsOn != 0 || (smp.readable && smp.loading);
+    if (g_opWasLoading && !in.loading) g_opLoadEndAt = t;
+    g_opWasLoading = in.loading;
+    // title screen: no local player, the mode stack is up with no mode change queued, not loading (boot title and return
+    // to title alike; the title gate's own title object only covers the return, see overlayprompt_calc.h)
+    in.titleScreen = g_opPlayer == 0 && smp.readable && smp.queueEmpty && !smp.loading;
+    in.timeStopped = g_stopPaused;  // the pause menu (58B / 58C); never live gameplay (v2.0.16 review: no Field moment)
+    in.busy = g_open || g_disabled || g_rbOn || g_coverToken.load() || t < g_coverNoticeUntil || g_holdSince;
+    return in;
+}
+overlayprompt::Press PromptPress() {
+    const uint32_t pr = (uint32_t)InterlockedExchange(&g_promptPressed, 0);
+    overlayprompt::Press p;
+    p.left = (pr & N_LEFT) != 0; p.right = (pr & N_RIGHT) != 0; p.up = (pr & N_UP) != 0; p.down = (pr & N_DOWN) != 0;
+    p.ok = (pr & N_OK) != 0; p.back = (pr & N_BACK) != 0;
+    return p;
+}
+
+// The top tab that holds the Report page, as the menu shows it; "" = the player hid it.
+std::string ReportTabLabel() {
+    PackTab tabs[kMaxPacks];
+    const int n = BuildPackTabs(tabs, kMaxPacks);
+    for (int i = 0; i < n; ++i)
+        for (int k = 0; k < tabs[i].subCount; ++k)
+            if (tabs[i].subs[k] == kReportTabRow) return look::Active() ? lookview::SideLabel(tabs[i].label) : std::string(tabs[i].label);
+    return {};
+}
+void PromptShortcutLines(char* menuLine, size_t mn, char* noteLine, size_t nn);
+bool ReportTipReady() {
+    if (!reports::Ready()) return false;
+    char menuLine[160] = "", noteLine[160] = "";
+    PromptShortcutLines(menuLine, sizeof menuLine, noteLine, sizeof noteLine);
+    return menuLine[0] && !ReportTabLabel().empty();
+}
+bool ReportTipOn() { return g_promptOn && g_tip.phase == overlayprompt::Phase::Showing; }
+
+// The second popup (how to report). after: the first one was closed in this tick, so it follows at once.
+void ReportTipTick(ULONGLONG t, bool after) {
+    namespace op = overlayprompt;
+    if (g_cfg.tipShown) g_tip.phase = op::Phase::Done;
+    if (g_tip.phase == op::Phase::Done) {
+        PromptRelease();
+        return;
+    }
+    const op::Inputs in = PromptInputs(t);
+    const op::Press p = PromptPress();
+    if (g_tip.phase == op::Phase::Showing && !g_promptOn) {  // the overlay stalled, as below
+        g_tip.phase = op::Phase::Pending;
+        g_tip.safeSince = 0;
+    }
+    const op::Phase before = g_tip.phase;
+    const bool closed = op::StepTip(g_tip, in, (in.titleScreen || (in.timeStopped && (after || before == op::Phase::Showing || !g_tip.titleSeen))) && ReportTipReady(), after, p, t);
+    if (g_tip.phase == op::Phase::Showing) {
+        if (before == op::Phase::Showing) return;
+        MLOG("report tip: shown (%s%s)", op::CtxName(g_tip.ctx), after ? ", after the shortcuts popup" : "");
+        InterlockedExchange(&g_promptPressed, 0);
+        InterlockedExchange(&g_promptOn, 1);
+        return;
+    }
+    if (before == op::Phase::Showing) {
+        MLOG("report tip: %s", closed ? "closed" : "hidden, comes back at the next safe moment");
+        PromptRelease(closed);
+    }
+    if (!closed) return;
+    g_cfg.tipShown = 1;
+    PromptSave(-1);
+}
+
 void PromptTick(ULONGLONG t) {
     if (g_op.phase == overlayprompt::Phase::Done) {
-        PromptRelease();
+        ReportTipTick(t, false);
         return;
     }
     namespace op = overlayprompt;
     op::Inputs in;
     in.shown = g_cfg.promptShown != 0;
-    in.pauseHint = g_cfg.pauseHint;
     if (!in.shown) {
-        PromptPoll(t);
-        const titlegate::Sample& smp = g_opSample;
-        in.loading = g_pauseReason == 3 || g_lsOn != 0 || (smp.readable && smp.loading);
-        if (g_opWasLoading && !in.loading) g_opLoadEndAt = t;
-        g_opWasLoading = in.loading;
-        // title screen: no local player, the mode stack is up with no mode change queued, not loading (boot title and return
-        // to title alike; the title gate's own title object only covers the return, see overlayprompt_calc.h)
-        in.titleScreen = g_opPlayer == 0 && smp.readable && smp.queueEmpty && !smp.loading;
-        in.timeStopped = g_stopPaused;  // the pause menu (58B / 58C); never live gameplay (v2.0.16 review: no Field moment)
-        in.busy = g_open || g_disabled || g_rbOn || g_coverToken.load() || t < g_coverNoticeUntil || g_holdSince;
+        in = PromptInputs(t);
         if (!g_opArmedLogged) {
             g_opArmedLogged = true;
             MLOG("overlay prompt: armed (OverlayPromptShown 0, PauseHint %d) - shows at the title screen, else at the first pause",
                  in.pauseHint);
         }
     }
-    const uint32_t pr = (uint32_t)InterlockedExchange(&g_promptPressed, 0);
-    op::Press p;
-    p.left = (pr & N_LEFT) != 0; p.right = (pr & N_RIGHT) != 0; p.up = (pr & N_UP) != 0; p.down = (pr & N_DOWN) != 0;
-    p.ok = (pr & N_OK) != 0; p.back = (pr & N_BACK) != 0;
+    const op::Press p = PromptPress();
     if (g_op.phase == op::Phase::Showing && !g_promptOn) {  // v2.0.16 review: ForceCloseIfDead dropped it (overlay stalled)
         g_op.phase = op::Phase::Pending;                       // -> not up; asks again at the next safe moment
         g_op.safeSince = 0;
@@ -179,6 +246,7 @@ void PromptTick(ULONGLONG t) {
         MLOG("overlay prompt: Hide - PauseHint 0 (menu row 'Mod menu reminder (top-right)' OFF)");
         PromptSave(0);
     }
+    if (a != op::Answer::None) ReportTipTick(t, true);
 }
 
 // the toggle's name for notes / the popup: "F11 or View+Down", "F11", "View+Down" (empty = no toggle)
@@ -304,4 +372,44 @@ void DrawOverlayPrompt(unsigned W, unsigned H, ULONGLONG t) {
     hw -= std::floor(cw * 2.f + 0.5f);
     float hx = std::floor(x0 + (w - hw) * 0.5f);
     for (const auto& it : items) hx = ms::Hint(hx, y, it.keys, it.label, cw, lineH, sc, 1.0f);
+}
+
+// The report popup: the same panel without the arrow and the outline (it is not about the top-right note), one button.
+float DrawReportTip(unsigned W, unsigned H) {
+    namespace ms = menu_style;
+    namespace op = overlayprompt;
+    char menuLine[160] = "", noteLine[160] = "", where[160];
+    PromptShortcutLines(menuLine, sizeof menuLine, noteLine, sizeof noteLine);
+    const bool share = reports::ShareData();
+    snprintf(where, sizeof where, share ? "2. Go to %s > Report." : "2. Go to %s > Report and turn on 'Share data'.", ReportTabLabel().c_str());
+    const std::string open = std::string("1. ") + menuLine;
+    std::vector<const char*> lines = {op::kTip1, op::kTip2, open.c_str(), where};  // two centred lines, then the steps from the left
+    if (!share) { lines.push_back(op::kTipWhy); lines.push_back(op::kTipSent); }
+    lines.push_back(op::kTipSend);
+    const auto why = [](const char* l) { return l == op::kTipWhy || l == op::kTipSent; };
+    size_t cols = 0;
+    for (const char* l : lines) cols = std::max(cols, strlen(l) + (why(l) ? 3 : 0));
+    cols += 4;
+    float sc = AutoScale(H);
+    sc = std::max(0.5f, std::min(sc, (float)W * 0.92f / ((float)cols * osd::kGlyphW)));
+    const float cw = osd::kGlyphW * sc, lineH = (osd::kGlyphH + 4.f) * sc, pad = 2.f * cw;
+    const float w = std::floor((float)cols * cw), btnH = lineH + 6.f * sc, bw = std::floor(10.f * cw);
+    const float h = std::floor(pad + lineH * ((float)lines.size() + 0.6f) + lineH * 0.6f + btnH + lineH * 0.6f + lineH + pad);
+    const float x0 = std::floor(((float)W - w) * 0.5f), y0 = std::floor(((float)H - h) * 0.5f);
+    ms::Panel(x0, y0, w, h, sc, ms::kPanelBg, 1.0f);
+    osd::DrawRect(x0 + pad, y0 + std::floor(sc), w - 2.f * pad, std::max(1.f, std::floor(sc)), ms::kAccent);
+    float y = y0 + pad;
+    for (size_t i = 0; i < lines.size(); ++i) {
+        osd::DrawText(std::floor(i < 2 ? x0 + (w - (float)strlen(lines[i]) * cw) * 0.5f : x0 + pad + (why(lines[i]) ? 3.f * cw : 0.f)), y, lines[i], i == 0 ? ms::kTitleText : i == 1 ? cGold : ms::kText, sc);
+        y += i == 1 ? lineH * 1.6f : lineH;
+    }
+    y += lineH * 0.6f;
+    const float bx = std::floor(x0 + (w - bw) * 0.5f), r = std::fmax(3.f, std::floor(3.f * sc));
+    osd::DrawRoundRect(bx, y, bw, btnH, r, ms::kAccent);
+    osd::DrawRoundFrame(bx, y, bw, btnH, r, std::max(1.f, std::floor(sc * 0.75f)), 0xFFFFFFFFu);
+    osd::DrawText(std::floor(bx + (bw - (float)strlen(op::kTipOk) * cw) * 0.5f), std::floor(y + (btnH - osd::kGlyphH * sc) * 0.5f), op::kTipOk, ms::kCapText, sc);
+    y += btnH + lineH * 0.6f;
+    const char* key = InputModality() == MOD_KEY ? "Enter" : "A";
+    ms::Hint(std::floor(x0 + (w - ms::HintW(key, "Close", cw, sc) + std::floor(cw * 2.f + 0.5f)) * 0.5f), y, key, "Close", cw, lineH, sc, 1.0f);
+    return sc;
 }

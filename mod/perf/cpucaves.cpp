@@ -9,10 +9,12 @@
 #include <cstring>
 
 #include "../shared/ef/cpucaves.h"
+#include "../shared/ef/padslots.h"
 #include "../Nioh3EngineFix/src/patcher.h"
 #include "../shared/gamerva.h"
 #include "../shared/pattern_skip.h"
 #include "mpcfile.h"
+#include "vsmtiles_calc.h"
 
 extern "C" {
 extern uint32_t gal_enable;
@@ -24,9 +26,14 @@ extern uint64_t fpc_rlo, fpc_rhi, fpc_gaddr, fpc_orig, fpc_epoch, fpc_hits, fpc_
 extern uint32_t aabb_enable;
 extern uint64_t aabb_resume;
 extern uint32_t m1_enable, m1_refresh;
-extern uint64_t m1_resume, m1_stock;
-extern uint32_t x1_enable, x1_skip, x1_pass;
-extern uint64_t x1_pmgr, x1_iat;
+extern uint64_t m1_resume, m1_stock, m1c_resume;
+extern uint32_t mpt_enable;
+extern uint64_t mpt_count, mpt_resume, mpt_exit;
+extern uint32_t vst_enable;
+extern uint64_t vst_resume, vst_next;
+void VstLevel(uint8_t* mgr, uint32_t level, const float (*corner)[4], float* box, float size);
+extern uint32_t pgr_enable, pgr_skip, pgr_pass, pgr_other;
+extern uint64_t pgr_resume, pgr_exit;
 extern uint32_t e1_enable, e1_mask, e1_pass;
 extern float e1_scale;
 extern uint64_t e1_upd, e1_skip, e1_aback, e1_enq;
@@ -181,8 +188,9 @@ void LoadM1(const ef::LoadCtx& c) {
 void InstallM1(const ef::InstallCtx& cx) {
     onM1 = cx.on("M1", [&] {
         uint8_t* a = cx.item("M1")->addr;
-        m1_stock = (uint64_t)(uintptr_t)(a + 7);              // 49138
-        m1_resume = (uint64_t)(uintptr_t)(a + (0x491AC - 0x49131));  // 491AC
+        m1_stock = (uint64_t)(uintptr_t)(a + 7);                     // A0E58
+        m1_resume = (uint64_t)(uintptr_t)(a + (0xA0ECC - 0xA0E51));  // A0ECC
+        m1c_resume = (uint64_t)(uintptr_t)(cx.item("M1C")->addr + 5);  // A0CF6
         m1_enable = 1;
         return true;
     });
@@ -225,21 +233,152 @@ void InstallJ1(const ef::InstallCtx& cx) {
 void LoadX1(const ef::LoadCtx& c) {
     set.x1 = c.num(L"Patches", L"X1", set.x1);
     if (!c.controllerFeatures) set.x1 = 0;  // the game reads its pads at the stock time, on stock code
+    if (c.wine) set.x1 = 0;                 // Proton / Wine: an empty slot costs nothing there, so its search stays the game's own
 }
 void InstallX1(const ef::InstallCtx& cx) {
     onX1 = cx.on("X1", [&] {
         uint8_t* a = cx.item("X1")->addr;  // FF 15 disp32
         uint8_t* slot = a + 6 + *(int32_t*)(a + 2);
-        if (!cx.inModule((uintptr_t)slot) || !*(void**)slot) {
+        bool same = true;
+        for (const char* id : {"X1A", "X1P"}) {  // the active slot's read right after the scan, and the game's search every 2 s: the same import
+            const uint8_t* b = cx.item(id)->addr;
+            same = same && b + 6 + *(const int32_t*)(b + 2) == slot;
+        }
+        if (!cx.inModule((uintptr_t)slot) || !*(void**)slot || !same) {
             cx.log("X1: IAT slot looks wrong");
             PSkip_Off("EngineFix", "X1", "X1");  // #163749
             return false;
         }
         if (!cx.gameAddr(kRvaPadMgr, x1_pmgr, "X1", nullptr)) return false;
         x1_iat = (uint64_t)(uintptr_t)slot;
+        const HMODULE xi = GetModuleHandleW(L"xinput1_4.dll");
+        if (!padslots::Start(xi ? (padsearch::Read)(void*)GetProcAddress(xi, "XInputGetState") : nullptr))
+            cx.log("X1: no search for controllers on a thread of its own - the game goes on asking the empty slots itself");
         x1_enable = 1;
         return true;
     });
+}
+
+// One "KEY = 0 / 1" live switch of an installed cave, for an A/B in one launch.
+bool TuneSwitch(const char* name, uint32_t& enable, bool installed, const char* key, const char* val, char* reply, size_t n) {
+    if (_stricmp(key, name) != 0) return false;
+    if (strcmp(val, "0") != 0 && strcmp(val, "1") != 0) {
+        snprintf(reply, n, "%s must be 0 or 1 (got %s)", name, val);
+        return false;
+    }
+    if (!installed) {
+        snprintf(reply, n, "%s is not installed: set [Patches] %s = 1 and start the game again", name, name);
+        return false;
+    }
+    const long was = InterlockedExchange(reinterpret_cast<volatile LONG*>(&enable), atoi(val));
+    snprintf(reply, n, "%s = %s (was %ld)", name, val, was);
+    N3EngineFix_Log("LIVE tuning: %s", reply);
+    return true;
+}
+bool TuneM1(const char* key, const char* val, char* reply, size_t n) { return TuneSwitch("M1", m1_enable, m1_resume != 0, key, val, reply, n); }
+
+// ---- VST: the shadow tile test (vsmtiles_calc.h)
+vsmtiles::PlaneFn vstPlane;
+void LoadVST(const ef::LoadCtx& c) {
+    set.vst = c.num(L"Patches", L"VST", set.vst);
+}
+const uint8_t* CallTarget(const uint8_t* call) {
+    int32_t rel;
+    memcpy(&rel, call + 1, 4);
+    return call[0] == 0xE8 ? call + 5 + rel : nullptr;
+}
+bool SameCode(const uint8_t* p, const char* hex) {  // hex bytes, ?? = any
+    for (; p && *hex; ++p, hex += hex[2] ? 3 : 2)
+        if (hex[0] != '?' && *p != (uint8_t)strtoul(hex, nullptr, 16)) return false;
+    return p != nullptr;
+}
+// The small functions the game's triangle-box test calls, by the place of the call in it.
+const struct { uint32_t call; const char* code; } kVstLeaf[] = {
+    {0x68, "48 83 EC 28 83 64 24 0C 00 48 8D 41 10 48 2B C8 4C 8D 0C 24 4C 2B C8 41 B8 04 00 00 00 F3 0F 10 04 01 F3 0F 58 00 F3 41 0F 11 04 01 48 83 C0 04 49 83 E8 01 75 E7 0F 28 04 24 44 21 44 24 0C 33 C0 66 0F 7F 44 24 10 F3 0F 10 44 04 10 F3 0F 59 05 ?? ?? ?? ?? F3 0F 11 04 04 48 83 C0 04 48 83 F8 10 7C E3 0F 28 04 24 48 8B C2 66 0F 7F 02 48 83 C4 28 C3"},
+    {0x7B, "48 83 EC 18 F3 0F 10 19 48 8B C2 F3 41 0F 5C 18 F3 0F 10 41 04 F3 41 0F 5C 40 04 F3 0F 10 49 08 F3 41 0F 5C 48 08 F3 0F 10 51 0C F3 41 0F 5C 50 0C 0F C6 DB E1 F3 0F 10 D8 0F C6 DB C6 F3 0F 10 D9 0F C6 DB 27 F3 0F 10 DA 0F C6 DB 39 66 0F 7F 1A 48 83 C4 18 C3"},
+    {0x62E, "0F 28 41 30 48 8B C2 66 0F 7F 02 C7 42 0C 00 00 00 00 C3"},
+    {0x676, "F3 0F 11 09 48 8B C1 F3 0F 11 51 04 F3 0F 11 59 08 C7 41 0C 00 00 00 00 C3"},
+    {0x687, "40 53 48 83 EC 20 48 8B D9 E8 ?? ?? ?? ?? F3 0F 58 43 0C 48 83 C4 20 5B C3"},
+    {0x698, "F3 0F 10 0D ?? ?? ?? ?? 48 8B C2 F3 0F 10 01 F3 0F 10 59 04 0F 57 C1 F3 0F 10 51 08 0F 57 D9 F3 0F 11 02 0F 57 D1 F3 0F 11 5A 04 F3 0F 11 52 08 C7 42 0C 00 00 00 00 C3"},
+};
+void InstallVST(const ef::InstallCtx& cx) {
+    if (cx.on("VST", [&] {
+            const uint8_t* a = cx.item("VST")->addr;                      // 14772A
+            const uint8_t* test = CallTarget(a + (0x1479F3 - 0x14772A));  // 147B50
+            bool ok = test != nullptr;
+            for (const auto& l : kVstLeaf) ok = ok && SameCode(CallTarget(test + l.call), l.code);
+            ok = ok && SameCode(CallTarget(CallTarget(test + 0x687) + 9), "F3 0F 10 41 04 F3 0F 59 42 04 F3 0F 10 09 F3 0F 59 0A F3 0F 10 51 08 F3 0F 59 52 08 F3 0F 58 C1 F3 0F 58 C2 C3");
+            const auto f = [&](int insn, int disp, int len) {  // the float a rip-relative operand reads; signed: insn lies before the hook
+                int32_t rel;
+                float v;
+                memcpy(&rel, a + (insn - 0x14772A) + disp, 4);
+                memcpy(&v, a + (insn - 0x14772A) + len + rel, 4);
+                return v;
+            };
+            ok = ok && f(0x147558, 5, 9) == 0.5f && f(0x147568, 5, 9) == 1.0f && f(0x14788F, 3, 7) == 0.5f;
+            vstPlane = ok ? (vsmtiles::PlaneFn)CallTarget(a + (0x1479B4 - 0x14772A)) : nullptr;
+            if (!vstPlane) { PSkip_Off("EngineFix", "VST", "VST"); return false; }
+            vst_resume = (uint64_t)(uintptr_t)(a + 6);
+            vst_next = (uint64_t)(uintptr_t)(a + (0x147A66 - 0x14772A));
+            vst_enable = set.vst == 1;
+            return true;
+        }))
+        cx.log("VST: shadow tile test, four triangles at once: %s (live: Tuning.VST = 0 / 1)", vst_enable ? "on" : "installed, off");
+}
+bool TuneVST(const char* key, const char* val, char* reply, size_t n) { return TuneSwitch("VST", vst_enable, vst_resume != 0, key, val, reply, n); }
+
+// ---- MPT: the page countdown, its length worked out once
+void LoadMPT(const ef::LoadCtx& c) {
+    set.mpt = c.num(L"Patches", L"MPT", set.mpt);
+}
+void InstallMPT(const ef::InstallCtx& cx) {
+    if (cx.on("MPT", [&] {
+            const uint8_t* a = cx.item("MPT")->addr;  // 80F97
+            const uint8_t* count = CallTarget(a + 0x49);  // 80FE0, the same function as the call under the hook
+            if (!SameCode(count, "8B 41 20 C1 E0 10 44 8B C0 85 C0 74 1B 48 8B 41 18 8B 40 48 49 81 F8 00 00 04 00 75 05 48 C1 E8 12 C3 33 D2 49 F7 F0 C3 33 C0 C3")) { PSkip_Off("EngineFix", "MPT", "MPT"); return false; }
+            mpt_count = (uint64_t)(uintptr_t)count;
+            mpt_resume = (uint64_t)(uintptr_t)(a + 8);
+            mpt_exit = (uint64_t)(uintptr_t)(a + 0x53);
+            mpt_enable = set.mpt == 1;
+            return true;
+        }))
+        cx.log("MPT: page countdown without a call per page: %s (live: Tuning.MPT = 0 / 1)", mpt_enable ? "on" : "installed, off");
+}
+bool TuneMPT(const char* key, const char* val, char* reply, size_t n) { return TuneSwitch("MPT", mpt_enable, mpt_resume != 0, key, val, reply, n); }
+
+// ---- PGR
+void LoadPGR(const ef::LoadCtx& c) {
+    set.pgr = c.num(L"Patches", L"PGR", set.pgr);
+}
+void InstallPGR(const ef::InstallCtx& cx) {
+    if (cx.on("PGR", [&] {
+            const uint8_t* a = cx.item("PGR")->addr;  // cmp (7) / mov rbx,rdx (3) / mov rdi,rcx (3) / jne exit (2)
+            if (a[13] != 0x75) { PSkip_Off("EngineFix", "PGR", "PGR"); return false; }
+            pgr_resume = (uint64_t)(uintptr_t)(a + 7);
+            pgr_exit = (uint64_t)(uintptr_t)(a + 15 + (int8_t)a[14]);
+            pgr_enable = set.pgr == 1;
+            return true;
+        }))
+        cx.log("PGR: closed menu handlers skip the pause gate: %s (live: Tuning.PGR = 0 / 1)", pgr_enable ? "on" : "installed, off");
+}
+// Tuning.PGR = 0 / 1 switches it during the game, for an A/B in one launch. The answer and the log line carry the counts since the last switch.
+bool TunePGR(const char* key, const char* val, char* reply, size_t n) {
+    if (_stricmp(key, "PGR") != 0) return false;
+    if (strcmp(val, "0") != 0 && strcmp(val, "1") != 0) {
+        snprintf(reply, n, "PGR must be 0 or 1 (got %s)", val);
+        return false;
+    }
+    if (!pgr_resume) {
+        snprintf(reply, n, "PGR is not installed: set [Patches] PGR = 1 or 2 and start the game again");
+        return false;
+    }
+    static uint32_t s0 = 0, p0 = 0, o0 = 0;
+    const uint32_t s = *Live(pgr_skip), p = *Live(pgr_pass), o = *Live(pgr_other);
+    const long was = InterlockedExchange(reinterpret_cast<volatile LONG*>(&pgr_enable), atoi(val));
+    snprintf(reply, n, "PGR = %s (was %ld: %u skipped, %u the game's way, %u of these with their own test)", val, was, s - s0, p - p0, o - o0);
+    s0 = s, p0 = p, o0 = o;
+    N3EngineFix_Log("LIVE tuning: %s", reply);
+    return true;
 }
 
 // ---- E1
@@ -513,11 +652,14 @@ const ef::Feature kB = {"B", &LoadB, &InstallB, nullptr, nullptr, nullptr, &kRow
 const ef::Feature kPP = {"PP", &LoadPP, &InstallPP, nullptr, &RatePP, &TunePP, &kRowPP, 1};
 const ef::Feature kFPC = {"FPC", &LoadFPC, &InstallFPC, &TickFPC, &RateFPC, nullptr, &kRowFPC, 1};
 const ef::Feature kAABB = {"AABB", &LoadAABB, &InstallAABB, nullptr, nullptr, nullptr, &kRowAABB, 1};
-const ef::Feature kM1 = {"M1", &LoadM1, &InstallM1, nullptr, &RateM1, nullptr, &kRowM1, 1};
+const ef::Feature kM1 = {"M1", &LoadM1, &InstallM1, nullptr, &RateM1, &TuneM1, &kRowM1, 1};
 const ef::Feature kM2 = {"M2", &LoadM2, &InstallM2, nullptr, nullptr, nullptr, &kRowM2, 1};
 const ef::Feature kM2S = {"M2S", &LoadM2S, &InstallM2S};
 const ef::Feature kJ1 = {"J1", &LoadJ1, &InstallJ1, nullptr, nullptr, nullptr, &kRowJ1, 1};
 const ef::Feature kX1 = {"X1", &LoadX1, &InstallX1, nullptr, &RateX1, nullptr, &kRowX1, 1};
+const ef::Feature kPGR = {"PGR", &LoadPGR, &InstallPGR, nullptr, nullptr, &TunePGR};
+const ef::Feature kVST = {"VST", &LoadVST, &InstallVST, nullptr, nullptr, &TuneVST};
+const ef::Feature kMPT = {"MPT", &LoadMPT, &InstallMPT, nullptr, nullptr, &TuneMPT};
 const ef::Feature kE1 = {"E1", &LoadE1, &InstallE1, nullptr, &RateE1, nullptr, &kRowE1, 1};
 const ef::Feature kS1 = {"S1", &LoadS1, &InstallS1, nullptr, nullptr, nullptr, &kRowS1, 1};
 const ef::Feature kESM1 = {"ESM1", &LoadESM1, &InstallESM1};
@@ -530,3 +672,7 @@ const ef::Feature kMPCS = {"MPCS", &LoadMPCS, &InstallMPCS, &TickMPCS};
 const ef::Feature kPT1 = {"PT1", &LoadPT1, &InstallPT1, nullptr, nullptr, nullptr, &kRowPT1, 1};
 
 }  // namespace cpucaves
+
+extern "C" void VstLevel(uint8_t* mgr, uint32_t level, const float (*corner)[4], float* box, float size) {
+    vsmtiles::Level(mgr, level, corner, box, size, cpucaves::vstPlane);
+}

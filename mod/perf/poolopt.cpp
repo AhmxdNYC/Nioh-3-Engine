@@ -866,7 +866,7 @@ bool BootInit(uintptr_t base, const wchar_t* iniPath, bool knownBuild, LogFn log
     g_wine = DetectWine();
     if (!base || !iniPath) return false;
 
-    const int mc = (int)patchdef::SecIniInt(L"Patches", L"MeshletCap", 4, iniPath);
+    const int mc = (int)patchdef::SecIniInt(L"Patches", L"MeshletCap", 0, iniPath);
     g_cfg.meshletCap = mc <= 0 ? 0 : (mc > 64 ? 64 : mc);
     const int maxFew = std::clamp((int)patchdef::SecIniInt(L"Tuning", L"FewCores_MaxCpus", 4, iniPath), 1, 64);
     int logCpus = 0;

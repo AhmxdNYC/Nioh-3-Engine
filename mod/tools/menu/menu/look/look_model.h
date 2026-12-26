@@ -40,6 +40,7 @@ inline bool IsKeyRow(int id) {
     return !t.autoTab && !t.chartTab && k < (int)t.m.rows.size() && t.m.rows[k].type == n3m::kKey;
 }
 inline bool IsTabOrderRow(int id) { return id >= kTabOrderRowFirst && id < kTabOrderRowFirst + kTabOrderRowMax; }
+inline bool InCard(int i) { return !modtabs::CardOf(i).empty(); }
 inline bool IsModSwitch(int id) { return id >= kModsOnFirst && id < kModsOnFirst + kModsOnMax; }
 
 inline lookview::Row FromBody(const ::menu::Row& b) {
@@ -54,7 +55,7 @@ inline lookview::Row FromBody(const ::menu::Row& b) {
     if (id >= 0) {
         const bool own = id < kCount;
         in.techIsTag = own || secs::IsRow(id) || IsModSwitch(id);
-        in.readOnly = own && (ReadOnly(id) || id == kPerfNote);
+        in.readOnly = own && ReadOnly(id);
         in.disabled = own && !Available(id) && id < kSave && !in.readOnly;
         if (const N3SectionRow* sr = secs::RowOf(id)) {
             in.disabled = (sr->flags & N3SEC_ROW_DISABLED) != 0;
@@ -78,6 +79,12 @@ inline lookview::Row FromBody(const ::menu::Row& b) {
         r.note.clear();
         r.warn.clear();
         if (!ModWarns(i, &r.warn) && LiveNotLoaded(i)) r.note = "Not loaded";
+        if (InCard(i) && r.note.empty()) r.note = std::string("Part of ") + modtabs::g_mods[i].card;
+        if (InCard(i) && r.label.rfind("  ", 0) == 0) r.label.erase(0, 2);  // the note says it, not the indent
+    } else if (IsCardRow(id)) {
+        r.flags |= N3MU_F_CHILD | (r.on ? 0u : (uint32_t)N3MU_F_DIM);
+    } else if (const int m = modehome::IndexIn(id, kModeFirst); m >= 0) {
+        r.note = modehome::kModes[m].note;
     } else if (IsGroupRow(id)) {
         const std::vector<Group> g = Groups();
         const int i = id - kModsGroupFirst;
@@ -89,6 +96,13 @@ inline lookview::Row FromBody(const ::menu::Row& b) {
     } else if (IsTabOrderRow(id)) {
         const size_t p = r.label.find("Report/Notes");
         if (p != std::string::npos) r.label.replace(p, 12, "Report & Notes");
+    }
+    if (colorrow::IsColor(id) && !(r.flags & N3MU_F_DISABLED)) {
+        const int c = colorrow::Swatch(id);
+        if (c != colorrow::kNone) { r.flags |= N3MU_F_SWATCH; r.on = c; }
+    } else if (colorrow::IsSlider(id)) {
+        r.flags |= N3MU_F_CHILD;
+        r.label = lookview::Trim(r.label);
     }
     if (id == kMenuWidthRow) {  // no tab strip here: the width is the room for text
         r.label = "Menu width";
@@ -127,7 +141,7 @@ inline void FlatRows(View& v, ULONGLONG t) {
         if (g_pages.page == pModsList && body[i].id < 0) continue;  // the group rows say it
         lookview::Row r = FromBody(body[i]);
         if (r.kind == N3MU_ROW_GROUP) inFold = true;
-        else if (r.kind == N3MU_ROW_HEADER || r.id == kBackRow || r.id == kResetPageRow) inFold = false;
+        else if (r.kind == N3MU_ROW_HEADER || r.id == kBackRow || ResetRowOf(r.id) >= 0) inFold = false;
         else if (inFold) r.flags |= N3MU_F_CHILD;
         r.name = rowmark::Hash(r.label.c_str());
         v.rows.push_back(std::move(r));
@@ -156,7 +170,7 @@ inline void FlatRows(View& v, ULONGLONG t) {
     v.pageTitle = PageName(g_pages.page);
     if (g_pages.page == pModsList) {
         int on = 0, all = 0;
-        for (const Group& g : Groups()) if (!g.settings) { on += g.on; all += (int)g.rows.size(); }
+        for (const Group& g : Groups()) if (!g.settings) { on += g.on; all += g.mods; }
         v.pageNote = std::to_string(on) + " of " + std::to_string(all) + " active";
     }
 }
@@ -209,7 +223,7 @@ inline bool HostedRows(View& v) {
         r.value = it.value;
         r.step = it.adj || it.slider >= 0;
         if (it.sel) { r.flags |= N3MU_F_SELECTED; g_mouseHostCurSelIdx = r.id; }
-        if (it.c == cDim) r.flags |= N3MU_F_DIM;
+        if (it.c == cDim || it.c == 0xFF7A7A7Au) r.flags |= N3MU_F_DIM;  // 7A7A7A = the dim the mods' own pages send (Boss Rush, Boss Rematch, Carnage)
         if (it.indent) r.flags |= N3MU_F_CHILD;
         if (it.slider >= 0) {
             r.kind = N3MU_ROW_SLIDER;

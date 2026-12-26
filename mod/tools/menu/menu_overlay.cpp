@@ -23,7 +23,8 @@ const osd::MenuHost kMenu = {
     menu::Draw,
     menu::OpenHint,
     menu::GamePauseReason,
-    menu::OverlaysHiddenForGameMenu,
+    [] { return menu::OverlaysHidden(); },
+    menu::LayerHidden,
     [](uint64_t swapchain, uint64_t generation) {
         g_cover = {};
         g_cover.id = menu::CoverDrawn(swapchain, generation);
@@ -38,6 +39,7 @@ const menu::Overlay kOverlay = {
     [](const char* const* lines, int n, float seconds) { return osd::ShowNotice(lines, n, seconds) ? 1 : 0; },
     [] { return osd::NoticeDone() ? 1 : 0; },
     osd::SetEfStatus,
+    osd::PanelAt,
 };
 
 }  // namespace

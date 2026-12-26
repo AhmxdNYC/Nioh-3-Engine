@@ -164,7 +164,17 @@ bool RushDrawRun(const N3RushHud& hd, unsigned W, unsigned H) {
     }
     rushhud::Meas m[rushhud::kRunElems];
     for (int i = 0; i < rushhud::kRunElems; ++i) if (mk[i].px) m[i] = {mk[i].adv, mk[i].cellH, mk[i].asc};
-    const rushhud::RunLayout L = rushhud::PlaceRun(W, H, m, pl);
+    rushhud::RunLayout L = rushhud::PlaceRun(W, H, m, pl);
+    const rushhud::PickText pk = rushhud::BuildPickText(hd);  // the run's cards under it (version 5)
+    RushMask pm[rushhud::kPickLines];
+    rushhud::Meas pz[rushhud::kPickLines];
+    rushhud::Elem pe[rushhud::kPickLines];
+    if (pk.n) {
+        HFONT fPick = SmPopFont(rushhud::FontPx(rushhud::kPickPx, u));
+        for (int i = 0; i < pk.n; ++i) if ((n = RushWide(pk.s[i], ws, 128)) != 0 && RushRender(dc, fPick, ws, n, 0, 0, pm[i])) pz[i] = {pm[i].adv, pm[i].cellH, pm[i].asc};
+        DeleteObject(fPick);
+        rushhud::PlacePicks(L, W, H, pz, pk.n, pe, pl);
+    }
     bool ok = L.bw > 0 && L.bh > 0;
     if (ok) {
         g_rushPx.assign((size_t)L.bw * L.bh, 0);
@@ -176,6 +186,8 @@ bool RushDrawRun(const N3RushHud& hd, unsigned W, unsigned H) {
             SmPopOver(px, L.bw, L.bh, mk[i].px, mk[i].w, mk[i].h, e.x - L.bx - mk[i].mx, e.y - L.by - mk[i].my, L.shadow, col[i],
                       i == rushhud::kNum && t.ramp ? sm_ramp_ethereal : nullptr, 1.0f);
         }
+        for (int i = 0; i < pk.n; ++i)
+            if (pe[i].on) SmPopOver(px, L.bw, L.bh, pm[i].px, pm[i].w, pm[i].h, pe[i].x - L.bx - pm[i].mx, pe[i].y - L.by - pm[i].my, L.shadow, i ? rushhud::kSilver : rushhud::kGoldPop, nullptr, 1.0f);
         g_rushDrawn = {0, L.bx, L.by, L.bw, L.bh, (int)W, (int)H, true};
     }
     DeleteObject(fTag); DeleteObject(fName); DeleteObject(fNum); DeleteObject(fLabel);

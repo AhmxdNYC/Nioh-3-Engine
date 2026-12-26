@@ -17,7 +17,9 @@ constexpr const char* kMissing = "Needs the Reports tool, which is not installed
 bool Ready();
 
 // ---- facts ----
-bool RegisterInput();  // the menu only: the input ring, once; true when done. Call again until then.
+// The menu only, once: its input ring. tail writes the newest maxN steps as JSON objects, oldest first, and returns the bytes. true when
+// done; call again until then. It is handed over here because this file is in several DLLs, and only the menu has the ring.
+bool RegisterInput(int (*tail)(char* dst, int cap, int maxN));
 void NoteLog(const char* mod, const char* line);  // mod = who says it ("EngineFix")
 void SetState(const char* key, const char* value);  // key 24, value 96 characters
 void SetStateF(const char* key, const char* fmt, ...);

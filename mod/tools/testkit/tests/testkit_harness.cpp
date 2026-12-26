@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include "../../../common/writer_calls.h"
 #include "../../../n3engine/src/core_api.h"
 #include "../../../shared/abi/gamestate_abi.h"
 #include "../../../shared/abi/menustate_abi.h"
@@ -32,11 +33,14 @@ static int g_fail = 0;
 
 static std::string g_case;
 static bool Is(const char* n) { return g_case == n; }
+static bool OnDump() { return Is("dump") || Is("dump202") || Is("dump202-moved"); }
 
 // ---- the image ---------------------------------------------------------------------------------------------------------------
 static uint8_t* g_img = nullptr;
 static uint32_t g_at[rvas::kCount];  // where each address is in this image
 constexpr uint32_t kText = 0x1000, kTextLen = 0x8000, kData = 0x9000, kSize = 0x20000;
+constexpr uint32_t kRollFn = kText + 0x7300, kRestoreFn = kText + 0x7380;  // the game's functions in common/writer_calls.h
+constexpr uint32_t kMore[3] = {kText + 0x710F, kText + 0x7128, kText + 0x7140};  // calls of the rolling backup (2; the first at offset 15, as in the game) and of the restore menu
 static uint32_t At(uint32_t rva) {
     for (int i = 0; i < rvas::kCount; ++i)
         if (rvas::kDefs[i].rva == rva) return g_at[i];
@@ -118,9 +122,17 @@ static void MakeImage() {
         }
     }
     Call(0x5B6F37, 0x5B7BB4);
+    const auto code = [](uint32_t at, const char* pattern) {
+        for (const char* c = pattern; *c; c += c[2] ? 3 : 2) g_img[at++] = c[0] == '?' ? 0 : (uint8_t)strtoul(std::string(c, 2).c_str(), nullptr, 16);
+    };
+    code(At(0x1FD9A48), WC_WRITER_3);
+    code(kRollFn, WC_ROLL_FN);
+    code(kRestoreFn, WC_RESTORE_FN);
     Call(0x1FDF2D0, 0x1FD9A48);
     Call(0x1FDF62A, 0x1FD9A48);
     Call(0x436758, 0x436CF8);
+    for (int i = 0; i < 3; ++i) code(kMore[i], i < 2 ? WC_ROLL_CALL : WC_RESTORE_CALL), Rel32(kMore[i] + 1, i < 2 ? kRollFn : kRestoreFn, kMore[i] + 5);
+    if (Is("new-writer")) g_img[kText + 0x7200] = 0xE8, Rel32(kText + 0x7201, At(0x1FD9A48), kText + 0x7205);  // a save writer nobody knows
     Rel32(At(0x22395AC) + 10, At(0x4757470), At(0x22395AC) + 14);
     Head(0x2239600, {0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x08, 0x48, 0x89, 0x70, 0x10, 0x48, 0x89, 0x78, 0x18, 0x4C});
     Head(0x909218, {0x4C, 0x8B, 0x49, 0x08, 0x49, 0xB8, 0x25, 0x23, 0x22, 0x84, 0xE4, 0x9C, 0xF2, 0xCB, 0x33, 0xC9});
@@ -137,7 +149,7 @@ static void MakeImage() {
     Imports(nt);
 }
 
-static void DumpImage(const char* path) {  // the decrypted 3.00.02 game, as mapped (raw offset = RVA)
+static void DumpImage(const char* path) {  // the decrypted game (3.00.02 or 2.02), as mapped (raw offset = RVA)
     HANDLE h = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
     const DWORD n = GetFileSize(h, nullptr);
     g_img = (uint8_t*)VirtualAlloc(nullptr, n + 0x100000, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE);
@@ -341,13 +353,24 @@ static void SavesBlocked(uint32_t sb1, uint32_t sb2, uint32_t sb3) {
     CHECK(h == INVALID_HANDLE_VALUE && GetLastError() == ERROR_ACCESS_DENIED, "the guard lets a save write through (%lu)", GetLastError());
 }
 
+// the rolling backup says "written", the restore menu "failed"; the functions themselves must not run
+static void BackupsBlocked(uint32_t rolling1, uint32_t rolling2, uint32_t restore) {
+    using W3 = uint64_t (*)(void*, void*, uint32_t);
+    for (const uint32_t s : {rolling1, rolling2, restore}) {
+        const uint8_t* t = CallTarget(s);
+        CHECK(g_img[s] == 0xE8 && t[0] == 0x80 && t[1] == 0x3D, "site %X still calls the game", s);
+        if (t[0] == 0x80) CHECK((((W3)t)(nullptr, nullptr, 0) & 0xFF) == (s == restore ? 0u : 1u), "the answer at %X", s);
+    }
+}
+
 int main(int argc, char** argv) {
     if (argc < 3) return 2;
     setvbuf(stdout, nullptr, _IONBF, 0);
     g_case = argv[1];
-    if (Is("dump")) DumpImage(argv[3]);
+    if (OnDump()) DumpImage(argv[3]);
     else MakeImage();
-    if (!Is("dump")) g_textBefore.assign(g_img + kText, g_img + kText + kTextLen);
+    if (Is("dump202-moved")) g_img[0x550959 + 2] ^= 8;  // a version that keeps the replay mark elsewhere
+    if (!OnDump()) g_textBefore.assign(g_img + kText, g_img + kText + kTextLen);
     g_core.version = Is("old-core") ? 3u : 4u;
     g_core.size = Is("old-core") ? (uint32_t)NIOH3_CORE_API_V3_SIZE : (uint32_t)sizeof g_core;
     g_core.log = CoreLog;
@@ -392,24 +415,32 @@ int main(int argc, char** argv) {
     if (Is("mod-hooked-first")) CHECK(*g_padSlot == padAtInit, "it hooked over the other mod");
     else CHECK(*g_padSlot != padBefore, "the pad hook is not in when Init returns: a mod would get in first");
     Sleep(150);  // the code is still encrypted: nothing may be patched or armed yet
-    CHECK((Is("dump") || CodeUntouched()) && ImportsUntouched() && Pipe("ping", 40) == "no pipe", "it did not wait for the game code");
+    CHECK((OnDump() || CodeUntouched()) && ImportsUntouched() && Pipe("ping", 40) == "no pipe", "it did not wait for the game code");
     if (!Is("mod-hooked-first")) HookLikeTheMenu();  // where the mod menu hooks: later than the tools, before or after the arming
     InterlockedExchange(&g_tickState, Is("no-tick") ? -1 : 1);
 
     const bool tourRuns = Is("full") || Is("no-probe") || Is("no-menu") || Is("old-menu") || Is("v3-menu") || Is("no-controller") || Is("mod-hooked-first");
-    if (Is("dump")) {
+    if (Is("dump202-moved")) {
+        CHECK(Logged("saves are NOT blocked", 60) && !Has(ReadText(g_logPath), "Tour: installed"), "the tour runs although a field is elsewhere");
+        CHECK(ImportsUntouched() && !g_claims && CallTarget(0x5B6F37) == g_img + 0x5B7BB4, "half of the tour is in");
+        PIPE_HAS("state", "unfocused=off/-1");  // the pad does not use that field
+        printf(g_fail ? "FAILED\n" : "PASSED\n");
+        return g_fail != 0;
+    }
+    if (OnDump()) {
         CHECK(Logged("Tour: installed", 60), "the tour is not in on the real game code");
         const std::string log = ReadText(g_logPath);
         CHECK(Has(log, " 0 missing") && Has(log, "guard 6/6"), "log: %s", log.c_str());
         uint32_t s[3] = {};
         int n = 0;
-        const uint32_t kSites[3] = {0x5688A0, 0x226858E, 0x22688E9};  // 3.00.02
-        for (const uint32_t at : kSites) {
+        const uint32_t kSites[2][3] = {{0x5688A0, 0x226858E, 0x22688E9}, {0x5B6F37, 0x1FDF2D0, 0x1FDF62A}};  // 3.00.02, 2.02
+        for (const uint32_t at : kSites[Is("dump202")]) {
             const uint8_t* t = CallTarget(at);
             CHECK(g_img[at] == 0xE8 && (t < g_img || t >= g_img + 0x5000000), "site %X still calls the game", at);
             s[n++] = at;
         }
         if (!g_fail) SavesBlocked(s[0], s[1], s[2]);
+        if (Is("dump")) BackupsBlocked(0x56956F, 0x5695E3, 0x2271396);  // 3.00.02
         PadWorks();
         PIPE_HAS("state", "unfocused=off/-1");
         printf(g_fail ? "FAILED\n" : "PASSED\n");
@@ -420,7 +451,8 @@ int main(int argc, char** argv) {
         const std::string log = ReadText(g_logPath);
         CHECK(Has(log, " 0 missing"), "the made-up image misses addresses");
         CHECK(Has(log, "Tour: ARMED") && Has(log, "no such mission record"), "tour steps");
-        CHECK(g_claims == 3, "claims %ld", g_claims);
+        CHECK(g_claims == 6, "claims %ld", g_claims);
+        BackupsBlocked(kMore[0], kMore[1], kMore[2]);
         SavesBlocked(At(0x5B6F37), At(0x1FDF2D0), At(0x1FDF62A));
         CHECK(g_winMode == (Is("no-probe") ? 0 : 1), "profiler windows");
         AcquireSRWLockShared(&g_lock);
@@ -428,7 +460,7 @@ int main(int argc, char** argv) {
         if (!Is("no-probe")) CHECK(Has(g_feedText, "Tour: installed") && Has(g_feedText, "Tour: DONE"), "feed lines");
         ReleaseSRWLockShared(&g_lock);
     } else {
-        const char* why = Is("no-gamestate") ? "needs the GameState tool" : Is("tick-refused") ? "no per-frame tick" : Is("no-tick") ? "Core has no per-frame tick"
+        const char* why = Is("no-gamestate") ? "needs the GameState tool" : Is("tick-refused") ? "no per-frame tick" : Is("new-writer") ? "in a way that is not known" : Is("no-tick") ? "Core has no per-frame tick"
                                                                                                                   : "belongs to another module";
         CHECK(Logged(why), "no reason in the log: %s", why);
         CHECK(Has(ReadText(g_logPath), "saves are NOT blocked"), "the log does not say that the game saves");

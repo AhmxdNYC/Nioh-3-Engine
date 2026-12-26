@@ -1,6 +1,6 @@
 // trips_keepgear_calc.h - which arena trip the player is on, for the Core ctx key N3CTX_TRIP_KEEPGEAR (shared/abi/trips_abi.h). Pure: no
 // game access, no globals. Tests: tools/trips/tests/trips_keepgear_test.c. The rules were Training's Nioh3Training_KeepGear (site report
-// #7, human #65467 / pc2 #65720): a trip is kept until Return, or until the player was in its world and is then in another one; never by a
+// #7): a trip is kept until Return, or until the player was in its world and is then in another one; never by a
 // timer while in the arena. New with the move into the tool (it now also covers native missions with Training off): a trip whose own
 // mission ran and is over has ended too, so a boss mission in the open world the player came from does not stay "on a trip" for good.
 // A trip also ends when the player leaves it without Return (KgForeign): a real mission or lesson, the title screen, another save.

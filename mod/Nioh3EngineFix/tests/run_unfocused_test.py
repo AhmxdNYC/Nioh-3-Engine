@@ -140,8 +140,8 @@ for img in dumps(sys.argv[1:]):
           % (v, ia, len(callers), " ".join("%X" % s for s in sites), " ".join("%X" % x for x in store), "1ABh" if v == "2.02" else "1B3h"))
 
 # ---- 4. wiring ----
-dm = (ROOT / "src" / "dllmain.cpp").read_text(encoding="utf-8")
-check("if (ControllerFeaturesOn()) unfocused::Start(ui);" in dm, "dllmain does not start it")
+dm = (ROOT / "src" / "ef_guards.cpp").read_text(encoding="utf-8")
+check("if (ControllerFeaturesOn()) unfocused::Start(ui);" in dm, "ef_guards.cpp does not start it")
 pj = json.loads((ROOT / "patches.json").read_text(encoding="utf-8"))
 check({g["group"]: g["resolve"] for g in pj["groups"]}.get("VP") == "false", "patches.json groups: VP group is check-only")
 check({"VP0", "VP1", "VP2", "VP3"} <= {s["id"] for s in pj["sites"] if s["group"] == "VP"}, "patches.json VP0-VP3")

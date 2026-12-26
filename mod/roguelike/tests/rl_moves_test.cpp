@@ -1,0 +1,114 @@
+// rl_moves_test.cpp - the moves on the screen in a fight: what stands there for each weapon, stance and style (rl_moves_calc.h), and the picture (rl_moves_draw.h).
+// With a folder name it writes the pictures there: 32 bit .bmp, premultiplied, the empty places transparent.
+#define NOMINMAX
+#include <windows.h>
+#include <algorithm>
+#include <cstdio>
+#include <string>
+#include <vector>
+#include "../rl_moves_draw.h"
+using namespace rl;
+
+static int g_bad, g_all;
+static void Is(bool ok, const char* what) { ++g_all; if (!ok) { ++g_bad; printf("FAIL %s\n", what); } }
+static MvBind Pad(uint16_t key, int shift = -1) { MvBind b; memset(&b, 0, sizeof b); b.have = 1; b.two = shift >= 0; b.key.code = key; if (shift >= 0) b.shift.code = (uint16_t)shift; return b; }
+static MvBind Key(uint16_t code, const char* word = "", int shift = -1) { MvBind b = Pad(code, shift); MvKeyOf(&b.key, code, word); return b; }
+static MvKeys PadKeys(int style) {  // the game's own controller settings
+    MvKeys k; memset(&k, 0, sizeof k); k.style = style;
+    k.of[kMvStrong] = Pad(CTB_Y); k.of[kMvQuick] = Pad(CTB_X); k.of[kMvDodge] = Pad(CTB_A); k.of[kMvGuard] = Pad(CTB_LB); k.of[kMvArt1] = Pad(CTB_X, CTB_LB); k.of[kMvArt2] = Pad(CTB_Y, CTB_LB); k.of[kMvStance] = Pad(CTB_RB);
+    k.of[kMvItem] = Pad(CTB_UP); k.of[kMvItem + 1] = Pad(CTB_LEFT); k.of[kMvItem + 2] = Pad(CTB_RIGHT); k.of[kMvItem + 3] = Pad(CTB_DOWN);
+    k.of[kMvSpirit1] = Pad(CTB_Y, CTB_RT); k.of[kMvSpirit2] = Pad(CTB_X, CTB_RT); k.of[kMvBurst] = Pad(CTB_B, CTB_RT);
+    k.of[kMvNin] = Pad(CTB_Y, CTB_RB); k.of[kMvNin + 1] = Pad(CTB_X, CTB_RB); k.of[kMvNin + 2] = Pad(CTB_A, CTB_RB);
+    return k;
+}
+static MvKeys KbKeys() {
+    MvKeys k = PadKeys(0);
+    k.of[kMvStrong] = Key(CT_KEY | 2); k.of[kMvQuick] = Key(CT_KEY | 1); k.of[kMvDodge] = Key(CT_KEY | 0x20); k.of[kMvGuard] = Key(CT_KEY | 0xA0); k.of[kMvArt1] = Key(CT_KEY | 1, "", CT_KEY | 0xA0); k.of[kMvArt2] = Key(CT_KEY | 'E'); k.of[kMvStance] = Key(CT_KEY | 'R');
+    k.of[kMvItem] = Key(CT_KEY | '1'); k.of[kMvItem + 1] = Key(CT_KEY | '2'); k.of[kMvItem + 2] = Key(CT_NONE, "F1"); k.of[kMvItem + 3] = Key(CT_KEY | '4');
+    k.of[kMvSpirit1] = Key(CT_KEY | 'Z'); k.of[kMvSpirit2] = Key(CT_KEY | 'X');
+    return k;
+}
+static MvNow Now0(int weapon, int stance, const MvKeys& k) { MvNow n; memset(&n, 0, sizeof n); n.weapon = weapon; n.stance = stance; n.style = stance == 8; n.keys = k; for (MvUse& u : n.item) u.uses = -1; for (MvUse& u : n.nin) u.uses = -1; return n; }
+static void Art(MvNow& n, const char* name, int command, int page) { MvArt& a = n.art[n.arts++]; snprintf(a.name, sizeof a.name, "%s", name); a.command = (uint16_t)command; a.page = (uint8_t)page; }
+static void Use(MvUse& u, const char* name, int uses) { snprintf(u.name, sizeof u.name, "%s", name); u.uses = uses; }
+static MvPic Pic(const MvNow& n) { MvPic p; MvCompose(n, &p); return p; }
+static std::string Text(const MvPic& p) {  // one line per row, as one would read it
+    std::string s = std::string(p.weapon) + "|" + p.stance + "\n";
+    for (int i = 0; i < p.n; ++i) {
+        const MvLine& l = p.line[i]; char b[24];
+        s += l.rule ? "--" : ""; s += l.dim ? "(" : "";
+        for (int t = 0; t < l.n; ++t) { const MvTok& k = l.tok[t]; if (k.kind == kMvtWith) s += "+"; else if (k.kind == kMvtThen) s += ">"; else if (k.key.code == CT_NONE) s += std::string("[") + k.key.word + "]"; else { CtButtonName(k.key.code, b, sizeof b); s += b; } }
+        s += std::string(" ") + l.name; if (l.note[0]) s += std::string(" ") + l.note;
+        s += l.dim ? ")\n" : "\n";
+    }
+    return s;
+}
+static void Same(const MvNow& n, const char* want, const char* what) { const std::string s = Text(Pic(n)); Is(s == want, what); if (s != want) printf("--- got\n%s--- want\n%s", s.c_str(), want); }
+static MvNow Sword(int stance, const MvKeys& k) {
+    MvNow n = Now0(1, stance, k);
+    Art(n, "Sword Ki", 3, 1); Art(n, "Windstorm", 5, 1 | 4); Art(n, "Sign of the Cross", 36, 4);
+    Use(n.item[0], "Elixir", 5); Use(n.item[1], "Enki Core", 1); n.spirit = 1;
+    return n;
+}
+static MvNow Ninja(const MvKeys& k) {
+    MvNow n = Now0(15, 8, k);
+    Art(n, "Bedrock Breaker", 6, 8); Art(n, "Slashing Butterfly", 5, 8); Art(n, "Erosion Wave", 40, 8);
+    Use(n.nin[0], "Shuriken", 6); Use(n.nin[1], "Caltrops", 0); Use(n.item[0], "Elixir", 3); Use(n.item[1], "Fire Talisman", 3); n.spirit = 1;
+    return n;
+}
+static void Bmp(const char* dir, const std::string& name, const std::vector<uint32_t>& px, int w, int h) {
+    FILE* f = nullptr; if (!dir || fopen_s(&f, (std::string(dir) + "/" + name + ".bmp").c_str(), "wb") || !f) return;
+    BITMAPFILEHEADER a = {}; BITMAPINFOHEADER b = {}; a.bfType = 0x4D42; a.bfOffBits = sizeof a + sizeof b; a.bfSize = a.bfOffBits + (DWORD)(w * h * 4); b.biSize = sizeof b; b.biWidth = w; b.biHeight = -h; b.biPlanes = 1; b.biBitCount = 32;
+    fwrite(&a, sizeof a, 1, f); fwrite(&b, sizeof b, 1, f); fwrite(px.data(), 4, (size_t)w * h, f); fclose(f);
+}
+static void Look(const char* dir, const char* name, const MvNow& n, int look, int H) {
+    const MvPic p = Pic(n); int w = 0, h = 0;
+    Is(MvSize(p, look, H, &w, &h), name);
+    if (!w || !h) return;
+    std::vector<uint32_t> px((size_t)w * h);
+    Is(MvDraw(px.data(), w, h, p, look, H), name);
+    long ink = 0, edge = 0; for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) if (px[(size_t)y * w + x] >> 24) { ++ink; edge += x == w - 1; }
+    Is(ink > 500, name); if (look == kMvLookPlain) Is(!edge, "nothing is cut off at the right");
+    Bmp(dir, std::string(name) + "_" + std::to_string(look) + "_" + std::to_string(H), px, w, h);
+}
+
+int main(int argc, char** argv) {
+    const char* dir = argc > 1 ? argv[1] : nullptr;
+    const MvKeys x = PadKeys(0);
+    // ---- the stances: this one first, the others dimmed with their name behind
+    Same(Sword(0, x), "Sword|High Stance\n[hold]Y Sword Ki\nX>Y Windstorm\n(X>LB+Y Sign of the Cross Low Stance)\n--Up Elixir 5\nLeft Enki Core 1\nRT+Y[or]X Guardian Spirit\n", "Sword, High Stance");
+    Same(Sword(1, x), "Sword|Mid Stance\n([hold]Y Sword Ki High Stance)\n(X>Y Windstorm High or Low Stance)\n(X>LB+Y Sign of the Cross Low Stance)\n--Up Elixir 5\nLeft Enki Core 1\nRT+Y[or]X Guardian Spirit\n", "Sword, Mid Stance");
+    Same(Sword(2, x), "Sword|Low Stance\nX>Y Windstorm\nX>LB+Y Sign of the Cross\n([hold]Y Sword Ki High Stance)\n--Up Elixir 5\nLeft Enki Core 1\nRT+Y[or]X Guardian Spirit\n", "Sword, Low Stance");
+    Same(Sword(-1, x), "Sword|\n[hold]Y Sword Ki High Stance\nX>Y Windstorm High or Low Stance\nX>LB+Y Sign of the Cross Low Stance\n--Up Elixir 5\nLeft Enki Core 1\nRT+Y[or]X Guardian Spirit\n", "the stance is not known: every art with its stance, none dimmed");
+    // ---- the Ninja style: no stances, ninjutsu; what is used up is dimmed
+    Same(Ninja(x), "Ninja Hoko and Shield|\nY>X Bedrock Breaker\nX>Y Slashing Butterfly\nLB+X Erosion Wave\n--RB+Y Shuriken 6\n(RB+X Caltrops 0)\nUp Elixir 3\nLeft Fire Talisman 3\nRT+Y[or]X Guardian Spirit\n", "Ninja");
+    { MvNow n = Ninja(x); n.style = 0; n.stance = 0; n.weapon = 0; Same(n, "Spear|High Stance\nUp Elixir 3\nLeft Fire Talisman 3\nRT+Y[or]X Guardian Spirit\n", "Samurai style: no ninjutsu, no Ninja arts"); }
+    // ---- every command that is proven, and no other
+    { int known = 0; for (int c = 0; c < 256; ++c) { known += MvCommandKnown(c); Keys k; for (auto& o : k.of) snprintf(o, sizeof o, "k"); ArtSpot a; a.button = (uint16_t)c; char t[96]; Is(MvCommandKnown(c) == ComboText(a, k, t, sizeof t), "the same commands as the texts of the cards"); } Is(known == 13, "13 commands"); }
+    { MvNow n = Now0(1, 0, x); Art(n, "Proven", 40, 1); Art(n, "Nobody knows", 47, 1); Same(n, "Sword|High Stance\nLB+X Proven\n", "an unknown command has no line"); }
+    { MvNow n = Now0(1, 0, x); n.keys.of[kMvArt1].have = 0; Art(n, "No button", 40, 1); Art(n, "Half", 35, 1); Art(n, "Good", 49, 1); Same(n, "Sword|High Stance\nLB+Y Good\n", "a button that is not set or not known: no line"); }
+    { MvNow n = Now0(1, 0, x); Art(n, "A", 14, 1); Art(n, "B", 24, 1); Art(n, "C", 29, 7); Art(n, "D", 53, 1); Art(n, "E", 60, 1); Same(n, "Sword|High Stance\nLB[+ hold]A A\nA>Y B\n[in air, hold]Y C\n[in air]LB+X D\n[attack]>RB E\n", "holding, in the air, after an attack"); }
+    { MvNow n = Now0(1, 0, x); Use(n.item[0], "", 4); Use(n.item[2], "Elixir", -1); n.keys.of[kMvItem + 3].have = 0; Use(n.item[3], "Stone", 1); Same(n, "Sword|High Stance\nRight Elixir\n", "a thing without a name or button has no line; uses that are not known are not shown"); }
+    // ---- more than fits
+    { MvNow n = Ninja(x); for (int i = 0; i < 20; ++i) { char t[24]; snprintf(t, sizeof t, "More %d", i); Art(n, t, 5, 8); }
+      Use(n.item[2], "Barrier Talisman", 2); Use(n.item[3], "Kasha Core", 1); const MvPic p = Pic(n); Is(p.n == kMvLines, "never more than eight lines"); Is(!strcmp(p.line[2].name, "Erosion Wave") && !strcmp(p.line[3].name, "Shuriken"), "three arts stay, then the things"); }
+    { MvNow n = Now0(1, 0, x); for (int i = 0; i < 12; ++i) { char t[24]; snprintf(t, sizeof t, "Art %d", i); Art(n, t, 5, i < 6 ? 4 : 1); } const MvPic p = Pic(n); Is(p.n == 8 && !strcmp(p.line[0].name, "Art 6") && !p.line[5].dim && p.line[6].dim && !strcmp(p.line[6].name, "Art 0"), "this stance goes before the others"); }
+    // ---- it changes at once, and only when something changed
+    { const MvPic a = Pic(Sword(0, x)), b = Pic(Sword(0, x)), c = Pic(Sword(2, x)); MvNow n = Sword(0, x); n.item[0].uses = 4; const MvPic d = Pic(n); n = Sword(0, x); n.weapon = 0; const MvPic e = Pic(n); n = Sword(0, PadKeys(1)); const MvPic f = Pic(n);
+      Is(!memcmp(&a, &b, sizeof a), "the same moment is the same picture"); Is(memcmp(&a, &c, sizeof a) && memcmp(&a, &d, sizeof a) && memcmp(&a, &e, sizeof a) && memcmp(&a, &f, sizeof a), "stance, uses, weapon, controller"); }
+    Is(Pic(Now0(-1, -1, x)).n == 0, "nothing known, nothing shown");
+    // ---- the buttons
+    Is(MvPadCode(0x7A) == CTB_X && MvPadCode(0x64) == CTB_RT && MvPadCode(0x3A) == CTB_DOWN && MvPadCode(0x46) == CT_NONE && MvPadCode(0) == CT_NONE, "a controller's buttons");
+    Is(MvMouseCode(0xB5) == (CT_KEY | 1) && MvMouseCode(0x51) == CT_NONE, "the mouse");
+    Is(MvVkCode('R') == (CT_KEY | 'R') && MvVkCode(0x26) == CTB_UP && MvVkCode(0x10) == (CT_KEY | 0xA0) && MvVkCode(0x70) == CT_NONE && MvVkCode(0) == CT_NONE, "keys");
+    { MvKey k; Is(!MvKeyOf(&k, CT_NONE, "") && !MvKeyOf(&k, CT_NONE, "a word that is too long") && MvKeyOf(&k, CT_NONE, "Num +") && MvKeyOf(&k, CTB_A, ""), "a key without a name is not known"); }
+    Is(MvPage(0) == 0 && MvPage(2) == 2 && MvPage(8) == 3 && MvPage(3) == -1 && MvPage(-1) == -1, "stances");
+    // ---- the pictures
+    for (int H : {720, 1080, 1440, 2160}) for (int look = 0; look < kMvLooks; ++look) {
+        Look(dir, "sword_xbox", Sword(0, x), look, H); Look(dir, "ninja_xbox", Ninja(x), look, H); Look(dir, "sword_ps", Sword(2, PadKeys(1)), look, H); Look(dir, "ninja_ps", Ninja(PadKeys(1)), look, H);
+        Look(dir, "sword_nintendo", Sword(0, PadKeys(2)), look, H); Look(dir, "sword_keys", Sword(0, KbKeys()), look, H);
+    }
+    { int w, h; const MvPic p = Pic(Now0(1, 0, x)); Is(!MvSize(p, 0, 1080, &w, &h), "no moves, no picture"); }
+    printf("rl_moves_test: %d of %d ok\n", g_all - g_bad, g_all);
+    return g_bad != 0;
+}

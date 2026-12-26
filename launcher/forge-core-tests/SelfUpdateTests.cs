@@ -172,6 +172,21 @@ namespace Shrine {
 
             // ---- the Update button, with a server on this PC in the place of the release page
             var address = SelfUpdate.Address;
+            // A full-install zip with both new programs in it is 136 MB; without Nioh3Updater.exe (always on Linux) it comes from here.
+            try {
+                byte[] zip;
+                using (var made = new MemoryStream()) {
+                    using (var z = new System.IO.Compression.ZipArchive(made, System.IO.Compression.ZipArchiveMode.Create, true))
+                        using (var to = z.CreateEntry("Mods/Large/Large.dll", System.IO.Compression.CompressionLevel.NoCompression).Open()) to.Write(new byte[140 * 1024 * 1024], 0, 140 * 1024 * 1024);
+                    zip = made.ToArray();
+                }
+                using (var server = new LocalServer(zip))
+                using (var f = new ShellFixture(temp, "large zip", null)) {
+                    SelfUpdate.Address = url => new Uri(server.Url + "release");
+                    var done = UpdateChecker.DownloadAndInstallModZip(f.Game.Dir, "https://github.com/AhmxdNYC/x/full-install.zip", "90.0.0");
+                    Check(done.FilesUpdated == 1 && new FileInfo(f.Game.At("Mods/Large/Large.dll")).Length == 140L * 1024 * 1024, "a mod update of 140 MB is installed");
+                }
+            } finally { SelfUpdate.Address = address; }
             var program = new byte[300000];
             program[0] = ForgePath.Windows ? (byte)'M' : (byte)0x7F; program[1] = ForgePath.Windows ? (byte)'Z' : (byte)'E'; program[2] = (byte)'L'; program[3] = (byte)'F';
             try {
@@ -186,7 +201,7 @@ namespace Shrine {
                     Func<string, bool> stays = text => {
                         offer();  // another check does not take it away
                         f.Host.Say("something else", null);
-                        return updates.Banner != null && updates.Banner.Title == "Mod Forge was not updated" && updates.Banner.Changes.Single().Contains(text) && !f.Host.Closed;
+                        return updates.Banner != null && updates.Banner.Title == "Mod Forge was not updated" && updates.Banner.Reason.Contains(text) && updates.Banner.Changes.Count == 0 && !f.Host.Closed;
                     };
                     var made = begin();
                     File.Delete(next);
@@ -203,13 +218,13 @@ namespace Shrine {
                     updates.UpdateApp();
                     Check(stays("does not start on this PC"), "a failed update stays in the banner until the player closes it: " + (updates.Banner == null ? "no banner" : updates.Banner.Title));
                     updates.Dismiss();
-                    Check(updates.Banner != null && updates.Banner.Title.Contains("90.0.0") && updates.Banner.ActionText == "Update Forge", "closed: the update is offered again");
+                    Check(updates.Banner != null && updates.Banner.Title.Contains("90.0.0") && updates.Banner.Reason == null && updates.Banner.ActionText == "Update Forge", "closed: the update is offered again");
 
                     foreach (var way in new[] { Tuple.Create("cut", "Forge download failed: "), Tuple.Create("gone", "404") }) {
                         server.Way = way.Item1;
                         made = begin();
                         updates.UpdateApp();
-                        Check(stays(way.Item2) && made.Started.Count == 0 && files() == ".new exe=OLD", "a download that is " + way.Item1 + " starts nothing and is said: " + (updates.Banner == null ? "" : updates.Banner.Changes.Single()));
+                        Check(stays(way.Item2) && made.Started.Count == 0 && files() == ".new exe=OLD", "a download that is " + way.Item1 + " starts nothing and is said: " + (updates.Banner == null ? "" : updates.Banner.Reason));
                         updates.Dismiss();
                     }
 

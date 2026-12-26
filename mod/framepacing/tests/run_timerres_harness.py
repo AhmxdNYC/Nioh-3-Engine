@@ -110,7 +110,7 @@ check("timerres.cpp" in build and "timerres.obj" in build, "FramePacing compiles
 check("timerres::Start(ti)" in module and "timerres::StatusLine" in module and "timerres::Switch()" in module, "FramePacing starts, reports and controls TR")
 check('"TR"' in catalog, "FramePacing owns the TR setting")
 enginefix = ROOT.parent / "Nioh3EngineFix"
-src = "".join((enginefix / "src" / f).read_text(encoding="utf-8") for f in ("dllmain.cpp", "ef_runtime.cpp"))
+src = "".join((enginefix / "src" / f).read_text(encoding="utf-8") for f in ("dllmain.cpp", "ef_config.cpp", "ef_runtime.cpp"))
 ini = (enginefix / "Nioh3EngineFix.ini").read_text(encoding="utf-8")
 # Shipped ini default 0 -> 1 in 1e794509 (#37423, notes/menu-overlays-defaults-37423.md: pure-perf keys default ON);
 # the code default with the key missing stays 0 (Config skipOds).

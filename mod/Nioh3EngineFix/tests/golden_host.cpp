@@ -27,7 +27,9 @@
 #include <string>
 #include <vector>
 #include "../../n3engine/src/core_api.h"
-#include "../../shared/fp_ctx_keys.h"
+#include "../../shared/abi/start_abi.h"
+#include "../../shared/ef_ctx_keys.h"
+#include "../../shared/abi/present_abi.h"
 
 namespace {
 // ---- options
@@ -357,7 +359,8 @@ ULONGLONG g_clock = 1000000;
 HANDLE g_logFile = nullptr;
 bool OnWorker() { return GetCurrentThreadId() == g_workerTid; }
 
-HMODULE const kCore = reinterpret_cast<HMODULE>(0x7FF100000001ull), kD3d12 = reinterpret_cast<HMODULE>(0x7FF100000005ull);
+HMODULE const kCore = reinterpret_cast<HMODULE>(0x7FF100000001ull), kD3d12 = reinterpret_cast<HMODULE>(0x7FF100000005ull),
+              kVulkan = reinterpret_cast<HMODULE>(0x7FF100000009ull);
 
 // Core v4 stand-in
 volatile long g_flag = 1;
@@ -381,7 +384,12 @@ volatile long* CFlag(const char*) { return &g_flag; }
 void CChanged() {}
 uint32_t CGen() { return 1; }
 int CPub(const char* n, uint32_t v, const void*, uint32_t, const char* o) { Textf("CALL\tcore.svc_publish\t%s v%u %s", n, v, o ? o : ""); return 1; }
-const void* CGet(const char*, uint32_t, uint32_t*) { return nullptr; }
+void CSet(const char* k, int64_t v);
+int32_t CStage(const char*, int32_t v) { CSet(N3CTX_START_STAGE, v); return 1; }
+int32_t CWorkerCap(const char*, int32_t v) { CSet(N3CTX_START_WORKER_CAP, v); return 1; }
+int32_t CLoaderCap(const char*, int32_t v) { CSet(N3CTX_START_LOADER_CAP, v); return 1; }
+const N3StartApi kStart = {N3_SVC_HDR(N3StartApi, N3_START_VERSION), CStage, CWorkerCap, CLoaderCap};
+const void* CGet(const char* n, uint32_t, uint32_t*) { return strcmp(n, N3_START_SVC) ? nullptr : (const void*)&kStart; }
 int CAcq(const char* n, const char* u) { Textf("CALL\tcore.svc_acquire\t%s %s", n, u ? u : ""); return 1; }
 int CRel(const char*, const char*) { return 0; }
 int CRefs(const char*) { return 0; }
@@ -413,19 +421,32 @@ ULONG STDMETHODCALLTYPE FdRef(void*) { return 1; }
 HRESULT STDMETHODCALLTYPE FdNo(void*) { return E_NOTIMPL; }
 HRESULT STDMETHODCALLTYPE FdCheck(void*, D3D12_FEATURE f, void* d, UINT n) {
     if (f != D3D12_FEATURE_ARCHITECTURE || n < sizeof(D3D12_FEATURE_DATA_ARCHITECTURE)) return E_INVALIDARG;
-    static_cast<D3D12_FEATURE_DATA_ARCHITECTURE*>(d)->UMA = g_uma == 1;
+    static_cast<D3D12_FEATURE_DATA_ARCHITECTURE*>(d)->UMA = g_uma == 1 && !g_wine;  // vkd3d-proton: "no" on a handheld too
     return S_OK;
 }
+LUID* STDMETHODCALLTYPE FdLuid(void*, LUID* l) { *l = LUID{0x77, 0}; return l; }
 HRESULT WINAPI FakeCreateDevice(IUnknown*, D3D_FEATURE_LEVEL, REFIID, void** out) {
     static void* vt[64];
     for (void*& v : vt) v = (void*)&FdNo;
     vt[0] = (void*)&FdQi; vt[1] = vt[2] = (void*)&FdRef;
     vt[13] = (void*)&FdCheck;  // ID3D12Device::CheckFeatureSupport
+    vt[43] = (void*)&FdLuid;   // ID3D12Device::GetAdapterLuid
     static FakeDevice d{vt};
     *out = &d;
     return S_OK;
 }
 const char* WineVersion() { return "10.0"; }
+// Vulkan stand-in under --wine: one GPU, of the type --uma says
+int32_t VkCreate(const void*, const void*, void** o) { *o = reinterpret_cast<void*>(1); return 0; }
+void VkDestroy(void*, const void*) {}
+int32_t VkList(void*, uint32_t* n, void** o) { *n = 1; o[0] = reinterpret_cast<void*>(2); return 0; }
+void VkProps(void*, uint8_t* p) { *reinterpret_cast<int32_t*>(p + 32) = g_uma == 1 ? 1 : 2; }  // VkPhysicalDeviceProperties2 .properties.deviceType
+FARPROC VkGet(void*, const char* n) {
+    if (!strcmp(n, "vkCreateInstance")) return (FARPROC)&VkCreate;
+    if (!strcmp(n, "vkDestroyInstance")) return (FARPROC)&VkDestroy;
+    if (!strcmp(n, "vkEnumeratePhysicalDevices")) return (FARPROC)&VkList;
+    return !strcmp(n, "vkGetPhysicalDeviceProperties2") ? (FARPROC)&VkProps : nullptr;
+}
 
 // ---- import hooks
 std::wstring Lower(const wchar_t* p) { std::wstring s(p ? p : L""); for (wchar_t& c : s) c = (wchar_t)towlower(c); return s; }
@@ -438,6 +459,7 @@ HMODULE FindModule(const std::wstring& path, bool load) {
     if (sep != std::wstring::npos) n = n.substr(sep + 1);
     if (n == L"core.dll") return g_core ? kCore : nullptr;
     if (n == L"d3d12.dll") return load && g_uma >= 0 ? kD3d12 : nullptr;
+    if (n == L"winevulkan.dll") return load && g_wine ? kVulkan : nullptr;
     if (n.find(L'.') == std::wstring::npos) n += L".dll";
     static const wchar_t* const kReal[] = {L"kernel32.dll", L"kernelbase.dll", L"ntdll.dll", L"user32.dll", L"advapi32.dll", L"bcrypt.dll",
                                            L"api-ms-win-core-synch-l1-2-0.dll"};
@@ -475,9 +497,10 @@ DWORD WINAPI hGetModuleFileNameA(HMODULE m, LPSTR b, DWORD n) {
     return (DWORD)s.size();
 }
 FARPROC WINAPI hGetProcAddress(HMODULE m, LPCSTR n) {
-    if (!m || (uint64_t)n < 0x10000) return (uint64_t)n < 0x10000 && m && m != kCore && m != kD3d12 ? GetProcAddress(m, n) : nullptr;
+    if (!m || (uint64_t)n < 0x10000) return (uint64_t)n < 0x10000 && m && m != kCore && m != kD3d12 && m != kVulkan ? GetProcAddress(m, n) : nullptr;
     if (m == kCore) return !strcmp(n, "Nioh3Core_GetApi") ? (FARPROC)&CoreApi : nullptr;
     if (m == kD3d12) return !strcmp(n, "D3D12CreateDevice") ? (FARPROC)&FakeCreateDevice : nullptr;
+    if (m == kVulkan) return !strcmp(n, "vkGetInstanceProcAddr") ? (FARPROC)&VkGet : nullptr;
     if (m == (HMODULE)kBase) return nullptr;
     if (!strcmp(n, "wine_get_version")) return g_wine ? (FARPROC)&WineVersion : nullptr;
     FARPROC p = GetProcAddress(m, n);
@@ -856,7 +879,11 @@ int wmain(int argc, wchar_t** argv) {
     }
     g_synthetic = g_dump.empty();
     if (_wfopen_s(&g_out, out.c_str(), L"wb") || !g_out) return 2;
-    g_ctx[N3CTX_FP_VRR_READY] = 1;
+    g_ctx[N3CTX_PRESENT_PACED] = 1;
+    // the Menu tool starts before Engine Fix and publishes its [General] ControllerFeatures (tools/menu/menu_main.cpp)
+    const std::wstring menuIni = g_dir + L"\\game\\Mods\\Tools\\Menu\\Nioh3Menu.ini";
+    if (GetFileAttributesW(menuIni.c_str()) != INVALID_FILE_ATTRIBUTES)
+        g_ctx[N3CTX_EF_CTLFEAT] = GetPrivateProfileIntW(L"General", L"ControllerFeatures", 1, menuIni.c_str()) != 0;
     MapImage();
     g_asiName = g_asi.substr(g_asi.find_last_of(L'\\') + 1);
     using Reg = LONG(NTAPI*)(ULONG, void (CALLBACK*)(ULONG, const NotifyData*, PVOID), PVOID, PVOID*);

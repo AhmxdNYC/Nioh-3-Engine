@@ -6,7 +6,7 @@ r"""arch.py - the links between the modules of this repo: list them, check them,
     py -I tools\arch\arch.py watch [--base REF] [--no-notify]                       recheck on every save
     py -I tools\arch\arch.py explain MODULE                                         what it needs, what needs it, what if it is off
     py -I tools\arch\arch.py checks [--json]                                        what protects the code, and the last test run
-    py -I tools\arch\arch.py approvals [--base REF] [--json]                        what waits for the user's yes, and every yes given
+    py -I tools\arch\arch.py approvals [--base REF] [--json]                        what waits for the user's yes, and every yes given; --drop-gone deletes entries of links that are gone
     py -I tools\arch\arch.py snapshot [list | show NAME | compare A B | make]        the architecture of old versions beside today's
     py -I tools\arch\arch.py ui                                                     the same as an app window
 
@@ -27,11 +27,11 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 ROOT = HERE.parents[1]
 
-from archlib import ask, report  # noqa: E402
+from archlib import ask, modlinks, report  # noqa: E402
 from archlib.engine import KINDS, PROBLEM, Engine  # noqa: E402
 from archlib.tree import GitError, git  # noqa: E402
 
-STATES = ("undeclared", "broken", "odd", "unresolved", "declared")
+STATES = ("undeclared", "blocked", "broken", "odd", "unresolved", "declared")
 
 
 def paint(s, code):
@@ -73,9 +73,9 @@ def print_new(root, kinds=None):
 
 
 def hook(root):
-    """pre-commit: what this commit adds, staged files against HEAD. Refused: a problem this commit adds. An older one, of
-    any kind, is only counted: it was there without this commit, and its fix has to be committable. A merge adds only what
-    is in none of the branches it joins; a problem made by joining them is its own."""
+    """pre-commit: what this commit adds, staged files against HEAD. Refused: any problem in what would be committed, also one
+    that was there before or comes with a merged branch. The fix is committable when it leaves none. "New" in a merge is
+    only what is in none of the branches it joins."""
     old_hook = ask.installed_hooks(root)
     if old_hook:
         print("\n".join(ask.text(old_hook)))
@@ -97,10 +97,16 @@ def hook(root):
         added = [x for x in added if x.key in fresh]
     for ln in report.new_lines(added, name, cur):
         print(ln)
-    bad = [x for x in added if x["state"] in PROBLEM]
-    left = len(cur.problems()) - len(bad)
-    if left > 0:
-        print(f"{report.plural(left, 'older problem')} not from this commit (py -I tools/arch/arch.py check)")
+    print(modlinks.summary(cur))
+    bad = report.problems(cur, added)
+    keys = {x.key for x in added}
+    older = [x for x in bad if x.key not in keys]
+    if older:
+        print(f"{report.plural(len(older), 'older problem')}, not from this commit. It is refused until there is none left:")
+        for x in older:
+            print("  " + report.message(x))
+        for ln in report.stop(older, cur):
+            print(ln)
     return 1 if bad else 0
 
 
@@ -110,6 +116,7 @@ def show_mods(cur, xs):
     keep, group = {id(x) for x in xs}, ""
     pairs = report.mod_pairs(cur)
     print(report.mods_line(pairs))
+    print(modlinks.summary(cur))
     for p in pairs:
         links = [x for x in p["links"] if id(x) in keep]
         if not links:
@@ -164,12 +171,12 @@ def cmd_check(o):
         return 2
     bad = report.problems(cur, added)
     if o.json:
-        print(json.dumps(dict(ok=not bad, base=name, problems=bad, new=added, links=len(cur.links)), indent=1))
+        print(json.dumps(dict(ok=not bad, base=name, problems=bad, new=added, links=len(cur.links), mods=modlinks.summary(cur)), indent=1))
         return 1 if bad else 0
     new = {x.key for x in added}
     if o.new:
         old_bad, bad = [x for x in bad if x.key not in new], [x for x in bad if x.key in new]
-    for ln in report.stop([x for x in bad if x.key in new], cur):
+    for ln in report.stop(bad, cur):
         print(paint(ln, "1;31"))
     for x in bad:
         say(x, x.key in new)
@@ -177,6 +184,7 @@ def cmd_check(o):
     if n:
         print(f"{report.plural(len(n), 'other new link')} since {name} (arch.py diff lists them)")
     print(report.health(cur, added, name))
+    print(modlinks.summary(cur))
     if o.new and old_bad:
         print(f"{report.plural(len(old_bad), 'problem')} {'was' if len(old_bad) == 1 else 'were'} there at {name} already and do not fail this run (arch.py check lists them)")
     return 1 if bad else 0
@@ -193,6 +201,7 @@ def cmd_diff(o):
             print(ln)
         left = len(report.problems(cur, added)) - sum(x["state"] in PROBLEM for x in added)
         print(f"links with a problem from before {name}: {left}" + (" (py -I tools/arch/arch.py check lists them)" if left else ""))
+        print(modlinks.summary(cur))
         return 0
     for ln in report.stop(added, cur):
         print(paint(ln, "1;31"))
@@ -298,6 +307,13 @@ def cmd_checks(o):
 
 def cmd_approvals(o):
     """exit 1 while something that needs the user's yes does not have it (guard:ask_user in a test run)"""
+    if o.drop_gone:
+        p, cur = ROOT / modlinks.FILE, Engine(ROOT).worktree()
+        n = sum(bool(x.get("gone")) for x in cur.links)
+        if n:
+            p.write_text(modlinks.drop(p.read_text(encoding="utf-8"), cur.links), encoding="utf-8", newline="\n")
+        print(f"{n} {'entry' if n == 1 else 'entries'} of links that are gone deleted from {modlinks.FILE}")
+        return 0
     sha, name = Engine(ROOT).repo.base(o.base)
     bad, yes = ask.problems(ROOT, sha), ask.approved(ROOT)
     if o.json:
@@ -406,6 +422,7 @@ def main(argv=None):
     p = sub.add_parser("approvals", help="what waits for the user's yes, and every yes a commit says it has")
     p.add_argument("--base", metavar="REF")
     p.add_argument("--json", action="store_true")
+    p.add_argument("--drop-gone", action="store_true", help="delete the entries of links that are not in the code any more")
     p.set_defaults(fn=cmd_approvals)
     p = sub.add_parser("snapshot", help="old versions beside today's")
     p.add_argument("what", nargs="?", default="list", choices=("list", "show", "compare", "make"))

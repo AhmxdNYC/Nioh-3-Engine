@@ -1,6 +1,6 @@
 // jumpscare_dump_test.c - offline proof that every address Jumpscare uses resolves by pattern on a decrypted dump. No game.
 //   jumpscare_dump_test DUMP_EXE [DUMP_EXE...]
-// Per dump: map by section headers, GrInit, GrCodeReady on the worker's sentinels, GrVerify, then every Jumpscare RVA resolves
+// Per dump: map by section headers, GrInit, the check spots of shared/code_ready.h, GrVerify, then every Jumpscare RVA resolves
 // and the byte checks the DLL makes before trusting an address (pump call site, world ray head, event-scene head, online check)
 // all hold. Exit 0 = PASS.
 #define WIN32_LEAN_AND_MEAN
@@ -11,6 +11,7 @@
 #include <string.h>
 #include <stdarg.h>
 #include "../../common/gamerva.h"
+#include "../../common/code_wait.h"
 #include "../js_menu_sig.h"
 
 static void TLog(const char* f, ...) { va_list a; va_start(a, f); vprintf(f, a); va_end(a); putchar('\n'); }
@@ -41,7 +42,7 @@ static uint32_t MapInto(uint8_t* img, uint32_t cap, const uint8_t* f, size_t n) 
 }
 
 // every RVA jumpscare.c / jumpscare_game.h / common/boss_spawn.h / common/scene_read.h / game_readers.h use on its path
-static const uint32_t kAll[] = {0x56529C, 0x1C0C5E0, 0x134314, 0x133440, 0x45B9E60, 0x3F9E58, 0x1C1DF80, 0x45B9E40, 0x2BF7E8,
+static const uint32_t kAll[] = {0x56529C, 0x1C0C5E0, 0x134314, 0x133440, 0x45B9E60, 0x3F9E58, 0x1C1DF80, 0x45B9E40, 0x681E9C,
                                 0x4745348, 0x4759910, 0x45B9E58, 0x45BA21C, 0x2BC5DC, 0x19BB08, 0x45B9E50, 0xDA7C0, 0x85930};
 
 static int OneDump(const char* path) {
@@ -56,12 +57,12 @@ static int OneDump(const char* path) {
     for (int i = 0; i < GR_COUNT; ++i) g_gr_cache[i] = 0;  // second dump: resolve again, not from the first one's cache
     GrInit(B, TLog);
     g_gr_mod = "Jumpscare";
-    static const uint32_t kSent[] = {0x56529C, 0x1C0C5E0};
     int fails = 0;
-    const int ready = GrCodeReady(kSent, 2);
+    int spots = 0;
+    for (int i = 0; i < N3CR_SPOTS; ++i) spots += GrCwFind(0, n3cr_spots[i]);
     const int bad = GrVerify();
-    printf("%s: known build %d, GrCodeReady %d, GrVerify %d of %d missing\n", path, g_gr_known, ready, bad, GR_COUNT);
-    if (!ready) ++fails;
+    printf("%s: known build %d, check spots %d of %d, GrVerify %d of %d missing\n", path, g_gr_known, spots, N3CR_SPOTS, bad, GR_COUNT);
+    if (spots != N3CR_SPOTS) ++fails;
     for (size_t i = 0; i < sizeof kAll / sizeof kAll[0]; ++i) {
         const uint32_t r = Grva(kAll[i]);
         if (!r) { printf("FAIL: %X not resolved\n", kAll[i]); ++fails; }

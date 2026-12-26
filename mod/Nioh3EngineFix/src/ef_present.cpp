@@ -11,6 +11,7 @@
 #include "../../shared/abi/present_abi.h"
 #include "../../shared/ef_ctx_keys.h"
 #include "../../shared/gamerva.h"
+#include "../../shared/older_layout.h"
 #include "../../common/coremod.h"
 #include "patch_defaults.h"
 #include "../../common/reports_client.h"
@@ -41,8 +42,13 @@ void GovTraceTick();  // perf/vrr.cpp, [VRR] GovTrace
 namespace efpresent {
 namespace {
 
-constexpr uint32_t kRvaFrameMgr = 0x4759910;  // G = [base+4759910]; G+61C: the fps this frame's dt is made of
-constexpr uint32_t kOffDtFps = 0x61C;
+constexpr uint32_t kRvaFrameMgr = 0x4759910;  // G = [base+4759910]; the fps this frame's dt is made of is a field of it
+inline uint32_t OffDtFps() { return gamerva::IsDlc2() ? 0x61C : 0x614; }
+const char* const kAnyBuildPresent[] = {"ef_present.cpp", nullptr};
+// Before 3.00.01: the game's own code has to say that the field is there (shared/older_layout.h).
+constexpr gamerva::FieldAt kFields[] = {
+    {0xE34E41, 3, 4, 0x614},  // mov eax, [G+614h]; seconds * fps = a number of frames
+};
 
 StartInfo g_i;
 int64_t g_qpf = 1;
@@ -101,7 +107,7 @@ bool ReadDtFps(int* fps) {
     __try {
         const uintptr_t g = *reinterpret_cast<const volatile uintptr_t*>(g_i.base + Grva(kRvaFrameMgr));
         if (g < 0x10000) return false;
-        *fps = *reinterpret_cast<const volatile int*>(g + kOffDtFps);
+        *fps = *reinterpret_cast<const volatile int*>(g + OffDtFps());
         return true;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
@@ -290,7 +296,7 @@ void Start(const StartInfo& info) {
     LARGE_INTEGER f;
     QueryPerformanceFrequency(&f);
     g_qpf = f.QuadPart;
-    g_readouts = g_i.base && gamerva::SitesOk(g_i.knownBuild, "ef_present.cpp");
+    g_readouts = g_i.base && gamerva::LayoutOk((uintptr_t)g_i.base, g_i.knownBuild, kAnyBuildPresent, kFields, sizeof kFields / sizeof kFields[0]);
     StartFrameWarp();
     maxlatency::Start(g_i.iniPath, g_i.wine, g_i.log);
     const auto* t = static_cast<const N3PresentApi*>(N3SvcGet(CoreApi(), N3_PRESENT_SVC, 3));
@@ -308,6 +314,10 @@ void Start(const StartInfo& info) {
 
 int64_t Frames() { return g_tool ? g_tool->frames() : 0; }
 bool Rates(N3PrRates& out) { return g_tool && g_tool->rates(&out, sizeof out) && out.window; }
+bool NoGeneratedFrames() {
+    N3PrRates r{};
+    return Rates(r) && !r.active;
+}
 int64_t LastPresent() { return g_tool ? g_tool->last_present() : 0; }
 
 }  // namespace efpresent

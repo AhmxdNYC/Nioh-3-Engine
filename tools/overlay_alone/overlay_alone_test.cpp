@@ -157,6 +157,29 @@ int main() {
     osd::g_menu = &m;
     OK(Has(Popup(), "Mod menu: F10"));
 
+    // every image a mod sends hides when the menu says so, without its sender asking, and is back in the next picture
+    static bool hide = false;
+    m.hide_layer = [](int) { return hide; };
+    m.hide_overlays = [] { return hide; };
+    const auto drawn = [&](int id) { osd::BuildOverlay(1920, 1080, g_now); osd::BuildLayers(1920, 1080); return osd::g_layerInst[id] >= 0; };
+    for (int id = 0; id < osd::kLayers; ++id) {
+        if (id == osd::kMenuLayer) continue;
+        OK(osd::LayerSet(id, 0, 0, 2, 2, 1920, 1080, px, 8, 1.0f) == 1);
+        hide = false; OK(drawn(id));
+        const int with = osd::g_nMain;
+        hide = true; OK(!drawn(id) && osd::g_nMain < with);  // the counter goes with it
+        hide = false; OK(drawn(id));
+        osd::LayerHide(id);
+    }
+    // Boss Rush's end card stays hidden while the menu is open, on Boss Rush's own page too; its run HUD does not
+    m.is_open = [] { return true; };
+    OK(osd::LayerSet(osd::kRushLayer, 0, 0, 2, 2, 1920, 1080, px, 8, 1.0f) == 1 && drawn(osd::kRushLayer));
+    osd::g_rushAboveFade = true;
+    OK(!drawn(osd::kRushLayer));
+    osd::g_rushAboveFade = false;
+    m.is_open = [] { return false; };
+    osd::LayerHide(osd::kRushLayer);
+
     // it crashed: the menu lets go of the input, and the log says whether the GPU was gone
     static std::string why;
     m.disable = [](const char* w) { why = w; };

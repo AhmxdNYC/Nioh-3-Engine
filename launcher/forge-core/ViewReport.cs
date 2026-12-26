@@ -4,6 +4,31 @@ using System.Linq;
 using System.Threading;
 
 namespace Shrine {
+    // "How to report": once at the start of Mod Forge, and behind the button in the report window. The old Linux app has the same text
+    // (shrine/linux/shrine_report.py, tip_text).
+    public static class ReportTip {
+        public const string Title = "How to report", Close = "Got it";
+
+        // where: what the player clicks in this window to get to the report.
+        public static string Text(string where) {
+            return string.Join("\n\n", new[] {
+                "Found a bug or a performance drop, or have an idea? Tell us. Anything helps.",
+                "Report it right after it happens. The sooner, the better. After a crash, report it here before you start the game again.",
+                "1. Go to " + where + " and pick Bug, Performance / FPS or Feature idea.",
+                "2. Tick 'Attach logs and diagnostics' (needed to send). The logs show us what you were doing, so we can find the cause faster.",
+                "3. Write what happened and what you were doing, then Send.",
+                "Mods, settings, PC details, file list and logs are sent. Your user name, PC name and Steam id are removed." });
+        }
+
+        internal static ForgeQuestion Card { get { return new ForgeQuestion { Title = Title, Text = Text("More (the three dots) > Report issue"), No = Close }; } }
+
+        // It was closed: never again by itself.
+        public static void Seen(ForgePrefs prefs, string settingsPath) {
+            prefs.ReportTipShown = true;
+            prefs.Save(settingsPath);
+        }
+    }
+
     // "Report a problem": the player types it and presses Send. It goes to the same place as the Report box in the game's menu.
     public sealed class ReportForm : ForgePage {
         public const int MaxText = 900, MaxContact = 80;
@@ -81,6 +106,8 @@ namespace Shrine {
                 });
             });
         }
+
+        public void ShowTip() { Host.Ask(ReportTip.Card, delegate { }); }
 
         void Draw() {
             if (!answered && !Sent) {

@@ -120,10 +120,9 @@ void PadFeed(DWORD idx, XINPUT_STATE* st, bool own) {
     uint32_t dbgBlock = tapModified ? (uint32_t)paddebug::kTapSwallow : 0u;  // #97485
     if (tapModified) st->dwPacketNumber += 0x40000000u;
     {   // #9324 lease; #9909: a masked button held when the lease ends stays hidden until released (unmasking a held A = a fresh press for the game)
-        WORD mk;
-        if (g_gameMask && t < (ULONGLONG)g_gameMaskUntil) { mk = (WORD)g_gameMask; s.maskHeld = (WORD)(g.wButtons & mk); }
-        else { s.maskHeld = (WORD)(s.maskHeld & g.wButtons); mk = s.maskHeld; }
-        if (mk && (g.wButtons & mk)) { g.wButtons &= (WORD)~mk; st->dwPacketNumber += 0x40000000u; dbgBlock |= paddebug::kMaskLease; }
+        const WORD shared = g_gameMask && t < (ULONGLONG)g_gameMaskUntil ? (WORD)g_gameMask : (WORD)0;
+        const WORD mk = masklease::Hide((WORD)(shared | masklease::Active(g_maskLeases, t)), g.wButtons, s.maskHeld);
+        if (mk) { g.wButtons &= (WORD)~mk; st->dwPacketNumber += 0x40000000u; dbgBlock |= paddebug::kMaskLease; }
     }
     {   // #137071: hold-to-repeat in the game's own menus (menurepeat.h); never while the mod menu or a latch owns the pad
         const bool act = g_cfg.gmRepeat && g_gameMenuOpen && !g_open && !s.latch;

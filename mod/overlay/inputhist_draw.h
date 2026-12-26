@@ -13,10 +13,12 @@
 #include "padviz.h"
 #include "menu_style.h"
 #include "hint_shapes.h"
+#include "../common/button_shapes/input_row.h"
 
 #include "inputhist_dpad.h"
 
 namespace inputhist_draw {
+static_assert(input_row::kPanel == menu_style::kPanelBgSide && input_row::kText == menu_style::kText && input_row::kCap == menu_style::kBumperBg, "Combo Trials draws this list, too");
 
 constexpr int kSlots = 6;  // button glyphs per row
 
@@ -83,9 +85,7 @@ inline void Prepare(Layout& L, unsigned W, unsigned H, float x, float y, bool ri
     L.sc = std::max(0.5f, std::floor((float)H / 1080.0f * 1.5f * 8.0f) / 8.0f);
     L.cw = (float)osd::kGlyphW * L.sc;
     L.th = (float)osd::kGlyphH * L.sc;
-    L.rowH = std::floor(22.0f * L.sc);
-    L.pad = std::floor(6.0f * L.sc);
-    L.icon = std::floor(L.rowH * 0.8f);
+    { const input_row::Geo g = input_row::GeoOf(L.sc); L.rowH = g.row; L.pad = g.pad; L.icon = g.icon; }
     const int fit = (int)std::floor(((float)H * kBottomFrac - y - 2.0f * L.pad) / L.rowH);
     const int rows = std::clamp(std::min((int)g_rows, fit), kMinRows, kMaxRows);
     const float chipW = 2.0f * L.cw + L.pad;
@@ -122,14 +122,13 @@ inline float Emit(const Layout& L, int style) {
     const float top = y + pad;
     for (int i = 0; i < n; ++i) {
         const float ry = top + (float)i * rowH;
-        if (i & 1) osd::DrawRect(x + 2.0f, ry, w - 4.0f, rowH, 0x0CFFFFFFu);  // #38452: alternating row only slightly lighter
+        if (i & 1) osd::DrawRect(x + 2.0f, ry, w - 4.0f, rowH, input_row::kAlt);  // #38452: alternating row only slightly lighter
         char buf[8];
         snprintf(buf, sizeof buf, "%d", L.frames[i]);
-        { const float gh = std::floor(th * 0.62f); GlyphStr(buf, x + pad + (float)(2 - (int)strlen(buf)) * cw * 1.0f + 0.0f, ry + std::floor((rowH - gh) * 0.5f), gh, false, menu_style::kText); }
+        input_row::Number(buf, x + pad + (float)(2 - (int)strlen(buf)) * cw, ry, rowH, std::floor(th * 0.62f), menu_style::kText);
         const float cy = ry + rowH * 0.5f;
         const float ax = x + pad + numW + std::floor(pad * 1.5f), ay = cy - icon * 0.5f;
-        if (e[i].dir == N) { const float gh = std::floor(icon * 0.6f); GlyphAt('N', std::floor(ax + (icon - gh * 0.78f) * 0.5f), std::floor(ay + (icon - gh) * 0.5f), gh * 0.78f, gh, std::max(1.5f, icon * 0.1f), menu_style::kText); }
-        else Arrow(e[i].dir, ax, ay, icon, menu_style::kText);
+        input_row::Dir(e[i].dir, ax, ay, icon, menu_style::kText);
         float bx = ax + icon + pad;
         int used = 0;
         if(e[i].dpad) { inputhist_dpad::Draw(style,e[i].dpad,bx+(slotW-icon)*0.5f,cy-icon*0.5f,icon);bx+=slotW;++used; }

@@ -367,11 +367,13 @@ inline bool PaceOk(Pace& p, uint64_t now, bool busy) {
 }
 
 // What we changed, so "Original look" can put it back (persisted between sessions by outfits.h).
+constexpr const char* kAnyNone = "-";  // Saved::any: the player turned the slot's outfit off
 constexpr int kSavedVersion = 2;  // 1 (no "v=" line) = 2.0.11-test3, whose words are in the wrong block
 struct Saved {
     int version = kSavedVersion;     // of the text it was read from
     char worn[64] = "";              // slug of the outfit being worn ("" = none, or pieces of several outfits)
     char piece[5][64] = {};          // per armor slot (kArmorKeys order): slug of the outfit whose piece we put there
+    char any[5][64] = {};            // "Show on any armor" (outfitany.h), per slot: the outfit turned on, kAnyNone, or "" = no choice yet
     bool touched[kSets][kWords] = {};
     uint16_t orig[kSets][kWords] = {};   // the word before our first write
     uint16_t wrote[kSets][kWords] = {};  // what we wrote (restore only while the word still holds it)
@@ -487,8 +489,10 @@ inline int RestorePiece(uint16_t words[kSets][kWords], Saved& sv, int idx, uint1
 // ---- the apply queue: every change is one step, applied one per paced game-thread tick ---------------------------------
 // A full set queues one wear step per validated piece; each step is checked again on the game thread before its write.
 // kStepBody (Outfits > Body page, outfitbody.h): write the body mask rows the page asks for, then rebuild the look.
-enum StepKind { kStepWear = 1, kStepRestoreSlot = 2, kStepRestoreAll = 3, kStepBody = 4 };
+// kStepShow (outfitany.h): only rebuild the look, the words are put in while the game makes it.
+enum StepKind { kStepWear = 1, kStepRestoreSlot = 2, kStepRestoreAll = 3, kStepBody = 4, kStepShow = 5 };
 constexpr uint16_t kBodySlot = 0xFFFF;  // a body step's slot: never an armor key, so a newer body step replaces the queued one
+constexpr uint16_t kShowSlot = 0xFFFE;  // the same for kStepShow
 struct Step {
     int kind = 0;
     uint16_t slot = 0, id = 0;  // id: wear only
@@ -504,7 +508,7 @@ struct Queue {
         if (st.kind == kStepRestoreAll) {  // keeps a queued body step (it is not a look pick)
             int k = 0;
             for (int i = 0; i < n; ++i)
-                if (s[i].kind == kStepBody) s[k++] = s[i];
+                if (s[i].kind == kStepBody || s[i].kind == kStepShow) s[k++] = s[i];
             n = k;
         } else
             for (int i = 0; i < n; ++i)
@@ -543,8 +547,54 @@ inline unsigned PieceMask(const Outfit& o) {
         if (SlotGroup(o.look[i].slot) >= 0) m |= 1u << SlotGroup(o.look[i].slot);
     return m;
 }
+// A record from 2.0.11-test8 names one outfit and no pieces: write the pieces down, so each can be turned off alone.
+inline void ExpandOld(Saved& sv, const Outfit* l, int n) {
+    if (!sv.worn[0]) return;
+    for (const auto& p : sv.piece)
+        if (p[0]) return;
+    for (int i = 0; i < n; ++i)
+        if (!strcmp(l[i].slug, sv.worn))
+            for (int g = 0; g < 5; ++g)
+                if (PieceMask(l[i]) >> g & 1) snprintf(sv.piece[g], sizeof sv.piece[g], "%s", l[i].slug);
+}
+// The record is one for all characters and is written at once; a look is only kept when the game saves. So of the record, keep the pieces
+// that are in the loaded save (words) in both styles. idx[g] = the word of armor slot g, -1 = not known: nothing is said about that slot.
+inline void KeepShown(Saved& sv, const uint16_t words[kSets][kWords], const int idx[5]) {
+    for (int g = 0; g < 5; ++g) {
+        const int i = idx[g];
+        if (i < kArmorLo || i > kArmorHi) continue;
+        for (int s = 0; s < kSets; ++s)
+            if (!sv.touched[s][i] || words[s][i] != sv.wrote[s][i]) sv.piece[g][0] = 0;
+    }
+    SyncWorn(sv);
+}
+// What each armor slot shows once every queued step is done ("" = the game's own look). A slot holds one outfit, so turning one on
+// turns the slot's other one off. The page draws its On / Off from this: a press shows at once, also while the change still waits.
+struct Plan {
+    char piece[5][64] = {};
+    unsigned Mask(const char* slug) const {  // the slots this outfit is on in
+        unsigned m = 0;
+        for (int g = 0; g < 5; ++g)
+            if (slug[0] && !strcmp(piece[g], slug)) m |= 1u << g;
+        return m;
+    }
+};
+inline Plan Planned(const Saved& saved, const Queue& q, const Outfit* l, int n) {
+    Saved sv = saved;
+    ExpandOld(sv, l, n);
+    for (int i = 0; i < q.n; ++i) {
+        const Step& st = q.s[i];
+        const int g = SlotGroup(st.slot);
+        if (st.kind == kStepRestoreAll) for (auto& p : sv.piece) p[0] = 0;
+        else if (st.kind == kStepRestoreSlot && g >= 0) sv.piece[g][0] = 0;
+        else if (st.kind == kStepWear && g >= 0) snprintf(sv.piece[g], sizeof sv.piece[g], "%s", st.slug);
+    }
+    Plan p;
+    memcpy(p.piece, sv.piece, sizeof p.piece);
+    return p;
+}
 inline bool PieceWearable(const Outfit& o, int g) { return o.checked && g >= 0 && g < 5 && (PieceMask(o) >> g & 1); }
-enum EntryKind { kEntHeader = 1, kEntSet, kEntAllOriginal, kEntPiece, kEntSlotOriginal, kEntOther };
+enum EntryKind { kEntHeader = 1, kEntSet, kEntPiece, kEntOther };
 struct Entry {
     int kind = 0, sec = 0, outfit = -1;  // outfit: kEntSet / kEntPiece / kEntOther
 };
@@ -556,17 +606,14 @@ inline int BuildLayout(const Outfit* l, int n, const bool* collapsed, Entry* out
     };
     auto open = [&](int sec) { return !collapsed || !collapsed[sec]; };
     add(kEntHeader, kSecSets, -1);
-    if (open(kSecSets)) {
+    if (open(kSecSets))
         for (int i = 0; i < n; ++i)
             if (PieceMask(l[i])) add(kEntSet, kSecSets, i);
-        add(kEntAllOriginal, kSecSets, -1);
-    }
     for (int g = 0; g < 5; ++g) {
         add(kEntHeader, 1 + g, -1);
         if (!open(1 + g)) continue;
         for (int i = 0; i < n; ++i)
             if (PieceMask(l[i]) >> g & 1) add(kEntPiece, 1 + g, i);
-        add(kEntSlotOriginal, 1 + g, -1);
     }
     bool other = false;
     for (int i = 0; i < n; ++i) other |= !PieceMask(l[i]);
@@ -584,6 +631,8 @@ inline int FormatSaved(const Saved& sv, char* out, size_t cap) {
     int n = snprintf(out, cap, "v=%d\nworn=%s\n", kSavedVersion, sv.worn);
     for (int g = 0; g < 5; ++g)  // older builds skip these lines (no "s:i=" form)
         if (sv.piece[g][0] && n > 0 && (size_t)n < cap) n += snprintf(out + n, cap - (size_t)n, "piece=%04x:%s\n", kArmorKeys[g], sv.piece[g]);
+    for (int g = 0; g < 5; ++g)
+        if (sv.any[g][0] && n > 0 && (size_t)n < cap) n += snprintf(out + n, cap - (size_t)n, "any=%04x:%s\n", kArmorKeys[g], sv.any[g]);
     for (int s = 0; s < kSets; ++s)
         for (int i = 0; i < kWords; ++i)
             if (sv.touched[s][i] && n > 0 && (size_t)n < cap)
@@ -609,6 +658,11 @@ inline void ParseSaved(const char* text, Saved& sv) {
             const unsigned long slot = strtoul(line + 6, &e, 16);
             const int g = e && *e == ':' && slot <= 0xFFFF ? SlotGroup((uint16_t)slot) : -1;
             if (g >= 0) Field(e + 1, sv.piece[g], sizeof sv.piece[g]);
+        } else if (strncmp(line, "any=", 4) == 0) {
+            char* e = nullptr;
+            const unsigned long slot = strtoul(line + 4, &e, 16);
+            const int g = e && *e == ':' && slot <= 0xFFFF ? SlotGroup((uint16_t)slot) : -1;
+            if (g >= 0) Field(e + 1, sv.any[g], sizeof sv.any[g]);
         } else {
             unsigned set = 0, idx = 0, o = 0, w = 0;
             if (sscanf(line, "%u:%x=%x:%x", &set, &idx, &o, &w) == 4 && set < (unsigned)kSets && idx >= (unsigned)kArmorLo &&

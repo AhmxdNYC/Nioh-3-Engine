@@ -20,7 +20,9 @@
 #include "tour.h"
 #include "tour_core.h"
 #include "tk_services.h"
+#include "../../common/writer_calls.h"  // the save backups besides SB2 / SB3
 #include "../../shared/codepatch.h"
+#include "../../shared/older_layout.h"
 #include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 
 namespace tour {
@@ -49,6 +51,15 @@ constexpr uint32_t kPlayerTabPtr = 0x4745348;       // player i = [P + (i + 0xCD
 constexpr uint32_t kNetMgrPtr = 0x45C84F8;          // +1DCh connected
 constexpr uint32_t kPlayModePtr = 0x4709B50;        // +34h mode (1 online, 2 Tokoyo co-op)
 
+// the fields whose place differs before 3.00.01, as this file uses them there: an instruction of the game that uses each (older_layout.h)
+constexpr gamerva::FieldAt kFields[] = {
+    {0x10FD6FE, 0x2D, 4, 0x58A},  // what stops the world: cmp byte [G+58Ah], 0 = a level loads
+    {0x19CD24, 3, 4, 0x1338},     // player 0: mov rcx, [players+1338h]
+    {0x3B2223, 2, 4, 0x27A0},     // no-warp mode: cmp byte [characters+27A0h], 3
+    {0x550959, 2, 4, 0xCF8},      // mission replay: cmp byte [clear db+CF8h], 0
+    {0x223955E, 3, 1, 0x58},      // the mission queue's next slot: add rcx, 58h
+};
+
 // head bytes checked before anything is installed (ripOff >= 0 masks a 4-byte RIP disp32 at [ripOff..ripOff+3] and verifies its target == ripGlobal)
 struct HeadCheck {
     uint32_t rva;
@@ -64,8 +75,10 @@ const HeadCheck kHeads[] = {
     {kFtPost, 14, {0x48, 0x83, 0xEC, 0x28, 0x48, 0x8B, 0xD1, 0x48, 0x8B, 0x0D, 0xB6, 0xDE, 0x51, 0x02}, 10, kFtSeqPtr, 0, {}},
     {kMissionReqById, 16, {0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x08, 0x48, 0x89, 0x70, 0x10, 0x48, 0x89, 0x78, 0x18, 0x4C}, -1, 0, 0, {}},
     {kMissionUnlocked, 16, {0x4C, 0x8B, 0x49, 0x08, 0x49, 0xB8, 0x25, 0x23, 0x22, 0x84, 0xE4, 0x9C, 0xF2, 0xCB, 0x33, 0xC9}, -1, 0, 0, {}},
-    // 3.00.x only: its 2.02 head (48 8B C4 ..) is also the head of a look-alike that returns another byte of the record (+21h, a menu value)
-    {kMissionCleared, 16, {0x89, 0x54, 0x24, 0x10, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x4C, 0x8B, 0x59, 0x08, 0x44, 0x8B, 0xD2}, -1, 0, 0, {}},
+    // its 2.02 head (the second one) is also the head of a look-alike that returns another byte of the record (+21h, a menu value): the 2.02
+    // pattern in rvas.json holds the read of +38h bit 0, so it finds this function only
+    {kMissionCleared, 16, {0x89, 0x54, 0x24, 0x10, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x4C, 0x8B, 0x59, 0x08, 0x44, 0x8B, 0xD2}, -1, 0,
+     16, {0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x18, 0x89, 0x50, 0x10, 0x57, 0x48, 0x83, 0xEC, 0x20, 0x48}},
     {kSb1Callee, 16, {0x40, 0x55, 0x53, 0x56, 0x57, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x8D, 0xAC}, -1, 0, 0, {}},
     {kSbBackupCallee, 16, {0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x08, 0x48, 0x89, 0x68, 0x18, 0x48, 0x89, 0x70, 0x20, 0x48}, -1, 0,
      16, {0x48, 0x89, 0x5C, 0x24, 0x10, 0x48, 0x89, 0x6C, 0x24, 0x18, 0x48, 0x89, 0x74, 0x24, 0x20, 0x57}},
@@ -97,6 +110,7 @@ uint8_t* g_page = nullptr;
 volatile uint8_t* g_blockOn = nullptr;   // thunk page byte: 1 = save writers skipped
 volatile long* g_sb1Count = nullptr;     // user-save writes skipped
 volatile long* g_sb2Count = nullptr;     // BACKUP.BIN writes skipped
+volatile LONG g_guardOn = 0;             // 1 = write-type calls into the save folder are denied
 volatile LONG g_guardDenied = 0;
 volatile LONG g_guardLogged = 0;
 
@@ -187,15 +201,16 @@ bool HeadOk(const HeadCheck& h, bool* hooked) {
     if (h.nAlt > 0 && HeadMatchOne(p, h.bAlt, h.nAlt, -1, 0, hooked)) return true;
     return false;
 }
-bool Retarget(uint32_t site, const uint8_t* thunk) {
-    uint8_t* s = (uint8_t*)(g_base + Grva(site));
+bool RetargetAt(uint32_t at, const uint8_t* thunk) {
+    uint8_t* s = (uint8_t*)(g_base + at);
     const intptr_t d = (intptr_t)thunk - (intptr_t)(s + 5);
     if (d < INT32_MIN || d > INT32_MAX) return false;
     uint8_t nb[5] = {0xE8, 0, 0, 0, 0};
     const int32_t r = (int32_t)d;
     memcpy(nb + 1, &r, 4);
-    return codepatch::Patch(s, nb, 5);
+    return codepatch::PatchOrFreeze(s, nb, 5);  // 56956F is the last byte of a 16-byte line: Patch alone refuses that one
 }
+bool Retarget(uint32_t site, const uint8_t* thunk) { return RetargetAt(Grva(site), thunk); }
 void Put32(uint8_t* p, int32_t v) { memcpy(p, &v, 4); }
 void Put64(uint8_t* p, uint64_t v) { memcpy(p, &v, 8); }
 int32_t RipDisp(const uint8_t* insnEnd, const volatile void* target) { return (int32_t)((intptr_t)target - (intptr_t)insnEnd); }
@@ -241,7 +256,7 @@ int LoadByte() {
     return g && Rd(g + (gamerva::IsDlc2() ? 0x592u : 0x58Au), f) ? f : -1;
 }
 // The sequencer states are small enums (FT 0..8, B 0..2). On the Ally (Proton) after a title "Load Game" the global pointers
-// resolve to reused memory and read floats (FT 1148547920 = 0x4475E550, B 1148229280; bridge #745/#748), so the tour never
+// resolve to reused memory and read floats (FT 1148547920 = 0x4475E550, B 1148229280), so the tour never
 // armed. A value outside 0..63 is not a sequencer state: treat it as idle (0) and log it once. Player / 58A / mission queue /
 // pause gates still apply, so a real load or warp keeps blocking the tour.
 static int SaneSeq(int v, const char* which) {
@@ -386,33 +401,34 @@ void Denied(const char* api, LPCWSTR a, LPCWSTR b = nullptr) {
              Narrow(a).c_str(), b ? " -> " : "", b ? Narrow(b).c_str() : "");
     SetLastError(ERROR_ACCESS_DENIED);
 }
+bool Guarded(LPCWSTR p) { return g_guardOn && IsSavePath(p); }
 HANDLE WINAPI HkCreateFileW(LPCWSTR n, DWORD acc, DWORD sh, LPSECURITY_ATTRIBUTES sa, DWORD disp, DWORD fl, HANDLE t) {
     const DWORD writeAcc = GENERIC_WRITE | GENERIC_ALL | FILE_WRITE_DATA | FILE_APPEND_DATA | FILE_WRITE_EA |
                            FILE_WRITE_ATTRIBUTES | DELETE | WRITE_DAC | WRITE_OWNER;
-    if (IsSavePath(n) && ((acc & writeAcc) || disp != OPEN_EXISTING || (fl & FILE_FLAG_DELETE_ON_CLOSE))) {
+    if (Guarded(n) && ((acc & writeAcc) || disp != OPEN_EXISTING || (fl & FILE_FLAG_DELETE_ON_CLOSE))) {
         Denied("CreateFileW", n);
         return INVALID_HANDLE_VALUE;
     }
     return o_CreateFileW(n, acc, sh, sa, disp, fl, t);
 }
 BOOL WINAPI HkMoveFileExW(LPCWSTR a, LPCWSTR b, DWORD f) {
-    if (IsSavePath(a) || IsSavePath(b)) return Denied("MoveFileExW", a, b), FALSE;
+    if (Guarded(a) || Guarded(b)) return Denied("MoveFileExW", a, b), FALSE;
     return o_MoveFileExW(a, b, f);
 }
 BOOL WINAPI HkMoveFileW(LPCWSTR a, LPCWSTR b) {
-    if (IsSavePath(a) || IsSavePath(b)) return Denied("MoveFileW", a, b), FALSE;
+    if (Guarded(a) || Guarded(b)) return Denied("MoveFileW", a, b), FALSE;
     return o_MoveFileW(a, b);
 }
 BOOL WINAPI HkDeleteFileW(LPCWSTR a) {
-    if (IsSavePath(a)) return Denied("DeleteFileW", a), FALSE;
+    if (Guarded(a)) return Denied("DeleteFileW", a), FALSE;
     return o_DeleteFileW(a);
 }
 BOOL WINAPI HkCopyFileW(LPCWSTR a, LPCWSTR b, BOOL f) {
-    if (IsSavePath(b)) return Denied("CopyFileW", a, b), FALSE;
+    if (Guarded(b)) return Denied("CopyFileW", a, b), FALSE;
     return o_CopyFileW(a, b, f);
 }
 BOOL WINAPI HkSetFileAttributesW(LPCWSTR a, DWORD at) {
-    if (IsSavePath(a)) return Denied("SetFileAttributesW", a), FALSE;
+    if (Guarded(a)) return Denied("SetFileAttributesW", a), FALSE;
     return o_SetFileAttributesW(a, at);
 }
 
@@ -1057,12 +1073,24 @@ const char* kDefaultList =
     "4953   # A Fortress in Ruins (53)\n"
     "46078  # Mountain Keep in the Storm's Eye (53)\n";
 
-// Thunk page layout: +100h SB1 thunk, +180h SB2/SB3 thunk, +400h data (block byte, two counters).
+// Thunk page layout: +100h SB1 thunk, +180h SB2/SB3 thunk, +200h / +280h the other backup calls (common/writer_calls.h), +400h data (block byte,
+// two counters).
 // Targets are absolute so tests\tour_harness.cpp can build the same bytes around its own fake callees.
 struct Thunks {
-    uint8_t *sb1, *sb2;
+    uint8_t *sb1, *sb2, *rolling, *restore;
 };
-Thunks BuildThunks(uint8_t* page, uint64_t sb1Callee, uint64_t backupCallee) {
+// skip -> al = answer, counted with the backups
+uint8_t* BackupThunk(uint8_t* p, uint8_t answer, uint64_t callee) {
+    p[0] = 0x80; p[1] = 0x3D; Put32(p + 2, RipDisp(p + 7, g_blockOn)); p[6] = 0x00;        // cmp byte [block], 0
+    p[7] = 0x74; p[8] = 0x0D;                                                              // je orig (+22)
+    p[9] = 0xF0; p[10] = 0xFF; p[11] = 0x05; Put32(p + 12, RipDisp(p + 16, g_sb2Count));   // lock inc dword [count]
+    const uint8_t tail[] = {0xB8, answer, 0x00, 0x00, 0x00, 0xC3,  // mov eax, answer ; ret
+                            0xFF, 0x25, 0x00, 0x00, 0x00, 0x00};   // orig: jmp [rip+0]
+    memcpy(p + 16, tail, sizeof(tail));
+    Put64(p + 16 + sizeof(tail), callee);
+    return p;
+}
+Thunks BuildThunks(uint8_t* page, uint64_t sb1Callee, uint64_t backupCallee, uint64_t rollingCallee, uint64_t restoreCallee) {
     uint8_t* t = page;
     uint8_t* data = t + 0x400;
     g_blockOn = data + 0;
@@ -1087,19 +1115,10 @@ Thunks BuildThunks(uint8_t* page, uint64_t sb1Callee, uint64_t backupCallee) {
         memcpy(p + 16, tail, sizeof(tail));
         Put64(p + 16 + sizeof(tail), sb1Callee);
     }
-    // SB2/SB3 thunk (-> BackupBinWrite(name, ?, buf, size)): skip -> al = 1
-    uint8_t* s2 = t + 0x180;
-    {
-        uint8_t* p = s2;
-        p[0] = 0x80; p[1] = 0x3D; Put32(p + 2, RipDisp(p + 7, g_blockOn)); p[6] = 0x00;
-        p[7] = 0x74; p[8] = 0x0D;                                                          // je orig (+22)
-        p[9] = 0xF0; p[10] = 0xFF; p[11] = 0x05; Put32(p + 12, RipDisp(p + 16, g_sb2Count));
-        const uint8_t tail[] = {0xB8, 0x01, 0x00, 0x00, 0x00, 0xC3, 0xFF, 0x25, 0x00, 0x00, 0x00, 0x00};
-        memcpy(p + 16, tail, sizeof(tail));
-        Put64(p + 16 + sizeof(tail), backupCallee);
-    }
+    // SB2/SB3 (-> BackupBinWrite(name, ?, buf, size)) and the rolling backup say "written", the restore menu says "failed"
+    const Thunks th{s1, BackupThunk(t + 0x180, 1, backupCallee), BackupThunk(t + 0x200, 1, rollingCallee), BackupThunk(t + 0x280, 0, restoreCallee)};
     FlushInstructionCache(GetCurrentProcess(), page, 4096);
-    return Thunks{s1, s2};
+    return th;
 }
 
 }  // namespace
@@ -1111,11 +1130,14 @@ int Mode(const wchar_t* iniPath) {
 }
 void Tick(void*) { TickGuarded(); }
 
-bool TestBuildThunks(uint8_t* page, void* sb1Callee, void* backupCallee, TestThunkSet* out) {
+bool TestBuildThunks(uint8_t* page, void* sb1Callee, void* backupCallee, void* rollingCallee, void* restoreCallee, TestThunkSet* out) {
     if (!page || !out) return false;
-    const Thunks th = BuildThunks(page, (uint64_t)(uintptr_t)sb1Callee, (uint64_t)(uintptr_t)backupCallee);
+    const Thunks th = BuildThunks(page, (uint64_t)(uintptr_t)sb1Callee, (uint64_t)(uintptr_t)backupCallee, (uint64_t)(uintptr_t)rollingCallee,
+                                  (uint64_t)(uintptr_t)restoreCallee);
     out->sb1 = th.sb1;
     out->sb2 = th.sb2;
+    out->rolling = th.rolling;
+    out->restore = th.restore;
     out->block = g_blockOn;
     out->sb1Count = g_sb1Count;
     out->sb2Count = g_sb2Count;
@@ -1137,13 +1159,12 @@ bool Start(const StartInfo& info) {
         TLOG("Tour: not installed (needs the GameState tool: Mods\\Tools\\GameState) - saves are NOT blocked, the tour does not run");
         return false;
     }
-    // #anybuild: the known build, or another DLC2 build whose tour.cpp addresses are all found by pattern; every head / call
-    // site below is still byte-checked before anything is written
-    uint32_t miss = 0;
-    int nMiss = 0;
-    if (!gamerva::SitesOk(info.knownBuild, "tour.cpp", &miss, &nMiss)) {
-        TLOG("Tour: not installed on this game build (%s) - saves are NOT blocked, the tour does not run",
-             gamerva::SitesWhy(info.knownBuild, miss, nMiss));
+    // #anybuild: the known build, or another one whose tour.cpp addresses are all found by pattern (before 3.00.01 its fields too);
+    // every head / call site below is still byte-checked before anything is written
+    const char* why = "";
+    static const char* const kFiles[] = {"tour.cpp", nullptr};
+    if (!gamerva::LayoutOk(info.base, info.knownBuild, kFiles, kFields, sizeof kFields / sizeof kFields[0], &why)) {
+        TLOG("Tour: not installed on this game build (%s) - saves are NOT blocked, the tour does not run", why);
         PSkip_UnknownBuild("TestKit", "Tour", "Tour");  // #169438
         return false;
     }
@@ -1195,6 +1216,18 @@ bool Start(const StartInfo& info) {
             TLOG("Tour: not installed (the save writer call %X belongs to another module); saves are NOT blocked, the tour does not run", site);
             return false;
         }
+    WcCalls wc{};  // 3.00.x: the rolling backup and the restore menu
+    if (!WcFind(g_base, Grva(kSb2Site), Grva(kSb3Site), &wc)) {
+        TLOG("Tour: not installed (%s, at %X); saves are NOT blocked, the tour does not run", wc.why, wc.at);
+        PSkip_Off("TestKit", "Tour", "Tour");
+        return false;
+    }
+    const uint32_t more[3] = {wc.roll[0], wc.roll[1], wc.restore};  // 0 = not in this version
+    for (const uint32_t at : more)
+        if (at && !info.core->hook_claim(g_base + at, 5, "TestKit")) {
+            TLOG("Tour: not installed (the save backup call %X belongs to another module); saves are NOT blocked, the tour does not run", at);
+            return false;
+        }
     const auto* dos = (const IMAGE_DOS_HEADER*)g_base;
     const auto* nt = (const IMAGE_NT_HEADERS64*)(g_base + dos->e_lfanew);
     g_page = codepatch::AllocNear(g_base, g_base + nt->OptionalHeader.SizeOfImage, 4096);
@@ -1202,17 +1235,13 @@ bool Start(const StartInfo& info) {
         TLOG("Tour: not installed (no executable page within 2 GB of the image)");
         return false;
     }
-    const Thunks th = BuildThunks(g_page, g_base + Grva(kSb1Callee), g_base + Grva(kSbBackupCallee));
+    const Thunks th = BuildThunks(g_page, g_base + Grva(kSb1Callee), g_base + Grva(kSbBackupCallee), g_base + wc.rollFn, g_base + wc.restoreFn);
     uint8_t* s1 = th.sb1;
     uint8_t* s2 = th.sb2;
 
-    // 1. save block first (if it fails nothing else is installed)
-    if (!Retarget(kSb1Site, s1) || !Retarget(kSb2Site, s2) || !Retarget(kSb3Site, s2)) {
-        *g_blockOn = 0;  // any site already retargeted now passes straight through
-        TLOG("Tour: not installed (a save-writer site could not be written) - saves NOT blocked, the tour does not run");
-        return false;
-    }
-    // 2. IAT guard (verification layer; a failed hook is logged, the SB block still holds)
+    // 1. both layers go in and let everything pass, 2. both are switched on. Neither is enough alone: the game deletes the old BACKUP.BIN
+    // itself before it calls the writer that SB2 / SB3 skip, so without the guard a skipped backup would be a lost one.
+    *g_blockOn = 0;
     int hooked = 0;
     hooked += HookImport("CreateFileW", &HkCreateFileW, o_CreateFileW);
     hooked += HookImport("MoveFileExW", &HkMoveFileExW, o_MoveFileExW);
@@ -1220,6 +1249,22 @@ bool Start(const StartInfo& info) {
     hooked += HookImport("DeleteFileW", &HkDeleteFileW, o_DeleteFileW);
     hooked += HookImport("CopyFileW", &HkCopyFileW, o_CopyFileW);
     hooked += HookImport("SetFileAttributesW", &HkSetFileAttributesW, o_SetFileAttributesW);
+    if (hooked != 6) {
+        TLOG("Tour: not installed (only %d of the 6 file functions could be guarded) - saves NOT blocked, the tour does not run", hooked);
+        return false;
+    }
+    if (!Retarget(kSb1Site, s1) || !Retarget(kSb2Site, s2) || !Retarget(kSb3Site, s2)) {
+        TLOG("Tour: not installed (a save-writer site could not be written) - saves NOT blocked, the tour does not run");
+        return false;
+    }
+    for (int i = 0; i < 3; ++i)
+        if (more[i] && !RetargetAt(more[i], i == 2 ? th.restore : th.rolling)) {
+            TLOG("Tour: not installed (the save backup call %X could not be written) - saves NOT blocked, the tour does not run", more[i]);
+            return false;
+        }
+    if (wc.rollFn) TLOG("Tour: the rolling save backup and the restore menu are blocked (the first call at %X)", more[0]);
+    InterlockedExchange(&g_guardOn, 1);
+    *g_blockOn = 1;
 
     // list + progress
     std::string text = g_cfg.listPath.empty() ? std::string() : ReadFileText(g_cfg.listPath);

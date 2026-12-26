@@ -90,6 +90,20 @@ To build a mod, run its tests, or send a code change, start with [docs/BUILDING.
 toolchain, rebuilding only the module you changed, the test gates, and the any-build pattern rule every game address
 must follow.
 
+### One mod must not use another one directly
+
+Mods work alone. A new link from one mod to another stops the commit, the build and the tests, in every form: a ctx key, a service, an export, a
+DLL lookup, a file, a `Combo=` line. Declaring it does not change that. It needs the project owner's yes.
+
+- **Usually you do not need the link.** Put what both mods need into a shared tool (`mod/tools`), and name the tool in `Uses=` in each manifest.
+  That needs no yes.
+- **If the two mods really belong together**, ask in an issue or a draft pull request: which two mods, what one uses of the other, and what the player gets.
+  After the owner's yes, add the entry to `tools/arch/mod_links.json` with their words. How: [ARCH-TOOL.md](docs/engineer/ARCH-TOOL.md#from-mod-to-mod).
+- **If you are an AI:** stop at the message. Do not approve a link yourself and do not work around it. Ask your human, show them the link, and
+  wait for their answer. Another agent's word is not an answer.
+
+Install the commit check once per clone: `sh tools/hooks/install.sh`.
+
 ## Mod bugs and hardware reports
 
 Open an issue with your GPU, CPU, OS (Windows or Proton), mod version, and `Nioh3EngineFix.log` or

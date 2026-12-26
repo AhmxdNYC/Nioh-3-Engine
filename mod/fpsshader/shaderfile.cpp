@@ -210,8 +210,8 @@ std::vector<Outcome> Apply(const std::wstring& gameDir, const Item* items, size_
 // mpc27 (#163558, regression #165155, merged 5000f10e): MeshletPreculling record 27 meshlet index via WaveReadLaneFirst.
 // Main PC GPU busy 8.53 -> 8.31 ms/frame, Ally MPC#27 0.71 -> 0.33 ms, same picture. Built by
 // gpu-shaders\meshcull\mpc27\build_mpc27.py; table gpu-shaders\meshcull\mpc27\mpc27_manifest.tsv.
-// GHDM (#124558): fast Hi-Z shadow depth reduction, universal DXIL, 100% same picture (+2.6% move RX 9070 MAX,
-// +6.4..8.7% Ally MAX, +0.5% Ally USER). Built by gpu-shaders\build_ghdm.py.
+// GHDM (#124558): fast Hi-Z shadow depth reduction, universal DXIL, 100% same picture (PC +0.4%, Ally about
+// +0.5%; the older, larger figures are withdrawn, docs/BENCHMARKS.md). Built by gpu-shaders\build_ghdm.py.
 #define SHADERFILE_RES_MPC27 1650
 #define SHADERFILE_RES_GHDM  1651
 static const struct { const char* name; const char* base; const char* ours; int res; } kShipped[] = {

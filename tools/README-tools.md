@@ -8,7 +8,7 @@ Headers (the whole interface):
 - `mod/shared/abi/n3svc.h`: `N3SvcHeader`, `N3_SVC_HAS`, `N3_SVC_HDR`, `N3_SVC_ASSERT_HDR`, `N3SvcGet`.
 - `mod/shared/abi/<tool>_abi.h`: one per tool, owned by that tool's batch (A1 `combat_abi.h`, A2 `bosses_abi.h` +
   `summon_abi.h`, C `trips_abi.h`, D `overlay_abi.h` / `menustate_abi.h` / `pages_abi.h`,
-  `gamestate_abi.h`: is a game menu, a pause or a loading screen up).
+  `gamestate_abi.h`: is a game menu, a pause or a loading screen up, is the player in a soul core form; `input_abi.h`: the controllers and the mods' shortcuts).
 
 ## 1. Core v4 table
 
@@ -49,8 +49,21 @@ still chain the same call until batch B), claims it in the ledger as `Core.Tick`
   key, no Mods-page row, no Forge card). It calls `Nioh3Mod_Init(core)`. DLLs are never unloaded.
   `LoadFirst=1` is for a tool that has to be there before anything can go wrong (Reports): right after Core, before the plugins and
   the other tools. The modules table is not complete at its Init.
+  `Tell=<what the player loses>`: a tool whose absence the player would otherwise not hear about (Menu). The loader shows one Windows
+  message box per start when the DLL is missing, does not load or its Init says no; `TellWhen=` names the switches that keep it quiet.
   Shipping: run `py -I tools/gen_mods.py --write`. It reads the manifests and writes the installer's and Mod Forge's lists; a
   data file beside the DLL goes in `ship.ini` (repo only, see gen_modules.py). Never edit those lists by hand.
+  A mod with an ini may ship it once more as `<ini>.default` (`ship.ini [Data]`, from the same file). Mod Forge reads the shipped values
+  there, for Reset and for what a setting is: shipped 0 or 1 is a switch. A number that ships as 0 or 1 says so on the line right above
+  its key: `; Type: number` (also `switch`, `text`; right under a `[Section]` line it is for the whole section). `mod/settings/test_ini_types.py` checks ours.
+  A shortcut the mod reads is a `[Hotkey]` block in its manifest: the mod menu's Hotkeys page and Mod Forge's both list it from there, with
+  its default, its Shift and its switches, and no list knows it. A default that is a name (`O`, `F7`) is written as a name (`mod/shared/key_names.h`
+  reads them all), a number as a key code. What both pages have to show is in
+  `mod/tools/menu/tests/hotkey_cases.txt`: a new rule starts with a case there, then the menu's test and Mod Forge's both ask for it. The shortcuts in
+  `catalog.json` are only for our mods of before that and for what a manifest cannot say.
+  What Mod Forge has to know about a setting beyond that (words for choices, quick profiles, live keys, report areas) stands in the mod's entry of
+  `mod/settings/catalog.json`: `launcher/forge-core/SettingsCatalog.cs` lists the keys. Then `py mod/settings/generate_catalog.py`. The code of Mod Forge names no
+  setting (`launcher/shrine/tests/test_setting_names.py`, no exception).
   A developer-only module says `[Ship] Ship=0` in its `ship.ini`: no release list then has it, and a shipped module may not use it.
 - **Init**: publish the table (`svc_publish`), set `svc_watch`. Do not patch yet.
 - **Lazy hooks**: on the first refs > 0 (watcher), resolve each site by byte pattern (`Grva()` / `sig_scan`; no build gates),
@@ -68,7 +81,7 @@ A mod is one folder below `mod/` with a `build.bat` and a `manifest.ini` (keys: 
 Fix, Mod Forge, `release/` or the test tools is edited: run `py -I tools/gen_mods.py --write` and commit what it changes
 (`tools/fastrel/tests/test_new_mod.py` proves it with a made-up mod; tools that need "all our mods" ask `tools/modlist.py`). `Order=` places it
 among the others (none = last), `DefaultOn=0` ships it off, `Category=` is the heading it is shown under, `ReportArea=` its report area,
-`IniPollMs=` says its ini is read again while the game runs.
+`IniPollMs=` says its ini is read again while the game runs, `SettingsHeading=` puts its page in Mod Forge's settings under that heading.
 A manifest never says which pack the mod is in (`Pack=` fails `test_manifest_keys.py`): Mod Forge's default grouping is
 `launcher/forge-core/default_packs.ini`, an optional entry there, and the player makes packs of their own. Set `LiveToggle=1` only when `Nioh3Mod_Init` works with the mod off
 and `Nioh3Mod_SetEnabled` turns everything on and off later: the loader then loads it even when it is off.
@@ -83,6 +96,13 @@ and `Nioh3Mod_SetEnabled` turns everything on and off later: the loader then loa
 - start and state changes only, never a line per frame.
 The commit is refused without it (`test_rules.py log`), and the mod matrix reads each start line in the log the manifest names.
 `LoadWhenOff=1` is for a mod that changes files on disk: off, its Init still runs once per start to put them back.
+`BeforeGame=1` is for a module that must have something in place before the game's own code runs (a device hook, a swapped file). The
+game's main then waits for it, at most 10 s: the module says `ctx_set("loader.ready.<its manifest name>", 1)` once that is in, on every
+path, also when it has nothing to do (`mod/shared/loader_ctx.h`). Before that line it must not wait for anything the game does.
+With a drop-in plugin (`plugins\`) on, such modules and the tools they name in `Uses=` load before the plugins, every other mod after them.
+Plugins check the game's own code while they start, so what such a mod patches later than its ready line waits for them (`mod/shared/plugins_wait.h`).
+To see that wait at work, also in the real game: the environment variable `NIOH3_TEST_GATE_DELAY_MS=3000` makes a slow start (at most 60000,
+one WARN line in the log), and `NIOH3_TEST_GATE_LIMIT_MS=1` besides turns the wait off, so one build shows the start with and without it.
 
 ## 3. Using a tool (a mod)
 
@@ -100,15 +120,23 @@ int Nioh3Mod_Init(const Nioh3CoreApi* c) {
 // a v2+ field:                if (N3_SVC_HAS(g_cb, N3CombatApi, newer_fn)) g_cb->newer_fn(...);
 ```
 - "Is a game menu open, is the game paused or loading": `common/game_menu.h` (`Uses=GameState`), never the mod menu's service.
+- "Which button does the player hold": `common/input_link.h` (`Uses=Input`), never XInput in the mod. It is the pad as the hand holds it;
+  what the game gets (after the menu and Soul Cores hid or added buttons) is not in it yet.
+- "Was my shortcut pressed": declare it as `[Hotkey]` in the manifest, then `N3KeyPressed` in every frame or loop (`common/input_link.h`; the Input tool,
+  `shared/abi/input_abi.h`). Held, Shift and the key for a label: `N3KeyState`. No `GetAsyncKeyState` of your own: two readers take each other's taps.
+  While a mod asks for a shortcut that needs Shift, the game does not get that key when it is pressed with Shift (the menu's keyboard hook, `hide_taken`).
+  So ask only while the shortcut does something.
+  The tool reads the player's key itself, so the list in the menu and the real key are the same. Example: `mod/camki/diag.cpp`.
 - Declare `Uses=Combat,Summon` in `manifest.ini` (shown as "uses" in Forge). Not `Requires=`.
 - A mod never includes another mod's folder. It includes only `mod/shared/abi/*`, `mod/n3engine/src/core_api.h`, and the
   frozen static tool headers (`common/boss_spawn.h`, ...).
 
-Core publishes one service itself: `modules` (`mod/shared/abi/modules_abi.h`), one row per mod, tool and plugin of this install with its
+Core publishes services itself. `start` (`mod/shared/abi/start_abi.h`): how far the patches on the game's own start are, for a mod that patches
+the same code and has to come after. `combos` (`combos_abi.h`): the mod combos and their switches. `modules` (`mod/shared/abi/modules_abi.h`), one row per mod, tool and plugin of this install with its
 version, files, size, date and load state, from the loader's manifest scan. Use it instead of a list of mod names or another mod's files.
 A mod whose log is not `<Dll name>.log` in its own folder says so in its manifest (`Log=`, `LogIn=`; `mod/shared/n3manifest.h`).
 
-A mod may publish a service too, for a combo bonus (rule 4): `soulcores`, `stylemeter`, `bossrush`. Its users bind it with
+A mod may publish a service too, for a combo bonus (rule 4): `soulcores`, `stylemeter`, `bossrush`, `weather`. Its users bind it with
 `common/combo_bind.h` (the partner may load later, be off, or not be installed) and show no bonus without it.
 
 ## 4. ABI header rules (`mod/shared/abi/<tool>_abi.h`)

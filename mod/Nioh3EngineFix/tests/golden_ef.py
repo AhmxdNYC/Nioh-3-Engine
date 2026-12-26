@@ -6,7 +6,8 @@ r"""golden_ef.py - safety net for splitting Engine Fix's dllmain.cpp. Runs the B
 Options: --no-build (regen: use the .asi that is there), --only NAME[,NAME] (some scenarios / fixtures / keys), --jobs 1|2.
 
 install  the real install worker against a decrypted dump mapped at the game's address (golden_host.cpp): every write in order
-         with its address and content, the log around it, threads, cave contents, page protections, switch words
+         with its address and content, the log around it, threads, cave contents, page protections, switch words. A log line that
+         says a feature did not go in fails, regen or check, unless golden/install_off_reasons.json says why it is right
 config   old ini files in; the resolved settings, the migration writes and the rewritten ini out (no dump needed)
 matrix   everything on, then each fix off alone: only what golden/matrix_rules.json declares for that key may change
 
@@ -32,13 +33,14 @@ import time
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
 from _harness import msvc_prefix  # noqa: E402
+import golden_off  # noqa: E402
 
 T = ROOT / "tests"
 G = T / "golden"
 OUT = ROOT / "build" / "golden"
 ASI = ROOT / "bin" / "Nioh3EngineFix.asi"
 SHIPPED = ROOT / "Nioh3EngineFix.ini"
-MENU_SHIPPED = ROOT.parent / "tools" / "menu" / "Nioh3Menu.ini"  # the menu code is still in this module, its settings are not
+MENU_SHIPPED = ROOT.parent / "tools" / "menu" / "Nioh3Menu.ini"  # golden_host.cpp publishes what the Menu tool would from it
 CONFIG_OBJ = r"build\ef_config.obj"  # the object that holds efconfig::Load()
 DUMPS = {
     "3.00.02": (os.environ.get("NIOH3_DUMP_30002") or r"D:\nioh3-re\exe-dlc2-30002\Nioh3.dump.exe", 90681344),
@@ -105,10 +107,10 @@ TUNING = set("WorkerCap FileLingerMax FileLingerFree FWP_SpinUs FWP_SleepUs PJ_M
              "PFThreads PFLeadMB PFTraces PFMatchPct GIMergeQualify MeshletCap VRROnline LoadOnlyCpuFixes".split())
 OTHER_SWITCHES = [("General", k) for k in (
     "PadListGuard PadMapLock AiChainGuard AiTimer120 FullRate120 AiStepReal AiApproachReal AiClock120 GroupTimer120 "
-    "MotionGuard ResInfoGuard BannerGuard DeviceResetGuard AssertGuard HoldKeyGap ControllerFeatures ReBarNotice").split()]
+    "MotionGuard ResInfoGuard BannerGuard DeviceResetGuard AssertGuard BitFlipGuard UiNodeGuard GadgetListGuard HoldKeyGap ControllerFeatures ReBarNotice").split()]
 OTHER_SWITCHES += [("Perf", k) for k in "FgSpinTrim InputHistCache IATS CharHelpWait".split()]
 OTHER_SWITCHES += [("Debug", k) for k in "PresentModeLog ResetLog SkipDebugString HitchLog".split()]
-OTHER_SWITCHES += [("ExtraPerf", "Enabled"), ("Menu", "Enabled"), ("Overlay", "FpsCounter"), ("VRR", "HitStopFix"),
+OTHER_SWITCHES += [("ExtraPerf", "Enabled"), ("Menu", "Enabled"), ("Overlay", "FpsCounter"), ("VRR", "HitStopFix"), ("VRR", "RealTick"),
                    ("Update", "Check"), ("Report", "AiLog")]
 
 
@@ -125,7 +127,8 @@ def everything(on):
         # values where "on" is not 1; M2S and FgAsync are the alternatives of M2 and FgUiWait and have their own scenario
         it.update({("Patches", "WorkerCap"): "8", ("Patches", "RC"): "2", ("Patches", "LW"): "2", ("Patches", "M2S"): "0", ("Patches", "FgAsync"): "0",
                    ("Patches", "FewCoresOnly"): "0", ("Patches", "VRROnline"): "1", ("General", "HoldKeyGap"): "3",
-                   ("VRR", "Tier120Floor"): "90", ("VRR", "DtSmooth"): "3", ("VRR", "GovTrace"): "1", ("GpuOpt", "Barriers"): "1"})
+                   ("VRR", "Tier120Floor"): "90", ("VRR", "DtSmooth"): "3", ("VRR", "GovTrace"): "1", ("GpuOpt", "Barriers"): "1",
+                   ("Patches", "MeshletCap"): "4"})
     else:
         it.update({("Patches", "MeshletCap"): "0"})
     return it
@@ -223,7 +226,7 @@ def once(name, inputs, cmd, product):
 
 def build_host():
     exe = OUT / "golden_host.exe"
-    inputs = [T / "golden_host.cpp"] + [ROOT.parent / p for p in ("n3engine/src/core_api.h", "shared/fp_ctx_keys.h")]
+    inputs = [T / "golden_host.cpp"] + [ROOT.parent / p for p in ("n3engine/src/core_api.h", "shared/abi/present_abi.h", "shared/ef_ctx_keys.h", "shared/abi/start_abi.h")]
     once("host", inputs, r"cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /permissive- /DUNICODE /D_UNICODE tests\golden_host.cpp /Fobuild\golden\ "
          r"/Febuild\golden\golden_host.exe /link dbghelp.lib shell32.lib advapi32.lib user32.lib winhttp.lib", exe)
     return exe
@@ -509,6 +512,7 @@ def trace(kind, name, ini, dump, args, vars_file):
 
 def part_install(rep, only, jobs):
     vars_file = write_vars("install")
+    reasons = golden_off.load()
 
     def one(name):
         what, ver, make, args = INSTALL[name]
@@ -523,6 +527,8 @@ def part_install(rep, only, jobs):
             if m and m.group(1) != dump[1][:16]:
                 return rep.fail(f"install/{name}", f"{dump[2]} is not the dump this golden was made from")
         rep.golden(path, text)
+        for why in golden_off.complaints(name, text, reasons):  # also while regenerating: a feature that is off by mistake is not recorded quietly
+            rep.fail(f"install/{name}", why)
     each(jobs, [n for n in INSTALL if not only or n in only], one, rep)
 
 
@@ -549,6 +555,7 @@ CONFIG = {  # name: (what, ini text, host arguments)
     "vrr_suspended": ("VRR = 0 saved while an online session had suspended it", lambda: ini_text(with_(shipped(), Patches__VRR="0")), []),
     "vrr_off_kept": ("VRR = 0 after that migration", lambda: ini_text(with_(shipped(), Patches__VRR="0", Patches__VrrOnlineSaveFixV="1")), []),
     "handheld": ("integrated GPU", lambda: ini_text(shipped()), ["--uma", "1"]),
+    "handheld_wine": ("integrated GPU on Proton", lambda: ini_text(shipped()), ["--wine", "--uma", "1"]),
     "gpu_unknown": ("no D3D12 device yet", lambda: ini_text(shipped()), ["--uma", "-1"]),
     "vrs_guard": ("World shading 2 without the guard bits", lambda: ini_text(with_(shipped(), Perf__VrsCeiling="2", Perf__VrsWideExclude="6")), []),
     "wine": ("the shipped ini on Proton", lambda: ini_text(shipped()), ["--wine"]),

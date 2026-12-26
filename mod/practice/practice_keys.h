@@ -40,15 +40,17 @@ static const char* const kPstKey[PS_N] = {
     "FrameMeterStyle",  // PS_FRAME_STYLE
     "FrameMeterRingSize",  // PS_FRAME_SIZE
     "PlayerInfiniteSoulCore",  // PS_PLAYER_INF_SOUL
-    "SoulCoreDamagePct",  // PS_SOUL_DMG
-    "SoulCoreTransformDamagePct",  // PS_SOUL_DMG_TF
+    "",  // PS_FREE_36
+    "",  // PS_FREE_37
     "FrameMeterScale",  // PS_FRAME_SCALE
     "FrameMeterX",  // PS_FRAME_X
     "FrameMeterY",  // PS_FRAME_Y
     "DarkRealm",  // PS_DARK_REALM (human #156969/#156988)
     "BossNumbers",  // PS_BOSS_NUMBERS (human 2026-12-03)
+    "ArtsProficiencyAlwaysFull",  // PS_AP_FULL
+    "ArtsProficiencyNeverEnds",  // PS_AP_HOLD
 };
 static const char* PstKey(int what) { return kPstKey[what]; }
-// TimeOfDayMin / Weather belong to Nioh3Weather.ini (#204526): Training never reads, writes or reloads them from [Practice]
-static inline int PstSkyKey(int what) { return what == PS_TIME_OF_DAY || what == PS_WEATHER; }
+// TimeOfDayMin / Weather belong to Nioh3Weather.ini (#204526): Training never reads, writes or reloads them from [Practice]. The two free numbers have no key.
+static inline int PstSkyKey(int what) { return what == PS_TIME_OF_DAY || what == PS_WEATHER || what == PS_FREE_36 || what == PS_FREE_37; }
 #endif

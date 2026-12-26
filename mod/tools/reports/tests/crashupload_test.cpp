@@ -1,4 +1,4 @@
-// Offline check of the automatic crash upload (crashupload.cpp, bridge #64881). No game.
+// Offline check of the automatic crash upload (crashupload.cpp). No game.
 // usage: crashupload_test <ini> record   -> fake access violation -> one pending record, scrubbed, printed path
 //        crashupload_test <ini> send     -> SendPendingNow; prints "sent N pending M"
 //        crashupload_test <ini> game <dll>... -> loads the DLLs (below this program's folder, Engine Fix's first) and records one crash
@@ -152,7 +152,7 @@ int wmain(int argc, wchar_t** argv) {
     };
     fixture(L"Nioh3Training.ini", "[Summon]\nKiBreakLog=1\nKiBreakNoFinisher=0\nKiBreakActFix=1\nMoveBlock=0x123,0x456\nPrivateName=DO_NOT_UPLOAD\n[Moves.1234]\n0xABCD=0\nRepeatGapMs=500\n[Training]\nBossAggro=1\n");
     fixture(L"Nioh3SoulCores.ini", "[Spirit]\nSoulCoreForms=1\nUserName=DO_NOT_UPLOAD\n");
-    fixture(L"Nioh3BossRematch.ini", "[Spirit]\nSoulCoreForms=0\n");  // left over from before the split: nobody reads it
+    fixture(L"Nioh3BossRush.ini", "[Spirit]\nSoulCoreForms=0\n");  // left over from before the split: nobody reads it
     g_bigPerf = wcscmp(argv[2], L"bigperf") == 0;
     const bool stress = wcscmp(argv[2], L"stress") == 0 || g_bigPerf;
     const bool utf16 = wcscmp(argv[2], L"utf16") == 0;
@@ -164,7 +164,7 @@ int wmain(int argc, wchar_t** argv) {
     std::string training;
     for (int i=0; i<25; ++i) training += "[12:00:10.000] EVENT" + std::to_string(i) + " " + std::string(stress ? 1900 : 600, stress ? '\t' : 'z') + " HP=125176/194938 END_EVENT\n";
     fixture(L"Nioh3Training.log", training);
-    fixture(L"Nioh3BossRematch.log", "[12:00:11.000] RUSH_LINE\n");
+    fixture(L"Nioh3BossRush.log", "[12:00:11.000] RUSH_LINE\n");
     fixture(L"Nioh3CamKiProbe.log", "[12:00:12.000] OLD_CAMKI_LINE\n");
     // a mod our code never names, that shares settings and a log: the site takes neither in the record, so neither may be in it
     fixture(L"Nioh3NewThing.ini", "[Training]\nRepeatGapMs=5\n[Spirit]\nSoulCoreForms=1\n");
@@ -173,7 +173,7 @@ int wmain(int argc, wchar_t** argv) {
     if (!noTable) {
         constexpr uint32_t kOurs = N3MOD_F_OURS | N3MOD_F_MANIFEST, kIni = kOurs | N3MOD_F_REPORT_INI;
         const std::wstring d = root;
-        fake_modules::AddMod(d + L"Nioh3BossRematch.dll", kIni, "BossRematch", L"Nioh3BossRematch.ini", L"Nioh3BossRematch.log").log_lines = 25;
+        fake_modules::AddMod(d + L"Nioh3BossRush.dll", kIni, "BossRush", L"Nioh3BossRush.ini", L"Nioh3BossRush.log").log_lines = 25;
         fake_modules::AddMod(d + L"Nioh3SoulCores.dll", kIni, "SoulCores", L"Nioh3SoulCores.ini", L"");
         fake_modules::AddMod(d + L"Nioh3Training.dll", kIni, "Training", L"Nioh3Training.ini", L"Nioh3Training.log").log_lines = 30;
         fake_modules::AddMod(d + L"Nioh3CamKiProbe.dll", kOurs, "CamKi", L"Nioh3CamKiProbe.ini", L"Nioh3CamKiProbe.log", N3MOD_OFF);

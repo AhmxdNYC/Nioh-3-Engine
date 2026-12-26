@@ -73,12 +73,11 @@ static int TtInstall(void) {
     Log("LOAD tip page: hooked at %X (the player's skip is %s; a trip's loading cover answers by itself)", rSite, g_tt.want ? "ON" : "OFF");
     return 1;
 }
-// Its own thread: the game's code can still be encrypted when the tool loads, so wait for it before any address is looked up (at most
-// 60 s). Then one log line at the start of each burst of answered checks: normally one per load.
+// Its own thread: the game's code can still be encrypted when the tool loads, so wait for it before any address is looked up
+// (shared/code_ready.h). Then one log line at the start of each burst of answered checks: normally one per load.
 static DWORD WINAPI TtWorker(LPVOID p) {
-    static const uint32_t kWait[] = {kTipCheck, kTipTick};
     (void)p;
-    for (int i = 0; i < 240 && !GrCodeReady(kWait, 2); ++i) Sleep(250);
+    GrWaitCode("LOAD tip page");
     if (!TtInstall()) return 0;
     LONG last = 0; int burst = 0, loads = 0;
     for (;;) {

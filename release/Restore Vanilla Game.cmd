@@ -17,44 +17,35 @@ if not exist "%ROOT%Nioh3.exe" (
 )
 
 if not "%NIOH3_RESTORE_SKIP_RUNNING_CHECK%"=="1" (
-  tasklist /FI "IMAGENAME eq Nioh3.exe" /FO CSV /NH 2>nul | findstr /I /C:"Nioh3.exe" >nul
-  if not errorlevel 1 (
+  tasklist /FI "IMAGENAME eq Nioh3.exe" /FO CSV /NH 2>nul | findstr /I /C:"Nioh3.exe" >nul && (
     echo Close Nioh 3 first. Nothing was changed. Saves were not touched.
     if not "%~2"=="--yes" pause
     exit /b 2
   )
 )
 
-if /I not "%~2"=="--yes" (
-  echo This turns the mod off so Nioh 3 starts as the normal game.
-  echo Game shader files the mod changed go back to the game's own files.
-  echo Saves, ini settings, the updater, and the website shortcut stay.
-  echo.
-  choice /C YN /N /M "Turn the mod off now? Y or N: "
-  if errorlevel 2 (
-    echo Cancelled. Nothing was changed.
-    exit /b 0
-  )
+if /I "%~2"=="--yes" goto :confirmed
+echo This turns the mod off so Nioh 3 starts as the normal game.
+echo Game shader files the mod changed go back to the game's own files.
+echo Saves, ini settings, the updater, and the website shortcut stay.
+echo.
+choice /C YN /N /M "Turn the mod off now? Y or N: "
+if not "%ERRORLEVEL%"=="1" (
+  echo Cancelled. Nothing was changed.
+  exit /b 0
 )
+:confirmed
 
 set "MOVED=0"
-call :park dinput8.dll
-if errorlevel 1 exit /b 1
+call :park dinput8.dll || exit /b 1
 rem Layout 2 (rewrite): the one loader .asi; the module DLLs in Mods\ and Performance\ load only through it.
-call :park Nioh3Engine.asi
-if errorlevel 1 exit /b 1
-call :park Nioh3EngineFix.asi
-if errorlevel 1 exit /b 1
-call :park Nioh3BossRematch.asi
-if errorlevel 1 exit /b 1
-call :park Nioh3Training.asi
-if errorlevel 1 exit /b 1
-call :park Nioh3CamKiProbe.asi
-if errorlevel 1 exit /b 1
-call :shaders "%ROOT%Nioh3Mod_shader_dx12\"
-if errorlevel 1 exit /b 1
-call :shaders "%ROOT%Nioh3Engine\Nioh3Mod_shader_dx12\"
-if errorlevel 1 exit /b 1
+call :park Nioh3Engine.asi || exit /b 1
+call :park Nioh3EngineFix.asi || exit /b 1
+call :park Nioh3BossRematch.asi || exit /b 1
+call :park Nioh3Training.asi || exit /b 1
+call :park Nioh3CamKiProbe.asi || exit /b 1
+call :shaders "%ROOT%Nioh3Mod_shader_dx12\" || exit /b 1
+call :shaders "%ROOT%Nioh3Engine\Nioh3Mod_shader_dx12\" || exit /b 1
 if "%MOVED%"=="0" (
   echo The mod is already off. Double-click "Put the mod back.cmd" to turn it on.
   if not "%~2"=="--yes" pause
@@ -71,8 +62,7 @@ if exist "%ROOT%%~1.mod-off" (
   echo Left %~1 in place because %~1.mod-off is already there.
   exit /b 1
 )
-ren "%ROOT%%~1" "%~1.mod-off"
-if errorlevel 1 (
+ren "%ROOT%%~1" "%~1.mod-off" || (
   echo Could not rename %~1. Close the game and try again.
   exit /b 1
 )
@@ -87,8 +77,7 @@ set "SD=%~1"
 set "SHADER_LEFT=0"
 if not exist "%SD%shaders.txt" exit /b 0
 for /f "usebackq eol=# tokens=1-3" %%a in ("%SD%shaders.txt") do (
-  call :unshade %%a %%b %%c
-  if errorlevel 1 exit /b 1
+  call :unshade %%a %%b %%c || exit /b 1
 )
 if "%SHADER_LEFT%"=="1" exit /b 0
 del "%SD%shaders.txt"
@@ -100,8 +89,7 @@ exit /b 0
 set "NAME=%~1"
 set "BASE=%~2"
 set "OURS=%~3"
-echo(%NAME%| findstr /R /I /X "0x[0-9a-f]*\.file" >nul
-if errorlevel 1 goto :unshade_bad
+echo(%NAME%| findstr /R /I /X "0x[0-9a-f]*\.file" >nul || goto :unshade_bad
 if not exist "%SD%original\%NAME%" exit /b 0
 call :hash "%SD%original\%NAME%"
 if /I not "%HASH%"=="%BASE%" goto :unshade_damaged

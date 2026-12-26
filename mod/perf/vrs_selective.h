@@ -11,7 +11,51 @@ enum Reject : unsigned { Unknown=1, DepthOnly=2, Blend=4, Shader=8, Hdr=16, Moti
 enum LegacyShape : unsigned { RtLayout=1, Dsv=2, DepthDisabled=4, CullNone=8, Geometry=16 };
 struct Meta { unsigned version=4, count=0, formats[8]{}, reject=Unknown; bool motion=false;
     unsigned legacyShape=0, dsv=0, depth=0, cull=0, geometry=0, blendMask=0, shaderPolicy=0;
-    unsigned skin=0, inputCount=0, inputKnown=0, vsHash[4]{}, worldVs=0; };
+    unsigned skin=0, inputCount=0, inputKnown=0, vsHash[4]{}, worldVs=0, shadowBlur=0; };
+// Counts every pipeline the game creates. What was read from one pipeline may be kept until the next create: only a create can put
+// a different pipeline at the same address (vrs_ceiling.cpp, VrsLight).
+inline volatile LONG g_psoCreates = 0;
+// The two passes that blur the sun's shadow mask at full render size, first sideways, then up and down (research/invisible-gpu.md 3a). They
+// are known by what their pixel shader says about itself (part PSV0: one constant buffer, depth in t1, only alpha depends on the input; the
+// mask in t2 sideways, in t3 up and down), not by a hash of the code. A game version that changes this is not matched, and nothing happens.
+inline const unsigned char kShadowBlurPsv[236] = {
+    0x24,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+    0,0,0,0,0xff,0xff,0xff,0xff,0,0,0,0,0x02,0x01,0,0x02,0x01,0,0,0,
+    0x05,0,0,0,0x10,0,0,0,0x02,0,0,0,0,0,0,0,0,0,0,0,
+    0,0,0,0,0x01,0,0,0,0,0,0,0,0x01,0,0,0,0x01,0,0,0,
+    0x01,0,0,0,0,0,0,0,0x03,0,0,0,0x03,0,0,0,0x03,0,0,0,
+    0,0,0,0,0x01,0,0,0,0x01,0,0,0,0x03,0,0,0,0,0,0,0,
+    0x03,0,0,0,0x03,0,0,0,0x0c,0,0,0,0,0x54,0x45,0x58,0x43,0x4f,0x4f,0x52,
+    0x44,0,0,0,0x01,0,0,0,0,0,0,0,0x10,0,0,0,0,0,0,0,
+    0,0,0,0,0x01,0,0x44,0x03,0x03,0x04,0,0,0x01,0,0,0,0,0,0,0,
+    0x01,0x01,0x44,0,0x03,0x02,0,0,0,0,0,0,0,0,0,0,0x01,0,0x44,0x10,
+    0x03,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+    0x08,0,0,0,0x08,0,0,0,0,0,0,0,0,0,0,0,
+};
+inline volatile LONG g_shadowBlurPsos = 0;  // how many were made
+template<class Read> inline unsigned ShadowBlurKind(  // 0 = another shader, 1 = up and down, 2 = sideways
+        const D3D12_GRAPHICS_PIPELINE_STATE_DESC& d, Read read) {
+    if (d.NumRenderTargets != 1 || d.GS.BytecodeLength || d.SampleDesc.Count != 1) return 0;
+    const auto* p = static_cast<const unsigned char*>(d.PS.pShaderBytecode);
+    const size_t n = d.PS.BytecodeLength;
+    unsigned head[8], at[16], part[2];
+    if (!p || n < sizeof head || n > (1u << 16) || !read(head, p, sizeof head) || head[0] != 0x43425844u) return 0;  // "DXBC"
+    const unsigned parts = head[7];
+    if (!parts || parts > 16 || sizeof head + parts * 4 > n || !read(at, p + sizeof head, parts * 4)) return 0;
+    for (unsigned i = 0; i < parts; ++i) {
+        if (at[i] > n || n - at[i] < sizeof part || !read(part, p + at[i], sizeof part)) return 0;
+        if (part[0] != 0x30565350u) continue;  // "PSV0"
+        unsigned char psv[sizeof kShadowBlurPsv];
+        if (part[1] != sizeof psv || n - at[i] - sizeof part < sizeof psv || !read(psv, p + at[i] + sizeof part, sizeof psv)) return 0;
+        const bool sideways = psv[88] == 2;
+        if (sideways) for (const int slot : {88, 92, 120, 124}) if (psv[slot] == 2) psv[slot] = 3; else return 0;
+        return memcmp(psv, kShadowBlurPsv, sizeof psv) ? 0 : sideways ? 2 : 1;
+    }
+    return 0;
+}
+inline D3D12_SHADING_RATE ShadowBlurRate(int level, unsigned kind) {  // level 1: one value for two pixels along the blur, 2: for 2x2
+    return level != 1 ? D3D12_SHADING_RATE_2X2 : kind == 2 ? D3D12_SHADING_RATE_2X1 : D3D12_SHADING_RATE_1X2;
+}
 inline unsigned LayoutBit(unsigned count) { return count>=6 && count<=8 ? 1u<<(count-6) : 0; }
 inline unsigned LayoutMask(int value) { return vrscfg::Layouts(value); }
 inline int RateOption(int value) { return vrscfg::Rate(value); }

@@ -24,7 +24,7 @@ extern Settings set;
 
 extern const ef::Feature kLC, kLW, kMLM, kTSQ, kTSM, kUTM;
 
-extern int g_loaderCap;    // published for Nioh3Streaming's LoadStats (ef.loader_cap)
+extern int g_loaderCap;    // told to Core's service "start" (loader_cap), for load statistics
 extern int g_lcCapWanted;  // read by BuildRepl (dllmain.cpp)
 
 // 30 s log lines: dllmain's stats thread calls them where these lines have always been, so the log order stays

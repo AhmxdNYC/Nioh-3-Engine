@@ -26,13 +26,14 @@ enum {
     N3MU_F_DISABLED = 2,   // cannot be changed now (dimmed)
     N3MU_F_CHANGED = 4,    // differs from its default
     N3MU_F_CHILD = 8,      // inside the open group above it
-    N3MU_F_DIM = 16        // off: dimmed label, still selectable
+    N3MU_F_DIM = 16,       // off: dimmed label, still selectable
+    N3MU_F_SWATCH = 32     // a CHOICE row that picks a colour: `on` = 0x00RRGGBB. A tool that does not know it draws the row without
 };
 typedef struct N3MenuRow {
     int32_t id;            // the owner's id, comes back in hit boxes
     int32_t kind;          // N3MU_ROW_*
     uint32_t flags;        // N3MU_F_*
-    int32_t on;
+    int32_t on;            // SWITCH, GROUP; the colour with N3MU_F_SWATCH
     float frac, origin;
     const char* label;
     const char* value;     // may be NULL

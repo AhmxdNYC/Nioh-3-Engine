@@ -110,4 +110,8 @@ static int *g_tp_rh_ls_on = &g_tpd_rh_ls_on, *g_tp_rh_quiet = &g_tpd_rh_quiet, *
 static void KeepGearBegin(uint32_t mission, int world) { if (g_tv) g_tv->KeepGearBegin(mission, world); }
 static void KeepGearRefused(void) { if (g_tv) g_tv->KeepGearRefused(); }
 static void RhLoadScreen(int on) { if (g_tv) g_tv->RhLoadScreen(on); }
+
+// ---- the Return object (tools/trips/trips_gate.h): Training's [Return] ReturnGate* go into the tool; GateTick (training_gate.h) holds it
+static N3TripGateCfg g_tpd_gate = N3_TRIP_GATE_CFG; static N3TripGateCfg* g_tp_gate = &g_tpd_gate;
+#define g_cfg_gate (g_tp_gate->on)
 #endif

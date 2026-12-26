@@ -14,15 +14,11 @@ constexpr const wchar_t* kTitle = n3box::kTitle;  // the crash reporter leaves b
 // The text, or null = say nothing (nothing the player would miss).
 inline const wchar_t* Text(const In& in) {
     if (!(in.menu || in.counter || in.popup)) return nullptr;
-#define N3_REST                                                                                                              \
-    L"\n\nThe game itself and most fixes still work.\n\nTo repair it: close the game and install the mods again with " \
-    L"Nioh3-Setup.exe or Mod Forge."
     if (in.old)
         return L"The mod menu and the FPS counter cannot start.\n\nThis file is from an older version:\n"
-               L"Mods\\Tools\\Present\\Nioh3Present.dll" N3_REST;
+               L"Mods\\Tools\\Present\\Nioh3Present.dll" N3BOX_REPAIR;
     return L"The mod menu and the FPS counter cannot start.\n\nThis file is missing or could not be loaded:\n"
-           L"Mods\\Tools\\Present\\Nioh3Present.dll\n(Antivirus programs sometimes remove it.)" N3_REST;
-#undef N3_REST
+           L"Mods\\Tools\\Present\\Nioh3Present.dll\n(Antivirus programs sometimes remove it.)" N3BOX_REPAIR;
 }
 
 }  // namespace missing_tool

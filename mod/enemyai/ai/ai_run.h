@@ -46,14 +46,14 @@ static void AiStart(void) {
     char ini[MAX_PATH]; AiPath(ini, sizeof ini, "Nioh3EnemyAI.ini");
     AiSitesFind();
     if (!AI_NEED("AI overhaul", AO_ENEMYFLAG) || !Grva(0x4745348) || !Grva(0x8C8C00) || !Grva(0x66C4A8)) {
-        Log("AI overhaul off: the enemy list or the move function was not found on this game version (the [BossAI] settings still work)"); return; }
+        Log("AI overhaul off: the enemy list or the move function was not found on this game version (the [BossAI] settings still work)"); const N3RunMindApi* q = AiMinds(); if (q) q->here(AI_TAG, N3RM_CANNOT); return; }
     g_ai_audit = DevIniInt("Debug", "ForceAudit", 0);
     TeInstall(); g_rx_entering = LwEntering; GaLoadIni(ini); GaInstall(); AqLoadIni(ini); RxLoadIni(ini); EcLoadIni(ini); ElLoadIni(ini); KrLoadIni(ini); FrcLoadIni(ini);
     LdLoadIni(ini); UsLoadIni(ini); PqLoadIni(ini); StLoadIni(ini); StInstall(); IfInstall(); BoLoadIni(ini); g_rx_slot = GaForceMay; PrLoadIni(ini); ReLoadIni(ini); TpLoadIni(ini); RpnLoadIni(ini); SpLoadIni(ini); DaLoadIni(ini); SqLoadIni(ini); SwLoadIni(ini); g_ga_rage_pct = AiRagePct; SwInstall();   // the code search (70 ms) here, not in the first frame of the game
     if ((g_el_camps || g_bx_on) && !(AI_NEED("[Spawns]", AO_DEMON, AO_CARNAGE) && Grva(0x45B9E40))) g_el_camps = g_el_pockets = g_bx_on = 0;   // never blind in a Demon scroll
     if (g_el_camps) { ScInstall(); GvInstall(); LwInstall(); AsInstall(); AbLoadIni(ini); SoInstall(); g_rx_gone = SoGone; if (g_bx_on) HcInstall(); }   // the code searches here, not in the middle of a frame
     RxWakeInstall(); PqInstall();
-    g_am_want = AiMasterRead(ini); g_am_ready = 1; OnInstall(); AiMasterApply(g_am_want && lg_on() && AiKnowsBosses());
+    AiChoose(AiChoiceRead(ini), 1); AiOwners(); g_am_want = AiMasterRead(ini); g_am_ready = 1; OnInstall(); AiMasterApply(AiMayRun(AiWanted(), lg_on(), AiKnowsBosses(), 0, g_ai_tier));
     Log("AI overhaul ready: %s (%s)", g_am_state ? "on" : "off", ini);
 }
 // One feature: a fault costs it this one frame, the others go on. Five of them, each within a minute of the one before, switch it off for the session. (Until 2026-12-25 the first one did: a single read of an enemy the
@@ -62,8 +62,15 @@ static int AiFaults(int* n, ULONGLONG* t, const char* name, DWORD code) {   // 1
     const ULONGLONG now = GetTickCount64(); if (now - *t > 60000) *n = 0; *t = now; if (++*n > 5) return 1;
     Log(*n < 5 ? "%s: exception %08lX (number %d in a row, it goes on)" : "%s: exception %08lX (number %d in a row): OFF for this session", name, code, *n); return *n == 5; }
 #define AI_STEP(call, name, stop) __try { call; } __except (EXCEPTION_EXECUTE_HANDLER) { static int n; static ULONGLONG t; if (AiFaults(&n, &t, name, GetExceptionCode())) { stop; } }
+// What the whole tick costs, one line per 10 s of a fight of 3 or more: for the big rooms of a run. The clock is read twice a frame.
+static struct { LONGLONG sum, max; int n, live; ULONGLONG from; } g_ac;
+static void AiCost(LONGLONG t) {
+    static LARGE_INTEGER f; const ULONGLONG now = GetTickCount64(); if (g_ga_tab.live < 3) { if (g_ac.n && now - g_ac.from > 60000) memset(&g_ac, 0, sizeof g_ac); return; }
+    if (!f.QuadPart) QueryPerformanceFrequency(&f); if (!g_ac.n) g_ac.from = now; ++g_ac.n; g_ac.sum += t; if (t > g_ac.max) g_ac.max = t; if (g_ga_tab.live > g_ac.live) g_ac.live = g_ga_tab.live;
+    if (now - g_ac.from < 10000) return;
+    Log("AI COST: up to %d enemies, %d frames: %.0f us a frame, at most %.0f us", g_ac.live, g_ac.n, 1e6 * (double)g_ac.sum / (double)f.QuadPart / g_ac.n, 1e6 * (double)g_ac.max / (double)f.QuadPart); memset(&g_ac, 0, sizeof g_ac); }
 static void AiTick(void) {
-    if (!g_am_ready) return; AiPlayTick(); RxFrame(1);
+    if (!g_am_ready) return; LARGE_INTEGER t0, t1; QueryPerformanceCounter(&t0); AiPlayTick(); RxFrame(1);
     __try { OnTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { static int once; g_on.on = 1; g_on.ready = 0; if (!once++) Log("ONLINE: exception %08lX: the overhaul stays off", GetExceptionCode()); }   // the one that may not fail even once
     AI_STEP(AiMasterWatch(), "AI overhaul switch", (void)0)
     AI_STEP(AiHitsWant(), "AI overhaul hits", (void)0)
@@ -88,11 +95,12 @@ static void AiTick(void) {
     AI_STEP(SlotTick(), "GROUPAI slots", InterlockedIncrement(&g_ga_n_fault))
     AI_STEP(BoTick(), "BREAKOFF", g_bo_on = 0)
     AI_STEP(RestTick(), "REST", (void)0)
+    g_dlc_shut = N3DlcShutBits();
     AI_STEP(ElTick(), "ELITE spawns", g_el_camps = 0; g_elq_n = 0; g_el_cur_camp = -1)
     AI_STEP(TeTick(), "ENTRANCE test", g_te_on = 0)
     AI_STEP(WsTick(), "WAVES test", g_ws.on = 0)
     AI_STEP(AbTick(), "AMBUSH", g_ab_on = 0)
     AI_STEP(AsTick(), "AMBUSH sites", g_te_on = 0)
     AI_STEP(KrTick(), "KIREGEN", InterlockedIncrement(&g_kr_n_fault))
-    RxFrame(0);
+    RxFrame(0); QueryPerformanceCounter(&t1); AiCost(t1.QuadPart - t0.QuadPart);
 }

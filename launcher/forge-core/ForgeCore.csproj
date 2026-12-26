@@ -18,6 +18,7 @@
     <EmbeddedResource Include="../shrine/proof/icon-preview.png" LogicalName="Shrine.icon.png" />
     <EmbeddedResource Include="../shrine/catalog.json" LogicalName="Shrine.catalog.json" />
     <EmbeddedResource Include="../shrine/armor_models.tsv.gz" LogicalName="Shrine.armor_models.tsv.gz" />
+    <EmbeddedResource Include="../shrine/outfit_targets.tsv" LogicalName="Shrine.outfit_targets.tsv" />
     <InternalsVisibleTo Include="ForgeApp" />
     <InternalsVisibleTo Include="ForgeCoreTests" />
   </ItemGroup>

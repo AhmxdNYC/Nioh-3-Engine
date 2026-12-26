@@ -41,7 +41,8 @@ static inline int PstWeatherValue(int w, int f, float* out) {
         if (w != PS_WX_OVERCAST && f == PS_EF_RAINDROP) v = 1.0f;
         if (w == PS_WX_STORM && (f == PS_EF_FOGSCATTER || f == PS_EF_GUST || f == PS_EF_GUSTINT || f == PS_EF_TREEWIND)) {
             set = 1; v = f == PS_EF_FOGSCATTER ? 12.0f : f == PS_EF_GUST ? 750.0f : f == PS_EF_GUSTINT ? 550.0f : 2.0f; }
-        if (w == PS_WX_SNOW && f == PS_EF_TEMP) { set = 1; v = -20.0f; }
+        // cold makes it snow: a snowy stage (Heian world, -50) needs a warm value too, or Rain and Storm stay its own snow
+        if (w != PS_WX_OVERCAST && f == PS_EF_TEMP) { set = 1; v = w == PS_WX_SNOW ? -20.0f : 10.0f; }
         break;
     default: break;
     }

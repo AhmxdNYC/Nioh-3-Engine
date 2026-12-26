@@ -135,6 +135,7 @@ static void AiDecTick(uint64_t actor, uint64_t algo, uint64_t ctrl, uint32_t chr
     char line[480]; AiDecFormat(line, sizeof line, nm, chr, &now);
     Log("%s", line);
 }
+#include "moves/move_states_game.h"  // in which state a boss uses a move
 static __attribute__((noinline)) void ActLogTick(void) {
     if (!g_cfg_actlog) return;
     DWORD now = GetTickCount(); if (now - g_al_lastTick < 40) return; g_al_lastTick = now;
@@ -159,6 +160,7 @@ static __attribute__((noinline)) void ActLogTick(void) {
             if (g_alw[s].valid) MoveDoneLog(chr, g_alw[s].id, id, now - g_alw[s].t);
             if (InterlockedIncrement(&g_al_lines) < 3000) Log("ACTLOG boss %p chr %u: action 0x%X (prev 0x%X, ran %lu ms)", (void*)a, chr, id, g_alw[s].valid ? g_alw[s].id : 0xFFFFFFFF, g_alw[s].valid ? now - g_alw[s].t : 0UL);
             g_alw[s].id = id; g_alw[s].t = now; g_al_dirty = 1;
+            MstSee(s, a, chr, id);
         }
         g_alw[s].valid = 1; g_alw[s].seen = now;
         { uint64_t algo = 0; if (!Rd64(ai + 0x50, &algo)) algo = 0; AiDecTick(a, algo, ctrl, chr); }  // #177453 / #177454, not the ACTLOG line above
@@ -197,21 +199,16 @@ static void AgDrillFace(uint64_t a);  // aggro.h, user #14147: Stand still + agg
 // Boss aggro / Reset boss position: training/aggro.h (declared in aggro_decl.h).
 static int IhIdleStance(void) { return InterlockedCompareExchange(&g_ih_idle_stance, 0, 0) != 0; }
 static int TrActive(void) { return g_tr.active; }
-static int SlotIdleDefault(void) { return g_tr.active && g_tr.practice; }
+static int TrMatchHeld(void) {  // a boss match that runs as its own mission (whoever runs it)
+    const Nioh3CoreApi* c = N3ToolCore();
+    return c && c->ctx_get && N3SessStampLive(c->ctx_get(N3CTX_MATCH_HELD, 0), GetTickCount64(), N3SESS_FRESH_MS);
+}
+static int SlotIdleDefault(void) { return BvDummy(g_tr.active, g_tr.practice, TrMatchHeld()); }  // a boss put there now is a training dummy
 static volatile LONG g_st_due, g_st_idle, g_st_armed, g_st_bmgen;
 static void BossMatchDefaults(void) {
-    if (g_tr.practice) { BossMatchRestore("Practice session"); return; }
+    if (g_tr.practice) return;
     InterlockedExchange(&g_st_armed, 0); // discard an old Training timer, never replay it after a match
     InterlockedIncrement(&g_bm_gen);  // #59523: blocks / repeats / timer set from now on apply to this match
-    if (!g_bmd_on) { g_bmd_on = 1; g_bmd_loot = g_cfg_loot; g_bmd_nofin = g_cfg_nofin; }
-    Log("BOSS MATCH defaults (#38077): boss CPU-controlled, BossLoot %d -> 0, KiBreakNoFinisher %d -> 0 (restored when the match ends)", g_cfg_loot, g_cfg_nofin);
-    g_cfg_loot = 0; g_cfg_nofin = 0;
-}
-// #38077: back to the user's own BossLoot / KiBreakNoFinisher after a Boss Match (an explicit menu change updates only its own stashed preference).
-static void BossMatchRestore(const char* why) {
-    if (!g_bmd_on) return;
-    g_bmd_on = 0; g_cfg_loot = g_bmd_loot; g_cfg_nofin = g_bmd_nofin;
-    Log("BOSS MATCH defaults restored (%s): BossLoot %d, KiBreakNoFinisher %d", why, g_cfg_loot, g_cfg_nofin);
 }
 // user #14304 (log 20:07:16 'IDLEHOLD stop new summon ... owned 1' -> the session boss got its AI back and attacked with the new one): a summon
 // during a Training session hands the Stand-still session boss to the slot hold (SPH_TRAINING) instead of IhStop giving its AI back.

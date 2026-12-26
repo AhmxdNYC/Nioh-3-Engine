@@ -169,6 +169,12 @@ static int32_t PrHookWanted(void) {
     return 0;
 }
 
+// ---- v4: somebody paces the frames ----
+static void PrPaced(const char* owner) {
+    if (NIOH3_CORE_HAS_V4(g_core) && g_core->ctx_set) g_core->ctx_set(N3CTX_PRESENT_PACED, 1);
+    Log(N3_LOG_INFO, "PRESENT: %s paces the frames%s", owner ? owner : "?", "");
+}
+
 #include "present_vtdisk.h"
 #include "present_game.h"
 #include "present_queue.h"
@@ -181,7 +187,7 @@ static const N3PresentApi g_api = {N3_SVC_HDR(N3PresentApi, N3_PRESENT_VERSION),
                                    PrTraceMark, PrTraceResult, PrTraceEnd, PrTraceNote, PrNotePresent, PrEvent,
                                    PrSubmitAdd, PrSubmit, PrFrameAdd, PrDelivered, PrFrames, PrGetRates, PrGetState, PrDevice, PrRemoved,
                                    PrSiteDelivers, PrQueueSubmit, PrStage, PrInstalled, PrNoteCall, PrLoopEnter, PrLoopLeave,
-                                   PrNoteDevice, PrForgetDevice, PrNoteResult};
+                                   PrNoteDevice, PrForgetDevice, PrNoteResult, PrPaced};
 
 __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
     N3_START_CORE(api);

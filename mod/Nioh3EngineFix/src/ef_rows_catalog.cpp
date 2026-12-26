@@ -40,8 +40,8 @@ void Pressed(uint32_t key, char* note, uint32_t cap) {
     else if (d.apply == setting_ui::Apply::MenuLive) {
         const bool ok = SetTwin(d.section, d.key, atoi(v.c_str()));
         if (!strcmp(d.key, "HitStopFix"))
-            snprintf(reply, sizeof reply, "%s", !ok ? "Hit-stop patch (P11) is not installed this session; save for the next launch."
-                                                : on ? "Hit slow-mo fix on now. Save to keep it." : "Hit slow-mo fix off now. Save to keep it.");
+            snprintf(reply, sizeof reply, "%s", !ok ? "Move slow-mo patch (P11) is not installed this session; save for the next launch."
+                                                : on ? "Move slow-mo fix on now. Save to keep it." : "Move slow-mo fix off now. Save to keep it.");
         else
             snprintf(reply, sizeof reply, "%s", on ? "Frame warp on now (auto-supports FSR Frame Gen). Save to keep it." : "Frame warp off now. Save to keep it.");
     }
@@ -79,7 +79,13 @@ int Row(uint32_t i, N3SectionRow* o, uint32_t bytes) {
     int r = N3SEC_OK;
     if (g_made.empty() || rev != g_madeRev) {
         g_made.resize((size_t)eficat::kRowN);
-        for (uint32_t k = 0; k < (uint32_t)eficat::kRowN && !r; ++k) r = g_rows.Row(k, &g_made[k].v2, sizeof g_made[k]);
+        for (uint32_t k = 0; k < (uint32_t)eficat::kRowN && !r; ++k) {
+            N3SectionRow& m = g_made[k].v2;
+            const setting_ui::Def& d = eficat::kRows[k];
+            if ((r = g_rows.Row(k, &m, sizeof g_made[k])) != N3SEC_OK || !(m.flags & N3SEC_ROW_RESET)) continue;
+            const bool at = catsec::AtDefault(d, g_rows.Now(k + 1), shipped_defaults::Get(d.section, d.key, d.initial));  // what Change() sets back
+            m.flags = (m.flags & ~N3SEC_ROW_NOT_DEFAULT) | (at ? 0u : N3SEC_ROW_NOT_DEFAULT);
+        }
         g_madeRev = r ? 0 : rev;  // the revision starts at 1
     }
     if (!r) memcpy(static_cast<void*>(o), &g_made[i], sizeof g_made[i]);

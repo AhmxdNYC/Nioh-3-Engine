@@ -28,11 +28,13 @@ import webbrowser
 from typing import Any, Dict, List, Optional
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import color_list  # noqa: E402
 import shrine_lib as lib  # noqa: E402
 import shrine_settings as settings_mod  # noqa: E402
 import shrine_keybinds as keybinds_mod  # noqa: E402
 import shrine_launch as launch_mod  # noqa: E402
 import shrine_report as report_mod  # noqa: E402
+import outfit_origin  # noqa: E402
 import shrine_notes  # noqa: E402
 import shrine_prefs  # noqa: E402
 
@@ -126,6 +128,7 @@ class ForgeState:
             snap["last_launch"] = self.launch_summary()
         except Exception:  # noqa: BLE001
             snap["last_launch"] = ""
+        snap["report_tip"] = bool(snap["root"]) and not shrine_prefs.report_tip_shown(self.settings_file)
         return snap
 
     def _snapshot_plain(self) -> Dict[str, Any]:
@@ -165,12 +168,12 @@ class ForgeState:
             assert self.settings_store is not None and self.keybind_store is not None
             self.settings_store.reload()
             self.keybind_store.reload(self.library, self.settings_store)
-            overlaps = shrine_notes.skin_overlaps(self.library.root, mods)
             return {
                 "root": self.library.root,
                 "auto_fix_loader": self.auto_fix_loader,
                 "loader_notice": " ".join(t for t in (self.loader_notice, self.outfit_error or lib.outfit_problem(self.library.root, mods)) if t),
                 "game_running": settings_mod.is_game_running(),
+                "outfit_headings": [{"game": g, "name": n, "empty": e} for g, n, e in outfit_origin.HEADINGS],
                 "mods": [
                     {
                         "name": m.name,
@@ -180,7 +183,9 @@ class ForgeState:
                         "clash_text": m.clash_text,
                         "size": m.size,
                         "is_skin": m.is_skin,
-                        "notes": shrine_notes.mod_notes(m, mods, overlaps),
+                        "outfit_game": m.outfit_game,
+                        "can_switch": m.can_switch,
+                        "notes": shrine_notes.mod_notes(m, mods),
                         "config": os.path.basename(self.library.companion_config_path(m) or ""),
                         "is_module": m.is_module,
                         "pack_id": m.pack_id,
@@ -188,6 +193,7 @@ class ForgeState:
                         "is_custom_pack": bool(m.pack_name and self.library.is_custom_pack(m.pack_name)),
                         "combos": [{"line": c["line"], "lit": c["lit"]} for c in lib.combo_lines(m, mods)] if not m.conflict else [],
                         "disarmed": self.library.disarmed_at_start(m),
+                        "trials": lib.is_trials_mod(m) and not m.conflict,
                     }
                     for m in mods
                 ],
@@ -218,8 +224,11 @@ class ForgeState:
                                 "live": it.live,
                                 "experimental": it.experimental,
                                 "modified": it.is_modified,
+                                "swatch": color_list.swatch(it),
+                                "part": it.color_of is not None,
                             }
                             for it in c.items
+                            if not it.tucked
                         ],
                     }
                     for c in self.settings_store.categories
@@ -306,7 +315,7 @@ footer{position:fixed;bottom:0;left:0;right:0;background:var(--header);border-to
   <div style="display:flex;gap:10px;margin-bottom:12px;align-items:center"><input id="q" type="text" placeholder="Search mods, settings and keybinds" style="width:300px" oninput="render()"><span id="runBadge" class="muted"></span></div>
   <div id="tabMods">
     <div id="dropZone" class="drop">
-      <div><strong>Drop mods, skins, or archives here</strong><div class="muted">Supports .asi, outfit .zip/.rar/.7z packs, plugin folders, and proxy DLLs — new mods start Off.</div></div>
+      <div><strong>Drop mods, skins, or archives here</strong><div class="muted">Supports .asi, outfit .zip/.rar/.7z packs, plugin folders, proxy DLLs, and combo trials (.txt) — new mods start Off.</div></div>
       <div style="display:flex;gap:8px;align-items:center"><input id="filePick" type="file" multiple style="display:none" onchange="uploadFiles(this.files)"><button onclick="openPackModal(null)">+ Mod Pack</button><button onclick="document.getElementById('filePick').click()">Browse files</button></div>
     </div>
     <div id="packModal" class="hidden" style="background:var(--panel);border:1px solid var(--edge-hi);border-radius:8px;padding:14px;margin-bottom:12px">
@@ -377,9 +386,15 @@ footer{position:fixed;bottom:0;left:0;right:0;background:var(--header);border-to
   <div id="repIncluded" class="muted" style="margin-top:8px;font-size:12px"></div>
   <div id="repStatus" class="muted" style="margin-top:8px"></div>
   <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px">
+    <button style="margin-right:auto" onclick="showReportTip()">How to report</button>
     <button onclick="document.getElementById('reportPanel').classList.add('hidden')">Close</button>
     <button class="primary" id="repSend" onclick="sendReport()">Send</button>
   </div>
+</div>
+<div id="tipPanel" class="hidden" style="position:fixed;left:50%;top:14vh;transform:translateX(-50%);width:min(500px,94vw);background:var(--panel);border:1px solid var(--edge-hi);border-radius:8px;padding:14px;z-index:40">
+  <div style="margin-bottom:6px"><strong style="color:var(--fg)">How to report</strong></div>
+  <div style="white-space:pre-line">__REPORT_TIP__</div>
+  <div style="display:flex;justify-content:flex-end;margin-top:10px"><button class="primary" id="tipOk" onclick="closeReportTip()">Got it</button></div>
 </div>
 <div id="launchPanel" class="hidden" style="position:fixed;left:50%;top:6vh;transform:translateX(-50%);width:min(820px,96vw);background:var(--panel);border:1px solid var(--edge-hi);border-radius:8px;padding:14px;z-index:30">
   <pre id="launchDetails" style="max-height:70vh;overflow:auto;white-space:pre;font-size:12px"></pre>
@@ -396,6 +411,11 @@ async function openReport(button){
   document.getElementById('repStatus').textContent=''; document.getElementById('repSend').disabled=false;
   document.getElementById('repIncluded').textContent = d.preview || '';
   document.getElementById('reportPanel').classList.remove('hidden');
+}
+function showReportTip(){ document.getElementById('tipPanel').classList.remove('hidden'); document.getElementById('tipOk').focus(); }
+async function closeReportTip(){
+  document.getElementById('tipPanel').classList.add('hidden');
+  if (STATE && STATE.report_tip) await api('/api/report_tip_seen', {});
 }
 async function sendReport(){
   const b = document.getElementById('repSend'); b.disabled = true;
@@ -491,7 +511,8 @@ function render(){
       d.textContent='\u2726 '+cb.line; c.firstChild.appendChild(d);});
     const b=document.createElement('button'); b.textContent=m.conflict?'Conflict':(m.enabled?'On':'Off');
     b.className = m.conflict ? '' : (m.enabled ? 'toggle-on' : 'toggle-off');
-    if (!m.conflict) b.onclick=()=>askFirst('/api/toggle', {name:m.name});
+    b.disabled = !m.can_switch;
+    if (m.can_switch) b.onclick=()=>askFirst('/api/toggle', {name:m.name});
     const del=document.createElement('button'); del.textContent='Delete'; del.style.color='var(--muted)';
     del.onclick=()=>deleteMod(m);
     const act=document.createElement('div'); act.style.display='flex'; act.style.gap='6px'; act.style.alignItems='center';
@@ -500,11 +521,13 @@ function render(){
       arm.onclick=()=>api('/api/enable_at_start', {name:m.name});
       act.appendChild(arm);
     }
+    if (m.trials) act.appendChild(smallBtn('Open trials folder', ()=>api('/api/open_trials',{})));
     act.appendChild(smallBtn('Rename', ()=>renameMod(m)));
     act.appendChild(del); act.appendChild(b); c.appendChild(act); return c;
   };
   window._openPacks = window._openPacks || {};
-  shownMods.forEach(m=>{
+  const outfit = m => m.is_skin && !m.pack_id;  // under its heading below
+  shownMods.filter(m=>!outfit(m)).forEach(m=>{
     if (!searching && m.pack_id && packCounts[m.pack_id] >= 2) {
       if (emittedPacks.has(m.pack_id)) return;
       emittedPacks.add(m.pack_id);
@@ -536,6 +559,13 @@ function render(){
       return;
     }
     ml.appendChild(makeCard(m));
+  });
+  STATE.outfit_headings.forEach(h=>{  // always there, so that a player knows which outfits can be added
+    const mine = shownMods.filter(m=>outfit(m) && m.outfit_game===h.game);
+    if (!STATE.root || !(mine.length || (!searching && h.empty))) return;
+    const t=document.createElement('div'); t.className='outfit-heading'; t.style.cssText='margin:14px 0 6px;font-weight:600'; t.textContent='Outfits: '+h.name; ml.appendChild(t);
+    if (!mine.length){ const e=document.createElement('div'); e.className='muted'; e.textContent=h.empty; ml.appendChild(e); }
+    mine.forEach(m=>ml.appendChild(makeCard(m)));
   });
   const sel = document.getElementById('catSel'); const prev = sel.value; sel.innerHTML='';
   STATE.categories.forEach(cat=>{const o=document.createElement('option');o.value=cat.id;o.textContent=`${cat.group} — ${cat.name} (${cat.ini_display})`;sel.appendChild(o);});
@@ -625,7 +655,7 @@ function renderSettings(){
   vis.forEach(it=>sl.appendChild(settingCard(it)));
 }
 function settingCard(it){
-    const c=document.createElement('div'); c.className='card';
+    const c=document.createElement('div'); c.className='card'; if (it.part) c.style.marginLeft='22px';
     const info=document.createElement('div');
     const st=document.createElement('strong'); st.textContent=it.label||''; info.appendChild(st);
     if (it.modified && it.kind!=='manual'){ const r=smallBtn('Reset', ()=>api('/api/setting',{id:it.id,reset:true})); r.style.cssText='margin-left:8px;padding:1px 7px;font-size:11px;color:var(--muted)'; info.appendChild(r); }
@@ -638,7 +668,10 @@ function settingCard(it){
     } else if (it.kind==='choice' && it.choices.length){
       const s=document.createElement('select');
       it.choices.forEach(([v,l])=>{const o=document.createElement('option');o.value=v;o.textContent=l;if(v.toLowerCase()===String(it.value||'').toLowerCase())o.selected=true;s.appendChild(o);});
-      s.onchange=()=>api('/api/setting',{id:it.id,value:s.value}); c.appendChild(s);
+      s.onchange=()=>api('/api/setting',{id:it.id,value:s.value});
+      if (it.swatch){ const w=document.createElement('span'); w.style.cssText='display:inline-block;width:24px;height:18px;margin-right:8px;border:1px solid #302d28;border-radius:4px;vertical-align:middle';
+        w.style.background=it.swatch; const p=document.createElement('span'); p.style.whiteSpace='nowrap'; p.append(w,s); c.appendChild(p); }
+      else c.appendChild(s);
     } else if (it.kind==='number'){
       const inp=document.createElement('input'); inp.type='number'; inp.value=it.value; inp.min=it.lo; inp.max=it.hi; inp.step=it.step||1;
       inp.style.cssText='width:96px;background:var(--panel);color:var(--fg);border:1px solid #302d28;border-radius:6px;padding:5px 8px;';
@@ -758,7 +791,7 @@ const dz=document.getElementById('dropZone');
 dz.ondragover=e=>{e.preventDefault();dz.classList.add('over');};
 dz.ondragleave=()=>dz.classList.remove('over');
 dz.ondrop=e=>{e.preventDefault();dz.classList.remove('over');uploadFiles(e.dataTransfer.files);};
-api('/api/state');
+api('/api/state').then(()=>{ if (STATE && STATE.report_tip) showReportTip(); });
 // audit M14: the game writes the same inis; re-read them when the Forge tab gets focus back
 window.addEventListener('focus', ()=>{ if (STATE) api('/api/state'); });
 </script></body></html>
@@ -783,7 +816,7 @@ def create_server(state: ForgeState, port: int = 0) -> tuple[ThreadingHTTPServer
         def do_GET(self):
             path = urllib.parse.urlsplit(self.path).path
             if path in ("/", "/index.html"):
-                html = HTML_PAGE.replace("__TOKEN__", json.dumps(token)).encode("utf-8")
+                html = HTML_PAGE.replace("__TOKEN__", json.dumps(token)).replace("__REPORT_TIP__", report_mod.tip_text("Report issue (at the bottom of this window)")).encode("utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(html)))
@@ -874,6 +907,12 @@ def create_server(state: ForgeState, port: int = 0) -> tuple[ThreadingHTTPServer
                         raise lib.ShrineError("Mod not found.")
                     msg = state.library.enable_at_start(mod)
                     state.log("ENABLE_AT_START", mod.name + "; " + msg)
+                elif path == "/api/open_trials":
+                    assert state.library is not None
+                    mod = next((m for m in state.library.read() if lib.is_trials_mod(m)), None)
+                    if not mod:
+                        raise lib.ShrineError("Combo Trials is not installed.")
+                    msg = lib.open_location(lib.ForgeLocation("", "The trials folder", "", state.library.trials_dir(mod)))
                 elif path == "/api/delete":
                     assert state.library is not None
                     name = str(body.get("name", ""))
@@ -996,7 +1035,8 @@ def create_server(state: ForgeState, port: int = 0) -> tuple[ThreadingHTTPServer
                             state.log("IMPORT_SKIP", n)
                         state.log("IMPORT_RESULT", "ok=" + str(len(ok)) + " errors=" + str(len(errs)) + (" imported=" + ",".join(ok[:10]) if ok else ""))
                         notes = getattr(state.library, "pack_notes", None) or []
-                        msg = (notes[0] if (notes and not errs) else (f"Imported {len(ok)} mod(s)." + (f" Skipped: {errs[0]}" if errs else ""))) \
+                        msg = (state.library.with_trials(notes[0], 1) if (notes and not errs) else
+                               state.library.with_trials(f"Imported {len(ok)} mod(s).", len(ok)) + (f" Skipped: {errs[0]}" if errs else "")) \
                             + lib.soft_note_suffix(state.library)
                 elif path == "/api/folders":
                     with state.lock:
@@ -1040,6 +1080,8 @@ def create_server(state: ForgeState, port: int = 0) -> tuple[ThreadingHTTPServer
                         report_mod.evaluate(state.library.root, st)
                     extra["details"] = report_mod.scrub(st.get("summary", "") + "\n\n" + "\n".join(st.get("details", []))) if st else ""
                     state.log("LAUNCH_DETAILS_OPEN", st.get("summary", "") if st else "none")
+                elif path == "/api/report_tip_seen":
+                    shrine_prefs.set_report_tip_shown(state.settings_file)
                 elif path == "/api/report_open":
                     origin = "Report a problem window (" + str(body.get("button", "Report issue button"))[:60] + ")"
                     state.log("REPORT_OPEN", origin)

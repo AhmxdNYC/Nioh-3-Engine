@@ -39,7 +39,7 @@ static void SmpRows(N3Pk* k, int page, N3PkSink* s) {
     if (page == SMP_PAGE_BOSSES) {
         n3pk_title(s, "Best scores (style meter result cards)");
         n = SmpBosses();
-        if (!n) n3pk_note(s, SMP_GRAY, "No best scores yet: finish a boss fight with the style meter and the result card on.");
+        if (!n) n3pk_note(s, SMP_GRAY, "No best scores yet: finish a boss fight with the Style Meter on.");
         for (i = 0; i < n; ++i) {
             const int c = SmpBoss(i, nm, sizeof nm);
             SmpLine(i, 0, best, sizeof best);

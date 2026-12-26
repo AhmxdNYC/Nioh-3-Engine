@@ -150,7 +150,8 @@ namespace menu {
 static bool g_on = true;
 bool Enabled() { return g_on; }
 bool IsOpen() { return false; }
-bool OverlaysHiddenForGameMenu() { return false; }
+bool OverlaysHidden(const void*) { return false; }
+bool LayerHidden(int) { return false; }
 const char* OpenHint() { return ""; }
 float Draw(unsigned, unsigned) { osd::DrawRect(0, 0, 10, 10, ~0u); Say("overlay draw"); return 1.0f; }
 int GamePauseReason() { return 0; }

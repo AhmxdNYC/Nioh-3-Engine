@@ -1,6 +1,6 @@
-// user #14320 / #14323 / #14324: per-boss HP / Ki page (one page per boss: Boss A, Boss B, ...). Included by menu/training_pages.cpp (Training's own tab; moved from Boss Rematch in batch F)
+// user #14320 / #14323 / #14324: per-boss HP / Ki page (one page per boss: Boss A, Boss B, ...). Included by menu/training_pages.cpp (Training's own tab)
 // (after the Practice helpers: TrainingExport, g_msg, ToastF, SlotChr, SlotBossName, g_uiPages). Training side: Nioh3Training boss_vitals_game.h
-// (exports Nioh3Training_BossVitalsGet / _BossVitalsSet; shared constants in boss_vitals.h). Settings are per boss slot, session only, default OFF.
+// (exports Nioh3Training_BossVitalsGet / _BossVitalsSet; shared constants in boss_vitals.h). Settings are per boss slot; infinite health is also kept (saved) for the next bosses.
 // Rows on the page: live HP / Ki, Boss infinite health, Boss infinite Ki (optional, so Ki breaks still happen), Set boss HP %, Set boss Ki %, Refill boss.
 #include "../../boss_vitals/boss_vitals.h"
 constexpr int uBossVitals = 930;
@@ -25,7 +25,7 @@ int BvSet(int slot, int what, int value) {
 template <class Add> void BvAddPage(Add&& add) {
     add(kItBvStatus); add(kItBvInfHp); add(kItBvInfKi); add(kItBvHpPct); add(kItBvKiPct); add(kItBvRefill);
 }
-#define BV_NEED_BOSS "Boss %c is gone (%c: no live boss with this letter). Training > Active bosses lists the bosses you have."
+#define BV_NEED_BOSS "Boss %c is gone (%c: no live boss with this letter). Boss Practice > Active bosses lists the bosses you have."
 // A (dir 0) / Left (-1) / Right (+1). Returns true when the item was ours.
 bool BvChange(int item, int dir) {
     if (!IsBvPageItem(item) || item == kItBvStatus) return IsBvPageItem(item);
@@ -37,7 +37,7 @@ bool BvChange(int item, int dir) {
         const int hp = item == kItBvInfHp, cur = v.cfg[hp ? 0 : 1];
         const int on = BvSet(s, hp ? BV_INF_HP : BV_INF_KI, dir ? dir > 0 : !cur);
         Log("Training menu: Boss %c infinite %s -> %d (#14320)", slotCh, hp ? "health" : "Ki", on);
-        if (hp) snprintf(g_msg, sizeof g_msg, on ? "Boss %c infinite health ON: hits take HP off so you see your damage, it never dies, and it refills to %d %% (Set boss HP %%) after you stop hitting. This session only." : "Boss %c infinite health OFF: it takes damage normally.", slotCh, v.cfg[2]);
+        if (hp) snprintf(g_msg, sizeof g_msg, on ? "Boss %c infinite health ON: hits take HP off so you see your damage, it never dies, and it refills to %d %% (Set boss HP %%) after you stop hitting." : "Boss %c infinite health OFF: it takes damage normally and can die.", slotCh, v.cfg[2]);
         else snprintf(g_msg, sizeof g_msg, on ? "Boss %c infinite Ki ON: hits take Ki off, it refills to %d %% after you stop hitting; small hits do not Ki break it (a break already running plays out). This session only." : "Boss %c infinite Ki OFF: normal Ki, Ki breaks happen as usual.", slotCh, v.cfg[3]);
         return true;
     }
@@ -74,14 +74,11 @@ bool BvAct(int item) {
     if (IsBvPageItem(item)) { BvChange(item, 0); return true; }
     return false;
 }
-const char* BvTitle() {
-    static char t[96];
-    snprintf(t, sizeof t, "Boss %c health and Ki - %.48s", 'A' + g_bvSlot, SlotBossName(SlotChr(g_bvSlot)));
-    return t;
-}
+const char* BvTitle() { return "Health and Ki"; }
+void BvStatus(char* buf, size_t n) { snprintf(buf, n, "Boss %c - %.48s", 'A' + g_bvSlot, SlotBossName(SlotChr(g_bvSlot))); }  // the line below the title
 const char* BvGroup(int item) {
     if (item == kItBvStatus) return "Current health and Ki";
-    if (item == kItBvInfHp || item == kItBvInfKi) return "This boss: keep filled (session only)";
+    if (item == kItBvInfHp || item == kItBvInfKi) return "This boss: keep filled";
     if (IsBvPageItem(item)) return "This boss: set once";
     return nullptr;
 }
@@ -125,9 +122,9 @@ bool BvRowText(int item, bool sel, const char* mk, char* buf, size_t n, uint32_t
     return true;
 }
 const char* BvFooter(int item) {
-    if (IsBvOpenItem(item)) return "This boss only: set or refill HP/Ki, or keep them filled. Training and spawned Boss Matches. Settings last for this session.";
+    if (IsBvOpenItem(item)) return "This boss only: set or refill HP/Ki, or keep them filled. Infinite health is kept for the next bosses.";
     if (item == kItBvStatus) return "Current HP and Ki for this boss. Read only.";
-    if (item == kItBvInfHp) return "Hits lower this boss HP so you see your damage, but it never dies. After you stop hitting it refills to the Set boss HP level. OFF allows normal damage. This session only.";
+    if (item == kItBvInfHp) return "Hits lower this boss HP so you see your damage, but it never dies. After you stop hitting it refills to the Set boss HP level. OFF allows normal damage. Your choice is kept for the next bosses.";
     if (item == kItBvInfKi) return "Hits lower this boss Ki. After you stop hitting it refills to the Set boss Ki level; hits smaller than that level do not break it. Existing Ki breaks finish first. OFF allows normal Ki loss and breaks.";
     if (item == kItBvHpPct) return "Set this boss HP now: 1-100%. Infinite boss health also uses this as its refill level. A reapplies the value.";
     if (item == kItBvKiPct) return "Set this boss Ki: 0-100%. Zero leaves it one hit from a break. Waits for an existing break to end. Infinite boss Ki uses this refill level.";

@@ -2,7 +2,7 @@
 """Generate the original angular UI stroke font (ASCII 32..126).
 
 The approved input-history digits and B/L/N/R/T are imported unchanged from
-inputhist_glyphs.inc. Remaining letters and punctuation use the same straight
+mod/common/button_shapes/glyphs.inc. Remaining letters and punctuation use the same straight
 strokes and clipped corners. Rendering is deterministic, uses only stdlib,
 and preserves the existing 8x16 / four-bit OSD atlas and text layout contract.
 Optional --preview PATH uses Pillow to show the actual generated atlas.
@@ -114,7 +114,7 @@ glyph('~', '0,.6;.25,.42;.75,.62;1,.44')
 
 
 def import_approved():
-    source = (ROOT / '../overlay/inputhist_glyphs.inc').read_text()
+    source = (ROOT / '../common/button_shapes/glyphs.inc').read_text()
     for char, values in re.findall(r'static const float G_(.)\[\] = \{([^}]+)\}', source):
         coords = [float(value.rstrip('f')) for value in values.split(',')]
         assert len(coords) % 4 == 0

@@ -5,8 +5,10 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
-#include "bossrush/bossrush_calc.h"
-#include "bossrush/bossrush_hud_calc.h"
+#include "bossrush/bossrush_ident.h"
+#include "common/boss_run/bossrush_calc.h"
+#include "common/boss_run/bossrush_style_calc.h"
+#include "common/boss_run/bossrush_hud_calc.h"
 #include "shared/sm_fight_log_calc.h"
 #include "shared/tests/contract_seams.h"  // the meter's real grader; built and run by mod/tests/contracts/run_contract_tests.py
 
@@ -99,7 +101,7 @@ int main() {
     {   StyleRun t = Start(); Fight(60000, {0, 0, 0, 0, 100}, 4200);
         CHECK(Line(t, 1, false) == "Final style score 4,200" + D + "Rank S" + D + "not cleared");
         StyleRun z = Start();  // died to the first boss: nothing rated
-        CHECK(Line(z, 0, false) == "Final style score: no fight rated" + D + "not cleared");
+        CHECK(Line(z, 0, false).empty() && Line(z, 1, false) == "Final style score: no fight rated" + D + "not cleared");  // beaten by the first boss: no line
         CHECK(Line(z, 0, true) == "Final style score: no fight rated"); }
 
     // ---- unrated fights (a cleared boss with no result card): left out, said ----
@@ -121,11 +123,11 @@ int main() {
         Fight(60000, {0, 0, 0, 0, 0, 0, 100}, 9999);
         CHECK(o.offSeen && Line(o, 1) == "Style Meter was off: no final style score"); }
     {   StyleRun o = Start(); CHECK(Line(o, 0, true, 99999, Query(o.base, 0)) == "Style Meter was off: no final style score"); }
-    // ---- on but not rating (ResultCard off): says why ----
+    // ---- on but not rating: says why ----
     {   StyleRun c; StyleRunStart(c, Query(0xFFFFFFFFu, 1, 0)); CHECK(c.noRateSeen && !c.offSeen);
-        CHECK(Line(c, 2) == "No final style score (Style Meter's boss result card is off)"); }
+        CHECK(Line(c, 2) == "No final style score (Style Meter did not rate the fights)"); }
     {   StyleRun c = Start(); StyleRunTick(c, Query(0xFFFFFFFFu, 1, 0));
-        CHECK(Line(c, 2) == "No final style score (Style Meter's boss result card is off)"); }
+        CHECK(Line(c, 2) == "No final style score (Style Meter did not rate the fights)"); }
     // ---- no Style Meter (or one without the log / the grader) at the start or at the end: no line at all ----
     {   StyleRun n; StyleRunStart(n, nullptr); StyleRunTick(n, Query(0xFFFFFFFFu)); CHECK(!n.armed && Line(n, 3).empty()); }
     {   StyleRun n = Start(); char b[96] = "x"; StyleLine(n, nullptr, RealGrade, 3, true, 99999, b, sizeof b); CHECK(!b[0]); }
@@ -148,7 +150,7 @@ int main() {
         HudInputs in; in.style = "Final style score 1,000   \xC2\xB7   Rank S"; N3RushHud h;
         CHECK(FillHud(r, 2000, in, h) && h.mode == N3HUD_RUN && !h.style[0]);
         Finish(r, kCleared, 3000, "every boss defeated"); in.summaryUntil = 9000;
-        CHECK(FillHud(r, 4000, in, h) && h.mode == N3HUD_SUMMARY && !std::strcmp(h.style, in.style) && h.version == 4);
+        CHECK(FillHud(r, 4000, in, h) && h.mode == N3HUD_SUMMARY && !std::strcmp(h.style, in.style) && h.version == N3RUSHHUD_VERSION);
         in.style = nullptr; CHECK(FillHud(r, 4000, in, h) && !h.style[0]); }
     std::printf("rush_style: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;

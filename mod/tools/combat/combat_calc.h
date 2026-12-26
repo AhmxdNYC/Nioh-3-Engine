@@ -29,14 +29,15 @@ typedef struct N3CbTable {
     N3CbUser u[N3CB_MAX];
     int seq, nextHandle;
 } N3CbTable;
-// stage limits per kind (HP and Ki: N3CB_PRE .. N3CB_OBSERVE; the others have one stage, 0)
+// stage limits per kind (HP and Ki: N3CB_PRE .. N3CB_OBSERVE, HP also N3CB_JUDGE; the others have one stage, 0)
 static inline int N3CbStageOk(int kind, int stage) {
+    if (kind == N3CB_KIND_HP && stage == N3CB_JUDGE) return 1;
     if (kind == N3CB_KIND_HP || kind == N3CB_KIND_KI) return stage >= N3CB_PRE && stage <= N3CB_OBSERVE;
     return kind >= N3CB_KIND_SPEED && kind <= N3CB_KIND_KIBAR && stage == 0;
 }
-// handle > 0, 0 = refused (bad kind / stage, no callback, table full)
+// handle > 0, 0 = refused (bad kind / stage, no callback, table full). KIBAR: the callback is the painter (fn2); its want (fn) may be 0 = every walk.
 static inline int N3CbAdd(N3CbTable* t, int kind, int stage, int order, void* fn, void* fn2, void* ctx, volatile long* gate, const char* owner) {
-    if (!t || !fn || !N3CbStageOk(kind, stage)) return 0;
+    if (!t || !(kind == N3CB_KIND_KIBAR ? fn2 : fn) || !N3CbStageOk(kind, stage)) return 0;
     for (int i = 0; i < N3CB_MAX; ++i) {
         N3CbUser* u = &t->u[i];
         if (u->handle) continue;

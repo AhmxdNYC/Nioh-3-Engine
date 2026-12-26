@@ -32,6 +32,8 @@ int main(void) {
     CHECK(N3CbAdd(&t, N3CB_KIND_SPEED, N3CB_SCALE, 0, (void*)f, 0, 0, 0, "x") == 0);  // speed has one stage
     CHECK(N3CbAdd(&t, N3CB_KIND_HP, N3CB_PRE, 0, 0, 0, 0, 0, "x") == 0);             // no callback
     CHECK(N3CbAdd(&t, N3CB_KIND_KIBAR, 0, 0, (void*)f, (void*)f, 0, 0, "an owner name longer than the field") > 0);
+    CHECK(N3CbAdd(&t, N3CB_KIND_KIBAR, 0, 300, 0, (void*)f, 0, 0, "no want") > 0);     // a Ki bar painter without a want: every walk
+    CHECK(N3CbAdd(&t, N3CB_KIND_KIBAR, 0, 300, (void*)f, 0, 0, 0, "x") == 0);          // a want without a painter
     { static N3CbTable full; int k = 0; while (N3CbAdd(&full, N3CB_KIND_KI, N3CB_PRE, 0, (void*)f, 0, 0, 0, "k")) ++k; CHECK(k == N3CB_MAX); }
 
     // ---- scale (the old Practice asserts) ----

@@ -2,6 +2,8 @@
 # made by py -I mod/Nioh3EngineFix/tests/golden_ef.py regen; do not edit
 
 ## resolved settings that differ from shipped
+e1 = 1   (shipped 0)
+esm1 = 1   (shipped 0)
 
 ## keys read here but not for shipped, or the other way round
 
@@ -28,6 +30,7 @@ Nioh3EngineFix.ini Perf VrsWideExclude 0
 Nioh3EngineFix.ini Perf VrsCeiling 3
 Nioh3EngineFix.ini Perf VrsL2DefaultV 1
 Nioh3EngineFix.ini Patches HoldKeyGapDefaultV 1
+Nioh3EngineFix.ini Patches DL 1
 Nioh3EngineFix.ini Patches PJ 1
 Nioh3EngineFix.ini Patches PJH 1
 Nioh3EngineFix.ini Patches PL 1
@@ -40,6 +43,8 @@ Nioh3EngineFix.ini Patches RD -1
 Nioh3EngineFix.ini Patches FewCoreOptDefaultV 1
 Nioh3EngineFix.ini Patches FewCoreOptDefaultV 2
 Nioh3EngineFix.ini Patches PerfDefaultV 4
+Nioh3EngineFix.ini Patches X1 1
+Nioh3EngineFix.ini Patches PerfDefaultV 5
 Nioh3EngineFix.ini Patches DS 1
 Nioh3EngineFix.ini Patches DSDefaultV 1
 
@@ -56,8 +61,12 @@ Nioh3EngineFix.ini Patches DSDefaultV 1
 +L1OnWine =-1
 -FGOnWine = 0
 +FGOnWine =-1
+-X1 = 0
++X1 =1
 -DS = 0
 +DS =1
+-DL = 0
++DL =1
 -PJ = 0
 +PJ =1
 -PJH = 0
@@ -76,7 +85,7 @@ Nioh3EngineFix.ini Patches DSDefaultV 1
 +HoldKeyGapDefaultV=1
 +CpuFixDefaultV=1
 +PLDefaultV=1
-+PerfDefaultV=4
++PerfDefaultV=5
 +TGDefaultV=1
 +FewCoreOptDefaultV=2
 +DSDefaultV=1

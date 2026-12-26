@@ -16,10 +16,12 @@
 #include <stdio.h>
 #include <string.h>
 #include <windows.h>
+#include "../common/reset_client.h"
 #include "abi/pages_abi.h"
 
 #define N3PK_DEPTH 6
 #define N3PK_MAXROWS 512  // = N3PAGES_MAX_LINES
+#define N3PK_RESET N3_RESET_ROW  // row ids from here: reset to defaults (n3pk_reset_row), the kit runs them itself
 
 struct N3Pk;
 typedef struct N3PkLine { int id; uint32_t color; char text[112]; uint32_t vcolor; } N3PkLine;  // vcolor: the value column (0 = color)  // id < 0 = not selectable (title / section / note)
@@ -40,6 +42,7 @@ typedef struct N3Pk {
     uint32_t toastColor;
     ULONGLONG toastUntil;
     N3PkLine scratch[N3PK_MAXROWS];
+    N3Reset reset;  // N3ResetStart(&kit.reset, core, &owner) after n3pk_init: the mod has reset rows (n3pk_reset_row)
 } N3Pk;
 
 static inline void n3pk_init(N3Pk* k, const N3PkDef* def) {
@@ -86,6 +89,12 @@ static inline void n3pk_row_vc(N3PkSink* s, int id, uint32_t color, const char* 
     if (s->n > 0 && s->line[s->n - 1].id == (id < 0 ? 0 : id)) s->line[s->n - 1].vcolor = vcolor;
 }
 
+// "Reset this page" (page = the owner's number of it, > 0) or "Reset this mod" (0), before the page's Back row. Nothing when the service or the page has none.
+// Inside rows(). The press and the help are the kit's: act() and help() never see the id.
+static inline void n3pk_reset_row(N3PkSink* s, const N3Pk* k, int page) {
+    if (N3ResetHas(&k->reset, page)) n3pk_row_vc(s, N3PK_RESET + page, 0x00DEE9EF, N3ResetLabel(&k->reset, page), N3ResetValue(&k->reset, page), 0x00B8C4CE);
+}
+
 // ---- navigation (inside act()) ----
 static inline int n3pk_page(const N3Pk* k) { return k->depth > 0 ? k->page[k->depth - 1] : k->def->root; }
 static inline void n3pk_push(N3Pk* k, int page) {
@@ -104,6 +113,14 @@ static inline void n3pk_toast(N3Pk* k, uint32_t color, const char* fmt, ...) {
 static inline void n3pk_close_menu(N3Pk* k) { k->open = 0; k->closeReq = 1; }  // e.g. a result card is shown: the menu goes away
 
 // ---- internals ----
+static inline void n3pk__act(N3Pk* k, int id, uint32_t action) {
+    char say[sizeof k->toast];
+    if (id < N3PK_RESET) { k->def->act(k, n3pk_page(k), id, action); return; }
+    if (action != N3PG_ACCEPT) return;
+    N3ResetPress(&k->reset, id - N3PK_RESET, say, (int32_t)sizeof say);
+    n3pk_toast(k, 0x00DEE9EF, "%s", say);
+    k->toastUntil += 4000;  // a question: time to read it
+}
 static inline int n3pk__build(N3Pk* k, int page) {
     N3PkSink s;
     s.line = k->scratch; s.n = 0; s.cap = N3PK_MAXROWS;
@@ -168,7 +185,7 @@ static inline int n3pk_post(N3Pk* k, uint64_t session, uint64_t generation, uint
         default:
             if (k->open && k->def->act) {
                 const int n = n3pk__build(k, n3pk_page(k)), idx = n3pk__selidx(k, n, k->sel[k->depth - 1]);
-                if (idx >= 0) { k->sel[k->depth - 1] = k->scratch[idx].id; k->def->act(k, n3pk_page(k), k->scratch[idx].id, action); }
+                if (idx >= 0) { k->sel[k->depth - 1] = k->scratch[idx].id; n3pk__act(k, k->scratch[idx].id, action); }
             }
             break;
     }
@@ -223,7 +240,7 @@ static inline int n3pk_copy(N3Pk* k, uint64_t session, N3PageSnapshot* out, uint
         }
         out->row_count = (uint32_t)(r < (int)N3PAGES_MAX_ROWS ? r : (int)N3PAGES_MAX_ROWS);
         if (v4) v4->row_count = (uint32_t)r;
-        help = idx >= 0 && k->def->help ? k->def->help(k, n3pk_page(k), k->scratch[idx].id) : NULL;
+        help = idx >= 0 && k->scratch[idx].id >= N3PK_RESET ? N3ResetHelp(&k->reset, k->scratch[idx].id - N3PK_RESET) : idx >= 0 && k->def->help ? k->def->help(k, n3pk_page(k), k->scratch[idx].id) : NULL;
         if (help) snprintf(out->footer, sizeof out->footer, "%s", help);
     }
     if (k->toast[0] && now < k->toastUntil) { snprintf(out->toast, sizeof out->toast, "%s", k->toast); out->toast_color = k->toastColor; }

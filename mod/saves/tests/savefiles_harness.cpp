@@ -2,7 +2,11 @@
 // The menu gate is what this harness checks. These stand-ins satisfy the link
 // without running savelib's real save I/O. A refused start returns no thread.
 namespace savelib {
-const char* LastResult() { return ""; }
+const char* tLast = "";
+bool tPlain = false, tLocked = false;
+const char* LastResult() { return tLast; }
+bool LastIsPlain() { return tPlain; }
+bool StillLocked() { return tLocked; }
 void* StartBootstrap(const std::wstring&, const std::wstring&) { return nullptr; }
 void* StartLiveImport(const std::wstring&, const std::wstring&, const std::string&, const std::wstring&, bool, GateFn) { return nullptr; }
 void* StartBackup(const std::wstring&, const std::wstring&, const std::string&, const std::wstring&, GateFn) { return nullptr; }
@@ -96,6 +100,15 @@ int main(){
  stack[0]=(uintptr_t)unreadable;CHECK(deny());stack[0]=(uintptr_t)mode;
  VirtualFree(unreadable,0,MEM_RELEASE);
  arm();CHECK(ActionAllowed("good-again"));CHECK(logs>=20);
+ // What the page says when a backup has ended: a sentence of savelib is shown alone, and a lock that stayed is told.
+ auto ended=[&](DWORD code,const char* last,bool plain,bool locked){
+  savelib::tLast=last;savelib::tPlain=plain;savelib::tLocked=locked;
+  child=CreateThread(nullptr,0,[](LPVOID c)->DWORD{return (DWORD)(uintptr_t)c;},(LPVOID)(uintptr_t)code,0,nullptr);
+  WaitForSingleObject(child,INFINITE);liveChild=requestCancelled=false;polled=0;Poll();return std::string(Note());};
+ CHECK(ended(1,"Not made. Your saves are unchanged.",true,false)=="Not made. Your saves are unchanged.");CHECK(!child);
+ CHECK(ended(1,"Slot exists",false,false)=="Refused; nothing overwritten: Slot exists");
+ {const std::string n=ended(0,"{}",false,true);CHECK(n.find("Backup saved.")==0&&n.find("restart the game to free it")!=std::string::npos&&n.size()<=110);}
+ CHECK(ended(0,"{}",false,false).find("locked")==std::string::npos);
  // An action fault resets accumulated stability even if the next read recovers.
  stack[0]=1;CHECK(!ActionAllowed("fault"));stack[0]=(uintptr_t)mode;CHECK(!ActionAllowed("recovered-too-soon"));
  manager[1]=manager[0];CHECK(!Read().readable);manager[1]=manager[0]+5000;CHECK(!Read().readable);

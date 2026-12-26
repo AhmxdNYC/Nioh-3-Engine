@@ -61,6 +61,7 @@ prelude = r'''
 #include <initializer_list>
 #include "../../overlay/paddebug.h"
 #include "../../tools/menu/menurepeat.h"
+#include "../../shared/mask_lease_calc.h"
 ULONGLONG g_fakeNow = 1000;
 #define GetTickCount64() g_fakeNow
 namespace padviz { template <class... A> void Feed(A...) {} }
@@ -98,6 +99,7 @@ bool FakeVirtual(int dev, unsigned idx) { return dev == 0 ? ((g_virtPad >> idx) 
 void ResetAll() {
     for (PadSlot& s : g_pad) s = PadSlot{};
     g_open = 0; g_pressed = 0; g_padPressed = 0; g_toggleReq = 0; g_toggleAt = 0; g_toggleSrc = 0;
+    for (auto& v : g_maskLeases.v) v = 0;
     g_gameMask = 0; g_gameMaskUntil = 0; g_disabled = 0; g_rbOn = 0; g_rbKeyMsg = 0;
     for (int i = 0; i < 4; ++i) { g_padHeld[i] = 0; g_padHeldAt[i] = 0; g_rep[i] = 0; }
     g_keyHeld = 0; g_keyHeldAt = 0; g_keyLatch = 0; g_keyPrev = 0; g_holdSince = 0; g_holdSeen = 0;
@@ -385,6 +387,13 @@ int main() {
     { auto s = Feed(1232, A); CHECK(s.Gamepad.wButtons == A); }             // fresh press after the lease: visible
     // the lease hides the button from the game only: the menu still sees the edge
     ResetAll(); g_open = 1; g_gameMask = A; g_gameMaskUntil = 5000; Feed(1000, A); CHECK(TakePressed() == N_OK);
+    // a lease with a name (mask_buttons_as) hides together with the nameless one, and neither ends the other
+    ResetAll(); g_gameMask = A; g_gameMaskUntil = 1100; CHECK(masklease::Set(g_maskLeases, "card", DD, 300, 1000));
+    { auto s = Feed(1000, A | B | DD); CHECK(s.Gamepad.wButtons == B && (Blocked() & paddebug::kMaskLease)); }
+    { auto s = Feed(1200, B | DD); CHECK(s.Gamepad.wButtons == B); }
+    { auto s = Feed(1216, A | DD); CHECK(s.Gamepad.wButtons == A); }        // the nameless lease is over: a fresh A is visible
+    { auto s = Feed(1400, A | DD); CHECK(s.Gamepad.wButtons == A); }        // both over, D-pad still held: stays hidden
+    Feed(1416, 0); { auto s = Feed(1432, DD); CHECK(s.Gamepad.wButtons == DD && s.dwPacketNumber == 7); }
 
     // ---- Boss Match transition cover owns the pad (B cancels the cover, captured reads are neutral) ----
     ResetAll(); g_coverToken = 5;

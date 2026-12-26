@@ -1,0 +1,259 @@
+Combo trial files and what is wrong with each: read by TrialTests.cs and test_shrine.py, so both sides of Mod Forge agree.
+"=== name | good", or "=== name | line | reason" as the mod says it (ct_trial_calc.h). Until the next === it is the file.
+<HEAD> = lines 1 to 3: format, title, weapon. <STEP> = six lines: [step], name, input, wait, delay, move. <0D> = one byte, <41*200> = 200 of them.
+=== smallest | good
+<HEAD>
+<STEP>
+=== everything | good
+; Combo trial for Nioh 3 (Combo Trials mod). Times are milliseconds of game time.
+format = 1
+title = Sword trial 1
+weapon = Sword
+
+[step]
+name = Swallow Sword (hold)
+button = ki-pulse
+input = 0 11 255
+with = 7
+stick = forward
+wait = 60000
+delay = 120
+hold = 000350
+stance = ninja
+weapon = Ninja Hoko and Shield
+move = 0x61CC
+skill = 0xfffe
+also = 0x1 0x2 0x3 0x4 0x5 0x6 0x7 0x8
+
+[step]
+name = A
+input = none
+wait = 0
+delay = 0
+move = 0x0001
+=== Notepad, Windows line ends, tabs, comments | good
+<EF><BB><BF>format=1<0D>
+<09>title <09>=  A = B ; c<20><0D>
+# note <E4>
+weapon = Dual Swords<0D>
+<STEP>
+=== 64 steps | good
+<HEAD>
+<STEP*64>
+=== longest line, title and name | good
+;<41*159>
+format = 1
+title = <41*47>
+weapon = Axe
+[step]
+name = <41*43>
+input = 1 2 3 4 5 6 7 8
+wait = 0
+delay = 0
+move = 0x1
+=== too big | 0 | the file is too big for a trial
+<HEAD>
+<STEP>
+<0A*25000>
+=== long line | 4 | the line is too long
+<HEAD>
+;<41*160>
+=== no text | 4 | not a text file
+<HEAD>
+<4D><5A><00><01>
+=== letters | 2 | only plain letters, digits and signs are allowed
+format = 1
+title = M<C3><BC>ller
+=== sign | 4 | only plain letters, digits and signs are allowed
+<HEAD>
+a<1B>[2J = 1
+=== step without all | 9 | a step needs name, input, wait, delay and move
+<HEAD>
+[step]
+name = A
+input = 1
+wait = 1
+delay = 1
+[step]
+=== last step without all | 5 | a step needs name, input, wait, delay and move
+<HEAD>
+[step]
+name = A
+=== 65 steps | 388 | too many steps
+<HEAD>
+<STEP*65>
+=== no equals sign | 4 | not a line of a trial
+<HEAD>
+hello
+=== other section | 4 | not a line of a trial
+<HEAD>
+[steps]
+=== path | 4 | not a setting of a trial here
+<HEAD>
+file = C:\Windows\win.ini
+=== step setting at the top | 4 | not a setting of a trial here
+<HEAD>
+move = 0x1
+=== title in a step | 10 | not a setting of a trial here
+<HEAD>
+<STEP>
+title = B
+=== capital letters | 1 | not a setting of a trial here
+Format = 1
+=== nothing before the equals sign | 1 | not a setting of a trial here
+ = 1
+=== twice | 4 | said twice
+<HEAD>
+title = B
+=== twice in a step | 10 | said twice
+<HEAD>
+<STEP>
+wait = 1
+=== empty | 2 | nothing after the =
+format = 1
+title =
+=== format 0 | 1 | made for another version of the mod (format)
+format = 0
+=== format no number | 1 | made for another version of the mod (format)
+format = 1.0
+=== long title | 2 | the title is too long
+format = 1
+title = <41*48>
+=== weapon | 3 | no such weapon
+format = 1
+title = A
+weapon = sword
+=== button | 10 | no such button
+<HEAD>
+<STEP>
+button = <41*100>
+=== weapon of a step | 10 | no such weapon
+<HEAD>
+<STEP>
+weapon = Bow
+=== nine inputs | 5 | input is no list of up to 8 numbers from 0 to 255
+<HEAD>
+[step]
+input = 1 2 3 4 5 6 7 8 9
+=== input 256 | 5 | input is no list of up to 8 numbers from 0 to 255
+<HEAD>
+[step]
+input = 256
+=== input twice | 5 | input is no list of up to 8 numbers from 0 to 255
+<HEAD>
+[step]
+input = 1 01
+=== input with two spaces | 5 | input is no list of up to 8 numbers from 0 to 255
+<HEAD>
+[step]
+input = 1  2
+=== with none | 5 | with is no list of up to 8 numbers from 0 to 255
+<HEAD>
+[step]
+with = none
+=== stick | 5 | stick is forward, back, left or right
+<HEAD>
+[step]
+stick = none
+=== long name | 5 | the move's name is too long
+<HEAD>
+[step]
+name = <41*44>
+=== wait | 5 | wait is no time from 0 to 60000
+<HEAD>
+[step]
+wait = 60001
+=== delay | 5 | delay is no time from 0 to 60000
+<HEAD>
+[step]
+delay = -1
+=== hold | 5 | hold is no time from 0 to 60000
+<HEAD>
+[step]
+hold = 0000001
+=== stance | 5 | no such stance
+<HEAD>
+[step]
+stance = LOW
+=== move 0 | 5 | move is no id like 0x61CC
+<HEAD>
+[step]
+move = 0x0000
+=== move without 0x | 5 | move is no id like 0x61CC
+<HEAD>
+[step]
+move = 61CC
+=== move too long | 5 | move is no id like 0x61CC
+<HEAD>
+[step]
+move = 0x061CC
+=== skill | 5 | skill is no id like 0x4A8E
+<HEAD>
+[step]
+skill = 0xFFFF
+=== nine more actions | 5 | too many ids in also
+<HEAD>
+[step]
+also = 0x1 0x2 0x3 0x4 0x5 0x6 0x7 0x8 x
+=== more actions | 5 | also is no list of ids
+<HEAD>
+[step]
+also = 0x1  0x2
+=== no weapon | 0 | a trial needs format, title and weapon at the top
+format = 1
+title = A
+<STEP>
+=== no step | 0 | there is no step in it
+<HEAD>
+=== nothing | 0 | a trial needs format, title and weapon at the top
+=== first step without a button | 0 | step 1 has no button. Record it again
+<HEAD>
+[step]
+name = A
+input = none
+wait = 0
+delay = 0
+move = 0x61CC
+<STEP>
+=== light that is heavy | 0 | step 2 has the wrong button. Record it again
+<HEAD>
+<STEP>
+[step]
+name = A
+button = light
+input = 7 1
+wait = 0
+delay = 0
+move = 0x61CC
+=== heavy that is the Ki Pulse | 0 | step 1 has the wrong button. Record it again
+<HEAD>
+[step]
+name = A
+button = heavy
+input = 23
+wait = 0
+delay = 0
+move = 0x61CC
+=== buttons that are right or not known | good
+<HEAD>
+[step]
+name = A
+input = 0 1
+button = light
+wait = 0
+delay = 0
+move = 0x61CC
+[step]
+name = A
+button = heavy
+input = 7
+wait = 0
+delay = 0
+move = 0x61CC
+[step]
+name = A
+button = light
+input = none
+wait = 0
+delay = 0
+move = 0x61CC

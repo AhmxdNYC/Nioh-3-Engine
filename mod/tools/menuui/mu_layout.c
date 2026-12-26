@@ -50,7 +50,7 @@ static struct {
     uint64_t sel_key;        // page + selected row of the last paint
     int rows_visible;
 } g;
-int g_muPainted;
+int g_muPainted, g_muToastCut;
 
 static int P(float v) { return (int)floorf(v * g.k + 0.5f); }
 static int Line1(void) { const int v = (int)(g.k + 0.35f); return v < 1 ? 1 : v; }
@@ -224,9 +224,13 @@ static void Switch(int x, int cy, int on, int dis) {
         MuRound(x + m, y + m, d, d, (float)d * 0.5f, dis ? C_OFF : C_GREY);
     }
 }
+// the colour a row picks: a small box in it
+static void Swatch(int x, int cy, int32_t rgb, int dis) {
+    MuFrame(x, cy - P(22) / 2, P(34), P(22), 5 * g.k, Line1(), dis ? C_LINE : C_EDGE, 0xFF000000u | (uint32_t)rgb);
+}
+// the selected row: the fill alone marks it, no line at its side
 static void Highlight(int x, int y, int w, int h) {
     MuGrad(x, y, w, h, 0, 0x997A5A2Au, 0x553D2F1Au);
-    MuFill(x, y, P(4) > 2 ? P(4) : 2, h, C_GOLD);
 }
 
 // ---- rows
@@ -356,6 +360,7 @@ static void PaintRow(const List* l, int i, int y, int h, MuR view) {
             }
             if (!dis) { Hit(N3MU_HIT_LESS, r->id, lr, view, 0); Hit(N3MU_HIT_MORE, r->id, rr, view, 0); }
             end = (float)lr.x0;
+            if (r->flags & N3MU_F_SWATCH) { end -= (float)P(38); Swatch((int)end, cy, r->on, dis); end -= (float)P(4); }
             break;
         }
         case N3MU_ROW_KEY: {
@@ -733,12 +738,13 @@ static void PaintPage(const N3MenuView* v, int x0, int y0, int y1, uint64_t page
     }
 }
 static void PaintToast(const char* s, int x0, int y0) {
-    MuLine ln[3];
+    MuLine ln[6];  // a page's longest message (159 characters) fits whole
     int more, i, n, w = 0, x, y = y0 + P(18);
     const int maxw = MuClampI((g.w - x0) * 6 / 10, P(120), P(460));
     Font f;
     f.weight = MU_REG; f.size = 18 * g.k;
-    n = Wrap(s, (float)maxw, MU_REG, 18, ln, 3, &more);
+    n = Wrap(s, (float)maxw, MU_REG, 18, ln, 6, &more);
+    g_muToastCut = more;
     for (i = 0; i < n; ++i) { const int q = (int)ceilf(MuWidth(s + ln[i].a, ln[i].b - ln[i].a, Adv, &f)); if (q > w) w = q; }
     if (w > maxw) w = maxw;
     x = g.w - P(28) - w - P(40);

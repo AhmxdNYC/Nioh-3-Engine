@@ -18,6 +18,7 @@
 //       still points at the previous block, which holds identical bytes and is fenced by the same list. The table copy
 //       and SetGraphicsRootDescriptorTable still run. Graphics stages only (the compute 4959EC / async paths are not
 //       touched by CBN / CBT).
+//       A slot that never repeats is looked at only now and then (Rec::rest in cbvupload.cpp), so it costs next to nothing.
 //   [Patches] CBT (F4) CBV table reuse: when, after CBN, no slot of the stage needs an upload and the stage's last table
 //       copy was made in the same list with the same descriptor count / staging heap / root index, the original is not
 //       called: SetGraphicsRootDescriptorTable(root + stage, previous table) and SynCtx+B90h[stage] = n. The previous
@@ -28,7 +29,7 @@
 //   [Profiler] CbvRecord = N: records the inputs of the first N SynUploadCbvTable calls after CbvRecordDelaySec (60) s to
 //       Nioh3EngineFix_cbvtrace.bin next to the ini (tests\run_cbvupload_harness.py replays it: stock vs CBU, byte-exact).
 // CBN / CBT are refused when [GpuOpt] CbvMirror != 0 (the mirror's own lifetime rules; CM is the no-ReBAR path anyway).
-// v2.02 only: the three call sites and the whole of 118DA8..118E27 / 118E28..1190BE are byte-checked (FNV-1a) first
+// Any game version: the call sites and the three functions are found by pattern and compared, call distances aside, first
 // (patches.json group CBU, tests\test_patterns.py).
 #pragma once
 #include "lever.h"
@@ -42,7 +43,7 @@ namespace cbvupload {
 
 struct StartInfo : lever::Base {  // log, iniPath (lever.h)
     uintptr_t base = 0;       // Nioh3.exe image base
-    bool knownBuild = false;  // v2.02 only
+    bool knownBuild = false;
 };
 void Start(const StartInfo& info);
 // LiveCtl 'Tuning.CBS / CBN / CBT / CBSTATS = 0/1': true = key handled (reply set)
@@ -59,7 +60,7 @@ using UploadFn = void (*)(uint8_t* c, int* rootIdx, int stage, uint8_t* layout, 
 void TestSetup(UploadFn orig, int cbs, int cbn, int cbt, int stats);
 void TestReset();
 struct TestCounts {
-    uint64_t calls, uploads, bytes, noopAny, noopSame, skipped, skippedBytes, tblCand, tblHit, copies, copyBytes;
+    uint64_t calls, uploads, bytes, noopAny, noopSame, skipped, skippedBytes, tblCand, tblHit, copies, copyBytes, rested;
 };
 TestCounts TestGet();
 // SRT (SynFlushSrvTables 118C10 wrapper): tests\srt_harness.cpp

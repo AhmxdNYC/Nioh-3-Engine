@@ -31,8 +31,12 @@ half-written asset), then every digest is checked on the draft and only then is 
 never see a release with missing or wrong files. v2.0.24 lost a whole publish to one HTTP 408; now that asset is retried.
 If an asset still fails, the draft stays unpublished: rerun the same command with --resume to upload only the assets whose
 digest is missing or wrong, then publish.
+
+Two releases (--split-files, off by default; release/github-page/DOWNLOADS.md): players see only the files they need on vX.Y.Z. The single
+files the updater fetches go to files-vX.Y.Z, published first and as a pre-release: it is never Latest, and Mod Forge skips pre-releases.
+Not before the site reads that release (site/api/latest.py): it asks the live site and refuses otherwise.
 """
-import argparse, base64, hashlib, json, os, re, subprocess, sys, time
+import argparse, base64, hashlib, json, os, re, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -40,6 +44,21 @@ ROOT = Path(__file__).resolve().parents[1]
 LAUNCHED = ("Nioh3-Setup.exe", "Nioh3Updater.exe")
 
 PUBLIC_REPO = "AhmxdNYC/Nioh-3-Engine"
+SITE = "https://nioh3-mod-feedback.vercel.app"
+SUMS = "SHA256SUMS.txt"
+# --split-files: what stays on the player's release page, with the text GitHub shows for it. The file name does not change, and
+# Mod Forge finds its own update by that name (forge-core/UpdateCheck.cs), so Nioh3ModForge.* must stay on the Latest release.
+PLAYER_FILES = (
+    (r"Nioh3-Setup\.exe", "Windows: {}"),
+    (r"Nioh3-Setup-Linux\.pyz", "Linux, Steam Deck, ROG Ally: {}"),
+    (r"Nioh3-\d+\.\d+\.\d+-(full-install|manual-setup)\.zip", "Manual install: {}"),
+    (r"Nioh3-\d+\.\d+\.\d+-linux\.zip", "Manual install, Linux: {}"),
+    (r"Nioh3ModForge(\.exe|-Linux)", "Only for Mod Forge's own update: {}"),
+)
+# The updater's list has these two as well, so the files release holds everything in that list.
+IN_BOTH = ("Nioh3ModForge.exe", "Nioh3-Mod-Forge-Linux.tar.gz")
+FILES_NOTES = ("Single files for the automatic updater. **You don't need anything here.**\n\n"
+               "Download Nioh 3 Engine / Mod Forge from the [latest release](https://github.com/{repo}/releases/latest).\n")
 
 
 def check_repo(repo: str) -> str:
@@ -107,6 +126,51 @@ def asset_list(out: Path) -> list:
     return files
 
 
+def player_label(name: str):
+    """the text on the release page for a file a player needs, None for every other file"""
+    return next((text.format(name) for pattern, text in PLAYER_FILES if re.fullmatch(pattern, name)), None)
+
+
+def split_files(files: list, work: Path) -> tuple:
+    """(files of the player's release, files of the updater's release), each with a SHA256SUMS.txt of its own in work"""
+    rest = [f for f in files if f.name != SUMS]
+    player = [f for f in rest if player_label(f.name)]
+    updater = [f for f in rest if not player_label(f.name) or f.name in IN_BOTH]
+    names = {f.name for f in player}
+    need = {"Nioh3-Setup.exe", "Nioh3-Setup-Linux.pyz", "Nioh3ModForge.exe"}
+    if need - names or not any(n.endswith(("-full-install.zip", "-manual-setup.zip")) for n in names):
+        raise SystemExit(f"REFUSED: the player's release would miss a file: has {sorted(names)}")
+    out = []
+    for kind, group in (("player", player), ("updater", updater)):
+        d = work / kind
+        d.mkdir(parents=True, exist_ok=True)
+        (d / SUMS).write_text("".join(f"{hashlib.sha256(f.read_bytes()).hexdigest()}  {f.name}\n" for f in group), encoding="utf-8", newline="\n")
+        out.append(group + [d / SUMS])
+    return tuple(out)
+
+
+def site_ready(get=None) -> bool:
+    """does the live site look for the updater's files on files-vX.Y.Z? It says so in a header (site/api/latest.py)"""
+    def head():
+        import urllib.request
+        with urllib.request.urlopen(SITE + "/updates/stable2.json", timeout=20) as r:
+            return r.headers.get("X-Nioh3-Files-Release", "")
+    try:
+        return (get or head)() == "1"
+    except OSError:
+        return False
+
+
+def check_zip_names(tag: str, names) -> None:
+    """Mod Forge up to 2.0.30 would unpack such a zip over the old folders: no newer version may have one"""
+    sys.path.insert(0, str(ROOT / "release"))
+    import forge_app
+    bad = forge_app.old_forge_would_take(names) if not forge_app.replaced_by_setup(tag.lstrip("vV")) else []
+    if bad:
+        raise SystemExit(f"REFUSED: the Mod Forge that players have would unpack {bad} over the old folders. The zip is called "
+                         f"{forge_app.manual_zip(tag.lstrip('vV'))} now")
+
+
 def launch_gate(files: list) -> None:
     run = [f for f in files if f.name in LAUNCHED or f.suffix.lower() == ".pyz"]
     if os.name != "nt":
@@ -136,9 +200,11 @@ def upload_all(files: list, upload_one, jobs: int = 4, retries: int = 3, sleep=t
         return [n for n in ex.map(one, files) if n]
 
 
-def gh_upload(tag: str, repo: str):
+def gh_upload(tag: str, repo: str, labels: bool = False):
     def up(f):
-        r = subprocess.run(["gh", "release", "upload", tag, "-R", repo, "--clobber", str(f)], capture_output=True, text=True)
+        label = player_label(f.name) if labels else None
+        r = subprocess.run(["gh", "release", "upload", tag, "-R", repo, "--clobber", str(f) + (f"#{label}" if label else "")],
+                           capture_output=True, text=True)
         return r.returncode == 0, (r.stderr or r.stdout)
     return up
 
@@ -172,10 +238,14 @@ def main(argv=None) -> int:
     a.add_argument("--upload-retries", type=int, default=3, help="retries per asset after the first try (default 3)")
     a.add_argument("--source-pending", action="store_true", help="with --dry-run only (release.py --bench): a public source not yet "
                    "at the tag is reported as 'would refuse' and the dry run goes on; a real publish always stops there")
+    a.add_argument("--split-files", action="store_true", help="the updater's single files go to a pre-release files-vX.Y.Z, players see "
+                   "only the files they need (release/github-page/DOWNLOADS.md)")
     a.add_argument("--resume", action="store_true", help="reuse the existing unpublished draft; upload only assets whose digest "
                    "is missing or wrong, then publish")
     o = a.parse_args(argv)
     repo = check_repo(o.repo)
+    if o.split_files and o.replace:
+        raise SystemExit("REFUSED: --replace works on one release; run it without --split-files and with the --dir and --tag of that release")
     if o.source_pending and not o.dry_run:
         raise SystemExit("REFUSED: --source-pending is for --dry-run only")
     if not o.replace:  # --replace fixes a file of a release that is public already
@@ -187,6 +257,7 @@ def main(argv=None) -> int:
             raise
         print(f"DRY RUN: a real publish would stop here: {e}")
     files = asset_list(Path(o.dir))
+    check_zip_names(o.tag, [f.name for f in files])
     want = {f.name: "sha256:" + hashlib.sha256(f.read_bytes()).hexdigest() for f in files}
     names = [n.strip() for n in o.replace.split(",") if n.strip()]
     unknown = [n for n in names if n not in want]
@@ -204,37 +275,69 @@ def main(argv=None) -> int:
             print(f"FAILED uploads after retries: {failed}; rerun the same --replace command")
             return 1
         return check_digests(repo, o.tag, want, published=True)
-    print(("DRY RUN: " if o.dry_run else "") + f"gh release create {o.tag} -R {repo} --target {o.target} --draft (no assets), then "
-          f"{len(files)} assets, {o.upload_jobs} at a time, {o.upload_retries} retries each, digest check, publish + Latest")
+    if o.split_files:
+        with tempfile.TemporaryDirectory() as tmp:
+            return publish_split(o, repo, files, Path(tmp))
+    return publish_one(o, repo, o.tag, files, want, Path(o.notes))
+
+
+def publish_split(o, repo: str, files: list, work: Path) -> int:
+    """the updater's files first: when the player's release appears, everything it points to is there"""
+    if not site_ready():
+        text = f"{SITE} does not read files-vX.Y.Z yet (site/api/latest.py): updates would stop. Deploy the site first."
+        if not o.dry_run:
+            raise SystemExit("REFUSED: " + text)
+        print("DRY RUN: a real publish would stop here: " + text)
+    player, updater = split_files(files, work)
+    notes = work / "files-notes.md"
+    notes.write_text(FILES_NOTES.format(repo=repo), encoding="utf-8")
+    digests = lambda group: {f.name: "sha256:" + hashlib.sha256(f.read_bytes()).hexdigest() for f in group}
+    files_tag = "files-v" + o.tag.lstrip("vV")
+    if o.dry_run:
+        for tag, group in ((files_tag, updater), (o.tag, player)):
+            print(f"\n{tag}: {len(group)} files")
+            for f in group:
+                print("  " + ((player_label(f.name) if tag == o.tag else None) or f.name))
+    done = publish_one(o, repo, files_tag, updater, digests(updater), notes, latest=False)
+    return done or publish_one(o, repo, o.tag, player, digests(player), Path(o.notes), labels=True)
+
+
+def publish_one(o, repo: str, tag: str, files: list, want: dict, notes: Path, latest: bool = True, labels: bool = False) -> int:
+    """one release: draft, uploads, digest check, then public. latest=False: a pre-release, which is never Latest"""
+    print(("DRY RUN: " if o.dry_run else "") + f"gh release create {tag} -R {repo} --target {o.target} --draft (no assets), then "
+          f"{len(files)} assets, {o.upload_jobs} at a time, {o.upload_retries} retries each, digest check, publish + {'Latest' if latest else 'pre-release'}")
     if o.dry_run:
         return 0
-    rel = find_release(repo, o.tag)
+    rel = find_release(repo, tag)
     if rel and not rel.get("draft"):
-        raise SystemExit(f"REFUSED: {o.tag} is already published on {repo}; use --replace NAME to fix an asset")
+        if not latest and o.resume:  # the updater's files went up in the run that failed later
+            return check_digests(repo, tag, want, published=True)
+        raise SystemExit(f"REFUSED: {tag} is already published on {repo}; use --replace NAME to fix an asset")
     if rel and not o.resume:
-        raise SystemExit(f"REFUSED: an unpublished draft for {o.tag} exists (id {rel['id']}); rerun with --resume, or delete it")
+        raise SystemExit(f"REFUSED: an unpublished draft for {tag} exists (id {rel['id']}); rerun with --resume, or delete it")
     if not rel:
-        subprocess.run(["gh", "release", "create", o.tag, "-R", repo, "--target", o.target, "--title", o.tag,
-                        "--notes-file", o.notes, "--draft"], check=True)
-        rel = find_release(repo, o.tag, tries=10)
+        subprocess.run(["gh", "release", "create", tag, "-R", repo, "--target", o.target, "--title",
+                        tag if latest else f"Updater files {tag[len('files-'):]} (not a download for players)", "--notes-file", str(notes), "--draft"], check=True)
+        rel = find_release(repo, tag, tries=10)
         if not rel:
-            raise SystemExit(f"draft for {o.tag} not found after create")
+            raise SystemExit(f"draft for {tag} not found after create")
     have = remote_digests(repo, rel["id"])
     todo = [f for f in files if have.get(f.name) != want[f.name]]
     print(f"draft {rel['id']}: {len(files) - len(todo)} assets already correct, uploading {len(todo)}")
-    failed = upload_all(todo, gh_upload(o.tag, repo), o.upload_jobs, o.upload_retries)
+    failed = upload_all(todo, gh_upload(tag, repo, labels), o.upload_jobs, o.upload_retries)
     if failed:
         print(f"FAILED uploads after retries: {failed}. The release stays an unpublished draft; rerun with --resume.")
         return 1
     have = remote_digests(repo, rel["id"])
     bad = [n for n in want if have.get(n) != want[n]]
-    print(f"{repo} {o.tag} (draft): {len(want) - len(bad)}/{len(want)} digests match" + (f"; BAD {bad}" if bad else ""))
+    print(f"{repo} {tag} (draft): {len(want) - len(bad)}/{len(want)} digests match" + (f"; BAD {bad}" if bad else ""))
     if bad:
         print("not published; rerun with --resume")
         return 1
-    subprocess.run(["gh", "api", "-X", "PATCH", f"repos/{repo}/releases/{rel['id']}", "-F", "draft=false",
-                    "-f", "make_latest=true"], check=True, capture_output=True)
-    return check_digests(repo, o.tag, want, published=True)
+    shown = ["-f", "make_latest=true"] if latest else ["-f", "make_latest=false", "-F", "prerelease=true"]
+    subprocess.run(["gh", "api", "-X", "PATCH", f"repos/{repo}/releases/{rel['id']}", "-F", "draft=false", *shown],
+                   check=True, capture_output=True)
+    return check_digests(repo, tag, want, published=True)
 
 
 def check_digests(repo: str, tag: str, want: dict, published: bool) -> int:

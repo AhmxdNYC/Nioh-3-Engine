@@ -1,21 +1,21 @@
-menu get VRR: ok, Smoother frame pacing (VRR) = ON (value 1)
-menu set VRR on: ok, Smoother frame pacing (VRR) = ON (value 1) | [Patches] VRR = 1
-menu set VRR off: ok, Smoother frame pacing (VRR) = OFF (value 0) | [Patches] VRR = 0
-menu set VRR 0: ok, Smoother frame pacing (VRR) = OFF (value 0) | [Patches] VRR = 0
-menu set VRR 1: ok, Smoother frame pacing (VRR) = ON (value 1) | [Patches] VRR = 1
-menu set VRR 2: ok, Smoother frame pacing (VRR) = ON (value 1) | [Patches] VRR = 1
-menu set VRR 3: ok, Smoother frame pacing (VRR) = ON (value 1) | [Patches] VRR = 1
-menu set VRR 5: ok, Smoother frame pacing (VRR) = ON (value 1) | [Patches] VRR = 1
-menu set VRR 6: ok, Smoother frame pacing (VRR) = ON (value 1) | [Patches] VRR = 1
-menu set VRR 12: ok, Smoother frame pacing (VRR) = ON (value 1) | [Patches] VRR = 1
-menu set VRR 16: ok, Smoother frame pacing (VRR) = ON (value 1) | [Patches] VRR = 1
-menu set VRR 31: ok, Smoother frame pacing (VRR) = ON (value 1) | [Patches] VRR = 1
-menu set VRR 40: ok, Smoother frame pacing (VRR) = ON (value 1) | [Patches] VRR = 1
-menu set VRR 99: ok, Smoother frame pacing (VRR) = ON (value 1) | [Patches] VRR = 1
-menu set VRR -1: ok, Smoother frame pacing (VRR) = ON (value 1) | [Patches] VRR = 1
-menu set VRR -7: ok, Smoother frame pacing (VRR) = ON (value 1) | [Patches] VRR = 1
-menu set VRR 1: ok, Smoother frame pacing (VRR) = ON (value 1) | [Patches] VRR = 1
-menu set VRR 0: ok, Smoother frame pacing (VRR) = OFF (value 0) | [Patches] VRR = 0
+menu get VRR: ok, Real speed below the frame cap (VRR) = ON (value 1)
+menu set VRR on: ok, Real speed below the frame cap (VRR) = ON (value 1) | [Patches] VRR = 1
+menu set VRR off: ok, Real speed below the frame cap (VRR) = OFF (value 0) | [Patches] VRR = 0
+menu set VRR 0: ok, Real speed below the frame cap (VRR) = OFF (value 0) | [Patches] VRR = 0
+menu set VRR 1: ok, Real speed below the frame cap (VRR) = ON (value 1) | [Patches] VRR = 1
+menu set VRR 2: ok, Real speed below the frame cap (VRR) = ON (value 1) | [Patches] VRR = 1
+menu set VRR 3: ok, Real speed below the frame cap (VRR) = ON (value 1) | [Patches] VRR = 1
+menu set VRR 5: ok, Real speed below the frame cap (VRR) = ON (value 1) | [Patches] VRR = 1
+menu set VRR 6: ok, Real speed below the frame cap (VRR) = ON (value 1) | [Patches] VRR = 1
+menu set VRR 12: ok, Real speed below the frame cap (VRR) = ON (value 1) | [Patches] VRR = 1
+menu set VRR 16: ok, Real speed below the frame cap (VRR) = ON (value 1) | [Patches] VRR = 1
+menu set VRR 31: ok, Real speed below the frame cap (VRR) = ON (value 1) | [Patches] VRR = 1
+menu set VRR 40: ok, Real speed below the frame cap (VRR) = ON (value 1) | [Patches] VRR = 1
+menu set VRR 99: ok, Real speed below the frame cap (VRR) = ON (value 1) | [Patches] VRR = 1
+menu set VRR -1: ok, Real speed below the frame cap (VRR) = ON (value 1) | [Patches] VRR = 1
+menu set VRR -7: ok, Real speed below the frame cap (VRR) = ON (value 1) | [Patches] VRR = 1
+menu set VRR 1: ok, Real speed below the frame cap (VRR) = ON (value 1) | [Patches] VRR = 1
+menu set VRR 0: ok, Real speed below the frame cap (VRR) = OFF (value 0) | [Patches] VRR = 0
 menu get HitStopFix: ok, HitStopFix = 1
 menu set HitStopFix on: ok, HitStopFix = 1 | [VRR] HitStopFix = 1
 menu set HitStopFix off: ok, HitStopFix = 0 | [VRR] HitStopFix = 0
@@ -34,24 +34,24 @@ menu set HitStopFix -1: ok, HitStopFix = 1 | [VRR] HitStopFix = 1
 menu set HitStopFix -7: ok, HitStopFix = 1 | [VRR] HitStopFix = 1
 menu set HitStopFix 1: ok, HitStopFix = 1 | [VRR] HitStopFix = 1
 menu set HitStopFix 0: ok, HitStopFix = 0 | [VRR] HitStopFix = 0
-menu get maxlatency: ok, Frames queued ahead (max latency) = game (?) (value 0)
-menu set maxlatency on: ok, Frames queued ahead (max latency) = game (?) (value 1) | [Latency] MaxFrameLatency = 1
-menu set maxlatency off: ok, Frames queued ahead (max latency) = game (?) (value 0) | [Latency] MaxFrameLatency = -1
-menu set maxlatency 0: ok, Frames queued ahead (max latency) = game (?) (value 0) | [Latency] MaxFrameLatency = -1
-menu set maxlatency 1: ok, Frames queued ahead (max latency) = game (?) (value 1) | [Latency] MaxFrameLatency = 1
-menu set maxlatency 2: ok, Frames queued ahead (max latency) = game (?) (value 2) | [Latency] MaxFrameLatency = 2
-menu set maxlatency 3: ok, Frames queued ahead (max latency) = game (?) (value 3) | [Latency] MaxFrameLatency = 3
-menu set maxlatency 5: ok, Frames queued ahead (max latency) = game (?) (value 3) | [Latency] MaxFrameLatency = 3
-menu set maxlatency 6: ok, Frames queued ahead (max latency) = game (?) (value 3) | [Latency] MaxFrameLatency = 3
-menu set maxlatency 12: ok, Frames queued ahead (max latency) = game (?) (value 3) | [Latency] MaxFrameLatency = 3
-menu set maxlatency 16: ok, Frames queued ahead (max latency) = game (?) (value 3) | [Latency] MaxFrameLatency = 3
-menu set maxlatency 31: ok, Frames queued ahead (max latency) = game (?) (value 3) | [Latency] MaxFrameLatency = 3
-menu set maxlatency 40: ok, Frames queued ahead (max latency) = game (?) (value 3) | [Latency] MaxFrameLatency = 3
-menu set maxlatency 99: ok, Frames queued ahead (max latency) = game (?) (value 3) | [Latency] MaxFrameLatency = 3
-menu set maxlatency -1: ok, Frames queued ahead (max latency) = game (?) (value 0) | [Latency] MaxFrameLatency = -1
-menu set maxlatency -7: ok, Frames queued ahead (max latency) = game (?) (value 0) | [Latency] MaxFrameLatency = -1
-menu set maxlatency 1: ok, Frames queued ahead (max latency) = game (?) (value 1) | [Latency] MaxFrameLatency = 1
-menu set maxlatency 0: ok, Frames queued ahead (max latency) = game (?) (value 0) | [Latency] MaxFrameLatency = -1
+menu get maxlatency: ok, Frames waiting ahead (max latency) = game (?) (value 0)
+menu set maxlatency on: ok, Frames waiting ahead (max latency) = game (?) (value 1) | [Latency] MaxFrameLatency = 1
+menu set maxlatency off: ok, Frames waiting ahead (max latency) = game (?) (value 0) | [Latency] MaxFrameLatency = -1
+menu set maxlatency 0: ok, Frames waiting ahead (max latency) = game (?) (value 0) | [Latency] MaxFrameLatency = -1
+menu set maxlatency 1: ok, Frames waiting ahead (max latency) = game (?) (value 1) | [Latency] MaxFrameLatency = 1
+menu set maxlatency 2: ok, Frames waiting ahead (max latency) = game (?) (value 2) | [Latency] MaxFrameLatency = 2
+menu set maxlatency 3: ok, Frames waiting ahead (max latency) = game (?) (value 3) | [Latency] MaxFrameLatency = 3
+menu set maxlatency 5: ok, Frames waiting ahead (max latency) = game (?) (value 3) | [Latency] MaxFrameLatency = 3
+menu set maxlatency 6: ok, Frames waiting ahead (max latency) = game (?) (value 3) | [Latency] MaxFrameLatency = 3
+menu set maxlatency 12: ok, Frames waiting ahead (max latency) = game (?) (value 3) | [Latency] MaxFrameLatency = 3
+menu set maxlatency 16: ok, Frames waiting ahead (max latency) = game (?) (value 3) | [Latency] MaxFrameLatency = 3
+menu set maxlatency 31: ok, Frames waiting ahead (max latency) = game (?) (value 3) | [Latency] MaxFrameLatency = 3
+menu set maxlatency 40: ok, Frames waiting ahead (max latency) = game (?) (value 3) | [Latency] MaxFrameLatency = 3
+menu set maxlatency 99: ok, Frames waiting ahead (max latency) = game (?) (value 3) | [Latency] MaxFrameLatency = 3
+menu set maxlatency -1: ok, Frames waiting ahead (max latency) = game (?) (value 0) | [Latency] MaxFrameLatency = -1
+menu set maxlatency -7: ok, Frames waiting ahead (max latency) = game (?) (value 0) | [Latency] MaxFrameLatency = -1
+menu set maxlatency 1: ok, Frames waiting ahead (max latency) = game (?) (value 1) | [Latency] MaxFrameLatency = 1
+menu set maxlatency 0: ok, Frames waiting ahead (max latency) = game (?) (value 0) | [Latency] MaxFrameLatency = -1
 menu get FrameWarp: ok, FrameWarp = 0
 menu set FrameWarp on: ok, FrameWarp = 1 | [Latency] FrameWarp = 1
 menu set FrameWarp off: ok, FrameWarp = 0 | [Latency] FrameWarp = 0
@@ -70,46 +70,46 @@ menu set FrameWarp -1: ok, FrameWarp = 1 | [Latency] FrameWarp = 1
 menu set FrameWarp -7: ok, FrameWarp = 1 | [Latency] FrameWarp = 1
 menu set FrameWarp 1: ok, FrameWarp = 1 | [Latency] FrameWarp = 1
 menu set FrameWarp 0: ok, FrameWarp = 0 | [Latency] FrameWarp = 0
-menu get WorkerCap: ok, Job-thread limit (handhelds) (WorkerCap) = off (value 0)
-menu set WorkerCap on: ok, Job-thread limit (handhelds) (WorkerCap) = 6 threads  * restart (value 6) | [Patches] WorkerCap = 6
-menu set WorkerCap off: ok, Job-thread limit (handhelds) (WorkerCap) = off (value 0) | [Patches] WorkerCap = 0
-menu set WorkerCap 0: ok, Job-thread limit (handhelds) (WorkerCap) = off (value 0) | [Patches] WorkerCap = 0
-menu set WorkerCap 1: ok, Job-thread limit (handhelds) (WorkerCap) = 6 threads  * restart (value 6) | [Patches] WorkerCap = 6
-menu set WorkerCap 2: ok, Job-thread limit (handhelds) (WorkerCap) = 6 threads  * restart (value 6) | [Patches] WorkerCap = 6
-menu set WorkerCap 3: ok, Job-thread limit (handhelds) (WorkerCap) = 6 threads  * restart (value 6) | [Patches] WorkerCap = 6
-menu set WorkerCap 5: ok, Job-thread limit (handhelds) (WorkerCap) = 6 threads  * restart (value 6) | [Patches] WorkerCap = 6
-menu set WorkerCap 6: ok, Job-thread limit (handhelds) (WorkerCap) = 6 threads  * restart (value 6) | [Patches] WorkerCap = 6
-menu set WorkerCap 12: ok, Job-thread limit (handhelds) (WorkerCap) = 12 threads  * restart (value 12) | [Patches] WorkerCap = 12
-menu set WorkerCap 16: ok, Job-thread limit (handhelds) (WorkerCap) = 16 threads  * restart (value 16) | [Patches] WorkerCap = 16
-menu set WorkerCap 31: ok, Job-thread limit (handhelds) (WorkerCap) = 31 threads  * restart (value 31) | [Patches] WorkerCap = 31
-menu set WorkerCap 40: ok, Job-thread limit (handhelds) (WorkerCap) = 31 threads  * restart (value 31) | [Patches] WorkerCap = 31
-menu set WorkerCap 99: ok, Job-thread limit (handhelds) (WorkerCap) = 31 threads  * restart (value 31) | [Patches] WorkerCap = 31
-menu set WorkerCap -1: ok, Job-thread limit (handhelds) (WorkerCap) = off (value 0) | [Patches] WorkerCap = 0
-menu set WorkerCap -7: ok, Job-thread limit (handhelds) (WorkerCap) = off (value 0) | [Patches] WorkerCap = 0
-menu set WorkerCap 1: ok, Job-thread limit (handhelds) (WorkerCap) = 6 threads  * restart (value 6) | [Patches] WorkerCap = 6
-menu set WorkerCap 0: ok, Job-thread limit (handhelds) (WorkerCap) = off (value 0) | [Patches] WorkerCap = 0
-menu get P12: ok, Keep 3 more pool threads (P12) = OFF (value 0)
-menu set P12 on: ok, Keep 3 more pool threads (P12) = ON  * restart (value 1) | [Patches] P12 = 1
-menu set P12 off: ok, Keep 3 more pool threads (P12) = OFF (value 0) | [Patches] P12 = 0
-menu set P12 0: ok, Keep 3 more pool threads (P12) = OFF (value 0) | [Patches] P12 = 0
-menu set P12 1: ok, Keep 3 more pool threads (P12) = ON  * restart (value 1) | [Patches] P12 = 1
-menu set P12 2: ok, Keep 3 more pool threads (P12) = ON  * restart (value 1) | [Patches] P12 = 1
-menu set P12 3: ok, Keep 3 more pool threads (P12) = ON  * restart (value 1) | [Patches] P12 = 1
-menu set P12 5: ok, Keep 3 more pool threads (P12) = ON  * restart (value 1) | [Patches] P12 = 1
-menu set P12 6: ok, Keep 3 more pool threads (P12) = ON  * restart (value 1) | [Patches] P12 = 1
-menu set P12 12: ok, Keep 3 more pool threads (P12) = ON  * restart (value 1) | [Patches] P12 = 1
-menu set P12 16: ok, Keep 3 more pool threads (P12) = ON  * restart (value 1) | [Patches] P12 = 1
-menu set P12 31: ok, Keep 3 more pool threads (P12) = ON  * restart (value 1) | [Patches] P12 = 1
-menu set P12 40: ok, Keep 3 more pool threads (P12) = ON  * restart (value 1) | [Patches] P12 = 1
-menu set P12 99: ok, Keep 3 more pool threads (P12) = ON  * restart (value 1) | [Patches] P12 = 1
-menu set P12 -1: ok, Keep 3 more pool threads (P12) = ON  * restart (value 1) | [Patches] P12 = 1
-menu set P12 -7: ok, Keep 3 more pool threads (P12) = ON  * restart (value 1) | [Patches] P12 = 1
-menu set P12 1: ok, Keep 3 more pool threads (P12) = ON  * restart (value 1) | [Patches] P12 = 1
-menu set P12 0: ok, Keep 3 more pool threads (P12) = OFF (value 0) | [Patches] P12 = 0
+menu get WorkerCap: ok, Fewer worker threads (handhelds) (WorkerCap) = off (value 0)
+menu set WorkerCap on: ok, Fewer worker threads (handhelds) (WorkerCap) = 6 threads  * restart (value 6) | [Patches] WorkerCap = 6
+menu set WorkerCap off: ok, Fewer worker threads (handhelds) (WorkerCap) = off (value 0) | [Patches] WorkerCap = 0
+menu set WorkerCap 0: ok, Fewer worker threads (handhelds) (WorkerCap) = off (value 0) | [Patches] WorkerCap = 0
+menu set WorkerCap 1: ok, Fewer worker threads (handhelds) (WorkerCap) = 6 threads  * restart (value 6) | [Patches] WorkerCap = 6
+menu set WorkerCap 2: ok, Fewer worker threads (handhelds) (WorkerCap) = 6 threads  * restart (value 6) | [Patches] WorkerCap = 6
+menu set WorkerCap 3: ok, Fewer worker threads (handhelds) (WorkerCap) = 6 threads  * restart (value 6) | [Patches] WorkerCap = 6
+menu set WorkerCap 5: ok, Fewer worker threads (handhelds) (WorkerCap) = 6 threads  * restart (value 6) | [Patches] WorkerCap = 6
+menu set WorkerCap 6: ok, Fewer worker threads (handhelds) (WorkerCap) = 6 threads  * restart (value 6) | [Patches] WorkerCap = 6
+menu set WorkerCap 12: ok, Fewer worker threads (handhelds) (WorkerCap) = 12 threads  * restart (value 12) | [Patches] WorkerCap = 12
+menu set WorkerCap 16: ok, Fewer worker threads (handhelds) (WorkerCap) = 16 threads  * restart (value 16) | [Patches] WorkerCap = 16
+menu set WorkerCap 31: ok, Fewer worker threads (handhelds) (WorkerCap) = 31 threads  * restart (value 31) | [Patches] WorkerCap = 31
+menu set WorkerCap 40: ok, Fewer worker threads (handhelds) (WorkerCap) = 31 threads  * restart (value 31) | [Patches] WorkerCap = 31
+menu set WorkerCap 99: ok, Fewer worker threads (handhelds) (WorkerCap) = 31 threads  * restart (value 31) | [Patches] WorkerCap = 31
+menu set WorkerCap -1: ok, Fewer worker threads (handhelds) (WorkerCap) = off (value 0) | [Patches] WorkerCap = 0
+menu set WorkerCap -7: ok, Fewer worker threads (handhelds) (WorkerCap) = off (value 0) | [Patches] WorkerCap = 0
+menu set WorkerCap 1: ok, Fewer worker threads (handhelds) (WorkerCap) = 6 threads  * restart (value 6) | [Patches] WorkerCap = 6
+menu set WorkerCap 0: ok, Fewer worker threads (handhelds) (WorkerCap) = off (value 0) | [Patches] WorkerCap = 0
+menu get P12: ok, Three more worker threads (P12) = OFF (value 0)
+menu set P12 on: ok, Three more worker threads (P12) = ON  * restart (value 1) | [Patches] P12 = 1
+menu set P12 off: ok, Three more worker threads (P12) = OFF (value 0) | [Patches] P12 = 0
+menu set P12 0: ok, Three more worker threads (P12) = OFF (value 0) | [Patches] P12 = 0
+menu set P12 1: ok, Three more worker threads (P12) = ON  * restart (value 1) | [Patches] P12 = 1
+menu set P12 2: ok, Three more worker threads (P12) = ON  * restart (value 1) | [Patches] P12 = 1
+menu set P12 3: ok, Three more worker threads (P12) = ON  * restart (value 1) | [Patches] P12 = 1
+menu set P12 5: ok, Three more worker threads (P12) = ON  * restart (value 1) | [Patches] P12 = 1
+menu set P12 6: ok, Three more worker threads (P12) = ON  * restart (value 1) | [Patches] P12 = 1
+menu set P12 12: ok, Three more worker threads (P12) = ON  * restart (value 1) | [Patches] P12 = 1
+menu set P12 16: ok, Three more worker threads (P12) = ON  * restart (value 1) | [Patches] P12 = 1
+menu set P12 31: ok, Three more worker threads (P12) = ON  * restart (value 1) | [Patches] P12 = 1
+menu set P12 40: ok, Three more worker threads (P12) = ON  * restart (value 1) | [Patches] P12 = 1
+menu set P12 99: ok, Three more worker threads (P12) = ON  * restart (value 1) | [Patches] P12 = 1
+menu set P12 -1: ok, Three more worker threads (P12) = ON  * restart (value 1) | [Patches] P12 = 1
+menu set P12 -7: ok, Three more worker threads (P12) = ON  * restart (value 1) | [Patches] P12 = 1
+menu set P12 1: ok, Three more worker threads (P12) = ON  * restart (value 1) | [Patches] P12 = 1
+menu set P12 0: ok, Three more worker threads (P12) = OFF (value 0) | [Patches] P12 = 0
 menu set NoSuchRow 1: refused, no menu item 'NoSuchRow'
-menu set VRR 1: refused, 'VRR' (Smoother frame pacing) is hook was not found - see the log
+menu set VRR 1: refused, 'VRR' (Real speed below the frame cap) is hook was not found - see the log
 menu set HitStopFix 1: ok, HitStopFix = 1
-menu set maxlatency 1: ok, Frames queued ahead (max latency) = game (?) (value 1)
+menu set maxlatency 1: ok, Frames waiting ahead (max latency) = game (?) (value 1)
 menu set FrameWarp 1: ok, FrameWarp = 1
-menu set WorkerCap 1: ok, Job-thread limit (handhelds) (WorkerCap) = 6 threads  * restart (value 6)
-menu set P12 1: ok, Keep 3 more pool threads (P12) = ON  * restart (value 1)
+menu set WorkerCap 1: ok, Fewer worker threads (handhelds) (WorkerCap) = 6 threads  * restart (value 6)
+menu set P12 1: ok, Three more worker threads (P12) = ON  * restart (value 1)

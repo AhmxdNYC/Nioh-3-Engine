@@ -5,6 +5,8 @@
 #include <intrin.h>
 #include <algorithm>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 #include "../shared/ef/kidswaits.h"
@@ -12,6 +14,7 @@
 #include "../shared/gamerva.h"
 #include "../shared/pattern_skip.h"
 #include "drainwait.h"
+#include "gpuclass.h"
 #include "meshletwait.h"
 
 namespace kidswaits {
@@ -88,9 +91,50 @@ void LoadMW(const ef::LoadCtx& lc) {
     auto& c = set;
     const auto& I = lc.num;
     c.mw = I(L"Patches", L"MW", 1);  // default on (#185146); 0 = stock, never Auto
+    c.waitSpinUs = std::clamp(I(L"Tuning", L"WaitSpinUs", 0), 0, 200);
+}
+// WaitSpinUs (waitspin.h). The rounds below start sleeping at once; the check is added when the key asks for it.
+double g_tscPerUs = 0;
+void SpinSet(int us) {
+    if (us > 0 && !g_tscPerUs) g_tscPerUs = waitspin::TscPerUs();
+    InterlockedExchange64(&waitspin::budget, (LONG64)(us * g_tscPerUs));
+}
+// stats thread: may this PC spin at all? Asked once, and only when a check is switched on (the graphics card is not asked for nothing).
+int OwnCpus(int def) {  // the processors this process may use now
+    DWORD_PTR mine = 0, all = 0;
+    return GetProcessAffinityMask(GetCurrentProcess(), &mine, &all) && mine ? (int)__popcnt64(mine) : def;
+}
+void TickSpin(unsigned) {
+    if (waitspin::decided) { waitspin::gate.own = OwnCpus(waitspin::pc.logical); return; }
+    if (!waitspin::budget && !waitspin::autoGate) return;
+    const bool integrated = gpuclass::OfDefault(Log) == gpuclass::kIntegrated;
+    const char* no = waitspin::WhyNot(waitspin::pc, integrated);
+    waitspin::gate.cpus = waitspin::pc.logical;
+    waitspin::gate.own = waitspin::pc.own;
+    if (!no) InterlockedExchange(&waitspin::gate.allowed, 1);
+    InterlockedExchange(&waitspin::decided, 1);
+    Log("waits: a short check before sleeping %s%s (%d cores, %d of %d logical processors)", no ? "stays off here: " : "while a processor is free",
+        no ? no : "", waitspin::pc.phys, waitspin::pc.own, waitspin::pc.logical);
+}
+bool TuneSpin(const char* key, const char* val, char* reply, size_t n) {
+    if (_stricmp(key, "WaitSpinUs") != 0) return false;
+    char* end = nullptr;
+    const long us = strtol(val, &end, 10);
+    if (end == val || *end || us < 0 || us > 200) { snprintf(reply, n, "WaitSpinUs must be 0 to 200 (got %s)", val); return false; }
+    if (!g_mw.enabled && !g_aw.enabled) { snprintf(reply, n, "WaitSpinUs needs [Patches] MW or AW, neither is installed"); return false; }
+    SpinSet((int)us);
+    snprintf(reply, n, "WaitSpinUs = %ld", us);
+    Log("LIVE tuning: %s", reply);
+    return true;
 }
 void InstallMW(const ef::InstallCtx& cx) {
     const Settings& cfg = set;
+    waitspin::pc.phys = cx.physCores; waitspin::pc.few = cx.fewCoresMax; waitspin::pc.wine = cx.wine;
+    SYSTEM_INFO si;
+    GetSystemInfo(&si);
+    waitspin::pc.logical = (int)si.dwNumberOfProcessors;
+    waitspin::pc.own = OwnCpus(waitspin::pc.logical);
+    if (cfg.waitSpinUs) SpinSet(cfg.waitSpinUs);
     const auto& expGroup = cx.group;
     // MW reader + completion writer are ONE atomic group: never timeout-only install.
     if (cfg.mw) {
@@ -275,13 +319,16 @@ void LogTotals() {
         g_mw.rounds, g_mw.timeouts, g_mw.wakes, g_mw.errors);
     if (g_aw.enabled) Log("AW totals: wait rounds %ld timeouts %ld wakes %ld errors %ld",
         g_aw.rounds, g_aw.timeouts, g_aw.wakes, g_aw.errors);
+    if (waitspin::budget) Log("waits: short checks MW %lld, %lld ended the wait | AW %lld, %lld | free processors %.1f (%s)",
+        waitspin::spinMw.tries, waitspin::spinMw.hits, waitspin::spinAw.tries, waitspin::spinAw.hits, waitspin::gate.load.freeCpus,
+        waitspin::gate.free ? "check first" : "sleep at once");
     if (g_srjWaits || g_srjIdle) Log("AX totals: SRJ waits %ld none-busy %ld", g_srjWaits, g_srjIdle);
     if (g_pd.enabled) Log("PD totals: backoff rounds %ld done-in-spin %ld yields %ld",
         g_pd.rounds, g_pd.quick, g_pd.yields);
 }
 
 const ef::Feature kRD = {"RD", &LoadRD, &InstallRD};
-const ef::Feature kMW = {"MW", &LoadMW, &InstallMW};
+const ef::Feature kMW = {"MW", &LoadMW, &InstallMW, &TickSpin, nullptr, &TuneSpin};
 const ef::Feature kAW = {"AW", &LoadAW, &InstallAW};
 const ef::Feature kAX = {"AX", &LoadAX, &InstallAX};
 const ef::Feature kPD = {"PD", &LoadPD, &InstallPD};

@@ -13,6 +13,8 @@
 
 #ifdef __cplusplus
 #define N3TB_FN static inline
+#elif defined(_MSC_VER) && !defined(__clang__)
+#define N3TB_FN static __inline
 #else
 #define N3TB_FN static __attribute__((unused))
 #endif

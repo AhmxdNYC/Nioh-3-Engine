@@ -134,6 +134,7 @@ static void JsReleaseAll(const char* why) {
 static int JsPickAndLoad(uint32_t* rng, int count) {
     uint32_t ids[JS_MAX], roster[JS_ROSTER_MAX]; int nr;
     AcquireSRWLockShared(&g_js_lock); nr = (int)g_js_nroster; memcpy(roster, g_js_roster, (size_t)nr * sizeof roster[0]); ReleaseSRWLockShared(&g_js_lock);
+    { int m = 0; for (int i = 0; i < nr; ++i) if (!N3ChrDlcBlock(roster[i])) roster[m++] = roster[i]; nr = m; }  // nobody of a DLC the player does not own
     const int k = JsPick(roster, nr, count, rng, ids);
     char list[16 * 12] = ""; int at = 0;
     memset(g_js_b, 0, sizeof g_js_b); g_js_nb = 0;
@@ -231,7 +232,7 @@ static void JsCleanupStart(int why, int engineOwns) {
                 f > 0 ? "fading out" : "no fade", JS_DEAD_DELETE_MS);
         } else {
             ActorDelete(a); b->delState = 2; ++del;
-            Log("JUMPSCARE DESPAWN chr %u handle 0x%X actor %p: native delete 2BF7E8 (%s)", b->chr, b->h, (void*)a, JsWhyName(why));
+            Log("JUMPSCARE DESPAWN chr %u handle 0x%X actor %p: queued for removal (%s)", b->chr, b->h, (void*)a, JsWhyName(why));
         }
     }
     Log("JUMPSCARE cleanup (%s): %d deleted, %d fading, %d gone / left to the engine", JsWhyName(why), del, fade, gone);
@@ -250,7 +251,7 @@ static int JsCleanupTick(uint64_t now, int loading, int areaChanged) {
             Log("JUMPSCARE DESPAWN chr %u handle 0x%X: already gone at the delayed delete", b->chr, b->h); continue;
         }
         ActorDelete(b->actor);
-        Log("JUMPSCARE DESPAWN chr %u handle 0x%X actor %p: native delete 2BF7E8 (dead boss, after the fade)", b->chr, b->h, (void*)b->actor);
+        Log("JUMPSCARE DESPAWN chr %u handle 0x%X actor %p: queued for removal (dead boss, after the fade)", b->chr, b->h, (void*)b->actor);
     }
     if (pending) return 0;
     if (!g_js_relAt) g_js_relAt = now + 1500;  // as Training's pool: release a character's refs only after its actor is deleted
@@ -276,16 +277,13 @@ static void JsStingTick(uint64_t now) {
     if (g_js_noteClearAt && now >= g_js_noteClearAt) { g_js_noteClearAt = 0; if (p_js_note) p_js_note(""); }
 }
 
-// ---- debug key: the configured virtual key, pressed while the game window has the focus ----
-static int JsDebugKey(int vk) {
-    static int was;
-    if (!vk) { was = 0; return 0; }
-    DWORD pid = 0; HWND fg = GetForegroundWindow();
-    if (fg) GetWindowThreadProcessId(fg, &pid);
-    const int down = pid == GetCurrentProcessId() && (GetAsyncKeyState(vk) & 0x8000) != 0;
-    const int edge = down && !was;
-    was = down;
-    return edge;
+// ---- the test key ([Hotkey] DebugKey in manifest.ini, off by default): the Input tool reads it, only while the game is in front ----
+static int JsTestKey(void) {
+    static N3Key k;
+    const int hit = N3KeyPressed(&k, "Jumpscare", "Jumpscare", "DebugKey") != 0;
+    const char* why = N3InputWhy();
+    if (why) Log("JUMPSCARE: %s", why);
+    return hit;
 }
 
 // ---- the tick (game thread, every frame; work every 100 ms) ----
@@ -295,7 +293,7 @@ static void JumpscareTick(void) {
     const uint64_t now = GetTickCount64();
     JsCfg c;
     AcquireSRWLockShared(&g_js_lock); c = g_js_cfg; ReleaseSRWLockShared(&g_js_lock);
-    const int key = c.enabled ? JsDebugKey(c.debugKey) : 0;
+    const int key = c.enabled ? JsTestKey() : 0;
     JsStingTick(now);
     if (!key && now - last < 100) return;
     last = now;
@@ -312,7 +310,7 @@ static void JumpscareTick(void) {
     g_js_lastGate = gate;
     JsIn in; memset(&in, 0, sizeof in);
     in.now = now; in.enabled = c.enabled; in.force = key; in.gate = gate; in.epoch = epoch; in.playerDead = gi.playerDead;
-    if (key) Log("JUMPSCARE debug key %d pressed: wave forced (now %s, gate %s)", c.debugKey, JsStateName(g_js_w.state), JsGateName(gate));
+    if (key) Log("JUMPSCARE test key pressed: wave forced (now %s, gate %s)", JsStateName(g_js_w.state), JsGateName(gate));
     if (g_js_w.state == JS_LOADING) JsReadyCount(&in.allReady, &in.anyReady);
     if (g_js_w.state == JS_ACTIVE && gi.gameMain && gi.gsOk && !gi.gs2) JsActiveRead(&in.tracked, &in.alive, &in.farAway);
     else if (g_js_w.state == JS_ACTIVE) { in.tracked = 1; in.alive = 1; }  // no table reads during a load: the epoch / gate end the wave

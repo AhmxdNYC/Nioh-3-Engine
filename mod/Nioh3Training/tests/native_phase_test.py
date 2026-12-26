@@ -58,12 +58,11 @@ int main(void){
 }
 '''
 # Production dispatch and reset assertions supplement the executable transitions.
-assert 'NativePhaseMatches()' in fn('static void TrNativePhase(')
 assert 'mission == g_np.row->mission' in fn('static int NativePhaseMatches(void) {')
 assert 'token == Nioh3Training_FightToken()' in fn('N3T_API void Nioh3Training_FightConfirmWin(')
-assert 'memset(&g_np, 0, sizeof g_np)' in fn('static void TrainRetry(')
+assert 'memset(&g_np, 0, sizeof g_np)' in fn('static void TrainAgainClose(')
 assert 'g_np.ended = 1' in fn('static int FightFinish(')
-assert fn('static void TrainRetry(').index('FightFinish(PlayerDeadNow()') < fn('static void TrainRetry(').index('memset(&g_np')
+assert fn('static void TrainAgainClose(').index('FightFinish(PlayerDeadNow()') < fn('static void TrainAgainClose(').index('memset(&g_np')
 assert 'if (g_np.armed && !g_np.ended) { FightFinish(FL_WIN); return; }' not in fn('static void TrainTick(')
 assert 'if (g_tr.active) g_tr.tWin = now' in fn('static void NativeRosterTick(')
 assert 'NativePhaseTick(now)' in fn('static void EnterTick(')

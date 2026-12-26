@@ -32,8 +32,8 @@ struct StartInfo {
     const wchar_t* iniPath = nullptr;  // [General] AiTimer120 (default 1)
     uintptr_t base = 0;                // Nioh3.exe image base
     bool knownBuild = false;           // v2.02 only
-    // AiLog ([Report] AiLog, default 1, GH #256, ailog_calc.h): fills in the frame governor's rates for
-    // the log lines (tg_rates_calc.h); null = "TG unknown"
+    // AiLog ([Report] AiLog, default 1, GH #256, ailog_calc.h): fills in the measured rates for
+    // the log lines (the Present tool's); null = "TG unknown"
     void (*tgRates)(ailog::Rates& r) = nullptr;
 };
 

@@ -150,7 +150,7 @@ inline Cmd Bad(const char* why) {
     return c;
 }
 
-/// Parse helpers (rewrite split of Parse, cx-pc #161012): each builds one command kind from the tokens with the same checks,
+/// Parse helpers (rewrite split of Parse): each builds one command kind from the tokens with the same checks,
 // order and messages as the long Parse they came from. tok[0] is the keyword, n the token count.
 inline int Tokenize(char* buf, const char* (&tok)[12]) {
     int n = 0;

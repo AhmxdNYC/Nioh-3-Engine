@@ -16,9 +16,10 @@ namespace Shrine {
         List<Mod> mods = new List<Mod>();
         List<Category> categories = new List<Category>();  // null: the library layout cannot be read
         CompatReport compat = new CompatReport();
-        Dictionary<string, List<SkinOverlapInfo>> overlaps = NoOverlaps();
         Dictionary<string, List<ModProblem>> problems = new Dictionary<string, List<ModProblem>>(StringComparer.OrdinalIgnoreCase);
         int loaderNotices;   // problems with the loader files, not with one mod
+        readonly List<string> clashing = new List<string>(), clashes = new List<string>();  // mods with two copies; these, the loader files and mods for an older game
+        bool outfitsSeen;    // the outfit list was looked at once: open at the start while it is empty
         int readCount;       // which reading the details of a row belong to
         string readState;
         readonly HashSet<string> hiddenNotices = new HashSet<string>();
@@ -30,6 +31,7 @@ namespace Shrine {
         readonly HashSet<string> closedInView = new HashSet<string>(StringComparer.OrdinalIgnoreCase);  // closed again by hand in such a list
         readonly HashSet<string> closedParts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         readonly HashSet<string> openDetails = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        readonly HashSet<string> bodyTabs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);  // outfits whose Body tab was open last
 
         // ---- the objects on screen, kept for as long as the page lives
         readonly Dictionary<string, ModGroup> groupsByKey = new Dictionary<string, ModGroup>(StringComparer.OrdinalIgnoreCase);
@@ -63,14 +65,15 @@ namespace Shrine {
         public IList<ModNotice> Notices { get; private set; }
         public bool ShowNotices { get { return filter == "attention" && Notices.Count > 0; } }
         public IList<ModGroup> Groups { get; private set; }
+        public string ClashingMods { get { return clashing.Count == 0 ? null : string.Join("; ", clashing.ToArray()); } }
+        public string ClashText { get { return clashes.Count == 0 ? null : string.Join("; ", clashes.ToArray()); } }  // said at the launch button
         public bool CanPlay { get { return Ready; } }
         public string PlayTip { get; private set; }
         public bool CanInstall { get { return Ready && BusyText == null; } }
-        public bool CanToggleAll { get; private set; }
-        public string ToggleAllText { get; private set; }
-        public string ToggleAllTip { get; private set; }
         public bool CanExpand { get; private set; }
         public string ExpandAllText { get; private set; }
+        public bool CanShowDetails { get; private set; }
+        public string AllDetailsText { get; private set; }
         public bool ShowDropBox { get; private set; }
         public string MenuKeyText { get; private set; }    // the key of the menu in the game ("F10 or Start ×3"); null when it is not installed
         public string MenuKeyTip { get; private set; }
@@ -81,9 +84,12 @@ namespace Shrine {
                 value = value ?? "";
                 if (value == search) return;
                 search = value;
+                closedInView.Clear();  // a group closed by hand must not hide what the next search finds
                 Try(Draw);
+                if (value.Length > 0 && Searched != null) Searched();
             }
         }
+        internal event Action Searched;  // something is looked for: the shell brings this page onto the screen
 
         // all, on, off or attention
         public void SetFilter(string id) {
@@ -120,8 +126,6 @@ namespace Shrine {
             return Session.DiskSignature() + "|" + (Session.Keybinds == null ? "" : string.Join(",", Session.Keybinds.Entries.Where(k => k.ConflictGroup > 0).Select(k => k.Id + "=" + k.CanonicalKey).ToArray()));
         }
 
-        static Dictionary<string, List<SkinOverlapInfo>> NoOverlaps() { return new Dictionary<string, List<SkinOverlapInfo>>(StringComparer.OrdinalIgnoreCase); }
-
         // ---- reading
 
         void Read() {
@@ -132,12 +136,11 @@ namespace Shrine {
             var library = Session.Library;
             mods = library != null ? library.Read() : new List<Mod>();
             compat = new CompatReport();
-            overlaps = NoOverlaps();
             categories = new List<Category>();
+            IList<Clash> loaderClashes = new Clash[0];
             if (library != null) {
                 string twoLoaders = Session.Prefs.AutoFixLoader && !LiveBridge.IsGameRunning() ? ParkSecondLoader(library) : null;
                 compat = ModCompat.InspectAll(library.Root, mods);
-                overlaps = RdbSkins.DetectOverlaps(RdbSkins.ReadAll(library.Root));
                 if (Session.Prefs.AutoFixLoader) {
                     FixReport fix = ClashReport.Apply(library.Root);
                     if (fix != null) {
@@ -147,11 +150,18 @@ namespace Shrine {
                 }
                 if (twoLoaders != null) FixNote = string.IsNullOrEmpty(FixNote) ? twoLoaders : twoLoaders + " " + FixNote;
                 AddCompatNotices(notices);
-                AddLoaderClashes(library, notices);
+                loaderClashes = ClashReport.Read(library.Root).ToList();
+                AddLoaderClashes(loaderClashes, notices);
             }
             foreach (Mod mod in mods.Where(m => m.Conflict))
                 notices.Add(new ModNotice { Title = ModFacts.ClashTitle(mod), Text = "Both copies are in the folder. Turn one off, or launch anyway." });
             Notices = notices;
+            clashing.Clear();
+            clashing.AddRange(mods.Where(m => m.Conflict).Select(m => ModFacts.IsTwoCopies(m) ? Cut(Session.Shown(m)) + " (two copies)" : Cut(ModFacts.ClashTitle(m))));
+            clashes.Clear();
+            clashes.AddRange(clashing);
+            clashes.AddRange(loaderClashes.Select(c => c.Left + " / " + c.Right));  // why is in the notice
+            if (compat.EnabledOutdated.Count > 0) clashes.Add("May need an update: " + string.Join(", ", compat.EnabledOutdated.Select(x => Cut(Session.Names.Shown(x.ModName))).ToArray()));
             Session.SyncKeybinds();  // before the problems, so key conflicts are up to date
             readState = library != null ? State() : null;
             problems = new Dictionary<string, List<ModProblem>>(StringComparer.OrdinalIgnoreCase);
@@ -161,6 +171,8 @@ namespace Shrine {
             }
             ReadMenuKey();
             if (library == null) return;
+            if (!outfitsSeen && !mods.Any(m => m.PackId == OutfitsKey)) openGroups.Add(OutfitsKey);  // shows which outfits can be added
+            outfitsSeen = true;
             try { Session.Icons.AutoPick(mods); } catch (IOException) { } catch (UnauthorizedAccessException) { }
             try { categories = Arrangement.Read(library.Root, mods.OrderBy(m => m.Name, StringComparer.OrdinalIgnoreCase)); }
             catch (Exception error) {
@@ -168,6 +180,9 @@ namespace Shrine {
                 Host.Say("Could not read library layout. " + error.Message, null);
             }
         }
+
+        // One long name must not push the others out of sight at the launch button.
+        static string Cut(string name) { return name.Length <= 48 ? name : name.Substring(0, 47).TrimEnd() + "\u2026"; }
 
         // Two Ultimate ASI Loaders (e.g. dinput8.dll + winmm.dll) load every .asi twice: keep dinput8.dll, park the rest.
         static string ParkSecondLoader(Library library) {
@@ -210,8 +225,8 @@ namespace Shrine {
             }
         }
 
-        void AddLoaderClashes(Library library, List<ModNotice> notices) {
-            foreach (Clash clash in ClashReport.Read(library.Root)) {
+        void AddLoaderClashes(IList<Clash> found, List<ModNotice> notices) {
+            foreach (Clash clash in found) {
                 // the notice above, with its button, already says it
                 if (compat.DuplicateLoaders.Count > 0 && clash.Why != null && clash.Why.IndexOf("Two ASI loaders", StringComparison.OrdinalIgnoreCase) >= 0) continue;
                 loaderNotices++;
@@ -244,15 +259,6 @@ namespace Shrine {
                     Tip = "This built-in feature runs inside " + name + ". Turn that on for it to work. Click to go to " + (parent != null ? name + "'s switch." : "this mod's details."),
                     Go = parent != null ? delegate { Reveal(parent.Name); } : details });
             }
-            List<SkinOverlapInfo> shared;
-            if (item.IsSkin && overlaps.TryGetValue(item.Name, out shared) && shared.Count > 0) {
-                var files = new List<string> { shared[0].OtherMod, item.Name };  // the other outfit first, then this one, then the rest
-                files.AddRange(shared.Skip(1).Select(o => o.OtherMod));
-                list.Add(new ModProblem { Text = "Overlaps " + shared[0].OtherName, Tip = string.Join("; ", shared.Select(o => "Shares " + o.SharedAssets + " asset(s) with " + o.OtherName
-                    + (o.Wins ? " — this outfit's pieces are used (turned On later)" : " — " + o.OtherName + "'s pieces are used (turned On later)")).ToArray())
-                    + ". Toggle one Off if the mix looks wrong. Click to see " + (shared.Count == 1 ? "both outfits." : "all of these outfits."),
-                    Go = delegate { Reveal(files.ToArray()); } });
-            }
             var clash = ModFacts.KeysOf(Session.Keybinds, item).FirstOrDefault(k => k.ConflictGroup > 0);
             if (clash != null)
                 list.Add(new ModProblem { Text = clash.DisplayKey + " conflict", Tip = "Hotkey conflict with " + string.Join(", ", clash.ConflictsWith.ToArray()) + ". Click to go to this key on the Hotkeys page.",
@@ -268,12 +274,13 @@ namespace Shrine {
 
         // ---- what is on screen. No reading from the disk here, except for details that are open.
 
+        static readonly string OutfitsKey = Library.PackSlug(Library.OutfitPack);
         bool Filtering { get { return filter != "all"; } }
         bool Searching { get { return !string.IsNullOrWhiteSpace(search); } }
         static bool Active(Mod m) { return m.Enabled && !m.Conflict; }
 
         bool Passes(Mod m) {
-            return Session.Names.Matches(m.Name, search, m.DisplayName)
+            return Session.Names.Matches(m.Name, search, m.DisplayName, m.PackName)
                 && (filter == "on" ? Active(m) : filter == "off" ? !m.Enabled && !m.Conflict : filter != "attention" || problems.ContainsKey(m.Name));
         }
 
@@ -303,15 +310,12 @@ namespace Shrine {
                 : filter == "attention" ? (loaderNotices > 0 ? "No single mod needs attention. See the notice above." : "All good. Nothing needs your attention.")
                 : "No " + (filter == "on" ? "active" : "disabled") + " mods found.";
             PlayTip = notices > 0 ? "Launches with your mods. See Needs attention first: " + notices + (notices == 1 ? " notice there." : " notices there.") : "Launch with your mods";
-            var usable = mods.Where(m => !m.Conflict).ToList();
-            bool anyOn = usable.Any(m => m.Enabled);
-            CanToggleAll = Ready && usable.Count > 0;
-            ToggleAllText = anyOn ? "Disable all mods" : "Enable all mods";
-            ToggleAllTip = anyOn ? "Turn off all " + active + " enabled mods in one click" : "Turn on all " + usable.Count + " mods in one click";
             CanExpand = groups.Count > 0 && categories != null;
             ExpandAllText = CanExpand && groups.All(g => IsOpen(g.Key)) ? "Collapse all" : "Expand all";
+            CanShowDetails = passing.Count > 0;
+            AllDetailsText = CanShowDetails && AllDetailsShown ? "Hide details" : "Show details";
             // The drop box is under the closed list. With a group open the space is for its mods; dropping works anywhere.
-            ShowDropBox = Ready && (categories == null || (!viewForcesOpen && !groups.Any(g => IsOpen(g.Key))));
+            ShowDropBox = Ready && (categories == null || (!viewForcesOpen && !groups.Any(g => g.All.Count > 0 && IsOpen(g.Key))));
         }
 
         void DrawNav() {
@@ -361,7 +365,7 @@ namespace Shrine {
             var byFile = mods.ToDictionary(m => m.Name, StringComparer.OrdinalIgnoreCase);
             var list = new List<ModGroup>();
             var otherAll = new List<KeyValuePair<Mod, string>>();
-            string outfits = Library.PackSlug(Library.OutfitPack);
+            string outfits = OutfitsKey;
             Func<string, string, bool> same = (a, b) => a.Equals(b, StringComparison.OrdinalIgnoreCase);
             Action<string, string, string, string, string, IEnumerable<KeyValuePair<Mod, string>>> add = (key, name, icon, home, pack, all) => {
                 var group = Group(key);
@@ -376,7 +380,7 @@ namespace Shrine {
             foreach (var c in categories) {
                 if (category != null && !same(c.Name, category)) continue;
                 var here = c.Mods.Where(byFile.ContainsKey).Select(file => byFile[file]).ToList();
-                var packs = here.Where(m => !string.IsNullOrEmpty(m.PackId)).GroupBy(m => m.PackId, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() >= 2).ToList();
+                var packs = here.Where(m => !string.IsNullOrEmpty(m.PackId)).GroupBy(m => m.PackId, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() >= 2 || g.Key == outfits).ToList();
                 foreach (var pack in packs)
                     add(pack.Key, pack.First().PackName ?? pack.Key, pack.Key == "pack:engine-fix" ? "Gear" : pack.Key == outfits ? "Kimono" : "Layers", c.Name, pack.Key,
                         pack.Select(m => new KeyValuePair<Mod, string>(m, c.Name)));
@@ -388,6 +392,9 @@ namespace Shrine {
                     if (ungrouped) add(Arrangement.Ungrouped, "Other mods", "Box", Arrangement.Ungrouped, null, otherAll);
                     continue;
                 }
+                // The outfit list is always there, so that a player knows which outfits can be added.
+                if (skins && !mods.Any(m => m.PackId == outfits)) add(outfits, Library.OutfitPack, "Kimono", c.Name, outfits, new KeyValuePair<Mod, string>[0]);
+                if (skins && loose.Count == 0) continue;
                 // An empty category of the player's own stays on screen: mods are dropped on it.
                 bool builtIn = ungrouped || overlay || skins || same(c.Name, Arrangement.DefaultPacks);
                 if (loose.Count == 0 && (here.Count > 0 || (builtIn && category == null))) continue;
@@ -397,21 +404,23 @@ namespace Shrine {
         }
 
         // The order of the parts of our own pack.
-        static List<IGrouping<string, KeyValuePair<Mod, string>>> PartsOf(ModGroup group) {
+        List<KeyValuePair<string, List<KeyValuePair<Mod, string>>>> PartsOf(ModGroup group) {
+            if (group.PackId == OutfitsKey) return OutfitOrigin.UnderHeadings(group.Mods, m => m.Key, !Searching && !Filtering);
             return group.Mods.GroupBy(m => group.PackId != null ? m.Key.SubPackId ?? "" : "", StringComparer.OrdinalIgnoreCase)
-                .OrderBy(g => g.Key == "subpack:qol" ? 0 : g.Key == "subpack:hud" ? 1 : g.Key == "subpack:combat" ? 2 : g.Key.Length > 0 ? 3 : 4).ToList();
+                .OrderBy(g => g.Key == "subpack:qol" ? 0 : g.Key == "subpack:hud" ? 1 : g.Key == "subpack:combat" ? 2 : g.Key.Length > 0 ? 3 : 4)
+                .Select(g => new KeyValuePair<string, List<KeyValuePair<Mod, string>>>(g.Key, g.ToList())).ToList();
         }
 
         void DrawGroup(ModGroup group) {
             foreach (var m in group.Mods) passing.Add(m.Key.Name);
-            bool plain = group.Category == null, outfits = group.PackId == Library.PackSlug(Library.OutfitPack);
+            bool plain = group.Category == null, outfits = group.PackId == OutfitsKey;
             string things = outfits ? "outfits" : "mods";
             int total = group.All.Count;
             var parts = PartsOf(group);
-            group.CanOpen = !plain && group.Mods.Count > 0;
-            group.Open = plain || (IsOpen(group.Key) && group.Mods.Count > 0);
-            group.ActiveText = total == 0 ? "Drop mods here" : group.All.Count(Active) + "/" + total + " active";
-            group.ArrowText = group.Open ? "Hide " + things : "Show " + total + " " + things;
+            group.CanOpen = !plain && parts.Count > 0;
+            group.Open = plain || (IsOpen(group.Key) && parts.Count > 0);
+            group.ActiveText = total == 0 ? "Drop " + things + " here" : group.All.Count(Active) + "/" + total + " active";
+            group.ArrowText = group.Open ? "Hide " + things : "Show " + (total > 0 || !outfits ? total + " " : "") + things;
             group.Help = plain ? null : outfits ? ModFacts.HelpFor(Arrangement.DefaultSkins)
                 : group.PackId == "pack:engine-fix" || group.PackId == "pack:side-mods" ? ModFacts.HelpFor(group.PackId)
                 : ModFacts.HelpFor(group.PackId != null ? Arrangement.DefaultPacks : group.Category);
@@ -420,9 +429,9 @@ namespace Shrine {
             group.Badge = hidden ? "Not shown in the game" : outfits ? "Auto addresses" : null;
             group.BadgeTip = hidden ? group.NotShownReason : outfits ? "Mod Forge converts each outfit's addresses for you. Just drop it in." : null;
             group.BadgeTone = hidden ? Tone.Warn : Tone.Normal;
-            group.Warning = WarningOf(group, parts.SelectMany(p => p).Select(m => m.Key));
-            group.Drag = group.PackId != null ? new DragUnit { PackId = group.PackId, From = group.Category, Shown = group.Name } : null;
-            group.Place = plain ? null : group.PackId != null ? new DropPlace { Category = group.Category, File = group.All[0].Name, PackId = group.PackId, IsPack = true }
+            group.Warning = WarningOf(group, parts.SelectMany(p => p.Value).Select(m => m.Key));
+            group.Drag = group.PackId != null && total > 0 ? new DragUnit { PackId = group.PackId, From = group.Category, Shown = group.Name } : null;
+            group.Place = plain ? null : group.PackId != null && total > 0 ? new DropPlace { Category = group.Category, File = group.All[0].Name, PackId = group.PackId, IsPack = true }
                 : new DropPlace { Category = group.Category };
             group.Parts = Keep(group.Parts, !group.Open ? new List<ModPart>() : parts.Select((p, i) => DrawPart(group, p, i == parts.Count - 1)).ToList());
             group.Settle();
@@ -438,22 +447,65 @@ namespace Shrine {
                 Go = delegate { Reveal(first.Name); } };
         }
 
-        ModPart DrawPart(ModGroup group, IGrouping<string, KeyValuePair<Mod, string>> mine, bool last) {
+        ModPart DrawPart(ModGroup group, KeyValuePair<string, List<KeyValuePair<Mod, string>>> mine, bool last) {
             ModPart part;
             string id = group.Key + "\u001f" + mine.Key;
             if (!partsByKey.TryGetValue(id, out part)) partsByKey[id] = part = new ModPart(this, mine.Key);
-            part.Members = mine.Select(m => m.Key).ToList();
-            part.Name = mine.Key.Length > 0 ? part.Members[0].SubPackName ?? mine.Key : null;
-            part.ActiveText = part.Members.Count(Active) + "/" + part.Members.Count + " active";
+            part.Members = mine.Value.Select(m => m.Key).ToList();
+            part.Name = mine.Key.Length > 0 ? OutfitOrigin.NameOf(mine.Key) ?? part.Members[0].SubPackName ?? mine.Key : null;
+            part.Empty = part.Members.Count == 0 ? OutfitOrigin.EmptyText(mine.Key) : null;
+            part.ActiveText = part.Members.Count == 0 ? null : part.Members.Count(Active) + "/" + part.Members.Count + " active";
             part.Open = part.Name == null || !closedParts.Contains(mine.Key);
             part.Last = last;
-            var entries = mine.ToList();
-            part.Rows = Keep(part.Rows, !part.Open ? new List<ModRow>() : entries.Select((m, i) => DrawRow(m.Key, m.Value, group.PackId, last && i == entries.Count - 1)).ToList());
+            part.Rows = Keep(part.Rows, !part.Open ? new List<ModRow>() : DrawRows(mine.Value, group, last));
             part.Settle();
             return part;
         }
 
-        ModRow DrawRow(Mod item, string home, string insidePack, bool last) {
+        static string CardKey(string card) { return "Card/" + card; }
+
+        // One line per mod. The mods of one card (Card= in their manifests) are one line with one switch; opened, theirs are under it.
+        List<ModRow> DrawRows(List<KeyValuePair<Mod, string>> entries, ModGroup group, bool last) {
+            var lines = new List<Func<bool, ModRow>>();  // each is drawn once, when it is known which is the last
+            var done = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var entry in entries) {
+                var one = entry;
+                string card = one.Key.Card;
+                var shown = card == null ? null : entries.Where(e => card.Equals(e.Key.Card, StringComparison.OrdinalIgnoreCase)).OrderBy(e => Session.Shown(e.Key), StringComparer.OrdinalIgnoreCase).ToList();
+                if (shown == null || shown.Count < 2) { lines.Add(end => DrawRow(one.Key, one.Value, group.PackId, end, false)); continue; }
+                if (!done.Add(card)) continue;
+                // a search may hide some of them: the switch is still for all
+                var members = group.All.Where(m => card.Equals(m.Card, StringComparison.OrdinalIgnoreCase)).OrderBy(m => Session.Shown(m), StringComparer.OrdinalIgnoreCase).ToList();
+                lines.Add(end => DrawCard(card, members, one.Value, group.PackId, end));
+                if (openDetails.Contains(CardKey(card))) foreach (var e in shown) { var inside = e; lines.Add(end => DrawRow(inside.Key, inside.Value, group.PackId, end, true)); }
+            }
+            return lines.Select((line, i) => line(last && i == lines.Count - 1)).ToList();
+        }
+
+        ModRow DrawCard(string card, List<Mod> members, string home, string insidePack, bool last) {
+            ModRow row;
+            string key = CardKey(card);
+            if (!rowsByFile.TryGetValue(key, out row)) rowsByFile[key] = row = new ModRow(this, key);
+            row.Members = members;
+            row.Name = card;
+            int on = members.Count(Active);
+            row.Tip = string.Join(", ", members.Select(Session.Shown).ToArray()) + ". This switch is for all of them; each has its own inside.";
+            row.On = on > 0;
+            row.Conflict = false;  // two copies of one of them: its own line says so
+            row.SwitchText = on > 0 ? "On" : "Off";
+            row.CardText = on + " of " + members.Count + " on";
+            row.Dim = on == 0;
+            row.DetailsOpen = openDetails.Contains(key);
+            row.Problems = row.DetailsOpen ? new List<ModProblem>() : members.Where(m => problems.ContainsKey(m.Name)).SelectMany(m => problems[m.Name]).ToList();
+            row.Category = home;
+            row.InsidePack = insidePack;
+            row.Last = last;
+            row.Place = home != null ? new DropPlace { Category = home, File = members[0].Name, PackId = insidePack } : null;
+            row.Settle();
+            return row;
+        }
+
+        ModRow DrawRow(Mod item, string home, string insidePack, bool last, bool inCard) {
             ModRow row;
             if (!rowsByFile.TryGetValue(item.Name, out row)) rowsByFile[item.Name] = row = new ModRow(this, item.Name);
             row.Item = item;
@@ -461,12 +513,14 @@ namespace Shrine {
             row.Tip = item.Name + (string.IsNullOrWhiteSpace(item.Description) ? "" : Environment.NewLine + item.Description);
             row.On = Active(item);
             row.Conflict = item.Conflict;
+            row.WhyOff = item.WhyOff;
             row.SwitchText = item.Conflict ? "Conflict" : item.Enabled ? "On" : "Off";
             row.Dim = !item.Enabled && !item.Conflict;
             List<ModProblem> mine;
             row.Problems = problems.TryGetValue(item.Name, out mine) ? mine : new List<ModProblem>();
             row.Category = home;
             row.InsidePack = insidePack;
+            row.InCard = inCard;
             row.Last = last;
             row.Drag = home != null ? new DragUnit { File = item.Name, PackId = item.PackId, Shown = row.Name } : null;
             row.Place = home != null ? new DropPlace { Category = home, File = item.Name, PackId = insidePack } : null;

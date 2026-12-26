@@ -8,7 +8,7 @@ namespace Shrine {
     static partial class Verify {
         static void PackTests(string temp) {
             string top = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(FindRepoFile("launcher/forge-core/default_packs.ini"))));
-            var manifests = Directory.GetDirectories(Path.Combine(top, "mod")).Select(d => Path.Combine(d, "manifest.ini")).Where(File.Exists)
+            var manifests = Directory.GetDirectories(Path.Combine(top, "mod")).Concat(Directory.GetDirectories(Path.Combine(top, "mod", "tools"))).Select(d => Path.Combine(d, "manifest.ini")).Where(File.Exists)
                 .Select(File.ReadAllText).ToList();
             var real = new FakeGame(temp, "packs-real");
             var bare = new FakeGame(temp, "packs-bare");  // no manifests: an install that lost them
@@ -22,7 +22,7 @@ namespace Shrine {
             Func<string, Mod> of = name => mods.Single(m => m.Name == name);
             Check(mods.Where(m => m.PackId == "pack:engine-fix").Select(m => m.ModuleKey).OrderBy(k => k).SequenceEqual(new[] { "Diagnostics", "EngineFix", "FpsShaders", "FramePacing", "Streaming" })
                 && mods.Where(m => m.PackId == "pack:engine-fix").All(m => m.PackName == "Nioh 3 Engine Fix" && m.SubPackName == null), "Engine Fix and its four parts are one pack, without a heading inside");
-            Check(of("Mods/StyleMeter").PackName == "Engine Fix Side Mods" && of("Mods/StyleMeter").SubPackId == "subpack:hud" && of("Mods/Training").SubPackId == "subpack:combat",
+            Check(of("Mods/StyleMeter").PackName == "Engine Fix Side Mods" && of("Mods/StyleMeter").SubPackId == "subpack:hud" && of("Mods/Training").SubPackId == "subpack:bosses-training",
                 "a side mod is in the side pack, under the category of its manifest");
             Check(mods.Where(m => m.IsFeature).All(m => m.PackId == "pack:side-mods" && !string.IsNullOrEmpty(m.SubPackName)) && of("Feature/Menu/ControllerDisplay").SubPackId == "subpack:hud",
                 "the switches of the menu and of Engine Fix are shown with the side mods");
@@ -50,8 +50,10 @@ namespace Shrine {
                 session.Prefs.LaunchWithGame = false;
                 var page = new ModsPage(session, new FakeHost()) { Worker = work => work() };
                 session.Open(real.Dir, true);
+                // default_packs.ini may leave out a mod of ours too
+                var inNone = ModCatalog.Shipped.Where(m => !m.Hidden && ModCatalog.DefaultPackOf(m.Name) == null).Select(m => m.Dir).Concat(new[] { "Feature/New/Glow", "Mods/New" }).OrderBy(n => n);
                 Check(GroupOf(page, "Nioh 3 Engine Fix").All.Count == 5 && GroupOf(page, "Engine Fix Side Mods") != null && GroupOf(page, "Their Pack").All.Count == 2
-                    && GroupOf(page, "Other mods").All.Select(m => m.Name).OrderBy(n => n).SequenceEqual(new[] { "Feature/New/Glow", "Mods/New" }), "a mod in no pack is shown under Other mods: "
+                    && GroupOf(page, "Other mods").All.Select(m => m.Name).OrderBy(n => n).SequenceEqual(inNone), "a mod in no pack is shown under Other mods: "
                     + string.Join(", ", page.Groups.Select(x => x.Name + " " + x.All.Count).ToArray()));
 
                 session.Library.SaveCustomPackExact(null, "My Pack", new[] { "Mods/New", "Mods/Weather", "Mods/Old" });

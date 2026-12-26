@@ -6,6 +6,7 @@
 #define NOMINMAX
 #include <windows.h>
 #include "../../shared/gamerva.h"
+#include "../../shared/older_layout.h"
 #include <intrin.h>
 #include <xinput.h>
 
@@ -25,6 +26,13 @@ constexpr uint32_t kRvaGameMain = 0x4759910;  // G (GameMain / frame manager): +
 constexpr uint32_t kRvaPlayerTab = 0x4745348; // player 0 = [P + 0xCD * 0x18], position floats at +110h (tour.cpp)
 constexpr uint32_t kRvaMissionMgr = 0x47514D0; // [[M]+8]+28h = running mission id (BossRematch g:MissionMgr, rematch.cpp ms28)
 
+// the fields whose place differs before 3.00.01, as this file uses them there: an instruction of the game that uses each (older_layout.h)
+constexpr gamerva::FieldAt kFields[] = {
+    {0x233B73, 3, 4, 0x610},      // the game update: add [G+610h], r12d
+    {0x10FD6FE, 0x12, 4, 0x588},  // what stops the world: cmp byte [G+588h], 0, and its five neighbours
+    {0x436CF8, 0xE, 4, 0x1AB},    // window active: mov al, [G+1ABh]
+    {0x19CD24, 3, 4, 0x1338},     // player 0: mov rcx, [players+1338h]
+};
 constexpr uint32_t kRvaPadActiveCall = 0x436758, kRvaIsActive = 0x436CF8;  // PadMgrUpdate -> IsAppActive
 
 void (*g_log)(const char* fmt, ...) = nullptr;
@@ -789,12 +797,12 @@ void Arm(const StartInfo& info) {
     g_log = info.log;
     const Want w = ReadWant(info, true);
     g_idleSec = IniInt(info, L"VirtualPadIdleReleaseSec", 600);
-    // the known build, or another DLC2 build whose vpad.cpp addresses are all found by pattern; without them the pad works and
-    // 'state' says game=?
-    uint32_t miss = 0;
-    int nMiss = 0;
-    g_sitesOk = gamerva::SitesOk(info.knownBuild, "vpad.cpp", &miss, &nMiss);
-    if (!g_sitesOk) VLOG("VPad: game state not readable on this game build (%s)", gamerva::SitesWhy(info.knownBuild, miss, nMiss));
+    // the known build, or another one whose vpad.cpp addresses are all found by pattern (before 3.00.01 its fields too);
+    // without them the pad works and 'state' says game=?
+    const char* why = "";
+    static const char* const kFiles[] = {"vpad.cpp", nullptr};
+    g_sitesOk = gamerva::LayoutOk((uintptr_t)info.base, info.knownBuild, kFiles, kFields, sizeof kFields / sizeof kFields[0], &why);
+    if (!g_sitesOk) VLOG("VPad: game state not readable on this game build (%s)", why);
     InterlockedExchange64(&g_lastCmdUs, NowUs());
     if (w.rec) {
         wchar_t path[MAX_PATH];

@@ -348,7 +348,7 @@ namespace Shrine {
             var wanted = enabled.Where(s => s.HasInput).ToList();
             if (wanted.Count == 0) { Drop(root); return res; }
             if (File.Exists(LayerFile(root, "lfm_order"))) {
-                res.Notes.Add("archive\\lfm_order_" + Layer + ".bin belongs to something else: body masks skipped");
+                res.Notes.Add(ForgePath.Shown("archive\\lfm_order_") + Layer + ".bin belongs to something else: body masks skipped");
                 Drop(root);
                 return res;
             }

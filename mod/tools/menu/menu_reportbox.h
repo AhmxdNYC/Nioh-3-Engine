@@ -1,4 +1,4 @@
-// menu_reportbox.h - the menu Report box (bridge #64882, human #64860 / #64870). Included by menu.cpp inside its anonymous
+// menu_reportbox.h - the menu Report box. Included by menu.cpp inside its anonymous
 // namespace, after Open/Close/DoReport. Sending, scrubbing and the local copy are the Reports tool's work.
 //
 // A / Enter on the Report row opens the box ("What just went wrong?", at most 1000 characters). Rows under it: Send, Cancel,

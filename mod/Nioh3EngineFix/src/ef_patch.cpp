@@ -14,6 +14,7 @@
 #include "../../perf/meshletwait.h"
 #include "../../perf/samelook.h"
 #include "../../shared/codepatch.h"  // FreezeGuard, PageUnlock
+#include "../../shared/ef/padslots.h"  // hookPadRead
 #include "../../shared/gamerva.h"
 #include "../../shared/pattern_skip.h"
 
@@ -288,7 +289,8 @@ bool CensusAttempt(const codepatch::FreezeGuard&, std::vector<Item*>& items, std
     }
     if (!clash) {
         bool originalMismatch=false;
-        for(Item* it:items) if(memcmp(it->addr,it->s->orig,it->repl.size())){originalMismatch=true;++md.original;md.stage="OriginalMismatch";md.site=it->s->id;}
+        for (size_t i = 0; i < mwSites.size(); ++i)
+            if (memcmp(mwSites[i].address, mwSites[i].original, mwSites[i].size)) {originalMismatch=true;++md.original;md.stage="OriginalMismatch";md.site=items[i]->s->id;}
         publishing = true;
         const auto result = meshletwait::Publish(mwSites.data(), mwSites.size(), [&]() {
             return FlushInstructionCache(GetCurrentProcess(), nullptr, 0) != FALSE;
@@ -332,7 +334,8 @@ bool ApplyBatch(const char* name, std::vector<Item*>& items, Writer writer, bool
         if (!BuildRepl(*it)) { Log("%s: cannot encode %s (out of rel32 range?) - group skipped", name, it->s->id); return false; }
 
     std::vector<meshletwait::Site> mwSites;
-    if (census) for (Item* it : items) mwSites.push_back({it->addr, it->s->orig, it->repl.data(), it->repl.size()});
+    // The bytes the place was found with, not patches.json's: those hold the distances of one game version.
+    if (census) for (Item* it : items) mwSites.push_back({it->addr, it->seen.data(), it->repl.data(), it->repl.size()});
     const DWORD self = GetCurrentThreadId(), pid = GetCurrentProcessId();
     MWInstallDiag md;
     bool written = false, unlocked = false, stop = false;

@@ -120,7 +120,7 @@ class Parse(unittest.TestCase):
 
     def test_mod_default_area(self):
         self.assertEqual(ri.parse_line("[02:00:01.000] something happened", "StyleMeter").area, "meters")
-        self.assertEqual(ri.parse_line("[02:00:01.000] something happened", "Nioh3BossRematch").area, "rush")
+        self.assertEqual(ri.parse_line("[02:00:01.000] something happened", "Nioh3BossRush").area, "rush")
         self.assertEqual(ri.parse_line("[02:00:01.000] something happened", "UnknownThing").area, "core")
 
     def test_zero_counters_are_not_errors(self):

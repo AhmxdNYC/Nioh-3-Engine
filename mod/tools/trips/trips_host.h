@@ -92,7 +92,15 @@ static void WavesFightReset(void) { if (TH(WavesFightReset)) g_th.WavesFightRese
 static void StopSession(const char* why) { if (TH(StopSession)) g_th.StopSession(why); }
 static int TpPlaceResolved(void);  // trips_svc.h: every game function the place engine calls was found on this build
 static int FightResolved(void) { return TH(FightResolved) ? g_th.FightResolved() : TpPlaceResolved(); }
-static int TrDlcBlockMission(uint32_t mission) { return TH(DlcBlock) ? g_th.DlcBlock(mission) : 0; }
+#define TP_BOSS 0x4E335431u  // trips_boss.h: a boss by his character
+static uint32_t TbMission(uint32_t mission);
+static int TrDlcBlockMission(uint32_t mission) {
+    const int chr = mission == TP_BOSS;
+    if (chr && !(mission = TbMission(mission))) return 0;
+    if (TH(DlcBlock)) return g_th.DlcBlock(mission);
+    const uint32_t at = chr ? Grva(0x45B9E30) : 0;
+    return at ? N3DlcBlockMission(B + at, mission) : 0;
+}
 static void ClearPicks(void) { if (TH(ClearPicks)) g_th.ClearPicks(); }
 static void SetPick(ArenaRow* r) { if (TH(SetPick)) g_th.SetPick(r); }
 static int TpTravelArrival(uint32_t mission);  // trips_rush.h

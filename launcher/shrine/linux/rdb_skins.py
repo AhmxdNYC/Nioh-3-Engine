@@ -24,6 +24,7 @@ import uuid
 import zipfile
 from typing import Dict, List, Optional, Set, Tuple
 import forge_layout
+import outfit_origin
 import outfit_overlay
 
 SKIN_PREFIX = "skins/"
@@ -194,6 +195,7 @@ class SkinRecord:
     asset_hashes: List[int] = field(default_factory=list)
     body_part_masks: List[str] = field(default_factory=list)
     size: int = 0
+    game: str = ""  # outfit_origin: the game it was made for ("" = unclear)
 
 
 def _clean_text(raw: str, max_len: int) -> str:
@@ -367,6 +369,7 @@ def _save_skin_record(skin_dir: str, rec: SkinRecord) -> None:
         "assetHashes": rec.asset_hashes,
         "bodyPartMasks": rec.body_part_masks,
         "bytes": rec.size,
+        "game": rec.game,
     }).encode("utf-8")
     _atomic_write(path, payload)
 
@@ -390,6 +393,7 @@ def _load_skin_record(skin_dir: str, slug: str) -> Optional[SkinRecord]:
             asset_hashes=hashes,
             body_part_masks=[str(x) for x in obj.get("bodyPartMasks", [])],
             size=int(obj.get("bytes") or 0),
+            game=str(obj.get("game") or ""),
         )
     except Exception:
         return None
@@ -417,18 +421,69 @@ def bake_order(skins: List[SkinRecord]) -> List[SkinRecord]:
     return sorted(skins, key=lambda s: (s.enabled_at, s.slug.lower()))
 
 
-def detect_overlaps(skins: List[SkinRecord]) -> Dict[str, List[Tuple[str, int, bool]]]:
-    """Mod name in lower case -> (other outfit, shared files, True when this outfit's files are the ones used)."""
-    res: Dict[str, List[Tuple[str, int, bool]]] = {}
-    en = bake_order([s for s in skins if s.enabled and s.asset_hashes])
-    for i in range(len(en)):
-        sa = set(en[i].asset_hashes)
-        for j in range(i + 1, len(en)):
-            shared = len(sa.intersection(en[j].asset_hashes))
-            if shared > 0:
-                res.setdefault((SKIN_PREFIX + en[i].slug).lower(), []).append((en[j].display_name, shared, False))
-                res.setdefault((SKIN_PREFIX + en[j].slug).lower(), []).append((en[i].display_name, shared, True))
-    return res
+def nothing_left(skins: List[SkinRecord]) -> List[SkinRecord]:
+    """Outfits that are on, but every file of them is another one's that was turned on later: nothing of them is in the game."""
+    on = bake_order([s for s in skins if s.enabled and s.asset_hashes])
+    return [s for i, s in enumerate(on) if set(s.asset_hashes) <= {h for later in on[i + 1:] for h in later.asset_hashes}]
+
+
+def in_game(rdb: str, files: Set[int]) -> Set[int]:
+    """Which of these files the game's own list has."""
+    with open(rdb, "rb") as fh:
+        return set(_index_vanilla_rdb(fh.read(), files))
+
+
+def keep_nioh1(root: str, source: str, name: str) -> SkinRecord:
+    """A Nioh 1 outfit goes into the list with all its files as they came (RdbSkins.cs KeepNioh1)."""
+    skins_root = forge_layout.at(root, SKINS_FOLDER)
+    os.makedirs(skins_root, exist_ok=True)
+    rec = SkinRecord(slug=_make_slug(name, skins_root), display_name=name, description="", kind=outfit_origin.KEPT_KIND, enabled=False, game="nioh1")
+    skin_dir = os.path.join(skins_root, rec.slug)
+    try:
+        for src in outfit_origin.files_of(source):
+            dst = os.path.join(skin_dir, outfit_origin.KEPT_FOLDER, os.path.relpath(src, source))
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copy2(src, dst)
+            rec.size += os.path.getsize(dst)
+        _save_skin_record(skin_dir, rec)
+    except Exception:
+        shutil.rmtree(skin_dir, ignore_errors=True)
+        raise
+    return rec
+
+
+def take_older_outfit(root: str, path: str) -> Optional[SkinRecord]:
+    """A dropped Nioh 1 outfit is kept in the list; one for Nioh 2 is refused in plain words. None: neither, nothing was done."""
+    owned = None
+    try:
+        folder = path
+        if os.path.isfile(path):
+            if not is_supported_archive(path):
+                return None
+            if path.lower().endswith(".zip"):
+                try:
+                    with zipfile.ZipFile(path) as z:
+                        if not outfit_origin.mesh_swap(z.namelist()):
+                            return None
+                except zipfile.BadZipFile:
+                    return None
+            owned = folder = tempfile.mkdtemp(prefix="shrine-n1-")
+            try:
+                extract_archive_safe(path, owned)
+            except (IOError, zipfile.BadZipFile):
+                return None  # the next importer says why
+        if not os.path.isdir(folder) or _is_link(folder):
+            return None
+        game = outfit_origin.of_mesh_swap_folder(folder)
+        if game == "nioh2":
+            raise IOError("This is a Nioh 2 outfit. Only Mod Forge for Windows can bring it in so far.")
+        if game != "nioh1":
+            return None
+        name = os.path.basename(path.rstrip("\\/"))
+        return keep_nioh1(root, folder, clean_skin_display_name(os.path.splitext(name)[0] if owned else name))
+    finally:
+        if owned:
+            shutil.rmtree(owned, ignore_errors=True)
 
 
 def _parse_rdx(data: bytes) -> List[Tuple[int, int]]:
@@ -506,6 +561,7 @@ def import_skin(root: str, source_path: str) -> Tuple[SkinRecord, str]:
                         if not os.path.exists(dst):
                             shutil.copy2(mf, dst)
                             rec.body_part_masks.append(mn)
+            outfit_origin.fill(root, [rec])
             _save_skin_record(skin_dir, rec)
         except Exception:
             shutil.rmtree(skin_dir, ignore_errors=True)
@@ -786,26 +842,42 @@ def refresh_if_stale(root: str) -> str:
         return f"Outfits could not be rebuilt: {ex}"
 
 
-def toggle_skin(root: str, slug: str) -> bool:
+def toggle_skin(root: str, slug: str, turned_off: Optional[List[str]] = None) -> bool:
+    """The outfit turned on last is the one shown. One that has nothing left to show then is turned off (RdbSkins.cs ToggleSkin);
+    turned_off gets the names of those."""
     if not slug or not _VALID_SLUG_RX.match(slug):
         raise IOError("Invalid skin identifier.")
     skin_dir = forge_layout.at(root, SKINS_FOLDER, slug)
     rec = _load_skin_record(skin_dir, slug)
     if not rec:
         raise IOError("Skin metadata not found.")
+    if outfit_origin.why_off(rec.kind):
+        raise IOError(outfit_origin.WHY_KEPT)
     old_at = rec.enabled_at
     rec.enabled = not rec.enabled
     if rec.enabled:
         ticks = 621355968000000000 + time.time_ns() // 100
         rec.enabled_at = max([ticks] + [s.enabled_at + 1 for s in read_all(root)])
-    _save_skin_record(skin_dir, rec)
+    others = [s for s in read_all(root) if s.slug != rec.slug]
+    covered = nothing_left(others + [rec]) if rec.enabled else []
+
+    def save():
+        for s in [rec] + covered:
+            _save_skin_record(forge_layout.at(root, SKINS_FOLDER, s.slug), s)
+    for s in covered:
+        s.enabled = False
     try:
+        save()
         sync_package_rdb(root, False)
     except Exception:
         rec.enabled = not rec.enabled
         rec.enabled_at = old_at
-        _save_skin_record(skin_dir, rec)
+        for s in covered:
+            s.enabled = True
+        save()
         raise
+    if turned_off is not None:
+        turned_off.extend(s.display_name for s in covered)
     return rec.enabled
 
 

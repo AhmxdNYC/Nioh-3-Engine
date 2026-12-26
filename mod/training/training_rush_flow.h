@@ -10,6 +10,7 @@
 // On from a Boss Rush entry (RushTravel / RushFight) until the flow ends (RushFlowClear).
 static uint32_t RushBossAction(uint64_t a);  // training_ki_break.h (the ACTLOG record)
 static void RushTraceBegin(const char* what) {
+    g_rf.endAt = 0;  // a new trip or fight of a run
     g_rf.traceOn = 1; g_rf.traceN = 0; g_rf.traceT0 = GetTickCount(); g_rf.tracePhase = RT_IDLE; g_rf.traceCovers.on = 0; g_rf.traceCovers.covers = 0;
     RushTrace(RT_TRAVEL_POSTED, "%s", what);
 }
@@ -22,14 +23,14 @@ static void RushTrace(int phase, const char* fmt, ...) {
 }
 // a session started while sessionNext is set is a rush fight (TrainAttachArena / TrainStart)
 static void RushSessionTake(void) {
-    g_rf.session = g_rf.sessionNext; g_rf.sessionNext = 0;
+    g_rf.session = g_rf.sessionNext; g_rf.sessionNext = 0; g_rf.over = 0;
     if (g_rf.session) {
         g_tr.practice = 0; g_rf.defeat.phase = RD_NONE; InterlockedIncrement(&g_rf.sessions); Log("RUSH session %s: Boss Rush fight (no Practice, no retry, no round-1 warp, no Return gate)", g_tr.tok);
         uint64_t c = 0, m = 0; PlayerHp(&c, &m); g_rf.traceHp = c; g_rf.traceHitAt = 0; g_rf.traceNextPoll = 0;
         RushTrace(RT_FIGHT, "rush session %s started (session #%ld), player HP %llu / %llu, covers shown for this trip / fight: %d", g_tr.tok, (long)g_rf.sessions, c, m, g_rf.traceCovers.covers);
     }
 }
-// the player was beaten in a rush fight: Boss Rematch ends the run (Nioh3Training_RushLosses); the fight stops where it is
+// the player was beaten in a rush fight: Boss Rush ends the run (it watches the Trips tool's loss counter); the fight stops where it is
 // The defeat is shown (rush_flow_calc.h RushDefeatStep): the boss stops and stays, fade to black, at black Boss Match's loss (TrainLost:
 // boss removed, player healed) and the Return object (test10), fade in. TrainBeatenTick calls this every tick while beaten: the loss counts once.
 static void RushLost(void) {
@@ -37,14 +38,13 @@ static void RushLost(void) {
     const LONG n = InterlockedIncrement(&g_rf.losses);
     const DWORD now = GetTickCount();
     Log("RUSH: player beaten in %s (round %d): the Boss Rush fight ends here, no retry and no warp (loss #%ld)", g_tr.tok, g_tr.round, n);
-    RushTrace(RT_ENDED, "run end input: loss #%ld reported to Boss Rematch (Nioh3Training_RushLosses)", n);
+    RushTrace(RT_ENDED, "run end input: loss #%ld counted", n);
     g_rf.defeatBoss = g_nsp > 0 ? g_sp_actor[g_nsp - 1] : 0; g_rf.defeatAiAt = 0;
     RushDefeatBegin(&g_rf.defeat, now);
     { uint64_t c = 0, m = 0, bc = 0, bm = 0; PlayerHp(&c, &m); if (g_rf.defeatBoss) ActorHp(g_rf.defeatBoss, &bc, &bm);
       RushTrace(RT_LOST, "defeat shown: boss %p stops and stays (HP %llu / %llu), player stays at HP %llu / %llu for %d ms, then fade to black; the boss is removed and the player healed only at black",
                 (void*)g_rf.defeatBoss, bc, bm, c, m, RUSH_DEFEAT_SHOW_MS); }
 }
-static int GateRushCleared(DWORD now);  // training_gate.h: the Return object for the arena the run ended in (clear or defeat)
 static void TrainLost(void);              // training_session.h: Boss Match's loss
 // game thread (RushFlowTick): the defeat's steps
 static void RushDefeatTick(DWORD now) {
@@ -62,9 +62,9 @@ static void RushDefeatTick(DWORD now) {
         if (RushDefeatAfterBlack(g_home.valid, g_rh.active || g_rh.want) == RDB_ARENA) {  // rush_flow_calc.h: stay, as a Boss Match loss
             g_rf.session = 0;  // the run is over: from here a lost Boss Match session
             TrainLost();       // training_session.h: Boss Match's loss (AutoRetryOnDeath 0): boss removed, player healed, back on the round-1 spot
-            const int ok = GateRushCleared(now);
+            g_rf.over = 1;     // the Return object may come (TpHostEndReady)
             RushTrace(RT_ENDED, "defeat at black (alpha %ld): Boss Match loss (boss removed, player healed, round-1 spot), the player stays in the arena; Return object %s",
-                      FdAlpha(), ok ? "placed" : "NOT placed (GateSpawn failed)");
+                      FdAlpha(), g_cfg_gate ? "placed once the player has landed" : "off ([Return] ReturnGate 0)");
             FadeWant(0, "Boss Rush: defeat cleaned up");
         } else {
             RushTrace(RT_ENDED, "defeat at black (alpha %ld): boss removed, player healed, no stored spot (or a return already running): stays here, no Return object", FdAlpha());
@@ -102,8 +102,8 @@ static void RushTraceFightTick(DWORD now) {
         RushTrace(RT_FIGHT, "+%lu ms: player %.0f %.0f %.0f HP %llu / %llu, boss %.0f %.0f %.0f action 0x%X, %.1f m", now - g_tr.tCmd, p[0], p[1], p[2], c, m, b[0], b[1], b[2], act, d);
 }
 // game thread: a cleared run (rush_flow_calc.h RushClearStep). 2.0.16-test10: the player stays in the arena; after the kill and the
-// card, the Boss Match / Training Return object (training_gate.h GateSpawn: the game's clear gadget) is placed, exactly as a Boss Match
-// session does. The rush session becomes a finished Boss Match session (g_rf.session = 0), so GateTick's zone, the gate page (Mod menu /
+// card, the Boss Match / Training Return object (the Trips tool's, trips_gate.h) is placed, exactly as a Boss Match
+// session does. The rush session becomes a finished Boss Match session (g_rf.session = 0), so its button, its page (
 // Return to where I was / Fight again) and the MissionRequestReturn diversion all run as after a Boss Match win. No practice state, no
 // boss, no teleport. Leaving (Return to where I was / a new run's travel) stops the session: GateTick clears the gate then.
 static void RushClearTick(DWORD now) {
@@ -113,41 +113,41 @@ static void RushClearTick(DWORD now) {
     if (st == RCR_DROP) { Log("RUSH cleared: no Return object (%s): the player stays here", !g_home.valid ? "no stored spot" : "a return is already running"); return; }
     { uint64_t c = 0, m = 0; if (PlayerHp(&c, &m) && c < m) PlayerRecoverFull(); }
     if (!g_tr.active) { Log("RUSH cleared: no session any more, no Return object"); return; }
-    g_rf.session = 0;  // the run is over: from here a finished Boss Match session (GateTick no longer skips it)
+    g_rf.session = 0;  // the run is over: from here a finished Boss Match session (GateTick holds the object again)
     g_tr.tWin = 0;     // and no 'respawn on win' (TrainTick): no boss comes back unless the player picks Fight again
-    const int ok = GateRushCleared(now);
-    Log("RUSH cleared: the player stays in the arena (world 0x%02X); Return object %s (tap A at it: the gate page, its Mod menu row opens the menus)",
-        CurWorld(), ok ? "placed" : "NOT placed (GateSpawn failed)");
+    g_rf.over = 1;     // the Return object may come (TpHostEndReady)
+    Log("RUSH cleared: the player stays in the arena (world 0x%02X); Return object %s (one press at it: the gate page)",
+        CurWorld(), g_cfg_gate ? "placed once the player has landed" : "off ([Return] ReturnGate 0)");
+}
+// game thread: a run that ended without a defeat or a clear leaves no boss, boss bar or music behind (rush_flow_calc.h RushEndStep)
+static void RushEndTick(DWORD now) {
+    if (!g_rf.endAt) return;
+    const uint8_t* st = GameState();
+    const int busy = (g_xw.active && g_xw.claimed) || g_fd.pend || g_fd.phase == 2 || (g_ar.active && !g_ar.released) || !st || st[2] || !PlayerChar() || PlayerDeadNow();
+    const int session = g_rf.session && g_tr.active;
+    float p[4] = {0};
+    const int near_ = !g_tr.hasStart || (PlayerPos(p) && fabsf(p[0] - g_tr.pp[0]) < 15000.0f && fabsf(p[1] - g_tr.pp[1]) < 15000.0f && fabsf(p[2] - g_tr.pp[2]) < 15000.0f);
+    const int act = RushEndStep(g_rf.endAt, now, session, g_rf.defeat.phase != RD_NONE, g_rh.active || g_rh.want, busy, near_);
+    if (act == REN_WAIT) return;
+    g_rf.endAt = 0;
+    if (act == REN_FADE) {
+        Log("RUSH over: the boss goes behind a short fade, the player stays in the arena");
+        g_rf.defeatBoss = g_nsp > 0 ? g_sp_actor[g_nsp - 1] : 0; g_rf.defeatAiAt = 0;
+        RushDefeatBegin(&g_rf.defeat, now - RUSH_DEFEAT_SHOW_MS);
+    } else if (act == REN_STOP) TrainStop("Boss Rush: the run is over, the player is not in its arena");
 }
 static void RushFlowTick(void) {
-    if (g_rf.gateWorld && GameState() && GameState()[2]) { Log("RUSH: post-clear Return object gone (load)"); g_rf.gateWorld = 0; }
     TpRushSuppressTick();  // the run's arena keeps its native boss deleted: the Trips tool (trips_rush.h)
     RushTraceFightTick(GetTickCount());
+    RushEndTick(GetTickCount());
     RushDefeatTick(GetTickCount());
     RushClearTick(GetTickCount());
 }
-// Boss Rush's trips are the Trips tool's ("trips" service rush_fight / travel / counter / flow_end, tools/trips/trips_rush.h). These
-// exports stay one release as thin forwarders for an older Boss Rematch.
-// Boss Rush, old entry (arena only, no boss): kept for an older Boss Rematch
-N3T_API int Nioh3Training_RushTravel(uint32_t arenaMission) { return g_tv ? g_tv->RushTravel(arenaMission, 0) : 0; }
-// Boss Rush: the run's arena travel with its first boss placed there on arrival, under the travel's own loading screen + fade (one load,
-// as Boss Matches' cross-world Fight now): RushTravelArrive -> RushSwapImpl. 1 = started / pending.
-N3T_API int Nioh3Training_RushTravelFight(uint32_t arenaMission, uint32_t bossMission) { return g_tv ? g_tv->RushTravel(arenaMission, bossMission) : 0; }
-// Boss Rush: rush sessions started so far (Boss Rematch: the boss of a travel-with-boss started) and first bosses refused on arrival
-N3T_API int Nioh3Training_RushSessions(void) { return (int)g_rf.sessions; }
-N3T_API int Nioh3Training_RushTravelRefused(void) { return g_tv ? g_tv->Counter(N3TRIPS_CN_TRAVEL_REF) : 0; }
-// Boss Rush: player losses in rush fights so far (Boss Rematch watches it change: the run ends with a death)
-N3T_API int Nioh3Training_RushLosses(void) { return (int)g_rf.losses; }
 // Boss Rush: the run ended. The tool clears the pending travel, the arena-boss suppression and the run's label, then calls this (host FlowEnd)
 static void RushFlowEndHost(const char* b) {
     RushFlowClear(b);
     if (!strcmp(b, "Cleared")) {  // 2.0.16-test10: the player stays; the Return object is placed after the kill and the card (RushClearTick)
         g_rf.clearAt = GetTickCount() | 1;
         Log("RUSH cleared: Return object in %d ms (stored spot %d), the player stays in the arena", RUSH_CLEAR_SHOW_MS, g_home.valid);
-    }
-}
-N3T_API void Nioh3Training_RushFlowEnd(const char* why) {
-    if (g_tv) { g_tv->RushFlowEnd(why); return; }  // the tool calls RushFlowEndHost
-    char b[80]; snprintf(b, sizeof b, "%s", why ? why : "run ended");
-    RushFlowEndHost(b);
+    } else g_rf.endAt = GetTickCount() | 1;  // RushEndTick
 }

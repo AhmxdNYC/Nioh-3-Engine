@@ -54,6 +54,10 @@ int main(void) {
     assert(!dirty[PS_WEATHER] && !dirty[PS_TIME_OF_DAY]);
     assert(PsySave(ini, c.v, dirty, 0, 0) == 0 && Disk(ini, "Weather") == -999 && Disk(ini, "TimeOfDayMin") == -999);
 
+    // 4b. The two numbers without a setting: whatever an old file says there, nothing is read or written.
+    Put(ini, "SoulCoreDamagePct", 300); PsyMarkDirty(dirty, PS_FREE_36); PsyMarkDirty(dirty, PS_FREE_37);
+    assert(!dirty[PS_FREE_36] && !dirty[PS_FREE_37] && !PsyMerge(ini, c.v, dirty, 0, 0) && !c.v[PS_FREE_36] && PsySave(ini, c.v, dirty, 0, 0) == 0 && Disk(ini, "SoulCoreDamagePct") == 300);
+
     // 5. The key table matches the PS_* ids (append-only ABI).
     assert(!strcmp(PstKey(PS_FRAME_X), "FrameMeterX") && !strcmp(PstKey(PS_ONE_HIT_KI), "OneHitKiBreak") && !strcmp(PstKey(PS_BOSS_NUMBERS), "BossNumbers"));
 

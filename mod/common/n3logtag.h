@@ -88,7 +88,7 @@ static inline int n3lt_manifest_area(const char* text, int n) {
 // every other name is core here. No module is listed: see n3lt_manifest_area.
 static inline int n3lt_mod_area(const char* mod) {
     static const char* const t[] = {
-        "loading", "load", "fpsshader", "fps", "fps120", "fps", "meterhost", "meters", "negkimeter", "meters", "darkrealm", "rush",
+        "loading", "load", "fpsshader", "fps", "fps120", "fps", "meterhost", "meters", "negkimeter", "meters", "darkrealm", "rush", "bossrematch", "rush",
         "practice", "training", "outfits", "outfit", "skins", "outfit", "bodypartmask", "outfit",
         "loader", "update", "modforge", "update", "updater", "update"};
     for (int i = 0; i + 1 < (int)(sizeof t / sizeof t[0]); i += 2)
@@ -114,7 +114,7 @@ static inline int n3lt_first_word_area(const char* w, int n, const char* after) 
     static const char* const stream[] = {"FileLinger", "StreamAhead", "P12", "PFG", "ASSETS", "ASSETLOG", "Inflate", "zinflate", "POOLOPT",
                                          "ResRequest", "TSQ", "TSM", "UTM", "MLM", "FPW", "OBJN", "LRL", "OPF", 0};
     static const char* const fps[] = {"FPS", "CLOCK", "FULLRATE120", "AITIMER120", "AICLOCK120", "AISTEPREAL", "GROUPTIMER120",
-                                      "GROUPTHINK120", "GPUOPT", "GPUUP", "DXB", "VRS", "VRR", "HITCH", "FRAMEPROBE", "DS", "F1", "TG",
+                                      "GROUPTHINK120", "GPUOPT", "GPUUP", "DXB", "VRS", "VRR", "HITCH", "HITCHWHO", "FRAMEPROBE", "DS", "F1", "TG",
                                       "WG", "GF", "NS", "stats", "VFX", "EXTRA", "PCM", "CBU", 0};
     static const char* const rush[] = {"BossRush", "RUSH*", "Rematch", "REMATCH", "BOSS*", "SOULCORE", "SoulCore*", "Form+", "SealCover",
                                        "ARENA*", "JUMPSCARE", "DARKREALM", "FIGHT", "KeepGear", "FastSummon", 0};

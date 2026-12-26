@@ -2,7 +2,7 @@
 // (Inflate), trace prefetch (PF), the boot-time IO patches (TSY / SH), the load-memory sweeper (LM) and the load measurements
 // (LoadStats / LoadGates / ReadProbe). Everything starts from here: own settings file (Nioh3Streaming.ini), own log
 // (Nioh3Streaming.log), own byte-pattern table (rvas.json -> rvas_gen.h). This DLL calls no other mod. With EngineFix present it
-// reads three Core values of it (shared/ef_ctx_keys.h, st_boot_calc.h): when its patches are in, its worker cap, its loader cap.
+// reads three keys of Core's service "start" (shared/abi/start_abi.h, st_boot_calc.h): when its patches are in, its worker cap, its loader cap.
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -17,7 +17,7 @@
 #include "../shared/abi/probe_abi.h"
 #include "../shared/abi/sections_abi.h"
 #include "../shared/abi/streaming_abi.h"
-#include "../shared/ef_ctx_keys.h"
+#include "../shared/abi/start_abi.h"
 #include "../shared/gamerva.h"
 #include "../shared/known_build.h"
 #include "../shared/loader_ctx.h"
@@ -30,12 +30,17 @@
 #include "st_gamerva.h"
 #include "ioctx_make.h"
 #include "bootio.h"
+#include "loadend.h"
 #include "loadmem.h"
+#include "loadphases.h"
 #include "loadstats.h"
+#include "openfiles.h"
+#include "proporder.h"
 #include "readhook.h"
 #include "readprobe.h"
 #include "zinflate.h"
 #include "../shared/n3abort.h"
+#include "../shared/plugins_wait.h"
 
 namespace {
 
@@ -71,6 +76,13 @@ void Log(const char* fmt, ...) {
 
 int64_t Ctx(const char* key, int64_t def) { return NIOH3_CORE_HAS_V4(g_core) && g_core->ctx_get ? g_core->ctx_get(key, def) : def; }
 
+// to the loader: the game may start (shared/loader_ctx.h)
+void SayReady() {
+    static bool said;
+    if (!said && NIOH3_CORE_HAS_V4(g_core) && g_core->ctx_set) g_core->ctx_set(N3CTX_LOADER_READY "Streaming", 1);
+    said = true;
+}
+
 // ---- boot -------------------------------------------------------------------------------------------------------------------
 // From our load until the game's code is unpacked: TSY and SH must land before the game sizes its thread pools and opens its
 // archives. Returns once the code is ready (or never came). `cap` keeps following EngineFix's worker cap in WaitForEngineFix.
@@ -82,7 +94,7 @@ void WaitForCode(const ioctx::Ctx& io, stboot::WorkerCap& cap) {
     DWORD first = 0;
     bool ready = false;
     auto boot = [&] {
-        const bool capChanged = cap.Update(Ctx(N3CTX_EF_BOOT, N3EF_BOOT_NONE), Ctx(N3CTX_EF_WORKER_CAP, 0));
+        const bool capChanged = cap.Update(Ctx(N3CTX_START_STAGE, N3START_NONE), Ctx(N3CTX_START_WORKER_CAP, 0));
         if (pending) pending = bootio::BootTry(io, cfg, cap.cap, logical, ready);
         if (capChanged) bootio::WcSettled(io, cap.cap, cap.final);
     };
@@ -93,9 +105,11 @@ void WaitForCode(const ioctx::Ctx& io, stboot::WorkerCap& cap) {
         if (spots && !first) first = now ? now : 1;
         ready = stboot::CodeReady(spots, stgame::kCheckSpots, first ? now - first : 0);
         if (ready || now - t0 > 60000) break;
+        SayReady();  // tried once, and this loop writes what the packed code still hides
         Sleep(pending && now - t0 < 2000 ? 0 : 20);
     }
     boot();
+    SayReady();
     if (pending) bootio::BootGiveUp(io, cfg);
     if (ready) Sleep(200);  // let the unpacker finish whatever it does after the last byte
     Log(ready ? "code is decrypted (%lu ms after start)" : "code did not reach the expected state within %lu ms - starting anyway, each site is still verified",
@@ -103,11 +117,17 @@ void WaitForCode(const ioctx::Ctx& io, stboot::WorkerCap& cap) {
 }
 
 void WaitForEngineFix(const ioctx::Ctx& io, stboot::WorkerCap& cap) {
-    const DWORD t0 = GetTickCount();
+    N3PluginsWait plugins(g_core, "Streaming");  // they check the game's own code while they start, and EngineFix's own patches wait for them too
+    DWORD t0 = GetTickCount();
     for (;;) {
-        const bool loaderDone = Ctx(N3CTX_LOADER_DONE, 0) != 0;  // first: EngineFix sets ef.boot while it is being loaded
-        const int64_t boot = Ctx(N3CTX_EF_BOOT, N3EF_BOOT_NONE);
-        if (cap.Update(boot, Ctx(N3CTX_EF_WORKER_CAP, 0))) bootio::WcSettled(io, cap.cap, cap.final);
+        const bool loaderDone = Ctx(N3CTX_LOADER_DONE, 0) != 0;  // first: whoever patches the start says so while it is being loaded
+        const int64_t boot = Ctx(N3CTX_START_STAGE, N3START_NONE);
+        if (cap.Update(boot, Ctx(N3CTX_START_WORKER_CAP, 0))) bootio::WcSettled(io, cap.cap, cap.final);
+        if (plugins.Pending()) {
+            Sleep(20);
+            t0 = GetTickCount();  // EngineFix's time counts from when it may go on
+            continue;
+        }
         const DWORD ms = GetTickCount() - t0;
         switch (stboot::HooksMayStart(boot, loaderDone, ms)) {
             case stboot::Go::kWait: break;
@@ -139,17 +159,19 @@ bool StartHooks(const ioctx::Ctx& io) {
         li.knownBuild = io.knownBuild;
         loadmem::Start(li);
     }
+    proporder::Start(io);    // [Patches] NearFirst, [Profiler] PropLog (0 by default)
+    openfiles::Start(io);    // [Profiler] OpenFileLog, [Patches] OpenFileLimit (0 by default)
     // Inflate patches its own call sites before LoadStats, which then leaves them alone (with LoadStats on they go through its
     // timing hook).
     zinfl::Start(io, loadstats::Wants(io) ? &loadstats::InflateTimer : nullptr);
     const bool readsByProbe = readhook::WantsReads(io);
     readhook::StartLoadStats(io);  // LoadStats alone: the dispatcher patches its 7 read sites first (loadstats::Start counts them)
     // not published: EngineFix is off, or it stopped before [Patches] LC could change anything = the game's own cap
-    int64_t cap = Ctx(N3CTX_EF_LOADER_CAP, N3CTX_EF_NONE);
-    if (cap == N3CTX_EF_NONE) {
-        const int64_t boot = Ctx(N3CTX_EF_BOOT, N3EF_BOOT_NONE);
-        if (boot > N3EF_BOOT_NONE && boot < N3EF_BOOT_DONE) Log("EngineFix's loader cap is unknown - LoadStats counts with the game's own");
-        cap = N3EF_LOADER_CAP_STOCK;
+    int64_t cap = Ctx(N3CTX_START_LOADER_CAP, N3START_CAP_NONE);
+    if (cap == N3START_CAP_NONE) {
+        const int64_t boot = Ctx(N3CTX_START_STAGE, N3START_NONE);
+        if (boot > N3START_NONE && boot < N3START_DONE) Log("EngineFix's loader cap is unknown - LoadStats counts with the game's own");
+        cap = N3START_LOADER_CAP_STOCK;
     }
     const bool lsOn = loadstats::Start(io, (int)cap, readsByProbe);
     readprobe::Start(io, lsOn);  // ReadProbe (needs LoadStats) + the EP event pool
@@ -164,7 +186,16 @@ DWORD WINAPI Worker(void*) {
     const ioctx::Ctx io = ioctx::Make(&Log, g_ini, g_base, known);
     stboot::WorkerCap cap;
     WaitForCode(io, cap);
+    if (!openfiles::Wants(io)) gamerva::QuietFile("openfiles.cpp");  // off: a missing address is no report line
+    if (!proporder::Wants(io)) gamerva::QuietFile("proporder.cpp");
+    if (!loadend::Wants(io)) gamerva::QuietFile("loadend.cpp");
+    if (!loadphases::Wants(io)) gamerva::QuietFile("loadphases.cpp");
     gamerva::Verify();  // before EngineFix patches: every address is found in the game's own code
+    if (!g_flag || *g_flag) {
+        // not after EngineFix like the rest: LoadPhases times the start from its first screen on. No other mod uses these places.
+        loadphases::Start(io);  // [Profiler] LoadPhases (0 by default)
+        loadend::Start(io);     // [Patches] ShortLoadEnd (0 by default)
+    }
     WaitForEngineFix(io, cap);
     if (g_flag && !*g_flag) {
         Log("turned off in Mod Forge before the start - no hooks installed");
@@ -229,6 +260,7 @@ extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
     if (!probe || !probe->part_add(&kReportPart, "Streaming"))
         Log("Probe tool not loaded (Mods\\Tools\\Probe) - reports do not list these settings, freeze lines show no load queues this session");
     if (HANDLE h = CreateThread(nullptr, 0, Worker, nullptr, 0, nullptr)) CloseHandle(h);
+    else SayReady();
     return 7;
 }
 

@@ -147,5 +147,141 @@ class FindDraft(unittest.TestCase):
             p.subprocess.run = saved
 
 
+class SplitFiles(unittest.TestCase):
+    """--split-files: the player's release and the updater's (release/github-page/DOWNLOADS.md)"""
+    PLAYER = ["Nioh3-Setup.exe", "Nioh3-Setup-Linux.pyz", "Nioh3-9.9.9-manual-setup.zip", "Nioh3ModForge.exe"]
+    UPDATER = ["Core.dll", "Nioh3Engine.asi", "Nioh3Updater.exe", "Weather-manifest.ini", "Nioh3-9.9.9-combined.zip", "Nioh3-Mod-Forge-Linux.tar.gz"]
+
+    def setUp(self):
+        import tempfile
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name) / "out"
+        self.dir.mkdir()
+        self.work = Path(tmp.name) / "work"
+        self.write(self.PLAYER + self.UPDATER)
+
+    def write(self, names):
+        for n in names:
+            (self.dir / n).write_bytes(n.encode())
+        (self.dir / p.SUMS).write_text("".join(f"00  {n}\n" for n in names))
+
+    def test_players_see_few_files_and_the_updater_finds_all(self):
+        player, updater = p.split_files(p.asset_list(self.dir), self.work)
+        self.assertEqual([f.name for f in player], self.PLAYER + [p.SUMS])
+        self.assertEqual({f.name for f in updater}, set(self.UPDATER) | {"Nioh3ModForge.exe", p.SUMS})
+        for group in (player, updater):  # each list names exactly the files beside it, with their real hashes
+            import hashlib
+            lines = dict(reversed(ln.split("  ")) for ln in group[-1].read_text().splitlines())
+            self.assertEqual(lines, {f.name: hashlib.sha256(f.read_bytes()).hexdigest() for f in group[:-1]})
+
+    def test_every_file_of_the_updaters_list_is_there(self):
+        sys.path.insert(0, str(Path(__file__).parent))
+        import stage_layout2 as sl
+        never = {"dinput8.dll", "Nioh3Engine.ini", "SaveSlots-after-exit.pyz", "Nioh3 Mod Website.url", "Restore Vanilla Game.cmd", "Put the mod back.cmd"}
+        names = {sl.asset_name(r) for r in [*sl.SOURCES, *sl.OPTIONAL] if r not in never}
+        self.write(sorted(names | set(self.PLAYER)))
+        _, updater = p.split_files(p.asset_list(self.dir), self.work)
+        self.assertEqual(names - {f.name for f in updater}, set())
+
+    def test_no_newer_version_has_a_zip_the_old_mod_forge_takes(self):
+        p.check_zip_names("v2.0.30", ["Nioh3-2.0.30-full-install.zip"])
+        p.check_zip_names("v2.0.31", ["Nioh3-2.0.31-manual-setup.zip", "Nioh3-2.0.31-combined.zip", "Nioh3-2.0.31-linux.zip"])
+        with self.assertRaises(SystemExit) as e:
+            p.check_zip_names("v2.0.31", ["Nioh3-2.0.31-full-install.zip"])
+        self.assertIn("Nioh3-2.0.31-manual-setup.zip", str(e.exception))
+
+    def test_a_missing_installer_refuses(self):
+        self.write([n for n in self.PLAYER if n != "Nioh3-Setup-Linux.pyz"] + self.UPDATER)
+        with self.assertRaises(SystemExit) as e:
+            p.split_files(p.asset_list(self.dir), self.work)
+        self.assertIn("would miss", str(e.exception))
+
+    def run_main(self, *args, ready=True, rel=None, uploads_ok=True):
+        """main() on a pretend GitHub: -> (exit code, the gh commands, the uploads)"""
+        import types
+        from unittest import mock
+        calls, up, state = [], [], {}
+        def find(repo, tag, tries=1, sleep=None):
+            return state.get(tag) or (rel or {}).get(tag)
+        def run(cmd, **k):
+            calls.append(cmd)
+            if cmd[1:3] == ["release", "create"]:
+                state[cmd[3]] = {"id": cmd[3], "draft": True}
+            return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+        def upload(files, one, jobs, retries):
+            up.extend(f.name for f in files)
+            return [] if uploads_ok else [files[0].name]
+        with mock.patch.object(p, "public_version", return_value="9.9.9"), mock.patch.object(p, "public_tags", return_value=["v9.9.8"]), \
+             mock.patch.object(p, "launch_gate"), mock.patch.object(p, "site_ready", return_value=ready), \
+             mock.patch.object(p, "find_release", side_effect=find), mock.patch.object(p.subprocess, "run", side_effect=run), \
+             mock.patch.object(p, "upload_all", side_effect=upload), mock.patch.object(p, "check_digests", return_value=0), \
+             mock.patch.object(p, "remote_digests", side_effect=lambda repo, rid: self.remote(up)):
+            rc = p.main(["--tag", "v9.9.9", "--notes", "n", "--dir", str(self.dir), "--split-files", *args])
+        return rc, calls, up
+
+    def remote(self, up):
+        import hashlib
+        out = {n: "sha256:" + hashlib.sha256((self.dir / n).read_bytes()).hexdigest() for n in up if n != p.SUMS}
+        return Digests(out)
+
+    def test_the_updaters_files_go_public_first_and_never_as_latest(self):
+        rc, calls, _ = self.run_main()
+        self.assertEqual(rc, 0)
+        self.assertEqual([c[3] for c in calls if c[1:3] == ["release", "create"]], ["files-v9.9.9", "v9.9.9"])
+        shown = [c for c in calls if "PATCH" in c]
+        self.assertIn("prerelease=true", shown[0])  # Mod Forge skips pre-releases, and GitHub never calls one Latest
+        self.assertIn("make_latest=false", shown[0])
+        self.assertIn("make_latest=true", shown[1])
+        self.assertNotIn("prerelease=true", shown[1])
+
+    def test_a_failed_first_half_shows_players_nothing(self):
+        rc, calls, _ = self.run_main(uploads_ok=False)
+        self.assertEqual(rc, 1)
+        self.assertEqual([c[3] for c in calls if c[1:3] == ["release", "create"]], ["files-v9.9.9"])
+        self.assertFalse([c for c in calls if "PATCH" in c])
+
+    def test_resume_goes_on_after_the_published_first_half(self):
+        rc, calls, _ = self.run_main("--resume", rel={"files-v9.9.9": {"id": 1, "draft": False}})
+        self.assertEqual(rc, 0)
+        self.assertEqual([c[3] for c in calls if c[1:3] == ["release", "create"]], ["v9.9.9"])
+
+    def test_an_old_site_stops_it(self):
+        with self.assertRaises(SystemExit) as e:
+            self.run_main(ready=False)
+        self.assertIn("Deploy the site first", str(e.exception))
+        rc, calls, up = self.run_main("--dry-run", ready=False)
+        self.assertEqual((rc, calls, up), (0, [], []))
+
+    def test_the_site_says_so_itself(self):
+        self.assertTrue(p.site_ready(lambda: "1"))
+        self.assertFalse(p.site_ready(lambda: ""))
+        self.assertFalse(p.site_ready(mock_offline))
+
+    def test_replace_is_for_one_release(self):
+        with self.assertRaises(SystemExit):
+            p.main(["--tag", "v9.9.9", "--notes", "n", "--dir", "x", "--split-files", "--replace", "Core.dll"])
+
+
+def mock_offline():
+    raise OSError("offline")
+
+
+class Digests(dict):
+    """what GitHub says about the uploads; SHA256SUMS.txt is written during the run, so any answer for it is right"""
+    def get(self, name, default=None):
+        return Same() if name == p.SUMS and self else super().get(name, default)
+
+
+class Same(str):
+    def __eq__(self, other):
+        return True
+
+    def __ne__(self, other):
+        return False
+
+    __hash__ = str.__hash__
+
+
 if __name__ == "__main__":
     unittest.main()

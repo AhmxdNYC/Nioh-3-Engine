@@ -23,3 +23,4 @@ void RefreshButtonStyle() {
     }
     menu_style::g_btnStyle = s;
 }
+int ButtonStyle() { return menu_style::g_btnStyle; }  // menustate button_style

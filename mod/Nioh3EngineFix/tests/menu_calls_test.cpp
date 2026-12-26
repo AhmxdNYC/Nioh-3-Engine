@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "../../n3engine/src/core_api.h"
+#include "../../shared/abi/gamestate_abi.h"
 #include "../../shared/abi/menustate_abi.h"
 #include "../../input/holdkeygap.h"
 
@@ -43,15 +44,16 @@ static void SetInputVirtual(bool (*)(int, unsigned)) {}
 #include "../src/install_notice.h"
 
 // ---- a registry with Core's rules (abi/n3svc.h) ----
-static const void *g_menuT, *g_overlayT;
+static const void *g_menuT, *g_overlayT, *g_gameT;
+static volatile long g_gameUsers;
 static int g_lease, g_leaseTaken;
 static const void* SvcGet(const char* name, uint32_t minv, uint32_t* size) {
-    const auto* h = static_cast<const N3SvcHeader*>(!strcmp(name, N3_MENUSTATE_SVC) ? g_menuT : !strcmp(name, N3_OVERLAY_SVC) ? g_overlayT : nullptr);
+    const auto* h = static_cast<const N3SvcHeader*>(!strcmp(name, N3_MENUSTATE_SVC) ? g_menuT : !strcmp(name, N3_OVERLAY_SVC) ? g_overlayT : !strcmp(name, N3_GAMESTATE_SVC) ? g_gameT : nullptr);
     if (!h || h->version < minv) return nullptr;
     if (size) *size = h->size;
     return h;
 }
-static int Acquire(const char* name, const char*) { return strcmp(name, N3_MENUSTATE_WRITE) ? 1 : (++g_leaseTaken, ++g_lease); }
+static int Acquire(const char* name, const char*) { if (!strcmp(name, N3_GAMESTATE_SVC)) InterlockedIncrement(&g_gameUsers); return strcmp(name, N3_MENUSTATE_WRITE) ? 1 : (++g_leaseTaken, ++g_lease); }
 static int Release(const char* name, const char*) { return strcmp(name, N3_MENUSTATE_WRITE) ? 0 : --g_lease; }
 static int Refs(const char* name) { return strcmp(name, N3_MENUSTATE_WRITE) ? 0 : g_lease; }
 
@@ -107,8 +109,6 @@ static void Unanswered() {
     long long age = -7, held = -7;
     CHECK(!menulink::LastRelease(&age, &held) && age == -7 && held == -7);
     CHECK(!menulink::AnyDown());
-    char tail[64] = "x";
-    CHECK(menulink::InputTail(tail, sizeof tail, 10) == 0 && !tail[0]);  // the report then lists Engine Fix's own menu steps
     // HoldKeyGap: a tap whose count froze at 6 gets no extra time, so it cannot turn into a held attack
     const bool up = holdkeygap::StallKeyUp(false, true, menulink::AnyDown());
     CHECK(up && holdkeygap::NextHeldSec(0.1f, 6, 6, 0.016f, 0.016f, up, 0.05f) == 0.1f);
@@ -172,8 +172,6 @@ static void Answered() {
     CHECK(bytes == inputlog::WriteTail(b, sizeof b, 400) && !strcmp(a, b) && n == inputlog::Count() && n >= 2);
     CHECK(menulink::g_links.menu.load()->input_tail(a, sizeof a, 1, &n) > 0 && n == 1);
     CHECK(menulink::g_links.menu.load()->input_tail(nullptr, 0, 1, &n) == 0 && n == 0);
-    a[0] = 0;
-    CHECK(menulink::InputTail(a, sizeof a, 400) == bytes && !strcmp(a, b));
 
     char r[128] = "";
     CHECK(menulink::Remote("GF", 0, 0, r, sizeof r, 10) == 0 && menu::g_gets == 1 && g_leaseTaken == 0);
@@ -234,6 +232,32 @@ static void Notices(const Nioh3CoreApi* core) {
     CHECK(Notice(nullptr) == E::NoOverlay && g_slept == 0 && g_shows == 0);  // too old: no waiting
 }
 
+// The real start, as Engine Fix's worker calls it: nobody polls here. Core.dll comes up only after it, and the lookup thread finds
+// all three services by itself. Last: the thread and Core.dll stay.
+static void Started(const Nioh3CoreApi* core) {
+    Fresh();
+    static const N3MenuStateApi m = MakeMenu();
+    static N3GameStateApi g = {N3_SVC_HDR(N3GameStateApi, N3_GAMESTATE_VERSION)};
+    g_menuT = &m; g_overlayT = &g_box; g_gameT = &g;
+    auto& l = menulink::g_links;
+    CHECK(!GetModuleHandleW(L"Core.dll") && !l.started);
+    menulink::Start(&Log);
+    menulink::Start(&Log);  // every later caller: nothing more
+    Sleep(200);
+    CHECK(menulink::MenuOpen() == -1);
+    const HMODULE c = LoadLibraryW(L"core\\Core.dll");
+    const auto set = c ? reinterpret_cast<void (*)(const Nioh3CoreApi*)>(reinterpret_cast<void*>(GetProcAddress(c, "FakeCore_Set"))) : nullptr;
+    CHECK(set != nullptr);
+    if (!set) return;
+    set(core);
+    for (int i = 0; i < 200 && !(l.menu && l.overlay && l.game && g_gameUsers); ++i) Sleep(50);
+    CHECK(l.menu == &m && l.overlay == &g_box && l.game == &g && l.core == core);
+    if (!l.menu) return;
+    Sleep(700);  // a second lookup thread would have asked again by now
+    CHECK(g_gameUsers == 1 && g_log.empty() && menulink::MenuOpen() == 0);
+    Answered();
+}
+
 int main() {
     Nioh3CoreApi core{};
     core.version = NIOH3_CORE_API_VERSION;
@@ -244,6 +268,7 @@ int main() {
     TooOld(&core);
     PresentAndLate(&core);
     Notices(&core);
+    Started(&core);
     printf(g_fail ? "menu_calls_test: %d FAILED\n" : "menu_calls_test: ALL PASSED\n", g_fail);
     return g_fail != 0;
 }

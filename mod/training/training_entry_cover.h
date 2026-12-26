@@ -4,35 +4,25 @@
 // C1 slice 2: the [Fade] / [ArenaSwap] EntryLoadScreen settings, the fade state g_fd / g_fd_want, the GDI fallback fade window, FdAlpha,
 // FadeWant, FadeBaseReady, FadeSettled, FadeTick, the entry loading screen (g_el, EntryLs, EntryLsBegin, EntryLsTick) and the trip label
 // moved to the Trips tool (tools/trips/trips_cover.h); training/trips_access.h points these names at it. Stays here: the native-entry cover,
-// the Picture Scroll cover, the lesson note, the boss hold, bystanders, the roster bar, FadeInPlaceOk, PsFarTick, Return's loading screen.
+// the Picture Scroll cover, the boss hold, bystanders, the roster bar, FadeInPlaceOk, PsFarTick, Return's loading screen.
 static HWND g_fd_wnd;  // the Trips tool's GDI fade window (it writes the handle here when it makes one): the meters' window searches skip it
-static volatile LONG g_bif_on, g_kpt_on;  /* human 2026-12-15 g_bif_on: Beyond Infinity timing overlay (beyond_inf_game.h); the Frames tool feed gates (meter_link.h). S25: the crouch cancel trainer is Soul Cores' (binds the Frames tool itself) */
+static volatile LONG g_bif_on, g_kpt_on;  /* human 2026-12-15 g_bif_on: Beyond Infinity timing overlay (beyond_inf_game.h); the Frames tool feed gates (meter_link.h). */
 // #8902/#9133 Return to where I was shows the Boss Rematch loading screen look (the overlay service's load_screen) with the title 'Return'
 // instead of a plain black screen. [Return] LoadScreen = 1 (default), 0 = black only. No overlay service = black only.
-static int (*p_osdMask)(int, int); static int (*p_entryTip)(int); static int g_cfg_gate_mask_r = 400, g_cfg_gate_mask_btn = 0xF000;  // #9324 [Return] ReturnGateMaskRadius / ReturnGateMaskButtons
+static int (*p_osdMask)(int, int); static int (*p_entryTip)(int);
 static int (*p_osdLoad)(int, const char*, const char*); static int (*p_osdNote)(const char*);
 // C1b: g_cfg_rh_ls / g_rh_ls_on / g_rh_quiet and RhLoadScreen (the Return loading screen) moved to the Trips tool (tools/trips/trips_return.h).
 // #64994: the entry loading screen ([ArenaSwap] EntryLoadScreen, g_el) moved to the Trips tool (trips_cover.h).
 #include "entry_cover.h"
-// user 2026-12-19: the screen names the mode being loaded. The label (TripOwnSet, TripLines, trip_label_calc.h) moved to the Trips tool
-// (tools/trips/trips_cover.h); this export is kept one release as a thin forwarder for an older Boss Rematch.
-// Boss Rematch (any thread): what the next trip is. null = forget the last one. 1 = kept.
-N3T_API int Nioh3Training_TripLabel(const N3TripLabel* l) { return g_tv ? g_tv->TripLabel(l) : 0; }
 #include "../shared/n3modules.h"  // N3ModA/W: module .dll first, then the layout-1 root .asi (TASK #197037)
 static EntryCover g_entryCover;
 static int g_entryPlayerHit; // a real hit on the player while this cover is up
-static int g_entry_scroll; static char g_entry_scroll_name[120]; // #78735: Boss Rematch's Picture Scroll trip, no g_en session behind it
+static int g_entry_scroll; static char g_entry_scroll_name[120]; // #78735: a Picture Scroll trip of the Trips tool, no g_en session behind it
 static DWORD g_entryProtectUntil;
 static int EntryCoverProtect(void) {
     return g_entryProtectUntil && (int32_t)(g_entryProtectUntil-GetTickCount()) > 0;
 }
-// 1 = the current fight row is a lesson row (fight.lesson, published by whoever started the fight row; 0 without one)
-static int LessonNote(void) {
-    const Nioh3CoreApi* c = N3ToolCore();
-    return NIOH3_CORE_HAS_V4(c) && c->ctx_get && c->ctx_get(N3CTX_FIGHT_LESSON, 0) != 0;
-}
-// One on-screen line through the overlay. The Boss Rematch toast only fills the menu text, so a lesson
-// line has to use this same path as the floorless-stand note. No boss-row list: the caller already decided.
+// One on-screen line through the overlay.
 static void EntryScreenNote(const char* msg) {
     if (!msg || !msg[0]) return;
     if (!p_osdNote) {
@@ -52,12 +42,6 @@ static void EntryCoverEnd(const char* why) {
     // Brief finite grace lets the next Present reveal gameplay before damage resumes.
     g_entryProtectUntil = GetTickCount()+500;
     Log("ENTRY COVER end: %s (+%lu ms); damage grace 500 ms", why, GetTickCount()-g_entryCover.started);
-    // A replaced cover and a screen that never came up are not "the cover ended on this row".
-    // Same sentence as Boss Rematch kLessonLine (its own toast only fills the menu text).
-    if (why && strcmp(why, "replaced entry") != 0 && strcmp(why, "screen not acquired") != 0 && LessonNote()) {
-        EntryScreenNote("Lesson: defeat the waves, then follow the white dot and hold RB");
-        Log("ENTRY lesson note shown");
-    }
 }
 static void EntryCoverFight(void) {
     // Fallback TrainAttachArena opens a history row before CreateDynamic runs.
@@ -80,7 +64,7 @@ static void EntryCoverBegin(ArenaRow* r) {
     const int tip = p_entryTip ? p_entryTip(1) : 0; // answer the press-to-continue tip; 0 if the menu overlay is off
     Log("ENTRY COVER begin: mission 0x%X, native/fallback wait, hard limit 90000 ms, tip confirm %s", r ? r->mission : 0, tip ? "armed" : "NOT armed");
 }
-// #78735: Boss Rematch calls this on the game thread, like Nioh3Training_NativeEntryResult.
+// #78735: the Trips tool calls this on the game thread, like Nioh3Training_NativeEntryResult.
 static int TrScrollCover(const char* name, int on) {
     if (!on) { if (g_entry_scroll) EntryCoverEnd("scroll trip ready"); return 1; }
     EntryCoverEnd("replaced entry");
@@ -251,12 +235,13 @@ static void ByTick(void) {
     for (int j = 0; j < n; ++j) {
         const uint64_t a = cur[j];
         if (!a || a == me || InSp(a)) continue;
+        { const uint32_t h = *(uint32_t*)(a + 4); if ((g_watch && h == g_watch_id) || (g_bm.active && h == g_bm.id)) continue; }  // our own boss, not in the list yet
         float pos[4]; memcpy(pos, (void*)(a + 0x110), sizeof pos);
         if (!ByNear(pos, g_tr.bp, g_cfg_by_radius)) continue;
         { int d = 0; while (d < g_by_ndel && g_by_del[d] != a) ++d; if (d < g_by_ndel) continue; }
         if (g_cfg_by_remove && g_by_ndel < BY_MAX) {
             int ok = 1; __try { ActorDelete(a); } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; g_cfg_by_remove = 0; }
-            if (ok) { g_by_removed++; g_by_del[g_by_ndel++] = a; Log("BYSTANDER removed actor %p handle %08X pos %.0f %.0f %.0f: native delete 2BF7E8 for the Practice arena session", (void*)a, *(uint32_t*)a, pos[0], pos[1], pos[2]); continue; }
+            if (ok) { g_by_removed++; g_by_del[g_by_ndel++] = a; Log("BYSTANDER removed actor %p handle %08X pos %.0f %.0f %.0f: queued for removal for the Practice arena session", (void*)a, *(uint32_t*)a, pos[0], pos[1], pos[2]); continue; }
             Log("BYSTANDER delete faulted, PracticeBystanderRemove off: holding instead");
         }
         int k = 0; while (k < g_by.n && g_by.a[k] != a) ++k;
@@ -305,7 +290,7 @@ static void FightNowMenuLine(void) {
 N3T_API int Nioh3Training_FightNow(uint32_t mission) {
     FightNowMenuLine();
     if (!FightResolved()) return 0;  // #194914
-    if (TrDlcBlockMission(mission)) { g_arena_only_next = 0; g_practice_next = 0; Log("FIGHTNOW mission 0x%X: refused (Buy DLC support Team Ninja!)", mission); return 0; }
+    if (TrDlcBlockMission(mission)) { g_arena_only_next = 0; g_practice_next = 0; Log("FIGHTNOW mission 0x%X: refused (%s)", mission, N3BlockWhy(TrDlcBlockMission(mission))); return 0; }
     g_pick = 0;
     // the loading screen's mode (trip_label_calc.h): Train in this arena (no boss) and Training page picks are Training, the rest Boss Matches
     TripOwnSet(g_arena_only_next || g_practice_next ? N3TRIP_TRAINING : N3TRIP_BOSS_MATCH, g_arena_only_next ? 0 : mission, mission, "Fight now");
@@ -336,27 +321,12 @@ N3T_API void Nioh3Training_SetArenaOnlyNext(int on) { g_arena_only_next = on != 
 N3T_API int Nioh3Training_FightNowChr(uint32_t chr) {
     FightNowMenuLine();
     if (!FightResolved()) return 0;  // #194914
-    if (TrDlcBlockChr(chr)) { Log("FIGHTNOW chr %u: refused (Buy DLC support Team Ninja!)", chr); return 0; }
+    if (TrDlcBlockChr(chr)) { Log("FIGHTNOW chr %u: refused (%s)", chr, N3BlockWhy(TrDlcBlockChr(chr))); return 0; }
     ArenaRow* r = FindRowChr(chr);
     if (!r) { Log("FIGHTNOW chr %u: no arena row", chr); return 0; }
-    if (TrDlcBlockMission(r->mission)) { Log("FIGHTNOW chr %u mission 0x%X: refused (Buy DLC support Team Ninja!)", chr, r->mission); return 0; }
+    if (TrDlcBlockMission(r->mission)) { Log("FIGHTNOW chr %u mission 0x%X: refused (%s)", chr, r->mission, N3BlockWhy(TrDlcBlockMission(r->mission))); return 0; }
     g_pick = r; Log("FIGHTNOW chr %u -> %s (%s) kind %s, mission 0x%X world 0x%02X", chr, r->id, r->name, r->kind, r->mission, r->world);
     TripOwnSet(N3TRIP_TRAINING, r->mission, r->mission, "Fight now chr");  // roster / Boss A-B pages
     int inside = g_fd.inside; g_fd.inside = 1; // explicit roster API has no native caller; keep its legacy swap synchronous
     g_native_roster = 1; int ok = FightNowEntry(r->mission); g_native_roster = 0; g_fd.inside = inside; return ok;
-}
-// Site report #7 (human #65467) / #95193: the trip state behind "script item/gear changes are skipped" and the sandbox style switch are the
-// Trips tool's (tools/trips/trips_keepgear.h; Core ctx key N3CTX_TRIP_KEEPGEAR, shared/abi/trips_abi.h). Kept as a thin forwarder.
-N3T_API int Nioh3Training_KeepGear(void) { return g_tv ? g_tv->KeepGear() : 0; }
-// #65732 bug 3: the Fight-now start point of a mission from this game-data table, for Boss Rematch rows whose catalogue has none.
-// p4 = player x y z yaw, b3 = boss x y z; 0 = no usable row.
-N3T_API uint32_t Nioh3Training_ArenaStart(uint32_t mission, float* p4, float* b3) {
-    for (int i = 0; i < g_nrows; ++i) {
-        const ArenaRow* r = &g_rows[i];
-        if (r->mission != mission || r->id[0] == 'S' || !r->start || !strcmp(r->kind, "summon")) continue;
-        if (p4) memcpy(p4, r->p, sizeof r->p);
-        if (b3) memcpy(b3, r->b, sizeof r->b);
-        return r->start;
-    }
-    return 0;
 }

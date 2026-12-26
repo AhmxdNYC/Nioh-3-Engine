@@ -19,6 +19,7 @@
 #include "bkstats.h"
 #include "clockhealth_core.h"
 #include "hitchlog.h"
+#include "hitchwho.h"
 #include "dg_feed.h"
 #include "memstats.h"
 #include "perfsnap.h"
@@ -405,6 +406,7 @@ void NoteWaitSlow(int stage, int64_t t0, int64_t t1) {
 void FramesResume() {
     AcquireSRWLockExclusive(&g_lock);
     g_prev.valid = false;
+    hitchwho::OnFrame(0, 0);
     ReleaseSRWLockExclusive(&g_lock);
 }
 
@@ -449,6 +451,7 @@ void OnGamePresent(int64_t now) {
     }
     g_gameTid = tid;
     g_prev = cur;
+    hitchwho::OnFrame(now, tid);
     ReleaseSRWLockExclusive(&g_lock);
 }
 
@@ -465,6 +468,7 @@ void Start(const StartInfo& si) {
     g_t0 = Now();
     if (g_log) g_log("HitchLog = %d, HitchLogMs = %d%s", on, ms, on ? " (one HITCH line per game-thread present gap over the threshold)" : "");
     if (!on) return;
+    hitchwho::Start(g_log, si.iniPath);
     perfsnap::SetHitchThresholdMs(ms);  // #98471: reports carry every freeze
     ClockStartLine();  // #166315 CLOCK start line (registry + cpuid, once)
     if (HANDLE h = CreateThread(nullptr, 0, AdapterThread, nullptr, 0, nullptr)) CloseHandle(h);

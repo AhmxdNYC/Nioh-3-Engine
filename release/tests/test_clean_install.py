@@ -30,14 +30,16 @@ OURS = {
     "Mods/DarkRealm/manifest.ini": b"[Mod]", "Mods/TokoyamiWatch/Nioh3TokoyamiWatch.dll": b"tk", "Mods/PlayerLog/Nioh3PlayerLog.dll": b"pl",
     "Mods/BossRematch/Nioh3BossRematch.dll": b"br", "Mods/BossRematch/Nioh3BossRematch.ini": b"[B]",
     "Performance/EngineFix/Nioh3EngineFix.dll": b"ef", "Performance/EngineFix/Nioh3EngineFix.ini": b"[Overlay]\r\nFpsCounter=1\r\n",
-    "Performance/EngineFix/.shrine-reload": b"x", "Performance/EngineFix/Nioh3EngineFix.log": b"log",
+    "Performance/EngineFix/.shrine-reload": b"x", "Performance/EngineFix/Nioh3EngineFix_pj/pl_win_dgpu_sm68.bin": b"start-up library", "Performance/EngineFix/Nioh3EngineFix.log": b"log",
 }
 # Made by Mod Forge from the outfits: left in a new install they would tell the game's menu that outfits are on before they are built again.
 MADE = {"shrine-outfits.tsv": b"outfits", "shrine-outfit-body.tsv": b"plan"}
 DATA = {
     "Nioh3Training_scores.tsv": b"scores", "Mods/BossRematch/Nioh3BossRematch_rush_records.tsv": b"rush records",
-    "Mods/BossRematch/Nioh3BossRematch_bossrush.txt": b"rush lists", "Mods/BossRematch/Nioh3BossRematch_favorites.txt": b"B 12\r\nT dojo\r\n",
+    "Mods/BossRematch/Nioh3BossRematch_bossrush.txt": b"rush lists", "Mods/Tools/Bosses/Nioh3Bosses_favorites.txt": b"R1CBC\r\nE-12\r\n",
     "Mods/Training/Nioh3Training_learned.ini": b"learned",
+    "Nioh3EngineFix_pj/pj_win_dgpu_sm68.bin": b"older shaders", "Nioh3EngineFix_pj/pj_win_apu_sm68.bin": b"apu shaders",
+    "Performance/EngineFix/Nioh3EngineFix_pj/pj_win_dgpu_sm68.bin": b"learned shaders",
 }
 CARRY = {"shrine-skins/kimono/a.g1m": b"mesh", "Nioh3Outfits.state": b"on", "shrine-names.json": b"{}",
          "Nioh3Mod_shader_dx12/original/0x1.file": b"game shader"}
@@ -148,6 +150,37 @@ class Tidy(Base):
 
 
 class Clean(Base):
+    def test_the_old_favorites_become_the_one_list(self):
+        old = b"B R1CBC\r\nB E02\r\nT R1CBC\r\nT S-1\nx\r\nB \r\nC R2\r\nB bad id\r\nB " + b"9" * 32 + b"\r\n"
+        for where in ("Mods/BossRematch/", ""):
+            with self.subTest(where):
+                self.setUp()
+                self.old_install()
+                (self.game / "Mods/Tools/Bosses/Nioh3Bosses_favorites.txt").unlink()
+                self.put(self.game, {where + "Nioh3BossRematch_favorites.txt": old, where + "Nioh3BossRematch_arenas.tsv": b"0x1CBC\t1"})
+                r = self.clean()
+                mods = r["layout"].mods
+                self.assertEqual((mods / "Tools/Bosses/Nioh3Bosses_favorites.txt").read_bytes(), b"R1CBC\r\nE02\r\nS-1\r\n")
+                self.assertEqual((mods / "BossRush/Nioh3BossRematch_arenas.tsv").read_bytes(), b"0x1CBC\t1")
+                self.assertFalse((mods / "BossRematch").exists())  # nothing of the old mod is left for Boss Rush to take over a second time
+                self.assertEqual((r["backup"] / where / "Nioh3BossRematch_favorites.txt").read_bytes(), old)
+
+    def test_favorites_an_update_converted_stay(self):
+        self.old_install()
+        self.put(self.game, {"Mods/Tools/Bosses/Nioh3Bosses_favorites.txt": b"R1\r\nMINE\r\n"})  # the update took the old file away
+        self.assertEqual((self.clean()["layout"].mods / "Tools/Bosses/Nioh3Bosses_favorites.txt").read_bytes(), b"R1\r\nMINE\r\n")
+
+    def test_arena_points_of_boss_rush_itself(self):
+        self.old_install()
+        self.put(self.game, {"Mods/BossRush/Nioh3BossRematch_arenas.tsv": b"new", "Mods/BossRematch/Nioh3BossRematch_arenas.tsv": b"old"})
+        self.assertEqual((self.clean()["layout"].mods / "BossRush/Nioh3BossRematch_arenas.tsv").read_bytes(), b"new")
+
+    def test_a_newer_favorites_list_wins(self):
+        self.old_install()
+        self.put(self.game, {"Mods/BossRematch/Nioh3BossRematch_favorites.txt": b"B OLD\r\n"})
+        r = self.clean()
+        self.assertEqual((r["layout"].mods / "Tools/Bosses/Nioh3Bosses_favorites.txt").read_bytes(), b"R1CBC\r\nE-12\r\n")
+
     def check_result(self, r):
         lay, backup = r["layout"], r["backup"]
         for rel, data in OURS.items():
@@ -165,14 +198,14 @@ class Clean(Base):
             self.assertEqual(lay.target(rel).read_bytes(), data, rel)
         self.assertEqual((lay.mods / "StyleMeter/Nioh3StyleMeter_scores.tsv").read_bytes(), b"scores")
         self.assertFalse((lay.engine / "Nioh3Training_scores.tsv").exists())
-        self.assertEqual((lay.mods / "Training/Nioh3Training_favorites.txt").read_bytes(), b"T dojo\r\n")
         self.assertEqual((lay.mods / "Tools/Combat/Nioh3Combat_learned.ini").read_bytes(), b"learned")
         rush = lay.mods / "BossRush"
         self.assertEqual((rush / "Nioh3BossRush_records.tsv").read_bytes(), b"rush records")
         self.assertEqual((rush / "Nioh3BossRush_lists.txt").read_bytes(), b"rush lists")
-        self.assertEqual((rush / "Nioh3BossRush_favorites.txt").read_bytes(), b"T dojo\r\n")
-        self.assertEqual((lay.mods / "BossRematch/Nioh3BossRematch_favorites.txt").read_bytes(), b"B 12\r\nT dojo\r\n")
+        self.assertEqual((lay.mods / "Tools/Bosses/Nioh3Bosses_favorites.txt").read_bytes(), b"R1CBC\r\nE-12\r\n")
         self.assertEqual((lay.mods / "Training/Nioh3Training_learned.ini").read_bytes(), b"learned")
+        self.assertEqual({p.name: p.read_bytes() for p in (lay.engine / "Performance/EngineFix/Nioh3EngineFix_pj").iterdir()},
+                         {"pj_win_dgpu_sm68.bin": b"learned shaders", "pj_win_apu_sm68.bin": b"apu shaders"})
         for rel in m.FILES:  # default settings, new files
             if rel != "Nioh3Engine.ini":
                 self.assertEqual(lay.target(rel).read_bytes(), self.files[rel], rel)

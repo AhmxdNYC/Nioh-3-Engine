@@ -21,7 +21,7 @@
 #include "../../common/padcard.h"
 #include "../../perf/extraperf.h"
 #include "../../perf/samelook.h"
-#include "../../shared/fp_ctx_keys.h"
+#include "../../shared/abi/present_abi.h"
 
 using efpatch::DepsOk;
 using efrt::Log;
@@ -144,7 +144,7 @@ Result Run(const Params& p) {
     effeatures::InstallTo(wcmem::kW2, fixCtx);
     {
         const Nioh3CoreApi* core = efctx::Core();
-        fixCtx.framePacingReady = core && core->ctx_get && core->ctx_get(N3CTX_FP_VRR_READY, 0);
+        fixCtx.framePacingReady = core && core->ctx_get && core->ctx_get(N3CTX_PRESENT_PACED, 0);
     }
     fixCtx.physCores = p.physCores;
     fixCtx.fewCoresMax = p.fewCoresMax;

@@ -25,9 +25,9 @@
 //   int Nioh3SoulCores_SoulCoreFastSpeedSet(int x10)               sets it (clamped), live + saved; returns the value now in effect
 //     (API version 3, TASK #136502: call 3 Fast summon + its one speed factor)
 //     (API version 4, TASK #136987: call 2 retired; Set(id, 2) stores Transform, Get never returns 2)
-//   int Nioh3SoulCores_SoulCoreDamageGet(void)                     'Soul core damage' % for every core's yokai hits (10..1000, 100 = normal), read from Core ctx assist.ps.soulcore_dmg; -1 = no publisher
-//   int Nioh3SoulCores_SoulCoreDamageSet(int pct)                  S25: read only, always -1 (the value is Training's; set it on Training's Practice page)
-//   int Nioh3SoulCores_SoulCoreActorIs(uint64_t chr)               1 = chr is a soul-core yokai seen in the last 60 s (what Training's damage hook asks), 2 = the same while/after it hit in a Soul Transformation form (TASK #148044)
+//   int Nioh3SoulCores_SoulCoreDamageGet(void)                     damage of every summoned core's yokai in % (10..1000, 100 = normal), [SoulCore] SoulCoreDamagePct
+//   int Nioh3SoulCores_SoulCoreDamageSet(int pct)                  sets it (clamped), live + saved; returns the value now in effect
+//   int Nioh3SoulCores_SoulCoreActorIs(uint64_t chr)               1 = chr is a soul-core yokai seen in the last 60 s (what soul core damage asks per hit), 2 = the same while/after it hit in a Soul Transformation form (TASK #148044)
 // Pure logic, no game reads: tested offline by mod/soulcores/tests/soul_core_api_test.cpp (soulcores\build.bat).
 #pragma once
 #include <stdint.h>

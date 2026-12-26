@@ -22,6 +22,7 @@ void Start(const StartInfo& info);
 // Any thread; 0 without the tool.
 int64_t Frames();       // frames the game itself presented (no generated ones)
 bool Rates(N3PrRates& out);  // the newest window of frame rates (shared/abi/present_abi.h), false = none yet
+bool NoGeneratedFrames();    // measured, and no generated frames reach the screen
 int64_t LastPresent();  // QPC of the newest Present on any swapchain, 0 = none yet
 
 }  // namespace efpresent

@@ -18,7 +18,7 @@ static int GaStateOf(uint64_t c, int f, uint64_t row) {   // SL_ST_*
 static uint64_t g_ga_free_c;   // spin_punish.h: he needs no turn for the move that is started right now
 // RxForce / RxPick / squad rules ask: may he start this move now? id 0 = an attack in general
 static int GaForceMay(uint64_t c, uint32_t id, int take) {
-    if (!g_ga_enable || !g_ga_ready || (c && c == g_ga_free_c)) return 1;
+    if (!g_ga_enable || !g_ga_ready || (c && c == g_ga_free_c && !g_su_on)) return 1;
     const DWORD now32 = GetTickCount(); const uint64_t row = RxRow(RxCtrl(c)), pl = PlayerChar(); if (!row || !pl) return 1;
     const int f = RxFileOf(c, row, now32); int last = 0;
     const int att = !id || GaIsAttack(f, id, 0, &last), grab = id && (SqFind(SQ_B_GRAB, f, id) || GiIsInit(f, id));

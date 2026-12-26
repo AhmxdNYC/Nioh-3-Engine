@@ -68,6 +68,8 @@ void OnPsoCreated(HRESULT hr, void** pp, const D3D12_GRAPHICS_PIPELINE_STATE_DES
     }
     // If shader replacement is active the original description is not authoritative.
     if (replaced) m.reject |= vrsselect::Unknown;
+    else if (d && (m.shadowBlur=vrsselect::ShadowBlurKind(copy,r.copy))!=0) InterlockedIncrement(&vrsselect::g_shadowBlurPsos);
     static_cast<ID3D12PipelineState*>(*pp)->SetPrivateData(vrsselect::kMeta,sizeof m,&m);
+    InterlockedIncrement(&vrsselect::g_psoCreates);  // before the game gets the pipeline
 }
 }  // namespace vrscap

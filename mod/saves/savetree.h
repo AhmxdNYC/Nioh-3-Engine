@@ -10,6 +10,7 @@
 #endif
 #include <windows.h>
 #include <bcrypt.h>
+#include <functional>
 #include <map>
 #include <stdexcept>
 #include <string>
@@ -20,6 +21,13 @@ namespace savetree {
 
 struct Refuse : std::runtime_error { using std::runtime_error::runtime_error; };
 [[noreturn]] void Fail(const std::string& why);
+struct Held : Refuse { using Refuse::Refuse; };  // a rename Windows still denied (5, 32) after kHeldMs
+
+// A virus scanner or an indexer that has a file open for a moment makes a rename fail with 5 (denied) or 32 (in use). Only these two are
+// tried again, for kHeldMs after the first failure; `ready` runs before every try and throws when the rename must not happen any more.
+// Returns 0 or the last error. It sleeps: only for the save worker (savelib's StartOp), never for a thread of the game.
+constexpr ULONGLONG kHeldMs = 2000;
+DWORD Patiently(const std::function<BOOL()>& rename, const std::function<void()>& ready = {}, ULONGLONG waitMs = kHeldMs);
 
 // ---- strings / paths
 std::string U8(const std::wstring& w);

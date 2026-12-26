@@ -116,6 +116,11 @@ class Decide(unittest.TestCase):
         nb, _ = pk.decide("Mods/A/a.ini", b"[A]\r\nX=1\r\n", {"Mods/A/a.ini": p}, set(), None, None)
         self.assertEqual(nb, b"[A]\r\nX=2\r\n")
 
+    def test_shipped_ini_beside_the_mod_needs_no_rebuild(self):
+        p = self.src("a.ini", b"[A]\nX=2\n")
+        name = "Mods/A/a.ini.default"
+        self.assertEqual(pk.decide(name, b"[A]\nX=1\n", {name: p}, set(), None, None)[0], b"[A]\nX=2\n")
+
     def test_keep_list_and_forge(self):
         self.assertIsNone(pk.decide("SaveSlots-after-exit.pyz", b"x", {}, {"Nioh3EngineFix"}, None, None)[0])
         ual = pk.asi_loader()  # the ASI loader comes from the pin, not from the previous zip
@@ -263,6 +268,9 @@ class LayoutDelta(unittest.TestCase):
         self.assertEqual(drop, {"Mods/DarkRealm/Nioh3DarkRealm.dll", "Mods/PlayerLog/Nioh3PlayerLog.dll"})
         add, _ = pk.layout_delta("combined", old, self.sl(src), src, {"tools/trips"})
         self.assertEqual(set(add), {"Mods/Tools/PlayerLog/Nioh3PlayerLog.dll"}, "the combined zip leaves player .ini files out")
+        src["Mods/A/Nioh3A.ini.default"] = src["Mods/A/Nioh3A.ini"]  # new in an unbuilt mod: text, and not the player's
+        add, _ = pk.layout_delta("combined", old, self.sl(src), src, {"tools/trips"})
+        self.assertIn("Mods/A/Nioh3A.ini.default", add)
 
     def test_new_built_member_needs_its_module_rebuilt(self):
         src = {"Mods/Tools/Trips/Nioh3Trips.dll": fr.ROOT / "mod/tools/trips/build.bat"}
@@ -273,6 +281,13 @@ class LayoutDelta(unittest.TestCase):
         src = {"Mods/A/a.dll": fr.ROOT / "mod/weather/build.bat"}
         with self.assertRaises(SystemExit):
             pk.layout_delta("full-install", ["Mods/A/a.dll", "Mods/Gone/g.dll"], self.sl(src), src, {"weather"})
+
+    def test_after_the_last_old_version_a_removal_needs_no_reason(self):
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / "a.dll"
+            src.write_bytes(b"a")
+            _, drop = pk.layout_delta("combined", ["Mods/A/a.dll", "Mods/Gone/g.tsv"], self.sl({"Mods/A/a.dll": src}), {"Mods/A/a.dll": src}, set(), True)
+        self.assertEqual(drop, {"Mods/Gone/g.tsv"})
 
     def test_module_of_tools(self):
         self.assertEqual(pk.module_of(fr.ROOT / "mod/tools/trips/build/Nioh3Trips.dll"), "tools/trips")
@@ -359,7 +374,7 @@ class SiteFeed(unittest.TestCase):
         "\n", "\r\n").encode() + b"\r\n"
 
     SL = types.SimpleNamespace(SOURCES={"Performance/EngineFix/Nioh3EngineFix.dll": None},
-                               layout=types.SimpleNamespace(RETIRED=(), RELOCATED={}), asset_name=lambda r: r.rsplit("/", 1)[-1])
+                               layout=types.SimpleNamespace(RETIRED=(), RELOCATED={}, FILES=()), asset_name=lambda r: r.rsplit("/", 1)[-1])
 
     def test_retags_rehashes_keeps_format(self):
         out = sf.build(self.RAW, {"Nioh3EngineFix.dll": "a" * 64}, "2.0.28", "2.0.28: fix", sl=self.SL)
@@ -369,6 +384,88 @@ class SiteFeed(unittest.TestCase):
         self.assertEqual(d["files"][0]["sha256"], "a" * 64)
         self.assertTrue(out.endswith(b"\r\n") and b"\r\n  \"" in out)
         sf.updater_validate()(d)
+
+    def test_split_release_and_back(self):  # publish_github.py --split-files
+        sums = {"Nioh3EngineFix.dll": "a" * 64}
+        split = sf.build(self.RAW, sums, "2.0.28", "2.0.28: fix", sl=self.SL, split_files=True)
+        self.assertIn("/download/files-v2.0.28/Nioh3EngineFix.dll", json.loads(split)["files"][0]["url"])
+        sf.updater_validate()(json.loads(split))
+        for again, tag in ((True, "files-v2.0.30"), (False, "v2.0.30")):
+            d = json.loads(sf.build(split, sums, "2.0.30", "2.0.30: more", sl=self.SL, split_files=again))
+            self.assertIn(f"/download/{tag}/Nioh3EngineFix.dll", d["files"][0]["url"])
+
+    def site(self, routes, api="stable2"):
+        t = tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        live = Path(t.name) / "live"
+        (live / "api").mkdir(parents=True)
+        (live / "fallback").mkdir()
+        (live / "api/latest.py").write_text(f'KINDS = ("{api}",)')
+        (live / "vercel.json").write_text(json.dumps({"rewrites": routes}))
+        (live / "fallback/stable2.json").write_bytes(self.RAW)
+        return live, Path(t.name) / "stage", Path(t.name) / "backup"
+
+    def test_the_first_list_after_2_0_30_and_the_next(self):
+        live, staged, backup = self.site([sf.ROUTE], "stable3")
+        out = live.parent
+        (out / "SHA256SUMS.txt").write_text("a" * 64 + "  Nioh3EngineFix.dll\n")
+        with mock.patch.object(sf, "load_layout", return_value=self.SL), mock.patch.object(sf.subprocess, "run") as run, \
+             contextlib.redirect_stdout(io.StringIO()):
+            for version in ("2.0.31", "2.0.32"):
+                sf.stage(live, out, version, f"{version}: news of {version}", staged)
+                sf.deploy(live, staged, backup)
+                self.assertEqual(json.loads((live / "fallback/stable3.json").read_bytes())["version"], version)
+        self.assertEqual(run.call_count, 2)
+        self.assertEqual(json.loads((backup / "stable3.json").read_bytes())["version"], "2.0.31")
+        self.assertEqual((live / "fallback/stable2.json").read_bytes(), self.RAW, "the list of the old updaters stays")
+
+    def test_no_deploy_while_the_site_cannot_serve_the_list(self):
+        for routes, api, why in (([], "stable3", "no route"), ([sf.ROUTE], "stable2", "does not know")):
+            live, staged, backup = self.site(routes, api)
+            (staged / "fallback").mkdir(parents=True)
+            (staged / "fallback" / sf.FEED).write_bytes(self.RAW)
+            with mock.patch.object(sf.subprocess, "run") as run, self.assertRaisesRegex(SystemExit, why):
+                sf.deploy(live, staged, backup)
+            run.assert_not_called()
+            self.assertFalse((live / "fallback" / sf.FEED).exists())
+
+    def test_the_updater_reads_that_list(self):
+        self.assertIn(f'MANIFEST_URL = "{sf.LIVE}"', (rl.ROOT / "tools/updater/updater.py").read_text(encoding="utf-8"))
+        self.assertIn(sf.LIVE, (rl.ROOT / "tools/updater/Nioh3Updater.ini").read_text(encoding="utf-8"))
+
+    def test_the_smoke_test_after_2_0_30_starts_from_the_new_layout(self):
+        a, b = Path("prev"), Path("out")
+        self.assertEqual(rl.smoke_start(a, "2.0.30", b, "2.0.31"), b / "Nioh3-2.0.31-manual-setup.zip")
+        self.assertEqual(rl.smoke_start(a, "2.0.31", b, "2.0.32"), a / "Nioh3-2.0.31-manual-setup.zip")
+
+    def test_the_previous_release_may_be_split(self):
+        known = {"v2.0.30": {"Nioh3-Setup.exe": "s", "SHA256SUMS.txt": "x"}, "files-v2.0.30": {"Core.dll": "c", "SHA256SUMS.txt": "y"},
+                 "v2.0.29": {"Core.dll": "c", "SHA256SUMS.txt": "z"}}
+        with mock.patch.object(rl, "release_digests", side_effect=known.get):
+            self.assertEqual(rl.prev_digests("v2.0.30"), {"Nioh3-Setup.exe": "s", "Core.dll": "c"})
+            self.assertEqual(rl.prev_digests("v2.0.29"), known["v2.0.29"])
+            with self.assertRaises(SystemExit):
+                rl.prev_digests("v9.9.9")
+
+    def test_no_pc_loads_the_mod_forge_of_the_other_system(self):
+        exe, tgz = "Nioh3ModForge.exe", "Nioh3-Mod-Forge-Linux.tar.gz"
+        raw = json.loads(self.RAW)
+        raw["files"] += [{"name": n, "sha256": "0" * 64, "url": raw["files"][0]["url"].replace("Nioh3EngineFix.dll", n)} for n in (tgz, exe)]
+        sums = {n: "a" * 64 for n in ("Nioh3EngineFix.dll", exe, tgz)}
+
+        def feed(app, before):
+            with mock.patch.dict(os.environ, {"N3_FORGE_APP": app}):
+                d = json.loads(sf.build(json.dumps(before, indent=2).encode(), sums, "2.0.28", "2.0.28: fix", sl=self.SL))
+            sf.updater_validate()(d)
+            return d, {f["name"]: f.get("os") for f in d["files"]}
+        d, got = feed("old", raw)
+        self.assertEqual(got, {"Performance/EngineFix/Nioh3EngineFix.dll": None, exe: None, tgz: None})
+        d, got = feed("new", raw)
+        self.assertEqual(got, {"Performance/EngineFix/Nioh3EngineFix.dll": None, exe: "windows"})
+        self.assertEqual(feed("new", d)[1], got)
+        d, got = feed("old", d)  # and back
+        self.assertEqual(got, {"Performance/EngineFix/Nioh3EngineFix.dll": None, exe: None, tgz: None})
+        self.assertTrue(all("/v2.0.28/" in f["url"] and f["sha256"] == "a" * 64 for f in d["files"]))
 
     def test_news_over_240_refused(self):
         with self.assertRaises(SystemExit):
@@ -411,6 +508,11 @@ class SiteFeed(unittest.TestCase):
         sums = {sl.asset_name(r): "a" * 64 for r in sl.SOURCES}
         d = json.loads(sf.build(raw, sums, "2.0.28", "2.0.28: n", sl=sl))
         self.assertEqual({f["name"] for f in d["files"]}, set(sl.SOURCES))
+        # the first list after 2.0.30, from one with files that no layout knows any more
+        raw = raw.replace(b"2.0.27", b"2.0.30").replace(b"Mods/DarkRealm/Nioh3DarkRealm.dll", b"Mods/Training/Nioh3Training_arenas.tsv")
+        d = json.loads(sf.build(raw, sums, "2.0.31", "2.0.31: n", sl=sl))
+        self.assertEqual({f["name"] for f in d["files"]}, set(sl.SOURCES))
+        sf.updater_validate()(d)
 
 
 class BuildShards(unittest.TestCase):
@@ -568,7 +670,7 @@ class ReleaseNotes(unittest.TestCase):
 class SiteNews(unittest.TestCase):
     RAW = json.dumps({"schema": 2, "version": "2.0.27", "news": "2.0.27: old text.", "files": [
         {"name": "a.dll", "sha256": "", "url": "https://h.example/v2.0.27/a.dll"}]}).encode()
-    SL = types.SimpleNamespace(SOURCES={"a.dll": None}, layout=types.SimpleNamespace(RETIRED=(), RELOCATED={}), asset_name=lambda r: r)
+    SL = types.SimpleNamespace(SOURCES={"a.dll": None}, layout=types.SimpleNamespace(RETIRED=(), RELOCATED={}, FILES=()), asset_name=lambda r: r)
 
     def test_news_of_another_version_or_the_last_release_is_refused(self):
         sums = {"a.dll": "a" * 64}

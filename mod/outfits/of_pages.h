@@ -22,9 +22,8 @@ inline const char* (*g_notReady)() = nullptr;  // why a pick can't be checked ye
 inline void Cells(const ofpage::Row& r, char* label, size_t lcap, char* value, size_t vcap) {
     const size_t vl = strlen(r.value);
     const bool step = vl > 4 && r.value[0] == '<' && r.value[vl - 1] == '>';  // "< Hide >": the host draws the arrows itself
-    const bool worn = r.state[0] && !step;                                    // "Wearing" stays next to the value, in its color
     if (step) snprintf(value, vcap, "%.*s  Left / Right", (int)vl - 4, r.value + 2);
-    else snprintf(value, vcap, "%s%s%s", worn ? r.state : "", worn ? "  " : "", r.value);
+    else snprintf(value, vcap, "%s", r.value);
     snprintf(label, lcap, "%s%s%s", r.label, r.state[0] && step ? "  " : "", r.state[0] && step ? r.state : "");
     constexpr size_t kText = sizeof(N3PkLine::text) - 2;  // the tab and the NUL
     size_t keep = kText > strlen(value) ? kText - strlen(value) : 0;
@@ -49,7 +48,8 @@ inline bool NeedsGame(int id) {  // a pick that is checked against the game's ow
 }
 inline void KitAct(N3Pk*, int, int id, uint32_t a) {
     const int dir = a == N3PG_LEFT ? -1 : a == N3PG_RIGHT ? 1 : 0;
-    const char* why = dir == 0 && NeedsGame(id) && g_notReady ? g_notReady() : nullptr;
+    const char* why = dir >= 0 && NeedsGame(id) && g_notReady ? g_notReady() : nullptr;
+    if (why && ofpage::IsOn(id, outfits::PlanNow())) why = nullptr;  // turning one off needs no check
     if (why) {
         snprintf(outfits::g_status, sizeof outfits::g_status, "%s", why);
         return;
@@ -126,6 +126,20 @@ template <int P> void Wrap(const N3PageProvider& kit) {
     g_kitLines[P] = kit.copy_lines;
     p.copy_lines = kit.copy_lines ? LinesP<P> : nullptr;
 }
+// Reset to defaults. Page 0, "Reset all mods" of the menu: the one setting, "Show on any armor". What you wear, your outfits and their body parts are no
+// settings and stay. It comes from the menu's thread with no page lock held (this mod has no "Reset this mod" row of its own).
+inline int32_t ResetDiffer(int32_t page) { return page ? ofpage::OutfitsDiffer(page) : outfitany::On() ? 1 : 0; }
+inline int32_t ResetTo(int32_t page) {
+    if (page) return ofpage::OutfitsReset(page);
+    bool ok = false;
+    for (int i = 0; i < 20 && !(ok = TryAcquireSRWLockExclusive(&g_ui) != 0); ++i) Sleep(5);  // the worker has the page side
+    if (!ok) return 1;
+    outfitany::Switch(false);
+    ReleaseSRWLockExclusive(&g_ui);
+    if (g_wake) g_wake();
+    return outfitany::On() ? 1 : 0;
+}
+inline const N3ResetOwner kReset = {sizeof kReset, N3RESET_F_HARMLESS, "Outfits", "Outfits", "What you wear stays.", ResetDiffer, ResetTo, nullptr};
 inline void Init() {
     Wrap<0>(OfKitOutfits_provider);
     Wrap<1>(OfKitBody_provider);

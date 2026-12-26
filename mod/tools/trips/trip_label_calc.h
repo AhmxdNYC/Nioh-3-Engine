@@ -2,9 +2,10 @@
 // shared by the Trips tool (tools/trips/trips_cover.h; moved from training/, batch C) and the offline test (tools/trips/tests/trip_label_test.c).
 //   Boss Rush, first boss / the arena trip : "Loading Boss Rush: <run>"      / "Arena: <arena>"
 //   Boss Rush, boss k of N (k > 1)          : "Boss Rush: <run> (k/N)"        / "<boss> - Arena: <arena>"
-//   Boss Match                              : "Boss Match: <boss>"            / "Arena: <arena>"
+//   A sender with its own name for the run (what: "Boss run") has it in place of "Boss Rush".
+//   Boss Rush > One boss                    : "One boss: <boss>"              / "Arena: <arena>"
 //   Training                                : "Training: <boss or arena>"     / "Arena: <arena>" (" (no boss)" for an arena-only trip)
-// A missing name falls back to a generic line ("Loading Boss Rush", "Loading Boss Match", "Loading Training", "Entering the arena...").
+// A missing name falls back to a generic line ("Loading Boss Rush", "Loading the boss fight", "Loading Training", "Entering the arena...").
 // Lines are cut to N3TL_TITLE_MAX / N3TL_DETAIL_MAX characters by shortening the names with "..." (the prefix and "(k/N)" stay), so they
 // fit EngineFix's title / stage buffers (64 / 96) and the screen at 1280 px wide (8 px glyphs at scale 2 from 6 % of the width).
 #pragma once
@@ -106,6 +107,7 @@ static inline void N3TlMerge(N3TripLabel* own, const N3TripLabel* sent) {
     if (N3TlKnown(sent->run)) N3TlCopyName(own->run, sizeof own->run, sent->run);
     if (N3TlKnown(sent->boss)) N3TlCopyName(own->boss, sizeof own->boss, sent->boss);
     if (N3TlKnown(sent->arena)) N3TlCopyName(own->arena, sizeof own->arena, sent->arena);
+    if (N3TlKnown(sent->what)) N3TlCopyName(own->what, sizeof own->what, sent->what);
     if (sent->bossMission) own->bossMission = sent->bossMission;
     if (sent->arenaMission) own->arenaMission = sent->arenaMission;
 }
@@ -128,18 +130,22 @@ static inline void N3TlLines(const N3TripLabel* l, char* title, size_t tn, char*
     switch (mode) {
     case N3TRIP_BOSS_RUSH: {
         const int counted = k >= 1 && total >= k;
+        char what[sizeof l->what] = "", pre[40];
+        if (N3TlKnown(l->what)) N3TlCopyName(what, sizeof what, l->what);
+        if (!what[0]) snprintf(what, sizeof what, "Boss Rush");
         if (counted && k > 1) {  // the next boss of a run that is already going
-            char kn[32];
-            snprintf(kn, sizeof kn, hasRun ? " (%d/%d)" : "Boss Rush (%d/%d)", k, total);
-            if (hasRun) N3TlFit(title, tn, N3TL_TITLE_MAX, "Boss Rush: ", run, kn);
+            char kn[48];
+            snprintf(kn, sizeof kn, "%s (%d/%d)", hasRun ? "" : what, k, total);
+            snprintf(pre, sizeof pre, "%s: ", what);
+            if (hasRun) N3TlFit(title, tn, N3TL_TITLE_MAX, pre, run, kn);
             else N3TlFit(title, tn, N3TL_TITLE_MAX, "", kn, "");
             if (hasBoss && hasArena) N3TlFit2(detail, dn, N3TL_DETAIL_MAX, "", boss, " - Arena: ", arena, "");
             else if (hasBoss) N3TlFit(detail, dn, N3TL_DETAIL_MAX, "", boss, "");
             else if (hasArena) N3TlFit(detail, dn, N3TL_DETAIL_MAX, "Arena: ", arena, "");
             else N3TlFit(detail, dn, N3TL_DETAIL_MAX, "", N3TL_ENTERING, "");
         } else {
-            if (hasRun) N3TlFit(title, tn, N3TL_TITLE_MAX, "Loading Boss Rush: ", run, "");
-            else N3TlFit(title, tn, N3TL_TITLE_MAX, "", "Loading Boss Rush", "");
+            snprintf(pre, sizeof pre, "Loading %s%s", what, hasRun ? ": " : "");
+            N3TlFit(title, tn, N3TL_TITLE_MAX, pre, run, "");
             if (hasArena) N3TlFit(detail, dn, N3TL_DETAIL_MAX, "Arena: ", arena, "");
             else if (hasBoss) N3TlFit(detail, dn, N3TL_DETAIL_MAX, "", boss, "");
             else N3TlFit(detail, dn, N3TL_DETAIL_MAX, "", N3TL_ENTERING, "");
@@ -147,8 +153,8 @@ static inline void N3TlLines(const N3TripLabel* l, char* title, size_t tn, char*
         return;
     }
     case N3TRIP_BOSS_MATCH:
-        if (hasBoss) N3TlFit(title, tn, N3TL_TITLE_MAX, "Boss Match: ", boss, "");
-        else N3TlFit(title, tn, N3TL_TITLE_MAX, "", "Loading Boss Match", "");
+        if (hasBoss) N3TlFit(title, tn, N3TL_TITLE_MAX, "One boss: ", boss, "");
+        else N3TlFit(title, tn, N3TL_TITLE_MAX, "", "Loading the boss fight", "");
         break;
     case N3TRIP_TRAINING:
         if (hasBoss || hasArena) N3TlFit(title, tn, N3TL_TITLE_MAX, "Training: ", hasBoss ? boss : arena, "");

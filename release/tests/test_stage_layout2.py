@@ -85,7 +85,7 @@ class StageLayout2(unittest.TestCase):
     def test_bosses_tool_table_is_trainings_arena_table(self):
         """The Bosses tool's boss table ships from the one generated arena table (tools/auto_arena.py), so it cannot drift."""
         tool = st.SOURCES["Mods/Tools/Bosses/Nioh3Bosses.tsv"]
-        training = st.SOURCES["Mods/Training/Nioh3Training_arenas.tsv"]
+        training = REL.parent / "mod/Nioh3Training/Nioh3Training_arenas.tsv"
         self.assertEqual(tool.resolve(), training.resolve())
         self.assertEqual(tool.read_bytes(), training.read_bytes())
         self.assertIn("Mods/Tools/Bosses/Nioh3Bosses.tsv", im.FILES)
@@ -93,22 +93,25 @@ class StageLayout2(unittest.TestCase):
         self.assertIn("Tool=1", man)
 
     def test_bosses_tool_ships_the_catalogue_it_serves(self):
-        """The boss catalogue Boss Rush and Training's menu ask the Bosses tool for (bosses v4) is Boss Rematch's source file, shipped
-        in the tool's folder; the users open no file of another module."""
+        """The boss catalogue all three boss mods ask the Bosses tool for (bosses v4) is Boss Rush's source file, shipped
+        in the tool's folder only; the users open no file of another module and ship no copy."""
         rel = "Mods/Tools/Bosses/Nioh3Bosses_catalog.tsv"
-        self.assertEqual(st.SOURCES[rel].resolve(), st.SOURCES["Mods/BossRematch/Nioh3BossRematch_bosses.tsv"].resolve())
+        self.assertEqual(st.SOURCES[rel].resolve(), (REL.parent / "mod/bossrush/Nioh3BossRematch_bosses.tsv").resolve())
         self.assertIn(rel, im.FILES)
+        for copy in ("Mods/BossRematch/Nioh3BossRematch_bosses.tsv", "Mods/BossRush/Nioh3BossRush_bosses.tsv", "Mods/BossRush/Nioh3BossRush_arenas.tsv", "Mods/Training/Nioh3Training_arenas.tsv"):
+            self.assertNotIn(copy, im.FILES)
         self.assertFalse(im.is_player_ini(rel))
         self.assertIn("Nioh3Bosses_catalog.tsv", (REL.parent / "mod/tools/bosses/bosses.c").read_text(encoding="utf-8"))
-        for src in ("mod/training/menu/training_pages.cpp", "mod/training/menu/tr_pages.h", "mod/bossrush/bossrush_state.h"):
+        for src in ("mod/training/menu/training_pages.cpp", "mod/training/menu/tr_pages.h", "mod/common/boss_run/bossrush_state.h"):
             text = (REL.parent / src).read_text(encoding="utf-8")
+            self.assertNotIn(".tsv\"", text, src)
             for bad in ("Nioh3Bosses", "Nioh3BossRematch_", "N3ModDir", "BossRematch\\\\"):
                 self.assertNotIn(bad, text, src)
 
     def test_player_data_goes_where_the_mods_read_it(self):
         """Every file taken along lands under a name its own module opens (no mod looks for its old data anywhere else)."""
-        where = {"StyleMeter": "style_meter", "BossRush": "bossrush", "BossRematch": "boss_rematch", "Training": "training", "Combat": "tools/combat"}
-        for dst in {d for _, d in ci.DATA} | set(ci.ARENA_FAVORITES):
+        where = {"StyleMeter": "style_meter", "BossRush": "bossrush", "Roguelike": "roguelike", "Training": "training", "Combat": "tools/combat", "Bosses": "tools/bosses"}
+        for dst in {d for _, d in ci.DATA}:
             mod, name = dst.split("/")[-2:]
             src = "".join(p.read_text(encoding="utf-8", errors="replace") for p in (REL.parent / "mod" / where[mod]).rglob("*")
                           if p.suffix in (".h", ".cpp", ".c") and "tests" not in p.parts)
@@ -129,14 +132,14 @@ class StageLayout2(unittest.TestCase):
         """Rule 13: the Trips tool reads its own arena table / BGM list (the same sources as Training's copies), never Training's folder."""
         for name in ("arenas", "bgm"):
             tool = st.SOURCES[f"Mods/Tools/Trips/Nioh3Trips_{name}.tsv"]
-            training = st.SOURCES[f"Mods/Training/Nioh3Training_{name}.tsv"]
+            training = REL.parent / f"mod/Nioh3Training/Nioh3Training_{name}.tsv"
             self.assertEqual(tool.resolve(), training.resolve())
             self.assertIn(f"Mods/Tools/Trips/Nioh3Trips_{name}.tsv", im.FILES)
 
     def test_tools_ship_their_own_boss_tables_and_never_read_trainings(self):
         """Audit #26 (coordinator sign-off): a tool never reads a mod's files. The Bosses and Combat tools each ship their own boss
         table from the one generated arena table, in the installer / updater list (install_mod.FILES), and their code opens only it."""
-        training = st.SOURCES["Mods/Training/Nioh3Training_arenas.tsv"]
+        training = REL.parent / "mod/Nioh3Training/Nioh3Training_arenas.tsv"
         for rel in ("Mods/Tools/Bosses/Nioh3Bosses.tsv", "Mods/Tools/Combat/Nioh3Combat_bosses.tsv"):
             self.assertEqual(st.SOURCES[rel].resolve(), training.resolve(), rel)
             self.assertIn(rel, im.FILES, rel)
@@ -170,7 +173,7 @@ class StageLayout2(unittest.TestCase):
         up.validate(json.loads(json.dumps(m)))
         self.assertTrue(all(f["url"].endswith("/" + st.asset_name(f["name"])) for f in m["files"]))
 
-    def test_refuses_missing_module_and_stale_boss_rematch(self):
+    def test_refuses_missing_module_and_stale_soul_cores(self):
         src = dict(self.src)
         del src["Mods/EnemyAI/Nioh3EnemyAI.dll"]
         with self.assertRaisesRegex(ValueError, "missing: Mods/EnemyAI"):
@@ -178,7 +181,6 @@ class StageLayout2(unittest.TestCase):
         self.src["Mods/SoulCores/Nioh3SoulCores.dll"].write_bytes(b"no forms Nioh3SoulCores_CcGet")
         with self.assertRaisesRegex(ValueError, "Nioh3SoulCores.dll has no SoulCoreForms"):
             st.collect(sources=self.src)
-        self.src["Mods/BossRematch/Nioh3BossRematch.dll"].write_bytes(b"no forms: S25 moved them to Soul Cores")
         self.src["Mods/SoulCores/Nioh3SoulCores.dll"].write_bytes(b"SoulCoreForms, no crouch cancel")
         with self.assertRaisesRegex(ValueError, "Nioh3SoulCores_CcGet"):
             st.collect(sources=self.src)

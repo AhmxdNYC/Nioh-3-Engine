@@ -84,7 +84,7 @@ int main(void){
 header=(root/'../common/fallback_rosters_gen.h').read_text()
 # Guard actual integration paths as well as extracted helper behavior.
 assert 'if (FallbackNext(now)) return;' in fn('static void TrainTick(void)')
-assert 'g_fb.index = 0;' in fn('static void TrainRetry(')
+assert 'g_fb.index = 0;' in fn('static void TrainAgainClose(')
 assert 'memset(&g_fb, 0, sizeof g_fb);' in fn('static void TrainStop(')
 # FightNowImpl lives in training/training_fightnow.h, a nested part (training_crossworld.h includes it) that training_source() does not expand
 _fn_src=(root/'../training/training_fightnow.h').read_text(encoding='utf-8',errors='replace')

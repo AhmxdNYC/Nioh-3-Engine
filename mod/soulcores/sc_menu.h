@@ -19,6 +19,11 @@ int Nioh3SoulCores_CcGet(void);
 int Nioh3SoulCores_CcSet(int on);
 void ScCcTick(void* ctx);
 void N3CcLoadIni(const wchar_t* ini);
+// soulcores.cpp (soul_damage_game.h): soul core damage in %, which = 0 summons, 1 transformations; set = live + saved, returns the value
+// now; state 1 = on, 0 = not asked yet, -1 = no Combat tool / not on this game version
+int ScDmgGet(int which);
+int ScDmgSet(int which, int pct);
+int ScDmgState(void);
 // sc_overlay.cpp: 1 while the mod menu is open (any tab); the crouch cancel panel hides then
 int ScMenuOpenAny(void);
 }

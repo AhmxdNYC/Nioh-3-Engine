@@ -2,6 +2,7 @@
 rem Nioh3FramePacing.dll (TASK #196252; 2.0.28 standalone, audit crossmod #1/#3). Offline build. No install.
 rem CPU pacing (TR, RTP, FLP / FPW / PollFix, TSTATE), frame overlap, the render-node timer, the 120 fps AI timers and the
 rem present-mode log / VrrPresent with its own PM writer probes. Compiles only mod/framepacing + infra (shared/, common/, n3engine core_api.h).
+call "%~dp0..\shared\link_check.bat" "%~dp0." || exit /b 1
 setlocal
 cd /d "%~dp0"
 set QG_BUILD_NOWAIT=1
@@ -18,14 +19,12 @@ set "CF=/nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBU
 cl %CF% /Fobuild\ framepacing.cpp fp_gamerva.cpp pm_probes.cpp ^
     frameoverlap.cpp pmode.cpp timerres.cpp ^
     thrsched.cpp thrsched_rtp.cpp thrsched_flp.cpp thrsched_fpw.cpp ^
-    rnt.cpp aitimer120.cpp fullrate120.cpp groupthink120.cpp
-if errorlevel 1 exit /b 1
+    rnt.cpp aitimer120.cpp fullrate120.cpp groupthink120.cpp || exit /b 1
 link /nologo /DLL /OUT:build\Nioh3FramePacing.dll /PDB:build\Nioh3FramePacing.pdb /DEBUG:FULL /OPT:REF /OPT:ICF ^
     build\framepacing.obj build\fp_gamerva.obj build\pm_probes.obj build\frameoverlap.obj build\pmode.obj build\timerres.obj ^
     build\thrsched.obj build\thrsched_rtp.obj build\thrsched_flp.obj build\thrsched_fpw.obj build\rnt.obj ^
     build\aitimer120.obj build\fullrate120.obj build\groupthink120.obj ^
-    kernel32.lib user32.lib d3d12.lib dxgi.lib advapi32.lib winmm.lib version.lib psapi.lib
-if errorlevel 1 exit /b 1
+    kernel32.lib user32.lib d3d12.lib dxgi.lib advapi32.lib winmm.lib version.lib psapi.lib || exit /b 1
 echo built %~dp0build\Nioh3FramePacing.dll
 
 rem ---- offline tests (no game) ----

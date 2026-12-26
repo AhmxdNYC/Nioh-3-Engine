@@ -2,7 +2,7 @@
 //
 // File format (little-endian; one file per device class, <ini folder>\Nioh3EngineFix_pj\pj_<os>_<gpu>_sm<NN>.bin):
 //   header 48 B: 'N3PJ', version, Nioh3.exe TimeDateStamp, SizeOfImage, device-class string (32 B). A different exe build
-//                or device class starts a new journal.
+//                is kept (PJ_KeepOverUpdate = 0: starts a new journal); another device class or format always starts a new one.
 //   chunks:      {u32 tag, u32 len, u64 sum = Hash128(payload).a} + payload, appended in first-seen order.
 //     'SHDR'  key(16) + shader container (one per distinct shader)
 //     'RSIG'  key(16) + node mask(4) + pad(4) + serialized root signature (one per distinct blob)
@@ -83,6 +83,7 @@ std::atomic<bool> g_full{false}, g_loaded{false};
 
 // counters
 std::atomic<uint64_t> g_seen{0}, g_skipped{0}, g_dropped{0}, g_bootCreates{0};
+std::atomic<uint64_t> g_playN{0}, g_playTicks{0}, g_playMax{0}, g_playSlow{0};  // the game's creates after the boot list that were really built
 std::atomic<uint64_t> g_handed{0}, g_handMiss{0}, g_keptN{0}, g_keepRefused{0};
 std::atomic<uint32_t> g_fileRecs{0}, g_newRecs{0}, g_shaders{0}, g_rootSigs{0};
 std::atomic<uint64_t> g_fileBytes{0};
@@ -362,6 +363,18 @@ static __forceinline void EngineStore(ID3D12Device* const& self, const void* con
 // Before the boot gate (the boot PSO list) every create is timed, and with PL = 1 it is first loaded from the pipeline
 // library (the engine's own desc; the runtime refuses a desc that differs from the stored one) or stored after the call.
 template <class Call>
+HRESULT TimedInPlay(Call& call) {  // two clock reads for a create that takes 50 us at the least
+    const int64_t t0 = Qpc();
+    const HRESULT hr = call();
+    const uint64_t dt = (uint64_t)(Qpc() - t0);
+    g_playN.fetch_add(1, std::memory_order_relaxed);
+    g_playTicks.fetch_add(dt, std::memory_order_relaxed);
+    if ((double)dt * g_qpcMs >= kSlowCreateMs) g_playSlow.fetch_add(1, std::memory_order_relaxed);
+    for (uint64_t m = g_playMax.load(std::memory_order_relaxed); dt > m && !g_playMax.compare_exchange_weak(m, dt);) {
+    }
+    return hr;
+}
+template <class Call>
 HRESULT EngineCreate(int kind, ID3D12Device* self, const void* d, REFIID riid, void** pp, Call call) {
     Ser s;
     std::vector<uint8_t> rec;
@@ -380,7 +393,7 @@ HRESULT EngineCreate(int kind, ID3D12Device* self, const void* d, REFIID riid, v
         EngineBootStore(kind, self, d, pp, s, rec, id, hr, plOn, ok, loaded);
         return hr;
     }
-    if (!g_cfg.mode) return call();  // PL only: after the gate every create is the engine's own, untouched
+    if (!g_cfg.mode) return TimedInPlay(call);  // PL only: after the gate every create is the engine's own, untouched
     if (ok && pp && g_pjhSwitch && (self == g_gameDev || self == g_gameDev2)) {
         if (IUnknown* k = TakeKept(id)) {
             void* out = nullptr;
@@ -396,7 +409,7 @@ HRESULT EngineCreate(int kind, ID3D12Device* self, const void* d, REFIID riid, v
             g_handMiss.fetch_add(1, std::memory_order_relaxed);
         }
     }
-    const HRESULT hr = call();
+    const HRESULT hr = TimedInPlay(call);
     EngineStore(self, d, pp, s, rec, id, hr, ok);
     return hr;
 }
@@ -514,6 +527,7 @@ void Start(const StartInfo& info) {
     if (!mode && !pl) return;
     int keep = (int)patchdef::PatchIniInt(L"PJ_KeepMax", 4096, ini);
     g_cfg.keepMax = (uint32_t)(keep < 0 ? 0 : keep > 16384 ? 16384 : keep);
+    g_cfg.keepOverUpdate = patchdef::PatchIniInt(L"PJ_KeepOverUpdate", 1, ini) == 1;
     int mb = (int)patchdef::PatchIniInt(L"PJ_MaxMB", 64, ini);
     mb = mb < 4 ? 4 : mb > 512 ? 512 : mb;
     g_cfg.maxBytes = (uint64_t)mb << 20;
@@ -613,6 +627,10 @@ void GetStats(Stats& o) {
     o.pwMaxMs = g_pwMaxMs;
     o.bootDone = g_bootDone;
     o.bootCreates = g_bootCreates;
+    o.playN = g_playN;
+    o.playSlow = g_playSlow;
+    o.playMs = (double)g_playTicks * g_qpcMs;
+    o.playMaxMs = (double)g_playMax * g_qpcMs;
     o.handover = g_cfg.handover;
     o.handed = g_handed;
     o.handMiss = g_handMiss;
@@ -671,6 +689,14 @@ bool WaitBootForTest(unsigned long ms) {
     }
 }
 
+// How long the game waited for pipelines after the boot list. One handed over ready (PJH) is not among them.
+static void PlayText(const Stats& s, char* buf, size_t n) {
+    const size_t u = strlen(buf);
+    if (s.playN && u + 1 < n)
+        snprintf(buf + u, n - u, " | built in play %llu: %.0f ms, max %.1f, %llu of %.0f ms or more", (unsigned long long)s.playN, s.playMs,
+                 s.playMaxMs, (unsigned long long)s.playSlow, kSlowCreateMs);
+}
+
 const char* StatusLine(char* buf, size_t n) {
     if (!buf || !n) return "";
     buf[0] = 0;
@@ -683,6 +709,7 @@ const char* StatusLine(char* buf, size_t n) {
                      s.plPhase == 1 ? "open" : s.plPhase == 2 ? "closed" : s.plPhase < 0 ? "off" : "opening", (unsigned long long)s.plLoaded,
                      (unsigned long long)s.plMiss, (unsigned long long)s.plStored, (unsigned long long)s.plEarly,
                      (unsigned long long)s.plErrors);
+        PlayText(s, buf, n);
         return buf;
     }
     const char* st = s.mode == 2 ? "off (PJ = 2)" : s.prewarmState == 0 ? "waiting for the title" : s.prewarmState == 1 ? "running" : "done";
@@ -702,12 +729,13 @@ const char* StatusLine(char* buf, size_t n) {
                      g_pjhSwitch ? "on" : "off", (unsigned long long)s.handed, (unsigned long long)s.handMiss,
                      (unsigned long long)s.kept, (unsigned long long)s.keepRefused);
     }
+    PlayText(s, buf, n);
     return buf;
 }
 
 void LogLine() {
-    if (!g_cfg.mode || !g_log) return;  // PL logs its own boot lines (one at the gate)
-    char b[900];
+    if (!g_log || (!g_cfg.mode && !g_playN)) return;  // PL logs its own boot lines (one at the gate)
+    char b[1100];
     g_log("stats/s PJ: %s", StatusLine(b, sizeof b));
 }
 

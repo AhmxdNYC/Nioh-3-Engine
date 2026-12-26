@@ -26,10 +26,11 @@
 //   (index, rate [+0xc], timer [+8], vtable rva), base = total / (mods x 684) = MoveSpeedWorldScale or an override, 684 =
 //   [ai+0x684] when the getter applies it. Values from the sample in the middle of the stretch. SEH reads only.
 // Read only: XInputGetState (its own reader, nothing masked or injected), the player's action id and step, the engine
-// update counter. Game thread, every pump tick.
+// update counter. Game thread, every pump tick; the disk is the log thread's (player_log_write.h).
 // 0 = off (default) for both keys: nothing is read or written.
-// #135494 (human #135492): HITSTOP lines (Player log on only). The player's hit-stop = motion speed ctrl+0x3CC below 1 (0.3 on a hit,
-// drained by 0x7D13EC; GH #159). One start + one end line per episode, counted on engine frames (G+0x610 moved):
+// #135494 (human #135492): HITSTOP lines (Player log on only). The slow part of a player move = motion speed ctrl+0x3CC below 1
+// (seen: 0.80 early in every jump; timers drained by 0x7D13EC; GH #159). Normal hits, given or taken, do not lower it: the tag HITSTOP is an
+// old name, kept for log readers. One start + one end line per episode, counted on engine frames (G+0x610 moved):
 //   HITSTOP  start  act 0x61D7  speed 0.30  | fps 80  tier 120  VRR armed 1  HitStopFix 1
 //   HITSTOP  end    act 0x61D7  real 111 ms  frames 9  speed 0.30  | fps 80  tier 120  VRR armed 1  HitStopFix 1  k 1.50
 //   real ms = last normal frame before -> last slow frame (QPC), the same measure as the pc2 A/B poller. act = ACT id at the start.
@@ -39,30 +40,31 @@
 #define N3_PLAYER_LOG_H
 #include "player_clock_calc.h"
 #include "player_log_files_calc.h"  // the header's "files" lines
+#include "player_log_write.h"
 #include "player_speed_calc.h"  // #128463 move speed (anim time [ctrl+0x60]) in ACT + SPD lines
 #include "../shared/n3modules.h"  // N3ModA/W: module .dll first, then the layout-1 root .asi (TASK #197037)
 static int g_cfg_plog, g_cfg_pclk;
 static PlClk g_pl_clk;
 static PlSpd g_pl_spd;
-static FILE* g_pl_f;
+static int g_pl_open;  // the file is asked for (player_log_write.h opens and writes it)
 static uint64_t g_pl_bytes; static int g_pl_part;  // bytes in the current .txt (the cap) / rolls this session
-static SmPadPoll g_pl_pad; static uint32_t g_pl_frame;  // one pad snapshot per tick, empty slots re-asked every 2 s (common/pad_poll.h)
-static DWORD g_pl_t0, g_pl_flush, g_pl_act_t, g_pl_down_t[20];
+static SmPadPoll g_pl_pad;  // this tick's pads, from the Input tool (common/input_link.h)
+static DWORD g_pl_t0, g_pl_act_t, g_pl_down_t[20];
 static uint32_t g_pl_act = 0xFFFFFFFFu;
-static WORD g_pl_btn; static int g_pl_dir = -1, g_pl_lt, g_pl_rt, g_pl_off;
-typedef DWORD (WINAPI* PlXGet)(DWORD, void*);
-static PlXGet g_pl_xget;
+static WORD g_pl_btn; static int g_pl_dir = -1, g_pl_lt, g_pl_rt;
 static char g_pl_ini[MAX_PATH];  // #128100 ini path (menu row) / #128517 SET header
 static int SmWeaponSlot(void);  // style_meter_game.h (#127057), resolved once on a worker thread
 static int g_pl_wslot = -2, g_pl_style = -2; static uint64_t g_pl_wme; static uint32_t g_pl_loadN, g_pl_pauseN; static int g_pl_dtfps = -1;
 static void PlLine(DWORD now, const char* kind, const char* fmt, ...) {
-    if (!g_pl_f) return;
+    if (!g_pl_open) return;
+    char b[2048]; const int cap = (int)sizeof b - 2;  // the longest line is a 1 KB "files" line; the end is always CRLF
     SYSTEMTIME st; GetLocalTime(&st);
-    uint64_t n = PlAddBytes(g_pl_bytes, fprintf(g_pl_f, "%02u:%02u:%02u.%03u  +%-7lu %s  ", st.wHour, st.wMinute, st.wSecond, st.wMilliseconds, now - g_pl_t0, kind));
-    va_list ap; va_start(ap, fmt); n = PlAddBytes(n, vfprintf(g_pl_f, fmt, ap)); va_end(ap);
-    if (kind[0] == 'P' || kind[0] == 'A') n = PlAddBytes(n, fprintf(g_pl_f, "  | %d fps %.1f ms", g_pl_clk.fps, g_pl_clk.frameMs));  // #127933 PAD / ACT
-    fputc('\n', g_pl_f);
-    g_pl_bytes = n + 2;  // text mode: '\n' is written as CRLF
+    int n = PlTextEnd(0, cap, snprintf(b, (size_t)cap, "%02u:%02u:%02u.%03u  +%-7lu %s  ", st.wHour, st.wMinute, st.wSecond, st.wMilliseconds, now - g_pl_t0, kind));
+    va_list ap; va_start(ap, fmt); n = PlTextEnd(n, cap, vsnprintf(b + n, (size_t)(cap - n), fmt, ap)); va_end(ap);
+    if (kind[0] == 'P' || kind[0] == 'A') n = PlTextEnd(n, cap, snprintf(b + n, (size_t)(cap - n), "  | %d fps %.1f ms", g_pl_clk.fps, g_pl_clk.frameMs));  // #127933 PAD / ACT
+    b[n++] = '\r'; b[n++] = '\n';
+    PlwLine(b, (DWORD)n);
+    g_pl_bytes += (uint64_t)n;
 }
 static BOOL CALLBACK PlWndCb(HWND h, LPARAM lp) {
     DWORD pid = 0; GetWindowThreadProcessId(h, &pid);
@@ -81,36 +83,39 @@ static void PlFiles(DWORD now) {
     char line[1024]; int next = 0;
     while (PlFilesLine(api, &next, line, sizeof line)) PlLine(now, "SET", "%s", line);
 }
+// Settings as they are in the file: read by the log thread (common/ini_watch.h), taken over by the tick (playerlog.c).
+static volatile LONG g_pl_ini_log = 1, g_pl_ini_clk = 1;
+static SRWLOCK g_pl_rec_lock = SRWLOCK_INIT; static char g_pl_rec[1024] = "[Record] (none)";  // every [Record] key, for the header
+static void PlIniRead(const char* ini) {
+    char sec[1024], line[1024]; int n = snprintf(line, sizeof line, "[Record]");
+    InterlockedExchange(&g_pl_ini_log, GetPrivateProfileIntA("Record", "PlayerLog", 1, ini));
+    InterlockedExchange(&g_pl_ini_clk, GetPrivateProfileIntA("Record", "PlayerClock", 1, ini));
+    const DWORD m = GetPrivateProfileSectionA("Record", sec, sizeof sec, ini);
+    for (const char* q = sec; m && *q && n < (int)sizeof line - 2; q += strlen(q) + 1) n += snprintf(line + n, sizeof line - n, " %s", q);
+    AcquireSRWLockExclusive(&g_pl_rec_lock); snprintf(g_pl_rec, sizeof g_pl_rec, "%s", m ? line : "[Record] (none)"); ReleaseSRWLockExclusive(&g_pl_rec_lock);
+}
 // #128517 setup header (log start only; no game memory)
 static void PlSetup(void) {
     const DWORD now = GetTickCount();
     PlFiles(now);  // which build of each mod is installed
-    char line[1024]; int n;
-    char sec[1024]; DWORD m = g_pl_ini[0] ? GetPrivateProfileSectionA("Record", sec, sizeof sec, g_pl_ini) : 0;
-    n = snprintf(line, sizeof line, "[Record]");
-    for (const char* q = sec; m && *q && n < (int)sizeof line - 2; q += strlen(q) + 1) n += snprintf(line + n, sizeof line - n, " %s", q);
-    PlLine(now, "SET", "%s", m ? line : "[Record] (none)");
+    char line[1024];
+    AcquireSRWLockShared(&g_pl_rec_lock); snprintf(line, sizeof line, "%s", g_pl_rec); ReleaseSRWLockShared(&g_pl_rec_lock);
+    PlLine(now, "SET", "%s", line);
     long wh[2] = {0, 0}; EnumWindows(PlWndCb, (LPARAM)wh);
     // Audit #25: EngineFix's settings come from the Fight Context keys it publishes (shared/ef_ctx_keys.h), not its ini; -1 = not published
     PlLine(now, "SET", "window %ldx%ld  screen %dx%d  EngineFix MaxFps %d  FG %d  FrameGenToggle %d", wh[0], wh[1], GetSystemMetrics(SM_CXSCREEN),
            GetSystemMetrics(SM_CYSCREEN), PlEfCtx(N3CTX_EF_MAXFPS), PlEfCtx(N3CTX_EF_FG), PlEfCtx(N3CTX_EF_FGTOGGLE));
 }
-// The .txt becomes .txt.old (the older .old is dropped) and a fresh .txt opens. 64 KB stdio buffer: the per-frame lines are memory
-// copies; the disk write happens at the 1 s fflush (PlTick) or when the buffer fills (tests/player_log_cap_test.c measures it).
+// The .txt becomes .txt.old (the older .old is dropped) and a fresh .txt opens: the log thread does it when it gets there.
 static int PlFileOpen(void) {
-    char p[MAX_PATH], o[MAX_PATH + 8];
-    snprintf(p, sizeof p, "%s\\Nioh3PlayerLog.txt", g_dir); snprintf(o, sizeof o, "%s.old", p);
-    DeleteFileA(o); MoveFileA(p, o);
-    g_pl_f = fopen(p, "w");
-    if (!g_pl_f) { g_pl_off = 1; Log("PLAYERLOG: cannot open %s - off", p); return 0; }
-    setvbuf(g_pl_f, NULL, _IOFBF, 64 * 1024);
+    if (!PlwNewFile()) return 0;
+    g_pl_open = 1;
     g_pl_bytes = 0;
     return 1;
 }
 // 20 MB in this session: roll (the newest part stays in the .txt, the one before it in .old) and repeat the SET header.
 static void PlRoll(DWORD now) {
-    fclose(g_pl_f); g_pl_f = 0;
-    if (!PlFileOpen()) return;
+    if (!PlFileOpen()) return;  // the queue is full: at the next tick
     ++g_pl_part;
     PlLine(now, "LOG", "Nioh3 player log continued: part %d of this session (the previous %u MB part is Nioh3PlayerLog.txt.old)", g_pl_part + 1,
            PL_CAP_BYTES >> 20);
@@ -118,28 +123,24 @@ static void PlRoll(DWORD now) {
     Log("PLAYERLOG: %u MB cap reached, rolled to .old (part %d)", PL_CAP_BYTES >> 20, g_pl_part + 1);
 }
 static int PlOpen(void) {
-    if (g_pl_f) return 1;
-    if (g_pl_off) return 0;
+    if (g_plw_off) return 0;
+    if (g_pl_open) return 1;
     if (!PlFileOpen()) return 0;
-    HMODULE x = LoadLibraryA("xinput1_4.dll"); if (!x) x = LoadLibraryA("xinput1_3.dll");
-    g_pl_xget = x ? (PlXGet)(ControllerFeaturesOn() ? (void*)GetProcAddress(x, "XInputGetState") : 0) : 0;
-    SmPadPollInit(&g_pl_pad);
+    const int pads = N3PadRead(&g_pl_pad, N3IN_PAD_SHARED);
+    { const char* w = N3InputWhy(); if (w) Log("PLAYERLOG: %s", w); }
     g_pl_t0 = GetTickCount();
-    PlLine(g_pl_t0, "LOG", "Nioh3 player log (human #122228): PAD = controller edges, ACT = player action id changes, | fps + newest frame ms%s%s", g_pl_xget ? "" : " (no XInput: actions only)",
+    PlLine(g_pl_t0, "LOG", "Nioh3 player log (human #122228): PAD = controller edges, ACT = player action id changes, | fps + newest frame ms%s%s", pads ? "" : " (no XInput: actions only)",
            g_cfg_pclk ? ", CLK = game clock vs wall clock once a second" : "");
-    PlLine(g_pl_t0, "LOG", "HITSTOP = the player's hit-stop start/end: real ms, engine frames, speed ctrl+0x3CC, fps, VRR tier/armed, HitStopFix (#135494)");
+    PlLine(g_pl_t0, "LOG", "HITSTOP = start/end of the slow part of a player move (old name; normal hits do not cause it): real ms, engine frames, speed ctrl+0x3CC, fps, VRR tier/armed, HitStopFix (#135494)");
     PlSetup();
-    Log("PLAYERLOG: writing %s\\Nioh3PlayerLog.txt (pad %s, cap %u MB a part)", g_dir, g_pl_xget ? "XInputGetState" : "missing", PL_CAP_BYTES >> 20);
+    Log("PLAYERLOG: writing %s\\Nioh3PlayerLog.txt (pad %s, cap %u MB a part)", g_dir, pads ? "XInputGetState" : "missing", PL_CAP_BYTES >> 20);
     return 1;
 }
 static const char* const kPlBtn[16] = {"Up", "Down", "Left", "Right", "Start", "Back", "LS", "RS", "LB", "RB", "?400", "?800", "A", "B", "X", "Y"};
 static const char* const kPlDir[8] = {"E", "NE", "N", "NW", "W", "SW", "S", "SE"};
 static void PlPad(DWORD now) {
     struct { DWORD pkt; WORD b; BYTE lt, rt; SHORT lx, ly, rx, ry; } s;
-    if (!g_pl_xget) return;
-    // 2.0.28 (always on): one shared snapshot per tick; an empty slot is re-asked every 2 s, not 4 XInput calls every frame
-    // (xinput re-enumerates devices for an empty slot on each call, #169692).
-    SmPadPollTick(&g_pl_pad, ++g_pl_frame, now, (SmXgsFn)g_pl_xget);
+    N3PadRead(&g_pl_pad, N3IN_PAD_SHARED);  // once per tick; the tool re-asks an empty slot every 2 s only (#169692)
     const int slot = PlPadFirst(g_pl_pad.ok);
     if (slot < 0) return;
     memcpy(&s, g_pl_pad.st[slot], sizeof s);
@@ -180,7 +181,7 @@ static void PlWpn(DWORD now) {
     if (!me) { PlLine(now, "WPN", "no player"); return; }
     PlLine(now, "WPN", "slot %d  style %s  (weapon/skill ids not mapped yet)", ws, sty == 0 ? "Samurai" : sty == 1 ? "Ninja" : "?");
 }
-// #135494 hit-stop episodes (see the header)
+// #135494 HITSTOP episodes: slow parts of moves (see the header)
 typedef struct { int on, logged, skip, nWin; uint32_t cnt, frames, act; double tPrev, t0, tLast; float minSpd; DWORD win; int seeded; } PlHs;
 static PlHs g_pl_hs;
 // Audit #25: EngineFix's hit-stop state from its Fight Context keys (shared/ef_ctx_keys.h, refreshed every 100 ms), not its export.
@@ -348,7 +349,7 @@ static int PlayerLogSet(int on) {
     WritePrivateProfileStringA("Record", "PlayerLog", on ? "1" : "0", g_pl_ini);
     WritePrivateProfileStringA("Record", "PlayerClock", on ? "1" : "0", g_pl_ini);
     g_cfg_plog = on; g_cfg_pclk = on;
-    if (!on && g_pl_f) fflush(g_pl_f);
+    if (!on) PlwFlush();
     Log("PLAYERLOG (#128100): menu Player log %s - [Record] PlayerLog %d PlayerClock %d saved", on ? "ON" : "OFF", on, on);
     return on;
 }
@@ -357,7 +358,6 @@ static __attribute__((noinline)) void PlTick(void) {
     const DWORD now = GetTickCount();
     PlClock(now);
     if (g_cfg_plog) { PlPad(now); PlAct(now); PlWpn(now); }
-    if (now - g_pl_flush >= 1000) { g_pl_flush = now; fflush(g_pl_f); }
     if (PlRollDue(g_pl_bytes, PL_CAP_BYTES)) PlRoll(now);
 }
 #endif

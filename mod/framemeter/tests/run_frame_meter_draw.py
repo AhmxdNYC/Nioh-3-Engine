@@ -31,8 +31,10 @@ game = (root / '../frame_meter/frame_meter_game.h').read_text()
 assert 'const int want = scope && FmPanels() && gameOk && fg && !loading && !gameMenu;' in game
 assert 'memcmp(&lastCfg, &g_pst, sizeof lastCfg)' in game
 # 4b1802ac: the window is placed by FmPlaceMeter from FrameMeterScale / X / Y; its height is still FmDrawHeight of the scaled window
-assert 'const FmPlace pl = FmPlaceMeter(cr.right, cr.bottom, g_pst.v[PS_FRAME_SCALE], g_pst.v[PS_FRAME_X], g_pst.v[PS_FRAME_Y]);' in game
-assert 'const int hh = pl.h;' in game and 'FmDrawHeight(sw, sH)' in game
+# (FmPlaceShown: the same place, or beside the open mod menu; its rules are tested in frame_meter_draw_test)
+assert 'const FmPlace pl = FmPlaceShown(cr.right, cr.bottom, g_pst.v[PS_FRAME_SCALE], g_pst.v[PS_FRAME_X], g_pst.v[PS_FRAME_Y], menu, &g_fm_beside);' in game
+draw = (root / '../frame_meter/frame_meter_draw.h').read_text()
+assert 'const int hh = pl.h;' in game and 'FmDrawHeight(sw, sH)' in draw
 # tools batch B: the Frame Meter keys are the meter's own ([FrameMeter] of Nioh3FrameMeter.ini, frame_meter/fm_settings_calc.h);
 # the FrameMeterStyle row stays on PS_FRAME_STYLE and an in-game change is written to [FrameMeter], never to Training's [Practice]
 spec = (root / '../frame_meter/fm_settings_calc.h').read_text()

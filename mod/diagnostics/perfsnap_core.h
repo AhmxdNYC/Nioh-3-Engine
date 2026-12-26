@@ -3,15 +3,19 @@
 //
 // Summarize: the frames of the last `windowMs` (newest last) -> average fps, 1% low (fps of the mean of the slowest 1% of frame
 // times, at least one frame), mean / p99 / max frame time.
-// Classify: CPU- vs GPU-bound from the mod's existing wait counters over the same window:
-//   gpuWait = GPU fence wait (GF) + present wait (W6) per frame on the game's presenting thread. A thread that waits for the GPU
-//   a quarter of its frame or more is GPU-bound; under 10 % the GPU is not what holds the frame back, so CPU-bound; between = mixed.
-//   A game fps cap (REN_FPS) that the average reaches within 5 % wins over both: "capped".
+// Classify: what holds the fps back, from the share of the window the graphics card worked for the game (common/gpu_busy_calc.h):
+//   from 93 % "gpu", up to 87 % "cpu", between the two "unclear".
+//   It is "unclear" as well when the card has time left but a frame limiter or a wait for the display takes part of the frame, and
+//   when the card's time could not be read - unless the game waits for the card a quarter of the frame, which proves it ("gpu").
+//   A short wait proves nothing: it used to be called "cpu", also with the card at 100 %.
+//   A game fps cap (REN_FPS) that the average reaches within 5 % wins over all: "capped".
 #pragma once
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+
+#include "../common/gpu_busy_calc.h"
 
 namespace perfsnap {
 
@@ -61,6 +65,7 @@ struct WindowCost {
     double frames = 0;             // game presents in that span
     double gameThreadMs = 0;       // CPU time of the presenting thread per frame (GetThreadTimes)
     double procCores = 0;          // whole-process CPU time / wall time (cores in use)
+    double gpuBusy = -1;           // share of the time the card worked for the game, 0..1 (-1 = not read)
     double gpuFenceMs = 0;         // GF: game waited on a GPU fence
     double presentWaitMs = 0;      // W6: waitable-swapchain present wait
     double dsRetryMs = 0;          // DS: retry-spin sleep
@@ -69,13 +74,13 @@ struct WindowCost {
     double bkMs[4] = {};           // ECL ring full, submit idle spin, list recycle fence wait, tok 0x95 cache upload
 };
 
-enum Bound : int { kUnknown = 0, kCpu = 1, kGpu = 2, kCapped = 3, kMixed = 4 };
+enum Bound : int { kUnknown = 0, kCpu = 1, kGpu = 2, kCapped = 3, kUnclear = 4 };
 inline const char* BoundName(int b) {
     switch (b) {
         case kCpu: return "cpu";
         case kGpu: return "gpu";
         case kCapped: return "capped";
-        case kMixed: return "mixed";
+        case kUnclear: return "unclear";
         default: return "unknown";
     }
 }
@@ -92,32 +97,46 @@ inline int Classify(const FrameStats& f, const WindowCost& w, int fpsCap, char* 
         say("only %.0f frames in %.1f s (menu, loading or just started)", (double)f.frames, f.spanMs / 1000.0);
         return kUnknown;
     }
-    const double gpuWait = w.gpuFenceMs + w.presentWaitMs;
-    auto cpuWhy = [&](const char* head) {  // head has one %.0f (the GPU wait share)
-        if (!why || !cap) return;
-        char h[80];
-        snprintf(h, sizeof h, head, (f.avgMs > 0 ? gpuWait / f.avgMs : 0) * 100);
+    const double waits = f.avgMs > 0 ? (w.gpuFenceMs + w.presentWaitMs) / f.avgMs : 0;
+    char card[48];
+    if (w.gpuBusy >= 0) snprintf(card, sizeof card, "graphics card busy %.0f%% of the time", w.gpuBusy * 100);
+    else snprintf(card, sizeof card, "graphics card's busy time not read");
+    auto with = [&](const char* more) { if (why && cap) snprintf(why, cap, "%s; %s", card, more); };
+    auto threads = [&] {
+        char t[128];
         const double pres = f.avgMs > 0 ? 100.0 * w.gameThreadMs / f.avgMs : 0;
         if (busyName && busyPct >= 0)
-            snprintf(why, cap, "%s; present thread CPU %.0f%% of a frame; busiest thread %s %.0f%% of a core", h, pres, busyName, busyPct);
+            snprintf(t, sizeof t, "present thread CPU %.0f%% of a frame; busiest thread %s %.0f%% of a core", pres, busyName, busyPct);
         else
-            snprintf(why, cap, "%s; present thread CPU %.0f%% of a frame", h, pres);
+            snprintf(t, sizeof t, "present thread CPU %.0f%% of a frame", pres);
+        with(t);
     };
-    const double frac = f.avgMs > 0 ? gpuWait / f.avgMs : 0;
     if (fpsCap > 0 && f.avgFps >= 0.95 * fpsCap) {
-        say("at the %.0f fps cap; waits on GPU %.0f%% of the frame", (double)fpsCap, frac * 100);
+        if (why && cap) snprintf(why, cap, "at the %d fps cap; %s", fpsCap, card);
         return kCapped;
     }
-    if (frac >= 0.25) {
-        say("game thread waits on the GPU %.0f%% of the frame (%.1f ms)", frac * 100, gpuWait);
-        return kGpu;
+    char t[64];
+    switch (gpubusy::Judge(w.gpuBusy)) {
+        case gpubusy::Limit::Card:
+            if (why && cap) snprintf(why, cap, "%s", card);
+            return kGpu;
+        case gpubusy::Limit::Unknown:
+            snprintf(t, sizeof t, "the game waits for it %.0f%% of the frame", waits * 100);
+            with(t);
+            return waits >= gpubusy::kWaits ? kGpu : kUnclear;
+        case gpubusy::Limit::NotCard:
+            if (w.limiterPerFrame >= 0.5) { with("a frame limiter is at work"); return kUnclear; }
+            if (waits >= gpubusy::kFewWaits) {
+                snprintf(t, sizeof t, "waits for the display or the card %.0f%% of the frame", waits * 100);
+                with(t);
+                return kUnclear;
+            }
+            threads();
+            return kCpu;
+        case gpubusy::Limit::Unclear: break;
     }
-    if (frac < 0.10) {
-        cpuWhy("GPU waits only %.0f%% of the frame");
-        return kCpu;
-    }
-    cpuWhy("GPU waits %.0f%% of the frame");
-    return kMixed;
+    threads();
+    return kUnclear;
 }
 
 // ---- per-thread CPU (human #97659, TASK #97673) ----

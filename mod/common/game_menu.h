@@ -22,12 +22,13 @@
 
 #define N3GM_MISSING "the GameState tool is missing (Mods\\Tools\\GameState)"
 #define N3GM_MISSING_MS 10000u    // the tool loads before the mods; still absent after this = missing
-#define N3GM_NO_SAMPLE_MS 60000u  // found, but never a sample
+#define N3GM_NO_SAMPLE_MS 60000u  // found, but never a sample and no game tick to wait for (the title screen has none yet: that is no fault)
 
 typedef struct N3Gm {
     const N3GameStateApi* volatile api;
     volatile LONG held, told;
     ULONGLONG first, tried;
+    int tick;  // Core's tick_state(): -1 = there is no game tick on this game version, so no sample will come
 } N3Gm;
 
 // The state of any bit of mask in s. have = what get() returned.
@@ -49,7 +50,7 @@ N3GM_FN const char* N3GmWhy(const N3Gm* m, int have, uint32_t mask, ULONGLONG no
     caps = m->api->caps();
     if (!(caps & N3GS_CAP_SEARCHED)) return NULL;
     if (N3GmCaps(mask) & ~caps) return "the GameState tool does not find every menu signal on this game version";
-    return !have && d >= N3GM_NO_SAMPLE_MS ? "the GameState tool takes no samples (Core's game tick is not running)" : NULL;
+    return !have && m->tick < 0 && d >= N3GM_NO_SAMPLE_MS ? "the GameState tool takes no samples (Core did not find the game's tick on this game version)" : NULL;
 }
 // m->api set or NULL: the answer, and *why once.
 N3GM_FN int N3GmRead(N3Gm* m, uint32_t mask, ULONGLONG now, const char** why) {
@@ -93,12 +94,14 @@ N3GM_FN const char* N3GameStateStart(const char* user) {
 }
 // mask = N3GS_GATE_PAD (a menu or a time stop holds the pad), N3GS_GATE_OVERLAY (overlays hide), or single N3GS_* bits.
 N3GM_FN int N3GameMenu(const char* user, uint32_t mask, const char** why) {
+    const Nioh3CoreApi* core = N3ToolCore();
     N3GameStateGet(user);
+    if (!g_n3gm.told && core && core->tick_state) g_n3gm.tick = core->tick_state();
     return N3GmRead(&g_n3gm, mask, GetTickCount64(), why);
 }
 
-// 1 = hide our own overlay because a game menu is open. overlayHide = the mod menu's rule when there is one (it knows the player's
-// "Hide overlays in game menus" switch); without a mod menu the tool answers and the switch counts as on, its default.
+// 1 = hide our own overlay because a game menu or the mod menu is open. overlayHide = the mod menu's rule when there is one (it knows the
+// player's switches and which page is open: tools/menu/menu/overlay_rule.h); without a mod menu the tool answers and the switch counts as on, its default.
 // Unknown = stay visible (as before without Engine Fix): an overlay that never shows is worse than one over a menu.
 N3GM_FN int N3OverlayHideNow(const char* user, int (*overlayHide)(void), const char** why) {
     if (why) *why = NULL;

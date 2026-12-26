@@ -46,20 +46,20 @@ static inline int N3RushPick(const N3RushCfg* c, uint32_t r, int odReady) {
     for (int i = 0; i < 4; ++i) { if (x < w[i]) return i + 1; x -= w[i]; }
     return N3R_NONE;
 }
-// 2.0.16-test10 rhythm (user 01:39 'random rhythm ... not full randomness'): no per-check dice. A normal-speed window, then an event,
+// 2.0.16-test10 rhythm (random, but not fully random): no per-check dice. A normal-speed window, then an event,
 // then a normal window, ... Each normal window is the tier's beat (the mean wait the old per-check roll had: the mean check gap x
 // 100 / chance, enrage included) with +-N3RUSH_BEAT_JITTER %, so events never come back to back (>= 70 % of the beat at normal speed)
 // and never go missing for long (<= 130 %). The kind is picked by weight but never the same as the previous event.
-// 2.0.16-test11 (user 02:04 'it doesn't feel like rhythm'): test10 Nightmare Yoritomo (491 s, log 01:55-02:03): 67 events, 8.2 a minute,
+// 2.0.16-test11 (test10 did not feel like a rhythm): test10 Nightmare Yoritomo (491 s): 67 events, 8.2 a minute,
 // 22 colour changes a minute; tempo shifts 1.25 s (23 of 67), faster 1.6-3.0 s (median 2.25), normal windows 2.4-5.9 s (median 4.1,
 // inside the beat; the beat never restarts on attacks: no attack input here). Now held events of 3-5 s (Boss Rematch BuildRushCfg) and a
 // longer beat (3500 ms x 100 / chance) so the time above / below the base speed stays the same (sim: Nightmare 36.6 % / 7.6 % -> 36.6 % / 9.0 %).
-// rhythm2 (user 4:07 AM 'this whole fast issue ... no balance but not too much balance'; 03:35-03:48 Nightmare log, D:\uo-scratch\rhythm\out.txt):
+// rhythm2 (faster phases came too often; from a Nightmare log):
 // normal windows sat at 6.0-7.1 s (the beat 3000 x 100 / 55 = 5.45 s +-30 % was cut at the 6 s floor; flat 6.0 s under enrage) and
 // faster took every other slot (weight 62 / 85 with no repeats). Now: beat 3300 x 100 / chance +-40 %, normal 4.5 .. 10 s, and 1 in 6
 // normal windows is an 11 .. 13 s breather; the kind comes from a 7-event bag (N3RushBagFill) drawn without back-to-back repeats.
 #define N3RUSH_BEAT_JITTER 40
-#define N3RUSH_PHASE_MIN_MS 6000   /* test11 (user 02:11 'were fast for a bit / were slower for a bit'): held phases 6 .. 12 s */
+#define N3RUSH_PHASE_MIN_MS 6000   /* test11 (fast for a while, then slower for a while): held phases 6 .. 12 s */
 #define N3RUSH_PHASE_MAX_MS 12000
 #define N3RUSH_NORMAL_MIN_MS 4500  /* rhythm2: a normal window 4.5 .. 10 s */
 #define N3RUSH_NORMAL_MAX_MS 10000
@@ -132,7 +132,7 @@ static inline int N3RushPickNot(const N3RushCfg* c, uint32_t r, int odReady, int
     const int k = N3RushPick(&x, r, odReady);
     return k != N3R_NONE ? k : N3RushPick(c, r, odReady);
 }
-// ramp (user 11:40 AM 'speed changes snap instantly'): every faster / slower / overdrive phase eases in from normal speed and back out to
+// ramp (speed changes must not snap): every faster / slower / overdrive phase eases in from normal speed and back out to
 // it INSIDE its own length (the phase durations stay): 600 .. 1000 ms each way, overdrive 400 ms (still sudden), at most half the phase.
 // Ease-in-out = smoothstep (3x^2 - 2x^3): monotonic, ends exactly on the target, never past it. The tempo shift keeps its instant flip.
 #define N3RUSH_RAMP_MIN_MS 600
@@ -198,6 +198,14 @@ static inline int N3RushStep(const N3RushCfg* c, N3RushState* s, uint64_t now, i
     if (s->kind == N3R_NONE || s->kind == N3R_TEMPO) return s->pct = s->target;
     return s->pct = N3RushRampPct(N3RushScaled(c, 100), s->target, s->start, s->until, s->rampMs, now);
 }
+// The boss's Ki (N3RushCfg.kiPct): what it got back by itself since the last look, once more by the % above 100. last / cur / max as the
+// game has them, ceil = the most it may have now. Returns the Ki to write, -1 = nothing to do. A big jump (a refill, a new boss) is not regen.
+static inline float N3RushKiGive(float last, float cur, float max, float ceil, int pct) {
+    if (pct <= 100 || !(cur > 0.0f) || !(max > 0.0f) || max > 100000.0f || !(cur > last) || cur - last > max * 0.05f) return -1.0f;
+    float v = cur + (cur - last) * (float)(pct - 100) / 100.0f;
+    if (v > ceil) v = ceil;
+    return v > cur ? v : -1.0f;
+}
 // The event clock: real time that stands still while the game is paused (the mod menu's pause, the F9 freeze, the game's own pause),
 // so no event starts, ends or runs down while nothing moves. A long gap (a hitch) counts as at most 1 s.
 typedef struct N3RushClock { uint64_t real, virt; } N3RushClock;
@@ -212,17 +220,17 @@ static inline uint64_t N3RushClockStep(N3RushClock* k, uint64_t now, int paused)
 // 'Damage I deal' / 'Damage boss deals' % (incoming pct, live whenever a Training boss is alive: g_pst_live) is not multiplied on top.
 static inline int N3RushHitPct(int pct, int rushPair, int rushPct) { return rushPair ? rushPct : pct; }
 static inline int N3RushDmgToBossPct(const N3RushCfg* c) { return (int)(10000 / (c->hpPct > 0 ? c->hpPct : 100)); }
-// 2.0.16-test11 boss health as REAL max HP (user 02:09 'only very lightly go up ... from base game'). A boss spawned in an arena gets that
+// 2.0.16-test11 boss health as REAL max HP (only a little above the base game). A boss spawned in an arena gets that
 // arena's level: Yamagata had 13515 max HP in his own mission (R1CBC, 19:52:09 / 21:15:10, journey 1) but 39165 in Ibaraki Doji's arena
 // REA75 (22:08:43 and every rush since): x2.90. The rush sets each boss's max HP to its base-game value (homeMax: learned in its own
-// mission, 0 = not known yet -> the spawned value) x hpPct. The player's hits are never scaled (user 02:24: player damage 100 % on every
+// mission, 0 = not known yet -> the spawned value) x hpPct. The player's hits are never scaled (player damage 100 % on every
 // tier, no hit multiplier at all): if the game undoes the max-HP write, the boss keeps the game's HP and the log says so.
 static inline uint64_t N3RushHpTarget(uint64_t spawnMax, uint64_t homeMax, int hpPct) {
     const uint64_t base = homeMax ? homeMax : spawnMax;
     const uint64_t t = base * (uint64_t)(hpPct > 0 ? hpPct : 100) / 100;
     return t ? t : 1;
 }
-// test12 (user 02:43 'let them change mid fight'): health % changed during a fight rescales the live boss's max HP and keeps its HP
+// test12 (may change during a fight): health % changed during a fight rescales the live boss's max HP and keeps its HP
 // fraction (60 % of the old max -> 60 % of the new max). A living boss stays at >= 1 HP; never above the new max.
 static inline uint64_t N3RushHpRescale(uint64_t cur, uint64_t oldMax, uint64_t newMax) {
     if (!newMax) return cur;
@@ -231,7 +239,7 @@ static inline uint64_t N3RushHpRescale(uint64_t cur, uint64_t oldMax, uint64_t n
     const uint64_t v = (cur * newMax + oldMax / 2) / oldMax;
     return v < 1 ? 1 : v > newMax ? newMax : v;
 }
-// test13 arena level compensation (user 3:14 AM: the HP fix, never a cut to the player): the game puts the spawned max HP back at the first
+// test13 arena level compensation (the HP fix, never a cut to the player): the game puts the spawned max HP back at the first
 // hit (test11 02:38:41.590 -> 02:38:43.619), so the boss takes proportionally more damage instead: its effective HP = base-game max x
 // hpPct. pct = spawnMax / (homeMax x hpPct) in %, rounded; 100 when the base-game HP is not known; never below 100 (no player cut), at
 // most 1000. Yamagata 39165 in REA75 vs 13515 at home: 290 % at health 100 %, 273 % at 106 %.

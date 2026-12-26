@@ -57,6 +57,7 @@ namespace Shrine {
         public static string StoreRootOverride;
         public static string LibraryRootOverride;
 
+        internal static Action<string, string> BeforeStep;  // tests: called before a step ("backup", "swap", "check", "zip") with its path
         public static string GameFolder;   // the chosen game folder: on Linux the saves are in the Proton prefix that belongs to it
 
         // Full paths; null when there is no such folder (Linux: the game has not been started yet).
@@ -221,14 +222,7 @@ namespace Shrine {
             string srcSavedata = Path.Combine(slot.DataPath, "Savedata");
             string copyFrom = Directory.Exists(srcSavedata) && !AtomicIo.IsLink(srcSavedata) ? srcSavedata : slot.DataPath;
 
-            string saveRoot = SaveRootOrStop();
-            Directory.CreateDirectory(saveRoot);
-            if (Directory.EnumerateFiles(saveRoot, "*", SearchOption.AllDirectories).Any()) {
-                Create("Auto-backup before library switch (" + slot.Name + ")");
-            }
-            int count = 0;
-            long totalBytes = 0;
-            CopyTree(copyFrom, saveRoot, ref count, ref totalBytes);
+            int count = PutBack(copyFrom, false, "Auto-backup before library switch (" + slot.Name + ")");
             try {
                 string actFile = Path.Combine(InGameLibraryRoot(), "active.txt");
                 if (Directory.Exists(InGameLibraryRoot()) && (!File.Exists(actFile) || !AtomicIo.IsLink(actFile)))
@@ -328,20 +322,207 @@ namespace Shrine {
             MeasureTree(dataDir, ref files, ref bytes, ref latest);
             if (files != snap.FileCount || bytes != snap.TotalBytes) throw new IOException("The backup \"" + snap.Label + "\"" + NotWhole);
 
-            string saveRoot = SaveRootOrStop();
-            Directory.CreateDirectory(saveRoot);
-            // Always take an automatic safety backup of the current save before overwriting!
-            if (Directory.EnumerateFiles(saveRoot, "*", SearchOption.AllDirectories).Any()) {
-                Create("Auto-backup before restore");
-            }
-
-            int count = 0;
-            long totalBytes = 0;
-            CopyTree(dataDir, saveRoot, ref count, ref totalBytes);
+            int count = PutBack(dataDir, true, "Auto-backup before restore");
             return new SnapshotOutcome {
                 Snapshot = snap,
                 Message = "Restored \"" + snap.Label + "\" (" + count + " files). Previous save backed up automatically."
             };
+        }
+
+        // ---- putting a copy in the place of the live save
+
+        // The folders the game makes for an account. Anything else in there is not the save's.
+        static readonly Regex GameSaveFolder = new Regex("^((SYSTEM)?SAVEDATA[0-9]{2}|RECENT_BACKUP(_[0-9]+)?)$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+
+        // One folder or file of the save that is replaced as a whole.
+        sealed class SavePart {
+            public string From;       // in the copy; null: the copy has no such folder, so it goes
+            public string To;
+            public string New, Old;   // where the new one waits and the old one is kept meanwhile
+            public bool Out, In;      // what has been moved
+        }
+
+        // The save becomes exactly the copy, for the folders it covers. A copy of the whole save folder (whole) also covers the folders of its
+        // accounts that it does not have: a newer slot left there would be the one the game continues. A slot of the in-game library can be one
+        // character alone, so it only covers the folders in it. Other accounts and unknown files are never touched.
+        // The backup is checked before anything is moved, and a failure puts everything back.
+        static int PutBack(string source, bool whole, string backupLabel) {
+            string root = Path.GetFullPath(SaveRootOrStop()).TrimEnd(Path.DirectorySeparatorChar);
+            if (Directory.Exists(root) && AtomicIo.IsLink(root)) throw new IOException("The Nioh 3 save folder is a link. Your save is unchanged.");
+            Directory.CreateDirectory(root);
+            var parts = PartsOf(source, root, whole);
+            foreach (var p in parts) NoLinks(p.To);
+
+            // Beside the save folder: on the same disk, so every move is one rename, and out of the game's sight.
+            string stage = Path.Combine(Path.GetDirectoryName(root), ".mod-forge-restore-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            var made = new List<string>();
+            bool keep = false;
+            try {
+                foreach (string d in new[] { "new", "old", "undone" }) Directory.CreateDirectory(Path.Combine(stage, d));
+                for (int i = 0; i < parts.Count; i++) {
+                    parts[i].New = Path.Combine(stage, "new", i.ToString(CultureInfo.InvariantCulture));
+                    parts[i].Old = Path.Combine(stage, "old", i.ToString(CultureInfo.InvariantCulture));
+                    if (parts[i].From == null) continue;
+                    CopyPart(parts[i].From, parts[i].New);
+                    if (!SameTree(parts[i].From, parts[i].New)) throw new IOException("The copy could not be read completely. Your save is unchanged.");
+                }
+                BackUpLive(root, backupLabel);
+                if (LiveBridge.IsGameRunning()) throw new IOException("Nioh 3 was started meanwhile. Your save is unchanged.");
+                try {
+                    foreach (var p in parts) {
+                        Step("swap", p.To);
+                        string above = Path.GetDirectoryName(p.To);
+                        if (!Directory.Exists(above)) { Directory.CreateDirectory(above); made.Add(above); }
+                        if (There(p.To)) { MovePart(p.To, p.Old); p.Out = true; }
+                        if (p.From != null) { MovePart(p.New, p.To); p.In = true; }
+                    }
+                    Step("check", root);
+                    if (parts.Any(p => p.From == null ? There(p.To) : !SameTree(p.From, p.To))) throw new IOException("The restored files are not the ones of the copy.");
+                } catch (Exception error) {
+                    string left = TakeBack(parts, made, Path.Combine(stage, "undone"));
+                    keep = left != null;
+                    throw new IOException("The save was not restored: " + error.Message + (left == null ? " Your save is as it was before."
+                        : " Not everything could be put back (" + left + "). The save from before is in the newest backup, and what was moved is in " + stage + "."));
+                }
+            } finally { if (!keep) Clear(stage); }
+            return parts.Where(p => p.From != null).Sum(p => FilesOf(p.From).Count);
+        }
+
+        static List<SavePart> PartsOf(string source, string root, bool whole) {
+            var parts = new List<SavePart>();
+            Action<string, string> files = delegate(string from, string to) {
+                foreach (string file in Directory.GetFiles(from)) if (!AtomicIo.IsLink(file)) parts.Add(new SavePart { From = file, To = In(to, Path.GetFileName(file)) });
+            };
+            files(source, root);
+            foreach (string account in Directory.GetDirectories(source)) {
+                if (AtomicIo.IsLink(account)) continue;
+                string to = In(root, Path.GetFileName(account));
+                if (Directory.Exists(to) && AtomicIo.IsLink(to)) throw new IOException("The save folder of the account is a link (" + to + "). Your save is unchanged.");
+                files(account, to);
+                var has = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (string slot in Directory.GetDirectories(account)) {
+                    if (AtomicIo.IsLink(slot)) continue;
+                    has.Add(Path.GetFileName(slot));
+                    parts.Add(new SavePart { From = slot, To = In(to, Path.GetFileName(slot)) });
+                }
+                if (whole && Directory.Exists(to))
+                    foreach (string live in Directory.GetDirectories(to))
+                        if (!has.Contains(Path.GetFileName(live)) && GameSaveFolder.IsMatch(Path.GetFileName(live))) parts.Add(new SavePart { To = live });
+            }
+            if (parts.All(p => p.From == null)) throw new IOException("There is no save in this copy. Your save is unchanged.");
+            return parts;
+        }
+
+        // The folders of the live save that a restore of this backup removes, because it has none like it.
+        public sealed class LostSlots {
+            public List<string> Names = new List<string>();
+            public bool AllNewer = true;   // each was written after the backup was made
+        }
+
+        public static LostSlots LostBy(SaveSnapshot snap) {
+            var lost = new LostSlots();
+            string root = DefaultSaveRoot(), data = Path.Combine(snap.FolderPath, "Savedata");
+            if (string.IsNullOrEmpty(root) || !Directory.Exists(root) || !Directory.Exists(data)) return lost;
+            DateTime made;
+            if (!DateTime.TryParseExact(snap.CreatedUtc, "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out made)) lost.AllNewer = false;
+            foreach (var p in PartsOf(data, root, true).Where(p => p.From == null)) {
+                int files = 0;
+                long bytes = 0;
+                DateTime written = DateTime.MinValue;
+                MeasureTree(p.To, ref files, ref bytes, ref written);
+                lost.Names.Add(Path.GetFileName(p.To));
+                if (written <= made) lost.AllNewer = false;  // both are local times
+            }
+            lost.Names.Sort(StringComparer.OrdinalIgnoreCase);
+            return lost;
+        }
+
+        // The entry as it is there already: Wine finds "savedata00" for "SAVEDATA00", Linux does not.
+        static string In(string dir, string name) {
+            string there = Directory.Exists(dir) ? Directory.GetFileSystemEntries(dir).FirstOrDefault(e => Path.GetFileName(e).Equals(name, StringComparison.OrdinalIgnoreCase)) : null;
+            return there ?? Path.Combine(dir, name);
+        }
+
+        static bool There(string path) { return File.Exists(path) || Directory.Exists(path); }
+        static void Step(string name, string path) { if (BeforeStep != null) BeforeStep(name, path); }
+
+        // A backup leaves out links, so a folder with one in it is not replaced.
+        static void NoLinks(string path) {
+            if (!There(path)) return;
+            if (AtomicIo.IsLink(path)) throw new IOException("There is a link in the save folder (" + path + "). Your save is unchanged.");
+            if (Directory.Exists(path)) foreach (string e in Directory.GetFileSystemEntries(path)) NoLinks(e);
+        }
+
+        static void BackUpLive(string root, string label) {
+            if (FilesOf(root).Count == 0) return;
+            var backup = Create(label).Snapshot;
+            string copy = Path.Combine(backup.FolderPath, "Savedata");
+            Step("backup", copy);
+            if (SameTree(root, copy)) return;
+            try { Delete(backup); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            throw new IOException("The backup of your save is not complete, so nothing was restored. Your save is unchanged.");
+        }
+
+        // The files of a folder; a file alone is itself.
+        static List<string> FilesOf(string path) {
+            var found = new List<string>();
+            if (File.Exists(path)) found.Add("");
+            else FilesIn(path, "", found);
+            return found;
+        }
+
+        // The same files with the same bytes, no more and no less.
+        static bool SameTree(string a, string b) {
+            if (File.Exists(a) != File.Exists(b) || !There(b)) return false;
+            var files = FilesOf(a);
+            var others = new HashSet<string>(FilesOf(b), StringComparer.Ordinal);
+            return files.Count == others.Count && files.All(rel => others.Contains(rel) && SameBytes(rel.Length == 0 ? a : Path.Combine(a, ForgePath.Native(rel)), rel.Length == 0 ? b : Path.Combine(b, ForgePath.Native(rel))));
+        }
+
+        static bool SameBytes(string a, string b) { using (var one = File.OpenRead(a)) using (var two = File.OpenRead(b)) return SameBytes(one, two); }
+        static bool SameBytes(Stream a, Stream b) {
+            using (var x = SHA256.Create()) using (var y = SHA256.Create()) return x.ComputeHash(a).SequenceEqual(y.ComputeHash(b));
+        }
+
+        static void CopyPart(string from, string to) {
+            int count = 0;
+            long bytes = 0;
+            if (File.Exists(from)) File.Copy(from, to, false);
+            else CopyTree(from, to, ref count, ref bytes);
+        }
+
+        // A virus scanner that looks at the files holds a rename up for a moment.
+        static void MovePart(string from, string to) {
+            for (int i = 0; ; i++) {
+                try {
+                    if (File.Exists(from)) File.Move(from, to); else Directory.Move(from, to);
+                    return;
+                } catch (IOException) { if (i == 9) throw; } catch (UnauthorizedAccessException) { if (i == 9) throw; }
+                System.Threading.Thread.Sleep(50);
+            }
+        }
+
+        // Undoes the moves, the last one first. Returns what could not be put back, or null.
+        static string TakeBack(List<SavePart> parts, List<string> made, string undone) {
+            var left = new List<string>();
+            for (int i = parts.Count - 1; i >= 0; i--) {
+                var p = parts[i];
+                try {
+                    if (p.In) MovePart(p.To, Path.Combine(undone, i.ToString(CultureInfo.InvariantCulture)));
+                    if (p.Out) MovePart(p.Old, p.To);
+                } catch (IOException) { left.Add(Path.GetFileName(p.To)); } catch (UnauthorizedAccessException) { left.Add(Path.GetFileName(p.To)); }
+            }
+            foreach (string dir in made) try { Directory.Delete(dir); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            return left.Count == 0 ? null : string.Join(", ", left.ToArray());
+        }
+
+        // The work folder, also with write-protected files in it. What cannot be deleted stays.
+        static void Clear(string dir) {
+            try {
+                if (!Directory.Exists(dir)) return;
+                foreach (string file in Directory.GetFiles(dir, "*", SearchOption.AllDirectories)) File.SetAttributes(file, FileAttributes.Normal);
+                Directory.Delete(dir, true);
+            } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
 
         public static void Delete(SaveSnapshot snap) {
@@ -359,9 +540,27 @@ namespace Shrine {
                 throw new IOException("Choose a valid snapshot to export.");
             if (string.IsNullOrWhiteSpace(destZip))
                 throw new IOException("Choose a destination .zip path.");
-            if (File.Exists(destZip)) File.Delete(destZip);
-            ZipFile.CreateFromDirectory(snap.FolderPath, destZip, CompressionLevel.Optimal, false);
+            string to = Path.GetFullPath(destZip), from = Path.GetFullPath(snap.FolderPath).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            if (to.StartsWith(from, StringComparison.OrdinalIgnoreCase)) throw new IOException("Choose a place outside the backup itself.");
+            string temp = to + "." + Guid.NewGuid().ToString("N").Substring(0, 8) + ".tmp";
+            try {
+                ZipFile.CreateFromDirectory(snap.FolderPath, temp, CompressionLevel.Optimal, false);
+                Step("zip", temp);
+                if (!IsWholeZip(temp, snap.FolderPath)) throw new IOException("The export is not complete. Nothing was replaced.");
+                AtomicIo.PutInPlace(temp, to);
+            } finally { if (File.Exists(temp)) File.Delete(temp); }
             return destZip;
+        }
+
+        static bool IsWholeZip(string zip, string dir) {
+            var files = new HashSet<string>(FilesOf(dir), StringComparer.Ordinal);
+            using (var z = ZipFile.OpenRead(zip))
+                foreach (var e in z.Entries.Where(e => e.Name.Length > 0)) {
+                    string rel = e.FullName.Replace('\\', '/');
+                    if (!files.Remove(rel)) return false;
+                    using (var one = e.Open()) using (var two = File.OpenRead(Path.Combine(dir, ForgePath.Native(rel)))) if (!SameBytes(one, two)) return false;
+                }
+            return files.Count == 0;
         }
 
         static void MeasureTree(string dir, ref int count, ref long totalBytes, ref DateTime latestLocal) {

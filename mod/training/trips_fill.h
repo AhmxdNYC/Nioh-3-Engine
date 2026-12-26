@@ -18,7 +18,7 @@ static int TpHostSumCount(int roster) { return roster ? g_nroster : g_nsum; }
 // ---- host version 2 (C1 slice 2): the Training reads inside the moved cover core and Boss Rush's trips
 static int TpHostEntryCoverHeld(void) { return g_entryCover.active && g_entryCover.covered; }
 static int TpHostEntryCoverTick(void) { if (!g_entryCover.active) return 0; EntryCoverTick(); return 1; }
-static int TpHostScrollTitle(char* t, int tn, char* st, int sn) {  // #78735: Boss Rematch's Picture Scroll trip keeps its own title
+static int TpHostScrollTitle(char* t, int tn, char* st, int sn) {  // #78735: a Picture Scroll trip keeps its own title
     if (!g_entry_scroll) return 0;
     if (t && tn > 0) snprintf(t, (size_t)tn, "Loading Picture Scroll");
     if (st && sn > 0) snprintf(st, (size_t)sn, "%s", g_entry_scroll_name);
@@ -47,6 +47,8 @@ static int TpHostSession(int what) {
         case N3TRIPS_SESSION_ROUND: return g_tr.round;
         case N3TRIPS_SESSION_WON: return g_tr.tWin != 0;
         case N3TRIPS_SESSION_HAS_START: return g_tr.active && g_tr.hasStart;
+        case N3TRIPS_SESSION_RUSH: return g_tr.active && g_rf.session;
+        case N3TRIPS_SESSION_PRACTICE: return g_tr.active && g_tr.practice;
         default: return 0;
     }
 }
@@ -81,6 +83,7 @@ static int TpPublish(void) {
         g_tp_fade_pwait = v->cfg_fade_pwait; g_tp_entry_ls = v->cfg_entry_ls;
         *v->cfg_rh_ls = g_tpd_cfg_rh_ls;
         g_tp_home = v->home; g_tp_homeKeep = v->homeKeep; g_tp_rh = v->rh; g_tp_rh_ls_on = v->rh_ls_on; g_tp_rh_quiet = v->rh_quiet; g_tp_cfg_rh_ls = v->cfg_rh_ls;
+        if (v->size >= offsetof(N3TripsView, gate_cfg) + sizeof(void*) && v->gate_cfg) { *v->gate_cfg = g_tpd_gate; g_tp_gate = v->gate_cfg; }
         N3TripsHost h; memset(&h, 0, sizeof h);
         h.size = sizeof h; h.version = N3_TRIPS_HOST_VERSION;
         h.FindRow = FindRow; h.FallbackDedupe = FallbackDedupe; h.SessionArena = TpHostSessionArena; h.PickOwner = PickOwner;
@@ -94,7 +97,7 @@ static int TpPublish(void) {
         h.ScrollTitle = TpHostScrollTitle; h.NativeEntryRow = TpHostNativeEntryRow; h.SpawnBusy = TpHostSpawnBusy;
         h.TraceOn = TpHostTraceOn; h.TraceBegin = RushTraceBegin; h.CoverStep = TpHostCoverStep; h.SmWnd = TpHostSmWnd; h.fd_wnd = (void**)&g_fd_wnd;
         h.FightNowImpl = FightNowImpl; h.EntryAbort = TpHostEntryAbort; h.RushSessionNext = TpHostRushSessionNext; h.Summon = Nioh3Training_Summon;
-        h.RosterMulti = TpHostRosterMulti; h.TripReset = TpHostTripReset; h.WavesFightReset = WavesFightReset; h.StopSession = TpHostStopSession;
+        h.RosterMulti = TpHostRosterMulti; h.TripReset = TpHostTripReset; /* h.WavesFightReset stays 0 */ h.StopSession = TpHostStopSession;
         h.FightResolved = FightResolved; h.DlcBlock = TrDlcBlockMission; h.ClearPicks = TpHostClearPicks; h.SetPick = TpHostSetPick;
         h.FightNowEntry = FightNowEntry; h.FightNowApi = TpHostFightNowApi; h.FlowEnd = RushFlowEndHost; h.Counter = TpHostCounter;
         h.ReturnInfo = Nioh3Training_ReturnInfo; h.cfg_enable = &g_cfg_enable;
@@ -107,6 +110,8 @@ static int TpPublish(void) {
         // version 5: the service's preload() runs Training's part (Nioh3Training_Preload's nearby boss models; the tool does the prewarm)
         h.Preload = TpHostPreload; h.PracticeNext = Nioh3Training_SetPracticeNext;
         h.ScrollCover = TrScrollCover;  // version 8: a Picture Scroll trip's loading screen (the service's scroll_cover)
+        h.MissionExit = TpHostMissionExit; h.EndReady = TpHostEndReady; h.GateSpot = TpHostGateSpot;  // version 9: the Return object (training_gate.h)
+        h.AgainClose = TrainAgainClose; h.AgainStart = TrainAgainStart;  // version 10: Fight again (training_session.h)
         ha->attach(&h);
         g_tv = v;
         InterlockedExchange(&g_tp_ready, 1);

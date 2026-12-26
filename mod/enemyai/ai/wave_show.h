@@ -81,7 +81,7 @@ static void WsFront(int k, int n, int human, float dist, float* ang, float* d) {
     const float step = n > 4 ? 72.0f / (float)(n - 1) : 20.0f; *ang = step * ((float)k - (float)(n - 1) * 0.5f); *d = human ? (dist > 1300.0f && dist < 1500.0f ? 1450.0f : 1200.0f) : dist < 700.0f ? 700.0f : dist > 1400.0f ? 1400.0f : dist; }
 // 1..WS_N = that show, 0 = stop, -1 = not for us
 static int WsWhich(const char* s) { while (*s == ' ') ++s; if (_strnicmp(s, "TEST", 4)) return -1; s += 4; while (*s == ' ') ++s; if (*s < '0' || *s > '9') return -1; int v = 0; while (*s >= '0' && *s <= '9' && v < 100) v = v * 10 + (*s++ - '0'); while (*s == ' ') ++s; return *s || v > WS_N ? -1 : v; }
-static int WsBlocked(const WsShow* s) { for (int i = 0; i < WS_P; ++i) if (s->p[i].n && AddBlocked(s->p[i].chr)) return 1; return 0; }   // somebody of the blacklist is in it: the fight is left out
+static int WsBlocked(const WsShow* s) { for (int i = 0; i < WS_P; ++i) if (s->p[i].n && (AddBlocked(s->p[i].chr) || DlcShut(s->p[i].chr))) return 1; return 0; }   // somebody of the blacklist is in it: the fight is left out
 #ifndef RX_PURE_ONLY
 static struct { int on, wave, nm, amb, no; ULONGLONG t, left, stood, look, held; int due, warned, cue; uint32_t boss; struct { uint32_t h, chr; uint64_t c; uint8_t st, wave, seen, fell, knows; float p[3]; ULONGLONG t, miss, came, woke; } m[WS_MEN]; } g_ws;   // on = show + 1; amb = a real ambush, no test; stood = since when the last wave stands; st 0 ordered, 1 alive, 2 dead or never came
 static int AbForbid(uint64_t me, const float* pp); static const char* AbWhy(int f);   // ambush.h: may one be here?
@@ -96,12 +96,12 @@ static int g_ws_ready; static uint64_t g_ws_seed;   // g_ws_seed: the ambush com
 static uint32_t WsChr(const WsPart* p) { return p->chr == WS_BOSS ? g_ws.on ? g_ws.boss : 0 : p->chr; }
 static void WsPreload(int v) {   // everybody of this fight is loaded from now on (summon_abi.h enemy_preload); -1 = nobody. Asked every frame: g_ws_ready = all of them are there
     uint32_t c[N3_EN_PRELOAD]; int n = 0; if (v >= 0) for (int i = 0; i < WS_P; ++i) { const WsPart* p = &kWs[v].p[i]; const uint32_t q = WsChr(p); int dup = !p->n || !q; for (int k = 0; k < n; ++k) dup |= c[k] == q; if (!dup && n < N3_EN_PRELOAD) c[n++] = q; }
-    const N3SummonApi* s = AiSummon(); g_ws_ready = !N3_SVC_HAS(s, N3SummonApi, enemy_preload) || s->enemy_preload(c, n) >= n; }
+    const N3SummonApi* s = AiSummon(); g_ws_ready = !N3_SVC_HAS(s, N3SummonApi, enemy_preload) || s->enemy_preload(AI_TAG, c, n) >= n; }
 static void WsStart(int v, int amb, ULONGLONG t) { WsStop("another one starts"); g_ws.on = v; g_ws.amb = amb; g_ws.t = t; g_ws.due = 1; Log("%s %d: %s - %s", WsTag(), v, kWs[v - 1].name, kWs[v - 1].what);
     const int row = ElPick((uint32_t)(SdMix(g_ws_seed ? g_ws_seed : SdNewSeed()) >> 16), 0); g_ws_seed = 0; g_ws.boss = kEl[row].chr; for (int i = 0; i < WS_P; ++i) if (kWs[v - 1].p[i].chr == WS_BOSS && kWs[v - 1].p[i].n) Log("WAVES the hunter is %s", kEl[row].name); }
 static int WsTyped(const char* s) {
     const int v = WsWhich(s); if (v < 0) return 0; char r[160]; if (!v) { WsStop("TEST 0"); SdStore("CodeResult", "Test stopped"); return 1; }
-    if (WsBlocked(&kWs[v - 1])) { SdStore("CodeResult", "This fight has an enemy of AddBlacklist"); return 1; }
+    if (WsBlocked(&kWs[v - 1])) { SdStore("CodeResult", "This fight has an enemy of AddBlacklist, or of a DLC you do not own"); return 1; }
     WsStart(v, 0, GetTickCount64() + 4000); snprintf(r, sizeof r, "Test %d %s  starts when the menu is closed", v, kWs[v - 1].name); SdStore("CodeResult", r); return 1;
 }
 static int WsDone(uint32_t h) { if (!g_ws.on) return 0; for (int i = 0; i < g_ws.nm; ++i) if (!g_ws.m[i].h && !g_ws.m[i].st && g_ws.m[i].chr == g_el_cur_chr) { g_ws.m[i].h = h; if (!h) g_ws.m[i].st = 2; Log("WAVES wave %d: character %u %s (0x%X)", g_ws.m[i].wave + 1, g_el_cur_chr, h ? "ordered" : "was refused by the game", h); break; } return 1; }

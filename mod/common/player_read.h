@@ -188,14 +188,17 @@ static __attribute__((noinline)) void FmiEval(uint64_t actor, uint64_t ctrl, int
 }
 
 // R1 through the game's XInput slot, so a VirtualPad tap is visible. Bit 0x0200.
+// No pad in slot 0: asked again after 2 s, not on every tick (Windows searches all devices for an empty slot and this thread waits).
 static int FmPadRB(void) {
+    static DWORD emptyT;
+    if (emptyT && GetTickCount() - emptyT < 2000u) return 0;
     typedef unsigned long (__stdcall *Fn)(unsigned long, void*);
     Fn fn = 0; uint64_t slot = 0;
     if (ControllerFeaturesOn() && GrRd64(Grva(0x38E2C50), &slot) && slot > 0x10000ull) fn = (Fn)slot;
     if (!fn) fn = N3XInputRaw();
     if (!fn) return 0;
     uint8_t st[32]; memset(st, 0, sizeof st);
-    __try { if (fn(0, st) != 0) return 0; return (*(unsigned short*)(st + 4) & 0x0200) != 0; }
+    __try { if (fn(0, st) != 0) { emptyT = GetTickCount() | 1u; return 0; } emptyT = 0; return (*(unsigned short*)(st + 4) & 0x0200) != 0; }
     __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
 }
 

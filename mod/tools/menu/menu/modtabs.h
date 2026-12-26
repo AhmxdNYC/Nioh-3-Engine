@@ -1,4 +1,4 @@
-// TASK #197309 (human #197307): manifest-driven menu tabs.
+// manifest-driven menu tabs.
 // 'Mods' tab: one on/off row per mod (the 16 built-ins + manifest mods), written to [Mods] in Nioh3Engine.ini; applies at
 // the next start (the loader reads it once). One more tab per Mods/<Folder>/manifest.ini that has rows: its rows read
 // and write that mod's ini. Tab title = the manifest's Tab, or [MenuNames] <Name>=<title> in Nioh3Engine.ini (launcher).
@@ -11,8 +11,9 @@
 #include "../../../shared/n3manifest.h"
 #include "../../../shared/n3modlist.h"
 #include "../../../shared/n3requires.h"  // report #304: Requires= between mods
-#include "../../../shared/n3autocfg.h"  // TASK #197722: tabs from other people's ini/yaml
+#include "../../../shared/n3autocfg.h"  // tabs from other people's ini/yaml
 #include "modstate_calc.h"
+#include "reset_rows.h"                 // reset to defaults: the manifest rows of every mod
 #include "modcharts.h"                  // Auto PNG reference chart viewer for community mods
 
 namespace modtabs {
@@ -20,7 +21,7 @@ struct Tab {
     n3m::Manifest m;
     std::wstring ini;   // full path of the settings file the rows use
     std::string title;  // tab title after [MenuNames]
-    // TASK #197722 (rule #197699): a mod that is not ours and has no manifest: rows come from its own settings file
+    // (rule #197699): a mod that is not ours and has no manifest: rows come from its own settings file
     bool autoTab = false;
     bool chartTab = false;           // auto-discovered PNG reference charts viewer sub-tab
     bool pagedSections = false;      // large config (>80 items, >=2 headers): Row 0 filters by section
@@ -43,6 +44,7 @@ struct ModEntry {
     std::string disp;      // human-friendly display name
     std::string ver;       // optional version
     std::string group;     // section header in Mods page ("QoL & Visuals", "HUD & Meters", "Combat & Gameplay", "Nioh 3 Engine Fix", or a mod's own Category)
+    std::string card;      // Card= of its manifest: shown as one mod with the others of that card
     int groupRank = 4;     // 0=QoL, 1=HUD, 2=Combat, 3=EngineFix, 4=Community/Custom
 };
 inline std::vector<Tab> g_tabs;           // user-facing mod settings sub-pages (community first, then manifest mods)
@@ -59,11 +61,20 @@ inline std::vector<int> g_vals;           // values of the open mod settings sub
 inline std::vector<std::string> g_texts;  // the same for its text and copy rows ("" for the others)
 inline std::vector<n3req::Dep> g_deps;    // report #304: Requires= of every manifest + n3requires.h (read with the manifests)
 inline std::vector<std::string> g_needOff;  // per g_names: a Requires= target set off in [Mods] ("" = none)
-struct Fact { std::string name, dll; bool liveToggle = false; };
+struct Fact { std::string name, dll; bool liveToggle = false, here = false; };  // here: its DLL file is installed
 inline std::vector<Fact> g_facts;         // every mod's DLL file name and manifest switches (Load)
 inline std::vector<std::string> g_offAtStart;  // lower case: [Mods] names that were 0 when the game started (NoteStart)
 inline bool g_loaded = false;
 inline const char* Disp(int i) { return i >= 0 && i < (int)g_disp.size() ? g_disp[i].c_str() : i >= 0 && i < (int)g_names.size() ? g_names[i].c_str() : "?"; }
+// The mods of i's card, in list order; {} = it has none, or it is the only one installed of it.
+inline std::vector<int> CardOf(int i) {
+    std::vector<int> v;
+    if (i < 0 || i >= (int)g_mods.size() || g_mods[i].card.empty()) return v;
+    for (int k = 0; k < (int)g_mods.size(); ++k) if (!_stricmp(g_mods[k].card.c_str(), g_mods[i].card.c_str())) v.push_back(k);
+    if (v.size() < 2) v.clear();
+    return v;
+}
+inline bool CardOn(int i) { for (int k : CardOf(i)) if (k >= (int)g_on.size() || g_on[k]) return true; return false; }
 inline const char* GroupOf(int i) { return i >= 0 && i < (int)g_mods.size() ? g_mods[i].group.c_str() : ""; }
 inline bool IsInternalHelper(const std::string& name) {
     const std::string l = n3m::Lower(name);
@@ -82,8 +93,7 @@ inline const char* BuiltinDisplayName(const std::string& name) {
     if (l == "stylemeter") return "Style Meter";
     if (l == "dpsmeter") return "DPS Meter";
     if (l == "framemeter") return "Frame Meter";
-    if (l == "bossrematch") return "Boss Rematch";
-    if (l == "training") return "Training & Practice Suite";
+    if (l == "training") return "Boss Practice";
     if (l == "soulcores") return "Soul Core Forms & Crouch Cancel";
     if (l == "extraweapons") return "Extra Weapons";
     return nullptr;
@@ -93,7 +103,7 @@ inline int GroupRankOf(const std::string& group) {
     if (l == "nioh 3 engine fix") return 0;
     if (l == "qol & visuals") return 1;
     if (l == "hud & meters") return 2;
-    if (l == "combat & gameplay" || l == "combat & practice") return 3;  // old name (pre-2.0.24 manifests)
+    if (l == "combat & gameplay" || l == "combat & practice" || l == "bosses & training") return 3;  // old name (pre-2.0.24 manifests)
     return 4;
 }
 inline std::string BuiltinGroup(const std::string& name) {
@@ -101,7 +111,8 @@ inline std::string BuiltinGroup(const std::string& name) {
     if (l == "enginefix" || l == "framepacing" || l == "streaming" || l == "fpsshaders" || l == "diagnostics") return "Nioh 3 Engine Fix";
     if (l == "weather" || l == "colorfilters" || l == "camki") return "QoL & Visuals";
     if (l == "stylemeter" || l == "dpsmeter" || l == "framemeter") return "HUD & Meters";
-    if (l == "bossrematch" || l == "training" || l == "soulcores" || l == "extraweapons") return "Combat & Gameplay";
+    if (l == "training" || l == "bossrush" || l == "combotrials") return "Bosses & Training";
+    if (l == "soulcores" || l == "extraweapons") return "Combat & Gameplay";
     return "Installed Mods";
 }
 inline int TabGroupRank(int i) { return i >= 0 && i < (int)g_tabs.size() ? g_tabs[i].groupRank : 4; }
@@ -245,7 +256,7 @@ inline std::string Title(const n3m::Manifest& m, const std::string& module = "")
     if (t.size() > 24) t.resize(24);
     return t.empty() ? m.tab : t;
 }
-// ---- TASK #197722: automatic tabs for other people's mods (no manifest, their files untouched) ----
+// ---- automatic tabs for other people's mods (no manifest, their files untouched) ----
 inline bool ReadAll(const std::wstring& path, std::string& out) {
     HANDLE f = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
     if (f == INVALID_HANDLE_VALUE) return false;
@@ -280,7 +291,8 @@ inline std::string StemOf(const std::wstring& file) {
 }
 inline bool IsOurStem(const std::string& stem) {
     const std::string l = n3m::Lower(stem);
-    if (l == "nioh3engine") return true;
+    // the retired ones too: an old copy that was left behind (install_mod.py RETIRED) is no mod of somebody else's
+    if (l == "nioh3engine" || l == "nioh3bossrematch" || l == "nioh3darkrealm") return true;
     for (auto& m : kMods) {
         const std::wstring rel = m.rel;
         const size_t bs = rel.rfind(L'\\');
@@ -664,10 +676,11 @@ inline void Load() {
     }
     g_deps = n3req::Table(found);
     g_facts.clear();
-    for (auto& f : found) g_facts.push_back({f.m.name, f.m.dll, f.m.liveToggle});
+    auto there = [](const std::wstring& rel) { return GetFileAttributesW(OurPath(rel).c_str()) != INVALID_FILE_ATTRIBUTES; };
+    for (auto& f : found) g_facts.push_back({f.m.name, f.m.dll, f.m.liveToggle, there(W(f.base + f.folder + "\\" + f.m.dll))});
     for (auto& m : kMods) {  // one without a readable manifest
         const std::string rel = N(m.rel);
-        g_facts.push_back({N(m.name), rel.substr(rel.find_last_of("\\/") + 1)});
+        g_facts.push_back({N(m.name), rel.substr(rel.find_last_of("\\/") + 1), false, there(m.rel)});
     }
     std::vector<std::string> builtin;
     for (auto& m : kMods) {
@@ -683,6 +696,7 @@ inline void Load() {
         g_mods.push_back(e);
     }
     std::vector<Tab> manifestSubTabs;
+    resetrows::List resets;
     {   // [Hotkey] blocks: built-ins first in load order, then the rest in Plan (folder) order
         std::vector<std::pair<int, HotkeyMod>> hk;
         for (auto& p : n3m::Plan(found, builtin)) {
@@ -704,6 +718,7 @@ inline void Load() {
         if (p.second == n3m::kDuplicate) continue;
         const n3m::Manifest& m = found[p.first].m;
         if (m.internal || IsInternalHelper(m.name)) continue;
+        resets.push_back(resetrows::Of(m, ResolveManifestIni(dir, m), GroupRankOf(m.category) == 2, W));  // HUD & Meters: nothing a run depends on
         if (p.second == n3m::kLoad && (int)g_mods.size() < kModsOnMax) {
             ModEntry e;
             e.name = m.name;
@@ -711,6 +726,7 @@ inline void Load() {
             e.ver = m.version;
             e.group = !m.category.empty() ? m.category : "Installed Mods";
             e.groupRank = GroupRankOf(e.group);
+            e.card = m.card;
             g_mods.push_back(e);
         }
         if (p.second == n3m::kBuiltin) {
@@ -718,6 +734,7 @@ inline void Load() {
                 if (n3m::Lower(e.name) == n3m::Lower(m.name)) {
                     if (!m.version.empty()) e.ver = m.version;
                     if (!m.display.empty()) e.disp = m.display;
+                    e.card = m.card;
                     if (!m.category.empty()) { e.group = m.category; e.groupRank = GroupRankOf(e.group); }
                 }
             }
@@ -731,6 +748,7 @@ inline void Load() {
         t.title = Title(m);
         manifestSubTabs.push_back(t);
     }
+    resetrows::Fill(std::move(resets));
     // Stable sort g_mods by category rank so Mods page groups match Mod Forge (EngineFix -> QoL -> HUD -> Combat -> Installed)
     for (size_t i = 1; i < g_mods.size(); ++i) {
         ModEntry cur = g_mods[i];
@@ -845,6 +863,16 @@ inline bool Loaded(const Fact& f) {
     if (GetModuleHandleW(W(StemOf(W(f.dll)) + ".asi").c_str())) return true;  // an old root copy the ASI loader took
     return !listed && GetModuleHandleW(W(f.dll).c_str()) != nullptr;
 }
+// The loaded DLL of a mod by its [Mod] Name, nullptr = not loaded.
+inline const void* ImageOf(const char* name) {
+    const Nioh3CoreApi* c = CoreApi();
+    const auto* t = NIOH3_CORE_HAS_V4(c) ? static_cast<const N3ModulesApi*>(N3SvcGet(c, N3_MODULES_SVC, N3_MODULES_VERSION)) : nullptr;
+    for (int32_t i = 0, n = t ? t->count() : 0; i < n; ++i) {
+        const N3ModuleInfo* m = t->get(i, (uint32_t)sizeof(N3ModuleInfo));
+        if (m && m->kind != N3MOD_KIND_TOOL && m->image && n3m::Lower(m->name) == n3m::Lower(name)) return m->image;
+    }
+    return nullptr;
+}
 inline modstate::Facts FactsOf(const std::string& name) {
     modstate::Facts s;
     for (const Fact& f : g_facts) {
@@ -859,6 +887,10 @@ inline modstate::Facts FactsOf(const std::string& name) {
 }
 inline modstate::Facts FactsOf(int i) { return i >= 0 && i < (int)g_names.size() ? FactsOf(g_names[i]) : modstate::Facts{}; }
 inline bool Running(const std::string& name) { return modstate::Of(FactsOf(name)) == modstate::kRunning; }
+inline bool InstalledHere(const char* name) {
+    for (const Fact& f : g_facts) if (f.here && !_stricmp(f.name.c_str(), name)) return true;
+    return false;
+}
 inline bool LiveToggle(int i) {  // its manifest says the switch works during the game
     for (const Fact& f : g_facts)
         if (i >= 0 && i < (int)g_names.size() && n3m::Lower(f.name) == n3m::Lower(g_names[i])) return f.liveToggle;
@@ -879,6 +911,21 @@ inline void ToggleNote(int i, const Toggled& t) {
         snprintf(g_note, sizeof g_note, "%s is %s now%s%s. Restart the game to apply the rest.", Disp(i), t.on ? "on" : "off", extra, t.extra.c_str());
     else
         snprintf(g_note, sizeof g_note, "%s %s at the next game start%s%s. Restart the game to apply.", Disp(i), t.on ? "loads" : "stays off", extra, t.extra.c_str());
+}
+// A card's switch: all of its mods on, or all off. The line under the page names the ones that wait for a restart.
+inline void ToggleCard(int i, int dir) {
+    const std::vector<int> members = CardOf(i);
+    if (members.empty()) return;
+    if (g_on.size() != g_names.size()) ReadOn();
+    const bool on = dir > 0 || (dir == 0 && !CardOn(i));
+    std::string wait;
+    for (int k : members) {
+        ToggleOn(k, on ? 1 : -1);
+        if (!modstate::Applies(FactsOf(k), on)) wait += (wait.empty() ? "" : ", ") + std::string(Disp(k));
+    }
+    const char* card = g_mods[i].card.c_str();
+    if (wait.empty()) snprintf(g_note, sizeof g_note, "%s is %s now. Saved (same switch as Mod Forge).", card, on ? "on" : "off");
+    else snprintf(g_note, sizeof g_note, "%s is switched %s. Restart the game to apply it to: %s.", card, on ? "on" : "off", wait.c_str());
 }
 inline std::string LoadNote(const Tab& t) {
     if (t.autoTab || t.chartTab || t.m.name.empty() || t.m.dll.empty()) return std::string();
@@ -916,6 +963,7 @@ inline std::string OffText(const Tab& t, const n3m::Row& r) {  // names the sett
         if (n3m::Lower(o.section) == n3m::Lower(r.offSection) && n3m::Lower(o.key) == n3m::Lower(r.offKey)) return "Off while \"" + o.label + "\" is on.";
     return "Off while [" + r.offSection + "] " + r.offKey + " is on.";
 }
+inline std::vector<int> g_singles;  // n3m::Together: the single colours before the row for all of them was used
 inline std::string ReadText(const Tab& t, const n3m::Row& r) {
     wchar_t b[n3m::kMaxTextValue + 1];
     GetPrivateProfileStringW(W(r.section).c_str(), W(r.key).c_str(), W(r.defText).c_str(), b, n3m::kMaxTextValue + 1, t.ini.c_str());
@@ -952,6 +1000,7 @@ inline void Follow(int tab, unsigned long long now) {
 }
 inline void ReadVals(int tab) {
     g_vals.clear();
+    g_singles.clear();
     g_texts.clear();
     g_rowOff.clear();
     if (tab < 0 || tab >= (int)g_tabs.size()) return;
@@ -1030,11 +1079,15 @@ inline void StoreRow(const Tab& t, int row, int v) {  // a manifest row's new va
         return;
     }
     if (v == g_vals[row]) return;
-    g_vals[row] = v;
+    std::vector<int> now = g_vals;
+    now[row] = v;
+    now = n3m::Together(t.m, row, g_vals, now, g_singles);
+    for (int i = 0; i < (int)now.size(); ++i) {  // the row, and the colours that go with it
+        if (now[i] == g_vals[i]) continue;
+        g_vals[i] = now[i];
+        WritePrivateProfileStringW(W(t.m.rows[i].section).c_str(), W(t.m.rows[i].key).c_str(), std::to_wstring(now[i]).c_str(), t.ini.c_str());
+    }
     ReadRowOff(t);
-    wchar_t b[16];
-    swprintf(b, 16, L"%d", v);
-    WritePrivateProfileStringW(W(r.section).c_str(), W(r.key).c_str(), b, t.ini.c_str());
     snprintf(g_note, sizeof g_note, "Saved: %s [%s] %s=%d. The mod applies it when it re-reads its settings.", t.m.ini.c_str(),
              r.section.c_str(), r.key.c_str(), v);
     MLOG("mod tabs: %s [%s] %s=%d", t.m.ini.c_str(), r.section.c_str(), r.key.c_str(), v);
@@ -1074,6 +1127,11 @@ inline void ChangeRow(int tab, int row, int dir) {
     if (g_vals.size() != t.m.rows.size()) ReadVals(tab);
     StoreRow(t, row, n3m::Step(t.m.rows[row], g_vals[row], dir));
 }
+// What this row needs to do anything (When=), "" = nothing. The values are those of the open page.
+inline std::string Lacks(int tab, int row) {
+    if (tab < 0 || tab >= (int)g_tabs.size() || g_tabs[tab].autoTab || g_tabs[tab].chartTab) return "";
+    return n3m::Lacks(g_tabs[tab].m, row, g_vals);
+}
 // value text for a manifest row
 inline void ValueText(int tab, int row, char* out, size_t cap) {
     out[0] = 0;
@@ -1108,7 +1166,8 @@ inline void ValueText(int tab, int row, char* out, size_t cap) {
     switch (r.type) {
         case n3m::kToggle: snprintf(out, cap, "%s", v ? "[ON]" : "[OFF]"); break;
         case n3m::kSlider: snprintf(out, cap, "< %d >", v); break;
-        case n3m::kList: snprintf(out, cap, "< %s >", v >= 0 && v < (int)r.items.size() ? r.items[v].c_str() : "?"); break;
+        case n3m::kList:
+        case n3m::kColor: snprintf(out, cap, "< %s >", v >= 0 && v < (int)r.items.size() ? r.items[v].c_str() : "?"); break;
         case n3m::kKey: snprintf(out, cap, "< %s >", n3m::KeyLabel(v)); break;
         case n3m::kText: case n3m::kCopy: {
             const std::string s = RowOff(tab, row) ? r.defText : TextOf(row);

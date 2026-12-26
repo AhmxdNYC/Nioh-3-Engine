@@ -16,7 +16,7 @@
 // per slot s (0 .. slots-1): chr (0 = empty), live (the vitals read: 1 live, <= 0 not), hp / hpmax, ki / kimax (whole Ki),
 // cfg = infHP | infKi << 1 | HP% << 8 | Ki% << 20
 #define N3_REPORT_TR_SLOT_FMT "report.tr.s%d.%s"  // %s: chr, live, hp, hpmax, ki, kimax, cfg
-// Boss Rematch (mod/boss_rematch)
+// Boss Rematch (mod/bossrush/one)
 #define N3_REPORT_BR_BEAT    "report.br.beat"
 #define N3_REPORT_BR_INMATCH "report.br.in_match"  // 1 while a Boss Match replay / Fight now / native practice attempt runs
 #define N3_REPORT_BR_VERSION "report.br.version"  // ADDON_VERSION "a.b.c" as a * 10000 + b * 100 + c

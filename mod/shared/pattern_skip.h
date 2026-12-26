@@ -13,7 +13,9 @@
  * iniKey: the setting that turns the feature on. PSkip_IniKeyOf(name, out) looks `name` up in this .asi's own ini (every section)
  * and gives "[Section] Key" when it is a key there; callers pass the patch-table group name, so no group-to-key list exists.
  *
- * Plain C (Nioh3Training is C), Win32 only. Thread-safe (one SRW lock per module).
+ * Plain C (Nioh3Training is C), Win32 only. Thread-safe (one SRW lock per module). No module or ini call is made under that lock: on
+ * Wine / Proton GetModuleHandleExW waits for the loader lock, and the thread that has it (a DllMain) may come here for ours, so the
+ * game hung at start. Test: tools/reports/tests/skip_loader_lock_test.c.
  *
  * Two kinds of line, each with its own cap so one cannot starve the other (#159466): named feature lines (PSkip_Note /
  * PSkip_NoteGroup: a patch-table site, usually with an ini key) at most PSKIP_MAX per process, and unnamed game-address lines
@@ -90,16 +92,19 @@ PSKIP_INLINE const char* PSkip_IniKeyOfFile(const wchar_t* ini, const char* name
     size_t i = 0;
     for (; name[i] && i < 63; ++i) wname[i] = (wchar_t)(unsigned char)name[i];
     wname[i] = 0;
-    static wchar_t secs[16384];  /* section names, double-NUL list; under g_pskip.lock or single-threaded test */
-    if (!GetPrivateProfileSectionNamesW(secs, (DWORD)(sizeof secs / sizeof secs[0]), ini)) return out;
+    const DWORD cs = 16384;
+    wchar_t* secs = (wchar_t*)HeapAlloc(GetProcessHeap(), 0, cs * sizeof(wchar_t));  /* section names, double-NUL list */
+    if (!secs) return out;
+    if (!GetPrivateProfileSectionNamesW(secs, cs, ini)) secs[0] = 0;
     for (const wchar_t* s = secs; *s; s += wcslen(s) + 1) {
         wchar_t v[8];
         /* sentinel default: a present key (even empty) returns something other than the sentinel */
         GetPrivateProfileStringW(s, wname, L"\x1F", v, 8, ini);
         if (v[0] == 0x1F && v[1] == 0) continue;
         snprintf(out, cap, "[%ls] %s", s, name);
-        return out;
+        break;
     }
+    HeapFree(GetProcessHeap(), 0, secs);
     return out;
 }
 PSKIP_INLINE const char* PSkip_IniKeyOf(const char* name, char* out, size_t cap) {
@@ -138,11 +143,13 @@ PSKIP_INLINE int PSkip_NoteKind(const char* feature, const char* iniKey, int kin
     const int k = kind == PSKIP_ADDR ? 1 : 0;
     const int cap = k ? PSKIP_MAX_ADDR : PSKIP_MAX;
     int wrote = 0;
+    wchar_t own[MAX_PATH];
+    if (!PSkip_ModulePath(L".skipped.txt", own, MAX_PATH)) own[0] = 0;  /* before the lock: it asks the loader */
     AcquireSRWLockExclusive(&g_pskip.lock);
     const int seen = g_pskip.count[0] + g_pskip.count[1];
     for (int i = 0; i < seen; ++i)
         if (g_pskip.hash[i] == h) { ReleaseSRWLockExclusive(&g_pskip.lock); return 0; }
-    if (!g_pskip.path[0]) PSkip_ModulePath(L".skipped.txt", g_pskip.path, MAX_PATH);
+    if (!g_pskip.path[0]) memcpy(g_pskip.path, own, sizeof own);
     if (g_pskip.path[0]) {
         if (!g_pskip.fileStarted) {
             char head[48];
@@ -178,9 +185,7 @@ PSKIP_INLINE int PSkip_NoteAddr(const char* mod, unsigned rva, const char* iat) 
 /* Note with the ini key looked up from the group name (see PSkip_IniKeyOf). feature e.g. "W1 (site W1)". */
 PSKIP_INLINE int PSkip_NoteGroup(const char* feature, const char* group) {
     char key[96];
-    AcquireSRWLockExclusive(&g_pskip.lock);  /* PSkip_IniKeyOfFile's static buffer */
     PSkip_IniKeyOf(group, key, sizeof key);
-    ReleaseSRWLockExclusive(&g_pskip.lock);
     return PSkip_Note(feature, key);
 }
 

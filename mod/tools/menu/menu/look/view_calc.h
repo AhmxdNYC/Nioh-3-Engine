@@ -252,12 +252,12 @@ inline void HostValue(Row& r) {
     }
     if (StartsWith(v, "A: ")) v = Cap(v.substr(3));
 }
-// the rows of an open fold are drawn inside it: up to the next fold or title, or the page's own "Reset all" row
+// the rows of an open fold are drawn inside it: up to the next fold or title, or the page's own reset row
 inline void NestFolds(std::vector<Row>& rows) {
     bool in = false;
     for (Row& r : rows) {
         if (r.kind == N3MU_ROW_GROUP) in = r.on;
-        else if (r.kind == N3MU_ROW_HEADER || StartsWith(r.label, "Reset all")) in = false;
+        else if (r.kind == N3MU_ROW_HEADER || StartsWith(r.label, "Reset all") || StartsWith(r.label, "Reset this")) in = false;
         else if (in) r.flags |= N3MU_F_CHILD;
     }
 }
@@ -298,7 +298,7 @@ inline float ScrollFix(const std::vector<Row>& rows, const N3MenuHit* hits, int 
 // ---- sidebar order (the new look's default; the player's own order still goes first, menu/taborder.h) --------------------------
 inline int SideRank(const std::string& label) {
     static const struct { const char* l; int r; } k[] = {{"Mods", 0}, {"Optimize", 1}, {"QoL & Visuals", 2}, {"HUD & Meters", 3}, {"Outfits", 4},
-        {"Combat & Gameplay", 5}, {"Boss Rush", 6}, {"Hotkeys", 20}, {"Menu", 21}, {"Report/Notes", 22}, {"Saves", 23}};
+        {"Combat & Gameplay", 5}, {"Bosses", 6}, {"Training", 7}, {"Hotkeys", 20}, {"Menu", 21}, {"Report/Notes", 22}, {"Saves", 23}};
     for (const auto& e : k)
         if (label == e.l) return e.r;
     return 10;  // custom packs and installed mods

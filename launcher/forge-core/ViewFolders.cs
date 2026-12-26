@@ -52,7 +52,7 @@ namespace Shrine {
                 string wrong;
                 bool opened = ForgeFolders.Open(place, out wrong);
                 window.Post(delegate {
-                    Host.Say(opened ? "Opened " + place.Label + "." : wrong, null);
+                    Host.Say(opened ? "Opened " + place.ShownLabel + "." : wrong, null);
                     if (!opened) Refresh();
                 });
             });
@@ -79,8 +79,8 @@ namespace Shrine {
             OpenTip = FoldersPage.TipOf(place, game);
         }
 
-        public string Name { get { return place.Label; } }
-        public string Text { get { return place.Description; } }
+        public string Name { get { return place.ShownLabel; } }
+        public string Text { get { return ForgePath.Shown(place.Description); } }
         public string Path { get { return place.Path; } }        // null: not known
         public bool Exists { get { return place.Exists; } }      // it can be opened
         public string OpenText { get { return !Exists ? "(not found)" : place.IsFile ? "Show file" : "Open folder"; } }

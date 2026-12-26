@@ -55,6 +55,7 @@ namespace Shrine {
                 if (string.IsNullOrEmpty(root)) return 2;
                 var app = new Application();
                 var desktop = new Desktop(settings ?? Path.GetTempFileName(), root, false);
+                if (Has(args, "--report-tip")) { desktop.DrawReportTip(shot); return 0; }
                 string tab = Value(args, "--tab");
                 if (tab != null) desktop.SwitchTab(tab);
                 if (Has(args, "--expand")) desktop.SetAllGroupsOpen(true);  // pictures of the list opened, filtered, or with a mod's details
@@ -118,7 +119,11 @@ namespace Shrine {
                     var shown = liveDesktop;  // #287: reopened by the updater script; log how the updater run went
                     shown.Window.Loaded += delegate { shown.ReportUpdaterAfterRelaunch(root, afterUpdate); };
                 }
-                liveDesktop.Window.ContentRendered += delegate { liveDesktop.WindowWorks(); };
+                liveDesktop.Window.ContentRendered += delegate {
+                    liveDesktop.WindowWorks();
+                    if (Value(args, "--after-update") == null)
+                        liveDesktop.Window.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, new Action(liveDesktop.ReportTipAtStart));
+                };
                 interactive.Run(liveDesktop.Window);
                 GC.KeepAlive(interactiveLock);
             }

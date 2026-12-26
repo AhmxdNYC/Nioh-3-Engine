@@ -33,7 +33,7 @@ int main(void) {
     Lines(Mk(N3TRIP_BOSS_RUSH, "Sengoku", "Yamagata Masakage", "Tokugawa Kunimatsu", 9, 8));  // k > N: not counted
     CHECKS(T, "Loading Boss Rush: Sengoku");
     Lines(Mk(N3TRIP_BOSS_MATCH, 0, "Yamagata Masakage", "Escape from Hitokoto Slope", 0, 0));
-    CHECKS(T, "Boss Match: Yamagata Masakage"); CHECKS(D, "Arena: Escape from Hitokoto Slope");
+    CHECKS(T, "One boss: Yamagata Masakage"); CHECKS(D, "Arena: Escape from Hitokoto Slope");
     Lines(Mk(N3TRIP_TRAINING, 0, "Yamagata Masakage", "Escape from Hitokoto Slope", 0, 0));
     CHECKS(T, "Training: Yamagata Masakage"); CHECKS(D, "Arena: Escape from Hitokoto Slope");
     Lines(Mk(N3TRIP_TRAINING, 0, 0, "Tokugawa Kunimatsu", 0, 0));  // Train in this arena: no boss
@@ -52,7 +52,7 @@ int main(void) {
     Lines(Mk(N3TRIP_BOSS_RUSH, "Sengoku", "Yamagata Masakage", 0, 1, 4));  // first boss, no arena name: the boss
     CHECKS(D, "Yamagata Masakage");
     Lines(Mk(N3TRIP_BOSS_MATCH, 0, 0, 0, 0, 0));
-    CHECKS(T, "Loading Boss Match"); CHECKS(D, "Entering the arena...");
+    CHECKS(T, "Loading the boss fight"); CHECKS(D, "Entering the arena...");
     Lines(Mk(N3TRIP_TRAINING, 0, 0, 0, 0, 0));
     CHECKS(T, "Loading Training"); CHECKS(D, "Entering the arena...");
     Lines(Mk(N3TRIP_UNKNOWN, 0, "Yamagata Masakage", 0, 0, 0));
@@ -62,7 +62,14 @@ int main(void) {
     Lines(Mk(77, 0, 0, 0, 0, 0));  // a newer mode this build does not know
     CHECKS(T, "Loading the arena"); CHECKS(D, "Entering the arena...");
     { char t[64] = "x", d[96] = "x"; N3TlLines(0, t, sizeof t, d, sizeof d); CHECKS(t, "Loading the arena"); CHECKS(d, "Entering the arena..."); }
-    { char t[64], d[96]; N3TripLabel l = Mk(N3TRIP_BOSS_MATCH, 0, "A\tB\nC", 0, 0, 0); N3TlLines(&l, t, sizeof t, d, sizeof d); CHECKS(t, "Boss Match: A B C"); }  // control characters
+    { char t[64], d[96]; N3TripLabel l = Mk(N3TRIP_BOSS_MATCH, 0, "A\tB\nC", 0, 0, 0); N3TlLines(&l, t, sizeof t, d, sizeof d); CHECKS(t, "One boss: A B C"); }  // control characters
+    // ---- the run's own name (version 2) ----
+    {   N3TripLabel r = Mk(N3TRIP_BOSS_RUSH, "Sengoku", "Yamagata Masakage", "Arena", 1, 8); strcpy(r.what, "Boss run");
+        Lines(r); CHECKS(T, "Loading Boss run: Sengoku");
+        r.index = 3; Lines(r); CHECKS(T, "Boss run: Sengoku (3/8)");
+        r.run[0] = 0; Lines(r); CHECKS(T, "Boss run (3/8)");
+        r.index = 1; Lines(r); CHECKS(T, "Loading Boss run");
+        N3TripLabel own = Mk(N3TRIP_TRAINING, 0, "B", "A", 0, 0); N3TlMerge(&own, &r); CHECKS(own.what, "Boss run"); }
     // ---- long names: cut with "...", inside the limits ----
     const char* L47 = "Abcdefghij Klmnopqrst Uvwxyzabcd Efghijklmn Opq";  // 47 characters, the field's most
     CHECK(strlen(L47) == 47);

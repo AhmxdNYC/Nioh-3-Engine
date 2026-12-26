@@ -1,4 +1,4 @@
-// boss_catalog_test.cpp - common/boss_catalog.h (the shared boss catalogue, moved from boss_rematch/rematch_core.h) on the real
+// boss_catalog_test.cpp - common/boss_catalog.h (the shared boss catalogue, moved from bossrush/one/rematch_core.h) on the real
 // Nioh3BossRematch_bosses.tsv. Usage: boss_catalog_test.exe [Nioh3BossRematch_bosses.tsv] (no argument: the inline excerpt below,
 // so an edit of Boss Rematch's data never rebuilds this tool; rule 12).
 #include <cstdio>
@@ -8,6 +8,9 @@
 #include "../../../common/boss_catalog.h"
 #include "../../../n3engine/src/core_api.h"
 #include "../../../common/boss_catalog_svc.h"
+#include "../../../common/boss_favs.h"
+#include "../../../common/arena_points.h"
+#include <set>
 using namespace n3cat;
 static int g_fail, g_n;
 #define CHECK(c) do { ++g_n; if (!(c)) { ++g_fail; std::printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); } } while (0)
@@ -53,8 +56,45 @@ static void TestService() {
     t.hdr.version = 3; t.hdr.size = g_toolSize = (uint32_t)offsetof(N3BossesApi, catalogue);  // a tool from before v4
     CHECK(!CatalogueText(&core, s) && s.empty());
 }
+// ---- boss_favs.h: one list for all three mods ----
+static std::set<std::string> g_marked;
+static int g_saves = 1;
+static int FavHasFn(const char* id) { return (int)g_marked.count(id); }
+static int FavSetFn(const char* id, int on) { if (on) g_marked.insert(id); else g_marked.erase(id); return g_saves; }
+static void TestFavs() {
+    N3BossesApi t;
+    std::memset(&t, 0, sizeof t); t.hdr.size = sizeof t; t.hdr.version = N3_BOSSES_VERSION; t.fav_has = FavHasFn; t.fav_set = FavSetFn;
+    CHECK(!BossFavHas(nullptr, "R1") && BossFavSet(nullptr, "R1", "Boss", 1).find("Bosses tool") != std::string::npos);
+    CHECK(BossFavSet(&t, "R1", "Boss", 1) == "Boss is a favorite." && BossFavHas(&t, "R1") && BossFavSet(&t, "R1", "Boss", 1).empty());
+    CHECK(BossFavSet(&t, "R1", "Boss", -1) == "Boss removed from favorites." && !BossFavHas(&t, "R1") && BossFavSet(&t, "R1", "Boss", -1).empty());
+    CHECK(BossFavSet(&t, "", "Boss", 1).find("no id") != std::string::npos && g_marked.empty());
+    g_saves = 0; CHECK(BossFavSet(&t, "R1", "Boss", 1).find("could not be saved") != std::string::npos && BossFavHas(&t, "R1"));
+    g_saves = -1; CHECK(BossFavSet(&t, "R2", "Boss", 1).find("list is full") != std::string::npos); g_saves = 1;
+    CHECK(BossFavEnemyId(12) == "E-12");
+    t.hdr.version = 4; t.hdr.size = (uint32_t)offsetof(N3BossesApi, fav_has);  // a tool from before v5
+    CHECK(!BossFavHas(&t, "R1") && BossFavSet(&t, "R1", "Boss", 1).find("too old") != std::string::npos);
+}
+// ---- arena_points.h ----
+static std::vector<N3TripArenaPoint> g_points;
+static int ArenaPoints(N3TripArenaPoint* out, int cap) {
+    for (int i = 0; out && i < cap && i < (int)g_points.size(); ++i) out[i] = g_points[(size_t)i];
+    return (int)g_points.size();
+}
+static void TestPoints() {
+    std::vector<Row> rows(3);
+    rows[0].missionId = 5; rows[0].fightStart = 1; rows[1] = rows[0]; rows[1].arenaOk = true; rows[2].missionId = 6; rows[2].fightStart = 1;
+    N3TripArenaPoint a{}; a.mission = 5; a.pos[0] = 1; g_points = {a, a}; g_points[1].pos[0] = 2;
+    N3TripsApi t; std::memset(&t, 0, sizeof t); t.hdr.size = sizeof t; t.arena_points = ArenaPoints;
+    CHECK(FillArenaPoints(nullptr, rows) == 0 && FillArenaPoints(&t, rows) == 1 && rows[0].arenaOk && rows[0].arena[0] == 1 && !rows[2].arenaOk);  // the first of a mission; a row with its own keeps it
+    g_points.assign(1500, a); g_points.back().mission = 6; CHECK(FillArenaPoints(&t, rows) == 1 && rows[2].arenaOk);  // a longer list than any so far
+    Row no; no.missionId = 5; no.fightStart = 1; no.gateId = 9; no.noArena = true; std::strcpy(no.arenaSrc, "no arena start: far away");
+    std::vector<Row> one{no}; CHECK(FillArenaPoints(&t, one) == 0 && !one[0].FightNowReady() && !std::strcmp(one[0].NoArenaWhy(), "far away"));  // stays without
+    t.hdr.size = (uint32_t)offsetof(N3TripsApi, arena_points); rows[0].arenaOk = false; CHECK(FillArenaPoints(&t, rows) == 0);
+}
 int main(int argc, char** argv) {
+    TestPoints();
     TestService();
+    TestFavs();
     std::string text;
     if (argc < 2) text = kExcerpt;
     else {
@@ -72,6 +112,40 @@ int main(int argc, char** argv) {
     CHECK(yama != nullptr);
     if (yama) { CHECK(!std::strcmp(yama->name, "Yamagata Masakage") && yama->missionId == 0x1CBC && yama->route == kR); }
     CHECK(CaseLess("abc", "ABD") && !CaseLess("b", "A"));
+    if (argc > 2) {  // the shipped tables: the catalogue, and the arena list of the Trips tool. Together every fight with a start point has its arena
+        std::string at;
+        if (FILE* f = std::fopen(argv[2], "rb")) { char buf[65536]; size_t n; while ((n = std::fread(buf, 1, sizeof buf, f)) > 0) at.append(buf, n); std::fclose(f); }
+        g_points.clear();
+        for (const auto& line : Lines(at)) {
+            const auto c = SplitTab(line);
+            if (line.empty() || line[0] == '#' || c.size() < 15) continue;
+            N3TripArenaPoint p{}; p.mission = (uint32_t)std::strtoul(c[0].c_str(), nullptr, 0);
+            for (int k = 0; k < 4; ++k) p.pos[k] = (float)std::atof(c[(size_t)(5 + k)].c_str());
+            g_points.push_back(p);
+        }
+        N3TripsApi t; std::memset(&t, 0, sizeof t); t.hdr.size = sizeof t; t.arena_points = ArenaPoints;
+        const int filled = FillArenaPoints(&t, rows);
+        CHECK(filled == 22);  // without them these fights have no arena
+        int off = 0;
+        for (const Row& r : rows)
+            if (r.fightStart && r.route != kE && r.route != kX && !r.FightNowReady() && !r.noArena) { ++g_fail; std::printf("FAIL %s has a start point and no arena\n", r.id); }
+        // ROW_NO_ARENA: only the start point is offered, with a reason that is not cut off
+        for (const Row& r : rows)
+            if (r.noArena) { ++off; CHECK(!r.arenaOk && !r.FightNowReady() && r.fightStart && std::strlen(r.NoArenaWhy()) > 20 && std::strlen(r.arenaSrc) + 1 < sizeof r.arenaSrc); }
+        CHECK(off == 4);
+        int ways[4] = {};  // the bosses no mission belongs to
+        for (const Row& r : rows) {
+            ++ways[r.reach];
+            if (r.reach) CHECK(r.route == kX && r.summonChr && !r.missionId && (r.reach == kReachField) == !r.reachAt);
+            if (!std::strcmp(r.id, "XDemonSlayer")) CHECK(r.reach == kReachArena && r.reachAt == 0x15FF && r.summonChr == 566824);
+            if (!std::strcmp(r.id, "X_FeatheredDemon")) CHECK(r.reach == kReachCarnage && r.reachAt == 6);
+            if (!std::strcmp(r.id, "RBAB8")) CHECK(r.reach == kReachField && r.summonChr == 38227);
+            if (r.route == kX) CHECK(r.reach != kNoReach);  // a boss nobody can start gets no row
+        }
+        CHECK(ways[kReachField] >= 60 && ways[kReachArena] == 9 && ways[kReachCarnage] == 4);
+        for (const Row& r : rows)
+            if (!std::strcmp(r.id, "REAED")) CHECK(r.placement == 9075113 && r.gateId == 2551360129u && r.GateDoor() && r.arenaOk && std::strstr(r.name, "Tsuchigumo") && !std::strstr(r.name, "Arie"));
+    }
     ListCycle c; BuildListCycle(rows, c);
     CHECK(c.nEra > 0);
     std::printf("boss_catalog_test: %d rows, %d checks, %d failed\n", got, g_n, g_fail);

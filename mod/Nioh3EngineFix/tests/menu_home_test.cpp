@@ -45,7 +45,7 @@ int main() {
  CHECK(CurrentTab()==kModsTabRow);
  g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pMenuLayout);  // Mods -RB-> Menu
  g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pSettings);  // Menu -RB-> Optimize
- g_pressed=N_SUB_NEXT;OnPresentImpl();CHECK(g_pages.page==pSCpu);  // Presets -RT-> CPU
+ g_pressed=N_SUB_NEXT;OnPresentImpl();CHECK(g_pages.page==pAdvanced);  // Optimize -RT-> Advanced
  g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pReportTab);  // Optimize -RB-> Report
  g_pressed=N_SUB_NEXT;OnPresentImpl();CHECK(g_pages.page==pPatchNotes);  // Report -RT-> Patch Notes
  g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pHotkeys);  // Report -RB-> Hotkeys
@@ -56,8 +56,8 @@ int main() {
  g_pressed=N_TAB_PREV|N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pQolGeneral); // both bumpers at once: nothing
  g_pressed=N_TAB_PREV;OnPresentImpl();CHECK(g_pages.page==pHotkeys);  // QoL & Visuals -LB-> Hotkeys!
  g_pressed=N_TAB_PREV;OnPresentImpl();CHECK(g_pages.page==pPatchNotes);  // Hotkeys -LB-> remembers Patch Notes in Report!
- g_pressed=N_TAB_PREV;OnPresentImpl();CHECK(g_pages.page==pSCpu);  // Report -LB-> remembers CPU in Optimize!
- g_pressed=N_SUB_PREV;OnPresentImpl();CHECK(g_pages.page==pSettings);  // CPU -LT-> Presets
+ g_pressed=N_TAB_PREV;OnPresentImpl();CHECK(g_pages.page==pAdvanced);  // Report -LB-> remembers Advanced in Optimize!
+ g_pressed=N_SUB_PREV;OnPresentImpl();CHECK(g_pages.page==pSettings);  // Advanced -LT-> Optimize
  CHECK(BuildPackTabs(packs,kMaxPacks)==8 && g_pages.page==pSettings);  // listing packs leaves the current page alone
  // Trigger hysteresis while open: light rest (80) ignored, firm pull (120) fires once, jitter (60->140) never double-fires, release (<40) rearms
  {auto feedTrig=[](BYTE lt,BYTE rt){XINPUT_STATE st{};st.Gamepad.bLeftTrigger=lt;st.Gamepad.bRightTrigger=rt;g_lastPresent=Now();PadFeed(0,&st,false);};
@@ -78,11 +78,11 @@ int main() {
   const int ai=cfg("General","AiStepReal"),ap=cfg("General","AiApproachReal"),ac=cfg("General","AiClock120"),al=cfg("Debug","AssetLog");
   CHECK(ai>=0&&ap>=0&&ac>=0&&al>=0);
   CHECK(!strcmp(catplace::kRows[al].owner,"Diagnostics"));  // its texts and live switch: mod/diagnostics
-  g_cfg.layout=0;  // default layout: Optimize > Game lists AiClock120 with the other enemy fixes; Report tab has AssetLog under Report a problem
+  g_cfg.layout=0;  // default layout: Optimize > Advanced lists AiClock120 with the other enemy fixes; Report tab has AssetLog under Report a problem
   secs::g_bypass=true;  // check the placement of the original anchors; tabbar exercises the published section
-  const int gs=at(pSGame,kSettingRow+ai);
-  CHECK(gs>=0&&at(pSGame,kSettingRow+ap)==gs+1&&at(pSGame,kSettingRow+ac)==gs+2);
-  CHECK(at(pSCpu,kSettingRow+ac)<0&&at(pSGpu,kSettingRow+ac)<0&&at(pFrameGen,kSettingRow+ac)<0);
+  const int gs=at(pAdvanced,kSettingRow+ai);
+  CHECK(gs>=0&&at(pAdvanced,kSettingRow+ac)==gs+1&&at(pAdvanced,kSettingRow+ap)>=0);
+  CHECK(at(pSettings,kSettingRow+ac)<0&&at(pFrameGen,kSettingRow+ac)<0);
   const int rr=at(pReportTab,kReportRow);
   CHECK(rr>=0&&at(pReportTab,kSettingRow+al)==rr+1&&at(pReportTab,kShareDataRow)==rr+2&&AssetLogSettingRow()==kSettingRow+al);
   g_cfg.layout=1;  // grouped layout: General / Debug and logging catalog pages, Report tab still has it
@@ -93,6 +93,6 @@ int main() {
   g_cfg.layout=0;
   }
  Close("tabs");
- puts("PASS: GH #333 AiClock120 on Optimize > Game (layout 0) / General page (layout 1) + AssetLog row on Report tab / Debug page");
+ puts("PASS: GH #333 AiClock120 on Optimize > Advanced (layout 0) / General page (layout 1) + AssetLog row on Report tab / Debug page");
  puts("PASS: View home from nested/hosted pages, Start inert while open; LB/RB packs + LT/RT sub-tabs; triple-tap opening and Y close retained");
 }

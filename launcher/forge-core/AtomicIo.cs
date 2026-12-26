@@ -7,6 +7,12 @@ using System.Text;
 using System.Threading;
 
 namespace Shrine {
+    // Text that is sent or read back has the line ends of Windows on both systems (AppendLine and Environment.NewLine follow the system).
+    static class WindowsLines {
+        public static StringBuilder Line(this StringBuilder text, string line = "") { return text.Append(line).Append("\r\n"); }
+        public static string Of(string text) { return (text ?? "").Replace("\r\n", "\n").Replace("\n", "\r\n"); }
+    }
+
     // Shared safe file I/O helpers (BOM preservation, symlink/reparse-point refusal, atomic temp+replace).
     public static class AtomicIo {
         public static bool IsLink(string path) {
@@ -27,12 +33,11 @@ namespace Shrine {
                 encoding = new UnicodeEncoding(true, true);
                 return encoding.GetString(raw, 2, raw.Length - 2);
             }
-            if (raw.Length >= 3 && raw[0] == 0xEF && raw[1] == 0xBB && raw[2] == 0xBF) {
-                encoding = new UTF8Encoding(true);
-                return encoding.GetString(raw, 3, raw.Length - 3);
-            }
-            encoding = new UTF8Encoding(false);
-            return encoding.GetString(raw);
+            int bom = raw.Length >= 3 && raw[0] == 0xEF && raw[1] == 0xBB && raw[2] == 0xBF ? 3 : 0;
+            encoding = new UTF8Encoding(bom > 0);
+            try { return new UTF8Encoding(false, true).GetString(raw, bom, raw.Length - bom); } catch (DecoderFallbackException) { }
+            encoding = new LooseUtf8(bom > 0, encoding.GetString(raw, bom, raw.Length - bom));  // letters of an old Windows code page in it
+            return encoding.GetString(raw, bom, raw.Length - bom);
         }
 
         public static byte[] EncodeText(string text, Encoding encoding) {
@@ -44,6 +49,32 @@ namespace Shrine {
             Buffer.BlockCopy(body, 0, combined, preamble.Length, body.Length);
             return combined;
         }
+
+        // The new content of a file, in a new file beside it. On Linux it has the rights of the file it is for from the start on (Windows
+        // does that in PutInPlace): nobody can read it who could not read the old one, and a change does not change them.
+        internal static void WriteBeside(string temp, string target, byte[] payload) {
+#if NET
+            UnixFileMode? had = !OperatingSystem.IsWindows() && File.Exists(target) ? File.GetUnixFileMode(target) : (UnixFileMode?)null;
+            var make = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
+            if (had != null) make.UnixCreateMode = had;
+            using (var output = new FileStream(temp, make)) {
+#else
+            using (var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None)) {
+#endif
+                try {
+                    output.Write(payload, 0, payload.Length);
+                    output.Flush(true);
+#if NET
+                    if (had != null && !OperatingSystem.IsWindows()) File.SetUnixFileMode(output.SafeFileHandle, had.Value);  // also what the umask took
+#endif
+                } catch {
+                    output.Dispose();
+                    File.Delete(temp);
+                    throw;
+                }
+            }
+        }
+        internal static void WriteBeside(string temp, string target, string text) { WriteBeside(temp, target, new UTF8Encoding(false).GetBytes(text)); }
 
         // A finished file next to its target -> the target, in one step: whoever reads it (the game reads Nioh3Engine.ini while it runs)
         // finds the old file or the new one, never none. File.Replace is two steps on Windows and leaves a moment without a file.
@@ -114,16 +145,7 @@ namespace Shrine {
                 throw new IOException("Target folder is a link. It was left alone.");
 
             string temp = Path.Combine(dir, ".shrine-" + Guid.NewGuid().ToString("N") + ".tmp");
-            using (var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None)) {
-                try {
-                    output.Write(payload, 0, payload.Length);
-                    output.Flush(true);
-                } catch {
-                    output.Dispose();
-                    File.Delete(temp);
-                    throw;
-                }
-            }
+            WriteBeside(temp, targetPath, payload);
             try {
                 if (File.Exists(targetPath) && IsLink(targetPath))
                     throw new IOException(linkMessage ?? (Path.GetFileName(targetPath) + " is a link. It was left alone."));
@@ -132,5 +154,70 @@ namespace Shrine {
                 if (File.Exists(temp)) File.Delete(temp);
             }
         }
+    }
+
+    // UTF-8 for a file that is not all UTF-8: every byte that does not fit becomes a character nobody uses (one of 128 that are not in the
+    // text) and is that byte again when the text is written. Everything else is as in UTF-8.
+    sealed class LooseUtf8 : Encoding {
+        static readonly Encoding Utf8 = new UTF8Encoding(false);
+        readonly bool bom;
+        readonly int first;
+        public LooseUtf8(bool bom, string text) {
+            this.bom = bom;
+            for (first = 0xE000; first < 0xF880; first += 0x80) {
+                bool used = false;
+                foreach (char c in text) if (c >= first && c < first + 0x80) { used = true; break; }
+                if (!used) break;
+            }
+        }
+        public override byte[] GetPreamble() { return bom ? new byte[] { 0xEF, 0xBB, 0xBF } : new byte[0]; }
+
+        // How long the UTF-8 character at i is, 0: it is none.
+        static int Length(byte[] b, int i, int end) {
+            int c = b[i], n = c < 0x80 ? 1 : c >= 0xC2 && c < 0xE0 ? 2 : c >= 0xE0 && c < 0xF0 ? 3 : c >= 0xF0 && c < 0xF5 ? 4 : 0;
+            if (i + n > end) return 0;
+            for (int k = 1; k < n; k++) if ((b[i + k] & 0xC0) != 0x80) return 0;
+            if ((c == 0xE0 && b[i + 1] < 0xA0) || (c == 0xED && b[i + 1] > 0x9F) || (c == 0xF0 && b[i + 1] < 0x90) || (c == 0xF4 && b[i + 1] > 0x8F)) return 0;
+            return n;
+        }
+        string Read(byte[] bytes, int index, int count) {
+            var text = new StringBuilder(count);
+            int from = index, end = index + count;
+            for (int i = index; i < end;) {
+                int n = Length(bytes, i, end);
+                if (n > 0) { i += n; continue; }
+                text.Append(Utf8.GetString(bytes, from, i - from)).Append((char)(first + bytes[i] - 0x80));
+                from = ++i;
+            }
+            return text.Append(Utf8.GetString(bytes, from, end - from)).ToString();
+        }
+        byte[] Write(char[] chars, int index, int count) {
+            using (var bytes = new MemoryStream(count + 16)) {
+                int from = index, end = index + count;
+                for (int i = index; i <= end; i++) {
+                    if (i < end && (chars[i] < first || chars[i] >= first + 0x80)) continue;
+                    byte[] part = Utf8.GetBytes(chars, from, i - from);
+                    bytes.Write(part, 0, part.Length);
+                    if (i < end) bytes.WriteByte((byte)(chars[i] - first + 0x80));
+                    from = i + 1;
+                }
+                return bytes.ToArray();
+            }
+        }
+
+        public override int GetByteCount(char[] chars, int index, int count) { return Write(chars, index, count).Length; }
+        public override int GetBytes(char[] chars, int index, int count, byte[] bytes, int at) {
+            byte[] made = Write(chars, index, count);
+            made.CopyTo(bytes, at);
+            return made.Length;
+        }
+        public override int GetCharCount(byte[] bytes, int index, int count) { return Read(bytes, index, count).Length; }
+        public override int GetChars(byte[] bytes, int index, int count, char[] chars, int at) {
+            string made = Read(bytes, index, count);
+            made.CopyTo(0, chars, at, made.Length);
+            return made.Length;
+        }
+        public override int GetMaxByteCount(int count) { return count * 3 + 3; }
+        public override int GetMaxCharCount(int count) { return count + 1; }
     }
 }

@@ -1,0 +1,27 @@
+<d:Card xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:app="using:Forge.App" xmlns:d="using:Forge.App.Dialogs" x:Class="Forge.App.Dialogs.UpdateCard" x:DataType="d:UpdateQuestion">
+  <Border Classes="card" MinWidth="490" Background="{StaticResource ink}">
+    <StackPanel>
+      <TextBlock Text="NIOH 3 MOD FORGE · UPDATE READY" Foreground="{StaticResource accent}" FontSize="{StaticResource fontTiny}" FontWeight="Bold" Margin="0,0,0,6"/>
+      <ItemsControl ItemsSource="{Binding Lines}" Margin="0,0,0,8">
+        <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String"><TextBlock Text="{Binding StringFormat='• {0}'}" FontWeight="SemiBold" TextWrapping="Wrap"/></DataTemplate></ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <Border IsVisible="{Binding Notes.Count}" Background="{StaticResource panelDeep}" BorderBrush="{StaticResource edge}" BorderThickness="1" CornerRadius="{StaticResource radiusChip}" Padding="10,8" Margin="0,0,0,14">
+        <ItemsControl ItemsSource="{Binding Notes}">
+          <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String"><TextBlock Text="{Binding StringFormat='– {0}'}" Foreground="{StaticResource textMuted}" FontSize="{StaticResource fontNote}" TextWrapping="Wrap"/></DataTemplate></ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </Border>
+      <!-- Two sets of choices: before the game starts, and beside the running game -->
+      <StackPanel Name="Before" IsVisible="{Binding !GameHasStarted}" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6" Margin="0,6,0,0">
+        <Button Content="Open Mod Forge" Click="Open"/>
+        <Button Name="LaunchNow" Content="Launch Now" Click="Cancel"/>
+        <Button Theme="{StaticResource PrimaryButton}" Content="Update &amp; Launch" Padding="12,7" FontSize="{StaticResource fontButton}" Click="Update"/>
+      </StackPanel>
+      <StackPanel Name="Beside" IsVisible="{Binding GameHasStarted}" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6" Margin="0,6,0,0">
+        <Button Name="Dismiss" Content="Dismiss" Padding="10,7" Click="Cancel"/>
+        <Button Content="Open Mod Forge" Padding="10,7" Click="Open"/>
+        <Button Content="Update After Exit" Padding="10,7" Click="AfterExit"/>
+        <Button Theme="{StaticResource PrimaryButton}" Content="Update &amp; Relaunch" Padding="10,7" FontSize="{StaticResource fontButton}" Click="Update"/>
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</d:Card>

@@ -152,9 +152,19 @@ namespace Shrine {
             Copy(() => SaveSnapshotStore.Create(name).Message, "SNAPSHOT_CREATE", ForgeSound.ToggleOn, delegate { NewName = ""; });
         }
 
+        // In plain words, which slots go because the backup does not have them; null: none.
+        static string Removes(SaveSnapshot s) {
+            SaveSnapshotStore.LostSlots lost;
+            try { lost = SaveSnapshotStore.LostBy(s); } catch (IOException) { return null; } catch (UnauthorizedAccessException) { return null; }  // the restore says what is wrong
+            var names = lost.Names.Select(SaveSlotRow.NameOf).Distinct().ToList();
+            if (names.Count == 0) return null;
+            string list = names.Count == 1 ? names[0] : string.Join(", ", names.Take(names.Count - 1).ToArray()) + " and " + names[names.Count - 1];
+            return "This removes " + list + ", which " + (names.Count == 1 ? "is " : "are ") + (lost.AllNewer ? "newer than" : "not in") + " this backup. Your current saves are backed up first.";
+        }
+
         internal void Restore(SaveSnapshot s) {
             if (!CanRestore) return;
-            Ask("Restore save snapshot", "Restore save snapshot \"" + s.Label + "\"?\n\nYour current live Nioh 3 saves will be backed up automatically first before restoring.", "Restore", Tone.Normal,
+            Ask("Restore save snapshot", "Restore save snapshot \"" + s.Label + "\"?\n\n" + (Removes(s) ?? "Your current live Nioh 3 saves will be backed up automatically first before restoring."), "Restore", Tone.Normal,
                 () => Copy(() => SaveSnapshotStore.Restore(s).Message, "SNAPSHOT_RESTORE", ForgeSound.ToggleOn, null));
         }
 

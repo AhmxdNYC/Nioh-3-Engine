@@ -53,7 +53,7 @@ namespace Shrine {
             if (cat == null) return;
             string section;
             if (!sectionButtons || !selectedSectionByCat.TryGetValue(cat.Id, out section) || section == "__ALL__") section = null;
-            var plan = SettingsStore.PlanReset(cat, section, i => showExperimental || !i.Experimental);
+            var plan = SettingsStore.PlanReset(cat, section, i => i.Shown(showExperimental));
             if (plan.Items.Count == 0) { Say(plan.NothingText); return; }
             if (!ConfirmReset(plan)) return;
             var outcome = settingsStore.Reset(plan);
@@ -95,7 +95,7 @@ namespace Shrine {
             // Build visible category list
             var visibleCats = new List<SettingCategory>();
             foreach (var cat in settingsStore.Categories) {
-                int visCount = cat.Items.Count(it => (showExperimental || !it.Experimental) && (!searching || it.Matches(query)));
+                int visCount = cat.Items.Count(it => it.Shown(showExperimental) && (!searching || it.Matches(query)));
                 bool chartMatch = cat.ChartFiles != null && cat.ChartFiles.Count > 0
                     && (!searching || cat.ChartFiles.Any(cf => cf.Item1.IndexOf(query.Trim(), StringComparison.OrdinalIgnoreCase) >= 0)
                         || (cat.Group ?? "").IndexOf(query.Trim(), StringComparison.OrdinalIgnoreCase) >= 0);
@@ -138,7 +138,7 @@ namespace Shrine {
                 var secs = bucket.Item2;
                 int modItemCount = secs.Sum(c => c.ChartFiles != null && c.ChartFiles.Count > 0
                     ? c.ChartFiles.Count
-                    : c.Items.Count(it => (showExperimental || !it.Experimental) && (!searching || it.Matches(query))));
+                    : c.Items.Count(it => it.Shown(showExperimental) && (!searching || it.Matches(query))));
                 bool isMulti = secs.Count > 1;
                 bool modContainsActive = !searching && secs.Any(c => c.Id == selectedCategoryId);
                 bool isExpanded = isMulti && (searching || string.Equals(expandedSettingsMod, modTitle, StringComparison.OrdinalIgnoreCase));
@@ -219,7 +219,7 @@ namespace Shrine {
                     foreach (var cat in secs) {
                         int catCount = cat.ChartFiles != null && cat.ChartFiles.Count > 0
                             ? cat.ChartFiles.Count
-                            : cat.Items.Count(it => (showExperimental || !it.Experimental) && (!searching || it.Matches(query)));
+                            : cat.Items.Count(it => it.Shown(showExperimental) && (!searching || it.Matches(query)));
                         bool active = !searching && cat.Id == selectedCategoryId;
                         var subRow = new DockPanel { Cursor = Cursors.Hand };
                         var subCard = new Border {
@@ -269,12 +269,12 @@ namespace Shrine {
                 }
             }
 
-            int totalVisible = settingsStore.Categories.Sum(c => c.Items.Count(it => showExperimental || !it.Experimental));
+            int totalVisible = settingsStore.Categories.Sum(c => c.Items.Count(it => it.Shown(showExperimental)));
             if (searching) {
                 var hits = new List<Tuple<SettingCategory, SettingItem>>();
                 foreach (var cat in settingsStore.Categories) {
                     foreach (var it in cat.Items) {
-                        if (!showExperimental && it.Experimental) continue;
+                        if (!it.Shown(showExperimental)) continue;
                         if (it.Matches(query)) hits.Add(Tuple.Create(cat, it));
                     }
                 }
@@ -312,7 +312,7 @@ namespace Shrine {
                 resetBtn.IsEnabled = false;
                 return;
             }
-            var items = current.Items.Where(it => showExperimental || !it.Experimental).ToList();
+            var items = current.Items.Where(it => it.Shown(showExperimental)).ToList();
             bool standaloneMod = string.Equals(current.Group, "Installed Mods", StringComparison.OrdinalIgnoreCase);
             title.Text = standaloneMod ? current.Name : (current.Group + "  ›  " + current.Name);
             iniLabel.Text = current.IniDisplay;
@@ -540,7 +540,7 @@ namespace Shrine {
                 Child = row,
                 CornerRadius = new CornerRadius(Theme.RadiusCard),
                 BorderThickness = new Thickness(1),
-                Margin = new Thickness(0, 0, 0, 6)
+                Margin = new Thickness(item.ColorOf != null ? 22 : 0, 0, 0, 6)
             };
             AttachRowHover(card, Theme.Panel, Theme.EdgeFaint, Theme.PanelRaised, Theme.Edge);
 
@@ -674,6 +674,12 @@ namespace Shrine {
                     });
                 };
                 initializing = false;
+                int swatch = item.Swatch;
+                if (swatch != ForgeColors.None) wrap.Children.Add(new Border {
+                    Width = 26, Height = 20, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center,
+                    CornerRadius = new CornerRadius(Theme.RadiusHair), BorderThickness = new Thickness(1), BorderBrush = Brush(Theme.Edge),
+                    Background = Brush("#" + swatch.ToString("X6"))
+                });
                 wrap.Children.Add(combo);
                 appendResetIfModified();
                 return wrap;

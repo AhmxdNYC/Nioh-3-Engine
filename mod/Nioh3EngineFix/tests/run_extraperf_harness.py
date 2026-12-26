@@ -144,6 +144,30 @@ else:
     check(bytes.fromhex("C7800C04000020000000") in ctor and bytes.fromhex("C7801004000000010000") in ctor, "ctor cloud ray samples 32 / 256 (int)")
     check(bytes.fromhex("C783F80A00000000FA43") in ctor, "ctor ShadowEraseFarStart float 500")
 
+# Every render-config field we write is the one its name says, on every dump present: the game's own field list (lea the name, then
+# mov qword [rsp+28h], offset) has that name at that offset. Not in that list: FsrSharpness (FsrConfigApply above); a colour's g, b, a follow its r.
+FIELDS = [(int(o, 16), n.split(".r")[0]) for o, n in re.findall(r'\{0x([0-9A-F]+), "([\w.]+)", (?:true|false)\}', (REPO / "mod/perf/extraperf.cpp").read_text(encoding="utf-8"))
+          if n != "FsrSharpness" and n[-2:] not in (".g", ".b", ".a")]
+check(len(FIELDS) >= 16, "extraperf.cpp: only %d render-config fields found" % len(FIELDS))
+def listed(b, off):
+    for m in re.finditer(re.escape(b"\x48\xC7\x44\x24\x28" + struct.pack("<I", off)), b):
+        for a in range(m.start() - 1, m.start() - 70, -1):
+            if b[a] in (0x48, 0x4C) and b[a + 1] == 0x8D and b[a + 2] & 0xC7 == 5:
+                t = a + 7 + struct.unpack_from("<i", b, a + 3)[0]
+                s = b[t:t + 90].split(b"\0")[0] if 0 < t < len(b) else b""
+                if re.fullmatch(rb"[A-Z]\w{4,80}", s):
+                    yield s.decode()
+                    break
+for p, stamp in ((V202_DUMP, V202_STAMP), (pathlib.Path(r"D:\nioh3-re\exe-dlc2-day1\Nioh3.dump.exe"), 0x6B1FC343), (pathlib.Path(r"D:\nioh3-re\exe-dlc2-30002\Nioh3.dump.exe"), 0x6B223E95)):
+    b = p.read_bytes() if p.is_file() else b""
+    if pe_stamp(b[:0x1000]) != stamp:
+        print("SKIP (dumps: no dump %08X at %s) - field names not checked there" % (stamp, p))
+        continue
+    for off, name in FIELDS:
+        got = set(listed(b, off))
+        check(got == {name}, "%08X: the game has %s at S+%X, not %s" % (stamp, sorted(got) or "nothing", off, name))
+    print("%08X: %d render-config fields have the names we use" % (stamp, len(FIELDS)))
+
 # #67772 XSSR any build: ApplySsrQuality's RLR lookup found by its own bytes (no RVA) on every dump present, and the table
 # offset the mod reads from it (SsrTableOffset = disp32 of mov rcx,[rcx+disp32]): 530h on v2.02, 538h on 3.00.01 / 3.00.02.
 SSR_RX = re.compile(rb"\x48\x8B\x0D....\xBA\x9D\x84\x3D\xEF\x48\x8B\x89(....)\xE8", re.S)

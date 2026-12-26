@@ -13,6 +13,7 @@
 #include "../shared/abi/combat_abi.h"  // the boss decide frame ([BossAI] AttackRecoveryPct) lives in the Combat tool
 #include "../shared/livegate.h"  // [Mods] EnemyAI, live
 #include "../common/gamerva.h"
+#include "../common/code_wait.h"
 #include "../shared/hookchain.h"
 #define N3_LOG_NAME "Nioh3EnemyAI"  // its own log, not the shared Nioh3Training.log name (2.0.28)
 #include "../common/mod_base.h"
@@ -21,6 +22,7 @@
 // Training's boss aggro is Training's own code (training/aggro.h): no host table, no attach, nothing shared with Training.
 #include "../common/game_read.h"
 #include "../common/game_readers.h"
+#include "../common/dlc_read.h"  // the DLCs the player owns
 #include "../shared/pattern_skip.h"
 
 #include "boss_ai_cd.h"   // the [BossAI] knobs: attack cooldown 9BACFC, group turns, attack timer 2757A8, AI timers
@@ -101,6 +103,7 @@ static void EaListTick(void) {
     }
 }
 #include "ai/ai_run.h"  // the AI overhaul ([AiMaster] and its features): AiStart, AiTick
+#include "ai/advanced_io.h"  // the Advanced page of the tab
 // [BossAI] in its own ini, read once at game start. Turned off live = every knob at stock (the hooks stay in and pass through);
 // turned on again = the values read at start, so no game code is patched in the middle of a fight.
 static struct { int cd, scope, rec, gtLog, gtAll; } g_ea_cfg = {100, ACD_SCOPE_BOSS, 100, 0, 0};
@@ -118,7 +121,8 @@ static void EaApplyLive(void) {
 static void EaCoreTick(void* ctx) {
     (void)ctx;
     __try { AiTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { static int once; if (!once++) Log("AI overhaul tick exception %08lX", GetExceptionCode()); }
-    if (g_ea_over != (g_am_ready && g_am_state) && TryAcquireSRWLockExclusive(&g_ea_lk)) { g_ea_over = g_am_ready && g_am_state; if (g_ea_ready) EaApplyLive(); ReleaseSRWLockExclusive(&g_ea_lk); }
+    const int over = AiOverSliders(g_am_ready, g_am_state, AiWanted(), g_ai_tier);
+    if (g_ea_over != over && TryAcquireSRWLockExclusive(&g_ea_lk)) { g_ea_over = over; if (g_ea_ready) EaApplyLive(); ReleaseSRWLockExclusive(&g_ea_lk); }
     __try { EaListTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { static int once; if (!once++) Log("Nioh3EnemyAI tick exception %08lX", GetExceptionCode()); }
 }
 static void EaIniPath(char out[MAX_PATH]) { snprintf(out, MAX_PATH, "%s\\Nioh3EnemyAI.ini", g_ea_self); }
@@ -140,16 +144,13 @@ static void EaApplyOwnIni(void) {
 }
 static DWORD WINAPI EaReadyThread(LPVOID p) {
     (void)p;
-    static const uint32_t kSent[] = {0x9BACFC, 0x2757A8};
-    const DWORD t0 = GetTickCount(); int ready = 0;
-    while (!(ready = GrCodeReady(kSent, 2)) && GetTickCount() - t0 < 120000) Sleep(250);
-    Log("Nioh3EnemyAI: %s after %lu ms", ready ? "game code decrypted" : "decrypt wait gave up (cooldown / attack timer patterns not found)", (unsigned long)(GetTickCount() - t0));
+    GrWaitCode("Nioh3EnemyAI");  // an address looked up while the game's code is still packed stays lost
     GrVerify();
     AcquireSRWLockExclusive(&g_ea_lk);
     EaApplyOwnIni();
     g_ea_ready = 1;
     __try { AiStart(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("AI overhaul: start faulted %08lX, off", GetExceptionCode()); }  // after [BossAI]: its hooks chain behind those
-    g_ea_over = g_am_ready && g_am_state;
+    g_ea_over = AiOverSliders(g_am_ready, g_am_state, AiWanted(), g_ai_tier);
     if (!lg_on() || g_ea_over) EaApplyLive();  // switched off while the game was still starting, or the AI overhaul runs
     ReleaseSRWLockExclusive(&g_ea_lk);
     const int t = NIOH3_CORE_HAS_V4(g_ea_core) && g_ea_core->tick_add ? g_ea_core->tick_add(120, EaCoreTick, 0, 0, "EnemyAI") : 0;
@@ -162,6 +163,7 @@ __declspec(dllexport) int Nioh3Mod_Init(const void* api) {
     N3Abort_Install(api, "EnemyAI", Log);
     if (api && NIOH3_CORE_HAS_V4((const Nioh3CoreApi*)api)) g_ea_core = (const Nioh3CoreApi*)api;
     lg_bind(g_ea_core, "EnemyAI");
+    AdvPublish(g_ea_core);
     { HANDLE t = CreateThread(0, 0, EaReadyThread, 0, 0, 0); if (t) CloseHandle(t); }  // works with Training off: own settings, own tick
     return 7;
 }

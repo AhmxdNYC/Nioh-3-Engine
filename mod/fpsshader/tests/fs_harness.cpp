@@ -3,7 +3,7 @@
 // the ctx values and the [Mods] switch. Compute shaders write u[i] = i * mul + add; the readback says which shader the GPU ran.
 //   ShaderSwap: a replacement runs instead of its shader (plain create, stream create, pipeline-library load); garbage, another
 //     stage and a file the runtime refuses leave the game's own shader; DumpMode 2 writes the blobs; fs.swap = 1 is published.
-//   ShaderHot: t1 (on_ file) starts OFF, t2 (off_ file) starts ON; the Core value fs.hot.<set> picks the twin live, through
+//   ShaderHot: t1 (on_ file) starts OFF, t2 (off_ file) starts ON; the Pso tool's switch of that name picks the twin live, through
 //     SetPipelineState and Reset(initial PSO); an unrelated PSO is never touched; [Mods] FpsShaders = 0 binds the game's own PSOs.
 //   Its settings rows are published; every setting comes from Nioh3FpsShaders.ini beside the DLL.
 #define WIN32_LEAN_AND_MEAN
@@ -21,7 +21,6 @@
 #include "../../n3engine/src/core_api.h"
 #include "../../shared/abi/pso_abi.h"
 #include "../../shared/abi/sections_abi.h"
-#include "../../shared/fs_ctx_keys.h"
 
 // ---- fake Core v4 ----
 struct Svc { const void* t; uint32_t ver, size; };
@@ -191,9 +190,8 @@ static ID3D12PipelineState* MakeCs(Gpu& g, const std::vector<uint8_t>& cs) {
 }
 
 static bool Hot(const char* set, int on) {  // what EngineFix's LiveCtl does; the DLL polls every 100 ms
-    char k[48];
-    if (!N3FsHotKey(set, k) || CCtxGet(k, N3CTX_FS_HOT_ABSENT) == N3CTX_FS_HOT_ABSENT) return false;
-    CSet<int>(k, on);
+    const auto* sw = static_cast<const N3PsoSwitchApi*>(CGet(N3_PSOSWITCH_SVC, 1, nullptr));
+    if (!sw || !sw->set(set, on)) return false;
     Sleep(300);
     return true;
 }
@@ -257,8 +255,9 @@ int wmain(int argc, wchar_t** argv) {  // <Nioh3Pso.dll> <Nioh3FpsShaders.dll al
     CHECK(fsInit && fsInit(&core) == 7, "Nioh3FpsShaders.dll started");
     if (!fsInit) return 1;
     CHECK(!GetProcAddress(fs, "Nioh3FpsShaders_GetApi"), "no host table exported");
-    CHECK(CCtxGet(N3CTX_FS_SWAP, 0) == 1, "fs.swap = 1 published for the pipeline library");
-    CHECK(CCtxGet("fs.hot.t1", -1) == 0 && CCtxGet("fs.hot.t2", -1) == 1 && CCtxGet("fs.hot.empty", -1) == -1,
+    CHECK(CCtxGet(N3CTX_PSO_REWRITTEN, 0) == 1, "pso.rewritten = 1: a pipeline library stays off");
+    const auto* sw = static_cast<const N3PsoSwitchApi*>(CGet(N3_PSOSWITCH_SVC, 1, nullptr));
+    CHECK(sw && sw->get("t1") == 0 && sw->get("T2") == 1 && sw->get("empty") == -1 && !sw->add("t1", 1, "x"),
           "t1 starts OFF (on_ file), t2 ON (off_ file), a folder without shader files is no set");
     uint32_t rows = 0;
     const auto* sec = static_cast<const N3SectionProvider*>(CGet("section.EngineFix.Gpu.FpsShaders", N3_SECTIONS_VERSION, nullptr));
@@ -294,8 +293,6 @@ int wmain(int argc, wchar_t** argv) {  // <Nioh3Pso.dll> <Nioh3FpsShaders.dll al
         CHECK(SUCCEEDED(d2->CreatePipelineState(&sd, IID_PPV_ARGS(&p))) && p && Both(g, p, 4, 11, "S, stream"), "swap through a stream create");
         CHECK(st.cs.cs.pShaderBytecode == S.data(), "the game's own stream is not written");
     }
-    char keyT[48];
-    N3FsHotKey("t1", keyT);
 
     // ---- ShaderHot ----
     ID3D12PipelineState *pA = MakeCs(g, A), *pB = MakeCs(g, B2), *pG = MakeCs(g, G);

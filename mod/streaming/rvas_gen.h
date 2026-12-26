@@ -15,7 +15,10 @@ struct Def {
     const char* iat;      // iat: "dll!func"
 };
 constexpr Def kDefs[] = {
+    {0x47593, kCode, "F3 41 0F 10 80 88 00 00 00 F3 0F 5C 42 18 F3 41 0F 10 88 80 00 00 00 F3 41 0F 10 90 84 00 00 00 F3 0F 5C 52 14 F3 0F 5C 4A 10", 0, 0x0, 0, 0, 0, ""},  // proporder.cpp
     {0xD3958, kCode, "4C 8B 41 18 45 33 C9 49 8B C8 49 8B 40 08 EB 04 48 8B 40 10 44 38 48 19 75 0D 39 50 20 72 F1 4C 8B C0 48 8B", 0, 0x0, 0, 0, 0, ""},  // loadstats.cpp
+    {0xD9714, kCode, "EB 02 8B 00 49 8D 8E 98 00 00 00 41 89 47 50 E8", 4, 0x0, 0, 0, 0, ""},  // proporder.cpp
+    {0xD9E6C, kCode, "75 03 41 8B 06 89 41 50 48 8D 8E 98 00 00 00 E8", 5, 0x0, 0, 0, 0, ""},  // proporder.cpp
     {0x11970A, kCode, "E8 ?? ?? ?? ?? 48 89 86 88 00 00 00 48 85 C0 74 23 48 8B D6", 0, 0x0, 0, 0, 0, ""},  // loadstats.cpp
     {0x119AE1, kCode, "E8 ?? ?? ?? ?? 48 89 45 D8 48 8B D8", 0, 0x0, 0, 0, 0, ""},  // loadstats.cpp
     {0x119D86, kCode, "E8 ?? ?? ?? ?? 48 89 45 D8 48 8B F8 48 85 C0 0F 84 ?? ?? ?? ?? 48 8B 0E 48 8D 45 D0", 0, 0x0, 0, 0, 0, ""},  // loadstats.cpp
@@ -23,8 +26,10 @@ constexpr Def kDefs[] = {
     {0x1FEE68, kCode, "FF 15 ?? ?? ?? ?? E9 ?? ?? ?? ?? 41 BD 01 00 00 00 44 88 A9", 0, 0x0, 0, 0, 0, ""},  // loadstats.cpp
     {0x1FF18C, kCode, "FF 15 ?? ?? ?? ?? 41 80 BE 4C 02 00", 0, 0x0, 0, 0, 0, ""},  // loadstats.cpp
     {0x1FF371, kCode, "FF 15 ?? ?? ?? ?? E9 ?? ?? ?? ?? 4C 89 A4 24 30 11 00 00 41", 0, 0x0, 0, 0, 0, ""},  // loadstats.cpp
+    {0x1FF503, kCode, "49 83 FF 20 7F 14 4C 8B C3 48 8D 4D F0 48 8B D7 E8", 0, 0x0, 0, 0, 0, ""},  // proporder.cpp
     {0x258A5A, kCode, "E8 ?? ?? ?? ?? 84 C0 0F 84 ?? ?? ?? ?? 8B 45 30 48 2B D8 48", 0, 0x0, 0, 0, 0, ""},  // loadstats.cpp, streaming.cpp, zinflate.cpp, zinflate.h
     {0x2BE284, kCode, "48 8B 05 ?? ?? ?? ?? 4C 8B C9 4C 8B 00 41 80 B8", 0, 0x0, 0, 0, 0, ""},  // loadstats.cpp
+    {0x2E0858, kCode, "33 D2 33 C0 F0 0F B1 91 84 00 00 00 BA 01 00 00 00 F0 0F C1 91 88 00 00 00 FF C2 3B D0 7E 0A F0 FF 89 88 00 00 00 32 C0 C3 B0 01 C3", 0, 0x0, 0, 0, 0, ""},  // openfiles.cpp
     {0x311D17, kCode, "FF 15 ?? ?? ?? ?? 85 C0 0F 84 ?? ?? ?? ?? 8B 44 24 40 48 89", 0, 0x0, 0, 0, 0, ""},  // loadstats.cpp, prefetch.cpp, read_sites.h, readfix.cpp, readhook.cpp, readprobe.cpp
     {0x311ED5, kCode, "45 33 C9 45 33 C0 33 C9 41 8D 51 01 FF 15 ?? ?? ?? ?? 49 89", 0, 0x0, 0, 0, 0, ""},  // readprobe.cpp
     {0x311EE1, kCode, "FF 15 ?? ?? ?? ?? 49 89 07 48 85 C0", 0, 0x0, 0, 0, 0, ""},  // readprobe.cpp
@@ -74,6 +79,7 @@ constexpr Def kDefs[] = {
     {0xBF9FC7, kCode, "FF 15 ?? ?? ?? ?? 85 C0 0F 84 ?? ?? ?? ?? 44 39 AC 24 B8 00 00 00 0F 87 ?? ?? ?? ?? 03 BC 24 B8 00 00 00", 0, 0x0, 0, 0, 0, ""},  // loadstats.cpp, prefetch.cpp, read_sites.h, readfix.cpp, readhook.cpp, readprobe.cpp
     {0x198357C, kCode, "E8 ?? ?? ?? ?? 85 C0 0F 8E ?? ?? ?? ?? 48 8B 57 60 4C 8B 4F", 0, 0x0, 0, 0, 0, ""},  // readprobe.cpp
     {0x1FD9CA3, kCode, "FF 15 ?? ?? ?? ?? 48 8B CE 8B D8 FF 15 ?? ?? ?? ?? 85 DB 74", 0, 0x0, 0, 0, 0, ""},  // loadstats.cpp, prefetch.cpp, read_sites.h, readfix.cpp, readhook.cpp, readprobe.cpp
+    {0x223C32F, kCode, "E8 ?? ?? ?? ?? 84 C0 74 0A F3 0F 10 05 ?? ?? ?? ?? EB 08 F3 0F 10 05 ?? ?? ?? ?? 48 8B 05 ?? ?? ?? ?? 48 8B", 0, 0x0, 0, 0, 0, ""},  // loadend.cpp
     {0x2EFE1F2, kCode, "E8 ?? ?? ?? ?? 48 8B D8 48 85 C0 0F 84 ?? ?? ?? ?? 41 B8 08", 0, 0x0, 0, 0, 0, ""},  // loadstats.cpp
     {0x2EFE47C, kCode, "E8 ?? ?? ?? ?? 48 8B F8 48 85 C0 0F 84 ?? ?? ?? ?? 41 B8 80", 0, 0x0, 0, 0, 0, ""},  // loadstats.cpp
     {0x2F77A6C, kCode, "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 4C 89 48 20 57 41 54 41 55 41 56 41 57 48 83 EC 30 4C 8B E2 48", 0, 0x0, 0, 0, 0, ""},  // readprobe.cpp
@@ -94,12 +100,16 @@ constexpr Def kDefs[] = {
     {0x408FB78, kGlobal, "48 8D 05 ?? ?? ?? ?? 48 C7 47 20 00 00 00 00 48 8D 4F 60 48 89 07 BA 02 01 00 00 E8 ?? ?? ?? ?? 48 8B 4E 08 48 8B 7C 24 30 48 8D 04 29 48 3B 46 10 76 04 33 D2 EB 0A 48 8B 16 48 03 D1 48 89 46 08 48 8B 8B C8 00 00 00 48 8D 82 8F", 0, 0x1347628, 3, 7, 0, ""},  // loadmem.cpp
     {0x45B9E40, kGlobal, "48 8B 05 ?? ?? ?? ?? 8B DA 8B F1 49 8B F8 48 8B 0D ?? ?? ?? ?? 48 8B 10 48 8B 09 8B 52 64 E8 ?? ?? ?? ?? 45 33 F6 48 85 C0 74 0D F7 40 40 00 10 00 00 0F 85 ?? ?? ?? ?? 44 8A 47 4A", 0, 0x8FD27, 3, 7, 0, ""},  // loadstats.cpp
     {0x45B9E58, kGlobal, "4C 8B 3D ?? ?? ?? ?? 48 8B F9 0F 29", 0, 0x43D09, 3, 7, 0, ""},  // loadstats.cpp
+    {0x45BA21C, kGlobal, "89 05 ?? ?? ?? ?? 83 63 08 00 48 8B 4C 24 30 48", 0, 0x223C48A, 2, 6, 0, ""},  // loadphases.cpp
+    {0x45BA780, kGlobal, "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 48 89 78 20 41 54 41 56 41 57 48 83 EC 40 48 8B 05 ?? ?? ?? ?? 48 8B D9 44 8A F2 4C 8B B8 08 01 00 00", 29, 0x491B4C, 3, 7, 0, ""},  // openfiles.cpp
     {0x45C84A4, kGlobal, "0F 10 15 ?? ?? ?? ?? 0F 2F 15 ?? ?? ?? ?? 77 0B E8 ?? ?? ??", 0, 0x3B356F, 3, 7, 0, ""},  // loadstats.cpp
     {0x45C84A8, kGlobal, "48 8B 05 ?? ?? ?? ?? 48 8B 80 90 07 00 00 C3 CC 48 89 5C 24 08 57 48 83", 0, 0x15C6F4, 3, 7, 0, ""},  // loadstats.cpp
+    {0x45C84F8, kGlobal, "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 07 8A 80 DC 01 00 00 C3 C3", 0, 0x85A93, 3, 7, 0, ""},  // loadend.cpp
     {0x45CE800, kGlobal, "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 10 F3 0F 10 88 AC 1F 00 00", 0, 0x476B7, 3, 7, 0, ""},  // loadstats.cpp
     {0x47098A0, kGlobal, "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 0C 8B 00 83 E8 02 83 F8 02", 0, 0x27EA74, 3, 7, 0, ""},  // loadstats.cpp
-    {0x4757470, kGlobal, "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 0C 8B 00 83 E8 05 83 F8 01", 0, 0x27EA4C, 3, 7, 0, ""},  // loadstats.cpp
-    {0x4759910, kGlobal, "48 8B 15 ?? ?? ?? ?? 33 C0 48 85 D2 74 06 8B 82 E0 06 00 00", 0, 0x451A8, 3, 7, 0, ""},  // bootio.cpp, loadstats.cpp, loadwin.h, prefetch.cpp, readfix.cpp, readhook.cpp, readprobe.c
+    {0x4709B50, kGlobal, "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 04 8B 40 30 C3 C3 CC CC CC", 0, 0x85800, 3, 7, 0, ""},  // loadend.cpp, loadphases.cpp
+    {0x4757470, kGlobal, "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 0C 8B 00 83 E8 05 83 F8 01", 0, 0x27EA4C, 3, 7, 0, ""},  // loadphases.cpp, loadstats.cpp
+    {0x4759910, kGlobal, "48 8B 15 ?? ?? ?? ?? 33 C0 48 85 D2 74 06 8B 82 E0 06 00 00", 0, 0x451A8, 3, 7, 0, ""},  // bootio.cpp, loadend.cpp, loadphases.cpp, loadstats.cpp, loadwin.h, openfiles.cpp, prefetch
     {0x4B50348, kGlobal, "48 8B 0D ?? ?? ?? ?? C1 EB 04 48 85 C9 74 09 48 8B 89 A0 96 3F 00 EB 03 49 8B CE 48 8B 01 4C 8D", 0, 0x4F9E9, 3, 7, 0, ""},  // loadmem.cpp
     {0x4B723B4, kGlobal, "48 8D 05 ?? ?? ?? ?? 48 83 C4 28 C3 48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 41 8A F0 8A DA", 0, 0x56AB4C, 3, 7, 228, ""},  // bootio.cpp
     {0x4B723B8, kGlobal, "0F 10 0D ?? ?? ?? ?? 0F 28 05 ?? ?? ?? ?? F2 0F 11 4D D0 4C", 0, 0x1192A83, 3, 7, 120, ""},  // bootio.cpp
@@ -114,11 +124,19 @@ constexpr Use kUses[] = {
     {"bootio.cpp", 0x4B723B4},
     {"bootio.cpp", 0x4B723B8},
     {"bootio.cpp", 0x4B72A10},
+    {"loadend.cpp", 0x223C32F},
+    {"loadend.cpp", 0x45C84F8},
+    {"loadend.cpp", 0x4709B50},
+    {"loadend.cpp", 0x4759910},
     {"loadmem.cpp", 0xB614A8},
     {"loadmem.cpp", 0xB61524},
     {"loadmem.cpp", 0x408F940},
     {"loadmem.cpp", 0x408FB78},
     {"loadmem.cpp", 0x4B50348},
+    {"loadphases.cpp", 0x45BA21C},
+    {"loadphases.cpp", 0x4709B50},
+    {"loadphases.cpp", 0x4757470},
+    {"loadphases.cpp", 0x4759910},
     {"loadstats.cpp", 0xD3958},
     {"loadstats.cpp", 0x11970A},
     {"loadstats.cpp", 0x119AE1},
@@ -185,6 +203,9 @@ constexpr Use kUses[] = {
     {"loadstats.cpp", 0x4757470},
     {"loadstats.cpp", 0x4759910},
     {"loadwin.h", 0x4759910},
+    {"openfiles.cpp", 0x2E0858},
+    {"openfiles.cpp", 0x45BA780},
+    {"openfiles.cpp", 0x4759910},
     {"prefetch.cpp", 0x311D17},
     {"prefetch.cpp", 0x312DD2},
     {"prefetch.cpp", 0x31305A},
@@ -202,6 +223,11 @@ constexpr Use kUses[] = {
     {"prefetch.cpp", 0x38E23B8},
     {"prefetch.cpp", 0x38E26C8},
     {"prefetch.cpp", 0x4759910},
+    {"proporder.cpp", 0x47593},
+    {"proporder.cpp", 0xD9714},
+    {"proporder.cpp", 0xD9E6C},
+    {"proporder.cpp", 0x1FF503},
+    {"proporder.cpp", 0x4759910},
     {"read_sites.h", 0x311D17},
     {"read_sites.h", 0x312DD2},
     {"read_sites.h", 0x31305A},

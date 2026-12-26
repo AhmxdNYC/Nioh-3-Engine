@@ -139,6 +139,21 @@ void ConnectPadLatency(const N3PresentApi* p, volatile long* gate) {
         Log("PadLatency: the Present tool is too old or has no free place - presents are taken from Engine Fix's stamps, no GPU-done timing");
 }
 
+// Performance reports: the queue the game draws with. Not a reason to hook Present by itself
+int32_t OnCardFrame(void*, const N3PrFrame* f) {
+    if (g_snapReady) perfsnap::OnGameQueue(f->queue);
+    return 0;
+}
+void ConnectCard(const N3PresentApi* p, volatile long* gate) {
+    N3PrFrameClient c{sizeof c};
+    c.order = 5;
+    c.fn = &OnCardFrame;
+    c.gate = gate;
+    c.stages = N3PR_ST_FRAME;
+    if (p->hdr.version < 3 || p->frame_add(&c, "Diagnostics card") <= 0)
+        Log("Present tool: no place for watching the graphics card - reports say \"unclear\" instead of \"gpu\" or \"cpu\"");
+}
+
 // The trace's call state lives in the hook site's N3PrCallBuf (q[15] is the tool's), zeroed by the site.
 static_assert(sizeof(dxgidiag::Call) <= 15 * sizeof(uint64_t) && alignof(dxgidiag::Call) <= alignof(uint64_t), "N3PrCallBuf too small");
 dxgidiag::Call& CallOf(N3PrCallBuf* c) { return *reinterpret_cast<dxgidiag::Call*>(c->q); }
@@ -167,6 +182,7 @@ void ConnectPresent(const wchar_t* ini, volatile long* gate) {
     const bool hitch = GetPrivateProfileIntW(L"Debug", L"HitchLog", 1, ini) != 0;  // the freeze log alone is a reason to hook Present
     if (p->observer_add(100, &OnPresentEvent, nullptr, gate, hitch ? 1 : 0, "Diagnostics") <= 0)
         Log("Present tool: frame observer refused - no freeze lines or frame times this session");
+    ConnectCard(p, gate);
     if (g_sink.frame_stamps) ConnectPadLatency(p, gate);
     if (!dxgidiag::Enabled()) return;
     N3PrTrace t{};

@@ -56,6 +56,8 @@ volatile unsigned g_vrsWideExclude=0; volatile LONG64 g_vrsWideCalls[vrsselect::
 volatile unsigned g_vrsLayouts=7; volatile int g_vrsRate=0; volatile bool g_vrsSkipSkinned=true, g_vrsKeepCharacters=true;
 // Fixed at startup: which draw hooks exist and whether tracking slots are routed. A later Off must not unhook anything.
 int g_vrsBootMode = 0; bool g_vrsBootTracking = false;
+volatile bool g_vrsLight = false, g_vrsReport = false;
+volatile int g_vrsShadowBlur = 0;
 struct VrsSignature {
     vrsselect::Meta meta; volatile LONG64 coarse=0, fine=0, skinEvidence=0, skinRejected=0, characterRejected=0; volatile LONG reasons=0, legacyReasons=0;
 };
@@ -70,7 +72,7 @@ SRWLOCK g_vrsSampleLock=SRWLOCK_INIT;
 volatile LONG g_vrsSampleState=3, g_vrsSampleCount=0; // 3=arm, 1=record, 2=ready
 unsigned long long g_vrsFrame=0, g_vrsSampleFrame=0;
 void VrsDiagFrame() {
-    if (!SelectiveTracking()) return;
+    if (!g_vrsReport || !SelectiveTracking()) return;
     AcquireSRWLockExclusive(&g_vrsSampleLock);
     ++g_vrsFrame;
     if (g_vrsSampleState==1) InterlockedExchange(&g_vrsSampleState,2);
@@ -135,15 +137,18 @@ void VrsReportSignatures() {
         LOG("VRS wide exclude=0x%X coarse=%lld fine=%lld classCalls unknown=%lld blend=%lld noDepth=%lld depthOnly=%lld forward=%lld motion=%lld skinned=%lld gbuffer=%lld",
             g_vrsWideExclude,InterlockedCompareExchange64(&g_vrsWideCoarse,0,0),InterlockedCompareExchange64(&g_vrsWideFine,0,0),n[0],n[1],n[2],n[3],n[4],n[5],n[6],n[7]);
     }
+    // Entries never move and their meta is written once, under the lock that raises the count: only the count needs the lock, which the render
+    // thread takes for a new signature. Writing to the log takes long.
     AcquireSRWLockShared(&g_vrsSigLock);
-    for (unsigned i=0;i<g_vrsSigN;++i) {
+    const unsigned signatures=g_vrsSigN;
+    ReleaseSRWLockShared(&g_vrsSigLock);
+    for (unsigned i=0;i<signatures;++i) {
         const auto& q=g_vrsSig[i]; if (!q.coarse && !q.fine) continue;
         const auto& m=q.meta;
         const LONG64 coarse=InterlockedCompareExchange64(&g_vrsSig[i].coarse,0,0), fine=InterlockedCompareExchange64(&g_vrsSig[i].fine,0,0);
         LOG("VRS signature n=%u rt=%u,%u,%u,%u,%u,%u,%u,%u taggedCoarse=%lld total=%lld fine1x1=%lld rejectOR=0x%lX legacyShapeOR=0x%lX firstDSV=%u firstDepth=%u firstCull=%u firstGS=%u skinCalls=%lld skinRejected=%lld characterRejected=%lld",
             m.count,m.formats[0],m.formats[1],m.formats[2],m.formats[3],m.formats[4],m.formats[5],m.formats[6],m.formats[7],coarse,coarse+fine,fine,q.reasons,q.legacyReasons,m.dsv,m.depth,m.cull,m.geometry,InterlockedCompareExchange64(&g_vrsSig[i].skinEvidence,0,0),InterlockedCompareExchange64(&g_vrsSig[i].skinRejected,0,0),InterlockedCompareExchange64(&g_vrsSig[i].characterRejected,0,0));
     }
-    ReleaseSRWLockShared(&g_vrsSigLock);
 }
 volatile LONG64 g_vrsLists = 0, g_vrsDraws = 0, g_vrsIndirect = 0, g_vrsMiss = 0;
 struct VrsEntry { void* list = nullptr; bool fourByFour = false; bool supported = false;
@@ -178,19 +183,66 @@ inline D3D12_SHADING_RATE VrsRateNow(const VrsEntry& e) {
     return mode == 3 ? vrsselect::SelectiveRate(g_vrsRate) : mode == 2 && e.fourByFour ? D3D12_SHADING_RATE_4X4 :
         mode ? D3D12_SHADING_RATE_2X2 : D3D12_SHADING_RATE_1X1;
 }
+// ---- Normal play: the driver is told a rate only when it is another one than the list has, and nothing is counted per draw for the log.
+// [Perf] VrsReport = 1 (debug) tells it on every draw and collects the counts and samples; every draw gets the same rate either way.
+// VrsLight also keeps the pipelines' data, so the driver is not asked for it on every bind.
+// The rate a list has. Tagged with the list, so one lookup is right on any thread: a list is recorded by one thread at a time, and
+// another list on the same line only costs a repeated call. Forgotten wherever the list's rate can change without us.
+struct RateLine { volatile LONG64 v; char pad[56]; };  // a cache line each
+RateLine g_rateOf[64];
+LONG64 RateTag(void* list, D3D12_SHADING_RATE r) { return (LONG64)(((uint64_t)(uintptr_t)list << 8) | 0x80u | (unsigned)r); }
+RateLine& RateAt(void* list) { return g_rateOf[(((uintptr_t)list >> 4) ^ ((uintptr_t)list >> 12)) & 63]; }
+void RateForget(void* list) {
+    RateLine& l = RateAt(list);
+    if (((uint64_t)l.v >> 8) == ((uint64_t)(uintptr_t)list << 8 >> 8)) l.v = 0;
+}
+// A pipeline's data, kept per thread until any pipeline is created (vrsselect::g_psoCreates).
+struct MetaLine { uintptr_t pso; LONG creates; vrsselect::Meta meta; };
+constexpr unsigned kMetaLines = 512;
+thread_local MetaLine* t_meta = nullptr;
+vrsselect::Meta ReadMeta(uintptr_t pso) {
+    vrsselect::Meta m; UINT bytes=sizeof m;
+    if (FAILED(reinterpret_cast<ID3D12PipelineState*>(pso)->GetPrivateData(vrsselect::kMeta,&bytes,&m)) ||
+        bytes!=sizeof m || m.version!=4 || m.count>8) m={};
+    return m;
+}
+const vrsselect::Meta& MetaOf(uintptr_t pso) {
+    static const vrsselect::Meta none;
+    if (!pso) return none;
+    if (!t_meta) t_meta = static_cast<MetaLine*>(VirtualAlloc(nullptr, sizeof(MetaLine) * kMetaLines, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+    static thread_local vrsselect::Meta last;
+    if (!t_meta) return last = ReadMeta(pso);
+    const LONG creates = vrsselect::g_psoCreates;  // before the read: a create in between makes this line old, never wrong
+    MetaLine& l = t_meta[((pso >> 5) ^ (pso >> 14)) & (kMetaLines - 1)];
+    if (l.pso != pso || l.creates != creates) { l.meta = ReadMeta(pso); l.pso = pso; l.creates = creates; }
+    return l.meta;
+}
+// Per thread, added to the shared counts at a list's Reset.
+thread_local void* t_bundle = nullptr;  // the list about to run a bundle: its rate afterwards is not known
+struct LightCount { LONG64 draws = 0, coarse = 0, sent = 0, blur = 0; };
+thread_local LightCount t_light;
+volatile LONG64 g_lightDraws = 0, g_lightCoarse = 0, g_lightSent = 0, g_lightBlur = 0;
+void LightFlush() {
+    InterlockedAdd64(&g_lightDraws, t_light.draws); InterlockedAdd64(&g_lightCoarse, t_light.coarse); InterlockedAdd64(&g_lightSent, t_light.sent);
+    InterlockedAdd64(&g_lightBlur, t_light.blur);
+    t_light = {};
+}
+
 void VrsBindPso(VrsEntry& e, uintptr_t pso) {
+    if (!g_vrsReport) { e.meta = g_vrsLight ? MetaOf(pso) : pso ? ReadMeta(pso) : vrsselect::Meta{}; e.signature = -1; return; }
     const auto previous=e.meta; const int previousSignature=e.signature;
-    e.meta={};
-    if (pso) {
-        UINT bytes=sizeof e.meta;
-        if (FAILED(reinterpret_cast<ID3D12PipelineState*>(pso)->GetPrivateData(vrsselect::kMeta,&bytes,&e.meta)) ||
-            bytes!=sizeof e.meta || e.meta.version!=4 || e.meta.count>8) e.meta={};
-    }
+    e.meta = pso ? ReadMeta(pso) : vrsselect::Meta{};
     if (previousSignature>=0 && previous.count==e.meta.count &&
         !memcmp(previous.formats,e.meta.formats,sizeof previous.formats)) e.signature=previousSignature;
     else e.signature=VrsSignatureIndex(e.meta);
 }
 void VrsTrack(void* self, int set, int slot, uintptr_t a1) {
+    // A bundle, another caller's RSSetShadingRate / Image, ClearState and the end of a recording: the list's rate is no longer ours.
+    if (!t_vrsBusy && (slot==2 || slot==9 || slot==11 || slot==27 || slot==cmdlist::slot::RSSetShadingRate ||
+                       slot==cmdlist::slot::RSSetShadingRateImage)) {
+        RateForget(self);
+        if (slot==27) t_bundle = self;
+    }
     // Keeps running through a live Off or whole-frame mode, so Selective comes back with the true PSO and targets.
     if ((!g_vrsBootTracking && !SelectiveTracking()) || t_vrsBusy) return;
     if (slot==2 || slot==9) {
@@ -201,7 +253,7 @@ void VrsTrack(void* self, int set, int slot, uintptr_t a1) {
     if (slot==25) VrsBindPso(e,a1);
     else if (slot==11) { e.bindingKnown=false; VrsBindPso(e,a1); }
     else if (slot==46 || slot==68) { e.boundCount=(unsigned)a1; e.bindingKnown=a1<=8; }
-    else { e.bindingKnown=false; e.meta={}; e.signature=VrsSignatureIndex(e.meta); }
+    else { e.bindingKnown=false; e.meta={}; e.signature=g_vrsReport ? VrsSignatureIndex(e.meta) : -1; }
 }
 unsigned VrsWideWhy(const vrsselect::Meta& m) {
     const unsigned c=vrsselect::WideClasses(m);
@@ -210,25 +262,53 @@ unsigned VrsWideWhy(const vrsselect::Meta& m) {
     InterlockedIncrement64(why ? &g_vrsWideFine : &g_vrsWideCoarse);
     return why;
 }
+using RateFn = void(STDMETHODCALLTYPE*)(void*, D3D12_SHADING_RATE, const D3D12_SHADING_RATE_COMBINER*);
+const D3D12_SHADING_RATE_COMBINER kPass[2] = {D3D12_SHADING_RATE_COMBINER_PASSTHROUGH, D3D12_SHADING_RATE_COMBINER_PASSTHROUGH};
+void SendRate(void* self, int set, D3D12_SHADING_RATE rate) {
+    reinterpret_cast<RateFn>((set ? gpuopt_orig1 : gpuopt_orig0)[cmdlist::slot::RSSetShadingRate])(self, rate, kPass);
+}
+unsigned WhyFine(const VrsEntry& e, bool indirect) {  // 0 = this draw may be coarse
+    if (g_vrsMode == 3) return vrsselect::RejectDraw(e.meta,e.bindingKnown,e.boundCount,g_vrsMotionGuard,g_vrsLayouts,g_vrsSkipSkinned,g_vrsKeepCharacters,indirect);
+    if (g_vrsWideExclude) return vrsselect::WideReject(e.meta, g_vrsWideExclude);
+    return (e.meta.reject & vrsselect::Unknown) || !e.bindingKnown ? vrsselect::Unknown : e.meta.count>=3 && e.meta.motion ? vrsselect::Motion : 0u;
+}
+// The blur of the sun's shadow mask: only where World shading itself keeps it at full rate, never finer than that
+D3D12_SHADING_RATE WithShadowBlur(const VrsEntry& e, D3D12_SHADING_RATE rate) {
+    const int level = g_vrsShadowBlur;
+    if (!level || !e.meta.shadowBlur || rate != D3D12_SHADING_RATE_1X1) return rate;
+    ++t_light.blur;
+    return vrsselect::ShadowBlurRate(level, e.meta.shadowBlur);
+}
+void ApplyQuick(void* self, int set, bool indirect) {
+    ++t_light.draws;
+    VrsEntry& e = VrsCaps(self, set, false);
+    if (!e.supported) return;
+    const D3D12_SHADING_RATE rate = WithShadowBlur(e, SelectiveTracking() && WhyFine(e, indirect) ? D3D12_SHADING_RATE_1X1 : VrsRateNow(e));
+    t_light.coarse += rate != D3D12_SHADING_RATE_1X1;
+    RateLine& l = RateAt(self);
+    const LONG64 tag = RateTag(self, rate);
+    const bool bundle = t_bundle == self;
+    if (l.v == tag) return;
+    SendRate(self, set, rate);
+    if (bundle) t_bundle = nullptr;
+    else l.v = tag;
+    ++t_light.sent;
+}
 void VrsApply(void* self, int set, bool reset, bool indirect) {
     // A live Off still answers Reset with an explicit 1x1, so the next recording cannot keep a coarse rate.
     if ((!g_vrsMode && !(reset && g_vrsBootMode)) || t_vrsBusy) return;
     t_vrsBusy = true;
+    if (!g_vrsReport && !reset) { ApplyQuick(self, set, indirect); t_vrsBusy = false; return; }
+    if (reset) { LightFlush(); RateForget(self); }  // this Reset sends its rate below, the first draw once more
     if (SelectiveTracking() && !reset) InterlockedIncrement64(&g_vrsObserved);
     auto& e = VrsCaps(self, set, reset);
     if (e.supported) {
-        const D3D12_SHADING_RATE_COMBINER pass[2] = {
-            D3D12_SHADING_RATE_COMBINER_PASSTHROUGH, D3D12_SHADING_RATE_COMBINER_PASSTHROUGH};
-        using RateFn = void(STDMETHODCALLTYPE*)(void*, D3D12_SHADING_RATE, const D3D12_SHADING_RATE_COMBINER*);
         const D3D12_SHADING_RATE coarse=VrsRateNow(e); D3D12_SHADING_RATE rate=coarse; unsigned why=0;
         if (SelectiveTracking()) {
             if (reset) rate=D3D12_SHADING_RATE_1X1;
             else {
-                why = g_vrsMode==3 ? vrsselect::RejectDraw(e.meta,e.bindingKnown,e.boundCount,g_vrsMotionGuard,g_vrsLayouts,g_vrsSkipSkinned,g_vrsKeepCharacters,indirect) :
-                    g_vrsWideExclude ? VrsWideWhy(e.meta) :
-                    ((e.meta.reject & vrsselect::Unknown) || !e.bindingKnown ? vrsselect::Unknown :
-                     (e.meta.count>=3 && e.meta.motion ? vrsselect::Motion : 0));
-                rate=why ? D3D12_SHADING_RATE_1X1 : coarse;
+                why = g_vrsMode!=3 && g_vrsWideExclude ? VrsWideWhy(e.meta) : WhyFine(e, indirect);
+                rate=WithShadowBlur(e,why ? D3D12_SHADING_RATE_1X1 : coarse);
                 VrsDiagDraw(e.meta,why,e.boundCount,e.bindingKnown,indirect);
                 if (e.signature<0) e.signature=VrsSignatureIndex(e.meta);
                 if (e.signature>=0) {
@@ -242,7 +322,7 @@ void VrsApply(void* self, int set, bool reset, bool indirect) {
                 }
             }
         }
-        reinterpret_cast<RateFn>((set ? gpuopt_orig1 : gpuopt_orig0)[cmdlist::slot::RSSetShadingRate])(self, rate, pass);
+        SendRate(self, set, rate);
         if (SelectiveTracking() && !reset && rate!=D3D12_SHADING_RATE_1X1) InterlockedIncrement64(&g_vrsTagged);
         if (reset || rate != D3D12_SHADING_RATE_1X1) InterlockedIncrement64(reset ? &g_vrsLists : indirect ? &g_vrsIndirect : &g_vrsDraws);
     } else {
@@ -266,6 +346,13 @@ template<int S> HRESULT STDMETHODCALLTYPE VrsReset(ID3D12GraphicsCommandList* li
 void* ResetHook(int set) { return set ? (void*)&VrsReset<1> : (void*)&VrsReset<0>; }
 
 void ReportTick(unsigned tick) {
+    if (!g_vrsReport) {
+        if (tick % 15 == 0 && g_vrsMode)
+            LOG("VRS mode=%d light=%d: draws=%lld coarse=%lld rate calls sent=%lld (the rest had the rate already)", g_vrsMode, (int)g_vrsLight, g_lightDraws, g_lightCoarse, g_lightSent);
+        if (tick % 15 == 0 && g_vrsMode && g_vrsShadowBlur)
+            LOG("VRS shadow blur=%d: %lld draws, %ld pipelines found", g_vrsShadowBlur, g_lightBlur, vrsselect::g_shadowBlurPsos);
+        return;
+    }
     if (tick % 5 == 0) VrsReportSignatures();
     if (g_vrsMode) LOG("VRS ceiling mode=%d list_resets_tagged=%lld direct_draw_calls_tagged=%lld indirect_or_bundle_calls_tagged=%lld unsupported_calls=%lld",
         g_vrsMode, g_vrsLists, g_vrsDraws, g_vrsIndirect, g_vrsMiss);
@@ -284,6 +371,9 @@ void Start(const wchar_t* iniPath) {
     g_vrsRate = vrscfg::Rate(vrsIni.rate);
     g_vrsSkipSkinned = vrsIni.skip;
     g_vrsKeepCharacters = vrsIni.keep;
+    g_vrsLight = vrsIni.light;
+    g_vrsReport = vrsIni.report;
+    g_vrsShadowBlur = vrscfg::ShadowBlur(vrsIni.shadowBlur);
     LOG("VRS KeepCharacters=%d (mode3; conservative: only audited world VS + empty readable input layout + indirect calls can be coarse; direct/IA/unknown stay1x1; reject2048)",g_vrsKeepCharacters);
     LOG("VRS v4 layouts=%u rate=%s skipSkinned=%d (mode3 only; skin bits weight1 indices2; reject bits layout512 skinned1024; unknown/generic skin identity not inferred)",g_vrsLayouts,vrsselect::RateName(vrsselect::SelectiveRate(g_vrsRate)),g_vrsSkipSkinned);
     LOG("VRS selective=%d GBufferMotion1x1=%d (captured 6/7/8RT surface layouts use blend-only material policy; other layouts/alpha-blend/particles/post/UI remain 1x1; guard1 excludes whole motion MRT draw)",g_vrsMode==3,g_vrsMotionGuard);
@@ -293,6 +383,10 @@ void Start(const wchar_t* iniPath) {
     if (g_vrsMode) {
         gpuopt_vrs[cmdlist::slot::DrawInstanced] = gpuopt_vrs[cmdlist::slot::DrawIndexedInstanced] = gpuopt_vrs[cmdlist::slot::ExecuteBundle] =
             gpuopt_vrs[cmdlist::slot::ExecuteIndirect] = gpuopt_vrs[cmdlist::slot::DispatchMesh] = 1;
+        // everything that can change a list's rate behind our back
+        for (int i : {cmdlist::slot::Release, cmdlist::slot::Close, cmdlist::slot::ClearState, cmdlist::slot::RSSetShadingRate,
+                      cmdlist::slot::RSSetShadingRateImage}) gpuopt_vrs[i] = 1;
+        LOG("VRS light=%d (pipeline data is kept) report=%d (debug: counts and samples of the draws in this log)", (int)g_vrsLight, (int)g_vrsReport);
     }
 }
 
@@ -319,6 +413,30 @@ int Vrs4x4() { return (int)InterlockedCompareExchange(&g_vrs4x4, 0, 0); }
 // #119730 LiveCtl 'Tuning.VrsMode' (0/1/2, needs a VRS boot) and 'Tuning.VrsWideExclude' (0-255, needs PSO data from a
 // boot with VrsWideExclude != 0). One-launch A/B arms: off, plain whole frame (exclude 0) and each exclusion mask.
 bool SetVrsTuning(const char* key, const char* val, char* reply, size_t n) {
+    const bool light = !_stricmp(key, "VrsLight");
+    if (light || !_stricmp(key, "VrsReport")) {  // A/B in one launch. VrsReport = 1 is also the old way: every draw tells the driver
+        if (!g_vrsBootMode) { snprintf(reply, n, "%s needs a start with World shading on", key); return false; }
+        const bool on = atoi(val) != 0;
+        if (!light && !on && g_vrsReport) for (auto& l : g_rateOf) InterlockedExchange64(&l.v, 0);  // rates sent meanwhile are not in the table
+        (light ? g_vrsLight : g_vrsReport) = on;
+        snprintf(reply, n, "%s = %d", light ? "VrsLight" : "VrsReport", (int)on);
+        LOG("LIVE tuning: %s", reply);
+        return true;
+    }
+    if (!_stricmp(key, "VrsShadowBlur")) {
+        const int v = atoi(val);
+        if (!g_vrsBootMode || !g_vrsBootTracking) { snprintf(reply, n, "%s needs a start with World shading on", key); return false; }
+        if (v < 0 || v > 2) { snprintf(reply, n, "%s out of range (got %s)", key, val); return false; }
+        if (v && !vrsselect::g_shadowBlurPsos) {
+            snprintf(reply, n, "%s: the shadow blur was not found in this game", key);
+            LOG("LIVE tuning: %s", reply);
+            return false;
+        }
+        g_vrsShadowBlur = v;
+        snprintf(reply, n, "VrsShadowBlur = %d", v);
+        LOG("LIVE tuning: %s (%ld pipelines found)", reply, vrsselect::g_shadowBlurPsos);
+        return true;
+    }
     const bool mode = !_stricmp(key, "VrsMode"), wide = !_stricmp(key, "VrsWideExclude");
     if (!mode && !wide) return false;
     const int v = atoi(val);

@@ -559,7 +559,7 @@ char* Trim(char* s) {
     while (n && (s[n-1] == ' ' || s[n-1] == '\t' || s[n-1] == '\r')) s[--n] = 0;
     return s;
 }
-// CaptureSettings part (cx-pc #162029): one ini's numeric allowed keys, body moved verbatim.
+// CaptureSettings part: one ini's numeric allowed keys, body moved verbatim.
 void CsParse(J& j, const char* mod, char* buf, DWORD got, int& count, bool& truncated) {
     char sec[48] = {};
     char* line = buf;
@@ -634,7 +634,7 @@ volatile LONG g_sideN = 0;
 char g_side[kSideLogs][kSideLines][208];
 int g_sideLN[kSideLogs];
 SRWLOCK g_sideLock = SRWLOCK_INIT;
-char g_blame[4][120];  // crashblame "WHO:" lines, first in "last" (human #94391/#94396)
+char g_blame[4][120];  // crashblame "WHO:" lines, first in "last"
 int g_blameN = 0;
 
 // GitHub #72 (#98557): a game-side access violation needs the memory around it to tell "freed" from "decommitted" from "re-pointed".
@@ -1033,7 +1033,7 @@ DWORD WINAPI SenderThread(LPVOID) {
     }
 }
 
-// OnCrashImpl parts (cx-pc #162029): bodies moved verbatim.
+// OnCrashImpl parts: bodies moved verbatim.
 void OcCopyRing(const RingLine* ring, int ringN, int& efN) {
     for (int i = 0; ring && i < ringN && efN < 48; ++i) {
         if (!ring[i].text || !ring[i].text[0]) continue;

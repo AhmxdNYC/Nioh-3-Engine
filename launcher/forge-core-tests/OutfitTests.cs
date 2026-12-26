@@ -14,10 +14,9 @@ namespace Shrine {
             var prevRun = LiveBridge.GameRunningOverride;
             LiveBridge.GameRunningOverride = () => false;
             try {
-                OutfitImportChecks(temp);
-                OutfitMaskChecks(temp);
-                OutfitReinstallChecks(temp);
+                Parts(temp, OutfitImportChecks, OutfitMaskChecks, OutfitReinstallChecks);
                 OutfitPinChecks();
+                Parts(temp, OutfitGroupChecks);
             } finally { LiveBridge.GameRunningOverride = prevRun; }
         }
 
@@ -52,69 +51,65 @@ namespace Shrine {
                 new[] { "nioh3modmanifest.json", "common/0x5072E8D0.g1m", "common/Alice-BodyPartMask.ini" },
                 new[] { Encoding.UTF8.GetBytes(aliceManifest), Encoding.ASCII.GetBytes("MODDED_ALICE_G1M"), Encoding.UTF8.GetBytes("[BodyPartMask]\r\nIndices=219\r\n") });
 
-            // 11c. Second Yumia mod reusing colliding fdata_hash 0x98989898 AND same asset hash 0x8F33D76D (tests collision remap + overlap warn)
+            // 11c. Second Yumia mod reusing the same fdata_hash 0x98989898 for another file (tests collision remap)
             string yumiaZip2 = Path.Combine(temp, "alternate-shorts-202-1-0-1772999999.zip");
             WriteZip(yumiaZip2,
                 new[] { "0x98989898.yumiamod.json", "0x98989898.fdata" },
-                new[] { Encoding.UTF8.GetBytes(yumiaJson), yumiaFdata });
+                new[] { Encoding.UTF8.GetBytes(yumiaJson.Replace("2402539373", "305419896").Replace("0x8F33D76D", "0x12345678")), BuildFakeFdata(0x12345678u, 0x563BDEF1u, 20u, Encoding.ASCII.GetBytes("OTHER_G1M")) });
 
             var slib = new Library(skinGame);
-            Check(RdbSkins.IsYumiaInjectorTool("yumia_mod_insert_into_rdb (1).exe"),
+            Check(() => RdbSkins.IsYumiaInjectorTool("yumia_mod_insert_into_rdb (1).exe"),
                 "Recognizes yumia_mod_insert_into_rdb.exe so UI can inform user it is not needed");
-            Check(slib.LooksLikeSkinPack(yumiaZip) && slib.LooksLikeSkinPack(aliceZip),
+            Check(() => slib.LooksLikeSkinPack(yumiaZip) && slib.LooksLikeSkinPack(aliceZip),
                 "Detects both Yumia RDB outfit zips and loose-file nioh3modmanifest outfit zips");
 
             var yRes = slib.ImportSkinPack(yumiaZip);
             var aRes = slib.ImportSkinPack(aliceZip);
             var yRes2 = slib.ImportSkinPack(yumiaZip2);
             var smods = slib.Read();
-            Check(yRes.DisplayName == "Denim Hot Pants" && aRes.DisplayName == "Alice SB X Nikke"
+            Check(() => yRes.DisplayName == "Denim Hot Pants" && aRes.DisplayName == "Alice SB X Nikke"
                 && smods.Count(m => m.IsSkin) == 3 && smods.All(m => !m.Enabled)
                 && smods.Where(m => m.IsSkin).All(m => m.PackId == "pack:modded-outfits" && m.PackName == "Modded Outfits"),
                 "Imports Yumia and loose outfit mods cleanly with polished display names, starting Off");
 
             var sCats = Arrangement.Read(skinGame, smods);
             var skinsGroup = sCats.FirstOrDefault(c => c.Name == Arrangement.DefaultSkins);
-            Check(skinsGroup != null && skinsGroup.Mods.Count == 3,
+            Check(() => skinsGroup != null && skinsGroup.Mods.Count == 3,
                 "Arrangement automatically places imported outfit/skin mods into the prebuilt Skins category");
 
-            // Enable all 3 skins -> verifies RDB patching, colliding 0x98989898 auto-remap, BodyPartMask mirroring, and slot overlap detection!
+            // Enable all 3 skins -> verifies RDB patching, colliding 0x98989898 auto-remap and BodyPartMask mirroring
             foreach (var sm in smods) slib.Toggle(sm);
             string ovPkg = OutfitOverlay.FileOf(skinGame, "package");
             Func<bool> gameClean = () => Hash(Path.Combine(skinPkg, "root.rdb")) == origRdbHash && Hash(Path.Combine(skinPkg, "root.rdx")) == origRdxHash && Directory.GetFiles(skinPkg).Length == 2;
-            Check(gameClean() && Hash(Path.Combine(ovPkg, "root.rdb")) != origRdbHash
+            Check(() => gameClean() && Hash(Path.Combine(ovPkg, "root.rdb")) != origRdbHash
                 && new FileInfo(Path.Combine(ovPkg, "root.rdx")).Length == origRdxBytes.Length + 24,
                 "Enabling 3 skins leaves the game's package folder as it is; the overlay's root.rdx gets 3 non-colliding .fdata entries to root.rdx (remapping duplicate 0x98989898)");
-            Check(Directory.GetFiles(ovPkg, "0x*.fdata").Length == 3 && !Directory.Exists(OutfitOverlay.FileOf(skinGame, "new"))
+            Check(() => Directory.GetFiles(ovPkg, "0x*.fdata").Length == 3 && !Directory.Exists(OutfitOverlay.FileOf(skinGame, "new"))
                 && !Directory.Exists(Path.Combine(skinGame, "mods", "shrine-" + aRes.Slug))
                 && RdbSkins.LastMaskSync != null && !RdbSkins.LastMaskSync.LayerActive
                 && !File.Exists(Path.Combine(skinGame, "archive", "lfm_order_31.bin")),
                 "Active skins deploy 3 unique .fdata files; BodyPartMask is native (no mods/ mirror, a mask with no rows writes nothing)");
 
-            var overlaps = RdbSkins.DetectOverlaps(RdbSkins.ReadAll(skinGame));
-            Check(overlaps.ContainsKey(yRes.ModName) && overlaps.ContainsKey(yRes2.ModName) && !overlaps.ContainsKey(aRes.ModName),
-                "DetectOverlaps flags skins modifying the same asset hash (0x8F33D76D) while leaving non-overlapping skins clean");
-
             // Vanilla mode restores pristine vanilla root.rdb/rdx and RestoreMods re-applies enabled skins!
             var vEnter = VanillaLaunch.EnterVanillaMode(skinGame);
-            Check(vEnter.IsVanilla
+            Check(() => vEnter.IsVanilla
                 && gameClean() && !Directory.Exists(OutfitOverlay.Dir(skinGame)),
                 "VanillaLaunch.EnterVanillaMode: the game's files are the originals and the overlay is gone");
             var vRestore = VanillaLaunch.RestoreMods(skinGame);
-            Check(!vRestore.IsVanilla && Directory.GetFiles(ovPkg, "0x*.fdata").Length == 3
+            Check(() => !vRestore.IsVanilla && Directory.GetFiles(ovPkg, "0x*.fdata").Length == 3
                 && Hash(Path.Combine(ovPkg, "root.rdb")) != origRdbHash && gameClean(),
                 "VanillaLaunch.RestoreMods automatically re-applies enabled skins to the overlay");
             OutfitOverlayChecks(skinGame, slib, gameClean);
 
             // Turning all skins Off restores byte-identical vanilla root.rdb/rdx and cleans up package/ + mods/
             foreach (var sm in slib.Read()) slib.Toggle(sm);
-            Check(gameClean() && !Directory.Exists(OutfitOverlay.Dir(skinGame))
+            Check(() => gameClean() && !Directory.Exists(OutfitOverlay.Dir(skinGame))
                 && !Directory.Exists(Path.Combine(skinGame, "mods", "shrine-" + aRes.Slug)),
                 "Disabling all skins empties the overlay; the game's package folder never changed");
 
             // Deleting a skin removes its folder cleanly
             slib.Delete(slib.Read().First(m => m.Name == yRes2.ModName), false);
-            Check(slib.Read().Count(m => m.IsSkin) == 2,
+            Check(() => slib.Read().Count(m => m.IsSkin) == 2,
                 "Library.Delete removes managed skin cleanly");
         }
 
@@ -157,16 +152,16 @@ namespace Shrine {
             foreach (string z in OutfitZips(Path.Combine(temp, "outfit-masks-zips"))) lib.ImportSkinPack(z);
             foreach (var m in lib.Read()) lib.Toggle(m);
             var seen = Lfm.Read(SeenArchive(g.Dir), BodyPartMasks.TablePath, 32);
-            Check(seen != null && BodyPartMasks.RowMask(seen, 7) == (0x3FF0u & ~0x30u) && BodyPartMasks.RowMask(seen, 8) == 0x3FF0u, "Overlay: the body masks of an outfit are in the game's layer 31, only its own armor row changes");
+            Check(() => seen != null && BodyPartMasks.RowMask(seen, 7) == (0x3FF0u & ~0x30u) && BodyPartMasks.RowMask(seen, 8) == 0x3FF0u, "Overlay: the body masks of an outfit are in the game's layer 31, only its own armor row changes");
             CheckSame(before, Snapshot(g.At("archive")), "Overlay: the game's archive folder is not written");
-            Check(OutfitList(g).Contains("group\tmasks\n") && !BodyPartMasks.NeedsRefresh(g.Dir), "Overlay: the masks are a group of their own in the list");
+            Check(() => OutfitList(g).Contains("group\tmasks\n") && !BodyPartMasks.NeedsRefresh(g.Dir), "Overlay: the masks are a group of their own in the list");
             File.AppendAllText(g.At("archive/lfm_order_03.bin"), " ");
             bool old = BodyPartMasks.NeedsRefresh(g.Dir);
             RdbSkins.RefreshBodyMasksIfStale(g.Dir);
-            Check(old && !BodyPartMasks.NeedsRefresh(g.Dir), "Overlay: a game update of the archive builds the masks again");
+            Check(() => old && !BodyPartMasks.NeedsRefresh(g.Dir), "Overlay: a game update of the archive builds the masks again");
             g.Put("archive/lfm_order_31.bin", "another tool");
             RdbSkins.SyncPackageRdb(g.Dir, false);
-            Check(!OutfitList(g).Contains("group\tmasks\n") && OutfitList(g).Contains("group\tpackage\n") && g.Get("archive/lfm_order_31.bin") == "another tool", "Overlay: another tool's layer 31 stays; the outfits work without masks");
+            Check(() => !OutfitList(g).Contains("group\tmasks\n") && OutfitList(g).Contains("group\tpackage\n") && g.Get("archive/lfm_order_31.bin") == "another tool", "Overlay: another tool's layer 31 stays; the outfits work without masks");
         }
 
         // Uninstall with "keep my settings", install again; a game update; another loader. What Mod Forge says fits what the game shows.
@@ -200,29 +195,29 @@ namespace Shrine {
                     File.WriteAllText(tsv, "# outfits that are on");
                     File.WriteAllText(plan, "# plan");
                     File.WriteAllText(theirs, "somebody else's");
-                    Check(OutfitOverlay.Problem(g.Dir) == "" && OutfitList(g).Contains("file\tpackage\\root.rdb\t"), kind + "two outfits are on and the game can use them: " + OutfitOverlay.Problem(g.Dir));
+                    Check(() => OutfitOverlay.Problem(g.Dir) == "" && OutfitList(g).Contains("file\tpackage\\root.rdb\t"), kind + "two outfits are on and the game can use them: " + OutfitOverlay.Problem(g.Dir));
 
                     var res = Remove(g, UninstallChoice.KeepSettings);
-                    Check(res.Done && !File.Exists(g.At("dinput8.dll")) && g.Get("winmm.dll") == "another author's", kind + "uninstall takes our loader by its hash and leaves another author's: " + res.Text);
-                    Check(Directory.GetFileSystemEntries(OutfitOverlay.Dir(g.Dir)).SequenceEqual(new[] { theirs }), kind + "uninstall empties the outfits' overlay folder, a file of somebody else in it stays");
-                    Check(RdbSkins.ReadAll(g.Dir).Count(s => s.Enabled) == 2 && !File.Exists(tsv) && !File.Exists(plan), kind + "the outfits stay as they were, but not the lists that tell the game's menu they are on");
+                    Check(() => res.Done && !File.Exists(g.At("dinput8.dll")) && g.Get("winmm.dll") == "another author's", kind + "uninstall takes our loader by its hash and leaves another author's: " + res.Text);
+                    Check(() => Directory.GetFileSystemEntries(OutfitOverlay.Dir(g.Dir)).SequenceEqual(new[] { theirs }), kind + "uninstall empties the outfits' overlay folder, a file of somebody else in it stays");
+                    Check(() => RdbSkins.ReadAll(g.Dir).Count(s => s.Enabled) == 2 && !File.Exists(tsv) && !File.Exists(plan), kind + "the outfits stay as they were, but not the lists that tell the game's menu they are on");
                     File.Delete(theirs);
-                    Check(!plain.Except(Snapshot(g.Dir)).Any(), kind + "the game's own files are the same as before");
+                    Check(() => !plain.Except(Snapshot(g.Dir)).Any(), kind + "the game's own files are the same as before");
 
                     install();
                     string off = OutfitOverlay.Problem(g.Dir);
-                    Check(off.Contains("not built since the last install") && !File.Exists(tsv), kind + "installed again: Mod Forge says the outfits do not show yet, the game's menu lists none as on: " + off);
+                    Check(() => off.Contains("not built since the last install") && !File.Exists(tsv), kind + "installed again: Mod Forge says the outfits do not show yet, the game's menu lists none as on: " + off);
                     LiveBridge.GameRunningOverride = () => true;  // Mod Forge is opened while the game runs: it cannot build them
                     var session = new ForgeSession(Path.Combine(temp, id + "-side", "state", "folder.txt"));
                     session.Prefs.LaunchWithGame = false;
                     session.Open(g.Dir, false);
-                    Check(!Directory.Exists(OutfitOverlay.FileOf(g.Dir, "package")) && OutfitOverlay.Problem(g.Dir) == off && RdbSkins.TakeRefreshNote() == "", kind + "while the game runs that stays so");
-                    Check(OutfitBadge(session) == "Not shown in the game|" + off + "|Warn|" + off, kind + "the outfit list shows it with the reason: " + OutfitBadge(session));
+                    Check(() => !Directory.Exists(OutfitOverlay.FileOf(g.Dir, "package")) && OutfitOverlay.Problem(g.Dir) == off && RdbSkins.TakeRefreshNote() == "", kind + "while the game runs that stays so");
+                    Check(() => OutfitBadge(session) == "Not shown in the game|" + off + "|Warn|" + off, kind + "the outfit list shows it with the reason: " + OutfitBadge(session));
                     LiveBridge.GameRunningOverride = () => false;
                     session.Open(g.Dir, false);
                     string note = RdbSkins.TakeRefreshNote(), log = File.ReadAllText(ActivityLog.LogPath(g.Dir));
-                    Check(OutfitOverlay.Problem(g.Dir) == "" && RdbSkins.LastRefreshError == "" && OutfitList(g).Contains("group\tpackage\n") && OutfitBadge(session).StartsWith("Auto addresses|") && OutfitBadge(session).EndsWith("|Normal|null"), kind + "opened with the game closed: the outfits are built and shown as usual " + OutfitOverlay.Problem(g.Dir) + RdbSkins.LastRefreshError);
-                    Check(note.StartsWith("Outfits were off: they were not built since the last install") && log.Contains("OUTFITS_OFF") && log.Contains("OUTFITS_READY") && RdbSkins.TakeRefreshNote() == "", kind + "and Mod Forge says so once, on screen and in its log: " + note);
+                    Check(() => OutfitOverlay.Problem(g.Dir) == "" && RdbSkins.LastRefreshError == "" && OutfitList(g).Contains("group\tpackage\n") && OutfitBadge(session).StartsWith("Auto addresses|") && OutfitBadge(session).EndsWith("|Normal|null"), kind + "opened with the game closed: the outfits are built and shown as usual " + OutfitOverlay.Problem(g.Dir) + RdbSkins.LastRefreshError);
+                    Check(() => note.StartsWith("Outfits were off: they were not built since the last install") && log.Contains("OUTFITS_OFF") && log.Contains("OUTFITS_READY") && RdbSkins.TakeRefreshNote() == "", kind + "and Mod Forge says so once, on screen and in its log: " + note);
 
                     // a game update, with the game started before Mod Forge
                     File.WriteAllBytes(g.At("package/root.rdx"), BuildFakeRdx(new[] { Tuple.Create((ushort)0, 0x11223344u), Tuple.Create((ushort)1, 0x55667788u) }));
@@ -230,14 +225,14 @@ namespace Shrine {
                     off = OutfitOverlay.Problem(g.Dir);
                     RdbSkins.RefreshBodyMasksIfStale(g.Dir);
                     note = RdbSkins.TakeRefreshNote();
-                    Check(off.Contains("the game was updated (package\\root.rdx changed)") && note.StartsWith("Outfits were off: the game was updated") && OutfitOverlay.Problem(g.Dir) == "" && File.ReadAllBytes(g.At("package/root.rdx")).SequenceEqual(updated), kind + "after a game update it says why outfits are off, builds them again and says that: " + off + " / " + note);
+                    Check(() => off.Contains("the game was updated (package\\root.rdx changed)") && note.StartsWith("Outfits were off: the game was updated") && OutfitOverlay.Problem(g.Dir) == "" && File.ReadAllBytes(g.At("package/root.rdx")).SequenceEqual(updated), kind + "after a game update it says why outfits are off, builds them again and says that: " + off + " / " + note);
 
                     foreach (var kv in new Dictionary<string, byte[]> { { "belongs to another mod", Encoding.ASCII.GetBytes("MZ theirs") }, { "older version (9)", FakeLoader(9) } }) {
                         File.WriteAllBytes(g.At("dinput8.dll"), kv.Value);
-                        Check(OutfitOverlay.Problem(g.Dir).Contains(kv.Key), kind + "another loader: " + OutfitOverlay.Problem(g.Dir));
+                        Check(() => OutfitOverlay.Problem(g.Dir).Contains(kv.Key), kind + "another loader: " + OutfitOverlay.Problem(g.Dir));
                     }
                     res = Remove(g, UninstallChoice.Everything);
-                    Check(res.Done && File.ReadAllBytes(g.At("dinput8.dll")).SequenceEqual(FakeLoader(9)), kind + "uninstall never takes a dinput8.dll that is not ours, also not another version of the same loader");
+                    Check(() => res.Done && File.ReadAllBytes(g.At("dinput8.dll")).SequenceEqual(FakeLoader(9)), kind + "uninstall never takes a dinput8.dll that is not ours, also not another version of the same loader");
                     File.Delete(g.At("dinput8.dll"));
                     File.WriteAllBytes(g.At("package/root.rdx"), BuildFakeRdx(new[] { Tuple.Create((ushort)0, 0x11223344u) }));
                     CheckSame(plain, Snapshot(g.Dir), kind + "everything uninstalled: the folder is as before the first install");
@@ -256,12 +251,105 @@ namespace Shrine {
             return group == null ? "no outfit list" : group.Badge + "|" + group.BadgeTip + "|" + group.BadgeTone + "|" + (group.NotShownReason ?? "null");
         }
 
+        // The headings Nioh 3, Nioh 2 and Nioh 1, what is said under an empty one, and two outfits on one armor.
+        static void OutfitGroupChecks(string temp) {
+            const string one = "[ShaderOverrideModel]\nhash = EE01E9072281E3C6\nrun = CommandListN2General\n";
+            Check(() => OutfitOrigin.OfIni(one) == OutfitGame.Nioh1 && OutfitOrigin.OfIni(N2Shader) == OutfitGame.Nioh2 && OutfitOrigin.OfIni(one + N2Shader) == OutfitGame.Nioh2
+                && OutfitOrigin.OfIni("run = CommandListN2General") == OutfitGame.Nioh2 && OutfitOrigin.OfIni("[TextureOverrideA]\nhash = 1\n") == OutfitGame.Other,
+                "which game a mesh mod is for: a shader of Nioh 2 or Nioh 1 decides, then the command list");
+            Check(() => OutfitOrigin.HeadingOf(OutfitGame.Nioh2).Name == "Nioh 2" && ("x" + OutfitOrigin.Nioh2Mark + Nioh2Convert.Label + ")").Contains(" (from Nioh 2, " + Nioh2Convert.Label + ")")
+                && Enum.GetValues(typeof(OutfitGame)).Cast<OutfitGame>().All(x => OutfitOrigin.Load(OutfitOrigin.Saved(x)) == x), "the headings, and the game as skin.json keeps it");
+            Func<string, string[], string> folder = (name, files) => {
+                string dir = Path.Combine(temp, "origin", name);
+                foreach (string f in files) { string p = Path.Combine(dir, ForgePath.Native(f)); Directory.CreateDirectory(Path.GetDirectoryName(p)); File.WriteAllText(p, f.EndsWith(".ini") ? (f.Contains("two") ? N2Shader : one) : "x"); }
+                return dir;
+            };
+            string shrineMaid = folder("Shrine Maid", new[] { "mod/one.ini", "mod/body.ib", "mod/body.vb", "mod/body.fmt", "mod/Diffuse.dds" });
+            Check(() => OutfitOrigin.OfFolder(shrineMaid) == OutfitGame.Nioh1
+                && OutfitOrigin.OfFolder(folder("two", new[] { "two.ini", "a.ib", "a.vb" })) == OutfitGame.Nioh2
+                && OutfitOrigin.OfFolder(folder("three", new[] { "common/0x5072E8D0.g1m", "Some-BodyPartMask.ini" })) == OutfitGame.Nioh3
+                && OutfitOrigin.OfFolder(folder("yumia", new[] { "0x98989898.yumiamod.json", "0x98989898.fdata" })) == OutfitGame.Nioh3
+                && OutfitOrigin.OfFolder(folder("off", new[] { "DISABLED x/one.ini", "a.ib", "a.vb" })) == OutfitGame.Other
+                && OutfitOrigin.OfFolder(folder("nothing", new[] { "readme.txt", "one.ini" })) == OutfitGame.Other, "which game a download is for: Nioh 1, Nioh 2, Nioh 3, and none of them");
+
+            foreach (bool tidy in new[] { false, true }) {
+                string kind = tidy ? "tidy: " : "beside the game: ";
+                var g = new FakeGame(temp, "outfit-groups-" + tidy);
+                g.Put((tidy ? "Nioh3Engine/" : "") + "Common/Core.dll", "CORE");
+                OutfitGameFiles(g);
+                g.Put("other.asi", "OTHER");
+                WithShell(temp, "outfit-groups-" + tidy, null, (shell, host) => {
+                    shell.Session.Open(g.Dir, false);
+                    var page = shell.Mods;
+                    string outfits = Library.PackSlug(Library.OutfitPack);
+                    Func<ModGroup> group = () => page.Groups.FirstOrDefault(x => x.PackId == outfits);
+                    Func<string> shown = () => string.Join(" | ", group().Parts.Select(p => p.Name + ": " + (p.Empty ?? string.Join(", ", p.Rows.Select(r => r.Name + " " + r.SwitchText).ToArray()))).ToArray());
+                    Check(() => group().Open && group().ActiveText == "Drop outfits here" && shown() == "Nioh 3: " + OutfitOrigin.Headings[0].Empty + " | Nioh 2: " + OutfitOrigin.Headings[1].Empty + " | Nioh 1: " + OutfitOrigin.Headings[2].Empty
+                        && group().Parts.All(p => !p.HasMods && p.Menu().Count == 0) && page.ShowDropBox, kind + "no outfit at all: the three headings are there, open, and say how to add one: " + shown());
+                    page.Search = "zz";
+                    Check(() => group() == null, kind + "a search without a hit hides them");
+                    page.Search = "";
+                    page.SetCategory("Skins");
+                    Check(() => page.Groups.Count == 1 && group().Parts.Count == 3, kind + "and they are in the Skins category");
+                    page.SetFilter("all");
+
+                    WriteOutfit(g.Dir, "a-old", "A Old", 5, 0x5072E8D0u, 0x0BADF00Du);
+                    WriteOutfit(g.Dir, "b-new", "B New", 6, 0x5072E8D0u);
+                    WriteOutfit(g.Dir, "c-red", "Red (from Nioh 2, experimental)", 7, 0x0BADF00Du);
+                    WriteOutfit(g.Dir, "d-odd", "Odd One", 8, 77u);
+                    foreach (var kv in new Dictionary<string, uint[]> { { "a-old", new[] { 0x5072E8D0u, 0x0BADF00Du } }, { "b-new", new[] { 0x5072E8D0u } }, { "c-red", new[] { 0x0BADF00Du } }, { "d-odd", new[] { 77u } } })
+                        foreach (uint f in kv.Value) { string p = EngineLayout.At(g.Dir, RdbSkins.SkinsFolder, kv.Key, "files", "0x" + f.ToString("X8") + ".g1m"); Directory.CreateDirectory(Path.GetDirectoryName(p)); File.WriteAllText(p, "made up"); }
+                    foreach (string slug in new[] { "a-old", "b-new", "c-red", "d-odd" }) {
+                        string p = EngineLayout.At(g.Dir, RdbSkins.SkinsFolder, slug, RdbSkins.SkinManifestName);
+                        File.WriteAllText(p, File.ReadAllText(p).Replace("\"enabled\":true", "\"enabled\":false"));
+                    }
+                    page.Refresh();
+                    Check(() => shown() == "Nioh 3: A Old Off, B New Off | Nioh 2: Red (from Nioh 2, experimental) Off | Nioh 1: " + OutfitOrigin.Headings[2].Empty + " | Other: Odd One Off", kind + "older outfits find their heading, an unclear one is under Other: " + shown());
+
+                    string keptAt = EngineLayout.At(g.Dir, RdbSkins.SkinsFolder, "shrine-maid");      // as Mod Forge for Linux leaves it
+                    Directory.CreateDirectory(keptAt);
+                    File.WriteAllText(Path.Combine(keptAt, RdbSkins.SkinManifestName), "{\"displayName\":\"Shrine Maid\",\"kind\":\"nioh1-source\",\"game\":\"nioh1\",\"bytes\":5}");
+                    page.Refresh();
+                    var maid = RowOf(page, "skins/shrine-maid");
+                    Check(() => maid != null && !maid.CanSwitch && maid.WhyOff == OutfitOrigin.WhyKept && maid.Menu().All(i => i.Text != "Turn on") && shown().Contains("Nioh 1: Shrine Maid Off"), kind + "a Nioh 1 outfit that was kept as it came is listed and says why it stays off: " + shown());
+                    maid.Toggle();
+                    Check(() => Throws(() => RdbSkins.ToggleSkin(g.Dir, "shrine-maid")) && !RdbSkins.LoadSkin(g.Dir, "shrine-maid").Enabled, kind + "and nothing turns it on");
+
+                    RowOf(page, "skins/a-old").Toggle();
+                    RowOf(page, "skins/b-new").Toggle();
+                    Check(() => shown().StartsWith("Nioh 3: A Old On, B New On |") && !host.Said.Contains("same armor") && group().Warning == null, kind + "two outfits that share one piece stay on, without a warning: " + shown());
+                    RowOf(page, "skins/c-red").Toggle();
+                    Check(() => shown().StartsWith("Nioh 3: A Old Off, B New On | Nioh 2: Red (from Nioh 2, experimental) On") && host.Said.Contains("A Old turned off (same armor)"), kind + "one with nothing left to show is turned off, and the message says so: " + shown() + " / " + host.Said);
+                    RowOf(page, "skins/a-old").Toggle();
+                    Check(() => shown().StartsWith("Nioh 3: A Old On, B New Off | Nioh 2: Red (from Nioh 2, experimental) Off"), kind + "turned on again it is the one that shows: " + shown());
+                    var stale = shell.Session.Library.Read().First(m => m.Name == "skins/b-new");
+                    stale.Enabled = true;
+                    shell.Session.Library.SetEnabled(stale, false);
+                    Check(() => !RdbSkins.LoadSkin(g.Dir, "b-new").Enabled, kind + "a list read before that does not turn it on by mistake");
+                    byte[] rdx = File.ReadAllBytes(g.At("package/root.rdx"));
+                    File.Delete(g.At("package/root.rdx"));
+                    RowOf(page, "skins/b-new").Toggle();
+                    RowOf(page, "skins/c-red").Toggle();
+                    File.WriteAllBytes(g.At("package/root.rdx"), rdx);
+                    page.Refresh();
+                    Check(() => shown().StartsWith("Nioh 3: A Old On, B New Off | Nioh 2: Red (from Nioh 2, experimental) Off"), kind + "when the outfits cannot be built every switch is as before: " + shown());
+
+                    page.Search = "old";
+                    Check(() => shown() == "Nioh 3: A Old On", kind + "a search shows only headings with a hit: " + shown());
+                    page.Search = "";
+                    page.Drop(RowOf(page, "skins/b-new").Drag, RowOf(page, "skins/a-old").Place, false);
+                    Check(() => shown().StartsWith("Nioh 3: B New Off, A Old On | Nioh 2:"), kind + "sorting works inside a heading: " + shown());
+                    shell.Session.Library.TogglePack(shell.Session.Library.Read().Where(m => m.IsSkin).ToList(), false);
+                });
+            }
+        }
+
         // The loader a release ships is one the uninstaller takes away again.
         static void OutfitPinChecks() {
             string py = FindRepoFile("release/asi_loader.py");
             if (py == null) { Note("SKIP release/asi_loader.py is not here"); return; }
             var pin = Regex.Match(File.ReadAllText(py), "DLL_SHA256 = \"([0-9a-f]{64})\"");
-            Check(pin.Success && UninstallScan.OurLoaders.Contains(pin.Groups[1].Value), "the uninstaller knows the pinned loader of release/asi_loader.py");
+            Check(() => pin.Success && UninstallScan.OurLoaders.Contains(pin.Groups[1].Value), "the uninstaller knows the pinned loader of release/asi_loader.py");
         }
 
         // archive\ as the game sees it: its own files with the overlay's on top
@@ -281,20 +369,20 @@ namespace Shrine {
             Func<string, byte[]> ov = n => File.ReadAllBytes(OutfitOverlay.FileOf(g, "package\\" + n));
             byte[] bRdb = ov("root.rdb"), bRdx = ov("root.rdx");
             Func<OutfitOverlay.Group> grp = () => OutfitOverlay.Read(g).First(x => x.Name == OutfitOverlay.PackageGroup);
-            Check(OutfitOverlay.Stale(g, grp()) == "" && grp().Files.Count == 5 && File.ReadAllText(list).EndsWith("\nend\n"), "Overlay: the list names all five files and is current");
+            Check(() => OutfitOverlay.Stale(g, grp()) == "" && grp().Files.Count == 5 && File.ReadAllText(list).EndsWith("\nend\n"), "Overlay: the list names all five files and is current");
             File.SetLastWriteTimeUtc(rdb, new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc));
-            Check(OutfitOverlay.Stale(g, grp()) == "", "Overlay: a new file time with the same content (Steam verify) is not a game update");
+            Check(() => OutfitOverlay.Stale(g, grp()) == "", "Overlay: a new file time with the same content (Steam verify) is not a game update");
 
             // game update: root.rdb and root.rdx change; the overlay is built again from the new ones
             byte[] nRdx = vRdx.Concat(BuildFakeRdx(new[] { Tuple.Create((ushort)7, 0x77777777u) })).ToArray();
             File.WriteAllBytes(rdx, nRdx);
             string why = OutfitOverlay.Stale(g, grp());
             RdbSkins.RefreshBodyMasksIfStale(g);
-            Check(why == "package\\root.rdx changed" && OutfitOverlay.Stale(g, grp()) == "" && ov("root.rdx").Take(nRdx.Length).SequenceEqual(nRdx) && ov("root.rdx").Length == nRdx.Length + 24
+            Check(() => why == "package\\root.rdx changed" && OutfitOverlay.Stale(g, grp()) == "" && ov("root.rdx").Take(nRdx.Length).SequenceEqual(nRdx) && ov("root.rdx").Length == nRdx.Length + 24
                 && File.ReadAllBytes(rdx).SequenceEqual(nRdx), "Overlay: after a game update it is rebuilt from the new index at the next Mod Forge start");
             File.WriteAllBytes(rdx, vRdx);
             RdbSkins.RefreshBodyMasksIfStale(g);
-            Check(ov("root.rdb").SequenceEqual(bRdb) && ov("root.rdx").SequenceEqual(bRdx) && gameClean(), "Overlay: the same originals give the same overlay again");
+            Check(() => ov("root.rdb").SequenceEqual(bRdb) && ov("root.rdx").SequenceEqual(bRdx) && gameClean(), "Overlay: the same originals give the same overlay again");
 
             // the old way: outfits baked into the game's own files, originals beside them
             Func<byte[], string> sha = b => { using (var s = System.Security.Cryptography.SHA256.Create()) return BitConverter.ToString(s.ComputeHash(b)).Replace("-", ""); };
@@ -309,15 +397,15 @@ namespace Shrine {
             Action clean = () => { foreach (string f in Directory.GetFiles(pkg)) File.Delete(f); File.WriteAllBytes(rdb, vRdb); File.WriteAllBytes(rdx, vRdx); };
             bake(true);
             RdbSkins.RefreshBodyMasksIfStale(g);
-            Check(gameClean() && !OldBake.Present(g) && ov("root.rdb").SequenceEqual(bRdb) && RdbSkins.LastRefreshError == "", "Old way: the originals are put back (checked by hash), copies and our data files go, outfits stay on through the overlay");
+            Check(() => gameClean() && !OldBake.Present(g) && ov("root.rdb").SequenceEqual(bRdb) && RdbSkins.LastRefreshError == "", "Old way: the originals are put back (checked by hash), copies and our data files go, outfits stay on through the overlay");
             bake(false);
             RdbSkins.RefreshBodyMasksIfStale(g);
-            Check(gameClean() && !OldBake.Present(g), "Old way with a lost state file: recognized by our own outfits' data files and put back");
+            Check(() => gameClean() && !OldBake.Present(g), "Old way with a lost state file: recognized by our own outfits' data files and put back");
             bake(true);
             byte[] steam = vRdb.Concat(new byte[4]).ToArray();
             File.WriteAllBytes(rdb, steam); File.WriteAllBytes(rdx, vRdx);
             RdbSkins.RefreshBodyMasksIfStale(g);
-            Check(File.ReadAllBytes(rdb).SequenceEqual(steam) && !OldBake.Present(g) && OutfitOverlay.Stale(g, grp()) == "", "Old way after a game update: the newer file is kept, the old saved original is not put over it");
+            Check(() => File.ReadAllBytes(rdb).SequenceEqual(steam) && !OldBake.Present(g) && OutfitOverlay.Stale(g, grp()) == "", "Old way after a game update: the newer file is kept, the old saved original is not put over it");
             clean();
             foreach (string bad in new[] { "damaged", "gone", "foreign", "foreign root.rdb", "gone, state file lost" }) {
                 bake(!bad.Contains("lost"));
@@ -327,7 +415,7 @@ namespace Shrine {
                 if (bad == "foreign") File.WriteAllBytes(rdx, bRdx.Concat(BuildFakeRdx(new[] { Tuple.Create((ushort)99, 0x12121212u) })).ToArray());
                 var before = Directory.GetFiles(pkg).ToDictionary(f => f, Hash);
                 RdbSkins.RefreshBodyMasksIfStale(g);
-                Check(RdbSkins.LastRefreshError.Contains("Verify integrity") && Directory.GetFiles(pkg).Length == before.Count && before.All(kv => Hash(kv.Key) == kv.Value),
+                Check(() => RdbSkins.LastRefreshError.Contains("Verify integrity") && Directory.GetFiles(pkg).Length == before.Count && before.All(kv => Hash(kv.Key) == kv.Value),
                     "Old way, original " + bad + ": nothing is changed or deleted, the message says to verify in Steam");
                 clean();
             }
@@ -340,14 +428,14 @@ namespace Shrine {
             bool threw = false;
             try { RdbSkins.SyncPackageRdb(g, false); } catch (IOException) { threw = true; }
             File.Move(src + ".x", src);
-            Check(threw && File.ReadAllText(list) == was && OutfitOverlay.Stale(g, grp()) == "" && !Directory.Exists(OutfitOverlay.FileOf(g, "new")), "Overlay: a failed build changes nothing");
+            Check(() => threw && File.ReadAllText(list) == was && OutfitOverlay.Stale(g, grp()) == "" && !Directory.Exists(OutfitOverlay.FileOf(g, "new")), "Overlay: a failed build changes nothing");
 
             string failed = RdbSkins.LastRefreshError;
             RdbSkins.LastRefreshError = "the build failed";
-            Check(OutfitOverlay.NotShownReason(g) == "the build failed", "Overlay: a failed build is the reason that is shown first");
+            Check(() => OutfitOverlay.NotShownReason(g) == "the build failed", "Overlay: a failed build is the reason that is shown first");
             RdbSkins.LastRefreshError = failed;
-            Check(OutfitOverlay.NotShownReason(g) == OutfitOverlay.Problem(g), "Overlay: else the reason is what the check found");
-            Check(OutfitOverlay.Problem(g).Contains("Outfits mod is not installed"), "Overlay: says plainly that the Outfits mod is missing");
+            Check(() => OutfitOverlay.NotShownReason(g) == OutfitOverlay.Problem(g), "Overlay: else the reason is what the check found");
+            Check(() => OutfitOverlay.Problem(g).Contains("Outfits mod is not installed"), "Overlay: says plainly that the Outfits mod is missing");
             Directory.CreateDirectory(EngineLayout.At(g, "Mods", "Outfits"));
             File.WriteAllText(EngineLayout.At(g, "Mods", "Outfits", "Nioh3Outfits.dll"), "x");
             File.WriteAllText(EngineLayout.At(g, "Mods", "Outfits", "manifest.ini"), "[Mod]\nName=Outfits\nVersion=1\nDll=Nioh3Outfits.dll\nOverlay=1\n");
@@ -356,13 +444,13 @@ namespace Shrine {
             string p2 = OutfitOverlay.Problem(g), ini = EngineLayout.At(g, "Nioh3Engine.ini");
             byte[] iniWas = File.Exists(ini) ? File.ReadAllBytes(ini) : null;
             File.WriteAllText(ini, "[Mods]\r\nOutfits=0\r\n");
-            Check(OutfitOverlay.Problem(g).Contains("switched off"), "Overlay: says plainly that the Outfits mod is switched off");
+            Check(() => OutfitOverlay.Problem(g).Contains("switched off"), "Overlay: says plainly that the Outfits mod is switched off");
             if (iniWas != null) File.WriteAllBytes(ini, iniWas); else File.Delete(ini);
-            Check(p1.Contains("dinput8.dll is missing") && p2.Contains("belongs to another mod"), "Overlay: says plainly that dinput8.dll is missing or another mod's");
+            Check(() => p1.Contains("dinput8.dll is missing") && p2.Contains("belongs to another mod"), "Overlay: says plainly that dinput8.dll is missing or another mod's");
             File.Delete(Path.Combine(g, "dinput8.dll"));
             File.Delete(EngineLayout.At(g, "Mods", "Outfits", "Nioh3Outfits.dll"));
             File.Delete(EngineLayout.At(g, "Mods", "Outfits", "manifest.ini"));
-            Check(Path.GetFullPath(OutfitOverlay.Dir(g)).StartsWith(Path.GetFullPath(EngineLayout.Of(g).Mods), StringComparison.OrdinalIgnoreCase) && gameClean(),
+            Check(() => Path.GetFullPath(OutfitOverlay.Dir(g)).StartsWith(Path.GetFullPath(EngineLayout.Of(g).Mods), StringComparison.OrdinalIgnoreCase) && gameClean(),
                 "Overlay: everything of ours is in the Mods folder; without it the game's package folder is the original");
         }
 

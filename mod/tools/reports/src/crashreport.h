@@ -1,4 +1,4 @@
-// crashreport.h - crash report writer ([Debug] CrashReport, 1.7.x; bridge #38361 / human #38315).
+// crashreport.h - crash report writer ([Debug] CrashReport, 1.7.x).
 // When the game dies (unhandled exception, abort/terminate/invalid-parameter/purecall, or the engine's modal "Fatal error"
 // dialog) a small text report is written in the engine root (never in a save folder; nothing in this file reads or writes save
 // data): Nioh3EngineFix-crash-<date>-<time>.txt + Nioh3EngineFix-crash-latest.txt. It holds the exception code/address, the
@@ -61,7 +61,7 @@ void SetHeartbeatText(size_t (*fn)(char* out, size_t cap, bool previous));
 bool CxxExceptionText(const void* er, char* out, size_t cap);
 
 // GH #214: popup watcher test. hwnd = HWND. True (out = "title | first static text", UTF-8) only for a message box: a #32770
-// dialog with at least one Button and no child other than Static/Button. Folder/file pickers and other dialogs return false.
+// dialog with at least one Button and no child other than Static/Button; line breaks become spaces. Folder/file pickers and other dialogs return false.
 bool PopupLine(void* hwnd, char* out, size_t cap);
 // The next message box of this process that is not in `seen` yet, and adds it. Every visible one is looked at, so a second box behind a
 // reported one (or behind one of ours, shared/own_box.h) is found. The same text counts once.

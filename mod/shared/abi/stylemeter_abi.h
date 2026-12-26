@@ -13,7 +13,7 @@
 #include "n3svc.h"
 
 #define N3_STYLEMETER_SVC "stylemeter"
-#define N3_STYLEMETER_SVC_VERSION 1u
+#define N3_STYLEMETER_SVC_VERSION 4u  // 2: rank, 3: rank_rgb, 4: result_hold
 
 #define N3SMFIGHTLOG_VERSION 1
 #define N3SMFIGHTLOG_MAX 128      // fights kept (a Boss Rush has at most 96 bosses)
@@ -34,7 +34,7 @@ typedef struct N3SmFight {
 typedef struct N3SmFightLog {
     uint32_t size, version;   // in: size = sizeof the caller's struct; out: version = N3SMFIGHTLOG_VERSION
     int32_t on;               // the Style Meter is on now (the Mods page switch)
-    int32_t rating;           // it rates boss fights now (on, and [StyleMeter] ResultCard on: no card = no rating)
+    int32_t rating;           // it rates boss fights now (it is on), with its own card switched off too
     int32_t fightOn;          // a boss fight is being rated now (its result comes when it ends)
     int32_t endDelayMs;       // [StyleMeter] ResultEndDelayMs: the wait after the last boss death before the result
     uint32_t lastSeq;         // the newest fight's seq (0 = none yet this session)
@@ -66,6 +66,9 @@ typedef struct N3StyleMeterSvc {
     N3SvcHeader hdr;                                                      // N3_SVC_HDR(N3StyleMeterSvc, N3_STYLEMETER_SVC_VERSION)
     int (*fight_log)(uint32_t afterSeq, N3SmFightLog* out);               // N3SmFightLogFn, any thread
     int (*grade_run)(const N3SmRunGradeIn* in, N3SmRunGradeOut* out);     // N3SmGradeRunFn, any thread
+    int (*rank)(void);  // v2: the live rank now, 0 = D .. 6 = SSS; -1 = no rank (the meter is off or idle). Any thread, a plain read
+    uint32_t (*rank_rgb)(int rank);  // version 3: 0xRRGGBB the meter shows this rank (0 = D .. 6 = SSS) in now, with its own colour setting; 0 = no such rank
+    void (*result_hold)(int on);  // version 4: 1 = keep the meter's own result cards back, repeated while a run or its end card is up (ends 1.5 s after the last call); 0 = now. Any thread
     // ---- append new fields below, bump N3_STYLEMETER_SVC_VERSION ----
 } N3StyleMeterSvc;
 N3_SVC_ASSERT_HDR(N3StyleMeterSvc);

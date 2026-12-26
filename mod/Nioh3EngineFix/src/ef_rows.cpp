@@ -16,6 +16,7 @@
 #include <cstdlib>
 #include "../../common/catsec.h"
 #include "../../perf/extraperf.h"
+#include "ef_gameopt.h"
 #include "ef_rows_catalog.h"
 #include "../../common/coremod.h"
 #include "../../common/shrine_live.h"
@@ -33,6 +34,7 @@ RowHost g_host;
 std::wstring g_ini;
 std::vector<const Row*> g_rows;
 Sink g_base;                // the values before the first press since the last save
+Sink g_left;                // what a failed save could not write: the next one takes it along
 Sink g_resetOnly;           // rows that cannot be used now, put back to their default: only the ini gets it
 Sink g_told;                // what the catalog's rows for the same settings show
 std::vector<uint32_t> g_twin;  // per row: the catalog's row for the same setting, 0 = none
@@ -40,6 +42,7 @@ uint32_t g_shown = 0;       // our rows at the last count: the catalog's come af
 bool g_dirty = false;
 bool g_saving = false;
 bool g_ended = false;       // the save before the catalog's has ended the preset (or could not): not a second time
+bool g_catalogNext = false; // our save runs or just ended and the menu was told to come back: the catalog's rows are next
 std::atomic<uint32_t> g_save{N3SEC_SAVE_IDLE}, g_saveError{0};
 std::vector<std::wstring> g_seen;  // per row: the ini text we know
 
@@ -53,6 +56,7 @@ struct Lock {
 
 std::wstring Wide(const char* s) { return std::wstring(s, s + strlen(s)); }  // section and key names are ASCII
 std::wstring IniText(const char* section, const char* key) {
+    if (!section[0]) return kAbsent;  // a row without a key in our ini
     wchar_t b[256];
     GetPrivateProfileStringW(Wide(section).c_str(), Wide(key).c_str(), kAbsent, b, 256, g_ini.c_str());
     return b;
@@ -117,6 +121,7 @@ void TellCatalog(const Row* set = nullptr) {
     }
     g_told = std::move(now);
 }
+int Default(const Row& r) { return Parse(r, Wide(shipped_defaults::Get(r.section, r.key, "0")).c_str()); }
 void LogRow(const Row& r) { ROWLOG("%s%s%s -> %s", r.w.label, r.w.tech[0] ? " " : "", r.w.tech, NowOf(r).value.s); }
 
 // ---- the callbacks (the lock is only tried: a busy lock = ask again)
@@ -142,13 +147,16 @@ int RowAt(uint32_t i, N3SectionRow* o, uint32_t bytes) {
         for (const Row* r : g_rows) {
             if (own >= shown) break;
             if (!Shown(*r) || i--) continue;
-            Fill(r->w, NowOf(*r), o, bytes);
+            const Now now = NowOf(*r);
+            Fill(r->w, now, o, bytes);
+            if (r->w.reset && !Missing(*r) && now.raw != Default(*r)) o->flags |= N3SEC_ROW_NOT_DEFAULT;
             if (const char* why = Missing(*r, true)) snprintf(o->what, sizeof o->what, "%s", why);
             return N3SEC_OK;
         }
     }
     if (i < shown) return N3SEC_NO_ROW;
     const int res = catalog::Row(i - shown, o, bytes);
+    if (res == N3SEC_OK && std::find(g_twin.begin(), g_twin.end(), o->key) != g_twin.end()) o->flags &= ~N3SEC_ROW_NOT_DEFAULT;  // our own row counts it
     if (res == N3SEC_OK) o->key += kCatalogKey;
     return res;
 }
@@ -168,7 +176,7 @@ int Change(uint32_t key, int32_t dir, char* note, uint32_t cap) {
         return N3SEC_OK;
     }
     if (dir == N3SEC_DIR_RESET) {
-        r->reset(*r, Parse(*r, Wide(shipped_defaults::Get(r->section, r->key, "0")).c_str()));
+        r->reset(*r, Default(*r));
         TellCatalog(r);
         return N3SEC_OK;
     }
@@ -233,8 +241,7 @@ struct Job {
     std::wstring ini;
     Sink keys;
 };
-DWORD WINAPI SaveThread(void* p) {
-    Job* job = static_cast<Job*>(p);
+DWORD SaveRun(const Job* job) {  // one try; 0 or the first error
     DWORD err = 0;
     size_t wrote = 0, same = 0;
     GetPrivateProfileStringW(nullptr, nullptr, nullptr, nullptr, 0, job->ini.c_str());  // drop the cached view
@@ -243,16 +250,30 @@ DWORD WINAPI SaveThread(void* p) {
         wchar_t cur[256];
         GetPrivateProfileStringW(s, k, kAbsent, cur, 256, job->ini.c_str());
         if (!wcscmp(cur, v)) ++same;
-        else if (const DWORD e = catsec::WriteWaiting([&] { return WritePrivateProfileStringW(s, k, v, job->ini.c_str()); }); !e) ++wrote;
-        else if (!err) err = e;
+        else if (WritePrivateProfileStringW(s, k, v, job->ini.c_str())) ++wrote;
+        else if (!err) err = GetLastError();
     }
     WritePrivateProfileStringW(nullptr, nullptr, nullptr, job->ini.c_str());
     if (err) ROWLOG("save: %zu of %zu keys written, first error %lu", wrote, job->keys.size() / 3, err);
     else ROWLOG("save: %zu keys written to the ini (%zu already held that value)", wrote, same);
+    return err;
+}
+DWORD WINAPI SaveThread(void* p) {
+    Job* job = static_cast<Job*>(p);
+    DWORD err = SaveRun(job);
+    for (int i = 1; err && i < savediff::kSaveTries; ++i) {  // keys already written are left alone
+        Sleep(savediff::kSavePauseMs);
+        err = SaveRun(job);
+    }
     AcquireSRWLockExclusive(&g_lock);
     for (size_t i = 0; i + 2 < job->keys.size() && !err; i += 3)  // our own write is no news
         for (size_t n = 0; n < g_rows.size(); ++n)
             if (job->keys[i] == Wide(g_rows[n]->section) && job->keys[i + 1] == Wide(g_rows[n]->key)) g_seen[n] = job->keys[i + 2];
+    if (err) {  // still unsaved: closing the menu tries again
+        savediff::AddUnsaved(g_left, job->keys);
+        if (!g_dirty) g_base = Collect();
+        g_dirty = true;
+    }
     std::string v;
     for (size_t i = 0; i + 2 < job->keys.size() && !err; i += 3)  // keys written along (a level sets Preset = 0) and defaults of rows that cannot be used
         if (const uint32_t twin = Twin(job->keys[i], job->keys[i + 1]); twin && !catalog::Unsaved(twin, v) && v != Ascii(job->keys[i + 2]))
@@ -300,6 +321,12 @@ int Commit() {
     N3SectionStatus cat{};
     if (catalog::Status(&cat, sizeof cat) || cat.save == N3SEC_SAVE_RUNNING) return N3SEC_BUSY;  // one writer of the file at a time
     if (g_ini.empty()) return N3SEC_OK;
+    if (g_catalogNext && g_save == N3SEC_SAVE_FAILED) {  // ours could not be written: not again before the next close, or this never ends
+        const int r = CommitCatalog();
+        if (r != N3SEC_BUSY) g_catalogNext = g_ended = false;
+        return r;
+    }
+    g_catalogNext = false;
     const bool ends = !g_ended && CatalogEndsPreset();
     if (!g_dirty && !ends) {
         g_ended = false;
@@ -311,6 +338,7 @@ int Commit() {
     job->keys = ToSave(ends);
     g_saving = false;
     job->keys.insert(job->keys.end(), g_resetOnly.begin(), g_resetOnly.end());
+    savediff::AddUnsaved(job->keys, g_left);
     ROWLOG("save: writing %zu changed keys", job->keys.size() / 3);
     for (size_t i = 0; i + 2 < job->keys.size() && i < 3 * 24; i += 3)
         ROWLOG("save:   [%ls] %ls = %ls", job->keys[i].c_str(), job->keys[i + 1].c_str(), job->keys[i + 2].c_str());
@@ -319,8 +347,10 @@ int Commit() {
         g_dirty = false;
         g_ended = ends;
         g_resetOnly.clear();
+        g_left.clear();
         CloseHandle(t);
-        return cat.save == N3SEC_SAVE_UNSAVED || cat.save == N3SEC_SAVE_FAILED ? N3SEC_BUSY : N3SEC_OK;  // the catalog's rows after this
+        g_catalogNext = cat.save == N3SEC_SAVE_UNSAVED || cat.save == N3SEC_SAVE_FAILED;
+        return g_catalogNext ? N3SEC_BUSY : N3SEC_OK;
     }
     g_saveError = GetLastError();
     g_save = N3SEC_SAVE_FAILED;
@@ -371,6 +401,8 @@ DWORD WINAPI WatchThread(void*) {
     for (;;) {
         Sleep(500);
         StatsTick();
+        gameopt::Poll();
+        GpuPoll();
         if (g_ini.empty()) continue;
         const shrine_live::FileStamp now = shrine_live::StatFile(trigger);
         if (now == last) continue;

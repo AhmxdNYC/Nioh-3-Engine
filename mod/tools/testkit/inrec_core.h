@@ -1,4 +1,4 @@
-// inrec_core.h - InputRecord ([Debug] InputRecord, default 0; cx-pc #159294, UO open #7): pure logic of the in-mod pad recorder.
+// inrec_core.h - InputRecord ([Debug] InputRecord, default 0, UO open #7): pure logic of the in-mod pad recorder.
 // The game's own slot-0 XInputGetState reads (vpad.cpp hook, innermost) are offered here; a read that differs from the last
 // recorded one (pad, connected, game state tag) becomes one event. Events wait in a fixed ring (no allocation, no I/O on the
 // game's input thread); vpad.cpp's writer thread drains them to JSONL in the nioh3-padrec v1 format that

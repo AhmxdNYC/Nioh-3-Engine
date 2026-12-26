@@ -1,9 +1,9 @@
 // tools/combat/tests/decide_test.c - the boss decide frame row+0xEA (tools/combat/combat_decide.h), moved with the hook from Enemy AI
 // (was Nioh3Training/tests/boss_ai_cd_test.c parts 7 and 8). No game access: fake sites with the real game bytes on a fake image.
-// (7) TASK #153400 decide frame row+0xEA: EaScale; the three 7-byte loads patched to the near stubs return EA*pct/100 for a published
+// (7) decide frame row+0xEA: EaScale; the three 7-byte loads patched to the near stubs return EA*pct/100 for a published
 //     boss actor (state+0xE0), stock otherwise, keep the live rcx; a mismatching load fails closed.
-// (8) TASK #153902 EA -1 fallback: EaRowMark / EaAttackRow / EaFallbackFrame on synthetic records; the two bit-19 tests report bit 19
-//     only for a boss attack row whose own transition list has an end frame; TASK #160312 own last hit end; Boss Rush live pct, the
+// (8) EA -1 fallback: EaRowMark / EaAttackRow / EaFallbackFrame on synthetic records; the two bit-19 tests report bit 19
+//     only for a boss attack row whose own transition list has an end frame; own last hit end; Boss Rush live pct, the
 //     move-cancel lockout (ea_gate_calc.h), the stock arm and the arm skip on a mismatching build.
 // Plus: owner lists (DcPublish per owner, an owner clearing its list leaves another's), EaSitesMatch, and a refused hook_claim.
 #include <windows.h>
@@ -44,7 +44,7 @@ int main(void) {
         DcPublish("Other", 0, 0);
         printf("owner lists: ok\n");
     }
-    {   // (7) TASK #153400 lever 4: decide frame row+0xEA. EaScale, then the three stubs run from fake sites that do the native load.
+    {   // (7) lever 4: decide frame row+0xEA. EaScale, then the three stubs run from fake sites that do the native load.
         assert(EaScale(200, 100) == 200 && EaScale(200, 50) == 100 && EaScale(158, 30) == 47 && EaScale(1, 10) == 1);
         assert(EaScale(0, 50) == 0 && EaScale(-5, 50) == -5 && EaScale(20000, 400) == 0x7FFF);
         // Fake image: v2.02 RVAs 48008D / 4800D4 / 4801CC each sit inside a small function that does the native load.
@@ -103,7 +103,7 @@ int main(void) {
         ea = -3; memcpy(row + 0xEA, &ea, 2); InterlockedExchange(&g_ea_pct, 50);
         assert(((SiteFn)fn[0])((uint64_t)state, (uint64_t)row) == 74);        // <= 0 untouched
         DcPublish("test", 0, 0); InterlockedExchange(&g_dc_scope, 0);
-        {   // (8) TASK #153902 fallback decide frame for EA -1 / no bit 19 attack rows
+        {   // (8) fallback decide frame for EA -1 / no bit 19 attack rows
             static uint8_t r2[0x150], act[0x100], act2[0x100], rec[6][0x80];
             assert(EaNative(EA_BIT19, 200) && EaNative(EA_BIT19, 0) && !EaNative(EA_BIT19, -1) && !EaNative(0, 200) && !EaNative(0, -1));
             memset(r2, 0xFF, sizeof r2);                                    // every mark / block word unset (0xFFFF)
@@ -155,7 +155,7 @@ int main(void) {
             // no own end frame (only the disabled record): stock
             first = 2; cnt = 1; memcpy(act + 0x58, &first, 2); memcpy(act + 0x5A, &cnt, 2);
             assert(((SiteFn)fbit)((uint64_t)state, (uint64_t)r2) == 77);
-            {   // TASK #160312 second tier: no own record end -> the own last timed damaging hitbox end (action +0x40/+0x48/+0x4A), NOT scaled
+            {   // second tier: no own record end -> the own last timed damaging hitbox end (action +0x40/+0x48/+0x4A), NOT scaled
                 static uint8_t hb[5][192];
                 const uint8_t* hp[6] = {hb[4]};                             // [0] = another row's hitbox before 'first' (end 400)
                 const uint16_t hs[4] = {30, 60, 0xFFFF, 70}, he[4] = {0xFFFF, 66, 0xFFFF, 95}, hl[4] = {8, 0, 0, 0}, hpw[4] = {10, 12, 15, 0};
@@ -165,10 +165,41 @@ int main(void) {
                     hp[1 + i] = hb[i];
                 }
                 assert(EaHitEndFrame(hp + 1, 4) == 66 && EaHitEndFrame(hp + 1, 1) == 38 && EaHitEndFrame(hp + 3, 2) == -1 && EaHitEndFrame(hp, 5) == 400);
+                assert(EaHitFirstFrame(hp + 1, 4) == 30 && EaHitFirstFrame(hp + 2, 3) == 60 && EaHitFirstFrame(hp + 3, 2) == 0 && EaHitFirstFrame(hp, 0) == 0);
+                {   // blow by blow: sorted, rows that overlap or touch are one, no power counts for nothing, FFFF at +0x14 is a grab, too many = not known
+                    static uint8_t r[6][0xC0]; const uint8_t* q[6]; static const uint16_t v[6][5] = {{93, 101, 0, 30, 1}, {52, 60, 0, 30, 1}, {58, 0xFFFF, 5, 30, 1}, {64, 66, 0, 30, 1}, {70, 80, 0, 0, 1}, {0xFFFF, 0, 0, 30, 1}};
+                    for (int i = 0; i < 6; ++i) { memset(r[i], 0, sizeof r[i]); memcpy(r[i] + 8, v[i], 6); memcpy(r[i] + 0x10, &v[i][3], 2); memcpy(r[i] + 0x14, &v[i][4], 2); q[i] = r[i]; }
+                    short ws[4], we[4]; int grab = 7; assert(EaHitWindows(q, 6, ws, we, 4, &grab) == 2 && !grab && ws[0] == 52 && we[0] == 66 && ws[1] == 93 && we[1] == 101); assert(EaHitWindows(q, 6, ws, we, 1, &grab) == 0 && EaHitWindows(q, 0, ws, we, 4, &grab) == 0);
+                    memset(r[4] + 0x14, 0xFF, 2); EaHitWindows(q, 6, ws, we, 4, &grab); assert(grab == 1); }
                 uint16_t el = 3; memcpy(hb[3] + 0x12, &el, 2); assert(EaHitEndFrame(hp + 1, 4) == 95); el = 0; memcpy(hb[3] + 0x12, &el, 2);
                 q = (uint64_t)hp; memcpy(act + 0x40, &q, 8);
                 uint16_t hfirst = 1, hcnt = 4; memcpy(act + 0x48, &hfirst, 2); memcpy(act + 0x4A, &hcnt, 2);
                 int src = 0; assert(EaFallbackSafe((uint64_t)state, (uint64_t)r2, &src) == 66 && src == EA_SRC_HIT);
+                {   // Boss Rush's beat: the running action read from the actor alone ([[actor+0x3B0]+8] = the state, checked by its actor)
+                    static uint8_t boss[0x400]; uint64_t box[2] = {0, (uint64_t)state}, p2 = (uint64_t)box, me = (uint64_t)boss, was; EaAct x;
+                    memcpy(boss + 0x3B0, &p2, 8);
+                    assert(!EaActRead(me, 35, &x) && !x.row && !x.attack && !x.hit && !x.end);      // another actor's state
+                    memcpy(&was, state + 0xE0, 8); memcpy(state + 0xE0, &me, 8);
+                    assert(EaActRead(me, 35, &x) == 1 && x.row == (uint64_t)r2 && x.attack == 1 && x.hit == 30 && x.end == 66 && !x.react && !x.link);
+                    uint64_t none = 0; memcpy(state + 0xE8, &none, 8); assert(EaActRead(me, 35, &x) == 1 && !x.row && !x.attack);  // no action
+                    q = (uint64_t)act; memcpy(state + 0xE8, &q, 8);
+                    {   // a stagger = a motion of 30000 or more: told apart from a string's next part (0x4E77, motion 1101) and never led; the string's link
+                        uint8_t keep[sizeof r2]; memcpy(keep, r2, sizeof keep); uint16_t v = 0x4E77, n0 = 0; memcpy(r2 + 0x0C, &v, 2); memcpy(act + 0x4A, &n0, 2); v = 1101; memcpy(r2 + 0x20, &v, 2); v = 0x4E78; memcpy(r2 + 0xE0, &v, 2);
+                        assert(EaActRead(me, 35, &x) == 1 && !x.react && x.link && !x.attack);
+                        EaSetLead(1, 0); assert(EaEarly((uint64_t)state, me, (uint64_t)r2, 40, 14, 0) == 14);
+                        EaSetLead(0, 30); assert(EaEarly((uint64_t)state, me, (uint64_t)r2, 40, 14, 0) == 30);     // told ahead: from frame 30
+                        EaSetLead(0, 90); assert(EaEarly((uint64_t)state, me, (uint64_t)r2, 40, 14, 0) == 40);     // never later than the game's own
+                        EaSetLead(0, 0); assert(EaEarly((uint64_t)state, me, (uint64_t)r2, 40, 14, 0) == 0);
+                        v = 30005; memcpy(r2 + 0x20, &v, 2); v = 2; memcpy(r2 + 0xE0, &v, 2); EaSetLead(1, 0);
+                        assert(EaActRead(me, 35, &x) == 1 && x.react && !x.link && !x.attack && EaEarly((uint64_t)state, me, (uint64_t)r2, 40, 14, 0) == 0);
+                        // no hit frame, a decide frame of its own: he can follow up from its share of it
+                        v = 1000; memcpy(r2 + 0x20, &v, 2); v = 7; memcpy(r2 + 0x13C, &v, 2); int16_t ea = 220; memcpy(r2 + EA_OFF_FRAME, &ea, 2); uint32_t fl = EA_BIT19; memcpy(r2 + 0x18, &fl, 4);
+                        assert(EaActRead(me, 35, &x) == 1 && x.attack && !x.hit && x.end == 77);
+                        EaSetLead(-1, 0); memcpy(r2, keep, sizeof keep); n0 = 4; memcpy(act + 0x4A, &n0, 2);
+                    }
+                    memcpy(state + 0xE0, &was, 8);
+                    assert(!EaActRead(0, 35, &x) && !EaActRead(0x10, 35, &x));    // unreadable
+                }
                 memset(g_ea_last_row, 0, sizeof g_ea_last_row);  // log slots are per actor hash now
                 assert(((SiteFn)fbit)((uint64_t)state, (uint64_t)r2) == 1077);           // bit 19 reported
                 assert(((SiteFn)fn[0])((uint64_t)state, (uint64_t)r2) == 66 + 77);       // decide frame = last hit end 66, not 66 x 50%
@@ -224,7 +255,7 @@ int main(void) {
         // a load that does not match v2.02 fails closed, nothing patched
         g_ea_state = 0; memcpy(img + 0x48008D, kEaLoad[0], 7); memcpy(img + 0x4800D4, kEaLoad[1], 7); img[0x4801CC] = 0xCC;
         assert(EaInstall(50) == 0 && g_ea_state == -1 && img[0x48008D] == 0x0F && strstr(g_last, "4801CC mismatch"));
-        // TASK #153902: a bit-19 test that does not match (here: 480105 still patched from the first install) fails closed too
+        // a bit-19 test that does not match (here: 480105 still patched from the first install) fails closed too
         memcpy(img + 0x4801CC, kEaLoad[2], 7); g_ea_state = 0;
         assert(EaInstall(50) == 0 && g_ea_state == -1 && img[0x48008D] == 0x0F && strstr(g_last, "bit-19 test 480105 mismatch"));
         // Boss Rush move cancelling: armed at stock (pct 100 = the game's own values), then set live and back; an armed hook is kept

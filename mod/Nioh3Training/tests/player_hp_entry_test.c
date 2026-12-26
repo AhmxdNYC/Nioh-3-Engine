@@ -22,6 +22,7 @@ static int hazard_notes;
 static void PhNoteHazard(uint64_t a) { (void)a; ++hazard_notes; }
 static int hazard_flag, nodeath_on;
 static int PlayerNativeHazard(uint64_t a) { (void)a; return hazard_flag; }
+#include "../../shared/freeze_guard.h"  // N3PageOpen
 #include "../../training/player/player_hp.h"
 static int cover_protection;
 #define PH_EXTRA_PROTECTION() cover_protection
@@ -79,6 +80,12 @@ int main(void) {
     entry(hp,50,0,0); assert(*(uint64_t*)(state+0x58)==1050); // old actor unprotected after load
     entry(stats+0x38,5000,0,0); assert(*(uint64_t*)(enemy+0x58)==2000);
     allow_native_death=1;entry(stats+0x38,5000,0,0);assert(*(uint64_t*)(enemy+0x58)==0 && last_damage==5000);
+    // Can't die (2): hits land in full, one that would kill or end in the low band starts from full HP and leaves 35 %; the dead stay dead
+    allow_native_death=0; stats=(uint64_t)state; hp=stats+0x38; g_cfg_cantdie=2; Reset(state,2658); *(uint64_t*)(state+0x50)=2658;
+    entry(hp,866,0,0); assert(*(uint64_t*)(state+0x58)==1792 && last_damage==866);
+    entry(hp,1200,0,0); assert(*(uint64_t*)(state+0x58)==1458 && last_damage==1200);
+    entry(hp,9999,0,0); assert(*(uint64_t*)(state+0x58)==931 && *(uint32_t*)(state+0x48)==0 && last_damage==1727);
+    *(uint64_t*)(state+0x58)=0; *(uint32_t*)(state+0x48)=1; entry(hp,50,0,0); assert(*(uint64_t*)(state+0x58)==0 && last_damage==0 && *(uint32_t*)(state+0x48)==1);
     // GH #158: NoDeath ON, Infinite health OFF. World kill (hazard flag) = cut to 0 + noted; other lethal = floor 1; non-lethal untouched.
     allow_native_death=0; stats=(uint64_t)state; hp=stats+0x38; g_cfg_cantdie=0; cover_protection=0; nodeath_on=1;
     Reset(state,2658); hazard_flag=1; { int n0=hazard_notes;

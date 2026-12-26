@@ -17,7 +17,7 @@ constexpr uint32_t kPanelBgSide = 0xD6131516;  // #161513 side panel: slightly l
 constexpr uint32_t kTitleBg     = 0xF50F1112;  // #12110F header band
 constexpr uint32_t kFooterBg    = 0xF20F1112;  // #12110F footer band (hint line)
 constexpr uint32_t kBorder      = 0xF02B3034;  // #34302B 1 px warm graphite outline
-constexpr uint32_t kAccent      = 0xFF53A5D4;  // #D4A553 forged amber: active tab underline, selected marker, slider fill
+constexpr uint32_t kAccent      = 0xFF53A5D4;  // #D4A553 forged amber: active tab underline, slider fill
 constexpr uint32_t kAccentSoft  = 0xEE222528;  // #282522 raised warm graphite selection surface
 constexpr uint32_t kRowBorder   = 0xE6383F44;  // #443F38 crisp 1 px selected row border
 constexpr uint32_t kHoverBg     = 0xC41D2022;  // #22201D quiet mouse hover surface
@@ -59,14 +59,12 @@ inline void PanelBand(float x, float y, float w, float h, float s, float row0, f
     osd::DrawRoundBand(x, y, w, h, PanelR(s), row0, rows, c, side);
 }
 
-// selected row: raised warm graphite surface, subtle 1 px top/bottom hairline, and a crisp 2 px forged-amber left marker
+// selected row: raised warm graphite surface and a subtle 1 px top/bottom hairline, no line at its side
 inline void SelectBar(float x, float y, float w, float h, float s, float a) {
     const float px = s < 2.0f ? 1.0f : (float)(int)(s / 2);
-    const float ind = s < 1.5f ? 2.0f : (float)(int)(s * 1.5f + 0.5f);
     osd::DrawRect(x, y, w, h, Fade(kAccentSoft, a));
     osd::DrawRect(x, y, w, px, Fade(kRowBorder, a));
     osd::DrawRect(x, y + h - px, w, px, Fade(kRowBorder, a));
-    osd::DrawRect(x, y + px, ind, h - 2.0f * px, Fade(kAccent, a));
 }
 
 inline void Divider(float x, float y, float w, float s, float a) {

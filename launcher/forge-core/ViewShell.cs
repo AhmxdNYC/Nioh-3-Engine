@@ -8,11 +8,12 @@ namespace Shrine {
     // The frame around the pages: the pages themselves, the More menu, Launch, the footer, and what is said over a page (a crash, an
     // update in ViewUpdates.cs). A window makes one of these, calls Start, and draws it.
     public sealed class ForgeShell : ViewObject {
-        const int LiveSeconds = 5, AwaySeconds = 10, LaunchSeconds = 3;
+        const int LiveMs = 1500, LaunchSeconds = 3;  // LiveMs: at every second tick, so the launch button follows the game within two seconds
 
         readonly IForgeWindow window;
         LaunchState lastLaunch;
-        bool lastLaunchWatched, launchBusy, liveBusy, away, hidden;
+        bool lastLaunchWatched, launchBusy, liveBusy, hidden;
+        readonly GameButton button = new GameButton();
         DateTime nextLive, nextLaunch;
         int liveCount;
         Timer timer;
@@ -43,6 +44,7 @@ namespace Shrine {
         internal ForgeShell(ForgeStart start, IForgeWindow window, Action<Action> worker) {
             var session = Session = new ForgeSession(start.SettingsPath);
             this.start = start;
+            if (start.Files.Count > 0) waiting = start.Files;
             this.window = window;
             this.worker = worker;
             ForgeAudio.Enabled = session.Prefs.SoundEnabled;
@@ -54,6 +56,7 @@ namespace Shrine {
                 new NavItem { Id = ForgeLink.Folders, Name = "Folders", Icon = "Folder", Help = "Open the folders and files the mods use" },
                 new NavItem { Id = ForgeLink.Tools, Name = "Tools", Icon = "Tools", Help = "Updates, presets, health check, support files" }
             };
+            UninstallEntry = new NavItem { Id = ForgeLink.Uninstall, Name = "Uninstall", Icon = "Trash", Help = "Remove our mods from the game folder. You see first what goes and what stays" };
             Mods = new ModsPage(session, window) { Worker = worker };
             Settings = new SettingsPage(session, window);
             Hotkeys = new HotkeysPage(session, window);
@@ -65,8 +68,9 @@ namespace Shrine {
             Uninstaller.CloseWanted += window.Close;
             Updates.Changed += Draw;
             Mods.Changed += Draw;
+            Mods.Searched += delegate { if (Page != ForgeLink.Mods) Go(ForgeLink.Mods); };
             Hotkeys.Changed += Draw;
-            session.Opened += delegate { ReadVersion(); CheckGame(false); RefreshOther(); Draw(); };
+            session.Opened += delegate { ReadVersion(); CheckGame(); RefreshOther(); Draw(); };
             lastLaunch = LaunchTracker.Load(session.SettingsPath);
             lastLaunchWatched = lastLaunch != null && (!LaunchTracker.Final(lastLaunch) || DateTime.UtcNow - lastLaunch.StartUtc() < LaunchTracker.CrashWatch || !lastLaunch.ResultLogged);
             crash = CrashGuard.LoadPendingCrash(session.SettingsPath);
@@ -79,30 +83,51 @@ namespace Shrine {
 
         // Repairs what an older version left, opens the game folder, and starts looking at the game and for updates.
         public void Start() {
+            LaunchGuard.StopWaiting();
             Try(delegate {
                 string found = start.FindGame(), undone = found == null ? null : Uninstall.Recover(found);  // an uninstall that was cut off is taken back first
                 start.Repair();
                 if (found != null) OpenGame(found, false);
                 if (undone != null) window.Say(undone, null);
+                if (WindowsPlaces.UsesTests(ForgePlatform.Places)) ActivityLog.Record(Session.Root, "TEST_PLACES", "Desktop and Documents are those of the test");
+                if (start.Ignored.Count > 0) ActivityLog.Record(Session.Root, "START_OPTIONS", "Ignored, Mod Forge has no such option: " + string.Join(", ", start.Ignored.ToArray()));
             });
-            if (!ForgeAudio.HeadlessSilent) LaunchGuard.EnsureStartMenuShortcut(ForgePlatform.ExePath());
+            Try(ShowAsked);
+            if (!ForgeAudio.HeadlessSilent && start.Shot == null) LaunchGuard.EnsureStartMenuShortcut(ForgePlatform.ExePath());
+            if (waiting != null && !Session.Ready) window.Say("Choose the game folder first. Then " + (waiting.Count == 1 ? Path.GetFileName(waiting[0]) + " is" : waiting.Count + " files are") + " added.", null);
             if (start.AfterUpdate != null) Updates.AfterRelaunch(start.Root, start.AfterUpdate.Value);
             timer = new Timer(delegate { window.Post(Tick); }, null, 1000, 1000);
-            if (Session.Prefs.AutoUpdateOnStartup && !ForgeAudio.HeadlessSilent) Updates.Check(false, "both");
+            if (Session.Prefs.AutoUpdateOnStartup && !ForgeAudio.HeadlessSilent && start.Shot == null) Updates.Check(false, "both");
             Updates.WindowWorks();
+            if (!ForgeAudio.HeadlessSilent) TipAtStart();
+        }
+
+        // "How to report", once. A start that is about something else leaves it for the next one.
+        public void TipAtStart() {
+            if (Session.Prefs.ReportTipShown || !Session.Ready || crash != null || waiting != null || start.Files.Count > 0 || start.Shot != null || start.AfterUpdate != null || Leaving) return;
+            window.Post(delegate { window.Ask(ReportTip.Card, delegate { ReportTip.Seen(Session.Prefs, Session.SettingsPath); }); });
+        }
+
+        // --tab and --search.
+        void ShowAsked() {
+            if (start.Tab != null && start.Tab != Page) Go(start.Tab);
+            if (string.IsNullOrEmpty(start.Search)) return;
+            if (Page == ForgeLink.Settings) Settings.Search = start.Search;
+            else if (Page == ForgeLink.Hotkeys) Hotkeys.Search = start.Search;
+            else if (CanSearchMods) Mods.Search = start.Search;
         }
 
         public void Stop() {
             if (timer != null) timer.Dispose();
             timer = null;
+            Settings.WriteMoved();
         }
 
         // The window is in front again, or not any more.
         public void SetActive(bool active) {
             if (Leaving) return;
-            away = !active;
             if (!active) { awaySignature = Session.DiskSignature(); return; }
-            CheckGame(false);
+            CheckGame();
             // The game's own menu writes the same files.
             if (awaySignature == 0 || awaySignature == Session.DiskSignature()) return;
             if (Page == ForgeLink.Mods) Mods.Refresh();
@@ -121,7 +146,7 @@ namespace Shrine {
         // A minimized window does not look whether the game runs.
         public void SetHidden(bool value) {
             hidden = value;
-            if (!value) CheckGame(false);
+            if (!value) CheckGame();
         }
 
         // The mods are being removed, or are gone: nothing of Mod Forge may look at the files or save something now.
@@ -131,9 +156,10 @@ namespace Shrine {
         public void Tick() { Tick(DateTime.UtcNow); }
         internal void Tick(DateTime now) {
             if (Leaving) return;
+            Settings.Tick(now);
             if (!hidden && now >= nextLive) {
-                nextLive = now.AddSeconds(away ? AwaySeconds : LiveSeconds);
-                CheckGame(++liveCount % 3 != 0);  // listing the running programs is slow: only every third time
+                nextLive = now.AddMilliseconds(LiveMs);
+                CheckGame(now, ++liveCount % 3 == 0);
             }
             if (lastLaunchWatched && now >= nextLaunch) {
                 nextLaunch = now.AddSeconds(LaunchSeconds);
@@ -158,7 +184,10 @@ namespace Shrine {
         public string Page { get; private set; }      // one of the names in ForgeLink
         public string PageTitle { get { return Page == ForgeLink.Uninstall ? Uninstaller.Title : Pages.First(p => p.Id == Page).Name; } }
         public IList<NavItem> Pages { get; private set; }
+        // Settings and Hotkeys have a search of their own. On the other pages the one for mods is there: typing leads to the list.
+        public bool CanSearchMods { get { return Page == ForgeLink.Mods || Page == ForgeLink.Saves || Page == ForgeLink.Folders || Page == ForgeLink.Tools; } }
         public NavItem HotkeysEntry { get { return Pages[2]; } }  // the sidebar of the Mods page has it too
+        public NavItem UninstallEntry { get; private set; }       // at the end of the sidebar of every page
 
         public void Go(string page) {
             if (Leaving) return;  // Uninstall stays on screen until the window closes
@@ -171,7 +200,7 @@ namespace Shrine {
             } else if (Page == ForgeLink.Hotkeys) Hotkeys.RefreshIfChanged();
             else if (Page == ForgeLink.Mods) Mods.RefreshIfChanged();
             else RefreshOther();
-            CheckGame(true);
+            CheckGame();
             Draw();
         }
 
@@ -209,27 +238,50 @@ namespace Shrine {
             });
         }
 
-        void GoTo(string page) { ForgeAudio.Play(ForgeSound.Tab); Go(page); }
+        // The player picked this page: with its sound.
+        public void GoTo(string page) { ForgeAudio.Play(ForgeSound.Tab); Go(page); }
 
         void ShowMenuKey() {
             GoTo(ForgeLink.Hotkeys);
-            Hotkeys.Reveal("EngineFix:Menu.Key");
+            Hotkeys.RevealMenuKey();
         }
 
         // ---- mods in, the game started
 
         public bool CanInstall { get { return Mods.CanInstall; } }
-        public string InstallTip { get { return "Pick mod files on this PC: .asi, .dll, .addon64, .zip, .rar, .7z. You can also drop them anywhere on this window."; } }
+        public string InstallTip { get { return "Pick mod files on this PC: .asi, .dll, .addon64, .zip, .rar, .7z, or combo trials (.txt). You can also drop them anywhere on this window."; } }
+
+        internal static readonly string[] ModFiles = { "asi", "dll", "addon", "addon64", "zip", "rar", "7z", "json", "fdata", "txt" };
 
         public void Install() {
             window.PickFiles(new ForgeFileQuestion { Title = "Install mod", Many = true, TypeName = "Mods & Outfits",
-                Types = new[] { "asi", "dll", "addon", "addon64", "zip", "rar", "7z", "json", "fdata" } }, delegate(IList<string> files) { if (files != null && files.Count > 0) InstallFiles(files); });
+                Types = ModFiles }, delegate(IList<string> files) { if (files != null && files.Count > 0) InstallFiles(files); });
         }
 
-        // Also for files dropped on the window.
-        public void InstallFiles(IList<string> paths) {
+        public void InstallFiles(IList<string> paths) { InstallFiles(paths, delegate { }); }
+        void InstallFiles(IList<string> paths, Action after) {
             if (Page != ForgeLink.Mods) Go(ForgeLink.Mods);  // the result shows there
-            Mods.Import(paths);
+            Mods.Import(paths, after);
+        }
+
+        // Files dropped on the window. Call it while the drop is still going on: files of an archive program are gone after that. `slow` shows
+        // a text now, before the window stands still for something big.
+        public void InstallDropped(IList<string> paths, Action<string> slow) { InstallDropped(paths.Select(p => new DroppedItem { Path = p }).ToList(), slow); }
+        public void InstallDropped(IList<DroppedItem> items, Action<string> slow) {
+            DroppedFiles kept;
+            try {
+                kept = DroppedFiles.Keep(items, Session.Root, slow);
+                if (kept.Paths.Count == 0) throw new IOException("No file came with that drop. If it is in an archive, unpack it first, then drop its files here.");
+            } catch (IOException e) { NotDropped(e); return; }
+            catch (UnauthorizedAccessException e) { NotDropped(e); return; }
+            InstallFiles(kept.Paths, kept.Dispose);
+        }
+        void NotDropped(Exception why) {
+            ActivityLog.Record(Session.Root, "DROP_FAILED", why.Message);
+            if (Page != ForgeLink.Mods) Go(ForgeLink.Mods);
+            var none = new DropResult();
+            none.Errors.Add(why.Message);
+            Mods.TellImport(none);
         }
 
         public void ChooseGameFolder() {
@@ -243,28 +295,43 @@ namespace Shrine {
             Session.Open(folder, remember);
             string note = string.Join(" ", new[] { Mods.FixNote, RdbSkins.TakeRefreshNote() }.Where(t => !string.IsNullOrEmpty(t)).ToArray());
             window.Say(note.Length == 0 ? "Ready — changes save automatically to disk." : note, null);
+            if (waiting != null) window.Post(InstallWaiting);
         }
 
-        public bool CanLaunch { get { return Mods.CanPlay; } }
-        public string LaunchText { get { return "Launch Nioh 3"; } }
-        public string LaunchTip { get { return Mods.PlayTip; } }
+        IList<string> waiting;  // the files this program was started with, until there is a game folder
+        void InstallWaiting() {
+            var files = waiting;
+            waiting = null;
+            if (files != null) Try(delegate { InstallFiles(files); });
+        }
 
+        public bool CanLaunch { get { return button.State == GameButtonState.Launch ? Mods.CanPlay : !button.IsBusy; } }  // the button works: it starts the game, or stops it
+        public string LaunchText { get { return button.Text(ClashText == null ? "Launch Nioh 3" : "Launch anyway"); } }
+        public bool StopsGame { get { return button.Stops; } }  // the button is drawn as one that stops
+        public string ClashText { get { return Mods.ClashText; } }  // the mods that clash, beside the launch button; null: none
+        public void ShowClashes() {
+            if (Page != ForgeLink.Mods) Go(ForgeLink.Mods);
+            Mods.ShowClashes();
+        }
+        public string LaunchTip { get { return button.Tip(Mods.PlayTip); } }
+
+        // The button: starts the game, or stops the one that runs.
         public void Launch() {
+            if (button.State == GameButtonState.Running) { StopGame(); return; }
             Try(delegate {
                 bool vanilla = VanillaLaunch.IsVanillaMode(Session.Root);
                 StartGame(vanilla ? "Launch (Vanilla mode active)" : "Launch (Modded)", delegate(LaunchPlan plan) {
                     ForgeAudio.Play(ForgeSound.Launch);
+                    string clashing = Mods.ClashingMods;  // read before the notices are read again
                     Mods.ShowHiddenNotices();  // "Not now" lasts until this launch
-                    window.Say(plan.Commands != null ? "Launch requested through Steam."
-                        : "Launch requested with " + plan.Description + "." + (plan.Note == null ? "" : " " + plan.Note), null);
+                    window.Say((clashing == null ? "" : "Launching anyway. Clashing mods: " + clashing + ". ") + (plan.Commands != null ? "Launch requested through Steam."
+                        : "Launch requested with " + plan.Description + "." + (plan.Note == null ? "" : " " + plan.Note)), null);
                 });
             });
         }
 
-        bool starting;
-
         void StartGame(string detail, Action<LaunchPlan> then) {
-            if (starting) return;
+            if (button.IsBusy) { window.Say(GameButton.Busy, null); return; }
             var plan = GameLauncher.Plan(LaunchWith, Session.Root);
             if (!plan.Ok) {
                 ForgeAudio.Play(ForgeSound.ToggleOff);
@@ -273,21 +340,84 @@ namespace Shrine {
             }
             // Steam focuses a running copy by itself; starting Nioh3.exe or another launcher would open a second one.
             if (LaunchWith.Method != LaunchMethod.Steam && LiveBridge.IsGameRunning()) {
-                window.Say("Nioh 3 is already running.", null);
+                OfferEndGame(LiveBridge.GetGamePids(), () => StartGame(detail, then));
                 return;
             }
             string method = GameLauncher.MethodLabel(LaunchWith.Method);
             ActivityLog.Record(Session.Root, "LAUNCH_GAME", detail + " via " + method);
-            starting = true;
+            button.Started(DateTime.UtcNow);
+            Draw();
             worker(delegate {
                 string error = GameLauncher.Start(plan);
                 window.Post(delegate {
-                    starting = false;
+                    if (error != null) { button.NotStarted(); Draw(); }
                     Try(delegate {
                         if (error == null) { Watch(method); then(plan); return; }
                         ForgeAudio.Play(ForgeSound.Warn);
                         window.Say(error, null);
                         ActivityLog.Record(Session.Root, "LAUNCH_FAILED", error);
+                    });
+                });
+            });
+        }
+
+        // Every click on a button, for the activity log. The window calls it: the title of the window ("main" for this one), what is written on
+        // the button, its name in the window, and what a switch is now.
+        public void Clicked(string where, string label, string name, bool? on) {
+            label = string.Join(" ", (label ?? "").Split((char[])null, StringSplitOptions.RemoveEmptyEntries));
+            ActivityLog.Record(Session.Root, "UI_CLICK", (string.IsNullOrEmpty(where) ? "?" : where) + ": " + (label.Length == 0 ? "(no label)" : label.Length > 80 ? label.Substring(0, 80) : label)
+                + (string.IsNullOrEmpty(name) ? "" : " [" + name + "]") + (on == null ? "" : on.Value ? " -> on" : " -> off"));
+        }
+
+        // A game that hangs is in the way of the next start. Only ends the one the player was told about.
+        void OfferEndGame(int[] pids, Action then) {
+            if (pids.Length == 0) { window.Say("Nioh 3 is already running.", null); return; }
+            string who = LiveBridge.DescribePids(pids);
+            window.Ask(new ForgeQuestion { Title = "End Nioh 3?", Yes = "End Nioh 3", Tone = Tone.Danger,
+                Text = "Nioh 3 is already running (" + who + ").\n\nEnd it and start it again? Unsaved progress in the game is lost." }, delegate(ForgeAnswer answer) {
+                if (answer == null || !answer.Yes) { window.Say("Nioh 3 is already running.", null); return; }
+                if (button.IsBusy) return;
+                button.StopBegins();
+                Draw();
+                ActivityLog.Record(Session.Root, "END_GAME", who);
+                window.Say("Ending Nioh 3...", null);
+                worker(delegate {
+                    int[] left = pids;
+                    bool runs = true;
+                    try { left = LiveBridge.EndGame(pids, 5000, Session.Root); runs = LiveBridge.IsGameRunning(); } catch { }
+                    window.Post(delegate {
+                        button.StopEnded(left.Length > 0 || runs);
+                        CheckGame();
+                        Draw();
+                        if (left.Length == 0 && !runs) { Try(then); return; }
+                        ForgeAudio.Play(ForgeSound.Warn);
+                        window.Say(left.Length > 0 ? LiveBridge.DidNotEnd(left) : "Nioh 3 is already running.", null);
+                    });
+                });
+            });
+        }
+
+        void StopGame() {
+            int[] pids = LiveBridge.GetGamePids();
+            if (pids.Length == 0) {
+                window.Say(LiveBridge.IsGameRunning() ? GameButton.Unknown : GameButton.Gone, null);
+                CheckGame();
+                return;
+            }
+            window.Ask(new ForgeQuestion { Title = GameButton.AskTitle, Text = GameButton.AskText, Yes = GameButton.AskYes, Tone = Tone.Danger }, delegate(ForgeAnswer answer) {
+                if (answer == null || !answer.Yes || button.IsBusy) return;
+                if (button.State != GameButtonState.Running) { window.Say(GameButton.Gone, null); return; }  // it ended while the question was open
+                button.StopBegins();
+                Draw();
+                window.Say(GameButton.Working, null);
+                worker(delegate {
+                    var result = GameButton.Stop(pids, Session.Root);
+                    window.Post(delegate {
+                        button.StopEnded(result.Runs);
+                        CheckGame();
+                        Draw();
+                        if (result.Runs) ForgeAudio.Play(ForgeSound.Warn);
+                        window.Say(result.Text, null);
                     });
                 });
             });
@@ -381,25 +511,30 @@ namespace Shrine {
             VersionTip = mine == 0 ? null : GameBuilds.IsKnown(mine) ? "Your game version is supported" : GameBuilds.UnknownNote;
         }
 
-        void CheckGame(bool quick) {
+        void CheckGame() { CheckGame(DateTime.UtcNow, true); }
+        // `draw`: also when nothing about the game is different.
+        void CheckGame(DateTime now, bool draw) {
             if (liveBusy) return;
             liveBusy = true;
             worker(delegate {
                 bool runs = false, live = false;
                 try {
-                    runs = LiveBridge.IsGameRunning(quick);
+                    runs = LiveBridge.SeesGame();
                     live = runs && (LiveBridge.GameRunningOverride != null || LiveBridge.IsLiveEventListening());
                 } catch { }
                 window.Post(delegate {
                     liveBusy = false;
                     bool other = runs != GameRuns;
+                    var before = button.State;
+                    button.Saw(runs, now);
+                    draw |= other || live != GameIsLive || before != button.State;
                     GameRuns = runs;
                     GameIsLive = live;
                     if (other) {
                         Updates.GameChanged(runs);
                         if (Page == ForgeLink.Saves) Saves.Refresh();
                     }
-                    Draw();
+                    if (draw) Draw();
                 });
             });
         }
@@ -469,7 +604,11 @@ namespace Shrine {
             list.Add(ForgeMenuItem.Line());
             list.Add(new ForgeMenuItem { Text = "New mod pack...", Tip = "Group installed mods into one group", Run = Mods.NewPack });
             list.Add(new ForgeMenuItem { Text = "New category...", Tip = "Make your own category for mods", Run = delegate { Go(ForgeLink.Mods); window.Open(new ForgeLink { Page = ForgeLink.NewCategory }); } });
-            list.Add(new ForgeMenuItem { Text = Mods.ToggleAllText, Tip = Mods.ToggleAllTip, Enabled = Mods.CanToggleAll, Run = Mods.ToggleAll });
+            int toOn = Mods.CountToSwitch(true, GameRuns), toOff = Mods.CountToSwitch(false, GameRuns);
+            list.Add(new ForgeMenuItem { Text = "Enable all mods", Enabled = toOn > 0, Run = Mods.EnableAll,
+                Tip = (toOn > 0 ? "Turn on " + toOn + (toOn == 1 ? " mod" : " mods") : "Nothing to turn on") + (Mods.AnyStaysOff ? ". Mods that are off by default stay off" : "") });
+            list.Add(new ForgeMenuItem { Text = "Disable all mods", Enabled = toOff > 0, Run = Mods.DisableAll, Tip = toOff > 0 ? "Turn off " + toOff + (toOff == 1 ? " mod" : " mods") : "Nothing to turn off" });
+            list.Add(new ForgeMenuItem { Text = "Reset all mods...", Enabled = ready, Run = Settings.ResetAllMods, Tip = "Put the settings of every mod back to default. Asks first" });
             list.Add(new ForgeMenuItem { Text = "Refresh list", Tip = "Look at the game folder again", Run = delegate { Mods.Refresh(); window.Say("Library refreshed.", null); } });
             list.Add(ForgeMenuItem.Line());
             list.Add(new ForgeMenuItem { Text = vanilla ? "Restore Mods" : "Launch Vanilla", Tone = vanilla ? Tone.Warn : Tone.Normal, Enabled = ready, Run = FlipVanilla,
@@ -507,6 +646,8 @@ namespace Shrine {
                 }
                 page.Settle();
             }
+            UninstallEntry.Selected = Page == ForgeLink.Uninstall;
+            UninstallEntry.Settle();
             var s = lastLaunch;
             bool said = s != null && !string.IsNullOrEmpty(s.Summary);
             LastLaunchText = said ? LaunchTracker.Short(s).Replace("Last launch: ", "") : null;
@@ -514,7 +655,7 @@ namespace Shrine {
             var menu = BuildMenu();
             string shown = string.Join("\n", menu.Select(Shown).ToArray());
             if (shown != menuShown) { menuShown = shown; Menu = menu; }
-            RaiseIfChanged(Page, menuShown, CanInstall, CanLaunch, LaunchTip, LastLaunchText, LastLaunchTone, versionRoot, gameStamp, ActiveText, GameText,
+            RaiseIfChanged(Page, menuShown, CanInstall, CanLaunch, LaunchText, LaunchTip, ClashText, LastLaunchText, LastLaunchTone, versionRoot, gameStamp, ActiveText, GameText,
                 Crash == null ? null : Crash.Title + Crash.Detail, Updates.BannerState);
         }
     }

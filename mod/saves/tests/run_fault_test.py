@@ -7,7 +7,10 @@ Works only on a made-up save under mod/saves/build/fault. Rules checked after ev
   * every saved copy of the library still verifies; a new library or copy is there complete or not at all;
   * after a full disk nothing stays locked: the same operation works once there is room again.
   * after a crash the next start works, then a backup and an import do; a half-made copy is in the library's unfinished folder, whole;
-  * a crash in the middle of that clean-up is no different; and an operation of a living process keeps its lock and its copy.
+  * a crash in the middle of that clean-up is no different; and an operation of a living process keeps its lock and its copy;
+  * a file held open for a moment (virus scanner) at any rename changes nothing; held to the end, the operation gives up after about two
+    seconds with a sentence for the player; the title screen left, or the target made by someone else meanwhile, stops it;
+  * the same for the lock file when it is removed: only our own goes, and one that cannot go is freed by the next start.
 """
 import concurrent.futures
 import hashlib
@@ -25,6 +28,7 @@ import run_savelib_harness as made_up  # noqa: E402
 OUT = HERE.parent / "build" / "fault"
 EXE = OUT / "fault_harness.exe"
 bad = []
+LOGS = {}  # folder of a case -> what the save code logged in it
 
 
 def build():
@@ -47,6 +51,7 @@ def run(op, d, mode="none", n=0):
     if r.returncode == 77:
         return None, 0, "killed"
     said = [ln for ln in r.stdout.splitlines() if not ln.startswith("log ")]
+    LOGS[d.name] = LOGS.get(d.name, []) + [f"{op}: {ln[4:]}" for ln in r.stdout.splitlines() if ln.startswith("log ")]
     if r.returncode or not said or not said[0].startswith("steps "):
         return False, 0, f"exit {r.returncode}: {r.stdout}{r.stderr}"
     _, steps, _, ok, *last = said[0].split(" ", 4)
@@ -133,7 +138,133 @@ def one(job):
             if not again[0]:
                 out.append(f"does not work once there is room again: {again[2]}")
     shutil.rmtree(d, ignore_errors=True)
+    if out:
+        out.append(f"log: {LOGS.get(d.name)}")
     return [f"{op}, {mode} at step {n}: {x}" for x in out]
+
+
+def seen(d):
+    """(renames, milliseconds, the last result is a sentence for the player, ms from the first failure to the last try, to the one before) of the last run in d"""
+    w = [ln for ln in LOGS[d.name] if ": renames " in ln][-1].split()
+    return int(w[2]), int(w[4]), w[6] == "1", int(w[8].rstrip(",")), int(w[-1])
+
+
+def held(job):
+    """Something has a file open inside what the n-th rename of an operation moves."""
+    op, mode, n, before = job
+    d = fresh(f"{op}-{mode}-{n}", op)
+    ok, _, last = run(op, d, mode, n)
+    _, ms, plain, waited, before_last = seen(d)
+    out, now = saves_ok(d, before), tree(d / "NIOH3")
+    if any("NOTHING HELD" in ln for ln in LOGS[d.name]):
+        out.append("nothing was held: nothing was tested")
+    if mode == "short":
+        if not ok:
+            out.append(f"a file held for a moment stops it: {last}")
+        if ms < 600:
+            out.append(f"it did not wait ({ms} ms)")
+    if mode == "long":
+        added = op in ("import", "switch") and now != before
+        if ok:
+            out.append("it says it worked")
+        if not plain or not 40 < len(last) <= 110 or ("Your saves are unchanged" in last) == added or added != ("was added" in last):
+            out.append(f"not what the player should read (save added: {added}): {last}")
+        if waited < 1900 or before_last > 2100:  # it stops at the first try after two seconds, however slow the disk is
+            out.append(f"it gave up {waited} ms after the first failure, the try before was at {before_last} ms")
+        if op == "bootstrap" and (d / "lib").exists():
+            out.append("half a library")
+    if (d / "lib" / "operation.lock").exists():
+        out.append("the library stays locked")
+    if (d / "lib").exists() and not run("verify", d)[0]:
+        out.append("a saved copy does not verify")
+    if not ok:  # let go: the same works again
+        for r in (d / "lib").glob("request-*"):
+            shutil.rmtree(r)
+        again = run(op, d)
+        if not again[0]:
+            out.append(f"does not work once the file is free: {again[2]}")
+    if out:
+        out.append(f"log: {LOGS[d.name]}")
+    shutil.rmtree(d, ignore_errors=True)
+    return [f"{op}, {mode} hold at rename {n}: {x}" for x in out]
+
+
+def publishing(op):
+    """the number of the rename that publishes: held to the end it is the one the log names"""
+    d = fresh(f"which-{op}", op)
+    run(op, d)
+    for n in range(1, seen(d)[0] + 1):
+        d = fresh(f"which-{op}", op)
+        run(op, d, "long", n)
+        if any("publication" in ln for ln in LOGS[d.name]):
+            shutil.rmtree(d)
+            return n
+        LOGS[d.name] = []
+    sys.exit(f"{op}: no publishing rename found")
+
+
+def held_and_changed(before):
+    """While the publishing rename waits, the title screen is left or the target appears: it must not go through afterwards."""
+    for op in ("backup", "import", "bootstrap"):
+        n = publishing(op)
+        for mode, want in (("gate", "Title/save state changed"), ("appear", "")):
+            if op == "bootstrap" and mode == "gate":
+                continue  # the first library is made in the background, without a title check
+            d = fresh(f"{op}-{mode}", op)
+            ok, _, last = run(op, d, mode, n)
+            now = tree(d / "NIOH3")
+            what = f"{op}, {mode} while the publishing rename waits"
+            if ok or want not in last or seen(d)[2]:
+                bad.append(f"{what}: {ok} {last} {LOGS[d.name]}")
+            if now != before:
+                bad.append(f"{what}: the save folder changed")
+            made = {"backup": d / "lib/slots/New backup", "bootstrap": d / "lib"}.get(op)
+            if mode == "gate" and made and made.exists():
+                bad.append(f"{what}: published")
+            if mode == "appear" and made and (not made.exists() or list(made.iterdir())):
+                bad.append(f"{what}: what someone else made was replaced")
+            print(f"  {what}: {last}")
+
+
+def lock_held(before):
+    """The lock file is being read when the operation removes it, or is no longer ours."""
+    for op in ("backup", "import"):
+        for mode in ("lockshort", "locklong", "lockother"):
+            d = fresh(f"{op}-{mode}", op)
+            ok, _, last = run(op, d, mode)
+            log, lock, what = LOGS[d.name], d / "lib" / "operation.lock", f"{op}, {mode}"
+            after = next((ln.split("stuck ")[1] for ln in log if ": stuck " in ln), "")
+            lines = sum("lock could not be removed" in ln for ln in log)
+            if not ok or any("NOTHING HELD" in ln for ln in log):
+                bad.append(f"{what}: {ok} {last} {log}")
+            bad.extend(f"{what}: {x}" for x in saves_ok(d, before))
+            if mode == "lockshort" and (lock.exists() or lines or not after.startswith("0 next 1 ")):
+                bad.append(f"{what}: the lock did not go after a moment: {log}")
+            if mode == "locklong":
+                if not lock.exists() or lines != 1 or not after.startswith("1 next 0 plain 1 ") or "Restart the game to free it" not in after:
+                    bad.append(f"{what}: log or text is wrong: {log}")
+                if len(after) - len("1 next 0 plain 1 ") > 110:
+                    bad.append(f"{what}: the text is too long for the page")
+                for r in (d / "lib").glob("request-*"):
+                    shutil.rmtree(r)
+                bad.extend(f"{what}: {x}" for x in next_start(d))
+            if mode == "lockother" and (not lock.exists() or lock.read_bytes() != b"4 1" or not any("left alone" in ln for ln in log)):
+                bad.append(f"{what}: someone else's lock was removed")
+
+
+def clean_up_held():
+    """The start of the game while something reads the unfinished copy a crash left: moved after a moment, or left for the next start."""
+    for mode in ("short", "long"):
+        d = fresh(f"clean-{mode}", "backup")
+        steps = run("backup", d)[1]
+        d = fresh(f"clean-{mode}", "backup")
+        run("backup", d, "kill", steps - 3)
+        half = half_made(d)
+        ok, _, last = run("bootstrap", d, mode, 2)  # 1 = the lock, 2 = the copy
+        moved = {p.name: tree(p) for p in (d / "lib" / "unfinished").iterdir()}
+        if not half or not ok or (moved, half_made(d)) != ((half, {}) if mode == "short" else ({}, half)):
+            bad.append(f"clean-up, {mode} hold: {ok} {last} {LOGS[d.name]}")
+        bad.extend(f"clean-up, {mode} hold: {x}" for x in (next_start(d) if mode == "long" else []))
 
 
 def clean_up_dies():
@@ -259,7 +390,7 @@ def main():
     if not ok:
         sys.exit("backup: " + last)
     (start / "lib" / "slots" / "New backup").rename(start / "lib" / "slots" / "Full backup")
-    jobs = []
+    jobs, holds = [], []
     for op in ("bootstrap", "backup", "import", "switch"):
         d = fresh("count", op)
         ok, steps, last = run(op, d)
@@ -267,16 +398,22 @@ def main():
             sys.exit(f"{op}: {last}")
         print(f"  {op}: {steps} steps")
         jobs += [(op, mode, n, before) for mode in ("full", "kill") for n in range(1, steps + 1)]
+        holds += [(op, mode, n, before) for mode in ("short", "long") for n in range(1, seen(d)[0] + 1)]
     with concurrent.futures.ThreadPoolExecutor(6) as ex:
         for r in ex.map(one, jobs):
             bad.extend(r)
+        for r in ex.map(held, holds):
+            bad.extend(r)
     clean_up_dies()
+    clean_up_held()
+    lock_held(before)
+    held_and_changed(before)
     other_process(before)
     read_only(before)
     shutil.rmtree(OUT, ignore_errors=True)
     for b in bad[:40]:
         print("FAIL:", b)
-    print(f"FAULT TEST: {len(bad)} FAILED" if bad else f"FAULT TEST: ALL OK ({len(jobs)} full disks and crashes)")
+    print(f"FAULT TEST: {len(bad)} FAILED" if bad else f"FAULT TEST: ALL OK ({len(jobs)} full disks and crashes, {len(holds)} held files)")
     return 1 if bad else 0
 
 

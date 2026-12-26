@@ -15,16 +15,22 @@ struct Def {
     const char* iat;      // iat: "dll!func"
 };
 constexpr Def kDefs[] = {
+    {0x19CD24, kCode, "48 8B 88 60 13 00 00 48 85 C9 74 21", 0, 0x0, 0, 0, 0, ""},  // tour.cpp, vpad.cpp
+    {0x233B73, kCode, "44 01 A7 18 06 00 00 48 8B 5C 24 48", 0, 0x0, 0, 0, 0, ""},  // vpad.cpp
+    {0x3B2223, kCode, "80 B9 B8 27 00 00 03 75 1D 48 8B 44", 0, 0x0, 0, 0, 0, ""},  // tour.cpp
     {0x3B2528, kCode, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 20 57 41 56 41 57 48 83 EC 30 48 8B F1 44", 0, 0x0, 0, 0, 0, ""},  // tour.cpp
     {0x436758, kCode, "E8 ?? ?? ?? ?? 45 33 ED 84 C0 75 1F", 0, 0x0, 0, 0, 0, ""},  // vpad.cpp
     {0x436CF8, kCode, "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 07 8A 80 B3 01", 0, 0x0, 0, 0, 0, ""},  // vpad.cpp
+    {0x550959, kCode, "80 B9 38 0D 00 00 00 75 04 32 C0 EB", 0, 0x0, 0, 0, 0, ""},  // tour.cpp
     {0x5B6F37, kCode, "E8 ?? ?? ?? ?? 8A D8 33 C0 38 05 ?? ?? ?? ?? 75", 0, 0x0, 0, 0, 0, ""},  // tour.cpp
     {0x5B7BB4, kCode, "40 55 53 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 68 F8 FF FF 48 81 EC 98 08 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 80 07 00 00 48 8B 9D 00 08 00 00", 0, 0x0, 0, 0, 0, ""},  // tour.cpp
     {0x702B64, kCode, "48 8B D9 49 B8 25 23 22 84 E4 9C F2 CB 45 33 C9 42 0F B6 44 0C 38 48 B9 B3 01 00 00 00 01 00 00 4C 33 C0 49 FF C1 4C 0F AF C1 49 83 F9 04 72 E0 49 8B 83 F8 02 00 00 49 8B 8B E0 02 00 00 49 23 C0 4D 8B 8B D0 02 00 00 48 03 C0 48 8B 54 C1 08 49 3B D1 74 2F 4C 8B 04 C1 44 3B 52 10 0F 85 ?? ?? ?? ?? 48 85 D2 74 1C 49 3B D1 74 17 48 8B CB E8 ?? ?? ?? ?? 48 63 C8 8A 44 11 38 24 01", -16, 0x0, 0, 0, 0, ""},  // tour.cpp
     {0x909218, kCode, "0F B6 44 0C 10 49 BA B3 01 00 00 00 01 00 00 4C 33 C0 48 FF C1 4D 0F AF C2 48 83 F9 04 72 E1 49 8B 89 F8 02 00 00 4D 8B 91 D0 02 00 00 49 23 C8 4D 8B 81 E0 02 00 00 48 03 C9 49 8B 44 C8 08 49 3B C2 74 1B 4D 8B 04 C8 3B 50 10 0F 85 ?? ?? ?? ?? 48 85 C0 74 09 49 3B C2 74 04 8A 40 18 C3", -20, 0x0, 0, 0, 0, ""},  // tour.cpp
+    {0x10FD6FE, kCode, "80 BA 94 05 00 00 00 74 07 B8 04 00", 0, 0x0, 0, 0, 0, ""},  // tour.cpp, vpad.cpp
     {0x1FD9A48, kCode, "48 89 5C 24 10 48 89 6C 24 18 48 89 74 24 20 57 48 83 EC 30 33 DB 49 8B", 0, 0x0, 0, 0, 0, ""},  // tour.cpp
     {0x1FDF2D0, kCode, "E8 ?? ?? ?? ?? 4D 8B C7 49 8B D6 48 8B CE E8 ?? ?? ?? ?? 48", 0, 0x0, 0, 0, 0, ""},  // tour.cpp
     {0x1FDF62A, kCode, "E8 ?? ?? ?? ?? 48 8B 8C 24 50 04 00 00 48 33 CC E8 ?? ?? ?? ?? 48 8B 9C 24 98 04 00", 0, 0x0, 0, 0, 0, ""},  // tour.cpp
+    {0x223955E, kCode, "48 83 C1 68 48 8D 15 ?? ?? ?? ?? 41", 0, 0x0, 0, 0, 0, ""},  // tour.cpp
     {0x22395AC, kCode, "48 83 EC 28 48 8B D1 48 8B 0D ?? ?? ?? ?? 48 85 C9 74 05 E8 ?? ?? ?? ?? 48 83 C4 28 C3 CC CC CC 40 53 48 83 EC 40 48 8B D9 E8 ?? ??", 0, 0x0, 0, 0, 0, ""},  // tour.cpp
     {0x2239600, kCode, "48 8D 68 A1 48 81 EC 90 00 00 00 45 33 E4 4D 8B F1 41 8B D8 44 8A FA 8B F9 45 85 C0 75 07 E8 ?? ?? ?? ?? 8B D8 48 8B 0D ?? ?? ?? ?? 8B D7 41 8A F4 48 8B 09", -24, 0x0, 0, 0, 0, ""},  // tour.cpp
     {0x45B9E30, kGlobal, "48 8B 05 ?? ?? ?? ?? 48 8B 80 58 02 00 00 C3 CC 48 8B C1 C3", 0, 0x465AC, 3, 7, 0, ""},  // tour.cpp
@@ -41,17 +47,38 @@ constexpr Def kDefs[] = {
     {0x4759910, kGlobal, "48 8B 15 ?? ?? ?? ?? 33 C0 48 85 D2 74 06 8B 82 E0 06 00 00", 0, 0x451A8, 3, 7, 0, ""},  // tour.cpp, vpad.cpp
 };
 constexpr int kCount = (int)(sizeof(kDefs) / sizeof(kDefs[0]));
+#define GAMERVA_HAS_OLDER 1
+constexpr Def kOlder[] = {  // the same code as an older game version has it (rvas.json "older")
+    {0x19CD24, kCode, "48 8B 88 38 13 00 00 48 85 C9 74 21", 0, 0x0, 0, 0, 0, ""},  // 2.02
+    {0x233B73, kCode, "44 01 A7 10 06 00 00 48 8B 5C 24 48", 0, 0x0, 0, 0, 0, ""},  // 2.02
+    {0x3B2223, kCode, "80 B9 A0 27 00 00 03 0F 84 ?? ?? ??", 0, 0x0, 0, 0, 0, ""},  // 2.02
+    {0x436CF8, kCode, "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 07 8A 80 AB 01 00 00 C3 C3", 0, 0x0, 0, 0, 0, ""},  // 2.02
+    {0x550959, kCode, "80 B9 F8 0C 00 00 00 75 04 32 C0 EB", 0, 0x0, 0, 0, 0, ""},  // 2.02
+    {0x5B6F37, kCode, "E8 ?? ?? ?? ?? 44 38 25 ?? ?? ?? ?? 8A D8 75 2C 44 38 A7 27", 0, 0x0, 0, 0, 0, ""},  // 2.02
+    {0x702B64, kCode, "48 8B C4 48 89 58 18 89 50 10 57 48 83 EC 20 48 8B 59 08 4C 8D 40 10 48 8B F9 48 8D 50 08 48 8D 8B C8 02 00 00 E8 ?? ?? ?? ?? 48 8B 54 24 30 48 3B 93 D0 02 00 00 74 1C 48 8B CF E8 ?? ?? ?? ?? 48 63 C8 8A 44 11 38 24 01", 0, 0x0, 0, 0, 0, ""},  // 2.02
+    {0x10FD6FE, kCode, "80 BA 8C 05 00 00 00 74 07 B8 04 00", 0, 0x0, 0, 0, 0, ""},  // 2.02
+    {0x1FD9A48, kCode, "48 8B C4 48 89 58 08 48 89 68 18 48 89 70 20 48 89 50 10 57 48 83 EC 30 33 DB 49 8B", 0, 0x0, 0, 0, 0, ""},  // 2.02
+    {0x223955E, kCode, "48 83 C1 58 48 8D 15 ?? ?? ?? ?? 41", 0, 0x0, 0, 0, 0, ""},  // 2.02
+    {0x2239600, kCode, "48 8B C4 48 89 58 08 48 89 70 10 48 89 78 18 4C 89 60 20 55 41 56 41 57 48 8B EC 48 81 EC 80 00 00 00 45 33 E4 4D 8B F1 41 8B D8 44", 0, 0x0, 0, 0, 0, ""},  // 2.02
+    {0x45BC420, kGlobal, "48 8D 0D ?? ?? ?? ?? 41 B8 60 01 00", 0, 0xAE1182, 3, 7, 0, ""},  // 2.02
+    {0x45C84F8, kGlobal, "48 8B 05 ?? ?? ?? ?? B3 FF 48 85 C0", 0, 0x85A93, 3, 7, 0, ""},  // 2.02
+};
 #define GAMERVA_HAS_USES 1
 struct Use { const char* file; uint32_t rva; };  // file: the source file name (gen_rvas.py used_in)
 constexpr Use kUses[] = {
+    {"tour.cpp", 0x19CD24},
+    {"tour.cpp", 0x3B2223},
     {"tour.cpp", 0x3B2528},
+    {"tour.cpp", 0x550959},
     {"tour.cpp", 0x5B6F37},
     {"tour.cpp", 0x5B7BB4},
     {"tour.cpp", 0x702B64},
     {"tour.cpp", 0x909218},
+    {"tour.cpp", 0x10FD6FE},
     {"tour.cpp", 0x1FD9A48},
     {"tour.cpp", 0x1FDF2D0},
     {"tour.cpp", 0x1FDF62A},
+    {"tour.cpp", 0x223955E},
     {"tour.cpp", 0x22395AC},
     {"tour.cpp", 0x2239600},
     {"tour.cpp", 0x45B9E30},
@@ -66,8 +93,11 @@ constexpr Use kUses[] = {
     {"tour.cpp", 0x4751848},
     {"tour.cpp", 0x4757470},
     {"tour.cpp", 0x4759910},
+    {"vpad.cpp", 0x19CD24},
+    {"vpad.cpp", 0x233B73},
     {"vpad.cpp", 0x436758},
     {"vpad.cpp", 0x436CF8},
+    {"vpad.cpp", 0x10FD6FE},
     {"vpad.cpp", 0x4745348},
     {"vpad.cpp", 0x47514D0},
     {"vpad.cpp", 0x4759910},

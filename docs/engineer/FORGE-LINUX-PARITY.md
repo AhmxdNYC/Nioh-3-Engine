@@ -21,7 +21,7 @@ Sorted by how much a player notices them. None of these are built.
 | 6 | Outfit options (choose a version of a part) | `RdbSkins.cs:1251` | absent. All option folders are read as one outfit and the first file with a name wins (`rdb_skins.py:237`, `:449`) | Port the option part of the import, the `features` list in `skin.json`, and one drop-down per option. |
 | 7 | Body parts under an outfit: Hide, Show, Auto. Mask files are copied but nothing uses them | `RdbSkins.cs:968`; `OutfitBodyView.cs`; `BodyPartMasks.cs` | absent | Port `BodyPartMasks.cs` after options. |
 | 8 | Which armor an outfit replaces ("equip one of these to see it") | `ModsView.cs:1043`; `BodyPartMasks.cs:705` | absent | Ship `armor_models.tsv.gz` with the Linux app and port the lookup. |
-| 9 | Health check page | `DiagnosticsBundle.cs:120`; `ToolsView.cs:65` | absent. The parts exist: loader clashes, old mods, needs, key conflicts, overlaps | One function that collects these parts, and a list in both UIs. |
+| 9 | Health check page | `DiagnosticsBundle.cs:120`; `ToolsView.cs:65` | absent. The parts exist: loader clashes, old mods, needs, key conflicts | One function that collects these parts, and a list in both UIs. |
 | 10 | Support zip to keep, and the 30 second freeze capture | `DiagnosticsBundle.cs:338`, `:576`; `ToolsView.cs:67`, `:68` | absent in the UI. A report builds a zip to send (`shrine_report.py:823`) | A "save zip" button can reuse `build_bundle`. The capture needs its own work under Proton. |
 | 11 | Own categories, moving mods between them, drag to sort | `Arrangement.cs:90`, `:102`, `:107` | Tk only reads the layout file (`shrine_lib.py`, `read_categories`). The web page ignores it | Port `Arrangement.cs` writes. Start with a "Move to" menu. Without a layout file, Linux also lacks the "Mod Packs" and "Graphics & Overlays" groups (`Arrangement.cs:18`). |
 | 12 | Views All, Active, Disabled, Needs attention. Warning tags that jump to the problem | `ModsList.cs:210`, `:398`; `Reveal.cs:50`, `:78` | absent. The warnings themselves are now shown on the mod | Filter on the same warnings as `shrine_notes.mod_notes`. |
@@ -84,7 +84,9 @@ Both UIs:
   Windows (`ini_defaults.py`).
 - A true/false setting keeps the words the ini uses. Linux wrote 1 or 0 over them.
 - A line on a settings page when its mod is off, or needs a mod that is off (`shrine_notes.py`).
-- Warnings on a mod: needs another mod, or shares files with another outfit, and which of the two outfits is used.
+- Warnings on a mod: needs another mod. Outfits have no overlap warning (feat/outfit-groups): one that the newly turned on outfit
+  covers completely is switched off, and the message names it.
+- Outfits in groups by game: Nioh 3, Nioh 2, Nioh 1, also when empty (`outfit_origin.py`, same rule as `OutfitOrigin.cs`).
 - The outfit turned on last wins, like on Windows. Linux used the folder name.
 - Turning an outfit on or off on Linux keeps the options and body parts chosen on Windows. Linux deleted them from `skin.json`.
 - Outfits cannot be switched or deleted, and mods cannot be deleted, while the game runs.

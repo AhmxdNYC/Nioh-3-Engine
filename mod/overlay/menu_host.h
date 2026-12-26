@@ -15,7 +15,8 @@ struct MenuHost {
     float (*draw)(unsigned w, unsigned h);  // its quads through osd::DrawRect / DrawText; returns their text scale, 0 = nothing drawn
     const char* (*open_hint)();         // "F10 / Start x3"
     int (*pause_reason)();              // fgstate::Status::pauseReason (shared/fg_state_calc.h)
-    bool (*hide_overlays)();            // a game menu is open and the player wants the overlays gone then
+    bool (*hide_overlays)();            // the counter, the controller and the input display hide now: a menu is open and the player wants them gone then
+    bool (*hide_layer)(int id);         // the same for a mod's image layer or card (osd/layers.h)
     // The frame that was just drawn, and what became of it when it was presented (result: the HRESULT of the game's Present). Every
     // presented call follows its drawn call; swapchain and generation say which one a cover was on.
     void (*cover_drawn)(uint64_t swapchain, uint64_t generation);
@@ -32,6 +33,7 @@ inline constexpr MenuHost kNoMenu = {
     [] { return ""; },
     [] { return 0; },
     [] { return false; },
+    [](int) { return false; },
     [](uint64_t, uint64_t) {},
     [](uint64_t, int32_t) {},
 };

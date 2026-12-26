@@ -1,9 +1,10 @@
 """run_zinflate_test.py - [Patches] Inflate (../zinflate.cpp, #108787). Not a game test.
-    py -I tests/run_zinflate_test.py
+    py -I tests/run_zinflate_test.py [dump ...]
 Writes a fixture with Python zlib in 16 KiB chunks at windowBits 15 (the game's inflateInit_ zlib-header format; levels
 0/1/6/9, default / filtered / huffman-only / RLE / fixed strategies) over random, text, structured-binary, zero and mixed
 buffers, plus invalid streams (bit flips, truncation, wrong adler32, raw deflate, gzip) that Python zlib refuses. Builds
 tests/zinflate_test.cpp (#includes ../zinflate.cpp) with the vendored libdeflate and runs it. Must end ALL PASSED.
+With a local dump, zinflate_game_test.cpp also runs the game's own unpacker on the same chunks: same results, and the time of both.
 """
 import pathlib
 import random
@@ -14,6 +15,9 @@ import zlib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 REPO = ROOT.parent.parent
+sys.path.insert(0, str(REPO / "mod" / "Nioh3EngineFix" / "tests"))
+from _gamedump import dumps  # noqa: E402
+
 OUT = ROOT / "build" / "zitest"
 OUT.mkdir(parents=True, exist_ok=True)
 CH = 0x4000
@@ -113,7 +117,10 @@ cmd = pre + (
     'cl /nologo /c /O2 /MT /std:c11 /W3 /Fo"{o}\\\\" {c} && '
     'cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /permissive- /DUNICODE /D_UNICODE "{t}\\zinflate_test.cpp" '
     '"{o}\\deflate_decompress.obj" "{o}\\zlib_decompress.obj" "{o}\\adler32.obj" "{o}\\utils.obj" "{o}\\cpu_features.obj" '
-    '/Fo"{o}\\\\" /Fe"{o}\\zinflate_test.exe" /link kernel32.lib'
+    '/Fo"{o}\\\\" /Fe"{o}\\zinflate_test.exe" /link kernel32.lib && '
+    'cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /permissive- /DUNICODE /D_UNICODE "{t}\\zinflate_game_test.cpp" '
+    '"{o}\\deflate_decompress.obj" "{o}\\zlib_decompress.obj" "{o}\\adler32.obj" "{o}\\utils.obj" "{o}\\cpu_features.obj" '
+    '/Fo"{o}\\\\" /Fe"{o}\\zinflate_game_test.exe" /link kernel32.lib'
 ).format(o=OUT, t=ROOT / "tests", c=csrc)
 r = subprocess.run('cmd /s /c "' + cmd + '"', capture_output=True, text=True)
 if r.returncode:
@@ -123,6 +130,12 @@ warn = [l for l in r.stdout.splitlines() if "warning" in l]
 r = subprocess.run([str(OUT / "zinflate_test.exe"), str(OUT / "chunks.bin")], capture_output=True, text=True, timeout=300)
 print(r.stdout.strip())
 ok = r.returncode == 0 and "ALL PASSED" in r.stdout and not warn
+for img in dumps(sys.argv[1:]):
+    base = struct.unpack_from("<Q", img[img.pe + 48:img.pe + 56])[0]
+    at = [f"{v:X}" for v in (base, img.grva(0x420654), img.grva(0xA09A40), img.grva(0xA347D8))]
+    print(f"== {img.version}", flush=True)
+    rc = subprocess.run([str(OUT / "zinflate_game_test.exe"), str(OUT / "chunks.bin"), str(img.path), *at], timeout=600).returncode
+    ok = ok and rc in (0, 3)
 if warn:
     print("compiler warnings:", warn[:5])
 print("ALL PASSED" if ok else "FAILED")

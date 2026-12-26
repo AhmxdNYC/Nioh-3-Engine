@@ -1,0 +1,109 @@
+// optimize_rows.h - what stands on the Optimize page, on its Advanced page and on QoL Settings, in which order and under which heading.
+// Included by items.h. Places only: a row whose owner is off or not there is left out (menu/sections.h MapId).
+//
+// Optimize: the few choices most players need. Advanced: everything else, proven settings first. Whatever has no measured gain, changes
+// how the game plays or was never tried enough stands under kExperimental, is off by default, and one row switches all of it off
+// (Frame Warp is the one exception: it stands on top, marked Beta). A setting stands on one page only (tests/menu_harness.cpp).
+#pragma once
+
+namespace optpage {
+struct Place {
+    const char* group;  // heading above it, nullptr = that of the place before
+    int id;             // a row id, -1 = the setting below
+    const char* section;
+    const char* key;
+    const char* off = "0";  // under kExperimental: the value that means off (also what the mod ships)
+};
+inline constexpr const char* kExperimental = "Experimental: may not work online";
+
+inline const Place kTop[] = {
+    {"", kFg}, {nullptr, kFgMulti}, {nullptr, kFrameWarp}, {nullptr, kVrs}, {nullptr, kUpscaler}, {nullptr, kVsync}, {nullptr, kFpsCap},
+    {nullptr, kFpsNow}, {nullptr, kLighter}, {nullptr, kVrr},
+};
+inline const Place kAdvanced[] = {
+    {"Changes the look", kEpPre}, {nullptr, kEp2}, {nullptr, kEp1}, {nullptr, kEp8}, {nullptr, kEp0}, {nullptr, kSharp},
+    {"Frame generation", kFgState}, {nullptr, kF1}, {nullptr, kFgWine}, {nullptr, kFgQueue},
+    {"Game timing and input", kHitStop}, {nullptr, kLat}, {nullptr, kXIK}, {nullptr, -1, "General", "HoldKeyGap"}, {nullptr, -1, "General", "AiApproachReal"},
+    {"Processor: waiting without spinning", kXW6}, {nullptr, kXGF}, {nullptr, kR1}, {nullptr, kL1}, {nullptr, kL1Wine}, {nullptr, kW3}, {nullptr, kW3Mode},
+    {nullptr, kXDS}, {nullptr, kXDQ}, {nullptr, kXS1}, {nullptr, kWk}, {nullptr, kXWG}, {nullptr, kXED}, {nullptr, kXX1},
+    {"Processor: less work per frame", kXB}, {nullptr, kXPP}, {nullptr, kXFPC}, {nullptr, kXPCM}, {nullptr, kXAABB}, {nullptr, kXBPO}, {nullptr, kXMQ},
+    {nullptr, kXDL}, {nullptr, kXCP}, {nullptr, kXSPF}, {nullptr, kXP1E7}, {nullptr, kXPT1}, {nullptr, kXW1B}, {nullptr, kXRPA}, {nullptr, kXM2},
+    {nullptr, kXJ1}, {nullptr, kXLK}, {nullptr, kXMA}, {nullptr, -1, "Patches", "WF"}, {nullptr, -1, "Patches", "J2"}, {nullptr, -1, "Patches", "LRL"},
+    {nullptr, -1, "Patches", "SFA"}, {nullptr, -1, "Patches", "SFB"}, {nullptr, -1, "Patches", "OPF"}, {nullptr, -1, "Patches", "VST"},
+    {nullptr, -1, "Patches", "MPT"}, {nullptr, -1, "Patches", "PGR"}, {nullptr, -1, "Patches", "CLS"}, {nullptr, -1, "Patches", "UQ"},
+    {nullptr, -1, "Patches", "HybridPin"},
+    {"Graphics card, same picture", kXAS}, {nullptr, kXPJH}, {nullptr, -1, "Patches", "GCV"}, {nullptr, -1, "Patches", "DXB"},
+    {nullptr, -1, "Patches", "GpuUploadHeap"},
+    {"Loading files", -1, "Patches", "PollFix"}, {nullptr, -1, "Patches", "RC"}, {nullptr, -1, "Patches", "Inflate"}, {nullptr, -1, "Patches", "LW"},
+    {nullptr, -1, "Patches", "MLM"}, {nullptr, -1, "Patches", "TSQ"}, {nullptr, -1, "Patches", "TSM"}, {nullptr, -1, "Patches", "UTM"},
+    {"Stability", kXWL}, {nullptr, -1, "Patches", "OBJN"},
+    {kExperimental, kExpNote}, {nullptr, kExpOff},
+    {nullptr, -1, "VRR", "MaxFps", "120"}, {nullptr, -1, "General", "AiStepReal"}, {nullptr, -1, "General", "AiClock120"},
+    {nullptr, -1, "General", "FullRate120"}, {nullptr, kXTG},
+    {nullptr, kWorkerCap}, {nullptr, kP12}, {nullptr, -1, "Patches", "MeshletCap"}, {nullptr, kXM1}, {nullptr, kXE1}, {nullptr, kXRTP}, {nullptr, kXTR},
+    {nullptr, -1, "Patches", "NearFirst"}, {nullptr, -1, "Patches", "OpenFileLimit"}, {nullptr, -1, "Patches", "FileLinger"},
+    {nullptr, kRd, nullptr, nullptr, "100"}, {nullptr, kEp5}, {nullptr, kEp6}, {nullptr, kEp3}, {nullptr, kEp4}, {nullptr, kEp10}, {nullptr, kEp11},
+    {nullptr, -1, "Patches", "ESM1"}, {nullptr, kXLPVR}, {nullptr, kXSKYR}, {nullptr, kXFOGT}, {nullptr, kXCLDR}, {nullptr, kXVSMA},
+    {nullptr, -1, "Patches", "CBS"}, {nullptr, kGpu}, {nullptr, kGR2a}, {nullptr, kGR2b}, {nullptr, kGR1},
+    {nullptr, -1, "Patches", "GIMerge"}, {nullptr, -1, "GpuOpt", "CbvMirror"},
+};
+inline const Place kQol[] = {
+    {"Game menus", -1, "Menu", "GameMenuRepeat"}, {nullptr, -1, "Menu", "GameMenuRepeatSpeed"},
+    {"Faster loading", kAutoCont}, {nullptr, -1, "General", "SkipStartLogos"}, {nullptr, -1, "Patches", "ShortLoadEnd"}, {nullptr, -1, "General", "ShortDeath"},
+};
+
+// The row id of a place (before MapId), -1 = the menu has no such setting.
+inline int IdOf(const Place& p) {
+    if (p.id >= 0) return p.id;
+    for (int i = 0; i < kPlaceN; ++i)
+        if (!strcmp(catplace::kRows[i].section, p.section) && !strcmp(catplace::kRows[i].key, p.key)) return kSettingRow + i;
+    return -1;
+}
+struct List { const Place* p = nullptr; int n = 0; };
+inline List Of(int page) {
+    if (g_cfg.layout) return {};
+    if (page == pSettings) return {kTop, (int)(sizeof kTop / sizeof kTop[0])};
+    if (page == pAdvanced) return {kAdvanced, (int)(sizeof kAdvanced / sizeof kAdvanced[0])};
+    if (page == pQolGeneral) return {kQol, (int)(sizeof kQol / sizeof kQol[0])};
+    return {};
+}
+template <class Add>
+inline void AddRows(int page, Add&& add) {
+    const List l = Of(page);
+    for (int i = 0; i < l.n; ++i) add(IdOf(l.p[i]));
+}
+// The heading over a row of that page (its id before MapId), "" = none, nullptr = the row is not in the page's list.
+inline const char* GroupOf(int page, int id) {
+    const List l = Of(page);
+    const char* g = "";
+    for (int i = 0; i < l.n; ++i) {
+        if (l.p[i].group) g = l.p[i].group;
+        if (IdOf(l.p[i]) == id) return g;
+    }
+    return nullptr;
+}
+// The experimental rows that are on now: out(row id as shown).
+template <class Out>
+inline void ExperimentsOn(Out&& out) {
+    const char* g = "";
+    for (const Place& p : kAdvanced) {
+        if (p.group) g = p.group;
+        if (g != kExperimental || p.id == kExpNote || p.id == kExpOff) continue;
+        const int id = secs::MapId(IdOf(p), false);
+        const N3SectionRowV3* r = secs::DataOf(id);
+        if (r && !(r->v2.flags & N3SEC_ROW_DISABLED) && r->raw[0] && strcmp(r->raw, p.off)) out(id);
+    }
+}
+inline int ExperimentN() {
+    int n = 0;
+    ExperimentsOn([&](int) { ++n; });
+    return n;
+}
+inline void ExperimentsOff() {
+    std::vector<int> on;
+    ExperimentsOn([&](int id) { on.push_back(id); });
+    int done = 0;
+    for (int id : on) done += secs::Reset(id);
+    if (!on.empty()) MLOG("Experimental settings: %d of %d switched off", done, (int)on.size());
+}
+}  // namespace optpage

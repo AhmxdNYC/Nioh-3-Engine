@@ -1,6 +1,6 @@
 // Stub modules for loader_smoke "faults"; the DLL's own file name says what it does. Reports.dll stands in for the Reports tool and
 // logs what the loader tells it. DllFault / DllProbe / DllRefuse fault in DllMain (Probe and Refuse under their own __try);
-// InitFault / InitOver fault in Nioh3Mod_Init (a bad pointer, a stack overflow).
+// InitFault / InitOver fault in Nioh3Mod_Init (a bad pointer, a stack overflow). InitRefuse says it cannot work.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <string.h>
@@ -38,6 +38,7 @@ extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
     if (Is("Reports.dll")) return api->svc_publish(N3_REPORTS_SVC, N3_REPORTS_VERSION, Table(), sizeof(N3ReportsApi), "Reports");
     if (Is("InitFault.dll")) *(volatile int*)nullptr = 1;
     if (Is("InitOver.dll")) return Deep(nullptr);
+    if (Is("InitRefuse.dll")) return 0;  // N3_CANNOT_WORK
     return 7;
 }
 

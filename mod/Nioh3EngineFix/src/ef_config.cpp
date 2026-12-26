@@ -81,7 +81,7 @@ void VrsDefaults(const wchar_t* f) {
     // keys, no new setting. Only the shipped VRS-off values (0 / 0) are flipped, once; the marker VrsHandheldDefaultV = 1
     // makes a later manual Off stick. Discrete GPUs: marker only, nothing changes. Unknown GPU class: retried next boot.
     if (I(L"Perf", L"VrsHandheldDefaultV", 0) < 1) {
-        const int uma = gpuopt::DefaultAdapterUma();
+        const int uma = gpuopt::DefaultAdapterUma(&Log);
         if (uma >= 0) {
             const bool flip = uma == 1 && I(L"Perf", L"VrsCeiling", 0) == 0 && I(L"Perf", L"VrsWideExclude", 0) == 0;
             if (flip) {
@@ -92,7 +92,7 @@ void VrsDefaults(const wchar_t* f) {
             Log("VRS handheld default (#150571): default GPU %s -> %s", uma ? "UMA/integrated" : "discrete",
                 flip ? "World shading ON (VrsCeiling 1, VrsWideExclude 70)" : "ini unchanged");
         } else {
-            Log("VRS handheld default (#150571): GPU class unknown (no D3D12 device) - ini unchanged, retry next boot");
+            Log("VRS handheld default (#150571): GPU class unknown - ini unchanged, retry next boot");
         }
     }
     if (I(L"Perf", L"VrsGuardFixV", 0) < 1) {
@@ -108,7 +108,7 @@ void VrsDefaults(const wchar_t* f) {
     // rule in vrsmenu::DefaultStrengthFlip. Only VRS-off inis (0 / 0, no Handheld preset) are flipped, once; the marker
     // VrsL2DefaultV = 1 makes a later manual Off stick. Unknown GPU class: retried next boot (same as the handheld default).
     if (I(L"Perf", L"VrsL2DefaultV", 0) < 1 && I(L"Perf", L"VrsHandheldDefaultV", 0) >= 1) {
-        const int uma = gpuopt::DefaultAdapterUma();
+        const int uma = gpuopt::DefaultAdapterUma(&Log);
         if (uma >= 0) {
             const bool flip = vrsmenu::DefaultStrengthFlip(I(L"Perf", L"VrsCeiling", 0), I(L"Perf", L"VrsWideExclude", 0),
                                                            extraperf::PresetWantsWorldShading(I(L"ExtraPerf", L"Preset", 0)), uma);
@@ -118,7 +118,7 @@ void VrsDefaults(const wchar_t* f) {
             Log("VRS level 2 default (#190505): default GPU %s -> %s", uma ? "UMA/integrated" : "discrete",
                 flip ? "World shading strength 2 ON (VrsCeiling 3, Selective high)" : "ini unchanged");
         } else {
-            Log("VRS level 2 default (#190505): GPU class unknown (no D3D12 device) - ini unchanged, retry next boot");
+            Log("VRS level 2 default (#190505): GPU class unknown - ini unchanged, retry next boot");
         }
     }
 }
@@ -185,6 +185,13 @@ void PerfDefaults(const wchar_t* f) {
         if (GetPrivateProfileIntW(L"GpuOpt", L"Barriers", -99999, f) == 2)
             g_migrateNote += patchdef::MigrateWrite(L"GpuOpt", L"Barriers", L"0", f);
         WritePrivateProfileStringW(L"Patches", L"PerfDefaultV", L"4", f);
+    }
+    // X1 shipped 0 (a controller plugged in later could be missed) and now ships 1 (pad_search.h finds it). Step 5: an explicit shipped 0
+    // flips once; a later manual 0 sticks.
+    if (I(L"Patches", L"PerfDefaultV", 0) < 5) {
+        if (GetPrivateProfileIntW(L"Patches", L"X1", -99999, f) == 0)
+            g_migrateNote += patchdef::MigrateWrite(L"Patches", L"X1", L"1", f);
+        WritePrivateProfileStringW(L"Patches", L"PerfDefaultV", L"5", f);
     }
 }
 
@@ -262,7 +269,7 @@ Config Load() {
     c.as0 = I(L"Patches", L"AS0", c.as0);
     effeatures::Load(lc, {&framewaits::kW3});
     effeatures::Load(lc, {&cpucaves::kB, &cpucaves::kPP, &cpucaves::kFPC, &cpucaves::kAABB, &cpucaves::kM1, &cpucaves::kM2, &cpucaves::kM2S, &fgopts::kFGQ, &fgopts::kFGA, &fgopts::kFGU});
-    effeatures::Load(lc, {&cpucaves::kJ1, &cpucaves::kX1, &cpucaves::kE1});
+    effeatures::Load(lc, {&cpucaves::kJ1, &cpucaves::kX1, &cpucaves::kPGR, &cpucaves::kVST, &cpucaves::kMPT, &stagewait::kSJW, &clothsolve::kCLS, &cpucaves::kE1, &presentwaits::kDPW});
     effeatures::Load(lc, {&kidswaits::kRD, &kidswaits::kMW, &kidswaits::kAW, &kidswaits::kAX, &kidswaits::kPD, &haptics::kHV});
     c.fc = std::clamp(I(L"Patches", L"FewCoresOnly", 1), 0, 2);  // #185936; default 1 (gated waits only on few cores)
     c.fcMaxCpus = std::clamp(I(L"Tuning", L"FewCores_MaxCpus", 4), 1, 64);
@@ -281,7 +288,7 @@ Config Load() {
     c.iats = I(L"Perf", L"IATS", c.iats);
     effeatures::Load(lc, {&loaderwaits::kLC, &loaderwaits::kLW, &loaderwaits::kMLM, &loaderwaits::kTSQ, &loaderwaits::kTSM, &loaderwaits::kUTM});
     effeatures::Load(lc, {&jobwakes::kWGTuning});
-    effeatures::Load(lc, {&jobwakes::kWF, &jobwakes::kJ2, &jobwakes::kNS, &jobwakes::kPFG, &objopt::kSFA, &objopt::kSFB, &objopt::kLRL, &objopt::kOPF, &objopt::kOBJN});
+    effeatures::Load(lc, {&jobwakes::kWF, &jobwakes::kJ2, &jobwakes::kNS, &jobwakes::kPFG, &objopt::kSFA, &objopt::kSFB, &objopt::kLRL, &objopt::kOPF, &objopt::kOBJN, &replaycuts::kGCV});
     effeatures::Load(lc, {&jobwakes::kNSTuning});
     c.loadOnly = I(L"Patches", L"LoadOnlyCpuFixes", c.loadOnly);
     c.rwbUser = jobwakes::set.rwb;

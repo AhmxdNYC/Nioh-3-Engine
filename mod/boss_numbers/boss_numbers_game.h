@@ -1,12 +1,13 @@
 // human 2026-12-03: Boss HP / Ki numbers on screen, game side. Included by training.c after negki_meter_game.h (uses g_bv_live of boss_vitals_game.h,
 // sampled every tick by BvSlotTick: HP the bar shows (NOFIN reserve excluded) and Ki). Read only, nothing is written to the game.
 // Drawing: like the negative Ki meter, a click-through topmost layered GDI window over the game, own thread. Shown while [Practice] BossNumbers = 1,
-// Practice is live, a Training / Boss Match boss slot has a live boss, the game is the foreground window and the mod menu is closed.
+// Practice is live, a Training / Boss Match boss slot has a live boss, the game is the foreground window and no menu is open (on Training's own pages it stays, beside the menu: common/panel_beside.h).
 // human 2026-12-18: also the game's own HUD boss bars (missions, Carnage / Depths, Picture Scroll bosses the native slots do not admit):
 // BnHudRows reads HP / Ki straight from each HUD boss actor (status +0x50 / +0x58 / +0xAC / +0xB0, read only) into the free rows.
 // Shift + Equals (KeyBossNumbers, boss_hotkeys_game.h) toggles BossNumbers.
 // Ini: [Practice] BossNumbers 0/1 (default 0, Boss page row 'Boss HP / Ki numbers'), BossNumbersX (672), BossNumbersY (66) in 1/1000 of the 16:9 picture.
 #include "boss_numbers.h"
+#include "../common/panel_beside.h"
 typedef struct { int show; uint64_t hc, hm; float kc, km; } BnRow;
 static BnRow g_bn[N3T_SLOTS]; static SRWLOCK g_bn_lock = SRWLOCK_INIT;
 static volatile LONG g_bn_ver, g_bn_thread, g_bn_any; static int g_cfg_bn_x = 672, g_cfg_bn_y = 66;
@@ -53,7 +54,7 @@ static void BnTick(int live) {
     if (any && !g_bn_thread && InterlockedExchange(&g_bn_thread, 1) == 0) { HANDLE t = CreateThread(0, 0, BnThread, 0, 0, 0); if (t) CloseHandle(t); else Log("BOSS NUMBERS: draw thread failed (%lu)", GetLastError()); }
 }
 #define BN_KEY RGB(255, 0, 255)
-static int g_bn_W, g_bn_H;
+static int g_bn_W, g_bn_H, g_bn_aside;
 static int BnCount(const BnRow* rows) { int n = 0; for (int s = 0; s < N3T_SLOTS; ++s) n += rows[s].show != 0; return n; }
 static void BnPaint(HDC dc, int w, int h) {
     BnRow rows[N3T_SLOTS]; AcquireSRWLockShared(&g_bn_lock); memcpy(rows, g_bn, sizeof rows); ReleaseSRWLockShared(&g_bn_lock);
@@ -68,6 +69,7 @@ static void BnPaint(HDC dc, int w, int h) {
         SetTextColor(dc, RGB(205, 185, 245)); N3StrokeText(dc, 0, y + g.pitch, l2, (int)strlen(l2), g.fontPx, adv);
         ++row;
     }
+    if (g_bn_aside) N3BesideNote(dc, 0, row * g.pitch * 2, g.fontPx, N3_BESIDE_NOTE);
 }
 static BOOL CALLBACK BnFind(HWND h, LPARAM lp) { (void)lp;
     DWORD pid; GetWindowThreadProcessId(h, &pid); if (pid != GetCurrentProcessId() || !IsWindowVisible(h) || (GetWindowLongPtrW(h, GWL_EXSTYLE) & WS_EX_TRANSPARENT) || h == g_bn_wnd || h == g_fd_wnd || GetWindow(h, GW_OWNER)) return TRUE;  // other mods' overlays are click-through
@@ -97,14 +99,14 @@ static DWORD WINAPI BnThread(LPVOID p) {
         if (!g_bn_game || !IsWindow(g_bn_game)) { g_bn_game = 0; EnumWindows(BnFind, 0); }
         BnRow rows[N3T_SLOTS]; AcquireSRWLockShared(&g_bn_lock); memcpy(rows, g_bn, sizeof rows); ReleaseSRWLockShared(&g_bn_lock);
         const int n = BnCount(rows);
-        const int want = g_pst.v[PS_BOSS_NUMBERS] && g_bn_any && n && g_bn_game && !IsIconic(g_bn_game) && GetForegroundWindow() == g_bn_game && !GateMenuOpen();
+        const int want = g_pst.v[PS_BOSS_NUMBERS] && g_bn_any && n && g_bn_game && !IsIconic(g_bn_game) && GetForegroundWindow() == g_bn_game && !N3OverlayHidden();
         if (!want) { if (shown) { ShowWindow(g_bn_wnd, SW_HIDE); shown = 0; } continue; }
         RECT cr; GetClientRect(g_bn_game, &cr); POINT o = {0, 0}; ClientToScreen(g_bn_game, &o);
         const BnGeo g = BnGeom(cr.right, cr.bottom, g_cfg_bn_x, g_cfg_bn_y);
         // the window starts at the text's left / top; BnPaint draws in window space, so hand it a geometry shifted to x 0 / top 0
         g_bn_W = cr.right; g_bn_H = cr.bottom;
-        const int ww = g.fontPx * 20, wh = g.pitch * 2 * n;
-        RECT want_r = {o.x + g.x, o.y + g.top, o.x + g.x + ww, o.y + g.top + wh};
+        int ww = g.fontPx * 20; const int px = N3PanelBeside(g.x, g.top, &ww, g.pitch * 2 * n, cr.right, cr.bottom, g.fontPx, &g_bn_aside), wh = g.pitch * (2 * n + g_bn_aside);
+        RECT want_r = {o.x + px, o.y + g.top, o.x + px + ww, o.y + g.top + wh};
         if (!shown || memcmp(&want_r, &last, sizeof last)) {
             SetWindowPos(g_bn_wnd, HWND_TOPMOST, want_r.left, want_r.top, ww, wh, SWP_NOACTIVATE | SWP_SHOWWINDOW);
             last = want_r; shown = 1; lastVer = -1;

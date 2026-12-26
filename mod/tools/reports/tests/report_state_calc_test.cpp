@@ -24,11 +24,11 @@ int main() {
 
     char out[2048];
     Format(nullptr, false, 0, out, sizeof out);
-    CHECK(strstr(out, "Nioh3Training: not loaded") && strstr(out, "Nioh3BossRematch: not loaded"));
+    CHECK(strstr(out, "Nioh3Training: not loaded") && strstr(out, "Nioh3BossRush: not loaded"));
 
     int64_t v[kCount] = {};
     Format(v, true, 50000, out, sizeof out);  // Core, no beats: both not running
-    CHECK(strstr(out, "Nioh3Training: not loaded (no report beat)") && strstr(out, "Nioh3BossRematch: not loaded (no report beat)"));
+    CHECK(strstr(out, "Nioh3Training: not loaded (no report beat)") && strstr(out, "Nioh3BossRush: not loaded (no report beat)"));
 
     v[kTrBeat] = 49000; v[kTrVersion] = 228; v[kTrMode] = 1; v[kTrActive] = 3; v[kTrSlots] = 2;
     int64_t* s1 = v + kTrSlot0 + 1 * kSlotFields;
@@ -36,11 +36,11 @@ int main() {
     s1[kCfg] = 1 | 0 << 1 | 75 << 8 | 100 << 20;
     v[kBrBeat] = 49500; v[kBrInMatch] = 1; v[kBrVersion] = 10506;
     Format(v, true, 50000, out, sizeof out);
-    CHECK(strstr(out, "Training version 228, session Boss Match, active bits 3"));
+    CHECK(strstr(out, "Training version 228, session boss fight, active bits 3"));
     CHECK(strstr(out, "summoned boss B: chr 0x1234ABCD HP 500/1000 Ki 40/80 live 1, infHP 1 infKi 0 HP% 75 Ki% 100"));
     CHECK(!strstr(out, "summoned boss A"));
     CHECK(strstr(out, "FIGHT lines in Nioh3Training.log"));
-    CHECK(strstr(out, "Boss Rematch version 1.5.6, in match 1"));
+    CHECK(strstr(out, "Boss Rush version 1.5.6, in a fight of One boss 1"));
 
     s1[kChr] = 0;
     Format(v, true, 50000, out, sizeof out);

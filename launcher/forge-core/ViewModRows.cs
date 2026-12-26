@@ -81,7 +81,9 @@ namespace Shrine {
 
         public string Key { get; private set; }
         public string Name { get; internal set; }        // null: no title line, only the mods
-        public string ActiveText { get; internal set; }
+        public string Empty { get; internal set; }       // said instead of rows while nothing is in it; else null
+        public bool HasMods { get { return Members.Count > 0; } }
+        public string ActiveText { get; internal set; }  // null while nothing is in it
         public bool Open { get; internal set; }
         public bool Last { get; internal set; }          // the group ends with it
         public IList<ModRow> Rows { get; internal set; }  // only filled while it is open
@@ -89,12 +91,13 @@ namespace Shrine {
         public void Flip() { Page.FlipPart(this); }
         public IList<ForgeMenuItem> Menu() { return Page.MenuOf(this); }
 
-        internal void Settle() { RaiseIfChanged(Name, ActiveText, Open, Last, string.Join("|", Rows.Select(r => r.File).ToArray())); }
+        internal void Settle() { RaiseIfChanged(Name, Empty, ActiveText, Open, Last, string.Join("|", Rows.Select(r => r.File).ToArray())); }
     }
 
     public sealed class ModRow : ViewObject {
         internal readonly ModsPage Page;
         internal Mod Item;
+        internal List<Mod> Members;  // a card: the mods it stands for; Item is null
 
         internal ModRow(ModsPage page, string file) { Page = page; File = file; Problems = new ModProblem[0]; }
 
@@ -104,24 +107,28 @@ namespace Shrine {
         public bool On { get; internal set; }
         public bool Conflict { get; internal set; }      // two copies are installed: no switch
         public string SwitchText { get; internal set; }  // On, Off or Conflict
-        public bool CanSwitch { get { return !Conflict; } }
+        public string WhyOff { get; internal set; }      // why it cannot be turned on, to show as text; else null
+        public bool CanSwitch { get { return !Conflict && WhyOff == null; } }
         public bool Dim { get; internal set; }
         public IList<ModProblem> Problems { get; internal set; }
         public bool DetailsOpen { get; internal set; }
         public ModDetails Details { get; internal set; }  // null while they are closed
         public string Category { get; internal set; }
         public string InsidePack { get; internal set; }
+        public bool IsCard { get { return Members != null; } }  // several mods shown as one: its switch is for all of them
+        public bool InCard { get; internal set; }        // one of the mods of the card above it
+        public string CardText { get; internal set; }    // on a card: "2 of 3 on"; else null
         public bool Last { get; internal set; }          // the last line of its group
         public DragUnit Drag { get; internal set; }
         public DropPlace Place { get; internal set; }
 
         public void Toggle() { Page.Toggle(this); }
         public void FlipDetails() { Page.ShowDetails(File, !DetailsOpen); }
-        public void PickIcon() { Page.AskIcon(this); }
+        public void PickIcon() { if (!IsCard) Page.AskIcon(this); }
         public IList<ForgeMenuItem> Menu() { return Page.MenuOf(this); }
 
         internal void Settle() {
-            RaiseIfChanged(Name, Tip, SwitchText, Dim, DetailsOpen, Details == null ? "" : Details.Signature, Category, InsidePack, Last,
+            RaiseIfChanged(Name, Tip, SwitchText, WhyOff, Dim, InCard, CardText, DetailsOpen, Details == null ? "" : Details.Signature, Category, InsidePack, Last,
                 string.Join("|", Problems.Select(p => p.Text + p.Tip).ToArray()));
         }
     }
@@ -138,6 +145,9 @@ namespace Shrine {
         public string SettingsText { get; internal set; }  // "Settings (12)", or null
         public string SettingsTip { get; internal set; }
         public ForgeLink SettingsLink { get; internal set; }
+        public string FolderText { get; internal set; }    // a folder of the mod with files for the player, or null
+        public string FolderTip { get; internal set; }
+        public Action OpenFolder { get; internal set; }
         public string Badge { get; internal set; }         // a warning about a mod that is off, or null
         public string BadgeTip { get; internal set; }
         public string FileText { get; internal set; }      // two copies: the file's name, or null
@@ -145,6 +155,8 @@ namespace Shrine {
         public string Description { get; internal set; }
         public string MetaText { get; internal set; }      // file, size, "Live in-game"; may be empty
         public IList<ModCombo> Combos { get; internal set; }
+        public IList<string> Files { get; internal set; }  // every file of the mod, as a path below the game folder
+        public string FilesText { get; internal set; }     // "12 files", or null
         public string Replaces { get; internal set; }      // outfits: which armor to equip, or null
         public string ReplacesTip { get; internal set; }
         public IList<ModOption> Options { get; internal set; }  // outfits: choices the mod ships
@@ -155,15 +167,16 @@ namespace Shrine {
 
         internal ModDetails() {
             Combos = new List<ModCombo>();
+            Files = new List<string>();
             Options = new List<ModOption>();
             Fixes = new List<ModFix>();
         }
 
         internal string Signature {
             get {
-                return Drawing + "\u001e" + string.Join("\u001e", new[] { Icon, TypeText, TypeTip, KeysText, SettingsText, SettingsTip, Badge, BadgeTip, FileText, ClashText, Description, MetaText, Replaces }
+                return Drawing + "\u001e" + string.Join("\u001e", new[] { Icon, TypeText, TypeTip, KeysText, SettingsText, SettingsTip, FolderText, Badge, BadgeTip, FileText, ClashText, Description, MetaText, Replaces }
                     .Concat(Combos.Select(c => c.Text + c.Lit)).Concat(Options.Select(o => o.Name + string.Join("|", o.Values.ToArray()) + o.Selected))
-                    .Concat(Fixes.Select(f => f.Text)).Concat(new[] { Body == null ? "" : Body.Signature }).ToArray());
+                    .Concat(Fixes.Select(f => f.Text)).Concat(Files).Concat(new[] { Body == null ? "" : Body.Signature }).ToArray());
             }
         }
     }
@@ -193,6 +206,11 @@ namespace Shrine {
 
     // The body under an outfit: every part as the mod wants it, or always hidden or shown.
     public sealed class OutfitBody {
+        readonly HashSet<string> open;
+        readonly string outfit;
+        internal OutfitBody(HashSet<string> open, string outfit) { this.open = open; this.outfit = outfit; }
+        // The Body tab is the open one, not the Outfit tab. Remembered for every outfit until Mod Forge closes.
+        public bool Open { get { return open.Contains(outfit); } set { if (value) open.Add(outfit); else open.Remove(outfit); } }
         public string TabText { get; internal set; }       // "Body", or "Body · 2" with two changed parts
         public string TabTip { get; internal set; }
         public string Note { get; internal set; }

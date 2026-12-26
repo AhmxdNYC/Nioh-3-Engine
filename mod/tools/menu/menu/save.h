@@ -1,4 +1,5 @@
 // ---- save (background thread: WritePrivateProfileString rewrites the file per key; Nioh3Menu.ini only) ------------------------------------
+#include "../../../common/save_diff_calc.h"
 struct SaveJob {
     std::wstring ini;                   // Nioh3Menu.ini
     std::vector<std::wstring> entries;  // section, key, value triples
@@ -8,8 +9,7 @@ volatile LONG g_saveErr = 0;
 ULONGLONG g_saveShownAt = 0;
 bool g_saveWatch = false;  // a save is on its way and nobody has seen how it ended
 
-DWORD WINAPI SaveThread(LPVOID p) {
-    SaveJob* job = static_cast<SaveJob*>(p);
+DWORD SaveRun(SaveJob* job) {  // one try; 0 or the first error
     DWORD err = 0;
     size_t ok = 0, same = 0;
     // B4 (audit M1): re-read the file right before writing. A key that already holds the value is left alone, so the
@@ -35,6 +35,17 @@ DWORD WINAPI SaveThread(LPVOID p) {
     if (err) MLOG("save: %zu of %zu keys written, first error %lu", ok, job->entries.size() / 3, err);
     else MLOG("save: %zu keys written to the ini (%zu already held that value)", ok, same);
     g_saveErr = (LONG)err;
+    return err;
+}
+std::vector<std::wstring> g_saveLeft;  // what a failed save could not write: SaveThread sets it before state 3, StartSave takes it
+DWORD WINAPI SaveThread(LPVOID p) {
+    SaveJob* job = static_cast<SaveJob*>(p);
+    DWORD err = SaveRun(job);
+    for (int i = 1; err && i < savediff::kSaveTries; ++i) {  // keys already written are left alone
+        Sleep(savediff::kSavePauseMs);
+        err = SaveRun(job);
+    }
+    if (err) g_saveLeft.swap(job->entries);
     InterlockedExchange(&g_saveState, err ? 3 : 2);
     delete job;
     return 0;
@@ -46,7 +57,6 @@ DWORD WINAPI SaveThread(LPVOID p) {
 // last save ran. StartSave writes only the keys whose value moved since (savediff::Pick), so a key the player never
 // touched in game keeps whatever Mod Forge or a hand edit put in the file while the game runs: no more boot-time
 // (g_boot*) values written over a newer edit.
-#include "../../../common/save_diff_calc.h"
 std::vector<std::wstring> g_saveBase;
 bool g_saveBaseValid = false;
 ULONGLONG g_saveBaseTick = 0;
@@ -110,6 +120,7 @@ void SaveBaseCapture() {
 
 // Present thread, every frame (ProcessShrineReload): keep the baseline current while nothing is being edited.
 void SaveBaseTick() {
+    if (g_saveState == 3 && !g_saveLeft.empty()) g_dirty = true;  // still unsaved: closing the menu tries again
     if (g_open || g_dirty || g_saveState == 1) return;
     const ULONGLONG now = GetTickCount64();
     if (g_saveBaseValid && now - g_saveBaseTick < 1000) return;
@@ -155,6 +166,8 @@ void StartSave() {
     // Catalog rows: only the ones edited since the last save. Store::Save clears their edited flag (store.h), so a row
     // edited once is not written again over a later Mod Forge edit.
     g_configValues.Save(kConfigSettings, add);
+    savediff::AddUnsaved(job->entries, g_saveLeft);
+    g_saveLeft.clear();
     InterlockedExchange(&g_saveState, 1);
     g_saveShownAt = 0;
     MLOG("save: writing %zu changed keys (%zu menu, %zu catalog; %zu checked)", job->entries.size() / 3, menuKeys,
@@ -171,6 +184,7 @@ void StartSave() {
     } else {
         MLOG("save: CreateThread failed (%lu)", GetLastError());
         g_saveErr = (LONG)GetLastError();
+        g_saveLeft.swap(job->entries);
         InterlockedExchange(&g_saveState, 3);
         delete job;
     }

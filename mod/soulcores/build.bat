@@ -3,6 +3,7 @@ rem Nioh3SoulCores.dll (TASK #195806; tools plan S25: the whole Soul Cores featu
 rem Static libstdc++ / libgcc: the game folder does not ship those DLLs.
 rem C side: crouchcancel.c (plain C) + soulcores.cpp (the swap, common/gamerva.h). C++ side (shared/gamerva.h, own sites / rvas):
 rem sc_base, sc_sites, sc_hooks, sc_gamerva, forms (the form hooks), sc_commands, sc_menu (the tab), sc_overlay, sc_dlc.
+call "%~dp0..\shared\link_check.bat" "%~dp0." || exit /b 1
 setlocal
 cd /d "%~dp0"
 if not exist build mkdir build
@@ -22,8 +23,7 @@ set CXW=-target x86_64-windows-gnu -mcx16 -fno-exceptions -fms-extensions -Xclan
 set SCX=-O0 -fno-sanitize=all %CXW%
 set CXF=-O2 %CXW%
 set CXC=-target x86_64-windows-gnu -mcx16 -O2 -fms-extensions -Xclang -fasync-exceptions -std=c++17 -Wall -Wno-unused-function -fvisibility=hidden
-py -m ziglang cc -target x86_64-windows-gnu -mcx16 -c -O2 -fms-extensions -Xclang -fasync-exceptions -Wall -Wno-unused-function crouchcancel.c -o build\crouchcancel.o
-if errorlevel 1 exit /b 1
+py -m ziglang cc -target x86_64-windows-gnu -mcx16 -c -O2 -fms-extensions -Xclang -fasync-exceptions -Wall -Wno-unused-function crouchcancel.c -o build\crouchcancel.o || exit /b 1
 py -m ziglang c++ %CXC% -c soulcores.cpp -o build\soulcores.o || exit /b 1
 for %%f in (sc_base sc_sites forms sc_commands sc_dlc) do (
     py -m ziglang c++ %SCX% -c %%f.cpp -o build\%%f.o || exit /b 1
@@ -32,13 +32,14 @@ for %%f in (sc_hooks sc_gamerva sc_menu sc_overlay sc_remote) do (
     py -m ziglang c++ %CXF% -c %%f.cpp -o build\%%f.o || exit /b 1
 )
 rem zig windows-gnu does not take --exclude-all-symbols or -static-libstdc++. -fvisibility=hidden plus dllexport keeps the exports.
-py -m ziglang c++ -target x86_64-windows-gnu -mcx16 -shared -O2 build\soulcores.o build\sc_base.o build\sc_sites.o build\sc_hooks.o build\sc_gamerva.o build\forms.o build\sc_commands.o build\sc_menu.o build\sc_overlay.o build\sc_dlc.o build\sc_remote.o build\crouchcancel.o -o build\Nioh3SoulCores.dll -lgdi32 -lmsimg32 -luser32
-if errorlevel 1 exit /b 1
+py -m ziglang c++ -target x86_64-windows-gnu -mcx16 -shared -O2 build\soulcores.o build\sc_base.o build\sc_sites.o build\sc_hooks.o build\sc_gamerva.o build\forms.o build\sc_commands.o build\sc_menu.o build\sc_overlay.o build\sc_dlc.o build\sc_remote.o build\crouchcancel.o -o build\Nioh3SoulCores.dll -lgdi32 -lmsimg32 -luser32 || exit /b 1
+rem what this mod's own manifest.ini has to say (that it parses is the core's test)
+py -I "%~dp0tests\manifest_test.py" || (echo ERROR: manifest_test failed & exit /b 1)
 rem the SEH guard, built with the form TUs' flags
 py -m ziglang c++ %SCX% tests\seh_inline_test.cpp -o build\seh_inline_test.exe || exit /b 1
 build\seh_inline_test.exe || exit /b 1
 rem pure logic + the shipped ini on a temp file (rule 8)
-for %%t in (sc_ini_shipped_test sc_dlc_calc_test form_tab_chord_test soul_core_api_test seal_data_hits_test seal_live_done_test) do (
+for %%t in (soul_damage_test sc_ini_shipped_test sc_dlc_calc_test form_tab_chord_test soul_core_api_test seal_data_hits_test seal_live_done_test steer_wall_test) do (
     py -m ziglang c++ -target x86_64-windows-gnu -mcx16 -std=c++17 -O1 -fms-extensions tests\%%t.cpp -o build\%%t.exe || exit /b 1
     build\%%t.exe >build\%%t.txt 2>&1 || (type build\%%t.txt & echo FAIL %%t & exit /b 1)
 )

@@ -9,6 +9,7 @@ Link state:
   declared    allowed, and the declaration is where the rules want it
   undeclared  breaks a rule: a problem
   broken      one end is missing (a key read that nobody writes, a service used that nobody publishes): a problem
+  blocked     one mod uses another one and the project owner has not said yes to it (modlinks.py): a problem
   odd         no rule broken, worth a look
   unresolved  found, but what it reaches is only known at run time
 """
@@ -19,17 +20,18 @@ import re
 import time
 from pathlib import Path
 
-from . import cscan
+from . import cscan, modlinks
 from .cscan import LIT, PARAM, PAT, UNRES
 from .tree import Repo, VPath
 
 HERE = Path(__file__).resolve().parent
 CODE_ROOT = HERE.parents[2]
-PROBLEM = ("undeclared", "broken")
+PROBLEM = ("undeclared", "blocked", "broken")
 KINDS = {
     "dll": "DLL lookup", "export": "DLL export call", "service": "Core service", "ctx": "Core ctx key", "page": "page / section",
     "manifest": "manifest line", "file": "another module's file", "source": "shared source", "feature": "Engine Fix feature edge",
     "switch": "on/off switch", "hook": "same game address", "object": "pipe / shared memory", "guard": "guard rule",
+    "approval": "entry in the list of approved links",
 }
 # what a call does with its key argument: name -> (kind, role, argument index). Every wrapper around these is found by the scan.
 OPS = {
@@ -291,16 +293,20 @@ class Engine:
         return "", 0
 
     # ------------------------------------------------------------ the scan
-    def scan(self, tree, want=None):
-        """want: only these kinds (a guard needs few of them); None = everything"""
+    def scan(self, tree, want=None, approvals=None):
+        """want: only these kinds (a guard needs few of them); None = everything. approvals: the text of another mod_links.json (tests)"""
         t0 = time.time()
         if len(self._eval) > 6000:
             self._eval.clear()
         S = _Scan(self, tree)
         S.run()
+        modules = S.modules()
+        text = approvals if approvals is not None else tree.read(modlinks.FILE) if tree.has(modlinks.FILE) else ""
+        if text or not tree.old:  # a commit from before this rule has no list, and nothing in it was blocked then
+            S.links += modlinks.gate(S.links, modules, text, link)
         links = [x for x in S.links if not want or x["kind"] in want]
         links.sort(key=lambda x: (x["kind"], x["from"].lower(), x["to"].lower(), x["name"], x["file"], x["line"]))
-        return Snapshot(tree.label, links, S.modules(), time.time() - t0)
+        return Snapshot(tree.label, links, modules, time.time() - t0)
 
     def worktree(self, files=None):
         return self.scan(self.repo.worktree(files))

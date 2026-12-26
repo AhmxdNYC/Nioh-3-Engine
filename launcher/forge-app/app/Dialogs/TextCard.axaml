@@ -1,0 +1,15 @@
+<d:Card xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:s="using:Shrine" xmlns:app="using:Forge.App" xmlns:d="using:Forge.App.Dialogs" x:Class="Forge.App.Dialogs.TextCard" x:DataType="s:ForgeTextQuestion">
+  <Border Classes="card" Width="460">
+    <StackPanel>
+      <TextBlock Classes="title" Text="{Binding Title}"/>
+      <TextBlock Classes="why" Text="{Binding Why}" IsVisible="{Binding Why, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="0,4,0,0"/>
+      <TextBlock Classes="label" Text="{Binding Label}" Margin="0,12,0,4"/>
+      <TextBox Name="Input" MaxLength="{Binding MaxLength}" PlaceholderText="{Binding Hint}" Padding="9,6" AutomationProperties.Name="{Binding Label}" TextChanged="Typed"/>
+      <TextBlock Name="Wrong" Classes="wrong" IsVisible="False" Margin="0,6,0,0"/>
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,18,0,0">
+        <Button Content="Cancel" Padding="16,7" Click="Cancel"/>
+        <Button Name="Save" Theme="{StaticResource PrimaryButton}" Content="{Binding Yes}" Padding="16,7" FontSize="{StaticResource fontButton}" Click="Accept"/>
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</d:Card>

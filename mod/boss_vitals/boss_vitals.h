@@ -15,10 +15,11 @@ enum { BV_INF_HP = 0, BV_INF_KI = 1, BV_HP_PCT = 2, BV_KI_PCT = 3, BV_REFILL = 4
 enum { BV_REQ_HP = 1, BV_REQ_KI = 2, BV_REQ_HP1 = 4 };  // HP1: human 2026-12-17 hotkey 'boss to 1 HP'
 typedef struct { int infHp, infKi, hpPct, kiPct; } BvCfg;
 static inline void BvDefaults(BvCfg* c) { c->infHp = 0; c->infKi = 0; c->hpPct = 100; c->kiPct = 100; }
-// human #122116: a new Training boss in a Practice session starts with infinite health + Ki; a Boss Match does not.
-// human 2026-11-29: a boss summoned outside any session no longer does (it healed 2 s after the hits stopped and could not die: "spawned
-// bosses heal or get revived"). The mods never change a boss's health / Ki unless the player turns it on (Practice, menu Boss health and Ki).
-static inline int BvDummyInf(int cfg, int active, int practice) { return cfg && active && practice; }
+// human #122116 / 2026-12-23: a boss Training puts there is a dummy (starts idle, infinite health): in a Practice session and when added without one.
+// Not in a Boss Match or Boss Rush: a session that is not Practice, or a match that runs as its own mission (session.match_held).
+static inline int BvDummy(int active, int practice, int match) { return active ? practice : !match; }
+// This replaces the 2026-11-29 rule "no session = its own health" (then: "spawned bosses heal or get revived"); the choice is one row on its page and is
+// kept ([Summon] BossInfiniteHealth). Infinite Ki stays with Practice sessions: without one a boss keeps its own Ki.
 static inline int BvClampPct(int v, int lo) { return v < lo ? lo : v > 100 ? 100 : v; }
 // Left / Right steps: 0 (Ki only), 1, 5, 10, 20, ... 100 (A on the menu row re-applies the shown value).
 static inline int BvStepPct(int v, int dir, int lo) {
@@ -68,7 +69,7 @@ static inline uint64_t BvHpRaw(uint64_t target, uint64_t max, int64_t off, int* 
 // human #127382 '[Training] BossRefillDelayMs' (default 2000): with Infinite boss health / Ki ON the bar goes down as the player hits, so the damage
 // done is visible; once the value has not dropped for the delay it is refilled to the Set HP % / Ki % level at once. 0 = the old instant refill.
 // 'Being hit' = the value read this tick is below the one read last tick (runtime values, no input). HP and Ki each have their own timer.
-// The boss never dies meanwhile: BvHpFloorDmg (HP damage hook) cuts a hit so the HP the bar shows stays >= 1. Ki: BvKiFloorAmt (Ki damage hook)
+// The boss never dies meanwhile: BvHpFloorDmg (HP damage hook) cuts a hit so the HP the bar shows stays >= BvHpLowest. Ki: BvKiFloorAmt (Ki damage hook)
 // keeps the old break rule: a hit big enough to break the boss AT its Ki level still breaks it (as with the instant refill); smaller hits,
 // however many land before the refill, stop at Ki 0.5 instead of breaking it.
 typedef struct { int valid, hit; uint32_t at; double last; } BvTimer;
@@ -80,6 +81,12 @@ static inline int BvRefillDue(BvTimer* t, double cur, uint32_t now, int delayMs,
     if (delayMs <= 0) { t->hit = 0; return 1; }
     if (t->hit && now - t->at < (uint32_t)delayMs) return 0;
     t->hit = 0; return 1;
+}
+// Lowest HP a hit may leave with infinite health: 5 % of the maximum, or half of a lower Set HP % level. Not 1: at 1 HP the boss drops into its
+// death-blow state, which looks like dying (Jakotsu-baba, 2026-12-23 23:47:58).
+static inline uint64_t BvHpLowest(uint64_t max, int pct) {
+    const uint64_t f = max / 20, half = BvHpTarget(max, pct) / 2, v = half < f ? half : f;
+    return v < 1 ? 1 : v;
 }
 static inline int BvFloorOn(int inf, int delayMs) { return inf && delayMs > 0; }
 // HP damage cut: cur = real HP, floor = lowest real HP allowed (1 + the NOFIN hidden reserve). Returns the damage to apply.

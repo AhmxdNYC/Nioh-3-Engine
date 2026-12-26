@@ -16,6 +16,7 @@ typedef unsigned long DWORD;
 #define Log(...) ((void)0)
 static DWORD tick = 1000; static DWORD GetTickCount(void) { return tick; }
 static struct { int active, arena, practice; float bp[3]; } g_tr;
+static int g_watch; static uint32_t g_watch_id; static struct { int active; uint32_t id; } g_bm;
 static uint8_t gs[3]; static const uint8_t* GameState(void) { return gs; }
 static float act[5][8]; static int inTable[5] = {1,1,1,1,1}; static uint64_t B;
 static uint64_t Grva(uint64_t r) { return r; }
@@ -65,6 +66,10 @@ int main(void) {
     assert(lastDel != (uint64_t)act[0] && lastDel != (uint64_t)act[1]);
     tick += 1000; ByTick(); assert(dels == 2);  // still in the table a second later: not deleted twice
     gs[2] = 1; ByTick(); gs[2] = 0; tick += 1000; ByTick(); assert(dels == 4);  // after a load the list is fresh
+    // our own boss before anything listed it (2026-12-23): named by the spawn being watched or by the boss mode
+    *(uint32_t*)(act[2] + 4) = 0x900; *(uint32_t*)(act[3] + 4) = 0x901; g_watch = 1; g_watch_id = 0x900; g_bm.active = 1; g_bm.id = 0x901;
+    gs[2] = 1; ByTick(); gs[2] = 0; dels = 0; tick += 1000; ByTick(); assert(dels == 0);
+    g_watch = 0; g_bm.active = 0; tick += 1000; ByTick(); assert(dels == 2);
     puts("PASS practice-bystander: Practice arena holds nearby world actors, releases on session end, drops on load, Boss Match untouched");
     return 0;
 }

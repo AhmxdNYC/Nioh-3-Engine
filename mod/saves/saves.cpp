@@ -17,6 +17,7 @@
 #include "../shared/abi/n3svc.h"
 #include "../shared/abi/present_abi.h"
 #include "../shared/abi/saves_abi.h"
+#include "../shared/code_ready.h"
 #include "../shared/gamerva.h"
 #include "../shared/known_build.h"
 #include "poll_source_calc.h"
@@ -82,22 +83,27 @@ int32_t PresentStep(void*, void*, uint32_t*, uint32_t*, const void*, int32_t rol
 }
 void TickStep(void*) { Step(pollsrc::kTick); }
 
-// SteamStub decrypts .text after we load: wait until the code the title gate checks is there (found by pattern on any build).
-bool WaitDecrypted() {
-    static const char* const kTopMode = "48 8B 15 ?? ?? ?? ?? 33 C0 48 85 D2 74 1C 4C 8B 42 08 4C 39 02 74 13 49 8B 50 F8 48 85 D2 74 0A 48 8B 01 48 39 42 08 0F 94 C0 C3";
-    if (!g_core || !g_core->sig_scan) return false;
-    for (const ULONGLONG t0 = GetTickCount64(); GetTickCount64() - t0 < 60000; Sleep(250))
-        if (g_core->sig_scan(kTopMode)) return true;
-    return false;
+// SteamStub decrypts .text after we load: wait until all of it is there (shared/code_ready.h). Verify looks every address up once, so
+// one that is still packed then is lost for the session.
+codeready::Result WaitDecrypted() {
+    codeready::Result r{0};
+    if (g_core && g_core->sig_scan)
+        r = codeready::Wait([](const char* s) { return g_core->sig_scan(s) != 0; }, [] { return (uint32_t)GetTickCount(); },
+                            [](uint32_t ms) { Sleep(ms); });
+    gamerva::g_missWhy = r.Why();
+    return r;
 }
 
 DWORD WINAPI Worker(void*) {
     const bool known = n3kb_classify(g_base) != N3KB_UNKNOWN;
     gamerva::Init(g_base, known, &Log);
     const ULONGLONG t0 = GetTickCount64();
-    const bool ready = WaitDecrypted();
-    Log(ready ? "code is decrypted (%llu ms)" : "the title screen's code was not found within %llu ms - save actions stay locked on this game version",
-        GetTickCount64() - t0);
+    const codeready::Result code = WaitDecrypted();
+    if (code.All())
+        Log("code is decrypted (%llu ms)", GetTickCount64() - t0);
+    else
+        Log("code did not reach the expected state within %llu ms (%d of %d check spots found: %s) - save actions stay locked where an address is missing",
+            GetTickCount64() - t0, code.found, codeready::kSpotN, code.Why());
     gamerva::Verify();
     savespage::Lock();
     savefiles::Configure(reinterpret_cast<uint8_t*>(g_base), known, g_ini, &Log);

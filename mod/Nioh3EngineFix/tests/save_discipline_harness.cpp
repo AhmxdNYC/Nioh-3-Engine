@@ -19,6 +19,20 @@ static void Put(const std::wstring& ini, const wchar_t* s, const wchar_t* k, con
     WritePrivateProfileStringW(s, k, v, ini.c_str());
     WritePrivateProfileStringW(nullptr, nullptr, nullptr, ini.c_str());
 }
+// Another program has the file open and lets nobody else in: for ms, or until Release().
+struct Hold {
+    HANDLE f, t = nullptr;
+    explicit Hold(const wchar_t* path, DWORD ms = 0) : f(CreateFileW(path, GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr)) {
+        if (ms) t = CreateThread(nullptr, 0, [](void* p) -> DWORD { Hold* h = static_cast<Hold*>(p); Sleep(h->ms_); CloseHandle(h->f); return 0; }, (ms_ = ms, this), 0, nullptr);
+    }
+    void Release() {
+        if (t) { WaitForSingleObject(t, INFINITE); CloseHandle(t); }
+        else CloseHandle(f);
+        t = nullptr;
+    }
+    bool Held() const { return f != INVALID_HANDLE_VALUE; }
+    DWORD ms_ = 0;
+};
 static bool WaitSave() {
     const ULONGLONG deadline = GetTickCount64() + 10000;
     while (menu::g_saveState == 1 && GetTickCount64() < deadline) Sleep(1);
@@ -125,8 +139,9 @@ int wmain(int argc, wchar_t** argv) {
     };
     const int hud = row("Menu", "InputDisplay"), ctl = row("General", "ControllerFeatures");
     int other = -1;
-    for (int i = 0; i < menu::kPlaceN; ++i) if (!strcmp(catplace::kRows[i].key, "ReBarNotice")) other = i;
+    for (int i = 0; i < menu::kPlaceN; ++i) if (!strcmp(menu::catplace::kRows[i].key, "ReBarNotice")) other = i;
     Require(hud >= 0 && ctl >= 0 && other >= 0 && row("General", "ReBarNotice") < 0, "the rows exist, each with its owner");
+    Put(ini, L"General", L"ReBarNotice", L"1");  // the player has Engine Fix too
     const auto before = std::filesystem::file_size(ini);
     menu::SaveBaseCapture();
     for (int i : {hud, ctl}) menu::ChangeConfig(i, 0);
@@ -148,6 +163,31 @@ int wmain(int argc, wchar_t** argv) {
     menu::ShrineReadSnapshot(menuIni, snap);
     Require(menu::g_cfg.panelCols == 90, "PanelWidth comes from Nioh3Menu.ini");
     Require(snap.cfg[(size_t)row("Overlay", "FpsCounter")] != "7", "the reload reads FpsCounter from Nioh3Menu.ini");
+
+    // --- 5. Another program holds the ini while the menu saves: the save waits for it.
+    {
+        const std::wstring was = Get(menuIni, L"Overlay", L"FpsCounter"), other = was == L"1" ? L"0" : L"1";
+        menu::Change(menu::kFps, 0);
+        Hold h(menuIni.c_str(), 600);
+        Require(h.Held(), "the test holds the ini");
+        menu::StartSave();
+        Require(WaitSave(), "save 5 waited until the ini was free");
+        h.Release();
+        Require(Get(menuIni, L"Overlay", L"FpsCounter") == other, "the change made while the ini was held is saved");
+
+        // --- 6. Held longer than a save tries: it fails, stays unsaved, and the next close writes it with no new press.
+        menu::Change(menu::kFps, 0);
+        Hold h2(menuIni.c_str());
+        menu::StartSave();
+        Require(h2.Held() && !WaitSave() && menu::g_saveState == 3, "save 6 fails while the ini stays held");
+        h2.Release();
+        menu::SaveBaseTick();  // every frame with the menu closed
+        Require(menu::g_dirty, "a failed save stays unsaved");
+        menu::StartSave();
+        Require(WaitSave(), "save 7 completed");
+        Require(Get(menuIni, L"Overlay", L"FpsCounter") == was, "the change of the failed save is written by the next one");
+        Require(menu::g_saveLeft.empty() && !menu::g_dirty, "nothing left over");
+    }
 
     // --- 7. Closing the menu asks the other mods' sections to save, whatever inis there are: no menu ini, Engine Fix not installed.
     menu::g_menuIni.clear();

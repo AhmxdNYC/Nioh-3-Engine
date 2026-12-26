@@ -11,10 +11,12 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import time
 from typing import Callable, Dict, List, Optional, Tuple
 import uuid
 
+import color_list
 import forge_layout
 import mod_catalog
 import shrine_lib as lib
@@ -29,7 +31,7 @@ CATALOG_CANDIDATES = (
 )
 
 # B8: Boss Rematch applies its live flags when it re-reads its ini: at every menu open, and once a second while the menu is open
-BOSS_REMATCH_LIVE_NOTE = "Applies live (when the Boss Rematch menu opens)"
+BOSS_REMATCH_LIVE_NOTE = "Applies live (when the One boss page opens)"
 LIVE_LEGACY_IDS = {
     "kvrr", "kframewarp", "khitstop", "kw3", "kw3mode", "kr1", "kl1", "kf1", "kwk", "klat",
     "kfps", "kframetime", "kspeed", "kpos", "kscale", "koffx", "koffy",
@@ -227,7 +229,19 @@ class SettingItem:
     is_yaml: bool = False
     yaml_path_key: str = ""
     yaml_fallback_path: str = ""
+    color_parts: Optional[list] = field(default=None, repr=False, compare=False)  # a colour: its hue, saturation, brightness (color_list)
+    color_of: Optional["SettingItem"] = field(default=None, repr=False, compare=False)  # one of those three: its colour
+    sets_all: bool = False  # the row for every colour of its mod at once (Sets=all)
+    color_sets: Optional[list] = field(default=None, repr=False, compare=False)  # those colours
+    color_all: Optional["SettingItem"] = field(default=None, repr=False, compare=False)  # a colour: that row
     third_party: bool = False  # no shipped default: the first seen value is the default (ini_defaults)
+
+    @property
+    def tucked(self) -> bool:  # the three sliders of a colour are there for "My own colour" only
+        return self.color_of is not None and self.color_of.display_value() != color_list.OWN
+
+    def shown(self, advanced: bool) -> bool:
+        return (advanced or not self.experimental) and not self.tucked
 
     @property
     def is_modified(self) -> bool:
@@ -299,6 +313,9 @@ def look_armed(raw: str) -> bool:
         return False
 
 
+LOOSE_HEADING = "Installed Mods"
+
+
 def _poll_text(ms: int) -> str:
     """IniPollMs= in a manifest: the mod re-reads its rows' ini keys about that often while the game runs. "~0.5 s", or "" (the rows
     then say "Applies on next launch")."""
@@ -306,13 +323,13 @@ def _poll_text(ms: int) -> str:
 
 
 # Training reads its ini once at startup, except these [Practice] keys (mod/practice/practice_stats_game.h kPstKey,
-# re-read by PstIniPoll about every second). Same list as Settings.cs TrainingPracticePolled.
+# re-read by PstIniPoll about every second). Same list as "live" of Nioh3Training in catalog.json (the new Mod Forge reads that one).
 # 2.0.28 (tools batch B): the Frame Meter's keys live in its own Mods/FrameMeter/Nioh3FrameMeter.ini [FrameMeter] (FRAME_METER_OWN_INI,
 # re-read by the meter about every second); the Style / DPS meters' in Nioh3StyleMeter.ini / Nioh3DpsMeter.ini (their manifests' Ini=).
 TRAINING_PRACTICE_POLLED = {k.lower() for k in (
     "PlayerInfiniteKi DamageDealtPct DamageTakenPct BossKiDrainPerSec BossSpeedPct PlayerInfiniteNinjutsu PlayerSpeedPct "
     "KiDamageDealtPct OneHitKiBreak HoldKiBreak KiLog HoldKiBreakV2 KiFloorDepth PlayerInfiniteSoulCore "
-    "SoulCoreDamagePct SoulCoreTransformDamagePct DarkRealm BossNumbers").split()}
+    "DarkRealm BossNumbers").split()}
 FRAME_METER_OWN_INI = ("Mods", "FrameMeter", "Nioh3FrameMeter.ini")
 
 
@@ -596,12 +613,20 @@ class SettingsStore:
             self._add_look_category(cf_ini, self._rel(cf_ini), get_val)
             cam_ini = self.resolve_module_ini("Nioh3CamKiProbe")
             self._add_cam_category(cam_ini, self._rel(cam_ini), get_val)
-            br_ini = self.resolve_module_ini("Nioh3BossRematch")
-            self._load_catalog_mod(cat, "Nioh3BossRematch", "Boss Rematch", br_ini, self._rel(br_ini), False, get_val)
+            for stem, mod in cat.items():
+                for page in mod.get("pages", ()):
+                    if page["source"] not in ("Look", "CamKi"):  # these two have their own lists here
+                        self._add_page(stem, page, get_val)
+            br_ini = self.resolve_module_ini("Nioh3BossRush")
+            self._load_catalog_mod(cat, "Nioh3BossRush", "Boss Rush", br_ini, self._rel(br_ini), False, get_val)
+        self._combo_rows, self._manifest_titles = [], {}
         self._load_manifests(get_val)
+        self._add_combo_rows()
         self._load_training_categories()
         self._load_installed_mod_inis()
         self._load_community_yaml_and_charts()
+        for c in self.categories:
+            color_list.link(c.items)
 
     def _load_community_yaml_and_charts(self) -> None:
         """Generic community YAML (including hex-catalog SkillConfig) + PNG reference chart discovery."""
@@ -873,7 +898,7 @@ class SettingsStore:
         except OSError:
             return
         norm = os.path.normcase(os.path.abspath(ini_path))
-        shown = {(it.section.lower(), it.key.lower()) for c in self.categories for it in c.items
+        shown = {(it.section.lower(), it.key.lower()) for it in [i for c in self.categories for i in c.items] + [r[0] for r in self._combo_rows]
                  if it.ini_path and os.path.normcase(os.path.abspath(it.ini_path)) == norm}
         disp = self._rel(ini_path)
         by_sec: Dict[str, SettingCategory] = {}
@@ -885,7 +910,8 @@ class SettingsStore:
                 comments = []
                 continue
             if line[0] in (";", "#"):
-                comments.append(line[1:].strip())
+                if not re.fullmatch(r"type:\s*(number|switch|text)", line[1:].strip(), re.I):  # for Mod Forge, not for the reader
+                    comments.append(line[1:].strip())
                 continue
             if line[0] == "[" and "]" in line:
                 sec, comments = line[1:line.index("]")].strip(), []
@@ -1090,6 +1116,8 @@ class SettingsStore:
         for i in cats:
             if is_ef and cats[i].id.partition(":")[2] in MENU_GROUPS:
                 cats[i].group = "Mod Menu"
+                own = cats[i].id.partition(":")[2]
+                cats[i].items.sort(key=lambda item: item.section != own)  # the rows that came from another page go after its own
         for i in sorted(cats, key=lambda i: (cats[i].group != group, i)):
             if cats[i].items:
                 self.categories.append(cats[i])
@@ -1144,7 +1172,8 @@ class SettingsStore:
             ("CamYawDeg", "Rotate camera (degrees)", "Yaw offset (-180..180).", "0", -180, 180, 5),
             ("CamPitchDeg", "Tilt camera (degrees)", "Pitch offset (-80..80).", "0", -80, 80, 5),
             ("CamFloorMargin", "Camera floor gap", "Floor/wall clearance (0..100).", "15", 0, 100, 5),
-            ("LockOnStrength", "Lock-on camera (%)", "0 = static, 100 = game default snap.", "100", 0, 100, 10),
+            ("LockOnPull", "Lock-on strength", "Turn to the enemy: 0 = the game's own, -100 = none, 100 = three times as fast.", "0", -100, 100, 10),
+            ("LockOnStrength", "Camera in grabs / finishers (%)", "Grabs and finishers only: 0 = the camera does not follow, 100 = the game's own.", "100", 0, 100, 10),
         ):
             cat.items.append(SettingItem(
                 id=f"CamKi:CamKiProbe.{k}", source="CamKi", ini_path=cam_ini, ini_display=cam_disp,
@@ -1154,9 +1183,31 @@ class SettingsStore:
             ))
         self.categories.append(cat)
 
+    def _add_page(self, stem: str, page: dict, get_val) -> None:
+        """A page of switches that a mod describes whole in its catalog entry ("pages", = AddPage in Settings.cs)."""
+        ini, source, every = self.resolve_module_ini(stem), page["source"], page["everyMs"] / 1000
+        cat = SettingCategory(f"{source}:{page['id']}", page["name"], page["group"], ini, self._rel(ini), False)
+        for r in page["rows"]:
+            sec, key = r["section"], r["key"]
+            cat.items.append(SettingItem(
+                id=f"{source}:{sec}.{key}", source=source, ini_path=ini, ini_display=cat.ini_display, section=sec, key=key,
+                label=r["label"], help=r["help"], default=r["default"], value=get_val(ini, sec, key, r["default"]), kind=r["kind"],
+                live=bool(r.get("live")), apply_note=f"Applies live (~{every:g} s)" if r.get("live") else "Applies on next launch",
+                needs_engine_signal=False,
+            ))
+        self.categories.append(cat)
+
     def _load_manifests(self, get_val) -> None:
         for group in ("Mods", "Performance"):
             self._load_manifests_in(group, get_val)
+
+    def _add_combo_rows(self) -> None:
+        """The rows with ForCombo= (n3manifest.h) stand on Mod Combos' page only (= AddComboRows in Settings.cs)."""
+        page = next((c for c in self.categories if c.id.lower() == "manifest:modcombos"), None)
+        for item, mod, partner in self._combo_rows if page else ():
+            names = [self._manifest_titles.get(n.lower()) or re.sub(r"(?<=[a-z])(?=[A-Z])", " ", n) for n in (mod, partner)]
+            item.label = f"{names[0]} + {names[1]}: {item.label}"
+            page.items.append(item)
 
     def _load_manifests_in(self, group: str, get_val) -> None:
         mdir = lib._named(self.root, group)
@@ -1172,8 +1223,14 @@ class SettingsStore:
             if not mf or not os.path.isfile(mf) or lib._is_link(mf):
                 continue
             cat = self._parse_manifest(group, folder, mf, get_val)
-            if cat and cat.items:
-                self.categories.append(cat)
+            if not cat or not cat.items:
+                continue
+            # below the last page of its heading, which keeps its spelling; a new heading stands before the pages that have none
+            same = [i for i, c in enumerate(self.categories) if c.group.lower() == cat.group.lower()]
+            loose = [i for i, c in enumerate(self.categories) if c.group == LOOSE_HEADING]
+            if same:
+                cat.group = self.categories[same[-1]].group
+            self.categories.insert(same[-1] + 1 if same else loose[0] if loose else len(self.categories), cat)
 
     def _parse_manifest(self, group: str, folder: str, mf_path: str, get_val) -> Optional[SettingCategory]:
         try:
@@ -1183,7 +1240,7 @@ class SettingsStore:
                 text, _ = lib._decode_ini_bytes(f.read())
         except OSError:
             return None
-        mod_name, display, tab, ini_name, ini_root = folder, "", "", "", False
+        mod_name, display, tab, ini_name, ini_root, heading = folder, "", "", "", False, ""
         poll_ms = -1
         rows: List[Dict[str, str]] = []
         cur: Optional[Dict[str, str]] = None
@@ -1218,10 +1275,13 @@ class SettingsStore:
                     ini_name = v
                 elif kl == "iniin":
                     ini_root = v.lower() == "root"
+                elif kl == "settingsheading":
+                    heading = v if len(v) <= 40 and v.lower() != LOOSE_HEADING.lower() else ""
                 elif kl == "inipollms" and v.isdigit():
                     poll_ms = int(v)
             elif block == 2 and cur is not None:
                 cur[kl] = v
+        self._manifest_titles[mod_name.lower()] = display or tab or mod_name
         if not rows:
             return None
         if not ini_name:
@@ -1231,10 +1291,10 @@ class SettingsStore:
         ini_path = self._resolve_manifest_ini(group, folder, ini_name, ini_root)
         ini_disp = self._rel(ini_path)
         title = display or tab or mod_name
-        cat = SettingCategory(f"Manifest:{mod_name}", title, "Installed Mods", ini_path, ini_disp, False)
+        cat = SettingCategory(f"Manifest:{mod_name}", title, heading or LOOSE_HEADING, ini_path, ini_disp, False)
         known = mod_catalog.shipped_find(mod_name)  # an older manifest of ours does not say it yet
         poll = _poll_text(poll_ms if poll_ms >= 0 else known.ini_poll_ms if known else 0)
-        for r in rows:
+        for r in (part for row in rows for part in color_list.rows(row)):
             rtype = r.get("type", "").lower()
             label = r.get("label", "")
             sec = r.get("section", "")
@@ -1251,6 +1311,7 @@ class SettingsStore:
                 live=bool(poll), apply_note=f"Applies live ({poll})" if poll else "Applies on next launch",
                 needs_engine_signal=False,
             )
+            item.sets_all = r.get("sets", "").lower() == "all"
             if rtype == "toggle":
                 item.kind = "toggle"
             elif rtype == "slider":
@@ -1268,7 +1329,10 @@ class SettingsStore:
                 item.kind = "text"  # copy rows too: a box is where text can be selected and copied
             else:
                 continue
-            cat.items.append(item)
+            if r.get("forcombo"):
+                self._combo_rows.append((item, mod_name, r["forcombo"]))
+            else:
+                cat.items.append(item)
         return cat
 
     def _write_yaml_atomic(self, target_path: str, fallback_path: str, edits: List[Tuple[str, str]]) -> None:
@@ -1348,7 +1412,10 @@ class SettingsStore:
         if item.is_yaml:
             self._write_yaml_atomic(item.ini_path, item.yaml_fallback_path, [(item.yaml_path_key, val)])
         else:
-            write_ini_atomic(self.root, item.ini_path, [(item.section, item.key, val)])
+            more = color_list.together(item, val)
+            write_ini_atomic(self.root, item.ini_path, [(item.section, item.key, val)] + [(o.section, o.key, v) for o, v in more])
+            for other, v in more:
+                other.value = v
         item.value = val
         running = is_game_running()
         wrote_trigger = False

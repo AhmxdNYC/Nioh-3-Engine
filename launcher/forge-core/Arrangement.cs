@@ -159,7 +159,7 @@ namespace Shrine {
                     string path = EngineLayout.At(library.Root, "shrine-layout.json");
                     string temp = path + "." + Guid.NewGuid().ToString("N");
                     try {
-                        File.WriteAllText(temp, new JavaScriptSerializer().Serialize(groups), new UTF8Encoding(false));
+                        AtomicIo.WriteBeside(temp, path, new JavaScriptSerializer().Serialize(groups));
                         AtomicIo.PutInPlace(temp, path);
                     } finally {
                         if (File.Exists(temp)) File.Delete(temp);

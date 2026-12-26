@@ -18,7 +18,7 @@ except ImportError:       # source tree: the one copy is release/engine_layout.p
 FOLDER = engine_layout.FOLDER
 # Our own names start with one of these and end there or go on with . _ -: every module's file name (mod_catalog) and the rest here.
 OTHER_STEMS = (
-    "Nioh3Engine", "Nioh3DarkRealm", "Nioh3ModForge", "Nioh3Updater", "Nioh3ModEvents", "Nioh3CrashReports", "Nioh3Reports",
+    "Nioh3Engine", "Nioh3DarkRealm", "Nioh3BossRematch", "Nioh3ModForge", "Nioh3Updater", "Nioh3ModEvents", "Nioh3CrashReports", "Nioh3Reports",
     "Nioh3FightRecorder", "Nioh3Mod", "Nioh3-Mod-Forge", "Nioh3-old-asi-backup", "Nioh3-Emergency-Report", "nioh3-update", "SaveSlots",
 )
 STEMS = tuple(m.dll.rsplit(".", 1)[0] for m in mod_catalog.SHIPPED) + OTHER_STEMS

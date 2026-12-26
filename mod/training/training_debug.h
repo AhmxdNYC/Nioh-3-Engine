@@ -50,35 +50,34 @@ static int DbgShot(const char* tag, char* out, int cap) {
     return ok;
 }
 static volatile LONG* DbgStopCounter(void) { uint64_t g = 0; if (!GrRd64(Grva(0x4759910), &g) || !g) return 0; return (volatile LONG*)(g + (TrIsDlc2() ? 0x598u : 0x590u) + 4 * 3); }
+#include "../common/stop_request.h"
 #include "../common/game_time.h"  // DbgTimeScale (shared with the Combat tool)
 static __attribute__((noinline)) void DbgFreeze(int on) {
     volatile LONG* c = DbgStopCounter(); if (!c) { Log("DBG FREEZE: no frame manager"); return; }
     __try {
-        if (on) { InterlockedIncrement(c); InterlockedExchange(&g_dbg_frozen, 1); }
-        else { LONG v; do { v = *c; if (v <= 0) break; } while (InterlockedCompareExchange(c, v - 1, v) != v); InterlockedExchange(&g_dbg_frozen, 0); }
+        if (on) { N3StopAdd(c); InterlockedExchange(&g_dbg_frozen, 1); }
+        else { N3StopTake(c); InterlockedExchange(&g_dbg_frozen, 0); }
     } __except (EXCEPTION_EXECUTE_HANDLER) { Log("DBG FREEZE: stop counter write faulted"); }
 }
 static DWORD WINAPI DbgThread(LPVOID p) {
-    (void)p; int fWas = 1, bWas = 1;  // ignore keys already held at start
-    Log("DBG hotkeys (#9658): freeze VK 0x%X, BUG HERE VK 0x%X, shots -> %s", g_dbg_freeze_vk, g_dbg_bug_vk, g_dbg_dir);
+    (void)p; static N3Key kFreeze, kBug;  // this thread's own: it takes screenshots, and BUG HERE has to work when the game thread hangs
+    Log("DBG hotkeys (#9658): freeze and BUG HERE on, shots -> %s", g_dbg_dir);
     for (;;) {
         Sleep(30);
-        HWND w = GetForegroundWindow(); DWORD pid = 0; if (w) GetWindowThreadProcessId(w, &pid);
-        int fg = pid == GetCurrentProcessId();
-        int f = fg && g_dbg_freeze_vk && (GetAsyncKeyState(g_dbg_freeze_vk) & 0x8000), b = fg && g_dbg_bug_vk && (GetAsyncKeyState(g_dbg_bug_vk) & 0x8000);
-        if (f && g_pst_live && !g_dbg_frozen && g_dbg_freeze_vk == g_fz_vk_freeze) f = 0;  // user #22589: in Practice this key drives the Practice freeze (FzKeyThread)
-        if (f && !fWas) {
+        int f = N3KeyPressed(&kFreeze, "Training", "Debug", "FreezeKey") != 0; const int b = N3KeyPressed(&kBug, "Training", "Debug", "BugKey") != 0;
+        { const char* w = N3InputWhy(); if (w) Log("KEYS: %s", w); }
+        if (f && g_pst_live && !g_dbg_frozen) f = 0;  // user #22589: in Practice this key drives the Practice freeze (FzKeys)
+        if (f) {
             int on = !g_dbg_frozen; LONG n = InterlockedIncrement(&g_dbg_n); char line[1400], shot[MAX_PATH + 96];
             if (on) { DbgFreeze(1); DbgBossLine(line, sizeof line); Sleep(120); DbgShot("freeze", shot, sizeof shot);
-                Log("DBG FREEZE ON #%ld (F9; time scale now %.3f, 0 = frozen): %s; screenshot %s", n, DbgTimeScale(), line, shot); }
-            else { DbgBossLine(line, sizeof line); DbgFreeze(0); Log("DBG FREEZE OFF #%ld (F9): %s", n, line); }
+                Log("DBG FREEZE ON #%ld (time scale now %.3f, 0 = frozen): %s; screenshot %s", n, DbgTimeScale(), line, shot); }
+            else { DbgBossLine(line, sizeof line); DbgFreeze(0); Log("DBG FREEZE OFF #%ld: %s", n, line); }
         }
-        if (b && !bWas) {
+        if (b) {
             LONG n = InterlockedIncrement(&g_dbg_n); char line[1400], shot[MAX_PATH + 96];
-            DbgBossLine(line, sizeof line); Log("BUG HERE #%ld (F8)%s: %s", n, g_dbg_frozen ? " (frozen)" : "", line);
+            DbgBossLine(line, sizeof line); Log("BUG HERE #%ld%s: %s", n, g_dbg_frozen ? " (frozen)" : "", line);
             DbgShot("bug", shot, sizeof shot); Log("BUG HERE #%ld screenshot %s", n, shot);
         }
-        fWas = f; bWas = b;
     }
     return 0;
 }
@@ -93,8 +92,8 @@ static int g_cfg_menupause = 1;
 static __attribute__((noinline)) void MenuFreeze(int on, const char* why) {
     volatile LONG* c = DbgStopCounter(); if (!c) return;
     __try {
-        if (on) { if (InterlockedCompareExchange(&g_menu_frozen, 1, 0) == 0) InterlockedIncrement(c); else return; }
-        else { if (InterlockedCompareExchange(&g_menu_frozen, 0, 1) != 1) return; LONG v; do { v = *c; if (v <= 0) break; } while (InterlockedCompareExchange(c, v - 1, v) != v); }
+        if (on) { if (InterlockedCompareExchange(&g_menu_frozen, 1, 0) == 0) N3StopAdd(c); else return; }
+        else { if (InterlockedCompareExchange(&g_menu_frozen, 0, 1) != 1) return; N3StopTake(c); }
     } __except (EXCEPTION_EXECUTE_HANDLER) { Log("MENU PAUSE: stop counter write faulted"); return; }
     Log("MENU PAUSE %s (%s; time scale now %.3f)", on ? "ON" : "OFF", why, DbgTimeScale());
 }

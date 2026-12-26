@@ -4,6 +4,8 @@
 //   crash     a fault nobody handles, on another thread, some time after every mod is loaded
 //   filter    the same, but the game puts its own crash filter in place after ours (as a late start-up would)
 //   abort     a mod ends the process through its own C runtime (shared/n3abort.h): its place in the code, no exception
+//   closed    the game has closed and Engine Fix ends the process (Nioh3EngineFix/src/exitguard.h); no DLL is told
+//   killed    the same end, but nobody said the game has closed
 //   leave     nothing for a few seconds, then an ordinary end
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -66,6 +68,11 @@ int main(int argc, char** argv) {
         CreateThread(nullptr, 0, Fault, reinterpret_cast<void*>(0x5150), 0, nullptr);
         Sleep(30000);
         return 6;  // the fault did not end the game
+    } else if (!strcmp(argv[1], "closed") || !strcmp(argv[1], "killed")) {
+        Sleep(2500);  // the heartbeat runs
+        if (argv[1][0] == 'c') rp->state_set("game", "closed");
+        fflush(stdout);
+        TerminateProcess(GetCurrentProcess(), 0);
     } else Sleep(6000);
     fflush(stdout);
     return 0;

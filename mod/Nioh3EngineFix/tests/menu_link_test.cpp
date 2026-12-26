@@ -151,7 +151,7 @@ static void Missing(const Nioh3CoreApi* core) {
     g_gameT = &g;
     g_flags = -1;
     menulink::Poll(core, 200000);
-    CHECK(Logged("gamestate v1 found late"));
+    CHECK(Logged(("gamestate v" + std::to_string(N3_GAMESTATE_VERSION) + " found late").c_str()));
     CHECK(menulink::WarpOff() && menulink::PauseReason() == -1);
     Sample(0, N3GS_PAUSED, N3GS_REASON_UNKNOWN);
     CHECK(menulink::WarpOff() && menulink::PauseReason() == -1);

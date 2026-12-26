@@ -1,6 +1,6 @@
 // bootio_wccap_test.cpp - TSY's pool weight follows the WorkerCap really in force (M3 behaviour change 2, #161490).
 // Not a game test. TSY's table (data) holds its stock values long before WC's code site is decrypted, so BootTry gets the cap
-// EngineFix is expected to apply (Core value ef.boot.worker_cap); when WC then fails, SizeWorkerPools uses the stock clamp and
+// EngineFix is expected to apply (Core value start.worker_cap); when WC then fails, SizeWorkerPools uses the stock clamp and
 // the TrySync pool gets another thread count than [Patches] TSY asked for. Streaming loads first, so the cap can also arrive
 // after the weight was written. bootio::WcSettled rewrites the weight in both cases.
 // StartCase: TSY and SH on a build that is still packed when Streaming starts (BootTry's codeReady). Built by run_bootio_wccap_test.py.

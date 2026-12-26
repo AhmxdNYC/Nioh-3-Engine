@@ -13,6 +13,7 @@
 
 extern "C" {
 void drgRs();
+void drgRsOlder();
 void drgPre();
 void drgRfbSwap();
 void drgRfbDev();
@@ -45,6 +46,14 @@ void* g_watcherRenderer = nullptr;  // DisplaySettingsWatcher's arg2 (r15 = rend
 WatcherFn g_watcherFn = nullptr;  // 1350210, ticked by held frames so the retry still runs (GH #224)
 volatile LONG64 g_heldTicks = 0;
 
+// Where the watcher keeps its retry fields, and the register it lives in there (rbx; rdi on game 2.02). Picked in Install by
+// the watcher's own bytes: RsContext and ArmMatches hold the numbers these offsets come from.
+struct WatcherFields {
+    uint32_t countdown, fullReset;
+};
+constexpr WatcherFields kWatcherNew = {0x140, 0x13A}, kWatcherOlder = {0x13C, 0x139};
+WatcherFields g_fields = kWatcherNew;
+
 struct Site {
     uint8_t len;
     uint8_t orig[7];
@@ -61,6 +70,8 @@ Site g_sites[kSites] = {
     {6, {0xFF, 0x90, 0x88, 0x00, 0x00, 0x00}},        // 1A74A24 call qword [rax+88h] (post-frame queue flush, GH #227)
     {7, {0x48, 0x8D, 0x91, 0x88, 0x05, 0x00, 0x00}},  // 2F00A82 lea rdx,[rcx+588h] (teardown ring flush, GH #256)
 };
+
+const uint8_t kRsOlder[7] = {0xC6, 0x87, 0x38, 0x01, 0x00, 0x00, 0x00};  // game 2.02: mov byte [rdi+138h],0
 
 uint32_t NowMs() { return g_now ? g_now() : GetTickCount(); }
 
@@ -81,20 +92,23 @@ bool Match(const uint8_t* p, const uint8_t* want, size_t n) { return Readable(p,
 // The code around each site, beyond the bytes we replace: proves the registers / stack slots the thunks rely on.
 // 1350C99 `mov [rsp+39h],al; mov byte [rdi+139h],0; call 226D140; mov rdx,[rip+..]` then the 7-byte site.
 // The call's rel32 is not checked (the [Debug] ResetLog cave may have retargeted it); its opcode is.
-bool RsContext(const uint8_t* site) {
+bool RsContext(const uint8_t* site, bool older) {
     static const uint8_t kPre[] = {0x88, 0x44, 0x24, 0x39, 0xC6, 0x83, 0x3A, 0x01, 0x00, 0x00, 0x00};
+    static const uint8_t kPreOlder[] = {0x88, 0x44, 0x24, 0x39, 0xC6, 0x87, 0x39, 0x01, 0x00, 0x00, 0x00};
     static const uint8_t kMid[] = {0x48, 0x8B, 0x15};
     static const uint8_t kPost[] = {0x48, 0x85, 0xD2};  // 13E8BE7 test rdx,rdx
     const uint8_t* pre = site - 0x17;
-    return Match(pre, kPre, sizeof kPre) && pre[0x0B] == 0xE8 && Match(pre + 0x10, kMid, sizeof kMid) &&
+    return Match(pre, older ? kPreOlder : kPre, sizeof kPre) && pre[0x0B] == 0xE8 && Match(pre + 0x10, kMid, sizeof kMid) &&
            Match(site + 7, kPost, sizeof kPost);
 }
 
 // 13E89BB `mov dword [rbx+140h],5; mov byte [rbx+138h],1`: the watcher's own arm (field offsets the retry writes).
-bool ArmMatches(const uint8_t* arm) {
+bool ArmMatches(const uint8_t* arm, bool older) {
     static const uint8_t kArm[] = {0xC7, 0x83, 0x40, 0x01, 0x00, 0x00, 0x05, 0x00, 0x00, 0x00,
                                    0xC6, 0x83, 0x38, 0x01, 0x00, 0x00, 0x01};
-    return Match(arm, kArm, sizeof kArm);
+    static const uint8_t kArmOlder[] = {0xC7, 0x87, 0x3C, 0x01, 0x00, 0x00, 0x05, 0x00, 0x00, 0x00,
+                                        0xC6, 0x87, 0x38, 0x01, 0x00, 0x00, 0x01};
+    return Match(arm, older ? kArmOlder : kArm, sizeof kArm);
 }
 
 // 1A749BF `xor r9d,r9d; movzx r8d,sil; xor edx,edx; mov rcx,r13` + `call 3D1F20` + 1A749D0 `test al,al; mov rcx,r15;
@@ -227,7 +241,8 @@ const char* Install(uintptr_t base, FrameFn testFrame, WatcherFn testWatcher) {
     g_sites[5].at = reinterpret_cast<uint8_t*>(base + Grva(kPostA));
     g_sites[6].at = reinterpret_cast<uint8_t*>(base + Grva(kPostB));
     g_sites[7].at = reinterpret_cast<uint8_t*>(base + Grva(kFlush));
-    if (!Match(g_sites[0].at, g_sites[0].orig, 7) || !Match(g_sites[2].at, g_sites[2].orig, 6) ||
+    const bool older = Match(g_sites[0].at, kRsOlder, sizeof kRsOlder);
+    if ((!older && !Match(g_sites[0].at, g_sites[0].orig, 7)) || !Match(g_sites[2].at, g_sites[2].orig, 6) ||
         !Match(g_sites[3].at, g_sites[3].orig, 7) || !Match(g_sites[4].at, g_sites[4].orig, 7) ||
         !Match(g_sites[5].at, g_sites[5].orig, 7) || !Match(g_sites[6].at, g_sites[6].orig, 6) ||
         !Match(g_sites[7].at, g_sites[7].orig, 7))
@@ -238,17 +253,18 @@ const char* Install(uintptr_t base, FrameFn testFrame, WatcherFn testWatcher) {
     if (!RfbDevContext(g_sites[4].at)) return "frame-begin device bytes differ";
     const uint8_t* watcherFn = reinterpret_cast<const uint8_t*>(base + Grva(kWatcher));
     if (!WatcherHead(watcherFn)) return "watcher bytes differ";
-    if (!ArmMatches(reinterpret_cast<const uint8_t*>(base + Grva(kRsArm)))) return "watcher arm bytes differ";
-    if (!RsContext(g_sites[0].at)) return "reset call bytes differ";
+    if (!ArmMatches(reinterpret_cast<const uint8_t*>(base + Grva(kRsArm)), older)) return "watcher arm bytes differ";
+    if (!RsContext(g_sites[0].at, older)) return "reset call bytes differ";
     const uint8_t* frame = FrameTarget(g_sites[1].at);
     if (!frame) return "frame call bytes differ";
     if (!PreContext(g_sites[2].at)) return "pre-frame call bytes differ";
     memcpy(g_sites[1].orig, g_sites[1].at, 5);
+    g_fields = older ? kWatcherOlder : kWatcherNew;
     g_frame = testFrame ? testFrame : reinterpret_cast<FrameFn>(const_cast<uint8_t*>(frame));
     g_watcherFn = testWatcher ? testWatcher : reinterpret_cast<WatcherFn>(const_cast<uint8_t*>(watcherFn));
     uint8_t* page = StubsNear(reinterpret_cast<uintptr_t>(g_sites[1].at));
     if (!page) return "no stub page near the game code";
-    void* const thunks[kSites] = {reinterpret_cast<void*>(&drgRs), reinterpret_cast<void*>(&DrgFrame),
+    void* const thunks[kSites] = {reinterpret_cast<void*>(older ? &drgRsOlder : &drgRs), reinterpret_cast<void*>(&DrgFrame),
                                   reinterpret_cast<void*>(&drgPre), reinterpret_cast<void*>(&drgRfbSwap),
                                   reinterpret_cast<void*>(&drgRfbDev), reinterpret_cast<void*>(&drgPostA),
                                   reinterpret_cast<void*>(&drgPostB), reinterpret_cast<void*>(&drgFlush)};
@@ -412,8 +428,8 @@ extern "C" void DrgResetResult(uint8_t* watcher, uint32_t ok, uint32_t force, vo
     }
     drg_down = 1;
     // The watcher's own retry: pending flag, countdown, and the full-reset byte it consumed for this attempt.
-    *reinterpret_cast<volatile int32_t*>(watcher + 0x140) = kRetryFrames;
-    watcher[0x13A] = static_cast<uint8_t>(force);
+    *reinterpret_cast<volatile int32_t*>(watcher + g_fields.countdown) = kRetryFrames;
+    watcher[g_fields.fullReset] = static_cast<uint8_t>(force);
     *reinterpret_cast<volatile uint8_t*>(watcher + 0x138) = 1;
     if (g_log && (g_streak <= 8 || (g_streak & (g_streak - 1)) == 0))
         g_log("DEVRESETGUARD: display reset failed (swapchain / device recreate returned false; the game would crash "

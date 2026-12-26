@@ -29,7 +29,7 @@ Publish `/updates/stable.json` on the Vercel site over HTTPS. Publish immutable 
 Run `powershell -ExecutionPolicy Bypass -File tools/updater/build-windows.ps1`.
 The script creates `.venv-build`, installs pinned PyInstaller 6.16.0, and builds
 `tools/updater/dist/Nioh3Updater.exe` (console enabled). Python is only needed to build.
-The asset folder of a release is written by `tools/fastrel/package.py`, the manifest (`stable2.json`) by `tools/fastrel/sitefeed.py stage`; neither publishes.
+The asset folder of a release is written by `tools/fastrel/package.py`, the manifest (`stable3.json`) by `tools/fastrel/sitefeed.py stage`; neither publishes.
 Double-click that executable. It discovers Steam and additional libraries via
 `libraryfolders.vdf`; missing/ambiguous installations prompt for the folder containing
 `Nioh3.exe`. It waits for the game to close, downloads from the default manifest

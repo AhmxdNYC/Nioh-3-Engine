@@ -28,12 +28,12 @@ bad = [l for l in r.stdout.splitlines() if "warning" in l]
 r = subprocess.run([str(OUT / "kicklimit_harness.exe")], capture_output=True, text=True, timeout=120)
 print(r.stdout[-4000:])
 rd = lambda n: (ROOT / n).read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")  # noqa: E731
-bb, dm, lt = rd("build.bat"), rd("src/dllmain.cpp"), rd("src/ef_live.cpp")
+bb, dm, lt = rd("build.bat"), rd("src/ef_start.cpp"), rd("src/ef_live.cpp")
 row = next((l for l in rd("src/ef_catalog_gen.h").splitlines() if l.strip().startswith('{"Tuning", "KL_Div",')), "")
 bad += [m for ok, m in (
     ("..\\perf\\kicklimit.cpp" in bb and "build\\kicklimit.obj" in bb, "build.bat compiles and links kicklimit"),
     ("../perf/kicklimit.cpp" in rd("CMakeLists.txt"), "CMakeLists lists kicklimit.cpp"),
-    ("kicklimit::Start(" in dm, "dllmain starts kicklimit"),
+    ("kicklimit::Start(" in dm, "ef_start.cpp starts kicklimit"),
     ("&kicklimit::SetTuning," in lt and "for (lever::TuningFn f : kLeverTuning)" in lt, "eflive::Tuning routes KL_Div"),
     ("\nKL_Div = 0\n" in rd("Nioh3EngineFix.ini"), "the ini documents KL_Div = 0"),
     ('setting_ui::Apply::TuningLive, "KL_Div"' in row, "ef_catalog_gen.h: [Tuning] KL_Div is not marked as applied live")) if not ok]

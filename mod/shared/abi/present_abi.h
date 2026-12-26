@@ -33,7 +33,9 @@
 #include "n3svc.h"
 
 #define N3_PRESENT_SVC "present"
-#define N3_PRESENT_VERSION 3  // v2: call trace + frame observers; v3: submit + frame clients, rates, state
+#define N3_PRESENT_VERSION 4  // v2: call trace + frame observers; v3: submit + frame clients, rates, state; v4: paced
+// 1 = somebody paces the frames (v4 paced). The tool writes it, so a DLL that starts before it knows any service can ask Core; absent = nobody
+#define N3CTX_PRESENT_PACED "present.paced"
 
 // role of the presenting thread: 1 = the FidelityFX frame-generation presenter, 0 = another thread, -1 = not known yet
 typedef int32_t (*N3PrFilterFn)(void* ctx, void* swapchain, uint32_t* sync, uint32_t* flags, const void* caller, int32_t role);
@@ -264,6 +266,9 @@ typedef struct N3PresentApi {
     void (*note_device)(void* device);    // the presenting queue's device
     void (*forget_device)(void* device);  // before it is released
     void (*note_result)(int32_t hr);      // of every Present: keeps the first device-removed code
+    // ---- v4 users (any thread; check N3_SVC_HAS(api, N3PresentApi, paced)) ----
+    // "I pace the frames": the variable frame timing needs that and stays off without it. Say it in your start: it is asked once.
+    void (*paced)(const char* owner);
 } N3PresentApi;
 N3_SVC_ASSERT_HDR(N3PresentApi);
 #endif

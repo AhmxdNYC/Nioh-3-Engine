@@ -113,6 +113,7 @@ void Begin() {
 }
 
 void Second(int sec, const Async& async) {
+    if (sec == 30 && GetModuleHandleW(L"d3d12.dll")) gpuopt::DefaultAdapterUma(&Log);  // its log line, unless a default already asked
     if (sec % 2 == 0) GpuOptRefresh();
     if (sec % 30 == 0 && gpuopt::GetState() != gpuopt::State::Off) {
         char b[256];

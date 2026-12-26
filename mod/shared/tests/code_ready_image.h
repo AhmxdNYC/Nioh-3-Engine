@@ -27,6 +27,10 @@ static int Found();        // how many of Needed() addresses the mod has
 static int Needed();
 static void CheckMod(const char* what, const char* wantWhy);  // the reason the mod gives; null = none
 
+#ifndef START_MS
+#define START_MS 0  // the mod sleeps this long before it looks at the code: the cases are moved by it
+#endif
+
 static uintptr_t g_base = 0;
 enum { kImg = 0x400000, kText = 0x1000, kLen = 0x3F0000 };
 static uint8_t *g_img, *g_plain;
@@ -64,6 +68,8 @@ static int g_bad = 0;
 
 // The start of the mod. gone = this check spot is not in the game (-1: all are). wantWhy: the reason for a missing address.
 static void Case(const char* what, std::vector<Piece> plan, int gone, uint32_t minMs, uint32_t maxMs, bool found, const char* wantWhy) {
+    for (Piece& p : plan) p.at += START_MS;
+    minMs += START_MS, maxMs += START_MS;
     // code-like filler, no pattern can be in it (every second byte is 05)
     for (uint32_t i = 0; i < kLen; ++i) g_plain[i] = (i & 1) ? 0x05 : (Rnd() & 0x300) ? 0x00 : (uint8_t)(Rnd() >> 9);
     const uint32_t spot[] = {0x20123, 0x260123, 0x3C0123};
@@ -112,6 +118,9 @@ int main() {
     Case("first spot gone on this game version", {{0, 0, kLen}}, 0, 3200, 3450, true, some);
     Case("middle spot gone on this game version", {{0, 0, kLen}}, 1, 3200, 3450, true, some);
     Case("last spot gone on this game version", {{0, 0, kLen}}, 2, 3200, 3450, true, some);
+#if START_MS
+    Case("half unpacked when the mod looks", {{(uint32_t)-500, 0, 0x200000}, {1000, 0x200000, kLen}}, -1, 1200, 1450, true, nullptr);
+#endif
     Case("never unpacked", {}, -1, 60000, 60500, false, "code not unpacked yet");
     std::printf("%s\n", g_bad ? "FAILED" : "ALL PASSED");
     return g_bad != 0;

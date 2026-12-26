@@ -19,7 +19,7 @@ tree but not yet in this public copy, it is marked. See
 |---|---|---|---|
 | Logic and "production code against stubs" tests | a C/C++ compiler, Python | `mod/*/tests`, `mod/shared/tests`, `mod/tests` | exit code 0 plus a final `PASS` / `ALL PASSED` line |
 | Generated-file freshness checks | Python | `--check` modes of the generators | exit code (committed file differs from a rebuild) |
-| Dump checks (patterns and RVAs against the real image) | a decrypted image of **your own** v2.02 install, Python, sometimes `capstone` and `numpy` | `mod/Nioh3EngineFix/tests/test_patterns.py`, `mod/Nioh3BossRematch/tests/test_sites.py`, `mod/Nioh3EngineFix/tests/test_padguard.py` | each pattern matches exactly once, at the expected RVA |
+| Dump checks (patterns and RVAs against the real image) | a decrypted image of **your own** v2.02 install, Python, sometimes `capstone` and `numpy` | `mod/Nioh3EngineFix/tests/test_patterns.py`, `mod/bossrush/tests/test_sites.py`, `mod/Nioh3EngineFix/tests/test_padguard.py` | each pattern matches exactly once, at the expected RVA |
 | Release and installer checks | Python (and a built ASI for the quick mode) | `release/check_release.py`, `release/tests`, `mod/settings/test_catalog.py` | exit code, `SUMMARY PASS` line |
 | Live in-game scripts | the game, saves you can lose, the mods' pipes | `tools/rematch`, `tools/testmatrix`, `tools/tour` | log lines the mods write (hit landed, fight started, row exited) |
 | Performance A/B | real hardware, PresentMon | `tools/testmatrix` | paired statistics with a confidence interval, not pass/fail |
@@ -46,7 +46,7 @@ compiles to nothing, and the test prints PASS while checking nothing. Rules that
 
 * Build assert-based tests with `-O0`, or keep `-O2` and add `-UNDEBUG`. Every zig invocation in the tree uses one of
   these (`-O2 -UNDEBUG` or `-O0 -UNDEBUG`). Examples: `mod/Nioh3Training/tests/run_move_toggle_tests.py`,
-  `mod/Nioh3Training/tests/run_owned_registry_tests.py`, `mod/Nioh3BossRematch/tests/test_native_gate_retry.py`.
+  `mod/Nioh3Training/tests/run_owned_registry_tests.py`, `mod/bossrush/tests/test_native_gate_retry.py`.
 * Some `.c` tests also put `#undef NDEBUG` before `#include <assert.h>` (for example
   `mod/Nioh3Training/tests/frame_meter_test.c`), so they are safe when compiled by hand.
 * MSVC equivalents are `/Od /UNDEBUG` (see `mod/Nioh3EngineFix/tests/run_holdkeygap_harness.py`). MSVC does not define
@@ -64,15 +64,15 @@ directory is never imported), `capstone` and `numpy` for dump-based disassembly 
 
 Four patterns cover nearly all of `mod/*/tests`:
 
-1. **Extract-and-compile.** The `.py` file reads `src/training.c` or `src/rematch.cpp`, slices out named functions by a
+1. **Extract-and-compile.** The `.py` file reads `src/training.c` or the boss rematch engine (`mod/bossrush/one/rematch.cpp`, `rm_*`; by name, `tests/rematch_src.py`), slices out named functions by a
    marker string (`text.index('static int ...')`), strips attributes, prepends stubs for the game and Win32, compiles and
    runs. Examples: `mod/Nioh3Training/tests/native_entry_test.py` runs the real native-entry state machine against
-   scripted game observations; `mod/Nioh3BossRematch/tests/test_native_attempt.py` compiles the real admission, cleanup
+   scripted game observations; `mod/bossrush/tests/test_native_attempt.py` compiles the real admission, cleanup
    and pump bodies. Consequence: **renaming or moving a marker in the source breaks the test with a `ValueError` from
    `index()`.** That is the intended tripwire (it forces you to look at the test). Update the marker; do not delete the test.
 2. **Header-only logic.** Cores live in headers (`mod/Nioh3Training/src/frame_meter.h`,
    `mod/tools/testkit/vpad_core.h`, `perfsnap_core.h`, `titlegate_core.h`, `updatecheck_core.h`,
-   `mod/Nioh3BossRematch/src/rematch_core.h`) so a test can `#include` them directly.
+   `mod/bossrush/src/rematch_core.h`) so a test can `#include` them directly.
 3. **Real object, fake world.** Harnesses such as `mod/tools/testkit/tests/vpad_harness.cpp` link the real `.cpp` (hook
    installer, named-pipe server, IAT hook) and give it a fake 60 Hz game thread, fake IAT slots and real pipe clients.
 4. **Data audits.** Tests that parse the shipped `.tsv` and `.json` tables and assert invariants, for example
@@ -97,7 +97,7 @@ Each runner builds its `*_harness.cpp` or `*_test.cpp` and ends with `ALL PASSED
 | Engine Fix without TestKit | `test_no_testkit.py`, `menu_remote_svc_test.cpp`, `run_unfocused_test.py` | none of the helpers is left in Engine Fix; the menu's write functions do nothing without a test tool; the `KeepRunningUnfocused` thunk run natively and disassembled |
 | Menu | `run_menu_harness.py`, `run_menu_defaults_test.py`, `run_menu_prompts_test.py`, `run_menu_tabbar_test.py`, `run_btnstyle_migrate_test.py`, `run_settings_preservation.py`, `menu_*_test.cpp` | page order, the shipped-defaults header, prompts, tab bar, button-style migration, user settings are not overwritten by an update |
 | Loading and streaming | in `mod/streaming/tests`: `run_loadstats_harness.py`, `run_loadmem_harness.py`, `run_readfix_harness.py`, `run_readprobe_harness.py`, `run_prefetch_harness.py`, `run_bootio_wccap_test.py`, `run_zinflate_test.py`, `test_zinflate_patterns.py`, `test_st_sites.py`, `test_st_ini.py`, `st_boot_calc_test.cpp`; FramePacing: `run_flp_load_harness.py`; EngineFix: `run_tilestats_harness.py`, `test_drainwait_native.py`, `test_meshletwait_binding.py` | synthetic call sites and heaps; the inflate replacement against Python `zlib` (valid and corrupt streams); Streaming finds every address on both game dumps, reads only its own ini and starts with or without EngineFix |
-| Reports and crash | `run_crashblame_test.py`, `run_crashupload_test.py`, `run_reportsend_test.py`, `run_reports_core_tests.py`, `mod/diagnostics/tests/test_dxgidiag_report.py`, `mod/diagnostics/tests/run_perfsnap_test.py`, `run_applybatch_failure_audit.py` | crash attribution, report size caps, upload payloads, perf snapshot maths |
+| Reports and crash | `run_crashblame_test.py`, `run_crashupload_test.py`, `run_reportsend_test.py`, `run_reports_core_tests.py`, `mod/diagnostics/tests/test_dxgidiag_report.py`, `mod/diagnostics/tests/run_perfsnap_test.py` | crash attribution, report size caps, upload payloads, perf snapshot maths |
 | Updater, title, misc | `run_updatecheck.py`, `run_titlegate_test.py`, `run_walkfix_default_test.py`, `run_thrsched_harness.py`, `run_timerres_harness.py`, `run_sbm_harness.py`, `run_samelook_harness.py`, `run_vrr_floor_harness.py`, `vrs_*_test.cpp` | each feature's pure logic |
 | Pattern and RVA | `test_patterns.py`, `test_padguard.py`, `mod/diagnostics/tests/site_perf_check.py` | see section 5 |
 | Real D3D12 device | `mod/diagnostics/tests/run_gp_harness.py`, `mod/fpsshader/tests/run_fs_harness.py` | GPU pass profiler, and shader swap / hot-swap (the built Shader Optimizer on the built Pso tool) against a real adapter. Not for hosted CI without a GPU |
@@ -110,9 +110,9 @@ you can run by hand. They are **not** covered by the regression suite in section
 
 Most of this directory is: the public copy holds roughly 120 of the 190 files.
 
-### 4.2 Nioh3BossRematch (`mod/Nioh3BossRematch/tests`, about 60 files, plus `mod/tests`)
+### 4.2 Nioh3BossRematch (`mod/bossrush/tests`, about 60 files, plus `mod/tests`)
 
-Run from `mod/Nioh3BossRematch`: `py -I tests/<name>.py`. The wrapper compiles production bodies of `src/rematch.cpp`,
+Run from `mod/Nioh3BossRematch`: `py -I tests/<name>.py`. The wrapper compiles production bodies of `mod/bossrush/one/rematch.cpp` and `rm_*.cpp`,
 `src/bosslog.cpp`, `src/main.cpp`, `src/hooks.cpp` and the headers with stubs.
 
 | Area | Tests | What they prove |
@@ -126,7 +126,7 @@ Run from `mod/Nioh3BossRematch`: `py -I tests/<name>.py`. The wrapper compiles p
 | Site table | `test_sites.py` | dump check, section 5 |
 | Direct fixtures | `formhide4_offline.py`, `favorites_offline.py`, `press_queue_offline.py`, `page_defaults_offline.py`, `despawn_gate_offline.py`, and others ending `_offline.py` | one feature each, local buffers only |
 
-In the current tree the BossRematch tests live under `mod/Nioh3BossRematch/tests`. The public copy still keeps an older
+In the current tree the BossRematch tests live under `mod/bossrush/tests`. The public copy still keeps an older
 layout under `mod/tests`. The `*_offline.py` fixtures listed above, `test_fight_result.py`, `test_white_dot.py`,
 `test_roster_ownership.py` and `test_selftest_hold.py` are.
 
@@ -144,7 +144,7 @@ Training is plain C (`src/training.c` plus headers). Tests compile with zig (`-O
   `native_entry_return_test.py`, `native_phase_test.py`, `native_proceed_test.py`), session end rules
   (`kill_ends_session_test.py`, `despawn_ends_session_test.py`, `dead_despawn_defer_test.py`), `ki31_guard_test.py` (the
   Ki-style hook's bad-pointer guard, including a faulting pointer), `boss_match_timer_test.py`,
-  `boss_match_persistence_test.py`, `roster_combat_guard_test.py`.
+  `roster_combat_guard_test.py`.
 * **Data audits.** `arena_safety_test.py`, `fallback_roster_data_test.py`, `native_entry_box_data_test.py`.
 * **Unwired `.c` tests** (no runner references them by name): `style_meter_test.c`, `fightlog_test.c`, `kb_slot_test.c`,
   `kg_world_test.c`, `player_clock_test.c`, `player_speed_test.c`, `practice_freeze_test.c`, `soul_core_swap_test.c`,
@@ -160,7 +160,7 @@ fight log, player clock and speed) are.
 `known_build_test.c` covers `mod/shared/known_build.h`.
 
 `ini_defaults_test_body.h` checks `mod/shared/ini_defaults.h` with a mod's shipped-defaults table. Each mod builds it with its own
-table: `mod/Nioh3BossRematch/tests/ini_defaults_br_test.c` and `mod/Nioh3Training/tests/ini_defaults_tr_test.c`. No runner builds
+table: `mod/bossrush/tests/ini_defaults_br_test.c` and `mod/Nioh3Training/tests/ini_defaults_tr_test.c`. No runner builds
 them: they need Windows and a folder with the ini of every release.
 
 ### 4.5 Two modules at once (`mod/tests/contracts`)
@@ -173,7 +173,7 @@ is no list of exceptions). A check that needs two modules is a contract test: `p
 | Case | Boss Rush's test | With |
 |---|---|---|
 | `rush_presets` | `boss_rush_test.cpp` (its build runs it without the list) | Boss Rematch's `Nioh3BossRematch_bosses.tsv` |
-| `rush_phases` | `rush_phases_test.cpp` | the Combat tool's `rush_speed.h` |
+| `rush_phases` | `rush_phases_test.cpp` | the Combat tool's `rush_speed.h` and `rush_beat.h` |
 | `rush_style` | `rush_style_test.cpp` | the Style Meter's `style_meter.h` and `style_result.h` |
 
 ## 5. Generated files and dump checks
@@ -185,16 +185,16 @@ each generator has a check mode that exits non-zero if the committed file differ
 |---|---|---|
 | Patch table | `py -I mod/Nioh3EngineFix/tools/gen_header.py --check` | `patches.json` against `src/patches_gen.h` |
 | Pattern table per mod | `py -I mod/<Mod>/tools/gen_rvas.py --check` | every fixed RVA used in that mod's source has a pattern in `rvas.json`, and `src/rvas_gen.h` is current |
-| Site table | `mod/Nioh3BossRematch/tools/derive_sites.py` (exercised by `test_sites.py`) | `sites.json` against `src/sites_gen.h` |
+| Site table | `mod/bossrush/tools/derive_sites.py` (exercised by `test_sites.py`) | `sites.json` against `src/sites_gen.h` |
 | Menu catalogue | `py -I mod/settings/generate_catalog.py --check` | `mod/settings/catalog.json` against the menu sources |
 | Recorded values | `py -I release/check_release.py` | `release/profiles.json` against the shipped inis |
 | Changed defaults | `py -I tools/gen_ini_defaults.py --check` | `ini_defaults_gen.h` of each table against the inis and the released history |
 | Patch notes | `py -I tools/gen_patch_notes.py --check` | `mod/overlay/patchnotes_gen.h` against `release/patch_notes.json` |
-| Boss catalogue | `py -I tools/rematch_catalog.py --check` | `mod/Nioh3BossRematch/Nioh3BossRematch_bosses.tsv` and its CSV against a rebuild |
+| Boss catalogue | `py -I tools/rematch_catalog.py --check` | `mod/bossrush/Nioh3BossRematch_bosses.tsv` and its CSV against a rebuild |
 | Move and arena tables | `tools/gen_boss_moves.py`, `tools/gen_move_motion.py`, `tools/gen_summon_rows.py` | compared inside `run_move_toggle_tests.py` |
 | Fixed RVAs | `py -I tools/check_fixed_rvas.py` | lists every hard-coded `base + 0xRVA` that is not resolved by pattern; exit 1 unless the use is in `tools/fixed_rvas_allow.txt`. `--tests` includes test sources. `--json` output feeds `tools/aob_audit.py`, which proposes a unique byte pattern for each |
 
-**Dump checks.** `mod/Nioh3EngineFix/tests/test_patterns.py [dump]`, `mod/Nioh3BossRematch/tests/test_sites.py [dump]` and
+**Dump checks.** `mod/Nioh3EngineFix/tests/test_patterns.py [dump]`, `mod/bossrush/tests/test_sites.py [dump]` and
 `mod/Nioh3EngineFix/tests/test_padguard.py [dump]` take a memory-layout dump of the decrypted v2.02 image (file offset
 equals RVA). Make it from your own install with `tools/progress/dump_nioh3.py` (see
 [CONTRIBUTING.md](../../CONTRIBUTING.md)). The on-disk `Nioh3.exe` keeps `.text` encrypted, so scanning it matches
@@ -210,7 +210,7 @@ location). Never commit or share the dump.
   no duplicate keys; every shipped ini key has a catalogue row or is listed as `iniOnly`; each default equals the shipped
   ini; bounds and choices are sane; keys flagged `codeDefault` really differ from the shipped ini; no shipped default
   changed since the last release unless listed in `INTENDED_FLIPS`. It also diffs protected sections of
-  `mod/tools/menu/menu.cpp` and `mod/Nioh3BossRematch/src/rematch.cpp` (item enum, page order, ini key table, pipe
+  `mod/tools/menu/menu.cpp` and `mod/bossrush/one/rematch.cpp`, `rm_*.cpp` without the menu (item enum, page order, ini key table, pipe
   command table) against the last release: they may **grow**, but no existing entry may be removed, renamed or
   reordered. It reads the baseline from git (`git show <RELEASE>:<path>`) through the pinned constant `RELEASE`, so it needs
   repository history. **Bump `RELEASE` to the shipped commit at every release**, or the test blocks the next one. In
@@ -314,7 +314,7 @@ from lines the mods write to their own logs. They never use OS-level input.
 | `\\.\pipe\nioh3bossrematch` | Nioh3BossRematch, `[Remote] Pipe = 1` (default 0; local clients only) | see below |
 
 Source: `mod/tools/testkit/vpad.cpp`, `vpad.h`, `vpad_core.h` (the VirtualPad pipe);
-`mod/Nioh3BossRematch/src/remote.cpp` (the pipe server) and `mod/Nioh3BossRematch/src/rematch.cpp` (the command table, in
+`mod/bossrush/src/remote.cpp` (the pipe server) and `mod/bossrush/one/rm_commands.cpp` (the command table, in
 the function `Command`).
 
 `state` on the VirtualPad pipe reports the frame counter, whether the game thinks it is active, loading, paused, the
@@ -371,6 +371,9 @@ For each Training arena row it:
    `BOSSMON ... dist N m` lines and the player's start and last position, so a FAIL shows where the player got stuck;
 6. sends `trainstop` to the Training command file, and `exit` on the Boss Rematch pipe between native-route rows.
 
+A PASS does not say *whose* boss was hit: Training's replacement gives a `FIGHT start` and hits too. `tools/boss_confirmed.json`
+takes such a run only with the `ENTER <row>` log lines that show the game's own boss (`tools/boss_evidence.py`).
+
 It needs the style log: `Nioh3Training.ini [StyleMeter] AlwaysOn = 1` (the `HIT` lines come from the style meter).
 `--repeat 2` runs each row twice (a native load, then an in-place swap inside that world). `--dry-run` lists the rows.
 It refuses to run without `--i-own-the-game` and a nonzero `--owner-pid`. Output is
@@ -396,7 +399,7 @@ releases the lock and relaunches the game for the player with VirtualPad off. Ti
   trigger and verifies. `status` reports `fnow=pass` when a `BossBattleMode` started after the warp and `fnow=fail` when none
   did within 8 s after up to three warps. Then `exit`, next row. Results go to `captures/rematch/fightnow-<stamp>.csv`.
   Options include `-Rows`, `-IncludeAtFight`, `-Retry` and `-RetryMaxSec` (timed "Fight again" runs through the pipe
-  command `again`), `-WalkSec`, `-AddonAsi` (test a build other than the one in `mod/Nioh3BossRematch/bin`),
+  command `again`), `-WalkSec`, `-AddonAsi` (test a build other than the one in `mod/bossrush/bin`),
   `-PerfSet "Section/Key=Value"` (extra keys in the test EngineFix ini only) and `-DryRun`. It waits for the game to be
   closed rather than touching a running one, and restores the save folder with `robocopy /MIR`.
 * **`tools/rematch/fightnow_selftest.py`.** The same idea with **no pipe and no input**, driven by the add-on itself. With

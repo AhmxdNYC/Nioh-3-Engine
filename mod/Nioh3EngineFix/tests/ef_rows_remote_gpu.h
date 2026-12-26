@@ -3,7 +3,7 @@
 #include "ef_rows_remote.h"
 #include "ef_rows_gpu_scenario.h"
 static const RemoteRow kRemoteGpu[] = {
-    {"XPRE", {{"ExtraPerf", "Preset"}, {"ExtraPerf", "XCLD"}, {"ExtraPerf", "XRES"}, {"ExtraPerf", "XHALF"}, {"ExtraPerf", "SkipRenewFilter"}, {"Perf", "VrsCeiling"}}},
+    {"XPRE", {{"ExtraPerf", "Preset"}, {"ExtraPerf", "XCLD"}, {"ExtraPerf", "XRES"}, {"ExtraPerf", "XHALF"}, {"Perf", "VrsCeiling"}}},
     {"VRS", {{"Perf", "VrsCeiling"}, {"Perf", "VrsWideExclude"}, {"Perf", "VrsLayouts"}, {"Perf", "VrsRate"}, {"Perf", "VrsSkipSkinned"}, {"Perf", "VrsKeepCharacters"}}},
     {"XCLD", {{"ExtraPerf", "XCLD"}, {"ExtraPerf", "Preset"}, {"ExtraPerf", "XHALF"}}},
     {"XFOG", {{"ExtraPerf", "XFOG"}}},

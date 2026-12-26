@@ -72,9 +72,45 @@ for img in dumps(sys.argv[1:]):
 sys.path.insert(0, str(EF / "tools")); import unit_source  # noqa: E402  (a .cpp with its src/<stem>/ parts inlined)
 rd = lambda p: p.read_text(encoding="utf-8")  # noqa: E731
 dm, lat = unit_source.read(EF / "src" / "dllmain.cpp"), rd(ROOT.parent / "perf" / "latency.cpp")
-i_wait, i_on, i_inst = (dm.find(s) for s in ("const patcher::Sentinels sent", "if (ControllerFeaturesOn() && diag::WantsFrameStamps()) latency::WantStamps();",
-                                             "effeatures::InstallTo(latency::kTS"))
-check(0 < i_wait < i_on < i_inst, "Engine Fix: the TS probes are not switched on between the decrypt wait and their install")
+WAIT, BOOT, RUN = "Wait(t0, &ready)", "bootwait::Run(", "efinstall::Run("
+ASK = "if (ControllerFeaturesOn() && diag::WantsFrameStamps()) latency::WantStamps();"
+
+
+def ts_order(main, inst, feats):
+    """main = the worker (dllmain.cpp) with bootwait::Run (bootwait.cpp) in place: it waits for the code, asks for the TS probes,
+    then runs efinstall::Run (ef_install.cpp), whose InstallTo steps install the features in the order of kOrder (ef_features.cpp) and
+    get as far as TS. "" = so, else what is wrong."""
+    main, inst, feats = (re.sub(r"//[^\n]*", "", t) for t in (main, inst, feats))
+    order = re.findall(r"&(\w+::k\w+)", feats.split("kOrder[] = {", 1)[1].split("};", 1)[0])
+    if order.count("latency::kTS") != 1:
+        return "TS is not once in kOrder"
+    body = inst.split("\nResult Run(const Params& p) {", 1)[1].split("\n}\n", 1)[0]
+    if main.count(RUN) != 1 or inst.count("InstallTo(") != body.count("InstallTo("):
+        return "the install is not one efinstall::Run call"
+    text = main.replace(RUN, RUN + body)  # the steps where the worker reaches them
+    steps = [(m.start(), m[1]) for m in re.finditer(r"effeatures::InstallTo\(([\w:]+)", text)]
+    if any(s not in order for _, s in steps):
+        return "an InstallTo step is not in kOrder"
+    install = next((at for at, s in steps if order.index(s) >= order.index("latency::kTS")), -1)
+    if not 0 < text.find(WAIT) < text.find(ASK) < install:
+        return "the TS probes are not switched on between the decrypt wait and their install"
+    return ""
+
+
+boot = rd(EF / "src" / "bootwait.cpp").split("\nvoid Run(const Settings& s, uint8_t* base, bool known) {", 1)[1].split("\n}\n", 1)[0]
+check(dm.count(BOOT) == 1, "Engine Fix: the worker does not wait for the code exactly once")
+worker = dm.replace(BOOT, boot + "\n" + BOOT)
+src3 = worker, rd(EF / "src" / "ef_install.cpp"), rd(EF / "src" / "ef_features.cpp")
+why = ts_order(*src3)
+if check(not why, "Engine Fix: " + why):  # and the check itself sees each wrong order
+    call = next(l for l in worker.splitlines() if RUN in l)
+    wait = next(l for l in worker.splitlines() if WAIT in l)
+    late, early = worker.replace(ASK, "").replace(call, call + "\n" + ASK), worker.replace(ASK, "").replace(wait, ASK + "\n" + wait)
+    short = src3[1].replace("InstallTo(vrr::kVRRStart", "InstallTo(wcmem::kW2")
+    first = worker.replace(ASK, "effeatures::InstallTo(latency::kTS, c);\n" + ASK)
+    for what, bad in {"asked after the install": (late, *src3[1:]), "asked before the wait": (early, *src3[1:]), "never asked": (worker.replace(ASK, ""), *src3[1:]),
+                      "install stops before TS": (worker, short, src3[2]), "TS installed before the question": (first, *src3[1:])}.items():
+        check(bad != src3 and ts_order(*bad), "the TS order check misses: " + what)
 check("if (!set.ts) set.ts = 1, set.tsForPad = true;" in lat, "latency.cpp: WantStamps does not turn TS on")
 check("if (!latency::TsInstalled()) return 0;" in dm and "reinterpret_cast<const volatile int64_t*>(lat_ring), &lat_ringidx, &lat_ts, 4096" in dm,
       "Engine Fix: the TS ring is handed over only when TS is installed")

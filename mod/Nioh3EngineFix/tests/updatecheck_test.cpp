@@ -205,8 +205,19 @@ int main(){
  CHECK(std::string(GameBuildNotice(0x6C000000ul,0x6B223E95ul,false))=="Nioh 3 is newer than this mod: fixes run where this version supports them");
  CHECK(std::string(GameBuildNotice(0x6B223E95ul,0x6B223E95ul,false))=="");  // same stamp, other size: a repack, no version claim
  CHECK(GameBuildNoticeMissing(0x6B1FC343ul,0x6B223E95ul,false,"")=="Nioh 3 is out of date (3.00.01): all fixes run, but update it in Steam when you can");
- CHECK(GameBuildNoticeMissing(0x6B1FC343ul,0x6B223E95ul,false,"GroupTimer120")=="Nioh 3 is out of date (3.00.01): update it in Steam to turn on GroupTimer120");
- CHECK(GameBuildNoticeMissing(0x6C000000ul,0x6B223E95ul,false,"AS")=="Nioh 3 is newer than this mod: AS wait for a mod update");
+ CHECK(GameBuildNoticeMissing(0x6B1FC343ul,0x6B223E95ul,false,"frame rate")=="Nioh 3 is out of date (3.00.01): update it in Steam to turn on all frame rate fixes");
+ CHECK(GameBuildNoticeMissing(0x6C000000ul,0x6B223E95ul,false,"loading and other")=="Nioh 3 is newer than this mod: some loading and other fixes wait for a mod update");
+ CHECK(GameBuildNoticeMissing(0x6A000000ul,0x6B223E95ul,false,"all")=="Nioh 3 is out of date: update it in Steam to turn on all fixes");
+ // the lines of a real 2.02 start: no patch code and no game address reaches the player
+ const std::string pre=PSKIP_PREFIX "EngineFix ";
+ CHECK(MissingKinds("pid=1\r\n")=="");
+ CHECK(MissingKinds("pid=1\r\n"+pre+"game address +403D7 (rvas.json) (no ini key)\r\n" PSKIP_PREFIX "... more" PSKIP_ADDR_TAG "lines (see the mod log)\r\n")=="all");
+ CHECK(MissingKinds("pid=1\r\n"+pre+"VRR (site P3c) ([Patches] VRR)\r\n")=="frame rate");
+ CHECK(MissingKinds("pid=1\r\n"+pre+"RS (site RS1) (no ini key)\r\n"+pre+"VRR (site P9) ([Patches] VRR)\r\n")=="frame rate and crash");
+ const std::string kinds=MissingKinds("pid=1\r\n"+pre+"PTS (unknown game build) ([Patches] PTS)\r\n"+pre+"game address +403D7 (rvas.json) (no ini key)\r\n"+pre+"game address +D8400 (rvas.json) (no ini key)\r\n"+
+  pre+"VRR (site P3c) ([Patches] VRR)\r\n"+pre+"WK (site WK) ([Patches] WK)\r\n"+pre+"OPF (site OPF4b) (no ini key)\r\n"+pre+"IK (deps RVA 1A0B60) ([Patches] IK)\r\n"+pre+"RS (site RS1) (no ini key)\r\n"+PSKIP_PREFIX "... more (see the mod log)\r\n");
+ CHECK(kinds=="frame rate, loading, streaming, crash, menu and other");
+ CHECK(GameBuildNoticeMissing(0x6B1FC343ul,0x6B223E95ul,false,kinds.c_str()).size()<128);
  CHECK(GameBuildNoticeMissing(0x6C000000ul,0x6B223E95ul,false,"")=="");
  CHECK(GameBuildNoticeMissing(0x6B223E95ul,0x6B223E95ul,true,"X")=="");
  CHECK(GameBuildNoticeMissing(0x6B1FC343ul,0x6B223E95ul,false,nullptr)=="Nioh 3 is out of date (3.00.01): fixes run where this version supports them");

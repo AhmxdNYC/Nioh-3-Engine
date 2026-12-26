@@ -24,7 +24,7 @@ namespace Shrine {
             Nav = new SettingsNav[0];
             Sections = new NavItem[0];
             Groups = new SettingsGroup[0];
-            session.Opened += delegate { selected = null; openMod = null; Try(Draw); };
+            session.Opened += delegate { WriteMoved(); selected = null; openMod = null; Try(Draw); };
             session.ModsChanged += delegate { Try(Draw); };
             Draw();
         }
@@ -118,11 +118,27 @@ namespace Shrine {
             });
         }
 
+        // Every mod at once, from the More menu. SettingsResetAll says what is left alone.
+        public void ResetAllMods() {
+            if (!Ready) { Host.Say("Choose the game folder first.", null); return; }
+            Refresh();  // the game's own menu writes the same files
+            ResetAllPlan plan;
+            try { plan = SettingsResetAll.Plan(Session.Settings, Session.Library, Session.Keybinds); }
+            catch (Exception error) { Failed(error); return; }
+            if (plan.Count == 0) { Host.Say("All mods already have their default settings.", null); return; }
+            Host.Ask(new ForgeQuestion { Title = "Reset all mods?", Text = plan.Text, Yes = "Reset " + plan.CountText, Tone = Tone.Danger }, delegate(ForgeAnswer answer) {
+                if (answer == null || !answer.Yes) return;
+                Change(null, ForgeSound.ToggleOff, "SETTING_RESET_ALL", plan.CountText + " of " + plan.ModsText, delegate {
+                    try { return SettingsResetAll.Run(Session.Settings, plan); } finally { Session.SyncSettings(); }
+                });
+            });
+        }
+
         // ---- the list on the left
 
         static bool IsLoose(SettingCategory c) { return string.Equals(c.Group, Loose, StringComparison.OrdinalIgnoreCase); }
         bool Searching { get { return !string.IsNullOrWhiteSpace(search); } }
-        bool Shows(SettingItem item) { return (Advanced || !item.Experimental) && (!Searching || item.Matches(search)); }
+        bool Shows(SettingItem item) { return item.Shown(Advanced) && (!Searching || item.Matches(search)); }
         static bool HasPictures(SettingCategory c) { return c.ChartFiles != null && c.ChartFiles.Count > 0; }
         int CountOf(SettingCategory c) { return HasPictures(c) ? c.ChartFiles.Count : c.Items.Count(Shows); }
 
@@ -184,7 +200,7 @@ namespace Shrine {
                 var current = pages.FirstOrDefault(c => c.Id == selected);
                 if (openMod == null && current != null && !IsLoose(current)) openMod = current.Group;
                 foreach (var mod in pages.GroupBy(c => IsLoose(c) ? c.Name : c.Group, StringComparer.OrdinalIgnoreCase)) nav.Add(NavOf("mod:" + mod.Key, mod.Key, mod.ToList(), true));
-                int total = Session.Settings.Categories.Sum(c => c.Items.Count(i => Advanced || !i.Experimental));
+                int total = Session.Settings.Categories.Sum(c => c.Items.Count(i => i.Shown(Advanced)));
                 if (Searching) DrawHits(groups, total);
                 else if (current != null) DrawPage(current, groups, sections, total);
             }
@@ -277,12 +293,13 @@ namespace Shrine {
 
         // Saves something, then shows and says how it went. What is wrong with an input stays under its row until the next try.
         internal void Change(SettingRow row, ForgeSound sound, string kind, string what, Func<SaveOutcome> save) {
+            if (moving != null && (row == null || moving.Row != row.Id || kind != Moving)) WriteMoved();
             if (row != null) errors.Remove(row.Id); else errors.Clear();
             string message;
             try {
                 message = Session.Save(save).Message;
                 Play(sound);
-                if (kind != null) Record(kind, what);
+                if (kind == Moving) Moved(row, what); else if (kind != null) Record(kind, what);
             } catch (Exception error) {
                 if (row != null) errors[row.Id] = error.Message;
                 Try(Draw);
@@ -291,6 +308,25 @@ namespace Shrine {
             }
             Try(delegate { Draw(); Session.RaiseSettingsChanged(); });
             Host.Say(message, null);
+        }
+
+        // A slider or a number with + and -: many small changes, one line in the activity log when it has stood still for a second.
+        internal const string Moving = "MOVING";
+        sealed class MovedNumber { public string Row, Root, From, To; public DateTime At; }
+        MovedNumber moving;
+
+        void Moved(SettingRow row, string what) {
+            moving = moving ?? new MovedNumber { Row = row.Id, Root = Session.Root, From = row.LogBefore };
+            moving.To = what;
+            moving.At = DateTime.UtcNow;
+        }
+
+        internal void Tick(DateTime now) { if (moving != null && (now - moving.At).TotalSeconds >= 1) WriteMoved(); }
+
+        internal void WriteMoved() {
+            var done = moving;
+            moving = null;
+            if (done != null && done.To != done.From) ActivityLog.Record(done.Root, "SETTING_CHANGE", done.To);
         }
 
         internal void Refuse(SettingRow row, string why) {
@@ -374,7 +410,7 @@ namespace Shrine {
         public void Toggle() {
             if (Kind != SettingKind.Toggle) return;
             bool on = On;
-            Save(on ? Item.ToggleFalseRaw ?? "0" : Item.ToggleTrueRaw ?? "1", on ? ForgeSound.ToggleOff : ForgeSound.ToggleOn, true);
+            Save(on ? Item.ToggleFalseRaw ?? "0" : Item.ToggleTrueRaw ?? "1", on ? ForgeSound.ToggleOff : ForgeSound.ToggleOn, "SETTING_CHANGE");
         }
 
         // Choice. A value that is not in the list is shown as the last one.
@@ -389,8 +425,12 @@ namespace Shrine {
         public int Selected { get { return All.FindIndex(c => string.Equals(c.Raw, Item.Value, StringComparison.OrdinalIgnoreCase)); } }  // -1: nothing
         public void Pick(int index) {
             var all = All;
-            if (Kind == SettingKind.Choice && index >= 0 && index < all.Count && index != Selected) Save(all[index].Raw, ForgeSound.Tab, false);
+            if (Kind == SettingKind.Choice && index >= 0 && index < all.Count && index != Selected) Save(all[index].Raw, ForgeSound.Tab, "SETTING_CHANGE");
         }
+
+        // A colour: what it looks like now, as ForgeColors says (0xRRGGBB or None). Its three sliders are parts of it.
+        public int Swatch { get { return Item.Swatch; } }
+        public bool IsPart { get { return Item.ColorOf != null; } }
 
         // Number
         public double Min { get { return Item.Lo; } }
@@ -406,23 +446,36 @@ namespace Shrine {
         }
         public string TextOf(double value) { return SettingsStore.FormatNumber(Item, value); }  // while a slider is being dragged
         public void SetNumber(double value) {
-            string text = TextOf(Fit(value));
+            if (Kind == SettingKind.Number && value == Number) RaiseChanged();  // let go where it was: a value the slider cannot show stays too
+            else Put(value);
+        }
+        void Put(double value) {
             if (Kind != SettingKind.Number) return;
-            if (text != Item.Value) Save(text, ForgeSound.Tab, false);
+            string text = TextOf(Fit(value));
+            if (text != Item.Value) Save(text, ForgeSound.Tab, SettingsPage.Moving);
             RaiseChanged();  // also when nothing changed: the slider goes back to where the value is
         }
         public void StepBy(int steps) { SetNumber(Number + steps * Step); }
 
         // Text, and what every kind shows as text
-        public string Text { get { return Kind == SettingKind.Number ? TextOf(Number) : Kind == SettingKind.Text ? Item.Value ?? "" : Item.DisplayValue(); } }
+        public string Text { get { return Kind == SettingKind.Number && !Item.KindGuessed ? TextOf(Number) : Kind == SettingKind.Text || Kind == SettingKind.Number ? Item.Value ?? "" : Item.DisplayValue(); } }
         public string TextTip { get { return Kind == SettingKind.Text ? "Type a new value and press Enter or click away to save" : Kind == SettingKind.Manual ? "Edit directly in " + Item.IniDisplay : null; } }
         public void SetText(string text) {  // a number can be typed too
             text = (text ?? "").Trim();
-            double typed;
-            if (Kind == SettingKind.Text && text != (Item.Value ?? "").Trim()) Save(text, ForgeSound.Tab, true);
-            else if (Kind == SettingKind.Number && double.TryParse(text.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out typed) && !double.IsNaN(typed)) SetNumber(typed);
-            else if (Kind == SettingKind.Number) page.Refuse(this, "\"" + text + "\" is not a number. It goes from " + TextOf(Min) + " to " + TextOf(Max) + ".");
+            double typed = 0;
+            bool number = Kind == SettingKind.Number && SettingsStore.IsNumber(text.Replace(',', '.'), out typed);
+            if (number) text = text.Replace(',', '.');
+            if (Kind == SettingKind.Text || Kind == SettingKind.Number && Item.KindGuessed) { if (text != (Item.Value ?? "").Trim()) Save(text, ForgeSound.Tab, "SETTING_CHANGE"); }
+            else if (number) { Item.Reach(typed); Put(typed); }
+            else if (Kind == SettingKind.Number) page.Refuse(this, "\"" + text + "\" is not a number." + Range);
             RaiseChanged();  // the box goes back to the value there is
+        }
+
+        string Range {  // what is stated of it
+            get {
+                return Item.LoGuessed && Item.HiGuessed ? "" : Item.HiGuessed ? " It starts at " + TextOf(Min) + "." : Item.LoGuessed ? " It ends at " + TextOf(Max) + "."
+                    : " It goes from " + TextOf(Min) + " to " + TextOf(Max) + ".";
+            }
         }
 
         public bool CanReset { get { return Kind != SettingKind.Manual && Item.IsModified; } }
@@ -432,11 +485,14 @@ namespace Shrine {
             if (CanReset) page.Change(this, ForgeSound.ToggleOff, "SETTING_RESET_ITEM", item.Section + "." + item.Key + "=" + item.DefaultValue, () => page.Opened.Settings.ResetItem(item));
         }
 
-        void Save(string value, ForgeSound sound, bool record) {
+        internal string LogBefore { get; private set; }  // the line for the value before the last change
+        void Save(string value, ForgeSound sound, string kind) {
             var item = Item;
-            page.Change(this, sound, record ? "SETTING_CHANGE" : null, item.Section + "." + item.Key + "=" + value, () => page.Opened.Settings.SetValue(item, value));
+            string name = item.Section + "." + item.Key + "=";
+            LogBefore = name + item.Value;
+            page.Change(this, sound, kind, name + value, () => page.Opened.Settings.SetValue(item, value));
         }
 
-        internal void Settle() { RaiseIfChanged(Name, Help, Tip, Kind, TagText, TagTip, IsAdvanced, Item.Value, Text, CanReset, ResetTip, ErrorText, HotkeyId, string.Join("|", Values.ToArray())); }
+        internal void Settle() { RaiseIfChanged(Name, Help, Tip, Kind, Swatch, IsPart, TagText, TagTip, IsAdvanced, Item.Value, Text, Min, Max, Step, CanReset, ResetTip, ErrorText, HotkeyId, string.Join("|", Values.ToArray())); }
     }
 }

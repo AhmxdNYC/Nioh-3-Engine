@@ -16,7 +16,7 @@
         "key": "W6",
         "value": "-1",
         "status": "kept",
-        "why": "auto: Proton 1 (shipped in every Ally zip since 1.1.0: main-thread spin gone, fps flat, watts to GPU), Windows 0 (PC 1.7.16 ~0, exact; pc-keep-candidates s5)"
+        "why": "auto: Proton 1 (shipped in every Ally zip since 1.1.0: main-thread spin gone, fps flat, watts to GPU), Windows 1 (PC2 -0.2 to -0.5 cores, no extra hitches, #124475/#124575; PC 1.7.16 ~0 fps)"
       },
       {
         "section": "Patches",
@@ -131,7 +131,7 @@
       {
         "key": "[Patches] GF = 1 / MQ = 1 / W6 = 1",
         "for": "Windows users who want the lower CPU power use",
-        "why": "fps-neutral on the RX 9070 PC; exact and failure-safe"
+        "why": "fps-neutral on the RX 9070 PC; exact and failure-safe. W6 is on by itself on Windows now"
       }
     ],
     "shaders": [
@@ -139,7 +139,7 @@
         "file": "0x0104840c.file",
         "name": "GHDM fast shadow depth reduction",
         "status": "kept",
-        "why": "Ally +6.4 to +8.7 % at MAX; RX 9070 PC +3 % no FG / ~+11 % FG; same image (MODLOG 2026-10-06 19:35). DXIL, vendor/OS-neutral"
+        "why": "paired tests: RX 9070 PC +0.37 % +-0.09, Ally about +0.5 %; same image. The older +6.4 to +8.7 % (Ally) and +3 / +11 % (PC) came from separate launches and are withdrawn (docs/BENCHMARKS.md). DXIL, vendor/OS-neutral"
       },
       {
         "file": "0xa9910db8.file",

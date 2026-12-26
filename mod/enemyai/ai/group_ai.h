@@ -31,6 +31,7 @@
 #include <stdint.h>
 #include "slots.h"
 #include "iframe.h"
+#include "stun.h"
 #include "squad_rules_data_gen.h"   // type flags (SQF_HUMAN, SQF_NOCAP)
 #include "roles.h"
 #include "reactions.h"   // link data (RX_NFILES, RxFileByKey), exclusions (RxExcl); game side: RxFileOf, RxList ...
@@ -215,6 +216,7 @@ static __attribute__((noinline)) int GaAnswer(uint64_t brain, int info) {   // 1
 static uint8_t h_ga_veto(uint64_t brain, uint8_t attacking) {
     if (!attacking || !g_ga_enable) return o_ga_veto(brain, attacking);
     const int info = GaLookup(g_ga_tb, brain);
+    if (g_su_on && GaInfoClass(info) != GA_C_ALLY) { InterlockedIncrement(&g_su_n); return 1; }   // stun.h: in a run nobody starts at a stunned player, whoever he is
     if (GaLeftAlone(info)) {
         if (GaInfoClass(info) == GA_C_NEVER && RxHandsOffFile(GaInfoFile(info))) { InterlockedIncrement(&g_ga_n_cast); return 0; }   // a mage / alchemist: his own countdown decides, nobody else's swing
         InterlockedIncrement(&g_ga_n_pass); return o_ga_veto(brain, attacking);

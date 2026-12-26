@@ -31,7 +31,7 @@ os.environ["ARCH_NOTIFY"] = "0"
 for k in [k for k in os.environ if k.startswith("GIT_")]:  # run from a hook: these would point git at the real repo
     del os.environ[k]
 import arch  # noqa: E402
-from archlib import ask, checks, notify, report, server, snapshots  # noqa: E402
+from archlib import ask, checks, modlinks, notify, report, server, snapshots  # noqa: E402
 from archlib.engine import Engine, load  # noqa: E402
 from archlib.live import Live  # noqa: E402
 from archlib.tree import NO_WINDOW  # noqa: E402
@@ -126,6 +126,14 @@ class Fake:
     def commit(self):
         self.git("add", "-A")
         self.git("commit", "-q", "-m", "x")
+
+    def approve(self, words="yes, link them", to=modlinks.APPROVED):
+        """an entry for every link that is blocked now"""
+        p = self.root / modlinks.FILE
+        d = json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
+        more = dict(date="2026-12-25", words=words) if to == modlinks.APPROVED else {}
+        d.setdefault(to, []).extend({**{f: x[f] for f in modlinks.FIELDS}, **more} for x in self.links(state="blocked"))
+        self.write(modlinks.FILE, modlinks.write(d))
 
     def links(self, **want):
         return [x for x in Engine(self.root).worktree().links if all(x[k] == v for k, v in want.items())]
@@ -225,7 +233,7 @@ class Kinds(Case):
                          "void U(const Nioh3CoreApi* c, const char* k) { c->ctx_get(k, 0); }\n")
         got = {x["name"]: x["state"] for x in self.r.links(kind="ctx")}
         self.assertEqual({k: got.get(k) for k in ("alpha.hp", "alpha.raw", "alpha.lonely", "beta.nowriter")},
-                         {"alpha.hp": "declared", "alpha.raw": "undeclared", "alpha.lonely": "odd", "beta.nowriter": "broken"})
+                         {"alpha.hp": "blocked", "alpha.raw": "undeclared", "alpha.lonely": "odd", "beta.nowriter": "broken"})
         self.assertIn("unresolved", got.values())
 
     def test_ctx_the_loader_writes(self):
@@ -238,12 +246,16 @@ class Kinds(Case):
     def test_page(self):
         self.r.add(ALPHA, 'void P(const Nioh3CoreApi* c) { c->svc_publish("page.Alpha", 1, 0); }\n')
         self.r.add(BETA, 'void Q(const Nioh3CoreApi* c) { c->svc_get("page.Alpha", 1); c->svc_get("page.Gone", 1); }\n')
-        self.assertEqual(self.one(kind="page", **{"from": "Beta", "to": "Alpha"})["state"], "declared")
+        self.assertEqual(self.one(kind="page", **{"from": "Beta", "to": "Alpha"})["state"], "blocked")
+        self.r.add("mod/tools/tee/tee.c", 'void Q(const Nioh3CoreApi* c) { c->svc_get("page.Alpha", 1); }\n')
+        self.assertEqual(self.one(kind="page", **{"from": "Tee", "to": "Alpha"})["state"], "declared")  # the menu is a tool
         self.assertEqual(self.one(kind="page", name="page.Gone")["state"], "broken")
 
     def test_manifest(self):
         self.r.add("mod/beta/manifest.ini", "Uses=Nobody\nCombo=Alpha|a bonus\n")
         self.assertEqual(self.one(kind="manifest", name="Uses=Nobody")["state"], "undeclared")
+        self.assertEqual(self.one(kind="manifest", name="Combo=Alpha")["state"], "blocked")
+        self.r.approve()
         self.assertEqual(self.one(kind="manifest", name="Combo=Alpha")["state"], "odd")  # no link in the code
         self.assertEqual(self.one(kind="manifest", name="Uses=Tee")["state"], "odd")
 
@@ -331,6 +343,7 @@ class Kinds(Case):
 
 
 UNDECLARED = 'void New(void) { GetModuleHandleW(L"Nioh3Alpha.dll"); }\n'
+UNDECLARED_TOOL = 'void Too(void) { GetModuleHandleW(L"Nioh3Tee.dll"); }\n'
 
 
 class New(Case):
@@ -391,15 +404,20 @@ class New(Case):
 
     def test_mod_to_mod(self):
         self.r.add(ALPHA, 'void P(const Nioh3CoreApi* c) { c->svc_publish("page.Alpha", 1, 0); c->svc_get("tee", 1); }\n')
-        self.r.add("mod/Nioh3EngineFix/src/dllmain.cpp", 'void Q(const Nioh3CoreApi* c) { c->svc_get("page.Alpha", 1); c->mod_flag("Alpha"); }\n')
+        self.r.add("mod/tools/tee/tee.c", 'void Q(const Nioh3CoreApi* c) { c->svc_get("page.Alpha", 1); c->mod_flag("Alpha"); }\n')
         rc, out = self.run_cli("links", "--mods")
-        self.assertEqual((rc, out.strip()), (0, "No problems between mods. 0 declared combos"))  # a menu page and a tool are not mod to mod
+        self.assertEqual((rc, out.strip()), (0, "No problems between mods. 0 declared combos\nLinks from one mod to another: none"))  # a menu page and a tool are not mod to mod
         self.r.add(BETA, UNDECLARED)
         out = self.run_cli("links", "--mods")[1]
         self.assertIn("1 problem between mods, in 1 pair", out)
         self.assertIn("Alpha + Beta: no combo declared", out)
         self.r.add("mod/beta/manifest.ini", "Combo=Alpha|double jump\n")
         out = self.run_cli("links", "--mods")[1]
+        self.assertIn("2 problems between mods, in 1 pair", out)  # declared, and still without the owner's yes
+        self.assertIn("(2 blocked, 0 approved, 0 old and not yet decided): Beta -> Alpha", out)
+        self.r.approve()
+        out = self.run_cli("links", "--mods")[1]
+        self.assertIn("(0 blocked, 2 approved, 0 old and not yet decided): Beta -> Alpha", out)
         self.assertIn("No problems between mods. 1 declared combo", out)
         self.assertIn("Alpha + Beta: double jump", out)
         self.r.add("mod/beta/beta.c", 'const wchar_t* a = L"Nioh3Alpha.ini";\n')
@@ -435,21 +453,28 @@ class New(Case):
         self.assertEqual(rc, 1)
         self.assertIn("NEW UNDECLARED", out)
         self.r.write("mod/beta/manifest.ini", FILES["mod/beta/manifest.ini"] + "Combo=Alpha|more\n")
-        self.assertEqual(hook()[0], 1)  # the declaration is not in the commit yet
+        self.r.approve()
+        self.assertEqual(hook()[0], 1)  # neither the declaration nor the approval is in the commit yet
         self.r.git("add", "-A")
         rc, out = hook()
         self.assertEqual(rc, 0)
         self.assertIn("NEW link: Beta -> Alpha", out)
 
-    def test_hook_leaves_an_older_undeclared_lookup(self):
+    def test_hook_refuses_an_older_undeclared_lookup_until_it_is_fixed(self):
         self.r.add(BETA, UNDECLARED)
         self.r.git("add", "-A")
         self.r.commit()
         self.r.add(ALPHA, "int more;\n")
         self.r.git("add", "-A")
         rc, out = self.run_cli("hook")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("1 older problem, not from this commit", out)
+        self.assertIn("UNDECLARED link: Beta -> Alpha", out)
+        self.assertNotIn("NEW UNDECLARED", out)
+        self.r.write(BETA, FILES[BETA])  # the fix itself can be committed
+        self.r.git("add", "-A")
+        rc, out = self.run_cli("hook")
         self.assertEqual(rc, 0, out)
-        self.assertIn("older problem", out)
 
     def conflict(self, side, main):
         """a merge of branch `side` into main that stops on a conflict in shared.h, resolved by hand and staged"""
@@ -468,12 +493,12 @@ class New(Case):
         self.assertIn("<<<<<<<", (self.r.root / "mod/shared/shared.h").read_text(encoding="utf-8"))
         self.r.write("mod/shared/shared.h", "int v = 3;\n")
 
-    def test_hook_accepts_a_merge_that_brings_an_old_problem(self):
+    def test_hook_refuses_a_merge_that_brings_an_old_problem(self):
         self.conflict(lambda: self.r.add(BETA, UNDECLARED), lambda: None)
         self.r.git("add", "-A")
         rc, out = self.run_cli("hook")
-        self.assertEqual(rc, 0, out)
-        self.assertIn("1 older problem not from this commit", out)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("1 older problem, not from this commit", out)
         self.r.add(ALPHA, 'const wchar_t* a = L"Nioh3Beta.ini";\n')  # added while resolving: in neither branch
         self.r.git("add", "-A")
         rc, out = self.run_cli("hook")
@@ -492,14 +517,137 @@ class New(Case):
         self.assertEqual(rc, 1, out)
         self.assertIn("NEW UNDECLARED link: Alpha -> Tee", out)
 
-    def test_hook_leaves_older_problems_of_other_kinds(self):
+    def test_hook_refuses_older_problems_of_other_kinds(self):
         self.r.add(BETA, 'const wchar_t* a = L"Nioh3Alpha.ini";\n')
         self.r.commit()
         self.r.add(ALPHA, "int more;\n")
         self.r.git("add", "-A")
         rc, out = self.run_cli("hook")
-        self.assertEqual(rc, 0)
-        self.assertIn("1 older problem not from this commit", out)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("1 older problem, not from this commit", out)
+
+
+READS_HP = 'void R(const Nioh3CoreApi* c) { c->ctx_get(KEY_HP, 0); }\n'
+WRITES_HP = 'void W(const Nioh3CoreApi* c) { c->ctx_set(KEY_HP, 1); }\n'
+
+
+class ModToMod(Case):
+    """one mod uses another: stopped in every form, until exactly this link is in the list"""
+    run_cli = New.run_cli
+    COMBO = "Combo=Alpha|more\n"
+    FORMS = {  # form: (kind, what Alpha gets, what Beta gets, Beta's manifest line)
+        "key": ("ctx", WRITES_HP, READS_HP, ""),
+        "service": ("service", 'void P(const Nioh3CoreApi* c) { c->svc_publish("alpha", 1, 0); }\n', 'void F(const Nioh3CoreApi* c) { c->svc_get("alpha", 1); }\n', COMBO),
+        "export": ("export", "", 'void F(void* h) { GetProcAddress(h, "Nioh3Alpha_Open"); }\n', COMBO),
+        "dll": ("dll", "", 'void New(void) { GetModuleHandleW(L"Nioh3Alpha.dll"); }\n', COMBO),
+        "switch": ("switch", "", 'void F(const Nioh3CoreApi* c) { c->mod_flag("Alpha"); }\n', COMBO),
+        "page": ("page", 'void P(const Nioh3CoreApi* c) { c->svc_publish("page.Alpha", 1, 0); }\n', 'void F(const Nioh3CoreApi* c) { c->svc_get("page.Alpha", 1); }\n', ""),
+        "combo": ("manifest", "", "", COMBO),
+    }
+
+    def put(self, form):
+        kind, alpha, beta, line = self.FORMS[form]
+        self.r.add(ALPHA, alpha)
+        self.r.add(BETA, beta)
+        self.r.add("mod/beta/manifest.ini", line)
+        return kind
+
+    def test_every_form_is_blocked_and_one_yes_lets_it_through(self):
+        clean = {f: (self.r.root / f).read_text(encoding="utf-8") for f in (ALPHA, BETA, "mod/beta/manifest.ini")}
+        for form in self.FORMS:
+            with self.subTest(form):
+                for f, t in clean.items():
+                    self.r.write(f, t)
+                (self.r.root / modlinks.FILE).unlink(missing_ok=True)
+                kind = self.put(form)
+                rc, out = self.run_cli("check")
+                self.assertEqual(rc, 1, out)
+                self.assertIn((kind, "blocked"), {(x["kind"], x["state"]) for x in self.r.links(**{"from": "Beta", "to": "Alpha"})})
+                self.assertIn(modlinks.AI, out)
+                self.assertNotIn("No undeclared", out)
+                self.r.approve()
+                rc, out = self.run_cli("check")
+                self.assertEqual(rc, 0, out)
+                self.assertIn("approved, 0 old and not yet decided): Beta -> Alpha", out)  # said also when all is well
+
+    def test_a_file_of_another_mod_stays_refused_with_or_without_a_yes(self):
+        self.r.add(BETA, 'const wchar_t* a = L"Nioh3Alpha.ini";\n')
+        self.assertEqual(self.one(kind="file")["state"], "undeclared")
+        self.r.write(modlinks.FILE, modlinks.write({"approved": [dict({f: self.one(kind="file")[f] for f in modlinks.FIELDS}, date="2026-12-25", words="yes")]}))
+        self.assertEqual(self.run_cli("check")[0], 1)
+
+    def test_a_tool_needs_no_yes(self):
+        self.r.add(BETA, 'void F(const Nioh3CoreApi* c) { c->svc_get("tee", 1); GetModuleHandleW(L"Nioh3Tee.dll"); }\n')
+        self.r.add("mod/beta/manifest.ini", "Uses=Tee\n")
+        rc, out = self.run_cli("check")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("Links from one mod to another: none", out)
+
+    def test_a_yes_is_for_one_link_only(self):
+        self.put("key")
+        self.r.approve()
+        self.r.add("mod/shared/abi/keys_abi.h", '#define KEY_KI "alpha.ki"\n')
+        self.r.add(ALPHA, 'void W2(const Nioh3CoreApi* c) { c->ctx_set(KEY_KI, 1); }\n')
+        self.r.add(BETA, 'void R2(const Nioh3CoreApi* c) { c->ctx_get(KEY_KI, 0); }\n')
+        self.assertEqual([x["name"] for x in self.r.links(state="blocked")], ["alpha.ki"])
+
+    def test_a_broken_entry_approves_nothing(self):
+        self.put("key")
+        good = dict({f: self.one(kind="ctx", state="blocked")[f] for f in modlinks.FIELDS}, date="2026-12-25", words="yes")
+        for d in (dict(good, name="*"), dict(good, name="alpha.*"), dict(good, **{"from": "*"}), dict(good, words=""), dict(good, words="<what the project owner said>"), dict(good, date="today"),
+                  {k: v for k, v in good.items() if k != "words"}, dict(good, note="x")):
+            self.r.write(modlinks.FILE, json.dumps({"approved": [d]}))
+            self.assertEqual(self.one(kind="ctx", **{"from": "Beta"})["state"], "blocked", d)
+            self.assertEqual(self.run_cli("check")[0], 1)
+        for t in ('{"approved": [', '{"approved": {}, "x": []}', "[]"):
+            self.r.write(modlinks.FILE, t)
+            self.assertEqual(self.one(kind="ctx", **{"from": "Beta"})["state"], "blocked", t)
+            self.assertEqual(self.one(kind="approval")["state"], "broken")
+        self.r.write(modlinks.FILE, json.dumps({"approved": [good, good]}))
+        self.assertIn("listed twice", self.one(kind="approval")["why"])
+        self.r.write(modlinks.FILE, json.dumps({"approved": [good]}))
+        self.assertEqual(self.run_cli("check")[0], 0)
+
+    def test_an_entry_goes_with_its_link(self):
+        self.put("key")
+        self.put("combo")
+        self.r.approve()
+        self.r.write(BETA, FILES[BETA])
+        rc, out = self.run_cli("check")
+        self.assertEqual(rc, 1)
+        self.assertIn("an entry in approved for a link that is not in the code", out)
+        self.assertIn("1 entry of links", self.run_cli("approvals", "--drop-gone")[1])
+        self.assertEqual(self.run_cli("check")[0], 0)
+        self.assertEqual([e["name"] for e in json.loads((self.r.root / modlinks.FILE).read_text(encoding="utf-8"))["approved"]], ["Combo=Alpha"])
+
+    def test_the_hook_and_a_missing_list(self):
+        self.put("key")
+        self.r.git("add", "-A")
+        rc, out = self.run_cli("hook")
+        self.assertEqual(rc, 1)
+        self.assertIn("NEW BLOCKED link: Beta -> Alpha (Core ctx key: alpha.hp)", out)
+        self.assertIn("Links from one mod to another: 1 (1 blocked", out)
+        self.r.approve()
+        self.r.git("add", "-A")
+        self.assertEqual(self.run_cli("hook")[0], 0)
+        self.r.commit()
+        (self.r.root / modlinks.FILE).unlink()  # without the list nothing is approved
+        self.r.git("add", "-A")
+        self.assertEqual(self.run_cli("hook")[0], 1)
+        self.assertEqual(self.run_cli("check")[0], 1)
+
+    def test_the_commit_that_showed_the_gap(self):
+        """the AI overhaul of 22 December 2026 made Enemy AI read three keys of Training. Every check passed it"""
+        sha = "6c9db5b76"
+        if subprocess.run(["git", "cat-file", "-e", sha + "^{commit}"], cwd=ROOT, capture_output=True).returncode:
+            self.skipTest("this clone does not have that commit")
+        eng = Engine(ROOT)
+        before = eng.scan(eng.repo.ref(sha + "^"))
+        known = modlinks.write({modlinks.OPEN: [{f: x[f] for f in modlinks.FIELDS} for x in {x.key: x for x in modlinks.direct(before.links, before.modules)}.values()]})
+        got = eng.scan(eng.repo.ref(sha), approvals=known)
+        self.assertEqual({(x["from"], x["to"], x["name"]) for x in got.links if x["state"] == "blocked"},
+                         {("EnemyAI", "Training", k) for k in ("session.mode", "training.active", "training.beat")})
+        self.assertEqual([x for x in eng.scan(eng.repo.ref(sha)).links if x["state"] == "blocked"], [])  # an old commit is not judged by itself
 
 
 class Watch(Case):
@@ -515,7 +663,9 @@ class Watch(Case):
         self.r.add(BETA, "int other;\n")
         self.assertEqual(live.step().added, [])  # told once
         self.r.add("mod/beta/manifest.ini", "Combo=Alpha|more\n")
-        self.assertEqual({(x["kind"], x["state"]) for x in live.step().added}, {("manifest", "declared"), ("dll", "declared")})
+        self.assertEqual({(x["kind"], x["state"]) for x in live.step().added}, {("manifest", "blocked"), ("dll", "blocked")})
+        self.r.approve()
+        self.assertEqual({(x["kind"], x["state"]) for x in live.step().added}, {("manifest", "declared"), ("dll", "declared")})  # the list is watched too
         self.r.write(BETA, FILES[BETA])
         self.assertTrue(live.step().gone)
 
@@ -570,7 +720,7 @@ class Page:
 
     def __init__(self, url, w, h):
         self.dir, self.n, self.errors = tempfile.mkdtemp(prefix="arch_page_"), 0, []
-        self.p = subprocess.Popen([server.browser(), "--headless=new", "--disable-gpu", "--no-first-run", "--remote-debugging-port=0",
+        self.p = subprocess.Popen([server.browser(), "--headless=new", "--disable-gpu", "--disable-extensions", "--no-first-run", "--remote-debugging-port=0",
                                    f"--user-data-dir={self.dir}", f"--window-size={w},{h}", "about:blank"],
                                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=NO_WINDOW)
         try:
@@ -706,26 +856,99 @@ class Ui(Case):
         self.addCleanup(page.close)
         tab = "document.querySelector('#tabs .on')?.textContent"
         many = lambda css: f"document.querySelectorAll({css!r}).length"
-        page.until(many(".net circle"))
+        page.until(many(".net [data-id]"))
         self.assertEqual(page.ask(tab), "Full map")
-        self.assertEqual(page.ask(many(".net circle")), len(json.loads(st.body)["modules"]))
+        self.assertEqual(page.ask(many(".net.layers")), 1)  # the view it opens with
+        self.assertEqual(page.ask(many(".net [data-id]")), len(json.loads(st.body)["modules"]))
         self.assertEqual(page.ask(many(".net path.bad, .net .tag")), 0)
-        box = page.ask("(r => [r.left, r.right, r.bottom])(document.querySelector('.net').getBoundingClientRect())")
-        self.assertTrue(box[0] < 40 and box[1] > 1440 and 900 < box[2] <= 950, box)  # the whole window
+        self.assertIn("bad link", page.ask("document.querySelector('.key').textContent"))  # the key shows red also when nothing is bad
+        box = page.ask("(r => [r.left, r.right])(document.querySelector('.net').getBoundingClientRect())")
+        self.assertTrue(box[0] < 40 and box[1] > 1440, box)  # the whole width
         self.r.add(BETA, UNDECLARED)
         page.until(many(".net path.bad.new"))
         self.assertEqual(page.ask(many(".net .tag.bad")), 1)
-        self.assertTrue(page.ask("[...document.querySelectorAll('.net path')].at(-1).matches('.bad')"))  # on top of the others
+        self.assertTrue(page.ask("[...document.querySelectorAll('.net path:not(.hit)')].at(-1).matches('.bad')"))  # on top of the others
         page.ask("document.querySelector('.net g[aria-label=Beta]').dispatchEvent(new MouseEvent('click')), 1")
         self.assertEqual(page.ask(many(".net .sel")), 1)
-        self.assertEqual(page.ask(many(".net path.bad.hot")), 1)
-        self.assertEqual(page.ask(many(".net path:not(.hot):not(.off):not(.halo)")), 0)  # every other line fades
+        self.assertEqual(page.ask(many(".net path.bad.hot:not(.halo)")), 1)
+        self.assertEqual(page.ask(many(".net path:not(.hot):not(.off):not(.hit)")), 0)  # every other line fades
         side = page.ask("document.querySelector('#side').innerText")
         self.assertIn("Alpha", side)
         self.assertIn("1 undeclared", side)
         page.ask("[...document.querySelectorAll('#side button')].find(b => b.textContent === 'Open its page').click(), 1")
         self.assertEqual(page.ask(tab), "One module")
         self.assertEqual(page.ask("document.querySelector('h2').textContent"), "Beta")
+        self.assertEqual(page.errors, [])
+
+    @unittest.skipUnless(server.browser(), "no Edge or Chrome to draw the page")
+    def test_the_views_of_a_map(self):
+        """every view and switch on every map: a bad link is never hidden, the panel works, and the choice is there at the next start"""
+        self.r.add(BETA, UNDECLARED)
+        srv, st, url = server.start(self.r.root, toast=False)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        self.addCleanup(st.watcher.join, 30)
+        self.addCleanup(st.stop.set)
+        page = Page(url, 1366, 768)
+        self.addCleanup(page.close)
+        many = lambda css: f"document.querySelectorAll({css!r}).length"
+        press = lambda what: page.ask(f"document.querySelector('[data-look={what}]').click(), 1")
+        point = lambda kind, css: page.ask(f"document.querySelector({css!r}).dispatchEvent(new PointerEvent({kind!r}, {{bubbles: true}})), 1")
+        page.until(many(".net [data-id]"))
+        self.assertEqual(page.ask("[...document.querySelectorAll('.seg button')].map(b => b.dataset.look)"), ["layers", "combos", "grid", "web"])
+        roles = [m["role"] for m in json.loads(st.body)["modules"].values()]
+        bad = {"layers": ".net path.bad:not(.halo)", "combos": ".net .say.bad", "grid": ".net .cell.bad", "web": ".net path.bad:not(.halo)"}
+        for v, css in bad.items():
+            press(v)
+            self.assertEqual(page.ask(many(f".net.{v}")), 1)
+            self.assertEqual(page.ask("document.querySelector('.seg [aria-pressed=true]').dataset.look"), v)
+            self.assertGreater(page.ask(many(css)), 0, v)
+            self.assertIn("bad link", page.ask("document.querySelector('.key').textContent"))
+            self.assertGreater(page.ask(many(".net [data-id][role=button][tabindex='0'][aria-label]")), 1)
+            point("pointerover", ".net [data-id][aria-label=Beta]")
+            self.assertGreater(page.ask(many(".net .hot")), 0, v)
+            point("pointerleave", ".net")
+            self.assertEqual(page.ask(many(".net .hot, .net .off")), 0, v)
+            page.ask("document.querySelector('.net [data-id][aria-label=Beta]').dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter'})), 1")
+            self.assertIn("1 undeclared", page.ask("document.querySelector('#side').innerText"), v)
+            page.ask("dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'})), 1")
+            self.assertEqual(page.ask(many(".net .sel")), 0)
+        for name, role in (("tools", "tool"), ("core", "core")):
+            self.assertEqual(page.ask(many(f".net [data-id].{role}")), roles.count(role))
+            press(name)
+            self.assertEqual(page.ask(many(f".net [data-id].{role}")), 0)
+        press("only")
+        self.assertEqual(page.ask(many(".net path:not(.hit):not(.halo):not(.bad):not(.combo)")), 0)
+        self.assertGreater(page.ask(many(bad["web"])), 0)
+        press("names")
+        self.assertIn("undeclared", page.ask("document.querySelector('.net .lab.bad').textContent"))
+        # a link to a tool that is bad stays, also with the tools switched off
+        self.r.add(BETA, UNDECLARED_TOOL)
+        page.until(many(".net [data-id].tool"))
+        self.assertEqual(page.ask(many(bad["web"])), 2)
+        press("combos")
+        self.assertIn("1 problem with a tool", page.ask("document.querySelector('.net .alarm').textContent"))
+        # the other two maps, with every view
+        for tab in ("One module", "Over time"):
+            page.ask(f"[...document.querySelectorAll('#tabs button')].find(b => b.textContent === {tab!r}).click(), 1")
+            for v in bad:
+                press(v)
+                page.until(many("#map" if (tab, v) == ("One module", "web") else f".net.{v}"))
+        # the next start has another port
+        press("grid")
+        srv2, st2, url2 = server.start(self.r.root, toast=False)
+        threading.Thread(target=srv2.serve_forever, daemon=True).start()
+        self.addCleanup(srv2.server_close)
+        self.addCleanup(srv2.shutdown)
+        self.addCleanup(st2.watcher.join, 30)
+        self.addCleanup(st2.stop.set)
+        page.call("Page.navigate", url=url2)
+        page.until(many(".net.grid"), 90)  # a busy PC lets the browser wait
+        self.assertEqual(page.ask("[...document.querySelectorAll('.sw button')].map(b => b.getAttribute('aria-checked'))"), ["false", "false", "true", "true"])
+        page.call("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "reduce"}])
+        press("layers")
+        self.assertEqual(page.ask("(s => [s.animationName, s.transitionDuration])(getComputedStyle(document.querySelector('.net')))"), ["none", "0s"])
         self.assertEqual(page.errors, [])
 
     def test_editor_command_has_no_shell(self):
@@ -1002,7 +1225,8 @@ class Approval(Case):
     def test_an_undeclared_link(self):
         self.r.add(BETA, UNDECLARED)
         out = self.refused('Ask the user: "Beta wants to use something from Alpha (DLL lookup Alpha), because <why>. May it?"', "NEW UNDECLARED link: Beta -> Alpha", ". Fix: ")
-        self.assertIn("Taking the link out needs no question. Declaring it does.", out)
+        self.assertIn(modlinks.AI, out)
+        self.assertIn("Without a question: a shared tool", out)
 
     def test_a_yes_does_not_declare_a_link(self):
         self.r.add(BETA, UNDECLARED)
@@ -1021,6 +1245,7 @@ class Approval(Case):
     def test_a_new_combo(self):
         self.r.add(BETA, UNDECLARED)
         self.r.write("mod/beta/manifest.ini", FILES["mod/beta/manifest.ini"] + "Combo=Alpha|more\n")
+        self.r.approve()
         self.refused("New combo between two mods: Beta and Alpha", '"Beta wants to use Alpha, because <why>. The player gets: more.')
         for no in ("x\n\nUser-approved:", "x\n\nUser-approved: <what the user said>", "x\n\nnot User-approved: yes"):  # the hook's own function
             (self.r.root / ".git/msg").write_text(no, encoding="utf-8")
@@ -1031,15 +1256,36 @@ class Approval(Case):
         self.assertEqual((rc, self.waits()), (0, []), out)
         self.assertEqual([x["words"] for x in ask.approved(self.r.root)], ["yes, link them"])
 
+    def test_the_list_of_approved_links(self):
+        self.r.add(ALPHA, WRITES_HP)
+        self.r.add(BETA, READS_HP)
+        self.refused("BLOCKED link: Beta -> Alpha", modlinks.AI, msg=self.YES)  # a yes in the message alone is not enough
+        self.r.approve(words="yes, show the health")
+        out = self.refused("A link from one mod to another is marked as approved: Beta -> Alpha (ctx: alpha.hp), with the words: yes, show the health")
+        self.assertNotIn("A change to what stops undeclared links", out)
+        self.assertEqual(self.try_commit(self.YES)[0], 0)
+        self.assertEqual(self.waits(), [])
+        self.r.write(BETA, FILES[BETA])  # out again, with its entry: no question
+        self.r.write(modlinks.FILE, modlinks.write({}))
+        rc, out = self.try_commit()
+        self.assertEqual((rc, self.waits()), (0, []), out)
+        self.r.add(BETA, READS_HP)
+        self.r.approve(to=modlinks.OPEN)  # around the rule: nothing new gets into the old list
+        self.refused("added to the old ones that nobody decided on: Beta -> Alpha")
+        self.r.write(modlinks.FILE, "{")
+        self.assertIn(f"{modlinks.FILE} (changed)", " ".join(x["what"] for x in self.waits()))
+
     def test_the_same_two_mods_are_no_new_combo(self):
         self.r.add(BETA, UNDECLARED)
         self.r.write("mod/beta/manifest.ini", FILES["mod/beta/manifest.ini"] + "Combo=Alpha|more\n")
+        self.r.approve()
         self.put(self.YES)
         self.r.write("mod/beta/manifest.ini", FILES["mod/beta/manifest.ini"] + "Combo=Alpha|better words\n")  # the same two mods
         self.assertEqual(self.try_commit()[0], 0)
         self.r.write("mod/beta/manifest.ini", FILES["mod/beta/manifest.ini"])  # the other side declares it now: still the same two
         self.r.write("mod/alpha/manifest.ini", FILES["mod/alpha/manifest.ini"] + "Combo=Beta|more\n")
-        self.assertEqual(self.try_commit()[0], 0)
+        self.assertEqual(self.waits(), [])  # no new combo; the approved line is another one now, and one yes is for one link
+        self.refused("BLOCKED link: Alpha -> Beta (manifest line: Combo=Beta)", "an entry in approved for a link that is not in the code")
 
     SUITE = {"id": "guard:arch", "cmd": []}
     WAYS = {  # test name: (what is said, the change)
@@ -1049,6 +1295,9 @@ class Approval(Case):
         "guard_test": ("tools/fastrel/tests/test_links.py (changed)", lambda r: r.add("tools/fastrel/tests/test_links.py", "# x\n")),
         "quarantine": ("tools/fastrel/quarantine.json (changed)", lambda r: r.write("tools/fastrel/quarantine.json", '{"jobs": {"guard:arch": {"reason": "x"}}}')),
         "feature_list": ("mod/shared/feature_deps.json (changed)", lambda r: r.write("mod/shared/feature_deps.json", '{"allowed": {"a": ["b.h"]}}')),
+        "build_check": ("tools/build_link_check.py (changed)", lambda r: r.write("tools/build_link_check.py", "x = 1\n")),
+        "build_call": ("mod/shared/link_check.bat (new)", lambda r: r.write("mod/shared/link_check.bat", "@exit /b 0\n")),
+        "build_suite": ("test build:link_check in tools/fastrel/suites.json (new)", lambda r: r.write("tools/fastrel/suites.json", json.dumps({"suites": [Approval.SUITE, {"id": "build:link_check", "cmd": []}]}))),
         "allow_list": ("tools/links_allow.txt (new)", lambda r: r.write("tools/links_allow.txt", "x\n")),
         "suite_removed": ("test guard:arch in tools/fastrel/suites.json (removed)", lambda r: r.write("tools/fastrel/suites.json", '{"suites": []}')),
         "suite_changed": ("test guard:arch in tools/fastrel/suites.json (changed)", lambda r: r.write("tools/fastrel/suites.json", json.dumps({"suites": [dict(Approval.SUITE, when="launcher")]}))),

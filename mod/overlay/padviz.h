@@ -21,6 +21,7 @@
 #include "menu_style.h"  // g_btnStyle; osd.h (DrawSprite)
 #include "padviz_atlas.h"
 #include "inputhist.h"
+#include "../common/color_calc.h"
 
 namespace padviz {
 
@@ -81,15 +82,24 @@ inline float Scale(unsigned H, int style) {
     return s < 0.05f ? 0.05f : s > 4.0f ? 4.0f : s;
 }
 // the "Pressed button colour" choices (settings catalog) -> 0x00RRGGBB; also accepts a bare RRGGBB / #RRGGBB hex for the ini
-inline uint32_t PressColor(const char* n) {
+inline uint32_t PressColor(const char* n, bool* known = nullptr) {
     static const struct { const char* name; uint32_t rgb; } k[] = {
         {"White", 0xFFFFFF}, {"Red", 0xFF3B3B}, {"Orange", 0xFF9A2E}, {"Yellow", 0xFFE74A}, {"Green", 0x4CE86A},
         {"Cyan", 0x3FE0F0}, {"Blue", 0x4C8CFF}, {"Purple", 0xA960FF}, {"Pink", 0xFF6EC7}};
-    for (auto& e : k) if (!_stricmp(n, e.name)) return e.rgb;
+    if (known) *known = false;
+    for (auto& e : k) if (!_stricmp(n, e.name)) { if (known) *known = true; return e.rgb; }
     if (*n == '#') ++n;
     char* end = nullptr;
     const unsigned long v = strtoul(n, &end, 16);
     return (end && end != n && !*end && strlen(n) == 6) ? (uint32_t)v : 0xFFFFFFu;
+}
+// Its own names keep their shades; the rest of the shared list (My own colour with the three sliders, ...) comes from there.
+inline void SetPress(const char* n, int hue, int sat, int bri) {
+    bool known = false;
+    uint32_t rgb = PressColor(n, &known);
+    for (int i = 0; i < COLOR_COUNT && !known; ++i)
+        if (k_color[i].kind != COLOR_RGB && !_stricmp(n, k_color[i].name)) { known = true; rgb = ColorRgb(ColorWord(0, i, hue, sat, bri), 0); }
+    g_pressRGB = rgb;
 }
 // DrawSprite takes the sprite colour as 0xAABBGGRR (vertex colour); the pickers hold 0x00RRGGBB
 inline uint32_t PackBgr(uint32_t rgb) { return ((rgb & 0xFFu) << 16) | (rgb & 0xFF00u) | ((rgb >> 16) & 0xFFu); }

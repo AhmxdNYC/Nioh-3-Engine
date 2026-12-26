@@ -1,5 +1,5 @@
 // soulcores_abi.h - "soulcores" service: what Nioh3SoulCores.dll tells other mods about its forms. C and C++. No code that runs.
-// Users: the Style Meter and Training's infinite soul cores (form_use_tick, through common/soul_form_tick.h), Camera Customization
+// Users: the Style Meter (form_use_tick, through common/soul_form_tick.h), Camera Customization
 // (camera_*, camki/cam_soul.h). Each is a combo bonus (rule 4): no service = Soul Cores off or not installed = no form, camera as before.
 //
 //     const N3SoulCoresSvc* s = (const N3SoulCoresSvc*)N3SvcGet(core, N3_SOULCORES_SVC, 1);

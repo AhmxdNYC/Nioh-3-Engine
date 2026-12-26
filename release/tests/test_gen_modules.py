@@ -71,7 +71,9 @@ class GenModules(unittest.TestCase):
         self.assertEqual(set(before.FILES) - set(after.FILES), set())
         names = [n for n, _ in after.MODULES]
         self.assertEqual([n for n in names if n != "DropMod"], [n for n, _ in before.MODULES])
-        self.assertEqual(names[names.index("DropMod") - 1:names.index("DropMod") + 2], ["DpsMeter", "DropMod", "ExtraWeapons"])
+        order = {m.name: m.order for m in gen.modules(self.repo)}
+        at = names.index("DropMod")  # between the mods its Order= puts it, whatever their names
+        self.assertTrue(0 < at < len(names) - 1 and order[names[at - 1]] <= order["DropMod"] <= order[names[at + 1]], names)
         self.assertEqual(gen.sources(self.repo)["Mods/DropMod/DropMod.dll"], self.repo / "mod/dropmod/build/DropMod.dll")
         cat = load("cat_after", self.repo / "launcher/shrine/linux/mod_catalog.py")
         d = cat.shipped_find("DropMod")
@@ -84,8 +86,11 @@ class GenModules(unittest.TestCase):
     def test_the_default_packs(self):
         packs = dict(gen.default_packs(gen.modules(self.repo), self.repo))
         self.assertEqual(list(packs), ["Nioh 3 Engine Fix", "Engine Fix Side Mods"])
-        self.assertIn("Menu/GameMenuRepeat", packs["Engine Fix Side Mods"])  # a tool has no card, its switches have
-        for text, why in (("[A]\nNobody\n", "Nobody is no shipped mod"), ("[A]\nEngineFix/Nothing\n", "EngineFix/Nothing is no shipped"),
+        self.assertIn("Menu/*", packs["Engine Fix Side Mods"])  # a tool has no card, its switches have
+        cat = load("cat_packs", self.repo / "launcher/shrine/linux/mod_catalog.py")
+        self.assertEqual([cat.default_pack_of(n) for n in ("Menu/GameMenuRepeat", "menu/new", "EngineFix", "EngineFix/ParticleAmount", "Menu")],
+                         ["Engine Fix Side Mods", "Engine Fix Side Mods", "Nioh 3 Engine Fix", "Engine Fix Side Mods", ""])
+        for text, why in (("[A]\nNobody\n", "Nobody is no shipped mod"), ("[A]\nEngineFix/Nothing\n", "EngineFix/Nothing is no shipped"), ("[A]\nWeather/*\n", "Weather/. is no shipped"),
                           ("[A]\nGameState\n", "GameState is no shipped mod"), ("[A]\nMenu\n", "Menu is no shipped mod"), ("[A]\nWeather\n[B]\nweather\n", "weather is there twice"),
                           ("Weather\n", "above the first"), ("[A]\n[a]\n", "given twice"), ("[]\n", "no usable name")):
             self.put(gen.PACKS, text)
@@ -159,6 +164,23 @@ class GenModules(unittest.TestCase):
         self.assertNotIn("Mods/DropMod/DropMod.ini", gen.sources(self.repo))
         (self.repo / "mod/dropmod/DropMod.ini").unlink()
         with self.assertRaisesRegex(ValueError, "IniInDll=1"):
+            gen.modules(self.repo)
+
+    def test_a_mod_may_ship_its_settings_file_as_default(self):
+        """<ini>.default lies beside the mod for Mod Forge; it is always the same file as the settings the mod starts with"""
+        self.put("mod/dropmod/DropMod.ini", "[A]\n")
+        self.put("mod/dropmod/Other.txt", "[B]\n")
+        packed, note = "DropMod.ini=dropmod/DropMod.ini\n", "DropMod.ini.default=dropmod/DropMod.ini\n"
+        self.drop(MANIFEST + "Ini=DropMod.ini\n", ship="[Data]\n" + packed + note)
+        got = gen.sources(self.repo)
+        self.assertEqual(got["Mods/DropMod/DropMod.ini.default"], got["Mods/DropMod/DropMod.ini"])
+        self.drop(MANIFEST + "Ini=DropMod.ini\n", ship="[Ship]\nIniInDll=1\n[Data]\n" + note)  # the DLL writes the ini
+        got = gen.sources(self.repo)
+        self.assertIn("Mods/DropMod/DropMod.ini.default", got)
+        self.assertNotIn("Mods/DropMod/DropMod.ini", got)
+        self.drop(MANIFEST + "Ini=DropMod.ini\n",
+                  ship="[Data]\n" + packed + "DropMod.ini.default=dropmod/Other.txt\n")
+        with self.assertRaises(ValueError):
             gen.modules(self.repo)
 
     def test_a_file_the_build_makes_ships_from_its_own_folder(self):

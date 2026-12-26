@@ -91,7 +91,10 @@ void* GameDevice() {
 
 // ---- the service -------------------------------------------------------------------------------------------------------------
 void NoteLog(const char* module, const char* line) { if (line) crashreport::NoteLog(module, line); }
-void StateSet(const char* key, const char* value) { crashreport::SetState(key, value); }
+void StateSet(const char* key, const char* value) {
+    crashreport::SetState(key, value);
+    if (key && value && !strcmp(key, "game") && !strcmp(value, "closed")) heartbeat::Stop();  // Engine Fix ends the process: no detach
+}
 int32_t SectionAdd(const N3ReportSection* s) { return sections::Add(s); }
 void SectionRemove(int32_t handle) { sections::Remove(handle); }
 int32_t LoadFault(const N3ReportFault* f) { return crashreport::LoadFault(f) ? 1 : 0; }

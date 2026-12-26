@@ -4,6 +4,8 @@
 namespace ownercat {
 const setting_ui::Def kRows[] = {
     {"General", "AutoContinueLoad", "Skip load screen prompt", "0", setting_ui::Kind::Choice, 0, 0, 0, "0|1", setting_ui::Apply::NextLaunch, "", -1, 0, false, "Save and restart the game to apply."},
+    {"General", "SkipStartLogos", "Skip start logos", "0", setting_ui::Kind::Choice, 0, 0, 0, "0|1", setting_ui::Apply::NextLaunch, "", -1, 0, false, "The company logos and notices at the start of the game are skipped, so you are at the title about 10 seconds sooner. It does not change loading times or FPS. Save and restart the game to apply."},
+    {"General", "ShortDeath", "Shorter defeat screen", "0", setting_ui::Kind::Choice, 0, 0, 0, "0|1", setting_ui::Apply::NextLaunch, "", -1, 0, false, "After you are defeated you can retry about 1.5 seconds sooner. The defeat screen still fades in as usual. Not online. Save and restart the game to apply."},
 };
 constexpr int kRowN = (int)(sizeof(kRows) / sizeof(kRows[0]));
 }  // namespace ownercat

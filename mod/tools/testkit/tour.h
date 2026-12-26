@@ -8,7 +8,8 @@
 //   Tour = 1: only missions the save has unlocked or cleared.   Tour = 2: the whole list (saves blocked, wrapper restores).
 // SAVE SAFETY (both modes, whole process lifetime): the user-save writer call 5B6F37 (SaveFileWriteAtomic 5B7BB4) and the
 // BACKUP.BIN writer calls 1FDF2D0 / 1FDF62A (1FD9A48) are retargeted to thunks that report success without writing
-// (sites SB1-SB3); the game's CreateFileW / MoveFileExW / MoveFileW / DeleteFileW / CopyFileW / SetFileAttributesW
+// (sites SB1-SB3), on 3.00.x also the calls of the rolling backup and of the restore menu (common/writer_calls.h);
+// the game's CreateFileW / MoveFileExW / MoveFileW / DeleteFileW / CopyFileW / SetFileAttributesW
 // imports deny any write-type call into ...\KoeiTecmo\NIOH3\Savedata (count logged, expected 0). Refuses to run online.
 // Game-thread tick: Core's (n3engine core_api.h tick_add). "The player stands in the field" comes from the GameState tool.
 // Resume: Nioh3TestKit_tour\progress.txt beside the ini (delete it for a fresh run).
@@ -34,12 +35,12 @@ int Mode(const wchar_t* iniPath);
 bool Start(const StartInfo& info);
 void Tick(void* ctx);  // Core tick callback: one step of the tour, on the game thread
 
-// tests\tour_harness.cpp: builds the two save thunks on `page` (RWX, 4 KB) around arbitrary callees.
+// tests\tour_harness.cpp: builds the save thunks on `page` (RWX, 4 KB) around arbitrary callees.
 struct TestThunkSet {
-    void *sb1 = nullptr, *sb2 = nullptr;
+    void *sb1 = nullptr, *sb2 = nullptr, *rolling = nullptr, *restore = nullptr;
     volatile uint8_t* block = nullptr;
     volatile long *sb1Count = nullptr, *sb2Count = nullptr;
 };
-bool TestBuildThunks(uint8_t* page, void* sb1Callee, void* backupCallee, TestThunkSet* out);
+bool TestBuildThunks(uint8_t* page, void* sb1Callee, void* backupCallee, void* rollingCallee, void* restoreCallee, TestThunkSet* out);
 
 }  // namespace tour

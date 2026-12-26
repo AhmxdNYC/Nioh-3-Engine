@@ -113,7 +113,7 @@ int wmain(int argc, wchar_t** argv) {
     LoadInstallId(identityIni);
     CHECK(!strcmp(g_id, shared));
     DeleteFileW(identityIni);
-    // human #128257: the Player log rides in the snapshot, before the settings sections, whole lines only
+    // the Player log rides in the snapshot, before the settings sections, whole lines only
     {
         const std::string snap = "head\r\n-- last log lines --\r\n  x\r\n\r\n-- mod settings (Nioh3EngineFix.ini), comments removed --\r\n  A=1\r\n";
         std::string r = AttachPlayerLog(snap, "", false, "t", "player log", "Nioh3PlayerLog.txt");
@@ -168,7 +168,7 @@ int wmain(int argc, wchar_t** argv) {
         AiPick p = AiLinesOf(log, true, now, menu);
         CHECK(p.after == 4 && p.before == 1 && p.thinned == 298 - kAiLines && p.lines.size() == kAiLines);  // 298 in the window, cap 220
         CHECK(p.lines.back() == "[20:27:28.700] AILOG beat fight 148");  // menu open + 1 s grace; 20:27:29.x is menu time
-        CHECK(p.lines.front() == "[20:25:00.100] AILOG chg fight 0");  // pc #192157: the spread reaches the window start
+        CHECK(p.lines.front() == "[20:25:00.100] AILOG chg fight 0");  // the spread reaches the window start
         // the newest kAiRecent are contiguous (lines 178..297 of 298 = fight 89 .. 148), the older 100 are spread and in order
         CHECK(p.lines[kAiLines - kAiRecent] == "[20:26:29.100] AILOG chg fight 89");
         for (size_t i = 1; i < p.lines.size(); ++i) CHECK(StampMs(p.lines[i - 1]) <= StampMs(p.lines[i]));
@@ -200,7 +200,7 @@ int wmain(int argc, wchar_t** argv) {
         CHECK(AttachAiLines(snap, AiPick{}, menu) == snap);  // AiLog off / no AI lines: unchanged
         CHECK(MenuOpenMs("{\"window\":\"before_menu_open\",\"menu_open_s\":301.0,\"x\":1}") == 301000);
         CHECK(MenuOpenMs("{\"avg_fps\":71.0}") == 0);
-        // pc #192103: under FG perfsnap never froze (no menu_open_s); the menu clock decides, perf is only the fallback
+        // under FG perfsnap never froze (no menu_open_s); the menu clock decides, perf is only the fallback
         CHECK(PickMenuMs(true, 99000, "{\"avg_fps\":71.0}") == 99000);
         CHECK(PickMenuMs(true, 99000, "{\"menu_open_s\":5.0}") == 99000);
         CHECK(PickMenuMs(false, 0, "{\"menu_open_s\":5.0}") == 5000 && PickMenuMs(false, 0, "{}") == 0);
@@ -247,7 +247,7 @@ int wmain(int argc, wchar_t** argv) {
         printf("live: %s\n", msg);
         CHECK(st == State::Sent);
     }
-    {   // human #174843 / report #199: key lines (Dark Realm, Ki break, 120-cap install lines) survive a spam-filled log
+    {   // report #199: key lines (Dark Realm, Ki break, 120-cap install lines) survive a spam-filled log
         CHECK(IsKeyLine("[01:04:42.827] TOKOYAMI enter boss=Yasha in 1 realm 2") && IsKeyLine("KIBRK boss x") &&
               IsKeyLine("[0] FULLRATE120: installed") && !IsKeyLine("[0] ACTLOG boss 1") && !IsKeyLine("[0] FIGHTER x") &&
               !IsKeyLine("[0] HOLDPRESS #7 TOKOYAMI"));
@@ -476,10 +476,10 @@ int wmain(int argc, wchar_t** argv) {
             DeleteFileW(log.c_str());
             RemoveDirectoryW(at.c_str());
         }
-        mod(L"Nioh3BossRematch.dll", "BossRematch", 25);
+        mod(L"Nioh3BossRush.dll", "BossRush", 25);
         mod(L"Nioh3CamKiProbe.dll", "CamKiProbe", 40);
         // every log present and long: the v1.8.77 body had 330 events -> HTTP 400
-        const wchar_t* logs[] = {L"Nioh3ModEvents.jsonl", L"Nioh3BossRematch.log", L"Nioh3CamKiProbe.log", L"Nioh3EngineFix.log"};
+        const wchar_t* logs[] = {L"Nioh3ModEvents.jsonl", L"Nioh3BossRush.log", L"Nioh3CamKiProbe.log", L"Nioh3EngineFix.log"};
         for (const wchar_t* n : logs) {
             std::string t;
             for (int i = 0; i < 500; ++i) t += "[00:03:00.000] FIGHT line " + std::to_string(i) + "\n";

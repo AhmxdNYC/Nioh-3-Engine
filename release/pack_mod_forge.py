@@ -3,7 +3,8 @@
 
 Outputs into --out (default: release/dist/mod-forge):
   - Nioh3ModForge.exe             (standalone Windows binary, zero Python dependency)
-  - Nioh3-Mod-Forge-Linux.tar.gz  (Linux/SteamOS: native nioh3-mod-forge build + Python sources)
+  - Nioh3-Mod-Forge-Linux.tar.gz  (Linux/SteamOS: native nioh3-mod-forge build + Python sources; the new app: that program and shrine.sh)
+  - Nioh3ModForge-Linux           (only the new app, forge_app.py)
   - SHA256SUMS.txt
 """
 import argparse
@@ -15,6 +16,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "release"))
+import forge_app  # noqa: E402
 import full_install_zip  # noqa: E402
 
 
@@ -33,7 +35,12 @@ def main(argv=None) -> int:
     args.out.mkdir(parents=True, exist_ok=True)
     built = []
 
-    if sys.platform == "win32":
+    if forge_app.new():
+        forge_app.build() if args.skip_verify else forge_app.verify()
+        for name in (forge_app.WINDOWS, forge_app.LINUX):
+            shutil.copy2(forge_app.built(name), args.out / name)
+            built.append(args.out / name)
+    elif sys.platform == "win32":
         ps_cmd = ["powershell", "-ExecutionPolicy", "Bypass", "-File", str(ROOT / "launcher" / "shrine" / "build.ps1")]
         if not args.skip_verify:
             ps_cmd.append("-Verify")
@@ -43,8 +50,8 @@ def main(argv=None) -> int:
         shutil.copy2(exe_src, exe_dst)
         built.append(exe_dst)
 
-    native = full_install_zip.linux_native_forge()
-    if native is None and not args.allow_no_linux_native:
+    native = None if forge_app.new() else full_install_zip.linux_native_forge()
+    if native is None and not forge_app.new() and not args.allow_no_linux_native:
         raise SystemExit(
             "Linux native Mod Forge missing: " + str(full_install_zip.LINUX_NATIVE_DEFAULT) + "\n"
             "Without it, Linux players without python3-tk get the web UI instead of a window. Fetch it with:\n"

@@ -19,3 +19,16 @@ static inline BnGeo BnGeom(int W, int H, int xPm, int yPm) {
     g.top = oy + (int)((int64_t)ph * yPm / 1000);
     return g;
 }
+// Left edge for a panel (x, y, w, h) that would lie over the open mod menu (menu = x, y, w, h and the size of the picture they are measured in): the free side nearer to x, the height stays. No room on
+// either side = the side with more of it, at the window's edge. *aside = it was moved. W x H = the window.
+static inline int BnBesideMenu(int x, int y, int w, int h, const int menu[6], int W, int H, int gap, int* aside) {
+    *aside = 0;
+    if (menu[4] <= 0 || menu[5] <= 0) return x;
+    const int mx = (int)((int64_t)menu[0] * W / menu[4]), mw = (int)((int64_t)menu[2] * W / menu[4]), my = (int)((int64_t)menu[1] * H / menu[5]), mh = (int)((int64_t)menu[3] * H / menu[5]);
+    const int left = mx - gap - w, right = mx + mw + gap;
+    *aside = x < mx + mw && x + w > mx && y < my + mh && y + h > my;
+    if (!*aside) return x;
+    if (left >= 0 && (right + w > W || x - left <= right - x)) return left;
+    if (right + w <= W) return right;
+    return mx >= W - mx - mw ? 0 : W - w > 0 ? W - w : 0;
+}

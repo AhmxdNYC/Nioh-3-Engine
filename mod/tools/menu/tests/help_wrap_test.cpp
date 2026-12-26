@@ -1,4 +1,4 @@
-// help_wrap_test.cpp - offline proof for the mod menu help word-wrap (TASK #193290).
+// help_wrap_test.cpp - offline proof for the mod menu help word-wrap.
 #include <cstdio>
 #include <cstring>
 #include <string>

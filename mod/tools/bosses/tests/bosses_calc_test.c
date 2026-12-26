@@ -74,6 +74,35 @@ static void TestOwners(void) {
     CHECK(N3_DYN_HANDLE(0x1234) == 0x10001234u);
 }
 
+// One tick of BsTrack's table check: inTable = the game has the actor for this handle now.
+static void Look(BsSlot* s, uint64_t now, uint64_t inTable) {
+    if (inTable) s->actor = inTable; else if (BsMissingIsGone(s, now)) BsSetState(&T, s, N3_BS_GONE);
+}
+// The Frame Meter stayed hidden for a whole fight: the tick fell between slot_add and the actor's arrival and called the boss gone.
+static void TestRegister(void) {
+    BsInit(&T);
+    BsSlot* s = BsAlloc(&T, N3_BK_EXTERNAL, "Training");
+    BsRegister(s, 0x303D3DB7u, 42450, 1000);
+    CHECK(s->state == N3_BS_ALIVE && s->owner == 0x003D3DB7u && s->chr == 42450);
+    Look(s, 1000, 0); CHECK(BsLive(s));                 // the tick right behind the registration
+    Look(s, 999, 0); CHECK(BsLive(s));                  // a tick whose clock was read before it
+    Look(s, 1015, 0xA0); CHECK(BsLive(s) && s->actor == 0xA0);
+    Look(s, 1065, 0); CHECK(s->state == N3_BS_GONE);    // seen once: leaving the table counts at once, as before
+    s = BsAlloc(&T, N3_BK_EXTERNAL, "Training");
+    BsRegister(s, 0x303D3DB7u, 42450, 2000);
+    Look(s, 2000 + BS_APPEAR_MS - 1, 0); CHECK(BsLive(s));
+    Look(s, 2000 + BS_APPEAR_MS, 0); CHECK(s->state == N3_BS_GONE);  // it never came: not listed for ever
+    // a respawn under the same handle while the old boss is still listed, alive or dead
+    s = BsAlloc(&T, N3_BK_EXTERNAL, "Training");
+    BsRegister(s, 0x303D3DB7u, 42450, 9000); Look(s, 9050, 0xA0); BsSetState(&T, s, N3_BS_DEAD); s->deadAt = 9500;
+    BsRegister(s, 0x303D3DB7u, 42450, 9600); CHECK(s->state == N3_BS_ALIVE && !s->actor && !s->deadAt);
+    Look(s, 9601, 0); CHECK(BsLive(s));
+    Look(s, 9650, 0xB0); CHECK(s->state == N3_BS_ALIVE && s->actor == 0xB0);
+    // a boss of the summon service is only tracked once it was seen: unchanged
+    s = BsAlloc(&T, N3_BK_SPAWNED, "BossRush"); BsSetState(&T, s, N3_BS_ALIVE); s->t0 = 9600;
+    Look(s, 9650, 0); CHECK(s->state == N3_BS_GONE);
+}
+
 static void TestDespawn(void) {
     CHECK(BsDespawnPlan(0, 1, 1, 1) == BS_DP_FORGET);
     CHECK(BsDespawnPlan(1, 0, 0, 1) == BS_DP_DELETE);
@@ -201,9 +230,23 @@ static void TestTextCopy(const char* self) {  // v4 catalogue()
     remove(path);
 }
 
+static void TestFavs(void) {
+    static BsFavs f;
+    BsFavParse(&f, "R1CBC\r\n\r\nbad id\nE-12\nR1CBC\nT_a-1");
+    CHECK(f.n == 3 && BsFavAt(&f, "R1CBC") == 0 && BsFavAt(&f, "E-12") == 1 && BsFavAt(&f, "T_a-1") == 2 && BsFavAt(&f, "bad id") < 0 && BsFavAt(&f, 0) < 0);
+    CHECK(BsFavPut(&f, "R1CBC", 5, 0) && f.n == 2 && BsFavAt(&f, "E-12") == 0 && BsFavAt(&f, "T_a-1") == 1);
+    CHECK(BsFavPut(&f, "R1CBC", 5, 0) && f.n == 2 && BsFavPut(&f, "E-12", 4, 1) && f.n == 2);  // as it is already
+    CHECK(!BsFavPut(&f, 0, 0, 1) && !BsFavPut(&f, "", 0, 1) && !BsFavPut(&f, "a b", 3, 1) && !BsFavPut(&f, "12345678901234567890123456789012", 32, 1) && f.n == 2);
+    CHECK(BsFavPut(&f, "1234567890123456789012345678901", 31, 1) && f.n == 3);
+    char k[8];
+    for (int i = 0; f.n < BS_FAV_MAX; ++i) { snprintf(k, sizeof k, "x%d", i); CHECK(BsFavPut(&f, k, (int)strlen(k), 1)); }
+    CHECK(!BsFavPut(&f, "more", 4, 1) && f.n == BS_FAV_MAX && BsFavPut(&f, "E-12", 4, 1) && BsFavPut(&f, "E-12", 4, 0) && BsFavPut(&f, "more", 4, 1));
+}
+
 int main(int argc, char** argv) {
+    TestFavs();
     TestTextCopy(argv[0]);
-    TestHpThou(); TestSlots(); TestRefs(); TestOwners(); TestDespawn(); TestBar(); TestModeLife(); TestInfo();
+    TestHpThou(); TestSlots(); TestRefs(); TestOwners(); TestRegister(); TestDespawn(); TestBar(); TestModeLife(); TestInfo();
     TestCatalogue(argc > 1 ? argv[1] : 0);
     printf("bosses_calc_test: %d checks, %d failed\n", g_n, g_fail);
     return g_fail ? 1 : 0;

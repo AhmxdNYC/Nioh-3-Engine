@@ -23,7 +23,7 @@ LIBS = "kernel32.lib user32.lib shell32.lib ole32.lib dxgi.lib psapi.lib version
 
 # a report copies a mod's settings only when its manifest asks for it: the settings of every one of these were in a report
 # before it became a mod of its own (2.0.27: in the ini of Engine Fix, Training or Boss Rematch), none may drop out
-SETTINGS_OF = {"tools/reports": "Nioh3Reports", "Nioh3EngineFix": "Nioh3EngineFix", "Nioh3Training": "Nioh3Training", "Nioh3BossRematch": "Nioh3BossRematch",
+SETTINGS_OF = {"tools/reports": "Nioh3Reports", "Nioh3EngineFix": "Nioh3EngineFix", "Nioh3Training": "Nioh3Training", "bossrush": "Nioh3BossRush",
                "framepacing": "Nioh3FramePacing", "diagnostics": "Nioh3Diagnostics", "streaming": "Nioh3Streaming",
                "fpsshader": "Nioh3FpsShaders", "soulcores": "Nioh3SoulCores", "stylemeter": "Nioh3StyleMeter", "dpsmeter": "Nioh3DpsMeter",
                "framemeter": "Nioh3FrameMeter", "extraweapons": "Nioh3ExtraWeapons", "artsproficiency": "Nioh3ArtsProficiency",

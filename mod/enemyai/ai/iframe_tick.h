@@ -31,13 +31,20 @@ static __attribute__((noinline)) uint32_t IfRaw(uint64_t me, int fight) {
     if (fight && IfHurtOff(me)) r |= IF_HURT;
     return r;
 }
+static int SuTick(ULONGLONG now) {   // stun.h: in a run, may somebody start an attack at you?
+    static SuState s; static int was, mo; static LONG n0; static ULONGLONG t0; const uint64_t me = g_ai_run && g_ga_enable ? PlayerChar() : 0, row = me ? RxRow(RxCtrl(me)) : 0; uint16_t m = 0;
+    const int on = SuStep(&s, row && RxRd16(row + 0x20, &m), m, now);
+    if (on && !was) { mo = m; n0 = g_su_n + g_if_n; t0 = now; }
+    if (was && !on) { static int nl; if (nl < 400) { ++nl; Log("STUN you were stunned for %llu ms (motion %d): %ld attack starts held back", now - t0, mo, g_su_n + g_if_n - n0); } }
+    was = on; InterlockedExchange(&g_su_on, on); return on;
+}
 static void IfTick(void) {
     static IfState s; static int was; static uint32_t act; static LONG n0; static ULONGLONG last;
-    if (!g_if_on || !g_ga_enable) { g_if_safe = 0; g_if_ms = 0; return; }
-    const ULONGLONG now = GetTickCount64(); if (now == last) return; last = now;
+    const ULONGLONG now = GetTickCount64(); if (now == last) return; last = now; const int stun = SuTick(now);
+    if (!g_if_on || !g_ga_enable) { g_if_safe = stun; g_if_ms = 0; return; }
     const uint64_t me = PlayerChar(); if (!me) { g_if_safe = 0; g_if_ms = 0; s.since = 0; return; }
     const uint64_t bits0 = s.bits; const int ms = IfStep(&s, me, IfRaw(me, g_ga_tab.live > 0), now), h = IfHolds(ms, g_if_min);
-    if (h && !g_if_safe) { act = ActIdOf(RxCtrl(me)); n0 = g_if_n; }
+    if (h && was < g_if_min) { act = ActIdOf(RxCtrl(me)); n0 = g_if_n; }
     if (!ms && was >= g_if_min) { static int nl; if (nl < 400) { ++nl; Log("IFRAME you could not be hit for %d ms (act 0x%X, tests 0x%X)%s: %ld attack starts held back", was, act, (unsigned)bits0, was >= IF_CAP_MS ? ", too long to be true, ignored after 8 s" : "", g_if_n - n0); } }
-    was = ms; g_if_safe = h; g_if_ms = ms < IF_CAP_MS ? ms : 0;
+    was = ms; g_if_safe = h || stun; g_if_ms = ms < IF_CAP_MS ? ms : 0;
 }

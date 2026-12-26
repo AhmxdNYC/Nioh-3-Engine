@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "psojournal_internal.h"
+#include "../shared/older_layout.h"
 
 namespace pj {
 namespace detail {
@@ -164,25 +165,30 @@ struct Prewarm {
     }
 };
 
-// #anybuild: the title check on any DLC2 build where GameMain* is found by pattern. On another build than 3.00.02 it is looked
+// #anybuild: the title check on any build where GameMain* is found by pattern. On another build than 3.00.02 it is looked
 // up only once the engine has created its D3D12 device (its code is decrypted by then: a pattern lookup before that would
 // find nothing and stay cached); until then, and when it is not found, the gate runs on quiet time alone (as before).
 const char* const kAnyBuildFiles[] = {"psojournal_prewarm.cpp", "psojournal_internal.h", nullptr};
+// Before 3.00.01: the game's own code has to say that the field is there (shared/older_layout.h).
+constexpr gamerva::FieldAt kFields[] = {
+    {0x10FD6FE, 45, 4, 0x58A},  // what stops the world: cmp byte [G+58Ah], 0 (the fifth of its flags)
+};
+inline uint32_t Gm58A() { return gamerva::IsDlc2() ? 0x592u : 0x58Au; }  // its level-load window byte
 bool TitleFieldOk() {
     if (!g_cfg.base) return false;
     if (g_cfg.known) return true;
     static std::atomic<int> s_ok{-1};
     int ok = s_ok.load(std::memory_order_acquire);
     if (ok < 0) {
-        if (!gamerva::IsDlc2() || g_devQpc.load(std::memory_order_acquire) == 0) return false;
-        uint32_t miss = 0;
-        int nMiss = 0;
-        ok = gamerva::SitesOk(false, kAnyBuildFiles, &miss, &nMiss) && Grva(kGameMainPtr) != 0 ? 1 : 0;
+        if (g_devQpc.load(std::memory_order_acquire) == 0) return false;
+        const char* why = nullptr;
+        const bool layout = gamerva::LayoutOk((uintptr_t)g_cfg.base, false, kAnyBuildFiles, kFields, sizeof kFields / sizeof kFields[0], &why);
+        ok = layout && Grva(kGameMainPtr) != 0 ? 1 : 0;
         int expect = -1;
         if (s_ok.compare_exchange_strong(expect, ok)) {
             if (ok) LOG("title gate: other game build - GameMain found by pattern, G+58Ah check on");
             else LOG("title gate: off on this game build (quiet time only) - %s",
-                     nMiss ? gamerva::SitesWhy(false, miss, nMiss) : "GameMain not found by byte pattern");
+                     !layout ? why : "GameMain not found by byte pattern");
         }
     }
     return ok == 1;
@@ -193,7 +199,7 @@ bool TitleIdle() {
     uintptr_t gm = 0;
     uint8_t f = 1;
     return SafeCopy(&gm, reinterpret_cast<const void*>(g_cfg.base + Grva(kGameMainPtr)), sizeof gm) && gm &&
-           SafeCopy(&f, reinterpret_cast<const void*>(gm + kGm58A), 1) && f == 0;
+           SafeCopy(&f, reinterpret_cast<const void*>(gm + Gm58A()), 1) && f == 0;
 }
 
 void RunPrewarm() {

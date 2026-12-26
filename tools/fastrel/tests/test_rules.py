@@ -1,7 +1,7 @@
 r"""test_rules.py - user rules 5, 6, 8 and 9, "no mod without a log" and one freezer at a time, as build checks (docs/handoff-228/USER-RULES.md). Reads tracked files, builds nothing.
 
     py -I tools\fastrel\tests\test_rules.py              all checks; exit 1 on any hit
-    py -I tools\fastrel\tests\test_rules.py private ...  only the named ones: private, vendor, calc, rva, log, freeze
+    py -I tools\fastrel\tests\test_rules.py private ...  only the named ones: private, vendor, calc, rva, log, freeze, exits
     ... --staged                                         private and vendor look only at the files being committed (tools/hooks/pre-commit)
 
 private  no player data in any tracked text file: a real Steam id (made-up ones have a run of zeros or 012345678), a user folder
@@ -17,13 +17,22 @@ freeze   shipped code suspends another thread, or changes the protection of a pa
          other for good; two that unlock one page lock it again under each other (access violation). A helper takes the guard as
          a parameter (const FreezeGuard&). MiniDumpWriteDump suspends every thread too: it keeps its name, so the check sees the
          call. Sealing a page (PAGE_EXECUTE_READ, no WRITE) is free: that is a page of one's own. There is no list of exceptions.
+exits    every exit code other than 0 is a failure. A crashed program ends with a negative code (0xC0000005 = -1073741819) and cmd's
+         "errorlevel 1" test means "1 or more", so a crash counted as a pass. Batch files, and batch text written by a script: no
+         errorlevel test and no greater / less compare of an exit code; %ERRORLEVEL% only where it is not expanded too early (not in
+         a bracketed block, not after another command on its line); every compiler, py and .exe line is followed by || or by a check
+         of %ERRORLEVEL% (or is the last line). Write:  build\x_test.exe || (echo ERROR: x_test failed & exit /b 1)
+         Python, PowerShell, C#: no greater / less compare of an exit code; in tests and build tools no subprocess.run whose result is
+         dropped; in PowerShell the line after a native program looks at $LASTEXITCODE.
 Unit cases for the matchers run first, so a check that stopped seeing anything fails too.
 """
+import ast
 import collections
 import getpass
 import re
 import subprocess
 import sys
+import warnings
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -91,6 +100,145 @@ def vendor_hits(text):
         if re.search(r"\bcase\b", code) and re.search(r"return\s+\"", rest):  # id -> name for a log line
             continue
         out.append(n)
+    return out
+
+
+BATCH_OLD = re.compile(r"(?:\b|\\[nr])if\s+(?:/i\s+)?(?:not\s+)?errorlevel\s+\S", re.I)
+BATCH_LEVEL = re.compile(r"[%!]+errorlevel[%!]+", re.I)
+BATCH_ORDER = re.compile(r"\b(?:gtr|geq|lss|leq)\b", re.I)
+BATCH_TOOL = re.compile(r'@?(?:"[^"]*\.exe"|[^\s"]+\.exe\b|(?:py|python|cl|link|ml64|rc|fxc|powershell)\s|%(?:INC|PYX?)%\s)', re.I)
+BATCH_LEAD = re.compile(r'(?:@|for\s.*?\sdo\b|else\b|if\s+(?:/i\s+)?(?:not\s+)?(?:exist\s+(?:"[^"]*"|\S+)|defined\s+\S+|(?:"[^"]*"|[^\s=]+)\s*(?:==|\sequ\s|\sneq\s)\s*(?:"[^"]*"|\S+)))\s*', re.I)
+CODE_ORDER = re.compile(r"(?:\$LASTEXITCODE|\.ExitCode)\b\s*(?:-(?:gt|ge|lt|le)\b|[<>])|(?:-(?:gt|ge|lt|le)|[<>]=?)\s*(?:\$LASTEXITCODE|\$?[\w.]+\.ExitCode)\b", re.I)
+PS_NATIVE = re.compile(r"^\s*(?:\$[\w:]+\s*=\s*)?(?:&\s*(?:\$\w*(?:py|python|csc|exe|cl)\w*\b|[\"']?[^\s\"']*\.exe\b|py\b|python\b)|(?:py|python|cl|link|git|gh)\s)", re.I)
+DROP_SCOPE = re.compile(r"^(?:mod|release|symbols|tools/fastrel|tools/testmatrix|gpu-shaders)/")
+
+
+def batch_lines(text):
+    """(line number, line) without comments and empty lines; ^ continuations joined; what follows an unconditional exit or goto is
+    skipped up to the next label (Nioh3-Emergency-Capture.cmd carries a PowerShell script there)"""
+    out, held, dead, depth = [], "", False, 0
+    for n, raw in enumerate(text.replace("\r", "").split("\n"), 1):
+        line = held + raw.strip()
+        if line.endswith("^") and not line.endswith("^^"):
+            held = line[:-1] + " "
+            continue
+        held = ""
+        if not line or re.match(r"@?rem\b|::", line, re.I):
+            continue
+        if line.startswith(":"):
+            dead = False
+            continue
+        if dead:
+            continue
+        # quoted text and escaped characters hold no operators
+        code = re.sub(r"\^.", "_", re.sub(r'"[^"]*"', lambda m: re.sub(r"[&|<>()^]", "_", m[0]), line))
+        code = re.sub(r"\d?>&\d", "", code).replace("echo(", "echo ")
+        out.append((n, line, code, depth))
+        depth += code.count("(") - code.count(")")
+        dead = depth == 0 and bool(re.match(r"@?(?:exit|goto)\b", code, re.I))
+    return out, depth
+
+
+def batch_hits(text):
+    out = []
+    lines, depth = batch_lines(text)
+    if depth:
+        out.append((lines[-1][0], "the brackets do not balance: this check cannot read the file"))
+    held = {"errorlevel"} | {m[1].lower() for _, _, c, _ in lines for m in re.finditer(r'\bset\s+"?(\w+)=[%!]errorlevel[%!]', c, re.I)}
+    level = r'"?[%!](?:' + "|".join(held) + r')[%!]"?'
+    equal = re.compile(r"\bif\s+(?:/i\s+)?" + level + r'\s*(?:==|equ)\s*"?(?!0+"?(?:\s|$|\())', re.I)
+    for i, (n, line, code, deep) in enumerate(lines):
+        if BATCH_OLD.search(line):
+            out.append((n, "tests errorlevel for 'N or more': a crash has a negative code and passes. Use  command || (... & exit /b 1)"))
+        if BATCH_ORDER.search(code) and re.search(level, code, re.I):
+            out.append((n, "compares an exit code by size: a crash has a negative code and passes"))
+        if equal.search(code):
+            out.append((n, "looks for one failing exit code only: a crash has another one and passes"))
+        m = BATCH_LEVEL.search(code)
+        if m and (deep or (re.search(r"[&|]", code[:m.start()]) and not re.match(r"@?if\b", code, re.I))):
+            out.append((n, "%ERRORLEVEL% is replaced before the block or line runs, so it is an older code. Use ||"))
+        parts = re.split(r"(\|\||&&|[&|()])", code)
+        for k in range(0, len(parts), 2):
+            part = parts[k].strip()
+            while (lead := BATCH_LEAD.match(part)) and lead.end():
+                part = part[lead.end():]
+            if not BATCH_TOOL.match(part + " "):
+                continue
+            rest = parts[k + 1:]
+            while rest and rest[0] == "&&" and "||" in rest:
+                rest = rest[rest.index("||"):]
+            if rest and rest[0] == "||":
+                fail = "".join(rest[1:])
+                if not re.search(r"\b(?:exit|goto)\b|\bWARNING\b", fail) or re.search(r"\bexit\s+/b\s+0\b", fail, re.I):
+                    out.append((n, "what follows || neither fails nor prints a WARNING"))
+                continue
+            after = lines[i + 1] if i + 1 < len(lines) else None
+            if "".join(rest).strip(" )"):
+                out.append((n, "the exit code of a program in the middle of a line is lost. Put || (... & exit /b 1) behind it"))
+            elif after is None and not deep:
+                pass  # the last line: its code is the script's
+            elif not (after and after[3] == deep and re.match(r"@?(?:if|set|exit)\b", after[2], re.I) and BATCH_LEVEL.search(after[2])):
+                out.append((n, "nothing looks at the exit code. Put || (... & exit /b 1) behind it"))
+    return out
+
+
+def exits_py(rel, text):
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            tree = ast.parse(text.lstrip("\ufeff"))
+    except SyntaxError:
+        return []
+    code = lambda node: any(isinstance(x, ast.Attribute) and x.attr == "returncode" for x in ast.walk(node))
+    names = set()  # names that hold a return code
+    for a in ast.walk(tree):
+        if isinstance(a, ast.Assign) and len(a.targets) == 1:
+            t, v = a.targets[0], a.value
+            pairs = zip(t.elts, v.elts) if isinstance(t, ast.Tuple) and isinstance(v, ast.Tuple) else [(t, v)]
+            names |= {x.id for x, y in pairs if isinstance(x, ast.Name) and isinstance(y, ast.Attribute) and y.attr == "returncode"}
+    out = []
+    for a in ast.walk(tree):
+        if isinstance(a, ast.Compare):
+            sides = [a.left, *a.comparators]
+            for op, x, y in zip(a.ops, sides, sides[1:]):
+                if isinstance(op, (ast.Gt, ast.GtE, ast.Lt, ast.LtE)) and any(code(s) or isinstance(s, ast.Name) and s.id in names for s in (x, y)):
+                    out.append((a.lineno, "compares a return code by size: a crash is negative on Linux. Use != 0"))
+        elif isinstance(a, ast.Expr) and isinstance(a.value, ast.Call) and ast.unparse(a.value.func) in ("subprocess.run", "subprocess.call", "os.system"):
+            checked = any(k.arg == "check" and isinstance(k.value, ast.Constant) and k.value.value is True for k in a.value.keywords)
+            if not checked and (DROP_SCOPE.search(rel) or TESTISH.search(rel)):
+                out.append((a.lineno, "drops the exit code of a program: use check=True or look at returncode"))
+    return out
+
+
+def exits_ps(text):
+    out, held, first, native = [], "", 0, 0
+    for n, raw in enumerate(text.replace("\r", "").split("\n") + ["$end"], 1):
+        first = first or n
+        if raw.endswith("`"):  # goes on in the next line
+            held += raw[:-1]
+            continue
+        line, start, held, first = held + raw, first, "", 0
+        if not line.strip() or line.strip().startswith("#"):
+            continue
+        if native and "$LASTEXITCODE" not in line:
+            out.append((native, "the line after a native program does not look at $LASTEXITCODE"))
+        native = start if PS_NATIVE.search(line) and "$LASTEXITCODE" not in line else 0
+    return out
+
+
+def exits_hits(rel, text):
+    ext = rel.rsplit(".", 1)[-1].lower()
+    if ext in ("bat", "cmd"):
+        return batch_hits(text)
+    out = [(n, "batch text that tests errorlevel for 'N or more': a crash passes. Use  command || exit /b 1")
+           for n, line in enumerate(text.split("\n"), 1)
+           if BATCH_OLD.search(line) or (BATCH_LEVEL.search(line) and BATCH_ORDER.search(line))]
+    if ext in ("ps1", "psm1", "cs"):
+        out += [(n, "compares an exit code by size: a crash is negative and passes") for n, line in enumerate(text.split("\n"), 1) if CODE_ORDER.search(line)]
+    if ext in ("ps1", "psm1"):
+        out += exits_ps(text)
+    if ext == "py":
+        out += exits_py(rel, text)
     return out
 
 
@@ -227,6 +375,10 @@ def check_calc(files):
     return out
 
 
+def check_exits(files):
+    return [f"{f}:{n} {what}" for f in files if re.search(r"\.(bat|cmd|py|ps1|psm1|cs|sh|ya?ml|json|md)$", f, re.I) for n, what in exits_hits(f, read(f))]
+
+
 def check_rva(_files):
     r = subprocess.run([sys.executable, "-I", str(ROOT / "tools" / "check_fixed_rvas.py")], cwd=ROOT, capture_output=True, text=True,
                        encoding="utf-8", errors="replace")
@@ -312,6 +464,39 @@ def check_log(_files):
     return sorted(set(out))
 
 
+def unit_exits():
+    """(kind, text, hits wanted). "{old}" and "{level}" stand for the errorlevel test, so that this file does not hold it itself."""
+    old, bat = "if error" + "level", "a.bat"
+    return [(exits_hits(f, t.replace("{old}", old).replace("{level}", "%ERRORLEVEL%")), n) for f, t, n in [
+        # bad: the old form and its relatives
+        (bat, "x.exe\r\n{old} 1 exit /b 1\r\necho ok", 2), (bat, "call :a\n{old} 1 (echo no & exit /b 1)", 1), (bat, "call :a\nIF NOT ERROR" + "LEVEL 1 goto :ok", 1),
+        (bat, "cd x\nif {level} GEQ 1 exit /b 1", 1), (bat, "cd x\nif {level} GTR 0 exit /b 1", 1), (bat, "cd x\nif {level} LSS 1 echo ok", 1),
+        (bat, "x.exe\nset RC={level}\nif %RC% GTR 0 exit /b 1", 1), (bat, 'x.exe\nif "{level}"=="1" exit /b 1', 1), (bat, "x.exe\nif {level} equ 1 exit /b 1", 1),
+        (bat, 'if exist a (\n  x.exe\n  if not "%ERRORLEVEL%"=="0" exit /b 1\n)', 1), (bat, "for %%a in (1 2) do (\n  x.exe\n  echo ran\n)", 1),
+        (bat, "x.exe & exit /b %ERRORLEVEL%", 2), (bat, "x.exe\necho done", 1), (bat, "x.exe & echo done", 1), (bat, "x.exe | more", 1), (bat, "x.exe | more || exit /b 1", 1),
+        (bat, "build\\x_test.exe a b >out.txt\nexit /b 0", 1), (bat, '"%~dp0build\\x.exe"\nexit /b 0', 1), (bat, "cl /c ^\n  a.c\nlink a.obj || exit /b 1", 1),
+        (bat, "py -I t.py\nendlocal", 1), (bat, "x.exe || echo failed", 1), (bat, "x.exe || exit /b 0", 1), (bat, "where py >nul && py t.py\nexit /b 0", 1), (bat, "if exist a (", 1),
+        # good
+        (bat, "x.exe || exit /b 1\necho ok", 0), (bat, "x.exe >a.txt 2>&1 || (type a.txt & echo ERROR: x failed & exit /b 1)", 0), (bat, "py -I t.py || echo WARNING: stale", 0),
+        (bat, 'x.exe\nif not "%ERRORLEVEL%"=="0" exit /b 1', 0), (bat, 'x.exe\nif not "%ERRORLEVEL%"=="0" (echo no & exit /b %ERRORLEVEL%)\necho ok', 0),
+        (bat, "x.exe\nset RC=%ERRORLEVEL%\npopd\nif not %RC%==0 exit /b %RC%", 0), (bat, "if %RC%==0 cl a.c\nif %RC%==0 set RC=%ERRORLEVEL%", 0), (bat, "@echo off\nx.exe", 0),
+        (bat, "x.exe\nexit /b %errorlevel%", 0), (bat, "where py >nul 2>nul && py t.py || exit /b 1", 0), (bat, "where py >nul 2>nul && (py t.py || exit /b 1)", 0),
+        (bat, "for %%m in (a b) do x.exe %%m || exit /b 1", 0), (bat, "for %%m in (a b) do (\n  x.exe %%m || (echo no & exit /b 1)\n)", 0), (bat, "cl /c ^\n  a.c || exit /b 1", 0),
+        (bat, "rem {old} 1 is wrong\necho x", 0), (bat, 'choice /C YN\nif not "%ERRORLEVEL%"=="1" exit /b 0', 0), (bat, "exit /b 0\n### {old} 1", 0), (bat, "set DUMPS=C:\\x.exe", 0),
+        # batch text inside a script
+        ("t.py", "b.write_text('cl a.c\\n{old} 1 exit /b 1\\n')", 1), ("t.ps1", "$b = '{old} 1 exit /b 1'", 1), ("t.py", "b.write_text('cl a.c || exit /b 1\\n')", 0),
+        # Python
+        ("a.py", "if r.returncode > 0: bad()", 1), ("a.py", "ok = r.returncode < 1", 1), ("a.py", "ok = 1 <= p.returncode", 1), ("a.py", "rc = r.returncode\nif rc >= 1: bad()", 1),
+        ("a.py", "rc, out = r.returncode, r.stdout\nif rc > 0: bad()", 1), ("mod/a/tests/run_x.py", "subprocess.run([exe])", 1), ("mod/a/tests/run_x.py", "subprocess.run([exe], check=False)", 1),
+        ("a.py", "if r.returncode != 0 or n > 1: bad()", 0), ("a.py", "if r.returncode: bad()", 0), ("a.py", "rc, n = r.returncode, len(x)\nif n > 0: ok()", 0),
+        ("mod/a/tests/run_x.py", "subprocess.run([exe], check=True)", 0), ("mod/a/tests/run_x.py", "sys.exit(subprocess.run([exe]).returncode)", 0),
+        # PowerShell, C#
+        ("a.ps1", "& $exe a\nif ($LASTEXITCODE -gt 0) { throw 'x' }", 1), ("a.ps1", "& py -3 t.py\nWrite-Host ok", 1), ("a.ps1", "& $python a `\n  b\nWrite-Host ok", 1), ("a.ps1", "& $exe a", 1),
+        ("a.ps1", "if ($p.ExitCode -ge 1) { throw 'x' }", 1), ("a.cs", "if (p.ExitCode > 0) Fail();", 1),
+        ("a.ps1", "& $exe a `\n  b\n# why\nif ($LASTEXITCODE -ne 0) { throw 'x' }", 0), ("a.ps1", "& $exe a\nif ($LASTEXITCODE) { throw 'x' }", 0), ("a.cs", "if (p.ExitCode != 0) Fail();", 0),
+    ]]
+
+
 def unit():
     real = "7656119" + "8123456789"
     bs = "\\"
@@ -368,10 +553,11 @@ def unit():
         (freeze_hits('void f() { if (auto fn = (M)GetProcAddress(d, "MiniDumpWriteDump")) fn(p, 1); }'), 1),
         (freeze_hits("void f() { FreezeGuard g; if (!g) return; log(\"}\"); c = '}'; SuspendThread(h); }"), 0),
     ]
+    want += unit_exits()
     return [f"unit case {i}: {len(got)} hits, want {n}" for i, (got, n) in enumerate(want, 1) if len(got) != n]
 
 
-CHECKS = {"private": check_private, "vendor": check_vendor, "calc": check_calc, "rva": check_rva, "log": check_log, "freeze": check_freeze}
+CHECKS = {"private": check_private, "vendor": check_vendor, "calc": check_calc, "rva": check_rva, "log": check_log, "freeze": check_freeze, "exits": check_exits}
 
 
 def main(argv):

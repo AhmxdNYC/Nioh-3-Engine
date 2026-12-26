@@ -21,13 +21,12 @@ namespace Shrine {
         // Combo=Partner|text in its manifest.ini (mod/shared/n3manifest.h, the same parse as the loader and the in-game menu).
         // Built-in modules without a manifest.ini: this list (same list as mod/shared/n3combo_calc.h Builtin() and
         // linux/shrine_lib.py BUILTIN_COMBOS; mod/n3engine/tests/test_mod_combos.py keeps them equal).
-        // Boss Rematch + Training: Boss Rematch's Training trip rows and Return-gate jumps to Training's tab, only while both are on.
         public static readonly ComboDef[] BuiltInCombos = {
-            // 2.0.28: Boss Rematch ships a manifest.ini (Combo=Training there); no built-in combo left
+            // every mod of ours has a manifest.ini: none left
         };
         public const int MaxCombos = 4, MaxComboText = 64;
 
-        // "BossRematch|style rank on the clear card" -> (BossRematch, text); null = not a valid combo (the line is dropped).
+        // "BossRush|style rank on the clear card" -> (BossRush, text); null = not a valid combo (the line is dropped).
         public static ComboDef ParseCombo(string mod, string value) {
             if (value == null) return null;
             int bar = value.IndexOf('|');
@@ -52,7 +51,7 @@ namespace Shrine {
             return true;
         }
 
-        // "Training, BossRematch" -> [Training, BossRematch]; bad names are dropped (the loader rejects that manifest).
+        // "Training, BossRush" -> [Training, BossRush]; bad names are dropped (the loader rejects that manifest).
         public static List<string> ParseRequires(string value) {
             var list = new List<string>();
             if (string.IsNullOrWhiteSpace(value)) return list;
@@ -251,7 +250,7 @@ namespace Shrine {
 
         // Set a mod to a given state without the Requires rules (bulk paths call FixUnmetRequires after). True = changed.
         public bool SetEnabled(Mod mod, bool on) {
-            if (mod == null || mod.Conflict) return false;
+            if (mod == null || !mod.CanSwitch) return false;
             if (mod.IsModule) return SetModuleRaw(mod.ModuleKey, on);
             if (mod.Enabled == on) return false;
             Toggle(mod);

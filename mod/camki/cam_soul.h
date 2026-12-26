@@ -8,7 +8,7 @@ struct SoulFollow {
     N3ComboSlot slot = {};
     const N3SoulCoresSvc* svc = nullptr;
     void Bind(const Nioh3CoreApi* core, ULONGLONG now) {
-        svc = (const N3SoulCoresSvc*)N3ComboBind(&slot, core, N3_SOULCORES_SVC, 1, now);
+        svc = (const N3SoulCoresSvc*)N3ComboBind(&slot, core, "CamKi", "SoulCores", N3_SOULCORES_SVC, 1, now);
     }
     uint64_t Session() const { return svc && svc->camera_session ? svc->camera_session() : 0; }
     float Target() const { return svc && svc->camera_target ? svc->camera_target() : 0.f; }

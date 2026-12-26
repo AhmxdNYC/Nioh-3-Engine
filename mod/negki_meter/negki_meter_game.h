@@ -51,7 +51,7 @@ static void NkmTick(int live) {
 }
 // ---- drawing (own thread) ----
 #define NKM_KEY RGB(255, 0, 255)
-static int g_nkm_H, g_nkm_W;
+static int g_nkm_H, g_nkm_W, g_nkm_aside;  // aside: shown beside the menu (common/panel_beside.h)
 static void NkmFill(HDC dc, int x, int y, int w, int h, COLORREF c) { if (w <= 0 || h <= 0) return; RECT r = {x, y, x + w, y + h}; HBRUSH b = CreateSolidBrush(c); FillRect(dc, &r, b); DeleteObject(b); }
 static int NkmCount(const NkmRow* rows) { int n = 0; for (int s = 0; s < N3T_SLOTS; ++s) n += rows[s].show != 0; return n; }
 static void NkmPaint(HDC dc, int w, int h) {
@@ -76,6 +76,7 @@ static void NkmPaint(HDC dc, int w, int h) {
         SetTextColor(dc, RGB(235, 110, 115)); N3StrokeText(dc, g.x + g.w + 6, y, t, (int)strlen(t), g.fontPx, N3StrokeWidth(g.fontPx));
         ++row;
     }
+    if (g_nkm_aside) N3BesideNote(dc, g.x, row * g.pitch, g.fontPx, N3_BESIDE_NOTE);
 }
 static BOOL CALLBACK NkmFind(HWND h, LPARAM lp) { (void)lp;
     DWORD pid; GetWindowThreadProcessId(h, &pid); if (pid != GetCurrentProcessId() || !IsWindowVisible(h) || (GetWindowLongPtrW(h, GWL_EXSTYLE) & WS_EX_TRANSPARENT) || h == g_ap_wnd || h == g_nkm_wnd || h == g_fm_wnd || h == g_fd_wnd || h == g_sm_wnd || GetWindow(h, GW_OWNER)) return TRUE;
@@ -95,12 +96,14 @@ static DWORD WINAPI NkmThread(LPVOID p) {
         if (!g_nkm_game || !IsWindow(g_nkm_game)) { g_nkm_game = 0; EnumWindows(NkmFind, 0); }
         NkmRow rows[N3T_SLOTS]; AcquireSRWLockShared(&g_nkm_lock); memcpy(rows, g_nkm, sizeof rows); ReleaseSRWLockShared(&g_nkm_lock);
         const int n = NkmCount(rows);
-        const int want = g_pst.v[PS_NEG_KI_METER] && g_pst_live && g_nkm_any && n && g_nkm_game && !IsIconic(g_nkm_game) && GetForegroundWindow() == g_nkm_game && !GateMenuOpen() && !OvGameMenuHide();  // human #156704 game menus
+        const int want = g_pst.v[PS_NEG_KI_METER] && g_pst_live && g_nkm_any && n && g_nkm_game && !IsIconic(g_nkm_game) && GetForegroundWindow() == g_nkm_game && !OvGameMenuHide();  // human #156704: over a game menu or the mod menu
         if (!want) { if (shown) { ShowWindow(g_nkm_wnd, SW_HIDE); shown = 0; } continue; }
         RECT cr; GetClientRect(g_nkm_game, &cr); POINT o = {0, 0}; ClientToScreen(g_nkm_game, &o);
         g_nkm_W = cr.right; g_nkm_H = cr.bottom;
         const NkmGeo g = NkmGeom(cr.right, cr.bottom, g_cfg_nkm_y, g_cfg_nkm_w);
-        RECT want_r = {o.x, o.y + g.top, o.x + cr.right, o.y + g.top + g.pitch * n};
+        int cw = g.w + 6 + N3StrokeWidth(g.fontPx) * 28;  // the bar and its longest text; the window is as wide as the game, so it moves as a whole
+        const int dx = N3PanelBeside(g.x, g.top, &cw, g.pitch * n, cr.right, cr.bottom, g.fontPx, &g_nkm_aside) - g.x;
+        RECT want_r = {o.x + dx, o.y + g.top, o.x + dx + cr.right, o.y + g.top + g.pitch * (n + g_nkm_aside)};
         if (!shown || memcmp(&want_r, &last, sizeof last)) {
             SetWindowPos(g_nkm_wnd, HWND_TOPMOST, want_r.left, want_r.top, want_r.right - want_r.left, want_r.bottom - want_r.top, SWP_NOACTIVATE | SWP_SHOWWINDOW);
             last = want_r; shown = 1; lastVer = -1;

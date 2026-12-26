@@ -6,6 +6,7 @@
 #include <d3d12.h>
 #include <dxgi1_4.h>
 
+#include "gpuclass.h"
 #include "mirrorhooks.h"
 #include "scenemirror.h"
 #include "upmirror.h"
@@ -150,9 +151,8 @@ bool Patch(void** vt, int slot, Fn hook, Fn* orig) {
 
 void ReadCaps(ID3D12Device* d) {
     struct { BOOL dynDepthBias, gpuUploadHeap; } o16{};  // D3D12_FEATURE_D3D12_OPTIONS16 (45): raw, so an older SDK builds
-    D3D12_FEATURE_DATA_ARCHITECTURE arch{};
     g_gpuUploadHeap = SUCCEEDED(d->CheckFeatureSupport((D3D12_FEATURE)45, &o16, sizeof o16)) && o16.gpuUploadHeap;
-    g_uma = SUCCEEDED(d->CheckFeatureSupport(D3D12_FEATURE_ARCHITECTURE, &arch, sizeof arch)) && arch.UMA;
+    g_uma = gpuclass::Of(d, g_log) == gpuclass::kIntegrated;
 }
 
 // Pso tool: a device the engine created. The first one is the game's.

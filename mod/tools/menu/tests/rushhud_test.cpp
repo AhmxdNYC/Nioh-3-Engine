@@ -53,6 +53,8 @@ int main() {
         CHECK(!std::strcmp(t.num, "3") && !std::strcmp(t.label, "left") && t.ramp);  // 8 bosses, 5 cleared: this one + 2 = 3 left
         h.nextSecs = 3; h.phase = N3HUD_QUEUED; std::snprintf(h.boss, sizeof h.boss, "Tachibana Ginchiyo");
         CHECK(BuildRunText(h, t) && !std::strcmp(t.name, "Next: Tachibana Ginchiyo") && !std::strcmp(t.num, "3") && !std::strcmp(t.label, "sec") && !t.ramp);
+        std::strcpy(h.tag, "BOSS RUN"); CHECK(BuildRunText(h, t) && !std::strcmp(t.tag, "BOSS RUN"));  // the sender's own word
+        h.version = 5; CHECK(BuildRunText(h, t) && !std::strcmp(t.tag, "BOSS RUSH")); h.version = N3RUSHHUD_VERSION; h.tag[0] = 0;  // an older sender
         h.nextSecs = 250; CHECK(BuildRunText(h, t) && !std::strcmp(t.num, "99"));
         h.nextSecs = -1; CHECK(BuildRunText(h, t) && !std::strcmp(t.name, "Next: Tachibana Ginchiyo") && !t.num[0] && !t.label[0]);  // waiting on a gate: no count
         h.nextSecs = 0; h.phase = N3HUD_STARTING; CHECK(BuildRunText(h, t) && !std::strcmp(t.num, "3") && t.ramp);  // being placed: the fight's look
@@ -193,7 +195,7 @@ int main() {
         N3RushHud e = c; std::snprintf(e.style, sizeof e.style, "Style rank: rating the last fight..."); CHECK(Key(c, 1920, 1080) != Key(e, 1920, 1080));
         N3RushHud f = e; std::snprintf(f.style, sizeof f.style, "Style rank S"); CHECK(Key(e, 1920, 1080) != Key(f, 1920, 1080));  // the rank comes in: redraw
     }
-    {   // 2.0.16-test11 (user 02:28): the HUD's place / size, Style Meter's rule (shared/hud_place.h): per mille of the window, -1 = default
+    {   // 2.0.16-test11: the HUD's place / size, Style Meter's rule (shared/hud_place.h): per mille of the window, -1 = default
         Meas m[kRunElems]; RunMeas(1080, 206, m);
         const RunLayout D = PlaceRun(1920, 1080, m), D2 = PlaceRun(1920, 1080, m, RunPlace{});
         CHECK(D.bx == D2.bx && D.by == D2.by && D.bw == D2.bw && D.e[kNum].x + D.e[kNum].w == 1890);  // default = the old top-right place
@@ -223,6 +225,29 @@ int main() {
         e.alphaPermille = 5000; CHECK(LayerAlpha(e) == 1.0f); e.alphaPermille = -3; CHECK(LayerAlpha(e) == 0.0f);
         e.version = 2; e.alphaPermille = 0; CHECK(LayerAlpha(e) == 1.0f);
         N3RushHud r = Base(N3HUD_RUN); r.alphaPermille = 0; CHECK(LayerAlpha(r) == 1.0f);
+    }
+    {   // version 5: the run's cards under the HUD
+        N3RushHud h = Base(N3HUD_RUN);
+        CHECK(!BuildPickText(h).n);
+        std::snprintf(h.picks, sizeof h.picks, "Score 3,400  x1.35\nNo Healing (this fight)\nKi Breaker x2");
+        PickText t = BuildPickText(h); CHECK(t.n == 3 && !std::strcmp(t.s[0], "Score 3,400  x1.35") && !std::strcmp(t.s[2], "Ki Breaker x2"));
+        N3RushHud o = h; o.version = 4; CHECK(!BuildPickText(o).n && Key(o, 1920, 1080) != Key(h, 1920, 1080));  // an older sender: never its bytes
+        N3RushHud e = h; e.mode = N3HUD_SUMMARY; CHECK(!BuildPickText(e).n);
+        N3RushHud full = h; for (size_t i = 0; i < sizeof full.picks; ++i) full.picks[i] = i % 4 == 3 ? '\n' : 'x';  // 80 lines, not terminated
+        t = BuildPickText(full); CHECK(t.n == kPickLines && !std::strcmp(t.s[kPickLines - 1], "and 67 more"));
+        Meas m[kRunElems]; RunMeas(1080, 206, m);
+        const RunLayout L0 = PlaceRun(1920, 1080, m);
+        Meas z[3] = {{120, 17, 13}, {150, 17, 13}, {90, 17, 13}}; Elem p[3];
+        RunLayout L = L0; PlacePicks(L, 1920, 1080, z, 3, p);
+        for (int i = 0; i < 3; ++i) {
+            CHECK(p[i].on && p[i].x + p[i].w == 1890 && p[i].y >= L0.by + L0.bh && (!i || p[i].y == p[i - 1].y + 17));
+            CHECK(p[i].x >= L.bx && p[i].y >= L.by && p[i].x + p[i].w < L.bx + L.bw && p[i].y + p[i].h < L.by + L.bh);
+        }
+        CHECK(L.bx <= L0.bx && L.by == L0.by && L.bx + L.bw >= L0.bx + L0.bw);
+        RunPlace low; low.x = 900; low.y = 940;  // at the bottom: above the HUD
+        const RunLayout B0 = PlaceRun(1920, 1080, m, low); RunLayout B = B0; PlacePicks(B, 1920, 1080, z, 3, p, low);
+        CHECK(p[2].y + p[2].h <= B0.by && p[0].y >= B.by && B.by + B.bh >= B0.by + B0.bh);
+        RunLayout N = L0; PlacePicks(N, 1920, 1080, z, 0, p); CHECK(N.bx == L0.bx && N.bw == L0.bw && N.bh == L0.bh);  // no cards: nothing moves
     }
     std::printf("rushhud: %d checks, %d failed\n", g_checks, g_fail);
     return g_fail ? 1 : 0;

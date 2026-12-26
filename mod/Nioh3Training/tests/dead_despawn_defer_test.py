@@ -18,7 +18,7 @@ code=r'''
 #include <stdio.h>
 #define Log(...) ((void)0)
 static uint64_t B; static uint64_t Grva(uint64_t r){return r;}
-static uint64_t g_sp_actor[4]; static uint32_t g_sp_handle[4]; static int g_nsp; static struct{int active;}g_sp; static int g_watch; static struct{uint64_t a;}g_mon;
+static uint64_t g_sp_actor[4]; static uint32_t g_sp_handle[4]; static int g_nsp; static struct{int active;}g_sp; static int g_watch; static struct{uint64_t a;}g_mon,g_aw;
 static uint32_t actA[8]={0x11,0x22},actB[8]={0x33,0x44}; static uint64_t hpA=0,hpB=500,maxhp=1000; static int inA=1,inB=1,fades,forgets,deletes,loading;
 static uint64_t lastDel; static DWORD tick=1000; static uint8_t gs[3];
 static DWORD MyTick(void){return tick;}

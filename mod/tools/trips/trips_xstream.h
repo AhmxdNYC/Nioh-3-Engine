@@ -1,5 +1,5 @@
 // trips_xstream.h - the cross-world stream window's game patches and hooks, its ticks, ini and debug commands (C2). MOVED from
-// training/dark_realm.h (compiled into Nioh3DarkRealm.dll until C2; step 4c, TASK #195675). Sections as before (trips.c asks for each);
+// training/dark_realm.h (compiled into Nioh3DarkRealm.dll until C2; step 4c). Sections as before (trips.c asks for each);
 // no include guard on the sections: each site asks for one.
 // The API table is once-only (dr_api.h). Step 4a registers the 3B3A28 callback and the
 // pump ticks through Common (mod/common/site_hooks.h). Step 4b parses the debug commands here.
@@ -14,7 +14,7 @@ static DarkRealmApi g_dr_api;
 // init state is 5 and the mission sequencer is in state 5 (MissionLoadStep) or 8 (both wait LoadIsLoadEnd), a 3B3A28(.., area -1) result of 0 is
 // reported as 1 after N ms. The placeable loads are not cancelled; they keep streaming in like during normal play. State 4 (old world, before the
 // unload) and calls for a single area are never touched.
-static int g_cfg_xaoold = 0;  // pc2 8256 (unused after merge: HEAD CrossWorldForceCells covers the old-world gate)
+static int g_cfg_xaoold = 0;  // (unused after merge: HEAD CrossWorldForceCells covers the old-world gate)
 // Common calls the original once, then this callback (the only 3B3A28 callback, registration order).
 static __attribute__((noinline)) uint8_t DrAorCb(uint64_t s, uint8_t force, int32_t area, uint8_t r) {
     if (r || area != -1 || !g_xs.on || g_xs.target < 0) return r;
@@ -57,7 +57,7 @@ static __attribute__((noinline)) int CellStats(uint64_t* n, uint64_t* ready, uin
     }
     return 1;
 }
-// pc2 #6801: [ArenaSwap] CrossWorldLoaderGateSkip = bit mask (default 0; 1 = G9 only). NOT a gain on pc2: state 5 ends ~8 s earlier but state 6 (223C53C waits until every node of a list at 1C1C61C has +0x138 == 8, ~+24 s) then holds the same total; also skipping that wait (tried, jne at 223C55A) hangs the game at sequencer state 0xF. LoadIsLoadEnd gate G9 (3B3424: 46518() != 0 && 3B2970() != 0, jne at 3B3523 = 75 6E) blocks the mission sequencer states 5 and 8
+// [ArenaSwap] CrossWorldLoaderGateSkip = bit mask (default 0; 1 = G9 only). NOT a gain on pc2: state 5 ends ~8 s earlier but state 6 (223C53C waits until every node of a list at 1C1C61C has +0x138 == 8, ~+24 s) then holds the same total; also skipping that wait (tried, jne at 223C55A) hangs the game at sequencer state 0xF. LoadIsLoadEnd gate G9 (3B3424: 46518() != 0 && 3B2970() != 0, jne at 3B3523 = 75 6E) blocks the mission sequencer states 5 and 8
 // while the resource loader [475A420] has +0x248 / +0x249 set (placeable / area loads still queued): measured on pc2 it alone holds state 5 for ~12 s after the stage is ready (+11 -> +23.6 s) and
 // state 8 for ~3 s, i.e. the control lock after a cross-world Fight now. NOPs the 2-byte jne from the world request until the switch has streamed (XsEnd, <= 60 s); loads keep running in the background.
 static int g_cfg_xlgs = 0;
@@ -92,13 +92,13 @@ static __attribute__((noinline)) int LoaderGatePatch(int on) {
 // Window: from XsStart (world request) until the target world is current with stage 5, mission seq state not 4/5/8 and GAMESTATE[2] == 0, XsEnd,
 // or CrossWorldPlaceableSkipMaxMs (default 20000). Loads queued BEFORE the window are not cancelled.
 static int g_cfg_pskip = 0, g_cfg_pskip_max = 20000;
-// pc #8552 (user: "skip them all except what the arena needs"; branch pc/near-arena-only): [ArenaSwap] NearArenaOnly = 1 uses the same D90C0 hook as
+// skip all but what the arena needs: [ArenaSwap] NearArenaOnly = 1 uses the same D90C0 hook as
 // CrossWorldPlaceableSkip, but decides by DISTANCE instead of by cell: during a cross-world Fight now a NEW-world placeable (inside the arena cells too) is
 // queued only if it lies within NearArenaRadius (game units = cm; default 15000 = 150 m) of the row's player spawn OR boss spawn point (distance from the
 // placeable centre +0x80 minus half its scaled extent |+0x90 * +0x70| / 2, so big terrain pieces that reach the arena still count as near); old-world
 // placeables are not queued at all. Why: StageAreasObjectsReady (G8 3B3A28, also the hold's XArenaClear) calls a cell blocking while its area object o has
 // o+0x1EC != 0 (placeable loads in flight, ++ at D97E8/D9EC7 when queued, -- in 2007E4), o+0x1F0 == 0 or entry+0x1C0 != 0; on Shingen 3 arena cells carry
-// ~3100 queued placeables (pc2 #8542) draining through manager A at 10 in flight. Far placeables held in state 0 are never counted in o+0x1EC, so the cells
+// ~3100 queued placeables draining through manager A at 10 in flight. Far placeables held in state 0 are never counted in o+0x1EC, so the cells
 // stop blocking as soon as the NEAR set is in and the cross-world hold (AreaWaitCrossMs) ends there instead of at the cap. The window stays open until the
 // player has control and the fade-in is done, then the far ones stream normally; NearArenaMaxMs (default 40000) caps it. 0 (default) = off, nothing patched.
 static int g_cfg_far = 0, g_cfg_far_radius = 15000, g_cfg_far_max = 40000;
@@ -107,7 +107,7 @@ static volatile LONG g_ps_near, g_ps_farn, g_ps_nlog, g_ps_flog;
 // g_ps_row: trips_xobjs.h (C2 host edit: the return home sets it too, and is compiled before this section)
 static DrPs g_ps;
 static volatile LONG g_ps_old, g_ps_new, g_ps_allow, g_ps_logged, g_ps_hooked;
-// pc #8552 diagnostics: what each blocking cell waits on (G8 flags): area object o = [entry+0x30]: o+0x1F0 (setup done), o+0x1EC (placeable loads in flight),
+// diagnostics: what each blocking cell waits on (G8 flags): area object o = [entry+0x30]: o+0x1F0 (setup done), o+0x1EC (placeable loads in flight),
 // entry+0x1C0 (pending count on the entry); cell id = [[o]] >> 4.
 static __attribute__((noinline)) void AreaObjDetail(const char* why) {
     uint64_t s = StageMgr(), n = 0; if (!s || !Rd64(s + 0x560, &n)) return;
@@ -254,10 +254,10 @@ static void WkCrossWorldIni(char* ini) {
 }
 #endif
 #if defined(N3_DR_AOR)
-// Worker phase: bridge 6047c StageAreasObjectsReady hook (split verbatim, #160394)
+// Worker phase: StageAreasObjectsReady hook (split verbatim, #160394)
 static void WkAreaObjHook(void) {
     N3AorRegister(DrAorCb);  // fixed order: DarkRealm is the only 3B3A28 callback. Common installs the entry hook.
-    if (g_cfg_xaoskip > 0 || g_cfg_xforce) {  // bridge 6047c
+    if (g_cfg_xaoskip > 0 || g_cfg_xforce) {
         static const uint8_t aorp[] = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x6C, 0x24, 0x10, 0x48, 0x89, 0x74, 0x24, 0x18};
         if (N3AorInstall(aorp, sizeof aorp, 15)) { Log("hook StageAreasObjectsReady 3B3A28 ok (CrossWorldAreaObjSkipMs %d)", g_cfg_xaoskip); }
         else { g_cfg_xaoskip = 0; g_cfg_xforce = 0; Log("hook StageAreasObjectsReady 3B3A28: prologue mismatch, CrossWorldAreaObjSkipMs + CrossWorldForceCells off"); PSkip_Off("Training", "hook StageAreasObjectsReady 3B3A28", "CrossWorldAreaObjSkipMs");  /* #163749 */ }
@@ -265,7 +265,7 @@ static void WkAreaObjHook(void) {
 }
 #endif
 #if defined(N3_DR_CMD)
-// Step 4b (TASK #195655). Training's Exec forwards a command it does not know.
+// Step 4b. Training's Exec forwards a command it does not know.
 // Same log lines as the old branches in training_commands.h. There is no separate
 // "xs" or "xw" command in this tree: xcancel is the cancel command (XwCancel),
 // and xtimeout is the cross-world timer test aid. Included once from

@@ -84,14 +84,4 @@ void PrecheckDeps(uint8_t* base, bool known, bool (*wanted)(const char* group, v
 // (unchanged); other builds (#330) = the dep's unique pattern (or its anchor + exact bytes for a data dep)
 bool DepsOk(uint8_t* base, const char* group, bool known, LogFn log);
 
-// The decrypt-wait sentinels: sites W1, P1, L1, P3g spread over .text (in site-table order; a missing id leaves its slot
-// null). pat = the first one's pattern for the unknown-build scan; patOk false when there is no first sentinel or its
-// pattern does not parse (logged once; the unknown-build wait can then only time out).
-struct Sentinels {
-    const gen::Site* site[4] = {};
-    Pattern pat;
-    bool patOk = false;
-};
-Sentinels DecryptSentinels(const gen::Site* sites, int n, LogFn log);
-
 }  // namespace patcher

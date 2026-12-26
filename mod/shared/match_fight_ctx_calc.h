@@ -1,6 +1,6 @@
 // match_fight_ctx_calc.h - boss fight start / end events as Core v4 ctx keys (Fight Context, tools plan S6; audit #12). C and C++.
 // Pure: key names, packing and the reader's catch-up rule; no code that touches the game or Core.
-// Writer: Boss Rematch (mod/boss_rematch/bosslog.cpp): a story boss / Boss Match / native practice fight started (BossBattleMode),
+// Writer: Boss Rematch (mod/bossrush/one/bosslog.cpp): a story boss / Boss Match / native practice fight started (BossBattleMode),
 // ended (BossBattleModeEnd, Leave arena) or its mission clear was confirmed. Reader: whoever keeps a fight recorder (today
 // Training's "Fights" report, training/match_fight_ctx_game.h). Neither looks the other up: with the reader off the events are
 // simply not recorded; with the writer off there are none (rules 3 / 12 / 13).

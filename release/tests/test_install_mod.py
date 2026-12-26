@@ -170,11 +170,11 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(self.receipt()["status"], "installed")
 
     def test_update_replaces_all_five_name_lists_and_keeps_ini(self):
-        br, tr = "Mods/BossRematch/", "Mods/Training/"
-        lists = (br + "Nioh3BossRematch_bosses.tsv", tr + "Nioh3Training_actionsets.tsv",
-                 tr + "Nioh3Training_action_records.tsv", tr + "Nioh3Training_arenas.tsv", tr + "Nioh3Training_bgm.tsv")
-        self.put(br + "Nioh3BossRematch.dll", b"br"); self.put(tr + "Nioh3Training.dll", b"tr")
-        for name in lists + (tr + "Nioh3Training.ini", br + "Nioh3BossRematch.ini"):
+        br, tr = "Mods/BossRush/", "Mods/Training/"
+        lists = ("Mods/Tools/Bosses/Nioh3Bosses_catalog.tsv", tr + "Nioh3Training_actionsets.tsv",
+                 tr + "Nioh3Training_action_records.tsv", "Mods/Tools/Trips/Nioh3Trips_arenas.tsv", tr + "Nioh3Training_bgm.tsv")
+        self.put(br + "Nioh3BossRush.dll", b"br"); self.put(tr + "Nioh3Training.dll", b"tr")
+        for name in lists + (tr + "Nioh3Training.ini", br + "Nioh3BossRush.ini"):
             self.put(name, b"new " + name.encode())
             self.put(name, b"old " + name.encode(), root=self.game)
         self.sums()
@@ -182,33 +182,53 @@ class InstallTests(unittest.TestCase):
         for name in lists:
             self.assertEqual((self.game / name).read_bytes(), b"new " + name.encode())
         self.assertEqual((self.game / tr / "Nioh3Training.ini").read_bytes(), b"old " + (tr + "Nioh3Training.ini").encode())
-        self.assertEqual((self.game / br / "Nioh3BossRematch.ini").read_bytes(), b"old " + (br + "Nioh3BossRematch.ini").encode())
+        self.assertEqual((self.game / br / "Nioh3BossRush.ini").read_bytes(), b"old " + (br + "Nioh3BossRush.ini").encode())
         self.assertEqual((self.saves/"account/SAVEDATA.BIN").read_bytes(),b"CURRENT SAVE")
 
     def test_layout1_upgrade_moves_every_player_file_and_retires_root_asi(self):
-        br, cam = "Mods/BossRematch/", "Mods/CamKi/"
-        self.put(br + "Nioh3BossRematch.dll", b"br"); self.put(br + "Nioh3BossRematch.ini", b"br defaults")
+        br, cam = "Mods/BossRush/", "Mods/CamKi/"
+        self.put(br + "Nioh3BossRush.dll", b"br"); self.put(br + "Nioh3BossRush.ini", b"br defaults")
         self.put(cam + "Nioh3CamKiProbe.dll", b"cam"); self.put(cam + "Nioh3CamKiProbe.ini", b"cam defaults")
         tr = "Mods/Training/"
         self.put(tr + "Nioh3Training.dll", b"tr")
         self.sums()
         old = {"Nioh3Training_learned.ini": b"MY LEARNED", "Nioh3EngineFix.asi": b"ef1", "Nioh3BossRematch.asi": b"br1", "Nioh3CamKiProbe.asi": b"cam1",
-               "Nioh3CamKiProbe.dll": b"cam root dll", "Nioh3BossRematch.ini": b"MY BR", "Nioh3CamKiProbe.ini": b"MY CAM",
-               "Nioh3BossRematch_favorites.txt": b"fav", "Nioh3BossRematch_arenas.tsv": b"captures"}
-        for name, data in old.items():
+               "Nioh3CamKiProbe.dll": b"cam root dll", "Nioh3CamKiProbe.ini": b"MY CAM",
+               "Nioh3BossRematch_favorites.txt": b"fav"}
+        # Boss Match is part of Boss Rush, which takes these over when the game starts (match_carry.h): they stay where they are
+        carried = {"Nioh3BossRematch.ini": b"MY BR", "Nioh3BossRematch_arenas.tsv": b"captures"}
+        for name, data in {**old, **carried}.items():
             (self.game / name).write_bytes(data)
         (self.game / "Nioh3SoulCores.asi").write_bytes(b"standalone, no module in this package")
         backup = self.run_install()
         for name, data in old.items():
             self.assertFalse((self.game / name).exists(), name)
             self.assertEqual((backup / "mods-before" / name).read_bytes(), data)
-        self.assertEqual((self.game / br / "Nioh3BossRematch.ini").read_bytes(), b"MY BR")
+        for name, data in carried.items():
+            self.assertEqual((self.game / name).read_bytes(), data)
         self.assertEqual((self.game / cam / "Nioh3CamKiProbe.ini").read_bytes(), b"MY CAM")
-        self.assertEqual((self.game / br / "Nioh3BossRematch_favorites.txt").read_bytes(), b"fav")
-        self.assertEqual((self.game / br / "Nioh3BossRematch_arenas.tsv").read_bytes(), b"captures")
+        self.assertFalse((self.game / br / "Nioh3BossRematch_favorites.txt").exists())  # read by nothing any more: only in the backup
         self.assertEqual((self.game / tr / "Nioh3Training_learned.ini").read_bytes(), b"MY LEARNED")  # regression #197372
         self.assertEqual((self.game / "Nioh3SoulCores.asi").read_bytes(), b"standalone, no module in this package")
         self.assertEqual(self.receipt()["status"], "installed")
+
+    def test_old_favorites_become_the_one_list_once(self):
+        new, old = "Mods/Tools/Bosses/Nioh3Bosses_favorites.txt", "Mods/BossRematch/Nioh3BossRematch_favorites.txt"
+        self.put("Mods/Tools/Bosses/Nioh3Bosses.dll", b"bosses")
+        self.sums()
+        (self.game / old).parent.mkdir(parents=True)
+        (self.game / old).write_bytes(b"B R1\r\nT E02\r\nT R1\r\nx\r\n")
+        backup = self.run_install()
+        self.assertEqual((self.game / new).read_bytes(), b"R1\r\nE02\r\n")
+        self.assertFalse((self.game / old).exists())
+        self.assertEqual((backup / "mods-before" / old).read_bytes(), b"B R1\r\nT E02\r\nT R1\r\nx\r\n")
+        # again, with an old list that turned up once more: the new list stays as it is
+        (self.game / new).write_bytes(b"MINE\r\n")
+        (self.game / old).parent.mkdir(parents=True, exist_ok=True)
+        (self.game / old).write_bytes(b"B OLD\r\n")
+        self.run_install()
+        self.assertEqual((self.game / new).read_bytes(), b"MINE\r\n")
+        self.assertFalse((self.game / old).exists())
 
     def test_module_ini_wins_and_root_copy_goes_to_backup(self):
         self.put(EF_INI, b"LAYOUT 2 SETTINGS", root=self.game)
@@ -233,10 +253,12 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(self.receipt()["status"], "failed")
 
     def test_root_data_kept_when_module_folder_gets_none(self):
-        self.put("Mods/BossRematch/Nioh3BossRematch.dll", b"br"); self.sums()
-        (self.game / "Nioh3BossRematch_bosses.tsv").write_bytes(b"root catalog still read via DataPath")
+        self.put("Mods/Training/Nioh3Training.dll", b"tr"); self.sums()
+        (self.game / "Nioh3Training_bgm.tsv").write_bytes(b"root list still read via DataPath")
+        (self.game / "Nioh3Training_arenas.tsv").write_bytes(b"read by nothing any more")
         self.run_install()
-        self.assertTrue((self.game / "Nioh3BossRematch_bosses.tsv").exists())
+        self.assertTrue((self.game / "Nioh3Training_bgm.tsv").exists())
+        self.assertFalse((self.game / "Nioh3Training_arenas.tsv").exists())
 
     def test_package_without_loader_refused(self):
         (self.package / "Common/Core.dll").unlink(); self.sums()

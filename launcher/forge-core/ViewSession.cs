@@ -28,6 +28,7 @@ namespace Shrine {
         // Opens a game folder; `remember` keeps it for the next start. An error leaves the folder that was open.
         public void Open(string path, bool remember) {
             var candidate = new Library(EngineLayout.FindGame(path) ?? path);  // picking Nioh3Engine\ means the game above it
+            LegacyAsiRepair.Run(candidate.Root);  // what an older version left there; also shader files a deleted mod changed
             RdbSkins.OpenFolder(candidate.Root);  // before the list: it says which outfits are on
             int count = candidate.Read().Count;
             var settings = new SettingsStore(candidate.Root);
@@ -36,7 +37,7 @@ namespace Shrine {
                 Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath));
                 string temp = SettingsPath + "." + Guid.NewGuid().ToString("N");
                 try {
-                    File.WriteAllText(temp, candidate.Root);
+                    AtomicIo.WriteBeside(temp, SettingsPath, candidate.Root);
                     AtomicIo.PutInPlace(temp, SettingsPath);
                 } finally {
                     if (File.Exists(temp)) File.Delete(temp);
@@ -48,7 +49,7 @@ namespace Shrine {
             SaveSnapshotStore.GameFolder = candidate.Root;  // the saves always belong to the same game as the mods
             Settings = settings;
             Keybinds = keybinds;
-            LaunchGuard.SyncGameLaunchSetting(candidate.Root, Prefs.LaunchWithGame, ForgePlatform.ExePath());
+            LaunchGuard.WriteForgePath(candidate.Root, ForgePlatform.ExePath());
             SyncKeybinds();
             settingsSeen = keysSeen = DiskSignature();
             ActivityLog.Record(candidate.Root, "SELECT_FOLDER", "mods=" + count + " persist=" + remember);

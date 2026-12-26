@@ -14,10 +14,10 @@ static char g_sd_rec[SD_NREC][SD_BOX + 72]; static int g_sd_recok;
 static struct { uint64_t place; int owner; } g_sd_new[8]; static int g_sd_nnew;   // groups that got something since the last pass
 // ---- the ini, written on a worker thread ----
 #define SD_NW 24
-static struct { char key[20], val[SD_NPIN * (SD_BOX + 1)]; } g_sd_w[SD_NW]; static int g_sd_nw, g_sd_todo; static SRWLOCK g_sd_wl = SRWLOCK_INIT; static volatile LONG g_sd_wrun;
+static struct { char key[40], val[SD_NPIN * (SD_BOX + 1)]; } g_sd_w[SD_NW]; static int g_sd_nw, g_sd_todo; static SRWLOCK g_sd_wl = SRWLOCK_INIT; static volatile LONG g_sd_wrun;
 static DWORD WINAPI SdWriteThread(LPVOID p) { (void)p; char ini[MAX_PATH]; AiPath(ini, sizeof ini, "Nioh3EnemyAI.ini"); static __typeof__(g_sd_w[0]) one;
     for (;;) { AcquireSRWLockExclusive(&g_sd_wl); if (!g_sd_nw) { InterlockedExchange(&g_sd_wrun, 0); ReleaseSRWLockExclusive(&g_sd_wl); return 0; } one = g_sd_w[0]; memmove(&g_sd_w[0], &g_sd_w[1], sizeof g_sd_w[0] * (size_t)(--g_sd_nw)); ReleaseSRWLockExclusive(&g_sd_wl);
-        int ok = 0; for (int t = 0; t < 20 && !ok; ++t) { ok = WritePrivateProfileStringA("Spawns", one.key, one.val, ini); if (!ok) Sleep(50); }   // the menu or Mod Forge may be writing right now
+        int ok = 0; for (int t = 0; t < 20 && !ok; ++t) { char* dot = strchr(one.key, '.'); char s[40]; snprintf(s, sizeof s, "%s", one.key); if (dot) s[dot - one.key] = 0; ok = WritePrivateProfileStringA(dot ? s : "Spawns", dot ? dot + 1 : one.key, one.val, ini); if (!ok) Sleep(50); }   // the menu or Mod Forge may be writing right now
         if (!ok) Log("SEED ini: %s not saved (error %lu)", one.key, GetLastError()); } }
 static void SdStore(const char* key, const char* val) { AcquireSRWLockExclusive(&g_sd_wl); int i = 0; while (i < g_sd_nw && strcmp(g_sd_w[i].key, key)) ++i;
     if (i < SD_NW) { if (i == g_sd_nw) ++g_sd_nw; snprintf(g_sd_w[i].key, sizeof g_sd_w[i].key, "%s", key); snprintf(g_sd_w[i].val, sizeof g_sd_w[i].val, "%s", val); }
@@ -68,7 +68,7 @@ static int SdPrime0(int owner, int hum, int yok, int dist, int waited, ULONGLONG
     if (src == SD_SRC_WORLD && !base && AbThin(x, z)) { if (w.na > 1) { w.na = 1; w.nl = 0; } if (w.nb && (SdMix(g_sd_seed ^ (uint64_t)owner * 0x9E37ull) & 1)) w.nb = 0; else if (w.nb > 1) w.nb = 1; }   // an ambush waits beside it (ambush.h); the zones come from the same code
     if (src == SD_SRC_WORLD && !base && AbSolo(x, z)) { w.na = w.nb = w.nl = 0; }   // solo_tick.h: a lone enemy here is a trap
     if (base) w.nl = 0;   // never late in a base: they stand there from the start
-    if (!ElDlcOn()) for (int i = 0; i < w.na; ++i) { const uint32_t s = SdStandIn(w.a[i], owner, i); if (s) w.a[i] = s; }
+    for (int i = 0; i < w.na; ++i) if (!ElDlcOn() || DlcShut(w.a[i])) { const uint32_t s = SdStandIn(w.a[i], owner, i); if (s) w.a[i] = s; }
     if (e && e->src && e->done == (PS_ADDS | PS_BOSS) && e->kind == w.kind && e->na == w.na && e->nb == w.nb && e->nl == w.nl && !memcmp(e->a, w.a, sizeof w.a[0] * (size_t)w.na) && !memcmp(e->b, w.b, sizeof w.b[0] * (size_t)w.nb)) { e->ok = w.kind == 1 ? hN > 0 : !hN && yN > 0; return 1; }
     if (e && e->src && e->used) return 1;
     PsRec* r = PsPut(g_ps_place, owner, x, z, base, PS_ADDS, w.kind, w.a, w.na, now); if (!r) return 0; r->nl = (uint8_t)w.nl; PsPut(g_ps_place, owner, x, z, base, PS_BOSS, w.kind, w.b, w.nb, now);

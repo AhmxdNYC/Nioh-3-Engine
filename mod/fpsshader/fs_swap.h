@@ -11,9 +11,9 @@
 // ShaderHot ([ShaderHot] Enabled = 1, fs_hot.cpp; DIAGNOSTIC, never play with it on): shader A/B in one launch. <Folder>\<set>\ (at most
 // 16 sets) holds on_<key>.<ext> (bound while the set is ON; the game runs the stock file), off_<key>.<ext> (bound while OFF; the
 // replacement file is installed) or <key>.<ext> (= on_). For every PSO built from such a shader a twin is made with that bytecode, and
-// the tool's bind map binds the twin while the set's switch says so. The game only ever sees its own PSOs. The switch is the Core
-// value fs.hot.<set> (shared/fs_ctx_keys.h): written at start, read every 100 ms, so EngineFix's LiveCtl ("Hot.<set> = 0/1") or any
-// other writer flips a set live. A set starts in the state of the installed files, so nothing changes until the first switch.
+// the tool's bind map binds the twin while the set's switch says so. The game only ever sees its own PSOs. The switch is in the
+// Pso tool (service "psoswitch"): added at start, read every 100 ms, so a live control (LiveCtl "Hot.<set> = 0/1") or anybody else
+// flips a set live. A set starts in the state of the installed files, so nothing changes until the first switch.
 #pragma once
 #include <string>
 #include "fs_plan.h"

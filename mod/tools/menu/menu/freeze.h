@@ -26,8 +26,11 @@ bool BossPauseAllowed() {
     if (g_menuPauseAllowed) return g_menuPauseAllowed() > 0;
     return N3SessStampLive(CoreCtxGet(N3CTX_TR_MENU_PAUSE), GetTickCount64(), N3SESS_MENU_PAUSE_MS) != 0;
 }
+// The menu is on the player's screen. Under the loading cover of a boss fight it is not, although g_open stays set until the cover goes. It must
+// not hold the game then: the cover waits for a running fight, and a paused one never comes (try/114: the cover stayed to its time limit).
+bool MenuShown() { return g_open && !g_coverToken.load(); }
 void SyncFreezeLocked() {
-    const bool want = g_open && !g_disabled && g_cfg.freezeGame && g_anyb.freeze && g_host.base && BossPauseAllowed();
+    const bool want = MenuShown() && !g_disabled && g_cfg.freezeGame && g_anyb.freeze && g_host.base && BossPauseAllowed();
     if (want == (g_freezeCounter != 0)) return;
     __try {
         if (want) {
@@ -35,7 +38,7 @@ void SyncFreezeLocked() {
             if (!Rd(g_host.base + Grva(kRvaFrameMgrPtr), gp) || gp < 0x10000) return;
             volatile LONG* c = reinterpret_cast<volatile LONG*>((uintptr_t)gp + OffFreezeCounter());
             if (*c < 0 || *c > 1000) return;  // not a sane counter: leave the game alone
-            InterlockedIncrement(c);
+            N3StopAdd(c);
             g_freezeCounter = (uintptr_t)c;
             g_stopTick = GetTickCount64();  // GH #238
             MLOG("freeze: game time stopped (58B request +1 -> %ld)", (long)*c);
@@ -43,12 +46,7 @@ void SyncFreezeLocked() {
             volatile LONG* c = reinterpret_cast<volatile LONG*>(g_freezeCounter);
             g_freezeCounter = 0;
             g_stopTick = 0;  // GH #238: game time runs again
-            LONG cur = *c;
-            while (cur > 0) {  // the game floors at 0 too; never go negative
-                const LONG seen = InterlockedCompareExchange(c, cur - 1, cur);
-                if (seen == cur) break;
-                cur = seen;
-            }
+            N3StopTake(c);  // the game floors at 0 too
             MLOG("freeze: game time resumed (58B request -> %ld)", (long)*c);
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) {

@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "../../crash_guards/padguard_cave.h"
+#include "../../shared/gamerva.h"
 
 using namespace padguard_cave;
 
@@ -32,7 +33,7 @@ int g_fail = 0;
 CONTEXT g_ctx;
 volatile int g_phase = 0;
 volatile uintptr_t g_msgSeen = 0;
-extern "C" void Thrower(uintptr_t msg) {  // stands in for 0xB5FB84 (throws std::out_of_range in the game)
+extern "C" void Thrower(uintptr_t msg) {  // stands in for the thrower (throws std::out_of_range in the game)
     g_msgSeen = msg;
     g_phase = 2;
     RtlRestoreContext(&g_ctx, nullptr);
@@ -54,25 +55,36 @@ int main(int argc, char** argv) {
     fread(d.data(), 1, d.size(), f);
     fclose(f);
     const uintptr_t B = (uintptr_t)d.data();
+    // every address by pattern, like the mod on a version it does not know
+    gamerva::Init(B, false, nullptr);
+    const uint32_t atFn = Grva(padguard_cave::kAtFn), atMiss = Grva(padguard_cave::kAtMiss), at2Fn = Grva(padguard_cave::kAt2Fn),
+                   at2Miss = Grva(padguard_cave::kAt2Miss);
+    uint32_t atCalls[kNumAtCalls], at2Calls[kNumAt2Calls];
+    for (int i = 0; i < kNumAtCalls; ++i) atCalls[i] = Grva(padguard_cave::kAtCalls[i]);
+    for (int i = 0; i < kNumAt2Calls; ++i) at2Calls[i] = Grva(padguard_cave::kAt2Calls[i]);
+    if (!atFn || !atMiss || !at2Fn || !at2Miss) return printf("FAIL: at() not found\n"), 1;
 
     // 1. dump
-    CHECK(memcmp(d.data() + kAtMiss, kAtMissOrig, kAtMissLen) == 0, "kAtMiss bytes differ from the dump");
+    CHECK(d[atMiss] == 0x48 && d[atMiss + 1] == 0x8D && d[atMiss + 2] == 0x0D && d[atMiss + 7] == 0xE8, "atMiss is not lea rcx ; call");
     int32_t disp;
-    memcpy(&disp, d.data() + kAtMiss + 3, 4);
-    const uintptr_t msgRva = kAtMiss + 7 + disp;
+    memcpy(&disp, d.data() + atMiss + 3, 4);
+    const uintptr_t msgRva = atMiss + 7 + disp;
     CHECK(strcmp((const char*)d.data() + msgRva, "invalid unordered_map<K, T> key") == 0, "msg string at %zX", (size_t)msgRva);
-    CHECK(CallTarget(B + kAtMiss + 7) - B == 0xB5FB84, "thrower %zX", (size_t)(CallTarget(B + kAtMiss + 7) - B));
-    for (int i = 0; i < kNumAtCalls; ++i) {
-        CHECK(d[kAtCalls[i]] == 0xE8 && CallTarget(B + kAtCalls[i]) - B == kAtFn, "call %X is not call at()", kAtCalls[i]);
+    const uintptr_t thrower = CallTarget(B + atMiss + 7);
+    const bool inlined = d[atCalls[kNumAtCalls - 1]] != 0xE8;  // 3.00.x: the last caller has its own copy of at()
+    for (int i = 0; i < kNumAtCalls - (inlined ? 1 : 0); ++i) {
+        CHECK(d[atCalls[i]] == 0xE8 && CallTarget(B + atCalls[i]) - B == atFn, "call %X is not call at()", atCalls[i]);
     }
     // every jump into the miss path comes from inside at() or its cold block (je 4316F9): count `je/jmp rel32` + `je rel8`
+    const auto* nt = (const IMAGE_NT_HEADERS64*)(d.data() + ((const IMAGE_DOS_HEADER*)d.data())->e_lfanew);
+    const size_t codeEnd = IMAGE_FIRST_SECTION(nt)->VirtualAddress + (size_t)IMAGE_FIRST_SECTION(nt)->Misc.VirtualSize;
     int into = 0;
-    for (size_t a = 0x1000; a + 6 < d.size() && a < 0x2C00000; ++a) {
+    for (size_t a = 0x1000; a + 6 < d.size() && a < codeEnd; ++a) {
         if (d[a] == 0x0F && d[a + 1] == 0x84) {
             int32_t r;
             memcpy(&r, &d[a + 2], 4);
-            if (a + 6 + (intptr_t)r == kAtMiss) ++into;
-        } else if (d[a] == 0x74 && a + 2 + (int8_t)d[a + 1] == kAtMiss) {
+            if (a + 6 + (intptr_t)r == atMiss) ++into;
+        } else if (d[a] == 0x74 && a + 2 + (int8_t)d[a + 1] == atMiss) {
             ++into;
         }
     }
@@ -139,33 +151,33 @@ int main(int argc, char** argv) {
     (void)retB;
 
     // 3. second map (#115): dump checks of at() 431E6C, its miss path and its 7 callers
-    CHECK(memcmp(d.data() + kAt2Miss, kAt2MissOrig, kAtMissLen) == 0, "kAt2Miss bytes differ from the dump");
+    CHECK(d[at2Miss] == 0x48 && d[at2Miss + 1] == 0x8D && d[at2Miss + 2] == 0x0D && d[at2Miss + 7] == 0xE8, "at2Miss is not lea rcx ; call");
     static const uint8_t kHead[4] = {0x48, 0x83, 0xEC, 0x28};
-    CHECK(memcmp(d.data() + kAt2Fn, kHead, 4) == 0, "at2 does not open with sub rsp,28h");
-    memcpy(&disp, d.data() + kAt2Miss + 3, 4);
-    const uintptr_t msg2Rva = kAt2Miss + 7 + disp;
+    CHECK(memcmp(d.data() + at2Fn, kHead, 4) == 0, "at2 does not open with sub rsp,28h");
+    memcpy(&disp, d.data() + at2Miss + 3, 4);
+    const uintptr_t msg2Rva = at2Miss + 7 + disp;
     CHECK(strcmp((const char*)d.data() + msg2Rva, "invalid unordered_map<K, T> key") == 0, "msg2 string at %zX", (size_t)msg2Rva);
-    CHECK(CallTarget(B + kAt2Miss + 7) - B == 0xB5FB84, "thrower2 %zX", (size_t)(CallTarget(B + kAt2Miss + 7) - B));
+    CHECK(CallTarget(B + at2Miss + 7) == thrower, "thrower2 %zX", (size_t)(CallTarget(B + at2Miss + 7) - B));
     for (int i = 0; i < kNumAt2Calls; ++i) {
-        CHECK(d[kAt2Calls[i]] == 0xE8 && CallTarget(B + kAt2Calls[i]) - B == kAt2Fn, "call %X is not call at2()", kAt2Calls[i]);
+        CHECK(d[at2Calls[i]] == 0xE8 && CallTarget(B + at2Calls[i]) - B == at2Fn, "call %X is not call at2()", at2Calls[i]);
     }
     // every call of at2 in the image is in the table (a caller left out would still get the original throw: safe, but log it)
     int calls2 = 0;
-    for (size_t a = 0x1000; a + 5 < d.size() && a < 0x2C00000; ++a) {
+    for (size_t a = 0x1000; a + 5 < d.size() && a < codeEnd; ++a) {
         if (d[a] != 0xE8) continue;
         int32_t r;
         memcpy(&r, &d[a + 1], 4);
-        if (a + 5 + (intptr_t)r == kAt2Fn) ++calls2;
+        if (a + 5 + (intptr_t)r == at2Fn) ++calls2;
     }
     printf("calls of at2 in the image: %d (table %d)\n", calls2, kNumAt2Calls);
     CHECK(calls2 == kNumAt2Calls, "at2 has %d calls, table %d", calls2, kNumAt2Calls);
     int into2 = 0;
-    for (size_t a = 0x1000; a + 6 < d.size() && a < 0x2C00000; ++a) {
+    for (size_t a = 0x1000; a + 6 < d.size() && a < codeEnd; ++a) {
         if (d[a] == 0x0F && d[a + 1] == 0x84) {
             int32_t r;
             memcpy(&r, &d[a + 2], 4);
-            if (a + 6 + (intptr_t)r == kAt2Miss) ++into2;
-        } else if (d[a] == 0x74 && a + 2 + (int8_t)d[a + 1] == kAt2Miss) {
+            if (a + 6 + (intptr_t)r == at2Miss) ++into2;
+        } else if (d[a] == 0x74 && a + 2 + (int8_t)d[a + 1] == at2Miss) {
             ++into2;
         }
     }
@@ -210,7 +222,7 @@ int main(int argc, char** argv) {
 
     // 5. null node inside at() (PC2 #167794): dump shape of both loop heads and their cold chunks, then run the cave
     {
-        const uint32_t heads[2] = {kAtMiss - kNullOff, kAt2Miss - kNullOff}, misses[2] = {kAtMiss, kAt2Miss};
+        const uint32_t heads[2] = {atMiss - kNullOff, at2Miss - kNullOff}, misses[2] = {atMiss, at2Miss};
         for (int m = 0; m < 2; ++m) {
             const uint32_t h = heads[m];
             CHECK(NullShaped(d.data() + h), "null site %X: shape differs", h);

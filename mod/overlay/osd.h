@@ -52,6 +52,7 @@ int FadeAlpha();           // what the last frame drew, 0..255; -1 = not drawing
 int RushHud(const N3RushHud* hud);  // 1 = accepted (LayerLive tells whether it is drawn)
 int LayerSet(int id, int x, int y, int w, int h, int refW, int refH, const void* px, int stride, float alpha);
 void LayerHide(int id);
+int PanelAt(int i, int r[6]);
 int SetEfStatus(const N3EfStatus* st);  // kept, not copied; null = none; 1
 const N3EfStatus* EfStatus();           // null = Engine Fix is off, missing or not done yet
 int LayerLive();  // 1 = a frame was presented in the last 0.5 s and the layer textures work; 0 = use your own window

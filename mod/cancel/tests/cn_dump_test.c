@@ -1,0 +1,196 @@
+// cn_dump_test.c - the whole of Cancel on the game's own code: a game dump is mapped, the mod starts in it as in the game, and the game's
+// key scan runs with a made-up controller and one key. cn_dump_test.py runs it for each dump and way:
+//   cn_dump_test DUMP on|first|module|miss|claimed
+// on: every switch, player and enemy, off, paused, the other Cancel mod coming later. first / module: that one is there before this mod.
+// miss: a game version without the key scan. claimed: another mod owns the table.
+// Real: the scan, the time window, the conditions, keeping a key for later. Stand-ins: the button, one condition, state questions, the
+// list of keys and three questions about the running game, and the draw between several actions of one key.
+#include "../../common/input_link.h"
+static unsigned g_press;
+static unsigned TestKey(N3Key* k, const char* mod, const char* section, const char* key) { (void)k; (void)mod; (void)section; (void)key; const unsigned n = g_press; g_press = 0; return n; }
+#define N3KeyPressed TestKey
+#include "../cancel.c"
+static int bad;
+#define CHECK(c) do { if (!(c)) { ++bad; printf("FAIL %d: %s\n", __LINE__, #c); } } while (0)
+
+static uint32_t MapDump(uint8_t** out, const char* path) {
+    FILE* f = fopen(path, "rb"); if (!f) return 0;
+    _fseeki64(f, 0, SEEK_END); const size_t n = (size_t)_ftelli64(f); _fseeki64(f, 0, SEEK_SET);
+    uint8_t* d = (uint8_t*)malloc(n); if (!d || fread(d, 1, n, f) != n) { fclose(f); return 0; }
+    fclose(f);
+    const IMAGE_NT_HEADERS64* nt = (const IMAGE_NT_HEADERS64*)(d + ((const IMAGE_DOS_HEADER*)d)->e_lfanew);
+    const uint32_t size = nt->OptionalHeader.SizeOfImage; const uint64_t base = nt->OptionalHeader.ImageBase;
+    uint8_t* img = (uint8_t*)VirtualAlloc(0, size, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE); if (!img) return 0;
+    memcpy(img, d, nt->OptionalHeader.SizeOfHeaders);
+    const IMAGE_SECTION_HEADER* s = IMAGE_FIRST_SECTION(nt);
+    for (int i = 0; i < nt->FileHeader.NumberOfSections; ++i) {
+        size_t raw = s[i].SizeOfRawData; const size_t at = s[i].PointerToRawData;
+        if (at >= n) continue;
+        if (raw > n - at) raw = n - at;
+        if (s[i].Misc.VirtualSize && raw > s[i].Misc.VirtualSize) raw = s[i].Misc.VirtualSize;
+        memcpy(img + s[i].VirtualAddress, d + at, raw);
+        if (s[i].Characteristics & (IMAGE_SCN_MEM_EXECUTE | IMAGE_SCN_MEM_WRITE)) continue;
+        for (size_t o = 0; o + 8 <= raw; o += 8) {  // the pointers in the read-only data (function tables) move with the image
+            uint64_t* p = (uint64_t*)(img + s[i].VirtualAddress + o);
+            if (*p >= base && *p < base + size) *p += (uint64_t)(uintptr_t)img - base;
+        }
+    }
+    free(d); *out = img;
+    return size;
+}
+
+// ---- stand-ins the game's code calls ----
+static uint16_t g_key[0x40]; static uint16_t* g_list[1];
+static int g_button, g_ok, g_conds;
+static uint8_t No(void) { return 0; }
+static void Nothing(void) {}
+static void Keys(uint64_t move, uint16_t*** out, uint8_t a, uint8_t slot) { (void)move; (void)a; (void)slot; g_list[0] = g_key; out[0] = g_list; out[1] = out[2] = g_list + 1; }
+static uint32_t Target(uint64_t c, const uint16_t* k) { (void)c; return k[0]; }  // the game draws one of up to six; here there is one
+static uint8_t State(uint64_t c, uint32_t id) { (void)c; (void)id; return 0; }
+static uint8_t Button(uint64_t c, const uint16_t* k) { (void)c; CHECK(k == g_key); return (uint8_t)g_button; }
+static uint8_t Condition(uint64_t c, uint32_t id, const uint16_t* k, uint8_t n) { (void)c; (void)n; CHECK(k == g_key && (uint16_t)id == 0x123); ++g_conds; return (uint8_t)g_ok; }
+static void Lead(uint8_t* at, void* to) { const uint64_t t = (uint64_t)(uintptr_t)to; memcpy(at, "\xFF\x25\0\0\0\0", 6); memcpy(at + 6, &t, 8); }
+static uint8_t* Callee(uint8_t* call) { int32_t d; CHECK(*call == 0xE8); memcpy(&d, call + 1, 4); return call + 5 + d; }
+
+typedef struct { uint8_t raw[0x2000]; } Ctrl;
+typedef const uint16_t* (*ScanFn)(Ctrl* c, uint64_t move, float time, uint8_t slot);
+static ScanFn g_scan; static uint64_t* g_table; static uint8_t g_me[0xC000], g_foe[0xC000];
+static Ctrl g_after;
+typedef struct { int act, kind, button, ok, late, enemy; } Try;
+static const uint16_t* Run(const Try* t) {  // one step of the game: the key it takes; g_after = the controller afterwards
+    static uint8_t move[0x100], row[0x400]; static Ctrl c;
+    memset(&c, 0, sizeof c); memset(g_key, 0, sizeof g_key);
+    *(uint64_t*)(move + 0x20) = (uint64_t)(uintptr_t)row;
+    *(uint64_t*)c.raw = (uint64_t)(uintptr_t)g_table; *(uint64_t*)(c.raw + CN_CHR) = (uint64_t)(uintptr_t)(t->enemy ? g_foe : g_me);
+    *(float*)(c.raw + 0x40) = 1.f; *(float*)(c.raw + 0x44) = 1.f;
+    uint8_t* k = (uint8_t*)g_key;
+    g_key[0] = (uint16_t)t->act; g_key[6] = 10; g_key[7] = 50; k[0x19] = (uint8_t)t->kind;
+    g_key[0x10] = 0x123; for (int i = 1; i < 5; ++i) g_key[0x10 + i] = 0xFFFF;
+    *(uint16_t*)(k + 0x3A) = 0xFFFF;
+    g_button = t->button; g_ok = t->ok; g_conds = 0;
+    // a key of kind 1 only counts in the step its time ends
+    const uint16_t* r = g_scan(&c, (uint64_t)(uintptr_t)move, t->late ? 90.f : t->kind == 1 ? 49.5f : 20.f, 0);
+    g_after = c;
+    return r;
+}
+static const int kActs[] = {CN_ACT_DODGE, CN_ACT_MIST, CN_ACT_BLOCK, 0x41B, 77};
+#define EACH(t) for (int n_ = 0; n_ < 5 * 4 * 16; ++n_) for (Try t = {kActs[n_ % 5], n_ / 5 % 4, n_ / 20 & 1, n_ / 40 & 1, n_ / 80 & 1, n_ / 160 & 1}, *once_ = &t; once_; once_ = 0)
+static struct { int took; Ctrl after; } g_own[5 * 4 * 16];
+static void Learn(void) { int took = 0; EACH(t) { g_own[n_].took = Run(&t) != 0; g_own[n_].after = g_after; took += g_own[n_].took; } printf("  the game alone takes the key in %d of %d cases\n", took, 5 * 4 * 16); CHECK(took >= 20); }
+static int Index(const Try* t) { int a = 0; while (kActs[a] != t->act) ++a; return a + 5 * (t->kind + 4 * (t->button + 2 * (t->ok + 2 * (t->late + 2 * t->enemy)))); }
+// the outcome of every case against the game's own: a cancel is the same as if the conditions were met; Mist starts at once
+static int Same(unsigned mask) {
+    int changed = 0, wrong = 0;
+    EACH(t) {
+        Try e = t;
+        if (!t.enemy && CnWants((unsigned)t.act, mask)) { e.ok = 1; if (t.act == CN_ACT_MIST && t.kind == 2) e.kind = 0; }
+        const int want = Index(&e), took = Run(&t) != 0;
+        CHECK(Index(&t) == n_);
+        if (took != g_own[want].took || memcmp(&g_after, &g_own[want].after, sizeof g_after)) { ++wrong; if (wrong < 5) printf("  wrong: action %d kind %d button %d ok %d late %d enemy %d took %d\n", t.act, t.kind, t.button, t.ok, t.late, t.enemy, took); }
+        changed += took != g_own[n_].took || memcmp(&g_after, &g_own[n_].after, sizeof g_after);
+    }
+    CHECK(!wrong);
+    return changed;
+}
+
+// ---- Core ----
+static volatile long g_flag = 1; static int g_claims, g_claimOk = 1; static void (*g_tick)(void*); static const N3PageProvider* g_pub; static char g_toast[64];
+static volatile long* Flag(const char* n) { static volatile long on = 1; return strcmp(n, "Cancel") ? &on : &g_flag; }  // the start line asks by the name of the file
+static int Claim(uintptr_t a, uint32_t n, const char* who) { (void)a; ++g_claims; CHECK(n == 8 && !strcmp(who, "Cancel")); return g_claimOk; }
+static int TickAdd(int o, void (*fn)(void*), void* c, volatile long* gate, const char* who) { (void)o; (void)c; (void)who; CHECK(!gate); g_tick = fn; return 1; }
+static int Publish(const char* n, uint32_t v, const void* t, uint32_t size, const char* who) { if (strncmp(n, "page.", 5)) return 1; CHECK(v == N3PAGES_VERSION && !strcmp(n, "page.Cancel") && size == sizeof *g_pub && !strcmp(who, "Cancel")); g_pub = (const N3PageProvider*)t; return 1; }
+static int Toast(const char* t, uint32_t c, int ms) { (void)c; (void)ms; snprintf(g_toast, sizeof g_toast, "%s", t); return 1; }
+static N3OverlayApi g_ov = {.hdr = N3_SVC_HDR(N3OverlayApi, N3_OVERLAY_VERSION), .toast = Toast};
+static const void* Service(const char* n, uint32_t v, uint32_t* size) { (void)v; if (strcmp(n, N3_OVERLAY_SVC)) return 0; *size = sizeof g_ov; return &g_ov; }
+static void Wait(DWORD ms) { const DWORD t = GetTickCount(); do { g_tick(0); Sleep(5); } while (GetTickCount() - t < ms); }
+static void Set(unsigned mask) {
+    static const char* const k[] = {"Dodge", "Mist", "Block"};
+    Sleep(20);  // a new file time
+    for (int i = 0; i < 3; ++i) WritePrivateProfileStringA("Cancel", k[i], mask >> i & 1 ? "1" : "0", g_cn_ini);
+    WritePrivateProfileStringA(0, 0, 0, g_cn_ini);
+    Wait(600);
+}
+static int Is(int state) { return g_cn_state == state && g_pub && g_pub->title == CnTitle(state); }
+
+static LONG WINAPI Crash(EXCEPTION_POINTERS* e) {  // where in the game's code, or in the test
+    const uint64_t a = (uint64_t)(uintptr_t)e->ExceptionRecord->ExceptionAddress;
+    if (e->ExceptionRecord->ExceptionCode == EXCEPTION_ACCESS_VIOLATION) printf("crash at %llX (game +%llX)\n", (unsigned long long)a, (unsigned long long)(a - B));
+    fflush(stdout);
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+int main(int argc, char** argv) {
+    if (argc != 3) { puts("cn_dump_test DUMP WAY"); return 2; }
+    const char* way = argv[2]; const int first = !strcmp(way, "first"), module = !strcmp(way, "module"), miss = !strcmp(way, "miss"), claimed = !strcmp(way, "claimed");
+    uint8_t* img = 0; if (!MapDump(&img, argv[1])) { puts("FAIL: the dump cannot be mapped"); return 1; }
+    InitializeCriticalSection(&g_logcs); SetUnhandledExceptionFilter(Crash);
+    GetTempPathA(sizeof g_dir, g_dir); { char* s = strrchr(g_dir, '\\'); if (s && !s[1]) *s = 0; }
+    B = (uintptr_t)img; GrInit(B, Log); g_gr_mod = CN_MOD;
+    { wchar_t w[MAX_PATH]; GetTempPathW(MAX_PATH, w); wcscat(w, L"cn_dump_test.skipped.txt"); PSkip_SetPathForTest(w); }
+
+    // the test's own way to the scan, then the stand-ins
+    const char* why = ""; CHECK(CnFind(&why)); if (bad) { printf("FAIL: %s\n", why); return 1; }
+    uint8_t* const one = (uint8_t*)g_cn_scan; uint8_t* head = one; g_table = g_cn_table;
+    while (memcmp(head, "\x48\x8B\xC4\x48\x89\x58\x08\x48\x89\x68\x18\x48\x89\x70\x20", 15)) --head;
+    CHECK(one - head < 0x420); g_scan = (ScanFn)(void*)head;
+    uint8_t* end = one; while (end[0] != 0xE8 || memcmp(end + 5, "\x48\x8B\xC7\x0F\x28\x74", 6)) ++end;
+    uint8_t* const f[] = {Callee(head + 0x48), Callee(head + 0x9D), Callee(head + 0x17A), Callee(head + 0x18D), Callee(end), Callee(one + 0x2D)};
+    Lead(f[0], (void*)No); Lead(f[1], (void*)No); Lead(f[2], (void*)No); Lead(f[3], (void*)Keys); Lead(f[4], (void*)Nothing); Lead(f[5], (void*)Target);
+    g_table[0xC0 / 8] = (uint64_t)(uintptr_t)State; g_table[0x120 / 8] = (uint64_t)(uintptr_t)Button; g_table[0x138 / 8] = (uint64_t)(uintptr_t)Condition;
+    const uint64_t cond = g_table[CN_SLOT_COND / 8], keep = g_table[CN_SLOT_KEEP / 8];
+    g_cn_scan = 0; g_cn_table = 0;
+
+    static uint8_t force[16] = {0xB0, 0x01, 0xC3}; uint8_t stock[CN_GATES]; memcpy(stock, one, sizeof stock);
+    uint8_t* cave = img + 0x400; memcpy(cave, force, 3);  // stands for another Cancel mod: a call to "yes" in the first place, nothing kept for later in the second
+    uint8_t other[6] = {0xE8, 0, 0, 0, 0, 0x90}; { const int32_t d = (int32_t)(cave - (one + 5)); memcpy(other + 1, &d, 4); }
+    char asi[MAX_PATH] = "";
+    if (first) { memcpy(one, other, 6); memcpy(one + CN_GATE2, "\xEB\x1A", 2); }
+    Learn();
+    if (miss) one[CN_SCAN_AT + 3] ^= 1;
+    if (module) {  // any DLL under that name
+        char sys[MAX_PATH]; GetSystemDirectoryA(sys, sizeof sys); strcat(sys, "\\version.dll");
+        snprintf(asi, sizeof asi, "%s\\cn_dump_test_%lu", g_dir, GetCurrentProcessId()); CreateDirectoryA(asi, 0); strcat(asi, "\\cancel.asi");
+        CHECK(CopyFileA(sys, asi, FALSE) && LoadLibraryA(asi));
+    }
+    g_claimOk = !claimed;
+
+    static Nioh3CoreApi core; core.version = 4; core.size = sizeof core; core.hook_claim = Claim; core.mod_flag = Flag; core.tick_add = TickAdd; core.svc_publish = Publish; core.svc_get = Service;
+    CHECK(Nioh3Mod_Init(&core) == 7 && g_tick && g_pub);
+    snprintf(g_cn_ini, sizeof g_cn_ini, "%s\\cn_dump_test_%lu.ini", g_dir, GetCurrentProcessId());
+    for (int i = 0; i < 3000 && !g_cn_places; ++i) Sleep(10);
+    CHECK(g_cn_places == (miss ? -1 : 1));
+    // the player, where the game keeps him
+    static uint64_t players[0x400]; const uint32_t tab = Grva(0x4745348); CHECK(tab);
+    *(uint64_t*)(img + tab) = (uint64_t)(uintptr_t)players;
+    if (miss || claimed || first || module) {
+        players[(TrIsDlc2() ? 0x1360 : 0xCD * 0x18) / 8] = (uint64_t)(uintptr_t)g_me;
+        Set(7);
+        CHECK(Is(miss ? CNS_NOPLACE : claimed ? CNS_REFUSED : CNS_OTHER) && g_table[CN_SLOT_COND / 8] == cond && g_table[CN_SLOT_KEEP / 8] == keep && !g_cn_act);
+        CHECK(claimed ? g_claims == 1 : !g_claims);
+        g_press = 1; Wait(20); CHECK(!g_cn_paused);
+        if (miss) one[CN_SCAN_AT + 3] ^= 1;
+        CHECK(Same(0) == 0);
+        if (first) { memcpy(one, stock, sizeof stock); Wait(700); CHECK(Is(CNS_ON) && g_claims == 2); }  // it has taken its change back
+    } else {
+        Set(0); CHECK(Is(CNS_NONE) && !g_claims && g_table[CN_SLOT_COND / 8] == cond && Same(0) == 0);  // nothing on: nothing changed
+        Set(3); CHECK(Is(CNS_NOPLAYER) && g_claims == 2 && g_table[CN_SLOT_COND / 8] != cond && Same(0) == 0);  // no player yet
+        players[(TrIsDlc2() ? 0x1360 : 0xCD * 0x18) / 8] = (uint64_t)(uintptr_t)g_me; Wait(20); CHECK(Is(CNS_ON));
+        for (unsigned m = 0; m < 8; ++m) { Set(m); CHECK(Is(m ? CNS_ON : CNS_NONE)); const int n = Same(m); printf("  switches %u: %d cases differ from the game alone\n", m, n); CHECK(!m == !n); }
+        Set(3); CHECK(Same(3) > 0);
+        g_press = 1; Wait(20); CHECK(Is(CNS_PAUSED) && !strcmp(g_toast, "Cancel: paused") && Same(0) == 0);
+        g_press = 1; Wait(20); CHECK(Is(CNS_ON) && !strcmp(g_toast, "Cancel: on") && Same(3) > 0);
+        g_flag = 0; CHECK(Same(0) == 0); g_press = 1; Wait(20); CHECK(Same(0) == 0);  // off on the Mods page, at once, and the key does nothing
+        g_flag = 1; Wait(600); CHECK(Is(CNS_ON) && Same(3) > 0);
+        CHECK(((CnCondFn)(uintptr_t)g_table[CN_SLOT_COND / 8])((uint64_t)(uintptr_t)&g_after, g_key) == (uint8_t)g_ok);  // another caller gets the game's answer
+        memcpy(one, other, 6); memcpy(one + CN_GATE2, "\xEB\x1A", 2); Learn(); CHECK(Same(0) == 0);  // the other Cancel mod comes later: right away only its rules count
+        Wait(700); CHECK(Is(CNS_OTHER) && !g_cn_act && Same(0) == 0);
+        memcpy(one, stock, sizeof stock); Wait(700); CHECK(Is(CNS_ON));
+        g_flag = 0; Learn(); g_flag = 1; CHECK(Same(3) > 0);
+        players[(TrIsDlc2() ? 0x1360 : 0xCD * 0x18) / 8] = 0; Wait(20); CHECK(Is(CNS_NOPLAYER) && Same(0) == 0);
+        CHECK(g_claims == 2);
+    }
+    DeleteFileA(g_cn_ini);
+    if (asi[0]) { FreeLibrary(GetModuleHandleA("cancel.asi")); DeleteFileA(asi); *strrchr(asi, '\\') = 0; RemoveDirectoryA(asi); }
+    printf("cn_dump_test %s: %s\n", way, bad ? "FAILED" : "PASS");
+    fflush(stdout);
+    return bad != 0;
+}

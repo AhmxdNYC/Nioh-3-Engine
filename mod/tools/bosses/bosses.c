@@ -1,8 +1,8 @@
 // Nioh3Bosses.dll - the Bosses tool (tools plan 3.3, batch A2): one DLL, two Core v4 services.
-//   "bosses" v4 (shared/abi/bosses_abi.h): the boss registry (spawned, registered and native HUD bosses), event counters, the boss HP
+//   "bosses" v5 (shared/abi/bosses_abi.h): the boss registry (spawned, registered and native HUD bosses), event counters, the boss HP
 //              bar, and the FindWrapper 135B78 hook (owned here; Training and others add resolvers instead of patching it).
-//   "summon" v2 (shared/abi/summon_abi.h): spawn a catalogued boss where the player is (no mission load) and remove it again; queue
-//              regular enemies (v2, enemies_calc.h / enemies_game.h).
+//   "summon" v3 (shared/abi/summon_abi.h): spawn a catalogued boss where the player is (no mission load) and remove it again; queue
+//              regular enemies in groups and count them, and repeat a Picture Scroll's own waves (enemies_*.h).
 // Hidden tool: Mods\Tools\Bosses\ (manifest Tool=1), loaded first and always; no Mods-page row, no settings tab. Dormant until a mod
 // uses it: no hook and no tick until the first acquire / spawn / bar / resolver. Every address by byte pattern (common/gamerva.h,
 // rvas_gen.h; any game version); a missing one clears that capability bit and the users say "not on this game version".
@@ -17,6 +17,7 @@
 #include <string.h>
 #include <math.h>
 #include "../../common/gamerva.h"
+#include "../../common/code_wait.h"
 #include "../../shared/hookchain.h"
 #define N3_LOG_NAME "Nioh3Bosses"
 #include "../../common/mod_base.h"
@@ -27,6 +28,7 @@
 #include "../../common/boss_gauge.h"
 #include "../../common/boss_hud_read.h"
 #include "../../common/dlc_read.h"
+#include "../../common/chr_present.h"  // is this character in the running game
 #include "../../shared/n3modules.h"
 #include "../../shared/pattern_skip.h"
 #include "../../n3engine/src/core_api.h"
@@ -103,10 +105,10 @@ static int BsSlotAdd(uint32_t handle, uint32_t chr, const char* owner) {
     if (!handle) return 0;
     BsEnsureTick();
     AcquireSRWLockExclusive(&g_bsLock);
-    for (int i = 0; i < BS_MAX && !id; ++i) if (g_bs.s[i].id && g_bs.s[i].kind == N3_BK_EXTERNAL && g_bs.s[i].handle == handle && BsLive(&g_bs.s[i])) id = g_bs.s[i].id;
+    for (int i = 0; i < BS_MAX && !id; ++i) if (g_bs.s[i].id && g_bs.s[i].kind == N3_BK_EXTERNAL && g_bs.s[i].handle == handle && BsLive(&g_bs.s[i])) { id = g_bs.s[i].id; BsRegister(&g_bs.s[i], handle, chr, GetTickCount64()); }
     if (!id) {
         BsSlot* s = BsAlloc(&g_bs, N3_BK_EXTERNAL, owner);
-        if (s) { s->handle = handle; s->chr = chr; s->owner = handle >= 0x10000000u ? handle & 0x0FFFFFFFu : 0; s->t0 = GetTickCount64(); s->state = N3_BS_ALIVE; g_bs.ev[N3_BEV_SPAWNED]++; BsEmit(N3_BEV_SPAWNED, s->id); id = s->id; }
+        if (s) { BsRegister(s, handle, chr, GetTickCount64()); g_bs.ev[N3_BEV_SPAWNED]++; BsEmit(N3_BEV_SPAWNED, s->id); id = s->id; }
     }
     ReleaseSRWLockExclusive(&g_bsLock);
     if (id) Log("BOSSES slot %d registered by %s: handle 0x%X chr %u", id, owner ? owner : "?", handle, chr);
@@ -164,12 +166,12 @@ static int BsFwAdd(N3FwResolveFn fn, const char* owner) {
 // ---- "summon" functions ----
 static uint32_t SmChrOf(uint32_t id, uint32_t flags) { return BsCatChr(&g_cat, id, (flags & N3_SP_BY_CHR) != 0); }
 static int SmCanWhy(uint32_t id, uint32_t flags, char* why, int cap) {
-    const char* w = 0; char t[96];
+    const char* w = 0; char t[96]; int bl;
     if (!g_ready) w = "the game code is not ready yet";
     else if (!g_spawnOk) w = "boss summon is not available on this game version";
     else if (!(flags & N3_SP_BY_CHR) && !g_catOk) w = "the boss table (Nioh3Bosses.tsv) is missing";
     else if (!SmChrOf(id, flags)) { snprintf(t, sizeof t, "%s 0x%X is not a summonable boss", flags & N3_SP_BY_CHR ? "character" : "mission", id); w = t; }
-    else if (BsDlcLocked(id, (flags & N3_SP_BY_CHR) != 0)) w = "Buy DLC support Team Ninja!";
+    else if ((bl = BsDlcLocked(id, (flags & N3_SP_BY_CHR) != 0)) != 0) w = N3BlockWhy(bl);
     if (why && cap > 0) snprintf(why, (size_t)cap, "%s", w ? w : "");
     return !w;
 }
@@ -220,13 +222,16 @@ static int SmLastWhy(char* out, int cap) {
     return n < 0 ? 0 : n;
 }
 
-// summon v2: regular enemies (enemies_calc.h, enemies_game.h)
+// summon v2: regular enemies (enemies_calc.h, enemies_game.h); v3: groups
 static int SmEnemyQueue(const N3EnemyReq* r, int n, int* ids) {
     int k;
     if (!g_ready || !g_spawnOk) { BsWhySet("%s", g_ready ? "enemy spawns are not available on this game version" : "the game code is not ready yet"); return 0; }
+    for (int i = 0; r && i < n; ++i) if (N3ChrDlcBlock(r[i].chr)) {  // the group comes whole or not at all
+        BsWhySet("%s", N3BlockWhy(N3_BLOCK_NOT_OWNED)); Log("BOSSES enemies of %.15s refused: chr %u is from a DLC that is not owned", r[i].owner, r[i].chr); return 0;
+    }
     if (!BsEnsureTick()) { BsWhySet("no game-thread tick on this game version"); return 0; }
     AcquireSRWLockExclusive(&g_bsLock);
-    k = EnQueue(&g_en, r, n, ids, GetTickCount64());
+    k = EnAsk(r, n, ids, GetTickCount64());
     ReleaseSRWLockExclusive(&g_bsLock);
     if (!k) BsWhySet("bad enemy request, or %d enemies are tracked already", EN_MAX);
     return k;
@@ -252,15 +257,6 @@ static int SmEnemyRemove(int id) {
     ReleaseSRWLockExclusive(&g_bsLock);
     return ok;
 }
-static int SmEnemyPreload(const uint32_t* chr, int n) {
-    int k;
-    if (!g_ready || !g_spawnOk || n < 0 || n > N3_EN_PRELOAD || (n && !chr)) return 0;
-    AcquireSRWLockExclusive(&g_bsLock);
-    if (n != g_enPre.nWant || memcmp(g_enPre.want, chr, sizeof *chr * (size_t)n)) { if (n) memcpy(g_enPre.want, chr, sizeof *chr * (size_t)n); g_enPre.nWant = n; g_enPre.ready = 0; }
-    k = g_enPre.ready;
-    ReleaseSRWLockExclusive(&g_bsLock);
-    return k;
-}
 static int SmEnemyIs(uint32_t handle) {
     int ok = 0;
     AcquireSRWLockShared(&g_bsLock);
@@ -268,6 +264,31 @@ static int SmEnemyIs(uint32_t handle) {
     ReleaseSRWLockShared(&g_bsLock);
     return ok;
 }
+static int SmEnemyGroup(const char* owner, uint32_t group, N3EnemyGroup* out) {
+    int ok = 0;
+    if (!out) return 0;
+    AcquireSRWLockShared(&g_bsLock);
+    { const EnGroup* g = EgFind(&g_eg, owner, group); if (g) { EgInfoFill(g, &g_en, GetTickCount64(), out); ok = 1; } }
+    ReleaseSRWLockShared(&g_bsLock);
+    return ok;
+}
+static int SmEnemyGroupRemove(const char* owner, uint32_t group) {
+    int n;
+    AcquireSRWLockExclusive(&g_bsLock); n = EnGroupOut(owner, group, GetTickCount64()); ReleaseSRWLockExclusive(&g_bsLock);
+    if (n) Log("BOSSES %d enemies of %s taken out (group %u)", n, owner, group);
+    return n;
+}
+static int SmEnemyPreload(const char* owner, const uint32_t* chr, int n) {
+    int k, r = 0;
+    if (!g_ready || !g_spawnOk) { BsWhySet("%s", g_ready ? "enemy spawns are not available on this game version" : "the game code is not ready yet"); return -1; }
+    if (!BsEnsureTick()) { BsWhySet("no game-thread tick on this game version"); return -1; }
+    AcquireSRWLockExclusive(&g_bsLock);
+    k = EpSet(&g_ep, owner, chr, n); if (k) r = EpReady(&g_ep, owner);
+    ReleaseSRWLockExclusive(&g_bsLock);
+    if (!k) { BsWhySet("bad list of characters, or %d mods hold one already", EP_OWNERS); return -1; }
+    return r;
+}
+static int SmWaveRepeat(int times, uint32_t gap) { return WvRepeat(times, gap) && (!times || BsEnsureTick()); }
 
 static int BsNameApi(uint32_t chr, uint32_t flags, char* out, int cap) {  // bosses v2 (g_cat is loaded once, before g_catOk is set)
     if (!out || cap <= 0) return 0;
@@ -277,7 +298,6 @@ static int BsNameApi(uint32_t chr, uint32_t flags, char* out, int cap) {  // bos
 }
 // bosses v3 hp_set: the same native write Training's boss vitals use (HP set 66C188 on hp+0x38, read back +0x58; a direct write of
 // +0x58 when the call did not stick). Status = [actor+0x3A0], max HP +0x50, dead flag +0x48 == 1. Game thread, SEH on every touch.
-static volatile LONG g_hpSetOk;
 static int BsHpSet(uint32_t handle, int thou) {
     if (!handle || thou < 1 || thou > 1000 || !g_hpSetOk) return -1;
     const uint64_t a = ActorByHandle(handle);
@@ -302,6 +322,50 @@ static int BsCatalogueApi(char* out, int cap) {  // bosses v4: the tool's own co
     snprintf(path, sizeof path, "%s\\Nioh3Bosses_catalog.tsv", g_dir);
     return BsTextCopy(path, out, cap);
 }
+// ---- v5: the favourites (one list for Boss Match, Boss Rush and Boss Practice), in the tool's own file ----
+static BsFavs g_favs;
+static int g_favsRead;
+static SRWLOCK g_favLock = SRWLOCK_INIT;
+static void BsFavPath(char* out, size_t n) { snprintf(out, n, "%s\\Nioh3Bosses_favorites.txt", g_dir); }
+static void BsFavRead(void) {  // under the lock, once
+    char path[MAX_PATH];
+    if (g_favsRead) return;
+    g_favsRead = 1;
+    BsFavPath(path, sizeof path);
+    const int need = BsTextCopy(path, 0, 0);
+    char* t = need > 0 ? (char*)malloc((size_t)need + 1) : 0;
+    if (t && BsTextCopy(path, t, need + 1) > 0) BsFavParse(&g_favs, t);
+    free(t);
+    Log("BOSSES favorites: %d", g_favs.n);
+}
+static int BsFavWrite(void) {  // under the lock. The complete file or the old one: a temp file, then an atomic replace
+    char path[MAX_PATH], tmp[MAX_PATH + 8];
+    BsFavPath(path, sizeof path); snprintf(tmp, sizeof tmp, "%s.tmp", path);
+    FILE* f = fopen(tmp, "wb");
+    if (!f) return 0;
+    int ok = 1;
+    for (int i = 0; i < g_favs.n; ++i) ok = fprintf(f, "%s\r\n", g_favs.id[i]) > 0 && ok;
+    ok = fclose(f) == 0 && ok;
+    if (ok && MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return 1;
+    DeleteFileA(tmp);
+    return 0;
+}
+static int BsFavHasApi(const char* id) {
+    AcquireSRWLockExclusive(&g_favLock);
+    BsFavRead();
+    const int has = BsFavAt(&g_favs, id) >= 0;
+    ReleaseSRWLockExclusive(&g_favLock);
+    return has;
+}
+static int BsFavSetApi(const char* id, int on) {
+    AcquireSRWLockExclusive(&g_favLock);
+    BsFavRead();
+    const int put = BsFavPut(&g_favs, id, id ? (int)strlen(id) : 0, on), saved = put && BsFavWrite();
+    ReleaseSRWLockExclusive(&g_favLock);
+    Log("BOSSES favorite %.31s %s (%s)", id ? id : "", on ? "on" : "off", !put ? "REFUSED" : saved ? "saved" : "SAVE FAILED");
+    return !put ? -1 : saved;
+}
+#include "rules.h"  // v6: the Fight options
 static void BsTablesInit(void) {
     N3BossesApi b; N3SummonApi s;
     memset(&b, 0, sizeof b); memset(&s, 0, sizeof s);
@@ -311,14 +375,17 @@ static void BsTablesInit(void) {
     b.name = BsNameApi;
     b.hp_set = BsHpSet;
     b.catalogue = BsCatalogueApi;
+    b.fav_has = BsFavHasApi; b.fav_set = BsFavSetApi;
+    b.rule = BrRule; b.rule_set = BrRuleSet; b.rules_ready = BrRulesReady; b.rules_host = BrRulesHost; b.rules_carry = BrRulesCarry; b.rules_fix = BrRulesFix; b.rules_before = BrRulesBefore; b.rules_before_set = BrRulesBeforeSet;
     s.hdr.size = sizeof s; s.hdr.version = N3_SUMMON_VERSION;
     s.chr_of = SmChrOf; s.can = SmCan; s.spawn = SmSpawn; s.despawn = SmDespawn; s.despawn_owner = SmDespawnOwner; s.last_why = SmLastWhy;
-    s.enemy_queue = SmEnemyQueue; s.enemy_info = SmEnemyInfo; s.enemy_cancel = SmEnemyCancel; s.enemy_remove = SmEnemyRemove; s.enemy_is = SmEnemyIs; s.enemy_preload = SmEnemyPreload;
+    s.enemy_queue = SmEnemyQueue; s.enemy_info = SmEnemyInfo; s.enemy_cancel = SmEnemyCancel; s.enemy_remove = SmEnemyRemove; s.enemy_is = SmEnemyIs;
+    s.enemy_group = SmEnemyGroup; s.enemy_group_remove = SmEnemyGroupRemove; s.wave_repeat = SmWaveRepeat; s.wave_info = WvInfo; s.enemy_preload = SmEnemyPreload;
     g_bosses_api = b; g_summon_api = s;
 }
 static void BsCapsSet(void) {
     g_bosses_api.caps = N3_BOSSES_CAP_SLOTS | (g_barOk ? N3_BOSSES_CAP_BAR | N3_BOSSES_CAP_NATIVE | N3_BOSSES_CAP_BOSSMODE : 0) | (g_lifeOk ? N3_BOSSES_CAP_PLAYERDIED : 0) | (g_catOk ? N3_BOSSES_CAP_NAMES : 0) | (g_hpSetOk ? N3_BOSSES_CAP_HPSET : 0);
-    g_summon_api.caps = (g_spawnOk ? N3_SUMMON_CAP_SPAWN | N3_SUMMON_CAP_ENEMY | (DynShareOk() ? N3_SUMMON_CAP_SHARE : 0) : 0) | (g_fadeOk ? N3_SUMMON_CAP_FADE : 0) | (g_catOk ? N3_SUMMON_CAP_CATALOG : 0);
+    g_summon_api.caps = (g_spawnOk ? N3_SUMMON_CAP_SPAWN | N3_SUMMON_CAP_ENEMY | (g_erOk ? N3_SUMMON_CAP_MANY : 0) | (g_kn.tell ? N3_SUMMON_CAP_KNOWS : 0) : 0) | (g_fadeOk ? N3_SUMMON_CAP_FADE : 0) | (g_catOk ? N3_SUMMON_CAP_CATALOG : 0);
 }
 
 // ---- interim lookup (no v4 Core): the same tables, own reference counts ----
@@ -341,7 +408,7 @@ __declspec(dllexport) int Nioh3Tool_Release(const char* name, const char* user) 
 }
 
 // ---- worker: wait for the decrypted code, resolve, load the boss table ----
-static const uint32_t kBsSpawn[] = {0x1C0C5E0, 0x134314, 0x133440, 0x45B9E60, 0x3F9E58, 0x1C1DF80, 0x45B9E40, 0x2BF7E8, 0x4745348, 0x4759910,
+static const uint32_t kBsSpawn[] = {0x1C0C5E0, 0x134314, 0x133440, 0x45B9E60, 0x3F9E58, 0x1C1DF80, 0x45B9E40, 0x681E9C, 0x4745348, 0x4759910,
                                     0x45B9E58, 0x20A914, 0x356018};
 static const uint32_t kBsBar[] = {0x135B78, 0x1D115D4, 0x1C208BC, 0x45C84A8, 0x300F44, 0x5D1D8C, 0x1CEC2E0};
 static int BsAllFound(const uint32_t* v, int n, char* miss, size_t cap) {
@@ -351,10 +418,7 @@ static int BsAllFound(const uint32_t* v, int n, char* miss, size_t cap) {
 }
 static DWORD WINAPI BsWorker(LPVOID p) {
     (void)p;
-    static const uint32_t kSent[] = {0x1C0C5E0, 0x135B78};
-    const DWORD t0 = GetTickCount(); int ready = 0;
-    while (!(ready = GrCodeReady(kSent, 2)) && GetTickCount() - t0 < 60000) Sleep(250);
-    Log("BOSSES: %s after %lu ms", ready ? "code decrypted" : "decrypt wait gave up", (unsigned long)(GetTickCount() - t0));
+    GrWaitCode("BOSSES");  // an address looked up while the game's code is still packed stays lost
     GrVerify();
     char m1[200] = "", m2[120] = "";
     InterlockedExchange(&g_spawnOk, BsAllFound(kBsSpawn, (int)(sizeof kBsSpawn / sizeof kBsSpawn[0]), m1, sizeof m1));
@@ -365,12 +429,13 @@ static DWORD WINAPI BsWorker(LPVOID p) {
     if (!g_hpSetOk) { Log("BOSSES: hp_set off, game address 66C188 not found on this build"); PSkip_Off("Bosses", "boss HP set (game address not found)", NULL); }
     if (!g_spawnOk) { Log("BOSSES: summon off, game address(es)%s not found on this build", m1); PSkip_Off("Bosses", "boss summon (game address not found)", NULL); }
     if (!g_barOk) { Log("BOSSES: boss HP bar off, game address(es)%s not found on this build", m2); PSkip_Off("Bosses", "boss HP bar (game address not found)", NULL); }
+    if (g_spawnOk) { ErFind(); KnFind(); }
     BsCatLoad();
-    if (g_spawnOk) Log("BOSSES: several enemies on one owner placement: %s", DynShareOk() ? "on" : "off (the game's slot code looks different on this build), one each");
     BsCapsSet();
     InterlockedExchange(&g_ready, 1);
     Log("BOSSES ready: summon %s, HP bar %s, fade %s, catalogue %s; dormant until a mod uses it", g_spawnOk ? "on" : "OFF", g_barOk ? "on" : "OFF", g_fadeOk ? "on" : "off", g_catOk ? "on" : "OFF");
     if (g_refsB > 0 || g_refsS > 0 || g_nsub || g_nfwr) BsEnsureTick();
+    EcStart();
     return 0;
 }
 

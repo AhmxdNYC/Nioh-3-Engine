@@ -71,21 +71,22 @@ static void FmpMasterRow(N3PkSink* s, const PstCfg* c, int keys) {
                 st == 1 ? FMP_GREEN : st == 2 ? FMP_YELLOW : FMP_GRAY);
 }
 static void FmpRows(N3Pk* k, int page, N3PkSink* s) {
-    (void)k; (void)page;
+    (void)page;
     char t[32];
     const PstCfg c = FmpCfg();
     n3pk_title(s, "Frame Meter");
     n3pk_row_vc(s, FMP_STYLE, FMP_GRAY, "Frame meter style", c.v[PS_FRAME_STYLE] ? "< Ring >" : "< Row >", FMP_GRAY);
-    n3pk_row_vc(s, FMP_SIZE, FMP_GRAY, "Ring size", c.v[PS_FRAME_SIZE] == 0 ? "< Small >" : c.v[PS_FRAME_SIZE] == 1 ? "< Medium >" : "< Large >", FMP_GRAY);
-    FmpPlaceText(PS_FRAME_SCALE, c.v[PS_FRAME_SCALE], t, sizeof t); n3pk_row_vc(s, FMP_SCALE, FMP_GRAY, "Meter size", t, FMP_GRAY);
-    FmpPlaceText(PS_FRAME_X, c.v[PS_FRAME_X], t, sizeof t); n3pk_row_vc(s, FMP_X, FMP_GRAY, "Position X", t, FMP_GRAY);
-    FmpPlaceText(PS_FRAME_Y, c.v[PS_FRAME_Y], t, sizeof t); n3pk_row_vc(s, FMP_Y, FMP_GRAY, "Position Y", t, FMP_GRAY);
     FmpMasterRow(s, &c, 0);
     FmpOnOff(s, FMP_KI_WINDOW, "Ki window", c.v[PS_KI_WINDOW]);
     for (int i = 0; i < FMP_TOGGLES; ++i) {
         if (i == FMP_KEYS_AT) FmpMasterRow(s, &c, 1);
         FmpOnOff(s, FMP_TOGGLE + i, kFmpToggles[i].label, c.v[kFmpToggles[i].id]);
     }
+    n3pk_row_vc(s, FMP_SIZE, FMP_GRAY, "Ring size", c.v[PS_FRAME_SIZE] == 0 ? "< Small >" : c.v[PS_FRAME_SIZE] == 1 ? "< Medium >" : "< Large >", FMP_GRAY);
+    FmpPlaceText(PS_FRAME_SCALE, c.v[PS_FRAME_SCALE], t, sizeof t); n3pk_row_vc(s, FMP_SCALE, FMP_GRAY, "Meter size", t, FMP_GRAY);
+    FmpPlaceText(PS_FRAME_X, c.v[PS_FRAME_X], t, sizeof t); n3pk_row_vc(s, FMP_X, FMP_GRAY, "Left-right", t, FMP_GRAY);
+    FmpPlaceText(PS_FRAME_Y, c.v[PS_FRAME_Y], t, sizeof t); n3pk_row_vc(s, FMP_Y, FMP_GRAY, "Up-down", t, FMP_GRAY);  // size and place last, named as on the other meters
+    n3pk_reset_row(s, k, 0);
 }
 
 static void FmpMaster(int keys, int dir) {
@@ -143,6 +144,22 @@ static const char* FmpHelp(N3Pk* k, int page, int id) {
     snprintf(out, sizeof out, "%s %s", what, how);
     return out;
 }
+// Reset to defaults (shared/abi/reset_abi.h). Not the master: that is the switch on the Mods page.
+static int32_t FmpDiffer(int32_t page) {
+    int n = 0;
+    if (page) return -1;
+    for (int i = 0; i < FMS_KEYS; ++i) n += kFmsSpec[i].id != PS_FRAME_METER && FmpGet(kFmsSpec[i].id) != kFmsSpec[i].def;
+    return n;
+}
+static int32_t FmpReset(int32_t page) {
+    int failed = 0;
+    (void)page;
+    for (int i = 0; i < FMS_KEYS; ++i)
+        if (kFmsSpec[i].id != PS_FRAME_METER && FmpGet(kFmsSpec[i].id) != kFmsSpec[i].def) failed += FmpSet(kFmsSpec[i].id, kFmsSpec[i].def) != kFmsSpec[i].def;
+    g_fmpNote[0] = 0;
+    return failed;
+}
+static const N3ResetOwner kFmpReset = {sizeof kFmpReset, N3RESET_F_HARMLESS, "FrameMeter", "Frame Meter", NULL, FmpDiffer, FmpReset, NULL};
 static const N3PkDef kFmpDef = {FmpRows, FmpAct, FmpHelp, FMP_PAGE};
 N3PK_PROVIDER(FmPages, g_fmpKit, "FrameMeter", "Frame Meter")
 
@@ -150,6 +167,7 @@ N3PK_PROVIDER(FmPages, g_fmpKit, "FrameMeter", "Frame Meter")
 static int FmPagesPublish(const Nioh3CoreApi* api, const FmPagesData* d) {
     g_fmpData = *d;
     n3pk_init(&g_fmpKit, &kFmpDef);
+    if (!N3ResetStart(&g_fmpKit.reset, api, &kFmpReset) && d->log) d->log("FRAME METER PAGE: " N3_RESET_NONE);
     if (!NIOH3_CORE_HAS_V4(api) || !api->svc_publish) return 0;
     return api->svc_publish("page.FrameMeter", N3PAGES_VERSION, &FmPages_provider, (uint32_t)sizeof FmPages_provider, "FrameMeter");
 }

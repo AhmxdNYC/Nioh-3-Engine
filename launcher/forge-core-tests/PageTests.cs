@@ -4,11 +4,99 @@ using System.Linq;
 
 namespace Shrine {
     static partial class Verify {
+        // Numbers in an ini that nobody describes: the range is a guess from the value, so it limits nothing. A range that is stated does.
+        static void GuessedNumberTests(string temp) {
+            var over = LiveBridge.GameRunningOverride;
+            try {
+                LiveBridge.GameRunningOverride = () => false;
+                var g = new FakeGame(temp, "guessed-numbers");
+                g.Put("Nioh3Engine.asi", "ENGINE");
+                g.Put("plugins/Morph.dll", "DLL");
+                const string ini = "; mine\r\n[General]\r\nPower = 4\r\nSpeed=2\r\nStrength=0.35\r\nOdd=123   ; as I like it\r\nFine=0.07\r\nShift=-3\r\nLong=5.00\r\n";
+                g.Put("plugins/Morph.ini", ini);
+                g.Put("Mods/Extra/Extra.dll", "DLL");
+                g.Put("Mods/Extra/manifest.ini", "[mod]\r\nname=Extra\r\ndll=Extra.dll\r\nini=Extra.ini\r\n[row]\r\nsection=Main\r\nkey=Level\r\nlabel=Level\r\ntype=slider\r\nmin=0\r\nmax=9\r\nstep=1\r\ndefault=3\r\n"
+                    + "[row]\r\nsection=Main\r\nkey=Open\r\nlabel=Open\r\ntype=slider\r\nmin=0\r\nstep=1\r\ndefault=3\r\n");
+                g.Put("Mods/Extra/Extra.ini", "[Main]\r\nLevel=3\r\nOpen=3\r\n");
+                var host = new FakeHost();
+                Func<SettingsPage> open = () => {
+                    var session = new ForgeSession(Path.Combine(temp, "guessed-state", "folder.txt"));
+                    var made = new SettingsPage(session, host);
+                    session.Open(g.Dir, false);
+                    return made;
+                };
+                var page = open();
+                Func<string, SettingRow> row = key => {
+                    var at = page.Opened.Settings.Categories.SelectMany(c => c.Items.Select(i => new { c, i })).First(x => x.i.Key == key && (x.i.IniDisplay.EndsWith("Morph.ini") || x.i.IniDisplay.EndsWith("Extra.ini")));
+                    page.Select(at.c.Id);
+                    return page.Groups.SelectMany(x => x.Rows).First(r => r.Id.EndsWith("\u001f" + key));
+                };
+                Func<string, bool> file = text => g.Get("plugins/Morph.ini") == text;
+
+                foreach (string key in new[] { "Power", "Speed", "Strength", "Odd", "Fine", "Shift", "Long" }) Check(row(key).Kind == SettingKind.Number && row(key).Max > row(key).Min, key + " has a slider with a guessed range");
+                Check(row("Odd").Text == "123" && row("Fine").Text == "0.07" && row("Long").Text == "5.00", "a value between the steps of the slider is shown as it is");
+                row("Odd").SetNumber(row("Odd").Number);
+                row("Fine").SetNumber(row("Fine").Number);
+                Check(file(ini), "opening the page and letting go of a slider where it was change nothing in the file");
+                row("Power").SetText("6");
+                string now = ini.Replace("Power = 4", "Power = 6");
+                Check(file(now), "saving another setting leaves every value byte for byte");
+
+                double max = row("Speed").Max;
+                Action<string, string> type = (text, saved) => {
+                    string was = row("Speed").Item.Value;
+                    row("Speed").SetText(text);
+                    now = now.Replace("Speed=" + was + "\r", "Speed=" + saved + "\r");
+                    Check(file(now) && row("Speed").Text == saved && row("Speed").ErrorText == null, "typed " + text + ": saved as " + saved);
+                };
+                type("500", "500");
+                Check(max < 500 && row("Speed").Max == 500 && row("Speed").Number == 500, "the slider stretches to it");
+                type("-40", "-40");
+                Check(row("Speed").Min == -40 && row("Speed").Number == -40, "also below zero");
+                type("0.123456789", "0.123456789");
+                type("1,5", "1.5");
+                type("99999999999999999999", "99999999999999999999");
+                type("auto", "auto");
+                Check(row("Speed").Kind == SettingKind.Text, "a word makes it a text, as at the next start");
+                type("7", "7");
+                Check(row("Speed").Kind == SettingKind.Number, "a number makes it a number again");
+                type("", "");
+                type("2", "2");
+                row("Speed").SetText("500");
+                page = open();
+                Check(row("Speed").Text == "500" && row("Speed").Max >= 500, "after the next start it is still there");
+                row("Speed").SetNumber(row("Speed").Max + 100);
+                Check(row("Speed").Number == row("Speed").Max, "the slider and its buttons stay in its range");
+
+                g.Put("plugins/Morph.ini", ini);
+                if (File.Exists(g.At("shrine-defaults.json"))) File.Delete(g.At("shrine-defaults.json"));
+                page = open();
+                row("Odd").SetText("9");
+                row("Odd").Reset();
+                Check(file(ini), "Reset brings back the very value there was, also one between the steps");
+
+                row("Level").SetText("50");
+                Check(row("Level").Number == 9 && g.Get("Mods/Extra/Extra.ini").Contains("Level=9") && row("Level").Max == 9, "a range the manifest states limits what is typed");
+                row("Level").SetText("auto");
+                Check(row("Level").ErrorText == "\"auto\" is not a number. It goes from 0 to 9.", "and a word is refused: " + row("Level").ErrorText);
+                row("Open").SetText("250");
+                Check(g.Get("Mods/Extra/Extra.ini").Contains("Open=250") && row("Open").Max == 250, "an end the manifest leaves out limits nothing");
+                row("Open").SetText("-5");
+                Check(g.Get("Mods/Extra/Extra.ini").Contains("Open=0"), "the end it states does");
+                g.Put("Mods/Extra/Extra.ini", "[Main]\r\nLevel=40\r\nOpen=3\r\n");
+                page = open();
+                row("Level").SetNumber(row("Level").Number);
+                Check(g.Get("Mods/Extra/Extra.ini").Contains("Level=40"), "a value beyond a stated range stays until the player changes it");
+                row("Level").SetText("9");
+                Check(g.Get("Mods/Extra/Extra.ini").Contains("Level=9"), "and the end of the range can be typed then");
+            } finally { LiveBridge.GameRunningOverride = over; }
+        }
+
         static FakeGame PageGame(string temp, string name, FakeHost host, out ForgeSession session) {
             var g = new FakeGame(temp, name);
             g.Put("Nioh3Engine.asi", "ENGINE");
             g.Module("EngineFix");
-            g.Put("Mods/Tools/Menu/Nioh3Menu.ini", "[Menu]\r\nKey=F10\r\n");
+            g.Menu("[Menu]\r\nKey=F10\r\n");
             g.Put("Performance/EngineFix/Nioh3EngineFix.ini", "[ExtraPerf]\r\nPreset=8\r\n");
             g.Put("other.asi", "A");
             g.Put("other.ini", "[Keys]\r\nToggleKey = F10\r\n[Main]\r\nTitle = hello\r\nAmount = 5\r\n");
@@ -124,15 +212,56 @@ namespace Shrine {
                 Func<string, ForgeMenuItem> turnOn = mod => ItemOf(with(mod).Menu(), "Turn all on");
                 Check(turnOn("Jumpscare").Enabled && turnOn("Jumpscare").Tip == "Mods that are off by default stay off", "Turn all on says that Jumpscare stays off");
                 turnOn("Jumpscare").Run();
-                var left = with("Jumpscare").All.Where(m => !m.Enabled).Select(m => m.ModuleKey ?? m.Name).ToArray();
-                Check(string.Join(",", left) == "Jumpscare" && !turnOn("Jumpscare").Enabled && turnOn("Jumpscare").Tip != null, "and it is grey when only such mods are left: " + string.Join(",", left));
+                var left = with("Jumpscare").All.Where(m => !m.Enabled).Select(m => m.ModuleKey ?? m.FeatureKey).ToArray();
+                Check(string.Join(",", left.OrderBy(k => k, StringComparer.Ordinal)) == "ControllerDisplay,HideGameHud,InputDisplay,Jumpscare" && !turnOn("Jumpscare").Enabled && turnOn("Jumpscare").Tip != null, "and it is grey when only such mods are left: " + string.Join(",", left));
                 var other = page.Groups.FirstOrDefault(x => x.All.Count > 0 && x.All.All(m => m.ModuleKey != "Jumpscare"));
                 Check(other != null && ItemOf(other.Menu(), "Turn all on").Tip == null, "Turn all on has no note in a group without such a mod");
+                Func<string> on = () => string.Join(",", library.Read().Where(m => m.Enabled && m.IsModule).Select(m => m.ModuleKey).OrderBy(k => k, StringComparer.Ordinal).ToArray());
+                page.DisableAll();
+                Check(on() == "" && page.CountToSwitch(false, false) == 0 && page.CountToSwitch(true, false) > 0, "all off");
+                page.EnableAll();
+                Check(on().Contains("BossRush") && !on().Contains("Jumpscare") && host.Said.EndsWith(" 4 mods that are off by default stay off.") && page.CountToSwitch(true, false) == 0, "Enable all mods leaves Jumpscare off and says so: " + host.Said);
+                library.SetEnabled(library.Read().First(m => m.ModuleKey == "Jumpscare"), true);
+                page.Refresh();
+                page.EnableAll();
+                Check(on().Contains("Jumpscare") && host.Said == "Enabled 0 mods. 3 mods that are off by default stay off.", "one that the player turned on stays on: " + host.Said);
+
+                // switches inside a mod: Hide game HUD and the like
+                g.Menu("[Menu]\r\nInputDisplay=1\r\nGameMenuRepeat=1\r\n");
+                page.Refresh();
+                Func<string> hud = () => string.Join(",", library.Read().Where(m => m.IsFeature && m.Enabled).Select(m => m.FeatureKey).OrderBy(k => k, StringComparer.Ordinal).ToArray());
+                string was = on(), had = hud();
+                page.DisableAll();
+                Check(on() == "" && hud() == "", "Disable all mods turns them all off: " + on() + hud());
+                var next = new ForgeSession(session.SettingsPath);
+                next.Open(g.Dir, false);
+                page = new ModsPage(next, host) { Worker = work => work() };  // Mod Forge was closed in between
+                page.Refresh();
+                Check(page.CountToSwitch(true, false) > 0, "there is something to turn on again");
+                page.EnableAll();
+                Check(on() == was && hud() == had && had.Contains("InputDisplay") && !hud().Contains("HideGameHud"), "Enable all mods brings back what was on, and nothing else that is off by default: " + on() + " " + hud());
+                Check(host.Said.EndsWith(" 2 mods that are off by default stay off.") && page.CountToSwitch(true, false) == 0, "and counts the others: " + host.Said);
+
+                page.DisableAll();
+                var input = page.Groups.SelectMany(x => x.All).First(m => m.FeatureKey == "InputDisplay");
+                library.Toggle(library.Read().First(m => m.Name == input.Name));
+                page.Refresh();
+                page.ExpandAll();
+                RowOf(page, input.Name).Toggle();  // off again, by hand
+                page.EnableAll();
+                Check(!hud().Contains("InputDisplay") && on().Contains("Jumpscare"), "one that was switched by hand since then stays as the player left it: " + hud());
+
+                var tool = page.Groups.First(x => x.All.Any(m => m.FeatureKey == "HideGameHud"));
+                ItemOf(tool.Menu(), "Turn all off").Run();
+                tool = page.Groups.First(x => x.All.Any(m => m.FeatureKey == "HideGameHud"));
+                ItemOf(tool.Menu(), "Turn all on").Run();
+                Check(hud().Contains("GameMenuRepeat") && !hud().Contains("HideGameHud") && host.Said.Contains("mods that are off by default stay off."), "Turn all on of a group leaves them off too: " + hud() + " " + host.Said);
             } finally { LiveBridge.GameRunningOverride = over; SaveSnapshotStore.GameFolder = saves; }
         }
 
         // Reset asks first, says how many settings change, and changes only what its button names.
         static void SettingsResetTests(string temp) {
+            ResetAllTests(temp);
             var over = LiveBridge.GameRunningOverride;
             string saves = SaveSnapshotStore.GameFolder;
             try {
@@ -174,6 +303,166 @@ namespace Shrine {
             } finally { LiveBridge.GameRunningOverride = over; SaveSnapshotStore.GameFolder = saves; }
         }
 
+        // "Reset all mods": the settings of every mod, and nothing that is no setting to the player.
+        static void ResetAllTests(string temp) {
+            using (var f = new ShellFixture(temp, "reset-all", null)) {
+                var g = f.Game;
+                Action<string, string, string> mod = delegate(string source, string name, string ini) {
+                    g.Module(name);
+                    string dir = ModCatalog.ShippedFind(name).Dir + "/";
+                    g.Put(dir + "manifest.ini", File.ReadAllText(FindRepoFile("mod/" + source + "/manifest.ini")));
+                    g.Put(dir + "Nioh3" + name + ".ini", ini);
+                };
+                string enemy = "[AiMaster]\r\nEnable=1\r\nStrength=2\r\n\r\n[Spawns]\r\nWorldCode=ABC\r\n", trials = "[ComboTrials]\r\nAuthor=Me\r\nHotKeyShift=1\r\nHotKey=F9\r\n";
+                mod("enemyai", "EnemyAI", enemy);
+                mod("combotrials", "ComboTrials", trials);
+                mod("stylemeter", "StyleMeter", "; mine\r\n[StyleMeter]\r\nShowMeter=0\r\nAlwaysOn=1\r\n");
+                g.Put(ModCatalog.MenuDir + "/Nioh3Menu.ini", "[Menu]\r\nKey=F7\r\nInputDisplay=1\r\nHideGameHud=1\r\n");
+                g.Put("Performance/EngineFix/Nioh3EngineFix.ini", "[General]\r\nEnabled=0\r\n\r\n[ExtraPerf]\r\nPreset=0\r\nXPRT=2\r\n");
+                g.Put("Performance/EngineFix/manifest.ini", File.ReadAllText(FindRepoFile("mod/Nioh3EngineFix/manifest.ini")));
+                g.Put("other.asi", "O");
+                g.Put("other.ini", "[Main]\r\nSpeed = 5\r\nenabled_at_start = 1\r\n");
+                g.Put("Mods/StyleMeter/Nioh3Training_scores.tsv", "best");
+                f.Shell.Session.Open(g.Dir, false);
+                var settings = f.Shell.Session.Settings;
+                Func<string, string, SettingItem> item = (section, key) => f.Shell.Session.Settings.Categories.SelectMany(c => c.Items).First(i => i.Section == section && i.Key == key);
+                settings.SetValue(item("Main", "Speed"), "9");
+                settings.SetValue(item("Main", "enabled_at_start"), "0");
+                var before = Everything(g.Dir);
+                Func<string> changed = () => Changes(before, Everything(g.Dir)).Replace('\\', '/');
+
+                f.Host.Answer = new ForgeAnswer { Yes = false };
+                ItemOf(f.Shell.Menu, "Reset all mods...").Run();
+                Check(f.Host.Asked.Title == "Reset all mods?" && f.Host.Asked.Text.StartsWith("4 settings of 3 mods go back to their defaults") && f.Host.Asked.Yes == "Reset 4 settings" && changed() == "",
+                    "it says how many settings and mods change, and No changes nothing: " + f.Host.Asked.Text.Replace("\n", " ") + " " + changed());
+
+                // a file that cannot be written: everything is as it was
+                f.Host.Answer = new ForgeAnswer { Yes = true };
+                string last = g.At("other.ini");
+                File.SetAttributes(last, FileAttributes.ReadOnly);
+                using (ForgePath.Windows ? new FileStream(last, FileMode.Open, FileAccess.Read, FileShare.Read) : null) {
+                    if (ForgePath.Windows) {
+                        f.Shell.Settings.ResetAllMods();
+                        Check(g.Get("Mods/EnemyAI/Nioh3EnemyAI.ini") == enemy && g.Get("Mods/StyleMeter/Nioh3StyleMeter.ini").Contains("AlwaysOn=1") && f.Host.Said.Contains("Everything is as it was before"), "all or nothing: " + f.Host.Said);
+                        Check(item("AiMaster", "Strength").Value == "2", "and the page shows the values that are still there");
+                    }
+                }
+                File.SetAttributes(last, FileAttributes.Normal);
+                foreach (string d in Directory.GetDirectories(g.Dir, SettingsResetAll.BackupPrefix + "*")) Directory.Delete(d, true);
+
+                string scores = g.Get("Mods/StyleMeter/Nioh3Training_scores.tsv");
+                f.Shell.Settings.ResetAllMods();
+                Check(f.Host.Said.StartsWith("Reset 4 settings of 3 mods to default. The old files are in " + SettingsResetAll.BackupPrefix), "it says what it did: " + f.Host.Said);
+                Check(g.Get("Mods/StyleMeter/Nioh3StyleMeter.ini") == "; mine\r\n[StyleMeter]\r\nShowMeter=1\r\nAlwaysOn=0\r\n" && g.Get("other.ini").Contains("Speed = 5"), "the settings are at their defaults, the comments stay: " + g.Get("other.ini"));
+                Check(g.Get("Mods/EnemyAI/Nioh3EnemyAI.ini") == enemy.Replace("Strength=2", "Strength=1"), "the switch of Enemy AI and the share code stay: " + g.Get("Mods/EnemyAI/Nioh3EnemyAI.ini"));
+                Check(g.Get("Mods/ComboTrials/Nioh3ComboTrials.ini") == trials, "the name in trial codes and the hotkey stay");
+                Check(g.Get(ModCatalog.MenuDir + "/Nioh3Menu.ini") == "[Menu]\r\nKey=F7\r\nInputDisplay=1\r\nHideGameHud=1\r\n" && g.Get("Performance/EngineFix/Nioh3EngineFix.ini").Contains("Enabled=0") && g.Get("Performance/EngineFix/Nioh3EngineFix.ini").Contains("XPRT=2"),
+                    "the menu key and the switches on the mod cards stay");
+                Check(g.Get("other.ini").Contains("enabled_at_start = 0") && scores == g.Get("Mods/StyleMeter/Nioh3Training_scores.tsv"), "a mod that starts off stays so, and scores are not touched");
+                string backup = Directory.GetDirectories(g.Dir, SettingsResetAll.BackupPrefix + "*").Single();
+                Check(File.ReadAllText(Path.Combine(backup, "Mods", "EnemyAI", "Nioh3EnemyAI.ini")) == enemy && Directory.GetFiles(backup, "*", SearchOption.AllDirectories).Length == 3, "the old files are in the backup");
+                Check(ForgeFolders.Resolve(g.Dir, f.Settings).Any(l => l.Path == backup), "and the Folders page shows it");
+                f.Host.Asked = null;
+                f.Shell.Settings.ResetAllMods();
+                Check(f.Host.Asked == null && f.Host.Said == "All mods already have their default settings.", "a second time there is nothing to ask: " + f.Host.Said);
+
+                settings.SetValue(item("StyleMeter", "AlwaysOn"), "1");
+                f.Pids = new[] { 4242 };
+                f.Shell.Settings.ResetAllMods();
+                Check(g.Get("Mods/StyleMeter/Nioh3StyleMeter.ini").Contains("AlwaysOn=0") && f.Host.Said.StartsWith("Reset 1 setting of 1 mod to default. ") && f.Host.Said.Contains("next launch"), "it works while the game runs, as Reset page does: " + f.Host.Said);
+            }
+        }
+
+        // Every changed setting is one line in the activity log: a slider when it is let go or stepped to its place, not each step.
+        static void SettingLogTests(string temp) {
+            using (var f = new ShellFixture(temp, "setting-log", null)) {
+                f.Shell.Session.Open(f.Game.Dir, false);
+                f.Shell.Go(ForgeLink.Settings);
+                var page = f.Shell.Settings;
+                page.SetAdvanced(true);
+                Func<SettingKind, SettingRow> row = delegate(SettingKind kind) {
+                    foreach (var c in f.Shell.Session.Settings.Categories) foreach (var i in c.Items) {
+                        if (i.Kind != kind || kind == SettingKind.Choice && i.Choices.Count < 2 || kind == SettingKind.Number && i.Hi - i.Lo < 3 * i.Step) continue;
+                        string id = c.Id + "\u001f" + i.Section + "\u001f" + i.Key;
+                        page.Reveal(id);
+                        var found = page.Groups.SelectMany(x => x.Rows).FirstOrDefault(r => r.Id == id);
+                        if (found != null) return found;
+                    }
+                    return null;
+                };
+                Func<string[]> log = () => ActivityLog.ReadMatching(f.Game.Dir, l => l.Contains("[SETTING_CHANGE]"), 100).Select(l => l.Substring(l.IndexOf(']') + 2)).ToArray();
+                Func<SettingRow, string> line = r => r.Item.Section + "." + r.Item.Key + "=" + r.Item.Value;
+
+                var list = row(SettingKind.Choice);
+                list.Pick(list.Selected == 0 ? 1 : 0);
+                Check(log().SequenceEqual(new[] { line(list) }), "a list writes a line: " + string.Join(" ", log()));
+                list.Pick(list.Selected);
+                Check(log().Length == 1, "not when nothing changed");
+
+                var slider = row(SettingKind.Number);
+                slider.SetNumber(slider.Min);
+                f.Shell.Tick(DateTime.UtcNow.AddMinutes(1));
+                int had = log().Length;
+                for (int i = 0; i < 3; i++) slider.StepBy(1);
+                Check(log().Length == had, "a slider that still moves writes nothing");
+                f.Shell.Tick(DateTime.UtcNow.AddMinutes(2));
+                f.Shell.Tick(DateTime.UtcNow.AddMinutes(3));
+                Check(log().Length == had + 1 && log().Last() == line(slider), "then one line with where it stopped: " + log().Last());
+                slider.StepBy(1);
+                slider.StepBy(-1);
+                f.Shell.Tick(DateTime.UtcNow.AddMinutes(4));
+                Check(log().Length == had + 1, "none when it is back where it was");
+                slider.StepBy(-1);
+                string moved = line(slider);
+                list = row(SettingKind.Choice);
+                list.Pick(list.Selected == 0 ? 1 : 0);
+                Check(log().Length == had + 3 && log()[had + 1] == moved && log()[had + 2] == line(list), "another change comes after it in the log");
+                slider = row(SettingKind.Number);
+                slider.StepBy(1);
+                moved = line(slider);
+                f.Shell.Stop();
+                Check(log().Last() == moved, "closing the window does not lose it");
+            }
+        }
+
+        // Keys that only some mods read by themselves: Ctrl, Shift and Alt, and Backspace, which else means "no key".
+        static void LoneKeyTests(string temp) {
+            var over = LiveBridge.GameRunningOverride;
+            try {
+                LiveBridge.GameRunningOverride = () => false;
+                var host = new FakeHost();
+                ForgeSession session;
+                var g = PageGame(temp, "lone-keys", host, out session);
+                g.Put("plugins/YokaiMorphRevival.dll", "DLL");
+                g.Put("plugins/YokaiMorphRevival.ini", "[General]\r\n");
+                var page = new HotkeysPage(session, host);
+                session.Open(g.Dir, false);
+                Func<HotkeyRow> yokai = () => page.Groups.SelectMany(x => x.Rows).First(r => r.Id.StartsWith("YokaiMorphRevival:General."));
+                page.SetShowDisabled(true);
+                string key = yokai().Id.Substring("YokaiMorphRevival:General.".Length);
+                foreach (var pair in new[] { new[] { 0xA2, 0xA2 }, new[] { 0xA1, 0xA1 }, new[] { 0x10, 0xA0 } }) {
+                    yokai().Listen();
+                    page.PressKey(pair[0], pair[0] == 0xA2, pair[0] != 0xA2, false);
+                    Check(page.Capture == null && yokai().KeyText == KeyMap.VkToDisplay(pair[1]) && g.Get("plugins/YokaiMorphRevival.ini").Contains(key + "=" + KeyMap.VkToIniName(pair[1])), "a key that is only a modifier elsewhere: " + yokai().KeyText + " " + (page.Capture == null ? "" : page.Capture.ErrorText));
+                }
+                yokai().Listen();
+                Check(page.Capture.Allowed.Contains("Ctrl, Shift or Alt alone"), "the page says so: " + page.Capture.Allowed);
+                var back = page.Capture.Offers.FirstOrDefault(o => o.Vk == 8);
+                Check(back != null && back.Text == "Use Backspace", "Backspace is offered as a key");
+                if (back != null) back.Use();
+                Check(page.Capture == null && yokai().KeyText == "Backspace", "and is set: " + yokai().KeyText);
+                yokai().Listen();
+                page.PressKey(8, false, false, false);
+                Check(page.Capture == null && yokai().KeyText == "Off", "pressed, it still means no key: " + yokai().KeyText);
+                var menu = page.Groups.SelectMany(x => x.Rows).First(r => r.Id == "Menu:Menu.Key");
+                menu.Listen();
+                page.PressKey(0xA2, true, false, false);
+                Check(page.Capture != null && page.Capture.ErrorText == null && page.Capture.Offers.All(o => o.Vk != 8) && !page.Capture.Allowed.Contains("alone"), "a mod that does not read them is not offered them");
+                page.Capture.TurnOff();
+                Check(page.Capture == null, "Turn off ends the waiting");
+            } finally { LiveBridge.GameRunningOverride = over; }
+        }
+
         static void HotkeysPageTests(string temp) {
             var over = LiveBridge.GameRunningOverride;
             string saves = SaveSnapshotStore.GameFolder;
@@ -186,8 +475,8 @@ namespace Shrine {
                 Check(!page.Ready && page.SummaryText == "0 shortcuts" && page.EmptyText.StartsWith("Choose the game folder"), "hotkeys page without a game folder says to choose one");
                 session.Open(g.Dir, false);
                 var rows = page.Groups.SelectMany(x => x.Rows).ToList();
-                var menu = rows.First(r => r.Id == "EngineFix:Menu.Key");
-                Check(string.Join(",", rows.Where(r => r.Id.StartsWith("EngineFix:Menu.")).Take(3).Select(r => r.KeyText).ToArray()) == "F10,Start \u00d73,Esc \u00d73", "the menu's keys come in the core's order");
+                var menu = rows.First(r => r.Id == "Menu:Menu.Key");
+                Check(string.Join(",", rows.Where(r => r.Id.StartsWith("Menu:Menu.")).Take(3).Select(r => r.KeyText).ToArray()) == "F10,Start \u00d73,Esc \u00d73", "the menu's keys come in the core's order");
                 Check(page.Conflicts.Count == 1 && page.Badge == "1" && page.SummaryTone == Tone.Warn && page.Conflicts[0].Title.StartsWith("F10 is used by ") && menu.TagText == "Conflict" && menu.TagIsLink, "two mods on F10 are a conflict: " + page.SummaryText);
                 menu.FollowTag();
                 Check(host.Opened.Page == ForgeLink.Hotkeys && host.Opened.Target != menu.Id && host.Opened.Target != null, "the conflict label goes to the other key");
@@ -214,7 +503,7 @@ namespace Shrine {
                 page.LightIsOut();
                 Check(page.Shown == null && page.Groups.SelectMany(x => x.Rows).All(r => !r.IsLit), "after a while its light is out");
 
-                var twice = page.Groups.SelectMany(x => x.Rows).First(r => r.Id == "EngineFix:Menu.KeyTripleTap");
+                var twice = page.Groups.SelectMany(x => x.Rows).First(r => r.Id == "Menu:Menu.KeyTripleTap");
                 twice.TurnOff();
                 twice.Listen();
                 page.PressKey(0x28, false, false, false);
@@ -226,7 +515,7 @@ namespace Shrine {
                 page.Leave();
                 Check(page.Capture == null && host.Said == null, "leaving the page stops the waiting without a word");
 
-                menu = page.Groups.SelectMany(x => x.Rows).First(r => r.Id == "EngineFix:Menu.Key");
+                menu = page.Groups.SelectMany(x => x.Rows).First(r => r.Id == "Menu:Menu.Key");
                 menu.Listen();
                 page.PressKey(27, false, false, false);
                 Check(page.Capture == null && !menu.IsListening && host.Said == "Hotkey change cancelled.", "Esc keeps the key");
@@ -235,7 +524,7 @@ namespace Shrine {
                 Check(page.Capture == null, "opening a game folder stops the waiting");
                 page.Search = "no such key at all";
                 Check(page.EmptyText.StartsWith("No shortcuts match"), "a search without a hit says so (hotkeys)");
-                page.Reveal("EngineFix:Menu.Key");
+                page.Reveal("Menu:Menu.Key");
                 Check(page.Search == "" && page.Groups.Count > 0, "going to a key clears the search");
                 var pad = page.Groups.SelectMany(x => x.Rows).First(r => r.IsPad);
                 Check(pad.PadButtons[pad.PadSelected] == pad.KeyText && pad.KeyText == "Start \u00d73", "the list of controller keys names them as the row does");

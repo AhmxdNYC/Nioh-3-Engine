@@ -1,5 +1,6 @@
 // enemies_calc.h - the summon service's regular enemies, pure logic (no game access): the queue and its states, owner reservation,
-// the floor check and the resource refs. Game side: enemies_game.h. ABI: shared/abi/summon_abi.h (v2). Tests: tests/enemies_calc_test.c.
+// the floor check and the resource refs. Game side: enemies_game.h. ABI: shared/abi/summon_abi.h (v2; groups: v3). Tests: tests/enemies_calc_test.c.
+// Groups and their count, the request without an owner, formations: enemies_group_calc.h.
 #pragma once
 #include <stdint.h>
 #include <string.h>
@@ -16,6 +17,9 @@
 #define EN_SETTLE_MS 600u         // an actor under the floor is deleted this long after it appeared: at once crashed the game (2026-12-21)
 #define EN_RELEASE_MS 1500u       // resources released this long after the actor is gone (the bosses' rule)
 #define EN_DEAD_MS 6000u          // enemy_remove on a dead one waits this long after its death (GH #108: deleting at once crashed)
+#define EN_FADE_MS 3000u          // N3_EF_CLEAN: a dead one fades this long after its death ..
+#define EN_FADED_MS 6000u         // .. and is deleted this long after that (as the bosses' autoclean)
+#define EN_MISS_MS 300u           // not in the actor table for this long = gone; one look that missed it is not enough
 #define EN_KEEP_MS 10000u         // a finished entry stays readable this long
 
 typedef struct {
@@ -27,11 +31,18 @@ typedef struct {
     int reqd;               // 1 = holds one Load::Character ref
     int remove;             // enemy_remove asked
     int late;               // 1 = it had no place at first
+    int way, force;         // EN_WAY_*: how it was built; force = the test command's wish (0 = the normal choice)
+    int knows;              // N3_EF_KNOWS: EN_KNOW_* (enemies_ready_calc.h)
+    int again; uint64_t tAsk;  // N3_EF_KNOWS: how often it had forgotten the player and was told anew / when it was asked last
+    int told;               // the state its group was told last (EnTally)
+    float at[4], from[4]; int moved;  // where it stands / where it first stood / the farthest it got from there (cm)
+    uint64_t hp, hpMax, tMiss, tFade;
     uint64_t tStart, tOwn, tCreated, tAlive, tDead, tEnd;  // tStart 0 = still waiting in the queue
     char tag[16];
 } EnSlot;
 typedef struct { EnSlot s[EN_MAX]; int nextId; } EnTable;
 
+enum { EN_WAY_NONE = 0, EN_WAY_OWNER = 1, EN_WAY_PLAYER = 2, EN_WAY_FREE = 3 };  // on a placement / on the player / without an owner
 static inline int EnDone(const EnSlot* s) { return s->state == N3_BS_GONE || s->state == N3_BS_FAILED; }
 static inline int EnLive(const EnSlot* s) { return s->id && !EnDone(s); }
 static inline int EnFree(const EnSlot* s, uint64_t now) { return !s->id || (EnDone(s) && !s->reqd && now >= s->tEnd + EN_KEEP_MS); }
@@ -55,7 +66,7 @@ static inline int EnQueue(EnTable* t, const N3EnemyReq* r, int n, int* ids, uint
         EnSlot* s = &t->s[i];
         if (!EnFree(s, now)) continue;
         memset(s, 0, sizeof *s);
-        s->id = ++t->nextId; s->state = N3_BS_LOADING;
+        s->id = ++t->nextId; s->state = s->told = N3_BS_LOADING;
         s->chr = r[k].chr; s->flags = r[k].flags; s->group = r[k].group; s->yaw = r[k].yaw; s->y = r[k].pos[1];
         memcpy(s->pos, r[k].pos, sizeof s->pos); memcpy(s->tag, r[k].owner, sizeof s->tag); s->tag[sizeof s->tag - 1] = 0;
         if (ids) ids[k] = s->id;
@@ -90,29 +101,16 @@ static inline int EnOwnerTaken(const EnTable* t, uint32_t owner) {
     for (int i = 0; owner && i < EN_MAX; ++i) if (EnLive(&t->s[i]) && t->s[i].owner == owner) return 1;
     return 0;
 }
-static inline int EnOwnerLoad(const EnTable* t, uint32_t owner) { int n = 0; for (int i = 0; owner && i < EN_MAX; ++i) n += EnLive(&t->s[i]) && t->s[i].owner == owner; return n; }
-static inline int EnHandleTaken(const EnTable* t, uint32_t h) { for (int i = 0; h && i < EN_MAX; ++i) if (EnLive(&t->s[i]) && t->s[i].handle == h) return 1; return 0; }
-// The slot of a further enemy on one owner (handle = slot << 28 | owner; boss_spawn.h CreateBossTeamOn). native = the slots the game uses
-// itself there (summoners; 0 = most), plus one: a call that finds them all taken gets the next number. busy = bit per slot somebody stands on.
-// 2..7 in turn (then 8..10), so that the handle of somebody who has just gone does not come back at once if there is another; 8..10 only when 2..7 are full (the game's own
-// largest summoner has 10). 0 = no room.
-#define EN_SLOT_TURN 7
-#define EN_SLOT_MAX 10
-static inline int EnSlotPick(int native, uint32_t busy, uint32_t turn) {
-    for (int part = 0; part < 2; ++part) {
-        const int lo = native + 2, a = part && lo <= EN_SLOT_TURN ? EN_SLOT_TURN + 1 : lo, n = (part ? EN_SLOT_MAX : EN_SLOT_TURN) - a + 1;
-        for (int i = 0; i < n; ++i) { const int d = a + (int)((turn + (uint32_t)i) % (uint32_t)n); if (!(busy >> d & 1)) return d; }
-    }
-    return 0;
-}
 // 0x3A..0x3D: the fixed placement ids the game gives raised revenants and helpers; an enemy built on a living one's id replaces him
 static inline int EnOwnerFixed(uint32_t owner) { return owner >= 0x3A && owner <= 0x3D; }
-// 1 = build now, 0 = wait, -1 = give up. picked 1 = only the player is left, who may own one; share = more than one (a free slot).
-static inline int EnOwnerDecide(const EnTable* t, const EnSlot* s, uint32_t picked, int playerBusy, int share, uint64_t now) {
-    if (picked > 1) return 1;
-    if (share && !playerBusy && EnOwnerTaken(t, 1)) return 1;  // waited once already
-    if (now - s->tOwn < EN_OWNER_WAIT_MS) return 0;
-    return playerBusy || (!share && EnOwnerTaken(t, 1)) ? -1 : 1;
+// EN_WAY_* = build now that way, 0 = wait, -1 = give up. picked 1 = no free placement; freeOk = the request without an owner is known on this
+// game version. The player owns one only without it: everything on him stands on a changed team field and he has one place.
+static inline int EnOwnerDecide(const EnTable* t, const EnSlot* s, uint32_t picked, int freeOk, int playerBusy, uint64_t now) {
+    if (s->force == EN_WAY_FREE) return freeOk ? EN_WAY_FREE : -1;
+    if (picked > 1 && s->force != EN_WAY_PLAYER) return EN_WAY_OWNER;
+    if (freeOk && !s->force) return EN_WAY_FREE;
+    if (s->force == EN_WAY_PLAYER ? !playerBusy && !EnOwnerTaken(t, 1) : now - s->tOwn >= EN_OWNER_WAIT_MS && !s->force && !playerBusy && !EnOwnerTaken(t, 1)) return EN_WAY_PLAYER;
+    return now - s->tOwn < EN_OWNER_WAIT_MS ? 0 : -1;
 }
 // The game has the actor, but has not put it anywhere yet: its height is 0. Seen 2026-12-24 with three ninjas (claws, tonfa, cestus) made 50 m and more from the player: 21 of 29,
 // of all others none of 291. That is no fall. 0 = it has its place, 1 = wait, 2 = it never got one: gone
@@ -120,6 +118,14 @@ static inline int EnPlace(const EnSlot* s, const float at[3], uint64_t now) {
     if (!(s->flags & N3_EF_FLOOR) || now - s->tAlive > EN_FLOOR_MS || at[1] > 1.0f || at[1] < -1.0f || s->pos[1] <= N3_EN_FALL_CM) return 0;
     return now - s->tAlive < EN_PLACE_MS ? 1 : 2;
 }
+// N3_EF_CLEAN: 0 = nothing, 1 = fade it now, 2 = delete it now
+static inline int EnClean(const EnSlot* s, uint64_t now) {
+    if (!(s->flags & N3_EF_CLEAN) || s->state != N3_BS_DEAD) return 0;
+    if (!s->tFade) return now >= s->tDead + EN_FADE_MS;
+    return now >= s->tFade + EN_FADED_MS ? 2 : 0;
+}
+// the actor is not in the table: 1 = gone
+static inline int EnMissing(EnSlot* s, uint64_t now) { if (!s->tMiss) s->tMiss = now; return now - s->tMiss >= EN_MISS_MS; }
 // N3_EF_FLOOR: 0 = fine, 1 = under the floor but too fresh to delete, 2 = delete now
 static inline int EnFloor(const EnSlot* s, float y, uint64_t now) {
     if (!(s->flags & N3_EF_FLOOR) || now - s->tAlive > EN_FLOOR_MS || !(y <= s->pos[1] - N3_EN_FALL_CM)) return 0;

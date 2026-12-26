@@ -24,7 +24,7 @@
 #include "n3svc.h"
 
 #define N3_FRAMES_SVC "frames"
-#define N3_FRAMES_VERSION 1
+#define N3_FRAMES_VERSION 2  // 2: clock_hold, clock_state
 
 // caps: what resolved on this game version
 #define N3FR_CAP_PROBE 0x1u    // hit-record setup hook 2B4A3C in
@@ -35,6 +35,10 @@
 #define N3FR_NEED_BOSSES 0x1u  // track the boss slots (and install the probe hook)
 #define N3FR_NEED_PLAYER 0x2u  // track the player's action runs too
 #define N3FR_NEED_KIFLAG 0x4u  // install the Ki pulse flag hook
+
+// clock_hold / clock_state: the fight is held
+#define N3FR_CLOCK_FROZEN 0x1  // the fight stands still: clocks that measure it stop
+#define N3FR_CLOCK_STEP 0x2    // one step of it runs inside the freeze: those clocks run for the step
 
 #define N3FR_SLOTS 26          // boss slots A..Z
 #define N3FR_PLAYER 26         // fp index of the player
@@ -70,6 +74,10 @@ typedef struct N3FramesApi {
     const volatile void* ki_flag;
     // [Debug] FrameProbe log lines on / off (the Frame Meter's debug key; log only)
     void (*log_set)(int on);
+    // ---- v2 (check N3_SVC_HAS(api, N3FramesApi, clock_state)). Any thread. Whoever stops the fight on purpose (a freeze, a frame step) says so, when it
+    // changes; whoever measures the fight asks. The answer is everybody's N3FR_CLOCK_* together and names nobody. The game's own pause is not in it.
+    int (*clock_hold)(const char* owner, int state);  // N3FR_CLOCK_*, 0 = lets go. 1 = taken, 0 = no name or no room
+    int (*clock_state)(void);
 } N3FramesApi;
 N3_SVC_ASSERT_HDR(N3FramesApi);
 #endif

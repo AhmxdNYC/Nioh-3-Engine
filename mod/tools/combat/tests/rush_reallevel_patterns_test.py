@@ -28,8 +28,10 @@ IDIOM = ("89 47 34 41 B8 88 00 00 00 48 8D 4D ?? E8 ?? ?? ?? ?? 48 8D 4D ?? E8 ?
          "48 8D 4D ?? E8 ?? ?? ?? ?? 48 8D 4F 38 E8 ?? ?? ?? ?? 48 8D 8F 98 00 00 00 E8 ?? ?? ?? ?? E8 ?? ?? ?? ??")
 IDIOM_CALLS = [(22, "StatusCtxCtor"), (33, "StatusRecompute"), (42, "StatusCtxDtor"), (51, "HpFillToMax"), (63, "KiFillToMax"), (68, "KiRegenRate")]
 a = sys.argv[1:]
-DUMPS = {"3.00.02": pathlib.Path(a[0] if len(a) > 0 else r"D:\nioh3-re\exe-dlc2-30002\Nioh3.dump.exe"),
-         "3.00.01": pathlib.Path(a[1] if len(a) > 1 else r"D:\nioh3-re\exe-dlc2-day1\Nioh3.dump.exe")}
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "common/tests"))
+import game_dumps  # noqa: E402
+DUMPS = {"3.00.02": pathlib.Path(a[0]) if len(a) > 0 else game_dumps.V30002,
+         "3.00.01": pathlib.Path(a[1]) if len(a) > 1 else game_dumps.V30001}
 bad = 0
 
 
@@ -119,8 +121,7 @@ def main():
         cs = None
         print("rush_reallevel_patterns_test: capstone missing, wildcard check skipped")
     for name, path in DUMPS.items():
-        if not path.exists():
-            print("rush_reallevel_patterns_test: %s dump %s missing, skipped" % (name, path))
+        if not game_dumps.there(path):
             continue
         with open(path, "rb") as f:
             img = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)

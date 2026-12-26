@@ -128,7 +128,7 @@ def build(mutants):
 
 def build_host():
     inputs = [ge.T / "waits_host.cpp", ge.T / "golden_host.cpp"] + [ge.ROOT.parent / p for p in (
-        "n3engine/src/core_api.h", "shared/fp_ctx_keys.h", "perf/fgpace.h", "shared/abi/present_abi.h", "shared/abi/probe_abi.h")]
+        "n3engine/src/core_api.h", "perf/fgpace.h", "shared/abi/present_abi.h", "shared/abi/probe_abi.h")]
     ge.once("waits_host", inputs, r"cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /wd4505 /permissive- /DUNICODE /D_UNICODE tests\waits_host.cpp "
             r"/Fobuild\golden\ /Febuild\golden\waits_host.exe /link dbghelp.lib shell32.lib advapi32.lib user32.lib winhttp.lib", ge.OUT / "waits_host.exe")
 

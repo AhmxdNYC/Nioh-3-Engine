@@ -49,9 +49,11 @@ static bool BuildRepl(Item& it) { it.repl.assign(it.s->len, 0x90); return true; 
 
 static bool g_stubUncertain = false;
 static volatile LONG g_attempts = 0;
-static bool CensusAttempt(const codepatch::FreezeGuard& g, std::vector<Item*>&, std::vector<meshletwait::Site>&, NextThreadFn, DWORD, DWORD, MWInstallDiag&,
+static bool g_censusFits = true;  // every site was handed over with the bytes that are really there
+static bool CensusAttempt(const codepatch::FreezeGuard& g, std::vector<Item*>&, std::vector<meshletwait::Site>& sites, NextThreadFn, DWORD, DWORD, MWInstallDiag&,
                           bool* uncertain, bool* stop) {
     if (g) InterlockedIncrement(&g_attempts);
+    for (const meshletwait::Site& s : sites) g_censusFits = g_censusFits && memcmp(s.address, s.original, s.size) == 0;
     *uncertain = g_stubUncertain;
     if (g_stubUncertain) *stop = true;
     return false;
@@ -76,6 +78,7 @@ static void Case(const char* what, const char* group, Writer w, bool* flag, bool
     Item it;
     it.s = &site;
     it.addr = code + 16;
+    it.seen.assign(it.addr, it.addr + 8);
     std::vector<Item*> items{&it};
     g_mwInstallUncertain = mwBefore;
     g_rdInstallUncertain = rdBefore;
@@ -103,6 +106,7 @@ static DWORD WINAPI Apply(void* writer) {
     Item it;
     it.s = &site;
     it.addr = g_page;
+    it.seen.assign(it.addr, it.addr + 8);
     std::vector<Item*> items{&it};
     bool uncertain = false;
     g_stubUncertain = false;
@@ -133,6 +137,24 @@ static void Waits(const char* what, bool census) {
 static void Check(bool ok, const char* what) {
     if (!ok) ++g_fail;
     printf("%s %s\n", ok ? "ok  " : "FAIL", what);
+}
+// Another game version: the place holds the same call with another distance than patches.json. The Census writer (MW, AW, AX, PD, RD) must
+// get the bytes that are there; with patches.json's it refused all of them on 3.00.01.
+static void OtherGameVersion() {
+    static const uint8_t orig[6] = {0xFF, 0x15, 1, 2, 3, 4};
+    static const gen::Site site{"MWR", orig, 6};
+    static uint8_t code[16] = {0xFF, 0x15, 9, 8, 7, 6};
+    Item it;
+    it.s = &site;
+    it.addr = code;
+    it.seen.assign(code, code + 6);
+    std::vector<Item*> items{&it};
+    bool uncertain = false;
+    g_stubUncertain = false;
+    g_censusFits = true;
+    g_attempts = 0;
+    ApplyBatch("MW", items, Writer::Census, &uncertain);
+    Check(g_censusFits && g_attempts > 0, "a call with this version's distance is accepted by the Census writer");
 }
 static void SharedPlaceAndProtection() {
     static const uint8_t orig[8] = {1, 2, 3, 4, 5, 6, 7, 8};
@@ -173,6 +195,7 @@ static void OnePage(const char* what, bool census, bool third) {
     Item it[3];
     for (Item& i : it) i.s = &site;
     it[0].addr = p, it[1].addr = p + 64, it[2].addr = none;
+    for (int i : {0, 1}) it[i].seen.assign(it[i].addr, it[i].addr + 8);
     std::vector<Item*> items{&it[0], &it[1]};
     if (third) items.push_back(&it[2]);
     bool uncertain = false;
@@ -188,6 +211,7 @@ static void OnePage(const char* what, bool census, bool third) {
 
 int main() {
     SharedPlaceAndProtection();
+    OtherGameVersion();
     Case("RD uncertain, MW clean", "RD", Writer::Census, &g_rdInstallUncertain, false, false, true, "UNRESOLVED rollback/cache flush");
     Case("RD clean failure after MW was uncertain", "RD", Writer::Census, &g_rdInstallUncertain, true, false, false, "no writes retained");
     Case("MW uncertain", "MW", Writer::Census, &g_mwInstallUncertain, false, false, true, "UNRESOLVED rollback/cache flush");

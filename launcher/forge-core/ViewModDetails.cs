@@ -26,9 +26,16 @@ namespace Shrine {
                 d.SettingsTip = "Open " + own.Count + " settings for " + row.Name + " (" + (own.Count > 0 ? own[0].IniDisplay : settings.IniDisplay) + ")";
                 d.SettingsLink = new ForgeLink { Page = ForgeLink.Settings, Target = settings.Id };
             }
+            if (Library.IsTrialsMod(item) && !item.Conflict) {
+                d.FolderText = "Open trials folder";
+                d.FolderTip = "Your combos are here, one small text file each. Send one to a friend. To add one you got, drop it on this window.";
+                d.OpenFolder = delegate { OpenTrials(item); };
+            }
             var issue = compat.ForMod(item.Name);
             if (issue != null && !item.Enabled) { d.Badge = issue.Badge; d.BadgeTip = issue.Detail; }
             bool showFile = Session.Names.HasCustom(item.Name) || !string.Equals(row.Name, item.Name, StringComparison.OrdinalIgnoreCase);
+            d.Files = ModFacts.FilesOf(Session.Library, item).Select(ForgePath.Shown).ToList();
+            d.FilesText = d.Files.Count == 0 ? null : d.Files.Count + (d.Files.Count == 1 ? " file" : " files");
             if (item.Conflict) {
                 d.FileText = showFile ? item.Name : null;
                 d.ClashText = ModFacts.ClashTitle(item);
@@ -104,7 +111,7 @@ namespace Shrine {
             BodyPartMasks.ModBits(Session.Root, outfit, out modHide, out modShow, out applies);
             Func<BodyRegions.Region, bool> changed = r => BodyRegions.ModeOf(r, outfit.BodyHide, outfit.BodyShow) != BodyMode.Auto;
             int count = BodyRegions.All.Count(changed);
-            var body = new OutfitBody {
+            var body = new OutfitBody(bodyTabs, row.Item.Name) {
                 TabText = count > 0 ? "Body · " + count : "Body", TabTip = "Hide or show body parts under this outfit (arms, hands, legs, feet, torso...)",
                 Note = "Auto = the outfit mod's own mask. Hide / Show override it for this outfit" + (row.Item.Enabled ? "; applied right away (close Nioh 3 first)." : "; used when you turn the outfit On."),
                 Warning = applies ? null : "This outfit has no body mask and no known armor it replaces, so these settings have nothing to apply to.",

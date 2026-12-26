@@ -54,22 +54,36 @@
     "threads"
    ]
   },
+  "General.BitFlipGuard": {
+   "own": [
+    "call:AddVectoredExceptionHandler",
+    "threads"
+   ]
+  },
+  "General.GadgetListGuard": {
+   "own": [
+    "call:AddVectoredExceptionHandler",
+    "threads"
+   ]
+  },
+  "General.UiNodeGuard": {
+   "own": [
+    "call:AddVectoredExceptionHandler",
+    "threads"
+   ]
+  },
   "General.BannerGuard": {
    "own": [
     "write:+58AE96"
    ]
   },
   "General.ControllerFeatures": {
-   "own": [
-    "call:core.ctx_set",
-    "write:+1B59F10"
-   ],
    "dependants": {
     "group:HV": "the controller part owns HV",
     "write:HV/HV": "the controller part owns HV",
     "state:hv_*": "the controller part owns HV",
     "group:X1": "the controller part owns X1",
-    "write:X1/X1": "the controller part owns X1",
+    "write:X1/*": "the controller part owns X1",
     "state:x1_*": "the controller part owns X1",
     "state:lat_ik": "the controller part owns IK",
     "write:+32C030": "the controller part owns HoldKeyGap"
@@ -101,12 +115,18 @@
   "General.PadListGuard": {
    "own": [
     "threads",
+    "write:+1B95297",
     "write:+214F0C",
     "write:+2150B1",
     "write:+2151E0",
     "write:+215857",
     "write:+2158EB",
+    "write:+215C9E",
+    "write:+215CB5",
+    "write:+21650A",
+    "write:+216521",
     "write:+4E3F4B",
+    "write:+4E3FAA",
     "write:+4E466E",
     "write:+4E49F0",
     "write:+4E4A76",
@@ -136,11 +156,6 @@
   "General.ResInfoGuard": {
    "own": [
     "write:+31ABC"
-   ]
-  },
-  "Menu.Enabled": {
-   "own": [
-    "threads"
    ]
   },
   "Patches.AABB": {
@@ -186,6 +201,13 @@
     "write:+9CA58"
    ]
   },
+  "Patches.CLS": {
+   "own": [
+    "group:CLS",
+    "state:cls_*",
+    "write:CLS/*"
+   ]
+  },
   "Patches.CP": {
    "own": [
     "state:cp_enable"
@@ -201,6 +223,12 @@
   "Patches.DL": {
    "own": [
     "state:dl_enable"
+   ]
+  },
+  "Patches.DPW": {
+   "own": [
+    "group:DPW",
+    "write:DPW/*"
    ]
   },
   "Patches.DQ": {
@@ -333,13 +361,19 @@
     "write:LC/*"
    ],
    "dependants": {
-    "call:core.ctx_set": "ef.loader_cap: Streaming reads the loader cap LC asks for (16 or 10)"
+    "call:core.ctx_set": "start.loader_cap: load statistics read the loader cap LC asks for (16 or 10)"
    }
   },
   "Patches.LK": {
    "own": [
     "group:LK",
     "write:LK/*"
+   ]
+  },
+  "Patches.GCV": {
+   "own": [
+    "group:GCV",
+    "write:GCV/*"
    ]
   },
   "Patches.LRL": {
@@ -359,6 +393,7 @@
    "own": [
     "group:M1",
     "state:m1_*",
+    "state:m1c_resume",
     "write:M1/*"
    ]
   },
@@ -448,6 +483,27 @@
    "own": [
     "group:PFG",
     "write:PFG/*"
+   ]
+  },
+  "Patches.VST": {
+   "own": [
+    "group:VST",
+    "state:vst_*",
+    "write:VST/*"
+   ]
+  },
+  "Patches.MPT": {
+   "own": [
+    "group:MPT",
+    "state:mpt_*",
+    "write:MPT/*"
+   ]
+  },
+  "Patches.PGR": {
+   "own": [
+    "group:PGR",
+    "state:pgr_*",
+    "write:PGR/*"
    ]
   },
   "Patches.PJ": {
@@ -551,6 +607,12 @@
     "group:TSQ",
     "state:tsq_*",
     "write:TSQ/*"
+   ]
+  },
+  "Patches.UQ": {
+   "own": [
+    "write:+470450",
+    "write:+4706B0"
    ]
   },
   "Patches.UTM": {
@@ -657,6 +719,13 @@
     "state:vrr_hsOn"
    ]
   },
+  "VRR.RealTick": {
+   "own": [
+    "group:VRR real ticks",
+    "write:VRRTICK/*",
+    "state:tick_*"
+   ]
+  },
   "Patches.PTS": {
    "own": [
     "write:+1C73D2D"
@@ -676,6 +745,13 @@
   "Patches.PrioFix": {
    "own": [
     "write:+3241E80"
+   ]
+  },
+  "Patches.SJW": {
+   "own": [
+    "group:SJW",
+    "state:sjw_*",
+    "write:SJW/*"
    ]
   }
  }

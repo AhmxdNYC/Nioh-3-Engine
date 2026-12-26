@@ -130,7 +130,7 @@ int main(int argc, char** argv) {
             CHECK(r.x + r.w <= k->atlasW && r.y + r.h <= k->atlasH);
             CHECK(r.cx >= -1.01f && r.cy >= -0.01f && r.cx + r.w <= k->canvasW + 1.01f && r.cy + r.h <= k->canvasH + 0.5f);
         }
-    CHECK(kSkin_dualsense.s[S_TOUCH].w && kSkin_dualsense.s[S_A].w && !kSkin_xbox.s[S_TOUCH].w && kSkin_xbox.s[S_A].w);  // Xbox: coloured resting letters since human #38760
+    CHECK(kSkin_dualsense.s[S_TOUCH].w && kSkin_dualsense.s[S_A].w && !kSkin_xbox.s[S_TOUCH].w && kSkin_xbox.s[S_A].w);  // Xbox: coloured resting letters
 
     // DualSense idle: body first (whole canvas), unlit A/B/X/Y and both sticks; nothing lit
     const State idle;

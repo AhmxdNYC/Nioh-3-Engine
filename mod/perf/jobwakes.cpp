@@ -12,6 +12,7 @@
 #include "../shared/ef/jobwakes.h"
 #include "../Nioh3EngineFix/src/patcher.h"
 #include "../shared/pattern_skip.h"
+#include "../shared/ef/waitspin.h"
 
 extern "C" {
 extern uint32_t wk_rescued;  // wkgate.asm; #183411 head re-check keeps
@@ -85,7 +86,7 @@ extern "C" BOOL WgWake(HANDLE ev, uint8_t* slot) {
     uint8_t* pool = slot ? *reinterpret_cast<uint8_t* volatile*>(slot + 0x440) : nullptr;
     if (!WgIndex(slot, pool, p, i)) return setEvent(ev);
     WgPoolState& ps = g_wgPool[p];
-    if (g_wgEnable) {
+    if (g_wgEnable && !(waitspin::autoGate && waitspin::gate.Free())) {  // WG_Auto: with a processor free the wake is worth having
         InterlockedIncrement64(&g_wgCalls);
         // plain load, ordered after the game's lock cmpxchg on the target (and so after the caller's job push)
         if (ps.pending >= g_wgMax) {
@@ -285,9 +286,20 @@ void LoadWGTuning(const ef::LoadCtx& lc) {
     const auto& I = lc.num;
     c.wgMaxPending = std::clamp(I(L"Tuning", L"WG_MaxPending", c.wgMaxPending), 1, 8);
     c.wgWindowUs = std::clamp(I(L"Tuning", L"WG_WindowUs", c.wgWindowUs), 100, 100000);
+    c.wgAuto = std::clamp(I(L"Tuning", L"WG_Auto", c.wgAuto), 0, 1);
+}
+bool TuneWG(const char* key, const char* val, char* reply, size_t n) {
+    if (_stricmp(key, "WG_Auto") != 0) return false;
+    if (strcmp(val, "0") != 0 && strcmp(val, "1") != 0) { snprintf(reply, n, "WG_Auto must be 0 or 1 (got %s)", val); return false; }
+    if (!s_wgDone) { snprintf(reply, n, "WG_Auto needs [Patches] WG = 1 or 2 at the start of the game"); return false; }
+    InterlockedExchange(&waitspin::autoGate, atoi(val));
+    snprintf(reply, n, "WG_Auto = %s", val);
+    Log("LIVE tuning: %s", reply);
+    return true;
 }
 void InstallWG(const ef::InstallCtx&) {
     const Settings& cfg = set;
+    if (cfg.wg && cfg.wgAuto) InterlockedExchange(&waitspin::autoGate, 1);
     if (s_wsDone && wg_installed)
         Log("WG: wake gate on the wake-one sites 48C6B / 48D06 installed (switch %s, MaxPending %ld, window %d us); worker "
             "sleep 1A6BC35 wrapped", g_wgEnable ? "ON" : "off", g_wgMax, cfg.wgWindowUs);
@@ -475,7 +487,7 @@ void StartWkRate() {
 
 const ef::Feature kWK = {"WK", &LoadWK, &InstallWK, nullptr, &RateWK};
 const ef::Feature kWS = {"WS", &LoadWS, &InstallWS, nullptr, nullptr, nullptr, &kRowWS, 1};
-const ef::Feature kWG = {"WG", &LoadWG, &InstallWG, nullptr, nullptr, nullptr, &kRowWG, 1};
+const ef::Feature kWG = {"WG", &LoadWG, &InstallWG, nullptr, nullptr, &TuneWG, &kRowWG, 1};
 const ef::Feature kWGTuning = {"WG", &LoadWGTuning};
 const ef::Feature kED = {"ED", &LoadED, &InstallED, nullptr, nullptr, nullptr, &kRowED, 1};
 const ef::Feature kRWb = {"RWb", &LoadRWb, &InstallRWb};

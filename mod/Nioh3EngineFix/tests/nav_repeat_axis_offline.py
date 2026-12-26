@@ -9,7 +9,7 @@ import sys
 root = Path(__file__).resolve().parents[1]
 source = menu_src.unit()
 start = source.index('uint32_t NavRepeat(')
-body = source[start:source.index('\nvoid OnPresentImpl()', start)]
+body = source[start:source.index('\n}\n', start) + 3]  # this one function; what stands after it changes
 test = r'''
 #include <cstdint>
 #include <cstdio>

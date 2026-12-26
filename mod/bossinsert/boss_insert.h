@@ -216,43 +216,6 @@ static void BiNearAdd(BiNear* l, int* n, int cap, float d2, uint32_t key, uint64
 // A row found for a placement gadget is only trusted when its type (row+0x08) is the type in the gadget's key; anything else is
 // the default-set fallback or a stale row (counted as a mismatch, never used for a position).
 static int BiRowMatches(uint32_t keyType, int32_t rowType) { return keyType && rowType > 0 && (uint32_t)rowType == keyType; }
-// TASK #154173 (boss-insert rewards, universal-optimizer docs/dev/boss-insert-rewards.md s.6 item 4): log-only reward probe.
-// [BossInsert] RewardProbe 1 (default 0 = off) hooks the drop context build DropCtxBuild 54E728, the item roll DropRoll 9D92B0,
-// the amrita grant AmritaGrantCompute 6251A0 and its stat call KillAmritaStat 622F3C, and logs for the inserted boss's kill: drop
-// table id (ctx+0x40) and its tier, the boss bonus table (ctx+0xD0), the rolled item ids, and the amrita amount. Up to
-// BI_RP_NATIVE_LOGS kills of other boss-flagged actors (actor+0x893) are logged too, as the native baseline to compare against.
-#define BI_RP_NATIVE_LOGS 8
-#define BI_RP_ITEM_STRIDE 0xE8u   // DropGrant 625954 walks the rolled list with add rbx,0E8h; u16 item id at +0
-#define BI_RP_MAX_ITEMS 256u      // a longer (or misaligned) list is treated as a bad read (fail closed)
-// Which drop tier the context table id came from: rec+0x19C + 4*tier for tier 0..6 (DropTableForTier 54CC7C). -1 = none of them
-// (actor+0xAB58 override, type 0x43 table, or the 0x9CE player-side table).
-static int BiRpTier(uint32_t table, const uint32_t tiers[7]) {
-    for (int i = 0; i < 7; ++i) if (tiers[i] && tiers[i] == table) return i;
-    return -1;
-}
-// Watch decision for one drop/amrita call. 1 = the inserted boss; 2 = a native boss kill inside the baseline budget: a new boss-flagged
-// actor spends one (*nativeLeft) and becomes *lastNative, so its ctx, roll and amrita calls are one kill; 0 = not logged.
-// *lastNative = 0 + spend 0 when the caller only asks (spend = 0, the roll hook).
-static int BiRpWatch(uint64_t actor, uint64_t inserted, int bossFlag, uint64_t* lastNative, int* nativeLeft, int spend) {
-    if (!actor) return 0;
-    if (inserted && actor == inserted) return 1;
-    if (*lastNative && actor == *lastNative) return 2;
-    if (!spend || !bossFlag || *nativeLeft <= 0) return 0;
-    --*nativeLeft; *lastNative = actor; return 2;
-}
-// Rolled item list [b, e) (stride BI_RP_ITEM_STRIDE, u16 id at +0): copies up to max ids, *total = entries. 0 = bad list / read fault.
-static int BiRpItems(BiRdFn rd, uint64_t b, uint64_t e, uint16_t* ids, unsigned max, unsigned* total) {
-    *total = 0;
-    if (!b && !e) return 1;
-    if (!b || e < b || (e - b) % BI_RP_ITEM_STRIDE || (e - b) / BI_RP_ITEM_STRIDE > BI_RP_MAX_ITEMS) return 0;
-    unsigned n = (unsigned)((e - b) / BI_RP_ITEM_STRIDE);
-    for (unsigned i = 0; i < n; ++i) {
-        uint16_t id = 0;
-        if (!rd(b + (uint64_t)i * BI_RP_ITEM_STRIDE, &id, 2)) return 0;
-        if (i < max) ids[i] = id;
-    }
-    *total = n; return 1;
-}
 // TASK #154174: two boss bars at once ([BossInsert] TwoBars, default 0 = old: one bar, a new request hides the old one).
 // Static map (dump): ShowBossGauge 1D115D4(id0, id1, id2) -> BossGaugeSetup 1D05824(hud, id0, id1, id2) clears the row vector
 // (hud+0x3C0, row 0x60) and calls AddBossGaugeRow 1CE7C6C once per id (id 0 skipped, a FindWrapper miss / dead / 4892A8-blocked

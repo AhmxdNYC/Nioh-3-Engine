@@ -1,6 +1,7 @@
 @echo off
 rem Common loader Nioh3Engine.asi + Common/Core.dll (rewrite step 1, #162900, rebased #195379).
 rem Source is mod/n3engine, not mod/Common: that path collides with mod/common on Windows.
+call "%~dp0..\shared\link_check.bat" "%~dp0." || exit /b 1
 setlocal
 cd /d "%~dp0"
 where cl >nul 2>nul && goto :have
@@ -41,6 +42,8 @@ where py >nul 2>nul && py -I tests\test_mod_order.py ..\..\ || exit /b 1
 rem mod combos: Combo= parsing, the lit / dim / hidden rule, the built-in list, every shipped Combo= names a real module
 cl %CF% /Febuild\combos_test.exe tests\combos_test.cpp || exit /b 1
 build\combos_test.exe || exit /b 1
+cl %CF% /Febuild\retired_test.exe tests\retired_test.cpp || exit /b 1
+build\retired_test.exe || exit /b 1
 where py >nul 2>nul && py -I tests\test_mod_combos.py ..\..\ || exit /b 1
 rem TASK #197722: automatic Mods-menu tabs from other mods' ini/yaml (parser + byte-exact writes)
 cl %CF% /UNDEBUG /Febuild\autocfg_test.exe ..\shared\tests\autocfg_test.cpp || exit /b 1
@@ -69,11 +72,23 @@ cl %CF% /Febuild\layout_smoke.exe tests\layout_smoke.cpp kernel32.lib || exit /b
 build\layout_smoke.exe %SR% || exit /b 1
 rem the shipped manifests give the load order and on / off states the loader had as a list in the code
 %SR%\loader_smoke.exe order || exit /b 1
+rem the same with a drop-in plugin on: the BeforeGame=1 mods are in front of it, Diagnostics and FramePacing still in front of Engine Fix
+(echo [Mods])> %SR%\Nioh3Engine.ini
+%SR%\loader_smoke.exe order build\stub_plugin.dll || exit /b 1
+rmdir /s /q %SR%\plugins
 (echo [Mods])> %SR%\Nioh3Engine.ini
 rem made-up mods dropped into Mods\ and Performance\: loaded by their manifest alone (their Mods page rows: release/tests/test_mods_list.py)
 %SR%\loader_smoke.exe drop build\stub_plugin.dll || exit /b 1
 rmdir /s /q %SR%\Performance\DropPerf %SR%\Mods\DropMod %SR%\Mods\DropLive %SR%\Mods\DropOff %SR%\Mods\DropClean %SR%\Mods\DropNeeds %SR%\Mods\DropPlug %SR%\Mods\DropPlug2
 del /q %SR%\Mods\Weather\manifest.ini
+(echo [Mods])> %SR%\Nioh3Engine.ini
+rem a made-up pair of mods with one Combo= line and one N3ComboBind call: a row in Core's list and a live switch; the same with the Mod Combos
+rem DLL if it is built
+cl %CF% /LD /Febuild\stub_combo.dll tests\stub_combo.cpp /link kernel32.lib || exit /b 1
+%SR%\loader_smoke.exe combos build\stub_combo.dll || exit /b 1
+if exist ..\modcombos\build\Nioh3ModCombos.dll (%SR%\loader_smoke.exe combos build\stub_combo.dll ..\modcombos\build\Nioh3ModCombos.dll || exit /b 1)
+for %%d in (PairA PairB) do rmdir /s /q %SR%\Mods\%%d
+for %%f in (manifest.ini Nioh3ModCombos.ini ModCombos.dll) do if exist %SR%\Mods\ModCombos\%%f del /q %SR%\Mods\ModCombos\%%f
 (echo [Mods])> %SR%\Nioh3Engine.ini
 rem report #303: copies in scripts\ + update\ (game folder loaded first, then last): one active, two inert, both moved aside
 %SR%\loader_smoke.exe dupe || exit /b 1
@@ -114,6 +129,25 @@ for %%m in (reports none) do (
     rmdir /s /q %SR%\Mods\Tools %SR%\plugins
     for %%d in (DllFault DllProbe DllRefuse InitFault InitOver ZLast) do rmdir /s /q %SR%\Mods\%%d
 )
+rem a tool with Tell= that cannot run: the player gets one message box, unless he has switched off what it does
+for %%m in (missing broken dllfault initfault refuse off fine silent) do (
+    %SR%\loader_smoke.exe tell build\stub_fault.dll %%m || exit /b 1
+    rmdir /s /q %SR%\Mods\Tools
+)
+rem the wait of those mods for the plugins, against a made-up Core (..\shared\plugins_wait.h)
+%SR%\loader_smoke.exe pwait || exit /b 1
+rem the game's main waits for the modules with BeforeGame=1 (src\startgate.h)
+cl %CF% /LD /Febuild\stub_gate.dll tests\stub_gate.cpp /link kernel32.lib || exit /b 1
+for %%c in (slow never loading off missing crash tool none plugins plugslow plugrefuse plugcrash order flip later laternone lateroff laterhost laterrefuse latercrash latermutex laterlimit delay delayplug delaylimit delaynowait delaynone delayjunk box boxplug lock nocall) do (
+    (echo [Mods])> %SR%\Nioh3Engine.ini
+    del /q %SR%\Nioh3Engine.log 2>nul
+    %SR%\loader_smoke.exe gate build\stub_gate.dll %%c || exit /b 1
+    if exist %SR%\dinput8.dll del /q %SR%\dinput8.dll
+    if exist %SR%\plugins rmdir /s /q %SR%\plugins
+    if exist %SR%\Mods\Tools rmdir /s /q %SR%\Mods\Tools
+    for /d %%d in (%SR%\Mods\Gate*) do rmdir /s /q %%d
+)
+(echo [Mods])> %SR%\Nioh3Engine.ini
 rem report #304: a mod loaded without what its manifest Requires= (or n3requires.h) names gets one WRN line
 %SR%\loader_smoke.exe req || exit /b 1
 rmdir /s /q %SR%\Mods\Needy

@@ -268,6 +268,36 @@ static void FmPaint(HDC dc, int w, int h, int H) {
     RestoreDC(dc,panelClip);
 }
 
+static FmPlace FmPlaceMeter(int W, int H, int scale, int px, int py) {
+    const int s = FmScaleClamp(scale), sw = W * s / 100, sH = H * s / 100;
+    int cw, barH, lineH, pad; FmGeom(sw, sH, &cw, &barH, &lineH, &pad);
+    const int contentW = g_pst.v[PS_FRAME_STYLE] ? FmRingContentWidth(sw, sH) : cw * FM_DISPLAY_CELLS + lineH * 3 + pad * 2;
+    return FmPlaceRect(W, H, s, px, py, FmDrawHeight(sw, sH), contentW);
+}
+// The same, and beside the open mod menu (menu = panel_beside.h N3MenuPlace) while it would lie over it: at the player's size when that fits, else the biggest that does
+// (not under the smallest the size row has). b->aside: 0 = at its own place, 1 = beside the menu, 2 = and smaller; the drawing gets one more line at the bottom for the note.
+typedef struct { int aside, noteX, noteH, notePx; } FmBeside;
+static FmPlace FmPlaceShown(int W, int H, int scale, int px, int py, const int menu[6], FmBeside* b) {
+    const int want = FmScaleClamp(scale); const BnGeo g = BnGeom(W, H, 0, 0);
+    memset(b, 0, sizeof *b);
+    for (int s = want;; s = s - 5 > 50 ? s - 5 : 50) {
+        FmPlace p = FmPlaceMeter(W, H, s, px, py);
+        const int sw = W * s / 100, sH = H * s / 100; int cw, barH, lineH, pad; FmGeom(sw, sH, &cw, &barH, &lineH, &pad);
+        int w = cw * FM_DISPLAY_CELLS + lineH * 3 + pad * 2;  // the rows; the rings' readout may be as wide
+        if (g_pst.v[PS_FRAME_STYLE]) { const int ring = FmRingContentWidth(sw, sH); if (ring > w || !g_pst.v[PS_FRAME_READOUT]) w = ring; }
+        const int note = N3StrokeWidth(g.fontPx) * (int)(sizeof N3_BESIDE_SMALL - 1), mid = p.x + p.w / 2;
+        int over, again;
+        BnBesideMenu(mid - w / 2, p.y, w, p.h, menu, W, H, g.fontPx, &over);
+        if (s == want && !over) return p;
+        if (w < note) w = note;
+        const int own = mid - w / 2, in = own > W - w ? W - w : own, x = BnBesideMenu(in > 0 ? in : 0, p.y, w, p.h, menu, W, H, g.fontPx, &over);
+        BnBesideMenu(x, p.y, w, p.h, menu, W, H, g.fontPx, &again);
+        if (again && s > 50) continue;
+        p.x += x - own; p.h += g.pitch; if (p.y + p.h > H) p.y = H > p.h ? H - p.h : 0;
+        b->aside = s < want ? 2 : 1; b->noteX = p.w / 2 - w / 2; b->noteH = g.pitch; b->notePx = g.fontPx;
+        return p;
+    }
+}
 #define FM_BG_ALPHA 0x73
 static void FmFinalizeAlpha(uint32_t* px,int w,int h) {
         const uint32_t key = 0x00FF00FFu;  // FM_KEY RGB(255,0,255) as 0x00RRGGBB

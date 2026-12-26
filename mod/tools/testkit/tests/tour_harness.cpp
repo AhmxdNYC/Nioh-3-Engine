@@ -39,6 +39,9 @@ __declspec(noinline) static uint64_t FakeBackup(uint64_t, uint64_t, uint64_t, ui
     return 0x55;
 }
 
+__declspec(noinline) static uint64_t FakeRolling(uint64_t a, uint64_t b, uint64_t c, uint64_t) { return a + b + c; }
+__declspec(noinline) static uint64_t FakeRestore(uint64_t a, uint64_t, uint64_t, uint64_t) { return a ^ 0xFF; }
+
 static void TestList() {
     int bad = -1;
     const std::string t =
@@ -127,7 +130,7 @@ static void TestSavePath() {
 static void TestThunks() {
     uint8_t* page = (uint8_t*)VirtualAlloc(nullptr, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
     TestThunkSet t2;
-    CHECK(page && TestBuildThunks(page, (void*)&FakeSave, (void*)&FakeBackup, &t2), "build thunks");
+    CHECK(page && TestBuildThunks(page, (void*)&FakeSave, (void*)&FakeBackup, (void*)&FakeRolling, (void*)&FakeRestore, &t2), "build thunks");
     if (!t2.sb1) return;
     using Save5 = uint64_t (*)(uint64_t, uint64_t, uint64_t, uint64_t, DWORD*);
     using Back4 = uint64_t (*)(uint64_t, uint64_t, uint64_t, uint64_t);
@@ -140,13 +143,18 @@ static void TestThunks() {
     CHECK((r & 0xFF) == 1 && g_saveCalls == s0 && *t2.sb1Count == 2, "SB1 blocked with a null err pointer");
     r = ((Back4)t2.sb2)(9, 8, 7, 6);
     CHECK((r & 0xFF) == 1 && g_backupCalls == b0 && *t2.sb2Count == 1, "SB2 blocked");
+    r = ((Back4)t2.rolling)(1, 2, 3, 4);
+    CHECK((r & 0xFF) == 1 && *t2.sb2Count == 2, "rolling backup blocked: al 1");
+    r = ((Back4)t2.restore)(1, 2, 3, 4);
+    CHECK((r & 0xFF) == 0 && *t2.sb2Count == 3, "restore menu blocked: al 0, the game's own 'failed'");
     *t2.block = 0;
     err = 77;
     r = ((Save5)t2.sb1)(0x100, 0x200, 0x400, 0x800, &err);
     CHECK(r == FakeSave(0x100, 0x200, 0x400, 0x800, nullptr) && err == 5 && g_saveCalls == s0 + 2 && *t2.sb1Count == 2,
           "SB1 off: the original runs with all five args");
     r = ((Back4)t2.sb2)(1, 2, 3, 4);
-    CHECK(r == 0x55 && g_backupCalls == b0 + 1 && *t2.sb2Count == 1, "SB2 off: the original runs");
+    CHECK(r == 0x55 && g_backupCalls == b0 + 1 && *t2.sb2Count == 3, "SB2 off: the original runs");
+    CHECK(((Back4)t2.rolling)(1, 2, 3, 4) == 6 && ((Back4)t2.restore)(1, 2, 3, 4) == 0xFE && *t2.sb2Count == 3, "rolling / restore off: the originals run");
     VirtualFree(page, 0, MEM_RELEASE);
 }
 

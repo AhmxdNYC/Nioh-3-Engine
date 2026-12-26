@@ -7,6 +7,7 @@
 //   * fuzz: random / garbage item ids, slots, looks, tsv text and table bytes never pass unless an independent oracle agrees,
 //     and never read out of bounds
 //   usage: outfits_tables_test <items.bin> <equip.bin> <outfits.tsv>
+#include "../outfitany_calc.h"
 #include "../outfits_core.h"
 
 #include <cstdio>
@@ -152,6 +153,42 @@ int main(int argc, char** argv) {
         if (!strcmp(list[i].slug, "2b-kaine")) CHECK(r.n == 1 && strstr(list[i].note, "Moutan Peony"));
     }
     CHECK(pieces >= 15);
+    // show on any armor (outfitany_calc.h), native outfits (this file) and outfits converted from Nioh 2 (the looks of the armor that the
+    // converter puts Okatsu, the twin-tails and Feixue on; launcher/shrine/armor_models.tsv.gz): each piece resolves for a woman to an item
+    // that shows exactly the outfit's look on her, and for a man to none, these are all women's outfits
+    {
+        std::vector<outfitany::ItemLook> items;
+        outfitany::ListItems(t, items);
+        CHECK(items.size() > 500);
+        static const char* const kNioh2 =
+            "outfit\tokatsu\tOkatsu (from Nioh 2)\tF\tr\t\t0df9:4f8b8045,2b2f:cfe9a49b,07b7:29cfb6d1,403b:83484049,09a9:c007d288\tlooks-checked\t\n"
+            "outfit\ttwintails\tTwin-Tails (from Nioh 2)\tF\tr\t\t0df9:4f8b8045\tlooks-checked\t\n"
+            "outfit\tfeixue\tFeixue (from Nioh 2)\tF\tr\t\t0df9:4f8b8045,2b2f:cfe9a49b,07b7:c150dd0b,403b:609a8a30,09a9:c007d288\tlooks-checked\t\n";
+        Outfit two[3];
+        CHECK(ParseList(kNioh2, two, 3) == 3);
+        int shown = 0, alt = 0;
+        for (int i = 0; i < n8 + 3; ++i) {
+            const Outfit& o = i < n8 ? list[i] : two[i - n8];
+            const Unsafe* u = i < n8 ? &bad : nullptr;
+            std::printf("any armor: %-34s", o.slug);
+            for (int g = 0; g < 5; ++g) {
+                const uint16_t id = outfitany::ItemFor(t, items, o, g, outfitany::kFemale, u);
+                CHECK(!outfitany::ItemFor(t, items, o, g, outfitany::kMale, u));
+                CHECK((id != 0) == PieceWearable(o, g));
+                if (!id) continue;
+                bool its = false;
+                for (int j = 0; j < o.nl; ++j) its |= o.look[j].slot == kArmorKeys[g] && o.look[j].key == lookOf(id, kItemFemale);
+                CHECK(its && orc.Ok(id, kArmorKeys[g]));
+                const uint32_t other = TW(t.items, kItemStride, (uint32_t)FindItem(t, id), kItemFemale + 2);
+                alt += other && other != 0xFFFFFFFFu;
+                std::printf(" %s=%04x", SlotName(kArmorKeys[g]), id);
+                ++shown;
+            }
+            std::printf("\n");
+        }
+        std::printf("any armor: %d pieces shown, %d of them have a second form\n", shown, alt);
+        CHECK(shown == pieces + 11);
+    }
     // the test7 crash pieces themselves: Thief's Gauntlets / Greaves are refused once their F look is unsafe
     {
         Outfit y{};

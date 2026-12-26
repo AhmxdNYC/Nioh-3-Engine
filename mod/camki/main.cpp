@@ -1,9 +1,10 @@
-// Nioh3CamKiProbe. F7 is read-only. An ini can set distance, lens, and a right/up camera position offset.
-// F7: snapshot A (stick LEFT), B (stick RIGHT), C (stick STILL), then a diff.
-// F8: dump the Ki-pulse ring after about 10 R1 pulses.
+// Nioh3CamKiProbe. An ini can set distance, lens, and a right/up camera position offset.
+// Two diagnostic keys, off until set in the ini or on Mod Forge's shortcuts page, both read-only:
+// DiagShotKey: snapshot A (stick LEFT), B (stick RIGHT), C (stick STILL), then a diff.
+// DiagKiKey: dump the Ki-pulse ring after about 10 R1 pulses.
 // Log: Nioh3CamKiProbe.log next to this ASI.
 //
-// Files: camera.cpp (the camera feature), screen.cpp (game screen open -> camera released), diag.cpp (F7/F8 research),
+// Files: camera.cpp (the camera feature), screen.cpp (game screen open -> camera released), diag.cpp (research),
 // hook.cpp (entry hooks), game.cpp (player), rt.cpp (log, safe memory), logic.h (pure helpers, tests/probe_test.cpp).
 #include "rt.h"
 
@@ -39,14 +40,15 @@ static void InstallHooks(uint64_t base) {
 
 static void LogBanner(void) {
     Log("==== %s ====", kVer);
-    Log("Stand still. F7 with the camera stick LEFT, then RIGHT, then STILL.");
-    Log("The camera search walks every private page in small slices, starting at the first F7 (GitHub #98). F7 does not hitch.");
-    Log("Then attack, tap R1 at short gaps, and press F8. KiTick floats are status+0x98.");
+    Log("Diagnostics: DiagShotKey and DiagKiKey in [CamKiProbe] are off unless you set a key (for example F7 and F8).");
+    Log("DiagShotKey: stand still, press it with the camera stick LEFT, then RIGHT, then STILL. The camera search starts at the first press (GitHub #98).");
+    Log("DiagKiKey: attack, tap R1 at short gaps, then press it. KiTick floats are status+0x98.");
     Log("Nioh3CamKiProbe.ini beside this ASI: CamDist 50..4000 (camera +B0), CamFovDeg 20..90 (camera +40, radians). A missing key stays on the game.");
     Log("CamYawDeg -180..180 and CamPitchDeg -80..80 orbit the eye around the look target at 243ed0 (return 2afc59). 0 or missing = today's camera. +290/+294 stay stick deltas.");
     Log("CamOffsetRight / CamOffsetUp (world units, same as CamDist, -400..400): move the eye and target together along the camera right and up vectors at 243ed0 (return 2afc59). 0 or missing = native camera.");
     Log("LockOnStrength 0..100 (missing = 100): scales the aim 2AB9F8 chases, only while camera+4D0 is set (gate 481290, target at state+AE0). 0 leaves that aim. 100 is the game. Free look is not changed.");
-    Log("Camera history: one CAM record a second, last 30 s go into every player report (no F7 needed, #123844).");
+    Log("Camera history: one CAM record a second, last 30 s go into every player report (no key needed, #123844).");
+    Log("LockOnPull -100..100 (missing = 0): scales the turn to the locked enemy at 2B2164. -100 no turn, 0 the game, 100 three times as fast, never past the enemy.");
     Log("Writes happen at the entry of 9565e4 (before the eye offset reads +B0) and again at the entry of 2b0e4c.");
     Log("A game menu, the equipment appearance screen, or photo mode releases those writes until the screen closes.");
 }

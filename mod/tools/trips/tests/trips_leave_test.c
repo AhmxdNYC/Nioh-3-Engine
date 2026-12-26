@@ -3,7 +3,7 @@
 // stashed the items while the guards did not work, and a switch into the dojo's world with no working guards. The whole tool on the fake
 // game image and script natives of trips_keepgear_test.c. Exit 0 = PASS.
 #include <windows.h>
-static DWORD g_skip; static DWORD TestTicks(void) { return GetTickCount() + g_skip; }
+static DWORD g_skip; static DWORD TestTicks(void) { return 0x10000000u + g_skip; }  // only the test moves it: a slow PC changes nothing
 #define GetTickCount TestTicks
 #define Sleep(ms) ((void)(g_skip += (DWORD)(ms)))  // nobody waits: the tool's clock jumps
 #define main keepgear_main
@@ -101,7 +101,7 @@ static void NoRow(void) {
     as_kg_worlds[DOJO] = 0; NativeTrip(M_DOJO); CHECK(!Ran(KIT) && g_val == N3TRIP_KEEPGEAR_SANDBOX); as_kg_worlds[DOJO] = 1;
 }
 // a switch into another world with no mission: the world's own script may take the gear
-static int g_warps; static void FakeWarp(uint8_t w, uint8_t j, uint32_t s, uint32_t m, void* p) { (void)w; (void)j; (void)s; (void)m; (void)p; ++g_warps; }
+static int g_warps; static void FakeWarp(uint8_t w, uint8_t j, uint32_t s, uint32_t m, void* p) { GAME_ALIGNED(p, 16); (void)w; (void)j; (void)s; (void)m; ++g_warps; }
 static void FakeNop(void) {}
 static int Switch(uint32_t mission) { memset(&g_xw, 0, sizeof g_xw); g_warps = 0; ArenaRow* r = FindRow(mission); const int ok = r && g_dr_api.Start(r, 1); CHECK(ok == g_warps); memset(&g_xw, 0, sizeof g_xw); return ok; }
 static void OtherWorld(void) {
@@ -112,6 +112,7 @@ static void OtherWorld(void) {
     g_gd_state = GD_WORKS; CHECK(Switch(M_DOJO)); g_gd_state = GD_OFF; CHECK(Switch(M_DOJO));  // working, or the player's own choice
     g_gd_state = GD_WORKS;
 }
+#ifndef TRIPS_FAKE_GAME_ONLY  // trips_gate_test.c uses the game above
 int main(void) {
     ToolWithoutTraining(); Guards();
     as_kg_worlds[DOJO] = 1; as_kg_known = 1; g_player = *(uint64_t*)(TAB + 0x1338);
@@ -120,3 +121,4 @@ int main(void) {
     printf("%s trips_leave_test: %d checks, %d failed\n", g_f ? "FAIL" : "PASS", g_n, g_f);
     fflush(stdout); TerminateProcess(GetCurrentProcess(), g_f != 0); return 0;
 }
+#endif

@@ -80,6 +80,9 @@ int main(void) {
     clock_ms += 20000; IhTick(); assert(Nioh3Training_GetIdleHold() == -1 && !on_calls);  // 20 s acquisition window
     Reset(); Request(); can_idle = 0; action = 2; IhTick(); assert(!off_calls);
     clock_ms += 20000; IhTick(); assert(Nioh3Training_GetIdleHold() == -1 && !on_calls);  // 20 s acquisition window
+    Reset(); Hold(); g_bm.active = 0; IhTick(); clock_ms += 60000; IhTick();  // 2026-12-23: the boss mode gave up, the boss stands there: still held
+    assert(Nioh3Training_GetIdleHold() == 2 && ai_on == 0 && !on_calls && IhSelect(0x3000, 0x4E64) == 2);
+    Nioh3Training_SetIdleHold(0); IhTick(); assert(ai_on == 1 && on_calls == 1);  // Fight normally still ends it
     Reset(); Hold(); alive = 0; IhTick(); assert(!on_calls && !g_ih_request); // dead/HP-floor never revived
     Reset(); Hold(); readable = 0; IhTick(); assert(!on_calls && !g_ih_request);
     Reset(); Hold(); ai_on = 1; clock_ms += 100; IhTick(); assert(off_calls == 2 && ai_on == 0);

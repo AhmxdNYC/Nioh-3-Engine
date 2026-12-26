@@ -6,6 +6,7 @@ Build the loader, Reports and Engine Fix first. Each case has its own folder and
   * Engine Fix missing, or switched off: a crash, a snapshot and the Report box all work.
   * A crash filter the game sets after ours: the report is written, and the game's filter still runs.
   * Share data missing, empty, 0 or a word: nothing is sent, by the crash or by the Report box. 1: one request each.
+  * Engine Fix ends the process of a closed game: the heartbeat file says it was a clean end; a killed game's does not.
   * Two modules fault while they load (LoadFirst and Engine Fix's place): a file on this PC, never a request.
 """
 import http.server
@@ -117,6 +118,7 @@ def main(tmp):
         ("missing-crash", ("crash",), {}), ("missing-calls", ("calls",), {}),
         ("off-crash", ("crash",), {"engine_fix": 0}), ("off-calls", ("calls",), {"engine_fix": 0}),
         ("filter", ("filter",), {}), ("on-crash", ("crash",), {"share": "1"}), ("on-calls", ("calls",), {"share": "1"}),
+        ("closed", ("closed",), {}), ("killed", ("killed",), {}),
         ("faults", ("leave",), {"share": "1", "fault": ("DllFault", "InitFault")}),
         ("private-abort", ("abort",), {"share": "1", "below": LIBRARY}),
         ("private-calls", ("calls",), {"share": "1", "below": LIBRARY, "keys": {"CrashBypass": "SECRET-ONE", "ReportBypass": "SECRET-TWO"}}),
@@ -162,6 +164,9 @@ def main(tmp):
             assert name not in sent, (what, name, sent[max(0, sent.find(name) - 300):][:500])
     for t in (a.text("crash"), typed["snapshot"].replace("\r\n", "\n")):  # the module list names files below the game folder
         assert re.search(r"  0x[0-9a-f]{16} +[0-9a-f]+  <game>\\Nioh3\.exe", t) and "<game>\\Mods\\Tools\\Reports\\Nioh3Reports.dll" in t, t[-4000:]
+    for n, state in (("closed", "state=exit"), ("killed", "state=run")):
+        beat = b"".join(p.read_bytes() for p in c[n].dir.rglob("*eartbeat*") if p.is_file())
+        assert c[n].code == 0 and state.encode() in beat, (n, c[n].code, beat[:300], c[n].out)
     # an abort of a mod says where it was
     assert a.code == 0 and "submit 1" in a.out, (a.code, a.out)
     assert record["fields"]["module"] == "Nioh3.exe" and int(record["fields"]["offset"], 16) > 0 and record["fields"]["code"] == "0x40000015", record["fields"]

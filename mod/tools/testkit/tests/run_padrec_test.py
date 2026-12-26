@@ -177,6 +177,7 @@ rc, info = padrec.replay(str(fx), pipe=pipe, quiet=True)
 check(rc == 0 and info["sent"] == len(ev), "replay rc %d sent %d/%d" % (rc, info["sent"], len(ev)))
 time.sleep(0.1)
 out, _ = h.communicate("", timeout=30)
+check(h.returncode == 0, "padrec harness exit %s" % h.returncode)
 frames = []
 for ln in out.splitlines():
     if ln.startswith("F "):

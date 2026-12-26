@@ -39,6 +39,31 @@ namespace Shrine {
             return IsGame(Read(dir, "cmdline"), Read(dir, "stat"), Read(dir, "comm"));
         }
 
+        // Linux lets anybody write to a DLL that is in use, so a write says nothing. The game loads its modules once, at its start: a module
+        // that is on counts as loaded when the running game was started from this folder.
+        public bool Uses(string root, string dll) {
+            string exe = ForgePath.Real(ForgePath.Join(root, "Nioh3.exe"));
+            return (Pids() ?? new int[0]).Any(pid => RunsFrom(pid, exe));
+        }
+
+        // The command line names the program as Wine writes it (Z:\home\...), or as Linux does. Proton may use another drive letter, or the
+        // name alone: then the files the process has open in memory tell it.
+        bool RunsFrom(int pid, string exe) {
+            string dir = Path.Combine(proc, pid.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            string named = Read(dir, "cmdline").Split(new[] { '\0' }, StringSplitOptions.RemoveEmptyEntries).Select(w => w.Trim()).FirstOrDefault(IsExe);
+            string path = named == null ? null : named[0] == '/' ? named : ForgePath.FromZ(named);
+            if (path != null) return SameFile(path, exe);
+            try {
+                foreach (string line in File.ReadLines(Path.Combine(dir, "maps"))) {
+                    int at = line.IndexOf('/');
+                    if (at >= 0 && IsExe(line) && SameFile(line.Substring(at), exe)) return true;
+                }
+            } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            return false;
+        }
+        static bool IsExe(string path) { return ForgePath.Name(path).Equals(GameExe, StringComparison.OrdinalIgnoreCase); }
+        static bool SameFile(string path, string exe) { return ForgePath.Real(path).Equals(exe, StringComparison.OrdinalIgnoreCase); }
+
         // argv[0] is Nioh3.exe, or a Wine loader that already carries the game's name; not a zombie, not a wrapper.
         internal static bool IsGame(string cmdline, string stat, string comm) {
             string[] tail = stat.Substring(stat.LastIndexOf(')') + 1).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
@@ -84,6 +109,7 @@ namespace Shrine {
 
         public string State { get { return Sub(Base("XDG_CONFIG_HOME", ".config"), "nioh3-shrine"); } }  // as the Python Mod Forge
         public string Programs { get { return Sub(Base("XDG_DATA_HOME", ".local", "share"), "applications"); } }
+        public string Desktop { get { return null; } }  // Mod Forge puts nothing there on Linux
         public string Snapshots { get { return Sub(Base("XDG_DATA_HOME", ".local", "share"), "nioh3-shrine", "snapshots"); } }
 
         IEnumerable<string> SteamRoots() {

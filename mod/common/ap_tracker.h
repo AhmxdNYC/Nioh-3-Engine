@@ -9,9 +9,9 @@
 #ifndef N3_AP_TRACKER_H
 #define N3_AP_TRACKER_H
 #include "ap_track_calc.h"
+#include "ap_status_read.h"  // ApCodeOk, g_ap_ok
 static ApTrack g_ap; static SRWLOCK g_ap_lock = SRWLOCK_INIT;   // g_ap: game thread writes; the draw thread copies it under the lock
 static volatile LONG g_ap_ver;
-static int g_ap_ok = -1;                                          // -1 not checked, 1 game code as expected, 0 differs (tracking off)
 static int g_cfg_ap_step_ms = AP_STEP_MS, g_cfg_ap_step_pct10 = AP_STEP_PCT10;
 #ifndef N3_ARTSPROFICIENCY_DLL  // the panel DLL owns g_ap_wnd itself (ap_panel_game.h)
 // The Arts Proficiency panel's window (Nioh3ArtsProficiency.dll, class below), so this DLL's overlay window finders skip it. Refreshed
@@ -30,16 +30,6 @@ static void ApLoadIni(const char* ini) {
     const double pct = atof(b); g_cfg_ap_step_pct10 = pct >= 0.0 && pct <= 100.0 ? (int)(pct * 10.0 + 0.5) : AP_STEP_PCT10;
     const int sec = (int)GetPrivateProfileIntA("ArtsProficiency", "StepSec", 10, ini); g_cfg_ap_step_ms = sec >= 1 && sec <= 600 ? sec * 1000 : AP_STEP_MS;
     Log("ARTS PROFICIENCY: points x+%.1f %% per %d s of a chain (read-only)", g_cfg_ap_step_pct10 / 10.0, g_cfg_ap_step_ms / 1000);
-}
-static int ApCodeOk(void) {
-    if (g_ap_ok >= 0) return g_ap_ok;
-    static const uint8_t look_v202[] = {0x48, 0x8B, 0x89, 0xA0, 0x03, 0x00, 0x00, 0x48, 0x85, 0xC9, 0x74, 0x0C, 0x48, 0x81, 0xC1, 0x00, 0x33, 0x00, 0x00, 0xE9};
-    static const uint8_t look_dlc2[] = {0x48, 0x8B, 0x89, 0xA0, 0x03, 0x00, 0x00, 0x48, 0x85, 0xC9, 0x74, 0x0C, 0x48, 0x81, 0xC1, 0x40, 0x34, 0x00, 0x00, 0xE9};
-    const uint32_t r = Grva(0x357818); int ok = 0;
-    if (r) { __try { const void* p = (const void*)(B + r); ok = !memcmp(p, look_v202, sizeof look_v202) || !memcmp(p, look_dlc2, sizeof look_dlc2); } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; } }
-    g_ap_ok = ok;
-    Log("ARTS PROFICIENCY: %s", ok ? "game code as expected, tracking on" : "game code differs (357818): tracking off");
-    return ok;
 }
 // Starts a new run (boss fight start): called by the style meter glue on the game thread.
 static void ApNewRun(const char* why) {

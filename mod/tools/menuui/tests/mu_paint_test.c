@@ -199,6 +199,17 @@ int main(void) {
         if (i % 3 == 0) z.dialog = &kDialog;
         OK(Paint(&z) == (z.w >= 16 && z.h >= 16));
     }
+    {   // a page's longest message (159 characters) is drawn whole, on every size and text size
+        static const int size[][2] = {{1280, 720}, {1280, 800}, {1920, 1080}, {2560, 1440}, {3440, 1440}, {3840, 2160}};
+        char s[160];
+        for (k = 0; k < 159; ++k) s[k] = k % 8 == 7 ? ' ' : "Wmaonde"[k % 7];
+        s[159] = 0;
+        for (i = 0; i < 6; ++i) for (k = 0; k < 3; ++k) {
+            z = CamView(size[i][0], size[i][1], 0.8f + 0.2f * (float)k);
+            z.toast = s; g_muToastCut = -1;
+            OK(Paint(&z) && g_muToastCut == 0);
+        }
+    }
     for (i = 0; i < 400; ++i) {  // random views on the same canvas: the partial repaint must stay equal to a full one
         N3MenuRow r[24], b[6];
         N3MenuTab t[20];

@@ -9,7 +9,8 @@ Every case is its own process with its own copy of the DLL, its ini and its log:
   mod-hooked-first the other load order: another mod sits on the pad import already. The pad stays off and the log says why
   no-gamestate, no-probe, no-menu, old-menu, v3-menu, old-core, tick-refused, no-tick, claimed, no-controller
                    one partner missing or refusing: only what needs it is off, and the log says so
-  dump             the tour's save block on the real 3.00.02 code (skips without the dump)
+  dump, dump202    the tour's save block and the pad's game state on the real code of 3.00.02 and of 2.02 (skip without the dumps)
+  dump202-moved    the 2.02 code with one field moved: the tour stays out, nothing is patched
 Must end ALL PASSED.
 """
 import pathlib
@@ -21,10 +22,15 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 REPO = ROOT.parents[2]
 DLL = ROOT / "build" / "Nioh3TestKit.dll"
-DUMP = pathlib.Path(r"D:\nioh3-re\exe-dlc2-30002\Nioh3.dump.exe")
+sys.path.insert(0, str(ROOT.parents[1] / "common/tests"))
+import game_dumps  # noqa: E402
+DUMPS = {"dump": game_dumps.V30002,
+         "dump202": game_dumps.V202}
+DUMPS["dump202-moved"] = DUMPS["dump202"]
 CASES = ("off", "full", "mod-hooked-first", "no-gamestate", "no-probe", "no-menu", "old-menu", "v3-menu", "old-core", "tick-refused", "no-tick", "claimed",
-         "no-controller", "dump")
+         "no-controller", "dump", "dump202", "dump202-moved")
 ON = {"Tour": 2, "TourStartDelaySec": 1, "VirtualPad": 1}
+CASES += ("new-writer",)  # one more call of the function that writes a backup, in a function the tour does not know: the tour stays out
 
 
 def build():
@@ -48,7 +54,7 @@ def run(exe, case, tmp):
         assert f"\n{k} = " in text, k
         text = "\n".join(f"{k} = {v}" if ln.startswith(f"{k} = ") else ln for ln in text.splitlines())
     (d / "Nioh3TestKit.ini").write_text(text, encoding="utf-8")
-    r = subprocess.run([str(exe), case, str(d / "Nioh3TestKit.dll"), str(DUMP)], capture_output=True, text=True, errors="replace", timeout=180)
+    r = subprocess.run([str(exe), case, str(d / "Nioh3TestKit.dll"), str(DUMPS.get(case, ""))], capture_output=True, text=True, errors="replace", timeout=180)
     ok = r.returncode == 0 and r.stdout.strip().endswith("PASSED") and "FAIL" not in r.stdout
     print(f"  {case}: {'ok' if ok else 'FAILED (exit %s)' % r.returncode}")
     if not ok:
@@ -63,9 +69,9 @@ def main():
     exe, bad = build(), []
     with tempfile.TemporaryDirectory(prefix="testkit_") as t:
         for c in want:
-            if c == "dump" and not DUMP.is_file():
-                print("  dump: SKIP (no 3.00.02 dump on this PC)")
-            elif not run(exe, c, pathlib.Path(t)):
+            if c in DUMPS and not game_dumps.there(DUMPS[c]):
+                continue
+            if not run(exe, c, pathlib.Path(t)):
                 bad.append(c)
     print(f"TESTKIT: FAILED {bad}" if bad else "TESTKIT: ALL PASSED")
     return bool(bad)

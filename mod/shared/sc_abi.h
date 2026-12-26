@@ -1,4 +1,4 @@
-// SoulCores ABI (TASK #195806). C. Training includes this, not soul_core*.h.
+// SoulCores ABI (TASK #195806). C.
 // The inline bodies stay in soul_core_api.h and are compiled into Nioh3SoulCores.dll.
 // Callers hold SoulCoresApi pointers and call only those. bool is int here.
 #ifndef N3_SC_ABI_H
@@ -50,7 +50,7 @@ typedef struct ScValTable {
     int n;
 } ScValTable;
 
-// One table. Training uses the swap fields; the logic fields are for any other reader (Boss Rematch no longer reads them, S25).
+// One table: the swap fields and the logic fields, for any reader.
 // A null function means the DLL did not fill it. Callers do not include the bodies.
 typedef struct SoulCoresApi {
     int abi;

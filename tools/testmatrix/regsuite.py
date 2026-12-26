@@ -13,7 +13,6 @@ SETUP = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abs
 # The tests of a mod: every folder below mod/ with a tests/ folder. These three name theirs differently.
 DEFAULT_GLOBS = ["tests/run_*.py", "tests/test_*.py", "tests/*_test.py"]
 GLOBS = {
-    "Nioh3BossRematch": ["tests/*.py"],
     "Nioh3EngineFix": ["tests/run_*.py", "tests/*_offline.py"],
     "Nioh3Training": ["tests/*_test.py", "tests/run_*.py"],
 }

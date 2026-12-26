@@ -11,6 +11,7 @@
 #include "gridplan.h"
 #include "../shared/codepatch.h"
 #include "../shared/gamerva.h"
+#include "../shared/older_layout.h"
 #include "../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 
 namespace gridfast {
@@ -228,6 +229,8 @@ bool GridHook(uint8_t* g, void* msg) {
     return res;
 }
 
+const char* const kAnyBuildGridFast[] = {"gridfast.cpp", nullptr};
+
 }  // namespace
 
 bool Start(const StartInfo& info) {
@@ -244,10 +247,9 @@ bool Start(const StartInfo& info) {
     g_vf12AB0C = info.base + Grva(0x12AB0C);
     g_origGrid = (bool (*)(uint8_t*, void*))(info.base + Grva(0x12AA5C));
     if (gp.hook == gridplan::Hook::None) return false;  // GridFast = 1 hooks 0x4A2E00 on its own (#160086)
-    uint32_t miss = 0;
-    int nMiss = 0;
-    if (!gamerva::SitesOk(info.knownBuild, "gridfast.cpp", &miss, &nMiss)) {  // #anybuild
-        g_log("OSS probe: not started on this game build - %s", gamerva::SitesWhy(info.knownBuild, miss, nMiss));
+    const char* why = nullptr;
+    if (!gamerva::LayoutOk(info.base, info.knownBuild, kAnyBuildGridFast, nullptr, 0, &why)) {  // #anybuild
+        g_log("OSS probe: not started on this game build - %s", why);
         PSkip_UnknownBuild("EngineFix", "OSS probe", "GridProbe");  // #169438
         return false;
     }

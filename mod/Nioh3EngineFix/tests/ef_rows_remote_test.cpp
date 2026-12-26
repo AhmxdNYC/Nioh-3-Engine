@@ -29,7 +29,7 @@ struct Moved {
             secs::Frame(false);  // what every frame does
             SwitchToThread();  // thousands of saves: Sleep(1) can be 15 ms
         }
-        if (SaveState() != 2) { puts("save failed"); exit(1); }
+        if (SaveState() != 2) { printf("save failed: menu %ld (error %ld), rows %u\n", (long)SaveState(), (long)g_saveErr, secs::SaveNow()); exit(1); }
         uint32_t n = 0;
         while (secs::Table(secs::SlotWith("item", "FgQueue"))->count(&n) == N3SEC_BUSY) SwitchToThread();  // the save thread lets go of the rows after it said "saved"
     }

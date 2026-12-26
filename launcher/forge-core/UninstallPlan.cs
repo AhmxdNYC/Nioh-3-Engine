@@ -29,10 +29,9 @@ namespace Shrine {
         // shrine-outfits.tsv and shrine-outfit-body.tsv are not here: Mod Forge makes them from the outfits, and left alone they would tell the game's menu
         // that outfits are on when nothing serves them.
         // What the player made: outfits, names, icons, profiles, scores, lists. Shipped tables have other names (a test compares them with the installer's list).
-        static readonly Regex PersonalTop = Rx(@"^(?:Nioh3Outfits\.state|shrine-(?:names|icons|layout|defaults)\.json|\.shrine-packs\.json|shrine-profiles|Backup)$");
+        static readonly Regex PersonalTop = Rx(@"^(?:Nioh3Outfits\.state|shrine-(?:names|icons|layout|defaults)\.json|\.shrine-packs\.json|\.shrine-pack-files\.tsv|shrine-profiles|Backup)$");
         static readonly Regex PersonalData = Rx(@"^(?:(?!Nioh3Training_action_records\.).*_(?:scores|records|lists|favorites|learned|flags|verified|bossrush)\.(?:tsv|txt|ini)|Nioh3BossRematch_arenas\.tsv)$");
-        static readonly HashSet<string> OwnFolders = new HashSet<string>(ModCatalog.Shipped.Select(m => m.Dir).Concat(new[] { ModCatalog.MenuDir, "Mods/DarkRealm", "Mods/TokoyamiWatch", "Mods/PlayerLog" }), StringComparer.OrdinalIgnoreCase);
-        static readonly HashSet<string> LoaderNames = Names("dinput8.dll", "winmm.dll", "version.dll", "dxgi.dll", "d3d12.dll", "d3d11.dll", "dinput8Hooked.dll");
+        static readonly HashSet<string> OwnFolders = new HashSet<string>(ModCatalog.Shipped.Select(m => m.Dir).Concat(new[] { ModCatalog.MenuDir, "Mods/DarkRealm", "Mods/BossRematch", "Mods/TokoyamiWatch", "Mods/PlayerLog" }), StringComparer.OrdinalIgnoreCase);
         static readonly HashSet<string> ModParts = Names("manifest.ini", "overlay", "save_helpers", "Selawik-OFL.txt");
 
         static Regex Rx(string s) { return new Regex(s, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant); }
@@ -59,7 +58,7 @@ namespace Shrine {
         internal UninstallPlan Run() {
             if (string.IsNullOrEmpty(root) || !File.Exists(ForgePath.Join(root, "Nioh3.exe"))) { plan.Blocked = "Choose the game folder first."; return plan; }
             if (lay.MissingMods != null) {
-                plan.Blocked = "The Mods folder " + lay.MissingMods + " is not there. Connect that drive, or delete the ModsFolder line in Nioh3Engine\\Nioh3Engine.ini. Then open this page again.";
+                plan.Blocked = "The Mods folder " + (ForgePath.FromGame(lay.MissingMods) ?? lay.MissingMods) + ForgePath.Shown(" is not there. Connect that drive, or delete the ModsFolder line in Nioh3Engine\\Nioh3Engine.ini. Then open this page again.");
                 return plan;
             }
             plan.Areas.Add(Path.GetFullPath(root));
@@ -174,7 +173,7 @@ namespace Shrine {
                 if (ours && folder) Whole(p, KindOf(name), null);
                 else if (ours) Sort(p, KindOf(name));
                 else if (engine) Stays(p, Others, "not ours");
-                else if (!folder && (Asi.IsMatch(name) || LoaderNames.Contains(name) || Regex.IsMatch(name, @"\.asi\.shrine-off|\.addon", RegexOptions.IgnoreCase)))
+                else if (!folder && (Asi.IsMatch(name) || ClashReport.LoaderNames.Contains(name) || Regex.IsMatch(name, @"\.asi\.shrine-off|\.addon", RegexOptions.IgnoreCase)))
                     Stays(p, Others, name.IndexOf(".shrine-off", StringComparison.OrdinalIgnoreCase) > 0 ? "another mod, switched off in Mod Forge; take .shrine-off away from its name to use it" : "another mod");
             }
         }
@@ -210,7 +209,7 @@ namespace Shrine {
                 foreach (string f in Directory.GetFileSystemEntries(p)) {
                     string n = Path.GetFileName(f);
                     bool folder = Directory.Exists(f);
-                    if (folder && n.Equals("marks", StringComparison.OrdinalIgnoreCase)) Whole(f, Personal, null);
+                    if (folder && (n.Equals("marks", StringComparison.OrdinalIgnoreCase) || n.Equals(Library.TrialsFolder, StringComparison.OrdinalIgnoreCase) && below.Equals("Mods/ComboTrials", StringComparison.OrdinalIgnoreCase))) Whole(f, Personal, null);
                     else if (folder && n.Equals("overlay", StringComparison.OrdinalIgnoreCase) && below.Equals("Mods/Outfits", StringComparison.OrdinalIgnoreCase)) Overlay(f, "");
                     else if (OursByName(n) || Forge.IsMatch(n) || ModParts.Contains(n) || n.StartsWith("manifest.ini.", StringComparison.OrdinalIgnoreCase) || !folder && Listed(f)) { if (folder) Whole(f, Programs, null); else Sort(f, KindOf(n)); }
                     else Stays(f, Others, "not ours");
@@ -253,7 +252,7 @@ namespace Shrine {
                     if (nowX != origX) Place(rdx0, rdx, origX, Originals, "outfits were built into it", 0);
                 }
             } else if (st.OrigRdbSha256.Length == 0 && (File.Exists(rdb0) && nowB != origB || File.Exists(rdx0) && nowX != origX))
-                doubt = "Mod Forge cannot tell if the game's outfit files (package\\root.rdb, root.rdx) are the original ones: its notes about them are gone. " + Verify;
+                doubt = ForgePath.Shown("Mod Forge cannot tell if the game's outfit files (package\\root.rdb, root.rdx) are the original ones: its notes about them are gone. ") + Verify;
             foreach (string f in baked) if (gameX && gameB || origGood) Goes(Path.Combine(dir, f), Outfits);
             foreach (string f in new[] { rdb0, rdx0, statePath }) Goes(f, Programs);
             foreach (string f in new[] { rdb + ".original", rdx + ".original" }) if (File.Exists(f)) Stays(f, Others, "a backup another outfit tool made");

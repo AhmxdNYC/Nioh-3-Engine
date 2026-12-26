@@ -30,7 +30,7 @@ struct Settings {
     int wk = 1;
     // worker wakes (1.3.0)
     int wakeStats = 0, ed = 0;
-    int wg = 0, wgMaxPending = 1, wgWindowUs = 2000;
+    int wg = 0, wgMaxPending = 1, wgWindowUs = 2000, wgAuto = 0;
     int rwb = 0;
     // v1.9.18 KIDS Job Scheduler Batch 1 (WF/J2 default ON; NS/PFG opt-in)
     int wf = 1, j2 = 1, ns = 0, pfg = 0;

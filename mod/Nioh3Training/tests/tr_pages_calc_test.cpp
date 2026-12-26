@@ -1,5 +1,5 @@
 // tr_pages_calc_test.cpp - Training's own menu tabs, pure rules (training/menu/tr_pages_calc.h): list order and filter stops, the
-// summon list order, the favorites file and its one-time copy from Boss Rematch's file, the title line.
+// summon list order, the title line.
 // Build: py -m ziglang c++ -target x86_64-windows-gnu -std=c++17 tests/tr_pages_calc_test.cpp -o build/tr_pages_calc_test.exe
 #include <cstdio>
 #include "../../training/menu/tr_pages_calc.h"
@@ -23,7 +23,8 @@ int main() {
     rows.push_back(MakeRow("E01", "Picture Scroll", "Sengoku", n3cat::kE, 0, 0));       // a scroll fight: neither list
     rows.push_back(MakeRow("X01", "Tesso", "Edo", n3cat::kX, 0x102, 9));                // open world: Choose a boss only
     rows.push_back(MakeRow("R03", "Benkei", "Heian", n3cat::kR, 0x103, 5));
-    rows.push_back(MakeRow("W01", "Scroll arena", "Waves", n3cat::kE, 0, 3));         // a Picture Scroll arena: neither list (no scroll trip)
+    rows.push_back(MakeRow("W01", "Scroll arena", "Waves", n3cat::kE, 0, 3));         // a Picture Scroll arena: Choose an arena only
+    snprintf(rows[5].name, sizeof rows[5].name, "Picture Scroll - Mibu: 5 waves, Ippon-Datara"); rows[5].emakiIndex = 14; rows[5].storyMission = 0xCC96;
     n3cat::ListCycle c;
     n3cat::BuildListCycle(rows, c, false, false);
     EXPECT(c.Kind(0) == 0 && c.Kind(1) == 1);
@@ -33,13 +34,13 @@ int main() {
     std::vector<int> b = trp::ListItems(rows, c, 0, 0x80000, trp::TrainHereRow, noFav);
     EXPECT(b.size() == 4);
     EXPECT(b[0] == 0x80000 + 1 && b[1] == 0x80000 + 4 && b[2] == 0x80000 + 3 && b[3] == 0x80000 + 0);  // Ashiya, Benkei, Tesso, yamagata
-    // Choose an arena: start point, not X / E
+    // Choose an arena: start point, not X; the scroll arenas too
     std::vector<int> a = trp::ListItems(rows, c, 0, 0x40000, trp::TrainingArenaRow, noFav);
-    EXPECT(a.size() == 2 && a[0] == 0x40000 + 4 && a[1] == 0x40000 + 0);
+    EXPECT(a.size() == 3 && a[0] == 0x40000 + 4 && a[1] == 0x40000 + 5 && a[2] == 0x40000 + 0);
     // favorites first, A-Z inside each part; the Favorites stop lists only them
     auto favYama = [](size_t i) { return i == 0; };
     a = trp::ListItems(rows, c, 0, 0x40000, trp::TrainingArenaRow, favYama);
-    EXPECT(a.size() == 2 && a[0] == 0x40000 + 0 && a[1] == 0x40000 + 4);
+    EXPECT(a.size() == 3 && a[0] == 0x40000 + 0 && a[1] == 0x40000 + 4 && a[2] == 0x40000 + 5);
     int favStop = -1;
     for (int s = 0; s < c.Stops(); ++s) if (c.Kind(s) == 4) favStop = s;
     EXPECT(favStop > 0);
@@ -55,21 +56,23 @@ int main() {
     b = trp::ListItems(rows, c, 1, 0x80000, trp::TrainHereRow, noFav);
     EXPECT(b.empty());
     EXPECT(n3cat::RosterMembers("no-such-id") == 0);
-    // the Picture Scroll arena row (Waves) is in neither Training list: the Trips tool has no scroll trip (rules 3 / 13)
-    EXPECT(!trp::TrainHereRow(rows[5]) && !trp::TrainingArenaRow(rows[5]));
+    // a Picture Scroll arena has no boss: never under Choose a boss, and its name leaves out the waves
+    EXPECT(!trp::TrainHereRow(rows[5]) && trp::TrainingArenaRow(rows[5]) && !trp::TrainingArenaRow(rows[2]));
+    EXPECT(trp::ArenaName(rows[5]) == "Picture Scroll - Mibu" && trp::ArenaName(rows[4]) == "Benkei");
+    // 'No boss': the scroll arenas, and the boss arenas whose boss waits for a gate, with a known spot inside
+    auto gate = [](const n3cat::Row& r) { return r.missionId == 0x103; }; auto open = [](const n3cat::Row&) { return false; };
+    EXPECT(trp::EmptyArenaRow(rows[5], open) && !trp::EmptyArenaRow(rows[0], open) && !trp::EmptyArenaRow(rows[4], gate));
+    rows[4].arenaOk = rows[4].arenaCat = true;
+    EXPECT(trp::EmptyArenaRow(rows[4], gate) && !trp::EmptyArenaRow(rows[4], open) && !trp::EmptyArenaRow(rows[3], gate));
+    snprintf(rows[4].gateKind, sizeof rows[4].gateKind, "box"); rows[4].gateId = 9;
+    EXPECT(!trp::EmptyArenaRow(rows[4], gate));  // a trigger box starts its boss
+    EXPECT(n3cat::WaveNudgeAt(0).dx == 0.f && n3cat::WaveWakeStep(rows[4]) == 0);
 
     // Add a boss: one case-insensitive A-Z list over catalogue rows and roster-only names, catalogue first on equal names
     std::vector<std::pair<std::string, int>> sm = {{"Yamagata", 1}, {"kajiwara Kagetoki", 2}, {"Benkei", 3}, {"benkei", 4}};
     trp::SummonOrder(sm);
     EXPECT(sm[0].second == 3 && sm[1].second == 4 && sm[2].second == 2 && sm[3].second == 1);
 
-    // favorites: Training's own 'T' lines only; damaged lines dropped
-    std::set<std::string> f;
-    trp::FavParse("T R01\r\nB R02\r\nT bad id!\r\nT R03\n", f);
-    EXPECT(f.size() == 2 && f.count("T R01") && f.count("T R03"));
-    EXPECT(trp::FavText(f) == "T R01\r\nT R03\r\n");
-    EXPECT(trp::FavKey('T', "R05") == "T R05");
-    EXPECT(!trp::FavIdOk("") && !trp::FavIdOk("a b") && trp::FavIdOk("R_01-x"));
     // the title line players know: "<page> (<version>) - <status>"
     char t[112];
     trp::TitleLine(t, sizeof t, "Training", "1.5.6", "ready");

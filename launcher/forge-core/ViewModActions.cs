@@ -39,14 +39,16 @@ namespace Shrine {
         // ---- on and off
 
         internal void Toggle(ModRow row) {
+            if (row.IsCard) { Switch(row.Members, row.Name, !row.On); return; }
             var item = row.Item;
-            if (item.Conflict || !Ready) return;
+            if (!item.CanSwitch || !Ready) return;
             if (item.IsModule && item.Enabled) ConfirmDependents(new[] { item }, row.Name, delegate { ToggleNow(item); });
             else ToggleNow(item);
         }
 
         void ToggleNow(Mod item) {
             string name = Session.Shown(item);
+            Forget(new[] { item });
             Do(BusyWith(new[] { item }, (item.Enabled ? "Turning off " : "Turning on ") + name + "..."), delegate {
                 var library = Session.Library;
                 library.LastDepChanges = new List<string>();
@@ -58,32 +60,45 @@ namespace Shrine {
                     if (item.IsFeature) Session.SyncSettings();
                     Refresh();
                     bool live = item.IsFeature && item.FeatureLive && LiveBridge.IsGameRunning();
-                    List<SkinOverlapInfo> shared;
-                    string pieces = item.IsSkin && on && overlaps.TryGetValue(item.Name, out shared) && shared.Count > 0
-                        ? " Shares pieces with " + string.Join(", ", shared.Select(o => o.OtherName).ToArray()) + "; this outfit's are used." : "";
-                    Host.Say(name + (on ? (live ? " enabled — applied live in-game." : " enabled — ready for launch.") : (live ? " disabled — applied live in-game." : " disabled."))
-                        + pieces + (also != null && also.Count > 0 ? " " + Joined(also, "; ") + "." : ""), null);
+                    Host.Say(name + (on ? (live ? " enabled — applied live in-game." : " enabled — ready for launch.") : (live ? " disabled — applied live in-game." : " disabled.")) + RestartNote(new[] { item })
+                        + (also != null && also.Count > 0 ? " " + Joined(also, "; ") + "." : ""), null);
                     Session.RaiseModsChanged();
                 };
             });
         }
 
-        public void SwitchGroup(ModGroup group, bool on) { Switch(group.All, group.Name, on); }
-        public void SwitchPart(ModPart part, bool on) { Switch(part.Members, part.Name, on); }
+        // While the game runs: which of these mods only start and stop with it (no LiveToggle=1 in their manifest).
+        string RestartNote(IList<Mod> members) {
+            var wait = members.Where(m => m.IsModule && !m.IsFeature && !m.LiveSwitch).ToList();
+            if (wait.Count == 0 || !LiveBridge.IsGameRunning()) return "";
+            return " Restart the game to apply" + (members.Count == 1 ? "." : wait.Count > 4 ? " all of it." : " it to " + string.Join(", ", wait.Select(Session.Shown).ToArray()) + ".");
+        }
 
-        void Switch(List<Mod> members, string name, bool on) {
+        public void SwitchGroup(ModGroup group, bool on) { SwitchMany(group.All, group.Name, on); }
+        public void SwitchPart(ModPart part, bool on) { SwitchMany(part.Members, part.Name, on); }
+
+        // Turn all on, Turn all off: a card's own switch (Switch) turns on everything in it.
+        void SwitchMany(List<Mod> members, string name, bool on) {
+            if (!on) { Switch(members, name, false); return; }
+            Switch(members.Where(m => !StaysOff(m)).ToList(), name, true, members);
+        }
+
+        // `all`: the members with those that are left out because they stay off; the message counts them.
+        void Switch(List<Mod> members, string name, bool on, List<Mod> all = null) {
             if (!Ready) return;
             Action go = delegate {
+                Forget(members);
                 Do(BusyWith(members, (on ? "Turning on " : "Turning off ") + name + "..."), delegate {
                     int changed = Session.Library.TogglePack(members, on);
                     var also = Session.Library.LastDepChanges;
                     string notes = Joined(also, "; ");
+                    int left = all == null ? 0 : CountStaysOff(all);
                     Record("PACK_TOGGLE", name + " -> " + (on ? "ON" : "OFF") + " (" + changed + ")" + (notes.Length > 0 ? "; " + notes : ""));
                     return delegate {
                         if (members.Any(m => m.IsFeature)) Session.SyncSettings();
                         Play(on ? ForgeSound.ToggleOn : ForgeSound.ToggleOff);
                         Refresh();
-                        Host.Say(name + " turned " + (on ? "On" : "Off") + " (" + changed + " module" + (changed == 1 ? "" : "s") + ")." + (notes.Length > 0 ? " " + notes + "." : ""), null);
+                        Host.Say(name + " turned " + (on ? "On" : "Off") + " (" + changed + " module" + (changed == 1 ? "" : "s") + ")." + (notes.Length > 0 ? " " + notes + "." : "") + LeftNote(left) + RestartNote(members), null);
                         Session.RaiseModsChanged();
                     };
                 });
@@ -91,21 +106,56 @@ namespace Shrine {
             if (on) go(); else ConfirmDependents(members.Where(m => m.Enabled).ToList(), name, go);
         }
 
-        public void ToggleAll() {
-            if (!Ready) return;
-            var list = mods.Where(m => !m.Conflict).ToList();
-            if (list.Count == 0) { Host.Say("No mods to toggle.", null); return; }
-            bool on = !list.Any(m => m.Enabled);
+        // Off by default, also a switch inside a mod ("Hide game HUD"): only its own switch turns it on.
+        static bool StaysOff(Mod m) { return !m.Enabled && (m.IsFeature ? !m.FeatureDefault : m.IsModule && m.OptIn); }
+        static string LeftNote(int left) { return left == 0 ? "" : " " + left + (left == 1 ? " mod that is off by default stays off." : " mods that are off by default stay off."); }
+        int CountStaysOff(List<Mod> members) {
+            var names = new HashSet<string>(members.Select(m => m.Name), StringComparer.OrdinalIgnoreCase);
+            return Session.Library.Read().Count(m => m.CanSwitch && StaysOff(m) && names.Contains(m.Name));
+        }
+
+        // What the last "Disable all mods" turned off comes back with "Enable all mods", also what is off by default. A mod that was
+        // switched by hand since then is no longer part of it.
+        bool WasOn(Mod m) { return Session.Prefs.TurnedOff.Count > 0 && ForgePath.Same(Session.Prefs.TurnedOffIn, Session.Root) && Session.Prefs.TurnedOff.Contains(m.Name, StringComparer.OrdinalIgnoreCase); }
+        void Remember(List<string> names) {
+            Session.Prefs.TurnedOff = names;
+            Session.Prefs.TurnedOffIn = Session.Root;
+            Session.Prefs.Save(Session.SettingsPath);
+        }
+        void Forget(IEnumerable<Mod> switched) {
+            var names = switched.Where(WasOn).Select(m => m.Name).ToList();
+            if (names.Count > 0) Remember(Session.Prefs.TurnedOff.Except(names, StringComparer.OrdinalIgnoreCase).ToList());
+        }
+
+        // How many mods "Enable all mods" (on) or "Disable all mods" would switch now. `gameRuns`: then outfits stay as they are.
+        internal int CountToSwitch(bool on, bool gameRuns) { return !Ready ? 0 : mods.Count(m => m.CanSwitch && m.Enabled != on && !(on && StaysOff(m) && !WasOn(m)) && !(gameRuns && m.IsSkin)); }
+        internal bool AnyStaysOff { get { return mods.Any(m => m.CanSwitch && StaysOff(m) && !WasOn(m)); } }
+
+        public void EnableAll() { SwitchAll(true); }
+        public void DisableAll() { SwitchAll(false); }
+
+        void SwitchAll(bool on) {
+            var list = mods.Where(m => m.CanSwitch).ToList();
+            if (Ready && list.Count == 0) { Host.Say("No mods to switch.", null); return; }
             Do(BusyWith(list, on ? "Turning on all mods..." : "Turning off all mods..."), delegate {
+                var library = Session.Library;
                 int changed = 0;
                 // explicit states: a Toggle on a list read before an earlier switch took others with it could flip a mod back
-                foreach (var m in Session.Library.Read().Where(m => !m.Conflict))
-                    if (m.Enabled != on && Session.Library.SetEnabled(m, on)) changed++;
-                Record("TOGGLE_ALL_MODS", (on ? "ALL_ON" : "ALL_OFF") + " count=" + changed);
+                var done = new List<string>();
+                foreach (var m in library.BulkMods().OrderBy(m => on && WasOn(m)))  // those last: of two outfits for one armor the later one wins
+                    if (m.Enabled != on && !(on && StaysOff(m) && !WasOn(m)) && library.SetEnabled(m, on)) { changed++; done.Add(m.Name); }
+                if (on) Remember(new List<string>()); else if (done.Count > 0) Remember(done);
+                var also = on ? library.FixUnmetRequires() : new List<string>();  // one that stays off, but that another mod needs
+                changed += also.Count;
+                int left = on ? CountStaysOff(list) : 0;
+                bool outfitsStay = LiveBridge.IsGameRunning() && list.Any(m => m.IsSkin && m.Enabled != on);
+                Record("TOGGLE_ALL_MODS", (on ? "ALL_ON" : "ALL_OFF") + " count=" + changed + (left > 0 ? " left_off=" + left : ""));
                 return delegate {
                     Play(on ? ForgeSound.ToggleOn : ForgeSound.ToggleOff);
                     Refresh();
-                    Host.Say((on ? "Enabled " : "Disabled ") + changed + (changed == 1 ? " mod." : " mods."), null);
+                    Host.Say((on ? "Enabled " : "Disabled ") + changed + (changed == 1 ? " mod." : " mods.") + (also.Count > 0 ? " " + Joined(also, "; ") + "." : "")
+                        + LeftNote(left)
+                        + (outfitsStay ? " Outfits stay as they are while Nioh 3 runs." : ""), null);
                     Session.RaiseModsChanged();
                 };
             });
@@ -178,6 +228,13 @@ namespace Shrine {
             });
         }
 
+        void OpenTrials(Mod item) {
+            Do(null, delegate {
+                string dir = Session.Library.OpenTrialsFolder(item);
+                return delegate { Host.Open(new ForgeLink { Page = ForgeLink.Folder, Target = dir }); };
+            });
+        }
+
         void EnableAtStart(Library.DisarmedAtStartInfo info) {
             Do(null, delegate {
                 Library.EnableModAtStart(Session.Root, info.IniPath, info.Section);
@@ -214,10 +271,33 @@ namespace Shrine {
             Try(Draw);
         }
 
+        // From the launch button: every notice, also those that were put off.
+        public void ShowClashes() {
+            hiddenNotices.Clear();
+            Search = "";
+            SetFilter("attention");
+        }
+
         // Expand all, or Collapse all when every group is open.
         public void ExpandAll() {
             bool open = !Groups.All(g => IsOpen(g.Key));
             foreach (var group in Groups) SetOpen(group.Key, open);
+            Try(Draw);
+        }
+
+        bool AllDetailsShown { get { return passing.All(openDetails.Contains) && Groups.All(g => IsOpen(g.Key) || categories == null) && closedParts.Count == 0; } }
+
+        // The details of every mod in the list at once, with the groups open so that they are seen. Again: all closed; the groups stay.
+        public void ShowAllDetails() {
+            bool open = !AllDetailsShown;
+            if (!open) openDetails.ExceptWith(passing);
+            else {
+                openDetails.UnionWith(passing);
+                openDetails.UnionWith(mods.Where(m => m.Card != null).Select(m => CardKey(m.Card)));
+                closedParts.Clear();
+                foreach (var group in Groups) SetOpen(group.Key, true);
+            }
+            Play(ForgeSound.Tab);
             Try(Draw);
         }
 
@@ -243,6 +323,7 @@ namespace Shrine {
                         foreach (var m in group.All.Where(m => files.Contains(m.Name, StringComparer.OrdinalIgnoreCase))) {
                             SetOpen(group.Key, true);
                             closedParts.Remove(m.SubPackId ?? "");
+                            if (m.Card != null) openDetails.Add(CardKey(m.Card));
                         }
                 Draw();
             });
@@ -383,13 +464,25 @@ namespace Shrine {
 
         // Library.ImportDrop holds the routing: every kind of file is accepted, unknown layouts are mirrored into the game folder, and
         // only safety refusals end up in Errors.
-        public void Import(IList<string> paths) {
+        public void Import(IList<string> paths) { Import(paths, delegate { }); }
+        // `after` runs once the files are not needed any more, also when nothing was brought in.
+        internal void Import(IList<string> paths, Action after) {
+            bool starts = Ready && paths != null && paths.Count > 0 && BusyText == null;
+            try { ImportNow(paths, starts ? after : delegate { }); }
+            finally { if (!starts) after(); }
+        }
+
+        void ImportNow(IList<string> paths, Action after) {
             if (!Ready) { Host.Say("Choose the game folder before importing mods.", null); return; }
             if (paths == null || paths.Count == 0) return;
             Do("Bringing in " + (paths.Count == 1 ? "a mod" : paths.Count + " files") + "...", delegate {
                 var library = Session.Library;
-                int outfitsBefore = RdbSkins.ReadAll(library.Root).Count();
-                var drop = library.ImportDrop(paths.ToArray(), Session.Prefs.AutoFixLoader);
+                int outfitsBefore;
+                DropResult drop;
+                try {
+                    outfitsBefore = RdbSkins.ReadAll(library.Root).Count();
+                    drop = library.ImportDrop(paths.ToArray(), Session.Prefs.AutoFixLoader);
+                } finally { after(); }
                 bool newOutfit = RdbSkins.ReadAll(library.Root).Count() > outfitsBefore;
                 return delegate {
                     if (newOutfit) openGroups.Add(Library.PackSlug(Library.OutfitPack));  // show the new one
@@ -401,15 +494,16 @@ namespace Shrine {
             });
         }
 
-        void TellImport(DropResult drop) {
+        internal void TellImport(DropResult drop) {
             var errors = drop.Errors;
             var lines = new List<string>(drop.Notes);
             if (drop.AddedAsi.Count > 0)
                 lines.Add("Added " + drop.AddedAsi.Count + " ASI mod" + (drop.AddedAsi.Count == 1 ? "" : "s") + " (starts Off — click Off → On below to enable): " + string.Join(", ", drop.AddedAsi.ToArray()));
             lines.AddRange(drop.Soft.Select(s => "Note: " + s));
             lines.AddRange(errors.Select(e => "Skipped: " + e));
-            string summary = drop.LastNote != null && drop.AddedAsi.Count == 0 && errors.Count == 0 ? drop.LastNote
-                : drop.Ok + (drop.Ok == 1 ? " mod brought in, off until you turn it on." : " mods brought in, off until you turn them on.");
+            string summary = drop.WithTrials(drop.LastNote != null && drop.AddedAsi.Count == 0 && errors.Count == 0 ? drop.LastNote
+                : drop.Mods == 0 ? "Nothing was added."
+                : drop.Mods + (drop.Mods == 1 ? " mod brought in, off until you turn it on." : " mods brought in, off until you turn them on."));
             if (errors.Count == 0) Host.Say(summary, null);
             else Host.Say(summary + " " + errors.Count + " skipped. " + errors[0], string.Join(Environment.NewLine, errors.ToArray()));
             if (lines.Count == 0) return;
@@ -417,6 +511,7 @@ namespace Shrine {
             Host.ShowImport(new ImportNotice { Lines = lines, Tone = errors.Count > 0 ? Tone.Warn : drop.AnyAutoFix ? Tone.Accent : Tone.Good,
                 Title = drop.Ok == 0 && errors.Count > 0 ? "Could not import dropped item"
                     : errors.Count > 0 ? "Imported with " + errors.Count + " skipped item" + (errors.Count == 1 ? "" : "s")
+                    : drop.OnlyTrials ? "Added to Combo Trials"
                     : drop.AnyAutoFix ? "Auto-fixed for coexistence & imported (starts Off)" : "Imported cleanly (starts Off — toggle On when ready)" });
         }
 
@@ -426,8 +521,10 @@ namespace Shrine {
             Play(ForgeSound.Warn);
             if (LiveBridge.IsGameRunning()) { Host.Say("Close Nioh 3 before deleting mod files.", null); return; }
             string name = row.Name, config = Session.Library.CompanionConfigPath(item);
+            int extra = Session.Library.PackFileCount(item);
             Host.Ask(new ForgeQuestion { Title = "Delete mod", Tone = Tone.Danger, Yes = "Delete mod",
                 Text = "Permanently remove \"" + name + "\" from your Nioh 3 folder?\n\nFile: " + item.Name + (item.Enabled ? " (currently On)" : " (currently Off)")
+                    + (extra == 0 ? "" : ", and " + extra + (extra == 1 ? " file" : " files") + " that came with it")
                     + (item.IsModule ? " — removes the module subfolder." : " — cannot be undone without re-importing the mod."),
                 OptionText = string.IsNullOrEmpty(config) ? null : "Also delete companion config file (" + System.IO.Path.GetFileName(config) + ")" },
                 delegate(ForgeAnswer answer) { if (answer != null && answer.Yes) DeleteNow(item, name, answer.Option && !string.IsNullOrEmpty(config)); });

@@ -6,9 +6,11 @@
 //   outfits_page.h / outfits_help.h        rows, actions, texts; of_pages.h puts them on the pages service
 //   of_run.h / of_gate_calc.h / of_game.h  worker, game-thread tick, safety signals
 //
-// It has no settings: which outfits are on is Mod Forge's (shrine-outfits.tsv, shrine-outfit-body.tsv, shrine-skins\), what you wear
+//   outfitany.h / outfitany_calc.h         "Show on any armor"
+//
+// One setting, AnyArmor in Nioh3Outfits.ini beside this DLL (show on any armor, off): which outfits are on is Mod Forge's (shrine-outfits.tsv, shrine-outfit-body.tsv, shrine-skins\), what you wear
 // is in <engine folder>\Nioh3Outfits.state and in the game's own save. Log: Nioh3Outfits.log beside this DLL.
-// It hooks nothing. Every address is found by byte pattern; what is not found leaves the game as it is.
+// One change to the game's code, made when that setting is first on (outfitany.h, the call that dresses the player). Every address is found by byte pattern; what is not found leaves the game as it is.
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #define _CRT_SECURE_NO_WARNINGS  // sscanf on our own text file

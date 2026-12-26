@@ -1,4 +1,4 @@
-// crashblame.h - "who crashed" for the crash report and the crash upload (human #94391/#94396).
+// crashblame.h - "who crashed" for the crash report and the crash upload.
 // Names the owner of the crash address and of every stack frame: our mods (Nioh3*.asi), the game exe, Windows,
 // a device driver (DriverStore), a proxy DLL in the game folder (dxgi.dll / dinput8.dll / version.dll ... = a mod
 // loader or injector such as ReShade, OptiScaler, an ASI loader), any other DLL in the game folder, or another

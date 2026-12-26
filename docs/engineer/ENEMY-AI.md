@@ -5,9 +5,25 @@ What the mod does, where each part lives, what it takes from the shared tools an
 The DLL holds two things:
 
 - the **`[BossAI]` settings** (`boss_ai_cd.h`): attack cooldown, follow-up timing, groups attack together. They work while the overhaul is
-  off. While it is on they are at stock and greyed out in the menu (`OffWhile=` in the manifest): both change the same attack timing.
-- the **AI overhaul** (`ai/`): everything below. One switch, `[AiMaster] Enable` ("Enemy AI overhaul" on the Mods page), off by default, applied within a second.
+  off. While it is on they are at stock and greyed out on the Advanced page: both change the same attack timing.
+- the **AI overhaul** (`ai/`, by Hennadiy1): everything below. One switch, `[AiMaster] Enable` ("Smarter enemies" on the Enemy AI tab), off by default, applied within a second.
   Off means stock enemies: hooks stay in and pass through, nothing is forced, nothing is spawned.
+
+The other rows of the tab (`choices.h`, live too): Strength (`[AiMaster] Strength`: attackers at a time and attack rate), Extra enemies (`[Spawns] ExtraEnemies`),
+Ambushes, Second wind. The page **Advanced** at the end of the tab is the mod's own (`page.EnemyAI`: `advanced_page.h`, pure parts `advanced_page_calc.h`, ini and
+clipboard `mod/shared/clip_text.h` through `ai/advanced_io.h`): same extras all session, the world codes (a code is pasted from the clipboard, the page has no text box) and the three `[BossAI]` settings.
+Every other key is ini-only and read at game start.
+
+Whose fight it is (`ai_host.h`, `AiOwners`, asked every 250 ms):
+
+- **A boss with a difficulty of its own is up** (Combat `mods_info`: Boss Rush, One boss, the Boss run): the whole overhaul keeps out until that fight is over,
+  helpers of the boss included. Without a difficulty (Default) nothing is sent, and the overhaul works there.
+- **A Roguelike run is live** (Combat `run_info`): the enemies think with the overhaul, but get no extra enemies, ambushes or second wind of ours.
+- **That run has the combo with Enemy AI on** (Mod Combos page, on by default): it asks for smarter enemies through the Combat tool's service `runmind`
+  (`shared/abi/runmind_abi.h`: on, attackers at a time, attack rate). That counts instead of the player's own rows, bosses of the run included unless they have a rhythm of their own (`bossRhythm`), and ends with the run
+  (or 3 s after it was last said). The hooks are in from game start, whatever the switch says, so nothing is installed in a run. The three `[BossAI]` settings are at stock meanwhile.
+- **Stun rule** (`ai/stun.h`, in such a run only): while the player is stunned or on the floor (motion 30000 .. 39999) nobody starts an attack; a swing under way finishes.
+  The log line `STUN` has the motion number, `AI COST` the time per frame with three enemies or more.
 
 ## Files
 
@@ -16,7 +32,8 @@ The DLL holds two things:
 | `ai_run.h` | | start order and the game-thread tick; a fault in one feature costs that feature one frame, five in a row (each within a minute) turn it off, the others go on. `online.h` is the exception: one fault there and the overhaul stays off |
 | `ai_host.h` | | everything from outside: tools, hooks, spawning |
 | `ai_sites.h` | | struct offsets, read from game code |
-| `ai_master.h` | `[AiMaster]` | the switch |
+| `ai_master.h` | `[AiMaster]` | the switch, and the rows of the tab |
+| `choices.h` | `[AiMaster] Strength` | what the rows mean in numbers, and when the overhaul runs (pure) |
 | `online.h` | - | online co-op: the overhaul is off while somebody else can be in your session (connected and 2 players or more, or the play mode is visitors / expedition, or nothing can be read). What we added is taken away. Only log lines (`ONLINE`), nothing is sent |
 | `group_ai.h`, `slots.h`, `slots_tick.h` | `[GroupAI]` | attack turns: how many enemies may attack at once, who is next; how fast the countdown runs |
 | `iframe.h`, `iframe_tick.h` | `[GroupAI] RespectIFrames` | nobody starts an attack while you cannot be hit |
@@ -47,7 +64,7 @@ The DLL holds two things:
 | `ground_fit.h` | | a formation fitted to hills, ledges and walls (`FORMATION` lines) |
 | `clip.h`, `clip_tick.h` | | whoever of ours is below the ground, at any time, is taken away and comes again with the wave entrance (`CLIP` lines, `elite.h` ElFell) |
 | `wave_show.h` | | the 54 fights in waves of the ambushes; developer test: `TEST 1` to `TEST 54` in "Enter A Code" with `Nioh3EnemyAI_dev.ini` `[Spawns] TestEntrance` |
-| `persist.h` | `[Spawns] PersistSpawns` | "Persist Spawns During Session": what every group got, kept in memory until the game is closed |
+| `persist.h` | `[Spawns] PersistSpawns` | "Same extras all session": what every group got, kept in memory until the game is closed |
 | `spawn_seed.h`, `spawn_seed_game.h` | `[Spawns] SeededSpawns` and the code keys | spawn codes: the same extra enemies for everybody with the same code |
 | `hud_count.h` | `[Spawns]` | counts the extra enemies in the "Enemy base" objective |
 | `force_lock.h` | `[ForceLock]` | one move at a time; a running grab is never cancelled |
@@ -236,7 +253,7 @@ Fights of the mod's own on empty ground of the open field, in two to five waves 
   "who is there" reaction, and again if he loses you within 40 m. The attack turns then call them like everybody else. `WAVES <who> knows you after N ms` in the log.
 - **The next wave** comes when the last one is half dead (or dead, or the first enemy is hurt enough) and in most fights after 10 to 40 s anyway (`sec`), so waves overlap. Never more than 7 of a fight live at once (`WS_LIVE`): a wave waits for room. `WS_BOSS` in the table = one of the human field bosses, under the same rule of 3 within 100 m.
 - **The end**: you rest (`rest.h`), a load, 60 m away from everybody for 8 s, or the game takes everybody away while they live. Then no further wave comes.
-- **Every fight comes complete**, also where nearly everybody is dead: see "several on one owner" below. All 54 come once before one repeats. Log: `AMBUSH`, `WAVES`.
+- **Every fight comes complete**, also where nearly everybody is dead: see "More enemies than placements" below. All 54 come once before one repeats. Log: `AMBUSH`, `WAVES`.
 
 **A rest has no load screen**: the game takes every enemy away when the kneeling action (0x2332, at a new shrine 0x2788 right after 0x5A8) begins and deals its own anew. `rest.h` watches that action; the
 groups, the queue, the ambushes, the second winds and a running wave fight all start over then (`RestNew`). Nothing is decided for 2.5 s (the old enemies still stand there), and whoever of ours the game left
@@ -266,7 +283,7 @@ The tick runs on the game thread, every frame. Rules that keep it cheap:
 - The game's line test costs about 3 us. A search for a spawn spot runs over some frames (`ScStart` / `ScStep`), the ground check of an ambush half a direction a frame.
 - Ask the cheap questions (distance) before the dear ones (whose move file, is he ours).
 
-## Persist Spawns During Session
+## Same extras all session (PersistSpawns)
 
 Off (default): a rest or a load (death, warp, save) clears every group and it is rolled again. On: the group gets the same extra enemies again.
 A group that got no adds rolls them again; "no human boss" stays. A decision has two parts, the adds and the human bosses, and is stored per map, mission and group (camp or pocket). It is
@@ -283,7 +300,7 @@ always stored, so ticking the box keeps what the groups have at that moment. Thi
 
 Two kinds of text a player can send to somebody else. Both are entered in the same row ("Enter A Code") and need the same map data on both sides.
 
-- **World code** (`W1TZ-0N2Q-RBRY`: W, map version, 40 bits, 2 check characters) with "Seeded Spawns" on: it decides every group of every mission, the DLCs
+- **World code** (`W1TZ-0N2Q-RBRY`: W, map version, 40 bits, 2 check characters) with "Use a world code" on: it decides every group of every mission, the DLCs
   included. `SdWorld` makes all answers at once on a worker thread (about 25 ms) from the seed and from what the game itself places at each group
   (`spawn_seed_gen.h`), never from who happens to stand there. The limits (3 bosses in 100 m, 2 bosses and 5 reinforcements per base) are applied in that pass, in
   a fixed order, so the order of visiting does not matter. The chances are fixed in the code; the ini's do not count.
@@ -315,7 +332,9 @@ How it plugs in: `SdPrime` writes the answer into the group's record of `persist
 | GameState | loading state | no extra enemies |
 | Menu, service `overlay` | the pulse (layer 6) | no pulse |
 
-Training is not needed. The mod only reads the shared "a session is running" keys (`mod/shared/session_ctx.h`).
+Training is not needed, and no key of another mod is read. "A mode is on" (`AiSession`) comes from tools only: the "session" service of Trips
+(`mod/shared/abi/session_abi.h`: a practice or a mode that says so, a trip, a run), the bosses the Bosses tool holds, and the Combat tool's run and difficulty.
+A mode says it with `N3SessionHold` (`mod/common/session_hold.h`). Without Trips there are no extra enemies at all, and one log line says so.
 
 `summon` v2 is new with this mod (`mod/shared/abi/summon_abi.h`, code in `mod/tools/bosses/enemies_*.h`): one queue of regular enemies for
 every mod that wants them. An enemy made there is not a boss: it is in no boss list and has no HP bar. The tool picks an owner placement,
@@ -323,11 +342,8 @@ holds the resources until the last actor is gone, and can watch for a fall throu
 A spawned enemy takes the team of its owner placement. The service prefers owners on a hostile team, lends any other owner the enemy team for the
 call, and for 3 s puts an enemy that still stands on the player's or a neutral team on the enemy team (`TeamEnforce`).
 
-**Several on one owner** (`N3_SUMMON_CAP_SHARE`; `CreateBossTeamOn` in `mod/common/boss_spawn.h`, `EnSlotPick` in `enemies_calc.h`). The handle of a spawned enemy is slot << 28 | placement id. The game
-hands out up to 15 slots per placement, but its character row allows only summoners more than one; for everybody else each call gets slot 1. Each living placement gets one enemy first, as before.
-When all have one, the tool opens another slot on the one with the fewest: for the length of the call the row's limit is 15 and all slot bits but the wanted one are set, then both are put back.
-Slots 2 to 7 in turn, then 8 to 10; never one a summoner uses himself. If no placement lives at all, the player is the owner (on the enemy team, slots above his own).
-The game's two slot functions are compared byte for byte first; if they differ, it is one enemy per placement again and an ambush only starts with a fight that fits.
+**More enemies than placements** (`N3_SUMMON_CAP_MANY`, `EnOwnerDecide` in `enemies_calc.h`, `ErCreate` in `enemies_game.h`). Each free living placement takes one enemy. With none free the tool asks for the
+enemy without an owner, under a number of its own, so a whole fight fits anywhere. (The branch this mod came from put several on one placement instead.)
 
 ## Finding the game code
 

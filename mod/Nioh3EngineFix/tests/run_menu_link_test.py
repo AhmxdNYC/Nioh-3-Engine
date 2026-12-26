@@ -16,7 +16,7 @@ setup = REPO / "tools/msvc/setup_x64.bat"
 src = ROOT / "tests/menu_link_test.cpp"
 cl = f"cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /WX /permissive- /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNINGS {menu_src.CL}"
 batch = OUT / "build.cmd"
-batch.write_text("@echo off\n" + (f'call "{setup}" >nul\nif errorlevel 1 exit /b 1\n' if setup.exists() else "") +
+batch.write_text("@echo off\n" + (f'call "{setup}" >nul || exit /b 1\n' if setup.exists() else "") +
                  f'{cl} "{src}" /Fo"{OUT}\\test.obj" /Fe"{OUT}\\menu_link_test.exe" || exit /b 1\n'
                  f'{cl} /DFAKE_CORE /LD "{src}" /Fo"{OUT}\\core.obj" /Fe"{OUT}\\Core.dll" || exit /b 1\n')
 r = subprocess.run(["cmd.exe", "/d", "/c", str(batch)], capture_output=True, text=True)

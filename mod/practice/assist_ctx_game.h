@@ -26,7 +26,6 @@ static void AssistCtxTick(void) {
         snprintf(key, sizeof key, N3_ASSIST_PS_FMT, ids[i]);
         c->ctx_set(key, Nioh3Training_PracticeStatGet(ids[i]));
     }
-    c->ctx_set(N3_ASSIST_SOULCORE_DMG, Nioh3Training_PracticeStatGet(PS_SOUL_DMG));  // S25: Soul Cores reads it (no Training lookup)
     c->ctx_set(N3_ASSIST_CANT_DIE, Nioh3Training_GetPlayerCantDie());
     c->ctx_set(N3_ASSIST_FREEZE, Nioh3Training_PracticeFreeze(3));
     c->ctx_set(N3_ASSIST_BEAT, (int64_t)now);  // last: a reader that sees this beat sees the values above

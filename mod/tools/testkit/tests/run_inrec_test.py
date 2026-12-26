@@ -142,6 +142,7 @@ rc, info = padrec.replay(str(f0), pipe=pipe, quiet=True)
 check(rc == 0 and info["sent"] == len(ev0), "replay rc %d sent %d/%d" % (rc, info["sent"], len(ev0)))
 time.sleep(0.1)
 out, _ = h.communicate("", timeout=30)
+check(h.returncode == 0, "padrec harness exit %s" % h.returncode)
 frames = [(int(x[1]) / 1e6, (int(x[3], 16),) + tuple(map(int, x[4:]))) for x in (ln.split() for ln in out.splitlines() if ln.startswith("F "))]
 t0 = info["t0"]
 sched = [(t0 + e[0] / 1000.0, e[1]) for e in ev0]
@@ -214,6 +215,7 @@ def start(ini_body):
     ini = d / "Nioh3TestKit.ini"
     ini.write_text("[Debug]\n" + ini_body + "\n", encoding="utf-8")
     r = subprocess.run([str(HX), "start", str(ini)], capture_output=True, text=True, timeout=60)
+    check(r.returncode == 0, "start harness exit %s: %s" % (r.returncode, ini_body))
     files = sorted(p for p in d.iterdir() if p.name != ini.name)
     return r, files
 

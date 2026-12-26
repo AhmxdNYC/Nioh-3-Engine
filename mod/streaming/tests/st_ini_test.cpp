@@ -16,19 +16,19 @@ static const setting_ui::Def* Find(const char* sec, const char* key) {
 }
 
 int main() {
-    static_assert(ownercat::kRowN == 25);
+    static_assert(ownercat::kRowN == 31);
     static_assert(ownercat::kRowN <= (int)N3SECTIONS_MAX_ROWS);
 
     // the row text is EngineFix's catalog row text (menu/draw.h PutConfigRows / ExplainPageRows)
     const setting_ui::Def* rc = Find("Patches", "RC");
     const setting_ui::Def* lg = Find("Profiler", "LoadGates");
     const setting_ui::Def* lm = Find("Memory", "LM_PeriodMs");
-    CHECK(rc && lg && lm && !strcmp(rc->label, "Repeat-read fix") && !strcmp(rc->initial, "2"));
+    CHECK(rc && lg && lm && !strcmp(rc->label, "Small files are read only once") && !strcmp(rc->initial, "2"));
     N3SectionRow r;
     catsec::Fill(*rc, 4, "2", false, &r, sizeof r);
-    CHECK(r.key == 4 && !strcmp(r.label, "Repeat-read fix") && !strcmp(r.value, "2") && r.value_color == catsec::kGray);
+    CHECK(r.key == 4 && !strcmp(r.label, "Small files are read only once") && !strcmp(r.value, "2") && r.value_color == catsec::kGray);
     CHECK((r.flags & N3SEC_ROW_STEPPER) && (r.flags & N3SEC_ROW_RESET) && !strcmp(r.anchor, "Patches.RC") && r.header[0] == 0);
-    CHECK(!strncmp(r.what, "[Patches] RC: Loading fix (experimental).", 41));
+    CHECK(!strncmp(r.what, "[Patches] RC: Small files the game reads again", 46));
     CHECK(!strcmp(r.effect, "Applies at next launch. Edit, save to ini, then restart."));
     catsec::Fill(*lg, 1, "1", true, &r, sizeof r);
     CHECK(!strcmp(r.value, "ON  * restart to apply") && r.value_color == catsec::kYellow && !(r.flags & N3SEC_ROW_STEPPER));
@@ -56,7 +56,7 @@ int main() {
     catsec::Section s;
     s.Init(ownercat::kRows, ownercat::kRowN, ini);
     uint32_t n = 0;
-    CHECK(s.Count(&n) == N3SEC_OK && n == 25);
+    CHECK(s.Count(&n) == N3SEC_OK && n == 31);
     int irc = -1, iin = -1;
     for (int i = 0; i < ownercat::kRowN; ++i) {
         if (!strcmp(ownercat::kRows[i].key, "RC")) irc = i;
@@ -75,7 +75,7 @@ int main() {
     CHECK(s.Count(&n) == N3SEC_OK);
     CHECK(s.Value("Patches", "Inflate") == "2");
     CHECK(s.Reset(note, sizeof note) == N3SEC_OK && GetPrivateProfileIntW(L"Patches", L"RC", -9, ini) == 2 &&
-          GetPrivateProfileIntW(L"Patches", L"Inflate", -9, ini) == 0);
+          GetPrivateProfileIntW(L"Patches", L"Inflate", -9, ini) == 1);
     DeleteFileW(ini);
 
     std::printf(g_fail ? "st_ini_test: %d FAILED\n" : "st_ini_test: OK\n", g_fail);

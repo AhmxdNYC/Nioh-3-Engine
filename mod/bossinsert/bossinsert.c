@@ -12,6 +12,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "../common/gamerva.h"
+#include "../common/code_wait.h"
 #include "../shared/hookchain.h"
 #define N3_LOG_NAME "Nioh3BossInsert"  // its own log, not the shared Nioh3Training.log name (2.0.28)
 #include "../common/mod_base.h"
@@ -52,10 +53,7 @@ static void BiCoreTick(void* ctx) {
 static void BiArenaRow(const AsRow* r, void* ctx) { (void)r; (void)ctx; }  // rows are not used: only the walls the scan fills
 static DWORD WINAPI BiReadyThread(LPVOID p) {
     (void)p;
-    static const uint32_t kSent[] = {0x47514D0, 0x45B9E58};  // the mission manager, the stage manager: decrypted once both resolve
-    const DWORD t0 = GetTickCount(); int ready = 0;
-    while (!(ready = GrCodeReady(kSent, 2)) && GetTickCount() - t0 < 120000) Sleep(250);
-    Log("BOSSINSERT: %s after %lu ms", ready ? "game code decrypted" : "decrypt wait gave up", (unsigned long)(GetTickCount() - t0));
+    GrWaitCode("BOSSINSERT");  // an address looked up while the game's code is still packed stays lost
     GrVerify();
     char ini[MAX_PATH]; BiIniPath(ini);
     BiLoadIni(ini);

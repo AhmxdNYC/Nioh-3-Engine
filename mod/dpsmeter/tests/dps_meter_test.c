@@ -3,9 +3,29 @@
 #include <stdio.h>
 #include <string.h>
 #include "../dps_meter.h"
+#include "../../common/picture_geom.h"
+#include "../dps_place.h"
+#include "../../common/tests/overlay_rows_check.h"
 static DpsMeter d;  // big (ring): not on the stack
-int main(void) {
+int main(int argc, char** argv) {
+    if (argc > 1 && N3OvpRowsIn(&k_dps_place, argv[1], 0)) return 1;
     char l[DPS_LINES][48]; int checks = 0;
+    {   // on its own page of the mod menu the panel never lies over the rows, wherever its sliders put it, and is on the screen
+        static const int size[][2] = {{1920, 1080}, {1280, 800}, {3840, 2160}, {3440, 1440}};
+        static const int menus[][6] = {{1190, 60, 700, 960, 1920, 1080}, {30, 60, 700, 960, 1920, 1080}, {560, 60, 800, 960, 1920, 1080}};  // right, left, in the middle
+        for (int s = 0; s < 4; ++s) for (int m = 0; m < 3; ++m) for (int X = 0; X <= 950; X += 10) for (int Y = 0; Y <= 950; Y += 50) {
+            const int W = size[s][0], H = size[s][1], *r = menus[m]; const BnGeo g = BnGeom(W, H, X, Y);
+            const int w = (g.fontPx + 1) / 2 * 30, h = g.pitch * DPS_LINES, mx = r[0] * W / 1920, mw = r[2] * W / 1920, my = r[1] * H / 1080, mh = r[3] * H / 1080;
+            int aside = -1; const int x = BnBesideMenu(g.x, g.top, w, h, r, W, H, g.fontPx, &aside);
+            const int over = g.x < mx + mw && g.x + w > mx && g.top < my + mh && g.top + h > my;
+            assert(aside == over); if (!over) assert(x == g.x);  // free: the player sees its real place
+            assert(!(x < mx + mw && x + w > mx && g.top < my + mh && g.top + h > my)); if (over) assert(x >= 0 && x + w <= W);
+        }
+        int aside = 0; const int off[6] = {0}, wide[6] = {100, 0, 1720, 1080, 1920, 1080};
+        assert(BnBesideMenu(1593, 172, 330, 240, menus[0], 1920, 1080, 22, &aside) == 1190 - 22 - 330 && aside);  // as the game starts it, menu on the right
+        assert(BnBesideMenu(500, 0, 330, 240, off, 1920, 1080, 22, &aside) == 500 && !aside);
+        assert(BnBesideMenu(500, 0, 330, 240, wide, 1920, 1080, 22, &aside) == 0 && aside); checks += 4;   // no room: the edge
+    }
     DpsInit(&d);
     DpsLines(&d, 0, DPS_WIN_MS, l);
     assert(!strcmp(l[0], "DPS      0") && !strcmp(l[1], "Damage   0")); checks += 2;

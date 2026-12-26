@@ -29,6 +29,13 @@ inline uint32_t Kind(const setting_ui::Def& d) {
     return Stepper(d) ? N3SEC_KIND_CHOICE : N3SEC_KIND_SWITCH;
 }
 
+// The value is the shipped default ("1.0" is "1").
+inline bool AtDefault(const setting_ui::Def& d, const std::string& v, const char* initial) {
+    double a = 0, b = 0;
+    if (d.kind == setting_ui::Kind::Number && initial && setting_ui::Number(v, a) && setting_ui::Number(initial, b)) return a == b;
+    return v == (initial ? initial : "");
+}
+
 // One row: key = the provider's stable id, v = the value now, changed = it differs from the value the game started with. bytes =
 // the row the host knows (v1, v2 or v3): nothing past it is written.
 inline void Fill(const setting_ui::Def& d, uint32_t key, const std::string& v, bool changed, N3SectionRow* o, uint32_t bytes) {
@@ -36,7 +43,7 @@ inline void Fill(const setting_ui::Def& d, uint32_t key, const std::string& v, b
     std::memset(static_cast<void*>(o), 0, n);
     o->key = key;
     const bool manual = d.kind == setting_ui::Kind::Manual;
-    o->flags = (Stepper(d) ? N3SEC_ROW_STEPPER : 0u) | (manual ? 0u : N3SEC_ROW_RESET) | (changed ? N3SEC_ROW_CHANGED : 0u) |
+    o->flags = (Stepper(d) ? N3SEC_ROW_STEPPER : 0u) | (manual ? 0u : N3SEC_ROW_RESET) | (manual || AtDefault(d, v, d.initial) ? 0u : N3SEC_ROW_NOT_DEFAULT) | (changed ? N3SEC_ROW_CHANGED : 0u) |
                (changed && d.apply == setting_ui::Apply::NextLaunch ? N3SEC_ROW_RESTART : 0u);
     std::snprintf(o->label, sizeof o->label, "%s", d.label);
     char shown[64];

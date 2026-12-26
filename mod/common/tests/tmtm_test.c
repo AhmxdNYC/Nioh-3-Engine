@@ -14,7 +14,7 @@ static int Feed(SmTmtm* m, const SmTmtmCfg* c, double* t, uint32_t act, int atta
 }
 int main(void) {
     SmTmtmCfg c; SmTmtmCfgDefaults(&c);
-    CHECK(c.nThr == 1 && c.thr[0] == 0x28FD && c.nCont == 2 && c.nCrouch == 5 && c.crouch[4] == 0x82A && c.needAttack == 0);
+    CHECK(c.nThr == 2 && c.thr[0] == 0x28FD && c.thr[1] == 0x28B4 && c.nCont == 2 && c.nCrouch == 5 && c.crouch[4] == 0x82A && c.needAttack == 0);
     uint32_t ids[SM_TMTM_IDS]; CHECK(SmTmtmParse("10493, 0x830 ,junk", ids) == 2 && ids[0] == 0x28FD && ids[1] == 0x830);
     CHECK(SmTmtmParse("", ids) == 0);
     SmTmtm m; SmTmtmReset(&m); double t = 0; int n = 0;
@@ -41,6 +41,14 @@ int main(void) {
     // act 0 after the throw is not a cancel
     Feed(&m, &c, &t, 25004, 1, 5); Feed(&m, &c, &t, 0x28FD, 0, 1); Feed(&m, &c, &t, 0, 0, 2);
     CHECK(m.n == 3);
+    // the throw since game 3.00.02: the same rule; a real summon with it is none
+    Feed(&m, &c, &t, 25568, 1, 8); Feed(&m, &c, &t, 0x28B4, 0, 1); Feed(&m, &c, &t, 0x830, 0, 2);
+    CHECK(m.n == 4);
+    Feed(&m, &c, &t, 25568, 1, 8); Feed(&m, &c, &t, 0x28B4, 0, 1); Feed(&m, &c, &t, 0x28FB, 0, 5); Feed(&m, &c, &t, 0x28AF, 0, 7); Feed(&m, &c, &t, 0x830, 0, 2);
+    CHECK(m.n == 4);
+    // an ini adds to the built-in throws: an old one that names 0x28FD keeps the new id, a new id comes in, never more than the list holds
+    const uint32_t old[] = {0x28FD}, more[] = {1, 2, 3, 4, 5, 6, 7, 8};
+    SmTmtmAddThrows(&c, old, 1); CHECK(c.nThr == 2); SmTmtmAddThrows(&c, more, 8); CHECK(c.nThr == SM_TMTM_IDS && c.thr[1] == 0x28B4 && c.thr[2] == 1);
     printf("tmtm_test: all %d checks passed\n", g_checks);
     return 0;
 }

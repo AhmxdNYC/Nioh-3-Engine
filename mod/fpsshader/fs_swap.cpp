@@ -5,7 +5,6 @@
 #include <unordered_set>
 #include "../n3engine/src/core_api.h"
 #include "../shared/abi/pso_abi.h"
-#include "../shared/fs_ctx_keys.h"
 
 namespace fsswap {
 namespace {
@@ -168,8 +167,6 @@ void Start(const StartInfo& info) {
             g_swap ? "" : " - REFUSED by the Pso tool (another mod rewrites PSOs), ShaderSwap off");
     }
     if (hot) g_hot = fshot::Start(g_i, g_pso);
-    // EngineFix's own pipeline library reads this: library loads would bypass a swap (psocfg.h PlConflict)
-    if (g_i.core->ctx_set) g_i.core->ctx_set(N3CTX_FS_SWAP, g_swap ? 1 : 0);
     if ((g_swap || g_hot) && g_i.core->svc_acquire) g_i.core->svc_acquire(N3_PSO_SVC, "FpsShaders");
 }
 

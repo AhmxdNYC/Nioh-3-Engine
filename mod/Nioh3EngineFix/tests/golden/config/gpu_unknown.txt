@@ -22,6 +22,7 @@ Nioh3EngineFix.ini Patches TGDefaultV 1
 Nioh3EngineFix.ini Patches FewCoreOptDefaultV 1
 Nioh3EngineFix.ini Patches FewCoreOptDefaultV 2
 Nioh3EngineFix.ini Patches PerfDefaultV 4
+Nioh3EngineFix.ini Patches PerfDefaultV 5
 Nioh3EngineFix.ini Patches DSDefaultV 1
 
 ## the ini file afterwards
@@ -35,7 +36,7 @@ Nioh3EngineFix.ini Patches DSDefaultV 1
 +HoldKeyGapDefaultV=1
 +CpuFixDefaultV=1
 +PLDefaultV=1
-+PerfDefaultV=4
++PerfDefaultV=5
 +TGDefaultV=1
 +FewCoreOptDefaultV=2
 +DSDefaultV=1

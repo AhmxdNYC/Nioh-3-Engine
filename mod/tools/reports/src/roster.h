@@ -101,7 +101,7 @@ inline bool IsOurName(const char* n) {
 
 // These two also publish the version of the running build (shared/report_ctx.h); it wins over the table's, which is the manifest's.
 struct CtxVersion { const wchar_t* key; const char* ctx; bool dotted; };
-inline constexpr CtxVersion kCtxVersions[] = {{L"BossRematch", N3_REPORT_BR_VERSION, true}, {L"Training", N3_REPORT_TR_VERSION, false}};
+inline constexpr CtxVersion kCtxVersions[] = {{L"BossRush", N3_REPORT_BR_VERSION, true}, {L"Training", N3_REPORT_TR_VERSION, false}};
 inline const CtxVersion* CtxVersionOf(const wchar_t* file) {
     for (const CtxVersion& v : kCtxVersions) if (IsFile(file, v.key)) return &v;
     return nullptr;
@@ -116,7 +116,7 @@ inline void Spaced(const char* in, char* out, size_t cap) {
     }
     out[k] = 0;
 }
-// Section title of a settings file: "Boss Rematch settings (Nioh3BossRematch.ini)". Engine Fix's has always been "mod settings (...)".
+// Section title of a settings file: "Boss Rush settings (Nioh3BossRush.ini)". Engine Fix's has always been "mod settings (...)".
 inline void SettingsTitle(const N3ModuleInfo& m, const wchar_t* iniName, char* out, size_t cap) {
     char name[96] = "mod";
     if (!IsFile(m.dll, kMain)) Spaced(m.name, name, sizeof name);

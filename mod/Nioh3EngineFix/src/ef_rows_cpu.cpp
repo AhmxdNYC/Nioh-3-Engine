@@ -9,7 +9,8 @@
 
 namespace efrows {
 namespace {
-constexpr const char* kCpu = "Picture unchanged. Applies now. Reduces CPU overhead.";
+constexpr const char* kCpu = "Same picture. Applies now.";
+constexpr const char* kCpuNext = "Same picture. Applies at the next launch.";
 
 const char* W3Missing(const Row&, bool) { return Host().w3Enable ? nullptr : HookMissing(); }
 Now W3Now(const Row&) { return {OnOff(*Host().w3Enable != 0), *Host().w3Enable != 0}; }
@@ -44,7 +45,7 @@ void R1Save(const Row& r, Sink& out) {
 const char* L1Missing(const Row&, bool full) {
     if (Host().l1Enable) return nullptr;
     if (Host().l1 != FixState::WineSkipped) return HookMissing();
-    return full ? "Off on Linux/Proton. Turn on 'Sleeping limiter on Proton' on this page, save, and restart." : "off on Linux/Proton";
+    return full ? "Off on Linux/Proton. Turn on 'Sleeping frame limiter on Linux/Proton' on this page, then restart." : "off on Linux/Proton";
 }
 Now L1Now(const Row&) { return {OnOff(*Host().l1Enable != 0), *Host().l1Enable != 0}; }
 void L1Set(const Row&, int v) { InterlockedExchange(Host().l1Enable, v ? 1 : 0); }
@@ -65,23 +66,23 @@ void L1WineReset(const Row&, int v) {
 void L1WineSave(const Row& r, Sink& out) { Put(out, r.section, r.key, g_l1WineAuto && g_l1Wine == g_l1WineAutoVal ? -1 : g_l1Wine != 0); }
 
 const Row kRows[] = {
-    {{10, "W3", "Message thread sleeps, not spins", "(W3)", "The window-message thread sleeps (<=1 ms) instead of spinning a CPU core.",
+    {{10, "W3", "Window thread sleeps instead of spinning", "(W3)", "The thread for window messages sleeps for up to 1 ms instead of keeping a processor core busy.",
       kCpu, N3SEC_KIND_SWITCH, false, true, 0, 0, 0},
      "Patches", "W3", nullptr, W3Missing, W3Now, Flip, W3Set, ResetSwitch, SaveNow, W3Set},
-    {{11, "W3WineSleep", "Message wait style (Proton)", "(W3 mode)", "Proton only. Sleep 1 ms = few wake-ups; MsgWait = Windows wait (~24k wakes/s on Wine).",
-      "Picture unchanged. Applies now.", N3SEC_KIND_SWITCH, false, true, 0, 0, 0},
+    {{11, "W3WineSleep", "Its way of waiting (Linux/Proton)", "(W3 mode)", "Sleep 1 ms wakes up rarely; the Windows wait wakes up about 24,000 times a second there.",
+      kCpu, N3SEC_KIND_SWITCH, false, true, 0, 0, 0},
      "Patches", "W3WineSleep", W3ModeShown, nullptr, W3ModeNow, Flip, W3ModeSet, ResetSwitch, SaveNow, W3ModeSet},
-    {{12, "R1", "Render wait timeout", "(R1)", "The game thread waits for the GPU with a timeout per round. 0 = stock busy poll.",
-      "Picture unchanged. Applies now. Reduces CPU spin wait.", N3SEC_KIND_NUMBER, true, true, 0, 16, 1},
+    {{12, "R1", "Longest wait for the graphics card", "(R1)", "The game thread sleeps while it waits for the graphics card, for at most this long at a time. 0 = the game's own way, which keeps a core busy.",
+      kCpu, N3SEC_KIND_NUMBER, true, true, 0, 16, 1},
      "Tuning", "R1_TimeoutMs", nullptr, R1Missing, R1Now, R1Next, R1Set, R1Reset, R1Save, R1Set},
-    {{13, "L1", "Frame limiter sleeps, not spins", "(L1)", "The frame limiter sleeps on a high-resolution timer instead of spinning.",
+    {{13, "L1", "Frame limiter sleeps instead of spinning", "(L1)", "The frame limiter sleeps until the next frame is due instead of keeping a processor core busy.",
       kCpu, N3SEC_KIND_SWITCH, false, true, 0, 0, 0},
      "Patches", "L1", nullptr, L1Missing, L1Now, Flip, L1Set, ResetSwitch, SaveNow, L1Set},
-    {{14, "WK", "Fewer worker wake-ups", "(WK)", "Skips waking a job worker when no queue holds work.",
+    {{14, "WK", "Fewer useless wake-ups of workers", "(WK)", "A worker thread is not woken when there is no work waiting.",
       kCpu, N3SEC_KIND_SWITCH, false, true, 0, 0, 0},
      "Patches", "WK", nullptr, WkMissing, WkNow, Flip, WkSet, ResetSwitch, SaveNow, WkSet},
-    {{15, "L1OnWine", "Sleeping limiter on Proton", "(L1)", "Install L1 under Wine/Proton too (Wine may not honour the timer).",
-      "Picture unchanged. Applies at the next launch.", N3SEC_KIND_SWITCH, false, true, 0, 0, 0},
+    {{15, "L1OnWine", "Sleeping frame limiter on Linux/Proton", "(L1)", "Uses 'Frame limiter sleeps instead of spinning' on Linux/Proton too.",
+      kCpuNext, N3SEC_KIND_SWITCH, false, true, 0, 0, 0},
      "Patches", "L1OnWine", OnProton, nullptr, L1WineNow, Flip, L1WineSet, L1WineReset, L1WineSave, nullptr},
 };
 }  // namespace

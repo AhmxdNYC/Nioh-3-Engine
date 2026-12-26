@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <cstring>
 #include "../outfitbody_site_calc.h"
+#include "../outfitany_calc.h"
 #include "../outfits_core.h"
 #include "../outfits_site_calc.h"
 #include "../rvas_gen.h"
@@ -14,17 +15,23 @@
 namespace game {
 
 constexpr uint32_t TEXT = 0x1000, TEXT_N = 0x2000, DATA = 0x3000, IMG_N = 0x4000;
+constexpr uint32_t FILL = 0x1A00, FILLFN = 0x1B00, COPY = 0x1B20, WORDS = 0x1B80, SEX = 0x1C00, VIEWER = 0x1D00;  // the player's look fill (outfitany_calc.h)
 constexpr uint32_t STATE = 0x1100, SLOT = 0x1200, ROW = 0x1280, REFRESH = 0x1300, PLAYER = 0x1380, BUSY = 0x1400, TABLES = 0x1500, MASK = 0x1600,
                    LOOKUP = 0x1680, RVAS = 0x1800;
 constexpr uint32_t G_SAVE = DATA + 0x100, G_SLOT = DATA + 0x108, G_DIR = DATA + 0x110, G_RVA = DATA + 0x200;
 constexpr uint32_t kSaveOff = 0x2000, kComp = 0x3A0, kLoading = 0xB94, kPendingOff = 0x968;
+constexpr uint32_t kSexOff = 0xE00, kBlockOff = 0x590, kWordsOff = 0x1F00, kStyleOff = 0x2C;
 constexpr int kItems = 100, kMaskRows = 16;
 
 inline uint8_t* img = nullptr;
 inline uint8_t save[0x2100];                 // the heap block with the appearance words at +kSaveOff
 inline void* saveInner = save;               // [G] -> this -> save
-inline uint8_t slotObj[0x400], chr[0x400], look[0x1000], playerTab[0x1400], net[0x200], mode[0x40];
-inline void* lookPtr = look;                 // component -> look object
+inline uint8_t slotObj[0x400], chr[0x1000], playerTab[0x1400], net[0x200], mode[0x40];
+inline uint8_t* const look = chr;            // [component] = the character again, with the "still loading" fields
+alignas(8) inline uint8_t comp[0x2600];      // its look component: the character, the style, the look block with the words
+alignas(8) inline uint8_t viewChr[0x1000], viewComp[0x2600], window[0x1000];  // the character viewer: its own figure of the player, and the window that has it
+constexpr uint32_t kFigure = 0xCD0;
+inline volatile LONG fills = 0;              // the game dressed the player
 inline uint8_t items[8 + kItems * outfits::kItemStride], equip[8 + kItems * outfits::kEquipStride], masks[8 + kMaskRows * outfitbody::kRowBytes];
 inline void *itemObj = items, *equipObj = equip, *maskObj = masks;
 inline void* dir[16];
@@ -52,8 +59,31 @@ inline int RowOf(void*, uint32_t key) {  // slot key -> armor row, as the game's
     for (int i = 0; i < 5; ++i) if (outfits::kArmorKeys[i] == key) return i;
     return -1;
 }
-inline void* PlayerOf(int i) { return i ? nullptr : chr; }
+inline bool noPlayer = false;
+inline void* PlayerOf(int i) { return i || noPlayer ? nullptr : chr; }
+inline void Fill(uint8_t* block, int) {      // the game's own: the save's words, both styles
+    InterlockedIncrement(&fills);
+    memcpy(block + kWordsOff, save + kSaveOff, 2 * outfits::kSetStride);
+}
+inline uint16_t OpenViewer(int row) {         // the viewer dresses its figure; the word it is made from, style 0
+    void *c = viewComp, *self = viewChr;
+    memcpy(viewChr + kComp, &c, 8);
+    memcpy(viewComp, &self, 8);
+    memcpy(viewChr + kSexOff, chr + kSexOff, 4);
+    memcpy(window + kFigure, &self, 8);
+    reinterpret_cast<void (*)(void*, int)>(img + VIEWER)(window, 0);
+    uint16_t v;
+    memcpy(&v, viewComp + kBlockOff + kWordsOff + (outfits::kArmorLo + row) * 2, 2);
+    return v;
+}
+inline void Dress() { reinterpret_cast<void (*)(void*)>(img + FILL)(comp); }  // what every load, gear or style change comes to
+inline uint16_t Shown(int set, int row) {    // the player's own word, what the look is made from
+    uint16_t v;
+    memcpy(&v, comp + kBlockOff + kWordsOff + set * outfits::kSetStride + (outfits::kArmorLo + row) * 2, 2);
+    return v;
+}
 inline void OnRebuild() {
+    Dress();
     rebuildThread = GetCurrentThreadId();
     tickOf[rebuilds & 15] = tickAt;
     rebuiltAt[rebuilds & 15] = GetTickCount64();
@@ -96,6 +126,21 @@ inline void Code() {
     Rel(MASK + 9, MASK + 13, G_DIR); img[MASK + 16] = 0x60; Rel(MASK + 18, MASK + 22, LOOKUP); img[MASK + 33] = 8;
     memcpy(img + LOOKUP, outfitbody::kLookupHead, 12); img[LOOKUP + 12] = 0x20; img[LOOKUP + 13] = 0xE8;
     memcpy(img + LOOKUP + 18, outfitbody::kLookupRow, 7); memcpy(img + LOOKUP + 26, outfitbody::kLookupMath, 14);
+    memcpy(img + FILL, "\x48\x83\xEC\x28", 4);
+    Bytes(FILL + 4, outfitany::kFillSig);
+    img[FILL + 4 + 20] = 0x20; img[FILL + 4 + 29] = 7; img[FILL + 4 + 36] = 0x10;  // the three skips, not taken here
+    img[FILL + 4 + 40] = kStyleOff; Put32(FILL + 4 + 44, kBlockOff); Rel(FILL + 4 + 49, FILL + 4 + 53, FILLFN);
+    Jump(FILLFN, (void*)&Fill);
+    Bytes(COPY, outfitany::kCopySig);
+    Put32(COPY + 6, kWordsOff); Rel(COPY + 30, COPY + 34, G_SAVE); Put32(COPY + 40, kSaveOff);
+    Bytes(WORDS, outfitany::kWordsSig);
+    Put32(WORDS + 3, 0x1EE0); Put32(WORDS + 18, kWordsOff);
+    Bytes(SEX, outfitany::kSexSig);
+    Put32(SEX + 3, kComp); Put32(SEX + 19, kSexOff); Put32(SEX + 52, kBlockOff);
+    memcpy(img + VIEWER, "\x57\x53\x48\x83\xEC\x28\x48\x8B\xF9\x8B\xDA", 11);  // push rdi, rbx / sub rsp,28h / mov rdi,rcx / mov ebx,edx
+    const uint32_t v = VIEWER + 11, end = v + Bytes(v, outfitany::kViewerSig);
+    Put32(v + 3, kFigure); Put32(v + 12, kComp); Put32(v + 19, kBlockOff); Rel(v + 24, v + 28, FILLFN); Put32(v + 31, kFigure);
+    memcpy(img + end, "\x48\x83\xC4\x28\x5B\x5F\xC3", 7);
     for (int i = 0; i < gamerva::rvas::kCount; ++i) {  // the three "where is ..." instructions of rvas.json
         const auto& d = gamerva::rvas::kDefs[i];
         const uint32_t at = RVAS + 0x80 * i;
@@ -109,16 +154,17 @@ inline void Data() {
     PutPtr(G_SLOT, slotObj);
     PutPtr(G_DIR, dir);
     dir[0x58 / 8] = &equipObj; dir[0x60 / 8] = &maskObj; dir[0x68 / 8] = &itemObj;
-    void* c = &lookPtr;
+    void *c = comp, *self = chr;
     memcpy(chr + kComp, &c, 8);
+    memcpy(comp, &self, 8);
     for (int off : {0x1338, 0x1360}) { void* p = chr; memcpy(playerTab + off, &p, 8); }
     auto head = [](uint8_t* t, uint32_t n) { const uint32_t h[2] = {outfits::kTableMagic, n}; memcpy(t, h, 8); };
     head(items, kItems); head(equip, kItems); head(masks, kMaskRows);
-    for (uint32_t i = 0; i < kItems; ++i) {  // item i: id 100h + i, armor slot i % 5, look 500h + i for both sexes
+    for (uint32_t i = 0; i < kItems; ++i) {  // item i: id 100h + i, armor slot i % 5, look 500h + i for both sexes; items 20 .. 24: that look on a woman only
         auto put = [&](uint8_t* t, uint32_t stride, int word, uint32_t v) { memcpy(t + 8 + i * stride + word * 4, &v, 4); };
         const uint16_t slot = outfits::kArmorKeys[i % 5];
         put(items, outfits::kItemStride, outfits::kItemSlot, slot);
-        put(items, outfits::kItemStride, outfits::kItemMale, 1000 + i);
+        put(items, outfits::kItemStride, outfits::kItemMale, 1000 + i + (i / 5 == 4 ? 5 : 0));
         put(items, outfits::kItemStride, outfits::kItemFemale, 1000 + i);
         put(items, outfits::kItemStride, outfits::kItemId, (0x100 + i) << 16);
         put(equip, outfits::kEquipStride, outfits::kEquipKey, 1000 + i);
