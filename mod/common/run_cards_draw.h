@@ -18,13 +18,23 @@ struct PkView {
     int sel = 1, places = 0;               // places: how many rows, 0 = three. More than four stand in two columns, the first half on the left
     char head[48] = "Choose one";
     char next[96] = "";                    // under the head
-    char list[320] = "";                   // under the rows, two lines at most
+    char list[1200] = "";                  // under the rows, two lines at most; small: up to three, or a list with its own line ends, from the left
     char score[64] = "", foot[48] = "";    // the bottom, left and right
     char take[16] = "A";
+    int half = 0;                         // the panel: half as wide as the screen, the game stays in sight round it (Roguelike)
 };
 inline void PkSet(PkView& v, int i, const n3run::PickFace& f) { v.face[i] = f; }
 constexpr int kPkW = 1340, kPkH = 974;     // at 1080 lines
 constexpr int kPkY = 46;                   // where it starts, of 1000 of the window's height
+constexpr int kPsW = 960, kPsH = 648;      // the small one, at most; it stands in the middle
+constexpr int kPsTop = 82, kPsLine = 25, kPsFoot = 34;
+inline int PsRow(int places, bool full = false) { return places > 4 ? 76 : places > 3 ? 104 : places > 2 ? 130 : full ? 132 : 62; }  // full: two rows, and one says more than a name and a line
+inline bool PsFull(const PkView& v) { for (int i = 0; i < 2; ++i) if (v.face[i].foot[0] || v.face[i].keys[0]) return true; return false; }
+inline int PsGap(int places) { return places > 3 ? 6 : 8; }
+inline int PsEnd(int places, bool full = false) { const int n = places > 4 ? (places + 1) / 2 : places; return kPsTop + n * (PsRow(places, full) + PsGap(places)); }  // where the text below the rows begins
+inline int PsLines(const PkView& v) { int n = 1; for (const char* s = v.list; *s; ++s) n += *s == '\n'; return n > 3 ? n : 3; }
+inline int PkWide(const PkView& v) { return v.half ? kPsW : kPkW; }
+inline int PkTall(const PkView& v) { if (!v.half) return kPkH; const int h = PsEnd(v.places > 0 && v.places <= kPkPlaces ? v.places : n3run::kPickOffer, PsFull(v)) + 6 + PsLines(v) * kPsLine + 6 + kPsFoot; return h < kPsH ? h : kPsH; }
 
 inline int PkPx(int v, int H) { const int p = (v * H + 540) / 1080; return p < 1 ? 1 : p; }
 struct PkArt {
@@ -47,8 +57,8 @@ struct PkArt {
     }
     // text in a box, cut with dots if it is too long; how: DT_LEFT / DT_CENTER / DT_RIGHT, DT_WORDBREAK. Only the box is touched: the picture is as big as the screen
     void Say(HFONT f, const char* s, int x, int y, int bw, int bh, UINT how, uint32_t rgb, float a = 1.f) {
-        wchar_t t[400];
-        if (!s[0] || bw <= 0 || !MultiByteToWideChar(CP_UTF8, 0, s, -1, t, 400)) return;
+        wchar_t t[1200];
+        if (!s[0] || bw <= 0 || !MultiByteToWideChar(CP_UTF8, 0, s, -1, t, 1200)) return;
         if (how & DT_WORDBREAK) { SelectObject(dc, f); RECT q = {0, 0, bw, 0}; DrawTextW(dc, t, -1, &q, DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX); cut += q.bottom > bh || q.right > bw; }
         else cut += Wide(f, s) > bw;
         if (!px) return;
@@ -158,9 +168,10 @@ struct PkArt {
 inline uint32_t PkKindRgb(int kind) { return kind == n3run::kPkBuff ? 0x7FD08A : kind == n3run::kPkDeal ? 0xECC15C : kind == n3run::kPkCurse ? 0xE0584E : 0xC9C4B8; }
 inline int PkCols(int places) { return places > 4 ? 2 : 1; }
 struct PkRowAt { int x, y, w, h; };
-inline PkRowAt PkRowOf(const PkArt& a, int places, int i) {  // the same places for the painter and its test
+inline PkRowAt PkRowOf(const PkArt& a, int places, int i, int half = 0, bool full = false) {  // the same places for the painter and its test
+    if (half) { const int h = PsRow(places, full), tall = places > 4 ? (places + 1) / 2 : places, two = places > 4; return {a.P(i < tall ? 14 : 484), a.P(kPsTop + i % tall * (h + PsGap(places))), a.P(two ? 462 : kPsW - 28), a.P(h)}; }
     if (places > 4) { const int tall = (places + 1) / 2, cw = a.P(646), rh = a.P(148); return {i < tall ? a.P(18) : a.w - a.P(18) - cw, a.P(142) + i % tall * (rh + a.P(20)), cw, rh}; }
-    const int rw = a.P(1290), rh = a.P(201); return {(a.w - rw) / 2, a.P(142) + i * (rh + a.P(27)), rw, rh};
+    const int rw = a.P(1290), rh = a.P(places > 3 ? 160 : 201); return {(a.w - rw) / 2, a.P(142) + i * (rh + a.P(places > 3 ? 14 : 27)), rw, rh};  // four are lower: the line below them stays free
 }
 struct PkFonts { HFONT head, sub, name, slim, text, note, tag, tiny; };
 inline void PkRow(PkArt& a, const PkFonts& f, const n3run::PickFace& c, const PkRowAt& at, bool on, bool dense) {
@@ -188,7 +199,41 @@ inline void PkRow(PkArt& a, const PkFonts& f, const n3run::PickFace& c, const Pk
     a.Say(f.note, c.foot, tx, ty + tall, room, qh, DT_LEFT, 0xB9B3A6);
     a.Say(a.Wide(f.tag, c.keys) > room0 ? f.tiny : f.tag, c.keys, tx, ty + tall + (c.foot[0] ? qh : 0), room0, qh, DT_LEFT, 0xF0CE86);  // below the two words at the right end
 }
-// fills w x h (PkPx of kPkW x kPkH) premultiplied BGRA pixels. false = Windows gave no memory. cut: how many texts did not fit; px nullptr = only that is asked
+// the row of the small panel: every size its own, the text gets no line when there is none
+inline void PsRowDraw(PkArt& a, const PkFonts& f, const n3run::PickFace& c, const PkRowAt& at, bool on, bool two) {
+    const uint32_t rgb = PkKindRgb(c.kind);
+    if (on) { a.Shade(at.x, at.y, at.w, at.h, 0x4A3714, 246, 0x2A2010, 236); a.Frame(at.x, at.y, at.w, at.h, a.P(3), 0xFFD77A, 255); } else a.Shade(at.x, at.y, at.w, at.h, 0x241D16, 235, 0x1B1611, 215);
+    const int in = a.P(two ? 10 : 14), want = a.P(two ? 54 : 76), d = want < at.h - a.P(10) ? want : at.h - a.P(10), gap = a.P(two ? 10 : 16), tx = at.x + in + d + gap, room0 = at.w - 2 * in - d - gap;
+    a.Icon(c.icon, at.x + in, at.y + (at.h - d) / 2, d, rgb);
+    int right = a.Wide(f.tag, c.tag); const int r2 = a.Wide(f.tiny, c.right); if (r2 > right) right = r2;
+    if (right > room0 * 2 / 5) right = room0 * 2 / 5;
+    const int rx = at.x + at.w - in - right, room = room0 - (right ? right + a.P(14) : 0), l1 = a.P(24), ry = at.y + (at.h - l1 * ((c.tag[0] != 0) + (c.right[0] != 0))) / 2;
+    a.Say(f.tag, c.tag, rx, ry, right, l1, DT_RIGHT, rgb); a.Say(f.tiny, c.right, rx, ry + (c.tag[0] ? l1 : 0), right, l1, DT_RIGHT, 0xB4B0A8);
+    const int nh = a.P(30), th = a.P(27), qh = a.P(23), lines2 = a.P(51);
+    const bool wide = a.Wide(f.text, c.text) > room, wrap = wide && a.Wide(f.note, c.text) > room; const int tall = !c.text[0] ? 0 : wrap ? lines2 : wide ? qh : th;
+    const int half = a.Wide(f.note, c.foot) + a.P(16), all = nh + tall + (c.foot[0] ? qh : 0) + (c.keys[0] ? qh : 0);
+    const bool one = all > at.h && c.foot[0] && c.keys[0] && half + a.Wide(f.tag, c.keys) <= room;  // no room for four lines: the last two side by side
+    a.cut += all - (one ? qh : 0) > at.h;
+    int y = at.y + (at.h - all + (one ? qh : 0)) / 2;
+    a.Say(a.Wide(f.name, c.name) > room ? f.slim : f.name, c.name, tx, y, room, nh, DT_LEFT, 0xFFFFFF); y += nh;
+    a.Say(wide ? f.note : f.text, c.text, tx, y, room, tall, wrap ? DT_LEFT | DT_WORDBREAK : DT_LEFT, on ? 0xF1EAD8 : 0xDDDDDD); y += tall;
+    a.Say(a.Wide(f.note, c.foot) > room ? f.tiny : f.note, c.foot, tx, y, room, qh, DT_LEFT, 0xB9B3A6); if (c.foot[0] && !one) y += qh;
+    a.Say(a.Wide(f.tag, c.keys) > room ? f.tiny : f.tag, c.keys, one ? tx + half : tx, y, one ? room - half : room, qh, DT_LEFT, 0xF0CE86);
+}
+inline void PsPaint(PkArt& a, const PkFonts& f, const PkView& v, int places) {
+    const int w = a.w, h = a.h, end = PsEnd(places, PsFull(v)); char t[96];
+    a.Box(0, 0, w, h, 0x0E0B08, 222); a.Frame(0, 0, w, h, a.P(2), 0xB08A3C, 200);
+    a.Say(f.head, v.head, 0, a.P(6), w, a.P(44), DT_CENTER, 0xF7D283);
+    a.Say(f.sub, v.next, a.P(14), a.P(50), w - a.P(28), a.P(26), DT_CENTER, 0xD6D2C8);
+    for (int i = 0; i < places; ++i) PsRowDraw(a, f, v.face[i], PkRowOf(a, places, i, 1, PsFull(v)), i == v.sel, places > 4);
+    const bool own = strchr(v.list, '\n') != nullptr; const int foot = PkTall(v) - kPsFoot;
+    if (own) { const char* s = v.list; for (int y = end + 6; *s; y += kPsLine) { char l[200]; int n = 0; while (s[n] && s[n] != '\n' && n < 199) { l[n] = s[n]; ++n; } l[n] = 0; s += n; if (*s) ++s; const int lw = w - a.P(44); if (y + kPsLine > foot) { ++a.cut; break; } a.Say(a.Wide(f.note, l) > lw ? f.tiny : f.note, l, a.P(22), a.P(y), lw, a.P(kPsLine), DT_LEFT, 0xF0E6CC); } }
+    else a.Say(f.note, v.list, a.P(18), a.P(end + 6), w - a.P(36), a.P(foot - end - 8), DT_CENTER | DT_WORDBREAK, 0xF0DFB4);
+    snprintf(t, sizeof t, places > 4 ? "Arrows / D-pad: choose    %s: take" : "Up / Down: choose    %s: take", v.take);
+    a.Say(f.tag, t, w * 3 / 10, a.P(foot), w * 4 / 10, a.P(28), DT_CENTER, 0xDDDDDD);
+    a.Say(f.tiny, v.score, a.P(14), a.P(foot), w * 3 / 10 - a.P(16), a.P(28), DT_LEFT, 0xAAAAAA); a.Say(f.tiny, v.foot, w - w * 3 / 10 + a.P(2), a.P(foot), w * 3 / 10 - a.P(16), a.P(28), DT_RIGHT, 0xAAAAAA);
+}
+// fills w x h (PkPx of PkWide x PkTall) premultiplied BGRA pixels. false = Windows gave no memory. cut: how many texts did not fit; px nullptr = only that is asked
 inline bool PkPaint(uint32_t* px, int w, int h, int H, const PkView& v, int* cut = nullptr) {
     PkArt a = {px, w, h, H, CreateCompatibleDC(nullptr), nullptr, nullptr, nullptr};
     void* bits = nullptr;
@@ -199,20 +244,24 @@ inline bool PkPaint(uint32_t* px, int w, int h, int H, const PkView& v, int* cut
     SetBkMode(a.dc, TRANSPARENT);
     SetTextColor(a.dc, RGB(255, 255, 255));
     const int places = v.places > 0 && v.places <= kPkPlaces ? v.places : n3run::kPickOffer;
-    const bool dense = places > 4;
+    const bool dense = places > 3;
     const auto font = [&](int p, int weight, bool it, const wchar_t* face) { const int z = a.P(p); return CreateFontW(-(z < 9 ? 9 : z), 0, 0, 0, weight, it, 0, 0, DEFAULT_CHARSET, 0, 0, ANTIALIASED_QUALITY, 0, face); };
-    const PkFonts f = {font(54, FW_BOLD, true, L"Georgia"), font(27, FW_NORMAL, false, L"Segoe UI"), font(dense ? 31 : 42, FW_BOLD, false, L"Georgia"), font(dense ? 25 : 33, FW_BOLD, false, L"Georgia"),
+    const PkFonts f = v.half ? PkFonts{font(34, FW_BOLD, true, L"Georgia"), font(20, FW_NORMAL, false, L"Segoe UI"), font(places > 4 ? 23 : 26, FW_BOLD, false, L"Georgia"), font(places > 4 ? 18 : 21, FW_BOLD, false, L"Georgia"),
+                                      font(places > 4 ? 19 : 21, FW_NORMAL, false, L"Segoe UI"), font(places > 4 ? 18 : 19, FW_NORMAL, false, L"Segoe UI"), font(18, FW_BOLD, false, L"Segoe UI"), font(17, FW_SEMIBOLD, false, L"Segoe UI")} :
+                      PkFonts{font(54, FW_BOLD, true, L"Georgia"), font(27, FW_NORMAL, false, L"Segoe UI"), font(dense ? 31 : 42, FW_BOLD, false, L"Georgia"), font(dense ? 25 : 33, FW_BOLD, false, L"Georgia"),
                        font(dense ? 23 : 30, FW_NORMAL, false, L"Segoe UI"), font(dense ? 21 : 25, FW_NORMAL, false, L"Segoe UI"), font(dense ? 21 : 25, FW_BOLD, false, L"Segoe UI"), font(dense ? 19 : 23, FW_SEMIBOLD, false, L"Segoe UI")};
     if (px) memset(px, 0, (size_t)w * h * 4);
+    if (v.half) PsPaint(a, f, v, places); else {
     a.Say(f.head, v.head, 0, 0, w, a.P(70), DT_CENTER, 0xF7D283);
     a.Say(f.sub, v.next, 0, a.P(72), w, a.P(40), DT_CENTER, 0xD6D2C8);
     for (int go = 0; go < 2; ++go) for (int i = 0; i < places; ++i) if ((i == v.sel) == (go == 1)) PkRow(a, f, v.face[i], PkRowOf(a, places, i), go == 1, dense);  // the lit one last: it is a little bigger
     a.Say(f.sub, v.list, a.P(60), a.P(838), w - a.P(120), a.P(78), DT_CENTER | DT_WORDBREAK, 0xF0DFB4);
     char t[96];
-    snprintf(t, sizeof t, dense ? "Arrows / D-pad: choose      %s: take" : "Up / Down: choose      %s: take", v.take);
+    snprintf(t, sizeof t, places > 4 ? "Arrows / D-pad: choose      %s: take" : "Up / Down: choose      %s: take", v.take);
     a.Say(f.sub, t, w / 4, a.P(926), w / 2, a.P(42), DT_CENTER, 0xDDDDDD);
     a.Say(f.tiny, v.score, a.P(24), a.P(928), w / 4, a.P(38), DT_LEFT, 0xAAAAAA);
     a.Say(f.tiny, v.foot, w - w / 4 - a.P(24), a.P(928), w / 4, a.P(38), DT_RIGHT, 0xAAAAAA);
+    }
     if (cut) *cut = a.cut;
     SelectObject(a.dc, a.old);
     for (HFONT q : {f.head, f.sub, f.name, f.slim, f.text, f.note, f.tag, f.tiny}) DeleteObject(q);

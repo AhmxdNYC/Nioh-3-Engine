@@ -24,7 +24,7 @@ struct Slot {
 // (Combat & Gameplay), Outfits and Outfits > Body (the Outfits top tab), Saves (last in the
 // strip, only at the title screen). Index = slot.
 enum : int { kSlotRematch = 0, kSlotTraining, kSlotPlayer, kSlotSoulCores, kSlotBossRush, kSlotFrameMeter, kSlotCamKi, kSlotColorFilters, kSlotCarnage,
-             kSlotOutfits, kSlotOutfitBody, kSlotSaves, kSlotBossRun, kSlots };
+             kSlotOutfits, kSlotOutfitBody, kSlotSaves, kSlotBossRun, kSlotHudLayout, kSlots };
 inline constexpr Slot kSlotTable[kSlots] = {
     {"page.BossRush.Match", "BossRush"},    // Boss Rush > One boss: opened from the tab's first page; also the Return object's and the loading cover's page
     {"page.Training", "Training"},
@@ -39,6 +39,7 @@ inline constexpr Slot kSlotTable[kSlots] = {
     {"page.Outfits.Body", "Outfits"},       // Outfits > Body
     {"page.Saves", "Saves", N3CTX_SAVES_PAGE},
     {"page.BossRush", "BossRush"},          // Boss Rush > A run, opened from the tab's first page
+    {"page.HudLayout", "Menu"},             // HUD layout (HUD & Meters): the menu's own page, hud_layout.h
 };
 
 struct Facts {

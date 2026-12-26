@@ -20,7 +20,7 @@ struct Dice {
     int Roll(int n) { s = Mix(s, 5); return n > 0 ? (int)(s % (uint32_t)n) : 0; }  // 0 .. n-1
     bool Pct(int p) { return Roll(100) < p; }
 };
-enum What : int { kRollLoop = 0, kRollRoom = 10 /* + door */, kRollOffer = 20, kRollShuffle = 30, kRollDrop = 40, kRollReforge = 50, kRollArena = 60, kRollFight = 90 /* .. 104 */ };
+enum What : int { kRollLoop = 0, kRollRoom = 10 /* + door */, kRollOffer = 20, kRollShuffle = 30, kRollDrop = 40, kRollReforge = 50, kRollArena = 60, kRollFight = 90 /* .. 104 */, kRollRedo = 1000 /* x how often */ };
 constexpr int kCodeMax = 99999;  // shown as five digits, 00001 .. 99999, as in Boss Rush
 // How a run code is shown. A run with the player's own character says so: the same digits are another run there.
 inline const char* CodeText(int cls, int code, char out[8]);
@@ -35,7 +35,9 @@ enum Way : int {
     kWayRisk = 64,   // health is spent or low
     kWayHeal = 128,  // health comes back by fighting
     kWayClean = 256, // do not get hit
-    kWayAll = 511
+    kWayCore = 512,  // soul cores
+    kWaySpirit = 1024,  // Guardian Spirit and Spirit/Amrita gauge
+    kWayAll = 2047
 };
 
 // ---- weapons: three ordinary ones each, by price in the game's own table. [0] is what a run starts with ----
@@ -75,7 +77,8 @@ inline const ArmourRow& ArmourAt(int set) {
     };
     return k[set >= 0 && set < kArmourSets ? set : 0];
 }
-// ---- Martial Arts: three a weapon; [0] comes with the weapon. Only names that one weapon's own move sheet has, with one skill id ----
+// ---- Martial Arts: three a weapon, all three come with it. Each has a button of its own in the game's skill table (+0x2C, stances +0xBA), so all three are on at
+// once, and each Samurai weapon has one for the High Stance (tests/rl_kit_test.cpp). The weapon of each is the one in its row of that table (+0xAC) ----
 struct ArtRow { uint16_t skill; const char* name; };
 constexpr int kArtsEach = 3;
 inline const ArtRow& ArtAt(int weapon, int i) {
@@ -83,32 +86,34 @@ inline const ArtRow& ArtAt(int weapon, int i) {
         {{0x5766, "Twisting Spear"}, {0xF395, "Water Wheel"}, {0xA6E1, "Flying Monkey"}},
         {{0x60C7, "Sword Ki"}, {0x92DC, "Thunder Strike"}, {0xAC88, "Heaven Flash"}},
         {{0xE125, "Skyward Blade"}, {0x042B, "Infinite Retribution"}, {0x2583, "Sickle Spin"}},
-        {{0x1AB3, "Twin Dragons"}, {0x4226, "God of Wind"}, {0x7815, "Piercing Wheel"}},
-        {{0xECB8, "Rampage"}, {0x7D80, "Rumbling Earth"}, {0x6605, "Spirit Storm"}},
+        {{0x1AB3, "Twin Dragons"}, {0x4226, "God of Wind"}, {0x81D3, "Cherry Blossom"}},
+        {{0xECB8, "Rampage"}, {0x6087, "Southpaw"}, {0x6605, "Spirit Storm"}},
         {{0xDBA7, "Swirling Snow"}, {0xB3AB, "Crashing Waves"}, {0xD792, "Twin Moons"}},
         {{0xF54D, "Battering Ram"}, {0x653C, "Wolf Claw"}, {0xADAA, "Ocean Zephyr"}},
-        {{0x3111, "Bamboo Split"}, {0xFE76, "Guard Punch"}, {0x99AF, "Thunder Roar"}},
+        {{0x3111, "Bamboo Split"}, {0xFE76, "Guard Punch"}, {0x1CD1, "Havoc Strike"}},
         {{0xB972, "Sky Rift"}, {0xF465, "Wagon Kick"}, {0x906C, "Falcon Kick"}},
-        {{0x417E, "Cloudsplitter"}, {0x4F21, "Wave Slash"}, {0x40D4, "Sudden Strike"}},
+        {{0x417E, "Cloudsplitter"}, {0x4F21, "Wave Slash"}, {0xB319, "Abscission"}},
         {{0xEF0B, "Reedcutter"}, {0x1229, "Whirlwind"}, {0x2078, "Serpent Strike"}},
         {{0x86B3, "Demon Dance"}, {0x902D, "Storm of Strikes"}, {0xA60C, "Mountain Breaker"}},
-        {{0x203C, "Dual Hawks"}, {0xE10B, "Mountain Hawk"}, {0x5398, "Scaling Waterfall"}},
-        {{0xA164, "Orion's Belt"}, {0xE416, "Falcon Strike"}, {0x2E00, "Fill the Void"}},
+        {{0x203C, "Dual Hawks"}, {0xE10B, "Mountain Hawk"}, {0x4016, "Heaven's Clash"}},
+        {{0xA164, "Orion's Belt"}, {0xD6F9, "Heron Kick"}, {0x2E00, "Fill the Void"}},
         {{0x1A98, "Mist Slash"}, {0x6A48, "Flying Buck"}, {0x8CFB, "Dragonfly Reversal"}},
-        {{0x60A3, "Bedrock Breaker"}, {0x275D, "Roaring Tremor"}, {0xE11D, "Slashing Butterfly"}},
+        {{0x60A3, "Bedrock Breaker"}, {0x5439, "Erosion Wave"}, {0xE11D, "Slashing Butterfly"}},
     };
     return k[weapon >= 0 && weapon < kWeapons ? weapon : 0][i >= 0 && i < kArtsEach ? i : 0];
 }
 
 // ---- the classes ----
 enum Class : int { kWarrior = 0, kShinobi, kMage, kClasses, kMine = kClasses, kWho };  // kMine: no class, the player's own character ("My build")
-constexpr int kStatBase = 5, kStatMax = 99, kPicks = 3, kStartTools = 3;
+constexpr int kStatMain = 24, kStatOther = 7, kStartAhead = 5, kStartElixirs = 5;  // the start: stats, how many levels the gear is above the first room, elixirs
+constexpr int kStatMax = 99, kPicks = 3, kStartTools = 3;
 struct ClassRow {
-    const char* name; const char* how;      // how it plays, one line
+    const char* name; const char* what;     // what it is, one line. What it starts with is read from its start kit (rl_start_calc.h)
     int armour;                             // ArmourSet
-    int stat[2];                            // +10 each on the base of 5
+    int stat[2];                            // the two that start at kStatMain, the others at kStatOther
     int pick[2][kPicks];                    // Weapon, by style
     const char* tools[kStartTools];         // names out of rl_rewards_calc.h's table, "" = none
+    const char *ranged, *accessory;         // the same
     int fx, fxValue;                        // the passive
     const char* passive; const char* text;
     int gives, likes;                       // Way: what the passive goes with
@@ -116,14 +121,14 @@ struct ClassRow {
 };
 inline const ClassRow& ClassAt(int c) {
     static const ClassRow k[kWho] = {
-        {"Warrior", "Trades blows and wins the trade.", kFootsoldier, {kConstitution, kStrength}, {{kAxe, kOdachi, kHoko}, {kNinjaHoko, kTonfa, kHatchets}}, {"", "", ""},
-         kFxStrongHeals, 50, "Blood for Blood", "A strong attack that hits heals half of the last hit you took.", kWayHeal, kWayRisk, kWayRisk | kWayArts | kWayStay},
-        {"Shinobi", "Stays close, dodges late, throws often.", kShinobiSet, {kSkill, kStamina}, {{kFists, kDualSwords, kSword}, {kKusarigama, kTalons, kNinjaDuals}}, {"Shuriken", "", ""},
-         kFxDodgeGivesUse, 1, "Empty Sleeve", "Ninja style: an Evade right before a hit gives back one ninjutsu use.", kWayClean, kWayTools, kWayTools | kWaySwap | kWayClean},
-        {"Mage", "Weapon hits feed the talismans.", kOnmyoHunting, {kMagic, kIntellect}, {{kSwitchglaive, kSpear, kFists}, {kSplitstaff, kHatchets, kNinjaSword}},
-         {"Fire Talisman", "Sloth Talisman", "Barrier Talisman"},
-         kFxHitsGiveUse, 12, "Ink and Steel", "Every twelfth weapon hit gives back one talisman use.", kWayTalismans, kWayTalismans, kWayTalismans | kWayPulse | kWaySwap},
-        {"My build", "Your own character as it is.", 0, {-1, -1}, {{0, 0, 0}, {8, 8, 8}}, {"", "", ""}, kFxNone, 0, "", "", 0, 0, 0},  // the page and the records name it; nothing of it is handed out
+        {"Warrior", "Heavy armour, most health and damage.", kFootsoldier, {kConstitution, kStrength}, {{kAxe, kOdachi, kHoko}, {kNinjaHoko, kTonfa, kHatchets}}, {"", "", ""}, "Ryomen Sukuna's Bow", "Medicine Case",
+         kFxStrongHeals, 50, "Blood for Blood", "A strong attack that hits heals half of the last hit you took.", kWayHeal, kWayRisk, kWayRisk | kWayArts | kWayStay | kWaySpirit},
+        {"Shinobi", "Light armour, fast weapons, ninjutsu.", kShinobiSet, {kSkill, kStamina}, {{kFists, kDualSwords, kSword}, {kKusarigama, kTalons, kNinjaDuals}}, {"Shuriken", "", ""}, "Seer's Bow", "Yata Mirror",
+         kFxDodgeGivesUse, 1, "Empty Sleeve", "Ninja style: an Evade right before a hit gives back one ninjutsu use.", kWayClean, kWayTools, kWayTools | kWaySwap | kWayClean | kWayCore},
+        {"Mage", "Light armour, talismans.", kOnmyoHunting, {kMagic, kIntellect}, {{kSwitchglaive, kSpear, kFists}, {kSplitstaff, kHatchets, kNinjaSword}},
+         {"Fire Talisman", "Sloth Talisman", "Barrier Talisman"}, "Seer's Bow", "Prayer Beads",
+         kFxHitsGiveUse, 12, "Ink and Steel", "Every twelfth weapon hit gives back one talisman use.", kWayTalismans, kWayTalismans, kWayTalismans | kWaySwap | kWayCore | kWaySpirit | kWayHeal},
+        {"My build", "Your own character as it is.", 0, {-1, -1}, {{0, 0, 0}, {8, 8, 8}}, {"", "", ""}, "", "", kFxNone, 0, "", "", 0, 0, 0},  // the page and the records name it; nothing of it is handed out
     };
     return k[c >= 0 && c < kWho ? c : 0];
 }
@@ -146,8 +151,15 @@ inline const char* CodeText(int cls, int code, char out[8]) {
     p[5] = 0;
     return out;
 }
-inline int StartStat(int cls, int stat) { const ClassRow& c = ClassAt(cls); return kStatBase + (c.stat[0] == stat ? 10 : 0) + (c.stat[1] == stat ? 10 : 0); }
+inline int StartStat(int cls, int stat) { const ClassRow& c = ClassAt(cls); return c.stat[0] == stat || c.stat[1] == stat ? kStatMain : kStatOther; }
 
+// ---- skills of the game every new character has from the first room on: the three stances, Ki Pulse and Mist. Flux and Evade stand in rl_rewards_calc.h ----
+struct BaseSkill { uint16_t id; const char* name; };
+constexpr int kBaseSkills = 5;
+inline const BaseSkill& BaseSkillAt(int i) {
+    static const BaseSkill k[kBaseSkills] = {{0x0864, "High Stance"}, {0x6121, "Mid Stance"}, {0xE644, "Low Stance"}, {0x4CA5, "Ki Pulse"}, {0xFF57, "Mist"}};
+    return k[i >= 0 && i < kBaseSkills ? i : 0];
+}
 // ---- the items these tables make ----
 inline Item MakeWeapon(int weapon, int look, int level) {
     Item it; const WeaponRow& w = WeaponAt(weapon, look);
@@ -160,9 +172,30 @@ inline Item MakeArmour(int set, int slot, int level) {
     it.kind = kItArmour; it.slot = (int16_t)slot; it.gameId = a.id[slot]; it.proof = kFromTable; it.level = level;
     SetText(it.name, sizeof it.name, a.set); const int n = (int)std::strlen(it.name);
     SetText(it.name + n, (int)sizeof it.name - n, " "); SetText(it.name + n + 1, (int)sizeof it.name - n - 1, a.piece[slot]);
-    SetText(it.text, sizeof it.text, a.heavy ? "Heavy: protects more, slows your Ki." : "Light: protects less, leaves your Ki free.");
+    SetText(it.text, sizeof it.text, a.heavy ? "Heavy: less damage taken, slower Ki." : "Light: more damage taken, faster Ki.");
     return it;
 }
+// ---- the two Guardian Spirits of a class run: one for the Samurai style, one for the Ninja style. The kit asks the game's own row whether it fits there ----
+struct SpiritRow { const char* name; uint16_t samId, ninId; const char* text; };
+constexpr int kSpirits = 6;
+inline const SpiritRow& SpiritAt(int i) {
+    static const SpiritRow k[kSpirits] = {
+        {"Kusanagi", 219, 391, "Kusanagi for both styles."},
+        {"Guhin & Nekomata", 15, 197, "Guhin for the Samurai style, Nekomata for the Ninja style."},
+        {"Shin-Roku & Enko", 292, 359, "Shin-Roku for the Samurai style, Enko for the Ninja style."},
+        {"Kongojishi", 3, 240, "Kongojishi for both styles."},
+        {"Oh & Ho", 37, 137, "Oh for the Samurai style, Ho for the Ninja style."},
+        {"Ho-oh", 349, 380, "Ho-oh for both styles."},
+    };
+    return k[i >= 0 && i < kSpirits ? i : 0];
+}
+inline Item MakeSpirit(int spirit, int style) {
+    Item it; const SpiritRow& s = SpiritAt(spirit);
+    it.kind = kItSpirit; it.slot = (int16_t)(style ? 1 : 0); it.gameId = style ? s.ninId : s.samId; it.proof = kFromTable;
+    SetText(it.name, sizeof it.name, s.name); SetText(it.text, sizeof it.text, s.text);
+    return it;
+}
+
 inline Item MakeStat(int stat, int points) {
     Item it; it.kind = kItStat; it.stat = (int16_t)stat; it.amount = points;
     SetText(it.name, sizeof it.name, StatName(stat));

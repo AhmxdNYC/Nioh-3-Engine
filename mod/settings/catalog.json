@@ -401,6 +401,9 @@
         ]
       }
     },
+    "resetKeeps": [
+      "General.Enabled"
+    ],
     "settings": [
       {
         "section": "General",
@@ -8842,6 +8845,9 @@
         ]
       }
     },
+    "resetKeeps": [
+      "Menu.Enabled"
+    ],
     "settings": []
   },
   "Nioh3Training": {
@@ -9446,6 +9452,48 @@
         ]
       }
     },
+    "settings": []
+  },
+  "Nioh3EnemyAI": {
+    "resetKeeps": [
+      "AiMaster.Enable",
+      "Spawns.WorldCode",
+      "Spawns.EnterCode",
+      "Spawns.CodeResult",
+      "Spawns.NewWorldCode",
+      "Spawns.PrevWorldCode",
+      "Spawns.SavedEncounters",
+      "Spawns.Recent1",
+      "Spawns.Recent2",
+      "Spawns.Recent3",
+      "Spawns.Recent4",
+      "Spawns.Recent5"
+    ],
+    "settings": []
+  },
+  "Nioh3ExtraWeapons": {
+    "resetKeeps": [
+      "ExtraWeapons.Enabled"
+    ],
+    "settings": []
+  },
+  "Nioh3AttackNames": {
+    "resetKeeps": [
+      "AttackNames.On"
+    ],
+    "settings": []
+  },
+  "Nioh3ComboTrials": {
+    "resetKeeps": [
+      "ComboTrials.Author",
+      "ComboTrials.Record"
+    ],
+    "settings": []
+  },
+  "Nioh3Roguelike": {
+    "resetKeeps": [
+      "Roguelike.RunCode"
+    ],
     "settings": []
   }
 }

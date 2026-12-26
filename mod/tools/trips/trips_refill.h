@@ -29,7 +29,7 @@ static void RefillFind(void) {  // the tool's worker, once the game's code is th
     int can = 0;
     __try { can = N3RfDecode(m, (const uint8_t*)B, (const uint8_t*)B + nt->OptionalHeader.SizeOfImage, &g_rf_at); } __except (EXCEPTION_EXECUTE_HANDLER) { can = 0; }
     if (!g_n3ps.status) can &= 3;  // where the character's values are is not known
-    Log("REFILL: found: health / Ki / ailments %d, ninjutsu uses %d, soul core uses %d, Amrita gauge %d (0 = not on this game version). Arts Proficiency: left alone", can & 1, style >> 1 & 1, can >> 1 & 1, can >> 3 & 1);
+    Log("REFILL: found: health / Ki / ailments %d, ninjutsu uses %d, soul core uses %d, Amrita gauge %d, health held back %d (0 = not on this game version). Arts Proficiency: left alone", can & 1, style >> 1 & 1, can >> 1 & 1, can >> 3 & 1, g_rf_at.lost != 0);
     ItemsFind((const uint8_t*)B, (const uint8_t*)B + nt->OptionalHeader.SizeOfImage, &g_rf_at);
     InterlockedExchange(&g_rf_can, can);
 }
@@ -85,6 +85,10 @@ static __attribute__((noinline)) int RefillParts(const char* why, int first, int
     static uint32_t bodies; const int say = parts != N3REFILL_BODY || ++bodies <= 200;  // infinite health may ask often
     if (say) RefillSay(why, "before", pl, st, g);
     if (parts & N3REFILL_BODY) {
+        if (g_rf_at.lost) __try {  // the Crucible's enemies took a part of the bar: else it is filled only up to there
+            volatile uint64_t* const lost = (volatile uint64_t*)(st + g_rf_at.lost); const uint64_t was = *lost;
+            if (was && was <= *(const volatile uint64_t*)(st + 0x50)) { *lost = 0; Log("REFILL (%s): %llu health was held back, given back", why, was); }
+        } __except (EXCEPTION_EXECUTE_HANDLER) { g_rf_at.lost = 0; Log("REFILL (%s): the health held back faulted, not touched again", why); }
         __try { ((void (*)(uint64_t, uint8_t, uint64_t))g_rf_at.recover)(*(const uint64_t*)g_rf_at.manager, 0, 0); }
         __except (EXCEPTION_EXECUTE_HANDLER) { InterlockedExchange(&g_rf_can, 0); Log("REFILL (%s): the game's recovery faulted, off", why); return 0; }
         g_rf_last.at = GetTickCount(); snprintf(g_rf_last.who, sizeof g_rf_last.who, "%s", why);

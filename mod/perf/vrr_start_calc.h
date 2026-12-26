@@ -1,12 +1,12 @@
 // vrr_start_calc.h - when the variable-dt frame timing (VRR) runs. Pure: no Windows, no game. Used by vrr.cpp.
-//   ready  = Nioh3FramePacing.dll said so (Core ctx key N3CTX_FP_VRR_READY, shared/fp_ctx_keys.h)
+//   ready  = somebody paces the frames (the Present tool's key N3CTX_PRESENT_PACED, shared/abi/present_abi.h)
 //   saved  = [Patches] VRR in EngineFix's ini, or the menu row flipped since
 //   online = [Patches] VRROnline: 0 = forced off, 1 = forced on (online state ignored), -1 = auto (off while online)
 #pragma once
 
 namespace vrrstart {
 
-// Both are needed: FramePacing missing or off = stock timing whatever the ini says.
+// Both are needed: nobody paces the frames = stock timing whatever the ini says.
 inline bool UserEnable(bool ready, bool saved) { return ready && saved; }
 
 enum class Mode { NotReady, ForcedOff, ForcedOn, Watch };

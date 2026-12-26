@@ -56,7 +56,8 @@ int main() {
             for (int o : p.offer) { up.insert(o); CHECK(!(PickAt(o).flags & (kPfRare | kPfMerged))); }
             for (int o : q.offer) { rare.insert(o); CHECK(PickAt(o).flags & kPfRare); }
         }
-        for (int i = 0; i < PickCount(); ++i) { const int f = PickAt(i).flags; want += !(f & (kPfRare | kPfMerged)); wantRare += (f & kPfRare) != 0; }
+        for (int o : up) CHECK(o < PickBossCount());  // the cards of the rooms stay there
+        for (int i = 0; i < PickBossCount(); ++i) { const int f = PickAt(i).flags; want += !(f & (kPfRare | kPfMerged)); wantRare += (f & kPfRare) != 0; }
         CHECK((int)up.size() == want && (int)rare.size() == wantRare);
         if ((int)up.size() != want) for (int i = 0; i < PickCount(); ++i) if (!up.count(i) && !(PickAt(i).flags & 5)) std::printf("never up: %s\n", PickAt(i).key);
     }

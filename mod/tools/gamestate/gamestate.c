@@ -326,7 +326,13 @@ static uint32_t GsPauseMask(uint32_t mask) {
     if (InterlockedExchange(&g_mask, m) != m) Log(N3_LOG_INFO, "GAMESTATE: stop flags that count as paused: %02lX", m);
     return (uint32_t)m;
 }
-static const N3GameStateApi g_api = {N3_SVC_HDR(N3GameStateApi, N3_GAMESTATE_VERSION), Caps, GsGet, GsStopFlags, GsMenuNow, GsSample, GsPauseMask};
+static volatile LONG64 g_formAt;  // GetTickCount64 of the last form_set(1), 0 = no form
+static void GsFormSet(int32_t on) { InterlockedExchange64(&g_formAt, on ? (LONG64)GetTickCount64() : 0); }
+static int32_t GsFormOn(void) {
+    const LONG64 at = InterlockedCompareExchange64(&g_formAt, 0, 0);
+    return at && (LONG64)GetTickCount64() - at < N3GS_FORM_MS;
+}
+static const N3GameStateApi g_api = {N3_SVC_HDR(N3GameStateApi, N3_GAMESTATE_VERSION), Caps, GsGet, GsStopFlags, GsMenuNow, GsSample, GsPauseMask, GsFormSet, GsFormOn};
 
 static volatile long g_gate;  // the tick runs while somebody holds the service
 static void Tick(void* ctx) { (void)ctx; if (!g_ownDriver) TakeSample(); }

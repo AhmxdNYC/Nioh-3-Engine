@@ -164,8 +164,8 @@ int main() {
     CHECK(P("[Mod]\nName=A\nDll=a.dll\nTab=My\tmod\n", m, e) && m.tab == "My mod" && m.ignored.size() == 1);
     CHECK(Bad(std::string(17000, 'x'), "16384"));
     {   std::string many = "[Mod]\nName=A\nDll=a.dll\n";
-        for (int i = 0; i < 65; ++i) many += "[Row]\nType=toggle\nLabel=x\nSection=s\nKey=k\nDefault=0\n";
-        CHECK(P(many, m, e) && m.rows.size() == 64 && m.ignored.size() == 1); }  // one row too many: the first 64 stay
+        for (int i = 0; i < 81; ++i) many += "[Row]\nType=toggle\nLabel=x\nSection=s\nKey=k\nDefault=0\n";
+        CHECK(P(many, m, e) && m.rows.size() == 80 && m.ignored.size() == 1); }  // one row too many: the first 80 stay
     // a line with no newline at the end still counts
     CHECK(P("[Mod]\nName=A\nDll=a.dll", m, e) && m.dll == "a.dll");
 

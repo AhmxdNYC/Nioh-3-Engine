@@ -68,7 +68,7 @@ static int SdPrime0(int owner, int hum, int yok, int dist, int waited, ULONGLONG
     if (src == SD_SRC_WORLD && !base && AbThin(x, z)) { if (w.na > 1) { w.na = 1; w.nl = 0; } if (w.nb && (SdMix(g_sd_seed ^ (uint64_t)owner * 0x9E37ull) & 1)) w.nb = 0; else if (w.nb > 1) w.nb = 1; }   // an ambush waits beside it (ambush.h); the zones come from the same code
     if (src == SD_SRC_WORLD && !base && AbSolo(x, z)) { w.na = w.nb = w.nl = 0; }   // solo_tick.h: a lone enemy here is a trap
     if (base) w.nl = 0;   // never late in a base: they stand there from the start
-    if (!ElDlcOn()) for (int i = 0; i < w.na; ++i) { const uint32_t s = SdStandIn(w.a[i], owner, i); if (s) w.a[i] = s; }
+    for (int i = 0; i < w.na; ++i) if (!ElDlcOn() || DlcShut(w.a[i])) { const uint32_t s = SdStandIn(w.a[i], owner, i); if (s) w.a[i] = s; }
     if (e && e->src && e->done == (PS_ADDS | PS_BOSS) && e->kind == w.kind && e->na == w.na && e->nb == w.nb && e->nl == w.nl && !memcmp(e->a, w.a, sizeof w.a[0] * (size_t)w.na) && !memcmp(e->b, w.b, sizeof w.b[0] * (size_t)w.nb)) { e->ok = w.kind == 1 ? hN > 0 : !hN && yN > 0; return 1; }
     if (e && e->src && e->used) return 1;
     PsRec* r = PsPut(g_ps_place, owner, x, z, base, PS_ADDS, w.kind, w.a, w.na, now); if (!r) return 0; r->nl = (uint8_t)w.nl; PsPut(g_ps_place, owner, x, z, base, PS_BOSS, w.kind, w.b, w.nb, now);

@@ -680,9 +680,11 @@ static __forceinline void PutPatchLineRow(P& put, Row (&body)[kBodyMax], int& nb
 template <class P>
 static bool PutNavRows(P& put, Row (&body)[kBodyMax], int& nb, int& selRow, const int id) {
     if (look::Put(put, body, nb, selRow, id)) return true;
-    if (id == kResetPageRow) {
+    if (const int which = ResetRowOf(id); which >= 0) {
         if (id == g_sel) selRow = nb;
-        put(body, nb, kBodyMax, id == g_sel ? "> Reset to defaults" : "  Reset to defaults", "", "A: reset page", cWhite, cCyan, id == g_sel, false);
+        char lab[64];
+        snprintf(lab, sizeof lab, "%s%s", id == g_sel ? "> " : "  ", resetcalc::Text(which, N3RESET_LABEL));
+        put(body, nb, kBodyMax, lab, "", resetcalc::Text(which, N3RESET_VALUE), cWhite, cCyan, id == g_sel, false);
         return true;
     }
     if (IsHostedRow(id)) {
@@ -1109,9 +1111,9 @@ static void FillBody(P& put, Row (&body)[kBodyMax], int& nb, int& selRow) {
 
 static bool ExplainNavRows(char (&what)[320], char (&effect)[320]) {
     if (look::Explain(g_sel, what, effect) || modehome::Explain(g_sel, what, effect)) return true;
-    if (g_sel == kResetPageRow) {
-        snprintf(what, sizeof(what), "Restore this page's editable settings to the values shipped with the mod.");
-        snprintf(effect, sizeof(effect), "%s", g_defaultsNote);
+    if (const int which = ResetRowOf(g_sel); which >= 0) {
+        snprintf(what, sizeof(what), "%s", resetcalc::Text(which, N3RESET_HELP));
+        snprintf(effect, sizeof(effect), "%s", DefaultsNote("A few settings work only after a restart."));
     } else if (g_sel == kRematchRow) {
         snprintf(what, sizeof(what), "One boss: fight a cleared boss in its own arena, or start at its shrine. Fight options are the same in every boss mode.");
         snprintf(effect, sizeof(effect), "Fights in the arena use your death and loot rules. A start at the shrine keeps normal rewards. Solo only.");
@@ -1121,6 +1123,9 @@ static bool ExplainNavRows(char (&what)[320], char (&effect)[320]) {
     } else if (g_sel == kSoulCoresRow) {
         snprintf(what, sizeof(what), "Soul Cores: transformations ON/OFF, per-core switches, equip core, overlay & look, tuning and crouch cancel trainer.");
         snprintf(effect, sizeof(effect), "Applies live and saves automatically. Dedicated tab for Nioh3SoulCores.");
+    } else if (g_sel == kHudLayoutTabRow) {
+        snprintf(what, sizeof(what), "HUD layout: where every HUD part and meter is, how big, and on or off, as one code to copy. Or paste one, see what it changes, and undo it.");
+        snprintf(effect, sizeof(effect), "Places are relative to the screen, so a layout fits another resolution. The game's own HUD is not in it.");
     } else if (g_sel == kFrameMeterTabRow) {
         snprintf(what, sizeof(what), "Frame meter: the meter, Ki window, player and i-frame lanes, readout and every colour-key group.");
         snprintf(effect, sizeof(effect), "Drawn by the Frame Meter mod. Saved in Nioh3FrameMeter.ini.");
@@ -1326,9 +1331,8 @@ static void AddTailNotes(A& addT, const ULONGLONG t, char (&what)[320], char (&e
         addT(c2, strstr(c2, "drift") && !strstr(c2, "no drift") ? cOrange : cCyan);
     }
     if (paddebug::g_on && (g_pages.page == pOvInput || g_sel == PadDebugSettingRow())) {  // #98294: pDiagnostics had no route; Input display page (layout 0) or the selected row (any layout). #97485: raw pad as the mod sees it + who hides it from the game
-        // Soul Cores' pad block from its ctx stamp (shared/session_ctx.h; 2.0.28: no Soul Cores export); -1 = no v4 Core
-        int64_t pb = 0;
-        const int formBlock = CoreCtx(N3CTX_SC_PAD_BLOCK, 0, &pb) ? N3SessStampLive(pb, GetTickCount64(), N3SESS_PADBLOCK_MS) : -1;
+        const N3GameStateApi* gs = N3GameStateGet("Menu");  // a form keeps the pad from the game; -1 = no GameState tool
+        const int formBlock = N3_SVC_HAS(gs, N3GameStateApi, form_on) ? gs->form_on() : -1;
         char l1[96], l2[96];
         paddebug::Format(paddebug::Read(), t, formBlock, l1, sizeof(l1), l2, sizeof(l2));
         addT(l1, cCyan);

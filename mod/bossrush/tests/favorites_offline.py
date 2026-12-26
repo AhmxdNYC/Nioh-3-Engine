@@ -18,7 +18,7 @@ pre=r'''#include "bossrush/one/rematch_core.h"
 #include <set>
 using rcore::Row;
 constexpr int uRematch=1,uBosses=2;
-constexpr int kItFight=0x10000,kMaxRows=100,kItListFilter=-68,kItBack=-5,kItPageDefaults=-69;
+constexpr int kItFight=0x10000,kMaxRows=100,kItListFilter=-68,kItBack=-5,N3_RESET_ROW=0x7FFF0000;
 struct {int page=uRematch;} g_uiPages;
 struct {bool showAll=true,hiddenDuels=true,directStart=true;} g_cfg;
 std::vector<Row> g_rows(4);std::atomic<uint8_t> g_status[4];std::atomic<bool> g_live{true};

@@ -65,6 +65,7 @@ static int SlotAlive(int s) { return s >= 0 && s < N3T_SLOTS && g_slot_act[s] !=
 static int SlotFree(void) { for (int s = 0; s < N3T_SLOTS; ++s) if (!SlotAlive(s)) return s; return -1; }
 static int SpLive(void) { return g_nsp; }
 static int TrDlcBlockChr(uint32_t c) { (void)c; return g_dlc; }
+static int N3ChrDlcBlock(uint32_t c) { (void)c; return g_dlc; }
 static int Nioh3Training_SummonSlotChr(int s, uint32_t c) { ++g_sums; g_sumSlot = s; g_sumChr = c; if (g_sumRc) g_rq_op = 1; return g_sumRc; }
 static float g_act[0x140]; static int g_dead, g_hurt; static uint64_t g_hm = 900;
 static int ActorDeadNow(uint64_t a, int* d, uint64_t* c, uint64_t* m) { (void)a; *d = g_dead; *c = g_dead ? 0 : g_hm - (g_hm ? (uint64_t)g_hurt : 0); *m = g_hm; return *d || (*m && !*c); }
@@ -145,7 +146,7 @@ int main(void) {
     CHECK(TrPagesEnemySummon(e503, 0) == -1 && !g_enemy.phase);                 // the switch is off
     CHECK(TrPagesEnemySummon(e500, 0) == 1); Tick(16); CHECK(g_req == 1 && g_reqChr == 500);  // a boss does not need it
     Fresh(); CHECK(TrPagesEnemySummon(e507, 0) == -2 && TrPagesEnemySummon(-1, 0) == 0 && TrPagesEnemySummon(e503, N3T_SLOTS) == 0 && TrPagesEnemySummon(e503, -1) == 0);
-    g_dlc = 1; CHECK(TrPagesEnemySummon(e503, 0) == -3); g_dlc = 0;
+    g_dlc = 1; CHECK(TrPagesEnemySummon(e503, 0) == -3 && Flags(503) & EN_F_NODLC); g_dlc = 0; CHECK(!(Flags(503) & EN_F_NODLC));
     g_sp.active = 1; CHECK(TrPagesEnemySummon(e503, 0) == 0); g_sp.active = 0; g_rq_op = 1; CHECK(TrPagesEnemySummon(e503, 0) == 0); g_rq_op = 0;
     g_nsp = MAXSP; CHECK(TrPagesEnemySummon(e503, 0) == 0); g_nsp = 0; g_slot_act[0] = 5; CHECK(TrPagesEnemySummon(e503, 0) == 0); g_slot_act[0] = 0;
     // off = nothing read

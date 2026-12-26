@@ -45,7 +45,7 @@ static inline void FrDropGone(uint64_t* act, uint32_t* chr, int n, const uint64_
 // ---- 2. needs ----
 #define FR_NEEDS 16
 typedef struct { char owner[16]; uint32_t flags; } FrNeed;
-typedef struct { FrNeed e[FR_NEEDS]; } FrNeeds;
+typedef struct { FrNeed e[FR_NEEDS]; } FrNeeds;  // who wants what tracked; a second table says who holds the fight (N3FR_CLOCK_*)
 // Sets owner's flags (0 removes it). Returns 1, or 0 when the table is full / bad args.
 static inline int FrNeedSet(FrNeeds* t, const char* owner, uint32_t flags) {
     if (!owner || !owner[0]) return 0;

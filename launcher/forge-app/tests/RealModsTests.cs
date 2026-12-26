@@ -169,8 +169,12 @@ public class RealModsTests {
         Assert.True(window.Shows("0/5 active"));
         forge.Shell.Menu.Choose("Disable all mods");
         Assert.All(forge.Rows, r => Assert.False(r.On && !r.Conflict));
+        Assert.False(forge.Shell.Menu.First(i => i.Text == "Disable all mods").Enabled);
         forge.Shell.Menu.Choose("Enable all mods");
-        Assert.All(forge.Rows, r => Assert.True(r.On || r.Conflict, r.Name + ": " + forge.Screens.Message));
+        string[] byHand = ["Crash Notes", "Weather Picker", "Frame Meter", "Slow Motion", "Clean Screen", "Controller Overlay"];  // off by default: only their own switch turns them on
+        Assert.All(forge.Rows, r => Assert.True(r.Conflict || r.On != byHand.Contains(r.Name), r.Name + ": " + forge.Screens.Message));
+        Assert.Contains("6 mods that are off by default stay off.", forge.Screens.Message);
+        Assert.False(forge.Shell.Menu.First(i => i.Text == "Enable all mods").Enabled);
         window.Close();
     }
 

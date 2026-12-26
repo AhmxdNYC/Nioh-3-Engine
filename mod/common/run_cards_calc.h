@@ -43,6 +43,7 @@ struct PickRun {
     bool lost = false;              // All or Nothing was lost
     int snow = 0;                   // Snowball: fights won since it was taken or last melted
     int snowFight = -1;             // the fight it melted in: that one does not count
+    int feast = 0;                  // Blood Feast: fights/rooms won since it was taken
     int livesUsed = 0;              // Death's Bargain
     int ate = -1, doubled = -1;     // the last Hungry Ghost
     int shown = -1;                 // the fight whose Sealed Scroll is open
@@ -117,6 +118,8 @@ inline PickFx PickSum(const PickRun& p, int fight) {
     f.dealt += 10 * f.eater * curses;
     if (f.eater >= 2) f.pulseHeal += 10 * curses;
     f.dealt += (f.snow >= 2 ? 20 : 10) * (f.snow ? p.snow : 0);
+    f.hpMult += (f.feast >= 2 ? 12 : 6) * (f.feast ? p.feast : 0);
+    if (f.hpMult > 300) f.hpMult = 300;
     for (int k = 0; k < f.scroll && k < PickScrollMost(p.rooms); ++k) PickScrollAt(p.code, fight, k, p.rooms).add(f);
     if (p.rooms) { f.taken += PickDoomPct(p); f.doom = 0; }
     f.b.wins = p.wed;
@@ -149,6 +152,7 @@ inline int PickWon(PickRun& p, int fight, uint64_t splitMs) {
     const int g = (1000 + fast) * PickScorePct(PickSum(p, fight)) / 100;
     p.score += g;
     if (p.taken[PickIndex("snowball")] && p.snowFight != fight) ++p.snow;
+    if (p.taken[PickIndex("bloodfeast")]) ++p.feast;
     if (p.taken[PickIndex("married")] && p.wedFight != fight) ++p.wed;
     if (p.rooms) p.doom = p.taken[PickIndex("doomclock")] ? p.doom + 1 : 0;
     return g;
@@ -164,7 +168,7 @@ inline int PickSettle(PickRun& p, const PickMood& m, int fight) {
         std::memset(p.taken, 0, sizeof p.taken);
         p.taken[b] = left > 0 ? left : 0;
         p.once = p.onceFight = -1;
-        p.snow = p.wed = p.doom = 0;
+        p.snow = p.wed = p.doom = p.feast = 0;
         p.livesUsed = m.livesUsed;
         what |= 2;
     }
@@ -191,6 +195,7 @@ inline std::string PickList(const PickRun& p, int fight, const PickMood* m = nul
             const char* key = PickAt(i).key;
             std::string note = m && m->fight == fight ? PickNote(key, f, *m) : std::string();
             if (!std::strcmp(key, "snowball") && p.snow) note = "+" + std::to_string((f.snow >= 2 ? 20 : 10) * p.snow) + "%";
+            if (!std::strcmp(key, "bloodfeast") && p.feast) note = "+" + std::to_string((f.feast >= 2 ? 12 : 6) * p.feast) + "% max HP";
             if (!std::strcmp(key, "brokenmask") && f.mask >= 3) note = "whole";
             if (!std::strcmp(key, "sealedscroll")) note = p.shown == fight ? PickScrollText(p, fight, f.scroll) : "???";
             if (p.rooms && !std::strcmp(key, "doomclock")) note = p.doom ? "enemies +" + std::to_string(PickDoomPct(p)) + "%" : "";

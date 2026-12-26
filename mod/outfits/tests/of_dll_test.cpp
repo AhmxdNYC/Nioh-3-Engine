@@ -4,6 +4,7 @@
 //   of_dll_test <Nioh3Outfits.dll>
 #define _CRT_SECURE_NO_WARNINGS
 #include <windows.h>
+#include "../../common/tests/reset_fake.h"
 #include <cstdarg>
 #include <cstdio>
 #include <string>
@@ -11,7 +12,6 @@
 #include "../../shared/abi/gamestate_abi.h"
 #include "../../shared/abi/pages_abi.h"
 #include "../../shared/loader_ctx.h"
-#include "../../shared/session_ctx.h"
 #include "fake_game.h"
 
 static int g_fail = 0;
@@ -25,7 +25,8 @@ static int g_refs = 0, g_tickAdds = 0, g_tickState = 1;
 static bool g_tickRefuse = false;
 static void (*g_tick)(void*) = nullptr;
 static volatile long* g_gate = nullptr;
-static int64_t g_padBlock = 0, g_loaderDone = 0;
+static int64_t g_loaderDone = 0;
+static bool g_form = false;
 static uint32_t g_caps = N3GS_CAP_SEARCHED | N3GS_CAP_FLAGS | N3GS_CAP_MENU | N3GS_CAP_CONTROL;
 static uint32_t g_on = 0, g_known = N3GS_MENU | N3GS_PAUSED | N3GS_CONTROL_OFF, g_age = 1;
 
@@ -40,7 +41,7 @@ static int32_t GsGet(N3GameState* o) {
     *o = s;
     return 1;
 }
-static const N3GameStateApi kGs = {N3_SVC_HDR(N3GameStateApi, N3_GAMESTATE_VERSION), GsCaps, GsGet, nullptr, nullptr, nullptr, nullptr};
+static const N3GameStateApi kGs = {N3_SVC_HDR(N3GameStateApi, N3_GAMESTATE_VERSION), GsCaps, GsGet, nullptr, nullptr, nullptr, nullptr, nullptr, [] { return (int32_t)g_form; }};
 
 static void CLog(const char*, int, const char*, ...) {}
 static uintptr_t CBase() { return (uintptr_t)game::img; }
@@ -54,6 +55,7 @@ static int CPublish(const char* n, uint32_t v, const void* t, uint32_t size, con
     return 1;
 }
 static const void* CGet(const char* n, uint32_t, uint32_t* size) {
+    if (!strcmp(n, N3_RESET_SVC)) { *size = sizeof(N3ResetApi); return fakereset::Api(); }
     if (strcmp(n, N3_GAMESTATE_SVC) || !g_hasTool) return nullptr;
     *size = sizeof kGs;
     return &kGs;
@@ -68,7 +70,7 @@ static int CTickAdd(int, void (*fn)(void*), void*, volatile long* gate, const ch
     return 1;
 }
 static int CTickState() { return g_tickState; }
-static int64_t CCtx(const char* k, int64_t def) { return !strcmp(k, N3CTX_LOADER_DONE) ? g_loaderDone : strcmp(k, N3CTX_SC_PAD_BLOCK) ? def : g_padBlock; }
+static int64_t CCtx(const char* k, int64_t def) { return !strcmp(k, N3CTX_LOADER_DONE) ? g_loaderDone : def; }
 
 // ---- the menu host and the game loop ----
 struct Page {
@@ -200,7 +202,7 @@ static void Wear(const char* dll) {
     CHECK(Until(3000, [] { return !*g_gate && !g_refs; }));  // done: the tick closes, the tool may rest
     CHECK(p.Goto("Alice - Head\tOn") && p.Do(N3PG_ACCEPT) == N3PG_OK && p.Sel() == "Alice - Head\tOff");  // off = the game's own look back
     CHECK(Until(8000, [] { return game::rebuilds == 3; }) && !game::Word(0, 0) && !game::Word(1, 0) && game::Word(0, 1) == 0x101);
-    CHECK(p.Goto("Alice (2 pieces)\tOff") && p.Goto("Alice - Body\tOn") && p.Goto("Reset all") && p.Do(N3PG_ACCEPT) == N3PG_OK);
+    CHECK(p.Goto("Alice (2 pieces)\tOff") && p.Goto("Alice - Body\tOn") && p.Goto("Reset this page") && p.Do(N3PG_ACCEPT) == N3PG_OK);
     CHECK(Until(8000, [] { return game::rebuilds == 4; }) && !game::Word(0, 0) && !game::Word(1, 1));
     CHECK(p.Toast() == "Every outfit is off" && g_tickAdds == 1);
 }
@@ -242,7 +244,7 @@ static void Refuse(const char* dll) {
         {"the game is paused", [](bool b) { g_age = b ? 5000 : 1; }},
         {"not while playing online", [](bool b) { game::net[0x1DC] = b; }},
         {"not while playing online", [](bool b) { game::mode[0x34] = b; }},
-        {"not during a Soul Core transformation", [](bool b) { g_padBlock = b ? (int64_t)GetTickCount64() + 100 : 0; }},
+        {"not during a Soul Core transformation", [](bool b) { g_form = b; }},
         {"load your save first", [](bool b) { game::saveInner = b ? nullptr : game::save; }},
         {"load your save first", [](bool b) { void* c = b ? nullptr : (void*)game::chr; for (int o : {0x1338, 0x1360}) memcpy(game::playerTab + o, &c, 8); }},
         {"the last look change is still loading", [](bool b) { game::look[game::kLoading] = b; }},
@@ -267,7 +269,7 @@ static void Partners(const char* dll) {
     Start(dll);
     Page p = Open(0);
     CHECK(p.Goto("Alice - Body") && p.Do(N3PG_ACCEPT) == N3PG_OK && p.Toast().find("GameState tool") != std::string::npos);
-    CHECK(p.Goto("Reset all") && p.Do(N3PG_ACCEPT) == N3PG_OK);
+    CHECK(p.Goto("Reset this page") && p.Do(N3PG_ACCEPT) == N3PG_OK);
     Frames(1200);  // needs no table, so it was queued: the worker gives it up
     CHECK(p.Toast().find("GameState tool") != std::string::npos && !g_tickAdds && !game::rebuilds);
     CHECK(!Logged("GameState tool is missing"));  // the loader is still at it: it may come
@@ -307,7 +309,7 @@ static void OtherGame(const char* dll) {  // a game version where one site is go
     CHECK(Until(5000, [] { return Logged("not available on this game version"); }));
     Page p = Open(0);
     CHECK(p.Goto("Alice - Body") && p.Do(N3PG_ACCEPT) == N3PG_OK && p.Toast().find("Can't show Alice") == 0);
-    CHECK(p.Goto("Reset all") && p.Do(N3PG_ACCEPT) == N3PG_OK && Until(3000, [&] { return p.Toast() == "Outfits are not available on this game version"; }));
+    CHECK(p.Goto("Reset this page") && p.Do(N3PG_ACCEPT) == N3PG_OK && Until(3000, [&] { return p.Toast() == "Outfits are not available on this game version"; }));
     CHECK(!g_tickAdds && !g_refs && !game::rebuilds);
 }
 
@@ -317,7 +319,7 @@ static void OtherMenus(const char* dll) {  // the tool did not find the game's m
     Start(dll);
     CHECK(Until(5000, [] { return Logged("menu state was not found"); }));
     Page p = Open(0);
-    CHECK(p.Goto("Reset all") && p.Do(N3PG_ACCEPT) == N3PG_OK && Until(3000, [&] { return p.Toast() == "Outfits are not available on this game version"; }));
+    CHECK(p.Goto("Reset this page") && p.Do(N3PG_ACCEPT) == N3PG_OK && Until(3000, [&] { return p.Toast() == "Outfits are not available on this game version"; }));
     CHECK(!g_tickAdds && !game::rebuilds && !Logged("OUTFITS: ready"));
 }
 
@@ -387,7 +389,7 @@ static void Hidden(const char* dll) {  // on in Mod Forge, but this game start c
     CHECK(Until(5000, [] { return Logged("1 outfit(s) on in Mod Forge are not shown in the game: the game's files changed (a game update)"); }));
     Page p = Open(0);
     CHECK(p.Goto(kSays) && std::string(p.s.v3.v2.footer).find("a game update") != std::string::npos && std::string(p.s.v3.v2.footer).find("Close Nioh 3") != std::string::npos);
-    CHECK(!p.Goto("Alice") && !p.Goto("Reset all"));  // nothing to wear, nothing worn
+    CHECK(!p.Goto("Alice") && !p.Goto("Reset this page"));  // nothing to wear, nothing worn
     Page b = Open(1);
     CHECK(b.Goto(kSays));
     DeleteFileA(StatusFile().c_str());  // a new install: nothing was built yet
@@ -403,7 +405,7 @@ static void Hidden(const char* dll) {  // on in Mod Forge, but this game start c
     Status("active\tpackage\t5\tx\noff\tmasks\tloader\tx\n");  // only the body masks are off
     CHECK(p.Do(N3PG_OPEN) == N3PG_OK && p.Goto("Alice (2 pieces)") && b.Do(N3PG_OPEN) == N3PG_OK && b.Goto(kSays));
     Status("off\t*\tlist\tx\n");
-    CHECK(p.Do(N3PG_OPEN) == N3PG_OK && p.Goto(kSays) && p.Goto("Reset all") && p.Do(N3PG_ACCEPT) == N3PG_OK);  // what is worn can still be taken off
+    CHECK(p.Do(N3PG_OPEN) == N3PG_OK && p.Goto(kSays) && p.Goto("Reset this page") && p.Do(N3PG_ACCEPT) == N3PG_OK);  // what is worn can still be taken off
     CHECK(Until(8000, [] { return !game::Word(0, 0) && !game::Word(1, 0); }));
 }
 
@@ -457,7 +459,7 @@ static void Any(const char* dll) {
     CHECK(game::OpenViewer(0) == 0x100 && game::OpenViewer(1) == 0x115 && game::OpenViewer(4) == 0x118 && !game::OpenViewer(2) && same());
     CHECK(Until(3000, [] { return Logged("first look in the character viewer: "); }));
     // off for one outfit: also the head that an earlier pick left in the save shows the equipped armor, and the save keeps it
-    CHECK(p.Goto("Reset all") && p.Do(N3PG_ACCEPT) == N3PG_OK && Until(8000, [] { return game::rebuilds == 4; }) && Shows(0, 0, 0) && same());
+    CHECK(p.Goto("Reset this page") && p.Do(N3PG_ACCEPT) == N3PG_OK && Until(8000, [] { return game::rebuilds == 4; }) && Shows(0, 0, 0) && same());
     CHECK(p.Goto("Alice (2 pieces)\tOff") && p.Do(N3PG_ACCEPT) == N3PG_OK && Until(8000, [] { return game::rebuilds == 5; }) && Shows(0x100, 0x101, 0) && same());
     CHECK(Until(3000, [] { return Read(Dir() + "\\Nioh3Outfits.state").find("any=2b2f:alice") != std::string::npos; }));
     CHECK(p.Goto("Eve (2 pieces)") && p.Do(N3PG_ACCEPT) == N3PG_OK && Until(8000, [] { return game::rebuilds == 6; }) && Shows(0x100, 0x115, 0x118));

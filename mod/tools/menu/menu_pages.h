@@ -132,7 +132,11 @@ constexpr int kModeSwitchFirst = kModeFirst + kModeIds;
 // Mods page: the switch for all mods of one card (n3manifest.h Card=), id = its first mod's place in the list.
 constexpr int kModsCardFirst = kModeSwitchFirst + kModeIds;
 constexpr int kBossRunRow = kModsCardFirst + kModsOnMax;  // Boss Rush > A run ("page.BossRush"); One boss is kRematchRow. Both belong to the tab kBossRushRow
-constexpr int kMenuRowCap = kBossRunRow + 1;
+constexpr int kHudLayoutTabRow = kBossRunRow + 1;  // HUD & Meters > HUD layout ("page.HudLayout", hud_layout.h)
+constexpr int kResetModRow = kHudLayoutTabRow + 1;  // "Reset this mod" on a manifest page, "Reset all mods" on the Mod Menu page (shared/reset_svc.h)
+constexpr int kResetAllRow = kResetModRow + 1;
+constexpr int ResetRowOf(int id) { return id == kResetPageRow ? N3RESET_PAGE : id == kResetModRow ? N3RESET_MOD : id == kResetAllRow ? N3RESET_ALL : -1; }
+constexpr int kMenuRowCap = kResetAllRow + 1;
 static_assert(patchnotes::kReleaseN <= kPatchRelMax, "patch notes: more releases than menu rows (gen_patch_notes.py KEEP)");
 inline int g_patchRel = 0;  // release shown on pPatchRelease
 const char* ModTabTitle(int i);  // menu/modtabs.h

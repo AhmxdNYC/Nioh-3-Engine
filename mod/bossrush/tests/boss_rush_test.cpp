@@ -732,7 +732,7 @@ int main(int argc, char** argv) {
         // paused (mod menu pause, F9 freeze, the game's pause, time scale 0): the event clock holds and no event starts or ends
         CHECK(tr.find("const ULONGLONG now = N3RushClockStep(&g_rush_clk, (uint64_t)RushMs(), paused);") != std::string::npos);
         CHECK(tr.find("if (paused) return;") != std::string::npos && tr.find("if (paused) return;") < tr.find("N3RushStep(&c, &g_rush_st, now, hp)"));
-        CHECK(tr.find("g_core->ctx_get(\"training.frozen\", 0)) return 1;") != std::string::npos && tr.find("gs && (gs[3] | gs[4])") != std::string::npos);  // Training's menu pause / F9 freeze via Fight Context
+        CHECK(tr.find("N3FightClock(fr) & N3FR_CLOCK_FROZEN) return 1;") != std::string::npos && tr.find("gs && (gs[3] | gs[4])") != std::string::npos);  // a menu pause / the F9 freeze, from the Frames tool
         CHECK(tr.find("if (gs && gs[2]) { InterlockedExchange(&g_ntg, 0); RushTick(0); return; }") != std::string::npos);  // loading = stock
         CHECK(tr.find("if (!g_rush_live || !CbRushActor(a)) return 0;") != std::string::npos && tr.find("return g_rush_pct == N3BT_HELD_PCT ? N3BT_HELD_PCT : N3RushClampSpeed((int)g_rush_pct);") != std::string::npos);  // the hook clamps again
         CHECK(tr.find("GetTickCount() - g_rush_holdT <= 300u && RushRowNow(a) == (uint64_t)held) return (int)g_rush_midPct;") != std::string::npos);  // slower than that only in a middle gap, as long as that very attack runs

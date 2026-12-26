@@ -1,4 +1,4 @@
-r"""build_link_check.py - a mod with a link nobody declared does not build.
+r"""build_link_check.py - a mod with a link nobody declared, or a link to another mod that the owner has not approved, does not build.
 
     py -I tools\build_link_check.py mod\weather
 
@@ -86,7 +86,7 @@ class OneScan:
 
 def scan(code):
     """what is wrong in the whole tree, by the engine of the commit check"""
-    from archlib import report
+    from archlib import modlinks, report
     from archlib.engine import Engine
     from archlib.tree import GitError
     eng, texts, used = Engine(ROOT), {}, {}
@@ -131,9 +131,11 @@ def scan(code):
     folders = {k: m["folder"] for k, m in cur.modules.items()}
     out = []
     for x in cur.problems():
+        if x.get("gone"):  # an entry whose link is gone: the commit check asks for its removal, building meanwhile is fine
+            continue
         by_file = next((d for d in sorted(folders.values(), key=len, reverse=True) if x["file"].startswith(d + "/")), "")
         out.append(dict(folder=folders.get(x["from"]) or by_file, text=report.message(x), ask=report.stop([x], cur)))
-    return dict(folders=sorted(folders.values()), problems=out)
+    return dict(folders=sorted(folders.values()), problems=out, mods=modlinks.summary(cur))
 
 
 def verdict():
@@ -164,11 +166,12 @@ def main(argv):
         return 70
     bad = [x for x in v["problems"] if x["folder"] in (folder, "")]
     if not bad:
-        print(f"link check: {folder} has no undeclared link ({time.time() - t0:.1f} s)")
+        print(f"link check: {folder} has no undeclared or blocked link ({time.time() - t0:.1f} s)")
+        print("link check: " + v["mods"])
         return 0
     lines = list(dict.fromkeys(ln for x in bad for ln in x["ask"]))
     last = [ln for ln in lines if ln.startswith("  Taking")]
-    print("\n".join([ln for ln in lines if ln not in last] + last + ["  " + x["text"] for x in bad]))
+    print("\n".join([ln for ln in lines if ln not in last] + last + ["  " + x["text"] for x in bad] + [v["mods"]]))
     print(f"ERROR: {folder} has a link that breaks a rule, build refused. The Fix: part of each line says what to do.")
     return 1
 

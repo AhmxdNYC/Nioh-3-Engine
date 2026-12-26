@@ -26,17 +26,21 @@ static std::string Feel(const PickRun& p, bool boss) {
     char b[200];
     auto say = [&] {
         const PickBuildFx& x = f.b;
-        snprintf(b, sizeof b, "%d %d %d %d %d %d %d|", PickDealtNow(f, m, true), PickTakenNow(f, m, true), f.kiDealt * PickBuildKi(x, m.play), f.kiTaken,
+        snprintf(b, sizeof b, "%d %d %d %d %d %d %d %d|", PickDealtNow(f, m, true), PickCoreNow(f), PickTakenNow(f, m, true),
+                 PickKiDealtNow(f, m, true, true), f.kiTaken,
                  f.kiRegen * PickBuildRegen(x, m.play, f.seed), PickBuildHeal(x, m.play) + f.hitHeal + f.pulseHeal, PickBuildSpeed(x, m.play));
         out += b;
     };
-    snprintf(b, sizeof b, "%d %d %d %d %d %d %d|", f.hpCap, f.drain, f.noHeal, f.arts, f.burst, f.twice, PickLivesLeft(f, m));
+    snprintf(b, sizeof b, "%d %d %d %d %d %d %d %d %d %d %d %d %d %d|", f.hpCap, f.hpMult, f.healBonus, f.drain, f.noHeal, f.arts, f.burst, f.twice,
+             PickLivesLeft(f, m), f.windTaker, f.spiritStart, f.spiritPulse, f.spiritKill, f.coreFury);
     out += b;
     for (int w = 0; w < kWeapons; ++w) {
         PickOnHand(m.play, w / 8, w % 2, w, w % 3);
         for (int i = 0; i < 9; ++i) {
+            m.foes = i == 2 ? 3 : 1; m.spiritHigh = i == 3; m.targetBroken = i == 4;
             snprintf(b, sizeof b, "%d ", PickOnAct(m.play, f.b, (uint32_t)(100 + i / 2), i, 5, i % 3 == 0, i == 7));
             out += b;
+            if (i == 7) { snprintf(b, sizeof b, "%d ", PickOnThrow(m, f)); out += b; }
             PickBeforeHit(m.play, true); say();
             PickOnHitBoss(m, f, 10, boss ? 100u : 0u); say();
             snprintf(b, sizeof b, "%d ", PickOnPulse(m, f, 1 + i % 2)); out += b; say();
@@ -69,7 +73,7 @@ int main() {
     for (int c = 0; c < PickCount(); ++c) {
         const PickCard& k = PickAt(c);
         PickRun none = Rooms({}), one = Rooms({}), boss = Rooms({}), bossNone = Rooms({});
-        for (PickRun* p : {&none, &one, &boss, &bossNone}) { p->snow = p->wed = p->doom = 2; p->taken[Card("shortbreath")] = 1; }  // a curse for Curse Eater
+        for (PickRun* p : {&none, &one, &boss, &bossNone}) { p->snow = p->wed = p->doom = p->feast = 2; p->taken[Card("shortbreath")] = 1; }  // a curse for Curse Eater
         PickRoom(boss, kFoeBoss); PickRoom(bossNone, kFoeBoss);
         if (k.once) { one.once = c; one.onceFight = 3; } else { one.taken[c] += k.max >= 2 && k.max < 9 ? 2 : 1; boss.taken[c] += 1; }
         const bool felt = Feel(one, false) != Feel(none, false);
@@ -168,7 +172,7 @@ int main() {
         for (int c = 0; c < PickCount(); ++c) {
             PickRun p = Boss({}); p.taken[c] = 1;
             CHECK(!PickSleeps(p, c) && PickTextOf(p, c, 0) == PickAt(c).text && !PickSum(p, 1).b.rooms);
-            if (!(PickAt(c).flags & kPfMerged) && std::strcmp(PickAt(c).key, "hungryghost")) CHECK(PickMay(Boss({}), c, kPnAll, nullptr));
+            if (!(PickAt(c).flags & kPfMerged) && std::strcmp(PickAt(c).key, "hungryghost")) CHECK(PickMay(Boss({}), c, kPnAll, nullptr) == (c < PickBossCount()));
         }
     }
     {   // the shared watches: a death is an edge, a gate that never clears ends the wait, a pause never does

@@ -6,15 +6,15 @@
 //
 // Layer ids (fixed, one owner each): 0 Style Meter meter, 1 Style Meter result card, 2 Beyond Infinity trainer, 3 Ki Pulse trainer,
 // 4 Boss Rush HUD (drawn by card()), 5 the mod menu's own picture (the menu only, layer_set refuses it),
-// 6 Attack Names (an overlay before v5 refuses it: use your own window), 7 Combo Trials (v6, the same), 8 Roguelike (v8, the same), 9 Enemy AI's screen-edge pulse (v9, the same). A new user asks for a new id in this list (append; the overlay grows its layer table).
+// 6 Attack Names (an overlay before v5 refuses it: use your own window), 7 Combo Trials (v6, the same), 8 Roguelike (v8, the same), 9 Enemy AI's screen-edge pulse (v9, the same), 10 the Roguelike's moves (v10, the same). A new user asks for a new id in this list (append; the overlay grows its layer table).
 #ifndef N3_OVERLAY_ABI_H
 #define N3_OVERLAY_ABI_H
 #include <stdint.h>
 #include "n3svc.h"
 
 #define N3_OVERLAY_SVC "overlay"
-#define N3_OVERLAY_VERSION 9  // v9: layer 9; v8: layer 8; v7: panel_at; v2: notice_show, notice_done; v3: tip_allowed; v4: ef_status; v5: layer 6; v6: layer 7
-enum { N3OV_LAYER_SM_METER = 0, N3OV_LAYER_SM_CARD = 1, N3OV_LAYER_BIF = 2, N3OV_LAYER_KIPULSE = 3, N3OV_LAYER_RUSH = 4, N3OV_LAYER_ATTACKS = 6, N3OV_LAYER_TRIALS = 7, N3OV_LAYER_ROGUE = 8, N3OV_LAYER_ENEMYAI = 9 };
+#define N3_OVERLAY_VERSION 10  // v10: layer 10; v9: layer 9; v8: layer 8; v7: panel_at; v2: notice_show, notice_done; v3: tip_allowed; v4: ef_status; v5: layer 6; v6: layer 7
+enum { N3OV_LAYER_SM_METER = 0, N3OV_LAYER_SM_CARD = 1, N3OV_LAYER_BIF = 2, N3OV_LAYER_KIPULSE = 3, N3OV_LAYER_RUSH = 4, N3OV_LAYER_ATTACKS = 6, N3OV_LAYER_TRIALS = 7, N3OV_LAYER_ROGUE = 8, N3OV_LAYER_ENEMYAI = 9, N3OV_LAYER_ROGUE_MOVES = 10 };
 enum { N3OV_PANEL_INPUTS = 8, N3OV_PANEL_PAD = 9, N3OV_PANEL_ROGUE = 10 };  // numbers of panel_at, not layers: 8 and 9 were taken there before layer 8 came
 // panel_at also knows the mod menu itself, while it is open. Not one of the numbers counted through until -1: a mod asks for it to keep its own overlay
 // readable beside its settings page. An older overlay answers -1.

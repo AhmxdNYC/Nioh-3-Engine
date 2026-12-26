@@ -52,7 +52,7 @@ namespace Shrine {
             var page = new SettingsStore(g.Dir).Categories.Single(c => c.Id == "Manifest:CombatColors");
             Func<string, string, SettingItem> row = (section, key) => page.Items.Single(i => i.Section == section && i.Key == key);
             var picks = page.Items.Where(i => i.ColorParts != null && i.Key != "OutlineColor" && i.Section != "Body").ToList();  // the outlines and the edge light have colours of their own
-            Check(picks.Count == 11 && picks[0].Section == "All" && picks.All(p => p.Kind == SettingKind.Choice && p.ColorParts.Length == 3 && page.Items.IndexOf(p.ColorParts[0]) == page.Items.IndexOf(p) + 1), "colours: the row for all, and ten, each with its sliders right under it");
+            Check(picks.Count == 12 && picks[0].Section == "All" && picks.All(p => p.Kind == SettingKind.Choice && p.ColorParts.Length == 3 && page.Items.IndexOf(p.ColorParts[0]) == page.Items.IndexOf(p) + 1), "colours: the row for all, and eleven, each with its sliders right under it");
             var ki = row("KiPulse", "Preset");
             var perfect = row("PerfectKiPulse", "Color");
             Check(ki.DisplayValue() == "Gold" && ki.Swatch == 0xFFC619 && ki.ColorParts.All(p => p.Tucked && !p.Shown(true)), "colours: a preset shows its swatch, no sliders");
@@ -71,16 +71,16 @@ namespace Shrine {
             Action read = () => page = new SettingsStore(g.Dir).Categories.Single(c => c.Id == "Manifest:CombatColors");
             Func<string> singles = () => string.Join(" ", page.Items.Where(i => i.ColorParts != null && i.Key != "OutlineColor" && i.Section != "Body").Select(i => i.Value).ToArray());
             read(); Save(g, row("All", "Preset"), "2"); read();
-            Check(singles() == "2 1 1 2 1 1 1 1 1 1 1", "colours: all of them red at once: " + singles());
-            Check(page.Items.Count(i => i.Key == "OutlineColor" && i.Value == "1") == 6 && page.Items.Where(i => i.Key == "Outline").All(i => i.Value == i.DefaultValue), "colours: the six outline colours follow the row for all, and no outline goes on by it");
+            Check(singles() == "2 1 1 2 1 1 1 1 1 1 1 1", "colours: all of them red at once: " + singles());
+            Check(page.Items.Count(i => i.Key == "OutlineColor" && i.Value == "1") == 7 && page.Items.Where(i => i.Key == "Outline").All(i => i.Value == i.DefaultValue), "colours: the seven outline colours follow the row for all, and no outline goes on by it");
             Save(g, row("All", "Preset"), "11"); read(); Save(g, row("All", "Hue"), "60"); read();
-            Check(singles() == "11 10 10 11 10 10 10 10 10 10 10" && row("Shockwave", "Hue").Value == "60" && row("SlashNinja", "Preset").Swatch == ForgeColors.Rgb(60, 80, 100), "colours: all of them an own colour: " + singles());
+            Check(singles() == "11 10 10 11 10 10 10 10 10 10 10 10" && row("Shockwave", "Hue").Value == "60" && row("SlashNinja", "Preset").Swatch == ForgeColors.Rgb(60, 80, 100), "colours: all of them an own colour: " + singles());
             Save(g, row("Shockwave", "Preset"), "4"); read();
-            Check(singles() == "0 10 10 11 4 10 10 10 10 10 10", "colours: one of them changed afterwards: " + singles());
+            Check(singles() == "0 10 10 11 4 10 10 10 10 10 10 10", "colours: one of them changed afterwards: " + singles());
             Save(g, row("All", "Preset"), "1"); read();
-            Check(singles() == "1 0 0 0 0 0 0 0 0 0 0", "colours: all of them off: " + singles());
+            Check(singles() == "1 0 0 0 0 0 0 0 0 0 0 0", "colours: all of them off: " + singles());
             Save(g, row("All", "Preset"), "0"); read();
-            Check(singles() == "0 0 0 0 0 0 0 0 0 0 0", "colours: each its own leaves them alone: " + singles());
+            Check(singles() == "0 0 0 0 0 0 0 0 0 0 0 0", "colours: each its own leaves them alone: " + singles());
 
             g.Put("Mods/Tools/Menu/Nioh3Menu.dll", "DLL");
             foreach (var one in new[] { Tuple.Create("Red", 0xFF3B3B), Tuple.Create("Gold", 0xFFC619), Tuple.Create("12ab34", 0x12AB34), Tuple.Create("Rainbow", ForgeColors.None), Tuple.Create("nonsense", ForgeColors.None), Tuple.Create("My own colour", 0x33BBFF) }) {

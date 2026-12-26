@@ -26,7 +26,7 @@ static void SdIndex(void) { if (g_sd_ixok) return; for (int i = 0; i < 1024; ++i
     for (int i = 0; i < SD_NTYPE; ++i) { uint32_t h = kSdType[i].key * 2654435761u >> 22; while (g_sd_ix[h] >= 0) h = (h + 1) & 1023; g_sd_ix[h] = (int16_t)i; } g_sd_ixok = 1; }
 static int SdType_(uint32_t key) { SdIndex(); for (uint32_t h = key * 2654435761u >> 22; g_sd_ix[h] >= 0; h = (h + 1) & 1023) if (kSdType[g_sd_ix[h]].key == key) return g_sd_ix[h]; return -1; }
 static int SdOk(uint32_t key, int human) { const int i = SdType_(key); return i >= 0 && kSdType[i].kind == human && !AddBlocked(key); }
-static int SdDlc(uint32_t key) { return ElIsDlcType(key) || DlcIdx(key) >= 0; }
+static int SdDlc(uint32_t key) { return ElIsDlcType(key) || DlcIdx(key) >= 0 || N3ChrDlcMask(key); }
 // ---- text ----
 static int SdVal(char c) { if (c >= 'a' && c <= 'z') c = (char)(c - 32); if (c == 'O') c = '0'; if (c == 'I' || c == 'L') c = '1'; const char* p = c ? strchr(kSdAbc, c) : 0; return p ? (int)(p - kSdAbc) : -1; }
 static unsigned SdCheck(const uint8_t* v, int n) { unsigned c = 0x155; for (int i = 0; i < n; ++i) { c ^= (unsigned)v[i] << 5; for (int k = 0; k < 5; ++k) c = c & 0x200 ? (c << 1 ^ 0x233) & 0x3FF : c << 1 & 0x3FF; } return c; }

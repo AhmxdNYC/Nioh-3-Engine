@@ -215,6 +215,11 @@ static void ScenarioIdle(const char* dll) {  // loaded, nobody uses it
     const int h = Threads(); Sleep(400);
     CHECK(g_ticks == 0 && g_callsA == 0 && g_callsB == 0 && !Logged("searched") && Threads() <= h);
     Refs(0); CHECK(g_ticks == 0);
+    CHECK(!g_svc->form_on());
+    g_svc->form_set(1); CHECK(g_svc->form_on());
+    g_svc->form_set(0); CHECK(!g_svc->form_on());
+    g_svc->form_set(1); Sleep(N3GS_FORM_MS + 60); CHECK(!g_svc->form_on());  // nobody renewed it
+    CHECK(g_ticks == 0 && !Logged("searched"));                               // and nothing was started for it
 }
 static void ScenarioLate(const char* dll) {  // used while the code is still encrypted; it appears in two parts
     FakeImage(); Objects(); Blocks(0); int ok;

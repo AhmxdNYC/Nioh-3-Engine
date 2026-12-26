@@ -29,8 +29,8 @@ bool Tracking();
 uint32_t PsoSetId(const void* pso);                 // lock-free; 0 = unknown PSO
 int DescribeSet(uint32_t id, char* buf, size_t n);  // "vs=<32 hex> ps=<32 hex>"; returns the length
 
-// ---- the Shader Optimizer's Core values (shared/fs_ctx_keys.h; without that mod: no swap, no set) ---------------------------
-bool ShaderSwapOn();  // it swaps PSO bytecode this session (set before EngineFix loads)
+// ---- what the Pso tool knows about the others' shaders (nobody there: no rewriter, no set) -----------------------------------
+bool PsoRewritten();  // somebody rewrites PSOs this session (the Pso tool says so; the mods that do load before EngineFix)
 int HotGet(const char* name);  // LiveCtl "Hot.<set>": -1 = no such set
 bool HotSet(const char* name, int on, char* reply, size_t n);
 

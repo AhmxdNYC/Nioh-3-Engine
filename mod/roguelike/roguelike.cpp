@@ -67,10 +67,13 @@ static int InSp(uint64_t) { return 0; }
 #include "rl_driver_calc.h"
 #include "rl_records_calc.h"
 #include "rl_mind_calc.h"
+#include "rl_drops_calc.h"
 #include "../common/combo_bind.h"
 #include "rl_show_draw.h"
+#include "rl_moves_draw.h"
 #if __has_include("rl_kit_game.h")
 #include "rl_kit_game.h"
+#include "rl_moves_game.h"
 #endif
 
 namespace roguelike {
@@ -95,20 +98,44 @@ void ToastF(uint32_t color, ULONGLONG ms, const char* fmt, ...) {
 #include "rl_ports_game.h"
 #include "rl_config.h"
 #include "rl_records.h"
+#include "rl_meta.h"
 static bool RlMindIsOn(uint64_t now) { static N3ComboSlot slot; return N3ComboIsOn(&slot, g_core, "Roguelike", "EnemyAI", now) != 0; }  // the combo on the Mod Combos page
 #include "rl_mind.h"
+#include "rl_drops.h"
 #include "rl_hud.h"
+#include "rl_moves_hud.h"
 #include "rl_page.h"
 #include "rl_play.h"
 }  // namespace roguelike
 #include "rl_boss.h"
+#include "../common/codes_client.h"
+#include "rl_share_calc.h"
+#include "rl_share.h"
+static const N3HudField k_hud[] = {  // the menu's HUD layout; as rl_config.h
+    {"HUD in a fight", "Hud", N3HUD_ONOFF, 0, 1, 1, nullptr}, {"Left-right", "HudX", N3HUD_PLACE, 0, 1000, 990, nullptr}, {"Up-down", "HudY", N3HUD_PLACE, 0, 1000, 200, nullptr}, {"Size", "HudScale", N3HUD_PERCENT, 50, 200, 100, nullptr},
+    {"Moves", "Moves", N3HUD_ONOFF, 0, 1, 1, nullptr}, {"Moves left-right", "MovesX", N3HUD_PLACE, 0, 1000, 14, nullptr}, {"Moves up-down", "MovesY", N3HUD_PLACE, 0, 1000, 580, nullptr}, {"Moves size", "MovesScale", N3HUD_PERCENT, 50, 200, 100, nullptr}, {"Moves look", "MovesLook", N3HUD_CHOICE, 0, 2, 0, "Text only\0Dark box\0One line\0"}};
 
 namespace roguelike {
+// "Reset to defaults" (shared/abi/reset_abi.h): what the player set for the full run (rl_config.h) and for the boss run
+int32_t RlDiffer(int32_t page) { return page && page != kPgHud ? bossrush::RushPageDiffer(page) : RlCfgDiffer(page != 0) + (page ? 0 : bossrush::RushDiffer()); }
+int32_t RlReset(int32_t page) {
+    if (page && page != kPgHud) return bossrush::RushPageReset(page);
+    RlCfgReset(page != 0);
+    if (!page) { bossrush::g_rushResetAsk = true; bossrush::PgWake(); }
+    return 0;
+}
+const char* RlResetBusy() { return RlBusy(RlLook().state) || bossrush::g_rush.Active() ? "Not now: a run is on. Reset after it ends." : nullptr; }
+constexpr N3ResetOwner kResetOwner = {sizeof kResetOwner, 0, "Roguelike", "Roguelike", "Your run code, records, Embers, upgrades and the Fight options stay.", RlDiffer, RlReset, RlResetBusy};
+
 void PageOpen() {
     g_plBoss = RlSide{bossrush::PgAttach, bossrush::PgDetach, bossrush::PgPost, bossrush::PgCopy, bossrush::PgLines, bossrush::PlayFlip};
-    g_rlp = RlPageData{RlLook, RlLookBuild, RlRecCopy, RlCfgGet, RlCfgSet, [](const RlCfg& c) { RlAskStart(c.code, RlCfgCls(c), -1, -1, c.tier); }, [](bool on, const RlCfg& c) { RlAskAgain(on, c.code, RlCfgCls(c), -1, -1, c.tier); },
-                       RlAskTake, RlAskLeave, RunCardsNewCode};
+    g_rlp = RlPageData{RlLook, RlLookBuild, RlRecCopy, RlCfgGet, RlCfgSet, [](const RlCfg& c) { RlAskStart(c.code, RlCfgCls(c), RlCfgArm(c, 0), RlCfgArm(c, 1), c.tier); }, [](bool on, const RlCfg& c) { RlAskAgain(on, c.code, RlCfgCls(c), RlCfgArm(c, 0), RlCfgArm(c, 1), c.tier); },
+                       RlAskTake, RlAskLeave, RunCardsNewCode, nullptr, nullptr, RlMetaCopy, RlMetaBuy, RlMetaRefund};
+    RlShareStart();
     n3pk_init(&g_rlPageKit, &kRlPageDef);
+    static N3Reset fight;
+    if (!N3ResetStart(&g_rlPageKit.reset, g_core, &kResetOwner)) Log("Roguelike: " N3_RESET_NONE);
+    N3ResetStart(&fight, g_core, &fightopt::kOwner<bossrush::RushFightSet>);
     if (NIOH3_CORE_HAS_V4(g_core)) g_core->svc_publish("page.Roguelike", N3PAGES_VERSION, &kRlPlay, (uint32_t)sizeof kRlPlay, "Roguelike");
 }
 
@@ -152,9 +179,11 @@ DWORD WINAPI Worker(LPVOID) {
     GrWaitCode("Roguelike");  // the Steam wrapper unpacks the game's code after we load
     GrVerify();
     RlRecLoad();
+    RlMetaLoad();
     bossrush::RushPassInit();
     for (;;) {
-        RlCfgTick(Ms()); ToolsBind(); TestSwitch(); RlTick(Ms()); RlMindTick(Ms()); RlRecTick(); RlHudTick(Ms());
+        RlCfgTick(Ms()); ToolsBind(); TestSwitch(); RlTick(Ms()); RlMindTick(Ms()); RlDropsTick(); RlRecTick(); RlMetaTick(); RlHudTick(Ms()); RlMovesTick(Ms()); RlShareTick();
+        bossrush::RushResetTick();
         bossrush::RushPass();
         bossrush::RushWeatherTick(Ms());  // every pass, on or off: however a run ends, the weather goes back
         g_plScene.store(bossrush::g_rushScene.open);
@@ -173,7 +202,13 @@ extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
     if (NIOH3_CORE_HAS_V3(api) && api->mod_flag) g_on = api->mod_flag("Roguelike");
     g_core = bossrush::g_core = api;
     bossrush::g_on = g_on;
+    fightopt::code::Start(api);  // so that every page knows a code of the Fight options
     PageOpen();
+    if (const N3HudPartsApi* const h = (const N3HudPartsApi*)N3SvcGet(api, N3_HUDPARTS_SVC, 1)) {
+        char ini[MAX_PATH]; snprintf(ini, sizeof ini, "%s\\Nioh3Roguelike.ini", g_dir);
+        N3HudPartAdd(h, N3HUD_P_ROGUE, "Roguelike HUD", ini, "Roguelike", k_hud, (int)(sizeof k_hud / sizeof *k_hud));
+        bossrush::RushHudPart(h, N3HUD_P_BOSSRUN, "Boss run HUD");
+    }
     return 7;
 }
 extern "C" __declspec(dllexport) void Nioh3Mod_SetEnabled(int on) { Log("Roguelike: [Mods] Roguelike -> %d", on); if (bossrush::g_pgWake) SetEvent(bossrush::g_pgWake); }  // the worker sees it and ends the run

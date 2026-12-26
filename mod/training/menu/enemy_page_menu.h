@@ -94,7 +94,7 @@ bool EnemyRowText(int item, bool sel, const char* mk, char* buf, size_t n, uint3
         if (!e) { snprintf(buf, n, "%s -", mk); return true; }
         char nm[128]; trp::EnemyLabel(*e, nm, sizeof nm);
         snprintf(buf, n, "%s %s%s%s", mk, e->fav ? "* " : "", nm, trp::EnemyMark(*e, on));
-        if (!sel) *color = e->flags & EN_F_NOLOAD || (!on && !(e->flags & EN_F_BOSS)) ? cDim : e->flags & (EN_F_BOSS | EN_F_WORKS) ? cGreen : e->flags & EN_F_FAILED ? cOrange : cGray;
+        if (!sel) *color = e->flags & (EN_F_NOLOAD | EN_F_NODLC) || (!on && !(e->flags & EN_F_BOSS)) ? cDim : e->flags & (EN_F_BOSS | EN_F_WORKS) ? cGreen : e->flags & EN_F_FAILED ? cOrange : cGray;
     }
     return true;
 }

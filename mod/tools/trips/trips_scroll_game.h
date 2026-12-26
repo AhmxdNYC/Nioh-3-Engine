@@ -135,7 +135,14 @@ static volatile LONG g_sa_leave, g_sa_wave, g_sa_clear;
 static int g_sa_back, g_sa_net;      // this trip's one return was asked for / the player went online in it
 static int g_sg_uncover;             // the loading screen is still to be taken off, on the game's thread
 static volatile LONG g_sa_mission;   // the trip's mission; 0 = none
-static int SgRunning(uint32_t* mission) { uint8_t j; uint32_t mode; return MsRead(mission, &j, &mode); }
+static int RmAway(void); static int RnStands(void);  // trips_run_move.h, trips_run_game.h
+// The game's world switch asks for the other map with mission 0, and that is what the game says from then on. In a run it is our own switch: the trip still runs
+static int SgRunning(uint32_t* mission) {
+    uint8_t j; uint32_t mode;
+    if (!MsRead(mission, &j, &mode)) return 0;
+    if (!*mission && g_sa_mission && RmAway() && RnStands()) *mission = (uint32_t)g_sa_mission;
+    return 1;
+}
 static int SgLive(void) { uint32_t m = 0; return !g_sa_mission || !SgRunning(&m) ? SL_UNKNOWN : m == (uint32_t)g_sa_mission ? SL_TRIP : SL_OTHER; }
 static int SgTripRuns(void) { uint32_t m = 0; return g_sa_mission && SgRunning(&m) && m == (uint32_t)g_sa_mission; }
 
@@ -240,14 +247,19 @@ static __attribute__((noinline)) int SgCallReturn(void) {  // the game's own way
 // -- the title screen ends the trip and every hold (common/trip_save.h StStep). The game's tick asks and, because it may not run there, a thread.
 static SRWLOCK g_sg_mx = SRWLOCK_INIT;  // the trip's state: the game's tick or the thread
 static StState g_sg_title; static volatile LONG g_sg_thread;
+static void SgTitleNow(const char* what) {  // under g_sg_mx
+    if (g_sa.st <= SA_WANTED && !g_sh_armed && !g_sh_home) return;
+    Log("SCROLL arena: %s (trip state %d, %ld save(s) had waited)", what, g_sa.st, g_sh_skip);
+    InterlockedExchange(&g_sa_mission, 0); InterlockedExchange(&g_sa_leave, 0); g_sa.st = SA_OFF; g_sh_home = 0; g_sg_uncover = 1;
+    ShOff("the trip ended at the title"); InterlockedExchange(&g_sa_st, SA_OFF);
+    memset(&g_sg_title, 0, sizeof g_sg_title);
+}
+static void SgTitleIs(const char* what) { AcquireSRWLockExclusive(&g_sg_mx); SgTitleNow(what); ReleaseSRWLockExclusive(&g_sg_mx); }  // the player's own save is loaded without the title (trips_own_load.h): the same end
 static int SgTitle(void) {  // under g_sg_mx. 1 = the title, everything is off
     uint8_t st[5] = {0}; const uint8_t* gs = GameState(); const int gm = gs && SgCopy(st, gs, sizeof st);
     if (g_sa.st <= SA_WANTED && !g_sh_armed && !g_sh_home) return 0;
     if (!StStep(&g_sg_title, GetTickCount(), PlayerChar() != 0, gm && st[2], gm, g_sa.st == SA_SAVING || g_sa.st == SA_IN || g_sh.left)) return 0;
-    Log("SCROLL arena: the title screen (trip state %d, %ld save(s) had waited)", g_sa.st, g_sh_skip);
-    InterlockedExchange(&g_sa_mission, 0); InterlockedExchange(&g_sa_leave, 0); g_sa.st = SA_OFF; g_sh_home = 0; g_sg_uncover = 1;
-    ShOff("the trip ended at the title"); InterlockedExchange(&g_sa_st, SA_OFF);
-    memset(&g_sg_title, 0, sizeof g_sg_title);
+    SgTitleNow("the title screen");
     return 1;
 }
 static void SvTitle(void);  // trips_saves.h
@@ -334,14 +346,14 @@ static void SgStart(void) {
     TpScrollCover(g_sar.name, 1);
     Log("SCROLL arena: record %u (%s) queued in slot %d, mission 0x%X, no waves", g_sar.record, g_sar.name, fs, g_sar.mission);
 }
-static int RmMoved(void); static int RmAway(void); static void RmForget(void);  // trips_run_move.h
+static int RmMoved(void); static void RmForget(void);  // trips_run_move.h
 static void SgWarp(void) {
     if (RnHeld() && RmMoved()) return;  // the run went on to another arena since: that one is his place, not the scroll's
     uint8_t key = 0; N3ScrollRecord r; memset(&r, 0, sizeof r); r.size = sizeof r;
     if (SgInScroll(&key) != 1 || !TpScrollRecord(key, &r)) { g_sa.warps = 0; return; }  // not there yet: asked again next tick
     if (g_sa.warps == 1 && r.record != (int32_t)g_sar.record) { Log("SCROLL arena: WARNING: the game opened record %d, asked for %u", r.record, g_sar.record); SgNote("The game opened a different Picture Scroll arena."); }
     if (r.place[0] == 0.f && r.place[2] == 0.f) return;
-    const int w = Warp(r.place[0] + g_sar.off[0], r.place[1] + g_sar.off[1], r.place[2] + g_sar.off[2], r.place[3], 1);
+    const int w = PcWarp(r.place[0] + g_sar.off[0], r.place[1] + g_sar.off[1], r.place[2] + g_sar.off[2], r.place[3]);
     Log("SCROLL arena: put on the arena's spot %.0f %.0f %.0f, try %d -> %d", r.place[0] + g_sar.off[0], r.place[1] + g_sar.off[1], r.place[2] + g_sar.off[2], g_sa.warps, w);
 }
 static void SgLeave(int loading) {
@@ -402,6 +414,7 @@ static const char* SgHolds(void) {  // why no other trip starts now, 0 = nothing
 static int TpScrollArena(const N3ScrollArenaReq* r) {
     char why[160] = ""; const uint8_t* st = GameState();
     if (!r || r->size < sizeof *r || !r->mission || r->record < 0) { TpRefuse("scroll_arena: bad request"); return 0; }
+    if (N3ScrollDlcBlock(r->record)) { TpRefuse(N3BlockWhy(N3_BLOCK_NOT_OWNED)); return 0; }
     { const char* w = RnHolds(); if (!w) w = SgHolds(); if (w) { TpRefuse(w); return 0; } }
     if (SgMatchHeld()) { TpRefuse(SG_MATCH); return 0; }
     if (!(st && (st[3] || st[4]) && !st[2]) && !TpCanStart(0, why, sizeof why)) { TpRefuse(why); return 0; }  // a menu that holds the game is waited for

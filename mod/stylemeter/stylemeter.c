@@ -59,7 +59,7 @@ static void SmIniPathOwn(char ini[MAX_PATH]) {
 #include "../style_meter/sm_pages.h"   // "page.StyleMeter": Best scores in the Style Meter's own tab (Page Provider)
 #include "../shared/meter_onoff_abi.h"  // Nioh3StyleMeter_SetOn (Mods page)
 #include "../shared/abi/n3svc.h"
-#include "../shared/fight_ctx_keys.h"  // Training's freezes / human bosses (Fight Context; 0 without Training)
+#include "../common/fight_clock.h"
 #include "../shared/abi/frames_abi.h"
 #include "../shared/abi/combat_abi.h"
 #include "../shared/abi/bosses_abi.h"  // v2 name(): the result card's boss names
@@ -133,11 +133,11 @@ static HWND g_sm_wnd;  // the meter's own window (the finders skip click-through
 static volatile LONG g_pst_live;           // a boss is listed (was: a Training Practice session)
 static volatile LONG g_sm_grappleEv;
 static int g_cfg_fm_unfocused;             // [Debug] FrameMeterUnfocused (draw with the game unfocused; testing)
-// Training's Practice freeze / F9 freeze / frame step and its human bosses: Fight Context keys Training writes; 0 without it
-#define g_menu_frozen ((LONG)N3CtxGet(g_core, N3CTX_TR_FROZEN))
+// a freeze and a frame step: the Frames tool; Training's human bosses: Fight Context keys it writes, 0 without it
+#define g_menu_frozen ((LONG)(N3FightClock(g_fr) & N3FR_CLOCK_FROZEN))  // the Frames tool: whoever holds the fight
 #define g_dbg_frozen 0
-#define g_fz_over ((LONG)N3CtxGet(g_core, N3CTX_TR_STEP))
-static int FmHumanBoss(uint64_t actor, uint32_t chr) { (void)chr; return N3CtxHumanBoss(g_core, actor); }  // Training's automatic binding (0 without it)
+#define g_fz_over ((LONG)(N3FightClock(g_fr) & N3FR_CLOCK_STEP))
+static int FmHumanBoss(uint64_t actor, uint32_t chr) { (void)chr; return N3_SVC_HAS(g_cb, N3CombatApi, human_boss) && g_cb->human_boss(actor); }  // the Combat tool knows it when a mod told it
 static int GateMenuOpen(void) { return 0; }  // Training's gate menu
 // 1 = hidden for an open game menu: the mod menu's rule with the player's switch when there is a mod menu, else the GameState tool
 static int OvGameMenuHide(void) {
@@ -212,6 +212,10 @@ static void SmSoulTick(void) {  // every frame, game thread: a crouched throw la
 
 #include "../common/stone_penance_read.h"  // human 2026-12-18: Stone of Penance card label (read only)
 #include "../style_meter/style_meter_game.h"
+#include "../shared/abi/hudparts_abi.h"
+static const N3HudField k_hud[] = {  // the menu's HUD layout; the same keys and limits as in manifest.ini
+    {"Show on screen", "ShowMeter", N3HUD_ONOFF, 0, 1, 1, 0}, {"Size", "StyleMeterScale", N3HUD_PERCENT, 25, 400, 100, 0}, {"Left-right", "StyleMeterX", N3HUD_PLACE, 0, 1100, 200, 0},
+    {"Up-down", "StyleMeterY", N3HUD_PLACE, 0, 1000, 270, 0}, {"Opacity", "StyleMeterOpacity", N3HUD_PERCENT, 20, 100, 100, 0}};
 
 // ---- Ki-break grapple (+GrapplePts): the KiBreakTick rule (training_ki_break.h) on every listed boss ----
 static int KbState(uint64_t ai, uint32_t id) { return ((uint8_t (*)(uint64_t, uint32_t))GrFn(0x4893B8))(ai, id) ? 1 : 0; }
@@ -344,6 +348,8 @@ __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
     g_cfg_fm_unfocused = GetPrivateProfileIntA("Debug", "FrameMeterUnfocused", 0, ini) != 0;
     SmLoadIni(ini);
     ApLoadIni(ini);
+    if (!N3HudPartAdd((const N3HudPartsApi*)N3SvcGet(api, N3_HUDPARTS_SVC, 1), N3HUD_P_STYLE, "Style Meter", ini, "StyleMeter", k_hud, sizeof k_hud / sizeof *k_hud))
+        Log("HUD layout: the Menu tool is missing or older (Mods\\Tools\\Menu, service 'hudparts'): the Style Meter is not in it");
     Log("STYLE METER: settings %s; frames %s, combat %s, bosses %s, Core tick %s", ini, g_fr ? "bound" : "MISSING (needs the Frames tool)",
         g_cb ? "bound" : "MISSING (needs the Combat tool: HP-drop fallback)", g_sm_bs ? "bound" : "absent (Bosses tool)", NIOH3_CORE_HAS_V4(api) ? "v4" : "MISSING (needs Core v4)");
     if (g_fr && g_fr->feed_add) { g_fr->feed_add(10, SmCaptureCb, 0, lg_flag(), "StyleMeter"); g_fr->feed_add(30, SmFeedCb, 0, lg_flag(), "StyleMeter"); }

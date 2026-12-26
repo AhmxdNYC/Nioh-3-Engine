@@ -18,7 +18,7 @@ inline bool PickSuits(const char* key, int weapon, const PickOwn& o) {  // may t
     if (is("bloodarts") || is("readyarts")) return o.arts != 0;
     if (is("forbiddenart")) return o.arts < 0 || o.arts > 1;  // it forbids the one used most
     if (is("endlesspouch")) return o.ninjutsu != 0;           // it refills ninjutsu only
-    if (is("hungrycore")) return o.cores != 0;
+    if (is("hungrycore") || is("yokaiecho") || is("soulharvest") || is("corefury")) return o.cores != 0;
     if (is("threemasks") || is("roninsvow")) return !o.weapons || (o.weapons & 0x00FF);  // stances and the Samurai style
     if (is("shadowsvow")) return !o.weapons || (o.weapons & 0xFF00);
     if (is("twinsouls")) return !o.weapons || (o.weapons & (o.weapons - 1));  // a weapon he does not hold

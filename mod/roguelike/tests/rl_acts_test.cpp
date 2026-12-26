@@ -17,7 +17,7 @@ using namespace rl;
 
 static void Plans() {
     std::set<int> firsts, seen;
-    int bigs = 0, wides = 0;
+    int bigs = 0, wides = 0, tight = 0;  // tight: the later acts in Edo have too few arenas to keep a wide one for the end
     for (int code = 1; code <= 3000; ++code) for (uint32_t maps : {kMapsAll, kMapsBase}) {
         int last = -1; std::set<int> round; int n = maps == kMapsAll ? 4 : 3;
         for (int act = 0; act < 12; ++act) {
@@ -29,17 +29,18 @@ static void Plans() {
             for (int s = 0; s < steps; ++s) {
                 const int room = LoopStart(act) + s, a = ArenaOf(code, room, maps);
                 CHECK(ArenaAt(a).map == map && here.insert(a).second);  // on the act's map, none twice
-                CHECK(ArenaAt(a).fit & (TypeOf(code, room) == kBoss ? kFitBoss : kFitGroup)); if (MidRoom(code, room)) CHECK(ArenaAt(a).fit & kFitBoss);
-                if (TypeOf(code, room) == kBoss) { const BossPlan b = BossOf(code, act); if (BossAt(b.boss).big || b.mate >= 0) { ++bigs; wides += (ArenaAt(a).fit & kFitWide) != 0; } }
+                CHECK(ArenaAt(a).fit & (TypeOf(code, room) == kBoss || MidRoom(code, room) ? kFitBoss : kFitGroup)); if (MidRoom(code, room)) CHECK(ArenaAt(a).fit & kFitBoss);
+                if (TypeOf(code, room) == kBoss) { const BossPlan b = BossOf(code, act); if (BossAt(b.boss).big || b.mate >= 0) { ++bigs; tight += map == kMapEdo && steps == kLong; wides += (ArenaAt(a).fit & kFitWide) != 0; } }
                 CHECK(a == ArenaOf(code, room, maps)); seen.insert(a);
             }
         }
         const int first = ArenaOf(code, 0, maps); CHECK(ScrollOf(first) >= 0 && ScrollOf(first) < 20); firsts.insert(first);
     }
-    CHECK(bigs > 10000 && wides == bigs);
+    CHECK(bigs > 10000 && wides >= bigs - tight && tight * 4 < bigs);
     int wide = 0; for (int i = 0; i < kArenas; ++i) if (ArenaAt(i).fit & kFitWide) { ++wide; CHECK(ArenaAt(i).fit & kFitGroup); }
-    CHECK(wide == 15);
-    CHECK(firsts.size() == 17 && seen.size() == (size_t)kArenas);  // every one of them is used
+    CHECK(wide == 14);
+    CHECK(firsts.size() == 17 && seen.size() == (size_t)kArenas - 2);  // every one of them is used, but
+    for (int a : seen) CHECK(std::strcmp(ArenaAt(a).id, "RDC12") && std::strcmp(ArenaAt(a).id, "RD617"));  // these two, whose buildings do not appear
     CHECK(MapOf(1, 0, 0) != kMapEdo && ArenaOf(1, 2000000, kMapsAll) >= 0);
 }
 static void Table(const char* path) {

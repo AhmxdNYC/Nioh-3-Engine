@@ -237,6 +237,14 @@ REMATCH_CHANGED = [
       'else if (ev != CG_NONE) UnbeatenOver(m, ev == CG_LEFT ? "left the mission" : "mission never loaded");',
       '}'],
      'the rule is common/clear_guard.h, one for all boss mods (common/tests/clear_guard_test.c); its end is UnbeatenOver'),
+    ('rm_rows.cpp', 'const char* DlcLockForRow(int row) { return DlcLockMission(MissionIdOfRow(row)); }',
+     ['const char* DlcLockForRow(int row) {',
+      'if (row >= 0 && (size_t)row < g_rows.size() && g_rows[(size_t)row].route == rcore::kE) return N3ScrollDlcWhy(g_rows[(size_t)row].emakiIndex, OwnsDlcBit(8), OwnsDlcBit(9));',
+      'return DlcLockMission(MissionIdOfRow(row));',
+      '}'],
+     'three Picture Scroll arenas stand on a map of DLC 1 and need it (common/dlc_own.h); every other row asks as before'),
+    ('rm_commands.cpp', 'sscanf_s(line, "%31s %63s", cmd, (unsigned)sizeof(cmd), arg, (unsigned)sizeof(arg));', ['sscanf(line, "%31s %63s", cmd, arg);'],
+     'the runtime this is built with does not take the sizes of sscanf_s, a pipe command crashed the game (040467f7a); the widths still hold both back'),
 ]  # (file, line or run of lines in REMATCH_PIN, its lines now, why)
 
 # Boss Match became One boss, a part of Boss Rush: the files are one folder deeper, the module's name in calls is Boss Rush's, and what the player

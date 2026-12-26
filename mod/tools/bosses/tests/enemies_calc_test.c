@@ -186,6 +186,10 @@ int main(void) {
         CHECK(!EnTellNow(&s, 0, 1000)); s.flags = N3_EF_KNOWS; CHECK(EnTellNow(&s, 0, 1000) && EnTellNow(&s, 3999.f * 3999.f, 5000) && !EnTellNow(&s, 4100.f * 4100.f, 5000));
         s.knows = EN_KNOW_YES; CHECK(!EnTellNow(&s, 0, 5000)); s.knows = EN_KNOW_ASK; s.state = N3_BS_DEAD; CHECK(!EnTellNow(&s, 0, 5000));
         s.state = N3_BS_ALIVE; CHECK(!EnTellNow(&s, 0, 11001) && s.knows == EN_KNOW_NO);
+        CHECK(!EnAskAgain(&s, 0, 20000)); s.knows = EN_KNOW_YES; s.tAsk = 5000;  // one that knew: looked after once a second as long as it lives, within 40 m
+        CHECK(!EnAskAgain(&s, 0, 5999) && EnAskAgain(&s, 0, 6000) && !EnAskAgain(&s, 0, 6500) && EnAskAgain(&s, 3999.f * 3999.f, 600000) && !EnAskAgain(&s, 4100.f * 4100.f, 700000));
+        s.state = N3_BS_DEAD; CHECK(!EnAskAgain(&s, 0, 900000)); s.state = N3_BS_ALIVE; s.flags = 0; CHECK(!EnAskAgain(&s, 0, 900000)); s.flags = N3_EF_KNOWS; CHECK(EnAskAgain(&s, 0, 900000));
+        CHECK(EnSayAgain(1) && EnSayAgain(3) && !EnSayAgain(4) && EnSayAgain(20));
     }
     {   // held ready: one ref per character however many lists name it, given back exactly once, what stays is not touched
         static EpTable p; memset(&p, 0, sizeof p); uint32_t c = 0; int refs[10] = {0};

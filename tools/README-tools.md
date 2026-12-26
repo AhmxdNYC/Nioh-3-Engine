@@ -8,7 +8,7 @@ Headers (the whole interface):
 - `mod/shared/abi/n3svc.h`: `N3SvcHeader`, `N3_SVC_HAS`, `N3_SVC_HDR`, `N3_SVC_ASSERT_HDR`, `N3SvcGet`.
 - `mod/shared/abi/<tool>_abi.h`: one per tool, owned by that tool's batch (A1 `combat_abi.h`, A2 `bosses_abi.h` +
   `summon_abi.h`, C `trips_abi.h`, D `overlay_abi.h` / `menustate_abi.h` / `pages_abi.h`,
-  `gamestate_abi.h`: is a game menu, a pause or a loading screen up; `input_abi.h`: the controllers and the mods' shortcuts).
+  `gamestate_abi.h`: is a game menu, a pause or a loading screen up, is the player in a soul core form; `input_abi.h`: the controllers and the mods' shortcuts).
 
 ## 1. Core v4 table
 
@@ -131,7 +131,8 @@ int Nioh3Mod_Init(const Nioh3CoreApi* c) {
 - A mod never includes another mod's folder. It includes only `mod/shared/abi/*`, `mod/n3engine/src/core_api.h`, and the
   frozen static tool headers (`common/boss_spawn.h`, ...).
 
-Core publishes one service itself: `modules` (`mod/shared/abi/modules_abi.h`), one row per mod, tool and plugin of this install with its
+Core publishes services itself. `start` (`mod/shared/abi/start_abi.h`): how far the patches on the game's own start are, for a mod that patches
+the same code and has to come after. `combos` (`combos_abi.h`): the mod combos and their switches. `modules` (`mod/shared/abi/modules_abi.h`), one row per mod, tool and plugin of this install with its
 version, files, size, date and load state, from the loader's manifest scan. Use it instead of a list of mod names or another mod's files.
 A mod whose log is not `<Dll name>.log` in its own folder says so in its manifest (`Log=`, `LogIn=`; `mod/shared/n3manifest.h`).
 

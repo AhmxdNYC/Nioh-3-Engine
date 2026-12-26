@@ -49,6 +49,7 @@ typedef struct {
     PlNat nat[PL_NATS]; int nnat;        // who they are, both kinds
     const uint32_t* pool; int np;        // the types of the area
     int n, max;                          // adds wanted / the most (the brute and the last one of a signature group come on top: one more at the most)
+    uint32_t shut;                       // the DLCs that are not owned; 0 in a world code (the same for everybody)
     int brute, sigPct, anyPct, dlc, wAmbush, wRitual, sq3Pct, latePct;
     int nw[EL_NNINJA];                   // weight of each ninja type, 0 = not allowed
     uint64_t here[2];                    // the kinds the game itself puts within RG_NATIVE
@@ -67,7 +68,7 @@ static uint32_t PlR(PlReq* r) { return r->rnd(r->st); }
 static int PlPct(PlReq* r, int pct) { return (int)(PlR(r) % 100u) < pct; }
 static int PlCan(const PlReq* r, int i, const PlSel* s) {
     if (i < 0) return 0; const PlType* t = &kPlType[i];
-    if (BlHas(t->key) || !(t->fl & PL_F_ADD) || (t->fl & (PL_F_NINJA | PL_F_CASTER | s->no)) || t->human != r->human || (!r->dlc && (t->fl & PL_F_DLC))) return 0;
+    if (BlHas(t->key) || !(t->fl & PL_F_ADD) || (t->fl & (PL_F_NINJA | PL_F_CASTER | s->no)) || t->human != r->human || (!r->dlc && (t->fl & PL_F_DLC)) || N3DlcMaskShut(N3ChrDlcMask(t->key), r->shut)) return 0;
     if (!(s->cls >> PlCls(i) & 1u) || t->hp < s->lo || (s->hi && t->hp > s->hi)) return 0;
     return (!s->only || PlHas(s->only, t->name)) && (!s->w || s->w[t->name]) && (!s->ban || !PlHas(s->ban, t->name));
 }
@@ -112,7 +113,7 @@ static uint32_t PlInstead(uint32_t key, uint32_t rnd) {
         if (b < 0 || abs(q->hp - kPlType[t].hp) < abs(kPlType[b].hp - kPlType[t].hp)) b = i; }
     return b < 0 ? 0 : kPlType[b].key; }
 static int PlLocal(const PlReq* r, uint32_t k) { for (int i = 0; i < r->np; ++i) if (r->pool[i] == k) return 1; return 0; }
-static int PlCastW(const PlReq* r, uint32_t k, int wide) { return AddBlocked(k) || PlFind(k) < 0 ? 0 : PlLocal(r, k) ? 3 : wide; }
+static int PlCastW(const PlReq* r, uint32_t k, int wide) { return AddBlocked(k) || PlFind(k) < 0 || N3DlcMaskShut(N3ChrDlcMask(k), r->shut) ? 0 : PlLocal(r, k) ? 3 : wide; }
 static uint32_t PlCaster(PlReq* r, int alch) {   // alchemists in alch % of the cases, else mages; those of the area weigh 3 against 1, the small ones come only where they belong
     int w[EL_NMAGE + EL_NALCH];
     if (PlPct(r, alch) && r->dlc) { for (int i = 0; i < EL_NALCH; ++i) w[i] = PlCastW(r, kElAlch[i], i < EL_NALCHW); const uint32_t t = PlWeigh(r, kElAlch, w, EL_NALCH); if (t) return t; }

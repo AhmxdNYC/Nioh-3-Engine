@@ -2,7 +2,7 @@
 // code, every card), and the three cards themselves while a pick waits. boss_rush_menu.h asks here first for each of its questions; no other menu file knows it.
 // Included by the mod's .cpp inside namespace bossrush (before menu/boss_rush_menu.h). Without cards: boss_rush_nopicks_menu.h.
 constexpr int uRushPicks = 987;
-constexpr int kItPicksOpen = 0xF5F00, kItPlay = 0xF5F01, kItPicksMode = 0xF5F02, kItPicksCode = 0xF5F03, kItPicksLast = 0xF5F04;
+constexpr int kItPicksOpen = 0xF5F00, kItPlay = 0xF5F01, kItPicksMode = 0xF5F02, kItPicksCode = 0xF5F03, kItPicksLast = 0xF5F04, kItPicksShare = 0xF5F05;
 constexpr int kItPicksTake = 0xF5F10;  // + 0..2, a card on offer
 constexpr int kItPicksCard = 0xF5F20;  // + card index
 constexpr int kItPicksEnd = kItPicksCard + brush::kPickMax;
@@ -12,6 +12,8 @@ void RushSetMsgSaved(const char* what);  // boss_rush_menu.h
 bool PicksChange(int item, int dir);
 void RushPlayFull();  // the mod's .cpp: the player chose the full run: its page comes instead of this one
 const char* RushPlayHelp();
+bool RushShareHere();  // the mod's .cpp: the page to copy or paste a setup
+void RushShareOpen();
 void RushSelect(int item);  // boss_rush_menu.h
 std::atomic<bool> g_playFlip{false};
 void PlayFlip() { g_playFlip.store(true); }  // the page opens because "How to play" was changed: the cursor stays there, else it is on Start
@@ -19,6 +21,7 @@ void PlayCursor() { if (!g_playFlip.exchange(false)) RushSelect(0xF5000); }  // 
 
 void PicksOpenItems(ItemAdd& add) { if (g_rush.Active() && brush::PickOpen(g_pk)) for (int i = 0; i < brush::kPickOffer; ++i) add(kItPicksTake + i); }
 void PlayRootItems(ItemAdd& add) { add(kItPlay); }
+void ShareRootItems(ItemAdd& add) { if (RushShareHere()) add(kItPicksShare); }
 void PicksRootItems(ItemAdd& add) { add(kItPicksOpen); }
 void PicksItems(ItemAdd& add) {
     add(kItPicksMode);
@@ -29,7 +32,7 @@ void PicksItems(ItemAdd& add) {
 }
 const char* PicksGroup(int item) {
     if (item == kItPicksOpen) return "Rush modifiers";
-    if (item == kItPlay) return "The run";
+    if (item == kItPlay || item == kItPicksShare) return "The run";
     if (item >= kItPicksTake && item < kItPicksTake + brush::kPickOffer) return g_pk.stage == brush::kStWay ? "Choose your way to the next boss" : g_pk.stage == brush::kStTrade ? "The trader" : "Take one card, then the next boss comes";
     if (item >= kItPicksMode && item <= kItPicksLast) return "Settings (for the next run)";
     if (item >= kItPicksCard && item < kItPicksEnd) {
@@ -42,6 +45,7 @@ bool PicksRowText(int item, bool sel, const char* mk, char* out, size_t n, uint3
     if (item < kItPicksOpen || item >= kItPicksEnd) return false;
     uint32_t c = sel ? cWhite : cGray;
     if (item == kItPlay) snprintf(out, n, "%s How to play: < Boss run >", mk);
+    else if (item == kItPicksShare) snprintf(out, n, "%s Copy or paste a setup   A: open", mk);
     else if (item == kItPicksOpen) {
         char code[32] = "a new code for every run";
         if (g_rushCfg.pickCode) snprintf(code, sizeof code, "code %05d", g_rushCfg.pickCode);
@@ -77,6 +81,7 @@ bool PicksRowText(int item, bool sel, const char* mk, char* out, size_t n, uint3
 const char* PicksFooter(int item) {
     if (item < kItPicksOpen || item >= kItPicksEnd) return nullptr;
     if (item == kItPlay) return RushPlayHelp();
+    if (item == kItPicksShare) return "The bosses, arena, difficulty, modifiers, rules and run code as a short code for a friend. Or look at a code you got, and use it.";
     if (item == kItPicksOpen)
         return "After each boss you first choose the way: a normal fight and one of three cards, an elite fight and a rare card, or the trader, who takes score. Cards count until the run ends, or for the next fight only. Which ones come up follows how you play. The time for it does not count. Harder cards raise the score. A: the run code, and every card.";
     if (item == kItPicksMode) return "The same code gives the same random bosses and the same speed changes. Give it to a friend: with the same run and difficulty, both of you play the same run. The cards come in the same order too, but which of them you are offered depends on your weapons and your style. Someone with fewer DLCs can get other random bosses. Saved.";
@@ -109,6 +114,7 @@ int PicksAct(int item) {  // as RushAct: 0 = not ours, 1 = done, 2 = done, close
     if (item < kItPicksOpen || item >= kItPicksEnd) return 0;
     g_confirm = -9;
     if (item == kItPicksOpen) { g_uiPages.Enter(uRushPicks, g_sel); g_sel = 0; g_msg[0] = 0; }
+    else if (item == kItPicksShare) { g_msg[0] = 0; RushShareOpen(); }
     else if (item == kItPlay || item == kItPicksMode) PicksChange(item, 0);
     else if (item == kItPicksCode) { g_pkDigit = (g_pkDigit + 1) % 5; g_msg[0] = 0; }
     else if (item == kItPicksLast) {

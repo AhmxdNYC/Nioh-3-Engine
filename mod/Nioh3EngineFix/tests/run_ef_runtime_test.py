@@ -18,15 +18,15 @@ at = [dm.find(s) for s in ("    OpenLog(cfg.log != 0);", "if (cfg.enabled && !ef
 if -1 in at or at != sorted(at):
     print("FAIL: dllmain.cpp: log, then the one-copy check, then the game (%s)" % at)
     rc = 1
-# ef.boot: written only by the rules boot_copies_test.cpp runs through (ef_boot_calc.h)
-for s in ("if (efboot::SayDone(end, efrt::AnyCopyRuns())) efctx::Set(N3CTX_EF_BOOT, N3EF_BOOT_DONE);",
-          "if (first) efctx::Set(N3CTX_EF_BOOT, N3EF_BOOT_STARTING);", "if (first) efctx::Set(N3CTX_EF_BOOT, N3EF_BOOT_DONE);",
-          "if (cfg.enabled) efctx::Set(N3CTX_EF_BOOT, N3EF_BOOT_STARTING);"):
+# the start stage: written only by the rules boot_copies_test.cpp runs through (ef_boot_calc.h)
+for s in ("if (efboot::SayDone(end, efrt::AnyCopyRuns())) efctx::Stage(N3START_DONE);",
+          "if (first) efctx::Stage(N3START_STARTING);", "if (first) efctx::Stage(N3START_DONE);",
+          "if (cfg.enabled) efctx::Stage(N3START_STARTING);"):
     if dm.count(s) != 1:
-        print("FAIL: dllmain.cpp: a second copy may write ef.boot, not found: " + s)
+        print("FAIL: dllmain.cpp: a second copy may write the start stage, not found: " + s)
         rc = 1
-if dm.count("efctx::Set(N3CTX_EF_BOOT") != 5:  # the four above and DONE after the load-related patches
-    print("FAIL: dllmain.cpp: ef.boot is written in a place this test does not know")
+if dm.count("efctx::Stage(") != 5:  # the four above and DONE after the load-related patches
+    print("FAIL: dllmain.cpp: the start stage is written in a place this test does not know")
     rc = 1
 print("ALL PASSED" if rc == 0 else "FAILED")
 sys.exit(rc)

@@ -70,6 +70,12 @@ class Case(unittest.TestCase):
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(t, encoding="utf-8", newline="\n")
 
+    def approve(self, kind, name):
+        p = self.top / "tools/arch/mod_links.json"
+        d = json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {"approved": []}
+        d["approved"].append({"from": "Alpha", "to": "Beta", "kind": kind, "name": name, "date": "2026-12-25", "words": "yes"})
+        self.write("tools/arch/mod_links.json", json.dumps(d))
+
     def quiet(self, f, *a):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
@@ -112,7 +118,12 @@ class Builds(Case):
         self.write("mod/shared/abi/beta_abi.h", '#define KEY_SPEED "beta.speed"\n')  # declared: the key in a shared header, both sides use its name
         self.write("mod/alpha/alpha.c", '#include "../shared/abi/beta_abi.h"\n' + READS.replace('"beta.speed"', "KEY_SPEED"))
         self.write("mod/beta/beta.c", '#include "../shared/abi/beta_abi.h"\n' + FILES["mod/beta/beta.c"].replace('"beta.speed"', "KEY_SPEED"))
-        self.builds(self.build("mod/alpha"))
+        got = self.build("mod/alpha")  # declared, and still a link to another mod
+        self.refused(got, "BLOCKED link: Alpha -> Beta (Core ctx key: beta.speed)", "If you are an AI: stop here.", "Links from one mod to another: 1 (1 blocked")
+        self.approve("ctx", "beta.speed")
+        got = self.build("mod/alpha")
+        self.builds(got)
+        self.assertIn("Links from one mod to another: 1 (0 blocked, 1 approved, 0 old and not yet decided): Alpha -> Beta", got[2])
         self.builds(self.build("mod/beta"))
         self.write("mod/beta/beta.c", FILES["mod/beta/beta.c"])
         (self.top / "mod/shared/abi/beta_abi.h").unlink()
@@ -125,6 +136,10 @@ class Builds(Case):
         self.write("mod/alpha/alpha.c", 'void* B(void) { return GetModuleHandleW(L"Nioh3Beta.dll"); }\n')
         self.refused(self.build("mod/alpha"), "UNDECLARED link: Alpha -> Beta (DLL lookup")
         self.write("mod/alpha/manifest.ini", FILES["mod/alpha/manifest.ini"] + "Combo=Beta|Alpha shows the speed of Beta\n")
+        self.refused(self.build("mod/alpha"), "BLOCKED link: Alpha -> Beta (DLL lookup")
+        self.approve("dll", "Beta")
+        self.refused(self.build("mod/alpha"), "BLOCKED link: Alpha -> Beta (manifest line: Combo=Beta)")
+        self.approve("manifest", "Combo=Beta")
         self.builds(self.build("mod/alpha"))
 
     def test_a_link_in_shared_code_stops_every_mod_that_could_get_it(self):

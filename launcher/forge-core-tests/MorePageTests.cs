@@ -195,10 +195,11 @@ namespace Shrine {
                     Check(error != null && error.Contains("Close Nioh 3") && on() == before, "a pack with an outfit to switch is refused before anything changes: " + error + " " + on());
                     Check(ErrorOf(() => f.Shell.Session.Library.TogglePack(all, false)) == null && on() == "", "one whose outfits stay as they are is switched");
                     f.Shell.Mods.Refresh();
-                    f.Shell.Mods.ToggleAll();
-                    Check(on().Contains("alpha.asi") && on().Contains("beta.asi") && !on().Contains("coat") && f.Host.Said.StartsWith("Enabled 8 mods") && f.Host.Said.Contains("Outfits"), "All mods leaves the outfits alone and says so: " + f.Host.Said);
-                    f.Shell.Mods.ToggleAll();
-                    Check(on() == "" && f.Host.Said.StartsWith("Disabled 8 mods"), "also when it turns them off: " + f.Host.Said);
+                    f.Shell.Mods.EnableAll();
+                    Check(on().Contains("alpha.asi") && on().Contains("beta.asi") && !on().Contains("coat") && f.Host.Said.StartsWith("Enabled 5 mods") && f.Host.Said.Contains("Outfits"), "All mods leaves the outfits alone and says so: " + f.Host.Said);
+                    Check(f.Shell.Mods.CountToSwitch(true, true) == 0 && f.Shell.Mods.CountToSwitch(true, false) == 1, "with only an outfit left to turn on, Enable all mods has nothing to do while the game runs");
+                    f.Shell.Mods.DisableAll();
+                    Check(on() == "" && f.Host.Said.StartsWith("Disabled 5 mods"), "also when it turns them off: " + f.Host.Said);
 
                     // the game is asked to close, and forced only when it does not
                     var done = new List<string>();

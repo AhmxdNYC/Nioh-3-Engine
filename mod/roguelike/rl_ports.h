@@ -20,10 +20,20 @@ enum RlHoldState : int { kHsNone = 0, kHsSaving, kHsComing, kHsIn, kHsLeaving, k
 struct RlKit {
     int (*find)() = nullptr;                                 // any thread; a search of the game's code, once
     bool (*offers)(int kind, uint16_t gameId) = nullptr;     // game thread: can this version give such a thing, and would the game hand out this one
-    bool (*clear)() = nullptr;                               // game thread: before the first order
+    bool (*clear)(bool again) = nullptr;                     // game thread: before the first order. again: the run before it ran on the same hold
     int (*act)(const rl::Orders& o, bool* done) = nullptr;   // game thread
     bool (*own)(n3run::PickOwn* o, int* level, int* stat) = nullptr;  // game thread, reads only: what he came with (kStats stats). Missing = no "My build"
     bool (*combos)(rl::Combos* c) = nullptr;                  // game thread, reads only: the buttons of every Martial Art as the player's controls are now. Missing = none are shown
+    void (*movesFind)() = nullptr;                            // any thread, once, before the first call of moves
+    bool (*moves)(rl::MvNow* o, int weapon, int style, int stance) = nullptr;  // game thread, reads only: what he has on and its buttons (rl_moves_game.h). Missing = no moves on the screen
+    bool (*purse)(int64_t* have, bool* room) = nullptr;       // game thread, reads only: the Amrita this run earned and still has; room: one more elixir fits. Missing or false = no shop
+    bool (*pay)(int64_t price) = nullptr;                     // game thread: takes it, by the game's own function. Below 0: the last price comes back
+    bool (*spiritHigh)() = nullptr;                           // game thread, reads only: Amrita or Spirit Force gauge >= 50%
+    uint16_t (*usedTalisman)() = nullptr;                     // game thread, every frame of a fight, reads only: the talisman of the run that was used since the last frame, 0 = none
+    bool (*gauges)() = nullptr;                               // the Amrita and the Spirit gauge can be filled here. Missing or false = nothing that speaks of them is offered
+    bool (*stays)() = nullptr;                                // the last run taught a skill that nothing takes away again: the next one needs the character loaded anew
+    uint32_t (*lostAt)() = nullptr;                           // any thread: where in his status the health is that the Crucible holds back. Missing or 0 = it is left alone
+    bool (*above)(int level, int over, int* id, int* is) = nullptr;  // game thread, reads only: a piece he picked up in this run that is above this level, each once. For the log
     bool Here() const { return find && offers && clear && act; }
 };
 struct RlPorts { RlHold hold; RlKit kit; };

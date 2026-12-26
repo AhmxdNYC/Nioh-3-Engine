@@ -12,7 +12,7 @@
 // The rush bosses: every boss on the native boss HUD (KbCollectHud) plus the users' target lists (Training: its boss slots).
 // Boss Rush sends the config (mods_set) at the run start, per boss and every second; it lapses after N3RUSH_LEASE_MS without a refresh.
 // CbRushTick (game thread, Core tick, 20 Hz) runs the rhythm (rush_beat.h: waves of pressure on the boss's attacks, else the timed phases). Not live (no config, no live rush boss, loading) = stock. The event
-// clock (N3RushClock) holds while the game is paused (Training's menu pause / F9 freeze via Fight Context "training.frozen", the game's
+// clock (N3RushClock) holds while the game is paused (somebody holds the fight: the Frames tool's clock_state, the game's
 // own pause bytes, time scale 0).
 #include "rush_reallevel_calc.h"
 #include "rush_beat.h"
@@ -21,6 +21,7 @@
 #include "rush_song.h"
 #include "rush_bar.h"   // and the bar of a wave: which attack when, and the holes
 #include "../../common/arena_tsv.h"
+#include "../../common/fight_clock.h"
 
 // ---- the rush bosses (refreshed at 20 Hz on the game thread; the hooks read them without a lock) ----
 #define CB_TG_MAX 16
@@ -530,9 +531,12 @@ static void RushKiTick(int rushLive, int kind, int pct) {  // an announced speed
         g_rk_last = paint;
     }
 }
-// The game is paused: Training's menu pause / F9 freeze (Fight Context), the game's own pause bytes, or time scale 0.
+// The game is paused: somebody holds the fight (the Frames tool's clock_state: a menu pause, the F9 freeze), the game's own pause bytes, or time scale 0.
 static int RushGamePaused(void) {
-    if (NIOH3_CORE_HAS_V4(g_core) && g_core->ctx_get && g_core->ctx_get("training.frozen", 0)) return 1;
+    static const N3FramesApi* fr; static ULONGLONG next; static int said;
+    if (!fr && GetTickCount64() >= next) { next = GetTickCount64() + 1000; fr = (const N3FramesApi*)N3SvcGet(g_core, N3_FRAMES_SVC, 1);
+        if (!fr && !said) { said = 1; Log("RUSH: the Frames tool is missing or older (Mods\\Tools\\Frames, service 'frames'): a held fight is only seen by the game's own pause"); } }
+    if (N3FightClock(fr) & N3FR_CLOCK_FROZEN) return 1;
     const uint8_t* gs = GameState();
     if (gs && (gs[3] | gs[4])) return 1;
     const float ts = DbgTimeScale();

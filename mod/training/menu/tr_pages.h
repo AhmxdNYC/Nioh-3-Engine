@@ -1,5 +1,5 @@
 // tr_pages.h - the pages of Training's two tabs: which rows each page lists, the row texts, footers, titles, section headers, Accept,
-// Left / Right, the list filter, favorites, 'Reset to defaults', and the page_kit callbacks (menu/training_pages.cpp). Same pages,
+// Left / Right, the list filter, favorites, 'Reset this page', and the page_kit callbacks (menu/training_pages.cpp). Same pages,
 // row ids, order and texts as Boss Rematch's hosted Training / Player tabs before batch F (rematch.cpp ItemsBase / UiAct / UiChange /
 // UiFill / PageTitle / ItemGroup, menu/page_defaults_menu.h). Pure list rules: tr_pages_calc.h.
 #pragma once
@@ -81,7 +81,7 @@ struct ItemAdd {
     void operator()(int item) { if (n < cap) out[n++] = item; }
 };
 #include "tr_fight_options.h"  // the shared page "Fight options"
-#include "tr_page_defaults.h"  // kItPageDefaults, PageHasDefaults, ResetPageDefaults (tests/tr_page_defaults_test.cpp runs it offline)
+#include "tr_page_defaults.h"  // ResetDiffer, ResetSet (tests/tr_page_defaults_test.cpp runs it offline)
 int ItemsBase(int* out, int cap) {
     ItemAdd add{out, cap, 0};
     const int p = g_uiPages.page;
@@ -211,9 +211,10 @@ int ItemsBase(int* out, int cap) {
 }
 int PgItems(int* out, int cap) {
     int n = ItemsBase(out, cap);
-    if (PageHasDefaults(g_uiPages.page) && cap >= 2 && n > 0 && out[n - 1] == kItBack) {
-        if (n < cap) { out[n - 1] = kItPageDefaults; out[n++] = kItBack; }
-        else out[n - 2] = kItPageDefaults;
+    if (n > 0 && n < cap && out[n - 1] == kItBack) {  // above Back: "Reset this page", on the first page "Reset this mod"
+        --n;
+        pk::ResetRows([&](int item) { out[n++] = item; }, g_uiPages.page == uPracticeHub ? 0 : g_uiPages.page);
+        out[n++] = kItBack;
     }
     return n;
 }
@@ -404,7 +405,6 @@ bool UiActAgain() {
     return true;
 }
 bool PgAct(int item) {
-    if (item == kItPageDefaults) { g_confirm = -9; ResetPageDefaults(); return false; }
     if (IsMoveItem(item)) { MoveToggle(item, 0); return false; }
     if (IsSeqItem(item)) { SeqToggle(item, 0); return false; }  // user #14317
     if (IsBossOpenItem(item)) return UiActBossOpen(item);
@@ -454,7 +454,6 @@ void PgChange(int item, int dir) {
     if (dir && favHold.Swallow(now, item)) return;
     if (item == kItArenaBoss) { if (dir) ArenaBossToggle(); return; }
     if (item == kItListFilter) { CycleListFilter(dir); return; }
-    if (item == kItPageDefaults) return;  // action: A only
     if (FavChange(item, dir)) {
         int* items;
         const int count = pk::detail::Items(items);
@@ -537,7 +536,6 @@ void PgTitle(char* buf, size_t n) {
     trp::TitleLine(buf, n, PageTitle(movesTitle), TR_PAGES_VERSION, status);
 }
 const char* PgGroup(int item) {  // section header above an item (nullptr = none)
-    if (item == kItPageDefaults) return "Page defaults";
     const int p = g_uiPages.page;
     if (item == kItBack) return nullptr;
     if (p == uBossVitals) return IsSubOpenItem(item) ? "All bosses" : BvGroup(item);  // user #14320 / #22389
@@ -563,7 +561,6 @@ void PgRow(UiAdd& add, const int* it, int i, bool sel, const char* mk) {
     if (BvRowText(item, sel, mk, t, sizeof t, &c) || SubOpenRowText(item, sel, mk, t, sizeof t, &c) || PstRowText(item, sel, mk, t, sizeof t, &c)) { add(c, sel, "%s", t); return; }
     if (DojoRowText(item, sel, mk, t, sizeof t, &c) || EnemyRowText(item, sel, mk, t, sizeof t, &c)) { add(c, sel, "%s", t); return; }
     if (RhythmRowText(item, sel, mk, t, sizeof t, &c) || FoRowText(item, sel, mk, t, sizeof t, &c)) { add(c, sel, "%s", t); return; }
-    if (item == kItPageDefaults) { add(sel ? cWhite : cGray, sel, "%s Reset to defaults   A: reset this page", mk); return; }
     if (item == kItMoveState) { add(sel ? cWhite : g_mstState == MST_ALL ? cGray : cYellow, sel, "%s Moves of: %s   A / Left / Right", mk, MstStateName(g_mstState)); return; }
     if (item == kItMoveKey) { const int on = TrPagesMovesKey(-1); add(sel ? cWhite : on ? cGreen : cGray, sel, "%s Shift + M opens a boss's moves: %s   A / Left / Right", mk, on ? "ON" : "OFF"); return; }
     if (UiFillRowBoss(add, it, i, sel, mk)) return;
@@ -635,7 +632,6 @@ void PgFooter(char* footer, size_t nf, const int* it, int n) {
     footer[0] = 0;
     const int item = n ? it[g_sel] : kItOpen;
     if (const char* dlc = DlcLockForItem(item)) snprintf(footer, nf, "%s", dlc);
-    else if (item == kItPageDefaults) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : g_uiPages.page == uPlayer ? "Puts this page back as shipped. Not the Stone of Penance, and not the pages opened from here." : "Restore this page to shipped defaults. Other pages stay unchanged; startup settings apply after restart.");
     else if (const char* bvf = BvFooter(item)) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : bvf);  // user #14320
     else if (const char* sbf = SubOpenFooter(item)) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : sbf);  // TASK #137249
     else if (const char* psf = PstFooter(item)) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : psf);  // user #22389

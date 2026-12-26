@@ -3,7 +3,7 @@
 // Core ticks it every frame (common/mod_tick.h). Until a colour or the log is on, the game's code is untouched. Settings: its own
 // Nioh3CombatColors.ini next to the DLL ([KiColor], [KiPulse], [PerfectKiPulse], [Shockwave], [SlashSamurai], [SlashNinja]: ap_fx_game.h,
 // ap_kp_color.h; [AfterImageSamurai], [AfterImageNinja]: cc_after_image.h; which mode: cc_mode.h;
-// lasts, size, thickness: cc_look_game.h; martial arts: cc_martial.h; outlines: cc_outline.h, [Body] cc_body_outline.h).
+// lasts, size, thickness: cc_look_game.h; martial arts: cc_martial.h; the Guardian Spirit attack: cc_spirit.h; outlines: cc_outline.h, [Body] cc_body_outline.h).
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <stdio.h>
@@ -29,6 +29,7 @@ static char g_cc_ini[MAX_PATH];
 #include "ap_fx_preview.h"
 #include "ap_fx_game.h"
 #include "cc_style_rank.h"  // the combo with Style Meter
+#include "cc_codes_page.h"   // looks: saved, copied and pasted as a code
 #include "../shared/start_line.h"
 #include "../shared/n3abort.h"
 
@@ -45,6 +46,7 @@ __declspec(dllexport) int Nioh3Mod_Init(const void* api) {
     GrAheadStart("CombatColors");  // no game code search on a game thread later
     OwnIniPath((const void*)&CcTick, "Nioh3CombatColors.ini", g_cc_ini);
     g_rb_rank = CcStyleRank; g_rb_rgb = CcStyleRgb;
+    if (NIOH3_CORE_HAS_V4((const Nioh3CoreApi*)api)) CcsStart((const Nioh3CoreApi*)api);
     MtStart(api, "CombatColors", 411, CcTick, 0);
     return 7;
 }

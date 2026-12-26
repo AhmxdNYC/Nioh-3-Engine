@@ -33,6 +33,10 @@
 // mod that owns the setting (Engine Fix, [GpuOpt] AllowProxyLists); read by the tool. Absent = 0: a wrapped list is left alone.
 #define N3CTX_PSO_ALLOW_PROXY_LISTS "pso.allow_proxy_lists"
 
+// Core ctx key, set by the tool: 1 = somebody rewrites PSOs this session (rewrite() took a rewriter). Whoever loads PSOs from a pipeline library reads
+// it: a library load would bypass the rewriter. Absent = nobody.
+#define N3CTX_PSO_REWRITTEN "pso.rewritten"
+
 // Core ctx key, set by the tool: what became of the command-list hook the twins need. A user that shows a setting built on twins
 // reads it, so the player is not told "on" while nothing is drawn. Absent = N3PSO_BINDS_NONE. It can still change to ON (see above).
 #define N3CTX_PSO_LIST_BINDS "pso.list_binds"
@@ -112,4 +116,17 @@ typedef struct N3PsoApi {
     void* (*forwards_to)(void* fn);
 } N3PsoApi;
 N3_SVC_ASSERT_HDR(N3PsoApi);
+
+// ---- service "psoswitch", of the same tool: shader sets that can be switched while the game runs (a test aid). Any thread.
+// Whoever has twins for a set adds it by name; whoever has a switch for testing sets it. Neither knows the other.
+#define N3_PSOSWITCH_SVC "psoswitch"
+#define N3_PSOSWITCH_VERSION 1
+#define N3PSOSWITCH_NAME_MAX 31  // longer names are cut. Letters count as lower case; a blank or a character outside ASCII counts as '_'
+typedef struct N3PsoSwitchApi {
+    N3SvcHeader hdr;  // N3_SVC_HDR(N3PsoSwitchApi, N3_PSOSWITCH_VERSION)
+    int32_t (*add)(const char* name, int32_t on, const char* owner);  // 1 = there with this state, 0 = no name, there already, or no room
+    int32_t (*set)(const char* name, int32_t on);                     // 1 = set, 0 = no such set
+    int32_t (*get)(const char* name);                                 // 1 / 0, -1 = no such set
+} N3PsoSwitchApi;
+N3_SVC_ASSERT_HDR(N3PsoSwitchApi);
 #endif

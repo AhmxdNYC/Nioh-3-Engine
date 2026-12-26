@@ -4,8 +4,9 @@
 //           A second save is only read: it shows what changes by itself. A thread reads the file back, copies the save folder, writes a marker.
 //   inside  every save writer, the backups, the restore menu and every file call of the game that would change the save folder are answered and not done;
 //           so are achievements and Steam statistics. The character is changed in memory only: his items go into the game's own stash (mode 3).
-//   out     only by the title screen. What is loaded there is the file nobody touched. The next save the game wants to write is compared with that file,
-//           record by record: the same = this very save is written and the hold is over; anything else = nothing is written until the game is started again.
+//   out     the game loads the file nobody touched: by itself, without the title screen (trips_own_load.h), or, where that does not go, at the title. The
+//           next save the game wants to write is compared with that file, record by record: the same = this very save is written and the hold is over;
+//           anything else = the title screen and once more, and after that nothing is written until the game is started again.
 // The hold has no time limit and no other part of the tool can lift it. If the game stops here, the file is the one from before the run.
 #pragma once
 #include "trips_run_calc.h"
@@ -27,10 +28,11 @@ static struct {
     RnPath path; wchar_t name[40], back[310], home[300], copy[420];
     uint64_t hash; uint32_t size; uint8_t* second; volatile LONG haveSecond;
     RnMask mask[RN_MASKS]; int masks;
-    SwState sw; int tries, asks, titles; uint32_t t0, tAsk, tLook, tTold, tOut, tSeen, stageMs; StState title; int doneMark; uint32_t tDone;
+    SwState sw; int tries, asks, titles; uint32_t t0, tAsk, tLook, tTold, tOut, tSeen, stageMs; StState title; int doneMark, placed; uint32_t tDone;
 } g_rn;
 static int RnHeld(void) { return g_rn_hold.on != 0; }
 static int RnOn(void) { return g_rn_st != RN_OFF; }
+static int RnStands(void) { return g_rn_st == RN_IN || g_rn_st == RN_TITLE; }  // he is where the run put him; from RN_LOAD on he is somewhere of his own
 static void RnSet(int st) { const LONG was = InterlockedExchange(&g_rn_st, st); if (was != st) Log("RUN: %s -> %s", RnName(was), RnName(st)); }
 static void RnWhy(const char* why) { AcquireSRWLockExclusive(&g_rn_mx); snprintf(g_rn.why, sizeof g_rn.why, "%s", why); ReleaseSRWLockExclusive(&g_rn_mx); }
 static void RnTell(const char* text) { AcquireSRWLockExclusive(&g_rn_mx); snprintf(g_rn.tell, sizeof g_rn.tell, "%s", text); ReleaseSRWLockExclusive(&g_rn_mx); }  // shown by the watch thread as soon as somebody can show it
@@ -280,6 +282,7 @@ static __attribute__((noinline)) const char* RnBroken(void) {  // 0 = every guar
     } __except (EXCEPTION_EXECUTE_HANDLER) { return "a guard cannot be read"; }
 }
 
+#include "trips_own_load.h"
 // ---- the game's save thread (trips_writers.h asks these first)
 static void RnToldOne(void* ctx, uint32_t rec, const RnRec* a, const RnRec* b, uint32_t off) {  // the first ones go into the log: test T4 reads them there
     int* const n = (int*)ctx;
@@ -367,16 +370,18 @@ static uint8_t RnSave(void* dir, void* name, void* buf, uint32_t size, uint32_t*
     AcquireSRWLockExclusive(&g_rn_smx);
     uint8_t r = 1; int res = 2;
     if (g_rn_hold.on && (g_rn_st == RN_LOAD || g_rn_st == RN_CHECK)) {
-        if (_wcsicmp(p.slot, g_rn.path.slot) || _wcsicmp(nm, g_rn.name)) {  // another character of his: compared with that one's own file, which nobody touched either
+        const int other = _wcsicmp(p.slot, g_rn.path.slot) || _wcsicmp(nm, g_rn.name);
+        if (other && g_ol_way == OL_USED) Log("RUN: the game loaded another save slot (%ls) than the run's", p.slot);  // nobody chose one there: not the same
+        else if (other) {  // another character of his: compared with that one's own file, which nobody touched either
             wchar_t f[360]; uint32_t n = 0; uint8_t* own = RnJoin(f, 360, p.slot, nm) ? RnReadFile(f, &n) : 0;
             Log("RUN: another save slot was loaded (%ls)", p.slot);
             g_rn.path = p; wcscpy(g_rn.name, nm); g_rn.hash = own ? RnHash(own, n) : 0; g_rn.size = n; free(own);
         }
-        res = RnCompare((const uint8_t*)buf, size);
+        if (!other || g_ol_way != OL_USED) res = RnCompare((const uint8_t*)buf, size);
         if (res == 1) r = RnWriteBack(dir, name, buf, size, err); else r = RnHoldIt(err);
     } else r = RnHoldIt(err);
     ReleaseSRWLockExclusive(&g_rn_smx);
-    InterlockedExchange(&g_rn_res, res == 1 && g_rn_hold.on ? 0 : res);
+    InterlockedExchange(&g_rn_res, res == 1 && g_rn_hold.on ? 0 : res); InterlockedExchange(&g_ol_cmp, res == 1 && g_rn_hold.on ? 2 : res);
     return r;
 }
 static uint8_t RnWriteBack(void* dir, void* name, void* buf, uint32_t size, uint32_t* err) {  // it is him: this save goes through and the hold is over
@@ -395,7 +400,7 @@ static int RnBakHeld(void) { return g_rn_files.on; }
 static int RnRollHeld(void) { return g_rn_hold.on && (DWORD)g_rn_roll != GetCurrentThreadId(); }  // the first save's own rolling backup is still his
 
 // ---- the start
-static void RnReset(void) { RmForget(); free(g_rn.second); g_rn.second = 0; g_rn.haveSecond = 0; g_rn.masks = 0; g_rn.how = N3RUN_OTHER; memset(&g_rn.sw, 0, sizeof g_rn.sw); memset(&g_rn.title, 0, sizeof g_rn.title); g_rn.tries = g_rn.asks = g_rn.titles = g_rn.doneMark = 0; g_rn.tTold = g_rn.tOut = g_rn.tSeen = g_rn.tLook = 0; }
+static void RnReset(void) { RmForget(); g_ol_way = g_ol_failed = 0; free(g_rn.second); g_rn.second = 0; g_rn.haveSecond = 0; g_rn.masks = 0; g_rn.how = N3RUN_OTHER; memset(&g_rn.sw, 0, sizeof g_rn.sw); memset(&g_rn.title, 0, sizeof g_rn.title); g_rn.tries = g_rn.asks = g_rn.titles = g_rn.doneMark = g_rn.placed = 0; g_rn.tTold = g_rn.tOut = g_rn.tSeen = g_rn.tLook = 0; }
 static void RnAbort(const char* why) {  // the character was not touched yet: everything is the player's again at once
     if (!InterlockedExchange(&g_rn_ask, 0) && g_rn_st == RN_SAVE) for (int i = 0; i < 200 && !g_rn_hold.on; ++i) Sleep(5);  // the save thread is just beginning the hold: first let it
     InterlockedExchange(&g_rn_files.on, 0); InterlockedExchange(&g_rn_hold.on, 0); InterlockedExchange(&g_rn_roll, 0);
@@ -426,6 +431,7 @@ static const char* RnCopy(void) {  // the copy thread. 0 = done
     wcscpy(g_rn.copy, own); RnPrune(copies);
     RnPause("marker");
     if (!RnMarkPut(0)) return "the run cannot be written down";
+    OlPrepare();
     Log("RUN: %llu bytes of saves are copied to %ls, %d piece(s) change by themselves", (unsigned long long)total, own, g_rn.masks);
     RnPause("copied");
     return 0;
@@ -441,6 +447,8 @@ static int RnBeginAs(const char* owner, const N3ScrollArenaReq* r, int how) {  /
     char why[160] = ""; const char* w = 0; const uint8_t* const st = GameState();
     if (!owner || !*owner || !r || r->size < sizeof *r || !r->mission || r->record < 0) w = "run_begin: bad request";
     else if (how != N3RUN_OTHER && how != N3RUN_OWN_GEAR) w = "run_begin: unknown kind of run";  // never a guess: the wrong one would put his gear away
+    else if (N3ScrollDlcBlock(r->record)) w = N3BlockWhy(N3_BLOCK_NOT_OWNED);
+    else if (OlHoming()) w = "your character is just being brought back";
     else if (RnOn()) w = g_rn_st == RN_STUCK ? "close and start the game again first" : "a run is on already";
     else if (InterlockedCompareExchange(&g_rn_job, 0, 0) == 1) w = "the last run is still ending, try again in a moment";
     else if ((w = SgHolds()) != 0) {}
@@ -476,15 +484,18 @@ static __attribute__((noinline)) int RnStash(void) {  // the game's own stash, m
     __try { ((void (*)(uint64_t, uint32_t))g_rn_stashF)(g, 3); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("RUN: the stash raised an exception"); return 0; }
     return GdReserved() == 1;
 }
-static __attribute__((noinline)) void RnTitleAsk(void) {
+static __attribute__((noinline)) void RnTitleAsk(void) {  // where trips_own_load.h may, the load of his save comes instead of the title at the end of it
     uint64_t g = 0; ++g_rn.titles; g_rn.tOut = GetTickCount() | 1u;
     if (!Rd64(g_rn_titleG, &g) || !g) { Log("RUN: the title cannot be asked for"); return; }
     __try { ((void (*)(uint64_t))g_rn_titleF)(g); Log("RUN: the title screen is asked for (%d)", g_rn.titles); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("RUN: the way to the title raised an exception"); }
 }
-static void RnLeave(const char* why) {  // game thread: the way out of a run that touched the character
+static void RnLeaveBy(const char* why, int own) {  // game thread: the way out of a run that touched the character. own: without the title screen, if it can
     RnWhy(why); Log("RUN: over: %s; %ld save(s), %ld file call(s) and %ld achievement(s) were held", why, g_rn_skip, g_rn_denied, g_rn_trophies);
-    memset(&g_rn.title, 0, sizeof g_rn.title); g_rn.titles = 0; RnSet(RN_TITLE); RnTitleAsk();
+    memset(&g_rn.title, 0, sizeof g_rn.title); g_rn.titles = 0;
+    own = own && g_ol_ready && g_rn_hold.on && g_rn_files.on && !SgOnlineNow() && !RnBroken();
+    g_ol_failed = 0; InterlockedExchange(&g_ol_way, own ? OL_ASKED : OL_OFF); RnSet(RN_TITLE); RnTitleAsk();
 }
+static void RnLeave(const char* why) { RnLeaveBy(why, 0); }  // something is wrong here: the title, straight away
 static int RnEnd(const char* owner, const char* why) {  // the service's run_end, and every other exit. Any thread
     const int st = (int)g_rn_st;
     if (st == RN_OFF || st > RN_IN) return 0;
@@ -498,6 +509,7 @@ static int RnEnd(const char* owner, const char* why) {  // the service's run_end
 static void RnTickSave(void) {
     if (g_rn_hold.on) {
         const SwIn i = SwRead(&g_sw_w, GetTickCount());
+        if (!g_rn.placed) { g_rn.placed = 1; OlPlace(); }
         if (i.busy || i.now - i.tLast < SW_QUIET_MS) return;
         InterlockedExchange(&g_rn_roll, 0); InterlockedExchange(&g_rn_files.on, 1);  // his save and its backups are on the disk: now the files too
         g_rn.asks = 0; g_rn.tAsk = 0; RnSet(RN_SECOND); return;
@@ -523,6 +535,7 @@ static void RnTickCopy(void) {
     if (g_rn_job == 1) return;
     if (g_rn_job == 3) { RnAbort(g_rn.jobWhy); return; }
     char w[160] = ""; const char* b = RnBroken();
+    if (!b && !g_ol_proof && OlInMission(0)) b = "a run from inside a mission is not possible on this game version";  // his way back could not be proven there (OlProve)
     if (b) { RnAbort(b); return; }
     InterlockedExchange(&g_rn_go, (LONG)GetCurrentThreadId()); const int ok = TpScrollArena(&g_rn.arena); InterlockedExchange(&g_rn_go, 0);
     if (!ok) { TpLastRefusal(w, sizeof w); RnAbort(w); return; }
@@ -554,20 +567,26 @@ static void RnStuck(const char* why) {
     RnSet(RN_STUCK); RnWhy(why); g_rn.tTold = 0; g_rn.tOut = 0;
     Log("RUN: %s. Nothing is saved any more until the game is started again; the save on the disk is the one from before the run", why);
 }
+static void RnNotHim(const char* why) {  // after the load without the title: the title and once more. After the title: the end
+    if (g_ol_way != OL_USED) { RnStuck(why); return; }
+    OlBack(why); RnTitleAsk();
+}
 static void RnTickCheck(int loading, int paused, int player) {
     const LONG res = InterlockedExchange(&g_rn_res, 0); const uint32_t now = GetTickCount();
-    if (res == 3) { RnStuck("this character has no save to compare with"); return; }
-    if (res == 2 && g_rn_st == RN_CHECK && ++g_rn.tries >= 3) { RnStuck("the character that was loaded is not the one in the save"); return; }
+    if (res == 3) { RnNotHim("this character has no save to compare with"); return; }
+    if (res == 2 && g_rn_st == RN_CHECK && ++g_rn.tries >= 3) { RnNotHim("the character that was loaded is not the one in the save"); return; }
+    if (g_ol_way == OL_USED && !player && now - g_rn.tOut > OL_WORLD_MS) { RnNotHim("the world did not come"); return; }
     if (loading || paused || !player) { g_rn.tSeen = 0; return; }
     if (!g_rn.tSeen) { g_rn.tSeen = now | 1u; return; }
     if (now - g_rn.tSeen < 2000u) return;
     if (g_rn_st == RN_LOAD) { RnSet(RN_CHECK); g_rn.asks = 0; g_rn.tries = 0; g_rn.tAsk = 0; }
     if (g_rn.tAsk && now - g_rn.tAsk < 5000u) return;
-    if (g_rn.asks >= 12) { RnStuck("the game did not save after the run"); return; }
+    if (g_rn.asks >= 12) { RnNotHim("the game did not save after the run"); return; }
     RnAsk();
 }
 static void RnDone(void) {  // the compared save is written. The marker goes last
     if (g_rn.stageMs && GetTickCount() - g_rn.tDone < g_rn.stageMs) return;
+    if (g_ol_way == OL_USED) { g_olh.t0 = GetTickCount(); InterlockedExchange(&g_ol_home, 1); }  // before OFF: until he stands in his place he is still coming back
     InterlockedExchange(&g_rn_sysAfter, 1); RnMarkGone(); RnReset(); RnSet(RN_OFF);
     memset(&g_gd_net, 0, sizeof g_gd_net); g_gd_net.atStart = -1;
     Log("RUN: the player's own character is back and saved; everything is as before"); SgNote("Your own character is back.");
@@ -575,13 +594,13 @@ static void RnDone(void) {  // the compared save is written. The marker goes las
 static void RnTickIn1(void) {
     uint8_t st[5] = {0}; const uint8_t* gs = GameState(); const int gm = gs && SgCopy(st, gs, sizeof st);
     const int loading = !gm || st[2], paused = st[3] || st[4], player = PlayerChar() != 0, s = (int)g_rn_st;
-    if ((s == RN_LOAD || s == RN_CHECK) && !g_rn_hold.on) { RnDone(); return; }
+    if ((s == RN_LOAD || s == RN_CHECK) && !g_rn_hold.on) { if (player && !loading) RnDone(); return; }  // proven before the world was there (OlProve): it is waited for
     if (g_rn_over && s <= RN_IN) {
         char w[160]; AcquireSRWLockExclusive(&g_rn_mx); snprintf(w, sizeof w, "%s", g_rn.why); ReleaseSRWLockExclusive(&g_rn_mx);
         if (s == RN_COPY && g_rn_job == 1) return;  // the copy thread first
         if (s < RN_TRAVEL) { InterlockedExchange(&g_rn_over, 0); RnAbort(w); return; }
         if (loading || !player) return;             // on his way in: as soon as he stands
-        InterlockedExchange(&g_rn_over, 0); RnLeave(w); return;
+        InterlockedExchange(&g_rn_over, 0); RnLeaveBy(w, 1); return;
     }
     if (player && !loading && !paused && InterlockedExchange(&g_rn_capAsk, 0)) RnAsk();
     switch (s) {
@@ -605,11 +624,12 @@ static void RnTick(void) {
 // the watch thread, four times a second: the title is where the game may not tick
 static void RnWatch(void) {
     static SRWLOCK mx = SRWLOCK_INIT; const LONG s = g_rn_st;
-    if (s > RN_TRAVEL && s <= RN_TITLE && TryAcquireSRWLockExclusive(&mx)) {
+    if (s > RN_TRAVEL && s <= RN_TITLE && g_ol_way != OL_LOADING && TryAcquireSRWLockExclusive(&mx)) {
         uint8_t st[5] = {0}; const uint8_t* gs = GameState(); const int gm = gs && SgCopy(st, gs, sizeof st);
         if (StStep(&g_rn.title, GetTickCount(), PlayerChar() != 0, gm && st[2], gm, s == RN_TITLE) && (g_rn_st == RN_IN || g_rn_st == RN_TITLE)) {
             g_rn.tSeen = 0; g_rn.tries = g_rn.asks = 0; InterlockedExchange(&g_rn_res, 0); InterlockedExchange(&g_rn_over, 0); RnSet(RN_LOAD);
-            RnTell("The run is over. Choose Continue: your own character is loaded.");
+            RnTell(g_ol_failed ? "Your character could not be loaded without the title screen this time. Choose Continue: nothing is lost." : "The run is over. Choose Continue: your own character is loaded.");
+            InterlockedExchange(&g_ol_way, OL_OFF);
         }
         ReleaseSRWLockExclusive(&mx);
     }
@@ -643,7 +663,7 @@ static int RnLookBack(void) {  // RN_M_*, -1 = no marker
 static int RnState(char* why, int n) {
     if (why && n > 0) { AcquireSRWLockExclusive(&g_rn_mx); snprintf(why, (size_t)n, "%s", g_rn.why); ReleaseSRWLockExclusive(&g_rn_mx); }
     switch (g_rn_st) {
-    case RN_OFF: return N3RUN_NONE;
+    case RN_OFF: return OlHoming() ? N3RUN_LEAVING : N3RUN_NONE;
     case RN_SAVE: case RN_SECOND: case RN_COPY: return N3RUN_SAVING;
     case RN_TRAVEL: return N3RUN_COMING;
     case RN_IN: return g_rn_over ? N3RUN_LEAVING : N3RUN_IN;
@@ -689,4 +709,4 @@ static void RnTestStart(void) {
     if (GetPrivateProfileIntA("RunHold", "Test", 0, ini) != 1 || !RnHome(g_rn.home, 300) || !RnMakeDir(g_rn.home)) return;
     g_rn_test = 1; Log("RUN: test commands are on"); AhHook(); SgWatchStart();
 }
-static const char* RnHolds(void) { return !RnOn() || (DWORD)g_rn_go == GetCurrentThreadId() ? 0 : g_rn_st == RN_STUCK ? "close and start the game again first" : "a run is on, end it first"; }  // why nothing else starts
+static const char* RnHolds(void) { return OlHoming() ? "your character is just being brought back" : !RnOn() || (DWORD)g_rn_go == GetCurrentThreadId() ? 0 : g_rn_st == RN_STUCK ? "close and start the game again first" : "a run is on, end it first"; }  // why nothing else starts

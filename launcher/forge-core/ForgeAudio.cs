@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -26,6 +27,8 @@ namespace Shrine {
         public bool ShareDiagnosticData = true;
         public bool ReportTipShown;  // "How to report" was closed once (ReportTip)
         public string LastAutoUpdateTag = "";
+        public List<string> TurnedOff = new List<string>();  // what "Disable all mods" turned off last: "Enable all mods" brings it back
+        public string TurnedOffIn = "";                      // in this game folder
 
         // A start of the game through Mod Forge (--launch-game) looks for updates first, and asks. On Linux only when the player wants that:
         // the game must not wait for the internet or for an answer. On Windows it goes with the check at the start of Mod Forge.
@@ -51,6 +54,8 @@ namespace Shrine {
                 if (dict.TryGetValue("askBeforeGame", out v) && v is bool) prefs.AskBeforeGame = (bool)v;
                 if (dict.TryGetValue("shareDiagnosticData", out v) && v is bool) prefs.ShareDiagnosticData = (bool)v;
                 if (dict.TryGetValue("reportTipShown", out v) && v is bool) prefs.ReportTipShown = (bool)v;
+                if (dict.TryGetValue("turnedOff", out v) && v is object[]) prefs.TurnedOff = ((object[])v).OfType<string>().ToList();
+                if (dict.TryGetValue("turnedOffIn", out v) && v is string) prefs.TurnedOffIn = (string)v;
                 if (dict.TryGetValue("lastAutoUpdateTag", out v) && v is string) prefs.LastAutoUpdateTag = (string)v;
             } catch { }
             return prefs;
@@ -73,6 +78,7 @@ namespace Shrine {
                 };
                 if (ReportTipShown) all["reportTipShown"] = true;
                 if (AskBeforeGame != null) all["askBeforeGame"] = AskBeforeGame.Value;
+                if (TurnedOff.Count > 0) { all["turnedOff"] = TurnedOff; all["turnedOffIn"] = TurnedOffIn; }
                 string json = ser.Serialize(all);
                 string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
                 try {

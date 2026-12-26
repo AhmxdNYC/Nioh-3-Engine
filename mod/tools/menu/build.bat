@@ -33,7 +33,7 @@ echo built %~dp0build\Nioh3Menu.dll
 
 rem ---- offline tests (no game) ----
 set "TF=/nologo /EHsc /std:c++17 /W4 /DUNICODE /D_UNICODE /I. /Fobuild\t\"
-for %%t in (sections overlay_rule mask_lease menu_action_slot menu_remote_svc game_note help_wrap overlayprompt inputhist_cache rushhud titlegate) do (
+for %%t in (sections overlay_rule mask_lease menu_action_slot menu_remote_svc game_note help_wrap overlayprompt inputhist_cache rushhud titlegate codes hud_layout reset) do (
     cl %TF% /Febuild\%%t_test.exe tests\%%t_test.cpp || exit /b 1
     build\%%t_test.exe || exit /b 1
 )

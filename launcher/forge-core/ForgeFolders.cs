@@ -36,10 +36,12 @@ namespace Shrine {
         }
 
         // Newest shrine-update-backup-<stamp> folder the mod updater (UpdateCheck.ApplyModZipUpdate) left, or null.
-        public static string LatestUpdateBackup(string root) {
+        public static string LatestUpdateBackup(string root) { return Latest(root, "shrine-update-backup-"); }
+
+        static string Latest(string root, string prefix) {
             if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) return null;
             try {
-                return EngineLayout.Roots(root).SelectMany(r => ForgePath.Folders(r, "shrine-update-backup-*"))
+                return EngineLayout.Roots(root).SelectMany(r => ForgePath.Folders(r, prefix + "*"))
                     .Where(d => !AtomicIo.IsLink(d))
                     .OrderByDescending(d => Path.GetFileName(d), StringComparer.OrdinalIgnoreCase)
                     .FirstOrDefault();
@@ -97,6 +99,8 @@ namespace Shrine {
             string upd = game ? LatestUpdateBackup(root) : null;
             Add(list, GroupBackups, "Latest mod update backup", "Old files the mod updater replaced (shrine-update-backup-<date>).",
                 upd, false);   // null when there is none: '<' and '>' are not path characters
+            string reset = game ? Latest(root, SettingsResetAll.BackupPrefix) : null;
+            if (reset != null) Add(list, GroupBackups, "Settings from before Reset all mods", "The settings files as they were before the last Reset all mods. Copy one back to have its settings again.", reset, false);
             Add(list, GroupBackups, "Old .asi backups", "Stale .asi copies moved out of update, scripts and plugins.", G("Nioh3-old-asi-backup"), false);
             Add(list, GroupBackups, "Old mod files (clean install)", "Everything the clean install in Nioh3-Setup moved out of the game folder, by date.",
                 game ? ForgePath.Join(root, EngineLayout.FolderName + "/Backup") : null, false);

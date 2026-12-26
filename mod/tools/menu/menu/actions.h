@@ -295,7 +295,7 @@ bool ChangeConfig(int index, int dir) {  // false = not changed: no such row, no
 bool IsHostedRow(int id) {
     // 2.0.28: Style Meter and Extra Weapons are never hosted; their settings live only in their own manifest tab
     return id == kRematchRow || id == kPracticeRow || id == kPlayerRow || id == kSoulCoresRow || id == kBossRushRow || id == kFrameMeterTabRow ||
-           id == kColorFiltersTabRow || id == kCamKiTabRow || id == kCarnageRow || id == kOutfitsTabRow || id == kOutfitBodyTabRow || id == kSavesTabRow || id == kBossRunRow;
+           id == kColorFiltersTabRow || id == kCamKiTabRow || id == kCarnageRow || id == kOutfitsTabRow || id == kOutfitBodyTabRow || id == kSavesTabRow || id == kBossRunRow || id == kHudLayoutTabRow;
 }
 // A provider that was just attached may not have published its first snapshot yet: its open is kept for 1.5 s (present.h posts it).
 uint32_t g_hostPendingAct = 0;
@@ -350,6 +350,7 @@ void Change(int id, int dir) {
     if (!dir && colorrow::Press(id)) return;  // opens / closes the sliders of a colour
     if (look::Change(id, dir)) return;  // Menu look, Mods page groups
     if (id == kResetPageRow) { if (!dir) ResetCurrentPage(); return; }
+    if (id == kResetModRow || id == kResetAllRow) { if (!dir) PressReset(id); return; }
     if (IsHostedRow(id)) {
         if (id == kBossRushRow && g_resumeHosted && HostedModLoaded(g_bossRushPage)) id = g_bossRushPage;
         if (dir == 0 && OpenHostedTab(id, g_resumeHosted)) {
@@ -421,13 +422,7 @@ void Change(int id, int dir) {
     }
     if (id == kMenuResetRow) {
         if (dir == 0) {
-            g_cfg.panelCols = 84;
-            g_cfg.panelDock = 0;
-            g_cfg.panelPosX = 0;
-            g_cfg.panelPosY = 0;
-            g_cfg.panelHeightPct = 66;
-            g_cfg.lookHeightPct = 88;
-            g_cfg.lookPosY = 50;
+            for (const auto& l : LayoutDefaults()) *l.v = l.def;
             g_cfg.scale = 0.f;
             for (int i = 0; i < kConfigN; ++i)
                 if (!strcmp(kConfigSettings[i].section, "Menu") && !strcmp(kConfigSettings[i].key, "Scale")) {
@@ -600,6 +595,7 @@ const char* TabName(int id) {
     if (id == kCarnageRow) return "Carnage Select";
     if (id == kBossRushRow) return "Boss Rush";
     if (id == kFrameMeterTabRow) return "Frame Meter";
+    if (id == kHudLayoutTabRow) return "HUD layout";
     if (id == kColorFiltersTabRow) return "Color Filter";
     if (id == kCamKiTabRow) return "Camera Customization";  // 2.0.28 audit #6: the title EngineFix's own Camera page had
     if (id >= kModTabFirst && id < kModTabFirst + kModTabMax) return ModTabTitle(id - kModTabFirst);
@@ -618,6 +614,7 @@ const char* TabShort(int id) {
     if (id == kCarnageRow) return "Carnage Select";
     if (id == kBossRushRow) return "Boss Rush";
     if (id == kFrameMeterTabRow) return "Frame Meter";
+    if (id == kHudLayoutTabRow) return "HUD layout";
     if (id == kColorFiltersTabRow) return "Color Filter";
     if (id == kCamKiTabRow) return "Camera";
     if (id == kQolTabRow) return "QoL";
@@ -749,6 +746,7 @@ static int BuildDefaultPackTabs(PackTab* out, int cap) {
         addSub(p, kPageRow + pOvController);
         addSub(p, kPageRow + pOvInput);
         addSub(p, kPageRow + pOvFps);
+        if (HostedModLoaded(kHudLayoutTabRow)) addSub(p, kHudLayoutTabRow);  // the place of all of these as one code (hud_layout.h)
     }
 
     {

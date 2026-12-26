@@ -55,6 +55,7 @@ DWORD WINAPI Worker(LPVOID) {
     for (int i = 0; i < 1500 && !pk::detail::CoreTable(); ++i) Sleep(200);
     if (g_dpOn.load() == 1) DepthsInstall(pk::detail::CoreTable());  // saved ON: in place before a save can load into the Depths
     const int n = pk::Start(&kPages, nullptr, Log);
+    pk::ResetStart(&kResetOwner, Log);
     Log("Carnage: tab %s", n ? "published (page.Carnage)" : "not published (no Core v4): the mod has no tab this session");
     return 0;
 }

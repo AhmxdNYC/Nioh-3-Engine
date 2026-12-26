@@ -14,13 +14,13 @@ where cl >nul 2>nul || (echo ERROR: no MSVC toolchain found & exit /b 1)
 if not exist build mkdir build
 set "CF=/nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE"
 set "CT=/nologo /EHsc /std:c++17 /W4 /WX /DUNICODE /D_UNICODE /Fobuild\"
-rem its own ini and its rows as a page section (common/catsec*.h over fs_catalog_gen.h), the swap / twin rules, the shared ctx keys
+rem its own ini and its rows as a page section (common/catsec*.h over fs_catalog_gen.h), the swap / twin rules, the name of a set
 cl %CT% /Febuild\fs_ini_test.exe tests\fs_ini_test.cpp || exit /b 1
 build\fs_ini_test.exe || exit /b 1
 cl %CT% /Febuild\fs_swap_calc_test.exe tests\fs_swap_calc_test.cpp || exit /b 1
 build\fs_swap_calc_test.exe || exit /b 1
-cl /nologo /W4 /Febuild\fs_ctx_test.exe /Fobuild\ ..\shared\tests\fs_ctx_test.c || exit /b 1
-build\fs_ctx_test.exe || exit /b 1
+cl /nologo /W4 /Febuild\shader_set_name_test.exe /Fobuild\ ..\common\tests\shader_set_name_test.c || exit /b 1
+build\shader_set_name_test.exe || exit /b 1
 cl %CF% /Fobuild\ fpsshader.cpp shaderfile.cpp fs_plan.cpp fs_swap.cpp fs_hot.cpp || exit /b 1
 rc /nologo /fo build\shaderfile.res shaderfile.rc || exit /b 1
 link /nologo /DLL /OUT:build\Nioh3FpsShaders.dll /PDB:build\Nioh3FpsShaders.pdb /DEBUG:FULL /OPT:REF /OPT:ICF ^

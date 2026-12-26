@@ -91,6 +91,7 @@ static void AiTick(void) {
     AI_STEP(SlotTick(), "GROUPAI slots", InterlockedIncrement(&g_ga_n_fault))
     AI_STEP(BoTick(), "BREAKOFF off", g_bo_on = 0)
     AI_STEP(RestTick(), "REST", (void)0)
+    g_dlc_shut = N3DlcShutBits();
     AI_STEP(ElTick(), "ELITE spawns off", g_el_camps = 0; g_elq_n = 0; g_el_cur_camp = -1)
     AI_STEP(TeTick(), "ENTRANCE test off", g_te_on = 0)
     AI_STEP(WsTick(), "WAVES test off", g_ws.on = 0)

@@ -7,13 +7,12 @@
 #include <cstring>
 
 #include "pso_client.h"
+#include "../n3engine/src/core_api.h"
 #include "pso_ptcl.h"
-#include "../shared/fs_ctx_keys.h"
 #include "psocfg.h"
 #include "vrs_capture.h"
 #include "../common/pso_key_calc.h"
 #include "../shared/abi/pso_abi.h"
-#include "../n3engine/src/core_api.h"
 
 namespace psotool {
 namespace {
@@ -120,29 +119,26 @@ void Start(const StartInfo& info) {
          info.pjWanted ? "on" : "off", PtclArmed() ? "armed" : "off");
 }
 
-bool ShaderSwapOn() {
+bool PsoRewritten() {
     const auto* core = Core();
-    return core && core->ctx_get && core->ctx_get(N3CTX_FS_SWAP, 0) != 0;
+    return core && core->ctx_get && core->ctx_get(N3CTX_PSO_REWRITTEN, 0) != 0;
 }
 
+const N3PsoSwitchApi* Switches() { return static_cast<const N3PsoSwitchApi*>(N3SvcGet(Core(), N3_PSOSWITCH_SVC, 1)); }
+
 int HotGet(const char* name) {
-    char key[48];
-    const auto* core = Core();
-    if (!core || !core->ctx_get || !N3FsHotKey(name, key)) return N3CTX_FS_HOT_ABSENT;
-    return static_cast<int>(core->ctx_get(key, N3CTX_FS_HOT_ABSENT));
+    const auto* sw = Switches();
+    return sw ? sw->get(name) : -1;
 }
 
 bool HotSet(const char* name, int on, char* reply, size_t n) {
-    char key[48];
-    const auto* core = Core();
-    if (!core || !core->ctx_set || !core->ctx_get || !N3FsHotKey(name, key) ||
-        core->ctx_get(key, N3CTX_FS_HOT_ABSENT) == N3CTX_FS_HOT_ABSENT) {
-        if (reply && n) snprintf(reply, n, "no hot set '%s'", name ? name : "");
-        return false;
+    const auto* sw = Switches();
+    const bool ok = sw && sw->set(name, on != 0);
+    if (reply && n) {
+        if (ok) snprintf(reply, n, "Hot.%s = %d", name, on != 0);
+        else snprintf(reply, n, "no hot set '%s'", name ? name : "");
     }
-    core->ctx_set(key, on != 0);
-    if (reply && n) snprintf(reply, n, "Hot.%s = %d", name, on != 0);
-    return true;
+    return ok;
 }
 
 bool Tracking() { return g_api && g_api->tracking() != 0; }

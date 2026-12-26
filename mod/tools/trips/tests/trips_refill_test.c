@@ -14,7 +14,7 @@ static int g_recovers, g_cores, g_stocks, g_amritas, g_withItems, g_order;
 #define ST_F(o) (*(float*)(g_st + (o)))
 #define ST_Q(o) (*(uint64_t*)(g_st + (o)))
 enum { NIN = 0x3688, ARTS = 0x3748, AMR = 0x148, CORES = 0x100, STOCK = 0x800 };  // offsets of 2.02
-static void FakeRecover(uint64_t mgr, uint8_t items, uint64_t actor) { CHECK(mgr == 0x5151 && !actor); ++g_recovers; g_withItems += items; ST_Q(0x58) = ST_Q(0x50); ST_F(0xAC) = ST_F(0xB0); g_order = g_order * 10 + 1; }
+static void FakeRecover(uint64_t mgr, uint8_t items, uint64_t actor) { CHECK(mgr == 0x5151 && !actor); ++g_recovers; g_withItems += items; ST_Q(0x58) = ST_Q(0x50) - ST_Q(0x60); ST_F(0xAC) = ST_F(0xB0); g_order = g_order * 10 + 1; }
 static uint16_t FakeMode(uint64_t m) { return *(uint16_t*)(*(uint64_t*)m + 0x10); }
 static void FakeCores(uint64_t c) { CHECK(c == (uint64_t)(uintptr_t)g_ctx); ++g_cores; *(uint32_t*)(g_inv + CORES + 4) = 3; g_order = g_order * 10 + 2; }
 static void FakeStock(uint64_t c) { (void)c; ++g_stocks; }
@@ -27,7 +27,7 @@ static uint32_t Jump(void* fn) { uint8_t* p = At(g_code); p[0] = 0x48; p[1] = 0x
 static void Bytes(uint32_t rva, const char* pat) { uint8_t* p = At(rva); for (; *pat; pat += pat[2] ? 3 : 2, ++p) *p = pat[0] == '?' ? 0 : (uint8_t)(N3PsNib(pat[0]) << 4 | N3PsNib(pat[1])); }
 static void U32(uint32_t rva, uint32_t v) { memcpy(At(rva), &v, 4); }
 static void Rel(uint32_t rva, uint32_t to) { U32(rva, to - (rva + 4)); }
-enum { DATA = 0x200000, F_RECALL = 0x110000, F_NIN = 0x111000, F_STYLE = 0x112000, F_ARTS = 0x113000, F_AMR = 0x114000, F_REC = 0x115000, G_MGR = 0x201000, G_MODE = 0x201008, G_INV = 0x201010 };
+enum { DATA = 0x200000, F_RECALL = 0x110000, F_NIN = 0x111000, F_STYLE = 0x112000, F_ARTS = 0x113000, F_AMR = 0x114000, F_REC = 0x115000, F_HEAL = 0x116000, G_MGR = 0x201000, G_MODE = 0x201008, G_INV = 0x201010 };
 static uint32_t g_strAt, g_tabAt;
 static void Name(const char* n, uint32_t fn) {
     strcpy((char*)At(g_strAt), n);
@@ -45,6 +45,7 @@ static void Image(void) {  // the game's code as the finder meets it
     Bytes(F_RECALL + 0x34, kN3RfFn[N3RF_RECOVER].pat); Rel(F_RECALL + 0x37, G_MGR); Rel(F_RECALL + 0x34 + 13, F_REC);
     { const uint32_t j = Jump(FakeRecover); memcpy(At(F_REC), At(j), 12); }
     Bytes(F_REC + 0x300, kN3RfItems); Rel(F_REC + 0x303, G_MODE); Rel(F_REC + 0x308, Jump(FakeMode)); Rel(F_REC + 0x314, G_INV); Rel(F_REC + 0x319, Jump(FakeCores)); Rel(F_REC + 0x320, G_INV); Rel(F_REC + 0x325, Jump(FakeStock));
+    Bytes(F_REC + 0x40, kN3RfHeal); *At(F_REC + 0x43) = 0x38; Rel(F_REC + 0x45, F_HEAL); Bytes(F_HEAL + 4, kN3RfSet); *At(F_HEAL + 7) = 0x18; Rel(F_HEAL + 4 + 10, F_HEAL + 0x40); *At(F_HEAL + 0x40 + 0x2A) = 0xE8; Rel(F_HEAL + 0x40 + 0x2B, F_HEAL + 0x200); Bytes(F_HEAL + 0x200, kN3RfRoom); *At(F_HEAL + 0x203) = 0x18; *At(F_HEAL + 0x218) = 0x28;
     Bytes(F_ARTS + 0x46, kN3RfFn[N3RF_ARTS].pat); U32(F_ARTS + 0x4A, ARTS); U32(F_ARTS + 0x51, ARTS + 4);
     Bytes(F_AMR + 0x40, kN3RfFn[N3RF_AMRITA].pat); U32(F_AMR + 0x42, AMR + 0x18); U32(F_AMR + 0x49, AMR); Rel(F_AMR + 0x4E, Jump(FakeAmrita));
     *(uint64_t*)At(G_MGR) = 0x5151; *(uint64_t*)At(G_MODE) = (uint64_t)(uintptr_t)g_modeP; g_modeP[0] = (uint64_t)(uintptr_t)g_mode; *(uint64_t*)At(G_INV) = (uint64_t)(uintptr_t)g_ctx; g_ctx[0] = (uint64_t)(uintptr_t)g_inv;
@@ -125,6 +126,10 @@ static void Missing(void) {  // a game version without some of it: the rest work
 static void Faults(void) {  // a pointer that is wrong after all: that part is off, the game lives
     Used(); *(uint64_t*)At(G_MODE) = 0x10; CHECK(T()->refill_now("x") && NinFull() && !(g_rf_can & 2)); Image(); Find();
     Used(); g_rf_at.recover = (const uint8_t*)0x10; CHECK(!T()->refill_now("x") && g_rf_can == 0 && !T()->refill_now("x")); Find();
+    // a part of the bar that the Crucible took: it comes back too, for every caller; where the game's code looks different it is left alone
+    CHECK(g_rf_at.lost == 0x60); Used(); ST_Q(0x60) = 905; CHECK(T()->refill_parts("Roguelike", N3REFILL_BODY) == 1 && !ST_Q(0x60) && ST_Q(0x58) == 2658);
+    Used(); ST_Q(0x60) = 905; CHECK(T()->refill_parts("Roguelike", N3REFILL_NINJUTSU) == 1 && ST_Q(0x60) == 905);
+    Used(); *At(F_HEAL + 0x200) = 0x90; Find(); ST_Q(0x60) = 905; CHECK(!g_rf_at.lost && g_rf_can == 15 && T()->refill_parts("Roguelike", N3REFILL_BODY) == 1 && ST_Q(0x60) == 905); ST_Q(0x60) = 0; Image(); Find(); Used();
     for (int i = 0; i < 6; ++i) { static const float bad[] = {-1, 1e30f, 0, 5, -0.5f, 2e5f}; CHECK(N3RfBack(bad[i], 50, 100) == (bad[i] >= 0 && bad[i] <= 100 ? 50 : bad[i])); }
     CHECK(N3RfBack(5, 50, 0) == 5 && N3RfBack(5, -1, 100) == 5 && N3RfBack(5, 500, 100) == 100); { const float x = N3RfBack(5, NAN, 100); CHECK(x == 5); }
 }

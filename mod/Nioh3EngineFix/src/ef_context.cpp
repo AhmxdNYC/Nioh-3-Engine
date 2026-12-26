@@ -43,6 +43,13 @@ const Nioh3CoreApi* Core() {
 void Set(const char* key, int64_t v) {
     if (const Nioh3CoreApi* c = Core()) c->ctx_set(key, v);
 }
+const N3StartApi* Start() {
+    const Nioh3CoreApi* c = Core();
+    return c && c->svc_get ? static_cast<const N3StartApi*>(c->svc_get(N3_START_SVC, 1, nullptr)) : nullptr;
+}
+void Stage(int32_t stage) {
+    if (const N3StartApi* s = Start()) s->stage("EngineFix", stage);
+}
 int64_t ReadKey(const char* key, int64_t def) {
     const Nioh3CoreApi* c = Core();
     return c && c->ctx_get ? c->ctx_get(key, def) : def;
@@ -60,10 +67,9 @@ void PublishForReports(const Nioh3CoreApi* c) {
     if (boot != lastBoot) c->ctx_set(N3CTX_EF_PSO_BOOT, lastBoot = boot);
 }
 DWORD WINAPI Thread(LPVOID) {
-    static const char* const kKeys[12] = {N3CTX_EF_HS_FIX, N3CTX_EF_HS_P11, N3CTX_EF_VRR_FPS, N3CTX_EF_VRR_TIER, N3CTX_EF_HS_K1000,
-                                         N3CTX_EF_MAXFPS, N3CTX_EF_FG, N3CTX_EF_FGTOGGLE,
-                                         N3CTX_EF_TG_TICKS, N3CTX_EF_TG_RENDERED, N3CTX_EF_TG_CAP, N3CTX_EF_TG_STATE};
-    int64_t last[12], v[12];
+    static const char* const kKeys[8] = {N3CTX_EF_HS_FIX, N3CTX_EF_HS_P11, N3CTX_EF_VRR_FPS, N3CTX_EF_VRR_TIER, N3CTX_EF_HS_K1000,
+                                         N3CTX_EF_MAXFPS, N3CTX_EF_FG, N3CTX_EF_FGTOGGLE};
+    int64_t last[8], v[8];
     for (auto& x : last) x = N3CTX_EF_NONE;
     const std::wstring ini = SelfPathWithExt(L".ini");
     for (unsigned i = 0;; ++i) {
@@ -81,14 +87,7 @@ DWORD WINAPI Thread(LPVOID) {
             v[6] = (int)GetPrivateProfileIntW(L"Patches", L"FG", -1, ini.c_str());
             v[7] = (int)GetPrivateProfileIntW(L"Menu", L"FrameGenToggle", -1, ini.c_str());
         } else for (int k = 5; k < 8; ++k) v[k] = last[k];
-        for (int k = 8; k < 12; ++k) v[k] = last[k];
-        if (vrr::g_tgSeen) {  // the governor's rates, for Frame Pacing's AILOG lines
-            v[8] = (int64_t)(vrr::g_tgTicks * 1000.0 + 0.5);
-            v[9] = (int64_t)(vrr::g_tgRendered * 1000.0 + 0.5);
-            v[10] = tg_cap;
-            v[11] = vrr::g_tgState;
-        }
-        for (int k = 0; k < 12; ++k) if (v[k] != last[k]) { c->ctx_set(kKeys[k], v[k]); last[k] = v[k]; }
+        for (int k = 0; k < 8; ++k) if (v[k] != last[k]) { c->ctx_set(kKeys[k], v[k]); last[k] = v[k]; }
         PublishForReports(c);
         Sleep(100);
     }

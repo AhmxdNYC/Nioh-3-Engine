@@ -50,6 +50,7 @@ static int InSp(uint64_t) { return 0; }  // boss_hud_read.h's Picture Scroll hin
 #include "../shared/abi/menustate_abi.h"
 #include "../shared/abi/pages_abi.h"
 #include "../shared/abi/bossrush_abi.h"
+#include "../shared/abi/hudparts_abi.h"
 #include "../common/session_hold.h"
 #include "../shared/abi/stylemeter_abi.h"
 #include "../shared/abi/weather_abi.h"
@@ -78,6 +79,8 @@ static int InSp(uint64_t) { return 0; }  // boss_hud_read.h's Picture Scroll hin
 #include "one/host.h"
 #include "match_carry.h"
 #include "one_boss_calc.h"
+#include "../common/boss_run/saved_runs_calc.h"
+#include "../common/codes_client.h"
 #include "../common/page_kit.h"
 
 namespace bossrush {
@@ -96,10 +99,14 @@ namespace bossrush {
 #include "../common/boss_run/bossrush_page.h"
 #include "../common/boss_run/menu/boss_rush_nopicks_menu.h"
 #include "../common/boss_run/menu/boss_rush_menu.h"
+#include "../common/boss_run/menu/boss_rush_saved_view.h"
+#include "saved_menu.h"
+#include "../common/boss_run/bossrush_reset.h"
 #include "../common/boss_run/bossrush_page_ui.h"
 #include "../common/boss_run/bossrush_provider.h"
 #include "../common/boss_run/bossrush_pass.h"
 #include "one_boss.h"
+#include "reset_owner.h"
 #include "home_page.h"
 
 HMODULE g_self = nullptr;
@@ -161,10 +168,12 @@ DWORD WINAPI Worker(LPVOID) {
     RushPassInit();
     RushLoad();  // the first page shows its difficulty and HUD
     pk::Start(&home::kPages, g_core, Log);
+    ResetStart();
     for (;;) {
         if (On() && g_core) addon::Boot(g_self);  // once; the mod may be switched on later in the session
         ProviderPublish();
         MoveCancelPublish(Ms());
+        RushResetTick();
         RushPass();
         OneTick(Ms());
         RushWeatherTick(Ms());  // every pass, on or off: however a run ends, the weather goes back
@@ -187,11 +196,15 @@ extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
     N3Abort_Install(api, "BossRush", Log);
     if (NIOH3_CORE_HAS_V3(api) && api->mod_flag) g_on = api->mod_flag("BossRush");
     Log("BossRush: Core v%u%s, [Mods] BossRush %s", api ? api->version : 0u, NIOH3_CORE_HAS_V4(api) ? " (tools)" : " (no tools: a run cannot start)", On() ? "on" : "off");
+    if (!N3CodesStart(&g_svCodes, api, &saved::kKind)) Log("BossRush: " N3_CODES_NONE);
+    fightopt::code::Start(api);  // so that every page knows a code of the Fight options
+    RushHudPart((const N3HudPartsApi*)N3SvcGet(api, N3_HUDPARTS_SVC, 1), N3HUD_P_RUSH, "Boss Rush HUD");
     if (NIOH3_CORE_HAS_V4(api) && !api->svc_publish(N3_BOSSRUSH_SVC, N3_BOSSRUSH_SVC_VERSION, &g_bossRushSvc, (uint32_t)sizeof g_bossRushSvc, "BossRush"))
         Log("BossRush: service \"%s\" refused (another owner holds the name): the Style Meter does not wait for the end card", N3_BOSSRUSH_SVC);
     return 7;
 }
 namespace addon {
+const N3Reset* HostReset() { return bossrush::RushReset(); }
 void HostLog(const char* fmt, ...) {
     char m[1024];
     va_list a;

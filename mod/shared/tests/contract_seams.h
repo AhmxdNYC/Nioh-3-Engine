@@ -26,7 +26,7 @@ int CombatRunRoomOk(const N3RunRoom* room);
 int TrainingHitPct(int have, uint32_t flags, int atkIsBoss, int dealt, int boss);
 // Style Meter (stylemeter/tests/grade_run_seam.c): the service's grade_run with the default [StyleMeter] Result* settings.
 int StyleMeterGradeRun(const N3SmRunGradeIn* in, N3SmRunGradeOut* out);
-// Streaming (streaming/tests/boot_seam.cpp): 1 = its hooks go in now, with this ef.boot value and every mod loaded.
+// Streaming (streaming/tests/boot_seam.cpp): 1 = its hooks go in now, with this start.stage and every mod loaded.
 int StreamingHooksMayStart(int64_t efBoot);
 #ifdef __cplusplus
 }

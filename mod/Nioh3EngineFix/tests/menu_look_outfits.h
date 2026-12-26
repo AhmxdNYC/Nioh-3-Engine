@@ -90,7 +90,7 @@ static void Run(const std::wstring& dir) {
     CHECK(who && who->kind == N3MU_ROW_CHOICE && who->value == "Alice" && Row("Torso", N3MU_ROW_HEADER) && Row("Neck") && Row("Neck")->kind == N3MU_ROW_SWITCH);
     CHECK(adv && !adv->on && ClickRow("Advanced"));
     adv = Row("Advanced", N3MU_ROW_GROUP);
-    const lookview::Row *bit = Row("Other (bit 7)"), *reset = Row("Reset all");
+    const lookview::Row *bit = Row("Other (bit 7)"), *reset = Row("Reset this page");
     CHECK(adv && adv->on && bit && (bit->flags & N3MU_F_CHILD) && reset && !(reset->flags & N3MU_F_CHILD));
     NotInGame(dir);
     // the mod's worker works right after every press: a tab press in that moment is not lost

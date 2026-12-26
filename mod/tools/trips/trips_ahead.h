@@ -148,7 +148,7 @@ static void PwLandAt(const char* id, const float* p) {  // he was brought here (
     snprintf(g_pw.id, sizeof g_pw.id, "%s", id); memcpy(g_pw.p, p, sizeof g_pw.p); g_pw.early = AH_NOLOAD; g_pw.noBack = 1; g_pw.world = CurWorld(); g_pw.wasActors = Actors(cur, 1024);
     g_pw.t0 = g_pw.tPh = g_pw.tCover = g_pw.tWarp = GetTickCount(); g_pw.st = PW_LAND; PwPut(g_pw.p);
 }
-static void PwPut(const float* p) { ++g_pw.puts; g_pw.tPut = GetTickCount(); Warp(p[0], p[1], p[2], p[3], 1); AhLandStart(&g_pw.land); }
+static void PwPut(const float* p) { ++g_pw.puts; g_pw.tPut = GetTickCount(); PcWarp(p[0], p[1], p[2], p[3]); AhLandStart(&g_pw.land); }
 // p = {x, y, z, yaw in degrees}. early: AH_NOLOAD, AH_UNTIL_IN, or ms between "load" and the cover. Game thread. 1 = under way
 static int PwStart(const char* id, const float* p, int early, const char** why) {
     const uint8_t* gs = GameState(); uint64_t cur[1024];
@@ -178,12 +178,14 @@ static void PwTickLoad(uint32_t now) {
     g_pw.st = PW_COVER; g_pw.tCover = now; FadeWant(1, "swap");
 }
 static void PwSettle(uint32_t now, const float* to, const float* at) {  // on the floor, still dark: he stays there until what is around him is there
-    const ArNow n = ArRead(to); const int r = ArStep(&g_pw.ar, now, &n); const float dx = at[0] - g_pw.at[0], dz = at[2] - g_pw.at[2];
+    ArNow n; const int r = ArTick(&g_pw.ar, now, to, &n); const float dx = at[0] - g_pw.at[0], dz = at[2] - g_pw.at[2];
     if ((dx * dx + dz * dz > 150.0f * 150.0f || g_pw.at[1] - at[1] > 300.0f) && now - g_pw.tPut >= PW_AGAIN_MS) { PwPut(to); return; }  // he walked in the dark
     if (!r || (now - g_pw.tPut < PW_SETTLE_MS && r != AR_LATE)) return;
+    if (PcBusy()) return;  // the camera is not with him yet
     g_pw.how = r;
-    Log("SWAP %s: SURROUNDINGS %s after %lu ms on the floor; still missing: %d pieces nearby, %d in all, %d cells not set up", g_pw.id, ArWord(r), (unsigned long)(now - g_pw.tFloor), n.near_, n.all, n.unset);
-    StageLog("SWAP after"); PwEnd("cover lifts");
+    Log("SWAP %s: SURROUNDINGS %s after %lu ms on the floor; still missing: %d pieces nearby, %d in all, %d cells not set up; waited %lu ms for cells, %lu ms for pieces nearby, %lu ms for loads that still became more, %lu ms for the pieces to be known; %d known nearby, %d loaded, %d cells without a record", g_pw.id, ArWord(r), (unsigned long)(now - g_pw.tFloor), n.near_, n.all, n.unset,
+        (unsigned long)g_pw.ar.msCells, (unsigned long)g_pw.ar.msNear, (unsigned long)g_pw.ar.msMore, (unsigned long)g_pw.ar.msBare, n.known, n.loaded, n.coming);
+    StageLog("SWAP after"); ArLook("at the lift", to); PwEnd("cover lifts");
 }
 static void PwTickLand(uint32_t now) {
     float at[4]; const float* to = g_pw.st == PW_HOME ? g_pw.from : g_pw.p;
@@ -232,7 +234,7 @@ static void PwTick1(int allowed) {
     if (!g_pw.st) {
         if (!g_pw.tDone) return;
         PwFrame(); if (now - g_pw.tDone < PW_AFTER_MS) return;
-        PwFrames("in the 5 s after the cover"); PwLog("5 s later"); StageLog("SWAP settled"); g_pw.tDone = 0; return;
+        PwFrames("in the 5 s after the cover"); PwLog("5 s later"); StageLog("SWAP settled"); ArLook("5 s later", g_pw.p); g_pw.tDone = 0; return;
     }
     if (!allowed || !PlayerChar() || !gs || gs[2] || CurWorld() != g_pw.world) { PwEnd("given up: the run, the world or the player is gone"); g_pw.tDone = 0; return; }
     if (gs[3] || gs[4]) { g_pw.last.QuadPart = 0; return; }

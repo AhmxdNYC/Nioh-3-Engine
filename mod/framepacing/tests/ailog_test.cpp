@@ -3,7 +3,6 @@
 #include <cassert>
 #include <cstring>
 #include "../ailog_calc.h"
-#include "../tg_rates_calc.h"
 
 static ailog::Snap S(uint32_t act, int req, uint32_t cls, float dist) {
     ailog::Snap s;
@@ -39,7 +38,7 @@ int main() {
     assert(b.Take(60010));                                // next window
     char line[640];  // the size aitimer120.cpp uses (#196781)
     Step st; st.stock = 1.0f; st.real = 1.846f; st.n = 2; st.frames = 2;
-    Rates r; r.fps = 65; r.tgTicks = 64; r.tgRendered = 65; r.tgCap = 0; r.tgState = 0; r.tgKnown = true;
+    Rates r; r.fps = 65; r.ticks = 64; r.rendered = 65; r.known = true;
     Snap c = S(0x4E2C, -1, 0x798B, 6.5f);
     assert(Format(line, sizeof line, 1, 0x1234567890ABull, c, -1.25f, st, r, 3) > 0);
     assert(strstr(line, "AILOG chg chr 1234567890AB act 0x4E2C req none plan 3 cls 0x798B leaving atk 40 dist 6.5 dd -1.25"));
@@ -51,7 +50,7 @@ int main() {
     char line2[512];
     assert(Format(line2, sizeof line2, 1, 1, c, 0, st, r, 0) > 0);
     assert(strstr(line2, "step 1.000 real 1.846 n 2 x2 (4 steps min 0.500 max 1.000 mean 0.750) |"));
-    assert(strstr(line, "fps 65 TG ticks 64/rendered 65 cap 0 st 0 (+3 lines dropped)"));
+    assert(strstr(line, "fps 65 TG ticks 64/rendered 65 (+3 lines dropped)"));
     assert(Format(line, sizeof line, 2, 1, S(0xFFFFFFFF, 12, 0x732, 1.0f), 0, Step{}, r, 0) > 0);
     assert(strstr(line, "AILOG beat") && strstr(line, "act none req 12") && strstr(line, "closing-fast"));
     assert(!strstr(line, "dropped") && !strstr(line, "flips"));
@@ -77,30 +76,13 @@ int main() {
     t.d4 = t.d5 = t.d6 = t.pd6 = t.off0 = t.off1 = t.off2 = -2000000000;
     t.clk = 2000000000;
     t.atk = 2000000000; t.eq = -2000000000; t.roll = -2000000000; t.range = -2000000000; t.fire = -2000000000; t.dist = 123456.0f;
-    {  // governor rates from EngineFix's ctx keys: all four there = shown, any missing = "TG unknown", never 0
-        static int64_t have[4];
-        auto get = [](const char* k, int64_t def) -> int64_t {
-            const char* const n[4] = {"ef.tg.ticks_k1000", "ef.tg.rendered_k1000", "ef.tg.cap", "ef.tg.state"};
-            for (int i = 0; i < 4; ++i) if (!strcmp(k, n[i])) return have[i] == N3CTX_EF_NONE ? def : have[i];
-            assert(!"unexpected key");
-            return def;
-        };
-        have[0] = 59940; have[1] = 118200; have[2] = 75; have[3] = 1;
-        Rates g; g.fps = 118;
-        tgrates::Read(get, g);
-        assert(g.tgKnown);
+    {  // the Present tool's rates: there = shown, none = "TG unknown", never 0
+        Rates g; g.fps = 118; g.ticks = 59.94; g.rendered = 118.2; g.known = true;
         assert(Format(line, sizeof line, 1, 1, c, 0, Step{}, g, 0) > 0);
-        assert(strstr(line, "| fps 118 TG ticks 60/rendered 118 cap 75 st 1"));
-        for (int i = 0; i < 4; ++i) {
-            const int64_t keep = have[i];
-            have[i] = N3CTX_EF_NONE;
-            Rates u; u.fps = 118;
-            tgrates::Read(get, u);
-            assert(!u.tgKnown);
-            assert(Format(line, sizeof line, 1, 1, c, 0, Step{}, u, 2) > 0);
-            assert(strstr(line, "| fps 118 TG unknown (+2 lines dropped)") && !strstr(line, "ticks"));
-            have[i] = keep;
-        }
+        assert(strstr(line, "| fps 118 TG ticks 60/rendered 118"));
+        Rates u; u.fps = 118;
+        assert(Format(line, sizeof line, 1, 1, c, 0, Step{}, u, 2) > 0);
+        assert(strstr(line, "| fps 118 TG unknown (+2 lines dropped)") && !strstr(line, "ticks"));
     }
     {  // worst case: the return value (full length) proves nothing was cut (regression #193358)
         const int n = Format(line, sizeof line, 1, ~0ull, t, -99999.0f, st, r, 4000000000u, 4000000000u);

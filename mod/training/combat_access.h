@@ -59,7 +59,7 @@ static int TrModOn(void) {  // 0 = switched off on the Mods page: what Training'
     if (!gate) gate = TcbGate();
     return !gate || *gate != 0;
 }
-// Fight Context: values Training publishes for the tool (training.frozen).
+// Fight Context: values Training publishes for the tool.
 static void TcbCtx(const char* key, int64_t v) {
     const Nioh3CoreApi* c = TcbCore();
     if (c && c->ctx_set) c->ctx_set(key, v);

@@ -10,8 +10,9 @@ static char* Slot(const char* s, const char* k) { char f[48]; snprintf(f, sizeof
 static void FText(const char* s, const char* k, char* o, int cap) { snprintf(o, (size_t)cap, "%s", Slot(s, k)); }
 static int FGet(const char* s, const char* k, int d) { const char* v = Slot(s, k); return *v ? atoi(v) : d; }
 static void FPut(const char* s, const char* k, const char* v) { ++nPut; strcpy(Slot(s, k), v); }
-static int FClip(wchar_t* o, int cap) { int n = 0; while (clip[n] && n < cap - 1) { o[n] = clip[n]; ++n; } o[n] = 0; return n > 0; }
-static int FCopy(const char* s) { snprintf(copied, sizeof copied, "%s", s); return 1; }
+static int32_t FClip(wchar_t* o, int32_t cap) { int n = 0; while (clip[n] && n < cap - 1) { o[n] = clip[n]; ++n; } o[n] = 0; return n > 0; }
+static int32_t FCopy(const char* s) { snprintf(copied, sizeof copied, "%s", s); return 1; }
+static int32_t FWhy(int32_t k, const wchar_t* t, char* why, int32_t n) { const int other = wcsstr(t, L"N3") != 0; CK(k == 1); snprintf(why, (size_t)n, other ? "another code" : "There is no code"); return other; }
 static int g_run = -1; static int FRun(void) { return g_run; }
 static uint64_t S;
 static N3PageSnapshot Sn(void) { N3PageSnapshot o; memset(&o, 0, sizeof o); o.size = sizeof o; o.version = N3PAGES_SNAPSHOT_VERSION; CK(AdvPage_provider.copy_snapshot(S, &o, sizeof o) == N3PG_OK); return o; }
@@ -23,7 +24,7 @@ int main(void) {
     CK(AdvCodes(L"my world: W1RJ-HS34-6ADR, and E1AB-CD!", c, sizeof c) && !strcmp(c, "W1RJ-HS34-6ADR E1AB-CD"));
     CK(!AdvCodes(L"hello world", c, sizeof c) && !AdvCodes(L"", c, sizeof c) && !AdvCodes(L"W1RJ-HS34-6ADR", c, 8));
     CK(AdvPct(100, 1) == 110 && AdvPct(10, -1) == 10 && AdvPct(400, 1) == 400 && AdvPct(250, 0) == 100 && AdvPct(0, -1) == 10);
-    const AdvIo io = {FGet, FText, FPut, FClip, FCopy, FRun}; g_adv = io; n3pk_init(&g_advKit, &kAdvDef);
+    static const N3CodesApi codes = {N3_SVC_HDR(N3CodesApi, 1), 0, 0, 0, 0, 0, FClip, FCopy, FWhy}; const AdvIo io = {FGet, FText, FPut, &codes, 1, FRun}; g_adv = io; n3pk_init(&g_advKit, &kAdvDef);
     CK(!strcmp(AdvPage_provider.mod, "EnemyAI") && !strcmp(AdvPage_provider.title, "Advanced"));
     CK(AdvPage_provider.attach(9, &S) == N3PG_OK); o = Post(N3PG_OPEN);
     // Smarter enemies off: only the attack timing counts
@@ -38,7 +39,7 @@ int main(void) {
     o = Post(N3PG_ACCEPT); CK(!strcmp(Slot("Spawns", "PersistSpawns"), "1") && strstr(o.rows[Row(&o, "Same extras")].text, "[ON]"));
     Post(N3PG_RIGHT); CK(!strcmp(Slot("Spawns", "PersistSpawns"), "1")); Post(N3PG_LEFT); CK(!strcmp(Slot("Spawns", "PersistSpawns"), "0"));
     Post(N3PG_DOWN); Post(N3PG_DOWN); nPut = 0; o = Post(N3PG_ACCEPT); CK(strstr(o.toast, "no code") && !nPut);
-    wcscpy(clip, L"w1rj-hs34-6adr"); Post(N3PG_LEFT); CK(!nPut); o = Post(N3PG_ACCEPT); CK(!strcmp(Slot("Spawns", "EnterCode"), "W1RJ-HS34-6ADR") && strstr(o.toast, "W1RJ"));
+    wcscpy(clip, L"N3BR1-abE1-2"); o = Post(N3PG_ACCEPT); CK(strstr(o.toast, "another code") && !nPut); wcscpy(clip, L"w1rj-hs34-6adr"); Post(N3PG_LEFT); CK(!nPut); o = Post(N3PG_ACCEPT); CK(!strcmp(Slot("Spawns", "EnterCode"), "W1RJ-HS34-6ADR") && strstr(o.toast, "W1RJ"));
     Post(N3PG_DOWN); o = Post(N3PG_ACCEPT); CK(strstr(o.toast, "no code yet") && !copied[0]);
     strcpy(Slot("Spawns", "WorldCode"), "W1RJ-HS34-6ADR"); strcpy(Slot("Spawns", "CodeResult"), "that code has a typo"); o = Post(N3PG_ACCEPT); CK(!strcmp(copied, "W1RJ-HS34-6ADR") && Row(&o, "typo") > 0);
     // a run with smarter enemies while the switch is off: the three do nothing, the values stay and count again after it
@@ -47,6 +48,7 @@ int main(void) {
     g_run = 0; o = Sn(); g_run = -1; o = Post(N3PG_RIGHT); CK(!strcmp(Slot("BossAI", "AttackCooldownPct"), "60") && strstr(o.rows[Row(&o, "Attack cooldown")].text, "< 60 % >"));
     // the other way round: the run leaves its enemies stock although the switch is on
     strcpy(Slot("AiMaster", "Enable"), "1"); g_run = 0; o = Post(N3PG_LEFT); CK(!strcmp(Slot("BossAI", "AttackCooldownPct"), "50") && strstr(o.rows[Row(&o, "Attack cooldown")].text, "< 50 % >")); g_run = -1;
+    g_adv.codes = 0; o = Sn(); CK(Row(&o, "Enter a code") < 0 && Row(&o, "world's code") < 0 && Row(&o, "Same extras") > 0);   // no service: no code rows
     for (int i = ADV_SAME; i <= ADV_GROUP; ++i) CK(strlen(AdvHelp(0, 0, i)) > 20 && strlen(AdvHelp(0, 0, i)) < 170);
     printf(g_fail ? "advanced_page_test: %d FAILED\n" : "advanced_page_test: ok\n", g_fail); return g_fail != 0;
 }

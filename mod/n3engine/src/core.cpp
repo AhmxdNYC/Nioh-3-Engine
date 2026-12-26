@@ -19,6 +19,7 @@
 #include "../../shared/n3modules.h"
 #include "../../common/n3logtag.h"
 #include "../../shared/hookchain.h"
+#include "../../shared/abi/start_abi.h"
 #include "svc_calc.h"
 #include "modtable_calc.h"
 #include "combotable_calc.h"
@@ -733,6 +734,37 @@ static const Nioh3CoreApi g_api2 = {NIOH3_CORE_API_V2,     (uint32_t)NIOH3_CORE_
                                     nullptr,               nullptr,             nullptr,             nullptr,
                                     nullptr,               nullptr};
 
+// ---- service "start" (shared/abi/start_abi.h): one owner, the keys are Core's
+static std::mutex g_startm;
+static std::string g_startOwner;
+static int32_t StartMay(const char* rawOwner) {
+    const n3svc::Text owner(rawOwner);
+    if (!owner || !*(const char*)owner) return 0;
+    {
+        std::lock_guard<std::mutex> g(g_startm);
+        if (g_startOwner.empty()) g_startOwner = (const char*)owner;
+        if (g_startOwner == (const char*)owner) return 1;
+    }
+    core_log("Core", N3_LOG_WARN, "start: '%s' refused, another mod works on the game's start", (const char*)owner);
+    return 0;
+}
+static int32_t StartStage(const char* owner, int32_t v) {
+    if (!StartMay(owner)) return 0;
+    g_api.ctx_set(N3CTX_START_STAGE, v);
+    return 1;
+}
+static int32_t StartWorkerCap(const char* owner, int32_t v) {
+    if (!StartMay(owner)) return 0;
+    g_api.ctx_set(N3CTX_START_WORKER_CAP, v);
+    return 1;
+}
+static int32_t StartLoaderCap(const char* owner, int32_t v) {
+    if (!StartMay(owner)) return 0;
+    g_api.ctx_set(N3CTX_START_LOADER_CAP, v);
+    return 1;
+}
+static const N3StartApi g_start_api = {N3_SVC_HDR(N3StartApi, N3_START_VERSION), StartStage, StartWorkerCap, StartLoaderCap};
+
 extern "C" __declspec(dllexport) const Nioh3CoreApi* Nioh3Core_GetApi(uint32_t want) {
     // %ls in a module's log line: this DLL's own (static) C runtime converts to UTF-8, so a line with a non-ASCII folder is not dropped
     static const char* const loc = setlocale(LC_CTYPE, ".UTF8");
@@ -744,6 +776,7 @@ extern "C" __declspec(dllexport) const Nioh3CoreApi* Nioh3Core_GetApi(uint32_t w
             core_log("Core", N3_LOG_INFO, "Core v4: services ready (registry, hook owners, tick, ctx)");
             g_api.svc_publish(N3_MODULES_SVC, N3_MODULES_VERSION, &g_modules_api, sizeof g_modules_api, "Core");
             g_api.svc_publish(N3_COMBOS_SVC, N3_COMBOS_VERSION, &g_combos_api, sizeof g_combos_api, "Core");
+            g_api.svc_publish(N3_START_SVC, N3_START_VERSION, &g_start_api, sizeof g_start_api, "Core");
         }
         return &g_api;
     }

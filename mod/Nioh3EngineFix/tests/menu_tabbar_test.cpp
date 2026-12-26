@@ -654,7 +654,7 @@ int main() {
       {L"Nioh3FrameMeter.dll","page.FrameMeter"},{L"Nioh3ColorFilters.dll","page.ColorFilters"},{L"Nioh3CamKiProbe.dll","page.CamKi"}};
      for(const auto& m:kMods){const HMODULE h=GetModuleHandleW(m.dll);CHECK(h&&((InitFn)GetProcAddress(h,"Nioh3Mod_Init"))(CoreApi())==1);}
      memset(g_prov,0,sizeof g_prov);UseHost(-1);hf::There();
-     CHECK(CoreApi()->svc_publish("page.Saves",N3PAGES_VERSION,&svpage::provider,(uint32_t)sizeof svpage::provider,"Saves")==1);SavesTab(true);  // at the title screen; as at a game start: no mod knows this menu yet
+     CHECK(CoreApi()->svc_publish("page.Saves",N3PAGES_VERSION,&svpage::provider,(uint32_t)sizeof svpage::provider,"Saves")==1);SavesTab(true);hudlay::Publish(CoreApi());  // at the title screen; as at a game start: no mod knows this menu yet
      // frames until the page is there (the kit answers from its own thread)
      auto there=[](int dest){for(int i=0;i<400;++i){hf::Complete(true);g_pressed=0;OnPresentImpl();
        if(CurrentDest()!=dest)return false;
@@ -700,7 +700,7 @@ int main() {
       g_cfg.tabHidden="Training";CHECK(reopenAt(kHotkeysTabRow,2,1)==kHotkeysTabRow);
       g_cfg.tabHidden=hidden;g_cfg.rememberPos=remember;session(0,0);CoreApi()->ctx_set(N3CTX_TR_BEAT,0);}
      for(const auto& m:kMods)unpub(m.svc);
-     unpub("page.Outfits.Body");unpub("page.Saves");CoreApi()->ctx_set(N3CTX_SAVES_PAGE,0);}
+     unpub("page.Outfits.Body");unpub("page.Saves");unpub("page.HudLayout");CoreApi()->ctx_set(N3CTX_SAVES_PAGE,0);}
     hf::Gone();
     // Page sections (audit #1): a performance DLL's rows drawn in place on Optimize > Advanced, owned and saved by that DLL
     // ("section.EngineFix.Game.FramePacing", menu/sections.h). Block rows sit where the page places the section; an anchored row
@@ -939,6 +939,11 @@ int main() {
    CHECK(st>=0&&dp>=0&&wp>=0);
    CHECK(st>=0&&modtabs::g_tabs[st].m.rows.size()==24&&modtabs::g_tabs[st].m.comboRows.size()==2);  // every [StyleMeter] key of sm_menu_keys 1..26 (0 = the Mods page switch); two are on the Mod Combos page only
    CHECK(!strcmp(ModTabSvcName(st),"page.StyleMeter")&&ModTabProvider(st)&&ModTabProvider(wp)&&!ModTabProvider(dp));
+   {   // "Reset all mods" keeps what Mod Forge's keeps (menu_reset_keeps_gen.h)
+    auto has=[&](const char* mod,const wchar_t* key){int c=0;resetrows::EachMod(mod,[&](const resetrows::Mod& m){for(const auto& r:m.rows)c+=r.key==key;});return c;};
+    CHECK(has("StyleMeter",L"ShowMeter")==1&&has("ExtraWeapons",L"Enabled")==0);
+    CHECK(resetrows::KeptAnchor("General.Enabled")&&resetrows::KeptAnchor("Menu.HideGameHud")&&!resetrows::KeptAnchor("Menu.Scale")&&resetrows::Kept("spawns","WorldCode")&&!resetrows::Kept("ComboTrials","WorldCode"));
+   }
    auto count=[&](const int* r,int k,int want){int c=0;for(int i=0;i<k;++i)c+=r[i]==want;return c;};
    for(int trOn=0;trOn<2;++trOn)for(int br=0;br<2;++br){
     if(trOn&&!tr){tr=load(L"fake_training.dll",L"Nioh3Training.dll");CHECK(tr!=nullptr);}
@@ -960,7 +965,7 @@ int main() {
      if(t!=dp)CHECK(r[0]==kModItemFirst&&r[1]==kModPageRow);  // Weapon slots right under Turn on, Best scores near the top
      if(t==st){auto*pv=const_cast<N3PageProvider*>(ModTabProvider(st));const char*was=pv->title;DWORD old=0;CHECK(VirtualProtect(&pv->title,sizeof pv->title,PAGE_READWRITE,&old));
       pv->title="Advanced";int a[kMenuRowCap];const int an=PageRows(a,true);pv->title=was;VirtualProtect(&pv->title,sizeof pv->title,old,&old);
-      CHECK(an==k&&an>2&&a[an-2]==kModPageRow&&a[an-1]==kBackRow&&a[1]!=kModPageRow);}}  // a page called Advanced stands last
+      CHECK(an==k&&an>3&&a[an-3]==kModPageRow&&a[an-2]==kResetModRow&&a[an-1]==kBackRow&&a[1]!=kModPageRow);}}  // a page called Advanced stands last
    }
    hf::Gone();
    // turning Style Meter off (Core flag) takes its page row away; Extra Weapons keeps its own (rule 13)

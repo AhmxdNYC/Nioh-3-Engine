@@ -4,6 +4,7 @@
 #include <set>
 #include <string>
 #include "../rl_ambush_calc.h"
+#include "../../common/dlc_own.h"
 static int fails = 0, checks = 0;
 #define CHECK(c) do { ++checks; if (!(c)) { ++fails; if (fails < 40) std::printf("FAIL line %d: %s\n", __LINE__, #c); } } while (0)
 using namespace rl;
@@ -16,6 +17,9 @@ int main() {
         CHECK(chrs.insert(f.chr).second && f.name[0] && f.role >= 0 && f.role < kRoles && f.threat >= 1 && f.threat <= 5 && f.hp > 0);
         for (int k = 0; k < kFoes; ++k) if (FoeAt(k).chr == f.chr) CHECK(!std::strcmp(FoeAt(k).name, f.name) && FoeAt(k).role == f.role && FoeAt(k).threat == f.threat && FoeAt(k).hp == f.hp);
     }
+    // who belongs to a DLC is marked, or the Bosses tool would refuse a group nobody expected to be missing
+    for (int i = 0; i < kAmbushKinds; ++i) CHECK(!N3ChrDlcMask(AmbushKindAt(i).foe.chr) || AmbushKindAt(i).dlc);
+    for (int i = 0; i < kFoes; ++i) CHECK(!N3ChrDlcMask(FoeAt(i).chr));
     for (int i = 0; i < kAmbushes; ++i) {
         const Ambush& a = AmbushAt(i);
         const int groups = AmbushGroups(a);

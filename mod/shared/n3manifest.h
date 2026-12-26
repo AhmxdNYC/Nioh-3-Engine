@@ -180,7 +180,7 @@ struct Manifest {
     std::string folder;  // set by the caller: the Mods/<Folder> it came from
 };
 
-constexpr size_t kMaxRows = 64;
+constexpr size_t kMaxRows = 80;
 constexpr size_t kMaxShownRows = 160;  // with the sliders of the color rows
 constexpr size_t kMaxFeatures = 48;
 constexpr size_t kMaxText = 16384;  // bytes per manifest file read by callers
@@ -499,7 +499,7 @@ inline bool Parse(const std::string& text, Manifest& m, std::string& err) {
                 if (sawMod) return detail::Fail(err, line, "second [Mod] block");
                 sawMod = true; sec = kModSec;
             } else if (s == "[row]") {
-                if (drafts.size() >= kMaxRows) { ignore(line, "more than 64 rows"); sec = kOtherSec; }
+                if (drafts.size() >= kMaxRows) { ignore(line, "more than 80 rows"); sec = kOtherSec; }
                 else { drafts.push_back({}); drafts.back().line = line; sec = kRowSec; }
             } else if (s == "[feature]") {
                 if (featDrafts.size() >= kMaxFeatures) { ignore(line, "more than 48 features"); sec = kOtherSec; }

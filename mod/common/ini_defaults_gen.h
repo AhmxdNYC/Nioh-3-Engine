@@ -7,132 +7,142 @@ static const IniDefHist kIniDefH0[] = {{10800, 0}, {10805, L"1"}};
 static const IniDefHist kIniDefH1[] = {{10800, L"1"}, {10928, L"0"}};
 static const IniDefHist kIniDefH2[] = {{10800, 0}};
 static const IniDefHist kIniDefH3[] = {{10800, 0}};
-static const IniDefHist kIniDefH4[] = {{10800, 0}, {10870, L"1"}};
-static const IniDefHist kIniDefH5[] = {{10800, 0}, {10894, L"0"}};
-static const IniDefHist kIniDefH6[] = {{10800, 0}, {10819, L"0"}};
-static const IniDefHist kIniDefH7[] = {{10800, 0}, {10834, L"2000"}};
-static const IniDefHist kIniDefH8[] = {{10800, 0}};
-static const IniDefHist kIniDefH9[] = {{10800, 0}};
+static const IniDefHist kIniDefH4[] = {{10800, 0}};
+static const IniDefHist kIniDefH5[] = {{10800, 0}};
+static const IniDefHist kIniDefH6[] = {{10800, 0}, {10870, L"1"}};
+static const IniDefHist kIniDefH7[] = {{10800, 0}, {10894, L"0"}};
+static const IniDefHist kIniDefH8[] = {{10800, 0}, {10819, L"0"}};
+static const IniDefHist kIniDefH9[] = {{10800, 0}, {10834, L"2000"}};
 static const IniDefHist kIniDefH10[] = {{10800, 0}};
 static const IniDefHist kIniDefH11[] = {{10800, 0}};
 static const IniDefHist kIniDefH12[] = {{10800, 0}};
-static const IniDefHist kIniDefH13[] = {{10800, 0}, {10870, L"100"}};
-static const IniDefHist kIniDefH14[] = {{10800, 0}, {10870, L"boss"}};
+static const IniDefHist kIniDefH13[] = {{10800, 0}};
+static const IniDefHist kIniDefH14[] = {{10800, 0}};
 static const IniDefHist kIniDefH15[] = {{10800, 0}, {10870, L"100"}};
-static const IniDefHist kIniDefH16[] = {{10800, 0}, {20018, L"1"}};
-static const IniDefHist kIniDefH17[] = {{10800, 0}, {10870, L"0"}};
-static const IniDefHist kIniDefH18[] = {{10800, 0}, {10870, L"0"}};
+static const IniDefHist kIniDefH16[] = {{10800, 0}, {10870, L"boss"}};
+static const IniDefHist kIniDefH17[] = {{10800, 0}, {10870, L"100"}};
+static const IniDefHist kIniDefH18[] = {{10800, 0}, {20018, L"1"}};
 static const IniDefHist kIniDefH19[] = {{10800, 0}, {10870, L"0"}};
-static const IniDefHist kIniDefH20[] = {{10800, 0}, {10870, L""}};
-static const IniDefHist kIniDefH21[] = {{10800, 0}, {10873, L"0"}};
-static const IniDefHist kIniDefH22[] = {{10800, 0}, {10873, L"672"}};
-static const IniDefHist kIniDefH23[] = {{10800, 0}, {10873, L"66"}};
-static const IniDefHist kIniDefH24[] = {{10800, 0}, {10873, L"1"}};
-static const IniDefHist kIniDefH25[] = {{10800, 0}, {10894, L"1"}};
-static const IniDefHist kIniDefH26[] = {{10800, 0}, {10873, L"50"}};
-static const IniDefHist kIniDefH27[] = {{10800, 0}, {10873, L"49"}};
-static const IniDefHist kIniDefH28[] = {{10800, 0}, {10873, L"51"}, {10885, L"52"}};
-static const IniDefHist kIniDefH29[] = {{10800, 0}, {10873, L"52"}, {10885, L"53"}};
-static const IniDefHist kIniDefH30[] = {{10800, 0}, {10873, L"53"}, {10885, L"54"}};
-static const IniDefHist kIniDefH31[] = {{10800, 0}, {10873, L"54"}, {10885, L"51"}};
-static const IniDefHist kIniDefH32[] = {{10800, 0}, {10873, L"55"}};
-static const IniDefHist kIniDefH33[] = {{10800, 0}, {10873, L"56"}};
-static const IniDefHist kIniDefH34[] = {{10800, 0}, {10883, L"57"}};
-static const IniDefHist kIniDefH35[] = {{10800, 0}, {10884, L"48"}};
-static const IniDefHist kIniDefH36[] = {{10800, 0}};
-static const IniDefHist kIniDefH37[] = {{10800, 0}};
-static const IniDefHist kIniDefH38[] = {{10800, 0}, {10872, L"1"}};
-static const IniDefHist kIniDefH39[] = {{10800, 0}, {10870, L"0"}};
-static const IniDefHist kIniDefH40[] = {{10800, 0}, {10870, L"0"}};
-static const IniDefHist kIniDefH41[] = {{10800, 0}, {10870, L"0"}};
-static const IniDefHist kIniDefH42[] = {{10800, 0}, {10870, L"0"}};
-static const IniDefHist kIniDefH43[] = {{10800, 0}, {10870, L"0"}};
-static const IniDefHist kIniDefH44[] = {{10800, 0}, {10870, L"0"}};
+static const IniDefHist kIniDefH20[] = {{10800, 0}, {10870, L"0"}};
+static const IniDefHist kIniDefH21[] = {{10800, 0}, {10870, L"0"}};
+static const IniDefHist kIniDefH22[] = {{10800, 0}, {10870, L""}};
+static const IniDefHist kIniDefH23[] = {{10800, 0}, {10873, L"0"}};
+static const IniDefHist kIniDefH24[] = {{10800, 0}, {10873, L"672"}};
+static const IniDefHist kIniDefH25[] = {{10800, 0}, {10873, L"66"}};
+static const IniDefHist kIniDefH26[] = {{10800, 0}};
+static const IniDefHist kIniDefH27[] = {{10800, 0}};
+static const IniDefHist kIniDefH28[] = {{10800, 0}, {10873, L"1"}};
+static const IniDefHist kIniDefH29[] = {{10800, 0}, {10894, L"1"}};
+static const IniDefHist kIniDefH30[] = {{10800, 0}, {10873, L"50"}};
+static const IniDefHist kIniDefH31[] = {{10800, 0}, {10873, L"49"}};
+static const IniDefHist kIniDefH32[] = {{10800, 0}, {10873, L"51"}, {10885, L"52"}};
+static const IniDefHist kIniDefH33[] = {{10800, 0}, {10873, L"52"}, {10885, L"53"}};
+static const IniDefHist kIniDefH34[] = {{10800, 0}, {10873, L"53"}, {10885, L"54"}};
+static const IniDefHist kIniDefH35[] = {{10800, 0}, {10873, L"54"}, {10885, L"51"}};
+static const IniDefHist kIniDefH36[] = {{10800, 0}, {10873, L"55"}};
+static const IniDefHist kIniDefH37[] = {{10800, 0}, {10873, L"56"}};
+static const IniDefHist kIniDefH38[] = {{10800, 0}, {10883, L"57"}};
+static const IniDefHist kIniDefH39[] = {{10800, 0}, {10884, L"48"}};
+static const IniDefHist kIniDefH40[] = {{10800, 0}};
+static const IniDefHist kIniDefH41[] = {{10800, 0}};
+static const IniDefHist kIniDefH42[] = {{10800, 0}};
+static const IniDefHist kIniDefH43[] = {{10800, 0}};
+static const IniDefHist kIniDefH44[] = {{10800, 0}, {10872, L"1"}};
 static const IniDefHist kIniDefH45[] = {{10800, 0}, {10870, L"0"}};
-static const IniDefHist kIniDefH46[] = {{10800, 0}, {10870, L"2000"}};
-static const IniDefHist kIniDefH47[] = {{10800, 0}, {10870, L"-1"}};
+static const IniDefHist kIniDefH46[] = {{10800, 0}, {10870, L"0"}};
+static const IniDefHist kIniDefH47[] = {{10800, 0}, {10870, L"0"}};
 static const IniDefHist kIniDefH48[] = {{10800, 0}, {10870, L"0"}};
-static const IniDefHist kIniDefH49[] = {{10800, 0}, {10870, L"60"}};
+static const IniDefHist kIniDefH49[] = {{10800, 0}, {10870, L"0"}};
 static const IniDefHist kIniDefH50[] = {{10800, 0}, {10870, L"0"}};
 static const IniDefHist kIniDefH51[] = {{10800, 0}, {10870, L"0"}};
-static const IniDefHist kIniDefH52[] = {{10800, 0}, {10870, L"1"}};
-static const IniDefHist kIniDefH53[] = {{10800, 0}, {10870, L"0"}};
-static const IniDefHist kIniDefH54[] = {{10800, 0}, {10888, L"1.5"}};
-static const IniDefHist kIniDefH55[] = {{10800, 0}, {10888, L"10"}};
-static const IniDefHist kIniDefH56[] = {{10800, 0}, {10917, L"0"}};
-static const IniDefHist kIniDefH57[] = {{10800, 0}, {10917, L"560"}};
-static const IniDefHist kIniDefH58[] = {{10800, 0}, {10917, L"560"}};
-static const IniDefHist kIniDefH59[] = {{10800, 0}, {20008, L"-1"}};
-static const IniDefHist kIniDefH60[] = {{10800, 0}, {20008, L"-1"}};
-static const IniDefHist kIniDefH61[] = {{10800, 0}, {20008, L"-1"}};
-static const IniDefHist kIniDefH62[] = {{10800, 0}, {20008, L"0"}};
-static const IniDefHist kIniDefH63[] = {{10800, 0}, {20008, L"560"}};
-static const IniDefHist kIniDefH64[] = {{10800, 0}, {20008, L"420"}};
+static const IniDefHist kIniDefH52[] = {{10800, 0}, {10870, L"2000"}};
+static const IniDefHist kIniDefH53[] = {{10800, 0}, {10870, L"-1"}};
+static const IniDefHist kIniDefH54[] = {{10800, 0}, {10870, L"0"}};
+static const IniDefHist kIniDefH55[] = {{10800, 0}, {10870, L"60"}};
+static const IniDefHist kIniDefH56[] = {{10800, 0}, {10870, L"0"}};
+static const IniDefHist kIniDefH57[] = {{10800, 0}, {10870, L"1"}};
+static const IniDefHist kIniDefH58[] = {{10800, 0}, {10870, L"0"}};
+static const IniDefHist kIniDefH59[] = {{10800, 0}, {10888, L"1.5"}};
+static const IniDefHist kIniDefH60[] = {{10800, 0}, {10888, L"10"}};
+static const IniDefHist kIniDefH61[] = {{10800, 0}, {10917, L"0"}};
+static const IniDefHist kIniDefH62[] = {{10800, 0}, {10917, L"560"}};
+static const IniDefHist kIniDefH63[] = {{10800, 0}, {10917, L"560"}};
+static const IniDefHist kIniDefH64[] = {{10800, 0}, {20008, L"-1"}};
+static const IniDefHist kIniDefH65[] = {{10800, 0}, {20008, L"-1"}};
+static const IniDefHist kIniDefH66[] = {{10800, 0}, {20008, L"-1"}};
+static const IniDefHist kIniDefH67[] = {{10800, 0}, {20008, L"0"}};
+static const IniDefHist kIniDefH68[] = {{10800, 0}, {20008, L"560"}};
+static const IniDefHist kIniDefH69[] = {{10800, 0}, {20008, L"420"}};
 static const IniDefKey kIniDefaults[] = {
     {L"ArenaSwap", L"EntryLoadScreen", L"1", kIniDefH0, 2},
     {L"Summon", L"PlayerCantDie", L"0", kIniDefH1, 2},
-    {L"Summon", L"SummonStartsIdle", L"1", kIniDefH2, 1},
-    {L"Summon", L"BossInfiniteHealth", L"1", kIniDefH3, 1},
-    {L"Summon", L"TokoyamiLog", L"1", kIniDefH4, 2},
-    {L"Debug", L"RepeatProbe", L"0", kIniDefH5, 2},
-    {L"Debug", L"PostTrace", L"0", kIniDefH6, 2},
-    {L"Training", L"BossRefillDelayMs", L"2000", kIniDefH7, 2},
-    {L"Dojo", L"Enabled", L"0", kIniDefH8, 1},
-    {L"Dojo", L"EnemyHealthPct", L"100", kIniDefH9, 1},
-    {L"Dojo", L"StartHealthPct", L"100", kIniDefH10, 1},
-    {L"Dojo", L"EnemiesDontDie", L"0", kIniDefH11, 1},
-    {L"Dojo", L"AddRegularEnemies", L"1", kIniDefH12, 1},
-    {L"BossAI", L"AttackCooldownPct", L"100", kIniDefH13, 2},
-    {L"BossAI", L"AttackCooldownScope", L"boss", kIniDefH14, 2},
-    {L"BossAI", L"AttackRecoveryPct", L"100", kIniDefH15, 2},
-    {L"BossAI", L"RushKiBarColors", L"1", kIniDefH16, 2},
-    {L"BossAI", L"GroupTurnLog", L"0", kIniDefH17, 2},
-    {L"BossAI", L"GroupTurnsTogether", L"0", kIniDefH18, 2},
-    {L"BossTree", L"Log", L"0", kIniDefH19, 2},
-    {L"BossTree", L"Edit", L"", kIniDefH20, 2},
-    {L"Practice", L"BossNumbers", L"0", kIniDefH21, 2},
-    {L"Practice", L"BossNumbersX", L"672", kIniDefH22, 2},
-    {L"Practice", L"BossNumbersY", L"66", kIniDefH23, 2},
-    {L"Practice", L"BossHotkeys", L"1", kIniDefH24, 2},
-    {L"Practice", L"BossHotkeysShift", L"1", kIniDefH25, 2},
-    {L"Practice", L"BossKeyRepeat", L"50", kIniDefH26, 2},
-    {L"Practice", L"BossKeyStill", L"49", kIniDefH27, 2},
-    {L"Practice", L"BossKeyKiBreak", L"52", kIniDefH28, 3},
-    {L"Practice", L"BossKeyInfHp", L"53", kIniDefH29, 3},
-    {L"Practice", L"BossKeyInfKi", L"54", kIniDefH30, 3},
-    {L"Practice", L"BossKeyThirdHp", L"51", kIniDefH31, 3},
-    {L"Practice", L"BossKeyDarkNow", L"55", kIniDefH32, 2},
-    {L"Practice", L"BossKeyDarkKeep", L"56", kIniDefH33, 2},
-    {L"Practice", L"PlayerKeyCantDie", L"57", kIniDefH34, 2},
-    {L"Practice", L"BossKeyKill", L"48", kIniDefH35, 2},
-    {L"Practice", L"ArtsProficiencyAlwaysFull", L"0", kIniDefH36, 1},
-    {L"Practice", L"ArtsProficiencyNeverEnds", L"0", kIniDefH37, 1},
-    {L"StyleMeter", L"PadPollFast", L"1", kIniDefH38, 2},
-    {L"BossInsert", L"Enable", L"0", kIniDefH39, 2},
-    {L"BossInsert", L"Mission", L"0", kIniDefH40, 2},
-    {L"BossInsert", L"Chr", L"0", kIniDefH41, 2},
-    {L"BossInsert", L"X", L"0", kIniDefH42, 2},
-    {L"BossInsert", L"Y", L"0", kIniDefH43, 2},
-    {L"BossInsert", L"Z", L"0", kIniDefH44, 2},
-    {L"BossInsert", L"Yaw", L"0", kIniDefH45, 2},
-    {L"BossInsert", L"SettleMs", L"2000", kIniDefH46, 2},
-    {L"BossInsert", L"HpBar", L"-1", kIniDefH47, 2},
-    {L"BossInsert", L"GateProbe", L"0", kIniDefH48, 2},
-    {L"BossInsert", L"GateProbeRadius", L"60", kIniDefH49, 2},
-    {L"BossInsert", L"RewardProbe", L"0", kIniDefH50, 2},
-    {L"BossInsert", L"CollProbe", L"0", kIniDefH51, 2},
-    {L"BossInsert", L"WallRelease", L"1", kIniDefH52, 2},
-    {L"BossInsert", L"TwoBars", L"0", kIniDefH53, 2},
-    {L"ArtsProficiency", L"StepPct", L"1.5", kIniDefH54, 2},
-    {L"ArtsProficiency", L"StepSec", L"10", kIniDefH55, 2},
-    {L"BeyondInfinity", L"On", L"0", kIniDefH56, 2},
-    {L"BeyondInfinity", L"X", L"560", kIniDefH57, 2},
-    {L"BeyondInfinity", L"Y", L"560", kIniDefH58, 2},
-    {L"StoneOfPenance", L"Shogun", L"-1", kIniDefH59, 2},
-    {L"StoneOfPenance", L"Enlightened", L"-1", kIniDefH60, 2},
-    {L"StoneOfPenance", L"Nioh", L"-1", kIniDefH61, 2},
-    {L"KiPulseTrainer", L"On", L"0", kIniDefH62, 2},
-    {L"KiPulseTrainer", L"X", L"560", kIniDefH63, 2},
-    {L"KiPulseTrainer", L"Y", L"420", kIniDefH64, 2},
+    {L"Summon", L"BossInstantReset", L"0", kIniDefH2, 1},
+    {L"Summon", L"BossResetNotice", L"0", kIniDefH3, 1},
+    {L"Summon", L"SummonStartsIdle", L"1", kIniDefH4, 1},
+    {L"Summon", L"BossInfiniteHealth", L"1", kIniDefH5, 1},
+    {L"Summon", L"TokoyamiLog", L"1", kIniDefH6, 2},
+    {L"Debug", L"RepeatProbe", L"0", kIniDefH7, 2},
+    {L"Debug", L"PostTrace", L"0", kIniDefH8, 2},
+    {L"Training", L"BossRefillDelayMs", L"2000", kIniDefH9, 2},
+    {L"Dojo", L"Enabled", L"0", kIniDefH10, 1},
+    {L"Dojo", L"EnemyHealthPct", L"100", kIniDefH11, 1},
+    {L"Dojo", L"StartHealthPct", L"100", kIniDefH12, 1},
+    {L"Dojo", L"EnemiesDontDie", L"0", kIniDefH13, 1},
+    {L"Dojo", L"AddRegularEnemies", L"1", kIniDefH14, 1},
+    {L"BossAI", L"AttackCooldownPct", L"100", kIniDefH15, 2},
+    {L"BossAI", L"AttackCooldownScope", L"boss", kIniDefH16, 2},
+    {L"BossAI", L"AttackRecoveryPct", L"100", kIniDefH17, 2},
+    {L"BossAI", L"RushKiBarColors", L"1", kIniDefH18, 2},
+    {L"BossAI", L"GroupTurnLog", L"0", kIniDefH19, 2},
+    {L"BossAI", L"GroupTurnsTogether", L"0", kIniDefH20, 2},
+    {L"BossTree", L"Log", L"0", kIniDefH21, 2},
+    {L"BossTree", L"Edit", L"", kIniDefH22, 2},
+    {L"Practice", L"BossNumbers", L"0", kIniDefH23, 2},
+    {L"Practice", L"BossNumbersX", L"672", kIniDefH24, 2},
+    {L"Practice", L"BossNumbersY", L"66", kIniDefH25, 2},
+    {L"Practice", L"MoveListKey", L"0", kIniDefH26, 1},
+    {L"Practice", L"KeyMoveList", L"77", kIniDefH27, 1},
+    {L"Practice", L"BossHotkeys", L"1", kIniDefH28, 2},
+    {L"Practice", L"BossHotkeysShift", L"1", kIniDefH29, 2},
+    {L"Practice", L"BossKeyRepeat", L"50", kIniDefH30, 2},
+    {L"Practice", L"BossKeyStill", L"49", kIniDefH31, 2},
+    {L"Practice", L"BossKeyKiBreak", L"52", kIniDefH32, 3},
+    {L"Practice", L"BossKeyInfHp", L"53", kIniDefH33, 3},
+    {L"Practice", L"BossKeyInfKi", L"54", kIniDefH34, 3},
+    {L"Practice", L"BossKeyThirdHp", L"51", kIniDefH35, 3},
+    {L"Practice", L"BossKeyDarkNow", L"55", kIniDefH36, 2},
+    {L"Practice", L"BossKeyDarkKeep", L"56", kIniDefH37, 2},
+    {L"Practice", L"PlayerKeyCantDie", L"57", kIniDefH38, 2},
+    {L"Practice", L"BossKeyKill", L"48", kIniDefH39, 2},
+    {L"Practice", L"ArtsProficiencyAlwaysFull", L"0", kIniDefH40, 1},
+    {L"Practice", L"ArtsProficiencyNeverEnds", L"0", kIniDefH41, 1},
+    {L"Practice", L"BossRhythm", L"0", kIniDefH42, 1},
+    {L"Practice", L"BossRhythmDifficulty", L"1", kIniDefH43, 1},
+    {L"StyleMeter", L"PadPollFast", L"1", kIniDefH44, 2},
+    {L"BossInsert", L"Enable", L"0", kIniDefH45, 2},
+    {L"BossInsert", L"Mission", L"0", kIniDefH46, 2},
+    {L"BossInsert", L"Chr", L"0", kIniDefH47, 2},
+    {L"BossInsert", L"X", L"0", kIniDefH48, 2},
+    {L"BossInsert", L"Y", L"0", kIniDefH49, 2},
+    {L"BossInsert", L"Z", L"0", kIniDefH50, 2},
+    {L"BossInsert", L"Yaw", L"0", kIniDefH51, 2},
+    {L"BossInsert", L"SettleMs", L"2000", kIniDefH52, 2},
+    {L"BossInsert", L"HpBar", L"-1", kIniDefH53, 2},
+    {L"BossInsert", L"GateProbe", L"0", kIniDefH54, 2},
+    {L"BossInsert", L"GateProbeRadius", L"60", kIniDefH55, 2},
+    {L"BossInsert", L"CollProbe", L"0", kIniDefH56, 2},
+    {L"BossInsert", L"WallRelease", L"1", kIniDefH57, 2},
+    {L"BossInsert", L"TwoBars", L"0", kIniDefH58, 2},
+    {L"ArtsProficiency", L"StepPct", L"1.5", kIniDefH59, 2},
+    {L"ArtsProficiency", L"StepSec", L"10", kIniDefH60, 2},
+    {L"BeyondInfinity", L"On", L"0", kIniDefH61, 2},
+    {L"BeyondInfinity", L"X", L"560", kIniDefH62, 2},
+    {L"BeyondInfinity", L"Y", L"560", kIniDefH63, 2},
+    {L"StoneOfPenance", L"Shogun", L"-1", kIniDefH64, 2},
+    {L"StoneOfPenance", L"Enlightened", L"-1", kIniDefH65, 2},
+    {L"StoneOfPenance", L"Nioh", L"-1", kIniDefH66, 2},
+    {L"KiPulseTrainer", L"On", L"0", kIniDefH67, 2},
+    {L"KiPulseTrainer", L"X", L"560", kIniDefH68, 2},
+    {L"KiPulseTrainer", L"Y", L"420", kIniDefH69, 2},
 };
-#define INI_DEFAULTS_N 65
+#define INI_DEFAULTS_N 70

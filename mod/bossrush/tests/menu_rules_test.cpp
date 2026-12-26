@@ -49,7 +49,7 @@ int main() {
     CHECK(rem.find("L\"Rematch\", L\"Enable\"") == std::string::npos && mainc.find("L\"Rematch\", L\"Enable\"") == std::string::npos);
     CHECK(ui.find("L\"Overlay\"") == std::string::npos && mainc.find("L\"General\", L\"Enabled\", 1") == std::string::npos);
     CHECK(rem.find("!brmenu::RemovedSwitch(kConfigSettings[i].section, kConfigSettings[i].key)") != std::string::npos);  // never listed
-    CHECK(pdef.find("brmenu::RemovedSwitch(d.section, d.key)) continue;") != std::string::npos);  // never reset (written)
+    CHECK(pdef.find("&& !brmenu::RemovedSwitch(d.section, d.key)) f(i, d);") != std::string::npos);  // never reset (written)
     // M27: live rows apply at once and never say "restart"
     CHECK(rem.find("bool ApplyLiveSetting(int index, bool log) {") != std::string::npos && rem.find("if (ApplyLiveSetting(index))") != std::string::npos);
     // the mod menu is the only window: no own overlay, key or pad hook, and no Mod menu / Close rows

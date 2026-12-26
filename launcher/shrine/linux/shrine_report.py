@@ -62,7 +62,7 @@ HASH_MAX_FILE = 64 * 1024 * 1024
 GAME_DATA_DIRS = {"archive", "package", "shader_dx12", "movie", "sound", "nioh3mod_shader_dx12"}
 CONFIG_EXT = {".ini", ".yaml", ".yml", ".json", ".toml", ".cfg", ".lua"}
 MOD_TEXT_EXT = {".asi", ".dll", ".ini", ".yaml", ".yml", ".lua", ".json", ".toml", ".cfg", ".txt"}
-BACKUP_RE = re.compile(r"(?i)^Backup/|(^|/)(Nioh3Reports|n3bak|nioh3-update-backups|Nioh3-old-asi-backup|shrine-import-backup-[^/]*)/")
+BACKUP_RE = re.compile(r"(?i)^Backup/|(^|/)(Nioh3Reports|n3bak|nioh3-update-backups|Nioh3-old-asi-backup|shrine-(?:import|settings)-backup-[^/]*)/")
 SKIP_PREFIX = "skipped, pattern not found: "
 
 # selftest overrides

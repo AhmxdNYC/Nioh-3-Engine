@@ -120,7 +120,7 @@ const N3ColorFiltersApi kApi = {
 constexpr uint32_t kGray = 0x0098A3AAu, kYellow = 0x0067B5E5u;  // mod menu cGray / cYellow without alpha
 N3Pk g_kit;
 
-void PgRows(N3Pk*, int, N3PkSink* s) {
+void PgRows(N3Pk* pk, int, N3PkSink* s) {
     AcquireSRWLockShared(&g_lock);
     const colorgrade::Settings st = g_saved;
     ReleaseSRWLockShared(&g_lock);
@@ -132,6 +132,7 @@ void PgRows(N3Pk*, int, N3PkSink* s) {
         else cfrows::ValueText(st, k, t, sizeof t);
         n3pk_row_vc(s, k, kGray, cfrows::kLabels[k], t, cfrows::Value(st, k) ? kYellow : kGray);
     }
+    n3pk_reset_row(s, pk, 0);
 }
 void PgAct(N3Pk*, int, int k, uint32_t a) {
     if (a != N3PG_LEFT && a != N3PG_RIGHT && a != N3PG_ACCEPT) return;
@@ -160,6 +161,29 @@ const char* PgHelp(N3Pk*, int, int k) {
     snprintf(out, sizeof out, "%s %s", cfrows::What(k), g_noteRow == k && g_note[0] ? g_note : cfrows::How(Armed()));
     return out;
 }
+// Reset to defaults (shared/abi/reset_abi.h): every row back to the game's own picture.
+int32_t RsDiffer(int32_t page) {
+    if (page) return -1;
+    AcquireSRWLockShared(&g_lock);
+    const colorgrade::Settings st = g_saved;
+    ReleaseSRWLockShared(&g_lock);
+    int n = 0;
+    for (int k = 0; k < cfrows::kRowN; ++k) n += cfrows::Value(st, k) != 0;
+    return n;
+}
+int32_t RsReset(int32_t) {
+    int failed = 0;
+    AcquireSRWLockExclusive(&g_lock);
+    for (int k = 0; k < cfrows::kRowN; ++k)
+        if (cfrows::Value(g_saved, k) && !WritePrivateProfileStringA("Look", cfrows::kKeys[k], "0", g_ini)) ++failed;
+    g_saved = colorgrade::Settings{};
+    g_iniTime = IniTime();
+    ReleaseSRWLockExclusive(&g_lock);
+    g_noteRow = -1;
+    Bump("reset");
+    return failed;
+}
+const N3ResetOwner kReset = {sizeof kReset, N3RESET_F_HARMLESS, "ColorFilters", "Color Filter", nullptr, RsDiffer, RsReset, nullptr};
 const N3PkDef kPgDef = {PgRows, PgAct, PgHelp, 1};
 N3PK_PROVIDER(CfPages, g_kit, "ColorFilters", "Color Filter")
 
@@ -204,6 +228,7 @@ extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
     Log("color filter %s (saturation %+d, contrast %+d, brightness %+d, warmth %+d, sharpen %d)%s", colorgrade::kFilterNames[c.filter],
         c.saturation, c.contrast, c.brightness, c.warmth, c.sharpen, g_live ? ", [Look] Live = 1" : "");
     n3pk_init(&g_kit, &kPgDef);
+    if (!N3ResetStart(&g_kit.reset, api, &kReset)) Log(N3_RESET_NONE);
     if (NIOH3_CORE_HAS_V4(api) && api->svc_publish) {
         const int a = api->svc_publish(N3_COLORFILTERS_SVC, N3_COLORFILTERS_VERSION, &kApi, (uint32_t)sizeof kApi, "ColorFilters");
         const int b = api->svc_publish("page.ColorFilters", N3PAGES_VERSION, &CfPages_provider, (uint32_t)sizeof CfPages_provider, "ColorFilters");

@@ -3,24 +3,24 @@
 # made by py -I mod/Nioh3EngineFix/tests/golden_ef.py regen; do not edit
 
 ## install, in order
-call   core.ctx_set ef.boot = 1
+call   core.ctx_set start.stage = 1
 log    [info][core] Nioh3EngineFix <version> (built <date>) - native port of the live-tested Nioh 3 engine patches
 log    [warn][core] Nioh3EngineFix (no version: manifest.ini missing) started, on
 log    [warn][crash] the Reports tool is missing: an abort() in this module leaves no crash report
 log    [info][core] OS: native Windows; ini keys set to -1 (auto) resolve by OS:
 log    [info][core]   auto W3_TimeoutMs = 1 (native Windows: Wine: pump poll 3 ms instead of 1 (notes/cpu-hotspots-ally.md row 4); Windows keeps 1)
-call   core.ctx_set ef.boot = 1
+call   core.ctx_set start.stage = 1
 thread
 thread
 log    [info][core] Nioh3.exe at <img+0>: TimeDateStamp 6B223E95 SizeOfImage 567B000 -> known build (3.00.02)
 log    [info][load] PSO: nothing in EngineFix needs PSO creation (no GP2 / SkipFx / FGS3 / FrameCap tracking, VRS capture, PJ or particle twins)
-call   core.ctx_set ef.boot.worker_cap = 0
+call   core.ctx_set start.worker_cap = 0
 call   core.ctx_set loader.ready.EngineFix = 1
 phase  wait round
 phase  wait round
 phase  code readable
-call   core.ctx_set ef.boot.worker_cap = 0
-call   core.ctx_set ef.boot = 2
+call   core.ctx_set start.worker_cap = 0
+call   core.ctx_set start.stage = 2
 log    [info][core] code is decrypted (260 ms after start)
 log    [info][core] game RVAs (rvas.json, 216 entries): 216 resolved by pattern on this build (0 with a hook on them, 0 imports by name), 0 missing, 0 without a pattern (known build only) [0 ms]
 log    [info][core] resolving sites:
@@ -125,8 +125,8 @@ log    [info][fps] GPUOPT: VRS selective=0 GBufferMotion1x1=0 (captured 6/7/8RT 
 log    [info][fps] GPUOPT: VRS ceiling mode=0 (0=off 1=2x2 2=4x4 with Tier2+additional else 2x2 3=selective VrsRate; started off = restart to turn on, started on = menu changes it live)
 log    [warn][fps] GPUOPT: Barriers=0: command-list hooks NOT installed (no per-call cost on the replay thread, #180459); the GPU barrier batching menu row installs them when switched on
 log    [info][load] LoadOnlyCpuFixes = 0 (off, GF/W6/RWb follow their own keys); user GF 0 W6 0 RWb 0
-call   core.ctx_set ef.loader_cap = 10
-call   core.ctx_set ef.boot = 3
+call   core.ctx_set start.loader_cap = 10
+call   core.ctx_set start.stage = 3
 log    [info][menu] PADGUARD: off ([General] PadListGuard = 0) - the pad list walks are stock
 log    [info][menu] PADMAPLOCK: off ([General] PadMapLock = 0) - key map rebuilds and pad walks run unlocked (stock)
 log    [info][core] AICHAINGUARD: off ([General] AiChainGuard = 0) - the boss AI chain copy is stock
@@ -152,7 +152,7 @@ log    [warn][core] PRESENT: the Present tool is missing or too old (Mods\Tools\
 log    [warn][core] TOOLS: the Menu tool is missing or too old: no startup popup and no version note about Engine Fix
 log    [info][core] RB: [General] ReBarNotice = 0 - Resizable BAR check off
 log    [info][core] done: 7 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-call   core.ctx_set ef.boot = 3
+call   core.ctx_set start.stage = 3
 
 ## memory near the game (caves): number, size, hash
 0 1000 61AE8D4D

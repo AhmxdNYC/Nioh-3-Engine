@@ -86,7 +86,7 @@ namespace Shrine {
                 DisplayName = "Arts Proficiency HUD", Description = "Panel with your Arts Proficiency chain time, longest and total AP time this boss run, and the AP level",
                 Category = "HUD & Meters", ReportArea = "training", IniPollMs = 1000, ProfileGroup = "gameplay", DefaultOn = true },
             new ModInfo { Name = "CombatColors", Dll = "Nioh3CombatColors.dll", Dir = "Mods/CombatColors", Order = 162, Hidden = false,
-                DisplayName = "Combat Colors", Description = "Your own colours for Arts Proficiency, the glow of your weapon, the Ki Pulse, the perfect Ki Pulse, the shockwave of heavy attacks, your slashes, your martial arts and your after images, with how long they last, how big they are and an outline, and light along the edge of your weapon, you or the boss",
+                DisplayName = "Combat Colors", Description = "Your own colours for Arts Proficiency, the glow of your weapon, the Ki Pulse, the perfect Ki Pulse, the shockwave of heavy attacks, your slashes, your martial arts, your Guardian Spirit attack and your after images, with how long they last, how big they are and an outline, and light along the edge of your weapon, you or the boss",
                 Category = "QoL & Visuals", ReportArea = "training", IniPollMs = 1000, ProfileGroup = "gameplay", DefaultOn = true },
             new ModInfo { Name = "HeavierMovement", Dll = "Nioh3HeavierMovement.dll", Dir = "Mods/HeavierMovement", Order = 165, Hidden = false,
                 DisplayName = "Heavier Movement", Description = "Less floaty: jumps and falls take less time, jump height stays the same. Also your animation and turn speed, and hit stop. Enemies are not changed",

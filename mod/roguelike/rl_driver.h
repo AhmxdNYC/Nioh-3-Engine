@@ -1,4 +1,4 @@
-// rl_driver.h - Roguelike: the run loop. One run from "Start" to the title screen: the hold on the saves, the arena, the start kit, three doors, the room, its
+// rl_driver.h - Roguelike: the run loop. One run from "Start" until his own character is back: the hold on the saves, the arena, the start kit, three doors, the room, its
 // rewards, take or keep, the next doors, without end until the player dies or leaves. What is offered: rl_run_calc.h. What is decided here without the game:
 // rl_driver_calc.h. What a card does: common/run_cards_*. The rules of a class or a weapon: rl_fx.h. The character: the kit and the hold (rl_ports.h).
 //
@@ -6,7 +6,9 @@
 // find after a room. The character is read instead (RlKit::own), and what is offered follows from it.
 //
 // THE RULE: nothing of the player is touched unless the hold says "ready" (saves protected, his own things put away). Without the hold or the kit a run does not
-// start. Once it began there is one way out, whatever happens: RlEnd -> everything of ours off -> the hold's end -> the title. The driver never travels.
+// start. Once it began there is one way out, whatever happens: RlEnd -> everything of ours off -> the hold's end -> his own character. The driver never travels.
+// Between two runs (kRlRest): a death that was caught leaves him standing in the arena, healed, with the hold as it is. A new run with a class starts from there;
+// "My build" needs his own character back first, because the run changed it.
 //
 // Threads: the worker (RlTick, every ~33 ms, also when the mode is off) decides everything. The game thread (RlFrame, Core's tick) carries out the kit's orders,
 // reads where the enemies stand and gives a new enemy the health of the one it stands for. The menu's thread only leaves a wish (RlAsk*) and reads RlLook.
@@ -25,10 +27,11 @@ RlPorts g_ports;
 
 struct RlActs {  // the arenas of the run (rl_acts.h): the one he is in and its map, the one he goes to and the door that leads there
     uint32_t maps = 0; int here = 0, map = 0, to = 0, door = 0, act = 0, fails = 0; uint64_t saidAt = 0;
+    bool stay = false;  // the act's own map did not come: its rooms are on the map he is on
 };
 struct RlRun {
     int state = kRlOff; uint64_t since = 0;
-    int code = 0, cls = 0, pick[2] = {-1, -1}, tier = 0;
+    int code = 0, cls = 0, pick[2] = {-1, -1}, tier = 0, spirit = 0;
     rl::Run r; rl::FightNow f;
     bool fighting = false;       // somebody stands there: the cards and the clock of the room run
     uint64_t roomMs = 0, runMs = 0;
@@ -45,8 +48,11 @@ struct RlRun {
     bool told[rl::kArtDefs] = {};  // an art whose buttons were said at the start of a room
     int choice = 0;              // how many places wait for the player, 0 = none
     char got[200] = "";          // what the last room gave
+    char kitText[1200] = "";     // what he starts with, a line each: the last look before a run
     uint32_t assist = 0; uint64_t assistAt = 0;  // help seen during the run (common/assist_calc.h)
     char leaveWhy[96] = "";      // for the hold
+    bool onSame = false;         // it began straight after another one, on the same hold
+    rl::Shop shop; int64_t pay = 0, price = 0; uint64_t shopAt = 0;  // shopAt: of the last purchase; pay: goes with the next orders of the kit (rl_shop.h)
     RlEndInfo end;               // the last run that was played
 };
 RlRun g_rl;                      // the worker's
@@ -61,8 +67,10 @@ char g_rlMsg[128] = "";          // the worker's; the last thing that has to be 
 struct { int start = 0, code = 0, cls = 0, sam = -1, nin = -1, tier = 0, take = -1, leave = 0, again = 0; } g_rlWish;  // g_rlViewLock
 RlView RlLook() { AcquireSRWLockShared(&g_rlViewLock); const RlView v = g_rlView; ReleaseSRWLockShared(&g_rlViewLock); return v; }
 void RlLookBuild(rl::Run* out) { AcquireSRWLockShared(&g_rlViewLock); *out = g_rlBuild; ReleaseSRWLockShared(&g_rlViewLock); }
-// cls: rl::kMine = My build. sam, nin: which of the class's three weapons, -1 = asked for in the arena. tier 0..3. code 0 = a new one
+// cls: rl::kMine = My build. sam, nin: which of the eight weapons (rl::StartWeapon), -1 = asked for in the arena. tier 0..3. code 0 = a new one
 bool RlRhythmWant();  // rl_config.h: the boss rhythm for the next run
+int RlSpiritWant();   // rl_config.h: the starting Guardian Spirit pair for the next run
+rl::MetaBonus RlMetaBonusNow();  // rl_meta.h: the upgrades bought for Embers, none when they are off
 void RlAskStart(int code, int cls, int sam, int nin, int tier) {
     AcquireSRWLockExclusive(&g_rlViewLock);
     g_rlWish.start = 1; g_rlWish.code = code; g_rlWish.cls = cls; g_rlWish.sam = sam; g_rlWish.nin = nin; g_rlWish.tier = tier; g_rlWish.leave = g_rlWish.again = 0;
@@ -83,7 +91,7 @@ void RlSay(uint32_t color, const char* fmt, ...) {
 
 // ---- the game thread ----
 struct RlOwn { n3run::PickOwn own; int level = 0, stat[rl::kStats] = {}; bool ok = false; };
-struct RlJob { rl::Orders o; bool readOwn = false; RlOwn own; bool clear = false, look = false, fill = false; bool done[rl::kOrdersMax] = {}; bool cleared = false; bool may[rl::kDefs] = {}; };
+struct RlJob { rl::Orders o; bool readOwn = false; RlOwn own; bool clear = false, again = false, look = false, fill = false; bool done[rl::kOrdersMax] = {}; bool cleared = false; int64_t pay = 0; bool paid = false; bool may[rl::kDefs] = {}; };
 RlJob g_rlJob;                          // the worker's while g_rlJobAt is 0 or 2, the game thread's while it is 1
 volatile LONG g_rlJobAt = 0;            // 0 none, 1 asked, 2 done
 volatile LONG g_rlTickGate = 0;
@@ -114,9 +122,11 @@ void RlOwnRead(RlOwn& o) { o = RlOwn{}; o.ok = g_ports.kit.own && g_ports.kit.ow
 void RlJobRun() {
     RlJob& j = g_rlJob;
     if (j.readOwn) { RlOwnRead(j.own); return; }
-    if (j.clear) j.cleared = g_ports.kit.clear();
-    if (j.look) for (int d = 0; d < rl::kDefs; ++d) { const rl::Def k = rl::DefAt(d); j.may[d] = k.kind == rl::kItCard || g_ports.kit.offers(k.kind, k.gameId); }
+    if (j.clear) j.cleared = g_ports.kit.clear(j.again);
+    if (j.look) for (int d = 0; d < rl::kDefs; ++d) { const rl::Def k = rl::DefAt(d); j.may[d] = k.kind == rl::kItCard || g_ports.kit.offers(k.kind, k.kind == rl::kItSkill ? k.skillId : k.gameId); }
+    if (j.pay) { j.paid = g_ports.kit.pay && g_ports.kit.pay(j.pay); if (!j.paid) return; }
     if (j.o.n && (!j.clear || j.cleared)) g_ports.kit.act(j.o, j.done);
+    if (j.pay) for (int i = 0; i < j.o.n && j.paid; ++i) if (!j.done[i]) { g_ports.kit.pay(-j.pay); j.paid = false; }  // it could not be given: the price comes back in the same moment
     if (j.fill && (!j.clear || j.cleared) && RlMayTouch()) g_trips->refill_parts(RL_OWNER, N3REFILL_BODY | N3REFILL_NINJUTSU);  // the shared refill; never Arts Proficiency
 }
 void RlCombosRead() {  // twice a second: the player may change his controls, or pick up the pad
@@ -127,15 +137,37 @@ void RlCombosRead() {  // twice a second: the player may change his controls, or
     c = rl::Combos{}; if (!g_ports.kit.combos(&c)) c = rl::Combos{};
     AcquireSRWLockExclusive(&g_rlViewLock); g_rlCombos = c; ReleaseSRWLockExclusive(&g_rlViewLock);
 }
+struct RlPurse { int64_t have = 0; bool ok = false, room = false; uint64_t at = 0; };
+RlPurse g_rlPurse; volatile LONG g_rlPurseWant = 0;  // g_rlEyeLock: the game thread's; wanted between the rooms only
+void RlPurseRead() {
+    static uint64_t next = 0; const uint64_t t = GetTickCount64(); RlPurse p;
+    if (!g_rlPurseWant || !g_ports.kit.purse || (t < next && next - t < 1000)) return;
+    next = t + 200;
+    p.ok = RlMayTouch() && g_ports.kit.purse(&p.have, &p.room); p.at = t;
+    AcquireSRWLockExclusive(&g_rlEyeLock); g_rlPurse = p; ReleaseSRWLockExclusive(&g_rlEyeLock);
+}
+volatile LONG g_rlLootLevel = 0;  // of the room, for RlLootRead; 0 = no room yet, or his own character
+void RlLootRead() {  // once a second
+    static uint64_t next = 0; const uint64_t t = GetTickCount64(); int id = 0, is = 0; const int level = (int)g_rlLootLevel;
+    if (!level || !g_ports.kit.above || (t < next && next - t < 2000)) return;
+    next = t + 1000;
+    if (!RlMayTouch() || !g_ports.kit.above(level, rl::kLootOver, &id, &is)) return;
+    rl::Spot at; uint64_t hp = 0, max = 0; const uint64_t me = PlayerChar(); if (me) RlReadActor(me, &at, &hp, &max);
+    Log(RL_OWNER ": item 0x%X of level %d came into the bag in a room of level %d, he stands at %.0f %.0f %.0f: not by way of an enemy of the run", id, is, level, at.x, at.y, at.z);
+}
+#include "rl_moves_read.h"
 void RlFrame(void*) {
     static uint64_t next = 0;
     if (g_rlOwnAt == 1) { RlOwnRead(g_rlOwn); InterlockedExchange(&g_rlOwnAt, 2); }
     if (!g_rlRunGate) return;
-    { uint64_t st = 0; PkBody b{}; const bool ok = PkRead(PlayerChar(), &st, &b); RlDieFrame(GetTickCount64(), ok ? b.hp : 0, ok ? b.max : 0); RlBossMostFrame(GetTickCount64(), ok ? b.hp : 0); }
+    { uint64_t st = 0; PkBody b{}; const bool ok = PkRead(PlayerChar(), &st, &b); if (ok) b.hp = RlHeldFrame(st, b.hp, b.max); RlDieFrame(GetTickCount64(), ok ? b.hp : 0, ok ? b.max : 0); RlBossMostFrame(GetTickCount64(), ok ? b.hp : 0); }
     if (InterlockedCompareExchange(&g_rlJobAt, 1, 1) == 1 && RlMayTouch()) { RlJobRun();  // not ready: it waits, and RlWatch ends the run when that lasts
         InterlockedExchange(&g_rlJobAt, 2); }
     RlFxFrame();
     RlCombosRead();
+    RlMovesRead();
+    RlPurseRead();
+    RlLootRead();
     const uint64_t t = GetTickCount64();
     if (t < next && next - t < 1000) return;
     next = t + 80;
@@ -172,7 +204,7 @@ RlEye RlEyeCopy() { AcquireSRWLockShared(&g_rlEyeLock); const RlEye e = g_rlEye;
 // ---- the kit's orders, from the worker: one list after the other ----
 bool RlJobSend(const rl::Orders& o, bool clear, bool look, bool fill) {
     if (g_rlJobAt) return false;
-    g_rlJob.o = o; g_rlJob.readOwn = false; g_rlJob.clear = clear; g_rlJob.look = look; g_rlJob.fill = fill; g_rlJob.cleared = false;
+    g_rlJob.o = o; g_rlJob.readOwn = false; g_rlJob.clear = clear; g_rlJob.again = g_rl.onSame; g_rlJob.look = look; g_rlJob.fill = fill; g_rlJob.cleared = false; g_rlJob.pay = g_rl.pay; g_rlJob.paid = false; g_rl.pay = 0;
     memset(g_rlJob.done, 0, sizeof g_rlJob.done);
     rl::FitOrders(g_rlJob.o); rl::FitGear(g_rl.r);
     g_rl.doing = g_rlJob.o;
@@ -240,6 +272,7 @@ bool RlDlcKnown(uint64_t now) {
     if (g_rlDlc >= 0) return true;
     uint32_t c[N3_EN_PRELOAD]; int n = 0;
     for (int i = 0; i < rl::kAmbushKinds && n < N3_EN_PRELOAD; ++i) if (rl::AmbushKindAt(i).dlc) c[n++] = rl::AmbushKindAt(i).foe.chr;
+    for (int i = 0; i < rl::kAmbushKinds; ++i) if (const uint32_t d = N3ChrDlcMask(rl::AmbushKindAt(i).foe.chr); d && !(d & RlOwns())) { g_rlDlc = 0; Log(RL_OWNER ": the enemies of the expansion stay away, their DLC is not owned"); return true; }
     if (!g_rlDlcAt) g_rlDlcAt = now;
     const int r = RlLoad(c, n);
     if (r >= 0 && r < n && now - g_rlDlcAt < 20000) return false;
@@ -269,12 +302,13 @@ void RlTools(bool hold) {
 }
 void RlEnd(const char* why, bool died) {
     RlRun& g = g_rl;
-    if (g.state == kRlOff || g.state == kRlLeaving) return;
+    if (g.state == kRlOff || RlOver(g.state)) return;
+    const bool move = g.state == kRlMove;
     const bool ran = RlRuns(g.state) && g.r.phase != rl::kPhNone, begun = g.state >= kRlHold;
     Log(RL_OWNER ": the run ends in room %d (state %d): %s", g.r.room + 1, g.state, why);
     if (ran) {
         if (died) RunCardsDied(g.r.room);
-        RlEndInfo e; e.have = true; e.died = died; e.rooms = g.r.room; e.bosses = g.r.bosses; e.code = g.code; e.cls = g.cls; e.ms = g.runMs;
+        RlEndInfo e; e.have = true; e.died = died; e.rooms = g.r.room; e.bosses = g.r.bosses; e.code = g.code; e.cls = g.cls; e.ms = g.runMs; e.pick[0] = g.pick[0]; e.pick[1] = g.pick[1]; e.spirit = g.spirit;
         e.tier = g.tier; e.rhythm = g.rhythm; e.assist = g.assist; e.at = Ms(); e.no = g.end.no + 1;
         snprintf(e.why, sizeof e.why, "%s", why);
         g.end = e;
@@ -289,7 +323,8 @@ void RlEnd(const char* why, bool died) {
     if (!begun) { RlTools(false); RlSet(kRlOff); return; }
     g.endAsk = Ms();  // at once: the end card tells what happened, and the game's own death is not waited for
     snprintf(g.leaveWhy, sizeof g.leaveWhy, "%s", why);
-    RlSet(kRlLeaving);
+    char w[96] = "";
+    RlSet(died && ran && !move && g_dieGot && g_bosses->counter(N3_BEV_PLAYER_DIED) == g.diedCount && g_ports.hold.state(w, sizeof w) == kHsIn ? kRlRest : kRlLeaving);
 }
 void RlLeavingTick(uint64_t now, bool load) {
     RlRun& g = g_rl; char why[96] = "";
@@ -305,7 +340,7 @@ void RlLeavingTick(uint64_t now, bool load) {
     if (s == kHsLeaving || (now < g.endAsk && !load)) return;
     g.endAsk = now + 1000;
     const int ok = g_ports.hold.end(RL_OWNER, g.leaveWhy);
-    static int lines; if (!ok && lines++ < 30) Log(RL_OWNER ": the way to the title was refused (hold state %d): asked again", s);
+    static int lines; if (!ok && lines++ < 30) Log(RL_OWNER ": the way out was refused (hold state %d): asked again", s);
 }
 
 // ---- the start ----
@@ -323,29 +358,51 @@ const char* RlWhyNot() {  // nullptr = a run may begin
     if (N3OnlineRead()) return "not while you are online";
     return nullptr;
 }
+void RlBegin();
 const char* RlWhyNotMine() {  // the same for his own character
     if (!g_ports.hold.begin_as) return "My build needs a newer Trips tool";
     if (!g_ports.kit.own) return "your own build cannot be read in this version";
     return nullptr;
 }
-void RlStart() {
+void RlStart(bool here) {  // here: straight after a death, on the same hold
     RlRun& g = g_rl;
     AcquireSRWLockExclusive(&g_rlViewLock); auto w = g_rlWish; g_rlWish.start = g_rlWish.again = 0; g_rlWish.take = -1; g_rlWish.leave = 0; ReleaseSRWLockExclusive(&g_rlViewLock);
     if (const char* why = RlWhyNot()) { Log(RL_OWNER ": no start: %s", why); RlSay(cOrange, "No run: %s.", why); return; }
     if (const char* why = w.cls == rl::kMine ? RlWhyNotMine() : nullptr) { Log(RL_OWNER ": no start: %s", why); RlSay(cOrange, "No run: %s.", why); return; }
-    if (w.cls < 0 || w.cls >= rl::kWho || w.sam >= rl::kPicks || w.nin >= rl::kPicks) return;
-    const RlEndInfo last = g.end;
+    if (w.cls < 0 || w.cls >= rl::kWho || w.sam >= rl::kStartPicks || w.nin >= rl::kStartPicks) return;
+    const RlEndInfo last = g.end; const RlActs stood = g.acts;
     g = RlRun{};
-    g.end = last;
+    g.end = last; g.onSame = here;
     g.code = w.code >= 1 && w.code <= rl::kCodeMax ? w.code : RunCardsNewCode();
-    g.cls = w.cls; g.pick[0] = w.sam; g.pick[1] = w.nin; g.tier = rl::Within(w.tier, 0, 3); g.rhythm = RlRhythmWant();
+    g.cls = w.cls; g.pick[0] = w.sam; g.pick[1] = w.nin; g.tier = rl::Within(w.tier, 0, 3); g.rhythm = RlRhythmWant(); g.spirit = RlSpiritWant();
     char ct[8]; InterlockedExchange(&g_rlMine, g.cls == rl::kMine);
     g.acts.maps = RlMaps(); g.acts.here = rl::ArenaOf(g.code, 0, g.acts.maps); g.acts.map = rl::ArenaAt(g.acts.here).map;
-    Log(RL_OWNER ": start: code %s, %s, first arena %s, maps %X", rl::CodeText(g.cls, g.code, ct), rl::ClassAt(g.cls).name, rl::ArenaAt(g.acts.here).name, g.acts.maps);
+    Log(RL_OWNER ": start%s: code %s, %s, first arena %s, maps %X", here ? " right after the last run" : "", rl::CodeText(g.cls, g.code, ct), rl::ClassAt(g.cls).name, rl::ArenaAt(g.acts.here).name, g.acts.maps);
     g_rlMsg[0] = 0;
-    InterlockedExchange(&g_rlJobAt, 0);  // the frame has been off since the last run
+    InterlockedExchange(&g_rlJobAt, 0);  // the frame has been off since the last run, or had nothing to do for half a second
+    if (here) { g.acts.here = stood.here; g.acts.map = stood.map; RlBegin(); return; }  // he is brought to the first arena like to every other, when a door is taken
     RlTools(true);
     RlSet(kRlAsk);
+}
+// ---- between two runs ----
+bool RlHere(int cls) { return g_rl.state == kRlRest && !g_rlMine && cls != rl::kMine && !(g_ports.kit.stays && g_ports.kit.stays()); }
+void RlGoBack(const char* why) { Log(RL_OWNER ": back to his own character: %s", why); g_rl.endAsk = Ms(); RlSet(kRlLeaving); }
+void RlRestTick(uint64_t now, const N3World& w, bool leave) {
+    RlRun& g = g_rl; char why[96] = ""; static uint64_t blind, gone;
+    if (leave) { RlGoBack("he chose it"); return; }
+    if (!On()) { RlGoBack("Roguelike was switched off"); return; }
+    if (g_ports.hold.state(why, sizeof why) != kHsIn) { RlGoBack(why[0] ? why : "the protection of the saves ended"); return; }
+    if (N3OnlineRead()) { RlGoBack("he went online"); return; }
+    if (w.loading) { RlGoBack("the game loaded another place"); return; }
+    if (g_bosses->counter(N3_BEV_PLAYER_DIED) != g.diedCount) { RlGoBack("he died after all"); return; }
+    if (now - g.since < 100) blind = gone = 0;
+    if (w.player && RlMayTouch()) gone = 0; else if (!gone) gone = now; else if (now - gone > 3000) { RlGoBack("the character cannot be touched any more"); return; }
+    if (g_overlay && g_overlay->layer_live && g_overlay->layer_live()) blind = 0; else if (!blind) blind = now; else if (now - blind > 20000) { RlGoBack("nothing can be shown, so nobody can choose"); return; }  // never left standing there without a word
+    AcquireSRWLockShared(&g_rlViewLock); const bool again = g_rlWish.again != 0; const int cls = g_rlWish.cls; ReleaseSRWLockShared(&g_rlViewLock);
+    if (!again) return;
+    if (!RlHere(cls)) { RlGoBack("the new run needs it"); return; }  // the wish stays: it starts by itself then
+    if (g_dieGot == 2 && now - g.since > 500 && w.player && !w.paused && RlMayTouch()) { RlStart(true); if (g.state == kRlRest) RlGoBack("no new run could start"); }
+    else if (now - g.since > 8000 && g_dieGot != 2) RlGoBack("he was not healed");
 }
 void RlAskTick(uint64_t now) {  // before anything is changed: can enemies be given a level, can the kit work, is the arena known
     RlRun& g = g_rl;
@@ -367,19 +424,21 @@ void RlAskTick(uint64_t now) {  // before anything is changed: can enemies be gi
     }
     RlSet(kRlHold);
 }
+void RlBegin() {  // he stands in an arena, the hold is complete
+    RlRun& g = g_rl;
+    if (g.state == kRlOff) g.state = kRlHold;  // whatever goes wrong from here on: the way back
+    g.diedCount = g_bosses->counter(N3_BEV_PLAYER_DIED);
+    RunCardsBegin(true, g.code, true);
+    RlFxHook();
+    if (!RlFrameHook()) { RlEnd("the game's frame is not reachable", false); return; }
+    if (!g_dieIn) { RlEnd("a deadly hit cannot be caught", false); return; }
+    InterlockedExchange(&g_dieGot, 0); InterlockedExchange(&g_dieGate, 1);
+    g.kitStep = 0; RlSet(g.cls == rl::kMine ? kRlKit : kRlPick);
+}
 void RlHoldTick(uint64_t now, const N3World& w) {
     RlRun& g = g_rl; char why[96] = "";
     const int s = g_ports.hold.state(why, sizeof why);
-    if (s == kHsIn && RlMayTouch() && w.player && !w.loading) {
-        g.diedCount = g_bosses->counter(N3_BEV_PLAYER_DIED);
-        RunCardsBegin(true, g.code, true);
-        RlFxHook();
-        if (!RlFrameHook()) { RlEnd("the game's frame is not reachable", false); return; }
-        if (!g_dieIn) { RlEnd("a deadly hit cannot be caught", false); return; }
-        InterlockedExchange(&g_dieGot, 0); InterlockedExchange(&g_dieGate, 1);
-        g.kitStep = 0; RlSet(g.cls == rl::kMine ? kRlKit : kRlPick);
-        return;
-    }
+    if (s == kHsIn && RlMayTouch() && w.player && !w.loading) { g.state = kRlHold; RlBegin(); return; }
     if (s == kHsNone && now - g.since > 1000) { g.state = kRlAsk; RlEnd(why[0] ? why : "it did not begin", false); return; }  // nothing was held: nothing to leave
     if (s == kHsBroken || s == kHsLeaving) { RlEnd(why[0] ? why : "the protection of the saves broke off", false); return; }
     if (now - g.since > 240000 && !w.loading) RlEnd("the arena was not reached", false);
@@ -402,7 +461,7 @@ template <class Face, class More> int RlChoose(uint64_t now, const char* head, c
         if (got == kSawAway) PkHide();
         if (got == kSawNoOverlay) { PkHide(); g_pkPad.seen = false; }  // a button that went down meanwhile takes nothing
         if (got == kSawNothing) {
-            PkView v = RunPickBlank();
+            PkView v = RunPickBlank(); v.half = 1;
             for (int i = 0; i < g.choice; ++i) { const n3run::PickFace f = face(i); PkSet(v, i, f); }
             snprintf(v.head, sizeof v.head, "%s", head); snprintf(v.next, sizeof v.next, "%s", next);
             char ct[8]; snprintf(v.foot, sizeof v.foot, "Run code %s", rl::CodeText(g.cls, g.code, ct));
@@ -413,11 +472,14 @@ template <class Face, class More> int RlChoose(uint64_t now, const char* head, c
     if (take >= 0) { if (!stay) RunPickClose(); g.choice = 0; }
     return take;
 }
+bool RlShopFace(int i, n3run::PickFace* f);  // rl_shop.h
 void RlViewFaces(RlView& v) {  // the same places as rows for the page
-    const RlRun& g = g_rl;
+    const RlRun& g = g_rl; snprintf(v.kit, sizeof v.kit, "%s", g.state == kRlPick && g.pick[0] >= 0 && g.pick[1] >= 0 ? g.kitText : "");
     for (int i = 0; i < g.choice && i < 8; ++i) {
+        if (RlShopFace(i, &v.face[i])) continue;
         if (g.state == kRlDoors && i < 3) { v.face[i] = rl::DoorFace(g.r, i, g.combos); rl::DoorLine(g.r, i, g.combos, v.more[i], sizeof v.more[i]); }
         else if (g.state == kRlGear) v.face[i] = rl::GearFace(g.r, i, g.combos);
+        else if (g.state == kRlPick && g.pick[0] >= 0 && g.pick[1] >= 0) v.face[i] = rl::StartFace(i);
         else if (g.state == kRlPick) v.face[i] = rl::WeaponFace(g.cls, g.pick[0] < 0 ? 0 : 1, i, g.combos);
     }
 }
@@ -435,7 +497,7 @@ bool RlKitTick(const rl::Orders* first, bool start) {
     if (g.kitStep == 0) {
         rl::Orders none;
         if (first && first->n > 0) none = *first;
-        if (!none.n && !start) return true;
+        if (!none.n && !start && !g.pay) return true;
         if (RlJobSend(none, start && g.cls != rl::kMine, start, start)) { g.kitStep = 1; g.kitRounds = 0; g.redraw = false; }
         return false;
     }
@@ -460,7 +522,7 @@ bool RlOwnStart(uint64_t now) {  // My build: read him, then the run begins at h
     if (!g.asked) {
         arms = PkWeapons();
         if ((!arms && now - g.since < 3000) || g_rlJobAt) return false;
-        g_rlJob.readOwn = true; g.asked = true;
+        g_rlJob.readOwn = true; g_rlJob.pay = 0; g.asked = true;
         InterlockedExchange(&g_rlJobAt, 1);
         return false;
     }
@@ -471,42 +533,45 @@ bool RlOwnStart(uint64_t now) {  // My build: read him, then the run begins at h
     g.was = g.r;
     return true;
 }
+#include "rl_shop.h"
 void RlKitStart(uint64_t now) {
     RlRun& g = g_rl; static rl::Orders o;
     if (!RlDlcKnown(now)) return;  // the rooms of the code depend on it
     if (g.cls == rl::kMine) { o.n = 0; if (!RlOwnStart(now)) return; }
     else if (g.kitStep == 0) {
         if (!g_pkCan && now - g.since < 5000) return;  // the cards look at the game first
-        if (!rl::RunStart(g.r, g.code, g.cls, g.pick[0], g.pick[1], o, rl::kLevelCap)) { RlEnd("the run could not be made", false); return; }
+        if (!rl::RunStart(g.r, g.code, g.cls, g.pick[0], g.pick[1], o, rl::kLevelCap, g.spirit, RlMetaBonusNow())) { RlEnd("the run could not be made", false); return; }
         g.was = g.r;
     }
     if (!RlKitTick(&o, true)) return;
+    g.r.noGauge = !(g_ports.kit.gauges && g_ports.kit.gauges());
     { const char* t = g_combat->run_rule(N3ER_RISES, 0); g.r.can.dlc = g_rlDlc > 0; g.r.can.own = RlOwns(); g.r.can.rises = t && t[0]; }  // an older Combat tool has no name for it
     RlBlocks(g.r); RlRedraw(g.r);  // the first doors, now that it is known what can be had
     Log(RL_OWNER ": %s", g.cls == rl::kMine ? "his own build is ready" : "the start kit is on");
-    RlChoice(rl::kDoors);
-    RlSet(kRlDoors);
+    RlToDoors();
 }
 
 // ---- the room ----
+constexpr uint64_t kLookMs = 2000;  // he looks around first: from the moment he sees the arena (the Trips tool says so) nobody comes for so long
 void RlRoom(int door);
 #include "rl_acts.h"
 void RlRoom(int door) {
     RlRun& g = g_rl;
     if (!rl::RunEnter(g.r, door)) return;
     const rl::Room& r = g.r.now; char t[64]; rl::RoomTitle(r, t, sizeof t);
-    rl::FightStart(g.f, r, Ms() + 600);
+    rl::FightStart(g.f, r, Ms() + kLookMs);
     RlLoadRoom(r);
     g.fighting = false; g.roomMs = 0; g.sentAt = 0; g.modsAt = 0; g.bossId = 0; g.bossAt = 0; g.calm = g.barMoved = false;
     const rl::Place at = rl::PlaceOf(r.room);
     n3run::PickRoom(g_pk, r.type == rl::kBoss ? n3run::kFoeBoss : n3run::kFoeGroup);
     RlFxSet(g.r, true);
-    Log(RL_OWNER ": room %d (act %d): %s, level %d, damage %d %%, %d enemies in %d groups, rule %d, %d attack at once", r.room + 1, at.loop + 1, t, r.hard.level, rl::DamageOf(r.hard, g.tier), rl::RoomFoes(r), r.nGroups, r.rule, rl::AttackersOf(at.loop, g.tier));
+    Log(RL_OWNER ": room %d (act %d): %s, level %d, damage %d %%, %d enemies in %d groups, rule %d, %d attack at once", r.room + 1, at.loop + 1, t, r.hard.level, rl::DamageOf(r.hard, g.tier), rl::RoomFoes(r), r.nGroups, r.rule, rl::AttackersOf(r.hard, g.tier));
     RlHitsNew(r.type == rl::kBoss ? 0 : rl::TierAt(rl::kHitMost, g.tier));
     if (r.rule == rl::kRisesAgain) ToastF(cOrange, 9000, "%s: %s", rl::FoeAt(r.leader).name, rl::RuleText(r.rule));  // the door has no room for all of it
     for (int d = 0; d < rl::kArtDefs; ++d) {  // new since the last room: which buttons it is on
         if (!g.r.rank[d] || g.told[d]) continue;
         g.told[d] = true;
+        if (!r.room && g.cls != rl::kMine) continue;  // the six he starts with stood under the choice of the weapons
         if (g.combos.t[d][0]) ToastF(cGreen, 9000, "%s: %s", rl::DefAt(d).name, g.combos.t[d]);
     }
     RlSet(kRlFight);
@@ -527,7 +592,7 @@ void RlCall(const RlEye& eye, uint64_t now) {  // those whose time has come, one
         if (e.state != rl::kFsAsk || now < e.askAt || (there >= most && !e.lead)) continue;  // no room for it yet: it comes as soon as one falls
         if (!e.boss && RlMissing(e.chr)) { rl::NotHere(e, g.f.room, now); continue; }  // this game has no such enemy: left out
         // a second try stands nearer and on another side: where the first one fell through or found no room, nobody can stand
-        const int again = e.tries + e.backs + e.quiets;
+        const int again = e.tries + e.backs + e.quiets + e.fars;
         const float reach = e.boss ? rl::BossReach(e.dist, wide) : (knows && wide) || e.dist < 400.f ? e.dist : 400.f;  // one that is not told about the player only idles from 6 m; a narrow arena has no floor there
         const float dist = again ? reach * (again == 1 ? .8f : .6f) : reach, want = eye.yaw + e.angle + (float)(again * 100);
         const float head = rl::FreeHeading(eye.pos, want, dist < 180.f ? 180.f : dist, others, n); float yaw = head + 180.f;
@@ -585,7 +650,12 @@ void RlFightTick(uint64_t now, const N3World& w, int dt) {
             if (saw != rl::kSawSame) f.idleMs = 0;
             if (saw >= rl::kSawLate) Log(RL_OWNER ": %s %u (id %d) %s: %s", boss ? "boss" : "enemy", chr, id, saw == rl::kSawLate ? "takes too long" : saw == rl::kSawFailed ? "could not come" : "is gone without having died", e.state == rl::kFsLost ? "given up" : e.chr != chr ? "another one comes instead" : "once more");
         }
-        if (fresh && eye.me && rl::FoeStuck(f, i, eye.pos, dt)) {
+        if (fresh && eye.me && rl::FoeAway(f, i, eye.pos, dt)) {
+            Log(RL_OWNER ": enemy %u (id %d) is %.0f cm away (%.0f up) and came no nearer for %d s, %s: brought to you", e.chr, e.id, rl::Flat(e.at, eye.pos), e.at.y - eye.pos.y, e.awayMs / 1000, e.stillMs >= rl::kAwayMs / 2 ? "it stands there" : "it walks about");
+            RlTakeOut(e.id, e.boss);
+            rl::BringBack(e, f.room, now, true);
+            f.idleMs = 0;
+        } else if (fresh && eye.me && rl::FoeStuck(f, i, eye.pos, dt)) {
             Log(RL_OWNER ": enemy %u stands %.0f cm away (%.0f up) and does nothing: brought back", e.chr, rl::Flat(e.at, eye.pos), e.at.y - eye.pos.y);
             RlTakeOut(e.id, e.boss);
             rl::BringBack(e, f.room, now);
@@ -655,7 +725,7 @@ void RlListTick(uint64_t now) {  // the Combat tool: the level of everyone, how 
         const int ok = g_combat->run_set(RL_OWNER, &l);
         static int lines; if (!ok && lines++ < 20) Log(RL_OWNER ": the list of %d enemies (level %d) was refused", l.n, l.level);
         g.sent = l; g.sentAt = now;
-        if (ok && N3_SVC_HAS(g_combat, N3CombatApi, run_attackers)) g_combat->run_attackers(RL_OWNER, rl::AttackersOf(rl::PlaceOf(g.r.now.room).loop, g.tier));
+        if (ok && N3_SVC_HAS(g_combat, N3CombatApi, run_attackers)) g_combat->run_attackers(RL_OWNER, rl::AttackersOf(g.r.now.hard, g.tier));
     }
     bool boss = false; for (int i = 0; i < g.f.n; ++i) boss = boss || (g.f.foe[i].boss && g.f.foe[i].state == rl::kFsHere);
     const bool calm = boss && now - g.bossAt < rl::kBossCalmMs;
@@ -675,7 +745,7 @@ void RlPublish(const N3World& w) {
     if (g.choice) RlViewFaces(v);
     snprintf(v.msg, sizeof v.msg, "%s", g_rlMsg);
     if (g.state == kRlOff) { const char* no = !On() ? "Roguelike is switched off" : RlWhyNot(); snprintf(v.no, sizeof v.no, "%s", no ? no : !w.player || w.loading ? "load your character first" : ""); }
-    AcquireSRWLockExclusive(&g_rlViewLock); v.again = g_rlWish.again != 0; g_rlView = v; g_rlBuild = g.r; ReleaseSRWLockExclusive(&g_rlViewLock);
+    AcquireSRWLockExclusive(&g_rlViewLock); v.again = g_rlWish.again != 0; v.here = g.state == kRlRest && !g_rlMine; g_rlView = v; g_rlBuild = g.r; ReleaseSRWLockExclusive(&g_rlViewLock);
 }
 
 // ---- every pass of the worker ----
@@ -708,6 +778,7 @@ void RlTick(uint64_t now) {
     RlRun& g = g_rl;
     const int dt = last && now > last && now - last < 1000 ? (int)(now - last) : 0;
     last = now;
+    InterlockedExchange(&g_meSafe, g.state == kRlMove);
     N3World w; N3WorldRead(&w);
     AcquireSRWLockExclusive(&g_rlViewLock);
     const bool start = g_rlWish.start != 0, leave = g_rlWish.leave != 0; g_rlWish.leave = 0;
@@ -716,9 +787,10 @@ void RlTick(uint64_t now) {
     const bool again = g_rlWish.again != 0;
     g.combos = g_rlCombos;
     ReleaseSRWLockExclusive(&g_rlViewLock);
-    if (g.state == kRlOff && On()) { RlPortsFind(&g_ports); if (start || (again && w.player && !w.loading && !w.paused && now - g.since > 2000)) RlStart(); }
-    if (leave && g.state != kRlOff && g.state != kRlLeaving) RlEnd("you left it", false);
-    if (g.state != kRlOff && g.state != kRlLeaving && RlWatch(now, w)) {
+    if (g.state == kRlOff && On()) { RlPortsFind(&g_ports); if (start || (again && w.player && !w.loading && !w.paused && now - g.since > 2000)) RlStart(false); }
+    if (g.state == kRlRest) RlRestTick(now, w, leave);
+    else if (leave && g.state != kRlOff && g.state != kRlLeaving) RlEnd("you left it", false);
+    if (g.state != kRlOff && !RlOver(g.state) && RlWatch(now, w)) {
         if (RlRuns(g.state) && g.state != kRlMove && !w.paused) g.runMs += (uint64_t)dt;
         if (RlRuns(g.state) && now - g.assistAt >= 250) {
             g.assistAt = now; const uint32_t m = n3assist::AssistMask(N3AssistRead(g_core, now));
@@ -734,25 +806,32 @@ void RlTick(uint64_t now) {
             case kRlPick: {
                 RlDlcKnown(now);
                 const int style = g.pick[0] < 0 ? 0 : g.pick[1] < 0 ? 1 : 2;
-                if (style == 2) { g.choice = 0; g.kitStep = 0; RlSet(kRlKit); break; }
+                if (style == 2) {  // the last look: all of what he starts with
+                    static rl::StartText kit; static rl::Run room;
+                    if (!g.choice) { rl::StartOf(g.cls, g.pick[0], g.pick[1], g.spirit, g.code, RlMetaBonusNow(), kit, room, o); g.kitText[0] = 0; for (int i = 0, n = 0; i < kit.n && n < (int)sizeof g.kitText; ++i) n += snprintf(g.kitText + n, sizeof g.kitText - (size_t)n, "%s%s", i ? "\n" : "", kit.line[i]); RlChoice(2); g_pkPad.sel = 0; }
+                    const int t = RlChoose(now, "What you start with", rl::ClassAt(g.cls).name, [&](int i) { return rl::StartFace(i); }, [&](int, char* out, int cap) { snprintf(out, (size_t)cap, "%s", g.kitText); });
+                    if (t == 1) g.pick[0] = g.pick[1] = -1; else if (!t) { g.kitStep = 0; RlSet(kRlKit); }
+                    break;
+                }
                 if (!g.choice) RlChoice(rl::kStartPicks);
                 const int t = RlChoose(now, style ? "Your Ninja weapon" : "Your Samurai weapon", rl::ClassAt(g.cls).name, [&](int i) { return rl::WeaponFace(g.cls, style, i, g.combos); },
-                    [&](int, char* out, int cap) { snprintf(out, (size_t)cap, "%s: %s", rl::ClassAt(g.cls).passive, rl::ClassAt(g.cls).text); });
+                    [&](int i, char* out, int cap) { rl::ArtLines(rl::StartWeapon(g.cls, style, i), g.combos, out, cap); });
                 if (t >= 0) g.pick[style] = t;
                 break;
             }
             case kRlKit: RlKitStart(now); break;
             case kRlDoors: {
-                RlLoadDoors();
-                const int t = RlChoose(now, "Choose a door", next, [&](int i) { return rl::DoorFace(g.r, i, g.combos); }, [&](int i, char* out, int cap) { rl::DoorLine(g.r, i, g.combos, out, cap); });
-                if (t >= 0) RlGo(t);
+                RlLoadDoors(); RlShopSee();
+                const int t = RlChoose(now, "Choose a door", next, [&](int i) { n3run::PickFace f; return RlShopFace(i, &f) ? f : rl::DoorFace(g.r, i, g.combos); }, [&](int i, char* out, int cap) { if (i < rl::kDoors) rl::DoorLine(g.r, i, g.combos, out, cap); else RlShopLine(out, cap); }, g_pkPad.sel >= rl::kDoors);
+                if (t >= rl::kDoors) RlShopOpen(); else if (t >= 0) { RunPickClose(); RlGo(t); }
                 break;
             }
+            case kRlShop: RlShopTick(now, next); break;
             case kRlMove: RlMoveTick(now); break;
             case kRlFight: RlFightTick(now, w, dt); break;
             case kRlReward:
                 if (!RlKitTick(nullptr, false)) break;
-                if (g.cls == rl::kMine) { RlBlocks(g.r); g.was = g.r; rl::RunGear(g.r, false, o); ToastF(cGreen, 5000, "%s", g.got); RlChoice(rl::kDoors); RlSet(kRlDoors); break; }  // nothing was found: his own gear stays on
+                if (g.cls == rl::kMine) { RlBlocks(g.r); g.was = g.r; rl::RunGear(g.r, false, o); ToastF(cGreen, 5000, "%s", g.got); RlToDoors(); break; }  // nothing was found: his own gear stays on
                 if (rl::GearAsks(g.r)) ToastF(cGreen, 7000, "%s", g.got);  // the line under the rows is about the weapon then
                 RlChoice(rl::GearRows(g.r), true); RlSet(kRlGear);
                 break;
@@ -762,11 +841,12 @@ void RlTick(uint64_t now) {
                 RlBlocks(g.r);
                 g.was = g.r; rl::RunGear(g.r, t < rl::GearRows(g.r) - 1, o, t == 1);
                 g.kitStep = 0; RlSet(kRlSwap);
-                if (RlKitTick(&o, false)) { RlChoice(rl::kDoors); RlSet(kRlDoors); }
+                if (RlKitTick(&o, false)) RlToDoors();
                 break;
             }
             case kRlSwap: if (!RcCanPress()) PkHide();  // the picture stays up for the doors
-                if (RlKitTick(nullptr, false)) { RlChoice(rl::kDoors); RlSet(kRlDoors); } break;
+                if (RlKitTick(nullptr, false)) RlToDoors();
+                break;
             default: break;
         }
         if (RlRuns(g.state)) { RlCards(); RlListTick(now); RlAheadTick(now); }
@@ -775,7 +855,7 @@ void RlTick(uint64_t now) {
     const bool rules = g.state != kRlOff;
     if ((rules != ruled || (rules && now - ruleAt >= 500)) && N3_SVC_HAS(g_bosses, N3BossesApi, rules_fix)) { g_bosses->rules_fix(RL_OWNER, rules); ruled = rules; ruleAt = now; }
     if (g.state == kRlLeaving) RlLeavingTick(now, w.loading != 0);
-    { const bool here = w.player && !w.loading, run = RlRuns(g.state) && here; InterlockedExchange(&g_rlRunGate, run); InterlockedExchange(&g_rlTickGate, run || (g_rlOwnAt == 1 && here)); }
+    { const bool here = w.player && !w.loading, run = (RlRuns(g.state) || g.state == kRlRest) && here; InterlockedExchange(&g_rlCalm, run && !(g.state == kRlFight && g.fighting)); InterlockedExchange(&g_rlRunGate, run); InterlockedExchange(&g_rlLootLevel, run && RlRuns(g.state) && g.cls != rl::kMine && g.r.phase != rl::kPhNone && g.f.n > 0 ? g.f.room.hard.level : 0); InterlockedExchange(&g_rlPurseWant, run && g.state >= kRlDoors && g.state <= kRlShop && g.state != kRlFight); InterlockedExchange(&g_rlTickGate, run || (g_rlOwnAt == 1 && here)); }
     RunCardsTick(now);
     RlPublish(w);
 }

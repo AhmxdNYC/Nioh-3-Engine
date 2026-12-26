@@ -415,5 +415,5 @@ static void CgFile(const char* dir, const char* trial, const char* to) {  // the
     CgPath(a, dir, trial);
     if (GetFileAttributesA(a) == INVALID_FILE_ATTRIBUTES) return;
     if (to) CgPath(b, dir, to);
-    if (!to || _stricmp(a, b)) CtRetry(a, to ? b : nullptr, MOVEFILE_REPLACE_EXISTING);
+    if (!to || _stricmp(a, b)) if (const DWORD bad = CtRetry(a, to ? b : nullptr, MOVEFILE_REPLACE_EXISTING)) Log("ghost: its file could not be %s (error %lu)", to ? "renamed with the trial" : "deleted with the trial", bad);
 }

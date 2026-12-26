@@ -194,6 +194,20 @@ static int McBuild(void) {
     g_val = val;
     return 1;
 }
+// "Reset this page" (1): every row of the tab. "Reset this mod" (0): what is in this mod's own ini and no manifest row; the other rows count at the mod they belong to
+static int McResets(int32_t page, int i) { return g_val[i].val != g_val[i].def && (page || (i && i <= g_n && g_sw[i - 1] < 0)); }
+static int32_t McDiffer(int32_t page) {
+    int k = 0;
+    AcquireSRWLockShared(&g_lock);
+    for (int i = 0; i <= g_n + g_ns; ++i) k += McResets(page, i);
+    ReleaseSRWLockShared(&g_lock);
+    return k;
+}
+static int32_t McReset(int32_t page) {
+    for (int i = 0; i <= g_n + g_ns; ++i) if (McResets(page, i)) McPut(i, g_val[i].def);
+    return 0;
+}
+static const N3ResetOwner kResetOwner = {sizeof kResetOwner, 0, MC_MOD, "Mod Combos", NULL, McDiffer, McReset, NULL};
 static DWORD WINAPI McThread(LPVOID p) {
     (void)p;
     for (;;) {
@@ -231,6 +245,7 @@ __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
     if (t) CloseHandle(t); else return N3_CANNOT_WORK(api, "its thread did not start");
     g_mcp = (McPageData){McCount, McGet, McOwn, McAll, McSet, McSwitchHelp, McSettingCount, McSetting, McSettingValue, McSettingPut};
     n3pk_init(&g_mcpKit, &kMcpDef);
+    if (!N3ResetStart(&g_mcpKit.reset, api, &kResetOwner)) MC_LOG(N3_RESET_NONE);
     api->svc_publish("page.ModCombos", N3PAGES_VERSION, &McPages_provider, (uint32_t)sizeof McPages_provider, MC_MOD);
     return 7;
 }

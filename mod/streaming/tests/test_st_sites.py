@@ -8,7 +8,7 @@ r"""test_st_sites.py - Streaming finds its places in the game by itself, on both
     each hooked site is one of the rvas.json addresses;
   * the places EngineFix writes (patches.json) and the places Streaming hooks do not hide each other: no pattern of one mod
     covers bytes the other one writes, except at the groups in SHARED: Streaming finds its addresses right after the code is
-    unpacked and hooks them after EngineFix is done (ef.boot, st_boot_calc.h).
+    unpacked and hooks them after EngineFix is done (start.stage, st_boot_calc.h).
 
 Raw offset == RVA in the dumps. Skips (exit 0) without them."""
 import json

@@ -8,7 +8,7 @@
 #include "n3svc.h"
 
 #define N3_BOSSES_SVC "bosses"
-#define N3_BOSSES_VERSION 6  // v2 (tools batch B): name(); v3: hp_set(); v4: catalogue(); v5: fav_has(), fav_set(); v6: rule ... rules_fix
+#define N3_BOSSES_VERSION 7  // v2 (tools batch B): name(); v3: hp_set(); v4: catalogue(); v5: fav_has(), fav_set(); v6: rule ... rules_fix; v7: rules_before(), rules_before_set()
 
 // caps: what resolved on this game version (a clear bit = "not on this game version" for that part)
 #define N3_BOSSES_CAP_SLOTS 0x1u      // slot table (tool-spawned + registered bosses)
@@ -82,6 +82,7 @@ typedef uint64_t (*N3FwResolveFn)(uint32_t id);
 #define N3_BR_NUMBERS 37       // HP / Ki numbers at the boss bars, 0 / 1
 #define N3_BR_DARK_REALM 38    // a boss with a Dark Realm keeps it up the whole fight, 0 / 1
 #define N3_BR_INSTANT_RESET 39 // a deadly hit starts a mission or field boss fight again, 0 / 1
+#define N3_BR_BEFORE 256       // room for rules_before() with its end
 #define N3_BR_BIT(rule) (1ull << (rule))
 // The mod that carries rules out (Training). set: dir 0 = `value` as given, -1 / 1 = one step left / right from what it is now. Both
 // answer the value that counts now, -1 = not that rule. Called on any thread.
@@ -153,6 +154,12 @@ typedef struct N3BossesApi {
     // A mode in which the rules are not the player's (Roguelike's full run): on = rule() answers the defaults and rule_set refuses. Say it at
     // least once a second; it ends by itself 3 s after the last call.
     void (*rules_fix)(const char* who, int on);
+    // ---- v7 (append only; check N3_SVC_HAS(api, N3BossesApi, rules_before_set) before use) ----
+    // What a pasted code of the Fight options changed, as the page wants it back (its own code, common/fight_code.h): one short text, one for every mode, kept in the tool's
+    // own file. The tool does not look inside. rules_before: its length, 0 = none; out as in catalogue(). rules_before_set: 1 = saved (plain signs, at most
+    // N3_BR_BEFORE - 1 of them), 0 = not. NULL or "" takes it away. Any thread.
+    int (*rules_before)(char* out, int cap);
+    int (*rules_before_set)(const char* text);
 } N3BossesApi;
 N3_SVC_ASSERT_HDR(N3BossesApi);
 

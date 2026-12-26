@@ -1,5 +1,6 @@
 // The Fight options of the Bosses tool (rules_calc.h).
 #include <stdio.h>
+#include <string.h>
 #include "../rules_calc.h"
 static int g_n, g_fail;
 #define CHECK(c) do { ++g_n; if (!(c)) { ++g_fail; printf("FAIL line %d: %s\n", __LINE__, #c); } } while (0)
@@ -17,6 +18,8 @@ int main(void) {
     b.fixAt = 1000; CHECK(BrValue(&b, N3_BR_LOOT, 1500) == 0 && BrSet(&b, N3_BR_LOOT, 0, 0, 1500) < 0 && BrValue(&b, N3_BR_LOOT, 1000 + BR_FRESH_MS + 1) == 1);
     // who carries them out: gone a few seconds after its last word
     b.hostAt = 5000; b.bits = 7; CHECK(BrReady(&b, 6000) == 7 && !BrReady(&b, 5000 + BR_FRESH_MS + 1)); b.hostAt = 0; CHECK(!BrReady(&b, 10));
+    // the text of the way back: plain signs only, and it fits
+    { char s[N3_BR_BEFORE + 1]; memset(s, 'A', sizeof s); s[N3_BR_BEFORE - 1] = 0; CHECK(BrPlain(s) && BrPlain(0) && BrPlain("") && BrPlain("N3FO1-07x") && !BrPlain("a\nb") && !BrPlain("\xE9")); s[N3_BR_BEFORE - 1] = 'A'; s[N3_BR_BEFORE] = 0; CHECK(!BrPlain(s)); }
     printf("rules_calc_test: %d checks, %d failed\n", g_n, g_fail);
     return g_fail != 0;
 }

@@ -18,7 +18,7 @@ sp = rd("bossrush", "one", "menu", "sub_pages_menu.h")
 pd = rd("bossrush", "one", "menu", "page_defaults_menu.h")
 # Training's tab (F-tr)
 tp = rd("training", "menu", "tr_pages.h")
-tpd = rd("training", "menu", "tr_page_defaults.h")  # Training's Reset to defaults (Nioh3Training/tests/tr_page_defaults_test.cpp)
+tpd = rd("training", "menu", "tr_page_defaults.h")  # Training's defaults (Nioh3Training/tests/tr_page_defaults_test.cpp)
 tsp = rd("training", "menu", "tr_sub_pages.h")
 ps = rd("training", "menu", "practice_stats_menu.h")
 trows = rd("training", "menu", "tr_rows_moved.h") + rd("training", "menu", "tr_pages_moved.h")
@@ -55,6 +55,7 @@ def tblock(page):  # Training's ItemsBase (tr_pages.h): 'if (p == uX) {'
 HUBS = ["uRoot", "uPracticeHub", "uPlayer", "uBossVitals"]  # uRoot: Boss Rematch; the other three: Training's tab
 ALLOWED = {
     ("uPracticeHub", "PstAddHubRows"): "Time of day / Weather / Freeze / Step / Reset fight: session controls of different features",
+    ("uPracticeHub", "RhythmAddRows"): "Boss rhythm (Beta): two settings, its switch and its difficulty",
     ("uBossVitals", "BvAddPage"): "the page's own feature (this boss's health and Ki)",
 }
 helper = re.compile(r"\b([A-Z][A-Za-z0-9]*Add[A-Za-z0-9]*(?:Rows|Page))\s*\(")
@@ -99,7 +100,7 @@ for gone in ("uStyle", "uWeapons", "kSubStyle", "kSubWeapons", "PstAddStyleRows"
 for owner, defaults, page, label, title, foot in pages:
     check(page in ids, "%s has no page id" % page)
     check(("if (p == %s)" % page) in owner, "%s lists no rows in SubAddPage" % page)
-    check(page in defaults, "%s has no Reset to defaults case" % page)
+    check(page in defaults, "%s has no defaults to reset" % page)
     check(len(foot) > 20 and title, "%s needs a title and a footer" % page)
 
 # 5. Moved rows keep their ids and helpers (behaviour, ini keys and defaults unchanged).

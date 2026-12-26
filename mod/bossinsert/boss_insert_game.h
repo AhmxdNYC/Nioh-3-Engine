@@ -15,11 +15,8 @@ static BiState g_bi;
 static uint32_t g_bi_h; static int g_bi_slot; static DWORD g_bi_lastLog; static int g_bi_lastWhy = -1;  // g_bi_h: the actor handle once it stands
 static int g_cfg_bi_gp = 0; static float g_cfg_bi_gp_r = 60.0f;  // TASK #154096: [BossInsert] GateProbe / GateProbeRadius
 static int g_bi_gp_ok = -1; static uint64_t g_bi_gp_reg; static BiGp g_bi_gp;  // g_bi_gp_ok: -1 not checked, 0 bytes differ (off), 1 on
-static int g_cfg_bi_rp = 0;  // TASK #154173: [BossInsert] RewardProbe
 static int g_cfg_bi_cp = 0;  // TASK #155136: [BossInsert] CollProbe
 static int g_cfg_bi_wr = 1;  // TASK #155338: [BossInsert] WallRelease (walls the mission switched on go off when the inserted boss dies)
-static int g_bi_rp_ok = -1;  // -1 not installed yet, 0 bytes differ (off), 1 hooks on
-static volatile uint64_t g_bi_rp_actor;  // inserted boss actor while its handle resolves (game thread writes, hooks compare only)
 static uint64_t BiInsertActor(void) { return g_bi_h ? ActorByHandle(g_bi_h) : 0; }  // #154273: pipe 'kill ins' target (game thread)
 static void BiLoadIni(const char* ini) {
     const char* S = "BossInsert";
@@ -35,11 +32,10 @@ static void BiLoadIni(const char* ini) {
     g_cfg_bi_bar = IniClampI(IniInt(S, "HpBar", -1, ini), -1, 1);
     g_cfg_bi_gp = IniBool(S, "GateProbe", 0, ini);
     g_cfg_bi_gp_r = IniClampF(IniF32(S, "GateProbeRadius", "60", ini), 1.0f, 500.0f);
-    g_cfg_bi_rp = IniBool(S, "RewardProbe", 0, ini);
     g_cfg_bi_cp = IniBool(S, "CollProbe", 0, ini);
     g_cfg_bi_wr = IniBool(S, "WallRelease", 1, ini);
     if (!g_cfg_bi) g_bi_cfg.mission = g_bi_cfg.chr = 0;
-    Log("BOSSINSERT (#153750): [BossInsert] Enable %d, Mission 0x%X, Chr %u, at %.0f %.0f %.0f yaw %.1f, SettleMs %d, HpBar %d, GateProbe %d radius %.0f m, RewardProbe %d, CollProbe %d, WallRelease %d (%s)", g_cfg_bi, g_bi_cfg.mission, g_bi_cfg.chr, g_bi_cfg.x, g_bi_cfg.y, g_bi_cfg.z, g_bi_cfg.yaw, g_cfg_bi_settle, g_cfg_bi_bar, g_cfg_bi_gp, g_cfg_bi_gp_r, g_cfg_bi_rp, g_cfg_bi_cp, g_cfg_bi_wr, ini);
+    Log("BOSSINSERT (#153750): [BossInsert] Enable %d, Mission 0x%X, Chr %u, at %.0f %.0f %.0f yaw %.1f, SettleMs %d, HpBar %d, GateProbe %d radius %.0f m, CollProbe %d, WallRelease %d (%s)", g_cfg_bi, g_bi_cfg.mission, g_bi_cfg.chr, g_bi_cfg.x, g_bi_cfg.y, g_bi_cfg.z, g_bi_cfg.yaw, g_cfg_bi_settle, g_cfg_bi_bar, g_cfg_bi_gp, g_cfg_bi_gp_r, g_cfg_bi_cp, g_cfg_bi_wr, ini);
 }
 static int BiInsertAt(uint32_t mission, float x, float y, float z, float yaw, uint32_t chr) {
     BiCfg c = {mission, chr, x, y, z, yaw};
@@ -93,7 +89,7 @@ static void BiBarApply(int a) {
         else BiBarHide(a == BI_CLEAR ? "reload / title" : "given up");
     }
 }
-// Parts, in this order: gate probe, collision probe, wall release, (probe snapshots here), reward probe; then the insert tick.
+// Parts, in this order: gate probe, collision probe, wall release, (probe snapshots here); then the insert tick.
 #include "boss_insert_gateprobe.h"
 #include "boss_insert_collprobe.h"
 #include "boss_insert_wall.h"
@@ -111,12 +107,6 @@ static void BiGateProbeTick(int a, unsigned now) {
     if (g_bi_gp_ok < 0 && (a == BI_SPAWN || a == BI_KEEP)) g_bi_gp_ok = BiGpCheck();
     int snap = BiGpStep(&g_bi_gp, g_bi_gp_ok == 1, a, now);
     if (snap) { BiGateProbe(snap); BiCollProbeSnap(snap); }
-}
-#include "boss_insert_rewardprobe.h"
-static void BiRewardProbeTick(int a) {
-    if (!g_cfg_bi_rp) return;
-    g_bi_rp_actor = g_bi_h ? ActorByHandle(g_bi_h) : 0;  // 0 once the handle is gone: a reused actor address is never taken for ours
-    if (g_bi_rp_ok < 0 && (a == BI_SPAWN || a == BI_KEEP)) g_bi_rp_ok = BiRpInstall();
 }
 static inline __attribute__((always_inline, nodebug)) void BiRearmTick(void) {
     if (InterlockedExchange(&g_bi_pend, 0)) {
@@ -143,7 +133,6 @@ static inline __attribute__((always_inline)) void BiSpawnNow(const BiIn* in, con
     Log("BOSSINSERT mission 0x%X start %u epoch %u: summon chr %u at %.0f %.0f %.0f yaw %.1f -> slot %d%s%s; player %.0f %.0f %.0f", in->ms28, in->ms14, g_bi.epoch, g_bi_cfg.chr, g_bi_cfg.x, g_bi_cfg.y, g_bi_cfg.z, g_bi_cfg.yaw, slot,
         slot > 0 ? "" : g_su ? " (refused: " : " (refused: the Summon tool is not loaded", slot > 0 ? "" : g_su ? (why[0] ? why : "?") : ")", hp ? pp[0] : 0.0f, hp ? pp[1] : 0.0f, hp ? pp[2] : 0.0f);
     BiGateProbeTick(a, in->now);  // TASK #154096: snapshot 1 right after the insert
-    BiRewardProbeTick(a);        // TASK #154173: hooks go in once the boss exists
 }
 // the slot's actor handle once it stands (probes, wall release, the pipe's 'kill ins')
 static void BiSlotTrack(void) {
@@ -176,7 +165,7 @@ static void BossInsertTick(void) {
     // one that is still loading is dropped.
     if (!lg_on() && g_su && g_su->despawn && BiSlotState(0) == N3_BS_LOADING) { g_su->despawn(g_bi_slot, 0); in.prevAlive = 0; }
     int a = BiStep(&g_bi, &in, BiLiveMission(lg_on(), in.prevAlive, g_bi_cfg.mission), (unsigned)g_cfg_bi_settle);
-    if (a != BI_SPAWN) { BiGateProbeTick(a, in.now); BiRewardProbeTick(a); }  // TASK #154096 / #154173 (SPAWN: after CreateDynamic below)
+    if (a != BI_SPAWN) BiGateProbeTick(a, in.now);  // TASK #154096 (SPAWN: after CreateDynamic below)
     if (a == BI_NONE) {
         BiWallReleaseTick();  // TASK #155338
         BiBarApply(BI_NONE);

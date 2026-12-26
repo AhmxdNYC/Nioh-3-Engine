@@ -171,6 +171,11 @@ bool FormCoreToggle(uint32_t id) {
     Log("FormCore %X: menu -> transform=%d (FormCoresOff saved)", id, actual ? 1 : 0);
     return actual;
 }
+int FormCoreDiffer() {  // cores whose choice is not the shipped one
+    int k = g_offN.load();
+    for (int dir = 1; dir <= 2; ++dir) k += g_pendingPick[dir].load() == 0;
+    return k;
+}
 void FormCoreReset() {
     AcquireSRWLockExclusive(&g_coreEditLock);
     g_offN.store(0);

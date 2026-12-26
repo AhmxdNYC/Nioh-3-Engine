@@ -22,6 +22,7 @@
 // Training's boss aggro is Training's own code (training/aggro.h): no host table, no attach, nothing shared with Training.
 #include "../common/game_read.h"
 #include "../common/game_readers.h"
+#include "../common/dlc_read.h"  // the DLCs the player owns
 #include "../shared/pattern_skip.h"
 
 #include "boss_ai_cd.h"   // the [BossAI] knobs: attack cooldown 9BACFC, group turns, attack timer 2757A8, AI timers

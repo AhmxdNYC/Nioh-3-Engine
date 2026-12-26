@@ -34,6 +34,5 @@ const char* ItemGroup(int item);
 void UiFillRow(UiAdd& add, const int* it, int i, bool sel, const char* mk);
 void UiFillFooter(char* footer, size_t nf, const int (&it)[kMaxRows + 4], int n);
 bool FightChange(int item, int dir, char* msg, size_t n);  // a row of the page "Fight options" (menu/sub_pages_menu.h). false = not one
-bool FightReset();
 }  // namespace rematch
 }  // namespace addon

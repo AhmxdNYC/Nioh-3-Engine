@@ -80,12 +80,12 @@ static void CtReadList(const char* dir, CtList* l) {
     qsort(l->it, (size_t)l->n, sizeof *l->it, CtItemCmp);
 }
 
-// A virus scanner or a sync program often holds a file for a moment right after it was written: again for up to half a second. 0 = done, else the error.
+// A virus scanner or a sync program often holds a file for a moment right after it was written: again for up to five seconds (half a second was too short on a busy PC: error 32). 0 = done, else the error.
 static DWORD CtRetry(const char* from, const char* to, DWORD how) {  // to null = delete from
     for (int i = 0;; ++i) {
         if (to ? MoveFileExA(from, to, how) : DeleteFileA(from)) return 0;
         const DWORD e = GetLastError();
-        if (i >= 20 || (e != ERROR_SHARING_VIOLATION && e != ERROR_LOCK_VIOLATION && e != ERROR_ACCESS_DENIED)) return e;
+        if (i >= 200 || (e != ERROR_SHARING_VIOLATION && e != ERROR_LOCK_VIOLATION && e != ERROR_ACCESS_DENIED)) return e;
         Sleep(25);
     }
 }

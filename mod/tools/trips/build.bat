@@ -38,6 +38,9 @@ build\trips_run_test.exe || (echo ERROR: trips_run_test failed & exit /b 1)
 rem another place of the same world, loaded ahead: the rules, the hooks, whole swaps on a made-up game, then every game version we have a dump of
 py -m ziglang cc -target x86_64-windows-gnu -mcx16 -O2 -fms-extensions -Xclang -fasync-exceptions -Wall -Wno-unused-function tests/trips_ahead_test.c -o build/trips_ahead_test.exe -lgdi32 || (echo ERROR: trips_ahead_test did not build & exit /b 1)
 build\trips_ahead_test.exe D:\nioh3-re\exe-dlc2-30002\Nioh3.dump.exe D:\nioh3-re\exe-dlc2-day1\Nioh3.dump.exe D:\nioh3-re\exe-baseline-pre-dlc2-e22c4a63\Nioh3.dump.exe || (echo ERROR: trips_ahead_test failed & exit /b 1)
+rem the way out of a run without the title screen: every call it needs is found on every game version we have a dump of, and one changed byte is "not there"
+py -m ziglang cc -target x86_64-windows-gnu -mcx16 -O2 -fms-extensions -Xclang -fasync-exceptions -Wall -Wno-unused-function tests/trips_own_load_test.c -o build/trips_own_load_test.exe || (echo ERROR: trips_own_load_test did not build & exit /b 1)
+build\trips_own_load_test.exe D:\nioh3-re\exe-dlc2-30002\Nioh3.dump.exe D:\nioh3-re\exe-dlc2-day1\Nioh3.dump.exe D:\nioh3-re\exe-baseline-pre-dlc2-e22c4a63\Nioh3.dump.exe || (echo ERROR: trips_own_load_test failed & exit /b 1)
 rem which "mission cleared" calls are skipped in a trip (shared with Boss Matches), and that nothing of the player's own is
 py -m ziglang cc -target x86_64-windows-gnu -O2 -Wall ../../common/tests/clear_guard_test.c -o build/clear_guard_test.exe || (echo ERROR: clear_guard_test did not build & exit /b 1)
 build\clear_guard_test.exe || (echo ERROR: clear_guard_test failed & exit /b 1)

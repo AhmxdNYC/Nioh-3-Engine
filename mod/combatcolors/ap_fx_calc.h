@@ -43,6 +43,13 @@ static inline int ApFxMartial(uint32_t id) {
     if (id == 10490 || id == 10500 || id == 10510 || id == 10530 || ApFxNear(id) || id == 100362 || id == 100364 || id == 206482 || (id >= 140000 && id < 140100)) return 0;
     return k != 35 && k != 40 && k != 50 && k != 55 && k != 65 && k != 80 && k != 81 && k != 170 && k < 600;
 }
+// The same for the Guardian Spirit attack of the player's (cc_spirit.h). The logs of 12-22 and 12-23 have 17 Eight-Handed Blades: 180805, 180815, 180817 (the
+// blows), 170003 .. 170107 (the light on the body as it starts, 170082 as it ends) start in it every time and at no other time. 10560 has a row of its own (Arts),
+// 1073x and 1074x are on whoever is hit. body = the one who starts it is the spirit itself: what stays on a character is its own light then.
+static inline int ApFxSpirit(uint32_t id, int body) {
+    const uint32_t k = id / 1000; if (id == 10560 || (id >= 10730 && id < 10750)) return 0;
+    return ApFxMartial(id) || k == 170 || (body && (k == 35 || k == 80 || k == 81));
+}
 static inline int ApFxHas(const uint32_t* ids, int n, uint32_t id) { for (int i = 0; i < n; ++i) if (ids[i] == id) return 1; return 0; }
 // Effect log: how often each effect id started with AP on and off. Every start is counted, the first few of each kind get a line.
 enum { APFX_STAT_IDS = 768, APFX_STAT_LINES = 8, APFX_STAT_OWN = 64 };  // more lines for the player's own effects

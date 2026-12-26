@@ -31,6 +31,7 @@ typedef struct {
     int remove;             // enemy_remove asked
     int way, force;         // EN_WAY_*: how it was built; force = the test command's wish (0 = the normal choice)
     int knows;              // N3_EF_KNOWS: EN_KNOW_* (enemies_ready_calc.h)
+    int again; uint64_t tAsk;  // N3_EF_KNOWS: how often it had forgotten the player and was told anew / when it was asked last
     int told;               // the state its group was told last (EnTally)
     float at[4], from[4]; int moved;  // where it stands / where it first stood / the farthest it got from there (cm)
     uint64_t hp, hpMax, tMiss, tFade;

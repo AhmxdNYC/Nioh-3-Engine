@@ -38,6 +38,7 @@ namespace Shrine {
         void AskText(ForgeTextQuestion question, Action<string> then);
         void PickIcon(ForgeIconQuestion question, Action<string> then);   // an empty text: no icon
         void EditPack(ForgePackQuestion question, Action<ForgePackAnswer> then);
+        void Copy(string text, Action<string> then);  // to the clipboard; null: done, else what went wrong
     }
 
     // What the frame around the pages (ForgeShell) needs too.
@@ -45,7 +46,6 @@ namespace Shrine {
         void PickFolder(string title, Action<string> then);              // null: closed without one
         void PickFiles(ForgeFileQuestion question, Action<IList<string>> then);
         void PickSave(ForgeSaveQuestion question, Action<string> then);  // where to save a file; null: closed without one
-        void Copy(string text, Action<string> then);                     // to the clipboard; null: done, else what went wrong
         void ShowText(ForgeText text);
         void ShowReport(ReportForm form);                                // over the page; it stays while form.CanClose is false
         void Close();                                                    // the whole program

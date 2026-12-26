@@ -13,6 +13,7 @@
 #include "../../../shared/n3requires.h"  // report #304: Requires= between mods
 #include "../../../shared/n3autocfg.h"  // tabs from other people's ini/yaml
 #include "modstate_calc.h"
+#include "reset_rows.h"                 // reset to defaults: the manifest rows of every mod
 #include "modcharts.h"                  // Auto PNG reference chart viewer for community mods
 
 namespace modtabs {
@@ -695,6 +696,7 @@ inline void Load() {
         g_mods.push_back(e);
     }
     std::vector<Tab> manifestSubTabs;
+    resetrows::List resets;
     {   // [Hotkey] blocks: built-ins first in load order, then the rest in Plan (folder) order
         std::vector<std::pair<int, HotkeyMod>> hk;
         for (auto& p : n3m::Plan(found, builtin)) {
@@ -716,6 +718,7 @@ inline void Load() {
         if (p.second == n3m::kDuplicate) continue;
         const n3m::Manifest& m = found[p.first].m;
         if (m.internal || IsInternalHelper(m.name)) continue;
+        resets.push_back(resetrows::Of(m, ResolveManifestIni(dir, m), GroupRankOf(m.category) == 2, W));  // HUD & Meters: nothing a run depends on
         if (p.second == n3m::kLoad && (int)g_mods.size() < kModsOnMax) {
             ModEntry e;
             e.name = m.name;
@@ -745,6 +748,7 @@ inline void Load() {
         t.title = Title(m);
         manifestSubTabs.push_back(t);
     }
+    resetrows::Fill(std::move(resets));
     // Stable sort g_mods by category rank so Mods page groups match Mod Forge (EngineFix -> QoL -> HUD -> Combat -> Installed)
     for (size_t i = 1; i < g_mods.size(); ++i) {
         ModEntry cur = g_mods[i];

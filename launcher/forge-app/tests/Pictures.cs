@@ -32,6 +32,10 @@ public class Pictures {
     [InlineData("details-files", 1000, 640)]
     [InlineData("outfits", 1280, 800)]
     [InlineData("outfits", 1920, 1080)]
+    [InlineData("outfits-menu", 1280, 800)]
+    [InlineData("outfits-paste", 1280, 800)]
+    [InlineData("outfits-code", 1280, 800)]
+    [InlineData("outfits-code", 1000, 640)]
     [InlineData("search", 1280, 800)]
     [InlineData("attention", 1200, 800)]
     [InlineData("attention", 1280, 800)]
@@ -183,6 +187,20 @@ public class Pictures {
             case "outfits":
                 Open(Outfits, Other);
                 forge.Row("Crimson Kimono").FlipDetails();
+                break;
+            case "outfits-menu":
+                var outfitDots = window.Seen<Button>().First(b => Equals(ToolTip.GetTip(b), "More for " + Outfits));
+                outfitDots.Flyout!.ShowAt(outfitDots);
+                break;
+            case "outfits-paste" or "outfits-code":  // a friend's: one outfit this game does not have, and other choices
+                var shared = OutfitCode.Now(forge.Session.Root, 2);
+                shared.Outfits[0].Choices = [OutfitCode.ChoiceMark("sash", "Black"), OutfitCode.ChoiceMark("sleeves", "Short")];
+                shared.Outfits.Add(new SharedOutfit { Name = "Autumn Traveler", Print = 7, Slots = 6, Sex = 2 });
+                forge.Mods.Groups.First(g => g.Name == Outfits).Menu().Choose("Paste outfits code...");
+                Setup.Settle();
+                window.KeyTextInput(shared.Write(out _));
+                Setup.Settle();
+                if (scene == "outfits-code") Hands.Press(window, Avalonia.Input.PhysicalKey.Enter);
                 break;
             case "search": forge.Mods.Search = "fra"; break;
             case "attention": forge.Mods.SetFilter("attention"); window.Named<Sidebar>("Side").ShowCategories(true); break;

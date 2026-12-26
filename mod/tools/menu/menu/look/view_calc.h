@@ -252,12 +252,12 @@ inline void HostValue(Row& r) {
     }
     if (StartsWith(v, "A: ")) v = Cap(v.substr(3));
 }
-// the rows of an open fold are drawn inside it: up to the next fold or title, or the page's own "Reset all" row
+// the rows of an open fold are drawn inside it: up to the next fold or title, or the page's own reset row
 inline void NestFolds(std::vector<Row>& rows) {
     bool in = false;
     for (Row& r : rows) {
         if (r.kind == N3MU_ROW_GROUP) in = r.on;
-        else if (r.kind == N3MU_ROW_HEADER || StartsWith(r.label, "Reset all")) in = false;
+        else if (r.kind == N3MU_ROW_HEADER || StartsWith(r.label, "Reset all") || StartsWith(r.label, "Reset this")) in = false;
         else if (in) r.flags |= N3MU_F_CHILD;
     }
 }

@@ -25,8 +25,8 @@ namespace roguelike {
 #include "../rl_page.h"
 #include "../rl_play.h"
 
-enum Scene : int { kScNone = 0, kScAgain, kScCode, kScLeaving, kScPick, kScDoors, kScGear, kScFight, kScHold, kScTwo, kScSecond, kScenes };  // two: both places are full; second: into the empty one
-struct Shot { RlView v; rl::Run r; rl::Records rec; RlCfg c; n3run::PickFace gear[3]; int took = -1, starts = 0, agains = 0, leaves = 0, took3 = -1; char list[256] = "", next[96] = ""; } g_shot;
+enum Scene : int { kScNone = 0, kScAgain, kScCode, kScLeaving, kScPick, kScDoors, kScGear, kScFight, kScHold, kScTwo, kScSecond, kScRest, kScenes };  // two: both places are full; second: into the empty one
+struct Shot { RlView v; rl::Run r; rl::Records rec; RlCfg c; n3run::PickFace gear[3]; rl::Shop shop; int64_t have = 0; int took = -1, starts = 0, agains = 0, leaves = 0, took3 = -1; char list[256] = "", next[96] = ""; } g_shot;
 
 inline rl::Run Played(int code, int cls, int rooms, bool gear) {  // the first door that is a card or an art, every find taken; gear: stops at the next find
     rl::Run r; rl::Orders o; rl::RunStart(r, code, cls, 0, 1, o, rl::kLevelCap);
@@ -41,7 +41,9 @@ inline rl::Run Played(int code, int cls, int rooms, bool gear) {  // the first d
 inline void Faces() {  // as RlViewFaces of the run loop
     Shot& s = g_shot; RlView& v = s.v;
     for (int i = 0; i < v.choice; ++i) {
-        if (v.state == kRlDoors) { v.face[i] = rl::DoorFace(s.r, i, v.combos); rl::DoorLine(s.r, i, v.combos, v.more[i], sizeof v.more[i]); }
+        if (v.state == kRlShop) v.face[i] = rl::ShopFace(s.r, s.shop, i, s.have, true);
+        else if (v.state == kRlDoors && i >= rl::kDoors) v.face[i] = rl::ShopRow(s.r, s.have);
+        else if (v.state == kRlDoors) { v.face[i] = rl::DoorFace(s.r, i, v.combos); rl::DoorLine(s.r, i, v.combos, v.more[i], sizeof v.more[i]); }
         else if (v.state == kRlGear) v.face[i] = s.gear[i];
         else if (v.state == kRlPick) v.face[i] = rl::WeaponFace(v.cls, 0, i, v.combos);
     }
@@ -58,9 +60,10 @@ inline void SetScene(int scene) {
     }
     if (scene == kScCode) s.c.code = 42810;
     if (scene == kScLeaving) { v.state = kRlLeaving; v.again = true; }
+    if (scene == kScRest) { v.state = kRlRest; v.here = true; }
     if (scene == kScHold) v.state = kRlHold;
     if (scene == kScPick) { v.state = kRlPick; v.choice = 8; }
-    if (scene >= kScTwo) {
+    if (scene == kScTwo || scene == kScSecond) {
         s.c.cls = v.cls = rl::kShinobi; v.ms = 734000; v.state = kRlGear; rl::Orders o; s.r = Played(42810, rl::kShinobi, 12, false); const int a = s.r.weapon[0].weapon, b = a == rl::kOdachi ? rl::kSword : rl::kOdachi, f = a == rl::kFists ? rl::kAxe : rl::kFists;
         s.r.second[0] = rl::Item{}; s.r.drop = rl::MakeWeapon(scene == kScTwo ? f : b, 0, 30); s.r.drop.fx = rl::kFxSwapHit; s.r.drop.place = 1;
         if (scene == kScTwo) { rl::WearWeapon(s.r, rl::MakeWeapon(b, 0, 28), o, 1); s.r.drop.place = -1; }

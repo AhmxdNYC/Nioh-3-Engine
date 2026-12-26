@@ -11,7 +11,7 @@ py -I tools\arch\arch.py links -m BossRush   every link of one module; -k kind, 
 py -I tools\arch\arch.py links --mods        only links between two mods, by pair, with what each combo gives the player
 py -I tools\arch\arch.py explain BossRush    what it needs, what needs it, what happens when it is off
 py -I tools\arch\arch.py checks              everything that stops a change from breaking the code, with its last result; --json
-py -I tools\arch\arch.py approvals           what waits for the user's yes, and every yes a commit says it has; --json
+py -I tools\arch\arch.py approvals           what waits for the user's yes, and every yes a commit says it has; --json; --drop-gone
 py -I tools\arch\arch.py snapshot            old versions beside today's: list, show NAME, compare A B, make; --json
 py -I tools\arch\arch.py ui                  the same as a window; or double-click tools\arch\arch-ui.cmd (arch-ui.sh)
 ```
@@ -37,7 +37,7 @@ The window opens on "Full map": every module of this checkout and every link bet
 
 "Mod to mod" has the pairs of mods that use each other, problems first, then the declared combos with what they give the player, then
 pairs linked without a combo. Tools (`Tool=1` in the manifest), menu pages, Core and shared code are not in it; "Full map" and "All links"
-have everything. Engine Fix's extra DLLs count as Engine Fix. The goal is that only declared combos are left there. "One module" has one
+have everything. Engine Fix's extra DLLs count as Engine Fix. The goal is that only declared combos are left there. Its second line counts every link from mod to mod and names them. "One module" has one
 module with its neighbours, and what happens when it is off.
 
 In VS Code, "Architecture: watch links" (Terminal, Run Task) puts the warnings in the Problems panel. It starts with the folder
@@ -60,15 +60,50 @@ once you allow automatic tasks.
 | object | a named pipe, shared memory, event or mutex written in the code of two modules | the same rule as dll |
 | manifest | `Uses=`, `Combo=`, `Requires=` | it names a real module; odd when no code needs it. A module on hold keeps them in `manifest.hold.ini`: same rules, read only while there is no `manifest.ini` |
 
-States: **undeclared** and **one end missing** (a reader without a writer) are problems. **Odd** is worth a look: a writer or an export
+States: **undeclared**, **blocked** (from mod to mod, without the owner's yes) and **one end missing** (a reader without a writer) are problems. **Odd** is worth a look: a writer or an export
 nobody uses, a stale entry. **Cannot be resolved** is a name the source does not show; it is listed, never dropped.
 
 A `Combo=` is a bonus for the player, never a way to make a warning go away. When a mod really needs something from another one, that
 something belongs in a tool.
 
+## From mod to mod
+
+A link from one mod to another needs the project owner's yes, also when it is declared. That holds for every kind in the table: a ctx key, a
+service, an export, a DLL lookup, a switch, a page, a `Combo=` line. `file` and `source` are refused with or without a yes. A link to a tool or to Core needs no yes.
+
+It is there because declaring was not enough. In December 2026 a new Enemy AI read three keys of Training (`6c9db5b76`). The keys were in a shared
+header, so the link counted as declared: a note, 0 problems, committed and built.
+
+The yes is an entry in `tools/arch/mod_links.json`:
+
+```
+{"from": "Roguelike", "to": "Weather", "kind": "service", "name": "weather", "date": "2026-12-25", "words": "<what the owner said>"}
+```
+
+- One entry is one link: kind, both ends and name, compared letter for letter. There are no wildcards. A `*` or `#` in a name is what the scan prints
+  for a part it cannot know. A combo has two entries or more: its `Combo=` line and what the code uses.
+- `check` prints the entry of a blocked link, ready but for the date and the words. The commit with the entry needs `User-approved:` too.
+- When a link goes, its entry goes: an entry without its link fails `check` and the commit, not the build. `approvals --drop-gone` deletes such entries. Taking one out needs no yes.
+- `not_yet_decided` holds the links from before this rule. Nobody approved them. An addition to it is refused like an approval without a yes. After a yes, move the entry to `approved` with date and words.
+- Without the file, or with one that cannot be read, every link from mod to mod is blocked. An older commit without the file is not judged by it.
+- Every check prints one line with the number of these links, how many are blocked, approved and undecided, and which mods they join, also when nothing is wrong.
+
+What gets past it: a lookup whose target is only known at run time (the line counts them), two mods at one game address (listed as `hook`), and a mod that calls itself
+a tool with `Tool=1`. One mod can also leave a value in a tool that only one other mod reads; the scan sees two links to a tool.
+
+**A text file cannot prove who typed it**, no more than the commit message can. Whoever can commit can write an entry with words nobody said. What the file does is make every
+yes one line that the owner can read. A real check needs an account that the contributor does not have. GitHub can do that; it is not set up:
+
+- A `.github/CODEOWNERS` file that names the owner for `/tools/arch/`, `/tools/hooks/`, `/tools/build_link_check.py`, `/mod/shared/link_check.bat` and `/.github/`, and
+  [Require review from Code Owners](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners)
+  on `main`. A pull request that touches one of these files then waits for the owner's approval in the browser. GitHub reads the CODEOWNERS of the branch that is
+  merged into, so a pull request cannot remove itself from the rule.
+- A workflow that runs `arch.py check` as a required check, because hooks only run in a clone that installed them.
+- It helps only where changes come as pull requests and contributors cannot push to `main`. It proves nothing about an AI that works with the owner's own account.
+
 ## What "new" means
 
-New is always a comparison with git; there is no stored baseline and no way to silence a link. A link is its kind, both ends and its
+New is always a comparison with git; there is no stored baseline for it. A link is its kind, both ends and its
 name, so moving code is not new and losing a declaration is.
 
 - `check`, `diff`, the guards and the window compare with where this branch left the main branch: `origin/HEAD`, `origin/main`,
@@ -90,6 +125,8 @@ A message that starts with `STOP: ASK THE USER` is a decision for the user, not 
 | What | Where it is refused | What gets it through |
 |---|---|---|
 | a new undeclared link between modules | building the mod, pre-commit hook, `guard:arch`; `check`, `watch` and the window show it | take the link out (no question), or ask and then declare it |
+| a link from one mod to another without an entry in `mod_links.json` | building the mod, pre-commit hook, `guard:arch` | a shared tool instead (no question), or the owner's yes: the entry and the line in the commit message |
+| a new entry in `mod_links.json` | commit-msg hook, `guard:ask_user` | the user's yes in the commit message |
 | a new `Combo=` between two mods, on either manifest | commit-msg hook, `guard:ask_user` | the user's yes in the commit message |
 | any change to what stops undeclared links | commit-msg hook, `guard:ask_user` | the user's yes in the commit message |
 | a git hook of this clone that is missing, old or changed | both hooks, `guard:ask_user` | `sh tools/hooks/install.sh`, after asking |
@@ -162,7 +199,7 @@ visible), byte patches in generated tables, and which `#if` branch is compiled, 
 `archlib/engine.py` is the only link engine. It runs the guards' own code (`test_links.py`, `test_isolation.py`, `fastrel.py`,
 `clinc.py`) on a file tree held in memory: the working tree, the staged files or a commit. The guards call it for their last lines. Module facts come
 from `owners.json` and the manifests; there is no list of modules in it. `cscan.py` reads the C and C++ text, `report.py` holds every
-message, `live.py` the watching, `server.py` and `ui.html` the window. The window answers on 127.0.0.1 only, needs the random token in
+message, `modlinks.py` the links from mod to mod and their list, `live.py` the watching, `server.py` and `ui.html` the window. The window answers on 127.0.0.1 only, needs the random token in
 its address, writes nothing, and can only open files of the repo. `ARCH_EDITOR="subl {file}:{line}"` picks another editor, `ARCH_NOTIFY=0`
 turns desktop notifications off.
 

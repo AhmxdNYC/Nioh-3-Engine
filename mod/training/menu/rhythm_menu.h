@@ -69,4 +69,3 @@ const char* RhythmHelp(int item) {
     if (item == kItRhythm) return N3_RHYTHM_BETA "The practice boss fights with Boss Rush's rhythm, openings, cancels, damage and speed. Only while he fights back: it waits while a boss stands still or repeats a move.";
     return item == kItRhythmDiff ? "Default = the game's own fight. Veteran, Demon, Nightmare: the same boss as in Boss Rush's One boss, each one faster, harder hitting and with more cancels." : nullptr;
 }
-bool RhythmDefaults() { return TrPagesRhythmCfg(0, 0) == 0 && TrPagesRhythmCfg(1, brush::kDiffVeteran) == brush::kDiffVeteran; }

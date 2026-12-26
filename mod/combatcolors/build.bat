@@ -18,6 +18,9 @@ py -m ziglang cc -target x86_64-windows-gnu -mcx16 -std=c11 -Wall -Wno-unused-fu
 build\cc_look_test.exe || (echo ERROR: cc_look_test failed & exit /b 1)
 py -m ziglang cc -target x86_64-windows-gnu -mcx16 -std=gnu11 -fms-extensions -Xclang -fasync-exceptions -Wall -Wno-unused-function tests/ap_fx_walk_test.c -o build/ap_fx_walk_test.exe || (echo ERROR: ap_fx_walk_test did not build & exit /b 1)
 build\ap_fx_walk_test.exe || (echo ERROR: ap_fx_walk_test failed & exit /b 1)
+rem looks as codes, their file and the page (a stand-in clipboard; files under %%TEMP%%)
+py -m ziglang c++ -target x86_64-windows-gnu -mcx16 -std=c++17 -Wall -Wno-unused-function -Wno-writable-strings tests/cc_codes_test.cpp -o build/cc_codes_test.exe || (echo ERROR: cc_codes_test did not build & exit /b 1)
+build\cc_codes_test.exe || (echo ERROR: cc_codes_test failed & exit /b 1)
 py -m ziglang cc -target x86_64-windows-gnu -mcx16 -shared -O2 -fms-extensions -Xclang -fasync-exceptions -Wall "%~dp0combatcolors.c" -o "%~dp0build\Nioh3CombatColors.dll" -lgdi32 -lmsimg32 -lole32 || exit /b 1
 echo built %~dp0build\Nioh3CombatColors.dll
 exit /b 0

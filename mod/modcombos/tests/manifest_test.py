@@ -12,7 +12,7 @@ from own_manifest import MOD_DIR, Manifest, combo_lines  # noqa: E402
 m = Manifest(__file__)
 m.is_mod("ModCombos")
 m.check(not m.tool and not m.internal and m.on(m.mod, "livetoggle"), "a mod of its own with a card and a live switch")
-m.check(not {"combo", "requires", "uses"} & set(m.mod), "it needs no other mod")
+m.check(not {"combo", "requires"} & set(m.mod) and m.mod.get("uses") == "Menu", "it needs no other mod, only the Menu tool (\"Reset to defaults\")")
 row = m.one(m.rows, "key", "All")
 m.check(row.get("section") == "Combos" and row.get("type") == "toggle" and row.get("default") == "1", "All combos: a switch in [Combos], on")
 ini = configparser.ConfigParser()

@@ -96,7 +96,7 @@ void KeysTick() {
 
 // ---- the tab ----
 constexpr int uSoulCores = 963;  // the root page (Boss Rematch's sub page id, kept)
-constexpr int kItBack = -70, kItPageDefaults = -69;
+constexpr int kItBack = -70;
 constexpr int kItCc = 0xF4202;  // human 2026-12-10 / TASK #197465: crouch cancel trainer row ([CrouchCancel] On)
 constexpr int kItDmg = 0xF4203;  // + SCD_SUMMON / SCD_FORM: soul core damage in % (soul_damage_game.h)
 bool IsDmg(int item) { return item == kItDmg + SCD_SUMMON || item == kItDmg + SCD_FORM; }
@@ -105,8 +105,8 @@ int Items(int* out, int cap) {
     int n = 0;
     auto add = [&](int id) { if (n < cap) out[n++] = id; };
     const int p = pk::Page();
-    if (p == uSoulTune || p == uSoulTuneAdv) { SctAddPage(p == uSoulTuneAdv, add); add(kItPageDefaults); }  // human #58117
-    else if (p == uScOverlay) { add(kItScOverlay); for (int i = 0; i < kScOvN; ++i) add(kItScOvBase + i); add(kItPageDefaults); }  // TASK #137007
+    if (p == uSoulTune || p == uSoulTuneAdv) { SctAddPage(p == uSoulTuneAdv, add); pk::ResetRows(add, p); }  // human #58117
+    else if (p == uScOverlay) { add(kItScOverlay); for (int i = 0; i < kScOvN; ++i) add(kItScOvBase + i); pk::ResetRows(add, p); }  // TASK #137007
     else if (p == uScEquipList) ScListAddPage(add);  // human #176523
     else {
         ScEqAddRows(add);  // human #129277: Equip core slot / Equip core. Which cores, what they do, then the trainer, and the overlay's look last
@@ -116,7 +116,8 @@ int Items(int* out, int cap) {
         SctAddHubRow(add);  // Soul core tuning
         add(kItCc);  // crouch cancel trainer: wholly Soul Cores' (S25 user ruling), with or without Training
         ScOvAddRows(add);  // overlay on / off, overlay look
-        add(kItPageDefaults);
+        pk::ResetRows(add, p);
+        pk::ResetRows(add, 0);
     }
     if (n >= cap) n = cap - 1;
     out[n++] = kItBack;
@@ -128,7 +129,6 @@ void Title(char* b, size_t n) {
                          : p == uScEquipList ? ScListTitle() : "Soul cores (live, saved)");
 }
 const char* Group(int item) {
-    if (item == kItPageDefaults) return "Page defaults";
     if (item == kItBack) return nullptr;
     if (item == kItSctAdv) return "More";
     const int p = pk::Page();
@@ -148,19 +148,38 @@ void DmgSet(int which, int pct) {
     else if (which == SCD_FORM) snprintf(g_msg, 256, "Soul core transform damage %d %%: the yokai's hits while you are transformed, everywhere. 100 %% = normal. Saved.", v);
     else snprintf(g_msg, 256, "Soul core damage %d %%: the hits of a summoned yokai, everywhere. 100 %% = normal. Saved.", v);
 }
-bool ResetPage() {
-    const int p = pk::Page();
-    if (p == uSoulTune || p == uSoulTuneAdv) SctResetPage(p == uSoulTuneAdv);
-    else if (p == uScOverlay) ScOvPageReset();  // TASK #137007: overlay OFF + look rows back to defaults
-    else { bosslog::SoulCoreFormsSet(1, nullptr); bosslog::FormCoreReset(); for (int i = 0; i < SCD_N; ++i) ScDmgSet(i, ScdDefault(i)); ScCcSet(0); ScOverlayOff(); }  // TASK #137249; each row of the page but the equipped cores
-    Log("SoulCores: page %d defaults restored", p);
-    snprintf(g_msg, 256, "Page defaults restored. Session-only controls stay session-only.");
-    return true;
+// "Reset this page" / "Reset this mod" (shared/abi/reset_abi.h). Equipped cores are not a setting: they stay.
+int HubDiffer() {
+    int k = !bosslog::SoulCoreForms(nullptr) + bosslog::FormCoreDiffer() + (ScCcGet() > 0) + ScOverlayOn();
+    for (int i = 0; i < SCD_N; ++i) k += ScDmgGet(i) != ScdDefault(i);
+    return k;
 }
+int ResetDiffer(int p) {
+    const pk::Quiet q;
+    if (p == uSoulCores) return HubDiffer();
+    if (p == uSoulTune || p == uSoulTuneAdv) return SctDiffer(p == uSoulTuneAdv);
+    if (p == uScOverlay) return ScOvDiffer() + ScOverlayOn();
+    return p ? -1 : HubDiffer() + SctDiffer(false) + SctDiffer(true) + ScOvDiffer();
+}
+int ResetSet(int p) {
+    const pk::Quiet q;
+    if (!p || p == uSoulCores) {
+        bosslog::SoulCoreFormsSet(1, nullptr);
+        bosslog::FormCoreReset();
+        for (int i = 0; i < SCD_N; ++i) ScDmgSet(i, ScdDefault(i));
+        ScCcSet(0);
+    }
+    if (!p || p == uSoulTune) SctReset(false);
+    if (!p || p == uSoulTuneAdv) SctReset(true);
+    if (!p || p == uScOverlay) ScOvReset();
+    if (!p || p == uSoulCores || p == uScOverlay) ScOverlayOff();
+    const int left = ResetDiffer(p);
+    return left > 0 ? left : 0;
+}
+constexpr N3ResetOwner kResetOwner = {sizeof kResetOwner, 0, "SoulCores", "Soul Cores", "Equipped cores stay.", ResetDiffer, ResetSet, nullptr};
 void Row(pk::Add& add, const int* it, int i, bool sel, const char* mk) {
     const int item = it[i];
     if (item == kItBack) { add(sel ? cWhite : cGray, sel, "%s Back   B / Esc / Backspace", mk); return; }
-    if (item == kItPageDefaults) { add(sel ? cWhite : cGray, sel, "%s Reset to defaults   A: reset this page", mk); return; }
     if (item == kItCc) {
         const int v = ScCcGet();
         add(sel ? cWhite : v < 0 ? cDim : cGray, sel, "%s Crouch cancel: %s   A / Left / Right", mk, v < 0 ? "?" : v ? "ON" : "OFF");
@@ -182,8 +201,6 @@ void Footer(char* b, size_t n, const int* it, int count) {
     const char* f = nullptr;
     if (s < 0) f = nullptr;
     else if (item == kItBack) f = "Back to the previous page (B / Esc / Backspace).";
-    else if (item == kItPageDefaults) f = pk::Page() == uSoulCores ? "Transformations, each core's own choice, damage, Crouch cancel and the overlay go back to the defaults. Equipped cores and the other pages stay."
-        : "Restore this page to shipped defaults. Other pages stay unchanged; startup settings apply after restart.";
     else if (item == kItCc) f = "ON: after you cancel a Summoning Seal throw with a crouch, a panel shows how many frames passed from the crouch to your next attack (fewer is better), with your best, average and last 5. OFF by default. Saved.";
     else if (item == kItDmg + SCD_SUMMON) f = "Every soul core used as a summon (fast summon or the game's own): scales the HP damage its yokai deals, everywhere. Transformations use Soul core transform damage. 100% = normal, default 200% (2x). Saved.";
     else if (item == kItDmg + SCD_FORM) f = "Every soul core used as a transformation: scales the HP damage the yokai deals while you are transformed, everywhere. Summons use Soul core damage. 100% = normal, default 400% (4x). Saved.";
@@ -193,12 +210,11 @@ void Footer(char* b, size_t n, const int* it, int count) {
 void Change(int item, int dir) {
     if (item == kItCc) { CcToggle(dir); return; }
     if (IsDmg(item)) { const int w = item - kItDmg; DmgSet(w, ScdStep(ScDmgGet(w), dir)); return; }
-    if (item == kItBack || item == kItPageDefaults) return;  // actions: A only
+    if (item == kItBack) return;  // A only
     SctChange(item, dir);
 }
 bool Act(int item) {
     if (item == kItBack) return pk::detail::BackAct();
-    if (item == kItPageDefaults) { g_confirm = -9; ResetPage(); return false; }
     if (item == kItCc) { CcToggle(0); return false; }
     if (IsDmg(item)) { const int w = item - kItDmg; DmgSet(w, ScdStep(ScDmgGet(w), 0)); return false; }
     SctChange(item, 0);  // human #58117: opens the page / A = one step up
@@ -231,6 +247,7 @@ void ScOverlayLook(int* v) { rematch::ScOverlayLookImpl(v); }
 bool ScMenuOpen() { return pk::MenuOpen(); }
 int ScMenuStart(const Nioh3CoreApi* core) {
     const int tabs = pk::Start(&rematch::kPages, core, rematch::ScLogV);
+    pk::ResetStart(&rematch::kResetOwner, rematch::ScLogV);
     if (!tabs)
         if (HANDLE t = CreateThread(nullptr, 0, rematch::KeysThread, nullptr, 0, nullptr)) CloseHandle(t);
     return tabs;

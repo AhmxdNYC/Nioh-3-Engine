@@ -226,7 +226,7 @@ def once(name, inputs, cmd, product):
 
 def build_host():
     exe = OUT / "golden_host.exe"
-    inputs = [T / "golden_host.cpp"] + [ROOT.parent / p for p in ("n3engine/src/core_api.h", "shared/fp_ctx_keys.h")]
+    inputs = [T / "golden_host.cpp"] + [ROOT.parent / p for p in ("n3engine/src/core_api.h", "shared/abi/present_abi.h", "shared/ef_ctx_keys.h", "shared/abi/start_abi.h")]
     once("host", inputs, r"cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /permissive- /DUNICODE /D_UNICODE tests\golden_host.cpp /Fobuild\golden\ "
          r"/Febuild\golden\golden_host.exe /link dbghelp.lib shell32.lib advapi32.lib user32.lib winhttp.lib", exe)
     return exe

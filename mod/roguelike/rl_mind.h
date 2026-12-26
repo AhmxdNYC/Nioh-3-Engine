@@ -11,7 +11,7 @@ void RlMindTick(uint64_t now) {  // the worker, every pass
     if (!run) told = false;
     if (!run || !RlMindIsOn(now)) { if (on) { on = false; g_mind->want(RL_OWNER, nullptr); } return; }
     const int speed = g.r.phase == rl::kPhNone || !g.r.now.hard.speedPct ? 0 : g.r.now.hard.speedPct + 2 * g.tier;  // as the room's list has it (rl::ListOf)
-    const N3RunMind m = rl::MindOf(g.tier, g.r.phase == rl::kPhNone ? 0 : rl::LoopOf(g.r), speed);
+    const N3RunMind m = rl::MindOf(g.tier, g.r.phase == rl::kPhNone ? 0 : g.r.room, speed);
     if (on && now >= at && now - at < 1000 && !memcmp(&m, &was, sizeof m)) return;
     if (!told) { told = true; const char* const no = rl::MindWhyNot(g_mind->state()); Log(RL_OWNER ": smarter enemies in this run: %s", no ? no : "yes"); }
     on = true; at = now; was = m; g_mind->want(RL_OWNER, &m);

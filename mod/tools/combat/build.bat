@@ -6,7 +6,7 @@ call "%~dp0..\..\shared\link_check.bat" "%~dp0." || exit /b 1
 setlocal
 cd /d "%~dp0"
 if not exist build mkdir build
-for %%T in (combat_calc_test combat_mind_test combat_judge_test rush_speed_test rush_beat_test rush_song_test rush_event_test rush_pick_test rush_mark_test rush_kicolor_test rush_reallevel_test combat_level_test combat_level_game_test decide_test hud_walk_test kistate_test) do (
+for %%T in (combat_calc_test combat_foe_test combat_mind_test combat_judge_test rush_speed_test rush_beat_test rush_song_test rush_event_test rush_pick_test rush_mark_test rush_kicolor_test rush_reallevel_test combat_level_test combat_level_game_test decide_test hud_walk_test kistate_test) do (
   py -m ziglang cc -target x86_64-windows-gnu -mcx16 -fms-extensions -Xclang -fasync-exceptions -fno-sanitize=alignment -Wall tests/%%T.c -o build/%%T.exe || (echo ERROR: %%T did not build & exit /b 1)
   build\%%T.exe || (echo ERROR: %%T failed & exit /b 1)
 )

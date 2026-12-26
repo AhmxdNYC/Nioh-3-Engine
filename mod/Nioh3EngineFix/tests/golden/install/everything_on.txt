@@ -3,13 +3,13 @@
 # made by py -I mod/Nioh3EngineFix/tests/golden_ef.py regen; do not edit
 
 ## install, in order
-call   core.ctx_set ef.boot = 1
+call   core.ctx_set start.stage = 1
 log    [info][core] Nioh3EngineFix <version> (built <date>) - native port of the live-tested Nioh 3 engine patches
 log    [warn][core] Nioh3EngineFix (no version: manifest.ini missing) started, on
 log    [warn][crash] the Reports tool is missing: an abort() in this module leaves no crash report
 log    [info][core] OS: native Windows; ini keys set to -1 (auto) resolve by OS:
 log    [info][core]   auto W3_TimeoutMs = 1 (native Windows: Wine: pump poll 3 ms instead of 1 (notes/cpu-hotspots-ally.md row 4); Windows keeps 1)
-call   core.ctx_set ef.boot = 1
+call   core.ctx_set start.stage = 1
 thread
 thread
 log    [info][core] Nioh3.exe at <img+0>: TimeDateStamp 6B223E95 SizeOfImage 567B000 -> known build (3.00.02)
@@ -22,7 +22,7 @@ write  +3BF0E18 8 bytes {own function}
 log    [info][fps] GIMERGE: IAT hook on sl.interposer.dll!D3D12CreateDevice armed (slot RVA 0x3bf0e18)
 log    [info][fps] GIMERGE: GIProbe=0 (every 300 frames, 30 detail frames) GIMerge=1 (qualify 60 pairs): 1 D3D12CreateDevice import(s) hooked
 log    [info][stream] AS0: superseded by AS (AS_Slots has slot 0)
-call   core.ctx_set ef.boot.worker_cap = 8
+call   core.ctx_set start.worker_cap = 8
 log    [info][stream] POOLOPT: enabled (MeshletCap=4, PoolConsolidate=1 [workers=4, bg=3], HybridPin=1 [SingleCCD=0], PrioFix=1) - arming boot hooks
 log    [info][fps] GPUUP: enabled ([Patches] GpuUploadHeap = 1, MaxMB = auto)
 write  +3BF0E18 8 bytes {own function}
@@ -52,8 +52,8 @@ log    [info][stream] POOLOPT: hook installed AppThreadCreate (+0x5B7434, 7 stol
 write  +3241E80 8 bytes #a324dd29400e {near0+140}
 log    [info][stream] POOLOPT: hook installed CacheThreadCreate (+0x2EF00F8, 5 stolen bytes)
 log    [info][stream] POOLOPT: boot install complete (6 hook(s) active; SizeWorkerPools_ran=12, GameMain=already_init)
-call   core.ctx_set ef.boot.worker_cap = 8
-call   core.ctx_set ef.boot = 2
+call   core.ctx_set start.worker_cap = 8
+call   core.ctx_set start.stage = 2
 log    [info][core] code is decrypted (200 ms after start)
 log    [info][core] game RVAs (rvas.json, 216 entries): 216 resolved by pattern on this build (0 with a hook on them, 0 imports by name), 0 missing, 0 without a pattern (known build only) [0 ms]
 log    [info][core] resolving sites:
@@ -1048,8 +1048,8 @@ log    [info][fps] GPUOPT: VRS ceiling mode=0 (0=off 1=2x2 2=4x4 with Tier2+addi
 log    [info][fps] GPUOPT: Barriers=1 MergeAcrossBinds=1 DropDuplicateUav=1 DropUndoPairs=0 MaxBatch=64 DeferThreads="SynergisticDispatcher" AnyCaller=0 TraceRecords=0 R2a=0 R2b=0 R1=0
 thread
 log    [info][load] LoadOnlyCpuFixes = 0 (off, GF/W6/RWb follow their own keys); user GF 1 W6 1 RWb 1
-call   core.ctx_set ef.loader_cap = 16
-call   core.ctx_set ef.boot = 3
+call   core.ctx_set start.loader_cap = 16
+call   core.ctx_set start.stage = 3
 log    [info][fps] IATS: GetSystemTimeAsFileTime slot RVA 3BF0270 -> <fn:GetSystemTimeAsFileTime> is not loader code, left alone
 log    [info][fps] IATS: Sleep slot RVA 3BF0338 -> <fn:Sleep> is not loader code, left alone
 log    [info][fps] IATS: GetCurrentProcessId slot RVA 3BF0498 -> <fn:GetCurrentProcessId> is not loader code, left alone
@@ -1146,7 +1146,7 @@ log    [warn][core] PRESENT: CbvMirror / SceneBufMirror / CBF / TileBatch are of
 log    [warn][core] TOOLS: the Menu tool is missing or too old: no startup popup and no version note about Engine Fix
 thread
 log    [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-call   core.ctx_set ef.boot = 3
+call   core.ctx_set start.stage = 3
 
 ## memory near the game (caves): number, size, hash
 0 1000 553E045C

@@ -15,6 +15,8 @@ constexpr float kArenasApart = 4000.f;     // cm: two bosses of the game often s
 constexpr float kArenaNarrow = 1000.f;     // cm: a room this narrow is no place for a big boss
 inline const float* ArenaPoint(const rcore::Row& r) { return r.bossOk ? r.boss : r.arenaOk ? r.arena : nullptr; }
 inline bool ArenaRoomy(const rcore::Row& r) { return !(r.boxOk && !std::strncmp(r.arenaSrc, "boss_area_box", 13) && std::min(r.box[4], r.box[6]) < kArenaNarrow); }
+// Two places in Edo where the buildings did not appear in the real game, only the bare rough ground (12-25): no run goes there. Yagyu Jubei's is the toad's place
+inline bool ArenaBare(const rcore::Row& r) { for (const char* id : {"RDC12", "RFB96", "RD617"}) if (!std::strcmp(r.id, id)) return true; return false; }
 inline bool ArenaShared(const rcore::Row& a, const rcore::Row& b) {
     const float *p = ArenaPoint(a), *q = ArenaPoint(b);
     return a.world == b.world && (!p || !q || (std::hypot(p[0] - q[0], p[2] - q[2]) < kArenasApart && std::fabs(p[1] - q[1]) < kArenaHeightCm));
@@ -27,7 +29,7 @@ inline std::vector<int> ActPlan(const std::vector<rcore::Row>& rows, const std::
         std::vector<int> v;
         for (int i : open) {
             const rcore::Row& r = rows[(size_t)i];
-            if (r.world != world || !ArenaPoint(r) || !ArenaRoomy(r)) continue;
+            if (r.world != world || !ArenaPoint(r) || !ArenaRoomy(r) || ArenaBare(r)) continue;
             bool again = false; for (int k : v) again = again || ArenaShared(r, rows[(size_t)k]);
             if (!again) v.push_back(i);
         }

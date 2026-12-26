@@ -1,6 +1,7 @@
 // host.h - what One boss (this folder) and the DLL it is part of, Nioh3BossRush.dll, give each other. Nothing else crosses between them.
 #pragma once
 #include <windows.h>
+#include "../../common/reset_client.h"
 
 namespace addon {
 void HostLog(const char* fmt, ...);  // bossrush.cpp: a line into Nioh3BossRush.log
@@ -27,5 +28,9 @@ const char* HostTierHelp();
 const char* HostRhythmNote();        // the line under it, and its help
 const char* HostRhythmHelp();
 void HostTierStep(int dir);
+// ---- "Reset to defaults" (reset_owner.h). page 0 = every setting of One boss's own pages, any thread; else one page, its thread ----
+const N3Reset* HostReset();
+int OneDiffer(int page);             // how many are not at their default, -1 = this page has none
+int OneReset(int page);              // how many could not be set
 const char* StartWhy();              // null = it started, or was never asked to
 }  // namespace addon

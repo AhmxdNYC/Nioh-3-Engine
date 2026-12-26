@@ -6,10 +6,9 @@
 #include <string>
 #include "../../n3engine/src/core_api.h"
 // the clipboard of this test, not the one of whoever builds it
-#define N3_CLIP_TEXT_H
-static std::wstring g_clip; static int g_clipBusy;
-static int n3clip_get(wchar_t* out, int cap) { if (g_clipBusy) return 0; int n = 0; for (; n < cap - 1 && n < (int)g_clip.size(); ++n) out[n] = g_clip[(size_t)n]; out[n] = 0; return n > 0; }
+#include "../../common/tests/codes_fake.h"
 #include "../ct_pages.h"
+static int CtCodeOf(const CtTrial& t, char* out, int cap) { static CtCode w; w.t = t; return codesvc::Write(g_ctpCodes.kind, CtCodeWalk, &w, out, cap); }
 static int g_fail, g_checks;
 #define CHECK(c) do { ++g_checks; if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); ++g_fail; } } while (0)
 static char g_dir[MAX_PATH];
@@ -92,12 +91,12 @@ static void Page() {
     CtpAct(k, CTPG_ONE, CTID_DELETE, N3PG_ACCEPT); CtpAct(k, CTPG_ONE, CTID_DELETE, N3PG_ACCEPT); CHECK(Ordered().what == CTO_DELETE);
     // a code: copied, pasted, looked at, saved
     CtpAct(k, CTPG_ONE, CTID_COPY, N3PG_RIGHT); CHECK(Ordered().what == CTO_NONE); CtpAct(k, CTPG_ONE, CTID_COPY, N3PG_ACCEPT); o = Ordered(); CHECK(o.what == CTO_COPY && !strcmp(o.file, "Sword 1.txt"));
-    static CtTrial t; static CcWork w; static char code[CC_TEXT]; CtErr e = {}; CHECK(CtLoad(g_dir, "Sword 1.txt", &t, &e) && CcWrite(&w, &t, code) > 0);
+    static CtTrial t; static char code[N3CODE_TEXT]; g_ctpCodes = {&codesvc::kCodes, codesvc::Add(&kCtCode)}; CtErr e = {}; CHECK(CtLoad(g_dir, "Sword 1.txt", &t, &e) && CtCodeOf(t, code, sizeof code) > 0);
     auto has = [](const char* s) { for (int i = 0; i < g_s.n; ++i) if (strstr(g_lines[i].text, s)) return 1; return 0; };
-    k->depth = 1; k->page[0] = CTPG_ROOT; g_clip.clear(); CtpAct(k, CTPG_ROOT, CTID_PASTE, N3PG_ACCEPT); CHECK(k->depth == 1 && strstr(k->toast, "no trial code"));
-    g_clip = L"N3CT1-abc"; CtpAct(k, CTPG_ROOT, CTID_PASTE, N3PG_ACCEPT); CHECK(k->depth == 1 && strstr(k->toast, "cut off"));
-    g_clip = L"N3CT7-abc"; CtpAct(k, CTPG_ROOT, CTID_PASTE, N3PG_ACCEPT); CHECK(k->depth == 1 && strstr(k->toast, "newer"));
-    g_clip = L"```"; for (const char* c = code; *c; ++c) g_clip += (wchar_t)*c; g_clip += L"```";
+    k->depth = 1; k->page[0] = CTPG_ROOT; fakeclip::Set(L""); CtpAct(k, CTPG_ROOT, CTID_PASTE, N3PG_ACCEPT); CHECK(k->depth == 1 && strstr(k->toast, "no code for Combo Trials"));
+    fakeclip::Set(L"N3CT1-abc"); CtpAct(k, CTPG_ROOT, CTID_PASTE, N3PG_ACCEPT); CHECK(k->depth == 1 && strstr(k->toast, "cut off"));
+    fakeclip::Set(L"N3CT7-abc"); CtpAct(k, CTPG_ROOT, CTID_PASTE, N3PG_ACCEPT); CHECK(k->depth == 1 && strstr(k->toast, "newer"));
+    { std::wstring s = L"```"; for (const char* c = code; *c; ++c) s += (wchar_t)*c; fakeclip::Set((s + L"```").c_str()); }
     CtpAct(k, CTPG_ROOT, CTID_PASTE, N3PG_LEFT); CHECK(k->depth == 1); CtpAct(k, CTPG_ROOT, CTID_PASTE, N3PG_ACCEPT); CHECK(k->depth == 2 && k->page[1] == CTPG_PASTE && !strcmp(g_ctpNew.title, t.title));
     CHECK(Ordered().what == CTO_NONE); Rows(CTPG_PASTE); CHECK(has("Weapon: Sword") && has("Style: Samurai") && has("Steps: 1") && has("Both stay") && !has("By: ") && !has("Take: "));
     strcpy(g_ctpNew.by, "Hana"); g_ctpNew.s[0].skill = 1; g_ctp.weapon = CtWeapon("Axe"); Rows(CTPG_PASTE); CHECK(has("By: Hana") && has("Take: Sword (you hold: Axe)") && has("Mid Quick 1"));

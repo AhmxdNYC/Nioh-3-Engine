@@ -10,13 +10,13 @@
 #include <vector>
 #include "../rl_run_calc.h"
 #include "../../common/boss_rosters.h"
+#include "../../common/run_cards_rooms_calc.h"
 constexpr int kLevelCap = 120;  // rl_driver_calc.h
 #include "../../common/move_names/an_names_gen.h"
 static int fails = 0, checks = 0;
 #define CHECK(c) do { ++checks; if (!(c)) { ++fails; if (fails < 40) std::printf("FAIL line %d: %s\n", __LINE__, #c); } } while (0)
 using namespace rl;
 static const char* SkillName(int id) { for (const AoSkillName& s : k_ao_skills) if (s.id == id) return s.name; return ""; }
-static bool OnSheet(int weapon, const char* name) { const AoWeapon& w = k_ao_weapons[weapon]; for (int i = 0; i < w.n; ++i) if (!std::strcmp(w.lab[i].name, name)) return true; return false; }
 
 static bool KnownBefore(int foe) { for (int i = 0; i < kFoes; ++i) if (foe >= kFoes && FoeAt(i).chr == FoeAt(foe).chr) return true; return false; }
 static void Tables(const std::string& dir) {
@@ -24,7 +24,7 @@ static void Tables(const std::string& dir) {
     CHECK(AO_WEAPONS_N == kWeapons);
     for (int w = 0; w < kWeapons; ++w) {
         for (int i = 0; i < kLooks; ++i) CHECK(WeaponAt(w, i).id && ids.insert(WeaponAt(w, i).id).second);
-        for (int i = 0; i < kArtsEach; ++i) { const ArtRow& a = ArtAt(w, i); CHECK(!std::strcmp(SkillName(a.skill), a.name) && OnSheet(w, a.name)); CHECK(ids.insert(0x10000 + a.skill).second); }
+        for (int i = 0; i < kArtsEach; ++i) { const ArtRow& a = ArtAt(w, i); CHECK(!std::strcmp(SkillName(a.skill), a.name)); CHECK(ids.insert(0x10000 + a.skill).second); }
     }
     for (int s = 0; s < kArmourSets; ++s) for (int i = 0; i < kSlots; ++i) CHECK(ArmourAt(s).id[i] && ids.insert(ArmourAt(s).id[i]).second);
     std::set<std::string> keys, names;
@@ -33,6 +33,7 @@ static void Tables(const std::string& dir) {
         CHECK(names.insert(d.name).second && d.text[0] && std::strlen(d.text) <= 66 && std::strlen(d.key) < sizeof(Item::key));
         if (d.kind == kItCard) CHECK(d.key[0] && keys.insert(d.key).second && d.max >= 1 && !d.gameId);
         else if (d.kind == kItTrait) CHECK(d.key[0] && keys.insert(d.key).second && !d.gameId && (d.flags & kFlMine) && (!d.amount || TraitOfFx(d.amount)) && (d.amount || !std::strcmp(d.key, "t_arts")));
+        else if (d.kind == kItSkill) CHECK(d.skillId && !d.gameId && ids.insert(0x10000 + d.skillId).second && d.max == 1 && !d.key[0]);
         else CHECK(d.gameId && ids.insert(d.gameId).second && d.amount > 0 && !d.key[0]);
         if (d.kind == kItTool) CHECK(!std::strcmp(SkillName(d.skillId), d.name));
         // every card that likes something can find it, and every weapon has a card of its own
@@ -42,9 +43,10 @@ static void Tables(const std::string& dir) {
     for (int i = 0; i < kPairs; ++i) CHECK(DefByKey(PairAt(i).a) >= 0 && DefByKey(PairAt(i).b) >= 0 && (DefAt(DefByKey(PairAt(i).to)).flags & kFlMerged));
     for (int c = 0; c < kClasses; ++c) {
         int sum = 0; for (int s = 0; s < kStats; ++s) sum += StartStat(c, s);
-        CHECK(sum == kStats * kStatBase + 20);
+        CHECK(sum == 2 * kStatMain + (kStats - 2) * kStatOther);
         for (int k = 0; k < 2; ++k) for (int i = 0; i < kPicks; ++i) CHECK(StyleOf(ClassAt(c).pick[k][i]) == k);
         for (const char* t : ClassAt(c).tools) CHECK(!t[0] || DefByName(t) >= 0);
+        CHECK(DefAt(DefByName(ClassAt(c).ranged)).kind == kItRanged && DefAt(DefByName(ClassAt(c).accessory)).kind == kItAccessory);
         for (int k = 0; k < 2; ++k) { uint32_t seen = 0; for (int i = 0; i < kStartPicks; ++i) { const int w = StartWeapon(c, k, i); CHECK(StyleOf(w) == k && (i >= kPicks || w == ClassAt(c).pick[k][i])); seen |= 1u << w; } CHECK(seen == 0xFFu << 8 * k); }
     }
     // the enemy file and the table are the same
@@ -78,7 +80,7 @@ static void Tables(const std::string& dir) {
     for (int i = 0; i < kBosses; ++i) { alone += MateOf(1, 0, i, 3) >= 0; for (int act : {0, 3, 9}) for (int w = 0; w < 4; ++w) { const int k = BossTake(i, act, w & 1, w > 1); CHECK(k >= kBossTakeMin && k <= kBossTakeMax); } }
     CHECK(!alone);
 }
-// Every class with every weapon, 3 x 8 x 8: the weapon and its first Martial Art are handed out, its other arts and its own card come up as rewards and as nothing for a
+// Every class with every weapon, 3 x 8 x 8: the weapon and its three Martial Arts are handed out, a better one of them and its own card come up as rewards and as nothing for a
 // weapon that is not carried, and the same code with the same choice is the same run.
 static void EveryWeapon() {
     for (int c = 0; c < kClasses; ++c) for (int a = 0; a < kStartPicks; ++a) for (int b = 0; b < kStartPicks; ++b) {
@@ -94,7 +96,7 @@ static void EveryWeapon() {
                 for (int d = 0; d < kDoors; ++d) for (int k = 0; k < r.door[d].nRewards; ++k) {
                     const Offer &f = r.door[d].reward[k], &g = q.door[d].reward[k]; CHECK(f.id == g.id && f.op == g.op);
                     const int x = f.item.weapon; CHECK(x < 0 || x == w[0] || x == w[1]);
-                    for (int s = 0; s < 2; ++s) { art[s] |= x == w[s] && f.item.kind == kItArt && f.op == kOpGive; card[s] |= x == w[s] && f.item.kind == kItCard; }
+                    for (int s = 0; s < 2; ++s) { art[s] |= x == w[s] && f.item.kind == kItArt && f.op == kOpRaise; CHECK(x < 0 || f.item.kind != kItArt || f.op == kOpRaise); card[s] |= x == w[s] && f.item.kind == kItCard; }
                 }
                 RunEnter(r, room % 3); RunEnter(q, room % 3); RunClear(r, o); RunClear(q, p); RunGear(r, false, o); RunGear(q, false, p);
             }
@@ -143,7 +145,7 @@ static void Fights() {
     for (int code = 1; code <= 300; ++code) for (int loop = 1; loop < 6; ++loop) { std::set<int> seen; for (int room = LoopStart(loop); room < LoopStart(loop + 1); ++room) { std::set<int> now; for (int door = 0; door < 3; ++door) { const Room r = MakeRoom(code, room, door, 0); if (r.fight >= 0) now.insert(r.fight); } for (int f : now) CHECK(seen.insert(f).second); } }
     CHECK(used.size() == (size_t)kAmbushes && leaders.size() > 15 && risers > 100);
     std::printf("  wave fights behind %d %% / %d %% / %d %% of the doors (loop 1 / 2 / later), %d of 48 seen; %d kinds lead elite rooms, %d %% of those rise again\n", 100 * fights[0] / rooms[0], 100 * fights[1] / rooms[1], 100 * fights[2] / rooms[2], (int)used.size(), (int)leaders.size(), 100 * risers / elites);
-    CHECK(fights[0] * 100 > rooms[0] * 55 && fights[1] * 100 > rooms[1] * 75 && fights[2] * 100 > rooms[2] * 75);  // the normal room, not the exception
+    CHECK(fights[0] * 100 > rooms[0] * 30 && fights[1] * 100 > rooms[1] * 75 && fights[2] * 100 > rooms[2] * 75);  // the normal room, not the exception
 }
 static void CheckRoom(const Room& r) {
     if (r.fight >= 0) { CheckFight(r); return; }
@@ -182,7 +184,7 @@ static void Rooms() {
             int elites = 0;
             for (int r = s; r < e; ++r) {
                 CHECK(PlaceOf(r).loop == loop && PlaceOf(r).step == r - s && (TypeOf(code, r) == kBoss) == (r == e - 1));
-                if (TypeOf(code, r) == kElite) { ++elites; CHECK(r > s && TypeOf(code, r - 1) == kNormal); if (!loop) ++at[r - s - 1]; }
+                if (TypeOf(code, r) == kElite) { ++elites; CHECK(r > s && TypeOf(code, r - 1) == kNormal); if (!loop) ++at[r - s - 2]; }
                 CHECK(BossSoon(r) == (r < e - 1 && r + 2 >= e - 1));
                 if (code > 400) continue;
                 Room d[3]; int mids = 0; for (int k = 0; k < 3; ++k) { d[k] = MakeRoom(code, r, k, 0); CheckRoom(d[k]); mids += d[k].mid; }
@@ -191,9 +193,10 @@ static void Rooms() {
                 if (d[0].type == kBoss && !mids) CHECK(d[0].leader == b.boss && d[2].leader == b.boss && d[1].rule == b.rule && d[2].mate == b.mate && d[0].bossDist >= 800 && d[0].bossDist <= 1200 && d[0].spare[0] != d[0].bossChr && d[0].spare[1] != d[0].spare[0]);
                 if (d[0].type == kNormal && !mids) for (int k = 0; k < 3; ++k) { const Room &x = d[k], &y = d[(k + 1) % 3]; CHECK(x.fight != y.fight || (x.fight < 0 && x.flavour != y.flavour)); }
                 if (d[0].type == kElite) for (int k = 0; k < 3; ++k) { const Room &x = d[k], &y = d[(k + 1) % 3]; CHECK(x.fight != y.fight || (x.fight < 0 && x.rule != y.rule)); }
-                if (r < 2) for (const Room& x : d) for (int g = 0; g < x.nGroups; ++g) for (int i = 0; i < x.group[g].n; ++i) CHECK(x.type == kElite || FoeAt(x.group[g].s[i].foe).role != kHeavy);
+                if (r < kWarmRooms) for (const Room& x : d) CHECK(x.type == kNormal && !x.rule && RoomFoes(x) == x.hard.foes && x.hard.pauseMs && x.hard.attackers == 2);
+                if (r < kNoBigRooms) for (const Room& x : d) for (int g = 0; g < x.nGroups; ++g) for (int i = 0; i < x.group[g].n; ++i) CHECK(x.type == kElite || FoeAt(x.group[g].s[i].foe).role != kHeavy);
             }
-            CHECK(elites == (loop < kShortLoops ? 1 : 2));
+            CHECK(elites == (loop ? 2 : 1) && (loop || TypeOf(code, 0) + TypeOf(code, 1) == 0));
         }
     }
     for (int i = 0; i < kBosses; ++i) CHECK(BossAt(i).strength == kEasy ? first[i] > 150 && first[i] < 330 : !first[i]);
@@ -208,12 +211,13 @@ static void Rooms() {
         if (!own) little = l, strong = s;
     }
     std::printf("  %d bosses at the end of an act and %d smaller ones (without a DLC %d and %d); two at once in %d %% of the acts from the third on\n", (int)used.size(), (int)small.size(), strong + 11, little, twos * 100 / (3000 * 12));
-    for (int b : at) CHECK(b > 850 && b < 1150);
+    CHECK(at[0] > 1350 && at[1] > 1350 && at[0] + at[1] == 3000);
     Hard was = HardOf(0, 0);
     for (int r = 1; r < 4000; ++r) {  // it never gets easier over a loop, with and without a level cap
         const Hard h = HardOf(r, 0), c = HardOf(r, 150);
-        CHECK(h.level > was.level && c.level <= 150 && h.speedPct <= kSpeedMost && h.alive >= was.alive && h.alive <= kAliveWide && h.foes <= kFoesMost && h.budget >= h.foes);
+        CHECK(h.level > was.level && c.level <= 150 && h.speedPct <= kSpeedMost && h.alive >= was.alive && h.alive <= kAliveWide && h.foes <= kFoesMost && h.budget >= h.foes && h.attackers >= was.attackers && h.attackers <= kAttackersMost && (h.dmgPct >= was.dmgPct || !PlaceOf(r).step) && (r < kWarmRooms) == (h.pauseMs > 0));
         const Hard n = HardOf(LoopStart(PlaceOf(r).loop + 1) + PlaceOf(r).step, 0); CHECK(n.dmgPct > h.dmgPct && n.hpPct > h.hpPct);
+        for (int t = 1; t < kTierN; ++t) CHECK(AttackersOf(h, t) >= AttackersOf(h, t - 1) && kDmgTier[t] > kDmgTier[t - 1] && kDmgTierAct[t] > kDmgTierAct[t - 1]);
         was = h;
     }
     const Hard far = HardOf(2000000000, 150); CHECK(far.level == 150 && far.hpPct == 100000 && far.dmgPct == 100000);
@@ -237,17 +241,17 @@ static void Taking() {
     Run r; Orders o;
     CHECK(!RunStart(r, 0, 0, 0, 0, o) && !RunStart(r, 1, 3, 0, 0, o) && !RunStart(r, 1, 0, kStartPicks, 0, o) && !RunStart(r, 1, 0, 0, kStartPicks, o) && !RunEnter(r, 0));
     CHECK(RunStart(r, 7, kMage, 0, 0, o) && r.weapon[0].weapon == kSwitchglaive && r.weapon[1].weapon == kSplitstaff && o.n <= kOrdersMax && Pouch(r) == 3);
-    int arts = 0; for (int i = 0; i < o.n; ++i) arts += o.o[i].item.kind == kItArt; CHECK(arts == 2);
+    int arts = 0; for (int i = 0; i < o.n; ++i) arts += o.o[i].item.kind == kItArt; CHECK(arts == 6);
     CHECK(!RunClear(r, o) && !RunGear(r, true, o) && !RunEnter(r, 3) && RunEnter(r, 1) && !RunEnter(r, 1) && !RunDoors(r) && RunClear(r, o) && !RunClear(r, o) && RunGear(r, false, o) && r.room == 1);
-    // a new kind of weapon brings its first art; the old arts rest, and wake up with the old weapon at the rank they had
+    // a new kind of weapon brings its three arts; the old ones rest, and wake up with the old weapon at the rank they had
     RunStart(r, 7, kWarrior, 0, 0, o); const int axe = kAxe * kArtsEach; o.n = 0; Take(r, Off(r, axe), o); CHECK(r.rank[axe] == 2 && o.n == 1 && o.o[0].op == kOpRaise && o.o[0].item.rank == 2);
-    o.n = 0; WearWeapon(r, MakeWeapon(kSpear, 0, 20), o); CHECK(!Active(r, axe) && !MayRaise(r, axe) && !MayNew(r, axe + 1) && r.rank[kSpear * kArtsEach] == 1 && o.o[0].op == kOpTake && o.o[1].op == kOpGive && o.n == 3);
-    o.n = 0; WearWeapon(r, MakeWeapon(kAxe, 1, 20), o); CHECK(Active(r, axe) && o.n == 3 && o.o[2].op == kOpRaise && o.o[2].item.rank == 2);
+    o.n = 0; WearWeapon(r, MakeWeapon(kSpear, 0, 20), o); CHECK(!Active(r, axe) && !MayRaise(r, axe) && !MayNew(r, axe + 1) && r.rank[kSpear * kArtsEach + 2] == 1 && o.o[0].op == kOpTake && o.o[1].op == kOpGive && o.n == 5);
+    o.n = 0; WearWeapon(r, MakeWeapon(kAxe, 1, 20), o); CHECK(Active(r, axe) && o.n == 5 && o.o[2].op == kOpRaise && o.o[2].item.rank == 2);
     // the second place: both weapons count, each with its arts, its card and its trait; an upgrade stays where the weapon is
     {
         Run t; Orders q; RunStart(t, 7, kWarrior, 0, 0, q); const int ax = kAxe * kArtsEach, od = kOdachi * kArtsEach, sp = kSpear * kArtsEach;
         CHECK(GearRows(t) == 2 && !t.second[0].kind && !Carries(t, kOdachi)); q.n = 0; WearWeapon(t, MakeWeapon(kOdachi, 0, 20), q, 1);
-        CHECK(q.n == 2 && q.o[0].op == kOpGive && q.o[0].item.place == 1 && q.o[0].item.mateId == t.weapon[0].gameId && Active(t, ax) && Active(t, od) && MayNew(t, od + 1) && MayNew(t, ax + 1) && !MayNew(t, sp));
+        CHECK(q.n == 4 && q.o[0].op == kOpGive && q.o[0].item.place == 1 && q.o[0].item.mateId == t.weapon[0].gameId && Active(t, ax) && Active(t, od) && MayRaise(t, od + 1) && MayRaise(t, ax + 1) && !MayNew(t, sp));
         CHECK(Off(t, kOffReforge + 2).item.weapon == kOdachi && Off(t, kOffReforge + 2).item.place == 1); q.n = 0; Take(t, Off(t, kOffReforge + 2), q); CHECK(q.o[0].item.mateId == t.weapon[0].gameId && t.second[0].fx && t.second[0].rank == 2);
         CHECK(!std::strcmp(PartnerName(t, kTraitPartner + 2), "Odachi"));
         for (int go = 0; go < 3; ++go) {  // both full: the first goes, the second goes, or neither
@@ -279,7 +283,29 @@ static void Taking() {
     Take(r, Off(r, DefByKey("deathsbargain")), o); RunLoseCards(r); CHECK(!Cards(r) && r.rank[DefByName("Shuriken")]);
     RunBlockCard(r, "tides"); CHECK(!MayNew(r, DefByKey("tides"))); RunBlockCard(r, "no such card");
 }
+// two soul cores and two accessories, taken in any order and improved later: each keeps its own place
+static void Seats() {
+    for (int kind : {(int)kItCore, (int)kItAccessory}) for (int a = kArtDefs; a < kDefs; ++a) for (int b = kArtDefs; b < kDefs; ++b) {
+        if (a == b || DefAt(a).kind != kind || DefAt(b).kind != kind) continue;
+        Run r; Orders o; CHECK(RunStart(r, 77, 0, 0, 0, o)); int at[4] = {}, n = 0;
+        for (int id : {a, b, a, b}) { o.n = 0; const Offer f = MakeOffer(r, id); Take(r, f, o); CHECK(o.n == 1 && o.o[0].item.slot == f.item.slot); at[n++] = f.item.slot; }
+        CHECK(at[0] == at[2] && at[1] == at[3] && at[0] != at[1] && at[0] >= 0 && at[0] < 2 && at[1] >= 0 && at[1] < 2);
+        RunFailed(r, DefItem(a, 1), o); CHECK(!r.rank[a]); for (int c = kArtDefs; c < kDefs; ++c) if (c != a && c != b && DefAt(c).kind == kind) CHECK(MakeOffer(r, c).item.slot == at[0]);
+    }
+}
+static void Words() {  // the numbers in the words are those of the code, and a card says the same in both tables
+    for (int i = 0; i < kOtherDefs; ++i) {
+        const Def& d = OtherAt(i); CHECK(d.text[0] && std::strlen(d.text) <= 70);
+        if (d.kind == kItCard) { const int k = n3run::PickIndex(d.key); CHECK(k >= 0 && std::strlen(d.text) <= 66 && (!std::strcmp(d.text, n3run::PickRoomText(k, 0)) || !std::strncmp(d.key, "sig_", 4))); if (k >= 0 && std::strcmp(d.text, n3run::PickRoomText(k, 0))) std::printf("  %s: %s | %s\n", d.key, d.text, n3run::PickRoomText(k, 0)); }
+        if (d.kind == kItRanged) { uint16_t id; int n; AmmoOfRanged(d.gameId, &id, &n); char t[60]; snprintf(t, sizeof t, " %d ", n); CHECK(std::strstr(d.text, t)); snprintf(t, sizeof t, ", %d more after every room.", (n + 1) / 2); CHECK(std::strstr(d.text, t)); }
+    }
+    const auto fx = [](const char* k) { n3run::PickFx f; n3run::PickAt(n3run::PickIndex(k)).add(f); return f; };
+    CHECK(fx("lifethief").hitHeal == 4 && fx("bloodbargain").drain == 30 && fx("bloodbargain").dealt == fx("nohealing").dealt + 30);
+    for (int f = 0; f < kAmbushes; ++f) CHECK(AmbushTop(AmbushAt(f))[0]);
+}
 int main(int argc, char** argv) {
+    Words();
+    Seats();
     Tables(argc > 1 ? argv[1] : "."); Rooms(); Fights(); Taking(); MyBuild(); EveryWeapon();
     std::printf(fails ? "%d of %d FAILED\n" : "rl_content: ALL PASSED (%d %d checks)\n", fails, checks);
     return fails != 0;

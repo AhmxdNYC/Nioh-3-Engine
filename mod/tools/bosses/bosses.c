@@ -226,6 +226,9 @@ static int SmLastWhy(char* out, int cap) {
 static int SmEnemyQueue(const N3EnemyReq* r, int n, int* ids) {
     int k;
     if (!g_ready || !g_spawnOk) { BsWhySet("%s", g_ready ? "enemy spawns are not available on this game version" : "the game code is not ready yet"); return 0; }
+    for (int i = 0; r && i < n; ++i) if (N3ChrDlcBlock(r[i].chr)) {  // the group comes whole or not at all
+        BsWhySet("%s", N3BlockWhy(N3_BLOCK_NOT_OWNED)); Log("BOSSES enemies of %.15s refused: chr %u is from a DLC that is not owned", r[i].owner, r[i].chr); return 0;
+    }
     if (!BsEnsureTick()) { BsWhySet("no game-thread tick on this game version"); return 0; }
     AcquireSRWLockExclusive(&g_bsLock);
     k = EnAsk(r, n, ids, GetTickCount64());
@@ -373,7 +376,7 @@ static void BsTablesInit(void) {
     b.hp_set = BsHpSet;
     b.catalogue = BsCatalogueApi;
     b.fav_has = BsFavHasApi; b.fav_set = BsFavSetApi;
-    b.rule = BrRule; b.rule_set = BrRuleSet; b.rules_ready = BrRulesReady; b.rules_host = BrRulesHost; b.rules_carry = BrRulesCarry; b.rules_fix = BrRulesFix;
+    b.rule = BrRule; b.rule_set = BrRuleSet; b.rules_ready = BrRulesReady; b.rules_host = BrRulesHost; b.rules_carry = BrRulesCarry; b.rules_fix = BrRulesFix; b.rules_before = BrRulesBefore; b.rules_before_set = BrRulesBeforeSet;
     s.hdr.size = sizeof s; s.hdr.version = N3_SUMMON_VERSION;
     s.chr_of = SmChrOf; s.can = SmCan; s.spawn = SmSpawn; s.despawn = SmDespawn; s.despawn_owner = SmDespawnOwner; s.last_why = SmLastWhy;
     s.enemy_queue = SmEnemyQueue; s.enemy_info = SmEnemyInfo; s.enemy_cancel = SmEnemyCancel; s.enemy_remove = SmEnemyRemove; s.enemy_is = SmEnemyIs;

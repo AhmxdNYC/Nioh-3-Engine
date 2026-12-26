@@ -62,7 +62,7 @@ struct InstallCtx {
     const char* wineVersion = nullptr;  // null = not Wine / Proton
     int64_t qpcFreq = 0;
     int physCores = 0, fewCoresMax = 0;     // physical cores of this PC, [Tuning] FewCores_MaxCpus
-    bool framePacingReady = false;          // Nioh3FramePacing said so (N3CTX_FP_VRR_READY)
+    bool framePacingReady = false;          // somebody paces the frames (N3CTX_PRESENT_PACED)
     int64_t (*lastPresent)() = nullptr;     // QPC of the newest Present, 0 = none yet
     void (*connectedPadsText)(char* out, int cap) = nullptr;     // the connected gamepads by name, or "none"
     size_t (*gpuRemovedText)(char* out, size_t cap) = nullptr;  // why the game's device is gone (Reports tool); 0 and "" = nothing known

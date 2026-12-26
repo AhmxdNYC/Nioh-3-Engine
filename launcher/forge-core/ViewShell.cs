@@ -604,7 +604,11 @@ namespace Shrine {
             list.Add(ForgeMenuItem.Line());
             list.Add(new ForgeMenuItem { Text = "New mod pack...", Tip = "Group installed mods into one group", Run = Mods.NewPack });
             list.Add(new ForgeMenuItem { Text = "New category...", Tip = "Make your own category for mods", Run = delegate { Go(ForgeLink.Mods); window.Open(new ForgeLink { Page = ForgeLink.NewCategory }); } });
-            list.Add(new ForgeMenuItem { Text = Mods.ToggleAllText, Tip = Mods.ToggleAllTip, Enabled = Mods.CanToggleAll, Run = Mods.ToggleAll });
+            int toOn = Mods.CountToSwitch(true, GameRuns), toOff = Mods.CountToSwitch(false, GameRuns);
+            list.Add(new ForgeMenuItem { Text = "Enable all mods", Enabled = toOn > 0, Run = Mods.EnableAll,
+                Tip = (toOn > 0 ? "Turn on " + toOn + (toOn == 1 ? " mod" : " mods") : "Nothing to turn on") + (Mods.AnyStaysOff ? ". Mods that are off by default stay off" : "") });
+            list.Add(new ForgeMenuItem { Text = "Disable all mods", Enabled = toOff > 0, Run = Mods.DisableAll, Tip = toOff > 0 ? "Turn off " + toOff + (toOff == 1 ? " mod" : " mods") : "Nothing to turn off" });
+            list.Add(new ForgeMenuItem { Text = "Reset all mods...", Enabled = ready, Run = Settings.ResetAllMods, Tip = "Put the settings of every mod back to default. Asks first" });
             list.Add(new ForgeMenuItem { Text = "Refresh list", Tip = "Look at the game folder again", Run = delegate { Mods.Refresh(); window.Say("Library refreshed.", null); } });
             list.Add(ForgeMenuItem.Line());
             list.Add(new ForgeMenuItem { Text = vanilla ? "Restore Mods" : "Launch Vanilla", Tone = vanilla ? Tone.Warn : Tone.Normal, Enabled = ready, Run = FlipVanilla,

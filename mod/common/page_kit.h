@@ -16,16 +16,18 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include "../n3engine/src/core_api.h"  // before n3svc.h
 #include "page_kit_calc.h"
 #include "../shared/abi/pages_abi.h"
-#include "../n3engine/src/core_api.h"
 #include "../menu_navigation.h"
+#include "reset_client.h"
 
 namespace pk {
 
 constexpr int kMaxRows = (int)N3PAGES_MAX_ROWS;  // lines on screen
 constexpr int kMaxItems = 640;                   // rows a page may have; the longest: Training's arena list, up to 512
 constexpr int kMaxTabs = 2;  // a mod whose settings span two of today's tabs (Training: Training + Player)
+constexpr int kReset = N3_RESET_ROW;  // row ids from here on: reset to defaults (ResetRows); the kit draws and runs them itself
 constexpr uint32_t cWhite = 0xFFFFFF, cGray = 0xB4B4B4, cCyan = 0xFFE08C;
 
 struct Add {  // printf-style row writer (the hosted UiAdd)
@@ -94,6 +96,8 @@ struct Server {
     const Nioh3CoreApi* core = nullptr;
     N3PageProvider tables[kMaxTabs]{};
     char names[kMaxTabs][64]{};
+    N3Reset reset{};       // the "reset" service (ResetStart)
+    volatile DWORD inPass = 0;  // the thread that holds `lock` for a worker pass
 };
 inline Server& S() { static Server s; return s; }
 struct TryLock {
@@ -207,6 +211,7 @@ inline bool Accept() {
     const int n = Items(it);
     if (!n) return false;
     if (Sel() >= n) Sel() = n - 1;
+    if (it[Sel()] >= kReset) { Confirm() = -9; N3ResetPress(&S().reset, it[Sel()] - kReset, Msg(), (int32_t)kMsgSize); return false; }
     return S().pages->act(it[Sel()]);
 }
 inline bool BackAct() {
@@ -220,6 +225,7 @@ inline void Change(int dir) {
     const int n = Items(it);
     if (!n) return;
     if (Sel() >= n) Sel() = n - 1;
+    if (it[Sel()] >= kReset) return;  // A only
     S().pages->change(it[Sel()], dir);
 }
 inline void Move(int dir) {
@@ -250,6 +256,22 @@ inline bool ServicePresent(const char* svc) {
     return c && c->svc_get && svc && c->svc_get(svc, 1, &sz) != nullptr;
 }
 inline int CurrentTab() { return detail::S().curTab; }
+// "Reset to defaults" (shared/abi/reset_abi.h). After Start: the mod's owner. Then ResetRows(add, page) puts "Reset this page" before a page's Back row, page 0 =
+// "Reset this mod", for the first page. Nothing without the service or when the page has nothing to reset.
+inline void ResetStart(const N3ResetOwner* o, void (*log)(const char*, ...)) {
+    detail::Server& s = detail::S();
+    if (s.pages && !N3ResetStart(&s.reset, s.core, o) && log) log("%s", N3_RESET_NONE);
+}
+inline const N3Reset* ResetOf() { return &detail::S().reset; }
+template <class AddItem> void ResetRows(AddItem&& add, int page) { if (N3ResetHas(&detail::S().reset, page)) add(kReset + page); }
+// An owner's differ() / reset() may be called by the menu's thread: hold this there, so that the worker is not in a page at the same time. Free on the worker itself.
+struct Quiet {
+    const bool mine = detail::S().inPass != GetCurrentThreadId();
+    Quiet() { if (mine) AcquireSRWLockExclusive(&detail::S().lock); }
+    ~Quiet() { if (mine) ReleaseSRWLockExclusive(&detail::S().lock); }
+    Quiet(const Quiet&) = delete;
+    Quiet& operator=(const Quiet&) = delete;
+};
 
 // The rows the host shows, built exactly like the hosted menu (rematch.cpp UiFill). UI worker only.
 inline int Fill(N3PageRow* rows, int cap, char* footer, size_t nf) {
@@ -263,23 +285,26 @@ inline int Fill(N3PageRow* rows, int cap, char* footer, size_t nf) {
     const int n = detail::Items(it);
     Sel() = pk_clamp_sel(Sel(), n);
     const int sel = Sel();
-    const bool grouped = p.group && n > 0 && (p.group(it[0]) != nullptr || (n > 1 && p.group(it[1]) != nullptr));
-    const PkWindow w = pk_window(n, sel, cap, grouped ? 1 : 0, n > 0 && it[n - 1] == p.back_item, p.group ? pk_headers(it, n, p.group) : 0);
+    const auto group = [&p](int item) { return item >= kReset ? "Defaults" : p.group(item); };
+    const bool grouped = p.group && n > 0 && (group(it[0]) != nullptr || (n > 1 && group(it[1]) != nullptr));
+    const PkWindow w = pk_window(n, sel, cap, grouped ? 1 : 0, n > 0 && it[n - 1] == p.back_item, p.group ? pk_headers(it, n, group) : 0);
     const char* lastGroup = nullptr;
     for (int i = w.first; i < w.n_list && k < cap - 1 - w.pin_back; ++i) {
         const bool s = i == sel;
         if (p.group) {
-            if (const char* grp = p.group(it[i])) {
+            if (const char* grp = group(it[i])) {
                 if (grp != lastGroup && k < cap - 2) add(cCyan, false, "-- %s --", grp);
                 lastGroup = grp;
             }
         }
-        p.row(add, it, i, s, s ? ">" : " ");
+        if (it[i] >= kReset) add(s ? cWhite : cGray, s, "%s %s   %s", s ? ">" : " ", N3ResetLabel(&detail::S().reset, it[i] - kReset), N3ResetValue(&detail::S().reset, it[i] - kReset));
+        else p.row(add, it, i, s, s ? ">" : " ");
     }
     if (w.pin_back && k < cap) add(sel == n - 1 ? cWhite : cGray, sel == n - 1, "%s Back   B / Esc / Backspace", sel == n - 1 ? ">" : " ");
     if (footer && nf) {
         footer[0] = 0;
-        if (p.footer) p.footer(footer, nf, it, n);
+        if (sel >= 0 && sel < n && it[sel] >= kReset) snprintf(footer, nf, "%s", Msg()[0] ? Msg() : N3ResetHelp(&detail::S().reset, it[sel] - kReset));
+        else if (p.footer) p.footer(footer, nf, it, n);
     }
     return k;
 }
@@ -305,6 +330,7 @@ inline void WorkerPass() {
     Server& s = S();
     if (s.pages->tick) s.pages->tick();
     AcquireSRWLockExclusive(&s.lock);
+    s.inPass = GetCurrentThreadId();
     if (!ModOn() && s.open) s.closeReq = true;  // turned off on the Mods page: the tab goes away, the menu closes cleanly
     if (!(s.snap.flags & N3PG_F_READY) || s.closeReq) {
         if (s.open) Remember();
@@ -344,6 +370,7 @@ inline void WorkerPass() {
         if (s.open || closeRequested) Publish();
         s.snap.worker_tick_ms = GetTickCount64();
     }
+    s.inPass = 0;
     ReleaseSRWLockExclusive(&s.lock);
 }
 inline DWORD WINAPI Worker(void*) {

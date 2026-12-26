@@ -17,6 +17,7 @@ from player_style_patterns_test import functions  # noqa: E402
 
 SRC = (ROOT / "mod/roguelike/rl_kit_calc.h").read_text(encoding="utf-8")
 GAME = (ROOT / "mod/roguelike/rl_kit_game.h").read_text(encoding="utf-8")
+DROPS = dict(re.findall(r'#define (RL_DROP_\w+) "([0-9A-F? ]+)"', (ROOT / "mod/roguelike/rl_drops.h").read_text(encoding="utf-8")))
 NAMES = re.search(r"enum PlaceId : int \{(.*?)kPlaceCount", SRC, re.S).group(1).replace(" = 0", "").replace("\n", " ").split(",")
 NAMES = [n.strip() for n in NAMES if n.strip()]
 ROWS = re.findall(r'^    \{(nullptr|"[\w:]+"), (-1|kPl\w+), (\d+), (0x[0-9A-F]+|0), "([0-9A-F? ]+)", (nullptr|"[0-9A-F? ]+")\},$', SRC, re.M)
@@ -30,19 +31,27 @@ CALLS = {
     ("kPlSkill", 3): (0x4EB50D0, 0x4EB40D0, 0x4751860), ("kPlSkill", 16): (0x31A018, 0x31A018, 0x555EB8), ("kPlSkill", 51): (0x3F0494, 0x3F0494, 0x215460C),
     ("kPlSkill", 62): (0x24A2FCC, 0x24A1AA0, 0x2222950), ("kPlSkill", 102): (0x319E84, 0x319E84, 0x556E0C), ("kPlButtonGet", 4): (0x31AE00, 0x31AE00, 0x556D44),
     ("kPlButtonSet", 14): (0x240BF4C, 0x240AA20, 0x217A7C8), ("kPlNin", 16): (0x2411694, 0x2410168, 0x21801A4), ("kPlSpirit", 13): (0x240F40C, 0x240DEE0, 0x217D8B4),
-    ("kPlSpiritSet", 20): (0x71BBEC, 0x71BBEC, 0x2174F44), ("kPlReset", 0): (0x2409100, 0x2407BD4, 0x2177BB0), ("kPlReset", 181): (0x346C68, 0x346C68, 0x5529D8),
+    ("kPlSpiritSet", 20): (0x71BBEC, 0x71BBEC, 0x2174F44), ("kPlAmrita", 3): (0x4EB50D0, 0x4EB40D0, 0x4751860), ("kPlReset", 0): (0x2409100, 0x2407BD4, 0x2177BB0), ("kPlReset", 181): (0x346C68, 0x346C68, 0x5529D8),
     ("kPlReset", 196): (0x2505704, 0x25041D8, 0x2285C48), ("kPlReset", 217): (0x23F0FDC, 0x23EFAB0, 0x21607D8), ("kPlGauge", 3): (0x1A2234, 0x1A2234, 0x20A914),
     ("kPlGauge", 41): (0x257008, 0x257008, 0x5FE49C), ("kPlMagic", 11): (0x34694C, 0x34694C, 0x54CCD0), ("kPlMagic", 38): (0x71EF24, 0x71EF24, 0x54BE68),
-    ("kPlRecover", 13): (0x71AE30, 0x71AE30, 0x54AFBC), ("kPlCore", 6): (0x23FD260, 0x23FBD34, 0x216B7D8), ("kPlCore", 43): (0x2414A18, 0x24134EC, 0x2183744)}
-SAME = {"kPlMake": {44: "items", 33: "allowed"}, "kPlWear": {3: "data", 44: "items"}, "kPlDrop": {12: "items"}, "kPlSkill": {3: "player", 69: "player", 87: "data"}, "kPlNin": {8: "player"},
-        "kPlSpirit": {3: "player"}, "kPlReset": {174: "items", 207: "items", 196: "coreAllowed"}, "kPlMagic": {29: "items", 22: "flag"}, "kPlCore": {22: "coreAllowed", 33: "items"}}
+    ("kPlRecover", 13): (0x71AE30, 0x71AE30, 0x54AFBC), ("kPlCore", 6): (0x23FD260, 0x23FBD34, 0x216B7D8), ("kPlCore", 43): (0x2414A18, 0x24134EC, 0x2183744),
+    ("kPlSpiritRow", 17): (0x58508C, 0x58508C, 0x3748E0),
+    ("kPlAmritaGauge", 38): (0x71AD80, 0x71AD80, 0x3EDB1C),
+    ("kPlSpiritForce", 40): (0x9A742C, 0x9A742C, 0x916FAC), ("kPlSpiritForceEnt", 44): (0x18C238, 0x18C238, 0x377D30),
+    ("kPlQuick", 107): (0x2413C98, 0x241276C, 0x21828B0), ("kPlQuick", 86): (0x23FF9E8, 0x23FE4BC, 0x216E43C), ("kPlQuickPut", 10): (0x23EC4C4, 0x23EAF98, 0x215BE6C)}
+SAME = {"kPlAmrita": {3: "player"}, "kPlMake": {44: "items", 33: "allowed"}, "kPlWear": {3: "data", 44: "items"}, "kPlDrop": {12: "items"}, "kPlSkill": {3: "player", 69: "player", 87: "data"}, "kPlNin": {8: "player"},
+        "kPlSpirit": {3: "player"}, "kPlReset": {174: "items", 207: "items", 196: "coreAllowed"}, "kPlMagic": {29: "items", 22: "flag"}, "kPlCore": {22: "coreAllowed", 33: "items"},
+        "kPlSpiritRow": {3: "data"}, "kPlQuick": {46: "items"}}
 FIELDS = {  # place, offset -> value on 3.00 and on 2.02
     ("kPlDropWorn", 3): (0xE8, 0xE8), ("kPlBag", 5): (0x927C0, 0x927C0), ("kPlBag", 14): (0xF0, 0xF0), ("kPlWear", 27): (0x182, 0x182), ("kPlSkill", 97): (0x130, 0x130),
     ("kPlButton", 13): (0xAC, 0xAC), ("kPlButtonPage", 2): (0xBA, 0xBA), ("kPlSpiritSet", 6): (0x100, 0x100), ("kPlSpiritSet", 15): (0x100, 0x100),
     ("kPlReset", 21): (0x6A50, 0x69DC), ("kPlReset", 82): (0x6A50, 0x69DC), ("kPlReset", 104): (0x94, 0x94), ("kPlReset", 112): (0xA4, 0xA4), ("kPlReset", 118): (0xAC, 0xAC),
     ("kPlReset", 128): (0xB0, 0xB0), ("kPlReset", 136): (0xC0, 0xC0), ("kPlReset", 142): (0xC8, 0xC8), ("kPlGauge", 18): (0x3A0, 0x3A0), ("kPlGauge", 30): (0x37C8, 0x3688),
-    ("kPlMagicList", 3): (0x1E0AD0, 0x1E0AD0), ("kPlMagicList", 21): (0xE8, 0xE8)}
-BYTES = {("kPlWear", 14): (0x68, 0x68), ("kPlDropBag", 9): (0x10, 0x10), ("kPlButton", 3): (0x2C, 0x2C), ("kPlGauge", 50): (0x18, 0x18), ("kPlGauge", 53): (0x14, 0x14), ("kPlGauge", 57): (6, 3)}
+    ("kPlMagicList", 3): (0x1E0AD0, 0x1E0AD0), ("kPlMagicList", 21): (0xE8, 0xE8),
+    ("kPlAmritaGauge", 15): (0x3A0, 0x3A0), ("kPlAmritaGauge", 26): (0x160, 0x160), ("kPlAmritaGauge", 33): (0x148, 0x148), ("kPlAmritaGauge", 45): (0x148, 0x148),
+    ("kPlSpiritForce", 15): (0x3A0, 0x3A0), ("kPlSpiritForce", 28): (0x3AC, 0x3AC), ("kPlSpiritForce", 35): (0x1D8, 0x1D8), ("kPlSpiritRow", 12): (0x3F0, 0x3F0), ("kPlSpiritRow", 31): (0xFC, 0xFC)}
+BYTES = {("kPlWear", 14): (0x68, 0x68), ("kPlDropBag", 9): (0x10, 0x10), ("kPlButton", 3): (0x2C, 0x2C), ("kPlGauge", 50): (0x18, 0x18), ("kPlGauge", 53): (0x14, 0x14), ("kPlGauge", 57): (6, 3), ("kPlAmrita", 13): (0x10, 0x10), ("kPlMoney", 3): (0x18, 0x18),
+         ("kPlAmritaSet", 6): (0x10, 0x10), ("kPlAmritaSet", 23): (0x10, 0x10), ("kPlAmritaSet", 29): (0x10, 0x10)}
 
 
 def rx(pat):
@@ -76,7 +85,7 @@ def wildcards(img, at, pat, what):
 
 def main():
     for s, n in ((SRC, "rl_kit_calc.h"), (GAME, "rl_kit_game.h")):
-        check(not re.findall(r"\b0x[0-9A-Fa-f]{5,}", s), "a game address in " + n)
+        check(not re.findall(r"\b0x[0-9A-Fa-f]{5,}\b", s), "a game address in " + n)
     check(len(ROWS) == len(NAMES), "%d places, %d names" % (len(ROWS), len(NAMES)))
     done = 0
     for v, (ver, path) in enumerate([("3.00.02", ab.DUMPS["3.00.02"]), ("3.00.01", ab.DUMPS["3.00.01"]), ("2.02", ab.V202)]):
@@ -119,6 +128,14 @@ def main():
                 if p in m:
                     got = int.from_bytes(img[m[p] + o:m[p] + o + size], "little")
                     check(got == want[v == 2], "%s: %s+%d: field %X" % (ver, p, o, got))
+        # rl_drops.h: the roll of an enemy's items, once in all code; the level out of its rules is added once in it
+        roll = [lo + x.start() - 15 for lo, hi in ab.exec_sections(img) for x in rx(DROPS["RL_DROP_HEAD"]).finditer(img[lo:hi])]
+        check(roll == [(0x597EE4, 0x597EE4, 0x9D92B0)[v]], "%s: drops: %s" % (ver, ["%X" % x for x in roll]))
+        for f in roll:
+            check(bytes(img[f:f + 15]).hex() == "488bc4555356574154415541564157", ver + ": drops: the first bytes")
+            check(any(rx(DROPS["RL_DROP_LEVEL"]).match(img[f + i:f + i + 9]) for i in range(0x200, 0x400)), ver + ": drops: the level")
+            sets = {to(f + i + 1) for i in range(0x400, 0xC00) if img[f + i] == 0xE8 and 0x1000 <= to(f + i + 1) < len(img) - 64 and rx(DROPS["RL_DROP_SET"]).match(img[to(f + i + 1):to(f + i + 1) + 64])}
+            check(sets == {(0x3475DC, 0x3475DC, 0x5515AC)[v]}, "%s: drops: the level of a piece: %s" % (ver, ["%X" % x for x in sets]))
         if "-v" in sys.argv:
             print({k: "%X" % x for k, x in m.items()})
         done += 1

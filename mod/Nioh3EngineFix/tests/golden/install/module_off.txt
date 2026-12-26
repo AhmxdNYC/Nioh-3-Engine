@@ -3,7 +3,7 @@
 # made by py -I mod/Nioh3EngineFix/tests/golden_ef.py regen; do not edit
 
 ## install, in order
-call   core.ctx_set ef.boot = 1
+call   core.ctx_set start.stage = 1
 log    [info][core] Nioh3EngineFix <version> (built <date>) - native port of the live-tested Nioh 3 engine patches
 log    [warn][core] Nioh3EngineFix (no version: manifest.ini missing) started, on
 log    [warn][crash] the Reports tool is missing: an abort() in this module leaves no crash report
@@ -18,7 +18,7 @@ log    [info][fps]   auto MQ = 0 (native Windows: Wine: bit-exact, CPU power onl
 thread
 log    [info][core] disabled in ini ([General] Enabled=0)
 call   core.ctx_set loader.ready.EngineFix = 1
-call   core.ctx_set ef.boot = 3
+call   core.ctx_set start.stage = 3
 
 ## memory near the game (caves): number, size, hash
 

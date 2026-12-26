@@ -144,7 +144,7 @@ static void FadeWant(int on, const char* why) {
         if (TraceOn()) { const uint8_t* gs = GameState(); RushTrace(on ? RT_COVER_ON : RT_COVER_OFF, "fade %s (%s), GAMESTATE[2] %u", on ? "to black" : "back in", why, gs ? gs[2] : 0xFF); } }  // host edit: g_rf.traceOn
 }
 static int g_cfg_fade_pwait = -1;  // [Fade] PlaceableWaitMs: -1 = hold the cover until every placeable load finished (old); N >= 0 = give up waiting for them N ms after everything else is ready
-static int FadeBaseReady(void) { return !(SpawnBusy() || (g_ar.active && !g_ar.released) || StageState() != 5 || !PlayerChar()); }  // host edit: g_sp.active || g_vf.respawnAt
+static int FadeBaseReady(void) { return !(SpawnBusy() || (g_ar.active && !g_ar.released) || StageState() != 5 || !PlayerChar() || PcBusy()); }  // host edit: g_sp.active || g_vf.respawnAt
 static int FadeSettled(void) {
     if (!FadeBaseReady()) return 0;
     int b = 0, p = 0;

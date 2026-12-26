@@ -69,6 +69,35 @@ static int BrRulesCarry(const int* v, int n) {
     if (took) Log("BOSSES rules carried over: final blow %d, no grapple %d, loot %d, death animation %d, %d ms, %d ms", g_br.v[0], g_br.v[1], g_br.v[2], g_br.v[3], g_br.v[4], g_br.v[5]);
     return took;
 }
+// The way back from a pasted code (v7): one text, in a file of its own beside the rules
+static void BrBeforePath(char out[MAX_PATH + 40]) { snprintf(out, MAX_PATH + 40, "%s\\Nioh3Bosses_rules_before.txt", g_dir); }
+static int BrRulesBefore(char* out, int cap) {
+    char p[MAX_PATH + 40], b[N3_BR_BEFORE] = ""; DWORD n = 0;
+    BrBeforePath(p);
+    AcquireSRWLockShared(&g_brLock);
+    const HANDLE h = CreateFileA(p, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+    if (h != INVALID_HANDLE_VALUE) { if (!ReadFile(h, b, sizeof b - 1, &n, NULL)) n = 0; CloseHandle(h); }
+    ReleaseSRWLockShared(&g_brLock);
+    b[n] = 0; n = (DWORD)strlen(b);
+    if (out && cap > 0) snprintf(out, (size_t)cap, "%s", b);
+    return (int)n;
+}
+static int BrRulesBeforeSet(const char* text) {
+    char p[MAX_PATH + 40]; DWORD w = 0; int ok = BrPlain(text);
+    if (!ok) return 0;
+    BrBeforePath(p);
+    const DWORD n = text ? (DWORD)strlen(text) : 0;
+    AcquireSRWLockExclusive(&g_brLock);
+    if (!n) ok = DeleteFileA(p) || GetLastError() == ERROR_FILE_NOT_FOUND;
+    else {
+        const HANDLE h = CreateFileA(p, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+        ok = h != INVALID_HANDLE_VALUE && WriteFile(h, text, n, &w, NULL) && w == n;
+        if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
+    }
+    ReleaseSRWLockExclusive(&g_brLock);
+    Log("BOSSES rules before a pasted code: %s%s", n ? text : "none any more", ok ? "" : " (SAVE FAILED)");
+    return ok;
+}
 static void BrRulesFix(const char* who, int on) {
     static int was;
     AcquireSRWLockExclusive(&g_brLock);

@@ -19,7 +19,8 @@ namespace kit {
 // ---- where things are ----
 enum PlaceId : int {
     kPlMake = 0, kPlWear, kPlDrop, kPlDropBag, kPlDropCount, kPlDropWorn, kPlBag, kPlSkill, kPlButton, kPlButtonPage, kPlButtonGet, kPlButtonSet,
-    kPlNin, kPlNinSlot, kPlSpirit, kPlSpiritSet, kPlGauge, kPlMagic, kPlMagicList, kPlPreset, kPlCore, kPlRecover, kPlReset, kPlaceCount
+    kPlNin, kPlNinSlot, kPlSpirit, kPlSpiritSet, kPlGauge, kPlMagic, kPlMagicList, kPlPreset, kPlCore, kPlRecover, kPlReset, kPlAmrita, kPlMoney, kPlAmritaSet,
+    kPlSpiritRow, kPlAmritaGauge, kPlSpiritForce, kPlSpiritForceEnt, kPlSkillActiveSet, kPlSkillActiveGet, kPlQuick, kPlQuickPut, kPlaceCount
 };
 // name: a script function. Else up / call: the function that the call at this offset of an earlier place goes to. look: the place is this near its start.
 // Neither (kPlReset): the one place in all code. alt: the same place as another compiler run wrote it.
@@ -48,6 +49,17 @@ static const Place kPlaces[kPlaceCount] = {
     {nullptr, kPlPreset, 6, 0x280, "8A D3 48 8B F8 E8 ?? ?? ?? ?? 66 44 3B E0 75 ?? 48 8B D7 8A CB E8 ?? ?? ?? ?? 84 C0 74 ?? 48 8B 0D ?? ?? ?? ?? 4C 8B C7 8A D3 E8 ?? ?? ?? ??", nullptr},
     {"Player::RecoverFullAndItem", -1, 0, 0xE0, "48 8B 0D ?? ?? ?? ?? 45 33 C0 B2 01 E8 ?? ?? ?? ??", nullptr},
     {nullptr, -1, 0, 0, "48 89 5C 24 08 57 48 83 EC 20 4C 8B 19 33 FF 4C 8B D1 45 8B 8B ?? ?? ?? ?? 41 83 F9 01 7E ?? 48 8B 05 ?? ?? ?? ?? 48 8B 88 ?? ?? ?? ?? 41 8D 51 FF E8 ?? ?? ?? ?? 48 03 F8 41 FF C9 41 83 F9 01 7F ?? 8B 0D ?? ?? ?? ?? 0F 10 15 ?? ?? ?? ?? 41 C7 83 ?? ?? ?? ?? 01 00 00 00 49 8B 02 F2 0F 10 0D ?? ?? ?? ?? 0F 11 90 ?? ?? ?? ?? F2 0F 11 88 ?? ?? ?? ?? 89 88 ?? ?? ?? ?? 49 8B 02 0F 11 90 ?? ?? ?? ?? F2 0F 11 88 ?? ?? ?? ?? 89 88 ?? ?? ?? ?? 49 8B CA 49 8B 02 C6 80 ?? ?? ?? ?? 00 E8 ?? ?? ?? ?? E8 ?? ?? ?? ?? 33 DB 48 8B 0D ?? ?? ?? ?? 8A D3 E8 ?? ?? ?? ?? 48 85 C0 74 ?? 48 8B D0 8A CB E8 ?? ?? ?? ?? 84 C0 75 ?? 48 8B 0D ?? ?? ?? ?? 41 B0 01 8A D3 E8 ?? ?? ?? ??", nullptr},
+    {nullptr, -1, 0, 0, "48 8B 0D ?? ?? ?? ?? 48 8B 01 48 01 50 ?? 4C 8B 01 48 B9 FF 9F 72 4E 18 09 00 00", nullptr},
+    {nullptr, -1, 0, 0, "48 01 50 ?? 48 8B 11 B9 FF C9 9A 3B", nullptr},
+    {nullptr, -1, 0, 0, "48 8B 01 48 89 50 ?? 48 8B 11 48 B9 FF 9F 72 4E 18 09 00 00 48 39 4A ?? 7F ?? 48 8B 42 ??", nullptr},
+    {"Player::EquipGuardianSpirit", -1, 0, 0xE0, "48 8B 0D ?? ?? ?? ?? 8B D7 48 8B 89 ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8B D8 48 85 C0 74 ?? 8A 88 ?? ?? ?? ?? F6 C1 01 74 ??", nullptr},
+    {"Player::FillAmritaGauge", -1, 0, 0xA0, "33 C9 E8 ?? ?? ?? ?? 48 85 C0 74 ?? 48 8B 98 ?? ?? ?? ?? 48 85 DB 74 ?? 8B 93 ?? ?? ?? ?? 48 8D 8B ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8D 8B ?? ?? ?? ?? E8 ?? ?? ?? ??", nullptr},
+    {"Player::RecoverGuardianAction", -1, 0, 0xA0, "33 C9 E8 ?? ?? ?? ?? 48 85 C0 74 ?? 48 8B 80 ?? ?? ?? ?? 48 85 C0 74 ?? F3 0F 10 88 ?? ?? ?? ?? 48 8D 88 ?? ?? ?? ?? E8 ?? ?? ?? ??", nullptr},
+    {nullptr, kPlSpiritForce, 40, 0x60, "48 8B D9 E8 ?? ?? ?? ?? 83 B8 ?? ?? ?? ?? 00 75 ?? 48 8B 0D ?? ?? ?? ?? 45 33 C0 41 8D 50 0F E8 ?? ?? ?? ?? 84 C0 74 ?? 48 8B CB E8 ?? ?? ?? ?? 48 8B C8 E8 ?? ?? ?? ??", nullptr},
+    {nullptr, -1, 0, 0, "48 8B C4 48 89 58 18 66 89 50 10 56 57 41 56 48 81 EC B0 00 00 00 48 8B 19 4C 8B F1 41 0F B7 F8 0F B7 F2 4C 8D 40 10 48 8D 50 08 48 8D 8B ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8B 84 24 D0 00 00 00 48 3B 83 ?? ?? ?? ?? 74 ?? 66 39 78 1C 74 ?? 49 8B CE 66 89 78 1C E8 ?? ?? ?? ?? B8 7F EE 00 00 66 3B C6 75 ?? 33 C9 E8 ?? ?? ?? ?? 48 85 C0 74 ?? 48 8B 98 ?? ?? ?? ?? 48 85 DB 74 ??", nullptr},
+    {"Player::GetSkillLevel", -1, 0, 0x90, "48 8B 0D ?? ?? ?? ?? 0F B7 D0 83 64 24 ?? 00 8B D8 E8 ?? ?? ?? ?? 84 C0 74 ?? 48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 0F B7 D0 89 54 24 ??", nullptr},
+    {nullptr, -1, 0, 0, "48 8B D0 41 8A C8 E8 ?? ?? ?? ?? 84 C0 74 ?? 0F B7 0B E8 ?? ?? ?? ?? 48 85 C0 74 ?? 40 80 FF 02 48 8B C8 0F 93 C2 E8 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? 0F B7 D0 0F B7 D8 E8 ?? ?? ?? ?? 48 85 C0 74 ?? 48 8B CD E8 ?? ?? ?? ?? 44 8B C0 0F B7 D3 48 8B CE 8B F8 E8 ?? ?? ?? ?? 84 C0 75 ?? 44 0F B7 CB 45 8B C6 8B D7 48 8B CE E8 ?? ?? ?? ??", nullptr},
+    {"Item::SetShortCut", -1, 0, 0xA0, "44 0F B7 CE 44 8B C3 8B D7 E8 ?? ?? ?? ??", nullptr},
 };
 
 // the game's image in memory. q = what to take off a pointer stored in it to get an offset (loaded: the image itself; a dump: the base it was taken at)
@@ -110,20 +122,23 @@ inline void FindPlaces(const Image& im, const uint8_t* m[kPlaceCount]) {
     }
 }
 
-enum Can : int { kCanGear = 1, kCanSkills = 2, kCanNinjutsu = 4, kCanStats = 8, kCanTalismans = 16, kCanSupplies = 32, kCanCores = 64, kCanGauge = 128, kCanAll = 255 };
+enum Can : int { kCanGear = 1, kCanSkills = 2, kCanNinjutsu = 4, kCanStats = 8, kCanTalismans = 16, kCanSupplies = 32, kCanCores = 64, kCanGauge = 128, kCanPurse = 256, kCanPay = 512, kCanSpirits = 1024, kCanSpiritGauge = 2048, kCanSkillActive = 4096, kCanQuick = 8192, kCanAll = 16383 };
 struct Offs {
     const uint8_t *items, *player, *data;                      // where the pointers to the player's items, the player's skills and stats, the game's tables are
     const uint8_t *make, *flag, *allowed, *add, *lookup, *wear;  // gear and items
     const uint8_t *drop, *record, *count;
     uint32_t bag, bagStep, bagN, worn, itemTable, itemKind;    // records at [items] + bag, how many at bag + bagN, the slot a record is worn in: + worn + style * 4
-    const uint8_t *has, *learn, *button, *skillRow, *buttonGet, *buttonSet; uint32_t skillTable, rowButton, rowWeapon, rowPage;
+    const uint8_t *has, *learn, *button, *skillRow, *buttonGet, *buttonSet, *skillActiveSet, *skillActiveGet; uint32_t skillTable, rowButton, rowWeapon, rowPage;
     const uint8_t* ninSet; uint32_t ninSlot;
-    const uint8_t *spiritSet, *recompute; uint32_t spirit;
-    const uint8_t* reset; uint32_t level, stat, stat2;
+    const uint8_t *spiritSet, *recompute, *spiritRow; uint32_t spirit, spiritTable, spiritStyle;
+    const uint8_t* reset; uint32_t level, stat, stat2, amrita, money; const uint8_t* amritaSet;
     const uint8_t *me, *gaugeAt; uint32_t status, gauge, gaugeMax, gaugeNow; int gaugeN;
+    const uint8_t *amritaGaugeSet, *forceFill, *forceEntry; uint32_t amritaGauge, amritaMax, forceGauge;
     const uint8_t *plain, *magicAdd; uint32_t magic, magicStep; int magicN;
     const uint8_t *coreAt, *coreOff, *coreAllowed, *coreKey, *coreWear;
+    const uint8_t *quickRow, *quickUse, *quickHas, *quickGet, *quickPut;  // the 16 quick slots of each style: an item id each, 0 = free
     N3ItOffs it;                                               // the elixir, how many he has, how many he may carry
+    uint32_t lost;                                             // in his status: the health the Crucible holds back (common/player_refill_calc.h), 0 = not found
 };
 constexpr uint32_t kGearMax = 0x9C3;   // the last place of the bag, as the game itself asks
 constexpr int kNinSlots = 6, kPages = 4, kButtonWeapons = 23, kCoreSlots = 8, kNotWorn = 0x11;
@@ -168,6 +183,13 @@ inline int Decode(const uint8_t* const m[kPlaceCount], const uint8_t* lo, const 
             N3PsCall(r, 174) == o->items && N3PsCall(r, 207) == o->items && (!o->player || N3PsCall(s, 3) == o->player) && N3PsU32(t, 15) == o->spirit && in(o->spiritSet) && in(o->recompute) && in(o->coreAt) &&
             in(o->coreAllowed) && in(o->coreOff) && o->stat < 0x1000 && !(o->stat & 3) && o->level < (1u << 16) && !(o->level & 3) && o->spirit < 0x1000 && !(o->spirit & 3) && (can & kCanSkills)) can |= kCanStats;
     }
+    if (o->player && m[kPlAmrita] && m[kPlMoney]) {  // beside each other, 64 bit each
+        const uint8_t* a = m[kPlAmrita];
+        o->amrita = a[13]; o->money = m[kPlMoney][3];
+        if (N3PsCall(a, 3) == o->player && o->money == o->amrita + 8 && !(o->amrita & 7) && o->money < 0x80) can |= kCanPurse;
+        const uint8_t* p = m[kPlAmritaSet];  // how a level-up takes its price: (the player, what is left)
+        if ((can & kCanPurse) && p && p[6] == o->amrita && p[23] == o->amrita && p[29] == o->amrita) { o->amritaSet = p; can |= kCanPay; }
+    }
     if (m[kPlGauge]) {
         const uint8_t* g = m[kPlGauge];
         o->me = N3PsCall(g, 3); o->status = N3PsU32(g, 18); o->gauge = N3PsU32(g, 30); o->gaugeAt = N3PsCall(g, 41); o->gaugeMax = g[50]; o->gaugeNow = g[53]; o->gaugeN = g[57];
@@ -184,12 +206,40 @@ inline int Decode(const uint8_t* const m[kPlaceCount], const uint8_t* lo, const 
         o->coreKey = N3PsCall(c, 6); o->coreWear = N3PsCall(c, 43);
         if (N3PsCall(c, 22) == o->coreAllowed && N3PsCall(c, 33) == o->items && in(o->coreKey) && in(o->coreWear)) can |= kCanCores;
     }
+    if ((can & kCanStats) && m[kPlSpiritRow]) {  // the game's own question before it puts a spirit on: is there a row of it, and for which of the two styles
+        const uint8_t* a = m[kPlSpiritRow];
+        o->spiritTable = N3PsU32(a, 12); o->spiritRow = N3PsCall(a, 17); o->spiritStyle = N3PsU32(a, 31);
+        if (N3PsCall(a, 3) == o->data && in(o->spiritRow) && o->spiritTable < 0x4000 && !(o->spiritTable & 7) && o->spiritStyle < 0x1000) can |= kCanSpirits;
+    }
+    if ((can & kCanGauge) && m[kPlAmritaGauge] && m[kPlSpiritForce] && m[kPlSpiritForceEnt]) {
+        const uint8_t *ag = m[kPlAmritaGauge], *sf = m[kPlSpiritForce], *se = m[kPlSpiritForceEnt];
+        o->amritaMax = N3PsU32(ag, 26); o->amritaGauge = N3PsU32(ag, 33); o->amritaGaugeSet = N3PsCall(ag, 38);
+        const uint32_t most = N3PsU32(sf, 28); o->forceGauge = N3PsU32(sf, 35); o->forceFill = N3PsCall(sf, 40);
+        o->forceEntry = N3PsCall(se, 44);
+        if (N3PsCall(ag, 3) == o->me && N3PsU32(ag, 15) == o->status && N3PsU32(ag, 45) == o->amritaGauge && o->amritaMax == o->amritaGauge + 0x18 &&
+            N3PsCall(sf, 3) == o->me && N3PsU32(sf, 15) == o->status && o->forceGauge < 0x4000 && most == o->forceGauge + 0x1D4 &&
+            in(o->amritaGaugeSet) && in(o->forceFill) && in(o->forceEntry)) can |= kCanSpiritGauge;
+    }
+    if ((can & kCanSkills) && (can & kCanGauge) && m[kPlSkillActiveSet] && m[kPlSkillActiveGet]) {
+        const uint8_t *sa = m[kPlSkillActiveSet], *sg = m[kPlSkillActiveGet];
+        const uint32_t sm = N3PsU32(sa, 46), sme = N3PsU32(sa, 66);
+        o->skillActiveSet = sa; o->skillActiveGet = N3PsCall(sg, 18);
+        if (sme == sm + 8 && N3PsCall(sa, 103) == o->me && N3PsU32(sa, 115) == o->status &&
+            N3PsCall(sg, 3) == o->player && N3PsCall(sg, 29) == o->player && in(o->skillActiveSet) && in(o->skillActiveGet)) can |= kCanSkillActive;
+    }
+    if ((can & kCanCores) && m[kPlQuick] && m[kPlQuickPut]) {
+        const uint8_t* q = m[kPlQuick]; o->quickRow = N3PsCall(q, 19); o->quickUse = N3PsCall(q, 39); o->quickHas = N3PsCall(q, 86); o->quickPut = N3PsCall(m[kPlQuickPut], 10);
+        if (N3PsCall(q, 46) == o->items && in(o->quickRow) && in(o->quickUse) && in(o->quickHas) && in(o->quickPut) && o->quickHas[0x27] == 0xE8 && o->quickPut[0x13] == 0xE8 &&
+            N3PsCall(o->quickPut, 0x14) == N3PsCall(q, 107) && in(o->quickGet = N3PsCall(o->quickHas, 0x28))) can |= kCanQuick;
+    }
     return can;
 }
 // the elixir and the carry limits (common/player_items_calc.h), from Player::RecoverFullAndItem's own place. They have to be about the same items and add.
 inline bool DecodeSupplies(const uint8_t* recover, const uint8_t* lo, const uint8_t* hi, Offs* o) {
     const uint8_t* m[N3RF_N] = {recover, nullptr, nullptr}; N3RfOffs r;
-    if (!recover || !(N3RfDecode(m, lo, hi, &r) & 2) || !r.stock || !N3ItDecode(r.items, r.stock, lo, hi, &o->it)) return false;
+    if (!recover) return false;
+    const int parts = N3RfDecode(m, lo, hi, &r); o->lost = parts & 1 ? (uint32_t)r.lost : 0;
+    if (!(parts & 2) || !r.stock || !N3ItDecode(r.items, r.stock, lo, hi, &o->it)) return false;
     return o->it.items == o->items && o->it.add == o->add && o->it.make == o->plain && o->it.lookup == o->lookup && o->it.count1 == o->count && o->it.data == o->data;
 }
 
@@ -210,10 +260,10 @@ inline GearRow RowOf(uint16_t item, int level) {
 struct Made { uint16_t id, id2; uint32_t w4; uint16_t level, plus; };  // the start of a record
 inline bool MadeRight(const Made& m, const GearRow& r) { return m.id == r.item && m.level == r.level && m.plus == 0; }
 
-enum GameSlot : int { kGsWeapon = 0, kGsWeapon2 = 1, kGsHead = 4 };  // 2, 3 = bow and gun; 4..8 = head, body, hands, waist, feet
+enum GameSlot : int { kGsWeapon = 0, kGsWeapon2 = 1, kGsHead = 4, kGsAcc = 9, kGsRanged = 13 };  // 4..8 = head..feet; 9..10 = accessories; 13 = ranged
 inline int GameSlotOf(int slot) { return slot >= 0 && slot < kSlots ? kGsHead + slot : -1; }
 // kind of an item row: +itemKind. What the kit may make from which order
-enum RowKind : int { kRowWeapon = 1, kRowArmour = 3, kRowUse = 4, kRowMagic = 7, kRowCore = 9 };
+enum RowKind : int { kRowWeapon = 1, kRowRanged = 2, kRowArmour = 3, kRowUse = 4, kRowMagic = 7, kRowAmmo = 8, kRowCore = 9 };
 constexpr int kMagicNinjutsu = 0x12, kMagicTalisman = 0x13;  // the byte after it
 
 // ---- stats ----
@@ -225,65 +275,6 @@ inline int StatTo(int now, int op, int amount) {  // -1 = refuse. New: the whole
 }
 inline int LevelOf(const int s[kStats]) { int n = 1 - kStats * kStatLow; for (int i = 0; i < kStats; ++i) n += s[i]; return n < 1 ? 1 : n > kLevelMost ? kLevelMost : n; }
 
-// ---- which orders make sense at all ----
-enum Why : int { kOk = 0, kNothing, kBadOrder, kNoId_, kNoPart, kNotHeld, kNotAllowed, kNoRoom, kNotThere, kNotRight, kFault };
-inline const char* WhyText(int w) {
-    static const char* const n[] = {"done", "nothing for the kit to do", "the order makes no sense", "no game id", "that part was not found on this game version", "no run is held, nothing touched",
-                                    "the game does not allow this item here", "no room", "it is not there", "the game did something else than asked", "it faulted, nothing is touched again"};
-    return w >= 0 && w <= kFault ? n[w] : "?";
-}
-constexpr int kUseTool = 4, kUseTalisman = 5, kUseAny = 6;  // SupplyKind kSupOneTool, kSupOneTalisman, kSupOneAny of the run loop: `amount` uses, each to the emptiest one
-inline int Check(const Order& o, int can) {
-    const Item& i = o.item;
-    if (i.kind == kItCard || i.kind == kItTrait) return kNothing;
-    if (o.op < kOpGive || o.op > kOpTake) return kBadOrder;
-    switch (i.kind) {
-        case kItWeapon: case kItArmour:
-            if (!i.gameId) return kNoId_;
-            if (i.kind == kItWeapon ? i.weapon < 0 || i.weapon >= kWeapons : i.slot < 0 || i.slot >= kSlots) return kBadOrder;
-            if (o.op != kOpTake && (i.level < 1 || i.level > kLevelTop)) return kBadOrder;
-            return can & kCanGear ? kOk : kNoPart;
-        case kItArt: return !i.skillId ? kNoId_ : can & kCanSkills ? kOk : kNoPart;
-        case kItTool: return !i.skillId ? kNoId_ : o.op != kOpTake && (i.amount < 1 || i.amount > 99) ? kBadOrder : can & kCanNinjutsu ? kOk : kNoPart;
-        case kItTalisman: return !i.gameId ? kNoId_ : o.op != kOpTake && (i.amount < 1 || i.amount > 99) ? kBadOrder : can & kCanTalismans ? kOk : kNoPart;
-        case kItStat: return i.stat < 0 || i.stat >= kStats || o.op == kOpTake || i.amount < 1 ? kBadOrder : can & kCanStats ? kOk : kNoPart;
-        case kItSupply:
-            if (o.op == kOpTake || i.amount < 1) return kBadOrder;
-            if (i.supply == kSupHealth) return i.amount == 100 ? kOk : kBadOrder;  // the game has a full recovery, not a part of one
-            if (i.supply == kSupUses) return kOk;
-            if (i.supply >= kUseTool && i.supply <= kUseAny) return i.amount > 99 ? kBadOrder : can & ((i.supply != kUseTalisman ? kCanGauge : 0) | (i.supply != kUseTool ? kCanTalismans : 0)) ? kOk : kNoPart;
-            if (i.supply == kSupItem || i.supply == kSupElixir) return !i.gameId && i.supply == kSupItem ? kNoId_ : i.amount > 99 ? kBadOrder : can & kCanSupplies ? kOk : kNoPart;
-            return kBadOrder;
-        default: return kBadOrder;
-    }
-}
-
-// ---- ninjutsu slots: u16 each, 0 = free ----
-inline int SlotWith(const uint16_t* s, int n, uint16_t a, uint16_t b) { for (int i = 0; i < n; ++i) if (s[i] && (s[i] == a || s[i] == b)) return i; return -1; }
-inline int SlotFree(const uint16_t* s, int n) { for (int i = 0; i < n; ++i) if (!s[i]) return i; return -1; }
-// uses back on a ninjutsu gauge: one use = the gauge's most divided by how many uses the run says it holds. Broken numbers stay as they are.
-inline float GaugeBack(float now, float most, int uses, int back) {
-    if (!(most > 0) || !(most <= 100000.f) || !(now >= 0) || !(now <= most) || back < 1) return now;
-    const float to = back >= 99 || uses < 1 ? most : now + most * (float)back / (float)uses;
-    return to > most ? most : to;
-}
-// what the run gave that is used up: the talisman list of the game is built again from the soul cores at every load, rest and core change, so what is on it by
-// our hand is gone then. Remembered here, put back with "uses". The run loop says it again after a restart (kOpRaise).
-constexpr int kKeepMax = 16;
-constexpr int kOwnUses = 4;  // "My build": one use back = a quarter of the gauge. How many uses one of his own ninjutsu has is not read
-struct Kept { int16_t kind; uint16_t id, skill; int uses; };
-struct Keep {
-    int n = 0; Kept k[kKeepMax] = {};
-    Kept* Find(int kind, uint16_t id, uint16_t skill) { for (int i = 0; i < n; ++i) if (k[i].kind == kind && (kind == kItTool ? k[i].skill == skill : k[i].id == id)) return &k[i]; return nullptr; }
-    bool Set(int kind, uint16_t id, uint16_t skill, int uses) {
-        Kept* f = Find(kind, id, skill);
-        if (!f) { if (n >= kKeepMax) return false; f = &k[n++]; }
-        f->kind = (int16_t)kind; f->id = id; f->skill = skill; f->uses = uses;
-        return true;
-    }
-    void Drop(int kind, uint16_t id, uint16_t skill) { Kept* f = Find(kind, id, skill); if (f) { *f = k[n - 1]; --n; } }
-};
-constexpr int kStrangers = 64;  // more things in the bag than a run can own: that is not the run's bag, hands off
-
 }  // namespace kit
 }  // namespace rl
+#include "rl_kit_orders_calc.h"  // Check, the ninjutsu slots, Keep

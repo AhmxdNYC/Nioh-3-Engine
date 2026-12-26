@@ -1,10 +1,10 @@
-// ef_boot_calc.h - which copy of Engine Fix may write ef.boot (shared/ef_ctx_keys.h), and what. Pure: tests/boot_copies_test.cpp.
-// Streaming puts its hooks in when ef.boot says DONE (streaming/st_boot_calc.h), so only the copy that patches the game may say it
+// ef_boot_calc.h - which copy of Engine Fix may say how far the start is (shared/abi/start_abi.h), and what. Pure: tests/boot_copies_test.cpp.
+// Streaming puts its hooks in when the stage says DONE (streaming/st_boot_calc.h), so only the copy that patches the game may say it
 // while it still patches. Two copies in one process happen: an ASI loader and Nioh3ModLoader each load one.
 #pragma once
 #include <cstdint>
 
-#include "../../shared/ef_ctx_keys.h"
+#include "../../shared/abi/start_abi.h"
 
 namespace efboot {
 
@@ -15,7 +15,7 @@ enum class End {
 };
 
 // DllMain: a value that is there already belongs to a copy that was loaded before this one.
-inline bool SayStarting(int64_t boot) { return boot <= N3EF_BOOT_NONE; }
+inline bool SayStarting(int64_t boot) { return boot <= N3START_NONE; }
 
 // The start is over. otherRuns: another copy is the one copy (efrt::AnyCopyRuns, asked by a disabled copy).
 inline bool SayDone(End end, bool otherRuns) { return end == End::kRan || (end == End::kDisabled && !otherRuns); }

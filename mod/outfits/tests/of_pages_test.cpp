@@ -5,6 +5,7 @@
 #include <set>
 #include <string>
 #include <vector>
+#include "../../common/tests/reset_fake.h"
 #include "../of_pages.h"
 #include "rows_scenarios.h"
 
@@ -75,7 +76,7 @@ static void Outfits() {
     scen::List(scen::kThree);
     for (bool& c : outfits::g_collapsed) c = true;
     h.Snap();
-    CHECK(h.Has("+ Full sets (2)\tA: open") && h.Has("+ Legs (1)\tA: open") && !h.Has("Alice - Head\tOff") && h.Has("Reset all: every outfit off\tA: reset"));
+    CHECK(h.Has("+ Full sets (2)\tA: open") && h.Has("+ Legs (1)\tA: open") && !h.Has("Alice - Head\tOff") && h.Has("Reset this page\tA: reset"));
     for (bool& c : outfits::g_collapsed) c = false;
     snprintf(outfits::g_saved.piece[1], sizeof outfits::g_saved.piece[1], "yorha");
     h.Snap();
@@ -84,7 +85,7 @@ static void Outfits() {
     CHECK(h.Has("YoRHa - Body\tOn") && h.Has("YoRHa (2 pieces)\tOff") && h.Has("Alice - Head\tOff") && h.Has("Old\tnot available"));
     for (const Line& x : h.l) if (x.text.find("\tOn") != std::string::npos) CHECK(x.vcolor == ofpage::kGreen);
     // one step wraps, Left / Right / A on a section, the same rows in the shorter snapshots
-    CHECK(h.Do(N3PG_UP) == N3PG_OK && h.Do(N3PG_UP) == N3PG_OK && h.Sel() == "Reset all: every outfit off\tA: reset" && h.Do(N3PG_DOWN) == N3PG_OK && h.Do(N3PG_DOWN) == N3PG_OK && h.Sel() == "- Full sets (2)\tA: fold");
+    CHECK(h.Do(N3PG_UP) == N3PG_OK && h.Do(N3PG_UP) == N3PG_OK && h.Sel() == "Reset this page\tA: reset" && h.Do(N3PG_DOWN) == N3PG_OK && h.Do(N3PG_DOWN) == N3PG_OK && h.Sel() == "- Full sets (2)\tA: fold");
     CHECK(h.Do(N3PG_LEFT) == N3PG_OK && h.Sel() == "+ Full sets (2)\tA: open" && !h.Has("Alice (2 pieces)\tOff"));
     CHECK(h.Do(N3PG_RIGHT) == N3PG_OK && h.Do(N3PG_ACCEPT) == N3PG_OK && h.Sel()[0] == '+' && h.Do(N3PG_ACCEPT) == N3PG_OK && h.Sel()[0] == '-');
     for (int v : {2, 3}) CHECK(h.Snap(v) == N3PG_OK && h.l.size() == 18 && h.Sel() == "- Full sets (2)\tA: fold");
@@ -116,7 +117,7 @@ static void Outfits() {
     h.Snap();
     CHECK(h.Has("Alice (2 pieces)\tOn"));
     outfits::g_lackKnown[0] = false, outfits::g_lack[0] = 0;
-    go("Reset all");
+    go("Reset this page");
     CHECK(h.Do(N3PG_ACCEPT) == N3PG_OK && outfits::g_pending == 1 && h.Has("YoRHa - Body\tOff") && h.Has("Alice - Head\tOff"));
     outfits::Drop("");
     // B leaves; coming back is on the same row
@@ -141,7 +142,7 @@ static void LongList() {
         h.Do(N3PG_DOWN);
     } while (++steps < 400 && h.Sel().compare(0, 4, "Show"));
     CHECK(steps == 24 * 6 + 1 + 6 + 1 && (int)seen.size() >= steps - 6);  // sets, 5 x 24 pieces, Reset all, 6 headers (folded and open), the switch
-    CHECK(seen.count("S23 (5 pieces)") && seen.count("S0 - Head") && seen.count("S23 - Legs") && seen.count("Reset all: every outfit off"));
+    CHECK(seen.count("S23 (5 pieces)") && seen.count("S0 - Head") && seen.count("S23 - Legs") && seen.count("Reset this page"));
     // a page step is 10 rows and stops at the ends
     CHECK(h.Do(N3PG_DOWN) == N3PG_OK && h.Sel().compare(2, 9, "Full sets") == 0);
     CHECK(h.Do(N3PG_PAGE_DOWN) == N3PG_OK && h.Sel() == "S9 (5 pieces)\tOff");
@@ -160,7 +161,7 @@ static void Body() {
     h.Snap();
     // steppers carry the "Left / Right" hint the host turns into its < > arrows
     CHECK(h.Sel() == "Outfit  changed\tAlice SB X Nikke  Left / Right" && h.Has("-- Torso --") && h.Has("Hands\tOff"));
-    CHECK(h.Has("+ Advanced (other bits)\tA: open") && h.Has("Reset all: as the outfit has it\tA: reset"));
+    CHECK(h.Has("+ Advanced (other bits)\tA: open") && h.Has("Reset this page\tA: reset"));
     CHECK(h.Do(N3PG_LEFT) == N3PG_OK && h.Sel().find("Plain") != std::string::npos && h.Sel().find("no body rows") != std::string::npos);
     CHECK(h.Do(N3PG_RIGHT) == N3PG_OK && h.Do(N3PG_DOWN) == N3PG_OK && h.Sel().compare(0, 5, "Neck\t") == 0);  // group headers are skipped
     snprintf(outfitbody::g_status, sizeof outfitbody::g_status, "Neck Hide (saved; applying)");
@@ -272,6 +273,7 @@ int main() {
     ofpages::g_on = [] { return g_isOn; };
     ofpages::g_wake = [] { ++g_wakes; };
     ofpages::Init();
+    ofpage::g_reset = {fakereset::Api(), fakereset::Api()->add(&ofpages::kReset), &ofpages::kReset};
     Outfits();
     LongList();
     Body();

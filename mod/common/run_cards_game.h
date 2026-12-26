@@ -36,7 +36,13 @@ volatile long g_pkGate = 0;            // hits: a card counts now
 volatile long g_pkTickGate = 0;        // the frame tick
 volatile LONG64 g_pkBeat = 0;          // the worker's last pass
 volatile LONG g_pkHeal = 0;            // 1/1000 of max health earned by hits, taken by the tick
-volatile LONG g_pkHeld = 0;            // the tick still holds health back
+volatile LONG g_pkKiGive = 0;          // 1/1000 of max Ki earned by cards (Wind Taker), taken by the tick
+volatile LONG g_pkFoes = 1;            // living enemies in this fight (Roguelike updates; Boss Rush stays 1)
+volatile LONG g_pkSpiritHigh = 0;      // Amrita or Spirit Force gauge >= 50% (Roguelike updates)
+volatile LONG g_pkSpiritFill = 0;      // % of Amrita + Spirit Force gauge earned by cards, drained by Roguelike
+volatile LONG g_pkArmHpPct = 0;        // extra max HP % from Roguelike armour traits
+volatile LONG g_pkArmKiRegen = 0;      // extra Ki regen % from Roguelike armour traits
+volatile LONG g_pkHeld = 0;            // the tick still holds health back: 1 a cap, 2 the health bar is longer than the game's own
 volatile LONG g_pkStyleOnly = 0;       // the tick runs only to give the style back
 volatile LONG g_pkFresh = 0;           // a new run: the tick forgets the last one
 std::atomic<const N3FramesApi*> g_pkFrames{nullptr};
@@ -78,11 +84,37 @@ bool PkOnPlayer(uint32_t flags, uint64_t attacker) { return (flags & N3CB_HIT_VI
 __attribute__((noinline)) bool PkHpOf(uint64_t hp, uint64_t* cur, uint64_t* max) {  // a hit's HP object (status + 38): the health the hit is about to be taken from
     __try { *max = *(volatile uint64_t*)(hp + 0x18); *cur = *(volatile uint64_t*)(hp + 0x20); return *max && *cur <= *max; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
+__attribute__((noinline)) bool PkTargetBroken(uint64_t hp) {  // victim's Ki block is status + 0x98 = hp + 0x60 (+0x14 cur, +0x18 max)
+    __try { const float ki = *(volatile float*)(hp + 0x74), max = *(volatile float*)(hp + 0x78); return max > 0.f && max < 1e7f && ki <= 0.f; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+// The hit of a yokai that a soul core called: one that fights on the player's side and is not him. The Soul Cores mod says so itself when it is there.
+__attribute__((noinline)) int PkTeam(uint64_t actor) {
+    __try { const uint64_t c = actor ? *(volatile uint64_t*)(actor + 0xB0) : 0; return c ? *(volatile int32_t*)(c + 0x10) : -999; } __except (EXCEPTION_EXECUTE_HANDLER) { return -999; }
+}
+template <class H> bool PkCoreHit(const H* h) {
+    if (h->flags & N3CB_HIT_VIC_PLAYER) return false;
+    if (h->flags & (N3CB_HIT_SOUL_SUMMON | N3CB_HIT_SOUL_FORM)) return true;
+    if ((h->flags & N3CB_HIT_ATK_PLAYER) || !h->attacker || !h->player || h->attacker == h->player) return false;
+    const int team = PkTeam(h->player);
+    return team != -999 && PkTeam(h->attacker) == team;
+}
+bool PkHeavyAct(const PkAct* a) {
+    if (!a) return false;
+    const AoSkillName* s = AoSkill(a->word);
+    if (s) return s->kind == AO_K_MA;
+    const char* lab = AoBasicLabel(PkArmOf(g_pkArm.load() >> 8), a->id >= 0x6000, (uint16_t)a->id);
+    return lab && strstr(lab, "Strong");
+}
 void PkActSee(const PkLive& n, n3run::PickMood& m, const PkAct* a) {  // under the mood's lock; the frame tick or the first hit, whichever comes first
     if (!a) return;
     const AoSkillName* s = AoSkill(a->word);
+    const int throws0 = m.play.habit.throws;
     const int cost = n3run::PickOnAct(m.play, n.fx.b, a->act, a->t0, s ? (int)(a->word & 0xFFFF) : -1, s && s->kind == AO_K_MA, PkThrows(a->act));
     if (cost && !n.free) InterlockedExchangeAdd(&g_pkHeal, -cost);
+    if (m.play.habit.throws > throws0) {
+        const int gain = n3run::PickOnThrow(m, n.fx);
+        if (gain > 0) InterlockedExchangeAdd(&g_pkHeal, gain);
+    }
 }
 // a boss's hit: less damage before the game decides whether it kills (a softened hit must not play the death), more damage after it, as the boss's own %
 int PkTaken(const PkLive& n, const N3CbHpHit* h, bool judge) {
@@ -104,21 +136,25 @@ void PkHpAdjust(void*, N3CbHpHit* h) {
     if (PkByPlayer(h->flags)) {
         const int burst = n.fx.burst > 100 && PkBurst() ? n.fx.burst : 100;  // reads the game: never while the mood is locked
         const PkAct* const a = n.fight ? PkActNow(g_pkFrames.load()) : nullptr;
+        const bool broken = n.fight && n.fx.shatter && PkTargetBroken(h->hp);
         PkMoodHold k(n);
-        if (n.fight) { PkActSee(n, k.m, a); n3run::PickBeforeHit(k.m.play, a && a->hits > 0); }
+        if (n.fight) { PkActSee(n, k.m, a); n3run::PickBeforeHit(k.m.play, a && a->hits > 0); k.m.targetBroken = broken; }
         const int64_t pct = (int64_t)n3run::PickDealtNow(n.fx, k.m, n.fight) * burst / 100;
         h->dmg = n3run::PickScale(h->dmg, (int)pct);
-    } else if (PkOnPlayer(h->flags, h->attacker)) h->dmg = PkTaken(n, h, false);
+    } else if (n.fight && n.fx.coreFury && PkCoreHit(h)) h->dmg = n3run::PickScale(h->dmg, n3run::PickCoreNow(n.fx));
+    else if (PkOnPlayer(h->flags, h->attacker)) h->dmg = PkTaken(n, h, false);
 }
 void PkHpSeen(void*, N3CbHpHit* h) {
     static ULONGLONG last = 0;  // game thread only
     PkLive n;
     if (h->dmg <= 0 || !PkNow(&n) || !n.fight) return;
-    const bool mine = PkByPlayer(h->flags);
-    if (!mine && !PkOnPlayer(h->flags, h->attacker)) return;
+    const bool mine = PkByPlayer(h->flags), core = !mine && n.fx.spiritKill && PkCoreHit(h);
+    if (!mine && !core && !PkOnPlayer(h->flags, h->attacker)) return;
     uint64_t cur = 0, max = 0;
     if (!PkHpOf(h->hp, &cur, &max)) cur = max = 0;
     const uint64_t left = cur > (uint64_t)h->dmg ? cur - (uint64_t)h->dmg : 0;
+    if ((mine || core) && max && cur && !left && n.fx.spiritKill) InterlockedExchangeAdd(&g_pkSpiritFill, n.fx.spiritKill);
+    if (core) return;
     int small = n.fx.hitHeal;
     {
         PkMoodHold k(n);
@@ -145,11 +181,23 @@ void PkKiScale(void*, N3CbKiHit* h) {
     PkLive n;
     if (!(h->amt > 0.f) || !PkNow(&n)) return;
     if (PkByPlayer(h->flags)) {
+        const int burst = n.fx.burst > 100 && PkBurst() ? n.fx.burst : 100;
+        const bool heavy = n.fight && n.fx.heavyHands && PkHeavyAct(PkActNow(g_pkFrames.load()));
         int pct = n.fx.kiDealt;
-        if (n.fx.burst > 100 && PkBurst()) pct = pct * n.fx.burst / 100;
-        if (n.fight && (n.fx.b.sig[4] || n.fx.b.sig[11])) { PkMoodHold k(n); pct = pct * n3run::PickBuildKi(n.fx.b, k.m.play) / 100; }
+        if (n.fight) { PkMoodHold k(n); pct = n3run::PickKiDealtNow(n.fx, k.m, true, heavy); }
+        pct = pct * burst / 100;
         h->amt *= (float)pct / 100.f;
-    } else if (PkOnPlayer(h->flags, h->attacker)) h->amt *= (float)n.fx.kiTaken / 100.f;
+    } else if (n.fight && n.fx.coreFury && PkCoreHit(h)) h->amt *= (float)n3run::PickCoreNow(n.fx) / 100.f;
+    else if (PkOnPlayer(h->flags, h->attacker)) h->amt *= (float)n.fx.kiTaken / 100.f;
+}
+void PkKiSeen(void*, N3CbKiHit* h) {
+    PkLive n;
+    if (!PkNow(&n) || !n.fight || !n.fx.windTaker) return;
+    if (PkByPlayer(h->flags) && h->before > 0.f && h->after <= 0.f) {
+        const int lv = n3run::PickLvl(n.fx.windTaker, 2);
+        InterlockedExchangeAdd(&g_pkHeal, 40 * lv);
+        InterlockedExchangeAdd(&g_pkKiGive, 350 * lv);
+    }
 }
 n3run::PickHp g_pkHp;  // game thread only, with g_pkKi
 n3run::PickKi g_pkKi;
@@ -179,6 +227,7 @@ __attribute__((noinline)) bool PkRead(uint64_t me, uint64_t* st, PkBody* b) {
         return *(volatile int32_t*)(*st + 0x48) != 1;  // 1 = the death is applied
     } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
+__attribute__((noinline)) void PkWriteMaxHp(uint64_t st, uint64_t v) { __try { *(volatile uint64_t*)(st + 0x50) = v; } __except (EXCEPTION_EXECUTE_HANDLER) {} }
 __attribute__((noinline)) void PkWriteHp(uint64_t st, uint64_t v) { __try { *(volatile uint64_t*)(st + 0x58) = v; } __except (EXCEPTION_EXECUTE_HANDLER) {} }
 __attribute__((noinline)) void PkWriteKi(uint64_t st, float v) { __try { *(volatile float*)(st + 0xAC) = v; } __except (EXCEPTION_EXECUTE_HANDLER) {} }
 volatile LONG g_pkTook = 0;  // a card just took health from the player: no enemy did, and no poison
@@ -186,10 +235,11 @@ void PkFrame(void*) {
     static ULONGLONG lastT = 0;
     static float window0 = -1.f, after0 = -1.f, ki0 = 0.f;
     static uint64_t me0 = 0;
+    static int spiritFight = -1;
     const ULONGLONG t = GetTickCount64();
     const int dt = lastT && t - lastT < 1000 ? (int)(t - lastT) : 0;
     lastT = t;
-    if (InterlockedExchange(&g_pkFresh, 0)) { g_pkHp = n3run::PickHp{}; g_pkKi = n3run::PickKi{}; g_pkArts = n3run::PickArts{}; }
+    if (InterlockedExchange(&g_pkFresh, 0)) { const n3run::PickHp w = g_pkHp; g_pkHp = n3run::PickHp{}; g_pkHp.who = w.who; g_pkHp.baseMax = w.baseMax; g_pkHp.appliedMax = w.appliedMax; /* a bar still longer than the game's own */ g_pkKi = n3run::PickKi{}; g_pkArts = n3run::PickArts{}; spiritFight = -1; }
     PkLive n;
     const bool live = PkNow(&n);
     if (!live) n = PkLive{};
@@ -197,16 +247,27 @@ void PkFrame(void*) {
     if (live || !g_pkRunOn || (LONG64)GetTickCount64() - g_pkBeat > 3000) PkStyleTick(me, n.fx.b, live && n.fight, live && n.fx.b.restless ? PkMoodCopy().ms : 0, dt);  // a pause in a run changes nothing
     if (g_pkStyleOnly) { me0 = 0; return; }
     int heal = (int)InterlockedExchange(&g_pkHeal, 0);
+    const int kiGive = (int)InterlockedExchange(&g_pkKiGive, 0);
     uint64_t st = 0;
     PkBody b{};
     if (!PkRead(me, &st, &b)) { me0 = 0; return; }
-    int regen = n.fx.kiRegen;
+    uint64_t curAfterMax = 0;
+    const int totalHpMult = live ? n.fx.hpMult + (int)g_pkArmHpPct : 100;
+    if (const uint64_t newMax = n3run::PickHpMaxStep(g_pkHp, me, b.hp, b.max, totalHpMult, &curAfterMax)) {
+        PkWriteMaxHp(st, newMax); b.max = newMax;
+        if (curAfterMax && curAfterMax != b.hp) { PkWriteHp(st, curAfterMax); b.hp = curAfterMax; }
+    }
+    int regen = n.fx.kiRegen + (live ? (int)g_pkArmKiRegen : 0);
     if (live && n.fight) {
+        if (n.fx.spiritStart && spiritFight != n.cur) { spiritFight = n.cur; InterlockedExchangeAdd(&g_pkSpiritFill, n.fx.spiritStart); }
         const int grade = me == me0 ? FmKiPulseGrade(window0, b.window, ki0, b.ki, 1.f, after0) : 0;
         if (grade == 2 && n.fx.b.pouch) { const int got = N3PsNinjutsuFull(me); if (got > 0) Log(RUN_CARDS_OWNER ": Endless Pouch: ninjutsu uses back in %d slots", got); }
+        if (grade == 2 && n.fx.spiritPulse) InterlockedExchangeAdd(&g_pkSpiritFill, n.fx.spiritPulse);
         const PkHandNow hand = PkHand(me);
         const PkAct* const act = PkActNow(g_pkFrames.load());
         PkMoodHold k(n);
+        k.m.foes = (int)g_pkFoes;
+        k.m.spiritHigh = g_pkSpiritHigh != 0;
         n3run::PickPlay& pl = k.m.play;
         n3run::PickOnHand(pl, hand.style, hand.place, PkArmOf(hand.style * 2 + hand.place), hand.stance);
         PkActSee(n, k.m, act);
@@ -221,11 +282,17 @@ void PkFrame(void*) {
         n3run::PickOnDrunk(k.m, drunk);
     } else g_pkHp.drunk = 0;
     if (const uint64_t v = n3run::PickHpStep(g_pkHp, me, b.hp, b.max, n.fx, n.fight, live && n.fight ? heal : 0, dt)) { if (v < b.hp) InterlockedExchange(&g_pkTook, 1); PkWriteHp(st, v); }
-    const float ki = n3run::PickKiStep(g_pkKi, me, b.ki, b.kiMax, regen, b.pool > 0.f || b.window > 0.f);
+    float ki = n3run::PickKiStep(g_pkKi, me, b.ki, b.kiMax, regen, b.pool > 0.f || b.window > 0.f);
+    if (live && n.fight && kiGive > 0 && b.kiMax > 0.f) {
+        const float base = ki >= 0.f ? ki : b.ki;
+        const float add = (float)kiGive * b.kiMax / 1000.f;
+        ki = base + add > b.kiMax ? b.kiMax : base + add;
+        g_pkKi.last = ki;
+    }
     if (ki >= 0.f) PkWriteKi(st, ki);
     if (live && n.fx.arts) PkArts(me, st, n);
     me0 = me; window0 = b.window; after0 = b.after; ki0 = ki >= 0.f ? ki : b.ki;
-    g_pkHeld = g_pkHp.cap < 100;
+    g_pkHeld = g_pkHp.appliedMax ? 2 : g_pkHp.cap < 100;
 }
 
 // ---- the worker: what counts now ----
@@ -239,6 +306,7 @@ void PkHooks(uint64_t now) {  // while a run with picks is on: our places in the
         const int a = g_combat->hdr.version >= 4 ? g_combat->hp_add(N3CB_JUDGE, 50, PkHpJudge, nullptr, &g_pkGate, RUN_CARDS_OWNER) : 0;
         const int b = g_combat->hp_add(N3CB_ADJUST, 10, PkHpAdjust, nullptr, &g_pkGate, RUN_CARDS_OWNER), c = g_combat->hp_add(N3CB_OBSERVE, 60, PkHpSeen, nullptr, &g_pkGate, RUN_CARDS_OWNER);
         const int d = g_combat->ki_add(N3CB_SCALE, 60, PkKiScale, nullptr, &g_pkGate, RUN_CARDS_OWNER), e = g_core->tick_add(200, PkFrame, nullptr, &g_pkTickGate, RUN_CARDS_OWNER);
+        g_combat->ki_add(N3CB_OBSERVE, 60, PkKiSeen, nullptr, &g_pkGate, RUN_CARDS_OWNER);
         g_pkSpeedIn = g_combat->speed_add(50, PkSpeed, nullptr, &g_pkGate, RUN_CARDS_OWNER) > 0;
         Log(RUN_CARDS_OWNER ": run picks: judge %d, damage %d, hits %d, Ki %d, frame %d, speed %d (0 = refused)", a, b, c, d, e, g_pkSpeedIn);
         g_pkJudgeIn = a > 0;
@@ -293,7 +361,7 @@ void RunCardsTick(uint64_t now) {  // every worker pass, a run or not, the mod o
     static int online = -1;
     static bool was = false;
     const bool run = On() && RcActive() && g_pk.on;
-    if (!run && !was && !g_pkTickGate && !g_pkStyleHeld) return;
+    if (!run && !was && !g_pkTickGate && !g_pkStyleHeld && g_pkHeld != 2) return;
     if (!onlineAt || now - onlineAt >= 250) { onlineAt = now ? now : 1; online = N3OnlineRead(); }
     N3World w;
     N3WorldRead(&w);
@@ -312,7 +380,7 @@ void RunCardsTick(uint64_t now) {  // every worker pass, a run or not, the mod o
         n.cur = RcFight();
         n.boss = g_pk.foe == n3run::kFoeBoss;
         n.free = RcFreeHealth() > 0;
-        if (n.free) { n.fx.noHeal = n.fx.drain = n.fx.medicine = n.fx.monk = n.fx.lives = 0; n.fx.hpCap = 100; }  // Training holds the health: not two hands on it
+        if (n.free) { n.fx.noHeal = n.fx.drain = n.fx.medicine = n.fx.monk = n.fx.lives = 0; n.fx.hpCap = 100; n.fx.hpMult = 100; }  // Training holds the health: not two hands on it
         AcquireSRWLockExclusive(&g_pkLock);
         n.judge = g_pkLive.judge;
         g_pkLive = n;
@@ -326,7 +394,7 @@ void RunCardsTick(uint64_t now) {  // every worker pass, a run or not, the mod o
     was = run;
     InterlockedExchange64(&g_pkBeat, (LONG64)GetTickCount64());
     InterlockedExchange(&g_pkGate, run && here);
-    const bool full = here && (run || (g_pkHeld && now - endAt < 3000));
+    const bool full = here && (run || g_pkHeld == 2 || (g_pkHeld && now - endAt < 3000));  // a longer bar goes back however long that takes
     const bool style = (!run || online) && w.player && !w.loading && g_pkStyleHeld;  // the lock comes off and the style goes back however the run ended
     InterlockedExchange(&g_pkStyleOnly, !full && style);
     InterlockedExchange(&g_pkTickGate, full || style);
@@ -342,7 +410,7 @@ void PkShow(const PkView& v) {
     RECT c;
     if (!game || !GetClientRect(game, &c) || c.right < 640 || c.bottom < 360) return;
     const int H = c.bottom * 16 > c.right * 9 ? c.right * 9 / 16 : c.bottom;  // a narrow window: as wide as it would be at 16:9
-    const int w = PkPx(kPkW, H), h = PkPx(kPkH, H), x = (c.right - w) / 2, y = (c.bottom - H) / 2 + H * kPkY / 1000;
+    const int w = PkPx(PkWide(v), H), h = PkPx(PkTall(v), H), x = (c.right - w) / 2, y = v.half ? (c.bottom - h) / 2 : (c.bottom - H) / 2 + H * kPkY / 1000;
     const bool paint = g_pkAtW != c.right || g_pkAtH != c.bottom || memcmp(&v, &g_pkView, sizeof v);
     if (paint) {
         g_pkPx.assign((size_t)w * h, 0);
@@ -473,6 +541,7 @@ void RunCardsBegin(bool on, int code, bool rooms) {  // rooms: a run of rooms (r
     ++g_pkRun;
     n3run::PickStart(g_pk, on, code);
     if (rooms) n3run::PickRooms(g_pk);
+    InterlockedExchange(&g_pkArmHpPct, 0); InterlockedExchange(&g_pkArmKiRegen, 0);  // what the armour of the last run gave
     InterlockedExchange(&g_pkFresh, 1);
 }
 void RunCardsWon(int fight, uint64_t splitMs) {

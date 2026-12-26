@@ -15,7 +15,6 @@
 #include "../n3engine/src/core_api.h"
 #include "../shared/start_line.h"
 #include "../common/logprev.h"
-#include "../shared/fp_ctx_keys.h"
 #include "../shared/loader_ctx.h"
 #include "../shared/abi/n3svc.h"
 #include "../shared/abi/ktgl_abi.h"
@@ -30,7 +29,6 @@
 #include "fp_catalog_gen.h"
 #include "fp_rows_calc.h"
 #include "fp_scan.h"
-#include "tg_rates_calc.h"
 #include "ktgl_order.h"
 #include "frameoverlap.h"
 #include "fo_live.h"
@@ -39,6 +37,7 @@
 #include "rnt.h"
 #include "pmode.h"
 #include "pm_probes.h"
+#include "ailog_calc.h"
 #include "aitimer120.h"
 #include "fullrate120.h"
 #include "groupthink120.h"
@@ -162,14 +161,18 @@ void StartAll() {
         fi.knownBuild = known;
         frameoverlap::Start(fi);
     }
-    {  // AiTimer120 ([General] AiTimer120 = 1); AiLog shows the governor rates EngineFix publishes
+    {  // AiTimer120 ([General] AiTimer120 = 1); AiLog shows the rates the Present tool measures
         aitimer120::StartInfo ai;
         ai.log = &Log;
         ai.iniPath = g_ini;
         ai.base = g_base;
         ai.knownBuild = known;
         ai.tgRates = [](ailog::Rates& r) {
-            if (NIOH3_CORE_HAS_V4(g_core) && g_core->ctx_get) tgrates::Read(g_core->ctx_get, r);
+            N3PrRates p{};
+            if (!N3_SVC_HAS(g_present, N3PresentApi, rates) || !g_present->rates(&p, (uint32_t)sizeof p)) return;
+            r.known = true;
+            r.ticks = p.ticks;
+            r.rendered = p.rendered;
         };
         aitimer120::Start(ai);
     }
@@ -255,9 +258,12 @@ int SecCount(uint32_t* n) { return g_settings.Count(n); }
 int SecRow(uint32_t index, N3SectionRow* out, uint32_t bytes) {
     const int rc = g_settings.Row(index, out, bytes);
     const fprows::Text* t = rc == N3SEC_OK ? SwitchRow(index) : nullptr;
-    if (t)
+    if (t) {
+        const uint32_t moved = out->flags & N3SEC_ROW_NOT_DEFAULT;  // the file's value, as the plain row says it
         fprows::Fill(*t, index + 1, SwitchState(t->key), g_settings.Value("Patches", t->key).c_str(),
                      g_settings.Launch("Patches", t->key).c_str(), out, bytes);
+        out->flags |= moved;
+    }
     return rc;
 }
 int SecChange(uint32_t key, int32_t dir, char* note, uint32_t cap) {
@@ -365,8 +371,8 @@ extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
     }
     if (HANDLE h = CreateThread(nullptr, 0, Worker, nullptr, 0, nullptr)) CloseHandle(h);
     if (NIOH3_CORE_HAS_V4(api) && api->ctx_set) {
-        api->ctx_set(N3CTX_FP_VRR_READY, 1);
-        // Nothing of ours has to be in before the game starts, but Engine Fix (Order= after us) looks for the key above once, while it starts
+        // Nothing of ours has to be in before the game starts, but who needs paced frames asks the Present tool once, while it starts
+        if (N3_SVC_HAS(g_present, N3PresentApi, paced) && g_present->paced) g_present->paced("FramePacing");
         api->ctx_set(N3CTX_LOADER_READY "FramePacing", 1);
     }
     return 7;

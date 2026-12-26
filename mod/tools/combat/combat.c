@@ -119,6 +119,7 @@ static void CbRemove(int handle) {
     if (ok) Log("COMBAT user handle %d removed", handle);
 }
 
+#include "combat_foe.h"
 static int CbFightRound(const char* owner, const char* why) {  // v7
     static volatile LONG n;
     const LONG k = InterlockedIncrement(&n);
@@ -138,6 +139,7 @@ static const N3CombatApi g_api = {
     N3RnPlan, CbRunSet, CbRunFoe, CbRunInfo, CbRunRule,
     CbFightRound,
     CbRunAttackers,
+    CbHumanSet, CbHuman, CbKiFloorsSet, CbKiFloor,
 };
 // Old Core (no v4) or a user that cannot reach Core: the same table by name.
 __declspec(dllexport) const N3CombatApi* Nioh3Combat_GetApi(void) { return &g_api; }

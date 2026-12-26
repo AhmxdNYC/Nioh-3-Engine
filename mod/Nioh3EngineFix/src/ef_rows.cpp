@@ -121,6 +121,7 @@ void TellCatalog(const Row* set = nullptr) {
     }
     g_told = std::move(now);
 }
+int Default(const Row& r) { return Parse(r, Wide(shipped_defaults::Get(r.section, r.key, "0")).c_str()); }
 void LogRow(const Row& r) { ROWLOG("%s%s%s -> %s", r.w.label, r.w.tech[0] ? " " : "", r.w.tech, NowOf(r).value.s); }
 
 // ---- the callbacks (the lock is only tried: a busy lock = ask again)
@@ -146,13 +147,16 @@ int RowAt(uint32_t i, N3SectionRow* o, uint32_t bytes) {
         for (const Row* r : g_rows) {
             if (own >= shown) break;
             if (!Shown(*r) || i--) continue;
-            Fill(r->w, NowOf(*r), o, bytes);
+            const Now now = NowOf(*r);
+            Fill(r->w, now, o, bytes);
+            if (r->w.reset && !Missing(*r) && now.raw != Default(*r)) o->flags |= N3SEC_ROW_NOT_DEFAULT;
             if (const char* why = Missing(*r, true)) snprintf(o->what, sizeof o->what, "%s", why);
             return N3SEC_OK;
         }
     }
     if (i < shown) return N3SEC_NO_ROW;
     const int res = catalog::Row(i - shown, o, bytes);
+    if (res == N3SEC_OK && std::find(g_twin.begin(), g_twin.end(), o->key) != g_twin.end()) o->flags &= ~N3SEC_ROW_NOT_DEFAULT;  // our own row counts it
     if (res == N3SEC_OK) o->key += kCatalogKey;
     return res;
 }
@@ -172,7 +176,7 @@ int Change(uint32_t key, int32_t dir, char* note, uint32_t cap) {
         return N3SEC_OK;
     }
     if (dir == N3SEC_DIR_RESET) {
-        r->reset(*r, Parse(*r, Wide(shipped_defaults::Get(r->section, r->key, "0")).c_str()));
+        r->reset(*r, Default(*r));
         TellCatalog(r);
         return N3SEC_OK;
     }

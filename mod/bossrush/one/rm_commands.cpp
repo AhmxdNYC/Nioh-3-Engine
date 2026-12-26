@@ -139,7 +139,7 @@ static void CmdStart(const char* arg, char* reply, size_t n) {
 
 void Command(const char* line, char* reply, size_t n) {
     char cmd[32] = "", arg[64] = "";
-    sscanf_s(line, "%31s %63s", cmd, (unsigned)sizeof(cmd), arg, (unsigned)sizeof(arg));
+    sscanf(line, "%31s %63s", cmd, arg);  // plain sscanf: this compiler maps sscanf_s to it, a size would be taken as an address
     if (!strcmp(cmd, "scrollctl")) { CmdScrollCtl(line, reply, n); return; }
     if (!strcmp(cmd, "ping")) {
         snprintf(reply, n, "pong Nioh3BossRematch %s live=%d", ADDON_VERSION, Live());

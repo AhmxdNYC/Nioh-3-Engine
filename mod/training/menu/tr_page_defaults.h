@@ -1,23 +1,8 @@
-// tr_page_defaults.h - 'Reset to defaults' of Training's own pages (#83530, moved from Boss Rematch's page_defaults_menu.h, F-tr).
-// Only this page's own controls; never a trip, a fight, a refill or a delete. Included by tr_pages.h inside the Training menu
+// tr_page_defaults.h - the defaults of Training's own pages, for "Reset this page" and "Reset this mod" (shared/abi/reset_abi.h; the rows are the page kit's).
+// Only a page's own controls; never a trip, a fight, a refill or a delete. Included by tr_pages.h inside the Training menu
 // namespace (TrainingExport, PstSet, BvSet, SlotChr, MoveBoss, ...); Nioh3Training/tests/tr_page_defaults_test.cpp includes it
 // with stubs and runs every page offline.
 #pragma once
-constexpr int kItPageDefaults = -69;
-bool PageHasDefaults(int page) {
-    return page == uDojo || page == uFight ||
-           page == uPlayer || page == uBossVitals || page == uBoss || page == uMoveCat || page == uPlayerStats || page == uBossKi ||
-           (page == uPracticeHub && TrainingExport("Nioh3Training_PracticeFreeze")) ||
-           (page == uTools && SpawnedCount() && TrainingExport("Nioh3Training_StanceTimer"));
-}
-
-// ---- 'Reset to defaults' (#83530): only this page's own controls; never a trip, a fight, a refill or a delete ----
-template <size_t N> bool ResetPracticeStats(const int (&ids)[N]) {
-    if (!PstAvailable()) return true;
-    bool ok = true;
-    for (int id : ids) if (PstSet(id, PstDefault(id)) < 0) ok = false;
-    return ok;
-}
 // 1 = the boss of a match: it fights with its own health and Ki. A Training boss waits with infinite health, in a Practice session (2) also Ki.
 int BossSession() {
     using ModeFn = int (*)();
@@ -25,51 +10,51 @@ int BossSession() {
     return InMatch() ? 1 : mode ? mode() : 0;
 }
 bool BossFights() { return BossSession() == 1; }
-bool ResetPageDefaults() {
-    const int page = g_uiPages.page;
-    if (!PageHasDefaults(page)) return false;
-    bool ok = true;
-    if (page == uDojo) ok = DojoDefaults();
-    else if (page == uFight) {
-        ok = fightopt::Reset(FoSet());
-    } else if (page == uPlayer) {  // TASK #137249: Player keeps Health; the stats reset on their own page
+// Every setting of a page: f(it is not at its default, set() -> it worked). A setting this Training cannot read (-1) is left out.
+// all = for "Reset this mod": without what the Fight options also show, those count there.
+template <class F> void EachDefault(int page, bool all, F&& f) {
+    const auto stats = [&](std::initializer_list<int> ids) { if (PstAvailable()) for (int id : ids) f(PstGet(id) != PstDefault(id), [id] { return PstSet(id, PstDefault(id)) >= 0; }); };
+    const auto off = [&](const char* set, int now) {  // a switch that is saved
+        using Set = int (*)(int);
+        if (const auto s = (Set)TrainingExport(set); s && now >= 0) f(now != 0, [s] { return s(0) >= 0; });
+    };
+    if (page == uDojo) {
+        for (int i = 0; i < DJ_N; ++i) f(TrPagesDojoGet(i) != DjDefault(i), [i] { return TrPagesDojoSet(i, DjDefault(i)) == DjDefault(i); });
+    } else if (page == uPlayer) {  // the stats are on their own page; the Stone of Penance is not a setting
         using Set = int (*)(int, int);
-        if (const auto set = (Set)TrainingExport("Nioh3Training_SetPlayerCantDie")) ok = set(0, 1) >= 0;
-        using S1 = int (*)(int);
-        // rule 13: no DPS timer here; the DPS Meter's own tab owns it (mod/dpsmeter/manifest.ini 'Timed test', TimerSec default 0)
-        if (const auto bif = (S1)TrainingExport("Nioh3Training_BifSet")) bif(0);  // human 2026-12-15
-        if (const auto kp = (S1)TrainingExport("Nioh3Training_KptSet")) kp(0);  // human 2026-12-15
+        if (const auto set = (Set)TrainingExport("Nioh3Training_SetPlayerCantDie"); set && !all) f(CantDieGet() > 0, [set] { return set(0, 1) >= 0; });
+        off("Nioh3Training_BifSet", BifGet());
+        off("Nioh3Training_KptSet", KptGet());
     } else if (page == uPlayerStats) {
-        const int ids[] = {PS_PLAYER_INF_KI, PS_PLAYER_INF_NIN, PS_PLAYER_INF_SOUL, PS_AP_FULL, PS_AP_HOLD, PS_DMG_DEALT, PS_KI_DEALT, PS_PLAYER_SPEED};
-        ok = ResetPracticeStats(ids);
+        if (!all) stats({PS_PLAYER_INF_KI, PS_DMG_DEALT});
+        stats({PS_PLAYER_INF_NIN, PS_PLAYER_INF_SOUL, PS_KI_DEALT, PS_PLAYER_SPEED});
+        if (PstAvailable() && PstGet(PS_AP_FULL) >= 0) stats({PS_AP_FULL, PS_AP_HOLD});
     } else if (page == uBossKi) {
-        const int ids[] = {PS_BOSS_KI_DRAIN, PS_ONE_HIT_KI, PS_HOLD_KI_BREAK, PS_HOLD_KI_V2, PS_KI_FLOOR, PS_KI_LOG};
-        ok = ResetPracticeStats(ids);
-    } else if (page == uPracticeHub) {
-        ok = PfzCall(0) >= 0 && RhythmDefaults();  // release freeze, rhythm off; never Step frame or Reset fight
+        stats({PS_BOSS_KI_DRAIN, PS_ONE_HIT_KI, PS_HOLD_KI_BREAK, PS_HOLD_KI_V2, PS_KI_FLOOR, PS_KI_LOG});
+    } else if (page == uPracticeHub) {  // the freeze, Step frame and Reset fight are no settings
+        f(TrPagesRhythmCfg(0, -1) != 0, [] { return TrPagesRhythmCfg(0, 0) == 0; });
+        f(TrPagesRhythmCfg(1, -1) != brush::kDiffVeteran, [] { return TrPagesRhythmCfg(1, brush::kDiffVeteran) == brush::kDiffVeteran; });
     } else if (page == uTools) {
-        g_stSec = 3;
+        if (!all) f(g_stSec != 3, [] { g_stSec = 3; return true; });
         using Timer = int (*)(int, int);
-        if (const auto timer = (Timer)TrainingExport("Nioh3Training_StanceTimer")) timer(0, 0);  // unarmed shipped state
-        if (TrPagesMovesKey(-1)) TrPagesMovesKey(0);
+        if (const auto timer = (Timer)TrainingExport("Nioh3Training_StanceTimer"); timer && !all) f(StanceTimerLeft(nullptr) > 0, [timer] { timer(0, 0); return true; });  // not armed
+        f(TrPagesMovesKey(-1) != 0, [] { TrPagesMovesKey(0); return true; });
     } else if (page == uBossVitals) {
-        if (BvAvailable()) {
-            if (BvSet(g_bvSlot, BV_INF_HP, !BossFights()) < 0) ok = false;
-            if (BvSet(g_bvSlot, BV_INF_KI, BossSession() == 2) < 0) ok = false;
-            if (BvSet(g_bvSlot, BV_HP_PCT, 100) < 0) ok = false;
-            if (BvSet(g_bvSlot, BV_KI_PCT, 100) < 0) ok = false;
-        }
+        const BvView v = BvRead(g_bvSlot);
+        const int def[4] = {!BossFights(), BossSession() == 2, 100, 100};
+        static constexpr int kWhat[4] = {BV_INF_HP, BV_INF_KI, BV_HP_PCT, BV_KI_PCT};
+        for (int i = 0; v.live > 0 && i < 4; ++i) f(v.cfg[i] != def[i], [&def, i] { return BvSet(g_bvSlot, kWhat[i], def[i]) >= 0; });
     } else if (page == uBoss) {
         const uint32_t chr = SlotChr(g_bossSlot);
-        if (!chr) { BossGone(); return false; }
+        if (!chr) return;
         using SlotSet = int (*)(int, int);
         using GapSet = int (*)(uint32_t, int, int);
         using LastSet = int (*)(uint32_t, int);
-        const bool fights = BossFights();
-        if (const auto set = (LastSet)TrainingExport("Nioh3Training_SetRepeatLast")) set(chr, 0);  // -1 means successfully stopped
-        if (const auto set = (SlotSet)TrainingExport("Nioh3Training_SetSlotStance")) if (set(g_bossSlot, fights ? 0 : 1) <= 0) ok = false;
-        if (const auto set = (SlotSet)TrainingExport("Nioh3Training_SetSlotAggro")) if (set(g_bossSlot, 0) < 0) ok = false;
-        if (const auto set = (GapSet)TrainingExport("Nioh3Training_SetRepeatGapChr")) if (set(chr, 1000, 1) < 0) ok = false;
+        const bool waits = !BossFights();
+        if (const auto set = (LastSet)TrainingExport("Nioh3Training_SetRepeatLast")) f(RepeatLastGet(chr) != 0, [=] { set(chr, 0); return true; });  // -1 = it stopped
+        if (const auto set = (SlotSet)TrainingExport("Nioh3Training_SetSlotStance")) f(StanceIdle(SlotStance(g_bossSlot)) != waits, [=] { return set(g_bossSlot, waits) > 0; });
+        if (const auto set = (SlotSet)TrainingExport("Nioh3Training_SetSlotAggro")) f(BossAggroGet() > 0, [=] { return set(g_bossSlot, 0) >= 0; });
+        if (const auto set = (GapSet)TrainingExport("Nioh3Training_SetRepeatGapChr")) f(BossGapGet() != 1000, [=] { return set(chr, 1000, 1) >= 0; });
     } else if (page == uMoveCat) {
         const uint32_t chr = MoveBoss();
         using Allow = int (*)(uint32_t, uint32_t, int, int);
@@ -81,11 +66,27 @@ bool ResetPageDefaults() {
             if (m.chr != chr || N3MoveProtected(m.id)) continue;
             const bool sequence = g_moveCat == kMcSeq;
             if (sequence ? !SeqHead(chr, m.id) : N3MoveCat(&m) != g_moveCat) continue;
-            if (MoveRepeating(m) && repeat) if (repeat(chr, m.id, 0) <= 0) ok = false;
-            if (!sequence && allow && MoveAllowed(m) == 0) if (allow(chr, m.id, 1, 1) <= 0) ok = false;
+            if (repeat) f(MoveRepeating(m), [&] { return repeat(chr, m.id, 0) > 0; });
+            if (!sequence && allow) f(MoveAllowed(m) == 0, [&] { return allow(chr, m.id, 1, 1) > 0; });
         }
     }
-    snprintf(g_msg, sizeof g_msg, ok ? "Page defaults restored. Session-only controls stay session-only." :
-        "Some page defaults could not be applied; check that the boss is still active.");
-    return ok;
+}
+// page 0 = the saved settings of every page; a boss's own pages (his behaviour, health, moves) are his, not Training's
+template <class F> void ResetPages(int page, F&& f) {
+    if (page) EachDefault(page, false, f);
+    else for (int p : {uPracticeHub, uDojo, uPlayer, uPlayerStats, uBossKi, uTools}) EachDefault(p, true, f);
+}
+int32_t ResetDiffer(int32_t page) {
+    const pk::Quiet q;
+    if (page == uFight) return fightopt::Differ(FoSet());
+    int n = 0, k = 0;
+    ResetPages(page, [&](bool differs, auto&&) { ++n; k += differs; });
+    return n ? k : -1;
+}
+int32_t ResetSet(int32_t page) {
+    const pk::Quiet q;
+    if (page == uFight) return fightopt::Reset(FoSet());
+    int no = 0;
+    ResetPages(page, [&](bool differs, auto&& set) { if (differs && !set()) ++no; });
+    return no;
 }

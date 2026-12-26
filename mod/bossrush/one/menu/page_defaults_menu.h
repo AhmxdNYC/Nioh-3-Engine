@@ -1,30 +1,40 @@
-// #83530: reset only this page's mutable controls; never invoke travel, fight, refill or delete actions.
-// Included inside rematch UI namespace after Items; the caller owns confirmation and row rendering.
-bool PageHasDefaults(int page) {
-    return page == fightopt::kPage || (page >= uSettingFirst && page < uSettingFirst + kConfigGroupN) ||
-        (page == uActions && RowStaged(g_uiBoss, nullptr, nullptr, nullptr))
-        ;
-}
-bool ResetPageDefaults() {
-    const int page = g_uiPages.page;
-    if (!PageHasDefaults(page)) return false;
-    bool ok = true;
-    if (page >= uSettingFirst && page < uSettingFirst + kConfigGroupN) {
-        bool needRestart = false;
-        for (int i = 0; i < kConfigN; ++i) {
-            const auto& d = kConfigSettings[i];
-            if (d.group != page - uSettingFirst || d.kind == setting_ui::Kind::Manual || brmenu::RemovedSwitch(d.section, d.key)) continue;  // B8: not listed
-            if (OwnedRow(i)) { needRestart |= OwnedSet(i, d.initial); continue; }
-            g_configValues.values[(size_t)i] = {d.initial, true};
-            if (!ApplyLiveSetting(i)) needRestart = true;  // B8 (audit M27): the live rows take effect at once
-        }
-        SaveUiSettings(); // same async persistence as an individual edit
-        snprintf(g_msg, sizeof g_msg, needRestart ? "Page defaults restored. Startup preferences apply after restarting the game." : "Page defaults restored and applied.");
-        return true;
+// page_defaults_menu.h - One boss's own settings and their defaults, for "Reset this page" and "Reset this mod" (shared/abi/reset_abi.h; the owner is
+// bossrush/reset_owner.h). Only settings, never travel, a fight, a refill or a delete. Included inside the rematch UI namespace after Items.
+template <class F> void EachSetting(int group, F&& f) {  // group -1 = all
+    for (int i = 0; i < kConfigN; ++i) {
+        const auto& d = kConfigSettings[i];
+        if ((group < 0 || d.group == group) && d.kind != setting_ui::Kind::Manual && !brmenu::RemovedSwitch(d.section, d.key)) f(i, d);  // B8: a removed switch is not listed
     }
-    if (page == fightopt::kPage) ok = FightReset();
-    if (page == uActions) StagedFinalSet(0);
-    snprintf(g_msg, sizeof g_msg, ok ? "Page defaults restored." :
-        "Some page defaults could not be applied: Fight options need Training turned on.");
-    return ok;
+}
+// Any thread: straight in the ini, not in the open page (it reads the file again within a second, UiFill). The gear row is the Trips tool's: it is in the Fight options.
+template <class F> int EachIni(F&& f) {
+    int k = 0;
+    EachSetting(-1, [&](int i, const auto& d) {
+        if (OwnedRow(i)) return;
+        const std::wstring sec(d.section, d.section + strlen(d.section)), key(d.key, d.key + strlen(d.key)), def(d.initial, d.initial + strlen(d.initial));
+        wchar_t now[64];
+        GetPrivateProfileStringW(sec.c_str(), key.c_str(), def.c_str(), now, 64, IniPath());
+        if (def != now) k += f(sec.c_str(), key.c_str(), def.c_str());
+    });
+    return k;
+}
+int OnePageDiffer(int page) {
+    if (!page) return EachIni([](const wchar_t*, const wchar_t*, const wchar_t*) { return 1; });
+    if (page == uActions) return RowStaged(g_uiBoss, nullptr, nullptr, nullptr) ? StagedFinal() != 0 : -1;
+    if (page < uSettingFirst || page >= uSettingFirst + kConfigGroupN) return -1;
+    int k = 0;
+    EachSetting(page - uSettingFirst, [&](int i, const auto& d) { k += (!OwnedRow(i) || OwnedListed(i)) && g_configValues.values[(size_t)i].text != d.initial; });
+    return k;
+}
+int OnePageReset(int page) {
+    if (!page) return EachIni([](const wchar_t* sec, const wchar_t* key, const wchar_t* def) { return WritePrivateProfileStringW(sec, key, def, IniPath()) ? 0 : 1; });
+    if (page == uActions) { StagedFinalSet(0); return 0; }
+    EachSetting(page - uSettingFirst, [](int i, const auto& d) {
+        if (OwnedRow(i)) { OwnedSet(i, d.initial); return; }
+        if (g_configValues.values[(size_t)i].text == d.initial) return;
+        g_configValues.values[(size_t)i] = {d.initial, true};
+        ApplyLiveSetting(i);  // B8 (audit M27): the live rows take effect at once
+    });
+    SaveUiSettings();  // as after an edit; it says itself when it fails
+    return OnePageDiffer(page);
 }

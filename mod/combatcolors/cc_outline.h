@@ -1,5 +1,5 @@
 // cc_outline.h - an outline for the effects of the player: the same effect once more, a little bigger, in a colour of its own, tied to the first one.
-// Rows per group: Outline (how much bigger, 0 = off), OutlineColor, OutlineStrength, in [KiColor], [KiPulse] (the perfect one too), [Shockwave], [Slash] (both modes), [MartialArts], [HandGlow].
+// Rows per group: Outline (how much bigger, 0 = off), OutlineColor, OutlineStrength, in [KiColor], [KiPulse] (the perfect one too), [Shockwave], [Slash] (both modes), [MartialArts], [HandGlow], [GuardianSpirit].
 // How (3.00.02): every effect starts in 660E00 (manager, handle out, id, matrix, joint record, owner, callback). An effect can have a second one that
 // belongs to it: 660E00 starts it by calling itself (row +24 of the effect table) and keeps its handle at record +9C. Whatever ends, stops or
 // hides an effect by its handle (57EA4C, 57E5E8, A40338 ..) does the same to the one at +9C first. So after an effect of the player's is set up we
@@ -17,8 +17,8 @@
 #ifndef N3_CC_OUTLINE_H
 #define N3_CC_OUTLINE_H
 #include <intrin.h>
-enum { CCOL_ARTS, CCOL_KI, CCOL_WAVE, CCOL_SLASH, CCOL_MARTIAL, CCOL_HAND, CCOL_N, CCOL_MOST = 12, CCOL_CODE = 0x1000 };  // CODE: 660E00 is EEC bytes long
-static const struct { const char *section, *name; } k_ol[CCOL_N] = {{"KiColor", "ARTS PROFICIENCY OUTLINE"}, {"KiPulse", "KI PULSE OUTLINE"}, {"Shockwave", "SHOCKWAVE OUTLINE"}, {"Slash", "SLASH OUTLINE"}, {"MartialArts", "MARTIAL ARTS OUTLINE"}, {"HandGlow", "HAND GLOW OUTLINE"}};
+enum { CCOL_ARTS, CCOL_KI, CCOL_WAVE, CCOL_SLASH, CCOL_MARTIAL, CCOL_HAND, CCOL_SPIRIT, CCOL_N, CCOL_MOST = 12, CCOL_CODE = 0x1000 };  // CODE: 660E00 is EEC bytes long
+static const struct { const char *section, *name; } k_ol[CCOL_N] = {{"KiColor", "ARTS PROFICIENCY OUTLINE"}, {"KiPulse", "KI PULSE OUTLINE"}, {"Shockwave", "SHOCKWAVE OUTLINE"}, {"Slash", "SLASH OUTLINE"}, {"MartialArts", "MARTIAL ARTS OUTLINE"}, {"HandGlow", "HAND GLOW OUTLINE"}, {"GuardianSpirit", "GUARDIAN SPIRIT OUTLINE"}};
 static volatile LONG g_ol_size[CCOL_N], g_ol_color[CCOL_N], g_ol_any, g_ol_seen[CCOL_N];  // percent bigger, 0 = off; colour word; 1 = one was started, 2 = said
 static int g_ol_state; static uint32_t g_ol_child;                                      // 0 not tried, 1 found, 2 not on this game version; 9C
 static const uint8_t* g_ol_code; static uint32_t g_ol_frame, g_ol_matrix;                 // 660E00; its stack in bytes; where in it the matrix pointer is
@@ -37,7 +37,7 @@ typedef struct { uint32_t handle; int which; CcLook look; } CcOlRun;
 static CcOlRun g_ol_run[64]; static volatile LONG g_ol_next;  // the last outlines: the game can set one up again later, outside of 660E00 (cc_look.h, CcLookDone)
 
 static uint32_t CcOlC(int k) { return ColorNow((uint32_t)g_ol_color[k], GetTickCount()); }
-static int CcOlOf(int part) { return part == KPC_NORMAL || part == KPC_PERFECT ? CCOL_KI : part == KPC_WAVE ? CCOL_WAVE : part == KPC_SLASH || part == KPC_SLASH_NINJA ? CCOL_SLASH : part == KPC_MARTIAL ? CCOL_MARTIAL : part == KPC_HAND ? CCOL_HAND : part == CCLK_ARTS ? CCOL_ARTS : -1; }
+static int CcOlOf(int part) { return part == KPC_NORMAL || part == KPC_PERFECT ? CCOL_KI : part == KPC_WAVE ? CCOL_WAVE : part == KPC_SLASH || part == KPC_SLASH_NINJA ? CCOL_SLASH : part == KPC_MARTIAL ? CCOL_MARTIAL : part == KPC_HAND ? CCOL_HAND : part == KPC_SPIRIT ? CCOL_SPIRIT : part == CCLK_ARTS ? CCOL_ARTS : -1; }
 static void CcOlPaint(int k, uint8_t* group, uint8_t* particle) { ApFxFade(group, particle); ApFxTintBy(CcOlC(k), group, particle); }
 static void CcOlPaint0(uint8_t* g, uint8_t* p) { CcOlPaint(0, g, p); }
 static void CcOlPaint1(uint8_t* g, uint8_t* p) { CcOlPaint(1, g, p); }
@@ -45,7 +45,8 @@ static void CcOlPaint2(uint8_t* g, uint8_t* p) { CcOlPaint(2, g, p); }
 static void CcOlPaint3(uint8_t* g, uint8_t* p) { CcOlPaint(3, g, p); }
 static void CcOlPaint4(uint8_t* g, uint8_t* p) { CcOlPaint(4, g, p); }
 static void CcOlPaint5(uint8_t* g, uint8_t* p) { CcOlPaint(5, g, p); }
-static void (*const k_olPaint[CCOL_N])(uint8_t*, uint8_t*) = {CcOlPaint0, CcOlPaint1, CcOlPaint2, CcOlPaint3, CcOlPaint4, CcOlPaint5};
+static void CcOlPaint6(uint8_t* g, uint8_t* p) { CcOlPaint(6, g, p); }
+static void (*const k_olPaint[CCOL_N])(uint8_t*, uint8_t*) = {CcOlPaint0, CcOlPaint1, CcOlPaint2, CcOlPaint3, CcOlPaint4, CcOlPaint5, CcOlPaint6};
 static int CcOlIs(const void* paint) { for (int k = 0; k < CCOL_N; ++k) if (paint == (const void*)k_olPaint[k]) return k + 1; return 0; }
 
 static CcLook CcOlLook(CcLook k, int bigger) { k.size = k.size * (100 + bigger) / 100; k.thick = k.thick * (100 + bigger) / 100; return k; }

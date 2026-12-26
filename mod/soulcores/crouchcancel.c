@@ -60,7 +60,7 @@ static void CcFramesBind(void) {
     const DWORD now = GetTickCount();
     if (g_cc_fr || now - last < 1000) return;
     last = now;
-    const N3FramesApi* f = (const N3FramesApi*)N3ToolGet(N3_FRAMES_SVC, N3_FRAMES_VERSION, N3_FRAMES_DLL);
+    const N3FramesApi* f = (const N3FramesApi*)N3ToolGet(N3_FRAMES_SVC, 1, N3_FRAMES_DLL);
     if (!f) { if (!said++) Log("CROUCH CANCEL: no Frames tool yet (Mods\\Tools\\Frames); the trainer shows no numbers until it publishes"); return; }
     if (f->fp_stride != sizeof(FmSlot)) { if (said < 1000) { said = 1000; Log("CROUCH CANCEL: the Frames tool's probe layout differs (%u, needs %u): mixed install, no numbers", f->fp_stride, (unsigned)sizeof(FmSlot)); } return; }
     if (!f->feed_add || f->feed_add(40, CcFramesFeed, 0, (volatile long*)&g_cc_on, "SoulCores") <= 0) { if (said < 2000) { said = 2000; Log("CROUCH CANCEL: the Frames tool refused the feed"); } return; }

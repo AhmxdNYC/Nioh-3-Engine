@@ -1,13 +1,14 @@
 // trips_run_move.h - a mode changes arenas while it goes on (version 21): the next one is loaded ahead (trips_ahead.h), then the player is put there. The
 // same world: in the dark until he stands there and what is around him is there (trips_ready.h; the loading screen comes when it takes longer). Another world: the game's own world switch inside the running mission, with the loading
 // screen. Whatever does not come ends where he was; the run's hold (trips_run_game.h) never ends because of a change.
+// THERE and STAYED are said when the cover is gone, not when it begins to go: whoever calls enemies then does not call them onto a player who sees nothing.
 // The caller clears its enemies before it asks. Game thread: RmTick. Any thread: the four service calls. Test: tests/trips_move_test.c.
 #pragma once
-enum { RM_OFF = 0, RM_ASK, RM_SWAP, RM_DARK, RM_SWITCH, RM_LAND };
-enum { RM_ASK_MAX = 10000, RM_SWITCH_MAX = 150000, RM_LEASE_MS = 5000, RM_LS_MS = 1500, RM_LOOK_MS = 100 };
+enum { RM_OFF = 0, RM_ASK, RM_SWAP, RM_DARK, RM_SWITCH, RM_LAND, RM_LIFT };
+enum { RM_ASK_MAX = 10000, RM_SWITCH_MAX = 150000, RM_LEASE_MS = 5000, RM_LS_MS = 1500, RM_LIFT_MS = 3000, RM_LOOK_MS = 100 };
 static SRWLOCK g_rm_mx = SRWLOCK_INIT;
 static struct { int want, on, isIn; N3ArenaPlace p; uint32_t tSaid, tOn, tLook; AhIn in; ArNow n; } g_ra;  // g_rm_mx: the place ahead. on: it is the point of trips_ahead.h now
-static struct { int st, home, landed, cover; N3ArenaPlace p; float from[4]; int fromWorld; uint32_t t0, tPh, tDark, ahead; int in, aThere, aNear; char owner[25], why[120]; } g_rm;
+static struct { int st, home, landed, cover; N3ArenaPlace p; float from[4]; int fromWorld; uint32_t t0, tPh, tDark, tLift, ahead; int end, in, aThere, aNear; char owner[25], why[120]; } g_rm;
 static volatile LONG g_rm_state;   // N3MOVE_*
 static volatile LONG g_rm_away;    // this run left the world its arena opened in: the scroll's own spot is not his place any more
 static volatile LONG g_rm_moved;
@@ -74,7 +75,7 @@ static void RmCover(int on, const char* why) {
     FadeWant(on, why); EntryLs(on, why);
 }
 static void RmDone(int state, const char* why) {
-    const uint32_t now = GetTickCount(), floor = g_pw.floor ? g_pw.tFloor : 0; const ArNow* n = &g_pw.ar.last;
+    const uint32_t now = g_rm.tLift ? g_rm.tLift : GetTickCount(), floor = g_pw.floor ? g_pw.tFloor : 0; const ArNow* n = &g_pw.ar.last;
     if (g_pw.tCover && !g_rm.tDark) g_rm.tDark = g_pw.tCover;
     RmCover(0, "arena reached or not");
     snprintf(g_rm.why, sizeof g_rm.why, "%s", why);
@@ -84,6 +85,11 @@ static void RmDone(int state, const char* why) {
     if (floor) Log("ARENA READY '%s': loaded ahead %lu ms (%s, %d pieces there, %d on their way), dark %lu ms, %lu ms of them for the surroundings (%s); still missing: %d pieces nearby, %d in all, %d cells not set up", g_rm.p.name,
         (unsigned long)g_rm.ahead, !g_rm.ahead ? "not at all" : g_rm.in ? "finished" : "not finished", g_rm.aThere, g_rm.aNear, (unsigned long)(g_rm.tDark ? now - g_rm.tDark : 0), (unsigned long)(now - floor), ArWord(g_pw.how), n->near_, n->all, n->unset);
     InterlockedExchange(&g_rm_state, state);
+}
+static void RmLift(int state, const char* why) {  // he stands: the cover goes, then it is said
+    if (g_pw.tCover && !g_rm.tDark) g_rm.tDark = g_pw.tCover;
+    char w[120]; snprintf(w, sizeof w, "%s", why); RmCover(0, "arena reached or not"); snprintf(g_rm.why, sizeof g_rm.why, "%s", w);
+    g_rm.end = state; g_rm.tLift = GetTickCount(); if (!g_rm.tLift) g_rm.tLift = 1; g_rm.st = RM_LIFT;
 }
 static int RmSwitch(int world, const float* p) {  // the game's own world switch, in the running mission
     memset(&g_rm_row, 0, sizeof g_rm_row);
@@ -140,7 +146,9 @@ static void RmTick1(int allowed) {
     case RM_ASK: RmTickAsk(now); break;
     case RM_SWAP:
         if (PwDark() > RM_LS_MS) RmCover(1, "the arena is still loading");
-        if (!g_pw.st) RmDone(g_pw_res == PW_THERE ? N3MOVE_THERE : g_pw_res == PW_BACK ? N3MOVE_STAYED : N3MOVE_LOST, g_pw_res == PW_THERE ? "" : "no floor there in time"); break;
+        if (g_pw.st) break;
+        if (g_pw_res == PW_LOST) RmDone(N3MOVE_LOST, "no floor there in time"); else RmLift(g_pw_res == PW_THERE ? N3MOVE_THERE : N3MOVE_STAYED, g_pw_res == PW_THERE ? "" : "no floor there in time");
+        break;
     case RM_DARK:
         if (g_cfg_fade && g_fd_ok && FdAlpha() < 255 && now - g_rm.tPh < (uint32_t)g_cfg_fade_out + 400u) break;
         if (RmSwitch(g_rm.p.world, g_rm.p.pos)) g_rm.st = RM_SWITCH; else { char w[120]; snprintf(w, sizeof w, "%s", g_rm.why); RmDone(N3MOVE_STAYED, w); }
@@ -148,7 +156,11 @@ static void RmTick1(int allowed) {
     case RM_SWITCH: RmTickSwitch(now); break;
     case RM_LAND:
         if (g_pw.st) break;
-        if (g_pw_res == PW_THERE) { char w[120]; snprintf(w, sizeof w, "%s", g_rm.home ? g_rm.why : ""); RmDone(g_rm.home ? N3MOVE_STAYED : N3MOVE_THERE, w); } else RmHome("no floor there in time");
+        if (g_pw_res == PW_THERE) { char w[120]; snprintf(w, sizeof w, "%s", g_rm.home ? g_rm.why : ""); RmLift(g_rm.home ? N3MOVE_STAYED : N3MOVE_THERE, w); } else RmHome("no floor there in time");
+        break;
+    case RM_LIFT:
+        if (g_cfg_fade && g_fd_ok && FdAlpha() > 0 && now - g_rm.tLift < RM_LIFT_MS) break;
+        { char w[120]; snprintf(w, sizeof w, "%s", g_rm.why); const float cam = PcFar(); Log("ARENA: '%s': the cover is gone, +%lu ms, the camera is %.1f m from the player", g_rm.p.name, (unsigned long)(now - g_rm.tLift), cam < 0.0f ? -1.0f : cam / 100.0f); RmDone(g_rm.end, w); }
         break;
     default: break;
     }

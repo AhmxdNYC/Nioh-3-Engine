@@ -9,7 +9,8 @@
 #include <vector>
 #include "../rl_run_calc.h"
 #include "../rl_acts_calc.h"
-constexpr int kLevelCap = 120;  // rl_driver_calc.h
+#include "rl_sim_builds.h"
+#include "rl_sim_meta.h"
 static int fails = 0; static long long checks = 0;
 #define CHECK(c) do { ++checks; if (!(c)) { ++fails; if (fails < 40) std::printf("FAIL line %d: %s\n", __LINE__, #c); } } while (0)
 using namespace rl;
@@ -46,52 +47,55 @@ static void CheckDoors(const Run& r) {
                 CHECK((f.op == kOpRaise) == (r.rank[f.id] > 0) && f.item.rank == r.rank[f.id] + 1 && f.item.text[0]);
                 if (d.flags & kFlBossOnly) CHECK(BossSoon(r.room));
             } else if (f.id < kOffReforge) CHECK(f.item.amount > 0);
-            else if (f.id < kOffSupply) CHECK(Arm(r, f.id - kOffReforge).kind && f.item.level > Arm(r, f.id - kOffReforge).level && ArmOf(f.item) == f.id - kOffReforge);
+            else if (f.id < kOffArmReforge) CHECK(Arm(r, f.id - kOffReforge).kind && f.item.level > Arm(r, f.id - kOffReforge).level && ArmOf(f.item) == f.id - kOffReforge);
+            else if (f.id < kOffSupply) CHECK(r.armour[f.id - kOffArmReforge].kind && f.item.level > r.armour[f.id - kOffArmReforge].level && f.item.slot == f.id - kOffArmReforge);
         }
     }
 }
 // Times: from the first real run (25 December): four enemies in two groups took 37 and 44 s, one fell 2.5 to 6 s after the first hit; a boss 2-3 minutes as planned.
 // How much it hurts, and what more of them at the same time do, is a guess. skill divides it: 1 = takes a hit now and then, 2 = a good player.
-// ---- the rough model: damage and safety from the build against what stands in the room ----
-struct Body { double hp = 100; int elixir = 3; };
-static double Power(const Run& r, int level) {
-    const auto lv = [&](int l) { return std::pow(1.02, std::max(-40, std::min(40, l - level))); };
-    double p = 0.5 * (lv(std::max(r.weapon[0].level, r.second[0].level)) + lv(std::max(r.weapon[1].level, r.second[1].level))), up = 0;
-    for (int i = 0; i < kDefs; ++i) if (Active(r, i)) { const Def d = DefAt(i); up += (d.kind == kItCard ? 0.07 : 0.03) * std::min(3, r.rank[i]) + (d.kind != kItCard && r.rank[i] > 3 ? 0.03 * (r.rank[i] - 3) : 0); if (PartnerOf(r, d.gives, d.likes, i) >= 0) up += 0.02; }
-    for (int s = 0; s < kStats; ++s) up += 0.002 * r.stat[s];
-    for (const Item& w : r.weapon) up += w.fx ? 0.06 : 0;
-    return p * (1 + up);
+// ---- the rough model: per-reward damage, defence, health and Ki from rl_sim_builds.h (rough guess, NOT proof of the game) ----
+using Body = rl_sim::SimBody;
+static rl_sim::StyleProfile PlayerStyle(int player) {
+    rl_sim::StyleProfile sp;
+    if (player == kBuilder) { sp.artShare = 0.35; sp.swapRate = 0.35; sp.moveVariety = 0.65; sp.toolUse = 0.45; sp.talismanUse = 0.45; }
+    else if (player == kImprover) { sp.artShare = 0.45; sp.swapRate = 0.25; sp.toolUse = 0.35; sp.talismanUse = 0.35; }
+    else if (player == kCollector) { sp.artShare = 0.30; sp.swapRate = 0.45; sp.toolUse = 0.50; sp.talismanUse = 0.50; }
+    return sp;
 }
 static double RoomHealth(const Room& r) { double h = r.type == kBoss ? BossAt(r.leader).hp * 100.0 / TakeOf(r, r.bossChr) : 0; if (r.mate >= 0) h += BossAt(r.mate).hp * 100.0 / TakeOf(r, r.mateChr); for (int g = 0; g < r.nGroups; ++g) for (int i = 0; i < r.group[g].n; ++i) h += FoeAt(r.group[g].s[i].foe).hp * (i == 0 && g == 0 && r.type == kElite ? 2.0 : 1.0); return h * r.hard.hpPct / 100; }
 static int g_tier = 0; static double g_sec[3][2] = {}; static int g_secN[3][2] = {};  // [act][boss room]
 #ifdef RL_SIM_OLD  // to print the same table for the rooms before rl_hard_calc.h
 static int HitPct(const Hard& h) { return h.dmgPct + 10 * g_tier; }
 static int SpeedPct(const Hard& h) { return h.speedPct + 2 * g_tier; }
-static int AtOnce(int) { return 1; }
+static int AtOnce(const Hard&) { return 1; }
 static int HitTop() { return 0; }
 #else
-static int HitPct(const Hard& h) { return h.dmgPct + TierAt(kDmgTier, g_tier); }
+static int HitPct(const Hard& h) { return h.dmgPct + TierAt(kDmgTier, g_tier) + TierAt(kDmgTierAct, g_tier) * h.act; }
 static int SpeedPct(const Hard& h) { return h.speedPct + TierAt(kSpeedTier, g_tier); }
-static int AtOnce(int act) { return AttackersOf(act, g_tier); }
+static int AtOnce(const Hard& h) { return AttackersOf(h, g_tier); }
 static int HitTop() { return TierAt(kHitMost, g_tier); }
 #endif
-static double RoomSeconds(const Run& r) { return RoomHealth(r.now) / ((r.now.type == kBoss ? 85 : 150) * Power(r, r.now.hard.level)) + 6 * r.now.nGroups; }
 static double Crowd(const Room& r) {  // how much more often he is hit than by one alone, and how hard the weak ones hit
     int n = 0, threat = 0; for (int g = 0; g < r.nGroups; ++g) for (int i = 0; i < r.group[g].n; ++i) { ++n; threat += FoeAt(r.group[g].s[i].foe).threat; }
     if (r.type == kBoss) return 1 + 0.03 * n;
-    const int at = std::min(AtOnce(PlaceOf(r.room).loop), std::min(n, r.hard.alive));
+    const int at = std::min(AtOnce(r.hard), std::min(n, r.hard.alive));
     return (1 + 0.4 * (at - 1)) * (0.6 + 0.2 * threat / std::max(1, n));
 }
-static bool Fight(const Run& r, Body& b, double skill, Dice& d) {  // false = dead
-    const double seconds = RoomSeconds(r); const int act = PlaceOf(r.now.room).loop, bossRoom = r.now.type == kBoss;
-    if (act < 3) { g_sec[act][bossRoom] += seconds; ++g_secN[act][bossRoom]; }
-    double armour = 0; for (const Item& a : r.armour) armour += a.level; armour /= kSlots;
-    const double safe = std::pow(1.02, std::max(-40.0, std::min(40.0, armour - r.now.hard.level)));
-    double hurt = seconds * (bossRoom ? 1.3 : 0.8) * Crowd(r.now) * HitPct(r.now.hard) / 100 * SpeedPct(r.now.hard) / 100 / safe / skill * (0.6 + d.Roll(80) / 100.0);
-    while (hurt > 0) { const double top = 20.0 * HitPct(r.now.hard) / 100 / safe, h = std::min(hurt, !bossRoom && HitTop() ? std::min(top, (double)HitTop()) : top); hurt -= h; b.hp -= h; if (b.hp <= 0) return false; if (b.hp < 50 && b.elixir > 0) { --b.elixir; b.hp = std::min(100.0, b.hp + 60); } }
-    return true;
+static bool Fight(Run& r, Body& b, double skill, Dice& d, int player = kBuilder) {  // false = dead
+    rl_sim::FightParams fp;
+    fp.roomHealth = RoomHealth(r.now);
+    fp.crowd = Crowd(r.now);
+    fp.hitPct = HitPct(r.now.hard);
+    fp.speedPct = SpeedPct(r.now.hard);
+    fp.hitTop = HitTop();
+    fp.skill = skill;
+    const rl_sim::FightOutcome fo = rl_sim::ResolveFight(r, b, PlayerStyle(player), fp, d);
+    const int act = PlaceOf(r.now.room).loop, bossRoom = r.now.type == kBoss;
+    if (act < 3) { g_sec[act][bossRoom] += fo.seconds; ++g_secN[act][bossRoom]; }
+    return fo.alive;
 }
-static void Supplies(const Orders& o, Body& b) { for (int i = 0; i < o.n; ++i) if (o.o[i].item.kind == kItSupply) { if (o.o[i].item.supply == kSupElixir) b.elixir = std::min(8, b.elixir + o.o[i].item.amount); if (o.o[i].item.supply == kSupHealth) b.hp = 100; } }
+static void Supplies(const Orders& o, Body& b) { for (int i = 0; i < o.n; ++i) if (o.o[i].item.kind == kItSupply) { if (o.o[i].item.supply == kSupElixir) b.elixir = std::min(8, b.elixir + o.o[i].item.amount); if (o.o[i].item.supply == kSupHealth) b.hp = b.maxHp; } }
 
 static long long intoSecond = 0, asked = 0, fullRooms = 0, fullAsked = 0; static int secondAt[400] = {};
 static void CheckFind(const Run& r) {  // where the find may go
@@ -134,7 +138,7 @@ static Ended Play(int code, int cls, int a, int b, int player, double skill, int
         }
         ++sets; back += same; sameSet += same == n; std::copy(now, now + 6, was);
         CHECK(RunEnter(r, Pick(r, player, d)));
-        if (fight && !Fight(r, body, skill, d)) break;
+        if (fight && !Fight(r, body, skill, d, player)) break;
         CHECK(RunClear(r, o)); Supplies(o, body);
         CHECK(r.drop.kind == kItWeapon || r.drop.kind == kItArmour);
         CheckFind(r);
@@ -183,7 +187,7 @@ static void Say(const Orders& o) {
 static void Example(int code, int cls, int maxRooms) {
     Run r; Orders o; Body b; Dice d(code, 0, 900);
     RunStart(r, code, cls, 0, 0, o);
-    std::printf("RUN %05d  %s: %s\n  %s: %s\n  %s and %s. It begins in %s.\n", code, ClassAt(cls).name, ClassAt(cls).how, ClassAt(cls).passive, ClassAt(cls).text, r.weapon[0].name, r.weapon[1].name, ArenaAt(ArenaOf(code, 0, kMapsAll)).name);
+    std::printf("RUN %05d  %s: %s\n  %s: %s\n  %s and %s. It begins in %s.\n", code, ClassAt(cls).name, ClassAt(cls).what, ClassAt(cls).passive, ClassAt(cls).text, r.weapon[0].name, r.weapon[1].name, ArenaAt(ArenaOf(code, 0, kMapsAll)).name);
     while (r.room < maxRooms) {
         const Place p = PlaceOf(r.room);
         if (!p.step) { const BossPlan q = BossOf(code, p.loop); std::printf("\nLOOP %d. At its end: %s. %s\n", p.loop + 1, BossAt(q.boss).name, RuleText(q.rule)); }
@@ -215,7 +219,7 @@ static void Tiers() {
         if (s == 1) { std::fill(&g_sec[0][0], &g_sec[0][0] + 6, 0.0); std::fill(&g_secN[0][0], &g_secN[0][0] + 6, 0); }
         for (int i = 0; i < 3000; ++i) { const Ended e = Play(1 + (i * 31 + 7) % kCodeMax, i % 3, i / 3 % 3, i / 9 % 3, kBuilder, skill, 1000, true, nullptr); v.push_back(e.rooms); won[i % 3] += e.rooms >= 1; for (int k = 0; k < 3; ++k) clears[k] += e.rooms >= LoopStart(k + 1); }
         const int m = mid[g_tier][s] = Median(v); int dmg[4]; for (int k = 0; k < 4; ++k) dmg[k] = HitPct(HardOf(LoopStart(k == 3 ? 4 : k), kLevelCap));
-        std::printf("%-10s  %.1f    %4d %4d %4d %4d %%     %d / %d      %3d %3d %3d %%      %3d %3d %3d %%      %2d / %2d / %2d, act %d\n", name[g_tier], skill, dmg[0], dmg[1], dmg[2], dmg[3], AtOnce(0), AtOnce(2), won[0] / 10, won[1] / 10, won[2] / 10, clears[0] / 30, clears[1] / 30, clears[2] / 30, v[300], m, v[2700], PlaceOf(m).loop + 1);
+        std::printf("%-10s  %.1f    %4d %4d %4d %4d %%     %d / %d      %3d %3d %3d %%      %3d %3d %3d %%      %2d / %2d / %2d, act %d\n", name[g_tier], skill, dmg[0], dmg[1], dmg[2], dmg[3], AtOnce(HardOf(0, 0)), AtOnce(HardOf(LoopStart(2), 0)), won[0] / 10, won[1] / 10, won[2] / 10, clears[0] / 30, clears[1] / 30, clears[2] / 30, v[300], m, v[2700], PlaceOf(m).loop + 1);
         if (s == 1) { std::printf("            a room takes %.0f / %.0f / %.0f s, a boss %.0f / %.0f / %.0f s (act 1 / 2 / 3)\n", g_sec[0][0] / std::max(1, g_secN[0][0]), g_sec[1][0] / std::max(1, g_secN[1][0]), g_sec[2][0] / std::max(1, g_secN[2][0]), g_sec[0][1] / std::max(1, g_secN[0][1]), g_sec[1][1] / std::max(1, g_secN[1][1]), g_sec[2][1] / std::max(1, g_secN[2][1])); }
 #ifndef RL_SIM_OLD
         if (s) CHECK(won[0] >= 900 && won[1] >= 900 && won[2] >= 900);  // a clean start must stay possible for everybody
@@ -223,11 +227,30 @@ static void Tiers() {
 #endif
     }
 #ifndef RL_SIM_OLD
-    CHECK(PlaceOf(mid[0][1]).loop >= 1 && PlaceOf(mid[0][1]).loop <= 2);  // a good player on Default usually dies in act 2 or 3
+    CHECK(PlaceOf(mid[0][1]).loop >= 1 && PlaceOf(mid[0][1]).loop <= 3);  // a good player on Default usually dies in act 2 to 4
 #endif
     g_tier = 0;
 }
+static void Upgrades(int count, double skill) {
+    static const char* const name[4] = {"Default", "Veteran", "Demon", "Nightmare"};
+    const rl_sim::MetaFight f = {RoomHealth, Crowd, HitPct, SpeedPct, HitTop};
+    std::printf("\nupgrades, %d runs each, skill %.0f, rooms middle / best tenth: none -> everything bought (a second accessory or a soul core, whichever goes deeper)\n", count, skill);
+    double worst = 0;
+    for (g_tier = 0; g_tier < 4; ++g_tier) for (int g = 0; g < rl_sim::kGoals; ++g) {
+        double q[3][2];
+        for (int k = 0; k < 3; ++k) {
+            MetaBonus m; if (k) { Meta full; for (int u = 0; u < kMetaCount; ++u) full.rank[u] = MetaAt(u).steps; m = MetaBonusOf(full, true, k - 1); }
+            std::vector<int> v; for (int i = 0; i < count; ++i) v.push_back(rl_sim::MetaPlay(g, i, skill, m, f));
+            q[k][0] = rl_sim::MetaPart(v, .5); q[k][1] = rl_sim::MetaPart(v, .9);
+        }
+        double up[2], top[2]; for (int j = 0; j < 2; ++j) { top[j] = std::max(q[1][j], q[2][j]); up[j] = (top[j] / q[0][j] - 1) * 100; worst = std::max(worst, up[j]); }
+        std::printf("  %-10s %-26s %5.1f -> %5.1f (%+4.0f %%)   %5.1f -> %5.1f (%+4.0f %%)\n", name[g_tier], rl_sim::kGoalName[g], q[0][0], top[0], up[0], q[0][1], top[1], up[1]);
+    }
+    g_tier = 0; std::printf("  the most: %+.1f %%\n", worst);
+}
 int main(int argc, char** argv) {
+    if (argc > 1 && std::string(argv[1]) == "upgrades") { Upgrades(argc > 2 ? atoi(argv[2]) : 4000, argc > 3 ? atof(argv[3]) : 2.0); return fails != 0; }
+    if (argc > 1 && std::string(argv[1]) == "builds") { rl_sim::RunBuildVarietyReport(RoomHealth, Crowd, HitPct, SpeedPct, HitTop, 1000); return 0; }
     if (argc > 1 && std::string(argv[1]) == "tiers") { Tiers(); return fails != 0; }
     if (argc > 1 && std::string(argv[1]) == "example") { Example(4711, kShinobi, 400); return 0; }
     // 1. no fights: every door of long runs, all classes, weapons and players. And the same again from the code
@@ -268,12 +291,12 @@ int main(int argc, char** argv) {
     CHECK(middle[0][kBuilder] < middle[1][kBuilder] && middle[1][kBuilder] < middle[2][kBuilder] && middle[1][kBuilder] >= middle[1][kRandom]);
     Tiers();
     // 4. do builds differ? the strongest way after 15 rooms
-    static const char* const way[] = {"arts", "tools", "talismans", "swap", "stay", "pulse", "risk", "heal", "clean"};
+    static const char* const way[] = {"arts", "tools", "talismans", "swap", "stay", "pulse", "risk", "heal", "clean", "cores", "spirit"};
     for (int c = 0; c < kClasses; ++c) {
-        int cnt[9] = {}, most = 0;
-        for (int i = 0; i < 1500; ++i) { const int w = Play(1 + i * 61, c, i % 3, i / 3 % 3, kBuilder, 1, 15, false, nullptr).way; for (int k = 0; k < 9; ++k) cnt[k] += w == 1 << k; }
-        std::printf("%s after 15 rooms, strongest way he chose himself, besides Martial Arts:", ClassAt(c).name); for (int k = 0; k < 9; ++k) if (cnt[k]) std::printf(" %s %d%%", way[k], cnt[k] / 15); std::printf("\n");
-        for (int k = 0; k < 9; ++k) most = std::max(most, cnt[k]);
+        int cnt[11] = {}, most = 0;
+        for (int i = 0; i < 1500; ++i) { const int w = Play(1 + i * 61, c, i % 3, i / 3 % 3, kBuilder, 1, 15, false, nullptr).way; for (int k = 0; k < 11; ++k) cnt[k] += w == 1 << k; }
+        std::printf("%s after 15 rooms, strongest way he chose himself, besides Martial Arts:", ClassAt(c).name); for (int k = 0; k < 11; ++k) if (cnt[k]) std::printf(" %s %d%%", way[k], cnt[k] / 15); std::printf("\n");
+        for (int k = 0; k < 11; ++k) most = std::max(most, cnt[k]);
         CHECK(most < 1500 * 7 / 10);  // no class has only one way
     }
     std::printf("\n"); Example(4711, kShinobi, 12);

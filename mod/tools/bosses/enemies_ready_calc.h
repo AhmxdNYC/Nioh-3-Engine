@@ -15,6 +15,15 @@ static inline int EnTellNow(EnSlot* s, float dist2, uint64_t now) {
     return dist2 <= EN_KNOW_CM * EN_KNOW_CM;
 }
 
+// One that knew can lose the player again (he walked off, or stood behind something) and then only idles: looked after for as long as it lives.
+#define EN_KNOW_LOOK_MS 1000u
+static inline int EnAskAgain(EnSlot* s, float dist2, uint64_t now) {  // 1 = look now whether it still knows
+    if (!(s->flags & N3_EF_KNOWS) || s->state != N3_BS_ALIVE || s->knows != EN_KNOW_YES || now - s->tAsk < EN_KNOW_LOOK_MS) return 0;
+    s->tAsk = now;
+    return dist2 <= EN_KNOW_CM * EN_KNOW_CM;
+}
+static inline int EnSayAgain(int n) { return n <= 3 || n % 20 == 0; }  // for the log
+
 // ---- enemy_preload: one list per owner, one resource ref per character for all lists together. The enemies' own refs are separate, so a
 // living enemy keeps its resources when a list goes, and a list keeps its own when an enemy goes
 #define EP_OWNERS 4

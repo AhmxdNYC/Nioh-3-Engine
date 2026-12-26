@@ -268,7 +268,7 @@ static void CmdSpiritSlots(const char* line, const char* arg, char* reply, size_
     unsigned long long rva = 0;
     char t[4][24] = {};
     const char* p = strstr(line, "call");
-    const int got = p ? sscanf_s(p + 4, "%llx %23s %23s %23s %23s", &rva, t[0], 24u, t[1], 24u, t[2], 24u, t[3], 24u) : 0;
+    const int got = p ? sscanf(p + 4, "%llx %23s %23s %23s %23s", &rva, t[0], t[1], t[2], t[3]) : 0;
     if (got < 1 || !rva) {
         snprintf(reply, n, "error spirit call <rva> [a1..a4]");
         return;
@@ -627,7 +627,7 @@ static void CmdTenshin(const char* line, const char* arg, char* reply, size_t n)
 // the soul core commands; any other line is not ours
 void Command(const char* line, char* reply, size_t n) {
     char cmd[32] = "", arg[64] = "";
-    sscanf_s(line, "%31s %63s", cmd, (unsigned)sizeof(cmd), arg, (unsigned)sizeof(arg));
+    sscanf(line, "%31s %63s", cmd, arg);  // plain sscanf: this compiler maps sscanf_s to it, a size would be taken as an address
     if (!strcmp(cmd, "tenshin") && !strcmp(arg, "equip")) { CmdTenshinEquip(line, reply, n); return; }
     if (!strcmp(cmd, "spirit")) { CmdSpirit(line, arg, reply, n); return; }
     if (!strcmp(cmd, "tenshin")) { CmdTenshin(line, arg, reply, n); return; }

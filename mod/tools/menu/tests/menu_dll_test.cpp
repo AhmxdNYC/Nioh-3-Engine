@@ -16,11 +16,13 @@
 #include <map>
 #include <string>
 #include "../../../n3engine/src/core_api.h"
+#include "../../../shared/abi/codes_abi.h"
 #include "../../../shared/abi/menustate_abi.h"
 #include "../../../shared/abi/n3svc.h"
 #include "../../../shared/abi/overlay_abi.h"
 #include "../../../shared/abi/present_abi.h"
 #include "../../../shared/abi/reports_abi.h"
+#include "../../../shared/abi/reset_abi.h"
 #include "../../../shared/abi/efstatus_abi.h"
 #include "../../../shared/ef_ctx_keys.h"
 #include "../../../shared/loader_ctx.h"
@@ -33,6 +35,8 @@ static std::string g_refuse;
 static int g_out;  // services the DLL has published
 static const N3MenuStateApi* g_ms;
 static const N3OverlayApi* g_ov;
+static const N3CodesApi* g_codes;
+static const N3ResetApi* g_reset;
 static std::map<std::string, int64_t> g_ctx;
 
 static void FLog(const char*, int, const char*, ...) {}
@@ -42,6 +46,8 @@ static int FPublish(const char* name, uint32_t v, const void* t, uint32_t size, 
     ++g_out;
     if (!strcmp(name, N3_MENUSTATE_SVC) && v == N3_MENUSTATE_VERSION && size == sizeof(N3MenuStateApi)) g_ms = static_cast<const N3MenuStateApi*>(t);
     if (!strcmp(name, N3_OVERLAY_SVC) && v == N3_OVERLAY_VERSION && size == sizeof(N3OverlayApi)) g_ov = static_cast<const N3OverlayApi*>(t);
+    if (!strcmp(name, N3_RESET_SVC) && v == N3_RESET_VERSION && size == sizeof(N3ResetApi)) g_reset = static_cast<const N3ResetApi*>(t);
+    if (!strcmp(name, N3_CODES_SVC) && v == N3_CODES_VERSION && size == sizeof(N3CodesApi)) g_codes = static_cast<const N3CodesApi*>(t);
     return 1;
 }
 static N3PresentApi g_present;
@@ -246,8 +252,14 @@ int main(int argc, char** argv) {
     if (how == "oldcore") CHECK(r == 0 && !g_ms && !g_ov && g_ctx.empty());
     else if (how.rfind("refused", 0) == 0) CHECK(r == 0 && !g_out);  // half a menu is worse than none: the mods would believe it is there
     else {
-        CHECK(r == 1 && g_ms && g_ov && FCtx(N3CTX_EF_CTLFEAT, -1) == (off ? 0 : 1));  // the mods read it in their Init
+        CHECK(r == 1 && g_ms && g_ov && g_codes && g_reset && FCtx(N3CTX_EF_CTLFEAT, -1) == (off ? 0 : 1));  // the mods read it in their Init
         if (g_ms && g_ov && !hooks) NothingDrawn();
+        if (g_codes) {  // a mod adds its kind in its Init, before the menu runs (the clipboard is left alone)
+            const N3CodeKind k = {sizeof k, 1, "ZZ", "Test", "Test", nullptr, nullptr};
+            char why[200] = "";
+            const int id = g_codes->add(&k);
+            CHECK(id > 0 && !g_codes->read(id, L"N3ZZ1-", [](N3Coder*, void*) { return 1; }, nullptr, why, sizeof why) && strstr(why, "cut off"));
+        }
         CHECK(ReadLog(log).find("started, on") != std::string::npos);
         if (hooks && g_ms) Hooked(log);
         if ((start || off) && g_ms && g_ov) Started(log, start, threads);

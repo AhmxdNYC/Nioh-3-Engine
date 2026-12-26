@@ -58,12 +58,12 @@ static volatile LONG g_self_tick;
 static __attribute__((noinline)) void ScTickGuarded(void) {  // SEH: never inlined (zig clang)
     __try { ScwTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { ScFileLog("SOULCORE swap tick exception %08lX", GetExceptionCode()); InterlockedExchange(&g_scw_req, 0); }
 }
-extern "C" void ScPadBlockCtxTick(void);  // forms_steer.inc: soulcores.pad_block ctx stamp for EngineFix (2.0.28 layers audit)
-static __attribute__((noinline)) void ScPadBlockGuarded(void) {
-    __try { ScPadBlockCtxTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { }
+extern "C" void ScFormTick(void);  // forms_steer.inc: tells the GameState tool that a form runs
+static __attribute__((noinline)) void ScFormGuarded(void) {
+    __try { ScFormTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { }
 }
 extern "C" const N3SoulCoresSvc* ScServiceTable(void);  // forms.cpp
-static void ScCoreTick(void*) { ScTickGuarded(); ScPadBlockGuarded(); ScdTick(); }
+static void ScCoreTick(void*) { ScTickGuarded(); ScFormGuarded(); ScdTick(); }
 static void ScApiTick(void) {}  // S25: no Training-pump fallback; the swap runs from the Core tick only
 
 static void ScClearReq(void) { InterlockedExchange(&g_scw_req, 0); }

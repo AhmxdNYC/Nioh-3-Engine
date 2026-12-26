@@ -25,7 +25,6 @@ const N3BossesApi* Bosses() { return (const N3BossesApi*)N3ToolGet(N3_BOSSES_SVC
 #include "menu/sub_pages_menu.h"
 }  // namespace
 bool FightChange(int item, int dir, char* msg, size_t n) { return fightopt::Change(FightSet(), item, dir, msg, n); }
-bool FightReset() { return fightopt::Reset(FightSet()); }
 bool NoBossesTool() {
     if (!Rows().empty() || Bosses()) return false;
     static bool said = false;
@@ -177,10 +176,7 @@ int ItemsBase(int* out, int cap) {
 }  // namespace
 int Items(int* out, int cap) {
     int n = ItemsBase(out, cap);
-    if (PageHasDefaults(Pages().page) && cap >= 2 && n > 0 && out[n-1] == kItBack) {
-        if (n < cap) { out[n-1] = kItPageDefaults; out[n++] = kItBack; }
-        else { out[n-2] = kItPageDefaults; }
-    }
+    if (n > 0 && n < cap && out[n-1] == kItBack && Pages().page && N3ResetHas(HostReset(), Pages().page)) { out[n-1] = N3_RESET_ROW + Pages().page; out[n++] = kItBack; }
     return n;
 }
 
@@ -200,7 +196,7 @@ bool IsFightRule(int item) { return item == kItLevelSync || item == kItJourney |
 }  // namespace
 // section header shown above an item (nullptr = no headers on this page / Back / Close)
 const char* ItemGroup(int item) {
-    if (item == kItPageDefaults) return "Page defaults";
+    if (item >= N3_RESET_ROW) return "Defaults";
     const int p = Pages().page;
     if (item == kItBack) return nullptr;
     if (p == uRematch) return IsFightRule(item) || IsSubOpenItem(item) ? "How you fight" : item == kItReturnHome || item == kItLeaveArena || item == kItAbort ? n3cat::kLeaveGroup : item == kItSettings ? "Advanced"
@@ -435,7 +431,7 @@ void UiFillFooter(char* footer, size_t nf, const int (&it)[kMaxRows + 4], int n)
     const int item = n ? it[MenuSel()] : kItOpen;
     const char* dlcFoot = DlcLockForItem(item);
     if (dlcFoot) snprintf(footer, nf, "%s", dlcFoot);
-    else if (item == kItPageDefaults) snprintf(footer, nf, "%s", MenuMsg()[0] ? MenuMsg() : "Restore this page to shipped defaults. Other pages stay unchanged; a row that needs a restart says so.");
+    else if (item >= N3_RESET_ROW) snprintf(footer, nf, "%s", MenuMsg()[0] ? MenuMsg() : N3ResetHelp(HostReset(), item - N3_RESET_ROW));
     else if (item == kItStagedStart) snprintf(footer, nf, "%s", MenuMsg()[0] ? MenuMsg() : "Full climb plays every staged wave in order. Final wave requests only the last one and sets that boss's health to the script's pre-final fraction for this session. Nothing is written to the save.");
     else if (const char* sbf = SubFooter(item)) snprintf(footer, nf, "%s", MenuMsg()[0] ? MenuMsg() : sbf);  // TASK #137249
     else if (!UiFillFooterPages(footer, nf, item) && !UiFillFooterRules(footer, nf, item))

@@ -2,16 +2,17 @@
 
 This branch shows where the mod pack is going, so mods can be matched to it. **It is not a release.** Match and convert your mod against it, and open pull requests against `arch-3.0`. Every update here is one commit.
 
-State of this snapshot: it starts in the real game (Steam 3.00.02, one PC), all mods load, and it was fine for the first minutes in the field. Not tested: online play. Some of the newest parts have only been tested outside the game.
+State of this snapshot: it runs in the real game (Steam 3.00.02, one PC), all 30 mods load, and short checks of Roguelike, Boss Rush and arena changes passed. Not tested: online play, and what a player without the DLCs sees. Some of the newest parts have only been tested outside the game, and a few checks of the test that switches every mod on and off still fail.
 
 New since the last snapshot:
 
-- **Enemy AI overhaul** by Hennadiy1 (pull request #359, up to `fe17bf2f4`), brought into `mod/enemyai`. What changed against the pull request is listed below.
-- **Public v2.0.29** by Zack7214, ported: every boss reachable, the boss move lists and the instant reset.
-- **Roguelike** (`mod/roguelike`): a full run until you die, or a boss run. Its normal rooms use the 48 wave fights from the Enemy AI overhaul.
-- **One boss** (`mod/bossrush/one`): the old Boss Match, now part of Boss Rush.
-- **Mod Combos** (`mod/modcombos`): every bonus one mod gives another is declared, and can be switched off there.
-- **Trips** (`mod/tools/trips`): one tool that moves the player to a fight and back. Bosses and Combat have grown as shared tools as well.
+- **Roguelike** (`mod/roguelike`): Embers and upgrades that stay between runs, a shop between the rooms, drops at the room's level, soul cores, Guardian Spirits and skills in a run, a stronger start, easier first rooms and plainer texts. A run may change maps and may start inside a mission.
+- **Moves box**: a small panel with your martial arts and their inputs during a run.
+- **DLC checks**: bosses, enemies and arenas of a DLC need that DLC.
+- **Trips** (`mod/tools/trips`): the screen stays dark until the new arena is loaded, and the camera arrives with the player.
+- **One reset tool** for every page, and codes to share looks, trials, runs, HUD layouts and settings.
+- **Combat Colors**: the Guardian Spirit attack has its own colour.
+- **Mod Forge**: Enable all, Disable all and Reset all mods.
 
 ## What changed in the Enemy AI overhaul
 

@@ -60,7 +60,7 @@ th{font-weight:400;color:var(--faint);text-align:left;padding:6px 8px;border-bot
 td{padding:6px 8px;border-bottom:1px solid var(--line);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 tbody tr{cursor:pointer}tr.on td{background:var(--on)}
 td:nth-child(4){color:var(--text)}
-.undeclared,.broken,.row .undeclared,.row .broken{color:var(--red)}.odd,.unresolved,.row .odd,.row .unresolved{color:var(--gold)}.declared{color:var(--dim)}
+.undeclared,.blocked,.broken,.row .undeclared,.row .blocked,.row .broken{color:var(--red)}.odd,.unresolved,.row .odd,.row .unresolved{color:var(--gold)}.declared{color:var(--dim)}
 #side{border-left:1px solid var(--line);background:var(--panel);padding:20px}
 #side h3{margin:0 0 4px;font-size:16px;overflow-wrap:anywhere}
 #side section{margin-top:20px;padding-top:14px;border-top:1px solid var(--line)}
@@ -136,8 +136,8 @@ const $ = s => document.querySelector(s);
 // every text from the sources goes in as text, never as markup
 const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; for (const k of kids) if (k != null) e.append(k); return e; };
 const btn = (cls, fn, ...kids) => { const b = el("button", cls, ...kids); b.type = "button"; b.onclick = fn; return b; };
-const BAD = new Set(["undeclared", "broken"]);
-const SAY = {undeclared: "undeclared", broken: "one end missing", unresolved: "cannot be resolved", odd: "odd", declared: "declared"};
+const BAD = new Set(["undeclared", "blocked", "broken"]);
+const SAY = {undeclared: "undeclared", blocked: "blocked: the owner has not said yes", broken: "one end missing", unresolved: "cannot be resolved", odd: "odd", declared: "declared"};
 const nice = n => (n || "").replace("feature:", "");
 const other = (l, side) => nice(l[side]) || (l.state === "unresolved" ? "(unknown)" : l.state === "undeclared" ? "(nothing)" : "(nobody)");
 const key = l => [l.kind, l.from, l.to, l.name].join("|");
@@ -196,11 +196,11 @@ function drawAlerts() {
   const box = $("#alerts"); box.replaceChildren();
   if (S.error) box.append(el("div", "loud", el("b", "red", "Not checked"), el("span", "", S.error)));
   if (S.ask.links.length || S.ask.problems.length) box.append(el("div", "loud", el("b", "red", S.ask.stop)));
-  for (const t of S.ask.links.slice(0, 5)) box.append(el("div", "loud ask", el("span", "", t.trim())));
+  for (const t of S.ask.links.slice(0, 12)) box.append(el("div", "loud ask", el("span", "", t.trim())));
   for (const p of S.ask.problems.slice(0, 3)) box.append(el("div", "loud ask", el("span", "", p.what + (p.where ? ` [${p.where}]` : "")), btn("lnk", () => { view = "guard"; pick = group = null; draw(); }, "Show")));
   const list = (x, cls, head) => box.append(el("div", cls, el("b", cls === "loud" ? "red" : "gold", head),
     el("span", "", `${other(x, "from")} to ${other(x, "to")}, ${S.kinds[x.kind]} ${x.name}, ${x.file}:${x.line}`), btn("lnk", () => { pick = key(x); at = x; group = null; draw(); }, "Show")));
-  for (const x of S.fresh.slice(0, 4)) list(x, "loud", x.state === "broken" ? "New link with a missing end" : "New undeclared link");
+  for (const x of S.fresh.slice(0, 4)) list(x, "loud", x.state === "broken" ? "New link with a missing end" : x.state === "blocked" ? "New link from mod to mod, blocked" : "New undeclared link");
   if (S.fresh.length > 4) box.append(el("div", "loud", el("span", "", `and ${S.fresh.length - 4} more`), btn("lnk", () => { view = "new"; draw(); }, "Show all")));
   for (const x of notes.slice(0, 3)) list(x, "note", "New link");
   document.title = (S.fresh.length ? `(${S.fresh.length}) ` : "") + "Nioh 3 architecture";
@@ -242,7 +242,7 @@ function drawMid() {
 // ---- the first view: two mods and what they give the player together
 function drawMods(body) {
   const bad = S.pairs.some(p => p.bad);
-  body.append(el("h2", bad ? "red" : "", S.mods_line), el("p", "dim", "Only links between two mods. Tools, menu pages and Core links are in Full map and in All links."));
+  body.append(el("h2", bad ? "red" : "", S.mods_line), el("p", "", S.mods_all), el("p", "dim", "Only links between two mods. Tools, menu pages and Core links are in Full map and in All links."));
   for (const [g, name] of Object.entries(S.groups)) {
     const ps = S.pairs.filter(p => p.group === g);
     if (!ps.length) continue;

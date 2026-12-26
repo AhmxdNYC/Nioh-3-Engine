@@ -8,11 +8,13 @@ bool RlMayTouch() { return g_ports.hold.ready && g_ports.hold.ready(RL_OWNER) ==
 // ---- his death: the run catches it, so the game's own death never begins (what the game does then with a player who is online belongs to him, not to a run) ----
 // A hit that would kill leaves 1 health, everything after it does nothing, and the run ends (rl_driver.h RlWatch). Damage over time goes past the Combat tool: when the
 // next tick would kill, that counts as the death too. NOT caught: a fall or a script that kills at once; then the game dies its own death and the run ends as before.
-volatile LONG g_dieGate = 0;          // on from the arena to the title
+volatile LONG g_dieGate = 0;          // on from the arena until his own character is back
 volatile LONG g_dieGot = 0;           // caught: 1 = seen, 2 = and healed
 volatile LONG64 g_dieHit = 0;         // when he was hit last
+volatile LONG g_meSafe = 0;           // he is on the way to an arena and sees nothing: no hit does anything to him
 void RlDieHit(void*, N3CbHpHit* h) {  // the last one in the stage: whatever saves him comes first
     if (h->dmg <= 0 || !(h->flags & N3CB_HIT_VIC_PLAYER)) return;
+    if (g_meSafe) { h->dmg = 0; return; }
     InterlockedExchange64(&g_dieHit, (LONG64)GetTickCount64());
     static bool same = false;  // the hit caught before the game's decision comes by once more, before the damage
     const bool again = same && h->stage == N3CB_ADJUST;
@@ -23,6 +25,18 @@ void RlDieHit(void*, N3CbHpHit* h) {  // the last one in the stage: whatever sav
     h->dmg = cur > 1 ? (int)(cur - 1) : 0;
     same = h->stage == N3CB_JUDGE;
     if (!InterlockedCompareExchange(&g_dieGot, 1, 0)) Log(RL_OWNER ": a deadly hit is caught: the run ends");
+}
+volatile LONG g_rlCalm = 0;  // a run is on and nobody fights
+__attribute__((noinline)) uint64_t RlHeldFrame(uint64_t st, uint64_t hp, uint64_t max) {  // the game thread, every frame of a run. Returns his health
+    static rl::FxHeld h; static uint64_t back = 0; static uint32_t at = 0;
+    if (!at && g_ports.kit.lostAt) at = g_ports.kit.lostAt();
+    if (!g_rlCalm && back) { Log(RL_OWNER ": Crucible ground took %llu health outside the fight, given back", (unsigned long long)back); back = 0; }
+    if (!at || !RlMayTouch()) { h.on = false; return hp; }
+    __try {
+        volatile uint64_t* l = (volatile uint64_t*)(st + at); uint64_t lost = *l; const uint64_t was = hp;
+        if (rl::FxHeldStep(h, g_rlCalm != 0, st, hp, lost, max)) { *l = lost; if (hp != was) PkWriteHp(st, hp); back += hp - was; }
+    } __except (EXCEPTION_EXECUTE_HANDLER) { h.on = false; }
+    return hp;
 }
 void RlDieFrame(uint64_t t, uint64_t hp, uint64_t max) {  // the game thread, every frame of a run. hp 0: not readable, or he is dead already
     static uint64_t last = 0, tick = 0, tickAt = 0;
@@ -70,12 +84,14 @@ rl::FxSet g_fxSet;                    // g_fxLock: the worker writes it, with g_
 rl::FxMind g_fxMind;                  // g_fxLock: the fight
 bool g_fxNewRoom = false;
 volatile LONG g_fxFoes = 0;           // enemies that stand there now
-volatile LONG g_fxKi = 0, g_fxTools = 0, g_fxTalismans = 0, g_fxAny = 0;  // earned, not given yet: the frame gives it
+volatile LONG g_fxKi = 0, g_fxTools = 0, g_fxTalismans = 0, g_fxAny = 0, g_fxSpirit = 0;  // earned, not given yet: the frame gives it
 volatile LONG g_fxStruck = 0;         // an enemy took Ki from the player since the last frame
 struct RlFxLock { RlFxLock() { AcquireSRWLockExclusive(&g_fxLock); } ~RlFxLock() { ReleaseSRWLockExclusive(&g_fxLock); } };
 
 void RlFxSet(const rl::Run& r, bool room) {  // the worker: the build changed, or a room begins
     const rl::FxSet s = rl::FxOf(r);
+    InterlockedExchange(&g_pkArmHpPct, rl::FxMaxHpPct(s));
+    InterlockedExchange(&g_pkArmKiRegen, rl::FxKiRegen(s));
     RlFxLock k;
     g_fxSet = s;
     if (room) g_fxNewRoom = true;
@@ -100,13 +116,36 @@ rl::FxHitNow RlHitNow(uint64_t victim) {  // reads the game: never under the loc
     h.strong = !s && RlStrongLabel(*a);
     return h;
 }
+void RlFxJudge(void*, N3CbHpHit* h) {
+    PkLive n;
+    if (h->dmg <= 0 || !PkOnPlayer(h->flags, h->attacker) || !PkNow(&n) || !n.fight) return;
+    int pct; { RlFxLock k; pct = rl::FxTaken(g_fxSet); }
+    if (pct < 100) h->dmg = n3run::PickScale(h->dmg, pct);
+}
 void RlFxAdjust(void*, N3CbHpHit* h) {
     PkLive n;
-    if (h->dmg <= 0 || !PkByPlayer(h->flags) || !PkNow(&n) || !n.fight) return;
+    if (h->dmg <= 0 || !PkNow(&n) || !n.fight) return;
+    if (PkOnPlayer(h->flags, h->attacker)) {
+        if (!n.judge) { int pct; { RlFxLock k; pct = rl::FxTaken(g_fxSet); } if (pct < 100) h->dmg = n3run::PickScale(h->dmg, pct); }
+        return;
+    }
+    if (PkCoreHit(h)) { int pct; { RlFxLock k; pct = rl::FxCoreDealt(g_fxSet); } h->dmg = n3run::PickScale(n3run::PickScale(h->dmg, pct), RlBossTake(h->hp)); return; }
+    if (!PkByPlayer(h->flags)) return;
     const rl::FxHitNow now = RlHitNow(h->hp);
     int pct;
     { RlFxLock k; pct = rl::FxDealt(g_fxSet, g_fxMind, now); }
     h->dmg = n3run::PickScale(n3run::PickScale(h->dmg, pct), RlBossTake(h->hp));
+}
+void RlFxKiScale(void*, N3CbKiHit* h) {
+    PkLive n;
+    if (!(h->amt > 0.f) || !PkNow(&n) || !n.fight) return;
+    if (PkByPlayer(h->flags)) {
+        int pct; { RlFxLock k; pct = rl::FxKiDealt(g_fxSet); }
+        if (pct != 100) h->amt *= (float)pct / 100.f;
+    } else if (PkOnPlayer(h->flags, h->attacker)) {
+        int pct; { RlFxLock k; pct = rl::FxKiTaken(g_fxSet); }
+        if (pct != 100) h->amt *= (float)pct / 100.f;
+    }
 }
 void RlFxSeen(void*, N3CbHpHit* h) {
     PkLive n; uint64_t cur = 0, max = 0;
@@ -119,6 +158,7 @@ void RlFxSeen(void*, N3CbHpHit* h) {
         RlFxLock k; rl::FxHurt(g_fxMind, part);
         return;
     }
+    if (PkCoreHit(h)) { if (known && cur && (uint64_t)h->dmg >= cur) { int s; { RlFxLock k; s = rl::FxKillSpirit(g_fxSet); } if (s) InterlockedExchangeAdd(&g_fxSpirit, s); } return; }
     if (!PkByPlayer(h->flags)) return;
     const rl::FxHitNow now = RlHitNow(h->hp);
     rl::FxGain g;
@@ -128,6 +168,7 @@ void RlFxSeen(void*, N3CbHpHit* h) {
     if (g.tools) InterlockedExchangeAdd(&g_fxTools, g.tools);
     if (g.talismans) InterlockedExchangeAdd(&g_fxTalismans, g.talismans);
     if (g.any) InterlockedExchangeAdd(&g_fxAny, g.any);
+    if (g.spirit) InterlockedExchangeAdd(&g_fxSpirit, g.spirit);
 }
 void RlFxKiSeen(void*, N3CbKiHit* h) { if (h->amt > 0.f && PkOnPlayer(h->flags, h->attacker)) InterlockedExchange(&g_fxStruck, 1); }
 void RlFxUses(volatile LONG* n, int supply) {
@@ -139,24 +180,36 @@ void RlFxUses(volatile LONG* n, int supply) {
     static int lines; if (!done[0] && lines++ < 20) Log(RL_OWNER ": the kit gave no use back (kind %d)", supply);
 }
 void RlFxFrame() {  // the game thread, every frame of a run
-    static uint32_t evade = AO_ACT_NONE; static double evadeAt = -1;
+    static uint32_t evade = AO_ACT_NONE, lastCoreAct = AO_ACT_NONE; static double evadeAt = -1, lastCoreAt = -1;
+    static ULONGLONG lastT = 0;
+    const ULONGLONG nowT = GetTickCount64();
+    const int dt = lastT && nowT - lastT < 1000 ? (int)(nowT - lastT) : 0;
+    lastT = nowT;
     PkLive n;
     const uint64_t me = PlayerChar(); uint64_t st = 0; PkBody b{};
     const bool struck = InterlockedExchange(&g_fxStruck, 0) != 0;
-    if (!PkNow(&n) || !n.fight || !PkRead(me, &st, &b)) { InterlockedExchange(&g_fxKi, 0); RlFxLock k; g_fxMind.ki = -1; return; }
+    InterlockedExchange(&g_pkFoes, g_fxFoes > 0 ? g_fxFoes : 1);
+    if (g_ports.kit.spiritHigh) InterlockedExchange(&g_pkSpiritHigh, g_ports.kit.spiritHigh() ? 1 : 0);
+    if (!PkNow(&n) || !n.fight || !PkRead(me, &st, &b)) { InterlockedExchange(&g_fxKi, 0); InterlockedExchange(&g_fxSpirit, 0); InterlockedExchange(&g_pkSpiritFill, 0); RlFxLock k; g_fxMind.ki = -1; return; }
+    const uint16_t usedTal = g_ports.kit.usedTalisman ? g_ports.kit.usedTalisman() : (uint16_t)0;
     const N3FramesApi* const f = g_pkFrames.load();
     const PkAct* const a = PkActNow(f);
     const PkHandNow hand = PkHand(me);
-    bool attack = false; int tools = 0, dodge = 0;
+    bool attack = false, threwCore = false; int tools = 0, dodge = 0;
     if (a) {
         const AoSkillName* s = AoSkill(a->word);
         attack = s ? s->kind == AO_K_MA : AoIsStrike(AoBasicLabel(PkArmOf(g_pkArm.load() >> 8), a->id >= 0x6000, (uint16_t)a->id)) != 0;
         if (SmDodgeRow(static_cast<const FmSlot*>(f->fp)[N3FR_PLAYER].ctrl, a->act, &dodge) && dodge && (a->act != evade || a->t0 != evadeAt)) { evade = a->act; evadeAt = a->t0; tools = -1; }
+        if (PkThrows(a->act) && (a->act != lastCoreAct || a->t0 != lastCoreAt)) { lastCoreAct = a->act; lastCoreAt = a->t0; threwCore = true; }
     }
     float ki = (float)InterlockedExchange(&g_fxKi, 0) * b.kiMax / 1000.f;
+    int coreSpirit = 0;
     {
         RlFxLock k;
         if (g_fxNewRoom) { rl::FxRoom(g_fxMind); g_fxNewRoom = false; }
+        rl::FxTime(g_fxMind, dt);
+        if (usedTal) rl::FxTalismanUsed(g_fxSet, g_fxMind, usedTal);
+        if (threwCore) coreSpirit = rl::FxCoreSpirit(g_fxSet);
         rl::FxHand(g_fxMind, hand.style, hand.place, PkArmOf(hand.style * 2 + hand.place));
         if (tools < 0) tools = rl::FxEvade(g_fxSet);
         if (a) ki += rl::FxKi(g_fxSet, g_fxMind, a->act, a->t0, attack, b.ki, b.kiMax, struck);
@@ -164,14 +217,22 @@ void RlFxFrame() {  // the game thread, every frame of a run
     }
     if (tools > 0) InterlockedExchangeAdd(&g_fxTools, tools);
     RlFxUses(&g_fxTools, rl::kSupOneTool); RlFxUses(&g_fxTalismans, rl::kSupOneTalisman); RlFxUses(&g_fxAny, rl::kSupOneAny);
+    const LONG spiritPct = InterlockedExchange(&g_fxSpirit, 0) + InterlockedExchange(&g_pkSpiritFill, 0) + coreSpirit;
+    if (spiritPct > 0 && g_ports.kit.Here() && RlMayTouch()) {
+        rl::Orders o; rl::Item it; bool done[rl::kOrdersMax] = {};
+        it.kind = rl::kItSupply; it.supply = rl::kSupGauge; it.amount = (int32_t)(spiritPct > 100 ? 100 : spiritPct); snprintf(it.name, sizeof it.name, "Spirit Gauge"); o.Add(rl::kOpGive, it);
+        g_ports.kit.act(o, done);
+    }
 }
 bool g_dieIn = false;  // the worker: a deadly hit can be caught
 void RlFxHook() {  // the worker, once the first run begins
     static bool in;
     if (in || !g_combat) return;
     in = true;
+    if (g_combat->hdr.version >= 4) g_combat->hp_add(N3CB_JUDGE, 52, RlFxJudge, nullptr, &g_pkGate, RL_OWNER);
     const int a = g_combat->hp_add(N3CB_ADJUST, 12, RlFxAdjust, nullptr, &g_pkGate, RL_OWNER), b = g_combat->hp_add(N3CB_OBSERVE, 62, RlFxSeen, nullptr, &g_pkGate, RL_OWNER),
               c = g_combat->ki_add(N3CB_OBSERVE, 62, RlFxKiSeen, nullptr, &g_pkGate, RL_OWNER);
+    g_combat->ki_add(N3CB_SCALE, 62, RlFxKiScale, nullptr, &g_pkGate, RL_OWNER);
     const int d = g_combat->hdr.version >= 4 ? g_combat->hp_add(N3CB_JUDGE, 900, RlDieHit, nullptr, &g_dieGate, RL_OWNER) : 0, e = g_combat->hp_add(N3CB_ADJUST, 900, RlDieHit, nullptr, &g_dieGate, RL_OWNER);
     if (g_combat->hdr.version >= 4) g_combat->hp_add(N3CB_JUDGE, 890, RlHitCut, nullptr, &g_dieGate, RL_OWNER);
     g_combat->hp_add(N3CB_ADJUST, 890, RlHitCut, nullptr, &g_dieGate, RL_OWNER);

@@ -39,10 +39,10 @@ inline const char* What(const State& s) {
 }
 inline const char* Effect() { return "Off by default. Applies now; saved to the ini at once."; }
 
-// Over the catalog row the section filled in (its key, kind, anchor and reset stay).
+// Over the catalog row the section filled in (its key, kind, anchor, reset and "not at its default" stay).
 inline void Fill(const State& s, N3SectionRow* o, uint32_t bytes) {
     const bool usable = s.hook == Hook::Usable;
-    o->flags = N3SEC_ROW_RESET | (usable ? 0u : N3SEC_ROW_DIM | N3SEC_ROW_DISABLED);
+    o->flags = N3SEC_ROW_RESET | (o->flags & N3SEC_ROW_NOT_DEFAULT) | (usable ? 0u : N3SEC_ROW_DIM | N3SEC_ROW_DISABLED);
     std::snprintf(o->label, sizeof o->label, "Skip load tip screen");
     std::snprintf(o->value, sizeof o->value, "%s", Value(s));
     o->value_color = !usable ? kDim : s.on ? kGreen : kGray;

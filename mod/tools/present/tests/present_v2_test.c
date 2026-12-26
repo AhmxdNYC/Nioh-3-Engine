@@ -33,10 +33,17 @@ static void Call(void) {
     g_api.trace_end(&c);
 }
 
+static char g_key[48]; static void CtxSet(const char* k, int64_t v) { if (v == 1) strcpy_s(g_key, sizeof g_key, k); }
+static void Paced(void) {  // v4: who paces the frames says so; without a v4 Core nothing happens
+    static Nioh3CoreApi c;
+    g_api.paced("x"); CHECK(!g_key[0]);
+    c.version = 4; c.size = sizeof c; c.ctx_set = CtxSet; g_core = &c;
+    g_api.paced("x"); CHECK(!strcmp(g_key, N3CTX_PRESENT_PACED)); g_core = 0;
+}
 int main(void) {
     volatile long gate = 1, og = 0;
     N3PrTrace t = {0, &gate, 0, 0, TBegin, TMark, TResult, TEnd, TNote};
-    CHECK(g_api.hdr.version == 3 && g_api.hdr.size == sizeof g_api);
+    CHECK(g_api.hdr.version == N3_PRESENT_VERSION && g_api.hdr.size == sizeof g_api);
     Call();
     g_api.trace_note(N3PR_M_HOOK, N3PR_S_SETUP, 0, 0, 0, 0, 0);
     g_api.event(N3PR_EV_FRAME, 1, 0);
@@ -78,6 +85,7 @@ int main(void) {
     CHECK(!g_api.trace_on() && !g_api.trace_passthrough());  // a faulting trace is off for the session
     g_api.note_present(123);
     CHECK(g_api.last_present() == 123);
+    Paced();
     printf("present_v2_test: %d checks, %d failed\n", g_n, g_fail);
     return g_fail != 0;
 }

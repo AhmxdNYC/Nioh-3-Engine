@@ -13,7 +13,7 @@ static void Menu() {
     using namespace cammenu;
     char note[160], v[48];
     Set s;
-    CHECK(!Any(s));
+    CHECK(!Moved(s));
     // offsets: 20 a step, clamp +-400, A = 0, a step across 0 lands on 0
     CHECK(Change(s, kRight, -1, note, sizeof note) && s.right == -20.f && strstr(note, "Zero releases"));
     s.right = 7.f; Change(s, kRight, -1, note, sizeof note); CHECK(s.right == 0.f);
@@ -35,7 +35,7 @@ static void Menu() {
     Change(s, kLockOn, 0, note, sizeof note); CHECK(s.lock == 100 && strstr(note, "game's own snap"));
     // lock-on strength: 10 a step both ways, 0 = the game, A returns to it
     ValueText(s, kPull, true, v, sizeof v); CHECK(!strcmp(v, "< 0 (default) >") && !On(s, kPull));
-    Change(s, kPull, -1, note, sizeof note); CHECK(s.pull == -10 && s.lock == 100 && On(s, kPull) && Any(s) && strstr(note, "90% of the game's speed"));
+    Change(s, kPull, -1, note, sizeof note); CHECK(s.pull == -10 && s.lock == 100 && On(s, kPull) && Moved(s) && strstr(note, "90% of the game's speed"));
     ValueText(s, kPull, true, v, sizeof v); CHECK(!strcmp(v, "< -10 >"));
     for (int i = 0; i < 12; ++i) Change(s, kPull, -1, note, sizeof note);
     CHECK(s.pull == -100 && strstr(note, "no longer turns"));
@@ -55,19 +55,16 @@ static void Menu() {
     Change(s, kMargin, -1, note, sizeof note); CHECK(s.margin == 10.f && strstr(note, "keeps 10 units"));
     ValueText(s, kMargin, true, v, sizeof v); CHECK(!strcmp(v, "< 10 >"));
     Change(s, kMargin, 0, note, sizeof note); CHECK(s.margin == 15.f && strstr(note, "(default)"));
-    // reset: A only
-    CHECK(Any(s));
-    ValueText(s, kReset, true, v, sizeof v); CHECK(!strcmp(v, "A: reset"));
-    Change(s, kReset, 1, note, sizeof note); CHECK(Any(s));
-    Change(s, kReset, 0, note, sizeof note); CHECK(!Any(s) && s.pull == 0);
-    ValueText(s, kReset, true, v, sizeof v); CHECK(!strcmp(v, "default"));
-    // Linux wait: every row but reset and margin says so
+    // reset to defaults counts these (cam_pages.cpp CampDiffer)
+    CHECK(Moved(s) == 4);
+    s = Set{}; CHECK(!Moved(s) && s.pull == 0);
+    // Linux wait: every row but margin says so
     ValueText(s, kRight, false, v, sizeof v); CHECK(!strcmp(v, "starts in the world (Linux)"));
     ValueText(s, kMargin, false, v, sizeof v); CHECK(!strcmp(v, "< 15 (default) >"));
     ValueText(s, kLockOn, true, v, sizeof v); CHECK(!strcmp(v, "< 100% >"));
     // labels in 2.0.27's order
     CHECK(!strcmp(Label(kRight), "Camera left / right") && !strcmp(Label(kPull), "Lock-on strength") && !strcmp(Label(kLockOn), "Camera in grabs / finishers") &&
-          !strcmp(Label(kMargin), "Camera floor gap") && !strcmp(Label(kReset), "Return to default camera"));
+          !strcmp(Label(kMargin), "Camera floor gap"));
     CHECK(!Change(s, kRowN, 1, note, sizeof note));
     // ini sanitize
     Set bad; bad.right = 9999.f; bad.lock = 250; bad.pull = -250; bad.margin = -3.f; bad.fov = 1.0e9f;

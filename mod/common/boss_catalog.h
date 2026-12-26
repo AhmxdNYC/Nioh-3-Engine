@@ -14,7 +14,7 @@
 #include <cstring>
 #include <string>
 #include <vector>
-#include "dlc_text.h"
+#include "dlc_own.h"
 #if !defined(_MSC_VER) && !defined(sscanf_s)
 #define sscanf_s sscanf  // MSVC's checked sscanf; the %f-only formats here take no buffer sizes
 #endif

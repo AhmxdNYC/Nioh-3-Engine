@@ -42,6 +42,7 @@ inline void PickGhost(PickRun& p, int fight) {  // which two: from the run code,
     if (p.ate == PickIndex("snowball")) p.snow = 0;
     if (p.ate == PickIndex("married")) p.wed = 0;
     if (p.ate == PickIndex("doomclock")) p.doom = 0;
+    if (p.ate == PickIndex("bloodfeast")) p.feast = 0;
     p.taken[p.doubled] = p.taken[p.doubled] * 2 > kPickHeldMax ? kPickHeldMax : p.taken[p.doubled] * 2;
 }
 // ---- two cards that become one ----
@@ -84,7 +85,7 @@ inline int PickFits(int card, int themes) { const int t = PickAt(card).theme; re
 inline bool PickMay(const PickRun& p, int i, uint32_t can, const PickHabit* h) {
     const PickCard& c = PickAt(i);
     if ((c.flags & kPfMerged) || ((p.rooms ? PickRoomNeed(i) : c.need) & ~can) || p.taken[i] >= c.max) return false;
-    if (p.rooms && !PickWorksIn(i, p.ahead)) return false;
+    if (p.rooms ? !PickWorksIn(i, p.ahead) : i >= PickBossCount()) return false;
     if (p.noKi && (c.flags & kPfMyKi)) return false;
     if (!PickSuits(c.key, c.weapon, p.own)) return false;
     if (!std::strcmp(c.key, "hungryghost") && !PickGhostCan(p)) return false;
@@ -98,7 +99,7 @@ inline bool PickMay(const PickRun& p, int i, uint32_t can, const PickHabit* h) {
 // how many cards for the whole run could still be offered. The ones for a single fight never run out, so an endless run asks this to know when to give something else.
 inline int PickLeft(const PickRun& p, uint32_t can, const PickHabit* h) { int n = 0; for (int i = 0; i < PickCount(); ++i) n += !PickAt(i).once && PickMay(p, i, can, h); return n; }
 inline void PickOrder(const PickRun& p, int fight, int salt, int* order) {  // all cards, mixed by the code and the fight alone; three in four of the plain ones last
-    const int n = PickCount();
+    const int n = p.rooms ? PickCount() : PickBossCount();
     uint32_t r = PickHash((uint32_t)p.code, (uint32_t)(fight + salt));
     auto roll = [&r](int m) { r = PickHash(r, 5); return (int)(r % (uint32_t)m); };
     int mix[kPickMax], k = 0;
@@ -107,6 +108,7 @@ inline void PickOrder(const PickRun& p, int fight, int salt, int* order) {  // a
     for (int i = n - 1; i > 0; --i) { const int j = roll(i + 1), t = mix[i]; mix[i] = mix[j]; mix[j] = t; }
     for (int i = 0; i < n; ++i) late[i] = roll(4) != 0 && (PickAt(mix[i]).flags & kPfPlain);
     for (int w = 0; w < 2; ++w) for (int i = 0; i < n; ++i) if (late[i] == (w == 1)) order[k++] = mix[i];
+    for (int i = n; i < PickCount(); ++i) order[k++] = i;
 }
 inline bool PickOpen(const PickRun& p) { return p.on && p.fight >= 0; }
 inline void PickSkip(PickRun& p, int fight) { p.fight = -1; p.done = fight; p.stage = kStCards; }

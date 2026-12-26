@@ -57,7 +57,7 @@ namespace Shrine {
     //   2) Loose-file outfit mods (nioh3modmanifest.json + common/0xXXXXXXXX.g1m/.g1t + optional *-BodyPartMask.ini), OR
     //   3) Raw folders/archives of 0xXXXXXXXX.g1m/.g1t/.g1a/.g1e asset files.
     // All changes to package/root.rdb + package/root.rdx are atomic, reversible, and Steam-patch-safe.
-    public static class RdbSkins {
+    public static partial class RdbSkins {
         public const string SkinPrefix = "skins/";
         public const string SkinsFolder = "shrine-skins";
         public const string SkinManifestName = "skin.json";

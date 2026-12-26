@@ -16,6 +16,27 @@
 #define BR_SPEED_ADDS "momentum adds"
 #define BR_CANCEL_WHEN ". Needs MoveCancel = 1 under [BossRush] in the settings file when the game starts"
 #endif
+#if BR_CARDS  // pages only Boss Rush has: the saved runs and their codes (bossrush/saved_menu.h)
+bool OwnPage(int) { return false; }
+void OwnRootItems(ItemAdd& add) { ShareRootItems(add); }
+void OwnItems(ItemAdd&) {}
+const char* OwnTitle(int) { return nullptr; }
+const char* OwnGroup(int) { return nullptr; }
+bool OwnRowText(int, bool, const char*, char*, size_t, uint32_t*) { return false; }
+const char* OwnFooter(int) { return nullptr; }
+bool OwnAct(int) { return false; }
+bool OwnChange(int, int) { return false; }
+#else
+bool OwnPage(int p);
+void OwnRootItems(ItemAdd& add);
+void OwnItems(ItemAdd& add);
+const char* OwnTitle(int p);
+const char* OwnGroup(int item);
+bool OwnRowText(int item, bool sel, const char* mk, char* out, size_t n, uint32_t* color);
+const char* OwnFooter(int item);
+bool OwnAct(int item);
+bool OwnChange(int item, int dir);
+#endif
 constexpr int uRush = 980, uRushEdit = 981, uRushAdd = 982, uRushMods = 983, uRushPresets = 984, uRushArenas = 985, uRushRecords = 986, uRushHud = 988, uRushReturn = 989, uRushFight = 990;  // 987: run picks
 constexpr int kItRushStart = 0xF5000, kItRushPreset = 0xF5001, kItRushHudPos = 0xF5002, kItRushHud = 0xF5003, kItRushEnd = 0xF5004,
               kItRushEdit = 0xF5005, kItRushNow = 0xF5006, kItRushSummary = 0xF5007, kItRushClear = 0xF5008, kItRushAddOpen = 0xF5009,
@@ -38,7 +59,7 @@ static_assert(kItRushMod + brush::kModCount <= kItRushPresetPick && kItRushPrese
 static_assert(kItRushArenaPick + kMaxRows <= 0x100000, "Boss Rush arena rows stay below the next item block");
 static_assert(brush::kMaxEntries <= 0x100, "Boss Rush list rows stay inside their range");
 static_assert(kItRushRecRow + brush::kRecMax <= kItRushArenaPick, "Boss Rush record rows stay inside their range");
-bool IsRushPage(int p) { return p == uRush || p == uRushEdit || p == uRushAdd || p == uRushMods || p == uRushPresets || p == uRushArenas || p == uRushRecords || p == uRushPicks || p == uRushHud || p == uRushReturn || p == uRushFight; }
+bool IsRushPage(int p) { return p == uRush || p == uRushEdit || p == uRushAdd || p == uRushMods || p == uRushPresets || p == uRushArenas || p == uRushRecords || p == uRushPicks || p == uRushHud || p == uRushReturn || p == uRushFight || OwnPage(p); }
 // the page every mode has (common/fight_options.h). Its rules count from the next moment on, also in a run
 bool RushGearSet(int on) { return N3_SVC_HAS(g_trips, N3TripsApi, set_setting) && g_trips->set_setting(N3TRIPS_SET_KEEP_GEAR, on) != 0; }
 fightopt::Set RushFightSet() {
@@ -88,6 +109,7 @@ bool RushItems(ItemAdd& add) {
     if (!IsRushPage(p)) return false;
     RushLoad();
     if (p == uRushPicks) PicksItems(add);
+    else if (OwnPage(p)) OwnItems(add);
     else if (p == uRushFight) fightopt::Rows(RushFightSet(), add);
     else if (p == uRushReturn) {  // the Return object after a run (bossrush_gate.h)
         if (g_rushScene.open) add(kItRushAgain);
@@ -104,6 +126,7 @@ bool RushItems(ItemAdd& add) {
             if (n3cat::CanReturn(ReturnInfo())) add(kItRushReturn);  // still in the last run's arena; a running run has End run
             add(kItRushPreset);
             add(kItRushEdit);
+            OwnRootItems(add);
         }
         add(kItRushDiff);
         add(kItRushRhythm);  // Roguelike: on / off; Boss Rush: only a line that says it is a beta
@@ -168,13 +191,16 @@ void RushSelect(int item) {  // the cursor on that row of the page; not there: S
     for (int i = 0; i < add.n; ++i) if (it[i] == kItRushStart) g_sel = i;
     for (int i = 0; i < add.n; ++i) if (it[i] == item) g_sel = i;
 }
-const char* RushTitle(int p) {
-    return p == uRush ? BR_TITLE : p == uRushEdit ? BR_NAME " - Custom run" : p == uRushAdd ? BR_NAME " - Add a boss" : p == uRushMods ? BR_NAME " - Difficulty"
-         : p == uRushPresets ? BR_NAME " - Choose a run" : p == uRushArenas ? BR_NAME " - Choose the run's arena" : p == uRushRecords ? BR_NAME " - Records" : p == uRushPicks ? BR_NAME " - Cards and run code" : p == uRushHud ? BR_NAME " - HUD" : p == uRushFight ? BR_NAME " - Fight options" : p == uRushReturn ? "Return" : nullptr;
+const char* RushTitle(int p) {  // the page's own name only: with "Boss Rush - " before it the menu cut it off
+    if (const char* t = OwnTitle(p)) return t;
+    return p == uRush ? BR_TITLE : p == uRushEdit ? "Custom run" : p == uRushAdd ? "Add a boss" : p == uRushMods ? "Difficulty"
+         : p == uRushPresets ? "Choose a run" : p == uRushArenas ? "Choose the run's arena" : p == uRushRecords ? "Records" : p == uRushPicks ? "Cards and run code" : p == uRushHud ? "HUD" : p == uRushFight ? "Fight options" : p == uRushReturn ? "Return" : nullptr;
 }
 const char* RushGroup(int item) {
     const int p = g_uiPages.page;
+    if (item >= N3_RESET_ROW) return "Defaults";
     if (const char* g = PicksGroup(item)) return g;
+    if (const char* g = OwnGroup(item)) return g;
     if (p == uRush && (item == kItRushDiff || item == kItRushRhythm || item == kItRushMode || item == kItRushModsOpen || item == kItRushFight)) return "Rush modifiers";
     if (p == uRushFight) return fightopt::Group(RushFightSet(), item);
     if (p == uRushMods) {
@@ -215,7 +241,7 @@ bool RushRowText(int item, bool sel, const char* mk, char* out, size_t n, uint32
     if (!IsRushItem(item)) return false;
     RushLoad();
     if (bool dim; fightopt::Text(RushFightSet(), item, mk, out, n, &dim)) { *color = sel ? cWhite : dim ? cDim : cGray; return true; }
-    if (PicksRowText(item, sel, mk, out, n, color)) return true;
+    if (PicksRowText(item, sel, mk, out, n, color) || OwnRowText(item, sel, mk, out, n, color)) return true;
     const uint64_t now = Ms();
     char a[24], b[24];
     uint32_t c = sel ? cWhite : cGray;
@@ -418,6 +444,7 @@ const char* RushFooter(int item) {
     if (g_msg[0]) return g_msg;
     if (const char* t = fightopt::Help(item)) return t;
     if (const char* t = PicksFooter(item)) return t;
+    if (const char* t = OwnFooter(item)) return t;
     if (IsNoListRow(item)) return n3cat::kNoListHelp;
     if (item == kItRushReturn) return n3cat::kReturnHelp;
     if (item == kItRushAgain) return "Same boss, same place, a fresh round. No loading screen.";
@@ -649,8 +676,9 @@ int RushAct(int item) {
     if (!IsRushItem(item)) return 0;
     RushLoad();
     if (item == kItRushStart) return RushStart(item);
-    if (fightopt::Change(RushFightSet(), item, 0, g_msg, sizeof g_msg)) return 1;
+    if (fightopt::Change(RushFightSet(), item, 0, g_msg, sizeof g_msg)) { if (const int s = fightopt::CursorWish(); s >= 0) g_sel = s; return 1; }
     if (const int r = PicksAct(item)) return r;
+    if (OwnAct(item)) return 1;
     if (item == kItRushPreset) { g_uiPages.Enter(uRushPresets, g_sel); g_sel = g_rushCfg.preset; g_confirm = -9; g_msg[0] = 0; return 1; }
     if (item == kItRushArenaBoss) {
         const int cur = RushActsOn() || g_rushCfg.arenaBoss == brush::kArenaFirstBoss ? -1 : g_rushCfg.arenaBoss.empty() ? RushDefaultArenaRow() : RushRowById(g_rushCfg.arenaBoss);
@@ -779,8 +807,8 @@ int RushAct(int item) {
 bool RushChange(int item, int dir) {
     if (!IsRushItem(item)) return false;
     RushLoad();
-    if (fightopt::Change(RushFightSet(), item, dir, g_msg, sizeof g_msg)) return true;
-    if (PicksChange(item, dir)) return true;
+    if (fightopt::Change(RushFightSet(), item, dir, g_msg, sizeof g_msg)) { if (const int s = fightopt::CursorWish(); s >= 0) g_sel = s; return true; }
+    if (PicksChange(item, dir) || OwnChange(item, dir)) return true;
     if (item == kItRushPreset) {
         if (!dir) return true;  // A opens the picker (RushAct)
         g_rushCfg.preset = (g_rushCfg.preset + (dir < 0 ? brush::kPresetCount - 1 : 1)) % brush::kPresetCount;

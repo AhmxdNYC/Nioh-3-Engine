@@ -131,6 +131,7 @@ Handhelds and APUs (ROG Ally, Steam Deck) share memory with the processor; this 
 - Roguelike: Bosses tab > Roguelike > "Start a run". Your saves are copied and locked first; if that does not work, the run does not start. Pick two
   weapons, then a door after every room. A choice waits for you, and you can also make it on that page. "End the run" goes to the title screen;
   load your own character there as always. Records are in `Mods\Roguelike\Nioh3Roguelike_records.tsv`.
+  Runs without help earn Embers. They buy upgrades for your next new characters: Roguelike > Upgrades, where you can also switch them off.
   "How to play" on the same page switches to a Boss run: your own character and gear, one boss after another, and a card to pick after each. Your
   saves are not locked there.
 - Bonuses between two mods: the Mod Combos tab lists them. "All combos" turns them all on or off, the rows below each one alone. A dim row

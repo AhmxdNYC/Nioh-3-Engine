@@ -17,6 +17,9 @@ build\boss_catalog_test.exe || exit /b 1
 rem a boss the running game does not have: the mission and character lookups on made-up tables
 py -m ziglang cc -target x86_64-windows-gnu -mcx16 -fms-extensions -Xclang -fasync-exceptions -Wall ..\..\common\tests\missing_boss_test.c -o build\missing_boss_test.exe || exit /b 1
 build\missing_boss_test.exe || exit /b 1
+rem which DLC a character or a scroll arena belongs to, and when it is shut
+py -m ziglang cc -target x86_64-windows-gnu -mcx16 -fms-extensions -Xclang -fasync-exceptions -Wall ..\..\common\tests\dlc_own_test.c -o build\dlc_own_test.exe || exit /b 1
+build\dlc_own_test.exe || exit /b 1
 rem the unpacked code of three game versions, where this PC has it
 rem the game dumps for the tests: NIOH3_DUMPS (a dump missing there fails), or \nioh3-re on this drive (missing: "SKIPPED: ..."), common\tests\dump_file.h
 set "DUMP_DIR=%NIOH3_DUMPS%"

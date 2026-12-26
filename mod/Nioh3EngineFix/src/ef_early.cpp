@@ -31,7 +31,7 @@ void StartPso(const Ctx& c) {
     ji.base = reinterpret_cast<uintptr_t>(c.base);
     ji.knownBuild = c.known;
     ji.wine = platform::IsWine();
-    ji.shaderSwap = psotool::ShaderSwapOn();
+    ji.shaderSwap = psotool::PsoRewritten();
     pj::Start(ji);
     pi.onDevice = &pj::OnDevice;
     pi.pjWanted = pj::Wanted(c.iniPath, platform::IsWine());

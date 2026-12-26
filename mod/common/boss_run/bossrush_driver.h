@@ -212,6 +212,7 @@ void RushTripTick(brush::Run& r, uint64_t now) {
 void RushTickImpl() {
     const uint64_t now = Ms();
     RushLoad();
+    RushHudPartTick();
     TripsRefusalTick();
     g_fight = FightNow();
     brush::Run& r = g_rush;

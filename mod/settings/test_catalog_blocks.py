@@ -84,7 +84,7 @@ class Blocks(unittest.TestCase):
         for stem, data in CATALOG.items():
             self.assertIn(stem, MANIFESTS)
             self.assertIn("settings", data)
-            self.assertLessEqual(set(data), {"settings", "groups", "groupLabels", "codeDefault", "ownerIniOnly", "iniOnly", "hotkeys", "profiles", "pages", "live", "forgeUses", "reportAreas"}, stem)
+            self.assertLessEqual(set(data), {"settings", "groups", "groupLabels", "codeDefault", "ownerIniOnly", "iniOnly", "hotkeys", "profiles", "pages", "live", "forgeUses", "reportAreas", "resetKeeps"}, stem)
 
     def test_shortcuts(self):
         seen = 0
@@ -193,6 +193,13 @@ class Blocks(unittest.TestCase):
                     self.assertIn(keys[0].split(".")[1], next(MANIFESTS[stem][0].glob(stem + ".ini")).read_text(encoding="utf-8-sig"))
         core = "".join(f.read_text(encoding="utf-8-sig") for f in (ROOT / "launcher/forge-core").glob("*.cs"))
         self.assertEqual(set(uses), set(re.findall(r'(?:SettingsCatalog\.Uses|\bget)\("(\w+)"\)', core)))
+
+    def test_what_a_reset_of_all_mods_keeps(self):
+        for stem, data in CATALOG.items():
+            for full in data.get("resetKeeps", []):
+                with self.subTest((stem, full)):
+                    self.assertIn(tuple(full.split(".")), known_keys(stem))
+        self.assertIn("Spawns.WorldCode", CATALOG["Nioh3EnemyAI"]["resetKeeps"])
 
     def test_areas_of_a_report(self):
         for stem, data in CATALOG.items():

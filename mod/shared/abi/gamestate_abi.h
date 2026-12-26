@@ -17,7 +17,7 @@
 #include "n3svc.h"
 
 #define N3_GAMESTATE_SVC "gamestate"
-#define N3_GAMESTATE_VERSION 1
+#define N3_GAMESTATE_VERSION 2  // 2: form_set, form_on
 
 // caps(): what was found on this game version
 #define N3GS_CAP_SEARCHED 0x1u  // the search is over (a missing bit below then means "not on this game version")
@@ -41,6 +41,9 @@
 // bits of stop_flags() / N3GameState.stop_flags: the game's six stop bytes, first byte = bit 0
 #define N3GS_STOP_LOADING 0x4
 #define N3GS_STOP_PAUSED 0x18
+
+#define N3GS_FORM_MS 500
+#define N3GS_FORM_REFRESH_MS 100
 
 // N3GameState.reason: loading wins over a menu, a menu over a stop
 #define N3GS_REASON_UNKNOWN (-1)
@@ -69,6 +72,11 @@ typedef struct N3GameStateApi {
     int32_t (*menu_now)(void);               // live: calls the getters; 0 closed, bit 0 / bit 1 = which one is open, -1 = unknown
     int32_t (*sample)(void);                 // drive: take one sample now; 1 = taken, 0 = not ready or another thread is at it
     uint32_t (*pause_mask)(uint32_t mask);   // which stop bytes count as PAUSED (0 = the player's setting, PauseHintFlags); returns the mask in use
+    // version 2: the player is in a soul core form that keeps the pad from the game. Whoever runs the form says so with form_set(1), again
+    // at least every N3GS_FORM_REFRESH_MS, and form_set(0) at its end. form_on() = 1 while the last form_set(1) is younger than
+    // N3GS_FORM_MS (whoever stalls or is gone holds nothing). Neither needs caps() or an acquire.
+    void (*form_set)(int32_t on);
+    int32_t (*form_on)(void);
     // ---- append below, bump N3_GAMESTATE_VERSION ----
 } N3GameStateApi;
 N3_SVC_ASSERT_HDR(N3GameStateApi);

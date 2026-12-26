@@ -168,10 +168,8 @@ struct RateTrack {
 };
 
 struct Rates {
-    double fps = 0, tgTicks = 0, tgRendered = 0;
-    uint32_t tgCap = 0;
-    long tgState = 0;
-    bool tgKnown = false;  // false = EngineFix publishes no governor rates (off, missing, or no stats window yet)
+    double fps = 0, ticks = 0, rendered = 0;  // ticks, rendered: the Present tool's last window (~0.5 s)
+    bool known = false;  // false = no Present tool, or no window yet
 };
 
 // Per-character state kept between samples.
@@ -292,8 +290,7 @@ inline int Format(char* out, size_t cap, int why, uintptr_t chr, const Snap& s, 
         snprintf(tmr + tk, sizeof tmr - tk, " clk %d", s.clk);
     }
     char tg[96] = "TG unknown";
-    if (r.tgKnown)
-        snprintf(tg, sizeof tg, "TG ticks %.0f/rendered %.0f cap %u st %ld", r.tgTicks, r.tgRendered, r.tgCap, r.tgState);
+    if (r.known) snprintf(tg, sizeof tg, "TG ticks %.0f/rendered %.0f", r.ticks, r.rendered);  // the governor's target and state: Engine Fix's own log
     return snprintf(out, cap,
                     "AILOG %s chr %llX act %s req %s plan %s cls 0x%X %s atk %d dist %.1f dd %+.2f%s | step %s | fps %.0f "
                     "%s%s%s",

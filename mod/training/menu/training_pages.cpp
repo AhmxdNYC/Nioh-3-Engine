@@ -136,7 +136,10 @@ const char* DlcLockMission(uint32_t id) {
     const int era = id ? TrPagesMissionEra(id) : -1;
     return n3cat::DlcLockMessage(era, OwnsDlcBit(8), OwnsDlcBit(9));
 }
-const char* DlcLockForRow(int row) { return DlcLockMission(MissionIdOfRow(row)); }
+const char* DlcLockForRow(int row) {
+    if (row >= 0 && (size_t)row < g_rows.size() && g_rows[(size_t)row].route == n3cat::kE) return N3ScrollDlcWhy(g_rows[(size_t)row].emakiIndex, OwnsDlcBit(8), OwnsDlcBit(9));
+    return DlcLockMission(MissionIdOfRow(row));
+}
 // A roster character: not in this game version, or every arena mission that uses it is a DLC the player does not own.
 const char* DlcLockRoster(int i) {
     using Fn = uint32_t (*)(int, char*, int);
@@ -203,6 +206,10 @@ extern "C" DWORD WINAPI TrPagesThread(LPVOID) {
     for (int i = 0; i < 1500 && !pk::detail::CoreTable(); ++i) Sleep(200);
     if (!pk::detail::CoreTable()) { TrPagesLog("pages: no Core v4 after 5 min, Training draws no tab of its own this session"); return 0; }
     const int n = pk::Start(&kPages, nullptr, TrPagesLog);
+    static constexpr N3ResetOwner kOwner = {sizeof(N3ResetOwner), 0, "Training", "Training", fightopt::kKeeps, ResetDiffer, ResetSet, nullptr};
+    static N3Reset fight;
+    pk::ResetStart(&kOwner, TrPagesLog);
+    N3ResetStart(&fight, pk::detail::S().core, &fightopt::kOwner<FoSet>);
     TrPagesLog("pages: Training tabs published: %d of 2", n);
     return 0;
 }

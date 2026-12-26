@@ -48,7 +48,7 @@ typedef struct N3SpawnReq {
 // request flags
 #define N3_EF_FLOOR 0x1u       // watch it for 3 s: under the floor = deleted (after 0.6 s), state FAILED, why N3_EW_FELL
 #define N3_EF_CLEAN 0x2u       // v3: once dead: faded out 3 s later, deleted 6 s after that, its owner and resources free again
-#define N3_EF_KNOWS 0x4u       // v4: it knows the player is here from its first moment, as in the game's own ambushes (within 40 m; asked for up to 10 s)
+#define N3_EF_KNOWS 0x4u       // v4: it knows the player is here from its first moment, as in the game's own ambushes (within 40 m; asked for up to 10 s), and is told again when it loses him
 // N3EnemyInfo.why
 #define N3_EW_NONE 0
 #define N3_EW_RESOURCES 1      // its resources did not load in time (e.g. a DLC enemy without the DLC)

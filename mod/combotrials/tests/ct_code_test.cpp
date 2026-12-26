@@ -8,13 +8,25 @@
 static void Log(const char*, ...) {}
 #include "../ct_files.h"
 #include "../ct_code_calc.h"
+#include "../../common/tests/codes_fake.h"
 static int g_fail, g_checks;
 #define CHECK(c) do { ++g_checks; if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); ++g_fail; } } while (0)
-static CcWork g_w, g_w2;
+static CtCode g_w, g_w2;
+enum { CC_WEAPON = -5, CC_TEXT = N3CODE_TEXT, CC_DISCORD = N3CODE_MESSAGE, CC_PASTE = N3CODE_PASTE };
+static CcBook& g_book = codesvc::g_book;
+static const CcKind* Kind() { return CcKindAt(&g_book, CcAdd(&g_book, &kCtCode)); }
 static uint32_t g_seed = 1;
 static uint32_t Rnd(uint32_t n) { g_seed ^= g_seed << 13; g_seed ^= g_seed >> 17; g_seed ^= g_seed << 5; return g_seed % n; }
-static std::string Code(const CtTrial& t) { static char b[CC_TEXT]; const int n = CcWrite(&g_w, &t, b); if (!n) return ""; CHECK(n == (int)strlen(b)); return b; }
-static int Read(const std::wstring& s, CtTrial* t) { return CcRead(&g_w2, s.c_str(), t); }
+static std::string Code(const CtTrial& t) { static char b[CC_TEXT]; static const CcKind* k = Kind(); (void)k; g_w.t = t; const int n = CcWrite(&g_book, 1, CtCodeWalk, &g_w, b, sizeof b); if (!n) return ""; CHECK(n == (int)strlen(b)); return b; }
+static int Read(const std::wstring& s, CtTrial* t) {
+    static const CcKind* k = Kind();
+    char why[200];
+    const int r = CcRead(&g_book, k, s.c_str(), CtCodeWalk, &g_w2);
+    if (r != CC_OK) { if (g_w2.unknown) g_w2.unknown = 0; return r; }
+    if (!CtCodeDone(&g_w2, why, sizeof why)) { CHECK(strlen(why) > 20 && strlen(why) < 100); return g_w2.unknown ? CC_WEAPON : CC_BROKEN; }
+    *t = g_w2.t;
+    return r;
+}
 static int Read(const std::string& s, CtTrial* t) { return Read(std::wstring(s.begin(), s.end()), t); }
 static std::string File(const CtTrial& t) { static char b[CT_FILE_MAX + 1]; const int n = CtWrite(&t, b, sizeof b); return std::string(b, (size_t)n); }
 static bool Same(const CtTrial& a, const CtTrial& b) {
@@ -102,7 +114,7 @@ static void Chat() {
     for (size_t i = 4; i < c.size(); ++i) { const int e = Read(c.substr(0, i), &r); CHECK(e == (i == 4 ? CC_NOCODE : CC_CUT)); }              // cut anywhere: that is what it says
     for (size_t i = 6; i < c.size(); ++i) for (char x : {'0', 'z', 'Q'}) if (c[i] != x) { std::string b = c; b[i] = x; const int e = Read(b, &r); CHECK(e == CC_BROKEN || (i < 8 && e == CC_CUT)); }
     for (size_t i = 8; i + 1 < c.size(); ++i) { if (c[i] != c[i + 1]) { std::string b = c; std::swap(b[i], b[i + 1]); CHECK(Read(b, &r) == CC_BROKEN); } CHECK(Read(c.substr(0, i) + c.substr(i + 1), &r) == CC_CUT); }
-    for (int i = CC_NOCODE; i <= CC_WEAPON; ++i) CHECK(strlen(CcWhy(i)) > 20 && strlen(CcWhy(i)) < 100);
+    char say[200]; for (int i = CC_NEWER; i <= CC_NOCODE; ++i) { CcSay(&g_book, Kind(), i, L"x", say, sizeof say); CHECK(strlen(say) > 20 && strlen(say) < 100); }
 }
 static std::string Forge(uint8_t* d, int n) {  // d[4..n) as a code with a right checksum: what somebody who knows the format can send
     static char b[CC_TEXT];
@@ -119,7 +131,7 @@ static void Fuzz(int rounds) {
     auto look = [&](const std::string& s) {
         memset(&r, 0xAA, sizeof r);
         const int e = Read(s, &r);
-        CHECK(e >= CC_OK && e <= CC_WEAPON); ++got[e];
+        CHECK(e == CC_OK || (e < 0 && e >= CC_WEAPON)); ++got[e == CC_OK ? 0 : -e];
         if (e != CC_OK) return;
         // whatever a code says, it is a trial the file reader takes, and nothing but plain signs is in it
         const CtTrial back = Parsed(File(r));
@@ -140,7 +152,7 @@ static void Fuzz(int rounds) {
         look(Forge(d, n));
     }
     printf("fuzz: %d codes: %d trials, %d no code, %d cut, %d broken, %d newer, %d unknown weapon\n", rounds, got[0], got[1], got[2], got[3], got[4], got[5]);
-    CHECK(got[CC_OK] && got[CC_BROKEN] && got[CC_CUT]);
+    CHECK(got[0] && got[-CC_BROKEN] && got[-CC_CUT]);
 }
 static void Evil() {  // packed by hand with what a file could not have
     static CtTrial r;

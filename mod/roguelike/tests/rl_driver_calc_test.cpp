@@ -1,8 +1,10 @@
 // rl_driver_calc_test.cpp - Roguelike: what the run loop decides (rl_driver_calc.h) and the rules of the build (rl_fx_calc.h), without the game.
 #include <cstdio>
+#include <string>
 #include <cstring>
 #include "../rl_driver_calc.h"
 #include "../rl_mind_calc.h"
+#include "../rl_drops_calc.h"
 #include "rl_art_rows.h"
 static int fails = 0, checks = 0;
 #define CHECK(c) do { ++checks; if (!(c)) { if (++fails < 40) std::printf("FAIL line %d: %s\n", __LINE__, #c); } } while (0)
@@ -23,6 +25,11 @@ static Room Wave(int fight, int type) { Room r; r.type = type; r.fight = fight; 
     for (int i = 0; i < n; ++i) r.group[g].s[r.group[g].n++] = Spawn{kFoes + AmbushKindOf(s[i].chr), s[i].chr, (float)s[i].dist, (float)s[i].angle, true}; } return r; }
 static void Come(FightNow& f) { for (int i = 0; i < f.n; ++i) if (f.foe[i].state == kFsAsk) { f.foe[i].state = kFsComing; FoeSee(f, i, Rep(N3_BS_ALIVE), 5); f.foe[i].placed = true; f.foe[i].at = {(float)i * 200 + 50, 0, 0}; } }
 static void Waves() {
+    {   // the first two rooms: the next group when the last one is dead, and three seconds later
+        FightNow w; const Room one = MakeRoom(5, 0, 0, kLevelCap); FightStart(w, one, 1); Come(w); CHECK(one.nGroups > 1); w.waveMs = 9999999; const int n = w.n;
+        for (int i = 0; i < n; ++i) { FightClock(w, 9000); CHECK(GroupDue(w, 9) < 0); FoeSee(w, i, Rep(N3_BS_DEAD), 9); }
+        FightClock(w, 2999); CHECK(GroupDue(w, 9) < 0 && FightOver(w, 99999) == kNotYet); FightClock(w, 1); CHECK(GroupDue(w, 9) == 1); AddGroup(w, 1, 9); FightClock(w, 5000); CHECK(!w.restMs && GroupDue(w, 9) < 0);
+    }
     FightNow f; FightStart(f, Wave(1, kNormal), 1); FightClock(f, 9000); CHECK(!f.waveMs && f.n == 4); Come(f);  // Dinner Bell: half of four, or 15 s. Those on their way do not count
     CHECK(GroupDue(f, 9) < 0); FightClock(f, 14999); CHECK(GroupDue(f, 9) < 0); FightClock(f, 0); CHECK(GroupDue(f, 9) < 0); FightClock(f, 1); CHECK(GroupDue(f, 9) == 1);
     f.waveMs = 0; FoeSee(f, 0, Rep(N3_BS_DEAD), 9); CHECK(GroupDue(f, 9) < 0); FoeSee(f, 1, Rep(N3_BS_DEAD), 9); CHECK(GroupDue(f, 9) == 1 && GroupDue(f, 9) == 1);
@@ -104,7 +111,15 @@ static void Lost() {
         FoeNow& b = w.foe[1]; b = FoeNow{}; b.boss = true; b.state = kFsHere; b.lead = true; b.chr = BossAt(w.room.leader).chr; b.quiets = kQuietTries; const uint32_t chr = b.chr; CHECK(FoeFetch(w, 1, 5) == kOther && b.state == kFsAsk && b.chr != chr && w.dead == dead + 1);
     }
 }
+static void TwoSteps() {  // two steps of the same stat, one of them fails: he keeps the other one
+    for (int bad = 0; bad < 3; ++bad) {
+        Run r; Orders o, more; bool again = false, done[kOrdersMax] = {}; CHECK(RunStart(r, 5, 0, 0, 1, o, kLevelCap)); const Run was = r; o.n = 0;
+        for (int i = 0; i < 2; ++i) { r.stat[6] += kStatStep; o.Add(kOpRaise, MakeStat(6, kStatStep)); done[i] = bad < 2 && i != bad; }
+        CHECK(AfterKit(r, was, o, done, false, false, &again, more) && !more.n && r.stat[6] == was.stat[6] + (bad < 2 ? kStatStep : 0));
+    }
+}
 static void Kit() {
+    TwoSteps();
     int seconds = 0, firsts = 0;
     for (int code = 1; code < 200; ++code) {
         Run r, was; Orders o, more; CHECK(RunStart(r, code, code % 3, 0, 1, o, kLevelCap)); FitOrders(o); CHECK(o.n < kOrdersMax);
@@ -136,7 +151,7 @@ static void Words() {
                 const n3run::PickFace f = GearFace(r, p, cb); CHECK(f.name[0] && f.text[0] && f.tag[0] && f.icon && std::strlen(f.text) < sizeof f.text - 1 && std::strlen(f.foot) < sizeof f.foot - 1);
                 if (rows == 3) { ++three; CHECK(p == 2 ? !std::strcmp(f.name, "Leave it") : std::strstr(f.name, WeaponName(Arm(r, StyleOf(r.drop.weapon) + 2 * p).weapon)) && !std::strcmp(f.tag, "Swap") && std::strstr(f.text, Arm(r, StyleOf(r.drop.weapon) + 2 * p).name)); }
                 else if (GearAsks(r)) { ++top; CHECK(p ? !std::strcmp(f.name, "Leave it") : !std::strcmp(f.right, "Second weapon") && std::strstr(f.text, "You keep the")); }
-                else CHECK(f.right[0] && !std::strcmp(f.name, (p ? WornFor(r) : r.drop).name));
+                else CHECK(f.right[0] && std::strstr(f.name, (p ? WornFor(r) : r.drop).name));
             }
             CHECK(!std::strcmp(GearHead(r), rows == 3 ? "You already carry two" : "Take or keep") && (GearAsks(r) == !std::strstr(l, "You got")));
             RunGear(r, room % 2 == 0, o, room % 4 == 0);
@@ -151,19 +166,26 @@ static void Words() {
     {   // an art shows the buttons it will be on, and whose button it takes; without a known button nothing
         Run r; Orders o; RunStart(r, 5, 0, 0, 0, o, kLevelCap); Combos cb = TestCombos(1); Item& i = r.door[0].reward[0].item; const Def a = DefAt(kAxe * kArtsEach + 1);
         i = Item{}; i.kind = kItArt; i.weapon = kAxe; i.skillId = a.skillId; SetText(i.name, sizeof i.name, a.name); r.door[0].nRewards = 1; cb.over[kAxe * kArtsEach + 1] = ArtAt(kAxe, 0).skill;
-        DoorLine(r, 0, cb, t, sizeof t); CHECK(!std::strcmp(DoorFace(r, 0, cb).keys, "Hold Triangle") && std::strstr(t, "Rumbling Earth takes the button of Rampage."));
+        DoorLine(r, 0, cb, t, sizeof t); CHECK(!std::strcmp(DoorFace(r, 0, cb).keys, "Square, then Triangle (High or Mid Stance)") && std::strstr(t, "Southpaw takes the button of Rampage."));
         DoorLine(r, 0, Combos{}, t, sizeof t); CHECK(!DoorFace(r, 0, Combos{}).keys[0] && !std::strstr(t, "takes the button")); CHECK(!DoorFace(r, 1, cb).keys[0] || r.door[1].reward[0].item.kind == kItArt);
     }
     {   // the second reward of a door says its buttons in the line; a find names the art that will be on it
         Run r; Orders o; RunStart(r, 5, 0, 0, 0, o, kLevelCap); const Combos cb = TestCombos(1); const Def a = DefAt(kAxe * kArtsEach + 1); Door& d = r.door[0]; d.nRewards = 2;
-        d.reward[0] = MakeOffer(r, kOffStat); d.reward[1] = MakeOffer(r, kAxe * kArtsEach + 1); DoorLine(r, 0, cb, t, sizeof t); CHECK(std::strstr(t, "Martial Art: Axe. Hold Triangle.") && !DoorFace(r, 0, cb).keys[0] && a.skillId);
+        d.reward[0] = MakeOffer(r, kOffStat); d.reward[1] = MakeOffer(r, kAxe * kArtsEach + 1); DoorLine(r, 0, cb, t, sizeof t); CHECK(std::strstr(t, "Square, then Triangle (High or Mid Stance).") && !DoorFace(r, 0, cb).keys[0] && a.skillId);
         const int w = StyleOf(r.weapon[0].weapon) * 8 + (r.weapon[0].weapon % 8 + 1) % 8, f = w * kArtsEach; r.drop = MakeWeapon(w, 0, 9);
         CHECK(ArtWith(r, w) == f && std::strstr(GearFace(r, 0, cb).foot, ArtAt(w, 0).name) && !std::strcmp(GearFace(r, 0, cb).keys, cb.t[f]));
         r.blocked[f] = true; CHECK(ArtWith(r, w) == f + 1); r.rank[f + 2] = 1; CHECK(ArtWith(r, w) == f + 2 && !std::strcmp(GearFace(r, 0, cb).keys, cb.t[f + 2]) && std::strstr(GearFace(r, 0, cb).foot, "Your Martial Art for it"));
         Run x = r; x.phase = kPhGear; RunGear(x, true, o); CHECK(Active(x, f + 2) && !x.rank[f]);
         r.drop = MakeWeapon(r.weapon[0].weapon, 0, 9); CHECK(!GearFace(r, 0, cb).keys[0]);
     }
-    const Combos cb = TestCombos(2); CHECK(!std::strcmp(WeaponFace(0, 0, 0, cb).keys, cb.t[StartWeapon(0, 0, 0) * kArtsEach]) && WeaponFace(0, 0, 0, cb).keys[0]);
+    const Combos cb = TestCombos(2); ArtLines(kAxe, cb, t, sizeof t); for (int i = 0; i < kArtsEach; ++i) CHECK(std::strstr(t, ArtAt(kAxe, i).name) && std::strstr(t, cb.t[kAxe * kArtsEach + i]) && cb.t[kAxe * kArtsEach + i][0]);
+    for (int c = 0; c < kClasses; ++c) for (int a = 0; a < 8; ++a) for (int b = 0; b < 8; ++b) {  // the list of the start says every single thing the kit is told to give, and nothing is cut off
+        MetaBonus all; all.elixirs = 1; all.startSpiritPct = 30; all.bonusStat = 3; all.pouch = 1 + (a & 1); static StartText s; static Run r; static Orders o; StartOf(c, a, b, a % kSpirits, 77, all, s, r, o); CHECK(RunStart(r, 77, c, a, b, o, 0, a % kSpirits, all));
+        std::string x; for (int i = 0; i < s.n; ++i) { x += s.line[i]; x += "\n"; CHECK(std::strlen(s.line[i]) + 1 < kStartWide); } CHECK(s.n <= 15);
+        for (int i = 0; i < o.n; ++i) { const Item& q = o.o[i].item; if (q.kind != kItStat && q.kind != kItSupply && q.kind != kItArmour) CHECK(x.find(q.name) != std::string::npos); }
+        CHECK(x.find("Elixirs: 6\n") != std::string::npos && x.find("level 15\n") != std::string::npos && x.find(" 27, ") != std::string::npos && x.find("30% filled") != std::string::npos && x.find("shots") != std::string::npos);
+    }
+    { static StartText s; static Run r; static Orders o; MetaBonus m; m.pouch = kPouchCore; for (int c = 0; c < kClasses; ++c) { StartOf(c, -1, -1, 0, 0, m, s, r, o); std::string x; for (int i = 0; i < s.n; ++i) { x += s.line[i]; x += "\n"; } CHECK(x.find(WeaponName(ClassAt(c).pick[0][2])) != std::string::npos && x.find("Soul Core: one, from the run code") != std::string::npos && x.find(ClassAt(c).text) != std::string::npos); std::printf("%s\n%s\n", ClassAt(c).name, x.c_str()); } }
     for (int c = 0; c < kClasses; ++c) for (int s = 0; s < 2; ++s) for (int p = 0; p < kPicks; ++p) CHECK(WeaponFace(c, s, p, cb).name[0] && std::strlen(WeaponFace(c, s, p, cb).text) < 95);
     // every card of the run content is a card of the shared rules and goes no higher there
     for (int d = kArtDefs; d < kDefs; ++d) if (DefAt(d).kind == kItCard) { const int k = n3run::PickIndex(DefAt(d).key); CHECK(k >= 0 && DefAt(d).max <= n3run::PickAt(k).max); if (k >= 0 && DefAt(d).max > n3run::PickAt(k).max) std::printf("  %s: %d here, %d there\n", DefAt(d).key, DefAt(d).max, n3run::PickAt(k).max); CHECK(CardCan(d, ~0u)); if (k < 0) std::printf("  no card %s\n", DefAt(d).key); }
@@ -196,20 +218,58 @@ static void Rules() {
         CHECK(FxDealt(x, z, y) == 100); y.place = 1; CHECK(FxDealt(x, z, y) == 130); y.weapon = kAxe; CHECK(FxDealt(x, z, y) == 100); y.place = 0; y.weapon = kOdachi; CHECK(FxDealt(x, z, y) == 130); y.style = 1; CHECK(FxDealt(x, z, y) == 100);
         q.weapon[0].fx = kFxLowHealth; q.weapon[0].fxValue = 10; y.style = 0; CHECK(FxDealt(FxOf(q), z, y) == 130); y.weapon = kAxe; CHECK(FxDealt(FxOf(q), z, y) == 110);
     }
+    {   // Crucible ground outside a fight: what is held back does not grow and the health comes back. What a fight took stays taken, and no other loss is given back
+        FxHeld h2; uint64_t hp = 1680, lost = 0; const auto At = [&](bool calm, uint64_t a, uint64_t b, uint64_t max = 1680, uint64_t me = 7) { hp = a; lost = b; return FxHeldStep(h2, calm, me, hp, lost, max); };
+        CHECK(!At(true, 1680, 0)); CHECK(At(true, 1628, 52) && hp == 1680 && !lost); CHECK(At(true, 1558, 122) && hp == 1680 && !lost); CHECK(!At(true, 1600, 0) && hp == 1600);  // poison
+        CHECK(At(true, 1540, 40) && hp == 1580 && !lost); CHECK(At(true, 1580, 9) && hp == 1580 && !lost);  // only what it took
+        CHECK(!At(false, 1400, 100) && lost == 100); CHECK(!At(true, 1400, 100) && lost == 100); CHECK(At(true, 1380, 120) && hp == 1400 && lost == 100); CHECK(!At(true, 1450, 50) && lost == 50); CHECK(At(true, 1450, 60) && lost == 50);
+        CHECK(!At(true, 1680, 0)); CHECK(At(true, 1762, 52, 1814) && hp == 1814 && !lost); CHECK(!At(true, 900, 0, 1814)); CHECK(At(true, 850, 52, 1900) && hp == 850 && !lost);  // another most: full stays full
+        CHECK(!At(true, 800, 90, 1900, 8) && lost == 90); CHECK(!At(true, 0, 95, 1900, 8) && lost == 95); CHECK(!At(true, 800, 99, 1900, 8)); CHECK(!At(true, 800, 2000, 1900, 8) && lost == 2000);
+    }
     const FxSet ki = trait(kFxRepeatKi, 25); FxMind k; FxHand(k, 0);
     CHECK(FxKi(ki, k, 1, 0, true, 100, 100, false) == 0); CHECK(FxKi(ki, k, 1, 0, true, 80, 100, false) == 5); FxKi(ki, k, 0, 1, false, 85, 100, false);
     FxKi(ki, k, 1, 2, true, 85, 100, false); CHECK(FxKi(ki, k, 1, 2, true, 65, 100, false) == 0); FxKi(ki, k, 2, 3, true, 65, 100, false); CHECK(FxKi(ki, k, 2, 3, true, 45, 100, true) == 0); CHECK(FxKi(ki, k, 2, 3, true, 25, 100, false) == 5);
 }
 static void Mind() {
-    N3RunMind m = MindOf(0, 0, 0); CHECK(m.on == 1 && m.attackers == 3 && m.attackersBig == 4 && m.ratePct == 100);
-    CHECK(MindOf(1, 1, 104).attackers == 3 && MindOf(1, 1, 104).ratePct == 100); m = MindOf(2, 0, 106); CHECK(m.attackers == 4 && m.attackersBig == 5 && m.ratePct == 119);
-    m = MindOf(0, 2, 106); CHECK(m.attackers == 4 && m.ratePct == 119); m = MindOf(3, 9, 131); CHECK(m.attackers == 5 && m.attackersBig == 5 && m.ratePct == 100);
-    for (int t = 0; t < 4; ++t) for (int l = 0; l < 40; ++l) { const Hard h = HardOf(l * 7, 0); const int sp = h.speedPct + 2 * t; m = MindOf(t, l, sp);
-        CHECK(m.attackers >= 3 && m.attackersBig <= 5 && m.attackersBig >= m.attackers && m.ratePct >= 100 && (m.ratePct == 100 || m.ratePct + sp <= 225)); }
+    N3RunMind m = MindOf(0, 0, 0); CHECK(m.on == 1 && m.attackers == 2 && m.attackersBig == 3 && m.ratePct == 100); m = MindOf(3, 1, 110); CHECK(m.attackers == 3 && m.ratePct == 100);  // the warm-up
+    CHECK(MindOf(0, 2, 100).attackers == 3 && MindOf(1, 6, 104).attackers == 4 && MindOf(1, 6, 104).ratePct == 100); m = MindOf(2, 3, 106); CHECK(m.attackers == 4 && m.attackersBig == 5 && m.ratePct == 119);
+    m = MindOf(0, 12, 106); CHECK(m.attackers == 5 && m.ratePct == 119); m = MindOf(3, 60, 131); CHECK(m.attackers == 5 && m.attackersBig == 5 && m.ratePct == 100);
+    for (int t = 0; t < 4; ++t) for (int l = 0; l < 40; ++l) { const Hard h = HardOf(l * 7, 0); const int sp = h.speedPct + 2 * t; m = MindOf(t, l * 7, sp);
+        CHECK(m.attackers >= 2 && m.attackersBig <= 5 && m.attackersBig >= m.attackers && m.ratePct >= 100 && (m.ratePct == 100 || m.ratePct + sp <= 225)); }
     CHECK(!MindWhyNot(N3RM_READY) && !MindWhyNot(N3RM_RUNS) && strstr(MindWhyNot(N3RM_NONE), "Enemy AI") && MindWhyNot(N3RM_CANNOT));
 }
+static void Drops() {
+    DropRoom d; CHECK(!DropOf(d, 7)); DropBegin(d, 4711, 3, 34); CHECK(!DropOf(d, 0) && !DropOf(d, 7) && !DropSee(d, 0, true) && !d.n);
+    CHECK(DropSee(d, 7, false) && !DropSee(d, 7, false) && DropSee(d, 8, true) && d.n == 2 && !DropOf(d, 7)->elite && DropOf(d, 8)->elite && !DropOf(d, 9));
+    for (uint32_t i = 100; i < 300; ++i) DropSee(d, i, false);
+    CHECK(d.n == kDropFoes && DropOf(d, 7)); DropBegin(d, 4711, 4, 900); CHECK(d.level == kGearTop && !d.n && !DropOf(d, 7));
+    const auto rules = [](float chance, int rank, int level) { DropRules r{}; r.money = 1.f; r.chance = chance; r.rank = rank; r.level = level; return r; };
+    DropRules r = rules(1.f, 1, 1); CHECK(DropFit(r, 34, false) && r.rank == 34 && r.level == 34 && r.chance == 1.f && r.money == 1.f);
+    r = rules(1.f, 1, 1); CHECK(DropFit(r, 34, true) && r.chance == 2.f && r.level == 34); r = rules(1.f, 180, 180); CHECK(DropFit(r, 12, false) && r.level == 12);
+    r = rules(1.f, 1, 1); CHECK(DropFit(r, 999, false) && r.level == kGearTop);
+    r = rules(-1.f, 1, 1); CHECK(!DropFit(r, 34, false) && r.level == 1); r = rules(1.f, 70000, 1); CHECK(!DropFit(r, 34, false)); r = rules(1.f, 1, -5); CHECK(!DropFit(r, 34, true) && r.chance == 1.f);
+}
+
+static void Worn() {  // what an enemy wore has the level it had on him
+    uint8_t rec[kDropRec] = {}; const auto Put = [&rec](int at, int v) { rec[at] = (uint8_t)v; rec[at + 1] = (uint8_t)(v >> 8); };
+    CHECK(!TooHigh(rec, 13)); Put(0, 0x1234); Put(6, 150); Put(8, 150); CHECK(TooHigh(rec, 13) == 150 && !TooHigh(rec, 150) && !TooHigh(rec, 145) && !TooHigh(rec, 0)); Put(6, 12); CHECK(TooHigh(rec, 13) == 150);
+    Put(8, 19); CHECK(!TooHigh(rec, 13) && TooHigh(rec, 12) == 19); Put(8, 60000); CHECK(!TooHigh(rec, 13)); Put(8, 150); rec[0x1A] = 0x20; CHECK(!TooHigh(rec, 13));  // that has no level
+    CHECK(!DropCount({0, 0, 0}) && DropCount({0, 8, 8}) < 0 && DropCount({0x1000, 0x1000 + 3 * kDropRec, 0x9000}) == 3 && DropCount({0x1000, 0x1010, 0x9000}) < 0 && DropCount({0x1000, 0x1000 + 65 * kDropRec, 0x90000}) < 0 && DropCount({0x2000, 0x1000, 0x3000}) < 0);
+}
+static void Away() {  // far off and not coming nearer: a Kappa walked about 33 m away for a minute, and nobody looked after it, because it did not stand still
+    FightNow f; FightStart(f, MakeRoom(1, 0, 0, 120), 1); f.room.fight = -1; for (int i = 1; i < f.n; ++i) f.foe[i].state = kFsDead;
+    FoeNow& e = f.foe[0]; const Spot me{}; const int n = f.n; const auto Here = [&e](float d) { e.state = kFsHere; e.placed = true; e.at = e.anchor = Spot{d, 0, 0}; };
+    const auto Go = [&](int most, float from, float step, float round) { Here(from); e.awayMs = 0; for (int t = 0; t < most; t += 100) { e.at.x = from + step * (float)(t / 100); e.at.z = round * (float)((t / 1000) % 2); if (FoeAway(f, 0, me, 100)) return t; if (step == 0 && round > 0) CHECK(!FoeStuck(f, 0, me, 100)); } return -1; };
+    int t = Go(60000, 3353, 0, 900); CHECK(t >= kAwayMs - 200 && t < kAwayMs + 1000);
+    CHECK(Go(60000, 900, 0, 0) < 0 && Go(9000, 3000, -20, 0) < 0 && Go(30000, 3353, 30, 0) >= 0);  // near enough; it comes; it runs away
+    Here(3353); e.awayMs = 0; for (int i = 0; i < 200; ++i) CHECK(!FoeAway(f, 0, me, 0));  // a pause
+    e.hpPct = 40; for (int i = 0; i < kFarTries; ++i) { Here(3353); CHECK(Go(60000, 3353, 0, 900) >= 0); BringBack(e, f.room, 5, true); CHECK(e.state == kFsAsk && e.restore == 400 && !e.backs && f.n == n && LeftNow(f) == 1); }
+    CHECK(Go(60000, 3353, 0, 900) < 0);
+    e.fars = 0; e.boss = true; CHECK(Go(60000, 3353, 0, 900) < 0); e.boss = false;
+}
+
 int main() {
-    Mind();
+    Mind(); Drops(); Worn(); Away();
     Places(); Fights(); Lost(); Kit(); Words(); Boss(); Rules();
     if (fails) std::printf("%d of %d FAILED\n", fails, checks); else std::printf("rl_driver_calc: ALL PASSED (%d checks)\n", checks);
     return fails != 0;

@@ -30,7 +30,7 @@ int main(int argc, char** argv) {
         firsts.insert(p[0]);
         for (size_t i = 0; i < p.size(); ++i) {
             const rcore::Row& r = rows[(size_t)p[i]]; worlds.insert(r.world);
-            CHECK(p[i] != bosses[i] && ArenaPoint(r) && ArenaRoomy(r) && std::find(can->begin(), can->end(), p[i]) != can->end());
+            CHECK(p[i] != bosses[i] && ArenaPoint(r) && ArenaRoomy(r) && !ArenaBare(r) && std::find(can->begin(), can->end(), p[i]) != can->end());
             const size_t act = i / kActBosses * kActBosses;
             CHECK(r.world == rows[(size_t)p[act]].world);
             for (size_t k = act; k < i; ++k) CHECK(!ArenaShared(r, rows[(size_t)p[k]]));   // another arena each time
@@ -39,6 +39,7 @@ int main(int argc, char** argv) {
     }
     CHECK(worlds.count(0x96) && worlds.count(0xB1) && worlds.count(0xE0) && worlds.count(0x35) && worlds.count(0xEA) && firsts.size() > 20);
     std::printf("maps:"); for (int w : worlds) std::printf(" %02X", w); std::printf("\n");
+    int bare = 0; for (int i : all) bare += ArenaBare(rows[(size_t)i]); CHECK(bare == 3 || argc < 2);
     int narrow = 0; for (int i : all) narrow += !ArenaRoomy(rows[(size_t)i]); CHECK(narrow >= 1 && narrow < 5);
     CHECK(ActPlan(rows, {}, bosses, 1).empty() && ActPlan(rows, {all[0], all[1]}, bosses, 1).empty() && ActPlan(rows, all, {}, 1).empty());
     std::printf("boss_run_acts: %d checks, %d failed\n", checks, fails);

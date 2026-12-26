@@ -16,9 +16,10 @@ struct RlSide {
 RlSide g_plBoss{};                     // set before the page is published
 std::atomic<int> g_plForce{0};         // the worker: 1 = the full run's page, 2 = the boss run's, 0 = what the player chose
 std::atomic<bool> g_plScene{false};    // the worker: the end of a boss run is still on (Return, Fight again): the tab opens on its page
+std::atomic<bool> g_plShare{false};    // the boss run's page asked for the page of the codes: it is the full run's kit that has it, until the player leaves it
 struct { SRWLOCK lock = SRWLOCK_INIT; uint64_t host = 0, session = 0, boss = 0; int side = 0; bool open = false, asked = false, closeBoss = false; uint64_t since = 0; } g_pl;  // side: 0 full, 1 boss
 
-int RlPlWant() { const int f = g_plForce.load(); return f ? f - 1 : RlCfgGet().play == kPlayBoss; }
+int RlPlWant() { const int f = g_plForce.load(); return f ? f - 1 : !g_plShare.load() && RlCfgGet().play == kPlayBoss; }
 bool RlPlBossSnap(N3PageSnapshot* s) {
     if (!g_pl.boss && (!g_plBoss.attach || g_plBoss.attach(g_pl.host, &g_pl.boss) != N3PG_OK)) { g_pl.boss = 0; return false; }
     s->size = sizeof *s; s->version = N3PAGES_SNAPSHOT_VERSION;
@@ -32,10 +33,12 @@ void RlPlCloseBoss() {
 }
 void RlPlKitOpen(bool flip) {  // the full run's first page: the cursor on Start, or where the player just was
     if (n3pk_post(&g_rlPageKit, g_pl.session, g_rlPageKit.gen, N3PG_OPEN) == N3PG_OK && !flip) g_rlPageKit.sel[0] = kRwStart;
+    if (g_plShare.load()) { g_rlp.share(kCaOpen); n3pk_push(&g_rlPageKit, kPgShare); }
 }
 void RlPlFollow() {  // under the lock: the side that should show
     static N3PageSnapshot s;
     if (g_pl.closeBoss) RlPlCloseBoss();
+    if (g_plShare.load() && (!g_pl.open || g_plForce.load() || (!g_pl.side && g_rlPageKit.depth < 2))) g_plShare.store(false);
     const int want = RlPlWant();
     if (want == g_pl.side) { g_pl.asked = false; return; }
     if (!want) {

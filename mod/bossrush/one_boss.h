@@ -7,14 +7,14 @@ int OneTier() {
     if (t < 0) { t = brush::OneTierClamp(IniInt(BR_SEC, L"OneDifficulty", 0)); g_oneTier.store(t); }
     return t;
 }
-void OneTierStep(int dir) {
-    const int t = brush::OneTierNext(OneTier(), dir);
+void OneTierSet(int t) {
     g_oneTier.store(t);
     wchar_t v[8];
     swprintf(v, 8, L"%d", t);
     const bool ok = WritePrivateProfileStringW(BR_SEC, L"OneDifficulty", v, IniPath()) != 0;
     Log(BR_LOG ": One boss difficulty -> %s%s", brush::DiffName(t), ok ? "" : " (NOT saved)");
 }
+void OneTierStep(int dir) { OneTierSet(brush::OneTierNext(OneTier(), dir)); }
 const char* OneTierWhy() { return OneTier() == brush::kDiffDefault || RushModsSupported() ? nullptr : NeedCombat(); }
 
 brush::OneFight g_one;  // the fight being followed

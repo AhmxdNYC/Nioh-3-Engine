@@ -100,7 +100,8 @@ In the game: open the Mod Combos tab. Your combo is there with its text. Switch 
 Two mods are only linked when the project owner wants it, so a commit with a new `Combo=` line needs their yes:
 
 1. Open an issue or a draft pull request without the `Combo=` line: which two mods, and what the player gets.
-2. After the yes, commit the line. The commit message needs a line of its own: `User-approved: <what the owner wrote>`.
+2. After the yes, add the line, and an entry for each link it brings in `tools/arch/mod_links.json` (`py -I tools/arch/arch.py check` prints them).
+   The commit message needs a line of its own: `User-approved: <what the owner wrote>`.
 
 With the project's git hooks installed, such a commit is refused until the line is there. **Never write it before the owner has said yes.** If
 you sent the commit without it, the owner can still approve it in the pull request with a commit of their own.

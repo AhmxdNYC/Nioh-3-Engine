@@ -46,8 +46,3 @@ const char* DojoFooter(int item) {
     }
 }
 const char* DojoGroup(int item) { return !IsDojoRow(item) ? nullptr : item == kItDojo ? "Dojo missions and Training Practice" : item == kItDojo + DJ_N ? "Now" : "Every enemy"; }
-bool DojoDefaults() {
-    bool ok = true;
-    for (int i = 0; i < DJ_N; ++i) if (TrPagesDojoSet(i, DjDefault(i)) != DjDefault(i)) ok = false;
-    return ok;
-}

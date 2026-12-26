@@ -190,7 +190,7 @@ namespace Shrine {
             page.Worker = w => work = w;
             page.Import(new[] { drop });
             Check(page.BusyText == "Bringing in a mod..." && !page.CanInstall && !File.Exists(g.At("gamma.asi.shrine-off")), "an install says that it is busy");
-            page.ToggleAll();
+            page.EnableAll();
             Check(host.Said == "Wait a moment: bringing in a mod...", "nothing else changes the mods meanwhile");
             work();
             Check(page.BusyText == null && page.CanInstall && File.Exists(g.At("gamma.asi.shrine-off")) && host.Notice != null && host.Notice.Tone == Tone.Good, "after the install the page is free again and shows what came in");

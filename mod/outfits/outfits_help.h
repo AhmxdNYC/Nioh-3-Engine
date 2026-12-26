@@ -35,7 +35,7 @@ inline void ExplainBody(int id, const char* st, const char* bst, Help& h) {
     else if (id == kIdBodyAdv)
         snprintf(h.what, sizeof h.what, "Advanced: mask bits nobody has named yet (Other (bit N)). Most outfits never use them.");
     else if (id == kIdBodyReset)
-        snprintf(h.what, sizeof h.what, "Reset all: every body part under %s as the outfit mod made it.", nm);
+        snprintf(h.what, sizeof h.what, "Reset this page: every body part under %s as the outfit mod made it.", nm);
     else if (k && In(id, kIdRegion, g_plan.nRegions)) {
         const Region& r = g_plan.region[id - kIdRegion];
         snprintf(h.what, sizeof h.what, "%s under %s. On = you see this body part, Off = it is hidden.%s", r.name, nm,
@@ -83,7 +83,7 @@ inline void Explain(int id, const char* st, const char* bst, Help& h) {
                  "Your gear, stats and save stay as they are. %s", st);
         snprintf(h.effect, sizeof h.effect, "Off = an outfit shows on the armor it replaces, or where you turn it on below. Not while online.");
     } else if (id == kIdReset) {
-        snprintf(h.what, sizeof h.what, "Reset all: every outfit off, you see your equipped armor again. %s", st);
+        snprintf(h.what, sizeof h.what, "Reset this page: every outfit off, you see your equipped armor again. \"Show on any armor\" stays as it is. %s", st);
         snprintf(h.effect, sizeof h.effect, "Outfits on in Mod Forge replace their armor's look, so that armor still shows its outfit here. "
                  "For the armor's own look, turn the outfit off in Mod Forge.");
     } else if (In(id, kIdSec, kSections)) {

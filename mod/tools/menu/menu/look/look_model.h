@@ -141,7 +141,7 @@ inline void FlatRows(View& v, ULONGLONG t) {
         if (g_pages.page == pModsList && body[i].id < 0) continue;  // the group rows say it
         lookview::Row r = FromBody(body[i]);
         if (r.kind == N3MU_ROW_GROUP) inFold = true;
-        else if (r.kind == N3MU_ROW_HEADER || r.id == kBackRow || r.id == kResetPageRow) inFold = false;
+        else if (r.kind == N3MU_ROW_HEADER || r.id == kBackRow || ResetRowOf(r.id) >= 0) inFold = false;
         else if (inFold) r.flags |= N3MU_F_CHILD;
         r.name = rowmark::Hash(r.label.c_str());
         v.rows.push_back(std::move(r));

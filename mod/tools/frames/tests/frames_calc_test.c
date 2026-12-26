@@ -30,6 +30,13 @@ static void needs(void) {
     char nm[8]; for (int i = 0; i < FR_NEEDS; ++i) { snprintf(nm, sizeof nm, "m%d", i); FrNeedSet(&t, nm, 1); }
     CHECK(!FrNeedSet(&t, "extra", 1));  // full
 }
+static void clock_holds(void) {  // the same table for "who holds the fight": the answer is everybody's together
+    FrNeeds t; memset(&t, 0, sizeof t);
+    CHECK(FrNeedSet(&t, "A", 1) && FrNeedSet(&t, "B", 1) && FrNeedAll(&t) == 1);
+    CHECK(FrNeedSet(&t, "A", 3) && FrNeedAll(&t) == 3);  // A steps
+    CHECK(FrNeedSet(&t, "A", 0) && FrNeedAll(&t) == 1);  // B still holds it
+    CHECK(FrNeedSet(&t, "B", 0) && FrNeedAll(&t) == 0);
+}
 static void feeds(void) {
     FrFeeds t; memset(&t, 0, sizeof t); int o[FR_FEEDS];
     const int fm = FrFeedAdd(&t, 20), sc = FrFeedAdd(&t, 30), cap = FrFeedAdd(&t, 10), cc = FrFeedAdd(&t, 40), cap2 = FrFeedAdd(&t, 10);
@@ -57,7 +64,7 @@ static void gone(void) {  // crash 2026-12-22 21:44:03: a boss removed since the
     CHECK(!a[0] && !a[3] && !c[0]);
 }
 int main(void) {
-    letters(); needs(); feeds(); gone();
+    letters(); needs(); clock_holds(); feeds(); gone();
     printf("frames_calc: %d checks, %d failed\n", g_n, g_fail);
     return g_fail != 0;
 }

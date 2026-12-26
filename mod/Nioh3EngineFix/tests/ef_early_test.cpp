@@ -23,7 +23,7 @@ static bool g_refused;
 void pj::Start(const StartInfo& i) { g_refused = psocfg::Cfg{}.PlConflict(i.shaderSwap, diag::PsoMap()) != nullptr; }  // psojournal.cpp's question
 bool pj::Wanted(const wchar_t*, bool) { return true; }
 void pj::OnDevice(void*) {}
-bool psotool::ShaderSwapOn() { return false; }
+bool psotool::PsoRewritten() { return false; }
 void psotool::Start(const StartInfo&) {}
 void gimerge::Start(const StartInfo&) {}
 

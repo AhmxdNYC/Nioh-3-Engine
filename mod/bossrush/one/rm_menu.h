@@ -10,7 +10,6 @@ enum UiPage { uRoot, uBosses, uActions, uSettings, uPractice, uSettingFirst };
 #include "menu/settings_catalog.h"
 constexpr int kItOpen = -1, kItAbort = -2, kItScroll = -3;
 constexpr int kItBrowse = -4, kItBack = -5;
-constexpr int kItPageDefaults = -69;  // menu/page_defaults_menu.h
 constexpr int kItListFilter = -68;  // human #73240: All / Multi / era / Scrolls. Not a catalogue index, not a Fight now id.
 constexpr int kItStagedStart = -58;  // #88778: Full climb / Final wave. Session only. Not a catalogue index.
 constexpr int kItSettings = -7, kItSave = -8, kItGroupBase = -100, kItSettingBase = -1000;
@@ -68,7 +67,8 @@ bool RowInCurrentList(const Row& r);
 const char* CanMatchArena(int row);
 bool OwnedRow(int i);  // menu/owned_rows.h
 bool OwnedListed(int i);
-bool PageHasDefaults(int page);  // menu/page_defaults_menu.h
+int OnePageDiffer(int page);  // menu/page_defaults_menu.h
+int OnePageReset(int page);
 
 // Boss Matches' own fight rule (Level Sync).
 template <class Add> void AddBossFightItems(Add&& add) {  // shared by Boss Rematch and the Rematch Return gate

@@ -78,6 +78,9 @@ static void PstKiHookInstall(void) {
 static uint64_t DpsAttacker(uint64_t hit) { return g_cb && g_cb->attacker && hit ? g_cb->attacker(hit) : 0; }
 
 #include "dps_meter_game.h"
+#include "../shared/abi/hudparts_abi.h"
+static const N3HudField k_hud[] = {  // the menu's HUD layout; the same keys and limits as in manifest.ini
+    {"Size", "Size", N3HUD_PERCENT, 50, 300, 100, 0}, {"Left-right", "X", N3HUD_PLACE, 0, 950, 830, 0}, {"Up-down", "Y", N3HUD_PLACE, 0, 950, 220, 0}, {"Opacity", "Opacity", N3HUD_PERCENT, 20, 100, 92, 0}};
 #include "../shared/start_line.h"
 #include "../shared/n3abort.h"
 
@@ -119,6 +122,8 @@ __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
     g_cb = (const N3CombatApi*)N3SvcGet(api, N3_COMBAT_SVC, 1);
     char ini[MAX_PATH]; DpsIniPathOwn(ini);
     DpsLoadIni(ini);
+    if (!N3HudPartAdd((const N3HudPartsApi*)N3SvcGet(api, N3_HUDPARTS_SVC, 1), N3HUD_P_DPS, "DPS Meter", ini, "DpsMeter", k_hud, sizeof k_hud / sizeof *k_hud))
+        Log("HUD layout: the Menu tool is missing or older (Mods\\Tools\\Menu, service 'hudparts'): the DPS Meter is not in it");
     Log("DPS METER: settings %s; combat %s, Core tick %s", ini, g_cb ? "bound" : "MISSING (needs the Combat tool: no hits)", NIOH3_CORE_HAS_V4(api) ? "v4" : "MISSING (needs Core v4)");
     if (g_cb && g_cb->hp_add) g_cb->hp_add(N3CB_OBSERVE, 200, DpsHpObs, 0, lg_flag(), "DpsMeter");
     if (g_cb && g_cb->ki_add) g_cb->ki_add(N3CB_OBSERVE, 200, DpsKiObs, 0, lg_flag(), "DpsMeter");

@@ -22,7 +22,7 @@ static const char* RnName(int s) {
     static const char* const n[] = {"off", "saving", "second save", "copy", "travel", "in the run", "to the title", "waiting for a load", "comparing", "stuck"};
     return s >= 0 && s <= RN_STUCK ? n[s] : "?";
 }
-static int RnTouched(int s) { return s >= RN_IN; }  // from here on only the title leads out
+static int RnTouched(int s) { return s >= RN_IN; }  // from here on only a load of his own save leads out
 
 // ---- paths
 static wchar_t RnLow(wchar_t c) { return c == L'/' ? L'\\' : c >= L'A' && c <= L'Z' ? (wchar_t)(c - L'A' + L'a') : c; }
@@ -91,7 +91,7 @@ typedef struct { uint32_t rec, hash, off, len; } RnMask;
 enum { RN_MASKS = 512, RN_MASK_BYTES = 4096 };
 // What the game itself changes whenever a character is loaded. Test of 12-25 on 3.00.02: a plain start of the game and Continue changes the very same 57 of
 // 93843 records as the way back from a run. 52 of them are lists in another order (RnReordered), two are clocks (RnLearn finds them), two belong to the
-// item numbers (RnNumbers), and this one is drawn anew. By record hash; off / len as in RnMask, len 0 = the whole record.
+// item numbers (RnNumbers), and this one is drawn anew. What moves only when he had walked on before the save: RnStood. By record hash; off / len as in RnMask, len 0 = the whole record.
 static const RnMask kRnLoad[] = {{0, 0xFB6A4334, 4, 4}};  // {8, then eight pairs 1, id}: only the first pair
 static int RnMayLoad(const RnMask* load, int n, uint32_t hash, uint32_t off) {
     for (int i = 0; i < n; ++i) if (load[i].hash && load[i].hash == hash && (!load[i].len || (off >= load[i].off && off - load[i].off < load[i].len))) return 1;
@@ -146,6 +146,18 @@ static int RnNumbers(uint32_t hash, const uint8_t* a, const uint8_t* b, uint32_t
     }
     return 1;
 }
+// The place he stood on last. Record 73EA6E74 is {2, two entries of fields {key, size, value}}: the grave with its Amrita and, beside it, the ground a grave
+// would be set on if he died now; the first entry is the open field's, the second a mission's. The game writes that ground on every load, when it puts him
+// down (2.02: 1C0F24C -> 999778, from his position), again on every warp and while he walks (403388). So a save from anywhere but the very spot a load puts
+// him on came back with these three numbers changed (test of 12-25, 5:16 PM: 4.6 m), by the title screen too. Only they, only in the open field's entry, and
+// only where their keys stand before them: the grave itself, its Amrita and the mission's entry still count
+enum { RN_STOOD = 0x73EA6E74 };
+static int RnStood(uint32_t hash, const uint8_t* own, uint32_t size, uint32_t off) {
+    static const struct { uint32_t off, key; } k[3] = {{66, 0xD7F224B6}, {78, 0xC8C32C15}, {90, 0xB9943374}};
+    if (hash != RN_STOOD || size != 320) return 0;
+    for (int i = 0; i < 3; ++i) { const uint32_t head[2] = {k[i].key, 4}; if (off >= k[i].off && off - k[i].off < 4) return !memcmp(own + k[i].off - 8, head, 8); }  // the keys in now are compared like any byte
+    return 0;
+}
 // Two saves of the same character moments apart -> the pieces that change by themselves, in whole 4-byte words (a clock's upper bytes move later).
 // The number of pieces, -1 = the two do not have the same records, -2 = too much changes
 static int RnLearn(const uint8_t* a, const uint8_t* b, RnMask* m) {
@@ -186,7 +198,7 @@ static int RnSame(const uint8_t* own, const uint8_t* now, const RnMask* m, int n
         if (x.size != y.size) { if (!RnMayLoad(load, nl, x.hash, 0xFFFFFFFFu)) bad = 0; }  // a new length is only excused for a whole record
         else for (uint32_t i = 0; i < x.size && bad == ~0u; ++i) {
             if (own[x.at + i] == now[y.at + i]) continue;
-            int ok = RnMayLoad(load, nl, x.hash, i);
+            int ok = RnMayLoad(load, nl, x.hash, i) || RnStood(x.hash, own + x.at, x.size, i);
             for (int j = k; !ok && j < nm && m[j].rec == rec; ++j) ok = m[j].hash == x.hash && i >= m[j].off && i - m[j].off < m[j].len;
             if (!ok) bad = i;
         }

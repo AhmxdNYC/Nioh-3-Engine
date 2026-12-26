@@ -25,11 +25,16 @@ int RlKitFind() {  // 0 = no run: without gear and stats there is no class to st
     const int can = rl::kit::KitFind(), need = rl::kit::kCanGear | rl::kit::kCanStats;
     return (can & need) == need ? can : 0;
 }
-bool RlKitOffers(int kind, uint16_t gameId) {
+bool RlKitOffers(int kind, uint16_t gameId) {  // gameId: a skill's own number for kItSkill
     const int can = rl::kit::KitCan();
     if (kind == rl::kItArt) return can & rl::kit::kCanSkills;
+    if (kind == rl::kItSkill && !(can & rl::kit::kCanSkillActive))  // one that has to be switched on as well
+        for (int d = rl::kArtDefs; d < rl::kDefs; ++d) if (rl::DefAt(d).kind == rl::kItSkill && rl::DefAt(d).skillId == gameId && rl::DefAt(d).amount) return false;
+    if (kind == rl::kItSkill) return (can & rl::kit::kCanSkills) && rl::kit::KitSkillNew(gameId);  // one he has already would be an empty door
     if (kind == rl::kItTool) return (can & rl::kit::kCanNinjutsu) && (can & rl::kit::kCanSkills);  // a tool is learned, not carried
     if (kind == rl::kItTalisman) return (can & rl::kit::kCanTalismans) && rl::kit::KitMayHave(gameId);
+    if (kind == rl::kItCore) return (can & rl::kit::kCanCores) && rl::kit::KitMayHave(gameId);
+    if (kind == rl::kItRanged || kind == rl::kItAccessory) return (can & rl::kit::kCanGear) && rl::kit::KitMayHave(gameId);
     return true;
 }
 bool RlKitOwn(n3run::PickOwn* o, int* level, int* stat) {
@@ -38,11 +43,13 @@ bool RlKitOwn(n3run::PickOwn* o, int* level, int* stat) {
     *o = n.own; *level = n.level; for (int i = 0; i < rl::kStats; ++i) stat[i] = n.stat[i];
     return true;
 }
-bool RlKitCombos(rl::Combos* c) {  // the names of a controller's buttons as everywhere in our menu
+int RlPadShow() {  // a controller's buttons as everywhere in our menu
     const int s = N3_SVC_HAS(g_menuState, N3MenuStateApi, button_style) && g_menuState->button_style ? g_menuState->button_style() : -1;
-    return rl::kit::KitCombos(c, s == 0 ? rl::kKsXbox : s == 1 ? rl::kKsPlayStation : s == 2 ? rl::kKsNintendo : 0);
+    return s == 0 ? rl::kKsXbox : s == 1 ? rl::kKsPlayStation : s == 2 ? rl::kKsNintendo : 0;
 }
-void RlKitBind(RlKit* k) { k->own = RlKitOwn; k->combos = RlKitCombos; k->find = RlKitFind; k->offers = RlKitOffers; k->clear = rl::kit::KitClear; k->act = rl::kit::KitDo; }
+bool RlKitCombos(rl::Combos* c) { return rl::kit::KitCombos(c, RlPadShow()); }
+bool RlKitMoves(rl::MvNow* o, int weapon, int style, int stance) { return rl::kit::KitMoves(o, weapon, style, stance, RlPadShow()); }
+void RlKitBind(RlKit* k) { k->own = RlKitOwn; k->combos = RlKitCombos; k->movesFind = rl::kit::KitMovesFind; k->moves = RlKitMoves; k->find = RlKitFind; k->offers = RlKitOffers; k->clear = rl::kit::KitClear; k->act = rl::kit::KitDo; k->purse = rl::kit::KitPurse; k->pay = rl::kit::KitPay; k->spiritHigh = rl::kit::KitSpiritHigh; k->usedTalisman = rl::kit::KitUsedTalisman; k->gauges = [] { return (rl::kit::KitCan() & rl::kit::kCanSpiritGauge) != 0; }; k->stays = rl::kit::KitStays; k->lostAt = rl::kit::KitLostAt; k->above = rl::kit::KitAbove; }
 #else
 void RlKitBind(RlKit*) {}
 #endif

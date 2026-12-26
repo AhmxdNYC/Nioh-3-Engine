@@ -29,6 +29,7 @@ static int g_asked; static const void* MtSvc(const char* n, uint32_t v) { (void)
 static uint64_t g_hudOut[4]; static int g_hudN;
 static int KbCollectHud(uint64_t* out, int max, uint32_t* who) { (void)who; int n = 0; for (; n < g_hudN && n < max; ++n) out[n] = g_hudOut[n]; return n; }
 typedef struct { int n; } GrPat; static int GrParse(const char* t, GrPat* p) { (void)t; (void)p; return 0; } static int GrScan(const GrPat* p, const uint8_t** at) { (void)p; (void)at; return 0; }  // the search itself: an_patterns_test.py
+static uint64_t g_actors[8]; static int g_actorN; static int Actors(uint64_t* out, int max) { int n = 0; for (; n < g_actorN && n < max; ++n) out[n] = g_actors[n]; return n; }  // game_readers.h
 static uint64_t g_ctrlOf, g_ctrl; static uint64_t ActorCtrl(uintptr_t a) { return a && a == g_ctrlOf ? g_ctrl : 0; }
 #include "../ap_fx_game.h"
 #include "../../shared/tests/game_aligned.h"
@@ -694,6 +695,35 @@ int main(void) { setvbuf(stdout, 0, _IONBF, 0); g_rb_rgb = RbRgbT;
         { const DWORD t = GetTickCount(); uint32_t a, o; do { a = KpcC(KPC_MARTIAL); o = CcOlC(CCOL_MARTIAL); } while (0); int near1 = 0, near2 = 0; for (uint32_t d = 0; d < 200; ++d) { near1 |= a == ColorTurn(t + d); near2 |= o == ColorTurn(t + d + 3000); } CHECK(near1 && near2); }
         g_rb_color = 0; g_ma_on = 0; g_ma_state = 0; g_ctrlOf = 0; g_loose = loose; g_cc_mode = mode; g_fx_state = st; g_ol_state = ol; for (int k = 0; k < KPC_N; ++k) g_kpc_color[k] = 0;
         DeleteFileA(g_cc_ini); g_cc_ini[0] = 0; CcLookLoad("", 0, 1); CcOlLoad("", 0); (void)rec; }
+    {   // the Guardian Spirit attack: by the move too; the player's own effects, what the attack sends out, the spirit itself, and nobody else's
+        char dir[MAX_PATH]; GetTempPathA(MAX_PATH, dir); snprintf(g_cc_ini, sizeof g_cc_ini, "%scc_spirit_%lu.ini", dir, GetCurrentProcessId()); DeleteFileA(g_cc_ini);
+        #define SSET(sec, key, v) (WritePrivateProfileStringA(sec, key, v, g_cc_ini), KpcLoad(g_cc_ini, 0), CcLookLoad(g_cc_ini, 0, 1), CcOlLoad(g_cc_ini, 0), g_sp_on = KpcRead(g_cc_ini, KPC_SPIRIT) || CcLookRead(g_cc_ini, KPC_SPIRIT) || CcOlSize(g_cc_ini, CCOL_SPIRIT))
+        #define SMOVE(w) (I(mrow + 0xDC, (int32_t)(w)), g_sp_at = 0, g_sp_seen = 0, g_sp_other = 0, g_sp_running = 0, g_sp_wasN = -1, memset(g_sp_run, 0, sizeof g_sp_run), memset(g_sp_out, 0, sizeof g_sp_out))
+        #define SOF(id, h, who, kind, t) CcSpOf(id, h, g_me, (uint64_t)(who), kind, (kind) == 0 ? (uint64_t)(who) : g_me, (kind) != 0 || (uint64_t)(who) == g_me, t)
+        uint8_t* rec; static uint8_t mctrl[0x200], mact[0x40], mrow[0x150], teams[3][0x40], mate[0x400], spirit[0x400], foe5[0x400], ball[0x40], ball2[0x40], meTeam[0x40]; uint64_t hadTeam; memcpy(&hadTeam, me + 0xB0, 8);
+        const int st = g_fx_state, ol = g_ol_state, loose = g_loose; g_fx_state = g_ol_state = 1; g_loose = 0; g_ap_on = 0; g_fx_ap = 0; g_fx_color = 0; g_rb_color = 0; g_rb_on = 0; g_mod_on = 1; g_me = (uint64_t)me;
+        const AoOffs offs = {0xE8, 0x20, 0xDC, 0x2}; g_ma_offs = offs; g_ma_state = 1; g_ma_on = 0; g_ctrlOf = g_me; g_ctrl = (uint64_t)mctrl; P(mctrl + 0xE8, mact); P(mact + 0x20, mrow);
+        const uint32_t BLADE = 0x4DA8, FIRE = 0x4F42, SPIN = 0xAC06, KUNAI = 0x5D92, NONE = 0x80000000u; P(me + 0xB0, meTeam); P(mate + 0xB0, teams[0]); P(spirit + 0xB0, teams[1]); P(foe5 + 0xB0, teams[2]); I(teams[2] + 0x10, 1); I(mate + 4, 11); I(spirit + 4, 12); I(ball + 4, 13); I(ball2 + 4, 14);
+        const int nWords = (int)(sizeof k_sp_words / sizeof k_sp_words[0]); CHECK(nWords == 56); for (int i = 0; i < nWords; ++i) CHECK(CcSpIs(k_sp_words[i]) && (!i || k_sp_words[i - 1] < k_sp_words[i]) && AoSkill(k_sp_words[i]) && !CcMaIs(k_sp_words[i]));
+        CHECK(CcSpIs(BLADE) && CcSpIs(FIRE) && !CcSpIs(SPIN) && !CcSpIs(KUNAI) && !CcSpIs(NONE) && !CcSpIs(0x956C) && !CcSpIs(0xFFFFFFFFu));  // 956C: the burst counter
+        SMOVE(BLADE); SSET("KiPulse", "Preset", "0"); CHECK(!g_sp_on && GOT(180805, me) == (void*)GameFade);
+        SSET("GuardianSpirit", "Preset", "7"); const uint32_t purple = ColorPack(275, 85, 100); CHECK(g_sp_on && KpcOn() && KpcWant(g_cc_ini) && KpcC(KPC_SPIRIT) == purple); SSET("SlashSamurai", "Preset", "4");
+        static const uint32_t own[] = {180805, 180815, 180817, 170003, 170107, 170082, 10064, 601, 402775}, no[] = {251, 420, 1000, 2050, 10500, 10530, 65300, 11820, 10560, 10740, 50004, 65914, 80304, 140090, 206482, 600904};
+        for (int i = 0; i < 9; ++i) { SMOVE(BLADE); CHECK(GOT(own[i], me) == (void*)KpcPaintSpirit && ApFxShade(Cb(0)) == purple && ApFxIsPaint(Cb(0))); SMOVE(BLADE); CHECK(GOT(own[i], foe5) != (void*)KpcPaintSpirit); SMOVE(SPIN); CHECK(GOT(own[i], me) != (void*)KpcPaintSpirit); }
+        for (int i = 0; i < 16; ++i) { SMOVE(BLADE); CHECK(GOT(no[i], me) != (void*)KpcPaintSpirit); }
+        // late ones: the player's own for a moment, no slash; a thing the attack sent out stays its own, also while the next skill runs
+        SMOVE(FIRE); g_actorN = 0; CcSpTick(g_me, 5000); CHECK(SOF(180805, 1, ball, 4, 5000)); I(mrow + 0xDC, (int32_t)NONE); CHECK(SOF(180805, 2, me, 0, 5300) && !SOF(180805, 3, me, 0, 5500) && !SOF(10060, 4, me, 0, 5100) && SOF(180999, 5, ball2, 4, 7900));
+        I(mrow + 0xDC, (int32_t)KUNAI); CcSpTick(g_me, 8000); CHECK(SOF(180999, 6, ball, 4, 9000) && SOF(180999, 7, ball2, 2, 9000) && !SOF(180999, 8, foe5 + 8, 4, 9000) && !SOF(180999, 9, ball, 4, 30000)); I(ball + 4, 99); CHECK(!SOF(180999, 10, ball, 4, 9000)); I(ball + 4, 13);
+        // the spirit itself: a new character on the player's side; not a companion who was there, no enemy, nobody once another skill began, and not for ever
+        g_actors[0] = g_me; g_actors[1] = (uint64_t)mate; g_actors[2] = (uint64_t)foe5; g_actorN = 3; SMOVE(FIRE); CHECK(!SOF(180999, 20, spirit, 0, 19000)); CcSpTick(g_me, 20000); CHECK(g_sp_wasN == 1 && SOF(180999, 21, spirit, 0, 20500) && SOF(80100, 22, spirit, 0, 20500) && !SOF(420, 23, spirit, 0, 20500) && !SOF(180999, 24, mate, 0, 20500) && !SOF(180999, 25, foe5, 0, 20500));
+        I(mrow + 0xDC, (int32_t)SPIN); CcSpTick(g_me, 21000); CHECK(SOF(180999, 26, spirit, 0, 28400) && !SOF(180999, 27, spirit, 0, 28600)); g_actors[3] = (uint64_t)spirit; g_actorN = 4; I(mrow + 0xDC, (int32_t)FIRE); CcSpTick(g_me, 30000); CHECK(g_sp_wasN == 2 && SOF(180999, 28, spirit, 0, 30500) && !SOF(180999, 29, mate, 0, 30500));  // the same one again
+        SMOVE(FIRE); g_actorN = 3; CcSpTick(g_me, 40000); I(mrow + 0xDC, (int32_t)KUNAI); CcSpTick(g_me, 40100); CHECK(!SOF(180999, 30, spirit, 0, 40200)); SMOVE(FIRE); g_actorN = 0; CcSpTick(g_me, 50000); CHECK(!SOF(180999, 31, spirit, 0, 50100)); CcSpTick(0, 50200); CHECK(!g_sp_seen);
+        // size, RGB and outline of its own; off = the game's own, with the slash's colour where it had it; not found on a game version = nothing
+        g_loose = 1; SSET("GuardianSpirit", "Size", "150"); SMOVE(BLADE); CHECK(SIZED(180805, me) == 15.f && SIZED(1000, me) == 10.f); SSET("GuardianSpirit", "Preset", "0"); SMOVE(BLADE); CHECK(SIZED(180805, me) == 15.f && Cb(0) == (void*)GameFade); SSET("GuardianSpirit", "Use", "0"); CHECK(!g_sp_on); SMOVE(BLADE); CHECK(SIZED(180805, me) == 10.f); g_loose = 0;
+        SSET("GuardianSpirit", "Use", "1"); SSET("GuardianSpirit", "Size", "100"); SSET("GuardianSpirit", "Preset", "11"); SSET("GuardianSpirit", "Outline", "20"); CHECK(g_sp_on && ColorIsTurn((uint32_t)g_kpc_color[KPC_SPIRIT]) && CcOlOf(KPC_SPIRIT) == CCOL_SPIRIT && CcOlIs((void*)CcOlPaint6) == CCOL_SPIRIT + 1 && g_ol_size[CCOL_SPIRIT] == 20 && CcSpBody(170003) && !CcSpBody(180805));
+        SMOVE(BLADE); g_ma_state = 2; CHECK(GOT(180805, me) == (void*)GameFade); g_ma_state = 1;
+        P(me + 0xB0, (void*)(uintptr_t)hadTeam); g_sp_on = 0; g_sp_seen = 0; g_ma_state = 0; g_ctrlOf = 0; g_actorN = 0; g_loose = loose; g_fx_state = st; g_ol_state = ol; for (int k = 0; k < KPC_N; ++k) g_kpc_color[k] = 0;
+        DeleteFileA(g_cc_ini); g_cc_ini[0] = 0; CcLookLoad("", 0, 1); CcOlLoad("", 0); }
     {   // RGB of a row and of its outline: the row turns in what already runs, its outline half a turn away, no other row, no glow, no preview
         char dir[MAX_PATH]; GetTempPathA(MAX_PATH, dir); snprintf(g_cc_ini, sizeof g_cc_ini, "%scc_turn_%lu.ini", dir, GetCurrentProcessId()); DeleteFileA(g_cc_ini);
         #define TSET(sec, key, v) (WritePrivateProfileStringA(sec, key, v, g_cc_ini), KpcLoad(g_cc_ini, 0), CcOlLoad(g_cc_ini, 0))

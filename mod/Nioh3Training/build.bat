@@ -49,6 +49,8 @@ build\tr_page_defaults_test.exe || (echo ERROR: tr_page_defaults_test failed & e
 rem Fight options: the shared page (common/fight_options.h), and Training's side of it (training/boss_rules_host.h)
 py -m ziglang c++ -target x86_64-windows-gnu -mcx16 -std=c++17 -Wall -Wno-unused-function ../common/tests/fight_options_test.cpp -o build/fight_options_test.exe || (echo ERROR: fight_options_test did not build & exit /b 1)
 build\fight_options_test.exe || (echo ERROR: fight_options_test failed & exit /b 1)
+py -m ziglang c++ -target x86_64-windows-gnu -mcx16 -std=c++17 -Wall -Wno-unused-function ../common/tests/fight_code_test.cpp -o build/fight_code_test.exe -luser32 || (echo ERROR: fight_code_test did not build & exit /b 1)
+build\fight_code_test.exe || (echo ERROR: fight_code_test failed & exit /b 1)
 rem a hit that would kill starts the game's own boss fight again (training/boss_reset.h)
 py -m ziglang cc -target x86_64-windows-gnu -mcx16 -Wall -Wno-unused-function tests/boss_reset_test.c -o build/boss_reset_test.exe || (echo ERROR: boss_reset_test did not build & exit /b 1)
 build\boss_reset_test.exe || (echo ERROR: boss_reset_test failed & exit /b 1)

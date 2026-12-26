@@ -315,8 +315,8 @@ void Finish() {
     if (g_wcPending) TryWC();
     if (g_poPending) g_poPending = poolopt::BootTry();
     if (g_poPending) poolopt::BootGiveUp();
-    efctx::Set(N3CTX_EF_WORKER_CAP, g_wcApplied ? g_set.workerCap : 0);  // WC's outcome is final now
-    efctx::Set(N3CTX_EF_BOOT, N3EF_BOOT_POOLS);
+    if (const N3StartApi* s = efctx::Start()) s->worker_cap("EngineFix", g_wcApplied ? g_set.workerCap : 0);  // WC's outcome is final now
+    efctx::Stage(N3START_POOLS);
     if (g_p12Pending) TryP12();
     if (g_as0Pending && g_known) TryAS0();
     if (g_as0Pending && g_known) { Log("AS0: site not in its original state after decryption - skipped"); PSkip_Off("EngineFix", "AS0", "AS0"); }  // #163749
@@ -349,8 +349,8 @@ void Run(const Settings& s, uint8_t* base, bool known) {
     InitAS0();
     InitAS(ini.c_str());
     // Streaming (a mod of its own) sizes the game's TrySync pool for the worker cap; it reads the cap we are about to write here,
-    // and the one really in force below (shared/ef_ctx_keys.h)
-    efctx::Set(N3CTX_EF_WORKER_CAP, g_wcPending ? s.workerCap : 0);
+    // and the one really in force below (shared/abi/start_abi.h)
+    if (const N3StartApi* st = efctx::Start()) st->worker_cap("EngineFix", g_wcPending ? s.workerCap : 0);
     InitPTS(ini.c_str());
     // CbvMirror / SceneBufMirror: device hooks before the engine creates its device (any DLC2 build)
     if (g_bootAny) mirrorhooks::Boot(reinterpret_cast<uintptr_t>(base), ini.c_str(), &Log);

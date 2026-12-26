@@ -12,7 +12,7 @@
 namespace cammenu {
 
 // Row ids in page order (the order EngineFix showed them in).
-enum Row : int { kRight = 0, kUp, kDistance, kLens, kPull, kLockOn, kYaw, kPitch, kMargin, kReset, kRowN };
+enum Row : int { kRight = 0, kUp, kDistance, kLens, kPull, kLockOn, kYaw, kPitch, kMargin, kRowN };
 
 constexpr float kDistDefault = 585.f, kDistStep = 60.f;
 constexpr float kFovDefault = 47.5f, kFovStep = 5.f;
@@ -42,11 +42,6 @@ inline Set Sanitize(Set s) {
     return s;
 }
 
-inline bool Any(const Set& s) {
-    return s.dist > 0.f || s.fov > 0.f || s.right != 0.f || s.up != 0.f || s.lock != 100 || s.pull != 0 || s.yaw != 0.f || s.pitch != 0.f ||
-           s.margin != camki_ini::kMarginDefault;
-}
-
 // Always land on the unset center, also from an old absolute ini value or a clamped endpoint that is not a multiple of the step.
 inline float Step(float value, int dir, float step, float lo, float hi) {
     if (!dir) return 0.f;
@@ -74,12 +69,12 @@ inline bool On(const Set& s, int row) {
         case kYaw: return s.yaw != 0.f;
         case kPitch: return s.pitch != 0.f;
         case kMargin: return s.margin != camki_ini::kMarginDefault;
-        case kReset: return Any(s);
         default: return false;
     }
 }
+inline int Moved(const Set& s) { int n = 0; for (int r = 0; r < kRowN; ++r) n += On(s, r); return n; }  // rows not at their default (reset to defaults)
 
-// dir: -1 Left, +1 Right, 0 A (back to the row's default; on Reset, every row). Writes the note shown after the change.
+// dir: -1 Left, +1 Right, 0 A (back to the row's default). Writes the note shown after the change.
 // Returns false when the row does not exist.
 inline bool Change(Set& s, int row, int dir, char* note, size_t cap) {
     if (row == kRight || row == kUp) {
@@ -91,9 +86,6 @@ inline bool Change(Set& s, int row, int dir, char* note, size_t cap) {
         const float v = Step(Value(s, row), dir, d ? kDistStep : kFovStep, (d ? camki_ini::kDistMin : camki_ini::kFovMin) - ref,
                              (d ? camki_ini::kDistMax : camki_ini::kFovMax) - ref);
         (d ? s.dist : s.fov) = v == 0.f ? 0.f : ref + v;
-    } else if (row == kReset) {
-        if (dir != 0) return true;
-        s = Set{};
     } else if (row == kPull) {
         s.pull = (int)Step((float)s.pull, dir, 10.f, (float)lockpull::kMin, (float)lockpull::kMax);
         if (s.pull == 0) snprintf(note, cap, "Lock-on pull is the game's own. Saved. Applies within 2 s.");
@@ -128,15 +120,14 @@ inline bool Change(Set& s, int row, int dir, char* note, size_t cap) {
 
 inline const char* Label(int row) {
     static const char* const k[kRowN] = {"Camera left / right", "Camera down / up", "Distance (closer / farther)", "Lens (narrower / wider)",
-                                         "Lock-on strength", "Camera in grabs / finishers", "Rotate camera", "Tilt camera", "Camera floor gap", "Return to default camera"};
+                                         "Lock-on strength", "Camera in grabs / finishers", "Rotate camera", "Tilt camera", "Camera floor gap"};
     return row >= 0 && row < kRowN ? k[row] : "";
 }
 
 // The value column. live = the camera hooks are in (0: the Linux / Proton wait, see Active()).
 inline void ValueText(const Set& s, int row, bool live, char* out, size_t cap) {
-    if (!live && row != kReset && row != kMargin) { snprintf(out, cap, "starts in the world (Linux)"); return; }
+    if (!live && row != kMargin) { snprintf(out, cap, "starts in the world (Linux)"); return; }
     switch (row) {
-        case kReset: snprintf(out, cap, "%s", Any(s) ? "A: reset" : "default"); return;
         case kPull:
             if (s.pull == 0) snprintf(out, cap, "< 0 (default) >");
             else snprintf(out, cap, "< %+d >", s.pull);
@@ -167,7 +158,7 @@ inline const char* Help(int row) {
         case kMargin: return "How close the moved camera (Right / Up offset) may get to floors and walls. Lower = closer, 0 = right up to them. 15 is the default.";
         case kYaw:
         case kPitch: return "Turns the camera around what you look at. 0 degrees is today's camera. A returns to 0. Steps of 5 degrees.";
-        default: return "Left / Right adjusts the selected axis; A / Enter resets it. Zero uses the game camera. Return to default resets the camera rows.";
+        default: return "Left / Right adjusts the selected axis; A / Enter resets it. Zero uses the game camera.";
     }
 }
 

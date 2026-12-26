@@ -6,6 +6,7 @@ int Items(int* out, int cap) {
     if (!IsRushPage(g_uiPages.page)) { g_uiPages.Reset(); g_uiPages.page = uRush; }
     ItemAdd add{out, cap, 0};
     RushItems(add);
+    if (add.n > 0 && add.n < cap && out[add.n - 1] == kItBack && N3ResetHas(RushReset(), g_uiPages.page)) { out[add.n - 1] = N3_RESET_ROW + g_uiPages.page; out[add.n++] = kItBack; }
     return add.n;
 }
 int g_itemsBuf[kMaxRows + 64];
@@ -105,6 +106,7 @@ bool UiAct() {  // true = close the menu
     if (g_sel >= n) g_sel = n - 1;
     const int item = g_itemsBuf[g_sel];
     if (item == kItBack) return UiBack();
+    if (item >= N3_RESET_ROW) { g_confirm = -9; N3ResetPress(RushReset(), item - N3_RESET_ROW, g_msg, sizeof g_msg); return false; }
     if (item == kItListFilter) { CycleListFilter(1); return false; }
     if (const int ra = RushAct(item)) return ra == 2;  // Start closes the menu
     return false;
@@ -131,6 +133,7 @@ void UiFillFooter(char* footer, size_t nf, const int* it, int n) {
     const int item = n ? it[g_sel] : kItBack;
     if (const char* rf = RushFooter(item)) snprintf(footer, nf, "%s", rf);  // g_msg first
     else if (g_msg[0]) snprintf(footer, nf, "%s", g_msg);
+    else if (item >= N3_RESET_ROW) snprintf(footer, nf, "%s", N3ResetHelp(RushReset(), item - N3_RESET_ROW));
     else if (item == kItBack) snprintf(footer, nf, "Return one level. B cancels a confirmation first; B at the root closes.");
 }
 int UiFill(N3PageRow* rows, int cap, char* footer, size_t nf) {
@@ -153,6 +156,7 @@ int UiFill(N3PageRow* rows, int cap, char* footer, size_t nf) {
             lastGroup = grp;
         }
         if (item == kItBack) { add(sel ? cWhite : cGray, sel, "%s Back   B / Esc / Backspace", mk); continue; }
+        if (item >= N3_RESET_ROW) { add(sel ? cWhite : cGray, sel, "%s %s   %s", mk, N3ResetLabel(RushReset(), item - N3_RESET_ROW), N3ResetValue(RushReset(), item - N3_RESET_ROW)); continue; }
         if (item == kItListFilter) { add(sel ? cWhite : cGray, sel, "%s List: %s   A / Left / Right", mk, ListFilterLabel()); continue; }
         char text[sizeof rows[0].text];
         uint32_t c = sel ? cWhite : cGray;

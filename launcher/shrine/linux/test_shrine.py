@@ -1537,7 +1537,7 @@ class SettingsTab(unittest.TestCase):
             return store, page, {(i.section, i.key): i for i in page.items}
         store, page, by = rows()
         picks = [i for i in page.items if i.color_parts and i.key != "OutlineColor" and i.section != "Body"]
-        self.assertEqual((len(picks), picks[0].section), (11, "All"))
+        self.assertEqual((len(picks), picks[0].section), (12, "All"))
         for p in picks:  # the three sliders stand right under their colour
             at = page.items.index(p)
             self.assertEqual([id(i) for i in page.items[at + 1:at + 4]], [id(i) for i in p.color_parts])
@@ -1555,19 +1555,19 @@ class SettingsTab(unittest.TestCase):
         by, _ = singles()
         store.set_value(by["All", "Preset"], "2")
         by, now = singles()
-        self.assertEqual(now, "2 1 1 2 1 1 1 1 1 1 1")
-        self.assertEqual([by[s, "OutlineColor"].value for s in ("KiColor", "KiPulse", "Shockwave", "Slash", "MartialArts", "HandGlow")], ["1"] * 6)
+        self.assertEqual(now, "2 1 1 2 1 1 1 1 1 1 1 1")
+        self.assertEqual([by[s, "OutlineColor"].value for s in ("KiColor", "KiPulse", "Shockwave", "Slash", "MartialArts", "GuardianSpirit", "HandGlow")], ["1"] * 7)
         store.set_value(by["All", "Preset"], "11")
         by, _ = singles()
         store.set_value(by["All", "Hue"], "60")
         by, now = singles()
-        self.assertEqual((now, by["Shockwave", "Hue"].value), ("11 10 10 11 10 10 10 10 10 10 10", "60"))
+        self.assertEqual((now, by["Shockwave", "Hue"].value), ("11 10 10 11 10 10 10 10 10 10 10 10", "60"))
         store.set_value(by["Shockwave", "Preset"], "4")  # one of them afterwards
         by, now = singles()
-        self.assertEqual(now, "0 10 10 11 4 10 10 10 10 10 10")
+        self.assertEqual(now, "0 10 10 11 4 10 10 10 10 10 10 10")
         store.set_value(by["All", "Preset"], "1")
         by, now = singles()
-        self.assertEqual(now, "1 0 0 0 0 0 0 0 0 0 0")
+        self.assertEqual(now, "1 0 0 0 0 0 0 0 0 0 0 0")
         for value, want in (("Red", "#FF3B3B"), ("Gold", "#FFC619"), ("#12ab34", "#12AB34"), ("Rainbow", None), ("nonsense", None), (color_list.OWN, "#33BBFF")):
             press = next(i for c in store.categories for i in c.items if i.key == "ControllerDisplayPressColor")
             press.value = value

@@ -7,14 +7,14 @@
 //   N3OwnsDlcBit(bit): System::HasDLC1 / HasDLC2 share one bitset read (index 8 / 9). Found by its instruction bytes in the image
 //     (any build: 0x605300 on v2.02, 0x58129C on DLC2); the bitset and IsTrial's flag are the RIP targets inside them. A trial is
 //     not owned. 1 owned, 0 not owned, -1 unreadable (a miss is retried after 2 s: the image may still be packed).
-// Pure DLC lock rules (which message for which era): common/boss_catalog.h (n3cat::DlcLockMessage / DlcLockCore).
+// Which DLC a character or a scroll arena belongs to: common/dlc_own.h. Pure DLC lock rules (which message for which era): common/boss_catalog.h (n3cat::DlcLockMessage / DlcLockCore).
 #ifndef N3_DLC_READ_H
 #define N3_DLC_READ_H
 #include <windows.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-#include "dlc_text.h"
+#include "dlc_own.h"
 
 #if defined(__cplusplus)
 #define N3DL_FN static inline
@@ -185,5 +185,15 @@ N3DL_FN int N3BlockAll(const int* block, int n) {
     for (i = 0; i < n; ++i) { if (!block[i]) return N3_BLOCK_NONE; if (block[i] == N3_BLOCK_NOT_OWNED) r = N3_BLOCK_NOT_OWNED; }
     return r;
 }
+// The DLCs that are confirmed not owned, as bits of dlc_own.h. Asked anew once a second. Unreadable = not in it.
+N3DL_FN uint32_t N3DlcShutBits(void) {
+    static volatile LONG bits; static volatile LONG64 at;
+    const LONG64 now = (LONG64)GetTickCount64();
+    if (!at || now - at >= 1000) { bits = (LONG)N3DlcShutOf(N3OwnsDlcBit(8), N3OwnsDlcBit(9)); at = now; }
+    return (uint32_t)bits;
+}
+// N3_BLOCK_*: a character / a Picture Scroll arena that only a DLC the player does not own has
+N3DL_FN int N3ChrDlcBlock(uint32_t chr) { return N3DlcMaskShut(N3ChrDlcMask(chr), N3DlcShutBits()) ? N3_BLOCK_NOT_OWNED : N3_BLOCK_NONE; }
+N3DL_FN int N3ScrollDlcBlock(int record) { return N3DlcMaskShut(N3ScrollDlcMask(record), N3DlcShutBits()) ? N3_BLOCK_NOT_OWNED : N3_BLOCK_NONE; }
 
 #endif

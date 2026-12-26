@@ -47,7 +47,7 @@ static void TpNativeTick(void) {
     case TN_WARP: {
         g_tn.active = 0;
         if (!g_tn.noCover) EntryLsBegin(r);  // the entry loading screen hides the warp (EntryLsTick drops it once the player can move)
-        const int w = Warp(r->p[0], r->p[1], r->p[2], r->p[3], 1);
+        const int w = PcWarp(r->p[0], r->p[1], r->p[2], r->p[3]);
         if (!w) { Log("ENTER %s: arena warp failed; entry cancelled", r->id); EntryLs(0, "warp failed"); return; }
         Log("ENTER %s: %s at %.0f %.0f %.0f (+%lu ms); the mission's own script brings the boss (the tool's entry: Training is off)", r->id,
             g_tn.arenaOnly ? "in the arena, no boss wait (arena only)" : "native arena warp", r->p[0], r->p[1], r->p[2], now - g_tn.t0);

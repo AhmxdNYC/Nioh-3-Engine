@@ -43,10 +43,10 @@ static uint32_t ElMix(uint32_t x) { x *= 2654435761u; x ^= x >> 15; x *= 2246822
 #define ElFieldOk(i) (kElTier[(i)] <= 2)
 // pick a roster row from random word r; set 0 = field bosses only (tier 1/2; falls back to all when there are none), 1 = all
 static int ElPick(uint32_t r, int set) {
-    int n = 0; for (int i = 0; i < EL_N; ++i) if ((set || ElFieldOk(i)) && !AddBlocked(kEl[i].chr)) ++n;
+    int n = 0; for (int i = 0; i < EL_N; ++i) if ((set || ElFieldOk(i)) && !AddBlocked(kEl[i].chr) && !DlcShut(kEl[i].chr)) ++n;
     if (!n) { n = EL_N; set = 1; }
     int k = (int)(r % (uint32_t)n);
-    for (int i = 0; i < EL_N; ++i) if ((set || ElFieldOk(i)) && !AddBlocked(kEl[i].chr)) { if (!k--) return i; }
+    for (int i = 0; i < EL_N; ++i) if ((set || ElFieldOk(i)) && !AddBlocked(kEl[i].chr) && !DlcShut(kEl[i].chr)) { if (!k--) return i; }
     return 0;
 }
 // command argument: 1..EL_N = roster row, 0 = random, > 1000 = raw character id. Returns the chr, 0 = bad; *row = roster row or -1.
@@ -254,7 +254,7 @@ static int ElCountAs(int kind, uint32_t file, unsigned sqflags, int extraHuman) 
 static int g_el_map2 = -1;   // 1 = on the DLC 2 map, 0 = on another one, -1 = map unknown (every camp counts, as before)
 static int ElCampHere(int c) { return g_el_map2 < 0 || (c >= EL_CAMP2) == (g_el_map2 != 0); }
 static int ElKindOf(uint32_t k) { if (ElKindFixYokai(k)) return 0; if (k == 367292u) return 1; /* Rebel Ronin of DLC 1, was "ambiguous" */ for (int q = 0; q < EL_NKIND; ++q) if (kElKindKey[q] == k) return kElKindVal[q]; return DlcKind(k); }   // 0 yokai, 1 human, 2 excluded (unknown = excluded)
-static int ElTypeOk(uint32_t t, int human) { if (AddBlocked(t)) return 0; const int kd = ElKindOf(t); return human ? kd == 1 : kd == 0; }
+static int ElTypeOk(uint32_t t, int human) { if (AddBlocked(t) || DlcShut(t)) return 0; const int kd = ElKindOf(t); return human ? kd == 1 : kd == 0; }
 #include "found_groups.h" // groups that are on no list
 #include "blacklist.h"   // [Spawns] AddBlacklist: never added
 #include "spawn_seed.h"   // spawn codes: a world or one encounter as a short text
@@ -826,7 +826,7 @@ static const char* ElPlTag(const PlOut* o, int k) { return o->brute && k == o->n
 // one add event: the plan for the group whose members are in g_el_nat. n = how many, max = the most (a brute comes on top)
 static void ElPlan(int owner, int human, int base, int live, int n, int max, float mx, float mz, PlOut* o) {
     uint32_t pool[64]; PlReq r; memset(&r, 0, sizeof r); r.rnd = ElRndP; r.human = human; r.base = base; r.size = live; memcpy(r.nat, g_el_nat, sizeof r.nat); r.nnat = g_el_nn; r.pool = pool; r.np = ElHumPool(mx, mz, pool, 64, human); r.n = n; r.max = max;
-    r.brute = g_el_brute; r.sigPct = g_el_sig; r.anyPct = g_el_any; r.dlc = ElDlcOn(); r.wAmbush = g_el_ninjasq; r.wRitual = g_el_caster; r.sq3Pct = g_el_ninjasq3; r.latePct = base ? 0 : g_lw_pct;
+    r.brute = g_el_brute; r.sigPct = g_el_sig; r.anyPct = g_el_any; r.dlc = ElDlcOn(); r.shut = g_dlc_shut; r.wAmbush = g_el_ninjasq; r.wRitual = g_el_caster; r.sq3Pct = g_el_ninjasq3; r.latePct = base ? 0 : g_lw_pct;
     for (int i = 0; i < EL_NNINJA; ++i) { int nat = 0, rec = 0; for (int j = 0; j < r.np; ++j) nat |= pool[j] == kElNinja[i]; for (int j = 0; j < 6; ++j) rec |= g_el_nrecent[j] == kElNinja[i]; r.nw[i] = !ElTypeOk(kElNinja[i], 1) ? 0 : (rec ? 1 : 4) * (nat ? g_el_nnatw : 1); }
     SdRegion(ElRegionSeed(), CurWorld(), mx, mz, r.rw, r.here);   // who belongs to this stretch of land
     PlRun(&r, o);
@@ -1026,7 +1026,8 @@ static void ElTick(void) {
     if (noAdd) { missed = 1; LwReset(); if (g_elq_n || g_ai_cur) AiSpawnDrop(); g_elq_n = 0; g_el_cur_camp = -1; return; }   // nothing is rolled, and nothing queued before the scroll began may appear in it
     if (!g_el_camps) { missed |= AiLoading(); return; }   // a load while the switch is off counts once it is on again
     // one enemy at a time goes to the summon service (ai_host.h), the next when the game has taken it
-    { int w_ = 0; for (int q = 0; q < g_elq_n; ++q) { if (AddBlocked(g_elqa[q].chr)) { ElLog("queued type %u is never added -> dropped", g_elqa[q].chr); continue; } if (w_ != q) g_elqa[w_] = g_elqa[q]; ++w_; } g_elq_n = w_; }   // the last gate, whatever list a type came from
+    { int w_ = 0; for (int q = 0; q < g_elq_n; ++q) { if (AddBlocked(g_elqa[q].chr)) { ElLog("queued type %u is never added -> dropped", g_elqa[q].chr); continue; }
+        if (DlcShut(g_elqa[q].chr)) { const uint32_t s = g_elqa[q].add ? SdInstead(g_elqa[q].chr, g_elqa[q].camp, g_elqa[q].ps) : 0; ElLog("queued type %u is from a DLC that is not owned -> %u", g_elqa[q].chr, s); if (!s || DlcShut(s)) continue; g_elqa[q].chr = s; } if (w_ != q) g_elqa[w_] = g_elqa[q]; ++w_; } g_elq_n = w_; }   // the last gate, whatever list a type came from
     int qi = -1;   // 2026-12-21: a spot with no walkable sample within 40 m is not spawned yet: it waits in the queue until you have been near it
     if (g_elq_n && g_el_cur_camp < 0 && !g_ai_cur && AiStop() >= 0 && !AiLoading() && !MrHold(GetTickCount64())) {
         if (g_elj.on) { for (int q = 0; q < g_elq_n && qi < 0; ++q) if (g_elqa[q].add != 2 && g_elqa[q].chr == g_elj.chr && g_elqa[q].camp == g_elj.camp && !memcmp(g_elqa[q].p, g_elj.plan, 12)) qi = q; if (qi < 0) g_elj.on = 0; }   // the search goes on for the same one

@@ -6,7 +6,7 @@
 #include "../common/d3dpso.h"
 #include "../n3engine/src/core_api.h"
 #include "../shared/abi/pso_abi.h"
-#include "../shared/fs_ctx_keys.h"
+#include "../common/shader_set_name.h"
 
 namespace fshot {
 namespace {
@@ -14,8 +14,7 @@ namespace {
 constexpr int kMaxSets = 16;
 constexpr const char* kOwner = "FpsShaders";
 struct Set {
-    char name[N3FS_HOT_NAME_MAX + 1] = {};
-    char key[48] = {};       // fs.hot.<name>
+    char name[N3_SHADER_SET_NAME_MAX + 1] = {};
     volatile long on = 0;    // the tool's bind gate, read per bind
     volatile int64_t altBinds = 0;
     int onFiles = 0, offFiles = 0;
@@ -25,6 +24,7 @@ Set g_sets[kMaxSets];
 int g_n = 0;
 fsswap::StartInfo g_i;
 const N3PsoApi* g_pso = nullptr;
+const N3PsoSwitchApi* g_sw = nullptr;  // the sets' switches, in the same tool
 fsplan::Store g_store("HOT");
 std::unordered_set<const void*> g_filed;  // PSOs with a twin (each holds our reference, so an address is never reused)
 SRWLOCK g_filedLock = SRWLOCK_INIT;
@@ -119,8 +119,7 @@ void IndexSets(const std::wstring& folder) {
         int k = 0;
         for (const wchar_t* c = sd.cFileName; *c && k < MAX_PATH - 1; ++c) a[k++] = *c < 0x7F ? (char)*c : '_';
         a[k] = 0;
-        N3FsHotName(a, s.name);
-        N3FsHotKey(a, s.key);
+        N3ShaderSetName(a, s.name);
         bool dup = false;
         for (int i = 0; i < g_n; ++i) dup = dup || !strcmp(g_sets[i].name, s.name);
         if (dup) {
@@ -140,7 +139,7 @@ void IndexSets(const std::wstring& folder) {
     FindClose(h);
 }
 
-// The live switches: fs.hot.<set> (any writer) and [Mods] FpsShaders (0 = the game's own PSOs in every set).
+// The live switches: the Pso tool's service "psoswitch" (anybody sets them) and [Mods] FpsShaders (0 = the game's own PSOs in every set).
 DWORD WINAPI Poll(void*) {
     bool routed = true;
     for (;; Sleep(100)) {
@@ -150,7 +149,8 @@ DWORD WINAPI Poll(void*) {
         }
         for (int i = 0; i < g_n; ++i) {
             Set& s = g_sets[i];
-            const long want = g_i.core->ctx_get(s.key, s.on) != 0;
+            const int now = g_sw ? g_sw->get(s.name) : -1;
+            const long want = now < 0 ? s.on : now;
             if (want == s.on) continue;
             InterlockedExchange(&s.on, want);
             LOG("set '%s' -> %s (%ld twin(s), %ld failed; twin binds so far %lld)", s.name, want ? "ON" : "OFF", (long)s.twins, (long)s.fails,
@@ -177,7 +177,8 @@ bool Start(const fsswap::StartInfo& info, const N3PsoApi* pso) {
         return false;
     }
     g_pso->bind_route(kOwner, 1);
-    for (int i = 0; i < g_n; ++i) g_i.core->ctx_set(g_sets[i].key, g_sets[i].on);
+    g_sw = static_cast<const N3PsoSwitchApi*>(N3SvcGet(g_i.core, N3_PSOSWITCH_SVC, 1));
+    for (int i = 0; g_sw && i < g_n; ++i) g_sw->add(g_sets[i].name, g_sets[i].on, kOwner);
     LOG("DIAGNOSTIC ON - %d shader set(s) from %ls get twin PSOs; the live switch (LiveCtl 'Hot.<set> = 0/1') picks which one is bound. "
         "A/B testing only: never play with ShaderHot on.", g_n, folder.c_str());
     if (HANDLE h = CreateThread(nullptr, 0, Poll, nullptr, 0, nullptr)) CloseHandle(h);

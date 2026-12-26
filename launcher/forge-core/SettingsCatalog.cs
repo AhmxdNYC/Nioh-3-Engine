@@ -18,6 +18,7 @@ namespace Shrine {
     //   "forgeUses" {"reportUrl": ["Section.Key", ...]}: settings that Mod Forge itself reads or writes, by what it uses them for; older names after it
     //   "reportAreas" {"stream": {...}}: what belongs to an area of a report (ReportIndex.cs): "settings" that say something about it, "tags": first
     //               words of log lines of any mod, "words": first words of the lines of this mod's own log, "X*" for every word that begins so. The order counts.
+    //   "resetKeeps" ["Section.Key"]: what "Reset all mods" leaves alone: the switch for the whole mod, share codes, names, a recording that runs
     // and in a row of "settings" or of a page:
     //   "choiceLabels"      {"0": "0 — Off"}: the words for its choices
     //   "forgeExperimental" what "experimental" is in Mod Forge, when the menu in the game says something else
@@ -80,6 +81,9 @@ namespace Shrine {
         internal static Block TwinOf(string stem, string section, string key) {
             return Find(twins, stem, section, key);
         }
+
+        static readonly Lazy<HashSet<string>> keeps = new Lazy<HashSet<string>>(() => new HashSet<string>(Mods.SelectMany(m => m.Texts("resetKeeps").Select(k => m.Stem + "\n" + k)), StringComparer.OrdinalIgnoreCase));
+        internal static bool KeepsAtReset(string stem, string section, string key) { return keeps.Value.Contains(stem + "\n" + section + "." + key); }
 
         // The settings that Mod Forge uses for this, each as { "Section", "Key" }, the present name first. Never empty: a use that no mod declares is
         // a mistake in the build, and must not pass for "nothing set" (one of them says what a report has to leave out).

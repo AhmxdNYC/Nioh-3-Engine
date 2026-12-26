@@ -61,7 +61,7 @@
 #include <stdint.h>
 #include "n3svc.h"
 
-#define N3_SECTIONS_VERSION 3u  // v2: N3SectionRow.anchor, N3SEC_DIR_RESET; v3: N3SectionRowV3, caps, revision .. title
+#define N3_SECTIONS_VERSION 4u  // v2: N3SectionRow.anchor, N3SEC_DIR_RESET; v3: N3SectionRowV3, caps, revision .. title; v4: N3SEC_ROW_NOT_DEFAULT
 #define N3_SECTIONS_TABLE_MIN 1u
 #define N3SECTIONS_SVC_PREFIX "section."
 #define N3SECTIONS_MAX_ROWS 48u
@@ -79,6 +79,7 @@ enum {
     // v3 (an older host ignores them, so the value text still says it in words: "  * changed", "  * restart to apply")
     N3SEC_ROW_CHANGED = 16u,  // differs from what the game started with
     N3SEC_ROW_RESTART = 32u,  // changed, and works only from the next start of the game
+    N3SEC_ROW_NOT_DEFAULT = 128u,  // v4: a row with N3SEC_ROW_RESET that is not at its shipped default now ("Reset all mods" counts these)
     N3SEC_ROW_DISABLED = 64u  // cannot be changed now: shown and selectable, but the host sends no press (one drawn a frame earlier
                               // may still come: the provider refuses it too). value = the short reason,
                               // what / help = the long one. Usually with N3SEC_ROW_DIM. A reset is still sent

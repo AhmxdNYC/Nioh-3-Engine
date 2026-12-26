@@ -11,7 +11,10 @@ inline int ArtWith(const Run& r, int weapon) {
     for (int pass = 0; pass < 2; ++pass) for (int d = weapon * kArtsEach; d < (weapon + 1) * kArtsEach; ++d) if (pass ? !r.blocked[d] : r.rank[d] > 0) return d;
     return -1;
 }
-inline const char* TraitWords(const Item& t) { const int i = TraitOf(t); return i >= 0 ? TraitAt(i).text : t.kind == kItArmour ? t.text : "No special trait."; }
+inline const char* TraitWords(const Item& t) {
+    if (t.kind == kItArmour) { const int a = ArmourTraitOf(t); return a >= 0 ? ArmourTraitAt(a).text : t.text; }
+    const int i = TraitOf(t); return i >= 0 ? TraitAt(i).text : "No special trait.";
+}
 inline void ArtRow(n3run::PickFace& f, int art, const char* what, const Combos& c) {
     if (art < 0) return;
     snprintf(f.foot, sizeof f.foot, "%s: %s", what, DefAt(art).name); snprintf(f.keys, sizeof f.keys, "%s", ComboOf(c, DefAt(art).skillId));
@@ -39,7 +42,7 @@ inline n3run::PickFace GearFace(const Run& r, int place, const Combos& c) {  // 
     f.kind = place ? n3run::kPkPlain : n3run::kPkBuff; f.icon = IconOf(t);
     snprintf(f.tag, sizeof f.tag, "%s", place ? "Keep" : "Take");
     snprintf(f.right, sizeof f.right, "%s", place ? "You wear this" : free ? "Second weapon" : t.kind == kItWeapon ? WeaponName(t.weapon) : SlotName(r.drop.slot));
-    snprintf(f.name, sizeof f.name, "%s", t.name);
+    ThingName(t, f.name, sizeof f.name);
     if (free) snprintf(f.text, sizeof f.text, "%s, level %d. You keep the %s too.", WeaponName(t.weapon), (int)t.level, WeaponName(r.weapon[StyleOf(t.weapon)].weapon));
     else snprintf(f.text, sizeof f.text, "Level %d. %.80s", (int)t.level, TraitWords(t));
     const int art = !place && t.kind == kItWeapon && t.weapon != WornFor(r).weapon ? ArtWith(r, t.weapon) : -1;  // the same type keeps the arts it has, on their buttons

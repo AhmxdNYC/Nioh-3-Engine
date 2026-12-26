@@ -25,7 +25,7 @@
 #include "n3svc.h"
 
 #define N3_COMBAT_SVC "combat"
-#define N3_COMBAT_VERSION 8  // 5: N3RushCfg.kiPct; 6: the endless run (run_plan .. run_rule); 7: fight_round; 8: run_attackers
+#define N3_COMBAT_VERSION 9  // 5: N3RushCfg.kiPct; 6: the endless run (run_plan .. run_rule); 7: fight_round; 8: run_attackers; 9: human_boss, ki_floor
 
 #define N3CTX_FIGHT_ROUND "combat.round"  // v7: written by fight_round
 
@@ -269,6 +269,13 @@ typedef struct N3CombatApi {
     // 0 = as the game has it (one after the other). None starts while the player is being hit (2.5 s at most) or within 0.3 s of another one. A boss never waits. Valid while the
     // list's lease lives and until a load: send it after each run_set. 1 = it works, 0 = no list of this owner, or not on this game version.
     int (*run_attackers)(const char* owner, int n);
+    // ---- v9 (check N3_SVC_HAS(api, N3CombatApi, ki_floor)). Any thread. What a mod knows or changed about an enemy, for whoever measures the fight.
+    // Nobody said anything = 0 / the game's own floor.
+    int (*human_boss_set)(uint64_t actor, int on);  // this actor is a human boss (a composed one). Take it back when he is gone. 1 = kept
+    int (*human_boss)(uint64_t actor);
+    // the Ki floors other than the game's: ki = the enemy's Ki struct (state + 0x98). The whole list each time, n 0 = none. Returns how many are kept
+    int (*ki_floors_set)(const uint64_t* ki, const float* floor, int n);
+    float (*ki_floor)(uint64_t ki, float stock);    // the floor the game uses for this enemy; stock when nobody changed it
 } N3CombatApi;
 N3_SVC_ASSERT_HDR(N3CombatApi);
 #endif

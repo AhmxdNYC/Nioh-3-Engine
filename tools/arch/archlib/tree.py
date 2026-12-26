@@ -10,8 +10,8 @@ import re
 import subprocess
 from pathlib import Path
 
-# what the engine reads: everything under mod/, and the tables that say who owns what
-SCOPE = ("mod/", "tools/fastrel/owners.json")
+# what the engine reads: everything under mod/, the tables that say who owns what, and the list of approved links
+SCOPE = ("mod/", "tools/fastrel/owners.json", "tools/arch/mod_links.json")
 NO_WINDOW = 0x08000000 if os.name == "nt" else 0  # no console flashes up when the UI (no console of its own) runs git
 
 
@@ -44,6 +44,7 @@ class Tree:
 
     def __init__(self, label, files, reader):
         self.label = label
+        self.old = False  # True: a commit, not what is being worked on
         self.files = sorted(f for f in files if in_scope(f) and not built(f))
         self._reader = reader
         self._text = {}
@@ -287,7 +288,9 @@ class Repo:
                 if kind == "blob":
                     ent[f] = blob
         dirty = set(git(self.root, "diff", "--no-renames", "--name-only", "-z", sha, "--", *SCOPE).split("\0"))
-        return self._tree(ref, ent, set(ent) - dirty)
+        t = self._tree(ref, ent, set(ent) - dirty)
+        t.old = True
+        return t
 
     def commit(self, ref):
         try:

@@ -165,35 +165,6 @@ int main(void) {
       BiNearAdd(l, &n, 3, 0.0f, 9, 0x90); assert(l[0].key == 9 && l[0].g == 0x90 && l[2].key == 2);
       BiNearAdd(l, &n, 3, nan, 7, 0x70); BiNearAdd(l, &n, 3, -1.0f, 8, 0x80); assert(n == 3 && l[0].key == 9);
       int m = 0; BiNearAdd(l, &m, 0, 1.0f, 1, 1); assert(m == 0); }
-    // TASK #154173: reward probe pure parts
-    {   uint32_t tiers[7] = {100, 101, 102, 0, 104, 105, 106};
-        assert(BiRpTier(100, tiers) == 0 && BiRpTier(102, tiers) == 2 && BiRpTier(106, tiers) == 6);
-        assert(BiRpTier(0, tiers) == -1);         // an empty tier slot never matches table 0
-        assert(BiRpTier(0x8E832, tiers) == -1);   // override / special table
-        uint64_t last = 0; int left = 2;
-        assert(BiRpWatch(0, 0x1000, 1, &last, &left, 1) == 0);
-        assert(BiRpWatch(0x1000, 0x1000, 0, &last, &left, 1) == 1 && left == 2 && last == 0);  // inserted: no budget spent
-        assert(BiRpWatch(0x2000, 0x1000, 0, &last, &left, 1) == 0 && left == 2);                // not a boss
-        assert(BiRpWatch(0x3000, 0x1000, 1, &last, &left, 0) == 0 && left == 2);                // roll hook never spends
-        assert(BiRpWatch(0x3000, 0x1000, 1, &last, &left, 1) == 2 && left == 1 && last == 0x3000);
-        assert(BiRpWatch(0x3000, 0x1000, 1, &last, &left, 0) == 2 && left == 1);                // same kill: roll / amrita lines
-        assert(BiRpWatch(0x3000, 0x1000, 1, &last, &left, 1) == 2 && left == 1);
-        assert(BiRpWatch(0x4000, 0x1000, 1, &last, &left, 1) == 2 && left == 0);
-        assert(BiRpWatch(0x5000, 0x1000, 1, &last, &left, 1) == 0 && left == 0);                // budget spent
-        assert(BiRpWatch(0x1000, 0x1000, 1, &last, &left, 1) == 1);                             // ours is always logged
-        assert(BiRpWatch(0x1000, 0, 1, &last, &left, 1) == 0);                                  // handle gone: address not ours
-        static uint8_t items[3 * BI_RP_ITEM_STRIDE]; uint16_t ids[2]; unsigned n = 9;
-        for (int i = 0; i < 3; ++i) { items[i * BI_RP_ITEM_STRIDE] = (uint8_t)(0x51 + i); items[i * BI_RP_ITEM_STRIDE + 1] = 0x2B; }
-        uint64_t b = A(items[0]);
-        assert(BiRpItems(FakeRd, 0, 0, ids, 2, &n) && n == 0);                          // empty list
-        assert(BiRpItems(FakeRd, b, b, ids, 2, &n) && n == 0);
-        assert(BiRpItems(FakeRd, b, b + 3 * BI_RP_ITEM_STRIDE, ids, 2, &n) && n == 3 && ids[0] == 0x2B51 && ids[1] == 0x2B52);  // max 2 copied, 3 counted
-        assert(!BiRpItems(FakeRd, b, b + 3 * BI_RP_ITEM_STRIDE - 1, ids, 2, &n) && n == 0);  // misaligned
-        assert(!BiRpItems(FakeRd, b + BI_RP_ITEM_STRIDE, b, ids, 2, &n));                // end before begin
-        assert(!BiRpItems(FakeRd, 0, b, ids, 2, &n));
-        assert(!BiRpItems(FakeRd, b, b + (uint64_t)(BI_RP_MAX_ITEMS + 1) * BI_RP_ITEM_STRIDE, ids, 2, &n));  // too long
-        g_bad = b + BI_RP_ITEM_STRIDE; assert(!BiRpItems(FakeRd, b, b + 3 * BI_RP_ITEM_STRIDE, ids, 2, &n)); g_bad = 0;  // read fault
-    }
     // #154174 two bars: separate fake id ranges, fight bar on top, a lone bar in slot 0, hide rebuilds while the other lives
     for (uint32_t n = 0; n < 0x3000; ++n) { uint32_t i2 = BiBar2Id(n), i1 = 0x7FFF0001u + (n & 0xFFFu); assert(i2 != i1 && (i2 & 0xFFFF0000u) == 0x7FFF0000u && i2 >= BI_BAR2_ID0 && i2 <= 0x7FFF2FFFu); }
     { uint32_t o[3];

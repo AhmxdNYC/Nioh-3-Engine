@@ -147,6 +147,7 @@ void RowLabel(int id, char* out, int cap) {
     else if (id == kBossRushRow) snprintf(out, (size_t)cap, "Boss Rush");
     else if (id == kCarnageRow) snprintf(out, (size_t)cap, "Carnage Select");
     else if (id == kSavesTabRow) snprintf(out, (size_t)cap, "Saves");
+    else if (id == kHudLayoutTabRow) snprintf(out, (size_t)cap, "HUD layout");
     else if (id == kFrameMeterTabRow) snprintf(out, (size_t)cap, "Frame Meter");
     else if (id == kColorFiltersTabRow) snprintf(out, (size_t)cap, "Color Filter");
     else if (id == kCamKiTabRow) snprintf(out, (size_t)cap, "Camera Customization");
@@ -161,7 +162,7 @@ void RowLabel(int id, char* out, int cap) {
         const int idx = id - kHotkeyRowFirst;
         snprintf(out, (size_t)cap, "%s", idx < hotkeys::Count() ? hotkeys::g_entries[idx].action.c_str() : "hotkey");
     }
-    else if (id == kResetPageRow) snprintf(out, (size_t)cap, "Reset to defaults");
+    else if (ResetRowOf(id) >= 0) snprintf(out, (size_t)cap, "%s", resetcalc::Text(ResetRowOf(id), N3RESET_LABEL));
     else if (id == kShareDataRow) snprintf(out, (size_t)cap, "Share data");
     else if (id == kModsTabRow || (id >= kModTabFirst && id < kModTabFirst + kModTabMax)) snprintf(out, (size_t)cap, "%s", TabName(id));
     else if (id >= kModsOnFirst && id < kModsOnFirst + kModsOnMax)

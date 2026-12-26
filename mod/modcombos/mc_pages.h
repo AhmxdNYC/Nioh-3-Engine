@@ -51,6 +51,7 @@ static void McpRows(N3Pk* k, int page, N3PkSink* s) {
             McpCombo(s, i, &c, all);
         }
     }
+    n3pk_reset_row(s, k, 1);
 }
 static void McpAct(N3Pk* k, int page, int id, uint32_t a) {
     (void)k; (void)page;

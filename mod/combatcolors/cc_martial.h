@@ -20,7 +20,7 @@ static struct { volatile LONG id; const AoSkillName* s; } g_ma_say[CCMA_SAID]; s
 
 static DWORD WINAPI CcMaSearch(void* p) {
     int n[ANS_N]; AoOffs o; (void)p; const int ok = AoFindOffsets(&o, n); if (ok) g_ma_offs = o;
-    InterlockedExchange(&g_ma_state, ok ? 1 : 2); Log("MARTIAL ARTS: %s (%d %d)", ok ? "ready" : "not found on this game version, their effects stay as they are", n[ANS_SKILL], n[ANS_ROWID]);
+    InterlockedExchange(&g_ma_state, ok ? 1 : 2); Log("MARTIAL ARTS, GUARDIAN SPIRIT: %s (%d %d)", ok ? "ready" : "the place of the move was not found on this game version, their effects stay as they are", n[ANS_SKILL], n[ANS_ROWID]);
     return 0;
 }
 static void CcMaFind(void) {  // once, not on the game's thread

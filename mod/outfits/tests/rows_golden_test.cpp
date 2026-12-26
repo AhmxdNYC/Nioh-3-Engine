@@ -4,6 +4,7 @@
 #define _CRT_SECURE_NO_WARNINGS
 #include <cstdlib>
 #include <string>
+#include "../../common/tests/reset_fake.h"
 #include "../outfits_help.h"
 #include "rows_scenarios.h"
 
@@ -40,6 +41,8 @@ int main(int argc, char** argv) {
     if (argc < 2) return 2;
     FILE* f = nullptr;
     if (tmpfile_s(&f) || !f) return 2;
+    static const N3ResetOwner owner = {sizeof owner, 0, "Outfits", "Outfits", nullptr, ofpage::OutfitsDiffer, ofpage::OutfitsReset, nullptr};
+    ofpage::g_reset = {fakereset::Api(), fakereset::Api()->add(&owner), &owner};
     static New n;
     scen::Run(n, f, argv[1]);
     std::string now;

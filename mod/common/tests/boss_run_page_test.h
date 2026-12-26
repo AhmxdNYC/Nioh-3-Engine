@@ -6,6 +6,7 @@
 #pragma once
 #include <algorithm>
 #include <map>
+#include "reset_fake.h"
 using namespace bossrush;
 static int g_checks, g_failed;
 #define CHECK(c) do { ++g_checks; if (!(c)) { ++g_failed; printf("FAIL line %d: %s\n", __LINE__, #c); } } while (0)
@@ -32,7 +33,7 @@ static void Look(const char* name) {  // the page the player is on now
     for (int i = 0; i < n; ++i) {
         CHECK(here.insert(it[i]).second);  // no row twice
         g_seen.insert(it[i]);
-        if (it[i] == kItBack || it[i] == kItListFilter) continue;
+        if (it[i] == kItBack || it[i] == kItListFilter || it[i] >= N3_RESET_ROW) continue;
         char text[112] = ""; uint32_t color = 0;
         const bool ok = RushRowText(it[i], false, " ", text, sizeof text, &color) && text[0] && strcmp(text, "  ?");
         const char* foot = RushFooter(it[i]);

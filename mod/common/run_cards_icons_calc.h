@@ -92,6 +92,11 @@ inline const PickIconOf* PickIconTable(int* n) {
         {"twinsouls", kIcCore}, {"married", kIcOdachi}, {"dulledge", kIcSword}, {"numbhands", kIcGlove}, {"nevertwice", kIcSwap}, {"thousandcuts", kIcTalons}, {"forbiddenart", kIcScroll}, {"bloodarts", kIcDrop},
         {"threemasks", kIcMask}, {"hungrycore", kIcCore}, {"endlesspouch", kIcPouch}, {"roninsvow", kIcOdachi}, {"shadowsvow", kIcStar}, {"restless", kIcSwap}, {"whirlwind", kIcWind},
         {"lastsamurai", kIcOdachi}, {"eclipse", kIcMoon}, {"hungryghost", kIcFang},
+        {"secondskin", kIcShield}, {"braceswarm", kIcShield}, {"stoicguard", kIcShield},
+        {"shatter", kIcBroken}, {"windtaker", kIcWind}, {"heavyhands", kIcFist},
+        {"deeproots", kIcHeart}, {"bloodfeast", kIcHeart}, {"titansheart", kIcHeart},
+        {"yokaiecho", kIcCore}, {"soulharvest", kIcCore}, {"corefury", kIcCore},
+        {"spiritstart", kIcStar}, {"spiritpulse", kIcPulse}, {"spiritwell", kIcFlame}, {"spiritkill", kIcStar}, {"glasscrown", kIcSkull},
         // the trainings of My build
         {"t_arts", kIcScroll}, {"t_killki", kIcWind}, {"t_killheal", kIcHeart}, {"t_crowd", kIcSkull}, {"t_first", kIcFist}, {"t_swap", kIcSwap}, {"t_low", kIcFang}, {"t_ki", kIcPulse},
     };

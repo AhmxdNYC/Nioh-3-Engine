@@ -598,12 +598,12 @@ int main(){
  g_ftHooked=true;
  const double shipped[]={100,100,0,0,400,1.6,2,0,0,0,200};  // #137035 human settings
  for(int w=0;w<11;++w) for(int j=0;j<4;++j) SoulTune(w,1,nullptr);
- SoulTune(21,1,nullptr);const double fast=SoulTune(21,0,nullptr);SctResetPage(true);check(SoulTune(21,0,nullptr)==fast);  // the other page's value stays
- SctResetPage(false);check(SoulTune(21,0,nullptr)==0);SoulTune(33,1,nullptr);SoulTune(34,1,nullptr);SctResetPage(false);check(g_fastSpawnSide==0&&g_fastEarlyF==0);  // also the last rows
+ SoulTune(21,1,nullptr);const double fast=SoulTune(21,0,nullptr);check(SctDiffer(false)>0);SctReset(true);check(SoulTune(21,0,nullptr)==fast&&SctDiffer(true)==0);  // the other page's value stays
+ SctReset(false);check(SoulTune(21,0,nullptr)==0);SoulTune(33,1,nullptr);SoulTune(34,1,nullptr);SctReset(false);check(SctDiffer(false)==0);check(g_fastSpawnSide==0&&g_fastEarlyF==0);  // also the last rows
  for(int w=0;w<11;++w) check(std::fabs(SoulTune(w,0,nullptr)-shipped[w])<.001);
  check(ini[L"SealExitRevealMs"]==L"100"&&ini[L"SealExitSmokeFwd"]==L"100"&&ini[L"FormHideDelayMs"]==L"400");
  check(g_ghostOn==1&&g_sieMinMs==0&&g_exitOnHelperMs==0&&g_exitEndPct==100&&ini[L"SealExitEndPct"]==L"100"&&g_exitAfterShotMs==0&&ini[L"SealExitAfterShotMs"]==L"0");  // TASK #135613 / #136113 rows reset to the shipped ini
- g_ftHooked=false;g_sealMul=0;g_tailMul=0;SctResetPage(true);
+ g_ftHooked=false;g_sealMul=0;g_tailMul=0;SctReset(true);
  check(g_sealMul==0&&g_tailMul==0&&ini[L"SealSpeed"]==L"1.6"&&ini[L"SealTailSpeed"]==L"2.0");
  {// TASK #137000: soul core overlay row (default OFF since public 1.8.47, user 2026-11-26; A flips, Left OFF, Right ON, saved) and the S / T / TM tag
   ini.clear();g_scOverlay=-1;check(!ScOverlayOn());char tx[512];uint32_t co=0;

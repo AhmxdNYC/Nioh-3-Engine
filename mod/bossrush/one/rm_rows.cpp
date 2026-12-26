@@ -61,7 +61,10 @@ const char* DlcLockMission(uint32_t id) {
     if (era < 0) return nullptr;
     return rcore::DlcLockMessage(era, OwnsDlcBit(8), OwnsDlcBit(9));
 }
-const char* DlcLockForRow(int row) { return DlcLockMission(MissionIdOfRow(row)); }
+const char* DlcLockForRow(int row) {
+    if (row >= 0 && (size_t)row < g_rows.size() && g_rows[(size_t)row].route == rcore::kE) return N3ScrollDlcWhy(g_rows[(size_t)row].emakiIndex, OwnsDlcBit(8), OwnsDlcBit(9));
+    return DlcLockMission(MissionIdOfRow(row));
+}
 namespace {
 struct Unhide {
     uint64_t addr;

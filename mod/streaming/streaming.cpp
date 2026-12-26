@@ -2,7 +2,7 @@
 // (Inflate), trace prefetch (PF), the boot-time IO patches (TSY / SH), the load-memory sweeper (LM) and the load measurements
 // (LoadStats / LoadGates / ReadProbe). Everything starts from here: own settings file (Nioh3Streaming.ini), own log
 // (Nioh3Streaming.log), own byte-pattern table (rvas.json -> rvas_gen.h). This DLL calls no other mod. With EngineFix present it
-// reads three Core values of it (shared/ef_ctx_keys.h, st_boot_calc.h): when its patches are in, its worker cap, its loader cap.
+// reads three keys of Core's service "start" (shared/abi/start_abi.h, st_boot_calc.h): when its patches are in, its worker cap, its loader cap.
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -17,7 +17,7 @@
 #include "../shared/abi/probe_abi.h"
 #include "../shared/abi/sections_abi.h"
 #include "../shared/abi/streaming_abi.h"
-#include "../shared/ef_ctx_keys.h"
+#include "../shared/abi/start_abi.h"
 #include "../shared/gamerva.h"
 #include "../shared/known_build.h"
 #include "../shared/loader_ctx.h"
@@ -94,7 +94,7 @@ void WaitForCode(const ioctx::Ctx& io, stboot::WorkerCap& cap) {
     DWORD first = 0;
     bool ready = false;
     auto boot = [&] {
-        const bool capChanged = cap.Update(Ctx(N3CTX_EF_BOOT, N3EF_BOOT_NONE), Ctx(N3CTX_EF_WORKER_CAP, 0));
+        const bool capChanged = cap.Update(Ctx(N3CTX_START_STAGE, N3START_NONE), Ctx(N3CTX_START_WORKER_CAP, 0));
         if (pending) pending = bootio::BootTry(io, cfg, cap.cap, logical, ready);
         if (capChanged) bootio::WcSettled(io, cap.cap, cap.final);
     };
@@ -120,9 +120,9 @@ void WaitForEngineFix(const ioctx::Ctx& io, stboot::WorkerCap& cap) {
     N3PluginsWait plugins(g_core, "Streaming");  // they check the game's own code while they start, and EngineFix's own patches wait for them too
     DWORD t0 = GetTickCount();
     for (;;) {
-        const bool loaderDone = Ctx(N3CTX_LOADER_DONE, 0) != 0;  // first: EngineFix sets ef.boot while it is being loaded
-        const int64_t boot = Ctx(N3CTX_EF_BOOT, N3EF_BOOT_NONE);
-        if (cap.Update(boot, Ctx(N3CTX_EF_WORKER_CAP, 0))) bootio::WcSettled(io, cap.cap, cap.final);
+        const bool loaderDone = Ctx(N3CTX_LOADER_DONE, 0) != 0;  // first: whoever patches the start says so while it is being loaded
+        const int64_t boot = Ctx(N3CTX_START_STAGE, N3START_NONE);
+        if (cap.Update(boot, Ctx(N3CTX_START_WORKER_CAP, 0))) bootio::WcSettled(io, cap.cap, cap.final);
         if (plugins.Pending()) {
             Sleep(20);
             t0 = GetTickCount();  // EngineFix's time counts from when it may go on
@@ -167,11 +167,11 @@ bool StartHooks(const ioctx::Ctx& io) {
     const bool readsByProbe = readhook::WantsReads(io);
     readhook::StartLoadStats(io);  // LoadStats alone: the dispatcher patches its 7 read sites first (loadstats::Start counts them)
     // not published: EngineFix is off, or it stopped before [Patches] LC could change anything = the game's own cap
-    int64_t cap = Ctx(N3CTX_EF_LOADER_CAP, N3CTX_EF_NONE);
-    if (cap == N3CTX_EF_NONE) {
-        const int64_t boot = Ctx(N3CTX_EF_BOOT, N3EF_BOOT_NONE);
-        if (boot > N3EF_BOOT_NONE && boot < N3EF_BOOT_DONE) Log("EngineFix's loader cap is unknown - LoadStats counts with the game's own");
-        cap = N3EF_LOADER_CAP_STOCK;
+    int64_t cap = Ctx(N3CTX_START_LOADER_CAP, N3START_CAP_NONE);
+    if (cap == N3START_CAP_NONE) {
+        const int64_t boot = Ctx(N3CTX_START_STAGE, N3START_NONE);
+        if (boot > N3START_NONE && boot < N3START_DONE) Log("EngineFix's loader cap is unknown - LoadStats counts with the game's own");
+        cap = N3START_LOADER_CAP_STOCK;
     }
     const bool lsOn = loadstats::Start(io, (int)cap, readsByProbe);
     readprobe::Start(io, lsOn);  // ReadProbe (needs LoadStats) + the EP event pool

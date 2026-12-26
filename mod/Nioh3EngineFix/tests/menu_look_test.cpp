@@ -893,10 +893,10 @@ int main() {
             std::ifstream f(g_combatColorsManifest);
             for (std::string l; std::getline(f, l);) shipped += l.rfind("[Row]", 0) == 0, ofCombo += l.rfind("ForCombo=", 0) == 0;
         }
-        const int kShut = shipped - ofCombo;  // the page with every colour closed
+        const int kShut = shipped - ofCombo;  // the page with every colour closed, without its last row "Reset this mod"
         CHECK(shipped > 50 && ofCombo == 1 && man.ignored.empty() && man.comboRows.size() == 1 && man.comboRows[0].section == "StyleGlow" && man.comboRows[0].key == "Rainbow" && man.comboRows[0].forCombo == "StyleMeter");
         CHECK(std::none_of(man.rows.begin(), man.rows.end(), [](const n3m::Row& x) { return x.section == "StyleGlow"; }));
-        CHECK(Settle() && rows(r) == kShut && r[0] == kAll && has(kArts) && !has(kArts + 1) && has(kKi) && has(kPerfect));  // all at once, every group with its colours and sizes
+        CHECK(Settle() && rows(r) == kShut + 1 && r[0] == kAll && has(kArts) && !has(kArts + 1) && has(kKi) && has(kPerfect));  // all at once, every group with its colours and sizes
         CHECK(std::none_of(look::g_posted.rows.begin(), look::g_posted.rows.end(), [&](const lookview::Row& x) { return x.label == man.comboRows[0].label; }));
         {   // each colour opened in its turn: its three sliders come, no other row goes, and the last colour's sliders are the page's last rows
             int colours = 0;
@@ -904,9 +904,9 @@ int main() {
                 if (man.rows[(size_t)i].type != n3m::kColor) continue;
                 ++colours;
                 g_sel = kAll + i; Change(kAll + i, 0);
-                CHECK(rows(r) == kShut + 3 && has(kAll + i) && has(kAll + i + 1) && has(kAll + i + 2) && has(kAll + i + 3) && has((int)(kAll + man.rows.size()) - 4));
+                CHECK(rows(r) == kShut + 1 + 3 && has(kAll + i) && has(kAll + i + 1) && has(kAll + i + 2) && has(kAll + i + 3) && has((int)(kAll + man.rows.size()) - 4));
                 Change(kAll + i, 0);
-                CHECK(rows(r) == kShut);
+                CHECK(rows(r) == kShut + 1);
             }
             CHECK(colours > 10 && (int)man.rows.size() == kShut + 3 * colours);
         }
@@ -916,14 +916,14 @@ int main() {
         Change(kArts, -1); Change(kArts, -1); CHECK(key(L"KiColor", L"Preset") == 11 && Settle() && !(row(kArts)->flags & N3MU_F_SWATCH) && row(kArts)->value == "RGB");  // the last one
         Change(kArts, -1); CHECK(key(L"KiColor", L"Preset") == 10 && Settle() && row(kArts)->on == 0x33BBFF && row(kArts)->value == "My own colour");
         CHECK(key(L"KiColor", L"Hue") == -1);  // looking through the colours writes nothing else
-        Change(kArts, 0); CHECK(key(L"KiColor", L"Preset") == 10 && rows(r) == kShut + 3 && r[3] == kArts + 1 && Settle() && (row(kArts + 1)->flags & N3MU_F_CHILD) && row(kArts + 1)->label == "Hue" && row(kArts + 1)->kind == N3MU_ROW_SLIDER);
+        Change(kArts, 0); CHECK(key(L"KiColor", L"Preset") == 10 && rows(r) == kShut + 1 + 3 && r[3] == kArts + 1 && Settle() && (row(kArts + 1)->flags & N3MU_F_CHILD) && row(kArts + 1)->label == "Hue" && row(kArts + 1)->kind == N3MU_ROW_SLIDER);
         Move(1); CHECK(g_sel == kArts + 1);
         Change(kArts + 1, 1); CHECK(key(L"KiColor", L"Hue") == 205 && key(L"KiColor", L"Preset") == 10 && Settle() && row(kArts)->value == "My own colour");  // a slider that moves picks it
         CHECK(row(kArts)->on == (int)(ColorRgb(ColorPack(205, 80, 100), 0) & 0xFFFFFF));
         CHECK(DragBox(N3MU_HIT_SLIDER, kArts + 2, 1.f, 0, true) && key(L"KiColor", L"Saturation") == 100);
         Change(kKi, 1); Change(kPerfect, 1); Change(kPerfect, 1); CHECK(key(L"KiPulse", L"Preset") == 1 && key(L"PerfectKiPulse", L"Color") == 2 && Settle() && row(kPerfect)->on == 0xFF0000);
-        Change(kKi, 0); CHECK(rows(r) == kShut + 3 && !has(kArts + 1) && has(kKi + 1));  // one colour open at a time
-        g_sel = kKi; CHECK(Settle() && Click(N3MU_HIT_ROW, kKi) && rows(r) == kShut);  // a click on the selected row closes it
+        Change(kKi, 0); CHECK(rows(r) == kShut + 1 + 3 && !has(kArts + 1) && has(kKi + 1));  // one colour open at a time
+        g_sel = kKi; CHECK(Settle() && Click(N3MU_HIT_ROW, kKi) && rows(r) == kShut + 1);  // a click on the selected row closes it
         // all at once: into every single one, each still changes by itself afterwards, and "Each its own" brings back what was there
         Change(kAll, 1); Change(kAll, 1); CHECK(key(L"All", L"Preset") == 2 && key(L"KiColor", L"Preset") == 1 && key(L"PerfectKiPulse", L"Color") == 2 && key(L"AfterImageNinja", L"Preset") == 1 && Settle() && row(kAll)->on == 0xFF0000);
         Change(kAll, -1); CHECK(key(L"SlashNinja", L"Preset") == 0); Change(kAll, -1); CHECK(key(L"KiColor", L"Preset") == 10 && key(L"KiPulse", L"Preset") == 1 && key(L"Shockwave", L"Preset") == 0);

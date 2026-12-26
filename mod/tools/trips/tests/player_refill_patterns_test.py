@@ -21,6 +21,7 @@ FNS = re.findall(r'\{"(Player::\w+)", "([0-9A-F? ]+)"\}', SRC)
 ITEMS = re.search(r'kN3RfItems\[\] = "([0-9A-F? ]+)"', SRC).group(1)
 DEEP = int(re.search(r"#define N3RF_LOOK (0x[0-9A-F]+)", SRC).group(1), 16)
 ISRC = (ROOT / "mod/common/player_items_calc.h").read_text(encoding="utf-8")
+HEAL, SETS, ROOM = [re.search(r'kN3Rf%s\[\] = "([0-9A-F? ]+)"' % k, SRC).group(1) for k in ("Heal", "Set", "Room")]
 PARTS = re.findall(r'^    "([0-9A-F? ]+)",', ISRC, re.M)  # inside stock(), in the order of the enum
 ONE = dict(re.findall(r'kN3It(\w+)\[\] = "([0-9A-F? ]+)"', ISRC))
 SIZE = {k: int(v, 16) for k, v in re.findall(r"#define N3IT_(\w+)_LOOK (0x[0-9A-F]+)", ISRC)}
@@ -92,6 +93,10 @@ def main():
         if len(m) != 3:
             continue
         rec = to(m[0] + 13)
+        h = [rec + x.start() for x in rx(HEAL).finditer(img[rec:rec + 0x100])]
+        s = [to(h[0] + 5) + x.start() for x in rx(SETS).finditer(img[to(h[0] + 5):to(h[0] + 5) + 0x20])] if len(h) == 1 else []
+        r = [a for a in (to(to(s[0] + 10) + k + 1) for k in range(0x60) if img[to(s[0] + 10) + k] == 0xE8) if 0 < a < len(img) - 64 and rx(ROOM).match(img[a:a + 64])] if len(s) == 1 else []
+        check(len(r) == 1 and (img[h[0] + 3] + img[r[0] + 3], img[h[0] + 3] + img[r[0] + 24]) == (0x50, 0x60), "%s: the health held back: %s %s %s" % (ver, h, s, r))
         at = [rec + x.start() for x in rx(ITEMS).finditer(img[rec:rec + DEEP])]
         if not check(len(at) == 1, "%s: the items' part: %d places" % (ver, len(at))):
             continue

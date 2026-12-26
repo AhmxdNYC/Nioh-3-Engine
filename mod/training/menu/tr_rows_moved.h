@@ -19,7 +19,7 @@ static __forceinline void UrmCat(UiAdd& add, const int* const& it, const int& i,
     else if (rpt) snprintf(extra, sizeof extra, ", repeating 0x%04X", rpt->id);
     add(sel ? cWhite : rpt ? cYellow : cGray, sel, "%s %-24s %3d %s%s%s   A: open", mk, CatName(c), cnt, c == kMcSeq ? "sequence" : "move", cnt == 1 ? "" : "s", extra);
 }
-// one list row: it[i] is the item, sel / mk its cursor state (group headers, Reset to defaults and Staged start stay in UiFill)
+// one list row: it[i] is the item, sel / mk its cursor state (group headers, the reset row and Staged start stay in UiFill)
 // ---- UiFillRow chain parts (M12 #159740: split out of UiFillRow, same order, same text) ----
 // UiFillRowBoss tail (M12m #161328: split out verbatim, same order): Sequences / move / move-category rows; false = none
 static bool UiFillRowMove(UiAdd& add, const int* it, int i, bool sel, const char* mk) {

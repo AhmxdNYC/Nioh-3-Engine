@@ -7,7 +7,7 @@
 
 namespace rl {
 
-// ---- the loops: 5 rooms with one elite, from the third loop on 6 rooms with two. The last one is the boss ----
+// ---- the loops: 5 rooms with one elite, then 5 with two, from the third loop on 6 rooms with two. The last one is the boss ----
 enum RoomType : int { kNormal = 0, kElite, kBoss };
 constexpr int kShort = 5, kShortLoops = 2, kLong = 6;
 struct Place { int loop, step, steps; };  // step 0 .. steps - 1; the last is the boss
@@ -23,7 +23,7 @@ inline int TypeOf(int code, int room) {  // never an elite first, never two in a
     if (p.step == p.steps - 1) return kBoss;
     Dice d(code, LoopStart(p.loop), kRollLoop);
     if (p.steps == kLong) { static const int two[3][2] = {{1, 3}, {1, 4}, {2, 4}}; const int* t = two[d.Roll(3)]; return p.step == t[0] || p.step == t[1] ? kElite : kNormal; }
-    return p.step == 1 + d.Roll(kShort - 2) ? kElite : kNormal;
+    return (p.loop ? p.step == 1 || p.step == 3 : p.step == kWarmRooms + d.Roll(kShort - 1 - kWarmRooms)) ? kElite : kNormal;  // one in act 1, two in act 2
 }
 inline bool BossSoon(int room) { const Place p = PlaceOf(room); return p.step + 2 >= p.steps - 1 && p.step < p.steps - 1; }  // one of the two rooms after this one is the boss
 
@@ -31,7 +31,7 @@ inline bool BossSoon(int room) { const Place p = PlaceOf(room); return p.step + 
 enum Rule : int { kNoRule = 0, kPartner, kRushesTwice, kWakesAgain, kCallsHelp, kRisesAgain, kRules };
 constexpr int kPlainRules = kRisesAgain;  // the ones before it: every Combat tool has them
 inline const char* RuleText(int r) {
-    static const char* const k[kRules] = {"", "Has a partner.", "Attacks twice in a row.", "At half health: full Ki, very fast for 8 s.", "Calls for help at half health.",
+    static const char* const k[kRules] = {"", "One more enemy is at its side.", "Attacks twice in a row.", "At half health: full Ki, very fast for 8 s.", "Calls for help at half health.",
                                               "Under a third health: kill it in 5 s, or it rises again."};
     return k[r >= 0 && r < kRules ? r : 0];
 }
@@ -54,7 +54,7 @@ inline bool MidRoom(int code, int room) { const Place p = PlaceOf(room); return 
 inline int MidDoor(int code, int room) { return MidRoom(code, room) ? Dice(code, room, kRollMidDoor).Roll(3) : -1; }
 
 // ---- how hard. level: one scale for enemies, bosses and gear; package H turns it into the game's own levels. The % come on top of what the level does ----
-struct Hard { int level, hpPct, dmgPct, speedPct, alive, foes, budget; };  // foes: how many the room has in all; budget: what they cost together (Foe::threat). The numbers: rl_hard_calc.h
+struct Hard { int level, hpPct, dmgPct, speedPct, alive, foes, budget, attackers, act, pauseMs; };  // foes: how many the room has in all; budget: what they cost together (Foe::threat). The numbers: rl_hard_calc.h
 constexpr int kFirstLevel = 10;  // of the first room, for a new character
 inline Hard HardOf(int room, int levelCap, int first = kFirstLevel) {  // levelCap: the highest level the game takes, 0 = not known. What does not fit goes into health and damage, so it never stops growing
     const Place p = PlaceOf(room);
@@ -63,14 +63,14 @@ inline Hard HardOf(int room, int levelCap, int first = kFirstLevel) {  // levelC
     const int64_t want = first + 3ll * room;
     h.level = levelCap > 0 && want > levelCap ? levelCap : (int)(want > 1000000 ? 1000000 : want);
     const int64_t over = want - h.level;
-    h.hpPct = top(100 + (int64_t)kHpAct * p.loop + 2 * over, 100000);
-    h.dmgPct = top(kDmgFirst + (int64_t)kDmgAct * p.loop + kDmgRoom * p.step + 2 * over, 100000);
+    const CurveRow c = CurveAt(p.loop, p.step);  // rl_hard_calc.h
+    h.hpPct = top(c.health + 2 * over, 100000);
+    h.dmgPct = top(c.damage + 2 * over, 100000);
     h.speedPct = top(100 + (int64_t)kSpeedAct * p.loop, kSpeedMost);
-    h.alive = room == 0 ? kAliveRoom1 : p.loop == 0 ? kAliveAct1 : p.loop == 1 ? kAliveAct2 : kAliveWide;
-    h.foes = FoesIn(p.loop, p.step, false);
-    h.budget = h.foes * (room == 0 ? kThreatRoom1 : p.loop == 0 ? kThreatAct1 : top(kThreatLater + (int64_t)kThreatAct * p.loop, kThreatMost)) / 100;
+    h.alive = c.alive; h.foes = c.foes; h.budget = c.foes * c.better / 100; h.attackers = c.attackers; h.act = p.loop; h.pauseMs = c.pauseMs;
     return h;
 }
+inline int AttackersOf(const Hard& h, int tier) { return Upto((h.attackers > 0 ? h.attackers : kCurve[0].attackers) + TierAt(kAttackersTier, tier), kAttackersMost); }
 
 // ---- a room: groups that come one after the other ----
 // dist in cm from the player, angle in degrees from where he looks (+ = right). 200 .. 400: from 6 m a lone enemy only idles. In a wave fight up to kFightFar, they are told
@@ -79,9 +79,9 @@ struct Spawn { int foe; uint32_t chr; float dist, angle; bool wake; };
 enum When : int { kAtStart = 0, kWhenFew, kLeaderHalf, kWhenTrig };                 // kWhenFew: at most `left` of this room are still alive; kLeaderHalf: the elite or boss is at half health
 struct Group { int n, when, left; Spawn s[kAliveMax]; AmbushTrig trig; };  // kWhenTrig: trig says when
 enum Flavour : int { kPack = 0, kLine, kSnipers, kBrutes, kMixed, kFlavours };
-inline const char* FlavourName(int f) { static const char* const k[kFlavours] = {"Pack", "Front Line", "Crossfire", "Brutes", "Mixed Band"}; return k[f >= 0 && f < kFlavours ? f : 0]; }
+inline const char* FlavourName(int f) { static const char* const k[kFlavours] = {"Fast enemies", "Fighters", "Ranged enemies", "Big enemies", "Mixed enemies"}; return k[f >= 0 && f < kFlavours ? f : 0]; }
 inline const char* FlavourText(int f) {
-    static const char* const k[kFlavours] = {"Many weak ones, from all sides.", "Fighters who hold together.", "Some shoot while others keep you busy.", "Few, big and slow to fall.", "A bit of everyone."};
+    static const char* const k[kFlavours] = {"Weak enemies, plus some fast ones.", "Weak enemies, plus some fighters.", "Weak enemies, plus some that shoot.", "Weak enemies, plus some big ones.", "Weak enemies, plus some of every kind."};
     return k[f >= 0 && f < kFlavours ? f : 0];
 }
 struct Room {
@@ -124,7 +124,7 @@ inline int PickFoe(Dice& d, int flavour, int most, int ranged) {  // one that fi
     return 0;
 }
 // Weak and quick ones that make a room full: two kinds a room, all of them known from the wave fights or seen in our game.
-inline int WeakFoe(Dice& d, int room) { const int n = room < 1 ? 2 : 5; static const uint32_t k[] = {448668, 629808, 561851, 3842, 112396}; const uint32_t chr = k[d.Roll(n)]; for (int i = 0; i < kFoes + kAmbushKinds; ++i) if (FoeAt(i).chr == chr) return i; return 0; }
+inline int WeakFoe(Dice& d, int room) { const int n = room < kNoBigRooms ? 2 : 5; static const uint32_t k[] = {448668, 629808, 561851, 3842, 112396}; const uint32_t chr = k[d.Roll(n)]; for (int i = 0; i < kFoes + kAmbushKinds; ++i) if (FoeAt(i).chr == chr) return i; return 0; }
 inline int WaveSize(int left, int alive) {  // so that the last wave is no single one
     const int most = alive * 2 / 3 < kWaveMost ? alive * 2 / 3 : kWaveMost;
     return left <= most ? left : left < most + 2 ? left - 2 : most;
@@ -137,7 +137,7 @@ inline void FillGroups(Room& r, Dice& d) {  // a room of weak ones, with as many
         int ranged = 0, heavy = 0;
         for (int n = WaveSize(left, r.hard.alive); n > 0; --n, --left) {
             const int can = budget - (left - 1); int f = weak[d.Roll(2)];
-            if (can >= 2 && d.Pct(60)) f = PickFoe(d, r.flavour, heavy >= 2 || r.room < 2 ? 2 : can > 4 ? 4 : can, ranged);
+            if (can >= 2 && d.Pct(60)) f = PickFoe(d, r.flavour, heavy >= 2 || r.room < kNoBigRooms ? 2 : can > 4 ? 4 : can, ranged);
             ranged += FoeAt(f).role == kRanged; heavy += FoeAt(f).role == kHeavy; budget -= FoeAt(f).threat;
             AddFoe(g, f);
         }
@@ -169,7 +169,7 @@ inline bool FightFits(const Ambush& a, const Hard& h, const Place& p, int room, 
     const int t = AmbushThreat(a);
     if (IsDuel(a) != (type == kElite) || (AmbushDlc(a) && !can.dlc)) return false;
     if (type == kElite) return t <= (p.loop == 0 ? 8 : 99);
-    if (room < 2 && HasHeavy(a)) return false;
+    if (room < kNoBigRooms && HasHeavy(a)) return false;
     return t <= h.budget && (p.loop || t <= kFightThreat1 + kFightThreatStep * p.step);
 }
 // Which fight waits behind this door, -1 = none that fits. The fights are shuffled once for each loop and dealt out to its rooms, so none comes twice in a loop.
@@ -178,7 +178,7 @@ inline int FightOf(int code, int room, int door, const Hard& h, const Can& can) 
     for (int i = 0; i < kAmbushes; ++i) bag[i] = i;
     Dice d(code, LoopStart(p.loop), kRollFight + 8);
     for (int i = kAmbushes - 1; i > 0; --i) { const int j = d.Roll(i + 1), t = bag[i]; bag[i] = bag[j]; bag[j] = t; }
-    const int type = TypeOf(code, room), rooms = type == kElite ? p.steps == kLong ? 2 : 1 : p.steps;
+    const int type = TypeOf(code, room), rooms = type == kElite ? p.loop ? 2 : 1 : p.steps;
     const int mine = type != kElite ? p.step : rooms == 2 && p.step > 2 ? 1 : 0;  // the second elite of a long loop is never before its fourth room
     int k = 0;
     for (int i : bag) if (IsDuel(AmbushAt(i)) == (type == kElite)) { if (k++ % rooms == mine && FightFits(AmbushAt(i), h, p, room, type, can) && n++ == door) return i; }
@@ -216,7 +216,7 @@ inline bool MakeFight(Room& r, int code, int door, const Can& can) {
     }
     if (r.type == kElite) {
         r.leader = r.group[0].s[0].foe;
-        if (can.rises && a.trig[0].trig != kTrigAllDead && d.Pct(p.loop ? kRiseLater : kRiseAct1)) r.rule = kRisesAgain;
+        if (can.rises && a.trig[0].trig != kTrigAllDead && d.Pct(CurveAt(p.loop, p.step).rises)) r.rule = kRisesAgain;
         MoreWaves(r, d, FoesIn(p.loop, p.step, true) - RoomFoes(r), kWaveElite);
         return true;
     }
@@ -256,7 +256,7 @@ inline Room MakeRoom(int code, int room, int door, int levelCap, int first = kFi
         SetBosses(r, b, can);
         if (r.rule == kPartner) { r.group[0] = Group{}; AddFoe(r.group[0], 2 + same.Roll(2)); PlaceGroup(r.group[0], same, true); r.group[0].s[0].angle += 60.0f;  // beside the boss
             r.nGroups = 1; }
-        if (!r.mid && r.mate < 0) Helpers(r, same, r.rule == kCallsHelp || kBossHelp + p.loop > kBossHelpMost ? kBossHelpMost : kBossHelp + p.loop);
+        if (!r.mid && r.mate < 0) Helpers(r, same, r.rule == kCallsHelp || kBossHelp + p.loop > kBossHelpMost ? kBossHelpMost : p.loop < 2 ? r.hard.foes : kBossHelp + p.loop);
         return r;  // the act's boss is the same behind every door: only the reward differs
     }
     if (MakeFight(r, code, door, can)) return r;
@@ -280,19 +280,24 @@ inline Room MakeRoom(int code, int room, int door, int levelCap, int first = kFi
         MoreWaves(r, d, FoesIn(p.loop, p.step, true) - RoomFoes(r), kWaveElite); r.extra = 0;
         return r;
     }
-    const int ways = room < 2 ? kFlavours - 1 : kFlavours, start = same.Roll(ways);  // no big ones in the first two rooms
+    const int ways = room < kNoBigRooms ? kFlavours - 1 : kFlavours, start = same.Roll(ways);  // no big ones in the first rooms
     r.flavour = (start + door) % ways;
-    if (room < 2 && r.flavour == kBrutes) r.flavour = kMixed;
+    if (room < kNoBigRooms && r.flavour == kBrutes) r.flavour = kMixed;
     FillGroups(r, d);
     return r;
 }
+inline const char* AmbushTop(const Ambush& a) {  // its strongest enemy: a wave fight is named by who comes, not by a title
+    int best = -1; const char* name = "";
+    for (const AmbushPart& p : a.part) if (p.n) { const Foe& f = AmbushKindAt(AmbushKindOf(p.chr)).foe; if (f.threat > best) { best = f.threat; name = f.name; } }
+    return name;
+}
 inline void RoomTitle(const Room& r, char* out, int cap) {
-    const char* a = r.fight >= 0 ? AmbushAt(r.fight).name : r.type == kBoss ? BossAt(r.leader).name : r.type == kElite ? FoeAt(r.leader).name : FlavourName(r.flavour);
-    std::snprintf(out, (size_t)cap, "%s%s%s%s", r.type == kElite ? "Elite: " : r.mid ? "Small boss: " : r.mate >= 0 ? "Bosses: " : r.type == kBoss ? "Boss: " : "", a, r.mate >= 0 ? " & " : "", r.mate >= 0 ? BossAt(r.mate).name : "");
+    const char* a = r.fight >= 0 ? AmbushTop(AmbushAt(r.fight)) : r.type == kBoss ? BossAt(r.leader).name : r.type == kElite ? FoeAt(r.leader).name : FlavourName(r.flavour);
+    std::snprintf(out, (size_t)cap, "%s%s%s%s", r.type == kElite ? "Elite: " : r.mid ? "Small boss: " : r.mate >= 0 ? "Bosses: " : r.type == kBoss ? "Boss: " : "", a, r.mate >= 0 ? " & " : "", r.mate >= 0 ? BossAt(r.mate).name : r.fight >= 0 && r.type != kElite ? " and others" : "");
 }
 inline int WavesOf(const Room& r) { int n = 0; for (int g = 0; g < r.nGroups; ++g) n += r.group[g].when != kLeaderHalf; return n; }
 inline void RoomText(const Room& r, char* out, int cap) {  // what waits there, in whole sentences
-    if (r.mid || r.mate >= 0) { SetText(out, cap, r.mid ? "Two rewards, a better find, full health." : "Both at once, each with less health."); return; }
+    if (r.mid || r.mate >= 0) { SetText(out, cap, r.mid ? "Two rewards, better gear, full health after it." : "Both at once, each with less health."); return; }
     if (r.fight < 0) { std::snprintf(out, (size_t)cap, "%s", r.type == kNormal ? FlavourText(r.flavour) : r.type == kBoss && r.rule == kNoRule ? RuleText(kCallsHelp) : RuleText(r.rule)); return; }
     const char* t = AmbushAt(r.fight).text;  // how many weak ones come on top is in RoomCount: here the page has no room for it
     std::snprintf(out, (size_t)cap, "%c%s.%s", t[0] >= 'a' && t[0] <= 'z' ? t[0] - 32 : t[0], t + 1, r.rule ? " The first rises again." : "");

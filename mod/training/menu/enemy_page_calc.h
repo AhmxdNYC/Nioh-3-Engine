@@ -68,6 +68,7 @@ inline void EnemyLabel(const Enemy& e, char* out, size_t n) {
 }
 inline const char* EnemyMark(const Enemy& e, bool regularOn) {  // text behind the name
     if (e.flags & EN_F_NOLOAD) return "   cannot be added";
+    if (e.flags & EN_F_NODLC) return "   " N3_WHY_BUY;
     if (e.flags & EN_F_BOSS) return "   boss";
     if (!regularOn) return e.flags & EN_F_WORKS ? "   worked before, adding is OFF" : "   adding is OFF";
     return e.flags & EN_F_WORKS ? "   worked before" : e.flags & EN_F_FAILED ? "   did not work" : "";

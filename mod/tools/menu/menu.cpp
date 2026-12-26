@@ -34,6 +34,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -70,6 +71,9 @@ static_assert(padcard::kDeadL == XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE && padcard::
 #include "../../shared/mask_lease_calc.h"
 #include "menu/menu_action_slot.h"  // the accepted action Training logs on Fight now (menustate take_action)
 #include "../../shared/abi/n3svc.h"
+#include "../../shared/abi/session_abi.h"  // a run is on (the Trips tool): no reset then
+#include "../../shared/reset_svc.h"  // reset to defaults, for the menu and every mod
+#include "../../common/catsec.h"
 #include "../../shared/abi/modules_abi.h"  // the loader's module table (menu/modtabs.h)
 #include "../../shared/abi/pages_abi.h"  // Page Provider service: one tab per provider (menu_rematch_host.h)
 #include "../../shared/abi/input_abi.h"  // the shortcuts of all mods (menu/hooks.h)
@@ -168,6 +172,7 @@ void Configure(const Host& h) {
     g_menuIni = h.menuIniPath ? h.menuIniPath : L"";
     g_host.menuIniPath = nullptr;  // not kept (g_menuIni owns the copy)
     modtabs::NoteStart();
+    ResetHost();
     const wchar_t* f = g_menuIni.c_str();  // every key below is the menu's own (Nioh3Menu.ini)
     g_configValues.Load(kConfigSettings, f);
     g_cfg.enabled = (int)GetPrivateProfileIntW(L"Menu", L"Enabled", 1, f);

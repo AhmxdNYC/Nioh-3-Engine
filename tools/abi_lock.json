@@ -279,11 +279,19 @@
     [
      "rules_fix",
      "void(*)(const char*,int)"
+    ],
+    [
+     "rules_before",
+     "int(*)(char*,int)"
+    ],
+    [
+     "rules_before_set",
+     "int(*)(const char*)"
     ]
    ]
   },
   "versions": {
-   "N3_BOSSES_VERSION": 6
+   "N3_BOSSES_VERSION": 7
   }
  },
  "mod/shared/abi/bossrush_abi.h": {
@@ -301,6 +309,115 @@
   },
   "versions": {
    "N3_BOSSRUSH_SVC_VERSION": 1
+  }
+ },
+ "mod/shared/abi/codes_abi.h": {
+  "structs": {
+   "N3CodeKind": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "version",
+     "int32_t"
+    ],
+    [
+     "id",
+     "const char*"
+    ],
+    [
+     "name",
+     "const char*"
+    ],
+    [
+     "where",
+     "const char*"
+    ],
+    [
+     "prime",
+     "const char*"
+    ],
+    [
+     "own",
+     "int32_t(*)(const wchar_t*)"
+    ]
+   ],
+   "N3Coder": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "reading",
+     "int32_t"
+    ],
+    [
+     "version",
+     "int32_t"
+    ],
+    [
+     "bad",
+     "int32_t"
+    ],
+    [
+     "own",
+     "void*"
+    ],
+    [
+     "num",
+     "int32_t(*)(struct N3Coder*,uint32_t,int32_t,int32_t,uint32_t,uint32_t)"
+    ],
+    [
+     "word",
+     "uint32_t(*)(struct N3Coder*,uint32_t,uint32_t,uint32_t,uint32_t)"
+    ],
+    [
+     "text",
+     "uint32_t(*)(struct N3Coder*,char*,int32_t)"
+    ]
+   ],
+   "N3CodesApi": [
+    [
+     "hdr",
+     "N3SvcHeader"
+    ],
+    [
+     "add",
+     "int32_t(*)(const N3CodeKind*)"
+    ],
+    [
+     "write",
+     "int32_t(*)(int32_t,N3CodeWalk,void*,char*,int32_t)"
+    ],
+    [
+     "read",
+     "int32_t(*)(int32_t,const wchar_t*,N3CodeWalk,void*,char*,int32_t)"
+    ],
+    [
+     "copy",
+     "int32_t(*)(int32_t,N3CodeWalk,void*,char*,int32_t)"
+    ],
+    [
+     "paste",
+     "int32_t(*)(int32_t,N3CodeWalk,void*,char*,int32_t)"
+    ],
+    [
+     "clip_get",
+     "int32_t(*)(wchar_t*,int32_t)"
+    ],
+    [
+     "clip_put",
+     "int32_t(*)(const char*)"
+    ],
+    [
+     "explain",
+     "int32_t(*)(int32_t,const wchar_t*,char*,int32_t)"
+    ]
+   ]
+  },
+  "versions": {
+   "N3_CODES_VERSION": 1
   }
  },
  "mod/shared/abi/colorfilters_abi.h": {
@@ -652,6 +769,22 @@
     [
      "run_attackers",
      "int(*)(const char*,int)"
+    ],
+    [
+     "human_boss_set",
+     "int(*)(uint64_t,int)"
+    ],
+    [
+     "human_boss",
+     "int(*)(uint64_t)"
+    ],
+    [
+     "ki_floors_set",
+     "int(*)(const uint64_t*,const float*,int)"
+    ],
+    [
+     "ki_floor",
+     "float(*)(uint64_t,float)"
     ]
    ],
    "N3RunAsk": [
@@ -987,7 +1120,7 @@
   },
   "versions": {
    "N3RUSH_VERSION": 1,
-   "N3_COMBAT_VERSION": 8
+   "N3_COMBAT_VERSION": 9
   }
  },
  "mod/shared/abi/combos_abi.h": {
@@ -1467,11 +1600,19 @@
     [
      "log_set",
      "void(*)(int)"
+    ],
+    [
+     "clock_hold",
+     "int(*)(const char*,int)"
+    ],
+    [
+     "clock_state",
+     "int(*)(void)"
     ]
    ]
   },
   "versions": {
-   "N3_FRAMES_VERSION": 1
+   "N3_FRAMES_VERSION": 2
   }
  },
  "mod/shared/abi/gamestate_abi.h": {
@@ -1542,11 +1683,104 @@
     [
      "pause_mask",
      "uint32_t(*)(uint32_t)"
+    ],
+    [
+     "form_set",
+     "void(*)(int32_t)"
+    ],
+    [
+     "form_on",
+     "int32_t(*)(void)"
     ]
    ]
   },
   "versions": {
-   "N3_GAMESTATE_VERSION": 1
+   "N3_GAMESTATE_VERSION": 2
+  }
+ },
+ "mod/shared/abi/hudparts_abi.h": {
+  "structs": {
+   "N3HudField": [
+    [
+     "label",
+     "const char*"
+    ],
+    [
+     "key",
+     "const char*"
+    ],
+    [
+     "kind",
+     "int32_t"
+    ],
+    [
+     "lo",
+     "int32_t"
+    ],
+    [
+     "hi",
+     "int32_t"
+    ],
+    [
+     "def",
+     "int32_t"
+    ],
+    [
+     "names",
+     "const char*"
+    ]
+   ],
+   "N3HudPart": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "number",
+     "int32_t"
+    ],
+    [
+     "name",
+     "const char*"
+    ],
+    [
+     "ini",
+     "const char*"
+    ],
+    [
+     "section",
+     "const char*"
+    ],
+    [
+     "field",
+     "const N3HudField*"
+    ],
+    [
+     "fields",
+     "int32_t"
+    ],
+    [
+     "get",
+     "int32_t(*)(int32_t)"
+    ],
+    [
+     "set",
+     "int32_t(*)(const int32_t*,int32_t)"
+    ]
+   ],
+   "N3HudPartsApi": [
+    [
+     "hdr",
+     "N3SvcHeader"
+    ],
+    [
+     "add",
+     "int32_t(*)(const N3HudPart*)"
+    ]
+   ]
+  },
+  "versions": {
+   "N3_HUDPARTS_VERSION": 1
   }
  },
  "mod/shared/abi/input_abi.h": {
@@ -2322,7 +2556,7 @@
    ]
   },
   "versions": {
-   "N3_OVERLAY_VERSION": 9
+   "N3_OVERLAY_VERSION": 10
   }
  },
  "mod/shared/abi/pages_abi.h": {
@@ -2999,11 +3233,15 @@
     [
      "note_result",
      "void(*)(int32_t)"
+    ],
+    [
+     "paced",
+     "void(*)(const char*)"
     ]
    ]
   },
   "versions": {
-   "N3_PRESENT_VERSION": 3
+   "N3_PRESENT_VERSION": 4
   }
  },
  "mod/shared/abi/probe_abi.h": {
@@ -3579,9 +3817,28 @@
      "done",
      "void(*)(void*,const N3PsoCall*,int32_t)"
     ]
+   ],
+   "N3PsoSwitchApi": [
+    [
+     "hdr",
+     "N3SvcHeader"
+    ],
+    [
+     "add",
+     "int32_t(*)(const char*,int32_t,const char*)"
+    ],
+    [
+     "set",
+     "int32_t(*)(const char*,int32_t)"
+    ],
+    [
+     "get",
+     "int32_t(*)(const char*)"
+    ]
    ]
   },
   "versions": {
+   "N3_PSOSWITCH_VERSION": 1,
    "N3_PSO_VERSION": 1
   }
  },
@@ -3776,6 +4033,65 @@
   },
   "versions": {
    "N3_REPORTS_VERSION": 2
+  }
+ },
+ "mod/shared/abi/reset_abi.h": {
+  "structs": {
+   "N3ResetApi": [
+    [
+     "hdr",
+     "N3SvcHeader"
+    ],
+    [
+     "add",
+     "int32_t(*)(const N3ResetOwner*)"
+    ],
+    [
+     "press",
+     "int32_t(*)(int32_t,int32_t,char*,int32_t)"
+    ],
+    [
+     "text",
+     "const char*(*)(int32_t,int32_t)"
+    ]
+   ],
+   "N3ResetOwner": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "flags",
+     "uint32_t"
+    ],
+    [
+     "mod",
+     "const char*"
+    ],
+    [
+     "name",
+     "const char*"
+    ],
+    [
+     "keeps",
+     "const char*"
+    ],
+    [
+     "differ",
+     "int32_t(*)(int32_t)"
+    ],
+    [
+     "reset",
+     "int32_t(*)(int32_t)"
+    ],
+    [
+     "busy",
+     "const char*(*)(void)"
+    ]
+   ]
+  },
+  "versions": {
+   "N3_RESET_VERSION": 1
   }
  },
  "mod/shared/abi/runmind_abi.h": {
@@ -4047,7 +4363,7 @@
    ]
   },
   "versions": {
-   "N3_SECTIONS_VERSION": 3
+   "N3_SECTIONS_VERSION": 4
   }
  },
  "mod/shared/abi/session_abi.h": {
@@ -4098,6 +4414,31 @@
   },
   "versions": {
    "N3_SOULCORES_SVC_VERSION": 1
+  }
+ },
+ "mod/shared/abi/start_abi.h": {
+  "structs": {
+   "N3StartApi": [
+    [
+     "hdr",
+     "N3SvcHeader"
+    ],
+    [
+     "stage",
+     "int32_t(*)(const char*,int32_t)"
+    ],
+    [
+     "worker_cap",
+     "int32_t(*)(const char*,int32_t)"
+    ],
+    [
+     "loader_cap",
+     "int32_t(*)(const char*,int32_t)"
+    ]
+   ]
+  },
+  "versions": {
+   "N3_START_VERSION": 1
   }
  },
  "mod/shared/abi/streaming_abi.h": {

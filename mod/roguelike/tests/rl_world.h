@@ -23,7 +23,10 @@ static BOOL FakeIconic(HWND) { return g_canPress ? FALSE : TRUE; }
 #include "../rl_driver_calc.h"
 #include "../rl_records_calc.h"
 #include "../rl_mind_calc.h"
+#include "../rl_drops_calc.h"
+#include "../../common/player_style_calc.h"
 #include "../rl_show_draw.h"
+#include "../rl_moves_draw.h"
 #include "rl_art_rows.h"
 static char g_dir[MAX_PATH] = "";  // the records and the settings of a test go into a folder of its own
 #ifdef WITH_OTHERS  // mod/tests/contracts: the Combat tool's own rules
@@ -59,11 +62,13 @@ struct Knobs {
     bool noHold = false, noKit = false, refuse = false, breakIn = false, notReady = false, clearFails = false, noLevels = false, jobNever = false, noOwn = false, ownFails = false;
     int endRefused = 0;
     bool moveStays = false, moveRefused = false, moveLost = false, moveNever = false, noMove = false, noPlace = false;  // the change of arena
+    int mapFails = 0;  // only another map does not come: 1 he is where he was, 2 neither there nor back, 3 refused
     std::string kitFails;                 // the kit cannot do orders whose name has this in it
     int kitFailsOnce = 0;                 // and forgets it after so many
     uint32_t missing = 0; bool noDlc = false, noKnows = false, oldCombat = false;  // the game has no such character / no expansion / cannot tell enemies about the player
     bool playerIdle = false, playerWalks = false, foesHarmless = true;  // walks: up and down, also while he hits nobody
     int power = 900;                      // the player's hit
+    int perRoom = 0; bool payFails = false;  // Amrita of a room; 0 = this game version cannot be paid: no shop
     uint32_t missBoss = 0;                // this boss always fails
 };
 static Knobs k;
@@ -154,7 +159,7 @@ static int HdState(char* why, int n) { snprintf(why, (size_t)n, "%s", k.refuse ?
 static int HdReady(const char* owner) { return !strcmp(owner, "Roguelike") && Ready() ? g_mine ? 2 : 1 : 0; }
 static int HdEnd(const char*, const char* why) { if (k.endRefused > 0) { --k.endRefused; return 0; } g_endWhy = why; ++g_ended; if (g_hold == 1) g_hold = 0; else if (g_hold) { g_hold = 4; g_holdAt = g_now; } return 1; }
 static int HdRefusal(char* o, int n) { snprintf(o, (size_t)n, "a match is on"); return 1; }
-static int TrFill(const char* owner, uint32_t parts) { CHECK(g_onGame && !strcmp(owner, "Roguelike") && Ready() && !(parts & ~(uint32_t)(N3REFILL_BODY | N3REFILL_NINJUTSU))); ++g_fills; Hp() = At<uint64_t>(g_st, 0x50); return 1; }
+static int TrFill(const char* owner, uint32_t parts) { CHECK(g_onGame && !strcmp(owner, "Roguelike") && Ready() && !(parts & ~(uint32_t)(N3REFILL_BODY | N3REFILL_NINJUTSU | N3REFILL_CORES))); ++g_fills; Hp() = At<uint64_t>(g_st, 0x50); return 1; }
 
 // ---- the next arena ----
 static N3ArenaPlace g_aheadP{}, g_moveTo{}; static bool g_aheadOn = false, g_moveAhead = false; static uint64_t g_aheadAt = 0, g_aheadFrom = 0, g_moveAt = 0; static int g_mvState = 0, g_moves = 0, g_slowMoves = 0;
@@ -166,7 +171,7 @@ static int TrAhead(const char* owner, const N3ArenaPlace* p) {
 }
 static int TrMove(const char* owner, const N3ArenaPlace* p) {
     CHECK(!strcmp(owner, "Roguelike") && !g_onGame && p->size == sizeof *p && p->world && p->name[0] && Ready() && !Living()); for (const Foe& f : g_foes) CHECK(!f.used);  // nobody is carried along, also no body
-    if (k.moveRefused) return 0;
+    if (k.moveRefused || (k.mapFails == 3 && g_mvWorld && p->world != g_mvWorld)) return 0;
     g_moveAhead = g_aheadOn && !memcmp(g_aheadP.pos, p->pos, sizeof p->pos) && g_now - g_aheadAt < 5000; g_moveTo = *p; g_moveAt = g_now; g_mvState = N3MOVE_GOING; ++g_moves; return 1;
 }
 static int TrMoveState(char* why, int n) { snprintf(why, (size_t)n, "%s", g_mvState == N3MOVE_LOST || g_mvState == N3MOVE_STAYED ? "test" : ""); return g_mvState; }
@@ -176,7 +181,7 @@ static void MoveStep() {
     const uint64_t dt = g_now - g_moveAt; const bool other = g_mvWorld && g_moveTo.world != g_mvWorld;
     g_loading = other && dt > 300 && dt < 3500;
     if (k.moveNever || dt < (other ? 3600u : g_moveAhead ? 60u : 900u)) return;
-    g_mvState = k.moveLost ? N3MOVE_LOST : k.moveStays ? N3MOVE_STAYED : N3MOVE_THERE; g_aheadOn = false;
+    g_mvState = k.moveLost || (other && k.mapFails == 2) ? N3MOVE_LOST : k.moveStays || (other && k.mapFails == 1) ? N3MOVE_STAYED : N3MOVE_THERE; g_aheadOn = false;
     if (g_mvState == N3MOVE_THERE) { g_slowMoves += other; g_mvWorld = g_moveTo.world; for (int c = 0; c < 3; ++c) PosOf(g_me, c) = g_moveTo.pos[c]; }
 }
 
@@ -194,7 +199,8 @@ static bool KtOwn(n3run::PickOwn* o, int* level, int* stat) {  // reads only
 }
 static int g_show = 1;
 static bool KtCombos(rl::Combos* c) { CHECK(g_onGame); if (!g_show) return false; *c = TestCombos(g_show); return true; }
-static bool KtClear() { CHECK(!g_mine); CHECK(g_onGame && Ready()); if (k.clearFails) return false; g_bag = Bag{}; g_bag.clean = true; for (int& s : g_bag.stat) s = 5; ++g_touched; return true; }
+static bool (*OnSame)();  // rl_driver_test.cpp
+static bool KtClear(bool again) { CHECK(!g_mine); CHECK(again == OnSame()); CHECK(g_onGame && Ready()); if (k.clearFails) return false; g_bag = Bag{}; g_bag.clean = true; for (int& s : g_bag.stat) s = 5; ++g_touched; return true; }
 static int KtDo(const rl::Orders& o, bool* done) {
     CHECK(g_onGame && Ready() && g_bag.clean);
     int good = 0;
@@ -208,8 +214,8 @@ static int KtDo(const rl::Orders& o, bool* done) {
             case rl::kItWeapon: if (op == rl::kOpTake) g_bag.weapon[rl::ArmOf(t)] = rl::Item{}; else { CHECK(t.level >= 1 && t.level <= 200 && t.gameId); CHECK(t.mateId == g_bag.weapon[rl::ArmOf(t) ^ 2].gameId); g_bag.weapon[rl::ArmOf(t)] = t; } break;
             case rl::kItArmour: if (op == rl::kOpTake) g_bag.armour[t.slot] = rl::Item{}; else { CHECK(t.level >= 1 && t.level <= 200 && t.gameId); g_bag.armour[t.slot] = t; } break;
             case rl::kItStat: g_bag.stat[t.stat] = op == rl::kOpGive ? t.amount : g_bag.stat[t.stat] + t.amount; break;
-            case rl::kItArt: case rl::kItTool: case rl::kItTalisman: if (op == rl::kOpTake) { if (at != g_bag.has.end()) g_bag.has.erase(at); } else if (at == g_bag.has.end()) g_bag.has.push_back(t.def); break;
-            case rl::kItSupply: if (t.supply == rl::kSupElixir) g_bag.elixirs += t.amount; else if (t.supply == rl::kSupHealth) TrFill("Roguelike", N3REFILL_BODY); else if (t.supply >= rl::kSupOneTool) g_bag.one += t.amount; else ++g_bag.uses; break;
+            case rl::kItArt: case rl::kItSkill: case rl::kItTool: case rl::kItTalisman: case rl::kItCore: case rl::kItRanged: case rl::kItAccessory: if (op == rl::kOpTake) { if (at != g_bag.has.end()) g_bag.has.erase(at); } else if (at == g_bag.has.end()) g_bag.has.push_back(t.def); break;
+            case rl::kItSupply: if (t.supply == rl::kSupElixir) g_bag.elixirs += t.amount; else if (t.supply == rl::kSupHealth) TrFill("Roguelike", N3REFILL_BODY); else if (t.supply == rl::kSupGauge || t.supply == rl::kSupItem) ; else if (t.supply >= rl::kSupOneTool) g_bag.one += t.amount; else ++g_bag.uses; break;
             default: break;
         }
         done[i] = true; ++good;

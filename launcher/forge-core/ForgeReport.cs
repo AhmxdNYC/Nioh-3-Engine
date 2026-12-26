@@ -921,7 +921,7 @@ namespace Shrine {
                     b.TreePaths.Add(rel);
                     string ext = Path.GetExtension(f);
                     string name = Path.GetFileName(f);
-                    bool gameData = InGameData(rel) || Regex.IsMatch(rel, @"(?i)^Backup\\|(^|\\)(Nioh3Reports|n3bak|nioh3-update-backups|Nioh3-old-asi-backup|shrine-import-backup-[^\\]*)\\");
+                    bool gameData = InGameData(rel) || Regex.IsMatch(rel, @"(?i)^Backup\\|(^|\\)(Nioh3Reports|n3bak|nioh3-update-backups|Nioh3-old-asi-backup|shrine-(?:import|settings)-backup-[^\\]*)\\");
                     if (ext.Equals(".dmp", StringComparison.OrdinalIgnoreCase)) {
                         dumps.Append(rel).Append('\t').Append(size).Append('\t').Append(Iso(mt)).Append("\r\n");
                         b.Dumps++;

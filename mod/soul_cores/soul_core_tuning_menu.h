@@ -26,9 +26,6 @@ template <class F> void SctEach(bool adv, F&& f) {  // f(group, item)
 }
 template <class Add> void SctAddPage(bool adv, Add&& add) { SctEach(adv, [&](const char*, int item) { add(item); }); if (!adv) add(kItSctAdv); }
 const char* SctGroupOf(bool adv, int item) { const char* n = nullptr; SctEach(adv, [&](const char* g, int it) { if (it == item) n = g; }); return n; }
-void SctResetPage(bool adv) {  // only the values that are on the page
-    SctEach(adv, [&](const char*, int item) { if (item == kItSctBody) bosslog::SealBodyOpacityMenu(2); else if (item != kItSctBase + 14) bosslog::SoulTune(item - kItSctBase, 2, nullptr); });  // 14 has no value of its own
-}
 // Two selectable seal placeholders exist immediately; learning replaces them with rows keyed by core ID.
 template <class Add> void SctAddCoreRows(Add&& add) {
     uint32_t ids[kScCoreN]; int dirs[kScCoreN];
@@ -49,6 +46,17 @@ const char* const kSctLabel[kSctN] = {"Player reappears after:", "Exit smoke for
                                       "Fast summon startup:", "Fast summon end pose:", "Move speed:", "Fast summon pose hold:",
                                       "Shrink big forms:", "Shrink by:", "Shrink attacks too:", "Speed after last hit:", "Extra shrink, huge:", "Fast summon your speed:", "Fast summon spawn distance:", "Fast summon spawn left/right:", "Fast summon yokai earlier:"};  // TASK #142639 (25)  // human #141255 Move speed (24)  // TASK #137323  // TASK #136502  // TASK #136492  // TASK #136113  // TASK #135613  // human #122288, #128855, #129054 plain names
 const double kSctDefault[kSctN] = {100, 100, 0, 0, 400, 1.6, 2, 0, 0, 0, 200, 8, 1200, 250, 0, 1, 0, 0, 100, 0, 5, 0, 1, 6, 1500, 200, 1, 20, 1, 3, 15, 2, 0, 0, 0};
+// The values of one page. 14 has none of its own.
+template <class F> void SctValues(bool adv, F&& f) { SctEach(adv, [&](const char*, int item) { if (item != kItSctBase + 14) f(item == kItSctBody ? -1 : item - kItSctBase); }); }
+int SctDiffer(bool adv) {  // of these: not at their default
+    int k = 0;
+    SctValues(adv, [&](int w) {
+        const double d = w < 0 ? bosslog::SealBodyOpacityMenu(0) - 80 : bosslog::SoulTune(w, 0, nullptr) - kSctDefault[w];
+        k += d > 1e-6 || d < -1e-6;
+    });
+    return k;
+}
+void SctReset(bool adv) { SctValues(adv, [](int w) { if (w < 0) bosslog::SealBodyOpacityMenu(2); else bosslog::SoulTune(w, 2, nullptr); }); }
 // human #129070: row 14 has no own value; it steps Core toss speed (11) and Exit tail speed (6) one notch each, same direction.
 constexpr int kSctBoth = 14;
 void SctBothText(bool* live, bool* changed, char* b, size_t n) {
@@ -135,9 +143,10 @@ int ScOvSet(int w, int v) {
     WritePrivateProfileStringW(L"Menu", kScOv[w].key, t, IniPath());
     return v;
 }
+int ScOvDiffer() { int k = 0; for (int w = 0; w < kScOvN; ++w) k += ScOvGet(w) != kScOv[w].def; return k; }
 void ScOvReset() { for (int w = 0; w < kScOvN; ++w) ScOvSet(w, kScOv[w].def); }
-void ScOverlayOff() { g_scOverlay.store(0); WritePrivateProfileStringW(L"Menu", L"SoulCoreOverlay", L"0", IniPath()); }
-void ScOvPageReset() { ScOvReset(); ScOverlayOff(); }  // default off (user 2026-11-26)
+void ScOverlayOff() {  // default off (user 2026-11-26)
+    g_scOverlay.store(0); WritePrivateProfileStringW(L"Menu", L"SoulCoreOverlay", L"0", IniPath()); }
 int ScOvStep(int w, int v, int dir) {
     const int k = kScOv[w].kind;
     if (k == 0) return dir > 0 ? 1 : dir < 0 ? 0 : !v;

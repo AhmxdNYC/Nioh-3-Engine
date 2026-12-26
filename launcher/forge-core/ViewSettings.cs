@@ -118,6 +118,22 @@ namespace Shrine {
             });
         }
 
+        // Every mod at once, from the More menu. SettingsResetAll says what is left alone.
+        public void ResetAllMods() {
+            if (!Ready) { Host.Say("Choose the game folder first.", null); return; }
+            Refresh();  // the game's own menu writes the same files
+            ResetAllPlan plan;
+            try { plan = SettingsResetAll.Plan(Session.Settings, Session.Library, Session.Keybinds); }
+            catch (Exception error) { Failed(error); return; }
+            if (plan.Count == 0) { Host.Say("All mods already have their default settings.", null); return; }
+            Host.Ask(new ForgeQuestion { Title = "Reset all mods?", Text = plan.Text, Yes = "Reset " + plan.CountText, Tone = Tone.Danger }, delegate(ForgeAnswer answer) {
+                if (answer == null || !answer.Yes) return;
+                Change(null, ForgeSound.ToggleOff, "SETTING_RESET_ALL", plan.CountText + " of " + plan.ModsText, delegate {
+                    try { return SettingsResetAll.Run(Session.Settings, plan); } finally { Session.SyncSettings(); }
+                });
+            });
+        }
+
         // ---- the list on the left
 
         static bool IsLoose(SettingCategory c) { return string.Equals(c.Group, Loose, StringComparison.OrdinalIgnoreCase); }

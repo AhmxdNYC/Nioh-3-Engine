@@ -676,17 +676,17 @@ WORD PickPadButtons() {
 extern "C" __declspec(dllexport) int Nioh3SoulCores_PadBlockActive() {
     return g_fbActive.load(std::memory_order_relaxed) && GetTickCount64() - g_fbSince.load(std::memory_order_relaxed) < 30000 ? 1 : 0;
 }
-// 2.0.28 layers audit: EngineFix's outfits gate and PadDebug row read this ctx stamp, not the export above (shared/session_ctx.h).
-// From the Core tick (soulcores.cpp ScCoreTick): every N3SESS_PADBLOCK_REFRESH_MS while blocking, one 0 when it ends.
-extern "C" void ScPadBlockCtxTick(void) {
+// The GameState tool holds "the player is in a form" (shared/abi/gamestate_abi.h, form_set): whoever wants to know asks it, not us.
+// From the Core tick (soulcores.cpp ScCoreTick): every N3GS_FORM_REFRESH_MS while blocking, one 0 when it ends.
+extern "C" void ScFormTick(void) {
     static ULONGLONG last = 0;
     static int was = 0;
     const int on = Nioh3SoulCores_PadBlockActive();
     const ULONGLONG now = GetTickCount64();
-    if (on == was && (!on || now - last < N3SESS_PADBLOCK_REFRESH_MS)) return;
-    const Nioh3CoreApi* c = N3ToolCore();
-    if (!c) return;
-    c->ctx_set(N3CTX_SC_PAD_BLOCK, on ? (int64_t)now : 0);
+    if (on == was && (!on || now - last < N3GS_FORM_REFRESH_MS)) return;
+    const N3GameStateApi* t = static_cast<const N3GameStateApi*>(N3ToolGet(N3_GAMESTATE_SVC, 2, nullptr));
+    if (!t) return;
+    t->form_set(on);
     last = now;
     was = on;
 }

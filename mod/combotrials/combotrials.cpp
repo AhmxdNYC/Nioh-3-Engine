@@ -51,6 +51,9 @@
 #include "ct_freeze.h"
 #include "../common/pic_layer.h"
 #include "../common/overlay_place.h"
+#include "../shared/abi/hudparts_abi.h"
+static const N3HudField k_hud[] = {  // the menu's HUD layout; the same keys and limits as in manifest.ini
+    {"Size", "Size", N3HUD_NUMBER, 16, 36, 22, nullptr}, {"Left-right", "X", N3HUD_PLACE, 0, 950, 20, nullptr}, {"Up-down", "Y", N3HUD_PLACE, 0, 950, 330, nullptr}, {"Opacity", "Opacity", N3HUD_PERCENT, 20, 100, 100, nullptr}};
 #ifndef CT_TEST_BACK  // in the test the player and his items are its own
 #include "../common/player_put.h"
 #include "../common/item_counts.h"
@@ -847,23 +850,19 @@ void Watch() {  // what ends a recording or a trial besides the key
     else if (now - g.onAt > 600000) Finish("10 minutes", nullptr);
 }
 void CopyCode(const char* file) {
-    static CcWork w;
-    static CtTrial t;
-    static char code[CC_TEXT];
-    char m[160], name[64];
+    static CtCode w;
+    CtTrial& t = w.t;
+    char m[240], name[64], say[160];
+    if (!g_ctpCodes.api) return;
     CtErr e = {};
     if (!CtLoad(g_set.dir, file, &t, &e)) { snprintf(m, sizeof m, "Not copied: %s", e.why); CtPagesSay(CTPG_YELLOW, m, -1); return; }
     if (!t.got && !t.by[0]) { GetPrivateProfileStringA(kSec, "Author", "", name, sizeof name, g_set.ini); CtAuthor(name, t.by); }
-    const int n = CcWrite(&w, &t, code);
-    if (!n) { CtPagesSay(CTPG_YELLOW, "This trial is too long for a code. Send its file instead.", -1); return; }
-    int ok = 0;
-    for (int i = 0; i < 10 && !(ok = n3clip_put(code)); ++i) Sleep(20);  // another program has it for a moment
+    const int n = g_ctpCodes.api->copy(g_ctpCodes.kind, CtCodeWalk, &w, say, sizeof say);
     char ghost[MAX_PATH + 110]; CgPath(ghost, g_set.dir, file);
     const bool had = GetFileAttributesA(ghost) != INVALID_FILE_ATTRIBUTES;
-    if (!ok) snprintf(m, sizeof m, "The clipboard is in use by another program. Try again.");
-    else snprintf(m, sizeof m, "Code copied, %d characters%s.%s", n, n > CC_DISCORD ? ", too long for one Discord message" : "", had ? " The ghost is not in it." : "");
-    CtPagesSay(ok ? CTPG_WHITE : CTPG_YELLOW, m, -1);
-    Log("copy code of %s: %d characters%s", file, n, ok ? "" : ", the clipboard was busy");
+    snprintf(m, sizeof m, "%s%s", say, n && had ? " The ghost is not in it." : "");
+    CtPagesSay(n ? CTPG_WHITE : CTPG_YELLOW, m, -1);
+    Log("copy code of %s: %s", file, say);
 }
 void SaveCode(const CtList* list) {
     static CtTrial t;
@@ -993,7 +992,9 @@ extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
     lg_bind(api, "ComboTrials");
     OwnIniPath((const void*)&Run, "Nioh3ComboTrials.ini", g_set.ini);
     OwnIniPath((const void*)&Run, "trials", g_set.dir);
+    if (!N3CodesStart(&g_ctpCodes, api, &kCtCode)) Log(N3_CODES_NONE);
     if (NIOH3_CORE_HAS_V4(api) && !CtPagesPublish(api)) Log("the Trials page could not be offered to the mod menu");
+    N3HudPartAdd((const N3HudPartsApi*)N3SvcGet(api, N3_HUDPARTS_SVC, 1), N3HUD_P_TRIALS, "Combo Trials", g_set.ini, "ComboTrials", k_hud, (int)(sizeof k_hud / sizeof *k_hud));
     g_wake = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     Run();
     return 7;

@@ -96,7 +96,7 @@ int main() {
     CHECK(!g_rhySent && g_sets == sets && Text(kItRhythm).find("another mode") != std::string::npos);
     g_refuse = 0; Run(1100); CHECK(g_rhySent);
     g_tool = false; Run(200); CHECK(!g_rhySent && Text(kItRhythm).find("needs the Combat tool") != std::string::npos); g_tool = true;
-    CHECK(RhythmDefaults() && !RhythmOn() && RhythmTier() == brush::kDiffVeteran);
+    CHECK(TrPagesRhythmCfg(0, 0) == 0 && !RhythmOn());
     DeleteFileA(g_ini);
     printf("practice_rhythm_test: %d checks, %d failed\n", g_n, g_bad);
     return g_bad != 0;

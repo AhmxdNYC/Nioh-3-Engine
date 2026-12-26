@@ -19,16 +19,16 @@
 // [SlashSamurai] and [SlashNinja], the same four keys: the slash of the player's own swings, every weapon (which ids: ApFxSlash, ap_fx_calc.h). The
 // mode the player is in when the slash starts picks the row (cc_mode.h), and the slash keeps it. While Arts Proficiency is on and the Arts
 // colour too, the Arts colour goes first.
-// [MartialArts], the same four keys: the effects of the player's martial arts, by the move (cc_martial.h).
+// [MartialArts], the same four keys: the effects of the player's martial arts, by the move (cc_martial.h). [GuardianSpirit]: of the Guardian Spirit attack (cc_spirit.h).
 #ifndef N3_AP_KP_COLOR_H
 #define N3_AP_KP_COLOR_H
-enum { KPC_NORMAL = 0, KPC_PERFECT = 1, KPC_WAVE = 2, KPC_SLASH = 3, KPC_SLASH_NINJA = KPC_SLASH + CC_NINJA, KPC_MARTIAL = 5, KPC_HAND = 6, KPC_N = 7, KPC_SAME_MS = 50 };
-static const struct { const char *section, *name; } k_kpc[KPC_N] = {{"KiPulse", "KI PULSE COLOUR"}, {"PerfectKiPulse", "PERFECT KI PULSE COLOUR"}, {"Shockwave", "SHOCKWAVE COLOUR"}, {"SlashSamurai", "SLASH COLOUR, SAMURAI"}, {"SlashNinja", "SLASH COLOUR, NINJA"}, {"MartialArts", "MARTIAL ARTS COLOUR"}, {"HandGlow", "HAND GLOW COLOUR"}};
+enum { KPC_NORMAL = 0, KPC_PERFECT = 1, KPC_WAVE = 2, KPC_SLASH = 3, KPC_SLASH_NINJA = KPC_SLASH + CC_NINJA, KPC_MARTIAL = 5, KPC_HAND = 6, KPC_SPIRIT = 7, KPC_N = 8, KPC_SAME_MS = 50 };
+static const struct { const char *section, *name; } k_kpc[KPC_N] = {{"KiPulse", "KI PULSE COLOUR"}, {"PerfectKiPulse", "PERFECT KI PULSE COLOUR"}, {"Shockwave", "SHOCKWAVE COLOUR"}, {"SlashSamurai", "SLASH COLOUR, SAMURAI"}, {"SlashNinja", "SLASH COLOUR, NINJA"}, {"MartialArts", "MARTIAL ARTS COLOUR"}, {"HandGlow", "HAND GLOW COLOUR"}, {"GuardianSpirit", "GUARDIAN SPIRIT COLOUR"}};
 static volatile LONG g_kpc_color[KPC_N], g_kpc_painted[KPC_N];  // colour word (0 = off); 1 = a particle got it, 2 = said
 static volatile LONG g_kpc_perfectAt, g_kpc_perfectSeen;
 
-static uint32_t KpcC(int k) { return k == KPC_MARTIAL ? ColorNow((uint32_t)g_kpc_color[k], GetTickCount()) : CcNow(&g_kpc_color[k]); }  // a martial art goes before the style glow
-static int KpcOn(void) { return g_kpc_color[KPC_NORMAL] || g_kpc_color[KPC_PERFECT] || g_kpc_color[KPC_WAVE] || g_kpc_color[KPC_SLASH] || g_kpc_color[KPC_SLASH_NINJA] || g_kpc_color[KPC_MARTIAL] || g_kpc_color[KPC_HAND]; }
+static uint32_t KpcC(int k) { return k == KPC_MARTIAL || k == KPC_SPIRIT ? ColorNow((uint32_t)g_kpc_color[k], GetTickCount()) : CcNow(&g_kpc_color[k]); }  // a martial art and a Guardian Spirit attack go before the style glow
+static int KpcOn(void) { return g_kpc_color[KPC_NORMAL] || g_kpc_color[KPC_PERFECT] || g_kpc_color[KPC_WAVE] || g_kpc_color[KPC_SLASH] || g_kpc_color[KPC_SLASH_NINJA] || g_kpc_color[KPC_MARTIAL] || g_kpc_color[KPC_HAND] || g_kpc_color[KPC_SPIRIT]; }
 static int KpcIsWave(uint32_t id) { return id >= 600 && id <= 605; }
 static int KpcIs(uint32_t id) { return KpcIsWave(id) || id == 10500 || id == 10510 || id == 10490 || id == 10530 || id == 65300; }
 static void KpcPaint(int k, uint8_t* group, uint8_t* particle) {
@@ -39,6 +39,7 @@ static void KpcPaintNormal(uint8_t* group, uint8_t* particle) { KpcPaint(KPC_NOR
 static void KpcPaintPerfect(uint8_t* group, uint8_t* particle) { KpcPaint(KPC_PERFECT, group, particle); }
 static void KpcPaintWave(uint8_t* group, uint8_t* particle) { KpcPaint(KPC_WAVE, group, particle); }
 static void KpcPaintMartial(uint8_t* group, uint8_t* particle) { KpcPaint(KPC_MARTIAL, group, particle); }
+static void KpcPaintSpirit(uint8_t* group, uint8_t* particle) { KpcPaint(KPC_SPIRIT, group, particle); }
 static void KpcPaintHand(uint8_t* group, uint8_t* particle) { KpcPaint(KPC_HAND, group, particle); }
 static void KpcPaintSamurai(uint8_t* group, uint8_t* particle);  // the slashes: ap_fx_game.h
 static void KpcPaintNinja(uint8_t* group, uint8_t* particle);
@@ -66,9 +67,9 @@ static uint32_t KpcRead(const char* f, int k) {
     if (k != KPC_PERFECT) return CcRead(f, k_kpc[k].section);
     const uint32_t c = CcUse(f, "PerfectKiPulse") ? KpcPerfect(f) : 0; return c & COLOR_ON ? c : 0;
 }
-static int KpcWant(const char* f) { return KpcRead(f, 0) || KpcRead(f, 1) || KpcRead(f, KPC_WAVE) || KpcRead(f, KPC_SLASH) || KpcRead(f, KPC_SLASH_NINJA) || KpcRead(f, KPC_MARTIAL) || KpcRead(f, KPC_HAND); }
+static int KpcWant(const char* f) { return KpcRead(f, 0) || KpcRead(f, 1) || KpcRead(f, KPC_WAVE) || KpcRead(f, KPC_SLASH) || KpcRead(f, KPC_SLASH_NINJA) || KpcRead(f, KPC_MARTIAL) || KpcRead(f, KPC_HAND) || KpcRead(f, KPC_SPIRIT); }
 static void KpcLoad(const char* f, int first) {  // from ApFxLoad, after the hook
-    static int wasOn[KPC_N] = {-1, -1, -1, -1, -1, -1, -1}; static uint32_t wasShade[KPC_N];
+    static int wasOn[KPC_N] = {-1, -1, -1, -1, -1, -1, -1, -1}; static uint32_t wasShade[KPC_N];
     for (int k = 0; k < KPC_N; ++k) {
         const uint32_t shade = KpcRead(f, k); const int on = shade != 0;
         if (on != wasOn[k] && (on || !first)) Log("%s: %s%s", k_kpc[k].name, !on ? "off (the game's own colour)" : g_fx_state == 1 ? "on" : "on, but not possible on this game version", on && k == KPC_PERFECT && KpcSame(f) ? " (the same as the Ki Pulse)" : "");

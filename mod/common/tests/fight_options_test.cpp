@@ -60,14 +60,15 @@ int main() {
     fightopt::Change(rush, I + N3_BR_LOOT, 0, msg, sizeof msg); CHECK(!g_sets && strstr(msg, "turn on Training"));
     CHECK(Rows(rush).size() == Rows(practice).size() - 1);
     fightopt::Set none{nullptr, -1, nullptr, true, false};
-    CHECK(Rows(none).size() == 10 && Text(none, N3_BR_LOOT, &dim) == "> Boss loot: OFF   (needs the Bosses tool)" && dim && !fightopt::Reset(none));
+    CHECK(Rows(none).size() == 10 && Text(none, N3_BR_LOOT, &dim) == "> Boss loot: OFF   (needs the Bosses tool)" && dim && fightopt::Differ(none) == -1 && !fightopt::Reset(none));
     fightopt::Change(none, I + N3_BR_LOOT, 0, msg, sizeof msg); CHECK(strstr(msg, "Bosses tool"));
 
     // reset: every rule of the page, the speed only where it is on the page
     g_ready = all; for (int& x : g_v) x = 777;
-    CHECK(fightopt::Reset(rush) && g_v[N3_BR_LOOT] == 0 && g_v[N3_BR_FINAL_BLOW] == 1 && g_v[N3_BR_FINAL_BLOW_MS] == 6000 && g_v[N3_BR_BOSS_DAMAGE] == 100 && g_v[N3_BR_BOSS_SPEED] == 777);
-    CHECK(fightopt::Reset(practice) && g_v[N3_BR_BOSS_SPEED] == 100);
-    g_refuse = N3_BR_LOOT; CHECK(!fightopt::Reset(rush));
+    CHECK(fightopt::Differ(rush) == fightopt::kRowN - 1 - !(all & N3_BR_BIT(N3_BR_INSTANT_RESET)) && !fightopt::Reset(rush) && g_v[N3_BR_LOOT] == 0 && g_v[N3_BR_FINAL_BLOW] == 1 && g_v[N3_BR_FINAL_BLOW_MS] == 6000 && g_v[N3_BR_BOSS_DAMAGE] == 100 && g_v[N3_BR_BOSS_SPEED] == 777);
+    CHECK(fightopt::Differ(rush) == 0 && fightopt::Differ(practice) == 1 && !fightopt::Reset(practice) && g_v[N3_BR_BOSS_SPEED] == 100);
+    { fightopt::Set s = rush; s.gear = 0; g_gear = 0; CHECK(fightopt::Differ(s) == 1 && !fightopt::Reset(s) && g_gear == 1); }  // the gear row too
+    g_refuse = N3_BR_LOOT; g_v[N3_BR_LOOT] = 1; CHECK(fightopt::Reset(rush) == 1);
     fightopt::Change(rush, I + N3_BR_LOOT, 0, msg, sizeof msg); CHECK(strstr(msg, "cannot be changed"));
     for (const auto& r : fightopt::kRows) CHECK(strlen(r.help) > 10 && strlen(r.help) < 240);
     CHECK(strlen(fightopt::kOpenHelp) < 250);

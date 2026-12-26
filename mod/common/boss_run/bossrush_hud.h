@@ -26,6 +26,30 @@ void RushPlaceSave() {
     swprintf(b, 16, L"%d", g_rushPlace.y); WritePrivateProfileStringW(BR_SEC, L"HudY", b, ini);
     swprintf(b, 16, L"%d", g_rushPlace.scale); WritePrivateProfileStringW(BR_SEC, L"HudScale", b, ini);
 }
+// The menu's HUD layout (shared/abi/hudparts_abi.h) reads and changes it from its own thread: a change waits for the worker (RushTickImpl)
+SRWLOCK g_rushHudLock = SRWLOCK_INIT;
+int32_t g_rushHudNow[4] = {1, brush::kHudDefX, brush::kHudDefY, brush::kHudDefScale}, g_rushHudNew[4];  // on, x, y, size
+bool g_rushHudAsk = false;
+void RushHudPartTick() {
+    const brush::HudPlace p = RushPlace();
+    AcquireSRWLockExclusive(&g_rushHudLock);
+    const bool ask = g_rushHudAsk; g_rushHudAsk = false;
+    int32_t n[4]; memcpy(n, g_rushHudNew, sizeof n);
+    if (!ask) { g_rushHudNow[0] = g_rushCfg.hud; g_rushHudNow[1] = p.x; g_rushHudNow[2] = p.y; g_rushHudNow[3] = p.scale; }
+    ReleaseSRWLockExclusive(&g_rushHudLock);
+    if (!ask) return;
+    g_rushPlace.x = brush::HudPlaceClamp(n[1], brush::kHudDefX); g_rushPlace.y = brush::HudPlaceClamp(n[2], brush::kHudDefY); g_rushPlace.scale = brush::HudScaleClamp(n[3]);
+    RushPlaceSave();
+    if (g_rushCfg.hud != (n[0] != 0)) { g_rushCfg.hud = n[0] != 0; RushSave(); }
+}
+void RushHudPart(const N3HudPartsApi* api, int number, const char* name) {  // Nioh3Mod_Init
+    static const N3HudField f[] = {{"HUD in a fight", nullptr, N3HUD_ONOFF, 0, 1, 1, nullptr}, {"Left-right", nullptr, N3HUD_PLACE, 0, 1000, brush::kHudDefX, nullptr},
+                                   {"Up-down", nullptr, N3HUD_PLACE, 0, 1000, brush::kHudDefY, nullptr}, {"Size", nullptr, N3HUD_PERCENT, 50, 200, brush::kHudDefScale, nullptr}};
+    N3HudPart p{}; p.size = sizeof p; p.number = number; p.name = name; p.field = f; p.fields = 4;
+    p.get = [](int32_t i) -> int32_t { AcquireSRWLockShared(&g_rushHudLock); const int32_t v = i >= 0 && i < 4 ? g_rushHudAsk ? g_rushHudNew[i] : g_rushHudNow[i] : 0; ReleaseSRWLockShared(&g_rushHudLock); return v; };
+    p.set = [](const int32_t* v, int32_t n) -> int32_t { if (n != 4) return 0; AcquireSRWLockExclusive(&g_rushHudLock); memcpy(g_rushHudNew, v, sizeof g_rushHudNew); g_rushHudAsk = true; ReleaseSRWLockExclusive(&g_rushHudLock); return 1; };
+    if (api && api->add) api->add(&p);
+}
 bool g_rushMenuOpen = false;      // our tab is open (the page provider): A is the menu's then, not the card's
 // the end card's own timeout, [BossRush] ResultShowMs in Nioh3BossRush.ini (2000 .. 600000; 0 = the default, 12 s: it never stays for good)
 int RushCardShowMs() { return brush::EndCardShowMs(IniInt(BR_SEC, L"ResultShowMs", 0)); }

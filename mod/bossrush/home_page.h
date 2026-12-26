@@ -7,7 +7,10 @@ enum Row { kOne = 1, kRun, kRecords, kHud, kBack };
 int Items(int* out, int cap) {
     static const int k[] = {kOne, kRun, kRecords, kHud, kBack};
     int n = 0;
-    for (int id : k) if (n < cap) out[n++] = id;
+    for (int id : k) {
+        if (id == kBack) pk::ResetRows([&](int row) { if (n < cap) out[n++] = row; }, 0);  // "Reset this mod"
+        if (n < cap) out[n++] = id;
+    }
     return n;
 }
 const char* RunWhy() { return g_rush.Active() ? nullptr : !g_rowsLoaded ? "still loading" : RushNoRunWhy(); }

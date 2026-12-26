@@ -15,11 +15,11 @@
 #include <cstdint>
 #include <string>
 
-#include "ef_boot_calc.h"  // which copy may say ef.boot
 #include "bootwait.h"   // the wait for unpacked code and the patches written during it
 #include "diag_feed.h"
 #include "ef_config.h"
 #include "ef_context.h"
+#include "ef_boot_calc.h"  // which copy may say how far the start is
 #include "ef_early.h"   // what starts before the unpacked code and the D3D12 device
 #include "ef_features.h"
 #include "ef_fewcores.h"
@@ -197,7 +197,7 @@ efboot::End Worker() {
     ConfigureLevels();
     OpenLog(cfg.log != 0);
     if (cfg.enabled && !efrt::ClaimInstance()) return efboot::End::kSecondCopy;
-    if (cfg.enabled) efctx::Set(N3CTX_EF_BOOT, N3EF_BOOT_STARTING);  // again: a disabled copy loaded before this one said DONE
+    if (cfg.enabled) efctx::Stage(N3START_STARTING);  // again: a disabled copy loaded before this one said DONE
     if (HANDLE h = CreateThread(nullptr, 0, ::efctx::Thread, nullptr, 0, nullptr)) CloseHandle(h);  // audit #25: ef.* Fight Context keys
     if (!cfg.enabled) {
         Log("disabled in ini ([General] Enabled=0)");
@@ -240,8 +240,8 @@ efboot::End Worker() {
     efstart::Run(efstart::Phase::Gpu, ctx);
     efstart::Run(efstart::Phase::LoadOnly, ctx);
     // our load-related patches are in (LC, LW, LO, asset hooks): Streaming may put its hooks on the same code now
-    efctx::Set(N3CTX_EF_LOADER_CAP, loaderwaits::g_loaderCap);
-    efctx::Set(N3CTX_EF_BOOT, N3EF_BOOT_DONE);
+    if (const N3StartApi* s = efctx::Start()) s->loader_cap("EngineFix", loaderwaits::g_loaderCap);
+    efctx::Stage(N3START_DONE);
     efstart::Run(efstart::Phase::Rest, ctx);
     efguards::Start(ctx);  // crash guards and input fixes
     TellProfilers(done);
@@ -253,12 +253,12 @@ efboot::End Worker() {
     return efboot::End::kRan;
 }
 
-// The start, with ef.boot at DONE on every way out (disabled in the ini, unknown build): Streaming waits for it. A second copy leaves
+// The start, with its stage at DONE on every way out (disabled in the ini, unknown build): Streaming waits for it. A second copy leaves
 // that to the copy that patches the game.
 DWORD WINAPI WorkerMain(LPVOID) {
     const efboot::End end = Worker();
     if (end != efboot::End::kRan) efctx::Set(N3CTX_LOADER_READY "EngineFix", 1);  // off in its ini, or a second copy: nothing to wait for (else bootwait.cpp says it)
-    if (efboot::SayDone(end, efrt::AnyCopyRuns())) efctx::Set(N3CTX_EF_BOOT, N3EF_BOOT_DONE);
+    if (efboot::SayDone(end, efrt::AnyCopyRuns())) efctx::Stage(N3START_DONE);
     return 0;
 }
 
@@ -280,11 +280,11 @@ BOOL APIENTRY DllMain(HMODULE mod, DWORD reason, LPVOID reserved) {
         efrt::SetSelf(mod);
         DisableThreadLibraryCalls(mod);
         if (!HostIsNioh3()) return TRUE;  // loaded into something else: do nothing
-        const bool first = efboot::SayStarting(efctx::ReadKey(N3CTX_EF_BOOT, N3EF_BOOT_NONE));
-        if (first) efctx::Set(N3CTX_EF_BOOT, N3EF_BOOT_STARTING);
+        const bool first = efboot::SayStarting(efctx::ReadKey(N3CTX_START_STAGE, N3START_NONE));
+        if (first) efctx::Stage(N3START_STARTING);
         if (HANDLE h = CreateThread(nullptr, 0, WorkerMain, nullptr, 0, nullptr)) CloseHandle(h);
         else {
-            if (first) efctx::Set(N3CTX_EF_BOOT, N3EF_BOOT_DONE);
+            if (first) efctx::Stage(N3START_DONE);
             efctx::Set(N3CTX_LOADER_READY "EngineFix", 1);
         }
     }

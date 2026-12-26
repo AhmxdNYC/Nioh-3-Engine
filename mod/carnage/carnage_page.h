@@ -55,6 +55,17 @@ void DepthsPress(int dir) {
     else if (DepthsInstall(pk::detail::CoreTable())) snprintf(g_msg, sizeof g_msg, "ON: the Floor Boss of a Depths floor (21-100) is any of 50 bosses, from the next floor you enter. Offline, with both DLCs. Saved.");
     else snprintf(g_msg, sizeof g_msg, "Saved as ON, but it can't work now: %s.", g_dpWhy[0] ? g_dpWhy : "the game is still starting");
 }
+// "Reset this page" / "Reset this mod" (shared/abi/reset_abi.h): one page, so both are the same settings
+int32_t PickDiffer(int32_t) { const pk::Quiet q; return (g_cwFloor != 1) + (g_cwLayout != 0) + (g_cwTarget != 6) + (g_dpOn.load() != 0); }
+int32_t PickReset(int32_t) {
+    const pk::Quiet q;
+    if (g_cwFloor != 1) PickSave("Floor", g_cwFloor = 1);
+    if (g_cwLayout) PickSave("Layout", g_cwLayout = 0);
+    if (g_cwTarget != 6) PickSave("Target", g_cwTarget = 6);
+    if (g_dpOn.load()) { g_dpOn.store(0); PickSave("DepthsAllBosses", 0); }
+    return 0;
+}
+constexpr N3ResetOwner kResetOwner = {sizeof kResetOwner, 0, "Carnage", "Carnage Select", nullptr, PickDiffer, PickReset, nullptr};
 bool DepthsOn() { return g_dpOn.load() == 1 && g_dpState.load() >= 0; }
 
 // ---- page_kit callbacks ----
@@ -67,6 +78,7 @@ int PgItems(int* out, int cap) {
         add(kItDepths);
         add(kItCwTarget);
         add(kItCwGo);  // last: what the rows above picked
+        pk::ResetRows(add, 0);
     } else {
         add(kItCwNoDlc);
     }

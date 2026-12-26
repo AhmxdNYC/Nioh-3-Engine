@@ -21,7 +21,7 @@ struct BootCfg {
 bool BootWanted(const ioctx::Ctx& ctx, BootCfg& cfg);
 // One attempt per call; returns true while something is still pending. TSY writes the TrySync pool weight (data
 // 4B723B8, stock 4, count u8 at 4B723B4 = 3) once the table holds its stock values; SH writes the open-flag immediate
-// once the code is decrypted. wcCap = EngineFix's [Patches] WorkerCap (Core value ef.boot.worker_cap) when it is on, else 0 (the pool base it implies picks the
+// once the code is decrypted. wcCap = EngineFix's [Patches] WorkerCap (Core value start.worker_cap) when it is on, else 0 (the pool base it implies picks the
 // weight). After TSY lands a report thread logs the pool's real thread count once SizeWorkerPools has run. SH is refused
 // when !ctx.wine.
 // codeReady = the game's code is unpacked. Until then this only waits, unless Streaming's own address table fits the running

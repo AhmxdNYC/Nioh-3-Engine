@@ -86,7 +86,7 @@ SHIPPED = (
             display_name="Arts Proficiency HUD", description="Panel with your Arts Proficiency chain time, longest and total AP time this boss run, and the AP level",
             category="HUD & Meters", report_area="training", ini_poll_ms=1000, profile_group="gameplay", default_on=True),
     ModInfo(name="CombatColors", dll="Nioh3CombatColors.dll", dir="Mods/CombatColors", order=162, hidden=False,
-            display_name="Combat Colors", description="Your own colours for Arts Proficiency, the glow of your weapon, the Ki Pulse, the perfect Ki Pulse, the shockwave of heavy attacks, your slashes, your martial arts and your after images, with how long they last, how big they are and an outline, and light along the edge of your weapon, you or the boss",
+            display_name="Combat Colors", description="Your own colours for Arts Proficiency, the glow of your weapon, the Ki Pulse, the perfect Ki Pulse, the shockwave of heavy attacks, your slashes, your martial arts, your Guardian Spirit attack and your after images, with how long they last, how big they are and an outline, and light along the edge of your weapon, you or the boss",
             category="QoL & Visuals", report_area="training", ini_poll_ms=1000, profile_group="gameplay", default_on=True),
     ModInfo(name="HeavierMovement", dll="Nioh3HeavierMovement.dll", dir="Mods/HeavierMovement", order=165, hidden=False,
             display_name="Heavier Movement", description="Less floaty: jumps and falls take less time, jump height stays the same. Also your animation and turn speed, and hit stop. Enemies are not changed",

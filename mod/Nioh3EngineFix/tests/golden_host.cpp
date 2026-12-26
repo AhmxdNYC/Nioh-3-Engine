@@ -27,8 +27,9 @@
 #include <string>
 #include <vector>
 #include "../../n3engine/src/core_api.h"
+#include "../../shared/abi/start_abi.h"
 #include "../../shared/ef_ctx_keys.h"
-#include "../../shared/fp_ctx_keys.h"
+#include "../../shared/abi/present_abi.h"
 
 namespace {
 // ---- options
@@ -383,7 +384,12 @@ volatile long* CFlag(const char*) { return &g_flag; }
 void CChanged() {}
 uint32_t CGen() { return 1; }
 int CPub(const char* n, uint32_t v, const void*, uint32_t, const char* o) { Textf("CALL\tcore.svc_publish\t%s v%u %s", n, v, o ? o : ""); return 1; }
-const void* CGet(const char*, uint32_t, uint32_t*) { return nullptr; }
+void CSet(const char* k, int64_t v);
+int32_t CStage(const char*, int32_t v) { CSet(N3CTX_START_STAGE, v); return 1; }
+int32_t CWorkerCap(const char*, int32_t v) { CSet(N3CTX_START_WORKER_CAP, v); return 1; }
+int32_t CLoaderCap(const char*, int32_t v) { CSet(N3CTX_START_LOADER_CAP, v); return 1; }
+const N3StartApi kStart = {N3_SVC_HDR(N3StartApi, N3_START_VERSION), CStage, CWorkerCap, CLoaderCap};
+const void* CGet(const char* n, uint32_t, uint32_t*) { return strcmp(n, N3_START_SVC) ? nullptr : (const void*)&kStart; }
 int CAcq(const char* n, const char* u) { Textf("CALL\tcore.svc_acquire\t%s %s", n, u ? u : ""); return 1; }
 int CRel(const char*, const char*) { return 0; }
 int CRefs(const char*) { return 0; }
@@ -873,7 +879,7 @@ int wmain(int argc, wchar_t** argv) {
     }
     g_synthetic = g_dump.empty();
     if (_wfopen_s(&g_out, out.c_str(), L"wb") || !g_out) return 2;
-    g_ctx[N3CTX_FP_VRR_READY] = 1;
+    g_ctx[N3CTX_PRESENT_PACED] = 1;
     // the Menu tool starts before Engine Fix and publishes its [General] ControllerFeatures (tools/menu/menu_main.cpp)
     const std::wstring menuIni = g_dir + L"\\game\\Mods\\Tools\\Menu\\Nioh3Menu.ini";
     if (GetFileAttributesW(menuIni.c_str()) != INVALID_FILE_ATTRIBUTES)

@@ -39,6 +39,10 @@
 #include "an_draw.h"
 #include "../common/pic_layer.h"
 #include "../common/overlay_place.h"
+#include "../shared/abi/hudparts_abi.h"
+static const N3HudField k_hud[] = {  // the menu's HUD layout; the same keys and limits as in manifest.ini
+    {"Show attack names", "On", N3HUD_ONOFF, 0, 1, 0, nullptr}, {"Size", "Size", N3HUD_NUMBER, 16, 36, 26, nullptr}, {"Left-right", "X", N3HUD_PLACE, 0, 950, 790, nullptr},
+    {"Up-down", "Y", N3HUD_PLACE, 0, 950, 200, nullptr}, {"Opacity", "Opacity", N3HUD_PERCENT, 20, 100, 100, nullptr}};
 
 namespace {
 
@@ -299,6 +303,8 @@ extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
     g_core = api;
     lg_bind(api, "AttackNames");
     OwnIniPath((const void*)&Run, "Nioh3AttackNames.ini", g_set.ini);
+    if (!N3HudPartAdd((const N3HudPartsApi*)N3SvcGet(api, N3_HUDPARTS_SVC, 1), N3HUD_P_ATTACKS, "Attack names", g_set.ini, "AttackNames", k_hud, (int)(sizeof k_hud / sizeof *k_hud)))
+        Log("HUD layout: the Menu tool is missing or older (Mods\\Tools\\Menu, service 'hudparts'): the Attack names are not in it");
     Run();
     return 7;
 }

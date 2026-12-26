@@ -10,7 +10,7 @@
 static const uint32_t kEnDead[] = {2427u};
 #define EN_MAX 2048    // rows kept (2.02's table has 1022)
 #define EN_NAME 48
-enum { EN_F_BOSS = 1, EN_F_NOLOAD = 2, EN_F_WORKS = 4, EN_F_FAILED = 8, EN_F_CORE = 16 /* the yokai a soul core calls */, EN_F_NOBODY = 32, EN_F_WEAPON = 8 /* shift: index into kEnWeapon */ };
+enum { EN_F_BOSS = 1, EN_F_NOLOAD = 2, EN_F_WORKS = 4, EN_F_FAILED = 8, EN_F_CORE = 16 /* the yokai a soul core calls */, EN_F_NOBODY = 32, EN_F_NODLC = 64 /* from a DLC the player does not own */, EN_F_WEAPON = 8 /* shift: index into kEnWeapon */ };
 // What the row says about the character (3.00.02's 1163 rows; a table before 3.00 has the same places up to +0x260, its rows only end 4 bytes earlier):
 // +0x18 health: 2427 (1000) had 3623 and 448668 (600) had 2173 in the same mission. +0x80 6 = every soul core's own yokai.
 // +0x218 / +0x21C action files, +0x248 model, +0x258 moves (a hash of the set's name). All four 0 = nothing to show and nothing to play: 2427.

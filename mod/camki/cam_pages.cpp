@@ -1,6 +1,6 @@
 // cam_pages.cpp - the Camera Customization page as CamKi's own Page Provider ("page.CamKi", shared/abi/pages_abi.h + page_kit.h).
 // The mod menu only hosts it, in the tab slot its own Camera page had (QoL & Visuals > Camera; page_route_calc.h kSlotCamKi). The 10
-// rows of 2.0.27 in their order, and lock-on strength (LockOnPull) before lock-on: right, up, distance, lens, lock-on, rotate, tilt, floor gap, reset, camera effects off. The
+// rows of 2.0.27 in their order, and lock-on strength (LockOnPull) before lock-on: right, up, distance, lens, lock-on, rotate, tilt, floor gap, camera effects off; then the menu's "Reset this mod". The
 // settings are CamKi's ini (Nioh3CamKiProbe.ini beside this DLL), read here and written here; the worker applies them within 2 s.
 // Values / steps / texts: cam_menu_calc.h (pure, tested). Camera effects off: cam_post.cpp.
 #include "rt.h"
@@ -74,24 +74,24 @@ static void CampWrite(const cammenu::Set& s) {
 static bool CampLive(void) { return !g_campActive || g_campActive() != 0; }
 
 static void CampRows(N3Pk* k, int page, N3PkSink* out) {
-    (void)k; (void)page;
+    (void)page;
     const cammenu::Set s = CampRead();
     const bool live = CampLive();
     char val[48];
     n3pk_title(out, "Camera Customization");
     const auto row = [&](int r) {
         cammenu::ValueText(s, r, live, val, sizeof val);
-        const bool dim = !live && r != cammenu::kReset && r != cammenu::kMargin;
+        const bool dim = !live && r != cammenu::kMargin;
         n3pk_row_vc(out, r, dim ? CAMP_DIM : CAMP_GRAY, cammenu::Label(r), val,
                     dim ? CAMP_DIM : cammenu::On(s, r) ? CAMP_YELLOW : CAMP_GRAY);
     };
-    for (int r = 0; r < cammenu::kRowN; ++r) if (r != cammenu::kReset) row(r);
+    for (int r = 0; r < cammenu::kRowN; ++r) row(r);
     const int pl = CamPostLevel(), st = CamPostState();
     if (st < 0) snprintf(val, sizeof val, "not on this game version");
     else snprintf(val, sizeof val, "%s", campost::LevelName(pl));  // as EngineFix's level rows showed it
     n3pk_row_vc(out, CAMP_ID_POSTFX, st < 0 ? CAMP_DIM : CAMP_GRAY, "Camera effects off", val,
                 st < 0 ? CAMP_DIM : pl ? CAMP_CYAN : CAMP_GRAY);
-    row(cammenu::kReset);  // a reset is last on every page
+    n3pk_reset_row(out, k, 0);
 }
 
 static void CampAct(N3Pk* k, int page, int id, uint32_t a) {
@@ -110,13 +110,12 @@ static void CampAct(N3Pk* k, int page, int id, uint32_t a) {
         return;
     }
     if (id < 0 || id >= cammenu::kRowN) return;
-    if (!CampLive() && id != cammenu::kReset && id != cammenu::kMargin) {
+    if (!CampLive() && id != cammenu::kMargin) {
         n3pk_toast(k, CAMP_YELLOW, "Linux/Proton: the camera turns on once you are in the world (or OnProton=2 in Nioh3CamKiProbe.ini switched it off).");
         return;
     }
     cammenu::Set s = CampRead();
     char note[160] = "";
-    if (id == cammenu::kReset && dir != 0) return;
     if (!cammenu::Change(s, id, dir, note, sizeof note)) return;
     CampWrite(s);
     Log("CAM page: row %d dir %d -> %s", id, dir, note);
@@ -130,12 +129,22 @@ static const char* CampHelp(N3Pk* k, int page, int id) {
     return cammenu::Help(id);
 }
 
+// Reset to defaults (shared/abi/reset_abi.h): the game's own camera and effects.
+static int32_t CampDiffer(int32_t page) { return page ? -1 : cammenu::Moved(CampRead()) + (CamPostLevel() != 0); }
+static int32_t CampReset(int32_t) {
+    CampWrite(cammenu::Set{});
+    if (CamPostLevel()) CamPostSetLevel(0);
+    return cammenu::Moved(CampRead()) != 0;
+}
+static const N3ResetOwner kCampReset = {sizeof kCampReset, N3RESET_F_HARMLESS, "CamKi", "Camera Customization", nullptr, CampDiffer, CampReset, nullptr};
+
 static const N3PkDef kCampDef = {CampRows, CampAct, CampHelp, CAMP_PAGE};
 N3PK_PROVIDER(CamPages, g_campKit, "CamKi", "Camera Customization")
 
 int CamPagesPublish(const Nioh3CoreApi* api, int (*active)(void)) {
     g_campActive = active;
     n3pk_init(&g_campKit, &kCampDef);
+    if (!N3ResetStart(&g_campKit.reset, api, &kCampReset)) Log("CAM page: " N3_RESET_NONE);
     if (!api || !NIOH3_CORE_HAS_V4(api) || !api->svc_publish) return 0;
     return api->svc_publish("page.CamKi", N3PAGES_VERSION, &CamPages_provider, (uint32_t)sizeof CamPages_provider, "CamKi");
 }

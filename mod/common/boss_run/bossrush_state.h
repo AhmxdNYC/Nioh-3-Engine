@@ -45,6 +45,7 @@ uint32_t MissionIdOfRow(int row) {
     return 0;
 }
 const char* DlcLockForRow(int row) {
+    if (row >= 0 && (size_t)row < g_rows.size() && g_rows[(size_t)row].route == rcore::kE) return N3ScrollDlcWhy(g_rows[(size_t)row].emakiIndex, N3OwnsDlcBit(8), N3OwnsDlcBit(9));
     const uint32_t id = MissionIdOfRow(row);
     const uint32_t gd = id ? Grva(0x45B9E30) : 0;
     const int era = gd ? N3MissionEra((uintptr_t)B + gd, id) : -1;

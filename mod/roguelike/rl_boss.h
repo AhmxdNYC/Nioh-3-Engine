@@ -16,6 +16,7 @@
 #define BR_RECORDS_A "Nioh3Roguelike_bossrun_records.tsv"
 #define BR_CARDS 1
 #include "../common/dlc_read.h"
+#include "../shared/abi/hudparts_abi.h"
 #include "../shared/n3modules.h"
 #include "../common/gear_gate.h"
 #include "../common/trips_state.h"
@@ -39,6 +40,7 @@
 #include "../common/boss_run/bossrush_end_calc.h"
 #include "../common/boss_run/bossrush_picks_draw.h"
 #include "../common/boss_run/bossrush_acts_calc.h"
+#include "../common/boss_run/saved_runs_calc.h"
 
 namespace bossrush {
 #include "../common/boss_run/bossrush_base.h"
@@ -60,21 +62,26 @@ bool RcOwnGet(n3run::PickOwn* o) { return roguelike::RlOwnGet(o); }
 #include "../common/boss_run/bossrush_page.h"
 #include "../common/boss_run/menu/boss_rush_picks_menu.h"
 #include "../common/boss_run/menu/boss_rush_menu.h"
+#include "../common/boss_run/menu/boss_rush_saved_view.h"
+#include "../common/boss_run/bossrush_reset.h"
 #include "../common/boss_run/bossrush_page_ui.h"
 #include "../common/boss_run/bossrush_provider.h"
 #include "../common/boss_run/bossrush_pass.h"
 
-const char* RushHostWhy() { return roguelike::g_rl.state == roguelike::kRlOff ? nullptr : roguelike::g_rl.state == roguelike::kRlLeaving ? "the full run still ends" : "a full run is on"; }
+const char* RushHostWhy() { return roguelike::g_rl.state == roguelike::kRlOff ? nullptr : roguelike::RlOver(roguelike::g_rl.state) ? "the full run still ends" : "a full run is on"; }
 void RushSettingsRead() { g_rushCfg.picks = true; }  // cards are what this run is
 bool RushPracticeOn() { const int st = ReturnInfo(); return st > 0 && (st & N3TRIPS_ST_PRACTICE); }  // from the Trips tool: a practice boss in the run's arena is replaced
 // its two combos, the names as in the manifest: the Style Meter's score on the end card, a random weather for each fight
 bool RushStyleIsOn(uint64_t now) { static N3ComboSlot slot; return N3ComboIsOn(&slot, g_core, "Roguelike", "StyleMeter", now) != 0; }
 bool RushWeatherIsOn(uint64_t now) { static N3ComboSlot slot; return N3ComboIsOn(&slot, g_core, "Roguelike", "Weather", now) != 0; }
+const N3Reset* RushReset() { return &roguelike::g_rlPageKit.reset; }
 bool RushRhythmWant() { return roguelike::RlRhythmWant(); }  // one switch for both runs
 void RushRhythmSet(bool on) { roguelike::RlCfg c = roguelike::RlCfgGet(); c.rhythm = on; roguelike::RlCfgSet(c); }
 const char* RushRhythmHelp() { return roguelike::kRlRhythmHelp; }
 void RushPlayFull() { roguelike::RlCfg c = roguelike::RlCfgGet(); c.play = roguelike::kPlayFull; roguelike::RlCfgSet(c); }  // the page follows (rl_play.h)
 const char* RushPlayHelp() { return roguelike::kRlPlayHelp; }
+bool RushShareHere() { return roguelike::g_rlp.share && !g_rush.Active(); }
+void RushShareOpen() { roguelike::g_plShare.store(true); }  // the page follows (rl_play.h)
 void RlBossInit(HMODULE self) { BaseInitPaths(self); g_pgWake = CreateEventW(nullptr, FALSE, FALSE, nullptr); }
 }  // namespace bossrush
 

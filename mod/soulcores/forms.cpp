@@ -19,7 +19,8 @@
 #include "../shared/abi/menustate_abi.h"  // PickMenuGate
 #include "../common/game_menu.h"         // PickMenuGate
 #include "../shared/abi/soulcores_abi.h"
-#include "../common/tool_bind.h"  // N3ToolCore: soulcores.pad_block ctx stamp (forms_steer.inc)
+#include "../common/tool_bind.h"  // N3ToolGet: the GameState tool (forms_steer.inc)
+#include "../shared/abi/gamestate_abi.h"
 #include "../shared/session_ctx.h"
 #include "spirit_upgrade.h"
 

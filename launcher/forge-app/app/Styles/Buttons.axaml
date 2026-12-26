@@ -245,7 +245,7 @@
     <ControlTheme x:Key="MenuRow" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
       <Setter Property="Background" Value="{StaticResource clear}"/>
       <Setter Property="BorderThickness" Value="0"/>
-      <Setter Property="Padding" Value="13,5"/>
+      <Setter Property="Padding" Value="13,4"/>
       <Setter Property="FontSize" Value="{StaticResource fontBase}"/>
       <Setter Property="HorizontalAlignment" Value="Stretch"/>
       <Setter Property="HorizontalContentAlignment" Value="Left"/>

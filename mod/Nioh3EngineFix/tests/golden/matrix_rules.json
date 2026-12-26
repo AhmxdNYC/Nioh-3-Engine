@@ -361,7 +361,7 @@
     "write:LC/*"
    ],
    "dependants": {
-    "call:core.ctx_set": "ef.loader_cap: Streaming reads the loader cap LC asks for (16 or 10)"
+    "call:core.ctx_set": "start.loader_cap: load statistics read the loader cap LC asks for (16 or 10)"
    }
   },
   "Patches.LK": {

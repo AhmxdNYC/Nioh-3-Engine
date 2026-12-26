@@ -48,6 +48,54 @@ static int Warp(float x, float y, float z, float yaw, int full) {
     ((void (*)(uint64_t, uint64_t))GrFn(0x3A083C))(s + 0x500, s + 0x10B0);  // rdx = centre pointer, as the native SetPos tail (23AB6C1) and 39E58D pass it
     return 1;
 }
+// ---- every move of this tool: the put, then the camera
+// The game's own way of putting the player somewhere (564655) builds a new camera behind him right after it (Camera::Reset). Without that the old one follows
+// him at 50 units a frame at most (8B4598), and only jumps when something stands between it and him: 1000 m took it more than 20 s.
+// Not reset: a camera that is near him already, one that belongs to an event scene (the reset throws every camera away), and during a load (the game does it
+// then). While it is far away PcBusy says so, for PC_MS of game time at most: the covers and the boss wait that long. Warp alone stays as it is: Training
+// calls it too, and resets the camera itself. Game thread. Test: tests/trips_move_test.c, trips_ahead_test.c.
+enum { PC_NEAR = 3000, PC_MS = 3000, PC_AGAIN = 500, PC_STEP = 100 };  // 30 m; the wait; ms between two resets; the most one tick counts
+static struct { int busy, n, res, scene; uint32_t ms, since, tLast; } g_pc;
+static int PcBusy(void) { return g_pc.busy; }
+static float PcFar(void) {  // from the player to the camera's eye; -1 = not readable, then nobody waits for it
+    const uintptr_t g = Grva(0x4751490); uint64_t m = 0; float e[3], at[4];
+    if (!g || !GrRd64(g, &m) || m < 0x10000 || !PlayerPos(at)) return -1.0f;
+    __try { memcpy(e, (const void*)(m + 0x40), sizeof e); } __except (EXCEPTION_EXECUTE_HANDLER) { return -1.0f; }
+    if (e[0] == 0.0f && e[2] == 0.0f) return -1.0f;
+    const float x = e[0] - at[0], y = e[1] - at[1], z = e[2] - at[2], d = sqrtf(x * x + y * y + z * z);
+    return isfinite(d) ? d : -1.0f;
+}
+static void PcReset(void) {
+    g_pc.since = 0;
+    if (N3EventSceneCheck() == 1 && N3EventScene()) { g_pc.scene = 1; return; }
+    ++g_pc.n; g_pc.res = N3CameraReset();
+}
+static void PcEnd(const char* what, float d) {
+    g_pc.busy = 0;
+    Log("CAMERA %s, %.1f m from the player, after %lu ms, reset %d times (the last: %s)%s", what, d < 0.0f ? -1.0f : d / 100.0f, (unsigned long)g_pc.ms, g_pc.n, !g_pc.n ? "none" : g_pc.res > 0 ? "done" : g_pc.res < 0 ? "other bytes" : "not there", g_pc.scene ? ", an event scene had it" : "");
+}
+static int PcWarp(float x, float y, float z, float yaw) {
+    const int w = Warp(x, y, z, yaw, 1);
+    if (w <= 0) return w;
+    memset(&g_pc, 0, sizeof g_pc); g_pc.tLast = GetTickCount();
+    const float d = PcFar();
+    if (d >= 0.0f && d <= PC_NEAR) return w;
+    PcReset();
+    if (d < 0.0f) PcEnd("not readable", d); else g_pc.busy = 1;
+    return w;
+}
+static void PcTick(void) {  // every tick, before the moves look
+    if (!g_pc.busy) return;
+    const uint32_t now = GetTickCount(), dt = now - g_pc.tLast; const uint8_t* gs = GameState(); g_pc.tLast = now;
+    if (!gs || gs[2] || !PlayerChar()) { PcEnd("left to the game (a load)", -1.0f); return; }
+    if (gs[3] || gs[4]) return;  // paused
+    const uint32_t s = dt > PC_STEP ? PC_STEP : dt; g_pc.ms += s; g_pc.since += s;
+    const float d = PcFar();
+    if (d < 0.0f) PcEnd("not readable", d);
+    else if (d <= PC_NEAR) PcEnd("with him", d);
+    else if (g_pc.ms >= PC_MS) PcEnd("STILL FAR AWAY, time is over", d);
+    else if (g_pc.since >= PC_AGAIN) PcReset();
+}
 // cross-world swaps spawned the boss and released the player while the arena cells were still streaming and the game's own load cover
 // (GAMESTATE[2]) was up: ~11 s live fight on a black scene (Shingen, Ally). [Fade] AreaWaitCrossMs (default 15000, 0 = off): for CROSS-world arenas only, hold the
 // player at the arena and the boss unspawned until no cell is blocking and GAMESTATE[2] is 0, at most this long after 'ready'; the fade-in then waits for the
@@ -141,11 +189,13 @@ static void ArenaTick(void) {
                 if (g_ar.xHeld == 1) { g_ar.xHeld = 2; Log("ARENA +%lu ms cross-world hold over after %lu ms: %s (%d cells blocking, %d placeable loads, GAMESTATE[2] %u)", dt, now - g_ar.tReady, clear ? "arena cells in" : "TIMEOUT", cb, cp, gs ? gs[2] : 0xFF); RushTrace(RT_HOLD, "cross-world hold over after %lu ms: %s", now - g_ar.tReady, clear ? "arena cells in" : "TIMEOUT"); }
                 else if (!g_ar.xHeld) { g_ar.xHeld = 2; Log("ARENA +%lu ms cross-world: arena already clear at ready, no hold", dt); }
             }
+            if (PcBusy() && !g_ar.spawned) { holding = 1; goto owner_wait; }  // the camera is not with him yet
             if (g_ar_near.on && !g_ar.spawned) {
                 if (g_ar_near.on == 1) { g_ar_near.on = 2; ArStart(&g_ar_near.w, now); }
-                const ArNow n = ArRead(g_ar.p); const int r = ArStep(&g_ar_near.w, now, &n);
+                ArNow n; const int r = ArTick(&g_ar_near.w, now, g_ar.p, &n);
                 if (!r) { holding = 1; goto owner_wait; }
                 g_ar_near.on = 0;
+                ArLook("for the Boss run", g_ar.p);
                 Log("ARENA READY for the Boss run: on the way %lu ms, %lu ms of them for the surroundings (%s); still missing: %d pieces nearby, %d in all, %d cells not set up", dt, now - g_ar_near.w.t0, ArWord(r), n.near_, n.all, n.unset);
             }
             if (!g_ar.spawned && !g_ar.noBoss) {
@@ -186,7 +236,7 @@ static int StartArenaEx(uint32_t chr, const float* p, const float* b, float byaw
     StageLog("ARENA before");
     uint64_t e = noBoss ? 0 : ResEntry(chr);
     if (!noBoss && (!e || !*(uint8_t*)(e + 0x2c8))) { ResRequest(chr); PoolAdd(chr); }
-    int r = Warp(g_ar.p[0], g_ar.p[1], g_ar.p[2], g_ar.yaw, 1);
+    int r = PcWarp(g_ar.p[0], g_ar.p[1], g_ar.p[2], g_ar.yaw);
     Log("ARENA start chr %u player -> %.0f %.0f %.0f yaw %.1f boss -> %.0f %.0f %.0f: warp %d (+%lu ms), resources %s", chr, g_ar.p[0], g_ar.p[1], g_ar.p[2], g_ar.yaw, g_ar.b[0], g_ar.b[1], g_ar.b[2], r, GetTickCount() - g_ar.t0,
         noBoss ? "none (no boss)" : e && *(uint8_t*)(e + 0x2c8) ? "preloaded" : "loading");
     { const float dx = g_ar.b[0] - g_ar.p[0], dy = g_ar.b[1] - g_ar.p[1], dz = g_ar.b[2] - g_ar.p[2];

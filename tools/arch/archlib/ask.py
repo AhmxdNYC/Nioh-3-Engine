@@ -1,6 +1,7 @@
 """ask.py - what only the user may decide, and where their yes is kept.
 
-Two things need one: a new Combo= between two mods, and any change to what stops undeclared links (the guards below). The yes is a line
+Three things need one: a new Combo= between two mods, a new entry in the list of approved links (modlinks.py), and any change to what stops
+undeclared links (the guards below). The yes is a line
 in the commit message: "User-approved: <what the user said>". The commit-msg hook asks for it, and `arch.py approvals` (guard:ask_user in
 a test run, the Protection tab) reads the commits again, so a commit made with --no-verify is found too. It cannot prove that the user
 said it: every such line is listed for the user to read.
@@ -22,6 +23,7 @@ LINE = re.compile(r"^User-approved:[ \t]*(?!<)(\S.*?)\s*$", re.M)
 # Everything that stops a link, whatever the change does: nobody guesses here what makes a guard weaker.
 GUARD = re.compile(r"""^tools/(arch|hooks)/ | ^tools/(abi_lock|check_fixed_rvas|build_link_check|test_build_link_check|gen_build_calls)\.py$ | ^tools/fastrel/(fastrel\.py|quarantine\.json)$
                      | ^tools/fastrel/tests/ | ^mod/tests/mod_matrix/ | ^mod/shared/(feature_deps\.json|link_check\.bat)$ | (^|/)[^/]*allow[^/]*\.(txt|json|ini|csv|tsv)$""", re.X | re.I)
+LINKS = "tools/arch/mod_links.json"  # taking an entry out needs no question, putting one in does
 SUITES = "tools/fastrel/suites.json"  # only its guard suites count
 GUARD_SUITE = re.compile(r"^(guard|matrix):|^build:link_check$")
 MANIFEST = re.compile(r"^mod/(.*/)?manifest(\.hold)?\.ini$", re.I)
@@ -65,6 +67,15 @@ def combos(files, read):
     return out
 
 
+def entries(text):
+    """{one entry of mod_links.json, whole: (list, entry)}; None when it cannot be read"""
+    try:
+        d = json.loads(text)
+        return {(n, json.dumps(e, sort_keys=True)): (n, e) for n in ("approved", "not_yet_decided") for e in d.get(n, []) if e["from"] and e["to"] and e["kind"] and e["name"]}
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
 def needs(files, new, olds, edited=None):
     """[{what, ask}] of what needs the user in one change. new, olds: path -> text or None. Only what is in no parent counts.
     edited: the files a merge changed by hand; None: all of them"""
@@ -73,8 +84,23 @@ def needs(files, new, olds, edited=None):
         if not any(pair in combos([f for f in files if MANIFEST.match(f)], old) for old in olds):
             out.append(dict(what=f"New combo between two mods: {me} and {other} ({f}: {line})",
                             ask=f'"{me} wants to use {other}, because <why>. The player gets: {line.partition("|")[2].strip() or "<what>"}. May the two be linked?"'))
-    parts = []
+    parts, listed = [], None
+    if LINKS in files and new(LINKS) is not None:
+        listed = entries(new(LINKS))
+        was = [entries(o(LINKS) or "{}") or {} for o in olds]
+        for k, (n, e) in (listed or {}).items():
+            if any(k in w for w in was):
+                continue
+            link = f"{e['from']} -> {e['to']} ({e['kind']}: {e['name']})"
+            if n == "approved":
+                out.append(dict(what=f"A link from one mod to another is marked as approved: {link}, with the words: {e.get('words', '')}",
+                                ask=f'"{e["from"]} wants to use {e["to"]} directly ({e["kind"]} {e["name"]}), because <why>. A shared tool instead would mean <what>. May it?"'))
+            else:
+                out.append(dict(what=f"A link from one mod to another is added to the old ones that nobody decided on: {link}. That list only gets shorter",
+                                ask=f'"{e["from"]} uses {e["to"]} directly ({e["kind"]} {e["name"]}) and is not approved. May it, or shall I take it out?"'))
     for f in files:
+        if f == LINKS and listed is not None:  # judged entry by entry above
+            continue
         if GUARD.search(f) and (edited is None or f in edited):
             parts.append(f"{f} ({'removed' if new(f) is None else 'new' if all(o(f) is None for o in olds) else 'changed'})")
     if SUITES in files:

@@ -1,6 +1,6 @@
 // cc_look_game.h - the rows Lasts, Size and Thickness of each effect, and the switch in front of each group. In percent, 100 = the game's own; they do not
 // need a colour. [KiColor] Size, [KiPulse] / [PerfectKiPulse] / [Shockwave] Lasts, Size, [SlashSamurai] / [SlashNinja] Lasts, Size (sparks and
-// flashes), Thickness (the band), [MartialArts] Lasts, Size, Thickness, [HandGlow] Size, [AfterImageSamurai] / [AfterImageNinja] Lasts. Use=0 (one switch per group, the slash and the after image have
+// flashes), Thickness (the band), [MartialArts] and [GuardianSpirit] Lasts, Size, Thickness, [HandGlow] Size, [AfterImageSamurai] / [AfterImageNinja] Lasts. Use=0 (one switch per group, the slash and the after image have
 // one for both modes: [Slash], [AfterImage]) = this effect is the game's own in everything, and the picks stay saved.
 // How: cc_look.h. The effect is changed in ApFxSetup (ap_fx_game.h) as it starts, so a change of a row counts from the next effect on. No Lasts for
 // Arts: its glow runs until the game ends it. The sign before a pulse (10530, 65300) keeps its time too, it shows how long the pulse is possible.
@@ -11,7 +11,7 @@
 enum { CCLK_ARTS = KPC_N, CCLK_AFTER, CCLK_AFTER_NINJA, CCLK_N };  // after the KPC_ ones
 static const struct { const char *section, *name; int lasts, size, thick; } k_lk[CCLK_N] = {
     {"KiPulse", "KI PULSE", 1, 1, 0}, {"PerfectKiPulse", "PERFECT KI PULSE", 1, 1, 0}, {"Shockwave", "SHOCKWAVE", 1, 1, 0}, {"SlashSamurai", "SLASH, SAMURAI", 1, 1, 1}, {"SlashNinja", "SLASH, NINJA", 1, 1, 1},
-    {"MartialArts", "MARTIAL ARTS", 1, 1, 1}, {"HandGlow", "HAND GLOW", 0, 1, 0}, {"KiColor", "ARTS PROFICIENCY", 0, 1, 0}, {"AfterImageSamurai", "AFTER IMAGE, SAMURAI", 1, 0, 0}, {"AfterImageNinja", "AFTER IMAGE, NINJA", 1, 0, 0}};
+    {"MartialArts", "MARTIAL ARTS", 1, 1, 1}, {"HandGlow", "HAND GLOW", 0, 1, 0}, {"GuardianSpirit", "GUARDIAN SPIRIT", 1, 1, 1}, {"KiColor", "ARTS PROFICIENCY", 0, 1, 0}, {"AfterImageSamurai", "AFTER IMAGE, SAMURAI", 1, 0, 0}, {"AfterImageNinja", "AFTER IMAGE, NINJA", 1, 0, 0}};
 static volatile LONG g_lk[CCLK_N], g_lk_any, g_lk_seen[CCLK_N];  // life | size << 10 | thick << 20, 0 = all as the game has it; 1 = an effect got it, 2 = said
 static CcLookSeen g_lk_blocks[CCLK_SEEN]; static uint32_t g_lk_next, g_lk_until[CCLK_LONG];
 static volatile LONG g_lk_lock, g_lk_full;

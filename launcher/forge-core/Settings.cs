@@ -1954,4 +1954,87 @@ namespace Shrine {
             };
         }
     }
+
+    public sealed class ResetAllPlan {
+        public readonly List<ResetPlan> Pages = new List<ResetPlan>();
+        public int Count, Mods;
+        public string CountText { get { return Count + (Count == 1 ? " setting" : " settings"); } }
+        public string ModsText { get { return Mods + (Mods == 1 ? " mod" : " mods"); } }
+        public string Text { get { return CountText + " of " + ModsText + (Count == 1 ? " goes back to its default." : " go back to their defaults, also the advanced ones.")
+            + "\n\nHotkeys, saves, records, codes, outfits and which mods are on stay as they are. The settings files are copied to a backup folder first."; } }
+    }
+
+    // "Reset all mods": Reset for every page of the settings at once, less what is no setting to the player.
+    public static class SettingsResetAll {
+        public const string BackupPrefix = "shrine-settings-backup-";
+
+        static string NameOf(string ini, string section, string key) { return Path.GetFullPath(ini) + "\n" + (section ?? "").Trim() + "\n" + (key ?? "").Trim(); }
+
+        // What stays: the switches on the mod cards, the hotkeys, and what the mods name themselves ("resetKeeps" in SettingsCatalog.cs).
+        static HashSet<string> Kept(Library library, KeybindStore keys) {
+            var kept = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var m in library.Read().Where(m => m.IsFeature && !string.IsNullOrEmpty(m.FeatureIniPath))) {
+                kept.Add(NameOf(m.FeatureIniPath, m.FeatureSection, m.FeatureKey));
+                string stem = Path.GetFileNameWithoutExtension(m.FeatureIniPath);
+                var twin = SettingsCatalog.TwinOf(stem, m.FeatureSection, m.FeatureKey);  // the same switch in other words
+                if (twin != null) kept.Add(NameOf(m.FeatureIniPath, twin.Text("section"), twin.Text("key")));
+                var own = SettingsCatalog.Row(stem, m.FeatureSection, m.FeatureKey);
+                if (own != null && own.Has("twin")) { string[] at = SettingsCatalog.Split(own.Text("twin")); kept.Add(NameOf(m.FeatureIniPath, at[0], at[1])); }
+            }
+            if (keys != null) foreach (var k in keys.Entries.Where(k => !string.IsNullOrEmpty(k.IniPath))) kept.Add(NameOf(k.IniPath, k.Section, k.Key));
+            return kept;
+        }
+
+        static bool Keeps(SettingItem item, HashSet<string> kept) {
+            return SettingKinds.IsHotkey(item) || item.Key.IndexOf("hotkey", StringComparison.OrdinalIgnoreCase) >= 0  // also "HotKeyShift"
+                || item.Key.Equals("enabled_at_start", StringComparison.OrdinalIgnoreCase)
+                || kept.Contains(NameOf(item.IniPath, item.Section, item.Key)) || SettingsCatalog.KeepsAtReset(Path.GetFileNameWithoutExtension(item.IniPath), item.Section, item.Key);
+        }
+
+        public static ResetAllPlan Plan(SettingsStore settings, Library library, KeybindStore keys) {
+            var plan = new ResetAllPlan();
+            var kept = Kept(library, keys);
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var mods = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var page in settings.Categories) {
+                var part = SettingsStore.PlanReset(page, null, i => true);
+                part.Items = part.Items.Where(i => !string.IsNullOrEmpty(i.IniPath) && !Keeps(i, kept) && seen.Add(NameOf(i.IniPath, i.YamlPathKey == null ? i.Section : "", i.YamlPathKey ?? i.Key))).ToList();
+                if (part.Items.Count == 0) continue;
+                plan.Pages.Add(part);
+                foreach (var i in part.Items) mods.Add(i.IsSkillModYaml ? Path.GetDirectoryName(i.IniPath) : i.IniPath);  // one ini per mod, but several yamls
+            }
+            plan.Count = seen.Count;
+            plan.Mods = mods.Count;
+            return plan;
+        }
+
+        // All of it or nothing: when a file cannot be written, the others get back what was in them.
+        public static SaveOutcome Run(SettingsStore settings, ResetAllPlan plan) {
+            var files = plan.Pages.SelectMany(p => p.Items).Select(i => i.IniPath).Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToDictionary(f => f, f => File.ReadAllBytes(f));
+            string folder = EngineLayout.At(settings.Root, BackupPrefix + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture));
+            if (Directory.Exists(folder)) folder += "-" + Guid.NewGuid().ToString("N").Substring(0, 6);
+            foreach (var f in files) {
+                string copy = Path.Combine(folder, (EngineLayout.Rel(settings.Root, f.Key) ?? Path.GetFileName(f.Key)).Replace('\\', Path.DirectorySeparatorChar));
+                Directory.CreateDirectory(Path.GetDirectoryName(copy));
+                File.WriteAllBytes(copy, f.Value);
+            }
+            bool runs = false, live = false;
+            try {
+                foreach (var page in plan.Pages) {
+                    var done = settings.Reset(page);
+                    runs |= done.GameRunning;
+                    live |= done.AppliedLive;
+                }
+            } catch (Exception error) {
+                var left = new List<string>();
+                foreach (var f in files)
+                    try { if (!File.ReadAllBytes(f.Key).SequenceEqual(f.Value)) AtomicIo.WriteBytesAtomic(settings.Root, f.Key, f.Value, Path.GetFileName(f.Key) + " is a link."); }
+                    catch (Exception) { left.Add(Path.GetFileName(f.Key)); }
+                throw new IOException("The settings were not reset: " + error.Message + (left.Count == 0 ? " Everything is as it was before."
+                    : " Not put back: " + string.Join(", ", left.ToArray()) + ". The old files are in " + Path.GetFileName(folder) + "."));
+            }
+            return new SaveOutcome { GameRunning = runs, AppliedLive = live, Message = "Reset " + plan.CountText + " of " + plan.ModsText + " to default."
+                + (!runs ? "" : live ? " Live settings applied; the others apply on next launch." : " They apply on next launch.") + " The old files are in " + Path.GetFileName(folder) + "." };
+        }
+    }
 }

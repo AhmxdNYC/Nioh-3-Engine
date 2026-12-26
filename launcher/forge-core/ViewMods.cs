@@ -70,9 +70,6 @@ namespace Shrine {
         public bool CanPlay { get { return Ready; } }
         public string PlayTip { get; private set; }
         public bool CanInstall { get { return Ready && BusyText == null; } }
-        public bool CanToggleAll { get; private set; }
-        public string ToggleAllText { get; private set; }
-        public string ToggleAllTip { get; private set; }
         public bool CanExpand { get; private set; }
         public string ExpandAllText { get; private set; }
         public bool CanShowDetails { get; private set; }
@@ -313,11 +310,6 @@ namespace Shrine {
                 : filter == "attention" ? (loaderNotices > 0 ? "No single mod needs attention. See the notice above." : "All good. Nothing needs your attention.")
                 : "No " + (filter == "on" ? "active" : "disabled") + " mods found.";
             PlayTip = notices > 0 ? "Launches with your mods. See Needs attention first: " + notices + (notices == 1 ? " notice there." : " notices there.") : "Launch with your mods";
-            var usable = mods.Where(m => m.CanSwitch).ToList();
-            bool anyOn = usable.Any(m => m.Enabled);
-            CanToggleAll = Ready && usable.Count > 0;
-            ToggleAllText = anyOn ? "Disable all mods" : "Enable all mods";
-            ToggleAllTip = anyOn ? "Turn off all " + active + " enabled mods in one click" : "Turn on all " + usable.Count + " mods in one click";
             CanExpand = groups.Count > 0 && categories != null;
             ExpandAllText = CanExpand && groups.All(g => IsOpen(g.Key)) ? "Collapse all" : "Expand all";
             CanShowDetails = passing.Count > 0;

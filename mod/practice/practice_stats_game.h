@@ -465,7 +465,7 @@ static void PstTick(void) {
     const DWORD now = GetTickCount();
     if (now - g_pst_t < 50) return;
     const int dt = g_pst_t ? (int)(now - g_pst_t) : 50; g_pst_t = now;
-    // training.frozen (the Combat tool's Boss Rush clock, the meters' clocks): published every frame by meter_link.h TrMeterLinkTick
+    // our freezes (the Frames tool's clock_hold, for the Boss Rush clock and the meters' clocks): said every frame by meter_link.h TrMeterLinkTick
     if (GameState() && GameState()[2]) { ApgAnswer(0, 0, 0, 0); __try { BnTick(0); } __except (EXCEPTION_EXECUTE_HANDLER) { } return; }  // loading (#23400: no stale negative Ki meter over a load)
     PstIniPoll();
     PstResetFightTick();

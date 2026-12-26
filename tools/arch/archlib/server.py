@@ -14,7 +14,7 @@ import time
 import urllib.parse
 from pathlib import Path
 
-from . import ask, checks, notify, report, snapshots
+from . import ask, checks, modlinks, notify, report, snapshots
 from .engine import KINDS, PROBLEM
 from .live import Live
 from .tree import NO_WINDOW, GitError
@@ -67,7 +67,7 @@ class State:
             self.send("change", {"added": ch.added})
             loud = [x for x in ch.added if x["state"] in PROBLEM]
             if loud and self.toast:
-                notify.send("Undeclared link", f"{report.what(loud[0])}\n{loud[0]['file']}:{loud[0]['line']}")
+                notify.send("Blocked link: ask the project owner" if loud[0]["state"] == "blocked" else "Undeclared link", f"{report.what(loud[0])}\n{loud[0]['file']}:{loud[0]['line']}")
 
     def approvals(self):
         """True when what waits for the user, or the list of their yes, is not what it was"""
@@ -85,7 +85,7 @@ class State:
             links=lv.cur.links, modules=lv.cur.modules, kinds=KINDS, base=lv.base_name, added=added, gone=gone,
             fresh=(fresh := [x for x in news if x["state"] in PROBLEM]), ask=dict(self.yes, links=report.stop(fresh, lv.cur)[1:]),
             unsaved=["|".join((x["kind"], x["from"] or "", x["to"] or "", x["name"])) for x in news],  # the page's key(): marked "new" in the full map
-            pairs=(pairs := report.mod_pairs(lv.cur)), groups=report.GROUPS, mods_line=report.mods_line(pairs),
+            pairs=(pairs := report.mod_pairs(lv.cur)), groups=report.GROUPS, mods_line=report.mods_line(pairs), mods_all=modlinks.summary(lv.cur),
             health=report.health(lv.cur, added, lv.base_name), bad=len(report.problems(lv.cur, added)), error=self.error,
             root=self.root.name, at=time.strftime("%H:%M:%S"))).encode()
 

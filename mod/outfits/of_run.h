@@ -14,7 +14,6 @@
 #include "../n3engine/src/core_api.h"
 #include "../shared/abi/n3svc.h"
 #include "../shared/loader_ctx.h"
-#include "../shared/session_ctx.h"
 #include "of_game.h"
 #include "of_gate_calc.h"
 #include "of_pages.h"
@@ -79,8 +78,7 @@ inline void Tick(void*) {
     g.gameMenu = m.gameMenu;
     g.controlOff = m.controlOff;
     g.online = ofgame::OnlineNow();
-    // Soul Cores stamps soulcores.pad_block while a form hides the pad (shared/session_ctx.h); no Soul Cores = no stamp
-    g.soulCoreForm = N3SessStampLive(g_core->ctx_get(N3CTX_SC_PAD_BLOCK, 0), now, N3SESS_PADBLOCK_MS) != 0;
+    g.soulCoreForm = N3_SVC_HAS(g_gs, N3GameStateApi, form_on) && g_gs->form_on() == 1;
     outfits::PublishGate(g, ofgame::PlayerNow(), now);
     outfits::GameTick();
     if (outfits::g_saveDirty) Wake();  // the worker writes the record
@@ -198,6 +196,7 @@ inline int Start(const Nioh3CoreApi* core, void (*log)(const char*, ...)) {
     ofpages::g_wake = &Wake;
     ofpages::g_notReady = &NotReady;
     ofpages::Init();
+    if (!N3ResetStart(&ofpage::g_reset, core, &ofpages::kReset)) log(N3_RESET_NONE);
     outfitany::g_modOn = &On;
     outfitany::Init(reinterpret_cast<void*>(&Tick));
     g_event = CreateEventW(nullptr, FALSE, FALSE, nullptr);

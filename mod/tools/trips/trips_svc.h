@@ -124,6 +124,7 @@ static int TpBossTrip(const N3TripReq* r, uint32_t chr) {
     if (!no && TpTravelEntryKind(TH(FightNowEntry), 1, CurWorld(), ra->world, TpXwOn(), g_xw.active) == TP_ENTRY_NO_XWORLD) no = "he is in another world, and going there is off or not found on this game version";
     if (!no) no = TpWorldRefusal(ra);
     if (!no) { const int b = TrDlcBlockMission(r->arena_mission ? r->arena_mission : TP_BOSS); if (b) no = N3BlockWhy(b); }
+    if (!no && N3ChrDlcBlock(chr)) no = N3BlockWhy(N3_BLOCK_NOT_OWNED);  // the arena may be the base game's
     if (no) { g_tb = was; g_tp_state = TPS_REFUSED; TpRefuse(no); return 0; }
     memset(&q, 0, sizeof q); memcpy(&q, r, r->size < sizeof q ? r->size : sizeof q);
     { const int d = SvDefer(SVC_BOSS, &q); if (d) return d > 0; }
@@ -320,10 +321,10 @@ static void TpCapsRefresh(void) { g_tp_api.caps = TpCaps(); }
 // Same order as Training's pump: XsTick, LeaveTick, RhTick, XwTick, PsFarTick, FadeTick, EntryLsTick, ..., ArenaTick, RushFlowTick (the
 // arena-boss suppression). The native entry, the ARRIVALS count and the trip state (trips_keepgear.h) run with Training attached too (Training's pump has no slot for them).
 static void TpTick(void) {
-    SsTick();
+    SsTick(); PcTick();
     __try { TpNativeTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("NATIVE entry tick exception %08lX", GetExceptionCode()); g_tn.active = 0; EntryLs(0, "native entry exception"); }
-    RnTick();
-    { const int in = RnState(0, 0) == N3RUN_IN; PwTick(in); RmTick(in); }
+    RnTick(); OlTick();
+    { const int in = RnState(0, 0) == N3RUN_IN; PwTick(in || OlHoming()); RmTick(in); }
     __try { SgTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("SCROLL tick exception %08lX", GetExceptionCode()); }
     SvTick();
     TpStateUpdate(TpRunning());

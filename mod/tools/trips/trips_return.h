@@ -118,7 +118,7 @@ static void RhTick(void) {
         if (g_home.mission && CurWorld() != g_home.world) { g_homeKeep.valid = 1; g_homeKeep.world = g_home.world; g_homeKeep.journey = g_home.journey; g_homeKeep.mode = g_home.mode; g_homeKeep.mission = g_home.mission; }
         g_home.valid = 0;
         if (CurWorld() == g_home.world) {
-            int w = Warp(g_home.pos[0], g_home.pos[1], g_home.pos[2], g_home.pos[3], 1);
+            int w = PcWarp(g_home.pos[0], g_home.pos[1], g_home.pos[2], g_home.pos[3]);
             Log("RETURN: same world 0x%02X, player put back at %.0f %.0f %.0f -> %d", g_home.world, g_home.pos[0], g_home.pos[1], g_home.pos[2], w);
             g_rh_moved = w > 0; g_rh.phase = 4; g_rh.tPh = now; return;
         }

@@ -9,7 +9,8 @@
 namespace rl {
 // kFitWide: enemies may start farther than 4 m away (the wave fights: up to 9 m). Basis: the box the game itself draws around the boss fight there is at least 34 m on
 // its short side. No such box known, or a smaller one: not wide. It only moves the starts, never what is in a room or which arena comes
-enum Fit : int { kFitGroup = 1, kFitBoss = 2, kFitWide = 4 };
+// kFitNone: known, but no run goes there: its buildings did not appear in the real game, only the bare rough ground (12-25; Hirakawa Gate also has an edge to fall off)
+enum Fit : int { kFitNone = 0, kFitGroup = 1, kFitBoss = 2, kFitWide = 4 };
 enum ActMap : int { kMapSengoku = 0, kMapHeian, kMapBakumatsu, kMapEdo, kMaps };
 struct MapRow { int world; const char* name; };  // world: the catalogue's region_byte. The other maps are too small for an act
 inline const MapRow& MapAt(int m) { static const MapRow k[kMaps] = {{0x96, "Sengoku"}, {0xB1, "Heian"}, {0xE0, "Bakumatsu"}, {0x35, "Edo"}}; return k[m >= 0 && m < kMaps ? m : 0]; }
@@ -31,8 +32,8 @@ inline const ArenaRow& ArenaAt(int i) {
         {"E14", kMapBakumatsu, kFitGroup, "Mibu"}, {"E15", kMapBakumatsu, kFitGroup, "Shirakawa"}, {"RCC53", kMapBakumatsu, kFitGroup | kFitBoss | kFitWide, "Beast of the Underworld"},
         {"R4D8E", kMapBakumatsu, kFitGroup | kFitBoss, "The Sweet Sound of Strings"}, {"R401E", kMapBakumatsu, kFitBoss, "Accursed Temple"}, {"R5CC4", kMapBakumatsu, kFitBoss, "Solitary Blade"},
         {"R3B19", kMapBakumatsu, kFitBoss, "Nobunaga's Blade"},
-        {"E17", kMapEdo, kFitGroup | kFitBoss | kFitWide, "Dokanyama"}, {"E18", kMapEdo, kFitGroup | kFitBoss | kFitWide, "Edo Castle"}, {"RDC12", kMapEdo, kFitGroup | kFitBoss | kFitWide, "Guardian of Technique"},
-        {"RB3FE", kMapEdo, kFitGroup | kFitBoss, "Mountain Keep"}, {"RD617", kMapEdo, kFitGroup | kFitBoss, "Hirakawa Gate"}, {"R3B58", kMapEdo, kFitGroup | kFitBoss, "Disaster Unfolds"},
+        {"E17", kMapEdo, kFitGroup | kFitBoss | kFitWide, "Dokanyama"}, {"E18", kMapEdo, kFitGroup | kFitBoss | kFitWide, "Edo Castle"}, {"RDC12", kMapEdo, kFitNone, "Guardian of Technique"},
+        {"RB3FE", kMapEdo, kFitGroup | kFitBoss, "Mountain Keep"}, {"RD617", kMapEdo, kFitNone, "Hirakawa Gate"}, {"R3B58", kMapEdo, kFitGroup | kFitBoss, "Disaster Unfolds"},
         {"DA709", kMapEdo, kFitBoss, "Mitsutaka's Ground"}, {"D7BA1", kMapEdo, kFitBoss, "Masamori's Ground"},
     };
     return k[i >= 0 && i < kArenas ? i : 0];
@@ -52,10 +53,10 @@ inline int MapOf(int code, int act, uint32_t maps) {
     return b.at[act % n];
 }
 // The arenas of an act, one for each of its rooms, none twice. The run's first one is a Picture Scroll's; the room with the smaller boss behind a door is in a boss's
-// arena, and a big boss at the end has a wide one
+// arena, and a big boss at the end has a wide one (not in the later, longer acts in Edo: too few arenas there)
 struct ActArenas { int at[kLong] = {}; };
-inline ActArenas ArenasOf(int code, int loop, uint32_t maps, const Can& can = {}) {
-    const int map = MapOf(code, loop, maps), rooms = PlaceOf(LoopStart(loop)).steps - 1, mid = MidStep(code, loop);
+inline ActArenas ArenasOf(int code, int loop, uint32_t maps, const Can& can = {}, int only = -1) {  // only: on this map, whatever the act's is
+    const int map = only >= 0 ? only : MapOf(code, loop, maps), rooms = PlaceOf(LoopStart(loop)).steps - 1, mid = MidStep(code, loop);
     const BossPlan plan = BossOf(code, loop, can); const bool big = BossAt(plan.boss).big || (plan.mate >= 0);
     Dice d(code, loop, kRollArena + 1);
     Bag<kArenas> group, boss; ActArenas a;
@@ -63,6 +64,10 @@ inline ActArenas ArenasOf(int code, int loop, uint32_t maps, const Can& can = {}
     for (int i = 0; i < kArenas; ++i) if (ArenaAt(i).map == map && ArenaAt(i).fit & kFitGroup) group.Add(i);
     group.Mix(d);
     if (!loop) for (int i = 0; i < group.n; ++i) if (ScrollOf(group.at[i]) >= 0) { swap(0, i); break; }
+    if (group.n <= rooms) {  // too few for the rooms and a wide one at the end: the smaller boss goes to one of the places only bosses fit in
+        Bag<kArenas> duel; for (int i = 0; i < kArenas; ++i) if (ArenaAt(i).map == map && ArenaAt(i).fit == kFitBoss) duel.Add(i);
+        if (duel.n) { group.Add(duel.at[d.Roll(duel.n)]); swap(mid, group.n - 1); }
+    }
     for (int want : {kFitBoss | kFitWide, (int)kFitBoss}) {
         if (ArenaAt(group.at[mid]).fit & kFitBoss) break;
         for (int i = group.n - 1; i > 0; --i) if ((ArenaAt(group.at[i]).fit & want) == want) { swap(mid, i); break; }
@@ -82,5 +87,5 @@ inline ActArenas ArenasOf(int code, int loop, uint32_t maps, const Can& can = {}
     a.at[rooms] = boss.at[d.Roll(boss.n)];
     return a;
 }
-inline int ArenaOf(int code, int room, uint32_t maps, const Can& can = {}) { const Place p = PlaceOf(room); return ArenasOf(code, p.loop, maps, can).at[p.step]; }  // an index for ArenaAt
+inline int ArenaOf(int code, int room, uint32_t maps, const Can& can = {}, int only = -1) { const Place p = PlaceOf(room); return ArenasOf(code, p.loop, maps, can, only).at[p.step]; }  // an index for ArenaAt
 }  // namespace rl

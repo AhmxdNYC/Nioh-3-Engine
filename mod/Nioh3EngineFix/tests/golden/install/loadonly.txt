@@ -3,7 +3,7 @@
 # made by py -I mod/Nioh3EngineFix/tests/golden_ef.py regen; do not edit
 
 ## install, in order
-call   core.ctx_set ef.boot = 1
+call   core.ctx_set start.stage = 1
 log    [info][core] Nioh3EngineFix <version> (built <date>) - native port of the live-tested Nioh 3 engine patches
 log    [warn][core] Nioh3EngineFix (no version: manifest.ini missing) started, on
 log    [warn][crash] the Reports tool is missing: an abort() in this module leaves no crash report
@@ -15,7 +15,7 @@ log    [info][core]   auto W3_TimeoutMs = 1 (native Windows: Wine: pump poll 3 m
 log    [info][core]   auto W6 = 1 (native Windows: present-wait spin -> WaitOnAddress; Wine: power goes to the GPU; Windows PC2 -0.2..-0.5 cores, no hitches (#124475/#124575))
 log    [info][fps]   auto GF = 0 (native Windows: Wine: removes ~0.6 core of fence spin; Windows: +0.38 pct fps, below the keep bar)
 log    [info][fps]   auto MQ = 0 (native Windows: Wine: bit-exact, CPU power only; Windows: no fps gain measured)
-call   core.ctx_set ef.boot = 1
+call   core.ctx_set start.stage = 1
 thread
 log    [info][fps] RD = -1 (auto): 8 physical cores (16 logical, cap 4) -> RD 0
 log    [info][fps] FewCoresOnly = 1: 8 physical cores (16 logical, cap 4) -> many cores, gated waits stay stock | AW 1->1 AX 1->0 PD 1->0 LW 2->1
@@ -27,7 +27,7 @@ log    [info][load] PJ: PJ = 1 (journal + title-screen prewarm), journal folder 
 log    [info][load] PJ: PL = 1 (boot pipeline library), folder <dir>\mod\Nioh3EngineFix_pj, max 1024 MB, boot gate = the game's boot list returned (fallback quiet 3000 ms after >= 4000 creates) + G+58Ah clear
 log    [info][load] PSO: the Pso tool is not loaded (no "pso" service v1): VRS per-PSO metadata, the PSO journal,  stay off
 log    [info][fps] KC: KidstsCap sees 16 CPUs (of 16 logical) -> WorkerCap 0
-call   core.ctx_set ef.boot.worker_cap = 0
+call   core.ctx_set start.worker_cap = 0
 log    [info][stream] POOLOPT: auto on 8 physical cores (16 logical, cap 4) -> PoolConsolidate=0 PrioFix=0 (auto)
 log    [info][stream] POOLOPT: enabled (MeshletCap=0, PoolConsolidate=0 [workers=4, bg=3], HybridPin=1 [SingleCCD=0], PrioFix=0) - arming boot hooks
 log    [info][fps] GPUUP auto-cap migration (v1.9.19): ini unchanged (was 0)
@@ -48,8 +48,8 @@ log    [info][stream] POOLOPT: hook installed SynDispCreate (+0x2EECF9C, 5 stole
 write  +568E0C 7 bytes E9 {near0+80} 66 90
 log    [info][stream] POOLOPT: hook installed AppThreadCreate (+0x5B7434, 7 stolen bytes)
 log    [info][stream] POOLOPT: boot install complete (3 hook(s) active; SizeWorkerPools_ran=12, GameMain=already_init)
-call   core.ctx_set ef.boot.worker_cap = 0
-call   core.ctx_set ef.boot = 2
+call   core.ctx_set start.worker_cap = 0
+call   core.ctx_set start.stage = 2
 log    [info][core] code is decrypted (200 ms after start)
 log    [info][core] game RVAs (rvas.json, 216 entries): 216 resolved by pattern on this build (0 with a hook on them, 0 imports by name), 0 missing, 0 without a pattern (known build only) [0 ms]
 log    [info][core] resolving sites:
@@ -898,8 +898,8 @@ write  +1C2EB8E 6 bytes E9 {near8+0} 90
 thread
 log    [info][load] LO: loads-only gating on: GF W6 RWb at G+58Ah; outside loads GF 0 W6 1 RWb 1 (the user's setting)
 log    [info][load] LoadOnlyCpuFixes = 1 (gate thread started); user GF 0 W6 1 RWb 1
-call   core.ctx_set ef.loader_cap = 10
-call   core.ctx_set ef.boot = 3
+call   core.ctx_set start.loader_cap = 10
+call   core.ctx_set start.stage = 3
 log    [info][fps] IATS: GetSystemTimeAsFileTime slot RVA 3BF0270 -> <fn:GetSystemTimeAsFileTime> is not loader code, left alone
 log    [info][fps] IATS: Sleep slot RVA 3BF0338 -> <fn:Sleep> is not loader code, left alone
 log    [info][fps] IATS: GetCurrentProcessId slot RVA 3BF0498 -> <fn:GetCurrentProcessId> is not loader code, left alone
@@ -993,7 +993,7 @@ log    [warn][core] PRESENT: the Present tool is missing or too old (Mods\Tools\
 log    [warn][core] TOOLS: the Menu tool is missing or too old: no startup popup and no version note about Engine Fix
 thread
 log    [info][core] done: 68 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
-call   core.ctx_set ef.boot = 3
+call   core.ctx_set start.stage = 3
 
 ## memory near the game (caves): number, size, hash
 0 1000 0567B7C0

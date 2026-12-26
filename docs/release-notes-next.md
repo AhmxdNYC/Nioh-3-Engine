@@ -86,6 +86,7 @@ Nothing here is published. `*` = in the code and tested outside the game, but no
   - After image: the copies of your character that stay behind for a moment in some moves. One colour for Samurai, one for Ninja.\*
   - Martial Arts: everything a martial art shows, with every weapon, Samurai and Ninja: its own colour,
     size, how long it lasts, and an outline with its own colour.\*
+  - Guardian Spirit attack: the attack that uses the Spirit gauge, Samurai and Ninja, with the same settings as Martial Arts.\*
   - Hand glow: a round glow on your right hand, your left hand or both, with colour, size and outline. Off by default.\*
   - Rank colour from style rank S: with Style Meter on, everything in this mod takes the colour of your rank from rank S on, and your
     weapon gets the glow and flashes of Arts Proficiency. Only the look, no bonus.\*
@@ -101,6 +102,16 @@ Nothing here is published. `*` = in the code and tested outside the game, but no
 - **Two settings now in the game menu too**: "Overlay brightness" on HUD & Meters > FPS, and "Upper FPS cap" on Optimize > Game.
 - **Combo Trials: share a combo as a code\***: "Copy code" on a trial puts it on the clipboard as a short text for any chat, "Paste code" shows what it
   is before you save it. Nothing you have is overwritten. The ghost is not in the code; to share it too, send the files.
+- **Codes for more things\***: copy one, send it, and paste one you got. You always see what is in it first, and what you have is never lost.
+  Boss Rush > A run > "Saved runs and codes": bosses, arena, difficulty, modifiers and Fight options; you can now also keep runs under a name.
+  Roguelike > "Copy or paste a setup": how to play, class, start weapons, difficulty and run code, or a whole Boss run; the end card has "Copy code"
+  too, with how far you came. Combat Colors > "My looks and codes": keep looks, copy them, see what one changes.
+- **HUD layout\***, a new page under HUD & Meters: the place, size and on / off state of every meter and HUD part as one code. It fits any
+  resolution, shows what it changes, and has Undo.
+- **Fight options as a code\***: "Copy code" and "Paste code" at the end of the page, in Boss Practice, Boss Rush and Roguelike. You see what changes
+  before you use it, and one undo for all three modes.
+- **Mod Forge: outfits as a code\***: in the three-dot menu of Modded Outfits. It has the outfits that are on, their options and body parts, no files.
+  A pasted one shows what goes on and names the outfits you do not have. Undo brings yours back. (Windows and Linux.)
 - **Combo Trials: share your combos\***: drop the trial files a friend sent you on Mod Forge, or pick them with Install mod. They are in the
   game at once, no restart. Your own files are one click away: "Open trials folder" on the Combo Trials card. A broken file, or one from a
   newer version, is refused and Mod Forge says why; nothing you have is ever replaced. (Windows and Linux.)
@@ -157,6 +168,8 @@ Nothing here is published. `*` = in the code and tested outside the game, but no
   the menu of the mod the fight belongs to. "Fight now" always loads the mission.
 - **Shift shortcuts\***: a key you press together with Shift for one of our shortcuts no longer reaches the game. Shift + 1 no longer also
   uses a healing item.
+- **DLC bosses, enemies and arenas need the DLC\***: also in Jumpscare, Enemy AI, Roguelike, One boss and Training's "Add an enemy", and for the three
+  Edo Picture Scrolls (DLC 1). If you own both DLCs, nothing changes.
 - **Shift + 9** turns Can't die or Infinite health off, and the one you used last back on.*
 - **Practice: F9** freezes the fight, **F6** moves it one frame. Both are on the Hotkeys page.
 - **Camera: F7 and F8 are off by default.** They are only for bug hunting. You can set keys for them again.

@@ -43,6 +43,7 @@ struct FoeNow {
     int group = 0; bool here = false; Spot spot;  // here: it comes at `spot`, where one of the group before fell
     int swaps = 0;                    // a boss: how many others came in his place
     int stillMs = 0, offMs = 0;
+    int awayMs = 0, fars = 0; float nearest = 0;  // FoeAway: how long it is far off without coming nearer, how often it was brought back for that
     int quietMs = 0, quiets = 0, quietHp = 100;  // FightQuiet: since when nobody hit anybody, how often it was fetched for that, the health it had then
 };
 struct FightNow {
@@ -52,6 +53,7 @@ struct FightNow {
     uint64_t calmAt = 0;              // since when nobody is left
     int idleMs = 0, lastHp = -1, falls = 0;  // idle: no health was lost on either side. falls: a room that nobody came into was filled anew
     uint64_t nextAt = 0;              // no group before this
+    int restMs = 0;                   // since when nobody is left of the last group
     int waveMs = 0;                   // a wave fight: how long the last group stands there
     Spot meAt; int moveMs = 0;        // FightQuiet: where the player was, and how long he still counts as looking for them
 };
@@ -99,6 +101,7 @@ inline int GroupDue(const FightNow& f, uint64_t now) {
     for (int g = 0; g < f.room.nGroups; ++g) {
         if (f.came[g]) continue;
         const Group& q = f.room.group[g];
+        if (f.room.hard.pauseMs && q.when != kLeaderHalf && q.when != kAtStart) return !left && f.restMs >= f.room.hard.pauseMs ? g : -1;  // a warm-up room: a breath between the groups
         if (q.when == kWhenTrig) {  // a wave fight: as AmbushDue, with who is really there
             if (!left) return g;
             if (left + q.n > f.room.most || f.n <= 0) return -1;  // no room: it waits
@@ -115,13 +118,14 @@ inline int GroupDue(const FightNow& f, uint64_t now) {
 inline bool MoreComes(const FightNow& f) { for (int g = 0; g < f.room.nGroups; ++g) if (!f.came[g] && f.room.group[g].when != kLeaderHalf) return true; return false; }  // help nobody called for does not come
 
 inline void FightClock(FightNow& f, int dt) {  // dt 0 while the game is paused. Runs once all of the last group stand there
+    f.restMs = LeftNow(f) ? 0 : f.restMs + dt;
     for (int i = 0; i < f.n; ++i) if (f.foe[i].state == kFsAsk || f.foe[i].state == kFsComing) return;
     if (f.seen) f.waveMs += dt;
 }
 
 // ---- one enemy, every pass ----
 struct Report { bool known = false; int state = 0; uint32_t handle = 0; bool missing = false; };  // N3_BS_* of the Bosses tool. missing: this game has no such character
-inline void AskAgain(FoeNow& e, uint64_t at) { e.state = kFsAsk; e.askAt = at; e.id = 0; e.handle = 0; e.placed = false; e.stillMs = e.offMs = e.quietMs = 0; }
+inline void AskAgain(FoeNow& e, uint64_t at) { e.state = kFsAsk; e.askAt = at; e.id = 0; e.handle = 0; e.placed = false; e.stillMs = e.offMs = e.quietMs = e.awayMs = 0; }
 // It could not come, or was lost too often. A boss: another one of his strength (Room.spare), and when none of them comes a strong
 // enemy in his place, so the run goes on. The second of two bosses is left out.
 inline void GiveUp(FoeNow& e, const Room& r, uint64_t now) {
@@ -140,8 +144,9 @@ inline void Failed(FoeNow& e, const Room& r, uint64_t now) {  // asked for in va
     if (++e.tries >= (e.boss ? kBossTries : kTries)) { NotHere(e, r, now); return; }
     AskAgain(e, now + 700);
 }
-inline void BringBack(FoeNow& e, const Room& r, uint64_t now) {  // it stands somewhere useless or is gone without having died: a new one with the health it had
-    if (++e.backs > kBacks) { GiveUp(e, r, now); return; }
+inline void BringBack(FoeNow& e, const Room& r, uint64_t now, bool away = false) {  // it stands somewhere useless or is gone without having died: a new one with the health it had
+    if (away) ++e.fars;  // it is no loss for the room: FoeAway counts
+    else if (++e.backs > kBacks) { GiveUp(e, r, now); return; }
     e.restore = e.hpPct > 0 && e.hpPct < 100 ? e.hpPct * 10 : 0;
     AskAgain(e, now + 700);
 }
@@ -173,6 +178,18 @@ inline bool FoeStuck(FightNow& f, int i, const Spot& me, int dt) {
     if (up > 500.0f && d < 3000.0f) e.offMs += dt; else e.offMs = 0;
     const float far_ = LeftNow(f) > 2 || f.room.fight >= 0 ? kFightFar + 300.0f : 700.0f;  // in a crowd one may well stand back and wait for its turn
     return (d > (e.boss ? 1500.0f : far_) && e.stillMs >= (e.boss ? 20000 : 12000)) || e.offMs >= 10000 || (f.idleMs >= 90000 && (d > 450.0f || f.idleMs >= 180000));
+}
+// Far away, and for kAwayMs not nearer by a metre, whether it stands or walks about there (a Kappa did that for a minute): it is brought near the player with the health it has.
+// One that comes is left alone. kFarTries times, and none of them costs the room an enemy; then only FoeStuck and FightQuiet look after it.
+constexpr int kAwayMs = 8000, kFarTries = 4;
+inline bool FoeAway(FightNow& f, int i, const Spot& me, int dt) {
+    FoeNow& e = f.foe[i];
+    if (e.state != kFsHere || !e.placed || e.boss || dt <= 0 || e.fars >= kFarTries) return false;
+    const float d = Flat(e.at, me);
+    if (d <= (LeftNow(f) > 2 || f.room.fight >= 0 ? kFightFar + 300.0f : 1000.0f)) { e.awayMs = 0; return false; }
+    if (!e.awayMs || d < e.nearest - 100.0f) { e.nearest = d; e.awayMs = 0; }
+    e.awayMs += dt;
+    return e.awayMs >= kAwayMs;
 }
 // No room waits for ever for one that cannot be reached, wherever it is and however it moves: when only enemies are left that for kQuietMs neither lost health nor
 // (as far as can be told) took any from the player, they are fetched to a free place near him; after kQuietTries times they count as fallen. A boss never does:
@@ -217,12 +234,13 @@ inline int FightOver(FightNow& f, uint64_t now) {
     if (now - f.calmAt < kClearMs) return kNotYet;
     return f.dead > 0 ? kWon : kNobodyCame;
 }
-// Nobody of this room could be made: once more with the one enemy that was seen in the game most often.
+// Nobody of this room could be made: once more with a common enemy that was not among them.
 inline bool FightRefill(FightNow& f, uint64_t now) {
     if (f.falls++) return false;
     for (bool& c : f.came) c = true;
+    int k = 0; for (bool was = true; was && k < kFoes - 1; k += was) { was = false; for (int i = 0; i < f.n; ++i) was = was || f.foe[i].chr == FoeAt(k).chr; }
     f.n = 0; f.calmAt = 0;
-    AddNow(f, FoeAt(0).chr, N3RK_NORMAL, 260, -30, now); AddNow(f, FoeAt(0).chr, N3RK_NORMAL, 260, 30, now);
+    AddNow(f, FoeAt(k).chr, N3RK_NORMAL, 260, -30, now); AddNow(f, FoeAt(k).chr, N3RK_NORMAL, 260, 30, now);
     return true;
 }
 

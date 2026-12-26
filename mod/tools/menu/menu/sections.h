@@ -15,6 +15,7 @@
 // above it come or go; the provider refuses a key that is gone.
 #pragma once
 #include "sections_calc.h"
+#include "reset_keeps.h"
 #include <string>
 
 namespace secs {
@@ -388,6 +389,33 @@ inline int ResetOnPage(const Ids& ids, int n) {
     for (int s = 0; s < kSlotN && count; ++s)
         if (SvcOf(s)) Refresh(s);
     return count;
+}
+
+// "Reset all mods": every section's rows that are not at their default (its owner says so since v4), wherever they show.
+template <class F>
+inline void EachMoved(F&& f) {
+    for (int s = 0; s < kSlotN; ++s)
+        if (SvcOf(s) && On(s))
+            for (const seccalc::Item& it : g_cache[s].rows)
+                if ((it.r.v2.flags & (N3SEC_ROW_RESET | N3SEC_ROW_NOT_DEFAULT)) == (N3SEC_ROW_RESET | N3SEC_ROW_NOT_DEFAULT) && !resetrows::KeptAnchor(it.r.v2.anchor)) f(s, it.r.v2.key);
+}
+inline int Moved() {
+    RefreshAll();
+    int n = 0;
+    EachMoved([&](int, uint32_t) { ++n; });
+    return n;
+}
+inline int ResetMoved() {  // how many could not be
+    std::vector<std::pair<int, uint32_t>> rows;
+    EachMoved([&](int s, uint32_t key) { rows.push_back({s, key}); });
+    int failed = 0;
+    for (const auto& r : rows) {
+        int res = N3SEC_BUSY;
+        for (int i = 0; i < 5 && res == N3SEC_BUSY; ++i) { if (i) Sleep(1); res = seccalc::Press(Table(r.first), r.second, N3SEC_DIR_RESET, nullptr, 0); }
+        failed += res != N3SEC_OK;
+    }
+    RefreshAll();
+    return failed;
 }
 
 // The help of a section row: the provider's full texts, its answer to the last press instead of the second one. false = no such row.

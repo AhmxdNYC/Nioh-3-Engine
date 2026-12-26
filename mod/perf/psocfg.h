@@ -30,7 +30,7 @@ struct Cfg {
                ((vrsCeiling == 1 || vrsCeiling == 2) && (vrsMotion1x1 || (vrsWideExclude & 0xFF)));
     }
     // psojournal: why PL = 1 is refused on Windows (another hook would see different creates), nullptr = not refused.
-    // shaderSwap: the Shader Optimizer swaps PSO bytecode this session (its own ini; psotool::ShaderSwapOn).
+    // shaderSwap: somebody rewrites PSO bytecode this session (psotool::PsoRewritten; the Shader Optimizer does).
     // profilerMap: a profiler reads the PSO -> shader map (diag::PsoMap: Diagnostics' [Profiler] GPUProf >= 2 or FrameCap).
     // B1: SkipFx, VRS capture and ShaderHot also hook PSO creation but are not on this list (kept as shipped).
     const char* PlConflict(bool shaderSwap, bool profilerMap) const {

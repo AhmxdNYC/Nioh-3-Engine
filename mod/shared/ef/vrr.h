@@ -55,7 +55,7 @@ void FillRows(efrows::RowHost& h);  // switches and states of VRR, hit-stop and 
 void TgOnRates(double rendered, double ticks);
 void TgRatesLost();
 
-// the governor's numbers (Fight Context keys ef.tg.*)
+// the governor's numbers
 extern volatile long g_tgState, g_tgSeen;
 extern volatile double g_tgRendered, g_tgTicks;
 

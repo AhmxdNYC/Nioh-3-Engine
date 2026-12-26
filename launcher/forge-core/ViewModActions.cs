@@ -48,6 +48,7 @@ namespace Shrine {
 
         void ToggleNow(Mod item) {
             string name = Session.Shown(item);
+            Forget(new[] { item });
             Do(BusyWith(new[] { item }, (item.Enabled ? "Turning off " : "Turning on ") + name + "..."), delegate {
                 var library = Session.Library;
                 library.LastDepChanges = new List<string>();
@@ -73,22 +74,31 @@ namespace Shrine {
             return " Restart the game to apply" + (members.Count == 1 ? "." : wait.Count > 4 ? " all of it." : " it to " + string.Join(", ", wait.Select(Session.Shown).ToArray()) + ".");
         }
 
-        public void SwitchGroup(ModGroup group, bool on) { Switch(group.All, group.Name, on); }
-        public void SwitchPart(ModPart part, bool on) { Switch(part.Members, part.Name, on); }
+        public void SwitchGroup(ModGroup group, bool on) { SwitchMany(group.All, group.Name, on); }
+        public void SwitchPart(ModPart part, bool on) { SwitchMany(part.Members, part.Name, on); }
 
-        void Switch(List<Mod> members, string name, bool on) {
+        // Turn all on, Turn all off: a card's own switch (Switch) turns on everything in it.
+        void SwitchMany(List<Mod> members, string name, bool on) {
+            if (!on) { Switch(members, name, false); return; }
+            Switch(members.Where(m => !StaysOff(m)).ToList(), name, true, members);
+        }
+
+        // `all`: the members with those that are left out because they stay off; the message counts them.
+        void Switch(List<Mod> members, string name, bool on, List<Mod> all = null) {
             if (!Ready) return;
             Action go = delegate {
+                Forget(members);
                 Do(BusyWith(members, (on ? "Turning on " : "Turning off ") + name + "..."), delegate {
                     int changed = Session.Library.TogglePack(members, on);
                     var also = Session.Library.LastDepChanges;
                     string notes = Joined(also, "; ");
+                    int left = all == null ? 0 : CountStaysOff(all);
                     Record("PACK_TOGGLE", name + " -> " + (on ? "ON" : "OFF") + " (" + changed + ")" + (notes.Length > 0 ? "; " + notes : ""));
                     return delegate {
                         if (members.Any(m => m.IsFeature)) Session.SyncSettings();
                         Play(on ? ForgeSound.ToggleOn : ForgeSound.ToggleOff);
                         Refresh();
-                        Host.Say(name + " turned " + (on ? "On" : "Off") + " (" + changed + " module" + (changed == 1 ? "" : "s") + ")." + (notes.Length > 0 ? " " + notes + "." : "") + RestartNote(members), null);
+                        Host.Say(name + " turned " + (on ? "On" : "Off") + " (" + changed + " module" + (changed == 1 ? "" : "s") + ")." + (notes.Length > 0 ? " " + notes + "." : "") + LeftNote(left) + RestartNote(members), null);
                         Session.RaiseModsChanged();
                     };
                 });
@@ -96,22 +106,56 @@ namespace Shrine {
             if (on) go(); else ConfirmDependents(members.Where(m => m.Enabled).ToList(), name, go);
         }
 
-        public void ToggleAll() {
-            if (!Ready) return;
+        // Off by default, also a switch inside a mod ("Hide game HUD"): only its own switch turns it on.
+        static bool StaysOff(Mod m) { return !m.Enabled && (m.IsFeature ? !m.FeatureDefault : m.IsModule && m.OptIn); }
+        static string LeftNote(int left) { return left == 0 ? "" : " " + left + (left == 1 ? " mod that is off by default stays off." : " mods that are off by default stay off."); }
+        int CountStaysOff(List<Mod> members) {
+            var names = new HashSet<string>(members.Select(m => m.Name), StringComparer.OrdinalIgnoreCase);
+            return Session.Library.Read().Count(m => m.CanSwitch && StaysOff(m) && names.Contains(m.Name));
+        }
+
+        // What the last "Disable all mods" turned off comes back with "Enable all mods", also what is off by default. A mod that was
+        // switched by hand since then is no longer part of it.
+        bool WasOn(Mod m) { return Session.Prefs.TurnedOff.Count > 0 && ForgePath.Same(Session.Prefs.TurnedOffIn, Session.Root) && Session.Prefs.TurnedOff.Contains(m.Name, StringComparer.OrdinalIgnoreCase); }
+        void Remember(List<string> names) {
+            Session.Prefs.TurnedOff = names;
+            Session.Prefs.TurnedOffIn = Session.Root;
+            Session.Prefs.Save(Session.SettingsPath);
+        }
+        void Forget(IEnumerable<Mod> switched) {
+            var names = switched.Where(WasOn).Select(m => m.Name).ToList();
+            if (names.Count > 0) Remember(Session.Prefs.TurnedOff.Except(names, StringComparer.OrdinalIgnoreCase).ToList());
+        }
+
+        // How many mods "Enable all mods" (on) or "Disable all mods" would switch now. `gameRuns`: then outfits stay as they are.
+        internal int CountToSwitch(bool on, bool gameRuns) { return !Ready ? 0 : mods.Count(m => m.CanSwitch && m.Enabled != on && !(on && StaysOff(m) && !WasOn(m)) && !(gameRuns && m.IsSkin)); }
+        internal bool AnyStaysOff { get { return mods.Any(m => m.CanSwitch && StaysOff(m) && !WasOn(m)); } }
+
+        public void EnableAll() { SwitchAll(true); }
+        public void DisableAll() { SwitchAll(false); }
+
+        void SwitchAll(bool on) {
             var list = mods.Where(m => m.CanSwitch).ToList();
-            if (list.Count == 0) { Host.Say("No mods to toggle.", null); return; }
-            bool on = !list.Any(m => m.Enabled);
+            if (Ready && list.Count == 0) { Host.Say("No mods to switch.", null); return; }
             Do(BusyWith(list, on ? "Turning on all mods..." : "Turning off all mods..."), delegate {
+                var library = Session.Library;
                 int changed = 0;
                 // explicit states: a Toggle on a list read before an earlier switch took others with it could flip a mod back
-                foreach (var m in Session.Library.BulkMods())
-                    if (m.Enabled != on && Session.Library.SetEnabled(m, on)) changed++;
+                var done = new List<string>();
+                foreach (var m in library.BulkMods().OrderBy(m => on && WasOn(m)))  // those last: of two outfits for one armor the later one wins
+                    if (m.Enabled != on && !(on && StaysOff(m) && !WasOn(m)) && library.SetEnabled(m, on)) { changed++; done.Add(m.Name); }
+                if (on) Remember(new List<string>()); else if (done.Count > 0) Remember(done);
+                var also = on ? library.FixUnmetRequires() : new List<string>();  // one that stays off, but that another mod needs
+                changed += also.Count;
+                int left = on ? CountStaysOff(list) : 0;
                 bool outfitsStay = LiveBridge.IsGameRunning() && list.Any(m => m.IsSkin && m.Enabled != on);
-                Record("TOGGLE_ALL_MODS", (on ? "ALL_ON" : "ALL_OFF") + " count=" + changed);
+                Record("TOGGLE_ALL_MODS", (on ? "ALL_ON" : "ALL_OFF") + " count=" + changed + (left > 0 ? " left_off=" + left : ""));
                 return delegate {
                     Play(on ? ForgeSound.ToggleOn : ForgeSound.ToggleOff);
                     Refresh();
-                    Host.Say((on ? "Enabled " : "Disabled ") + changed + (changed == 1 ? " mod." : " mods.") + (outfitsStay ? " Outfits stay as they are while Nioh 3 runs." : ""), null);
+                    Host.Say((on ? "Enabled " : "Disabled ") + changed + (changed == 1 ? " mod." : " mods.") + (also.Count > 0 ? " " + Joined(also, "; ") + "." : "")
+                        + LeftNote(left)
+                        + (outfitsStay ? " Outfits stay as they are while Nioh 3 runs." : ""), null);
                     Session.RaiseModsChanged();
                 };
             });

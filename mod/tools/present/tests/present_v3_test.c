@@ -374,7 +374,7 @@ int main(void) {
     core.log = CoreLog;
     g_core = &core;
     ClockInit();
-    CHECK(g_api.hdr.version == 3 && g_api.hdr.size == sizeof g_api);
+    CHECK(g_api.hdr.version == N3_PRESENT_VERSION && g_api.hdr.size == sizeof g_api);
     Submits();
     Random();
     g_seq[0] = 0;

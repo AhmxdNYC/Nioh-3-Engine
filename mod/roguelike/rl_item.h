@@ -46,9 +46,14 @@ enum ItemKind : int {
     kItSupply,      // gameId = item, amount = how many to add, or `supply` below when it is no single item
     kItCard,        // a rule of ours: key = the card's key in the Boss Rush cards (common/run_* once package C is merged). Nothing for the kit to do, the run loop applies it
     kItTrait,       // a rule of ours on a weapon or a class passive (Fx). Nothing for the kit to do
+    kItCore,        // gameId = soul core item id; slot = Yang slot 0..1, level. Equipped via CoreJob
+    kItSpirit,      // gameId = Guardian Spirit id; slot = style 0 (Samurai) or 1 (Ninja). Added & equipped via spiritAdd + spiritSet
+    kItSkill,       // skillId = Samurai / Ninja / Common skill; amount == 0 auto-active (f84 == 0), -1 = the same, one of those every run starts with, amount > 0 Skill Management passive (f84 > 0, activeLevel = 1)
+    kItRanged,      // gameId = ranged weapon item id (Bow / Matchlock / Hand Cannon); equipped to slot 13 in both styles; ammo given via kSupItem
+    kItAccessory,   // gameId = accessory item id; slot = 0..1 (game slots 9..10) in both styles, level
 };
 enum SupplyKind : int { kSupItem = 0, kSupElixir, kSupUses, kSupHealth,  // elixirs; uses back for every tool and talisman; amount % of full health
-    kSupOneTool, kSupOneTalisman, kSupOneAny };  // in a fight (Fx): amount uses back for the emptiest tool / talisman / either, never above full. Nothing to refill = done
+    kSupOneTool, kSupOneTalisman, kSupOneAny, kSupGauge };  // in a fight (Fx): emptiest tool/talisman/either; kSupGauge: amount % of the Amrita and the Spirit gauge on top
 enum ItemOp : int {
     kOpGive = 1,    // it is new: make, add, equip
     kOpRaise,       // the player has it: bring it to the item's level / amount / rank. Never a second copy
@@ -77,6 +82,16 @@ enum Fx : int {
     kFxSwapHit,       // the first hit after changing weapon or style deals value % more
     kFxLowHealth,     // under half health: value % more damage
     kFxRepeatKi,      // a different attack than the last one costs value % less Ki
+    // traits of a piece of armour that dropped or was reforged
+    kFxArmGuard,      // take value % less HP damage
+    kFxArmGuardKi,    // enemy attacks cost value % less Ki
+    kFxArmKiRegen,    // Ki recovers value % faster
+    kFxArmHp,         // max health + value %
+    kFxArmKiBreak,    // deal value % more Ki damage to enemies
+    kFxArmSpirit,     // each kill fills value % Amrita & Spirit Force gauge
+    // soul core ranks (RankFxOf for kItCore)
+    kFxCoreDamage,    // soul core attacks deal value % more damage
+    kFxCoreSpirit,    // throwing a soul core fills value % Amrita & Spirit Force gauge
     kFxCount
 };
 
@@ -103,7 +118,7 @@ struct Item {
 };
 
 struct Order { int op = 0; Item item; };
-constexpr int kOrdersMax = 24;
+constexpr int kOrdersMax = 56;  // a start kit has about 40
 struct Orders {
     int n = 0; Order o[kOrdersMax];
     bool Add(int op, const Item& it) { if (n >= kOrdersMax || it.kind == kItNone) return false; o[n].op = op; o[n].item = it; ++n; return true; }
@@ -117,6 +132,9 @@ inline bool SameThing(const Item& a, const Item& b) {
     switch (a.kind) {
         case kItWeapon: return a.gameId == b.gameId && ArmOf(a) == ArmOf(b);
         case kItArmour: return a.gameId == b.gameId && a.slot == b.slot;
+        case kItRanged: return a.gameId == b.gameId;
+        case kItAccessory: return a.gameId == b.gameId && a.slot == b.slot;
+        case kItSpirit: return a.gameId == b.gameId && a.slot == b.slot;
         case kItStat: return a.stat == b.stat;
         case kItSupply: return a.supply == b.supply && a.gameId == b.gameId;
         default: return a.def == b.def && !std::strcmp(a.key, b.key);

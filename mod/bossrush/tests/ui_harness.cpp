@@ -9,6 +9,7 @@
 #include "../../common/tool_bind.h"
 #include "../../shared/abi/bosses_abi.h"
 #include "../../shared/abi/trips_abi.h"
+#include "../../common/tests/reset_fake.h"
 // The tools as this test wants them: none until it puts one here.
 static std::map<std::string, const void*> g_testTools;
 static const void* TestToolGet(const char* name, uint32_t, const char*) { const auto f = g_testTools.find(name); return f == g_testTools.end() ? nullptr : f->second; }
@@ -76,6 +77,12 @@ const char* HostTierHelp() { return ""; }
 const char* HostRhythmNote() { return ""; }
 const char* HostRhythmHelp() { return ""; }
 void HostTierStep(int) {}
+// "Reset to defaults": the Menu tool's own service code, One boss's pages only
+const N3Reset* HostReset() {
+    static const N3ResetOwner own = {sizeof own, 0, "BossRush", "Boss Rush", nullptr, [](int32_t p) -> int32_t { return OneDiffer(p); }, [](int32_t p) -> int32_t { return OneReset(p); }, nullptr};
+    static const N3Reset r = {fakereset::Api(), fakereset::Api()->add(&own), &own};
+    return &r;
+}
 namespace fight {
 volatile LONG g_fights = 0, g_active = 0, g_ends = 0;
 void LastFightPlacements(char* b, size_t n) { if (n) b[0] = 0; }
@@ -144,12 +151,12 @@ int main() {
     CHECK(g_uiPages.page == uRoot); g_sel = 1; CHECK(!UiAct());  // user #13223: root = Settings / Boss Matches / Close (Training's tabs are Training's own, 2682b1444)
     CHECK(g_uiPages.page == uRematch);
     int it[kMaxRows + 4];
-    constexpr int kFilterAt = 3, kBossAt = 4, kBackAt = 31;  // One boss: difficulty, Journey, Fight options, the list filter, then the bosses
+    constexpr int kFilterAt = 4, kBossAt = 5, kBackAt = 32;  // One boss: difficulty, the boss rhythm, Journey, Fight options, the list filter, then the bosses
     {
         const int fn = Items(it, kMaxRows + 4);
-        CHECK(fn == kBackAt + 1 && it[0] == kItTier && it[1] == kItJourney && it[2] == fightopt::kItOpen && it[kFilterAt] == kItListFilter && it[30] == kItSettings);  // filter + 25 bosses + Practice + Startup settings + Back
+        CHECK(fn == kBackAt + 1 && it[0] == kItTier && it[1] == kItRhythm && it[2] == kItJourney && it[3] == fightopt::kItOpen && it[kFilterAt] == kItListFilter && it[kBackAt - 1] == kItSettings);  // filter + 25 bosses + Practice + Startup settings + Back
         for (int i = 0; i < 25; ++i) CHECK(it[kBossAt + i] == i);
-        CHECK(it[29] == kItPractice && it[kBackAt] == kItBack);
+        CHECK(it[kBackAt - 2] == kItPractice && it[kBackAt] == kItBack);
         CHECK(g_listStop == 0);
     }
     {   // #97578: the list is one case-insensitive A-Z run (human #95418), not catalogue order
@@ -164,8 +171,8 @@ int main() {
     }
     g_sel = kBossAt + 10;  // catalogue row 10 is still item 10
     CHECK(!UiAct() && g_uiPages.page == uActions && g_uiBoss == 10);
-    // the page of one boss: Fight now, Shrine, difficulty, Journey, Back
-    CHECK(Items(it, kMaxRows + 4) == 5 && it[0] == kItFight + 10 && it[1] == kItShrine + 10 && it[2] == kItTier && it[3] == kItJourney && it[4] == kItBack);
+    // the page of one boss: Fight now, Shrine, difficulty, the boss rhythm, Journey, Back
+    CHECK(Items(it, kMaxRows + 4) == 6 && it[0] == kItFight + 10 && it[1] == kItShrine + 10 && it[2] == kItTier && it[3] == kItRhythm && it[4] == kItJourney && it[5] == kItBack);
     g_confirm = 10;
     CHECK(!UiBack() && g_confirm == -9 && g_uiPages.page == uActions);
     CHECK(!UiBack() && g_uiPages.page == uRematch && g_sel == kBossAt + 10);
@@ -248,13 +255,13 @@ int main() {
     UiOpenAt(3); CHECK(g_uiPages.page == uRematch && TabOfPages(g_uiPages) == 1);  // no Player page either
     { // #83530: resets are selectable actions above Back; arrows cannot trigger them (a settings group page; Player moved to Training)
         g_uiPages.Reset(); g_uiPages.page = uSettingFirst; const int count=Items(it,kMaxRows+4);
-        CHECK(count>=2&&it[count-2]==kItPageDefaults&&it[count-1]==kItBack);
+        CHECK(count>=2&&it[count-2]==N3_RESET_ROW+uSettingFirst&&it[count-1]==kItBack);
         g_sel=count-2;strcpy_s(g_msg,"unchanged");UiChange(1);CHECK(!strcmp(g_msg,"unchanged"));UiChange(-1);CHECK(!strcmp(g_msg,"unchanged"));
-        CHECK(!UiAct()&&strstr(g_msg,"Page defaults restored"));
-        UiOpenAt(1);const int nc=Items(it,kMaxRows+4);for(int i=0;i<nc;++i)CHECK(it[i]!=kItPageDefaults); // no fight setters exposed by this fixture
+        CHECK(!UiAct()&&strstr(g_msg,"at its default already"));
+        UiOpenAt(1);const int nc=Items(it,kMaxRows+4);for(int i=0;i<nc;++i)CHECK(it[i]<N3_RESET_ROW); // no fight setters exposed by this fixture
         for(int group=0;group<kConfigGroupN;++group) {
             g_uiPages.page=uSettingFirst+group;const int ns=Items(it,kMaxRows+4);
-            CHECK(ns>=2&&it[ns-2]==kItPageDefaults&&it[ns-1]==kItBack);
+            CHECK(ns>=2&&it[ns-2]==N3_RESET_ROW+uSettingFirst+group&&it[ns-1]==kItBack);
         }
         UiOpenAt(1);
     }
@@ -296,7 +303,7 @@ int main() {
     CHECK(UiAct());  // explicit Close at root
     UiOpen(); g_sel = 1; UiAct(); g_sel = kBossAt; UiAct();  // catalogue boss 0
     g_cfg.fightNow = true; g_fnowOk = true;
-    CHECK(Items(it, kMaxRows + 4) == 5 && it[0] == kItFight && it[1] == kItShrine && it[2] == kItTier && it[3] == kItJourney && it[4] == kItBack);  // no Training: no Training rows
+    CHECK(Items(it, kMaxRows + 4) == 6 && it[0] == kItFight && it[1] == kItShrine && it[2] == kItTier && it[3] == kItRhythm && it[4] == kItJourney && it[5] == kItBack);  // no Training: no Training rows
     UiRow rows[24]; char footer[240];
     CHECK(UiFill(rows, 24, footer, sizeof(footer)) > 0);
     CHECK(strstr(rows[0].text, "Boss actions") != nullptr);
@@ -321,7 +328,7 @@ int main() {
         for (int i=0;i<count;++i) if (strstr(rows[i].text,text)) return true;
         return false;
     };
-    CHECK(Items(it,kMaxRows+4)==5 && it[0]==kItFight && it[1]==kItShrine && it[2] == kItTier && it[3] == kItJourney && it[4] == kItBack);
+    CHECK(Items(it,kMaxRows+4)==6 && it[0]==kItFight && it[1]==kItShrine && it[2] == kItTier && it[3] == kItRhythm && it[4] == kItJourney && it[5] == kItBack);
     CHECK(!shown("Replay mission:"));
     // Training is its own mod: none of its rows here
     CHECK(!shown("Train here") && !shown("Train in this arena") && !shown("Idle"));
@@ -331,7 +338,7 @@ int main() {
     g_sel=0; CHECK(!UiAct() && !g_req && strstr(g_msg,"Fight now is off"));
     g_sel=1; CHECK(!UiAct() && !g_req && strstr(g_msg,"Fight now is off"));
     g_cfg.fightNow=true; practice.atFight=true; g_confirm=-9;
-    CHECK(Items(it,kMaxRows+4)==5 && shown("no separate shrine"));
+    CHECK(Items(it,kMaxRows+4)==6 && shown("no separate shrine"));
     CHECK(!UiAct() && !g_req && strstr(g_msg,"no separate shrine"));
     g_sel=0; CHECK(!UiAct() && UiAct() && (g_req.load()&0xFF)==kReqFight); g_req=0;
     // no Trips tool here: a gear-stripping arena (and one whose world nobody knows) says so on both rows and never starts
@@ -345,7 +352,7 @@ int main() {
     CHECK(shown("no start point"));
     g_sel=0; CHECK(!UiAct() && !g_req); g_sel=1; CHECK(!UiAct() && !g_req);
     practice.fightStart=67064; practice.route=rcore::kX;
-    CHECK(Items(it,kMaxRows+4)==5 && shown("replayable missions only"));
+    CHECK(Items(it,kMaxRows+4)==6 && shown("replayable missions only"));
     CHECK(!UiAct() && !g_req); g_sel=0; CHECK(!UiAct() && !g_req);
     practice.route=rcore::kR; g_cfg.fightWarp=false;
     CHECK(shown("arena warp off")); CHECK(!UiAct() && !g_req);
@@ -560,7 +567,7 @@ int main() {
     practice.gateId=0; g_gateOk=false; g_confirm=-9;
     // B8 (audit M27): every UiOpen re-applies the live [Rematch] flags from the ini (rematch.cpp UiSettingsPrepare / ApplyLiveSetting),
     // so the legacy Practice row's ShowUnverified = 1 is set again after each open here (this fixture has no ini)
-    UiOpen(); g_cfg.showUnverified = true; g_sel = 1; UiAct(); g_sel = 29; CHECK(!UiAct() && g_uiPages.page == uPractice);
+    UiOpen(); g_cfg.showUnverified = true; g_sel = 1; UiAct(); g_sel = kBackAt - 2; CHECK(!UiAct() && g_uiPages.page == uPractice);
     CHECK(UiFill(rows,24,footer,sizeof(footer)) > 0 && strstr(footer,"Normal rewards, drops and progression apply"));
     CHECK(strstr(rows[0].text,"Yamagata mission replay"));
     g_status[0]=1; CHECK(!UiAct() && !g_req);
@@ -569,7 +576,7 @@ int main() {
     CHECK(!UiAct() && UiAct() && (g_req.load() & 0xFF) == kReqPractice);
     g_req=0; g_practiceOwned=true; g_activeRow=0; g_attemptPhase=aActive;
     g_state=kInReplay; g_exitOk=true; mission=0x1CBC; memcpy(ms+0x28,&mission,4);
-    UiOpen(); g_cfg.showUnverified = true; g_sel = 1; UiAct(); g_sel = 29; CHECK(!UiAct() && g_uiPages.page == uPractice); UiMove(1);
+    UiOpen(); g_cfg.showUnverified = true; g_sel = 1; UiAct(); g_sel = kBackAt - 2; CHECK(!UiAct() && g_uiPages.page == uPractice); UiMove(1);
     CHECK(!UiAct() && g_confirm == kItPracticeReturn && !g_req);
     CHECK(UiAct() && (g_req.load() & 0xFF) == kReqPracticeExit);
     g_req=0; g_attemptPhase=aQuarantined;
@@ -585,7 +592,7 @@ int main() {
         const int fn = Items(it, kMaxRows + 4); bool listed = false; for (int i = 0; i < fn; ++i) listed |= it[i] == 2;
         CHECK(listed);
         g_uiBoss = 2; g_uiPages.Enter(uActions, 0); g_sel = 0;
-        CHECK(Items(it, kMaxRows + 4) == 3 && it[0] == kItFight + 2 && it[1] == kItTier && it[2] == kItBack);
+        CHECK(Items(it, kMaxRows + 4) == 4 && it[0] == kItFight + 2 && it[1] == kItTier && it[2] == kItRhythm && it[3] == kItBack);
         // a real Carnage floor: the row's help and the usual second A say that a win counts; no page of its own, no difficulty of ours
         r.reach = rcore::kReachCarnage; r.reachAt = 3; snprintf(r.reason, sizeof r.reason, "This is a real Carnage floor. A win counts and is saved. You start on floor 3, at its Floor Boss.");
         UiRow lines[24]; char foot[240]; g_uiPages.Reset(); g_uiPages.page = uRematch; g_msg[0] = 0;
@@ -594,7 +601,7 @@ int main() {
         CHECK(Items(it, kMaxRows + 4) == 2 && it[0] == kItFight + 2 && it[1] == kItBack);
         CHECK(!ActReachRoute(kItFight + 2, 2, nullptr) && g_uiPages.page == uActions && g_confirm == kItFight + 2 && strstr(g_msg, "A win counts and is saved.") && !g_req);
         CHECK(ActReachRoute(kItFight + 2, 2, nullptr) && g_req); g_req = 0; g_confirm = -9; g_msg[0] = 0;
-        r.reach = rcore::kNoReach; CHECK(!strcmp(CanReach(2), r.reason) && Items(it, kMaxRows + 4) == 5);  // no way to him: greyed, with the reason
+        r.reach = rcore::kNoReach; CHECK(!strcmp(CanReach(2), r.reason) && Items(it, kMaxRows + 4) == 6);  // no way to him: greyed, with the reason
         CHECK(ReachRunRow() == -1 && ReachOverRow() == -1); g_overRow.store(2); g_runRow.store(2);
         UiGatePage(); CHECK(Items(it, kMaxRows + 4) == 3 && it[0] == kItFightAgainNow && it[1] == kItReturnHome && it[2] == kItBack && GateMode() == 1);
         g_reachState.store(reach::kFighting); CHECK(ReachRunRow() == 2 && ReachFighting());

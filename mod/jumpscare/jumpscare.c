@@ -30,6 +30,7 @@
 #include "../common/game_read.h"
 #include "../common/game_readers.h"
 #include "../common/boss_spawn.h"
+#include "../common/dlc_read.h"
 #include "../common/scene_read.h"
 #include "../shared/n3modules.h"
 #include "../shared/pattern_skip.h"

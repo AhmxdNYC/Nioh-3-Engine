@@ -71,6 +71,31 @@ public class MenuTests {
     }
 
     [AvaloniaFact]
+    public void All_mods_have_an_entry_for_on_for_off_and_for_their_settings() {
+        var (window, forge) = Setup.Open(1280, 800);
+        Button Entry(string text) {
+            if (!window.GetVisualDescendants().OfType<OverlayPopupHost>().Any()) Open(window.Named<Button>("More"));
+            return window.GetVisualDescendants().OfType<OverlayPopupHost>().Single().Seen<Button>().First(b => (b.DataContext as Shrine.ForgeMenuItem)?.Text == text);
+        }
+        Assert.True(Entry("Enable all mods").IsEffectivelyEnabled);
+        Hands.Click(window, Entry("Disable all mods"));
+        Setup.Settle();
+        Assert.False(Entry("Disable all mods").IsEffectivelyEnabled);
+        Hands.Click(window, Entry("Enable all mods"));
+        Setup.Settle();
+        Assert.False(Entry("Enable all mods").IsEffectivelyEnabled);
+        Assert.True(Entry("Disable all mods").IsEffectivelyEnabled);
+        Hands.Click(window, Entry("Reset all mods..."));
+        Setup.Settle();
+        Assert.True(window.Shows("Reset all mods?"));
+        Hands.Click(window, window.Dialogs.Seen<Button>().First(b => (b.Content as string)?.StartsWith("Reset ") == true));
+        Setup.Settle();
+        Assert.StartsWith("Reset ", forge.Screens.Message);
+        Assert.Contains("to default", forge.Screens.Message);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void In_the_smallest_window_the_long_menu_scrolls_to_its_last_line() {
         var (window, _) = Setup.Open(1000, 640);
         Open(window.Named<Button>("More"));

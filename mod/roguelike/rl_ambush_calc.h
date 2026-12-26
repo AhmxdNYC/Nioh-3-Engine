@@ -37,7 +37,7 @@ inline const AmbushKind& AmbushKindAt(int i) {
         {{530144, "Ninja Yoki", kRusher, 3, 2245, kFromTable}, false}, {{410613, "Yamainu", kHeavy, 3, 3000, kFromTable}, false}, {{115893, "Waira", kHeavy, 4, 3500, kFromTable}, false},
         {{863061, "Yamanba", kFighter, 2, 1800, kFromTable}, false}, {{697167, "Sunakake-baba", kRanged, 4, 3200, kFromTable}, false},
         {{315139, "Bakegani", kHeavy, 3, 2500, kFromTable}, false}, {{536709, "Kyokotsu", kRusher, 3, 2600, kFromTable}, false}, {{929389, "Dweller", kFighter, 2, 1225, kFromTable}, false},
-        {{365788, "Mikoshi Nyudo", kRanged, 5, 6500, kFromTable}, false}, {{766716, "Takurobi", kRanged, 3, 2400, kFromTable}, true}, {{47997, "Rogue", kFighter, 2, 1450, kFromTable}, false},
+        {{365788, "Mikoshi Nyudo", kRanged, 5, 6500, kFromTable}, true}, {{766716, "Takurobi", kRanged, 3, 2400, kFromTable}, true}, {{47997, "Rogue", kFighter, 2, 1450, kFromTable}, false},
         {{56972, "Rogue", kFighter, 2, 1450, kFromTable}, false}, {{268425, "Rogue", kFighter, 2, 1900, kFromTable}, false}, {{192469, "Onmyo Mage", kRanged, 2, 1320, kFromTable}, false},
         {{808646, "Fuku Kappa", kRusher, 2, 1800, kFromTable}, true}, {{60140, "Onmyo Mage", kRanged, 2, 960, kFromTable}, false},
         {{714984, "Aberrant Soldier", kFighter, 2, 1700, kSeenLive}, true}, {{829851, "Alchemist", kRanged, 2, 1900, kSeenLive}, true},

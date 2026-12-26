@@ -380,11 +380,11 @@ namespace Shrine {
                 page.SetFilter("on");
                 Check(() => RowOf(page, "cancel.asi") != null && RowOf(page, "myproxy.asi") == null, "the Active list has only mods that are on (core)");
                 page.SetFilter("all");
-                Check(() => page.ToggleAllText == "Disable all mods", "with a mod on, the button turns all off (core)");
-                page.ToggleAll();
-                Check(() => shell.Session.Library.Read().All(m => !m.Enabled) && page.ToggleAllText == "Enable all mods", "all mods are off, and the button turns all on (core)");
-                page.ToggleAll();
-                Check(() => shell.Session.Library.Read().All(m => m.Enabled) && page.ToggleAllText == "Disable all mods", "all mods are on again (core)");
+                Check(() => ItemOf(shell.Menu, "Disable all mods").Enabled && ItemOf(shell.Menu, "Enable all mods").Enabled, "with one mod on and one off, both entries can be used (core)");
+                page.DisableAll();
+                Check(() => shell.Session.Library.Read().All(m => !m.Enabled) && !ItemOf(shell.Menu, "Disable all mods").Enabled && ItemOf(shell.Menu, "Enable all mods").Enabled, "all mods are off, and only Enable all mods can be used (core)");
+                page.EnableAll();
+                Check(() => shell.Session.Library.Read().All(m => m.Enabled) && ItemOf(shell.Menu, "Disable all mods").Enabled && !ItemOf(shell.Menu, "Enable all mods").Enabled, "all mods are on again, and only Disable all mods can be used (core)");
                 page.SetIcon("cancel.asi", "\u2694\uFE0F");
                 var icons = new ModIcons();
                 icons.Bind(g.Dir);

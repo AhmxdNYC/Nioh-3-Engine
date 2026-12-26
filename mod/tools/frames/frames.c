@@ -136,6 +136,18 @@ static uint32_t FrNeedApi(const char* owner, uint32_t flags) {
     return FrCapsNow();
 }
 
+// ---- who holds the fight (N3FR_CLOCK_*) ----
+static FrNeeds g_fr_clock; static SRWLOCK g_fr_clock_lock = SRWLOCK_INIT; static volatile LONG g_fr_clock_now;
+static int FrClockHold(const char* owner, int state) {
+    AcquireSRWLockExclusive(&g_fr_clock_lock);
+    const int ok = FrNeedSet(&g_fr_clock, owner, (uint32_t)state & (N3FR_CLOCK_FROZEN | N3FR_CLOCK_STEP));
+    InterlockedExchange(&g_fr_clock_now, (LONG)FrNeedAll(&g_fr_clock));
+    ReleaseSRWLockExclusive(&g_fr_clock_lock);
+    if (!ok) Log("FRAMES: clock hold from %s refused", owner ? owner : "?");
+    return ok;
+}
+static int FrClockState(void) { return (int)g_fr_clock_now; }
+
 // ---- feeds ----
 static FrFeeds g_fr_feeds; static CRITICAL_SECTION g_fr_feeds_cs;
 typedef struct { N3FrFeedFn fn; void* ctx; volatile long* gate; char owner[16]; int off; } FrFeedUser;  // off = the handle that faulted
@@ -208,6 +220,7 @@ static void FrFill(void) {
     a->lock = FrLockApi; a->unlock = FrUnlockApi;
     a->ki_flag = &g_kp_flag;
     a->log_set = FrLogSet;
+    a->clock_hold = FrClockHold; a->clock_state = FrClockState;
 }
 
 __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {

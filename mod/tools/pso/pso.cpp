@@ -29,6 +29,7 @@
 #include "../../common/pso_key_calc.h"
 #include "../../shared/codepatch.h"
 #include "pso_calc.h"
+#include "pso_switch.h"
 #include "../../shared/n3abort.h"
 
 namespace {
@@ -941,6 +942,7 @@ int SvcRewrite(const N3PsoRewriter* rw, const char* owner) {
         WRN("rewriter of %s refused: %s holds it", owner ? owner : "?", g_rwOwner);
         return 0;
     }
+    if (NIOH3_CORE_HAS_V4(g_core) && g_core->ctx_set) g_core->ctx_set(N3CTX_PSO_REWRITTEN, 1);
     LOG("rewriter: %s", g_rwOwner);
     Arm(true);
     return 1;
@@ -1112,6 +1114,7 @@ extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
     if (!NIOH3_CORE_HAS_V4(api) || !api->svc_publish) return N3_CANNOT_WORK(api, "this Core.dll is too old for tools (version 4 needed)");
     const int ok = api->svc_publish(N3_PSO_SVC, N3_PSO_VERSION, &kApi, (uint32_t)sizeof kApi, "Pso");
     LOG("published %s v%d (%s); nothing is hooked until a user registers", N3_PSO_SVC, N3_PSO_VERSION, ok ? "ok" : "REFUSED");
+    if (!api->svc_publish(N3_PSOSWITCH_SVC, N3_PSOSWITCH_VERSION, &psoswitch::kApi, (uint32_t)sizeof psoswitch::kApi, "Pso")) LOG("published %s: REFUSED", N3_PSOSWITCH_SVC);
     if (HANDLE h = CreateThread(nullptr, 0, StatsThread, nullptr, 0, nullptr)) CloseHandle(h);
     return 7;
 }

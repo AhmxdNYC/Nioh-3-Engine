@@ -1,4 +1,4 @@
-// tool_services.h - the "overlay" and "menustate" services (shared/abi/overlay_abi.h, menustate_abi.h): any mod draws and asks through
+// tool_services.h - the "overlay", "menustate", "codes", "reset" and "hudparts" services (shared/abi/overlay_abi.h, menustate_abi.h, codes_abi.h, reset_abi.h, hudparts_abi.h): any mod draws and asks through
 // these tables. Published from Nioh3Mod_Init (menu_main.cpp); tools load before the mods, so every mod finds them in its own Init.
 // Included at the end of menu.cpp (after the functions it points at).
 #pragma once
@@ -6,6 +6,11 @@
 #include "../../shared/abi/n3svc.h"
 #include "../../shared/abi/overlay_abi.h"
 #include "../../shared/abi/menustate_abi.h"
+#include "text_clip.h"
+#define N3CODES_CLIP textclip
+#include "../../shared/codes_svc.h"  // codes: share codes of every mod
+#include "../../shared/reset_svc.h"  // reset: "reset to defaults" of every mod
+#include "hud_layout.h"  // hudparts: the place of every HUD part, and the page HUD layout
 #include "menu/menu_remote_svc.h"  // menustate v4: the test-tool part
 #include "menu/menu_input_svc.h"   // menustate v5: what the input hooks know
 
@@ -77,7 +82,7 @@ inline const N3MenuStateApi kMenuState = {
     menu::ButtonStyle,
 };
 
-// Both services to Core v4, or none: Core takes nothing back (a table is valid for the session), so both names are looked up first.
+// Overlay and menustate to Core v4, or none: Core takes nothing back (a table is valid for the session), so both names are looked up first.
 // false = no v4 Core, or another module has one of the names.
 bool PublishNow(const Nioh3CoreApi* c) {
     if (!NIOH3_CORE_HAS_V4(c)) return false;
@@ -91,6 +96,13 @@ bool PublishNow(const Nioh3CoreApi* c) {
     if (b) menuremote::PublishLease(c);
     if (menu::g_log) menu::g_log("TOOLS: published overlay v%d (%s), menustate v%d (%s)", N3_OVERLAY_VERSION, a ? "ok" : "REFUSED",
                                  N3_MENUSTATE_VERSION, b ? "ok" : "REFUSED");
+    const int d = c->svc_publish(N3_CODES_SVC, N3_CODES_VERSION, &codesvc::kCodes, (uint32_t)sizeof codesvc::kCodes, "Menu");  // without it the mods show no code rows
+    static const N3CodeKind outfits = {(uint32_t)sizeof(N3CodeKind), 1, "OU", "Outfits", "Mod Forge > Mods > Modded Outfits > Paste outfits code", nullptr, nullptr};
+    codesvc::kCodes.add(&outfits);  // made and read by Mod Forge (launcher/forge-core/OutfitCode.cs): only so that one pasted here is named
+    if (menu::g_log) menu::g_log("TOOLS: published codes v%d (%s)", N3_CODES_VERSION, d ? "ok" : "REFUSED");
+    const int r = c->svc_publish(N3_RESET_SVC, N3_RESET_VERSION, &resetsvc::kReset, (uint32_t)sizeof resetsvc::kReset, "Menu");  // without it the mods show no reset rows
+    if (menu::g_log) menu::g_log("TOOLS: published reset v%d (%s)", N3_RESET_VERSION, r ? "ok" : "REFUSED");
+    if (d) hudlay::Publish(c);
     return a && b;
 }
 }  // namespace toolsvc

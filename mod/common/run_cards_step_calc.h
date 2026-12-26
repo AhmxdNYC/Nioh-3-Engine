@@ -8,7 +8,23 @@ namespace n3run {
 
 constexpr int kPickOffer = 3;  // places on the picture
 // ---- the player's health, once per game frame ----
-struct PickHp { uint64_t who = 0, last = 0; int cap = 100; double owe = 0, drunk = 0; };  // drunk = 1/1000 of max that Bad Medicine turned round, for the caller to take
+struct PickHp { uint64_t who = 0, last = 0, baseMax = 0, appliedMax = 0; int cap = 100; double owe = 0, drunk = 0; };  // drunk = 1/1000 of max that Bad Medicine turned round, for the caller to take
+// The health bar of the cards that make it longer: the new most to write (0 = leave it), *newCur = the health that goes with it, 0 = leave it. The health keeps its part of the bar
+// both ways, so a bar that goes back and forth heals nobody. The game works its most out again when he puts gear on: then that is the new base. hpMult 100 = the game's own again.
+inline uint64_t PickHpMaxStep(PickHp& w, uint64_t who, uint64_t cur, uint64_t max, int hpMult, uint64_t* newCur) {
+    if (newCur) *newCur = 0;
+    if (who != w.who) { w = PickHp{}; w.who = who; }
+    if (!cur || !max || cur > max || max > 100000000u) return 0;
+    if (!w.appliedMax || max != w.appliedMax) { w.baseMax = max; w.appliedMax = 0; }
+    const int mult = hpMult < 100 ? 100 : hpMult > 300 ? 300 : hpMult;
+    const uint64_t target = mult > 100 ? w.baseMax * (uint64_t)mult / 100 : w.baseMax;
+    if (target == max) { if (mult == 100) w.appliedMax = 0; return 0; }
+    w.appliedMax = mult > 100 ? target : 0;
+    const auto part = [&](uint64_t hp) { const uint64_t v = (hp * target + max / 2) / max; return v > target ? target : v < 1 ? (uint64_t)1 : v; };
+    if (w.last) w.last = part(w.last);  // the longer bar is no healing
+    if (newCur) *newCur = part(cur);
+    return target;
+}
 // The new value, or 0 = leave it. A dead player (0) is never touched. heal = 1/1000 of max to give now (less than 0: to take, never
 // below 10 %); fight = drain, No Healing and Bad Medicine count.
 // When the health cap ends, what it held back is given back.
@@ -29,7 +45,11 @@ inline uint64_t PickHpStep(PickHp& w, uint64_t who, uint64_t cur, uint64_t max, 
         w.drunk += (double)up * 1000.0 / (double)max;
     }
     if (heal < 0 && fight) lose(max * (uint64_t)-heal / 1000);
-    if (heal > 0 && !no) { v += max * (uint64_t)heal / 1000; if (v > max) v = max; }
+    if (heal > 0 && !no) {
+        const int eff = f.healBonus > 0 ? heal * (100 + f.healBonus) / 100 : heal;
+        v += max * (uint64_t)eff / 1000;
+        if (v > max) v = max;
+    }
     if (fight && f.drain > 0 && dtMs > 0) {
         w.owe += (double)max * f.drain / 10000.0 * (dtMs > 100 ? 100 : dtMs) / 1000.0;
         const uint64_t n = (uint64_t)w.owe;

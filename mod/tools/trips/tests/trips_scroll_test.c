@@ -227,7 +227,7 @@ static void EmptyArena(void) {
     for (int rec = 0; rec < RECS; ++rec) {
         const int a = g_autos;
         g_home.valid = 1; Ask(rec); CHECK(FakeDraw(1, 0, g_reqSeed, g_reqSeed % 3) == kBytes[rec] && g_reqRef == ~0ull && SAME() && !g_home.valid); Load(rec);
-        const int w = g_warps; Now(1, 0, 1, SCROLL); SgTick(); CHECK(g_warps == w + 1 && g_at[0] == 100.f + (float)rec + 3.f && g_at[1] == 5.f && g_at[2] == 200.f);  // on the arena's spot
+        const int w = g_warps; Now(1, 0, 1, SCROLL); memset(&g_pc, 0, sizeof g_pc); SgTick(); CHECK(g_pc.n == 1 && g_warps == w + 1 && g_at[0] == 100.f + (float)rec + 3.f && g_at[1] == 5.f && g_at[2] == 200.f);  // on the arena's spot
         Wait(4250); CHECK(g_warps == w + 2); Wait(60000); CHECK(g_warps == w + 2); Now(1, 1, 0, SCROLL);
         Held();                                                         // no waves, no clear, no save
         CHECK(!T->can_start(0, 0, 0)); { N3TripReq r = Req(0x34); CHECK(!T->travel(&r) && !T->fight_now(&r) && !T->rush_fight(&r) && strstr(Why(), "leave it first")); } CHECK(!Pick(1));

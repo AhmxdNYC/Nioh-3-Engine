@@ -239,7 +239,7 @@ static __forceinline bool UiChangeToggles(int item, int dir) {
     if (item == kItTier) { TierStep(dir); return true; }
     if (item == kItJourney) { JourneyStep(dir); return true; }
     if (item == fightopt::kItOpen) { if (!dir) { g_uiPages.Enter(fightopt::kPage, g_sel); g_sel = 0; g_confirm = -9; g_msg[0] = 0; } return true; }
-    if (FightChange(item, dir, g_msg, sizeof g_msg)) return true;
+    if (FightChange(item, dir, g_msg, sizeof g_msg)) { if (const int s = fightopt::CursorWish(); s >= 0) g_sel = s; return true; }
     return false;
 }
 }  // namespace
@@ -259,7 +259,7 @@ void UiChange(int dir) {
         Log("Rematch: staged start -> %s", StagedFinal() ? "final" : "full");
         return;
     }
-    if (item == kItPageDefaults) return; // action: A only
+    if (item >= N3_RESET_ROW) return;  // A only
     if (FavChange(item, dir)) {
         const int count = Items(items, kMaxRows + 4);
         g_sel = rcore::KeepVisibleSel(items, count, g_sel, item); // follow the same row after promotion/demotion
@@ -540,7 +540,7 @@ bool UiAct() {
     if (!n) return false;
     if (g_sel >= n) g_sel = n - 1;
     const int item = it[g_sel];
-    if (item == kItPageDefaults) { g_confirm = -9; ResetPageDefaults(); return false; }
+    if (item >= N3_RESET_ROW) { g_confirm = -9; N3ResetPress(HostReset(), item - N3_RESET_ROW, g_msg, sizeof g_msg); return false; }
     if (item == kItStagedStart) { UiChange(0); return false; }
     if (item == kItLevelSync) { LvSyncToggle(0); return false; }
     if (item == kItTier) { TierStep(1); return false; }
@@ -666,7 +666,7 @@ int UiFill(UiRow* rows, int cap, char* footer, size_t nf) {
             if (grp != lastGroup && k < cap - 2) add(cCyan, false, "-- %s --", grp);
             lastGroup = grp;
         }
-        if (it[i] == kItPageDefaults) { add(sel ? cWhite : cGray, sel, "%s Reset to defaults   A: reset this page", mk); continue; }
+        if (it[i] >= N3_RESET_ROW) { add(sel ? cWhite : cGray, sel, "%s %s   %s", mk, N3ResetLabel(HostReset(), it[i] - N3_RESET_ROW), N3ResetValue(HostReset(), it[i] - N3_RESET_ROW)); continue; }
         if (it[i] == kItStagedStart) {
             uint16_t thou = 0;
             RowStaged(g_uiBoss, nullptr, &thou, nullptr);
@@ -695,4 +695,6 @@ const char* MenuMsg() { return g_msg; }
 int ConfigSaveState() { return g_configSaveState.load(); }
 const std::string* ConfigBoot() { return g_configBoot; }
 }  // namespace rematch
+int OneDiffer(int page) { return rematch::OnePageDiffer(page); }
+int OneReset(int page) { return rematch::OnePageReset(page); }
 }  // namespace addon

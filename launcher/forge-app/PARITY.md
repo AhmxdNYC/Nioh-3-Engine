@@ -99,7 +99,7 @@ rest. File names with a line are the Windows code (`launcher/shrine`, lines of c
   Test: RealModsTests.
 - [x] WL Two copies of a mod: "Conflict", no switch, show the files
   Test: ModsPageTests (tag, no switch), RealModsTests (show the files).
-- [x] WL Turn all on, turn all off for a group or part; Disable all mods, Enable all mods
+- [x] WL Turn all on, turn all off for a group or part; Enable all mods, Disable all mods (two entries here), Reset all mods
   Test: RealModsTests.
 - [x] WL Outfits and deletes are refused while the game runs
   Test: ModListTests. "All mods" and pack switches with outfits in them: being fixed in the core.

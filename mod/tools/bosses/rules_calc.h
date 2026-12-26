@@ -33,6 +33,12 @@ static inline int BrSet(BrRules* b, int r, int value, int dir, uint64_t now) {
     b->saved = 1;
     return b->v[r] = BrFit(r, !dir ? value : kBrSpec[r].step ? b->v[r] + (dir > 0 ? kBrSpec[r].step : -kBrSpec[r].step) : dir > 0);
 }
+// rules_before_set takes this: nothing, or plain signs that rules_before() has room for
+static inline int BrPlain(const char* s) {
+    int n = 0;
+    for (; s && s[n]; ++n) if (n >= N3_BR_BEFORE - 1 || s[n] < 0x20 || s[n] > 0x7E) return 0;
+    return 1;
+}
 static inline int BrCarry(BrRules* b, const int* v, int n) {
     if (b->saved || !v) return 0;
     for (int r = 0; r < N3_BR_OWN && r < n; ++r) if (v[r] >= 0) b->v[r] = BrFit(r, v[r]);

@@ -79,7 +79,13 @@ int Row(uint32_t i, N3SectionRow* o, uint32_t bytes) {
     int r = N3SEC_OK;
     if (g_made.empty() || rev != g_madeRev) {
         g_made.resize((size_t)eficat::kRowN);
-        for (uint32_t k = 0; k < (uint32_t)eficat::kRowN && !r; ++k) r = g_rows.Row(k, &g_made[k].v2, sizeof g_made[k]);
+        for (uint32_t k = 0; k < (uint32_t)eficat::kRowN && !r; ++k) {
+            N3SectionRow& m = g_made[k].v2;
+            const setting_ui::Def& d = eficat::kRows[k];
+            if ((r = g_rows.Row(k, &m, sizeof g_made[k])) != N3SEC_OK || !(m.flags & N3SEC_ROW_RESET)) continue;
+            const bool at = catsec::AtDefault(d, g_rows.Now(k + 1), shipped_defaults::Get(d.section, d.key, d.initial));  // what Change() sets back
+            m.flags = (m.flags & ~N3SEC_ROW_NOT_DEFAULT) | (at ? 0u : N3SEC_ROW_NOT_DEFAULT);
+        }
         g_madeRev = r ? 0 : rev;  // the revision starts at 1
     }
     if (!r) memcpy(static_cast<void*>(o), &g_made[i], sizeof g_made[i]);

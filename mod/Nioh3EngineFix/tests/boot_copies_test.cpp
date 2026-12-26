@@ -25,13 +25,13 @@ static void Orders(Copy a, Copy b, int64_t boot, bool owner) {
         bool held = owner;
         if (c.step == 3) continue;
         if (c.step == 0) {
-            if (efboot::SayStarting(now)) now = N3EF_BOOT_STARTING;
+            if (efboot::SayStarting(now)) now = N3START_STARTING;
         } else if (c.step == 1) {
             if (c.on && held) c.second = true;
-            else if (c.on) c.claimed = held = true, now = N3EF_BOOT_STARTING;
+            else if (c.on) c.claimed = held = true, now = N3START_STARTING;
         } else {
             const efboot::End e = c.claimed ? efboot::End::kRan : c.second ? efboot::End::kSecondCopy : efboot::End::kDisabled;
-            if (efboot::SayDone(e, held)) now = N3EF_BOOT_DONE;
+            if (efboot::SayDone(e, held)) now = N3START_DONE;
         }
         ++c.step;
         for (const Copy& p : x)
@@ -41,7 +41,7 @@ static void Orders(Copy a, Copy b, int64_t boot, bool owner) {
 }
 
 int main() {
-    for (int k = 0; k < 4; ++k) Orders({(k & 1) != 0, 0, false, false}, {(k & 2) != 0, 0, false, false}, N3EF_BOOT_NONE, false);
+    for (int k = 0; k < 4; ++k) Orders({(k & 1) != 0, 0, false, false}, {(k & 2) != 0, 0, false, false}, N3START_NONE, false);
     CHECK(g_orders == 4 * 20);
     printf("orders: %d\n", g_orders);
     printf("boot_copies: %d checks, %d failed\n", g_checks, g_bad);

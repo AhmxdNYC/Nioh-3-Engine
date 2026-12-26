@@ -4,7 +4,7 @@
 #pragma once
 #include "../shared/page_kit.h"
 #include "ct_files.h"
-#include "../shared/clip_text.h"
+#include "../common/codes_client.h"
 #include "ct_code_calc.h"
 #define CTPG_WHITE 0x00DEE9EFu  // mod menu colours without alpha (menu/items.h)
 #define CTPG_DIM 0x007A848Au
@@ -30,7 +30,8 @@ static int g_ctpShow = -1, g_ctpAuto = 1, g_ctpLetter, g_ctpSure;
 static CtItem g_ctpOne;
 static char g_ctpName[CT_TITLE];
 static CtTrial g_ctpNew;                       // the pasted one, looked at before it is saved
-static CcWork g_ctpCode;
+static CtCode g_ctpCode;
+static N3Codes g_ctpCodes;                     // the Menu tool's share codes; no api = no code rows
 
 static void CtpOrder(int what, const char* file, const char* title) {
     AcquireSRWLockExclusive(&g_ctp.lock);
@@ -69,8 +70,8 @@ static void CtpRoot(N3PkSink* s) {
     if (!here) { n3pk_note(s, CTPG_DIM, "No trial for this weapon yet."); n3pk_note(s, CTPG_DIM, "Record one, or add a trial file."); }  // a note is one line of the menu
     if (other) n3pk_note(s, CTPG_DIM, "%d more for other weapons", other);
     if (l->more) n3pk_note(s, CTPG_YELLOW, "Too many files: %d are not shown", l->more);
-    if (!g_ctp.busy) { n3pk_section(s, "New"); n3pk_row(s, CTID_RECORD, no ? CTPG_DIM : CTPG_WHITE, "Record a new trial", no ? "not possible" : "A: start"); } else n3pk_section(s, "New");
-    n3pk_row(s, CTID_PASTE, CTPG_WHITE, "Paste code", "A: look at it");
+    if (!g_ctp.busy) { n3pk_section(s, "New"); n3pk_row(s, CTID_RECORD, no ? CTPG_DIM : CTPG_WHITE, "Record a new trial", no ? "not possible" : "A: start"); } else if (g_ctpCodes.api) n3pk_section(s, "New");
+    if (g_ctpCodes.api) n3pk_row(s, CTID_PASTE, CTPG_WHITE, "Paste code", "A: look at it");
     if (bad) {
         n3pk_section(s, "Files that do not work");
         for (int i = 0; i < l->n; ++i) if (l->it[i].weapon < 0) n3pk_row(s, CTID_BAD + i, CTPG_YELLOW, l->it[i].file, l->it[i].bad.why);
@@ -110,7 +111,7 @@ static void CtpRows(N3Pk*, int page, N3PkSink* s) {
         n3pk_row(s, CTID_PLAY, CTPG_WHITE, "Play", "");
         n3pk_row(s, CTID_SHOW, CTPG_WHITE, "Show me", "a ghost does it");
         n3pk_row(s, CTID_SHOWME, CTPG_WHITE, "Show me with my character", "");
-        n3pk_row(s, CTID_COPY, CTPG_WHITE, "Copy code", "to share it");
+        if (g_ctpCodes.api) n3pk_row(s, CTID_COPY, CTPG_WHITE, "Copy code", "to share it");
         n3pk_row(s, CTID_RENAME, CTPG_WHITE, "Rename", "");
         n3pk_row(s, CTID_DELETE, g_ctpSure ? CTPG_YELLOW : CTPG_WHITE, g_ctpSure ? "Delete it for good? A: yes" : "Delete", "");
         n3pk_note(s, CTPG_DIM, "%s, %d steps", AoWeaponName(g_ctpOne.weapon), g_ctpOne.steps);
@@ -132,9 +133,9 @@ static void CtpAct(N3Pk* k, int page, int id, uint32_t a) {
         if (id == CTID_RECORD && !side) { if (CtpCannot(k)) return; CtpOrder(CTO_RECORD, "", ""); n3pk_close_menu(k); return; }
         if (id == CTID_STOP && !side) { CtpOrder(CTO_STOP, "", ""); return; }
         if (id == CTID_PASTE && !side) {
-            static wchar_t w[CC_PASTE];
-            const int r = n3clip_get(w, CC_PASTE) ? CcRead(&g_ctpCode, w, &g_ctpNew) : CC_NOCODE;
-            if (r == CC_OK) n3pk_push(k, CTPG_PASTE); else n3pk_toast(k, CTPG_YELLOW, "%s", CcWhy(r));
+            char why[200] = "";
+            if (g_ctpCodes.api && g_ctpCodes.api->paste(g_ctpCodes.kind, CtCodeWalk, &g_ctpCode, why, sizeof why) && CtCodeDone(&g_ctpCode, why, sizeof why)) { g_ctpNew = g_ctpCode.t; n3pk_push(k, CTPG_PASTE); }
+            else n3pk_toast(k, CTPG_YELLOW, "%s", why);
             return;
         }
         if (id < CTID_ITEM || id >= CTID_BAD) return;

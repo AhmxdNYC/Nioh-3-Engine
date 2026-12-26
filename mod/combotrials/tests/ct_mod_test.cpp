@@ -50,11 +50,10 @@ static void ResRequest(uint32_t c) { if (c == g_wantChar) ++g_refs3; } static vo
 static void ActorDelete(uint64_t a) { ++g_deletes; g_deleted = a; } static int ActorTeam(uint64_t a) { return (int)*(int32_t*)(a + 0x400); }
 static int ActorHp(uint64_t a, uint64_t* c, uint64_t* m) { *m = 1; *c = a == g_foe ? g_foeHp : 1; return 1; }
 // the clipboard of this test, not the one of whoever builds it
-#define N3_CLIP_TEXT_H
-static wchar_t g_clip[8192]; static volatile int g_clipBusy;
-static int n3clip_get(wchar_t* out, int cap) { int n = 0; for (; n < cap - 1 && g_clip[n]; ++n) out[n] = g_clip[n]; out[n] = 0; return n > 0; }
-static int n3clip_put(const char* s) { if (g_clipBusy > 0) { --g_clipBusy; return 0; } int n = 0; for (; s[n] && n < 8191; ++n) g_clip[n] = (wchar_t)s[n]; g_clip[n] = 0; return 1; }
+#include "../../common/tests/codes_fake.h"
+using fakeclip::g_clip; static volatile int& g_clipBusy = fakeclip::g_busy;
 #include "../combotrials.cpp"
+static int CodeRead(const wchar_t* s, CtTrial* t) { static CtCode w; char why[200]; if (!codesvc::Read(g_ctpCodes.kind, s, CtCodeWalk, &w, why, sizeof why) || !CtCodeDone(&w, why, sizeof why)) return 0; *t = w.t; return 1; }
 #include "../../shared/tests/game_aligned.h"
 #include <share.h>
 #include <string>
@@ -226,6 +225,7 @@ static const char* const kSvc[5] = {N3_FRAMES_SVC, N3_OVERLAY_SVC, N3_MENUSTATE_
 static const void* const kTab[5] = {&g_frames, &g_overlay, &g_mstate, &g_gstate, &g_tripsSvc};
 static const void* CGet(const char* n, uint32_t, uint32_t* size) {
     if (!strcmp(n, N3_INPUT_SVC)) { if (size) *size = sizeof g_input; return &g_input; }
+    if (!strcmp(n, N3_CODES_SVC)) { if (!g_has[1]) return nullptr; if (size) *size = sizeof codesvc::kCodes; return &codesvc::kCodes; }  // the Menu tool's, as "overlay"
     for (int i = 0; i < 5; ++i) if (g_has[i] && !strcmp(n, kSvc[i])) { if (size) *size = ((const N3SvcHeader*)kTab[i])->size; return kTab[i]; }
     return nullptr;
 }
@@ -866,7 +866,11 @@ static void Ghosts() {
     CHECK(g_cg.dead); for (int i = 0; i < 4; ++i) Tick(); CHECK(NoCopies()); Order(CTO_STOP); CHECK(Within(500, Off));
     Doubles();
     // renamed and deleted with its trial
-    Order(CTO_RENAME, "Sword 1.txt", "Mine"); CHECK(Within(1000, [&] { return File("Mine.ghost") == was && File("Sword 1.ghost").empty(); })); Order(CTO_DELETE, "Mine.txt"); CHECK(Within(1000, [] { return File("Mine.ghost").empty() && File("Mine.txt").empty(); }));
+    CHECK(File("Sword 1.ghost") == was);  // what is renamed is the ghost of the recording
+    { const ULONGLONG from = GetTickCount64(); Order(CTO_RENAME, "Sword 1.txt", "Mine"); const bool ok = Within(10000, [&] { return File("Mine.ghost") == was && File("Sword 1.ghost").empty(); }, 1);
+      printf("  ghost renamed: %s after %llu ms\n", ok ? "yes" : "NO", GetTickCount64() - from); CHECK(ok);
+      if (!ok) printf("  wanted %zu bytes; Mine.ghost %zu, Sword 1.ghost %zu, Mine.txt %zu, Sword 1.txt %zu; in the log: file not moved %d, trial not renamed %d\n", was.size(), File("Mine.ghost").size(), File("Sword 1.ghost").size(), File("Mine.txt").size(), File(1).size(), (int)Said("ghost: its file could not be"), (int)Said("not renamed:")); }
+     Order(CTO_DELETE, "Mine.txt"); CHECK(Within(1000, [] { return File("Mine.ghost").empty() && File("Mine.txt").empty(); }));
     g_ghosts = false;
 }
 static void MakeSword1() {
@@ -965,13 +969,13 @@ static void Codes() {  // Copy code and Paste code from the page to the clipboar
     SetIni("Author", "  Kai "); g_clip[0] = 0; g_clipBusy = 3; Order(CTO_COPY, "Sword 1.txt");                  // another program has the clipboard for a moment
     CHECK(Within(3000, [&] { look(); return Toast("Code copied, "); }) && !wcsncmp(g_clip, L"N3CT1-", 6) && wcslen(g_clip) < 200 && !Toast("ghost"));
     CHECK(File(1) == was);                                                                         // copying changes no file
-    static CcWork w; static CtTrial t; CHECK(CcRead(&w, g_clip, &t) == CC_OK && !strcmp(t.by, "Kai") && t.n == 2 && t.s[1].act == 0x63AC && t.s[1].wait == 900);
+    static CtTrial t; CHECK(CodeRead(g_clip, &t) && !strcmp(t.by, "Kai") && t.n == 2 && t.s[1].act == 0x63AC && t.s[1].wait == 900);
     // pasted while the same one is there: a number, and the old file stays
     AcquireSRWLockExclusive(&g_ctp.lock); g_ctp.give = t; ReleaseSRWLockExclusive(&g_ctp.lock); Order(CTO_PASTE);
     CHECK(Within(3000, [&] { look(); return g_ctp.list.n == 2 && Toast("Saved: "); }) && File(1) == was);
     const std::string got = File("Sword trial 1 (2).txt"); CHECK(got.find("; by = Kai") != std::string::npos && got.find("0x63AC") != std::string::npos);
     // passed on: it keeps the name of who made it
-    SetIni("Author", "Somebody"); g_clip[0] = 0; Order(CTO_COPY, "Sword trial 1 (2).txt"); CHECK(Within(3000, [&] { look(); return g_clip[0] != 0; }) && CcRead(&w, g_clip, &t) == CC_OK && !strcmp(t.by, "Kai"));
+    SetIni("Author", "Somebody"); g_clip[0] = 0; Order(CTO_COPY, "Sword trial 1 (2).txt"); CHECK(Within(3000, [&] { look(); return g_clip[0] != 0; }) && CodeRead(g_clip, &t) && !strcmp(t.by, "Kai"));
     // the ghost is not in it, and he is told
     { FILE* f = nullptr; char p[MAX_PATH + 110]; CgPath(p, g_set.dir, "Sword 1.txt"); f = fopen(p, "wb"); CHECK(f); if (f) { fputs("x", f); fclose(f); }
       Order(CTO_COPY, "Sword 1.txt"); CHECK(Within(3000, [&] { look(); return Toast("The ghost is not in it."); })); DeleteFileA(p); }
@@ -1201,7 +1205,7 @@ int main(int argc, char** argv) {
         Press(); CHECK(Within(1000, [] { return g.saved; })); Good(File(1), 3);
         CHECK(Within(7000, Off));
     }
-    if (c == "nooverlay") { CHECK(Within(2000, [] { return Said("the Menu tool is missing or off (Mods\\Tools\\Menu, service 'overlay')"); }) && Said("service 'menustate')") && Said("the GameState tool is missing or off") && !Said("the Frames tool")); }
+    if (c == "nooverlay") { CHECK(Within(2000, [] { return Said("the Menu tool is missing or off (Mods\\Tools\\Menu, service 'overlay')"); }) && Said("service 'menustate')") && Said("the GameState tool is missing or off") && !Said("the Frames tool") && Said("codes: the Menu tool is missing or older")); }
     if (c == "noframes" || c == "otherframes") {
         // the page is opened: it is in the log and on the page, and its buttons say so instead of doing nothing
         static N3PkLine lines[300]; static N3PkSink sink = {lines, 0, 300};

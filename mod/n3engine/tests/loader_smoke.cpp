@@ -17,6 +17,7 @@
 #include "../../shared/abi/combos_abi.h"
 #include "../../shared/abi/pages_abi.h"
 #include "../../shared/abi/modules_abi.h"
+#include "../../shared/abi/start_abi.h"
 #include "../../shared/n3manifest.h"
 #include "../../shared/n3modlist.h"
 #include "../../shared/plugins_wait.h"
@@ -920,6 +921,11 @@ static int RunTools(const std::wstring& root, const std::wstring& log) {
     }
     // registry
     uint32_t sz = 0;
+    const N3StartApi* st = (const N3StartApi*)a->svc_get(N3_START_SVC, 1, nullptr);  // one owner; the keys are Core's
+    if (!st || a->ctx_get(N3CTX_START_STAGE, N3START_NONE) != N3START_NONE || st->stage("", 1) || st->stage(nullptr, 1) || !st->stage("A", N3START_STARTING) ||
+        st->stage("B", N3START_DONE) || st->worker_cap("B", 3) || !st->worker_cap("A", 6) || !st->loader_cap("A", 16) ||
+        a->ctx_get(N3CTX_START_STAGE, 0) != N3START_STARTING || a->ctx_get(N3CTX_START_WORKER_CAP, 0) != 6 || a->ctx_get(N3CTX_START_LOADER_CAP, 0) != 16 ||
+        !st->stage("A", N3START_DONE) || a->ctx_get(N3CTX_START_STAGE, 0) != N3START_DONE) { puts("FAIL tools: service start"); ++bad; }
     const StubSvcT* t = (const StubSvcT*)a->svc_get("stubsvc", 1, &sz);
     if (!t || sz != sizeof(StubSvcT) || t->version != 1 || t->twice(21) != 42) { puts("FAIL tools: svc_get"); ++bad; }
     if (a->svc_get("STUBSVC", 2, nullptr) || a->svc_get("combat", 1, nullptr)) { puts("FAIL tools: too new / absent must be NULL"); ++bad; }

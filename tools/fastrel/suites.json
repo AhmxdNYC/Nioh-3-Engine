@@ -3429,7 +3429,7 @@
   },
   {
    "id": "guard:arch",
-   "protects": "No undeclared link of any kind between modules, new or old.",
+   "protects": "No undeclared link of any kind between modules, new or old, and no link from one mod to another that the project owner has not approved.",
    "cmd": [
     "{py}",
     "-I",
@@ -3442,7 +3442,7 @@
   },
   {
    "id": "build:link_check",
-   "protects": "A mod with a link nobody declared does not build, and every mod's build.bat asks for that check first.",
+   "protects": "A mod with a link nobody declared, or with an unapproved link to another mod, does not build, and every mod's build.bat asks for that check first.",
    "group": "links",
    "cmd": [
     "{py}",
@@ -3455,7 +3455,7 @@
   },
   {
    "id": "guard:ask_user",
-   "protects": "A new combo between two mods, or a change to what stops undeclared links, has the user's yes in its commit.",
+   "protects": "A new combo or a newly approved link between two mods, or a change to what stops undeclared links, has the user's yes in its commit.",
    "cmd": [
     "{py}",
     "-I",

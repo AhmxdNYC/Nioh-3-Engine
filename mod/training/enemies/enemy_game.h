@@ -147,7 +147,7 @@ unsigned TrPagesEnemyRow(int i, char* name, int cap, int* flags, unsigned* hp) {
     AcquireSRWLockShared(&g_en_lock);
     if (i >= 0 && i < g_en_n) {
         chr = g_en_row[i].chr; *hp = g_en_row[i].hp; snprintf(name, (size_t)cap, "%s", g_en_row[i].name);
-        *flags = g_en_row[i].flags | (EnMarkHas(g_en_ok, g_en_nok, chr) ? EN_F_WORKS : EnMarkHas(g_en_bad, g_en_nbad, chr) ? EN_F_FAILED : 0);
+        *flags = g_en_row[i].flags | (EnMarkHas(g_en_ok, g_en_nok, chr) ? EN_F_WORKS : EnMarkHas(g_en_bad, g_en_nbad, chr) ? EN_F_FAILED : 0) | (N3ChrDlcBlock(chr) ? EN_F_NODLC : 0);
     }
     ReleaseSRWLockShared(&g_en_lock);
     return chr;

@@ -312,7 +312,7 @@ static void XrTick(void) {
         float p[4]; if (PlayerPos(p)) { float dx = p[0] - g_xr.pos[0], dz = p[2] - g_xr.pos[2]; if (dx * dx + dz * dz < 500.0f * 500.0f) { Log("XWORLD return watch: player already at the spot (%.0f %.0f %.0f), done", p[0], p[1], p[2]); g_xr.active = 0; return; } }
     }
     g_xr.tSeen = 0; g_xr.active = 0;
-    int w = Warp(g_xr.pos[0], g_xr.pos[1], g_xr.pos[2], g_xr.pos[3], 1);
+    int w = PcWarp(g_xr.pos[0], g_xr.pos[1], g_xr.pos[2], g_xr.pos[3]);
     Log("XWORLD return: back in world 0x%02X +%lu ms (game time %lu ms, stopped %lu ms%s), player put back at %.0f %.0f %.0f -> %d", g_xr.world, now - g_xr.t0, run, g_xr.paused, g_xr.watch ? ", late fix from the watch" : "", g_xr.pos[0], g_xr.pos[1], g_xr.pos[2], w);
 }
 // the start point the origin world is re-entered at. The old read of the 'current start' global was 0 (an undefined spot: the player fell to death while the old world loaded), so use the table row of that world whose arena is nearest to where the player stood

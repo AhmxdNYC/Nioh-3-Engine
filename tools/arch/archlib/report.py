@@ -1,10 +1,11 @@
 """report.py - the words for a link, what is new since a commit, the health line and `explain`. Every front end uses these."""
 import collections
 
+from . import modlinks
 from .ask import STOP
 from .engine import KINDS, PROBLEM
 
-ORDER = {"undeclared": 0, "broken": 1, "unresolved": 3, "odd": 4, "declared": 5}
+ORDER = {"undeclared": 0, "blocked": 0, "broken": 1, "unresolved": 3, "odd": 4, "declared": 5}
 
 
 def end(x, side):
@@ -21,7 +22,7 @@ def what(x):
 def message(x, new=False):
     """one line an editor's problem matcher can read: file:line: warning|note: text"""
     bad = x["state"] in PROBLEM
-    head = {"undeclared": "UNDECLARED link", "broken": "link with a missing end", "unresolved": "link that cannot be resolved from the source",
+    head = {"undeclared": "UNDECLARED link", "blocked": "BLOCKED link", "broken": "link with a missing end", "unresolved": "link that cannot be resolved from the source",
             "odd": "odd link", "declared": "link"}[x["state"]]
     s = f"{x['file'] or '?'}:{max(1, x['line'])}: {'warning' if bad else 'note'}: {'NEW ' if new else ''}{head}: {what(x)}: {x['why']}"
     if x["fix"] and (bad or x["state"] == "odd"):
@@ -30,8 +31,8 @@ def message(x, new=False):
 
 
 def stop(links, cur):
-    """the lines above new undeclared links: what the agent has to ask the user. None for a link to a tool: Uses= needs no question"""
-    xs = [x for x in links if x["state"] == "undeclared" and cur.modules.get(x["to"], {}).get("role") != "tool"]
+    """the lines above undeclared and blocked links: what they are, why they are stopped, and what has to be asked. None for a link to a tool: Uses= needs no question"""
+    xs = [x for x in links if x["state"] in ("undeclared", "blocked") and cur.modules.get(x["to"], {}).get("role") != "tool"]
     if not xs:
         return []
     by = collections.defaultdict(dict)
@@ -40,6 +41,19 @@ def stop(links, cur):
     out = [STOP]
     for (a, b), what_ in by.items():
         out.append(f'  Ask the user: "{a} wants to use something from {b} ({", ".join(list(what_)[:4])}{", ..." if len(what_) > 4 else ""}), because <why>. May it?"')
+    direct = {id(x) for x in modlinks.direct(xs, cur.modules)}
+    mods = [x for x in xs if id(x) in direct]
+    for x in mods:
+        out.append(f"  Blocked: {what(x)}, at {x['file']}:{x['line']}")
+    if mods:
+        out += ["  Why: mods work alone. One mod may not use another one directly in any form, also not when the link is declared, until the project owner",
+                "       has said yes to exactly this link. Otherwise every new mod quietly ties itself to an old one.",
+                "  Without a question: a shared tool (mod/tools, Tool=1) offers what both need, and each mod names the tool in Uses=. Or take the link out.",
+                "  " + modlinks.AI,
+                f"  After a yes of the project owner: declare the link, put this line into \"{modlinks.APPROVED}\" in {modlinks.FILE} with the date and their own words,",
+                "  and commit it with the line User-approved: <what they said>"]
+        out += [f"    {modlinks.entry(x, date='<YYYY-MM-DD>', words='<what the project owner said>')}" for x in mods]
+        return out
     return out + ["  Taking the link out needs no question. Declaring it does."]
 
 
@@ -72,9 +86,9 @@ def health(cur, added=(), base=""):
     c, bad = count(cur.links), len(problems(cur, added))
     since = f"; {len(added)} new since {base}" if base else ""
     if bad:
-        parts = [f"{c[s]} {t}" for s, t in (("undeclared", "undeclared"), ("broken", "with a missing end")) if c[s]]
+        parts = [f"{c[s]} {t}" for s, t in (("undeclared", "undeclared"), ("blocked", "from mod to mod without the owner's yes"), ("broken", "with a missing end")) if c[s]]
         return f"{plural(bad, 'problem')} in {len(cur.links)} links ({', '.join(parts)}){since}"
-    return f"No undeclared links. {len(cur.links)} links checked{since}"
+    return f"No undeclared or blocked links. {len(cur.links)} links checked{since}"
 
 
 def new_lines(added, base, cur, limit=40):
@@ -93,14 +107,13 @@ def new_lines(added, base, cur, limit=40):
 
 # ---------------------------------------------------------------- mod to mod
 def mod_links(cur):
-    """[(mod, mod, link)] where both ends are mods. Not here: Core, tools, shared code, and the menu drawing a mod's page (the page
-    itself and the on/off switch asked for it). A part of a mod (Engine Fix's DLLs) counts as that mod."""
+    """[(mod, mod, link)] where both ends are mods. Not here: Core, tools (the menu that draws a mod's page is one) and shared code.
+    A part of a mod (Engine Fix's DLLs) counts as that mod."""
     whole = {k: m["part_of"] or k for k, m in cur.modules.items() if m["role"] == "mod"}
-    drawn = {(x["from"], x["to"]) for x in cur.links if x["kind"] == "page" and x["state"] == "declared"}
     out = []
     for x in cur.links:
         a, b = whole.get(x["from"]), whole.get(x["to"])
-        if not a or not b or a == b or x["kind"] == "page" or (x["kind"] == "switch" and x["state"] == "declared" and (x["from"], x["to"]) in drawn):
+        if not a or not b or a == b or x["kind"] == "approval":
             continue
         out.append((a, b, x))
     return out

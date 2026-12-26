@@ -15,14 +15,29 @@ static const N3ScriptFn kN3RfFn[N3RF_N] = {
     {"Player::FillAmritaGauge", "8B 93 ?? ?? ?? ?? 48 8D 8B ?? ?? ?? ?? E8 ?? ?? ?? ??"},
 };
 static const char kN3RfItems[] = "48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 66 85 C0 75 ?? 48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ??";
+// Health the enemies of the Crucible have taken away for good (the bar's dead part): recover() fills only up to "most minus that" and leaves it. The game keeps it in the
+// character's health block; its own "how much may he have" reads both numbers: most - [+ last ??]. Reached from recover(): heal -> set -> room. Its mission code sets it to 0 the same way.
+static const char kN3RfHeal[] = "48 83 C1 ?? E8 ?? ?? ?? ??", kN3RfSet[] = "48 8B 51 ?? 48 85 D2 74 ?? E8 ?? ?? ?? ??";
+static const char kN3RfRoom[] = "48 8B 51 ?? 4C 8B C1 48 85 D2 74 ?? 44 8B CA 41 BA 01 00 00 00 44 2B 49 ??";
 #define N3RF_LOOK 0x400  // the items' part is this near the start of recover()
 typedef struct {
     const uint8_t *manager, *recover;             // recover(*(u64*)manager, 0, 0)
     const uint8_t *modeAt, *mode, *items, *cores, *stock; // mode(*(u64*)modeAt) == 0: cores(*(u64*)items); stock is only read, never called
     uint32_t arts, artsMax;                       // Arts Proficiency: floats at [character + status] + these. Only read, for the log: no refill touches it
     uint32_t amrita, amritaMax; const uint8_t* amritaSet;  // the gauge object there, its most as a whole number; amritaSet(gauge, whole number) is the game's own way
+    uint32_t lost;                                // u64 at [character + status] + this: the health that is held back. 0 = not on this game version
 } N3RfOffs;
 static inline int N3RfIn(const uint8_t* p, const uint8_t* lo, const uint8_t* hi) { return p >= lo && p < hi; }
+static inline uint32_t N3RfLost(const uint8_t* recover, const uint8_t* lo, const uint8_t* hi) {
+    const uint8_t *h = N3PsPlace(recover, 0x100, kN3RfHeal), *f = h ? N3PsCall(h, 5) : 0;
+    const uint8_t *s = f && N3RfIn(f, lo, hi - 0x20) ? N3PsPlace(f, 0x20, kN3RfSet) : 0, *t = s ? N3PsCall(s, 10) : 0;
+    if (!t || !N3RfIn(t, lo, hi - 0x80)) return 0;
+    for (int i = 0; i < 0x60; ++i) {
+        const uint8_t* r = t[i] == 0xE8 ? N3PsCall(t + i, 1) : 0;
+        if (r && N3RfIn(r, lo, hi - 0x40) && N3PsMatch(r, r + 0x40, kN3RfRoom) && r[3] == s[3] && h[3] + r[3] == 0x50 && h[3] + r[24] > 0x58 && h[3] + r[24] < 0x80 && !(r[24] & 7)) return (uint32_t)(h[3] + r[24]);
+    }
+    return 0;
+}
 // m = the three places (0 = not found), [lo, hi) = the game's image. Returns: 1 = recover, 2 = soul core uses, 4 = Arts Proficiency, 8 = Amrita gauge.
 static inline int N3RfDecode(const uint8_t* const m[N3RF_N], const uint8_t* lo, const uint8_t* hi, N3RfOffs* o) {
     int can = 0;
@@ -30,7 +45,7 @@ static inline int N3RfDecode(const uint8_t* const m[N3RF_N], const uint8_t* lo, 
     if (m[N3RF_RECOVER]) {
         const uint8_t *g = N3PsCall(m[N3RF_RECOVER], 3), *f = N3PsCall(m[N3RF_RECOVER], 13);
         if (N3RfIn(g, lo, hi - 8) && N3RfIn(f, lo, hi - N3RF_LOOK) && f != g) {
-            o->manager = g; o->recover = f; can |= 1;
+            o->manager = g; o->recover = f; can |= 1; o->lost = N3RfLost(f, lo, hi);
             const uint8_t* i = N3PsPlace(f, N3RF_LOOK, kN3RfItems);
             if (i) {
                 const uint8_t *ma = N3PsCall(i, 3), *mo = N3PsCall(i, 8), *a = N3PsCall(i, 20), *c = N3PsCall(i, 25), *a2 = N3PsCall(i, 32), *st = N3PsCall(i, 37);

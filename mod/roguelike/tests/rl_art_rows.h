@@ -13,9 +13,9 @@ static const ArtRowReal kArtRows[48] = {
     {10, 40, {0, 0, 1, 0}},  // Sickle Spin
     {2, 40, {0, 0, 1, 0}},  // Twin Dragons
     {2, 5, {0, 1, 1, 0}},  // God of Wind
-    {2, 49, {0, 1, 0, 0}},  // Piercing Wheel
+    {2, 5, {1, 0, 0, 0}},  // Cherry Blossom
     {5, 3, {1, 1, 1, 0}},  // Rampage
-    {5, 3, {1, 1, 1, 0}},  // Rumbling Earth
+    {5, 5, {1, 1, 0, 0}},  // Southpaw
     {5, 40, {0, 1, 0, 0}},  // Spirit Storm
     {7, 3, {1, 1, 0, 0}},  // Swirling Snow
     {7, 24, {1, 1, 1, 0}},  // Crashing Waves
@@ -25,13 +25,13 @@ static const ArtRowReal kArtRows[48] = {
     {12, 14, {0, 0, 1, 0}},  // Ocean Zephyr
     {14, 3, {1, 0, 0, 0}},  // Bamboo Split
     {14, 3, {0, 1, 1, 0}},  // Guard Punch
-    {14, 3, {1, 1, 1, 0}},  // Thunder Roar
+    {14, 40, {1, 0, 1, 0}},  // Havoc Strike
     {1, 53, {0, 0, 0, 1}},  // Sky Rift
     {1, 40, {0, 0, 0, 1}},  // Wagon Kick
     {1, 54, {0, 0, 0, 1}},  // Falcon Kick
     {3, 40, {0, 0, 0, 1}},  // Cloudsplitter
     {3, 49, {0, 0, 0, 1}},  // Wave Slash
-    {3, 40, {0, 0, 0, 1}},  // Sudden Strike
+    {3, 5, {0, 0, 0, 1}},  // Abscission
     {6, 24, {0, 0, 0, 1}},  // Reedcutter
     {6, 36, {0, 0, 0, 1}},  // Whirlwind
     {6, 6, {0, 0, 0, 1}},  // Serpent Strike
@@ -40,15 +40,15 @@ static const ArtRowReal kArtRows[48] = {
     {8, 40, {0, 0, 0, 1}},  // Mountain Breaker
     {9, 40, {0, 0, 0, 1}},  // Dual Hawks
     {9, 5, {0, 0, 0, 1}},  // Mountain Hawk
-    {9, 40, {0, 0, 0, 1}},  // Scaling Waterfall
+    {9, 49, {0, 0, 0, 1}},  // Heaven's Clash
     {11, 40, {0, 0, 0, 1}},  // Orion's Belt
-    {11, 40, {0, 0, 0, 1}},  // Falcon Strike
+    {11, 49, {0, 0, 0, 1}},  // Heron Kick
     {11, 5, {0, 0, 0, 1}},  // Fill the Void
     {13, 6, {0, 0, 0, 1}},  // Mist Slash
     {13, 49, {0, 0, 0, 1}},  // Flying Buck
     {13, 24, {0, 0, 0, 1}},  // Dragonfly Reversal
     {15, 6, {0, 0, 0, 1}},  // Bedrock Breaker
-    {15, 6, {0, 0, 0, 1}},  // Roaring Tremor
+    {15, 40, {0, 0, 0, 1}},  // Erosion Wave
     {15, 5, {0, 0, 0, 1}},  // Slashing Butterfly
 };
 inline rl::Combos TestCombos(int show) {  // 1 = a PlayStation controller, 2 = Xbox, 3 = a keyboard with the longest names

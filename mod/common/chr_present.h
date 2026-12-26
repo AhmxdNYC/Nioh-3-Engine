@@ -35,8 +35,9 @@ N3DL_FN int N3ChrPresent(uintptr_t gdata, uint32_t chr) {
     }
     return bsearch(&chr, s->id, s->n, 4, N3ChrCmp) != 0;
 }
-// N3_BLOCK_* of a character: not in this game, else blocked when every arena mission of his is (block[0..n-1]).
+// N3_BLOCK_* of a character: not in this game, else his own DLC (dlc_own.h), else blocked when every arena mission of his is (block[0..n-1]).
 N3DL_FN int N3BlockChr(uintptr_t gdata, uint32_t chr, const int* block, int n) {
-    return N3ChrPresent(gdata, chr) == 0 ? N3_BLOCK_NOT_IN_GAME : N3BlockAll(block, n);
+    if (N3ChrPresent(gdata, chr) == 0) return N3_BLOCK_NOT_IN_GAME;
+    return N3ChrDlcMask(chr) ? N3ChrDlcBlock(chr) : N3BlockAll(block, n);
 }
 #endif

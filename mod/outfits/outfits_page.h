@@ -1,5 +1,5 @@
 // outfits_page.h - the two pages' rows, help texts and actions: Outfits (full sets, then a section per armor slot) and
-// Outfits > Body (outfit picker, body regions, Advanced, Reset all). Every outfit, piece and body part is a plain On / Off row.
+// Outfits > Body (outfit picker, body regions, Advanced, Reset this page). Every outfit, piece and body part is a plain On / Off row.
 // The recording tests/fixtures/rows_recorded.txt holds what the pages show and tests/rows_golden_test.cpp compares every row.
 // Page side only (outfits.h). No game access, no window: of_pages.h turns the rows into the menu host's page.
 #pragma once
@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "../common/reset_client.h"
 #include "outfits.h"
 #include "outfitany.h"
 #include "outfitbody.h"
@@ -92,9 +93,14 @@ inline bool IsOn(int id, const outfits::Plan& p) {  // an outfit's row or a piec
     const int g = (id - kIdPiece) / kRowMax, i = (id - kIdPiece) % kRowMax;
     return In(id, kIdPiece, 5 * kRowMax) && i < g_count && (p.Mask(g_list[i].slug) >> g & 1);
 }
-inline void ResetRow(Row& r) {
-    snprintf(r.label, sizeof r.label, "Reset all: every outfit off");
-    snprintf(r.value, sizeof r.value, "A: reset");
+// "Reset this page": the menu's row for every mod (shared/abi/reset_abi.h); what it does here is OutfitsReset below. No Menu tool: no row.
+enum { kResetOutfits = 1, kResetBody = 2 };  // the reset service's numbers of the two pages
+inline N3Reset g_reset;
+inline void ResetRow(int id, int page, Rows& out) {
+    if (!N3ResetHas(&g_reset, page)) return;
+    Row& r = out.Add(id);
+    snprintf(r.label, sizeof r.label, "%s", N3ResetLabel(&g_reset, page));
+    snprintf(r.value, sizeof r.value, "%s", N3ResetValue(&g_reset, page));
     r.vc = kCyan;
 }
 inline void AnyRow(Row& r) {
@@ -125,7 +131,7 @@ inline void OutfitsRows(int sel, Rows& out) {  // sel = the selected row's id (-
         snprintf(r.value, sizeof r.value, "A: refresh");
         if (!g_hidden[0]) return;
         r.lc = kOrange;
-        if (WearsAny()) ResetRow(out.Add(kIdReset));  // the way back stays
+        if (WearsAny()) ResetRow(kIdReset, kResetOutfits, out);  // the way back stays
         return;
     }
     AnyRow(out.Add(kIdAny));
@@ -143,7 +149,7 @@ inline void OutfitsRows(int sel, Rows& out) {  // sel = the selected row's id (-
         const int id = EntryId(e[i]);
         OutfitRow(id, p, out.Add(id));
     }
-    ResetRow(out.Add(kIdReset));
+    ResetRow(kIdReset, kResetOutfits, out);
 }
 
 // ---- Outfits > Body ---------------------------------------------------------------------------------------------------------
@@ -188,10 +194,7 @@ inline void BodyRows(Rows& out) {
     }
     for (int i = 0; i < rc; ++i)
         if (g_plan.region[reg[i]].Advanced()) BodyRegionRow(*k, a, reg[i], out);
-    Row& z = out.Add(kIdBodyReset);
-    snprintf(z.label, sizeof z.label, "Reset all: as the outfit has it");
-    snprintf(z.value, sizeof z.value, "A: reset");
-    z.vc = kCyan;
+    ResetRow(kIdBodyReset, kResetBody, out);
 }
 inline void Build(int page, int sel, Rows& out) {
     out.n = 0;
@@ -200,6 +203,21 @@ inline void Build(int page, int sel, Rows& out) {
 }
 
 // ---- actions: dir 0 = A / Enter, -1 = Left, +1 = Right ------------------------------------------------------------------------
+// The two pages' resets, through the service: under the page lock, with this mod's own words when it did something.
+inline int32_t OutfitsDiffer(int32_t page) {  // what the save shows is not known here, so the outfits always count: the reset is also the way back for those
+    if (page == kResetBody) { const outfitbody::Skin* k = outfitbody::Current(); return k && (k->hide | k->show) ? 1 : 0; }
+    return page == kResetOutfits ? 1 : -1;
+}
+inline int32_t OutfitsReset(int32_t page) {
+    if (page == kResetBody) outfitbody::ResetAll();
+    else outfitany::On() ? outfitany::PressAllOff() : outfits::RequestAllOff();
+    return 0;
+}
+inline void PressReset(int page, char* status, size_t cap) {
+    char say[160];
+    const int r = N3ResetPress(&g_reset, page, say, (int32_t)sizeof say);
+    if (r != N3RESET_DONE && r != N3RESET_PART) snprintf(status, cap, "%s", say);
+}
 inline void ActBody(int id, int dir) {
     using namespace outfitbody;
     if (id == kIdBodyEmpty) {
@@ -210,7 +228,7 @@ inline void ActBody(int id, int dir) {
     } else if (id == kIdBodyAdv) {
         g_adv = dir == 0 ? !g_adv : dir > 0;
     } else if (id == kIdBodyReset) {
-        if (dir == 0) ResetAll();
+        if (dir == 0) PressReset(kResetBody, g_status, sizeof g_status);
     } else if (In(id, kIdRegion, kMaxRegions)) {
         const int r = id - kIdRegion;
         const Skin* k = Current();
@@ -228,7 +246,7 @@ inline void Act(int id, int dir) {
     } else if (id == kIdAny) {
         outfitany::Switch(dir ? dir > 0 : !outfitany::On());
     } else if (id == kIdReset) {
-        if (dir == 0) outfitany::On() ? outfitany::PressAllOff() : RequestAllOff();
+        if (dir == 0) PressReset(kResetOutfits, g_status, sizeof g_status);
     } else if (In(id, kIdSet, kRowMax) || In(id, kIdPiece, kPieceGroups * kRowMax)) {  // A switches, Left = off, Right = on
         const Plan p = PlanNow();
         const bool on = IsOn(id, p), want = dir ? dir > 0 : !on;

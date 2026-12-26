@@ -6,6 +6,22 @@
 #include <string>
 
 namespace textclip {
+inline bool HasText() { return IsClipboardFormatAvailable(CF_UNICODETEXT) != 0; }
+inline bool GetRaw(wchar_t* out, int cap) {  // as it is, at most cap - 1 characters, always ends with 0; false = no text there, or in use
+    int n = 0;
+    out[0] = 0;
+    if (!HasText() || !OpenClipboard(nullptr)) return false;
+    if (HANDLE h = GetClipboardData(CF_UNICODETEXT)) {
+        const int have = (int)(GlobalSize(h) / sizeof(wchar_t));
+        if (const wchar_t* p = (const wchar_t*)GlobalLock(h)) {
+            while (n < have && n < cap - 1 && p[n]) { out[n] = p[n]; ++n; }
+            GlobalUnlock(h);
+        }
+    }
+    out[n] = 0;
+    CloseClipboard();
+    return n > 0;
+}
 // printable ASCII only (the menu font); line breaks and tabs become spaces
 inline std::string Clean(const wchar_t* s, size_t max) {
     std::string o;
@@ -22,18 +38,8 @@ inline std::string Clean(const wchar_t* s, size_t max) {
     return o.substr(a, b - a);
 }
 inline bool Get(std::string& out, size_t max) {  // false = no text there, or in use
-    out.clear();
-    if (!IsClipboardFormatAvailable(CF_UNICODETEXT) || !OpenClipboard(nullptr)) return false;
-    if (HANDLE h = GetClipboardData(CF_UNICODETEXT)) {
-        const size_t cap = GlobalSize(h) / sizeof(wchar_t);
-        if (const wchar_t* p = (const wchar_t*)GlobalLock(h)) {
-            size_t n = 0;
-            while (n < cap && n < 8192 && p[n]) ++n;
-            out = Clean(std::wstring(p, n).c_str(), max);
-            GlobalUnlock(h);
-        }
-    }
-    CloseClipboard();
+    std::wstring w(8192, 0);
+    out = GetRaw(w.data(), (int)w.size()) ? Clean(w.c_str(), max) : std::string();
     return !out.empty();
 }
 inline bool Put(const char* s) {  // ASCII

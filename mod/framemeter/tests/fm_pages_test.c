@@ -19,6 +19,9 @@ static int Row(const char* label) { size_t n = strlen(label); for (uint32_t i = 
 static const char* Val(const char* label) { int r = Row(label); const char* t = r >= 0 ? strchr(g_s.rows[r].text, '\t') : 0; return t ? t + 1 : ""; }
 static void Goto(const char* label) { int guard = 40; while (Sel() != Row(label) && guard--) Post(N3PG_DOWN); CHECK(Sel() == Row(label)); }
 
+static int32_t FakePress(int32_t id, int32_t page, char* say, int32_t n) { (void)id; snprintf(say, (size_t)n, "said"); return kFmpReset.reset(page) ? N3RESET_PART : N3RESET_DONE; }
+static const char* FakeText(int32_t row, int32_t part) { return part == N3RESET_HELP ? "help" : part == N3RESET_VALUE ? "A: reset" : row == N3RESET_MOD ? "Reset this mod" : "?"; }
+static const N3ResetApi kFakeReset = {N3_SVC_HDR(N3ResetApi, N3_RESET_VERSION), 0, FakePress, FakeText};
 int main(void) {
     FmsDefaults(&g_c);
     (void)FmPagesPublish;  // the real publish needs Core v4 (framemeter.c)
@@ -68,6 +71,17 @@ int main(void) {
         CHECK(v3.value_color[ki] == FMP_GRAY && v3.value_color[keys] == FMP_YELLOW && v3.value_color[grab] == FMP_GREEN && v3.value_color[style] == FMP_GRAY);
         CHECK(v3.v2.rows[grab].color == FMP_GRAY && v3.value_color[0] == 0);
         v3.v2.version = 9; CHECK(FmPages_provider.copy_snapshot(g_sess, &v3.v2, sizeof v3) == N3PG_BAD_VERSION);
+    }
+    {   // "Reset this mod" (shared/abi/reset_abi.h): the row, its words and the question are the menu's; the meter counts and sets
+        CHECK(Row("Reset this mod") < 0);  // no Menu tool: no row
+        g_c.v[PS_FRAME_METER] = 1;
+        const int n = FmpDiffer(0);
+        CHECK(n > 3 && FmpDiffer(1) == -1);
+        g_fmpKit.reset.api = &kFakeReset; g_fmpKit.reset.id = 1; g_fmpKit.reset.owner = &kFmpReset;
+        Goto("Reset this mod"); CHECK(!strcmp(Val("Reset this mod"), "A: reset") && !strcmp(g_s.footer, "help"));
+        Post(N3PG_LEFT); CHECK(FmpDiffer(0) == n && !g_s.toast[0]);
+        Post(N3PG_ACCEPT); CHECK(!FmpDiffer(0) && g_c.v[PS_FRAME_METER] == 1 && !strcmp(g_s.toast, "said"));  // the master is the Mods page switch
+        g_c.v[PS_FRAME_METER] = 0;
     }
     Post(N3PG_BACK); CHECK(!(g_s.flags & N3PG_F_OPEN));
     CHECK(FmPages_provider.detach(g_sess) == N3PG_OK);

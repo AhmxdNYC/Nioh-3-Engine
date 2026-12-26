@@ -1,5 +1,6 @@
 #pragma once
 #include <stdint.h>
+#include "../../common/dlc_own.h"
 #include "deny_keys.h"   // 2026-12-23: every guardian spirit, NPC, ally, story boss, prop and left-over row of the character table; contains the hand-made list below
 // 2026-12-17 (user): never spawned by ANY elite / add / human-add roll (the CE spawn commands still work for testing): the training-sword dummies, Fuma Kotaro
 // 833653 (already a regular type). Hattori Hanzo (Adept) 339773 is a training-sword dummy too.
@@ -16,3 +17,7 @@ static int SpawnDenied(uint32_t k) { if (DenyKey(k)) return 1; static const uint
 static uint32_t g_bl[BL_MAX]; static int g_bl_n;   // sorted
 static int BlHas(uint32_t k) { int a = 0, b = g_bl_n - 1; while (a <= b) { const int m = (a + b) / 2; if (g_bl[m] == k) return 1; if (g_bl[m] < k) a = m + 1; else b = m - 1; } return 0; }
 static int AddBlocked(uint32_t k) { return BlHas(k) || SpawnDenied(k); }
+// The DLCs the player does not own (common/dlc_own.h; elite.h asks once a tick). Not part of AddBlocked: a world code has to give everybody the same answer, and who is
+// missing here gets his stand-in (SdStandIn) or is left out at the last gate.
+static uint32_t g_dlc_shut;
+static int DlcShut(uint32_t k) { return g_dlc_shut && N3DlcMaskShut(N3ChrDlcMask(k), g_dlc_shut); }

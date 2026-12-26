@@ -77,7 +77,7 @@ int main() {
         int six = 0, other = 0, boss = 0;
         for (int i = 0; i < 6000; ++i) {
             const int d = Dealt(f, m);
-            CHECK((d == 400 || d == 75) && d == Dealt(f, m) && d == Dealt(g, m) && Taken(f, m) == 100);
+            CHECK((d == 400 || d == 75) && d == Dealt(f, m) && Dealt(g, m) == (d == 400 ? 550 : 75) && Taken(f, m) == 100);
             six += d == 400; other += d != Dealt(h, m); boss += Taken(g, m) == 400;
             PickOnHitBoss(m, F, 9, 10); PickOnHitMe(m, f, 9, 10);
         }

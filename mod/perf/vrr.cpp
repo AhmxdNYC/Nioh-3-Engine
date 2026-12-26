@@ -42,7 +42,7 @@ namespace vrr {
 Settings set;
 volatile long g_tgState = 0;      // 0 off, 1 governing (cap > 0), 2 refused: L1 not active, 3 VRR not armed, 4 nothing to govern
 volatile double g_tgRendered = 0, g_tgTicks = 0;
-volatile long g_tgSeen = 0;       // a stats window reached TgOnRates (efctx publishes ef.tg.* from then on)
+volatile long g_tgSeen = 0;       // a stats window reached TgOnRates
 
 namespace {
 using gamerva::Grva;
@@ -51,7 +51,7 @@ void (*Log)(const char* fmt, ...) = nullptr;
 uint8_t* s_base = nullptr;
 int64_t (*s_lastPresent)() = nullptr;
 bool s_vrrDone = false, s_hsDone = false;  // s_hsDone: P11 hit-stop cave installed (GH #159)
-bool s_pacingReady = false;                // Nioh3FramePacing runs
+bool s_pacingReady = false;                // somebody paces the frames
 // ---- TG (1.6.0, opt-in experiment): logic tick governor. The limiter cap (caveLim) follows the rendered rate with a
 // floor, so the game logic does not run ticks whose result is never shown. Needs VRR armed (variable dt keeps the game
 // speed) and L1 active (otherwise the limiter slack would be spun, not slept).

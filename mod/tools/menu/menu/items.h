@@ -399,11 +399,11 @@ int HostedSlot(int id) {
          : id == kFrameMeterTabRow ? pageroute::kSlotFrameMeter : id == kCamKiTabRow ? pageroute::kSlotCamKi
          : id == kColorFiltersTabRow ? pageroute::kSlotColorFilters : id == kCarnageRow ? pageroute::kSlotCarnage
          : id == kOutfitsTabRow ? pageroute::kSlotOutfits : id == kOutfitBodyTabRow ? pageroute::kSlotOutfitBody
-         : id == kSavesTabRow ? pageroute::kSlotSaves : id == kBossRunRow ? pageroute::kSlotBossRun : -1;
+         : id == kSavesTabRow ? pageroute::kSlotSaves : id == kBossRunRow ? pageroute::kSlotBossRun : id == kHudLayoutTabRow ? pageroute::kSlotHudLayout : -1;
 }
 int HostedRowOfSlot(int slot) {
     static const int kRows[pageroute::kSlots] = {kRematchRow, kPracticeRow, kPlayerRow, kSoulCoresRow, kBossRushRow, kFrameMeterTabRow, kCamKiTabRow, kColorFiltersTabRow,
-                                                  kCarnageRow, kOutfitsTabRow, kOutfitBodyTabRow, kSavesTabRow, kBossRunRow};
+                                                  kCarnageRow, kOutfitsTabRow, kOutfitBodyTabRow, kSavesTabRow, kBossRunRow, kHudLayoutTabRow};
     return slot >= 0 && slot < pageroute::kSlots ? kRows[slot] : -1;
 }
 bool HostedModLoaded(int id) {
@@ -416,8 +416,10 @@ bool HostedModLoaded(int id) {
 bool IsHideOverlaysKey(const char* key) { return !strcmp(key, "HideOverlaysInGameMenus") || !strcmp(key, "HideOverlaysInModMenu"); }
 #include "mode_home.h"  // Bosses, Training: the front page
 #include "optimize_rows.h"  // Optimize, Advanced, QoL Settings: their rows
+bool ModCanReset(int tab);  // menu_defaults_impl.h
 int PageRowsBody(int* out, bool selectable) {
     int n = 0;
+    if (g_pages.page == pModPage && resetrows::g_stale.exchange(false)) modtabs::ReadVals(g_modTab);  // a reset wrote the file
     // page sections (menu/sections.h): a row another mod owns now shows as that mod's row in the same spot, or not at all
     modtabs::Ensure();  // the names below: read once
     secs::Discover(modtabs::g_names);  // sections of mods this menu has no fixed place for
@@ -456,6 +458,7 @@ int PageRowsBody(int* out, bool selectable) {
                 if (!i && !rare && modtabs::g_tabs[g_modTab].m.rows[0].type != n3m::kColor) page();  // never between a colour and its sliders
             }
         page();
+        if (ModCanReset(g_modTab)) add(kResetModRow);
         add(kBackRow);
         return n;
     }
@@ -483,6 +486,7 @@ int PageRowsBody(int* out, bool selectable) {
             for (int i = 0; i < tn && i < kTabOrderRowMax; ++i) add(kTabOrderRowFirst + i);
             add(kTabOrderResetRow);
         }
+        add(kResetAllRow);  // the general page: every mod's settings
         add(kBackRow);
         return n;
     }

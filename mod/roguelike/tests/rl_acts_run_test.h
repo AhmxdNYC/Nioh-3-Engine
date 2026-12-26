@@ -30,6 +30,24 @@ void Acts() {
         Go(43); CHECK(ToRoom(7)); CHECK(g_rl.acts.here == ActsPlan(0) && g_moves == (way == 0 ? 4 : 0) && g_rl.r.bosses == 1);  // twice in each act, then it is left alone
         k.moveStays = k.moveRefused = k.noPlace = false; CHECK(ToRoom(11)); CHECK(way == 2 || g_rl.acts.here == ActsPlan(11)); RlAskLeave(); Clean(); g_tripsT.run_move_state = TrMoveState;
     }
+    for (int how = 1; how <= 3; ++how) {  // the map of the act does not come: its rooms are in arenas on the map he is on, and the act after it goes to its own again
+        Fresh("another map that does not come"); k.power = 5000; bot.pad = false; Go(41); CHECK(ToRoom(4)); const int map = g_rl.acts.map; CHECK(rl::ArenaAt(ActsPlan(5)).map != map); k.mapFails = how;
+        for (int room = 5; room < 10; ++room) { CHECK(ToRoom(room)); const int here = g_rl.acts.here; CHECK(here == rl::ArenaOf(g_rl.code, room, g_rl.acts.maps, {}, map) && rl::ArenaAt(here).map == map && g_rl.acts.map == map && g_rl.acts.stay && !strcmp(g_moveTo.name, rl::ArenaAt(here).name) && g_hold == 3); }
+        CHECK(!g_slowMoves); k.mapFails = 0; CHECK(ToRoom(rl::LoopStart(2))); CHECK(g_rl.acts.here == ActsPlan(rl::LoopStart(2)) && !g_rl.acts.stay); RlAskLeave(); Clean();
+        // New run right after a death, and its first arena is on another map
+        Fresh("New run, another map that does not come"); k.power = 5000; bot.pad = false; Go(41); CHECK(ToRoom(2)); CHECK(Fall()); const int was = g_rl.acts.map; int code = 42; while (rl::MapOf(code, 0, g_rl.acts.maps) == was) ++code;
+        k.mapFails = how; RlAskAgain(true, code, 0, 0, 0, 0); CHECK(Until([&] { return g_rl.code == code && g_rl.state == kRlFight && g_rl.r.room == 0; }, 60000));
+        CHECK(g_rl.acts.here == rl::ArenaOf(code, 0, g_rl.acts.maps, {}, was) && g_rl.acts.map == was && g_rl.acts.stay && g_hold == 3); CHECK(ToRoom(2)); CHECK(rl::ArenaAt(g_rl.acts.here).map == was);
+        CHECK(Fall()); k.mapFails = 0; RlAskAgain(true, code, 0, 0, 0, 0); CHECK(Until([&] { return g_rl.state == kRlFight && g_rl.r.room == 0; }, 60000)); CHECK(g_rl.acts.here == ActsPlan(0) && g_rl.acts.map != was); RlAskLeave(); Clean();
+    }
+    {   // nobody comes, and nothing hurts him, before he has seen the arena for two seconds: the first rooms, the next act on another map, New run after a death
+        Fresh("time to look around"); k.power = 5000; bot.pad = false; Go(41); int cases = 0; const auto room = [&](int n) {
+            if (n) { CHECK(Until([&] { return g_rl.state == kRlMove && g_rl.r.room == n - 1 + (g_rl.r.phase != rl::kPhDoors ? 0 : 1); }, 60000)); Step(2); Foe hit{}; hit.used = false; const uint64_t hp = Hp(); CHECK(Strike(&hit, false, 90000) == 0 && Hp() == hp && !g_dieGot); }
+            CHECK(Until([&] { return g_rl.state == kRlFight && g_rl.r.room == n; }, 60000)); const uint64_t seen = g_now; const int asked = g_asked + g_bossAsked;
+            CHECK(Until([&] { return g_asked + g_bossAsked != asked; }, 20000)); CHECK(g_now - seen >= 1900 && g_now - seen < 4000); ++cases; };
+        for (int n = 0; n < 7; ++n) room(n);
+        CHECK(g_slowMoves == 1); CHECK(ToRoom(6)); CHECK(Fall()); RlAskAgain(true, 62, 0, 0, 0, 0); CHECK(Until([&] { return g_rl.code == 62 && g_rl.state == kRlMove; }, 60000)); room(0); room(1); CHECK(cases == 9); RlAskLeave(); Clean();
+    }
     Fresh("neither there nor back"); k.power = 5000; k.moveLost = true; Go(44); CHECK(Until([] { return g_rl.state == kRlLeaving; })); CHECK(g_rl.r.room == 1 && !g_rl.end.died && strstr(g_rlMsg, "test")); Clean();
     Fresh("a tool that never answers"); k.power = 5000; k.moveNever = true; Go(45); CHECK(Until([] { return g_rl.state == kRlLeaving; })); Clean();
     Fresh("he leaves on the way to another map"); k.power = 5000; bot.pad = false; Go(46); CHECK(Until([] { return g_rl.state == kRlMove && g_rl.r.room == 5 && g_loading; })); { const uint64_t ms = g_rl.runMs; Step(10); CHECK(g_rl.runMs == ms && strstr(RlLook().line, "On the way to ")); } RlAskLeave(); Clean();

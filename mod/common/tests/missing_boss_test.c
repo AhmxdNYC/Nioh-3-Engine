@@ -49,7 +49,7 @@ int main(int argc, char** argv) {
     // ---- a character by his missions ----
     { const int own[] = {1, 1}, mix[] = {1, 0}, gone[] = {2, 2}, both[] = {2, 1};
       CHECK(N3BlockAll(own, 2) == 1 && N3BlockAll(mix, 2) == 0 && N3BlockAll(gone, 2) == 0 && N3BlockAll(both, 2) == 1 && N3BlockAll(own, 0) == 0 && N3BlockAll(own, -1) == 0);
-      CHECK(N3ChrPresent(g, 307259u) == -1 && N3BlockChr(g, 161580u, gone, 2) == 0 && N3BlockChr(g, 161580u, own, 2) == 1); }  // no character table: as before
+      CHECK(N3ChrPresent(g, 307259u) == -1 && N3BlockChr(g, 161580u, gone, 2) == 0 && N3BlockChr(g, 307259u, own, 2) == 1); }  // no character table: as before
     // ---- characters, both row sizes ----
     static uint64_t root2[0x200]; uint64_t gd2 = 0; const uintptr_t g2 = (uintptr_t)&gd2;
     Chars(&chr398, 0x398, 1); root2[0x30] = (uint64_t)wrap; gd2 = (uint64_t)root2;

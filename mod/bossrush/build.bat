@@ -48,6 +48,9 @@ build\match_carry_test.exe || exit /b 1
 rem One boss: its difficulty, a fight followed to its win or loss, its records (pure logic)
 cl /nologo /EHsc /std:c++17 /W4 /I.. /Fobuild\one_boss_test.obj /Febuild\one_boss_test.exe tests\one_boss_test.cpp >build\one_boss_test.txt 2>&1 || (type build\one_boss_test.txt & exit /b 1)
 build\one_boss_test.exe || exit /b 1
+rem Saved runs and their codes: there and back, broken and forged codes, the file (pure logic, a stand-in clipboard)
+cl /nologo /EHsc /std:c++17 /W4 /I.. /Fobuild\saved_runs_test.obj /Febuild\saved_runs_test.exe tests\saved_runs_test.cpp >build\saved_runs_test.txt 2>&1 || (type build\saved_runs_test.txt & exit /b 1)
+build\saved_runs_test.exe || exit /b 1
 rem Random weather: the pick, and the weather given back however a run ends (pure logic, a stand-in for the Weather mod)
 cl /nologo /EHsc /std:c++17 /W4 /I.. /Fobuild\rush_weather_test.obj /Febuild\rush_weather_test.exe tests\rush_weather_test.cpp >build\rush_weather_test.txt 2>&1 || (type build\rush_weather_test.txt & exit /b 1)
 build\rush_weather_test.exe || exit /b 1

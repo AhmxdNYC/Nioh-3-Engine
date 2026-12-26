@@ -27,7 +27,7 @@ Full climb
 Final wave
 Fight now
 Shrine before the boss
-Reset to defaults
+Reset this page
 Replay from the boss shrine
 End mission replay
 Open Battle Scroll replays
@@ -167,7 +167,7 @@ Summon a boss here
 Add an enemy
 First letter
 Page
-Reset to defaults
+Reset this page
 Stand still
 Repeat last move
 Repeat delay
@@ -278,7 +278,7 @@ PlayerInfiniteNinjutsu PlayerInfiniteSoulCore PlayerKeyCantDie PlayerNoDeath Pla
 PreloadMax RepeatGapMs RepeatProbe RespawnOnWinMs ReturnGate ReturnGateAlways ReturnGateBlockDialog ReturnGateBlockNativePrompt
 ReturnGateDistance ReturnGateFakeRecord ReturnGateGround ReturnGateHookScriptBox ReturnGateIds ReturnGateMaskHoldMs
 ReturnGateMaskRadius ReturnGateOpenButtons ReturnGateOpenOnA ReturnGateRadius ReturnGateTouchMs ReturnGateZone
-RewardProbe RushKiBarColors SessionNoDeath SettleMs Shogun SpawnVerify StableMs StartHealthPct StepKey StepPct StepSec
+RushKiBarColors SessionNoDeath SettleMs Shogun SpawnVerify StableMs StartHealthPct StepKey StepPct StepSec
 SummonNoDeath SummonPassiveMs TimeOfDayMin TokoyamiLog TwoBars Url WallRelease Weather X Y Yaw Z
 """,
 }

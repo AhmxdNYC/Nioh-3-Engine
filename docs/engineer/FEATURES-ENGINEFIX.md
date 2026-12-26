@@ -156,8 +156,8 @@ Background: [research/loading.md](../../research/loading.md), [research/loading-
 Most of these keys matter only under Wine/Proton, where per-file-read overhead is large.
 
 The rows with a source in `mod/streaming` are a mod of their own, `Nioh3Streaming.dll`: its settings are in `Nioh3Streaming.ini`,
-its log is `Nioh3Streaming.log`, and it runs with EngineFix off or missing. With EngineFix present it reads `ef.boot`,
-`ef.boot.worker_cap` and `ef.loader_cap` from Core (`mod/shared/ef_ctx_keys.h`): TSY sizes its pool for the worker cap, LoadStats
+its log is `Nioh3Streaming.log`, and it runs with EngineFix off or missing. While somebody patches the game's start
+(EngineFix does) it reads `start.stage`, `start.worker_cap` and `start.loader_cap` from Core (`mod/shared/abi/start_abi.h`): TSY sizes its pool for the worker cap, LoadStats
 logs the loader cap, and its hooks go in after EngineFix's.
 
 | Key (default) | What it does | Source |

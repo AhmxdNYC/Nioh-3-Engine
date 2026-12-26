@@ -9,8 +9,8 @@ namespace Shrine {
 
         void AddOnOff(List<ForgeMenuItem> menu, List<Mod> members, string name) {
             var usable = members.Where(m => m.CanSwitch).ToList();
-            bool staysOff = usable.Any(m => !m.Enabled && m.IsModule && m.OptIn);  // Library.TogglePack leaves those out
-            var on = Entry("Turn all on", delegate { Switch(members, name, true); }, usable.Any(m => !m.Enabled && !(m.IsModule && m.OptIn)));
+            bool staysOff = usable.Any(StaysOff);
+            var on = Entry("Turn all on", delegate { SwitchMany(members, name, true); }, usable.Any(m => !m.Enabled && !StaysOff(m)));
             if (staysOff) on.Tip = "Mods that are off by default stay off";
             menu.Add(on);
             menu.Add(Entry("Turn all off", delegate { Switch(members, name, false); }, usable.Any(m => m.Enabled)));
@@ -33,6 +33,7 @@ namespace Shrine {
             AddOnOff(menu, group.All, group.Name);
             var clash = group.All.Where(m => m.Enabled).SelectMany(m => ModFacts.KeysOf(Session.Keybinds, m)).FirstOrDefault(k => k.ConflictGroup > 0);
             if (clash != null) menu.Add(Entry("Fix hotkey conflict...", delegate { OpenHotkey(clash.Id); }, true, Tone.Warn));
+            if (group.PackId == OutfitsKey) AddOutfitCodes(menu);
             if (group.Drag == null) return menu;
             menu.Add(ForgeMenuItem.Line());
             if (Session.Library.IsCustomPack(group.Name)) menu.Add(Entry("Edit, rename or ungroup...", delegate { AskPack(group.Name); }));

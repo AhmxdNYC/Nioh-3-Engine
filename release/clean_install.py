@@ -43,6 +43,8 @@ DATA = (
     ("Mods/BossRush/Nioh3BossRush_records.tsv", "Mods/BossRush/Nioh3BossRush_records.tsv"),
     ("Mods/BossRematch/Nioh3BossRematch_rush_records.tsv", "Mods/BossRush/Nioh3BossRush_records.tsv"),  # up to 2.0.27
     ("Mods/Roguelike/Nioh3Roguelike_records.tsv", "Mods/Roguelike/Nioh3Roguelike_records.tsv"),
+    ("Mods/Roguelike/Nioh3Roguelike_meta_records.tsv", "Mods/Roguelike/Nioh3Roguelike_meta_records.tsv"),
+    ("Mods/Roguelike/Nioh3Roguelike_metabackup_records.tsv", "Mods/Roguelike/Nioh3Roguelike_metabackup_records.tsv"),
     ("Mods/Roguelike/Nioh3Roguelike_bossrun.txt", "Mods/Roguelike/Nioh3Roguelike_bossrun.txt"),
     ("Mods/Roguelike/Nioh3Roguelike_bossrun_records.tsv", "Mods/Roguelike/Nioh3Roguelike_bossrun_records.tsv"),
     ("Mods/BossRush/Nioh3BossRush_lists.txt", "Mods/BossRush/Nioh3BossRush_lists.txt"),

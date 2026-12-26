@@ -212,15 +212,56 @@ namespace Shrine {
                 Func<string, ForgeMenuItem> turnOn = mod => ItemOf(with(mod).Menu(), "Turn all on");
                 Check(turnOn("Jumpscare").Enabled && turnOn("Jumpscare").Tip == "Mods that are off by default stay off", "Turn all on says that Jumpscare stays off");
                 turnOn("Jumpscare").Run();
-                var left = with("Jumpscare").All.Where(m => !m.Enabled).Select(m => m.ModuleKey ?? m.Name).ToArray();
-                Check(string.Join(",", left) == "Jumpscare" && !turnOn("Jumpscare").Enabled && turnOn("Jumpscare").Tip != null, "and it is grey when only such mods are left: " + string.Join(",", left));
+                var left = with("Jumpscare").All.Where(m => !m.Enabled).Select(m => m.ModuleKey ?? m.FeatureKey).ToArray();
+                Check(string.Join(",", left.OrderBy(k => k, StringComparer.Ordinal)) == "ControllerDisplay,HideGameHud,InputDisplay,Jumpscare" && !turnOn("Jumpscare").Enabled && turnOn("Jumpscare").Tip != null, "and it is grey when only such mods are left: " + string.Join(",", left));
                 var other = page.Groups.FirstOrDefault(x => x.All.Count > 0 && x.All.All(m => m.ModuleKey != "Jumpscare"));
                 Check(other != null && ItemOf(other.Menu(), "Turn all on").Tip == null, "Turn all on has no note in a group without such a mod");
+                Func<string> on = () => string.Join(",", library.Read().Where(m => m.Enabled && m.IsModule).Select(m => m.ModuleKey).OrderBy(k => k, StringComparer.Ordinal).ToArray());
+                page.DisableAll();
+                Check(on() == "" && page.CountToSwitch(false, false) == 0 && page.CountToSwitch(true, false) > 0, "all off");
+                page.EnableAll();
+                Check(on().Contains("BossRush") && !on().Contains("Jumpscare") && host.Said.EndsWith(" 4 mods that are off by default stay off.") && page.CountToSwitch(true, false) == 0, "Enable all mods leaves Jumpscare off and says so: " + host.Said);
+                library.SetEnabled(library.Read().First(m => m.ModuleKey == "Jumpscare"), true);
+                page.Refresh();
+                page.EnableAll();
+                Check(on().Contains("Jumpscare") && host.Said == "Enabled 0 mods. 3 mods that are off by default stay off.", "one that the player turned on stays on: " + host.Said);
+
+                // switches inside a mod: Hide game HUD and the like
+                g.Menu("[Menu]\r\nInputDisplay=1\r\nGameMenuRepeat=1\r\n");
+                page.Refresh();
+                Func<string> hud = () => string.Join(",", library.Read().Where(m => m.IsFeature && m.Enabled).Select(m => m.FeatureKey).OrderBy(k => k, StringComparer.Ordinal).ToArray());
+                string was = on(), had = hud();
+                page.DisableAll();
+                Check(on() == "" && hud() == "", "Disable all mods turns them all off: " + on() + hud());
+                var next = new ForgeSession(session.SettingsPath);
+                next.Open(g.Dir, false);
+                page = new ModsPage(next, host) { Worker = work => work() };  // Mod Forge was closed in between
+                page.Refresh();
+                Check(page.CountToSwitch(true, false) > 0, "there is something to turn on again");
+                page.EnableAll();
+                Check(on() == was && hud() == had && had.Contains("InputDisplay") && !hud().Contains("HideGameHud"), "Enable all mods brings back what was on, and nothing else that is off by default: " + on() + " " + hud());
+                Check(host.Said.EndsWith(" 2 mods that are off by default stay off.") && page.CountToSwitch(true, false) == 0, "and counts the others: " + host.Said);
+
+                page.DisableAll();
+                var input = page.Groups.SelectMany(x => x.All).First(m => m.FeatureKey == "InputDisplay");
+                library.Toggle(library.Read().First(m => m.Name == input.Name));
+                page.Refresh();
+                page.ExpandAll();
+                RowOf(page, input.Name).Toggle();  // off again, by hand
+                page.EnableAll();
+                Check(!hud().Contains("InputDisplay") && on().Contains("Jumpscare"), "one that was switched by hand since then stays as the player left it: " + hud());
+
+                var tool = page.Groups.First(x => x.All.Any(m => m.FeatureKey == "HideGameHud"));
+                ItemOf(tool.Menu(), "Turn all off").Run();
+                tool = page.Groups.First(x => x.All.Any(m => m.FeatureKey == "HideGameHud"));
+                ItemOf(tool.Menu(), "Turn all on").Run();
+                Check(hud().Contains("GameMenuRepeat") && !hud().Contains("HideGameHud") && host.Said.Contains("mods that are off by default stay off."), "Turn all on of a group leaves them off too: " + hud() + " " + host.Said);
             } finally { LiveBridge.GameRunningOverride = over; SaveSnapshotStore.GameFolder = saves; }
         }
 
         // Reset asks first, says how many settings change, and changes only what its button names.
         static void SettingsResetTests(string temp) {
+            ResetAllTests(temp);
             var over = LiveBridge.GameRunningOverride;
             string saves = SaveSnapshotStore.GameFolder;
             try {
@@ -260,6 +301,76 @@ namespace Shrine {
                 page.PickSection("__ALL__");
                 Check(page.ResetText == "Reset page" && !page.CanResetPage, "with all sections open the button says Reset page");
             } finally { LiveBridge.GameRunningOverride = over; SaveSnapshotStore.GameFolder = saves; }
+        }
+
+        // "Reset all mods": the settings of every mod, and nothing that is no setting to the player.
+        static void ResetAllTests(string temp) {
+            using (var f = new ShellFixture(temp, "reset-all", null)) {
+                var g = f.Game;
+                Action<string, string, string> mod = delegate(string source, string name, string ini) {
+                    g.Module(name);
+                    string dir = ModCatalog.ShippedFind(name).Dir + "/";
+                    g.Put(dir + "manifest.ini", File.ReadAllText(FindRepoFile("mod/" + source + "/manifest.ini")));
+                    g.Put(dir + "Nioh3" + name + ".ini", ini);
+                };
+                string enemy = "[AiMaster]\r\nEnable=1\r\nStrength=2\r\n\r\n[Spawns]\r\nWorldCode=ABC\r\n", trials = "[ComboTrials]\r\nAuthor=Me\r\nHotKeyShift=1\r\nHotKey=F9\r\n";
+                mod("enemyai", "EnemyAI", enemy);
+                mod("combotrials", "ComboTrials", trials);
+                mod("stylemeter", "StyleMeter", "; mine\r\n[StyleMeter]\r\nShowMeter=0\r\nAlwaysOn=1\r\n");
+                g.Put(ModCatalog.MenuDir + "/Nioh3Menu.ini", "[Menu]\r\nKey=F7\r\nInputDisplay=1\r\nHideGameHud=1\r\n");
+                g.Put("Performance/EngineFix/Nioh3EngineFix.ini", "[General]\r\nEnabled=0\r\n\r\n[ExtraPerf]\r\nPreset=0\r\nXPRT=2\r\n");
+                g.Put("Performance/EngineFix/manifest.ini", File.ReadAllText(FindRepoFile("mod/Nioh3EngineFix/manifest.ini")));
+                g.Put("other.asi", "O");
+                g.Put("other.ini", "[Main]\r\nSpeed = 5\r\nenabled_at_start = 1\r\n");
+                g.Put("Mods/StyleMeter/Nioh3Training_scores.tsv", "best");
+                f.Shell.Session.Open(g.Dir, false);
+                var settings = f.Shell.Session.Settings;
+                Func<string, string, SettingItem> item = (section, key) => f.Shell.Session.Settings.Categories.SelectMany(c => c.Items).First(i => i.Section == section && i.Key == key);
+                settings.SetValue(item("Main", "Speed"), "9");
+                settings.SetValue(item("Main", "enabled_at_start"), "0");
+                var before = Everything(g.Dir);
+                Func<string> changed = () => Changes(before, Everything(g.Dir)).Replace('\\', '/');
+
+                f.Host.Answer = new ForgeAnswer { Yes = false };
+                ItemOf(f.Shell.Menu, "Reset all mods...").Run();
+                Check(f.Host.Asked.Title == "Reset all mods?" && f.Host.Asked.Text.StartsWith("4 settings of 3 mods go back to their defaults") && f.Host.Asked.Yes == "Reset 4 settings" && changed() == "",
+                    "it says how many settings and mods change, and No changes nothing: " + f.Host.Asked.Text.Replace("\n", " ") + " " + changed());
+
+                // a file that cannot be written: everything is as it was
+                f.Host.Answer = new ForgeAnswer { Yes = true };
+                string last = g.At("other.ini");
+                File.SetAttributes(last, FileAttributes.ReadOnly);
+                using (ForgePath.Windows ? new FileStream(last, FileMode.Open, FileAccess.Read, FileShare.Read) : null) {
+                    if (ForgePath.Windows) {
+                        f.Shell.Settings.ResetAllMods();
+                        Check(g.Get("Mods/EnemyAI/Nioh3EnemyAI.ini") == enemy && g.Get("Mods/StyleMeter/Nioh3StyleMeter.ini").Contains("AlwaysOn=1") && f.Host.Said.Contains("Everything is as it was before"), "all or nothing: " + f.Host.Said);
+                        Check(item("AiMaster", "Strength").Value == "2", "and the page shows the values that are still there");
+                    }
+                }
+                File.SetAttributes(last, FileAttributes.Normal);
+                foreach (string d in Directory.GetDirectories(g.Dir, SettingsResetAll.BackupPrefix + "*")) Directory.Delete(d, true);
+
+                string scores = g.Get("Mods/StyleMeter/Nioh3Training_scores.tsv");
+                f.Shell.Settings.ResetAllMods();
+                Check(f.Host.Said.StartsWith("Reset 4 settings of 3 mods to default. The old files are in " + SettingsResetAll.BackupPrefix), "it says what it did: " + f.Host.Said);
+                Check(g.Get("Mods/StyleMeter/Nioh3StyleMeter.ini") == "; mine\r\n[StyleMeter]\r\nShowMeter=1\r\nAlwaysOn=0\r\n" && g.Get("other.ini").Contains("Speed = 5"), "the settings are at their defaults, the comments stay: " + g.Get("other.ini"));
+                Check(g.Get("Mods/EnemyAI/Nioh3EnemyAI.ini") == enemy.Replace("Strength=2", "Strength=1"), "the switch of Enemy AI and the share code stay: " + g.Get("Mods/EnemyAI/Nioh3EnemyAI.ini"));
+                Check(g.Get("Mods/ComboTrials/Nioh3ComboTrials.ini") == trials, "the name in trial codes and the hotkey stay");
+                Check(g.Get(ModCatalog.MenuDir + "/Nioh3Menu.ini") == "[Menu]\r\nKey=F7\r\nInputDisplay=1\r\nHideGameHud=1\r\n" && g.Get("Performance/EngineFix/Nioh3EngineFix.ini").Contains("Enabled=0") && g.Get("Performance/EngineFix/Nioh3EngineFix.ini").Contains("XPRT=2"),
+                    "the menu key and the switches on the mod cards stay");
+                Check(g.Get("other.ini").Contains("enabled_at_start = 0") && scores == g.Get("Mods/StyleMeter/Nioh3Training_scores.tsv"), "a mod that starts off stays so, and scores are not touched");
+                string backup = Directory.GetDirectories(g.Dir, SettingsResetAll.BackupPrefix + "*").Single();
+                Check(File.ReadAllText(Path.Combine(backup, "Mods", "EnemyAI", "Nioh3EnemyAI.ini")) == enemy && Directory.GetFiles(backup, "*", SearchOption.AllDirectories).Length == 3, "the old files are in the backup");
+                Check(ForgeFolders.Resolve(g.Dir, f.Settings).Any(l => l.Path == backup), "and the Folders page shows it");
+                f.Host.Asked = null;
+                f.Shell.Settings.ResetAllMods();
+                Check(f.Host.Asked == null && f.Host.Said == "All mods already have their default settings.", "a second time there is nothing to ask: " + f.Host.Said);
+
+                settings.SetValue(item("StyleMeter", "AlwaysOn"), "1");
+                f.Pids = new[] { 4242 };
+                f.Shell.Settings.ResetAllMods();
+                Check(g.Get("Mods/StyleMeter/Nioh3StyleMeter.ini").Contains("AlwaysOn=0") && f.Host.Said.StartsWith("Reset 1 setting of 1 mod to default. ") && f.Host.Said.Contains("next launch"), "it works while the game runs, as Reset page does: " + f.Host.Said);
+            }
         }
 
         // Every changed setting is one line in the activity log: a slider when it is let go or stepped to its place, not each step.

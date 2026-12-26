@@ -134,6 +134,7 @@ static void JsReleaseAll(const char* why) {
 static int JsPickAndLoad(uint32_t* rng, int count) {
     uint32_t ids[JS_MAX], roster[JS_ROSTER_MAX]; int nr;
     AcquireSRWLockShared(&g_js_lock); nr = (int)g_js_nroster; memcpy(roster, g_js_roster, (size_t)nr * sizeof roster[0]); ReleaseSRWLockShared(&g_js_lock);
+    { int m = 0; for (int i = 0; i < nr; ++i) if (!N3ChrDlcBlock(roster[i])) roster[m++] = roster[i]; nr = m; }  // nobody of a DLC the player does not own
     const int k = JsPick(roster, nr, count, rng, ids);
     char list[16 * 12] = ""; int at = 0;
     memset(g_js_b, 0, sizeof g_js_b); g_js_nb = 0;

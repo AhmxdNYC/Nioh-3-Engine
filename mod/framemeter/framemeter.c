@@ -35,7 +35,7 @@
 #include "../shared/abi/n3svc.h"
 #include "../common/ef_svc.h"  // the overlay / menustate services (HideOverlaysInGameMenus)
 #include "../common/game_menu.h"  // the GameState tool: is a game menu open
-#include "../shared/fight_ctx_keys.h"  // Training's freezes / human bosses (Fight Context; 0 without Training)
+#include "../common/fight_clock.h"
 #include "../shared/abi/frames_abi.h"
 #include "../shared/abi/combat_abi.h"
 #include "../shared/abi/bosses_abi.h"  // v2 name(): the followed boss's label
@@ -75,11 +75,11 @@ static int FmBossName(uint32_t chr, char* out, int cap) {
     return b && N3_SVC_HAS(b, N3BossesApi, name) && b->name ? b->name(chr, N3_BOSSES_NAME_FULL, out, cap) : 0;
 }
 static HWND g_ap_wnd, g_fd_wnd, g_sm_wnd;     // other mods' overlay windows: FmFind skips windows by size and process anyway
-// Training's Practice freeze / F9 freeze / frame step and its human bosses: Fight Context keys Training writes; 0 without it
-#define g_menu_frozen ((LONG)N3CtxGet(g_core, N3CTX_TR_FROZEN))
+// a freeze and a frame step: the Frames tool; Training's human bosses: Fight Context keys it writes, 0 without it
+#define g_menu_frozen ((LONG)(N3FightClock(g_fr) & N3FR_CLOCK_FROZEN))  // the Frames tool: whoever holds the fight
 #define g_dbg_frozen 0
-#define g_fz_over ((LONG)N3CtxGet(g_core, N3CTX_TR_STEP))
-static int FmHumanBoss(uint64_t actor, uint32_t chr) { (void)chr; return N3CtxHumanBoss(g_core, actor); }  // Training's automatic binding (0 without it)
+#define g_fz_over ((LONG)(N3FightClock(g_fr) & N3FR_CLOCK_STEP))
+static int FmHumanBoss(uint64_t actor, uint32_t chr) { (void)chr; return N3_SVC_HAS(g_cb, N3CombatApi, human_boss) && g_cb->human_boss(actor); }  // the Combat tool knows it when a mod told it
 static int GateMenuOpen(void) { return 0; }  // Training's gate menu
 // 1 = hidden for an open game menu: the mod menu's rule with the player's switch when there is a mod menu, else the GameState tool
 static int OvGameMenuHide(void) {
@@ -95,7 +95,7 @@ static __attribute__((noinline)) int KfFnOk(void) {
     return g_kf_fnOk;
 }
 static __attribute__((noinline)) float KfStock(void) { float f = 0.0f; if (!KfFnOk()) return 0.0f; __try { f = ((float (*)(void))GrFn(0x2F89C8))(); } __except (EXCEPTION_EXECUTE_HANDLER) { f = 0.0f; } return f; }
-static float KfEffective(uint64_t K, float stock) { return N3CtxKiFloor(g_core, K, stock); }  // Training's Practice KiFloorDepth (Fight Context), else stock
+static float KfEffective(uint64_t K, float stock) { return N3_SVC_HAS(g_cb, N3CombatApi, ki_floor) ? g_cb->ki_floor(K, stock) : stock; }  // a floor somebody changed, else stock
 static void FmKiFlagWant(void);
 
 #include "../frame_meter/frame_meter_game.h"
@@ -172,6 +172,10 @@ __declspec(dllexport) int Nioh3FrameMeter_SettingSet(int what, int value, int pe
 }
 // ---- its own settings page (tools batch B, user rule 2): "page.FrameMeter", HUD & Meters > Frame Meter ----
 #include "../frame_meter/fm_pages.h"
+#include "../shared/abi/hudparts_abi.h"
+static const N3HudField k_hud[] = {  // the menu's HUD layout; the same keys and limits as in fm_settings_calc.h
+    {"Size", "FrameMeterScale", N3HUD_PERCENT, 50, 150, 100, 0}, {"Left-right", "FrameMeterX", N3HUD_AUTO, -1, 100, -1, 0}, {"Up-down", "FrameMeterY", N3HUD_AUTO, -1, 90, -1, 0},
+    {"Player frame meter", "PlayerFrameMeter", N3HUD_ONOFF, 0, 1, 0, 0}, {"Colour key", "FrameMeterLegend", N3HUD_ONOFF, 0, 1, 1, 0}, {"Readout line", "FrameMeterReadout", N3HUD_ONOFF, 0, 1, 1, 0}};
 #include "../shared/start_line.h"
 #include "../shared/n3abort.h"
 static int FmPageGet(int id) { return Nioh3FrameMeter_SettingGet(id); }
@@ -220,6 +224,7 @@ __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
     { const FmPagesData d = {FmPageGet, FmPageSet, FmPageLog}; Log("FRAME METER: settings page %s", FmPagesPublish(api, &d) ? "published (page.FrameMeter)" : "not published (no Core v4)"); }
     FmLoadOwn(g_fm_ini, 1);
     g_fm_iniStamp = FmIniStamp(g_fm_ini);
+    N3HudPartAdd((const N3HudPartsApi*)N3SvcGet(api, N3_HUDPARTS_SVC, 1), N3HUD_P_FRAME, "Frame Meter", g_fm_ini, "FrameMeter", k_hud, sizeof k_hud / sizeof *k_hud);
     Log("FRAME METER: settings %s; frames %s, combat %s, bosses %s, Core tick %s", g_fm_ini, g_fr ? "bound" : "MISSING (needs the Frames tool)", g_cb ? "bound" : "absent", g_fm_bs ? "bound" : "absent",
         NIOH3_CORE_HAS_V4(api) ? "v4" : "MISSING (needs Core v4)");
     if (g_fr && g_fr->feed_add) g_fr->feed_add(20, FmFeedCb, 0, lg_flag(), "FrameMeter");
