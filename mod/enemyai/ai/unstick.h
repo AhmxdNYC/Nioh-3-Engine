@@ -12,11 +12,17 @@
 #define US_CELL 60.0f
 #define US_FINE 38.0f      // the second look, when there is no way with the big cells: a door of 1.2 m can lie just between two of them
 #define US_STEP 42.0f      // up or down from one cell to the next: more is a step, that is ledge.h's
+#define US_BY 260.0f       // so near to you he only counts as stuck when something stands between you (UsBy)
 #define US_AHEAD 250.0f    // the way is found when he has this much open ground in front of him again
 enum { US_R = 11, US_W = 2 * US_R + 1, US_N = US_W * US_W, US_PTS = 14, US_BLK = 24 };
 typedef struct { float x, z, r, lx, lz; } UsBlk;   // nobody walks within r of the line x z -l .. +l: other enemies (l = 0), and what he pushed against (a bar across his way)
 typedef struct { float o[3], goal[3], d0, r, cell; UsBlk b[US_BLK]; int nb, cur, next, rays, seen; uint8_t st[US_N], from[US_N]; float h[US_N], g[US_N]; float pt[US_PTS][3]; int n; } UsJob;   // st: 1 ground, 2 no, 4 done; from: the direction he came from + 1
 static const int8_t kUsD[8][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1}};
+// Beside you, and yet not at you: the ronin and the ninja behind the rope between the stone posts of a shrine (user 2026-12-26 22:03, "stuck running into a wall": 1.6 m from you for as long as you stood there;
+// until then nobody within 2.6 m of you was ever looked at, and a way round ended with "at you" on the wrong side). open: nothing between you that the line test sees; push: he has been running against something
+// for a quarter of a second, and it is neither another enemy (other) nor you (you two touch at 0.8 m)
+static int UsBy(float d, int open, int push, int other) { return d < US_BY && (!open || (push && !other && d > 130.0f)); }
+static float UsPast(float d0) { return d0 > 160.0f ? d0 - 80.0f : d0 * 0.5f > 45.0f ? d0 * 0.5f : 45.0f; }   // that near to the goal the obstacle lies behind him
 static void UsPos(const UsJob* j, int i, float* x, float* z) { *x = j->o[0] + (float)(i % US_W - US_R) * j->cell; *z = j->o[2] + (float)(i / US_W - US_R) * j->cell; }
 static float UsPtSeg(float x, float z, float ax, float az, float bx, float bz) { const float dx = bx - ax, dz = bz - az; float t = ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz + 0.01f); t = t < 0 ? 0 : t > 1 ? 1 : t; return hypotf(ax + dx * t - x, az + dz * t - z); }
 static float UsGap(const UsBlk* b, float x, float z) { return UsPtSeg(x, z, b->x - b->lx, b->z - b->lz, b->x + b->lx, b->z + b->lz); }
@@ -48,7 +54,7 @@ static int UsStep(UsJob* j, ScRay ray, int (*wet)(const float*), int budget) {
             float bf = 1e30f; for (int i = 0; i < US_N; ++i) if (j->g[i] > 0 && j->st[i] == 1) { float x, z; UsPos(j, i, &x, &z); const float f = j->g[i] + hypotf(j->goal[0] - x, j->goal[2] - z); if (f < bf) { bf = f; j->cur = i; } }
             if (j->cur < 0) return -1; j->next = 0; ++j->seen; float p[3]; UsPos(j, j->cur, &p[0], &p[2]); p[1] = j->h[j->cur];
             const float d = hypotf(j->goal[0] - p[0], j->goal[2] - p[2]);
-            if (j->g[j->cur] > 30.0f && d < j->d0 - 80.0f) { const float go = d < US_AHEAD ? d - 40.0f : US_AHEAD, e[3] = {p[0] + (j->goal[0] - p[0]) / (d + 0.01f) * go, p[1], p[2] + (j->goal[2] - p[2]) / (d + 0.01f) * go};
+            if (j->g[j->cur] > 30.0f && d < UsPast(j->d0)) { const float go = d < US_AHEAD ? d - 40.0f : US_AHEAD, e[3] = {p[0] + (j->goal[0] - p[0]) / (d + 0.01f) * go, p[1], p[2] + (j->goal[2] - p[2]) / (d + 0.01f) * go};
                 if (go < 30.0f || UsWalk(j, ray, wet, p, e)) {   // the obstacle is behind him: back along the way, then drop every point he does not need
                     float w[US_N / 4][3]; int n = 0; if (go >= 30.0f) memcpy(w[n++], e, 12); for (int i = j->cur; n < US_N / 4; ) { UsPos(j, i, &w[n][0], &w[n][2]); w[n++][1] = j->h[i]; if (!j->from[i]) break; const int8_t* s = kUsD[j->from[i] - 1]; i -= s[0] + s[1] * US_W; }
                     j->n = 0; int at = n - 1; while (at > 0 && j->n < US_PTS) { int to = at - 1; for (int k = 0; k < at - 1; ++k) if (k >= at - 7 && UsWalk(j, ray, wet, w[at], w[k])) { to = k; break; } memcpy(j->pt[j->n++], w[to], 12); at = to; }

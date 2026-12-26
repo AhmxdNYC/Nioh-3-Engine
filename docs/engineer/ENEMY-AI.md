@@ -63,7 +63,7 @@ Whose fight it is (`ai_host.h`, `AiOwners`, asked every 250 ms):
 | `cue.h`, `rest.h` | `[Spawns] AmbushSound`, `AmbushFlash` | a drum and a flash for an ambush, off by default; you kneel at a shrine |
 | `ground_fit.h` | | a formation fitted to hills, ledges and walls (`FORMATION` lines) |
 | `clip.h`, `clip_tick.h` | | whoever of ours is below the ground, at any time, is taken away and comes again with the wave entrance (`CLIP` lines, `elite.h` ElFell) |
-| `wave_show.h` | | the 54 fights in waves of the ambushes; developer test: `TEST 1` to `TEST 54` in "Enter A Code" with `Nioh3EnemyAI_dev.ini` `[Spawns] TestEntrance` |
+| `wave_show.h` | | the 70 fights in waves of the ambushes; developer test: `TEST 1` to `TEST 70` in "Enter A Code" with `Nioh3EnemyAI_dev.ini` `[Spawns] TestEntrance` |
 | `persist.h` | `[Spawns] PersistSpawns` | "Same extras all session": what every group got, kept in memory until the game is closed |
 | `spawn_seed.h`, `spawn_seed_game.h` | `[Spawns] SeededSpawns` and the code keys | spawn codes: the same extra enemies for everybody with the same code |
 | `hud_count.h` | `[Spawns]` | counts the extra enemies in the "Enemy base" objective |
@@ -79,7 +79,7 @@ Whose fight it is (`ai_host.h`, `AiOwners`, asked every 250 ms):
 - Extra enemies come from the game's original groups only, never from an enemy this mod added and never from a revenant.
 - No extra enemies in Demon scrolls, on the Battlefield of Carnage or in a Training / Boss Match session. If the Demon scroll flag cannot be found, all spawning is off.
 
-Every forced move goes through `RxForce`, which refuses an enemy who has not noticed the player (`RxAware`, the game's own check), one inside a grab, a dying one, mages and
+A bow or gun move (motions 20000-23999) is forced only on somebody whose hands hold that weapon now (`SlNoGun`): the soldiers of one move file share all of its acts. Every forced move goes through `RxForce`, which refuses an enemy who has not noticed the player (`RxAware`, the game's own check), one inside a grab, a dying one, mages and
 alchemists. Companions and neutrals run the stock group code. A base's conquest waits for the extra enemies of that base only (area id).
 
 ## Attack turns and movement
@@ -93,7 +93,8 @@ alchemists. Companions and neutrals run the stock group code. A base's conquest 
   target is a point beside or behind you instead; when the tree gives them nothing to do, the mod asks for the walk itself, after the game's own "must not act" check.
   Never steered: shooters, casters, companions, flyers, yokai bosses in their own fight, whoever stands on another level or attacks. A point must be on walkable ground.
 - **While you cannot be hit** for 0.25 s without a break (a grapple, a finisher) no attack starts: the question is answered with no, a standing wish is taken back, forced moves are
-  refused. The state comes from the game's own hit handler and damage test. A dodge is shorter, so the end of a dodge can still be punished. A running attack is not touched.
+  refused. The state comes from the game's own hit handler and damage test. A dodge is shorter, so the end of a dodge can still be punished. A running attack is not touched. A finishing move or a throw of
+  yours (acts 1600-19FF, `IfLong`) counts from its first moment. Mages and alchemists wait too (`h_ga_veto`), and a human in the middle of a string ends it at the next seam with a step back (`breakoff.h`).
 - **Break off**: when one attack of a string ends and the next begins, a human enemy looks where you are. More than `BreakOffCm` away and not coming nearer: he goes over to an attack
   that covers the distance, or dashes at you. Not for shooters, casters, grabs, an enemy in his second wind, or yokai. `AggressionHumanBoss` (180) applies to humans with a boss bar, on top of `AggressionHuman`; with tempo and pressure the countdown runs 10 times as fast at the most.
 - When you run, enemies who only run after you get no turn; the ones nearest to your way get in front of you.
@@ -178,6 +179,7 @@ starts his AI afresh after 120, and he picks the same way again. Here, for every
   at a time. He has got round when he is nearer to where he wanted to go and has 2.5 m of open ground before him. He walks it on the game's own walk (brain +1401 = straight, position 6 = our point).
 - **What the line test does not see** (some doors, others) is learned: a bar across his way where he pushes, wider each time, forgotten after 15 s. Only when he really pushes there: while he still turns (more than 50 degrees off his nose) or has not set out, nothing is learned (`UsNotYet`, 2 s at the most).
 - **No way**: without the learned bars, then without the other enemies (he queues); on the way: once more with the last bar only, and if only others close it he keeps his way and waits behind them. Still none: he does not push for 1 to 5 s; at once again when it opens or he wants to go elsewhere.
+- **Beside you** (2.6 m) he counts as stuck only when something stands between you, or when he pushes against something that is neither you nor another enemy (`UsBy`): a fence, a rope between posts.
 - Not for bosses, flyers and rollers, nor in an entrance. `UNSTICK` lines in the log.
 - Times here and at ledges are play time (`AiPlay`, `ai_host.h`): a frame that hangs counts 0.1 s.
 
@@ -220,7 +222,7 @@ Log: `SPINPUNISH`, one line at the end of each spin; `Log = 1`: `SPINTRACE`, eve
 
 ## Ambushes
 
-Fights of the mod's own on empty ground of the open field, in two to five waves (54 of them, `wave_show.h`; humans and yokai may mix there).
+Fights of the mod's own on empty ground of the open field, in two to five waves (70 of them, `wave_show.h`; humans and yokai may mix there).
 
 - **Ambushes first.** After every load, rest, death or warp the places are chosen before any group decides about added enemies (`AbChoose`, called by `AbTick` or by the first group that rolls).
   `ambush_zones_gen.h` lists 635 places somebody can walk to, on five maps (`tools/gen_ambush_zones.py`: pickups, plants, routes and enemies of the game, and the ground between them). A random
@@ -253,11 +255,12 @@ Fights of the mod's own on empty ground of the open field, in two to five waves 
   "who is there" reaction, and again if he loses you within 40 m. The attack turns then call them like everybody else. `WAVES <who> knows you after N ms` in the log.
 - **The next wave** comes when the last one is half dead (or dead, or the first enemy is hurt enough) and in most fights after 10 to 40 s anyway (`sec`), so waves overlap. Never more than 7 of a fight live at once (`WS_LIVE`): a wave waits for room. `WS_BOSS` in the table = one of the human field bosses, under the same rule of 3 within 100 m.
 - **The end**: you rest (`rest.h`), a load, 60 m away from everybody for 8 s, or the game takes everybody away while they live. Then no further wave comes.
-- **Every fight comes complete**, also where nearly everybody is dead: see "More enemies than placements" below. All 54 come once before one repeats. Log: `AMBUSH`, `WAVES`.
+- **Every fight comes complete**, also where nearly everybody is dead: see "More enemies than placements" below. What sort comes is drawn first (`WsSort`): 40 % humans alone, 35 % humans and yokai, 25 % yokai alone; then one of that sort whose enemies live there (`AbFit`), and all of a sort come once before one repeats. Between two fights built round Kappa (`WsKappa`) lie at least 10 others; with a world code only every fourth place may have one. Log: `AMBUSH`, `WAVES`.
 
 **A rest has no load screen**: the game takes every enemy away when the kneeling action (0x2332, at a new shrine 0x2788 right after 0x5A8) begins and deals its own anew. `rest.h` watches that action; the
 groups, the queue, the ambushes, the second winds and a running wave fight all start over then (`RestNew`). Nothing is decided for 2.5 s (the old enemies still stand there), and whoever of ours the game left
-standing is removed after 1.2 s (`AiSpawnSweep`). Nothing else counts as a rest. A live count that jumps is no sign: they walk back into the circle. Nor are enemies of the game that are gone alive:
+standing is removed after 1.2 s (`AiSpawnSweep`). That includes one of ours who has turned into another character meanwhile (a Rebel Member into a Yoki, a Gaki that has grown): the game gives the new body the
+same handle, and +AB98 (behind the enemy flag) keeps the character he began as (`AiOurs`). Nothing else counts as a rest. A live count that jumps is no sign: they walk back into the circle. Nor are enemies of the game that are gone alive:
 it puts them away at the edge of its range, also in the middle of a fight (until 2026-12-24 that made us remove our own, twice). A load is seen in its first frame. A spawn that waits for its ground stays queued when you walk away, and goes when its group starts over.
 
 **Somebody is below the ground** (`clip.h`, `clip_tick.h`, 4 times a second, everybody of ours within 90 m, at any time): no ground under him and some over his head; or his feet 60 cm and more in it; or, just come,

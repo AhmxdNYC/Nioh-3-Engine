@@ -39,12 +39,12 @@ static int SuTick(ULONGLONG now) {   // stun.h: in a run, may somebody start an 
     was = on; InterlockedExchange(&g_su_on, on); return on;
 }
 static void IfTick(void) {
-    static IfState s; static int was; static uint32_t act; static LONG n0; static ULONGLONG last;
+    static IfState s; static int was, held; static uint32_t act; static LONG n0; static ULONGLONG last;
     const ULONGLONG now = GetTickCount64(); if (now == last) return; last = now; const int stun = SuTick(now);
-    if (!g_if_on || !g_ga_enable) { g_if_safe = stun; g_if_ms = 0; return; }
-    const uint64_t me = PlayerChar(); if (!me) { g_if_safe = 0; g_if_ms = 0; s.since = 0; return; }
-    const uint64_t bits0 = s.bits; const int ms = IfStep(&s, me, IfRaw(me, g_ga_tab.live > 0), now), h = IfHolds(ms, g_if_min);
-    if (h && was < g_if_min) { act = ActIdOf(RxCtrl(me)); n0 = g_if_n; }
+    if (!g_if_on || !g_ga_enable) { g_if_safe = stun; g_if_hold = 0; g_if_ms = 0; return; }
+    const uint64_t me = PlayerChar(); if (!me) { g_if_safe = g_if_hold = 0; g_if_ms = 0; s.since = 0; return; }
+    const uint64_t bits0 = s.bits; const uint32_t a = ActIdOf(RxCtrl(me)); const int ms = IfStep(&s, me, IfRaw(me, g_ga_tab.live > 0), now), h = IfHolds(ms, IfMin(a, g_if_min));
+    if (h && !held) { act = a; n0 = g_if_n; } held = h;
     if (!ms && was >= g_if_min) { static int nl; if (nl < 400) { ++nl; Log("IFRAME you could not be hit for %d ms (act 0x%X, tests 0x%X)%s: %ld attack starts held back", was, act, (unsigned)bits0, was >= IF_CAP_MS ? ", too long to be true, ignored after 8 s" : "", g_if_n - n0); } }
-    was = ms; g_if_safe = h || stun; g_if_ms = ms < IF_CAP_MS ? ms : 0;
+    was = ms; g_if_safe = h || stun; g_if_hold = h; g_if_ms = ms < IF_CAP_MS ? ms : 0;
 }

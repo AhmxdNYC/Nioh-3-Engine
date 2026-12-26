@@ -7,6 +7,8 @@
 // Who has to know keeps the last g_rest.n he has seen (RestNew).
 #pragma once
 static int RestAct(uint32_t prev, uint32_t act) { return act == 0x2332u || (act == 0x2333u && prev != 0x2332u) || (act == 0x2788u && prev == 0x5A8u); }
+// one of ours who still stands after a rest (ai_host.h AiSpawnSweep): key = his first word, whose character he is now; began = as whom he began (+AB98); chr = whom we asked for
+static int AiOurs(uint32_t key, uint32_t began, uint32_t chr) { return chr && (key >> 4 == chr || began == chr); }
 #ifndef RX_PURE_ONLY
 static struct { uint32_t act; int n; ULONGLONG t; } g_rest;
 static void RestTick(void) {   // every frame, before the spawn rules

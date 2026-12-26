@@ -4,7 +4,7 @@ enum { US_N_E = 40, US_LEARN = 24, US_BUDGET = 90, US_FORGET = 15000 };
 static int g_us_on = 1, g_us_ready, g_us_range = 3000; static uint32_t g_us_pos, g_us_straight;   // brain: the table of positions, and "he walks straight, without a path"
 // walk / kind: when and where the game last sent him; go: he walks our way, to x z; hold: he is not to push until then (written by the tick, read by the game's AI)
 static struct { volatile LONG64 brain; volatile LONG go, moved, kind, hkind; volatile float x, y, z; volatile ULONGLONG walk, hold; } g_us_l[US_N_E];
-typedef struct { uint64_t c, who, seen, cool, start, bestT, busyT, chkT, walkT, legT; LdTrail t; int asked, tries, fails, n, at, tch, again; float best, leg[2], pt[US_PTS][3], ax[3], gx[3]; } UsMem;   // ax: 1.5 m ahead when he was stopped, gx: where he wanted to go
+typedef struct { uint64_t c, who, seen, cool, start, bestT, busyT, chkT, walkT, legT; LdTrail t; int asked, tries, fails, n, at, tch, again, by; float best, leg[2], pt[US_PTS][3], ax[3], gx[3]; } UsMem;   // ax: 1.5 m ahead when he was stopped, gx: where he wanted to go; by: he was stuck right beside you (UsBy)
 static UsMem g_us_m[US_N_E]; static UsJob g_us_job; static int g_us_who = -1; static LONG g_us_n[6];   // searches, ways found, no way, past it, stuck again, learned
 static struct { float x, y, z, ux, uz, l; ULONGLONG t; } g_us_b[US_LEARN];   // where somebody pushed and the line test saw nothing
 static int UsOf(uint64_t brain) { for (int i = 0; i < US_N_E; ++i) if ((uint64_t)g_us_l[i].brain == brain) return i; return -1; }
@@ -77,7 +77,7 @@ static __attribute__((noinline)) void UsTick(void) {
             if (now - m->busyT > 600) UsEnd(s, now, "something else to do", 1);
             else if (now - m->walkT > 1500) UsEnd(s, now, "he does not want to go there any more", 1);
             else if (now - m->start > 9000) UsEnd(s, now, "it takes too long", 0);
-            else if (GaAtYou(c, me) && ScD2(a, pp) < 170.0f * 170.0f) UsEnd(s, now, "at you", 1);
+            else if (GaAtYou(c, me) && ScD2(a, pp) < (m->by ? 130.0f * 130.0f : 170.0f * 170.0f) && UsOpen(a, pp, 30.0f)) UsEnd(s, now, "at you", 1);   // by: what stood between you may be something the line test does not see, so he has to be through
             else if (d < 28.0f || (d < 75.0f && (m->at + 1 >= m->n || UsOpen(a, m->pt[m->at + 1], UsBig(UsKey(c)) ? 75.0f : 40.0f)))) { if (++m->at >= m->n) UsEnd(s, now, "past it", 1); else UsTo(s, now, a); }   // round the corner only when he does not catch on it
             else if (d < m->best - 12.0f) { m->best = d; m->bestT = now; }
             else if (now - m->bestT > 700 || (now - m->bestT > 350 && LdTouch(c) >= 20)) {   // 20 frames against something and no nearer: that is enough
@@ -90,13 +90,14 @@ static __attribute__((noinline)) void UsTick(void) {
         if (g_us_l[s].hold > now) { float g[3]; if (now - m->chkT > 400) { m->chkT = now; if (UsOpen(a, m->ax, 40.0f) || (UsGoal(c, brain, g_us_l[s].hkind, a, pp, me, g) && ScD2(g, m->gx) > 300.0f * 300.0f)) { g_us_l[s].hold = 0; m->cool = now; } } continue; }   // it is open now, or he wants to go somewhere else
         if (g_us_who >= 0 || now < m->cool || !m->asked) continue; { const int l = LdOf(brain); if (l >= 0 && g_ld_l[l].go) { m->asked = 0; continue; } }   // ledge.h has him
         const int touch = LdTouch(c); m->tch += touch ? m->tch < 10 : -(m->tch > 0); const int push = touch >= 15 || m->tch >= 6;   // 6 looks: the sensor may flicker
-        if (!(push && m->asked >= 4) && m->asked < 8) continue; float g[3]; if (!UsGoal(c, brain, g_us_l[s].kind, a, pp, me, g) || hypotf(g[0] - a[0], g[2] - a[2]) < 180.0f || (GaAtYou(c, me) && ScD2(a, pp) < 260.0f * 260.0f)) continue;
+        if (!(push && m->asked >= 4) && m->asked < 8) continue; float g[3]; int by = 0; if (GaAtYou(c, me) && ScD2(a, pp) < US_BY * US_BY) { const float dy = sqrtf(ScD2(a, pp)); by = dy > 90.0f && fabsf(a[1] - pp[1]) < 150.0f && UsBy(dy, UsOpen(a, pp, 30.0f), push, UsOther(list, pos, cnt, c, a, pp)); if (!by) { m->asked = 0; continue; } memcpy(g, pp, 12); }
+        if (!by && (!UsGoal(c, brain, g_us_l[s].kind, a, pp, me, g) || hypotf(g[0] - a[0], g[2] - a[2]) < 180.0f)) continue;
         const int why = LdStuck(&m->t, m->asked, g[0], g[2], 0); if (!(push && m->asked >= 4) && why != 1 && why != 2) continue; { const int at = LdAt(&m->t, 5); if (touch && at >= 0 && hypotf(m->t.x[at] - a[0], m->t.z[at] - a[2]) > 90.0f && why != 2) continue; }   // he slides along it and gets on
         const float r = UsBig(UsKey(c)) ? 75.0f : 40.0f; UsBlk b[US_BLK]; int nb = UsBlocks(list, pos, cnt, c, a, now, b); UsStart(&g_us_job, a, g, r, b, nb); float gy;
         if (!ScGround(ScGameRay, a[0], a[1], a[2], &gy) || fabsf(gy - a[1]) > 60.0f) { m->cool = now + 1000; continue; } g_us_job.o[1] = g_us_job.h[US_R * US_W + US_R] = gy; g_us_swim = AsWet(a); m->again = 0;
         const float d = hypotf(g[0] - a[0], g[2] - a[2]), go = d < 150.0f ? d : 150.0f, o[3] = {a[0], gy, a[2]}, e[3] = {a[0] + (g[0] - a[0]) / d * go, gy, a[2] + (g[2] - a[2]) / d * go}; const int open_ = UsWalk(&g_us_job, ScGameRay, UsWet, o, e); if (open_ && !push) { m->cool = now + 500; continue; }   // nothing there and he does not push: he stands for a reason of his own
         if (open_) { if (!UsOther(list, pos, cnt, c, a, g)) UsLearn(a, g, now); nb = UsBlocks(list, pos, cnt, c, a, now, b); UsStart(&g_us_job, o, g, r, b, nb); }
-        g_us_who = s; ++g_us_n[0]; char w[160]; snprintf(w, sizeof w, "%s for %d frames, %.1f m from you, %s -> looks for a way round", push ? "pushes against something" : why == 2 ? "walks to and fro" : "gets nowhere", touch, sqrtf(ScD2(a, pp)) / 100.0f, open_ ? "the line test sees nothing there" : "a wall, a thing or a step"); UsSay(m, w); }
+        g_us_who = s; m->by = by; ++g_us_n[0]; char w[160]; snprintf(w, sizeof w, "%s for %d frames, %.1f m from you, %s -> looks for a way round", push ? "pushes against something" : why == 2 ? "walks to and fro" : "gets nowhere", touch, sqrtf(ScD2(a, pp)) / 100.0f, open_ ? "the line test sees nothing there" : "a wall, a thing or a step"); UsSay(m, w); }
     for (int k = 0; k < US_N_E; ++k) if (g_us_m[k].c && g_us_m[k].seen != now && now - g_us_m[k].seen > 400) { g_us_l[k].go = 0; g_us_l[k].hold = 0; g_us_l[k].brain = 0; g_us_m[k].start = 0; if (k == g_us_who) g_us_who = -1; }
     static ULONGLONG said; static LONG was[6]; if (now - said > 30000) { said = now; if (memcmp(was, g_us_n, sizeof was)) Log("UNSTICK so far: %ld search(es), %ld way(s) found, %ld time(s) none; %ld time(s) past it, %ld time(s) still stuck, %ld unseen thing(s) learned", g_us_n[0], g_us_n[1], g_us_n[2], g_us_n[3], g_us_n[4], g_us_n[5]); memcpy(was, g_us_n, sizeof was); }
 }

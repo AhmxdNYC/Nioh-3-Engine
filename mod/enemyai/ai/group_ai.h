@@ -213,12 +213,15 @@ static __attribute__((noinline)) int GaAnswer(uint64_t brain, int info) {   // 1
     InterlockedIncrement(v == SL_FULL ? &g_ga_n_cap : v == SL_GAP ? &g_ga_n_stag : v == SL_FAR ? &g_ga_n_far : &g_ga_n_allow);
     return v != SL_ALLOW;
 }
+static __attribute__((noinline)) int GaAtPlayer(uint64_t brain) { __try { const uint64_t self = GaSelf(brain), pl = PlayerChar(); return self && pl && GaTarget(self) == pl; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; } }
 static uint8_t h_ga_veto(uint64_t brain, uint8_t attacking) {
     if (!attacking || !g_ga_enable) return o_ga_veto(brain, attacking);
     const int info = GaLookup(g_ga_tb, brain);
     if (g_su_on && GaInfoClass(info) != GA_C_ALLY) { InterlockedIncrement(&g_su_n); return 1; }   // stun.h: in a run nobody starts at a stunned player, whoever he is
     if (GaLeftAlone(info)) {
-        if (GaInfoClass(info) == GA_C_NEVER && RxHandsOffFile(GaInfoFile(info))) { InterlockedIncrement(&g_ga_n_cast); return 0; }   // a mage / alchemist: his own countdown decides, nobody else's swing
+        if (GaInfoClass(info) == GA_C_NEVER && RxHandsOffFile(GaInfoFile(info))) {   // a mage / alchemist: his own countdown decides, nobody else's swing. Only while nothing can hit you he waits like everybody else (iframe.h)
+            if (g_if_hold && GaAtPlayer(brain)) { InterlockedIncrement(&g_if_n); return 1; }
+            InterlockedIncrement(&g_ga_n_cast); return 0; }
         InterlockedIncrement(&g_ga_n_pass); return o_ga_veto(brain, attacking);
     }
     if (GaHeld(brain, GetTickCount64())) { InterlockedIncrement(&g_ga_n_held); return 1; }   // squad rule HOLD

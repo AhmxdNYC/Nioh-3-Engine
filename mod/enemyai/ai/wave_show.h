@@ -1,12 +1,12 @@
-// wave_show.h - the 48 wave fights of the ambushes (ambush.h decides where one starts; user 2026-12-23: "We'll use them all", 20:12: ten more, and overlapping waves; 20:55: eight more; 2026-12-24 21:32: "maybe 10 more": 39-48). Developer test
-// (Nioh3EnemyAI_dev.ini [Spawns] TestEntrance = 1): TEST 1 .. TEST 48 typed into "Enter A Code" (F10, Enemy AI) starts one in front of you, TEST 0 stops it.
+// wave_show.h - the 70 wave fights of the ambushes (ambush.h decides where one starts; user 2026-12-23: "We'll use them all", 20:12: ten more, and overlapping waves; 20:55: eight more; 2026-12-24 21:32: "maybe 10 more": 39-48; 2026-12-26 22:16: "overwhelming amount of kappa .. more human oriented and human + yokai mix": 55-70, and how often which sort comes, see WsSort). Developer test
+// (Nioh3EnemyAI_dev.ini [Spawns] TestEntrance = 1): TEST 1 .. TEST 70 typed into "Enter A Code" (F10, Enemy AI) starts one in front of you, TEST 0 stops it.
 // Up to five waves, never more than WS_LIVE alive at once. The next one comes when half of the last wave would be left, when all are dead, or when the first enemy is hurt enough - and most of them come anyway after some seconds, so a
 // fight you drag out gets worse ("consider the flying bolt appearing after a short timer to pressure the player if he hasn't dealt with the kappa yet").
 // FIRST wave: in front of the camera, 7-14 m away, everybody at once, no drum and no flash any more (elite.h ElFront; cue.h, off since 2026-12-24). LATER waves: yokai rise close to you with the game's own wave
 // entrance (late_tick.h), humans run in from behind ("the second waves always spawn the way I want").
 // It ends when you rest, load, or stay 60 m away from everybody for 8 s. Table and trigger rules: tests/ai/wave_show_test.c.
 #pragma once
-#define WS_N 54
+#define WS_N 70
 #define WS_LIVE 7        // a wave waits until so many would be alive with it
 #define WS_BOSS 1u       // instead of a character: one of the human field bosses (elite.h ElPick), counted by the rule "3 of ours within 100 m"
 #define WS_P 6
@@ -55,7 +55,7 @@ static const WsShow kWs[WS_N] = {
     {"Hold the Line", "5 small waves, one every 8 seconds", {{WS_TIME, 0, 8}, {WS_TIME, 0, 8}, {WS_TIME, 0, 8}, {WS_TIME, 0, 8}}, 0, {{0, 3, 3842, 800}, {1, 3, 884683, 1800, 180, 40}, {2, 3, 353832, 700, 0, 60}, {3, 3, 972465, 700, 0, 60}, {4, 2, 931704, 1800, 180, 60}}},
     {"Lantern Procession", "2 Takurobi; 3 Oni-bi flare up around you; then Abura-sumashi", {{WS_HALF, 0, 12}, {WS_HALF, 0, 20}}, 0, {{0, 2, 766716, 900}, {1, 3, 143228, 600, 60, 120}, {2, 1, 149808, 800}}},
     {"Hired Blades", "3 Rogues; two dead, their captain and an Onmyo mage run in", {{WS_HALF, 0, 15}}, 0, {{0, 2, 47997, 1800}, {0, 1, 56972, 1800}, {1, 1, 268425, 1800, 160}, {1, 1, 192469, 2000, 180}}},
-    {"Lucky Catch", "a Fuku Kappa and 2 Kappa; two dead, a Nure-onna rises", {{WS_HALF, 0, 15}}, 0, {{0, 1, 808646, 700}, {0, 2, 553568, 800}, {1, 1, 875240, 900}}},
+    {"The Offering", "3 Takeda Soldiers; two dead, the Nure-onna they fed rises", {{WS_HALF, 0, 18}}, 0, {{0, 2, 874309, 1200}, {0, 1, 321979, 1200}, {1, 1, 875240, 900}}},
     {"Blood Rite", "2 Onmyo mages behind 2 Skeleton Warriors; two dead, a Yasha answers", {{WS_HALF, 0, 18}}, 0, {{0, 2, 972465, 800}, {0, 2, 60140, 1400}, {1, 1, 560912, 800}}},
     {"Sky and Soil", "a Karasu Tengu; at 60 % HP a Waira breaks out of the ground", {{WS_HURT, 60, 18}}, 0, {{0, 1, 970966, 900}, {1, 1, 115893, 600, 110}}},
     {"Runaway Wheels", "2 Wheelmonks; 2 more from the sides; then an Ippon-Datara", {{WS_HALF, 0, 12}, {WS_HALF, 0, 25}}, 0, {{0, 2, 460253, 1200}, {1, 2, 460253, 1000, 0, 160}, {2, 1, 27859, 700}}},
@@ -65,13 +65,39 @@ static const WsShow kWs[WS_N] = {
     {"The Pincer", "2 outlaws in front, 2 behind you, then one from each side", {{WS_HALF, 0, 10}, {WS_HALF, 0, 10}}, 0, {{0, 2, 884683, 1200}, {1, 2, 871444, 1800, 180, 40}, {2, 1, 47997, 1800, 90}, {2, 1, 47997, 1800, -90}}},
     // 2026-12-26: more of the DLCs for the whole game
     {"Rats in the Walls", "3 Dwellers; two dead, a Tesso breaks through", {{WS_HALF, 0, 15}}, 0, {{0, 3, 929389, 850}, {1, 1, 97403, 800}}},
-    {"Toad Court", "2 Gamatsuki; one dead, 2 Fuku Kappa from the sides; then a Garappa", {{WS_HALF, 0, 12}, {WS_HALF, 0, 20}}, 0, {{0, 2, 859974, 800}, {1, 2, 808646, 700, 0, 160}, {2, 1, 272983, 900}}},
+    {"Toad Court", "2 Gamatsuki; one dead, 2 ninjas run in from behind; then another toad", {{WS_HALF, 0, 12}, {WS_HALF, 0, 20}}, 0, {{0, 2, 859974, 800}, {1, 1, 931704, 1800, 160}, {1, 1, 646459, 1800, -160}, {2, 1, 859974, 900}}},
     {"Buried Field", "3 Skeleton Warriors; two dead, the field itself rises: a Doronyudo", {{WS_HALF, 0, 18}}, 0, {{0, 3, 972465, 750}, {1, 1, 279367, 900}}},
     {"Smoke Screen", "2 umbrellas in front of a Takurobi; two dead, 2 Shunobon out of the smoke", {{WS_HALF, 0, 15}}, 0, {{0, 2, 26204, 700}, {0, 1, 766716, 1300}, {1, 2, 340807, 700, 0, 120}}},
     {"Oath of the Rebels", "3 Rebel Ronin; two dead, a Black Knight and a ninja run in", {{WS_HALF, 0, 15}}, 0, {{0, 3, 562295, 1300}, {1, 1, 743166, 1800, 180}, {1, 1, 931704, 1800, 120}}},
-    {"What They Made", "2 Thorned Gaki and an Aberrant Soldier; two dead, 2 more of him", {{WS_HALF, 0, 15}}, 0, {{0, 2, 629808, 700}, {0, 1, 714984, 900}, {1, 2, 714984, 800, 0, 120}}}};
+    {"What They Made", "2 Thorned Gaki and an Aberrant Soldier; two dead, 2 more of him", {{WS_HALF, 0, 15}}, 0, {{0, 2, 629808, 700}, {0, 1, 714984, 900}, {1, 2, 714984, 800, 0, 120}}},
+    // 2026-12-26 22:16: humans
+    {"Takeda Charge", "3 Takeda Soldiers; 2 more from the sides; then their captain", {{WS_HALF, 0, 12}, {WS_HALF, 0, 18}}, 0, {{0, 2, 874309, 1200}, {0, 1, 970350, 1200}, {1, 1, 970802, 1800, 90}, {1, 1, 939630, 1800, -90}, {2, 1, 314729, 1800, 180}}},
+    {"Contract Killers", "a Rogue captain and 2 ninjas; one dead, 2 more ninjas from behind", {{WS_HALF, 0, 15}}, 0, {{0, 1, 268425, 1200}, {0, 1, 226987, 1300}, {0, 1, 317568, 1300}, {1, 1, 646459, 1800, 150}, {1, 1, 952527, 1800, -150}}},
+    {"Powder Keg", "2 Rebel Members in front of their alchemist; one dead, 2 Alchemist Soldiers", {{WS_HALF, 0, 18}}, 0, {{0, 2, 278238, 1200}, {0, 1, 955921, 1400}, {1, 2, 240622, 1800, 180, 60}}},
+    {"Kamakura Honour", "a Kamakura captain alone; at 60 % HP 2 of his men, then 2 more", {{WS_HURT, 60, 18}, {WS_HALF, 0, 18}}, 0, {{0, 1, 457404, 1200}, {1, 2, 324626, 1800, 180, 60}, {2, 1, 870037, 1800, 90}, {2, 1, 277309, 1800, -90}}},
+    {"Shadow Court", "2 ninjas in front of an Onmyo mage; two dead, a second mage and a Rebel Ronin", {{WS_HALF, 0, 18}}, 0, {{0, 1, 931704, 1200}, {0, 1, 952527, 1200}, {0, 1, 60140, 1400}, {1, 1, 192469, 2000, 180}, {1, 1, 562295, 1800, 150}}},
+    {"Changing Sides", "3 Rebel Ronin; two dead, 3 Shogunate Soldiers run in", {{WS_HALF, 0, 15}}, 0, {{0, 2, 412903, 1200}, {0, 1, 123232, 1200}, {1, 2, 262925, 1800, 180, 50}, {1, 1, 912389, 1900, 180}}},
+    {"Black Company", "2 Black Knights; one half dead, an alchemist and a ninja join", {{WS_HURT, 50, 20}}, 0, {{0, 1, 743166, 1200}, {0, 1, 766841, 1200}, {1, 1, 829851, 2000, 180}, {1, 1, 931704, 1800, 140}}},
+    // humans and yokai together
+    {"The Raising", "2 Rebel Members in front of an Onmyo mage; one dead, 3 Skeleton Warriors rise", {{WS_HALF, 0, 15}}, 0, {{0, 2, 682946, 1200}, {0, 1, 626769, 1400}, {1, 3, 972465, 700, 0, 60}}},
+    {"The Hunter", "a Rogue captain and 2 Yamainu; one dead, 2 more Rogues", {{WS_HALF, 0, 18}}, 0, {{0, 1, 344876, 1200}, {0, 2, 410613, 900}, {1, 2, 279619, 1800, 180, 60}}},
+    {"Smoke and Steel", "a Takurobi and 2 ninjas out of its smoke; two dead, 2 Shunobon", {{WS_HALF, 0, 15}}, 0, {{0, 1, 766716, 1300}, {0, 1, 226987, 1200}, {0, 1, 931704, 1200}, {1, 2, 340807, 700, 0, 120}}},
+    {"Bad Company", "3 Outlaws; two dead, the One-eyed Oni they pay comes", {{WS_HALF, 0, 20}}, 0, {{0, 2, 871444, 1200}, {0, 1, 352443, 1200}, {1, 1, 243822, 900}}},
+    {"Sword and Storm", "2 Rebel Ronin; 2 Flying Bolts strike in; then their captain", {{WS_HALF, 0, 12}, {WS_HALF, 0, 25}}, 0, {{0, 2, 412903, 1200}, {1, 2, 663148, 900, 0, 100}, {2, 1, 316202, 1800, 180}}},
+    {"Masks Off", "3 Rebel Members; two dead, a Yoki steps out from among them", {{WS_HALF, 0, 20}}, 0, {{0, 2, 604933, 1200}, {0, 1, 39022, 1200}, {1, 1, 999088, 700}}},
+    {"Frost Guard", "2 Kamakura Warriors in front of a Tsurara-onna; two dead, a Snowclops", {{WS_HALF, 0, 25}}, 0, {{0, 2, 324626, 1200}, {0, 1, 521334, 1300}, {1, 1, 198204, 900}}},
+    {"Mountain Toll", "an Enki and 2 Rogues; two dead, a Karasu Tengu", {{WS_HALF, 0, 22}}, 0, {{0, 1, 109203, 800}, {0, 2, 881539, 1200}, {1, 1, 970966, 900}}},
+    {"Grave Robbers", "3 Outlaws; two dead, 3 Dwellers claw their way out; then the Yagyo Soldier", {{WS_HALF, 0, 12}, {WS_HALF, 0, 22}}, 0, {{0, 2, 89951, 1200}, {0, 1, 775966, 1200}, {1, 3, 929389, 700, 0, 70}, {2, 1, 257993, 900}}}};
 static int WsWaves(const WsShow* s) { int n = 1; while (n <= 4 && s->tr[n - 1].trig) ++n; return n; }
 static int WsCount(const WsShow* s, int wave) { int n = 0; for (int i = 0; i < WS_P; ++i) if (s->p[i].n && (wave < 0 || s->p[i].wave == wave)) n += s->p[i].n; return n; }
+// What sort of fight: humans alone, humans and yokai, yokai alone. The sort is chosen first (WS_PCT_*), then who belongs to the place (ambush.h): until 2026-12-26 it was the place alone, and 13 of 24 ambushes of an evening
+// were yokai alone, 5 of them round Kappa ("this feels like too many")
+enum { WS_S_MEN = 0, WS_S_MIX = 1, WS_S_YOKAI = 2, WS_PCT_MEN = 40, WS_PCT_MIX = 35 };   // of a hundred; the rest: yokai alone
+static int WsSort(const WsShow* s) { int h = 0, y = 0; for (int i = 0; i < WS_P; ++i) if (s->p[i].n) { const int t = s->p[i].chr == WS_BOSS ? -1 : PlFind(s->p[i].chr); if (t < 0 || kPlType[t].human) ++h; else ++y; } return !y ? WS_S_MEN : h ? WS_S_MIX : WS_S_YOKAI; }
+#define WS_KAPPA_GAP 10   // so many other fights between two of these: Kappa, Red Kappa, Fuku Kappa, Garappa are half of it or more
+static int WsKappa(const WsShow* s) { int k = 0, n = 0; for (int i = 0; i < WS_P; ++i) if (s->p[i].n) { const int t = s->p[i].chr == WS_BOSS ? -1 : PlFind(s->p[i].chr); n += s->p[i].n; if (t >= 0 && (strstr(kPlName[kPlType[t].name], "Kappa") || strstr(kPlName[kPlType[t].name], "Garappa"))) k += s->p[i].n; } return k * 2 >= n; }
+static int WsSortFor(uint32_t r) { r %= 100u; return r < WS_PCT_MEN ? WS_S_MEN : r < WS_PCT_MEN + WS_PCT_MIX ? WS_S_MIX : WS_S_YOKAI; }
+static const uint8_t* WsSorts(void) { static uint8_t v[WS_N]; static int done; if (!done) { for (int i = 0; i < WS_N; ++i) v[i] = (uint8_t)(WsSort(&kWs[i]) | (WsKappa(&kWs[i]) ? 4 : 0)); done = 1; } return v; }   // the sort | 4 = round Kappa
 // so many of them live at the same time at the most: a wave and what may be left of the one before it
 static int WsMost(const WsShow* s) { int m = WsCount(s, 0), left = m; for (int w = 1; w < WsWaves(s); ++w) { const int t = s->tr[w - 1].trig, n = WsCount(s, w), stay = s->tr[w - 1].sec ? left : t == WS_HALF ? left / 2 : t == WS_ALL ? 0 : left; left = stay + n; if (left > m) m = left; } return m > WS_LIVE ? WS_LIVE : m; }
 // sec / since: the next wave comes that long after the last one stood there, whatever is left of it

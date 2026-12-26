@@ -227,9 +227,9 @@ static void SwTick(void) {
                     g_sw[k].dodged = 1; const int f = RxFileOf(c, RxRow(RxCtrl(c)), now);
                     if ((int)(SwRand() % 100u) < g_sw_dodgePct && f >= 0) {
                         uint32_t id = RpnDodgePick(c, f, SwRand()); if (!id) id = SqCancelPick(f, SwRand()); int ok = 0;   // 2026-12-22: his own dodge from the full list first
-                        if (id) { const uint64_t ctrl = RxCtrl(c); if (ctrl) { __try { *(volatile uint32_t*)(ctrl + 0xA00) = 0; *(volatile uint32_t*)(ctrl + 0x9FC) = 0; } __except (EXCEPTION_EXECUTE_HANDLER) {} } const uint64_t br = RxBrain(c); if (br) GaHoldSet(br, 0, (uint64_t)GetTickCount64()); ok = RpnForce(c, id); if (ok) FrcClaim(c, FRC_PRI_PUNISH, now); }
+                        if (id) { const uint64_t ctrl = RxCtrl(c); if (ctrl) { __try { *(volatile uint32_t*)(ctrl + 0xA00) = 0; *(volatile uint32_t*)(ctrl + 0x9FC) = 0; } __except (EXCEPTION_EXECUTE_HANDLER) {} } const uint64_t br = RxBrain(c); if (br) GaHoldSet(br, 0, (uint64_t)GetTickCount64()); g_ga_free_c = c; ok = RpnForce(c, id); g_ga_free_c = 0; if (ok) FrcClaim(c, FRC_PRI_PUNISH, now); }   /* a dodge that also counts as an attack needs no turn here (3 of 7 were refused, 2026-12-26) */
                         InterlockedIncrement(&g_sw_dodges);
-                        Log("SECONDWIND DODGE: player attack 0x%X at %d cm in the dodge window -> step 0x%X %s", pAct, d, id, ok ? "forced" : id ? "FAULTED" : "- no step in his file");
+                        Log("SECONDWIND DODGE: player attack 0x%X at %d cm in the dodge window -> step 0x%X %s", pAct, d, id, ok ? "forced" : id ? "refused (a grab, or no move of his)" : "- no step in his file");
                     }
                 }
             }

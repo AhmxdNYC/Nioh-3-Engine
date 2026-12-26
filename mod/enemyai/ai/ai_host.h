@@ -144,10 +144,14 @@ static void AiSpawnDrop(void) { const N3SummonApi* s = AiSummon(); g_ai_cur = 0;
 
 // A rest does not take all of ours (2026-12-23: in 4 of 8 rests one of them lived on, at 20:03 through two rests in a row). Who is still there goes, or every rest would put new ones beside him.
 // Only the character we made: the game may have given the handle to somebody else by now. Returns how many
+// Somebody who has turned into somebody else since is still ours (user 2026-12-26 21:44: a Yoki, 22:02 a grown Gaki, neither ever went away again): the game builds the new body with the
+// SAME handle and another character (exe+22DC12C); whom he began as stands behind the enemy flag (+AB98), and the game itself compares the two to know who has turned.
+// The rule itself: rest.h AiOurs.
+static int AiOurs(uint32_t key, uint32_t began, uint32_t chr);   // rest.h
 static int AiSpawnSweep(void) {
     const N3SummonApi* s = AiSummon(); int n = 0;
     for (int k = 0; k < 96; ++k) { const int id = g_ai_ids[k]; g_ai_ids[k] = 0; if (!s || !id) continue; N3EnemyInfo i; memset(&i, 0, sizeof i); i.size = sizeof i; uint32_t key = 0;
-        if (!s->enemy_info(id, &i) || (i.state != N3_BS_LOADING && i.state != N3_BS_ALIVE)) continue; if (i.actor && (!GameRead32(i.actor, &key) || key >> 4 != i.chr)) continue;
+        if (!s->enemy_info(id, &i) || (i.state != N3_BS_LOADING && i.state != N3_BS_ALIVE)) continue; uint32_t began = 0; if (i.actor && OFF_ENEMYFLAG) GameRead32(i.actor + OFF_ENEMYFLAG + 4, &began); if (i.actor && (!GameRead32(i.actor, &key) || !AiOurs(key, began, i.chr))) continue;
         n += s->enemy_remove(id) == 1; }
     return n;
 }

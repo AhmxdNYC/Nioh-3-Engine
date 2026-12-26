@@ -57,15 +57,22 @@ static uint32_t AbSeedRnd(void* s) { uint64_t* p = (uint64_t*)s; *p += 0x9E3779B
 static uint64_t AbRoundSeed(uint64_t code, unsigned round) { return (round ? AbMix(code ^ 0x20261224ull * round) : code) | 1ull << 63; }
 static void AbSeeded(uint64_t seed, int m, int pct, float apart, int max200, uint8_t* st, int got[4]) { uint64_t s = AbMix(seed ^ ((uint64_t)(m + 1) << 56)); AbArm(m, pct, apart, max200, -1, AbSeedRnd, &s, st, got); }
 // fit = how well every fight belongs to the place (AbFit), 0 = alike
-static int AbSeedFight(uint64_t seed, int z, const uint8_t* may, const uint8_t* fit) {   // zone z's fight: the best of four, and its neighbours in the list have four others (a shuffled order of all of them)
+static int AbSeedFight(uint64_t seed, int z, const uint8_t* may, const uint8_t* fit) {   // zone z's fight: its sort (wave_show.h WsSort), and the best of four of that sort; its neighbours in the list have four others (a shuffled order of all of them)
     int o[WS_N]; uint64_t s = AbMix(seed ^ 0xA3B0573ull); for (int i = 0; i < WS_N; ++i) o[i] = i; for (int i = WS_N - 1; i > 0; --i) { const int j = (int)(AbSeedRnd(&s) % (uint32_t)(i + 1)), t = o[i]; o[i] = o[j]; o[j] = t; }
-    int b = -1; for (int i = 0, k = 0; i < WS_N && k < 4; ++i) { const int f = o[(z * 5 + i) % WS_N]; if (!may[f]) continue; ++k; if (b < 0 || (fit && fit[f] > fit[b])) b = f; } return b; }
-// the next fight: every one of the list once, in random order, before one repeats. may[i] = 0: not possible right now (a DLC is not installed)
-typedef struct { uint8_t left[WS_N]; int n, last; } AbBag;
+    const uint8_t* so = WsSorts(); const uint64_t h = AbMix(seed ^ 0x50F7ull ^ (uint64_t)(z + 1) * 0x9E3779B97F4A7C15ull); const int first = WsSortFor((uint32_t)(h >> 8)), kappa = (h >> 40) % 4 == 0;
+    for (int pass = 0; pass < 6; ++pass) { const int sort = (first + pass % 3) % 3; int l[WS_N], n = 0; for (int i = 0; i < WS_N; ++i) if (may[o[i]] && (so[o[i]] & 3) == sort) l[n++] = o[i];
+        int b = -1; const int step = n % 5 ? 5 : 7; for (int i = 0, k = 0; k < 4 && i < n; ++i) { const int f = l[(z * step + i) % n]; if (pass < 3 && !kappa && so[f] & 4) continue; ++k; if (b < 0 || (fit && fit[f] > fit[b])) b = f; } if (b >= 0) return b; }
+    return -1; }
+// the next fight: first its sort, then one of that sort that has not been there since all of that sort were (weighted with the place). may[i] = 0: not possible right now (a DLC is not installed)
+typedef struct { uint8_t used[WS_N]; int last, dry; } AbBag;   // last: the one before + 1; dry: so many more without Kappa
+static int AbDraw(AbBag* b, const uint8_t* may, const uint8_t* fit, uint32_t (*rnd)(void*), void* ctx, int sort, int again) {   // again: the last one too, and Kappa
+    const uint8_t* so = WsSorts(); int k = 0; for (int i = 0; i < WS_N; ++i) if (may[i] && !b->used[i] && (so[i] & 3) == sort && (again || (i + 1 != b->last && !(b->dry > 0 && so[i] & 4)))) k += fit ? fit[i] : 1;
+    if (!k) return -1; int r = (int)(rnd(ctx) % (uint32_t)k); for (int i = 0; i < WS_N; ++i) if (may[i] && !b->used[i] && (so[i] & 3) == sort && (again || (i + 1 != b->last && !(b->dry > 0 && so[i] & 4)))) { r -= fit ? fit[i] : 1; if (r < 0) return i; } return -1; }
 static int AbNext(AbBag* b, const uint8_t* may, const uint8_t* fit, uint32_t (*rnd)(void*), void* ctx) {
-    for (int pass = 0; pass < 3; ++pass) { int k = 0; for (int i = 0; i < b->n; ++i) k += may[b->left[i]] && !(pass == 1 && b->n > 1 && b->left[i] == b->last) ? (fit ? fit[b->left[i]] : 1) : 0;
-        if (k) { int r = (int)(rnd(ctx) % (uint32_t)k); for (int i = 0; i < b->n; ++i) { if (!may[b->left[i]] || (pass == 1 && b->n > 1 && b->left[i] == b->last)) continue; r -= fit ? fit[b->left[i]] : 1; if (r >= 0) continue; const int s = b->left[i]; b->left[i] = b->left[--b->n]; b->last = s; return s; } }
-        b->n = WS_N; for (int i = 0; i < WS_N; ++i) b->left[i] = (uint8_t)i; }
+    const int first = WsSortFor(rnd(ctx)); const uint8_t* so = WsSorts();
+    for (int again = 0; again < 2; ++again) for (int q = 0; q < 3; ++q) { const int sort = (first + q) % 3; int k = AbDraw(b, may, fit, rnd, ctx, sort, again);
+        if (k < 0) { for (int i = 0; i < WS_N; ++i) if ((so[i] & 3) == sort && may[i]) b->used[i] = 0; k = AbDraw(b, may, fit, rnd, ctx, sort, again); }
+        if (k >= 0) { b->used[k] = 1; b->last = k + 1; b->dry = so[k] & 4 ? WS_KAPPA_GAP : b->dry > 0 ? b->dry - 1 : 0; return k; } }
     return -1; }
 #ifndef RX_PURE_ONLY
 static int g_ab_on = 1, g_ab_pct = 100, g_ab_max = 10; static float g_ab_clear = 3500.0f, g_ab_apart = 5000.0f, g_ab_reach = 12000.0f, g_ab_thin = 4000.0f;

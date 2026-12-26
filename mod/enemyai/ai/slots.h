@@ -5,6 +5,9 @@
 // his ran out because he could not reach you, or he was let go far away and is near now - has to ask again. Shots from range and one grab come on top.
 // Pure (tests/ai/slots_test.c); the game side is group_ai.h (the two hooks) and slots_tick.h (measuring, calling, the log).
 #pragma once
+// Bow (motions 20xxx), musket (21xxx), hand cannon and the like (22xxx, 23xxx): the soldiers of one file share all of it, whatever they carry. A shot belongs only to somebody whose hands hold the
+// thing already (2026-12-26 22:07: "a bandit did a musket fire animation but no musket in his hand": act 4F0A, a grab catch with motion 21021, played by a swordsman)
+static int SlNoGun(int motionNow, int motionNew) { return motionNew >= 20000 && motionNew < 24000 && motionNow / 1000 != motionNew / 1000; }
 #include <math.h>
 #include <stdint.h>
 #include <string.h>
