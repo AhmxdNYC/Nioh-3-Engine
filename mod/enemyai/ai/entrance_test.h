@@ -15,7 +15,7 @@ static void TeInstall(void) {
     Log("ENTRANCE test ON (dev ini): type TEST 1 .. TEST 48 (wave ideas, wave_show.h) or TEST (entrance) into Enter A Code");
 }
 static int TeTyped(const char* s) { if (!g_te_on) return 0; if (WsTyped(s)) return 1; if (_stricmp(s, "TEST")) return 0; memset(&g_te, 0, sizeof g_te); g_te.st = 1; g_te.t = GetTickCount64() + 4000; Log("ENTRANCE test starts in 4 s"); return 1; }
-static void TeDone(uint32_t h) { if (WsDone(h) || g_te.st != 2) return; g_te.h = h; g_te.st = h ? 3 : 1; g_te.t = GetTickCount64() + (h ? 0 : 2000); Log("ENTRANCE step %d: %s -> 0x%X", g_te.step + 1, kTe[g_te.step].what, h); if (!h) ++g_te.step; }
+static void TeDone(uint32_t h) { if (WsDone(h) || g_te.st != 2) return; g_te.h = h; g_te.st = h ? 3 : 1; g_te.t = GetTickCount64() + (h ? 0 : 2000); Log("ENTRANCE step %d: %s -> 0x%X", g_te.step + 1, kTe[g_te.step].what, h); if (!h && ++g_te.step >= 4) g_te.st = 0; }
 static float TeAlpha(uint64_t c) { uint64_t m = 0; float a = -1; return Rd64(c + 0x20, &m) && m && RxRdF(m + 0x270, &a) ? a : -1; }
 static void TeNext(ULONGLONG now, const char* why) { Log("ENTRANCE step %d over: %s", g_te.step + 1, why); const int s = g_te.step + 1; memset(&g_te, 0, sizeof g_te); g_te.step = s; if (s < 4) { g_te.st = 1; g_te.t = now + 4000; } else Log("ENTRANCE test finished"); }
 static void TeTick(void) {

@@ -350,7 +350,7 @@ static void SqTick(void) {
     g_sq_last_tick = now;
     if (!g_sq_rng) g_sq_rng = now32 ^ 0x5A17C0DEu;
     const uint64_t pl = PlayerChar(); if (!pl) return;
-    if (!g_rx_enable) { g_rx_nbar = 0; __try { g_rx_nbar = AiBossBars(g_rx_bar, 8); } __except (EXCEPTION_EXECUTE_HANDLER) { g_rx_nbar = 0; } }  // RxSkip's boss bars
+    if (!g_rx_enable) RxBars();  // RxSkip's boss bars
     // ---- player
     g_sq_p.chr = pl; g_sq_p.ctrl = RxCtrl(pl);
     const uint64_t prow = RxRow(g_sq_p.ctrl); uint16_t pm = 0, pid = 0;

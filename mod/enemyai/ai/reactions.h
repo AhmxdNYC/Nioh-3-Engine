@@ -364,13 +364,17 @@ static int RxSlot(uint64_t chr, DWORD now) {  // per-character state; evicts the
         if (g_rx_chr[i].seen < g_rx_chr[old].seen) old = i;
     }
     const int s = free_ >= 0 ? free_ : old;
-    memset(&g_rx_chr[s], 0, sizeof g_rx_chr[s]); g_rx_chr[s].chr = chr; g_rx_chr[s].who = who; g_rx_chr[s].file = -1; g_rx_chr[s].lastId = 0xFFFFFFFFu; g_rx_chr[s].seen = now; *h = (uint8_t)s;
+    // the game's AI reads this table on its own thread (RxFileSeen): his address goes last, so nobody finds a half-written entry
+    *(volatile uint64_t*)&g_rx_chr[s].chr = 0; MemoryBarrier(); memset(&g_rx_chr[s], 0, sizeof g_rx_chr[s]); g_rx_chr[s].who = who; g_rx_chr[s].file = -1; g_rx_chr[s].lastId = 0xFFFFFFFFu; g_rx_chr[s].seen = now; MemoryBarrier(); *(volatile uint64_t*)&g_rx_chr[s].chr = chr; *h = (uint8_t)s;
     return s;
 }
 // Move file of a character from its live row (cached while the row stays inside the block scanned last time).
+// 2026-12-25: only our own step works a file out. The game's AI asks as well (PrAggFor, from its countdown), on a thread of its own at the same moment: both used the same slot and the same votes, so an enemy could
+// be given somebody else's moves. Whoever is not in our step gets what is known already; -1 = nobody has looked at him yet (a regular enemy)
 static volatile LONG g_rx_n_twin;
+static int RxFileSeen(uint64_t chr) { const uint64_t who = ActorWho(chr); for (int i = 0; i < RX_CHR_MAX; ++i) if (*(volatile uint64_t*)&g_rx_chr[i].chr == chr) return g_rx_chr[i].who == who ? *(volatile int*)&g_rx_chr[i].file : -1; return -1; }
 static int RxFileOf(uint64_t chr, uint64_t r0, DWORD now) {
-    if (!r0) return -1;
+    if (!r0) return -1; if (!RxInFrame()) return RxFileSeen(chr);
     const int s = RxSlot(chr, now);
     if (g_rx_chr[s].file >= 0 && r0 >= g_rx_chr[s].lo && r0 <= g_rx_chr[s].hi) return g_rx_chr[s].file;
     static uint16_t votes[RX_NFILES]; memset(votes, 0, sizeof votes);
@@ -421,6 +425,7 @@ static int RxAware(uint64_t c, DWORD now) {
     return g_rx_chr[s].aware;
 }
 static uint64_t g_rx_bar[8]; static int g_rx_nbar;   // actors with a boss health bar this tick (AiBossBars)
+static void RxBars(void) { uint64_t b[8]; int n = 0; __try { n = AiBossBars(b, 8); } __except (EXCEPTION_EXECUTE_HANDLER) { n = 0; } memcpy(g_rx_bar, b, sizeof *b * (size_t)n); g_rx_nbar = n; }   // never empty in between: the game's AI reads it on its own thread
 static int RxHasBossBar(uint64_t c) { for (int i = 0; i < g_rx_nbar; ++i) if (g_rx_bar[i] == c) return 1; return 0; }
 static int (*g_rx_entering)(uint64_t c);   // late_tick.h: he is in his wave entrance
 static int RxHandsOff(uint64_t c) {   // every forced-move site asks this first
@@ -477,7 +482,7 @@ static void RxLearnLoad(void) {
 static DWORD WINAPI RxSaveThread(LPVOID p) {
     char path[MAX_PATH], tmp[MAX_PATH]; RxLearnPath(path, sizeof path, 0); snprintf(tmp, sizeof tmp, "%s.tmp", path);
     FILE* f = fopen(tmp, "wb");
-    if (f) { fputs((const char*)p, f); fclose(f); if (!MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING)) Log("REACT: saving learned moves failed (error %lu)", GetLastError()); }
+    if (f) { int ok = fputs((const char*)p, f) >= 0; ok &= !fclose(f); /* disk full: the old file stays */ if (!ok || !MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING)) Log("REACT: saving learned moves failed (error %lu)", GetLastError()); }
     free(p); return 0;
 }
 static void RxLearnSave(void) {  // game thread: snapshot, write on a worker thread (no file IO on the game thread)
@@ -576,15 +581,20 @@ static __attribute__((noinline)) int RxPlayerKi(uint64_t pl, float* cur, float* 
     return 1;
 }
 
+// 2026-12-26: 23 answered heals in his session of 12-23, 1 to 3 in each later one, and nothing in the log said whether he had healed. So: how often you gave an opening, by kind, and what became of it
+static LONG g_rx_kind[9];
+static void RxSoFar(DWORD now) {
+    static DWORD said; static LONG was; if (now - said < 60000) return; said = now; if (g_rx_n_open == was) return; was = g_rx_n_open; char b[200]; int w = 0; b[0] = 0; for (int k = 0; k < 9; ++k) if (g_rx_kind[k]) w += snprintf(b + w, sizeof b - (size_t)w, "%s%s %ld", w ? ", " : "", RxTriggerName(1 << k), g_rx_kind[k]);
+    Log("REACT so far: %ld openings (%s): answered %ld, the roll said no %ld, right after another %ld, nobody free in time %ld, nobody who could %ld", g_rx_n_open, b, g_rx_n_fire, g_rx_n_roll, g_rx_n_squad, g_rx_n_giveup, g_rx_n_none); }
 // Game thread, every frame (AiTick).
 static void RxTick(void) {
     if (!g_rx_enable || !g_rx_ready) return;
     const DWORD now = GetTickCount();
     if (now - g_rx_last_tick < 15) return;   // ~60 Hz is plenty (the CE timer ran at 16 ms)
-    g_rx_last_tick = now; ++g_rx_tick_n;
+    g_rx_last_tick = now; ++g_rx_tick_n; RxSoFar(now);
     if (!g_rx_rng) g_rx_rng = now ^ 0xA5A5F00Du;
     const uint64_t pl = PlayerChar(); if (!pl) return;
-    g_rx_nbar = 0; __try { g_rx_nbar = AiBossBars(g_rx_bar, 8); } __except (EXCEPTION_EXECUTE_HANDLER) { g_rx_nbar = 0; }
+    RxBars();
     if (g_rx_learn && (g_rx_tick_n & 3) == 0) RxLearnTick(pl, now);
     if (now - g_rx_last_save > 60000) { g_rx_last_save = now; RxLearnSave(); }
     const uint32_t id = ActIdOf(RxCtrl(pl));
@@ -595,7 +605,7 @@ static void RxTick(void) {
         if (!bit && lowKi) bit = RX_T_LOWKI;
         else if (!bit && id != g_rx_prev && (g_rx_trig & RX_T_DODGE) && RxPlayerDodge(RxCtrl(pl), id)) bit = RX_T_DODGE;
         if (bit) {
-            InterlockedIncrement(&g_rx_n_open);
+            InterlockedIncrement(&g_rx_n_open); for (int k = 0; k < 9; ++k) if (bit == 1 << k) ++g_rx_kind[k];
             if (g_rx_last_squad && now - g_rx_last_squad < (DWORD)g_rx_scd) InterlockedIncrement(&g_rx_n_squad);
             else {
                 const int n = RxEngaged(pl), ch = RxBonus(bit == RX_T_DODGE ? RxChance(n, g_rx_solo, g_rx_duo, g_rx_group) * g_rx_dpct / 100 : RxChance(n, g_rx_solo, g_rx_duo, g_rx_group));

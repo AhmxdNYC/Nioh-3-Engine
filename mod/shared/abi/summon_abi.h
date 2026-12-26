@@ -45,14 +45,14 @@ typedef struct N3SpawnReq {
 #define N3_EN_PRELOAD 8        // characters one enemy_preload list holds
 #define N3_EN_FALL_CM 600.0f   // N3_EF_FLOOR: this far below the asked height = it fell through the floor
 // request flags
-#define N3_EF_FLOOR 0x1u       // watch it for 3 s: under the floor = deleted (after 0.6 s), state FAILED, why N3_EW_FELL
+#define N3_EF_FLOOR 0x1u       // watch it for 3 s: under the floor = deleted (after 0.6 s), state FAILED, why N3_EW_FELL; no place at all (height 0) for 2 s: the same, with y = 0
 // N3EnemyInfo.why
 #define N3_EW_NONE 0
 #define N3_EW_RESOURCES 1      // its resources did not load in time (e.g. a DLC enemy without the DLC)
 #define N3_EW_NO_OWNER 2       // no free owner placement here
 #define N3_EW_REFUSED 3        // the game refused CreateDynamic
 #define N3_EW_NOT_SEEN 4       // created, but no actor appeared
-#define N3_EW_FELL 5           // N3_EF_FLOOR: fell through the floor and was deleted (y = its height then)
+#define N3_EW_FELL 5           // N3_EF_FLOOR: fell through the floor and was deleted (y = its height then; 0 = the game never put it anywhere)
 #define N3_EW_CANCELLED 6      // taken out of the queue (enemy_cancel, or a load before it was built)
 
 typedef struct N3EnemyReq {

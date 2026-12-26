@@ -6,7 +6,7 @@
 // entrance (late_tick.h), humans run in from behind ("the second waves always spawn the way I want").
 // It ends when you rest, load, or stay 60 m away from everybody for 8 s. Table and trigger rules: tests/ai/wave_show_test.c.
 #pragma once
-#define WS_N 48
+#define WS_N 54
 #define WS_LIVE 7        // a wave waits until so many would be alive with it
 #define WS_BOSS 1u       // instead of a character: one of the human field bosses (elite.h ElPick), counted by the rule "3 of ours within 100 m"
 #define WS_P 6
@@ -62,7 +62,14 @@ static const WsShow kWs[WS_N] = {
     {"The Laboratory", "2 Aberrant Soldiers; one dead, their alchemist brings the third", {{WS_HALF, 0, 15}}, 0, {{0, 2, 714984, 900}, {1, 1, 714984, 800, 90}, {1, 1, 829851, 2000, 180}}},
     {"Shogun's Justice", "4 Shogunate Soldiers; half dead, their captain and a ninja", {{WS_HALF, 0, 18}}, 0, {{0, 2, 125223, 1200}, {0, 2, 271157, 1200}, {1, 1, 193768, 1800, 180}, {1, 1, 226987, 1800, 120}}},
     {"Wolves of Mibu", "2 Shinsengumi; 2 more behind you; then their captain", {{WS_HALF, 0, 10}, {WS_HALF, 0, 15}}, 0, {{0, 2, 97634, 1200}, {1, 2, 375229, 1800, 180, 50}, {2, 1, 42179, 1800, 180}}},
-    {"The Pincer", "2 outlaws in front, 2 behind you, then one from each side", {{WS_HALF, 0, 10}, {WS_HALF, 0, 10}}, 0, {{0, 2, 884683, 1200}, {1, 2, 871444, 1800, 180, 40}, {2, 1, 47997, 1800, 90}, {2, 1, 47997, 1800, -90}}}};
+    {"The Pincer", "2 outlaws in front, 2 behind you, then one from each side", {{WS_HALF, 0, 10}, {WS_HALF, 0, 10}}, 0, {{0, 2, 884683, 1200}, {1, 2, 871444, 1800, 180, 40}, {2, 1, 47997, 1800, 90}, {2, 1, 47997, 1800, -90}}},
+    // 2026-12-26: more of the DLCs for the whole game
+    {"Rats in the Walls", "3 Dwellers; two dead, a Tesso breaks through", {{WS_HALF, 0, 15}}, 0, {{0, 3, 929389, 850}, {1, 1, 97403, 800}}},
+    {"Toad Court", "2 Gamatsuki; one dead, 2 Fuku Kappa from the sides; then a Garappa", {{WS_HALF, 0, 12}, {WS_HALF, 0, 20}}, 0, {{0, 2, 859974, 800}, {1, 2, 808646, 700, 0, 160}, {2, 1, 272983, 900}}},
+    {"Buried Field", "3 Skeleton Warriors; two dead, the field itself rises: a Doronyudo", {{WS_HALF, 0, 18}}, 0, {{0, 3, 972465, 750}, {1, 1, 279367, 900}}},
+    {"Smoke Screen", "2 umbrellas in front of a Takurobi; two dead, 2 Shunobon out of the smoke", {{WS_HALF, 0, 15}}, 0, {{0, 2, 26204, 700}, {0, 1, 766716, 1300}, {1, 2, 340807, 700, 0, 120}}},
+    {"Oath of the Rebels", "3 Rebel Ronin; two dead, a Black Knight and a ninja run in", {{WS_HALF, 0, 15}}, 0, {{0, 3, 562295, 1300}, {1, 1, 743166, 1800, 180}, {1, 1, 931704, 1800, 120}}},
+    {"What They Made", "2 Thorned Gaki and an Aberrant Soldier; two dead, 2 more of him", {{WS_HALF, 0, 15}}, 0, {{0, 2, 629808, 700}, {0, 1, 714984, 900}, {1, 2, 714984, 800, 0, 120}}}};
 static int WsWaves(const WsShow* s) { int n = 1; while (n <= 4 && s->tr[n - 1].trig) ++n; return n; }
 static int WsCount(const WsShow* s, int wave) { int n = 0; for (int i = 0; i < WS_P; ++i) if (s->p[i].n && (wave < 0 || s->p[i].wave == wave)) n += s->p[i].n; return n; }
 // so many of them live at the same time at the most: a wave and what may be left of the one before it
@@ -98,10 +105,10 @@ static int WsTyped(const char* s) {
     WsStart(v, 0, GetTickCount64() + 4000); snprintf(r, sizeof r, "Test %d %s  starts when the menu is closed", v, kWs[v - 1].name); SdStore("CodeResult", r); return 1;
 }
 static int WsDone(uint32_t h) { if (!g_ws.on) return 0; for (int i = 0; i < g_ws.nm; ++i) if (!g_ws.m[i].h && !g_ws.m[i].st && g_ws.m[i].chr == g_el_cur_chr) { g_ws.m[i].h = h; if (!h) g_ws.m[i].st = 2; Log("WAVES wave %d: character %u %s (0x%X)", g_ws.m[i].wave + 1, g_el_cur_chr, h ? "ordered" : "was refused by the game", h); break; } return 1; }
-static void WsFell(uint32_t h, const float at[3]) {   // he fell through the floor (elite.h ElFell): at once again, twice at the most, somebody else of his kind; a field boss stays himself
-    if (!g_ws.on) return; for (int i = 0; i < g_ws.nm; ++i) { __typeof__(g_ws.m[0])* m = &g_ws.m[i]; if (m->h != h) continue; if (m->fell++ >= 2 || g_elq_n >= EL_QMAX) { m->st = 2; return; }
+static void WsFell(uint32_t h, const float at[3]) {   // he fell through the floor (elite.h ElFell): at once again, four times at the most, somebody else of his kind; a field boss stays himself
+    if (!g_ws.on) return; for (int i = 0; i < g_ws.nm; ++i) { __typeof__(g_ws.m[0])* m = &g_ws.m[i]; if (m->h != h) continue; if (m->fell++ >= 4 || g_elq_n >= EL_QMAX) { m->st = 2; return; }
         const int boss = m->chr == g_ws.boss; if (!boss) { const uint32_t o = PlInstead(m->chr, ElRnd()); if (o) m->chr = o; } m->h = 0; m->st = 0; m->seen = 0; m->miss = 0; m->t = GetTickCount64();
-        __typeof__(g_elqa[0])* e = &g_elqa[g_elq_n++]; memset(e, 0, sizeof *e); e->chr = m->chr; memcpy(e->p, at, 12); e->camp = GV_CAMP + 1; e->add = !boss; e->hp = boss ? g_el_hp : LW_HP; if (!m->wave) { e->front = 1; const int ty = PlFind(m->chr); WsFront(0, 1, ty >= 0 && kPlType[ty].human, 900.0f, &e->ang, &e->dist); }
+        __typeof__(g_elqa[0])* e = &g_elqa[g_elq_n++]; memset(e, 0, sizeof *e); e->chr = m->chr; memcpy(e->p, at, 12); e->camp = GV_CAMP + 1; e->add = !boss; e->hp = !boss ? LW_HP : ElEnt(m->chr) ? EL_RISE + g_el_hp : g_el_hp; if (!m->wave) { e->front = 1; const int ty = PlFind(m->chr); WsFront(0, 1, ty >= 0 && kPlType[ty].human, 900.0f, &e->ang, &e->dist); }
         Log("WAVES wave %d: he fell through the floor, %u comes instead", m->wave + 1, m->chr); return; }
 }
 static int WsOrder(const float* pp, uint64_t me, ULONGLONG now) {   // the next wave into the spawn queue. 0 = no room yet

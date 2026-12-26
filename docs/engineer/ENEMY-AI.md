@@ -13,7 +13,7 @@ The DLL holds two things:
 
 | File in `ai/` | Settings | What it does |
 |---|---|---|
-| `ai_run.h` | | start order and the game-thread tick; a fault in one feature turns off that feature only |
+| `ai_run.h` | | start order and the game-thread tick; a fault in one feature costs that feature one frame, five in a row (each within a minute) turn it off, the others go on. `online.h` is the exception: one fault there and the overhaul stays off |
 | `ai_host.h` | | everything from outside: tools, hooks, spawning |
 | `ai_sites.h` | | struct offsets, read from game code |
 | `ai_master.h` | `[AiMaster]` | the switch |
@@ -24,7 +24,7 @@ The DLL holds two things:
 | `reactions.h`, `roles.h`, `encounter_cfg.h` | `[Reactions]` `[Roles]` `[Encounter]` | punishes openings (healing, items, ninjutsu, bow aim, low Ki); who is in the fight; roles |
 | `squad_rules.h` | `[SquadRules]` | tag-team rules |
 | `pressure.h`, `breakout.h` | `[Pressure]` | long hit strings make the enemy faster; a way out in the gap between two swings |
-| `spin_punish.h` | `[SpinPunish]` | the katana's Severing Spin: enemies hit you between its deflect and its blow |
+| `spin_punish.h` | `[SpinPunish]` | the katana's Severing Spin: enemies dodge it, hit you between its deflect and its blow, and right after it |
 | `readpunish.h`, `repeat_esc.h` | `[ReadPunish]` `[Repeat]` | an answer to a repeated attack: a dodge into the enemy's own fast poke |
 | `deflect_ai.h`, `deflect_read.h`, `evade_ai.h` | `[Deflect]` `[Evade]` | bosses with a real deflect or evade use it against repetition |
 | `steer.h`, `steer_tick.h`, `steer_sites.h`, `flank.h` | `[Flank]` | whoever may not attack yet walks to your side, your back or in front of you |
@@ -44,8 +44,9 @@ The DLL holds two things:
 | `solo.h`, `solo_tick.h`, `solo_spots_gen.h` | `[Spawns] AmbushSoloPct`, `AmbushEmptyPct` | a weak enemy who stands all alone is a trap: bait, or gone and an ambush at his place |
 | `ambush_site.h` | | does the ground here do for a fight (level, open, dry)? |
 | `cue.h`, `rest.h` | `[Spawns] AmbushSound`, `AmbushFlash` | a drum and a flash for an ambush, off by default; you kneel at a shrine |
-| `clip_tick.h` | | nobody of ours stays below the ground (`CLIP` lines) |
-| `wave_show.h` | | the 48 fights in waves of the ambushes; developer test: `TEST 1` to `TEST 48` in "Enter A Code" with `Nioh3EnemyAI_dev.ini` `[Spawns] TestEntrance` |
+| `ground_fit.h` | | a formation fitted to hills, ledges and walls (`FORMATION` lines) |
+| `clip.h`, `clip_tick.h` | | whoever of ours is below the ground, at any time, is taken away and comes again with the wave entrance (`CLIP` lines, `elite.h` ElFell) |
+| `wave_show.h` | | the 54 fights in waves of the ambushes; developer test: `TEST 1` to `TEST 54` in "Enter A Code" with `Nioh3EnemyAI_dev.ini` `[Spawns] TestEntrance` |
 | `persist.h` | `[Spawns] PersistSpawns` | "Persist Spawns During Session": what every group got, kept in memory until the game is closed |
 | `spawn_seed.h`, `spawn_seed_game.h` | `[Spawns] SeededSpawns` and the code keys | spawn codes: the same extra enemies for everybody with the same code |
 | `hud_count.h` | `[Spawns]` | counts the extra enemies in the "Enemy base" objective |
@@ -77,7 +78,7 @@ alchemists. Companions and neutrals run the stock group code. A base's conquest 
 - **While you cannot be hit** for 0.25 s without a break (a grapple, a finisher) no attack starts: the question is answered with no, a standing wish is taken back, forced moves are
   refused. The state comes from the game's own hit handler and damage test. A dodge is shorter, so the end of a dodge can still be punished. A running attack is not touched.
 - **Break off**: when one attack of a string ends and the next begins, a human enemy looks where you are. More than `BreakOffCm` away and not coming nearer: he goes over to an attack
-  that covers the distance, or dashes at you. Not for shooters, casters, grabs, an enemy in his second wind, or yokai. `AggressionHumanBoss` applies to humans with a boss bar.
+  that covers the distance, or dashes at you. Not for shooters, casters, grabs, an enemy in his second wind, or yokai. `AggressionHumanBoss` (180) applies to humans with a boss bar, on top of `AggressionHuman`; with tempo and pressure the countdown runs 10 times as fast at the most.
 - When you run, enemies who only run after you get no turn; the ones nearest to your way get in front of you.
 - The log says what happened every 10 s: `SLOTS` (how many attacked at once) and `FLANK` (who walked where, and why not).
 
@@ -104,14 +105,22 @@ move file: the small Jailer Oni and the grown Gaki. An enemy with a boss bar has
   (two humans, decided by 40 m). `HumanAddChance2..5` / `YokaiAddChance2..5`, by the number of enemies; none below 65 % (70 % as shipped).
 - **One event per group**: a group that got adds speaks for 30 m around it, one whose roll failed for 15 m. A boss still counts for 40 m.
 - **Who comes** (`spawn_plan.h`): the plan says what the group lacks (a leader, somebody quick, somebody who controls ...), the family says who of those belongs there. Nine families (`kPlFam`: Water, Undead, Fire, Ice,
-  Oni, Mountain, Parade, Vermin, Made), plus the pairs the game itself makes at least twice as often as chance (`kPlMate`), both from `tools/gen_spawn_seed.py`. In 60 % of the events a second one of the family, who does
-  something nobody there does yet, takes a place that would be one more of their own. 28 recipes (`kPlSig`); a group that fits only one gets it less often. Soldiers: their own faction in 60 %, else one that stands with
-  it (`kPlAlly`), always one unit. Never two of the same big yokai; a kind the game itself puts within 200 m belongs too, whatever its family. `spawn_plan_test.c` runs all 2521 groups of the game and fails when 1 % of the new kinds are strangers.
+  Oni, Mountain, Parade, Vermin, Made), plus the pairs the game itself makes at least twice as often as chance (`kPlMate`), both from `tools/gen_spawn_seed.py`. In 35 % of the events a second one of the family, who does
+  something nobody there does yet, takes a place that would be one more of their own. 53 yokai recipes (`kPlSig`) and 14 human ones (`kPlBand`), asked in 50 % (`SignaturePct`); a group that fits only one gets it less often.
+  Recipes and garrisons bring at most a third of all added enemies (`RecipeMaxPct`, counted by `ElRcSent`; in a world code per map, `SdWorld`), and none of the last 6 recipes comes again (world code: none twice within 300 m). Soldiers: their own faction in 60 %, else one that stands with
+  it (`kPlAlly`), always one unit. Never two of the same big yokai; a kind the game itself puts within 200 m may come too, whatever its family, but one of the family counts 8 times as much (`PL_FAMW`).
+  A kind only the DLCs have counts 8 times wherever somebody is picked from the whole game (`PL_DLCW`; soldiers 3, ambush fights 3): a DLC enemy in about 26 % of the yokai events, 36 % of the human ones, 43 % of the ambushes. `spawn_plan_test.c` runs all 2521 groups of the game and fails when 1 % of the new kinds are strangers.
+- **Bases** (`ThemedBases`): the reinforcements are one garrison. Human bases: one of the ten of `kPlBand` that fits the soldiers there (Takeda Fort, Ninja Hideout, Black Company ..); yokai bases: the lair of the family most of
+  them belong to, with one fixed kind for each class (`PlLair`, `PlCast`). The number `PlReq.theme` (`SdTheme`) comes from the region seed and the first camp of the base, so all its camps and every rest give the same one.
+- **Formations** (`PlForm`, `PlAngles`): worked out from who comes, never stored: a caster (or a yokai who fights from behind) with two men 4 m in front of him; a wall of shells, knights or the dead across your way (the front is used from 60 m on: nearer nobody may appear there); a hunting pack
+  12 m wide; all others by class. The plan is no longer moved to the nearest known ground, and the search takes the plan itself first (`g_sc_form`, `scatter.h`).
+- **On the ground** (`ground_fit.h`, `ElFitTick`): a formation is fitted before the first one of it comes, one place a frame, with the game's stage line test: height, a way on foot, slope, room for his body (`PlBody`, sizes estimated), nobody
+  there; a way between those who belong together. Not all fit: it is turned, drawn in, tried round the enemies of the group; else everybody looks for himself (`scatter.h`). Test: `ground_fit_test.c`.
 - **Where they belong** (`region.h`): every kind has a smooth field over the map, two layers (its family in stretches of about 420 m, the kind itself 350 m), strong in some places and missing in others, no borders. All
   picks, the plan and the recipe are weighted with it (`PlReq.rw`), a kind the game puts near by counts extra, and an ambush prefers the fights whose enemies live there (`AbFit`). So a kind that joins one
-  group is met again within 250 m in 72 % of the cases, and the cast changes one by one on the way (`region_test.c` measures it over 10 worlds). The fields come from the world code, without one from a number per session: a stretch keeps its face when you rest.
+  group is met again within 250 m in 68 % of the cases, and the cast changes one by one on the way (`region_test.c` measures it over 10 worlds). The fields come from the world code, without one from a number per session: a stretch keeps its face when you rest.
 - **Where and when they appear** (`popin.h`): the game builds its own enemies 48 to 60 m from you, some kinds at 74 or 87 m. Ours need 50 m, or 40 m and 80 degrees off the picture, or 30 m and something between (eight lines,
-  from your head and the camera). The plan is moved away from you by up to 22 m, to the far side of the group, and the way there is walked with the line test (`ScTrace`). Never within 40 m of a shrine or of the place where you rested or
+  from your head and the camera). The plan is moved away from you by up to 22 m, to the far side of the group, and the way there is walked with the line test (`ScTrace`). If that spot is too far from the plan, from everybody of the group, or beside a shrine, the spot straight behind a living one of them is taken (`ElPlanWith`). Never within 40 m of a shrine or of the place where you rested or
   arrived. Until then he waits. A group that knows about you gets nobody; is it dead (`ElGroupDead`: nobody of it there for 1.5 s, and you have been within 30 m of the place; out of the game's range is not dead), or stands it at a shrine, the spawn is dropped. The same for reinforcements, human bosses and Biwas; not for ambushes. In missions and battle scrolls 0.7 of these distances. Log: `ADD chr N: .. m from you, far / outside of the picture / hidden`.
   He stands within 22 m of one of the game's own enemies of his group, or he waits (`ElWithOwn`); while the game has put the group away because you are far off, within 22 m of his planned place.
 - **One place, one allowance** (`EL_FA_MAX`, `ElFieldRoom`): at most 5 of ours alive within 50 m of a field group, all neighbours together; a group where that is full still gets one. The dead do not count. In a world code the
@@ -124,7 +133,7 @@ move file: the small Jailer Oni and the grown Gaki. An enemy with a boss bar has
 - **Late arrivals** are off for normal groups (`LateWavePct = 0`; waves are kept for the ambushes). When on, in that share of the events in the field, never in a base: the big one of the event, a ninja squad, or two more of a kind that comes anyway stay away until half of
   the group and its adds are dead. Then yokai rise 6 to 7 m from you and humans run in from 20 m behind you. Yokai play start action 588 of their own move file, the entrance of the Demon scroll waves; humans have none.
   `LATE` lines in the log. Decided with the event, remembered by Persist, part of a spawn code.
-- **Biwa Boku-boku**: 4 red graves within 10 m or 5 within 20 m, 15 % and 17 % more per extra grave, 65 % at the most.
+- **Biwa Boku-boku**: 4 red graves within 10 m or 5 within 20 m, 15 % and 17 % more per extra grave, 65 % at the most. Decided once you are within 145 m, asked for within 90 m: he needs some seconds and may not appear nearer than 50 m.
 
 ## Ledges
 
@@ -137,8 +146,9 @@ move file: the small Jailer Oni and the grown Gaki. An enemy with a boss bar has
 - More than 180 AI frames off the map: he walks back to where he last stood on it (`+1934`, `+1920`).
 
 What the mod adds: an enemy who wants to come to you and stands still for 0.8 s, paces, comes no nearer for 0.6 s while you are 45 cm or more above or below, or pushes against something, gets the ground between you looked at
-(every 50 cm, 10 m at the most, one enemy per 100 ms). A step up to 2 m, down to 3.2 m, or something knee-high, with no wall, hole or water: he walks straight at you with the game's own walk (its flag `+1401` set for the
-call only) and presses the game's jump button at the edge. 2.6 s at the most; if it did not work he is left alone for 2 to 8 s. Never shooters, casters, companions, flyers, bosses, nor anybody who has not noticed you.
+(every 50 cm, 14 m at the most, one enemy per 100 ms). A step up to 2 m, down to 3.2 m, or something knee-high, with no wall, hole or water: he walks straight at you with the game's own walk (its flag `+1401` set for the
+call only) and presses the game's jump button at the edge. 2.6 s and a little more for a far step; if it did not work he is left alone for 2 to 8 s. You may move meanwhile: after 3 m the ground to your new place is looked at, and he goes on if there is still a step (8 s in all). You may be in the air: the ground
+below you counts. Whoever stands in water himself may walk through it (also in "Stuck on things"). Never shooters, casters, companions, flyers, bosses, nor anybody who has not noticed you.
 `LEDGE` lines in the log say why, which step, and whether he got over it.
 
 ## Stuck on things
@@ -149,9 +159,10 @@ starts his AI afresh after 120, and he picks the same way again. Here, for every
 - **Stuck** = the game sends him somewhere and he pushes (contact sensor, 15 frames or 6 looks in a row), or he stands (0.8 s) or paces with something in his way. `ledge.h` comes first: a step is jumped.
 - **The way round** = A* on the ground round him with the game's line test: cells of 60 cm, 6.6 m each way; no way: again with 38 cm. Other enemies count as obstacles. At most 90 line tests a frame, one search
   at a time. He has got round when he is nearer to where he wanted to go and has 2.5 m of open ground before him. He walks it on the game's own walk (brain +1401 = straight, position 6 = our point).
-- **What the line test does not see** (some doors, others) is learned: a bar across his way where he pushes, wider each time, forgotten after 15 s.
-- **No way**: without the learned bars, then without the other enemies (he queues). Still none: he does not push for 1 to 5 s; at once again when it opens or he wants to go elsewhere.
+- **What the line test does not see** (some doors, others) is learned: a bar across his way where he pushes, wider each time, forgotten after 15 s. Only when he really pushes there: while he still turns (more than 50 degrees off his nose) or has not set out, nothing is learned (`UsNotYet`, 2 s at the most).
+- **No way**: without the learned bars, then without the other enemies (he queues); on the way: once more with the last bar only, and if only others close it he keeps his way and waits behind them. Still none: he does not push for 1 to 5 s; at once again when it opens or he wants to go elsewhere.
 - Not for bosses, flyers and rollers, nor in an entrance. `UNSTICK` lines in the log.
+- Times here and at ledges are play time (`AiPlay`, `ai_host.h`): a frame that hangs counts 0.1 s.
 
 ## What enemies see, and how long they stay on you
 
@@ -167,9 +178,9 @@ What the mod does, four times a second, for ordinary enemies:
 
 - **After you** = he knows you, you are within 15 m and nothing is between you (an ambush: from its first moment). Then `+570` is kept at two seconds, `+1538` at zero, and his territory is 20 m larger. It ends when he has not seen you
   for `HoldSec` (25), you are more than `RangeM` (45) away, he is more than `HomeM` (70) from where it began, or you are within 15 m of a shrine; from then on the game's own rules.
-- **Notices you** when you run (2.5 m/s and more) in front of him within `NoticeM` (12), up to 75 degrees off his nose (85 within 4 m) and 45 degrees up or down, nothing between you, for 0.4 s. Slowly, or behind him: only the game's own
+- **Notices you** when you run (2.5 m/s and more) in front of him within `NoticeM` (12), up to 75 degrees off his nose (85 within 4 m) and 45 degrees up or down, nothing between you, at three looks (0.5 s; one that fails in between does not matter). Slowly, or behind him: only the game's own
   eyes. The game's stealth factor of your gear and arts shortens the distance.
-- **Hears a fight** (`HearFight`): a friend within 8 m has fought you for 1.2 s, you are within 18 m, fewer than four are on you. One after the other, 0.5 to 2 s later.
+- **Hears a fight** (`HearFight`): a friend within 8 m has fought you for 1.2 s, you are within 18 m, fewer than four are on you. One after the other, 0.5 to 2 s later. Whom the game refuses three times (a mount has no eyes of its own) is left alone for 30 s. Nobody is woken while you are dead.
 - Never: bosses (health bar or boss move file, for good once seen), the never-touch files, somebody in his wave entrance, whoever the game makes forget. Rows without sight or with unlimited sight are not touched, so far-away packs
   behave as in the game.
 
@@ -177,14 +188,22 @@ What the mod does, four times a second, for ordinary enemies:
 
 ## Severing Spin
 
-`spin_punish.h` knows the move by its animation (5513) and the skill word of the action row (+0xDC, AC06). It deflects and has armour until frame 65 and hits at 98, 108 and 118. The first part (act 0x6334, after a deflect 0x63F6) ends
-at frame 48, always after 660 ms; the rest is 0x63DA, where the controller's frame counter (+0x78) starts at 0 again: animation frame = counter + 48. While a swing that starts now would still land in the deflect, nobody starts one (`g_if_safe`). Then up to two enemies (three when four or more are near) within 5 m go into their own fast poke (`RpnFastPoke`), each
-started so that it lands at frame 78 or 84 (`SpNow`), without waiting for an attack turn. `ChancePct` for each, `RepeatPct` more for every spin of the last 20 s. `DodgePct` of the others within 4.5 m dodge 0.12 to 0.33 s before the blow. Not: who is in a hit reaction, on the floor, out of Ki, in a move of his own, a
-mage, or a boss with a deflect or evade of his own. Log: `SPINPUNISH`; the line at the end of a spin counts what everybody near did and why not.
+`spin_punish.h` knows the move by its animation (5513) and the skill word of the action row (+0xDC, AC06). The first part (act 0x6334, after a deflect 0x63F6) ends at frame 48, always after 660 ms; the rest is 0x63DA, where the
+controller's frame counter (+0x78) starts at 0 again: animation frame = counter + 48. At frame 28 to 38 it has a contact hit without damage, a ball of 0.9 m in front of the player; it deflects and has armour until frame 65; the
+blows come at 98, 108 and 118, 4.5 m round him; he is free again at frame 140. While a swing that starts now would still land in the deflect, nobody starts one (`g_if_safe`). Each enemy who is free, in this order:
+
+1. within 2.3 m at the start: a dodge at once, out of the contact hit (`SpDuckNow`, `DodgePct`);
+2. a fast poke that lands at frame 78 or 84 (`SpNow`), two at once, three when four or more are near, `ChancePct` each. Only a move that reaches: not from further than 40 cm beyond where he usually begins it himself (`SpReach`;
+   the learned table holds where moves are begun, not how far they hit). 380 ms after a dodge of ours he may go on from it;
+3. within 4.5 m, 0.12 to 0.33 s before the blow: a dodge (`SpDodgeNow`);
+4. a hit that lands from frame 125 on, when the last blow is over and the player cannot move yet, up to 0.5 s after the move (`SpAfterNow`). Also a longer attack he has been seen beginning from that distance (`SpFits`).
+
+No attack turn is needed for these. `RepeatPct` more on every chance for each spin of the last 20 s. Not: who is in a hit reaction, on the floor, out of Ki, in a move of his own, a mage, or a boss with a deflect or evade of his own.
+Log: `SPINPUNISH`, one line at the end of each spin; `Log = 1`: `SPINTRACE`, every change of act of everybody within 9 m, and the HP the player lost.
 
 ## Ambushes
 
-Fights of the mod's own on empty ground of the open field, in two to five waves (48 of them, `wave_show.h`; humans and yokai may mix there).
+Fights of the mod's own on empty ground of the open field, in two to five waves (54 of them, `wave_show.h`; humans and yokai may mix there).
 
 - **Ambushes first.** After every load, rest, death or warp the places are chosen before any group decides about added enemies (`AbChoose`, called by `AbTick` or by the first group that rolls).
   `ambush_zones_gen.h` lists 635 places somebody can walk to, on five maps (`tools/gen_ambush_zones.py`: pickups, plants, routes and enemies of the game, and the ground between them). A random
@@ -217,17 +236,22 @@ Fights of the mod's own on empty ground of the open field, in two to five waves 
   "who is there" reaction, and again if he loses you within 40 m. The attack turns then call them like everybody else. `WAVES <who> knows you after N ms` in the log.
 - **The next wave** comes when the last one is half dead (or dead, or the first enemy is hurt enough) and in most fights after 10 to 40 s anyway (`sec`), so waves overlap. Never more than 7 of a fight live at once (`WS_LIVE`): a wave waits for room. `WS_BOSS` in the table = one of the human field bosses, under the same rule of 3 within 100 m.
 - **The end**: you rest (`rest.h`), a load, 60 m away from everybody for 8 s, or the game takes everybody away while they live. Then no further wave comes.
-- **Every fight comes complete**, also where nearly everybody is dead: see "several on one owner" below. All 48 come once before one repeats. Log: `AMBUSH`, `WAVES`.
+- **Every fight comes complete**, also where nearly everybody is dead: see "several on one owner" below. All 54 come once before one repeats. Log: `AMBUSH`, `WAVES`.
 
 **A rest has no load screen**: the game takes every enemy away when the kneeling action (0x2332, at a new shrine 0x2788 right after 0x5A8) begins and deals its own anew. `rest.h` watches that action; the
 groups, the queue, the ambushes, the second winds and a running wave fight all start over then (`RestNew`). Nothing is decided for 2.5 s (the old enemies still stand there), and whoever of ours the game left
 standing is removed after 1.2 s (`AiSpawnSweep`). Nothing else counts as a rest. A live count that jumps is no sign: they walk back into the circle. Nor are enemies of the game that are gone alive:
 it puts them away at the edge of its range, also in the middle of a fight (until 2026-12-24 that made us remove our own, twice). A load is seen in its first frame. A spawn that waits for its ground stays queued when you walk away, and goes when its group starts over.
 
-**Somebody is below the ground** (`clip_tick.h`, 4 times a second, everybody of ours within 60 m): no ground under him and some over his head for a second = taken away and put on another spot in his first 15 s, only logged
-later (`CLIP`).
+**Somebody is below the ground** (`clip.h`, `clip_tick.h`, 4 times a second, everybody of ours within 90 m, at any time): no ground under him and some over his head; or his feet 60 cm and more in it; or, just come,
+2 m and more under his place with ground over his head. He is taken away and comes again (`CLIP`, `elite.h` ElFell): a yokai with the wave entrance at his place in the group, or 6.5 m from you when he knew about you;
+humans have no entrance and run in from 20 m behind you, or come out of your sight when nobody knew about you. No ground for that within 10 s: the ordinary way. An elite keeps his kind and HP setting.
 
 **Somebody falls through the floor** (6 m below his spot within 3 s): once again, then another enemy of his kind takes his place (`PlInstead`); in an ambush at once.
+
+**Somebody has no place yet** (height 0 while the spot asked for is higher than 6 m): the game made him, but has not put him anywhere. Seen with three ninjas only (168877 claws, 317568 tonfa, 268122 cestus), nearly always more
+than 50 m away; that is no fall. He gets 2 s (`EnPlace`, `enemies_calc.h`). Then he is taken away, another enemy of his kind comes at once on the same spot, and his kind is not asked for beyond 45 m again in this session (`ElSlow`).
+`Nioh3Bosses.log`: `has its place now` / `still no place in the world`.
 
 **Who decides what a group is**: quest NPCs and summoned helpers (`npc_keys_gen.h`, from `deny_keys.h`) are no members. Where the game itself mixes humans and yokai, the larger half decides.
 
@@ -236,7 +260,8 @@ later (`CLIP`).
 The tick runs on the game thread, every frame. Rules that keep it cheap:
 
 - Walk the characters with `RxNear` (living enemies within so many cm) unless you need all of them. The list, "is he a living enemy" and the distances are read once per frame (`RxFrame`); somebody
-  far away is not read again before he could be near. Hooks may run on other threads: they do not use these caches.
+  far away is not read again before he could be near. The game's AI runs on another thread than the tick (the log says so: `FLANK threads`), so the hooks may only read what the tick has published:
+  they do not use these caches, and `RxFileOf` outside of the tick only returns the move file that is known already (`RxFileSeen`), it never works one out.
 - No file access on the game thread: the log, the ini and the learned moves have threads of their own.
 - The game's line test costs about 3 us. A search for a spawn spot runs over some frames (`ScStart` / `ScStep`), the ground check of an ambush half a direction a frame.
 - Ask the cheap questions (distance) before the dear ones (whose move file, is he ours).

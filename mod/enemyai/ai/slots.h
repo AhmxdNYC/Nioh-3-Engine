@@ -5,6 +5,7 @@
 // his ran out because he could not reach you, or he was let go far away and is near now - has to ask again. Shots from range and one grab come on top.
 // Pure (tests/ai/slots_test.c); the game side is group_ai.h (the two hooks) and slots_tick.h (measuring, calling, the log).
 #pragma once
+#include <math.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -108,7 +109,7 @@ static int SlMay(SlTab* t, const SlCfg* g, uint64_t c, uint64_t now, int take) {
     return 1;
 }
 
-static float SlDeg(float a, float b) { float d = a - b; while (d > 180.0f) d -= 360.0f; while (d < -180.0f) d += 360.0f; return d < 0 ? -d : d; }
+static float SlDeg(float a, float b) { float d = a - b; d = remainderf(d, 360.0f); return d < 0 ? -d : d; }
 // who is next: who waits longest, stands on your flank, comes from another side than the ones attacking, is near; a boss before the others
 static int SlScore(const SlTab* t, const SlCfg* g, const SlE* e, int backTurned, uint64_t now) {
     int s = 0; const uint64_t w = e->wantT ? SlSince(now, e->wantT) : 0;

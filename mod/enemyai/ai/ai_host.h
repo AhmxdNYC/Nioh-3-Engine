@@ -46,6 +46,10 @@ static const N3GameStateApi* AiGameState(void) { return (const N3GameStateApi*)A
 // ---- GameState: the game's stop bytes, live. bit 0 = the mission deals its enemies anew, bit 2 = loading (rest, death, warp, reload) ----
 #define AI_STOP_REDEAL 0x1
 static int AiStop(void) { const N3GameStateApi* g = AiGameState(); return g ? g->stop_flags() : -1; }   // -1 = unknown
+// time as the enemies live it: it goes on by 0.1 s a frame at the most. While a frame hangs nobody walks, so "he gets nowhere for 0.7 s" must not count it (ledge_tick.h, unstick_tick.h; 2026-12-26). Read by the game's AI too
+static volatile LONG64 g_ai_play;
+static ULONGLONG AiPlay(void) { return (ULONGLONG)g_ai_play; }
+static void AiPlayTick(void) { static ULONGLONG t; const ULONGLONG n = GetTickCount64(), d = n - t; g_ai_play = t ? g_ai_play + (LONG64)(d > 100 ? 100 : d) : (LONG64)n; t = n; }
 static int AiLoading(void) { const int f = AiStop(); return f >= 0 && (f & N3GS_STOP_LOADING); }
 // a Training / Boss Match session runs (Core ctx key, session_ctx.h): no spawn of ours in it
 static int AiSession(void) {
@@ -121,7 +125,8 @@ static int AiHookCall(void** slot, uint8_t* site, void* detour, const char* what
 // ---- Summon service: one enemy at a time (elite.h plans, the tool builds). AiSpawn queues; AiSpawnPoll reports the handle as soon as the
 // game took it, then watches the last ones for a fall through the floor (the tool has deleted those already). ----
 static int g_ai_ids[96], g_ai_idw;   // everybody of ours the game took since the last load or rest (as many as the tool keeps)
-static struct { int id; uint32_t h; ULONGLONG t; } g_ai_sp[8]; static int g_ai_spw, g_ai_cur;   // g_ai_cur: the id being built, 0 = none
+enum { AI_NSP = 48 };   // so many may be on the way at once: one that has no place yet is watched for 2 s, and ten others come in a second
+static struct { int id; uint32_t h; ULONGLONG t; } g_ai_sp[AI_NSP]; static int g_ai_spw, g_ai_cur, g_ai_noplace;   // g_ai_cur: the id being built, 0 = none; g_ai_noplace: the one fell() is told about never got a place in the world (he did not fall)
 static int AiSpawn(uint32_t chr, const float p[3], float yaw) {
     const N3SummonApi* s = AiSummon(); N3EnemyReq r; int id = 0; if (!s || g_ai_cur) return 0;
     memset(&r, 0, sizeof r); r.size = sizeof r; r.chr = chr; r.flags = N3_EF_FLOOR; memcpy(r.pos, p, 12); r.yaw = yaw; snprintf(r.owner, sizeof r.owner, "%s", AI_TAG);
@@ -132,12 +137,12 @@ static void AiSpawnPoll(void (*done)(uint32_t handle, uint32_t owner), void (*fe
     const N3SummonApi* s = AiSummon(); if (!s) return;
     if (g_ai_cur) {
         N3EnemyInfo i; memset(&i, 0, sizeof i); i.size = sizeof i; const int ok = s->enemy_info(g_ai_cur, &i);
-        if (ok && i.handle) { const int k = g_ai_spw++ & 7; g_ai_sp[k].id = g_ai_cur; g_ai_sp[k].h = i.handle; g_ai_sp[k].t = GetTickCount64(); g_ai_ids[g_ai_idw++ % 96] = g_ai_cur; g_ai_cur = 0; done(i.handle, i.owner_placement); }
+        if (ok && i.handle) { const int k = g_ai_spw++ % AI_NSP; g_ai_sp[k].id = g_ai_cur; g_ai_sp[k].h = i.handle; g_ai_sp[k].t = GetTickCount64(); g_ai_ids[g_ai_idw++ % 96] = g_ai_cur; g_ai_cur = 0; done(i.handle, i.owner_placement); }
         else if (!ok || i.state != N3_BS_LOADING) { g_ai_cur = 0; done(0, 0); }
     }
-    for (int k = 0; k < 8; ++k) if (g_ai_sp[k].id) {
+    for (int k = 0; k < AI_NSP; ++k) if (g_ai_sp[k].id) {
         N3EnemyInfo i; memset(&i, 0, sizeof i); i.size = sizeof i; const int ok = s->enemy_info(g_ai_sp[k].id, &i);
-        if (ok && i.state == N3_BS_FAILED && i.why == N3_EW_FELL) { g_ai_sp[k].id = 0; fell(g_ai_sp[k].h); }
+        if (ok && i.state == N3_BS_FAILED && i.why == N3_EW_FELL) { g_ai_sp[k].id = 0; g_ai_noplace = i.y == 0.0f; fell(g_ai_sp[k].h); g_ai_noplace = 0; }
         else if (!ok || GetTickCount64() - g_ai_sp[k].t > 9000) g_ai_sp[k].id = 0;   // 4 s to appear + 3 s on the floor
     }
 }

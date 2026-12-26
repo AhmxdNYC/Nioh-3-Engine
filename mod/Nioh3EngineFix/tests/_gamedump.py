@@ -1,12 +1,12 @@
 r"""_gamedump.py - the decrypted game images the offline tests read, and how a test finds its place in each of them.
 
-    for img in dumps(sys.argv[1:]): ...      3.00.02, 3.00.01 and 2.02, those that are there; none = [] and "SKIP: dumps not found"
+    for img in dumps(sys.argv[1:]): ...      3.01.01, 3.00.02, 3.00.01 and 2.02, those that are there; none = [] and "SKIP: dumps not found"
                                              (fastrel then reports SKIP, never PASS; a failed check still fails)
     img.grva(0x435016)                       a rvas.json address (its key is the 2.02 address) on this version: the key itself on 2.02, its
                                              pattern on the others, like the mod's Grva()
     img.site("SNY1")                         a patches.json site by its pattern
 
-Paths: dump files given as arguments (any order, the version is read from the file), else NIOH3_DUMP_30002, NIOH3_DUMP_30001 and
+Paths: dump files given as arguments (any order, the version is read from the file), else NIOH3_DUMP_30101, NIOH3_DUMP_30002, NIOH3_DUMP_30001 and
 NIOH3_DUMP_202, else the usual folders. In a dump a file offset is the address. The dumps are private: never commit or upload one.
 """
 import json
@@ -19,8 +19,9 @@ import sys
 
 EF = pathlib.Path(__file__).resolve().parent.parent
 REPO = EF.parent.parent
-VERSIONS = {0x6B223E95: "3.00.02", 0x6B1FC343: "3.00.01", 0x6AA7C106: "2.02"}
+VERSIONS = {0x6B2D0427: "3.01.01", 0x6B223E95: "3.00.02", 0x6B1FC343: "3.00.01", 0x6AA7C106: "2.02"}
 USUAL = {
+    "NIOH3_DUMP_30101": [],
     "NIOH3_DUMP_30002": [pathlib.Path(r"D:\nioh3-re\exe-dlc2-30002\Nioh3.dump.exe")],
     "NIOH3_DUMP_30001": [pathlib.Path(r"D:\nioh3-re\exe-dlc2-day1\Nioh3.dump.exe")],
     "NIOH3_DUMP_202": [REPO / "re" / "Nioh3.dump.exe", pathlib.Path(r"D:\nioh3-re\exe-baseline-pre-dlc2-e22c4a63\Nioh3.dump.exe")],

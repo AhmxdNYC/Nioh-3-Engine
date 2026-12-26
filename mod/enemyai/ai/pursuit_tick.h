@@ -4,17 +4,18 @@
 enum { PQ_N = 48, PQ_HOLD = 120 };   // 120 of the AI's sixtieths: two seconds after the last top-up the game's own rules are back
 static int g_pq_enable = 1, g_pq_hold = 25000, g_pq_near_on = 1, g_pq_hear_on = 1, g_pq_ready; static float g_pq_range = 4500.0f, g_pq_home = 7000.0f, g_pq_reach = 1200.0f;
 static uint32_t g_pq_keep, g_pq_off, g_pq_ret, g_pq_row, g_pq_st, g_pq_stbit;   // offsets, read from the game's code
-typedef struct { uint64_t c, who, seen, began, near_, hear; PqHold h; int boss, told; } PqMem;
+typedef struct { uint64_t c, who, seen, began, near_, hear, noT; PqHold h; int boss, looks, no; } PqMem;   // near_: the last look at which you ran past him, looks: how many; no, noT: the game did not take it
 static PqMem g_pq_m[PQ_N]; static volatile LONG64 g_pq_sel[PQ_N]; static LONG g_pq_n[6]; static LONG g_pq_nnear, g_pq_nhear;
 static float (*o_pq_terr)(uint64_t sel);
 static float h_pq_terr(uint64_t sel) { const float r = o_pq_terr(sel); if (r > 0 && g_pq_enable) for (int i = 0; i < PQ_N; ++i) if ((uint64_t)g_pq_sel[i] == sel) return PqTerritory(r); return r; }
 static void PqInstall(void) {
-    if (!g_pq_enable) return; AiPat P[6] = {{"48 8B C4 48 89 58 08 48 89 70 10 57 48 83 EC 70 83 B9 ?? ?? 00 00 00 48 8B F1"} /* how fast he forgets */, {"39 B7 ?? ?? 00 00 7E 12 33 D2 48 8B CF E8 ?? ?? ?? ?? 8B 07 29 87"} /* he is made to forget */,
+    if (!g_pq_enable) return; AiPat P[7] = {{"48 8B C4 48 89 58 08 48 89 70 10 57 48 83 EC 70 83 B9 ?? ?? 00 00 00 48 8B F1"} /* how fast he forgets */, {"39 B7 ?? ?? 00 00 7E 12 33 D2 48 8B CF E8 ?? ?? ?? ?? 8B 07 29 87"} /* he is made to forget */,
         {"44 89 A6 ?? ?? 00 00 45 33 C0 48 8B CE 41 8D 50 06 E8 ?? ?? ?? ?? 84 C0"} /* time away from home */, {"48 8B 45 08 8B 88 ?? ?? 00 00 41 3B 49 04"} /* his row of sight */,
-        {"48 8B 8F A0 03 00 00 48 85 C9 74 15 8B 81 ?? ?? 00 00 48 0F BA E0 0F 72 29 F3 0F 59 B1 ?? ?? 00 00"} /* how well you hide */, {"40 53 48 83 EC 30 48 8B D9 0F 29 74 24 20 48 8B 49 08 BA 01 00 00 00 0F 57 F6 E8 ?? ?? ?? ?? 48 85 C0 75 05 0F 57 C0"} /* his territory */};
-    AiFind(P, 6); uint32_t* const o[4] = {&g_pq_keep, &g_pq_off, &g_pq_ret, &g_pq_row}; static const uint8_t at[4] = {18, 2, 3, 6}; int ok = 1;
+        {"48 8B 8F A0 03 00 00 48 85 C9 74 15 8B 81 ?? ?? 00 00 48 0F BA E0 0F 72 29 F3 0F 59 B1 ?? ?? 00 00"} /* how well you hide */, {"40 53 48 83 EC 30 48 8B D9 0F 29 74 24 20 48 8B 49 08 BA 01 00 00 00 0F 57 F6 E8 ?? ?? ?? ?? 48 85 C0 75 05 0F 57 C0"} /* his territory */, {"40 53 48 83 EC 20 48 8B D9 C6 81 ?? ?? ?? ?? 01 E8 ?? ?? ?? ?? F3 0F 11 83 ?? ?? ?? ??"} /* who asks for it: game 3.1.1 rewrote the function itself */};
+    AiFind(P, 7); uint32_t* const o[4] = {&g_pq_keep, &g_pq_off, &g_pq_ret, &g_pq_row}; static const uint8_t at[4] = {18, 2, 3, 6}; int ok = 1;
     for (int i = 0; i < 4; ++i) { if (P[i].hits == 1) memcpy(o[i], P[i].at + at[i], 4); if (*o[i] < 0x10 || *o[i] > 0x4000) *o[i] = 0; } if (P[4].hits == 1) { memcpy(&g_pq_stbit, P[4].at + 14, 4); memcpy(&g_pq_st, P[4].at + 29, 4); if (g_pq_st > 0x10000 || g_pq_stbit > 0x10000) g_pq_st = 0; }
     ok = g_pq_keep && g_pq_off; if (!ok) { g_pq_enable = 0; Log("PURSUIT off: the game's target list is not what it was on the known version"); return; }
+    if (P[5].hits != 1 && P[6].hits == 1) { P[5].hits = 1; P[5].at = (const uint8_t*)AiRel(P[6].at + 16); }
     if (P[5].hits == 1) { static const uint8_t s[14] = {0x40, 0x53, 0x48, 0x83, 0xEC, 0x30, 0x48, 0x8B, 0xD9, 0x0F, 0x29, 0x74, 0x24, 0x20}; AI_HOOK(o_pq_terr, P[5].at, s, 9, h_pq_terr, "PURSUIT his territory"); }
     if (!g_pq_row || !g_pq_st || !g_rx_wake) g_pq_near_on = g_pq_hear_on = 0;
     g_pq_ready = 1; Log("PURSUIT on: once he fights you he stays on you for %d s without seeing you, up to %.0f m from you and %.0f m from where it began%s%s; notices you running past within %.0f m: %s, hears a fight beside him: %s", g_pq_hold / 1000, g_pq_range / 100.0f, g_pq_home / 100.0f, g_pq_ret ? "" : " (going home early: not found)", o_pq_terr ? "" : " (territory: not found)", g_pq_reach / 100.0f, g_pq_near_on ? "yes" : "no", g_pq_hear_on ? "yes" : "no"); }
@@ -39,14 +40,17 @@ static __attribute__((noinline)) void PqTick(void) {
         else { g_pq_sel[s] = 0; if (was) { ++g_pq_n[r]; static int nl; if (nl < 300) { ++nl; static const char* const w[6] = {"he forgot you", "", "he has not seen you for too long", "you are too far away", "too far from where it began", "you are at a shrine"}; Log("PURSUIT enemy %p lets go after %.0f s, %.0f m from you: %s", (void*)c, (double)(now - m->began) / 1000.0, q->d / 100.0f, w[r]); } } }
     }
     for (int k = 0; k < PQ_N; ++k) if (!used[k]) { g_pq_sel[k] = 0; if (now - g_pq_m[k].seen > 1500) g_pq_m[k].c = 0; }
-    static ULONGLONG heard;
-    for (int i = 0; i < n && !woke && !safe; ++i) { PqMem* m = &g_pq_m[e[i].s]; uint32_t row = 0xFF; if (e[i].aware || e[i].d > 1800.0f || !(g_pq_near_on || g_pq_hear_on) || !GameRead32(e[i].br + g_pq_row, &row) || !PqOrdinary(row)) continue; float fx = 0, fz = 0; if (!RxRdF(e[i].c + 0x140, &fx) || !RxRdF(e[i].c + 0x148, &fz)) continue;
+    // you are dead: they forget you, and nobody is to notice you any more (log of 2026-12-24: 8 calls after each death)
+    static ULONGLONG heard; { uint64_t cur = 1, max = 0; if (PlayerHp(&cur, &max) && !cur) return; }
+    for (int i = 0; i < n && !woke && !safe; ++i) { PqMem* m = &g_pq_m[e[i].s]; uint32_t row = 0xFF; if (e[i].aware) { m->no = 0; continue; } if ((m->no && now - m->noT < (m->no >= 3 ? 30000u : 700u)) || e[i].d > 1800.0f || !(g_pq_near_on || g_pq_hear_on) || !GameRead32(e[i].br + g_pq_row, &row) || !PqOrdinary(row)) continue; float fx = 0, fz = 0; if (!RxRdF(e[i].c + 0x140, &fx) || !RxRdF(e[i].c + 0x148, &fz)) continue;
         const float dx = pp[0] - e[i].p[0], dz = pp[2] - e[i].p[2], off = fabsf(remainderf(atan2f(dx, dz) - atan2f(fx, fz), 6.2831853f)) * 57.29578f; int why = 0;
-        if (g_pq_near_on && PqNear(hypotf(dx, dz), pp[1] - e[i].p[1], off, speed, hide, g_pq_reach) && PqClear(e[i].p, pp)) { if (!m->near_) m->near_ = now; else if (now - m->near_ >= 400) why = 1; } else m->near_ = 0;
+        if (g_pq_near_on && PqNear(hypotf(dx, dz), pp[1] - e[i].p[1], off, speed, hide, g_pq_reach) && PqClear(e[i].p, pp)) { m->looks = now - m->near_ <= 600 ? m->looks + 1 : 1; m->near_ = now; if (m->looks >= 3) why = 1; }   // three looks; one that failed in between (a post, a hanging frame, you turn) does not start it anew
         if (!why && g_pq_hear_on && hide > 0) { int f = -1; for (int k = 0; k < n && f < 0; ++k) { const PqMem* q = &g_pq_m[e[k].s]; if (k != i && q->h.on && e[k].aware && e[k].d <= PQ_FIGHT && PqHears(hypotf(e[k].p[0] - e[i].p[0], e[k].p[2] - e[i].p[2]), e[k].p[1] - e[i].p[1], e[i].d, (int)(now - q->began), fighting) && PqClear(e[k].p, e[i].p)) f = k; }
             if (f < 0) m->hear = 0; else if (!m->hear) m->hear = now + 500 + (e[i].c >> 6) % 1500; else if (now >= m->hear && now - heard >= 600) { why = 2; heard = now; } }
-        if (!why) continue; m->near_ = m->hear = 0; woke = 1; const int ok = RxWake(e[i].c); ++*(why == 1 ? &g_pq_nnear : &g_pq_nhear);
-        static int nl; if (nl < 300) { ++nl; Log("PURSUIT enemy %p notices you (%s), %.0f m, %.0f deg off his nose%s", (void*)e[i].c, why == 1 ? "you run past him" : "a fight beside him", e[i].d / 100.0f, off, ok ? "" : ", the game does not take it yet"); } }
+        if (!why) continue; m->near_ = m->hear = 0; m->looks = 0; const int ok = RxWake(e[i].c);
+        if (!ok) { ++m->no; m->noT = now; heard = 0; if (m->no != 1 && m->no != 3) continue; } else { m->no = 0; woke = 1; ++*(why == 1 ? &g_pq_nnear : &g_pq_nhear); }   // refused = he has no eyes of his own (the mount of a rider) or looks at somebody else: he must not take the turn of the others
+
+        static int nl; if (nl < 300) { ++nl; Log("PURSUIT enemy %p notices you (%s), %.0f m, %.0f deg off his nose%s", (void*)e[i].c, why == 1 ? "you run past him" : "a fight beside him", e[i].d / 100.0f, off, ok ? "" : m->no >= 3 ? ", the game does not take it: left alone for 30 s" : ", the game does not take it yet"); } }
     static ULONGLONG said; static LONG was2; if (now - said > 60000) { said = now; const LONG a = g_pq_n[1] + g_pq_nnear + g_pq_nhear; if (a != was2) Log("PURSUIT so far: %ld after you; let go: %ld not seen, %ld far, %ld from home, %ld shrine; noticed: %ld running past, %ld a fight beside them", g_pq_n[1], g_pq_n[2], g_pq_n[3], g_pq_n[4], g_pq_n[5], g_pq_nnear, g_pq_nhear); was2 = a; }
 }
 static void PqLoadIni(const char* ini) {

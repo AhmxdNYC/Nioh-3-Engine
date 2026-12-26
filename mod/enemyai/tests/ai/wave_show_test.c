@@ -20,6 +20,6 @@ int main(void) {
     CK(!WsDue(WS_TIME, 0, 3, 3, 0, 3, 8, 7999) && WsDue(WS_TIME, 0, 3, 0, 0, 3, 8, 8000) && WsDue(WS_TIME, 0, 3, 3, 0, 3, 8, 0) && !WsDue(WS_TIME, 0, 3, 2, 0, 3, 8, 0));   // by the clock alone; nobody of the wave ever stood: at once
     CK(WsWaves(&kWs[37]) == 5 && WsCount(&kWs[37], -1) == 14 && WsMost(&kWs[37]) == WS_LIVE);
     for (int n = 1; n <= 6; ++n) for (int k = 0; k < n; ++k) { float a, d, a0 = 0; WsFront(k, n, 0, 600, &a, &d); CK(fabsf(a) <= 40.0f && d >= 700 && d <= 1400); if (k) { WsFront(k - 1, n, 0, 600, &a0, &d); CK(a - a0 >= 14.0f); } WsFront(k, n, 1, 1800, &a, &d); CK(d == 1200.0f); }   // the first wave: all of them in the picture
-    CK(WsWhich("TEST 1") == 1 && WsWhich("test11") == 11 && WsWhich(" Test 7 ") == 7 && WsWhich("TEST 0") == 0 && WsWhich("TEST") == -1 && WsWhich("TEST 48") == 48 && WsWhich("TEST 49") == -1 && WsWhich("TEST 1x") == -1 && WsWhich("W1RJ-HS34-6ADR") == -1 && WsWhich("") == -1);
+    CK(WsWhich("TEST 1") == 1 && WsWhich("test11") == 11 && WsWhich(" Test 7 ") == 7 && WsWhich("TEST 0") == 0 && WsWhich("TEST") == -1 && WsWhich("TEST 54") == 54 && WsWhich("TEST 55") == -1 && WsWhich("TEST 1x") == -1 && WsWhich("W1RJ-HS34-6ADR") == -1 && WsWhich("") == -1);
     printf(fails ? "wave_show_test: %d FAILED\n" : "wave_show_test: OK\n", fails); return fails != 0;
 }

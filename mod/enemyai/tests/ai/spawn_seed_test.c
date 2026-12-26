@@ -46,7 +46,7 @@ int main(void) { BlSet(BL_DEFAULT, 0, 0);   // as the map comes: the blacklist c
     // worlds
     CK(SdWorld(12345, A)); CK(SdWorld(12345, C) && !memcmp(A, C, sizeof A)); CK(SdWorld(12346, C) && memcmp(A, C, sizeof A));
     printf("world 12345: %016llX\n", (unsigned long long)Hash(A));
-    CK(Hash(A) == 0x647C236EB16E8C04ull);   // FAILS = world codes now give other enemies than the released map version: raise SD_VER and put the new number here
+    CK(Hash(A) == 0xED3AED60616F08C7ull);   // FAILS = world codes now give other enemies than the released map version: raise SD_VER and put the new number here
     long adds = 0, bosses = 0, some = 0, hum = 0, sq = 0, cas = 0, dlc = 0, worlds = 40;
     for (int w = 0; w < worlds; ++w) { CK(SdWorld(SdMix((uint64_t)w), A));
         for (int i = 0; i < SD_NGROUP; ++i) { const SdGroup* g = &kSdGroup[i]; const SdAns* a = &A[i]; const int map = kSdTabMap[g->tab], base = SdBase(g->owner, map); some += a->na[0] || a->na[1] || a->nb;
