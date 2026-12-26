@@ -236,6 +236,7 @@ static int XwStart(ArenaRow* r, int claimed) {
     CellSkipOpen(r);  // before the request: it may already ask for cells synchronously
     Log("XWORLD %s (%s)%s: world 0x%02X -> 0x%02X, WarpOtherWorld start %u journey %u mode %u requested", r->id, r->name, claimed ? "" : " PREWARM (menu opened, not claimed yet)", CurWorld(), r->world, r->start, journey, mode);
     g_ps_row = r; XsStart(r->id, r->world); g_ps_row = 0;
+    HsAsked(r->start);  // the game makes it his start point: the way home puts his own back
     ((void (*)(uint8_t, uint8_t, uint32_t, uint32_t, void*))GrFn(0x22399B8))(r->world, journey, r->start, mode, prm);
     if (g_cfg_xforce && claimed) { XwCentre(r, 0); Log("XFORCE %s: stream centre -> arena point %.0f %.0f %.0f at the click (old world 0x%02X not waited on)", r->id, r->p[0], r->p[1], r->p[2], oW); }
     if (g_cfg_xpre && g_cfg_xpre_after) { g_xw.preDeferred = 1; Log("XWORLD %s: boss resource request deferred until the world has switched (CrossWorldPreloadAfterSwitch)", r->id); }
@@ -305,7 +306,7 @@ static void XrTick(void) {
     }
     if (g_xr.watch && run > 660000) { Log("XWORLD return watch: gave up after 10 min of game time (world 0x%02X, home 0x%02X)", CurWorld(), g_xr.world); g_xr.active = 0; return; }
     if (CurWorld() != g_xr.world || !PlayerChar() || StageState() != 5 || st[2]) { g_xr.tSeen = 0; return; }
-    if (!g_xr.tSeen) { g_xr.tSeen = now; Log("XWORLD return: home world 0x%02X reached (+%lu ms wall, %lu ms game time, %lu ms stopped)%s", g_xr.world, now - g_xr.t0, run, g_xr.paused, g_xr.watch ? " [watch]" : ""); }
+    if (!g_xr.tSeen) { g_xr.tSeen = now; HsPutBack(1, "home world loaded"); Log("XWORLD return: home world 0x%02X reached (+%lu ms wall, %lu ms game time, %lu ms stopped)%s", g_xr.world, now - g_xr.t0, run, g_xr.paused, g_xr.watch ? " [watch]" : ""); }
     if (now - g_xr.tSeen < 700) return;
     { uint64_t n, r, f, q, m; if (CellStats(&n, &r, &f, &q, &m) && n && r < n && now - g_xr.tSeen < 25000) { if (r != g_xr.lastR || !g_xr.tCell) { g_xr.lastR = r; g_xr.tCell = now; } if (now - g_xr.tCell < 4000) return; Log("XWORLD return: %llu/%llu cells loaded, no progress for 4 s: putting the player back now", (unsigned long long)r, (unsigned long long)n); } }  // xworld-return-1790: the far cells stalled (7/11 for minutes), the spot's cells are in  // put the player back only once the old world's cells (collision) are loaded, not into a half-loaded world
     if (g_xr.watch) {
@@ -335,6 +336,7 @@ static void XwCancelTick(DWORD now) {
     Log("XWORLD cancel: prewarm landed in 0x%02X, returning to world 0x%02X start %u (WarpOtherWorld)", CurWorld(), g_xw.oWorld, g_xr.start);
     XwAbort("prewarm cancelled");
     g_ps_row = 0; XsStart("XCANCEL", g_xr.world); g_xs.maxMs = 180000;  // xworld-return-1790
+    HsAsked(g_xr.start);
     ((void (*)(uint8_t, uint8_t, uint32_t, uint32_t, void*))GrFn(0x22399B8))(g_xr.world, g_xw.oJourney, g_xr.start, g_xw.oMode, prm);
 }
 static ArenaRow g_rm_row; static void RmLanded(void);  // trips_run_move.h

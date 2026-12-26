@@ -70,6 +70,7 @@ static uint32_t NativeEntrySequenceLive(const ArenaRow* r) {
     }
     return 0;
 }
+#include "../common/put_camera.h"  // PcWarp: the put, and the camera comes along when it is far away
 static int g_native_fallback, g_native_roster;
 static int NativeMissionRow(const ArenaRow* r) { return r && r->mission && r->id[0] != 'S' && !g_native_roster; }
 // human #121995: a Training page 'Train in a boss arena' pick goes to the boss's arena (arena swap in place / cross-world switch) as a Practice
@@ -345,7 +346,7 @@ static void EnterTick(void) {
                 Log("ENTER %s: player falling at %.0f %.0f %.0f (target y %.0f); back to last solid spot %.0f %.0f %.0f", r->id, cur[0], cur[1], cur[2], g_en.target[1], g_en.safe[0], g_en.safe[1], g_en.safe[2]);
                 g_en.fell = 1;
                 if (g_en.anchored) g_en.anchored = 0; // hazard recovery must not warp back onto this stand
-                if (Warp(g_en.safe[0], g_en.safe[1], g_en.safe[2], g_en.safe[3], 1)) { EnterTarget(g_en.safe, g_en.safe[3]); g_en.tWarp = now; }
+                if (PcWarp(g_en.safe[0], g_en.safe[1], g_en.safe[2], g_en.safe[3])) { EnterTarget(g_en.safe, g_en.safe[3]); g_en.tWarp = now; }
                 return;
             }
             if (!g_en.tStable || fabsf(cur[1] - g_en.stableY) > 20.0f) { g_en.tStable = now; g_en.stableY = cur[1]; }
@@ -370,7 +371,7 @@ static void EnterTick(void) {
         if (nativePlacement && NativeBossReady(r, nativePlacement)) {
             // #88516: a door-waiting script owns the player's arrival (its own warp); never stand the player from row data there.
             if (!g_en.anchored && g_en_doorMission != r->mission && !NativeEntryBoxFor(r) && NativeAnchorPoint(r, g_en.anchor) &&
-                Warp(g_en.anchor[0], g_en.anchor[1], g_en.anchor[2], g_en.anchor[3], 1)) {
+                PcWarp(g_en.anchor[0], g_en.anchor[1], g_en.anchor[2], g_en.anchor[3])) {
                 g_en.anchored = 1; g_en.nudged = 1; g_en.moved = 1; g_en.tWarp = now; EnterTarget(g_en.anchor, g_en.anchor[3]);
                 Log("ENTER %s: boss live far from the mission start; stood %d units from placement %u at %.0f %.0f %.0f", r->id, g_cfg_bossdist, nativePlacement, g_en.anchor[0], g_en.anchor[1], g_en.anchor[2]);
                 return;
@@ -407,7 +408,7 @@ static void EnterTick(void) {
             float dx = r->b[0] - r->p[0], dz = r->b[2] - r->p[2], d = sqrtf(dx * dx + dz * dz);
             if (g_cfg_bossdist > 0 && d > g_cfg_bossdist) {
                 float k = g_cfg_bossdist / d, pp[4]; pp[0] = r->b[0] - dx * k; pp[1] = r->b[1] + 50.0f; pp[2] = r->b[2] - dz * k; pp[3] = atan2f(dx, dz) * 57.2957795f;
-                if (Warp(pp[0], pp[1], pp[2], pp[3], 1)) { g_en.moved = 1; g_en.tWarp = now; EnterTarget(pp, pp[3]); Log("ENTER %s: no boss after 10 s; moved %d units from placement %u, waiting 15 s", r->id, g_cfg_bossdist, r->placement); }
+                if (PcWarp(pp[0], pp[1], pp[2], pp[3])) { g_en.moved = 1; g_en.tWarp = now; EnterTarget(pp, pp[3]); Log("ENTER %s: no boss after 10 s; moved %d units from placement %u, waiting 15 s", r->id, g_cfg_bossdist, r->placement); }
                 else Log("ENTER %s: near-boss move failed", r->id);
             } else Log("ENTER %s: already within %d units of the boss, no move", r->id, g_cfg_bossdist);
             return;
@@ -422,7 +423,7 @@ static void EnterTick(void) {
     if (PlayerPos(g_en.safe)) { g_en.safe[3] = r->p[3]; g_en.safeOk = 1; }  // the mission's own spawn: solid by definition
     const NativeEntryBox* box = g_en.arenaOnly ? 0 : NativeEntryBoxFor(r);  // #107514: never step into a script entry box that starts the boss
     const float* target = box ? box->target : r->p;
-    int w = Warp(target[0], target[1], target[2], target[3], 1);
+    int w = PcWarp(target[0], target[1], target[2], target[3]);
     if (!w) { Log("ENTER %s: arena warp failed; entry cancelled", r->id); g_en.active = 0; g_en.route = 5; return; }
     g_en.warped = 1; g_en.tWarp = now; EnterTarget(target, target[3]);
     if (g_en.arenaOnly) {

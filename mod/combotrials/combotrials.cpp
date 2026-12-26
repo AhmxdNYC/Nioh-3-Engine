@@ -547,6 +547,7 @@ void HandWeapon() {  // the weapon in hand, without waiting for an attack: the m
     g.handAt = now;
     const int w = CtHandWeapon(&g_offs, &tabs);
     if (w < 0) return;
+    g_ctp.weapon = w;  // the page forgets it whenever it is opened
     if (w == g_hand) return;
     g_hand = w;
     if (w != g_weapon) { g_weapon = w; g_ctp.weapon = w; InterlockedIncrement(&g_ver); Log("weapon in hand: %s", AoWeaponName(w)); }

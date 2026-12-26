@@ -154,6 +154,7 @@ static void SvHomeTick(int loading, int paused, int player, uint32_t dt) {
     if (loading || paused || !player || TpRunning() || KgBusy()) return;
     if (!g_svs.asked) {  // what the refill and the gear protection still owe him belongs into this save
         if ((RefillBusy() || g_gd_net.due) && (g_svs.wait += dt) < 65000u) return;
+        HsPutBack(0, "before the save at home"); HsForget();
         g_svs.asked = 1; SwBegin(&g_svs.sw);
     }
     const int r = SwRun(&g_svs.sw);
@@ -171,7 +172,7 @@ static void SvTitle(void) {
     if (over) { g_svs.call = SVC_NONE; memset(&g_sv_title, 0, sizeof g_sv_title); }
     ReleaseSRWLockExclusive(&g_sv_mx);
     if (trip) g_tp_state = TPS_IDLE;
-    if (over) SvOver(0, "the title screen");
+    if (over) { HsForget(); SvOver(0, "the title screen"); }
 }
 static void SvTickIn(void) {
     uint8_t st[5] = {0}; const uint8_t* gs = GameState(); const int gm = gs && SgCopy(st, gs, sizeof st);

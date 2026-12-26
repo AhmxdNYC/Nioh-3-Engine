@@ -40,7 +40,7 @@ int main() {
     g_a[0] = 9; g_a[1] = 9;
     CHECK(api->press(a, 1, s, sizeof s) == N3RESET_DONE && g_a[0] == 5 && g_a[1] == 9 && strstr(s, "1 setting reset"));
     // the whole mod: asks, and only the second press does it. No manifest rows in this fake
-    CHECK(api->press(a, 0, s, sizeof s) == N3RESET_ASK && g_a[1] == 9 && !strcmp(s, "Alpha Mod: 1 setting is not at the default. Press A again to reset it. Hotkeys stay. Your scores stay."));
+    CHECK(api->press(a, 0, s, sizeof s) == N3RESET_ASK && g_a[1] == 9 && !strcmp(s, "Alpha Mod: 1 setting to reset. Press A again. Hotkeys stay. Your scores stay."));
     CHECK(api->press(a, 0, s, sizeof s) == N3RESET_DONE && g_a[1] == 1);
     CHECK(api->press(a, 0, s, sizeof s) == N3RESET_SAME);
     // another mod's press in between: asked again
@@ -57,11 +57,11 @@ int main() {
     DropAsk();
     CHECK(PressMod("ALPHA", nullptr, s, sizeof s) == N3RESET_ASK);  // no rows by that spelling: the menu's list decides, the owner is found
     DropAsk();
-    CHECK(PressMod("Alpha", nullptr, s, sizeof s) == N3RESET_ASK && strstr(s, "Alpha Mod: 2 settings are"));
+    CHECK(PressMod("Alpha", nullptr, s, sizeof s) == N3RESET_ASK && strstr(s, "Alpha Mod: 2 settings to reset"));
     CHECK(PressMod("Gamma", "Gamma Mod", s, sizeof s) == N3RESET_SAME);
 
     // everything: rows 2, the menu 3, Alpha 1, Beta 1 (which cannot save)
-    CHECK(PressAll(s, sizeof s) == N3RESET_ASK && strstr(s, "7 settings of your mods are") && g_rows == 2);
+    CHECK(PressAll(s, sizeof s) == N3RESET_ASK && strstr(s, "7 settings of your mods to reset") && g_rows == 2);
     CHECK(PressAll(s, sizeof s) == N3RESET_PART && !strcmp(s, "6 reset, 1 could not be saved. Try again.") && !g_rows && !g_menu && g_a[0] == 5);
 
     // refused: a run is on. A harmless owner's own page and mod still work
@@ -84,6 +84,8 @@ int main() {
     g_busy = nullptr;
     char q[400];
     resetcalc::SayAsk(q, sizeof q, 999, "A mod with a rather long name 123", nullptr);
+    CHECK(strlen(q) < 160);
+    resetcalc::SayAsk(q, sizeof q, 999, "Roguelike", "Your run code, records, Embers, upgrades and the Fight options stay.");  // the longest one
     CHECK(strlen(q) < 160);
     for (int r = 0; r < 3; ++r) for (int p = 0; p < 3; ++p) for (const char* t = resetcalc::Text(r, p); *t; ++t) CHECK(*t >= 32 && *t < 127);
     // the book is full: refused, nothing written past it

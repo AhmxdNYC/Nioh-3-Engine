@@ -138,6 +138,59 @@ static void Trial(void) {  // Combo Trials
     Reset(); a = g_autos; T->saves_hold("ComboTrials", 1); Pass(3000); N3TripReq r = Rq(BOSS, N3TRIP_F_NATIVE_ONLY, N3TRIP_BOSS_RUSH); CHECK(T->fight_now(&r) == 1 && g_autos == a + 1); g_tn.active = 0; g_tp_state = 0; Where(BOSS, W_TRIP, 0); Pass(60000); CHECK(Lock());
     Where(HOME, W_HOME, 0); Pass(8000); Free(a + 2); Reset();
 }
+// ---- his start point: where Continue puts him. The game's switch into another world writes the point it was asked for into the mission state and into the
+// journey's copy (2.02 223B4E2, 223B517); the save at home has to hold his own again
+enum { SHRINE = 777, ROW_TRIP = 5, ROW_TRIP2 = 6, ROW_HOME = 2058080 };
+static uint32_t g_cslot[0x40]; static uint64_t g_cdb[2]; static int g_sw_n, g_sw_to; static uint32_t g_sw_start; static uint8_t g_sw_j;
+#define P14 (*(uint32_t*)(g_ms + 0x14))
+#define SLOT(i) (g_cslot[0x10 + (i)])
+static void FakeSwitch(uint8_t w, uint8_t j, uint32_t s, uint32_t mode, void* p) { (void)mode; GAME_ALIGNED(p, 16); ++g_sw_n; g_sw_to = w; g_sw_start = s; g_sw_j = j; g_game[0x58A] = 1; }
+static void Lands(void) { g_ms[0x10] = g_sw_j; g_ms[0x11] = (uint8_t)g_sw_to; P14 = SLOT(g_sw_j) = g_sw_start; MIS = 0; Where(0, g_sw_to, 0); }
+static void Tk2(void) { SvTick(); RhTick(); XrTick(); if (g_xw.active && g_xw.cancel) XwCancelTick(GetTickCount()); }
+static void Pass2(uint32_t ms) {
+    for (uint32_t t = 0; t < ms; t += 250) { SvAge(250); OLD(g_xr.tSeen, 250); OLD(g_xr.t0, 250); OLD(g_xr.tCell, 250); OLD(g_rh.t0, 250); OLD(g_rh.tPh, 250); OLD(g_rh.tStable, 250); Tk2(); }
+}
+static uint32_t g_wrote; static void SeeSave(void) { const int s = g_saves; ++g_autos; if (SaveNow() == 1 && g_saves == s + 1) g_wrote = P14; }
+static void StartReset(void) {
+    Attach(); Reset(); HsForget(); memset(&g_xw, 0, sizeof g_xw); memset(&g_xr, 0, sizeof g_xr); memset(&g_rh, 0, sizeof g_rh); memset(&g_homeKeep, 0, sizeof g_homeKeep); g_sw_n = 0; g_wrote = 0; g_home.valid = 0;
+    g_ms[0x10] = 3; g_ms[0x11] = W_HOME; P14 = SHRINE; for (int i = 0; i < 6; ++i) SLOT(i) = 100 + (uint32_t)i; SLOT(3) = SHRINE; Where(0, W_HOME, 0);
+    g_gd_state = GD_OFF; AcquireSRWLockExclusive(&g_sv_mx); snprintf(g_svs.owner, sizeof g_svs.owner, "BossRush"); SvArm(SV_TRIP, BOSS); ReleaseSRWLockExclusive(&g_sv_mx);
+}
+static void Out(int row, int claimed) { memset(&g_xw, 0, sizeof g_xw); const int n = g_sw_n; CHECK(XwStart(&g_rows[row], claimed) == 1 && g_sw_n == n + 1 && g_sw_start == g_rows[row].start); }
+static void Back(void) { g_rh.want = 1; g_fd_alpha = 255; for (int i = 0; i < 40 && g_sw_to != W_HOME; ++i) Pass2(250); CHECK(g_sw_to == W_HOME && g_sw_start == ROW_HOME); Lands(); }  // Return: the switch home asks for the table's row
+static int Mine(void) { return P14 == SHRINE && SLOT(3) == SHRINE && SLOT(0) == 100 && SLOT(1) == 101 && SLOT(5) == 105; }
+static void StartPoint(void) {
+    const uint64_t keep = *(uint64_t*)(B + 0x4751848);
+    Jump(B + 0x1BF7D68, (void*)FakeNop); Jump(B + 0x3B28FC, (void*)FakeNop); Jump(B + 0x22399B8, (void*)FakeSwitch); Jump(B + 0x5B635C, (void*)SeeSave);
+    *(uint64_t*)(B + 0x4751848) = (uint64_t)(uintptr_t)g_cdb; g_cdb[1] = (uint64_t)(uintptr_t)g_cslot; g_cfg_xforce = g_cfg_xpre = 0;
+    g_rows[1].start = ROW_TRIP2; g_rows[1].world = 0xB2; g_rows[2] = g_rows[0]; g_rows[2].mission = 0x43; g_rows[2].world = W_HOME; g_rows[2].start = ROW_HOME; g_nrows = 3;
+    // Boss Rush, Fight now: there and back. Before anything is saved at home it is his again
+    StartReset(); Out(0, 1); Lands(); CHECK(P14 == ROW_TRIP && SLOT(3) == ROW_TRIP); g_xw.active = 0; Pass2(2000); CHECK(!g_wrote && P14 == ROW_TRIP); Back(); CHECK(P14 == ROW_HOME); Tk2(); CHECK(Mine()); Pass2(20000); CHECK(Mine() && g_wrote == SHRINE && !g_hs.due);
+    // one arena after the other: the first is his
+    StartReset(); Out(0, 1); Lands(); g_xw.active = 0; Pass2(500); g_home.valid = 0; Out(1, 1); Lands(); g_xw.active = 0; Pass2(500); g_home.valid = 1; g_home.world = W_HOME; g_home.journey = 3; g_home.mission = 0; Back(); Pass2(20000); CHECK(Mine() && g_wrote == SHRINE);
+    // the menu had opened the world ahead and nobody fought
+    StartReset(); SvSet(SV_OFF); Out(0, 0); Lands(); XwCancel("test"); Tk2(); CHECK(g_sw_n == 2 && g_sw_to == W_HOME); Lands(); Tk2(); CHECK(Mine()); Pass2(3000); CHECK(Mine());
+    // Return while the world still opens
+    StartReset(); Out(0, 1); g_rh.want = 1; Tk2(); Lands(); Pass2(500); CHECK(g_sw_n == 2 && g_sw_to == W_HOME); Lands(); Pass2(20000); CHECK(Mine() && g_wrote == SHRINE);
+    // our way home was given up and he came home later: the last look, right before the save
+    StartReset(); Out(0, 1); Lands(); g_xw.active = 0; Pass2(500); Back(); g_xr.active = 0; Pass2(20000); CHECK(Mine() && g_wrote == SHRINE);
+    // he prayed somewhere else in the meantime: that is his
+    StartReset(); Out(0, 1); Lands(); g_xw.active = 0; Pass2(500); Back(); g_xr.active = 0; P14 = SLOT(3) = 888; Pass2(20000); CHECK(P14 == 888 && SLOT(3) == 888 && g_wrote == 888);
+    // home for a while, prayed, then the next trip: the new one is remembered
+    StartReset(); SvSet(SV_OFF); Out(0, 0); Lands(); XwCancel("test"); Tk2(); Lands(); Pass2(3000); CHECK(Mine() && g_hs.due); P14 = SLOT(3) = 888; Out(0, 1); CHECK(g_hs.start == 888 && g_hs.slot[3] == 888);
+    // he left by himself for another world: nothing of the old one is written there
+    StartReset(); Out(0, 1); Lands(); g_xw.active = 0; g_home.valid = 0; Pass2(500); g_ms[0x11] = 0xC0; P14 = 999; Where(STORY, 0xC0, 0); Pass2(20000); CHECK(P14 == 999 && g_wrote == 999 && !g_hs.due);
+    // no point, or none that can be read: no guess
+    StartReset(); P14 = 0; Out(0, 1); CHECK(!g_hs.due); Lands(); g_xw.active = 0; Back(); Pass2(20000); CHECK(P14 == ROW_HOME);
+    StartReset(); *(uint64_t*)(B + 0x4751848) = 8; Out(0, 1); CHECK(g_hs.due && !g_hs.slots); Lands(); g_xw.active = 0; Back(); Pass2(20000); CHECK(P14 == SHRINE && SLOT(3) == ROW_HOME && g_wrote == SHRINE); *(uint64_t*)(B + 0x4751848) = (uint64_t)(uintptr_t)g_cdb;
+    StartReset(); Out(0, 1); Lands(); { const uint64_t m = g_msm[1]; g_msm[1] = 8; HsPutBack(1, "test"); CHECK(P14 == ROW_TRIP && g_hs.due); g_msm[1] = m; }
+    // a crash or the title in there: no save was written, and the next one loaded is not touched
+    StartReset(); Out(0, 1); Lands(); g_xw.active = 0; { const int d = (int)g_disk; Pass2(5000); CHECK(!SaveNow() && (int)g_disk == d); Now(0, 0, 0, 0); Pass2(3000); CHECK(!g_hs.due && g_sv == SV_OFF); }
+    P14 = ROW_TRIP; g_ms[0x11] = W_HOME; Where(HOME, W_HOME, 0); Pass2(5000); CHECK(P14 == ROW_TRIP);
+    // a run ends by loading his save: nothing is remembered and nothing is written
+    StartReset(); g_rn_st = RN_IN; Out(0, 1); CHECK(!g_hs.due); Lands(); HsPutBack(1, "test"); CHECK(P14 == ROW_TRIP); g_rn_st = RN_OFF;
+    memset(&g_xw, 0, sizeof g_xw); HsForget(); *(uint64_t*)(B + 0x4751848) = keep; Jump(B + 0x5B635C, (void*)FakeAuto); Reset();
+}
 #ifndef N3_SAVES_GAME_ONLY
 int main(void) {
     SvRules();
@@ -151,7 +204,7 @@ int main(void) {
         uint8_t* u = (uint8_t*)(B + UNKNOWN); uint8_t* const at = SiteFn(B + 0x5B6F37); *u = 0xE8; Rel(u + 1, B + WRITER); Attach(); Reset();
         for (int k = 0; k < 3; ++k) { N3TripReq r = Rq(BOSS, k == 2 ? 0 : N3TRIP_F_NATIVE_ONLY, k ? N3TRIP_BOSS_RUSH : N3TRIP_TRAINING); CHECK(!(k == 2 ? T->travel(&r) : T->fight_now(&r)) && strstr(Why(), "save backups cannot be protected")); }
         CHECK(T->saves_hold("ComboTrials", 1) == N3SAVES_NO && strstr(Why(), "cannot be protected")); T->saves_hold("ComboTrials", 0); Pass(3000); CHECK(!g_reqs && !g_autos && SiteFn(B + 0x5B6F37) == at); memset(u, 0, 5); }
-    Trips(); Refused2(); AtHome(); Inside(); Trial();
+    Trips(); Refused2(); AtHome(); Inside(); Trial(); StartPoint();
     printf("%s trips_saves_test: %d checks, %d failed\n", g_f ? "FAIL" : "PASS", g_n, g_f);
     fflush(stdout); TerminateProcess(GetCurrentProcess(), g_f != 0); return 0;
 }

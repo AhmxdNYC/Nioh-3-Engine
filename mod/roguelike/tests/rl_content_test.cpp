@@ -296,6 +296,7 @@ static void Seats() {
 static void Words() {  // the numbers in the words are those of the code, and a card says the same in both tables
     for (int i = 0; i < kOtherDefs; ++i) {
         const Def& d = OtherAt(i); CHECK(d.text[0] && std::strlen(d.text) <= 70);
+        if (std::strstr(d.text, "for a while")) CHECK(!std::strcmp(d.name, "Sloth Talisman"));  // the only one without a proven time
         if (d.kind == kItCard) { const int k = n3run::PickIndex(d.key); CHECK(k >= 0 && std::strlen(d.text) <= 66 && (!std::strcmp(d.text, n3run::PickRoomText(k, 0)) || !std::strncmp(d.key, "sig_", 4))); if (k >= 0 && std::strcmp(d.text, n3run::PickRoomText(k, 0))) std::printf("  %s: %s | %s\n", d.key, d.text, n3run::PickRoomText(k, 0)); }
         if (d.kind == kItRanged) { uint16_t id; int n; AmmoOfRanged(d.gameId, &id, &n); char t[60]; snprintf(t, sizeof t, " %d ", n); CHECK(std::strstr(d.text, t)); snprintf(t, sizeof t, ", %d more after every room.", (n + 1) / 2); CHECK(std::strstr(d.text, t)); }
     }

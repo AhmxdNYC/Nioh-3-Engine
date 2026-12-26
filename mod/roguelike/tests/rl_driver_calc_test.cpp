@@ -218,12 +218,14 @@ static void Rules() {
         CHECK(FxDealt(x, z, y) == 100); y.place = 1; CHECK(FxDealt(x, z, y) == 130); y.weapon = kAxe; CHECK(FxDealt(x, z, y) == 100); y.place = 0; y.weapon = kOdachi; CHECK(FxDealt(x, z, y) == 130); y.style = 1; CHECK(FxDealt(x, z, y) == 100);
         q.weapon[0].fx = kFxLowHealth; q.weapon[0].fxValue = 10; y.style = 0; CHECK(FxDealt(FxOf(q), z, y) == 130); y.weapon = kAxe; CHECK(FxDealt(FxOf(q), z, y) == 110);
     }
-    {   // Crucible ground outside a fight: what is held back does not grow and the health comes back. What a fight took stays taken, and no other loss is given back
+    {   // Crucible ground outside a fight: what is held back does not grow and the health comes back. Nothing else takes health there either. What a fight took stays taken
         FxHeld h2; uint64_t hp = 1680, lost = 0; const auto At = [&](bool calm, uint64_t a, uint64_t b, uint64_t max = 1680, uint64_t me = 7) { hp = a; lost = b; return FxHeldStep(h2, calm, me, hp, lost, max); };
-        CHECK(!At(true, 1680, 0)); CHECK(At(true, 1628, 52) && hp == 1680 && !lost); CHECK(At(true, 1558, 122) && hp == 1680 && !lost); CHECK(!At(true, 1600, 0) && hp == 1600);  // poison
-        CHECK(At(true, 1540, 40) && hp == 1580 && !lost); CHECK(At(true, 1580, 9) && hp == 1580 && !lost);  // only what it took
+        CHECK(!At(true, 1680, 0)); CHECK(At(true, 1628, 52) && hp == 1680 && !lost); CHECK(At(true, 1558, 122) && hp == 1680 && !lost); CHECK(At(true, 1600, 0) && hp == 1680 && At(true, 1669, 0) && hp == 1680);  // poison, burning ground
+        At(false, 1600, 0); CHECK(!At(true, 1600, 0) && At(true, 1540, 40) && hp == 1600 && !lost); hp = 1500; lost = 0; CHECK(!FxHeldStep(h2, true, 7, hp, lost, 1680, true) && hp == 1500);  // a card's price is paid
+        At(false, 20, 0); CHECK(!At(true, 20, 0) && At(true, 9, 0) && hp == 23 && At(true, 12, 0) && hp == 23);  // the next tick must not kill before this looks
+        At(false, 1580, 0); CHECK(!At(true, 1580, 0) && At(true, 1580, 9) && hp == 1580 && !lost);
         CHECK(!At(false, 1400, 100) && lost == 100); CHECK(!At(true, 1400, 100) && lost == 100); CHECK(At(true, 1380, 120) && hp == 1400 && lost == 100); CHECK(!At(true, 1450, 50) && lost == 50); CHECK(At(true, 1450, 60) && lost == 50);
-        CHECK(!At(true, 1680, 0)); CHECK(At(true, 1762, 52, 1814) && hp == 1814 && !lost); CHECK(!At(true, 900, 0, 1814)); CHECK(At(true, 850, 52, 1900) && hp == 850 && !lost);  // another most: full stays full
+        CHECK(!At(true, 1680, 0)); CHECK(At(true, 1762, 52, 1814) && hp == 1814 && !lost); At(false, 900, 0, 1814); CHECK(!At(true, 900, 0, 1814)); CHECK(At(true, 850, 52, 1900) && hp == 850 && !lost);  // another most: full stays full
         CHECK(!At(true, 800, 90, 1900, 8) && lost == 90); CHECK(!At(true, 0, 95, 1900, 8) && lost == 95); CHECK(!At(true, 800, 99, 1900, 8)); CHECK(!At(true, 800, 2000, 1900, 8) && lost == 2000);
     }
     const FxSet ki = trait(kFxRepeatKi, 25); FxMind k; FxHand(k, 0);

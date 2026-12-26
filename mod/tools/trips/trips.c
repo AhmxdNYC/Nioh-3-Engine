@@ -117,6 +117,7 @@ static void TpLogCap(const char* fmt, ...) {
 #include "trips_rush.h"
 #undef Log
 // ---- return home / leave arena (C1b, moved from Training)
+#include "trips_start.h"   // the player's own start point (Continue) after a trip into another world
 #include "trips_return.h"
 #include "trips_scroll.h"  // a Picture Scroll trip's loading screen
 static int ReturnActive(void) { return (g_rh.active ? 1 : 0) | (g_rh_ls_on ? 2 : 0); }

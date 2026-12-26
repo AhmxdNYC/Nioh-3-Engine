@@ -49,7 +49,7 @@ static void FieldArriveTick(void) {
         InterlockedExchange(&g_field_hold, 1);
         uint64_t e = ResEntry(g_fa.chr);
         if (!e || !*(uint8_t*)(e + 0x2c8)) { ResRequest(g_fa.chr); PoolAdd(g_fa.chr); }
-        int w = Warp(g_fa.x, g_fa.y, g_fa.z, g_fa.yaw, 1);
+        int w = PcWarp(g_fa.x, g_fa.y, g_fa.z, g_fa.yaw);
         Log("FIELD warp %.0f %.0f %.0f yaw %.1f chr %u from cell %u -> %d", g_fa.x, g_fa.y, g_fa.z, g_fa.yaw, g_fa.chr, g_fa.cell0, w);
         StageLog("FIELD warp");
         if (w != 1) { FieldArriveStop("warp failed"); return; }
@@ -71,7 +71,7 @@ static void FieldArriveTick(void) {
     }
     if (step == FH_HOLD) return;
     if (step == FH_HOME) {
-        int hw = g_fa.homeOk ? Warp(g_fa.home[0], g_fa.home[1], g_fa.home[2], g_fa.home[3], 1) : 0;
+        int hw = g_fa.homeOk ? PcWarp(g_fa.home[0], g_fa.home[1], g_fa.home[2], g_fa.home[3]) : 0;
         Log("FIELD cell %u still without star after %lu ms, home warp %d, summon not sent", cell, (unsigned long)(now - g_fa.t0), hw);
         FieldArriveStop("cell not ready");
         return;

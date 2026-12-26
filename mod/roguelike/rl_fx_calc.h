@@ -144,10 +144,11 @@ inline float FxKi(const FxSet& s, FxMind& m, uint32_t act, double t0, bool attac
     return back;
 }
 
-// Once per game frame: outside a fight Crucible ground takes nothing. What the game holds back of his health does not grow there, and the health it took with it comes
-// back; what a fight took stays taken. calm: a run is on and nobody fights. true = hp and lost are to be written.
+// Once per game frame: outside a fight nothing takes health, whatever it is: burning ground, poison, a hit. The effect itself stays. What the game holds back of his
+// health (Crucible ground) does not grow there either; what a fight took stays taken. calm: a run is on and nobody fights. card: a card took it, that is its price.
+// Close to death he keeps more than the next two ticks take: the game would kill him before this looks. true = hp and lost are to be written.
 struct FxHeld { bool on = false; uint64_t me = 0, lost = 0, hp = 0, max = 0; };
-inline bool FxHeldStep(FxHeld& h, bool calm, uint64_t me, uint64_t& hp, uint64_t& lost, uint64_t max) {
+inline bool FxHeldStep(FxHeld& h, bool calm, uint64_t me, uint64_t& hp, uint64_t& lost, uint64_t max, bool card = false) {
     if (!calm || !hp || !max || hp > max || lost > max) { h.on = false; return false; }
     const bool grew = h.on && me == h.me && lost > h.lost;
     if (grew) {
@@ -155,8 +156,14 @@ inline bool FxHeldStep(FxHeld& h, bool calm, uint64_t me, uint64_t& hp, uint64_t
         const uint64_t took = lost - h.lost, gone = was > hp ? was - hp : 0;
         hp += took < gone ? took : gone; lost = h.lost;
     }
+    const bool less = h.on && me == h.me && max == h.max && !card && hp < h.hp;
+    if (less) {
+        const uint64_t gone = h.hp - hp, most = max - lost;
+        hp = h.hp > gone * 2 || gone > max / 10 ? h.hp : gone * 2 + 1;
+        if (hp > most && h.hp <= most) hp = most;
+    }
     h.on = true; h.me = me; h.lost = lost; h.hp = hp; h.max = max;
-    return grew;
+    return grew || less;
 }
 
 }  // namespace rl

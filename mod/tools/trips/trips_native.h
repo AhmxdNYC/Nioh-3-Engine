@@ -24,6 +24,7 @@ static __attribute__((noinline)) int TpNativeRequest(uint32_t mission, uint32_t 
     if (fs < 0) { snprintf(why, (size_t)n, "mission queue full"); return 0; }
     __attribute__((aligned(16))) uint32_t p[8] = {0x101, 0x1000000, 0x10100, 0, 0, 0, 0, 0};  // movaps [r9] (2239660): 16-byte aligned
     Log("NATIVE 0x%X: MissionRequestById(0x%04X, slot byte %u, start point %u, {101 1000000 10100 0 0 0}), queue slot %d free", mission, mission, slot, start, fs);
+    HsAsked(start);
     __try { ((void (*)(uint32_t, uint8_t, uint32_t, const uint32_t*))GrFn(0x2239600))(mission, slot, start, p); }
     __except (EXCEPTION_EXECUTE_HANDLER) { snprintf(why, (size_t)n, "the native request faulted (%08lX)", GetExceptionCode()); return 0; }
     __try { memcpy(after, qp, 3 * qSz); } __except (EXCEPTION_EXECUTE_HANDLER) { snprintf(why, (size_t)n, "mission queue not readable after the request"); return 0; }

@@ -11,6 +11,7 @@ New since the last snapshot:
 - **DLC checks**: bosses, enemies and arenas of a DLC need that DLC.
 - **Trips** (`mod/tools/trips`): the screen stays dark until the new arena is loaded, and the camera arrives with the player.
 - **One reset tool** for every page, and codes to share looks, trials, runs, HUD layouts and settings.
+- **Latest fixes**: a new Roguelike run after a death starts away from where you died, and nothing takes health outside a fight. The way home keeps your own start point (tested outside the game only).
 - **Combat Colors**: the Guardian Spirit attack has its own colour.
 - **Mod Forge**: Enable all, Disable all and Reset all mods.
 

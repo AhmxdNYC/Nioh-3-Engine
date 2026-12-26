@@ -27,6 +27,7 @@ static struct {
 } g_ctp;
 static N3Pk g_ctpKit;     // the rest is guarded by its lock
 static int g_ctpShow = -1, g_ctpAuto = 1, g_ctpLetter, g_ctpSure;
+static LONG g_ctpSince;   // the tick the page was opened
 static CtItem g_ctpOne;
 static char g_ctpName[CT_TITLE];
 static CtTrial g_ctpNew;                       // the pasted one, looked at before it is saved
@@ -44,17 +45,18 @@ static int CtpCannot(N3Pk* k) {  // says it and leaves the menu open
     if (no) n3pk_toast(k, CTPG_YELLOW, "%s", no);
     return no != nullptr;
 }
+static bool CtPagesSeen() { const LONG t = g_ctp.opened; return t && (LONG)GetTickCount() - t < 1500; }  // somebody looks at the page now
 static void CtpRoot(N3PkSink* s) {
     char v[96];
     const int hand = g_ctp.weapon;
-    if (g_ctpAuto && hand >= 0) g_ctpShow = hand;
+    if (g_ctpAuto) g_ctpShow = hand;  // -1: not read yet, then no weapon and no trials are named
+    const int known = g_ctpShow >= 0;
     AcquireSRWLockShared(&g_ctp.lock);
     const CtList* l = &g_ctp.list;
-    if (g_ctpShow < 0) g_ctpShow = l->n && l->it[0].weapon >= 0 ? l->it[0].weapon : 0;
     n3pk_title(s, "Combo trials");
     if (g_ctp.busy) n3pk_row(s, CTID_STOP, CTPG_YELLOW, g_ctp.busy == 1 ? "Stop and save the recording" : "Stop playing", "");  // while one runs: what the page was opened for
-    snprintf(v, sizeof v, "< %s >", AoWeaponName(g_ctpShow));
-    n3pk_row(s, CTID_WEAPON, CTPG_WHITE, g_ctpShow == hand ? "Weapon in your hand" : "Weapon", v);
+    if (known) snprintf(v, sizeof v, "< %s >", AoWeaponName(g_ctpShow)); else v[0] = 0;
+    n3pk_row(s, CTID_WEAPON, CTPG_WHITE, known && g_ctpShow == hand ? "Weapon in your hand" : "Weapon", v);
     const char* const no = g_ctp.no;
     if (no) n3pk_note(s, CTPG_YELLOW, "%s", no);
     n3pk_section(s, "Trials");
@@ -62,12 +64,13 @@ static void CtpRoot(N3PkSink* s) {
     for (int i = 0; i < l->n; ++i) {
         const CtItem* it = &l->it[i];
         if (it->weapon < 0) { ++bad; continue; }
-        if (it->weapon != g_ctpShow) { ++other; continue; }
+        if (it->weapon != g_ctpShow) { other += known; continue; }
         snprintf(v, sizeof v, "%d step%s", it->steps, it->steps == 1 ? "" : "s");
         n3pk_row(s, CTID_ITEM + i, CTPG_WHITE, it->title, v);
         ++here;
     }
-    if (!here) { n3pk_note(s, CTPG_DIM, "No trial for this weapon yet."); n3pk_note(s, CTPG_DIM, "Record one, or add a trial file."); }  // a note is one line of the menu
+    if (!known) { if (GetTickCount() - (DWORD)g_ctpSince > 2000) n3pk_note(s, CTPG_DIM, "Choose a weapon above."); }  // it cannot be read
+    else if (!here) { n3pk_note(s, CTPG_DIM, "No trial for this weapon yet."); n3pk_note(s, CTPG_DIM, "Record one, or add a trial file."); }  // a note is one line of the menu
     if (other) n3pk_note(s, CTPG_DIM, "%d more for other weapons", other);
     if (l->more) n3pk_note(s, CTPG_YELLOW, "Too many files: %d are not shown", l->more);
     if (!g_ctp.busy) { n3pk_section(s, "New"); n3pk_row(s, CTID_RECORD, no ? CTPG_DIM : CTPG_WHITE, "Record a new trial", no ? "not possible" : "A: start"); } else if (g_ctpCodes.api) n3pk_section(s, "New");
@@ -103,6 +106,7 @@ static void CtpNew(N3PkSink* s) {  // what is in the pasted code
     }
 }
 static void CtpRows(N3Pk*, int page, N3PkSink* s) {
+    if (!CtPagesSeen()) { g_ctp.weapon = -1; g_ctpSince = (LONG)GetTickCount(); }  // opened: what he held the last time says nothing
     InterlockedExchange(&g_ctp.opened, (LONG)GetTickCount());
     if (page == CTPG_ROOT) { CtpRoot(s); return; }
     if (page == CTPG_PASTE) { CtpNew(s); return; }
@@ -129,7 +133,7 @@ static void CtpAct(N3Pk* k, int page, int id, uint32_t a) {
     const int side = a == N3PG_LEFT ? -1 : a == N3PG_RIGHT ? 1 : 0;
     if (id != CTID_DELETE) g_ctpSure = 0;
     if (page == CTPG_ROOT) {
-        if (id == CTID_WEAPON) { g_ctpAuto = !side; if (side) g_ctpShow = (g_ctpShow + side + AO_WEAPONS_N) % AO_WEAPONS_N; return; }
+        if (id == CTID_WEAPON) { g_ctpAuto = !side; if (side) g_ctpShow = (g_ctpShow < 0 && side < 0 ? 0 : g_ctpShow + side + AO_WEAPONS_N) % AO_WEAPONS_N; return; }
         if (id == CTID_RECORD && !side) { if (CtpCannot(k)) return; CtpOrder(CTO_RECORD, "", ""); n3pk_close_menu(k); return; }
         if (id == CTID_STOP && !side) { CtpOrder(CTO_STOP, "", ""); return; }
         if (id == CTID_PASTE && !side) {
@@ -196,7 +200,6 @@ static int CtPagesPublish(const Nioh3CoreApi* api) {
     n3pk_init(&g_ctpKit, &kCtpDef);
     return NIOH3_CORE_HAS_V4(api) && api->svc_publish ? api->svc_publish("page.ComboTrials", N3PAGES_VERSION, &CtPages_provider, (uint32_t)sizeof CtPages_provider, "ComboTrials") : 0;
 }
-static bool CtPagesSeen() { const LONG t = g_ctp.opened; return t && (LONG)GetTickCount() - t < 1500; }  // somebody looks at the page now
 static bool CtPagesOrder(CtOrder* o) {
     AcquireSRWLockExclusive(&g_ctp.lock); *o = g_ctp.order; g_ctp.order.what = CTO_NONE; ReleaseSRWLockExclusive(&g_ctp.lock);
     return o->what != CTO_NONE;

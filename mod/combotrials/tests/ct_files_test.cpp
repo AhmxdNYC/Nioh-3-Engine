@@ -64,8 +64,13 @@ static void Page() {
     CHECK(CtPagesPublish(&api));
     CtReadList(g_dir, &g_l); CtPagesList(&g_l);
     N3Pk* k = &g_ctpKit;
+    // just opened: no weapon and no trial until the one in hand is read, also when he held one the last time
+    const auto said = [](const char* t) { for (int i = 0; i < g_s.n; ++i) if (strstr(g_s.line[i].text, t)) return true; return false; };
+    g_ctp.weapon = CtWeapon("Spear");
+    CHECK(!CtPagesSeen()); Rows(CTPG_ROOT); CHECK(CtPagesSeen() && g_ctp.weapon == -1 && !said("Spear") && !said("Sword") && !said("No trial") && !said("other weapons") && !said("Choose"));
+    g_ctpSince -= 3000; Rows(CTPG_ROOT); CHECK(said("Choose a weapon above.") && !said("Spear"));
     g_ctp.weapon = CtWeapon("Sword");
-    CHECK(!CtPagesSeen()); Rows(CTPG_ROOT); CHECK(CtPagesSeen() && g_ctpShow == CtWeapon("Sword"));
+    Rows(CTPG_ROOT); CHECK(CtPagesSeen() && g_ctpShow == CtWeapon("Sword"));
     int at = -1; for (int i = 0; i < g_l.n; ++i) if (!strcmp(g_l.it[i].file, "Sword 1.txt")) at = i;
     CHECK(at >= 0);
     CtpAct(k, CTPG_ROOT, CTID_WEAPON, N3PG_RIGHT); CHECK(g_ctpShow == CtWeapon("Sword") + 1); Rows(CTPG_ROOT); CHECK(g_ctpShow == CtWeapon("Sword") + 1);

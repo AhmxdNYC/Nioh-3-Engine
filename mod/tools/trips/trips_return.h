@@ -56,6 +56,7 @@ static N3TripReturn g_rh;  // host edit: N3TripReturn, same fields. RhTick: 1 ca
 static void HomeCapture(int world, const float* pos, const char* why) {
     Record(why);  // host edit: RecStart(why) (Training's [Record] recorder)
     uint32_t mis = 0, mode = 0; uint8_t jr = 0; if (world < 0 || !MsRead(&mis, &jr, &mode)) return;
+    HsRemember();
     if (mis) g_homeKeep.valid = 0;
     else if (g_homeKeep.valid && g_homeKeep.world == (uint8_t)world) { Log("RETURN home: mission state reads 0 after a world trip, keeping mission 0x%X journey %u mode %u", g_homeKeep.mission, g_homeKeep.journey, g_homeKeep.mode); mis = g_homeKeep.mission; jr = g_homeKeep.journey; mode = g_homeKeep.mode; }
     if (g_home.valid && Session(N3TRIPS_SESSION_HAS_START) && mis == g_home.mission) return;  // still in the session that started there (host edit: g_tr.active && g_tr.hasStart)
@@ -90,6 +91,7 @@ static inline __attribute__((always_inline)) void RhWorldTrip(const DWORD now) {
     memset(&g_xr, 0, sizeof g_xr); g_xr.world = g_home.world; g_xr.start = DrReturnStart(g_home.world, g_home.pos, g_home.start); g_xr.t0 = now; memcpy(g_xr.pos, g_home.pos, sizeof g_xr.pos); g_xr.active = 1; { int ne = DrEvSnap(g_xr.ev); if (ne) Log("RETURN: %d event scene(s) running before the world trip (cleared if they hold the load)", ne); }
     Log("RETURN: world 0x%02X -> home world 0x%02X start %u (WarpOtherWorld), put back on the spot once its cells are loaded", CurWorld(), g_home.world, g_xr.start);
     g_ps_row = 0; DrStreamStart("RETURN", g_home.world); g_xs.maxMs = 180000;  // xworld-return-1790: same streaming relief as Fight now (area-objects gate, cell cap); without it the home world needs minutes (load flag stays set)
+    HsAsked(g_xr.start);
     ((void (*)(uint8_t, uint8_t, uint32_t, uint32_t, void*))GrFn(0x22399B8))(g_xr.world, g_home.journey, g_xr.start, g_home.mode, prm);
     g_rh.phase = 3; g_rh_moved = 2;
 }

@@ -35,6 +35,7 @@ struct RlRun {
     rl::Run r; rl::FightNow f;
     bool fighting = false;       // somebody stands there: the cards and the clock of the room run
     uint64_t roomMs = 0, runMs = 0;
+    int tidy = 0; uint64_t tidyAt = 0;  // rl_acts.h RlTidy: 1 = he is taken away from where he died, 2 = and healed once more
     bool rhythm = false;  // Boss Rush's way of fighting, as chosen when the run began
     int bossId = 0; uint64_t bossAt = 0; bool calm = false, barMoved = false;  // the boss that stood there last and since when; calm: he has just appeared
     RlActs acts;
@@ -387,21 +388,29 @@ void RlStart(bool here) {  // here: straight after a death, on the same hold
 // ---- between two runs ----
 bool RlHere(int cls) { return g_rl.state == kRlRest && !g_rlMine && cls != rl::kMine && !(g_ports.kit.stays && g_ports.kit.stays()); }
 void RlGoBack(const char* why) { Log(RL_OWNER ": back to his own character: %s", why); g_rl.endAsk = Ms(); RlSet(kRlLeaving); }
+int RlTidy(uint64_t now);  // rl_acts.h
 void RlRestTick(uint64_t now, const N3World& w, bool leave) {
-    RlRun& g = g_rl; char why[96] = ""; static uint64_t blind, gone;
+    RlRun& g = g_rl; const bool going = g.tidy == 1; char why[96] = ""; static uint64_t blind, gone;
     if (leave) { RlGoBack("he chose it"); return; }
     if (!On()) { RlGoBack("Roguelike was switched off"); return; }
     if (g_ports.hold.state(why, sizeof why) != kHsIn) { RlGoBack(why[0] ? why : "the protection of the saves ended"); return; }
     if (N3OnlineRead()) { RlGoBack("he went online"); return; }
-    if (w.loading) { RlGoBack("the game loaded another place"); return; }
+    if (w.loading && !going) { RlGoBack("the game loaded another place"); return; }
     if (g_bosses->counter(N3_BEV_PLAYER_DIED) != g.diedCount) { RlGoBack("he died after all"); return; }
     if (now - g.since < 100) blind = gone = 0;
-    if (w.player && RlMayTouch()) gone = 0; else if (!gone) gone = now; else if (now - gone > 3000) { RlGoBack("the character cannot be touched any more"); return; }
+    if (going || (w.player && RlMayTouch())) gone = 0; else if (!gone) gone = now; else if (now - gone > 3000) { RlGoBack("the character cannot be touched any more"); return; }
     if (g_overlay && g_overlay->layer_live && g_overlay->layer_live()) blind = 0; else if (!blind) blind = now; else if (now - blind > 20000) { RlGoBack("nothing can be shown, so nobody can choose"); return; }  // never left standing there without a word
     AcquireSRWLockShared(&g_rlViewLock); const bool again = g_rlWish.again != 0; const int cls = g_rlWish.cls; ReleaseSRWLockShared(&g_rlViewLock);
-    if (!again) return;
+    if (!again && !g.tidy) return;
     if (!RlHere(cls)) { RlGoBack("the new run needs it"); return; }  // the wish stays: it starts by itself then
-    if (g_dieGot == 2 && now - g.since > 500 && w.player && !w.paused && RlMayTouch()) { RlStart(true); if (g.state == kRlRest) RlGoBack("no new run could start"); }
+    if (g.tidy || (g_dieGot == 2 && now - g.since > 500 && w.player && !w.paused && RlMayTouch())) {
+        if (g.tidy == 2 && w.paused) { g.tidyAt = now; return; }  // no frame that could heal him
+        const int s = RlTidy(now);
+        if (s < 0) { RlGoBack("he could not be made ready for a new run"); return; }
+        if (!s) return;
+        if (!again) { g.tidy = 0; return; }  // he took it back
+        if (!w.player || w.loading || w.paused || !RlMayTouch()) return;
+        RlStart(true); if (g.state == kRlRest) RlGoBack("no new run could start"); }
     else if (now - g.since > 8000 && g_dieGot != 2) RlGoBack("he was not healed");
 }
 void RlAskTick(uint64_t now) {  // before anything is changed: can enemies be given a level, can the kit work, is the arena known
@@ -432,7 +441,7 @@ void RlBegin() {  // he stands in an arena, the hold is complete
     RlFxHook();
     if (!RlFrameHook()) { RlEnd("the game's frame is not reachable", false); return; }
     if (!g_dieIn) { RlEnd("a deadly hit cannot be caught", false); return; }
-    InterlockedExchange(&g_dieGot, 0); InterlockedExchange(&g_dieGate, 1);
+    InterlockedExchange(&g_meSafe, 1); InterlockedExchange(&g_dieGot, 0); InterlockedExchange(&g_dieGate, 1);  // safe first: what killed him may still hit him three times a second
     g.kitStep = 0; RlSet(g.cls == rl::kMine ? kRlKit : kRlPick);
 }
 void RlHoldTick(uint64_t now, const N3World& w) {
@@ -675,7 +684,7 @@ void RlFightTick(uint64_t now, const N3World& w, int dt) {
     }
     if (fresh && eye.hp != f.lastHp) { f.lastHp = eye.hp; f.idleMs = 0; }
     f.idleMs += dt; rl::FightClock(f, dt);
-    if (f.seen && !g.fighting) { g.fighting = true; f.nextAt = now + 2000; Log(RL_OWNER ": room %d begins", g.r.room + 1); }
+    if (f.seen && !g.fighting) { g.fighting = true; InterlockedExchange(&g_meSafe, 0); f.nextAt = now + 2000; Log(RL_OWNER ": room %d begins", g.r.room + 1); }
     if (g.fighting) g.roomMs += (uint64_t)dt;
     // who comes
     const int due = rl::GroupDue(f, now);
@@ -778,7 +787,7 @@ void RlTick(uint64_t now) {
     RlRun& g = g_rl;
     const int dt = last && now > last && now - last < 1000 ? (int)(now - last) : 0;
     last = now;
-    InterlockedExchange(&g_meSafe, g.state == kRlMove);
+    InterlockedExchange(&g_meSafe, g.state == kRlMove || (RlRuns(g.state) && !g.r.room && !(g.state == kRlFight && g.fighting)));  // also until the first fight begins
     N3World w; N3WorldRead(&w);
     AcquireSRWLockExclusive(&g_rlViewLock);
     const bool start = g_rlWish.start != 0, leave = g_rlWish.leave != 0; g_rlWish.leave = 0;

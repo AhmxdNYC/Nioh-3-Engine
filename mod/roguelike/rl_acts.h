@@ -39,6 +39,29 @@ void RlAheadTick(uint64_t now) {  // until a door is taken
     g.acts.saidAt = now;
     if (RlNextPlace(&p, &arena) && rl::ArenaAt(arena).map == g.acts.map) g_trips->arena_ahead(RL_OWNER, &p);
 }
+// New run after a death. He lies where he died, and that can be the reason: burning ground of the map (seen in Futamata) hits three times a second and sets him on fire
+// again right after every recovery. So first he is put where one arrives in this arena, then the game's own recovery takes every effect off him (rl_fx.h RlDieFrame).
+int RlTidy(uint64_t now) {  // 0 = not yet, 1 = the run can begin, -1 = he is nowhere
+    RlRun& g = g_rl; const RlActs& a = g.acts;
+    if (g.tidy == 2) return g_dieGot == 2 ? 1 : now - g.tidyAt > 8000 ? -1 : 0;
+    if (g.tidy == 1) {
+        char why[120] = ""; const int s = g_trips->run_move_state(why, sizeof why);
+        if (s == N3MOVE_GOING) return now - g.tidyAt > kMoveMaxMs ? -1 : 0;
+        Log(RL_OWNER ": before the new run: %s after %llu ms %s", s == N3MOVE_THERE ? "away from where he died" : s == N3MOVE_LOST ? "he is nowhere" : "he stays where he died", (unsigned long long)(now - g.tidyAt), why);
+        if (s == N3MOVE_LOST) return -1;
+        AcquireSRWLockExclusive(&g_rlEyeLock); g_rlEye.me = false; g_rlEye.at = 0; ReleaseSRWLockExclusive(&g_rlEyeLock);
+    } else {
+        N3ArenaPlace p; float pos[4]; int world = 0; memset(&p, 0, sizeof p); g.tidyAt = now;
+        if (a.here >= 0 && RlActsCan() && RlPlace(rl::ArenaAt(a.here).id, pos, &world)) {
+            p.size = sizeof p; p.world = world; memcpy(p.pos, pos, sizeof pos);
+            snprintf(p.name, sizeof p.name, "%s", rl::ArenaAt(a.here).name); snprintf(p.title, sizeof p.title, "New run");
+            if (g_trips->run_move(RL_OWNER, &p)) { g.tidy = 1; return 0; }
+        }
+        Log(RL_OWNER ": before the new run: he cannot be put elsewhere, it begins where he died");
+    }
+    g.tidy = 2; g.tidyAt = now; InterlockedExchange(&g_dieGot, 1);  // the frame heals him once more
+    return 0;
+}
 bool RlStay(int arena) {  // that arena did not come. true = it was on another map: now one on the map he is on
     RlActs& a = g_rl.acts; ++a.fails;
     if (a.stay || rl::ArenaAt(arena).map == a.map) return false;

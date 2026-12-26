@@ -56,9 +56,9 @@ constexpr const char* kBlocked = "Not now: a run is on or your save is protected
 
 // n settings differ. name = the mod, NULL = all mods; keeps: the owner's sentence
 inline void SayAsk(char* s, size_t cap, int n, const char* name, const char* keeps) {
-    if (!name) std::snprintf(s, cap, "%d setting%s of your mods %s not at the default. Press A again to reset %s. Hotkeys stay.", n, n == 1 ? "" : "s", n == 1 ? "is" : "are", n == 1 ? "it" : "them");
-    else std::snprintf(s, cap, "%s: %d setting%s %s not at the default. Press A again to reset %s. Hotkeys stay.%s%s", name, n, n == 1 ? "" : "s", n == 1 ? "is" : "are", n == 1 ? "it" : "them",
-                       keeps && keeps[0] ? " " : "", keeps ? keeps : "");
+    // a page's message line holds 159 characters: short, the question first
+    if (!name) std::snprintf(s, cap, "%d setting%s of your mods to reset. Press A again. Hotkeys stay.", n, n == 1 ? "" : "s");
+    else std::snprintf(s, cap, "%s: %d setting%s to reset. Press A again. Hotkeys stay.%s%s", name, n, n == 1 ? "" : "s", keeps && keeps[0] ? " " : "", keeps ? keeps : "");
 }
 // asked = how many differed, failed = how many of them could not be set
 inline int32_t SayDone(char* s, size_t cap, int asked, int failed) {

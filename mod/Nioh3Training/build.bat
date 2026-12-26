@@ -106,6 +106,9 @@ py -I tests\exports_test.py Nioh3Training.asi || (echo ERROR: exports_test faile
 rem #anybuild: every rvas.json pattern unique on game 3.00.02 + 3.00.01 with displacement-only wildcards, no call through B + Grva
 rem (skips the dump part when the dumps are absent)
 py -I tests\test_anybuild_patterns.py || (echo ERROR: test_anybuild_patterns failed & exit /b 1)
+rem Training's long moves bring the camera (common/put_camera.h): the mission entry, the field teleport
+py -I tests\native_entry_test.py || (echo ERROR: native_entry_test failed & exit /b 1)
+py -I tests\field_camera_test.py || (echo ERROR: field_camera_test failed & exit /b 1)
 rem #anybuild: GrFn never calls B + 0 (a game function not found on this build is skipped, returns 0)
 py -m ziglang cc -O2 -fms-extensions -Xclang -fasync-exceptions tests/grfn_test.c -o "%TEMP%\n3tr_grfn_test.exe" 2>nul || (echo ERROR: grfn_test did not build & exit /b 1)
 "%TEMP%\n3tr_grfn_test.exe" || (echo ERROR: grfn_test failed & exit /b 1)

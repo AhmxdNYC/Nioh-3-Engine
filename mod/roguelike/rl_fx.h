@@ -11,10 +11,11 @@ bool RlMayTouch() { return g_ports.hold.ready && g_ports.hold.ready(RL_OWNER) ==
 volatile LONG g_dieGate = 0;          // on from the arena until his own character is back
 volatile LONG g_dieGot = 0;           // caught: 1 = seen, 2 = and healed
 volatile LONG64 g_dieHit = 0;         // when he was hit last
-volatile LONG g_meSafe = 0;           // he is on the way to an arena and sees nothing: no hit does anything to him
+volatile LONG g_meSafe = 0;           // he is on the way to an arena and sees nothing, or the first fight has not begun: no hit does anything to him
+volatile LONG g_rlCalm = 0;           // a run is on and nobody fights: nothing takes health
 void RlDieHit(void*, N3CbHpHit* h) {  // the last one in the stage: whatever saves him comes first
     if (h->dmg <= 0 || !(h->flags & N3CB_HIT_VIC_PLAYER)) return;
-    if (g_meSafe) { h->dmg = 0; return; }
+    if (g_meSafe || g_rlCalm) { h->dmg = 0; return; }
     InterlockedExchange64(&g_dieHit, (LONG64)GetTickCount64());
     static bool same = false;  // the hit caught before the game's decision comes by once more, before the damage
     const bool again = same && h->stage == N3CB_ADJUST;
@@ -26,15 +27,14 @@ void RlDieHit(void*, N3CbHpHit* h) {  // the last one in the stage: whatever sav
     same = h->stage == N3CB_JUDGE;
     if (!InterlockedCompareExchange(&g_dieGot, 1, 0)) Log(RL_OWNER ": a deadly hit is caught: the run ends");
 }
-volatile LONG g_rlCalm = 0;  // a run is on and nobody fights
 __attribute__((noinline)) uint64_t RlHeldFrame(uint64_t st, uint64_t hp, uint64_t max) {  // the game thread, every frame of a run. Returns his health
     static rl::FxHeld h; static uint64_t back = 0; static uint32_t at = 0;
     if (!at && g_ports.kit.lostAt) at = g_ports.kit.lostAt();
-    if (!g_rlCalm && back) { Log(RL_OWNER ": Crucible ground took %llu health outside the fight, given back", (unsigned long long)back); back = 0; }
+    if (!g_rlCalm && back) { Log(RL_OWNER ": %llu health was taken outside the fight (burning ground, poison), given back", (unsigned long long)back); back = 0; }
     if (!at || !RlMayTouch()) { h.on = false; return hp; }
     __try {
         volatile uint64_t* l = (volatile uint64_t*)(st + at); uint64_t lost = *l; const uint64_t was = hp;
-        if (rl::FxHeldStep(h, g_rlCalm != 0, st, hp, lost, max)) { *l = lost; if (hp != was) PkWriteHp(st, hp); back += hp - was; }
+        if (rl::FxHeldStep(h, g_rlCalm != 0, st, hp, lost, max, g_pkTook != 0)) { *l = lost; if (hp != was) PkWriteHp(st, hp); back += hp - was; }
     } __except (EXCEPTION_EXECUTE_HANDLER) { h.on = false; }
     return hp;
 }
@@ -45,6 +45,7 @@ void RlDieFrame(uint64_t t, uint64_t hp, uint64_t max) {  // the game thread, ev
     const uint64_t lost = last > hp && !card && !hit ? last - hp : 0;
     last = hp;
     if (lost && lost <= max / 10) { tick = lost; tickAt = t; }
+    if (g_rlCalm && RlMayTouch()) tickAt = 0;  // RlHeldFrame gives it back: nobody dies on a page
     if (!g_dieGot && tickAt && t - tickAt < 1500 && hp <= tick) { tickAt = 0; InterlockedExchange(&g_dieGot, 1); Log(RL_OWNER ": the next tick of poison or fire would kill: the run ends"); }
     if (g_dieGot == 1 && RlMayTouch() && g_trips->refill_parts(RL_OWNER, N3REFILL_BODY) == 1) InterlockedExchange(&g_dieGot, 2);  // whatever still burns on the way out kills nobody
 }

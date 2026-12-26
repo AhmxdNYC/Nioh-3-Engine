@@ -62,6 +62,8 @@ struct Knobs {
     bool noHold = false, noKit = false, refuse = false, breakIn = false, notReady = false, clearFails = false, noLevels = false, jobNever = false, noOwn = false, ownFails = false;
     int endRefused = 0;
     bool moveStays = false, moveRefused = false, moveLost = false, moveNever = false, noMove = false, noPlace = false;  // the change of arena
+    bool fire = false; float fireAt[3] = {};  // burning ground: hits every 333 ms, and he burns as long as he stands there
+    int poison = 0;    // every 750 ms, wherever he is
     int mapFails = 0;  // only another map does not come: 1 he is where he was, 2 neither there nor back, 3 refused
     std::string kitFails;                 // the kit cannot do orders whose name has this in it
     int kitFailsOnce = 0;                 // and forgets it after so many
@@ -261,6 +263,12 @@ static void WorldStep(int ms) {  // everything but the clock
     if (g_hold == 4) { g_loading = g_now - g_holdAt > 500; for (Foe& f : g_foes) if (g_loading) f.used = false; if (g_now - g_holdAt > 3000) { g_hold = 0; g_loading = false; WorldReset(); } }
     MoveStep();
     if (g_paused || g_loading) return;
+    if (g_hold == 3 && Hp()) {
+        static uint64_t hit = 0, tick = 0; const float dx = PosOf(g_me, 0) - k.fireAt[0], dz = PosOf(g_me, 2) - k.fireAt[2]; const bool burns = k.fire && dx * dx + dz * dz < 600.f * 600.f;
+        if (hit > g_now || tick > g_now) hit = tick = 0;
+        if (burns && g_now - hit >= 333) { hit = g_now; Foe ground{}; Strike(&ground, false, 1500); }
+        if ((burns || k.poison) && g_now - tick >= 750) { tick = g_now; const uint64_t n = burns ? 60 : (uint64_t)k.poison; if (Hp() > n) Hp() -= n; else if (Hp()) { Hp() = 0; ++g_deaths; At<int32_t>(g_st, 0x48) = 1; } }
+    }
     if (swing > g_now) swing = 0;
     if (bite > g_now) bite = 0;
     for (Foe& f : g_foes) {

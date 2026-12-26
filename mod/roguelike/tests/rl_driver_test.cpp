@@ -209,6 +209,7 @@ void MyBuild() {  // the player's own character: the same loop, nothing put on, 
       k.ownFails = true; CHECK(RlOwnAsk()); CHECK(Until([&] { return RlOwnGet(&o); }, 20)); CHECK(!o.known); }
 }
 static uint64_t& Lost() { return At<uint64_t>(g_st, 0x60); }  // the health the Crucible holds back
+bool Fall();
 void Deaths() {  // a deadly hit never kills: the game's own death does not begin
     for (int cls : {(int)rl::kWarrior, (int)rl::kMine}) for (int way = 0; way < 3; ++way) {
         Fresh("a deadly hit is caught"); Go(30 + way, cls); k.playerIdle = true; CHECK(ToRoom(0)); Step(3); CHECK(g_hitMost == rl::TierAt(rl::kHitMost, 0)); g_hitMost = 0; const uint32_t deaths = g_deaths; const int fills = g_fills; Foe* f = Alive(); CHECK(f); if (!f) return;
@@ -225,6 +226,21 @@ void Deaths() {  // a deadly hit never kills: the game's own death does not begi
     { const auto Took = [] { const uint64_t most = Hp(), was = Lost(); Lost() += 52; Hp() -= 52; Step(); return Hp() != most || Lost() != was; };
       CHECK(ToRoom(0)); Step(10); CHECK(g_rl.fighting && Took()); const uint64_t kept = Lost(); CHECK(kept == 52); Foe* f = Alive(); g_hitMost = 0; if (f) Strike(f, false, 90000); Step(4); CHECK(g_rl.state == kRlRest);
       Lost() = 0; Hp() = 10000; Step(2); CHECK(!Took() && Hp() == 10000 && !Lost()); RlAskAgain(true, 35, 0, 0, 0, 0); CHECK(Until([] { return RlRuns(g_rl.state); }, 500)); Step(4); CHECK(RlRuns(g_rl.state) && !g_rl.fighting && !Took() && !Lost()); } RlAskLeave(); Clean(); Lost() = 0;
+    { Fresh("what killed him goes on hitting him"); Go(36); CHECK(ToRoom(0)); CHECK(Fall()); const uint32_t died = g_deaths; Foe from{}; RlAskAgain(true, 37, 0, 0, 0, 0); int runs = 0;
+      CHECK(Until([&] { if (g_rl.fighting && g_rl.state == kRlFight) return true; runs += RlRuns(g_rl.state); CHECK(!Strike(&from, false, 90000)); return g_rl.state == kRlLeaving; }, 3000));
+      CHECK(runs > 3 && g_rl.state == kRlFight && g_deaths == died && Hp() >= 10000); Step(2); g_hitMost = 0; CHECK(Strike(&from, false, 90000) > 0); } RlAskLeave(); Clean();  // in the fight hits count again
+    for (int way = 0; way < 2; ++way) {  // he died on burning ground: the new run starts away from it and healed. Where he cannot be put elsewhere (way 1) he lives through the pages all the same
+        Fresh("he died on burning ground"); Go(38); CHECK(ToRoom(0)); k.playerIdle = true; k.fire = true; for (int c = 0; c < 3; ++c) k.fireAt[c] = PosOf(g_me, c);
+        CHECK(Until([] { return g_rl.state == kRlRest; }, 3000)); Step(4000); CHECK(g_rl.state == kRlRest && Hp() == 10000);  // two minutes on the end card
+        const int fills = g_fills, moves = g_moves; const uint32_t died = g_deaths; const auto Away = [] { return fabsf(PosOf(g_me, 0) - k.fireAt[0]) + fabsf(PosOf(g_me, 2) - k.fireAt[2]); };
+        k.moveRefused = way; if (!way) for (int c = 0; c < 3; c += 2) { k.fireAt[c] += 2000; PosOf(g_me, c) = k.fireAt[c]; }  // as far as he walked in the real game
+        bot.choose = false; RlAskAgain(true, 39, 0, 0, -1, 0); CHECK(Until([] { return RlRuns(g_rl.state); }, 3000));
+        CHECK(g_begun == 1 && !g_ended && g_fills > fills && g_moves == moves + !way && (way ? Away() < 1 : Away() > 600)); Step(4000); CHECK(g_rl.state == kRlPick && Hp() == 10000 && g_deaths == died);
+        k.moveRefused = false; k.fire = false; bot.choose = true; const auto Most = [] { return At<uint64_t>(g_st, 0x50); }; CHECK(ToRoom(0) && Hp() == Most()); Step(3); g_hitMost = 0; Foe* f = Alive(); CHECK(f && Strike(f, false, 100) > 0 && Hp() < Most()); RlAskLeave(); Clean();
+    }
+    Fresh("leave while he is put elsewhere"); Go(38); CHECK(ToRoom(0)); CHECK(Fall()); k.moveNever = true; RlAskAgain(true, 39, 0, 0, 0, 0); CHECK(Until([] { return g_rl.tidy == 1; }, 200)); Step(20); RlAskLeave(); Clean(); CHECK(g_ended == 1);
+    Fresh("poisoned on the pages between the rooms"); k.power = 5000; k.foesHarmless = true; Go(40); CHECK(ToRoom(0)); CHECK(Until([] { if (g_rl.fighting && Hp() > 5000) Hp() = 100; return g_rl.state == kRlGear || g_rl.state == kRlDoors; }, 20000)); bot.choose = false; Step(5); k.poison = 400;
+    { const uint32_t died = g_deaths; Step(9000); CHECK(RlRuns(g_rl.state) && g_deaths == died && Hp() >= 100 && Hp() < 2000); k.playerIdle = true; bot.choose = true; k.poison = 0; CHECK(Until([] { return g_rl.state == kRlFight && g_rl.r.room == 1 && g_rl.fighting; }, 60000)); Hp() = 10000; k.poison = 60; Step(3); CHECK(ToRoom(1)); const uint64_t hp = Hp(); Step(200); CHECK(Hp() < hp); } RlAskLeave(); Clean();
     Fresh("low health is no death"); Go(32); k.playerIdle = true; CHECK(ToRoom(0)); Foe* f = Alive(); Hp() = 5000; Step(3); if (f) { Strike(f, false, 4800); Step(60); Strike(f, false, 150); } CHECK(Hp() == 50); Step(80); CHECK(g_rl.state == kRlFight && Hp() == 50); Hp() = 10000;
     Fresh("a hit that cannot be caught"); g_caps &= ~(uint32_t)N3CB_CAP_HP; Go(33); Step(100); CHECK(Over() && !g_begun && strstr(g_rlMsg, "deadly hit")); g_caps |= N3CB_CAP_HP;
 }
