@@ -43,6 +43,7 @@ void TripPreload();
 void ExecDirect(int row, const Snap& s, ULONGLONG t, bool fight, bool warp);
 void ExecTeleport(int row, const Snap& s, ULONGLONG t);
 void TrackReplay(const Snap& s, ULONGLONG t);
+void RetryRefillTick(const Snap& s, ULONGLONG t);  // after TrackReplay and TrackEmaki: a death in a match, and he tries again
 void PrepareGateRights();
 }  // namespace rematch
 }  // namespace addon

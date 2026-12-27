@@ -65,6 +65,8 @@ void Log(const char*,...);
 void ResumeTitleTick(const Snap&,ULONGLONG) {} void HomeSaveTick(const Snap&,ULONGLONG) {} void HomeSaveBegin(long,ULONGLONG) {}
 // public 1.8.47 level sync (TASK #141907): the tick path now calls this
 void LvSyncTick(const Snap&,ULONGLONG) {}
+void AmritaTick(ULONGLONG) {}
+void RetryRefillTick(const Snap&,ULONGLONG) {}
 @ATTEMPT@
 bool XwPending() { return false; }  // Nioh3Training absent
 // Newer production state the slices below read: no scroll trip, no map to restore in this fixture.

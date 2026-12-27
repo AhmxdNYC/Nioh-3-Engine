@@ -175,6 +175,16 @@ and calls `BossBattleMode` with a different placement), and in Training `native_
 Cross-world and in-place variants live in Training (section 3.2). The Teleport rows ("Teleport to arena (normal loading)") use a native
 load; `TeleportFastLoad = 1` ends each load screen once the target world's stage is ready and requests the boss gate sooner.
 
+**A death in a Boss Rush fight costs no Amrita** (`rm_amrita.cpp`, rule and place check in `amrita_keep_calc.h`). The game's death code first asks
+itself whether a death here takes the Amrita; some of its missions say no, and then it takes nothing, makes no grave, leaves an older grave
+alone and does not take the Guardian Spirit. One hook on that one call gives this no for a death in One boss or a Boss Rush run. Nothing is
+written and nothing is paid back. Every other death (own missions, Roguelike, online) gets the game's own answer. If the place is not exactly
+the known one, nothing is changed and the log and the start report say so.
+
+**A match after a death** (`RetryRefillTick` in `rm_fight.cpp`, rule in `retry_refill_calc.h`). The game loads the mission again. Health that a boss
+holds back (the red part of the bar) stays held back through that load, so the player came back with about half. Once he stands there, and before the
+fight, he gets everything back once with the Trips tool's `refill_now`, as with Fight again; never Arts Proficiency, never online. Also in Picture Scrolls.
+
 ### 2.6 Arena door and gate opening
 
 Many boss scripts wait in `Function::WaitWarpStart(gate)` until a player interacts with the fog door. The add-on does what the door does:

@@ -35,6 +35,7 @@ static int TestFavSet(const char* id, int on) { if (on) g_testFavs.insert(id); e
 namespace addon::rematch { void EndBoxTick() {} }  // endbox_test.cpp
 #include "../one/rm_arena.cpp"
 #include "../one/rm_reach.cpp"
+#include "../one/rm_amrita.cpp"
 #include "../one/rm_menu.cpp"
 #include "../one/rm_menu_rows.cpp"
 #include "../one/rm_commands.cpp"

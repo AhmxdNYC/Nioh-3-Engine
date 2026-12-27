@@ -3,6 +3,7 @@
 #include "rm_say.h"
 #include "rm_rows.h"
 #include "rm_attempt.h"
+#include "rm_amrita.h"
 #include "rm_warp.h"
 #include "rm_waves.h"
 #include "rm_fight.h"
@@ -120,6 +121,7 @@ bool Prepare() {
     }
     PrepareSites();
     PrepareResumeHold();
+    PrepareAmritaKeep();
     G_WAVEMGR = Site("g:WaveMgr");
     if (g_emakiOk) G_INV = Site("g:Inventory");
     int nv = 0;

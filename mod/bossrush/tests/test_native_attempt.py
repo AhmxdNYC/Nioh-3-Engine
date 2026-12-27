@@ -66,6 +66,8 @@ void TfTick(const Snap&,ULONGLONG) {}
 int g_lvSyncBegins=0;
 void LvSyncBegin(const char*) { ++g_lvSyncBegins; }
 void LvSyncTick(const Snap&,ULONGLONG) {}
+void AmritaTick(ULONGLONG) {}
+void RetryRefillTick(const Snap&,ULONGLONG) {}
 int LvSyncWant() { return 0; }
 bool LvSyncNeedsLoad() { return false; }
 ULONGLONG now=20000;

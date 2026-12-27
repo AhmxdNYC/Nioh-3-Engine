@@ -140,6 +140,7 @@ REMATCH_CHANGED = [
     ('rm_start.cpp', 'case brmenu::kPadGesture: addon::ui::SetMenuKeys(nullptr, brmenu::FlagOf(t, true) ? 1 : 0); break;', [], 'the same'),
     ('rm_start.cpp', '#include "rm_endbox.h"', [], 'the two hooks of the end gate are the Trips tool\'s; rm_endbox.cpp asks it each tick'),
     ('rm_start.cpp', 'InstallEndBox();', [], 'the same'),
+    ('rm_start.cpp', 'PrepareResumeHold();', ['PrepareResumeHold();', 'PrepareAmritaKeep();'], 'a death in a Boss Rush fight costs no Amrita (rm_amrita.cpp)'),
     ('rm_attempt.cpp', ['uint8_t ResumeSaveWrite(void* dir, void* name, void* buf, uint32_t size, uint32_t* err) {',
       'if (ResumeSkipNow()) {'],
      ['uint8_t ResumeSaveWrite(void* dir, void* name, void* buf, uint32_t size, uint32_t* err) {',

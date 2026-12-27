@@ -6,6 +6,7 @@
 // One boss (one/) is not in this test: no fight of its own is ever on, and it never starts
 namespace addon {
 bool Boot(HMODULE) { return false; }
+void RunTick(bool) {}
 void MatchRead(MatchNow& m) { m = MatchNow{}; }
 void Say(const char*, ...) {}
 const char* StartWhy() { return "not in this test"; }

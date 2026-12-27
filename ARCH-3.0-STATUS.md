@@ -12,8 +12,7 @@ New since the last snapshot:
 - **Combat Flow**: the third weapon shows in the game's own weapon display, as a third diamond, and works in the mod arenas. It waits where the player does not have his own weapons (Roguelike, lessons) and online.
 - **Boss Rush** finds the game's save call by its place, also when another mod hooked it first.
 - **Outfits** says in the game when a game update turned outfit parts off.
-
-Known: dying in a Boss Rush fight still costs Amrita; that is being changed.
+- **Boss Rush, dying in a fight**: it no longer costs Amrita (`mod/bossrush/one/rm_amrita.cpp`; checked in the game), and the player gets everything back before the next try, also health a boss had locked (`retry_refill_calc.h`; tested outside the game only). Outside Boss Rush the game's own rule stays.
 
 ## What changed in the Enemy AI overhaul
 
