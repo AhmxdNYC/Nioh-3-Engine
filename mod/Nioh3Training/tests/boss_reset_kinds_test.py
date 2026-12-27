@@ -32,7 +32,7 @@ assert 'online == 0' in plan and 'g_tr.active || g_bm.active || (g_ar.active && 
 assert 'FbrBossSeen(k, now)' in fb, 'a second / third boss joining the fight is tracked'
 # no entrance action: held, not hidden; fog gate: the start is where the bar appeared unless FieldBossBackMs is set; radius below the start
 assert 'FbrHideWanted(g_cfg_fbr_hide, b->intro)' in fb and 'return cfg && FbrIntroOk(intro);' in plan
-assert 'g_cfg_fbr_back > 0 &&' in fb and 'GetPrivateProfileIntA("Summon", "FieldBossBackMs", 0, ini)' in fb
+assert 'backMs = FbrBackMsFor(g_cfg_fbr_gate, g_cfg_fbr_back)' in fb and 'backMs > 0 &&' in fb and 'GetPrivateProfileIntA("Summon", "FieldBossBackMs", 0, ini)' in fb
 assert 'FbrWakeRadiusFrom(g_cfg_fbr_wake, g_fbr.trig,' in fb
 # training path: FreshRound + items on every retry; the snapshot at both session starts
 i=sess.index('static void TrainRetry('); tr=sess[i:sess.index('\n}\n',i)]

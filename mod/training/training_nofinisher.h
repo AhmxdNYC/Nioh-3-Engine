@@ -154,6 +154,7 @@ static volatile LONG g_nf_n_nl;
 // the shown HP reaches 0, and in the window every hit is topped up so the real HP never drops below the reserve (normal, non-lethal hits: native hit
 // reaction / Ki break). The kill at the end of the window is the native force kill as before.
 static int g_nf_reserve = 1; static volatile int64_t g_nf_off[NF_N];
+#include "player/dmg_boost.h"  // user 2026-12-25: Shift + J player damage x100 (session only)
 #include "../practice/practice_stats.h"  // user #22389: damage multipliers scale the hit HP damage here (PstDmgScale); game glue practice_stats_game.h
 static PstCfg g_pst = {{0, 100, 100, 0, 100, 0, 100, 0, 100, 0, 0, 0, 0, 0, 0, 0, 100}};  // PsDefaults; loaded from [Practice] at start
 static volatile LONG g_pst_dmg_logs, g_pst_live;  // g_pst_live: PsTick (a Practice session or a Training boss is alive)
@@ -185,7 +186,8 @@ static __attribute__((noinline)) int PstDmgScale(uint64_t hp, int dmg, uint64_t 
     const int dealt = g_pst.v[PS_DMG_DEALT], boss = g_pst.v[PS_DMG_TAKEN], soul = g_pst.v[PS_SOUL_DMG], soulTf = g_pst.v[PS_SOUL_DMG_TF];  // TASK #148044: summons / transformations
     const int practice = g_pst_live && (dealt != 100 || boss != 100);  // 'Damage I deal' / 'Boss damage' stay Practice-only
     const int rush = RushDmgOn();  // Boss Rush health / damage
-    if ((!practice && !rush && soul == 100 && soulTf == 100) || dmg <= 0 || !hp || !hit || !g_pst_atk_ok) return dmg;
+    const int dmgx = (int)g_dmgx;  // user 2026-12-25 Shift + J
+    if ((!practice && !rush && soul == 100 && soulTf == 100 && dmgx <= 1) || dmg <= 0 || !hp || !hit || !g_pst_atk_ok) return dmg;
     uint64_t me = PlayerChar(), st = 0; if (me) Rd64(me + 0x3A0, &st);
     const uint64_t atk = ((uint64_t (*)(uint64_t))GrFn(0x325F40))(hit);
     const int atkPlayer = me && atk == me, vicPlayer = st && st + 0x38 == hp;
@@ -199,7 +201,12 @@ static __attribute__((noinline)) int PstDmgScale(uint64_t hp, int dmg, uint64_t 
     }
     g_rush_hit_who = 0;
     if (rush) pct = RushDmgPct(pct, atkPlayer, vicPlayer, atkSoul, atk, hp);
-    const int r = PstScaleDmg(dmg, pct);
+    int r = PstScaleDmg(dmg, pct);
+    if (dmgx > 1) {  // user 2026-12-25: Your damage xN (player's own hits only)
+        const int r2 = DmgxScale(r, dmgx, atkPlayer, vicPlayer);
+        static volatile LONG nx; if (r2 != r && InterlockedIncrement(&nx) <= 20) Log("DAMAGE x%d: player hit %d -> %d", dmgx, r, r2);
+        r = r2;
+    }
     if (g_rush_hit_who) RushTallyNote(g_rush_hit_who - 1, dmg, r);  // per-boss totals (rush_speed_game.h)
     if (r != dmg && InterlockedIncrement(&g_pst_dmg_logs) <= 30) Log("PRACTICE damage x%d.%02d: %s hit %d -> %d (attacker %p)", pct / 100, pct % 100, atkSoul == 2 ? "soul core transformation deals" : atkSoul ? "soul core summon deals" : atkPlayer ? "player deals" : "boss deals", dmg, r, (void*)atk);
     return r;
@@ -259,7 +266,7 @@ static __attribute__((noinline)) uint64_t NfHpDamage(uint64_t hp, int dmg, uint8
         break;
     }
     FmIfHpLog(hp, rawDmg, scaledDmg, dmg, hit);
-    SmHpEvent(hp, rawDmg, hit);
+    if (g_dmgx <= 1) SmHpEvent(hp, rawDmg, hit);  // user 2026-12-25: no style scoring while Your damage xN is on
     __try { DpsHpEvent(hp, rawDmg, hit); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // human 2026-12-08 DPS meter (only while on)
     return ((uint64_t (*)(uint64_t, int, uint8_t, uint8_t))GrFn(0x787268))(hp, dmg, keep, p4);
 }
@@ -277,7 +284,7 @@ static volatile LONG g_cd_pre_n;
 static __attribute__((noinline)) float NfCantDiePre(uint64_t vic, uint64_t hit, float dmgf) {
     (void)hit;
     if (!(dmgf > 0.0f) || !vic) return dmgf;
-    const int fbr = !PhMode() && g_fbr_live;  // user 2026-12-23 field boss instant reset: only a lethal hit is planned (fieldboss_hit.h)
+    const int fbr = !PhMode() && g_fbr_live && DmFbrLethal(g_cfg_death_reset);  // 2026-12-25: only with DeathInBossFight 1;  // user 2026-12-23 field boss instant reset: only a lethal hit is planned (fieldboss_hit.h)
     if (!PhMode() && !fbr) return dmgf;  // human 2026-12-20 Infinite health ON (any mode) - a raw-lethal hit must not get the death fall either
     __try {
         uint64_t me = PlayerChar(), pst = 0, vst = 0;

@@ -54,6 +54,11 @@ int main(void) {
     assert(FbrWakeRadiusFrom(0, 400.0f, 120.0f) == 90.0f);                    // a very close start still leaves a step to take
     assert(FbrWakeRadiusFrom(1500, 400.0f, 1000.0f) == 750.0f);               // even an ini radius never wakes him at the start
     assert(FbrWakeRadiusFrom(0, 400.0f, 0.0f) == 400.0f);                     // start unknown
+    // user 2026-12-24 before the gate: the Boss tab gate point is used when farther than the fight start, within 8000 of him
+    assert(FbrGateOk(1500.0f * 1500.0f, 400.0f * 400.0f));
+    assert(!FbrGateOk(300.0f * 300.0f, 400.0f * 400.0f));                    // nearer than where the fight started: not a gate point
+    assert(!FbrGateOk(9000.0f * 9000.0f, 400.0f * 400.0f));                  // another arena's stale point
+    assert(FbrBackMsFor(1, 0) == 3000 && FbrBackMsFor(1, 1500) == 1500 && FbrBackMsFor(0, 0) == 0);
     // hidden while dormant only with an entrance to come back with
     assert(FbrHideWanted(1, 0x4E53) && !FbrHideWanted(1, 0) && !FbrHideWanted(0, 0x4E53));
     puts("fieldboss_reset_test: ok");

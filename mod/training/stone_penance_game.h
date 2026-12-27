@@ -12,8 +12,10 @@ static volatile LONG g_sop_v[SOP_KINDS] = {SOP_OFF, SOP_OFF, SOP_OFF}, g_sop_thr
 static char g_sop_ini[MAX_PATH];
 static const char* const k_sop_key[SOP_KINDS] = {"Shogun", "Enlightened", "Nioh"};
 static __attribute__((noinline)) int SopWrite(uint64_t st, int v) {
+    const int sh = SopShift();  // human 2026-12-25: same block shift as SopRead (build 0x6B2D0427 moved it +0x10)
+    if (sh < 0) return 0;
     __try {
-        uint8_t* b = (uint8_t*)(uintptr_t)st;
+        uint8_t* b = (uint8_t*)(uintptr_t)st + sh;
         *(volatile int32_t*)(b + 0x738C) = v;      // +value (fn 241E534 at RVA 241E645)
         *(volatile uint32_t*)(b + 0x7390) = 0;     // Penitence restarts, as when the Stone is applied at a shrine (fn 23FD014)
         *(volatile uint8_t*)(b + 0x7396) = v != 0; // the shrine sets this when the +value is not 0 (Penitence fill rate, read at RVA 241D54E)

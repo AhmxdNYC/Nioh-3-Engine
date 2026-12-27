@@ -62,6 +62,9 @@ cl /nologo /EHsc /std:c++17 /W4 /I.. /Fobuild\depths_soak_test.obj /Febuild\dept
 build\depths_soak_test.exe || exit /b 1
 cl /nologo /EHsc /std:c++17 /W4 /I.. /Fobuild\all_bosses_reach_test.obj /Febuild\all_bosses_reach_test.exe tests\all_bosses_reach_test.cpp >build\all_bosses_reach_test.txt 2>&1 || (type build\all_bosses_reach_test.txt & exit /b 1)
 build\all_bosses_reach_test.exe Nioh3BossRematch_bosses.tsv || exit /b 1
+rem user 2026-12-24: Boss start before the gate - gate points of the catalogue (pure logic, offline)
+cl /nologo /EHsc /std:c++17 /W4 /I.. /Fobuild\gate_start_test.obj /Febuild\gate_start_test.exe tests\gate_start_test.cpp >build\gate_start_test.txt 2>&1 || (type build\gate_start_test.txt & exit /b 1)
+build\gate_start_test.exe Nioh3BossRematch_bosses.tsv || exit /b 1
 copy /y Nioh3BossRematch.ini bin\ >nul
 copy /y Nioh3BossRematch_bosses.tsv bin\ >nul
 echo built %~dp0bin\Nioh3BossRematch.asi

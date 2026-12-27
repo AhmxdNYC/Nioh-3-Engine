@@ -12,6 +12,7 @@
 //    still shows on the Regular / Low-HP page its script puts it on.
 #pragma once
 #include "../../shared/move_states.h"
+#include "../../shared/boss_phase_rules.h"  // user 2026-12-25: Rodrigo fire phase (not HP based)
 const char* MoveName(const N3Move& m);
 constexpr int kItMoveState = -37;
 int g_moveState = MS_ANY;
@@ -49,6 +50,7 @@ static const MsInfo* MsInfoFor(const N3Move& m) {
 static int MsMoveOnly(const N3Move& m) {
     const MsInfo* o = MsInfoFor(m);
     if (!o) return MS_UNSEEN;
+    if (o->script == MS_SCRIPT_LOW && BprFind(m.chr)) return MS_LOW;  // user 2026-12-25: a built-in later-phase move (Rodrigo fire set) is in that phase
     return o->only != MS_UNSEEN ? o->only : MsScriptState(o->script);
 }
 static bool MsAttackGroup(int c) { return N3MoveHitCat(c) || c == kMcGrab || c == kMcGreat || c == kMcHit0 || c == kMcHitUnknown || c == kMcAttack || c == kMcUnnamedAtk; }
@@ -103,6 +105,7 @@ static void MsMatchForRepeat(const N3Move& m, char* why, size_t n) {
     Log("Rematch: MOVE STATES repeat 0x%X (%s move): match -> %d", m.id, MsStateName(st), r);
     if (r > 0 && (r & 8) && !(r & 7)) { snprintf(why, n, " Dark Realm kept while it repeats."); return; }
     if (r & 1) snprintf(why, n, " Dark Realm entered for it.");
+    else if ((r & 4) && !(r & 2)) snprintf(why, n, " His own phase change started first (no HP change).");  // user 2026-12-25: Rodrigo
     else if (r & 4) snprintf(why, n, " Boss HP set to 1/3 and his phase change started first.");
     else if (r & 2) snprintf(why, n, " Boss HP set to 1/3 for its low-HP phase.");
     else if (r == -2) snprintf(why, n, " (A Dark Realm move, but this boss cannot enter it now.)");

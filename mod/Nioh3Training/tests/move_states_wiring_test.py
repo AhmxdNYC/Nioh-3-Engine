@@ -33,5 +33,9 @@ assert 'constexpr int kItMoveState = -37;' in menu and rm.count('= -37;') == 0
 # user 2026-12-23: boss AI script column - unused moves hidden, script state for unseen moves, phase-change action on a low-HP match
 assert 'o->script == MS_SCRIPT_UNUSED) return false;' in menu and 'MsScriptState(o->script)' in menu
 i = ms.index('N3T_API int Nioh3Training_MoveStateMatch('); mt = ms[i:ms.index('\n}\n', i)]
-assert 'MsPhaseAction(&g_mst, chr)' in mt and 'GrFn(0x66C4A8)' in mt and '__except' in mt
+assert 'BprPhaseAction(&g_mst, chr)' in mt and 'GrFn(0x66C4A8)' in mt and '__except' in mt  # user 2026-12-25: rule first, else MsPhaseAction
+bpr = (root / 'shared/boss_phase_rules.h').read_text()
+assert 'return t ? MsPhaseAction(t, chr) : 0;' in bpr
+assert '!(br && br->noHp) && Nioh3Training_BossVitalsSet(s, BV_HP_PCT, 33)' in mt  # a not-HP-based phase (Rodrigo) never sets the HP
+assert 'BprApply(&g_mst)' in ms and 'N3T_API int Nioh3Training_MovePhaseInfo(' in ms and 'N3T_API int Nioh3Training_MovePhaseStart(' in ms
 print('move_states_wiring_test OK')

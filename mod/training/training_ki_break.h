@@ -136,6 +136,7 @@ static void AiDecTick(uint64_t actor, uint64_t algo, uint64_t ctrl, uint32_t chr
     char line[480]; AiDecFormat(line, sizeof line, nm, chr, &now);
     Log("%s", line);
 }
+static void MvPlanSeen(uint64_t a, uint32_t chr, uint64_t ai, uint32_t id, int started, DWORD now);  // moves/move_combo.h: plan -> action learning
 static __attribute__((noinline)) void ActLogTick(void) {
     if (!g_cfg_actlog) return;
     DWORD now = GetTickCount(); if (now - g_al_lastTick < 40) return; g_al_lastTick = now;
@@ -155,6 +156,7 @@ static __attribute__((noinline)) void ActLogTick(void) {
         if (g_alw[s].valid) {
             int b = AlSlot(chr, g_alw[s].id); if (b >= 0) { g_al[b].samples++; g_al[b].ms += now - g_alw[s].seen; }
         }
+        MvPlanSeen(a, chr, ai, id, g_alw[s].valid && g_alw[s].id != id, now);  // user 2026-12-25 16:2x: which plan started which action
         if (!g_alw[s].valid || g_alw[s].id != id) {
             int b = AlSlot(chr, id); if (b >= 0) g_al[b].entries++;
             if (g_alw[s].valid) MoveDoneLog(chr, g_alw[s].id, id, now - g_alw[s].t);

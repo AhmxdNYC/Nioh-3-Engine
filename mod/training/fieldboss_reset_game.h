@@ -45,6 +45,12 @@ static int DrIsOn(uint64_t chr); static void DrSet(uint64_t chr, int on); static
 static void IhNativeAi(uint64_t actor, int on); static int BhAiOn(uint64_t a);
 static int g_cfg_fbr_wait = 1, g_cfg_fbr_hide = 1, g_cfg_fbr_wake = 0;
 static int g_cfg_fbr = 0, g_cfg_fbr_intro = 1, g_cfg_fbr_back = 0;
+// user 2026-12-24 'Boss start: before the gate' ([Summon] FieldBossResetAtGate, default 0; BossRematch row 'Boss start' sets it):
+// the reset puts the player back before the boss's gate instead of where his bar appeared. The point comes from BossRematch
+// (Nioh3Training_SetResetStart, after its gate warp of a Boss tab start), else the walked-from point (FbrBackMsFor). The boss waits
+// dormant until the player walks back in (the existing wake radius = where the game started the fight).
+static int g_cfg_fbr_gate = 0;
+static volatile LONG g_fbr_rs_seq; static float g_fbr_rs[4]; static int g_fbr_rs_ok, g_fbr_rs_mission;
 // per boss of the fight (native slot index): its spot, its entrance, dormant state
 typedef struct { uint64_t act; float bp[4]; int haveB; uint32_t intro; int introDone; DWORD tStart; uint64_t hpHold; int held, hidden; } FbrBoss;
 static FbrBoss g_fbrb[N3T_SLOTS];
@@ -63,16 +69,42 @@ N3T_API int Nioh3Training_SetFieldBossReset(int on, int persist) {
     Log("FIELDBOSS RESET: %s%s", g_cfg_fbr ? "ON" : "OFF", persist ? " (saved to [Summon] FieldBossReset)" : "");
     return g_cfg_fbr;
 }
+N3T_API int Nioh3Training_SetFieldBossResetAtGate(int on, int persist) {
+    g_cfg_fbr_gate = on ? 1 : 0;
+    if (persist) { char ini[MAX_PATH]; TrIniPath(ini); WritePrivateProfileStringA("Summon", "FieldBossResetAtGate", g_cfg_fbr_gate ? "1" : "0", ini); }
+    Log("FIELDBOSS RESET: reset start %s%s", g_cfg_fbr_gate ? "before the gate" : "where the boss bar appeared", persist ? " (saved to [Summon] FieldBossResetAtGate)" : "");
+    return g_cfg_fbr_gate;
+}
+N3T_API int Nioh3Training_GetFieldBossResetAtGate(void) { return g_cfg_fbr_gate; }
+// user 2026-12-25 'When you die in a boss fight' (death_mode.h): 0 = normal death (shrine), 1 = reset the round in the arena
+N3T_API int Nioh3Training_GetDeathMode(void) { return g_cfg_death_reset; }
+N3T_API int Nioh3Training_SetDeathMode(int reset, int persist) {
+    g_cfg_death_reset = reset ? 1 : 0;
+    if (persist) { char ini[MAX_PATH]; TrIniPath(ini); WritePrivateProfileStringA("Summon", "DeathInBossFight", g_cfg_death_reset ? "1" : "0", ini); }
+    Log("DEATH MODE: %s%s", g_cfg_death_reset ? "reset the round in the arena (NoDeath + round reset / field boss instant reset)" : "normal death (the game's death screen, shrine respawn)", persist ? " (saved to [Summon] DeathInBossFight)" : "");
+    return g_cfg_death_reset;
+}
+// BossRematch: the gate point its Boss tab start warped the player to (x y z yaw), or null when that trip ends
+N3T_API void Nioh3Training_SetResetStart(const float* p, int mission) {
+    if (p && isfinite(p[0]) && isfinite(p[1]) && isfinite(p[2])) { memcpy(g_fbr_rs, p, 16); g_fbr_rs_ok = 1; g_fbr_rs_mission = mission; }
+    else g_fbr_rs_ok = 0;
+    InterlockedIncrement(&g_fbr_rs_seq);
+    if (p) Log("FIELDBOSS RESET: Boss tab gate point %.0f %.0f %.0f yaw %.0f (mission 0x%X) = the reset start while 'before the gate' is on", g_fbr_rs[0], g_fbr_rs[1], g_fbr_rs[2], g_fbr_rs[3], mission);
+}
 static void FbrLoadIni(const char* ini) {
     g_cfg_fbr = GetPrivateProfileIntA("Summon", "FieldBossReset", 0, ini) != 0;
+    g_cfg_death_reset = GetPrivateProfileIntA("Summon", "DeathInBossFight", 0, ini) != 0;  // user 2026-12-25: default 0 = normal death
+    Log("DEATH MODE: [Summon] DeathInBossFight %d (%s)", g_cfg_death_reset, g_cfg_death_reset ? "1 = reset the round in the arena" : "0 = normal death, shrine respawn (default)");
     g_cfg_fbr_intro = GetPrivateProfileIntA("Summon", "FieldBossIntro", 1, ini) != 0;
     g_cfg_fbr_back = GetPrivateProfileIntA("Summon", "FieldBossBackMs", 0, ini); if (g_cfg_fbr_back < 0) g_cfg_fbr_back = 0; if (g_cfg_fbr_back > 7000) g_cfg_fbr_back = 7000;
     g_cfg_fbr_wait = GetPrivateProfileIntA("Summon", "FieldBossWait", 1, ini) != 0;
+    g_cfg_fbr_gate = GetPrivateProfileIntA("Summon", "FieldBossResetAtGate", 0, ini) != 0;
+    Log("FIELDBOSS RESET: FieldBossResetAtGate %d (1 = a reset puts you before the boss's gate, he waits until you walk in)", g_cfg_fbr_gate);
     g_cfg_fbr_hide = GetPrivateProfileIntA("Summon", "FieldBossHide", 1, ini) != 0;
     g_cfg_fbr_wake = GetPrivateProfileIntA("Summon", "FieldBossWakeRadius", 0, ini); if (g_cfg_fbr_wake < 0) g_cfg_fbr_wake = 0; if (g_cfg_fbr_wake > 3000) g_cfg_fbr_wake = 3000;
     Log("FIELDBOSS RESET: FieldBossWait %d (dormant until you come close), FieldBossHide %d, FieldBossWakeRadius %d (0 = the distance the game started the fight at)", g_cfg_fbr_wait, g_cfg_fbr_hide, g_cfg_fbr_wake);
     Log("FIELDBOSS RESET: FieldBossIntro %d (replay his entrance on a reset), FieldBossBackMs %d (0 = player back where the boss bar appeared)", g_cfg_fbr_intro, g_cfg_fbr_back);
-    Log("FIELDBOSS RESET: [Summon] FieldBossReset %d (every game boss fight: a lethal hit resets the fight instead of killing you)", g_cfg_fbr);
+    Log("FIELDBOSS RESET: [Summon] FieldBossReset %d (every game boss fight: Shift + P resets it; a lethal hit resets it only with DeathInBossFight 1)", g_cfg_fbr);
 }
 static int FbrFade(uint64_t a, float target) {  // native alpha lerp (2BC5DC on [a+0x20]+0x240), the bystander hide path
     uint64_t c = 0; if (!Rd64(a + 0x20, &c) || !c) return 0;
@@ -146,7 +178,8 @@ static void FbrReset(void) {
     ++g_fbr.round;
     Log("FIELDBOSS RESET round %d: player full HP + fresh round + items, back to the fight start %.0f %.0f %.0f (Warp %d); %d boss(es) reset",
         g_fbr.round, g_fbr.pp[0], g_fbr.pp[1], g_fbr.pp[2], w, nb);
-    if (g_cfg_beat_notice) BhkSay("You were beaten - the fight starts again (round %d)", g_fbr.round + 1);
+    if (g_cfg_beat_notice && g_cfg_fbr_gate) BhkSay("You were beaten - walk back in to start round %d", g_fbr.round + 1);
+    else if (g_cfg_beat_notice) BhkSay("You were beaten - the fight starts again (round %d)", g_fbr.round + 1);
 }
 static void FbrBossSeen(int s, DWORD now) {  // a boss of this fight seen for the first time: remember its spot
     FbrBoss* b = &g_fbrb[s]; memset(b, 0, sizeof *b);
@@ -175,10 +208,17 @@ static void FbrTick(void) {
         const FbrBoss* b = &g_fbrb[s];
         g_fbr.haveP = PlayerPos(g_fbr.pp); if (g_fbr.haveP) g_fbr.pp[3] = CamYawDeg();
         g_fbr.trig = g_fbr.haveP && b->haveB ? sqrtf(FbrDist2(g_fbr.pp, b->bp)) : 0.0f;  // fix 2: the distance the game started the fight at
-        if (g_cfg_fbr_back > 0 && g_fbr.haveP && b->haveB) {  // optional: back where the player walked from, FieldBossBackMs before the bar appeared
+        const int backMs = FbrBackMsFor(g_cfg_fbr_gate, g_cfg_fbr_back);
+        int gated = 0;
+        if (g_cfg_fbr_gate && g_fbr_rs_ok && g_fbr.haveP && b->haveB) {  // user 2026-12-24: the Boss tab's gate point
+            const float dg = FbrDist2(g_fbr_rs, b->bp), dt = FbrDist2(g_fbr.pp, b->bp);
+            if (FbrGateOk(dg, dt)) { memcpy(g_fbr.pp, g_fbr_rs, 16); gated = 1; Log("FIELDBOSS RESET: start point = before the gate (Boss tab gate point, %.0f from him; the fight started at %.0f)", sqrtf(dg), sqrtf(dt)); }
+            else Log("FIELDBOSS RESET: Boss tab gate point not used (%.0f from him, the fight started at %.0f): walked-from point instead", sqrtf(dg), sqrtf(dt));
+        }
+        if (!gated && backMs > 0 && g_fbr.haveP && b->haveB) {  // optional: back where the player walked from, FieldBossBackMs before the bar appeared
             int best = -1; for (int k = 0; k < FBR_HIST; ++k) if (g_fbr_hist[k].ok && now - g_fbr_hist[k].t <= 20000u) {
                 const DWORD age = now - g_fbr_hist[k].t;
-                if ((int)age >= g_cfg_fbr_back && (best < 0 || age < now - g_fbr_hist[best].t)) best = k; }
+                if ((int)age >= backMs && (best < 0 || age < now - g_fbr_hist[best].t)) best = k; }
             if (best >= 0) {
                 const float* q = g_fbr_hist[best].p;
                 const float dq = FbrDist2(q, b->bp), dt = FbrDist2(g_fbr.pp, b->bp);
@@ -224,7 +264,56 @@ static void FbrTick(void) {
     if (InterlockedExchange(&g_fbr_beaten, 0) && s >= 0 && !g_fbr.pending) { g_fbr.pending = 1; g_fbr.tAt = now + 200; }  // let the saved hit land first
     if (g_fbr.pending && (int)(now - g_fbr.tAt) >= 0) { g_fbr.pending = 0; if (s >= 0) FbrReset(); }
 }
+// user 2026-12-25: a Boss Match (Training round) reset puts the player at the Boss tab's gate point when 'Boss start: before the gate'
+// is on and that point belongs to this fight (farther from the boss's spawn than the round-1 spot, within 80 m of it); the respawned boss
+// keeps his AI off until the player comes back within the round-1 distance (+2 m) or hurts him.
+static struct { int on, armedSpawn; uint64_t act, hp; float wake; DWORD tReapply; } g_ftg;
+static int FbrTrainGatePoint(float* out) {
+    if (!g_cfg_fbr_gate || !g_fbr_rs_ok || g_rf.session) return 0;
+    const float bp[4] = {g_tr.bp[0], g_tr.bp[1], g_tr.bp[2], 0.0f};
+    const float dg = FbrDist2(g_fbr_rs, bp), dt = FbrDist2(g_tr.pp, bp);
+    if (!FbrGateOk(dg, dt)) { Log("TRAIN retry: Boss tab gate point not used (%.0f from the boss spawn, round 1 started at %.0f)", sqrtf(dg), sqrtf(dt)); return 0; }
+    memcpy(out, g_fbr_rs, 16);
+    g_ftg.wake = sqrtf(dt) + 200.0f;
+    return 1;
+}
+static void FbrTrainHoldArm(int on) { g_ftg.on = 0; g_ftg.armedSpawn = on && g_cfg_fbr_wait; g_ftg.act = 0; g_ftg.hp = 0; }
+static void FbrTrainHoldTick(DWORD now) {
+    if (g_ftg.armedSpawn && !g_tr.tRespawn && g_nsp > 0 && g_sp_actor[g_nsp - 1]) {  // the new boss is in the world: hold him
+        g_ftg.armedSpawn = 0; g_ftg.on = 1; g_ftg.act = g_sp_actor[g_nsp - 1];
+        uint64_t hc = 0, hm = 0; g_ftg.hp = ActorHp(g_ftg.act, &hc, &hm) ? hc : 0;
+        IhNativeAi(g_ftg.act, 0); g_ftg.tReapply = now;
+        Log("TRAIN round %d: boss %p waits before the gate start (AI off until you come within %.0f)", g_tr.round, (void*)g_ftg.act, g_ftg.wake);
+    }
+    if (!g_ftg.on) return;
+    if (!g_tr.active || g_nsp <= 0 || g_sp_actor[g_nsp - 1] != g_ftg.act) { g_ftg.on = 0; return; }
+    float pp[4]; uint64_t hc = 0, hm = 0;
+    const float bp[4] = {g_tr.bp[0], g_tr.bp[1], g_tr.bp[2], 0.0f};
+    float b[4]; int haveB = 0; __try { memcpy(b, (void*)(g_ftg.act + 0x110), 16); haveB = isfinite(b[0]) && isfinite(b[2]); } __except (EXCEPTION_EXECUTE_HANDLER) { haveB = 0; }
+    const int close_ = PlayerPos(pp) && FbrDist2(pp, haveB ? b : bp) <= g_ftg.wake * g_ftg.wake;
+    const int hurt = g_ftg.hp && ActorHp(g_ftg.act, &hc, &hm) && hc < g_ftg.hp;
+    if (close_ || hurt || !g_cfg_fbr_gate) {
+        g_ftg.on = 0; IhNativeAi(g_ftg.act, 1); IhDefault(0);
+        Log("TRAIN round %d: boss wakes (%s)", g_tr.round, close_ ? "player walked in" : hurt ? "he took damage" : "before the gate switched off");
+        FreshRoundSignal("boss match boss wakes");
+    } else if (now - g_ftg.tReapply >= 100) { g_ftg.tReapply = now; if (BhAiOn(g_ftg.act) == 1) IhNativeAi(g_ftg.act, 0); }
+}
+// user 2026-12-25: Shift + P in a fight = reset it now (a Boss Match round, or a game boss fight while the instant reset is on);
+// with no fight it switches the instant reset on / off as before (the Player Training Tools row does the same).
 static int FbrToggleKey(void) {  // Shift + P (boss_hotkeys_game.h BHK_FBRESET): the whole instant reset, game bosses and Training rounds
+    if (g_tr.active && !g_rf.session) {
+        Log("FIELDBOSS RESET: Shift + P in a Boss Match round %d -> reset now", g_tr.round);
+        TrainRetry("Shift + P");
+        BhkSay("Round reset (Shift + P) - round %d", g_tr.round);
+        return g_cfg_fbr;
+    }
+    if (g_tr.active && g_rf.session) { BhkSay("Boss Rush: no instant reset"); return g_cfg_fbr; }
+    if (g_cfg_fbr && g_fbr_live && g_fbr.slot >= 0) {
+        Log("FIELDBOSS RESET: Shift + P in a game boss fight -> reset now");
+        FbrReset();
+        BhkSay("Boss fight reset (Shift + P)");
+        return g_cfg_fbr;
+    }
     const int v = Nioh3Training_SetFieldBossReset(!g_cfg_fbr, 1);
     g_cfg_fresh_round = v;
     { char ini[MAX_PATH]; TrIniPath(ini); WritePrivateProfileStringA("Summon", "FreshRound", v ? "1" : "0", ini); }

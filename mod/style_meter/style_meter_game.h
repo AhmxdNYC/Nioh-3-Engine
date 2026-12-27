@@ -976,7 +976,9 @@ static __attribute__((noinline)) int SmDodgeRow(uint64_t ctrl, uint32_t act, int
 }
 // human: Burst Break. A boss's current action row R = [[ctrl+0xE8]+0x20] (same object as SmSkillWord; only when [P] == act): u16 R+0x04
 // bit 0x2000 = GreatAttack (the red unblockable attack, auto_moves.h), u16 R+0xE0 = its next action id. Returns 1 burst row, 0 not,
-// -1 unreadable; *fl = the flag word, *next = the next id (SM_ACT_NONE unread). Read only.
+// SM_BB_ROW_RED a red attack without that bit (human bosses: their red attacks can be blocked; Rodrigo 0x5DC3, flags 0x0200) = one of the game's
+// red glow events 10250 / 10251 / 10254 in the row's event list (+0x40, 16 x {u16 id, frame, length}), -1 unreadable;
+// *fl = the flag word, *next = the next id (SM_ACT_NONE unread). Read only.
 static __attribute__((noinline)) int SmBurstRow(uint64_t ctrl, uint32_t act, uint16_t* fl, uint32_t* next) {
     *fl = 0; *next = SM_ACT_NONE; uint64_t p = 0, r = 0;
     if (!ctrl || act == SM_ACT_NONE || !Rd64(ctrl + 0xE8, &p) || p < 0x10000) return -1;
@@ -984,6 +986,7 @@ static __attribute__((noinline)) int SmBurstRow(uint64_t ctrl, uint32_t act, uin
         if (*(volatile uint32_t*)p != act) return -1;
         r = *(volatile uint64_t*)(p + 0x20); if (r < 0x10000) return -1;
         *fl = *(volatile uint16_t*)(r + 0x04); *next = *(volatile uint16_t*)(r + 0xE0);
+        if (!(*fl & 0x2000)) for (int i = 0; i < 16; ++i) if (SmRedEvent(*(volatile uint16_t*)(r + 0x40 + 6 * i))) return SM_BB_ROW_RED;
     } __except (EXCEPTION_EXECUTE_HANDLER) { *fl = 0; *next = SM_ACT_NONE; return -1; }
     return (*fl & 0x2000) != 0;
 }
@@ -1634,10 +1637,10 @@ static void SmFeed(double gdt) {
     for (int s = 0; s < N3T_SLOTS; ++s) {  // human: Burst Break (style_meter.h SmBurstStep)
         const int valid = g_fp[s].valid && g_fp[s].a, pbit = s < 32 && (bbPl >> s) & 1, ab = s < 32 && (bbAl >> s) & 1;
         const int hk = pbit && !plLoop ? SmBurstHitKind(&g_smc, act, bbSkill) : ab ? SM_BB_HIT_SKILL : 0;
-        const int was = bbs[s].on && bbs[s].burst, hitsWas = bbs[s].hits; const uint64_t keyWas = bbs[s].key;
+        const int was = bbs[s].on && (bbs[s].burst || bbs[s].red), hitsWas = bbs[s].hits; const uint64_t keyWas = bbs[s].key;
         bbOut[s] = pbit && was && bbs[s].great;  // diagnosis: a player hit on a burst run whose red attack is already out
         bbR[s] = SmBurstStep(&bbs[s], &g_smc, g_sm_clock, valid, (uint64_t)g_fp[s].run.f0 << 32 | g_fp[s].run.act, g_fp[s].run.act, bbRow[s], bbNext[s], g_fp[s].run.great, hk, pbit ? ph : psum, &bbE[s]);
-        bbNew[s] = valid && bbs[s].burst && !(was && bbs[s].key == keyWas);          // this run was just marked a burst run (log)
+        bbNew[s] = valid && (bbs[s].burst || bbs[s].red) && !(was && bbs[s].key == keyWas);          // this run was just marked a burst run (log)
         bbCand[s] = valid && bbs[s].key == keyWas && bbs[s].hits > hitsWas ? hk : 0;  // a counted hit on the live burst run (log)
         if (bbR[s] == SM_BB_AWARD) { pbb += SmOnBurst(&g_sm, &g_smc, g_sm_clock); bbN++; bbHitPts += bbE[s].hitPts; if (bbE[s].ctr) bbCtrT = g_sm_clock; }
     }
@@ -1930,7 +1933,7 @@ static void SmFeed(double gdt) {
     }
     {   static int bbl;  // human: Burst Break log (the live test reads these: burst run seen / hit in its wind-up / its end)
         for (int s = 0; s < N3T_SLOTS && bbl < 3000; ++s) {
-            if (bbNew[s]) { ++bbl; Log("STYLE BURST: boss %c act 0x%X (%u) is a burst run (row flags 0x%04X, next 0x%X) at t %.0f", 'A' + s, g_fp[s].run.act, g_fp[s].run.act, bbFl[s], bbNext[s], g_sm_clock); }
+            if (bbNew[s]) { ++bbl; Log("STYLE BURST: boss %c act 0x%X (%u) is a burst run%s (row flags 0x%04X, next 0x%X) at t %.0f", 'A' + s, g_fp[s].run.act, g_fp[s].run.act, bbs[s].burst ? "" : " (red, no GreatAttack: burst counter only)", bbFl[s], bbNext[s], g_sm_clock); }
             if (bbCand[s]) { ++bbl; Log("STYLE BURST: candidate boss %c act 0x%X hit by %s%s in its burst run (%.0f ms into the run, player act %u skill word 0x%X gs %d ninjutsu %d i-frame counter %d)", 'A' + s, g_fp[s].run.act,
                 (bbPl >> s) & 1 ? "the player" : "the summoned spirit", bbCand[s] == SM_BB_HIT_CTR ? " (burst counter)" : bbCand[s] == SM_BB_HIT_SKILL ? " (skill move)" : "", g_fp_gms - g_fp[s].run.t0, act, skw, gsm.gs, ninMove, ctr); }
             if (bbOut[s]) { ++bbl; Log("STYLE BURST2: boss %c act 0x%X hit by the player after its red attack came out (%.0f ms into the run, player act %u (0x%X)%s skill word 0x%X)",

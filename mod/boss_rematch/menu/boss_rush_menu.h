@@ -22,6 +22,7 @@ constexpr int kItRushArenaFirst = 0xF5A00;  // the arena picker's "First boss's 
 constexpr int kItRushRecRow = 0xF5B00;      // + record index (records page)
 constexpr int kItRushArenaPick = 0xF6000;   // + catalogue row (arena picker page)
 constexpr int kItRushLast = kItRushArenaPick + kMaxRows;
+static_assert(kItMlComboBase >= kItRushLast || kItMlComboBase + BPR_COMBO_N <= kItRushStart, "Move list COMBO rows must not share ids with Boss Rush rows (user 2026-12-25: combos never drawn)");
 static_assert(kItRushPick + kMaxRows <= 0xF5800, "Boss Rush add rows stay inside their range");
 static_assert(kItRushMod + brush::kModCount <= kItRushPresetPick && kItRushPresetPick + brush::kPresetCount <= kItRushArenaFirst, "Boss Rush rows overlap");
 static_assert(kItRushArenaPick + kMaxRows <= 0x100000, "Boss Rush arena rows stay below the next item block");

@@ -13,6 +13,12 @@ static int FbrArmedCalc(int cfg, int session, int nativeSlot, int online, int lo
 static float FbrDist2(const float* a, const float* b) { const float dx = a[0] - b[0], dz = a[2] - b[2]; return dx * dx + dz * dz; }
 // the walked-from point: farther from the boss than the trigger point, within 3000 units of him and 2000 of the trigger point
 static int FbrBackOk(float dBoss2, float dTrig2, float dMove2) { return dBoss2 > dTrig2 && dBoss2 <= 3000.0f * 3000.0f && dMove2 <= 2000.0f * 2000.0f; }
+// user 2026-12-24 'Boss start: before the gate': the Boss tab's gate point (BossRematch, 3 m outside the trigger box) is the reset start
+// when it is farther from the boss than the point the fight started at and within 8000 units of him (a stale point of another arena is not).
+static int FbrGateOk(float dBoss2, float dTrig2) { return dBoss2 > dTrig2 && dBoss2 <= 8000.0f * 8000.0f; }
+// before the gate with no Boss tab gate point (a field boss you walked up to): the walked-from point, 3000 ms before his bar when
+// FieldBossBackMs is 0
+static int FbrBackMsFor(int gate, int backMs) { return gate && backMs <= 0 ? 3000 : backMs; }
 // a boss-specific entrance action (shared ids below 0x4E20: idle 0x2, 0x3FB, 0x0 ... are never replayed)
 static int FbrIntroOk(uint32_t id) { return id >= 0x4E20 && id < 0xFFFF; }
 // user 2026-12-23 fix 2: the dormant boss wakes within this radius of his spot: the ini value, else the distance the game itself started the fight
