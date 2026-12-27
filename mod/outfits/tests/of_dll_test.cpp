@@ -10,6 +10,7 @@
 #include <string>
 #include "../../n3engine/src/core_api.h"
 #include "../../shared/abi/gamestate_abi.h"
+#include "../../shared/abi/overlay_abi.h"
 #include "../../shared/abi/pages_abi.h"
 #include "../../shared/loader_ctx.h"
 #include "fake_game.h"
@@ -54,8 +55,25 @@ static int CPublish(const char* n, uint32_t v, const void* t, uint32_t size, con
     if (!strcmp(n, "page.Outfits.Body")) g_page[1] = p;
     return 1;
 }
+static volatile LONG g_toasts = 0;
+static volatile bool g_menuOn = true, g_hasMenu = true;
+static std::string g_toast;
+static int OvToast(const char* text, uint32_t, int ms) {
+    CHECK(ms >= 500 && ms <= 15000);
+    if (!g_menuOn) return 0;
+    g_toast = text;
+    InterlockedIncrement(&g_toasts);
+    return 1;
+}
 static const void* CGet(const char* n, uint32_t, uint32_t* size) {
     if (!strcmp(n, N3_RESET_SVC)) { *size = sizeof(N3ResetApi); return fakereset::Api(); }
+    if (!strcmp(n, N3_OVERLAY_SVC) && g_hasMenu) {
+        static N3OverlayApi ov;
+        ov.hdr = N3_SVC_HDR(N3OverlayApi, N3_OVERLAY_VERSION);
+        ov.toast = &OvToast;
+        *size = sizeof ov;
+        return &ov;
+    }
     if (strcmp(n, N3_GAMESTATE_SVC) || !g_hasTool) return nullptr;
     *size = sizeof kGs;
     return &kGs;
@@ -409,6 +427,72 @@ static void Hidden(const char* dll) {  // on in Mod Forge, but this game start c
     CHECK(Until(8000, [] { return !game::Word(0, 0) && !game::Word(1, 0); }));
 }
 
+// ---- the message after a game update ----
+static const char* const kNote = "Some outfit parts are off since the game update. Close the game and open Mod Forge once.";
+static void BodyPlan(const char* baked) {  // the outfit hides something (baked != 10h) or nothing
+    Write(Dir() + "\\shrine-outfit-body.tsv", std::string("v\t1\nregion\thands\tHands\tArms\t00000005\nskin\tm\tAlice\t00000000\t00000000\t00000000\t00000000\n"
+                                              "op\tm\t0\taaaa0001\t") + (strcmp(baked, "00000010") ? "00000005" : "00000000") + "\t00000000\nrow\t0\taaaa0001\t00000010\t" + baked + "\n");
+}
+static void ShowPlayer(bool on) {
+    void* c = on ? game::chr : nullptr;
+    for (int o : {0x1338, 0x1360}) memcpy(game::playerTab + o, &c, 8);
+}
+static void NoteOnce() {
+    Frames(4000);
+    CHECK(!g_toasts);  // title screen: not yet
+    ShowPlayer(true);
+    Frames(1500);
+    CHECK(!g_toasts);  // the character just appeared
+    CHECK(Until(8000, [] { return g_toasts == 1; }) && g_toast == kNote);
+    ShowPlayer(false);  // a loading screen, then turned off and on: not again
+    Frames(1500);
+    ShowPlayer(true);
+    g_flag = 0;
+    Frames(1200);
+    g_flag = 1;
+    Frames(5000);
+    CHECK(g_toasts == 1);
+}
+static void NoteBody(const char* dll) {
+    Lists();
+    BodyPlan("00000015");
+    Status("active\tpackage\t5\tx\noff\tmasks\tstale\tthe game's archive changed\n");
+    ShowPlayer(false);
+    Start(dll);
+    NoteOnce();
+    CHECK(!game::rebuilds && game::Mask(0) == 0x10);
+}
+static void NoteOutfits(const char* dll) {
+    Lists();
+    Status("off\tpackage\tstale\tx\n");
+    ShowPlayer(false);
+    Start(dll);
+    NoteOnce();
+}
+static void NoteMenuOff(const char* dll) {  // the menu refuses it: it comes once the menu is on
+    Lists();
+    Status("off\tpackage\tstale\tx\n");
+    g_menuOn = false;
+    Start(dll);
+    Frames(6000);
+    CHECK(!g_toasts);
+    g_menuOn = true;
+    CHECK(Until(5000, [] { return g_toasts == 1; }));
+}
+static void NoteNone(const char* dll, const char* status, const char* baked, bool list) {
+    Lists();
+    if (!list) DeleteFileA((Dir() + "\\shrine-outfits.tsv").c_str());
+    BodyPlan(baked);
+    Status(status);
+    Start(dll);
+    Frames(7000);
+    CHECK(!g_toasts);
+}
+static void NoteActive(const char* dll) { NoteNone(dll, kActive, "00000015", true); }
+static void NoteLoader(const char* dll) { NoteNone(dll, "active\tpackage\t5\tx\noff\tmasks\tloader\tx\n", "00000015", true); }
+static void NoteSame(const char* dll) { NoteNone(dll, "active\tpackage\t5\tx\noff\tmasks\tstale\tx\n", "00000010", true); }  // no body part changes
+static void NoteNoOutfit(const char* dll) { NoteNone(dll, "off\tpackage\tstale\tx\n", "00000010", false); }
+
 // ---- show on any armor ----
 static std::string Ini() { return Dir() + "\\Nioh3Outfits.ini"; }
 // Alice: head, body. Eve: body, legs (items 21, 24), on a woman only.
@@ -549,7 +633,8 @@ struct Scenario {
 };
 static const Scenario kAll[] = {{"wear", Wear}, {"othersave", OtherSave}, {"refuse", Refuse}, {"partners", Partners}, {"oldcore", OldCore}, {"othergame", OtherGame},
                                 {"othermenus", OtherMenus}, {"offon", OffOn}, {"body", Body}, {"hidden", Hidden}, {"any", Any}, {"anyboot", AnyBoot}, {"anygone", AnyGone},
-                                {"anynoviewer", AnyNoViewer}};
+                                {"anynoviewer", AnyNoViewer}, {"notebody", NoteBody}, {"noteoutfits", NoteOutfits}, {"notemenuoff", NoteMenuOff},
+                                {"noteactive", NoteActive}, {"noteloader", NoteLoader}, {"notesame", NoteSame}, {"notenooutfit", NoteNoOutfit}};
 
 static HANDLE Spawn(const std::string& here, const char* self, const char* dll, const char* name) {
     const std::string dir = here + "\\ofrun_" + name, exe = dir + "\\Nioh3.exe", mod = dir + "\\Nioh3Outfits.dll";

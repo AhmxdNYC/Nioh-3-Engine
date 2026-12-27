@@ -125,6 +125,14 @@ static void ToolWithoutTraining(void) {
     game[0x58A] = 0; WORLD = 0xDF; MISSION = 0x1CBC; TICK(); CHECK(g_val == N3TRIP_KEEPGEAR_SANDBOX && g_kg.cur.arrived);
     WORLD = 0xB1; MISSION = 1; TICK(); CHECK(g_val == N3TRIP_KEEPGEAR_NONE);
     CHECK(N3_SVC_HAS(t, N3TripsApi, trip_began) && t->hdr.version >= 3);
+    // a run: hands off from its first moment to the end of the compare, his own things in between; at once, not four times a second
+    for (int own = 0; own < 2; ++own) for (int st = RN_OFF; st <= RN_STUCK; ++st) {
+        g_rn.how = own ? N3RUN_OWN_GEAR : N3RUN_OTHER; g_rn_st = st; KeepGearTick();
+        CHECK(g_val == (st == RN_OFF ? N3TRIP_KEEPGEAR_NONE : own && st == RN_IN ? N3TRIP_KEEPGEAR_OWN_RUN : N3TRIP_KEEPGEAR_HANDS_OFF));
+        CHECK(!N3TripKeepGearOn(g_val) && !KeepGearLevel());  // no trip: nothing is skipped, nothing is logged as a trip's item
+    }
+    g_rn_st = RN_OFF; KeepGearTick(); CHECK(g_val == N3TRIP_KEEPGEAR_NONE);
+    for (int l = 0; l < 4; ++l) CHECK(KgSays(l, KG_RUN_NONE, 0) == l && KgSays(l, KG_RUN_NONE, 1) == N3TRIP_KEEPGEAR_HANDS_OFF && KgSays(l, KG_RUN_OWN, 0) == N3TRIP_KEEPGEAR_OWN_RUN);
 }
 // Training's side comes and goes through the service's host_api(), no DLL export
 static void HostApi(void) {
@@ -275,7 +283,7 @@ static void Guards(void) {
     GdInstall(0); CHECK(g_gd_state == GD_FAILED && !g_gd[2].on && g_gd[0].on);
     Refused("cannot be protected");
     // the player's own choice: nothing is refused
-    WritePrivateProfileStringA("Rematch", "KeepGearInArenas", "0", ini); GdInstall(0); CHECK(g_gd_state == GD_OFF);
+    WritePrivateProfileStringA("Rematch", "KeepGearInArenas", "0", ini); g_gd_isRes = 0; GdInstall(0); CHECK(g_gd_state == GD_OFF && g_gd_isRes);
     for (int who = 0; who < C_N; ++who) CHECK(Start(who, 0x1CBC));
     DeleteFileA(ini);
     // another mod's hook is on it already (a jump to its code): chained, and theirs still runs outside a trip
@@ -293,6 +301,8 @@ static void Guards(void) {
         as_kg_worlds[0xDF] = 1; CHECK(Start(who, 0x1CBC)); CHECK(Script(4) == 0); as_kg_worlds[0xDF] = 0;
     }
     { N3TripReq r = Req(0x1CBC); KeepGearEnd("test"); CHECK(!t->gear_refusal(0x1CBC, 0xDF)); t->trip_began(&r); CHECK(Script(0) == 0 && Script(3) == 0); }  // Boss Matches' own request
+    // a lesson puts his things away, with no trip and also with the protection switched off
+    KeepGearEnd("test"); g_reserved = 1; KeepGearTick(); CHECK(g_val == N3TRIP_KEEPGEAR_HANDS_OFF); g_reserved = 0; KeepGearTick(); CHECK(g_val == N3TRIP_KEEPGEAR_NONE);
     // the safety net: items stashed during the trip by a path the guards do not cover come back when it ends; stashed before it = not ours
     // (when and where they are given back: trips_leave_test.c)
     { uint8_t* st = (uint8_t*)(uintptr_t)StageMgr(); st[0x500] = 0xB1; st[0x889] = 5; } KeepGearEnd("test"); TICK(); g_reserved = 0; g_restoreN = 0;

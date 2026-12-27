@@ -27,7 +27,9 @@ Nothing here is published. `*` = in the code and tested outside the game, but no
   - Cancel: break off your attacks at any time with a dodge, Mist or a block. Each has its own switch; Block starts off. F1 pauses it. Only
     you, not enemies. If you have the other Cancel mod (`cancel.asi`), turn one of the two off.
   - Guardian Spirit: speed of the whole attack, of the wind-up, and of what comes after the last hit (faster, or end it there). All off at first.
-  - Extra Weapons as before, plus a small picture of your weapon slots on the screen. Your settings and weapons carry over.
+  - Extra Weapons as before, plus a third diamond in the game's own weapon display for your third weapon. It now works
+    in every arena too (Boss Rush, Training, Boss run), not only at home. Not online, and not in a Roguelike run: you do not have your own weapons
+    there. Your settings and weapons carry over.
 - **Roguelike** (new mod): pick a class and clear room after room, until you die.\* After each room you choose a door: a weapon, a Martial Art, a
   ninjutsu or a card. The same run code gives the same run. Your own character and saves stay as they are. Not online or in co-op.
   Or play it as a **Boss run**: your own character and gear, bosses only, and a card after each boss.\* On the Mod Combos tab: a random weather for each fight (off by default), and the Style Meter's

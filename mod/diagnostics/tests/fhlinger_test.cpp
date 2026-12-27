@@ -382,6 +382,7 @@ int main() {
 
     CheckDump("D:/nioh3-re/exe-dlc2-day1/Nioh3.dump.exe");
     CheckDump("D:/nioh3-re/exe-dlc2-30002/Nioh3.dump.exe");
+    CheckDump("D:/nioh3-re/exe-dlc3-30101/Nioh3.dump.exe");
     printf("fhlinger_test: all passed\n");
     return 0;
 }

@@ -4,8 +4,8 @@
 //  - boss slots: the Frames tool's letters (from the Bosses tool); live = a boss is listed.
 //  - its own Core tick (20 Hz): the negative Ki meter, the settings file poll.
 //  - settings: its own file Mods\FrameMeter\Nioh3FrameMeter.ini [FrameMeter] (frame_meter/fm_settings_calc.h), moved once from
-//    Training's Nioh3Training.ini [Practice]. EngineFix's Frame Meter rows read and write them through Nioh3FrameMeter_SettingGet /
-//    SettingSet (the same ids as before); Training's Nioh3Training_PracticeStatGet / Set forward the Frame Meter ids here.
+//    Training's Nioh3Training.ini [Practice]. Its own page (page.FrameMeter) reads and writes
+//    them through FmSettingGet / FmSettingSet.
 //  - on / off: [Mods] FrameMeter (Mods page / Mod Forge) only; Core's live flag.
 #define N3_FRAMEMETER_DLL
 #define N3T_API static
@@ -31,7 +31,6 @@
 #include "../common/frame_probe.h"
 #include "../shared/meter_onoff_calc.h"  // MeterOnLoad / MeterOnLive (loaded = on; [Mods] FrameMeter decides)
 #include "../shared/livegate.h"        // v3 Core live on/off flag ([Mods] FrameMeter)
-#include "../shared/meter_onoff_abi.h" // Nioh3FrameMeter_SetOn (Mods page)
 #include "../shared/abi/n3svc.h"
 #include "../common/ef_svc.h"  // the overlay / menustate services (HideOverlaysInGameMenus)
 #include "../common/game_menu.h"  // the GameState tool: is a game menu open
@@ -148,13 +147,12 @@ static void FmIniPoll(void) {  // twice a second: a Mod Forge / hand edit of the
     FmNeedUpdate();
     Log("FRAME METER: %s changed on disk, settings re-read", g_fm_ini);
 }
-// EngineFix's Frame Meter rows (the ids of fm_settings_calc.h; -1 = not a Frame Meter setting)
-__declspec(dllexport) int Nioh3FrameMeter_SettingIs(int what) { return FmsIsKey(what); }  // 1 = a Frame Meter id (Training forwards these)
-__declspec(dllexport) int Nioh3FrameMeter_SettingGet(int what) {
+// The page's rows (the ids of fm_settings_calc.h; -1 = not a Frame Meter setting)
+static int FmSettingGet(int what) {
     if (!FmsIsKey(what)) return -1;
     return g_pst.v[what];
 }
-__declspec(dllexport) int Nioh3FrameMeter_SettingSet(int what, int value, int persist) {
+static int FmSettingSet(int what, int value, int persist) {
     if (!FmsIsKey(what)) return -1;
     int t[4];
     AcquireSRWLockExclusive(&g_fms_lock);
@@ -178,13 +176,13 @@ static const N3HudField k_hud[] = {  // the menu's HUD layout; the same keys and
     {"Player frame meter", "PlayerFrameMeter", N3HUD_ONOFF, 0, 1, 0, 0}, {"Colour key", "FrameMeterLegend", N3HUD_ONOFF, 0, 1, 1, 0}, {"Readout line", "FrameMeterReadout", N3HUD_ONOFF, 0, 1, 1, 0}};
 #include "../shared/start_line.h"
 #include "../shared/n3abort.h"
-static int FmPageGet(int id) { return Nioh3FrameMeter_SettingGet(id); }
-static int FmPageSet(int id, int v) { return Nioh3FrameMeter_SettingSet(id, v, 1); }
+static int FmPageGet(int id) { return FmSettingGet(id); }
+static int FmPageSet(int id, int v) { return FmSettingSet(id, v, 1); }
 static void FmPageLog(const char* fmt, ...) { char m[400]; va_list ap; va_start(ap, fmt); vsnprintf(m, sizeof m, fmt, ap); va_end(ap); Log("%s", m); }
-static int FmSetOn(int want) {  // Nioh3FrameMeter_SetOn / Nioh3Mod_SetEnabled: want 1 / 0 / -1 flip / -2 query
+static int FmSetOn(int want) {  // Nioh3Mod_SetEnabled: want 1 / 0 / -1 flip / -2 query
     const int cur = g_pst.v[PS_FRAME_METER];
     if (want == -2) return cur;
-    return Nioh3FrameMeter_SettingSet(PS_FRAME_METER, want == -1 ? !cur : want ? 1 : 0, 0);
+    return FmSettingSet(PS_FRAME_METER, want == -1 ? !cur : want ? 1 : 0, 0);
 }
 
 // ---- feeds and ticks ----
@@ -206,7 +204,6 @@ static void FmTick(void* ctx) {  // Core tick: 20 Hz part of the old PstTick (ne
 static void FmHpObs(void* ctx, N3CbHpHit* h) { (void)ctx; if (g_cfg_ifp) FmIfHpLog(h->hp, h->raw, h->scaled, h->dmg, h->hit); }
 
 // Live on/off (v3 Core): [Mods] FrameMeter is the one switch.
-__declspec(dllexport) int Nioh3FrameMeter_SetOn(int want) { return FmSetOn(want); }
 __declspec(dllexport) void Nioh3Mod_SetEnabled(int on) {
     FmSetOn(on ? 1 : 0);
 }

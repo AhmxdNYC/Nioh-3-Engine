@@ -11,7 +11,7 @@
 #include <stdint.h>
 #include "n3svc.h"
 
-#define N3_STREAMING_SVC "streaming"
+#define N3_STREAMING_SVC "streaming"  // offered to others: the game's loader queues, for any mod that wants to show them
 #define N3_STREAMING_SVC_VERSION 1u
 
 typedef struct N3StreamingSvc {

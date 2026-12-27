@@ -81,6 +81,12 @@ static int EnOwnerSkip(uint32_t id, void* ctx) {
     (void)ctx;
     return EnOwnerFixed(id) || EnOwnerTaken(&g_en, id) || BsOwnerReserved(&g_bs, id) || N3OwnerBusy(id, 0, 1, EnOwnerActor(id));
 }
+// why the game has not put it anywhere: how far off it is switched (+8B8: 2 = out of range), its own range (+8D8, 0 = the general one), how far the game thinks it is (+AE28), its home (+200)
+static __attribute__((noinline)) void EnPlaceLog(const EnSlot* s, uint64_t a, const char* what, uint64_t now) {
+    float pp[4] = {0, 0, 0, 0}, at[3] = {0, 0, 0}, hx = 0, hz = 0, far_ = 0; uint32_t off = 9, own = 0; PlayerPos(pp); EnAt(a, at);
+    __try { off = *(volatile uint32_t*)(a + 0x8B8); own = *(volatile uint32_t*)(a + 0x8D8); far_ = *(volatile float*)(a + 0xAE28); hx = *(volatile float*)(a + 0x200); hz = *(volatile float*)(a + 0x208); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    Log("BOSSES enemy %d (chr %u): %s after %llu ms, asked for %.0f m from you (he is at %.0f %.0f %.0f, home %.0f %.0f, range state %u, own range %u, the game measures %.0f cm)", s->id, s->chr, what, (unsigned long long)(now - s->tAlive), hypotf(s->pos[0] - pp[0], s->pos[2] - pp[2]) / 100.0f, at[0], at[1], at[2], hx, hz, off, own, far_);
+}
 static void EnBuild(EnSlot* s, uint64_t now) {
     float pp[4];
     if (!s->tStart) s->tStart = now;
@@ -134,9 +140,13 @@ static void EnTrack(EnSlot* s, uint64_t now) {
     if (now - s->tAlive < EN_TEAM_MS) TeamEnforce(a, "BOSSES enemy", s->handle, -1);  // only at first: later the player may turn him on purpose
     if (EnRemoveNow(s, now)) { EnDelete(a); EnEnd(s, N3_BS_GONE, 0, now); return; }
     if (s->state == N3_BS_ALIVE && EnAt(a, s->at)) {
+        const int np = EnPlace(s, s->at, now);
+        if (np == 2) { EnPlaceLog(s, a, "still no place in the world", now); s->y = 0; EnDelete(a); EnFail(s, N3_EW_FELL, now); return; }
+        if (np) { s->late = 1; return; }
+        if (s->late) { s->late = 0; memcpy(s->from, s->at, sizeof s->from); EnPlaceLog(s, a, "has its place now", now); }
         const float x = s->at[0] - s->from[0], z = s->at[2] - s->from[2]; const int w = (int)sqrtf(x * x + z * z);
         s->y = s->at[1]; if (w > s->moved) s->moved = w;
-        if (EnFloor(s, s->y, now) == 2) { EnDelete(a); EnFail(s, N3_EW_FELL, now); return; }
+        if (EnFloor(s, s->y, now) == 2) { Log("BOSSES enemy %d (chr %u): %.1f m under the asked height, %llu ms after he appeared", s->id, s->chr, (s->pos[1] - s->y) / 100.0f, (unsigned long long)(now - s->tAlive)); EnDelete(a); EnFail(s, N3_EW_FELL, now); return; }
     }
     if (s->state == N3_BS_ALIVE) KnStep(s, now);
     const int isDead = ActorDeadNow(a, &dead, &c, &m);

@@ -13,6 +13,7 @@
 #define EN_APPEAR_MS 4000u        // handle given but no actor by then: failed
 #define EN_TEAM_MS 3000u          // this long after it appeared, an enemy that is not on a hostile team is put on one
 #define EN_FLOOR_MS 3000u         // N3_EF_FLOOR: watched this long
+#define EN_PLACE_MS 2000u         // an actor that has no place yet (height 0) gets this long to be put where it was asked for
 #define EN_SETTLE_MS 600u         // an actor under the floor is deleted this long after it appeared: at once crashed the game (2026-12-21)
 #define EN_RELEASE_MS 1500u       // resources released this long after the actor is gone (the bosses' rule)
 #define EN_DEAD_MS 6000u          // enemy_remove on a dead one waits this long after its death (GH #108: deleting at once crashed)
@@ -29,6 +30,7 @@ typedef struct {
     float pos[4], yaw, y;
     int reqd;               // 1 = holds one Load::Character ref
     int remove;             // enemy_remove asked
+    int late;               // 1 = it had no place at first
     int way, force;         // EN_WAY_*: how it was built; force = the test command's wish (0 = the normal choice)
     int knows;              // N3_EF_KNOWS: EN_KNOW_* (enemies_ready_calc.h)
     int again; uint64_t tAsk;  // N3_EF_KNOWS: how often it had forgotten the player and was told anew / when it was asked last
@@ -109,6 +111,12 @@ static inline int EnOwnerDecide(const EnTable* t, const EnSlot* s, uint32_t pick
     if (freeOk && !s->force) return EN_WAY_FREE;
     if (s->force == EN_WAY_PLAYER ? !playerBusy && !EnOwnerTaken(t, 1) : now - s->tOwn >= EN_OWNER_WAIT_MS && !s->force && !playerBusy && !EnOwnerTaken(t, 1)) return EN_WAY_PLAYER;
     return now - s->tOwn < EN_OWNER_WAIT_MS ? 0 : -1;
+}
+// The game has the actor, but has not put it anywhere yet: its height is 0. Seen 2026-12-24 with three ninjas (claws, tonfa, cestus) made 50 m and more from the player: 21 of 29,
+// of all others none of 291. That is no fall. 0 = it has its place, 1 = wait, 2 = it never got one: gone
+static inline int EnPlace(const EnSlot* s, const float at[3], uint64_t now) {
+    if (!(s->flags & N3_EF_FLOOR) || now - s->tAlive > EN_FLOOR_MS || at[1] > 1.0f || at[1] < -1.0f || s->pos[1] <= N3_EN_FALL_CM) return 0;
+    return now - s->tAlive < EN_PLACE_MS ? 1 : 2;
 }
 // N3_EF_CLEAN: 0 = nothing, 1 = fade it now, 2 = delete it now
 static inline int EnClean(const EnSlot* s, uint64_t now) {

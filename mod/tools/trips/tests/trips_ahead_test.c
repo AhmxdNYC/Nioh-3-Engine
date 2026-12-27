@@ -109,6 +109,7 @@ static void World(void) {  // one frame: the ground answers 40 ms after a put
     if ((int32_t)(GetTickCount() - g_groundAt) < 0) return;
     if (g_ground == 1) PL[1] = g_floor; else if (g_ground == 2) PL[1] -= 60;  // 1 = floor, 0 = hangs, 2 = falls through
 }
+static void Frames(uint32_t ms) { const uint32_t t0 = GetTickCount(); while (GetTickCount() - t0 < ms) { World(); Sleep(10); } }  // by the clock: a busy PC makes 100 sleeps last over PC_MS
 static int Run(uint32_t ms, int allowed) { const uint32_t t0 = GetTickCount(); while (GetTickCount() - t0 < ms && (g_pw.st || g_pw_ask)) { World(); PwTick(allowed); Sleep(5); } return g_pw.st; }
 static void Ask2(const char* id, int early) { snprintf(g_pw_req.id, sizeof g_pw_req.id, "%s", id); g_pw_req.early = early; g_pw_ask = 1; }
 static void Fresh2(void) {
@@ -191,7 +192,7 @@ static void Cameras(void) {  // every move of the tool brings the camera (1000 m
     // near already: left as it is
     Fresh2(); CHECK(PcWarp(1800, 50, 2000, 0) == 1 && !g_camResets && !PcBusy());
     // an event scene has the camera: not touched; when the scene is over it comes
-    Fresh2(); g_scene = 1; SceneHook(); PcWarp(101000, 50, 2000, 0); Run(1, 0); for (int i = 0; i < 100; ++i) { World(); Sleep(10); } CHECK(!g_camResets && PcBusy()); g_scene = 0; SceneHook(); for (int i = 0; i < 70; ++i) { World(); Sleep(10); } CHECK(g_camResets == 1 && !PcBusy());
+    Fresh2(); g_scene = 1; SceneHook(); PcWarp(101000, 50, 2000, 0); Run(1, 0); Frames(1000); CHECK(!g_camResets && PcBusy()); g_scene = 0; SceneHook(); Frames(700); CHECK(g_camResets == 1 && !PcBusy());
     // a load begins: the game's own matter. Paused: the time stands still
     Fresh2(); g_camDeaf = 99; PcWarp(101000, 50, 2000, 0); g_game[0x58A] = 1; World(); CHECK(!PcBusy() && g_camResets == 1); g_game[0x58A] = 0;
     // Training's way in: the put alone

@@ -30,10 +30,6 @@ expected = {
     ("ExtraWeapons", "Enabled"): "0",
     ("ExtraWeapons", "Control"): "0",
     ("ExtraWeapons", "DirectFlash"): "1",
-    ("ExtraWeapons", "HudOverlay"): "1",
-    ("ExtraWeapons", "HudStyle"): "0",
-    ("ExtraWeapons", "HudCorner"): "0",
-    ("ExtraWeapons", "WaitInModTrips"): "1",
 }
 
 m.check({(r["section"], r["key"]) for r in m.rows} == set(expected), "manifest rows match expected set")

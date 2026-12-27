@@ -1,7 +1,8 @@
 // extra_weapons_game.h (Nioh3ExtraWeapons, C) - Extra weapon slots on the game thread (EwTick from the Core v4 tick, batch F). Branch extra-weapons, 2026-12-04.
 // Logic: extra_weapons_calc.h (tests/extra_weapons_test.c). Menu: the Extra Weapons tab (manifest rows + its own "Weapon slots" page provider (page.ExtraWeapons, ew_pages.h)).
 // [ExtraWeapons] in Nioh3Training.ini: Enabled (default 0 = the game is untouched: no reads, no writes, no calls), SettleMs (default 1000,
-// the restore after OFF), Samurai1..3 / Ninja1..3 = the ring (written by the mod), RestoreSamurai / RestoreNinja (restore still pending).
+// the restore after OFF), Samurai1..3 / Ninja1..3 = the ring (written by the mod), RestoreSamurai / RestoreNinja (restore still pending),
+// HomeSamurai / HomeNinja (1 = weapons 1 / 2 of the ring were read from the game's slots when the feature went on and are not back yet).
 //
 // Static RE (Nioh3.exe v2.02 .text decrypted from the on-disk SteamStub, 2026-12-04; not seen live yet). Every address below is checked
 // byte for byte at the first use; any difference = the feature stays off for the session with one 'EXTRA WEAPONS: off' log line.
@@ -24,6 +25,8 @@
 #include "extra_weapons_calc.h"
 
 static volatile LONG g_ew_on, g_ew_restore[2];
+static int g_ew_home[2] = {-1, -1};            // ring positions 1 / 2 belong to this time of being on (EwTakeHome): 1 until they are back in their slots; 0 = the game's slots count; -1 = an ini without the key
+static int g_ew_hold[2];                       // the restore did not work 5 times: left alone until the feature is switched again (it stays pending in the ini)
 static volatile LONG g_ew_ctrl;                // [ExtraWeapons] Control: 0 = Cycle (the game's swap 1 -> 2 -> 3), 1 = Direct (R1 / RB + d-pad up = weapon 3)
 static int g_ew_settle = 1000;
 static EwKey g_ew_key[2][EW_MAXPOS];          // game thread only
@@ -38,14 +41,20 @@ static SRWLOCK g_ew_lock = SRWLOCK_INIT;
 static EwSnap g_ew_snap;
 static int g_ew_fails;
 static uint8_t g_ew_skip[2][EW_MAXPOS];       // ring entry the pre-check refused this session (left out of the cycle until it is edited / ON again)
+static int g_ew_have3[2] = {1, 1};            // weapon 3 was in the bag at the last look
 static const char* const kEwStyleKey[2] = {"Samurai", "Ninja"};
 
+// A run with the player's own weapons, or his things put away: afterwards the game's slots are what they were before, so the list and where its
+// weapons are go back with them. Nothing is written to the ini meanwhile, so a game that stops there starts right too.
+static struct { int on, home[2], restore[2], loaded[2][2]; EwKey key[2][EW_MAXPOS]; } g_ew_keep;
 static void EwSaveKey(int s, int p) {
+    if (g_ew_keep.on) return;
     char k[24], v[64]; snprintf(k, sizeof k, "%s%d", kEwStyleKey[s], p + 1);
     EwKeyFormat(&g_ew_key[s][p], v, sizeof v);
     WritePrivateProfileStringA("ExtraWeapons", k, v, g_ew_ini);
 }
-static void EwSaveRestore(int s) { WritePrivateProfileStringA("ExtraWeapons", s ? "RestoreNinja" : "RestoreSamurai", g_ew_restore[s] ? "1" : "0", g_ew_ini); }
+static void EwSaveRestore(int s) { if (!g_ew_keep.on) WritePrivateProfileStringA("ExtraWeapons", s ? "RestoreNinja" : "RestoreSamurai", g_ew_restore[s] ? "1" : "0", g_ew_ini); }
+static void EwSaveHome(int s, int v) { g_ew_home[s] = v; if (!g_ew_keep.on) WritePrivateProfileStringA("ExtraWeapons", s ? "HomeNinja" : "HomeSamurai", v ? "1" : "0", g_ew_ini); }
 static void EwFlashLoad(const char* ini);  // ew_flash.h
 static void EwLoadIni(const char* ini) {
     snprintf(g_ew_ini, sizeof g_ew_ini, "%s", ini);
@@ -54,6 +63,8 @@ static void EwLoadIni(const char* ini) {
     int st = (int)GetPrivateProfileIntA("ExtraWeapons", "SettleMs", 1000, ini); g_ew_settle = st < 300 ? 300 : st > 10000 ? 10000 : st;
     g_ew_restore[0] = GetPrivateProfileIntA("ExtraWeapons", "RestoreSamurai", 0, ini) ? 1 : 0;
     g_ew_restore[1] = GetPrivateProfileIntA("ExtraWeapons", "RestoreNinja", 0, ini) ? 1 : 0;
+    g_ew_home[0] = (int)GetPrivateProfileIntA("ExtraWeapons", "HomeSamurai", -1, ini);
+    g_ew_home[1] = (int)GetPrivateProfileIntA("ExtraWeapons", "HomeNinja", -1, ini);
     int n[2] = {0, 0};
     for (int s = 0; s < 2; ++s) for (int p = 0; p < EW_MAXPOS; ++p) {
         char k[24], v[64]; snprintf(k, sizeof k, "%s%d", kEwStyleKey[s], p + 1);
@@ -220,20 +231,21 @@ static int EwReadBag(uint64_t inv) {
     g_ew_n = n;
     return 1;
 }
-// ring of style s as bag indexes (EW_NONE = empty / not owned / not a weapon of s). Weak matches refresh the stored key.
+// ring of style s as bag indexes (EW_NONE = empty / not owned / not a weapon of s). Weak matches refresh the stored key, not while weapons 1 / 2 still have to go back (EwHomeHere needs it).
 static void EwRing(int s, uint32_t ring[EW_MAXPOS], uint8_t* state) {
     for (int p = 0; p < EW_MAXPOS; ++p) {
         int weak = 0;
         uint32_t i = EwResolve(&g_ew_key[s][p], g_ew_ids, g_ew_ser, g_ew_n, &weak);
         uint8_t st = EwKeyEmpty(&g_ew_key[s][p]) ? EW_ST_EMPTY : i == EW_NONE ? EW_ST_MISSING : EW_ST_OK;
         if (i != EW_NONE && !EwIsWeapon(g_ew_ids[i], s)) { i = EW_NONE; st = EW_ST_BAD; }
-        if (i != EW_NONE && weak && (g_ew_key[s][p].idx != i || g_ew_key[s][p].serial != g_ew_ser[i])) {
+        if (i != EW_NONE && weak && !g_ew_restore[s] && (g_ew_key[s][p].idx != i || g_ew_key[s][p].serial != g_ew_ser[i])) {
             Log("EXTRA WEAPONS: %s weapon %d (%s) found at bag %u (was %u, serial %llX -> %llX): key refreshed", kEwStyleKey[s], p + 1, EwLogName(g_ew_ids[i]),
                 i, g_ew_key[s][p].idx, (unsigned long long)g_ew_key[s][p].serial, (unsigned long long)g_ew_ser[i]);
             g_ew_key[s][p].idx = i; g_ew_key[s][p].serial = g_ew_ser[i]; EwSaveKey(s, p);
         }
         if (i != EW_NONE && g_ew_skip[s][p]) { i = EW_NONE; st = EW_ST_SKIP; }
         ring[p] = i;
+        if (p == 2) g_ew_have3[s] = i != EW_NONE;
         if (state) state[p] = st;
     }
 }
@@ -241,9 +253,83 @@ static void EwSetKey(int s, int p, uint32_t i, const char* why) {
     EwKey k = {0, 0, EW_NONE};
     if (i != EW_NONE && i < g_ew_n) { k.id = g_ew_ids[i]; k.serial = g_ew_ser[i]; k.idx = i; }
     g_ew_key[s][p] = k; EwSaveKey(s, p); g_ew_skip[s][p] = 0;
+    if (p == 2) g_ew_have3[s] = k.id != 0;
     for (int j = 0; j < 2; ++j) if (g_ew_loaded[s][j] == p) g_ew_loaded[s][j] = -2 - p;  // that game slot no longer holds position p's weapon
     if (k.id) Log("EXTRA WEAPONS: %s weapon %d = %s (item %X, bag %u, serial %llX) - %s", kEwStyleKey[s], p + 1, EwLogName(k.id), k.id, i, (unsigned long long)k.serial, why);
     else Log("EXTRA WEAPONS: %s weapon %d cleared - %s", kEwStyleKey[s], p + 1, why);
+}
+static int EwKeep(int part, int on) {  // part = EW_TRIP_*, every tick; 1 = it was put back just now
+    if (part != EW_TRIP_NONE) {
+        if (g_ew_keep.on) return 0;
+        for (int s = 0; s < 2; ++s) { g_ew_keep.home[s] = g_ew_home[s]; g_ew_keep.restore[s] = g_ew_restore[s]; }
+        memcpy(g_ew_keep.key, g_ew_key, sizeof g_ew_key); memcpy(g_ew_keep.loaded, g_ew_loaded, sizeof g_ew_loaded);
+        g_ew_keep.on = 1; return 0;
+    }
+    if (!g_ew_keep.on) return 0;
+    g_ew_keep.on = 0;
+    memcpy(g_ew_key, g_ew_keep.key, sizeof g_ew_key); memcpy(g_ew_loaded, g_ew_keep.loaded, sizeof g_ew_loaded);
+    memset(g_ew_skip, 0, sizeof g_ew_skip);
+    for (int s = 0; s < 2; ++s) {
+        for (int p = 0; p < EW_MAXPOS; ++p) EwSaveKey(s, p);
+        g_ew_hold[s] = 0; g_ew_have3[s] = 1;  // looked at anew with the next bag
+        EwSaveHome(s, g_ew_keep.home[s]);
+        g_ew_restore[s] = !on && (g_ew_keep.restore[s] || g_ew_keep.home[s] == 1); EwSaveRestore(s);
+    }
+    Log("EXTRA WEAPONS: your own weapons again: the list is the one from before");
+    return 1;
+}
+static void EwKeepPick(int s, int p) {  // picked in the mod menu during a run: that stays
+    if (!g_ew_keep.on) return;
+    g_ew_keep.key[s][p] = g_ew_key[s][p];
+    for (int j = 0; j < 2; ++j) if (g_ew_keep.loaded[s][j] == p) g_ew_keep.loaded[s][j] = -2 - p;
+    g_ew_keep.on = 0; EwSaveKey(s, p); g_ew_keep.on = 1;
+}
+// Switched on: weapons 1 and 2 are what is in the game's two slots now, not a list from last time. Weapon 3 stays unless you wear it.
+static void EwTakeHome(uint64_t inv, int s) {
+    uint32_t nat[2], ring[EW_MAXPOS]; int bud = 4;
+    for (int j = 0; j < 2; ++j) {
+        nat[j] = EwNat(inv, s, j);
+        if (nat[j] >= g_ew_n || !EwIsWeapon(g_ew_ids[nat[j]], s)) nat[j] = EW_NONE;
+        else EwNameEnsure(g_ew_ids[nat[j]], &bud);
+        EwSetKey(s, j, nat[j], "in that game slot when Extra Weapons went on");
+    }
+    EwRing(s, ring, 0);
+    if (ring[2] != EW_NONE && (ring[2] == nat[0] || ring[2] == nat[1])) EwSetKey(s, 2, EW_NONE, "you wear it in a game slot now");
+    for (int j = 0; j < 2; ++j) g_ew_loaded[s][j] = nat[j] == EW_NONE ? -1 : j;
+    EwSaveHome(s, 1);
+}
+// Restore: is this the bag the list was made from? 1 = weapon 1 or 2 is in it, exactly (another character may own the same kind of weapon).
+static int EwHomeHere(int s) {
+    int keys = 0;
+    for (int p = 0; p < 2; ++p) {
+        int weak = 0;
+        if (EwKeyEmpty(&g_ew_key[s][p])) continue;
+        keys = 1;
+        if (EwResolve(&g_ew_key[s][p], g_ew_ids, g_ew_ser, g_ew_n, &weak) != EW_NONE && !weak) return 1;
+    }
+    return !keys;
+}
+static uint32_t EwSpare(uint64_t inv, int s, const EwState* st) {  // weapon 3, else the first weapon of the style that is worn nowhere
+    for (int k = -1; k < (int)g_ew_n; ++k) {
+        const uint32_t i = k < 0 ? st->ring[2] : (uint32_t)k; uint32_t mark = 0;
+        if (i < g_ew_n && EwSpareOk(st, i) && EwIsWeapon(g_ew_ids[i], s) && EwRd(EwRec(inv, i) + 0xE8 + (uint64_t)s * 4, &mark, 4) && mark == 0x11) return i;
+    }
+    return EW_NONE;
+}
+static void EwRestored(int s, uint32_t n0, uint32_t n1) {
+    EwSaveHome(s, 0); g_ew_restore[s] = 0; EwSaveRestore(s);
+    Log("EXTRA WEAPONS: %s weapons 1 and 2 are back, each in its own slot (slot 1 bag %d, slot 2 bag %d)", kEwStyleKey[s], n0 == EW_NONE ? -1 : (int)n0, n1 == EW_NONE ? -1 : (int)n1);
+}
+// Switched off: a style whose weapons already are where they belong is done, also the one you are not playing now. Reads only.
+static void EwNothingToRestore(uint64_t inv) {
+    for (int s = 0; s < 2; ++s) {
+        if (!g_ew_restore[s] || !EwHomeHere(s)) continue;
+        EwState st; memset(&st, 0, sizeof st);
+        EwRing(s, st.ring, 0);
+        for (int j = 0; j < 2; ++j) { st.nat[j] = EwNat(inv, s, j); st.loaded[j] = g_ew_loaded[s][j]; }
+        st.spare = EW_NONE;
+        if (EwPlanTickMode(&st, 0, 1, 0).op == EW_OP_RESTORED) EwRestored(s, st.nat[0], st.nat[1]);
+    }
 }
 static void EwDiag(void) {  // once: is +0x28 a usable per-record serial? (decides how reliably ring entries survive bag changes)
     static int done; if (done || !g_ew_n) return; done = 1;
@@ -265,7 +351,12 @@ static void EwBuildSnap(uint64_t inv, int style, int active) {
     for (int set = 0; set < 2; ++set) {
         for (int j = 0; j < 2; ++j) s.nat[set][j] = EwNat(inv, set, j);
         EwRing(set, s.ringIdx[set], s.ringState[set]);
-        for (int p = 0; p < EW_MAXPOS; ++p) { s.ringId[set][p] = g_ew_key[set][p].id; EwNameEnsure(g_ew_key[set][p].id, &budget); }
+        for (int p = 0; p < EW_MAXPOS; ++p) s.ringId[set][p] = g_ew_key[set][p].id;
+        for (int j = 0; j < 2 && g_ew_home[set] != 1; ++j) {  // off, or just switched on: weapons 1 / 2 are what the game's slots hold
+            const uint32_t i = s.nat[set][j] < g_ew_n ? s.nat[set][j] : EW_NONE;
+            s.ringIdx[set][j] = i; s.ringId[set][j] = i == EW_NONE ? 0 : g_ew_ids[i]; s.ringState[set][j] = i == EW_NONE ? EW_ST_EMPTY : EW_ST_OK;
+        }
+        for (int p = 0; p < EW_MAXPOS; ++p) EwNameEnsure(s.ringId[set][p], &budget);
         for (uint32_t i = 0; i < g_ew_n && s.nown[set] < EW_MAXOWN; ++i)
             if (EwIsWeapon(g_ew_ids[i], set)) { s.own[set][s.nown[set]] = i; s.ownId[set][s.nown[set]] = g_ew_ids[i]; ++s.nown[set]; EwNameEnsure(g_ew_ids[i], &budget); }
     }
@@ -370,6 +461,11 @@ static const char* EwStartSwap(int style, int slot, uint64_t* ctrlOut, uint32_t*
 // "unchanged" wait never came and only the two game slots cycled. The put-away slot is free as soon as the weapon in hand has changed.
 #define EW_FOLLOW_MS 120  // the weapon in hand unchanged this long after the game's switch: refill the put-away slot
 #define EW_FOLLOW_GAP 150 // and at least this long after our previous equip
+// What the game's weapon display has to show (wd_game.h): a third diamond while there is a weapon 3 he can reach, and which of the three is lit.
+// reach 0 = no weapon is changed now (online ...): the game's own two, and the game lights the slot in hand, whatever weapon is in it.
+static void EwShow(int on, int style, int reach) {
+    WdSet(on && reach && g_ew_key[style][2].id && g_ew_have3[style], g_ew_loaded[style][0], g_ew_loaded[style][1]);
+}
 static void EwTick(void) {
     static DWORD last, tChange, tEquip; static uint64_t sig; static int wasOn = -1;
     static DWORD tPress, tSw; static int swPend, swActive, swStyle, swSlot, swReq; static uint16_t padPrev; static uint32_t swFrom, swId; static uint64_t swCtrl;
@@ -390,18 +486,23 @@ static void EwTick(void) {
     }
     if (now - last < 50) return;
     last = now;
-    if (wasOn < 0) wasOn = on;
-    if (wasOn && !on) {  // turned OFF: bring the two game-slot weapons back (through the put-away slot only)
-        for (int s = 0; s < 2; ++s) { int ex = 0; for (int p = 2; p < EW_MAXPOS; ++p) ex |= !EwKeyEmpty(&g_ew_key[s][p]); if (ex) { g_ew_restore[s] = 1; EwSaveRestore(s); } }
+    static int stepped, look; static DWORD tWait;  // restore: an equip was made, the next one follows sooner; when it last found nothing to do yet
+    const int first = wasOn < 0;
+    if (first) { wasOn = on; for (int s = 0; s < 2; ++s) if (g_ew_home[s] != 0 && g_ew_home[s] != 1) g_ew_home[s] = on || g_ew_restore[s]; }
+    const int trip = EwModTrip(), held = trip == EW_TRIP_WAIT;
+    if (EwKeep(trip, on)) look = 1;
+    // turned OFF, also while the game was closed: each of the two game-slot weapons goes back into its own slot
+    if ((wasOn && !on) || (first && !on && ((g_ew_home[0] && !g_ew_restore[0]) || (g_ew_home[1] && !g_ew_restore[1])))) {
+        memset(g_ew_skip, 0, sizeof g_ew_skip); g_ew_hold[0] = g_ew_hold[1] = 0; g_ew_fails = 0; stepped = 0; look = 1; tWait = now - 3000;
+        if (swPend == 1) swPend = 0;  // weapon 3 was loaded for a press: its swap does not start any more
+        for (int s = 0; s < 2; ++s) if (g_ew_home[s] && !g_ew_restore[s]) { g_ew_restore[s] = 1; EwSaveRestore(s); }
         Log("EXTRA WEAPONS: turned OFF - restore of weapons 1 / 2 pending: Samurai %d, Ninja %d", (int)g_ew_restore[0], (int)g_ew_restore[1]);
     }
     if (!wasOn && on) { Log("EXTRA WEAPONS: turned ON"); memset(g_ew_skip, 0, sizeof g_ew_skip); for (int s = 0; s < 2; ++s) if (g_ew_restore[s]) { g_ew_restore[s] = 0; EwSaveRestore(s); } }
     wasOn = on;
     const int menu = g_ew_want && now - (DWORD)g_ew_want < 3000;
     if (!on && !g_ew_restore[0] && !g_ew_restore[1] && !menu && !g_ew_reqOn) {
-#ifdef N3_EW_HUD_H
-        EwHudClear();
-#endif
+        EwShow(0, 0, 0);
         return;  // OFF: nothing is read or called
     }
     if (!EwReady()) { if (menu) EwSnapNotReady(-1); return; }
@@ -409,11 +510,10 @@ static void EwTick(void) {
     const int loading = !gs || gs[2], paused = gs && (gs[3] || gs[4]);
     uint64_t ctx = 0; const uint64_t inv = loading ? 0 : EwInv(&ctx);
     if (!inv) {
-#ifdef N3_EW_HUD_H
-        EwHudClear();
-#endif
         if (menu) EwSnapNotReady(0); tChange = now; return;
     }
+    if (held && menu) EwSnapNotReady(EW_SNAP_AWAY);
+    if (held && InterlockedExchange(&g_ew_reqOn, 0)) Log("EXTRA WEAPONS: menu pick refused: the player's own weapons are put away or compared now");
     const uint64_t pc = EwPc();
     int32_t style = -1, invStyle = -1; uint8_t alt = 0, b = 0;
     const int pcOk = pc && EwRd(pc + 0x2470, &style, 4) && (style == 0 || style == 1) && EwRd(inv + 0x23B62C, &invStyle, 4) && invStyle == style &&
@@ -429,42 +529,25 @@ static void EwTick(void) {
                 n0 == EW_NONE ? -1 : (int)n0, n1 == EW_NONE ? -1 : (int)n1, ls == style ? " - weapon switch seen" : "");
             ls = style; la = active;
         }
-#ifdef N3_EW_HUD_H
-        if (on && g_ewh_on) {
-            EwHudInput hi; memset(&hi, 0, sizeof hi);
-            hi.valid = 1; hi.style = style; hi.directMode = direct;
-            hi.activePos = (active == 0 || active == 1) ? g_ew_loaded[style][active] : -1;
-            if (hi.activePos < 0 || hi.activePos >= EW_MAXPOS) hi.activePos = active;
-            int bud = 3;
-            for (int p = 0; p < 3; ++p) {
-                const uint16_t id = g_ew_key[style][p].id;
-                if (id) {
-                    if (p == 2) hi.hasThird = 1;
-                    EwNameEnsure(id, &bud);
-                    const char* nm = EwNameCached(id);
-                    snprintf(hi.names[p], sizeof hi.names[p], "%s", nm && nm[0] ? nm : "Weapon");
-                }
-            }
-            EwHudPublish(&hi);
-        } else EwHudClear();
-#endif
     }
-#ifdef N3_EW_HUD_H
-    else EwHudClear();
-#endif
     int why = 0;
     if (acting) {
         const uint64_t sg = ((uint64_t)(style & 3) << 62) ^ ((uint64_t)(active & 3) << 60) ^ ((uint64_t)n0 << 30) ^ n1 ^ ((uint64_t)(paused != 0) << 59) ^ ((uint64_t)(alt & 2) << 57);
         if (sg != sig) { sig = sg; tChange = now; }
         static int whyLast = -1;
-        if (!pcOk) why = 1; else if (paused || GateMenuOpen()) why = 2; else if (alt & 2) why = 3; else if (EwOnline()) why = 4; else if (EwModTripWait()) why = 5;
+        if (!pcOk) why = 1; else if (paused || GateMenuOpen()) why = 2; else if (alt & 2) why = 3; else if (EwOnline()) why = 4; else if (held) why = 5;
         if (why != whyLast) {
-            static const char* const kWhy[] = {"active", "no player / style changing", "game paused or a menu open", "the game uses weapon slots 3 / 4 now", "online / co-op", "mod arena trip (WaitInModTrips)"};
+            static const char* const kWhy[] = {"active", "no player / style changing", "game paused or a menu open", "the game uses weapon slots 3 / 4 now", "online / co-op", "your own weapons are put away, or a run begins or ends"};
             if (whyLast >= 0) Log("EXTRA WEAPONS: %s%s", why ? "waiting: " : "", kWhy[why]);
             whyLast = why;
         }
     }
-    if (tPress && (why || !pcOk)) { Log("EXTRA WEAPONS: R1 + up ignored (%s)", !pcOk ? "no player / style changing" : "paused, menu, online, slots 3 / 4 or arena trip"); tPress = 0; }
+    static DWORD tSeen;  // a style change takes a moment: the display does not flicker meanwhile
+    if (pcOk) { tSeen = now; EwShow(on, style, !held && !(alt & 2) && !EwOnline()); }
+    else if (now - tSeen > 1000) EwShow(0, 0, 0);
+    const int take = on && pcOk && !held && (g_ew_home[0] != 1 || g_ew_home[1] != 1);  // reads the slots only, so with a menu open too
+    const int see = !on && look && pcOk && !held;
+    if (tPress && (why || !pcOk)) { Log("EXTRA WEAPONS: R1 + up ignored (%s)", !pcOk ? "no player / style changing" : "paused, menu, online, slots 3 / 4 or not your own weapons"); tPress = 0; }
     if (swPend == 2 && ((pcOk && (active != swActive || style != swStyle)) || now - tSw >= 1500)) {  // result of our swap-move start
         const int took = pcOk && style == swStyle && active != swActive;
         uint64_t ad = 0, fl = 0; if (swCtrl && Rd64(swCtrl + 0x260, &ad) && ad) Rd64(ad + 0x48, &fl);
@@ -475,19 +558,22 @@ static void EwTick(void) {
     }
     if (swPend == 1 && now - tSw >= 1000) { Log("EXTRA WEAPONS: R1 + up: weapon 3 loaded, but no swap started (gave up)"); swPend = 0; tChange = now; }
     const int pressNow = direct && tPress && !why && pcOk && !swPend && now - tEquip >= EW_FOLLOW_GAP;
-    const int actNow = !swPend && acting && !why && now - tChange >= (DWORD)(on ? EW_FOLLOW_MS : g_ew_settle) && now - tEquip >= (DWORD)(on ? EW_FOLLOW_GAP : 400);
+    const int actNow = !swPend && acting && !why && now - tChange >= (DWORD)(on ? EW_FOLLOW_MS : stepped ? 400 : g_ew_settle) && (on || (g_ew_restore[style] && !g_ew_hold[style] && now - tWait >= 3000)) && now - tEquip >= (DWORD)(on ? EW_FOLLOW_GAP : 400);
     static DWORD tSnap;
-    const int snapDue = menu && now - tSnap >= 300;
-    if (!actNow && !snapDue && !g_ew_reqOn && !pressNow && swPend != 1) return;  // the bag (2500 records) is read only when it is needed
+    const int snapDue = menu && !held && now - tSnap >= 300;
+    if (!actNow && !snapDue && !g_ew_reqOn && !pressNow && swPend != 1 && !take && !see) return;  // the bag (2500 records) is read only when it is needed
     if (!EwReadBag(inv)) { if (menu) EwSnapNotReady(0); tChange = now; return; }
     EwDiag();
     int edited = 0;
+    if (take) { for (int s = 0; s < 2; ++s) if (g_ew_home[s] != 1) EwTakeHome(inv, s); edited = 1; }
+    if (see) { look = 0; EwNothingToRestore(inv); if (!g_ew_restore[style]) return; }
     if (g_ew_reqOn) {  // a menu edit: validated and stored on this thread (the bag view is current)
         const int s = g_ew_reqStyle & 1, p = g_ew_reqPos; const uint32_t i = (uint32_t)g_ew_reqIdx;
         InterlockedExchange(&g_ew_reqOn, 0); edited = 1;
         uint32_t ring[EW_MAXPOS]; EwRing(s, ring, 0);
+        if (g_ew_home[s] != 1) for (int j = 0; j < 2; ++j) ring[j] = EwNat(inv, s, j);  // off: weapons 1 / 2 are what the game's slots hold
         const int at = EwFind(ring, i);
-        if (p >= 0 && p < EW_MAXPOS && (i == EW_NONE || (i < g_ew_n && EwIsWeapon(g_ew_ids[i], s) && (at < 0 || at == p)))) EwSetKey(s, p, i, "picked in the mod menu");
+        if (p >= 0 && p < EW_MAXPOS && (i == EW_NONE || (i < g_ew_n && EwIsWeapon(g_ew_ids[i], s) && (at < 0 || at == p)))) { EwSetKey(s, p, i, "picked in the mod menu"); EwKeepPick(s, p); }
         else Log("EXTRA WEAPONS: menu pick refused (%s weapon %d, bag %u: %s)", kEwStyleKey[s], p + 1, i, at >= 0 ? "already in the list" : "not a weapon of this style");
     }
     if (menu && (snapDue || edited)) { tSnap = now; EwBuildSnap(inv, pcOk ? style : -1, active); }
@@ -519,18 +605,33 @@ static void EwTick(void) {
         swPend = 2; tSw = now; swCtrl = c; swFrom = cur; swId = id; swStyle = style; swActive = active; swSlot = dp.slot; swReq = 0;
         return;
     }
+    st.spare = EW_NONE;
+    if (!on) {
+        static int told;
+        if (!EwHomeHere(style)) {  // another character's bag (or both weapons sold): it waits, nothing is touched
+            if (!told) Log("EXTRA WEAPONS: %s weapons 1 and 2 are not in this inventory: they go back when their character is loaded", kEwStyleKey[style]);
+            told = 1; tWait = now; return;
+        }
+        told = 0;
+        st.spare = EwSpare(inv, style, &st);
+    }
     EwPlan pl = EwPlanTickMode(&st, on, g_ew_restore[style], direct);
     if (pl.op == EW_OP_CAPTURE) {
         int bud = 4; EwNameEnsure(g_ew_ids[pl.idx], &bud);
         EwSetKey(style, pl.pos, pl.idx, pl.pos < 2 && g_ew_loaded[style][pl.slot] < 0 ? "the weapon in that game slot" : "changed in the game's equipment menu");
         g_ew_loaded[style][pl.slot] = pl.pos;
     } else if (pl.op == EW_OP_RESTORED) {
-        g_ew_restore[style] = 0; EwSaveRestore(style);
-        Log("EXTRA WEAPONS: %s weapons 1 and 2 are back in the game's two slots", kEwStyleKey[style]);
+        EwRestored(style, n0, n1); stepped = 0;
+    } else if (pl.op == EW_OP_NOSPARE) {
+        g_ew_hold[style] = 1;
+        Log("EXTRA WEAPONS: %s weapons 1 and 2 are in each other's slot and there is no other weapon to change them with: left as they are", kEwStyleKey[style]);
     } else if (pl.op == EW_OP_EQUIP) {
         tEquip = now;
-        const int r = EwEquip(ctx, inv, style, pl.slot, pl.slot == active, pl.idx, pl.pos, on ? "next weapon after the game's switch" : "restore after OFF");
-        if (r > 0) { g_ew_loaded[style][pl.slot] = pl.pos; g_ew_fails = 0; }
+        const int r = EwEquip(ctx, inv, style, pl.slot, pl.slot == active, pl.idx, pl.pos, on ? "next weapon after the game's switch" : pl.pos < 0 || (pl.pos == 2 && st.ring[pl.slot] != EW_NONE) ? "a spare one first: the weapon there belongs in the other slot" : "back into its own slot");
+        if (r > 0) { g_ew_loaded[style][pl.slot] = pl.pos < 0 ? EW_LOADED_SPARE : pl.pos; g_ew_fails = 0; stepped = !on; }
+        else if (!on) {  // a restore is never given up: at most left for the next switch or start
+            if (++g_ew_fails >= 5) { g_ew_hold[style] = 1; g_ew_fails = 0; Log("EXTRA WEAPONS: %s restore did not work 5 times: tried again at the next start or switch", kEwStyleKey[style]); }
+        }
         else if (r < 0) { if (pl.pos >= 0 && pl.pos < EW_MAXPOS) g_ew_skip[style][pl.pos] = 1; Log("EXTRA WEAPONS: %s weapon %d left out until it is picked again", kEwStyleKey[style], pl.pos + 1); }
         else if (++g_ew_fails >= 5) {
             InterlockedExchange(&g_ew_status, -1);
@@ -540,30 +641,7 @@ static void EwTick(void) {
     }
 }
 
-// ---- exports for the Boss Rematch menu (menu thread) ---------------------------------------------------------------------------------
-N3T_API int Nioh3Training_EwGet(int what) {  // 0 = Enabled, 1 = SettleMs, 2 = status (0 ready, 1 not checked yet, -1 off), 3 = Control
-    return what == 0 ? (int)g_ew_on : what == 1 ? g_ew_settle : what == 2 ? (int)g_ew_status : what == 3 ? (int)g_ew_ctrl : -1;
-}
-N3T_API int Nioh3Training_EwSet(int what, int v) {
-    if (what == 0) {
-        InterlockedExchange(&g_ew_on, v ? 1 : 0);
-        if (g_ew_ini[0]) WritePrivateProfileStringA("ExtraWeapons", "Enabled", v ? "1" : "0", g_ew_ini);
-        return (int)g_ew_on;
-    }
-    if (what == 3) {  // Control: 0 Cycle, 1 Direct
-        InterlockedExchange(&g_ew_ctrl, v == 1 ? 1 : 0);
-        if (g_ew_ini[0]) WritePrivateProfileStringA("ExtraWeapons", "Control", g_ew_ctrl ? "1" : "0", g_ew_ini);
-        Log("EXTRA WEAPONS: Control %s (mod menu)", g_ew_ctrl ? "Direct: the game's swap 1 <-> 2, R1 / RB + d-pad up = weapon 3" : "Cycle: the game's swap 1 -> 2 -> 3");
-        return (int)g_ew_ctrl;
-    }
-    if (what == 1) {
-        g_ew_settle = v < 300 ? 300 : v > 10000 ? 10000 : v;
-        char t[16]; snprintf(t, sizeof t, "%d", g_ew_settle);
-        if (g_ew_ini[0]) WritePrivateProfileStringA("ExtraWeapons", "SettleMs", t, g_ew_ini);
-        return g_ew_settle;
-    }
-    return -1;
-}
+// ---- for Combat Flow's own page (cf_pages.h, menu thread) ---------------------------------------------------------------------------------
 N3T_API int Nioh3Training_EwSnapshot(EwSnap* out, int size) {  // 1 = copied (call it while the page is open: it keeps the snapshot fresh)
     InterlockedExchange(&g_ew_want, (LONG)(GetTickCount() | 1));
     if (!out || size != (int)sizeof(EwSnap)) return -1;
@@ -597,7 +675,7 @@ static void EwCmd(int mode, long long arg) {
     if (pc) { EwRd(pc + 0x2470, &style, 4); EwRd(pc + 0x2C, &pcStyle2c, 4); EwRd(pc + 0x188, &alt, 1); EwRd(pc + 0x14F8, &by[0], 1); EwRd(pc + 0xF70 + 0x14F8, &by[1], 1); }
     EwRd(inv + 0x23B62C, &invStyle, 4);
     Log("CMD ew: pc %llX style [pc+2470]=%d [pc+2C]=%d [inv+23B62C]=%d, [pc+188]=%02X (bit 2 = slots 3/4), in-hand bytes Samurai %u Ninja %u, online %d, mod trip wait %d",
-        (unsigned long long)pc, style, pcStyle2c, invStyle, alt, by[0], by[1], EwOnline(), EwModTripWait());
+        (unsigned long long)pc, style, pcStyle2c, invStyle, alt, by[0], by[1], EwOnline(), EwModTrip());
     int bud = 64;
     for (int set = 0; set < 2; ++set) {
         for (int j = 0; j < 4; ++j) {

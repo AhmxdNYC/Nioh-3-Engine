@@ -937,7 +937,7 @@ int main() {
    int st=-1,dp=-1,wp=-1;
    for(int i=0;i<modtabs::TabCount();++i){const std::string& nm=modtabs::g_tabs[i].m.name;if(nm=="StyleMeter")st=i;if(nm=="DpsMeter")dp=i;if(nm=="CombatFlow")wp=i;}
    CHECK(st>=0&&dp>=0&&wp>=0);
-   CHECK(st>=0&&modtabs::g_tabs[st].m.rows.size()==24&&modtabs::g_tabs[st].m.comboRows.size()==2);  // every [StyleMeter] key of sm_menu_keys 1..26 (0 = the Mods page switch); two are on the Mod Combos page only
+   CHECK(st>=0&&modtabs::g_tabs[st].m.rows.size()==24&&modtabs::g_tabs[st].m.comboRows.size()==2);  // every [StyleMeter] key; two are on the Mod Combos page only
    CHECK(!strcmp(ModTabSvcName(st),"page.StyleMeter")&&ModTabProvider(st)&&ModTabProvider(wp)&&!ModTabProvider(dp));
    {   // "Reset all mods" keeps what Mod Forge's keeps (menu_reset_keeps_gen.h)
     auto has=[&](const char* mod,const wchar_t* key){int c=0;resetrows::EachMod(mod,[&](const resetrows::Mod& m){for(const auto& r:m.rows)c+=r.key==key;});return c;};

@@ -21,5 +21,8 @@ int main(void) {
     assert(ms > IF_CAP_MS && !IfHolds(ms, 250));
     // another character starts from nothing; 0 = never hold
     assert(IfStep(&s, 8, IF_HURT, t += 16) == 0); assert(!IfHolds(5000, 0));
+    // a finishing move or a throw holds from its first moment, a dodge and a heal do not; switched off stays off
+    assert(IfLong(0x16D8) && IfLong(0x1638) && IfLong(0x1910) && IfLong(0x167E) && !IfLong(0x625C) && !IfLong(0x447) && !IfLong(0x1A00) && !IfLong(0x15FF));
+    memset(&s, 0, sizeof s); IfStep(&s, 7, 0, t += 16); IfStep(&s, 7, IF_FN, t += 16); ms = IfStep(&s, 7, IF_FN, t += 16); assert(ms == 16 && IfHolds(ms, IfMin(0x16D8, 250)) && !IfHolds(ms, IfMin(0x625C, 250)) && !IfHolds(ms, IfMin(0x16D8, 0)));
     puts("iframe_test: ok"); return 0;
 }

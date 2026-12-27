@@ -1,6 +1,6 @@
 // keepgear.cpp - log every new item that reaches the inventory during a mod arena trip (#65732). Log only: the script guards that keep the
 // player's items and gear, and the game's own restore behind them, are the Trips tool's (tools/trips/trips_guard.h), for every mod's trips.
-// A trip runs while the Core Fight Context key N3CTX_TRIP_KEEPGEAR is not 0 (written by the Trips tool, shared/abi/trips_abi.h).
+// A trip runs while the Core Fight Context key N3CTX_TRIP_KEEPGEAR says so (N3TripKeepGearOn; written by the Trips tool, shared/abi/trips_abi.h).
 #include "common/addon.h"
 #include "../../shared/abi/trips_abi.h"  // N3CTX_TRIP_KEEPGEAR
 #include "../../n3engine/src/core_api.h"  // the Core Fight Context
@@ -58,7 +58,7 @@ bool CoreBound() {
     }
     return g_core != nullptr;
 }
-bool Trip() { return CoreBound() && g_core->ctx_get(N3CTX_TRIP_KEEPGEAR, 0) != N3TRIP_KEEPGEAR_NONE; }
+bool Trip() { return CoreBound() && N3TripKeepGearOn(g_core->ctx_get(N3CTX_TRIP_KEEPGEAR, 0)); }
 void HkAdd(uint64_t, uint64_t, uint64_t desc, uint64_t, const uint64_t*) {
     uint16_t id = 0;
     if (!Copy(&id, desc, 2)) return;

@@ -6,7 +6,7 @@ import sys
 
 SET = os.environ.get("NIOH3_DUMPS")
 FOLDER = pathlib.Path(SET or pathlib.Path(__file__).resolve().anchor + "nioh3-re")
-V30002, V30001, V202 = (FOLDER / d / "Nioh3.dump.exe" for d in ("exe-dlc2-30002", "exe-dlc2-day1", "exe-baseline-pre-dlc2-e22c4a63"))
+ALL = V30101, V30002, V30001, V202 = tuple(FOLDER / d / "Nioh3.dump.exe" for d in ("exe-dlc3-30101", "exe-dlc2-30002", "exe-dlc2-day1", "exe-baseline-pre-dlc2-e22c4a63"))
 
 
 def there(path):

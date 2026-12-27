@@ -19,6 +19,11 @@ int main(void) {
     CK(SpHold(0, 0) && SpHold(0, 40) && !SpHold(1, 0) && !SpHold(1, 12)); CK(SpEta(0, 48, SP_OPEN) < 420);
     CK(SpNow(1, 32, 20, 0) == -1 && SpNow(0, 0, 20, 0) == 0 && SpNow(1, 12, 20, 0) == 1 && SpMax(3) == 2 && SpMax(4) == 3);   // too late, too early, now
     CK(!SpDodgeNow(0, 40) && !SpDodgeNow(1, 10) && SpDodgeNow(1, 32) && !SpDodgeNow(1, 46));
+    CK(SpDuckNow(0, 8) && !SpDuckNow(0, 0) && !SpDuckNow(0, 27) && !SpDuckNow(1, 0));   // out of the contact hit at frame 28
+    CK(!SpAfterNow(0, 40, 20) && !SpAfterNow(1, 45, 20) && SpAfterNow(1, 60, 20) && SpAfterNow(1, 200, 8));   // his hit comes after the last blow (frame 123)
+    { int bad = 0; for (int fh = 8; fh <= 45; ++fh) { float fr = 0; while (!SpAfterNow(1, fr, fh)) fr += 1; const float at = fr + 48 + fh * 61.0f / 60; bad += at < 124 || at > 128; } CK(!bad); }
+    CK(SpReach(377, 8, 396) && !SpReach(377, 8, 486) && !SpReach(297, 8, 356) && SpReach(0, 0, 240) && !SpReach(0, 0, 300));   // what fell short on 2026-12-25
+    CK(SpFits(555, 8, 600) && !SpFits(555, 2, 600) && !SpFits(555, 8, 380) && !SpFits(300, 8, 400));
     CK(SpChance(55, 20, 0) == 55 && SpChance(55, 20, 1) == 75 && SpChance(55, 20, 5) == 95 && SpChance(0, 20, 5) == 0);
     printf(fails ? "spin_punish_test: %d FAILED\n" : "spin_punish_test: OK\n", fails); return fails != 0;
 }

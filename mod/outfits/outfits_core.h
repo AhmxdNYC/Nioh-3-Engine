@@ -175,10 +175,12 @@ inline int ParseList(const char* text, Outfit* out, int max, Unsafe* bad = nullp
 struct Shown {
     bool outfits = false, bodies = false;  // the looks (group "package") / the body masks (group "masks", off only when it says so)
     const char* why = "";                  // the reason in the player's words, "" = all is well
+    bool stale = false;                    // that reason is a game update: Mod Forge's next start puts it right
 };
 inline Shown ParseShown(const char* text) {
     Shown r;
     const char* const kNone = "they were not built since the last install";
+    const char* const kStale = "the game's files changed (a game update)";
     const char* pack = kNone;
     const char* mask = "";
     if (text && *text) pack = "the last game start says nothing about them";
@@ -192,7 +194,7 @@ inline Shown ParseShown(const char* text) {
         const bool on = !strcmp(state, "active"), off = !strcmp(state, "off"), all = !strcmp(group, "*");
         if (!strcmp(state, "empty")) pack = kNone;
         if (!on && !off) continue;
-        const char* why = on ? "" : !strcmp(kind, "stale") ? "the game's files changed (a game update)"
+        const char* why = on ? "" : !strcmp(kind, "stale") ? kStale
                         : !strcmp(kind, "loader") ? "the mod loader could not hand them to the game" : "their file list could not be used";
         if (all && on) continue;
         if (all || !strcmp(group, "package")) pack = why;
@@ -201,6 +203,7 @@ inline Shown ParseShown(const char* text) {
     r.outfits = !*pack;
     r.bodies = r.outfits && !*mask;
     r.why = *pack ? pack : mask;
+    r.stale = r.why == kStale;
     return r;
 }
 

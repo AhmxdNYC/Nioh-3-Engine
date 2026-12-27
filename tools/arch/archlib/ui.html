@@ -58,7 +58,7 @@ th{font-weight:400;color:var(--faint);text-align:left;padding:6px 8px;border-bot
 td{padding:6px 8px;border-bottom:1px solid var(--line);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 tbody tr{cursor:pointer}tr.on td{background:var(--on)}
 td:nth-child(3){color:var(--text)}
-.undeclared,.blocked,.broken,.row .undeclared,.row .blocked,.row .broken{color:var(--red)}.odd,.unresolved,.row .odd,.row .unresolved{color:var(--gold)}.declared{color:var(--dim)}
+.undeclared,.blocked,.broken,.row .undeclared,.row .blocked,.row .broken{color:var(--red)}.odd,.unresolved,.row .odd,.row .unresolved{color:var(--gold)}.declared,.offered{color:var(--dim)}
 #side{border-left:1px solid var(--line);background:var(--panel);padding:20px}
 #side h3{margin:0 0 4px;font-size:16px;overflow-wrap:anywhere}
 #side section{margin-top:20px;padding-top:14px;border-top:1px solid var(--line)}
@@ -175,9 +175,10 @@ const $ = s => document.querySelector(s);
 const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; for (const k of kids) if (k != null) e.append(k); return e; };
 const btn = (cls, fn, ...kids) => { const b = el("button", cls, ...kids); b.type = "button"; b.onclick = fn; return b; };
 const BAD = new Set(["undeclared", "blocked", "broken"]);
-const SAY = {undeclared: "undeclared", blocked: "blocked: the owner has not said yes", broken: "one end missing", unresolved: "target unknown", odd: "odd", declared: "declared"};
+const SAY = {undeclared: "undeclared", blocked: "blocked: the owner has not said yes", broken: "one end missing", unresolved: "target unknown", odd: "odd", offered: "offered to others", declared: "declared"};
 const nice = n => (n || "").replace("feature:", "");
-const other = (l, side) => nice(l[side]) || (l.state === "unresolved" ? "(unknown)" : l.state === "undeclared" ? "(nothing)" : "(nobody)");
+const other = (l, side) => nice(l[side]) || (l.state === "unresolved" ? "(unknown)" : l.state === "undeclared" ? "(nothing)" : l.state === "offered" ? "(other modders)" : "(nobody)");
+const has = (l, k) => l.to === k || (l.mods || [l.from]).includes(k);  // is module k an end of this link? One line of shared code can stand for several
 const key = l => [l.kind, l.from, l.to, l.name].join("|");
 const plural = (n, w) => n + " " + w + (n === 1 ? "" : "s");
 let S = null, A = null, focus = "", view = "full", pick = null, group = null, off = null;
@@ -622,8 +623,8 @@ function drawLinks(body) {
   const slot = el("div");
   const fill = () => {
     const words = F.q.toLowerCase().split(/\s+/).filter(Boolean);
-    const xs = S.links.filter(l => (!F.kind || l.kind === F.kind) && (!F.state || (F.state === "problem" ? BAD.has(l.state) : l.state === F.state)) && (!F.mod || l.from === F.mod || l.to === F.mod)
-      && words.every(w => `${title(l.from)} ${l.from} ${title(l.to)} ${l.to} ${l.name} ${l.file}:${l.line} ${l.why} ${S.kinds[l.kind]}`.toLowerCase().includes(w)));
+    const xs = S.links.filter(l => (!F.kind || l.kind === F.kind) && (!F.state || (F.state === "problem" ? BAD.has(l.state) : l.state === F.state)) && (!F.mod || has(l, F.mod))
+      && words.every(w => `${title(l.from)} ${l.from} ${(l.mods || []).map(title).join(" ")} ${title(l.to)} ${l.to} ${l.name} ${l.file}:${l.line} ${l.why} ${S.kinds[l.kind]}`.toLowerCase().includes(w)));
     const some = xs.length < S.links.length;
     slot.replaceChildren(some ? el("p", "dim", plural(xs.length, "link")) : "", ...byModule("links", xs, "No link matches.", some && xs.length <= 150, fill));
   };
@@ -1295,6 +1296,8 @@ function one(side, l, close) {
   side.append(el("div", "top", el("h3", "", l.name), close), el("div", l.state, SAY[l.state]),
     el("p", "", `${title(l.from) || "(nobody)"} to ${l.to ? title(l.to) : other(l, "to")}, ${S.kinds[l.kind]}. ${l.why[0].toUpperCase()}${l.why.slice(1)}.`));
   if (l.fix && l.state !== "declared") side.append(el("p", "gold", "What to do: " + l.fix + "."));
+  if (l.mods && l.mods.length > 1) side.append(el("p", "", "Built into: " + l.mods.map(title).join(", ")));
+  if (l.places && l.places.length > 1) side.append(el("p", "dim", "Places: " + l.places.map(p => `${p.file.split("/").pop()}:${p.line}`).join(", ")));
   if (l.via) side.append(el("p", "dim", "Written in " + l.via + ", for every module that builds it"));
   end(side, title(l.from) || "Here", l.file, l.line);
   if (l.to_file) end(side, title(l.to) || "Other end", l.to_file, l.to_line || 1);

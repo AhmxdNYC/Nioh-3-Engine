@@ -1356,6 +1356,23 @@
    "offset": 0
   },
   {
+   "name": "call:SaveFileWriteAtomic",
+   "group": "RESUME",
+   "kind": "call",
+   "rva": 5992247,
+   "head": 0,
+   "pattern": "E8 ?? ?? ?? ?? 8A D8 33 C0 38 05 ?? ?? ?? ?? 75",
+   "offset": 0,
+   "callee": 5995444,
+   "older": [
+    {
+     "build": "2.02",
+     "head": 0,
+     "pattern": "E8 ?? ?? ?? ?? 44 38 25 ?? ?? ?? ?? 8A D8 75 2C 44 38 A7 27"
+    }
+   ]
+  },
+  {
    "name": "call:BackupBinWrite",
    "group": "RESUME",
    "kind": "call",

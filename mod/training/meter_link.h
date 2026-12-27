@@ -13,7 +13,8 @@
 #include "../common/tool_bind.h"
 #include "../common/frame_probe.h"
 #include "../shared/abi/frames_abi.h"
-#include "../shared/sm_abi.h"
+#include "../common/pad_poll.h"
+#include "../common/tmtm.h"
 #include "../shared/abi/combat_abi.h"
 
 #define N3_FRAMES_DLL "Nioh3Frames"

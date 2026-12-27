@@ -57,15 +57,22 @@ static uint32_t AbSeedRnd(void* s) { uint64_t* p = (uint64_t*)s; *p += 0x9E3779B
 static uint64_t AbRoundSeed(uint64_t code, unsigned round) { return (round ? AbMix(code ^ 0x20261224ull * round) : code) | 1ull << 63; }
 static void AbSeeded(uint64_t seed, int m, int pct, float apart, int max200, uint8_t* st, int got[4]) { uint64_t s = AbMix(seed ^ ((uint64_t)(m + 1) << 56)); AbArm(m, pct, apart, max200, -1, AbSeedRnd, &s, st, got); }
 // fit = how well every fight belongs to the place (AbFit), 0 = alike
-static int AbSeedFight(uint64_t seed, int z, const uint8_t* may, const uint8_t* fit) {   // zone z's fight: the best of four, and its neighbours in the list have four others (a shuffled order of all of them)
+static int AbSeedFight(uint64_t seed, int z, const uint8_t* may, const uint8_t* fit) {   // zone z's fight: its sort (wave_show.h WsSort), and the best of four of that sort; its neighbours in the list have four others (a shuffled order of all of them)
     int o[WS_N]; uint64_t s = AbMix(seed ^ 0xA3B0573ull); for (int i = 0; i < WS_N; ++i) o[i] = i; for (int i = WS_N - 1; i > 0; --i) { const int j = (int)(AbSeedRnd(&s) % (uint32_t)(i + 1)), t = o[i]; o[i] = o[j]; o[j] = t; }
-    int b = -1; for (int i = 0, k = 0; i < WS_N && k < 4; ++i) { const int f = o[(z * 5 + i) % WS_N]; if (!may[f]) continue; ++k; if (b < 0 || (fit && fit[f] > fit[b])) b = f; } return b; }
-// the next fight: every one of the list once, in random order, before one repeats. may[i] = 0: not possible right now (a DLC is not installed)
-typedef struct { uint8_t left[WS_N]; int n, last; } AbBag;
+    const uint8_t* so = WsSorts(); const uint64_t h = AbMix(seed ^ 0x50F7ull ^ (uint64_t)(z + 1) * 0x9E3779B97F4A7C15ull); const int first = WsSortFor((uint32_t)(h >> 8)), kappa = (h >> 40) % 4 == 0;
+    for (int pass = 0; pass < 6; ++pass) { const int sort = (first + pass % 3) % 3; int l[WS_N], n = 0; for (int i = 0; i < WS_N; ++i) if (may[o[i]] && (so[o[i]] & 3) == sort) l[n++] = o[i];
+        int b = -1; const int step = n % 5 ? 5 : 7; for (int i = 0, k = 0; k < 4 && i < n; ++i) { const int f = l[(z * step + i) % n]; if (pass < 3 && !kappa && so[f] & 4) continue; ++k; if (b < 0 || (fit && fit[f] > fit[b])) b = f; } if (b >= 0) return b; }
+    return -1; }
+// the next fight: first its sort, then one of that sort that has not been there since all of that sort were (weighted with the place). may[i] = 0: not possible right now (a DLC is not installed)
+typedef struct { uint8_t used[WS_N]; int last, dry; } AbBag;   // last: the one before + 1; dry: so many more without Kappa
+static int AbDraw(AbBag* b, const uint8_t* may, const uint8_t* fit, uint32_t (*rnd)(void*), void* ctx, int sort, int again) {   // again: the last one too, and Kappa
+    const uint8_t* so = WsSorts(); int k = 0; for (int i = 0; i < WS_N; ++i) if (may[i] && !b->used[i] && (so[i] & 3) == sort && (again || (i + 1 != b->last && !(b->dry > 0 && so[i] & 4)))) k += fit ? fit[i] : 1;
+    if (!k) return -1; int r = (int)(rnd(ctx) % (uint32_t)k); for (int i = 0; i < WS_N; ++i) if (may[i] && !b->used[i] && (so[i] & 3) == sort && (again || (i + 1 != b->last && !(b->dry > 0 && so[i] & 4)))) { r -= fit ? fit[i] : 1; if (r < 0) return i; } return -1; }
 static int AbNext(AbBag* b, const uint8_t* may, const uint8_t* fit, uint32_t (*rnd)(void*), void* ctx) {
-    for (int pass = 0; pass < 3; ++pass) { int k = 0; for (int i = 0; i < b->n; ++i) k += may[b->left[i]] && !(pass == 1 && b->n > 1 && b->left[i] == b->last) ? (fit ? fit[b->left[i]] : 1) : 0;
-        if (k) { int r = (int)(rnd(ctx) % (uint32_t)k); for (int i = 0; i < b->n; ++i) { if (!may[b->left[i]] || (pass == 1 && b->n > 1 && b->left[i] == b->last)) continue; r -= fit ? fit[b->left[i]] : 1; if (r >= 0) continue; const int s = b->left[i]; b->left[i] = b->left[--b->n]; b->last = s; return s; } }
-        b->n = WS_N; for (int i = 0; i < WS_N; ++i) b->left[i] = (uint8_t)i; }
+    const int first = WsSortFor(rnd(ctx)); const uint8_t* so = WsSorts();
+    for (int again = 0; again < 2; ++again) for (int q = 0; q < 3; ++q) { const int sort = (first + q) % 3; int k = AbDraw(b, may, fit, rnd, ctx, sort, again);
+        if (k < 0) { for (int i = 0; i < WS_N; ++i) if ((so[i] & 3) == sort && may[i]) b->used[i] = 0; k = AbDraw(b, may, fit, rnd, ctx, sort, again); }
+        if (k >= 0) { b->used[k] = 1; b->last = k + 1; b->dry = so[k] & 4 ? WS_KAPPA_GAP : b->dry > 0 ? b->dry - 1 : 0; return k; } }
     return -1; }
 #ifndef RX_PURE_ONLY
 static int g_ab_on = 1, g_ab_pct = 100, g_ab_max = 10; static float g_ab_clear = 3500.0f, g_ab_apart = 5000.0f, g_ab_reach = 12000.0f, g_ab_thin = 4000.0f;
@@ -112,7 +119,7 @@ static __attribute__((noinline)) int AbOwners(uint64_t me) {
 static uint64_t AbSeed(void) { static uint64_t ses; if (g_sd_on) { if (g_ab.code != g_sd_seed + 1) { g_ab.code = g_sd_seed + 1; g_ab.round = 0; } return AbRoundSeed(g_sd_seed, g_ps_on ? 0 : g_ab.round); } g_ab.code = 0; if (!g_ps_on) return 0; if (!ses) ses = SdNewSeed() | 1; return ses; }   // 0 = random every time
 // how much a fight belongs to the place: the mean weight of its kinds there (region.h). So an ambush brings what lives in this stretch of land too
 static void AbFit(int z, uint8_t* fit) { const int s = z - AB_NZ; const float x = s >= 0 ? (float)kSoSpot[s].x : kAbZone[z][0] * 10.0f, zz = s >= 0 ? (float)kSoSpot[s].z : kAbZone[z][1] * 10.0f; uint8_t w[PL_NNAME]; uint64_t h[2]; SdRegion(ElRegionSeed(), CurWorld(), x, zz, w, h);
-    for (int i = 0; i < WS_N; ++i) { int sum = 0, n = 0; for (int k = 0; k < WS_P; ++k) { const int t = kWs[i].p[k].n ? PlFind(kWs[i].p[k].chr) : -1; if (t < 0) continue; sum += w[kPlType[t].name]; ++n; } const int v = n ? sum / n : 1; fit[i] = (uint8_t)(v < 1 ? 1 : v); } }
+    for (int i = 0; i < WS_N; ++i) { int sum = 0, n = 0; for (int k = 0; k < WS_P; ++k) { const int t = kWs[i].p[k].n ? PlFind(kWs[i].p[k].chr) : -1; if (t < 0) continue; sum += w[kPlType[t].name] * (kPlType[t].fl & PL_F_DLC ? 3 : 1); ++n; }   /* DLC: as in the groups, user 2026-12-26 */  const int v = n ? sum / n : 1; fit[i] = (uint8_t)(v < 1 ? 1 : v > 255 ? 255 : v); } }
 static int AbFight(int owners, int z) { uint8_t may[WS_N], fit[WS_N]; AbFit(z, fit); const int dlc = ElDlcOn(); for (int i = 0; i < WS_N; ++i) { may[i] = WsMost(&kWs[i]) <= owners && !WsBlocked(&kWs[i]); for (int k = 0; k < WS_P && !dlc; ++k) if (kWs[i].p[k].n && ElIsDlcType(kWs[i].p[k].chr)) may[i] = 0; } return g_ab.seed ? AbSeedFight(g_ab.seed, z, may, fit) : AbNext(&g_ab.bag, may, fit, AbRnd, 0); }
 static uint32_t AbSetId(void) { uint32_t h = 2166136261u; for (int i = 0; i < AB_NZ; ++i) h = (h ^ (uint32_t)(g_ab.st[i] != AB_OFF && g_ab.st[i] != AB_ROOM)) * 16777619u; for (int i = 0; i < SO_NS; ++i) h = (h ^ g_so_st[i]) * 16777619u; return h; }   // the same number in two logs = the same ambushes
 // the choice for this map: before anything else is decided on it. AbTick or the first group that rolls its adds asks for it (AbThin), whoever comes first

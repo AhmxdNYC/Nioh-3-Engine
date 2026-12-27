@@ -1,6 +1,5 @@
 // TASK #153750: boss insert, game side. Compiled into Nioh3BossInsert.dll only (TASK #195783).
-// [BossInsert] Enable 0 (default) = off. Mission / Chr / X Y Z / Yaw / SettleMs set the insert; BiInsertAt
-// sets the same at run time (chr 0 or mission 0 = off). Training's Nioh3Training_InsertAt forwards here (Nioh3BossInsert_InsertAt).
+// [BossInsert] Enable 0 (default) = off. Mission / Chr / X Y Z / Yaw / SettleMs set the insert.
 // 2.0.28: works with Training off. The boss is spawned by the Summon tool (summon_abi.h: resources, owner pick, team fix) and its HP
 // bar is the Bosses tool's (bar_show / bar_hide); its state comes from the bosses slot. bossinsert.c binds both and ticks this.
 // Decision logic: boss_insert.h (BiStep). Trigger map: universal-optimizer docs/dev/boss-insert-spawn.md sec 10.
@@ -9,15 +8,13 @@
 #include "../common/ini_read.h"
 typedef struct { uint32_t mission, chr; float x, y, z, yaw; } BiCfg;
 static int g_cfg_bi = 0, g_cfg_bi_settle = 2000, g_cfg_bi_bar = -1;  // g_cfg_bi_bar: [BossInsert] HpBar (#153784)
-static BiCfg g_bi_cfg, g_bi_next;            // g_bi_cfg: game thread only; g_bi_next: handed over by the export
-static volatile LONG g_bi_pend;
+static BiCfg g_bi_cfg;  // game thread only
 static BiState g_bi;
 static uint32_t g_bi_h; static int g_bi_slot; static DWORD g_bi_lastLog; static int g_bi_lastWhy = -1;  // g_bi_h: the actor handle once it stands
 static int g_cfg_bi_gp = 0; static float g_cfg_bi_gp_r = 60.0f;  // TASK #154096: [BossInsert] GateProbe / GateProbeRadius
 static int g_bi_gp_ok = -1; static uint64_t g_bi_gp_reg; static BiGp g_bi_gp;  // g_bi_gp_ok: -1 not checked, 0 bytes differ (off), 1 on
 static int g_cfg_bi_cp = 0;  // TASK #155136: [BossInsert] CollProbe
 static int g_cfg_bi_wr = 1;  // TASK #155338: [BossInsert] WallRelease (walls the mission switched on go off when the inserted boss dies)
-static uint64_t BiInsertActor(void) { return g_bi_h ? ActorByHandle(g_bi_h) : 0; }  // #154273: pipe 'kill ins' target (game thread)
 static void BiLoadIni(const char* ini) {
     const char* S = "BossInsert";
     g_cfg_bi = IniBool(S, "Enable", 0, ini);
@@ -36,13 +33,6 @@ static void BiLoadIni(const char* ini) {
     g_cfg_bi_wr = IniBool(S, "WallRelease", 1, ini);
     if (!g_cfg_bi) g_bi_cfg.mission = g_bi_cfg.chr = 0;
     Log("BOSSINSERT (#153750): [BossInsert] Enable %d, Mission 0x%X, Chr %u, at %.0f %.0f %.0f yaw %.1f, SettleMs %d, HpBar %d, GateProbe %d radius %.0f m, CollProbe %d, WallRelease %d (%s)", g_cfg_bi, g_bi_cfg.mission, g_bi_cfg.chr, g_bi_cfg.x, g_bi_cfg.y, g_bi_cfg.z, g_bi_cfg.yaw, g_cfg_bi_settle, g_cfg_bi_bar, g_cfg_bi_gp, g_cfg_bi_gp_r, g_cfg_bi_cp, g_cfg_bi_wr, ini);
-}
-static int BiInsertAt(uint32_t mission, float x, float y, float z, float yaw, uint32_t chr) {
-    BiCfg c = {mission, chr, x, y, z, yaw};
-    if (!mission || !chr) c.mission = c.chr = 0;
-    g_bi_next = c; MemoryBarrier();
-    InterlockedExchange(&g_bi_pend, 1);
-    return c.chr != 0;
 }
 static void BiDisarm(void) { g_bi_cfg.chr = 0; g_bi_cfg.mission = 0; }
 static __attribute__((noinline)) int BiMs(uint32_t* ms28, uint32_t* ms14) {
@@ -108,15 +98,6 @@ static void BiGateProbeTick(int a, unsigned now) {
     int snap = BiGpStep(&g_bi_gp, g_bi_gp_ok == 1, a, now);
     if (snap) { BiGateProbe(snap); BiCollProbeSnap(snap); }
 }
-static inline __attribute__((always_inline, nodebug)) void BiRearmTick(void) {
-    if (InterlockedExchange(&g_bi_pend, 0)) {
-        MemoryBarrier(); if (BiBarOurs()) BiBarHide("boss insert re-armed");  // #153784: the old target's bar goes with it
-        if (g_bi_slot && g_su && g_su->despawn && BiSlotState(0) == N3_BS_LOADING) g_su->despawn(g_bi_slot, 0);  // a queued spawn of the old target
-        g_bi_cfg = g_bi_next;
-        uint32_t e = g_bi.epoch + 1; memset(&g_bi, 0, sizeof g_bi); g_bi.epoch = e; g_bi_lastWhy = -1;  // a new target fires at the next ready point
-        Log("BOSSINSERT armed by API: mission 0x%X chr %u at %.0f %.0f %.0f yaw %.1f", g_bi_cfg.mission, g_bi_cfg.chr, g_bi_cfg.x, g_bi_cfg.y, g_bi_cfg.z, g_bi_cfg.yaw);
-    }
-}
 static inline __attribute__((always_inline)) void BiSpawnNow(const BiIn* in, const int a) {
     float pp[4] = {0}; int hp = PlayerPos(pp);
     int slot = 0;
@@ -142,7 +123,6 @@ static void BiSlotTrack(void) {
 }
 static void BossInsertTick(void) {
     BiCollProbeTick();  // TASK #155136: hooks go in at the first tick (walls may switch before the insert)
-    BiRearmTick();
     BiSlotTrack();
     if (!g_bi_cfg.chr || !g_bi_cfg.mission) return;
     BiIn in; memset(&in, 0, sizeof in);

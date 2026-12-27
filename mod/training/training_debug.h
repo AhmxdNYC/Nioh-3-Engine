@@ -113,21 +113,13 @@ static int MenuPauseBossPresent(void) {
     for (int i = 0; i < n; ++i) if (MenuPauseActorPresent(actors[i])) return 1;
     return 0;
 }
-static volatile LONG g_menu_pause_allowed;
-static volatile DWORD g_menu_pause_checked;
-N3T_API int Nioh3Training_MenuPauseAllowed(void) {
-    const DWORD checked = g_menu_pause_checked;
-    return checked && (DWORD)(GetTickCount() - checked) < 250 && g_menu_pause_allowed;
-}
 static DWORD WINAPI MenuPauseThread(LPVOID p) {
     (void)p; Log("MENU PAUSE (#13274): on while the mod menu is open in a Boss Match / Practice session");
     for (;;) {
         Sleep(30);
         const int open = GateMenuOpen(), busy = open ? MenuPauseBusy() : 0;
         const int live = open && !busy && MenuPauseBossPresent();
-        InterlockedExchange(&g_menu_pause_allowed, live);
-        g_menu_pause_checked = GetTickCount();
-        {   // 2.0.28 layers audit: the menu's freeze reads this ctx key, not Nioh3Training_MenuPauseAllowed (shared/session_ctx.h)
+        {   // 2.0.28 layers audit: the menu's freeze reads this ctx key (shared/session_ctx.h)
             static int was = -1;
             const Nioh3CoreApi* c = N3ToolCore();
             if (c && (live || was != 0)) c->ctx_set(N3CTX_TR_MENU_PAUSE, live ? (int64_t)GetTickCount64() : 0);

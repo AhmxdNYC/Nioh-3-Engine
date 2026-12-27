@@ -12,7 +12,7 @@
 #define LD_LIP 38.0f     // more than this from one look to the next is a step, not a slope (35 degrees = 35 cm)
 #define LD_UP 200.0f     // he jumps up this much, and down that much
 #define LD_DOWN 320.0f
-#define LD_CELLS 20
+#define LD_CELLS 28      // 14 m
 enum { LD_FLAT = 0, LD_STEP_UP = 1, LD_STEP_DOWN = 2, LD_BAD = 3, LD_LOW = 4 };   // LOW: level ground, but something knee-high in the way (a rail, a fallen beam)
 enum { LD_H = 26 };      // places he was at, one every 100 ms
 typedef struct { float x[LD_H], y[LD_H], z[LD_H]; int n; } LdTrail;

@@ -410,8 +410,8 @@ Despite its name this is mainly a **camera add-on**; the original probe features
 - **Proton.** `[CamKiProbe] OnProton = 0` installs the hooks only after a player exists (patching at boot crashes the pad list on a
   handheld); `1` installs at startup; `2` never.
 - **Diagnostics.** Two keys, off by default (`[CamKiProbe] DiagShotKey`, `DiagKiKey`; only while the game is in front, read by the Input tool). The first takes three snapshots (stick left / right / still) and diffs them to find camera-related memory; the second dumps the
-  Ki-pulse ring after about ten R1 pulses. Read-only. Log: `Nioh3CamKiProbe.log`. Exports `Nioh3CamKiProbeVersion` and
-  `Nioh3CamKiProbeActive`. Shared vertical-camera math: `mod/shared/soul_camera_vertical.h`.
+  Ki-pulse ring after about ten R1 pulses. Read-only. Log: `Nioh3CamKiProbe.log`.
+  Shared vertical-camera math: `mod/shared/soul_camera_vertical.h`.
 
 ---
 

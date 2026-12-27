@@ -35,7 +35,6 @@ static void DpsIniPathOwn(char ini[MAX_PATH]) {
     snprintf(ini, MAX_PATH, "%s", g_dps_own);
 }
 #include "../shared/livegate.h"       // v3 Core live on/off flag ([Mods] DpsMeter)
-#include "../shared/meter_onoff_abi.h"  // Nioh3DpsMeter_SetOn (Mods page)
 #include "../shared/abi/n3svc.h"
 #include "../shared/fight_round.h"
 #include "../shared/abi/combat_abi.h"
@@ -101,14 +100,8 @@ static void DpsCoreTick(void* ctx) {  // Core tick (game thread, every frame)
     __try { DpsTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("DPS METER: tick exception %08lX - off for this session", GetExceptionCode()); InterlockedExchange(&g_dps_on, 0); }
 }
 
-// ---- exports: Boss Rematch's Player page rows and Training's old Nioh3Training_Dps* names forward here ----
-__declspec(dllexport) int Nioh3DpsMeter_Get(void) { return Nioh3Training_DpsGet(); }
-__declspec(dllexport) int Nioh3DpsMeter_Set(int on) { const int v = Nioh3Training_DpsSet(on); DpsNeedUpdate(); return v; }
-__declspec(dllexport) int Nioh3DpsMeter_TimerGet(void) { return Nioh3Training_DpsTimerGet(); }
-__declspec(dllexport) int Nioh3DpsMeter_TimerSet(int sec) { return Nioh3Training_DpsTimerSet(sec); }
 
 // Live on/off (v3 Core): [Mods] DpsMeter is the one switch.
-__declspec(dllexport) int Nioh3DpsMeter_SetOn(int want) { const int v = DpsSetOn(want); DpsNeedUpdate(); return v; }
 __declspec(dllexport) void Nioh3Mod_SetEnabled(int on) {
     DpsSetOn(on ? 1 : 0);
     DpsNeedUpdate();

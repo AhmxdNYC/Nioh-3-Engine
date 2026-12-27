@@ -450,6 +450,17 @@ bool InstallPump(void (*tick)(), const char** why) {
     return true;
 }
 
+// 14 bytes that jump to fn, within rel32 reach of the game's code; nullptr = no memory
+uint8_t* CallStub(void* fn) {
+    if (!Thunks() || g_used + 16 > kPage) return nullptr;
+    uint8_t* t = g_thunks + g_used;
+    const uint8_t jmp[6] = {0xFF, 0x25, 0, 0, 0, 0};  // jmp [rip+0] ; abs64
+    memcpy(t, jmp, 6);
+    memcpy(t + 6, &fn, 8);
+    ThunkDone(t, t + 14);
+    return t;
+}
+
 // retarget an E8 rel32 call site (kind "call") to `fn` (same signature and ABI as the callee); *orig = the previous callee
 bool InstallCallRetarget(const char* site, void* fn, void** orig, const char** why) {
     return InstallCallRetargetAt((uint8_t*)Site(site), site, fn, orig, why);

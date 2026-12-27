@@ -2,18 +2,18 @@
 
 This branch shows where the mod pack is going, so mods can be matched to it. **It is not a release.** Match and convert your mod against it, and open pull requests against `arch-3.0`. Every update here is one commit.
 
-State of this snapshot: all mods load in the real game (Steam 3.00.02, one PC) in the build of today, and the offline tests pass, also the one that switches every mod on and off. What is new below has **not been played yet**, and the last few source changes (Engine Fix's start, the tools) are newer than the build that was started. Not tested: online play, game version 3.01.01, and what a player without the DLCs sees.
+State of this snapshot: all mods load in the real game on **3.01.01** (Steam, one PC). A short check in the game passed: weapon display, a Boss Rush fight, a boss run, a Roguelike start and leave, save and load. Every offline test that ran passes (the one of the built updater program was not run). Not played yet: a Roguelike room fight and the new Enemy AI fights. Not tested: online play, and what a player without the DLCs sees.
 
 New since the last snapshot:
 
-- **Combat Flow** (`mod/combatflow`): one mod in place of Cancel and Extra Weapons. Breaking off attacks, a third weapon for each style, and the speed of Guardian Spirit attacks. It takes over the settings of the two old mods.
-- **Replacing a mod**: one line in the manifest, `Replaces=`. Mod Forge, the installer, the updater and the loader follow it.
-- **Mod Forge, installer and updater keep no copy of what a mod says about itself.** Names, texts, rows and colours come from the mod's own manifest, so a change in a mod needs no edit there.
-- **A change inside one mod builds and tests that mod**, the cases it is part of and the link checks (`tools/fastrel`, `--base <last green commit>`). Shared code and releases still run everything.
-- **Architecture app** (`tools/arch`): a Live page that shows who edits, builds and tests what, a calmer look, closed groups with search.
-- **Roguelike**: more and different enemies in bigger groups, more Ki, starting powers, no loot on the ground, every Martial Art and ninjutsu with its levels, plain class names, cards with their real name and what they do.
-- **Leaving a run** after a used soul core no longer ends on the title screen, and no soul core starts by itself after loading (both tested outside the game only).
-- **Combat Colors**: a colour for talismans, on the weapon and for what is thrown or shot.
+- **Game version 3.01.01**: every place the mods look for is found again. A few fields of game structures moved in this update (Stone of Penance, the enemy role, an attack timer, the behaviour Training reads); the mods now read those offsets from the game's own code (`mod/common/game_field.h`).
+- **Engine Fix, patches S1 and AWK**: their new code carried one version's data distance, so on 2.02, 3.00.01 and 3.01.01 they pointed at a wrong address. The address now comes from the game's own instruction, and a test checks all patches of this kind on four versions (`run_new_code_targets_test.py`).
+- **Enemy AI**: the work on `enemy-ai-3.0` up to 99a888358 is in, as one commit under its author's name. The function it looks for was found on 3.01.01 by that branch.
+- **Combat Flow**: the third weapon shows in the game's own weapon display, as a third diamond, and works in the mod arenas. It waits where the player does not have his own weapons (Roguelike, lessons) and online.
+- **Boss Rush** finds the game's save call by its place, also when another mod hooked it first.
+- **Outfits** says in the game when a game update turned outfit parts off.
+
+Known: dying in a Boss Rush fight still costs Amrita; that is being changed.
 
 ## What changed in the Enemy AI overhaul
 

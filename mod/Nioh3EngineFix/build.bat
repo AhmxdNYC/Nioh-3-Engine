@@ -75,6 +75,7 @@ rem Particle visibility / size: GPU particle vertex-builder kernel patch, run on
 rem game kernels from every exe dump in NIOH3_PTCL_DUMPS, ; separated - default the local RE dumps when present).
 %INC% cl /nologo /Od /EHsc /std:c++17 /W4 /Febuild\particlepatch_test.exe /Fobuild\particlepatch_test.obj tests\particlepatch_test.cpp || exit /b 1
 if not defined NIOH3_PTCL_DUMPS if exist "D:\nioh3-re\exe-dlc2-30002\Nioh3.dump.exe" if exist "D:\nioh3-re\exe-dlc2-day1\Nioh3.dump.exe" set "NIOH3_PTCL_DUMPS=D:\nioh3-re\exe-dlc2-30002\Nioh3.dump.exe;D:\nioh3-re\exe-dlc2-day1\Nioh3.dump.exe"
+if defined NIOH3_PTCL_DUMPS if exist "D:\nioh3-re\exe-dlc3-30101\Nioh3.dump.exe" if "%NIOH3_PTCL_DUMPS:30101=%"=="%NIOH3_PTCL_DUMPS%" set "NIOH3_PTCL_DUMPS=%NIOH3_PTCL_DUMPS%;D:\nioh3-re\exe-dlc3-30101\Nioh3.dump.exe"
 set "PTCL_ARGS="
 rem A PC without the dumps skips the FOR line: cmd stops with a syntax error on it when the variable is not set, "if defined" or not.
 if not defined NIOH3_PTCL_DUMPS goto :ptcl_run

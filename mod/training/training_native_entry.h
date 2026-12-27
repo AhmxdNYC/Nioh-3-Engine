@@ -118,12 +118,12 @@ static int EnterFalling(float targetY, float y, int drops, int anchored) {
 static const char* NativeRouteTag(void) { return g_en.confirmed ? (g_en.fellBack ? "fallback" : "native") : 0; }
 // 0 unowned/ended, 1 native pending, 2 native alive, 3 fallback pending, 4 fallback alive, 5 failed.
 // Pending ownership is visible before BR's admission callback, and survives entry completion.
-N3T_API int Nioh3Training_NativeEntryRoute(uint32_t mission) {
+static int Nioh3Training_NativeEntryRoute(uint32_t mission) {
     return g_en.row && g_en.row->mission == mission ? g_en.route : 0;
 }
-N3T_API int Nioh3Training_FightNow(uint32_t mission);
+static int Nioh3Training_FightNow(uint32_t mission);
 static void EntryCoverBegin(ArenaRow* r);
-N3T_API void Nioh3Training_NativeEntryResult(uint32_t mission, int accepted) {
+static void Nioh3Training_NativeEntryResult(uint32_t mission, int accepted) {
     if (!g_en.active || !g_en.row || g_en.row->mission != mission) return;
     if (accepted) { g_en.confirmed = 1; EntryCoverBegin(g_en.row); }
     else { if (!g_en.confirmed) KeepGearRefused();  // the trip this entry began never starts; a confirmed one still runs

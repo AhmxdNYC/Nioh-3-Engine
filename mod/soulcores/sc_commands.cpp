@@ -1,6 +1,6 @@
 // sc_commands.cpp - Nioh3SoulCores: the soul core pipe commands (spirit ..., tenshin ...) and the spirit / Tenshin probe calls,
-// moved from Boss Rematch's rematch.cpp (tools plan S25). They arrive on Soul Cores' own pipe (sc_remote.cpp, [Remote] Pipe = 1)
-// or Nioh3SoulCores_Command; the form code calls rematch::Command / SpiritSpawnNote directly. Research / dev tools: nothing here runs
+// moved from Boss Rematch's rematch.cpp (tools plan S25). They arrive on Soul Cores' own pipe (sc_remote.cpp, [Remote] Pipe = 1);
+// the form code calls rematch::Command / SpiritSpawnNote directly. Research / dev tools: nothing here runs
 // unless a pipe command or a [Spirit] research key asks for it.
 #include "sc_addon.h"
 #include "sc_game_rvas.h"
@@ -637,8 +637,3 @@ void Command(const char* line, char* reply, size_t n) {
 }  // namespace rematch
 }  // namespace addon
 
-// any caller with a command line (Soul Cores' own pipe uses rematch::Command directly)
-extern "C" __declspec(dllexport) void Nioh3SoulCores_Command(const char* line, char* reply, size_t n) {
-    if (!line || !reply || !n) return;
-    addon::rematch::Command(line, reply, n);
-}

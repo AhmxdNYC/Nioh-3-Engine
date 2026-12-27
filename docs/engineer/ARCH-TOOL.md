@@ -71,7 +71,13 @@ once you allow automatic tasks.
 | manifest | `Uses=`, `Combo=`, `Requires=` | it names a real module; odd when no code needs it. A module on hold keeps them in `manifest.hold.ini`: same rules, read only while there is no `manifest.ini` |
 
 States: **undeclared**, **blocked** (from mod to mod, without the owner's yes) and **one end missing** (a reader without a writer) are problems. **Odd** is worth a look: a writer or an export
-nobody uses, a stale entry. **Cannot be resolved** is a name the source does not show; it is listed, never dropped.
+nobody uses, a stale entry. **Target unknown** is a name only the running game knows: one line per helper, with the modules that build it and every place; it is listed, never dropped.
+**Offered to others** is an export or a service no mod of ours uses, whose declaration says why it is there: `// offered to others: <what for>` behind it (for a
+service: behind the line of its ABI header that gives the name). It is no leave to use it: a mod of ours that does needs its declaration as always.
+
+A name that does not stand at the call is followed to where it comes from: constants, macros, tables, struct members, the arguments of every caller, default
+arguments, texts put together from pieces, lambdas and out arguments. A mod asking for its own switch is no link. A hook's address is followed the same way, and through the
+generated tables: a site's name, a script function's name and a byte pattern all become the address on the known game version.
 
 A `Combo=` is a bonus for the player, never a way to make a warning go away. When a mod really needs something from another one, that
 something belongs in a tool.
@@ -201,14 +207,13 @@ To add a version, add an entry and run `snapshot make <id>`. "Now" has no file: 
 
 ## What it cannot see
 
-Addresses found by pattern or read from a table at run time, names built from run-time values (listed as unresolved where the call is
-visible), byte patches in generated tables, and which `#if` branch is compiled, except build switches one module's `build.bat` sets.
+Addresses worked out from other game code or objects at run time, names read from files or from the game (both listed as target unknown), byte patches in generated tables, and which `#if` branch is compiled, except build switches one module's `build.bat` sets.
 
 ## How it is built
 
 `archlib/engine.py` is the only link engine. It runs the guards' own code (`test_links.py`, `test_isolation.py`, `fastrel.py`,
 `clinc.py`) on a file tree held in memory: the working tree, the staged files or a commit. The guards call it for their last lines. Module facts come
-from `owners.json` and the manifests; there is no list of modules in it. `cscan.py` reads the C and C++ text, `report.py` holds every
+from `owners.json` and the manifests; there is no list of modules in it. `cscan.py` reads the C and C++ text, `where.py` finds the address a hook gets, `report.py` holds every
 message, `modlinks.py` the links from mod to mod and their list, `live.py` the watching, `activity.py` who works on what, `server.py` and `ui.html` the window. The window answers on 127.0.0.1 only, needs the random token in
 its address, writes nothing, and can only open files of the repo. `ARCH_EDITOR="subl {file}:{line}"` picks another editor, `ARCH_NOTIFY=0`
 turns desktop notifications off.

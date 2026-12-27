@@ -41,6 +41,6 @@ static inline void EwpPosValue(const EwSnap* s, int style, int p, const char* na
     char tag[48];
     const int empty = s->ringState[style][p] == EW_ST_EMPTY;
     EwpTag(s, style, p, tag, sizeof tag);
-    snprintf(out, n, "%s%s", empty ? (p < 2 ? "(seen when ON)" : "(empty)") : name, tag);
+    snprintf(out, n, "%s%s", empty ? "(empty)" : name, tag);
 }
 #endif

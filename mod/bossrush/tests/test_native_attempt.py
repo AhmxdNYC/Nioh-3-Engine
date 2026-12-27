@@ -244,15 +244,15 @@ uint8_t DiskRestore(void*,void*,void*,uint32_t) { ++restored; return 1; }
 // one save as the game makes it, both rolling backups due: they follow a save that says "written", so they go with it or are held with it
 int wrote() {
     const int n=written,r=rolls; uint32_t e=9;
-    if(ResumeSaveWrite(nullptr,nullptr,nullptr,1,&e)) for(int i=0;i<2;++i) if(ResumeRollingBackup(nullptr,nullptr,nullptr,0)!=1) abort();
+    if(ResumeSaveWrite(nullptr,nullptr,nullptr,1,&e)) if(ResumeRollingBackup<0>(nullptr,nullptr,nullptr,0)!=1 || ResumeRollingBackup<1>(nullptr,nullptr,nullptr,0)!=1) abort();
     // a save is loaded: the game reads SAVEDATA.BIN, deletes BACKUP.BIN and writes it again with those bytes. Held or not, it has to be there
-    int file=disk; backup=0; ResumeBackupWrite(nullptr,nullptr,&file,4);
+    int file=disk; backup=0; ResumeBackupWrite<0>(nullptr,nullptr,&file,4);
     if(backup!=disk) { printf("FAIL no BACKUP.BIN after a load\n"); fflush(stdout); abort(); }
     if(rolls-r!=2*(written-n)) { printf("FAIL %d rolling backups for %d saves\n",rolls-r,written-n); fflush(stdout); abort(); }
     return written-n;
 }
 void GameAutosave() { ++autos; if(saveMode==0||saveMode==2) wrote(); }
-void saves(uint32_t home) { fresh(); g_saveWrite=DiskSave; g_backupWrite=DiskBackup; g_rollingBackup=DiskRolling; g_restoreBackup=DiskRestore; g_saveHeld=false; g_holdOk=true; g_autoSave=GameAutosave; g_writers=SwWriters{}; g_saveFor=0; g_resume.armed=0; g_resume.entered=0; g_resume.skipped=0;
+void saves(uint32_t home) { fresh(); g_saveWrite=DiskSave; g_backupWrite[0]=g_backupWrite[1]=DiskBackup; g_rollingBackup[0]=g_rollingBackup[1]=DiskRolling; g_restoreBackup=DiskRestore; g_saveHeld=false; g_holdOk=true; g_autoSave=GameAutosave; g_writers=SwWriters{}; g_saveFor=0; g_resume.armed=0; g_resume.entered=0; g_resume.skipped=0;
     saveMode=autos=written=toasts=coverWaits=coverFails=0; fight::g_active=0; fixtureSnap.ms28=diskMission=home; }
 void run(ULONGLONG ms) { for(const ULONGLONG end=now+ms;now<end;) { now+=100; Tick(); } }
 void into(uint32_t boss) { memset(queue,0,sizeof queue); step(now+100,true,0,0); run(3000); step(now+100,false,boss,67064); run(4000); }
@@ -311,7 +311,7 @@ int main(int argc,char** argv) {
         // belongs to the save that was held inside
         saves(HOME); restored=0; if(!check(ResumeRestoreBackup(nullptr,nullptr,nullptr,0)==1 && restored==1))return 1;
         post(kReqFight); run(2000); into(BOSS); if(!check(wrote()==0 && ResumeRestoreBackup(nullptr,nullptr,nullptr,0)==0 && restored==1))return 1;
-        rolls=0; diskMission=HOME; if(!check(ResumeRollingBackup(nullptr,nullptr,nullptr,0)==1 && !rolls))return 1;
+        rolls=0; diskMission=HOME; if(!check(ResumeRollingBackup<0>(nullptr,nullptr,nullptr,0)==1 && !rolls))return 1;
         diskMission=BOSS; post(kReqExit); step(now+100,true,HOME,123); step(now+100,false,HOME,123); run(4000);
         if(!check(!g_resume.armed && wrote()==1 && rolls>=2 && ResumeRestoreBackup(nullptr,nullptr,nullptr,0)==1 && restored==2))return 1;
         saves(HOME); saveMode=3; post(kReqFight); fixtureSnap.player=false; run(8000); if(!check(!requests && refused && !g_pend))return 1;  // the title while it saves

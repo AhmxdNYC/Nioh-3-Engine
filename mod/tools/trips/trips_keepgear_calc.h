@@ -8,6 +8,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "../../common/gear_gate.h"  // N3_GEAR_WORLD
+#include "../../shared/abi/trips_abi.h"  // N3TRIP_KEEPGEAR_*
 
 #define KG_ARRIVE_MS 180000u  // a trip that never reached its world is dropped after this
 #define KG_MISSION_MS 3000u   // the trip's mission is over once another one is read for this long (a load reads 0 for a moment)
@@ -60,6 +61,11 @@ static inline int KgLevel(const KgState* s, const uint8_t* worlds, int known) {
     if (KgStripsWorld(w, worlds)) return 2;
     if (!s->cur.shrine) return 1;
     return known && w >= 0 ? 0 : 3;
+}
+// What the key says: a run and the player's things put away go before the trip. run: KG_RUN_*, away: the game's reserve flag is up
+enum { KG_RUN_NONE = 0, KG_RUN_HOLD, KG_RUN_OWN };  // HOLD: a run begins or ends, or it is played with another character
+static inline int KgSays(int level, int run, int away) {
+    return away || run == KG_RUN_HOLD ? N3TRIP_KEEPGEAR_HANDS_OFF : run == KG_RUN_OWN ? N3TRIP_KEEPGEAR_OWN_RUN : level;
 }
 // ---- the script guards (trips_guard.h)
 enum { GD_STARTING = 0, GD_WORKS, GD_FAILED, GD_OFF };  // OFF: the player's own setting

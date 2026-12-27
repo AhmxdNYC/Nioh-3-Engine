@@ -92,7 +92,7 @@ static int AiDecRead(uint64_t actor, uint64_t algo, uint64_t ctrl, AiDecSnap* s)
         const int dlc2 = TrIsDlc2();
         const uint32_t d30 = dlc2 ? 0x30u : 0u;
         s->plan = *(volatile short*)(algo + (dlc2 ? 0x1436u : 0x1426u));
-        s->beh = *(volatile int*)(algo + (dlc2 ? 0x1AE8u : 0x1AA8u));
+        s->beh = AiBehaviour(algo);
         s->atk = *(volatile int*)(algo + (dlc2 ? 0xFB4u : 0xF9Cu));
         s->t1554 = *(volatile float*)(algo + 0x1554u + d30);
         s->t1930 = *(volatile float*)(algo + 0x1930u + d30);

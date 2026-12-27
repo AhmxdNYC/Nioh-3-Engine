@@ -74,7 +74,6 @@ bool SiteHookedByOther(int i);
 // ---- hooks (sc_hooks.cpp). Every patch claims its bytes in the Core ledger first (hook_claim); a refused claim = no patch. ----
 using Handler = void (*)(uint64_t rcx, uint64_t rdx, uint64_t r8, uint64_t r9, const uint64_t* sp);
 void OnEntry(const char* site, Handler h);
-bool InstallEntry(const char* site, Handler h, const char** why);
 bool InstallGroup(const char* group, const char** why);
 bool InstallCallRetargetAt(uint8_t* p, const char* site, void* fn, void** orig, const char** why);
 // E8 call site: while *cell != 0 the call returns *cell (one shot: cell cleared, ++*hits) instead of calling the callee

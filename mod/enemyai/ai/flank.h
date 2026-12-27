@@ -4,7 +4,7 @@
 #define FLANK_H
 #include <stdint.h>
 #include <math.h>
-static float FkNorm(float a) { while (a < 0) a += 360.0f; while (a >= 360.0f) a -= 360.0f; return a; }
+static float FkNorm(float a) { a = fmodf(a, 360.0f); if (a < 0) a += 360.0f; return a >= 360.0f ? 0.0f : a; }
 static float FkDiff(float a, float b) { float d = fabsf(FkNorm(a) - FkNorm(b)); return d > 180.0f ? 360.0f - d : d; }   // 0..180
 // angle (deg, 0..360) of point (ex,ez) around the player (px,pz); same yaw convention as the rest of the mod: atan2(dx, dz)
 static float FkAngle(float px, float pz, float ex, float ez) { return FkNorm(atan2f(ex - px, ez - pz) * 57.2957795f); }

@@ -40,8 +40,8 @@ static const Site kSites[] = {
      {0x45, 0x85, 0xFF, 0x7E, 0x08, 0x8B, 0xC1, 0x99, 0x41, 0xF7, 0xFF, 0x8B, 0xC8, 0x3B, 0x8F, 0x94, 0x01, 0x00, 0x00}, 5, 8},
 };
 
-// The dumps (file offset = RVA), when present: each pattern once, at the RVA above.
-static void CheckDump(const char* path) {
+// The dumps (file offset = RVA), when present: each pattern once, at the RVA above (`moved` = where 3.01.01 has them).
+static void CheckDump(const char* path, const uint32_t* moved = nullptr) {
     FILE* f = nullptr;
     if (fopen_s(&f, path, "rb") != 0 || !f) {
         printf("aistepreal_sites_test: %s not found - dump check skipped\n", path);
@@ -60,13 +60,16 @@ static void CheckDump(const char* path) {
                 ++hits;
                 at = i;
             }
-        CHECK(hits == 1 && at == s.dlc2, "%s in %s: %d hits, at %zX (want %X)", s.name, path, hits, at, s.dlc2);
+        const uint32_t want = moved ? moved[&s - kSites] : s.dlc2;
+        CHECK(hits == 1 && at == want, "%s in %s: %d hits, at %zX (want %X)", s.name, path, hits, at, want);
     }
 }
 
 int main() {
     CheckDump("D:/nioh3-re/exe-dlc2-day1/Nioh3.dump.exe");
     CheckDump("D:/nioh3-re/exe-dlc2-30002/Nioh3.dump.exe");
+    static const uint32_t k30101[] = {0x20763E, 0x5F447F, 0x5F6922, 0x5F5035};
+    CheckDump("D:/nioh3-re/exe-dlc3-30101/Nioh3.dump.exe", k30101);
 
     uint8_t* page = (uint8_t*)VirtualAlloc(nullptr, 0x10000, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
     CHECK(page != nullptr, "VirtualAlloc");

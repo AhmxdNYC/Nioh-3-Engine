@@ -18,7 +18,7 @@ using efrt::SelfPathWithExt;
 // EngineFix for the fix state once per episode. out[0] = HitStopFix live (vrr_hsOn), out[1] = P11 installed, out[2] = VRR armed this frame
 // (measured fps, 0 = stock frame), out[3] = VRR tier (30/60/120), out[4] = drain scale x1000 this frame. Read only. Returns 5 (fields written).
 extern "C" float vrr_hsK;
-extern "C" __declspec(dllexport) int Nioh3EngineFix_HitStopInfo(int* out, int n) {
+static int HitStopInfo(int* out, int n) {
     if (!out || n <= 0) return 0;
     const int v[5] = {vrr_hsOn ? 1 : 0, hs_callee ? 1 : 0, (int)vrr_fpsOut, (int)vrr_tier, (int)(vrr_hsK * 1000.0f + 0.5f)};
     const int m = n < 5 ? n : 5;
@@ -80,7 +80,7 @@ DWORD WINAPI Thread(LPVOID) {
             continue;
         }
         int hs[5] = {0, 0, 0, 0, 0};
-        Nioh3EngineFix_HitStopInfo(hs, 5);
+        HitStopInfo(hs, 5);
         for (int k = 0; k < 5; ++k) v[k] = hs[k];
         if (last[5] == N3CTX_EF_NONE || i % 10 == 0) {  // the saved ini, once a second (the menu saves to it)
             v[5] = (int)GetPrivateProfileIntW(L"VRR", L"MaxFps", -1, ini.c_str());

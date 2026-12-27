@@ -19,9 +19,12 @@
 #include <stdio.h>
 #include <string.h>
 #include "../shared/abi/trips_abi.h"
-// Wait while a mod arena trip runs? v = N3CTX_TRIP_KEEPGEAR. A start at a mission's own shrine is no trip (0, or GEAR_ONLY for a moment).
-static inline int EwTripWaits(int64_t v) { return v == N3TRIP_KEEPGEAR_TRIP || v == N3TRIP_KEEPGEAR_SANDBOX; }
+// v = N3CTX_TRIP_KEEPGEAR. On an arena trip the player has his own weapons, so everything works as at home. WAIT: what he wears is not his, or is
+// being compared with his save. RUN: his own weapons, but the save from before the run is loaded at its end (EwKeep).
+enum { EW_TRIP_NONE = 0, EW_TRIP_WAIT, EW_TRIP_RUN };
+static inline int EwTripPart(int64_t v) { return v == N3TRIP_KEEPGEAR_HANDS_OFF ? EW_TRIP_WAIT : v == N3TRIP_KEEPGEAR_OWN_RUN ? EW_TRIP_RUN : EW_TRIP_NONE; }
 
+#define EW_SNAP_AWAY 2       // EwSnap.status with ok 0: a save is loaded, but he has not his own weapons now
 #define EW_MAXPOS 3          // ring positions per style: the 2 game slots + 1 extra
 #define EW_NONE 0xFFFFFFFFu  // no weapon / not resolved
 #define EW_MAXBAG 2500u      // the game's equipment bag size (SetEquipmentByBagIndex refuses > 0x9C3)
@@ -73,7 +76,9 @@ typedef struct {
     int active;                // game slot in your hands (0 / 1)
     int loaded[2];             // ring position last seen / put in game slot 0 / 1 (-1 = unknown; <= -2: position -2 - v was re-picked in the
                                // mod menu while this slot held its old weapon: no capture back), kept by the caller between ticks
+    uint32_t spare;            // restore only: a weapon of yours that may push another one out of a slot (EwSpareOk; EW_NONE = none)
 } EwState;
+#define EW_LOADED_SPARE (-2 - EW_MAXPOS)  // loaded[]: a spare weapon we put there, no ring position
 typedef struct { int op; int slot; uint32_t idx; int pos; } EwPlan;
 
 static inline int EwFind(const uint32_t* ring, uint32_t idx) {
@@ -155,21 +160,44 @@ static inline EwPlan EwDirectPress(const EwState* s) {
     r.op = EW_OP_EQUIP; r.slot = x; r.idx = s->ring[2]; r.pos = 2;
     return r;
 }
-// Feature turned OFF: weapons 1 and 2 (ring positions 0 / 1) go straight back into the game's two slots (the put-away slot first, then
-// the one in your hands). Either order counts as restored.
-static inline int EwIsHome(uint32_t v, uint32_t r0, uint32_t r1) { return v != EW_NONE && (v == r0 || v == r1); }
-static inline EwPlan EwRestore(const EwState* s) {
+// ---- feature turned OFF: weapon 1 back into game slot 1 and weapon 2 into game slot 2, each into its own slot -----------------------
+// The game's equip routine refuses a weapon that is in the other slot. So a weapon that sits in the wrong slot is pushed out first by a
+// spare one (weapon 3, else any other weapon of yours), then it goes into its own slot. One equip per call, the put-away slot first; every
+// call looks at the slots again, so a weapon switch in between or a game that was closed half way changes nothing. At most 3 equips.
+// A weapon you put into a slot yourself meanwhile (the game's equipment menu) is that slot's weapon from then on (EwAdopt).
+enum { EW_OP_NOSPARE = 5 };  // both weapons sit in the wrong slot and you own no other weapon of the style
+static inline EwPlan EwAdopt(const EwState* s) {
     EwPlan r = {EW_OP_NONE, -1, EW_NONE, -1};
-    const int a = s->active & 1, x = 1 - a;
-    const uint32_t r0 = s->ring[0], r1 = s->ring[1];
-    const int h0 = r0 != EW_NONE && (s->nat[0] == r0 || s->nat[1] == r0), h1 = r1 != EW_NONE && (s->nat[0] == r1 || s->nat[1] == r1);
-    if ((r0 == EW_NONE || h0) && (r1 == EW_NONE || h1)) { r.op = EW_OP_RESTORED; return r; }
-    const int pos = r0 != EW_NONE && !h0 ? 0 : 1;
-    const int slot = !EwIsHome(s->nat[x], r0, r1) ? x : !EwIsHome(s->nat[a], r0, r1) ? a : -1;
-    if (slot < 0) return r;
-    r.op = EW_OP_EQUIP; r.slot = slot; r.idx = pos ? r1 : r0; r.pos = pos;
+    for (int j = 0; j < 2; ++j) {
+        if (s->nat[j] == EW_NONE || s->loaded[j] < 0 || EwFind(s->ring, s->nat[j]) >= 0) continue;
+        r.op = EW_OP_CAPTURE; r.slot = r.pos = j; r.idx = s->nat[j];
+        return r;
+    }
     return r;
 }
+static inline EwPlan EwRestore(const EwState* s) {
+    EwPlan r = {EW_OP_NONE, -1, EW_NONE, -1};
+    const int a = s->active & 1, order[2] = {1 - a, a};
+    uint32_t want[2] = {s->ring[0], s->ring[1]};  // EW_NONE = that weapon is gone or there never was one: the slot stays as it is
+    if (want[0] == want[1]) want[1] = EW_NONE;
+    for (int j = 0; j < 2; ++j) if (want[j] == EW_NONE && s->loaded[j] == EW_LOADED_SPARE) want[j] = s->ring[2];  // not a spare one we put there
+    int wrong = 0;
+    for (int i = 0; i < 2; ++i) {
+        const int j = order[i];
+        if (want[j] == EW_NONE || s->nat[j] == want[j]) continue;
+        wrong = 1;
+        if (s->nat[1 - j] == want[j]) continue;
+        r.op = EW_OP_EQUIP; r.slot = j; r.idx = want[j]; r.pos = want[j] == s->ring[j] ? j : 2;
+        return r;
+    }
+    if (!wrong) { r.op = EW_OP_RESTORED; return r; }
+    if (s->spare == EW_NONE) { r.op = EW_OP_NOSPARE; return r; }
+    const int j = want[a] != EW_NONE && s->nat[a] != want[a] ? a : 1 - a;  // j's weapon is in the other slot: the spare one goes there
+    r.op = EW_OP_EQUIP; r.slot = 1 - j; r.idx = s->spare; r.pos = s->spare == s->ring[2] ? 2 : -1;
+    return r;
+}
+// May this weapon be the spare one? In neither slot and not weapon 1 or 2 (the caller takes weapon 3 if it may be).
+static inline int EwSpareOk(const EwState* s, uint32_t i) { return i != EW_NONE && i != s->nat[0] && i != s->nat[1] && i != s->ring[0] && i != s->ring[1]; }
 // One settled tick. on = feature ON (a game-menu change is captured first, then the put-away slot follows the ring, EwFollow); restore =
 // OFF with a pending restore.
 // direct = Control Direct (EwFollowDirect instead of the 1 -> 2 -> 3 cycle).
@@ -177,16 +205,10 @@ static inline EwPlan EwPlanTickMode(const EwState* s, int on, int restore, int d
     EwPlan r = {EW_OP_NONE, -1, EW_NONE, -1};
     if (s->active != 0 && s->active != 1) return r;
     if (on) { r = EwCapture(s); return r.op ? r : direct ? EwFollowDirect(s) : EwFollow(s); }
-    if (restore) return EwRestore(s);
+    if (restore) { r = EwAdopt(s); return r.op ? r : EwRestore(s); }
     return r;
 }
-static inline EwPlan EwPlanTick(const EwState* s, int on, int restore) {
-    EwPlan r = {EW_OP_NONE, -1, EW_NONE, -1};
-    if (s->active != 0 && s->active != 1) return r;
-    if (on) { r = EwCapture(s); return r.op ? r : EwFollow(s); }
-    if (restore) return EwRestore(s);
-    return r;
-}
+static inline EwPlan EwPlanTick(const EwState* s, int on, int restore) { return EwPlanTickMode(s, on, restore, 0); }
 
 // ---- menu snapshot (Nioh3Training_EwSnapshot; same layout in C and C++) -----------------------------------------------------------
 enum { EW_ST_EMPTY = 0, EW_ST_OK = 1, EW_ST_MISSING = 2, EW_ST_BAD = 3, EW_ST_SKIP = 4 };  // ring entry: empty / owned weapon / not in the bag now / not a weapon of this style / refused this session

@@ -29,7 +29,8 @@ static int GateBossAlive(void) { int f = Nioh3Training_ReturnInfo(); return !(f 
 N3T_API int Nioh3Training_GetIdleHold(void);  // idle_hold.h (included further down)
 static volatile LONG g_gate_again;  // 'Fight again' on the Return page (tr_pages_bridge.h)
 // The pads come from the Input tool (common/input_link.h: raw, so the menu's mask does not hide them from us).
-#include "../shared/sm_abi.h"
+#include "../common/pad_poll.h"
+#include "../common/tmtm.h"
 #include "../common/input_link.h"
 static int GateMenuOpen(void) {
     int (*mo)(void) = N3Ef()->menu_open;  // menustate service

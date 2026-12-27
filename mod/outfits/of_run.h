@@ -13,6 +13,7 @@
 
 #include "../n3engine/src/core_api.h"
 #include "../shared/abi/n3svc.h"
+#include "../shared/abi/overlay_abi.h"
 #include "../shared/loader_ctx.h"
 #include "of_game.h"
 #include "of_gate_calc.h"
@@ -27,6 +28,9 @@ constexpr DWORD kPumpMs = 500;
 constexpr const char* kNoTool = "Outfits need the GameState tool that comes with the mods: install them again. Nothing changed.";
 constexpr const char* kNotHere = "Outfits are not available on this game version";
 constexpr const char* kNoTick = "Outfits are not available on this game version (no game-thread hook)";
+
+constexpr const char* kStaleNote = "Some outfit parts are off since the game update. Close the game and open Mod Forge once.";
+constexpr DWORD kNoteMs = 15000, kInGameMs = 3000;  // on screen; the character is there this long before it comes
 
 enum Search : LONG { kNone, kLooking, kFound, kMissing };  // kMissing = not on this game version
 
@@ -85,12 +89,30 @@ inline void Tick(void*) {
 }
 
 // ---- worker -------------------------------------------------------------------------------------------------------------------
+inline bool IsStale() { return outfits::g_stale || outfitbody::g_stale; }
+// Once per game start: something the player has on is off because of a game update. Said in the game, where nobody opens the Outfits
+// page to find out. Without the menu tool (or with it off) nothing is said; the page still tells.
+inline void StaleNote(ULONGLONG now) {
+    static bool done = false;
+    static ULONGLONG since = 0;  // the character is in the game (0 = not)
+    if (done) return;
+    if (!IsStale() || (g_search != kFound && g_search != kMissing) || !ofgame::PlayerNow()) {
+        since = 0;
+        return;
+    }
+    if (!since) since = now;
+    if (now - since < kInGameMs) return;
+    const auto* ov = static_cast<const N3OverlayApi*>(N3SvcGet(g_core, N3_OVERLAY_SVC, 1));
+    if (!ov || !N3_SVC_HAS(ov, N3OverlayApi, toast) || !ov->toast || !ov->toast(kStaleNote, RGB(0xFF, 0xD2, 0x7A), kNoteMs)) return;
+    done = true;
+    g_log("OUTFITS: told the player that a game update turned off %s", outfits::g_stale ? "the outfits" : "the body parts of the outfits");
+}
 inline int BodyApply(char* why, size_t cap) { return outfitbody::ApplyGame(why, cap); }
 // Looks for the game's code once there is an outfit or a page was opened. The GameState tool knows when the code is readable.
 // Not under the page lock: the page keeps drawing (a pick answers NotReady until g_search says found).
 inline void LookUp() {
     if (g_search == kFound || g_search == kMissing) return;
-    if (!ofpages::g_opened && !outfits::g_count && !outfitbody::g_planOk) return;
+    if (!ofpages::g_opened && !outfits::g_count && !outfitbody::g_planOk && !IsStale()) return;
     if (!g_gs) g_gs = static_cast<const N3GameStateApi*>(N3SvcGet(g_core, N3_GAMESTATE_SVC, 1));
     if (!g_gs) {  // a tool loads before the mods, so once the loader is done it is not coming any more
         static bool said = false;
@@ -175,6 +197,7 @@ inline void Pump(ULONGLONG now) {
     Files();
     outfitbody::Tick(now, g_search == kFound);  // saved / Mod Forge changes and reloaded tables (queues a body step)
     outfitany::Tick(g_search == kFound, g_log);
+    StaleNote(now);
     if (outfits::g_pending) Serve();
     if (!outfits::g_pending) Close();
 }

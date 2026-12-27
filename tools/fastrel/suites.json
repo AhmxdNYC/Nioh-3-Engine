@@ -28,6 +28,7 @@
   "anybuild:combotrials:ct_patterns_test": {"reads": ["Nioh3Training", "combotrials"], "why": "it tests how Combo Trials finds its places in the game, and that did not change"},
   "anybuild:heaviermove:hm_patterns_test": {"reads": ["heaviermove"], "why": "it tests how Heavier Movement finds its places in the game, and that did not change"},
   "anybuild:combatflow:cn_patterns_test": {"reads": ["combatflow"], "why": "it tests how Combat Flow finds its places in the game, and that did not change"},
+  "anybuild:combatflow:wd_patterns_test": {"reads": ["combatflow"], "why": "it tests how Combat Flow finds its places in the game, and that did not change"},
   "anybuild:tools/testkit:patterns": {"reads": [], "why": "it tests how the test kit finds its places in the game, and that did not change"},
   "anybuild:tools/testkit:test_tk_sites": {"reads": [], "why": "it tests how the test kit finds its places in the game, and that did not change"},
   "anybuild:tools/combat:rushki_patterns_test": {"reads": ["Nioh3Training"], "why": "it tests how the Combat tool finds its places in the game, and that did not change"},
@@ -379,6 +380,19 @@
     "{py}",
     "-I",
     "mod/combatflow/tests/cn_patterns_test.py"
+   ],
+   "always": true,
+   "in_build_of": "combatflow",
+   "pattern": true,
+   "est": 10
+  },
+  {
+   "id": "anybuild:combatflow:wd_patterns_test",
+   "protects": "Combat Flow finds the game's weapon display and its function table on 2.02, 3.00.01 and 3.00.02.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/combatflow/tests/wd_patterns_test.py"
    ],
    "always": true,
    "in_build_of": "combatflow",
@@ -2309,6 +2323,17 @@
    ],
    "module": "Nioh3EngineFix",
    "est": 7
+  },
+  {
+   "id": "EngineFix:run_new_code_targets_test",
+   "protects": "Code the fixes write over the game's own only touches the data the game's code touches there, on every game version.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_new_code_targets_test.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 25
   },
   {
    "id": "EngineFix:test_meshletwait_binding",

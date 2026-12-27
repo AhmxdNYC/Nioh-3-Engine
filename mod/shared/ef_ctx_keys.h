@@ -1,5 +1,5 @@
 // ef_ctx_keys.h - Fight Context keys (Core v4 ctx_set / ctx_get, n3engine/src/core_api.h) that EngineFix writes for other mods to read.
-// Audit #25 (rule 13): the Player Log used to read Nioh3EngineFix.ini and call Nioh3EngineFix_HitStopInfo. EngineFix now publishes
+// Audit #25 (rule 13): the Player Log used to read Nioh3EngineFix.ini and call one of its exports. EngineFix now publishes
 // the same values here (dllmain.cpp efctx::Thread, every 100 ms, a key is written only when its value changes); a reader passes a
 // default (N3CTX_EF_NONE) and shows "-" when EngineFix is not loaded. Read only, information for logs: never a decision.
 // C and C++.

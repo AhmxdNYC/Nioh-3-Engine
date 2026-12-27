@@ -19,7 +19,7 @@ static const StSpot kStSpot[ST_SPOTS] = {
     {105, 380, ST_J_FLANK}, {-105, 380, ST_J_FLANK}, {150, 380, ST_J_FLANK}, {-150, 380, ST_J_FLANK}, {180, 400, ST_J_FLANK},
     {85, 680, ST_J_FLANK}, {-85, 680, ST_J_FLANK}, {128, 660, ST_J_FLANK}, {-128, 660, ST_J_FLANK}, {165, 680, ST_J_FLANK}, {-165, 680, ST_J_FLANK}, {20, 700, ST_J_PRESS}, {-20, 700, ST_J_PRESS}};
 
-static float StNorm(float a) { while (a < 0) a += 360.0f; while (a >= 360.0f) a -= 360.0f; return a; }
+static float StNorm(float a) { a = fmodf(a, 360.0f); if (a < 0) a += 360.0f; return a >= 360.0f ? 0.0f : a; }
 static float StSigned(float from, float to) { float d = StNorm(to) - StNorm(from); if (d > 180.0f) d -= 360.0f; if (d < -180.0f) d += 360.0f; return d; }
 static float StDiff(float a, float b) { const float d = StSigned(a, b); return d < 0 ? -d : d; }
 static int StFlankers(int movers, int fighters) { return fighters < 2 || movers < 1 ? 0 : movers == 1 ? 1 : movers < 10 ? (movers + 1) / 2 : 5; }   // how many of the free ones go round you

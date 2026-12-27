@@ -209,7 +209,7 @@ static void FightBeginSession(void) {
 static int TrMissionEra(uint32_t id) { const uint32_t r = Grva(0x45B9E30); return r ? N3MissionEra(B + r, id) : -1; }
 // System::HasDLC1 (bit 8, Keian / era 8) and System::HasDLC2 (bit 9, Shimabara / era 9) share one bitset reader (0x605300 on v2.02, 0x58129C on DLC2).
 static int TrOwnsDlcBit(int bit) { return bit < 0 || bit >= 64 ? -1 : N3OwnsDlcBit(bit); }
-__declspec(dllexport) int Nioh3Training_ChrMissions(uint32_t chr, uint32_t* ids, int cap);
+static int Nioh3Training_ChrMissions(uint32_t chr, uint32_t* ids, int cap);
 static int TrDlcBlockMission(uint32_t mission) { const uint32_t r = Grva(0x45B9E30); return r ? N3DlcBlockMission(B + r, mission) : 0; }  // N3_BLOCK_*
 static int TrDlcBlockChr(uint32_t chr) {
     if (!chr) return 0;
@@ -445,8 +445,8 @@ static int FightResolved(void) {
     return !bad;
 }
 static volatile LONG g_tr_summon;  // for Boss Practice's page: 0 = the game's code is not looked at yet, 1 = bosses can be put into the world, -1 = not on this game version
-// C API (bridge 4942) for Boss Rematch: Nioh3Training_Summon(missionId or charId) starts a no-load session (1 = started), _Retry() resets the round, _StopTraining() ends it.
-__declspec(dllexport) int Nioh3Training_Summon(uint32_t id) {
+// Nioh3Training_Summon(missionId or charId) starts a no-load session (1 = started; bridge 4942).
+static int Nioh3Training_Summon(uint32_t id) {
     if (!FightResolved()) return 0;  // #194914
     int bl = TrDlcBlockMission(id);
     if (bl == N3_BLOCK_NOT_IN_GAME && !FindRow(id)) bl = 0;  // no mission of ours: a character id
@@ -456,12 +456,10 @@ __declspec(dllexport) int Nioh3Training_Summon(uint32_t id) {
     if (t) snprintf(tok, sizeof tok, "%s", t); else snprintf(tok, sizeof tok, "%u", id);
     return TrainStart(tok, (float)g_cfg_tr_dist);
 }
-__declspec(dllexport) void Nioh3Training_Retry(void) { TrainRetry("API"); }
-__declspec(dllexport) void Nioh3Training_StopTraining(void) { TrainStop("API"); }
 
 // ---- Fight now without a loading screen: a catalogued boss in the world we stand in (asked through the Trips tool)
 typedef uint64_t (*ReqFn)(uint32_t, uint8_t, uint32_t, void*);
-__declspec(dllexport) int Nioh3Training_FightNow(uint32_t mission);
+static int Nioh3Training_FightNow(uint32_t mission);
 static uint32_t g_imgSize;
 #define PH_EXTRA_PROTECTION() EntryCoverProtect()
 #define PH_MODE() PhMode()  // human 2026-12-18 Can't die everywhere (online gate)
@@ -513,7 +511,6 @@ static void PreloadTick(void) {
 // ---- C API (bridge 4506), game thread; the Trips tool calls it through its host table:
 //   int  Nioh3Training_FightNow(uint32_t missionId)  1 = the boss was swapped in place (warp + live spawn, no mission load): do NOT call MissionRequestById;
 //                                                    0 = not handled (other world, row not in the table, Enable=0, a load is running): do the native request.
-//   void Nioh3Training_Preload(void)                 requests the model resources of the nearest bosses of this world.
 //   int  Nioh3Training_Version(void)
 #define N3T_API __declspec(dllexport)
 // ally #89: boss name for a character id (arena table), for the menu's Boss A / B rows of bosses with no recorded move list. 1 = found.
@@ -526,7 +523,7 @@ static int RosterLogOpen(void) {
     if (!TrRosterPending()) return 0;
     FlEnsure(); AcquireSRWLockShared(&g_flLock); int open = g_fl.open >= 0; ReleaseSRWLockShared(&g_flLock); return open;
 }
-N3T_API void Nioh3Training_FightMark(int mode, int phase, const char* name) {
+static void Nioh3Training_FightMark(int mode, int phase, const char* name) {
     if (phase == 1 && RosterLogOpen()) return;
     if (phase == 1) { FightBegin(mode, name && name[0] ? name : "boss", 0, 0); if (g_np.armed) g_np.logOpen = 1; return; }
     if (phase == 4 && PlayerDeadNow()) phase = 3;
@@ -534,19 +531,19 @@ N3T_API void Nioh3Training_FightMark(int mode, int phase, const char* name) {
     else if (phase == 3) FightFinish(FL_LOSS);
     else if (phase == 4) FightFinish(FL_QUIT);
 }
-// Extended start API; old callers/exports remain compatible.
-N3T_API void Nioh3Training_FightMarkEx(int mode, int phase, const char* name, const char* id) {
+// The same with the row's own id.
+static void Nioh3Training_FightMarkEx(int mode, int phase, const char* name, const char* id) {
     if (phase == 1 && RosterLogOpen()) return;
     if (phase == 1) { FightBegin(mode, name && name[0] ? name : "boss", id, 0); if (g_np.armed) g_np.logOpen = 1; }
     else Nioh3Training_FightMark(mode, phase, name);
 }
 // Attempt token prevents delayed native clear from changing a newer Practice / Boss Match row.
-N3T_API uint64_t Nioh3Training_FightToken(void) {
+static uint64_t Nioh3Training_FightToken(void) {
     FlEnsure(); AcquireSRWLockShared(&g_flLock);
     uint64_t token = g_fl.open >= 0 ? g_fl.rec[g_fl.open].token : 0;
     ReleaseSRWLockShared(&g_flLock); return token;
 }
-N3T_API void Nioh3Training_FightConfirmWin(uint64_t token) {
+static void Nioh3Training_FightConfirmWin(uint64_t token) {
     if (g_np.armed) { if (!g_np.ended && g_np.logOpen && token == Nioh3Training_FightToken()) NativePhaseEvent(2); return; }
     if (FallbackMulti() && (!g_fb.complete || g_fb.ended)) return;
     FlEnsure(); FlClock c; FlNow(&c);
@@ -557,14 +554,6 @@ N3T_API void Nioh3Training_FightConfirmWin(uint64_t token) {
     ReleaseSRWLockExclusive(&g_flLock);
     if (ok) Log("FIGHT %s: %s | %s | win (native mission clear, attempt %llu)",
         prior.result == FL_OPEN ? "end" : "corrected", prior.name, FlModeName(prior.mode), (unsigned long long)token);
-}
-N3T_API int Nioh3Training_FightLog(char* buf, int cap) {
-    if (!buf || cap <= 0) return 0;
-    FlEnsure();
-    AcquireSRWLockShared(&g_flLock);
-    int n = FlFormat(&g_fl, buf, cap);
-    ReleaseSRWLockShared(&g_flLock);
-    return n;
 }
 N3T_API int Nioh3Training_BossName(uint32_t chr, char* out, int cap) {
     if (!out || cap <= 0) return 0;
@@ -586,28 +575,9 @@ N3T_API uint32_t Nioh3Training_RosterEntry(int i, char* name, int cap) {
     if (name && cap > 0) name[0] = 0;
     return 0;
 }
-// Mission ids of arena rows that use this roster character. The count is the full set (capped at 32);
-// -1 means more than 32, so the caller must not treat the list as complete. 0 = no mission link.
-N3T_API int Nioh3Training_RosterMissions(int i, uint32_t* ids, int cap) {
-    uint32_t chr = 0;
-    for (int k = 0; k < g_nsum; ++k) if (!g_sum[k].mission && i-- == 0) { chr = g_sum[k].chr; break; }
-    if (!chr) return 0;
-    uint32_t got[32];
-    int n = 0;
-    for (int r = 0; r < g_nrows; ++r) {
-        if (g_rows[r].chr != chr || !g_rows[r].mission) continue;
-        int seen = 0;
-        for (int j = 0; j < n; ++j) if (got[j] == g_rows[r].mission) seen = 1;
-        if (seen) continue;
-        if (n >= 32) return -1;
-        got[n++] = g_rows[r].mission;
-    }
-    if (ids && cap > 0) for (int j = 0; j < n && j < cap; ++j) ids[j] = got[j];
-    return n;
-}
-// Arena mission ids whose row character is this id (seal spawn chr or a boss chr). Same cap as RosterMissions.
+// Arena mission ids whose row character is this id (seal spawn chr or a boss chr). The count is the full set (capped at 32).
 // -1 = more than 32, so the caller must not treat the list as complete. 0 = no mission link.
-N3T_API int Nioh3Training_ChrMissions(uint32_t chr, uint32_t* ids, int cap) {
+static int Nioh3Training_ChrMissions(uint32_t chr, uint32_t* ids, int cap) {
     if (!chr) return 0;
     uint32_t got[32];
     int n = 0;

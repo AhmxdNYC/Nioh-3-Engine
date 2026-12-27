@@ -7,6 +7,7 @@ static int fails;
 #define CK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); ++fails; } } while (0)
 int main(void) {
     CK(fabsf(FkNorm(-10) - 350) < 0.01f && fabsf(FkNorm(370) - 10) < 0.01f);
+    { const float big = 1e20f, tiny = -1e-9f, inf = 1e38f * 10.0f, x = FkNorm(big), y = FkNorm(tiny), z = FkNorm(inf); CK(x >= 0 && x < 360 && y >= 0 && y < 360 && z != z); }   // rubbish in never hangs the game (a loop until 2026-12-25)
     CK(FkDiff(350, 10) == 20 && FkDiff(0, 180) == 180 && FkDiff(90, 90) == 0);
     CK(fabsf(FkAngle(0, 0, 0, 100) - 0) < 0.01f && fabsf(FkAngle(0, 0, 100, 0) - 90) < 0.01f && fabsf(FkAngle(0, 0, 0, -100) - 180) < 0.01f);
     { float x, z; FkPoint(100, 100, 90, 300, &x, &z); CK(fabsf(x - 400) < 0.5f && fabsf(z - 100) < 0.5f); }

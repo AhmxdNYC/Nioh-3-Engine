@@ -676,6 +676,9 @@ static int RnLookBack(void) {  // RN_M_*, -1 = no marker
 }
 
 // ---- the service's other calls
+static int RnGear(void) {  // trips_keepgear.h: may somebody change what the player wears?
+    return g_rn_st == RN_OFF ? KG_RUN_NONE : g_rn_st == RN_IN && g_rn.how == N3RUN_OWN_GEAR ? KG_RUN_OWN : KG_RUN_HOLD;
+}
 static int RnState(char* why, int n) {
     if (why && n > 0) { AcquireSRWLockExclusive(&g_rn_mx); snprintf(why, (size_t)n, "%s", g_rn.why); ReleaseSRWLockExclusive(&g_rn_mx); }
     switch (g_rn_st) {

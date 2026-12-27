@@ -237,7 +237,7 @@ static int TpTravelEntry(uint32_t mission) {
     return 1;
 }
 // the menu's prewarm (Boss Rush: the run's first arena while its menu is open): the cross-world path's own (CrossWorldPrewarm)
-// With Training attached its part runs too (the nearby boss models; was Nioh3Training_Preload / _PreloadCancel's body).
+// With Training attached its part runs too (the nearby boss models).
 static void TpPreload(uint32_t m) { if (TpXwOn()) XwPrewarm(m, m ? "PreloadFor" : "menu opened"); if (TH(Preload)) g_th.Preload(m); }
 static void TpPreloadCancel(void) { XwCancel("menu closed"); }
 // ---- version 2

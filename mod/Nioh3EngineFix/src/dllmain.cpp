@@ -322,5 +322,3 @@ extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
     return 1;
 }
 
-// human 2026-11-26: the mod build for Nioh3Training (its best style scores note the build that scored them).
-extern "C" __declspec(dllexport) const char* Nioh3EngineFix_Version() { return MOD_VERSION; }

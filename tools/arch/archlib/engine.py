@@ -21,8 +21,9 @@ import time
 from pathlib import Path
 
 from . import cscan, modlinks
-from .cscan import LIT, PARAM, PAT, UNRES
+from .cscan import LIT, OWN, PARAM, PAT, UNRES
 from .tree import Repo, VPath
+from .where import SIG, Where
 
 HERE = Path(__file__).resolve().parent
 CODE_ROOT = HERE.parents[2]
@@ -239,7 +240,7 @@ class Engine:
                      and "/tests/" not in f and "/test/" not in f}
             for f in sorted(named):
                 src = feature_of(f)
-                if src is None or src in cl.OPEN_GROUPS:
+                if src is None:  # the open groups too: the gate (clinc.feature_check) looks at every source file's own folder
                     continue
                 seen = set()
                 rx, fr.INC_RX = fr.INC_RX, active
@@ -336,11 +337,15 @@ class _Scan:
         self.u = {f: e.unit(tree.read(f)) for f in self.code}
         self.shared = [f for f in self.code if not self.owner(f)]
         self._reach, self._mentions = {}, {}
-        self.res = cscan.Resolver(cscan.Env(self.defs(), [self.u[f] for f in self.shared]))
+        self.res = cscan.Resolver(cscan.Env(self.defs(), [self.u[f] for f in self.shared], list(self.u.values())))
+        self.where = Where(self.res)
+        self.known_sites()
+        self.lost = {}  # (kind, role, helper) -> the places whose name only the running game knows
         self.dlls(raw)
         self.resolve()
         self.exports()
         self.pairs()
+        self.dll_calls()
         self.export_names()
         self.dll_names()
         self.other_files()
@@ -348,6 +353,7 @@ class _Scan:
         self.sources()
         self.features()
         self.hooks()
+        self.unknown()
         self.manifest_lines()
 
     def key(self, owner):
@@ -414,36 +420,39 @@ class _Scan:
             hf, hl = self.home(b) if b != "?" else ("", 0)
             self.add("dll", a, b, self.tl.stem(name) if b == "?" else b, f, line, "declared" if ok else "undeclared", why, fix, hf, hl,
                      via="" if self.owner(f) else "shared code")
-        # a lookup whose name is not in the source (a roster driven by the manifests)
-        calls = self.tl.CALLS
-        for f in self.code:
-            u = self.u[f]
-            if self.owner(f) == "" and re.search(r"/(n3modules|tool_bind)\.h$", f):
+
+    def dll_calls(self):
+        """the lookups the guard's list does not have: a name handed to a helper, taken from a table or built from pieces"""
+        for kind, role, f, line, fn, v, helper in self.uses:
+            if kind != "dll" or v[0] == OWN or (self.owner(f) == "" and re.search(r"/(n3modules|tool_bind)\.h$", f)):
                 continue  # the lookup helpers themselves
-            hits = [c for c in u.calls(calls) if len(c[2]) > calls[c[0]]]
-            if not hits:
+            if v[0] == UNRES:
+                self.unresolved(kind, role, f, line, fn, v[1], helper)
                 continue
-            known = self.tl.constants(u.text, self.gdef)
-            for fn, pos, args in hits:
-                a = args[calls[fn]]
-                k = ("dll", self.sig(self.owner(f)), id(u), pos)
-                got = self.e._eval.get(k)
-                if got is None:
-                    got = self.e._eval[k] = self.res.string(a, u, pos, self.mates(f))
-                if got and all(v[0] in (LIT, PAT) for v in got):  # built from pieces the guard does not follow
-                    for v in got:
-                        t = self.reg.target(v[1])
-                        for m in self.modules_for(f, None) if t else ():
-                            if t != m and not any(x["file"] == f and x["line"] == u.line(pos) and x["to"] == t for x in self.links):
-                                good, why, fix = self.how(m, t) if t != "?" else (False, self.reg.why(m, t), "correct the name")
-                                self.add("dll", m, t, v[1], f, u.line(pos), "declared" if good else "undeclared", why, fix, *self.home(t))
-                    continue
-                if self.tl.LIT_RX.match(a) or a in known or a in ("nullptr", "NULL", "0") or "FROM_ADDRESS" in " ".join(args):
-                    continue
-                if fn.startswith("N3Tool") and a.strip() in ("nullptr", "NULL"):
-                    continue
-                for m in self.modules_for(f, None):
-                    self.add("dll", m, "", f"{fn}({a})"[:90], f, u.line(pos), "unresolved", "the module name is only known at run time")
+            t = self.reg.target(v[1])
+            if not t and cscan.wild(v[1]) and any(cscan.meets(v[1].rpartition("\\")[2], n) for n in self.our_dlls()):
+                self.unresolved(kind, role, f, line, fn, v[1], helper)
+                continue
+            for m in self.modules_for(f, fn) if t else ():
+                if t != m and not any(x["file"] == f and x["line"] == line and x["to"] == t for x in self.links):
+                    good, why, fix = self.how(m, t) if t != "?" else (False, self.reg.why(m, t), "correct the name")
+                    self.add("dll", m, t, v[1] if t == "?" else t, f, line, "declared" if good else "undeclared", why, fix, *self.home(t),
+                             via="" if self.owner(f) else "shared code")
+
+    def our_dlls(self):
+        if not hasattr(self, "_dlls"):
+            self._dlls = [s + e for s in self.reg.by_stem for e in (".dll", ".asi")]
+        return self._dlls
+
+    def known_sites(self):
+        """script functions and byte patterns whose address in the known game version a generated table holds"""
+        self.sigs = {}
+        for f in self.code:
+            for _, native, rva, pat, off in Where.table_rows(self.u[f]):
+                if native:
+                    self.res.env.natives.setdefault(native, rva)
+                if pat:
+                    self.sigs.setdefault(pat, rva - off if "rvas" in f else rva)
 
     def sig(self, o):
         """changes when any text a value of module o can come from changes"""
@@ -528,9 +537,13 @@ class _Scan:
         by_owner = collections.defaultdict(list)
         for f in self.code:
             by_owner[self.owner(f)].append(f)
-        ops_shared = {n: {op} for n, op in OPS.items()}
-        ops_shared.update({n: {("hook", "patch", i)} for n, i in HOOKS.items()})
-        self.uses = []      # (kind, role, file, line, function, value)
+        ops_shared = {n: {(*op, "")} for n, op in OPS.items()}
+        ops_shared.update({n: {("hook", "patch", i, "")} for n, i in HOOKS.items()})
+        ops_shared.update({n: {("dll", "read", i, "")} for n, i in self.tl.CALLS.items()})
+        self.first = dict(ops_shared)
+        self.made = {}      # (wrapper, op) -> [(unit, from, to)]: where it is defined; a lambda is only known inside its function
+        self.root = {}      # (wrapper, op) -> the innermost helper of its chain, "name (file)"
+        self.uses = []      # (kind, role, file, line, function, value, helper)
         order = [""] + sorted(o for o in by_owner if o)
         self.wrap = {}
         for o in order:
@@ -538,10 +551,13 @@ class _Scan:
             mates = [self.u[f] for f in files] if o else []
             sig = ("uses", self.sig(o))
             got = self.e._eval.get(sig)
+            made, root = dict(self.made), dict(self.root)
             if got is None:
-                got = self.owner_uses(o, files, mates, ops_shared)
+                got = (*self.owner_uses(o, files, mates, ops_shared), self.made, self.root)
                 self.e._eval[sig] = got
-            rows, wraps = got
+            rows, wraps, self.made, self.root = got
+            if o:
+                self.made, self.root = made, root  # another module's helpers are its own
             self.uses += rows
             if not o:
                 for n, s in wraps.items():
@@ -559,19 +575,22 @@ class _Scan:
                 for fn, pos, args in u.calls(todo):
                     frames = u.frames(pos)
                     for op in ops[fn]:
-                        kind, role, idx = op
-                        if (f, pos, op) in done:
+                        kind, role, idx, field = op
+                        if (f, pos, op) in done or not self.same_helper(fn, op, u, pos, o):
                             continue
                         done.add((f, pos, op))
                         called.add((fn, op))
-                        if len(args) <= idx:
+                        if len(args) <= idx or not args[idx].strip():
+                            self.left_out(op, fn, u, pos, mates, frames, f, rows)
                             continue
-                        vals = self.res.address(args[idx], u, pos, mates) if kind == "hook" else self.res.string(args[idx], u, pos, mates)
-                        for v in vals:
+                        if (kind == "dll" and "FROM_ADDRESS" in " ".join(args)) or (fn == "GetProcAddress" and self.windows(args[0], u, pos)):
+                            continue
+                        here = self.root.get((fn, op)) or (f"{frames[-1].name} ({f})" if frames else f)
+                        for v in self.value(kind, field, args[idx], u, pos, mates):
                             if v[0] == PARAM:
-                                self.param(v, u, f, op, new, rows, mates, args[idx], pos, params)
+                                self.param(v, u, f, op, new, rows, mates, args[idx], pos, params, here)
                             else:
-                                rows.append((kind, role, f, u.line(pos), frames[-1].name if frames else None, v))
+                                rows.append((kind, role, f, u.line(pos), frames[-1].name if frames else None, v, here))
                 if _ == 0:
                     self.passed(u, f, mates, rows, new)
             fresh = {n: s - ops.get(n, set()) for n, s in new.items()}
@@ -584,14 +603,94 @@ class _Scan:
             todo = set(fresh)
         for (n, op), (f, line, expr) in params.items():
             if o and (n, op) not in called:  # a wrapper nobody calls by name: a table or a callback does
-                rows.append((op[0], op[1], f, line, n, (UNRES, expr)))
+                rows.append((op[0], op[1], f, line, n, self.around(op[3]) or (UNRES, expr), self.root.get((n, op), f)))
         return rows, wraps
 
-    def param(self, v, u, f, op, new, rows, mates, expr, pos, params):
-        _, name, idx, start = v
+    def left_out(self, op, fn, u, pos, mates, frames, f, rows):
+        """an argument the call leaves out: the helper's own default"""
+        kind, role, idx, field = op
+        for x, _, _ in self.made.get((fn, op), ()):
+            for g in x.functions:
+                t = self.where.types(x, g) if g.name == fn else []
+                if idx < len(t) and "=" in t[idx]:
+                    for v in self.value(kind, field, t[idx].split("=", 1)[1], x, g.head, mates):
+                        if v[0] != PARAM:
+                            rows.append((kind, role, f, u.line(pos), frames[-1].name if frames else None, v, self.root.get((fn, op), fn)))
+                    return
+
+    def value(self, kind, field, e, u, pos, mates):
+        if kind != "hook":
+            got = self.res.take(e, field, u, pos, mates)
+            if kind == "dll":  # any folder + "Nioh3Alpha.dll": the name is known, whatever the caller puts before it
+                got = [w if w and self.reg.target(w[1]) else v for v in got for w in [self.around(v[4]) if v[0] == PARAM else None]]
+            return got
+        got = self.where.at(e, u, pos, mates, 0, field) or [(UNRES, e)]
+        if all(v[0] == UNRES for v in got) and not field:
+            old = self.res.address(e, u, pos, mates)
+            return old if old and old[0][0] == LIT else got
+        return got
+
+    @staticmethod
+    def around(field):
+        """the text round a parameter as a pattern, None when there is none"""
+        _, _, rest = field.partition("\1")
+        return (PAT, re.sub(r"\*+", "*", rest.replace("\1", "*"))) if rest.strip("\1*") else None
+
+    def windows(self, h, u, pos):
+        """is this module handle the one of a DLL that is not ours, fetched by its name just before?"""
+        m = re.fullmatch(r"\w+", h.strip())
+        for fr in u.frames(pos) if m else ():
+            got = re.findall(r"\b" + m.group(0) + r"\s*=\s*(?:GetModuleHandle|LoadLibrary)\w*\s*\(\s*L?\"([^\"]*)\"", u.code[fr.start:pos])
+            if got:
+                return not self.reg.target(got[-1]) and len(re.findall(r"\b" + m.group(0) + r"\s*=(?!=)", u.code[fr.start:pos])) == 1
+        return False
+
+    def same_helper(self, fn, op, u, pos, o):
+        """does fn at this place mean the helper that hands its argument on, and not another function of the same name?"""
+        made = self.made.get((fn, op))
+        if not made:
+            return True
+        pre = u.bare[max(0, pos - 120):pos]
+        if re.search(r"(?:\.|->)\s*$", pre):
+            return any(x.is_method(fn) for x, _, _ in made)
+        q = re.search(r"(\w+)\s*::\s*$", pre)
+        for x, lo, hi in made:
+            if hi:
+                if x is u and lo < pos < hi:
+                    return True
+                continue
+            if o and self.file_of(x) not in self.pl["ins"].get(o, ()) and x not in self.mates_of(o):
+                continue  # a shared header this module does not build
+            if q and not x.in_space(q.group(1), fn, (u, *self.mates_of(o))):
+                continue
+            if x is u or q or fn not in u.defined:
+                return True
+        return False
+
+    def file_of(self, x):
+        if not hasattr(self, "_file"):
+            self._file = {id(u): f for f, u in self.u.items()}
+        return self._file.get(id(x), "")
+
+    def mates_of(self, o):
+        f = next((f for f in self.code if self.owner(f) == o), None) if o else None
+        return self.mates(f) if f else []
+
+    def wrapper(self, name, op, new, u, here, lo=0, hi=0):
+        new.setdefault(name, set()).add(op)
+        if op in self.first.get(name, ()):
+            return
+        at = self.made.setdefault((name, op), [])
+        if (u, lo, hi) not in at:
+            at.append((u, lo, hi))
+        self.root.setdefault((name, op), here)
+
+    def param(self, v, u, f, op, new, rows, mates, expr, pos, params, here):
+        _, name, idx, start, field = v
+        to = (op[0], op[1], idx, field)
         if name:
-            new.setdefault(name, set()).add((op[0], op[1], idx))
-            params.setdefault((name, (op[0], op[1], idx)), (f, u.line(pos), expr))
+            self.wrapper(name, to, new, u, here)
+            params.setdefault((name, to), (f, u.line(pos), expr))
             return
         # a lambda's parameter: named (auto get = [..](..)) or handed straight to a function
         fr = next((x for x in u.functions if x.start == start), None)
@@ -599,7 +698,8 @@ class _Scan:
         pre = u.bare[max(0, i - 120):i].rstrip()
         m = re.search(r"\b(\w+)\s*=$", pre)
         if m:
-            new.setdefault(m.group(1), set()).add((op[0], op[1], idx))
+            out = next((x for x in u.functions if x.start < fr.start and x.end > fr.end), None)
+            self.wrapper(m.group(1), to, new, u, here, out.start if out else 0, out.end if out else len(u.bare))
             return
         depth, k, n = 0, i - 1, 0
         while k > 0:
@@ -615,7 +715,7 @@ class _Scan:
             k -= 1
         m = re.search(r"(\w+)\s*$", u.bare[max(0, k - 80):k])
         if m:
-            self.through(m.group(1), n, op[0], op[1], idx, u, f, mates, rows)
+            self.through(m.group(1), n, op[0], op[1], idx, u, f, mates, rows, field)
 
     def passed(self, u, f, mates, rows, new):
         """Core's own function handed to a helper: AbHumanPublish(c->ctx_set)"""
@@ -629,10 +729,10 @@ class _Scan:
                 args = self.tl.args_of(u.code, m.end() - 1)
                 for k, a in enumerate(args):
                     if re.fullmatch(r"[\w.()]+(?:->[\w.()]+)*(?:->|\.)" + kind_fn, a.strip()):
-                        kind, role, idx = OPS[kind_fn]
+                        kind, role, idx = OPS[kind_fn][:3]
                         self.through(m.group(1), k, kind, role, idx, u, f, mates, rows)
 
-    def through(self, fn, k, kind, role, idx, u, f, mates, rows):
+    def through(self, fn, k, kind, role, idx, u, f, mates, rows, field=""):
         """function fn gets a Core call as its parameter k: read the keys it passes to it"""
         d = fr = None
         for x in (u, *mates, *self.res.env.shared):
@@ -643,7 +743,7 @@ class _Scan:
                         break
         if not fr:
             if fn not in ("NIOH3_CORE_HAS_V4", "NIOH3_CORE_HAS_V3"):
-                rows.append((kind, role, f, 1, None, (UNRES, f"{fn}(...)")))
+                rows.append((kind, role, f, 1, None, (UNRES, f"{fn}(...)"), f"{fn} ({f})"))
             return
         file = next((x for x, y in self.u.items() if y is d and (x == f or self.owner(x) in ("", self.owner(f)))), f)
         for m in re.finditer(r"\b" + re.escape(fr.params[k]) + r"\s*\(", d.bare[fr.start:fr.end]):
@@ -651,44 +751,53 @@ class _Scan:
             args = self.tl.args_of(d.code, fr.start + m.end() - 1)
             if len(args) <= idx:
                 continue
-            for v in (self.res.address if kind == "hook" else self.res.string)(args[idx], d, pos, mates):
-                rows.append((kind, role, file, d.line(pos), fn, v if v[0] != PARAM else (UNRES, args[idx])))
+            for v in self.value(kind, field, args[idx], d, pos, mates):
+                rows.append((kind, role, file, d.line(pos), fn, v if v[0] != PARAM else (UNRES, args[idx]), f"{fn} ({file})"))
 
     # ---- exports
     def exports(self):
         self.exp = collections.defaultdict(list)
-        macros = {"dllexport"}
+        macros = collections.defaultdict(set)  # {a name for __declspec(dllexport): the files that define it so}
         for f in self.code:
             u = self.u[f]
             if EXPORT_DECL in u.idents:
-                macros |= set(re.findall(r"#[ \t]*define[ \t]+(\w+)[ \t]+__declspec\(dllexport\)", u.code))
-        rx = re.compile(r"(?:__declspec\(dllexport\)|\b(?:" + "|".join(map(re.escape, macros - {"dllexport"})) + r")\b)([^;{}()]*?)\b(\w+)\s*\(") \
-            if len(macros) > 1 else re.compile(r"__declspec\(dllexport\)([^;{}()]*?)\b(\w+)\s*\(")
+                for name in re.findall(r"#[ \t]*define[ \t]+(\w+)[ \t]+__declspec\(dllexport\)", u.code):
+                    macros[name].add(f)
+        rx = re.compile(r"(__declspec\(dllexport\)" + "".join(rf"|\b{re.escape(n)}\b" for n in sorted(macros)) + r")([^;{}()]*?)\b(\w+)\s*\(")
+        names = {EXPORT_DECL, *macros}
         for f in self.code:
             u = self.u[f]
-            if not (macros & u.idents):
+            if not (names & u.idents):
                 continue
             for m in rx.finditer(u.bare):
-                if m.group(2).startswith("__"):
+                if m.group(3).startswith("__"):
                     continue
-                mods = [self.key(self.owner(f))] if self.owner(f) else self.modules_for(f, None)
-                for k in mods:
-                    if not any(x[0] == k for x in self.exp[m.group(2)]):
-                        self.exp[m.group(2)].append((k, f, u.line(m.start(2))))
+                by = macros.get(m.group(1))
+                for k in [self.owner(f)] if self.owner(f) else sorted(self.readers(f)):
+                    # a file two mods build: the name is an export only in the one that compiles that definition of the macro. In the
+                    # other the same name says "static"
+                    if by and not (by & set(self.pl["ins"].get(k, ()))):
+                        continue
+                    k = self.key(k)
+                    if not any(x[0] == k for x in self.exp[m.group(3)]):
+                        self.exp[m.group(3)].append((k, f, u.line(m.start(3))))
+        self.exp = collections.defaultdict(list, {n: w for n, w in self.exp.items() if w})
 
     # ---- both ends of every key
     def pairs(self):
         ends = collections.defaultdict(lambda: {"read": [], "write": []})
         self.open, switches = [], []
-        for kind, role, f, line, fn, v in self.uses:
-            if kind == "hook":
+        for kind, role, f, line, fn, v, helper in self.uses:
+            if kind in ("hook", "dll"):
+                continue
+            if v[0] == OWN:  # its own switch, its own key: no link
                 continue
             text = v[1]
             if kind == "export":
-                self.export_use(f, line, fn, v)
+                self.export_use(f, line, fn, v, helper)
                 continue
             if v[0] == UNRES or (v[0] == PAT and len(re.sub(r"[*#]", "", text)) < 3):
-                self.unresolved(kind, role, f, line, fn, text)
+                self.unresolved(kind, role, f, line, fn, text, helper)
                 continue
             if kind == "switch":
                 switches.append((f, line, fn, text))
@@ -700,16 +809,27 @@ class _Scan:
         for x in switches:
             self.switch_use(*x)
 
-    def unresolved(self, kind, role, f, line, fn, text):
+    def unresolved(self, kind, role, f, line, fn, text, helper=""):
         core = self.key("n3engine")
         for m in self.modules_for(f, fn) or ["(shared code)"]:
-            if m == core:
+            if m == core and kind != "dll":
                 continue  # Core's own tables: it carries every name and means none
-            verb = {"ctx": {"read": "reads a ctx key", "write": "writes a ctx key"},
-                    "service": {"read": "uses a service", "write": "publishes a service"}, "export": {"read": "calls an export"}, "switch": {"read": "reads a mod's on/off switch"}}[kind][role]
-            self.add(kind, m, "", text[:90] or "?", f, line, "unresolved", f"{verb} whose name is only known at run time",
-                     via="" if self.owner(f) else "shared code")
+            self.lost.setdefault((kind, role, helper or f"{fn or 'file'} ({f})"), []).append((m, text, f, line))
             self.open.append((kind, role, m))
+
+    def unknown(self):
+        """one line per helper whose argument only the running game knows, with the modules that build it and every place"""
+        verb = {("ctx", "read"): "reads a ctx key whose name", ("ctx", "write"): "writes a ctx key whose name",
+                ("service", "read"): "uses a service whose name", ("service", "write"): "publishes a service whose name",
+                ("export", "read"): "calls an export whose name", ("switch", "read"): "reads a mod's on/off switch whose name",
+                ("dll", "read"): "looks up a module whose name", ("hook", "patch"): "hooks a game address that"}
+        for (kind, role, helper), rows in sorted(self.lost.items()):
+            mods = sorted({r[0] for r in rows}, key=str.lower)
+            at = sorted({(r[2], r[3], r[1][:90] or "?") for r in rows})
+            self.add(kind, mods[0] if len(mods) == 1 else "(shared code)", "", helper.split(" (")[0], *at[0][:2], "unresolved",
+                     verb[kind, role] + " is only known at run time" + (f" ({len(at)} places)" if len(at) > 1 else "") + f": {at[0][2]}",
+                     via="" if self.owner(at[0][0]) else "shared code")
+            self.links[-1].update(mods=mods, places=[dict(file=f, line=n, expr=x) for f, n, x in at])
 
     meets = staticmethod(cscan.meets)
 
@@ -721,6 +841,7 @@ class _Scan:
     def match(self, kind, reads, writes):
         core = self.key("n3engine")
         by_core = [w for w in writes if w[0] == core and not cscan.wild(w[1])]  # a key Core itself writes under a fixed name: loader.done
+        to_core = [r for r in dict.fromkeys(reads) if r[0] == core and len(r[1].split("*")[0]) > 2]  # a key Core itself reads: loader.ready.<Mod>
         reads = [r for r in dict.fromkeys(reads) if r[0] != core]
         # Core's tables pass every name through and mean none, but a service it publishes under a name of its own is a real one
         writes = [w for w in dict.fromkeys(writes) if w[0] != core or (kind == "service" and not cscan.wild(w[1]))]
@@ -780,12 +901,36 @@ class _Scan:
             if w in read_hit or (w[0], w[1]) in once or any(self.meets(w[1], r[1]) and r[0] == w[0] for r in reads):
                 continue
             once.add((w[0], w[1]))
+            r = next((r for r in to_core if kind == "ctx" and self.meets(w[1], r[1])), None)
+            if r:
+                ok, why, fix = self.ctx_declared(w[1], r[1])
+                self.add("ctx", core, w[0], w[1], r[3], r[4], "declared" if ok else "undeclared", why, fix, w[3], w[4])
+                continue
             left = sum(1 for x in self.open if x[0] == kind and x[1] == "read")
             tail = f" ({left} read(s) could not be resolved, see unresolved)" if left else ""
             if kind == "ctx":
                 self.add("ctx", w[0], "", w[1], w[3], w[4], "odd", "writes a key that no module reads" + tail)
             else:
-                self.add("page" if page(w[1]) else "service", w[0], "", w[1], w[3], w[4], "odd", "publishes a service that no module uses" + tail)
+                why = self.offered(w[1], w[3], w[4])
+                self.add("page" if page(w[1]) else "service", w[0], "", w[1], w[3], w[4], "offered" if why else "odd",
+                         why or "publishes a service that no module uses" + tail)
+
+    def offered(self, name, f, line):
+        """the reason when the declaration itself says so: `// offered to others: <what for>` behind the export, behind the publishing
+        call, or behind the line of an ABI header that gives the service its name. "" = it does not"""
+        if not hasattr(self, "_offered"):
+            self._offered = {}
+            for g in self.code:
+                if "offered to others:" not in self.u[g].text:
+                    continue
+                for n, ln in enumerate(self.u[g].text.splitlines(), 1):
+                    m = re.search(r"//.*?\boffered to others:[ \t]*(\S.*?)[ \t]*$", ln)
+                    if m:
+                        self._offered[g, n] = m.group(1)
+                        for svc in re.findall(r'#[ \t]*define[ \t]+\w+[ \t]+"([^"]+)"', ln[:m.start()]) if g.startswith(SHARED) else ():
+                            self._offered[svc] = m.group(1)
+        why = self._offered.get((f, line)) or self._offered.get(name)
+        return why and "offered to others: " + why
 
     def shared_names(self):
         if not hasattr(self, "_sn"):
@@ -818,12 +963,12 @@ class _Scan:
         return (True, f"the page / section ABI ({w[0]}): the host draws it when it is there") if w else (False, "no ABI header declares this kind of page")
 
     # ---- calls through GetProcAddress
-    def export_use(self, f, line, fn, v):
+    def export_use(self, f, line, fn, v, helper=""):
         name = v[1]
         if v[0] != LIT:
             if v[0] == PAT or re.fullmatch(r"\w+", name) or "Nioh3" in name:
                 if fn not in self.tl.CALLS:  # N3ToolGet and the like: their callers name the DLL, and are listed as DLL lookups
-                    self.unresolved("export", "read", f, line, fn, f"GetProcAddress(..., {name})")
+                    self.unresolved("export", "read", f, line, fn, f"GetProcAddress(..., {name})", helper)
             return
         who = self.exp.get(name, [])
         if not who and not name.startswith("Nioh3"):
@@ -864,7 +1009,9 @@ class _Scan:
         for name, who in sorted(self.exp.items()):
             if name.startswith("Nioh3") and name not in named:
                 for m, f, line in who:
-                    self.add("export", m, "", name, f, line, "odd", "an export that no module looks up", "drop the export if nothing outside the suite calls it")
+                    why = self.offered(name, f, line)
+                    self.add("export", m, "", name, f, line, "offered" if why else "odd", why or "an export that no module looks up",
+                             "" if why else "drop the export. Is it meant for other modders? Say so behind it: // offered to others: <what for>")
 
     def dll_names(self):
         """a module's DLL name written as a string anywhere (a roster table, the argument of a helper round GetModuleHandle). The lookup
@@ -904,13 +1051,31 @@ class _Scan:
             self.add("switch", m, to, to, f, line, "declared" if ok else "undeclared", why, fix, *self.home(to))
 
     # ---- another module's ini, log or data files
+    def replaced(self):
+        """{the file name of an earlier mod of ours: the module that took its place (Replaces= in its ship.ini)}: its old files are that module's"""
+        if not hasattr(self, "_replaced"):
+            self._replaced = {}
+            for m, bat in self.pl["mods"].items():
+                f = (bat.parent / "ship.ini").as_posix()
+                if f in self.files:
+                    for line in re.findall(r"(?im)^[ \t]*Replaces[ \t]*=(.*)$", self.tree.read(f)):
+                        for old in filter(None, map(str.strip, line.split(","))):
+                            self._replaced["nioh3" + old.lower()] = self.key(m)
+        return self._replaced
+
+    def own_shared(self, f, shown):
+        """a file that only this one piece of shared code names"""
+        return f.startswith(SHARED) and all(shown not in {x[1] for x in self.u[g].our_files} for g in self.code if g != f)
+
     def other_files(self):
         core = self.tl.CORE
         for f in self.code:
             for name, shown, line, fn in self.u[f].our_files:
-                t = self.reg.by_stem.get(name.lower())
+                t = self.reg.by_stem.get(name.lower()) or self.replaced().get(name.lower().split("_")[0])
                 for a in self.modules_for(f, fn):
-                    if t is None:
+                    if t is None and self.own_shared(f, shown):
+                        self.add("file", a, "", shown, f, line, "declared", f"the shared code's own file: only {f} names it, no module writes or reads it by itself")
+                    elif t is None:
                         self.add("file", a, "", shown, f, line, "odd", "a file named like ours that belongs to no module")
                     elif a != t:
                         hf, hl = self.home(t)
@@ -1013,28 +1178,59 @@ class _Scan:
                              "delete the entry")
 
     # ---- two modules at one game address
+    def place(self, v):
+        """one name for one place: its address, also of a byte pattern that a generated table has (or that holds a table's pattern,
+        or is part of one: each is found exactly once in the game, so both are the same code); else the pattern itself"""
+        if v[0] == LIT:
+            return v[1]
+        _, pat, off = v
+        if off is None:
+            return pat
+        got = self.sigs.get(pat)
+        if got is not None:
+            return got + off
+        for p, rva in self.sigs.items():
+            a, b = (p, pat) if len(p) > len(pat) else (pat, p)
+            i = a.find(b)
+            if i >= 0 and len(b) >= 35 and not i % 3:
+                return rva + off + (i // 3 if a is p else -(i // 3))
+        return f"{pat} +{off:X}"
+
     def hooks(self):
         at = collections.defaultdict(list)
-        for kind, role, f, line, fn, v in self.uses:
+        for kind, role, f, line, fn, v, helper in self.uses:
             if kind != "hook":
                 continue
+            if v[0] not in (LIT, SIG):
+                self.unresolved(kind, role, f, line, fn, v[1], helper)
+                continue
             for m in self.modules_for(f, fn):
-                if v[0] == LIT:
-                    at[v[1]].append((m, f, line))
-                elif self.owner(f):
-                    self.add("hook", m, "", v[1][:90] or "?", f, line, "unresolved", "hooks a game address that is only known at run time")
-        for rva, ws in sorted(at.items()):
+                at[self.place(v)].append((m, f, line))
+        for rva, ws in sorted(at.items(), key=str):
             first = {}
             for w in ws:
                 first.setdefault(w[0], w)
             ms = [first[k] for k in sorted(first)]
             for i, a in enumerate(ms):
                 for b in ms[i + 1:]:
-                    self.add("hook", a[0], b[0], f"+{rva:X}", a[1], a[2], "odd", "both patch this game address; both must chain (mod/shared/hookchain.h) and claim it (hook_claim)",
+                    self.add("hook", a[0], b[0], f"+{rva:X}" if isinstance(rva, int) else rva, a[1], a[2], "odd", "both patch this game address; both must chain (mod/shared/hookchain.h) and claim it (hook_claim)",
                              "one tool should own the hook and serve both", b[1], b[2])
+
+    def combos_asked(self):
+        """{(mod, partner): "file:line"}: the code that asks a combo's switch (mod/common/combo_bind.h: both names stand there as text). A combo can
+        go through a tool both use (Roguelike tells the Combat tool, Enemy AI reads it there): then this is its only trace in the mod's own code"""
+        out = {}
+        for f, u in self.u.items():
+            for fn, pos, args in u.calls({"N3ComboIsOn", "N3ComboBind", "N3ComboSwitch"}):
+                i = 1 if fn == "N3ComboSwitch" else 2
+                names = [re.fullmatch(r'\s*"(\w+)"\s*', a) for a in args[i:i + 2]]
+                if len(names) == 2 and all(names):
+                    out.setdefault(tuple(m.group(1).lower() for m in names), f"{f}:{u.line(pos)}")
+        return out
 
     # ---- Uses= / Combo= / Requires=
     def manifest_lines(self):
+        asked = self.combos_asked()
         linked = {(x["from"].lower(), x["to"].lower()) for x in self.links if x["kind"] in ("dll", "export", "switch", "service", "ctx", "page", "file", "source")}
         for f in self.manifests.values():
             sec, me = "", ""
@@ -1063,7 +1259,7 @@ class _Scan:
                         self.add("manifest", me, real, f"{k}={t}", f, n, "odd", f"Uses= is for tools; {real} is a mod (Combo= is what the guards read)", "", hf, hl)
                         continue
                     a, b = me.lower(), real.lower()
-                    code = (a, b) in linked or (k == "Combo" and (b, a) in linked)
+                    code = (a, b) in linked or (k == "Combo" and ((b, a) in linked or (a, b) in asked))
                     note = m.group(2).split("|", 1)[1].strip() if k == "Combo" and "|" in m.group(2) else ""
                     self.add("manifest", me, real, f"{k}={t}", f, n, "declared" if code else "odd",
                              (note or f"declared {k}=") if code else "declared, but no link in the code was found for it", "" if code else "delete the line if nothing needs it", hf, hl)

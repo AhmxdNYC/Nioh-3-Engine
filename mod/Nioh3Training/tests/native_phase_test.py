@@ -59,7 +59,7 @@ int main(void){
 '''
 # Production dispatch and reset assertions supplement the executable transitions.
 assert 'mission == g_np.row->mission' in fn('static int NativePhaseMatches(void) {')
-assert 'token == Nioh3Training_FightToken()' in fn('N3T_API void Nioh3Training_FightConfirmWin(')
+assert 'token == Nioh3Training_FightToken()' in fn('static void Nioh3Training_FightConfirmWin(')
 assert 'memset(&g_np, 0, sizeof g_np)' in fn('static void TrainAgainClose(')
 assert 'g_np.ended = 1' in fn('static int FightFinish(')
 assert fn('static void TrainAgainClose(').index('FightFinish(PlayerDeadNow()') < fn('static void TrainAgainClose(').index('memset(&g_np')
@@ -68,6 +68,6 @@ assert 'if (g_tr.active) g_tr.tWin = now' in fn('static void NativeRosterTick(')
 assert 'NativePhaseTick(now)' in fn('static void EnterTick(')
 with tempfile.TemporaryDirectory() as folder:
  p=Path(folder);src=p/'phase.c';exe=p/'phase.exe'
- src.write_text(pre+b['header']+b['state']+'\n'+np+'\n'+''.join(fn(x) for x in ['static int FallbackMulti(', 'static void NativePhaseEvent(', 'static int FightFinish(', 'static int TrRosterPending(', 'static int RosterLogOpen(', 'N3T_API void Nioh3Training_FightMark(', 'N3T_API void Nioh3Training_FightMarkEx(', 'static void NativePhaseTick('])+main)
+ src.write_text(pre+b['header']+b['state']+'\n'+np+'\n'+''.join(fn(x) for x in ['static int FallbackMulti(', 'static void NativePhaseEvent(', 'static int FightFinish(', 'static int TrRosterPending(', 'static int RosterLogOpen(', 'static void Nioh3Training_FightMark(', 'static void Nioh3Training_FightMarkEx(', 'static void NativePhaseTick('])+main)
  subprocess.run([sys.executable,'-m','ziglang','cc','-O2','-UNDEBUG',str(src),'-o',str(exe)],check=True)
  subprocess.run([str(exe)],check=True)

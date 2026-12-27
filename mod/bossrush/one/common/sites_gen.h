@@ -120,6 +120,7 @@ static const Def kDefs[] = {
     {"chk:ScrollReopenFlag", "BAG", kCheck, 0x1E0C0CA, 32, "40 38 B7 34 04 00 00 74 1A 8B 97 28 04 00 00 48 8B CF E8 ?? ?? ?? ?? 40 88 B7 34 04 00 00 E9 ??", 0, 0, 0, 0, 0x0, nullptr},
     {"chk:ScrollItem1E82", "BAG", kCheck, 0x1E2C2C7, 16, "44 0F B6 C1 41 83 E8 01 74 38 41 83 E8 01 74 2C", 0, 0, 0, 0, 0x0, nullptr},
     {"fn:SaveFileWriteAtomic", "RESUME", kFn, 0x5B7BB4, 0, "40 55 53 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 68 F8 FF FF 48 81 EC 98 08 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 80 07 00 00 48 8B 9D 00 08 00 00 49 8B F9 4D 8B F8 4C 8B EA 4C 8B F1 83 23 00", 0, 0, 0, 0, 0x0, nullptr},
+    {"call:SaveFileWriteAtomic", "RESUME", kCall, 0x5B6F37, 0, "E8 ?? ?? ?? ?? 8A D8 33 C0 38 05 ?? ?? ?? ?? 75", 0, 0, 0, 0, 0x0, nullptr},
     {"call:BackupBinWrite", "RESUME", kCall, 0x1FDF2D0, 0, "E8 ?? ?? ?? ?? 4D 8B C7 49 8B D6 48 8B CE E8 ?? ?? ?? ?? 48 8B 07 49 8B D6 48 8B CF FF 50 58 B0 01 EB 02 32 C0", 0, 0, 0, 0, 0x0, nullptr},
     {"call:BackupBinWrite2", "RESUME", kCall, 0x1FDF62A, 0, "E8 ?? ?? ?? ?? 48 8B 8C 24 50 04 00 00 48 33 CC E8 ?? ?? ?? ?? 48 8B 9C 24 98 04 00 00 48 81 C4 60 04 00 00 5F 5E 5D C3", 0, 0, 0, 0, 0x0, nullptr},
 };
@@ -131,5 +132,6 @@ static const Older kOlder[] = {
     {"fn:MissionClearedGetSlot", 0, "48 8B C4 48 89 58 18 89 50 10 57 48 83 EC 20 48 8B 59 08 4C 8D 40 10 48 8B F9 48 8D 50 08 48 8D 8B C8 02 00 00 E8 ?? ?? ?? ?? 48 8B 54 24 30 48 3B 93 D0 02 00 00 74 1C 48 8B CF E8 ?? ?? ?? ?? 48 63 C8 8A 44 11 38 24 01"},  // 2.02
     {"fn:MissionRequestById", 0, "48 8B C4 48 89 58 08 48 89 70 10 48 89 78 18 4C 89 60 20 55 41 56 41 57 48 8B EC 48 81 EC 80 00 00 00 45 33 E4 4D 8B F1"},  // 2.02
     {"fn:MissionFlagsFresh", 0, "48 8B 41 08 33 D2 41 B8 00 04 00 00 89 50 48 48 8B 41 08 89 50 68 48 8B 41 08 89 90 88 00 00 00 BA FF 00 00 00 48 8B 49 08 48 81 C1 30 01 00 00"},  // 2.02
+    {"call:SaveFileWriteAtomic", 0, "E8 ?? ?? ?? ?? 44 38 25 ?? ?? ?? ?? 8A D8 75 2C 44 38 A7 27"},  // 2.02
 };
 }  // namespace sites

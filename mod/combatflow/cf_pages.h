@@ -56,7 +56,7 @@ static void CfpRows(N3Pk* k, int page, N3PkSink* out) {
     for (p = 0; p < EW_MAXPOS; ++p) {
         uint32_t c;
         snprintf(lab, sizeof lab, "Weapon %d%s", p + 1, p < 2 ? " (game slot)" : " (extra)");
-        if (!g_cfpSnap.ok) { n3pk_row(out, CFP_ID_POS + p, CFP_DIM, lab, "(load a save)"); continue; }
+        if (!g_cfpSnap.ok) { n3pk_row(out, CFP_ID_POS + p, CFP_DIM, lab, g_cfpSnap.status == EW_SNAP_AWAY ? "(not now)" : "(load a save)"); continue; }
         if (g_cfpPicking[s] >> p & 1) {
             const uint32_t pk = g_cfpPick[s][p];
             CfpName(s, pk, pk == EW_NONE ? 0 : EwpOwnId(&g_cfpSnap, s, pk), nm, sizeof nm);
@@ -92,6 +92,7 @@ static void CfpAct(N3Pk* k, int page, int id, uint32_t a) {
     if (id == CFP_ID_STYLE) { g_cfpStyle = s ^ 1; return; }
     p = id - CFP_ID_POS;
     if (p < 0 || p >= EW_MAXPOS) return;
+    if (!g_cfpSnap.ok && g_cfpSnap.status == EW_SNAP_AWAY) { n3pk_toast(k, CFP_YELLOW, "You do not have your own weapons now."); return; }
     if (!g_cfpSnap.ok) { n3pk_toast(k, CFP_YELLOW, "Load a save first: the weapon list is read from your inventory."); return; }
     if (p < 2) { n3pk_toast(k, CFP_YELLOW, "Weapons 1 and 2 are your two game slots: change them in the game's equipment menu."); return; }
     if (a == N3PG_LEFT || a == N3PG_RIGHT) {

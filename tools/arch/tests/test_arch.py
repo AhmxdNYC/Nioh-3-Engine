@@ -67,7 +67,13 @@ ALPHA, BETA = "mod/alpha/alpha.c", "mod/beta/beta.c"
 def rmtree(p):
     def force(fn, path, _exc):
         os.chmod(path, stat.S_IWRITE)
-        fn(path)
+        for wait in (0.2, 1, 3, 0):  # Windows: a git or server that has just ended still holds the folder for a moment on a busy PC
+            try:
+                return fn(path)
+            except PermissionError:
+                if not wait:
+                    raise
+                time.sleep(wait)
     shutil.rmtree(p, onerror=force)
 
 
@@ -258,6 +264,10 @@ class Kinds(Case):
         self.r.approve()
         self.assertEqual(self.one(kind="manifest", name="Combo=Alpha")["state"], "odd")  # no link in the code
         self.assertEqual(self.one(kind="manifest", name="Uses=Tee")["state"], "odd")
+        self.r.add(BETA, 'int G(void) { return N3ComboIsOn(&s, g_core, "Beta", "Tee", 0); }\n')  # another combo's switch is no proof
+        self.assertEqual(self.one(kind="manifest", name="Combo=Alpha")["state"], "odd")
+        self.r.add(BETA, 'int H(void) { return N3ComboIsOn(&s, g_core, "Beta", "Alpha", 0); }\n')  # a combo through a tool: the code asks its switch
+        self.assertEqual(self.one(kind="manifest", name="Combo=Alpha")["state"], "declared")
 
     def test_module_on_hold(self):
         """manifest.hold.ini (built, not in a release list yet) declares links as manifest.ini does; beside a manifest.ini it counts for nothing"""
@@ -317,6 +327,14 @@ class Kinds(Case):
         self.r.write("mod/shared/feature_deps.json", '{"allowed": {"perf": ["loading/loading.h", "loading/old.h"]}}')
         self.assertEqual(sorted(x["state"] for x in self.r.links(kind="feature")), ["declared", "odd"])
 
+    def test_feature_of_shared_code(self):
+        """the build's gate looks at a source file of mod/common like at any other (clinc.feature_check)"""
+        self.r.write("mod/common/client.cpp", '#include "../loading/loading.h"\n')
+        self.r.add("mod/Nioh3EngineFix/build.bat", "py ..\\shared\\clinc.py cl /c ..\\common\\client.cpp\n")
+        self.assertEqual({x["state"] for x in self.r.links(kind="feature", **{"from": "feature:common"})}, {"undeclared"})
+        self.r.write("mod/shared/feature_deps.json", '{"allowed": {"common": ["loading/loading.h"]}}')
+        self.assertEqual({x["state"] for x in self.r.links(kind="feature")}, {"declared"})
+
     def test_hook(self):
         for f in (ALPHA, BETA):
             self.r.add(f, "void H(const Nioh3CoreApi* c) { c->hook_claim(g_base + 0x123456, 0); }\n")
@@ -344,6 +362,118 @@ class Kinds(Case):
 
 UNDECLARED = 'void New(void) { GetModuleHandleW(L"Nioh3Alpha.dll"); }\n'
 UNDECLARED_TOOL = 'void Too(void) { GetModuleHandleW(L"Nioh3Tee.dll"); }\n'
+
+
+# a link from Beta to Alpha, its name hidden in one way each: {way: (kind, code)}. The name must be followed to the link
+HIDDEN = {
+    "a table row": ("switch", 'struct Row { const char* mod; int n; };\nstatic const Row kRows[] = {{"Beta", 1}, {"Alpha", 2}};\n'
+                              'void F(const Nioh3CoreApi* c) { for (int i = 0; i < 2; ++i) c->mod_flag(kRows[i].mod); }\n'),
+    "a range loop over a table": ("switch", 'struct Row { const char* mod; int n; };\nstatic const Row kRows[] = {{"Alpha", 2}};\n'
+                                            'void F(const Nioh3CoreApi* c) { for (const Row& r : kRows) c->mod_flag(r.mod); }\n'),
+    "an argument through two helpers": ("switch", 'int On(const Nioh3CoreApi* c, const char* who) { return *c->mod_flag(who); }\n'
+                                                  'int Both(const Nioh3CoreApi* c, const char* a) { return On(c, a); }\nvoid F(const Nioh3CoreApi* c) { Both(c, "Alpha"); }\n'),
+    "a field of an argument": ("switch", 'struct Info { const char* name; int v; };\nint On(const Nioh3CoreApi* c, const Info& i) { return *c->mod_flag(i.name); }\n'
+                                         'void F(const Nioh3CoreApi* c) { static const Info k = {"Alpha", 1}; On(c, k); }\n'),
+    "a constant": ("switch", 'constexpr const char* kWho = "Alpha";\nvoid F(const Nioh3CoreApi* c) { c->mod_flag(kWho); }\n'),
+    "a macro": ("switch", '#define WHO "Alpha"\nvoid F(const Nioh3CoreApi* c) { c->mod_flag(WHO); }\n'),
+    "a default argument": ("dll", 'HMODULE Find(const wchar_t* dll = L"Nioh3Alpha.dll") { return GetModuleHandleW(dll); }\nvoid F(void) { Find(); }\n'),
+    "a text put together": ("dll", 'void F(const std::wstring& dir) { std::wstring p = dir; p += L"Nioh3Alpha.dll"; LoadLibraryW(p.c_str()); }\n'),
+    "a prefix and a name": ("dll", 'HMODULE Find(const std::wstring& n) { return GetModuleHandleW((L"Nioh3" + n + L".dll").c_str()); }\nvoid F(void) { Find(L"Alpha"); }\n'),
+    "a name in a printed text": ("dll", 'HMODULE Find(const wchar_t* n) { wchar_t p[99]; swprintf(p, 99, L"Nioh3%s.dll", n); return GetModuleHandleW(p); }\nvoid F(void) { Find(L"Alpha"); }\n'),
+    "a name a function puts together": ("dll", 'std::wstring Full(const std::wstring& n) { return L"Nioh3" + n + L".dll"; }\nvoid F(void) { GetModuleHandleW(Full(L"Alpha").c_str()); }\n'),
+    "a lambda": ("switch", 'void F(const Nioh3CoreApi* c) { auto on = [&](const char* who) { return *c->mod_flag(who); }; on("Alpha"); }\n'),
+    "a service from a field": ("service", 'struct Part { const char* svc; };\nstatic const Part kPart = {"alphasvc"};\nvoid F(const Nioh3CoreApi* c) { c->svc_get(kPart.svc, 1); }\n'),
+    "a ctx key from a helper": ("ctx", 'int64_t Get(const Nioh3CoreApi* c, const char* k) { return c->ctx_get(k, 0); }\nvoid F(const Nioh3CoreApi* c) { Get(c, "alpha.raw"); }\n'),
+}
+ALPHA_OFFERS = 'void Offers(const Nioh3CoreApi* c) { c->svc_publish("alphasvc", 1, 0); c->ctx_set("alpha.raw", 1); }\n'
+
+
+class Names(Case):
+    """a name that does not stand at the call itself is followed to where it comes from"""
+
+    def test_every_hidden_link_is_found_and_fails_the_check(self):
+        self.r.add(ALPHA, ALPHA_OFFERS)
+        self.r.commit()
+        clean = self.r.links()
+        for way, (kind, code) in HIDDEN.items():
+            with self.subTest(way):
+                self.r.write(BETA, FILES[BETA] + code)
+                xs = self.r.links(kind=kind, **{"from": "Beta", "to": "Alpha"})
+                self.assertEqual({x["state"] for x in xs}, {"undeclared"}, xs)
+                self.assertEqual(self.r.links(kind=kind, state="unresolved"), [])
+                rc, said = New.run_cli(self, "check")
+                self.assertEqual(rc, 1)
+                self.assertIn("UNDECLARED", said)
+        self.r.write(BETA, FILES[BETA])
+        self.assertEqual(sorted(x.key for x in self.r.links()), sorted(x.key for x in clean))
+
+    def test_a_modules_own_switch_is_no_link(self):
+        """one shared helper, built into both: each asks for itself, and that is no link and nothing unknown"""
+        self.r.write("mod/common/gate.h", 'static const Nioh3CoreApi* g_c;\nstatic int GateOn(const char* who) { return *g_c->mod_flag(who); }\n')
+        for f, n in ((ALPHA, "Alpha"), (BETA, "Beta")):
+            self.r.add(f, f'#include "../common/gate.h"\nvoid G(void) {{ GateOn("{n}"); }}\n')
+        self.assertEqual(self.r.links(kind="switch"), [])
+        self.r.add(BETA, 'void H(void) { GateOn("Alpha"); }\n')  # and the one that asks for another mod is seen
+        self.assertEqual(self.one(kind="switch")["state"], "undeclared")
+
+    def test_what_only_the_running_game_knows_is_one_line_per_helper(self):
+        self.r.write("mod/common/any.h", 'static HMODULE Any(int i) { wchar_t n[99]; ReadFile(g_f, n, 99, 0, 0); return GetModuleHandleW(n); }\n'
+                                         'static HMODULE More(void) { wchar_t n[99]; ReadFile(g_f, n, 99, 0, 0); GetModuleHandleW(n); return GetModuleHandleW(n + 1); }\n')
+        for f in (ALPHA, BETA):
+            self.r.add(f, '#include "../common/any.h"\nvoid G(void) { Any(1); More(); }\n')
+        xs = {x["name"]: x for x in self.r.links(state="unresolved")}
+        self.assertEqual(sorted(xs), ["Any", "More"])
+        self.assertEqual([(x["mods"], len(x["places"])) for x in (xs["Any"], xs["More"])], [(["Alpha", "Beta"], 1), (["Alpha", "Beta"], 2)])
+        self.assertIn("Alpha, Beta -> (unknown)", report.what(xs["Any"]))
+
+    def test_hook_addresses(self):
+        """the same address, reached by a number in one mod and in another way in the other, is one address"""
+        self.r.write("mod/shared/sites_gen.h", 'struct Def { const char* name; const char* native; unsigned rva; const char* pattern; };\n'
+                                               'static const Def kDefs[] = {\n {"JumpSite", "Player::Jump", 0x123456, "48 8B C4 48 89 58 08 57 48 83 EC 20 48 8B D9"},\n'
+                                               ' {"RunSite", 0, 0x223344, "40 53 48 83 EC 30 48 8B D9 E8 11 22"},\n};\n')
+        self.r.add(ALPHA, "void H(const Nioh3CoreApi* c) { c->hook_claim(g_base + 0x123456, 0); }\n")
+        sites = '#include "../shared/sites_gen.h"\nuintptr_t Site(const char* n) { for (const Def& d : kDefs) if (!strcmp(d.name, n)) return g_base + d.rva; return 0; }\n'
+        ways = {"a table": 'static const unsigned kAt[] = {0x999990, 0x123456};\nvoid H(const Nioh3CoreApi* c) { for (int i = 0; i < 2; ++i) c->hook_claim(g_base + kAt[i], 0); }\n',
+                "a constant": 'enum { RVA_JUMP = 0x123456 };\nvoid H(const Nioh3CoreApi* c) { c->hook_claim(g_base + RVA_JUMP, 0); }\n',
+                "a helper": 'void Put(const Nioh3CoreApi* c, uintptr_t rva) { c->hook_claim(g_base + rva, 0); }\nvoid H(const Nioh3CoreApi* c) { Put(c, 0x123456); }\n',
+                "the name of a site": sites + 'void H(const Nioh3CoreApi* c) { c->hook_claim(Site("JumpSite"), 0); }\n',
+                "a function of the game's scripts": sites + 'void H(const Nioh3CoreApi* c) { c->hook_claim(Site("Player::Jump"), 0); }\n',
+                "a byte pattern": 'uintptr_t Find(const char* bytes);\nvoid H(const Nioh3CoreApi* c) { c->hook_claim(Find("48 8B C4 48 89 58 08 57 48 83 EC 20 48 8B D9"), 0); }\n'}
+        for way, code in ways.items():
+            with self.subTest(way):
+                self.r.write(BETA, FILES[BETA] + code)
+                self.assertIn(("Alpha", "Beta", "+123456"), [(x["from"], x["to"], x["name"]) for x in self.r.links(kind="hook", state="odd")])
+
+    def test_an_export_macro_that_says_static_exports_nothing(self):
+        """one header, two mods: EXP is dllexport in Alpha and static in Beta"""
+        self.r.write("mod/common/both.h", "EXP int Nioh3Alpha_Both(void) { return 1; }\n")
+        self.r.add(ALPHA, '#define EXP __declspec(dllexport)\n#include "../common/both.h"\n')
+        self.r.add(BETA, '#define EXP static\n#include "../common/both.h"\n')
+        self.assertEqual([x["from"] for x in self.r.links(kind="export", name="Nioh3Alpha_Both")], ["Alpha"])
+
+    def test_offered_to_others(self):
+        """said where it is declared: shown as that, no longer odd. It is no leave to use it: a mod that does is undeclared as before"""
+        self.r.add(ALPHA, "__declspec(dllexport) int Nioh3Alpha_Api(void) { return 1; }  // offered to others: how many\n"
+                          "__declspec(dllexport) int Nioh3Alpha_Old(void) { return 1; }  // offered to others:\n")
+        self.r.add("mod/shared/abi/keys_abi.h", '#define TEE_SVC "tee"  // offered to others: the tee\n')
+        x = self.one(kind="export", name="Nioh3Alpha_Api")
+        self.assertEqual((x["state"], x["why"]), ("offered", "offered to others: how many"))
+        self.assertEqual(self.one(kind="export", name="Nioh3Alpha_Old")["state"], "odd")  # without a reason it says nothing
+        self.assertEqual(self.one(kind="service", name="tee")["state"], "offered")
+        self.r.add(BETA, 'void F(void* h) { GetProcAddress(h, "Nioh3Alpha_Api"); }\n')
+        self.assertEqual(self.one(kind="export", name="Nioh3Alpha_Api")["state"], "undeclared")
+
+    def test_files_without_a_module(self):
+        """an earlier mod's files belong to the module that took its place; a file only shared code names is the shared code's own"""
+        self.r.write("mod/alpha/ship.ini", "[Ship]\nReplaces=Gamma, Delta\n")
+        self.r.add(ALPHA, 'const wchar_t* a = L"Nioh3Gamma.ini";\n')
+        self.assertEqual(self.r.links(kind="file"), [])
+        self.r.add(BETA, 'const wchar_t* a = L"Nioh3Delta_rows.tsv";\nconst wchar_t* b = L"Nioh3Nobody.txt";\n')
+        self.assertEqual({(x["to"], x["name"], x["state"]) for x in self.r.links(kind="file")},
+                         {("Alpha", "Nioh3Delta_rows.tsv", "undeclared"), ("", "Nioh3Nobody.txt", "odd")})
+        self.r.write(BETA, FILES[BETA] + '#include "../shared/quiet.h"\n')
+        self.r.write("mod/shared/quiet.h", 'static const wchar_t* kQuiet = L"Nioh3Quiet.txt";\n')
+        self.assertEqual([(x["name"], x["state"]) for x in self.r.links(kind="file")], [("Nioh3Quiet.txt", "declared")])
 
 
 class New(Case):

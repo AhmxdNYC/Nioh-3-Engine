@@ -6,6 +6,7 @@ their own (Frame Pacing, Diagnostics, Saves, the menu), run_start() for the othe
    every place the mod looks up, the middle one above Group Think's code, and no byte pattern of any mod lies on one or close to it
    (a mod could change those bytes)."""
 import json
+import os
 import pathlib
 import re
 import struct
@@ -16,6 +17,9 @@ import tempfile
 HERE = pathlib.Path(__file__).resolve().parent
 MOD = HERE.parent.parent
 DUMPS = {"3.00.02": r"D:\nioh3-re\exe-dlc2-30002\Nioh3.dump.exe", "3.00.01": r"D:\nioh3-re\exe-dlc2-day1\Nioh3.dump.exe"}
+NEWEST = pathlib.Path(os.environ.get("NIOH3_DUMP_30101") or r"D:\nioh3-re\exe-dlc3-30101\Nioh3.dump.exe")
+if NEWEST.exists():
+    DUMPS["3.01.01"] = str(NEWEST)
 HEX = r"(?:[0-9A-Fa-f]{2}|\?\?)(?: (?:[0-9A-Fa-f]{2}|\?\?))"
 NEAR = 64
 bad = 0

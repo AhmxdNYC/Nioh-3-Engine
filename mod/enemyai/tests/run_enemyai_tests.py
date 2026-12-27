@@ -2,7 +2,8 @@
 
 1. boss_ai_cd_test / group_all_test / group_turn_test: the [BossAI] knobs (boss_ai_cd.h) on fake sites with the real game bytes.
 2. tests/ai/*_test.c: the rules of the AI overhaul (ai/*.h), one test per part.
-3. ai_sites_test.py: its addresses and struct offsets against the decrypted game images, when there are any on this PC.
+3. countdown_dump_test: the AI fields that [BossAI] reads and writes, on the game images.
+4. ai_sites_test.py: its addresses and struct offsets against the decrypted game images, when there are any on this PC.
 """
 import concurrent.futures
 import glob
@@ -14,6 +15,8 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MOD = os.path.dirname(HERE)
+sys.path.insert(0, os.path.join(os.path.dirname(MOD), "common", "tests"))
+import game_dumps  # noqa: E402
 
 
 def cc(src, out, *args):
@@ -44,6 +47,13 @@ def c_tests(tmp):
     return ok
 
 
+def countdown(tmp):
+    """where an enemy keeps his attack role, which "group turns together" writes: read out of every game version there is a dump of"""
+    exe = os.path.join(tmp, "countdown_dump_test.exe")
+    cc("countdown_dump_test.c", exe, "-Xclang", "-fasync-exceptions")
+    return subprocess.run([exe, *map(str, game_dumps.ALL)], timeout=300).returncode == 0
+
+
 def sites():
     r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "ai_sites_test.py")])
     return r.returncode == 0
@@ -62,7 +72,7 @@ def off_means_not_loaded():
 def main():
     tmp = tempfile.mkdtemp(prefix="n3ea_")
     try:
-        a = c_tests(tmp) & sites() & off_means_not_loaded()
+        a = c_tests(tmp) & countdown(tmp) & sites() & off_means_not_loaded()
         print("run_enemyai_tests: %s" % ("all ok" if a else "FAILED"))
         return 0 if a else 1
     finally:

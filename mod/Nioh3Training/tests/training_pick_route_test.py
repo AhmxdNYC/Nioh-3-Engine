@@ -16,7 +16,7 @@ def cut(start, end):
     a = s.index(start); return s[a:s.index(end, a)]
 
 native = cut('static int NativeMissionRow(', 'static __attribute__((noinline)) int MsRead(')
-fightnow = cut('N3T_API int Nioh3Training_FightNow(uint32_t mission) {', 'N3T_API void Nioh3Training_SetArenaOnlyNext(')
+fightnow = cut('static int Nioh3Training_FightNow(uint32_t mission) {', 'static void Nioh3Training_SetArenaOnlyNext(')
 
 # 2682b1444: 'Training - Choose an arena' is Training's own page now (training/menu/tr_pages.h): it lists kItTeleport rows and
 # ActArena sets SetPracticeNext(1) before the Trips tool's fight_now (cleared again when the trip is refused).

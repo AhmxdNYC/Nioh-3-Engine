@@ -78,6 +78,7 @@ int main(void) {
     EwpPosValue(&F, 1, 0, "Katana #4", b, sizeof b); CHECK(!strcmp(b, "Katana #4  (in your hands)"));
     EwpPosValue(&F, 1, 1, "Katana #7", b, sizeof b); CHECK(!strcmp(b, "Katana #7  (in a game slot)"));
     EwpPosValue(&F, 1, 2, "Odachi", b, sizeof b); CHECK(!strcmp(b, "Odachi  (not in your inventory)"));
+    none.ringState[0][0] = EW_ST_EMPTY; EwpPosValue(&none, 0, 0, "", b, sizeof b); CHECK(!strcmp(b, "(empty)"));
     Post(N3PG_UP); Post(N3PG_UP); Post(N3PG_UP); Post(N3PG_ACCEPT); o = Sn();
     CHECK(!strcmp(o.rows[1].text, "Weapon list for\t< Ninja (now) >"));
     CHECK(!strcmp(o.rows[2].text, "Weapon 1 (game slot)\tKatana #4  (in your hands)") && !strcmp(o.rows[4].text, "Weapon 3 (extra)\tOdachi  (not in your inventory)"));

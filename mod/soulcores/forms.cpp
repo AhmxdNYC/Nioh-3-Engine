@@ -243,10 +243,10 @@ extern "C" const N3SoulCoresSvc* ScServiceTable(void) {
 // ---- soul core API exports (mod/shared/soul_core_api.h). S25 / S29: were Nioh3BossRematch_SoulCore*. ----
 namespace addon {
 // TASK #136197: soul core API exports (mod/shared/soul_core_api.h).
-extern "C" __declspec(dllexport) int Nioh3SoulCores_SoulCoreApiVersion(void) { return SC_API_VERSION; }
-extern "C" __declspec(dllexport) int Nioh3SoulCores_SoulCoreCallCount(void) { return SC_CALL_N; }
-extern "C" __declspec(dllexport) const char* Nioh3SoulCores_SoulCoreCallName(int call) { return sc_call_name(call); }
-extern "C" __declspec(dllexport) int Nioh3SoulCores_SoulCoreDetected(uint32_t* ids, int max) {
+extern "C" __declspec(dllexport) int Nioh3SoulCores_SoulCoreApiVersion(void) { return SC_API_VERSION; }  // offered to others: soul_core_api.h
+extern "C" __declspec(dllexport) int Nioh3SoulCores_SoulCoreCallCount(void) { return SC_CALL_N; }  // offered to others: soul_core_api.h
+extern "C" __declspec(dllexport) const char* Nioh3SoulCores_SoulCoreCallName(int call) { return sc_call_name(call); }  // offered to others: soul_core_api.h
+extern "C" __declspec(dllexport) int Nioh3SoulCores_SoulCoreDetected(uint32_t* ids, int max) {  // offered to others: soul_core_api.h
     if (!ids || max <= 0) return 0;
     uint32_t tmp[32]; int dirs[32];
     const int n = bosslog::FormCoreSeen(tmp, dirs, max < 32 ? max : 32);
@@ -254,24 +254,24 @@ extern "C" __declspec(dllexport) int Nioh3SoulCores_SoulCoreDetected(uint32_t* i
     for (int i = 0; i < n; ++i) if (tmp[i]) ids[k++] = tmp[i];  // id 0 = a seal not identified yet, not a core
     return k;
 }
-extern "C" __declspec(dllexport) int Nioh3SoulCores_SoulCoreCallGet(uint32_t id) { return bosslog::FormCoreCallGet(id); }
-extern "C" __declspec(dllexport) int Nioh3SoulCores_SoulCoreCallSet(uint32_t id, int call) { return bosslog::FormCoreCallSet(id, call); }
+extern "C" __declspec(dllexport) int Nioh3SoulCores_SoulCoreCallGet(uint32_t id) { return bosslog::FormCoreCallGet(id); }  // offered to others: soul_core_api.h
+extern "C" __declspec(dllexport) int Nioh3SoulCores_SoulCoreCallSet(uint32_t id, int call) { return bosslog::FormCoreCallSet(id, call); }  // offered to others: soul_core_api.h
 // TASK #136492 (human #136487): one move sensitivity for every Transform moveable core ([Spirit] FormSteerMove, menu row Move sensitivity).
 // TASK #136492: 1 = chr is a soul-core yokai seen in the last 60 s, 2 = seen in a form (soul_damage_game.h asks per hit).
-extern "C" __declspec(dllexport) int Nioh3SoulCores_SoulCoreActorIs(uint64_t chr) { return bosslog::ScActorIs(chr); }
+extern "C" __declspec(dllexport) int Nioh3SoulCores_SoulCoreActorIs(uint64_t chr) { return bosslog::ScActorIs(chr); }  // offered to others: soul_core_api.h
 // Soul core damage % of the summons (soul_damage_game.h, the first of the two rows on the tab)
-extern "C" __declspec(dllexport) int Nioh3SoulCores_SoulCoreDamageGet(void) { return ScDmgGet(0); }
-extern "C" __declspec(dllexport) int Nioh3SoulCores_SoulCoreDamageSet(int pct) { return ScDmgSet(0, pct); }
-extern "C" __declspec(dllexport) int Nioh3SoulCores_SoulCoreMoveSensGet(void) { return (int)bosslog::SoulTune(20, 0, nullptr); }
-extern "C" __declspec(dllexport) int Nioh3SoulCores_SoulCoreMoveSensSet(int x) {
+extern "C" __declspec(dllexport) int Nioh3SoulCores_SoulCoreDamageGet(void) { return ScDmgGet(0); }  // offered to others: soul_core_api.h
+extern "C" __declspec(dllexport) int Nioh3SoulCores_SoulCoreDamageSet(int pct) { return ScDmgSet(0, pct); }  // offered to others: soul_core_api.h
+extern "C" __declspec(dllexport) int Nioh3SoulCores_SoulCoreMoveSensGet(void) { return (int)bosslog::SoulTune(20, 0, nullptr); }  // offered to others: soul_core_api.h
+extern "C" __declspec(dllexport) int Nioh3SoulCores_SoulCoreMoveSensSet(int x) {  // offered to others: soul_core_api.h
     const int want = sc_move_sens_clamp(x);
     int v = (int)bosslog::SoulTune(20, 0, nullptr);
     for (int i = 0; i < SC_MOVE_SENS_MAX && v != want; ++i) v = (int)bosslog::SoulTune(20, want > v ? 1 : -1, nullptr);  // same path as the menu row (live + ini)
     return v;
 }
 // TASK #136502 (API 3): Fast summon yokai speed x10, 0 = same as Transform speed.
-extern "C" __declspec(dllexport) int Nioh3SoulCores_SoulCoreFastSpeedGet(void) { return (int)std::lround(bosslog::SoulTune(21, 0, nullptr) * 10); }
-extern "C" __declspec(dllexport) int Nioh3SoulCores_SoulCoreFastSpeedSet(int x10) {
+extern "C" __declspec(dllexport) int Nioh3SoulCores_SoulCoreFastSpeedGet(void) { return (int)std::lround(bosslog::SoulTune(21, 0, nullptr) * 10); }  // offered to others: soul_core_api.h
+extern "C" __declspec(dllexport) int Nioh3SoulCores_SoulCoreFastSpeedSet(int x10) {  // offered to others: soul_core_api.h
     const int want = sc_fast_speed_clamp(x10);
     int v = Nioh3SoulCores_SoulCoreFastSpeedGet();
     for (int i = 0; i < 32 && v != want; ++i) v = (int)std::lround(bosslog::SoulTune(21, want > v ? 1 : -1, nullptr) * 10);  // menu path (live + ini)

@@ -18,7 +18,7 @@ static void RecStart(const char* why) {
 }
 // C1b: HomeCapture's body moved to the Trips tool (tools/trips/trips_return.h); it calls RecStart back through the host table (Record).
 static void HomeCapture(int world, const float* pos, const char* why) { if (g_tv) g_tv->HomeCapture(world, pos, why); }
-N3T_API int Nioh3Training_FightNow(uint32_t mission);
+static int Nioh3Training_FightNow(uint32_t mission);
 #define N3_FN_HEAD
 #include "training_fightnow.h"
 #undef N3_FN_HEAD

@@ -44,6 +44,7 @@ namespace addon::rematch { void EndBoxTick() {} }  // endbox_test.cpp
 namespace addon {
 // Test stub: the rematch.cpp call site needs it to link; the harness never installs a retarget.
 bool InstallCallRetargetAt(uint8_t*, const char*, void*, void**, const char**) { return false; }
+uint8_t* CallStub(void*) { return nullptr; }
 Image g_img = {};
 void Log(const char*, ...) {}
 wchar_t testIni[MAX_PATH]{};

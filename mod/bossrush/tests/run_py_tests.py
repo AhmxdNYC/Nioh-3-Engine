@@ -26,6 +26,7 @@ TESTS = [
     "test_pump_lifecycle.py",
     "test_request_read_gates.py",
     "test_retired_gate_again.py",
+    "test_save_hook.py",
     "test_fight_events.py",
     "test_selftest_hold.py",
     "test_spawn_restore.py",

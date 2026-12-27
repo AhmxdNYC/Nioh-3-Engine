@@ -152,6 +152,7 @@ int main(void) {
     B = (uintptr_t)as - 0x2757A8;
     assert(AtkInstall(100) == 0 && g_atk_state == 0 && memcmp(as, kAtkPrologue, 15) == 0);
     InterlockedExchange(&g_acd_pct, 25); InterlockedExchange(&g_acd_scope, ACD_SCOPE_BOSS);
+    g_ai_off.role = 0x1AA4; g_ai_off.timer = 0xF9C; g_ai_off.want = 0x3B5;  // read from the real function in countdown_dump_test.c; this site is only its first bytes
     assert(AtkInstall(25) == 1 && g_atk_state == 1 && strstr(g_last, "ATKT: installed") && strstr(g_last, "x4.00 for bosses only"));
     assert(as[0] == 0x48 && as[1] == 0xB8 && as[14] == 0x90);
     void (*tick)(uint64_t, float) = (void (*)(uint64_t, float))as;

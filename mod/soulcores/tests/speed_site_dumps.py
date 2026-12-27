@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-DUMPS = [Path(r"D:\nioh3-re") / d / "Nioh3.dump.exe" for d in ("exe-dlc2-30002", "exe-dlc2-day1", "exe-baseline-pre-dlc2-e22c4a63")]
+DUMPS = [Path(r"D:\nioh3-re") / d / "Nioh3.dump.exe" for d in ("exe-dlc3-30101", "exe-dlc2-30002", "exe-dlc2-day1", "exe-baseline-pre-dlc2-e22c4a63")]
 
 
 def rx(pat):

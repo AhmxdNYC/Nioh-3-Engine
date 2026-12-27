@@ -9,24 +9,15 @@
 #include "ap_place.h"
 static volatile LONG g_ap_info, g_ap_thread;
 static N3Ovp g_ap_place = {&k_ap_place};
-static char g_ap_ini[MAX_PATH];
 static HWND g_ap_wnd, g_ap_game;
 static DWORD WINAPI ApThread(LPVOID p);
 static void ApPanelLoadIni(const char* ini) {
-    snprintf(g_ap_ini, sizeof g_ap_ini, "%s", ini);
     InterlockedExchange(&g_ap_info, GetPrivateProfileIntA("ArtsProficiency", "Info", 0, ini) ? 1 : 0);
     N3OvpLoad(&g_ap_place, ini);
     Log("ARTS PROFICIENCY: [ArtsProficiency] Info %d (panel at %d / %d of 1000)", (int)g_ap_info, N3OvpGet(&g_ap_place, N3OVP_X), N3OvpGet(&g_ap_place, N3OVP_Y));
 }
 static void ApPanelTick(void) {
     if (g_ap_info && !g_ap_thread && InterlockedExchange(&g_ap_thread, 1) == 0) { HANDLE t = CreateThread(0, 0, ApThread, 0, 0, 0); if (t) CloseHandle(t); else Log("ARTS PROFICIENCY: draw thread failed (%lu)", GetLastError()); }
-}
-static int ApInfoGet(void) { return (int)g_ap_info; }
-static int ApInfoSet(int on) {
-    InterlockedExchange(&g_ap_info, on ? 1 : 0);
-    if (g_ap_ini[0]) WritePrivateProfileStringA("ArtsProficiency", "Info", on ? "1" : "0", g_ap_ini);
-    Log("ARTS PROFICIENCY: info panel %s (mod menu)", on ? "on" : "off");
-    return (int)g_ap_info;
 }
 #define AP_KEY RGB(255, 0, 255)
 static int g_ap_W, g_ap_H, g_ap_aside;

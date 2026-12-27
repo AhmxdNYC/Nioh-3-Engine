@@ -61,6 +61,9 @@ static int GvSpot(ScRay ray, const float (*g)[3], int n, const float (*busy)[3],
 }
 #ifndef RX_PURE_ONLY
 // ---- game side ----
+// decided from here on, and put there from here on. Until 2026-12-25 both 70 m: deciding takes 5 s, and since popin.h he may appear only 50 m and more from you (his log 21:27: won, and nobody came)
+#define GV_LOOK 14500.0f   // 5 s until the number of graves stands still and 3 s of loading, both at a run of 8 m/s: from 120 m he came only 45 m ahead (2026-12-26)
+#define GV_PUT 9000.0f
 enum { GV_WAIT = 0, GV_NO, GV_PLACE, GV_SENT };   // a group: still loading / decided, none / won, looking for a spot / spawned
 typedef struct { float p[3]; uint32_t slot, state; uint8_t skip; uint64_t comp, actor; uint32_t cstate; } Grave;
 static struct { float p[3]; int n, st, tries; ULONGLONG t, seen; } g_gv[16];
@@ -222,7 +225,7 @@ static void GvTick(const float* pp, uint64_t me, ULONGLONG now) {
         int cnt = 0; const int gk = GvNextGroup((const float (*)[3])p, used, m, g_gv_min, (float)g_gv_zone, g_gv_min2, (float)g_gv_zone2, mid, &cnt); if (!gk) break; const float gr = (float)(gk == 2 ? g_gv_zone2 : g_gv_zone); const int gmin = gk == 2 ? g_gv_min2 : g_gv_min;
         float q[GV_MAX][3]; int nq = 0;
         for (int i = 0; i < m; ++i) if (!used[i] && GvIn(p[i], mid, gr)) { used[i] = 1; memcpy(q[nq++], p[i], 12); }
-        const float d2 = ScD2(mid, pp); (void)cnt; if (d2 > 7000.0f * 7000.0f) continue;
+        const float d2 = ScD2(mid, pp); (void)cnt; if (d2 > GV_LOOK * GV_LOOK) continue;
         int s = -1, o = 0; for (int i = 0; i < 16; ++i) { if (g_gv[i].seen && ScD2(g_gv[i].p, mid) < 2000.0f * 2000.0f && fabsf(g_gv[i].p[1] - mid[1]) < 2.0f * GV_DY) { s = i; break; } if (g_gv[i].seen < g_gv[o].seen) o = i; }
         if (s < 0) { s = o; memset(&g_gv[s], 0, sizeof g_gv[s]); memcpy(g_gv[s].p, mid, 12); g_gv[s].n = nq; g_gv[s].t = g_gv[s].seen = now; continue; }
         if (g_gv[s].st == GV_WAIT) {   // graves arrive a few at a time: decide when the number has stood still for 5 s
@@ -236,7 +239,7 @@ static void GvTick(const float* pp, uint64_t me, ULONGLONG now) {
             if (near_) Log("GRAVES group of %d at %.0f %.0f %.0f, %.0f m away: another Biwa Boku-boku within %d m -> none", nq, mid[0], mid[1], mid[2], sqrtf(d2) / 100.0f, g_gv_gap / 100);
             else Log("GRAVES group of %d at %.0f %.0f %.0f, %.0f m away: roll %d against %d%% -> %s", nq, mid[0], mid[1], mid[2], sqrtf(d2) / 100.0f, roll, pct, g_gv[s].st == GV_PLACE ? "Biwa Boku-boku" : "none this visit");
             continue; }
-        if (g_gv[s].st != GV_PLACE || d2 < 1500.0f * 1500.0f || now - g_gv[s].t < 1000 || !ElQueueFor(GV_CAMP, 1)) continue;
+        if (g_gv[s].st != GV_PLACE || d2 < 1500.0f * 1500.0f || d2 > GV_PUT * GV_PUT || now - g_gv[s].t < 1000 || !ElQueueFor(GV_CAMP, 1)) continue;
         g_gv[s].t = now; ScInstall(); float busy[RX_LIST_GUARD + EL_USED_N][3], at[3]; int nb = g_el_usedn; memcpy(busy, g_el_used, sizeof g_el_used[0] * (size_t)nb);
         { uint64_t list[RX_LIST_GUARD]; const int ln = RxList(list, RX_LIST_GUARD); for (int i = 0; i < ln; ++i) if (RxAliveEnemy(list[i], me) && GvPos(list[i], busy[nb])) ++nb; }
         if (GvBiwaNear(mid[0], mid[2])) { g_gv[s].st = GV_NO; Log("GRAVES another Biwa Boku-boku came within the gap -> none"); continue; }

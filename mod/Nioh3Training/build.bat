@@ -106,6 +106,11 @@ py -I tests\exports_test.py Nioh3Training.asi || (echo ERROR: exports_test faile
 rem #anybuild: every rvas.json pattern unique on game 3.00.02 + 3.00.01 with displacement-only wildcards, no call through B + Grva
 rem (skips the dump part when the dumps are absent)
 py -I tests\test_anybuild_patterns.py || (echo ERROR: test_anybuild_patterns failed & exit /b 1)
+rem the fields that the game moved between versions (Stone of Penance, which is in the save data): read by Training's own code from every dump
+py -m ziglang cc -target x86_64-windows-gnu -mcx16 -O1 -fms-extensions -Xclang -fasync-exceptions -Wall -Wno-unused-function tests/moved_fields_test.c -o build/moved_fields_test.exe || (echo ERROR: moved_fields_test did not build & exit /b 1)
+set "DUMP_DIR=%NIOH3_DUMPS%"
+if not defined DUMP_DIR set "DUMP_DIR=%~d0\nioh3-re"
+build\moved_fields_test.exe "%DUMP_DIR%\exe-dlc3-30101\Nioh3.dump.exe" "%DUMP_DIR%\exe-dlc2-30002\Nioh3.dump.exe" "%DUMP_DIR%\exe-dlc2-day1\Nioh3.dump.exe" "%DUMP_DIR%\exe-baseline-pre-dlc2-e22c4a63\Nioh3.dump.exe" || (echo ERROR: moved_fields_test failed & exit /b 1)
 rem Training's long moves bring the camera (common/put_camera.h): the mission entry, the field teleport
 py -I tests\native_entry_test.py || (echo ERROR: native_entry_test failed & exit /b 1)
 py -I tests\field_camera_test.py || (echo ERROR: field_camera_test failed & exit /b 1)

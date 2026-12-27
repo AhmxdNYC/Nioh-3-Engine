@@ -27,7 +27,8 @@ import _gamedump  # noqa: E402
 
 CLEARED, REQUEST, FRESH = "MissionClearedGetSlot", "MissionRequestById", "MissionFlagsFresh"
 RETURN = "MissionRequestReturn"
-SITES = ["fn:" + CLEARED, "fn:" + REQUEST, CLEARED, REQUEST, "fn:" + FRESH]
+SAVE = "SaveFileWriteAtomic"
+SITES = ["fn:" + SAVE, "call:" + SAVE, "fn:" + CLEARED, "fn:" + REQUEST, CLEARED, REQUEST, "fn:" + FRESH]
 SET_FLAG = 0x70275C  # SetMissionFlag on 2.02; a script native, so found by its first bytes on the others
 LEAVE = ("48 89 5C 24 08 57 48 83 EC 20 40 8A F9 8A DA 48 8B 0D ?? ?? ?? ??")  # the function that leaves a mission, every version
 bad = []
@@ -82,6 +83,10 @@ def main():
             r = subprocess.run([str(exe), str(env_paths[img.version]), "fn:" + RETURN, "+fn:" + RETURN], capture_output=True, text=True)
             free, hooked = ([int(x.split()[1], 16) for x in r.stdout.splitlines()] + [0, 0])[:2]
             check(free and hooked == free, f"{img.version}: {RETURN} at {free:X}, with another mod's hook on it at {hooked:X}")
+            # the call that writes a save, found by its own place and not by where it leads (another mod may hold it): the one way to the writer
+            fn, at = got.get("fn:" + SAVE, (0, 0))[0], got.get("call:" + SAVE, (0, 0))[0]
+            ways = img.callers(fn, b"\xE8\xE9") if fn else []
+            check(fn and ways == [at], f"{img.version}: the save writer {fn:X} is called at {[hex(w) for w in ways]}, found {at:X}")
             for n in (CLEARED, REQUEST):
                 fn, (at, head) = got.get("fn:" + n, (0, 0))[0], got.get(n, (0, 0))
                 check(fn, f"{img.version}: fn:{n} not found")

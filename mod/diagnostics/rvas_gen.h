@@ -70,7 +70,7 @@ constexpr Def kDefs[] = {
     {0x45BA780, kGlobal, "48 8B 05 ?? ?? ?? ?? 40 38 70 12 74 16 48 8D 4C 24 50 FF 15", 0, 0x40C08, 3, 7, 0, ""},  // bkstats.cpp
     {0x45BAF30, kGlobal, "44 39 35 ?? ?? ?? ?? 0F 85 ?? ?? ?? ?? 0F B7 D6", 0, 0x8CFDAA, 3, 7, 0, ""},  // perfsnap.cpp
     {0x45C8570, kGlobal, "48 8D 0D ?? ?? ?? ?? 48 03 C1 EB 02", 0, 0x1FE1511, 3, 7, 0, ""},  // perfsnap.cpp
-    {0x45CE8A0, kGlobal, "88 05 ?? ?? ?? ?? 0F B6 05 ?? ?? ??", 0, 0x418F68, 2, 6, 0, ""},  // bkstats.cpp
+    {0x45CE8A0, kGlobal, "48 89 44 24 28 0F 1F 40 00 48 8B CB E8 ?? ?? ?? ?? 88 05 ?? ?? ?? ??", 17, 0x418F68, 2, 6, 0, ""},  // bkstats.cpp
     {0x474F8A8, kGlobal, "48 8B 0D ?? ?? ?? ?? 4D 8B C5 41 8B", 0, 0x160B76, 3, 7, 0, ""},  // vfxstats.cpp
     {0x4759910, kGlobal, "48 8B 15 ?? ?? ?? ?? 33 C0 48 85 D2 74 06 8B 82 E0 06 00 00", 0, 0x451A8, 3, 7, 0, ""},  // assetlog.cpp, jt.cpp, memstats.cpp
     {0x4BD09C0, kGlobal, "4C 39 35 ?? ?? ?? ?? 4C 8B C5 48 89", 0, 0x113EE2, 3, 7, 0, ""},  // gpuprof.cpp

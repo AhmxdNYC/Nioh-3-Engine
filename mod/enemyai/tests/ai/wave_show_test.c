@@ -20,6 +20,10 @@ int main(void) {
     CK(!WsDue(WS_TIME, 0, 3, 3, 0, 3, 8, 7999) && WsDue(WS_TIME, 0, 3, 0, 0, 3, 8, 8000) && WsDue(WS_TIME, 0, 3, 3, 0, 3, 8, 0) && !WsDue(WS_TIME, 0, 3, 2, 0, 3, 8, 0));   // by the clock alone; nobody of the wave ever stood: at once
     CK(WsWaves(&kWs[37]) == 5 && WsCount(&kWs[37], -1) == 14 && WsMost(&kWs[37]) == WS_LIVE);
     for (int n = 1; n <= 6; ++n) for (int k = 0; k < n; ++k) { float a, d, a0 = 0; WsFront(k, n, 0, 600, &a, &d); CK(fabsf(a) <= 40.0f && d >= 700 && d <= 1400); if (k) { WsFront(k - 1, n, 0, 600, &a0, &d); CK(a - a0 >= 14.0f); } WsFront(k, n, 1, 1800, &a, &d); CK(d == 1200.0f); }   // the first wave: all of them in the picture
-    CK(WsWhich("TEST 1") == 1 && WsWhich("test11") == 11 && WsWhich(" Test 7 ") == 7 && WsWhich("TEST 0") == 0 && WsWhich("TEST") == -1 && WsWhich("TEST 48") == 48 && WsWhich("TEST 49") == -1 && WsWhich("TEST 1x") == -1 && WsWhich("W1RJ-HS34-6ADR") == -1 && WsWhich("") == -1);
+    CK(WsWhich("TEST 1") == 1 && WsWhich("test11") == 11 && WsWhich(" Test 7 ") == 7 && WsWhich("TEST 0") == 0 && WsWhich("TEST") == -1 && WsWhich("TEST 70") == 70 && WsWhich("TEST 71") == -1 && WsWhich("TEST 1x") == -1 && WsWhich("W1RJ-HS34-6ADR") == -1 && WsWhich("") == -1);
+    { int n[3] = {0}, kappa = 0; for (int i = 0; i < WS_N; ++i) { const int v = WsSorts()[i]; ++n[v & 3]; if (v & 4) { ++kappa; printf("round Kappa: %s\n", kWs[i].name); } for (int q = 0; q < i; ++q) CK(strcmp(kWs[i].name, kWs[q].name)); }
+      printf("humans alone %d, humans and yokai %d, yokai alone %d, round Kappa %d\n", n[0], n[1], n[2], kappa); CK(n[WS_S_MEN] >= 18 && n[WS_S_MIX] >= 20 && n[WS_S_YOKAI] >= 25 && kappa >= 2 && kappa <= 4); }
+    for (int i = 0; i < WS_N; ++i) { uint32_t c[WS_P]; int m = 0; for (int k = 0; k < WS_P; ++k) if (kWs[i].p[k].n) { int d = 0; for (int q = 0; q < m; ++q) d |= c[q] == kWs[i].p[k].chr; if (!d) c[m++] = kWs[i].p[k].chr; } CK(m <= 8); }   // all of them can be loaded ahead (N3_EN_PRELOAD)
+    { int c[3] = {0}; for (uint32_t r = 0; r < 1000; ++r) ++c[WsSortFor(r)]; CK(c[0] == 400 && c[1] == 350 && c[2] == 250); }
     printf(fails ? "wave_show_test: %d FAILED\n" : "wave_show_test: OK\n", fails); return fails != 0;
 }

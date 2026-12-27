@@ -1059,6 +1059,7 @@
       "orig": "48 8B 87 D0 01 00 00 48 8B 48 08 48 85 C9 74 0A 48 8B 49 20 FF 15 1D 91 86 03",
       "kind": "bytes",
       "new": "84 DB 75 16 48 8B 49 08 48 85 C9 74 0D 48 8B 49 20 FF 15 20 91 86 03 0F 1F 00",
+      "same_target": [19, 23, 22, 26],
       "pattern": "48 8B 87 D0 01 00 00 48 8B 48 08 48 85 C9 74 0A 48 8B 49 20 FF 15 ?? ?? ?? ?? FF C3 84 DB 75 CF",
       "offset": 0
     },
@@ -1177,6 +1178,7 @@
       "orig": "88 05 12 6F 81 04 0F B6 05 0B 6F 81 04 84 C0 75 E7",
       "kind": "bytes",
       "new": "88 05 12 6F 81 04 84 C0 74 07 F3 90 EB EA 0F 1F 00",
+      "same_target": [2, 6, 2, 6],
       "pattern": "88 05 ?? ?? ?? ?? 0F B6 05 ?? ?? ?? ?? 84 C0 75 E7 48 8D 4C 24 20",
       "offset": 0
     },
@@ -3974,8 +3976,8 @@
       "rva": "0xE927F",
       "bytes": "80 BB 38 02 00 00 00",
       "what": "cmp byte [rbx+238h],0 (pool+B28h branch)",
-      "pattern": "B5 80 B5 00 41 83 C8 FF 80 BB 38 02 00 00 00",
-      "poff": 8
+      "pattern": "41 83 C8 FF 80 BB 38 02 00 00 00",
+      "poff": 4
     },
     {
       "group": "PP",

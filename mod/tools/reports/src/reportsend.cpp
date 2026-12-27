@@ -609,10 +609,8 @@ std::string WithModules(const std::string& snapshot, const std::vector<side_logs
 }
 // Mod log tails as events, newest last: first the 5 newest logs of mods that ask for nothing (6 lines each), then what each mod asks for
 // (ReportLogLines in its manifest), the longest last. The cap keeps the site's limit whatever that adds up to: the front goes first.
-// Nioh3ModEvents.jsonl: a shared event file (no mod of ours writes it now).
 std::vector<std::string> CollectEvents() {
     std::vector<std::string> events;
-    TailLinesAt(std::wstring(g_dir) + L"Nioh3ModEvents.jsonl", "Events", 40, events);
     for (const side_logs::Found& f : side_logs::Scan(5, g_dir)) TailLinesAt(f.path, f.mod.c_str(), 6, events);
     std::vector<side_logs::OurLog> asked = side_logs::OurLogs(g_dir);
     std::stable_sort(asked.begin(), asked.end(), [](const side_logs::OurLog& a, const side_logs::OurLog& b) { return a.asked < b.asked; });

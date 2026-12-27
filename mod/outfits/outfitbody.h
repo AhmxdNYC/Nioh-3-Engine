@@ -25,6 +25,7 @@ inline bool g_adv = false;      // Advanced (Other (bit N)) rows open
 inline char g_status[200] = "";
 inline char g_planWhy[120] = "";
 inline const char* g_hidden = "";  // why the game does not use the body parts of the outfits that are on (outfits::Shown), "" = it does
+inline bool g_stale = false;     // the outfits that are on change body parts, and a game update is why the game does not use that
 inline SRWLOCK g_lock = SRWLOCK_INIT;   // g_want / g_wrote / g_have (page side <-> game thread)
 inline uint32_t g_want[kMaxRows];       // the rows' masks with the overrides set now
 inline uint32_t g_wrote[kMaxRows];      // game thread: what we last wrote per plan row
@@ -81,6 +82,13 @@ inline void Publish() {
     ReleaseSRWLockExclusive(&g_lock);
 }
 
+inline void ReadSkins(Plan& p) {
+    for (int i = 0; i < p.nSkins; ++i) {
+        Skin& k = p.skin[i];
+        uint32_t h = 0, s = 0;
+        if (SlugOk(k.slug) && ReadOverrides(outfits::ReadSmallFile(SkinJsonPath(k.slug), 1024 * 1024), h, s)) k.hide = h, k.show = s;
+    }
+}
 // Rereads the plan and every outfit's skin.json. Returns true when what the rows should hold changed.
 inline bool Load() {
     static uint32_t before[kMaxRows];
@@ -95,15 +103,16 @@ inline bool Load() {
     else if (g_hidden[0]) snprintf(g_planWhy, sizeof g_planWhy, "%s", g_hidden);
     else if (!ParsePlan(txt.c_str(), p)) snprintf(g_planWhy, sizeof g_planWhy, "the body plan file is from another Mod Forge version (start Mod Forge once)");
     else if (!SelfConsistent(p)) snprintf(g_planWhy, sizeof g_planWhy, "the body plan does not add up (start Mod Forge once with the game closed)");
+    g_stale = false;
+    if (g_hidden[0] && shown.stale && ParsePlan(txt.c_str(), p)) {
+        ReadSkins(p);
+        g_stale = Changes(p);
+    }
     if (g_planWhy[0]) {
         g_planOk = false;
         return false;
     }
-    for (int i = 0; i < p.nSkins; ++i) {
-        Skin& k = p.skin[i];
-        uint32_t h = 0, s = 0;
-        if (SlugOk(k.slug) && ReadOverrides(outfits::ReadSmallFile(SkinJsonPath(k.slug), 1024 * 1024), h, s)) k.hide = h, k.show = s;
-    }
+    ReadSkins(p);
     g_plan = p;
     g_planOk = true;
     if (g_cur >= g_plan.nSkins) g_cur = 0;

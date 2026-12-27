@@ -25,7 +25,7 @@ rem the game dumps for the tests: NIOH3_DUMPS (a dump missing there fails), or \
 set "DUMP_DIR=%NIOH3_DUMPS%"
 if not defined DUMP_DIR set "DUMP_DIR=%~d0\nioh3-re"
 py -m ziglang cc -target x86_64-windows-gnu -mcx16 -O2 -fms-extensions -Xclang -fasync-exceptions -w tests\enemies_dump_test.c -o build\enemies_dump_test.exe || exit /b 1
-for %%d in (exe-dlc2-30002 exe-dlc2-day1 exe-baseline-pre-dlc2-e22c4a63) do build\enemies_dump_test.exe "%DUMP_DIR%\%%d\Nioh3.dump.exe" || exit /b 1
+for %%d in (exe-dlc3-30101 exe-dlc2-30002 exe-dlc2-day1 exe-baseline-pre-dlc2-e22c4a63) do build\enemies_dump_test.exe "%DUMP_DIR%\%%d\Nioh3.dump.exe" || exit /b 1
 py -m ziglang cc -target x86_64-windows-gnu -mcx16 -shared -O2 -fms-extensions -Xclang -fasync-exceptions -Wall bosses.c -o build\Nioh3Bosses.dll
 set RC=%ERRORLEVEL%
 if not %RC%==0 exit /b %RC%

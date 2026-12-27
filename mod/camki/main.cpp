@@ -126,10 +126,9 @@ static DWORD WINAPI Worker(LPVOID) {
     return 0;
 }
 
-extern "C" __declspec(dllexport) const char* Nioh3CamKiProbeVersion(void) { return kVer; }
 
 // Menu: 0 while Proton hooks are still waiting or switched off, so rows do not look live yet.
-extern "C" __declspec(dllexport) int Nioh3CamKiProbeActive(void) {
+static int Nioh3CamKiProbeActive(void) {
     return (g_protonOff || g_protonDelay) ? 0 : 1;
 }
 

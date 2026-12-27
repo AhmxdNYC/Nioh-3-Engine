@@ -46,7 +46,7 @@ typedef struct N3SpawnReq {
 #define N3_EN_PRELOAD 8        // v4: characters one enemy_preload list holds
 #define N3_EN_FALL_CM 600.0f   // N3_EF_FLOOR: this far below the asked height = it fell through the floor
 // request flags
-#define N3_EF_FLOOR 0x1u       // watch it for 3 s: under the floor = deleted (after 0.6 s), state FAILED, why N3_EW_FELL
+#define N3_EF_FLOOR 0x1u       // watch it for 3 s: under the floor = deleted (after 0.6 s), state FAILED, why N3_EW_FELL; no place at all (height 0) for 2 s: the same, with y = 0
 #define N3_EF_CLEAN 0x2u       // v3: once dead: faded out 3 s later, deleted 6 s after that, its owner and resources free again
 #define N3_EF_KNOWS 0x4u       // v4: it knows the player is here from its first moment, as in the game's own ambushes (within 40 m; asked for up to 10 s), and is told again when it loses him
 // N3EnemyInfo.why
@@ -55,7 +55,7 @@ typedef struct N3SpawnReq {
 #define N3_EW_NO_OWNER 2       // no free owner placement here
 #define N3_EW_REFUSED 3        // the game refused CreateDynamic
 #define N3_EW_NOT_SEEN 4       // created, but no actor appeared
-#define N3_EW_FELL 5           // N3_EF_FLOOR: fell through the floor and was deleted (y = its height then)
+#define N3_EW_FELL 5           // N3_EF_FLOOR: fell through the floor and was deleted (y = its height then; 0 = the game never put it anywhere)
 #define N3_EW_LOAD 7           // v3: a loading screen took it (state GONE)
 #define N3_EW_CANCELLED 6      // taken out of the queue (enemy_cancel, or a load before it was built)
 

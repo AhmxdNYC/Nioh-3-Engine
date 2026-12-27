@@ -10,9 +10,6 @@ static unsigned g_press;
 static unsigned TestKey(N3Key* k, const char* mod, const char* section, const char* key) { (void)k; (void)mod; (void)section; (void)key; const unsigned n = g_press; g_press = 0; return n; }
 #define N3KeyPressed TestKey
 #include "../combatflow.c"
-// the picture is not drawn here (cf_hud.cpp)
-void CfHudShow(const CfHudLinks* l, const EwHudModel* m, int corner, int changed) { (void)l; (void)m; (void)corner; (void)changed; }
-void CfHudDrop(void) {}
 static int bad;
 #define CHECK(c) do { if (!(c)) { ++bad; printf("FAIL %d: %s\n", __LINE__, #c); } } while (0)
 
@@ -97,9 +94,9 @@ static int Same(unsigned mask) {
 }
 
 // ---- Core ----
-static volatile long g_flag = 1; static int g_claims, g_claimOk = 1; static void (*g_tick)(void*); static void* g_tickCtx; static const N3PageProvider* g_pub; static char g_toast[64];
+static volatile long g_flag = 1; static int g_claims, g_wdClaims, g_claimOk = 1; static void (*g_tick)(void*); static void* g_tickCtx; static const N3PageProvider* g_pub; static char g_toast[64];
 static volatile long* Flag(const char* n) { static volatile long on = 1; return strcmp(n, "CombatFlow") ? &on : &g_flag; }  // the start line asks by the name of the file
-static int Claim(uintptr_t a, uint32_t n, const char* who) { (void)a; ++g_claims; CHECK(n == 8 && !strcmp(who, "CombatFlow")); return g_claimOk; }
+static int Claim(uintptr_t a, uint32_t n, const char* who) { if (g_wd_table && a >= (uintptr_t)g_wd_table && a < (uintptr_t)(g_wd_table + 0x150 / 8)) ++g_wdClaims; else ++g_claims; CHECK(n == 8 && !strcmp(who, "CombatFlow")); return g_claimOk; }
 static int TickAdd(int o, void (*fn)(void*), void* c, volatile long* gate, const char* who) { (void)o; (void)who; CHECK(!gate); g_tick = fn; g_tickCtx = c; return 1; }
 static int Publish(const char* n, uint32_t v, const void* t, uint32_t size, const char* who) { if (strncmp(n, "page.", 5)) return 1; CHECK(v == N3PAGES_VERSION && !strcmp(n, "page.CombatFlow") && size == sizeof *g_pub && !strcmp(who, "CombatFlow")); g_pub = (const N3PageProvider*)t; return 1; }
 static int Toast(const char* t, uint32_t c, int ms) { (void)c; (void)ms; snprintf(g_toast, sizeof g_toast, "%s", t); return 1; }
@@ -166,6 +163,8 @@ int main(int argc, char** argv) {
     IniWatchFile(&g_cf_w, g_cf_ini); IniWatchAgain(&g_cf_w);
     for (int i = 0; i < 3000 && !g_cn_places; ++i) Sleep(10);
     CHECK(g_cn_places == (miss ? -1 : 1));
+    for (int i = 0; i < 3000 && !g_wd_places; ++i) Sleep(10);
+    CHECK(g_wd_places == 1 && g_wd_add && g_wd_playEnd);  // the game's weapon display (wd_game.h): found, and hooked or refused at once
     // the player, where the game keeps him
     static uint64_t players[0x400]; const uint32_t tab = Grva(0x4745348); CHECK(tab);
     *(uint64_t*)(img + tab) = (uint64_t)(uintptr_t)players;
@@ -196,6 +195,8 @@ int main(int argc, char** argv) {
         players[(TrIsDlc2() ? 0x1360 : 0xCD * 0x18) / 8] = 0; Wait(20); CHECK(Is(CNS_NOPLAYER) && Same(0) == 0);
         CHECK(g_claims == 2);
     }
+    // the weapon display's table: both functions changed, or with another owner none
+    CHECK(g_wd_hook == (claimed ? -1 : 1) && g_wdClaims == (claimed ? 1 : 2) && (g_wd_table[1] == (uint64_t)(uintptr_t)WdSetupHook) == !claimed && (g_wd_table[WD_SLOT_LAYER / 8] == (uint64_t)(uintptr_t)WdLayerHook) == !claimed);
     DeleteFileA(g_cf_ini);
     if (asi[0]) { FreeLibrary(GetModuleHandleA("cancel.asi")); DeleteFileA(asi); *strrchr(asi, '\\') = 0; RemoveDirectoryA(asi); }
     printf("cn_dump_test %s: %s\n", way, bad ? "FAILED" : "PASS");

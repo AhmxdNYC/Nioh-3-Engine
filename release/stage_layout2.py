@@ -51,7 +51,7 @@ OPTIONAL = {  # shipped when present (built elsewhere or added by the release fl
     "put-mod-back.sh": R / "put-mod-back.sh",
 }
 SOULCORE_MARKER = b"SoulCoreForms"
-CROUCHCANCEL_MARKER = b"Nioh3SoulCores_CcGet"
+CROUCHCANCEL_MARKER = b"Crouch cancel%s"  # crouch_cancel.h: the trainer panel's title
 
 
 def asset_name(rel):
@@ -80,7 +80,7 @@ def gate(files):
     if SOULCORE_MARKER not in sc:
         raise ValueError("package refused: Nioh3SoulCores.dll has no SoulCoreForms (stale build, soul cores missing)")
     if CROUCHCANCEL_MARKER not in sc:
-        raise ValueError("package refused: Nioh3SoulCores.dll has no Nioh3SoulCores_CcGet (stale build, crouch cancel missing)")
+        raise ValueError("package refused: Nioh3SoulCores.dll has no crouch cancel trainer (stale build, crouch cancel missing)")
     seen = {}
     for rel in files:
         a = asset_name(rel)

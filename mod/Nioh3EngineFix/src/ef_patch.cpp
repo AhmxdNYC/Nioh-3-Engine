@@ -90,6 +90,13 @@ bool BuildRepl(Item& it) {
     r.clear();
     if (s.kind == gen::Kind::Bytes) {
         r.assign(s.repl, s.repl + s.len);
+        if (s.relEnd) {  // the new code names an address: the one the game's own instruction names on this version
+            int32_t d, rel;
+            if (s.fromAt < 2 || memcmp(it.addr + s.fromAt - 2, s.orig + s.fromAt - 2, 2) != 0) return false;
+            memcpy(&d, it.addr + s.fromAt, 4);
+            if (!Rel32(it.addr + s.relEnd, it.addr + s.fromEnd + d, &rel)) return false;
+            memcpy(&r[s.relAt], &rel, 4);
+        }
         // 1.7.30 LC = N: manager A `sbb r15,r15; and r15,imm8; add r15,imm8` -> and -(N-1), add N (boot flag 1 still gives 1,
         // 0 gives N); manager B `mov eax,imm32` -> N. patches.json holds N = 16; test_patterns proves the arithmetic 11..64.
         if (g_lcCapWanted != 16 && g_lcCapWanted >= 11 && g_lcCapWanted <= 64) {

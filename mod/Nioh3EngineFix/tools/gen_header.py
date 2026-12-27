@@ -69,6 +69,17 @@ def check_returns(doc):
         raise SystemExit("patches.json sites:\n  " + "\n  ".join(bad))
 
 
+def check_same_target(s):
+    """"same_target": [distance in new, end of its instruction, distance in orig, end of its instruction]: both name the same address"""
+    rel = s.get("same_target", [0, 0, 0, 0])
+    if rel[1]:
+        def names(code, at, end):
+            return end + int.from_bytes(bytes(hx(code)[at:at + 4]), "little", signed=True)
+        if s["kind"] != "bytes" or names(s["new"], *rel[:2]) != names(s["orig"], *rel[2:]):
+            raise SystemExit("patches.json %s: same_target: the two do not name the same address" % s["id"])
+    return rel
+
+
 def render(doc):
     groups = check_groups(doc)
     check_returns(doc)
@@ -108,6 +119,9 @@ def render(doc):
     w("    // #292: the expected callee on another game build: its own unique pattern (verified on 3.00.01 + 3.00.02 by")
     w("    // tools/gen_dep_patterns.py); nullptr = found through the group's dep at expectRva (or not relocatable)")
     w("    const char* calleePattern;")
+    w("    // Kind::Bytes whose new code names an address (\"same_target\"): the distance at new[relAt], its instruction ends at relEnd, is worked out")
+    w("    // again from the game's own instruction (distance at orig[fromAt], end fromEnd): every game version keeps that data elsewhere. relEnd 0 = none")
+    w("    uint8_t relAt, relEnd, fromAt, fromEnd;")
     w("};")
     w("")
     w("// original code the caves depend on beyond their own site (checked on the known build before a group is written)")
@@ -148,9 +162,10 @@ def render(doc):
         assert target in TARGETS and data in DATAS
         orig = "nullptr" if s["kind"] == "vptr" else "orig_%s" % s["id"]
         cpat = '"%s"' % s["callee_pattern"] if s.get("callee_pattern") else "nullptr"
-        w('    { "%s", "%s", %s, %d, %s, "%s", %d, Kind::%s, %s, Target::%s, %d, { 0x%02X, 0x%02X }, Data::%s, Reads::%s, %s, %s },'
+        rel = check_same_target(s)
+        w('    { "%s", "%s", %s, %d, %s, "%s", %d, Kind::%s, %s, Target::%s, %d, { 0x%02X, 0x%02X }, Data::%s, Reads::%s, %s, %s, %d, %d, %d, %d },'
           % (s["id"], s["group"], s["rva"], s["len"], orig, s.get("pattern", ""), s.get("offset", 0), kind, repl, target,
-             call_at, op[0], op[1], data, reads, expect, cpat))
+             call_at, op[0], op[1], data, reads, expect, cpat, *rel))
     w("};")
     w("constexpr int kNumSites = sizeof(kSites) / sizeof(kSites[0]);")
     w("")

@@ -5,14 +5,17 @@ from . import modlinks
 from .ask import STOP
 from .engine import KINDS, PROBLEM
 
-ORDER = {"undeclared": 0, "blocked": 0, "broken": 1, "unresolved": 3, "odd": 4, "declared": 5}
+SHARED = "(shared code)"  # the start of a link that shared code makes for several modules: x["mods"] has them
+ORDER = {"undeclared": 0, "blocked": 0, "broken": 1, "unresolved": 3, "odd": 4, "offered": 5, "declared": 6}
 
 
 def end(x, side):
     n = x[side]
-    if n:
+    if n and n != SHARED:
         return n.replace("feature:", "")
-    return {"broken": "(nobody)", "odd": "(nobody)", "undeclared": "(nothing)"}.get(x["state"], "(unknown)")
+    if x["state"] == "unresolved" and side == "from" and x.get("mods"):
+        return ", ".join(x["mods"])
+    return {"broken": "(nobody)", "odd": "(nobody)", "offered": "(other modders)", "undeclared": "(nothing)"}.get(x["state"], "(unknown)")
 
 
 def what(x):
@@ -23,7 +26,7 @@ def message(x, new=False):
     """one line an editor's problem matcher can read: file:line: warning|note: text"""
     bad = x["state"] in PROBLEM
     head = {"undeclared": "UNDECLARED link", "blocked": "BLOCKED link", "broken": "link with a missing end", "unresolved": "link that cannot be resolved from the source",
-            "odd": "odd link", "declared": "link"}[x["state"]]
+            "odd": "odd link", "offered": "offered to others", "declared": "link"}[x["state"]]
     s = f"{x['file'] or '?'}:{max(1, x['line'])}: {'warning' if bad else 'note'}: {'NEW ' if new else ''}{head}: {what(x)}: {x['why']}"
     if x["fix"] and (bad or x["state"] == "odd"):
         s += f". Fix: {x['fix']}"
@@ -212,7 +215,7 @@ def explain(cur, k):
             off.append((f"the bonus with {other} goes away: {x['why']}", x))
     title = "What happens when it is off" if m["role"] == "mod" else "What happens when it is missing"
     out.append((title, off or [("nothing changes for any other module", None)]))
-    un = [x for x in cur.links if x["from"] == k and x["state"] in ("unresolved", "odd", "broken")]
+    un = [x for x in cur.links if k in (x.get("mods") or [x["from"]]) and x["state"] in ("unresolved", "odd", "broken")]
     if un:
         out.append(("Worth a look", [(f"{x['why']}: {x['name']}", x) for x in un]))
     return out

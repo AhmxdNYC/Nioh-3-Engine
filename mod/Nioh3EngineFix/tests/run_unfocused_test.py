@@ -113,7 +113,8 @@ check("kIsActive = 0x%X;" % IS_ACTIVE in vp and "kRvaGameMain = 0x%X;" % GAME_MA
 # every E8 caller of IsAppActive: the 3 pad / pause sites retargeted + the ones left alone (mouse, keyboard, cursor, rumble)
 DLC2 = [0x1E7FB4, 0x1E990A, 0x31EEEF, 0x31F2A4, 0x31F348, 0x31F374, 0x31FDB9, 0x31FFFC, 0x320009, 0x320BF8, 0x320EC4, 0x628C57, 0x63B1C4, 0x9EBEA6]
 CALLERS = {"2.02": [0x4357F4, 0x4359EF, 0x435D68, 0x435D94, 0x435E69, 0x4360AC, 0x4360B9, 0x436758, 0x436A20, 0x4387FB, 0x89B2FD, 0x1FE63C5],
-           "3.00.01": DLC2 + [0x1B58BC7, 0x226E831], "3.00.02": DLC2 + [0x1B59E47, 0x226FD5D]}
+           "3.00.01": DLC2 + [0x1B58BC7, 0x226E831], "3.00.02": DLC2 + [0x1B59E47, 0x226FD5D],
+           "3.01.01": [0x1E7FB4, 0x1E990A, 0x31EF8F, 0x31F344, 0x31F3E8, 0x31F414, 0x31FE59, 0x32009C, 0x3200A9, 0x320C98, 0x320F64, 0x629AF7, 0x63C064, 0x9ED576, 0x1B5E159, 0x2273939]}
 for img in dumps(sys.argv[1:]):
     v = img.version
     off = "AB 01 00 00" if v == "2.02" else "B3 01 00 00"  # GameMain's app-active byte

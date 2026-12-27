@@ -35,16 +35,20 @@
 
 // ---- the Core ctx key (n3engine/src/core_api.h ctx_get) that says an arena trip runs. The tool is its only writer; set the moment a trip
 // starts and cleared when it ended (Return, another world, its mission over, refused). No Trips tool / no Core v4: never written = 0.
-// Two meanings: the tool's gear protection is on for every value but 0; "wait, a mod trip runs" (Combat Flow,
-// [ExtraWeapons] WaitInModTrips) is TRIP or SANDBOX only. A start at the mission's own shrine is the plain mission (0) unless its world
-// strips gear (SANDBOX); GEAR_ONLY is that start while the world is not known yet.
+// The tool's gear protection is on for 1 to 3 (N3TripKeepGearOn). A start at the mission's own shrine is the plain mission (0) unless its
+// world strips gear (SANDBOX); GEAR_ONLY is that start while the world is not known yet.
+// 4 and 5 go before the others and are no trip; Combat Flow's third weapon reads them (in 1 to 3 the player has his own weapons, so it works):
 #define N3CTX_TRIP_KEEPGEAR "trip.keepgear"
 enum {
     N3TRIP_KEEPGEAR_NONE = 0,
     N3TRIP_KEEPGEAR_TRIP = 1,
     N3TRIP_KEEPGEAR_SANDBOX = 2,   // the world has mission scripts that change items / gear
-    N3TRIP_KEEPGEAR_GEAR_ONLY = 3
+    N3TRIP_KEEPGEAR_GEAR_ONLY = 3,
+    N3TRIP_KEEPGEAR_HANDS_OFF = 4, // what he wears must not be changed: the game has put his own things away (a lesson, a run with another
+                                   // character), or a run begins or ends and his character is compared with his save
+    N3TRIP_KEEPGEAR_OWN_RUN = 5    // a run with his own things: change what you like, at its end the save from before it is loaded
 };
+static inline int N3TripKeepGearOn(int64_t v) { return v >= N3TRIP_KEEPGEAR_TRIP && v <= N3TRIP_KEEPGEAR_GEAR_ONLY; }
 
 // ---- caps: what resolved on this game version (pattern hits) and in this install. A clear bit = "not on this game version".
 #define N3TRIPS_CAP_NATIVE  0x01u  // native Fight now: MissionRequestById + arena warp after the load

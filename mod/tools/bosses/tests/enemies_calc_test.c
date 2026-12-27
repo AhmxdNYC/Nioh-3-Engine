@@ -75,6 +75,9 @@ int main(void) {
         CHECK(EnFloor(s, 400, 1300 + EN_SETTLE_MS - 1) == 1 && EnFloor(s, 400, 1300 + EN_SETTLE_MS) == 2);
         CHECK(EnFloor(s, 400, 1300 + EN_FLOOR_MS) == 2 && EnFloor(s, 400, 1301 + EN_FLOOR_MS) == 0 && EnFloor(s, NAN, 1300) == 0);
         EnSlot k = *s; k.flags = 0; CHECK(EnFloor(&k, -9999, 2500) == 0);
+        const float no[3] = {0, 0, 0}, half[3] = {100, 0, -50}, ok[3] = {100, 990, -50}, fell[3] = {100, 200, -50};   // no place in the world yet: that is no fall
+        CHECK(EnPlace(s, no, 1300) == 1 && EnPlace(s, half, 1300) == 1 && EnPlace(s, no, 1300 + EN_PLACE_MS - 1) == 1 && EnPlace(s, no, 1300 + EN_PLACE_MS) == 2 && EnPlace(s, no, 1301 + EN_FLOOR_MS) == 0);
+        CHECK(!EnPlace(s, ok, 1300) && !EnPlace(s, fell, 1300 + EN_PLACE_MS) && !EnPlace(&k, no, 1300 + EN_PLACE_MS)); k = *s; k.pos[1] = 100; CHECK(!EnPlace(&k, no, 1300 + EN_PLACE_MS));   // asked for near height 0: cannot be told apart
     }
     {   // remove: a dead one only 6 s after its death
         EnSlot k = *EnFind(&t, 1); CHECK(!EnRemoveNow(&k, 5000)); k.remove = 1; CHECK(EnRemoveNow(&k, 5000));

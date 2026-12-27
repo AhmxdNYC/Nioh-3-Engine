@@ -23,6 +23,7 @@ static void SwLoadIni(const char* ini) {
     g_sw_packCm = GetPrivateProfileIntA("SecondWind", "PackCm", 3000, ini);
     g_sw_rage = GetPrivateProfileIntA("SecondWind", "RageAggressionPct", 300, ini); g_sw_dmgPct = GetPrivateProfileIntA("SecondWind", "CurseDamagePct", 125, ini); if (g_sw_dmgPct < 100) g_sw_dmgPct = 100; if (g_sw_dmgPct > 400) g_sw_dmgPct = 400;
     g_sw_dodgePct = GetPrivateProfileIntA("SecondWind", "DodgePct", 100, ini);
+    g_sw_hp = EcClamp(g_sw_hp, 1, 100); g_sw_countMs = EcClamp(g_sw_countMs, 0, 60000); g_sw_winMs = EcClamp(g_sw_winMs, 0, 20000); g_sw_packCm = EcClamp(g_sw_packCm, 100, 10000); g_sw_rage = EcClamp(g_sw_rage, 100, 1000); g_sw_dodgePct = EcClamp(g_sw_dodgePct, 0, 100);
     g_ga_hold_on = 1; g_pu_on = GetPrivateProfileIntA("SecondWind", "Pulse", 1, ini) != 0; g_pu_ms = GetPrivateProfileIntA("SecondWind", "PulseMs", 1100, ini); if (g_pu_ms < 200) g_pu_ms = 200; if (g_pu_ms > 4000) g_pu_ms = 4000;
     Log("SECONDWIND ini: Enable %d, trigger HP < %d %%, countdown %d ms, dodge window %d ms (dodge %d %%), rage aggression %d %%, damage %d %%, pack = live enemies within %d cm of the first one below the threshold, %d %% per pack (a won roll goes to the enemy that triggered it)", g_sw_on, g_sw_hp, g_sw_countMs, g_sw_winMs, g_sw_dodgePct, g_sw_rage, g_sw_dmgPct, g_sw_packCm, g_sw_packPct);
 }
@@ -96,7 +97,7 @@ static void SwInstall(void) {
     static const uint8_t pro[15] = {0x48,0x8B,0xC4,0x48,0x89,0x58,0x10,0x48,0x89,0x70,0x18,0x48,0x89,0x78,0x20};
     if (P[0].hits != 1 || !AI_HOOK(o_sw_icons, P[0].at, pro, 7, h_sw_icons, "SECONDWIND status icons")) Log("SECONDWIND: status icon list found %d times: the curse icon may flicker during a grapple", P[0].hits);
 }
-static void SwGuardStart(void) { if (g_sw_guardMs > 0 && InterlockedCompareExchange(&g_sw_guardRun, 1, 0) == 0) CreateThread(0, 0, SwGuardThread, 0, 0, 0); }
+static void SwGuardStart(void) { if (g_sw_guardMs > 0 && InterlockedCompareExchange(&g_sw_guardRun, 1, 0) == 0) { HANDLE t = CreateThread(0, 0, SwGuardThread, 0, 0, 0); if (t) CloseHandle(t); else InterlockedExchange(&g_sw_guardRun, 0); } }
 // the curse damage buff: the game's own multiplier fields were never proven to change anything, so the player's incoming damage from a cursed second-wind enemy is scaled here (percent, 100 = none)
 static int SwDmgPct(uint64_t chr) { if (!g_sw_on || g_sw_dmgPct == 100) return 100; for (int i = 0; i < SW_N; ++i) if (g_sw[i].chr == chr && (g_sw[i].st == 2 || g_sw[i].st == 3)) return g_sw_dmgPct; return 100; }
 static __attribute__((noinline)) int SwCurseOn(uint64_t chr, uint32_t* before, uint32_t* after) {
@@ -136,7 +137,7 @@ static void SwEffCheck(int k, DWORD now) {
     if (now - g_sw[k].noEff < 300 || (g_sw[k].rearmT && now - g_sw[k].rearmT < 1500)) return;
     /* d86 (user 21:43): the game removed the effect again right after each re-create (log 21:42:43-21:43:02: gone 344-1500 ms, re-created every ~1.5 s) = the curse icon flickering. After 3 removals within 12 s we stop fighting it: curse off once, entry dropped, second wind free for the next pack. */
     if (!g_sw[k].flapT0 || now - g_sw[k].flapT0 > 12000) { g_sw[k].flapT0 = SwT(now); g_sw[k].flapN = 0; }
-    if (++g_sw[k].flapN > 3) { SwCurseOff(c); SwEverTake(c); Log("SECONDWIND: the game keeps removing the curse on %p (%d removals in %lu ms): curse ended cleanly instead of flickering (no new roll for him)", (void*)c, g_sw[k].flapN, (unsigned long)(now - g_sw[k].flapT0)); g_sw[k].st = 4; g_sw[k].flapN = 0; g_sw[k].flapT0 = 0; return; }
+    if (++g_sw[k].flapN > 3) { g_sw[k].st = 4; SwCurseOff(c); SwEverTake(c); Log("SECONDWIND: the game keeps removing the curse on %p (%d removals in %lu ms): curse ended cleanly instead of flickering (no new roll for him)", (void*)c, g_sw[k].flapN, (unsigned long)(now - g_sw[k].flapT0)); g_sw[k].flapN = 0; g_sw[k].flapT0 = 0; return; }
     g_sw[k].hold = 1; g_sw[k].rearmT = SwT(now); SwCurseOff(c);
     if (InterlockedIncrement(&g_sw_rearms) <= 40) Log("SECONDWIND effect gone on %p for %lu ms (mask 0x%X): fields zeroed, curse re-applied in 100 ms", (void*)c, (unsigned long)(now - g_sw[k].noEff), (unsigned)em);
 }
@@ -184,7 +185,7 @@ static void SwTick(void) {
         const uint64_t c = list[i]; if (!RxAliveEnemy(c, pl)) continue; const int d = RxDist(c, pl);
         int k = SwFind(c, 0);
         if (k < 0 && SwEverTake(c)) { uint64_t hc = 0, hm = 0; if (ActorHp(c, &hc, &hm) && hc > 0) { SwCurseOff(c); Log("SECONDWIND: enemy %p was cursed by an earlier second wind: curse removed, he is a normal enemy again", (void*)c); } }
-        { const int kk = SwFind(c, 0); if (kk >= 0 && (g_sw[kk].st == 2 || g_sw[kk].st == 3)) { if (d > 5000) { if (!g_sw[kk].farT) g_sw[kk].farT = SwT(now); else if (now - g_sw[kk].farT > 8000) { SwCurseOff(c); SwEverTake(c); g_sw[kk].st = 4; Log("SECONDWIND: cursed enemy %p left behind (%d cm for 8 s): curse removed (no new roll for him)", (void*)c, d); continue; } } else g_sw[kk].farT = 0; } }
+        { const int kk = SwFind(c, 0); if (kk >= 0 && (g_sw[kk].st == 2 || g_sw[kk].st == 3)) { if (d > 5000) { if (!g_sw[kk].farT) g_sw[kk].farT = SwT(now); else if (now - g_sw[kk].farT > 8000) { g_sw[kk].st = 4; /* first: the guard thread puts the curse back on whoever is marked cursed */ SwCurseOff(c); SwEverTake(c); Log("SECONDWIND: cursed enemy %p left behind (%d cm for 8 s): curse removed (no new roll for him)", (void*)c, d); continue; } } else g_sw[kk].farT = 0; } }
         if (k >= 0 && (g_sw[k].st == 2 || g_sw[k].st == 3)) SwSuppressClear(c);
         uint64_t cur = 0, mx = 0; if (!ActorHp(c, &cur, &mx)) continue;
         if (!mx || cur > mx || mx > 50000000ull) { if (!g_sw_hpbad++) Log("SECONDWIND: implausible HP read (cur %llu max %llu) - HP offsets on v3 wrong?", cur, mx); continue; }
@@ -226,9 +227,9 @@ static void SwTick(void) {
                     g_sw[k].dodged = 1; const int f = RxFileOf(c, RxRow(RxCtrl(c)), now);
                     if ((int)(SwRand() % 100u) < g_sw_dodgePct && f >= 0) {
                         uint32_t id = RpnDodgePick(c, f, SwRand()); if (!id) id = SqCancelPick(f, SwRand()); int ok = 0;   // 2026-12-22: his own dodge from the full list first
-                        if (id) { const uint64_t ctrl = RxCtrl(c); if (ctrl) { __try { *(volatile uint32_t*)(ctrl + 0xA00) = 0; *(volatile uint32_t*)(ctrl + 0x9FC) = 0; } __except (EXCEPTION_EXECUTE_HANDLER) {} } const uint64_t br = RxBrain(c); if (br) GaHoldSet(br, 0, (uint64_t)GetTickCount64()); ok = RpnForce(c, id); if (ok) FrcClaim(c, FRC_PRI_PUNISH, now); }
+                        if (id) { const uint64_t ctrl = RxCtrl(c); if (ctrl) { __try { *(volatile uint32_t*)(ctrl + 0xA00) = 0; *(volatile uint32_t*)(ctrl + 0x9FC) = 0; } __except (EXCEPTION_EXECUTE_HANDLER) {} } const uint64_t br = RxBrain(c); if (br) GaHoldSet(br, 0, (uint64_t)GetTickCount64()); g_ga_free_c = c; ok = RpnForce(c, id); g_ga_free_c = 0; if (ok) FrcClaim(c, FRC_PRI_PUNISH, now); }   /* a dodge that also counts as an attack needs no turn here (3 of 7 were refused, 2026-12-26) */
                         InterlockedIncrement(&g_sw_dodges);
-                        Log("SECONDWIND DODGE: player attack 0x%X at %d cm in the dodge window -> step 0x%X %s", pAct, d, id, ok ? "forced" : id ? "FAULTED" : "- no step in his file");
+                        Log("SECONDWIND DODGE: player attack 0x%X at %d cm in the dodge window -> step 0x%X %s", pAct, d, id, ok ? "forced" : id ? "refused (a grab, or no move of his)" : "- no step in his file");
                     }
                 }
             }

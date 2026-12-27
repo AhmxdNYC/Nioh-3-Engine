@@ -12,7 +12,7 @@ static void expect(int cond, const char* msg) {
 static EwState St(uint32_t r0, uint32_t r1, uint32_t r2, uint32_t n0, uint32_t n1, int active) {
     EwState s;
     s.ring[0] = r0; s.ring[1] = r1; s.ring[2] = r2;
-    s.nat[0] = n0; s.nat[1] = n1; s.active = active; s.loaded[0] = s.loaded[1] = -1;
+    s.nat[0] = n0; s.nat[1] = n1; s.active = active; s.loaded[0] = s.loaded[1] = -1; s.spare = EW_NONE;
     EwSync(&s);
     return s;
 }
@@ -114,19 +114,39 @@ int main(void) {
     s.nat[0] = 103; EwSync(&s);
     expect(s.loaded[0] == 2, "detached slot attaches again once it holds a ring weapon");
 
-    // ---- restore (OFF): straight back, the put-away slot first, then the slot in your hands
+    // ---- restore (OFF): every way the two slots can hold weapons 1 - 3, a spare one (900) or nothing, either slot in hand, with and without weapon 3: at
+    // most 3 equips, never a weapon that is in the other slot, and weapon 1 is in slot 1 and weapon 2 in slot 2
+    {
+        const uint32_t v[5] = {100, 101, 102, 900, N};
+        for (int i = 0; i < 5; ++i) for (int j = 0; j < 5; ++j) for (int act = 0; act < 2; ++act) for (int third = 0; third < 2; ++third) for (int flip = 0; flip < 8; ++flip) {
+            if (i == j && i != 4) continue;
+            int steps = 0;
+            s = St(100, 101, third ? 102 : N, v[i], v[j], act);
+            for (;; ++steps) {
+                s.spare = EwSpareOk(&s, s.ring[2]) ? s.ring[2] : 901;
+                p = EwPlanTick(&s, 0, 1);
+                if (p.op != EW_OP_EQUIP || steps > 5) break;
+                expect(s.nat[1 - p.slot] != p.idx && p.idx != N, "restore: never a weapon that is in the other slot");
+                s.nat[p.slot] = p.idx; s.loaded[p.slot] = p.pos < 0 ? EW_LOADED_SPARE : p.pos; EwSync(&s);
+                if (flip >> steps & 1) s.active ^= 1;  // the player switches weapons in between
+            }
+            expect(p.op == EW_OP_RESTORED && s.nat[0] == 100 && s.nat[1] == 101 && steps <= 3, "restore: each weapon in its own slot");
+        }
+    }
     s = St(100, 101, 102, 102, 101, 0);
-    p = EwPlanTick(&s, 0, 1); expect(p.op == EW_OP_EQUIP && p.slot == 0 && p.idx == 100 && p.pos == 0, "restore: A into your hands (B already in the other slot)");
+    p = EwPlanTick(&s, 0, 1); expect(p.op == EW_OP_EQUIP && p.slot == 0 && p.idx == 100 && p.pos == 0, "restore: A into your hands (B already in its slot)");
     s = St(100, 101, 102, 102, 103, 0);
-    p = EwPlanTick(&s, 0, 1); expect(p.op == EW_OP_EQUIP && p.slot == 1 && p.idx == 100, "restore: put-away slot first");
-    s = St(100, 101, 102, 102, 100, 0);
-    p = EwPlanTick(&s, 0, 1); expect(p.op == EW_OP_EQUIP && p.slot == 0 && p.idx == 101, "restore: then the slot in your hands");
-    s = St(100, 101, 102, 101, 100, 1);
-    p = EwPlanTick(&s, 0, 1); expect(p.op == EW_OP_RESTORED, "restore complete (either order)");
+    p = EwPlanTick(&s, 0, 1); expect(p.op == EW_OP_EQUIP && p.slot == 1 && p.idx == 101, "restore: put-away slot first");
+    s = St(100, 101, 102, 101, 100, 1); s.spare = N;
+    p = EwPlanTick(&s, 0, 1); expect(p.op == EW_OP_NOSPARE, "each in the other's slot and nothing else owned: said, not tried");
+    s = St(100, 101, 102, 101, 100, 1); s.spare = 102;
+    p = EwPlanTick(&s, 0, 1); expect(p.op == EW_OP_EQUIP && p.slot == 0 && p.idx == 102 && p.pos == 2, "each in the other's slot: weapon 3 into the put-away one first");
     s = St(100, N, 102, 102, 300, 0);
-    p = EwPlanTick(&s, 0, 1); expect(p.op == EW_OP_EQUIP && p.idx == 100 && p.slot == 1, "restore with one home weapon");
+    p = EwPlanTick(&s, 0, 1); expect(p.op == EW_OP_EQUIP && p.idx == 100 && p.slot == 0, "restore with one home weapon: into its own slot");
     s = St(N, N, 102, 102, 300, 0);
     p = EwPlanTick(&s, 0, 1); expect(p.op == EW_OP_RESTORED, "nothing to restore");
+    s = St(100, 101, 102, 100, 101, 0); s.nat[0] = 300;
+    p = EwPlanTick(&s, 0, 1); expect(p.op == EW_OP_CAPTURE && p.slot == 0 && p.pos == 0 && p.idx == 300, "the player's own change while it is pending: that slot's weapon now");
 
     // ---- picker (the extra position 3)
     uint32_t own[5] = {100, 101, 102, 103, 104}, ring[EW_MAXPOS] = {100, 101, N};
@@ -140,9 +160,9 @@ int main(void) {
     uint32_t own2[3] = {100, 101, 102};
     q = EwPickStep(102, 1, own2, 3, ring2, 2); expect(q == EW_NONE, "nothing else left to pick");
 
-    // ---- a mod arena trip: wait; the mission's own shrine: work as always
-    expect(EwTripWaits(N3TRIP_KEEPGEAR_TRIP) && EwTripWaits(N3TRIP_KEEPGEAR_SANDBOX), "a mod trip: wait");
-    expect(!EwTripWaits(N3TRIP_KEEPGEAR_NONE) && !EwTripWaits(N3TRIP_KEEPGEAR_GEAR_ONLY), "no trip, no Trips tool or a shrine start: no wait");
+    // ---- arena trips: as at home; his things put away or compared: wait; a run with his own weapons
+    for (int v = N3TRIP_KEEPGEAR_NONE; v <= N3TRIP_KEEPGEAR_GEAR_ONLY; ++v) expect(EwTripPart(v) == EW_TRIP_NONE, "a trip, or none: as at home");
+    expect(EwTripPart(N3TRIP_KEEPGEAR_HANDS_OFF) == EW_TRIP_WAIT && EwTripPart(N3TRIP_KEEPGEAR_OWN_RUN) == EW_TRIP_RUN, "hands off, his own run");
 
     // ---- Flash Attack with weapon 3
     {

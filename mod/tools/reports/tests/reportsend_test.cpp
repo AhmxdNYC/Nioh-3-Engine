@@ -476,10 +476,10 @@ int wmain(int argc, wchar_t** argv) {
             DeleteFileW(log.c_str());
             RemoveDirectoryW(at.c_str());
         }
-        mod(L"Nioh3BossRush.dll", "BossRush", 25);
+        mod(L"Nioh3BossRush.dll", "BossRush", 36);
         mod(L"Nioh3CamKiProbe.dll", "CamKiProbe", 40);
         // every log present and long: the v1.8.77 body had 330 events -> HTTP 400
-        const wchar_t* logs[] = {L"Nioh3ModEvents.jsonl", L"Nioh3BossRush.log", L"Nioh3CamKiProbe.log", L"Nioh3EngineFix.log"};
+        const wchar_t* logs[] = {L"Nioh3BossRush.log", L"Nioh3CamKiProbe.log", L"Nioh3EngineFix.log"};
         for (const wchar_t* n : logs) {
             std::string t;
             for (int i = 0; i < 500; ++i) t += "[00:03:00.000] FIGHT line " + std::to_string(i) + "\n";
@@ -529,9 +529,9 @@ int wmain(int argc, wchar_t** argv) {
         }
         wcscpy_s(g_sideRoot, dir);
         std::vector<std::string> all = CollectEvents();
-        // 40 Events + 5x6 side + 25 BossRematch + 30 Training + 40 CamKiProbe (#123844 camera lines) + 70 EngineFix = 235 -> the cap drops the 35 oldest
+        // 5x6 side + 30 Training + 36 BossRush + 40 CamKiProbe (#123844 camera lines) + 70 EngineFix = 206 -> the cap drops the first 6 (StyleMeter)
         CHECK(all.size() == 200);
-        CHECK(all.size() == 200 && all.front().find("\"mod\":\"Events\"") != std::string::npos && all.front().find("FIGHT line 495") != std::string::npos);
+        CHECK(all.size() == 200 && all.front().find("\"mod\":\"Weather\"") != std::string::npos && all.front().find("SIDE Weather line 14") != std::string::npos);
         int efN = 0, sideN = 0, decoyN = 0, oldestN = 0;
         for (const std::string& e : all) {
             efN += e.find("\"mod\":\"EngineFix\"") != std::string::npos;
@@ -539,13 +539,13 @@ int wmain(int argc, wchar_t** argv) {
             decoyN += e.find("SIDE decoy") != std::string::npos;
             oldestN += e.find("DpsMeter") != std::string::npos;
         }
-        CHECK(efN == 70 && sideN == 30 && decoyN == 0 && oldestN == 0);
+        CHECK(efN == 70 && sideN == 24 && decoyN == 0 && oldestN == 0);
         CHECK(all.size() == 200 && all.back().find("\"mod\":\"EngineFix\"") != std::string::npos && all.back().find("FIGHT line 499") != std::string::npos);
-        if (all.size() == 200) {  // the side block comes first after the events, newest log first, each log's last 6 lines in order
-            const char* order[] = {"StyleMeter", "Weather", "Jumpscare", "Combat", "Streaming"};
-            for (int k = 0; k < 5; ++k)
+        if (all.size() == 200) {  // the side block comes first, newest log first, each log's last 6 lines in order
+            const char* order[] = {"Weather", "Jumpscare", "Combat", "Streaming"};
+            for (int k = 0; k < 4; ++k)
                 for (int i = 0; i < 6; ++i) {
-                    const std::string& e = all[5 + k * 6 + i];
+                    const std::string& e = all[k * 6 + i];
                     CHECK(e.find(std::string("\"mod\":\"") + order[k] + "\"") != std::string::npos &&
                           e.find(std::string("SIDE ") + order[k] + " line " + std::to_string(14 + i)) != std::string::npos);
                 }

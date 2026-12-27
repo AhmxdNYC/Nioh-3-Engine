@@ -37,10 +37,10 @@ py -m ziglang cc -target x86_64-windows-gnu -mcx16 -O2 -fms-extensions -Xclang -
 build\trips_run_test.exe || (echo ERROR: trips_run_test failed & exit /b 1)
 rem another place of the same world, loaded ahead: the rules, the hooks, whole swaps on a made-up game, then every game version we have a dump of
 py -m ziglang cc -target x86_64-windows-gnu -mcx16 -O2 -fms-extensions -Xclang -fasync-exceptions -Wall -Wno-unused-function tests/trips_ahead_test.c -o build/trips_ahead_test.exe -lgdi32 || (echo ERROR: trips_ahead_test did not build & exit /b 1)
-build\trips_ahead_test.exe D:\nioh3-re\exe-dlc2-30002\Nioh3.dump.exe D:\nioh3-re\exe-dlc2-day1\Nioh3.dump.exe D:\nioh3-re\exe-baseline-pre-dlc2-e22c4a63\Nioh3.dump.exe || (echo ERROR: trips_ahead_test failed & exit /b 1)
+build\trips_ahead_test.exe D:\nioh3-re\exe-dlc3-30101\Nioh3.dump.exe D:\nioh3-re\exe-dlc2-30002\Nioh3.dump.exe D:\nioh3-re\exe-dlc2-day1\Nioh3.dump.exe D:\nioh3-re\exe-baseline-pre-dlc2-e22c4a63\Nioh3.dump.exe || (echo ERROR: trips_ahead_test failed & exit /b 1)
 rem the way out of a run without the title screen: every call it needs is found on every game version we have a dump of, and one changed byte is "not there"
 py -m ziglang cc -target x86_64-windows-gnu -mcx16 -O2 -fms-extensions -Xclang -fasync-exceptions -Wall -Wno-unused-function tests/trips_own_load_test.c -o build/trips_own_load_test.exe || (echo ERROR: trips_own_load_test did not build & exit /b 1)
-build\trips_own_load_test.exe D:\nioh3-re\exe-dlc2-30002\Nioh3.dump.exe D:\nioh3-re\exe-dlc2-day1\Nioh3.dump.exe D:\nioh3-re\exe-baseline-pre-dlc2-e22c4a63\Nioh3.dump.exe || (echo ERROR: trips_own_load_test failed & exit /b 1)
+build\trips_own_load_test.exe D:\nioh3-re\exe-dlc3-30101\Nioh3.dump.exe D:\nioh3-re\exe-dlc2-30002\Nioh3.dump.exe D:\nioh3-re\exe-dlc2-day1\Nioh3.dump.exe D:\nioh3-re\exe-baseline-pre-dlc2-e22c4a63\Nioh3.dump.exe || (echo ERROR: trips_own_load_test failed & exit /b 1)
 rem which "mission cleared" calls are skipped in a trip (shared with Boss Matches), and that nothing of the player's own is
 py -m ziglang cc -target x86_64-windows-gnu -O2 -Wall ../../common/tests/clear_guard_test.c -o build/clear_guard_test.exe || (echo ERROR: clear_guard_test did not build & exit /b 1)
 build\clear_guard_test.exe || (echo ERROR: clear_guard_test failed & exit /b 1)
@@ -49,11 +49,11 @@ py -m ziglang cc -target x86_64-windows-gnu -O2 -fms-extensions -Xclang -fasync-
 rem the game dumps for the tests: NIOH3_DUMPS (a dump missing there fails), or \nioh3-re on this drive (missing: "SKIPPED: ..."), common\tests\dump_file.h
 set "DUMP_DIR=%NIOH3_DUMPS%"
 if not defined DUMP_DIR set "DUMP_DIR=%~d0\nioh3-re"
-build\writer_calls_test.exe "%DUMP_DIR%\exe-dlc2-30002\Nioh3.dump.exe" "%DUMP_DIR%\exe-dlc2-day1\Nioh3.dump.exe" "%DUMP_DIR%\exe-baseline-pre-dlc2-e22c4a63\Nioh3.dump.exe" || (echo ERROR: writer_calls_test failed & exit /b 1)
+build\writer_calls_test.exe "%DUMP_DIR%\exe-dlc3-30101\Nioh3.dump.exe" "%DUMP_DIR%\exe-dlc2-30002\Nioh3.dump.exe" "%DUMP_DIR%\exe-dlc2-day1\Nioh3.dump.exe" "%DUMP_DIR%\exe-baseline-pre-dlc2-e22c4a63\Nioh3.dump.exe" || (echo ERROR: writer_calls_test failed & exit /b 1)
 rem the gear guards on the real game code of every version we have a dump of (nothing runs; no dump = skipped)
 rem (fixed low address: a dump goes to the address the game had, and Windows can put the test itself there)
 py -m ziglang cc -target x86_64-windows-gnu -mcx16 -O2 -fms-extensions -Xclang -fasync-exceptions -Wall -Wno-unused-function tests/trips_guard_dump_test.c -o build/trips_guard_dump_test.exe -lgdi32 -Wl,--no-dynamicbase -Wl,--image-base,0x10000000 || (echo ERROR: trips_guard_dump_test did not build & exit /b 1)
-for %%d in (exe-dlc2-30002 exe-dlc2-day1 exe-baseline-pre-dlc2-e22c4a63) do (
+for %%d in (exe-dlc3-30101 exe-dlc2-30002 exe-dlc2-day1 exe-baseline-pre-dlc2-e22c4a63) do (
     build\trips_guard_dump_test.exe "%DUMP_DIR%\%%d\Nioh3.dump.exe" || (echo ERROR: trips_guard_dump_test failed on %%d & exit /b 1)
 )
 rem a run goes on in another arena: loaded ahead, under a fade, on another map, and every way it does not come

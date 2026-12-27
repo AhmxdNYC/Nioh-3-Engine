@@ -30,8 +30,8 @@ How they talk:
 - Boss Rematch and Training have no tie: neither finds, calls or reads the other. Both use the Core tools (Trips, Bosses, Reports, Menu)
   and two neutral Core keys (`session.fight_held`, `session.match_held`, `mod/shared/session_ctx.h`: "someone's fight runs, leave it alone").
 - All Training exports are declared `N3T_API` (`__declspec(dllexport)`) in `training.c` and the `*_game.h` files. Names are
-  `Nioh3Training_<Verb>`; for example `FightNow`, `FightNowChr`, `SummonSlot`, `SessionMode`, `ReturnHome`, `PracticeStatGet/Set`,
-  `BossVitalsGet/Set`, `StyleGet/Set`, `SoulCoreEquip`, `PlayerLogGet/Set`, `KeepGear`.
+  `Nioh3Training_<Verb>`; for example `SummonSlot`, `SessionMode`, `ReturnHome`, `PracticeStatGet/Set`,
+  `BossVitalsGet/Set`. `tests/exports_expected.txt` is the full list; a function only Training calls is `static`.
 - Every game call and every game-memory write runs on the **game thread** (the per-frame pump: the call-site retarget in `hooks.cpp`).
   The menu thread and the pipe only post request words.
 - Patch resilience: BossRematch resolves each site by script-native name or by a wildcard byte pattern (`mod/bossrush/sites.json`,
@@ -435,6 +435,11 @@ mission of the player's own runs (`KgForeign`), never by a timer while in the ar
 from the first call. A Return that gives up in a gear-stripping arena leaves the protection on until the player has left. Tests:
 `trips_keepgear_test.c`, `trips_leave_test.c`.
 
+The key also says what goes before a trip (`KgSays`): `HANDS_OFF` while the game has put the player's things away (its reserve flag: a
+lesson, a Roguelike run) and while a run begins or ends (his character is compared with his save, so no slot may change), `OWN_RUN` in a run
+with his own things. Combat Flow's third weapon waits in the first; after either one its list is the one from before (`EwKeep`). In a plain
+trip nothing puts gear back, the bag simply stays, so the third weapon works there as at home. Tests: `ew_restore_test.c` (Trips).
+
 Switch: `[Rematch] KeepGearInArenas` in `Nioh3Trips.ini` (default 1, from the next start of the game). It is shown where it always was, with
 Boss Matches: in Mod Forge (catalog row with `"owner": "Trips"`) and on Boss Matches' settings page, which reads and sets it through the
 tool's service (`setting` / `set_setting`, version 9; `mod/bossrush/one/menu/owned_rows.h`). No tool or an older one: no row.
@@ -511,8 +516,8 @@ Scoring keys: `HitPts` 20, `DodgePts` 45, `KiPts` 30, `KiPerfectPts` 15, `Counte
 `StyleSwitchPts` 15, `WeaponSwapPts` 25 (weapon switch: a hit with another weapon slot than the last hit, which was at most `WeaponSwitchMs` 3000 ago; any way of switching), `GuardianSpiritPts` 25 (+`GuardianSpiritMs` 1000), `MartialArtPts` (unset =
 `NinjutsuPts`), `RepeatPct` 80, `RepeatFloorPct` 40, `MultiHitPct` 100, `DecayDelayMs` 500, `DecayPerSec` 30, `DecayRankPct` 50,
 `DecayRampPct` 150, `DrainPct` 100, `CombatMs` 8000, `DamageGraceMs` 1500, `StartupMinFrames` 15, `StartupMaxFrames` 60, `RankPts`,
-`RankPtsPct`, `PopUps`, `Motion`, `PopUpMs` 1200, `ShakePts` 40, `MoveLog` (one "STYLE MOVE" log line per player move). The menu
-(Player page, Style rows) exposes the common ones through `Nioh3Training_StyleGet/Set`.
+`RankPtsPct`, `PopUps`, `Motion`, `PopUpMs` 1200, `ShakePts` 40, `MoveLog` (one "STYLE MOVE" log line per player move). The Style
+Meter's `manifest.ini` lists the common ones as its menu rows.
 
 **Boss fight result card** (`style_result.h` pure fight tracker and grade, `style_result_draw.h` card; tests `tests/style_result_test.c`,
 `tests/style_result_demo.c`). On with the meter (`ResultCard = 1`). The fight starts at the player's first hit that takes HP off a boss slot

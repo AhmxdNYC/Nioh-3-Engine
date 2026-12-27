@@ -31,8 +31,7 @@ static int FightNowEntryRun(uint32_t mission) {
     g_fd.pend = 1; g_fd.cross = 0; g_fd.mission = mission; g_fd.rushArena = 0; g_fd.tPend = GetTickCount(); g_fd.phase = 0; FadeWant(1, "same-world switch");
     return 1;
 }
-N3T_API void Nioh3Training_Preload(void) { DrPrewarm(0, "menu opened"); if (g_cfg_enable && g_cfg_preload) PreloadNearby("PRELOAD (menu opened)"); }
-N3T_API int Nioh3Training_Version(void) { return 4942; }
+static int Nioh3Training_Version(void) { return 4942; }
 // user #6618: the menu toggles = the 'deathcfg <loot> <blow> <cut>' command as an in-process API (no command file round trip).
 // Get fills any non-null pointer with the live value. Set: -1 keeps a value; persist 1 also writes [Summon] BossLoot/DeathBlowRequired/CutsceneOnKill
 // to Nioh3Training.ini on a short worker thread (the caller is the Rematch UI worker; no file I/O on its thread).
@@ -72,15 +71,6 @@ N3T_API int Nioh3Training_SetPlayerCantDie(int on, int persist) {
     if (persist) SUMMON_SAVE1("PlayerCantDie", g_cfg_cantdie);
     return g_cfg_cantdie;
 }
-N3T_API int Nioh3Training_GetAutoRetry(void) { return g_cfg_autoretry; }
-N3T_API void Nioh3Training_SetAutoRetry(int on, int persist) {
-    // user #13229/#13230: AutoRetryOnDeath is forced on (dying never removes the boss / sends the player to the Return gate); a request for 0 is ignored (1 is saved).
-    g_cfg_autoretry = 1; Log("API AutoRetryOnDeath request %d ignored: always 1 (#13229)%s", on, persist ? " (saved to ini)" : "");
-    if (persist) SUMMON_SAVE1("AutoRetryOnDeath", g_cfg_autoretry);
-}
-// user #7118: legacy aliases of Get/SetAutoRetry (jumpfix 'Instant respawn on death'); same flag, persisted as [Summon] AutoRetryOnDeath.
-N3T_API int Nioh3Training_GetInstantRespawn(void) { return Nioh3Training_GetAutoRetry(); }
-N3T_API void Nioh3Training_SetInstantRespawn(int on, int persist) { Nioh3Training_SetAutoRetry(on, persist); }
 // user #6779 'Return to where I was' / user 20261018 'Leave arena': C1b moved RhDone, RhStart, RhWorldTrip, RhTick, the export bodies and
 // LeaveTick to the Trips tool (tools/trips/trips_return.h); Training's session pieces are its host hooks (trips_fill.h). The pump still
 // calls RhTick / LeaveTick at their old places; the exports stay one release as thin forwarders.

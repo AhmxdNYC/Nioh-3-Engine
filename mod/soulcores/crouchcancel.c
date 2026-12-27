@@ -83,8 +83,8 @@ void ScCcTick(void* ctx) {
 }
 
 // Soul Cores tab row (page worker). Same contracts as the old Nioh3Training_CcGet / _CcSet.
-__declspec(dllexport) int Nioh3SoulCores_CcGet(void) { return CcGet(); }
-__declspec(dllexport) int Nioh3SoulCores_CcSet(int on) { return CcSet(on); }
+int Nioh3SoulCores_CcGet(void) { return CcGet(); }
+int Nioh3SoulCores_CcSet(int on) { return CcSet(on); }
 // sc_menu.cpp overlay text (TASK #138303): 1 on a loading screen, the game state byte [2] the style meter and status 'loading=' read.
 __attribute__((noinline)) int ScGameLoading(void) {
     const uint8_t* g = GameState();

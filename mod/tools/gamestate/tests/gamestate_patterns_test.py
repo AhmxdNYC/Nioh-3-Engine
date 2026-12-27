@@ -23,7 +23,7 @@ import anybuild_patterns as ab  # noqa: E402
 TOOL = ROOT / "mod/tools/gamestate"
 SITES = dict(re.findall(r'\{"(\w+)", "([0-9A-F? ]+)"\}', (TOOL / "gamestate_sites.h").read_text(encoding="utf-8")))
 NAMES = ["main", "stop", "frame", "menu_a", "menu_b", "control", "control2", "block_set", "block_add", "block_gate", "block_gate_old"]
-LAYOUT = {"3.00.02": (0x590, 0x618), "3.00.01": (0x590, 0x618), "2.02": (0x588, 0x610)}
+LAYOUT = {"3.01.01": (0x590, 0x618), "3.00.02": (0x590, 0x618), "3.00.01": (0x590, 0x618), "2.02": (0x588, 0x610)}
 # our name -> the entry of Engine Fix's rvas.json that reads the same thing today (key = its 2.02 address). The menu and its reads of the
 # getters, the key block and the control flag left Engine Fix with the Menu tool.
 EF = {"->main": 0x4759910}

@@ -69,5 +69,7 @@ int main(void) {
         int lo = 1 << 30, hi = 0; for (int i = 1; i <= N; ++i) { if (e[i].atk < lo) lo = e[i].atk; if (e[i].atk > hi) hi = e[i].atk; }
         printf("  %d enemies: at once 0 %.0f%% 1 %.0f%% 2 %.0f%% 3 %.0f%% 4 %.0f%%, a free slot is taken after %.0f ms, attacks per enemy %d..%d\n", N, 100.0 * hist[0] / steps, 100.0 * hist[1] / steps, 100.0 * hist[2] / steps, 100.0 * hist[3] / steps, 100.0 * hist[4] / steps, (double)refill / (nrefill ? nrefill : 1), lo, hi);
         fflush(stdout); assert(hist[0] * 100 < steps * 16 && (hist[2] + hist[3] + hist[4]) * 100 > steps * 30 && lo * 3 >= hi && refill / (nrefill ? nrefill : 1) < 900); }
+    // a bow or a gun only in hands that hold it: act 4F0A (motion 21021) on a swordsman (2110), a musketeer (21001), an archer (20001)
+    assert(SlNoGun(2110, 21021) && !SlNoGun(21001, 21021) && SlNoGun(20001, 21021) && !SlNoGun(20001, 20122) && !SlNoGun(2110, 1121) && !SlNoGun(21001, 8124) && SlNoGun(30210, 20122) && !SlNoGun(2110, 24000) && !SlNoGun(2110, -1));
     printf("slots_test ALL OK\n"); return 0;
 }

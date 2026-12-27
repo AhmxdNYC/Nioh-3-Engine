@@ -17,7 +17,13 @@ static int GaStateOf(uint64_t c, int f, uint64_t row) {   // SL_ST_*
 }
 static uint64_t g_ga_free_c;   // spin_punish.h: he needs no turn for the move that is started right now
 // RxForce / RxPick / squad rules ask: may he start this move now? id 0 = an attack in general
+static __attribute__((noinline)) int GaNoGun(uint64_t c, uint32_t id) {
+    const uint64_t row = c && id ? RxRow(RxCtrl(c)) : 0; uint16_t mo = 0; if (!row || !RxRd16(row + 0x20, &mo)) return 0; const int f = RxFileOf(c, row, GetTickCount());
+    if (f < 0 || f >= RX_NFILES || !(kSqFlags[f] & SQF_HUMAN) || !SlNoGun(mo, RpnOwnMotion(c, id))) return 0;
+    static int nl; if (nl < 60) { ++nl; Log("FORCE refused: act 0x%X of file %08X needs a bow or a gun in his hands, his motion is %u", id, kRxFileKey[f], mo); } return 1;
+}
 static int GaForceMay(uint64_t c, uint32_t id, int take) {
+    if (GaNoGun(c, id)) return 0;
     if (!g_ga_enable || !g_ga_ready || (c && c == g_ga_free_c && !g_su_on)) return 1;
     const DWORD now32 = GetTickCount(); const uint64_t row = RxRow(RxCtrl(c)), pl = PlayerChar(); if (!row || !pl) return 1;
     const int f = RxFileOf(c, row, now32); int last = 0;

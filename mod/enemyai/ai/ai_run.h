@@ -56,8 +56,12 @@ static void AiStart(void) {
     AiChoose(AiChoiceRead(ini), 1); AiOwners(); g_am_want = AiMasterRead(ini); g_am_ready = 1; OnInstall(); AiMasterApply(AiMayRun(AiWanted(), lg_on(), AiKnowsBosses(), 0, g_ai_tier));
     Log("AI overhaul ready: %s (%s)", g_am_state ? "on" : "off", ini);
 }
-// One feature: a fault turns it off for the session and is logged once, the others go on.
-#define AI_STEP(call, name, stop) __try { call; } __except (EXCEPTION_EXECUTE_HANDLER) { static int once; stop; if (!once++) Log("%s: exception %08lX", name, GetExceptionCode()); }
+// One feature: a fault costs it this one frame, the others go on. Five of them, each within a minute of the one before, switch it off for the session. (Until 2026-12-25 the first one did: a single read of an enemy the
+// game was just taking away would have ended all spawns, ambushes or second winds until the game was closed.)
+static int AiFaults(int* n, ULONGLONG* t, const char* name, DWORD code) {   // 1 = off from now on
+    const ULONGLONG now = GetTickCount64(); if (now - *t > 60000) *n = 0; *t = now; if (++*n > 5) return 1;
+    Log(*n < 5 ? "%s: exception %08lX (number %d in a row, it goes on)" : "%s: exception %08lX (number %d in a row): OFF for this session", name, code, *n); return *n == 5; }
+#define AI_STEP(call, name, stop) __try { call; } __except (EXCEPTION_EXECUTE_HANDLER) { static int n; static ULONGLONG t; if (AiFaults(&n, &t, name, GetExceptionCode())) { stop; } }
 // What the whole tick costs, one line per 10 s of a fight of 3 or more: for the big rooms of a run. The clock is read twice a frame.
 static struct { LONGLONG sum, max; int n, live; ULONGLONG from; } g_ac;
 static void AiCost(LONGLONG t) {
@@ -66,37 +70,37 @@ static void AiCost(LONGLONG t) {
     if (now - g_ac.from < 10000) return;
     Log("AI COST: up to %d enemies, %d frames: %.0f us a frame, at most %.0f us", g_ac.live, g_ac.n, 1e6 * (double)g_ac.sum / (double)f.QuadPart / g_ac.n, 1e6 * (double)g_ac.max / (double)f.QuadPart); memset(&g_ac, 0, sizeof g_ac); }
 static void AiTick(void) {
-    if (!g_am_ready) return; LARGE_INTEGER t0, t1; QueryPerformanceCounter(&t0); RxFrame(1);
-    AI_STEP(OnTick(), "ONLINE", g_on.on = 1; g_on.ready = 0)
+    if (!g_am_ready) return; LARGE_INTEGER t0, t1; QueryPerformanceCounter(&t0); AiPlayTick(); RxFrame(1);
+    __try { OnTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { static int once; g_on.on = 1; g_on.ready = 0; if (!once++) Log("ONLINE: exception %08lX: the overhaul stays off", GetExceptionCode()); }   // the one that may not fail even once
     AI_STEP(AiMasterWatch(), "AI overhaul switch", (void)0)
     AI_STEP(AiHitsWant(), "AI overhaul hits", (void)0)
-    AI_STEP(SwTick(), "SECONDWIND off", g_sw_on = 0)
-    AI_STEP(PulseTick(), "PULSE off", g_pu_on = 0; g_pu_t0 = 0)
+    AI_STEP(SwTick(), "SECONDWIND", g_sw_on = 0)
+    AI_STEP(PulseTick(), "PULSE", g_pu_on = 0; g_pu_t0 = 0)
     AI_STEP(GaTypeTick(), "GROUPAI types", InterlockedIncrement(&g_ga_n_fault))
     AI_STEP(RxTick(), "REACT", InterlockedIncrement(&g_rx_n_fault); g_rx_pending = 0)
     AI_STEP(SqTick(), "SQUAD", InterlockedIncrement(&g_sq_n_fault))
-    AI_STEP(AqTick(), "AGG off", g_aq_on = 0)
-    AI_STEP(DaTick(), "DEFLECT off", g_da_on = 0)
-    AI_STEP(TpTick(), "TEMPO off", g_tp_on = 0; g_tp_ext = 0)
-    AI_STEP(RpnTick(), "READPUNISH off", g_rpn_on = 0)
-    AI_STEP(ReTick(), "REPEAT off", g_re_on = 0)
-    AI_STEP(PrTick(), "PRESSURE off", g_pr_on = 0; g_pr_bonus = 0)
-    AI_STEP(StTick(), "FLANK off", g_st_on = 0)
-    AI_STEP(LdTick(), "LEDGE off", g_ld_on = 0; memset((void*)g_ld_l, 0, sizeof g_ld_l))
-    AI_STEP(UsTick(), "UNSTICK off", g_us_on = 0; memset((void*)g_us_l, 0, sizeof g_us_l))
-    AI_STEP(CtTick(), "CLIP check off", g_sc_open = 0)
-    AI_STEP(PqTick(), "PURSUIT off", g_pq_enable = 0; memset((void*)g_pq_sel, 0, sizeof g_pq_sel))
-    AI_STEP(IfTick(), "IFRAME off", g_if_on = 0; g_if_safe = 0)
-    AI_STEP(SpTick(), "SPINPUNISH off", g_sp_on = 0; g_ga_free_c = 0)
+    AI_STEP(AqTick(), "AGG", g_aq_on = 0)
+    AI_STEP(DaTick(), "DEFLECT", g_da_on = 0)
+    AI_STEP(TpTick(), "TEMPO", g_tp_on = 0; g_tp_ext = 0)
+    AI_STEP(RpnTick(), "READPUNISH", g_rpn_on = 0)
+    AI_STEP(ReTick(), "REPEAT", g_re_on = 0)
+    AI_STEP(PrTick(), "PRESSURE", g_pr_on = 0; g_pr_bonus = 0)
+    AI_STEP(StTick(), "FLANK", g_st_on = 0)
+    AI_STEP(LdTick(), "LEDGE", g_ld_on = 0; memset((void*)g_ld_l, 0, sizeof g_ld_l))
+    AI_STEP(UsTick(), "UNSTICK", g_us_on = 0; memset((void*)g_us_l, 0, sizeof g_us_l))
+    AI_STEP(CtTick(), "CLIP check", g_sc_open = 0)
+    AI_STEP(PqTick(), "PURSUIT", g_pq_enable = 0; memset((void*)g_pq_sel, 0, sizeof g_pq_sel))
+    AI_STEP(IfTick(), "IFRAME", g_if_on = 0; g_if_safe = 0)
+    AI_STEP(SpTick(), "SPINPUNISH", g_sp_on = 0; g_ga_free_c = 0)
     AI_STEP(SlotTick(), "GROUPAI slots", InterlockedIncrement(&g_ga_n_fault))
-    AI_STEP(BoTick(), "BREAKOFF off", g_bo_on = 0)
+    AI_STEP(BoTick(), "BREAKOFF", g_bo_on = 0)
     AI_STEP(RestTick(), "REST", (void)0)
     g_dlc_shut = N3DlcShutBits();
-    AI_STEP(ElTick(), "ELITE spawns off", g_el_camps = 0; g_elq_n = 0; g_el_cur_camp = -1)
-    AI_STEP(TeTick(), "ENTRANCE test off", g_te_on = 0)
-    AI_STEP(WsTick(), "WAVES test off", g_ws.on = 0)
-    AI_STEP(AbTick(), "AMBUSH off", g_ab_on = 0)
-    AI_STEP(AsTick(), "AMBUSH sites off", g_te_on = 0)
+    AI_STEP(ElTick(), "ELITE spawns", g_el_camps = 0; g_elq_n = 0; g_el_cur_camp = -1)
+    AI_STEP(TeTick(), "ENTRANCE test", g_te_on = 0)
+    AI_STEP(WsTick(), "WAVES test", g_ws.on = 0)
+    AI_STEP(AbTick(), "AMBUSH", g_ab_on = 0)
+    AI_STEP(AsTick(), "AMBUSH sites", g_te_on = 0)
     AI_STEP(KrTick(), "KIREGEN", InterlockedIncrement(&g_kr_n_fault))
     RxFrame(0); QueryPerformanceCounter(&t1); AiCost(t1.QuadPart - t0.QuadPart);
 }

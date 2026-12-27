@@ -396,7 +396,6 @@ rows that say "Saved."). Frame generation is status-only: the mod never changes 
 | `Nioh3BossRematch_favorites.txt` | BossRematch | beside the `.asi` | Menu favourites. |
 | `Nioh3Diagnostics_mlp.csv`, `Nioh3EngineFix_cbvtrace.bin` | Diagnostics (`_mlp.csv`), EngineFix (`_cbvtrace.bin`) profiling | beside the `.asi` | Only with the matching `[Profiler]` / `[Debug]` switches. |
 | `Nioh3EngineFix_pj\` | EngineFix PSO journal | beside the `.asi` | Learned pipelines, `[Patches]` PJ and PJH (on by default). |
-| `Nioh3ModEvents.jsonl` | none | - | Referenced as a tail source by crash/report code but **no mod writes it** (see the comment in `crashupload.cpp`); do not rely on it. |
 
 Named pipes (all local only, off by default) are for scripted tests:
 `\\.\pipe\nioh3vpad` (TestKit's virtual pad, `mod/tools/testkit`) and `\\.\pipe\nioh3bossrematch` (`[Remote] Pipe = 1` in BossRematch).

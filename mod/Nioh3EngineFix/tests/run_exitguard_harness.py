@@ -16,6 +16,8 @@ DUMPS = sys.argv[1:] or [
     r"D:\nioh3-re\exe-dlc2-day1\Nioh3.dump.exe",
     r"D:\nioh3-re\exe-baseline-pre-dlc2-e22c4a63\Nioh3.dump.exe",
 ]
+if not sys.argv[1:] and os.path.exists(r"D:\nioh3-re\exe-dlc3-30101\Nioh3.dump.exe"):
+    DUMPS.insert(0, r"D:\nioh3-re\exe-dlc3-30101\Nioh3.dump.exe")
 missing = [d for d in DUMPS if not os.path.exists(d)]
 if missing:
     sys.exit("dump missing: " + ", ".join(missing))

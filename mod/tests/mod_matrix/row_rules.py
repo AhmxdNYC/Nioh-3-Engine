@@ -14,7 +14,6 @@ HUD_ROW = {
     "FrameMeter": ("Frame Meter",),                # the same
     "AttackNames": ("Attack names",),              # the same
     "ComboTrials": ("Combo Trials",),              # the same
-    "CombatFlow": ("Weapon slots",),               # the same
     "BossRush": ("Boss Rush HUD",),                # the same
     "Roguelike": ("Roguelike HUD", "Boss run HUD"),  # the same; it has two, one for each way to play
 }

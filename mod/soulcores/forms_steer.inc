@@ -672,8 +672,8 @@ WORD PickPadButtons() {
     for (DWORD u = 0; u < 4; ++u) if (f(u, &st) == 0) return st.buttons;
     return PadButtons(nullptr, nullptr);  // #81425: import sees no pad: the export path (Proton / real pad) decides
 }
-// pc #97485: EngineFix's PadDebug row asks whether FormBlockPad is hiding the pad from the game right now (same test as HkFormBlockPad).
-extern "C" __declspec(dllexport) int Nioh3SoulCores_PadBlockActive() {
+// Is FormBlockPad hiding the pad from the game right now? (same test as HkFormBlockPad)
+static int PadBlockActive() {
     return g_fbActive.load(std::memory_order_relaxed) && GetTickCount64() - g_fbSince.load(std::memory_order_relaxed) < 30000 ? 1 : 0;
 }
 // The GameState tool holds "the player is in a form" (shared/abi/gamestate_abi.h, form_set): whoever wants to know asks it, not us.
@@ -681,7 +681,7 @@ extern "C" __declspec(dllexport) int Nioh3SoulCores_PadBlockActive() {
 extern "C" void ScFormTick(void) {
     static ULONGLONG last = 0;
     static int was = 0;
-    const int on = Nioh3SoulCores_PadBlockActive();
+    const int on = PadBlockActive();
     const ULONGLONG now = GetTickCount64();
     if (on == was && (!on || now - last < N3GS_FORM_REFRESH_MS)) return;
     const N3GameStateApi* t = static_cast<const N3GameStateApi*>(N3ToolGet(N3_GAMESTATE_SVC, 2, nullptr));

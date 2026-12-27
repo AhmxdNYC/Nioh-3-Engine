@@ -36,7 +36,8 @@
 #include "../common/frame_probe.h"
 #include "../common/negki_meter.h"
 #include "../common/ap_track_calc.h"
-#include "../shared/sm_abi.h"         // StyleMeterApi / SmTmtmCfg (Training's by-name forwarders)
+#include "../common/pad_poll.h"
+#include "../common/tmtm.h"
 #include "../shared/meter_onoff_calc.h"
 #include "../common/own_ini.h"        // its own Nioh3StyleMeter.ini next to the DLL
 // Own settings file (tools batch B, user rule 2): Mods\StyleMeter\Nioh3StyleMeter.ini: [StyleMeter], its copy of
@@ -57,7 +58,6 @@ static void SmIniPathOwn(char ini[MAX_PATH]) {
 #include "../common/ef_svc.h"  // the overlay service (batch D)
 #include "../common/game_menu.h"  // the GameState tool: is a game menu open
 #include "../style_meter/sm_pages.h"   // "page.StyleMeter": Best scores in the Style Meter's own tab (Page Provider)
-#include "../shared/meter_onoff_abi.h"  // Nioh3StyleMeter_SetOn (Mods page)
 #include "../shared/abi/n3svc.h"
 #include "../common/fight_clock.h"
 #include "../shared/abi/frames_abi.h"
@@ -288,34 +288,8 @@ static void SmCoreTick(void* ctx) {  // Core tick (game thread, every frame): wh
 }
 
 // ---- exports ----
-// Training's Nioh3Training_Style* / Score* forwarders and Boss Rematch's Player page resolve this table by name (shared/sm_abi.h).
-static StyleMeterApi g_sm_api;
-__declspec(dllexport) StyleMeterApi* Nioh3StyleMeter_GetApi(void) {
-    g_sm_api.version = N3_STYLEMETER_VERSION;
-    g_sm_api.LoadIni = SmLoadIni;
-    g_sm_api.IniPoll = SmIniPoll;
-    g_sm_api.Capture = SmCapture;
-    g_sm_api.Feed = SmFeed;
-    g_sm_api.HpEvent = SmHpEvent;
-    g_sm_api.KiEvent = SmKiEvent;
-    g_sm_api.WeaponSlot = SmWeaponSlot;
-    g_sm_api.ScoreBosses = Nioh3Training_ScoreBosses;
-    g_sm_api.ScoreBoss = Nioh3Training_ScoreBoss;
-    g_sm_api.ScoreText = Nioh3Training_ScoreText;
-    g_sm_api.ScoreShowCard = Nioh3Training_ScoreShowCard;
-    g_sm_api.ScoreDelete = Nioh3Training_ScoreDelete;
-    g_sm_api.StyleKeys = Nioh3Training_StyleKeys;
-    g_sm_api.StyleGet = Nioh3Training_StyleGet;
-    g_sm_api.StyleSet = Nioh3Training_StyleSet;
-    return &g_sm_api;
-}
-__declspec(dllexport) int Nioh3StyleMeter_StyleKeys(void) { return Nioh3Training_StyleKeys(); }
-__declspec(dllexport) int Nioh3StyleMeter_StyleGet(int what) { return Nioh3Training_StyleGet(what); }
-__declspec(dllexport) int Nioh3StyleMeter_StyleSet(int what, int value) { return Nioh3Training_StyleSet(what, value); }
-__declspec(dllexport) int Nioh3StyleMeter_WeaponSlot(void) { return SmWeaponSlot(); }  // Training's player log (-1 = unknown)
 
 // Live on/off (v3 Core): [Mods] StyleMeter is the one switch.
-__declspec(dllexport) int Nioh3StyleMeter_SetOn(int want) { const int v = SmSetOn(want); SmNeedUpdate(); return v; }
 // "stylemeter" service (shared/abi/stylemeter_abi.h): the recent boss fight grades and the card's grading rules. Boss Rush's end card reads
 // the run's fights and its rank here, Training on or off.
 static int SmRankNow(void) { return g_cfg_sm ? (int)g_sm_rank_now : -1; }

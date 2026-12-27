@@ -1,23 +1,11 @@
 {
  "allowed": {
-  "boss_rematch": [
-   "controller_features.h",
-   "menu_navigation.h",
-   "n3engine/src/core_api.h",
-   "rematch_menu_bridge.h",
-   "settings/model.h",
-   "settings/store.h"
-  ],
   "common": [
    "n3engine/src/core_api.h"
   ],
   "crash_guards": [
    "nioh3enginefix/src/patcher.h",
    "nioh3enginefix/src/patches_gen.h"
-  ],
-  "input": [
-   "perf/gpuopt_hooks.h",
-   "perf/lever.h"
   ],
   "loading": [
    "nioh3enginefix/src/cpufix_flip_keys.h",
@@ -60,7 +48,6 @@
    "perf/gpuopt_hooks.h",
    "perf/gridfast.h",
    "perf/kicklimit.h",
-   "perf/kids_micro.h",
    "perf/lever.h",
    "perf/meshflags.h",
    "perf/meshletwait.h",
@@ -79,14 +66,11 @@
    "perf/vfxlatch.h",
    "perf/vrs_limits.h",
    "perf/vrs_menu.h",
-   "practice/practice_stats.h",
    "settings/model.h"
   ],
   "perf": [
    "n3engine/src/core_api.h",
    "nioh3enginefix/src/cpufix_flip_keys.h",
-   "nioh3enginefix/src/dxbcpatch.h",
-   "nioh3enginefix/src/ktgl_tokens.h",
    "nioh3enginefix/src/menu_shipped_defaults.h",
    "nioh3enginefix/src/particlepatch.h",
    "nioh3enginefix/src/patch_defaults.h",

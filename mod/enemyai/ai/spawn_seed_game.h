@@ -62,7 +62,7 @@ static int SdPrime0(int owner, int hum, int yok, int dist, int waited, ULONGLONG
         const int g = tab >= 0 ? SdFind(tab, owner) : -1; SdAns one; const SdAns* a = g >= 0 ? &g_sd_ans[g] : &one; int k;
         if (g >= 0) { const SdGroup* t = &kSdGroup[g]; k = t->h && (hN || !t->y); if (t->h && t->y && !hN && dist > g_el_min + 1500 && !waited) return -1; }   // a mixed group: its humans may still be loading in
         else if (g_sd_map >= 0 && SdKnown(owner)) { k = 0; memset(&one, 0, sizeof one); }   // the game puts nobody there in this mission: nothing, for everybody
-        else { k = ElAddsKind(1, hum, yok, 1) == 1; const int n = owner < EL_NCAMP ? kElCamp[owner].records : kElPocket[owner - EL_NCAMP].size; if (!SdPools()) return -1; SdGroupAns(g_sd_seed, 0, CurWorld(), owner, n, k ? n : 0, k ? 0 : n, 2, 1, 5, 0, 0, &g_sd_pool[owner * 2], &one); }   // not in the tables: from the group alone
+        else { k = ElAddsKind(1, hum, yok, 1) == 1; const int n = owner < EL_NCAMP ? kElCamp[owner].records : kElPocket[owner - EL_NCAMP].size; if (!SdPools()) return -1; SdGroupAns(g_sd_seed, 0, CurWorld(), owner, n, k ? n : 0, k ? 0 : n, 2, 1, 5, 0, 0, &g_sd_pool[owner * 2], 0, 0, 1, &one); }   // not in the tables: from the group alone
         src = SD_SRC_WORLD; w.kind = k ? 1 : 2; w.na = a->na[k]; w.nl = a->nl[k]; w.nb = k ? a->nb : 0; plan = a->plan[k]; sig = a->sig[k]; SdKeys(a->a[k], w.na, w.a); SdKeys(a->b, w.nb, w.b); }
     if (!src) return 0;
     if (src == SD_SRC_WORLD && !base && AbThin(x, z)) { if (w.na > 1) { w.na = 1; w.nl = 0; } if (w.nb && (SdMix(g_sd_seed ^ (uint64_t)owner * 0x9E37ull) & 1)) w.nb = 0; else if (w.nb > 1) w.nb = 1; }   // an ambush waits beside it (ambush.h); the zones come from the same code
@@ -73,7 +73,7 @@ static int SdPrime0(int owner, int hum, int yok, int dist, int waited, ULONGLONG
     if (e && e->src && e->used) return 1;
     PsRec* r = PsPut(g_ps_place, owner, x, z, base, PS_ADDS, w.kind, w.a, w.na, now); if (!r) return 0; r->nl = (uint8_t)w.nl; PsPut(g_ps_place, owner, x, z, base, PS_BOSS, w.kind, w.b, w.nb, now);
     r->used = r->fresh = 0; r->src = (uint8_t)src; r->ok = w.kind == 1 ? hN > 0 : !hN && yN > 0; r->tab = (uint8_t)(tab < 0 ? SD_NOTAB : tab);
-    { SdEnc q = w; char s[96]; SdSay(&q, s, sizeof s); ElLog("SEED %s %d (table %d, %d of its human(s) and %d yokai alive): %s says %s%s%s", owner < EL_NCAMP ? "camp" : "pocket", owner < EL_NCAMP ? owner : owner - EL_NCAMP, tab, hN, yN, src == SD_SRC_PIN ? "a saved encounter" : "the world code", s[0] ? s : "nothing", plan ? ", PLAN " : "", !plan ? "" : sig ? kPlSig[sig - 1].name : kPlPlan[plan]); }
+    { SdEnc q = w; char s[96]; SdSay(&q, s, sizeof s); ElLog("SEED %s %d (table %d, %d of its human(s) and %d yokai alive): %s says %s%s%s", owner < EL_NCAMP ? "camp" : "pocket", owner < EL_NCAMP ? owner : owner - EL_NCAMP, tab, hN, yN, src == SD_SRC_PIN ? "a saved encounter" : "the world code", s[0] ? s : "nothing", plan ? ", PLAN " : "", !plan ? "" : sig ? PlSigName(sig) : kPlPlan[plan]); }
     return 1;
 }
 static int SdPrime(int owner, int hum, int yok, int dist, ULONGLONG now) {   if (owner >= EL_NCAMP + EL_NPOCKET) return 0;   /* found_groups.h: no code knows it */ // -1 for 6 s at the most (its humans never come, only strangers stand there): then the answer, or the normal roll

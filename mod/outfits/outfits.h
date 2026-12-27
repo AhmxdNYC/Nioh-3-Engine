@@ -24,6 +24,7 @@ inline Outfit g_list[kMaxOutfits];
 inline Unsafe g_unsafe;  // "unsafe" looks from shrine-outfits.tsv: items with one are never worn
 inline int g_count = 0;
 inline const char* g_hidden = "";  // why the game does not show the outfits that are on, "" = it does (then g_list is empty)
+inline bool g_stale = false;        // outfits are on, and a game update is why the game does not show them
 inline bool g_unbuilt = false;      // nothing is on here, but nothing was built for the game either (a new install that kept its outfits)
 inline Saved g_saved;
 inline bool g_savedLoaded = false;
@@ -108,6 +109,7 @@ inline void Refresh() {
     g_count = ParseList(txt.c_str(), g_list, kMaxOutfits, &g_unsafe);
     const char* const was = g_hidden;
     g_hidden = g_count && !shown.outfits ? shown.why : "";
+    g_stale = g_hidden[0] && shown.stale;
     g_unbuilt = !g_count && !shown.outfits;
     const int listed = g_count;
     if (g_hidden[0]) g_count = 0;

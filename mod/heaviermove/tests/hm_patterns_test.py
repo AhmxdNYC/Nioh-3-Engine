@@ -26,7 +26,7 @@ SITES = dict(re.findall(r'\{"(\w+)", "([0-9A-F? ]+)"\}', TEXT))
 DEF = {k: int(v, 0) for k, v in re.findall(r"#define (HM_\w+) (0x[0-9A-F]+|\d+)\b", TEXT)}
 OWNER = re.search(r'#define HM_OWNER_CALL "([0-9A-F? ]+)"', TEXT)[1]
 HEAD = bytes.fromhex("488BC448895808")  # mov rax,rsp; mov [rax+8],rbx
-KNOWN = {"3.00.02": 0x1834E8, "3.00.01": 0x1834E8, "2.02": 0x66C65C}
+KNOWN = {"3.01.01": 0x1834E8, "3.00.02": 0x1834E8, "3.00.01": 0x1834E8, "2.02": 0x66C65C}
 check = ab.check
 
 

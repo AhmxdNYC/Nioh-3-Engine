@@ -160,13 +160,13 @@ inline bool IsIatCall(const uint8_t* p, uintptr_t iat) {
 }
 
 // Points the call at p to `thunk`: len 5 = "E8 rel32" (over an E8), len 6 = "E8 rel32; nop" (over an FF 15; the call returns to
-// the nop, then p+6 as before). 0 ok; 2 when the thunk is null, out of rel32 reach, or the write was not atomic.
+// the nop, then p+6 as before). 0 ok; 2 when the thunk is null, out of rel32 reach, or the bytes could not be written safely.
 inline int CallSite(uint8_t* p, const uint8_t* thunk, size_t len) {
     if (!thunk || !RelFits(p + 5, thunk)) return 2;
     uint8_t nb[6] = {0xE8, 0, 0, 0, 0, 0x90};
     const int32_t nrel = (int32_t)((intptr_t)thunk - (intptr_t)(p + 5));
     memcpy(nb + 1, &nrel, 4);
-    return codepatch::Patch(p, nb, len) ? 0 : 2;
+    return codepatch::PatchOrFreeze(p, nb, len) ? 0 : 2;  // game 3.01.01 has read site 1FD9CA3 at byte 15 of its 16: no single write fits there
 }
 
 // FF 15 [iat] at p -> E8 KeepVolatilesThunk(hook, stackArgs) + nop (was readprobe HookIatCall; readfix's open/close hooks and
