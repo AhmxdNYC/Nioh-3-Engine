@@ -85,10 +85,13 @@ def linux_native_forge() -> "pathlib.Path | None":
 
 def old_linux_files() -> list:
     """(source file, name in the archive) of the old Linux app, without its native build."""
+    import gen_modules
     src_root = ROOT / "launcher" / "shrine"
+    shipped = ROOT / "release" / "dist" / "mod-forge" / "shipped_mods.py"  # what we ship, from the mods' manifests of now
+    gen_modules.write_forge("py", shipped)
     return [(p if isinstance(p, pathlib.Path) else src_root / p, name) for p, name in (
         ("rules.json", "Nioh3-Mod-Forge-Linux/rules.json"),
-        ("catalog.json", "Nioh3-Mod-Forge-Linux/catalog.json"),
+        (ROOT / "mod" / "settings" / "catalog.json", "Nioh3-Mod-Forge-Linux/catalog.json"),
         ("clash.py", "Nioh3-Mod-Forge-Linux/clash.py"),
         ("modcoexist.py", "Nioh3-Mod-Forge-Linux/modcoexist.py"),
         ("linux/shrine_lib.py", "Nioh3-Mod-Forge-Linux/linux/shrine_lib.py"),
@@ -98,6 +101,7 @@ def old_linux_files() -> list:
         ("linux/outfit_origin.py", "Nioh3-Mod-Forge-Linux/linux/outfit_origin.py"),
         ("linux/forge_layout.py", "Nioh3-Mod-Forge-Linux/linux/forge_layout.py"),
         ("linux/mod_catalog.py", "Nioh3-Mod-Forge-Linux/linux/mod_catalog.py"),
+        (shipped, "Nioh3-Mod-Forge-Linux/linux/shipped_mods.py"),
         (ROOT / "release" / "engine_layout.py", "Nioh3-Mod-Forge-Linux/linux/engine_layout.py"),
         ("linux/shrine_settings.py", "Nioh3-Mod-Forge-Linux/linux/shrine_settings.py"),
         ("linux/shrine_keybinds.py", "Nioh3-Mod-Forge-Linux/linux/shrine_keybinds.py"),
@@ -125,11 +129,6 @@ def build_linux_mod_forge_tarball() -> bytes:
     src_root = ROOT / "launcher" / "shrine"
     if not (src_root / "linux" / "shrine_tk.py").is_file():
         return b""
-    # Audit M4: the Linux Forge's catalog.json must be the game's catalog (mod/settings/generate_catalog.py writes it).
-    game_catalog = ROOT / "mod" / "settings" / "catalog.json"
-    if game_catalog.is_file() and game_catalog.read_bytes() != (src_root / "catalog.json").read_bytes():
-        raise SystemExit("launcher/shrine/catalog.json differs from mod/settings/catalog.json; "
-                         "run: py -I mod/settings/generate_catalog.py")
     files_to_pack = old_linux_files()
     native = linux_native_forge()
     if native is not None:

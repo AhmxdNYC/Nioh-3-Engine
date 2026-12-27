@@ -126,12 +126,12 @@ inline bool CardCan(int def, uint32_t can) {  // does this game version do what 
 
 // ---- the words ----
 inline const char* CardWords(int def, int rank) { const int k = n3run::PickIndex(DefAt(def).key); return k < 0 ? DefAt(def).text : n3run::PickRoomText(k, rank - 1); }  // what the card says at this rank
-inline const char* RewardText(const Offer& o) { return o.item.kind == kItStat ? "" : o.item.kind == kItCard && o.item.rank > 1 && o.item.def >= 0 ? CardWords(o.item.def, o.item.rank) : o.item.text; }
+inline const char* RewardText(const Offer& o) { return BigIs(o.id) ? o.item.text : o.item.kind == kItStat ? "" : o.item.kind == kItCard && o.item.rank > 1 && o.item.def >= 0 ? CardWords(o.item.def, o.item.rank) : o.item.text; }
 inline const char* KindWord(const Item& t) {  // what sort of thing it is, for the front of its name; "" = the name says it
     switch (t.kind) {
         case kItWeapon: return std::strstr(t.name, WeaponName(t.weapon)) || std::strstr(t.name, "Hoko") ? "" : WeaponName(t.weapon);
         case kItArmour: return "Armour"; case kItArt: return "Martial Art"; case kItTool: return "Ninjutsu"; case kItTalisman: return "Talisman"; case kItCore: return "Soul Core"; case kItSkill: return "Skill";
-        case kItCard: return "Card"; case kItAccessory: return "Accessory"; case kItRanged: return t.gameId == 0x10C9 ? "Matchlock" : t.gameId == 0x1A69 ? "Hand Cannon" : "Bow";
+        case kItAccessory: return "Accessory"; case kItRanged: return t.gameId == 0x10C9 ? "Matchlock" : t.gameId == 0x1A69 ? "Hand Cannon" : "Bow";
         case kItTrait: return std::strstr(t.name, "Training") ? "" : "Training"; default: return "";
     }
 }
@@ -141,6 +141,7 @@ inline int ThingName(const Item& t, char* out, int cap) {  // "Soul Core: Enki",
     return snprintf(out, (size_t)cap, "%s%s%.*s", k, k[0] ? ": " : "", (int)(off ? n - m : n), t.name);
 }
 inline void RewardName(const Offer& o, char* out, int cap) {
+    if (o.id >= kOffBig + kBigArmour) { const char* const front = o.id == kOffBig + kBigArmour ? "Armour" : o.id == kOffBig + kBigPower ? "Your power, stronger" : o.id >= kOffBig + kBigSecond ? "Second weapon" : ""; snprintf(out, (size_t)cap, "%s%s%s", front, front[0] ? ": " : "", o.id >= kOffBig + kBigSecond ? WeaponName(o.item.weapon) : o.item.name); return; }
     if (o.item.kind == kItStat) snprintf(out, (size_t)cap, "%s +%d", o.item.name, (int)o.item.amount);
     else if (o.op == kOpRaise && o.item.kind != kItWeapon && o.item.kind != kItArmour) { const int n = ThingName(o.item, out, cap); if (n > 0 && n < cap) snprintf(out + n, (size_t)(cap - n), ", rank %d", (int)o.item.rank); }
     else ThingName(o.item, out, cap);
@@ -172,18 +173,21 @@ inline n3run::PickFace DoorFace(const Run& r, int door, const Combos& c) {  // t
     f.kind = d.room.type == kNormal ? n3run::kPkBuff : d.room.type == kElite ? n3run::kPkDeal : n3run::kPkCurse;
     RoomTitle(d.room, t, sizeof t); snprintf(f.tag, sizeof f.tag, "%.31s", t);
     RoomCount(d.room, f.right, sizeof f.right);
-    f.icon = IconOf(o.item);
+    f.icon = o.id == kOffBig + kBigPower ? PowerAt(r.power).icon : o.id == kOffBig + kBigKi ? (int)n3run::kIcPulse : IconOf(o.item);
     int k = 0;
     if (o.makes >= 0) k = snprintf(f.foot, sizeof f.foot, "Makes %.39s", DefAt(o.makes).name);
     else if (o.partner >= 0) k = snprintf(f.foot, sizeof f.foot, "Works with %.39s", PartnerName(r, o.partner));
     if (d.nRewards > 1) {
         RewardName(d.reward[1], t, sizeof t);
-        if (k && k + 7 + (int)std::strlen(t) > 44) k = 0;  // keep 720p footer uncut: second reward wins over partner hint
-        snprintf(f.foot + k, sizeof f.foot - (size_t)k, "%s %.47s", k ? ". Also" : "Also", t);
+        if (k && k + 15 + (int)std::strlen(t) > 44) k = 0;  // keep 720p footer uncut: second reward wins over partner hint
+        snprintf(f.foot + k, sizeof f.foot - (size_t)k, "%sYou also get %.47s", k ? ". " : "", t);
     }
     RewardName(o, t, sizeof t); snprintf(f.name, sizeof f.name, "%s", t);
-    if (o.item.kind == kItStat) snprintf(f.text, sizeof f.text, "From %d to %d.", r.stat[o.item.stat], r.stat[o.item.stat] + (int)o.item.amount);
-    else if (o.op == kOpRaise && (o.item.kind == kItWeapon || o.item.kind == kItArmour)) snprintf(f.text, sizeof f.text, "Now level %d, then %d. %.66s", (int)Within(o.item.kind == kItArmour ? r.armour[o.item.slot].level : Arm(r, ArmOf(o.item)).level, 1, kGearTop), (int)Within(o.item.level, 1, kGearTop), RewardText(o));
+    if (o.id == kOffBig + kBigPower || o.item.kind == kItCard) snprintf(f.say, sizeof f.say, "%s", o.item.kind == kItCard ? n3run::PickPlain(o.item.key) : PowerAt(r.power).say);
+    if (o.id >= kOffBig + kBigSecond) snprintf(f.text, sizeof f.text, "Level %d, beside your %s (level %d). %.50s", (int)Within(o.item.level, 1, kGearTop), WeaponName(r.weapon[StyleOf(o.item.weapon)].weapon), (int)r.weapon[StyleOf(o.item.weapon)].level, o.item.text);
+    else if (o.id >= kOffBig + kBigArmour) snprintf(f.text, sizeof f.text, "%.95s", o.item.text);
+    else if (o.item.kind == kItStat) snprintf(f.text, sizeof f.text, "From %d to %d.", r.stat[o.item.stat], r.stat[o.item.stat] + (int)o.item.amount);
+    else if (o.op == kOpRaise && (o.item.kind == kItWeapon || o.item.kind == kItArmour)) snprintf(f.text, sizeof f.text, "Level %d -> %d. %.66s", (int)Within(o.item.kind == kItArmour ? r.armour[o.item.slot].level : Arm(r, ArmOf(o.item)).level, 1, kGearTop), (int)Within(o.item.level, 1, kGearTop), RewardText(o));
     else if (o.item.kind == kItWeapon || o.item.kind == kItArmour) snprintf(f.text, sizeof f.text, "Level %d. %.70s", (int)Within(o.item.level, 1, kGearTop), RewardText(o));
     else {  // the title names the kind already
         const char* s = RewardText(o); const char* const word = KindWord(o.item); const size_t n = std::strlen(word); const bool twice = n && !std::strncmp(s, word, n) && s[n] == ':';
@@ -201,12 +205,12 @@ inline void DoorLine(const Run& r, int door, const Combos& c, char* out, int cap
     for (int i = 0; i < d.nRewards; ++i) {
         const Item& a = d.reward[i].item; if (a.kind != kItArt) continue;
         const char *const on = i ? ComboOf(c, a.skillId) : "", *const o = OverOf(c, a.skillId);  // the first one's buttons stand in its row
-        if (on[0] && k > 0 && k < cap) k += snprintf(out + k, (size_t)(cap - k), "%s %s.", out[k - 1] == '.' ? "" : ".", on);
-        if (o[0] && k > 0 && k < cap) k += snprintf(out + k, (size_t)(cap - k), " %s takes the button of %s.", a.name, o);
+        if (on[0] && k > 0 && k + (int)std::strlen(on) + 8 < cap) k += snprintf(out + k, (size_t)(cap - k), "%s %s.", out[k - 1] == '.' ? "" : ".", on);
+        if (o[0] && k > 0 && k + (int)(std::strlen(o) + std::strlen(a.name)) + 28 < cap) k += snprintf(out + k, (size_t)(cap - k), " %s takes the button of %s.", a.name, o);
     }
-    if (d.dropKind != kItNone && k > 0 && k + 15 < cap && k < 165) {
-        const char* drop = d.dropKind == kItWeapon ? "Weapon" : d.dropHeavy ? (k < 150 ? "Heavy armour" : "Heavy") : (k < 150 ? "Light armour" : "Light");
-        k += snprintf(out + k, (size_t)(cap - k), "%s Drop: %s.", out[k - 1] == '.' ? "" : ".", drop);
+    if (d.dropKind != kItNone && k > 0 && k + 42 < cap && k < 165) {  // nobody drops anything: the choice "Take or keep" comes when the room is won
+        const char* gear = d.dropKind == kItWeapon ? "a weapon" : d.dropHeavy ? "heavy armour" : "light armour";
+        k += snprintf(out + k, (size_t)(cap - k), "%s After the room: %s%s.", out[k - 1] == '.' ? "" : ".", gear, k < 140 ? " to choose" : "");
     }
 }
 inline void BossLine(const Run& r, char* out, int cap) {  // the boss of this loop is known from its start

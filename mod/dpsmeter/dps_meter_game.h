@@ -127,7 +127,7 @@ static void DpsTick(void) {
     InterlockedIncrement(&g_dps_ver);
     if (!g_dps_thread && InterlockedExchange(&g_dps_thread, 1) == 0) { HANDLE t = CreateThread(0, 0, DpsThread, 0, 0, 0); if (t) CloseHandle(t); else Log("DPS METER: draw thread failed (%lu)", GetLastError()); }
 }
-// human 2026-12-19: live on/off from the Mods page (Nioh3DpsMeter_SetOn, shared/meter_onoff_abi.h). want 1 / 0 / -1 flip / -2 query.
+// human 2026-12-19: live on/off from the Mods page (Nioh3Mod_SetEnabled). want 1 / 0 / -1 flip / -2 query.
 // This session only: [Mods] DpsMeter (written by the Mods page / Mod Forge) is the switch that persists.
 static int DpsSetOn(int want) {
     if (g_dps_sess < 0) { if (want == -2) return (int)g_dps_on; g_dps_sess = g_dps_on ? 1 : 0; }
@@ -135,22 +135,6 @@ static int DpsSetOn(int want) {
     InterlockedExchange(&g_dps_on, v);
     if (v != was) { Log("DPS METER: %s (Mods page, this session)", v ? "on" : "off"); InterlockedIncrement(&g_dps_ver); }
     return v;
-}
-N3T_API int Nioh3Training_DpsGet(void) { return (int)g_dps_on; }
-N3T_API int Nioh3Training_DpsSet(int on) { return DpsSetOn(on ? 1 : 0); }  // no menu row uses it any more; live only (old callers)
-// human 2026-12-10 DPS timer: seconds of a fixed-length DPS test (0 = off). Menu Player > "DPS timer" cycles Off / 10 / 30 / 60 / 120 s.
-N3T_API int Nioh3Training_DpsTimerGet(void) { return g_dps.timerMs / 1000; }
-N3T_API int Nioh3Training_DpsTimerSet(int sec) {
-    if (sec < 0 || sec > 600) sec = 0;
-    AcquireSRWLockExclusive(&g_dps_lock);
-    DpsSetTimer(&g_dps, sec * 1000);
-    DpsEnd(&g_dps); g_dps.timedDone = 0;  // a running fight / test ends; the next hit starts with the new setting
-    ReleaseSRWLockExclusive(&g_dps_lock);
-    char b[16]; snprintf(b, sizeof b, "%d", sec);
-    if (g_dps_ini[0]) WritePrivateProfileStringA("DpsMeter", "TimerSec", b, g_dps_ini);
-    InterlockedIncrement(&g_dps_ver);
-    Log("DPS METER: timer %d s (mod menu)", sec);
-    return sec;
 }
 #define DPS_KEY RGB(255, 0, 255)
 static int g_dps_W, g_dps_H, g_dps_aside;  // aside: shown beside the menu (panel_beside.h). Up / down still moves it at once, left / right as soon as its place is free

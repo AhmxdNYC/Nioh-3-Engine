@@ -91,8 +91,11 @@ typedef struct { uint32_t rec, hash, off, len; } RnMask;
 enum { RN_MASKS = 512, RN_MASK_BYTES = 4096 };
 // What the game itself changes whenever a character is loaded. Test of 12-25 on 3.00.02: a plain start of the game and Continue changes the very same 57 of
 // 93843 records as the way back from a run. 52 of them are lists in another order (RnReordered), two are clocks (RnLearn finds them), two belong to the
-// item numbers (RnNumbers), and this one is drawn anew. What moves only when he had walked on before the save: RnStood. By record hash; off / len as in RnMask, len 0 = the whole record.
-static const RnMask kRnLoad[] = {{0, 0xFB6A4334, 4, 4}};  // {8, then eight pairs 1, id}: only the first pair
+// item numbers (the counter: RnNumbers, the uses below), and the first one here is drawn anew. What moves only when he had walked on before the save: RnStood. By record hash; off / len as in RnMask, len 0 = the whole record.
+// BBFB81A6 is the list of soul core uses (200 places). The game empties it and builds it anew from the equipped soul cores at every world start (3.00.02:
+// 24BC164 -> 71B170, common/player_refill_calc.h cores()), so what a save says about it never counts: it comes back full. Seen on 12-26: one use was spent
+// before the run, the load gave it back, and he was taken for somebody else. The soul cores themselves stand in other records and count as before
+static const RnMask kRnLoad[] = {{0, 0xFB6A4334, 4, 4}, {0, 0xBBFB81A6, 0, 0}};  // the first: {8, then eight pairs 1, id}: only the first pair
 static int RnMayLoad(const RnMask* load, int n, uint32_t hash, uint32_t off) {
     for (int i = 0; i < n; ++i) if (load[i].hash && load[i].hash == hash && (!load[i].len || (off >= load[i].off && off - load[i].off < load[i].len))) return 1;
     return 0;
@@ -126,24 +129,42 @@ static int RnReordered(const uint8_t* a, const uint8_t* b, uint32_t size) {
     free(v);
     return ok && n > 1;
 }
-// Item numbers: a load gives the carried items new ones, counted on from the number in the save. The counter may only go up, and an item's new number must be
-// one given out since: from the file's counter on, below the new one. Everything else about the item still counts
-enum { RN_NUM_COUNTER = 0x7BF6F8B4, RN_NUM_ITEMS = (int)0xBBFB81A6, RN_ITEM = 232, RN_ITEM_NUM = 0x28 };
+// Item numbers: a world start makes new items (the uses above), and each gets a number, counted on from the one in the save. The counter may only go up
+enum { RN_NUM_COUNTER = 0x7BF6F8B4, RN_ITEM = 232, RN_ITEM_NUM = 0x28 };
 static uint64_t RnCounter(const uint8_t* s) {  // 0 = none
     uint32_t pos = N3SV_RECS; RnRec r; uint64_t v = 0;
     while (RnNext(s, &pos, &r) == 1) if (r.hash == (uint32_t)RN_NUM_COUNTER) { if (r.size == 8) memcpy(&v, s + r.at, 8); break; }
     return v;
 }
-static int RnNumbers(uint32_t hash, const uint8_t* a, const uint8_t* b, uint32_t size, uint64_t from, uint64_t to) {
-    if (!from || to <= from || to - from > 1000000u) return 0;
-    if (hash == (uint32_t)RN_NUM_COUNTER) return size == 8;
-    if (hash != (uint32_t)RN_NUM_ITEMS || size < 4 || (size - 4) % RN_ITEM || memcmp(a, b, 4)) return 0;
+static int RnNumbers(uint32_t hash, uint32_t size, uint64_t from, uint64_t to) { return hash == (uint32_t)RN_NUM_COUNTER && size == 8 && from && to > from && to - from <= 1000000u; }
+// Elixirs and ammo: the same world start fills them up (stock(), common/player_items_calc.h): in the bag to the game's free number, then on out of the
+// storehouse. So who began a run with fewer comes back with more. free: those items and their free numbers, as the game has them now. Only their count may
+// differ, in the bag only up and in the storehouse only down, and what is above the free number must be missing in the storehouse, to the last one (owed)
+enum { RN_BAG = (int)0xE255E585, RN_STORE = 0x7E3D5D38, RN_FREE = 16 };
+typedef struct { int n; struct { uint16_t id; int base; } r[RN_FREE]; } RnFree;
+static int RnTopped(uint32_t hash, const uint8_t* a, const uint8_t* b, uint32_t size, const RnFree* f, uint64_t from, uint64_t to, int64_t* owed) {
+    const int bag = hash == (uint32_t)RN_BAG;
+    if (!f || (!bag && hash != RN_STORE) || size < 4 || (size - 4) % RN_ITEM || memcmp(a, b, 4)) return 0;
     for (uint32_t at = 4; at < size; at += RN_ITEM) {
-        uint64_t x, y; const uint32_t k = at + RN_ITEM_NUM;
-        if (memcmp(a + at, b + at, RN_ITEM_NUM) || memcmp(a + k + 8, b + k + 8, RN_ITEM - RN_ITEM_NUM - 8)) return 0;
-        memcpy(&x, a + k, 8); memcpy(&y, b + k, 8);
-        if (x != y && (!x || x >= from || y < from || y >= to)) return 0;
+        const uint8_t *x = a + at, *y = b + at; uint16_t ix, iy; uint32_t cx, cy; uint64_t num; int k = 0;
+        if (!memcmp(x, y, RN_ITEM)) continue;
+        memcpy(&ix, x, 2); memcpy(&iy, y, 2); memcpy(&cx, x + 4, 4); memcpy(&cy, y + 4, 4); memcpy(&num, y + RN_ITEM_NUM, 8);
+        if (!ix && bag) { if (num < from || num >= to) return 0; cx = 0; ix = iy; }  // the last one had been used up: a new stack
+        else if (!iy && !bag) cy = 0;                                              // the storehouse's last one
+        else if (memcmp(x, y, 4) || memcmp(x + 8, y + 8, RN_ITEM - 8)) return 0;
+        while (k < f->n && f->r[k].id != ix) ++k;
+        if (k >= f->n || !ix || cx > 9999 || cy > 9999 || (bag ? cy <= cx : cy >= cx)) return 0;
+        const int64_t base = f->r[k].base > (int)cx ? f->r[k].base : (int)cx;
+        if (!bag) owed[k] -= cx - cy; else if ((int64_t)cy > base) owed[k] += cy - base;
     }
+    return 1;
+}
+// Lifetime counters: {n, n numbers of 8 bytes}. They go up with whatever he does in the world before that save, and no save ever had a smaller one
+enum { RN_COUNTERS = 0x36F6C11E };
+static int RnCounted(uint32_t hash, const uint8_t* a, const uint8_t* b, uint32_t size) {
+    uint32_t n; if (hash != RN_COUNTERS || size < 4 || memcmp(a, b, 4)) return 0;
+    memcpy(&n, a, 4); if ((size - 4) / 8 != n || (size - 4) % 8) return 0;
+    for (uint32_t at = 4; at < size; at += 8) { uint64_t x, y; memcpy(&x, a + at, 8); memcpy(&y, b + at, 8); if (y < x) return 0; }
     return 1;
 }
 // The place he stood on last. Record 73EA6E74 is {2, two entries of fields {key, size, value}}: the grave with its Amrita and, beside it, the ground a grave
@@ -179,8 +200,9 @@ static int RnLearn(const uint8_t* a, const uint8_t* b, RnMask* m) {
 }
 // ---- is it him again? own: the save on the disk, now: the one the game wants to write. told: called for every record that differs (may be 0)
 typedef void (*RnTold)(void* ctx, uint32_t rec, const RnRec* own, const RnRec* now, uint32_t firstOff);
-typedef struct { int records, differ, excused, order; const char* why; } RnResult;
-static int RnSame(const uint8_t* own, const uint8_t* now, const RnMask* m, int nm, const RnMask* load, int nl, RnTold told, void* ctx, RnResult* out) {
+typedef struct { int records, differ, excused, order, topped, counted; const char* why; } RnResult;  // topped, counted: of the excused
+static int RnSameIn(const uint8_t* own, const uint8_t* now, const RnMask* m, int nm, const RnMask* load, int nl, const RnFree* fr, RnTold told, void* ctx, RnResult* out) {
+    int64_t owed[RN_FREE] = {0};
     uint32_t pa = N3SV_RECS, pb = N3SV_RECS, rec = 0; RnRec x, y; int k = 0;
     memset(out, 0, sizeof *out);
     const uint64_t from = RnCounter(own), to = RnCounter(now);
@@ -193,7 +215,9 @@ static int RnSame(const uint8_t* own, const uint8_t* now, const RnMask* m, int n
         while (k < nm && m[k].rec < rec) ++k;
         if (x.size == y.size && !memcmp(own + x.at, now + y.at, x.size)) continue;
         if (x.size == y.size && RnReordered(own + x.at, now + y.at, x.size)) { ++out->order; continue; }
-        if (x.size == y.size && RnNumbers(x.hash, own + x.at, now + y.at, x.size, from, to)) { ++out->excused; continue; }
+        if (x.size == y.size && RnNumbers(x.hash, x.size, from, to)) { ++out->excused; continue; }
+        if (x.size == y.size && RnTopped(x.hash, own + x.at, now + y.at, x.size, fr, from, to, owed)) { ++out->excused; ++out->topped; continue; }
+        if (x.size == y.size && RnCounted(x.hash, own + x.at, now + y.at, x.size)) { ++out->excused; ++out->counted; continue; }
         uint32_t bad = ~0u;
         if (x.size != y.size) { if (!RnMayLoad(load, nl, x.hash, 0xFFFFFFFFu)) bad = 0; }  // a new length is only excused for a whole record
         else for (uint32_t i = 0; i < x.size && bad == ~0u; ++i) {
@@ -207,8 +231,10 @@ static int RnSame(const uint8_t* own, const uint8_t* now, const RnMask* m, int n
         if (told) told(ctx, rec, &x, &y, bad);
     }
     if (out->differ) out->why = "the character is not the one in the file";
+    else for (int i = 0; i < RN_FREE; ++i) if (owed[i]) { ++out->differ; out->why = "elixirs or ammo that the game did not fill up"; break; }
     return !out->differ;
 }
+static int RnSame(const uint8_t* own, const uint8_t* now, const RnMask* m, int nm, const RnMask* load, int nl, RnTold told, void* ctx, RnResult* out) { return RnSameIn(own, now, m, nm, load, nl, 0, told, ctx, out); }
 
 // ---- the marker: a run is on. Text, one line each; paths in UTF-8
 typedef struct { char file[900], copy[900]; uint64_t hash, size, next; long long when; } RnMark;  // next: the save that ends the run, 0 = not there yet

@@ -53,7 +53,7 @@ AREA_BEFORE = {
     "streaming": "stream", "framepacing": "fps", "fpsshaders": "fps", "stylemeter": "meters", "dpsmeter": "meters", "framemeter": "meters",
     "bossrematch": "rush", "bossrush": "rush", "carnage": "rush", "bossinsert": "rush", "jumpscare": "rush", "soulcores": "rush",
     "training": "training", "playerlog": "training", "tokoyamiwatch": "training", "artsproficiency": "training",
-    "extraweapons": "training", "colorfilters": "outfit", "weather": "core", "enginefix": "core", "camki": "core", "camkiprobe": "core",
+    "combatflow": "training", "colorfilters": "outfit", "weather": "core", "enginefix": "core", "camki": "core", "camkiprobe": "core",
     "enemyai": "core", "diagnostics": "core", "bosses": "core", "combat": "core", "frames": "core", "trips": "core", "present": "core",
     "pso": "core", "ktgl": "core", "gamestate": "core", "core": "core",
 }

@@ -65,18 +65,18 @@ namespace Shrine {
                 "Scenario B: F7 conflict auto-resolves cleanly and persists to cancel.ini");
         }
 
-        // Our Cancel and the other Cancel mod do the same: said while both are on, and nobody's file is touched.
+        // Combat Flow (with Cancel) and the other Cancel mod do the same: said while both are on, and nobody's file is touched.
         static void TwoCancelModsTests(string temp) {
             var game = new FakeGame(temp, "two-cancel-mods");
             game.Put("Nioh3Engine.asi", "ENGINE");
             game.Put("cancel.asi", "THEIRS");
-            Func<List<Clash>> found = () => ClashReport.Read(game.Dir).Where(c => c.Left == "Cancel").ToList();
+            Func<List<Clash>> found = () => ClashReport.Read(game.Dir).Where(c => c.Left == "Combat Flow").ToList();
             Check(() => found().Count == 0, "Two Cancel mods: only the other one is there, nothing to say");
-            game.Module("Cancel");
+            game.Module("CombatFlow");
             Check(() => found().Count == 1 && found()[0].Right == "cancel.asi" && found()[0].Why.Contains("Turn one of them off"), "Two Cancel mods: both on is said");
-            game.Put("Nioh3Engine.ini", "[Mods]\r\nCancel=0\r\n");
+            game.Put("Nioh3Engine.ini", "[Mods]\r\nCombatFlow=0\r\n");
             Check(() => found().Count == 0, "Two Cancel mods: ours is off, nothing to say");
-            game.Put("Nioh3Engine.ini", "[Mods]\r\nCancel=1\r\n");
+            game.Put("Nioh3Engine.ini", "[Mods]\r\nCombatFlow=1\r\n");
             File.Move(game.At("cancel.asi"), game.At("cancel.asi.shrine-off"));
             Check(() => found().Count == 0 && game.Get("cancel.asi.shrine-off") == "THEIRS", "Two Cancel mods: the other one is off, nothing to say");
         }
@@ -401,7 +401,7 @@ namespace Shrine {
             depMod("Mods", "BossRush", null);
             depMod("Mods", "StyleMeter", "[Mod]\r\nName=StyleMeter\r\nDll=Nioh3StyleMeter.dll\r\nRequires=Training\r\nCategory=HUD & Meters\r\n");
             depMod("Mods", "DpsMeter", "[Mod]\r\nName=DpsMeter\r\nDll=Nioh3DpsMeter.dll\r\nRequires=Training\r\nCategory=HUD & Meters\r\n");
-            depMod("Mods", "ExtraWeapons", "[Mod]\r\nName=ExtraWeapons\r\nDll=Nioh3ExtraWeapons.dll\r\nRequires=Training\r\nCategory=Combat & Gameplay\r\n");
+            depMod("Mods", "CombatFlow", "[Mod]\r\nName=CombatFlow\r\nDll=Nioh3CombatFlow.dll\r\nRequires=Training\r\nCategory=Combat & Gameplay\r\n");
             depMod("Mods", "Ghostly", "[Mod]\r\nName=Ghostly\r\nDll=Nioh3Ghostly.dll\r\nRequires=Ghost\r\n");
             depMod("Mods", "EnemyAI", null);
             File.WriteAllText(Path.Combine(depGame, "Nioh3Engine.ini"), "[Mods]\r\nGhostly=0\r\n");
@@ -414,10 +414,10 @@ namespace Shrine {
                 && ModDeps.ParseRequires(" Training ,BossRush, training,bad name").SequenceEqual(new[] { "Training", "BossRush" }),
                 "Requires= is read from manifest.ini (a manifest wins over the built-in list, even when it lists nothing)");
             var depWouldGo = depLib.DependentsTurnedOffBy(new[] { depM("Training") }).Select(m => m.ModuleKey).OrderBy(k => k).ToArray();
-            Check(() => depWouldGo.SequenceEqual(new[] { "DpsMeter", "ExtraWeapons", "StyleMeter" }),
+            Check(() => depWouldGo.SequenceEqual(new[] { "CombatFlow", "DpsMeter", "StyleMeter" }),
                 "Turning Training off names the mods that need it before anything changes (" + string.Join(",", depWouldGo) + ")");
             depLib.Toggle(depM("Training"));
-            Check(() => !depOn("Training") && !depOn("StyleMeter") && !depOn("DpsMeter") && !depOn("ExtraWeapons") && depOn("BossRush") && depLib.LastDepChanges.Count == 3
+            Check(() => !depOn("Training") && !depOn("StyleMeter") && !depOn("DpsMeter") && !depOn("CombatFlow") && depOn("BossRush") && depLib.LastDepChanges.Count == 3
                 && depLib.LastDepChanges.Any(n => n.Contains("Style Meter turned off (it needs Boss Practice)")),
                 "Turning a required mod off turns off every mod that needs it (" + string.Join("; ", depLib.LastDepChanges) + ")");
             depLib.Toggle(depM("StyleMeter"));
@@ -616,23 +616,14 @@ namespace Shrine {
                 File.WriteAllBytes(Path.Combine(d, dll), Encoding.ASCII.GetBytes("DLL-" + key));
                 if (manifest != null) File.WriteAllText(Path.Combine(d, "manifest.ini"), manifest, new UTF8Encoding(false));
             };
-            Func<string, string, string> shippedManifest0 = (folder, fallback) => {
-                string p = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(typeof(Verify).Assembly.Location), "..", "..", "..", "mod", folder, "manifest.ini"));
-                return File.Exists(p) ? File.ReadAllText(p) : fallback;
-            };
             cbMod("Performance", "EngineFix", "Nioh3EngineFix.dll", null);
             cbMod("Mods", "Training", "Nioh3Training.dll", null);
-            cbMod("Mods", "BossRush", "Nioh3BossRush.dll", shippedManifest0("bossrush",
-                "[Mod]\r\nName=BossRush\r\nDisplayName=Boss Rush\r\nDll=Nioh3BossRush.dll\r\nCategory=Combat & Gameplay\r\n"));
-            // the shipped manifests themselves (repo checkout next to the build), else the same Combo= lines
-            Func<string, string, string> shippedManifest = shippedManifest0;
-            cbMod("Mods", "StyleMeter", "Nioh3StyleMeter.dll", shippedManifest("stylemeter",
-                "[Mod]\r\nName=StyleMeter\r\nDisplayName=Style Meter\r\nDll=Nioh3StyleMeter.dll\r\nCategory=HUD & Meters\r\n"
-                + "Combo=BossRush|rank card after a boss fight, final score after a run\r\n"
-                + "Combo=SoulCores|Soul core points for the forms Soul Cores starts\r\n"));
-            cbMod("Mods", "CamKi", "Nioh3CamKiProbe.dll", shippedManifest("Nioh3CamKiProbe",
-                "[Mod]\r\nName=CamKi\r\nDisplayName=Camera Customization\r\nDll=Nioh3CamKiProbe.dll\r\nCategory=QoL & Visuals\r\n"
-                + "Combo=SoulCores|camera follows big soul core forms\r\n"));
+            cbMod("Mods", "BossRush", "Nioh3BossRush.dll", "[Mod]\r\nName=BossRush\r\nDisplayName=Boss Rush\r\nDll=Nioh3BossRush.dll\r\nCategory=Combat & Gameplay\r\n");
+            cbMod("Mods", "StyleMeter", "Nioh3StyleMeter.dll", "[Mod]\r\nName=StyleMeter\r\nDisplayName=Style Meter\r\nDll=Nioh3StyleMeter.dll\r\nCategory=HUD & Meters\r\n"
+                + "Combo=BossRush|a made-up line about ranks\r\n"
+                + "Combo=SoulCores|a made-up line about points\r\n");
+            cbMod("Mods", "CamKi", "Nioh3CamKiProbe.dll", "[Mod]\r\nName=CamKi\r\nDisplayName=Camera Customization\r\nDll=Nioh3CamKiProbe.dll\r\nCategory=QoL & Visuals\r\n"
+                + "Combo=SoulCores|a made-up line about the camera\r\n");
             cbMod("Mods", "SoulCores", "Nioh3SoulCores.dll", null);
             cbMod("Mods", "DpsMeter", "Nioh3DpsMeter.dll", "[Mod]\r\nName=DpsMeter\r\nDisplayName=DPS Meter\r\nDll=Nioh3DpsMeter.dll\r\nCategory=HUD & Meters\r\n");
             cbMod("Mods", "Lonely", "Lonely.dll", "[Mod]\r\nName=Lonely\r\nDll=Lonely.dll\r\nCombo=NotInstalled|never shown\r\n");
@@ -647,15 +638,15 @@ namespace Shrine {
                 "Combos come from manifest.ini Combo= lines (no built-in combo is left)");
             var rushL = cbLines("BossRush");
             Check(() => smL.Count == 2 && smL.All(l => l.State == ModCombos.State.Lit) && smL[0].OtherKey == "BossRush" && smL[1].OtherKey == "SoulCores"
-                && smL[0].Shown == "With Boss Rush: rank card after a boss fight, final score after a run",
+                && smL[0].Shown == "With Boss Rush: a made-up line about ranks",
                 "Style Meter's row: lit lines with Boss Rush and Soul Cores ('" + (smL.Count > 0 ? smL[0].Shown : "") + "')");
             Check(() => rushL.Count == 1 && rushL[0].OtherKey == "StyleMeter" && rushL[0].State == ModCombos.State.Lit
-                && rushL[0].Shown == "With Style Meter: rank card after a boss fight, final score after a run",
+                && rushL[0].Shown == "With Style Meter: a made-up line about ranks",
                 "Boss Rush's row names Style Meter only");
             var scL = cbLines("SoulCores");
             scL = scL.Where(l => l.OtherKey != "StyleMeter").ToList();  // + the Style Meter soul core points line (its Combo=SoulCores)
             Check(() => cbLines("SoulCores").Count == 2 && scL.Count == 1 && scL[0].OtherKey == "CamKi" && scL[0].State == ModCombos.State.Lit
-                && scL[0].Shown == "With Camera Customization: camera follows big soul core forms"
+                && scL[0].Shown == "With Camera Customization: a made-up line about the camera"
                 && cbLines("CamKi").Count == 1 && cbLines("CamKi")[0].OtherKey == "SoulCores",
                 "Soul Cores' row: the camera combo with Camera Customization (Nioh3SoulCores_Camera* exports)");
             Check(() => trL.Count == 0 && cbLines("DpsMeter").Count == 0 && cbLines("Lonely").Count == 0,
@@ -671,7 +662,7 @@ namespace Shrine {
             cbMods = cbLib.Read();
             Check(() => cbLines("StyleMeter").Count == 1 && cbLines("StyleMeter")[0].OtherKey == "SoulCores" && cbLines("CamKi").Count == 1,
                 "Boss Rush not installed: its combo line is hidden (Style Meter keeps its Soul Cores line, the camera combo stays)");
-            cbMod("Mods", "BossRush", "Nioh3BossRush.dll", shippedManifest0("bossrush", "[Mod]\r\nName=BossRush\r\nDisplayName=Boss Rush\r\nDll=Nioh3BossRush.dll\r\n"));
+            cbMod("Mods", "BossRush", "Nioh3BossRush.dll", "[Mod]\r\nName=BossRush\r\nDisplayName=Boss Rush\r\nDll=Nioh3BossRush.dll\r\n");
             cbLib.Toggle(cbLib.Read().First(m => m.ModuleKey == "CamKi"));  // off: Soul Cores' camera line goes dim
             // forward compatible: a manifest key / block from a newer release is skipped and logged (once), the mod and its combos stay
             cbMod("Mods", "Futurist", "Futurist.dll", "[Mod]\r\nName=Futurist\r\nDisplayName=Futurist Mod\r\nDll=Futurist.dll\r\nFutureKey=1\r\n"
@@ -856,15 +847,23 @@ namespace Shrine {
                 && Directory.GetFiles(Path.Combine(ret, "Nioh3-old-asi-backup"), "Nioh3DarkRealm.dll", SearchOption.AllDirectories).Length == 1
                 && File.Exists(Path.Combine(ret, "Mods", "BossInsert", "Nioh3BossInsert.dll")),
                 "LegacyAsiRepair moves the retired Mods\\DarkRealm files to Nioh3-old-asi-backup and removes the emptied folder");
-            {   // the same list as release/install_mod.py RETIRED (Setup / Nioh3Updater)
-                string im = FindRepoFile(Path.Combine("release", "install_mod.py"));
-                if (im != null) {
-                    var rm = System.Text.RegularExpressions.Regex.Match(File.ReadAllText(im), @"(?s)\nRETIRED = \((.*?)\)\r?\n");
-                    string[] py = rm.Success ? System.Text.RegularExpressions.Regex.Matches(rm.Groups[1].Value, "\"([^\"]+)\"")
-                        .Cast<System.Text.RegularExpressions.Match>().Select(x => x.Groups[1].Value.Replace('/', '\\')).ToArray() : new string[0];
-                    Check(() => py.Length > 0 && py.SequenceEqual(LegacyAsiRepair.Retired), "Mod Forge retires the same files as install_mod.py RETIRED");
-                }
+            // Every earlier mod of ours that another one took the place of (ship.ini Replaces=): the DLL goes, the settings wait for the new mod's first
+            // start; nobody else's mod of the same name is hidden
+            string flow = Path.Combine(temp, "retired-flow-game");
+            Action<string, string> put = (rel, text) => { string p = Path.Combine(flow, rel.Replace('\\', Path.DirectorySeparatorChar)); Directory.CreateDirectory(Path.GetDirectoryName(p)); File.WriteAllText(p, text); };
+            put("Nioh3.exe", "x"); put("Nioh3Engine.asi", "x");
+            string[] olds = ModCatalog.Replaced.Select(r => r[0]).ToArray();
+            foreach (string n in olds) {
+                put("Mods\\" + n + "\\Nioh3" + n + ".dll", "old"); put("Mods\\" + n + "\\manifest.ini", "[Mod]\r\nName=" + n + "\r\nDll=Nioh3" + n + ".dll\r\n");
+                put("Mods\\" + n + "\\Nioh3" + n + ".ini", "mine");
             }
+            put("Mods\\TheirCancel\\Theirs.dll", "x"); put("Mods\\TheirCancel\\manifest.ini", "[Mod]\r\nName=Cancel\r\nDll=Theirs.dll\r\n");
+            Check(() => { var keys = new Library(flow).Read().Select(x => x.ModuleKey).ToArray(); return keys.Contains("Cancel") && keys.Count(k => olds.Contains(k)) == 1; },
+                "a leftover of a replaced mod is no card, somebody else's mod called Cancel is");
+            Check(() => olds.Length >= 4 && LegacyAsiRepair.Run(flow) > 0 && olds.All(n => {
+                    string[] left = Directory.Exists(Path.Combine(flow, "Mods", n)) ? Directory.GetFiles(Path.Combine(flow, "Mods", n)).Select(Path.GetFileName).ToArray() : new string[0];
+                    return ModCatalog.Retired.Contains("Mods\\" + n + "\\Nioh3" + n + ".ini") ? left.Length == 0 && !Directory.Exists(Path.Combine(flow, "Mods", n)) : left.SequenceEqual(new[] { "Nioh3" + n + ".ini" });
+                }), "LegacyAsiRepair moves every replaced mod out and leaves its settings for the new one");
 
             LiveBridge.GameRunningOverride = prevSkinRun;
         }

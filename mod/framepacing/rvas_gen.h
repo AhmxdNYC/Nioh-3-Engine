@@ -46,6 +46,7 @@ constexpr Def kDefs[] = {
     {0x273EB9, kCode, "45 85 FF 7E 08 8B C1 99 41 F7 FF 8B C8 3B 8F 94", 0, 0x0, 0, 0, 0, ""},  // aitimer120.cpp
     {0x274636, kCode, "E8 ?? ?? ?? ?? F3 0F 10 3D ?? ?? ?? ?? 0F 57 F6 44 8B C0 F3", 0, 0x0, 0, 0, 0, ""},  // aitimer120.cpp
     {0x274878, kCode, "E8 ?? ?? ?? ?? 44 8B C0 0F 57 D2 F3 49 0F 2A D0 41 0F 2E D5", 0, 0x0, 0, 0, 0, ""},  // aitimer120.cpp
+    {0x2757A8, kCode, "8B 81 ?? ?? ?? ?? 33 DB 48 8B F9 F3 0F 2C F1 85 C0 7F ?? C6 81 ?? ?? ?? ?? 01", -15, 0x0, 0, 0, 0, ""},  // aitimer120.cpp
     {0x2757C2, kCode, "F3 0F 2C F1 85 C0 7F 18 C6 81 3D 20 00 00 01 8B", 0, 0x0, 0, 0, 0, ""},  // aitimer120.cpp
     {0x27CCB7, kCode, "F3 45 0F 2C E4 C7 87 84 00 00 00 01 00 00 00 E8", 0, 0x0, 0, 0, 0, ""},  // aitimer120.cpp
     {0x27D052, kCode, "E8 ?? ?? ?? ?? 44 8B C0 0F 57 C9 F3 49 0F 2A C8 41 0F 2E C8 7A 06 75 04 41 0F 28 CA F3 0F 10 97", 0, 0x0, 0, 0, 0, ""},  // aitimer120.cpp
@@ -126,6 +127,7 @@ constexpr Use kUses[] = {
     {"aitimer120.cpp", 0x273EB9},
     {"aitimer120.cpp", 0x274636},
     {"aitimer120.cpp", 0x274878},
+    {"aitimer120.cpp", 0x2757A8},
     {"aitimer120.cpp", 0x2757C2},
     {"aitimer120.cpp", 0x27CCB7},
     {"aitimer120.cpp", 0x27D052},

@@ -5,7 +5,7 @@
 #pragma once
 
 // 2.0.28 (user): no Style meter (960) or Extra weapon slots (970) page here: those settings live only in the Style Meter and Extra
-// Weapons tabs (their manifests + their page.StyleMeter / page.ExtraWeapons providers). Boss Rematch hosts no other mod's settings.
+// Weapons tabs (their manifests + their page.StyleMeter / page.CombatFlow providers). Boss Rematch hosts no other mod's settings.
 // Page ids 961 and 962 are retired.
 // S25: no Soul cores page (963) either: Soul Cores draws its own tab (Nioh3SoulCores.dll, page.SoulCores).
 // One sub page: the shared "Fight options" (common/fight_options.h), the same values as in Boss Practice, Boss Rush and Roguelike's Boss run.

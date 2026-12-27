@@ -31,7 +31,7 @@ def callers(data, fn):
 
 def main():
     root = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else r"D:\nioh3-re")
-    want = {"exe-dlc2-30002": 1, "exe-dlc2-day1": 1, "exe-baseline-pre-dlc2-e22c4a63": 0}
+    want = {"exe-dlc3-30101": 1, "exe-dlc2-30002": 1, "exe-dlc2-day1": 1, "exe-baseline-pre-dlc2-e22c4a63": 0}
     bad = ran = 0
     for d, n in want.items():
         f = root / d / "Nioh3.dump.exe"

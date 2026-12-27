@@ -12,6 +12,8 @@
 #include "rm_scroll.h"
 #include "rm_cover.h"
 #include "rm_again.h"
+#include "rm_amrita.h"
+#include "retry_refill_calc.h"
 
 namespace addon {
 namespace rematch {
@@ -682,6 +684,28 @@ void TrackReplay(const Snap& s, ULONGLONG t) {
         Result("exited %s", RowName(g_activeRow.load()));
         ToIdle("replay mission exit", true);
     }
+}
+
+// After a death the game loads the match's mission again: the player gets everything back once, before the fight (retry_refill_calc.h).
+// Every match of ours with a mission: Fight now, from the shrine, a Picture Scroll. A run and a boss without a mission end with a death.
+void RetryRefillTick(const Snap& s, ULONGLONG t) {
+    static retry::Run run;
+    const int st = StateNow();
+    const bool scroll = st == kEmaki && EmakiTrack().st == rcore::kEIn;
+    retry::In i;
+    i.known = s.gm && s.msOk;
+    i.match = (scroll || (st == kInReplay && ReplayIn())) && ResumeHold().armed.load() && s.ms28 == ResumeHold().trip.load();
+    i.loading = s.st[2] != 0;
+    i.may = s.player && !SessionGate(s);
+    i.waves = scroll && !i.loading && ScrollWaveOn();
+    i.deaths = PlayerDeaths();
+    i.fights = (uint32_t)fight::g_fights;
+    const retry::Do d = retry::Tick(run, i, t);
+    if (d == retry::kFightOn || d == retry::kLate) Log("Rematch: after a death: nothing given back (%s)", d == retry::kFightOn ? "the fight is on already" : "not possible in time");
+    if (d != retry::kGive) return;
+    const bool ok = BrTripsRefillNow();
+    retry::Given(run, ok);
+    if (ok) Log("Rematch: after a death: everything given back for the next try");
 }
 
 // #79955: called by the UI worker every ~33 ms, outside the game's frame pump (which may not run at the title).

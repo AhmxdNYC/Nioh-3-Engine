@@ -473,10 +473,30 @@
   {
    "rva": "0x2757A8",
    "kind": "code",
-   "pattern": "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 8B 81 B4 0F 00 00 33 DB 48",
-   "offset": 0,
+   "pattern": "8B 81 ?? ?? ?? ?? 33 DB 48 8B F9 F3 0F 2C F1 85 C0 7F ?? C6 81 ?? ?? ?? ?? 01",
+   "offset": -15,
    "used_in": [
     "boss_ai_cd.h"
+   ]
+  },
+  {
+   "rva": "0x27D2AE",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? 8B 8F ?? ?? ?? ?? 41 B8 90 00 00 00",
+   "offset": 0,
+   "what": "the AI's behaviour of this frame (mov ecx,[rdi+X])",
+   "used_in": [
+    "ai_offsets.h"
+   ]
+  },
+  {
+   "rva": "0x27D448",
+   "kind": "code",
+   "pattern": "83 BF ?? ?? ?? ?? 01 8B 87 ?? ?? ?? ?? 89 87 ?? ?? ?? ??",
+   "offset": 0,
+   "what": "the same field in another function (mov eax,[rdi+X])",
+   "used_in": [
+    "ai_offsets.h"
    ]
   },
   {
@@ -2921,8 +2941,8 @@
   {
    "rva": "0x2169D30",
    "kind": "code",
-   "pattern": "40 53 48 83 EC 20 48 8B 19 E8 ?? ?? ?? ?? B9 C0 69 00 00 83 F8 02 8D 51 50 0F 44 CA 48 8D 04 0B 48 83 C4 20 5B C3 CC CC 48 8D 41 08 C3",
-   "offset": 0,
+   "pattern": "48 8B 41 08 C3 CC CC CC 48 8B 41 08 C3 CC CC CC 40 53 48 83 EC 20 48 8B 19 E8 ?? ?? ?? ??",
+   "offset": 16,
    "used_in": [
     "player_recovery_game.h"
    ]
@@ -3092,9 +3112,12 @@
   },
   {
    "rva": "0x2385730",
-   "kind": "code",
-   "pattern": "B5 16 00 4C 8D 9C 24 90 01 00 00 49 8B 5B 18 49 8B 7B 20 49 8B E3 5D C3 CC 48 89 5C 24 08 57 48 83 EC 20 48 8B FA 48 8B D9",
-   "offset": 25,
+   "kind": "global",
+   "pattern": "48 8B C2 4C 89 4A 08 C3 48 89 5C 24 10 48 89 7C 24 18 55 48 8D AC 24 ?? ?? ?? ?? 48 81 EC 90 01 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 ?? ?? ?? ?? 48 8B D1 48 8D 4C 24 50 E8 ?? ?? ?? ?? 48 8D 54 24 38 48 8D 4C 24 58 E8 ?? ?? ?? ?? 48 8B 4C 24 38 48 85 C9 74 11 33 D2 44 8D 42 01 E8 ?? ?? ?? ?? 89 44 24 20 EB 05 83 64 24 20 00 48 8B 05 ?? ?? ?? ?? 48 8D 54 24 20 48 8B 08 48 8B 59 48 48 8D 4C 24 40 E8 ?? ?? ?? ??",
+   "offset": 135,
+   "anchor": "0x23AFB76",
+   "disp_off": 1,
+   "insn_len": 5,
    "used_in": [
     "boss_insert_game.h"
    ]
@@ -3143,12 +3166,92 @@
    ]
   },
   {
+   "rva": "0x23F88A0",
+   "kind": "code",
+   "pattern": "8D 42 FE 3C 03 77 0E 48 8B 01 0F B6 D2 8B 84 90 ?? ?? ?? ?? C3 33 C0 C3",
+   "offset": 0,
+   "what": "highest +value offered for a kind of Stone (DLC2 v3.00.01 RVA, like the other Stone rows)",
+   "used_in": [
+    "stone_penance_read.h"
+   ]
+  },
+  {
    "rva": "0x23F8CC0",
    "kind": "code",
    "pattern": "48 89 70 18 48 89 78 20 55 41 54 41 56 48 8D A8 08 FE FF FF 48 81 EC E0 02 00 00 48 8B 05",
    "offset": -7,
    "used_in": [
     "training.c"
+   ]
+  },
+  {
+   "rva": "0x241D54E",
+   "kind": "code",
+   "pattern": "80 B9 ?? ?? ?? ?? 00 74 32 8B 81 ?? ?? ?? ?? 83 F8 01 7C 27",
+   "offset": 0,
+   "what": "how fast Penitence fills: the shrine's flag, the +value",
+   "used_in": [
+    "stone_penance_read.h"
+   ]
+  },
+  {
+   "rva": "0x241DFC6",
+   "kind": "code",
+   "pattern": "81 BA ?? ?? ?? ?? 40 42 0F 00 72 19 44 8B 82 ?? ?? ?? ??",
+   "offset": 0,
+   "what": "is Penitence full (1000000), the +value",
+   "used_in": [
+    "stone_penance_read.h"
+   ]
+  },
+  {
+   "rva": "0x241E1CD",
+   "kind": "code",
+   "pattern": "44 01 B8 ?? ?? ?? ?? 48 8B 05 ?? ?? ?? ?? 48 8B 08 44 89 A1 ?? ?? ?? ??",
+   "offset": 0,
+   "what": "one level up: +value + 1, Penitence 0",
+   "used_in": [
+    "stone_penance_read.h"
+   ]
+  },
+  {
+   "rva": "0x241E596",
+   "kind": "code",
+   "pattern": "44 8D 6F 01 49 8B 03 44 88 A8 ?? ?? ?? ?? 48 8B 05 ?? ?? ?? ?? 48 8B 08 44 88 B1 ?? ?? ?? ??",
+   "offset": 0,
+   "what": "the shrine puts a Stone on: in use = 1, its kind",
+   "used_in": [
+    "stone_penance_read.h"
+   ]
+  },
+  {
+   "rva": "0x241E645",
+   "kind": "code",
+   "pattern": "89 99 ?? ?? ?? ?? 85 DB 74 11 48 8B 05 ?? ?? ?? ?? 48 8B 08 44 88 A9 ?? ?? ?? ??",
+   "offset": 0,
+   "what": "the shrine puts a Stone on: the +value, and the flag for a +value that is not 0",
+   "used_in": [
+    "stone_penance_read.h"
+   ]
+  },
+  {
+   "rva": "0x241EAE5",
+   "kind": "code",
+   "pattern": "48 89 84 24 10 01 00 00 48 8B 05 ?? ?? ?? ?? 48 8B 08 0F B6 91 ?? ?? ?? ?? 83 EA 02 74 18 83 EA 01 74 0C 83 FA 01 75 0E",
+   "offset": 8,
+   "what": "the Stone is taken off: its kind",
+   "used_in": [
+    "stone_penance_read.h"
+   ]
+  },
+  {
+   "rva": "0x241EB33",
+   "kind": "code",
+   "pattern": "48 8B 05 ?? ?? ?? ?? 48 8B 08 C6 81 ?? ?? ?? ?? 00 48 8B 8C 24 10 01 00 00",
+   "offset": 0,
+   "what": "the Stone is taken off: in use = 0",
+   "used_in": [
+    "stone_penance_read.h"
    ]
   },
   {
@@ -3659,7 +3762,7 @@
   {
    "rva": "0x4EB40D0",
    "kind": "global",
-   "pattern": "48 8B 0D ?? ?? ?? ?? 48 8B 01 8A 90 89 73 00 00 44 8B 80 8C 73 00 00 80 FA 03 B8 09 00 00 00",
+   "pattern": "48 8B 0D ?? ?? ?? ?? 48 8B 01 8A 90 ?? ?? ?? ?? 44 8B 80 ?? ?? ?? ?? 80 FA 03 B8 09 00 00 00",
    "offset": 0,
    "anchor": "0x241E167",
    "disp_off": 3,
@@ -3667,7 +3770,7 @@
    "addend": 0,
    "what": "mov rcx, qword ptr [rip + X] (Stone of Penance state; DLC2 v3.00.01 RVA, no v2.02 key: the Stone code is DLC2 era)",
    "used_in": [
-    "stone_penance_game.h"
+    "stone_penance_read.h"
    ]
   }
  ]

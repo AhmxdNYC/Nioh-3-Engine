@@ -10,6 +10,7 @@ Raw offset == RVA in the dumps. Skips (exit 0) without the dumps.
 """
 import json
 import mmap
+import os
 import pathlib
 import re
 import struct
@@ -23,6 +24,9 @@ DUMPS = {
     "3.00.02": pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else r"D:\nioh3-re\exe-dlc2-30002\Nioh3.dump.exe"),
     "3.00.01": pathlib.Path(sys.argv[2] if len(sys.argv) > 2 else r"D:\nioh3-re\exe-dlc2-day1\Nioh3.dump.exe"),
 }
+NEWEST = pathlib.Path(os.environ.get("NIOH3_DUMP_30101") or r"D:\nioh3-re\exe-dlc3-30101\Nioh3.dump.exe")
+if NEWEST.exists():
+    DUMPS["3.01.01"] = NEWEST
 
 bad = 0
 

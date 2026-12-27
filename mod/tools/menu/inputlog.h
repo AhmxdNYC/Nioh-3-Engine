@@ -1,5 +1,5 @@
 // inputlog.h - memory ring of controller edges, mod hotkeys, and mod-menu selections
-// (notes/auto-report.md "Input ring"). Not written to Nioh3ModEvents.jsonl. A crash record copies the last 150.
+// (notes/auto-report.md "Input ring"). Not written to any file. A crash record copies the last 150.
 // Typed report-box characters are ignored on purpose.
 #pragma once
 

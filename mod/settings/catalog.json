@@ -9425,6 +9425,11 @@
     "settings": []
   },
   "Nioh3Outfits": {
+    "forgeUses": {
+      "outfitsOnAnyArmor": [
+        "Outfits.AnyArmor"
+      ]
+    },
     "pages": [
       {
         "source": "Outfits",
@@ -9471,7 +9476,7 @@
     ],
     "settings": []
   },
-  "Nioh3ExtraWeapons": {
+  "Nioh3CombatFlow": {
     "resetKeeps": [
       "ExtraWeapons.Enabled"
     ],

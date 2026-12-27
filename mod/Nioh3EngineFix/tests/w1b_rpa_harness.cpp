@@ -98,12 +98,13 @@ static void Hex(const uint8_t* p, size_t n, char* out) {
 }
 
 // ---- sites (DLC2; patches.json W1B / RPA) ----
-constexpr uint32_t kW1bSite = 0x35E114, kW1bLen = 22;
+constexpr uint32_t kW1bLen = 22;
+uint32_t kW1bSite = 0x35E114;  // 3.00.x; --at says where both are on the version of the dump
 static const uint8_t kW1bOrig[] = {0x33, 0xC9, 0x41, 0x0F, 0xB6, 0x06, 0x41, 0x03, 0xC7, 0x03, 0xC1,
                                    0xFF, 0xC1, 0x83, 0x24, 0x83, 0x00, 0x41, 0x3B, 0xCF, 0x72, 0xEC};
 static const uint8_t kW1New[] = {0x41, 0x0F, 0xB6, 0x06, 0x41, 0x03, 0xC7, 0x48, 0x8D, 0x3C, 0x83,
                                  0x44, 0x89, 0xF9, 0x31, 0xC0, 0xF3, 0xAB, 0x0F, 0x1F, 0x40, 0x00};  // patches.json W1 "new"
-constexpr uint32_t kRpaLo = 0x283930, kRpaFn = 0x283AB0, kRpaHi = 0x28AE4A;  // 283930 / 2839FC / 283AB0..28AE49 (ret)
+uint32_t kRpaLo = 0x283930, kRpaFn = 0x283AB0, kRpaHi = 0x28AE4A;  // 283930 / 2839FC / 283AB0..28AE49 (ret)
 constexpr size_t kRpaSize = 0x3D38;  // last write: qword [dst+3D30h]
 constexpr size_t kMargin = 0x400;
 
@@ -127,6 +128,11 @@ int main(int argc, char** argv) {
     bool derive = false;
     for (int i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "--derive")) derive = true;
+        else if (!strcmp(argv[i], "--at") && i + 2 < argc) {
+            kW1bSite = strtoul(argv[i + 1], nullptr, 16);
+            const uint32_t moved = strtoul(argv[i + 2], nullptr, 16) - kRpaFn;
+            kRpaLo += moved, kRpaFn += moved, kRpaHi += moved, i += 2;
+        }
         else dumpPath = argv[i];
     }
     if (!LoadDump(dumpPath) || g_img.size() < kRpaHi + 16) {

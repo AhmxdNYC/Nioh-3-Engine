@@ -15,12 +15,14 @@ trap 'rm -rf "$work"' EXIT
 python3 -c "import tkinter; tkinter.Tcl()" || { echo "build python3 has no working tkinter" >&2; exit 1; }
 dnd=""
 if python3 -c "import tkinterdnd2" >/dev/null 2>&1; then dnd="--collect-all tkinterdnd2"; fi
+# what we ship (names, folders, first texts) comes from the mods' manifests, at every build
+python3 -I "$here/../../../release/gen_modules.py" --forge-py "$work/gen/shipped_mods.py"
 # shellcheck disable=SC2086
 python3 -m PyInstaller --noconfirm --clean --onefile --name nioh3-mod-forge \
     --distpath "$out" --workpath "$work/build" --specpath "$work" \
-    --paths "$here" --paths "$engine_layout" \
+    --paths "$here" --paths "$engine_layout" --paths "$work/gen" \
     --hidden-import shrine_web --hidden-import shrine_settings --hidden-import shrine_keybinds \
-    --hidden-import rdb_skins --hidden-import outfit_origin --hidden-import trial_files --hidden-import forge_layout --hidden-import mod_catalog --hidden-import engine_layout --hidden-import shrine_report --hidden-import report_index --hidden-import area_rules --hidden-import shrine_launch --hidden-import tkinter.filedialog --hidden-import tkinter.font \
-    --add-data "$shrine/rules.json:." --add-data "$shrine/catalog.json:." \
+    --hidden-import rdb_skins --hidden-import outfit_origin --hidden-import trial_files --hidden-import forge_layout --hidden-import mod_catalog --hidden-import shipped_mods --hidden-import engine_layout --hidden-import shrine_report --hidden-import report_index --hidden-import area_rules --hidden-import shrine_launch --hidden-import tkinter.filedialog --hidden-import tkinter.font \
+    --add-data "$shrine/rules.json:." --add-data "$here/../../../mod/settings/catalog.json:." \
     $dnd "$here/shrine_tk.py"
 echo "built $out/nioh3-mod-forge"

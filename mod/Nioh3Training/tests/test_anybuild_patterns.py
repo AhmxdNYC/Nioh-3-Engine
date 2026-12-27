@@ -25,6 +25,7 @@ its own checks when imported).
 """
 import json
 import mmap
+import os
 import pathlib
 import re
 import struct
@@ -36,7 +37,7 @@ sys.path.insert(0, str(SRC.parent / "tools"))
 import anybuild_patterns as ab  # noqa: E402
 ROOTS = [MOD / "src" / "training.c"] + [SRC / d / f for d, f in (
     ("artsproficiency", "artsproficiency.c"), ("combatcolors", "combatcolors.c"), ("bossinsert", "bossinsert.c"),
-    ("dpsmeter", "dpsmeter.c"), ("enemyai", "enemyai.c"), ("extraweapons", "extraweapons.c"), ("framemeter", "framemeter.c"),
+    ("dpsmeter", "dpsmeter.c"), ("enemyai", "enemyai.c"), ("combatflow", "combatflow.c"), ("framemeter", "framemeter.c"),
     ("playerlog", "playerlog.c"), ("soulcores", "crouchcancel.c"), ("soulcores", "soulcores.cpp"), ("stylemeter", "stylemeter.c"),
     ("tokoyamiwatch", "tokoyamiwatch.c"), ("weather", "weather.c"), ("jumpscare", "jumpscare.c"), ("tools/trips", "trips.c"), ("tools/combat", "combat.c"), ("tools/frames", "frames.c"))]
 RVAS = {int(e["rva"], 16): e for e in json.loads((MOD / "rvas.json").read_text(encoding="utf-8"))["rvas"]}
@@ -45,6 +46,9 @@ DUMPS = {
     "3.00.02": pathlib.Path(a[0] if len(a) > 0 else r"D:\nioh3-re\exe-dlc2-30002\Nioh3.dump.exe"),
     "3.00.01": pathlib.Path(a[1] if len(a) > 1 else r"D:\nioh3-re\exe-dlc2-day1\Nioh3.dump.exe"),
 }
+NEWEST = pathlib.Path(os.environ.get("NIOH3_DUMP_30101") or r"D:\nioh3-re\exe-dlc3-30101\Nioh3.dump.exe")
+if NEWEST.exists():
+    DUMPS["3.01.01"] = NEWEST
 V202 = pathlib.Path(a[2] if len(a) > 2 else r"D:\nioh3-re\exe-baseline-pre-dlc2-e22c4a63\Nioh3.dump.exe")
 
 bad = 0

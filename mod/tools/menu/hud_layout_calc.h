@@ -15,7 +15,7 @@ struct Layout { int n = 0; Part p[kParts]; };
 static const N3CodeKind kKind = {(uint32_t)sizeof(N3CodeKind), 1, "HU", "HUD layout", "HUD & Meters > HUD layout", nullptr, nullptr};
 
 inline const char* NameOf(int number) {  // of a part whose mod is not here
-    static const char* const k[] = {"Style Meter", "DPS Meter", "Frame Meter", "Attack names", "FPS counter", "Controller display", "Input display", "Boss Rush HUD", "Roguelike HUD", "Boss run HUD", "Combo Trials"};
+    static const char* const k[] = {"Style Meter", "DPS Meter", "Frame Meter", "Attack names", "FPS counter", "Controller display", "Input display", "Boss Rush HUD", "Roguelike HUD", "Boss run HUD", "Combo Trials", "Weapon slots"};
     return number >= 1 && number <= (int)(sizeof k / sizeof *k) ? k[number - 1] : "a part your version does not know";
 }
 inline bool Fits(const N3HudPart& p) {

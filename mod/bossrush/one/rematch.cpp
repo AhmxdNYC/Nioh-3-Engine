@@ -38,6 +38,7 @@
 #include "rm_cover.h"
 #include "rm_again.h"
 #include "rm_endbox.h"
+#include "rm_amrita.h"
 #include "host.h"
 #include "rm_reach.h"
 
@@ -329,6 +330,7 @@ void Tick() {
     AttemptObserve(s, t);
     if (AttemptWonTake() && PhaseNow() == aActive) RetireWonAttempt();
     if (s.st[2]) RetiredGateEnd();  // a load (return, reload, new mission) ends the retired gate
+    AmritaTick(t);
     TickResume(s, t);
     if (PhaseNow() == aReturning && Attempt().standaloneDone) ToIdle("native return landing observed", true);
     if (PhaseNow() == aQuarantined && StateNow() != kIdle) ToIdle("native attempt quarantined");
@@ -354,6 +356,7 @@ void Tick() {
     if (StateNow() == kEmaki) LogEmakiWave();
     ScrollGiveTick();
     TrackEmaki(s, t);
+    RetryRefillTick(s, t);
     NativeGateRetryTick(s, t);
     CoverTick(s,t);
 }

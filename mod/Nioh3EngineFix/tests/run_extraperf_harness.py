@@ -158,7 +158,7 @@ def listed(b, off):
                 if re.fullmatch(rb"[A-Z]\w{4,80}", s):
                     yield s.decode()
                     break
-for p, stamp in ((V202_DUMP, V202_STAMP), (pathlib.Path(r"D:\nioh3-re\exe-dlc2-day1\Nioh3.dump.exe"), 0x6B1FC343), (pathlib.Path(r"D:\nioh3-re\exe-dlc2-30002\Nioh3.dump.exe"), 0x6B223E95)):
+for p, stamp in ((V202_DUMP, V202_STAMP), (pathlib.Path(r"D:\nioh3-re\exe-dlc2-day1\Nioh3.dump.exe"), 0x6B1FC343), (pathlib.Path(r"D:\nioh3-re\exe-dlc2-30002\Nioh3.dump.exe"), 0x6B223E95), (pathlib.Path(r"D:\nioh3-re\exe-dlc3-30101\Nioh3.dump.exe"), 0x6B2D0427)):
     b = p.read_bytes() if p.is_file() else b""
     if pe_stamp(b[:0x1000]) != stamp:
         print("SKIP (dumps: no dump %08X at %s) - field names not checked there" % (stamp, p))
@@ -173,7 +173,8 @@ for p, stamp in ((V202_DUMP, V202_STAMP), (pathlib.Path(r"D:\nioh3-re\exe-dlc2-d
 SSR_RX = re.compile(rb"\x48\x8B\x0D....\xBA\x9D\x84\x3D\xEF\x48\x8B\x89(....)\xE8", re.S)
 for build, stamp, want, paths in (("v2.02", V202_STAMP, 0x530, DUMPS),
                                   ("3.00.01", 0x6B1FC343, 0x538, [pathlib.Path(r"D:\nioh3-re\exe-dlc2-day1\Nioh3.dump.exe")]),
-                                  ("3.00.02", 0x6B223E95, 0x538, [pathlib.Path(r"D:\nioh3-re\exe-dlc2-30002\Nioh3.dump.exe")])):
+                                  ("3.00.02", 0x6B223E95, 0x538, [pathlib.Path(r"D:\nioh3-re\exe-dlc2-30002\Nioh3.dump.exe")]),
+                                  ("3.01.01", 0x6B2D0427, 0x538, [pathlib.Path(r"D:\nioh3-re\exe-dlc3-30101\Nioh3.dump.exe")])):
     dimg = None
     for dp in paths:
         if dp.is_file():

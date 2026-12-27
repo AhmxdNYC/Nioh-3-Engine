@@ -20,7 +20,7 @@ inline void WearWeapon(Run& r, const Item& w, Orders& out, int place) {
     if (old.kind) out.Add(kOpTake, old);
     old = w; old.place = (int16_t)place; out.Add(kOpGive, ArmOrder(r, arm));
     if (!other) return;
-    for (int i = 0; i < kArtsEach; ++i) {  // a new kind of weapon brings its three arts; those learned earlier wake up again at the rank they had
+    for (int i = 0; i < kArtsEach; ++i) {  // a new kind of weapon brings all its arts (the kit); the three that can get stronger are counted here, and those of an earlier time wake up again at the rank they had
         const int d = w.weapon * kArtsEach + i;
         if (r.rank[d]) out.Add(kOpRaise, DefItem(d, r.rank[d]));
         else if (!r.blocked[d]) { r.rank[d] = 1; out.Add(kOpGive, DefItem(d, 1)); }
@@ -36,7 +36,7 @@ inline int PlaceFor(const Run& r, int weapon) {
 }
 inline Item MakeDrop(const Run& r) {  // never something that is worse in every way than what is worn
     Dice d(r.code, r.room, kRollDrop);
-    const int type = r.now.type, level = HardFor(r).level + d.Roll(4) + (type == kNormal ? 0 : 3);
+    const int type = r.now.type, early = EarlyOn(r) ? 3 : 0, level = HardFor(r).level + d.Roll(4) + (type == kNormal ? 0 : 3) + (r.now.deal == kDealGear ? kDealLevels : 0);
     const Door& taken = r.door[r.taken >= 0 && r.taken < kDoors ? r.taken : 0];
     const bool useDoor = r.phase == kPhFight && taken.dropKind != kItNone;
     const bool isArmour = useDoor ? taken.dropKind == kItArmour : d.Pct(45);
@@ -49,8 +49,8 @@ inline Item MakeDrop(const Run& r) {  // never something that is worse in every 
         }
         const int slot = useDoor && taken.dropSlot >= 0 && taken.dropSlot < kSlots ? taken.dropSlot : d.Roll(kSlots);
         const int worn = r.armour[slot].level;
-        Item it = MakeArmour(set, slot, level > worn ? level : worn + 1);
-        if (type != kNormal || d.Pct(50 + r.traitBonusPct)) {
+        Item it = MakeArmour(set, slot, level > worn + early ? level : worn + (early ? early : 1));
+        if (early || type != kNormal || d.Pct(50 + r.traitBonusPct)) {
             const Trait& t = ArmourTraitAt(d.Roll(ArmourTraitsOf(r)));
             it.fx = (int16_t)t.fx; it.fxValue = (int16_t)t.value; SetText(it.text, sizeof it.text, t.text);
         }
@@ -62,8 +62,8 @@ inline Item MakeDrop(const Run& r) {  // never something that is worse in every 
     if (PlaceFor(r, w) < 0 && !Dice(r.code, r.room, kRollSecond + 1).Pct(kSwapAskPct)) w = b.level < a.level ? b.weapon : a.weapon;  // a fast run is not stopped by the same question all the time
     const int place = PlaceFor(r, w);
     const Item &worn = b.kind && (place > 0 || (place < 0 && b.level < a.level)) ? b : a;  // the one it is measured by
-    Item it = MakeWeapon(w, d.Roll(kLooks), level > worn.level - 6 ? level : worn.level - 6);  // a reforged weapon does not make every find worthless
-    if (type != kNormal || d.Pct(60 + r.traitBonusPct)) { const Trait& t = TraitAt(d.Roll(kTraits)); it.fx = (int16_t)t.fx; it.fxValue = (int16_t)t.value; SetText(it.text, sizeof it.text, t.text); }
+    Item it = MakeWeapon(w, d.Roll(kLooks), level > worn.level + (early ? early : -6) ? level : worn.level + (early ? early : -6));  // a reforged weapon does not make every find worthless; in the first rooms every find is better
+    if (early || type != kNormal || d.Pct(60 + r.traitBonusPct)) { const Trait& t = TraitAt(d.Roll(kTraits)); it.fx = (int16_t)t.fx; it.fxValue = (int16_t)t.value; SetText(it.text, sizeof it.text, t.text); }
     if (it.weapon == worn.weapon && (!it.fx || it.fx == worn.fx) && it.level <= worn.level) it.level = worn.level + 1;
     it.place = (int16_t)place;
     return it;

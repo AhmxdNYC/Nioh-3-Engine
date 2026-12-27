@@ -51,7 +51,7 @@ still chain the same call until batch B), claims it in the ledger as `Core.Tick`
   the other tools. The modules table is not complete at its Init.
   `Tell=<what the player loses>`: a tool whose absence the player would otherwise not hear about (Menu). The loader shows one Windows
   message box per start when the DLL is missing, does not load or its Init says no; `TellWhen=` names the switches that keep it quiet.
-  Shipping: run `py -I tools/gen_mods.py --write`. It reads the manifests and writes the installer's and Mod Forge's lists; a
+  Shipping: run `py -I tools/gen_mods.py --write`. It reads the manifests and writes the installer's list; a
   data file beside the DLL goes in `ship.ini` (repo only, see gen_modules.py). Never edit those lists by hand.
   A mod with an ini may ship it once more as `<ini>.default` (`ship.ini [Data]`, from the same file). Mod Forge reads the shipped values
   there, for Reset and for what a setting is: shipped 0 or 1 is a switch. A number that ships as 0 or 1 says so on the line right above
@@ -82,6 +82,13 @@ Fix, Mod Forge, `release/` or the test tools is edited: run `py -I tools/gen_mod
 (`tools/fastrel/tests/test_new_mod.py` proves it with a made-up mod; tools that need "all our mods" ask `tools/modlist.py`). `Order=` places it
 among the others (none = last), `DefaultOn=0` ships it off, `Category=` is the heading it is shown under, `ReportArea=` its report area,
 `IniPollMs=` says its ini is read again while the game runs, `SettingsHeading=` puts its page in Mod Forge's settings under that heading.
+
+Mod Forge, the installer and the updater hold no text, no row and no row count of a mod (`release/tests/test_forge_no_copies.py`). Mod Forge
+reads the installed manifests; what it knows of a mod that is not installed is made from the manifests when it is built (`ShippedMods.g.cs`,
+`shipped_mods.py`: in no commit). A changed text or row changes nothing outside the mod's folder. The one list of the mods that is in a commit is
+the installer's (`release/install_mod.py`, between the "generated" marks): the strict list of the files that may ship. It changes when a mod or one
+of its files comes or goes. `tools/fastrel/fastrel.py run` writes it, nobody edits it, and `release.py` shows which files it has more or less than
+the last release (`py -I release/gen_modules.py --ship-diff v2.0.31`).
 A manifest never says which pack the mod is in (`Pack=` fails `test_manifest_keys.py`): Mod Forge's default grouping is
 `launcher/forge-core/default_packs.ini`, an optional entry there, and the player makes packs of their own. Set `LiveToggle=1` only when `Nioh3Mod_Init` works with the mod off
 and `Nioh3Mod_SetEnabled` turns everything on and off later: the loader then loads it even when it is off.
@@ -187,6 +194,17 @@ N3_SVC_ASSERT_HDR(N3CombatApi);
   it rebuilds the modules whose include closure (plus their real `*.inc.json` compiler dependency stamps, when built) contains
   the file. A full rebuild stays for `tools/fastrel/`, `tools/anybuild_patterns.py`, `tools/check_fixed_rvas.py`,
   `tools/fixed_rvas_allow.txt`, and unmapped files under `mod/`.
+- One mod changed (`fastrel.py` `one_mod()`): when every changed file is in the folder of one mod, `run` builds that mod, runs its own tests,
+  `release/check_one_mod.py <folder>` (the release takes its manifest, Mod Forge shows every row of it), the mod mix cases it is in, and every
+  link check. `suites.json` `"one_mod"` lists each suite that is left out, the mods it does read (then it runs) and why; a suite that is not in
+  that list runs. `tools/fastrel/tests/test_one_mod.py` fails when a link check is left out or a suite opens a mod that is not in its `reads`.
+  A new, renamed or removed mod, another partner, `ship.ini`, a tool, shared code, a second mod, `--full` and `release.py` keep the usual plan.
+  - Give the commit of the last green run as base: `fastrel.py run --base <commit>`. The default base is the last release, and since then more
+    than one mod has changed.
+  - The mod mix needs every DLL. The unchanged ones come from this checkout or another one of the repo, when `build/fastrel/built.json` there
+    says that they were built green from the same content (the module's own files, all shared code, the tools and data, the compiler setup) and
+    the files are still as they were built. What nobody has is built.
+  - `plan --json FILE` and `report.json` have `"suites"`: `id`, `runs` and `why` (one plain sentence) of every suite and build.
 - `tools/arch/arch.py` (guard `guard:arch`, unit tests `tools/arch/tests/test_arch.py`): every link of every kind, live warnings while you
   edit, and a window with a map ([docs/engineer/ARCH-TOOL.md](../docs/engineer/ARCH-TOOL.md)). The guards here share its code.
 - `tools/fastrel/tests/test_links.py` (always-on fastrel guard `guard:links`, unit tests `test_links_unit.py`): every lookup of

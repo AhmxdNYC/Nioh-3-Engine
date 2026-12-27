@@ -15,6 +15,7 @@
 #include <cstdio>
 #include "rl_kit_calc.h"
 #include "rl_kit_keys.h"
+#include "rl_arts_calc.h"
 #include "../common/run_cards_own_calc.h"
 #include "../common/move_names/an_names_gen.h"
 
@@ -27,6 +28,7 @@ struct KitHost {
     int (*ready)(void* me);
     int (*refill)(void* me, uint32_t parts);
     void (*log)(void* me, const char* line);
+    int (*dlc)(void* me) = nullptr;  // bit 0, 1: he owns the first, the second DLC. Without it: neither
 };
 constexpr uint32_t kFillBody = 1, kFillCores = 4;  // N3REFILL_BODY, N3REFILL_CORES
 
@@ -42,6 +44,7 @@ static bool g_purseOk;            // g_purse is of the run that is on
 static int64_t g_paid;            // the last price, until the next one: only that much can be given back
 static uint16_t g_had[kThingsMost]; static int g_hadN = -1;  // the things (elixirs, stones) that were there at the first clear of this hold; -1 = no clear on it yet
 static uint16_t g_arts[256]; static int g_artsN;  // the Martial Arts this run put on a button: the next run on the same hold takes them off again
+static uint32_t g_full;           // bit = Weapon: this run has filled its buttons once. From then on they are the player's
 
 inline void Say(const char* f, ...) {
     char b[400]; va_list a;
@@ -208,11 +211,11 @@ inline int TakeGear(const Now& n, const Item& it) {  // the one he wears, else o
 
 // ---- Martial Arts, ninjutsu ----
 inline bool Has(const Now& n, uint16_t skill) { return ((uint8_t(*)(uint64_t, uint16_t))g_at.has)(n.sys, skill) != 0; }
-inline int Learn(const Now& n, uint16_t skill) {
+inline int Learn(const Now& n, uint16_t skill, uint8_t mark = 1) {  // mark: the game shows it as new in its own menu
     if (Has(n, skill)) return kOk;
     if (!((uint64_t(*)(uint64_t, uint32_t))g_at.skillRow)(Q(n.data + g_at.skillTable), skill)) return kBadOrder;
     if (!Held()) return kNotHeld;
-    ((void (*)(uint64_t, uint16_t, uint32_t, uint32_t, uint8_t))g_at.learn)(n.sys, skill, 1, 0, 1);
+    ((void (*)(uint64_t, uint16_t, uint32_t, uint32_t, uint8_t))g_at.learn)(n.sys, skill, 1, 0, mark);
     return Has(n, skill) ? kOk : kNotAllowed;  // the game says nothing when it does not want to
 }
 // on how many buttons the art is; off = take it from them; other = the art that stands there instead. Each art has one button of its own in the game's table, so
@@ -257,6 +260,48 @@ inline int ReadCombos(const Now& n, int padShow, Combos* c) {
     if (!(KitCan() & kCanSkills) || !g_keysOk) return kNoPart;
     __try { return ReadCombosRaw(n, padShow, c); } __except (EXCEPTION_EXECUTE_HANDLER) { g_keysOk = false; return kFault; }  // only the words are gone, not the kit
 }
+// Every Martial Art of a weapon the run hands out, with all levels, follow-ups and other forms (rl_arts_gen.h). The game has no level number for an art: each further
+// level is a skill of its own, so all of them are learned. The first time in a run the free buttons are filled, in the order of that table: the three main arts, then
+// those with the most levels, then those for one stance. Arts of a DLC he does not have stay away; a kind of weapon that is of a DLC itself was handed out by the game, so
+// its own arts come with it. Later nothing on the buttons is touched: what the player has set in the game's own menu stays.
+inline const char* SkillName(uint16_t id) { for (const AoSkillName& s : k_ao_skills) if (s.id == id) return s.name; return "?"; }
+inline int FullArts(const Now& n, int weapon) {
+    if (!(KitCan() & kCanSkills) || weapon < 0 || weapon >= kWeapons) return kNoPart;
+    const int owns = (g_host.dlc ? g_host.dlc(g_host.me) : 0) | kFull[kFullAt[weapon]].dlc; int all = 0, had = 0, got = 0, no = 0, gone = 0, dlc = 0, put = 0; char names[200] = ""; int len = 0; uint16_t first = 0;
+    const int groups[2] = {weapon, StyleOf(weapon) ? -1 : kFullSamurai};
+    for (int g : groups) for (int i = g < 0 ? 0 : kFullAt[g]; g >= 0 && i < kFullAt[g + 1]; ++i) {
+        const FullArt& a = kFull[i];
+        ++all;
+        if (Has(n, a.id)) { ++had; continue; }
+        if (a.dlc & ~owns) { ++dlc; continue; }
+        const int w = Learn(n, a.id, 0);
+        if (w == kNotHeld) return w;
+        if (w == kOk) { ++got; continue; }
+        if (w == kBadOrder) { ++gone; continue; }  // this game version has no such skill
+        ++no; if (len < (int)sizeof names - 44) len += snprintf(names + len, sizeof names - (size_t)len, "%s%s", len ? ", " : "", SkillName(a.id));
+    }
+    if (!(g_full >> weapon & 1) || got) {  // got: the character was loaded anew and had lost them, with the buttons
+        for (int g : groups) for (int i = g < 0 ? 0 : kFullAt[g]; g >= 0 && i < kFullAt[g + 1]; ++i) {
+            const uint16_t id = kFull[i].id;
+            if (!kFull[i].command || kFull[i].root || !Has(n, id)) continue;
+            const uint64_t row = ((uint64_t(*)(uint64_t, uint32_t))g_at.skillRow)(Q(n.data + g_at.skillTable), id); if (!row) continue;
+            const uint16_t b = At<uint16_t>(row + g_at.rowButton); const int w = At<int8_t>(row + g_at.rowWeapon);  // the game's own row says where it can lie
+            if (!b || w < 0 || w >= kButtonWeapons) continue;
+            for (int p = 0; p < kPages; ++p) {
+                if (!At<uint8_t>(row + g_at.rowPage + (uint64_t)p) || ((uint16_t(*)(uint64_t, uint32_t, uint32_t, uint16_t))g_at.buttonGet)(n.sys, (uint32_t)w, (uint32_t)p, b)) continue;
+                if (!Held()) return kNotHeld;
+                ((void (*)(uint64_t, uint32_t, uint32_t, uint16_t, uint16_t))g_at.buttonSet)(n.sys, (uint32_t)w, (uint32_t)p, b, id); ++put; if (!first) first = id;
+            }
+        }
+        g_full |= 1u << weapon;
+        // the game's own way of putting one on, once more for one that has all its places already: it makes the character take the new buttons over
+        int places = 0; const uint64_t row = first ? ((uint64_t(*)(uint64_t, uint32_t))g_at.skillRow)(Q(n.data + g_at.skillTable), first) : 0;
+        for (int p = 0; row && p < kPages; ++p) places += At<uint8_t>(row + g_at.rowPage + (uint64_t)p) != 0;
+        if (first && Buttons(n, first, false) == places) { if (!Held()) return kNotHeld; ((void (*)(uint16_t, uint8_t))g_at.button)(first, 1); }
+    }
+    Say("RUN KIT all Martial Arts of the %s: %d of %d are on (%d new), %d places on the buttons filled; %d of a DLC he does not have, %d not in this game version, %d the game refused%s%s", WeaponName(weapon), had + got, all, got, put, dlc, gone, no, len ? ": " : "", names);
+    return no ? kNotAllowed : kOk;
+}
 inline int DoArt(const Now& n, const Item& it, int op) {
     if (op == kOpTake) {
         const int k = Buttons(n, it.skillId, true);
@@ -264,7 +309,7 @@ inline int DoArt(const Now& n, const Item& it, int op) {
     }
     const int l = Learn(n, it.skillId); if (l) return l;
     uint16_t was = 0;
-    if (Buttons(n, it.skillId, false, &was) > 0) return kOk;
+    if (Buttons(n, it.skillId, false, &was) > 0 || (op == kOpRaise && it.weapon >= 0 && (g_full >> it.weapon & 1))) return kOk;  // better, but the buttons are the player's by now
     if (was) Say("RUN KIT skill 0x%X takes the button of skill 0x%X", it.skillId, was);
     if (!Held()) return kNotHeld;
     ((void (*)(uint16_t, uint8_t))g_at.button)(it.skillId, 1);
@@ -597,6 +642,9 @@ inline int Clear(const Now& n, bool again) {
         NinRead(n, t); for (int i = 0; i < NinN(); ++i) if (t[i]) return kNotRight;
     }
     // a run before this one on the same hold (a new run straight after a death): its Martial Arts and elixirs. A fresh start has neither
+    for (int g = 0; g < kFullGroups; ++g) for (int i = kFullAt[g]; i < kFullAt[g + 1] && (g == kFullSamurai ? g_full & 0xFF : g_full >> g & 1); ++i)
+        if (kFull[i].command && Buttons(n, kFull[i].id, true) == -2) return kNotHeld;
+    g_full = 0;
     for (; g_artsN > 0; --g_artsN) if (Buttons(n, g_arts[g_artsN - 1], true) == -2) return kNotHeld;
     if (KitCan() & kCanSupplies) for (uint32_t i = 0; i < g_at.it.n; ++i) {
         const uint64_t r = n.save + g_at.it.list + (uint64_t)i * g_at.it.size;
@@ -650,7 +698,11 @@ inline int Pay(const Now& n, int64_t price) {  // by the game's own function, as
 
 inline int One(const Now& n, const Order& o) {
     switch (o.item.kind) {
-        case kItWeapon: case kItArmour: case kItRanged: case kItAccessory: return o.op == kOpTake ? TakeGear(n, o.item) : GiveGear(n, o.item, o.op);
+        case kItWeapon: case kItArmour: case kItRanged: case kItAccessory: {
+            const int w = o.op == kOpTake ? TakeGear(n, o.item) : GiveGear(n, o.item, o.op);
+            if (!w && o.op != kOpTake && o.item.kind == kItWeapon && FullArts(n, o.item.weapon) == kNotHeld) return kNotHeld;  // an art the game refuses does not cost him the weapon
+            return w;
+        }
         case kItArt: return DoArt(n, o.item, o.op);
         case kItSkill: return DoSkill(n, o.item, o.op);
         case kItTool: return DoTool(n, o.item, o.op);

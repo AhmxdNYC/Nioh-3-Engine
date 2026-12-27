@@ -577,6 +577,20 @@ class Layout2UpdateTests(unittest.TestCase):
         u.rollback(self.root, result["backup"])
         self.assertEqual(self.tree(), before)
 
+    def test_every_replaced_mod_goes_and_its_settings_stay(self):
+        # ship.ini Replaces=: no old DLL loads next to the new mod; the settings are for its first start (n3engine/src/retired.h)
+        for name, _ in u.layout.REPLACED:
+            self.at(f"Mods/{name}/manifest.ini").parent.mkdir(parents=True)
+            for f, data in ((f"Nioh3{name}.dll", b"MZ old"), ("manifest.ini", b"[Mod]"), (f"Nioh3{name}.ini", b"MY SETTINGS")):
+                self.at(f"Mods/{name}/{f}").write_bytes(data)
+        before = self.tree()
+        result = u.update(self.root, self.url, progress=lambda *_: None)
+        for name, _ in u.layout.REPLACED:
+            left = [p.name for p in self.at(f"Mods/{name}/manifest.ini").parent.glob("*")]
+            self.assertEqual(left, [f for f in [f"Nioh3{name}.ini"] if f"Mods/{name}/{f}" not in u.layout.RETIRED])
+        u.rollback(self.root, result["backup"])
+        self.assertEqual(self.tree(), before)
+
     def test_relocated_tool_folders_retire_the_old_copy(self):
         # 2.0.28: Tokoyami Watch and Player Log are hidden tools in Mods/Tools (install_mod.RELOCATED). Once the new copy is offered
         # or present, the old Mods/<Name> copy is backed up and removed (so the same DLL never loads twice); rollback puts it back.

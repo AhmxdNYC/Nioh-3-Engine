@@ -26,6 +26,7 @@ TESTS = [
     "test_pump_lifecycle.py",
     "test_request_read_gates.py",
     "test_retired_gate_again.py",
+    "test_save_hook.py",
     "test_fight_events.py",
     "test_selftest_hold.py",
     "test_spawn_restore.py",
@@ -36,6 +37,7 @@ TESTS = [
 NOT_HERE = {
     "rematch_src.py": "not a test: the tests' way to the engine's source",
     "manifest_test.py": "build.bat",
+    "amrita_keep_dumps.py": "build.bat",
     "boss_realm_offline.py": "own suite BossRematch:boss_realm_offline",
     "all_rows_test.py": "own suite bossrush:all_rows",
     "run_one_code_ready.py": "own suite BossRematch:run_code_ready",

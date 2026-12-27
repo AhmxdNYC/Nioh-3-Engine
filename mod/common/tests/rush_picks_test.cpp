@@ -22,6 +22,7 @@ int main() {
         CHECK(PickCount() <= kPickMax);
         for (int i = 0; i < PickCount(); ++i) {
             const PickCard& c = PickAt(i);
+            { const char* const say = PickPlain(c.key); CHECK(std::strlen(say) <= 30 && (say[0] || !std::strcmp(c.key, "nohealing") || !std::strcmp(c.key, "fasterfoe"))); }  // the plain words beside the name
             CHECK(keys.insert(c.key).second && std::strlen(c.name) <= 15 && std::strlen(c.text) <= 66 && (!c.two || std::strlen(c.two) <= 66) && (!c.three || std::strlen(c.three) <= 66) && c.max >= 1 && c.add);
             if (!(c.flags & kPfMerged)) CHECK(c.kind == kPkBuff ? c.score < 0 : c.score >= 0);
             PickFx f; c.add(f); const PickFx none; CHECK(std::memcmp(&f, &none, sizeof f) != 0);  // no card without an effect

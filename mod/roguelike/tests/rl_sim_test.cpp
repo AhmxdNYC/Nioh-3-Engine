@@ -35,7 +35,7 @@ static void CheckDoors(const Run& r) {
     int ids[6], n = 0;
     for (int i = 0; i < kDoors; ++i) {
         const Door& o = r.door[i];
-        CHECK(o.nRewards == (o.room.type == kNormal ? 1 : 2));  // never empty
+        CHECK(o.nRewards == (o.room.type == kNormal && o.room.deal != kDealTwo ? 1 : 2));  // never empty
         for (int k = 0; k < o.nRewards; ++k) {
             const Offer& f = o.reward[k];
             for (int j = 0; j < n; ++j) CHECK(ids[j] != f.id);  // never twice in one choice
@@ -46,7 +46,8 @@ static void CheckDoors(const Run& r) {
                 CHECK(!r.blocked[f.id] && !(d.flags & kFlMerged) && (d.weapon < 0 || Carries(r, d.weapon)));
                 CHECK((f.op == kOpRaise) == (r.rank[f.id] > 0) && f.item.rank == r.rank[f.id] + 1 && f.item.text[0]);
                 if (d.flags & kFlBossOnly) CHECK(BossSoon(r.room));
-            } else if (f.id < kOffReforge) CHECK(f.item.amount > 0);
+            } else if (BigIs(f.id)) CHECK(EarlyOn(r) && f.item.text[0] && (f.id - kOffBig >= kBigArmour || (Arm(r, f.id - kOffBig).kind && f.item.level >= Arm(r, f.id - kOffBig).level + kBigLevels)));
+            else if (f.id < kOffReforge) CHECK(f.item.amount > 0);
             else if (f.id < kOffArmReforge) CHECK(Arm(r, f.id - kOffReforge).kind && f.item.level > Arm(r, f.id - kOffReforge).level && ArmOf(f.item) == f.id - kOffReforge);
             else if (f.id < kOffSupply) CHECK(r.armour[f.id - kOffArmReforge].kind && f.item.level > r.armour[f.id - kOffArmReforge].level && f.item.slot == f.id - kOffArmReforge);
         }
@@ -102,7 +103,7 @@ static void CheckFind(const Run& r) {  // where the find may go
     const bool full = r.second[0].kind && r.second[1].kind; fullRooms += full; fullAsked += full && GearRows(r) == 3;
     const Item& t = r.drop; if (t.kind != kItWeapon) { CHECK(GearRows(r) == 2); return; }
     const Item &a = r.weapon[StyleOf(t.weapon)], &b = r.second[StyleOf(t.weapon)];
-    CHECK(a.kind == kItWeapon && (r.bosses > 0 || (!b.kind && t.place == 0)));
+    CHECK(a.kind == kItWeapon);
     if (t.weapon == a.weapon) CHECK(t.place == 0); else if (b.kind) CHECK(t.place == (t.weapon == b.weapon ? 1 : -1));  // the same type is only an upgrade of that one
     CHECK(GearRows(r) == (t.place < 0 ? 3 : 2)); asked += t.place < 0;
 }
@@ -112,19 +113,20 @@ static void CheckArms(const Run& r, const Run& old, bool take, bool second) {
         const Item &n = Arm(r, i), &o = Arm(old, i); const bool same = n.gameId == o.gameId && n.level == o.level && n.fx == o.fx; moved += !same;
         CHECK(!o.kind || n.kind); if (n.kind) CHECK(ArmOf(n) == i);
         if (!same) CHECK(take && old.drop.kind == kItWeapon && i == StyleOf(old.drop.weapon) + 2 * (old.drop.place < 0 ? second : old.drop.place) && n.gameId == old.drop.gameId);
-        if (!o.kind && n.kind) { ++intoSecond; ++secondAt[std::min(399, old.room)]; }
+        if (!o.kind && n.kind && r.bosses) { ++intoSecond; ++secondAt[std::min(399, old.room)]; }
     }
     CHECK(moved <= 1);
-    for (int s = 0; s < 2; ++s) CHECK(r.weapon[s].kind && r.weapon[s].weapon != r.second[s].weapon && (!r.second[s].kind || r.bosses > 0));
+    for (int s = 0; s < 2; ++s) CHECK(r.weapon[s].kind && r.weapon[s].weapon != r.second[s].weapon && true);
 }
 struct Ended { int rooms; int loop; int way; };
-static uint32_t Sign(const Run& r, uint32_t s) { for (const Door& d : r.door) { for (int k = 0; k < d.nRewards; ++k) s = Mix(s, (uint32_t)d.reward[k].id); s = Mix(s, (uint32_t)(d.room.flavour * 100 + d.room.fight * 10000 + d.room.rule + d.room.nGroups * 1000)); } return s; }
+static uint32_t Sign(const Run& r, uint32_t s) { for (const Door& d : r.door) { for (int k = 0; k < d.nRewards; ++k) s = Mix(s, (uint32_t)d.reward[k].id); s = Mix(s, (uint32_t)(d.room.flavour * 100 + d.room.deal * 7 + d.room.fight * 10000 + d.room.rule + d.room.nGroups * 1000)); } return s; }
 static long long sets = 0, sameSet = 0, offers = 0, back = 0, grown[60] = {}, all[60] = {};
 static int latePartner = 0, runs = 0;
 static int s0[kDefs];  // what the kit gave
-static Ended Play(int code, int cls, int a, int b, int player, double skill, int maxRooms, bool fight, uint32_t* sign) {
+struct EarlyTook { int power = -1, pick[kEarlyRooms], deal[kEarlyRooms], n = 0; };
+static Ended Play(int code, int cls, int a, int b, int player, double skill, int maxRooms, bool fight, uint32_t* sign, EarlyTook* took = nullptr) {
     Run r; Orders o; Body body; Dice d(code, cls * 10 + player, 900);
-    CHECK(RunStart(r, code, cls, a, b, o)); std::copy(r.rank, r.rank + kDefs, s0); Supplies(o, body); body.elixir = 3;
+    const int power = PowerOf(code, d.Roll(kPowerPicks)); CHECK(RunStart(r, code, cls, a, b, o, 0, 0, MetaBonus{}, power)); if (took) took->power = power; std::copy(r.rank, r.rank + kDefs, s0); Supplies(o, body); body.elixir = 3;
     int partnerAt = -1, was[6] = {-1, -1, -1, -1, -1, -1};
     uint32_t s = 1;
     while (r.room < maxRooms) {
@@ -137,7 +139,8 @@ static Ended Play(int code, int cls, int a, int b, int player, double skill, int
             ++offers; ++all[loop]; grown[loop] += f.op == kOpRaise; for (int v : was) same += v == f.id;
         }
         ++sets; back += same; sameSet += same == n; std::copy(now, now + 6, was);
-        CHECK(RunEnter(r, Pick(r, player, d)));
+        const int go = Pick(r, took && r.room < kEarlyRooms ? (int)kRandom : player, d); if (took && r.room < kEarlyRooms) { took->pick[took->n] = r.door[go].reward[0].id; took->deal[took->n++] = r.door[go].nRewards > 1 && r.door[go].room.deal != kDealTwo ? -1 : r.door[go].room.deal; }
+        CHECK(RunEnter(r, go));
         if (fight && !Fight(r, body, skill, d, player)) break;
         CHECK(RunClear(r, o)); Supplies(o, body);
         CHECK(r.drop.kind == kItWeapon || r.drop.kind == kItArmour);
@@ -212,7 +215,7 @@ static void Example(int code, int cls, int maxRooms) {
 static int Median(std::vector<int>& v) { std::sort(v.begin(), v.end()); return v[v.size() / 2]; }
 static void Tiers() {
     static const char* const name[4] = {"Default", "Veteran", "Demon", "Nightmare"};
-    std::printf("\ndifficulty  skill  damage room 1 / act 2 / act 3 / act 5  at once  room 1 won: Warrior Shinobi Mage  clears act 1 / 2 / 3  ends in room (tenth / middle / best tenth), act\n");
+    std::printf("\ndifficulty  skill  damage room 1 / act 2 / act 3 / act 5  at once  room 1 won: Samurai Ninja Onmyo Mage  clears act 1 / 2 / 3  ends in room (tenth / middle / best tenth), act\n");
     int mid[4][3] = {};
     for (g_tier = 0; g_tier < 4; ++g_tier) for (int s = 0; s < 3; ++s) {
         const double skill = s == 0 ? 1.0 : s == 1 ? 2.0 : 3.0; std::vector<int> v; int won[3] = {}, clears[3] = {};
@@ -248,7 +251,24 @@ static void Upgrades(int count, double skill) {
     }
     g_tier = 0; std::printf("  the most: %+.1f %%\n", worst);
 }
+// The start and the first four doors taken at random, the rest with a plan: which of them brings how much (a card of one weapon: beside the runs with that weapon). Nothing may be the only right answer, nothing worthless
+static void Early(int count) {
+    struct Sum { double rooms = 0; long long n = 0, act = 0; } sum, power[kPowers], deal[kDeals + 1], with[kWeapons]; std::vector<Sum> pick(kOffBig + kBigEnd);
+    for (int s = 0; s < 2; ++s) for (int i = 0; i < count; ++i) {
+        EarlyTook t; const Ended e = Play(1 + (i * 37 + s * 11) % kCodeMax, i % 3, i / 3 % 3, i / 9 % 3, kBuilder, s ? 2.0 : 1.0, 1000, true, nullptr, &t); const double v = std::min(e.rooms, 40);
+        const auto add = [&](Sum& x) { x.rooms += v; ++x.n; x.act += e.rooms >= kShort; }; add(sum); add(power[t.power]); add(with[StartWeapon(i % 3, 0, i / 3 % 3)]); add(with[StartWeapon(i % 3, 1, i / 9 % 3)]); for (int k = 0; k < t.n; ++k) { add(pick[t.pick[k]]); add(deal[t.deal[k] + 1]); }
+    }
+    const double mid = sum.rooms / sum.n; const auto say = [&](const char* name, const Sum& x, double of) { std::printf("  %-34s %6lld runs, %5.1f rooms (%+4.0f %%), act 1 won %3.0f %%\n", name, x.n, x.rooms / x.n, (x.rooms / x.n / of - 1) * 100, 100.0 * x.act / x.n); };
+    std::printf("\nthe start, %lld runs with random choices up to room %d: %.1f rooms, act 1 won %.0f %%\n", sum.n, kEarlyRooms, mid, 100.0 * sum.act / sum.n);
+    for (int i = 0; i < kPowers; ++i) { say(PowerAt(i).name, power[i], mid); const double by = power[i].rooms / power[i].n / mid; CHECK(by > .80 && by < 1.25); }
+    std::printf(" the doors\n"); static const char* const door[kDeals + 1] = {"elite or small boss", "none", "fewer enemies", "2 elixirs", "gear + 6 levels", "two rewards"}; for (int i = 0; i <= kDeals; ++i) if (deal[i].n) say(door[i], deal[i], mid);
+    std::printf(" the first reward behind them\n");
+    std::vector<int> order; for (int i = 0; i < (int)pick.size(); ++i) if (pick[(size_t)i].n > 150) order.push_back(i);
+    std::sort(order.begin(), order.end(), [&](int a, int b) { return pick[(size_t)a].rooms / pick[(size_t)a].n > pick[(size_t)b].rooms / pick[(size_t)b].n; });
+    for (int i : order) { char n[64]; const int b = i - kOffBig; std::snprintf(n, sizeof n, "%s", i < kDefs ? DefAt(i).name : b < 0 ? "?" : b < 4 ? "worn weapon +10" : b == 4 ? "all armour +8" : b == kBigKi ? "Ki" : b == kBigElixir ? "4 elixirs" : b == kBigPower ? "power stronger" : "second weapon"); const int w = i < kDefs && DefAt(i).kind == kItCard ? DefAt(i).weapon : -1; say(n, pick[(size_t)i], w >= 0 && with[w].n ? with[w].rooms / with[w].n : mid); }  // a card of one weapon: beside the runs with that weapon
+}
 int main(int argc, char** argv) {
+    if (argc > 1 && std::string(argv[1]) == "early") { Early(argc > 2 ? atoi(argv[2]) : 20000); return fails != 0; }
     if (argc > 1 && std::string(argv[1]) == "upgrades") { Upgrades(argc > 2 ? atoi(argv[2]) : 4000, argc > 3 ? atof(argv[3]) : 2.0); return fails != 0; }
     if (argc > 1 && std::string(argv[1]) == "builds") { rl_sim::RunBuildVarietyReport(RoomHealth, Crowd, HitPct, SpeedPct, HitTop, 1000); return 0; }
     if (argc > 1 && std::string(argv[1]) == "tiers") { Tiers(); return fails != 0; }

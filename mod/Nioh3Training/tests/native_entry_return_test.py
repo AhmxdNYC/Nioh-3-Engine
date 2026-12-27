@@ -77,8 +77,8 @@ trips = (ROOT / "mod/tools/trips/trips_place.h").read_text(encoding="utf-8")
 stub += "static void ActorDelete(uint64_t a) { DeleteActor(a); }\n"
 stub += function(trips, "static int ArenaNativeDuplicateOf(")
 stub += function(trips, "static int ArenaNativeDuplicate(")
-stub += function(tr, "N3T_API int Nioh3Training_NativeEntryRoute(")
-stub += function(tr, "N3T_API void Nioh3Training_NativeEntryResult(")
+stub += function(tr, "static int Nioh3Training_NativeEntryRoute(")
+stub += function(tr, "static void Nioh3Training_NativeEntryResult(")
 # the hook itself is the Trips tool's (tools/trips/trips_gate_box.h, trips_gate_test.c); it asks this first and lets the game's exit through on 1
 stub += function(tr, "static int TpHostMissionExit(")
 stub += r"""

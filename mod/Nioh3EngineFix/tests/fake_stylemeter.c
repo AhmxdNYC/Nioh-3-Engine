@@ -3,9 +3,9 @@
    that closes the menu and a two-press delete, so the test checks how EngineFix HOSTS a provider. It does not include the Style
    Meter's own pages (style_meter/sm_pages.h): those are tested in stylemeter/tests/sm_pages_test.c, and an edit there must not
    rebuild EngineFix (user rule 12, tools/fastrel/tests/test_isolation.py). */
-#define N3_SM_ABI_NO_PAD
+#include <windows.h>
+#include <stdint.h>
 #include <stdio.h>
-#include "../../shared/sm_abi.h"
 #include "../../n3engine/src/core_api.h"
 #include "../../shared/abi/n3svc.h"
 #include "../../shared/page_kit.h"
@@ -17,12 +17,6 @@ static int Boss(int i, char* name, int cap) { if (i < 0 || i > 1) return 0; snpr
 static int Text(int i, int j, char* out, int cap) { if (i < 0 || i > 1 || j >= n[i]) return 0; return snprintf(out, (size_t)cap, "SS      %d.0/7  1:2%d  hits %d", 6 - j, j, j); }
 static int Show(int i, int j) { g_fakeShown = i * 10 + j; return 1; }
 static int Del(int i, int j) { if (i < 0 || i > 1) return 0; g_fakeDeleted = i * 10 + j; n[i] = j < 0 ? 0 : n[i] - 1; return 1; }
-static StyleMeterApi api;
-__declspec(dllexport) StyleMeterApi* Nioh3StyleMeter_GetApi(void) {
-    api.version = N3_STYLEMETER_VERSION; api.ScoreBosses = Bosses; api.ScoreBoss = Boss; api.ScoreText = Text;
-    api.ScoreShowCard = Show; api.ScoreDelete = Del;
-    return &api;
-}
 static N3Pk kit;
 static int boss = 0, confirm = -1;
 static void Rows(N3Pk* k, int page, N3PkSink* s) {

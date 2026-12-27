@@ -24,14 +24,15 @@ static void Offers() {
         if (cls == kClasses) a = Mine(code); else CHECK(RunStart(a, code, cls, 0, 0, o, 120));
         b = plain = a;
         for (int room = 0; room < 24; ++room) {
-            const ShopList l = ShopThings(a); CHECK(l.n == (a.Mine() ? 2 : LowStat(a) >= 0 ? 3 : 2)); for (int i = 0; i < l.n; ++i) CHECK(!a.Mine() || l.thing[i] != kShStat);
+            const ShopList l = ShopThings(a); const bool ki = EarlyOn(a); CHECK(l.n == (ki ? 3 : a.Mine() ? 2 : LowStat(a) >= 0 ? 3 : 2)); for (int i = 0; i < l.n; ++i) CHECK(ki || !a.Mine() || l.thing[i] != kShStat);
+            if (ki) { Run e = a; Orders x; const int was = KiNow(e); ShopTake(e, kShStat, x); CHECK(!x.n && KiNow(e) == was + kKiShop && !std::memcmp(e.stat, a.stat, sizeof e.stat)); }  // the first rooms: more Ki, no stat
             if (room % 3 == 1) {
                 const Run was = a; Orders x, y; ShopTake(a, kShDoors, x); ShopTake(b, kShDoors, y);
                 CHECK(!x.n && a.redo == 1 && SameRooms(a, was) && !SameDoors(a, was));
                 for (int s = 0; s < kStats; ++s) CHECK(a.stat[s] == was.stat[s]);
                 ShopTake(a, kShDoors, x); ShopTake(b, kShDoors, y); CHECK(a.redo == 2 && SameRooms(a, was));
             }
-            if (room % 3 == 2 && !a.Mine() && LowStat(a) >= 0) {
+            if (room % 3 == 2 && !ki && !a.Mine() && LowStat(a) >= 0) {
                 Orders x, y; const int s = LowStat(a), had = a.stat[s]; ShopTake(a, kShStat, x); ShopTake(b, kShStat, y);
                 CHECK(x.n == 1 && x.o[0].item.kind == kItStat && x.o[0].item.stat == s && a.stat[s] > had && a.stat[s] <= kStatMax && a.stat[s] - had == x.o[0].item.amount);
                 for (const Door& d : a.door) for (int k = 0; k < d.nRewards; ++k) if (d.reward[k].item.kind == kItStat) CHECK(d.reward[k].item.amount > 0 && a.stat[d.reward[k].item.stat] + d.reward[k].item.amount <= kStatMax);

@@ -287,7 +287,7 @@ static void FightNowMenuLine(void) {
     Log("FIGHTNOW menu page \"%s\" row \"%s\"", page, row);
 }
 
-N3T_API int Nioh3Training_FightNow(uint32_t mission) {
+static int Nioh3Training_FightNow(uint32_t mission) {
     FightNowMenuLine();
     if (!FightResolved()) return 0;  // #194914
     if (TrDlcBlockMission(mission)) { g_arena_only_next = 0; g_practice_next = 0; Log("FIGHTNOW mission 0x%X: refused (%s)", mission, N3BlockWhy(TrDlcBlockMission(mission))); return 0; }
@@ -314,11 +314,11 @@ N3T_API int Nioh3Training_FightNow(uint32_t mission) {
     }
     return FightNowEntry(mission);
 }
-N3T_API void Nioh3Training_SetArenaOnlyNext(int on) { g_arena_only_next = on != 0; }
+static void Nioh3Training_SetArenaOnlyNext(int on) { g_arena_only_next = on != 0; }
 // #23451: Fight now for a boss character (roster / Boss A-B menus): its mission row, else its S<chr> arena / field row. 1 = handled (in-place swap,
 // cross-world switch or summon); 0 = no row / not handled: the caller must NOT issue a native mission request for it (a field row's mission id is
 // an open-field region), summon it here instead (Nioh3Training_SummonSlotChr).
-N3T_API int Nioh3Training_FightNowChr(uint32_t chr) {
+static int Nioh3Training_FightNowChr(uint32_t chr) {
     FightNowMenuLine();
     if (!FightResolved()) return 0;  // #194914
     if (TrDlcBlockChr(chr)) { Log("FIGHTNOW chr %u: refused (%s)", chr, N3BlockWhy(TrDlcBlockChr(chr))); return 0; }

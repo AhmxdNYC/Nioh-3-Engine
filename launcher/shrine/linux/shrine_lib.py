@@ -48,6 +48,8 @@ def _resource_dir() -> Path:
 
 RESOURCE_DIR = _resource_dir()
 RULES_PATH = RESOURCE_DIR / "rules.json"
+# the mods' settings catalog: beside rules.json in a package, in the source tree where it is written
+CATALOG_PATHS = (RESOURCE_DIR / "catalog.json", RESOURCE_DIR.parents[1] / "mod" / "settings" / "catalog.json")
 
 
 def load_rules(path: Path = RULES_PATH) -> dict:
@@ -82,8 +84,9 @@ class ShrineError(IOError):
 
 
 CUSTOM_PACKS_FILE = ".shrine-packs.json"
-# Retired modules (2.0.28: DarkRealm; after it: Boss Match, now part of Boss Rush; release/install_mod.py RETIRED): no longer shipped. A leftover old copy is never a card.
-RETIRED_MODULES = {"darkrealm", "bossrematch"}
+# Earlier mods of ours that another one took the place of (ship.ini Replaces=): a leftover copy is never a card. By file name ("Nioh3" + name): somebody
+# else's mod may be called "Cancel" too.
+RETIRED_FILES = {"nioh3" + old.lower() for old in mod_catalog.REPLACED}
 # Report #304: mods that need another mod loaded declare it with Requires= in manifest.ini (the one source of truth, also read
 # by the loader and the in-game Mods page). Built-in modules without a manifest.ini are listed here (same list as
 # mod/shared/n3requires.h and ModDeps.cs BuiltInRequires; mod/n3engine/tests/test_mod_requires.py keeps them equal).
@@ -943,7 +946,7 @@ def preserve_standalone_proxy_before_ual(root: str, incoming_ual: bytes) -> Opti
 
 
 # Someone else's mod that changes the same thing in the game as one of ours: its file, our mod. Ours does nothing while both are on.
-SAME_JOB = (("cancel.asi", "Cancel"),)
+SAME_JOB = (("cancel.asi", "CombatFlow"),)
 
 
 def _same_job_clashes(root: str) -> List[tuple]:
@@ -1818,7 +1821,7 @@ class Library:
                     # what we shipped it with, for whatever its manifest does not say (missing, damaged or older)
                     known = mod_catalog.shipped_find(mod_key) or mod_catalog.ModInfo(mod_key, os.path.basename(dll_path), "")
                     tool = group == TOOLS_DIR or mf["tool"] or known.hidden
-                    if mf["internal"] or (tool and not mf["features"]) or klow in RETIRED_MODULES:
+                    if mf["internal"] or (tool and not mf["features"]) or ("nioh3" + klow in RETIRED_FILES and os.path.splitext(os.path.basename(dll_path))[0].lower() == "nioh3" + klow):
                         continue
                     if group.lower() == "ui" and klow == "menu" and not mf["display"]:
                         continue

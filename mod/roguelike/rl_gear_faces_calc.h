@@ -31,7 +31,7 @@ inline n3run::PickFace SwapFace(const Run& r, int place, const Combos& c) {  // 
     snprintf(f.name, sizeof f.name, "Swap out the %s", WeaponName(t.weapon));
     snprintf(s, sizeof s, "%s, level %d.", t.name, (int)t.level); snprintf(f.text, sizeof f.text, "%s %s", s, t.fx ? TraitWords(t) : "");
     if (!t.fx) SetText(f.text, sizeof f.text, s);
-    ArtRow(f, ArtWith(r, t.weapon), "Its Martial Art rests then", c);
+    ArtRow(f, ArtWith(r, t.weapon), "Its Martial Arts rest then, like", c);
     return f;
 }
 inline n3run::PickFace GearFace(const Run& r, int place, const Combos& c) {  // one row of the choice (GearRows); the last one leaves the find
@@ -46,7 +46,7 @@ inline n3run::PickFace GearFace(const Run& r, int place, const Combos& c) {  // 
     if (free) snprintf(f.text, sizeof f.text, "%s, level %d. You keep the %s too.", WeaponName(t.weapon), (int)t.level, WeaponName(r.weapon[StyleOf(t.weapon)].weapon));
     else snprintf(f.text, sizeof f.text, "Level %d. %.80s", (int)t.level, TraitWords(t));
     const int art = !place && t.kind == kItWeapon && t.weapon != WornFor(r).weapon ? ArtWith(r, t.weapon) : -1;  // the same type keeps the arts it has, on their buttons
-    if (art >= 0) ArtRow(f, art, r.rank[art] ? "Your Martial Art for it" : "Its own Martial Art", c);
+    if (art >= 0) ArtRow(f, art, r.rank[art] ? "Your Martial Art for it" : "All its Martial Arts, like", c);
     return f;
 }
 // the find swaps one of two, or comes on top: the line under the rows is about it, what the room gave is told another way
@@ -57,10 +57,10 @@ inline void GearLine(const Run& r, const Combos& c, const char* got, char* out, 
     const Item& t = r.drop;
     if (t.kind == kItWeapon && !WornFor(r).kind) { snprintf(out, (size_t)cap, "%s: %s", t.name, TraitWords(t)); return; }
     if (GearRows(r) != 3) { snprintf(out, (size_t)cap, "%s", got); return; }
-    int n = snprintf(out, (size_t)cap, "Found: %s, %s, level %d. %s", WeaponName(t.weapon), t.name, (int)t.level, TraitWords(t));
+    int n = snprintf(out, (size_t)cap, "New: %s, %s, level %d. %s", WeaponName(t.weapon), t.name, (int)t.level, TraitWords(t));
     const int art = ArtWith(r, t.weapon); if (art < 0 || n < 0 || n >= cap) return;
     const char* const keys = ComboOf(c, DefAt(art).skillId);
-    snprintf(out + n, (size_t)(cap - n), " %s: %s%s%s.", r.rank[art] ? "Your Martial Art for it" : "Its own Martial Art", DefAt(art).name, keys[0] ? ", " : "", keys);
+    snprintf(out + n, (size_t)(cap - n), " %s: %s%s%s.", r.rank[art] ? "Your Martial Art for it" : "All its Martial Arts, like", DefAt(art).name, keys[0] ? ", " : "", keys);
 }
 
 }  // namespace rl

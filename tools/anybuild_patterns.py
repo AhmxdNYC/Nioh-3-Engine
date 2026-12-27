@@ -19,6 +19,7 @@ Skips (exit 0) when the dumps are absent; the disassembly part skips without cap
 """
 import json
 import mmap
+import os
 import pathlib
 import re
 import struct
@@ -29,6 +30,9 @@ DUMPS = {
     "3.00.02": pathlib.Path(r"D:\nioh3-re\exe-dlc2-30002\Nioh3.dump.exe"),
     "3.00.01": pathlib.Path(r"D:\nioh3-re\exe-dlc2-day1\Nioh3.dump.exe"),
 }
+NEWEST = pathlib.Path(os.environ.get("NIOH3_DUMP_30101") or r"D:\nioh3-re\exe-dlc3-30101\Nioh3.dump.exe")
+if NEWEST.exists():
+    DUMPS["3.01.01"] = NEWEST
 V202 = pathlib.Path(r"D:\nioh3-re\exe-baseline-pre-dlc2-e22c4a63\Nioh3.dump.exe")
 
 bad = 0

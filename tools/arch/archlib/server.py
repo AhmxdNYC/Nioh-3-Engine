@@ -14,7 +14,7 @@ import time
 import urllib.parse
 from pathlib import Path
 
-from . import ask, checks, modlinks, notify, report, snapshots
+from . import activity, ask, checks, modlinks, notify, report, snapshots
 from .engine import KINDS, PROBLEM
 from .live import Live
 from .tree import NO_WINDOW, GitError
@@ -32,6 +32,32 @@ class State:
         self.had, self.empty_since = False, time.time()
         self.yes, self.looked = dict(stop=ask.STOP, problems=[], approved=[]), 0.0  # what waits for the user's yes, and every yes given
         self.ask, self.now = False, None  # "Full map" or "Over time" was opened; today's numbers. The watcher thread measures them: one scan at a time
+        self.tracker = None
+        self.activity_body = json.dumps({"loading": True, "mode": "idle", "counts": {}, "by_module": {}, "processes": [], "workers": [], "hotspots": [], "events": []}).encode()
+        self._act_sig = None
+
+    def activity_run(self):
+        """Background thread: polls live worktrees, builds, tests, and swarm pulses every 2s immediately on startup."""
+        self.tracker = activity.Tracker(self.root)
+        while not self.stop.is_set():
+            try:
+                mods = self.live.cur.modules if self.live else {}
+                snap = self.tracker.poll(mods)
+                self.activity_body = json.dumps(snap).encode()
+                sig = (
+                    snap["mode"],
+                    tuple(sorted(snap["counts"].items())),
+                    tuple((p["pid"], p["phase"], p["module"]) for p in snap["processes"]),
+                    tuple(sorted((m, v["phase"], tuple(v["workers"])) for m, v in snap["by_module"].items())),
+                    snap["events"][0]["ts"] if snap["events"] else 0,
+                    tuple((w["name"], w.get("detail"), len(w.get("agents", [])), tuple((r["id"], r["state"]) for r in (w.get("tests") or {}).get("rows", []))) for w in snap["workers"] if w["active"] or w.get("tests")),
+                )
+                if sig != self._act_sig:
+                    self._act_sig = sig
+                    self.send("activity", {"mode": snap["mode"], "counts": snap["counts"]})
+            except Exception:
+                pass
+            self.stop.wait(2.0)
 
     # ---- the watcher thread
     def run(self):
@@ -200,6 +226,8 @@ def handler(st, token, port):
                 self.reply(200, PAGE.read_text(encoding="utf-8").replace("%NONCE%", nonce).encode(), "text/html; charset=utf-8", [("Content-Security-Policy", csp)])
             elif path == "/state":
                 self.reply(200, st.body)
+            elif path == "/activity":
+                self.reply(200, st.activity_body)
             elif path == "/explain" and st.live and q.get("m") in st.live.cur.modules:
                 self.reply(200, json.dumps(report.explain(st.live.cur, q["m"])).encode())
             elif path == "/checks":
@@ -315,6 +343,8 @@ def start(root, base=None, port=0, toast=True):
     srv.RequestHandlerClass = handler(st, token, lambda: srv.server_address[1])
     st.watcher = threading.Thread(target=st.run, daemon=True)
     st.watcher.start()
+    st.act_watcher = threading.Thread(target=st.activity_run, daemon=True)
+    st.act_watcher.start()
     return srv, st, f"http://127.0.0.1:{srv.server_address[1]}/?t={token}"
 
 

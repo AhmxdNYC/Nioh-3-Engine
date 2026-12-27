@@ -93,7 +93,7 @@ namespace Shrine {
         // its manifest.ini (ModCatalog).
         public static readonly Dictionary<string, string> ModArea = new Dictionary<string, string> {
             { "loading", "load" }, { "fpsshader", "fps" }, { "fps120", "fps" }, { "meterhost", "meters" }, { "negkimeter", "meters" },
-            { "darkrealm", "rush" }, { "bossrematch", "rush" }, { "practice", "training" }, { "skins", "outfit" }, { "bodypartmask", "outfit" },
+            { "practice", "training" }, { "skins", "outfit" }, { "bodypartmask", "outfit" },
             { "loader", "update" }, { "modforge", "update" }, { "updater", "update" },
         };
         // Report area of a mod name (NormMod form), or null when nothing says so.
@@ -144,8 +144,8 @@ namespace Shrine {
             { @"soulcores", @"\bsoul ?cores?\b" }, { @"stylemeter", @"\bstyle ?meter\b|\bstyle rank\b" }, { @"dpsmeter", @"\bdps ?meter\b|\bdps\b" },
             { @"framemeter", @"\bframe ?meter\b|\bframe data\b" }, { @"jumpscare", @"\bjump ?scares?\b" }, { @"weather", @"\bweather\b" },
             { @"colorfilters", @"\bcolou?r ?filters?\b" }, { @"bossrematch", @"\bboss ?rematch\b|\brematch\b" }, { @"bossrush", @"\bboss ?rush\b" }, { @"carnage", @"\bcarnage\b" },
-            { @"bossinsert", @"\bboss ?insert\b" }, { @"darkrealm", @"\bdark ?realm\b" }, { @"training", @"\btraining\b|\bpractice\b" },
-            { @"tokoyamiwatch", @"\btokoyami\b" }, { @"artsproficiency", @"\barts? proficiency\b" }, { @"extraweapons", @"\bextra weapons?\b" },
+            { @"bossinsert", @"\bboss ?insert\b" }, { @"training", @"\btraining\b|\bpractice\b" },
+            { @"tokoyamiwatch", @"\btokoyami\b" }, { @"artsproficiency", @"\barts? proficiency\b" },
             { @"playerlog", @"\bplayer ?log\b" }, { @"enemyai", @"\benemy ?ai\b" }, { @"camki", @"\bcam ?ki\b" },
             { @"framepacing", @"\bframe ?pacing\b" }, { @"streaming", @"\bstreaming\b" }, { @"fpsshaders", @"\bfps ?shaders?\b" },
             { @"enginefix", @"\bengine ?fix\b" },
@@ -162,12 +162,12 @@ namespace Shrine {
 
         // Our files that are no module (lower case, no extension). A shipped module is known by its manifest (ModCatalog); any other
         // .asi/.dll in the mod folders is third-party.
-        public static readonly string[] FirstParty = { @"nioh3engine", @"nioh3darkrealm", @"nioh3meterhost", @"core", @"dinput8" };
-        static bool IsOurs(string stem) { return FirstParty.Contains(stem) || ModCatalog.IsOurStem(stem); }
+        public static readonly string[] FirstParty = { @"nioh3engine", @"nioh3meterhost", @"core", @"dinput8" };
+        static bool IsOurs(string stem) { return FirstParty.Contains(stem) || ModCatalog.IsOurStem(stem) || ModCatalog.Replaced.Any(r => stem.Equals("Nioh3" + r[0], StringComparison.OrdinalIgnoreCase)); }
 
         // The settings that tell something about an area: the ones the mods declare, and here the switches of the modules, which are Mod Forge's own.
         // SettingsFor adds the switch of each module ("Mods.StyleMeter") to its own area.
-        static readonly Dictionary<string, string> Switches = new Dictionary<string, string> { { "rush", "Mods.DarkRealm" }, { "update", "Mods.*" } };
+        static readonly Dictionary<string, string> Switches = new Dictionary<string, string> { { "update", "Mods.*" } };
         public static readonly Dictionary<string, string[]> AreaSettings = AreaIds.ToDictionary(a => a, a => Declared(a, "settings").Concat(Switches.Where(s => s.Key == a).Select(s => s.Value)).ToArray());
 
         public static readonly Dictionary<uint, string> GameBuilds = new Dictionary<uint, string> {

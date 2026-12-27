@@ -3,6 +3,7 @@
 // places the kit has found (rl_kit_calc.h, rl_kit_keys.h) and one of its own; a part that is not found has no lines. Included after rl_kit_game.h. Game thread.
 #pragma once
 #include "rl_moves_calc.h"
+#include "rl_rewards_calc.h"
 #include "../common/move_names/an_name_calc.h"
 
 namespace rl {
@@ -64,26 +65,39 @@ inline bool MvKeysRead(int padShow, MvKeys* k) {
 
 // ---- what lies on them ----
 inline void MvCopy(char* to, size_t n, const char* s) { snprintf(to, n, "%s", s); }
+inline int MvOrder(uint16_t skill) { const FullArt* a = FullArtOf(ArtRoot(skill)); return a ? (int)(a - kFull) : kFullArts; }
+inline uint8_t MvNext(const Now& n, uint16_t skill) {  // the follow-up's button, when the character has learned it
+    const uint16_t root = ArtRoot(skill); const FullArt* a = FullArtOf(root);
+    if (!a || !a->next) return 0;
+    for (const FullArt& f : kFull) if (f.root == root && f.id != skill && !f.command && Has(n, f.id)) return a->next;
+    return 0;
+}
 inline void MvArtsRead(const Now& n, MvNow* o) {
     const uint64_t row = o->weapon >= 0 && o->weapon < kWeapons ? ((uint64_t(*)(uint64_t, uint32_t))g_at.skillRow)(Q(n.data + g_at.skillTable), ArtAt(o->weapon, 0).skill) : 0;
     const int w = row ? At<int8_t>(row + g_at.rowWeapon) : -1;  // the game's number for this weapon stands in the row of any of its arts
     if (w < 0 || w >= kButtonWeapons) return;
+    const uint64_t common = o->style ? 0 : ((uint64_t(*)(uint64_t, uint32_t))g_at.skillRow)(Q(n.data + g_at.skillTable), kFull[kFullAt[kFullSamurai]].id);
+    int all = common ? At<int8_t>(common + g_at.rowWeapon) : -1; if (all >= kButtonWeapons) all = -1;
     static uint16_t told[16]; static int tolds; uint16_t skill[kMvArts];
     for (int page = o->style ? 3 : 0; page < (o->style ? 4 : 3); ++page)
-        for (int c = 1; c < 64; ++c) {
-            const uint16_t s = ((uint16_t(*)(uint64_t, uint32_t, uint32_t, uint16_t))g_at.buttonGet)(n.sys, (uint32_t)w, (uint32_t)page, (uint16_t)c);
+        for (int c = 1; c < 64 * (all >= 0 && all != w ? 2 : 1); ++c) {  // the second half: what every Samurai weapon has (Frost Moon) lies under a number of its own
+            if (c == 64) continue;
+            const uint16_t s = ((uint16_t(*)(uint64_t, uint32_t, uint32_t, uint16_t))g_at.buttonGet)(n.sys, (uint32_t)(c < 64 ? w : all), (uint32_t)page, (uint16_t)(c & 63));
             const AoSkillName* a = s ? AoSkill(s) : nullptr;
-            if (!a || a->kind != AO_K_MA || !Has(n, s)) continue;
-            if (!MvCommandKnown(c)) {  // left out, and said once
+            if (!a || (a->kind != AO_K_MA && a->kind != AO_K_TA) || !Has(n, s)) continue;
+            if (!MvCommandKnown(c & 63)) {  // left out, and said once
                 bool old = tolds >= 16; for (int i = 0; i < tolds; ++i) old = old || told[i] == s;
-                if (!old) { told[tolds++] = s; Say("RUN KIT moves on the screen: %s lies on command %d, whose buttons are not known: not shown", a->name, c); }
+                if (!old) { told[tolds++] = s; Say("RUN KIT moves on the screen: %s lies on command %d, whose buttons are not known: not shown", a->name, c & 63); }
                 continue;
             }
-            int i = 0; while (i < o->arts && (skill[i] != s || o->art[i].command != c)) ++i;
+            int i = 0; while (i < o->arts && (skill[i] != s || o->art[i].command != (c & 63))) ++i;
             if (i == kMvArts) continue;
-            if (i == o->arts) { skill[i] = s; ++o->arts; o->art[i].command = (uint16_t)c; MvCopy(o->art[i].name, sizeof o->art[i].name, a->name); }
+            if (i == o->arts) { skill[i] = s; ++o->arts; o->art[i].command = (uint16_t)(c & 63); o->art[i].next = MvNext(n, s); MvCopy(o->art[i].name, sizeof o->art[i].name, a->name); }
             o->art[i].page |= (uint8_t)(1 << page);
         }
+    for (int i = 1; i < o->arts; ++i) for (int k = i; k && MvOrder(skill[k]) < MvOrder(skill[k - 1]); --k) {  // the best first, for only a few fit
+        const uint16_t s = skill[k]; skill[k] = skill[k - 1]; skill[k - 1] = s; const MvArt a = o->art[k]; o->art[k] = o->art[k - 1]; o->art[k - 1] = a;
+    }
 }
 inline const char* MvItemName(int kind, uint16_t id) { for (int d = 0; d < kOtherDefs; ++d) if (OtherAt(d).kind == kind && OtherAt(d).gameId == id) return OtherAt(d).name; return ""; }
 inline void MvItemsRead(const Now& n, MvNow* o) {

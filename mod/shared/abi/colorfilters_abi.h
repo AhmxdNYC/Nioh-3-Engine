@@ -16,7 +16,7 @@
 #include <stdint.h>
 #include "n3svc.h"
 
-#define N3_COLORFILTERS_SVC "colorfilters"
+#define N3_COLORFILTERS_SVC "colorfilters"  // offered to others: the saved look, for any mod that draws the grade itself
 #define N3_COLORFILTERS_VERSION 1
 #define N3CTX_LOOK_ARMED "look.armed"
 

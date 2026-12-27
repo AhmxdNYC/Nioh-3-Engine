@@ -15,6 +15,7 @@
 #include "aisteptime_calc.h"
 #include "aiclock120_calc.h"
 #include "ailog_calc.h"
+#include "../common/ai_countdown.h"
 
 extern "C" unsigned long _tls_index;  // this module's TLS index (CRT tlssup): its block = gs:[58h][_tls_index]
 
@@ -31,6 +32,7 @@ constexpr uint32_t kHalfRateTest = 0x486BE0; // bool: [[char+3B0h]+50h]+1574h ==
 constexpr uint32_t kGatedCall = 0x27EB96;    // call 27EC38 after the gate passed
 constexpr uint32_t kEveryCall = 0x27EC0F;    // call 27EC38 on the ungated path
 constexpr uint32_t kGateCall = 0x27EB8D;     // call 27EC74 (verified: the gated call follows it)
+constexpr uint32_t kCountdown = 0x2757A8;    // the enemies' attack countdown (common/ai_countdown.h), read only
 constexpr uint32_t kStepExit = 0x27EC26;     // AI step 27EB18 epilogue (its only ret path): mov rbx,[rsp+40h] -> call Exit
 constexpr uint32_t kTimerCall[6] = {0x274878, 0x274636, 0x27D052, 0x27D0A2, 0x27D0E9, 0x27D5F7};  // call 46594
 const char* const kTimerName[6] = {"act-set recast", "C+1554/1930/1938", "C+1558", "C+1568", "C+1DB8", "C+192C"};
@@ -231,6 +233,19 @@ uintptr_t PlayerChr() {
     uintptr_t t = 0, p = 0;
     return Rd(g_base + Grva(kPlayerTabPtr), t) && Rd(t + gamerva::g_playerSlot0Off, p) ? p : 0;
 }
+// role, countdown and "wants to attack": read out of the game's own countdown (3.01.01 moved the role); all 0 = not known, not logged
+AiCountdownOff CountdownOffsets() {
+    static const AiCountdownOff off = [] {
+        AiCountdownOff o{};
+        uint8_t code[AI_COUNTDOWN_BYTES];
+        const uint32_t rva = Grva(kCountdown);
+        bool ok = rva != 0;
+        for (uint32_t i = 0; ok && i < sizeof code; ++i) ok = Rd(g_base + rva + i, code[i]);
+        if (!ok || !AiCountdownRead(code, &o)) g_log("AILOG: the enemies' attack countdown is not logged: its fields are not proven on this game version");
+        return o;
+    }();
+    return off;
+}
 ailog::Snap ReadSnap(uintptr_t chr, uintptr_t player) {
     ailog::Snap s;
     uintptr_t ai = 0, ctrl = 0, C = 0, cur = 0;
@@ -241,20 +256,17 @@ ailog::Snap ReadSnap(uintptr_t chr, uintptr_t player) {
     if (Rd(ctrl + 0x2E4, req) && req >= 0 && req <= 0xFFFF) s.req = req;
     const bool dlc2 = gamerva::IsDlc2();
     const uint32_t offPlan = dlc2 ? 0x1436u : 0x1426u;
-    const uint32_t offAtk  = dlc2 ? 0xFB4u  : 0xF9Cu;
-    const uint32_t offMode = dlc2 ? 0x1AE4u : 0x1AA4u;
-    const uint32_t off3b5  = dlc2 ? 0x3BAu  : 0x3B5u;
+    const AiCountdownOff cd = CountdownOffsets();
     const uint32_t offC1   = dlc2 ? 0x3B3u  : 0x3AEu;
     const uint32_t offV1   = dlc2 ? 0x50Eu  : 0x504u;
     const uint32_t offD    = dlc2 ? 0x66Cu  : 0x65Cu;
     short plan = -1;
     if (Rd(C + offPlan, plan)) s.plan = plan;
     Rd(C + 0x1014, s.cls);
-    Rd(C + offAtk, s.atk);
-    {  // GH #244: the countdown's holds (ailog_calc.h Snap), raw reads of the fields 2757A8 tests
+    if (cd.role) {  // GH #244: the countdown's holds (ailog_calc.h Snap), raw reads of the fields 2757A8 tests
         uint8_t b25f = 0, b3b5 = 0;
-        if (Rd(C + offMode, s.mode) && Rd(C + 0x130, s.eq) && Rd(C + 0x134, s.roll) && Rd(C + 0x13C, s.range) &&
-            Rd(C + 0x14C, s.fire) && Rd(C + 0x25F, b25f) && Rd(C + off3b5, b3b5) &&
+        if (Rd(C + cd.timer, s.atk) && Rd(C + cd.role, s.mode) && Rd(C + 0x130, s.eq) && Rd(C + 0x134, s.roll) && Rd(C + 0x13C, s.range) &&
+            Rd(C + 0x14C, s.fire) && Rd(C + 0x25F, b25f) && Rd(C + cd.want, b3b5) &&
             Rd(C + (s.mode == 1 ? 0x140 : s.mode == 2 ? 0x144 : 0x148), s.mul)) {
             s.f25f = b25f;
             s.f3b5 = b3b5;

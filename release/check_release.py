@@ -282,16 +282,14 @@ def run_tests():
 
 
 def check_catalog_copy():
-    """Audit M4: Mod Forge embeds launcher/shrine/catalog.json (Linux ships it); it must be the game's catalog byte for byte."""
-    src = ROOT / "mod" / "settings" / "catalog.json"
+    """Audit M4: Mod Forge takes in mod/settings/catalog.json itself; a copy in its folder could only be out of date."""
     copy = ROOT / "launcher" / "shrine" / "catalog.json"
-    if not src.is_file() or not copy.is_file():
-        err(f"catalog missing: {src if not src.is_file() else copy}")
-    elif src.read_bytes() != copy.read_bytes():
-        err("launcher/shrine/catalog.json differs from mod/settings/catalog.json"
-            " (run: py -I mod\\settings\\generate_catalog.py)")
+    if not (ROOT / "mod" / "settings" / "catalog.json").is_file():
+        err("mod/settings/catalog.json is missing")
+    elif copy.exists():
+        err("launcher/shrine/catalog.json is a copy of mod/settings/catalog.json: delete it")
     else:
-        ok("Mod Forge catalog = mod/settings/catalog.json")
+        ok("Mod Forge takes in mod/settings/catalog.json, there is no copy")
 
 
 def main(argv):

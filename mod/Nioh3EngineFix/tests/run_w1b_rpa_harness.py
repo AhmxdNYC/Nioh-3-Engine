@@ -26,5 +26,5 @@ bad = 0
 for img in images[:1] if derive else images:
     if not derive:
         print(f"{img.version}:")
-    bad += build_and_run_caves("w1b_rpa_harness", "w1btest", "drawprep", [str(img.path)] + ["--derive"] * derive) != 0
+    bad += build_and_run_caves("w1b_rpa_harness", "w1btest", "drawprep", [str(img.path), "--at", "%X" % img.site("W1"), "%X" % img.site("RPA")] + ["--derive"] * derive) != 0
 sys.exit(1 if bad else 0)

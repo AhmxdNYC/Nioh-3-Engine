@@ -18,6 +18,7 @@ Raw offset == RVA in the dumps. Skips (exit 0) without the dumps; the disassembl
 """
 import json
 import mmap
+import os
 import pathlib
 import re
 import struct
@@ -32,6 +33,9 @@ DUMPS = {
     "3.00.02": pathlib.Path(a[0] if len(a) > 0 else r"D:\nioh3-re\exe-dlc2-30002\Nioh3.dump.exe"),
     "3.00.01": pathlib.Path(a[1] if len(a) > 1 else r"D:\nioh3-re\exe-dlc2-day1\Nioh3.dump.exe"),
 }
+NEWEST = pathlib.Path(os.environ.get("NIOH3_DUMP_30101") or r"D:\nioh3-re\exe-dlc3-30101\Nioh3.dump.exe")
+if NEWEST.exists():
+    DUMPS["3.01.01"] = NEWEST
 BOOT_SITES = ["P12", "WCa", "WCb", "AS0"]  # exact original bytes (dllmain tryP12 / tryWC / tryAS0 memcmp)
 GROUPS = ["W6", "W6W", "M2S"]              # patcher::Resolve + DepsOk on another build
 EXTRA_SITES = ["M2e"]                       # M2S also writes M2e (group M2)

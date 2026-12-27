@@ -175,6 +175,7 @@ DWORD WINAPI Worker(LPVOID) {
         MoveCancelPublish(Ms());
         RushResetTick();
         RushPass();
+        addon::RunTick(g_rush.Active());
         OneTick(Ms());
         RushWeatherTick(Ms());  // every pass, on or off: however a run ends, the weather goes back
         ProviderTick();

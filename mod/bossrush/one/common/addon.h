@@ -119,6 +119,8 @@ bool InstallPump(void (*tick)(), const char** why);
 // retarget an E8 call site (kind "call") to fn (same signature); *orig = the callee it had
 bool InstallCallRetarget(const char* site, void* fn, void** orig, const char** why);
 bool InstallCallRetargetAt(uint8_t* p, const char* site, void* fn, void** orig, const char** why);
+// a stub near the game's code that jumps to fn, for a hook that is written elsewhere (save_hook.h); nullptr = no memory
+uint8_t* CallStub(void* fn);
 // GH #203: the character component's timed-lerp list can hold a non-node. Skip that call and empty the list.
 bool InstallLerpNodeGuard(const char** why);
 

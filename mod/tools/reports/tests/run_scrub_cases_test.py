@@ -67,7 +67,7 @@ def csharp(tmp):
 }
 """, encoding="utf-8-sig")
     # the names of the lines to take out stand in the mods' catalog, which Mod Forge carries
-    r = subprocess.run([str(CSC), "/nologo", f"/out:{tmp / 't.exe'}", "/r:System.Web.Extensions.dll", f"/resource:{forge_file('catalog.json')},Shrine.catalog.json",
+    r = subprocess.run([str(CSC), "/nologo", f"/out:{tmp / 't.exe'}", "/r:System.Web.Extensions.dll", f"/resource:{REPO / 'mod/settings/catalog.json'},Shrine.catalog.json",
         str(tmp / "t.cs"), str(forge_file("SettingsCatalog.cs"))], capture_output=True, text=True)
     assert r.returncode == 0, r.stdout
     check("C#", run_json([str(tmp / "t.exe"), str(CASES), str(tmp / "cs.json")], tmp / "cs.json"))

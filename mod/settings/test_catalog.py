@@ -140,6 +140,7 @@ REMATCH_CHANGED = [
     ('rm_start.cpp', 'case brmenu::kPadGesture: addon::ui::SetMenuKeys(nullptr, brmenu::FlagOf(t, true) ? 1 : 0); break;', [], 'the same'),
     ('rm_start.cpp', '#include "rm_endbox.h"', [], 'the two hooks of the end gate are the Trips tool\'s; rm_endbox.cpp asks it each tick'),
     ('rm_start.cpp', 'InstallEndBox();', [], 'the same'),
+    ('rm_start.cpp', 'PrepareResumeHold();', ['PrepareResumeHold();', 'PrepareAmritaKeep();'], 'a death in a Boss Rush fight costs no Amrita (rm_amrita.cpp)'),
     ('rm_attempt.cpp', ['uint8_t ResumeSaveWrite(void* dir, void* name, void* buf, uint32_t size, uint32_t* err) {',
       'if (ResumeSkipNow()) {'],
      ['uint8_t ResumeSaveWrite(void* dir, void* name, void* buf, uint32_t size, uint32_t* err) {',
@@ -155,14 +156,17 @@ REMATCH_CHANGED = [
       '}',
       'return SwBackup(&g_writers, g_backupWrite, a, b, c, n);',
       '}'],
-     ['uint8_t ResumeBackupWrite(void* a, void* b, void* c, uint32_t n) {',
-      'return SwBackup(&g_writers, g_backupWrite, a, b, c, n);',
+     ['template <int I> uint8_t ResumeBackupWrite(void* a, void* b, void* c, uint32_t n) {',
+      'return SwBackup(&g_writers, g_backupWrite[I], a, b, c, n);',
       '}'],
      'no longer held: the game has deleted BACKUP.BIN by then and writes it again from the file on the disk; held, the player had none'),
     ('rm_attempt.cpp', ['if (!g_saveWrite || !g_backupWrite) Log("Rematch: resume hold is incomplete (a save writer was not hooked)");'],
-     ['g_holdOk = g_saveWrite && backupOrig && backupOrig2 && more;',
-      'if (!g_holdOk) Log("Rematch: resume hold is incomplete (a save writer was not hooked): no boss match starts");'],
+     ['if (!g_holdOk) Log("Rematch: resume hold is incomplete (a save writer was not hooked): no boss match starts");'],
      'every way to write a save must be held, or no boss match starts'),
+    ('rm_attempt.cpp', 'BackupWriteFn g_backupWrite = nullptr;', ['BackupWriteFn g_backupWrite[2] = {};'], 'behind each of the two calls can stand its own hook of another mod'),
+    ('rm_attempt.cpp', ('auto findUniqueCallTo = [&](uintptr_t target, int& count) -> uint8_t* {', 'g_backupWrite = (BackupWriteFn)(backupOrig ? backupOrig : backupOrig2);'),
+     ['const char* const why = InstallSaveHooks(&what);', 'g_holdOk = !why;'],
+     'the save writer is found by its place, no longer by where it leads: Trips or the TestKit may hold it already. All hooks or none (save_hook.h, tests/test_save_hook.py)'),
     ('rm_waves.cpp', ['std::atomic<uint32_t> g_unbeaten{0};',
       'std::atomic<int> g_unbeatenSeen{0}, g_unbeatenVetoes{0};',
       'ULONGLONG g_unbeatenAt = 0;',
@@ -245,7 +249,7 @@ REMATCH_CHANGED = [
      'three Picture Scroll arenas stand on a map of DLC 1 and need it (common/dlc_own.h); every other row asks as before'),
     ('rm_commands.cpp', 'sscanf_s(line, "%31s %63s", cmd, (unsigned)sizeof(cmd), arg, (unsigned)sizeof(arg));', ['sscanf(line, "%31s %63s", cmd, arg);'],
      'the runtime this is built with does not take the sizes of sscanf_s, a pipe command crashed the game (040467f7a); the widths still hold both back'),
-]  # (file, line or run of lines in REMATCH_PIN, its lines now, why)
+]  # (file, line or run of lines in REMATCH_PIN, or (its first, its last line), its lines now, why)
 
 # Boss Match became One boss, a part of Boss Rush: the files are one folder deeper, the module's name in calls is Boss Rush's, and what the player
 # reads does not name the old mod. Nothing else may differ through the move.
@@ -269,6 +273,9 @@ def rematch_ok(name, pin, now):
     for file, old, new, _ in REMATCH_CHANGED:
         if file == name:
             run = [old] if isinstance(old, str) else old
+            if isinstance(old, tuple):
+                assert [pin.count(l) for l in old] == [1, 1], ('REMATCH_CHANGED: not exactly once in REMATCH_PIN', name, old)
+                run = pin[pin.index(old[0]):pin.index(old[1]) + 1]
             at = [i for i in range(len(pin)) if pin[i:i + len(run)] == run]
             assert len(at) == 1, ('REMATCH_CHANGED: not exactly once in REMATCH_PIN', name, old)
             pin[at[0]:at[0] + len(run)] = new
@@ -607,7 +614,7 @@ def pl_default_on():
     assert 'if (plWhy) pl = info.wine ? 0 : 2;' in pj and 'return wine ? pl == 2 : pl != 0;' in pj, 'PL not fully off on Wine'
     assert 'pj::Wanted(c.iniPath, platform::IsWine())' in tree('mod/Nioh3EngineFix/src/ef_early.cpp'), 'Wanted() lacks the Wine flag'
     assert '{"Patches", "PL", "1"},' in tree('mod/Nioh3EngineFix/src/menu_shipped_defaults.h'), 'menu shipped default PL is not 1'
-    for cat in ('mod/settings/catalog.json', 'launcher/shrine/catalog.json'):
+    for cat in ('mod/settings/catalog.json',):
         rows = [r for r in json.loads(tree(cat))['Nioh3EngineFix']['settings'] if (r['section'], r['key']) == ('Patches', 'PL')]
         assert len(rows) == 1 and rows[0]['default'] == '1', (cat, 'PL default is not 1')
     print('PASS: EF PL default 1 in shipped ini, code fallback, menu defaults and catalogs; off on Wine')

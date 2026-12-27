@@ -622,6 +622,7 @@ void ScrollCoverTick(const Snap& s, ULONGLONG t) {
         done == 1 ? "trip ended" : done == 2 ? "waves running" : done == 3 ? "walk found no wave" : "safety timeout, no wave");
 }
 
+bool ScrollWaveOn() { int32_t st = 0; return WaveManagerState(&st) && st == 3; }
 uint32_t RematchScrollMission() { return rcore::ScrollMission(Rows(), g_emakiNoteRow); }
 void PrepareScrollBag() {
     {

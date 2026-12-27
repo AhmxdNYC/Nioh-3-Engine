@@ -1,6 +1,6 @@
 /* fake_core.c - stand-in Core.dll (API v4) for menu_tabbar_test.cpp (built by run_menu_tabbar_test.py): the service registry
    (svc_publish / svc_get), per-name live flags (mod_flag, fake_core_set_flag) and the module finder. Enough for EngineFix's
-   Page Provider host (menu_rematch_host.h) and the providers in fake_stylemeter.c / fake_extraweapons.c. */
+   Page Provider host (menu_rematch_host.h) and the providers in fake_stylemeter.c / fake_combatflow.c. */
 #include <windows.h>
 #include <stdio.h>
 #include <wchar.h>

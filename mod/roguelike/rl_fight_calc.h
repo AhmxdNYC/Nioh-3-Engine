@@ -24,6 +24,15 @@ inline float FreeHeading(const Spot& me, float want, float dist, const Spot* oth
     }
     return want;
 }
+inline float FreeDist(const Spot& me, float want, float dist, const Spot* others, int n) {  // a crowd may fill the whole ring: then nearer, then farther. Nowhere: as it was
+    for (const float d : {dist, dist - kRoomToStand, dist + kRoomToStand, dist + 2 * kRoomToStand}) {
+        if (d < 180.0f) continue;
+        const Spot s = SpotAt(me, FreeHeading(me, want, d, others, n), d); bool free = true;
+        for (int i = 0; i < n && free; ++i) free = Flat(s, others[i]) >= kRoomToStand;
+        if (free) return d;
+    }
+    return dist;
+}
 
 // ---- the enemies of a room ----
 enum FoeState : int { kFsFree = 0, kFsAsk, kFsComing, kFsHere, kFsDead, kFsLost };  // ask = to be asked for at askAt; lost = given up, it never counts again

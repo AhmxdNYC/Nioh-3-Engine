@@ -5,7 +5,7 @@ using System.Linq;
 namespace Shrine {
     // The outfits as a code to share: copy it, look at a pasted one, use it, and the way back. In the three-dot menu of "Modded Outfits".
     public sealed partial class ModsPage {
-        const string AnyArmorItem = "Outfits:Outfits.AnyArmor", CloseFirst = "Close Nioh 3 before changing outfits.";
+        const string CloseFirst = "Close Nioh 3 before changing outfits.";
 
         void AddOutfitCodes(List<ForgeMenuItem> menu) {
             menu.Add(ForgeMenuItem.Line());
@@ -14,7 +14,10 @@ namespace Shrine {
             if (OutfitsBefore.Exists(Session.Root)) menu.Add(Entry("Undo pasted outfits...", UndoOutfits));
         }
 
-        SettingItem AnyArmor() { return Session.Settings == null ? null : Session.Settings.Categories.SelectMany(c => c.Items).FirstOrDefault(i => i.Id == AnyArmorItem); }
+        SettingItem AnyArmor() {
+            string[] at = SettingsCatalog.Uses("outfitsOnAnyArmor")[0];
+            return Session.Settings == null ? null : Session.Settings.Categories.SelectMany(c => c.Items).FirstOrDefault(i => i.Id == "Outfits:" + at[0] + "." + at[1]);
+        }
         int AnyArmorNow() { var item = AnyArmor(); return item == null ? 0 : item.Value == "1" ? 2 : 1; }
         // 0 or no such switch here: nothing to do
         void SetAnyArmor(int want) {

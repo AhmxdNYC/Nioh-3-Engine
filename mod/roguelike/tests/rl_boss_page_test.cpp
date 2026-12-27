@@ -52,7 +52,7 @@ static void ShareChecks() {  // a whole setup as a code, from the boss run's pag
     // back to the boss run's own page; a code of a full run changes the way to play, and the way back brings it back too
     Press(N3PG_BACK); Work(); Work(); CHECK(g_pgOpen && !rl_::g_plShare.load());
     { rlshare::Setup s; s.code = 7315; s.cls = 1; s.sam = 3; s.nin = 1; s.tier = 2; s.own = 3; char t[N3CODE_TEXT]; const int n = codesvc::kCodes.write(rl_::g_rlCodes.kind, rlshare::SetupWalk, &s, t, sizeof t); CHECK(n > 0 && n < 40); fakeclip::Put(t); printf("a full run: %d characters\n", n); }
-    CHECK(To("Copy or paste a setup")); Press(N3PG_ACCEPT); Work(); Work(); CHECK(To("Paste code")); Press(N3PG_ACCEPT); Work(); CHECK(Shows("Who you play: Shinobi") && Shows("Start weapons: ") && Shows("Run code: 07315"));
+    CHECK(To("Copy or paste a setup")); Press(N3PG_ACCEPT); Work(); Work(); CHECK(To("Paste code")); Press(N3PG_ACCEPT); Work(); CHECK(Shows("Who you play: Ninja") && Shows("Start weapons: ") && Shows("Run code: 07315"));
     g_rush.e.resize(1); g_rush.phase = brush::kQueued; { char say[200]; CHECK(!rl_::RlsUse(rl_::g_rlsNew, say, sizeof say) && strstr(say, "A run is on")); } g_rush = brush::Run{};
     CHECK(To("Use this setup")); Press(N3PG_ACCEPT); Work(); { const rl_::RlCfg c = rl_::RlCfgGet(); CHECK(c.play == rl_::kPlayFull && c.cls == 1 && c.sam == 3 && c.nin == 1 && c.tier == 2 && c.code == 7315 && brush::SaveText(g_rushCfg) == was); }
     CHECK(To("Back to your setup")); Press(N3PG_ACCEPT); Work(); CHECK(rl_::RlCfgGet().play == rl_::kPlayBoss && !rl_::RlCfgGet().code);

@@ -16,7 +16,7 @@ inline int MetaPlay(int goal, int i, double skill, const MetaBonus& m, const Met
     const int code = 1 + ((i * 97 + goal * 131 + 17) % kCodeMax), cls = GoalClass(goal, i); int sam = 0, nin = 0; GoalWeapons(goal, cls, i, sam, nin);
     const StyleProfile sp = GoalStyle(goal); Run r; Orders o; SimBody b; Shop shop; Dice d(code, cls * 100 + goal, 900); int64_t earned = 0;
     const int spirit = goal == kGoalSpirit ? 5 : goal == kGoalTank ? 2 : goal == kGoalHealth ? 4 : goal == kGoalKi ? 3 : goal == kGoalNinja ? 1 : i % kSpirits;
-    RunStart(r, code, cls, sam, nin, o, 120, spirit, m); b.elixir = 0; MetaSupplies(r, b, sp, o, skill, r.door[0].room); b.hp = b.maxHp = EvalBuild(r, b, sp, r.door[0].room, skill).maxHp;
+    RunStart(r, code, cls, sam, nin, o, 120, spirit, m, PowerOf(code, i % 3)); b.elixir = 0; MetaSupplies(r, b, sp, o, skill, r.door[0].room); b.hp = b.maxHp = EvalBuild(r, b, sp, r.door[0].room, skill).maxHp;
     while (r.room < 400) {
         ShopSee(shop, r.room, earned); bool on = false, real = false, forced = false; int door = PickDoorForGoal(r, goal, d, on, real, forced);
         const auto buy = [&](int what) { const int64_t p = ShopPrice(shop, what); ShopBought(shop, p); ShopTake(r, what, o); };

@@ -13,7 +13,7 @@ import re
 import struct
 import sys
 
-DUMPS = [pathlib.Path(p) for p in sys.argv[1:]] or [pathlib.Path(r"D:\nioh3-re\exe-dlc2-30002\Nioh3.dump.exe"),
+DUMPS = [pathlib.Path(p) for p in sys.argv[1:]] or [pathlib.Path(r"D:\nioh3-re\exe-dlc3-30101\Nioh3.dump.exe"), pathlib.Path(r"D:\nioh3-re\exe-dlc2-30002\Nioh3.dump.exe"),
                                                      pathlib.Path(r"D:\nioh3-re\exe-dlc2-day1\Nioh3.dump.exe")]
 fails = []
 

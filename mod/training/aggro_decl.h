@@ -13,9 +13,8 @@ static void EaAggroFault(void);
 static void EaSetAggroCfg(int on, int range, int face, int walkMs);
 static int EaCfgAggro(void);
 __declspec(dllexport) int Nioh3Training_GetBossAggro(void);
-__declspec(dllexport) int Nioh3Training_SetBossAggro(int on, int persist);
 __declspec(dllexport) int Nioh3Training_GetSlotAggro(int s);
 __declspec(dllexport) int Nioh3Training_SetSlotAggro(int s, int on);
-__declspec(dllexport) int Nioh3Training_ResetBossPos(void);
+static int Nioh3Training_ResetBossPos(void);
 __declspec(dllexport) int Nioh3Training_ResetSlotPos(int s);
 #endif

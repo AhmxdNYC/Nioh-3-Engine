@@ -90,7 +90,7 @@ constexpr int kRetiredOutfitPieceRows = 7 + 5 + 6 * 24;           // Outfits sec
 constexpr int kBossRushRow = kTabOrderResetRow + 1 + kRetiredOutfitPieceRows;  // Boss Rush top tab (drawn by Nioh3BossRush: "page.BossRush.Home")
 // Append-only ids. kSmScoresRow .. kEwPosFirst + kEwPosMax and pages -15 / -16 were EngineFix's own Style Meter Best scores /
 // Extra Weapons slot rows (fix/228-small); those pages are now drawn by the mods themselves (Page Provider "page.StyleMeter" /
-// "page.ExtraWeapons", shared/abi/pages_abi.h). The ids stay reserved and unused so no saved selection or test maps onto them.
+// "page.CombatFlow", shared/abi/pages_abi.h). The ids stay reserved and unused so no saved selection or test maps onto them.
 constexpr int kSmScoresRow = kBossRushRow + 1;
 constexpr int kSmScoreBossFirst = kSmScoresRow + 1;
 constexpr int kSmScoreBossMax = 120;

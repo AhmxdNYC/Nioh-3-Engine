@@ -84,8 +84,6 @@ static void PlCoreTick(void* ctx) {
     __try { PlTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_cfg_plog = 0; g_cfg_pclk = 0; Log("PLAYERLOG tick exception %08lX - off", GetExceptionCode()); IniWatchAgain(&g_pl_w); }
 }
 
-__declspec(dllexport) int Nioh3PlayerLog_Get(void) { return PlayerLogGet(); }
-__declspec(dllexport) int Nioh3PlayerLog_Set(int on) { return PlayerLogSet(on); }
 
 __declspec(dllexport) int Nioh3Mod_Init(const void* api) {
     N3_START_LOG(Log, api);

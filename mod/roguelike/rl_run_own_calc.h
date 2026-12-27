@@ -7,7 +7,7 @@ namespace rl {
 // "My build": nothing is handed out and nothing taken away. level, stat: what he has; the first room is at his own level
 constexpr int kLevelMost = 999;  // the Combat tool takes no higher level
 constexpr int kOwnLevelPlus = 0;  // the one number to tune how strong the first room is against him
-inline bool RunStartOwn(Run& r, int code, const n3run::PickOwn& own, int level, const int stat[kStats], int levelCap = 0) {
+inline bool RunStartOwn(Run& r, int code, const n3run::PickOwn& own, int level, const int stat[kStats], int levelCap = 0, int power = -1) {
     r = Run{};
     if (code < 1 || code > kCodeMax || level < 1) return false;
     r.code = code; r.cls = kMine; r.levelCap = levelCap; r.own = own;
@@ -15,6 +15,7 @@ inline bool RunStartOwn(Run& r, int code, const n3run::PickOwn& own, int level, 
     if (r.first > kLevelMost) r.first = kLevelMost;
     if (levelCap > 0 && r.first > levelCap) r.levelCap = r.first;  // he is above the end of the usual climb: his level from the first room on, and only health and damage grow
     for (int s = 0; s < kStats; ++s) r.stat[s] = stat[s];
+    r.power = power >= 0 && power < kPowers ? power : -1; r.powerRank = r.power >= 0;
     r.phase = kPhDoors;
     return RunDoors(r);
 }

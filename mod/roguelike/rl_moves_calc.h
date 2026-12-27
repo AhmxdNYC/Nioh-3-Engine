@@ -10,11 +10,13 @@
 namespace rl {
 
 // ---- the actions whose buttons are shown, by the game's own numbers for them (its action table, as kKeyId in rl_kit_keys.h; the names are the game's) ----
-enum MvAct : int { kMvStrong = 0, kMvQuick, kMvDodge, kMvGuard, kMvArt1, kMvArt2, kMvStance, kMvItem, kMvSpirit1 = kMvItem + 4, kMvSpirit2, kMvBurst, kMvNin, kMvActs = kMvNin + 6 };
+enum MvAct : int { kMvStrong = 0, kMvQuick, kMvDodge, kMvGuard, kMvArt1, kMvArt2, kMvStance, kMvItem, kMvSpirit1 = kMvItem + 4, kMvSpirit2, kMvBurst, kMvNin, kMvSheathe = kMvNin + 6, kMvHigh, kMvMid, kMvLow, kMvActs };
 static const uint32_t kMvKeyId[kMvActs] = {0x0F, 0x5B, 0x3B, 0x4E, 0x5E, 0x73, 0x72,  // as KeyAct
                                            0x38, 0x15, 0x03, 0x0E,                    // Item Shortcut 1..4 = quick slot 0..3 of the set that is on: Up, Left, Right, Down
                                            0x6E, 0x07, 0x37,                          // Guardian Spirit Skill 1, 2, Burst Break
-                                           0x66, 0x4B, 0x18, 0x4F, 0x57, 0x3A};       // Ninjutsu 1..6. A controller has no buttons of its own for 4..6: then they have no line
+                                           0x66, 0x4B, 0x18, 0x4F, 0x57, 0x3A,        // Ninjutsu 1..6. A controller has no buttons of its own for 4..6: then they have no line
+                                           0x7C, 0x39, 0x68, 0x01};                   // Sheathe / Draw Your Sword, High, Mid, Low Stance
+//     // Ninjutsu 1..6. A controller has no buttons of its own for 4..6: then they have no line
 struct MvKey { uint16_t code; char word[14]; };       // code CT_NONE: a key cap with this word on it
 struct MvBind { uint8_t have, two; MvKey shift, key; };  // two: shift is held with it
 struct MvKeys { MvBind of[kMvActs]; int style; };     // style: 0 Xbox, 1 PlayStation, 2 Nintendo
@@ -44,8 +46,8 @@ inline bool MvKeyOf(MvKey* k, uint16_t code, const char* word) {  // word: for a
 }
 
 // ---- what the game says now ----
-constexpr int kMvArts = 24, kMvItems = 4, kMvNins = 6, kMvLines = 8, kMvToks = 8;
-struct MvArt { char name[40]; uint16_t command; uint8_t page; };          // page: bits High 1, Mid 2, Low 4, Ninja 8: where it lies on its button now
+constexpr int kMvArts = 48, kMvItems = 4, kMvNins = 6, kMvLines = 8, kMvToks = 8;
+struct MvArt { char name[40]; uint16_t command; uint8_t page, next; };    // next: the button of its follow-up (KeyAct + 1), 0 = none; page: bits High 1, Mid 2, Low 4, Ninja 8: where it lies on its button now
 struct MvUse { char name[40]; int uses; };                                // name "" = none there, or one we have no name for; uses below 0 = not known
 struct MvNow { int style, weapon, stance; int arts; MvArt art[kMvArts]; MvUse item[kMvItems], nin[kMvNins]; uint8_t spirit, burst; MvKeys keys; };  // compared byte by byte: memset first. weapon, stance -1 = not known
 // The game's stance number -> the page of its skill table, as the game itself turns one into the other: 0 High, 1 Mid, 2 Low, 8 = the Ninja style
@@ -71,25 +73,39 @@ inline bool MvPress(MvLine* l, const MvBind& b) {
     MvPut(l, kMvtKey, &b.key, nullptr);
     return true;
 }
-// The buttons of a Martial Art, by the command the game has for it: the same list as ComboText (rl_combo_calc.h). false = not proven, or a button of it is not known
+// The buttons of a Martial Art, by the command the game has for it: its number in the game's command table, whose own text for it says the same as the row here. false =
+// not proven, or a button of it is not known
 inline bool MvCommand(MvLine* l, int command, const MvKeys& k) {
-    struct Row { uint8_t command, one; int8_t two; const char *before, *between, *after; };  // between: a word instead of "then"
-    static const Row rows[] = {{3, kMvStrong, -1, "hold", nullptr, nullptr}, {5, kMvQuick, kMvStrong, nullptr, nullptr, nullptr}, {6, kMvStrong, kMvQuick, nullptr, nullptr, nullptr},
-                               {14, kMvGuard, kMvDodge, nullptr, "hold", nullptr}, {24, kMvDodge, kMvStrong, nullptr, nullptr, nullptr}, {29, kMvStrong, -1, "in air, hold", nullptr, nullptr},
-                               {35, kMvQuick, kMvArt1, nullptr, nullptr, nullptr}, {36, kMvQuick, kMvArt2, nullptr, nullptr, nullptr}, {40, kMvArt1, -1, nullptr, nullptr, nullptr},
-                               {49, kMvArt2, -1, nullptr, nullptr, nullptr}, {53, kMvArt1, -1, "in air", nullptr, nullptr}, {54, kMvArt2, -1, "in air", nullptr, nullptr},
-                               {60, kMvStance, -1, "attack", nullptr, nullptr}};
+    struct Row { uint8_t command; int8_t one, two; const char *before, *between, *after; bool then; };  // between: a word instead of "then"; then: the word before is an attack of its own
+    static const Row rows[] = {
+        {1, kMvHigh, -1, "attack", nullptr, nullptr, true}, {2, kMvMid, -1, "attack", nullptr, nullptr, true}, {23, kMvLow, -1, "attack", nullptr, nullptr, true},
+        {3, kMvStrong, -1, "hold", nullptr, nullptr, false}, {5, kMvQuick, kMvStrong, nullptr, nullptr, nullptr, false}, {6, kMvStrong, kMvQuick, nullptr, nullptr, nullptr, false},
+        {7, kMvDodge, -1, "attack, fwd +", nullptr, nullptr, false}, {9, kMvGuard, -1, "on stagger", nullptr, nullptr, false}, {14, kMvGuard, kMvDodge, nullptr, "+ hold", nullptr, false},
+        {15, kMvStrong, -1, "enemy no Ki", nullptr, nullptr, false}, {16, kMvQuick, -1, "enemy no Ki", nullptr, nullptr, false}, {17, kMvSheathe, -1, "hold", nullptr, nullptr, false},
+        {18, -1, -1, "with Ki Pulse", nullptr, nullptr, false}, {21, kMvStrong, -1, "if guarded", nullptr, nullptr, false}, {22, kMvGuard, -1, "before a hit", nullptr, nullptr, false},
+        {24, kMvDodge, kMvStrong, nullptr, nullptr, nullptr, false}, {26, kMvStrong, -1, "when down", nullptr, nullptr, false}, {27, kMvQuick, -1, "running, hold", nullptr, nullptr, false},
+        {29, kMvStrong, -1, "in air, hold", nullptr, nullptr, false}, {35, kMvQuick, kMvArt1, nullptr, nullptr, nullptr, false}, {36, kMvQuick, kMvArt2, nullptr, nullptr, nullptr, false},
+        {40, kMvArt1, -1, nullptr, nullptr, nullptr, false}, {44, kMvStrong, -1, "side +", nullptr, nullptr, false}, {45, kMvGuard, -1, "before a hit", nullptr, "+ forward", false},
+        {46, kMvHigh, -1, "Ki Pulse", nullptr, nullptr, true}, {47, kMvMid, -1, "Ki Pulse", nullptr, nullptr, true}, {48, kMvLow, -1, "Ki Pulse", nullptr, nullptr, true},
+        {49, kMvArt2, -1, nullptr, nullptr, nullptr, false}, {50, kMvQuick, -1, "Deflect", nullptr, nullptr, true}, {52, kMvStrong, -1, "in air, side+", nullptr, nullptr, false},
+        {53, kMvArt1, -1, "in air", nullptr, nullptr, false}, {54, kMvArt2, -1, "in air", nullptr, nullptr, false}, {60, kMvStance, -1, "attack", nullptr, nullptr, true},
+        {61, kMvStance, -1, "attack", nullptr, "+ forward", true}};
     for (const Row& r : rows) {
         if (r.command != command) continue;
-        if (!k.of[r.one].have || (r.two >= 0 && !k.of[r.two].have)) return false;
+        if ((r.one >= 0 && !k.of[r.one].have) || (r.two >= 0 && !k.of[r.two].have)) return false;
         if (r.before) MvPut(l, kMvtWord, nullptr, r.before);
-        if (command == 60) MvPut(l, kMvtThen, nullptr, nullptr);
-        MvPress(l, k.of[r.one]);
-        if (r.two < 0) return true;
-        if (r.between) MvPut(l, kMvtWord, nullptr, "+ hold"); else MvPut(l, kMvtThen, nullptr, nullptr);
-        return MvPress(l, k.of[r.two]);
+        if (r.then) MvPut(l, kMvtThen, nullptr, nullptr);
+        if (r.one >= 0) MvPress(l, k.of[r.one]);
+        if (r.two >= 0) { if (r.between) MvPut(l, kMvtWord, nullptr, r.between); else MvPut(l, kMvtThen, nullptr, nullptr); MvPress(l, k.of[r.two]); }
+        if (r.after) MvPut(l, kMvtWord, nullptr, r.after);
+        return true;
     }
     return false;
+}
+// "then X" for an art with a follow-up: only when it fits whole, else the art stands there without it
+inline void MvFollow(MvLine* l, int next, const MvKeys& k) {
+    if (next < 1 || next > kKeyActs || !k.of[next - 1].have || l->n + 2 + (k.of[next - 1].two ? 2 : 0) > kMvToks) return;
+    MvPut(l, kMvtThen, nullptr, nullptr); MvPress(l, k.of[next - 1]);
 }
 inline bool MvCommandKnown(int command) {
     MvLine l; std::memset(&l, 0, sizeof l); MvKeys k; std::memset(&k, 0, sizeof k);
@@ -116,6 +132,7 @@ inline void MvCompose(const MvNow& w, MvPic* p) {
             if (!in || here == (other != 0)) continue;
             MvLine* l = MvNew(&q, 0, arts < 3 ? 0 : other ? 4 : 3);
             if (!MvCommand(l, a.command, w.keys)) { --q.n; continue; }
+            MvFollow(l, a.next, w.keys);
             ++arts;
             snprintf(l->name, sizeof l->name, "%s", a.name);
             l->dim = other != 0;

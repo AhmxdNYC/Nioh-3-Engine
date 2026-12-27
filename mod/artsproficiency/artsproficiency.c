@@ -2,7 +2,7 @@
 // Batch F (tools plan S23): no Training. Core v4 ticks it every frame (common/mod_tick.h) and it runs its own read-only AP tracker
 // (common/ap_tracker.h, the same code the style meter host runs for its points multiplier). Run reset: a death or a load (the
 // tracker), and a boss fight start = the game's boss HP bar going from no boss to a boss (ap_track_calc.h ApBossBarEdge,
-// common/boss_hud_read.h). Boss Rematch's Player row calls Nioh3ArtsProficiency_InfoGet/Set. Settings: its own Nioh3ArtsProficiency.ini
+// common/boss_hud_read.h). The mod menu writes its ini (Info). Settings: its own Nioh3ArtsProficiency.ini
 // next to the DLL ([ArtsProficiency] Info / InfoSize / InfoX / InfoY / InfoOpacity, StepPct / StepSec) (common/own_ini.h). The colours are a mod of their own: mod/combatcolors.
 #define N3_ARTSPROFICIENCY_DLL
 #define N3T_API static
@@ -55,9 +55,6 @@ static void ApCoreTick(void* ctx) {
     ApPanelTick();  // starts the panel's draw thread once the panel is on
 }
 
-// Boss Rematch Player row (menu thread). Same contracts as the old Nioh3Training_ApInfoGet / _ApInfoSet.
-__declspec(dllexport) int Nioh3ArtsProficiency_InfoGet(void) { return ApInfoGet(); }
-__declspec(dllexport) int Nioh3ArtsProficiency_InfoSet(int on) { return ApInfoSet(on); }
 
 __declspec(dllexport) int Nioh3Mod_Init(const void* api) {
     N3_START_LOG(Log, api);

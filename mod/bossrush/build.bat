@@ -71,6 +71,14 @@ build\endbox_test.exe || exit /b 1
 rem a boss without a mission: his trip, his fight, its end (bossrush/one/reach_calc.h)
 cl /nologo /EHsc /std:c++17 /W4 /I.. /Fobuild\reach_test.obj /Febuild\reach_test.exe tests\reach_test.cpp >build\reach_test.txt 2>&1 || (type build\reach_test.txt & exit /b 1)
 build\reach_test.exe || exit /b 1
+rem a match after a death: everything back once, before the fight (bossrush/one/retry_refill_calc.h)
+cl /nologo /EHsc /std:c++17 /W4 /I.. /Fobuild\retry_refill_test.obj /Febuild\retry_refill_test.exe tests\retry_refill_test.cpp >build\retry_refill_test.txt 2>&1 || (type build\retry_refill_test.txt & exit /b 1)
+build\retry_refill_test.exe || exit /b 1
+rem a death in a fight costs no Amrita: whose death it is, and the place in the game's code (bossrush/one/amrita_keep_calc.h), on every dump there is
+findstr /v /b "#include" one\rm_amrita.cpp >build\rm_amrita_src.inc
+cl /nologo /EHsc /std:c++17 /W4 /I.. /Fobuild\amrita_keep_test.obj /Febuild\amrita_keep_test.exe tests\amrita_keep_test.cpp >build\amrita_keep_test.txt 2>&1 || (type build\amrita_keep_test.txt & exit /b 1)
+build\amrita_keep_test.exe || exit /b 1
+py -I "%~dp0tests\amrita_keep_dumps.py" build\amrita_keep_test.exe || exit /b 1
 rem the "match" service's state: every reader sees a match end (bossrush/one/match_state_calc.h)
 cl /nologo /EHsc /std:c++17 /W4 /I.. /Fobuild\match_state_test.obj /Febuild\match_state_test.exe tests\match_state_test.cpp >build\match_state_test.txt 2>&1 || (type build\match_state_test.txt & exit /b 1)
 build\match_state_test.exe || exit /b 1
@@ -88,7 +96,7 @@ rem -fno-exceptions: no C++ try / catch here; clang windows-gnu C++ cleanups cra
 py -m ziglang c++ -target x86_64-windows-gnu -mcx16 -shared -O2 -fms-extensions -fno-exceptions -Xclang -fasync-exceptions -std=c++17 -Wall -Wno-unused-function -fvisibility=hidden bossrush.cpp ^
    one\main.cpp one\sites.cpp one\hooks.cpp one\bosslog.cpp one\rematch.cpp one\rm_say.cpp one\rm_start.cpp one\rm_rows.cpp one\rm_attempt.cpp ^
    one\rm_calls.cpp one\rm_level.cpp one\rm_warp.cpp one\rm_waves.cpp one\rm_fight.cpp one\rm_scroll.cpp one\rm_cover.cpp one\rm_again.cpp one\rm_arena.cpp ^
-   one\rm_menu.cpp one\rm_menu_rows.cpp one\rm_commands.cpp one\rm_endbox.cpp one\rm_reach.cpp one\ui.cpp one\remote.cpp one\gamerva.cpp one\keepgear.cpp one\vmargs.cpp ^
+   one\rm_menu.cpp one\rm_menu_rows.cpp one\rm_commands.cpp one\rm_endbox.cpp one\rm_reach.cpp one\rm_amrita.cpp one\ui.cpp one\remote.cpp one\gamerva.cpp one\keepgear.cpp one\vmargs.cpp ^
    -o build\Nioh3BossRush.dll -lgdi32 -luser32 >build\dll.txt 2>&1 || (type build\dll.txt & exit /b 1)
 echo built %~dp0build\Nioh3BossRush.dll
 endlocal

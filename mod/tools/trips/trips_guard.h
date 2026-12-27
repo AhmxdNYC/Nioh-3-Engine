@@ -247,7 +247,12 @@ enum { GD_TRIES = 60 };  // the game's code can still be packed when the tool lo
 static void GdInstall(int waitMs) {
     if (!TpSetting(N3TRIPS_SET_KEEP_GEAR)) {
         Log("KEEPGEAR: off ([Rematch] KeepGearInArenas = 0): sandbox arenas (tutorial / dojo) can take your items and gear");
-        InterlockedExchange(&g_gd_state, GD_OFF); return;
+        InterlockedExchange(&g_gd_state, GD_OFF);
+        for (int i = 1; i <= GD_TRIES && !g_gd_isRes; ++i) {  // whether his things are put away is asked all the same (KeepGearTick)
+            if (g_gd_table || GdFindTable()) GdParseRestore();
+            if (!g_gd_isRes && i < GD_TRIES) Sleep((DWORD)waitMs);
+        }
+        return;
     }
     int all = 0;
     for (int i = 1; i <= GD_TRIES && !(all = GdTry(i == GD_TRIES)); ++i) if (i < GD_TRIES) Sleep((DWORD)waitMs);

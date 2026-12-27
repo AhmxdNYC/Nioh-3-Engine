@@ -2,8 +2,7 @@
 // [BossInsert] (boss_insert_game.h): spawn one extra boss into a chosen mission once its area is ready. The boss comes from the Summon
 // tool and its HP bar from the Bosses tool (Mods\Tools\Bosses, shared/abi/summon_abi.h / bosses_abi.h); this DLL ticks itself from
 // Core (game thread) and reads its own ini (Mods\BossInsert\Nioh3BossInsert.ini; Training's old [BossInsert] keys are carried over
-// once). Exports: Nioh3Mod_Init (Core), Nioh3BossInsert_InsertAt / _InsertActor (for tests and tools; no other mod calls them since
-// 2.0.28, when Training dropped its forwarders).
+// once).
 #pragma clang diagnostic ignored "-Wunused-function"
 #define N3_BOSSINSERT_DLL
 #define WIN32_LEAN_AND_MEAN
@@ -74,15 +73,6 @@ static DWORD WINAPI BiReadyThread(LPVOID p) {
     return 0;
 }
 
-__declspec(dllexport) int Nioh3BossInsert_InsertAt(uint32_t mission, float x, float y, float z, float yaw, uint32_t chr) {
-    const int r = BiInsertAt(mission, x, y, z, yaw, chr);
-    if (r && g_core && g_core->svc_acquire) {  // armed at run time: the tools stay live for it
-        static volatile LONG once;
-        if (!InterlockedExchange(&once, 1)) { g_core->svc_acquire(N3_BOSSES_SVC, "BossInsert"); g_core->svc_acquire(N3_SUMMON_SVC, "BossInsert"); }
-    }
-    return r;
-}
-__declspec(dllexport) uint64_t Nioh3BossInsert_InsertActor(void) { return BiInsertActor(); }
 
 __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
     N3_START_LOG(Log, api);

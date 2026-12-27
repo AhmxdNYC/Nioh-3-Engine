@@ -1,6 +1,6 @@
 // Offline loader smoke (#162900). Run from a staged fake game root holding this exe, Nioh3Engine.asi, Common/Core.dll,
-// stub dlls for ColorFilters/Diagnostics/FramePacing/Streaming/FpsShaders/EngineFix/BossInsert/SoulCores/EnemyAI/StyleMeter/FrameMeter/ExtraWeapons/ArtsProficiency/PlayerLog/TokoyamiWatch/Training/CamKi/Jumpscare/BossRush (Cancel missing on purpose).
-// Expects in Nioh3Engine.log: those modules loaded with init 7, Cancel missing.
+// stub dlls for ColorFilters/Diagnostics/FramePacing/Streaming/FpsShaders/EngineFix/BossInsert/SoulCores/EnemyAI/StyleMeter/FrameMeter/ArtsProficiency/PlayerLog/TokoyamiWatch/Training/CamKi/Jumpscare/BossRush (CombatFlow missing on purpose).
+// Expects in Nioh3Engine.log: those modules loaded with init 7, CombatFlow missing.
 // "dbl": leftover root Nioh3ColorFilters.asi, Nioh3Diagnostics.asi, Nioh3FramePacing.asi, Nioh3Streaming.asi, Nioh3FpsShaders.asi, Nioh3Training.asi, Nioh3StyleMeter.asi, Nioh3FrameMeter.asi and Nioh3CamKiProbe.asi are skipped once each (TASK #196308).
 #undef NDEBUG
 #define WIN32_LEAN_AND_MEAN
@@ -110,10 +110,10 @@ static std::wstring Wide(const std::string& s) { return std::wstring(s.begin(), 
 static void MakeDirs(const std::wstring& dir) {  // dir ends in a backslash
     for (size_t k = dir.find(L'\\', 3); k != std::wstring::npos; k = dir.find(L'\\', k + 1)) CreateDirectoryW(dir.substr(0, k).c_str(), nullptr);
 }
-// "stage <stub.dll>": every module of n3modlist.h as a stub DLL and no manifest (Cancel stays missing on purpose).
+// "stage <stub.dll>": every module of n3modlist.h as a stub DLL and no manifest (CombatFlow stays missing on purpose).
 static int Stage(const std::wstring& root, const std::wstring& stub) {
     for (auto& m : kMods) {
-        if (!wcscmp(m.name, L"Cancel")) continue;
+        if (!wcscmp(m.name, L"CombatFlow")) continue;
         const std::wstring p = root + L"\\" + m.rel;
         MakeDirs(p.substr(0, p.find_last_of(L'\\') + 1));
         if (!CopyFileW(stub.c_str(), p.c_str(), FALSE)) { printf("FAIL stage %ls\n", m.rel); return 1; }
@@ -204,7 +204,7 @@ static int RunOrder(const std::wstring& root, const std::wstring& log, const std
     if (got != want) { printf("FAIL order:\n  want %s\n  got  %s\n", want.c_str(), got.c_str()); ++bad; }
     for (auto& k : kMods) {
         const std::string n = Narrow(k.name);
-        const bool js = std::count(offByDefault.begin(), offByDefault.end(), n) > 0, none = n == "Cancel";
+        const bool js = std::count(offByDefault.begin(), offByDefault.end(), n) > 0, none = n == "CombatFlow";
         const std::string w = "Loader: " + n + (none ? " missing" : js ? (std::count(live.begin(), live.end(), n) ? " loaded dormant ([Mods] " + n + "=0, live toggle) + init (7)" : " off ([Mods] " + n + "=0)") : " loaded + init (7)");
         if (s.find(w) == std::string::npos) { printf("FAIL order: missing '%s'\n", w.c_str()); ++bad; }
         // its lines through Core keep the area they had when the log header listed the mods
@@ -240,15 +240,31 @@ static int RunDrop(const std::wstring& root, const std::wstring& log, const std:
         !mod(L"Mods\\DropPlug\\", "DropPlug", "LiveToggle=1\nDefaultOn=0\n") || !mod(L"Mods\\DropPlug2\\", "DropPlug2", "LoadWhenOff=1\nDefaultOn=0\n") ||
         !CopyFileW(plugin.c_str(), (root + L"\\Mods\\DropPlug\\DropPlug.dll").c_str(), FALSE) || !CopyFileW(plugin.c_str(), (root + L"\\Mods\\DropPlug2\\DropPlug2.dll").c_str(), FALSE) ||
         !PutFile(root + L"\\Mods\\Weather\\manifest.ini", "[Mod]\nName=\n")) { puts("FAIL drop staging"); return 1; }
-    const std::string s = RunLoader(root, log), got = LoadedOrder(s);
+    // a mod that became another one (ship.ini Replaces=), its DLL still there: not loaded, its settings and its switch go into the new one
+    if (!mod(L"Mods\\CombatFlow\\", "Nioh3CombatFlow", "") || !mod(L"Mods\\ExtraWeapons\\", "Nioh3ExtraWeapons", "") ||
+        !PutFile(root + L"\\Mods\\CombatFlow\\manifest.ini", "[Mod]\nName=CombatFlow\nDll=Nioh3CombatFlow.dll\nIni=Nioh3CombatFlow.ini\nIniIn=mod\n") ||
+        !PutFile(root + L"\\Mods\\CombatFlow\\Nioh3CombatFlow.ini", "[ExtraWeapons]\nEnabled=0\nControl=0\nHudOverlay=1\n") ||
+        !PutFile(root + L"\\Mods\\ExtraWeapons\\manifest.ini", "[Mod]\nName=ExtraWeapons\nDll=Nioh3ExtraWeapons.dll\n") ||
+        !PutFile(root + L"\\Mods\\ExtraWeapons\\Nioh3ExtraWeapons.ini", "[ExtraWeapons]\nEnabled=1\nSamurai3=1204:77:3\n")) { puts("FAIL drop staging"); return 1; }
+    WritePrivateProfileStringW(L"Mods", L"ExtraWeapons", L"1", ini.c_str());
+    const std::string s = RunLoader(root, log);
+    const std::string got = LoadedOrder(s);
+    const size_t flow = got.find(" CombatFlow");
     std::string want = KnownOrder();
     want.replace(want.find("EngineFix"), 9, "DropPerf EngineFix");
     want += " DropClean DropLive DropMod DropNeeds DropOff DropPlug DropPlug2";
     int bad = 0;
+    {
+        const std::wstring cf = root + L"\\Mods\\CombatFlow\\", ci = cf + L"Nioh3CombatFlow.ini";
+        const auto is = [](const std::wstring& f, const wchar_t* sec, const wchar_t* key, const wchar_t* v) { wchar_t b[64]; GetPrivateProfileStringW(sec, key, L"-", b, 64, f.c_str()); return !wcscmp(b, v); };
+        if (flow == std::string::npos || GetModuleHandleW(L"Nioh3ExtraWeapons.dll") || !is(ci, L"ExtraWeapons", L"Enabled", L"1") || !is(ci, L"ExtraWeapons", L"Samurai3", L"1204:77:3") ||
+            !is(ci, L"ExtraWeapons", L"HudOverlay", L"1") || !is(ini, L"Mods", L"CombatFlow", L"1") || !is(ini, L"Mods", L"ExtraWeapons", L"-") || !is(ini, L"Moved", L"ExtraWeapons", L"1") ||
+            GetFileAttributesW((cf + L"Old settings\\Nioh3ExtraWeapons.ini").c_str()) == INVALID_FILE_ATTRIBUTES) { puts("FAIL drop: Extra Weapons did not become Combat Flow"); ++bad; }
+    }
     if (got != want) { printf("FAIL drop:\n  want %s\n  got  %s\n", want.c_str(), got.c_str()); ++bad; }
     for (const char* w : {"DropPerf loaded + init (7)", "DropMod loaded + init (7)", "DropLive loaded dormant ([Mods] DropLive=0, live toggle) + init (7)",
                           "DropOff off ([Mods] DropOff=0)", "DropClean off ([Mods] DropClean=0)", "DropClean: its Init ran (7) only to put back what it changed (LoadWhenOff=1)",
-                          "DropNeeds needs DropClean, which is off", "DropPlug off ([Mods] DropPlug=0)", "DropPlug2 off ([Mods] DropPlug2=0)", "manifest Mods\\Weather\\manifest.ini skipped", "Weather loaded + init (7)"})
+                          "DropNeeds needs DropClean, which is off", "Extra Weapons is part of CombatFlow now", "Extra Weapons: 2 settings went into CombatFlow", "DropPlug off ([Mods] DropPlug=0)", "DropPlug2 off ([Mods] DropPlug2=0)", "manifest Mods\\Weather\\manifest.ini skipped", "Weather loaded + init (7)"})
         if (s.find(w) == std::string::npos) { printf("FAIL drop: missing '%s'\n", w); ++bad; }
     // a wrapped plugin has no Nioh3Mod_Init that could be told it is off: neither key may start it
     if (GetModuleHandleW(L"DropPlug.dll") || GetModuleHandleW(L"DropPlug2.dll")) { puts("FAIL drop: a switched-off plugin was loaded"); ++bad; }
@@ -561,12 +577,12 @@ int main(int argc, char** argv) {
     const char* want[] = {"Core API v4", "ColorFilters loaded + init (7)", "Weather loaded + init (7)", "Diagnostics loaded + init (7)",
                           "FramePacing loaded + init (7)", "Streaming loaded + init (7)", "FpsShaders loaded + init (7)",
                           "EngineFix loaded + init (7)", "Stub: init ok, hook_register=0",
-                          "Cancel missing", "BossInsert loaded + init (7)",
+                          "CombatFlow missing", "BossInsert loaded + init (7)",
                           "SoulCores loaded + init (7)", "EnemyAI loaded + init (7)", "StyleMeter loaded + init (7)",
-                          "FrameMeter loaded + init (7)", "DpsMeter loaded + init (7)", "ExtraWeapons loaded + init (7)",
+                          "FrameMeter loaded + init (7)", "DpsMeter loaded + init (7)",
                           "ArtsProficiency loaded + init (7)",
                           "Training loaded + init (7)", "CamKi loaded + init (7)", "Jumpscare loaded + init (7)", "BossRush loaded + init (7)", "Carnage loaded + init (7)", "Outfits loaded + init (7)"};
-    const char* want_dbl[] = {"Core API v4", "EngineFix loaded + init (7)", "Cancel missing",
+    const char* want_dbl[] = {"Core API v4", "EngineFix loaded + init (7)", "CombatFlow missing",
                               "BossInsert loaded + init (7)",
                               "SoulCores loaded + init (7)", "EnemyAI loaded + init (7)",
                               "ColorFilters skipped: old Nioh3ColorFilters.asi in the game folder; delete it",
@@ -579,9 +595,9 @@ int main(int argc, char** argv) {
                               "Training skipped: old Nioh3Training.asi in the game folder; delete it",
                               "CamKi skipped: old Nioh3CamKiProbe.asi in the game folder; delete it",
                               "Weather loaded + init (7)",
-                              "DpsMeter loaded + init (7)", "ExtraWeapons loaded + init (7)", "ArtsProficiency loaded + init (7)",
+                              "DpsMeter loaded + init (7)", "ArtsProficiency loaded + init (7)",
                               "Jumpscare loaded + init (7)", "BossRush loaded + init (7)", "Carnage loaded + init (7)", "Outfits loaded + init (7)"};
-    // what this run did not load: Cancel (never staged) + the old copies of "dbl" / the switched-off Weather of "dormant"
+    // what this run did not load: CombatFlow (never staged) + the old copies of "dbl" / the switched-off Weather of "dormant"
     const std::string done = Done(kN - 1, kN), doneDbl = Done(kN - 10, kN), doneDormant = Done(kN - 2, kN), doneMf = Done(kN + 1, kN + 5) + " (3 from manifests)";
     int bad = 0;
     if (offN >= 0) {
@@ -589,7 +605,7 @@ int main(int argc, char** argv) {
             char n[64], w[128];
             snprintf(n, sizeof n, "%ls", kMods[i].name);
             snprintf(w, sizeof w, "] Loader: %s loaded + init (7)", n);
-            const bool on = s.find(w) != std::string::npos, shall = i != offN && strcmp(n, "Cancel") != 0;  // Cancel is never staged
+            const bool on = s.find(w) != std::string::npos, shall = i != offN && strcmp(n, "CombatFlow") != 0;  // CombatFlow is never staged
             if (on != shall) { printf("FAIL off %ls: %s %s\n", kMods[offN].name, n, on ? "is still on" : "did not load"); ++bad; }
         }
         WritePrivateProfileStringW(L"Mods", kMods[offN].name, nullptr, (root + L"\\Nioh3Engine.ini").c_str());
@@ -837,8 +853,7 @@ int main(int argc, char** argv) {
         if (s.find("FrameMeter loaded") > s.find("DpsMeter loaded")) { puts("FAIL DpsMeter order"); ++bad; }
         if (s.find("DpsMeter loaded") > s.find("Training loaded")) { puts("FAIL DpsMeter before Training"); ++bad; }
         // TASK #197465: the four mods split out of Training load after DpsMeter and before Training, in list order
-        if (s.find("FrameMeter loaded") > s.find("ExtraWeapons loaded")) { puts("FAIL ExtraWeapons order"); ++bad; }
-        if (s.find("ExtraWeapons loaded") > s.find("ArtsProficiency loaded")) { puts("FAIL ArtsProficiency order"); ++bad; }
+        if (s.find("FrameMeter loaded") > s.find("ArtsProficiency loaded")) { puts("FAIL ArtsProficiency order"); ++bad; }
         if (s.find("ArtsProficiency loaded") > s.find("Training loaded")) { puts("FAIL ArtsProficiency before Training"); ++bad; }
         // 2.0.28: TokoyamiWatch and PlayerLog are tools (Mods\Tools), not modules of the fixed list
         if (s.find("TokoyamiWatch") != std::string::npos) { puts("FAIL TokoyamiWatch is not in the module list any more"); ++bad; }
@@ -901,7 +916,7 @@ static int RunTools(const std::wstring& root, const std::wstring& log) {
         const N3ModuleInfo* const u = ModRow(m, "Usery");
         const N3ModuleInfo* const st = ModRow(m, "Stubsvc");
         const N3ModuleInfo* const own = ModRow(m, "ColorFilters");
-        const N3ModuleInfo* const br = ModRow(m, "Cancel");
+        const N3ModuleInfo* const br = ModRow(m, "CombatFlow");
         const N3ModuleInfo* const nf = ModRow(m, "NoFlag");
         const N3ModuleInfo* const co = m->get(0, sizeof(N3ModuleInfo));
         auto want = [&](bool ok, const char* what) { if (!ok) { printf("FAIL tools: modules: %s\n", what); ++bad; } };
@@ -1174,18 +1189,23 @@ static HANDLE WINAPI ThreadAndItsBox(LPSECURITY_ATTRIBUTES sa, SIZE_T stack, LPT
     while (g_boxes != before && !g_boxShut) Sleep(5);
     return h;
 }
-static bool PatchCreateThread(HMODULE m) {  // in the import table of m
+static bool PatchImport(HMODULE m, const char* name, void* mine) {  // in the import table of m, a function of kernel32
     auto* const b = (unsigned char*)m;
     const auto* const nt = (IMAGE_NT_HEADERS*)(b + ((IMAGE_DOS_HEADER*)b)->e_lfanew);
-    void* const real = (void*)GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "CreateThread");
+    void* const real = (void*)GetProcAddress(GetModuleHandleW(L"kernel32.dll"), name);
     for (auto* d = (IMAGE_IMPORT_DESCRIPTOR*)(b + nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT].VirtualAddress); d->Name; ++d)
         for (auto** at = (void**)(b + d->FirstThunk); *at; ++at) {
             DWORD old = 0;
             if (*at != real || !VirtualProtect(at, sizeof *at, PAGE_READWRITE, &old)) continue;
-            *at = (void*)&ThreadAndItsBox;
+            *at = mine;
             return VirtualProtect(at, sizeof *at, old, &old) != 0;
         }
     return false;
+}
+// The gate cases have a mutex of their own: the real game may run on this PC, and its mutex would tell the loader that the game is there.
+static std::string GateMutex() { return "Nioh3_Mutex_smoke_" + std::to_string(GetCurrentProcessId()); }
+static HANDLE WINAPI OpenGateMutex(DWORD access, BOOL inherit, LPCSTR name) {
+    return OpenMutexA(access, inherit, name && !strcmp(name, "Nioh3_Mutex") ? GateMutex().c_str() : name);
 }
 extern "C" __declspec(dllexport) volatile LONG g_laterPlace = 0;  // the game code that a "*Later*" mod patches and a "*Slow*" plugin looks at
 static int RunGate(const std::wstring& root, const std::wstring& log, const std::wstring& stub, const std::string& what) {
@@ -1280,9 +1300,10 @@ static int RunGate(const std::wstring& root, const std::wstring& log, const std:
     SetEnvironmentVariableA("NIOH3_TEST_GATE_LIMIT_MS", std::to_string(c->limit).c_str());
     if (what.rfind("box", 0) == 0) g_boxOpen = &BoxOpen;
     if (ok && !asi) asi = LoadLibraryW((root + L"\\Nioh3Engine.asi").c_str());
-    if (g_boxOpen && (!asi || !PatchCreateThread(asi))) { puts("FAIL gate: CreateThread not patched"); return 1; }
+    if (g_boxOpen && (!asi || !PatchImport(asi, "CreateThread", (void*)&ThreadAndItsBox))) { puts("FAIL gate: CreateThread not patched"); return 1; }
     const auto init = asi ? (void (*)())GetProcAddress(asi, "InitializeASI") : nullptr;
     if (!init) { puts("FAIL gate staging"); return 1; }
+    if (!PatchImport(asi, "OpenMutexA", (void*)&OpenGateMutex)) { puts("FAIL gate: OpenMutexA not patched"); return 1; }
     using LockFn = LONG(NTAPI*)(ULONG, ULONG*, ULONG_PTR*);
     using UnlockFn = LONG(NTAPI*)(ULONG, ULONG_PTR);
     ULONG_PTR cookie = 0;
@@ -1303,7 +1324,7 @@ static int RunGate(const std::wstring& root, const std::wstring& log, const std:
     bool ready = a != nullptr;
     for (const auto& k : readies) ready = ready && a->ctx_get(k.c_str(), 0) == 1;
     if (what == "lock") ((UnlockFn)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "LdrUnlockLoaderLock"))(0, cookie);
-    HANDLE gm = what == "latermutex" ? nullptr : CreateMutexA(nullptr, TRUE, "Nioh3_Mutex");
+    HANDLE gm = what == "latermutex" ? nullptr : CreateMutexA(nullptr, TRUE, GateMutex().c_str());
     std::string s;
     if (what == "delaynone" || what == "delaynowait") {  // nobody waits, so the slow start shows only here
         Sleep(1000);

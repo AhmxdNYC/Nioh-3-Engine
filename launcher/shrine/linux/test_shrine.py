@@ -135,34 +135,12 @@ class B5ForgeCatalog(unittest.TestCase):
         return {it.id: it for c in store.categories for it in c.items}
 
     # M4 -------------------------------------------------------------------
-    def test_forge_catalog_is_the_game_catalog(self):
-        game_cat = REPO / "mod" / "settings" / "catalog.json"
-        if not game_cat.is_file():
-            self.skipTest("mod/settings not in this checkout")
-        self.assertEqual((REPO / "launcher" / "shrine" / "catalog.json").read_bytes(), game_cat.read_bytes())
+    def test_no_copy_of_the_game_catalog(self):
+        self.assertFalse((REPO / "launcher" / "shrine" / "catalog.json").exists(), "Mod Forge reads mod/settings/catalog.json, a copy can only be out of date")
+        self.assertEqual([p for p in lib.CATALOG_PATHS if p.is_file()], [REPO / "mod" / "settings" / "catalog.json"])
         r = subprocess.run([sys.executable, str(REPO / "mod" / "settings" / "generate_catalog.py"), "--check"],
                            capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-
-    def test_release_check_fails_on_a_stale_copy(self):
-        if not (REPO / "release" / "check_release.py").is_file():
-            self.skipTest("release/ not in this checkout")
-        sys.path.insert(0, str(REPO / "release"))
-        try:
-            import check_release as cr
-        finally:
-            sys.path.pop(0)
-        fake = Path(self.tmp) / "repo"
-        (fake / "mod" / "settings").mkdir(parents=True)
-        (fake / "launcher" / "shrine").mkdir(parents=True)
-        (fake / "mod" / "settings" / "catalog.json").write_bytes(b'{"a": 1}\n')
-        (fake / "launcher" / "shrine" / "catalog.json").write_bytes(b'{"a": 1}\n')
-        with mock.patch.object(cr, "ROOT", fake), mock.patch.object(cr, "errors", []):
-            cr.check_catalog_copy()
-            self.assertEqual(cr.errors, [])
-            (fake / "launcher" / "shrine" / "catalog.json").write_bytes(b'{"a": 2}\n')
-            cr.check_catalog_copy()
-            self.assertEqual(len(cr.errors), 1)
 
     def test_missing_rows_now_show(self):
         it = self.items(smod.SettingsStore(self.game))
@@ -201,7 +179,7 @@ class B5ForgeCatalog(unittest.TestCase):
 
     def test_menu_with_its_own_ini(self):
         import json
-        cat = json.loads(open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "catalog.json"), encoding="utf-8").read())
+        cat = json.loads(open(REPO / "mod" / "settings" / "catalog.json", encoding="utf-8").read())
         for r in cat["Nioh3EngineFix"]["settings"]:
             if r["section"] == "Overlay" or (r["section"] == "Menu" and r["key"] not in ("FrameGenToggle", "PauseHintFlags")):
                 r["owner"] = "Menu"
@@ -312,6 +290,20 @@ class B5ForgeCatalog(unittest.TestCase):
         write(os.path.join(self.game, "Nioh3Engine.ini"), b"[Mods]\nTraining=0\n")  # off in game
         self.assertFalse(L.toggle(tr))
         self.assertFalse(next(m for m in L.read() if m.is_module and m.module_key == "Training").enabled)
+
+    def test_a_replaced_mod_is_no_card(self):  # ship.ini Replaces=; somebody else's mod may have the same name
+        olds = list(lib.mod_catalog.REPLACED)
+        self.assertTrue({"ExtraWeapons", "Cancel", "BossRematch", "DarkRealm"} <= set(olds))
+        for n in olds + ["Theirs"]:
+            os.makedirs(os.path.join(self.game, "Mods", n))
+        for n in olds:
+            write(os.path.join(self.game, "Mods", n, f"Nioh3{n}.dll"), b"OLD")
+            write(os.path.join(self.game, "Mods", n, "manifest.ini"), f"[Mod]\nName={n}\nDll=Nioh3{n}.dll\n".encode())
+            self.assertIsNotNone(lib.mod_catalog.area_of(n.lower()), n)  # an old report still has its area
+        self.assertFalse([m.module_key for m in lib.Library(self.game).read() if m.is_module and m.module_key in olds])
+        write(os.path.join(self.game, "Mods", "Theirs", "Theirs.dll"), b"MZ")
+        write(os.path.join(self.game, "Mods", "Theirs", "manifest.ini"), b"[Mod]\nName=Cancel\nDll=Theirs.dll\n")
+        self.assertIn("Cancel", [m.module_key for m in lib.Library(self.game).read()])
 
     # M18 ------------------------------------------------------------------
     def test_training_syncs_no_other_mod(self):
@@ -1524,54 +1516,72 @@ class SettingsTab(unittest.TestCase):
                 for v in range(101):
                     total = (total * 31 + int(color_list.rgb(h, s, v)[1:], 16)) & 0xFFFFFFFFFFFF
         self.assertEqual(total, 149305487918119)  # every hue, saturation and brightness as in the game (color_calc.h)
-        folder = os.path.join(self.game, "Mods", "CombatColors")
+        folder = os.path.join(self.game, "Mods", "SampleColors")
         os.makedirs(folder, exist_ok=True)
-        shutil.copy(REPO / "mod" / "combatcolors" / "manifest.ini", folder)
-        ini = os.path.join(folder, "Nioh3CombatColors.ini")
+        shutil.copy(REPO / "launcher" / "forge-core-tests" / "sample_colors_manifest.ini", os.path.join(folder, "manifest.ini"))
+        ini = os.path.join(folder, "SampleColors.ini")
         with open(ini, "w", encoding="utf-8", newline="") as f:
-            f.write("[KiPulse]\r\nPreset=3\r\n[PerfectKiPulse]\r\nColor=11\r\nHue=120\r\nSaturation=100\r\nBrightness=50\r\n")
+            f.write("[Glow]\r\nPreset=3\r\n[Perfect]\r\nColor=11\r\nHue=120\r\nSaturation=100\r\nBrightness=50\r\n")
 
         def rows():
             store = smod.SettingsStore(self.game)
-            page = next(c for c in store.categories if c.id == "Manifest:CombatColors")
+            page = next(c for c in store.categories if c.id == "Manifest:SampleColors")
             return store, page, {(i.section, i.key): i for i in page.items}
         store, page, by = rows()
-        picks = [i for i in page.items if i.color_parts and i.key != "OutlineColor" and i.section != "Body"]
-        self.assertEqual((len(picks), picks[0].section), (12, "All"))
+        picks = [i for i in page.items if i.color_parts and i.key != "OutlineColor"]
+        self.assertEqual((len(picks), picks[0].section), (5, "All"))
         for p in picks:  # the three sliders stand right under their colour
             at = page.items.index(p)
             self.assertEqual([id(i) for i in page.items[at + 1:at + 4]], [id(i) for i in p.color_parts])
-        ki, perfect = by["KiPulse", "Preset"], by["PerfectKiPulse", "Color"]
+        ki, perfect = by["Glow", "Preset"], by["Perfect", "Color"]
         self.assertEqual((ki.display_value(), color_list.swatch(ki), [p.shown(True) for p in ki.color_parts]), ("Gold", "#FFC619", [False] * 3))
         self.assertEqual((perfect.display_value(), color_list.swatch(perfect), [p.shown(False) for p in perfect.color_parts]), (color_list.OWN, "#008000", [True] * 3))
-        self.assertEqual((perfect.color_parts[0].default, ki.color_parts[0].default, color_list.swatch(by["KiColor", "Preset"])), ("45", "200", None))
+        self.assertEqual((perfect.color_parts[0].default, ki.color_parts[0].default, color_list.swatch(by["Slash", "Preset"])), ("45", "200", None))
         store.set_value(ki, "11")
         _, _, by = rows()
-        self.assertEqual((color_list.swatch(by["KiPulse", "Preset"]), by["KiPulse", "Preset"].value), (None, "11"))
-        self.assertEqual(by["KiPulse", "Preset"].display_value(), "RGB")  # every colour, so no swatch
+        self.assertEqual((color_list.swatch(by["Glow", "Preset"]), by["Glow", "Preset"].value), (None, "11"))
+        self.assertEqual(by["Glow", "Preset"].display_value(), "RGB")  # every colour, so no swatch
         def singles():
             _, page, by = rows()
-            return by, " ".join(i.value for i in page.items if i.color_parts and i.key != "OutlineColor" and i.section != "Body")
+            return by, " ".join(i.value for i in page.items if i.color_parts and i.key != "OutlineColor")
         by, _ = singles()
         store.set_value(by["All", "Preset"], "2")
         by, now = singles()
-        self.assertEqual(now, "2 1 1 2 1 1 1 1 1 1 1 1")
-        self.assertEqual([by[s, "OutlineColor"].value for s in ("KiColor", "KiPulse", "Shockwave", "Slash", "MartialArts", "GuardianSpirit", "HandGlow")], ["1"] * 7)
+        self.assertEqual(now, "2 1 2 1 1")
+        self.assertEqual([by[s, "OutlineColor"].value for s in ("Glow", "Wave")], ["1"] * 2)
         store.set_value(by["All", "Preset"], "11")
         by, _ = singles()
         store.set_value(by["All", "Hue"], "60")
         by, now = singles()
-        self.assertEqual((now, by["Shockwave", "Hue"].value), ("11 10 10 11 10 10 10 10 10 10 10 10", "60"))
-        store.set_value(by["Shockwave", "Preset"], "4")  # one of them afterwards
+        self.assertEqual((now, by["Wave", "Hue"].value), ("11 10 11 10 10", "60"))
+        store.set_value(by["Wave", "Preset"], "4")  # one of them afterwards
         by, now = singles()
-        self.assertEqual(now, "0 10 10 11 4 10 10 10 10 10 10 10")
+        self.assertEqual(now, "0 10 11 4 10")
         store.set_value(by["All", "Preset"], "1")
         by, now = singles()
-        self.assertEqual(now, "1 0 0 0 0 0 0 0 0 0 0 0")
+        self.assertEqual(now, "1 0 0 0 0")
         for value, want in (("Red", "#FF3B3B"), ("Gold", "#FFC619"), ("#12ab34", "#12AB34"), ("Rainbow", None), ("nonsense", None), (color_list.OWN, "#33BBFF")):
             press = next(i for c in store.categories for i in c.items if i.key == "ControllerDisplayPressColor")
             press.value = value
             self.assertEqual((color_list.swatch(press), press.color_parts[0].tucked), (want, value != color_list.OWN))
+
+    def test_every_real_color_row_is_a_choice_with_sliders(self):
+        """However many a mod has: nothing here has to be changed with a mod."""
+        seen = 0
+        for file in sorted((REPO / "mod").glob("**/manifest.ini")):
+            text = file.read_text(encoding="utf-8")
+            said = len(re.findall(r"(?mi)^\s*Type\s*=\s*color\s*$", text))
+            if not said:
+                continue
+            name = re.search(r"(?m)^Name=(\w+)", text)[1]
+            folder = os.path.join(self.game, "Mods", name)
+            os.makedirs(folder, exist_ok=True)
+            shutil.copy(file, folder)
+            page, = [c for c in smod.SettingsStore(self.game).categories if c.id == "Manifest:" + name]
+            shown = [i for n, i in enumerate(page.items) if i.color_parts and [id(p) for p in i.color_parts] == [id(p) for p in page.items[n + 1:n + 4]]]
+            self.assertEqual(len(shown), said, name)
+            seen += said
+        self.assertGreater(seen, 0)
 
     def test_forge_has_the_colors_of_the_game(self):
         done = subprocess.run([sys.executable, "-I", str(REPO / "tools" / "gen_colors.py"), "--check"], capture_output=True, text=True)
@@ -2215,15 +2225,15 @@ class ModForgeParityAndCoexistence(Base):
 
     def test_our_cancel_and_the_other_cancel_mod(self):
         def ours():
-            return [c for c in lib.scan_loader_clashes(self.game) if c[0] == "Cancel"]
+            return [c for c in lib.scan_loader_clashes(self.game) if c[0] == "Combat Flow"]
         write(self.g("cancel.asi"), b"MZ")
         self.assertEqual(ours(), [])
-        dll = os.path.join(self.game, "Mods", "Cancel")
+        dll = os.path.join(self.game, "Mods", "CombatFlow")
         os.makedirs(dll, exist_ok=True)
-        write(os.path.join(dll, "Nioh3Cancel.dll"), b"MZ")
-        write(self.g("Nioh3Engine.ini"), b"[Mods]\nCancel=0\n")
+        write(os.path.join(dll, "Nioh3CombatFlow.dll"), b"MZ")
+        write(self.g("Nioh3Engine.ini"), b"[Mods]\nCombatFlow=0\n")
         self.assertEqual(ours(), [])
-        write(self.g("Nioh3Engine.ini"), b"[Mods]\nCancel=1\n")
+        write(self.g("Nioh3Engine.ini"), b"[Mods]\nCombatFlow=1\n")
         self.assertEqual([c[1] for c in ours()], ["cancel.asi"])
         os.rename(self.g("cancel.asi"), self.g("cancel.asi" + lib.PARKED))
         self.assertEqual(ours(), [])
@@ -4046,11 +4056,11 @@ class ModCombosTests(Base):
         mod("Mods", "OneDuel", manifest="[Mod]\r\nName=OneDuel\r\nDisplayName=One Duel\r\nDll=Nioh3OneDuel.dll\r\n"
                                            "Combo=Training|made up\r\n")
         mod("Mods", "StyleMeter", manifest="[Mod]\r\nName=StyleMeter\r\nDisplayName=Style Meter\r\nDll=Nioh3StyleMeter.dll\r\n"
-                                           "Combo=OneDuel|rank card after a boss fight\r\n"
+                                           "Combo=OneDuel|a made-up line about ranks\r\n"
                                            "Combo=BossRush|final style score and rank on the Boss Rush clear card\r\nCombo=Bad name|dropped\r\n")
         mod("Mods", "BossRush", manifest="[Mod]\r\nName=BossRush\r\nDisplayName=Boss Rush\r\nDll=Nioh3BossRush.dll\r\n")
         mod("Mods", "CamKi", dll="Nioh3CamKiProbe.dll", manifest="[Mod]\r\nName=CamKi\r\nDisplayName=Camera Customization\r\n"
-                                                              "Dll=Nioh3CamKiProbe.dll\r\nCombo=SoulCores|camera follows big soul core forms\r\n")
+                                                              "Dll=Nioh3CamKiProbe.dll\r\nCombo=SoulCores|a made-up line about the camera\r\n")
         mod("Mods", "SoulCores")
         mod("Mods", "Lonely", dll="Lonely.dll", manifest="[Mod]\r\nName=Lonely\r\nDll=Lonely.dll\r\nCombo=NotInstalled|never shown\r\n")
         write(self.g("Nioh3Engine.ini"), b"[Mods]\r\nTraining=0\r\n")
@@ -4079,19 +4089,19 @@ class ModCombosTests(Base):
 
     def test_rows_lit_dim_hidden(self):
         sm = self.lines("StyleMeter")
-        self.assertEqual([c["line"] for c in sm], ["With One Duel: rank card after a boss fight",
+        self.assertEqual([c["line"] for c in sm], ["With One Duel: a made-up line about ranks",
                                                    "With Boss Rush: final style score and rank on the Boss Rush clear card"])
         self.assertTrue(all(c["lit"] for c in sm))
         br = self.lines("OneDuel")
         self.assertEqual(sorted(c["other"] for c in br), ["StyleMeter", "Training"])
-        self.assertEqual([c["line"] for c in self.lines("SoulCores")], ["With Camera Customization: camera follows big soul core forms"])
-        self.assertEqual([c["line"] for c in self.lines("CamKi")], ["With Soul Cores: camera follows big soul core forms"])
+        self.assertEqual([c["line"] for c in self.lines("SoulCores")], ["With Camera Customization: a made-up line about the camera"])
+        self.assertEqual([c["line"] for c in self.lines("CamKi")], ["With Soul Cores: a made-up line about the camera"])
         self.assertEqual([c["line"] for c in self.lines("BossRush")],
                          ["With Style Meter: final style score and rank on the Boss Rush clear card"])
         self.assertEqual([c["other"] for c in self.lines("Training")], ["OneDuel"])
         self.lib.toggle(next(x for x in self.lib.read() if x.module_key == "CamKi"))  # off: Soul Cores' camera line dims
         cam = next(c for c in self.lines("SoulCores") if c["other"] == "CamKi")
-        self.assertEqual(cam["line"], "With Camera Customization: camera follows big soul core forms (turn on Camera Customization)")
+        self.assertEqual(cam["line"], "With Camera Customization: a made-up line about the camera (turn on Camera Customization)")
         self.assertEqual(self.lines("Lonely"), [])
         # off: dim; not installed: hidden
         self.lib.toggle(next(x for x in self.lib.read() if x.module_key == "OneDuel"))
@@ -4108,7 +4118,7 @@ class ModCombosTests(Base):
         # forward compatible: a key / block from a newer release is skipped and logged once; the mod and its combos stay
         write(self.g("Mods/StyleMeter/manifest.ini"),
               b"[Mod]\r\nName=StyleMeter\r\nDisplayName=Style Meter\r\nDll=Nioh3StyleMeter.dll\r\nFutureKey=1\r\n"
-              b"Combo=BossRush|rank card after a boss fight\r\n[Row]\r\nType=toggle\r\nLabel=L\r\nSection=S\r\nKey=K\r\n"
+              b"Combo=BossRush|a made-up line about ranks\r\n[Row]\r\nType=toggle\r\nLabel=L\r\nSection=S\r\nKey=K\r\n"
               b"Default=1\r\nGlow=2\r\n[Future]\r\nX=1\r\n[Hotkey]\r\nKind=pad\r\nLabel=H\r\nPad=Back\r\nHold=1\r\n")
         info = lib.Library._read_manifest_info(self.g("Mods/StyleMeter"))
         self.assertEqual(info["ignored"], ["line 5: unknown [Mod] key FutureKey", "line 13: unknown [Row] key Glow", "line 14: unknown block [Future]",

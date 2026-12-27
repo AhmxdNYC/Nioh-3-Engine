@@ -4,6 +4,7 @@
 #pragma once
 #include <cstdint>
 #include <cstring>
+#include "run_cards_plain_calc.h"
 #include "run_cards_step_calc.h"
 
 namespace n3run {

@@ -455,7 +455,9 @@ static void ModCombosTab() {
     CHECK(r && r->kind == N3MU_ROW_SWITCH && r->on && (r->flags & N3MU_F_DIM) && r->note == "Turn on Roguelike");
     r = row("Camera Customization + Soul Cores");
     CHECK(r && (r->flags & N3MU_F_DIM) && r->note == "Soul Cores is not installed");
-    CHECK(v.rows.back().label.find("Soul core points") != std::string::npos && v.rows.back().kind != N3MU_ROW_SWITCH);  // adjustable while its combo waits for the other mod
+    size_t last = v.rows.size() - 1;
+    while (last && v.rows[last].label.rfind("Reset this ", 0) == 0) --last;  // with the "reset" service (--outfits) its rows are the last ones
+    CHECK(v.rows[last].label.find("Soul core points") != std::string::npos && v.rows[last].kind != N3MU_ROW_SWITCH);  // adjustable while its combo waits for the other mod
     {   // the rank colour, the switch Combat Colors ships for its combo: here it is the combo's own switch, and it writes that key
         const n3m::Row* rank = nullptr;
         for (const auto& tab : modtabs::g_tabs) if (tab.m.name == "CombatColors" && tab.m.comboRows.size() == 1) rank = &tab.m.comboRows[0];
@@ -518,7 +520,7 @@ static void RoguelikeTab() {
     Dump("roguelike-1-first-time");
     CHECK(scene(1) && has("Last run"));
     Dump("roguelike-2-start");
-    CHECK(open("Class") && has("Warrior") && has("Shinobi"));
+    CHECK(open("Class") && has("Samurai") && has("Onmyo Mage"));
     Dump("roguelike-3-class");
     CHECK(back() && open("Records") && has("Best runs") && has("With help from Training"));
     Dump("roguelike-4-records");
@@ -577,7 +579,7 @@ int main() {
     CHECK(Write(d + L"Mods\\Foo\\manifest.ini", "[Mod]\nName=Foo\nVersion=0.3\nDll=Foo.dll\nDisplayName=Foo Mod\nTab=Foo Tab\n[Row]\nType=toggle\nLabel=Foo on\nSection=Foo\nKey=On\nDefault=1\n"
                 "[Row]\nType=slider\nLabel=Foo size\nSection=Foo\nKey=Size\nDefault=50\nMin=0\nMax=100\nStep=5\nHelp=How big Foo is.\n"
                 "[Row]\nType=list\nLabel=Foo color\nSection=Foo\nKey=Color\nDefault=0\nItems=Red,Green\n[Row]\nType=key\nLabel=Foo key\nSection=Foo\nKey=Key\nDefault=118\n"));
-    static const struct { const wchar_t *folder, *src; } kMan[] = {{L"StyleMeter", L"stylemeter"}, {L"DpsMeter", L"dpsmeter"}, {L"ExtraWeapons", L"extraweapons"}, {L"BossRush", L"bossrush"}, {L"Training", L"Nioh3Training"}, {L"ComboTrials", L"combotrials"}, {L"Carnage", L"carnage"}, {L"Weather", L"weather"}, {L"CombatColors", L"combatcolors"}, {L"ModCombos", L"modcombos"}, {L"Roguelike", L"roguelike"}};
+    static const struct { const wchar_t *folder, *src; } kMan[] = {{L"StyleMeter", L"stylemeter"}, {L"DpsMeter", L"dpsmeter"}, {L"CombatFlow", L"combatflow"}, {L"BossRush", L"bossrush"}, {L"Training", L"Nioh3Training"}, {L"ComboTrials", L"combotrials"}, {L"Carnage", L"carnage"}, {L"Weather", L"weather"}, {L"CombatColors", L"combatcolors"}, {L"ModCombos", L"modcombos"}, {L"Roguelike", L"roguelike"}};
     for (const auto& m : kMan) {
         CreateDirectoryW((d + L"Mods\\" + m.folder).c_str(), nullptr);
         CopyFileW((repo + m.src + L"\\manifest.ini").c_str(), (d + L"Mods\\" + m.folder + L"\\manifest.ini").c_str(), FALSE);
@@ -585,7 +587,7 @@ int main() {
     g_combatColorsManifest = d + L"Mods\\CombatColors\\manifest.ini";
     CopyFileW((ex + L"fake_core.dll").c_str(), (ex + L"Core.dll").c_str(), FALSE);
     CHECK(LoadLibraryW((ex + L"Core.dll").c_str()) && NIOH3_CORE_HAS_V4(CoreApi()));
-    static const struct { const wchar_t *fake, *as; } kDll[] = {{L"fake_training_pages.dll", L"n3look_tp.dll"}, {L"fake_stylemeter.dll", L"Nioh3StyleMeter.dll"}, {L"fake_extraweapons.dll", L"Nioh3ExtraWeapons.dll"},
+    static const struct { const wchar_t *fake, *as; } kDll[] = {{L"fake_training_pages.dll", L"n3look_tp.dll"}, {L"fake_stylemeter.dll", L"Nioh3StyleMeter.dll"}, {L"fake_combatflow.dll", L"Nioh3CombatFlow.dll"},
         {L"fake_bossrush.dll", L"Nioh3BossRush.dll"}, {L"fake_carnage.dll", L"Nioh3Carnage.dll"}, {L"fake_outfits.dll", L"Nioh3Outfits.dll"}, {L"fake_framemeter.dll", L"Nioh3FrameMeter.dll"}, {L"fake_colorfilters.dll", L"Nioh3ColorFilters.dll"},
         {L"fake_camki.dll", L"Nioh3CamKiProbe.dll"}, {L"fake_section.dll", L"Nioh3FramePacing.dll"}};
     if (realoutfits::On()) realoutfits::Files(ex);

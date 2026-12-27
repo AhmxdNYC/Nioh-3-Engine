@@ -13,6 +13,11 @@ for need, why in (("menurepeat::Step(g_mrep[idx], raw, act, t, g_cfg.gmRepeatSpe
                   ('reports::SetStateF("game menu gate"', "#183 report snapshot must show which game signal holds the gate"),
                   ("gamegate::From(s, have, tool ? tool->stop_flags() : -1, g_cfg.pauseSrc, g_blkSeen)", "the gates must come from the GameState tool's sample (tools/gamestate/tests/game_gate_test.cpp checks the rule)"),
                   ("g_gameMenuLive = g.live ? 1 : 0;", "#192 stick pulses follow the raw signals"),
+                  ("g_loadPad = g_loadTail.Update(s, have);", "12-26: the pad must know a load and what is left of it"),
+                  ("!s.latch && !noMenu;", "12-26: no D-pad pulses and no stick hold-back from a load's menu signal"),
+                  ("noMenu = gamegate::NoMenuYet(loadPad, g_stopPaused, stops);", "12-26: ... as the game says it at this pad read, not at the last picture"),
+                  ("s.loadHeld = gamegate::LoadHeld(s.loadHeld, raw, loading);", "12-26: what is held since a load"),
+                  ("g.wButtons &= (WORD)~s.loadHeld;", "12-26: ... stays hidden until released"),
                   ("g_gameMenuStick = g.stick ? 1 : 0;", "#140978/#196 stick hold-back"),
                   ("g_gameMenuLive != 0);", "#192 stick D-pad pulses must pass the live gate"),
                   ("if (act && alive && g_gameMenuStick && (g.sThumbLX || g.sThumbLY))", "#140978 pad hook must centre the left stick in time-running game menus")):

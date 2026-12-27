@@ -25,7 +25,7 @@ import test_report_index as tri  # noqa: E402
 CS = os.path.join(HERE, "..", "..", "forge-core", "ReportIndex.cs")
 CATALOG = os.path.join(HERE, "..", "..", "forge-core", "ModCatalog.cs")
 SETTINGS = os.path.join(HERE, "..", "..", "forge-core", "SettingsCatalog.cs")
-DECLARED = os.path.join(HERE, "..", "catalog.json")
+DECLARED = os.path.join(HERE, "..", "..", "..", "mod", "settings", "catalog.json")
 CLI = os.path.join(HERE, "..", "tests", "reportindex_cli.cs")
 FX = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Microsoft.NET", "Framework64", "v4.0.30319")
 CSC = os.path.join(FX, "csc.exe")
@@ -146,7 +146,7 @@ class TableParity(unittest.TestCase):
         t = cs_tables()
         self.assertEqual(t["AREAS"], [tuple(a) for a in ar.AREAS])
         self.assertEqual(t["LEVEL_ALIASES"], ar.LEVEL_ALIASES)
-        self.assertEqual(t["MOD_AREA"], ar.OTHER_MOD_AREA)  # the modules: ModCatalog.cs / mod_catalog.py, both generated (gen_modules.py)
+        self.assertEqual(t["MOD_AREA"], ar.OTHER_MOD_AREA)  # the modules: from their manifests (gen_modules.py)
         self.assertEqual(t["PLAYERLOG_KINDS"], ar.PLAYERLOG_KINDS)
         self.assertEqual(t["TAG_RULES"], [(a, *rule_parts(r)) for a, r in ar.TAG_RULES])
         self.assertEqual(t["ENGINEFIX_WORDS"], [tuple(r) for r in ar.ENGINEFIX_WORDS])
@@ -244,9 +244,11 @@ class BuildParity(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.mkdtemp(prefix="ri-parity-")
         cls.exe = os.path.join(cls.tmp, "ri.exe")
+        shipped = os.path.join(cls.tmp, "ShippedMods.g.cs")
+        subprocess.run([sys.executable, "-I", os.path.join(HERE, "..", "..", "..", "release", "gen_modules.py"), "--forge-cs", shipped], check=True)
         r = subprocess.run([CSC, "-nologo", "-out:" + cls.exe, "-r:" + os.path.join(FX, "System.Web.Extensions.dll"),
                             "-resource:" + os.path.abspath(DECLARED) + ",Shrine.catalog.json",
-                            os.path.abspath(CS), os.path.abspath(CATALOG), os.path.abspath(SETTINGS), os.path.abspath(CLI)], capture_output=True, text=True)
+                            os.path.abspath(CS), os.path.abspath(CATALOG), shipped, os.path.abspath(SETTINGS), os.path.abspath(CLI)], capture_output=True, text=True)
         if r.returncode:
             raise AssertionError("csc failed:\n" + r.stdout + r.stderr)
 

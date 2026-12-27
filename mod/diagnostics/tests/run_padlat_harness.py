@@ -50,7 +50,7 @@ check(r.returncode == 0 and "ALL PASSED" in r.stdout, "harness failed")
 
 # ---- 2. the game's input imports ----
 XINPUT_IAT = 0x38E2C50  # rvas.json key (the 2.02 address); the hook finds the slot by its import name on every version
-XINPUT_SLOT = {"3.00.02": 0x3BF0C50, "3.00.01": 0x3BEFC50, "2.02": 0x38E2C50}
+XINPUT_SLOT = {"3.01.01": 0x3BF5C50, "3.00.02": 0x3BF0C50, "3.00.01": 0x3BEFC50, "2.02": 0x38E2C50}
 check(RVAS[XINPUT_IAT]["kind"] == "iat" and RVAS[XINPUT_IAT]["iat"].upper() == "XINPUT1_4.DLL!#2", "rvas.json 38E2C50 is not the XInputGetState import")
 check(re.search(r"kRvaXInputIat\s*=\s*0x%X\b" % XINPUT_IAT, menu_src.all_text()), "the menu's kRvaXInputIat is not 0x%X" % XINPUT_IAT)
 for img in dumps(sys.argv[1:]):

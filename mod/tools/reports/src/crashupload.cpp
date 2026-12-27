@@ -622,8 +622,6 @@ struct RingCopy { char mod[32], text[208]; };
 RingCopy g_ring[48];  // the newest log lines of the session, as crashreport kept them
 char g_other[kGroups][kOtherLogLines][208];  // one per site_format::kGroups
 int g_otherN[kGroups];
-char g_events[32][208];
-int g_eventsN = 0;
 // 2.0.28: side mods (Jumpscare, StyleMeter, ...) log to their own Nioh3<Mod>.log now. SideRefresh (own thread, every 2 min)
 // keeps the newest 4 paths here; the crash path only reads them (CreateFile + ReadFile, like the other tails) and puts
 // the newest kSideLines of each into "last" (mod = the side mod's name; the site's "log" groups stay as they are).
@@ -701,8 +699,7 @@ int CaptureMem(const EXCEPTION_RECORD* er, const CONTEXT* ctx) {
     return n;
 }
 
-// GitHub #23: "last" read only Nioh3ModEvents.jsonl, a shared event log that no mod writes (1.8.5), so every crash record had
-// "last": [] even when the mod logs were full. Fallback when the jsonl gives nothing: the newest timestamped lines of the logs this
+// GitHub #23, "last": the newest timestamped lines of the logs this
 // record already collected (the ring and the log groups), merged by their [HH:MM:SS.mmm] stamp, oldest first, in
 // the player report's event shape {"mod","event":"log","fields":{"line"}}. Static data only (crash path).
 static bool Stamped(const char* s) { return s[0] == '[' && s[3] == ':' && s[6] == ':' && s[9] == '.' && s[13] == ']'; }
@@ -805,17 +802,10 @@ size_t BuildRecord(const char* reason, const EXCEPTION_RECORD* er, const CONTEXT
         j.str(g_mem[i], 118);
         j.raw("}}");
     }
-    for (int i = 0; i < g_eventsN && lastW < 32; ++i) {
-        static char sc[260];
-        Scrub(g_events[i], sc, sizeof sc);
-        if (!SaneJsonObject(sc)) continue;
-        if (lastW++) j.raw(",");
-        j.raw(sc);
-    }
     int sideRoom = 0;  // 2.0.28: keep room for the side mods' newest lines
     for (int k = 0; k < g_sideN && k < kSideLogs; ++k) sideRoom += g_sideLN[k];
     if (sideRoom > 32 - lastW) sideRoom = 32 - lastW > 0 ? 32 - lastW : 0;
-    if (lastW == g_blameN + g_memN) {  // #23: no jsonl events -> newest mod log lines
+    {  // #23: the newest mod log lines
         const int room = 32 - lastW - sideRoom;
         if (room > 0) lastW += LastFromLogs(j, efN, otherLines < room ? otherLines : room, lastW > 0);
     }
@@ -1051,7 +1041,6 @@ void OcCapture(const EXCEPTION_RECORD* er, const CONTEXT* ctx) {
         g_otherN[m] = TailOf(site_format::kGroups[m].key, g_other[m], kOtherLogLines);
         if (site_format::kGroups[m].wide) g_trainingN = TailOf(site_format::kGroups[m].key, g_training, 20);
     }
-    g_eventsN = TailLines(L"Nioh3ModEvents.jsonl", g_events, 32);
     if (TryAcquireSRWLockShared(&g_sideLock)) {  // never wait on the crash path
         for (int k = 0; k < g_sideN && k < kSideLogs; ++k) g_sideLN[k] = TailLines(g_sidePath[k], g_side[k], kSideLines);
         ReleaseSRWLockShared(&g_sideLock);

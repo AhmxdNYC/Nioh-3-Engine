@@ -1,12 +1,15 @@
 """gen_modules: a new mod folder reaches the installer and Mod Forge lists without an edit, and nothing else does.
 py release/tests/test_gen_modules.py"""
 import importlib.util
+import os
 from pathlib import Path
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 REL = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REL))
@@ -49,6 +52,15 @@ class GenModules(unittest.TestCase):
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(data.encode() if isinstance(data, str) else data)
 
+    def linux_catalog(self):
+        """Mod Forge's own module with the list a package made from self.repo has (shipped_mods.py)"""
+        gen.write_forge("py", self.repo / "pack/shipped_mods.py", self.repo)
+        sys.modules.pop("shipped_mods", None)
+        with mock.patch.object(sys, "path", [str(self.repo / "pack"), *sys.path]):
+            cat = load("cat", gen.ROOT / "launcher/shrine/linux/mod_catalog.py")
+        sys.modules.pop("shipped_mods", None)
+        return cat
+
     def drop(self, manifest=MANIFEST, ship=None):
         self.put("mod/dropmod/manifest.ini", manifest)
         if ship is not None:
@@ -62,7 +74,7 @@ class GenModules(unittest.TestCase):
         self.assertEqual(gen.run(False, self.repo), [])
         self.drop(ship="[Data]\nDropMod_list.tsv=dropmod/list.tsv\n")
         self.put("mod/dropmod/list.tsv", "x")
-        self.assertEqual(gen.run(False, self.repo), [t[0] for t in gen.TARGETS])  # the check sees it is not listed yet
+        self.assertEqual(gen.run(False, self.repo), [t[0] for t in gen.TARGETS if t[2] is not gen.retired_block])  # the check sees it is not listed yet
         gen.run(True, self.repo)
         self.assertEqual(gen.run(False, self.repo), [])
         after = load("im_after", self.repo / "release/install_mod.py")
@@ -75,19 +87,19 @@ class GenModules(unittest.TestCase):
         at = names.index("DropMod")  # between the mods its Order= puts it, whatever their names
         self.assertTrue(0 < at < len(names) - 1 and order[names[at - 1]] <= order["DropMod"] <= order[names[at + 1]], names)
         self.assertEqual(gen.sources(self.repo)["Mods/DropMod/DropMod.dll"], self.repo / "mod/dropmod/build/DropMod.dll")
-        cat = load("cat_after", self.repo / "launcher/shrine/linux/mod_catalog.py")
+        cat = self.linux_catalog()
         d = cat.shipped_find("DropMod")
         self.assertEqual((d.dir, d.display_name, d.default_on, d.report_area, d.ini_poll_ms), ("Mods/DropMod", "Dropped Mod", False, "meters", 500))
         self.assertIn('{L"DropMod", L"Mods\\\\DropMod\\\\DropMod.dll"},', (self.repo / "mod/shared/n3modlist.h").read_text(encoding="utf-8"))
         self.assertIn("| DropMod | ", (self.repo / "docs/BUILDING.md").read_text(encoding="utf-8"))
         self.assertEqual((d.category, cat.default_pack_of("DropMod")), ("HUD & Meters", ""))  # in no pack, and nobody asks for a line there
-        self.assertIn('Name = "DropMod"', (self.repo / "launcher/forge-core/ModCatalog.cs").read_text(encoding="utf-8"))
+        self.assertIn('Name = "DropMod"', gen.forge_text("cs", self.repo))
 
     def test_the_default_packs(self):
         packs = dict(gen.default_packs(gen.modules(self.repo), self.repo))
         self.assertEqual(list(packs), ["Nioh 3 Engine Fix", "Engine Fix Side Mods"])
         self.assertIn("Menu/*", packs["Engine Fix Side Mods"])  # a tool has no card, its switches have
-        cat = load("cat_packs", self.repo / "launcher/shrine/linux/mod_catalog.py")
+        cat = self.linux_catalog()
         self.assertEqual([cat.default_pack_of(n) for n in ("Menu/GameMenuRepeat", "menu/new", "EngineFix", "EngineFix/ParticleAmount", "Menu")],
                          ["Engine Fix Side Mods", "Engine Fix Side Mods", "Nioh 3 Engine Fix", "Engine Fix Side Mods", ""])
         for text, why in (("[A]\nNobody\n", "Nobody is no shipped mod"), ("[A]\nEngineFix/Nothing\n", "EngineFix/Nothing is no shipped"), ("[A]\nWeather/*\n", "Weather/. is no shipped"),
@@ -98,8 +110,63 @@ class GenModules(unittest.TestCase):
                 gen.run(False, self.repo)
         self.put(gen.PACKS, "")  # no mod has to be in a pack
         gen.run(True, self.repo)
-        cat = load("cat_nopacks", self.repo / "launcher/shrine/linux/mod_catalog.py")
+        cat = self.linux_catalog()
         self.assertEqual((cat.DEFAULT_PACKS, cat.default_pack_of("Weather")), ({}, ""))
+
+    def test_a_mod_that_replaces_another_needs_one_line_only(self):
+        """A made-up mod takes the place of made-up "Old Thing": after one line in its ship.ini and gen_modules --write the installer, the updater,
+        Mod Forge (Linux, and Windows with dotnet) and the loader's own tests, which go over every replaced mod, pass with it in the lists."""
+        root = Path(tempfile.mkdtemp(prefix="n3repl_"))
+        self.addCleanup(shutil.rmtree, root, True)
+        skip = shutil.ignore_patterns("build", "bin", "obj", "__pycache__", "out", "dist", "*.dll", "*.exe", "*.pdb", "*.obj")
+        for d in ("release", "tools/updater", "launcher/shrine", "launcher/forge-core", "launcher/forge-core-tests", "mod/n3engine", "mod/shared", "mod/common"):
+            shutil.copytree(gen.ROOT / d, root / d, ignore=skip)
+        shutil.copytree(self.repo / "mod", root / "mod", dirs_exist_ok=True)
+        shutil.copytree(gen.ROOT / "mod/settings", root / "mod/settings", ignore=skip, dirs_exist_ok=True)  # Mod Forge takes the catalog in
+        (root / "docs").mkdir()
+        shutil.copyfile(self.repo / "docs/BUILDING.md", root / "docs/BUILDING.md")
+        self.repo = root
+        self.drop(MANIFEST.replace("DropMod", "NewThing") + "Ini=NewThing.ini\n", "[Ship]\nReplaces=OldThing\n[Data]\nNewThing.ini=dropmod/NewThing.ini\n")
+        self.put("mod/dropmod/NewThing.ini", "[A]\nB=1\n")
+        self.assertIn("mod/n3engine/src/retired.h", gen.run(True, root))
+        im = load("im_repl", root / "release/install_mod.py")
+        self.assertIn(("OldThing", "NewThing"), im.REPLACED)
+        self.assertIn("Mods/OldThing/Nioh3OldThing.dll", im.RETIRED)
+        self.assertNotIn("Mods/OldThing/Nioh3OldThing.ini", im.RETIRED)
+        for f in im.RETIRED:  # only files with our own name, never a shipped one
+            self.assertRegex(f, r"^(?:(?:scripts/|plugins/|update/)?Nioh3\w+\.asi|Mods/(\w+)/(?:Nioh3\1\.(?:dll|ini)|manifest\.ini))$")
+            self.assertNotIn(f, im.FILES)
+        self.assertIn('{L"OldThing", L"NewThing", L"Old Thing", L"Nioh3OldThing", true, Settings::carry, L""}', (root / "mod/n3engine/src/retired.h").read_text("utf-8"))
+
+        def runs(cwd, *cmd):
+            r = subprocess.run([str(c) for c in cmd], cwd=root / cwd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+            self.assertEqual(r.returncode, 0, "\n".join(x for x in (r.stdout + r.stderr).splitlines() if not x.startswith("PASS"))[-3000:])
+            return r.stdout + r.stderr
+        for cwd, test in (("release/tests", "test_install_mod"), ("tools/updater", "test_updater"), ("launcher/shrine/linux", "test_shrine")):
+            self.assertRegex(runs(cwd, sys.executable, "-m", "unittest", test, "-k", "replaced_mod"), r"Ran [1-9]")
+        if os.name == "nt":
+            exe = root / "retired_test.exe"
+            runs("mod/n3engine", sys.executable, "-m", "ziglang", "c++", "-target", "x86_64-windows-gnu", "-std=c++17", "-w", "-O0",
+                 "tests/retired_test.cpp", "-o", exe)
+            self.assertIn(", 0 failed", runs("mod/n3engine", exe))
+        if shutil.which("dotnet"):
+            self.assertRegex(runs("launcher/forge-core-tests", "dotnet", "run", "ScenarioB"), r"CORE [1-9]")
+
+    def test_replaces_is_checked(self):
+        self.put("mod/dropmod/DropMod.ini", "[A]\n")
+        data = "[Data]\nDropMod.ini=dropmod/DropMod.ini\n"
+        for ship, why in (("[Ship]\nReplaces=StyleMeter\n", "stylemeter is that mod"), ("[Ship]\nReplaces=Cancel\n", "combatflow replaces it too|dropmod replaces it too"),
+                          ("[Ship]\nReplaces=a-b\n", "not letters"), ("[Ship]\nReplaces=../EngineFix\n", "not letters"), ("[Ship]\nReplaces=Old\n[Replaces]\nOther.New=0\n", "Other is not in Replaces="),
+                          ("[Ship]\nReplaces=Old\n[Replaces]\nOld.Settings=x\n", "not carry, own or none"),
+                          ("[Ship]\nReplaces=Old\n[Replaces]\nOld.Switches=On\n", "not Section.Key")):
+            self.drop(MANIFEST + "Ini=DropMod.ini\n", ship + data)
+            with self.assertRaisesRegex(ValueError, why):
+                gen.modules(self.repo)
+        self.drop(MANIFEST + "Replaces=StyleMeter\nIni=DropMod.ini\n", data)  # a manifest a player can drop in has no say
+        self.assertEqual([r.name for r in gen.replaced(gen.modules(self.repo)) if r.by == "DropMod"], [])
+        self.drop(MANIFEST, "[Ship]\nReplaces=Old\n" + data)
+        with self.assertRaisesRegex(ValueError, "no Ini= in the manifest"):
+            gen.modules(self.repo)
 
     def test_a_module_that_does_not_ship_is_in_no_list(self):
         """ship.ini Ship=0, for any module: no list names it, the gate refuses its files; its manifest is still checked."""

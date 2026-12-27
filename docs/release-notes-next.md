@@ -23,8 +23,13 @@ Nothing here is published. `*` = in the code and tested outside the game, but no
 - **Heavier Movement** (new mod): jumps and air attacks take less time, jump height stays the same; long falls and the double jump too.\*
   Four sliders, all at 0 = the game's own.
   Only you, not online, not while transformed.
-- **Cancel** (new mod): break off your attacks at any time with a dodge, Mist or a block.\* Each has its own switch; Block starts off. F1 pauses
-  it. Only you, not enemies. If you have the other Cancel mod (`cancel.asi`), turn one of the two off.
+- **Combat Flow** (new mod, takes the place of Extra Weapons):\*
+  - Cancel: break off your attacks at any time with a dodge, Mist or a block. Each has its own switch; Block starts off. F1 pauses it. Only
+    you, not enemies. If you have the other Cancel mod (`cancel.asi`), turn one of the two off.
+  - Guardian Spirit: speed of the whole attack, of the wind-up, and of what comes after the last hit (faster, or end it there). All off at first.
+  - Extra Weapons as before, plus a third diamond in the game's own weapon display for your third weapon. It now works
+    in every arena too (Boss Rush, Training, Boss run), not only at home. Not online, and not in a Roguelike run: you do not have your own weapons
+    there. Your settings and weapons carry over.
 - **Roguelike** (new mod): pick a class and clear room after room, until you die.\* After each room you choose a door: a weapon, a Martial Art, a
   ninjutsu or a card. The same run code gives the same run. Your own character and saves stay as they are. Not online or in co-op.
   Or play it as a **Boss run**: your own character and gear, bosses only, and a card after each boss.\* On the Mod Combos tab: a random weather for each fight (off by default), and the Style Meter's
@@ -87,6 +92,7 @@ Nothing here is published. `*` = in the code and tested outside the game, but no
   - Martial Arts: everything a martial art shows, with every weapon, Samurai and Ninja: its own colour,
     size, how long it lasts, and an outline with its own colour.\*
   - Guardian Spirit attack: the attack that uses the Spirit gauge, Samurai and Ninja, with the same settings as Martial Arts.\*
+  - Talisman: your weapon while a Fire, Water, Lightning or Wind Talisman is on it, and what you throw or shoot with a talisman: colour, size, thickness and outline.\*
   - Hand glow: a round glow on your right hand, your left hand or both, with colour, size and outline. Off by default.\*
   - Rank colour from style rank S: with Style Meter on, everything in this mod takes the colour of your rank from rank S on, and your
     weapon gets the glow and flashes of Arts Proficiency. Only the look, no bonus.\*
@@ -95,7 +101,7 @@ Nothing here is published. `*` = in the code and tested outside the game, but no
   - Arts Proficiency keeps its info panel. The two mods do not need each other.
 - **Overlays hide while the mod menu is open\***: meters, trainers, result cards, the FPS counter, controller and input display. They are
   back when you close it. On a mod's own page its overlays stay, so you see what you move. Off: Display > Hide overlays in the mod menu.
-- **Extra Weapons: Flash Attack with weapon 3\*** (2.0.28) under Control Direct. It learns the move the first time you do a normal Flash Attack.
+- **Combat Flow, Extra Weapons: Flash Attack with weapon 3\*** (2.0.28) under Control Direct. It learns the move the first time you do a normal Flash Attack.
 - **Props that load late\***: two new settings, both off because no gain is proven yet. "Load near props first" (Optimize > CPU, and Mod
   Forge): what is close to you loads before what is far away. "Open file limit" (Mod Forge): the game may keep more than 64 of its files
   open, only when it has room for them.

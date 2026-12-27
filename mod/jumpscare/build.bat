@@ -19,7 +19,9 @@ if %RC%==0 set RC=%ERRORLEVEL%
 if not %RC%==0 exit /b %RC%
 echo built %~dp0build\Nioh3Jumpscare.dll
 if not exist "%DUMPS%\exe-dlc2-30002\Nioh3.dump.exe" ( echo pattern tests skipped: no dumps under %DUMPS% & exit /b 0 )
-build\jumpscare_dump_test.exe "%DUMPS%\exe-dlc2-30002\Nioh3.dump.exe" "%DUMPS%\exe-dlc2-day1\Nioh3.dump.exe" || exit /b 1
+set NEWEST=
+if exist "%DUMPS%\exe-dlc3-30101\Nioh3.dump.exe" set NEWEST="%DUMPS%\exe-dlc3-30101\Nioh3.dump.exe"
+build\jumpscare_dump_test.exe %NEWEST% "%DUMPS%\exe-dlc2-30002\Nioh3.dump.exe" "%DUMPS%\exe-dlc2-day1\Nioh3.dump.exe" || exit /b 1
 rem the shared pattern table proof (Nioh3Training/tests/test_anybuild_patterns.py, which also covers jumpscare.c) runs in the shared
 rem table's own build, not here (rule 12)
 exit /b 0

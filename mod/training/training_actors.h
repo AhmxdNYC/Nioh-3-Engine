@@ -102,6 +102,7 @@ static uint64_t PercOf(uint64_t actor, uint64_t* comp, uint64_t* ai) {
 }
 static uint64_t PercEntry(uint64_t perc, int i) { return ((uint64_t (*)(uint64_t, int))GrFn(0x20A6F0))(perc, i); }
 static int PercFind(uint64_t perc, uint64_t who) { for (int i = 0; i < 8; ++i) if (who && PercEntry(perc, i) == who) return i; return -1; }
+#include "ai_offsets.h"
 static __attribute__((noinline)) int PercDiag(uint64_t actor, const char* tag) {  // log-only; returns the player's entry index or -1
     uint64_t comp = 0, ai = 0, perc = PercOf(actor, &comp, &ai), me = PlayerChar();
     if (!perc) { Log("PERC %s %p: no comp/ai/perc (comp %p ai %p)", tag, (void*)actor, (void*)comp, (void*)ai); return -1; }
@@ -115,8 +116,8 @@ static __attribute__((noinline)) int PercDiag(uint64_t actor, const char* tag) {
         }
         uint64_t mt = ((uint64_t (*)(uint64_t))GrFn(0xA8520))(actor);
         const int dlc2 = TrIsDlc2();
-        Log("PERC %s %p id %08X team %d: ai+1574=%u ai+1AA8=%u perc+2D0=%d +2DC=%d +558=%d +378=%d actor+8A4=%d player+8A4=%d actor+ACCA=%u player-entry %d used %d main-target %s%p | %s",
-            tag, (void*)actor, *(uint32_t*)(actor + 4), ActorTeam(actor), *(uint8_t*)(ai + (dlc2 ? 0x15A4u : 0x1574u)), *(uint32_t*)(ai + (dlc2 ? 0x1AE8u : 0x1AA8u)), *(int32_t*)(perc + 0x2D0), *(int32_t*)(perc + 0x2DC),
+        Log("PERC %s %p id %08X team %d: ai+1574=%u behaviour=%d perc+2D0=%d +2DC=%d +558=%d +378=%d actor+8A4=%d player+8A4=%d actor+ACCA=%u player-entry %d used %d main-target %s%p | %s",
+            tag, (void*)actor, *(uint32_t*)(actor + 4), ActorTeam(actor), *(uint8_t*)(ai + (dlc2 ? 0x15A4u : 0x1574u)), AiBehaviour(ai), *(int32_t*)(perc + 0x2D0), *(int32_t*)(perc + 0x2DC),
             *(int32_t*)(perc + (dlc2 ? 0x568u : 0x558u)), *(int32_t*)(perc + 0x378), *(int32_t*)(actor + (dlc2 ? 0x8B8u : 0x8A4u)), me ? *(int32_t*)(me + (dlc2 ? 0x8B8u : 0x8A4u)) : -999, *(uint8_t*)(actor + (dlc2 ? 0xACDAu : 0xACCAu)), hit, used, mt && mt == me ? "PLAYER " : "", (void*)mt, row);
     } __except (EXCEPTION_EXECUTE_HANDLER) { Log("PERC %s %p: exception %08lX", tag, (void*)actor, GetExceptionCode()); }
     return hit;

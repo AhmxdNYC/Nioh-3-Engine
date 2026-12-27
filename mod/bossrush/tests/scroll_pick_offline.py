@@ -127,7 +127,7 @@ def hexes(s):
 
 def dumps_ok():
     """the real code: the draw's first bytes, and that the game's own request ends in it with key byte 7, key byte 6 and the seed"""
-    want = {'3.00.02': HEAD4, '3.00.01': HEAD4, '2.02': HEAD3}
+    want = {'3.01.01': HEAD4, '3.00.02': HEAD4, '3.00.01': HEAD4, '2.02': HEAD3}
     for img in _gamedump.dumps() or []:
         head = want[img.version]
         draw = img.one(head, 'the draw')

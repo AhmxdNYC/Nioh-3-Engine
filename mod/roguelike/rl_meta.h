@@ -23,15 +23,15 @@ int RlMetaRead(int which, rl::MetaFile* m) {
 }
 void RlMetaLoad() {
     static rl::MetaFile a, b; const int ia = RlMetaRead(0, &a), ib = ia == kMiWhole ? (int)kMiNone : RlMetaRead(1, &b);
-    if (ia == kMiShut || (ia != kMiWhole && ib == kMiShut)) { static bool said; if (!said) Log(RL_OWNER ": the Embers file cannot be opened now: asked again"); said = true; return; }
+    if (ia == kMiShut || (ia != kMiWhole && ib == kMiShut)) { static bool said; if (!said) Log(RL_OWNER ": the upgrade points file cannot be opened now: asked again"); said = true; return; }
     if (ia == kMiBroken) { wchar_t p[MAX_PATH], q[MAX_PATH + 8]; RlMetaPath(0, p); wcscpy(q, p); wcscat(q, L".bad"); CopyFileW(p, q, FALSE); }
     rl::MetaFile& from = ia == kMiWhole ? a : ib == kMiWhole ? b : ia == kMiBroken ? a : b;  // neither is whole: what can still be read
     const int64_t back = rl::MetaRenew(from); const rl::Meta& m = from.m;
     AcquireSRWLockExclusive(&g_metaLock); g_meta = m; ReleaseSRWLockExclusive(&g_metaLock);
-    if (back) { Log(RL_OWNER ": the upgrades have new steps and prices: %lld Embers given back", (long long)back); ToastF(cYellow, 8000, "Roguelike: the upgrades changed. You have all %lld Embers for them back.", (long long)back); }
+    if (back) { Log(RL_OWNER ": the upgrades have new steps and prices: %lld upgrade points given back", (long long)back); ToastF(cYellow, 8000, "Roguelike: the upgrades changed. You have all %lld upgrade points for them back.", (long long)back); }
     if (back || (ia != kMiWhole && (ia != kMiNone || ib != kMiNone))) InterlockedExchange(&g_metaNews, 1);
     InterlockedExchange(&g_metaHere, 1);
-    Log(RL_OWNER ": %lld Embers, %d runs%s", (long long)m.embers, m.runs, ia == kMiWhole || (ia == kMiNone && ib == kMiNone) ? "" : ib == kMiWhole ? " (from the backup file)" : " (the file is damaged: what could be read)");
+    Log(RL_OWNER ": %lld upgrade points, %d runs%s", (long long)m.embers, m.runs, ia == kMiWhole || (ia == kMiNone && ib == kMiNone) ? "" : ib == kMiWhole ? " (from the backup file)" : " (the file is damaged: what could be read)");
 }
 void RlMetaCopy(rl::Meta* out) { AcquireSRWLockShared(&g_metaLock); *out = g_meta; ReleaseSRWLockShared(&g_metaLock); }
 rl::MetaBonus RlMetaBonusNow() { rl::Meta m; RlMetaCopy(&m); return rl::MetaBonusOf(m, RlCfgGet().metaOn != 0, RlCfgGet().keepsake); }
@@ -49,18 +49,18 @@ void RlMetaTick() {  // after RlTick. A run is paid once: when it ends, by its n
     if (e.have && e.no != g_metaRunNo) {
         g_metaRunNo = e.no;
         uint32_t fresh = 0; const int64_t gain = RlMetaChange([&](rl::Meta& m) { return rl::MetaApplyRun(m, e.rooms, e.bosses, e.tier, e.assist != 0, &fresh); });
-        if (e.assist && e.rooms > 0) ToastF(cYellow, 6000, "No Embers: something from Training helped in this run");
+        if (e.assist && e.rooms > 0) ToastF(cYellow, 6000, "No upgrade points: something from Training helped in this run");
         if (gain > 0) {
             rl::Meta m; RlMetaCopy(&m);
-            Log(RL_OWNER ": +%lld Embers, now %lld (milestones 0x%X)", (long long)gain, (long long)m.embers, fresh);
-            for (int i = 0; i < rl::kMileCount; ++i) if (fresh & 1u << i) ToastF(cYellow, 6000, "Milestone: %s, +%d Embers", rl::MileAt(i).text, rl::MileAt(i).bonus);
-            ToastF(cGreen, 5000, "+%lld Embers, you have %lld", (long long)gain, (long long)m.embers);
+            Log(RL_OWNER ": +%lld upgrade points, now %lld (milestones 0x%X)", (long long)gain, (long long)m.embers, fresh);
+            for (int i = 0; i < rl::kMileCount; ++i) if (fresh & 1u << i) ToastF(cYellow, 6000, "Milestone: %s, +%d upgrade points", rl::MileAt(i).text, rl::MileAt(i).bonus);
+            ToastF(cGreen, 5000, "+%lld upgrade points, you have %lld", (long long)gain, (long long)m.embers);
         }
     }
     if (g_metaNews && now >= g_metaAt) {
         InterlockedExchange(&g_metaNews, 0);
         static rl::Meta m; RlMetaCopy(&m); bool ok = true;
         for (int i = 0; i < 2 && ok; ++i) { wchar_t p[MAX_PATH]; RlMetaPath(i, p); ok = N3TsvSaveW(p, RlMetaWrite, &m) != 0; }
-        if (!ok) { static bool said; if (!said) Log(RL_OWNER ": the Embers could not be saved (%lu): tried again", GetLastError()); said = true; InterlockedExchange(&g_metaNews, 1); g_metaAt = now + 5000; }
+        if (!ok) { static bool said; if (!said) Log(RL_OWNER ": the upgrade points could not be saved (%lu): tried again", GetLastError()); said = true; InterlockedExchange(&g_metaNews, 1); g_metaAt = now + 5000; }
     }
 }

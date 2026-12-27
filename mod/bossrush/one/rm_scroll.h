@@ -24,6 +24,7 @@ bool EmakiMapRedirected();  // the scroll map still points at one record (scroll
 const rcore::ETrack& EmakiTrack();
 const WavePlace& WavePlaceNow();
 int EmakiRow();
+bool ScrollWaveOn();  // a wave of the scroll fights
 
 // what other files may call
 void ScrollIdle();

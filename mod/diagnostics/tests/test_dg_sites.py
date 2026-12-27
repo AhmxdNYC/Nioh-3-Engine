@@ -8,6 +8,7 @@ rvas.json), against decrypted game dumps. Skips when the dumps are not on this P
   * the token table and its A5 / A6 handlers resolve from rvas.json and the table names those handlers."""
 import json
 import mmap
+import os
 import pathlib
 import re
 import struct
@@ -21,6 +22,9 @@ DUMPS = {
     "3.00.02": pathlib.Path(a[0] if len(a) > 0 else r"D:\nioh3-re\exe-dlc2-30002\Nioh3.dump.exe"),
     "3.00.01": pathlib.Path(a[1] if len(a) > 1 else r"D:\nioh3-re\exe-dlc2-day1\Nioh3.dump.exe"),
 }
+NEWEST = pathlib.Path(os.environ.get("NIOH3_DUMP_30101") or r"D:\nioh3-re\exe-dlc3-30101\Nioh3.dump.exe")
+if NEWEST.exists():
+    DUMPS["3.01.01"] = NEWEST
 IMPORTS = {"JTw": "SleepConditionVariableSRW", "JTx": "SleepConditionVariableSRW", "JTn1": "WakeConditionVariable",
            "JTn2": "WakeAllConditionVariable"}
 bad = 0

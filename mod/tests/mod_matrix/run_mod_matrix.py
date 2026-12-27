@@ -377,6 +377,8 @@ def check(run, base, base2, mods, tools, shipped):
         bad.append(f"the process {'crashed or failed' if run.end == 'exit' else run.end} (code 0x{run.code:08X} after {run.ms} ms) {last}")
     late = []
     for h in run.rep["late"]:
+        if c.who == "Menu" and any(p in h[0] for p in RULES.MENU_PAGES):
+            continue  # it never comes without that tool
         late.append(f"never seen in Core's log: {h[0]}")
     for h in run.rep["stopped"]:
         late.append(f"{owner_of_log(h[0], mods, tools)}: its start-up stopped early, less than half of its usual lines are in {h[0]}")
@@ -438,7 +440,7 @@ def check(run, base, base2, mods, tools, shipped):
         got, tag = probes(run, phase), f" [{phase}]" if phase else ""
         quiet = away | ({phase[4:]} if phase.startswith("off:") else set())
         for s, (ver, who) in sorted(pub0.items()):
-            if who in quiet:
+            if who in quiet or c.who == "Menu" and s in RULES.MENU_PAGES:
                 continue
             if s not in pub:
                 bad.append(f"LOST {s} ({who} no longer publishes it)")
@@ -451,9 +453,17 @@ def check(run, base, base2, mods, tools, shipped):
             if who not in quiet and r0.get(s) and not r1.get(s) and s in pub:
                 bad.append(f"{s} ({who}){tag}: shows no rows, with everything present {len(r0[s])}")
             elif who not in quiet and s in pub and s == "page.ModCombos":
-                bad += [f"{s} ({who}){tag}: {x}" for x in RULES.combo_page(r0[s], r1[s], COMBOS, c.who if c.kind == "gone" else None, norm)]
+                was = r0[s]
+                if c.who == "Menu":  # its own rows go first; the combos are then compared as strictly as in every other case
+                    was = RULES.without_menu_rows(s, was)
+                    bad += [f"{s} ({who}){tag}: {x}" for x in RULES.menu_rows(s, r0[s], r1[s])]
+                bad += [f"{s} ({who}){tag}: {x}" for x in RULES.combo_page(was, r1[s], COMBOS, c.who if c.kind == "gone" else None, norm)]
             elif who not in quiet and s in pub and s == "page.BossRush" and c.who == "Bosses":
                 bad += [f"{s} ({who}){tag}: {x}" for x in RULES.rush_page(shown_rows(base)[s], shown_rows(run, phase)[s], norm)]
+            elif who not in quiet and s in pub and s == "page.HudLayout" and c.kind in ("no-dll", "gone", "tools"):
+                bad += [f"{s} ({who}){tag}: {x}" for x in RULES.hud_page(r0[s], r1[s], away)]
+            elif who not in quiet and s in pub and c.who == "Menu" and s in RULES.MENU_ROWS:
+                bad += [f"{s} ({who}){tag}: {x}" for x in RULES.menu_rows(s, r0[s], r1[s])]
             elif who not in quiet and s in pub and len(r1.get(s, [])) < len(r0.get(s, [])):
                 bad.append(f"{s} ({who}){tag}: lost rows: {[x for x in r0[s] if x not in r1[s]][:5]}")
     for l in run.rep["live"]:

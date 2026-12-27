@@ -80,6 +80,13 @@ static const struct { const char *section, *key, *label; int kind, front, def, l
     {"GuardianSpirit", "Outline", "Guardian Spirit attack outline", CCS_SLIDER, 0, 0, 0, 100, 5, ""},
     {"GuardianSpirit", "OutlineColor", "Guardian Spirit attack outline colour", CCS_COLOR, 1, 0, 0, 0, 200, "White"},
     {"GuardianSpirit", "OutlineStrength", "Guardian Spirit attack outline strength", CCS_SLIDER, 0, 100, 10, 100, 10, ""},
+    {"Talisman", "Use", "Talisman: my look", CCS_TOGGLE, 0, 1, 0, 1, 1, ""},
+    {"Talisman", "Preset", "Talisman colour", CCS_COLOR, 1, 0, 0, 0, 200, "Off (game's own)"},
+    {"Talisman", "Size", "Talisman size", CCS_SLIDER, 0, 100, 50, 200, 10, ""},
+    {"Talisman", "Thickness", "Talisman thickness", CCS_SLIDER, 0, 100, 50, 300, 10, ""},
+    {"Talisman", "Outline", "Talisman outline", CCS_SLIDER, 0, 0, 0, 100, 5, ""},
+    {"Talisman", "OutlineColor", "Talisman outline colour", CCS_COLOR, 1, 0, 0, 0, 200, "White"},
+    {"Talisman", "OutlineStrength", "Talisman outline strength", CCS_SLIDER, 0, 100, 10, 100, 10, ""},
 };
 #define CCS_N ((int)(sizeof k_ccs / sizeof k_ccs[0]))
 #define CCS_NAME 25   // with its end

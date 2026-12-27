@@ -27,9 +27,11 @@ ONE = dict(re.findall(r'kN3It(\w+)\[\] = "([0-9A-F? ]+)"', ISRC))
 SIZE = {k: int(v, 16) for k, v in re.findall(r"#define N3IT_(\w+)_LOOK (0x[0-9A-F]+)", ISRC)}
 DLC2 = (0x5836C4, 0x715CF4, 0x715D54, 0x34694C, 0x582204, 0x303384, 0xAD6FE8, 0x348ECC, 0x246284)
 IKNOWN = {  # known, count, count of one line, make, add, item record, the elixir's base number, carry limit, byte of the mode with its own elixir
+    "3.01.01": (0x583754, 0x716654, 0x7166B4, 0x3469EC, 0x582294, 0x3033E4, 0xAD7138, 0x348F5C, 0x246284),
     "3.00.02": DLC2, "3.00.01": DLC2, "2.02": (0x54F124, 0x2FA4C4, 0x2FA554, 0x54CCD0, 0x54D324, 0xF4DBC, 0xA36D24, 0x54E48C, 0)}
 check = ab.check
 KNOWN = {  # recover, soul core list, storehouse, Arts Proficiency
+    "3.01.01": (0x71B82C, 0x71F290, 0x583570, 0x3918),
     "3.00.02": (0x71AE30, 0x71E7F0, 0x5834E0, 0x3918), "3.00.01": (0x71AE30, 0x71E7F0, 0x5834E0, 0x3918), "2.02": (0x54AFBC, 0x54B734, 0x54EFA0, 0x3748)}
 
 

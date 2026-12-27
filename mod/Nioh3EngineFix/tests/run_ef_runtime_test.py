@@ -20,13 +20,18 @@ if -1 in at or at != sorted(at):
     rc = 1
 # the start stage: written only by the rules boot_copies_test.cpp runs through (ef_boot_calc.h)
 for s in ("if (efboot::SayDone(end, efrt::AnyCopyRuns())) efctx::Stage(N3START_DONE);",
-          "if (first) efctx::Stage(N3START_STARTING);", "if (first) efctx::Stage(N3START_DONE);",
+          "if (!said && efboot::SayStarting(efctx::ReadKey(N3CTX_START_STAGE, N3START_NONE))) efctx::Stage(N3START_STARTING);",
           "if (cfg.enabled) efctx::Stage(N3START_STARTING);"):
     if dm.count(s) != 1:
         print("FAIL: dllmain.cpp: a second copy may write the start stage, not found: " + s)
         rc = 1
-if dm.count("efctx::Stage(") != 5:  # the four above and DONE after the load-related patches
+if dm.count("efctx::Stage(") != 4:  # the three above and DONE after the load-related patches
     print("FAIL: dllmain.cpp: the start stage is written in a place this test does not know")
     rc = 1
+# it is said before the next mod is loaded and never after the worker's DONE: the worker's first step and Nioh3Mod_Init, whoever comes first
+for s in ("DWORD WINAPI WorkerMain(LPVOID) {\n    SayLoaded();\n    const efboot::End end = Worker();", "    if (g_worker) SayLoaded();\n"):
+    if dm.count(s) != 1:
+        print("FAIL: dllmain.cpp: that the patches are on their way is not said in time, not found: " + s)
+        rc = 1
 print("ALL PASSED" if rc == 0 else "FAILED")
 sys.exit(rc)

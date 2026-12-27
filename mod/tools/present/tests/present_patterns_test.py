@@ -18,7 +18,7 @@ import anybuild_patterns as ab  # noqa: E402
 TOOL = ROOT / "mod/tools/present"
 SITES = dict(re.findall(r'\{"(\w+)", "([0-9A-F? ]+)", "', (TOOL / "present_game.h").read_text(encoding="utf-8")))
 NAMES = ["game", "frames", "gfx", "chain"]
-FRAMES = {"3.00.02": 0x618, "3.00.01": 0x618, "2.02": 0x610}  # GameMain + ...: the frame counter
+FRAMES = {"3.01.01": 0x618, "3.00.02": 0x618, "3.00.01": 0x618, "2.02": 0x610}  # GameMain + ...: the frame counter
 CHAIN = 0x7730  # graphics device + ...: the swapchain the present thread presents
 EF = {"game": 0x4759910, "gfx": 0x45BA588}  # the pointers' 2.02 addresses, the keys of rvas.json
 check = ab.check

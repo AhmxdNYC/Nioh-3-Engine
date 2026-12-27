@@ -14,7 +14,7 @@ enum class End {
     kSecondCopy,  // another copy patches the game
 };
 
-// DllMain: a value that is there already belongs to a copy that was loaded before this one.
+// Right after the load: a value that is there already belongs to a copy that was loaded before this one.
 inline bool SayStarting(int64_t boot) { return boot <= N3START_NONE; }
 
 // The start is over. otherRuns: another copy is the one copy (efrt::AnyCopyRuns, asked by a disabled copy).

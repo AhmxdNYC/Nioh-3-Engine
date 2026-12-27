@@ -19,6 +19,7 @@ struct MatchNow {
     char id[24], name[80];
 };
 void MatchRead(MatchNow& m);
+void RunTick(bool on);               // a run is on; from the worker, every pass, on or off (rm_amrita.cpp: a death in it costs no Amrita)
 void Say(const char* fmt, ...);      // a line on the player's screen (ui.cpp ToastF)
 // ---- its difficulty, a row of its page (one_boss.h) ----
 int HostTierNow();                   // 0 = Default

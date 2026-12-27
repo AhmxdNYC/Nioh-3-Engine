@@ -8,6 +8,7 @@
 #include "rm_scroll.h"
 #include "rm_cover.h"
 #include "rm_waves.h"
+#include "save_hook.h"
 
 namespace addon {
 namespace rematch {
@@ -116,8 +117,9 @@ using SaveWriteFn = uint8_t (*)(void*, void*, void*, uint32_t, uint32_t*);
 using BackupWriteFn = uint8_t (*)(void*, void*, void*, uint32_t);
 using AutosaveFn = void (*)();
 SaveWriteFn g_saveWrite = nullptr;
-BackupWriteFn g_backupWrite = nullptr;
-BackupWriteFn g_rollingBackup = nullptr, g_restoreBackup = nullptr;  // 3.00.x only (common/writer_calls.h)
+// one for each call: behind each stands its own hook of another mod, or the game's function
+BackupWriteFn g_backupWrite[2] = {};
+BackupWriteFn g_rollingBackup[2] = {}, g_restoreBackup = nullptr;  // 3.00.x only (common/writer_calls.h)
 std::atomic<bool> g_saveHeld{false};  // the main writer's last call was held
 bool g_holdOk = false;  // every way the game writes a save or a backup of it goes through the hold
 SwWriters g_writers{};  // what those two did (common/trip_save.h)
@@ -148,16 +150,16 @@ uint8_t ResumeSaveWrite(void* dir, void* name, void* buf, uint32_t size, uint32_
 }
 // Never held, only counted: the game writes this when a save is loaded. It has deleted the old BACKUP.BIN by then, and what it writes is the
 // SAVEDATA.BIN it has just read from the disk: with the main writer held, the one from before the trip. Held = the player has no BACKUP.BIN.
-uint8_t ResumeBackupWrite(void* a, void* b, void* c, uint32_t n) {
-    return SwBackup(&g_writers, g_backupWrite, a, b, c, n);
+template <int I> uint8_t ResumeBackupWrite(void* a, void* b, void* c, uint32_t n) {
+    return SwBackup(&g_writers, g_backupWrite[I], a, b, c, n);
 }
 // Right after a character save, with that save's bytes: a save that was held has no backup either, also when the player has just come home.
-uint8_t ResumeRollingBackup(void* a, void* b, void* n, uint32_t d) {
+template <int I> uint8_t ResumeRollingBackup(void* a, void* b, void* n, uint32_t d) {
     if (ResumeSkipNow() || g_saveHeld.load()) {
         g_resume.skipped.fetch_add(1);
         return 1;
     }
-    return SwBackup(&g_writers, g_rollingBackup, a, b, n, d);
+    return SwBackup(&g_writers, g_rollingBackup[I], a, b, n, d);
 }
 uint8_t ResumeRestoreBackup(void* menu, void* b, void* c, uint32_t d) {  // 0 = the game's own "it failed" message
     return ResumeSkipNow() ? uint8_t(0) : SwBackup(&g_writers, g_restoreBackup, menu, b, c, d);
@@ -481,93 +483,63 @@ void TickResume(const Snap& s, ULONGLONG t) {
         }
     }
 }
-// Prepare: the resume hold (save / backup writers held for a trip, native autosave)
-void PrepareResumeHold() {
-    auto findUniqueCallTo = [&](uintptr_t target, int& count) -> uint8_t* {
-        count = 0;
-        if (!g_img.base || !target) return nullptr;
-        const auto* dos = (const IMAGE_DOS_HEADER*)g_img.base;
-        const auto* nt = (const IMAGE_NT_HEADERS64*)(g_img.base + dos->e_lfanew);
-        const auto* sh = IMAGE_FIRST_SECTION(nt);
-        uint8_t* found = nullptr;
-        __try {
-            for (int i = 0; i < nt->FileHeader.NumberOfSections; ++i) {
-                if (!(sh[i].Characteristics & IMAGE_SCN_MEM_EXECUTE)) continue;
-                const uint8_t* lo = (const uint8_t*)(g_img.base + sh[i].VirtualAddress);
-                const uint8_t* hi = lo + sh[i].Misc.VirtualSize;
-                for (const uint8_t* cur = lo; cur + 5 <= hi;) {
-                    const auto* f = (const uint8_t*)memchr(cur, 0xE8, (size_t)(hi - cur) - 4);
-                    if (!f) break;
-                    int32_t rel = 0;
-                    memcpy(&rel, f + 1, 4);
-                    if ((uintptr_t)(f + 5 + rel) == target) {
-                        if (++count == 1) found = const_cast<uint8_t*>(f);
-                        if (count >= 2) return nullptr;
-                    }
-                    cur = f + 1;
-                }
-            }
-        } __except (EXCEPTION_EXECUTE_HANDLER) {
-            count = -1;
-            return nullptr;
-        }
-        return count == 1 ? found : nullptr;
-    };
-    auto installSiteCall = [&](const char* siteName, void* fn, void** orig, const char* name) {
-        const char* why = nullptr;
-        if (!InstallCallRetarget(siteName, fn, orig, &why)) {
-            Log("Rematch: resume hold did not install %s (%s)", name, why ? why : "?");
-            char f[96]; snprintf(f, sizeof f, "Rematch resume hold %s (call guard)", name); PSkip_Off("BossRush", f, nullptr);  // #163749
-        }
-    };
-    void* saveOrig = nullptr;
-    void* backupOrig = nullptr;
-    void* backupOrig2 = nullptr;
-    if (const uintptr_t fnSave = Site("fn:SaveFileWriteAtomic")) {
-        int nCalls = 0;
-        uint8_t* callAt = findUniqueCallTo(fnSave, nCalls);
-        const char* saveWhy = nullptr;
-        if (callAt && InstallCallRetargetAt(callAt, "SaveFileWriteAtomic", (void*)&ResumeSaveWrite, &saveOrig, &saveWhy)) {
-            Log("Rematch: resume hold installed SaveFileWriteAtomic (call +%llX -> +%llX)",
-                (unsigned long long)((uintptr_t)callAt - g_img.base), (unsigned long long)(fnSave - g_img.base));
-        } else {
-            Log("Rematch: resume hold did not install SaveFileWriteAtomic (callee +%llX, %d call site(s)%s%s)",
-                (unsigned long long)(fnSave - g_img.base), nCalls, saveWhy ? ": " : "", saveWhy ? saveWhy : "");
-            PSkip_Off("BossRush", "Rematch resume hold SaveFileWriteAtomic (call guard)", nullptr);  // #163749
-        }
-    } else {
-        Log("Rematch: resume hold did not install SaveFileWriteAtomic (fn:SaveFileWriteAtomic pattern not found)");
-        PSkip_Off("BossRush", "Rematch resume hold SaveFileWriteAtomic (call guard)", nullptr);  // #163749
+// Prepare: the resume hold (every way the game writes a save or a backup, native autosave). All of its hooks or none (save_hook.h)
+const char* InstallSaveHooks(const char** what) {
+    *what = "SaveFileWriteAtomic";
+    const uintptr_t fnSave = Site("fn:SaveFileWriteAtomic"), save = Site("call:SaveFileWriteAtomic");
+    const uintptr_t bak[2] = {Site("call:BackupBinWrite"), Site("call:BackupBinWrite2")};
+    if (!fnSave || !save) return "not found";
+    if (const uintptr_t other = savehook::OtherWay(g_img.base, fnSave, save)) {
+        Log("Rematch: resume hold: the game writes a save at +%llX too", (unsigned long long)(other - g_img.base));
+        return "the game writes saves in a way that is not known";
     }
-    installSiteCall("call:BackupBinWrite", (void*)&ResumeBackupWrite, &backupOrig, "BackupBinWrite");
-    installSiteCall("call:BackupBinWrite2", (void*)&ResumeBackupWrite, &backupOrig2, "BackupBinWrite2");
-    g_saveWrite = (SaveWriteFn)saveOrig;
-    g_backupWrite = (BackupWriteFn)(backupOrig ? backupOrig : backupOrig2);
-    bool more = false;  // the rolling backup and the restore menu are held, or this game version has none
+    *what = "the save backups";
+    if (!bak[0] || !bak[1]) return "not found";
     WcCalls wc{};
-    auto rva = [](const char* site) { const uintptr_t a = Site(site); return a ? uint32_t(a - g_img.base) : 0u; };
-    if (WcFind(g_img.base, rva("call:BackupBinWrite"), rva("call:BackupBinWrite2"), &wc)) {
-        more = true;
-        auto hold = [&](uint32_t at, void* fn, BackupWriteFn* orig, const char* name) {
-            const char* why = nullptr;
-            if (!at || InstallCallRetargetAt((uint8_t*)(g_img.base + at), name, fn, (void**)orig, &why)) return;
-            Log("Rematch: resume hold did not install %s (%s)", name, why ? why : "?");
-            more = false;
-        };
-        hold(wc.roll[0], (void*)&ResumeRollingBackup, &g_rollingBackup, "RollingBackup");
-        hold(wc.roll[1], (void*)&ResumeRollingBackup, &g_rollingBackup, "RollingBackup2");
-        hold(wc.restore, (void*)&ResumeRestoreBackup, &g_restoreBackup, "RestoreBackup");
-    } else {
+    if (!WcFind(g_img.base, uint32_t(bak[0] - g_img.base), uint32_t(bak[1] - g_img.base), &wc)) {
         Log("Rematch: resume hold: %s (+%X)", wc.why, wc.at);
+        return wc.why;
     }
-    if (!more) PSkip_Off("BossRush", "Rematch resume hold rolling backup / restore menu", nullptr);
+    const uintptr_t base = g_img.base, writer = base + wc.writer;
+    savehook::Call calls[6] = {{(uint8_t*)save, fnSave, CallStub((void*)&ResumeSaveWrite), (void**)&g_saveWrite, "SaveFileWriteAtomic", false},
+                               {(uint8_t*)bak[0], writer, CallStub((void*)&ResumeBackupWrite<0>), (void**)&g_backupWrite[0], "BackupBinWrite", false},
+                               {(uint8_t*)bak[1], writer, CallStub((void*)&ResumeBackupWrite<1>), (void**)&g_backupWrite[1], "BackupBinWrite2", false}};
+    int n = 3, bad = 0, left = 0;
+    auto more = [&](uint32_t at, uint32_t callee, void* fn, void** prev, const char* name) {  // 3.00.x only
+        if (at) calls[n++] = {(uint8_t*)(base + at), base + callee, CallStub(fn), prev, name, false};
+    };
+    more(wc.roll[0], wc.rollFn, (void*)&ResumeRollingBackup<0>, (void**)&g_rollingBackup[0], "RollingBackup");
+    more(wc.roll[1], wc.rollFn, (void*)&ResumeRollingBackup<1>, (void**)&g_rollingBackup[1], "RollingBackup2");
+    more(wc.restore, wc.restoreFn, (void*)&ResumeRestoreBackup, (void**)&g_restoreBackup, "RestoreBackup");
+    if (const char* why = savehook::Install(calls, n, base, g_img.end, &bad, &left)) {
+        if (left) Log("Rematch: resume hold: %d hook(s) stay under another mod's; they pass every save on", left);
+        *what = calls[bad].name;
+        return why;
+    }
+    for (int i = 0; i < n; ++i) {
+        const uintptr_t to = (uintptr_t)*calls[i].prev;
+        const bool own = to == calls[i].callee;
+        Log("Rematch: resume hold installed %s (call +%llX, then %s %llX)", calls[i].name, (unsigned long long)((uintptr_t)calls[i].at - base), own ? "the game's +" : "another mod's hook at",
+            (unsigned long long)(own ? to - base : to));
+    }
+    return nullptr;
+}
+void PrepareResumeHold() {
+    const char* what = "";
+    const char* const why = InstallSaveHooks(&what);
+    g_holdOk = !why;
+    if (why) {
+        Log("Rematch: resume hold did not install %s (%s)", what, why);
+        char f[96];
+        snprintf(f, sizeof f, "Rematch resume hold %s (call guard)", what);
+        PSkip_Off("BossRush", f, nullptr);  // #163749
+    }
     uint8_t head[4] = {};
     uint8_t* autosave = (uint8_t*)(GameAt(Grva(0x5B635C)));
     if (autosave && Copy(head, (uint64_t)autosave, 4) && head[0] == 0x48 && head[1] == 0x83 && head[2] == 0xEC && head[3] == 0x28)
         g_autoSave = (AutosaveFn)autosave;
     else Log("Rematch: resume hold has no autosave (prologue mismatch at +5B635C)");
     if (!g_autoSave) PSkip_Off("BossRush", "Rematch resume hold autosave (5B635C prologue)", nullptr);  // #163749
-    g_holdOk = g_saveWrite && backupOrig && backupOrig2 && more;
     if (!g_holdOk) Log("Rematch: resume hold is incomplete (a save writer was not hooked): no boss match starts");
     else Log("Rematch: resume hold on. A trip save waits until the resume mission is home");
 }

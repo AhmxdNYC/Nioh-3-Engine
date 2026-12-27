@@ -169,6 +169,26 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(len(removed), len(set(removed)))
         self.assertEqual(self.receipt()["status"], "installed")
 
+    def test_every_replaced_mod_goes_and_its_settings_stay_for_the_new_one(self):
+        # ship.ini Replaces=: the old DLL must not load next to the new one, which gets the settings at its first start (n3engine/src/retired.h)
+        self.assertTrue({("ExtraWeapons", "CombatFlow"), ("Cancel", "CombatFlow"), ("BossRematch", "BossRush"), ("DarkRealm", "Trips")} <= set(m.REPLACED))
+        old = {}
+        for name, by in m.REPLACED:
+            self.assertNotIn(name, dict(m.MODULES))
+            self.assertIn(by, dict(m.MODULES + m.TOOLS))
+            for rel in (f"Mods/{name}/Nioh3{name}.dll", f"Mods/{name}/manifest.ini", f"Mods/{name}/Nioh3{name}.ini", f"Mods/{name}/my notes.txt",
+                        *(d + f"Nioh3{name}.asi" for d in ("", "scripts/", "plugins/", "update/"))):
+                old[rel] = name.encode() + b" " + rel.encode()
+                self.put(rel, old[rel], root=self.game)
+        backup = self.run_install()
+        self.assertEqual(len(m.RETIRED), len(set(m.RETIRED)))
+        for rel, data in old.items():
+            stays = rel not in m.RETIRED
+            self.assertEqual((self.game / rel).is_file() and (self.game / rel).read_bytes() == data, stays, rel)
+            self.assertEqual(stays, rel.endswith(("notes.txt", ".ini")) and "manifest" not in rel and "DarkRealm.ini" not in rel, rel)
+            if not stays:
+                self.assertEqual((backup / "mods-before" / rel).read_bytes(), data)
+
     def test_update_replaces_all_five_name_lists_and_keeps_ini(self):
         br, tr = "Mods/BossRush/", "Mods/Training/"
         lists = ("Mods/Tools/Bosses/Nioh3Bosses_catalog.tsv", tr + "Nioh3Training_actionsets.tsv",

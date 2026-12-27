@@ -15,7 +15,7 @@ constexpr uint32_t kRequiredCapabilities = SnapshotV1 | InputV1 | ExclusiveHost;
 // an older provider answers InvalidArgument and the host falls back to OpenMenu.
 enum Action : uint32_t { OpenMenu = 0, CloseMenu, Up, Down, Left, Right, PageUp, PageDown, Accept, Back, OpenRematch, OpenPractice, ResumeRematch, ResumePractice, OpenPlayer, ResumePlayer, OpenStyle, ResumeStyle, OpenSoulCores, ResumeSoulCores, OpenWeapons, ResumeWeapons, OpenBossRush, ResumeBossRush };  // #79226: Resume* = Open*, but back on the page / row / filter the tab was left on
 // 2.0.28: OpenStyle / ResumeStyle / OpenWeapons / ResumeWeapons stay in the enum for the ABI but are never posted: Style Meter and
-// Extra Weapons keep their settings in their own tabs (manifest rows + their page.StyleMeter / page.ExtraWeapons providers). Boss Rematch answers them with its Practice page.
+// Extra Weapons keep their settings in their own tabs (manifest rows + their page.StyleMeter / page.CombatFlow providers). Boss Rematch answers them with its Practice page.
 struct Row { char text[112]; uint32_t color; uint32_t selected; }; // color is Windows COLORREF (0x00BBGGRR), host adds alpha
 struct Snapshot {
     uint32_t size;

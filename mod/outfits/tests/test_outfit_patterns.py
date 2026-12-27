@@ -1,5 +1,5 @@
 r"""test_outfit_patterns.py - Outfits tab (outfits_site_calc.h): both signatures the tab needs are unique in the executable
-code of 3.00.02, 3.00.01 and 2.02, and the state site decodes to the transmog global / offset / refresh found by hand. The hits on 2.02
+code of 3.01.01, 3.00.02, 3.00.01 and 2.02, and the state site decodes to the transmog global / offset / refresh found by hand. The hits on 2.02
 were compared with 3.00.02 function by function: same functions, other struct offsets (SPEC).
 
     py -I tests/test_outfit_patterns.py [NEW_DUMP] [OLD_DUMP] [2.02_DUMP]
@@ -8,6 +8,7 @@ Signatures are read from outfits_site_calc.h, so this always tests what the DLL 
 Skips (exit 0) without the dumps. Exit 1 on any failure.
 """
 import json
+import os
 import pathlib
 import re
 import struct
@@ -17,22 +18,25 @@ MOD = pathlib.Path(__file__).resolve().parent.parent
 NEW = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else r"D:\nioh3-re\exe-dlc2-30002\Nioh3.dump.exe")
 OLD = pathlib.Path(sys.argv[2] if len(sys.argv) > 2 else r"D:\nioh3-re\exe-dlc2-day1\Nioh3.dump.exe")
 V202 = pathlib.Path(sys.argv[3] if len(sys.argv) > 3 else r"D:\nioh3-re\exe-baseline-pre-dlc2-e22c4a63\Nioh3.dump.exe")
-DUMPS = (("3.00.02", NEW), ("3.00.01", OLD), ("2.02", V202))
+V30101 = pathlib.Path(os.environ.get("NIOH3_DUMP_30101") or r"D:\nioh3-re\exe-dlc3-30101\Nioh3.dump.exe")
+DUMPS = (("3.01.01", V30101), ("3.00.02", NEW), ("3.00.01", OLD), ("2.02", V202))
 
 # build -> (state site, global, offset, set word call, refresh, slot index)
 EXPECT = {
+    "3.01.01": (0x25CF804, 0x4EB9DB0, 0x23F9F0, 0x114B8E4, 0x25DE40C, 0x30355C),
     "3.00.02": (0x25CB668, 0x4EB4DA0, 0x23F9F0, 0x1149B44, 0x25DA270, 0x3034FC),
     "3.00.01": (0x25CA0D0, 0x4EB3DA0, 0x23F9F0, 0x1149464, 0x25D8CD8, 0x3034FC),
     "2.02": (0x234A290, 0x4751530, 0x23F9F0, 0x107C5C8, 0x2358F10, 0xF4100),
 }
 # build -> look-busy state / pending, GetPlayer, item table directory, sex, look fill call, player table entry 0
 SPEC = {
+    "3.01.01": (0xAB94, 0xA968, 0x1A2234, 0x48F1630, 0xACA8, 0x3469E0, 0x1360),
     "3.00.02": (0xAB94, 0xA968, 0x1A2234, 0x48EC640, 0xACA8, 0x346940, 0x1360),
     "3.00.01": (0xAB94, 0xA968, 0x1A2234, 0x48EB620, 0xACA8, 0x346940, 0x1360),
     "2.02": (0xAB84, 0xA958, 0x20A914, 0x45B9E30, 0xAC98, 0x551E50, 0x1338),
 }
 # build -> the character viewer's own call of the look fill (outfitany_calc.h kViewerSig)
-VIEWER = {"3.00.02": 0x21BD58A, "3.00.01": 0x21BC05E, "2.02": 0x1F5D628}
+VIEWER = {"3.01.01": 0x21C1166, "3.00.02": 0x21BD58A, "3.00.01": 0x21BC05E, "2.02": 0x1F5D628}
 # The online flags (of_game.h): the row's pattern in rvas.json, and another place of the game that reads the field we use off the same pointer
 MODE_ONLINE = "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 04 8B 40 34 C3"  # play mode +34h
 GET_PLAYER = {0x1360: "48 8D 0C 40 48 8B 84 CA 60 13 00 00", 0x1338: "48 05 CD 00 00 00 48 8D 04 40 48 8B 04 C2"}  # [table + i * 18h + entry 0]

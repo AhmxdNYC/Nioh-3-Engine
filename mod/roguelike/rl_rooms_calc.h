@@ -36,7 +36,7 @@ inline const char* RuleText(int r) {
     return k[r >= 0 && r < kRules ? r : 0];
 }
 // What this game can do. The rooms follow from the code and this: a fight that needs what is not there is left out.
-struct Can { bool dlc = true, rises = true; uint32_t own = 3; };  // dlc: the kinds of the expansion load; rises: the Combat tool knows N3ER_RISES; own: his DLCs, for the bosses, bit 0 Keian, bit 1 Shimabara
+struct Can { bool dlc = true, rises = true; uint32_t own = 3; bool gear = true; };  // gear: gear is found in this run; dlc: the kinds of the expansion load; rises: the Combat tool knows N3ER_RISES; own: his DLCs, for the bosses, bit 0 Keian, bit 1 Shimabara
 struct BossPlan { int boss; int rule; int mate; };  // mate: the second boss, -1 = none
 inline BossPlan BossOf(int code, int loop, const Can& can = {}) {  // known from the start of the loop
     BossPlan p = {ActBoss(code, loop, can.own), kNoRule, -1};
@@ -78,12 +78,6 @@ inline int AttackersOf(const Hard& h, int tier) { return Upto((h.attackers > 0 ?
 struct Spawn { int foe; uint32_t chr; float dist, angle; bool wake; };
 enum When : int { kAtStart = 0, kWhenFew, kLeaderHalf, kWhenTrig };                 // kWhenFew: at most `left` of this room are still alive; kLeaderHalf: the elite or boss is at half health
 struct Group { int n, when, left; Spawn s[kAliveMax]; AmbushTrig trig; };  // kWhenTrig: trig says when
-enum Flavour : int { kPack = 0, kLine, kSnipers, kBrutes, kMixed, kFlavours };
-inline const char* FlavourName(int f) { static const char* const k[kFlavours] = {"Fast enemies", "Fighters", "Ranged enemies", "Big enemies", "Mixed enemies"}; return k[f >= 0 && f < kFlavours ? f : 0]; }
-inline const char* FlavourText(int f) {
-    static const char* const k[kFlavours] = {"Weak enemies, plus some fast ones.", "Weak enemies, plus some fighters.", "Weak enemies, plus some that shoot.", "Weak enemies, plus some big ones.", "Weak enemies, plus some of every kind."};
-    return k[f >= 0 && f < kFlavours ? f : 0];
-}
 struct Room {
     int room = 0, type = kNormal, flavour = 0, rule = kNoRule;
     int leader = -1;        // elite: FoeAt index; boss: BossAt index. An elite is s[0] of the first group; the boss is not in the groups (summon "spawn", not "enemy_queue")
@@ -93,6 +87,7 @@ struct Room {
     int fight = -1, extra = 0;  // a wave fight (AmbushAt), and how many weak ones more than the table has
     int most = kAliveWide;      // no wave comes that makes them more than this at once
     int nGroups = 0; Group group[kGroupsMax] = {};
+    int deal = kDealNone;       // rl_cast_calc.h: more or fewer enemies for more or less to win
     bool mid = false;           // the smaller boss inside an act: type is kBoss, but only behind this door
     int mate = -1; uint32_t mateChr = 0;  // the second boss
     uint32_t spare[2] = {};               // who comes when the boss cannot be made
@@ -115,47 +110,23 @@ inline void PlaceGroup(Group& g, Dice& d, bool first) {
         }
 }
 inline void AddFoe(Group& g, int foe) { if (g.n < kAliveMax) { g.s[g.n].foe = foe; g.s[g.n].chr = FoeAt(foe).chr; ++g.n; } }
-inline int PickFoe(Dice& d, int flavour, int most, int ranged) {  // one that fits the flavour and costs at most `most`
-    static const int w[kFlavours][kRoles] = {{8, 2, 1, 0}, {1, 8, 1, 1}, {3, 1, 7, 0}, {1, 2, 0, 9}, {3, 3, 3, 2}};
-    int sum = 0, v[kFoes];
-    for (int i = 0; i < kFoes; ++i) { const Foe& f = FoeAt(i); v[i] = f.threat > most || (f.role == kRanged && ranged >= 2) ? 0 : w[flavour][f.role]; sum += v[i]; }
-    int r = d.Roll(sum);
-    for (int i = 0; i < kFoes; ++i) { if (r < v[i]) return i; r -= v[i]; }
-    return 0;
-}
-// Weak and quick ones that make a room full: two kinds a room, all of them known from the wave fights or seen in our game.
-inline int WeakFoe(Dice& d, int room) { const int n = room < kNoBigRooms ? 2 : 5; static const uint32_t k[] = {448668, 629808, 561851, 3842, 112396}; const uint32_t chr = k[d.Roll(n)]; for (int i = 0; i < kFoes + kAmbushKinds; ++i) if (FoeAt(i).chr == chr) return i; return 0; }
-inline int WaveSize(int left, int alive) {  // so that the last wave is no single one
-    const int most = alive * 2 / 3 < kWaveMost ? alive * 2 / 3 : kWaveMost;
+inline int WaveSize(int left, int alive, bool first = false) {  // so that the last wave is no single one
+    const int most = first ? (alive < kWaveFirst ? alive : kWaveFirst) : alive * 2 / 3 < kWaveMost ? alive * 2 / 3 : kWaveMost;
     return left <= most ? left : left < most + 2 ? left - 2 : most;
 }
 inline Group& NextWave(Room& r, int seconds) { Group& g = r.group[r.nGroups++]; g = Group{}; if (r.nGroups > 1) { g.when = kWhenTrig; g.trig = {kTrigHalf, 0, seconds}; } return g; }
-inline void FillGroups(Room& r, Dice& d) {  // a room of weak ones, with as many better ones as its budget has
-    int budget = r.hard.budget, left = r.hard.foes; const int weak[2] = {WeakFoe(d, r.room), WeakFoe(d, r.room)};
+inline void MoreWaves(Room& r, Dice& d, Cast& c, int left, int seconds) {  // waves of the cast, after what is there already
+    const int ranged = r.flavour == kShooters ? 3 : r.room < kWarmRooms ? 1 : 2;
     while (left > 0 && r.nGroups < kGroupsMax) {
-        Group& g = NextWave(r, kWaveSeconds);
-        int ranged = 0, heavy = 0;
-        for (int n = WaveSize(left, r.hard.alive); n > 0; --n, --left) {
-            const int can = budget - (left - 1); int f = weak[d.Roll(2)];
-            if (can >= 2 && d.Pct(60)) f = PickFoe(d, r.flavour, heavy >= 2 || r.room < kNoBigRooms ? 2 : can > 4 ? 4 : can, ranged);
-            ranged += FoeAt(f).role == kRanged; heavy += FoeAt(f).role == kHeavy; budget -= FoeAt(f).threat;
-            AddFoe(g, f);
-        }
-        PlaceGroup(g, d, r.nGroups == 1);
+        Group& g = NextWave(r, seconds); CastWave w; const int n = WaveSize(left, r.hard.alive, r.nGroups == 1);
+        for (int i = 0; i < n; ++i) AddFoe(g, CastNext(c, d, w, ranged));
+        PlaceGroup(g, d, r.nGroups == 1); left -= n;
     }
 }
-inline void MoreWaves(Room& r, Dice& d, int left, int seconds) {  // after what is there already: weak ones only
-    const int weak[2] = {WeakFoe(d, r.room), WeakFoe(d, r.room)};
-    while (left > 0 && r.nGroups < kGroupsMax) {
-        Group& g = NextWave(r, seconds); const int n = WaveSize(left, r.hard.alive);
-        for (int i = 0; i < n; ++i) AddFoe(g, weak[d.Roll(2)]);
-        PlaceGroup(g, d, false); left -= n; r.extra += n;
-    }
-}
-inline void Helpers(Room& r, Dice& d, int n) {  // called at half health: weak and quick
-    Group& g = r.group[r.nGroups];
+inline void Helpers(Room& r, Dice& d, Cast& c, int n) {  // called at half health
+    Group& g = r.group[r.nGroups]; CastWave w;
     g = Group{};
-    for (int i = 0; i < n; ++i) AddFoe(g, d.Roll(2));
+    for (int i = 0; i < n; ++i) AddFoe(g, CastNext(c, d, w, 2));
     g.when = kLeaderHalf; g.left = kAliveMax;
     PlaceGroup(g, d, false);
     ++r.nGroups;
@@ -170,19 +141,30 @@ inline bool FightFits(const Ambush& a, const Hard& h, const Place& p, int room, 
     if (IsDuel(a) != (type == kElite) || (AmbushDlc(a) && !can.dlc)) return false;
     if (type == kElite) return t <= (p.loop == 0 ? 8 : 99);
     if (room < kNoBigRooms && HasHeavy(a)) return false;
+    if (room < kWarmRooms) for (const AmbushPart& q : a.part) if (q.n && AmbushKindAt(AmbushKindOf(q.chr)).foe.threat > 2) return false;
     return t <= h.budget && (p.loop || t <= kFightThreat1 + kFightThreatStep * p.step);
 }
+inline bool FightSuits(const Ambush& a, int theme) {  // the enemies of the table's fight belong to the theme of the door
+    int human = 0, yokai = 0, ranged = 0, strong = 0, n = 0;
+    for (const AmbushPart& p : a.part) if (p.n) { const int k = kFoes + AmbushKindOf(p.chr); const Foe& f = FoeAt(k); n += p.n; (IsHuman(k) ? human : yokai) += p.n; ranged += f.role == kRanged ? p.n : 0; strong += f.threat >= 3; }
+    return theme == kHumans ? !yokai : theme == kYokai ? !human : theme == kShooters ? ranged >= 2 : theme == kSwarm ? !strong && n >= 6 : theme == kBrutes ? HasHeavy(a) : true;
+}
 // Which fight waits behind this door, -1 = none that fits. The fights are shuffled once for each loop and dealt out to its rooms, so none comes twice in a loop.
-inline int FightOf(int code, int room, int door, const Hard& h, const Can& can) {
-    const Place p = PlaceOf(room); int bag[kAmbushes], n = 0;
+inline int FightOf(int code, int room, int door, const Hard& h, const Can& can, int lastTheme, int ways) {
+    const Place p = PlaceOf(room); int bag[kAmbushes], got[3] = {-1, -1, -1};
     for (int i = 0; i < kAmbushes; ++i) bag[i] = i;
     Dice d(code, LoopStart(p.loop), kRollFight + 8);
     for (int i = kAmbushes - 1; i > 0; --i) { const int j = d.Roll(i + 1), t = bag[i]; bag[i] = bag[j]; bag[j] = t; }
     const int type = TypeOf(code, room), rooms = type == kElite ? p.loop ? 2 : 1 : p.steps;
     const int mine = type != kElite ? p.step : rooms == 2 && p.step > 2 ? 1 : 0;  // the second elite of a long loop is never before its fourth room
-    int k = 0;
-    for (int i : bag) if (IsDuel(AmbushAt(i)) == (type == kElite)) { if (k++ % rooms == mine && FightFits(AmbushAt(i), h, p, room, type, can) && n++ == door) return i; }
-    return -1;
+    for (int at = 0; at <= door && at < 3; ++at) {  // each door the first one that suits it and that no door before it has
+        const int theme = ThemeOf(code, room, at, lastTheme, ways); int k = 0;
+        for (int i : bag) if (IsDuel(AmbushAt(i)) == (type == kElite)) {
+            if (k++ % rooms != mine || got[at] >= 0 || i == got[0] || i == got[1] || !FightFits(AmbushAt(i), h, p, room, type, can) || (type != kElite && !FightSuits(AmbushAt(i), theme))) continue;
+            got[at] = i;
+        }
+    }
+    return got[door < 3 ? door : 0];
 }
 inline int StrongFoe(int from, const Can& can) {  // the next one of all kinds that can lead a room
     const int all = kFoes + kAmbushKinds;
@@ -198,11 +180,21 @@ inline void AddFoeAt(Group& g, int foe, float dist, float angle) {  // beside th
     while (a < -180) a += 360;
     g.s[g.n++] = Spawn{foe, FoeAt(foe).chr, dist, a, true};
 }
-inline bool MakeFight(Room& r, int code, int door, const Can& can) {
+inline Looks LooksOf(const Room& r) { Looks l; for (int g = 0; g < r.nGroups; ++g) for (int i = 0; i < r.group[g].n; ++i) l.Add(r.group[g].s[i].foe); return l; }
+inline int RoomKinds(const Room& r, int from, uint32_t* chr, int n, int most);
+inline Cast RestOf(const Room& r, Dice& d, const Can& can, const Seen& seen, int strong) {  // the kinds that are still missing, beside those who are there
+    uint32_t c[kRoomKindsMost]; const Looks have = LooksOf(r); const int room_ = kRoomKindsMost - RoomKinds(r, 0, c, 0, kRoomKindsMost); int want = KindsWanted(r.room);
+    if (want < have.n + 2) want = have.n + 2;
+    if (want > have.n + room_) want = have.n + room_;  // two sorts of one name are two for the loader
+    Cast k = MakeCast(d, r.flavour, want, strong, r.room, PlaceOf(r.room).loop, can.dlc, seen, have);
+    if (k.n > room_) k.n = room_;
+    return k;
+}
+inline bool MakeFight(Room& r, int code, int door, const Hard& base, const Can& can, const Seen& seen, int ways) {  // base: before the deal of the door, so that every door reckons with the same
     const Place p = PlaceOf(r.room);
     Dice d(code, r.room, kRollFight + door);
     if (!d.Pct(r.type == kElite ? kFightElite : p.loop ? kFightLater : r.room ? kFightAct1 : kFightRoom1)) return false;  // the other rooms stay in the mix
-    const int f = FightOf(code, r.room, door, r.hard, can);
+    const int f = FightOf(code, r.room, door, base, can, seen.theme, ways);
     if (f < 0) return false;
     const Ambush& a = AmbushAt(f);
     r.fight = f; r.nGroups = AmbushGroups(a);
@@ -217,16 +209,19 @@ inline bool MakeFight(Room& r, int code, int door, const Can& can) {
     if (r.type == kElite) {
         r.leader = r.group[0].s[0].foe;
         if (can.rises && a.trig[0].trig != kTrigAllDead && d.Pct(CurveAt(p.loop, p.step).rises)) r.rule = kRisesAgain;
-        MoreWaves(r, d, FoesIn(p.loop, p.step, true) - RoomFoes(r), kWaveElite);
+        Cast c = RestOf(r, d, can, seen, 0); int left = FoesIn(p.loop, p.step, true) - RoomFoes(r); if (left < c.n) left = c.n;  // everybody of the cast comes
+        r.extra = left; MoreWaves(r, d, c, left, kWaveElite);
         return true;
     }
-    // the table's fights are small: weak ones fill the first waves of it up, and more waves of them follow
-    const int left = r.hard.foes - RoomFoes(r), weak = WeakFoe(d, r.room);
-    for (int g = 0; g < r.nGroups && r.extra * 2 < left; ++g) {
-        Group& q = r.group[g];
-        while (q.n < kWaveMost - 1 && q.s[0].dist > 0 && r.extra * 2 < left) { AddFoeAt(q, weak, q.s[0].dist, q.s[0].angle + 60.0f); ++r.extra; }
+    // the table's fights are small: others of the same theme fill the first waves of it up, and more waves of them follow
+    const int left = r.hard.foes - RoomFoes(r), spare = r.hard.budget - AmbushThreat(a) - left; if (left <= 0) return true;
+    Cast c = RestOf(r, d, can, seen, spare > 0 ? spare / 3 : 0);
+    for (int g = 0; g < r.nGroups && (!g || r.extra * 2 < left); ++g) {  // the first wave is a crowd
+        Group& q = r.group[g]; CastWave w; for (int i = 0; i < q.n; ++i) { w.ranged += FoeAt(q.s[i].foe).role == kRanged; w.strong += FoeAt(q.s[i].foe).threat >= 3; }
+        while (q.n < (g ? kWaveMost - 1 : kWaveFirst) && q.s[0].dist > 0 && (g ? r.extra * 2 : r.extra) < left) { AddFoeAt(q, CastNext(c, d, w, 2), q.s[0].dist, q.s[0].angle + 60.0f); ++r.extra; }
     }
-    MoreWaves(r, d, r.hard.foes - RoomFoes(r), kWaveSeconds);
+    const int more = r.hard.foes - RoomFoes(r);
+    MoreWaves(r, d, c, more, kWaveSeconds); r.extra += more;
     return true;
 }
 // The kinds of a room, each once, in the order they are needed: to have them loaded. from: of this group and the later ones
@@ -234,6 +229,7 @@ inline int RoomKinds(const Room& r, int from, uint32_t* chr, int n, int most) {
     for (int g = from; g < r.nGroups; ++g) for (int i = 0; i < r.group[g].n && n < most; ++i) { bool have = false; for (int k = 0; k < n; ++k) have = have || chr[k] == r.group[g].s[i].chr; if (!have) chr[n++] = r.group[g].s[i].chr; }
     return n;
 }
+inline void SeeRoom(Seen& s, const Room& r) { s.room[1] = s.room[0]; s.room[0] = LooksOf(r); s.theme = r.type == kBoss ? -1 : r.flavour; }  // he fought there
 inline void SetBosses(Room& r, const BossPlan& b, const Can& can) {
     r.leader = b.boss; r.bossChr = BossAt(b.boss).chr; r.rule = b.rule; r.mate = b.mate; r.mateChr = b.mate >= 0 ? BossAt(b.mate).chr : 0;
     r.bossDist = 1000.0f;
@@ -244,8 +240,8 @@ inline int TakeOf(const Room& r, uint32_t chr) {  // how much of the player's da
     for (int i = 0; i < kBosses; ++i) if (BossAt(i).chr == chr) return BossTake(i, PlaceOf(r.room).loop, r.mid, r.mate >= 0);
     return 100;
 }
-// Room `room` behind door 0 .. 2. The three doors never lead to the same flavour, or to the same elite with the same rule.
-inline Room MakeRoom(int code, int room, int door, int levelCap, int first = kFirstLevel, const Can& can = {}) {
+// Room `room` behind door 0 .. 2. seen: what the player fought before. The three doors never have the same theme, nor that of the last room, or lead to the same elite with the same rule.
+inline Room MakeRoom(int code, int room, int door, int levelCap, int first = kFirstLevel, const Can& can = {}, const Seen& seen = {}) {
     Room r;
     const Place p = PlaceOf(room);
     r.room = room; r.type = TypeOf(code, room); r.hard = HardOf(room, levelCap, first); r.most = r.hard.alive;
@@ -253,13 +249,21 @@ inline Room MakeRoom(int code, int room, int door, int levelCap, int first = kFi
     if (r.type == kNormal && MidDoor(code, room) == door) { r.type = kBoss; r.mid = true; }
     if (r.type == kBoss) {
         const BossPlan b = r.mid ? BossPlan{MidBoss(code, p.loop, can.own), kNoRule, -1} : BossOf(code, p.loop, can);
-        SetBosses(r, b, can);
-        if (r.rule == kPartner) { r.group[0] = Group{}; AddFoe(r.group[0], 2 + same.Roll(2)); PlaceGroup(r.group[0], same, true); r.group[0].s[0].angle += 60.0f;  // beside the boss
+        SetBosses(r, b, can); r.flavour = kBothSides;
+        Cast c = MakeCast(same, kBothSides, p.loop ? 3 : 2, 0, p.loop ? r.room : 0, p.loop, can.dlc, seen); for (int i = 0; i < c.n; ++i) if (FoeAt(c.foe[i]).role == kRanged && c.n > 2) { c.foe[i] = c.foe[--c.n]; break; }
+        if (r.rule == kPartner) { r.group[0] = Group{}; AddFoe(r.group[0], c.foe[0]); PlaceGroup(r.group[0], same, true); r.group[0].s[0].angle += 60.0f;  // beside the boss
             r.nGroups = 1; }
-        if (!r.mid && r.mate < 0) Helpers(r, same, r.rule == kCallsHelp || kBossHelp + p.loop > kBossHelpMost ? kBossHelpMost : p.loop < 2 ? r.hard.foes : kBossHelp + p.loop);
+        if (!r.mid && r.mate < 0) Helpers(r, same, c, r.rule == kCallsHelp || kBossHelp + p.loop > kBossHelpMost ? kBossHelpMost : p.loop < 2 ? r.hard.foes : kBossHelp + p.loop);
         return r;  // the act's boss is the same behind every door: only the reward differs
     }
-    if (MakeFight(r, code, door, can)) return r;
+    const int ways = r.type == kElite ? kSwarm : room < kNoBigRooms ? kBrutes : kFlavours;  // no big ones in the first rooms
+    r.flavour = ThemeOf(code, room, door, seen.theme, ways);
+    const Hard base = r.hard;
+    if (r.type == kNormal) {
+        r.deal = DealOf(code, room, door, can.gear);
+        const int pct = (room < kWarmRooms ? 100 : kFlavourPct[r.flavour]) * kDealFoes[r.deal]; r.hard.foes = Upto((r.hard.foes * pct + 5000) / 10000, kFoesMost); r.hard.budget = r.hard.budget * pct / 10000;
+    }
+    if (MakeFight(r, code, door, base, can, seen, ways)) return r;
     if (r.type == kElite) {
         const int who = same.Roll(2), rule = same.Roll(kPlainRules - 1);
         r.leader = 6 + (who + door) % 2; r.rule = 1 + (rule + door) % (kPlainRules - 1);
@@ -272,39 +276,41 @@ inline Room MakeRoom(int code, int room, int door, int levelCap, int first = kFi
         Group& g = r.group[0];
         g = Group{}; r.nGroups = 1;
         AddFoe(g, r.leader);
-        if (r.rule == kPartner) AddFoe(g, 2 + d.Roll(4));
-        AddFoe(g, d.Roll(2));                                            // no elite comes alone
-        if (p.loop >= 1) AddFoe(g, d.Roll(2));
+        Cast c = RestOf(r, d, can, seen, 0); CastWave w;
+        for (int n = 1 + (r.rule == kPartner) + (p.loop >= 1); n > 0; --n) AddFoe(g, CastNext(c, d, w, 2));  // no elite comes alone
         PlaceGroup(g, d, true);
-        if (r.rule == kCallsHelp) Helpers(r, d, 3);
-        MoreWaves(r, d, FoesIn(p.loop, p.step, true) - RoomFoes(r), kWaveElite); r.extra = 0;
+        if (r.rule == kCallsHelp) Helpers(r, d, c, 3);
+        const int left = FoesIn(p.loop, p.step, true) - RoomFoes(r); MoreWaves(r, d, c, left < c.n - 1 ? c.n - 1 : left, kWaveElite);
         return r;
     }
-    const int ways = room < kNoBigRooms ? kFlavours - 1 : kFlavours, start = same.Roll(ways);  // no big ones in the first rooms
-    r.flavour = (start + door) % ways;
-    if (room < kNoBigRooms && r.flavour == kBrutes) r.flavour = kMixed;
-    FillGroups(r, d);
+    Cast c = MakeCast(d, r.flavour, KindsWanted(room), (r.hard.budget - r.hard.foes) / 3, room, p.loop, can.dlc, seen);
+    MoreWaves(r, d, c, r.hard.foes, kWaveSeconds);
     return r;
 }
-inline const char* AmbushTop(const Ambush& a) {  // its strongest enemy: a wave fight is named by who comes, not by a title
-    int best = -1; const char* name = "";
-    for (const AmbushPart& p : a.part) if (p.n) { const Foe& f = AmbushKindAt(AmbushKindOf(p.chr)).foe; if (f.threat > best) { best = f.threat; name = f.name; } }
-    return name;
-}
 inline void RoomTitle(const Room& r, char* out, int cap) {
-    const char* a = r.fight >= 0 ? AmbushTop(AmbushAt(r.fight)) : r.type == kBoss ? BossAt(r.leader).name : r.type == kElite ? FoeAt(r.leader).name : FlavourName(r.flavour);
-    std::snprintf(out, (size_t)cap, "%s%s%s%s", r.type == kElite ? "Elite: " : r.mid ? "Small boss: " : r.mate >= 0 ? "Bosses: " : r.type == kBoss ? "Boss: " : "", a, r.mate >= 0 ? " & " : "", r.mate >= 0 ? BossAt(r.mate).name : r.fight >= 0 && r.type != kElite ? " and others" : "");
+    const char* a = r.type == kBoss ? BossAt(r.leader).name : r.type == kElite ? FoeAt(r.leader).name : FlavourName(r.flavour);
+    std::snprintf(out, (size_t)cap, "%s%s%s%s", r.type == kElite ? "Elite: " : r.mid ? "Small boss: " : r.mate >= 0 ? "Bosses: " : r.type == kBoss ? "Boss: " : "", a, r.mate >= 0 ? " & " : "", r.mate >= 0 ? BossAt(r.mate).name : "");
 }
 inline int WavesOf(const Room& r) { int n = 0; for (int g = 0; g < r.nGroups; ++g) n += r.group[g].when != kLeaderHalf; return n; }
-inline void RoomText(const Room& r, char* out, int cap) {  // what waits there, in whole sentences
+inline int KindNames(const Room& r, int skip, char* out, int cap) {  // "Outlaw, Ninja, Gaki and 3 more kinds"; skip: a kind the title names already, -1 = none
+    const Looks l = LooksOf(r); int k = 0, n = 0, all = 0; for (int i = 0; i < l.n; ++i) all += skip < 0 || l.at[i] != LookOf(skip); if (cap > 0) out[0] = 0;
+    for (int i = 0; i < l.n && k < cap - 1; ++i) if (skip < 0 || l.at[i] != LookOf(skip)) {
+        if (n == (skip < 0 ? 5 : 3) && all > n + 1) { std::snprintf(out + k, (size_t)(cap - k), " and %d more kinds", all - n); return all; }
+        k += std::snprintf(out + k, (size_t)(cap - k), "%s%s", n++ ? ", " : "", FoeAt(l.at[i]).name);
+    }
+    return n;
+}
+inline void RoomText(const Room& r, char* out, int cap) {  // who waits there by name, and what is different about this door
     if (r.mid || r.mate >= 0) { SetText(out, cap, r.mid ? "Two rewards, better gear, full health after it." : "Both at once, each with less health."); return; }
-    if (r.fight < 0) { std::snprintf(out, (size_t)cap, "%s", r.type == kNormal ? FlavourText(r.flavour) : r.type == kBoss && r.rule == kNoRule ? RuleText(kCallsHelp) : RuleText(r.rule)); return; }
-    const char* t = AmbushAt(r.fight).text;  // how many weak ones come on top is in RoomCount: here the page has no room for it
-    std::snprintf(out, (size_t)cap, "%c%s.%s", t[0] >= 'a' && t[0] <= 'z' ? t[0] - 32 : t[0], t + 1, r.rule ? " The first rises again." : "");
+    char who[160]; const int n = KindNames(r, r.type == kElite ? r.leader : -1, who, sizeof who);
+    if (r.type == kBoss) { std::snprintf(out, (size_t)cap, "%s", r.rule == kNoRule ? RuleText(kCallsHelp) : RuleText(r.rule)); return; }
+    if (r.type == kElite) std::snprintf(out, (size_t)cap, "%s%s%s%s%s", RuleText(r.rule), r.rule ? " " : "", n ? "With " : "", who, n ? "." : "");
+    else std::snprintf(out, (size_t)cap, "%s.%s%s", who, r.deal ? " " : "", DealText(r.deal));
 }
 inline void RoomCount(const Room& r, char* out, int cap) {  // the right end of the door: "14 enemies, 4 waves"
     const int n = RoomFoes(r), w = r.type == kBoss ? 1 : WavesOf(r);
-    if (w > 1) std::snprintf(out, (size_t)cap, "%d enemies, %d waves", n, w); else std::snprintf(out, (size_t)cap, "%d %s", n, n == 1 ? "enemy" : "enemies");
+    if (r.deal == kDealElixir || r.deal == kDealGear) std::snprintf(out, (size_t)cap, "%d enemies, %s", n, r.deal == kDealGear ? "gear +6 levels" : "+2 Elixirs");  // more or fewer of them shows in the number, two rewards in the row itself
+    else if (w > 1) std::snprintf(out, (size_t)cap, "%d enemies, %d waves", n, w); else std::snprintf(out, (size_t)cap, "%d %s", n, n == 1 ? "enemy" : "enemies");
 }
 
 }  // namespace rl

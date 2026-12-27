@@ -554,8 +554,8 @@ namespace Shrine {
         static void ComboPageChecks(string temp, string game) {
             WithShell(temp, "old-combos", game, (shell, host) => {
                 Func<string, IList<ModCombo>> lines = file => { shell.Mods.Reveal(file); shell.Mods.ShowDetails(file, true); return RowOf(shell.Mods, file).Details.Combos; };
-                Check(() => lines("Mods/StyleMeter").Any(c => c.Lit && c.Text == "\u2726 With Boss Rush: rank card after a boss fight, final score after a run")
-                    && lines("Mods/SoulCores").Any(c => !c.Lit && c.Text == "\u2726 With Camera Customization: camera follows big soul core forms (turn on Camera Customization)"), "a mod's details have its combo lines, lit and dim (core)");
+                Check(() => lines("Mods/StyleMeter").Any(c => c.Lit && c.Text == "\u2726 With Boss Rush: a made-up line about ranks")
+                    && lines("Mods/SoulCores").Any(c => !c.Lit && c.Text == "\u2726 With Camera Customization: a made-up line about the camera (turn on Camera Customization)"), "a mod's details have its combo lines, lit and dim (core)");
             });
         }
     }

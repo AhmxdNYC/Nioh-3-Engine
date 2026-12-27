@@ -1,7 +1,7 @@
-// rl_drops.h - Roguelike: the drops of the enemies of a full run fit the room (rl_drops_calc.h). The game rolls the items of a dead enemy in one function, for all enemies;
-// its first argument are the rules of that roll, its third says who died. Only for an enemy that this run called the level in those rules is the room's. Everybody else, the
-// boss run, every other mod's enemies and the open world: untouched. The hook goes in with the first full run and is found by pattern on any version; not found = the
-// game's own drops, and the log says so. Included inside the mod's namespace after rl_driver.h.
+// rl_drops.h - Roguelike: nobody drops an item while a run is on: everything comes from the cards, the doors and the shop. The game rolls the items of a dead enemy in one
+// function, for all enemies (also what he wore, a boss, the phantom of a grave, and the people of the world who die when their part of it is unloaded): in a run that roll does
+// not take place, so nothing ever lies on the ground. Amrita is worked out by its caller and stays. As a net, when the list it adds to cannot be read, the enemies of the full
+// run drop for the level of the room (rl_drops_calc.h). Outside a run: untouched. Found by pattern on any version; not found = the game's own drops, and the log says so. Included inside the mod's namespace after rl_driver.h.
 #pragma once
 typedef uint64_t (*RlDropFn)(rl::DropRules* rules, uint64_t items, uint64_t who, float luck);
 RlDropFn o_rlDrop = nullptr;
@@ -25,7 +25,10 @@ __attribute__((noinline)) bool RlDropCut(uint64_t items, int i, int level, int* 
         *is = rl::Rec16(r, 6); return true;
     } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
+volatile LONG g_rlNoLoot = 0;   // a run is on: nobody drops an item
+volatile LONG g_rlNoLootN = 0;  // so many rolls did not take place; the worker says it
 uint64_t RlDropRoll(rl::DropRules* rules, uint64_t items, uint64_t who, float luck) {
+    if (g_rlNoLoot) { if (RlDropHas(items) >= 0) { InterlockedIncrement(&g_rlNoLootN); return 0; } static int lines; if (lines++ < 5) Log(RL_OWNER ": the drops cannot be stopped here, the level of the room holds"); }
     uint32_t handle = 0; int level = 0; bool elite = false;
     if (g_rlDropN && RlDropRead(who, &handle)) {
         AcquireSRWLockShared(&g_rlDropLock);
@@ -73,16 +76,17 @@ void RlDropsHook() {  // once
     const bool is = at && RlDropIs((const uint8_t*)(B + at));
     if (is) g_rlLevel = RlDropSetOf((const uint8_t*)(B + at));
     const bool ok = is && HookChainIf((void**)&o_rlDrop, 0x9D92B0, head, sizeof head, 5, (void*)RlDropRoll, &chained, &rc);
-    Log(RL_OWNER ": the drops of the enemies: %s (at %X, %d)", ok ? "their level is the room's" : "NOT found, they stay the game's own", at, rc);
+    Log(RL_OWNER ": the drops of the enemies: %s (at %X, %d)", ok ? "none while a run is on" : "NOT found, they stay the game's own", at, rc);
     if (ok && !g_rlLevel) Log(RL_OWNER ": the level of what an enemy wears cannot be set in this version: it stays as it is");
 }
-void RlDropsTick() {  // the worker, every pass, after RlTick
+void RlDropsTick(bool boss) {  // the worker, every pass, after RlTick. boss: a boss run is on, and the player did not ask for the loot of its bosses
     static rl::DropRoom d; const RlRun& g = g_rl;
-    const bool on = RlRuns(g.state) && g.r.phase != rl::kPhNone;
+    const bool on = RlRuns(g.state) && g.r.phase != rl::kPhNone, stop = boss || g.state >= kRlPick;  // until his own character is back
     bool news = false;
+    if (stop) RlDropsHook();
+    if (InterlockedExchange(&g_rlNoLoot, stop) != (LONG)stop && !stop) Log(RL_OWNER ": %ld times nothing was dropped in this run; from here on the drops are the game's own", (long)InterlockedExchange(&g_rlNoLootN, 0));
     if (!on) { if (!d.level) return; d = rl::DropRoom{}; news = true; }
     else if (g.f.n > 0) {  // else between two rooms: the last one may still be falling
-        RlDropsHook();
         if (!d.level || d.code != g.code || d.room != g.f.room.room) { rl::DropBegin(d, g.code, g.f.room.room, g.f.room.hard.level); news = true; }
         for (int i = 0; i < g.f.n; ++i) if (g.f.foe[i].id) news |= rl::DropSee(d, g.f.foe[i].handle, g.f.foe[i].lead && g.f.room.type == rl::kElite);
     }

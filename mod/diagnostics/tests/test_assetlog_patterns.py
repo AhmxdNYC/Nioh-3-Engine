@@ -1,11 +1,12 @@
 r"""test_assetlog_patterns.py - ASSETS (assetlog_core.h): every signature the DLL scans for is unique in the executable code
-of 3.00.02 and 3.00.01, sits where the hooks expect it, decodes to the hand-found functions, and each hooked function has the
+of 3.01.01, 3.00.02 and 3.00.01, sits where the hooks expect it, decodes to the hand-found functions, and each hooked function has the
 expected number of E8 callers (what assetlog.cpp retargets). Also checks the ErrLog callers' format strings.
 
     py -I tests/test_assetlog_patterns.py [NEW_DUMP] [OLD_DUMP]
 
 Signatures and offsets are read from assetlog_core.h. Raw offset == RVA in the dumps. Skips (exit 0) without the dumps.
 """
+import os
 import pathlib
 import re
 import struct
@@ -15,9 +16,11 @@ MOD = pathlib.Path(__file__).resolve().parent.parent
 CORE = (MOD / "assetlog_core.h").read_text(encoding="utf-8")
 NEW = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else r"D:\nioh3-re\exe-dlc2-30002\Nioh3.dump.exe")
 OLD = pathlib.Path(sys.argv[2] if len(sys.argv) > 2 else r"D:\nioh3-re\exe-dlc2-day1\Nioh3.dump.exe")
+V30101 = pathlib.Path(os.environ.get("NIOH3_DUMP_30101") or r"D:\nioh3-re\exe-dlc3-30101\Nioh3.dump.exe")
 
 # build -> create, hashOf, lookup, slot (2nd call at the lookup site), errlog
 EXPECT = {
+    "3.01.01": (0x3422C, 0x1081CA0, 0x723F20, 0x87053C, 0xB87070),
     "3.00.02": (0x3422C, 0x1081510, 0x723480, 0x86E85C, 0xB86E90),
     "3.00.01": (0x3422C, 0x1080E30, 0x723480, None, 0xB86E90),
 }
@@ -110,7 +113,10 @@ def main():
         print("FAIL " + msg)
         bad += 1
 
-    for build, path in (("3.00.02", NEW), ("3.00.01", OLD)):
+    for build, path in (("3.01.01", V30101), ("3.00.02", NEW), ("3.00.01", OLD)):
+        if not path.exists():
+            print("%s: dump not found - SKIP" % build)
+            continue
         d = path.read_bytes()
         ranges = exec_ranges(d)
         h = {n: hits(d, rx[n], ranges) for n in names}

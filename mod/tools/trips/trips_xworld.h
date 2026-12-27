@@ -131,7 +131,7 @@ static void XsTick(void) {
 }
 // boss in ANOTHER world, no mission load. Only a world switch brings the other world's arena: World::WarpOtherWorld request (22399B8, mission 0, target world, start point)
 // switches in ~1 s and the stage is ready (state 5) ~5-11 s later; then the normal in-place arena swap (warp + live spawn) runs. ~10 s to a fightable boss vs ~29 s native. Any failure -> native MissionRequestById.
-// CrossWorldSettleMs = wait after 'stage ready' before the swap (was fixed 700). CrossWorldPrewarm = 1: Nioh3Training_Preload()/PreloadFor(mission) (menu opened) starts the world request for the
+// CrossWorldSettleMs = wait after 'stage ready' before the swap (was fixed 700). CrossWorldPrewarm = 1: the service's preload() (menu opened) starts the world request for the
 // likely target (ini CrossWorldPrewarmMission, else the last cross-world boss) before the player picks; Fight now for a boss of that world then just claims the running request (or is a plain same-world swap once landed).
 // ---- training_crossworld.h:108-213
 // CrossWorldForceCells: arena cells per row = tsv column 16 (Takeda Shingen R15FF, Otoroshi R2EE9: cells that arrived only at stage 4->5 / after the swap, pc 10:33 OFF logs)

@@ -30,7 +30,7 @@ void RlHudFill(RlHudPic& p) {
     snprintf(p.time, sizeof p.time, "%s", t);
     rl::RoomTitle(g.r.now, p.title, sizeof p.title);
     snprintf(p.left, sizeof p.left, "%d left      Act %d      %d boss%s down", left, rl::LoopOf(g.r) + 1, g.r.bosses, g.r.bosses == 1 ? "" : "es");
-    const std::string all = RunCardsList(); int more = 0;  // its first line is the score of a Boss Rush
+    const std::string all = RunCardsList(true); int more = 0;  // its first line is the score of a Boss Rush
     for (size_t at = all.find('\n'); at != std::string::npos;) {
         const size_t e = all.find('\n', at + 1);
         if (p.n < 7) snprintf(p.line[p.n++], sizeof p.line[0], "%s", all.substr(at + 1, e == std::string::npos ? e : e - at - 1).c_str()); else ++more;

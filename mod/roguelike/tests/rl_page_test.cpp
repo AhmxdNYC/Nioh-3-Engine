@@ -28,8 +28,8 @@ void Pages() {
     Open(kScNone); Look(); CHECK(g_rlPageKit.sel[0] == kRwPlay && Has("How to play\t< Full run >") && At("How to play") < At("Start a run") && At("Start a run") < At("Class\t") && At("Class\t") < At("Difficulty\t") && At("Difficulty\t") < At("Run code\t") && At("Run code\t") < At("Records\t") && At("Records\t") < At("HUD\t"));
     CHECK(Go(kRwStart)); Do(N3PG_ACCEPT); CHECK(g_shot.starts == 1 && Closed());
     Open(kScNone); CHECK(Go(kRwStart)); snprintf(g_shot.v.no, sizeof g_shot.v.no, "load your character first"); CHECK(Has("not now") && Has("Load your character first.")); Do(N3PG_ACCEPT); CHECK(!g_shot.starts && !Closed());
-    Open(kScNone); CHECK(Go(kRwClass)); Do(N3PG_RIGHT); CHECK(RlCfgGet().cls == 1 && Has("< Shinobi >")); Do(N3PG_LEFT); Do(N3PG_LEFT); CHECK(RlCfgGet().cls == 2);
-    Do(N3PG_ACCEPT); CHECK(Has("chosen") && g_rlPageKit.sel[1] == kRwPick + 2 && Has("Mage starts with") && Has("Talismans: Fire Talisman (3 uses)") && Has("Elixirs: 5")); CHECK(Go(kRwPick)); Do(N3PG_ACCEPT); CHECK(RlCfgGet().cls == 0 && g_rlPageKit.depth == 1);
+    Open(kScNone); CHECK(Go(kRwClass)); Do(N3PG_RIGHT); CHECK(RlCfgGet().cls == 1 && Has("< Ninja >")); Do(N3PG_LEFT); Do(N3PG_LEFT); CHECK(RlCfgGet().cls == 2);
+    Do(N3PG_ACCEPT); CHECK(Has("chosen") && g_rlPageKit.sel[1] == kRwPick + 2 && Has("Onmyo Mage starts with") && Has("Talismans: Fire, Sloth, Barrier") && Has("Elixirs: 5")); CHECK(Go(kRwPick)); Do(N3PG_ACCEPT); CHECK(RlCfgGet().cls == 0 && g_rlPageKit.depth == 1);
     CHECK(Go(kRwTier)); Do(N3PG_LEFT); CHECK(RlCfgGet().tier == 3 && Has("Nightmare")); Do(N3PG_ACCEPT); CHECK(RlCfgGet().tier == 0);
     CHECK(At("Difficulty\t") < At("Boss rhythm (Beta)\t[OFF]") && At("Boss rhythm (Beta)") < At("Run code") && Go(kRwRhythm)); Do(N3PG_ACCEPT); CHECK(RlCfgGet().rhythm == 1 && Has("Boss rhythm (Beta)\t[ON]")); Do(N3PG_LEFT); CHECK(!RlCfgGet().rhythm && strlen(RlpHelp(&g_rlPageKit, kPgRoot, kRwRhythm)) < 239);
     CHECK(Go(kRwCode) && !Has("Code\t< [")); Do(N3PG_ACCEPT); CHECK(RlCfgGet().code == 12345 && Has("My own")); CHECK(Go(kRwDigits)); Do(N3PG_ACCEPT); Do(N3PG_RIGHT); CHECK(RlCfgGet().code == 13345); CHECK(Go(kRwCode)); Do(N3PG_RIGHT); CHECK(!RlCfgGet().code);
@@ -37,7 +37,7 @@ void Pages() {
     Open(kScNone); CHECK(At("How to play") < At("Who you play") && At("Who you play") < At("Start a run") && Has("< New character >")); CHECK(Go(kRwWho)); Do(N3PG_RIGHT); CHECK(RlCfgGet().who == 1 && RlCfgCls(RlCfgGet()) == rl::kMine && Has("< My build >") && !Has("Class\t")); CHECK(Go(kRwStart)); Look();
     Open(kScAgain); CHECK(Has("again: 07315")); CHECK(Go(kRwLast)); Do(N3PG_ACCEPT); CHECK(!RlCfgGet().who && RlCfgGet().code == 7315); g_shot.v.end.cls = rl::kMine; CHECK(Has("again: M07315")); CHECK(Go(kRwLast)); Do(N3PG_ACCEPT); CHECK(RlCfgGet().who == 1 && Has("Code M") && !Has("last run's code")); RlCfgSet(RlCfg{});
     Open(kScAgain); CHECK(Has("Last run: 23 rooms, 4 bosses, 18:32")); CHECK(Go(kRwLast)); Do(N3PG_ACCEPT); CHECK(RlCfgGet().code == 7315 && !Has("last run's code"));
-    CHECK(Go(kRwRecords)); Do(N3PG_ACCEPT); CHECK(Has("Best runs") && At("Best runs") < At("With help from Training") && Has("Warrior, Default\t31 rooms in")); Do(N3PG_BACK);
+    CHECK(Go(kRwRecords)); Do(N3PG_ACCEPT); CHECK(Has("Best runs") && At("Best runs") < At("With help from Training") && Has("Samurai, Default\t31 rooms in")); Do(N3PG_BACK);
     CHECK(Go(kRwHud)); Do(N3PG_ACCEPT); Do(N3PG_ACCEPT); CHECK(!RlCfgGet().hud && Has("[OFF]")); CHECK(Go(kRwHudX)); Do(N3PG_LEFT); CHECK(RlCfgGet().x == 980); CHECK(Go(kRwHudSize)); Do(N3PG_RIGHT); CHECK(RlCfgGet().scale == 115);
     CHECK(Has("Reset this page") && Go(N3PK_RESET + kPgHud)); fakereset::g_run = true; Do(N3PG_ACCEPT); CHECK(RlCfgGet().x == 980); fakereset::g_run = false;  // not during a run
     Do(N3PG_ACCEPT); CHECK(RlCfgGet().hud && RlCfgGet().x == 990 && RlCfgGet().scale == 100); Do(N3PG_BACK); CHECK(g_rlPageKit.depth == 1);
@@ -55,7 +55,7 @@ void Pages() {
     CHECK(Go(kRwTake + 1)); Do(N3PG_ACCEPT); CHECK(g_shot.took3 == 1 && Closed());
     Open(kScGear); CHECK(Has("Take: ") && Has("Keep: ")); Do(N3PG_ACCEPT); CHECK(g_shot.took3 == 0 && !Closed());
     Open(kScTwo); CHECK(Has("You already carry two") && Has("Swap out the ") && Has("Leave it") && !Has("Take: ") && !Has("Keep: ")); CHECK(Go(kRwTake + 1)); Do(N3PG_ACCEPT); CHECK(g_shot.took3 == 1);
-    for (int i = 0; i < 3; ++i) { const char* h = RlpHelp(&g_rlPageKit, kPgRoot, kRwTake + i); CHECK(strstr(h, i < 2 ? "A: it goes, the find takes its place." : "A: keep yours.") && strlen(h) < 239); }
+    for (int i = 0; i < 3; ++i) { const char* h = RlpHelp(&g_rlPageKit, kPgRoot, kRwTake + i); CHECK(strstr(h, i < 2 ? "A: it goes, the new weapon takes its place." : "A: keep yours.") && strlen(h) < 239); }
     CHECK(Go(kRwBuild)); Do(N3PG_ACCEPT); CHECK(Has("Second weapon, level 28") && strstr(RlpHelp(&g_rlPageKit, kPgBuild, kRwSecond), rl::WeaponName(g_shot.r.second[0].weapon)));
     Open(kScSecond); CHECK(Has("Take or keep") && Has("Take: ") && Has("Leave it") && Has("Second weapon") && strstr(RlpHelp(&g_rlPageKit, kPgRoot, kRwTake), "you lose nothing"));
     // the shop: a row under the doors that does not close the menu, then what there is and the way back
@@ -85,13 +85,13 @@ rl::Meta g_own;
 void MetaPage() {  // the upgrades: the switch first, then what can be bought, dear and cheap; nothing is cut
     Open(kScNone); CHECK(!Has("Upgrades\t"));  // no Embers here: no row
     g_rlp.meta = [](rl::Meta* o) { *o = g_own; }; g_rlp.metaBuy = [](int i) { return rl::MetaBuy(g_own, i); }; g_rlp.metaRefund = [] { return rl::MetaRefund(g_own); };
-    g_own = rl::Meta{}; g_own.embers = 100; g_own.miles = 1; Open(kScNone); CHECK(Has("Upgrades\ton, 100 Embers") && At("Difficulty\t") < At("Upgrades\t") && At("Upgrades\t") < At("Run code\t"));
-    CHECK(Go(kRwMeta)); CHECK(strlen(RlpHelp(&g_rlPageKit, kPgRoot, kRwMeta)) < 239); Do(N3PG_ACCEPT); Look(); CHECK(g_rlPageKit.depth == 2 && g_rlPageKit.sel[1] == kRwMetaOn && Has("Use my upgrades\t[ON]") && Has("You have 100 Embers") && !Has("Give all") && Has("Beat one act boss in a run: done") && Has(": 400 Embers"));
+    g_own = rl::Meta{}; g_own.embers = 100; g_own.miles = 1; Open(kScNone); CHECK(Has("Upgrades\ton, 100 upgrade points") && At("Difficulty\t") < At("Upgrades\t") && At("Upgrades\t") < At("Run code\t"));
+    CHECK(Go(kRwMeta)); CHECK(strlen(RlpHelp(&g_rlPageKit, kPgRoot, kRwMeta)) < 239); Do(N3PG_ACCEPT); Look(); CHECK(g_rlPageKit.depth == 2 && g_rlPageKit.sel[1] == kRwMetaOn && Has("Use my upgrades\t[ON]") && Has("You have 100 upgrade points") && !Has("Give all") && Has("Beat one act boss in a run: done") && Has(": 400 upgrade points"));
     CHECK(At("Use my upgrades") < At("One more Elixir") && At("Second accessory or soul core") < At("Milestones"));
     for (int i = 0; i < rl::kMetaCount; ++i) { CHECK(Go(kRwMetaBuy + i)); const char* h = RlpHelp(&g_rlPageKit, kPgMeta, kRwMetaBuy + i); CHECK(!strcmp(h, rl::MetaAt(i).text) && strlen(h) < 239); }
     CHECK(Go(kRwMetaBuy + rl::kMetaFlask)); Do(N3PG_ACCEPT); CHECK(g_own.embers == 40 && g_own.rank[rl::kMetaFlask] == 1 && Has("One more Elixir, 1 of 1\tcomplete")); Do(N3PG_ACCEPT); Do(N3PG_LEFT); CHECK(g_own.embers == 40 && g_own.rank[rl::kMetaFlask] == 1);
-    CHECK(Go(kRwMetaRefund) && Has("A: +60 Embers")); CHECK(strlen(RlpHelp(&g_rlPageKit, kPgMeta, kRwMetaRefund)) < 239); Do(N3PG_ACCEPT); CHECK(g_own.embers == 100 && !g_own.rank[rl::kMetaFlask] && !Has("Give all"));
-    for (int& r : g_own.rank) r = rl::kMetaMaxRank; g_own.embers = 123456789; CHECK(Has("More gear with a bonus, 3 of 3\tcomplete") && Has("You have 123456789 Embers")); { RlCfg c = RlCfgGet(); c.code = 7315; RlCfgSet(c); }
+    CHECK(Go(kRwMetaRefund) && Has("A: +60 upgrade points")); CHECK(strlen(RlpHelp(&g_rlPageKit, kPgMeta, kRwMetaRefund)) < 239); Do(N3PG_ACCEPT); CHECK(g_own.embers == 100 && !g_own.rank[rl::kMetaFlask] && !Has("Give all"));
+    for (int& r : g_own.rank) r = rl::kMetaMaxRank; g_own.embers = 123456789; CHECK(Has("More gear with a bonus, 3 of 3\tcomplete") && Has("You have 123456789 upgrade points")); { RlCfg c = RlCfgGet(); c.code = 7315; RlCfgSet(c); }
     CHECK(Go(kRwMetaOn)); CHECK(strlen(RlpHelp(&g_rlPageKit, kPgMeta, kRwMetaOn)) < 239); Do(N3PG_ACCEPT); CHECK(!RlCfgGet().metaOn && Has("Use my upgrades\t[OFF]")); Do(N3PG_BACK); CHECK(Has("Upgrades\toff") && !Has(kRlMetaCode));
     { RlCfg c = RlCfgGet(); c.metaOn = 1; RlCfgSet(c); } CHECK(Has(kRlMetaCode));
     { const rl::Meta was = g_own; CHECK(Go(N3PK_RESET)); Do(N3PG_ACCEPT); Do(N3PG_ACCEPT); CHECK(g_own.embers == was.embers && g_own.rank[0] == 3 && RlCfgGet().metaOn == 1); }  // a reset is for settings
@@ -181,16 +181,36 @@ void Pictures(const char* dir) {
     SetScene(kScTwo); pick("choice-5-two", choice(0)); SetScene(kScSecond); pick("choice-6-second", choice(0)); SetScene(kScGear);
     { PkView v = choice(0); snprintf(v.face[0].name, sizeof v.face[0].name, "Apprentice's Hoko & Shield"); v.face[0].icon = n3run::kIcNinjaHoko; pick("choice-3-long-name", v); }
     RlHudPic p{}; snprintf(p.room, sizeof p.room, "Room 13"); snprintf(p.time, sizeof p.time, "12:14"); snprintf(p.title, sizeof p.title, "Elite: Yamanba"); snprintf(p.left, sizeof p.left, "3 left      Loop 3      2 bosses down");
-    const char* cards[] = {"Living Pulse x2", "Blood Arts", "Snowball: +20%", "Glass Cannon"}; for (const char* c : cards) snprintf(p.line[p.n++], sizeof p.line[0], "%s", c);
+    const char* cards[] = {"Perfect Ki Pulse heals x2", "Martial Arts x2, cost health", "More damage per win: +20%", "More damage, half health"}; for (const char* c : cards) snprintf(p.line[p.n++], sizeof p.line[0], "%s", c);
     for (int H : {540, 720, 1080, 2160}) { const auto a = Painted(p, kRlHudW, RlHudTall(p), H, RlPaintHud); if (H == 1080) Bmp(dir, "hud", a, kRlHudW, RlHudTall(p)); }
     {   // after a death, as RlEndView
         PkView v; memset((void*)&v, 0, sizeof v); v.half = 1; v.places = 2; v.face[0].icon = n3run::kIcDice; v.face[1].icon = n3run::kIcGate; v.face[1].kind = n3run::kPkPlain;
-        snprintf(v.head, sizeof v.head, "You died"); snprintf(v.next, sizeof v.next, "31 rooms, 6 bosses, 29:44.3. New best!"); snprintf(v.take, sizeof v.take, "A / Enter"); snprintf(v.score, sizeof v.score, "Warrior, Default"); snprintf(v.foot, sizeof v.foot, "Run code 42810");
+        snprintf(v.head, sizeof v.head, "You died"); snprintf(v.next, sizeof v.next, "31 rooms, 6 bosses, 29:44.3. New best!"); snprintf(v.take, sizeof v.take, "A / Enter"); snprintf(v.score, sizeof v.score, "Samurai, Default"); snprintf(v.foot, sizeof v.foot, "Run code 42810");
         snprintf(v.face[0].name, sizeof v.face[0].name, "New run"); snprintf(v.face[0].text, sizeof v.face[0].text, "Starts by itself when you have loaded your character again."); snprintf(v.face[0].tag, sizeof v.face[0].tag, "New");
         snprintf(v.face[1].name, sizeof v.face[1].name, "Back to my character"); snprintf(v.face[1].text, sizeof v.face[1].text, "Your own gear and level, as before."); snprintf(v.face[1].tag, sizeof v.face[1].tag, "Leave");
         pick("end-card", v);
         v.places = 3; v.face[2].icon = n3run::kIcUp; v.face[2].kind = n3run::kPkPlain; snprintf(v.face[2].name, sizeof v.face[2].name, "Copy code"); snprintf(v.face[2].tag, sizeof v.face[2].tag, "Share");
         int k = 0; for (const char* t : {"For a friend: the same run to try, and how far you came.", "This run could not be made into a code.", "Copied, with how far you came. Paste it into a chat."}) { snprintf(v.face[2].text, sizeof v.face[2].text, "%s", t); pick(k++ ? "end-card-copied" : "end-card-code", v); }
+    }
+    for (int H : {720, 1080, 2160}) {  // every name of a card in the HUD of a fight, also twice and with what it is doing; every starting power in its row
+        HDC dc = CreateCompatibleDC(nullptr); const int z = PkPx(15, H); HFONT f = CreateFontW(-(z < 9 ? 9 : z), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, ANTIALIASED_QUALITY, 0, L"Segoe UI"); const HGDIOBJ was = SelectObject(dc, f);
+        for (int i = 0; i < n3run::PickCount(); ++i) for (const char* more : {" x2", ": boss only"}) { char t[96]; snprintf(t, sizeof t, "%s%s", n3run::PickAt(i).name, more); const bool ok = Fits(dc, t, PkPx(kRlHudW - 28, H)); CHECK(ok); if (!ok) printf("  too long: %s\n", t); }
+        for (int twice = 1; twice < 3; ++twice) for (int foe : {(int)n3run::kFoeGroup, (int)n3run::kFoeBoss}) {  // and with the plain words, as the HUD asks for it
+            n3run::PickRun pr; n3run::PickStart(pr, true, 5); n3run::PickRooms(pr); pr.foe = foe; for (int i = 0; i < n3run::PickCount(); ++i) pr.taken[i] = twice;
+            const std::string all = n3run::PickList(pr, 0, nullptr, true); CHECK(twice > 1 || all.find("Glass Cannon: more damage, half health") != std::string::npos);
+            for (size_t at = all.find('\n'); at != std::string::npos;) { const size_t e = all.find('\n', at + 1); const std::string l = all.substr(at + 1, e == std::string::npos ? e : e - at - 1); const bool ok = Fits(dc, l.c_str(), PkPx(kRlHudW - 28, H)); CHECK(ok); if (!ok) printf("  too long: %s\n", l.c_str()); at = e; }
+        }
+        SelectObject(dc, was); DeleteObject(f); DeleteDC(dc);
+    }
+    for (int code = 1; code < 60; ++code) { PkView v; memset((void*)&v, 0, sizeof v); v.half = 1; v.places = 3; snprintf(v.head, sizeof v.head, "Choose a starting power"); snprintf(v.take, sizeof v.take, "A / Enter"); for (int i = 0; i < 3; ++i) PkSet(v, i, rl::PowerFace(code, i, 140)); if (code == 5) pick("choice-power", v); else fits(v); }
+    {   // every card behind a door, new and better, alone and with a second reward, with the row of the shop
+        static rl::Run r; static rl::Orders o; rl::RunStart(r, 7, 0, 0, 1, o, rl::kLevelCap); const rl::Combos cb = TestCombos(1); PkView v; memset((void*)&v, 0, sizeof v); v.half = 1; v.sel = 1; snprintf(v.head, sizeof v.head, "Choose a door"); snprintf(v.take, sizeof v.take, "A / Enter"); snprintf(v.foot, sizeof v.foot, "Run code 42810");
+        for (int room : {0, 9}) for (int rank = 0; rank < 2; ++rank) { r.room = room; int n = 0; for (int d = rl::kArtDefs; d < rl::kDefs; ++d) if (rl::DefAt(d).kind == rl::kItCard && rank < rl::DefAt(d).max) {
+            r.rank[d] = rank; rl::Door& w = r.door[n % 3]; w.nRewards = 1 + n % 2; w.reward[0] = rl::MakeOffer(r, d); w.reward[1] = rl::MakeOffer(r, rl::DefByKey("glasscannon")); PkSet(v, n % 3, rl::DoorFace(r, n % 3, cb)); r.rank[d] = 0;
+            if (++n % 3 == 0) for (int places : {3, 4}) { v.places = places; PkSet(v, 3, rl::ShopRow(r, 123456)); rl::DoorLine(r, 1, cb, v.list, sizeof v.list); fits(v); }
+        } }
+        const char* const three[] = {"glasscannon", "titansheart", "bloodarts"}; r.room = 1; rl::RunDoors(r); for (int i = 0; i < 3; ++i) { r.door[i].reward[0] = rl::MakeOffer(r, rl::DefByKey(three[i])); PkSet(v, i, rl::DoorFace(r, i, cb)); }
+        v.places = 4; rl::DoorLine(r, 1, cb, v.list, sizeof v.list); pick("choice-cards", v);
     }
     // every find and every door fits its row
     PkView v; memset((void*)&v, 0, sizeof v); v.half = 1; snprintf(v.head, sizeof v.head, "Take or keep"); snprintf(v.take, sizeof v.take, "A / Enter");
@@ -206,7 +226,7 @@ void Pictures(const char* dir) {
     for (int c = 0; c < rl::kClasses; ++c) for (int s = 0; s < 2; ++s) { v.places = 8; for (int show = 1; show <= 3; ++show) { const rl::Combos k = TestCombos(show); for (int i = 0; i < 8; ++i) PkSet(v, i, rl::WeaponFace(c, s, i, k)); for (int i = 0; i < 8; ++i) { rl::ArtLines(rl::StartWeapon(c, s, i), k, v.list, sizeof v.list); fits(v); } } }
     // two rows, one of them with four lines: the row grows with them, and none stands in the next one
     v.places = 2; for (int i = 0; i < 2; ++i) { n3run::PickFace f; f.icon = n3run::kIcStar; snprintf(f.name, sizeof f.name, i ? "Ryukyu Hoko & Shield" : "Brigand's Hatchets"); snprintf(f.text, sizeof f.text, i ? "Level 15. No special trait." : "Level 13. After a weapon or style swap: first hit +70%%."); snprintf(f.right, sizeof f.right, i ? "You wear this" : "Hatchets"); snprintf(f.tag, sizeof f.tag, i ? "Keep" : "Take");
-        if (!i) { snprintf(f.foot, sizeof f.foot, "Its own Martial Art: Dual Hawks"); snprintf(f.keys, sizeof f.keys, "LB + Y"); } PkSet(v, i, f); }
+        if (!i) { snprintf(f.foot, sizeof f.foot, "All its Martial Arts, like: Dual Hawks"); snprintf(f.keys, sizeof f.keys, "LB + Y"); } PkSet(v, i, f); }
     v.sel = 1; snprintf(v.next, sizeof v.next, "Room 2, act 1.  Tokugawa Kunimatsu in 3 rooms"); snprintf(v.list, sizeof v.list, "You got: Magic +10"); pick("choice-9-four-lines", v); CHECK(PsFull(v) && PsRow(2, true) >= 30 + 27 + 23 + 23 && PkTall(v) <= kPsH);
     LastLook(pick);
 }

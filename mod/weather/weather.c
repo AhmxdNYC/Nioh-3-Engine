@@ -2,13 +2,8 @@
 // Owns the RenderFrameSettingsApply 0x39B67D -> 0x39BEA4 hook so Time of Day & Weather work
 // independently even when Training & Practice Suite is disabled.
 //
-// Exports:
-//   Nioh3Weather_Get(int what)                      what = 12 (TimeOfDay 0..48) or 13 (Weather 0..5)
-//   Nioh3Weather_Set(int what, int value, int save) sets live value and persists to Nioh3Weather.ini
-//   Nioh3Mod_Init(const void* api)                  Layout-2 module entrypoint (returns 7)
-//
 // Service "weather" (shared/abi/weather_abi.h): another mod borrows the weather for a while (Boss Rush's "Random weather"); weather_hold_calc.h.
-// A borrowed weather is only drawn: it is never the player's choice, never in Get, never in the ini.
+// A borrowed weather is only drawn: it is never the player's choice, never in the ini.
 //
 // Reads Nioh3Weather.ini in its own folder (Mods/Weather/Nioh3Weather.ini); it is made with the stock sky when missing.
 // Training has no sky code of its own (#204526).
@@ -16,7 +11,6 @@
 // Boot order (#204525 item 1): GrInit in DllMain (PE header only); the worker waits until the hook site's raw bytes
 // show .text is decrypted (GrWaitCode never caches a lookup), then GrVerify fills the RVA table, and only then
 // does any Grva() run. A Grva() before decryption on an unknown build (DLC2) would cache 0 for good.
-// If the hook cannot be installed on this game version, Get/Set return -2: the menu shows it as off and saves nothing.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <stdio.h>
@@ -310,37 +304,7 @@ static DWORD WINAPI WxWorker(LPVOID p) {
     return 0;
 }
 
-// -2 = the hook could not be installed on this game version: the menu must not show a sky that is not applied.
-__declspec(dllexport) int Nioh3Weather_Get(int what) {
-    if (what != PS_TIME_OF_DAY && what != PS_WEATHER) return -1;
-    if (g_wx_hooked == 2) return -2;
-    if (what == PS_TIME_OF_DAY) return (int)g_wx_tod;
-    if (what == PS_WEATHER) return (int)g_wx_preset;
-    return -1;
-}
 
-__declspec(dllexport) int Nioh3Weather_Set(int what, int value, int persist) {
-    if (what != PS_TIME_OF_DAY && what != PS_WEATHER) return -1;
-    if (g_wx_hooked == 2) return -2;
-    const int v = what == PS_TIME_OF_DAY ? PstTodClamp(value) : PstWxClamp(value);
-    volatile LONG* slot = what == PS_TIME_OF_DAY ? &g_wx_tod : &g_wx_preset;
-    const LONG prev = InterlockedExchange(slot, v);
-    InterlockedExchange(&g_wx_logs, 0);
-    if ((g_wx_tod || g_wx_preset) && g_wx_hooked == 0) WxHookInstall();
-    if (g_wx_hooked == 2) {  // could not hook this game version: keep the saved choice, apply and save nothing
-        InterlockedExchange(slot, prev);
-        Log("WEATHER: %s -> %d refused (hook failed on this game version)", what == PS_TIME_OF_DAY ? "TimeOfDay" : "Weather", v);
-        return -2;
-    }
-    Log("WEATHER: %s -> %d%s", what == PS_TIME_OF_DAY ? "TimeOfDay" : "Weather", v, persist ? " (saved)" : "");
-    if (persist) {
-        InterlockedIncrement(&g_wx_saving);
-        HANDLE t = CreateThread(0, 0, WxSaveThread, 0, 0, 0);
-        if (t) CloseHandle(t);
-        else InterlockedDecrement(&g_wx_saving);
-    }
-    return v;
-}
 
 // ---- the service "weather" (weather_abi.h). Any thread; the hook goes in on our worker. ----
 _Static_assert(N3WEATHER_CLEAR == PS_WX_CLEAR && N3WEATHER_SNOW == PS_WX_SNOW && N3WEATHER_COUNT == PS_WX_N - 1, "the service's weathers are the presets");

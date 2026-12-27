@@ -10,6 +10,8 @@ static void GdTick(int trip);        // trips_guard.h
 static void GdBegin(void);
 static const Nioh3CoreApi* g_core;  // set by Nioh3Mod_Init (trips_svc.h)
 static int KgBusy(void);            // trips_svc.h
+static int GdReserved(void);        // trips_guard.h
+static int RnGear(void);            // trips_run_game.h: KG_RUN_*
 static void SvReturned(int moved);  // trips_saves.h
 static void TcEnd(const char* why); // trips_clear.h
 static KgState g_kg;                // under g_kg_mx: Boss Rush starts its native request on its own thread
@@ -36,8 +38,9 @@ static int KgLevelOf(const KgState* s) {
 }
 static int KeepGearLevel(void) { const KgState s = KgGet(); return KgLevelOf(&s); }
 static int KeepGearTripOn(void) { const KgState s = KgGet(); return s.cur.mission && !s.cur.shrine && !KgAway(&s); }
+static int g_kg_run, g_kg_away;     // KgSays' run and away, as last looked at
 static void KgPublish(void) {
-    const int v = KeepGearLevel();
+    const int v = KgSays(KeepGearLevel(), g_kg_run, g_kg_away);
     if (v == g_kg_level || !NIOH3_CORE_HAS_V4(g_core) || !g_core->ctx_set) return;
     g_kg_level = v;
     g_core->ctx_set(N3CTX_TRIP_KEEPGEAR, v);
@@ -100,6 +103,12 @@ static void SandboxStyleTick(void) {
 }
 static void KeepGearTick(void) {  // 4 times a second, Training attached or not
     static DWORD last;
+    // every frame: a run's kit comes right after the player's own things went, and nobody may take the one for the other
+    const int run = RnGear(), away = GdReserved() == 1;
+    if (run != g_kg_run || away != g_kg_away) {
+        g_kg_run = run; g_kg_away = away; KgPublish();
+        Log("KEEPGEAR: the player's own things: %s", away ? "put away by the game" : run == KG_RUN_HOLD ? "nobody changes them now (a run)" : run == KG_RUN_OWN ? "his, in a run" : "his");
+    }
     const DWORD now = GetTickCount();
     if (now - last < 250) return;
     last = now;

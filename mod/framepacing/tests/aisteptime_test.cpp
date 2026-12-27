@@ -106,7 +106,7 @@ static Res Replay(uint64_t seed, double tickHz, double jitter, double spikeP, do
     return r;
 }
 
-static void CheckDump(const char* path) {
+static void CheckDump(const char* path, size_t rate = 0x5F41E5, uint32_t mode = 0x1AEC) {
     FILE* f = nullptr;
     if (fopen_s(&f, path, "rb") != 0 || !f) {
         printf("aisteptime_test: %s not found - class-site dump check skipped\n", path);
@@ -130,8 +130,8 @@ static void CheckDump(const char* path) {
         }
     }
     // the pattern starts 8 bytes before the Rate site (DLC2 +5F41E5 test r15d,r15d; aistepreal_sites_test.cpp)
-    CHECK(hits == 1 && at == 0x5F41E5 - T::kClassBack, "class site in %s: %d hits, at %zX", path, hits, at);
-    CHECK(cs.pd6 == 0x1018 && cs.thrFast == 0x194 && cs.thrClose == 0x198 && cs.thrLeave == 0x19C && cs.mode == 0x1AEC &&
+    CHECK(hits == 1 && at == rate - T::kClassBack, "class site in %s: %d hits, at %zX", path, hits, at);
+    CHECK(cs.pd6 == 0x1018 && cs.thrFast == 0x194 && cs.thrClose == 0x198 && cs.thrLeave == 0x19C && cs.mode == mode &&
               cs.cls == 0x1014,
           "class fields in %s: pd6 %X thr %X/%X/%X mode %X cls %X", path, cs.pd6, cs.thrFast, cs.thrClose, cs.thrLeave, cs.mode,
           cs.cls);
@@ -272,6 +272,7 @@ int main() {
     // ---- class site on the dumps ----
     CheckDump("D:/nioh3-re/exe-dlc2-day1/Nioh3.dump.exe");
     CheckDump("D:/nioh3-re/exe-dlc2-30002/Nioh3.dump.exe");
+    CheckDump("D:/nioh3-re/exe-dlc3-30101/Nioh3.dump.exe", 0x5F5035, 0x1AF0);
 
     printf(g_fail ? "aisteptime_test: %d FAILED\n" : "aisteptime_test: PASS\n", g_fail);
     return g_fail ? 1 : 0;

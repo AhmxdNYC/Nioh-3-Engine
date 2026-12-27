@@ -815,7 +815,7 @@ static std::wstring ini_of(const n3m::Found& f) { return f.m.iniRoot ? g_eng + w
 static void fold_retired(const Nioh3CoreApi* api, const std::wstring& ini, std::vector<n3m::Found>& found) {
     std::wstring combos;
     for (size_t i = 0; i < found.size();) {
-        if (const n3retired::Mod* const m = n3retired::Find(found[i].m.name)) {
+        if (const n3retired::Mod* const m = n3retired::Find(found[i].m)) {
             api->log("Loader", N3_LOG_INFO, "%s is part of %s now: %s%s is not loaded (it can be deleted)", narrow(m->shown).c_str(), narrow(m->now).c_str(), found[i].base.c_str(), found[i].folder.c_str());
             found.erase(found.begin() + (ptrdiff_t)i);
             continue;
@@ -823,11 +823,29 @@ static void fold_retired(const Nioh3CoreApi* api, const std::wstring& ini, std::
         if (n3m::Lower(found[i].m.name) == "modcombos") combos = ini_of(found[i]);
         ++i;
     }
+    using n3retired::There;
     for (const auto& m : n3retired::kList) {
-        const auto there = [](const std::wstring& p) { return GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES; };
+        if (m.settings == n3retired::Settings::none) continue;
         bool on = false;
-        if (n3retired::Fold(m, ini, there(ours(std::wstring(L"Mods\\") + m.was)) || there(g_root + m.dll + L".ini"), found, combos, ini_of, &on))
+        const std::wstring dir = ours(std::wstring(L"Mods\\") + m.was), own = dir + L"\\" + m.dll;
+        const bool left = (m.fresh ? There(own + L".ini") || There(own + L".dll") : There(dir)) || There(g_eng + m.dll + L".ini") || There(g_root + m.dll + L".ini");
+        if (n3retired::Fold(m, ini, left, found, combos, ini_of, &on))
             api->log("Loader", N3_LOG_INFO, "%s is part of %s now, its switch went in there%s", narrow(m.shown).c_str(), narrow(m.now).c_str(), on ? ": switched on, because it was on" : "");
+    }
+    for (const auto& m : n3retired::kList) {  // after every switch: one of several that was off turns its part off
+        if (m.settings != n3retired::Settings::carry) continue;
+        for (const auto& f : found) {
+            if (n3m::Lower(f.m.name) != n3retired::Low(m.now)) continue;
+            const std::wstring own = ours(widen(f.base + f.folder + "\\")), old = ours(std::wstring(L"Mods\\") + m.was);
+            const n3retired::Carried r = n3retired::Carry(m, ini, ini_of(f), own, {own, old + L"\\", g_eng, g_root});
+            const std::string shown = narrow(m.shown), now = narrow(m.now);
+            if (r.failed) api->log("Loader", N3_LOG_WARN, "%s: its settings could not be taken over into %s, again at the next start", shown.c_str(), now.c_str());
+            else if (!r.from.empty()) api->log("Loader", N3_LOG_INFO, "%s: %d settings went into %s, from %s", shown.c_str(), r.keys, now.c_str(), narrow(r.from).c_str());
+            if (r.kept) api->log("Loader", N3_LOG_INFO, "%s: its old settings file is kept in \"Old settings\" of %s", shown.c_str(), now.c_str());
+            if (r.off) api->log("Loader", N3_LOG_INFO, "%s: it was off, so its part of %s is off", shown.c_str(), now.c_str());
+            RemoveDirectoryW(old.c_str());  // only when it is empty
+            break;
+        }
     }
 }
 

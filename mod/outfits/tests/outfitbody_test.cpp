@@ -57,7 +57,7 @@ int main() {
     CHECK(!strcmp(p.region[1].name, "Chest & upper back") && p.region[6].Advanced() && !p.region[0].Advanced());
     CHECK(p.skin[0].hide == 5 && p.skin[0].show == 0x24000 && p.skin[1].nOps == 2 && p.skin[2].nOps == 0 && !HasRows(p.skin[2]));
     // the baked column replays exactly (BodyPartMasks.Apply order: m's rule, m's overrides, then n's overrides)
-    CHECK(SelfConsistent(p));
+    CHECK(SelfConsistent(p) && Changes(p));
     uint32_t v[kMaxRows];
     Compute(p, false, v);
     CHECK(v[0] == 0x7FFDBFFFu && v[1] == 0x04400000u);

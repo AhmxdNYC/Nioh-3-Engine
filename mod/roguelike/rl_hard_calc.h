@@ -14,20 +14,20 @@ struct CurveRow { int foes, attackers, damage, health, better, rises, alive, pau
 constexpr int kCurveRooms = 10;
 constexpr CurveRow kCurve[kCurveRooms] = {
     // foes att  dmg   hp  better rises alive pause
-    {   5,  2,  100, 100,  110,    0,   5, 3000},  // room 1: warm-up
-    {   6,  2,  100, 100,  115,    0,   5, 3000},  // room 2: warm-up
-    {   9,  3,  120, 100,  115,   35,   6,    0},  // room 3
-    {  15,  3,  130, 100,  130,   35,   9,    0},  // room 4
-    {   3,  3,  136, 100,  100,    0,   9,    0},  // room 5: the boss of act 1; foes = whom he calls at half health
-    {  20,  4,  150, 104,  150,   70,  11,    0},  // room 6
-    {  22,  4,  158, 104,  155,   70,  11,    0},  // room 7
-    {  24,  4,  166, 104,  155,   70,  11,    0},  // room 8
-    {  26,  4,  174, 104,  160,   70,  11,    0},  // room 9
-    {   4,  4,  182, 104,  100,    0,  11,    0},  // room 10: the boss of act 2
+    {   8,  2,  100, 100,  100,    0,   8, 3000},  // room 1: warm-up, all of them there from the start, two attack at a time
+    {  10,  2,  100, 100,  100,    0,   9, 3000},  // room 2: warm-up
+    {  13,  3,  130, 100,  115,   35,  10,    0},  // room 3
+    {  17,  3,  162, 112,  130,   35,  11,    0},  // room 4
+    {   4,  3,  174, 108,  100,    0,  11,    0},  // room 5: the boss of act 1; foes = whom he calls at half health
+    {  21,  4,  186, 122,  150,   70,  11,    0},  // room 6
+    {  23,  4,  194, 122,  155,   70,  11,    0},  // room 7
+    {  25,  4,  202, 124,  155,   70,  11,    0},  // room 8
+    {  27,  4,  210, 124,  160,   70,  11,    0},  // room 9
+    {   4,  4,  216, 115,  100,    0,  11,    0},  // room 10: the boss of act 2
 };
-constexpr CurveRow kCurveLater = {24, 5, 195, 108, 165, 80, 12, 0};      // the first room of act 3; for a boss: 5 helpers (kBossHelp)
-constexpr CurveRow kCurvePerRoom = {2, 0, 8, 0, 2, 0, 0, 0}, kCurvePerAct = {2, 0, 35, 4, 5, 5, 0, 0};  // on top, for each room of an act and for each act after that. The damage never ends
-constexpr int kFoesMost = 30, kBetterMost = 200, kRisesMost = 95, kAttackersMost = 5;
+constexpr CurveRow kCurveLater = {25, 5, 232, 126, 165, 80, 12, 0};      // the first room of act 3; for a boss: 5 helpers (kBossHelp)
+constexpr CurveRow kCurvePerRoom = {2, 0, 8, 0, 2, 0, 0, 0}, kCurvePerAct = {2, 0, 38, 6, 5, 5, 0, 0};  // on top, for each room of an act and for each act after that. The damage never ends
+constexpr int kFoesMost = 36, kBetterMost = 200, kRisesMost = 95, kAttackersMost = 5;
 // the difficulty, on top of the line: damage at the start and for each act; attackers
 constexpr int kDmgTier[kTierN] = {0, 20, 40, 65}, kDmgTierAct[kTierN] = {0, 5, 12, 20};
 constexpr int kAttackersTier[kTierN] = {0, 0, 1, 1};
@@ -44,13 +44,16 @@ constexpr int kBossHelp = 3, kBossHelpMost = 6;                // from act 3 on 
 constexpr int kAliveWide = 12, kAliveNarrow = 8;               // in an arena with much room (rl_acts_calc.h kFitWide) / in any other
 // ---- waves ----
 constexpr int kWaveMost = 6;                                   // so many in one wave
+constexpr int kWaveFirst = 8;                                  // the first one: a crowd from the start
 constexpr int kWaveSeconds = 18;                               // half of a wave is dead or so many seconds are over: the next one comes
 constexpr int kWaveElite = 12;                                 // an elite does not stay alone for longer than this
 // ---- the wave fights of the table (rl_ambush_calc.h): behind so many % of the doors; the other doors keep the rooms made of weak ones ----
 constexpr int kFightRoom1 = 60, kFightAct1 = 85, kFightLater = 90, kFightElite = 75;
 constexpr int kFightThreat1 = 9, kFightThreatStep = 2;         // act 1: no fight that costs more
 // ---- help between the rooms ----
-constexpr int kElixirEvery = 1, kElixirElite = 2, kElixirBoss = 3;  // one after every so many normal rooms; so many after an elite and after a boss. A room has three to five times the enemies it had when it was one after every second
+// nobody drops anything in a run (rl_drops.h), so what the enemies of the game would leave behind comes with the room: elixirs after a normal room, an elite, a boss; three quarters of a full load of ammo
+constexpr int kElixirNormal = 1, kElixirElite = 2, kElixirBoss = 4;
+inline int AmmoAfter(int full) { return (full * 3 + 3) / 4; }
 
 inline int Upto(long long v, int most) { return v > most ? most : (int)v; }
 inline int TierAt(const int (&t)[kTierN], int tier) { return t[tier < 0 ? 0 : tier >= kTierN ? kTierN - 1 : tier]; }

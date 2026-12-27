@@ -61,7 +61,7 @@ int main(void) {
             CHECK(s->request("BossRush", w) == 1);
             Frame(1); Frame(1);
             CHECK(Shows(w));
-            CHECK(Nioh3Weather_Get(PS_WEATHER) == own);  // the menu keeps the player's own
+            CHECK((int)g_wx_preset == own);  // the menu keeps the player's own
         }
         CHECK(!s->request("Other", N3WEATHER_RAIN) && !s->release("Other"));  // one owner at a time
         WxWriteIni();  // whatever saves now saves the player's own: a crash or a restart cannot bring the borrowed one back

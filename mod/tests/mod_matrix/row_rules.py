@@ -7,6 +7,32 @@ NO_LIST = ("No bosses: the Bosses tool is missing or did not start", "Close the 
 HEADS = ("-- Combos --", "-- Needs another mod --")  # a combo goes from one to the other when its partner is off or missing
 RUSH_END = ("-- Display --", r"Boss Rush HUD: < (ON|OFF) > A: place and size")  # what stands after the bosses, with single spaces
 
+# page.HudLayout (Menu) has one row for the HUD part of each mod, "<name>: <where it is>": a mod whose DLL is not there has no part on the screen.
+HUD_ROW = {
+    "StyleMeter": ("Style Meter",),                # it hands its place to the page when it starts, so without its DLL there is none
+    "DpsMeter": ("DPS Meter",),                    # the same
+    "FrameMeter": ("Frame Meter",),                # the same
+    "AttackNames": ("Attack names",),              # the same
+    "ComboTrials": ("Combo Trials",),              # the same
+    "BossRush": ("Boss Rush HUD",),                # the same
+    "Roguelike": ("Roguelike HUD", "Boss run HUD"),  # the same; it has two, one for each way to play
+}
+# Without the Menu tool: rows it does the work for (services "reset" and "codes"). It is also the menu itself, so no player can see these pages then.
+MENU_ROWS = {
+    "page.BossRush.Home": ("-- Defaults --", "Reset this mod A: reset"),  # "reset" puts the settings back; the heading has only that row under it
+    "page.CamKi": ("Reset this mod",),             # "reset"
+    "page.ColorFilters": ("Reset this mod",),      # "reset"
+    "page.ComboTrials": ("Paste code",),           # "codes" reads the pasted trial
+    "page.EnemyAI": ("Enter a code", "This world's code (A copies)", "Reset this page"),  # "codes" twice, "reset"
+    "page.ModCombos": ("Reset this page",),        # "reset"
+    "page.Roguelike": ("Copy or paste a setup", "Reset this mod"),  # "codes", "reset"
+    "page.SoulCores": ("-- Defaults --", "Reset this page A: reset", "Reset this mod A: reset"),  # "reset" twice and their heading
+    "page.Training": ("-- Defaults --", "Reset this mod A: reset"),  # "reset" and its heading
+    "page.Training.Player": ("-- Defaults --", "Reset this page A: reset"),  # "reset" and its heading
+}
+# Whole pages that need it: the saved looks are kept as codes, without "codes" the page could neither read nor write them (the mod's log says so).
+MENU_PAGES = ("page.CombatColors",)
+
 
 def spaced(s):
     """a missing mod's name as the game writes it (shared/n3combo_calc.h Spaced)"""
@@ -77,6 +103,40 @@ def combo_page(r0, r1, manifests, gone, norm):
     if b - want:
         bad.append(f"rows that should not be there: {sorted((b - want).elements())}")
     return bad
+
+
+def _less(r0, r1, goes):
+    """r1 is r0 without exactly the rows that goes(row) names: every one of them was there and is gone, and nothing else is lost"""
+    one = [re.sub(r"\s+", " ", x).strip() for x in r0]
+    two = collections.Counter(re.sub(r"\s+", " ", x).strip() for x in r1)
+    out, stay = [x for x in one if goes(x)], collections.Counter(x for x in one if not goes(x))
+    bad = [f"lost rows: {sorted((stay - two).elements())}"] if stay - two else []
+    if left := [x for x in two if goes(x)]:
+        bad.append(f"rows that should be gone: {left}")
+    return out, bad
+
+
+def hud_page(r0, r1, away):
+    """page.HudLayout without the mods `away`: exactly their rows go"""
+    names = [n for m in sorted(away) for n in HUD_ROW.get(m, ())]
+    out, bad = _less(r0, r1, lambda x: any(x.startswith(n + ":") for n in names))
+    if miss := [n for n in names if not any(x.startswith(n + ":") for x in out)]:
+        bad.append(f"with everything present these parts are not listed: {miss}")
+    return bad
+
+
+def menu_rows(page, r0, r1):
+    """a page of MENU_ROWS without the Menu tool: exactly those rows go"""
+    want = MENU_ROWS[page]
+    out, bad = _less(r0, r1, lambda x: x in want)
+    if miss := [w for w in want if w not in out]:
+        bad.append(f"with everything present these rows are not shown: {miss}")
+    return bad
+
+
+def without_menu_rows(page, r0):
+    """the rows of a page as they should be without the Menu tool"""
+    return [x for x in r0 if re.sub(r"\s+", " ", x).strip() not in MENU_ROWS[page]]
 
 
 def rush_page(raw0, raw1, norm):

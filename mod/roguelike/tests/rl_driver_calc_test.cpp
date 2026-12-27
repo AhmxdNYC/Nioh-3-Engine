@@ -143,7 +143,7 @@ static void Words() {
     for (int code = 1; code < 300; ++code) {
         Run r; Orders o; RunStart(r, code, code % 3, code / 3 % 8, code / 24 % 8, o, kLevelCap); Combos cb = TestCombos(1 + code % 3); if (code % 4 == 0) cb = Combos{};
         for (int room = 0; room < 25; ++room) {
-            for (int d = 0; d < 3; ++d) { const n3run::PickFace f = DoorFace(r, d, cb); CHECK(f.name[0] && f.text[0] && f.tag[0] && f.icon && f.right[0] && std::strlen(f.foot) < sizeof f.foot - 1); DoorLine(r, d, cb, t, sizeof t); CHECK(std::strlen(t) > 10 && std::strlen(t) < 250 && !std::strstr(t, "  ")); }
+            for (int d = 0; d < 3; ++d) { const n3run::PickFace f = DoorFace(r, d, cb); CHECK(f.name[0] && f.text[0] && f.tag[0] && f.icon && f.right[0] && std::strlen(f.foot) < sizeof f.foot - 1); DoorLine(r, d, cb, t, sizeof t); CHECK(std::strlen(t) > 10 && std::strlen(t) < 250 && !std::strstr(t, "  ")); if (std::strlen(t) >= 250 || std::strlen(t) <= 10 || std::strstr(t, "  ")) std::printf("  room %d: [%s]\n", room, t); }
             BossLine(r, t, sizeof t); CHECK(std::strstr(t, "act ") && std::strlen(t) < 90);
             RunEnter(r, (room + code) % 3); RunClear(r, o);
             const int rows = GearRows(r); char l[256]; GearLine(r, cb, "You got: a thing", l, sizeof l); CHECK(l[0] && std::strlen(l) < 220 && !std::strstr(l, "  "));
@@ -161,7 +161,7 @@ static void Words() {
     {   // both places full: each row shows the art that rests then, the line the one that comes
         Run r; Orders o; RunStart(r, 5, 0, 0, 0, o, kLevelCap); const Combos cb = TestCombos(1); WearWeapon(r, MakeWeapon(kOdachi, 0, 28), o, 1); r.drop = MakeWeapon(kFists, 0, 30); r.drop.place = -1; GearLine(r, cb, "", t, sizeof t);
         CHECK(!std::strcmp(GearFace(r, 1, cb).name, "Swap out the Odachi") && !std::strcmp(GearFace(r, 1, cb).right, "Second weapon") && !std::strcmp(GearFace(r, 1, cb).keys, cb.t[kOdachi * kArtsEach]) && std::strstr(GearFace(r, 0, cb).foot, ArtAt(kAxe, 0).name));
-        CHECK(!std::strncmp(t, "Found: Fists, ", 14) && std::strstr(t, "level 30.") && std::strstr(t, ArtAt(kFists, 0).name) && std::strstr(t, cb.t[kFists * kArtsEach]));
+        CHECK(!std::strncmp(t, "New: Fists, ", 12) && std::strstr(t, "level 30.") && std::strstr(t, ArtAt(kFists, 0).name) && std::strstr(t, cb.t[kFists * kArtsEach]));
     }
     {   // an art shows the buttons it will be on, and whose button it takes; without a known button nothing
         Run r; Orders o; RunStart(r, 5, 0, 0, 0, o, kLevelCap); Combos cb = TestCombos(1); Item& i = r.door[0].reward[0].item; const Def a = DefAt(kAxe * kArtsEach + 1);
@@ -182,10 +182,10 @@ static void Words() {
     for (int c = 0; c < kClasses; ++c) for (int a = 0; a < 8; ++a) for (int b = 0; b < 8; ++b) {  // the list of the start says every single thing the kit is told to give, and nothing is cut off
         MetaBonus all; all.elixirs = 1; all.startSpiritPct = 30; all.bonusStat = 3; all.pouch = 1 + (a & 1); static StartText s; static Run r; static Orders o; StartOf(c, a, b, a % kSpirits, 77, all, s, r, o); CHECK(RunStart(r, 77, c, a, b, o, 0, a % kSpirits, all));
         std::string x; for (int i = 0; i < s.n; ++i) { x += s.line[i]; x += "\n"; CHECK(std::strlen(s.line[i]) + 1 < kStartWide); } CHECK(s.n <= 15);
-        for (int i = 0; i < o.n; ++i) { const Item& q = o.o[i].item; if (q.kind != kItStat && q.kind != kItSupply && q.kind != kItArmour) CHECK(x.find(q.name) != std::string::npos); }
+        for (int i = 0; i < o.n; ++i) { const Item& q = o.o[i].item; if (q.kind != kItStat && q.kind != kItSupply && q.kind != kItArmour && q.kind != kItArt) CHECK(x.find(q.name) != std::string::npos); }
         CHECK(x.find("Elixirs: 6\n") != std::string::npos && x.find("level 15\n") != std::string::npos && x.find(" 27, ") != std::string::npos && x.find("30% filled") != std::string::npos && x.find("shots") != std::string::npos);
     }
-    { static StartText s; static Run r; static Orders o; MetaBonus m; m.pouch = kPouchCore; for (int c = 0; c < kClasses; ++c) { StartOf(c, -1, -1, 0, 0, m, s, r, o); std::string x; for (int i = 0; i < s.n; ++i) { x += s.line[i]; x += "\n"; } CHECK(x.find(WeaponName(ClassAt(c).pick[0][2])) != std::string::npos && x.find("Soul Core: one, from the run code") != std::string::npos && x.find(ClassAt(c).text) != std::string::npos); std::printf("%s\n%s\n", ClassAt(c).name, x.c_str()); } }
+    { static StartText s; static Run r; static Orders o; MetaBonus m; m.pouch = kPouchCore; for (int c = 0; c < kClasses; ++c) { StartOf(c, -1, -1, 0, 0, m, s, r, o); std::string x; for (int i = 0; i < s.n; ++i) { x += s.line[i]; x += "\n"; } CHECK(x.find(WeaponName(ClassAt(c).pick[0][2])) != std::string::npos && x.find("Soul Core: one, from the run code") != std::string::npos); for (int i = 0; i < s.n; ++i) { const char* const v = std::strstr(s.line[i], ": "); CHECK(v && std::strlen(v + 2) <= kStartRow); } std::printf("%s\n%s\n", ClassAt(c).name, x.c_str()); } }
     for (int c = 0; c < kClasses; ++c) for (int s = 0; s < 2; ++s) for (int p = 0; p < kPicks; ++p) CHECK(WeaponFace(c, s, p, cb).name[0] && std::strlen(WeaponFace(c, s, p, cb).text) < 95);
     // every card of the run content is a card of the shared rules and goes no higher there
     for (int d = kArtDefs; d < kDefs; ++d) if (DefAt(d).kind == kItCard) { const int k = n3run::PickIndex(DefAt(d).key); CHECK(k >= 0 && DefAt(d).max <= n3run::PickAt(k).max); if (k >= 0 && DefAt(d).max > n3run::PickAt(k).max) std::printf("  %s: %d here, %d there\n", DefAt(d).key, DefAt(d).max, n3run::PickAt(k).max); CHECK(CardCan(d, ~0u)); if (k < 0) std::printf("  no card %s\n", DefAt(d).key); }
@@ -200,8 +200,8 @@ static void Boss() {
 static void Rules() {
     Run r; Orders o; RunStart(r, 1, kWarrior, 0, 0, o, kLevelCap); FxMind m; FxHitNow h; h.style = 0; h.victim = 1;
     FxHurt(m, 200); h.strong = false; CHECK(FxAfter(FxOf(r), m, h, false).heal == 0); h.strong = true; CHECK(FxAfter(FxOf(r), m, h, false).heal == 100 && FxAfter(FxOf(r), m, h, false).heal == 0);
-    const int art = kAxe * kArtsEach; r.rank[art] = 5; h.skill = ArtAt(kAxe, 0).skill; CHECK(FxDealt(FxOf(r), m, h) == 130); { const FxGain g = FxAfter(FxOf(r), m, h, true); CHECK(g.ki == 80 && g.any == 1); }
-    h.style = 1; CHECK(FxDealt(FxOf(r), m, h) == 100); h.style = 0; h.skill = 0; CHECK(FxDealt(FxOf(r), m, h) == 100);
+    const int art = kAxe * kArtsEach; r.rank[art] = 5; h.skill = ArtAt(kAxe, 0).skill; CHECK(FxDealt(FxOf(r), m, h) == 145); h.skill = ArtAt(kAxe, 1).skill; CHECK(FxDealt(FxOf(r), m, h) == 90); h.skill = ArtAt(kAxe, 0).skill; { const FxGain g = FxAfter(FxOf(r), m, h, true); CHECK(g.ki == 80 && g.any == 1); }
+    h.style = 1; h.skill = ArtAt(kTonfa, 0).skill; CHECK(FxDealt(FxOf(r), m, h) == 90); h.style = 0; h.skill = 0; CHECK(FxDealt(FxOf(r), m, h) == 100);
     r.weapon[0].weapon = kSword; h.skill = ArtAt(kAxe, 0).skill; CHECK(FxDealt(FxOf(r), m, h) == 100);  // an art of a weapon that lies in the bag rests
     const auto trait = [&](int fx, int v) { Run q; q.cls = kMage; q.weapon[0].kind = kItWeapon; q.weapon[0].fx = (int16_t)fx; q.weapon[0].fxValue = (int16_t)v; return FxOf(q); };
     h = FxHitNow{}; h.style = 0; h.foes = 4; h.victim = 9; FxMind n;
@@ -244,7 +244,7 @@ static void Drops() {
     DropRoom d; CHECK(!DropOf(d, 7)); DropBegin(d, 4711, 3, 34); CHECK(!DropOf(d, 0) && !DropOf(d, 7) && !DropSee(d, 0, true) && !d.n);
     CHECK(DropSee(d, 7, false) && !DropSee(d, 7, false) && DropSee(d, 8, true) && d.n == 2 && !DropOf(d, 7)->elite && DropOf(d, 8)->elite && !DropOf(d, 9));
     for (uint32_t i = 100; i < 300; ++i) DropSee(d, i, false);
-    CHECK(d.n == kDropFoes && DropOf(d, 7)); DropBegin(d, 4711, 4, 900); CHECK(d.level == kGearTop && !d.n && !DropOf(d, 7));
+    CHECK(d.n == kDropFoes && DropOf(d, 299) && !DropOf(d, 7)); DropBegin(d, 4711, 4, 900); CHECK(d.level == kGearTop && !d.n && !DropOf(d, 7));
     const auto rules = [](float chance, int rank, int level) { DropRules r{}; r.money = 1.f; r.chance = chance; r.rank = rank; r.level = level; return r; };
     DropRules r = rules(1.f, 1, 1); CHECK(DropFit(r, 34, false) && r.rank == 34 && r.level == 34 && r.chance == 1.f && r.money == 1.f);
     r = rules(1.f, 1, 1); CHECK(DropFit(r, 34, true) && r.chance == 2.f && r.level == 34); r = rules(1.f, 180, 180); CHECK(DropFit(r, 12, false) && r.level == 12);

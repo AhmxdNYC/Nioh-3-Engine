@@ -31,7 +31,7 @@ from archlib import ask, modlinks, report  # noqa: E402
 from archlib.engine import KINDS, PROBLEM, Engine  # noqa: E402
 from archlib.tree import GitError, git  # noqa: E402
 
-STATES = ("undeclared", "blocked", "broken", "odd", "unresolved", "declared")
+STATES = ("undeclared", "blocked", "broken", "odd", "unresolved", "offered", "declared")
 
 
 def paint(s, code):

@@ -44,7 +44,7 @@ int main() {
     CHECK(Read(GOLD_FULL, r) && Equal(r, f) && r.old); CHECK(Read(GOLD_BOSS, r) && Equal(r, b));  // version 1: read as before, and known as such
     f.spirit = 4; printf("with spirits: %s\n", Code(f).c_str()); CHECK(Read(Code(f), r) && Equal(r, f) && !r.old && !Code(f).compare(0, 6, "N3RL3-"));
     CHECK(Read(GOLD2_FULL, r) && Equal(r, f) && r.old);  // version 2: other rooms since
-    CHECK(Read("Roguelike, Shinobi, Demon: 23 rooms, 4 bosses, 18:32.00. Try the same run:\r\n" + Code(f), r) && Equal(r, f));
+    CHECK(Read("Roguelike, Ninja, Demon: 23 rooms, 4 bosses, 18:32.00. Try the same run:\r\n" + Code(f), r) && Equal(r, f));
     size_t most[2] = {0, 0};
     for (int i = 0; i < 20000; ++i) { const Setup s = Any(); const std::string c = Code(s); CHECK(!c.empty() && Read(c, r) && Equal(r, s)); most[s.play] = c.size() > most[s.play] ? c.size() : most[s.play]; }
     printf("longest: full run %d, boss run of up to 12 bosses %d\n", (int)most[0], (int)most[1]);

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Shrine {
     static partial class Verify {
@@ -18,6 +19,7 @@ namespace Shrine {
                 ForeignIniKinds(temp);
                 ForeignYamlKinds(temp);
                 ColorRows(temp);
+                RealColorRows(temp);
             } finally { LiveBridge.GameRunningOverride = over; }
         }
 
@@ -46,41 +48,41 @@ namespace Shrine {
             Check(sum == 149305487918119, "colours: every hue, saturation and brightness looks as in the game (color_calc.h)");
 
             var g = new FakeGame(temp, "colors");
-            string ini = "Mods/CombatColors/Nioh3CombatColors.ini";
-            g.Put("Mods/CombatColors/manifest.ini", File.ReadAllText(FindRepoFile("mod/combatcolors/manifest.ini"), Encoding.UTF8));
-            g.Put(ini, "[KiPulse]\r\nPreset=3\r\n[PerfectKiPulse]\r\nColor=11\r\nHue=120\r\nSaturation=100\r\nBrightness=50\r\n");
-            var page = new SettingsStore(g.Dir).Categories.Single(c => c.Id == "Manifest:CombatColors");
+            string ini = "Mods/SampleColors/SampleColors.ini";
+            g.Put("Mods/SampleColors/manifest.ini", File.ReadAllText(FindRepoFile("launcher/forge-core-tests/sample_colors_manifest.ini"), Encoding.UTF8));
+            g.Put(ini, "[Glow]\r\nPreset=3\r\n[Perfect]\r\nColor=11\r\nHue=120\r\nSaturation=100\r\nBrightness=50\r\n");
+            var page = new SettingsStore(g.Dir).Categories.Single(c => c.Id == "Manifest:SampleColors");
             Func<string, string, SettingItem> row = (section, key) => page.Items.Single(i => i.Section == section && i.Key == key);
-            var picks = page.Items.Where(i => i.ColorParts != null && i.Key != "OutlineColor" && i.Section != "Body").ToList();  // the outlines and the edge light have colours of their own
-            Check(picks.Count == 12 && picks[0].Section == "All" && picks.All(p => p.Kind == SettingKind.Choice && p.ColorParts.Length == 3 && page.Items.IndexOf(p.ColorParts[0]) == page.Items.IndexOf(p) + 1), "colours: the row for all, and eleven, each with its sliders right under it");
-            var ki = row("KiPulse", "Preset");
-            var perfect = row("PerfectKiPulse", "Color");
+            var picks = page.Items.Where(i => i.ColorParts != null && i.Key != "OutlineColor").ToList();  // the outlines have colours of their own
+            Check(picks.Count == 5 && picks[0].Section == "All" && picks.All(p => p.Kind == SettingKind.Choice && p.ColorParts.Length == 3 && page.Items.IndexOf(p.ColorParts[0]) == page.Items.IndexOf(p) + 1), "colours: the row for all, and four, each with its sliders right under it");
+            var ki = row("Glow", "Preset");
+            var perfect = row("Perfect", "Color");
             Check(ki.DisplayValue() == "Gold" && ki.Swatch == 0xFFC619 && ki.ColorParts.All(p => p.Tucked && !p.Shown(true)), "colours: a preset shows its swatch, no sliders");
             Check(perfect.DisplayValue() == ForgeColors.Own && perfect.Swatch == 0x008000 && perfect.ColorParts.All(p => p.Shown(false)), "colours: an own colour has its sliders and is mixed from them");
-            Check(perfect.ColorParts[0].DefaultValue == "45" && ki.ColorParts[0].DefaultValue == "200" && row("KiColor", "Preset").Swatch == ForgeColors.None, "colours: the hue at first is the manifest's, and what the game draws itself has no swatch");
+            Check(perfect.ColorParts[0].DefaultValue == "45" && ki.ColorParts[0].DefaultValue == "200" && row("Slash", "Preset").Swatch == ForgeColors.None, "colours: the hue at first is the manifest's, and what the game draws itself has no swatch");
             Save(g, ki, "11");
             Save(g, perfect, "1");
-            Save(g, row("PerfectKiPulse", "Hue"), "200");
-            Check(g.Get(ini).Contains("[KiPulse]\r\nPreset=11") && g.Get(ini).Contains("Color=1\r\nHue=200"), "colours: saved as the numbers the mod reads");
-            page = new SettingsStore(g.Dir).Categories.Single(c => c.Id == "Manifest:CombatColors");
-            Check(row("KiPulse", "Preset").Swatch == ForgeColors.None && row("KiPulse", "Preset").DisplayValue() == "RGB" && row("PerfectKiPulse", "Color").Swatch == ForgeColors.None && row("PerfectKiPulse", "Hue").Tucked, "colours: RGB has no swatch, and one of the mod's own choices");
+            Save(g, row("Perfect", "Hue"), "200");
+            Check(g.Get(ini).Contains("[Glow]\r\nPreset=11") && g.Get(ini).Contains("Color=1\r\nHue=200"), "colours: saved as the numbers the mod reads");
+            page = new SettingsStore(g.Dir).Categories.Single(c => c.Id == "Manifest:SampleColors");
+            Check(row("Glow", "Preset").Swatch == ForgeColors.None && row("Glow", "Preset").DisplayValue() == "RGB" && row("Perfect", "Color").Swatch == ForgeColors.None && row("Perfect", "Hue").Tucked, "colours: RGB has no swatch, and one of the mod's own choices");
             var plan = SettingsStore.PlanReset(page, null, i => i.Shown(false));
             Check(plan.Items.Count == 5 && !plan.Text.Contains("advanced"), "colours: Reset page also puts sliders back that are not on screen: " + plan.Items.Count);
 
             // all at once: it goes into the numbers of the others, and one that is changed afterwards puts it back
-            Action read = () => page = new SettingsStore(g.Dir).Categories.Single(c => c.Id == "Manifest:CombatColors");
-            Func<string> singles = () => string.Join(" ", page.Items.Where(i => i.ColorParts != null && i.Key != "OutlineColor" && i.Section != "Body").Select(i => i.Value).ToArray());
+            Action read = () => page = new SettingsStore(g.Dir).Categories.Single(c => c.Id == "Manifest:SampleColors");
+            Func<string> singles = () => string.Join(" ", page.Items.Where(i => i.ColorParts != null && i.Key != "OutlineColor").Select(i => i.Value).ToArray());
             read(); Save(g, row("All", "Preset"), "2"); read();
-            Check(singles() == "2 1 1 2 1 1 1 1 1 1 1 1", "colours: all of them red at once: " + singles());
-            Check(page.Items.Count(i => i.Key == "OutlineColor" && i.Value == "1") == 7 && page.Items.Where(i => i.Key == "Outline").All(i => i.Value == i.DefaultValue), "colours: the seven outline colours follow the row for all, and no outline goes on by it");
+            Check(singles() == "2 1 2 1 1", "colours: all of them red at once: " + singles());
+            Check(page.Items.Count(i => i.Key == "OutlineColor" && i.Value == "1") == 2 && page.Items.Where(i => i.Key == "Outline").All(i => i.Value == i.DefaultValue), "colours: the two outline colours follow the row for all, and no outline goes on by it");
             Save(g, row("All", "Preset"), "11"); read(); Save(g, row("All", "Hue"), "60"); read();
-            Check(singles() == "11 10 10 11 10 10 10 10 10 10 10 10" && row("Shockwave", "Hue").Value == "60" && row("SlashNinja", "Preset").Swatch == ForgeColors.Rgb(60, 80, 100), "colours: all of them an own colour: " + singles());
-            Save(g, row("Shockwave", "Preset"), "4"); read();
-            Check(singles() == "0 10 10 11 4 10 10 10 10 10 10 10", "colours: one of them changed afterwards: " + singles());
+            Check(singles() == "11 10 11 10 10" && row("Wave", "Hue").Value == "60" && row("Slash", "Preset").Swatch == ForgeColors.Rgb(60, 80, 100), "colours: all of them an own colour: " + singles());
+            Save(g, row("Wave", "Preset"), "4"); read();
+            Check(singles() == "0 10 11 4 10", "colours: one of them changed afterwards: " + singles());
             Save(g, row("All", "Preset"), "1"); read();
-            Check(singles() == "1 0 0 0 0 0 0 0 0 0 0 0", "colours: all of them off: " + singles());
+            Check(singles() == "1 0 0 0 0", "colours: all of them off: " + singles());
             Save(g, row("All", "Preset"), "0"); read();
-            Check(singles() == "0 0 0 0 0 0 0 0 0 0 0 0", "colours: each its own leaves them alone: " + singles());
+            Check(singles() == "0 0 0 0 0", "colours: each its own leaves them alone: " + singles());
 
             g.Put("Mods/Tools/Menu/Nioh3Menu.dll", "DLL");
             foreach (var one in new[] { Tuple.Create("Red", 0xFF3B3B), Tuple.Create("Gold", 0xFFC619), Tuple.Create("12ab34", 0x12AB34), Tuple.Create("Rainbow", ForgeColors.None), Tuple.Create("nonsense", ForgeColors.None), Tuple.Create("My own colour", 0x33BBFF) }) {
@@ -88,6 +90,28 @@ namespace Shrine {
                 var press = ReadIn(g, "Menu", "ControllerDisplayPressColor");
                 Check(press.Swatch == one.Item2 && press.ColorParts.All(p => p.Tucked == (one.Item1 != ForgeColors.Own)), "colours: the controller display's " + one.Item1 + " " + press.Swatch.ToString("X"));
             }
+        }
+
+        // Every colour row of every mod in the repo, however many it has: each is on the mod's page as a choice with its three sliders.
+        static void RealColorRows(string temp) {
+            string top = FindRepoFile("mod/settings/catalog.json");
+            if (top == null) return;  // the exe alone
+            var g = new FakeGame(temp, "real-colors");
+            var wrong = new List<string>();
+            int seen = 0;
+            foreach (string file in Directory.GetFiles(Path.GetDirectoryName(Path.GetDirectoryName(top)), "manifest.ini", SearchOption.AllDirectories)) {
+                string text = File.ReadAllText(file, Encoding.UTF8);
+                string name = Regex.Match(text, @"(?m)^Name=(\w+)").Groups[1].Value;
+                int said = Regex.Matches(text, @"(?mi)^\s*Type\s*=\s*color\s*$").Count;
+                if (said == 0) continue;
+                g.Put("Mods/" + name + "/manifest.ini", text);
+                var page = new SettingsStore(g.Dir).Categories.SingleOrDefault(c => c.Id == "Manifest:" + name);
+                int shown = page == null ? 0 : page.Items.Count(i => i.Kind == SettingKind.Choice && i.ColorParts != null && i.ColorParts.Length == 3
+                    && i.ColorParts.Select(p => page.Items.IndexOf(p)).SequenceEqual(new[] { 1, 2, 3 }.Select(n => page.Items.IndexOf(i) + n)));
+                if (shown != said) wrong.Add(name + ": " + said + " in its manifest, " + shown + " on its page");
+                seen += said;
+            }
+            Check(wrong.Count == 0 && seen > 0, "colours: every colour row of our mods is a choice with its sliders: " + (wrong.Count == 0 ? "ok" : string.Join("; ", wrong.ToArray())));
         }
 
         static void ShippedFiles(string temp) {

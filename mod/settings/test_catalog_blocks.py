@@ -63,8 +63,9 @@ def is_read(stem, key):
 
 
 def known_keys(stem):
-    """{(section, key): shipped value or None}: the mod's ini, its rows in the catalog and in its manifest"""
+    """{(section, key): shipped value or None}: the mod's ini, its rows and pages in the catalog, its rows in its manifest"""
     out = {(r["section"], r["key"]): r["default"] for m, d in CATALOG.items() for r in d["settings"] if ("Nioh3" + r["owner"] if r.get("owner") else m) == stem}
+    out.update({(r["section"], r["key"]): r.get("default") for p in CATALOG.get(stem, {}).get("pages", []) for r in p["rows"] if "section" in r and "key" in r})
     folder, found = MANIFESTS[stem]
     out.update({(d["Section"], d["Key"]): d.get("Default") for b, d in found if b in ("row", "feature", "hotkey") and "Key" in d and "Section" in d})
     for ini in [folder / (stem + ".ini")]:

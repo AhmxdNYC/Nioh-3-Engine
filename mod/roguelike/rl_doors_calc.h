@@ -48,7 +48,7 @@ inline bool RunDoors(Run& r) {
     for (int k = 0; k < each; ++k)
         for (int s = 0; s < kSeats; ++s)
             for (int pass = 0; pass < 4; ++pass) {
-                Choice c; Fill(r, s, pass, got, n, c);
+                Choice c; if (EarlyOn(r) && pass < 3) EarlyFill(r, s, pass, got, n, c); else Fill(r, s, pass, got, n, c);
                 int sum = 0; for (int i = 0; i < c.n; ++i) sum += c.w[i];
                 if (!sum) continue;
                 int x = d.Roll(sum), i = 0;
@@ -56,13 +56,13 @@ inline bool RunDoors(Run& r) {
                 got[n++] = c.id[i];
                 break;
             }
-    int place[kDoors] = {0, 1, 2};
+    int place[kDoors] = {0, 1, 2}; Can can = r.can; can.gear = !r.Mine();
     Dice m(r.code, r.room, kRollShuffle + kRollRedo * r.redo);
     for (int i = kDoors - 1; i > 0; --i) { const int j = m.Roll(i + 1), t = place[i]; place[i] = place[j]; place[j] = t; }
     for (int i = 0; i < kDoors; ++i) {
         Door& o = r.door[place[i]];
         o = Door{};
-        o.room = MakeRoom(r.code, r.room, place[i], r.levelCap, r.first, r.can);
+        o.room = MakeRoom(r.code, r.room, place[i], r.levelCap, r.first, can, r.seen);
         if (!r.Mine()) {
             Dice dp(r.code, r.room, kRollDrop + 100 + place[i]);
             o.dropKind = i == 0 ? kItWeapon : i == 1 ? kItArmour : (dp.Pct(45) ? kItArmour : kItWeapon);
@@ -70,10 +70,10 @@ inline bool RunDoors(Run& r) {
         }
         for (int k = 0; k < each; ++k) if (k * kSeats + (i + k) % kSeats < n) o.reward[o.nRewards++] = MakeOffer(r, got[k * kSeats + (i + k) % kSeats]);  // the second one from another seat than the first
     }
-    for (int i = 0; i < kDoors && each == 1; ++i) if (r.door[i].room.mid) {  // the smaller boss is worth two: the second one goes with what he has, if there is such a thing
-        Dice x(r.code, r.room, kRollMidReward + kRollRedo * r.redo);
+    for (int i = 0; i < kDoors && each == 1; ++i) if (r.door[i].room.mid || r.door[i].room.deal == kDealTwo) {  // the smaller boss and the door with more enemies are worth two: the second one goes with what he has, if there is such a thing
+        Dice x(r.code, r.room, kRollMidReward + (r.door[i].room.mid ? 0 : 60) + kRollRedo * r.redo);
         for (int pass = 0; pass < 4 && r.door[i].nRewards < 2; ++pass) {
-            Choice c; Fill(r, kSeatPartner, pass, got, n, c);
+            Choice c; if (EarlyOn(r) && pass < 3) EarlyFill(r, kEarlyFits, pass, got, n, c); else Fill(r, kSeatPartner, pass, got, n, c);
             int sum = 0, k = 0; for (int j = 0; j < c.n; ++j) sum += c.w[j];
             if (!sum) continue;
             int at = x.Roll(sum); while (at >= c.w[k]) at -= c.w[k++];

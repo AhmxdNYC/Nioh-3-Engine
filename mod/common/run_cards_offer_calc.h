@@ -213,7 +213,7 @@ inline PickResult PickPress(PickRun& p, int i, uint32_t can, const PickHabit* h 
 // ---- one of the three places in words, for the picture and the menu ----
 // kind = its colour (kPkPlain: gray), icon = PickIcon, text = the line under the name, foot = a small one under that; at the right end tag and, below it, right
 constexpr int kPkPlain = 3;
-struct PickFace { int kind = 0, icon = 0; char tag[32] = "", right[40] = "", name[48] = "", text[96] = "", foot[112] = "", keys[96] = ""; };  // keys: a button combo, a line of its own
+struct PickFace { int kind = 0, icon = 0; char tag[32] = "", right[40] = "", name[48] = "", say[40] = "", text[96] = "", foot[112] = "", keys[96] = ""; };  // say: the name in plain words, under it. keys: a button combo, a line of its own
 inline PickFace PickCardFace(const PickRun& p, int c, int price) {
     PickFace f;
     const PickCard& k = PickAt(c);
@@ -226,7 +226,7 @@ inline PickFace PickCardFace(const PickRun& p, int c, int price) {
     if (makes >= 0) snprintf(more, sizeof more, "Makes %s. ", PickAt(makes).name);
     else if (have) snprintf(more, sizeof more, "You have %d. ", have);
     else if (k.once) snprintf(more, sizeof more, p.rooms ? "Next room only. " : "Next fight only. ");
-    snprintf(f.name, sizeof f.name, "%s", k.name);
+    snprintf(f.name, sizeof f.name, "%s", k.name); snprintf(f.say, sizeof f.say, "%s", PickPlain(k.key));
     snprintf(f.text, sizeof f.text, "%s", PickTextOf(p, c, have));
     if (price) snprintf(cost, sizeof cost, "Costs %s score", PickScoreText(price).c_str());
     else if (k.score) snprintf(cost, sizeof cost, "Score %+d%%", k.score);

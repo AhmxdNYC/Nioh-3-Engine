@@ -94,6 +94,8 @@ inline bool BrTripsGateUsed() { return BrTripsGate() && BrTrips()->gate_used("Bo
 // version 14: Fight again goes through the tool (it lets go of the Return object and remembers that the next fight is the same one, so that everything
 // comes back); it says "now" once. No tool or an older one: false, and we start it directly.
 inline bool BrTripsFightAgain(const char* why) { const N3TripsApi* t = BrTrips(); return N3_SVC_HAS(t, N3TripsApi, fight_again) && t->fight_again && t->fight_again("BossMatches", why) != 0; }
+// version 13: everything back, as Fight again gives it (never Arts Proficiency). Game thread. false = not now (no player who can take it, a load, online)
+inline bool BrTripsRefillNow() { const N3TripsApi* t = BrTrips(); return N3_SVC_HAS(t, N3TripsApi, refill_now) && t->refill_now && t->refill_now("BossMatches") != 0; }
 inline bool BrTripsAgainTake() { const N3TripsApi* t = BrTrips(); return N3_SVC_HAS(t, N3TripsApi, again_take) && t->again_take("BossMatches") != 0; }
 // version 20: a boss by his character, at his own place (arena 0) or in a named arena, and the game's own Battlefield of Carnage. No tool or an older
 // one: false, nothing starts.

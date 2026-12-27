@@ -159,13 +159,23 @@ static const uint8_t kTmrRndDlc2[0x48] = {0x48, 0x83, 0xEC, 0x28, 0x44, 0x8B, 0x
 // mov rax, fn; jmp rax (12 bytes)
 static void TmrJmp(uint8_t out[12], uint64_t fn) { out[0] = 0x48; out[1] = 0xB8; memcpy(out + 2, &fn, 8); out[10] = 0xFF; out[11] = 0xE0; }
 
+#include "../common/ai_countdown.h"
 #ifndef ACD_NO_GAME
 #ifndef TR_HAVE_IS_DLC2
 static inline int TrIsDlc2(void) { return 0; }
 #endif
-static inline uint32_t AcdOffTimer(void) { return TrIsDlc2() ? 0xFB4u : ATK_OFF_TIMER; }
-static inline uint32_t AcdOffRole(void) { return TrIsDlc2() ? 0x1AE4u : 0x1AA4u; }
-static inline uint32_t AcdOffWant(void) { return TrIsDlc2() ? 0x3BAu : 0x3B5u; }
+// Role, countdown and "wants to attack" of an AI: read out of the countdown function itself (common/ai_countdown.h), once, before it is used. All 0 =
+// this version keeps them in another way: then nothing reads or writes them.
+static AiCountdownOff g_ai_off;
+static __attribute__((noinline)) int AcdOffsets(void) {
+    if (g_ai_off.role) return 1;
+    const uintptr_t rva = Grva(0x2757A8); uint8_t code[AI_COUNTDOWN_BYTES]; AiCountdownOff o;
+    if (!rva) return 0;
+    __try { memcpy(code, (const void*)(B + rva), sizeof code); } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+    if (!AiCountdownRead(code, &o)) return 0;
+    g_ai_off.timer = o.timer; g_ai_off.want = o.want; MemoryBarrier(); g_ai_off.role = o.role;
+    return 1;
+}
 typedef void (*AcdStartFn)(uint64_t, int);
 static AcdStartFn g_acd_orig;
 static volatile LONG g_acd_pct = 100, g_acd_scope = ACD_SCOPE_BOSS, g_acd_state, g_acd_logs, g_acd_faults;
@@ -245,8 +255,6 @@ static int AcdInstall(int pct_ini, int scope) {
 // +0x148, and the want-to-attack byte +0x3B5. Events: role change, timer expiry (turn ready), want 0->1 (turn granted), want 1->0 with a
 // reload (attack used) or with the timer reset to +0x14C and no reload (cancelled by Groupthink: another enemy on the same target swinging).
 // Nothing is written to the game; the timer is not scaled unless AttackCooldownPct != 100.
-#define GT_OFF_ROLE 0x1AA4
-#define GT_OFF_WANT 0x3B5
 #define GT_OFF_CANCEL 0x14C
 #define GT_SLOTS 24
 typedef struct { int role, timer, want, rate1, rate2, rate3, cancel; } GtRead;
@@ -290,8 +298,9 @@ static SRWLOCK g_gt_lock = SRWLOCK_INIT;
 static GtSlot g_gt[GT_SLOTS];
 static void GtSetLog(int on) { InterlockedExchange(&g_gt_log, on ? 1 : 0); }
 static __attribute__((noinline)) int GtReadAi(uint64_t c, GtRead* r) {
+    if (!g_ai_off.role) return 0;
     __try {
-        r->role = *(volatile int*)(c + AcdOffRole()); r->timer = *(volatile int*)(c + AcdOffTimer()); r->want = *(volatile uint8_t*)(c + AcdOffWant());
+        r->role = *(volatile int*)(c + g_ai_off.role); r->timer = *(volatile int*)(c + g_ai_off.timer); r->want = *(volatile uint8_t*)(c + g_ai_off.want);
         r->rate1 = *(volatile int*)(c + 0x140); r->rate2 = *(volatile int*)(c + 0x144); r->rate3 = *(volatile int*)(c + 0x148); r->cancel = *(volatile int*)(c + GT_OFF_CANCEL);
         return 1;
     } __except (EXCEPTION_EXECUTE_HANDLER) { if (InterlockedIncrement(&g_gt_faults) <= 5) Log("GT: read faulted ai=%p", (void*)c); return 0; }
@@ -331,8 +340,9 @@ static void GtSetAll(int on) { InterlockedExchange(&g_gt_all, on ? 1 : 0); }
 // Pure: the role an AI gets this tick. Roles 2 and 3 become 1; 0 (no group) and 1 stay.
 static int GtAllRole(int role) { return role == 2 || role == 3 ? 1 : role; }
 static __attribute__((noinline)) void GtPromote(uint64_t c) {
+    if (!g_ai_off.role) return;
     __try {
-        volatile int* r = (volatile int*)(c + AcdOffRole());
+        volatile int* r = (volatile int*)(c + g_ai_off.role);
         const int was = *r, now = GtAllRole(was);
         if (now != was) { *r = now; if (InterlockedIncrement(&g_gt_promoted) <= 5) Log("GTALL: ai=%p role %d -> 1 (role by distance off)", (void*)c, was); }
     } __except (EXCEPTION_EXECUTE_HANDLER) { if (InterlockedIncrement(&g_gt_all_faults) <= 5) Log("GTALL: role write faulted ai=%p", (void*)c); }
@@ -354,6 +364,9 @@ static void GtAllTrampoline(uint8_t* tr, uint64_t site) {
 static int GtAllInstall(void) {
     if (g_gt_all_state) return g_gt_all_state == 1;
     if (!g_gt_all) return 0;
+    if (!AcdOffsets()) {  // half of it (the veto only) would be another feature than the setting says
+        g_gt_all_state = -1; GtSetAll(0); Log("GTALL: off: where an enemy keeps his attack role is not proven on this game version, nothing is written"); PSkip_Off("EnemyAI", "GTALL attack role", "GroupTurnsTogether"); return 0;
+    }
     const uintptr_t rva = Grva(GT_ALL_RVA);
     uint8_t* site = (uint8_t*)(B + rva);
     if (!rva || memcmp(site, kGtAllPrologue, sizeof kGtAllPrologue)) {
@@ -381,8 +394,9 @@ static AtkTickFn g_atk_orig;
 static volatile LONG g_atk_state, g_atk_logs, g_atk_faults;
 static DWORD g_atk_log_t;
 static AtkClock g_atk_clk[ATK_CLOCKS];
-static __attribute__((noinline)) int AtkRead(uint64_t c, int* v) {
-    __try { *v = *(volatile int*)(c + AcdOffTimer()); return 1; }
+static __attribute__((noinline)) int AtkRead(uint64_t c, int* v) {  // for the log only
+    if (!g_ai_off.role) return 0;
+    __try { *v = *(volatile int*)(c + g_ai_off.timer); return 1; }
     __except (EXCEPTION_EXECUTE_HANDLER) { if (InterlockedIncrement(&g_atk_faults) <= 5) Log("ATKT: read faulted ai=%p (timer left native)", (void*)c); return 0; }
 }
 static void AtkTickPct(uint64_t c, float dt);
@@ -426,6 +440,7 @@ static int AtkInstall(int pct_ini) {
     const uintptr_t rva = Grva(0x2757A8);
     uint8_t* site = (uint8_t*)(B + Grva(0x2757A8));
     if (!rva || memcmp(site, kAtkPrologue, sizeof kAtkPrologue)) { g_atk_state = -1; Log("ATKT: 2757A8 prologue mismatch, attack timer not scaled"); PSkip_Off("Training", "ATKT 2757A8", pct != 100 ? "AttackCooldownPct" : g_gt_all ? "GroupTurnsTogether" : "GroupTurnLog");  /* #163749 */ return 0; }
+    if (!AcdOffsets()) Log("ATKT: where an enemy keeps his attack role and countdown is not proven on this game version: the countdown is scaled, but not logged");
     uint8_t* tr = (uint8_t*)VirtualAlloc(0, 64, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
     if (!tr) { g_atk_state = -1; Log("ATKT: trampoline allocation failed, not installed"); return 0; }
     AtkTrampoline(tr, (uint64_t)site);

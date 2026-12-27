@@ -1,5 +1,46 @@
 {
  "_comment": "fastrel.py suites. module = runs when that module is affected (after its build); always = every run; in_build_of = already run by that module's build.bat gate when it is built; watch = also runs when a changed path starts with one of these; menu = also runs when the in-game menu changed, wherever its folder is (mod/Nioh3EngineFix/tests/menu_src.ini); pattern = a dump pattern test (SKIP detection); when=launcher = only when launcher/shrine changed or --full; protects = one plain sentence, required, shown by tools/arch (arch.py checks); group = its heading there when the id does not say it (tools/arch/archlib/checks.py); needs_file = SKIP when that build output is absent; all_built = runs every module's DLL together: after every build of this run, and modules never built in this checkout are built for it.",
+ "one_mod": {
+  "_comment": "fastrel.py one_mod(): only one mod changed. why = this suite is left out then, in words a player understands, except when the changed mod is in reads: its folder, has:FILE (it has that file), says:TEXT (its manifest has that text), changed:FILE (that file of it changed). A suite that is not here runs. args = it runs with these added: {folder} = the mod, {cases} = its mod mix cases. No check of the links between mods may be here (tools/fastrel/tests/test_one_mod.py).",
+  "forge:core_tests": {"reads": ["enemyai", "bossrush", "stylemeter", "Nioh3Training", "combotrials", "carnage", "Nioh3CamKiProbe", "skiploadprompt", "Nioh3EngineFix", "diagnostics", "fpsshader", "framepacing", "streaming", "says:[Feature]", "says:[Hotkey]", "changed:Nioh3*.ini"], "why": "Mod Forge's code did not change, and the changed manifest has a quick check of its own"},
+  "forge-linux:test_shrine": {"reads": ["combotrials", "Nioh3EngineFix", "says:[Feature]", "says:[Hotkey]", "changed:Nioh3*.ini"], "why": "Mod Forge's code did not change, and the changed manifest has a quick check of its own"},
+  "forge:theme": {"reads": [], "why": "Mod Forge's code did not change"},
+  "updater:unit": {"reads": [], "why": "the updater's code did not change"},
+  "updater:exe-e2e": {"reads": [], "why": "the updater's code did not change"},
+  "release:publish-guard": {"reads": [], "why": "the release tools did not change"},
+  "release:fastrel-reuse": {"reads": [], "why": "the release tools did not change"},
+  "release:test_gen_modules": {"reads": [], "why": "no mod was added or removed, and the tool that makes the lists did not change"},
+  "guard:new_mod": {"reads": ["outfits", "streaming"], "why": "no mod was added or removed, and none of the tools a new mod meets changed"},
+  "contracts:cross_module": {"reads": ["bossrush", "roguelike", "stylemeter", "soulcores", "Nioh3Training", "streaming", "Nioh3EngineFix"], "why": "none of the mods in this test changed"},
+  "anybuild:tables": {"reads": ["has:rvas.json"], "why": "the changed mod has no table of game places"},
+  "mods:tables_every_version": {"reads": ["has:rvas.json"], "why": "the changed mod has no table of game places"},
+  "anybuild:Training:test_anybuild_patterns": {"reads": ["Nioh3Training", "artsproficiency", "bossinsert", "combatcolors", "combatflow", "dpsmeter", "enemyai", "framemeter", "jumpscare", "playerlog", "soulcores", "stylemeter", "tokoyamiwatch", "weather"], "why": "it reads the changed mod nowhere"},
+  "anybuild:EngineFix:test_anybuild_sites": {"reads": ["Nioh3EngineFix", "fpsshader", "framepacing"], "why": "it tests how Engine Fix finds its places in the game, and that did not change"},
+  "anybuild:EngineFix:test_anybuild_boot_patterns": {"reads": ["Nioh3EngineFix"], "why": "it tests how Engine Fix finds its places in the game, and that did not change"},
+  "anybuild:EngineFix:test_anybuild_menu_sites": {"reads": ["Nioh3EngineFix"], "why": "it tests how Engine Fix finds its places in the game, and that did not change"},
+  "anybuild:EngineFix:test_anybuild_r292": {"reads": ["Nioh3EngineFix", "bossrush"], "why": "it tests how Engine Fix finds its places in the game, and that did not change"},
+  "anybuild:EngineFix:test_r330_relocation": {"reads": ["Nioh3EngineFix", "bossrush", "framepacing", "streaming"], "why": "it tests how Engine Fix finds its places in the game, and that did not change"},
+  "anybuild:BossRematch": {"reads": ["bossrush"], "why": "it tests how Boss Rush finds its places in the game, and that did not change"},
+  "anybuild:SoulCores": {"reads": ["soulcores"], "why": "it tests how Soul Cores finds its places in the game, and that did not change"},
+  "anybuild:Outfits": {"reads": ["outfits"], "why": "it tests how Outfits finds its places in the game, and that did not change"},
+  "anybuild:CamKiProbe": {"reads": ["Nioh3CamKiProbe"], "why": "it tests how Camera Customization finds its places in the game, and that did not change"},
+  "anybuild:attacknames:an_patterns_test": {"reads": ["attacknames"], "why": "it tests how Attack Names finds its places in the game, and that did not change"},
+  "anybuild:combotrials:ct_patterns_test": {"reads": ["Nioh3Training", "combotrials"], "why": "it tests how Combo Trials finds its places in the game, and that did not change"},
+  "anybuild:heaviermove:hm_patterns_test": {"reads": ["heaviermove"], "why": "it tests how Heavier Movement finds its places in the game, and that did not change"},
+  "anybuild:combatflow:cn_patterns_test": {"reads": ["combatflow"], "why": "it tests how Combat Flow finds its places in the game, and that did not change"},
+  "anybuild:combatflow:wd_patterns_test": {"reads": ["combatflow"], "why": "it tests how Combat Flow finds its places in the game, and that did not change"},
+  "anybuild:tools/testkit:patterns": {"reads": [], "why": "it tests how the test kit finds its places in the game, and that did not change"},
+  "anybuild:tools/testkit:test_tk_sites": {"reads": [], "why": "it tests how the test kit finds its places in the game, and that did not change"},
+  "anybuild:tools/combat:rushki_patterns_test": {"reads": ["Nioh3Training"], "why": "it tests how the Combat tool finds its places in the game, and that did not change"},
+  "anybuild:tools/combat:judge_patterns_test": {"reads": [], "why": "it tests how the Combat tool finds its places in the game, and that did not change"},
+  "anybuild:tools/combat:run_level_patterns_test": {"reads": ["Nioh3Training"], "why": "it tests how the Combat tool finds its places in the game, and that did not change"},
+  "anybuild:tools/combat:rush_reallevel_patterns_test": {"reads": ["Nioh3Training"], "why": "it tests how the Combat tool finds its places in the game, and that did not change"},
+  "anybuild:tools/gamestate:patterns_test": {"reads": ["Nioh3EngineFix"], "why": "it tests how the Game State tool finds its places in the game, and that did not change"},
+  "anybuild:tools/present:patterns_test": {"reads": ["Nioh3EngineFix"], "why": "it tests how the Present tool finds its places in the game, and that did not change"},
+  "matrix:mods": {"args": ["--only", "{cases}"]},
+  "common:run_tick_thread": {"args": ["{folder}/"]},
+  "forge:one_manifest": {"args": ["{folder}"]}
+ },
  "suites": [
   {
    "id": "matrix:mods",
@@ -333,15 +374,28 @@
    "est": 10
   },
   {
-   "id": "anybuild:cancel:cn_patterns_test",
-   "protects": "Cancel finds the key scan and the controller table on 2.02, 3.00.01 and 3.00.02.",
+   "id": "anybuild:combatflow:cn_patterns_test",
+   "protects": "Combat Flow finds the key scan and the controller table on 2.02, 3.00.01 and 3.00.02.",
    "cmd": [
     "{py}",
     "-I",
-    "mod/cancel/tests/cn_patterns_test.py"
+    "mod/combatflow/tests/cn_patterns_test.py"
    ],
    "always": true,
-   "in_build_of": "cancel",
+   "in_build_of": "combatflow",
+   "pattern": true,
+   "est": 10
+  },
+  {
+   "id": "anybuild:combatflow:wd_patterns_test",
+   "protects": "Combat Flow finds the game's weapon display and its function table on 2.02, 3.00.01 and 3.00.02.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/combatflow/tests/wd_patterns_test.py"
+   ],
+   "always": true,
+   "in_build_of": "combatflow",
    "pattern": true,
    "est": 10
   },
@@ -406,6 +460,35 @@
    ],
    "always": true,
    "est": 2
+  },
+  {
+   "id": "forge:one_manifest",
+   "protects": "Mod Forge shows every setting of a mod once and on that mod's page, and every colour with its sliders, and the mod's name, order and partners are ones the release accepts.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "release/check_one_mod.py"
+   ],
+   "watch": [
+    "mod/",
+    "launcher/shrine/linux/",
+    "release/gen_modules.py",
+    "release/check_one_mod.py"
+   ],
+   "est": 5
+  },
+  {
+   "id": "release:test_one_mod",
+   "protects": "After a change inside one mod nothing is left out that could notice it: every link check runs, each test left out says why, and a built file is only reused when it is made from the same sources.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "tools/fastrel/tests/test_one_mod.py"
+   ],
+   "watch": [
+    "tools/fastrel/"
+   ],
+   "est": 10
   },
   {
    "id": "forge:setting_names",
@@ -529,6 +612,17 @@
    ],
    "always": true,
    "est": 2
+  },
+  {
+   "id": "release:test_forge_no_copies",
+   "protects": "Mod Forge, the installer and the updater hold no text, no list and no row count of a mod, so a change in one mod needs no edit there.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "release/tests/test_forge_no_copies.py"
+   ],
+   "always": true,
+   "est": 3
   },
   {
    "id": "release:test_gen_modules",
@@ -2231,6 +2325,17 @@
    "est": 7
   },
   {
+   "id": "EngineFix:run_new_code_targets_test",
+   "protects": "Code the fixes write over the game's own only touches the data the game's code touches there, on every game version.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_new_code_targets_test.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 25
+  },
+  {
    "id": "EngineFix:test_meshletwait_binding",
    "protects": "The fixes that replace the game's busy waits (MW, AW, AX, PD, LW) still fit the exact 3.00.02 code around them.",
    "cmd": [
@@ -2476,12 +2581,12 @@
    "est": 45
   },
   {
-   "id": "Cancel:run_code_ready",
-   "protects": "Cancel starts only when the game has unpacked all of its code, so nothing it needs is lost for the session, and a missing check spot does not hold it up.",
+   "id": "CombatFlow:run_code_ready",
+   "protects": "Combat Flow starts only when the game has unpacked all of its code, so nothing it needs is lost for the session, and a missing check spot does not hold it up.",
    "cmd": [
     "{py}",
     "-I",
-    "mod/cancel/tests/run_code_ready.py"
+    "mod/combatflow/tests/run_code_ready.py"
    ],
    "watch": [
     "mod/shared/code_ready.h",
@@ -2491,7 +2596,7 @@
     "mod/shared/code_settle.h",
     "mod/shared/tests/"
    ],
-   "module": "cancel",
+   "module": "combatflow",
    "pattern": true,
    "est": 45
   },
@@ -3218,7 +3323,7 @@
     "mod/playerlog/",
     "mod/tokoyamiwatch/",
     "mod/artsproficiency/",
-    "mod/extraweapons/",
+    "mod/combatflow/",
     "mod/combatcolors/",
     "mod/dpsmeter/",
     "mod/framemeter/",
@@ -3321,7 +3426,6 @@
    "watch": [
     "launcher/forge-core/",
     "launcher/forge-core-tests/",
-    "launcher/shrine/catalog.json",
     "mod/"
    ],
    "timeout": 600,

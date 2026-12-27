@@ -58,6 +58,7 @@ static void TestShown() {  // made-up overlay-status.txt files
     };
     for (const Case& c : k) {
         const Shown s = ParseShown(c.text);
+        CHECK(s.stale == (strstr(c.why, "game update") != nullptr));
         CHECK(s.outfits == c.outfits && s.bodies == c.bodies && (c.why[0] ? strstr(s.why, c.why) != nullptr : !s.why[0]));
         if (g_fail) std::printf("  case %d: %d %d \"%s\"\n", (int)(&c - k), s.outfits, s.bodies, s.why);
     }

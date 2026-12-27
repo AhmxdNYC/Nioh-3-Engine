@@ -28,7 +28,7 @@ Related reading already in this repo: [README.md](../../README.md), [CONTRIBUTIN
 | `Nioh3Menu` | `mod/tools/menu/`, `mod/overlay/` | The mod menu, which hosts the other mods' pages, and the overlay. |
 | `Nioh3CamKiProbe` | `mod/Nioh3CamKiProbe/src/probe.cpp` | Camera hook (distance, lens, offsets, soul-form vertical follow). |
 
-Training exports a C API (`Nioh3Training_FightNow`, `_FightNowChr`, `_CanSummon`, `_SetMoveAllowed`, `_SetMoveRepeat`, `_DespawnSlot`, `_SlotChr`, ...) that Boss Rematch calls. Boss Rematch reads Training's generated move data through `Nioh3Training_AutoMoves`. New work should follow that split: native game code lives in a mod with its hooks and sites in `rvas.json`, UI lives in Boss Rematch's menu pages (`mod/bossrush/src/*_menu.h`, `mod/settings/catalog.json`).
+Training exports a C API (`Nioh3Training_CanSummon`, `_SetMoveAllowed`, `_SetMoveRepeat`, `_DespawnSlot`, `_SlotChr`, ...) that Boss Rematch calls. Boss Rematch reads Training's generated move data through `Nioh3Training_AutoMoves`. New work should follow that split: native game code lives in a mod with its hooks and sites in `rvas.json`, UI lives in Boss Rematch's menu pages (`mod/bossrush/src/*_menu.h`, `mod/settings/catalog.json`).
 
 They are DLLs that `Nioh3Engine.asi` loads. Hooks are inline 12-byte `movabs rax; jmp rax` patches with a trampoline published before the live patch (see the comment at the top of `training.c`), or IAT slot patches. Every site is byte-checked against a pattern first and refuses to install on mismatch.
 

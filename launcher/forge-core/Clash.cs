@@ -35,7 +35,7 @@ namespace Shrine {
         internal static readonly HashSet<string> LoaderNames = new HashSet<string>(
             ProxyNames.Concat(ProxyNames.Select(n => Path.GetFileNameWithoutExtension(n) + "Hooked.dll")), StringComparer.OrdinalIgnoreCase);
         // Someone else's mod that changes the same thing in the game as one of ours: its file, our mod. Ours does nothing while both are on.
-        static readonly string[][] SameJob = new[] { new[] { "cancel.asi", "Cancel" } };
+        static readonly string[][] SameJob = new[] { new[] { "cancel.asi", "CombatFlow" } };
         static readonly string[] AsiDirs = new[] { "", "scripts", "plugins", "update" };
         static readonly Regex RenoDxDlssNr = new Regex(@"^renodx[-_]dlss[-_]nr\.addon(?:64)?$", RegexOptions.IgnoreCase);
 

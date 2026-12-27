@@ -172,7 +172,7 @@ public class InstallTests {
         string dir = forge.Game.At(Path.Combine("Mods", "ComboTrials"));
         Directory.CreateDirectory(dir);
         File.WriteAllBytes(Path.Combine(dir, "Nioh3ComboTrials.dll"), new byte[90_000]);
-        File.WriteAllText(Path.Combine(dir, "manifest.ini"), "[Mod]\nName=ComboTrials\nDll=Nioh3ComboTrials.dll\nDisplayName=Combo Trials\nDescription=Record a combo and play it back step by step: too early, too late and wrong moves are shown. A trial is a small file you can share\n");
+        File.WriteAllText(Path.Combine(dir, "manifest.ini"), "[Mod]\nName=ComboTrials\nDll=Nioh3ComboTrials.dll\nDisplayName=Combo Trials\nDescription=A made-up text\n");
         forge.Mods.Refresh();
         Setup.Settle();
         forge.OpenAll();

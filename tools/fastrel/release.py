@@ -195,6 +195,7 @@ def run(o) -> int:
     source_gate()
     info, jobs = fastrel.plan(base, o.full, forge=True)  # Mod Forge is rebuilt (build.ps1 -Verify) for every release
     fastrel.show_plan(info, jobs)
+    subprocess.run([sys.executable, "-I", str(ROOT / "release/gen_modules.py"), "--ship-diff", prev_tag], check=True)  # a wrong file is seen here
     forge = info["forge"]
     upd = [f for f in info["changed"] if f in UPDATER_EXE_INPUTS]
     if upd and not o.updater_exe:

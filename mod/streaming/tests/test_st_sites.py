@@ -13,6 +13,7 @@ r"""test_st_sites.py - Streaming finds its places in the game by itself, on both
 Raw offset == RVA in the dumps. Skips (exit 0) without them."""
 import json
 import mmap
+import os
 import pathlib
 import re
 import struct
@@ -24,6 +25,9 @@ DUMPS = {
     "3.00.02": pathlib.Path(a[0] if a else r"D:\nioh3-re\exe-dlc2-30002\Nioh3.dump.exe"),
     "3.00.01": pathlib.Path(a[1] if len(a) > 1 else r"D:\nioh3-re\exe-dlc2-day1\Nioh3.dump.exe"),
 }
+NEWEST = pathlib.Path(os.environ.get("NIOH3_DUMP_30101") or r"D:\nioh3-re\exe-dlc3-30101\Nioh3.dump.exe")
+if NEWEST.exists():
+    DUMPS["3.01.01"] = NEWEST
 RVAS = json.loads((ST / "rvas.json").read_text(encoding="utf-8"))["rvas"]
 SITES = json.loads((ST / "sites.json").read_text(encoding="utf-8"))
 ENGINE = json.loads((ST.parent / "Nioh3EngineFix" / "patches.json").read_text(encoding="utf-8"))

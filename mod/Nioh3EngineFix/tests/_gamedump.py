@@ -26,6 +26,7 @@ USUAL = {
     "NIOH3_DUMP_30001": [pathlib.Path(r"D:\nioh3-re\exe-dlc2-day1\Nioh3.dump.exe")],
     "NIOH3_DUMP_202": [REPO / "re" / "Nioh3.dump.exe", pathlib.Path(r"D:\nioh3-re\exe-baseline-pre-dlc2-e22c4a63\Nioh3.dump.exe")],
 }
+USUAL["NIOH3_DUMP_30101"].append(pathlib.Path(r"D:\nioh3-re\exe-dlc3-30101\Nioh3.dump.exe"))
 
 
 def pattern_re(pattern):
@@ -137,7 +138,7 @@ def dumps(args=()):
     if gone:
         sys.exit("FAILED: no such dump: " + ", ".join(gone))
     if not paths:
-        print("SKIP: dumps not found (set NIOH3_DUMP_30002 / NIOH3_DUMP_30001 / NIOH3_DUMP_202)")
+        print("SKIP: dumps not found (set NIOH3_DUMP_30101 / NIOH3_DUMP_30002 / NIOH3_DUMP_30001 / NIOH3_DUMP_202)")
         return []  # the test goes on: its other checks still count
     out = [Image(p) for p in paths]
     print("dumps: " + ", ".join(i.version for i in out) + "".join(f"; {v} not here" for v in VERSIONS.values() if v not in {i.version for i in out}))

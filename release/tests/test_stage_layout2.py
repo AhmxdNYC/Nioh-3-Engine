@@ -38,7 +38,7 @@ class StageLayout2(unittest.TestCase):
             p = self.root / "built" / rel
             p.parent.mkdir(parents=True, exist_ok=True)
             if rel.endswith("Nioh3SoulCores.dll"):
-                data = b"SoulCoreForms Nioh3SoulCores_CcGet sc"
+                data = b"SoulCoreForms Crouch cancel%s sc"
             else:
                 data = b"built " + rel.encode()
             p.write_bytes(data)
@@ -178,11 +178,11 @@ class StageLayout2(unittest.TestCase):
         del src["Mods/EnemyAI/Nioh3EnemyAI.dll"]
         with self.assertRaisesRegex(ValueError, "missing: Mods/EnemyAI"):
             st.collect(sources=src)
-        self.src["Mods/SoulCores/Nioh3SoulCores.dll"].write_bytes(b"no forms Nioh3SoulCores_CcGet")
+        self.src["Mods/SoulCores/Nioh3SoulCores.dll"].write_bytes(b"no forms Crouch cancel%s")
         with self.assertRaisesRegex(ValueError, "Nioh3SoulCores.dll has no SoulCoreForms"):
             st.collect(sources=self.src)
         self.src["Mods/SoulCores/Nioh3SoulCores.dll"].write_bytes(b"SoulCoreForms, no crouch cancel")
-        with self.assertRaisesRegex(ValueError, "Nioh3SoulCores_CcGet"):
+        with self.assertRaisesRegex(ValueError, "no crouch cancel trainer"):
             st.collect(sources=self.src)
 
     def test_refuses_non_empty_out(self):

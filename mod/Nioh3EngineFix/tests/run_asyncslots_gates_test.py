@@ -12,7 +12,7 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from _harness import ROOT, msvc_prefix  # noqa: E402
 
-dumps = sys.argv[1:] or [r"D:\nioh3-re\exe-dlc2-30002\Nioh3.dump.exe", r"D:\nioh3-re\exe-dlc2-day1\Nioh3.dump.exe"]
+dumps = sys.argv[1:] or [r"D:\nioh3-re\exe-dlc3-30101\Nioh3.dump.exe", r"D:\nioh3-re\exe-dlc2-30002\Nioh3.dump.exe", r"D:\nioh3-re\exe-dlc2-day1\Nioh3.dump.exe"]
 have = [d for d in dumps if pathlib.Path(d).exists()]
 if not have:
     print("SKIP: dumps not found (%s)" % ", ".join(dumps))

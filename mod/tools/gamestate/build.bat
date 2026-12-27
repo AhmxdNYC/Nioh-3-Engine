@@ -19,6 +19,6 @@ py -m ziglang cc -target x86_64-windows-gnu -fms-extensions -Wall "%~dp0tests\ga
 rem the game dumps for the tests: NIOH3_DUMPS (a dump missing there fails), or \nioh3-re on this drive (missing: "SKIPPED: ..."), common\tests\dump_file.h
 set "DUMP_DIR=%NIOH3_DUMPS%"
 if not defined DUMP_DIR set "DUMP_DIR=%~d0\nioh3-re"
-"%~dp0build\gamestate_harness.exe" "%~dp0build\Nioh3GameState.dll" "%DUMP_DIR%\exe-dlc2-30002\Nioh3.dump.exe" "%DUMP_DIR%\exe-dlc2-day1\Nioh3.dump.exe" "%DUMP_DIR%\exe-baseline-pre-dlc2-e22c4a63\Nioh3.dump.exe" || (echo ERROR: gamestate_harness failed & exit /b 1)
+"%~dp0build\gamestate_harness.exe" "%~dp0build\Nioh3GameState.dll" "%DUMP_DIR%\exe-dlc3-30101\Nioh3.dump.exe" "%DUMP_DIR%\exe-dlc2-30002\Nioh3.dump.exe" "%DUMP_DIR%\exe-dlc2-day1\Nioh3.dump.exe" "%DUMP_DIR%\exe-baseline-pre-dlc2-e22c4a63\Nioh3.dump.exe" || (echo ERROR: gamestate_harness failed & exit /b 1)
 echo built %~dp0build\Nioh3GameState.dll
 exit /b 0

@@ -247,15 +247,6 @@ static DWORD WINAPI AgSaveThread(LPVOID p) {
     WritePrivateProfileStringA(0, 0, 0, ini); return 0;
 }
 N3T_API int Nioh3Training_GetBossAggro(void) { return g_cfg_aggro; }
-// on = 1 / 0, persist = save [Training] BossAggro. Returns the new value.
-N3T_API int Nioh3Training_SetBossAggro(int on, int persist) {  // every boss + the default for new ones (old menu / command)
-    g_cfg_aggro = on != 0;
-    for (int s = 0; s < N3T_SLOTS; ++s) InterlockedExchange(&g_slot_aggro[s], g_cfg_aggro);
-    InterlockedExchange(&g_ag_logs, 0);
-    Log("AGGRO %s (range %d cm)%s", g_cfg_aggro ? "ON: Training bosses with their AI on keep the player as target and close in" : "OFF", g_cfg_aggro_range, persist ? " (saved to ini)" : "");
-    if (persist) { HANDLE t = CreateThread(0, 0, AgSaveThread, 0, 0, 0); if (t) CloseHandle(t); }
-    return g_cfg_aggro;
-}
 // user #14309: per boss. -1 = empty slot. Set: on 1 / 0; the value is also saved as the default for the next boss ([Training] BossAggro).
 N3T_API int Nioh3Training_GetSlotAggro(int s) { return SlotAlive(s) ? (int)(g_slot_aggro[s] != 0) : -1; }
 N3T_API int Nioh3Training_SetSlotAggro(int s, int on) {
@@ -288,7 +279,7 @@ static float AgFacePlayer(const float* bp, float fallback) {
 }
 // 1 = queued (a session boss with a spawn point or a summoned boss exists), 0 = nothing to put back. g_ag_reset_req: bit 31 = every boss,
 // bit s = only Boss <s> (user #14309, Nioh3Training_ResetSlotPos).
-N3T_API int Nioh3Training_ResetBossPos(void) {
+static int Nioh3Training_ResetBossPos(void) {
     int ok = g_tr.active && g_tr.hasStart && g_bm.active;
     for (int s = 0; s < N3T_SLOTS; ++s) ok |= SlotAlive(s) && g_slot_sp_ok[s];
     if (ok) InterlockedOr(&g_ag_reset_req, (LONG)0x80000000);

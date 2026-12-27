@@ -79,7 +79,7 @@ rmdir /s /q %SR%\plugins
 (echo [Mods])> %SR%\Nioh3Engine.ini
 rem made-up mods dropped into Mods\ and Performance\: loaded by their manifest alone (their Mods page rows: release/tests/test_mods_list.py)
 %SR%\loader_smoke.exe drop build\stub_plugin.dll || exit /b 1
-rmdir /s /q %SR%\Performance\DropPerf %SR%\Mods\DropMod %SR%\Mods\DropLive %SR%\Mods\DropOff %SR%\Mods\DropClean %SR%\Mods\DropNeeds %SR%\Mods\DropPlug %SR%\Mods\DropPlug2
+rmdir /s /q %SR%\Performance\DropPerf %SR%\Mods\DropMod %SR%\Mods\DropLive %SR%\Mods\DropOff %SR%\Mods\DropClean %SR%\Mods\DropNeeds %SR%\Mods\DropPlug %SR%\Mods\DropPlug2 %SR%\Mods\CombatFlow %SR%\Mods\ExtraWeapons
 del /q %SR%\Mods\Weather\manifest.ini
 (echo [Mods])> %SR%\Nioh3Engine.ini
 rem a made-up pair of mods with one Combo= line and one N3ComboBind call: a row in Core's list and a live switch; the same with the Mod Combos

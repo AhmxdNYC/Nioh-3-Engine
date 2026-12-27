@@ -564,8 +564,8 @@
   {
    "rva": "0x45CE8A0",
    "kind": "global",
-   "pattern": "88 05 ?? ?? ?? ?? 0F B6 05 ?? ?? ??",
-   "offset": 0,
+   "pattern": "48 89 44 24 28 0F 1F 40 00 48 8B CB E8 ?? ?? ?? ?? 88 05 ?? ?? ?? ??",
+   "offset": 17,
    "anchor": "0x418F68",
    "disp_off": 2,
    "insn_len": 6,

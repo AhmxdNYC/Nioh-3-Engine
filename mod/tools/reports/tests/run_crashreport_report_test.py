@@ -26,7 +26,7 @@ LIBS = "kernel32.lib user32.lib shell32.lib ole32.lib dxgi.lib psapi.lib version
 SETTINGS_OF = {"tools/reports": "Nioh3Reports", "Nioh3EngineFix": "Nioh3EngineFix", "Nioh3Training": "Nioh3Training", "bossrush": "Nioh3BossRush",
                "framepacing": "Nioh3FramePacing", "diagnostics": "Nioh3Diagnostics", "streaming": "Nioh3Streaming",
                "fpsshader": "Nioh3FpsShaders", "soulcores": "Nioh3SoulCores", "stylemeter": "Nioh3StyleMeter", "dpsmeter": "Nioh3DpsMeter",
-               "framemeter": "Nioh3FrameMeter", "extraweapons": "Nioh3ExtraWeapons", "artsproficiency": "Nioh3ArtsProficiency",
+               "framemeter": "Nioh3FrameMeter", "combatflow": "Nioh3CombatFlow", "artsproficiency": "Nioh3ArtsProficiency",
                "playerlog": "Nioh3PlayerLog", "saves": "Nioh3Saves"}
 
 

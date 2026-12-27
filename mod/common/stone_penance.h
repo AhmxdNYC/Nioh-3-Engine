@@ -5,6 +5,15 @@
 // record) and the "greater pain" option caps at 5 / 7 / 9 by kind (fn 241E130). Applying the Stone at a shrine restarts Penitence
 // (fn 23FD014 clears the block). This file decides what the row may set; nothing here touches the game.
 #pragma once
+#include <stdint.h>
+
+// The numbers above are those of 3.00.x (3.01.01: all + 0x10): the mod reads its own out of the game's code (stone_penance_read.h).
+typedef struct { uint32_t on, kind, cur, pen, made, record; } SopOff;  // where the state keeps them; 0 = not known
+// Every field known, and laid out as on every version so far: one block of 0x18 bytes in this order, the records behind it.
+static int SopOffOk(const SopOff* o) {
+    return o->on && o->kind == o->on + 1 && o->cur > o->kind && o->pen > o->cur && o->made > o->pen && o->made < o->on + 0x18
+        && !(o->cur & 3) && !(o->pen & 3) && o->record > o->on + 0x18 && !(o->record & 3);
+}
 
 #define SOP_OFF (-1)
 #define SOP_KINDS 3  // index 0 Shogun (kind 2), 1 Enlightened (kind 3), 2 Nioh (kind 4)

@@ -181,6 +181,25 @@ inline BuildEval EvalBuild(const Run& r, const SimBody& b, const StyleProfile& s
     if (cls.fx == kFxDodgeGivesUse) toolRefillMult += 0.50 * std::min(1.5, skill * 0.6);  // Empty Sleeve: Ninja evades refund tool uses
     if (cls.fx == kFxHitsGiveUse) talRefillMult += 0.55;              // Ink and Steel: every 12th hit refunds a talisman use
 
+    // 3B. The starting power and his most Ki. The shares of the hits are a guess; who has a power leans towards it
+    e.ki *= std::sqrt(KiNow(r) / 100.0);
+    if (r.power >= 0) {
+        const double up = PowerUp(r.power, r.powerRank) / 100.0, down = 1.0 - PowerAt(r.power).down / 100.0; const auto mix = [&](double share) { return share * (1.0 + up) + (1.0 - share) * down; };
+        switch (r.power) {
+            case kPwArts:   e.dmg *= mix(std::min(0.75, sp.artShare + 0.10)); break;
+            case kPwSwap:   e.dmg *= mix(0.12 + 0.25 * sp.swapRate); break;
+            case kPwStrong: e.dmg *= 0.42 * (1.0 + up) + 0.40 * down + 0.18; break;
+            case kPwFirst:  e.dmg *= mix(boss ? 0.02 : 0.15); break;
+            case kPwCrowd:  e.dmg *= boss ? down : 1.0 + up * 2.6; break;
+            case kPwEdge:   e.dmg *= mix(0.32); break;
+            case kPwThrown: e.dmg *= mix(0.16 + 0.35 * std::max(sp.toolUse, sp.talismanUse)); break;
+            case kPwAllOut: e.dmg *= 1.0 + up; break;
+            case kPwKillHeal: e.healPerKill += up * 100.0; break;
+            default: break;
+        }
+        e.def *= 100.0 / PowerTaken(r.power, r.powerRank);
+    }
+
     // 4. Weapon Traits on carried weapons
     int traitCount = 0;
     for (int k = 0; k < 4; ++k) {
@@ -819,7 +838,15 @@ inline int OfferGoalAffinity(const Run& r, const Offer& o, int goal) {
     const bool isWepReforge = id >= kOffReforge && id < kOffArmReforge;
     const bool isArmReforge = id >= kOffArmReforge && id < kOffSupply;
     const bool isReforge = isWepReforge || isArmReforge;
-    const bool isSupply = id >= kOffSupply;
+    const bool isSupply = id >= kOffSupply && !BigIs(id);
+    if (BigIs(id)) {  // the big ones of the first rooms
+        const int b = id - kOffBig;
+        if (b < kBigArmour) return goal == kGoalGear ? 100 : goal == kGoalOneWeapon && b < 2 ? 75 : 20;
+        if (b == kBigArmour) return goal == kGoalGear || goal == kGoalTank ? 95 : 20;
+        if (b == kBigKi) return goal == kGoalKi ? 100 : 20;
+        if (b == kBigElixir) return goal == kGoalHealth ? 60 : 10;
+        return b == kBigPower ? 40 : 15;
+    }
     const Def d = (id >= 0 && id < kDefs) ? DefAt(id) : Def{};
     const char* k = (id >= 0 && id < kDefs) ? d.key : "";
     auto isKey = [&](const char* s) { return k[0] && std::strcmp(k, s) == 0; };

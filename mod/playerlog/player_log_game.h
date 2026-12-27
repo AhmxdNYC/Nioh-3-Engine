@@ -34,7 +34,7 @@
 //   HITSTOP  start  act 0x61D7  speed 0.30  | fps 80  tier 120  VRR armed 1  HitStopFix 1
 //   HITSTOP  end    act 0x61D7  real 111 ms  frames 9  speed 0.30  | fps 80  tier 120  VRR armed 1  HitStopFix 1  k 1.50
 //   real ms = last normal frame before -> last slow frame (QPC), the same measure as the pc2 A/B poller. act = ACT id at the start.
-//   fps = last 1 s clock window, tier / armed / HitStopFix / k (drain scale) from EngineFix Nioh3EngineFix_HitStopInfo ("-" = EngineFix published no ef.* keys).
+//   fps = last 1 s clock window, tier / armed / HitStopFix / k (drain scale) from EngineFix ("-" = EngineFix published no ef.* keys).
 //   Rate limit: at most 8 episodes logged per second; the next logged start says how many were skipped.
 #ifndef N3_PLAYER_LOG_H
 #define N3_PLAYER_LOG_H
@@ -334,24 +334,6 @@ static void PlClock(DWORD now) {
     g_pl_loadN = 0; g_pl_pauseN = 0;
     PlLine(now, "CLK", "wall %.0f ms  game %.0f ms  ratio %.2f  eng %.0f ms %.2f  fps %d  dtfps %d  worst %.1f ms%s",
            l.wall, l.game, l.ratio, l.eng, l.engRatio, l.fps, g_pl_dtfps, l.worst, x);
-}
-// human #128100: the mod menu 'Player log' row (Settings > Game) turns both [Record] keys on/off together and saves them.
-// Get: 1 = both on, 0 = both off, 2 = mixed (one key set by hand in the ini), -1 = ini path not read yet.
-static int PlayerLogGet(void) {
-    if (!g_pl_ini[0]) return -1;
-    return (g_cfg_plog && g_cfg_pclk) ? 1 : (!g_cfg_plog && !g_cfg_pclk) ? 0 : 2;
-}
-// on: 1 = both on, 0 = both off, -1 = flip (mixed counts as off -> both on). Applies at once (PlTick reads the flags every tick).
-static int PlayerLogSet(int on) {
-    if (!g_pl_ini[0]) return -1;
-    if (on < 0) on = PlayerLogGet() != 1;
-    on = on ? 1 : 0;
-    WritePrivateProfileStringA("Record", "PlayerLog", on ? "1" : "0", g_pl_ini);
-    WritePrivateProfileStringA("Record", "PlayerClock", on ? "1" : "0", g_pl_ini);
-    g_cfg_plog = on; g_cfg_pclk = on;
-    if (!on) PlwFlush();
-    Log("PLAYERLOG (#128100): menu Player log %s - [Record] PlayerLog %d PlayerClock %d saved", on ? "ON" : "OFF", on, on);
-    return on;
 }
 static __attribute__((noinline)) void PlTick(void) {
     if ((!g_cfg_plog && !g_cfg_pclk) || !PlOpen()) return;

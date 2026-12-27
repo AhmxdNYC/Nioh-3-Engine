@@ -107,7 +107,7 @@ static int TpPublish(void) {
         // version 4 (C2): the native Fight now request is the tool's; Training's native entry owns the destination when it armed it
         // (XwBusy / XaoSkip / XwActive / XwClaimed / XEarly / AreaObjDetail / DrReady stay 0: the cross-world path is the tool's own)
         h.NativeEntryRoute = Nioh3Training_NativeEntryRoute; h.NativeEntryResult = Nioh3Training_NativeEntryResult;
-        // version 5: the service's preload() runs Training's part (Nioh3Training_Preload's nearby boss models; the tool does the prewarm)
+        // version 5: the service's preload() runs Training's part (the nearby boss models; the tool does the prewarm)
         h.Preload = TpHostPreload; h.PracticeNext = Nioh3Training_SetPracticeNext;
         h.ScrollCover = TrScrollCover;  // version 8: a Picture Scroll trip's loading screen (the service's scroll_cover)
         h.MissionExit = TpHostMissionExit; h.EndReady = TpHostEndReady; h.GateSpot = TpHostGateSpot;  // version 9: the Return object (training_gate.h)

@@ -78,6 +78,7 @@ static void ApFxFade(uint8_t* group, uint8_t* particle) { if (*(void**)(group + 
 #include "ap_kp_color.h"  // the Ki Pulse colours
 #include "cc_martial.h"  // is it a martial art
 #include "cc_spirit.h"  // is it a Guardian Spirit attack
+#include "cc_talisman.h"  // is it one of a talisman
 #include "cc_look_game.h"  // how long, how big, how thick
 #include "cc_outline.h"  // the same effect once more, bigger, in another colour
 static void ApFxPaint(uint8_t* group, uint8_t* particle) { ApFxFade(group, particle); ApFxTint(group, particle); }
@@ -87,12 +88,12 @@ static void KpcPaintSlash(int k, uint8_t* group, uint8_t* particle) {  // while 
 static void KpcPaintSamurai(uint8_t* group, uint8_t* particle) { KpcPaintSlash(KPC_SLASH, group, particle); }
 static void KpcPaintNinja(uint8_t* group, uint8_t* particle) { KpcPaintSlash(KPC_SLASH_NINJA, group, particle); }
 static void ApFxPaintAp(uint8_t* group, uint8_t* particle) { ApFxFade(group, particle); if (g_fx_ap) ApFxTint(group, particle); }  // until AP ends
-static int ApFxIsPaint(const void* f) { return f == (const void*)ApFxPaint || f == (const void*)ApFxPaintAp || f == (const void*)KpcPaintNormal || f == (const void*)KpcPaintPerfect || f == (const void*)KpcPaintWave || f == (const void*)KpcPaintMartial || f == (const void*)KpcPaintHand || f == (const void*)KpcPaintSpirit || f == (const void*)KpcPaintSamurai || f == (const void*)KpcPaintNinja || CcOlIs(f); }
+static int ApFxIsPaint(const void* f) { return f == (const void*)ApFxPaint || f == (const void*)ApFxPaintAp || f == (const void*)KpcPaintNormal || f == (const void*)KpcPaintPerfect || f == (const void*)KpcPaintWave || f == (const void*)KpcPaintMartial || f == (const void*)KpcPaintHand || f == (const void*)KpcPaintSpirit || f == (const void*)KpcPaintTalisman || f == (const void*)KpcPaintSamurai || f == (const void*)KpcPaintNinja || CcOlIs(f); }
 static uint32_t ApFxShade(const void* paint) {  // the colour a painter paints with now
     if (CcOlIs(paint)) return CcOlC(CcOlIs(paint) - 1);
     if (paint == (const void*)KpcPaintSamurai || paint == (const void*)KpcPaintNinja)
         return g_fx_ap && FxC() ? FxC() : KpcC(paint == (const void*)KpcPaintNinja ? KPC_SLASH_NINJA : KPC_SLASH);
-    return paint == (const void*)KpcPaintNormal ? KpcC(KPC_NORMAL) : paint == (const void*)KpcPaintPerfect ? KpcC(KPC_PERFECT) : paint == (const void*)KpcPaintWave ? KpcC(KPC_WAVE) : paint == (const void*)KpcPaintMartial ? KpcC(KPC_MARTIAL) : paint == (const void*)KpcPaintHand ? KpcC(KPC_HAND) : paint == (const void*)KpcPaintSpirit ? KpcC(KPC_SPIRIT) : paint ? FxC() : 0;
+    return paint == (const void*)KpcPaintNormal ? KpcC(KPC_NORMAL) : paint == (const void*)KpcPaintPerfect ? KpcC(KPC_PERFECT) : paint == (const void*)KpcPaintWave ? KpcC(KPC_WAVE) : paint == (const void*)KpcPaintMartial ? KpcC(KPC_MARTIAL) : paint == (const void*)KpcPaintHand ? KpcC(KPC_HAND) : paint == (const void*)KpcPaintSpirit ? KpcC(KPC_SPIRIT) : paint == (const void*)KpcPaintTalisman ? KpcC(KPC_TALISMAN) : paint ? FxC() : 0;
 }
 static int ApFxLoose(uint8_t* g, void* paint, const ApSrcBlock* b) { return EfxLoose(g_fx_types, g, paint, ApFxIsPaint(*(void**)(g + 0x180)), b); }
 // One group: where its colour comes from, and ours put there. hooked = the game's per-particle call is in it (ours now).
@@ -203,16 +204,18 @@ static void ApFxSetupAt(uint8_t* rec, const uint8_t* at) {  // any game thread; 
             const uint32_t handle = *(const uint32_t*)(rec + 0x64); const int hand = !ours && e.id == 11815 && (t_hg || (handle && (handle == (uint32_t)g_hg_run[0] || handle == (uint32_t)g_hg_run[1])));
             if (hand) { ours = KpcC(KPC_HAND) ? (void*)KpcPaintHand : 0; look = CcLookFor(part = KPC_HAND, e.id); }
             void* const by = ApFxPainter(e.id, me); const int kin = ApFxNear(e.id);
-            if (!ours && !hand && (by || kin || g_fx_log || (g_ma_on && ApFxMartial(e.id)) || (g_sp_on && ApFxSpirit(e.id, 1)) || CcLookTouches(e.id))) {
+            if (!ours && !hand && (by || kin || g_fx_log || (g_ma_on && ApFxMartial(e.id)) || (g_sp_on && ApFxSpirit(e.id, 1)) || g_ta_on || CcLookTouches(e.id))) {
                 const int mine = ApFxMine(e.owner, me, &e.master, &e.kind);
                 if (mine && g_rb_color && ApFxSlash(e.id)) InterlockedExchange(&g_rb_swing, 1);
-                const int spirit = CcSpOf(e.id, handle, me, e.owner, e.kind, e.master, mine, GetTickCount());
+                int talisman = CcTaOf(e.id, me, e.owner, e.kind, 1, GetTickCount());  // what it throws: also when its maker is a thing itself (mine = 0)
+                const int spirit = !talisman && CcSpOf(e.id, handle, me, e.owner, e.kind, e.master, mine, GetTickCount());
                 if (spirit) { ours = KpcC(KPC_SPIRIT) ? (void*)KpcPaintSpirit : mine ? KpcPainter(e.id, me, by, GetTickCount()) : 0; if (g_lk_any || g_ol_any) look = CcLookFor(part = KPC_SPIRIT, e.id); plain = CcSpBody(e.id); }
-                else if (mine) {
-                    const int art = CcMaOf(e.id, handle, me, e.owner != me, GetTickCount());
-                    ours = art && KpcC(KPC_MARTIAL) ? (void*)KpcPaintMartial : KpcPainter(e.id, me, by, GetTickCount());
+                else if (mine && !talisman) {
+                    const int art = CcMaOf(e.id, handle, me, e.owner != me, GetTickCount()); if (!art) talisman = CcTaOf(e.id, me, e.owner, e.kind, 0, GetTickCount());
+                    if (!talisman) ours = art && KpcC(KPC_MARTIAL) ? (void*)KpcPaintMartial : KpcPainter(e.id, me, by, GetTickCount());
                     if (g_lk_any || g_ol_any) look = CcLookFor(part = art ? KPC_MARTIAL : CcLookPart(e.id, me, GetTickCount()), e.id);
                 }
+                if (talisman) { ours = KpcC(KPC_TALISMAN) ? (void*)KpcPaintTalisman : mine ? KpcPainter(e.id, me, by, GetTickCount()) : 0; if (g_lk_any || g_ol_any) look = CcLookFor(part = KPC_TALISMAN, e.id); plain = talisman == CCTA_GLOW; }
                 if (kin && mine && !by && (FxC() || g_fx_log) && ApFxGaugeFull(me)) ApFxOther(e.id);
             }
             if (ours && !(*(const float*)(rec + 0x88) > 0.f) && !(*(const float*)(rec + 0x8C) > 0.f)) { memcpy(e.fade, rec + 0x88, 8); *(float*)(rec + 0x8C) = 1.f; lent = 1; }
@@ -346,8 +349,10 @@ static void ApFxLoad(void) {
     const int rainbow = g_rb_rank && GetPrivateProfileIntA("StyleGlow", "Rainbow", 0, f) != 0;
     if (rainbow || KpcRead(f, KPC_SLASH) || KpcRead(f, KPC_SLASH_NINJA) || CcLookRead(f, KPC_SLASH) || CcLookRead(f, KPC_SLASH_NINJA) || CcOlWant(f) || CcAiWant(f)) CcModeFind();
     CcAiLoad(f, first, rainbow); CcBoLoad(f);
-    const int art = KpcRead(f, KPC_MARTIAL) || CcLookRead(f, KPC_MARTIAL) || CcOlSize(f, CCOL_MARTIAL), spirit = KpcRead(f, KPC_SPIRIT) || CcLookRead(f, KPC_SPIRIT) || CcOlSize(f, CCOL_SPIRIT); if (art || spirit) CcMaFind();
-    InterlockedExchange(&g_ma_on, art); InterlockedExchange(&g_sp_on, spirit);
+    const int art = KpcRead(f, KPC_MARTIAL) || CcLookRead(f, KPC_MARTIAL) || CcOlSize(f, CCOL_MARTIAL), spirit = KpcRead(f, KPC_SPIRIT) || CcLookRead(f, KPC_SPIRIT) || CcOlSize(f, CCOL_SPIRIT), talisman = KpcRead(f, KPC_TALISMAN) || CcLookRead(f, KPC_TALISMAN) || CcOlSize(f, CCOL_TALISMAN);
+    if (art || spirit) CcMaFind();
+    if (talisman) CcTaFind();
+    InterlockedExchange(&g_ma_on, art); InterlockedExchange(&g_sp_on, spirit); InterlockedExchange(&g_ta_on, talisman);
     if ((on || log || rainbow || KpcWant(f) || CcLookWant(f) || CcOlWant(f) || CcHgRead(f)) && !g_fx_state) ApFxHook();
     if (rainbow != (g_rb_on != 0)) Log("RAINBOW: %s", rainbow ? "on (from style rank S)" : "off");
     InterlockedExchange(&g_rb_on, rainbow);
@@ -369,13 +374,13 @@ static void ApFxTick(DWORD now) {  // game thread, every frame while the mod is 
         t = now; if (GetFileAttributesExA(g_cc_ini, GetFileExInfoStandard, &a)) w = a.ftLastWriteTime;
         if (!read || memcmp(&w, &seen, sizeof w)) { read = 1; seen = w; ApFxLoad(); }
     }
-    const uint64_t me = g_fx_color || g_fx_log || g_bo_want || g_bo_was || g_ma_on || g_sp_on || g_rb_on || g_rb_lit || g_rb_aura || g_rb_flashes || g_ol_ties || g_hg_want || g_hg_run[0] || g_hg_run[1] ? PlayerChar() : 0; int full = 0, filled = 0;
+    const uint64_t me = g_fx_color || g_fx_log || g_bo_want || g_bo_was || g_ma_on || g_sp_on || g_ta_on || g_rb_on || g_rb_lit || g_rb_aura || g_rb_flashes || g_ol_ties || g_hg_want || g_hg_run[0] || g_hg_run[1] ? PlayerChar() : 0; int full = 0, filled = 0;
     InterlockedExchange64(&g_fx_ap, ApFxApObj(me) ? (LONG64)me : 0);
     if (me) { __try { full = ApFxGaugeFull(me); filled = ApFxGaugeAny(me); } __except (EXCEPTION_EXECUTE_HANDLER) { full = filled = 0; } }
     const uint32_t had = FxC(); RbTick(me, g_rb_on != 0, now);  // first: all that follows uses its colour
     if (!had != !FxC()) ApFxGlowAgain();  // the rainbow came or went and no row is set: the game's own aura starts anew with or without our painter
     ApHudTick(me, full, filled, now);
-    ApGlowTick(me, FxC()); CcBoTick(me, 1); CcMaTick(me, now); CcSpTick(me, now); CcHgTick(me, 1, now);
+    ApGlowTick(me, FxC()); CcBoTick(me, 1); CcMaTick(me, now); CcSpTick(me, now); CcTaTick(me); CcHgTick(me, 1, now);
     if (g_fx_log) { ApFxLogTick(now); KplTick(now); ApWlTick(me, full, g_fx_ap != 0, now); }
     for (; g_fx_otherSaid < (int)(sizeof g_fx_other / sizeof g_fx_other[0]) && g_fx_other[g_fx_otherSaid]; ++g_fx_otherSaid)
         Log("ARTS PROFICIENCY KI COLOUR: effect %ld started with a full gauge before AP and is not in our list, it keeps the game's colour (FxIds= adds it)", g_fx_other[g_fx_otherSaid]);

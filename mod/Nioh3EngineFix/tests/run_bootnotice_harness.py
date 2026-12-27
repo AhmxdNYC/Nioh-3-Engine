@@ -54,7 +54,7 @@ src = (ROOT / "tests" / "bootnotice_harness.cpp").read_text(encoding="utf-8")
 FIELDS = {"seqAt": 0x1C35372, "site1": 0x1C35393, "site2": 0x1C353A2, "free": 0x310C18, "show": 0xE6DA30, "check": 0x1FE3D38, "saveMgr": 0x45C8480}
 builds = {m[1]: ([int(x, 16) for x in m[2].split(",")], bytes(int(x, 16) for x in re.findall(r"0x(\w\w)", m[3])))
           for m in re.finditer(r'\{"([\d.]+)", ((?:0x\w+, ){6}0x\w+),\s*\{([^}]*)\}\}', src)}
-check(set(builds) == {"2.02", "3.00.01", "3.00.02"}, "the harness no longer has the code of all three versions: %s" % sorted(builds))
+check(set(builds) == {"2.02", "3.00.01", "3.00.02", "3.01.01"}, "the harness no longer has the code of all four versions: %s" % sorted(builds))
 TEXT_ID = bytes.fromhex("F1ABC403")
 SHOW_LEN = 2974  # SystemMessageAdd
 for img in dumps(sys.argv[1:]):

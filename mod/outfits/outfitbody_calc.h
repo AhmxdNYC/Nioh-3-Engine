@@ -212,6 +212,14 @@ inline bool SelfConsistent(const Plan& p) {
         if (v[i] != p.rows[i].baked) return false;
     return true;
 }
+// The plan hides or shows something the game would not by itself (needs the overrides read in).
+inline bool Changes(const Plan& p) {
+    static uint32_t v[kMaxRows];
+    Compute(p, false, v);
+    for (int i = 0; i < p.nRows; ++i)
+        if (v[i] != p.rows[i].base) return true;
+    return false;
+}
 inline bool HasRows(const Skin& s) { return s.nOps > 0; }
 // The page's On / Off: what outfit k's rows hold without its own overrides (game, earlier outfits, the outfit's own mask).
 struct Auto {

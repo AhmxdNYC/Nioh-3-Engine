@@ -122,11 +122,10 @@ $env:QG_BUILD_NOWAIT = '1'            # see the env var table in section 4
 | DpsMeter | `mod\dpsmeter\build.bat` | zig | `build\Nioh3DpsMeter.dll` | `Mods\DpsMeter\Nioh3DpsMeter.dll` |
 | AttackNames | `mod\attacknames\build.bat` | zig | `build\Nioh3AttackNames.dll` | `Mods\AttackNames\Nioh3AttackNames.dll` |
 | ComboTrials | `mod\combotrials\build.bat` | zig | `build\Nioh3ComboTrials.dll` | `Mods\ComboTrials\Nioh3ComboTrials.dll` |
-| ExtraWeapons | `mod\extraweapons\build.bat` | zig | `build\Nioh3ExtraWeapons.dll` | `Mods\ExtraWeapons\Nioh3ExtraWeapons.dll` |
+| CombatFlow | `mod\combatflow\build.bat` | zig | `build\Nioh3CombatFlow.dll` | `Mods\CombatFlow\Nioh3CombatFlow.dll` |
 | ArtsProficiency | `mod\artsproficiency\build.bat` | zig | `build\Nioh3ArtsProficiency.dll` | `Mods\ArtsProficiency\Nioh3ArtsProficiency.dll` |
 | CombatColors | `mod\combatcolors\build.bat` | zig | `build\Nioh3CombatColors.dll` | `Mods\CombatColors\Nioh3CombatColors.dll` |
 | HeavierMovement | `mod\heaviermove\build.bat` | zig | `build\Nioh3HeavierMovement.dll` | `Mods\HeavierMovement\Nioh3HeavierMovement.dll` |
-| Cancel | `mod\cancel\build.bat` | zig | `build\Nioh3Cancel.dll` | `Mods\Cancel\Nioh3Cancel.dll` |
 | Training | `mod\Nioh3Training\build.bat` | zig | `Nioh3Training.asi` | `Mods\Training\Nioh3Training.dll` |
 | CamKi | `mod\Nioh3CamKiProbe\build.bat` | MSVC | `bin\Mods\CamKi\Nioh3CamKiProbe.dll` | `Mods\CamKi\Nioh3CamKiProbe.dll` |
 | Jumpscare | `mod\jumpscare\build.bat` | zig | `build\Nioh3Jumpscare.dll` | `Mods\Jumpscare\Nioh3Jumpscare.dll` |
@@ -179,7 +178,7 @@ git grep -l "hookchain.h" -- mod                       # who includes a header (
 | `mod\bossrush\one\**`, `mod\bossrush\**` (`rvas.json`, `sites.json`, ini, tsv) | Boss Rush. Exception: `bossrush\one\sc_menu_host.h` is also compiled into SoulCores. |
 | `mod\camki\**`, `mod\Nioh3CamKiProbe\**` | CamKiProbe |
 | `mod\n3engine\**` | Loader + Core |
-| `mod\Nioh3Training\src\**`, `mod\training\**` | Training, plus the zig mods that include that `training\` header (bossinsert, enemyai, stylemeter, dpsmeter, extraweapons, artsproficiency, playerlog, tokoyamiwatch, soulcores, depending on the file) |
+| `mod\Nioh3Training\src\**`, `mod\training\**` | Training, plus the zig mods that include that `training\` header (bossinsert, enemyai, stylemeter, dpsmeter, combatflow, artsproficiency, playerlog, tokoyamiwatch, soulcores, depending on the file) |
 | `mod\Nioh3Training\rvas.json` (then `py -I mod\Nioh3Training\tools\gen_rvas.py`) or anything in `mod\common\` | Training and **every zig mod** that includes `common\` (all 14 except colorfilters, which includes only `common\colorgrade_calc.h` / `own_ini_calc.h`) |
 | `mod\<x>\` of a zig mod (`weather`, `jumpscare`, ...) | that mod |
 | `mod\common\colorgrade_calc.h` | ColorFilters (its tests) and EngineFix (dxbcpatch_test fixtures) |

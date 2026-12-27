@@ -31,14 +31,24 @@ The window opens on "Full map": every module of this checkout and every link bet
 - **Grid**: a mod per row, a tool per column, a coloured cell with the number of links. "Combos" and "Other mods" count mods. A tool has a row of its
   own only while it has a bad or new link to another tool or Core. In "One module" the columns are the kinds of link.
 - **Web**: every line at once. In "One module" it is "Lists": what needs it on the left, what it needs on the right.
-- Switches: Tools, Core, Only combos and bad links, Names on links. A bad link and a red ring stay whatever is switched off. The choice is kept in a
+- "Show" opens the switches: Tools, Core, Only combos and bad links, Names on links. A bad link and a red ring stay whatever is switched off. The choice is kept in a
   browser cookie (`arch_look`), because the page has a new port at every start.
 - Click a combo to see what is behind it.
 
 "Mod to mod" has the pairs of mods that use each other, problems first, then the declared combos with what they give the player, then
 pairs linked without a combo. Tools (`Tool=1` in the manifest), menu pages, Core and shared code are not in it; "Full map" and "All links"
-have everything. Engine Fix's extra DLLs count as Engine Fix. The goal is that only declared combos are left there. Its second line counts every link from mod to mod and names them. "One module" has one
+have everything. Engine Fix's extra DLLs count as Engine Fix. The goal is that only declared combos are left there. Its second line counts the links from mod to mod; point at it to see every pair. "One module" has one
 module with its neighbours, and what happens when it is off.
+
+"Live" shows who works on what, in every checkout of this repo: a card per worker with its state, what it does now, the modules and the changed files. Under
+it are the tests it runs. "Full map", "Mod to mod" and "One module" in it show the same on a map; the marks with the names are on the normal maps too.
+Closed groups show their problems and active workers on the closed line. What is open is kept in cookies.
+
+- An agent says its name with a file in `.git/arch-pulse` of the main checkout: `worker`, `phase` (editing, building, testing, git), `module`, `worktree`, `detail`
+  ("Name: what it does now"), `role` (its goal), `ts`. It counts for a minute after `ts`. Without one, a checkout is shown under its branch.
+- Tests come from `.git/arch-pulse/tests`, one file per run: `run`, `pid`, `worktree`, `start` and `suites` (`id`, `name`, `script`, `state`, `start`, `end`,
+  `exit`). A failed suite stays until it runs again, at most two days. When the process is gone, what was running shows as stopped.
+- Builds, and tests without such a file, are read from the process list.
 
 In VS Code, "Architecture: watch links" (Terminal, Run Task) puts the warnings in the Problems panel. It starts with the folder
 once you allow automatic tasks.
@@ -61,7 +71,13 @@ once you allow automatic tasks.
 | manifest | `Uses=`, `Combo=`, `Requires=` | it names a real module; odd when no code needs it. A module on hold keeps them in `manifest.hold.ini`: same rules, read only while there is no `manifest.ini` |
 
 States: **undeclared**, **blocked** (from mod to mod, without the owner's yes) and **one end missing** (a reader without a writer) are problems. **Odd** is worth a look: a writer or an export
-nobody uses, a stale entry. **Cannot be resolved** is a name the source does not show; it is listed, never dropped.
+nobody uses, a stale entry. **Target unknown** is a name only the running game knows: one line per helper, with the modules that build it and every place; it is listed, never dropped.
+**Offered to others** is an export or a service no mod of ours uses, whose declaration says why it is there: `// offered to others: <what for>` behind it (for a
+service: behind the line of its ABI header that gives the name). It is no leave to use it: a mod of ours that does needs its declaration as always.
+
+A name that does not stand at the call is followed to where it comes from: constants, macros, tables, struct members, the arguments of every caller, default
+arguments, texts put together from pieces, lambdas and out arguments. A mod asking for its own switch is no link. A hook's address is followed the same way, and through the
+generated tables: a site's name, a script function's name and a byte pattern all become the address on the known game version.
 
 A `Combo=` is a bonus for the player, never a way to make a warning go away. When a mod really needs something from another one, that
 something belongs in a tool.
@@ -191,15 +207,14 @@ To add a version, add an entry and run `snapshot make <id>`. "Now" has no file: 
 
 ## What it cannot see
 
-Addresses found by pattern or read from a table at run time, names built from run-time values (listed as unresolved where the call is
-visible), byte patches in generated tables, and which `#if` branch is compiled, except build switches one module's `build.bat` sets.
+Addresses worked out from other game code or objects at run time, names read from files or from the game (both listed as target unknown), byte patches in generated tables, and which `#if` branch is compiled, except build switches one module's `build.bat` sets.
 
 ## How it is built
 
 `archlib/engine.py` is the only link engine. It runs the guards' own code (`test_links.py`, `test_isolation.py`, `fastrel.py`,
 `clinc.py`) on a file tree held in memory: the working tree, the staged files or a commit. The guards call it for their last lines. Module facts come
-from `owners.json` and the manifests; there is no list of modules in it. `cscan.py` reads the C and C++ text, `report.py` holds every
-message, `modlinks.py` the links from mod to mod and their list, `live.py` the watching, `server.py` and `ui.html` the window. The window answers on 127.0.0.1 only, needs the random token in
+from `owners.json` and the manifests; there is no list of modules in it. `cscan.py` reads the C and C++ text, `where.py` finds the address a hook gets, `report.py` holds every
+message, `modlinks.py` the links from mod to mod and their list, `live.py` the watching, `activity.py` who works on what, `server.py` and `ui.html` the window. The window answers on 127.0.0.1 only, needs the random token in
 its address, writes nothing, and can only open files of the repo. `ARCH_EDITOR="subl {file}:{line}"` picks another editor, `ARCH_NOTIFY=0`
 turns desktop notifications off.
 

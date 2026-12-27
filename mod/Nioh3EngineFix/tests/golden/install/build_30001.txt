@@ -574,7 +574,7 @@ log    [info][core]   CLS2 RVA 453C7    patched: as written
 log    [info][core]   CLS3 RVA 4030AA   patched: as written
 log    [info][core] CLS: applied (3 site(s), <n> attempt(s))
 log    [info][core] CLS: cloth solver, four numbers at a time (distance 44D22, bend 453C7, box 4030AA): on (live: Tuning.CLS = 0 / 1)
-write  +EA568 17 bytes #f694dd5fa4a1  [S1/S1]
+write  +EA568 17 bytes #cf655b4184bf  [S1/S1]
 log    [info][core]   S1   RVA EA568    patched: as written
 log    [info][core] S1: applied (1 site(s), <n> attempt(s))
 write  +3A88912 7 bytes E8 {caveFgQueue} 66 90  [FGQ/FGQ1]

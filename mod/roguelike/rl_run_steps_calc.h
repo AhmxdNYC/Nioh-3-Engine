@@ -11,6 +11,17 @@ inline void WearWeapon(Run& r, const Item& w, Orders& out, int place = 0);
 inline Item MakeDrop(const Run& r);
 inline bool RunGear(Run& r, bool take, Orders& out, bool second = false);
 inline int Take(Run& r, const Offer& o, Orders& out) {  // returns the card two others just became, or -1
+    if (BigIs(o.id)) {  // the big ones of the first rooms
+        const int b = o.id - kOffBig;
+        if (b < kBigArmour) { Arm(r, b) = o.item; out.Add(o.op, ArmOrder(r, b)); }
+        else if (b == kBigArmour) for (Item& a : r.armour) { const int level = HardFor(r).level; a.level = (a.level > level ? a.level : level) + kBigArmourLevels; if (a.rank < kRankTop) ++a.rank; out.Add(kOpRaise, a); }
+        else if (b == kBigElixir) out.Add(o.op, o.item);
+        else if (b == kBigPower) r.powerRank = 2;
+        else if (b == kBigKi || b == kBigKiShop) r.kiPct += b == kBigKi ? kKiStep : kKiShop;  // the frame writes it (rl_fx.h): nothing for the kit to do
+        else if (b >= kBigSecond) WearWeapon(r, o.item, out, 1);
+        return -1;
+    }
+    const bool gauge = EarlyCore(r, o.id);
     if (o.id >= kOffSupply) { out.Add(o.op, o.item); return -1; }
     if (o.id >= kOffArmReforge) { r.armour[o.id - kOffArmReforge] = o.item; out.Add(o.op, o.item); return -1; }
     if (o.id >= kOffReforge) { Arm(r, o.id - kOffReforge) = o.item; out.Add(o.op, ArmOrder(r, o.id - kOffReforge)); return -1; }
@@ -25,6 +36,7 @@ inline int Take(Run& r, const Offer& o, Orders& out) {  // returns the card two 
     if (it.kind == kItRanged) { it.level = HardFor(r).level + (r.rank[o.id] > 1 ? kReforge : 0); }
     if (it.kind == kItAccessory) { it.slot = (int16_t)slot; it.level = HardFor(r).level + (r.rank[o.id] > 1 ? kReforge : 0); }
     out.Add(o.op, it);
+    if (gauge) { Item g; g.kind = kItSupply; g.supply = kSupGauge; g.amount = 100; SetText(g.name, sizeof g.name, "Spirit and Amrita"); out.Add(kOpGive, g); }
     if (it.kind == kItRanged) {
         uint16_t ammoId = 0; int amt = 0; AmmoOfRanged(it.gameId, &ammoId, &amt);
         Item am; am.kind = kItSupply; am.supply = kSupItem; am.gameId = ammoId; am.proof = kFromTable; am.amount = amt;
@@ -53,13 +65,14 @@ inline void StartThing(Run& r, int def, int level, Orders& out) {
     Item am; am.kind = kItSupply; am.supply = kSupItem; am.gameId = ammoId; am.proof = kFromTable; am.amount = amt;
     SetText(am.name, sizeof am.name, "Ammo"); out.Add(kOpGive, am);
 }
-inline bool RunStart(Run& r, int code, int cls, int samurai, int ninja, Orders& out, int levelCap = 0, int spirit = 0, const MetaBonus& meta = MetaBonus{}) {
+inline bool RunStart(Run& r, int code, int cls, int samurai, int ninja, Orders& out, int levelCap = 0, int spirit = 0, const MetaBonus& meta = MetaBonus{}, int power = -1) {
     r = Run{}; out.n = 0;
     if (code < 1 || code > kCodeMax || cls < 0 || cls >= kClasses || samurai < 0 || samurai >= kStartPicks || ninja < 0 || ninja >= kStartPicks) return false;
     const ClassRow& c = ClassAt(cls);
     r.code = code; r.cls = cls; r.levelCap = levelCap; r.spirit = spirit >= 0 && spirit < kSpirits ? spirit : 0;
     r.freeRerolls = meta.freeRerolls > 0 ? meta.freeRerolls : 0;
     r.traitBonusPct = meta.traitBonusPct > 0 ? meta.traitBonusPct : 0;
+    r.kiPct = kKiStart; r.power = power >= 0 && power < kPowers ? power : -1; r.powerRank = r.power >= 0;
     const int level = HardOf(0, levelCap).level + kStartAhead;
     for (int s = 0; s < kStats; ++s) {
         r.stat[s] = StartStat(cls, s) + (meta.bonusStat > 0 && (c.stat[0] == s || c.stat[1] == s) ? meta.bonusStat : 0);
@@ -67,7 +80,7 @@ inline bool RunStart(Run& r, int code, int cls, int samurai, int ninja, Orders& 
     }
     for (int s = 0; s < kSlots; ++s) { r.armour[s] = MakeArmour(c.armour, s, level); out.Add(kOpGive, r.armour[s]); }
     for (int i = 0; i < kBaseSkills; ++i) { Item b; b.kind = kItSkill; b.skillId = BaseSkillAt(i).id; b.proof = kFromTable; b.amount = -1; SetText(b.name, sizeof b.name, BaseSkillAt(i).name); out.Add(kOpGive, b); }
-    for (const char* n : {"Flux", "Evade"}) StartThing(r, DefByName(n), level, out);
+    for (const char* n : {"Flux", "Flux II", "Evade"}) StartThing(r, DefByName(n), level, out);
     WearWeapon(r, MakeWeapon(StartWeapon(cls, 0, samurai), 0, level), out);
     WearWeapon(r, MakeWeapon(StartWeapon(cls, 1, ninja), 0, level), out);
     for (int s = 0; s < 2; ++s) out.Add(kOpGive, MakeSpirit(r.spirit, s));
@@ -90,7 +103,7 @@ inline bool RunStart(Run& r, int code, int cls, int samurai, int ninja, Orders& 
 }
 inline bool RunEnter(Run& r, int door) {
     if (r.phase != kPhDoors || door < 0 || door >= kDoors) return false;
-    r.taken = door; r.now = r.door[door].room; r.phase = kPhFight;
+    r.taken = door; r.now = r.door[door].room; r.phase = kPhFight; SeeRoom(r.seen, r.now);
     return true;
 }
 inline bool RunClear(Run& r, Orders& out, int* merged = nullptr) {
@@ -103,7 +116,7 @@ inline bool RunClear(Run& r, Orders& out, int* merged = nullptr) {
     Item s; s.kind = kItSupply; s.supply = kSupUses; s.amount = boss ? 99 : 1; SetText(s.name, sizeof s.name, "Ninjutsu and talismans");
     out.Add(kOpGive, s);
     if (boss) { s.supply = kSupHealth; s.amount = 100; SetText(s.name, sizeof s.name, "Full health"); out.Add(kOpGive, s); ++r.bosses; }
-    const int elixirs = boss ? kElixirBoss : r.now.type == kElite ? kElixirElite : r.room % kElixirEvery == 0;
+    const int elixirs = (r.power == kPwKillHeal ? 0 : boss ? kElixirBoss : r.now.type == kElite ? kElixirElite : kElixirNormal) + (r.now.deal == kDealElixir ? kDealElixirs : 0);
     if (elixirs) {
         s.supply = kSupElixir; s.gameId = 0x05E7; s.proof = kFromTable; s.amount = elixirs; SetText(s.name, sizeof s.name, "Elixir"); out.Add(kOpGive, s);
     }
@@ -111,7 +124,7 @@ inline bool RunClear(Run& r, Orders& out, int* merged = nullptr) {
         for (int i = kArtDefs; i < kDefs; ++i) {
             if (!r.rank[i] || OtherAt(i - kArtDefs).kind != kItRanged) continue;
             uint16_t ammoId = 0; int amt = 0; AmmoOfRanged(OtherAt(i - kArtDefs).gameId, &ammoId, &amt);
-            Item am; am.kind = kItSupply; am.supply = kSupItem; am.gameId = ammoId; am.proof = kFromTable; am.amount = boss ? amt : (amt + 1) / 2;
+            Item am; am.kind = kItSupply; am.supply = kSupItem; am.gameId = ammoId; am.proof = kFromTable; am.amount = boss ? amt : AmmoAfter(amt);
             SetText(am.name, sizeof am.name, "Ammo");
             out.Add(kOpGive, am);
             break;

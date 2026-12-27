@@ -1010,7 +1010,7 @@ def _raw_log_bytes(root: str) -> int:
 
 def catalog_defaults() -> Dict[str, str]:
     """Shipped defaults ("Section.Key" -> value) from the catalog Mod Forge ships (catalog.json); {} when missing."""
-    for p in (lib.RESOURCE_DIR / "catalog.json",):
+    for p in lib.CATALOG_PATHS:
         try:
             with open(p, encoding="utf-8") as fh:
                 return rindex.defaults_from_catalog(json.load(fh))

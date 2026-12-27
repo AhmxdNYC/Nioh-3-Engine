@@ -28,7 +28,7 @@
 
 typedef struct N3StartApi {
     N3SvcHeader hdr;  // N3_SVC_HDR(N3StartApi, N3_START_VERSION)
-    // Any thread, also in a DllMain. 1 = said, 0 = no name, or somebody else works on the start.
+    // Any thread, but not in a DllMain (no call into another module there): Nioh3Mod_Init runs before the next mod is loaded. 1 = said, 0 = no name, or somebody else works on the start.
     int32_t (*stage)(const char* owner, int32_t stage);
     int32_t (*worker_cap)(const char* owner, int32_t cap);
     int32_t (*loader_cap)(const char* owner, int32_t cap);

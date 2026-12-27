@@ -2,6 +2,7 @@
 #include "../menurepeat.h"
 #include "../../../common/game_gate_calc.h"
 #include <cstdio>
+#include <initializer_list>
 static int g_fail = 0, g_n = 0;
 #define CHECK(x) do { ++g_n; if (!(x)) { ++g_fail; printf("FAIL line %d: %s\n", __LINE__, #x); } } while (0)
 using namespace menurepeat;
@@ -14,6 +15,30 @@ struct Debounce {
         if (now) { if (!since) since = t; last = t; } else since = 0;
         return shown = (since && t - since >= 120) || (shown && t - last < 150);
     }
+};
+
+// 12-26, 9:41 AM (GameState and Menu logs): the load ends, control is back 105 ms later, the loading screen's menu signal drops only after 589 ms. He pushed
+// the stick down at 467 ms. The tool's sample as its ABI describes it on that timeline, one picture and one pad read every 8 ms, wired as menu/pad_feed.h does it
+struct AfterLoad {
+    Debounce menuShown, ctlShown; uint64_t pausedAt = 0; N3GameState out = {}; MenuBlockSeen seen; LoadTail tail; StickState stick; uint64_t t = 1000; uint32_t held = 0;
+    int step = 8, pulses = 0, stickKept = 0; uint32_t game = 0;  // what the game got: made-up D-pad presses, reads without his stick, his buttons at the last read
+    bool fix, live = true; int every = 1, n = 0; Gates g; int pad = kPadFree;  // every: pad reads per picture; live: the pad read asks the game itself
+    explicit AfterLoad(bool f) : fix(f) { out.known = 0x3F; }
+    void Run(int ms, bool load, bool menu, bool ctlOff, uint32_t raw, bool paused = false, int blocks = 0) {
+        for (int e = 0; e < ms; e += step, t += (uint64_t)step) {
+            if (!paused) pausedAt = 0; else if (!pausedAt) pausedAt = t;
+            out.stop_flags = (load ? N3GS_STOP_LOADING : 0) | (paused ? 8 : 0); out.input_blocks = blocks;
+            out.on = (menuShown.Update(menu, t) ? N3GS_MENU : 0u) | (ctlShown.Update(ctlOff, t) ? N3GS_CONTROL_OFF : 0u) | (menu ? N3GS_MENU_NOW : 0u) | (ctlOff ? N3GS_CONTROL_NOW : 0u) |
+                     (load ? N3GS_LOADING : 0u) | (paused && t - pausedAt >= 250 ? N3GS_PAUSED : 0u);
+            if (n++ % every == 0) { g = From(out, true, out.stop_flags, kSrcMenu, seen); pad = tail.Update(out, true); }
+            const int now = live ? out.stop_flags : -1; const bool loading = LoadRuns(pad, now), act = g.open && !(fix && NoMenuYet(pad, g.stopPaused, now));
+            held = LoadHeld(held, raw, loading);
+            const uint32_t dp = StickPulseGate(StickStep(stick, raw & (kSU | kSD | kSL | kSR), raw & 15u, act, t, 1), g.live);
+            pulses += dp != 0; stickKept += act && g.stick && (raw & (kSU | kSD | kSL | kSR));
+            game = (loading || !fix ? raw : raw & ~held) & 0xFFFFu;
+        }
+    }
+    void Load(uint32_t raw = 0) { Run(400, false, true, true, raw); Run(11000, true, true, true, raw); pulses = stickKept = 0; Run(105, false, true, true, raw); }
 };
 
 // simulate polls every `step` ms for `ms` ms while holding `raw`; count released->pressed edges the game sees
@@ -234,6 +259,41 @@ int main() {
         CHECK(gap == 0);     // #192 leak still closed
         CHECK(after == 0);
         CHECK(!b.seen);      // reset when the signal drops
+    }
+    {
+        for (int f = 0; f < 2; ++f) {  // 0 = without the fix: the soul core of that morning
+            AfterLoad a(f != 0); a.Load(); a.Run(362, false, true, false, 0); a.Run(122, false, true, false, kSD); a.Run(600, false, false, false, kSD);
+            CHECK(f ? !a.pulses && !a.stickKept : a.pulses > 0 && a.stickKept > 0);  // with it he walks at once
+        }
+        const uint32_t use[] = {1, 2, 4, 8, 0x4000, 0x8000};
+        for (uint32_t b : use) for (int f = 0; f < 2; ++f) {  // held since the load: hidden until released, then his again, also inside the tail
+            AfterLoad a(f != 0); a.Load(b); a.Run(200, false, true, false, b); CHECK(a.game == (f ? 0u : b)); a.Run(3000, false, false, false, b); CHECK(a.game == (f ? 0u : b));
+            a.Run(16, false, false, false, 0); a.Run(16, false, false, false, b); CHECK(a.game == b);
+            AfterLoad c(f != 0); c.Load(b); c.Run(16, false, true, false, 0); c.Run(16, false, true, false, b); CHECK(c.game == b);
+        }
+        // 12-26, 10:54 AM, the real frames: the load ends at 57.616, the stick went down with it, the pad was read at 57.621, control is back at 57.711, the
+        // menu signal drops at 58.198. Both orders: the signal may also drop first (order 1) or with the load (2). Any phase and length of a picture, stick
+        // down since the load began, since the read before its end, or later. Polls every 1 ms, so no read is missed
+        int was = 0;
+        for (int f = 0; f < 2; ++f) for (int live = 0; live < 2; ++live) for (int order = 0; order < 3; ++order) for (int every : {1, 5, 8, 17, 33, 90}) for (int at = 0; at < every; at += every > 17 ? 7 : 3)
+            for (int from : {-11250, -3, 0, 2, 5, 60, 95, 300, 581}) {
+                AfterLoad a(f != 0); a.live = live != 0; a.every = every; a.n = at; a.step = 1; int sent = 0;
+                const uint64_t end = a.t + 534 + 11250; const uint64_t menuOff = order == 0 ? end + 582 : order == 1 ? end - 40 : end, ctlOn = end + 95;
+                while (a.t < end + 900) {
+                    const int rel = (int)((int64_t)a.t - (int64_t)end); const int before = a.pulses + a.stickKept;
+                    if (rel < -200 && rel > -11000) { a.step = 8; } else a.step = 1;
+                    a.Run(a.step, a.t + 11250 >= end && a.t < end, a.t < menuOff, a.t < ctlOn, rel >= from ? kSD : 0u);
+                    if (rel >= (live ? -11250 : -11150)) sent += a.pulses + a.stickKept - before;  // not one during the load either: it could be the frame that ends it. Without the live flags the load is known one picture late
+                }
+                if (f) { CHECK(!sent); if (sent) printf("  live %d order %d every %d at %d from %d: %d\n", live, order, every, at, from, sent); } else was += sent;
+            }
+        CHECK(was > 0);
+        { AfterLoad a(true); a.Load(); a.Run(16, false, true, false, 0x4000 | 2); CHECK(a.game == (0x4000 | 2)); }                          // a press of his own after the load
+        { AfterLoad a(true); a.Load(0x3000 | 0x0300 | 0x00F0 | 0x8000); a.Run(100, false, true, false, 0x3000 | 0x0300 | 0x00F0 | 0x8000); CHECK(a.game == (0x3000 | 0x0300 | 0x00F0)); }  // A, B, bumpers, stick clicks, Start: never
+        { AfterLoad a(true); a.Load(); a.Run(480, false, true, false, 0); a.Run(1000, false, false, false, 0); a.Run(600, false, true, false, kSD); CHECK(a.pulses > 0); }  // the next menu, no entry of its own
+        { AfterLoad a(true); a.Load(); a.Run(100, false, true, false, 0); a.Run(600, false, true, false, kSD, false, 1); CHECK(a.pulses > 0); }          // a menu opened right then
+        { AfterLoad a(true); a.Load(); a.Run(100, false, true, false, 0); a.Run(9000, false, true, false, kSD, true); CHECK(a.pulses > 0); a.pulses = 0; a.Run(16, false, true, false, 0); a.Run(480, false, true, false, kSD); CHECK(!a.pulses); }  // paused in between
+        { AfterLoad a(true); a.Load(); a.Run(9000, false, true, false, kSD); CHECK(!a.pulses); a.Run(200, false, false, false, 0); a.Run(200, false, true, false, 0); a.Run(100, false, true, false, kSD); CHECK(a.pulses > 0); }  // however long it stays; off once, and the next one is a menu
     }
     {   // dominant axis: a mostly-down diagonal pulses only D-down
         CHECK(StickDominant(kSD | kSR, 22000, -30000) == kSD);

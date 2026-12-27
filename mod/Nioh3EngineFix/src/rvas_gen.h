@@ -93,9 +93,9 @@ constexpr Def kDefs[] = {
     {0x430316, kCode, "48 3B 7E 18 0F 84 ?? ?? ?? ?? 44 8B 6F 10 48 8D 4E 50 48 8D", 0, 0x0, 0, 0, 0, ""},  // padguard.cpp, padguard_cave.h, padguard_inline.h
     {0x430330, kCode, "E8 ?? ?? ?? ?? 45 33 C0 4C 8B E0 44", 0, 0x0, 0, 0, 0, ""},  // padguard.cpp, padguard_cave.h, padguard_inline.h
     {0x430399, kCode, "0F 84 D9 00 00 00 48 8B 5E 18 48 8B 1B 48 3B 5E 18 0F 84 C4 00 00 00 8B 53 10 89 55 67 41 3B D5", 13, 0x0, 0, 0, 0, ""},  // padguard.cpp, padguard_cave.h, padguard_inline.h
-    {0x4303C2, kCode, "1D 4C 00 84 C0 75 DC 48 8D 55 67 48 8D 4E 50 E8 ?? ?? ?? ?? 45 33 C0 44 38 40 02 75 07 45 38", 15, 0x0, 0, 0, 0, ""},  // padguard.cpp, padguard_cave.h, padguard_inline.h
+    {0x4303C2, kCode, "44 8B 7F 28 44 8B 77 2C 41 83 FF FF 0F 84 ?? ?? ?? ?? 41 83 FE FF 0F 84 ?? ?? ?? ?? 48 8B 5E 18 48 8B 1B 48 3B 5E 18 0F 84 ?? ?? ?? ?? 8B 53 10 89 55 67 41 3B D5 74 E8 41 8B CD E8 ?? ?? ?? ?? 84 C0 75 DC 48 8D 55 67 48 8D 4E 50 E8 ?? ?? ?? ??", 76, 0x0, 0, 0, 0, ""},  // padguard.cpp, padguard_cave.h, padguard_inline.h
     {0x430499, kCode, "FF 0F 84 87 FE FF FF 41 83 FE FF 0F 84 ?? ?? ?? ?? 48 8B 5E 18 48 8B 1B 48 3B 5E 18 0F 84 ?? ?? ?? ?? 8B 53", 24, 0x0, 0, 0, 0, ""},  // padguard.cpp, padguard_cave.h, padguard_inline.h
-    {0x4304C2, kCode, "1C 4C 00 84 C0 75 DC 48 8D 55 67 48 8D 4E 50 E8 ?? ?? ?? ?? 45 33 C0 44 38 40 02 75 07 45 38", 15, 0x0, 0, 0, 0, ""},  // padguard.cpp, padguard_cave.h, padguard_inline.h
+    {0x4304C2, kCode, "44 8B 7F 30 44 8B 77 34 41 83 FF FF 0F 84 ?? ?? ?? ?? 41 83 FE FF 0F 84 ?? ?? ?? ?? 48 8B 5E 18 48 8B 1B 48 3B 5E 18 0F 84 ?? ?? ?? ?? 8B 53 10 89 55 67 41 3B D5 74 E8 41 8B CD E8 ?? ?? ?? ?? 84 C0 75 DC 48 8D 55 67 48 8D 4E 50 E8 ?? ?? ?? ??", 76, 0x0, 0, 0, 0, ""},  // padguard.cpp, padguard_cave.h, padguard_inline.h
     {0x430A38, kCode, "48 3B 5E 58 74 6F 8B 53 10 48 8B 8D", 0, 0x0, 0, 0, 0, ""},  // padguard.cpp, padguard_cave.h, padguard_inline.h
     {0x430BC1, kCode, "49 3B DC 0F 84 ?? ?? ?? ?? 48 8B 05", 0, 0x0, 0, 0, 0, ""},  // padguard.cpp, padguard_cave.h, padguard_inline.h
     {0x430CB7, kCode, "48 3B D8 0F 84 ?? ?? ?? ?? 44 8B 6B 10 41 8B D5 48 8B 05 ??", 0, 0x0, 0, 0, 0, ""},  // padguard.cpp, padguard_cave.h, padguard_inline.h
@@ -244,8 +244,6 @@ constexpr Def kOlder[] = {  // the same code as an older game version has it (rv
     {0x3963A8, kCode, "40 53 48 83 EC 20 80 B9 08 14 00 00 00 48 8B C2 48 8B D9 74 16 48 85 C0 74 0A 33 D2 48 8B C8 E8 ?? ?? ?? ?? C6 83 08 14 00 00 00 83 25 ?? ?? ?? ?? 00 48 83 C4 20 5B C3 48 89 5C 24 08 57 48 83 EC 20 48 8B", 0, 0x0, 0, 0, 0, ""},  // 2.02
     {0x39EE34, kCode, "48 83 EC 28 48 8B D1 48 8B 0D ?? ?? ?? ?? 48 85 C9 74 09 48 8B 52 08 E8 ?? ?? ?? ?? 48 83 C4 28 C3 CC CC CC 48 83 EC 78 0F 29 74 24", 0, 0x0, 0, 0, 0, ""},  // 2.02
     {0x3A291E, kCode, "E8 ?? ?? ?? ?? C7 83 C0 03 00 00 01 00 00 00 4C 8D 9C 24 B0 00 00 00 49 8B 5B 30 49", 0, 0x0, 0, 0, 0, ""},  // 2.02
-    {0x4303C2, kCode, "66 37 4D 00 84 C0 75 DC 48 8D 55 67 48 8D 4E 50 E8 ?? ?? ?? ?? 45 33 C0 44 38 40 02", 16, 0x0, 0, 0, 0, ""},  // 2.02
-    {0x4304C2, kCode, "66 36 4D 00 84 C0 75 DC 48 8D 55 67 48 8D 4E 50 E8 ?? ?? ?? ?? 45 33 C0 44 38 40 02", 16, 0x0, 0, 0, 0, ""},  // 2.02
     {0x43118D, kCode, "48 3B FB 0F 84 ?? ?? ?? ?? 4C 63 7F", 0, 0x0, 0, 0, 0, ""},  // 2.02
     {0x43126F, kCode, "49 3B 5E 18 0F 84 ?? ?? ?? ?? 44 8B 63 10 44 89 65 58 45 3B", 0, 0x0, 0, 0, 0, ""},  // 2.02
     {0x43138F, kCode, "E8 ?? ?? ?? ?? 33 C9 38 48 02 75 09 38 48 03 0F 84 ?? ?? ?? ?? 83 7D 60 FF 0F 85 ??", 0, 0x0, 0, 0, 0, ""},  // 2.02

@@ -10,7 +10,7 @@ MODS = {
     "playerlog/playerlog.c": DISK("Record", "PlayerLog", "0", "!g_cfg_plog && g_cfg_pclk"),
     "tokoyamiwatch/tokoyamiwatch.c": DISK("Summon", "TokoyamiLog", "0", "!g_cfg_tklog"),
     "artsproficiency/artsproficiency.c": DISK("ArtsProficiency", "Info", "0", "!g_ap_info") + ["-DTURN_ON=g_ap_info=1;g_ap_ini_info=1;IniWatchAgain(&g_ap_w);WritePrivateProfileStringA(\"ArtsProficiency\",\"Info\",\"1\",ini)"],
-    "extraweapons/extraweapons.c": DISK("ExtraWeapons", "Enabled", "0", "!g_ew_on") + ["-DDISK_OK=2", "-DTURN_ON=g_ew_on=1;WritePrivateProfileStringA(\"ExtraWeapons\",\"Enabled\",\"1\",ini)"],
+    "combatflow/combatflow.c": DISK("ExtraWeapons", "Enabled", "0", "!g_ew_on") + ["-DDISK_OK=2", "-DTURN_ON=g_ew_on=1;WritePrivateProfileStringA(\"ExtraWeapons\",\"Enabled\",\"1\",ini)"],
     "combatcolors/combatcolors.c": ["-DTURN_ON=WritePrivateProfileStringA(\"KiColor\",\"Preset\",\"1\",ini)"],
     "dpsmeter/dpsmeter.c": ["-DTURN_ON=g_dps_on=1"],
     "framemeter/framemeter.c": [],

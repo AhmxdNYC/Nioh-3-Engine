@@ -1,6 +1,9 @@
 """The module lists of the installer, Mod Forge, the loader and the build guide, made from the mods' own files. Run from anywhere:
   py -I release/gen_modules.py --write     after adding a mod or changing a manifest's [Mod] block
   py -I release/gen_modules.py             check only: exit 1 and name each file whose lists are out of date
+  py -I release/gen_modules.py --forge-cs FILE | --forge-py FILE
+                                           what Mod Forge (Windows and the new app | the Python app) takes in at its build. In no commit:
+                                           a changed mod changes nothing in Mod Forge's source
 
 One mod = one folder below mod/ (or mod/tools/) with a manifest.ini. What the manifest cannot say, because it is about our
 source tree and not about the mod, is in an optional ship.ini beside it (never shipped):
@@ -9,14 +12,21 @@ source tree and not about the mod, is in an optional ship.ini beside it (never s
   Folder=Performance                  shipped below Performance/ (default: Mods/, or Mods/Tools/ with Tool=1)
   Built=bin/Nioh3X.asi                the built file, from the mod's folder (default: build/<Dll>)
   IniInDll=1                          its settings file is built into the DLL, which writes it (default: it must be in [Data])
+  Replaces=OldMod, Other              earlier mods of ours this one takes the place of (Mods/<Name>/Nioh3<Name>.dll). That line is all it takes:
+                                      installer, updater and Mod Forge move the old files out, the loader never loads them, and at the next
+                                      game start their on/off switch and every setting move into this mod (n3engine/src/retired.h)
+  [Replaces]                          only when one of them is not that simple:
+  OldMod.Switches=Sec.Key, Sec.Key    what turns its part of this mod off, for a player who had it off and the others on
+  OldMod.Shown=Old Name               its name in the log (default: OldMod -> Old Mod)
+  OldMod.New=0                        this mod existed beside the old one: a player has a switch for it already
+  OldMod.Settings=own                 this mod takes the settings over itself; none = nothing is taken over, the old settings file goes too
   [Data]
   Nioh3X_list.tsv=Other/file.tsv      one more shipped file = its source, from mod/
   Nioh3X.ini.default=X/Nioh3X.ini     its settings file once more, as shipped: Mod Forge reads the shipped values and "; Type:" lines there
   [Built]
   helpers/x.pyz=build/helpers/x.pyz   one more file its build.bat makes = its place, from the mod's folder; may be in one folder of its own
 
-The lists are written into the files that use them (install_mod.py runs alone inside Setup and the updater, Mod Forge has no
-source tree), between "generated" marks. They stay the strict list of what may ship: stage_layout2.gate() refuses any other file,
+The other lists are written into the files that use them (install_mod.py runs alone inside Setup and the updater), between "generated" marks. They stay the strict list of what may ship: stage_layout2.gate() refuses any other file,
 and the tests run the check above, so a new file shows up in the diff of install_mod.py before it can reach a player.
 """
 import argparse
@@ -32,11 +42,28 @@ NO_ORDER = 10000  # n3manifest.h kNoOrder
 AREAS = ("stream", "fps", "load", "crash", "meters", "rush", "training", "outfit", "menu", "update", "core")
 NAME = re.compile(r"[A-Za-z0-9_]{1,32}")
 FILE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*")
+SETTING = re.compile(r"[A-Za-z0-9_]{1,32}\.[A-Za-z0-9_]{1,64}")
 SUBFILE = re.compile(r"(?:[A-Za-z0-9_][A-Za-z0-9_-]*/)?" + FILE.pattern)
 
 
+class Replaced:
+    """An earlier mod of ours that another one took the place of."""
+    def __init__(self, name, extra):
+        self.name, self.stem = name, "Nioh3" + name
+        self.shown = extra.get("shown", re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", name))
+        self.new = extra.get("new", "1") == "1"
+        self.settings = extra.get("settings", "carry")
+        self.switches = [s.strip() for s in extra.get("switches", "").split(",") if s.strip()]
+        self.by = ""
+
+    def files(self):
+        """What an update moves out. The settings file stays for the new mod's first start."""
+        own = [f"Mods/{self.name}/{self.stem}.dll", f"Mods/{self.name}/manifest.ini"]
+        return own + [f"Mods/{self.name}/{self.stem}.ini"] * (self.settings == "none") + [f"{d}{self.stem}.asi" for d in ("", "scripts/", "plugins/", "update/")]
+
+
 class Module:
-    def __init__(self, src, keys, ship, data):
+    def __init__(self, src, keys, ship, data, replaces=()):
         self.src, self.keys = src, keys
         self.name, self.dll = keys["name"], keys["dll"]
         self.tool = keys.get("tool") == "1"
@@ -46,6 +73,9 @@ class Module:
         self.ini_in_dll = ship.get("iniindll") == "1"
         self.built = src / ship.get("built", "build/" + self.dll)
         self.shipped = ship.get("ship", "1") != "0"
+        self.replaces = replaces
+        for r in replaces:
+            r.by = self.name
         self.data = data  # shipped name -> source path; manifest.ini included
 
     def files(self):
@@ -81,17 +111,33 @@ def read_module(manifest, repo):
     need(keys.get("inipollms", "0").isdigit(), "IniPollMs= is not a number")
     need(keys.get("profilegroup", "gameplay") in ("gameplay", "performance"), "ProfileGroup= is not gameplay or performance")
     need(keys.get("tool") == "1" or not where.startswith("mod/tools/"), "a module in mod/tools/ needs Tool=1")
-    ship, data = {}, {"manifest.ini": manifest}
+    ship, data, replaces = {}, {"manifest.ini": manifest}, []
     extra = manifest.with_name("ship.ini")
     if extra.is_file():
         cp = configparser.ConfigParser(delimiters=("=",), comment_prefixes=(";", "#"), interpolation=None, strict=True)
         cp.optionxform = str
         cp.read_string(extra.read_text(encoding="utf-8-sig"))
-        need(set(cp.sections()) <= {"Ship", "Data", "Built"}, "ship.ini: only [Ship], [Data] and [Built] are known")
+        need(set(cp.sections()) <= {"Ship", "Data", "Built", "Replaces"}, "ship.ini: only [Ship], [Data], [Built] and [Replaces] are known")
         ship = {k.lower(): v for k, v in (cp["Ship"].items() if "Ship" in cp else ())}
-        need(set(ship) <= {"ship", "folder", "built", "iniindll"}, "ship.ini [Ship]: only Ship=, Folder=, Built= and IniInDll= are known")
+        need(set(ship) <= {"ship", "folder", "built", "iniindll", "replaces"}, "ship.ini [Ship]: only Ship=, Folder=, Built=, IniInDll= and Replaces= are known")
         need(ship.get("ship", "1") in ("0", "1"), "ship.ini Ship= is not 0 or 1")
         need(ship.get("folder", "Mods") in ("Mods", "Performance"), "ship.ini Folder= is not Mods or Performance")
+        names, extra = [n.strip() for n in ship.get("replaces", "").split(",") if n.strip()], {}
+        for k, v in (cp["Replaces"].items() if "Replaces" in cp else ()):
+            old, _, what = k.partition(".")
+            need(old in names, f"ship.ini [Replaces] {k}: {old} is not in Replaces=")
+            need(what.lower() in ("switches", "shown", "new", "settings"), f"ship.ini [Replaces] {k}: only Switches, Shown, New and Settings are known")
+            extra.setdefault(old, {})[what.lower()] = v
+        for old in names:
+            need(NAME.fullmatch(old), f"ship.ini Replaces={old}: not letters, digits, _")
+            r = Replaced(old, extra.get(old, {}))
+            need(re.fullmatch(r"[A-Za-z0-9 _]{1,40}", r.shown), f"ship.ini [Replaces] {old}.Shown: not letters, digits, spaces")
+            need(extra.get(old, {}).get("new", "1") in ("0", "1"), f"ship.ini [Replaces] {old}.New is not 0 or 1")
+            need(r.settings in ("carry", "own", "none"), f"ship.ini [Replaces] {old}.Settings is not carry, own or none")
+            need(all(SETTING.fullmatch(s) for s in r.switches), f"ship.ini [Replaces] {old}.Switches: not Section.Key, ...")
+            need(r.settings == "none" or keys.get("tool") != "1", f"ship.ini Replaces={old}: a tool has no switch, it needs {old}.Settings=none")
+            need(r.settings != "carry" or keys.get("ini"), f"ship.ini Replaces={old}: no Ini= in the manifest, so its settings have no place to go")
+            replaces.append(r)
         for name, source in (cp["Data"].items() if "Data" in cp else ()):
             need(FILE.fullmatch(name) and name.lower() != "manifest.ini", f"ship.ini [Data] {name}: not a plain file name")
             need((repo / "mod" / source).is_file(), f"ship.ini [Data] {name}: no file mod/{source}")
@@ -114,7 +160,7 @@ def read_module(manifest, repo):
         inis.discard(own)
     for name in sorted(inis - packed):
         need(False, f"{name} is in this folder but not packaged: add {name}={manifest.parent.relative_to(repo / 'mod').as_posix()}/{name} to ship.ini [Data]")
-    return Module(manifest.parent, keys, ship, data)
+    return Module(manifest.parent, keys, ship, data, replaces)
 
 
 def every_module(repo=ROOT):
@@ -127,6 +173,13 @@ def every_module(repo=ROOT):
             if key in seen:
                 raise ValueError(f"{what}={m.name if what == 'Name' else m.dll} is used by {seen[key].src.name} and {m.src.name}")
             seen[key] = m
+    gone = {}
+    for m in found:
+        for r in m.replaces:
+            other = names.get(r.name.lower()) or gone.get(r.name.lower())
+            if other:
+                raise ValueError(f"{m.src.name}/ship.ini: Replaces={r.name}, but {other.src.name} {'is that mod' if r.name.lower() in names else 'replaces it too'}")
+            gone[r.name.lower()] = m
     for m in found:  # a player would get a mod whose partner is in no release
         for key in ("uses", "requires"):
             for other in (names.get(n.strip().lower()) for n in m.keys.get(key, "").split(",")):
@@ -169,6 +222,11 @@ def modules(repo=ROOT):
     return [m for m in every_module(repo) if m.shipped]
 
 
+def replaced(mods):
+    """The earlier mods of ours that others took the place of, by name."""
+    return sorted((r for m in mods for r in m.replaces), key=lambda r: r.name.lower())
+
+
 def sources(repo=ROOT):
     """shipped file -> its place in the source tree (after each module's build), for stage_layout2.py"""
     return {rel: src for m in modules(repo) for rel, src in m.files().items()}
@@ -189,7 +247,11 @@ def install_block(mods):
             out.append(line[:cut])
             line = " " * (len(m.name) + 9) + line[cut + 1:]
         out.append(line)
-    return out + ["}"]
+    gone = replaced(mods)
+    out += ["}", "# Earlier mods of ours that another one took the place of (ship.ini Replaces=), and their files: each is backed up and removed whenever",
+            "# present. No settings file is here that the new mod still takes over at its first start (n3engine/src/retired.h).",
+            "REPLACED = ("] + [f'    ("{r.name}", "{r.by}"),' for r in gone] + [")", "RETIRED = ("]
+    return out + [f'    "{f}",' for r in gone for f in r.files()] + [")"]
 
 
 def text(m, key):
@@ -212,15 +274,19 @@ def fields(m):
 def cs_block(mods, packs):
     def lit(v):
         return ("true" if v else "false") if isinstance(v, bool) else str(v) if isinstance(v, int) else f'"{v}"'
-    out = ["        public static readonly ModInfo[] Shipped = {"]
+    out = ["// Made by release/gen_modules.py from the mods' manifests for this build. Never commit or edit it.", "namespace Shrine {", "    static class ShippedMods {",
+           "        public static readonly ModInfo[] Mods = {"]
     for m in mods:
         f = [f"{n} = {lit(v)}" for n, v in fields(m)]
         out += ["            new ModInfo { " + ", ".join(f[:5]) + ",", "                " + ", ".join(f[5:7]) + ",", "                " + ", ".join(f[7:]) + " },"]
-    out += ["        };", "        // " + PACKS + ": a pack's name, then what is in it (Name of a mod, Name/Id of one of its features, Name/* of all)",
-            "        static readonly string[][] DefaultPacks = {"]
+    out += ["        };", "        public static readonly string[][] DefaultPacks = {"]
     for name, items in packs:
         out += [f"            new[] {{ {lit(name)},"] + ["                " + ln for ln in wrapped([lit(i) for i in items])] + ["            },"]
-    return out + ["        };"]
+    gone = replaced(mods)
+    out += ["        };",
+            "        public static readonly string[][] Replaced = {"] + [f"            new[] {{ {lit(r.name)}, {lit(r.by)} }}," for r in gone]
+    out += ["        };", "        public static readonly string[] Retired = {"]
+    return out + ["            @" + lit(f.replace("/", "\\")) + "," for r in gone for f in r.files()] + ["        };", "    }", "}"]
 
 
 def wrapped(items):
@@ -238,20 +304,28 @@ def py_name(n):
 
 
 def py_block(mods, packs):
-    out = ["SHIPPED = ("]
+    out = ['"""Made by release/gen_modules.py from the mods\' manifests for this package. Never commit or edit it."""', "SHIPPED = ("]
     for m in mods:
         f = [f"{py_name(n)}={v!r}" if not isinstance(v, str) else f'{py_name(n)}="{v}"' for n, v in fields(m)]
-        out += ["    ModInfo(" + ", ".join(f[:5]) + ",", "            " + ", ".join(f[5:7]) + ",", "            " + ", ".join(f[7:]) + "),"]
-    out += [")", "# " + PACKS + ": a pack's name -> what is in it (name of a mod, name/id of one of its features, name/* of all)", "DEFAULT_PACKS = {"]
+        out += ["    dict(" + ", ".join(f[:5]) + ",", "         " + ", ".join(f[5:7]) + ",", "         " + ", ".join(f[7:]) + "),"]
+    out += [")", "DEFAULT_PACKS = {"]
     for name, items in packs:
         out += [f'    "{name}": ('] + ["        " + ln for ln in wrapped([f'"{i}"' for i in items])] + ["    ),"]
-    return out + ["}"]
+    out += ["}", "REPLACED = {"]
+    return out + [f'    "{r.name}": "{r.by}",' for r in replaced(mods)] + ["}"]
 
 
 def loader_block(mods):
     """mod/shared/n3modlist.h: the mods the loader still knows when a folder or a manifest is gone"""
     path = lambda m: f"{m.folder}/{m.dll}".replace("/", "\\\\")
     return ["static const ModSpec kMods[] = {"] + [f'    {{L"{m.name}", L"{path(m)}"}},' for m in mods if not m.tool] + ["};"]
+
+
+def retired_block(mods):
+    """mod/n3engine/src/retired.h: what the loader does with an earlier mod of ours"""
+    b = lambda v: "true" if v else "false"
+    return ["inline constexpr Mod kList[] = {"] + [
+        f'    {{L"{r.name}", L"{r.by}", L"{r.shown}", L"{r.stem}", {b(r.new)}, Settings::{r.settings}, L"{",".join(r.switches)}"}},' for r in replaced(mods)] + ["};"]
 
 
 def doc_block(mods):
@@ -275,9 +349,39 @@ def doc_block(mods):
     return out + [""]
 
 
-TARGETS = (("release/install_mod.py", "# ", install_block), ("launcher/forge-core/ModCatalog.cs", "        // ", cs_block),
-           ("launcher/shrine/linux/mod_catalog.py", "# ", py_block), ("docs/BUILDING.md", "<!-- ", doc_block),
-           ("mod/shared/n3modlist.h", "// ", loader_block))
+def forge_text(language, repo=ROOT):
+    """what Mod Forge takes in at its build: ShippedMods.g.cs ("cs") or shipped_mods.py ("py")"""
+    mods = modules(repo)
+    return "\n".join({"cs": cs_block, "py": py_block}[language](mods, default_packs(mods, repo))) + "\n"
+
+
+def write_forge(language, out, repo=ROOT):
+    """only when it changed: the compiler then has nothing new to do"""
+    new = forge_text(language, repo).encode("utf-8")
+    if not out.is_file() or out.read_bytes() != new:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_bytes(new)
+
+
+def ship_diff(tag, repo=ROOT):
+    """what a release would carry that the one before did not, for a look before it goes out"""
+    import subprocess
+    old = subprocess.run(["git", "show", f"{tag}:release/install_mod.py"], cwd=repo, capture_output=True, text=True, encoding="utf-8")
+    if old.returncode:
+        raise ValueError(f"no release/install_mod.py in {tag}")
+
+    def files(code):
+        space = {"__name__": "list", "__file__": str(repo / "release" / "install_mod.py")}
+        exec(compile(code, "install_mod.py", "exec"), space)
+        return set(space["FILES"])
+    sys.path.insert(0, str(repo / "release"))  # install_mod.py asks engine_layout.py
+    was, now = files(old.stdout), files((repo / "release" / "install_mod.py").read_text(encoding="utf-8"))
+    lines = [f"  + {f}" for f in sorted(now - was)] + [f"  - {f}" for f in sorted(was - now)]
+    return f"Files that ship, against {tag}: {len(now - was)} new, {len(was - now)} gone, {len(now & was)} the same" + "".join("\n" + x for x in lines)
+
+
+TARGETS = (("release/install_mod.py", "# ", install_block), ("docs/BUILDING.md", "<!-- ", doc_block),
+           ("mod/shared/n3modlist.h", "// ", loader_block), ("mod/n3engine/src/retired.h", "// ", retired_block))
 
 
 def updated(path, mark, lines):
@@ -295,9 +399,9 @@ def updated(path, mark, lines):
 def run(write, repo=ROOT):
     """names of the files that were out of date"""
     mods, stale = modules(repo), []
-    packs = default_packs(mods, repo)
+    default_packs(mods, repo)  # refuses a pack with a name nobody has
     for rel, mark, block in TARGETS:
-        old, new = updated(repo / rel, mark, block(mods, packs) if block in (cs_block, py_block) else block(mods))
+        old, new = updated(repo / rel, mark, block(mods))
         if old != new:
             stale.append(rel)
             if write:
@@ -308,8 +412,19 @@ def run(write, repo=ROOT):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--write", action="store_true", help="bring the lists up to date")
+    ap.add_argument("--ship-diff", metavar="TAG", help="the files the installer's list has more or less than in that release")
+    ap.add_argument("--forge-cs", type=Path, metavar="FILE")
+    ap.add_argument("--forge-py", type=Path, metavar="FILE")
     args = ap.parse_args(argv)
     try:
+        for language, out in (("cs", args.forge_cs), ("py", args.forge_py)):
+            if out:
+                write_forge(language, out)
+        if args.forge_cs or args.forge_py:
+            return 0
+        if args.ship_diff:
+            print(ship_diff(args.ship_diff))
+            return 0
         stale = run(args.write)
     except ValueError as e:
         print(f"REFUSED: {e}")
