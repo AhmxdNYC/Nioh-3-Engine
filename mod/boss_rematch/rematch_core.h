@@ -16,6 +16,8 @@
 namespace rcore {
 
 enum Route : uint8_t { kR = 0, kH = 1, kD = 2, kE = 3, kX = 4 };
+// user 2026-12-25: routes that start through MissionRequestById, so a picked Journey applies (R / H / D; not scrolls / X)
+inline bool JourneyRoute(Route r) { return r == kR || r == kH || r == kD; }
 inline const char* RouteName(Route r) {
     static const char* const n[] = {"replay", "hidden duel", "direct", "waves", "no route"};
     return n[r];
@@ -104,6 +106,13 @@ struct Row {
     uint32_t gateId = 0;
     char gateKind[8] = "";
     bool GateDoor() const { return gateId && strcmp(gateKind, "box") != 0; }
+    // user 2026-12-24: "Before the boss gate" ([Rematch] GateStart): a point 3 m outside the boss's trigger box on the way from the
+    // mission start point (shrine / spawn point) to the arena, so the player walks in (or opens the door) and the game starts the fight itself.
+    // Computed from the catalogue (GatePointCalc); gateWhy says why a row has none.
+    bool gatePtOk = false;
+    float gatePt[4] = {};      // x y z yaw (facing the arena)
+    float gateFromStart = 0;   // metres from the start point
+    const char* gateWhy = "no trigger box data";
     bool FightNowReady() const { return fightStart && (arenaOk || atFight || gateId); }
     bool Verified() const { return verifiedCat || verifiedRun; }
     // The mission script's running function calls Character::IsDeathGroupEnemy and never Mission::BossBattleMode.
@@ -128,6 +137,51 @@ struct Row {
 
 // human 2026-12-21 which DLCs an X row's trip needs, FAIL-CLOSED (it loads / spawns DLC content). era = the game's era byte of
 // the row's story_mission (the trip's mission / region; -1 = none or unreadable). bit 0 = DLC1, bit 1 = DLC2.
+// user 2026-12-24: "Before the boss gate". The trigger box (centre, yaw, full size; the same local frame as InTriggerBox) is left on
+// the straight line from a point inside it (the catalogue arena point when it is inside the box, else the box centre at the start's height)
+// to the mission start point; the gate point is 3 m past that exit, its height interpolated along the line (+50, the game drops the player
+// onto the ground). Refused when the start point is inside the box (the mission starts at the fight), when the climb or drop along the line
+// is over 4 m, or the gate is over 60 m from the start (the straight line is likely through walls): those rows keep the start point alone.
+inline bool GateInBox2D(const float* box, float x, float z, float margin = 0.0f) {
+    const float dx = x - box[0], dz = z - box[2], a = box[3] * 0.01745329252f;
+    const float lx = dx * cosf(a) - dz * sinf(a), lz = dx * sinf(a) + dz * cosf(a);
+    return fabsf(lx) <= box[4] / 2 + margin && fabsf(lz) <= box[6] / 2 + margin;
+}
+inline bool GatePointCalc(Row& r) {
+    r.gatePtOk = false;
+    r.gateFromStart = 0;
+    if (!r.boxOk) { r.gateWhy = "no trigger box data"; return false; }
+    if (!r.fightStart || (r.warp[0] == 0 && r.warp[2] == 0)) { r.gateWhy = "no mission start point next to this boss"; return false; }
+    if (r.atFight || GateInBox2D(r.box, r.warp[0], r.warp[2])) { r.gateWhy = "the mission starts inside the boss area"; return false; }
+    float in[3] = {r.box[0], r.warp[1], r.box[2]};
+    if (r.arenaOk && GateInBox2D(r.box, r.arena[0], r.arena[2])) { in[0] = r.arena[0]; in[1] = r.arena[1]; in[2] = r.arena[2]; }
+    const float dx = r.warp[0] - in[0], dy = r.warp[1] - in[1], dz = r.warp[2] - in[2];
+    const float len = sqrtf(dx * dx + dz * dz);
+    if (len < 1.0f) { r.gateWhy = "the start point is at the arena"; return false; }
+    float lo = 0.0f, hi = 1.0f;
+    for (int i = 0; i < 40; ++i) {
+        const float m = (lo + hi) * 0.5f;
+        if (GateInBox2D(r.box, in[0] + dx * m, in[2] + dz * m)) lo = m; else hi = m;
+    }
+    const float u = hi + 300.0f / len;  // may pass the start point by up to 3 m when it stands right at the box edge
+    const float gx = in[0] + dx * u, gz = in[2] + dz * u, gy = in[1] + dy * u + 50.0f;
+    const float fx = r.warp[0] - gx, fz = r.warp[2] - gz;
+    const float from = sqrtf(fx * fx + fz * fz) / 100.0f;
+    if (fabsf(dy) > 400.0f) { r.gateWhy = "the way from the shrine climbs or drops too much for a safe point"; return false; }
+    if (from > 60.0f) { r.gateWhy = "the gate is far from the shrine (no safe straight path)"; return false; }
+    const bool startAtGate = from < 3.0f && !GateInBox2D(r.box, r.warp[0], r.warp[2], 150.0f);
+    if (startAtGate) {  // the start point already stands at the gate (Rodrigo's shrine): use it, it is the game's own ground
+        r.gatePt[0] = r.warp[0]; r.gatePt[1] = r.warp[1]; r.gatePt[2] = r.warp[2];
+    } else {
+        r.gatePt[0] = gx; r.gatePt[1] = gy; r.gatePt[2] = gz;
+    }
+    r.gatePt[3] = atan2f(in[0] - r.gatePt[0], in[2] - r.gatePt[2]) * 57.2957795f;
+    r.gateFromStart = startAtGate ? 0.0f : from;
+    r.gatePtOk = true;
+    r.gateWhy = "";
+    return true;
+}
+
 inline int ReachDlcNeed(const Row& r, int era) {
     int need = 0;
     if (era == 8) need |= 1;
@@ -360,6 +414,7 @@ inline int ParseCatalogue(const std::string& text, std::vector<Row>& rows, size_
                     if (ch == '_') ch = ' ';
                 r.boxOk = sscanf_s(g.c_str(), "%f %f %f %f %f %f %f", &r.box[0], &r.box[1], &r.box[2], &r.box[3], &r.box[4], &r.box[5], &r.box[6]) == 7;
             }
+            GatePointCalc(r);
         }
         if (r.route == kE) {
             const int wc[4] = {cWx, cWy, cWz, cWyaw};

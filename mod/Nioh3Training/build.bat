@@ -13,6 +13,14 @@ if errorlevel 11 (echo ERROR: an fps measurement still holds the measuring lock 
 :qgdone
 rem Boss Rush Ki bar colours / gold Ki bar tint: its 5 game addresses unique on 3.00.02 + 3.00.01, displacement-only wildcards,
 rem hook byte checks agree (skips the dump part when the dumps are absent); then the pure event -> colour mapping
+rem human 2026-12-25 Stone of Penance anchor unique on each dumped game image + its block shift (0 on 3.0.2, 0x10 on 0x6B2D0427)
+py -I tests\stone_shift_patterns_test.py
+if errorlevel 1 (echo ERROR: stone_shift_patterns_test failed & exit /b 1)
+if not exist build mkdir build
+py -m ziglang cc -target x86_64-windows-gnu tests/stone_penance_test.c -o build/stone_penance_test.exe
+if errorlevel 1 (echo ERROR: stone_penance_test did not build & exit /b 1)
+build\stone_penance_test.exe
+if errorlevel 1 (echo ERROR: stone_penance_test failed & exit /b 1)
 py -I tests\rushki_patterns_test.py
 if errorlevel 1 (echo ERROR: rushki_patterns_test failed & exit /b 1)
 if not exist build mkdir build
@@ -49,6 +57,39 @@ build\style_fresh_test.exe
 if errorlevel 1 (echo ERROR: style_fresh_test failed & exit /b 1)
 py -I tests\style_fresh_wiring_test.py
 if errorlevel 1 (echo ERROR: style_fresh_wiring_test failed & exit /b 1)
+py -m ziglang cc -target x86_64-windows-gnu -O0 -UNDEBUG tests/boss_phase_rules_test.c -o build/boss_phase_rules_test.exe
+if errorlevel 1 (echo ERROR: boss_phase_rules_test did not build & exit /b 1)
+build\boss_phase_rules_test.exe
+if errorlevel 1 (echo ERROR: boss_phase_rules_test failed & exit /b 1)
+rem user 2026-12-25 v2: combo mode of Repeat move (his own AI picks only) against his own logged combos
+py -m ziglang cc -target x86_64-windows-gnu -O0 -fms-extensions -Xclang -fasync-exceptions -UNDEBUG tests/combo_mode_test.c -o build/combo_mode_test.exe
+if errorlevel 1 (echo ERROR: combo_mode_test did not build & exit /b 1)
+build\combo_mode_test.exe
+if errorlevel 1 (echo ERROR: combo_mode_test failed & exit /b 1)
+py -m ziglang cc -target x86_64-windows-gnu -O0 -UNDEBUG tests/plan_hold_test.c -o build/plan_hold_test.exe
+if errorlevel 1 (echo ERROR: plan_hold_test did not build & exit /b 1)
+build\plan_hold_test.exe
+if errorlevel 1 (echo ERROR: plan_hold_test failed & exit /b 1)
+py -m ziglang cc -target x86_64-windows-gnu -O0 -UNDEBUG tests/death_mode_test.c -o build/death_mode_test.exe
+if errorlevel 1 (echo ERROR: death_mode_test did not build & exit /b 1)
+build\death_mode_test.exe
+if errorlevel 1 (echo ERROR: death_mode_test failed & exit /b 1)
+py -m ziglang cc -target x86_64-windows-gnu -O0 -UNDEBUG tests/dmg_boost_test.c -o build/dmg_boost_test.exe
+if errorlevel 1 (echo ERROR: dmg_boost_test did not build & exit /b 1)
+build\dmg_boost_test.exe
+if errorlevel 1 (echo ERROR: dmg_boost_test failed & exit /b 1)
+py -m ziglang cc -target x86_64-windows-gnu -O0 -UNDEBUG tests/chain_hist_test.c -o build/chain_hist_test.exe
+if errorlevel 1 (echo ERROR: chain_hist_test did not build & exit /b 1)
+build\chain_hist_test.exe
+if errorlevel 1 (echo ERROR: chain_hist_test failed & exit /b 1)
+py tests\chain_repeat_wiring_test.py
+if errorlevel 1 (echo ERROR: chain_repeat_wiring_test failed & exit /b 1)
+py -m ziglang cc -target x86_64-windows-gnu -O0 -UNDEBUG tests/orphan_rules_test.c -o build/orphan_rules_test.exe
+if errorlevel 1 (echo ERROR: orphan_rules_test did not build & exit /b 1)
+build\orphan_rules_test.exe
+if errorlevel 1 (echo ERROR: orphan_rules_test failed & exit /b 1)
+py -I tests\orphan_wiring_test.py
+if errorlevel 1 (echo ERROR: orphan_wiring_test failed & exit /b 1)
 py -m ziglang cc -target x86_64-windows-gnu -shared -O2 -fms-extensions -Xclang -fasync-exceptions -Wall src/training.c -o Nioh3Training.asi -lgdi32 -lmsimg32
 if errorlevel 1 exit /b 1
 rem #anybuild: every rvas.json pattern unique on game 3.00.02 + 3.00.01 with displacement-only wildcards, no call through B + Grva

@@ -7,10 +7,11 @@
 // Kept in Mods\Training\Nioh3Training_boss_moves.tsv (loaded at start, written every 10 s while it changed; a name in the file is never
 // overwritten). Nioh3BossRematch reads it through Nioh3Training_MoveStateInfo (Boss moves page: state filter + names) and asks
 // Nioh3Training_MoveStateMatch to put the boss in a move's state before it repeats it (Dark Realm: the boss's own enter,
-// Nioh3Training_DarkRealmEnterNow; low HP: Set boss HP 33 %, = Shift + 3, the game's own phase change follows).
+// Nioh3Training_DarkRealmEnterNow; low HP: Set boss HP 33 %, = the 1/3 HP hotkey (BossKeyThirdHp; user ini: Shift + H), the game's own phase change follows).
 // Reads only (DrIsOn, ActorHp); the two writes are the existing Dark Realm enter and boss HP set, only on that menu request.
 #pragma once
 #include "../shared/move_states.h"
+#include "../shared/boss_phase_rules.h"  // user 2026-12-25: Rodrigo fire phase (built-in, not HP based)
 static int DrIsOn(uint64_t chr); static void DrSet(uint64_t chr, int on);  // darkrealm/darkrealm_game.h (included later)
 N3T_API int Nioh3Training_DarkRealmEnterNow(void);
 N3T_API int Nioh3Training_BossVitalsSet(int slot, int what, int value);
@@ -32,6 +33,8 @@ static void MsTrLoadIni(const char* ini) {
             if (L > 0 && L < 8 * 1024 * 1024) { char* t = (char*)malloc((size_t)L + 1); if (t) { const size_t got = fread(t, 1, (size_t)L, f); t[got] = 0; rows = MsLoadText(&g_mst, t); free(t); } }
             fclose(f);
         }
+        const int bpr = BprApply(&g_mst);  // user 2026-12-25: built-in phase facts (Rodrigo 0x4E35 fire phase) over the file
+        if (bpr) { InterlockedExchange(&g_ms_dirty, 1); Log("MOVE STATES: built-in phase rules applied (%d row(s): Rodrigo chr 478923 fire phase = his own 0x4E35 / 0x4E40, %d later-phase moves)", bpr, BPR_LATER); }
     }
     Log("MOVE STATES: [Summon] MoveStates %d, MoveStateLowHpPct %d (bosses with no phase-change row), %d rows loaded from Nioh3Training_boss_moves.tsv (Pick a move to repeat: regular / Dark Realm / low-HP phase)", g_cfg_ms, g_cfg_ms_low, rows);
 }
@@ -119,7 +122,7 @@ N3T_API int Nioh3Training_MoveBossState(uint32_t chr) {
     return -1;
 }
 // put boss chr in the state a picked move belongs to, before it repeats it: MS_DARK = enter its Dark Realm (its own enter event), MS_LOW =
-// HP to 33 % (Set boss HP %, the Shift + 3 path) and, for a boss with a known phase-change action, that action started now. Returns bits
+// HP to 33 % (Set boss HP %, the 1/3 HP hotkey path) and, for a boss with a known phase-change action, that action started now. Returns bits
 // done (1 Dark Realm requested, 2 HP set, 4 phase change started), 0 = already in that state / nothing to do, -1 = no live boss, -2 = that
 // boss has no Dark Realm.
 // user 2026-12-23: also called for a regular move (state MS_REG); bit 8 = Dark Realm held while the repeat runs (see MsDarkHoldTick).
@@ -140,12 +143,13 @@ N3T_API int Nioh3Training_MoveStateMatch(uint32_t chr, int state) {
         done |= 1;
     }
     if (state == MS_LOW && !(now & 2)) {
+        const BprRule* br = BprFind(chr);  // user 2026-12-25: a phase that is not HP based (Rodrigo) never touches the boss HP
         for (int s = 0; s < N3T_SLOTS; ++s) if (SlotAlive(s) && g_slot_act[s] && g_slot_chr[s] == chr) {
-            if (Nioh3Training_BossVitalsSet(s, BV_HP_PCT, 33)) done |= 2;
+            if (!(br && br->noHp) && Nioh3Training_BossVitalsSet(s, BV_HP_PCT, 33)) done |= 2;
             // user 2026-12-23: a boss whose later phase starts with its own phase-change action (a phase = 1 row; Demon of Pride 0x4E42)
             // plays that action now (SetActionID's forced transition 66C4A8, the Repeat move path), so its phase flag is set by the game
             // itself before the picked move repeats. The most used phase-change row wins.
-            const uint32_t pc = MsPhaseAction(&g_mst, chr);
+            const uint32_t pc = BprPhaseAction(&g_mst, chr);
             if (pc) {
                 const uint64_t ctrl = ActorCtrl(g_slot_act[s]); int ok = 0;
                 if (ctrl) __try { ((void (*)(uint64_t, uint64_t, uint64_t, float))GrFn(0x66C4A8))(ctrl, (uint64_t)pc, 0, 0.0f); ok = 1; } __except (EXCEPTION_EXECUTE_HANDLER) { ok = -1; }
@@ -157,4 +161,21 @@ N3T_API int Nioh3Training_MoveStateMatch(uint32_t chr, int state) {
     }
     Log("MOVE STATES: match %s for chr %u: state now %d -> did %d (1 = Dark Realm enter requested, 2 = HP set to 33 %%, 4 = phase change started, 8 = Dark Realm held)", MsStateName(state), chr, now, done);
     return done;
+}
+// user 2026-12-25 ("add the option to instantly put him in that state"): the boss's later phase for the Move list page's 'Start his ...
+// now' row. Nioh3Training_MovePhaseInfo: his phase-change action (0 = this boss has no known later phase), noHp (1 = the phase is not HP
+// based: no HP change), name / tab text (UTF-8, may be empty for a boss with only a file phase row). Nioh3Training_MovePhaseStart = the
+// MS_LOW state match (his own phase-change action played the Repeat move way; HP 1/3 first only for an HP-based phase, Demon of Pride).
+N3T_API int Nioh3Training_MovePhaseInfo(uint32_t chr, int* noHp, char* name, int nameN, char* tab, int tabN) {
+    const BprRule* br = BprFind(chr);
+    const uint32_t pc = BprPhaseAction(&g_mst, chr);
+    if (noHp) *noHp = br && br->noHp;
+    if (name && nameN > 0) snprintf(name, (size_t)nameN, "%s", br ? br->name : "later phase");
+    if (tab && tabN > 0) snprintf(tab, (size_t)tabN, "%s", br ? br->tab : "");
+    return (int)pc;
+}
+N3T_API int Nioh3Training_MovePhaseStart(uint32_t chr) {
+    const int r = Nioh3Training_MoveStateMatch(chr, MS_LOW);
+    Log("MOVE STATES: 'Start his later phase now' for chr %u -> %d", chr, r);
+    return r;
 }

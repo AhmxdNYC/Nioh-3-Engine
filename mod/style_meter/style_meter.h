@@ -929,7 +929,9 @@ static inline float SmMaPay(SmState* s, const SmCfg* c, SmMaMove* m, double t, f
 // with that slot's current action run:
 //   valid  the slot has a boss with a readable action run (0 = gone / replaced: forgotten, no award)
 //   key    run key (start frame << 32 | act), act = its action id
-//   row    the current run's row has GreatAttack: 1 yes, 0 no, -1 unread this tick (sticky: one read of 1 marks the run)
+//   row    the current run's row has GreatAttack: 1 yes, 0 no, -1 unread this tick (sticky: one read of 1 marks the run); SM_BB_ROW_RED = a red
+//          attack without GreatAttack (blockable: human bosses, Rodrigo 0x5DC3): only the burst counter's hits count in it (no Burst Break by a
+//          plain / skill hit there: its collider never sets great, so 'broken in the wind-up' cannot be told from 'hit in its recovery')
 //   next   the row's next-action id (u16 +0xE0; SM_ACT_NONE / 0xFFFF / 0 = none): the wind-up flowing into that action is not a break
 //   great  the frame probe saw an unblockable collider created in this run (run.great): the attack came out, too late to break it
 //   hit    0 none, 1 a hit landed on this boss this tick, 2 the same by a skill move / guardian spirit (pts = its points, for the pop-up),
@@ -942,33 +944,35 @@ static inline float SmMaPay(SmState* s, const SmCfg* c, SmMaMove* m, double t, f
 // Burst counter vs dodge: the counter has i-frames inside the boss's hit window, so the dodge detector sees a clean avoid a few ticks after the
 // counter hit (live: hit, then "dodge +45", then the action change). SmBurstAvoid decides that avoid is the Burst Break's own (no Dodge!).
 enum { SM_BB_NONE = 0, SM_BB_AWARD = 1, SM_BB_MISS = 2 };
+enum { SM_BB_ROW_RED = 2 };
 enum { SM_BB_HIT = 1, SM_BB_HIT_SKILL = 2, SM_BB_HIT_CTR = 3 };
-typedef struct { uint64_t key; uint32_t act, next; int on, burst, great, hit, hits, ctr, held; double hitT; float hitPts; } SmBurst;
+typedef struct { uint64_t key; uint32_t act, next; int on, burst, red, great, hit, hits, ctr, held; double hitT; float hitPts; } SmBurst;
 typedef struct { uint32_t act, newAct, next; int great, cont, hitKind, hits, late, noSkill, ctr, held; double ago; float hitPts; } SmBurstEnd;
-static inline void SmBurstReset(SmBurst* b) { b->key = 0; b->act = b->next = SM_ACT_NONE; b->on = b->burst = b->great = b->hit = b->hits = b->ctr = b->held = 0; b->hitT = -1e18; b->hitPts = 0.f; }
+static inline void SmBurstReset(SmBurst* b) { b->key = 0; b->act = b->next = SM_ACT_NONE; b->on = b->burst = b->red = b->great = b->hit = b->hits = b->ctr = b->held = 0; b->hitT = -1e18; b->hitPts = 0.f; }
 static inline void SmBurstHit(SmBurst* b, int hit, float pts, double t) {
-    if (!hit || !b->burst || (b->great && hit < SM_BB_HIT_CTR)) return;
+    if (!hit || !(b->burst || b->red) || ((b->great || !b->burst) && hit < SM_BB_HIT_CTR)) return;
     if (hit > b->hit) b->hit = hit;
     if (hit == SM_BB_HIT_CTR) b->ctr++;
     b->hits++; b->hitT = t; b->hitPts = pts;
 }
+static inline int SmRedEvent(uint32_t ev) { return ev == 10250 || ev == 10251 || ev == 10254; }  // action row events of the red (burst) attacks
 static inline int SmBurstNextOk(uint32_t n) { return n != SM_ACT_NONE && n != 0xFFFFu && n != 0; }
 static inline int SmBurstStep(SmBurst* b, const SmCfg* c, double t, int valid, uint64_t key, uint32_t act, int row, uint32_t next, int great, int hit, float pts, SmBurstEnd* o) {
     int r = SM_BB_NONE;
     if (!valid) { SmBurstReset(b); return r; }
     if (b->on && key != b->key) {  // the old run ended this tick: this tick's hits are its own
         SmBurstHit(b, hit, pts, t); hit = 0;
-        if (b->burst && b->hit) {
+        if (b->hit) {  // only a burst / red run has counted hits
             o->act = b->act; o->newAct = act; o->next = b->next; o->great = b->great; o->hitKind = b->hit; o->hits = b->hits; o->ago = t - b->hitT; o->hitPts = b->hitPts;
             o->ctr = b->ctr; o->held = b->held;
-            o->cont = row > 0 || (SmBurstNextOk(b->next) && (act & 0xFFFFu) == (b->next & 0xFFFFu));
+            o->cont = row == 1 || (row == SM_BB_ROW_RED && !b->burst) || (SmBurstNextOk(b->next) && (act & 0xFFFFu) == (b->next & 0xFFFFu));
             o->late = o->ago > (double)c->burstMs; o->noSkill = c->burstSkill && b->hit < 2;
             r = (!o->great || o->ctr) && !o->cont && !o->late && !o->noSkill ? SM_BB_AWARD : SM_BB_MISS;
         }
         b->on = 0;
     }
     if (!b->on) { SmBurstReset(b); b->on = 1; b->key = key; b->act = act; }
-    if (row > 0) b->burst = 1;
+    if (row == SM_BB_ROW_RED) b->red = 1; else if (row > 0) b->burst = 1;
     if (SmBurstNextOk(next) && !SmBurstNextOk(b->next)) b->next = next;
     if (great) b->great = 1;  // a collider and a hit in one tick: the attack is out, the hit is too late
     SmBurstHit(b, hit, pts, t);
@@ -981,7 +985,7 @@ static inline int SmBurstHitKind(const SmCfg* c, uint32_t act, int skill) { retu
 // run ends with SM_BB_MISS (no Burst Break: the avoid was real). Also 1 within SM_BURST_AVOID_MS after a burst-counter award (ctrAwardT).
 static inline int SmBurstAvoid(SmBurst* b, double ctrAwardT, double t, int avoid) {
     if (!avoid) return 0;
-    if (b && b->on && b->burst && b->ctr && !b->held) { b->held = avoid; return 1; }
+    if (b && b->on && b->ctr && !b->held) { b->held = avoid; return 1; }
     return t >= ctrAwardT && t - ctrAwardT <= (double)SM_BURST_AVOID_MS;
 }
 static inline float SmOnBurst(SmState* s, const SmCfg* c, double t) {

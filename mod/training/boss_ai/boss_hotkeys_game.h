@@ -29,9 +29,9 @@
 // window is in front and the mod menu is closed. They apply to every live Training boss (Boss A, B, ..); a toggle sets all of them to the
 // opposite of the first live boss. Key thread: edge detection only; the actions run on the game thread (BhkTick from PstTick).
 // A short line confirms each press at the top of the screen (click-through layered GDI window, like the boss numbers).
-enum { BHK_REPEAT = 0, BHK_STILL = 1, BHK_KIBREAK = 2, BHK_INFHP = 3, BHK_INFKI = 4, BHK_THIRD = 5, BHK_DARKNOW = 6, BHK_DARKKEEP = 7, BHK_CANTDIE = 8, BHK_KILL = 9, BHK_ONEHP = 10, BHK_NUMBERS = 11, BHK_AONAMES = 12, BHK_FBRESET = 13, BHK_MLIST = 14, BHK_MLSTATE = 15, BHK_MLUP = 16, BHK_MLDOWN = 17, BHK_N = 18 };  // BHK_ML*: user 2026-12-23 move list panel (Shift + M; [Practice] MoveListPanel, default 0 = keys not read)  // BHK_FBRESET: user 2026-12-23 , field boss instant reset on / off  // BHK_AONAMES: human 2026-12-20 , Attack names overlay key
-static const char* const kBhkIni[BHK_N] = {"BossKeyRepeat", "BossKeyStill", "BossKeyKiBreak", "BossKeyInfHp", "BossKeyInfKi", "BossKeyThirdHp", "BossKeyDarkNow", "BossKeyDarkKeep", "PlayerKeyCantDie", "BossKeyKill", "BossKeyOneHp", "KeyBossNumbers", "KeyAttackNames", "KeyFieldBossReset", "KeyMoveList", "KeyMoveListState", "KeyMoveListUp", "KeyMoveListDown"};
-static const int kBhkDef[BHK_N] = {'2', '1', '4', '5', '6', '3', '7', '8', '9', '0', 0xBD, 0xBB, 'O', 'P', 'M', VK_HOME, VK_PRIOR, VK_NEXT};  // 'M' / Home / PgUp / PgDn = Shift + M panel, next state page, scroll (user 2026-12-23)  // 'P' = Shift + P, Field boss instant reset (user 2026-12-23)  // 'O' = Shift + O, Attack names (human 2026-12-20 ; [AttackOverlay] Hotkey overrides)  // 0xBB = VK_OEM_PLUS, the = key (human 2026-12-18)  // 0xBD = VK_OEM_MINUS (human 2026-12-17)  // human 2026-12-06: boss HP 1/3 on 3, the others after it
+enum { BHK_REPEAT = 0, BHK_STILL = 1, BHK_KIBREAK = 2, BHK_INFHP = 3, BHK_INFKI = 4, BHK_THIRD = 5, BHK_DARKNOW = 6, BHK_DARKKEEP = 7, BHK_CANTDIE = 8, BHK_KILL = 9, BHK_ONEHP = 10, BHK_NUMBERS = 11, BHK_AONAMES = 12, BHK_FBRESET = 13, BHK_MLIST = 14, BHK_MLSTATE = 15, BHK_MLUP = 16, BHK_MLDOWN = 17, BHK_DMGX = 18, BHK_N = 19 };  // BHK_DMGX: user 2026-12-25 Shift + J Your damage x100  // BHK_ML*: user 2026-12-23 move list panel (Shift + M; [Practice] MoveListPanel, default 0 = keys not read)  // BHK_FBRESET: user 2026-12-23 , field boss instant reset on / off  // BHK_AONAMES: human 2026-12-20 , Attack names overlay key
+static const char* const kBhkIni[BHK_N] = {"BossKeyRepeat", "BossKeyStill", "BossKeyKiBreak", "BossKeyInfHp", "BossKeyInfKi", "BossKeyThirdHp", "BossKeyDarkNow", "BossKeyDarkKeep", "PlayerKeyCantDie", "BossKeyKill", "BossKeyOneHp", "KeyBossNumbers", "KeyAttackNames", "KeyFieldBossReset", "KeyMoveList", "KeyMoveListState", "KeyMoveListUp", "KeyMoveListDown", "KeyDamageBoost"};
+static const int kBhkDef[BHK_N] = {'2', '1', '4', '5', '6', '3', '7', '8', '9', '0', 0xBD, 0xBB, 'O', 'P', 'M', VK_HOME, VK_PRIOR, VK_NEXT, 'J'};  // 'M' / Home / PgUp / PgDn = Shift + M panel, next state page, scroll (user 2026-12-23)  // 'P' = Shift + P, Field boss instant reset (user 2026-12-23)  // 'O' = Shift + O, Attack names (human 2026-12-20 ; [AttackOverlay] Hotkey overrides)  // 0xBB = VK_OEM_PLUS, the = key (human 2026-12-18)  // 0xBD = VK_OEM_MINUS (human 2026-12-17)  // human 2026-12-06: boss HP 1/3 on 3, the others after it
 static int g_bhk_on = 1, g_bhk_shift = 1, g_bhk_vk[BHK_N];
 static volatile LONG g_bhk_req;  // bit per BHK_* (key thread -> game thread)
 static char g_bhk_msg[160]; static volatile LONG g_bhk_msg_t, g_bhk_msg_ver; static SRWLOCK g_bhk_lock = SRWLOCK_INIT;
@@ -51,6 +51,7 @@ static void BhkLoadIni(const char* ini) {
     g_bhk_on = (int)GetPrivateProfileIntA("Practice", "BossHotkeys", 1, ini) != 0;
     g_bhk_shift = (int)GetPrivateProfileIntA("Practice", "BossHotkeysShift", 1, ini) != 0;  // human 2026-12-10
     g_cfg_cd_all = (int)GetPrivateProfileIntA("Practice", "CantDieEverywhere", 1, ini) != 0;  // human 2026-12-18
+    g_mv_say = BhkSay;  // user 2026-12-25 v2: combo repeat check line (move_combo.h)
     char line[384]; size_t o = 0; line[0] = 0;
     for (int k = 0; k < BHK_N; ++k) {
         int vk = (int)GetPrivateProfileIntA("Practice", kBhkIni[k], kBhkDef[k], ini); if (vk < 0 || vk > 0xFE) vk = kBhkDef[k];
@@ -82,7 +83,7 @@ static DWORD WINAPI BhkKeyThread(LPVOID p) {
         const int ok = base && g_pst_live;
         const int okCd = base && (g_pst_live || g_cfg_cd_all);  // human 2026-12-18: Can't die key anywhere; BhkTick checks player / online
         for (int k = 0; k < BHK_N; ++k) {
-            const int d = (k == BHK_CANTDIE ? okCd : k == BHK_MLIST ? fgSh : (k == BHK_NUMBERS || k == BHK_AONAMES || k == BHK_FBRESET || (k >= BHK_MLIST && k <= BHK_MLDOWN)) ? base : ok) && g_bhk_vk[k] && (GetAsyncKeyState(g_bhk_vk[k]) & 0x8000) != 0;
+            const int d = (k == BHK_CANTDIE ? okCd : k == BHK_MLIST ? fgSh : (k == BHK_NUMBERS || k == BHK_AONAMES || k == BHK_DMGX || k == BHK_FBRESET || k == BHK_STILL || (k >= BHK_MLIST && k <= BHK_MLDOWN)) ? base : ok) && g_bhk_vk[k] && (GetAsyncKeyState(g_bhk_vk[k]) & 0x8000) != 0;
             if (d && !was[k]) InterlockedOr(&g_bhk_req, 1 << k);
             was[k] = d;
         }
@@ -120,6 +121,13 @@ static void BhkTick(int live) {
         }
         if (rq == (1 << BHK_CANTDIE)) return;
     }
+    if (rq & (1 << BHK_DMGX)) {  // user 2026-12-25: Your damage x100 on / off anywhere, session only (never saved), offline only
+        if (g_dmgx > 1) { InterlockedExchange(&g_dmgx, 1); BhkSay("Your damage x100: OFF"); }
+        else if (!PlayerChar()) BhkSay("Your damage x100: no character right now");
+        else if (CdOnlineRead() == 1) BhkSay("Your damage x100: not in online / co-op play");
+        else { InterlockedExchange(&g_dmgx, 100); BhkSay("Your damage x100: ON (your hits only, HP and Ki; style meter paused; off at game restart)"); }
+        if (!(rq & ~(1 << BHK_DMGX))) return;
+    }
     if (rq & (1 << BHK_NUMBERS)) {  // human 2026-12-18: boss HP / Ki numbers on / off anywhere, same toggle and save as the Practice page row
         const int v = Nioh3Training_PracticeStatSet(PS_BOSS_NUMBERS, -1, 1);
         BhkSay("Boss HP / Ki numbers %s", v ? "ON" : "OFF");
@@ -134,15 +142,33 @@ static void BhkTick(int live) {
         FbrToggleKey();
         if (!(rq & ~((1 << BHK_NUMBERS) | (1 << BHK_CANTDIE) | (1 << BHK_AONAMES) | (1 << BHK_FBRESET)))) return;
     }
-    if (!live) return;
-    const int s0 = BhkFirstSlot(); char who[48];
+    if (!live) {  // user 2026-12-25: Shift + 1 used to do nothing at all outside a session; say why
+        if (rq & (1 << BHK_STILL)) BhkSay("Stand still works in a Boss Match or Training (Boss tab > Fight now), not in the game's own boss fights");
+        return;
+    }
+    int s0 = BhkFirstSlot(); char who[48];
+    if (s0 < 0 && OrphanTrack("boss key")) s0 = BhkFirstSlot();  // user 2026-12-25: Rodrigo round boss missed by the spawn watch
     if (s0 < 0 || !BhkSlotsTxt(who, sizeof who)) { BhkSay("No Training boss: summon one first"); return; }
     if (rq & (1 << BHK_REPEAT)) {
-        const int on = !Nioh3Training_GetRepeatLast(g_slot_chr[s0]); int ok = 0;
-        for (int s = 0; s < N3T_SLOTS; ++s) if (SlotAlive(s) && g_slot_act[s] && g_slot_chr[s]) ok += Nioh3Training_SetRepeatLast(g_slot_chr[s], on ? 1 : 0) > 0;
-        if (!on) BhkSay("%s: repeat last move OFF", who);
-        else if (ok) BhkSay("%s: repeat last move ON", who);
-        else BhkSay("%s: no attack seen yet, let the boss attack first", who);
+        // user 2026-12-25 (Rodrigo live 17:39): Shift + 2 arms the boss's whole last chain (move_chain_hist.h) and says which;
+        // Shift + 2 again within 2 s = the chain before that (and the one before ...), later = repeat OFF.
+        static DWORD rep_t; static int rep_back;
+        const DWORD now = GetTickCount();
+        const int armed = Nioh3Training_GetRepeatLast(g_slot_chr[s0]) != 0, step = armed && rep_t && now - rep_t < 2000;
+        if (armed && !step) {
+            for (int s = 0; s < N3T_SLOTS; ++s) if (SlotAlive(s) && g_slot_act[s] && g_slot_chr[s]) Nioh3Training_SetRepeatLast(g_slot_chr[s], 0);
+            rep_t = 0; rep_back = 0;
+            BhkSay("%s: repeat last move OFF", who);
+        } else {
+            const int back = step ? rep_back + 1 : 0; int ok = 0; char d[96]; DWORD ago = 0; d[0] = 0;
+            for (int s = 0; s < N3T_SLOTS; ++s) if (SlotAlive(s) && g_slot_act[s] && g_slot_chr[s])
+                ok += Nioh3Training_SetRepeatChain(g_slot_chr[s], back, s == s0 ? d : 0, sizeof d, s == s0 ? &ago : 0) > 0;
+            if (ok) {
+                rep_t = now; rep_back = back;
+                BhkSay("%s: repeat %s: %s, %lu.%lu s ago. Shift + 2 again now = the one before", who, back ? "the one before" : "ON", d, ago / 1000, ago % 1000 / 100);
+            } else if (step) { rep_t = 0; BhkSay("%s: no earlier move recorded, still repeating the one before", who); }
+            else BhkSay("%s: no attack seen yet, let the boss attack first", who);
+        }
     }
     if (rq & (1 << BHK_STILL)) {
         const int still = Nioh3Training_GetSlotStance(s0) < 1;  // fighting -> stand still; standing / getting ready / repeating -> fight

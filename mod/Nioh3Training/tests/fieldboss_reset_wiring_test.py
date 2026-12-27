@@ -14,9 +14,9 @@ nf=(root/'training/training_nofinisher.h').read_text()
 pump=(root/'training/training_pump.h').read_text()
 # hit side
 i=nf.index('static __attribute__((noinline)) float NfCantDiePre('); body=nf[i:nf.index('\n}\n',i)]
-assert 'const int fbr = !PhMode() && g_fbr_live;' in body and 'FbrPlan(' in body and 'InterlockedExchange(&g_fbr_beaten, 1);' in body
+assert 'const int fbr = !PhMode() && g_fbr_live && DmFbrLethal(g_cfg_death_reset);' in body and 'FbrPlan(' in body and 'InterlockedExchange(&g_fbr_beaten, 1);' in body
 assert 'PH_FBR_LIVE() && hp && dmg>0' in entry and 'dmg=PH_FBR_APPLY(hp,dmg);' in entry
-assert '#define PH_FBR_LIVE() (g_fbr_live != 0)' in s and 'FbrApplyHp((hp), (dmg)' in s
+assert '#define PH_FBR_LIVE() (g_fbr_live != 0 && DmFbrLethal(g_cfg_death_reset))' in s  # user 2026-12-25: normal death by default and 'FbrApplyHp((hp), (dmg)' in s
 assert s.index('#include "player/fieldboss_hit.h"') < s.index('#include "player/player_hp_entry.h"') if '#include "player/player_hp_entry.h"' in s else True
 # reset side: the Training round reset pieces, no delete of the native boss
 i=fb.index('static void FbrReset(void) {'); r=fb[i:fb.index('\n}\n',i)]
@@ -29,8 +29,8 @@ assert '!g_slot_norec[s]' in fb  # Carnage / Depths / wave bosses excluded
 assert 'FbrArmedCalc(g_cfg_fbr, session,' in fb and 'g_tr.active || g_bm.active || (g_ar.active && g_ar.noBoss != 2) || g_rf.session' in fb
 # hotkey: Shift + P, works outside a session, saved, toast
 assert 'BHK_FBRESET = 13, BHK_MLIST = 14' in hk and '"KeyFieldBossReset"' in hk and "'O', 'P', 'M'," in hk
-assert 'k == BHK_FBRESET || (k >= BHK_MLIST && k <= BHK_MLDOWN)) ? base : ok' in hk
-i=hk.index('if (rq & (1 << BHK_FBRESET))'); assert hk.index('if (!live) return;') > i and 'FbrToggleKey();' in hk[i:i+200]
+assert 'k == BHK_FBRESET || k == BHK_STILL || (k >= BHK_MLIST && k <= BHK_MLDOWN)) ? base : ok' in hk
+i=hk.index('if (rq & (1 << BHK_FBRESET))'); assert hk.index('if (!live) {') > i and 'FbrToggleKey();' in hk[i:i+200]
 assert 'Nioh3Training_SetFieldBossReset(!g_cfg_fbr, 1)' in fb and 'BhkSay("Boss instant reset %s"' in fb and 'WritePrivateProfileStringA("Summon", "FreshRound"' in fb and 'g_cfg_fresh_round = v;' in fb
 assert 'WritePrivateProfileStringA("Summon", "FieldBossReset"' in fb and 'GetPrivateProfileIntA("Summon", "FieldBossReset", 0, ini)' in fb
 # pump + ini
@@ -50,7 +50,7 @@ assert 'IhNativeAi(a, 1);' in k and 'FbrFade(a, 1.0f)' in k and 'FreshRoundSigna
 assert 'FbrWakeAll("fight changed")' in fb and '"switched off"' in fb and '"a session started"' in fb
 assert 'FbrWakeCalc(FbrDist2(pp, b->bp), g_fbr.wakeR)' in fb and 'hc < b->hpHold' in fb and 'g_fbr.wakeR = FbrWakeRadiusFrom(' in fb
 assert re.search(r'^FieldBossWait = 1\s*$',ini,re.M) and re.search(r'^FieldBossHide = 1\s*$',ini,re.M) and re.search(r'^FieldBossWakeRadius = 0\s*$',ini,re.M)
-assert 'g_cfg_fbr && s < 0 && now - g_fbr_ht >= 250' in fb and 'FbrBackOk(dq, dt,' in fb and 'g_cfg_fbr_back > 0 &&' in fb
+assert 'g_cfg_fbr && s < 0 && now - g_fbr_ht >= 250' in fb and 'FbrBackOk(dq, dt,' in fb and 'backMs > 0 &&' in fb and 'FbrBackMsFor(g_cfg_fbr_gate, g_cfg_fbr_back)' in fb
 i=fb.index('static void FbrTick(void) {'); t=fb[i:]
 assert 'Nioh3Training_BossVitalsSet' not in t.split('FbrReset();')[0] and 'BossPlace(' not in t, 'tick never refills / places the boss outside a reset'
 assert re.search(r'^FieldBossIntro = 1\s*$',ini,re.M) and re.search(r'^FieldBossBackMs = 0\s*$',ini,re.M)
@@ -68,4 +68,16 @@ assert tr.index('FreshRoundApply(why);') < tr.index('if (g_cfg_fresh_round) Roun
 assert 'RiLoadIni(ini);' in pump and re.search(r'^RoundItems = 1\s*$',ini,re.M) and re.search(r'^RealmProbe = 0\s*$',ini,re.M)
 fld=(root/'training/training_field.h').read_text()
 assert fld.index('#include "round_items_game.h"') < fld.index('#include "fieldboss_reset_game.h"')
+# user 2026-12-24 before the gate: BossRematch's gate point is the reset start, else the walked-from point
+assert 'Nioh3Training_SetResetStart' in fb and 'FbrGateOk(dg, dt)' in fb and '"FieldBossResetAtGate"' in fb
+# user 2026-12-25: Shift + P in a fight resets it now (Boss Match round / game boss fight), else on / off; Boss Match rounds go back
+# before the gate (Boss tab gate point) and the boss waits until the player walks in
+k=fb[fb.index('static int FbrToggleKey(void) {'):]
+k=k[:k.index('\n}\n')]
+assert k.index('TrainRetry("Shift + P");') < k.index('FbrReset();') < k.index('Nioh3Training_SetFieldBossReset(!g_cfg_fbr, 1)')
+assert 'g_rf.session' in k, 'Boss Rush is never reset by Shift + P'
+assert 'FbrTrainGatePoint(gp)' in tr and 'FbrTrainHoldArm(gate);' in tr and 'FbrTrainHoldTick(now);' in sess
+assert 'FbrGateOk(dg, dt)' in fb[fb.index('static int FbrTrainGatePoint('):]
+br=(root/'boss_rematch/rematch.cpp').read_text()
+assert 'g_gsSent = true;' in br and 'g_fightGate || g_gsSent' in br
 print('fieldboss_reset_wiring_test OK')

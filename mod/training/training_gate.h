@@ -416,6 +416,29 @@ static __attribute__((noinline)) void SphTick(void) {
         }
     }
 }
+// user 2026-12-25: 1 = a slot hold keeps this boss's AI off (Stand still on a summoned / Boss Match slot boss, training_gate.h SphTick)
+static inline int MvCmbAiHeld(uint32_t chr) {
+    if (!chr) return 0;
+    for (int s = 0; s < N3T_SLOTS; ++s)
+        if (g_slot_chr[s] == chr && g_sph[s].phase && g_sph[s].ms == SPH_TRAINING && !g_sph[s].chase && !InterlockedCompareExchange(&g_slot_fight[s], 0, 0)) return 1;
+    return 0;
+}
+// user 2026-12-25 16:0x (move_combo.h): a combo under Stand still lifts that slot's hold (Fight normally, his own AI) and gives it back after
+static inline int MvCmbLiftHold(uint32_t chr) {
+    if (!chr) return 0;
+    for (int s = 0; s < N3T_SLOTS; ++s)
+        if (g_slot_chr[s] == chr && g_sph[s].phase && g_sph[s].ms == SPH_TRAINING && !g_sph[s].chase && !InterlockedCompareExchange(&g_slot_fight[s], 0, 0)) {
+            InterlockedExchange(&g_slot_fight[s], 1);
+            return s + 1;
+        }
+    return 0;
+}
+static inline void MvCmbRestoreHold(int s1) {
+    const int s = s1 - 1;
+    if (s < 0 || s >= N3T_SLOTS) return;
+    InterlockedExchange(&g_slot_fight[s], 0); InterlockedExchange(&g_slot_rehold[s], 1);
+    Log("COMBO slot %c: Stand still again (the combo repeat stopped)", 'A' + s);
+}
 // user #13164: Summon Boss menu slider. Clamped 0..60000 ms, applies to the next summon, persist 1 = saved as [Summon] SummonPassiveMs.
 N3T_API int Nioh3Training_GetSummonPassive(void) { return g_cfg_sum_passive; }
 N3T_API int Nioh3Training_SetSummonPassive(int ms, int persist) {

@@ -240,12 +240,21 @@ static __attribute__((noinline)) float PstKiScale(uint64_t K, float amt, uint64_
         PstLog("PRACTICE Ki damage: player hit on %s, Ki %.1f, Ki damage %.1f -> %.1f (x%d.%02d%s)", slot >= 0 ? "a Training boss" : "a non-Training target", cur, amt, r, pct / 100, pct % 100, r > PstScaleKi(amt, pct) ? ", ONE-HIT Ki BREAK" : "");
     return r;
 }
+// user 2026-12-25: Shift + J Your damage xN also scales the Ki damage of the player's own hits (anywhere, not only in a session)
+static __attribute__((noinline)) float DmgxKi(uint64_t K, float amt, uint64_t hit) {
+    const int mul = (int)g_dmgx;
+    if (mul <= 1 || !K || !hit || !g_pst_atk_ok) return amt;
+    uint64_t me = PlayerChar(), pst = 0; if (me) Rd64(me + 0x3A0, &pst);
+    const uint64_t atk = ((uint64_t (*)(uint64_t))GrFn(0x325F40))(hit);
+    return DmgxScaleKi(amt, mul, me && atk == me, pst && pst + 0x98 == K);
+}
 static void SmKiEvent(uint64_t K, float amt, uint64_t hit);  // style_meter_game.h: blocked hits (BlockPct), read only
 static volatile LONG g_dps_on; static void DpsKiEvent(uint64_t K, float amt, uint64_t hit);  // dps_meter_game.h: Ki damage the player deals (read only)
 static uint8_t PstKiDamage(uint64_t K, float amt, uint64_t hit) {
     const float amt0 = amt; float c0 = 0.0f, s0 = 0.0f;
-    __try { SmKiEvent(K, amt0, hit); } __except (EXCEPTION_EXECUTE_HANDLER) { }
+    if (g_dmgx <= 1) { __try { SmKiEvent(K, amt0, hit); } __except (EXCEPTION_EXECUTE_HANDLER) { } }  // user 2026-12-25: no style scoring while Your damage xN is on
     __try { amt = PstKiScale(K, amt, hit); } __except (EXCEPTION_EXECUTE_HANDLER) { }
+    __try { amt = DmgxKi(K, amt, hit); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // user 2026-12-25 Shift + J
     __try { amt = BvKiDmgFloor(K, amt); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // #127382: delayed infinite boss Ki, no break from small hits
     const int lg = g_pst.v[PS_KI_LOG] && g_pst_live && KfBossSlot(K) >= 0;  // user #23013 KiLog: one line per Ki-damage hit on a Training boss
     if (lg) { __try { c0 = *(volatile float*)(K + 0x14); s0 = *(volatile float*)(K + 0x60); } __except (EXCEPTION_EXECUTE_HANDLER) { } }
@@ -445,6 +454,12 @@ static void PstTick(void) {
     else memset(g_soul_have, 0, sizeof g_soul_have);
     if ((g_pst.v[PS_SOUL_DMG] != 100 || g_pst.v[PS_SOUL_DMG_TF] != 100) && !g_hpdmg_hooked) HpDmgHookInstall("soul core damage (TASK #136492)");  // everywhere, like infinite soul core
     __try { DrTick(g_pst.v[PS_DARK_REALM]); } __except (EXCEPTION_EXECUTE_HANDLER) { DrFail(); }  // human #156969/#156988 Dark Realm whole fight (any live boss, Training or Boss Match; before the !live return)
+    if (g_dmgx > 1) {  // user 2026-12-25 Shift + J: hooks anywhere; turned off if the game goes online
+        if (!g_hpdmg_hooked) HpDmgHookInstall("Your damage x100 (Shift + J)");
+        if (!g_pst_ki_hooked) PstKiHookInstall();
+        static DWORD lastOn; const DWORD now = GetTickCount();
+        if (now - lastOn >= 1000) { lastOn = now; if (CdOnlineRead() == 1) { InterlockedExchange(&g_dmgx, 1); BhkSay("Your damage x100: OFF (online / co-op)"); } }
+    }
     if (!live) { memset(g_pst_hb, 0, sizeof g_pst_hb); memset(g_kl, 0, sizeof g_kl); return; }  // user #22918: no session and no Training boss = nothing held (no actor left to touch)
     if ((g_pst.v[PS_DMG_DEALT] != 100 || g_pst.v[PS_DMG_TAKEN] != 100) && !g_hpdmg_hooked) HpDmgHookInstall("damage multipliers (#22389)");
     if (g_pst.v[PS_BOSS_SPEED] != 100 || g_pst.v[PS_PLAYER_SPEED] != 100) PstSpdHookInstall();

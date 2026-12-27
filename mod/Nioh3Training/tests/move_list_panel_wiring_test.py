@@ -17,8 +17,8 @@ assert 'GetPrivateProfileIntA("Practice", "MoveListPanel", 0, ini)) vk = 0;' in 
 assert 'g_cfg_ms || GetPrivateProfileIntA("Practice", "MoveListPanel", 0, ini)' in ms
 assert 'if (!g_cfg_mlp || (!g_mlp_show && !g_mlp_menu)) return;' in g
 # keys: Shift + M / Home / PgUp / PgDn, ini names, not used by another shortcut
-assert "'P', 'M', VK_HOME, VK_PRIOR, VK_NEXT}" in bhk and '"KeyMoveList", "KeyMoveListState", "KeyMoveListUp", "KeyMoveListDown"}' in bhk
-assert 'BHK_N = 18' in bhk
+assert "'P', 'M', VK_HOME, VK_PRIOR, VK_NEXT, 'J'}" in bhk and '"KeyMoveList", "KeyMoveListState", "KeyMoveListUp", "KeyMoveListDown", "KeyDamageBoost"}' in bhk
+assert 'BHK_N = 19' in bhk
 i = bhk.index('static const int kBhkDef[BHK_N] = {'); defs = bhk[i:bhk.index('};', i)]
 assert defs.count("'M'") == 1
 # the key thread only reads (GetAsyncKeyState); no SendInput / keybd_event / hooks anywhere in the panel

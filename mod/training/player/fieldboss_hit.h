@@ -11,6 +11,7 @@ static volatile LONG g_fbr_saves;
 #include "fieldboss_plan.h"  // FbrPlan / FbrArmedCalc (pure, tests/fieldboss_reset_test.c)
 // On the player's HP object (stats + 0x38): plan, write the preset, flag the reset. Returns the damage to apply.
 static int FbrApplyHp(uint64_t hp, int dmg, const char* where) {
+    if (!DmFbrLethal(g_cfg_death_reset)) return dmg;  // user 2026-12-25: DeathInBossFight 0 = normal death (Shift + P still resets)
     int64_t cur = 0, mx = 0;
     __try { cur = *(volatile int64_t*)(hp + 0x20); mx = *(volatile int64_t*)(hp + 0x18); if (*(volatile int32_t*)(hp + 0x10) == 1) return dmg; } __except (EXCEPTION_EXECUTE_HANDLER) { return dmg; }
     uint64_t pre = 0; int lethal = 0;

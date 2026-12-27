@@ -201,10 +201,26 @@ static struct { uint64_t a; DWORD t0, tRe; int ms, phase, nOff, sess, chase; } g
 #include "slot_hold.h"  // SPH_TRAINING, SphReleaseWhy / SphAiAction / SphChaseWanted (user #14462)
 static int SlotIdleDefault(void); static int IhIdleStance(void); static uint32_t MvRepeatId(uint32_t chr); static void IhKeepForSummon(void); static int TrActive(void); static int MvRepFresh(uint32_t chr);
 static float g_slot_sp[N3T_SLOTS][4]; static int g_slot_sp_ok[N3T_SLOTS];  // user #13787: where the boss in each slot appeared ('Reset boss position', aggro.h)
+#include "orphan_rules.h"  // user 2026-12-25: missed round boss (Rodrigo 10:18:42) taken back by its handle
+static uint32_t g_sess_h, g_sess_chr;  // the last Training session boss spawn: owner handle + character (OrphanTrack, training_session.h)
+static uint32_t ActorHandleSafe(uint64_t a) { uint32_t h = 0; __try { h = *(volatile uint32_t*)(a + 4); } __except (EXCEPTION_EXECUTE_HANDLER) { h = 0; } return h; }
+static uint32_t ActorChrSafe(uint64_t a) { uint32_t v = 0; if (!a) return 0; __try { v = *(volatile uint32_t*)a; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; } v >>= 4; return v && v < 0x1000000u ? v : 0; }
+static int LiveDelQueued(uint64_t a);  // training_session.h
+static uint64_t ActorByHandle(uint32_t h);
 static __attribute__((noinline)) void WatchTick(void) {  // after CreateDynamic: collect actors that were not in the pre-spawn snapshot
     if (!g_watch) return;
-    uint64_t cur[1024]; int n = Actors(cur, 1024);
-    for (int i = 0; i < n; ++i) if (!InSnap(cur[i]) && !InSp(cur[i]) && *(uint32_t*)(cur[i] + 4) == g_watch_id && (g_nsp < MAXSP || SpCompact() < MAXSP)) {
+    uint64_t cur[1024]; int n = Actors(cur, 1024), forced = -1;
+    // user 2026-12-25: the new boss is the one its handle points at; if the snapshot rule has not found it after 100 ms, take that actor
+    // (same character, alive, not tracked, not the old boss waiting for its delete). Without this the round boss could stay untracked.
+    if (OrphanWatchFallbackDue(GetTickCount() - g_watch_t0)) {
+        const uint64_t a = ActorByHandle(g_watch_id); uint64_t hc = 0, hm = 0;
+        if (a && OrphanAdoptOk(1, InSp(a), LiveDelQueued(a), a == PlayerChar(), ActorChrSafe(a), g_watch_chr, ActorHp(a, &hc, &hm) ? hc : 0, hm)) {
+            int k = 0; while (k < n && cur[k] != a) ++k;
+            if (k == n && n < 1024) cur[n++] = a;
+            if (k < n) { forced = k; Log("SPAWN watch: new actor for handle %08X not found by the snapshot rule after %lu ms, taking ActorByHandle %p (chr %u)", g_watch_id, GetTickCount() - g_watch_t0, (void*)a, ActorChrSafe(a)); }
+        }
+    }
+    for (int i = 0; i < n; ++i) if ((i == forced || (!InSnap(cur[i]) && !InSp(cur[i]) && ActorHandleSafe(cur[i]) == g_watch_id)) && (g_nsp < MAXSP || SpCompact() < MAXSP)) {
         float xyz[4] = {0}; memcpy(xyz, (void*)(cur[i] + 0x110), 16);
         g_sp_chr[g_nsp] = g_watch_chr;
         if (g_watch_session) FallbackTracked(g_watch_id, g_watch_chr);

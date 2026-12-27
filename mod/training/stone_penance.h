@@ -68,3 +68,10 @@ static int SopFormatEffect(char* b, int n, int v, int haveB, const float boss[4]
     if (haveE) SopFmtGroup(g2, sizeof g2, "Enemies", en);
     return snprintf(b, n, "+%d: %s%s%s.", v, g1, haveB && haveE ? ". " : "", g2);
 }
+// human 2026-12-25: shift of the Stone block on this game build, from the anchor's two displacements (kind byte, +value dword).
+// v3.00.01 / 3.0.2: 0x7389 / 0x738C -> 0; build 0x6B2D0427 (2026-12-25): 0x7399 / 0x739C -> 0x10. -1 = not the Stone layout (read nothing).
+static int SopShiftFromDisp(int kindDisp, int valDisp) {
+    if (valDisp != kindDisp + 3) return -1;
+    const int sh = kindDisp - 0x7389;
+    return sh >= 0 && sh <= 0x200 && (sh & 7) == 0 ? sh : -1;
+}

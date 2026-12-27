@@ -286,6 +286,7 @@ static const GrDef k_grdefs[] = {
     {0x2386460, GRV_CODE, "53 08 E8 09 31 03 00 48 8B C3 48 83 C4 30 5B C3 40 53 48 83 EC 30 48 8B D9 4C 8B C2 48 8D 4C 24", 16, 0x0, 0, 0, 0, ""},  // training.c
     {0x23AFB00, GRV_CODE, "48 8B C2 4C 89 4A 08 C3 48 89 5C 24 10 48 89 7C 24 18 55 48 8D AC 24 70", 8, 0x0, 0, 0, 0, ""},  // boss_insert_game.h
     {0x23F8CC0, GRV_CODE, "48 8B C4 48 89 58 10 48 89 70 18 48 89 78 20 55 41 54 41 56 48 8D A8 08 FE FF FF 48", 0, 0x0, 0, 0, 0, ""},  // training.c
+    {0x241E167, GRV_CODE, "48 8B 0D ?? ?? ?? ?? 48 8B 01 8A 90 ?? 73 00 00 44 8B 80 ?? 73 00 00 80 FA 03 B8 09 00 00 00", 0, 0x0, 0, 0, 0, ""},  // stone_penance_read.h
     {0x29057EC, GRV_CODE, "48 83 EC 28 E8 ?? ?? ?? ?? 33 C9 48 85 C0 74 13", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x2906098, GRV_CODE, "48 83 EC 28 E8 ?? ?? ?? ?? 48 85 C0 74 07 C6 80 BA 00 00 00", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x38E2C50, GRV_IAT, "", 0, 0x0, 0, 0, 0, "XINPUT1_4.dll!#2"},  // frame_meter_game.h
@@ -315,6 +316,6 @@ static const GrDef k_grdefs[] = {
     {0x4759910, GRV_GLOBAL, "48 8B 15 ?? ?? ?? ?? 33 C0 48 85 D2 74 06 8B 82 E0 06 00 00", 0, 0x451A8, 3, 7, 0, ""},  // boss_insert_game.h, dps_meter_game.h, frame_probe_game.h, player_log.h, practice_freeze_ga
     {0x48EB620, GRV_GLOBAL, "48 8B 0D ?? ?? ?? ?? 44 8B C7 41 B9 01 00 00 00 0F B7 D0 48 8B 89 70 0A 00 00", 0, 0x241CB13, 3, 7, 0, ""},  // stone_penance_game.h
     {0x4BD0AC0, GRV_GLOBAL, "4C 8B 1D ?? ?? ?? ?? 48 8B F2 48 8B", 0, 0x136F93, 3, 7, 0, ""},  // training.c
-    {0x4EB40D0, GRV_GLOBAL, "48 8B 0D ?? ?? ?? ?? 48 8B 01 8A 90 89 73 00 00 44 8B 80 8C 73 00 00 80 FA 03 B8 09 00 00 00", 0, 0x241E167, 3, 7, 0, ""},  // stone_penance_game.h
+    {0x4EB40D0, GRV_GLOBAL, "48 8B 0D ?? ?? ?? ?? 48 8B 01 8A 90 ?? 73 00 00 44 8B 80 ?? 73 00 00 80 FA 03 B8 09 00 00 00", 0, 0x241E167, 3, 7, 0, ""},  // stone_penance_game.h
 };
 #define GR_COUNT ((int)(sizeof(k_grdefs) / sizeof(k_grdefs[0])))
