@@ -6,7 +6,7 @@ The DLL holds two things:
 
 - the **`[BossAI]` settings** (`boss_ai_cd.h`): attack cooldown, follow-up timing, groups attack together. They work while the overhaul is
   off. While it is on they are at stock and greyed out on the Advanced page: both change the same attack timing.
-- the **AI overhaul** (`ai/`, by Hennadiy1): everything below. One switch, `[AiMaster] Enable` ("Smarter enemies" on the Enemy AI tab), off by default, applied within a second.
+- the **AI overhaul** (`ai/`, by Hennadiy1): everything below. One switch, `[AiMaster] Enable` ("Smarter enemies" on the Enemy AI tab), on by default, applied within a second.
   Off means stock enemies: hooks stay in and pass through, nothing is forced, nothing is spawned.
 
 The other rows of the tab (`choices.h`, live too): Strength (`[AiMaster] Strength`: attackers at a time and attack rate), Extra enemies (`[Spawns] ExtraEnemies`),

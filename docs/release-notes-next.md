@@ -24,7 +24,7 @@ Nothing here is published. `*` = in the code and tested outside the game, but no
   Four sliders, all at 0 = the game's own.
   Only you, not online, not while transformed.
 - **Combat Flow** (new mod, takes the place of Extra Weapons):\*
-  - Cancel: break off your attacks at any time with a dodge, Mist or a block. Each has its own switch; Block starts off. F1 pauses it. Only
+  - Cancel: break off your attacks at any time with a dodge, Mist or a block. Each has its own switch, and all start off. F1 pauses it. Only
     you, not enemies. If you have the other Cancel mod (`cancel.asi`), turn one of the two off.
   - Guardian Spirit: speed of the whole attack, of the wind-up, and of what comes after the last hit (faster, or end it there). All off at first.
   - Extra Weapons as before, plus a third diamond in the game's own weapon display for your third weapon. It now works

@@ -20,7 +20,7 @@ static AdvIo g_adv; static N3Pk g_advKit;
 static void AdvSwitch(N3PkSink* o, int id, const char* label, int on, int used) { n3pk_row_vc(o, id, used ? ADV_WHITE : ADV_DIM, label, used ? on ? "[ON]" : "[OFF]" : "(not used)", used && on ? ADV_GREEN : ADV_DIM); }
 static void AdvPctRow(N3PkSink* o, int id, const char* label, const char* key, int used) {
     char v[24]; snprintf(v, sizeof v, "< %d %% >", AdvPct(g_adv.get("BossAI", key, 100) - 10, 1)); n3pk_row_vc(o, id, used ? ADV_WHITE : ADV_DIM, label, used ? v : "(not used)", used ? ADV_CYAN : ADV_DIM); }
-static int AdvSmart(void) { return g_adv.get("AiMaster", "Enable", 0) != 0; }
+static int AdvSmart(void) { return g_adv.get("AiMaster", "Enable", 1) != 0; }
 // do the three [BossAI] settings count now? Not while the overhaul plays the enemies: by the switch, or by a run that asks for it (enemyai.c g_ea_over follows the same)
 static int AdvOver(int smart) { const int r = g_adv.run ? g_adv.run() : -1; return r >= 0 ? r : smart; }
 static void AdvRows(N3Pk* k, int page, N3PkSink* o) {

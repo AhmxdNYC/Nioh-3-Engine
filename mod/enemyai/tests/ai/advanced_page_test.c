@@ -27,6 +27,8 @@ int main(void) {
     static const N3CodesApi codes = {N3_SVC_HDR(N3CodesApi, 1), 0, 0, 0, 0, 0, FClip, FCopy, FWhy}; const AdvIo io = {FGet, FText, FPut, &codes, 1, FRun}; g_adv = io; n3pk_init(&g_advKit, &kAdvDef);
     CK(!strcmp(AdvPage_provider.mod, "EnemyAI") && !strcmp(AdvPage_provider.title, "Advanced"));
     CK(AdvPage_provider.attach(9, &S) == N3PG_OK); o = Post(N3PG_OPEN);
+    CK(AdvSmart() == 1);   // no value in the ini = on, the default since 2026-12-27
+    strcpy(Slot("AiMaster", "Enable"), "0"); o = Sn();
     // Smarter enemies off: only the attack timing counts
     CK(strstr(o.rows[Row(&o, "Same extras")].text, "(not used)") && strstr(o.rows[Row(&o, "Attack cooldown")].text, "< 100 % >"));
     o = Post(N3PG_ACCEPT); CK(strstr(o.toast, "is off") && nPut == 0);
