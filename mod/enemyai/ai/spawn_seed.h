@@ -13,8 +13,8 @@
 #include <stdlib.h>
 #include "spawn_seed_gen.h"
 #include "spawn_plan.h"   // which enemies: the same plans as the live rules
-#define SD_MASTER 0xEB586A544Cull   // WCXD-C6MN-2CJN: the master world: what everybody has who installs the mod (user 2026-12-28 07:54). The best of 1500 (tools/master_seed.c: enemies, field bosses, recipes, DLC, little repetition); with another SD_VER choose again
-#define SD_VER 12            // the map version: raise it when a change to the lists or rules makes a world code give other enemies
+#define SD_MASTER 0x06121606C4ull   // WD0R-91C1-P4HT: the master world: what everybody has who installs the mod (user 2026-12-28 07:54). The best of 500 by the rules of 17:21 (tools/master_seed.c: designed groups and crucible waves, different roles and kinds, field bosses, DLC, little repetition); with another SD_VER choose again
+#define SD_VER 13            // the map version: raise it when a change to the lists or rules makes a world code give other enemies
 #define SD_MAXA 7
 #define SD_MAXB 3
 #define SD_NOTAB 127
@@ -130,14 +130,32 @@ static void SdGroupAns(uint64_t seed, uint32_t table, int map, int owner, int pl
     if (base && nb > roomB) nb = roomB < 0 ? 0 : roomB; if (nb > roomNear) nb = roomNear < 0 ? 0 : roomNear;
     for (int i = 0; i < nb; ++i) { const int t = SdType_(kEl[rows[i]].chr); if (t >= 0) o->b[o->nb++] = (uint16_t)t; }
     for (int k = 0; k < 2; ++k) { uint64_t q = SdMix(s + 77u + (uint64_t)k); if (k ? hum < 1 && yok > 0 : hum > 0 && yok < 1) continue;   // a group that is never of this kind
-        int n; if (base) { n = ElBaseAddCount(size, 75, 7); if (n > roomA) n = roomA; if (n > 0) SdAdds(&q, &P[k], k, 1, n, roomA > SD_MAXA - 1 ? SD_MAXA - 1 : roomA, size, nat, nnat, k, rw, here, base ? SdTheme(seed, owner, map) : 0, no, nno, may, by, o); continue; }
-        const int ex = SdPct(&q, map ? 50 : 100); SdAdds(&q, &P[k], k, 0, ElFieldAddCount(size, ex, 5), 5, size, nat, nnat, k, rw, here, base ? SdTheme(seed, owner, map) : 0, no, nno, may, by, o); }
+        int n; if (base) { n = ElBaseAddCount(size, 75, 6); if (n > roomA) n = roomA; if (n > 0) SdAdds(&q, &P[k], k, 1, n, roomA > SD_MAXA - 1 ? SD_MAXA - 1 : roomA, size, nat, nnat, k, rw, here, base ? SdTheme(seed, owner, map) : 0, no, nno, may, by, o); continue; }
+        const int ex = SdPct(&q, map ? 50 : 100); SdAdds(&q, &P[k], k, 0, ElFieldAddCount(size, ex, 4), 4, size, nat, nnat, k, rw, here, base ? SdTheme(seed, owner, map) : 0, no, nno, may, by, o); }
 }
 // one event at a place no table knows as a group: a wave of a crucible (crucible.h), a group found while you play (found_groups.h). id = what it is known by, the same for everybody: a placement of the game
 static int SdLocal(uint64_t seed, uint32_t id, int map, float x, float z, int human, int n, int max, int size, const PlNat* nat, int nnat, uint32_t* out) {
     static SdPool p; static SdAns o; uint8_t rw[PL_NNAME]; uint64_t here[2], s = SdMix(SdMix(seed + 0x5EED0002u) ^ (uint64_t)id * 0x9E3779B97F4A7C15ull); SdNat q[PL_NATS]; int k = 0; for (int i = 0; i < nnat && k < PL_NATS; ++i) { const int t = PlFind(nat[i].key); if (t >= 0) { q[k].t = (uint16_t)t; q[k++].n = (uint8_t)(nat[i].n > 255 ? 255 : nat[i].n); } }
     SdFillAt(&p, x, z, map == 0xEA, human); SdRegion(seed, map, x, z, rw, here); memset(&o, 0, sizeof o); if (max > SD_MAXA) max = SD_MAXA; SdAdds(&s, &p, human, 0, n, max, size, q, k, human, rw, here, 0, 0, 0, (int)(SdR(&s) % 100u) < SdRc(seed) ? SdSig(seed) : 0, 0, &o);
     for (int i = 0; i < o.na[human]; ++i) out[i] = kSdType[o.a[human][i]].key; return o.na[human]; }
+// ---- the waves of the lesser crucibles and of every other wave fight (crucible.h): all of them at once from the seed and the game's own tables, so neither the order nor the speed in which you play changes anybody
+#include "crucible_gen.h"
+typedef struct { uint8_t na, plan, sig; uint16_t a[SD_MAXA]; } SdWave;   // numbers of kSdType
+enum { CW_TRIES = 48, CW_MOST = 3 };
+static int CwCount(int n, int more) { return n >= 3 && more ? 3 : 2; }   // two beside every wave, three beside half of those with three and more
+static int CwFind(int fight, int wave, float x, float z) { int b = -1; float bd = 0; for (int i = 0; i < CW_N; ++i) if (kCw[i].fight == fight && kCw[i].wave == wave) { const float dx = (float)kCw[i].x - x, dz = (float)kCw[i].z - z, d = dx * dx + dz * dz; if (b < 0 || d < bd) { b = i; bd = d; } } return b; }
+static int CwFirst(int i) { return !i || kCw[i - 1].fight != kCw[i].fight || kCw[i - 1].wave >= kCw[i].wave; }
+static int SdWaves(uint64_t seed, SdWave* out) {
+    SdPool* p = (SdPool*)calloc(1, sizeof *p); if (!p) return 0; SdIndex(); uint8_t no[PL_NOLD]; int nno = 0; uint16_t by[SD_NBY]; memset(by, 0, sizeof by); memset(out, 0, sizeof *out * CW_N);
+    for (int i = 0; i < CW_N; ++i) { const CwRow* c = &kCw[i]; const int human = c->hum * 2 > c->n; if (CwFirst(i)) nno = 0; uint64_t s = SdMix(SdMix(seed + 0x5EED0003u) ^ ((uint64_t)c->fight << 40 | (uint64_t)c->wave << 32 | (uint32_t)c->x) * 0x9E3779B97F4A7C15ull);
+        SdNat nat[PL_NATS]; int k = 0; for (int j = 0; j < c->nn && k < PL_NATS; ++j, ++k) { nat[k].t = kCwNat[c->nat + j].t; nat[k].n = kCwNat[c->nat + j].n; }
+        if (c->map) SdFillAt(p, (float)c->x, (float)c->z, c->map == 0xEA, human); else { p->n = 0; for (int j = i; j >= 0 && kCw[j].fight == c->fight; --j) for (int q = 0; q < kCw[j].nn && p->n < 64; ++q) { const uint32_t t = kPlType[kCwNat[kCw[j].nat + q].t].key; if (SdOk(t, human)) p->t[p->n++] = t; } }   // a mission: whoever fights there already
+        uint8_t rw[PL_NNAME]; uint64_t here[2]; SdRegion(seed, c->map, (float)c->x, (float)c->z, rw, here); SdAns o; memset(&o, 0, sizeof o); const int want = CwCount(c->n, SdPct(&s, 50)), may = (int)(SdR(&s) % 100u) < SdRc(seed) || SdSig(seed) == SD_SIG_MAS ? SdSig(seed) : 0;
+        if (may != SD_SIG_MAS) SdAdds1(&s, p, human, 0, want, want, c->n, nat, k, human, rw, here, 0, no, nno, may, &o);
+        else { int bv = -1; for (int t = 0; t < CW_TRIES; ++t) { SdAns a; memset(&a, 0, sizeof a); uint64_t q = SdMix(s + 0x51ull * (uint64_t)(t + 1)); SdAdds1(&q, p, human, c->nn > 2, want, want, c->n, nat, k, human, rw, here, 0, no, nno, may, &a); const int v = SdWorth(&a, human, nat, k, by) + (a.sig[human] ? 150 : 0); if (v > bv) { bv = v; o = a; } } }   // a recipe wherever one fits: here people practise and compare
+        if (o.na[human] > CW_MOST) o.na[human] = CW_MOST; SdWave* w = &out[i]; w->na = o.na[human]; w->plan = o.plan[human]; w->sig = o.sig[human]; memcpy(w->a, o.a[human], sizeof w->a);
+        if (w->sig) { if (nno < PL_NOLD) no[nno++] = w->sig; ++by[w->sig]; } }   // no recipe twice in one fight
+    free(p); return 1; }
 static int SdFind(int tab, int owner) { for (int i = 0; i < SD_NGROUP; ++i) if (kSdGroup[i].tab == tab && kSdGroup[i].owner == owner) return i; return -1; }
 static int SdKnown(int owner) { for (int i = 0; i < SD_NGROUP; ++i) if (kSdGroup[i].owner == owner) return 1; return 0; }   // is it in any table at all?
 static SdPool* g_sd_pool;   // [owner][kind], built once

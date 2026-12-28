@@ -19,7 +19,7 @@ NOT = {'Jailer Oni', 'Grudge Spirit', 'Itsumade', 'Karasu Tengu', 'Flying Bolt',
 MAP = [('CH09', 5), ('CH08', 4), ('CH06', 3), ('CH03|HEI|CH02_WORLD_HEIAN', 2), ('CH02|S01', 1)]
 def cls(hp): return 0 if hp < 1000 else 1 if hp < 2500 else 2
 BAND = [(450, 1300), (1200, 2500), (2300, 4600)]
-rows = []
+rows = []; WV = {}   # WV: the wave of a wave fight a placement belongs to
 for x in sorted(os.listdir(A3)):
     b = open(os.path.join(A3, x), 'rb').read()
     if len(b) < 320: continue
@@ -28,8 +28,9 @@ for x in sorted(os.listdir(A3)):
     nm = [s.decode('latin1') for s in b[8 + n * 312:].split(b'\0') if s]
     if len(nm) != n or sum(struct.unpack_from('<I', b, 8 + 312 * i + 4)[0] in T for i in range(n)) < .3 * n: continue
     top = collections.Counter('_'.join(s.split('_')[:3]) for s in nm).most_common(1)[0][0]
-    for i in range(n): r = 8 + 312 * i; pid, k = struct.unpack_from('<II', b, r); rows.append((x[:8], pid, k, struct.unpack_from('<3f', b, r + 0x40), struct.unpack_from('<I', b, r + 0x64)[0], nm[i], next((m for p, m in MAP if re.match(p, top)), 0)))
+    for i in range(n): r = 8 + 312 * i; pid, k = struct.unpack_from('<II', b, r); WV[pid] = struct.unpack_from('<2H', b, r + 0x1A); rows.append((x[:8], pid, k, struct.unpack_from('<3f', b, r + 0x40), struct.unpack_from('<I', b, r + 0x64)[0], nm[i], next((m for p, m in MAP if re.match(p, top)), 0)))
 jail = {k for k, v in T.items() if v[1] == 'Jailer Oni'} | set()
+twin = {}   # a crucible has every wave twice (the second set for whoever comes back): the same one stands there both times
 acts = collections.defaultdict(set); per = collections.defaultdict(collections.Counter); pm = collections.defaultdict(collections.Counter); al = collections.Counter()
 for f, pid, k, p, a, s, m in rows:
     if k in T: acts[k].add(a); per[f][k] += 1; pm[m][k] += 1; al[T[k][1]] += 1
@@ -38,6 +39,8 @@ out = []; done = collections.defaultdict(list); src = collections.Counter(); who
 for f, pid, k, p, a, s, m in sorted(rows, key=lambda r: r[1]):
     if k not in jail: continue
     if KEEP.search(s): kept[KEEP.search(s)[0]] += 1; continue
+    tw = WV[pid][0] and (f, WV[pid], cls(T[k][0]), round(p[0] / 100), round(p[2] / 100))
+    if tw in twin: q = twin[tw]; done[f].append((p, T[q][1])); who[T[q][1]] += 1; out.append((pid, k, q, a if a in (0, 588) or a in acts[q] else 0, a, s)); continue
     lo, hi = BAND[cls(T[k][0])]; near = {T[r[2]][1] for r in rows if r[0] == f and r[2] in T and r[2] not in jail and math.dist(r[3], p) < 3000} | {n for q, n in done[f] if math.dist(q, p) < 3000}
     for lvl, pool in enumerate((per[f], pm[m], None)):
         c = [q for q in (pool if pool is not None else T) if ok(q) and lo <= T[q][0] <= hi and (pool is not None or not T[q][4] & 16) and (m in (4, 5) or not T[q][4] & 16)]
@@ -48,7 +51,7 @@ for f, pid, k, p, a, s, m in sorted(rows, key=lambda r: r[1]):
     for q in free: n = T[q][1]; same = sum(T[z][1] == n for z in free); w.append((3 if fam[n] & NEAR else 1) * 100000 // (30 + al[n]) // same + 1)
     h = int.from_bytes(hashlib.sha256(b'jailer%d' % pid).digest()[:8], 'little') % sum(w); i = 0
     while h >= w[i]: h -= w[i]; i += 1
-    q = free[i]; done[f].append((p, T[q][1])); src[lvl] += 1; who[T[q][1]] += 1
+    q = free[i]; twin[tw or pid] = q; done[f].append((p, T[q][1])); src[lvl] += 1; who[T[q][1]] += 1
     out.append((pid, k, q, a if a in (0, 588) or a in acts[q] else 0, a, s))
 out.sort()
 with open(os.path.join(AI, 'jailer_gen.h'), 'w', encoding='utf-8', newline='\n') as o:

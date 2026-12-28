@@ -41,7 +41,7 @@ Whose fight it is (`ai_host.h`, `AiOwners`, asked every 250 ms):
 | `reactions.h`, `roles.h`, `encounter_cfg.h` | `[Reactions]` `[Roles]` `[Encounter]` | punishes openings (healing, items, ninjutsu, bow aim, low Ki); who is in the fight; roles |
 | `squad_rules.h` | `[SquadRules]` | tag-team rules |
 | `pressure.h`, `breakout.h` | `[Pressure]` | long hit strings make the enemy faster; a way out in the gap between two swings |
-| `spin_punish.h` | `[SpinPunish]` | the katana's Severing Spin: enemies dodge it, hit you between its deflect and its blow, and right after it |
+| `spin_punish.h` | `[SpinPunish]` | the katana's Severing Spin: enemies leap out of it, stab you between its deflect and its blow, and right after it |
 | `readpunish.h`, `repeat_esc.h` | `[ReadPunish]` `[Repeat]` | an answer to a repeated attack: a dodge into the enemy's own fast poke |
 | `deflect_ai.h`, `deflect_read.h`, `evade_ai.h` | `[Deflect]` `[Evade]` | bosses with a real deflect or evade use it against repetition |
 | `steer.h`, `steer_tick.h`, `steer_sites.h`, `flank.h` | `[Flank]` | whoever may not attack yet walks to your side, your back or in front of you |
@@ -67,6 +67,7 @@ Whose fight it is (`ai_host.h`, `AiOwners`, asked every 250 ms):
 | `persist.h` | `[Spawns] PersistSpawns` | "Same random spawns all session": what every group got, kept in memory until the game is closed |
 | `spawn_seed.h`, `spawn_seed_game.h` | `[Spawns] RandomSpawns`, `KeepFixed`, `WorldCode` and the code keys | the world: the master world everybody starts with, spawn codes |
 | `crucible.h` | `[Spawns] CrucibleAdds` | extra enemies for every wave of a lesser crucible or a battle scroll |
+| `spin_break_gen.h` | | how hard each fast poke pushes (`tools/gen_spin_break.py`), for `spin_punish.h` |
 | `jailer.h`, `jailer_gen.h` | `[Spawns] JailerOni` | who stands where the game puts a Jailer Oni (`tools/gen_jailer_swap.py`) |
 | `hud_count.h` | `[Spawns]` | counts the extra enemies in the "Enemy base" objective, also while the base is a Dark Realm |
 | `force_lock.h` | `[ForceLock]` | one move at a time; a running grab is never cancelled |
@@ -122,7 +123,7 @@ move file: the small Jailer Oni and the grown Gaki. An enemy with a boss bar has
 - **On no list**: a living enemy that no camp (30 m) or pocket (25 m) reaches gets a pocket at the place the game put him (his row of the placement table, `[actor+F8]`, which must carry his own
   placement id). Not in or near a boss arena, not for a crucible wave, not for characters of the deny list. `FOUND` in the log. No code can name such a group; in a world its adds come from the seed and its place (`SdLocal`).
 - **Adds** are decided when the group has stopped growing for 0.7 s (`EL_SETTLE`), 25 to 85 m from you, or at once when it is first seen closer. They do not wait for the human boss rule
-  (two humans, decided by 40 m). Every group gets some (`AddChancePct` 100): three, one more for five enemies and more, one more in half of the groups of two and more (`AddExtraPct`), never more than five (`AddMax`).
+  (two humans, decided by 40 m). Every group gets some (`AddChancePct` 100): two, one more for five enemies and more, one more in half of the groups of two and more (`AddExtraPct`), never more than four (`AddMax`).
 - **Who had no place before the fight joins it** (`ElJoin`): 1.5 s after his group has noticed you or died, one every 0.9 s; yokai with a wave entrance rise near you, the others run in from behind you. Log: `JOIN`.
 - **One event per group**: a group that got adds speaks for 20 m around it (30 until 2026-12-28: on the maps after the first one every second group got nothing), one whose roll failed for 15 m. A boss still counts for 40 m.
 - **Who comes** (`spawn_plan.h`): the plan says what the group lacks (a leader, somebody quick, somebody who controls ...), the family says who of those belongs there. Nine families (`kPlFam`: Water, Undead, Fire, Ice,
@@ -144,7 +145,7 @@ move file: the small Jailer Oni and the grown Gaki. An enemy with a boss bar has
   from your head and the camera). The plan is moved away from you by up to 22 m, to the far side of the group, and the way there is walked with the line test (`ScTrace`). If that spot is too far from the plan, from everybody of the group, or beside a shrine, the spot straight behind a living one of them is taken (`ElPlanWith`). Never within 25 m of a shrine or of the place where you rested or
   arrived. Until then he waits, and joins the fight when his group knows about you (above). Is the group dead (`ElGroupDead`) and you are more than 45 m away, or stands it at a shrine, the spawn is dropped. The same for reinforcements, human bosses and Biwas; not for ambushes. In missions and battle scrolls 0.7 of these distances. Log: `ADD chr N: .. m from you, far / outside of the picture / hidden`.
   He stands within 22 m of one of the game's own enemies of his group, or he waits (`ElWithOwn`); while the game has put the group away because you are far off, within 22 m of his planned place.
-- **One place, one allowance** (`EL_FA_MAX`, `ElFieldRoom`): at most 9 of ours alive within 50 m of a field group, all neighbours together; a group where that is full still gets two. The dead do not count. In a world code the
+- **One place, one allowance** (`EL_FA_MAX`, `ElFieldRoom`): at most 8 of ours alive within 50 m of a field group, all neighbours together; a group where that is full still gets one. The dead do not count. In a world code the
   neighbours that come first in the list count. A single enemy gets no brute on top.
 - **Never on a roof** (`scatter.h` `ScIsle`): the walkable patch round a spot is followed cell by cell. Solid ground (no other floor within 15 m under it) must belong to it; a roof, a tower or a boulder has none, a bridge or a wall walk leads to some.
   Found a roof, ours are looked for on the ground below it (`ElRoofAt`). An ambush does not start while you stand on one.
@@ -155,11 +156,14 @@ move file: the small Jailer Oni and the grown Gaki. An enemy with a boss bar has
   recognised by the area id of its living enemies (`HcBaseAt`). Reinforcements always come: three quarters of the enemies there (`ReinforcePct`), 3 to 7 for each camp, 9 for camps within 40 m of each other; they count in the objective label and hold back the conquest. Are only ours left, they are told where you are. Also one of ours who still waits for his place holds the base (`BxTick`); after 30 s without anybody near he stays away.
 - **Dark Realms**: 16 of the 20 belong to a base (table `[[48F1630]+640]`: +4 realm, +D8 area id) and keep its count. While the realm is up the game's refresh of a base refuses (`BUSY`), and the kill handler takes another one, `(realm, area)`; `HcRefresh`
   does the same, so the label follows ours there too. The other four have no count in the game and are purified when their source dies.
-- **Lesser crucibles and other wave fights** (`crucible.h`): enemies whose placement has a wave number (+1A). 0.9 s after the last one of a wave has come, two to four of ours rise beside them with the wave entrance, at most 6 there at a time, none twice for the same placement.
-  They never hold up the next wave. Log: `CRUCIBLE wave`. In the open field an enemy of a wave belongs to no camp (`ElWaveOf`), or the first wave would have the adds of the camp as well; in a mission those count into the six.
+- **Lesser crucibles and other wave fights** (`crucible.h`, `crucible_gen.h`): a placement row carries the number of its fight (+1A) and of the wave in it (+1C). `gen_crucible_waves.py` lists all 233 waves of the game with their enemies and their
+  place; `SdWaves` makes from the seed who comes with each: two, or three beside half of the waves of three and more, a recipe wherever one fits (the master world: the best of 48 tries; 111 of the 127 crucible waves), no recipe twice in one fight.
+  The table alone decides, not what the player does: a crucible that was cleared once comes with a second set of rows (bit 0x800 of +8 instead of 0x400, often one wave more), and both sets are the same waves here. 0.9 s after the last one of a wave
+  has come, ours rise beside it with the wave entrance; at most 6 live there at a time, and who has no room comes as soon as there is some. They never hold up the next wave. Eight seconds without anybody and then wave 1: the fight begins anew.
+  A boss with a bar brings nobody. Log: `CRUCIBLE fight`. In the open field an enemy of a wave belongs to no camp (`ElWaveOf`), or the first wave would have the adds of the camp as well; in a mission those count into the six.
 - **Jailer Oni** (`jailer.h`): 473 of the game's 693 placements get somebody else, the same for everybody: all but the story's Crucibles, Edo Castle and the training room. The character in the row (+4) and in the list of placements (+28) is changed
   while nobody stands there; id, base, wave and realm stay. Put back when the overhaul goes off or somebody joins. Log: `JAILER ONI`.
-- **The world** (`spawn_seed_game.h`): `SD_MASTER` (code WCXD-C6MN-2CJN, chosen by `tools/master_seed.c`) decides every group, boss and ambush unless the player asks for random spawns or another world. `KeepFixed`: missions, battle scrolls, crucibles and bases
+- **The world** (`spawn_seed_game.h`): `SD_MASTER` (code WD0R-91C1-P4HT, chosen by `tools/master_seed.c`) decides every group, boss and ambush unless the player asks for random spawns or another world. `KeepFixed`: missions, battle scrolls, crucibles and bases
   stay as in the master world all the same (`SdSeedAt`). The master world is made of the designed groups: a recipe or a garrison wherever one fits (`SD_SIG_MAS`, `SD_RC_MAS`, the same recipe again after 150 m instead of 300),
   and each group is the best of 12 tries (`SdWorth`: different roles and kinds, few that are all alike, not the recipe that is everywhere): 54 % of its groups are designed ones, 68 different ones (every other world: 26 %), 8 % all of one kind (20 %). A mission's groups always get the extra one. After a change of rules or lists: raise `SD_VER`, run `master_seed.c`, put the best seed in, update the number in `spawn_seed_test.c`.
 - **Late arrivals** are off for normal groups (`LateWavePct = 0`; waves are kept for the ambushes). When on, in that share of the events in the field, never in a base: the big one of the event, a ninja squad, or two more of a kind that comes anyway stay away until half of
@@ -227,14 +231,15 @@ controller's frame counter (+0x78) starts at 0 again: animation frame = counter 
 blows come at 98, 108 and 118 and reach 4.9 m; he is free again at frame 140. While a swing that starts now would still land in the deflect, nobody starts one (`g_if_safe`). Each enemy who is free, in this order:
 
 0. the leap (`SpLeap`): his own step back, carried on until he is 5.5 m away (body +170 / +178, an extra way for the next step through the game's own collision; the way is tested with the line test first, up to 75 degrees to a side). Before the contact hit, and again
-   before the blow if he has walked back in. `LeapPct` (50) of them at the first spin, `LeapAgainPct` (100) at every other one within 30 s, then also out of the stun of the spin before. Without a step of his own, or with no way out, the rest of this list counts.
-   The moment the last blow is over he comes back: a long attack that reaches from there, or a dash and a fast poke; two, three of three and more, four of five and more;
-1. within 2.3 m at the start: a dodge at once, out of the contact hit (`SpDuckNow`, `DodgePct`);
-2. a fast poke that lands at frame 78 or 84 (`SpNow`), two at once, three when four or more are near, `ChancePct` each. Only a move that reaches: not from further than 40 cm beyond where he usually begins it himself (`SpReach`;
-   the learned table holds where moves are begun, not how far they hit). 380 ms after a dodge of ours he may go on from it;
-3. within 4.5 m, 0.12 to 0.33 s before the blow: a dodge (`SpDodgeNow`);
-4. a hit that lands from frame 125 on, when the last blow is over and the player cannot move yet, up to 0.5 s after the move (`SpAfterNow`). Also a longer attack he has been seen beginning from that distance (`SpFits`).
+   before the blow if he has walked back in. `LeapPct` (50) of them at the first spin, `LeapAgainPct` (100) at every other one within 30 s, then also out of the stun of the spin before. Without a step of his own, or with no way out, the rest of this list counts;
+1. from the second spin on, one of two and up to half of a bigger group: a shot, throw or spit of his own from outside (`SpShotOf`). It hurts from frame 49 on;
+2. **the stab** (`SpStabOf`, `SpStabNow`): nothing protects the player from frame 66 to 97, 0.95 to 1.48 s after the button, and never again: from frame 96 on a crouch (act 0x6D5) ends the move, and the next spin deflects from its first frame. Of his fast pokes the one
+   whose first hit pushes hardest (`spin_break_gen.h`, word +16 of the hit record: 25 to 180) and still fits, begun so that it lands at frame 71, the next man's 5 frames later; he is carried up to 1.9 m on the way (`SpIn`, 26 cm in 1/60 s at the most,
+   the way tested), after a dash of his own from further than 6.5 m. The first spin: `ChancePct`, two, three of four and more. From the second one on: for certain, two, three of three and more, four of five and more;
+3. within 2.3 m at the start and not leaping: a dodge out of the contact hit (`SpDuckNow`, `DodgePct`); within 4.5 m right before the blow: a dodge (`SpDodgeNow`);
+4. after the last blow, or when the player ends the move himself: a fast poke, carried up to him, that lands when the blade has passed (`SpLateNow`). Is the move broken off with a crouch in a series of spins, they wait 0.32 s for the next one and its gap.
 
+They do not deflect it: a raise forced against a martial art crashed the game in its hit code (`deflect_ai.h`, 2026-12-05).
 No attack turn is needed for these. `RepeatPct` more on every chance for each spin of the last 30 s. Not: who is in a hit reaction, on the floor, out of Ki, in a move of his own, a mage, or a boss with a deflect or evade of his own.
 Log: `SPINPUNISH`, one line at the end of each spin; `Log = 1`: `SPINTRACE`, every change of act of everybody within 9 m, and the HP the player lost.
 
@@ -389,6 +394,6 @@ sheets made from them, so those are not in the repository. After a game update, 
 4. `gen_chara_files.py`, `add_grab_init_files.py`
 5. `add_uncovered_groups.py`: groups no camp or pocket reaches, and which camp is a base on which map
 6. `gen_spawn_seed.py`: it reads the lists above and keeps the order of its own old ones
-7. `gen_jailer_swap.py` (needs the types of step 6), then `gen_spawn_seed.py` once more (it counts who really stands there), then `master_seed.c` if `SD_VER` was raised
+7. `gen_jailer_swap.py` (needs the types of step 6), then `gen_spawn_seed.py` once more (it counts who really stands there), `gen_crucible_waves.py`, `gen_spin_break.py` (after `gen_fast_poke.py`), then `master_seed.c` if `SD_VER` was raised
 
 `dlc_gen.h`, `elite_kind_gen.h`, `elite_types_gen.h`, `elites_gen.h`, `grab_exempt_gen.h` and `harmless_gen.h` have no script here; their first lines say where they come from.

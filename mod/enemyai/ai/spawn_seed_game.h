@@ -10,7 +10,7 @@
 static int g_sd_on = 1; static uint64_t g_sd_seed = SD_MASTER;          // 1 = everything comes from the world code g_sd_seed, 0 = random spawns ([Spawns] RandomSpawns). The master world is the default (2026-12-28)
 static int g_sd_keep = 1;   // [Spawns] KeepFixed: battle scrolls and missions, lesser crucibles and enemy bases stay as in the master world, whatever the rest does
 static SdEnc g_sd_pin[SD_NPIN]; static int g_sd_npin;                  // saved encounters
-static SdAns g_sd_ans[SD_NGROUP], g_sd_mas[SD_NGROUP]; static volatile LONG g_sd_ready, g_sd_run, g_sd_mok; static volatile uint64_t g_sd_want; static uint64_t g_sd_have;   // g_sd_mas: the master world, always there
+static SdAns g_sd_ans[SD_NGROUP], g_sd_mas[SD_NGROUP]; static SdWave g_cw_mas[CW_N], g_cw_ans[CW_N];   /* the waves of the crucibles in the master world and in the one that is set */ static volatile LONG g_sd_ready, g_sd_run, g_sd_mok; static volatile uint64_t g_sd_want; static uint64_t g_sd_have;   // g_sd_mas: the master world, always there
 static char g_sd_rec[SD_NREC][SD_BOX + 72]; static int g_sd_recok;
 static struct { uint64_t place; int owner; } g_sd_new[8]; static int g_sd_nnew;   // groups that got something since the last pass
 // ---- the ini, written on a worker thread ----
@@ -25,7 +25,7 @@ static void SdStore(const char* key, const char* val) { AcquireSRWLockExclusive(
     const int start = !InterlockedExchange(&g_sd_wrun, 1); ReleaseSRWLockExclusive(&g_sd_wl); if (start) { HANDLE t = CreateThread(0, 0, SdWriteThread, 0, 0, 0); if (t) CloseHandle(t); else InterlockedExchange(&g_sd_wrun, 0); } }
 // ---- the world, made on a worker thread (0.2 s, the master world about 1 s: spawn_seed.h SD_TRIES) ----
 static DWORD WINAPI SdGenThread(LPVOID p) { (void)p;
-    for (;;) { if (!g_sd_mok) InterlockedExchange(&g_sd_mok, SdWorld(SD_MASTER, g_sd_mas) != 0); const uint64_t s = g_sd_want; const ULONGLONG t0 = GetTickCount64(); const int ok = s == SD_MASTER && g_sd_mok ? (memcpy(g_sd_ans, g_sd_mas, sizeof g_sd_ans), 1) : SdWorld(s, g_sd_ans);
+    for (;;) { if (!g_sd_mok) InterlockedExchange(&g_sd_mok, SdWorld(SD_MASTER, g_sd_mas) && SdWaves(SD_MASTER, g_cw_mas)); const uint64_t s = g_sd_want; const ULONGLONG t0 = GetTickCount64(); const int ok = s == SD_MASTER && g_sd_mok ? (memcpy(g_sd_ans, g_sd_mas, sizeof g_sd_ans), memcpy(g_cw_ans, g_cw_mas, sizeof g_cw_ans), 1) : SdWorld(s, g_sd_ans) && SdWaves(s, g_cw_ans);
         if (s != g_sd_want) continue;
         int na = 0, nb = 0, ng = 0; for (int i = 0; i < SD_NGROUP; ++i) { const SdAns* a = &g_sd_ans[i]; const int m = a->na[0] > a->na[1] ? a->na[0] : a->na[1]; na += m; nb += a->nb; ng += m + a->nb > 0; }
         char c[SD_BOX]; SdWorldText(s, c); Log("SEED world %s ready in %llu ms: %d of %d groups get something, %d adds, %d bosses", c, GetTickCount64() - t0, ng, SD_NGROUP, na, nb);
@@ -69,7 +69,7 @@ static int SdPrime0(int owner, int hum, int yok, int dist, int waited, ULONGLONG
         else { k = ElAddsKind(1, hum, yok, 1) == 1; const int n = owner < EL_NCAMP ? kElCamp[owner].records : kElPocket[owner - EL_NCAMP].size; if (!SdPools()) return -1; SdGroupAns(sd, 0, SdFixedPlace() ? 0 : CurWorld(), owner, n, k ? n : 0, k ? 0 : n, 2, 1, EL_CL_ADDS, 0, 0, &g_sd_pool[owner * 2], 0, 0, SdSig(sd), 0, &one); }   // not in the tables: from the group alone
         src = SD_SRC_WORLD; w.kind = k ? 1 : 2; w.na = a->na[k]; w.nl = a->nl[k]; w.nb = k ? a->nb : 0; plan = a->plan[k]; sig = a->sig[k]; SdKeys(a->a[k], w.na, w.a); SdKeys(a->b, w.nb, w.b); }
     if (!src) return 0;
-    if (src == SD_SRC_WORLD && !base && AbThin(x, z)) { if (w.na > 2) { w.na = 2; w.nl = 0; } if (w.nb && (SdMix(sd ^ (uint64_t)owner * 0x9E37ull) & 1)) w.nb = 0; else if (w.nb > 1) w.nb = 1; }   // an ambush waits beside it (ambush.h); the zones come from the same code
+    if (src == SD_SRC_WORLD && !base && AbThin(x, z)) { if (w.na > 1) { w.na = 1; w.nl = 0; } if (w.nb && (SdMix(sd ^ (uint64_t)owner * 0x9E37ull) & 1)) w.nb = 0; else if (w.nb > 1) w.nb = 1; }   // an ambush waits beside it (ambush.h); the zones come from the same code
     if (src == SD_SRC_WORLD && !base && AbSolo(x, z)) { w.na = w.nb = w.nl = 0; }   // solo_tick.h: a lone enemy here is a trap
     if (base) w.nl = 0;   // never late in a base: they stand there from the start
     for (int i = 0; i < w.na; ++i) if (!ElDlcOn() || DlcShut(w.a[i])) { const uint32_t s = SdStandIn(w.a[i], owner, i); if (s) w.a[i] = s; }

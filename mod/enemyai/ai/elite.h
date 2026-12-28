@@ -84,7 +84,7 @@ static int ElTierSetOk(const int* t, int n, int maxSum) {
 #define EL_NCL 16
 #define EL_CL_R 4000.0f
 #define EL_CL_BOSS 2
-#define EL_CL_ADDS 9   // 5 until 2026-12-28
+#define EL_CL_ADDS 8   // 5 until 2026-12-28, 9 that morning
 typedef struct { float x, z; int boss, adds; uint64_t seen; } ElCluster;   // seen == 0: free slot
 static ElCluster g_el_cl[EL_NCL];
 static ElCluster* ElClusterAt(float x, float z, uint64_t now) {
@@ -140,14 +140,14 @@ static int ElNearSample(const float (*s)[3], int n, float x, float z, float my, 
 #define EL_FL_UP 200.0f
 static int ElLowThird(float* y, int n, float* out) { if (n <= 0) return 0; for (int i = 1; i < n; ++i) { const float v = y[i]; int k = i; while (k > 0 && y[k - 1] > v) { y[k] = y[k - 1]; --k; } y[k] = v; } *out = y[(n - 1) / 3]; return 1; }
 static int ElRoom(int want, int cap, int used) { const int r = cap - used; return r <= 0 ? 0 : want < r ? want : r; }
-static int ElFieldAddCount(int live, int extra, int max) { if (live < 1) return 0; const int n = 3 + (live >= 5) + (extra != 0 && live >= 2); return n > max ? max : n; }   // 2026-12-28: 3 to 5 (2 to 3 before; user: "increase the minimum adds possible by 1 and maximum adds possible by 2")   // field adds (user 2026-12-22): groups of 1-4 get 2, 5+ get 3; extra = the yokai bonus add, groups of 3+ only
+static int ElFieldAddCount(int live, int extra, int max) { if (live < 1) return 0; const int n = 2 + (live >= 5) + (extra != 0 && live >= 2); return n > max ? max : n; }   // 2 to 4 (2026-12-28 17:21, after a day with 3 to 5: "keep chance at 100%, just reduce max and min"; 2 to 3 until 12-27)
 // what one place takes: at most EL_FA_MAX of ours within EL_FA_R of a field group, all neighbours together; where that is full a group still gets one. (2026-12-24, the whole game reckoned: up to 14 of ours
 // within 50 m where the game's own groups stand closest, 7 % of the groups with 8 or more.) Those who are dead do not count.
 #define EL_FA_R 5000.0f
-#define EL_FA_MAX 9   // 5 until 2026-12-28; a group where it is full still gets two
-static int ElFieldRoom(int near_) { const int r = EL_FA_MAX - near_; return r < 2 ? 2 : r; }
+#define EL_FA_MAX 8   // 5 until 2026-12-28, 9 that morning
+static int ElFieldRoom(int near_) { const int r = EL_FA_MAX - near_; return r < 1 ? 1 : r; }
 static int ElAddPct(int size, int p2, int p3, int p4, int p5) { return size >= 5 ? p5 : size < 1 ? 0 : size <= 2 ? p2 : size == 3 ? p3 : p4; }   // add chance for a group of 1-2 / 3 / 4 / 5+
-static int ElBaseAddCount(int live, int pct, int max) { if (live < 1 || pct <= 0 || max <= 0) return 0; int n = (live * pct + 99) / 100; if (n < 3) n = 3; if (n > max) n = max; return n > 12 ? 12 : n; }   // three at the least (2026-12-28)
+static int ElBaseAddCount(int live, int pct, int max) { if (live < 1 || pct <= 0 || max <= 0) return 0; int n = (live * pct + 99) / 100; if (n < 2) n = 2; if (n > max) n = max; return n > 12 ? 12 : n; }   // two at the least
 // the k-th reinforcement uses the base's own types round-robin (0 = the base has none); types are key64, 0 ends the list
 static __attribute__((unused)) uint32_t ElBaseAddType(const uint32_t* ty, int nty, int k) { int n = 0; while (n < nty && ty[n]) ++n; return n ? ty[k % n] : 0; }
 // what an add event brings: spawn_plan.h (encounter plans, 2026-12-23). The lists below say who can come.
@@ -489,7 +489,7 @@ static void ElLoadIni(const char* ini) {
     g_el_basetier1 = EcClamp((int)GetPrivateProfileIntA("Spawns", "EliteBaseTier1Pct", 70, ini), 0, 100);
     g_el_basecd = EcClamp((int)GetPrivateProfileIntA("Spawns", "EliteBaseCooldownS", 45, ini), 0, 3600) * 1000;
     g_el_countr = EcClamp((int)GetPrivateProfileIntA("Spawns", "EliteCountM", 30, ini), 15, 100) * 100;
-    g_el_baseadd = g_el_ybase = EcClamp((int)GetPrivateProfileIntA("Spawns", "ReinforcePct", 75, ini), 0, 300); g_el_baseaddmax = EcClamp((int)GetPrivateProfileIntA("Spawns", "ReinforceMax", 7, ini), 0, 7);   // the names before 2026-12-28 (BaseAddsPct ..) are not read any more: an old ini would keep the old numbers
+    g_el_baseadd = g_el_ybase = EcClamp((int)GetPrivateProfileIntA("Spawns", "ReinforcePct", 75, ini), 0, 300); g_el_baseaddmax = EcClamp((int)GetPrivateProfileIntA("Spawns", "ReinforceMax", 6, ini), 0, 7);   // the names before 2026-12-28 (BaseAddsPct ..) are not read any more: an old ini would keep the old numbers
     g_cr_on = GetPrivateProfileIntA("Spawns", "CrucibleAdds", 1, ini) != 0; g_jo_stock = GetPrivateProfileIntA("Spawns", "JailerOni", 0, ini) != 0;
     g_bx_on = GetPrivateProfileIntA("Spawns", "BaseHold", 0, ini) != 0; g_hc_on = GetPrivateProfileIntA("Spawns", "HudCount", 1, ini) != 0; g_sc_on = GetPrivateProfileIntA("Spawns", "Scatter", 1, ini) != 0;
     g_el_minhum = EcClamp((int)GetPrivateProfileIntA("Spawns", "EliteBaseMinHumans", 2, ini), 0, 8); g_el_pminhum = EcClamp((int)GetPrivateProfileIntA("Spawns", "ElitePocketMinHumans", 2, ini), 0, 8);
@@ -508,7 +508,7 @@ static void ElLoadIni(const char* ini) {
     Log("ELITE plans: every add event answers what the group lacks (spawn_plan.h); %d%% of the picks from the whole game with both DLCs, the rest from the area; signature groups %d%%, brutes %s", g_el_any, g_el_sig, g_el_brute ? "ON" : "off");
     g_el_yextra = EcClamp((int)GetPrivateProfileIntA("Spawns", "AddExtraPct", 50, ini), 0, 100);
     Log("ELITE yokai adds: group of 1-2 / 3 / 4 / 5+ rolls %d / %d / %d / %d%%, one more add %d%% of the time (groups of 2+), yokai bases reinforce with %d%%", g_el_yp2, g_el_yp3, g_el_yp4, g_el_yp5, g_el_yextra, g_el_ybase);
-    g_el_ya = GetPrivateProfileIntA("Spawns", "YokaiAdds", 1, ini) != 0; g_el_ninjasq = EcClamp((int)GetPrivateProfileIntA("Spawns", "NinjaSquadPct", 50, ini), 0, 100); g_el_ninjasq3 = EcClamp((int)GetPrivateProfileIntA("Spawns", "NinjaSquad3Pct", 35, ini), 0, 100); g_el_nnatw = EcClamp((int)GetPrivateProfileIntA("Spawns", "NinjaNativeWeight", 1, ini), 1, 10); g_el_hamax = EcClamp((int)GetPrivateProfileIntA("Spawns", "AddMax", 5, ini), 1, 7);
+    g_el_ya = GetPrivateProfileIntA("Spawns", "YokaiAdds", 1, ini) != 0; g_el_ninjasq = EcClamp((int)GetPrivateProfileIntA("Spawns", "NinjaSquadPct", 50, ini), 0, 100); g_el_ninjasq3 = EcClamp((int)GetPrivateProfileIntA("Spawns", "NinjaSquad3Pct", 35, ini), 0, 100); g_el_nnatw = EcClamp((int)GetPrivateProfileIntA("Spawns", "NinjaNativeWeight", 1, ini), 1, 10); g_el_hamax = EcClamp((int)GetPrivateProfileIntA("Spawns", "AddMax", 4, ini), 1, 7);
     Log("ELITE human adds: %s, group of 1-2 / 3 / 4 / 5+ rolls %d / %d / %d / %d%%, 2-%d adds by plan", g_el_ha ? "ON" : "off", g_el_ha2, g_el_ha3, g_el_ha4, g_el_ha5, g_el_hamax);
     Log("ELITE plan weights: Ambush %d (2 ninjas, 3 in %d%% where the group allows 3, never one; recent ninja types weigh 1/4, those of the area x%d), Ritual %d, Vanguard 50", g_el_ninjasq, g_el_ninjasq3, g_el_nnatw, g_el_caster);
     g_el_rng ^= (uint32_t)GetTickCount() * 2654435761u; GvLoadIni(ini);
@@ -1000,11 +1000,11 @@ static int ElAddsRoll(int owner, int live, int hum, int yok, float mx, float my,
     if (AbSolo(mx, mz)) { ElLog("%s adds %d: %d live, a lone enemy within 30 m is a trap (bait or an empty spot) -> nobody is added", kn, owner, live); return 1; }
     const int pct = human ? ElAddPct(live, g_el_ha2, g_el_ha3, g_el_ha4, g_el_ha5) : ElAddPct(live, g_el_yp2, g_el_yp3, g_el_yp4, g_el_yp5); const int roll = (int)(ElRnd() % 100u);
     if (roll >= pct) { ElLog("%s adds %d: %d live, %d human(s): roll %d >= %d%% -> none", kn, owner, live, hum, roll, pct); return 1; }
-    const int thin = AbThin(mx, mz), near_ = ElOursNear(mx, mz), room = ElFieldRoom(near_), want = thin ? 2 : ElFieldAddCount(live, (int)(ElRnd() % 100u) < g_el_yextra, g_el_hamax), n = want < room ? want : room; if (n <= 0) return 0;
+    const int thin = AbThin(mx, mz), near_ = ElOursNear(mx, mz), room = ElFieldRoom(near_), want = thin ? 1 : ElFieldAddCount(live, (int)(ElRnd() % 100u) < g_el_yextra, g_el_hamax), n = want < room ? want : room; if (n <= 0) return 0;
     PlOut o; if (owner >= EL_NCAMP + EL_NPOCKET && SdSeedAt(SdFixedPlace())) {   // a group found while you play is in no table: from the seed and its place, the same for everybody
         memset(&o, 0, sizeof o); const ElPocket* k = ElPk(owner - EL_NCAMP); const uint32_t id = 0x80000000u | (uint32_t)(k->cx / 100) << 15 | (uint32_t)(k->cz / 100 & 0x7FFF);
         o.n = SdLocal(SdSeedAt(SdFixedPlace()), id, CurWorld(), (float)k->cx, (float)k->cz, human, n, n, live, g_el_nat, g_el_nn, o.a); }
-    else ElPlan(owner, human, 0, live, n, thin ? 2 : room < g_el_hamax ? room : g_el_hamax, mx, mz, &o); if (!thin && o.n > room) { ElLog("%s adds %d: %d of ours within 50 m already -> room for %d of these %d", kn, owner, near_, room, o.n); PlFit(&o, room); } if (thin && o.n > 2) { ElLog("%s adds %d: an ambush waits near by -> two of these %d", kn, owner, o.n); PlFit(&o, 2); }
+    else ElPlan(owner, human, 0, live, n, thin ? 1 : room < g_el_hamax ? room : g_el_hamax, mx, mz, &o); if (!thin && o.n > room) { ElLog("%s adds %d: %d of ours within 50 m already -> room for %d of these %d", kn, owner, near_, room, o.n); PlFit(&o, room); } if (thin && o.n > 1) { ElLog("%s adds %d: an ambush waits near by -> one of these %d", kn, owner, o.n); PlFit(&o, 1); }
     ElLog("%s adds %d: %d live, %d human(s): roll %d < %d%% -> %d add(s), %d of them later", kn, owner, live, hum, roll, pct, o.n, o.late);
     for (int k = 0; k < o.n; ++k) ElLog("%s adds %d: add %d/%d = type %u, role class %d (0 presser, 1 skirmisher, 2 control, 3 core)%s", kn, owner, k + 1, o.n, o.a[k], ElRole(o.a[k]), ElPlTag(&o, k));
     ElRcSent(&o); ElQueueAdds(owner, o.a, o.n - o.late, 0, 0, mx, my, mz, pp); g_el_ha_n[hi] = (uint8_t)o.n;

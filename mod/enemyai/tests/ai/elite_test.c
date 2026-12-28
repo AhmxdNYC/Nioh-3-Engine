@@ -87,15 +87,15 @@ int main(void) {
     { int nb = 0; for (int i = 0; i < EL_NCAMP; ++i) { const int has = kElBaseTy[i][0] != 0; CK(has == (kElCamp[i].area >= 2)); nb += has;
           for (int k = 0; k < EL_BASETY; ++k) CK(kElBaseTy[i][k] < 0x10000000); }
       CK(nb == 64 + 5);
-      CK(ElFieldAddCount(0, 1, 5) == 0 && ElFieldAddCount(1, 1, 5) == 3 && ElFieldAddCount(2, 0, 5) == 3 && ElFieldAddCount(2, 1, 5) == 4 && ElFieldAddCount(4, 1, 5) == 4 && ElFieldAddCount(5, 0, 5) == 4 && ElFieldAddCount(9, 1, 5) == 5 && ElFieldAddCount(9, 1, 3) == 3);   // 3 to 5 (2026-12-28)
+      CK(ElFieldAddCount(0, 1, 4) == 0 && ElFieldAddCount(1, 1, 4) == 2 && ElFieldAddCount(2, 0, 4) == 2 && ElFieldAddCount(2, 1, 4) == 3 && ElFieldAddCount(4, 1, 4) == 3 && ElFieldAddCount(5, 0, 4) == 3 && ElFieldAddCount(9, 1, 4) == 4 && ElFieldAddCount(9, 1, 3) == 3);   // 2 to 4 (2026-12-28 17:21)
       CK(ElAddPct(0, 50, 51, 52, 30) == 0 && ElAddPct(1, 50, 51, 52, 30) == 50 && ElAddPct(2, 50, 51, 52, 30) == 50 && ElAddPct(3, 50, 51, 52, 30) == 51 && ElAddPct(4, 50, 51, 52, 30) == 52 && ElAddPct(5, 50, 51, 52, 30) == 30 && ElAddPct(12, 50, 51, 52, 30) == 30);
       CK(ElNotEnemy(0x0D57172Fu, 0) && ElNotEnemy(0xCE576129u, 0) && ElNotEnemy(0x04DD9527u, 0) && ElNotEnemy(0x3C67F836u, 64) && ElNotEnemy(0x67E2408Au, 2) && ElNotEnemy(0xE0F6BB53u, 1) && ElNotEnemy(0, 0));   // corpses, crows, Scampuss, a named NPC, not read yet
       CK(!ElNotEnemy(0xF18404FBu, 1) && !ElNotEnemy(0xF18404FBu, 0) && !ElNotEnemy(0x95A50CA1u, 0x45) && !ElNotEnemy(0x9BCFDDF3u, 5) && !ElNotEnemy(0x251C8923u, 0x12) && !ElNotEnemy(0x4CFC2E99u, 0));   // real fighters, also in the shared human files and an unnamed one with attacks
-      CK(ElBaseAddCount(0, 50, 6) == 0 && ElBaseAddCount(1, 75, 7) == 3 && ElBaseAddCount(4, 75, 7) == 3 && ElBaseAddCount(5, 75, 7) == 4 && ElBaseAddCount(12, 75, 7) == 7 && ElBaseAddCount(20, 50, 6) == 6 && ElBaseAddCount(20, 300, 12) == 12 && ElBaseAddCount(20, 300, 99) == 12);
+      CK(ElBaseAddCount(0, 50, 6) == 0 && ElBaseAddCount(1, 75, 6) == 2 && ElBaseAddCount(4, 75, 6) == 3 && ElBaseAddCount(5, 75, 6) == 4 && ElBaseAddCount(12, 75, 6) == 6 && ElBaseAddCount(20, 50, 6) == 6 && ElBaseAddCount(20, 300, 12) == 12 && ElBaseAddCount(20, 300, 99) == 12);
       { memset(g_el_cl, 0, sizeof g_el_cl);   // one base = camps within 40 m: shared allowance (the 21:54 playtest's three camps)
         ElCluster* a = ElClusterAt(276691, 228966, 1000); a->boss += 2; a->adds += 2;
         CK(ElClusterAt(277794, 226874, 2000) == a && ElClusterAt(275075, 229268, 2000) == a && ElClusterAt(314733, 240157, 2000) != a);
-        CK(ElRoom(2, EL_CL_BOSS, a->boss) == 0 && ElRoom(9, EL_CL_ADDS, a->adds) == 7 && ElRoom(1, EL_CL_ADDS, 0) == 1 && ElRoom(5, EL_CL_ADDS, 9) == 0);
+        CK(ElRoom(2, EL_CL_BOSS, a->boss) == 0 && ElRoom(9, EL_CL_ADDS, a->adds) == EL_CL_ADDS - 2 && ElRoom(1, EL_CL_ADDS, 0) == 1 && ElRoom(5, EL_CL_ADDS, 9) == 0);
         ElClusterTick(276691, 228966, 7000, 5000, 120000); CK(a->seen == 5000);
         ElClusterTick(0, 0, 7000, 200000, 120000); CK(a->seen == 0); }
       { memset(g_el_bs, 0, sizeof g_el_bs);   // never more than 3 added bosses within 100 m
