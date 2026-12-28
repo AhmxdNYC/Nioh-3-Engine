@@ -22,7 +22,8 @@
 Mod Forge comes with the download and opens after the installation. It is the same program on Windows and Linux.
 
 - **Install by dropping.** Drop a mod or an outfit on the window as you downloaded it: `.zip`, `.rar`, `.7z`, `.asi` or a folder.
-- **One switch per mod.** Turn single mods or whole packs on and off.
+- **One switch per mod or modpack.** Turn single mods or whole modpacks on and off at once.
+- **Modpacks.** Drop in multi-mod archives or folders (including `pack.ini` / `modpack.ini`) and Mod Forge installs every mod with per-mod file tracking and groups them as one pack. You can also create, edit, rename, or ungroup your own custom modpacks, and packs show up neatly as grouped sub-tabs in the in-game mod menu.
 - **Outfits.** Wear Nioh 3 outfit mods, or drop in Nioh 1 and Nioh 2 outfit mods and Mod Forge converts them automatically. Choose which body parts an outfit shows and share outfit loadouts with a code.
 - **Settings and hotkeys.** Change them in one place. Keys used twice are shown.
 - **Finds trouble.** Warns when mods get in each other's way or a loader file is wrong.
@@ -39,7 +40,7 @@ Mod Forge comes with the download and opens after the installation. It is the sa
 
 Mod Forge is built to manage community mods alongside our pack — including `.asi` plugins, Skill Mod, Cancel Mod, ReShade, OptiScaler, and outfit mods — without manual file renaming:
 
-- **Drop and go.** Drag in `.zip`, `.rar`, `.7z`, `.asi`, `.dll`, or folders and Mod Forge sorts files into the right spots automatically.
+- **Drop and go (single mods & modpacks).** Drag in `.zip`, `.rar`, `.7z`, `.asi`, `.dll`, folders, or multi-mod packs (`pack.ini` / `modpack.ini`) and Mod Forge sorts files into the right spots automatically and tracks which files belong to each mod.
 - **Automatic loader & DLL conflict fixes.** If two mods ship competing `dinput8.dll` / `dxgi.dll` / ASI loaders (for example ReShade, OptiScaler, Skill Mod, or Cancel Mod), Mod Forge keeps one ASI loader active, routes conflicting DLLs safely with reversible backups, and warns on feature clashes. (Auto-fix is on by default and can be toggled off.)
 - **Live settings, hotkeys, and in-game menu tabs.** Community mods with `.ini` or `.yaml` configs are discovered automatically — giving them their own tab in the **in-game mod menu** and in **Mod Forge** so you can toggle them on/off, tweak settings live, reset defaults, and spot conflicting hotkeys in one place.
 - **Outfit conversion & safe backups.** Drop in Nioh 3, Nioh 2, or Nioh 1 outfit mods; Mod Forge converts older outfits automatically, lets you toggle individual body parts, and restores original game files cleanly when disabled.
