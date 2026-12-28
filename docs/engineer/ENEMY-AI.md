@@ -37,6 +37,7 @@ Whose fight it is (`ai_host.h`, `AiOwners`, asked every 250 ms):
 | `online.h` | - | online co-op: the overhaul is off while somebody else can be in your session (connected and 2 players or more, or the play mode is visitors / expedition, or nothing can be read). What we added is taken away. Only log lines (`ONLINE`), nothing is sent |
 | `group_ai.h`, `slots.h`, `slots_tick.h` | `[GroupAI]` | attack turns: how many enemies may attack at once, who is next; how fast the countdown runs |
 | `iframe.h`, `iframe_tick.h` | `[GroupAI] RespectIFrames` | nobody starts an attack while you cannot be hit |
+| `burst.h`, `burst_acts_gen.h` | `[GroupAI] OneBurst`, `BurstGapMs` | one enemy at a time in a burst attack (the red ones a Burst Break answers), a pause after it; the others do another attack (`tools/gen_burst_acts.py`) |
 | `breakoff.h` | `[GroupAI] BreakOff` | a human enemy ends his string of attacks when you are out of reach, and follows |
 | `reactions.h`, `roles.h`, `encounter_cfg.h` | `[Reactions]` `[Roles]` `[Encounter]` | punishes openings (healing, items, ninjutsu, bow aim, low Ki); who is in the fight; roles |
 | `squad_rules.h` | `[SquadRules]` | tag-team rules |
@@ -58,6 +59,7 @@ Whose fight it is (`ai_host.h`, `AiOwners`, asked every 250 ms):
 | `late_wave.h`, `late_tick.h` | `[Spawns] LateWavePct` | late arrivals: part of an add event comes when half of the fight is dead |
 | `found_groups.h`, `found_tick.h` | | a group on no list is made while you play |
 | `ambush.h`, `ambush_zones_gen.h` | `[Spawns] Ambushes` | ambushes: which places are armed, when a fight starts there |
+| `ambush_place.h` | | in a fixed world: which ambush started where, so the same one comes there again (`Nioh3EnemyAI_ambush_places.tsv` beside the DLL) |
 | `solo.h`, `solo_tick.h`, `solo_spots_gen.h` | `[Spawns] AmbushSoloPct`, `AmbushEmptyPct` | a weak enemy who stands all alone is a trap: bait, or gone and an ambush at his place |
 | `ambush_site.h` | | does the ground here do for a fight (level, open, dry)? |
 | `cue.h`, `rest.h` | `[Spawns] AmbushSound`, `AmbushFlash` | a drum and a flash for an ambush, off by default; you kneel at a shrine |
@@ -163,7 +165,9 @@ move file: the small Jailer Oni and the grown Gaki. An enemy with a boss bar has
   A boss with a bar brings nobody. Log: `CRUCIBLE fight`. In the open field an enemy of a wave belongs to no camp (`ElWaveOf`), or the first wave would have the adds of the camp as well; in a mission those count into the six.
 - **Jailer Oni** (`jailer.h`): 473 of the game's 693 placements get somebody else, the same for everybody: all but the story's Crucibles, Edo Castle and the training room. The character in the row (+4) and in the list of placements (+28) is changed
   while nobody stands there; id, base, wave and realm stay. Put back when the overhaul goes off or somebody joins. Log: `JAILER ONI`.
-- **The world** (`spawn_seed_game.h`): `SD_MASTER` (code WD0R-91C1-P4HT, chosen by `tools/master_seed.c`) decides every group, boss and ambush unless the player asks for random spawns or another world. `KeepFixed`: missions, battle scrolls, crucibles and bases
+- **Who joins a mixed group** (`SdHum`): a mage alone among yokai, or twice as many yokai as humans = yokai join; soldiers join soldiers.
+- **A load** (`ElLoadKeep` in `elite.h`): the game does not free every actor of ours at a load. Whoever was ours before and still stands after it goes through the game's own despawn; then all handles are forgotten.
+- **The world** (`spawn_seed_game.h`): `SD_MASTER` (code WE0R-91C1-P4WV, chosen by `tools/master_seed.c`) decides every group, boss and ambush unless the player asks for random spawns or another world. `KeepFixed`: missions, battle scrolls, crucibles and bases
   stay as in the master world all the same (`SdSeedAt`). The master world is made of the designed groups: a recipe or a garrison wherever one fits (`SD_SIG_MAS`, `SD_RC_MAS`, the same recipe again after 150 m instead of 300),
   and each group is the best of 12 tries (`SdWorth`: different roles and kinds, few that are all alike, not the recipe that is everywhere): 54 % of its groups are designed ones, 68 different ones (every other world: 26 %), 8 % all of one kind (20 %). A mission's groups always get the extra one. After a change of rules or lists: raise `SD_VER`, run `master_seed.c`, put the best seed in, update the number in `spawn_seed_test.c`.
 - **Late arrivals** are off for normal groups (`LateWavePct = 0`; waves are kept for the ambushes). When on, in that share of the events in the field, never in a base: the big one of the event, a ninja squad, or two more of a kind that comes anyway stay away until half of
@@ -394,6 +398,6 @@ sheets made from them, so those are not in the repository. After a game update, 
 4. `gen_chara_files.py`, `add_grab_init_files.py`
 5. `add_uncovered_groups.py`: groups no camp or pocket reaches, and which camp is a base on which map
 6. `gen_spawn_seed.py`: it reads the lists above and keeps the order of its own old ones
-7. `gen_jailer_swap.py` (needs the types of step 6), then `gen_spawn_seed.py` once more (it counts who really stands there), `gen_crucible_waves.py`, `gen_spin_break.py` (after `gen_fast_poke.py`), then `master_seed.c` if `SD_VER` was raised
+7. `gen_jailer_swap.py` (needs the types of step 6), then `gen_spawn_seed.py` once more (it counts who really stands there), `gen_crucible_waves.py`, `gen_spin_break.py` (after `gen_fast_poke.py`), `gen_burst_acts.py`, then `master_seed.c` if `SD_VER` was raised
 
 `dlc_gen.h`, `elite_kind_gen.h`, `elite_types_gen.h`, `elites_gen.h`, `grab_exempt_gen.h` and `harmless_gen.h` have no script here; their first lines say where they come from.

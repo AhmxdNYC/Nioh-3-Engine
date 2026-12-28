@@ -218,8 +218,9 @@ static void ElSpotAng(float cx, float cz, float px, float pz, float r, float ang
 // Only humans = human adds, only yokai = yokai adds (d152: human groups never get yokai; an unidentified enemy no longer blocks them). Both, as the game placed them: whoever is the larger half,
 // humans when equal (user 2026-12-23 20:12: "no human adds in exclusively yokai areas"; one man among four Gaki made it a human group before; quest NPCs do not count at all, npc_keys_gen.h).
 // A group of only unidentified enemies (farmers, crows) = human adds. Only YokaiAdds=0 returns 0 for yokai.
+static int g_el_lastmag;   // the mages and alchemists among g_el_lasthum
 static int ElAddsKind(int live, int hum, int yok, int yokaiAddsOn) {
-    if (live < 1) return 0;
+    if (live < 1) return 0; if (hum && yok && g_el_lastmag >= hum) hum = 0;   /* a mage alone among yokai leads yokai (2026-12-28, spawn_seed.h SdHum) */
     if ((hum >= 1 && hum >= yok) || yok < 1) return 1;
     return yokaiAddsOn ? 2 : 0;
 }
@@ -776,6 +777,18 @@ static int ElHpOf(int hp) { return hp >= EL_RISE ? hp - EL_RISE : hp; }
 static int ElRises(int q) { return g_elqa[q].hp == LW_HP || g_elqa[q].hp >= EL_RISE; }
 static int LwKnown(uint32_t chr);   // late_tick.h
 static int ElEnt(uint32_t chr) { const int k = LwKnown(chr), t = PlFind(chr); return k >= 0 ? k : t >= 0 && !kPlType[t].human; }   // has he an entrance? Seen in his own move file, else: every yokai of the add list has one
+// A load does not always take all of ours either: the tool gives up its list there ("the load frees every dynamic actor"), but on 2026-12-28 a gaki with 2137 of 18233 HP who was down as you died at 19:32:00 was still there after
+// it, at the same address, and stood in the crucible beside the new ones two minutes later (user: "adds persisting between shrine rests like gaki in a lesser crucible at 1933"). Who of ours is still in the list when the load
+// begins is written down; is he there when it ends, the same actor with the same handle and the same beginning, he goes, by the game's own despawn queue (common/boss_spawn.h ActorDelete).
+// Then all handles of ours are forgotten: the game gives them out again, and one of its own enemies must not count as ours.
+static struct { uint64_t c; uint32_t h, chr; } g_el_kp[48]; static int g_el_nkp;
+static int ElSame(uint64_t c, uint32_t h, uint32_t chr) { uint32_t a = 0, k = 0, b = 0; if (!RxRd32(c + 4, &a) || a != h || !RxRd32(c, &k)) return 0; if (OFF_ENEMYFLAG) RxRd32(c + OFF_ENEMYFLAG + 4, &b); return AiOurs(k, b, chr); }
+static void ElLoadKeep(int loading) {
+    static int was; if (loading == was) return; was = loading; uint64_t l[RX_LIST_GUARD]; const int n = RxList(l, RX_LIST_GUARD);
+    if (loading) { g_el_nkp = 0; for (int i = 0; i < n && g_el_nkp < 48; ++i) { uint32_t h = 0; if (!RxRd32(l[i] + 4, &h) || !h) continue; int our = 0; for (int q = 0; q < g_ours_n && !our; ++q) our = g_ours_h[q] == h; const struct ElLast* e = 0; for (int q = 0; our && q < 256 && !e; ++q) if (g_el_last[q].h == h) e = &g_el_last[q];
+            if (e && ElSame(l[i], h, e->chr)) { g_el_kp[g_el_nkp].c = l[i]; g_el_kp[g_el_nkp].h = h; g_el_kp[g_el_nkp++].chr = e->chr; } } return; }
+    int k = 0; for (int j = 0; j < g_el_nkp; ++j) for (int i = 0; i < n; ++i) if (l[i] == g_el_kp[j].c && ElSame(l[i], g_el_kp[j].h, g_el_kp[j].chr)) { ((void (*)(uint64_t))GrFn(0x681E9C))(l[i]); ++k; break; }
+    if (k) ElLog("LOAD: %d of ours the game had left standing (of %d who were there when it began) are removed", k, g_el_nkp); g_el_nkp = 0; g_ours_n = g_ours_w = 0; }
 static struct ElLast* ElLastOf(uint32_t h) { for (int i = 0; h && i < 256; ++i) if (g_el_last[i].h == h) return &g_el_last[i]; return 0; }
 static void ElNearYou(int ent, const float* pp, float at[3]) { const float a = (ent ? 0.0f : 3.14159265f) + atan2f(at[0] - pp[0], at[2] - pp[2]), r = ent ? LW_NEAR : LW_RUN; at[0] = pp[0] + sinf(a) * r; at[2] = pp[2] + cosf(a) * r; at[1] = ElSnap(&at[0], &at[2], pp[1]); }   // towards his place, or behind you
 static void ElFell(uint32_t h) {
@@ -821,7 +834,7 @@ static void ElNatKeep(void) { memcpy(g_el_nat, g_el_lastnat, sizeof g_el_nat); g
 static __attribute__((noinline)) int ElWaveOf(uint64_t c) { uint64_t r = 0; uint32_t a = 0, b = 0; uint16_t w = 0; return Rd64(c + 0xF8, &r) && r && RxRd32(r, &a) && RxRd32(c + 4, &b) && a == b && RxRd16(r + 0x1A, &w) ? w : 0; }
 // live enemies within radius cm of (cx, cz): count, mean y, mean x / z; who they are: g_el_lastnat
 static __attribute__((noinline)) int ElCampLive(int cx, int cz, int radius, float* my, float* mx, float* mz) {
-    int n = 0, nh = 0, ny = 0; float sy = 0, sx = 0, sz = 0; const uint64_t pl = PlayerChar(); g_el_lasthum = 0; g_el_lastyok = 0; g_el_lastnn = 0; if (!pl) return 0;
+    int n = 0, nh = 0, ny = 0; float sy = 0, sx = 0, sz = 0; const uint64_t pl = PlayerChar(); g_el_lasthum = 0; g_el_lastyok = 0; g_el_lastmag = 0; g_el_lastnn = 0; if (!pl) return 0;
     uint64_t list[RX_LIST_GUARD]; const int cnt = RxList(list, RX_LIST_GUARD); const DWORD now32 = (DWORD)GetTickCount64();
     for (int i = 0; i < cnt; ++i) {
         const uint64_t c = list[i]; if (!RxAliveEnemy(c, pl)) continue;
@@ -836,7 +849,7 @@ static __attribute__((noinline)) int ElCampLive(int cx, int cz, int radius, floa
         if (ElAmbient(c)) continue;   // 2026-12-22: crows, corpses and villagers are team 1 too; they inflated the count and pulled the mean height up to the roofs
         ++n; sy += xyz[1]; sx += xyz[0]; sz += xyz[2];
         { const uint64_t ct = RxCtrl(c), rw = ct ? RxRow(ct) : 0; const int f = rw ? RxFileOf(c, rw, now32) : -1; const int fk = f >= 0 && f < RX_NFILES, as = ElCountAs(ElChrKind(c), fk ? kRxFileKey[f] : 0u, fk ? (unsigned)kSqFlags[f] : 0u, fk && ElFileHumanExtra(kRxFileKey[f])), isH = as == 1;
-          nh += isH; ny += as == 0; { uint32_t ck = 0; RxRd32(c, &ck); ElNatAdd(ck >> 4, RoClass(RoData(fk ? f : -1, ck >> 4) & 15)); }
+          nh += isH; ny += as == 0; { uint32_t ck = 0; RxRd32(c, &ck); g_el_lastmag += isH && ElIsCaster(ck >> 4); ElNatAdd(ck >> 4, RoClass(RoData(fk ? f : -1, ck >> 4) & 15)); }
           {   // NPC probe v2 (user 2026-12-08 12:14): actor+0x2B8 is NOT a stable char id (drifting number ~1.2e9, FINDINGS 12:40), so log each distinct ACTOR once with its team (actor+0xB0 -> +0x10),
               // the player's team, move file key and flags: friendly NPCs should differ from hostile enemies in team.
               static uint64_t seenA[600]; static int seenN; int dup = 0; for (int q = 0; q < seenN; ++q) if (seenA[q] == c) { dup = 1; break; }
@@ -1121,9 +1134,10 @@ static void ElTick(void) {
     if (!g_el_extras) for (int q = g_elq_n - 1; q >= 0; --q) if (g_elqa[q].camp != GV_CAMP + 1) ElQDropAt(q);   // switched off: who has not come yet stays away
     { static int was = -1; if (was != noAdd) { if (noAdd != 3 && (noAdd || was > 0) && !(was == 3 && !noAdd)) ElLog("%s", noAdd == 1 ? "DEMON SCROLL: no adds, bosses, reinforcements or Biwa of ours in here" : noAdd ? "BATTLEFIELD OF CARNAGE: no spawns of ours in here" : "demon scroll / carnage left: spawn rules back on"); was = noAdd; } }
     { static int cov; const int cv = AiLoading(); if (cv && !cov) g_el_t = 0; cov = cv; }   // a load is seen in its first frame, however short it is
+    ElLoadKeep(AiLoading());
     static int missed, restSeen; static ULONGLONG sweep; const int rest = RestNew(&restSeen);   // a rest: at once, or what is still queued would stand at the shrine
     if (rest) { missed = 1; g_elq_n = 0; g_elj.on = 0; g_el_cur_camp = -1; AiSpawnDrop(); LwReset(); g_el_t = 0; g_mr_rest = GetTickCount64() + 2500; sweep = GetTickCount64() + 1200; HcClear(); }   // held: the old enemies stand there for another 0.1 s, the new ones come after 0.7 s
-    if (sweep && GetTickCount64() >= sweep) { sweep = 0; const int k = AiSpawnSweep(); if (k) ElLog("REST: %d of ours the game had left standing are removed", k); }
+    if (sweep && GetTickCount64() >= sweep) { sweep = 0; const int k = AiSpawnSweep(); g_ours_n = g_ours_w = 0; /* the new ones come later (g_mr_rest) */ if (k) ElLog("REST: %d of ours the game had left standing are removed", k); }
     if (noAdd) { missed = 1; LwReset(); if (g_elq_n || g_ai_cur) AiSpawnDrop(); g_elq_n = 0; g_el_cur_camp = -1; return; }   // nothing is rolled, and nothing queued before the scroll began may appear in it
     if (!g_el_camps) { missed |= AiLoading(); return; }   // a load while the switch is off counts once it is on again
     // one enemy at a time goes to the summon service (ai_host.h), the next when the game has taken it

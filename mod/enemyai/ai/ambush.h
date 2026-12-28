@@ -38,6 +38,7 @@ static int AbNear(int m, const uint8_t* st, float x, float z, float r) {   // th
     if (m < 0) return -1; int b = -1; float bd = r * r;
     for (int i = kAbMap[m].first, e = i + kAbMap[m].n; i < e; ++i) { if (st[i] != AB_ARMED) continue; const float dx = kAbZone[i][0] * 10.0f - x, dz = kAbZone[i][1] * 10.0f - z, d = dx * dx + dz * dz; if (d < bd) { bd = d; b = i; } }
     return b; }
+#include "ambush_place.h"
 static int AbAt(int m, const uint8_t* st, float x, float z) { return AbNear(m, st, x, z, AB_R); }   // the armed zone you stand in
 // The circles of the table, and how much of them counts (user 2026-12-24 21:32: "I would love it if we could squeeze more candidate spots in"): 62 % of his way that evening lay inside one. A camp of a base or an NPC 45 m
 // instead of 50 (ours stand up to 15 m in front of you: 30 m from him), a boss of the open field 45 instead of 60 (while he lives the rule about living enemies is there too), a lesser crucible 35 instead of 40, a shrine 35 as before
@@ -126,7 +127,7 @@ static uint32_t AbSetId(void) { uint32_t h = 2166136261u; for (int i = 0; i < AB
 // the choice for this map: before anything else is decided on it. AbTick or the first group that rolls its adds asks for it (AbThin), whoever comes first
 static int AbChoose(void) {
     const int w = CurWorld(), m = AbMap(w); if (w <= 0) return -1; if (m == g_ab.map) return m;
-    g_ab.map = m; AbForget(); SoRelease("a new choice"); if (m < 0) return m; int got[4]; const uint64_t sd = AbSeed(); if (sd != g_ab.seed) { g_ab.seed = sd; g_ab.pick = -1; }
+    g_ab.map = m; ApLoad(); AbForget(); SoRelease("a new choice"); if (m < 0) return m; int got[4]; const uint64_t sd = AbSeed(); if (sd != g_ab.seed) { g_ab.seed = sd; g_ab.pick = -1; }
     if (sd) AbSeeded(sd, m, g_ab_pct, g_ab_apart, g_ab_max, g_ab.st, got); else AbArm(m, g_ab_pct, g_ab_apart, g_ab_max, g_ab.last, AbRnd, 0, g_ab.st, got);
     // the lone enemies first, there are few of them: what lies too near to one is let go
     if (g_so_pct && !(uint32_t)g_ps_place) { uint64_t s = AbMix(sd ^ 0x50105010ull ^ (uint64_t)(m + 1) << 52); const int k = SoChoose(w, g_so_pct, g_so_empty, sd ? AbSeedRnd : AbRnd, sd ? (void*)&s : 0, g_so_st); g_so_world = w; int off = 0, bait = 0; for (int i = 0; i < SO_NS; ++i) bait += g_so_st[i] == SO_BAIT;
@@ -149,10 +150,10 @@ static void AbTick(void) {
     for (int q = 0; q < g_elq_n; ++q) if (!ElPopRule(q) && ScD2(g_elqa[q].p, pp) < AB_NOTICED * AB_NOTICED) { g_ab.dir = 0; return; }   // somebody else is about to appear here
     if (!g_ab.arrived) { g_ab.arrived = 1; memcpy(g_ab.in, pp, 12); }
     // the zone ahead: its fight is chosen and loaded now
-    if (g_ab.arrived && g_ps_known && !(uint32_t)g_ps_place && !ElNoAddMode() && !AiSession()) { const int s = SoNear(w, g_so_st, pp[0], pp[2], 9000.0f, 0), a = s >= 0 ? AB_NZ + s : AbNear(m, g_ab.st, pp[0], pp[2], g_ab_reach + AB_AHEAD);
+    if (g_ab.arrived && g_ps_known && !(uint32_t)g_ps_place && !ElNoAddMode() && !AiSession()) { const int s = SoNear(w, g_so_st, pp[0], pp[2], 9000.0f, 0), a = s >= 0 ? AB_NZ + s : AbWho(g_ab.seed, m, g_ab.st, pp[0], pp[2], g_ab_reach + AB_AHEAD);
         if (a >= 0 && (g_ab.pick < 0 || (g_ab.seed && g_ab.pickZone != a))) { g_ab.pick = AbFight(AbOwners(me), a); g_ab.pickZone = a; if (g_ab.pick >= 0) ElLog("AMBUSH zone %d is ahead: %s gets ready", a, kWs[g_ab.pick].name); }
         g_ws_want = a >= 0 ? g_ab.pick : -1; } else g_ws_want = -1;
-    const int z = so >= 0 ? AB_NZ + so : SoNear(w, g_so_st, pp[0], pp[2], AB_NOTICED, 0) >= 0 ? -1 : AbNear(m, g_ab.st, pp[0], pp[2], g_ab_reach); if (z < 0) { AbForget(); return; }   // it need not be the place itself: the first good ground around it will do
+    const int z = so >= 0 ? AB_NZ + so : SoNear(w, g_so_st, pp[0], pp[2], AB_NOTICED, 0) >= 0 ? -1 : AbWho(g_ab.seed, m, g_ab.st, pp[0], pp[2], g_ab_reach); if (z < 0) { AbForget(); return; }   // it need not be the place itself: the first good ground around it will do
     if (z != g_ab.zone) { AbForget(); g_ab.zone = z; }
     if (g_ab.hold) return;
     if (!g_ab.dir) {
@@ -170,6 +171,6 @@ static void AbTick(void) {
     const int good = all && AsGood(&g_ab.s), front = !good || AsFront(&g_ab.s, ElCamYaw(me)); if (g_ab.told < 400) { ++g_ab.told; ElLog("AMBUSH zone %d at %.0f %.0f %.0f: %d of 8 ways reach 8 m, %d reach 12 m, height %.1f m, water %d -> %s", z, g_ab.c[0], g_ab.c[1], g_ab.c[2], g_ab.s.near_, g_ab.s.far_, g_ab.s.near_ ? (g_ab.s.hi - g_ab.s.lo) / 100.0f : 0.0f, g_ab.s.wet, !good ? "no, the next try 5 m on" : front ? "good" : "good, but you look at a wall or a drop: the next try 5 m on"); }
     if (good && front) { static ScIsle isle; ScIsleStart(&isle, g_ab.c); if (ScIsleStep(&isle, ScGameRay, 150) == 1) { ElLog("AMBUSH zone %d at %.0f %.0f %.0f: you stand on a roof -> not here", z, g_ab.c[0], g_ab.c[1], g_ab.c[2]); return; } }
     if (!good || !front) return; const int own = AbOwners(me); int k = g_ab.pick; if (k < 0 || (g_ab.seed && g_ab.pickZone != z) || WsMost(&kWs[k]) > own) k = AbFight(own, z); if (k < 0) { g_ab.hold = 1; ElLog("AMBUSH zone %d: only %d placement(s) free to build on -> not now", z, own); return; }
-    if (so >= 0) g_so_st[so] = SO_SPENT; else { g_ab.st[z] = AB_SPENT; g_ab.last = z; } g_ab.hasFired = 1; memcpy(g_ab.fired, pp, 12); g_ab.pick = g_ab.pickZone = -1; g_ws_want = -1; AbForget(); g_ws_seed = g_ab.seed ? AbMix(g_ab.seed + (uint64_t)z * 977u) | 1 : 0; if (so >= 0) Log("AMBUSH at the place of the lone %s %u starts (%s)", SoName(so), kSoSpot[so].pid, g_so[so].gone ? "nobody there" : "bait"); else if (own < WS_MEN) Log("AMBUSH zone %d starts, %d placements free to build on", z, own); else Log("AMBUSH zone %d starts, %.0f m from its place", z, hypotf(kAbZone[z][0] * 10.0f - pp[0], kAbZone[z][1] * 10.0f - pp[2]) / 100.0f); WsStart(k + 1, 1, now);
+    if (so >= 0) g_so_st[so] = SO_SPENT; else { g_ab.st[z] = AB_SPENT; g_ab.last = z; ApNote(g_ab.seed, m, z, pp[0], pp[2], g_sd_on); } g_ab.hasFired = 1; memcpy(g_ab.fired, pp, 12); g_ab.pick = g_ab.pickZone = -1; g_ws_want = -1; AbForget(); g_ws_seed = g_ab.seed ? AbMix(g_ab.seed + (uint64_t)z * 977u) | 1 : 0; if (so >= 0) Log("AMBUSH at the place of the lone %s %u starts (%s)", SoName(so), kSoSpot[so].pid, g_so[so].gone ? "nobody there" : "bait"); else if (own < WS_MEN) Log("AMBUSH zone %d starts, %d placements free to build on", z, own); else Log("AMBUSH zone %d starts, %.0f m from its place", z, hypotf(kAbZone[z][0] * 10.0f - pp[0], kAbZone[z][1] * 10.0f - pp[2]) / 100.0f); WsStart(k + 1, 1, now);
 }
 #endif

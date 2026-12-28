@@ -38,8 +38,9 @@ bk = {k for k, _ in boss}; names = dict(boss)
 for k in cand:
     if k and k not in T and k not in deny and k not in biwa and (k in bk or kind.get(k, 2) != 2): T.append(k)
 assert len(T) < 512, len(T)
-# no enemies by name. Not for whoever belongs to an enemy base (area id): KYOTEN is a hideout of friends and also the name of three Heian bases; MIKATA = friend, and Mikatagahara
-SKIP = re.compile(r'SUNEKOSURI|CROW|NPC|COOP|NIGI|SORANAKI|SHOP|EVENT|TATSUJIN|DUEL|MASTER|CHIJIKO|KYOTEN|MIKATA|DEAD|SUDAMA|NURIKABE|THUNDER_\d|ROLLING|BOSS(?!_ENEMY)|SHIROGARASU')
+# no enemies by name. Not for whoever belongs to an enemy base (area id): KYOTEN is a hideout of friends and also the name of three Heian bases; MIKATA = friend, and Mikatagahara;
+# KYOTEN_VILLAGE_ENEMY is the occupied village itself (2026-12-28 20:18: its three camps were in no table, each was answered for itself and three armies stood in one village)
+SKIP = re.compile(r'SUNEKOSURI|CROW|NPC|COOP|NIGI|SORANAKI|SHOP|EVENT|TATSUJIN|DUEL|MASTER|CHIJIKO|KYOTEN(?!_VILLAGE_ENEMY)|MIKATA|DEAD|SUDAMA|NURIKABE|THUNDER_\d|ROLLING|BOSS(?!_ENEMY)|SHIROGARASU')
 MAPS = [('CH09', 0xEA), ('CH08_WORLD', 0x35), ('CH06_WORLD', 0xE0), ('CH06_BAKU', 0xE0), ('CH03_WORLD', 0xB1), ('CH03_HEI', 0xB1), ('HEI', 0xB1), ('CH02_WORLD_HEIAN', 0xB1), ('CH02_WORLD', 0x96)]   # map numbers as in arena_zones_gen.h; 0 = a mission of its own
 TMAP = {}
 P = []

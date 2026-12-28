@@ -20,7 +20,7 @@ static float g_wallAt = 1e9f;  // a wall: everything farther to -x than this
 // as read in the game's code: at most body+138 toward the stick, for an attack; nothing with the stick let go
 static void Turn(uint64_t c, uint64_t b) {
     const uint64_t in = Q(c, 0x18) ? Q(c, 0x18) : Q(c, 0x10); const float s = g_sawStick = F(in, 0x18), most = F(b, 0x138) * F(c, 0x40);
-    if (!(Q(Q(Q(c, 0xE8), 0x20), 0) & SL_ATTACK_BITS) || s > 6.2f) return;
+    if (!(Q(Q(Q(c, 0xE8), 0x20), 0) & SL_ATTACK_BITS) || s > 6.2f || Q(Q(Q(c, 0xE8), 0x20), 0) & 0x20000000000000ull) return;  // bit 53: the game does not turn him
     const float d = SlWrap(s - F(b, 0xA4)); F(b, 0xA4) = SlWrap(F(b, 0xA4) + (d > most ? most : d < -most ? -most : d));
 }
 static int g_snap;
@@ -156,6 +156,13 @@ int main(void) {
     WAY = 0; Swing(QUICK); *(uint16_t*)(g_me.row + 0xC) = 0x42B7; ((SlStepFn)(uintptr_t)g_tab[SL_SLOT_START / 8])((uint64_t)g_me.ctrl, (uint64_t)g_me.body); Steps(5); CHECK(g_sl.cid == 2 && WAY == 0.f && Near(g_sawStick * SL_DEG, 0));  // a Guardian Spirit skill: aimed, not carried
     WAY = 0; Swing(QUICK); *(uint16_t*)(g_me.row + 0xC) = 0x28B6; ((SlStepFn)(uintptr_t)g_tab[SL_SLOT_START / 8])((uint64_t)g_me.ctrl, (uint64_t)g_me.body); Steps(5); CHECK(g_sl.cid == 2 && WAY == 0.f && Near(g_sawStick * SL_DEG, 0));  // a talisman: the same
     WAY = 0; Swing(QUICK); *(uint16_t*)(g_me.row + 0xC) = 0x84D0; ((SlStepFn)(uintptr_t)g_tab[SL_SLOT_START / 8])((uint64_t)g_me.ctrl, (uint64_t)g_me.body); Steps(5); CHECK(g_sl.cid == 2 && WAY == 0.f && Near(g_sawStick * SL_DEG, 0));  // ninjutsu: the same
+    // ninjutsu the game does not turn: he turns to his target, and the mark is there again after every call; the same mark on an attack stays the game's
+    { const uint64_t mark = QUICK | SL_NOTURN_BIT; F(g_me.body, 0xA4) = 2.f; Stick(0); Swing(QUICK); Q(g_me.row, 0) = mark; *(uint16_t*)(g_me.row + 0xC) = 0x853B; ((SlStepFn)(uintptr_t)g_tab[SL_SLOT_START / 8])((uint64_t)g_me.ctrl, (uint64_t)g_me.body);
+      for (int k = 0; k < 6; ++k) { Steps(1); CHECK(Q(g_me.row, 0) == mark); } CHECK(g_sl.cid == 2 && Near(Yaw(), 0));
+      F(g_me.body, 0xA4) = 2.f; *(uint16_t*)(g_me.row + 0xC) = 0x6248; ((SlStepFn)(uintptr_t)g_tab[SL_SLOT_START / 8])((uint64_t)g_me.ctrl, (uint64_t)g_me.body); Steps(6); CHECK(F(g_me.body, 0xA4) == 2.f && Q(g_me.row, 0) == mark); F(g_me.body, 0xA4) = 0; WAY = 0; }
+    // the stick held the same: somebody steps in between them, the string stays on the far one; a Ki Pulse or a Flux of 1.2 s in between does not end it; after two seconds it is a new string
+    { Swing(QUICK); CHECK(g_sl.cid == 2); Make(&g_f[1], 3, 1, 5, 120); Q(g_f[1].chr, 0xE0) = (uint64_t)g_f[2].chr + 0xE0; Wait(20); Swing(QUICK); CHECK(g_sl.cid == 2); Stick(FREE); Sleep(1200); Swing(QUICK); CHECK(g_sl.cid == 2 && g_sl.own); Sleep(2100); Swing(QUICK); CHECK(g_sl.cid == 3);
+      Stick(5); Swing(QUICK); CHECK(g_sl.cid == 3); Stick(0); Make(&g_f[1], 3, 1, -90, 160); Q(g_f[1].chr, 0xE0) = (uint64_t)g_f[2].chr + 0xE0; Wait(20); Sleep(2100); }
     WAY = 0; Stick(20); Swing(QUICK); *(uint16_t*)(g_me.row + 0xC) = 0x6D61; ((SlStepFn)(uintptr_t)g_tab[SL_SLOT_START / 8])((uint64_t)g_me.ctrl, (uint64_t)g_me.body); Steps(5); CHECK(WAY == 0.f && Near(g_sawStick * SL_DEG, 20) && !g_sl.rec); Stick(0); F(g_me.body, 0xA4) = 0;  // the bow: not touched, the game gets his own stick
     g_air = 1; Swing(QUICK); Steps(5); CHECK(WAY == 0.f); g_air = 0; Set("Reach", 0); Swing(QUICK); Steps(5); CHECK(WAY == 0.f); Set("Reach", 80);
     F(g_f[0].chr, 0x118) = 400; Swing(QUICK); Steps(5); CHECK(g_sl.cid == 2 && WAY == 0.f);                                                                       // too far: aimed at, not slid to

@@ -3,7 +3,8 @@
 // The model is Ninja Gaiden 1 to 3 (user 2026-12-27: "4 has way too much magnetism") with one look at Sifu:
 //   the stick is pushed   = the enemy it points at. Nobody there = no target, the swing goes where the stick points, as without the mod.
 //   the stick is let go   = the enemy this string is already on; none = the closest one, a little sooner the one in front.
-// So a flick between two hits takes the next hit to somebody else, and somebody who steps closer never takes the string over by himself.
+//   the stick is held     = as it was when he chose that enemy: still him, whoever stands beside or behind him (user 2026-12-28: "if 2 enemies are in a line in front, we go from one to the other without direction input").
+// So a flick between two hits takes the next hit to somebody else, and nobody ever takes the string over by himself.
 // Angles are the game's: atan2(x, z) in radians. Distances in cm, between the middles of the two.
 #ifndef SL_CALC_H
 #define SL_CALC_H
@@ -14,14 +15,18 @@
 #define SL_DEG 57.2957795f
 #define SL_FOES 24
 typedef struct { uint64_t c; uint32_t id; float x, y, z; int wall; } SlFoe;  // id = his handle: an address alone can be somebody new. wall = something solid is between
-typedef struct { float range, pull; int turn; int hold; } SlCfg;               // range: farthest target. pull: the most he is carried in one swing. turn: 1/60 s until he faces the target. hold: SL_KEEP_CONE counts (a swing, not an input)
+typedef struct { float range, pull; int turn; int hold; int still; } SlCfg;    // still: SlStill, only while the string runs. range: farthest target. pull: the most he is carried in one swing. turn: 1/60 s until he faces the target. hold: SL_KEEP_CONE counts (a swing, not an input)
 
 #define SL_HIGH 260.f        // more above or below him than this: not his to hit
 #define SL_CONE_NEAR 50.f    // how far beside the stick somebody may stand: close ones are hit with a rough flick,
 #define SL_CONE_FAR 25.f     // far ones only when he means them
 #define SL_NEAR 200.f
 #define SL_CM_AS_DEG .06f    // 100 cm farther away counts like 6 degrees farther off the stick
-#define SL_KEEP_DEG 10.f     // the one he is on, with the stick between two
+#define SL_KEEP_DEG 25.f     // the one he is on, with the stick between two: another one must be this much nearer to where it points (10 until 2026-12-28)
+#define SL_STILL_DEG 25.f    // the stick moved less than this since he chose: no new direction
+#define SL_STILL_CONE 100.f  // with it he stays his up to so far beside the stick: he walks round him while he holds it
+#define SL_STRING_MS 2000.f  // a string is over so long after its last attack step: a Ki Pulse, a Flux, a dodge or a guard in between does not end it (500 until 2026-12-28)
+#define SL_HOT_MS 700.f      // so long a held stick means "go on"; after that it may have walked him somewhere
 #define SL_KEEP_CONE 75.f    // and nobody else in the cone: a stick this far beside him still means him while he is
 #define SL_KEEP_NEAR 250.f   // this close. In his fights the thumb wanders by more than the cone from hit to hit (2026-12-27: held at -55, lost at -60 degrees)
 #define SL_FREE_RANGE 450.f  // stick let go: how close somebody must be, and
@@ -45,12 +50,15 @@ static inline float SlCone(float d, float range) {
 }
 static inline int SlHas(const SlFoe* f, int n, uint64_t c, uint32_t id) { for (int i = 0; c && i < n; ++i) if (f[i].c == c && f[i].id == id) return i; return -1; }
 
+// Does he hold the stick as he did when he chose the one he is on? then, now: the two directions, let go = no
+static inline int SlStill(float then, float now, float sinceMs) { return sinceMs < SL_HOT_MS && SlPushed(then) && SlPushed(now) && SlOff(then, now) * SL_DEG < SL_STILL_DEG; }
 // Who the swing goes to: the number in f, -1 = nobody. face = where he looks, keep / keepId = who this string is on (0 = a new string).
 static inline int SlPick(const SlFoe* f, int n, const float me[3], float face, float stick, uint64_t keep, uint32_t keepId, const SlCfg* cfg) {
     int best = -1; float score = 1e9f;
     const int on = SlHas(f, n, keep, keepId), pushed = SlPushed(stick);
     const float free_ = cfg->range < SL_FREE_RANGE ? cfg->range : SL_FREE_RANGE;
     if (!pushed && on >= 0 && !f[on].wall && fabsf(f[on].y - me[1]) <= SL_HIGH && SlDist(&f[on], me) <= free_ * SL_KEEP_RANGE) return on;
+    if (pushed && cfg->hold && cfg->still && on >= 0 && !f[on].wall && fabsf(f[on].y - me[1]) <= SL_HIGH && SlDist(&f[on], me) <= free_ * SL_KEEP_RANGE && SlOff(stick, SlDir(&f[on], me)) * SL_DEG <= SL_STILL_CONE) return on;
     for (int i = 0; i < n; ++i) {
         const float d = SlDist(&f[i], me);
         if (f[i].wall || !(d >= 1.f) || !(fabsf(f[i].y - me[1]) <= SL_HIGH) || !(d <= (pushed ? cfg->range : free_))) continue;
@@ -126,6 +134,11 @@ static inline int SlAttack(uint64_t flags, unsigned act) { return (flags & SL_AT
 // Aimed like the rest, but never carried: Guardian Spirit skills (4268 to 43xx, they have a way of their own), items and talismans (26xx to 29xx) and
 // ninjutsu (84xx, 85xx). They are attacks to the game, but he throws and casts them from where he stands.
 static inline int SlStays(unsigned act) { return (act >= 0x4200 && act < 0x4500) || (act >= 0x2600 && act < 0x2A00) || (act >= 0x8400 && act < 0x8600); }
+
+// Thrown and cast things the game does not turn toward the stick (row flag bit 53): most ninjutsu and some items leave in the direction he looks, so for the length of the turn step the mark is taken off and he turns
+// to his target like in an attack (user 2026-12-28: "ninjutsu doesn't have a softlock. These are mostly ranged skills").
+#define SL_NOTURN_BIT 0x20000000000000ull
+static inline int SlCast(uint64_t flags, unsigned act) { return (flags & SL_NOTURN_BIT) != 0 && SlStays(act) && !(act >= 0x4200 && act < 0x4500); }
 
 static inline int SlClamp(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 #endif

@@ -1,6 +1,6 @@
 // Nioh3SoftLock.dll - Soft Lock: without lock-on, an attack goes to the enemy the stick points at, the way Ninja Gaiden 1 to 3 do it.
 //
-//   Aim          every quick and strong attack and martial art turns to its target: the enemy the stick points at, with the stick let go the one the
+//   Aim          every quick and strong attack and martial art turns to its target: the enemy the stick points at, with the stick let go or held as it was the one the
 //                string is on, else the closest. Nobody there, or a wall between = the game's own.
 //   Forward      "forward + button" is toward that enemy, as it is while locked on.
 //   NoHitLock    the game's own option "lock on after a hit" does nothing while the mod acts, else only the first hit of a fight would be aimed here. The lock-on button works.
@@ -67,14 +67,15 @@ static volatile uint64_t g_sl_player;
 static struct { SlFoe f[SL_FOES]; int n; } g_sl_list[2];
 static volatile LONG g_sl_now;           // which of the two is whole
 
-static SlCfg SlCfgNow(void) { const SlCfg c = {(float)g_sl_range, (float)g_sl_pull, (int)g_sl_turn, 0}; return c; }
+static SlCfg SlCfgNow(void) { const SlCfg c = {(float)g_sl_range, (float)g_sl_pull, (int)g_sl_turn, 0, 0}; return c; }
 
 // ---- the swing going on. Only the hooks use it.
 static struct { uint64_t rec, row; unsigned id; int step, own; float t, from; uint64_t c; uint32_t cid; float pulled; int ground; } g_sl;
 static uint64_t g_sl_skip;               // the action that began while he was locked on or leaping: what is left of it is no new swing
-static LONGLONG g_sl_last;               // when the last attack step was: a string is over after half a second without one
+static LONGLONG g_sl_last;               // when the last attack step was: a string is over SL_STRING_MS after it
+static float g_sl_ref = 7.f;             // where the stick pointed when he chose the one he is on. 7 = let go
 // the last finished swing, for the log: the hook fills it while 0 and sets 1, the tick says it and sets 0
-static struct { unsigned id; int own, n, near_; uint32_t cid; float d0, off0, d1, off1, pulled, stick, own0, t; int steps, bits; } g_sl_say, g_sl_done;
+static struct { unsigned id; int own, n, near_; uint32_t cid, from; float d0, off0, d1, off1, pulled, stick, own0, t, since, fromD, fromOff; int steps, bits; } g_sl_say, g_sl_done;  // from: who the string was on before, if that was somebody else who still lives
 static volatile LONG g_sl_doneFull, g_sl_locked, g_sl_nFwd, g_sl_nPress, g_sl_lost, g_sl_auto, g_sl_kept;
 static LONGLONG SlNow(void) { LARGE_INTEGER t; QueryPerformanceCounter(&t); return t.QuadPart; }
 static float SlMs(LONGLONG d) { static LARGE_INTEGER f; if (!f.QuadPart) QueryPerformanceFrequency(&f); return (float)((double)d * 1000.0 / (double)f.QuadPart); }
@@ -99,8 +100,8 @@ static int SlLive(uint64_t c, uint32_t id, SlFoe* o) {
     o->c = c; o->id = id; o->x = SL_F(c + 0x110); o->y = SL_F(c + 0x114); o->z = SL_F(c + 0x118);
     return 1;
 }
-static int SlChoose(uint64_t ctrl, const float me[3], float stick, uint64_t keep, uint32_t keepId, int hold, SlFoe* o) {
-    SlCfg cfg = SlCfgNow(); cfg.hold = hold; const LONG w = g_sl_now;
+static int SlChoose(uint64_t ctrl, const float me[3], float stick, uint64_t keep, uint32_t keepId, int hold, int still, SlFoe* o) {
+    SlCfg cfg = SlCfgNow(); cfg.hold = hold; cfg.still = still; const LONG w = g_sl_now;
     const int i = SlPick(g_sl_list[w].f, g_sl_list[w].n, me, SlFace(ctrl), stick, keep, keepId, &cfg);
     return i >= 0 && SlLive(g_sl_list[w].f[i].c, g_sl_list[w].f[i].id, o);
 }
@@ -130,17 +131,18 @@ static void SlSwing(uint64_t ctrl, uint64_t rec, uint64_t row, int button) {
     const LONGLONG t = SlNow();
     const float since = g_sl_last ? SlMs(t - g_sl_last) : 1e9f;
     const int own = SlOwn(button, since) && row != g_sl_skip;
-    const uint64_t was = since < 500.f ? g_sl.c : 0; const uint32_t wasId = g_sl.cid;
+    const uint64_t was = since < SL_STRING_MS ? g_sl.c : 0; const uint32_t wasId = g_sl.cid;
     float me[3]; SlFoe f; SlMe(ctrl, me);
     const float stick = SL_F(SlInput(ctrl) + 0x18);
     SlSwingOver();
     memset(&g_sl, 0, sizeof g_sl);
     g_sl_last = t; g_sl.rec = rec; g_sl.row = row; g_sl.id = *(volatile uint16_t*)(row + 0xC); g_sl.own = own;
     // a part that follows by itself stays on the one the swing went to, whatever the stick does meanwhile
-    const int have = !own && was && SlLive(was, wasId, &f) ? 1 : SlChoose(ctrl, me, stick, was, wasId, 1, &f);
-    if (have) { g_sl.c = f.c; g_sl.cid = f.id; }
+    const int have = !own && was && SlLive(was, wasId, &f) ? 1 : SlChoose(ctrl, me, stick, was, wasId, 1, SlStill(g_sl_ref, stick, since), &f);
+    if (have) { g_sl.c = f.c; g_sl.cid = f.id; if (f.c != was || f.id != wasId) g_sl_ref = stick; }
     memset(&g_sl_say, 0, sizeof g_sl_say);
-    g_sl_say.id = g_sl.id; g_sl_say.own = own; g_sl_say.cid = g_sl.cid; g_sl_say.stick = stick; g_sl_say.near_ = g_sl_list[g_sl_now].n;
+    g_sl_say.id = g_sl.id; g_sl_say.own = own; g_sl_say.cid = g_sl.cid; g_sl_say.stick = stick; g_sl_say.near_ = g_sl_list[g_sl_now].n; g_sl_say.since = since;
+    { SlFoe o; if (was && (!have || f.c != was || f.id != wasId) && SlLive(was, wasId, &o)) { g_sl_say.from = wasId; g_sl_say.fromD = SlDist(&o, me); g_sl_say.fromOff = SlOff(SlPushed(stick) ? stick : SlFace(ctrl), SlDir(&o, me)) * SL_DEG; } }  // for the log: why not him
     if (!have) {  // for the log: who was there, and how far beside the stick
         const LONG w = g_sl_now; int at = -1; for (int i = 0; i < g_sl_list[w].n; ++i) if (at < 0 || SlDist(&g_sl_list[w].f[i], me) < SlDist(&g_sl_list[w].f[at], me)) at = i;
         if (at >= 0) { const SlFoe* const o = &g_sl_list[w].f[at]; g_sl_say.d0 = SlDist(o, me); g_sl_say.off0 = SlOff(SlPushed(stick) ? stick : SlFace(ctrl), SlDir(o, me)) * SL_DEG; }
@@ -187,7 +189,7 @@ static void SlStartHook(uint64_t ctrl, uint64_t body) {
 }
 
 // ---- the turn step
-typedef struct { SlHeld h; volatile float* speed; float sWas, sMine; int on; float dir, me[3], dist, high; } SlTurning;
+typedef struct { SlHeld h; volatile float* speed; volatile uint64_t* mark; float sWas, sMine; int on; float dir, me[3], dist, high; } SlTurning;
 static __attribute__((noinline)) int SlTurnBegin(uint64_t ctrl, uint64_t body, SlTurning* t) {
     memset(t, 0, sizeof *t);
     __try {
@@ -207,8 +209,8 @@ static __attribute__((noinline)) int SlTurnBegin(uint64_t ctrl, uint64_t body, S
         volatile float* const st = (volatile float*)(uintptr_t)(in + 0x18);
         const float stick = *st, dt = SL_F(ctrl + 0x40);
         // a flick that comes a moment after the button still counts
-        if (g_sl.own && (g_sl.t < (float)cfg.turn || g_sl.t < SL_FLICK) && SlPushed(stick) && SlChoose(ctrl, t->me, stick, g_sl.c, g_sl.cid, 1, &f) && f.c != g_sl.c) {
-            g_sl.c = f.c; g_sl.cid = f.id; g_sl.from = g_sl.t; g_sl_say.cid = f.id; g_sl_say.bits |= 1;  // the fast turn begins again
+        if (g_sl.own && (g_sl.t < (float)cfg.turn || g_sl.t < SL_FLICK) && SlPushed(stick) && SlChoose(ctrl, t->me, stick, g_sl.c, g_sl.cid, 1, SlStill(g_sl_ref, stick, 0.f), &f) && f.c != g_sl.c) {
+            g_sl_ref = stick; g_sl.c = f.c; g_sl.cid = f.id; g_sl.from = g_sl.t; g_sl_say.cid = f.id; g_sl_say.bits |= 1;  // the fast turn begins again
         }
         if (!g_sl.c) { ++g_sl.step; g_sl.t += dt; return 0; }
         if (!SlLive(g_sl.c, g_sl.cid, &f)) { g_sl.c = 0; InterlockedIncrement(&g_sl_lost); ++g_sl.step; g_sl.t += dt; return 0; }
@@ -221,13 +223,15 @@ static __attribute__((noinline)) int SlTurnBegin(uint64_t ctrl, uint64_t body, S
             t->sMine = SlTurn(t->sWas, SlOff(SlFace(ctrl), t->dir), g_sl.t - g_sl.from, cfg.turn, dt);
             if (t->sMine != t->sWas) { *sp = t->sMine; t->speed = sp; }
         }
+        if (SlCast(SL_Q(row), g_sl.id)) { InterlockedAnd64((volatile LONG64*)(uintptr_t)row, ~(LONG64)SL_NOTURN_BIT); t->mark = (volatile uint64_t*)(uintptr_t)row; }  // back again right after the call
         t->on = 1;
         return 1;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { if (t->h.stick) SlPutBack(&t->h); return 0; }
+    } __except (EXCEPTION_EXECUTE_HANDLER) { t->mark = 0; if (t->speed) *t->speed = t->sWas; if (t->h.stick) SlPutBack(&t->h); return 0; }
 }
 static __attribute__((noinline)) void SlTurnEnd(uint64_t ctrl, uint64_t body, SlTurning* t) {
     SlPutBack(&t->h);
     __try {
+        if (t->mark) InterlockedOr64((volatile LONG64*)t->mark, (LONG64)SL_NOTURN_BIT);
         if (t->speed && *t->speed == t->sMine) *t->speed = t->sWas;
         const float off = SlOff(SlFace(ctrl), t->dir), dt = SL_F(ctrl + 0x40);
         const SlCfg cfg = SlCfgNow();
@@ -260,7 +264,7 @@ static __attribute__((noinline)) volatile float* SlPressBegin(uint64_t ctrl, uin
         const uint64_t in = SlInput(ctrl), body = SlBody(ctrl); SlFoe f; float me[3];
         if (!in || !body || !SlPushed(SL_F(in + 0x18))) return 0;
         SlMe(ctrl, me);
-        if (!SlChoose(ctrl, me, SL_F(in + 0x18), g_sl.c, g_sl.cid, 0, &f)) return 0;
+        if (!SlChoose(ctrl, me, SL_F(in + 0x18), g_sl.c, g_sl.cid, 0, 0, &f)) return 0;
         volatile float* const more = (volatile float*)(uintptr_t)(ctrl + 0x310);
         *was = *more; *mine = SlWrap(SlDir(&f, me) - SL_F(body + 0xA4));
         *more = *mine;
@@ -284,7 +288,7 @@ static __attribute__((noinline)) void SlFwdAfter(uint64_t pad) {
         const uint64_t in = SlInput(ctrl); SlFoe f; float p[3];
         if (!in || !SlBody(ctrl) || !SlPushed(SL_F(in + 0x18))) return;
         SlMe(ctrl, p);
-        if (!SlChoose(ctrl, p, SL_F(in + 0x18), g_sl.c, g_sl.cid, 0, &f)) return;
+        if (!SlChoose(ctrl, p, SL_F(in + 0x18), g_sl.c, g_sl.cid, 0, 0, &f)) return;
         SL_F(pad + 0x618) = SlDir(&f, p);
         InterlockedIncrement(&g_sl_nFwd);
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
@@ -493,13 +497,14 @@ static void SlIniTick(void) {
 static void SlSay(DWORD now) {
     static int lines; static LONG locked, fwd, press, lost, walls, lockedOn, kept; static DWORD at;
     if (g_sl_doneFull) {
-        if (lines++ < 1500) {
-            char s[24] = "let go";
+        if (lines++ < 6000) {
+            char s[24] = "let go", w[96] = "";
+            if (g_sl_done.from) snprintf(w, sizeof w, ", the string was on %08X (%.0f ms ago, %.0f cm, %.0f deg beside the stick)", g_sl_done.from, (double)g_sl_done.since, (double)g_sl_done.fromD, (double)g_sl_done.fromOff);
             if (SlPushed(g_sl_done.stick)) snprintf(s, sizeof s, "%+.0f", (double)(g_sl_done.stick * SL_DEG));
-            if (g_sl_done.cid) Log("SWING %X %s: target %08X of %d, %.0f cm and %.0f deg off -> %.0f cm and %.0f deg, stick %s, carried %.0f cm%s%s, game's turn %.0f deg/frame, %d steps in %.0f ms%s", g_sl_done.id, g_sl_done.own ? "by a button" : "follows",
+            if (g_sl_done.cid) Log("SWING %X %s: target %08X of %d, %.0f cm and %.0f deg off -> %.0f cm and %.0f deg, stick %s, carried %.0f cm%s%s, game's turn %.0f deg/frame, %d steps in %.0f ms%s%s", g_sl_done.id, g_sl_done.own ? "by a button" : "follows",
                 g_sl_done.cid, g_sl_done.near_, (double)g_sl_done.d0, (double)g_sl_done.off0, (double)g_sl_done.d1, (double)g_sl_done.off1, s, (double)g_sl_done.pulled, g_sl_done.bits & 1 ? ", late flick" : "",
-                g_sl_done.bits & 2 ? ", no ground: not carried" : "", (double)(g_sl_done.own0 * SL_DEG), g_sl_done.steps, (double)g_sl_done.t * 1000. / 60., g_sl_done.bits & 4 ? ", then the game locked on" : "");
-            else Log("SWING %X %s: no target of %d, stick %s, the closest %.0f cm away and %.0f deg beside it", g_sl_done.id, g_sl_done.own ? "by a button" : "follows", g_sl_done.near_, s, (double)g_sl_done.d0, (double)g_sl_done.off0);
+                g_sl_done.bits & 2 ? ", no ground: not carried" : "", (double)(g_sl_done.own0 * SL_DEG), g_sl_done.steps, (double)g_sl_done.t * 1000. / 60., g_sl_done.bits & 4 ? ", then the game locked on" : "", w);
+            else Log("SWING %X %s: no target of %d, stick %s, the closest %.0f cm away and %.0f deg beside it%s", g_sl_done.id, g_sl_done.own ? "by a button" : "follows", g_sl_done.near_, s, (double)g_sl_done.d0, (double)g_sl_done.off0, w);
         }
         InterlockedExchange(&g_sl_doneFull, 0);
     }

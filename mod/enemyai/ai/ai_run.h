@@ -19,6 +19,7 @@
 #include "steer.h"          // [Flank] everybody without an attack slot has a job: flank, cut off, press
 #include "ledge.h"          // [Ledge] over a step instead of to and fro in front of it
 #include "steer_tick.h"
+#include "burst.h"          // [GroupAI] OneBurst: one burst attack at a time
 #include "iframe_tick.h"    // [GroupAI] RespectIFrames: no attack on somebody who cannot be hit
 #include "slots_tick.h"     // [GroupAI] who attacks now, who is next
 #include "breakoff.h"       // [GroupAI] BreakOff: no string of attacks into thin air
@@ -49,7 +50,7 @@ static void AiStart(void) {
         Log("AI overhaul off: the enemy list or the move function was not found on this game version (the [BossAI] settings still work)"); const N3RunMindApi* q = AiMinds(); if (q) q->here(AI_TAG, N3RM_CANNOT); return; }
     g_ai_audit = DevIniInt("Debug", "ForceAudit", 0);
     TeInstall(); g_rx_entering = LwEntering; GaLoadIni(ini); GaInstall(); AqLoadIni(ini); RxLoadIni(ini); EcLoadIni(ini); ElLoadIni(ini); KrLoadIni(ini); FrcLoadIni(ini);
-    LdLoadIni(ini); UsLoadIni(ini); PqLoadIni(ini); StLoadIni(ini); StInstall(); IfInstall(); BoLoadIni(ini); g_rx_slot = GaForceMay; PrLoadIni(ini); ReLoadIni(ini); TpLoadIni(ini); RpnLoadIni(ini); SpLoadIni(ini); DaLoadIni(ini); SqLoadIni(ini); SwLoadIni(ini); g_ga_rage_pct = AiRagePct; SwInstall();   // the code search (70 ms) here, not in the first frame of the game
+    LdLoadIni(ini); UsLoadIni(ini); PqLoadIni(ini); StLoadIni(ini); StInstall(); IfInstall(); BuLoadIni(ini); BuInstall(); BoLoadIni(ini); g_rx_slot = GaForceMay; PrLoadIni(ini); ReLoadIni(ini); TpLoadIni(ini); RpnLoadIni(ini); SpLoadIni(ini); DaLoadIni(ini); SqLoadIni(ini); SwLoadIni(ini); g_ga_rage_pct = AiRagePct; SwInstall();   // the code search (70 ms) here, not in the first frame of the game
     if ((g_el_camps || g_bx_on) && !(AI_NEED("[Spawns]", AO_DEMON, AO_CARNAGE) && Grva(0x45B9E40))) g_el_camps = g_el_pockets = g_bx_on = 0;   // never blind in a Demon scroll
     if (g_el_camps) { ScInstall(); GvInstall(); LwInstall(); AsInstall(); AbLoadIni(ini); SoInstall(); g_rx_gone = SoGone; if (g_bx_on) HcInstall(); }   // the code searches here, not in the middle of a frame
     RxWakeInstall(); PqInstall();
@@ -90,6 +91,7 @@ static void AiTick(void) {
     AI_STEP(UsTick(), "UNSTICK", g_us_on = 0; memset((void*)g_us_l, 0, sizeof g_us_l))
     AI_STEP(CtTick(), "CLIP check", g_sc_open = 0)
     AI_STEP(PqTick(), "PURSUIT", g_pq_enable = 0; memset((void*)g_pq_sel, 0, sizeof g_pq_sel))
+    AI_STEP(BuTick(), "BURST", g_bu_on = 0)
     AI_STEP(IfTick(), "IFRAME", g_if_on = 0; g_if_safe = 0)
     AI_STEP(SpTick(), "SPINPUNISH", g_sp_on = 0; g_ga_free_c = 0)
     AI_STEP(SlotTick(), "GROUPAI slots", InterlockedIncrement(&g_ga_n_fault))

@@ -168,7 +168,7 @@ static void SwStop(void) { for (int i = 0; i < SW_N; ++i) { const uint64_t c = g
     if ((s == 2 || s == 3) && ActorWho(c) == w) { SwCurseOff(c); SwEverTake(c); Log("SECONDWIND switched off: curse removed from %p", (void*)c); } } }
 static void SwTick(void) {
     ElTrailTick();
-    if (!g_sw_on) { SwStop(); return; } SwGuardStart(); SwInstall(); const DWORD now = GetTickCount(); if (now - g_sw_last < 33) return; g_sw_last = now;
+    if (!g_sw_on) { SwStop(); return; } SwGuardStart(); SwInstall(); const DWORD now = GetTickCount(); if (now - g_sw_last < 33) return; g_sw_last = now; if (AiLoading()) return;   // 2026-12-28 19:32:00: one began in the frame of the load after his death
     const uint64_t pl = PlayerChar(); if (!pl) { memset(g_sw, 0, sizeof g_sw); return; }
     { uint64_t php = 0, pmx = 0; const int hpok = PlayerHp(&php, &pmx); float pp[3]; int pok = 1; for (int q = 0; q < 3; ++q) pok &= RxRdF(pl + 0x110 + 4 * q, &pp[q]);
       int why = 0; if (hpok && pmx) { if (php == 0 && g_sw_pHpPrev != 0) why = 1; else if (php > 0 && g_sw_pHpPrev == 0) why = 2; g_sw_pHpPrev = php; }

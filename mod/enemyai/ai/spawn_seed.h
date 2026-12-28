@@ -13,8 +13,8 @@
 #include <stdlib.h>
 #include "spawn_seed_gen.h"
 #include "spawn_plan.h"   // which enemies: the same plans as the live rules
-#define SD_MASTER 0x06121606C4ull   // WD0R-91C1-P4HT: the master world: what everybody has who installs the mod (user 2026-12-28 07:54). The best of 500 by the rules of 17:21 (tools/master_seed.c: designed groups and crucible waves, different roles and kinds, field bosses, DLC, little repetition); with another SD_VER choose again
-#define SD_VER 13            // the map version: raise it when a change to the lists or rules makes a world code give other enemies
+#define SD_MASTER 0x06121606C4ull   // WE0R-91C1-P4WV: the master world: what everybody has who installs the mod (user 2026-12-28 07:54). The best of 500 by the rules of 17:21 (tools/master_seed.c: designed groups and crucible waves, different roles and kinds, field bosses, DLC, little repetition); with another SD_VER choose again
+#define SD_VER 14            // the map version: raise it when a change to the lists or rules makes a world code give other enemies
 #define SD_MAXA 7
 #define SD_MAXB 3
 #define SD_NOTAB 127
@@ -82,6 +82,8 @@ static void SdNative(int map, float x, float z, uint64_t* b) { b[0] = b[1] = 0; 
 static void SdRegion(uint64_t seed, int map, float x, float z, uint8_t* w, uint64_t* b) { SdNative(map, x, z, b); RgWeights(seed, map, x, z, kPlFam, PL_NFAM, PL_NNAME, b, w); }
 static int SdBase(int owner, int map) { return owner < EL_NCAMP && ElAreaOn(owner, map) >= 2; }   // map: kSdTabMap of the table, or the one you are on
 static int SdSize(int placed) { const int n = (placed * 2 + 2) / 5; return n < 1 ? 1 : n; }   // the tables list every state of a place; about 40 % stand there at once (30 groups of the logs)
+// who joins a mixed group: whoever is in the majority there, two to one, and a mage alone among yokai leads yokai (2026-12-28: Kamakura warriors, a Takeda soldier and ninjas stood beside every Onmyo mage and his Enki, "still very random")
+static int SdHum(const SdGroup* g) { if (!g->h || !g->y) return g->h > 0; if (g->y >= 2 * g->h) return 0; for (int i = 0; i < g->nn; ++i) { const PlType* t = &kPlType[kSdNat[g->nat + i].t]; if (t->human && !ElIsCaster(t->key)) return 1; } return 0; }
 typedef struct { int n; uint32_t t[64]; } SdPool;
 static void SdFillAt(SdPool* p, float x, float z, int m2, int human) {   // the types of the area, as ElHumPool: add pockets and DLC placements within 150 m (humans) / 600 m, bases within 600 m; nothing there = the nearest add pocket
     const float r = human ? 15000.0f : 60000.0f; p->n = 0;
@@ -172,7 +174,7 @@ static int SdWorld(uint64_t seed, SdAns* out) {
         if (dupA && dupB) continue; held[i] = 1; SdGroupAns(seed, kSdTable[g->tab], map, g->owner, g->n, g->h, g->y, EL_CL_BOSS - cb, EL_BS_MAX - near_, EL_CL_ADDS - ca, &kSdNat[g->nat], g->nn, &g_sd_pool[g->owner * 2], no, nno, (nrc + 3) * 100 <= SdRc(seed) * (nall + 9) ? SdSig(seed) : 0, by, &out[i]);   // at most a third (the master world: SD_RC_MAS) of the enemies of a map come by a recipe or a garrison, as in the live rules (elite.h ElRcMay)
         if (!base) for (int k = 0; k < 2; ++k) if (out[i].na[k] > ElFieldRoom(of)) { out[i].na[k] = (uint8_t)ElFieldRoom(of); out[i].nl[k] = 0; }   // one place, one allowance (EL_FA_MAX)
         if (dupB) out[i].nb = 0; if (dupA) out[i].na[0] = out[i].na[1] = out[i].plan[0] = out[i].plan[1] = out[i].sig[0] = out[i].sig[1] = out[i].nl[0] = out[i].nl[1] = 0;
-        const int q = kSdGroup[i].h > 0; nall += out[i].na[q]; if (out[i].plan[q] == PL_SIG || out[i].plan[q] == PL_GARR) { nrc += out[i].na[q]; ++by[out[i].sig[q]]; } }
+        const int q = SdHum(&kSdGroup[i]); nall += out[i].na[q]; if (out[i].plan[q] == PL_SIG || out[i].plan[q] == PL_GARR) { nrc += out[i].na[q]; ++by[out[i].sig[q]]; } }
     return 1;
 }
 // no DLC: a fixed enemy of the base game for one that does not load, the same for everybody without it

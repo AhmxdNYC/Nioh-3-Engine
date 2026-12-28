@@ -4,7 +4,7 @@
 static int bad;
 #define CHECK(c) do { if (!(c)) { ++bad; printf("FAIL %d: %s\n", __LINE__, #c); } } while (0)
 static SlFoe At(uint64_t c, float deg, float cm) { const SlFoe f = {c, (uint32_t)(c + 100), sinf(deg / SL_DEG) * cm, 0.f, cosf(deg / SL_DEG) * cm, 0}; return f; }
-static const SlCfg kCfg = {700.f, 80.f, 6, 1};
+static const SlCfg kCfg = {700.f, 80.f, 6, 1, 0};
 #define FREE 6.2831853f
 static int Who(const SlFoe* f, int n, float face, float stick, uint64_t keep) {  // degrees; the enemy's number, 0 = nobody
     static const float me[3] = {0, 0, 0};
@@ -81,6 +81,17 @@ int main(void) {
     CHECK(!SlStays(0x6248) && !SlStays(0x468) && !SlStays(0x25FF) && !SlStays(0x2A00) && !SlStays(0x83FF) && !SlStays(0x8600) && !SlStays(0x63A9));
     CHECK(!SlAttack(1ull << 40, 0x6D61) && !SlAttack(1ull << 40, 0x6D8E) && !SlAttack(1ull << 40, 0x1F36) && !SlAttack(1ull << 40, 0x1F38));  // bow, rifle, cannon
     CHECK(SlAttack(1ull << 40, 0x6CFF) && SlAttack(1ull << 40, 0x6E00) && SlAttack(1ull << 40, 0x1F35) && SlAttack(1ull << 41, 0x28B6) && SlAttack(1ull << 40, 0x84D0));
+
+    // the stick held as it was when he chose (user 2026-12-28 20:28): two in a line, side by side or one behind the other, and he stays on the one he has, near or far one
+    { SlFoe g[2] = {At(1, 4, 320), At(2, -6, 130)}; const float me[3] = {0, 0, 0}; SlCfg st = kCfg; st.still = 1;
+      CHECK(SlPick(g, 2, me, 0, 0, 1, 101, &st) == 0 && SlPick(g, 2, me, 0, 0, 2, 102, &st) == 1 && SlPick(g, 2, me, 0, 0, 0, 0, &st) == 1);
+      g[0] = At(1, 90, 200); CHECK(SlPick(g, 2, me, 0, 0, 1, 101, &st) == 0); g[0] = At(1, 110, 200); CHECK(SlPick(g, 2, me, 0, 0, 1, 101, &st) == 1);   // he went round him: his up to 100 degrees beside the stick
+      g[0] = At(1, 0, 690); CHECK(SlPick(g, 2, me, 0, 0, 1, 101, &st) == 1); g[0] = At(1, 0, 300); g[0].wall = 1; CHECK(SlPick(g, 2, me, 0, 0, 1, 101, &st) == 1); g[0].wall = 0; st.hold = 0; g[0] = At(1, 90, 200); CHECK(SlPick(g, 2, me, 0, 0, 1, 101, &st) == 1); }   // too far, behind a wall, an input: by the plain rules
+    CHECK(SlStill(0.f, .4f, 100.f) && !SlStill(0.f, .5f, 100.f) && SlStill(3.1f, -3.1f, 0.f) && !SlStill(7.f, 0.f, 0.f) && !SlStill(0.f, 6.2831853f, 0.f) && !SlStill(0.f, 0.f, 800.f));
+    // a flick of the thumb between two who stand 30 degrees apart does not change him, one that means the other does
+    { SlFoe g[2] = {At(1, 0, 200), At(2, 30, 200)}; CHECK(Who(g, 2, 0, 20, 1) == 1 && Who(g, 2, 0, 27, 1) == 1 && Who(g, 2, 0, 40, 1) == 2 && Who(g, 2, 0, 27, 0) == 2); }
+    // what the game does not turn: ninjutsu and items of the mark, not a Guardian Spirit skill, not an attack
+    CHECK(SlCast(SL_NOTURN_BIT | 1ull << 40, 0x853B) && SlCast(SL_NOTURN_BIT, 0x28FB) && !SlCast(1ull << 40, 0x853B) && !SlCast(SL_NOTURN_BIT, 0x42B7) && !SlCast(SL_NOTURN_BIT, 0x6248));
 
     // a fight: three around him, let go of the stick, then a flick to each; every third hit lands on the one he pointed at
     { SlFoe g[3] = {At(1, 10, 230), At(2, 130, 210), At(3, -115, 260)}; float face = 0; uint64_t on = 0; const float to[6] = {FREE, FREE, 120, FREE, -110, FREE}; const int want[6] = {1, 1, 2, 2, 3, 3};
