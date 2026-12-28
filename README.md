@@ -1,9 +1,11 @@
 # Nioh 3 Engine / Mod Forge
 
-**Free mods for Nioh 3 on PC: boss practice, new fight modes, combat meters, outfits and performance fixes, all in one download with its own mod manager.**
+**Free mods for Nioh 3 on PC: boss practice, new fight modes, combat meters, outfits, performance fixes, and a full mod manager built to run and manage other Nioh 3 mods too.**
 
 [![Download for Windows](docs/images/download-windows.svg)](https://github.com/AhmxdNYC/Nioh-3-Engine/releases/latest/download/Nioh3-Setup.exe)
 [![Download for Linux, Steam Deck and ROG Ally](docs/images/download-linux.svg)](https://github.com/AhmxdNYC/Nioh-3-Engine/releases/latest/download/Nioh3-Setup-Linux.pyz)
+
+[**Website & Bug Reports**](https://nioh3-mod-feedback.vercel.app/) · [All Releases & Manual Zips](https://github.com/AhmxdNYC/Nioh-3-Engine/releases/latest)
 
 1. Close Nioh 3 and download the installer for your system.
 2. **Windows:** double-click `Nioh3-Setup.exe`. **Linux:** run `python3 Nioh3-Setup-Linux.pyz`. It finds the game through Steam and backs up your saves first.
@@ -13,7 +15,7 @@
 
 > **Play offline.** These mods are not tested in online co-op. This is an unofficial fan project; you need your own copy of Nioh 3 on Steam.
 
-[Mod Forge](#mod-forge-the-nioh-3-mod-manager) · [All mods](#all-mods) · [Does it work for me?](#compatibility) · [Uninstall](#turn-off-or-uninstall) · [Help](#help) · [For developers](#for-developers)
+[Website](https://nioh3-mod-feedback.vercel.app/) · [Mod Forge](#mod-forge-the-nioh-3-mod-manager) · [Other mods support](#works-with-other-nioh-3-mods) · [All mods](#all-mods) · [Mod Combos](#mod-combos) · [Share with codes](#share-with-codes) · [Does it work for me?](#compatibility) · [Uninstall](#turn-off-or-uninstall) · [Help](#help) · [For developers](#for-developers)
 
 ## Mod Forge, the Nioh 3 mod manager
 
@@ -21,7 +23,7 @@ Mod Forge comes with the download and opens after the installation. It is the sa
 
 - **Install by dropping.** Drop a mod or an outfit on the window as you downloaded it: `.zip`, `.rar`, `.7z`, `.asi` or a folder.
 - **One switch per mod.** Turn single mods or whole packs on and off.
-- **Outfits.** Wear Nioh 3 outfit mods. Outfits made for Nioh 1 and Nioh 2 are converted (experimental). Choose which body parts an outfit shows.
+- **Outfits.** Wear Nioh 3 outfit mods, or drop in Nioh 1 and Nioh 2 outfit mods and Mod Forge converts them automatically. Choose which body parts an outfit shows and share outfit loadouts with a code.
 - **Settings and hotkeys.** Change them in one place. Keys used twice are shown.
 - **Finds trouble.** Warns when mods get in each other's way or a loader file is wrong.
 - **Saves and profiles.** Back up your saves with a name and get them back. Keep several sets of mods and settings.
@@ -32,6 +34,16 @@ Mod Forge comes with the download and opens after the installation. It is the sa
 | Hotkeys | Outfits |
 |---|---|
 | ![Mod Forge hotkeys page: every Nioh 3 mod shortcut with a button to change it](docs/images/mod-forge-hotkeys.png) | ![Mod Forge outfits: drop Nioh 3, Nioh 2 or Nioh 1 outfit mods here](docs/images/mod-forge-outfits.png) |
+
+### Works with other Nioh 3 mods
+
+Mod Forge is built to manage community mods alongside our pack — including `.asi` plugins, Skill Mod, Cancel Mod, ReShade, OptiScaler, and outfit mods — without manual file renaming:
+
+- **Drop and go.** Drag in `.zip`, `.rar`, `.7z`, `.asi`, `.dll`, or folders and Mod Forge sorts files into the right spots automatically.
+- **Automatic loader & DLL conflict fixes.** If two mods ship competing `dinput8.dll` / `dxgi.dll` / ASI loaders (for example ReShade, OptiScaler, Skill Mod, or Cancel Mod), Mod Forge keeps one ASI loader active, routes conflicting DLLs safely with reversible backups, and warns on feature clashes. (Auto-fix is on by default and can be toggled off.)
+- **Live settings, hotkeys, and in-game menu tabs.** Community mods with `.ini` or `.yaml` configs are discovered automatically — giving them their own tab in the **in-game mod menu** and in **Mod Forge** so you can toggle them on/off, tweak settings live, reset defaults, and spot conflicting hotkeys in one place.
+- **Outfit conversion & safe backups.** Drop in Nioh 3, Nioh 2, or Nioh 1 outfit mods; Mod Forge converts older outfits automatically, lets you toggle individual body parts, and restores original game files cleanly when disabled.
+- **Never wiped by updates or uninstall.** Updating or removing our pack always leaves your other mods and saves untouched.
 
 ## All mods
 
@@ -46,7 +58,7 @@ Everything is in the one download. Turn on what you want in Mod Forge or in the 
 | **Training** | Practice lab, boss and enemy summons, move picker, freeze & frame-step, start again at once. | |
 | **Boss Rush** | Fight one boss, or a run of bosses back to back, with difficulties and best times. | |
 | **Roguelike** | Clear room after room until you die, or play a Boss run with a card after each boss. | New |
-| **Combo Trials** | Record a combo, play it back step by step and share it as a small file. | New |
+| **Combo Trials** | Record a combo, play it back step by step and share it with a code or small file. | New |
 | **Carnage Select** | Start Battlefield of Carnage at the floor you want. Needs DLC 2. | |
 | **Enemy Encounters** | Enemies that fight as a group, flank you and punish openings, with extra enemies and ambushes. | New, Off |
 | **Jumpscare** | A small chance that a pack of bosses appears around you. | Off |
@@ -110,6 +122,36 @@ Everything is in the one download. Turn on what you want in Mod Forge or in the 
 | **Performance & Freeze Diagnostics** | Writes down details when the game freezes or crashes, for your report. | |
 | **Boss Insert** | For modders: puts a boss into a mission. | Off |
 
+### Mod Combos
+
+Turn on two mods that work together and you unlock optional cross-mod bonuses. Every combo has its own toggle (and settings, if any) under the **Mod Combos** tab in the game menu and in Mod Forge:
+
+| Mods | Bonus |
+|---|---|
+| **Boss Rush + Weather & Time of Day** | Random weather for each fight of a run. |
+| **Boss Rush + Style Meter** | Style rank card after a boss fight and final score after a run. |
+| **Combat Colors + Style Meter** | Slash colors shift with your style rank from S and up (Martial Arts and Spirit attacks keep your custom color). |
+| **Camera Customization + Soul Cores** | Camera adjusts to follow large Soul Core forms. |
+| **Style Meter + Soul Cores** | Style points for the yokai forms triggered by Soul Cores. |
+| **Roguelike + Enemy Encounters** | Smarter enemies in a Full run. |
+| **Roguelike + Weather & Time of Day** | Random weather for each fight of a Boss run. |
+| **Roguelike + Style Meter** | Final style score and rank on the Boss run end card. |
+
+### Share with codes
+
+Share setups with friends by copying a short text code to your clipboard and pasting it in. If you paste a code in the wrong place, the menu or Mod Forge tells you which mod it belongs to and where to paste it:
+
+| What you can share | Where to copy / paste |
+|---|---|
+| **Boss Rush runs** | In game: *Boss Rush → A run → Saved runs and codes* |
+| **Combo Trials** | In game: *Combo Trials → Play a trial* (or share the `.trial` file) |
+| **Roguelike setups** | In game: *Roguelike → Copy or paste a setup* |
+| **Fight options** | In game: *Fight options* in Training, Boss Rush or Roguelike |
+| **Enemy Encounters** | In game: *Enemy Encounters → Advanced → Enter a code* |
+| **Combat Colors** | In game: *Combat Colors → My looks and codes* |
+| **HUD layouts** | In game: *HUD layout* in the mod menu |
+| **Outfits** | Mod Forge: *Mods → Modded Outfits → Copy / Paste outfits code* (includes one-click undo) |
+
 ## Compatibility
 
 | | |
@@ -119,7 +161,7 @@ Everything is in the one download. Turn on what you want in Mod Forge or in the 
 | **Linux** | Tested on a ROG Ally X (Bazzite, Proton). Steam Deck: should work, not tested by us. |
 | **NVIDIA, Intel** | Not measured by us. See the [hardware from player reports](docs/NIOH_3_PERFORMANCE.md#hardware-from-player-reports). |
 | **Online co-op** | **Not tested.** Many mods turn themselves off online, but not every one. Play offline. |
-| **Other mods** | Don't use it together with Lyall's Nioh3Fix: both change the same game code. |
+| **Other mods** | Avoid combining with other mods that patch the same engine code, framerate caps, or loader hooks. Mod Forge checks for common file clashes and keeps one ASI loader active. |
 | **PS5** | Doesn't work. PC only. |
 
 **Antivirus warning?** Our files are not signed, and they change the game's memory while it runs. Some antivirus programs flag that as a possible threat. Download only from this page. You can compare each file with `SHA256SUMS.txt` in the release, and all the source code is here. Windows may ask first because the installer is not signed: choose **More info**, then **Run anyway**. Smart App Control can block the mods without a message.
@@ -128,10 +170,11 @@ Everything is in the one download. Turn on what you want in Mod Forge or in the 
 
 ## Turn off or uninstall
 
-- **For a while:** close the game and run `Restore Vanilla Game.cmd` in the game folder (Linux: `restore-vanilla.sh`). `Put the mod back.cmd` turns the mods on again.
-- **For good:** close the game, open Mod Forge and choose **Uninstall** at the end of the sidebar. Keep your settings for later, or remove everything of ours. It shows what goes and what stays, then asks.
+- **For a while (inside Mod Forge):** open **More → Disable all mods** to switch everything off and remember what was enabled, or **More → Launch Vanilla** to play once without mods (**More → Restore Mods** brings them back).
+- **For a while (without Mod Forge):** in game, trigger **Reverse Mods** twice in the mod menu, or close the game and run `Restore Vanilla Game.cmd` in `Nioh3Engine` (Linux: `restore-vanilla.sh`). `Put the mod back.cmd` (`put-mod-back.sh`) turns the mods on again.
+- **Uninstall completely:** close the game, open Mod Forge and choose **Uninstall** at the bottom of the sidebar (or **More → Uninstall...**). It works even if the mods or their files are broken. Pick **Remove our mods, keep my settings** (keeps your settings, records and outfits for a future install) or **Remove everything of ours**. Mod Forge previews everything that goes away, what game files come back and what stays before asking you to confirm, and sends removed files to the Recycle Bin / Trash (or a `Nioh3 mods removed <date>` folder).
 
-Your saves, their backups and mods by others stay. Game files changed for outfits or shaders are put back. If you set a launch option in Steam, clear it yourself. Mod Forge doesn't start? [By hand](release/USER_GUIDE.md#uninstall).
+Your saves, their backups and mods by others are never touched. Game files changed for outfits or shaders are restored automatically (if a saved original is missing, Mod Forge asks you to verify game files in Steam first). If you set a launch option in Steam, clear it yourself. Mod Forge doesn't start? Run the installer again and uninstall from it, or remove it [by hand](release/USER_GUIDE.md#uninstall).
 
 ## Help
 
@@ -151,7 +194,16 @@ All source code is here, with more than 16,000 named functions of the game's eng
 
 ## Credits
 
-Made by [AhmxdNYC](https://github.com/AhmxdNYC) with [Zack7214](https://github.com/Zack7214) (Carnage Select, Attack Names, boss features) and [Hennadiy1](https://github.com/Hennadiy1) (Enemy AI). Move names by Bonhomme, used with permission. The download includes the Ultimate ASI Loader by ThirteenAG.
+Made by [AhmxdNYC](https://github.com/AhmxdNYC) with [Zack7214](https://github.com/Zack7214) (Carnage Select, Attack Names, boss features) and [Hennadiy1](https://github.com/Hennadiy1) (Enemy Encounters). Move names from [Nioh 3 Skill Mod](https://www.nexusmods.com/nioh3/mods/185) by Bonhomme, used with permission.
+
+Included and third-party open-source projects:
+
+- **[Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader)** by [ThirteenAG](https://github.com/ThirteenAG) (MIT) — loads `.asi` mods (`dinput8.dll`).
+- **[Avalonia UI](https://github.com/AvaloniaUI/Avalonia)** (MIT) — powers Mod Forge on Windows and Linux.
+- **[libdeflate](https://github.com/ebiggers/libdeflate)** by [Eric Biggers](https://github.com/ebiggers) (MIT) — fast decompression for Fast Loading & Asset Streaming.
+- **[stb](https://github.com/nothings/stb)** (`stb_truetype`, `stb_image`, `stb_image_write`, public domain / MIT) — text and image rendering in the in-game menu.
+- **[Selawik](https://github.com/microsoft/Selawik)** by Microsoft (SIL OFL 1.1) — in-game menu font.
+- Controller overlay artwork by skyqyzm (MIT).
 
 This work builds on many other mods, tools and articles: [all credits](CREDITS.md).
 
