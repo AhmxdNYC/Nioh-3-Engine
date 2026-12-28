@@ -271,9 +271,34 @@ def fields(m):
             ("DefaultOn", k.get("defaulton", "1") != "0")]
 
 
+def manifest_meta(mods):
+    """Groups=, OldGroups=, Codes=, ResetKeeps= read straight from the mods' own manifest.ini files (never hand-copied in rules.json or catalog.json)."""
+    groups, old_groups, codes, keeps = "", [], [], []
+    for m in mods:
+        k = m.keys
+        stem = m.dll.rsplit(".", 1)[0]
+        g = k.get("groups", "")
+        if g and not groups and "*" in [x.split("|")[0].strip() for x in g.split(",")]:
+            groups = g
+        og = k.get("oldgroups", "")
+        if og:
+            old_groups.append(og)
+        cd = k.get("codes", "")
+        if cd:
+            codes.append(cd)
+        rk = k.get("resetkeeps", "")
+        if rk:
+            for item in rk.split(","):
+                item = item.strip()
+                if "." in item and not item.startswith(".") and not item.endswith("."):
+                    keeps.append((stem, item))
+    return groups, ",".join(old_groups), ";".join(codes), sorted(set(keeps))
+
+
 def cs_block(mods, packs):
     def lit(v):
         return ("true" if v else "false") if isinstance(v, bool) else str(v) if isinstance(v, int) else f'"{v}"'
+    groups, old_groups, codes, keeps = manifest_meta(mods)
     out = ["// Made by release/gen_modules.py from the mods' manifests for this build. Never commit or edit it.", "namespace Shrine {", "    static class ShippedMods {",
            "        public static readonly ModInfo[] Mods = {"]
     for m in mods:
@@ -286,7 +311,14 @@ def cs_block(mods, packs):
     out += ["        };",
             "        public static readonly string[][] Replaced = {"] + [f"            new[] {{ {lit(r.name)}, {lit(r.by)} }}," for r in gone]
     out += ["        };", "        public static readonly string[] Retired = {"]
-    return out + ["            @" + lit(f.replace("/", "\\")) + "," for r in gone for f in r.files()] + ["        };", "    }", "}"]
+    out += ["            @" + lit(f.replace("/", "\\")) + "," for r in gone for f in r.files()]
+    out += ["        };",
+            f"        public const string DefaultGroups = {lit(groups)};",
+            f"        public const string DefaultOldGroups = {lit(old_groups)};",
+            f"        public const string DefaultCodes = {lit(codes)};",
+            "        public static readonly string[][] DefaultResetKeeps = {"]
+    out += [f"            new[] {{ {lit(s)}, {lit(k)} }}," for s, k in keeps]
+    return out + ["        };", "    }", "}"]
 
 
 def wrapped(items):
@@ -304,6 +336,7 @@ def py_name(n):
 
 
 def py_block(mods, packs):
+    groups, old_groups, codes, keeps = manifest_meta(mods)
     out = ['"""Made by release/gen_modules.py from the mods\' manifests for this package. Never commit or edit it."""', "SHIPPED = ("]
     for m in mods:
         f = [f"{py_name(n)}={v!r}" if not isinstance(v, str) else f'{py_name(n)}="{v}"' for n, v in fields(m)]
@@ -312,7 +345,9 @@ def py_block(mods, packs):
     for name, items in packs:
         out += [f'    "{name}": ('] + ["        " + ln for ln in wrapped([f'"{i}"' for i in items])] + ["    ),"]
     out += ["}", "REPLACED = {"]
-    return out + [f'    "{r.name}": "{r.by}",' for r in replaced(mods)] + ["}"]
+    out += [f'    "{r.name}": "{r.by}",' for r in replaced(mods)]
+    out += ["}", f"DEFAULT_GROUPS = {groups!r}", f"DEFAULT_OLD_GROUPS = {old_groups!r}", f"DEFAULT_CODES = {codes!r}", "DEFAULT_RESET_KEEPS = ("]
+    return out + [f"    ({s!r}, {k!r})," for s, k in keeps] + [")"]
 
 
 def loader_block(mods):

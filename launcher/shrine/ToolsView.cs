@@ -23,6 +23,7 @@ namespace Shrine {
         void WireToolsAndUpdates() {
             Find<Button>("TabFolders").Click += delegate { ForgeAudio.Play(ForgeSound.Tab); SwitchTab("folders"); };
             Find<Button>("TabTools").Click += delegate { ForgeAudio.Play(ForgeSound.Tab); SwitchTab("tools"); };
+            Find<TextBlock>("ModSuiteName").Text = ModCatalog.SuiteName;
             Find<Button>("HeaderUpdateBtn").Click += delegate {
                 bool modReady = latestUpdate != null && latestUpdate.UpdateAvailable;
                 bool forgeReady = latestForgeUpdate != null && latestForgeUpdate.UpdateAvailable;

@@ -29,27 +29,12 @@ void SealSetLinkProbe(uint64_t actor) {
     Log("SealSetLink core %X: part %llX id %X%s", sid, (unsigned long long)actor, key >> 4,
         hits ? out : " - no pointer to or from the seal in 0x4000 bytes");
 }
-// SealEndSessionEdge helpers (split #164562)
-static __forceinline void SeLearnDur(bool complete) {
-    auto& sess = g_sealEndSt.sess;
-    auto& seal = g_sealEndSt.seal;
-    auto& fired = g_sealEndSt.fired;
-    auto& censusComplete = g_sealEndSt.censusComplete;
-    auto& boundAt = g_sealEndSt.boundAt;
-    auto& sid = g_sealEndSt.sid;
-    if (seal && sid && !fired && complete && censusComplete && boundAt > 0 && g_afterHitSpedSess.load() != sess) {  // regression #143747
-        const int ms = (int)((Now() - boundAt) * 1000.0), was = g_sealDurs.Get(sid);
-        const int now1x = g_sealDurs.Note(sid, ms, g_sealMul.load());
-        Log("SealExitEndPct core %X: attack duration %d ms (bind -> own despawn, x1 %d ms, was %d)", sid, ms, now1x, was);
-    }
-}
 static __forceinline void SeResetState(bool on) {
     auto& sxfSeal = g_sealEndSt.sxfSeal;
     auto& sess = g_sealEndSt.sess;
     auto& seal = g_sealEndSt.seal;
     auto& bursts = g_sealEndSt.bursts;
     auto& want = g_sealEndSt.want;
-    auto& speedWant = g_sealEndSt.speedWant;
     auto& liveTab = g_sealEndSt.liveTab;
     auto& sdh = g_sealEndSt.sdh;
     auto& open = g_sealEndSt.open;
@@ -77,13 +62,12 @@ static __forceinline void SeResetState(bool on) {
     auto& ownerOrder = g_sealEndSt.ownerOrder;
     auto& ownerLen = g_sealEndSt.ownerLen;
     auto& thrownHit = g_sealEndSt.thrownHit;
-    auto& helperSpawns = g_sealEndSt.helperSpawns;
     auto& efSeen = g_sealEndSt.efSeen;
     auto& efMissed = g_sealEndSt.efMissed;
     auto& efReachT = g_sealEndSt.efReachT;
     auto& efState = g_sealEndSt.efState;
-    sdh.Reset(); liveTab = SdhLiveTab{}; shapeOk = false; sess = on ? Now() : 0; g_formSid.store(0); seal = 0; sid = 0; want = 0; speedWant = 0; bursts = 0; open = false; fired = false; sxfSeal = 0; lastClose = 0; lastOpen = -1; exitOpen = -1; lastBurstOwner = 0; ownerLen = 0; ownerOrder[0] = 0;
-    thrownHit.clear(); helperSpawns = 0;
+    sdh.Reset(); liveTab = SdhLiveTab{}; shapeOk = false; sess = on ? Now() : 0; g_formSid.store(0); seal = 0; sid = 0; want = 0; bursts = 0; open = false; fired = false; sxfSeal = 0; lastClose = 0; lastOpen = -1; exitOpen = -1; lastBurstOwner = 0; ownerLen = 0; ownerOrder[0] = 0;
+    thrownHit.clear(); g_sealEndSt.outAct.clear(); g_sealEndSt.outT = 0; g_sealEndSt.outWhy = -1;
     countedOpen = false; boundAt = 0; appearance.clear(); previous.clear(); clusterOwners.clear(); lastNew = -100; prevRaw = prevMasked = -1; censusLines = 0;
     efSeen = efMissed = false; efReachT = -1; efState = -2;  // TASK #140119
     sources.clear(); sourceCensus.clear(); boundId = 0; censusComplete = true;
@@ -95,38 +79,10 @@ static __forceinline void SeResetState(bool on) {
 }
 void SealEndSessionEdge(bool on) {
     auto& sess = g_sealEndSt.sess; auto& seal = g_sealEndSt.seal; auto& bursts = g_sealEndSt.bursts;
-    auto& fired = g_sealEndSt.fired;
-    auto& censusComplete = g_sealEndSt.censusComplete; auto& boundAt = g_sealEndSt.boundAt;
-    auto& sid = g_sealEndSt.sid;
-    auto& lastClose = g_sealEndSt.lastClose;
-    auto& lastBurstOwner = g_sealEndSt.lastBurstOwner; auto& ownerOrder = g_sealEndSt.ownerOrder;
-    auto& thrownHit = g_sealEndSt.thrownHit;
+    auto& fired = g_sealEndSt.fired; auto& sid = g_sealEndSt.sid;
     if (on != (sess > 0)) {
-        // report #22: learn only from a form the seal itself finished (it despawned). 20:02:04.48 a form cut by a capture-change after 1.7 s
-        // wrote [SealDur] 16127=1717 (was 2140, also from a cut form) and the next use smoked its exit 1.5 s in, mid-attack. Stored per-core
-        // timings ([SealDur], [SealLastHit]) are no longer written or used (human #61089/#61094: no learned timings); the end comes from
-        // THIS form's live hit bursts. Learn a minimum only at natural/terminal completion with readable samples; cut forms cannot lower it.
-        const bool complete = !on && !strcmp(g_fh4EndWhy, "seal-despawn");
-        // TASK #135613: a full form (the seal ended it by its own despawn) gives this core's attack duration for SealExitEndPct
-        // human #143437: a form sped up after its last hit did not play at one known speed: its duration is not learned
-        SeLearnDur(complete);
-        if (seal && sid && !fired && complete && censusComplete && boundAt > 0 && SealLastHitUnsped(sess, lastClose))  // TASK #144038
-            SealLastHitNote(sid, lastClose, boundAt - sess, "own despawn");  // TASK #136328
-        if (!on && seal && sid && !fired && !complete)
-            Log("SealEndOnHit core %X: form ended by %s after %.3f s with %d bursts - not a complete form, nothing learned", sid, g_fh4EndWhy,
-                Now() - sess, bursts);
-        if (seal && sid && !fired && bursts > 0 && complete && censusComplete) {  // the seal finished the form by itself: learn this core's burst count
-            // TASK #145111: no identity re-read here: the seal has despawned and its memory can be reused (F2527 Jailer Oni use 1 learned
-            // nothing, use 2 did); every tick of the form already checked it (a mismatch clears censusComplete)
-            const int had = SealHitsFor(sid);
-            if (!had || bursts < had) {
-                CoreIniSet(SecHits(), sid, bursts);
-                Log("SealEndOnHit learn core %X: %d hit bursts (was %d) -> [%ls]", sid, bursts, had, SecHits());
-            }
-            SealFullMinNote(sid, bursts, "own despawn"); SealFullMaxNote(sid, bursts, "own despawn"); SealFullLowNote(sid, bursts, "own despawn");  // TASK #142009 min, #142146 max, #142184 low
-            SealHelperLastLearn(sid, lastBurstOwner, "seal despawn");
-            SealHelperSpawnsLearn(sid, (int)thrownHit.size(), ownerOrder, "seal despawn");
-        }
+        if (!on && seal && sid && !fired && strcmp(g_fh4EndWhy, "seal-despawn"))
+            Log("SealEndOnHit core %X: form ended by %s after %.3f s with %d bursts", sid, g_fh4EndWhy, Now() - sess, bursts);
         if (const uint64_t ts = g_tailSeal.load(); ts && ts != g_ghostSeal.load()) {
             g_tailSeal.store(0);
             Log("SealTailSpeed: form over, seal %llX back to normal speed t=%.3f", (unsigned long long)ts, Now());
@@ -147,42 +103,36 @@ static __forceinline void SealTransDumpLog(const uint64_t& seal, const uint32_t&
 }
 bool SealEndBind(double now, bool liveEnd) {
     auto& sess = g_sealEndSt.sess; auto& seal = g_sealEndSt.seal; auto& bursts = g_sealEndSt.bursts; auto& want = g_sealEndSt.want;
-    auto& speedWant = g_sealEndSt.speedWant; auto& liveTab = g_sealEndSt.liveTab; auto& sdh = g_sealEndSt.sdh;
+    auto& liveTab = g_sealEndSt.liveTab; auto& sdh = g_sealEndSt.sdh;
     auto& censusComplete = g_sealEndSt.censusComplete; auto& boundAt = g_sealEndSt.boundAt; auto& sid = g_sealEndSt.sid;
     auto& boundId = g_sealEndSt.boundId; auto& sources = g_sealEndSt.sources; auto& shape = g_sealEndSt.shape;
-    auto& shapeOk = g_sealEndSt.shapeOk; auto& helperSpawns = g_sealEndSt.helperSpawns;
+    auto& shapeOk = g_sealEndSt.shapeOk;
     if (!seal && g_fh4.seal) {
         seal = g_fh4.seal; boundAt = now;
         uint32_t k = 0;
         if (!Rd(seal, k) || !(k >> 4)) { seal = 0; censusComplete = false; return true; }
-        boundId = k >> 4; sid = boundId; want = SealHitsFor(sid); // spawned actor is authoritative, never the latest pad event
+        boundId = k >> 4; sid = boundId; want = 0; // spawned actor is authoritative, never the latest pad event
         if (const int dm = g_sealHitsData.load(); dm > 0) {  // TASK #135148: count from game data, before the first use
             // TASK #146620: the first form of each core this session dumps its action file, the bound action's raw rows and its live
             // transition list (SealRowDump / SealTransDump), so one use proves where its hits and its move end come from.
             auto& dumped = g_sealEndSt.dumped; const bool dump = dumped.insert(sid).second;
-            char dd[320]; g_sdhDumpAll = dump; const int learned = want, data = SealDataHits(seal, sid, dd, sizeof dd); g_sdhDumpAll = false;
+            char dd[320]; g_sdhDumpAll = dump; const int data = SealDataHits(seal, sid, dd, sizeof dd); g_sdhDumpAll = false;
             if (dump) {
                 SealTransDumpLog(seal, sid);
             }
-            // live #135148 (13:19, 5129B): data 1 < learned 2, the second burst came from a helper actor, the form ended 1.79 s in with the
-            // attack still going. Data never lowers a learned count; a data-only count is dropped when a helper actor joins (below).
-            sdh.Bind(learned, data, dm);
+            sdh.Bind(data, dm);  // a helper that joins adds its own hits or drops the count (below)
             shape = g_sdhLastRead; shapeOk = g_sdhLastReadOk;  // TASK #135803 (read before any helper read overwrites it)
             liveTab = g_sdhLastReadOk ? g_sdhLive : SdhLiveTab{};  // TASK #146322 (same read; a helper read overwrites g_sdhLive)
             want = sdh.want;
-            Log("SealHitsData core %X: data %d%s, learned %d -> want %d (%s)", sid, data, data > 0 ? "" : data == 0 ? " (not certain)" : " (unread)",
-                learned, want, dd);
+            Log("SealHitsData core %X: data %d%s -> want %d (%s)", sid, data, data > 0 ? "" : data == 0 ? " (not certain)" : " (unread)", want, dd);
             // #135408: helper actors noted BEFORE the seal bound (spawn callbacks precede the bind) are in sources already: read them now.
             for (const uint64_t actor : sources) SealHelperDataJoin(actor, "before bind");
         }
-        speedWant = g_sealHitsData.load() > 0 ? sdh.want : want;  // regression #146695: a helper join before bind already zeroed want
         if (liveEnd) want = 0;  // TASK #146322: no count ends the form (the counts above only log); SdhLiveDone below decides
-        SealHelperLastBind(sid);  // #108262: one ini read per form
-        helperSpawns = SealHelperSpawnsFor(sid);  // TASK #146170
-        ScUseBind(sid, want, sdh.fromData, g_sealHitsData.load() > 0 ? sdh.sealData : -1, g_sealHitsData.load() > 0 ? sdh.learned : want, helperSpawns);  // TASK #146237
+        ScUseBind(sid, want, sdh.fromData, g_sealHitsData.load() > 0 ? sdh.sealData : -1);  // TASK #146237
         SealExitReplayBound(now);
         g_fhFaceReq.store(true);
-        CoreTplBind(sid, sess);
+        FormSmokeBind(sid, sess);
         Log("SealEndOnHit seal=%llX core %X bound %.3f s after the press, %d bursts seen so far: %d hit bursts known%s", (unsigned long long)seal, sid, now - sess,
             bursts, want, want ? " - live last-burst exit timing" : " - no future burst count in live collision pool; idle fallback");
     }
@@ -195,8 +145,8 @@ void SealEndFrameState(double now, int exitAtLastHitMs, int efFrame, bool& frame
     auto& efReachT = g_sealEndSt.efReachT; auto& efState = g_sealEndSt.efState;
     if (seal && efFrame != efState) {
         if (efState != -2 || efFrame >= 0)
-            Log("SealEndFrame core %X: %s (data %d, learned %d, want %d, helper data %d, chain last act %X, last window opens f%d, burst starts f%d%s%s%s)", sid,
-                efFrame >= 0 ? "frame exit armed, the live count only logs" : "frame exit off, live count decides", sdh.sealData, sdh.learned, want, sdh.helperData,
+            Log("SealEndFrame core %X: %s (data %d, want %d, helper data %d, chain last act %X, last window opens f%d, burst starts f%d%s%s%s)", sid,
+                efFrame >= 0 ? "frame exit armed, the live count only logs" : "frame exit off, live count decides", sdh.sealData, want, sdh.helperData,
                 shapeOk && shape.lastIdx >= 0 ? shape.ids[shape.lastIdx] : 0xFFFF, shapeOk ? (int)shape.lastStart : -1, shapeOk ? (int)shape.lastBurstStart : -1,
                 shapeOk && !shape.certain() ? ", not certain" : "", shapeOk && shape.loopHits ? ", loops" : "", shapeOk && shape.cut ? ", chain cut" : "");
         efState = efFrame;
@@ -240,20 +190,6 @@ static __forceinline void SealZeroWant0Note(double now) {
             sid, want, now - sess);
     }
 }
-static __forceinline void SealZeroAgreeNote(double now, const bool zAgreed) {
-    auto& sess = g_sealEndSt.sess;
-    auto& want = g_sealEndSt.want;
-    auto& sid = g_sealEndSt.sid;
-    auto& zmapLive = g_sealEndSt.zmapLive;
-    auto& zFullMin = g_sealEndSt.zFullMin;
-    auto& zFullMax = g_sealEndSt.zFullMax;
-    auto& zAgreeSaid = g_sealEndSt.zAgreeSaid;
-    if (zmapLive && want > 0 && !zAgreed && !zAgreeSaid) {
-        zAgreeSaid = true;
-        Log("SealExitZero core %X: map rebuilt from the live action, complete forms land %d..%d (want %d) - no 0 ms proof in the source action, waits for the action to change t=%.3f",
-            sid, zFullMin, zFullMax, want, now - sess);
-    }
-}
 static __forceinline void SealZeroWhyNote(double now, const int why, const SieSample& zs, const uint64_t blocker) {
     auto& sess = g_sealEndSt.sess;
     auto& bursts = g_sealEndSt.bursts;
@@ -267,7 +203,7 @@ static __forceinline void SealZeroWhyNote(double now, const int why, const SieSa
                           sid, zs.act, zs.f, zmap.srcIdx >= 0 ? zmap.ids[zmap.srcIdx] : 0, zmap.srcEnd, bursts, lastClose, (unsigned long long)blocker, now - sess);
     }
 }
-static __forceinline void SealZeroFire(double now, bool lowConf, bool& fire, bool& zeroFire, const int why, const SieSample& zs) {
+static __forceinline void SealZeroFire(double now, bool& fire, bool& zeroFire, const int why, const SieSample& zs) {
     auto& sess = g_sealEndSt.sess;
     auto& bursts = g_sealEndSt.bursts;
     auto& want = g_sealEndSt.want;
@@ -277,26 +213,23 @@ static __forceinline void SealZeroFire(double now, bool lowConf, bool& fire, boo
     auto& zmapLive = g_sealEndSt.zmapLive;
     if (!why) {
         fire = zeroFire = true;
-        Log("SealExitZero core %X: last hitbox closed at %.3f s (hit %d, want %d%s), seal act %X f%.1f past its last source f%u in act %X%s, no thrown actor left - turning back %.3f s after the press (+%d ms)",
-            sid, lastClose, bursts, want, lowConf ? ", count not certain" : "", zs.act, zs.f, zmap.srcEnd, zmap.srcIdx >= 0 ? zmap.ids[zmap.srcIdx] : 0,
+        Log("SealExitZero core %X: last hitbox closed at %.3f s (hit %d, want %d), seal act %X f%.1f past its last source f%u in act %X%s, no thrown actor left - turning back %.3f s after the press (+%d ms)",
+            sid, lastClose, bursts, want, zs.act, zs.f, zmap.srcEnd, zmap.srcIdx >= 0 ? zmap.ids[zmap.srcIdx] : 0,
             zmapLive ? " (map rebuilt from the live action)" : "", now - sess,
             (int)((now - sess - lastClose) * 1000.0));
     }
 }
-void SealEndZeroRule(double now, bool liveEnd, bool idleOnly, bool lowConf, bool poolOk, int n, bool minHeld, bool& fire, bool& zeroFire) {
+void SealEndZeroRule(double now, bool liveEnd, bool idleOnly, bool poolOk, int n, bool minHeld, bool& fire, bool& zeroFire) {
     auto& seal = g_sealEndSt.seal; auto& bursts = g_sealEndSt.bursts; auto& want = g_sealEndSt.want;
     auto& open = g_sealEndSt.open; auto& boundAt = g_sealEndSt.boundAt; auto& sources = g_sealEndSt.sources;
     auto& lastClose = g_sealEndSt.lastClose; auto& srcAt = g_sealEndSt.srcAt; auto& zeroSeen = g_sealEndSt.zeroSeen;
     auto& zeroHit = g_sealEndSt.zeroHit; auto& zmap = g_sealEndSt.zmap;
     auto& zmapOk = g_sealEndSt.zmapOk; auto& zmapLive = g_sealEndSt.zmapLive; auto& zPassed = g_sealEndSt.zPassed;
-    auto& zFullMin = g_sealEndSt.zFullMin; auto& zFullMax = g_sealEndSt.zFullMax;
     if (!liveEnd && g_exitZero.load() > 0 && (!fire || minHeld) && !idleOnly && seal && poolOk && !n && !open && bursts > 0 && lastClose > 0) {
         SieSample zs; SieRead(seal, zs);
         // TASK #141995: a rebuilt map needs a known hit count; say once per form when it cannot prove the end
         SealZeroWant0Note(now);
-        const bool zAgreed = SdhCountAgreed(zFullMin, zFullMax, want);  // TASK #142184: zFullMin = [SealHitsFullLow*]
-        SealZeroAgreeNote(now, zAgreed);
-        int why = (zmapLive ? SdhRemapDone(zmapOk, zmap, zs.act, zs.f, zeroSeen, zPassed, bursts, want, zAgreed)
+        int why = (zmapLive ? SdhRemapDone(zmapOk, zmap, zs.act, zs.f, zeroSeen, zPassed, bursts, want)
                             : SdhSealSourcesDone(zmapOk, zmap, zs.act, zs.f, zeroSeen, bursts, want)) ? 0 : 1;
         uint64_t blocker = 0;
         if (!why) {
@@ -310,37 +243,7 @@ void SealEndZeroRule(double now, bool liveEnd, bool idleOnly, bool lowConf, bool
             }
         }
         SealZeroWhyNote(now, why, zs, blocker);
-        SealZeroFire(now, lowConf, fire, zeroFire, why, zs);
-    }
-}
-void SealEndNativeLearn(double now, bool poolOk, int n, bool fire) {
-    auto& sess = g_sealEndSt.sess; auto& seal = g_sealEndSt.seal; auto& bursts = g_sealEndSt.bursts; auto& open = g_sealEndSt.open;
-    auto& censusComplete = g_sealEndSt.censusComplete; auto& boundAt = g_sealEndSt.boundAt; auto& sid = g_sealEndSt.sid;
-    auto& lastClose = g_sealEndSt.lastClose; auto& lastBurstOwner = g_sealEndSt.lastBurstOwner; auto& ownerOrder = g_sealEndSt.ownerOrder;
-    auto& thrownHit = g_sealEndSt.thrownHit; auto& nativeLearnSess = g_sealEndSt.nativeLearnSess;
-    if (seal && g_sieFireSeal == seal && g_sieNativeEnd && nativeLearnSess != sess && poolOk && censusComplete && sid && bursts > 0 &&
-        SealTimingIdentityMatches(seal, sid)) {
-        nativeLearnSess = sess;
-        const int had = SealHitsFor(sid);
-        const bool closedAll = !n && !open && lastClose > 0;
-        if (closedAll && (!had || bursts < had)) {
-            CoreIniSet(SecHits(), sid, bursts);
-            Log("SealEndOnHit learn core %X: %d hit bursts (was %d) -> [%ls], attack complete at idle edge (%s, %s)",
-                sid, bursts, had, SecHits(), g_sieWhy, fire ? "exit already fired this tick" : "idle fallback");
-        }
-        if (closedAll) { SealFullMinNote(sid, bursts, "idle edge"); SealFullMaxNote(sid, bursts, "idle edge"); SealFullLowNote(sid, bursts, "idle edge"); }  // TASK #142009 min, #142146 max, #142184 low
-        // #108262: always visible in live logs, so an idle edge that falls between a helper and a later seal burst can be spotted
-        Log("SealHelperLast core %X: native idle edge %.3f s after the press, %d bursts, owner order %s (S seal, H helper only) -> last %s",
-            sid, now - sess, bursts, ownerOrder, lastBurstOwner == 1 ? "helper" : "seal");
-        SealHelperLastLearn(sid, lastBurstOwner, "idle edge");
-        SealHelperSpawnsLearn(sid, (int)thrownHit.size(), ownerOrder, "idle edge");  // like the owner flag: a helper still hitting at the edge needs no closed window (human 21:00:19, 3 bursts, cart mid-hit)  // #108189: the owner of the last burst needs no closed window
-        // TASK #135613: the idle edge is the attack's live end: this core's duration for SealExitEndPct (memory only)
-        if (boundAt > 0 && g_afterHitSpedSess.load() != sess) {  // regression #143747 / human #143437: not when sped after the last hit
-            const int ms = (int)((now - boundAt) * 1000.0), was = g_sealDurs.Get(sid);
-            Log("SealExitEndPct core %X: attack duration %d ms (bind -> idle edge, x1 %d ms, was %d)", sid, ms, g_sealDurs.Note(sid, ms, g_sealMul.load()), was);
-        }
-        if (boundAt > 0 && lastClose > 0 && SealLastHitUnsped(sess, lastClose))  // TASK #144038
-            SealLastHitNote(sid, lastClose, boundAt - sess, "idle edge");  // TASK #136328
+        SealZeroFire(now, fire, zeroFire, why, zs);
     }
 }
 void SealEndFire(double now, bool idleOnly, int exitAtLastHitMs, bool frameDue, bool atkOnly, bool helperDue, bool openDue) {
@@ -358,7 +261,7 @@ void SealEndFire(double now, bool idleOnly, int exitAtLastHitMs, bool frameDue, 
     if (g_ghostOn.load() > 0) {  // pc #57569: end the form now, the seal runs on invisible (tail speed) until its own despawn
         // Copy the already-filtered state before the visible form resets; never replay exit effects.
         if (g_tailHitWatches.size() >= 8) {
-            Log("SealTailHits: observer capacity reached; discard oldest without learning a terminal count");
+            Log("SealTailHits: observer capacity reached; discard the oldest");
             g_tailHitWatches.erase(g_tailHitWatches.begin());
         }
         SealTailHitWatch watch;
@@ -519,12 +422,12 @@ static __forceinline void SealLiveWhyLog(const int ld, const SdhQueue& lq, const
     Log("SealLiveEnd core %X: %s | act %X f%.1f, reserved %llX%s, list %d%s, link %X, bursts %d t=%.3f", sid, lw, lq.act, lq.frame,
         (unsigned long long)lq.resv, lq.held ? " (held)" : "", lq.nt, lq.listCut ? " cut" : "", lq.link, bursts, now - sess);
 }
-void SealEndLiveEnd(SealTickLocals& tl, double now, bool liveEnd, bool idleOnly, bool poolOk, int firedCanHit, bool lastThrown, bool& fire, bool& zeroFire) {
+void SealEndLiveEnd(SealTickLocals& tl, double now, bool liveEnd, bool idleOnly, bool poolOk, bool& fire, bool& zeroFire) {
     auto& actorBodyHit = tl.actorBodyHit; auto& actorFired = tl.actorFired; auto& actorFiredLive = tl.actorFiredLive;
     auto& openObjs = tl.openObjs; auto& actorFiredOut = tl.actorFiredOut; auto& sess = g_sealEndSt.sess; auto& seal = g_sealEndSt.seal;
     auto& bursts = g_sealEndSt.bursts; auto& liveTab = g_sealEndSt.liveTab; auto& boundAt = g_sealEndSt.boundAt; auto& sid = g_sealEndSt.sid;
     auto& sources = g_sealEndSt.sources; auto& lastOpen = g_sealEndSt.lastOpen; auto& srcAt = g_sealEndSt.srcAt;
-    auto& hitBorn = g_sealEndSt.hitBorn; auto& afterHitBursts = g_sealEndSt.afterHitBursts; auto& zeroHit = g_sealEndSt.zeroHit;
+    auto& hitBorn = g_sealEndSt.hitBorn; auto& zeroHit = g_sealEndSt.zeroHit;
     auto& readHitObj = SealReadHitObj;
     auto& liveSess = g_sealEndSt.liveSess; auto& liveWhy = g_sealEndSt.liveWhy; auto& liveAct = g_sealEndSt.liveAct;
     if (liveSess != sess) { liveSess = sess; liveWhy = -1; liveAct = 0xFFFFFFFF; }
@@ -534,7 +437,6 @@ void SealEndLiveEnd(SealTickLocals& tl, double now, bool liveEnd, bool idleOnly,
         int ld = liveTab.n > 0 ? SdhLiveDone(liveTab, lq.act, SealHitFrame(seal, lq.frame), lq, lw, sizeof lw) : SDH_LD_UNREAD;  // TASK #146620: hit rows on the clip clock
         if (liveTab.n <= 0) snprintf(lw, sizeof lw, "the seal's action file was not read at bind");
         uint64_t blocker = 0;
-        const bool stateDone = !ld;  // the seal's own state has no hit left to play
         if (!ld) {
             const auto me = actorBodyHit.find(seal); const auto mf = actorFiredLive.find(seal);
             if (me != actorBodyHit.end() && me->second > 0) { ld = 100; blocker = seal; snprintf(lw, sizeof lw, "seal hit objects still open"); }
@@ -579,17 +481,6 @@ void SealEndLiveEnd(SealTickLocals& tl, double now, bool liveEnd, bool idleOnly,
         if (ld != liveWhy || (ld && lq.act != liveAct)) {
             SealLiveWhyLog(ld, lq, lw, liveWhy, liveAct, sid, bursts, now, sess);
         }
-        // human #146609 ('I want the speed up applying for sure'): with the live end the hit count is 0 (want), so FormAfterHitSpeed above
-        // never armed. Same rule from the live state: the seal has no hit left to play, a hit landed, and its last hit object is out
-        // (closed or no new object for 150 ms, lastThrown) but still open -> the form plays at FormAfterHitSpeed until it turns back.
-        // A later burst undoes it and re-arms, as above (#143512). Every core, no count.
-        if (stateDone && (ld == 100 || ld == 101) && bursts > 0 && lastThrown && !firedCanHit && g_afterHitMul.load() > 1.f && g_fh4.owner &&
-            seal == g_fh4.seal && g_afterHitSess.load() != sess) {
-            ScUseAfterHit(now);
-            g_afterHitT0.store(now); g_afterHitFormT.store(g_fh4.started); g_afterHitSess.store(sess); g_afterHitSpedSess.store(sess); g_afterHitSeal.store(seal); afterHitBursts = bursts;
-            Log("FormAfterHit core %X: live state has no hit left, hit %d is out (%s) - form plays at x%.2f until it turns back (ramp %.0f ms) t=%.3f",
-                sid, bursts, lw, (double)g_afterHitMul.load(), (double)g_tailRampMs.load(), now);
-        }
         if (!ld) {
             fire = zeroFire = true;
             int fired = 0; for (const auto& f : actorFired) fired += f.second;
@@ -611,7 +502,7 @@ void SealEndNoteSources(double now) {
         if (std::find(sources.begin(), sources.end(), actor) == sources.end()) {
             sources.push_back(actor);
             // live #135318: 5129B's real hit comes from an actor the seal spawns (65A8A8). Its hits are in ITS loaded action data: read it the
-            // same way and add it. Not certain / unreadable -> the data count is dropped (learned count or idle fallback).
+            // same way and add it. Not certain / unreadable -> the data count is dropped (the live state or the idle edge decides).
             SealHelperDataJoin(actor, "spawn");
             srcAt.emplace(actor, g_sehKidT[k]);
             Log("SealHitSource core %X actor=%llX spawn=%.3f snapshot=%.3f bound=%llX set=%s", sid,
@@ -630,28 +521,13 @@ void SealEndNoteSources(double now) {
     }
     if (seal) for (const uint64_t actor : sources) SealSetLinkProbe(actor);  // TASK #137052, log only
 }
-void SealEndSettle(double now, int nowMs, int endAtMs, bool& endHold) {
-    auto& sess = g_sealEndSt.sess; auto& bursts = g_sealEndSt.bursts; auto& want = g_sealEndSt.want; auto& open = g_sealEndSt.open;
-    auto& sid = g_sealEndSt.sid; auto& shape = g_sealEndSt.shape; auto& shapeOk = g_sealEndSt.shapeOk;
-    auto& lastClose = g_sealEndSt.lastClose;
-    // TASK #135803: every hit the game data allows is in and closed for SealExitSettleMs -> the attack is over, no idle wait to EndPct
-    if (endHold && SdhHitsSettled(shapeOk, shape, bursts, want, open, (int)(lastClose * 1000.0), nowMs, g_exitSettleMs.load())) {
-        endHold = false;
-        auto& settleLogged = g_sealEndSt.settleLogged;
-        if (settleLogged != sess) {
-            settleLogged = sess;
-            Log("SealExitSettle core %X: hit %d/%d closed at %.3f s, data minimum %d (own %d, spawns %d, untimed %d) - hold released %.3f s after the press (EndPct exit was %.3f s)",
-                sid, bursts, want, lastClose, SdhMinBursts(shape), shape.bursts, shape.spawns, shape.untimed, now - sess, endAtMs / 1000.0);
-        }
-    }
-}
-void SealEndEarlySmoke(bool natural, double now, bool idleOnly, bool atOpen, bool& endHold) {
+void SealEndEarlySmoke(bool natural, double now, bool idleOnly, bool atOpen) {
     auto& sess = g_sealEndSt.sess; auto& seal = g_sealEndSt.seal; auto& bursts = g_sealEndSt.bursts; auto& want = g_sealEndSt.want;
     auto& open = g_sealEndSt.open; auto& sid = g_sealEndSt.sid; auto& earlySess = g_sealEndSt.earlySess; auto& earlyN = g_sealEndSt.earlyN;
     auto& lastClose = g_sealEndSt.lastClose;
     if (natural && !idleOnly && !atOpen) {
-        // human #61113/#61119: with a known hit count the smoke starts at THIS form's real last close, never from a learned time
-        const bool lastDone = want && bursts >= want && !open && lastClose > 0 && !endHold;  // TASK #135613
+        // human #61113/#61119: with a known hit count the smoke starts at THIS form's real last close, never from a stored time
+        const bool lastDone = want && bursts >= want && !open && lastClose > 0;
         const int endMs = lastDone ? (int)(lastClose * 1000.0) + g_lastHitGraceMs.load() : 0;
         if (endMs && earlySess != sess && SealExitCore(sid) && (lastDone || (now - sess) * 1000.0 >= endMs - g_exitLeadMs.load())) {
             earlySess = sess;
@@ -773,11 +649,10 @@ static __forceinline void SealHelperThrownMark(bool newCluster, std::map<uint64_
             if (hs != srcAt.end() && boundAt > 0 && hs->second > boundAt) thrownHit.insert(a.first);
         }
 }
-static __forceinline void SealHelperExitScan(bool liveEnd, double now, bool newCluster, std::map<uint64_t, int>& freshActors, const bool helperLast, const bool helpersOut, const bool helperCountOk) {
+static __forceinline void SealHelperExitScan(bool liveEnd, double now, bool newCluster, std::map<uint64_t, int>& freshActors, const bool helperLast, const bool helperCountOk) {
     auto& sess = g_sealEndSt.sess;
     auto& seal = g_sealEndSt.seal;
     auto& bursts = g_sealEndSt.bursts;
-    auto& want = g_sealEndSt.want;
     auto& boundAt = g_sealEndSt.boundAt;
     auto& sid = g_sealEndSt.sid;
     auto& srcAt = g_sealEndSt.srcAt;
@@ -799,37 +674,25 @@ static __forceinline void SealHelperExitScan(bool liveEnd, double now, bool newC
             helpers.insert(a.first);
             if (helperSess != sess) {
                 helperSess = sess; helperOpen = now - sess;
-                Log("SealExitOnHelper core %X: burst %d comes from helper %llX (not the seal %llX) %.3f s after the press - form ends in %d ms, helper stays visible%s",
-                    sid, bursts, (unsigned long long)a.first, (unsigned long long)seal, helperOpen, g_exitOnHelperMs.load(),
-                    helpersOut && !(want <= 0 || bursts >= want) ? " (every thrown helper is out, TASK #146170)" : "");
+                Log("SealExitOnHelper core %X: burst %d comes from helper %llX (not the seal %llX) %.3f s after the press - form ends in %d ms, helper stays visible",
+                    sid, bursts, (unsigned long long)a.first, (unsigned long long)seal, helperOpen, g_exitOnHelperMs.load());
             }
         }
 }
 void SealEndHelperBurst(SealTickLocals& tl, bool liveEnd, double now, bool newCluster) {
     auto& freshActors = tl.freshActors; auto& sess = g_sealEndSt.sess; auto& seal = g_sealEndSt.seal; auto& bursts = g_sealEndSt.bursts;
     auto& want = g_sealEndSt.want; auto& sid = g_sealEndSt.sid;
-    auto& ownerOrder = g_sealEndSt.ownerOrder; auto& thrownHit = g_sealEndSt.thrownHit; auto& helperSpawns = g_sealEndSt.helperSpawns;
     // human #107991: first burst from a helper actor (not the seal) -> end the form SealExitOnHelperMs later, helper left visible
-    // #108105/#108189 guard (universal, no core ids): the helper must own the core's LAST burst, learned per core from one natural form
-    // ([SealHelperLastA5], see SealHelperLastLearn). 5129B's last burst is the seal's -> 0, never cut; Kasha's is the cart's -> 1.
+    // Only for a yokai whose own action file has no hit at all (the helper has the attack, Kasha's cart), and only while it has not hit itself.
     auto& helperSess = g_sealEndSt.helperSess; auto& sealHitSess = g_sealEndSt.sealHitSess;
     auto& helpers = g_sealEndSt.helpers;
     if (helperSess != sess) helpers.clear();
     if (newCluster && seal) { auto me = freshActors.find(seal); if (me != freshActors.end() && me->second > 0) sealHitSess = sess; }
-    // #108189: the learned flag decides - only a core seen in a full natural form with a helper-only last burst (an unknown or a learned
-    // count alone is not enough), and only while the seal itself has not hit this form.
-    const bool helperLast = sealHitSess != sess && seal && sid && SealHelperLastCached(sid) == 1;
-    // TASK #140119 (Biwa Boku-boku DCDAB: learned 3, helper exit fired at burst 1 of 5): a helper burst ends the form only once the
-    // count is reached (or no count is known); an earlier helper burst is not the last hitbox, so the form keeps playing.
-    // TASK #146170: a burst actor spawned after the form began (not the seal, not the player) is a thrown helper; count the distinct ones.
+    const bool helperLast = sealHitSess != sess && seal && sid && g_sealEndSt.shapeOk && SdhNoHitSource(g_sealEndSt.shape);
+    // TASK #140119: a helper burst ends the form only once the count is reached (or no count is known)
     SealHelperThrownMark(newCluster, freshActors);
-    // TASK #146170 (human #145059/#146168): the count guard waits only for hitboxes the form has not thrown yet. Once the learned number of
-    // thrown helpers is out, their later bursts need no form (Kasha's cart hits 4 times on its own): the form ends after the throw.
-    const bool helpersOut = helperSpawns > 0 && (int)thrownHit.size() >= helperSpawns;
-    const bool helperCountOk = want <= 0 || bursts >= want || helpersOut;
-    // the core's whole count was seen this form (every burst so far from helpers): learn how many helpers it throws
-    if (newCluster && seal && sid && want > 0 && bursts >= want && sealHitSess != sess) SealHelperSpawnsLearn(sid, (int)thrownHit.size(), ownerOrder, "count reached");
-    SealHelperExitScan(liveEnd, now, newCluster, freshActors, helperLast, helpersOut, helperCountOk);
+    const bool helperCountOk = want <= 0 || bursts >= want;
+    SealHelperExitScan(liveEnd, now, newCluster, freshActors, helperLast, helperCountOk);
 }
 void SealEndCloseEdge(SealTickLocals& tl, bool natural, double now, bool atOpen, bool& fire) {
     auto& n = tl.n; auto& sess = g_sealEndSt.sess; auto& seal = g_sealEndSt.seal; auto& bursts = g_sealEndSt.bursts;
@@ -850,14 +713,7 @@ void SealEndAfterHitUndo(SealTickLocals& tl, double now) {
     auto& n = tl.n; auto& sess = g_sealEndSt.sess; auto& seal = g_sealEndSt.seal; auto& bursts = g_sealEndSt.bursts;
     auto& sid = g_sealEndSt.sid;
     // human #143437: the last hit is over and the form is still up: speed its animation until it turns back (every core, same rule)
-    // regression #143512: a burst that opens after the latch (the count was short) puts the form back to its own speed at once and
-    // re-arms the latch, so the speed-up starts again after the real last hit. human #143684: the game-data-only gate (sdh.fromData) left
-    // every core whose count is learned (data 0) without the speed-up. human #145066 (first use worse than the second, 9 cores + Kasha):
-    // 7e78b059 also required a full-speed duration of the core in g_sealDurs, which is memory only (per launch) and nothing reads its value
-    // (SdhLowConfExitMs returns -1), so the first use of every learned-count core after each launch played to the yokai's own end
-    // (survey 11-28: 1361D use 1 seal-despawn 3.1 s, use 2 sped at hit 0.95 s), and a core whose full form ends by another exit than the
-    // idle fallback / own despawn (8D11D SealExitZero, CA2E9) never got one and never sped up. A count (data or learned) latches on the
-    // first use; a burst that opens after the latch puts the form back to its own speed and re-arms (#143512), as on later uses.
+    // #143512: a burst that opens after the speed-up puts the form back to its own speed at once and re-arms it.
     // TASK #145336: the undo needs a NEW burst after the latch, not any active hit object: a last hit whose object stays out (latched
     // once thrown) is still active, and 'n' undid the speed-up on the same tick it started (live 12:55, 9B2ED re-latched every tick).
     auto& afterHitBursts = g_sealEndSt.afterHitBursts;
@@ -883,68 +739,78 @@ void SealEndFiredCanHit(SealTickLocals& tl, double now, int& firedCanHit) {
         Log("FormAfterHit core %X: %d fired projectile/effect objects can still hit - back to form speed until they are spent t=%.3f", sid, firedCanHit, now);
     }
 }
-void SealEndAfterHitStart(bool liveEnd, double now, int& firedCanHit, bool lastThrown) {
-    auto& sess = g_sealEndSt.sess; auto& seal = g_sealEndSt.seal; auto& bursts = g_sealEndSt.bursts; auto& want = g_sealEndSt.want;
-    auto& speedWant = g_sealEndSt.speedWant; auto& sdh = g_sealEndSt.sdh; auto& open = g_sealEndSt.open; auto& sid = g_sealEndSt.sid;
-    auto& lastClose = g_sealEndSt.lastClose; auto& lastOpen = g_sealEndSt.lastOpen; auto& afterHitBursts = g_sealEndSt.afterHitBursts;
-    const int ahWant = liveEnd ? speedWant : want;  // human #146609: speed only, the count never ends a live-end form
-    if (seal && ahWant > 0 && bursts >= ahWant && lastThrown && !firedCanHit && g_afterHitMul.load() > 1.f && g_fh4.owner && seal == g_fh4.seal &&
-        g_afterHitSess.load() != sess) {
-        ScUseAfterHit(now);  // TASK #146237
-        g_afterHitT0.store(now); g_afterHitFormT.store(g_fh4.started); g_afterHitSess.store(sess); g_afterHitSpedSess.store(sess); g_afterHitSeal.store(seal); afterHitBursts = bursts;
-        if (open) Log("FormAfterHit core %X: hit %d/%d thrown at %.3f s, its hit object stays out (%s count) - form plays at x%.2f until it turns back (ramp %.0f ms) t=%.3f",
-                      sid, bursts, ahWant, lastOpen, sdh.fromData ? "data" : "learned", (double)g_afterHitMul.load(), (double)g_tailRampMs.load(), now);
-        else Log("FormAfterHit core %X: hit %d/%d closed at %.3f s (%s count) - form plays at x%.2f until it turns back (ramp %.0f ms) t=%.3f", sid, bursts, ahWant, lastClose, sdh.fromData ? "data" : "learned, any use #145066",
-            (double)g_afterHitMul.load(), (double)g_tailRampMs.load(), now);
+// "Speed after last hit": when no actor of this use can let out another hit. Read from the game while the attack plays (what each actor plays,
+// its frame, what it can play next: SdhLiveDone, out), never from an earlier use. An action that already played this use does not count as a
+// follow-up (many files allow the first attack again; the yokai of a core does not start over). 0 = the last hit is out.
+int SealHitsOut(char* why, size_t cap) {
+    auto& st = g_sealEndSt; const uint64_t tbl = ActorTableGlobal();
+    const bool own = st.shapeOk && !SdhNoHitSource(st.shape); bool other = false; int left = 0; why[0] = 0;
+    for (int i = -1; i < (int)st.sources.size(); ++i) {
+        const uint64_t a = i < 0 ? st.seal : st.sources[(size_t)i];
+        if (!a || (i >= 0 && a == st.seal) || a == g_fh4.owner) continue;
+        auto it = st.outAct.find(a);
+        if (i >= 0 && FormHideSealPresent(tbl, a) == 0) { if (it != st.outAct.end() && it->second.hit) other = true; continue; }  // gone: no more hits
+        if (it == st.outAct.end()) it = st.outAct.emplace(a, SealOutActor{}).first;
+        SealOutActor& o = it->second; SdhQueue q;
+        if (i < 0 && !o.tries++) o.tab = st.liveTab;
+        if (i >= 0 && o.tab.n <= 0 && o.tries < 30) {  // a helper just spawned may not have its file yet
+            char d[320]; SealDataHits(a, st.sid, d, sizeof d); if (g_sdhLastReadOk) o.tab = g_sdhLive;
+            if (++o.tries == 30 || o.tab.n > 0) Log("FormAfterHit core %X: helper %llX, %s", st.sid, (unsigned long long)a, d);
+        }
+        SealQueueRead(a, q);
+        const int k = SdhLtFind(o.tab, q.act);
+        if (k >= 0) { o.played.Add(k); if (o.tab.hit[k] || o.tab.rowEnd[k]) o.hit = true; }
+        if (i >= 0 && o.hit) other = true;
+        if (left) continue;  // keep noting what the others play
+        bool any = false; for (int t = 0; t < o.tab.n; ++t) any |= o.tab.hit[t] != 0;
+        char w[200];
+        if (o.tab.n <= 0 && i >= 0 && own) continue;  // the yokai has the attack; an extra without a readable file decides nothing
+        if (o.tab.n <= 0) { left = SDH_LD_UNREAD; snprintf(why, cap, "%s %llX: action file not read", i < 0 ? "yokai" : "helper", (unsigned long long)a); }
+        else if (const int ld = SdhLiveDone(o.tab, q.act, SealHitFrame(a, q.frame), q, w, sizeof w, true, &o.played)) {
+            left = ld; snprintf(why, cap, "%s %llX: %s", i < 0 ? "yokai" : "helper", (unsigned long long)a, w); }
+        else if (i >= 0 && !own && any && !o.hit) { left = SDH_LD_BUSY; snprintf(why, cap, "helper %llX has not attacked yet", (unsigned long long)a); }
     }
+    if (!left && !own && !other) { left = SDH_LD_UNTIMED; snprintf(why, cap, "no actor of this use has a hit in its data"); }
+    return left;
+}
+void SealEndAfterHitStart(bool liveEnd, double now, int& firedCanHit, bool lastThrown) {
+    auto& st = g_sealEndSt; auto& sess = st.sess; auto& seal = st.seal; auto& bursts = st.bursts; auto& want = st.want; auto& sid = st.sid;
+    if (!seal || seal != g_fh4.seal || !g_fh4.owner || g_afterHitMul.load() <= 1.f) return;
+    char why[260] = "";
+    bool due = want > 0 && bursts >= want;  // live end off: the count of the game data
+    if (liveEnd) {
+        const int left = SealHitsOut(why, sizeof why);
+        if (left) st.outT = 0; else if (st.outT <= 0) st.outT = now;
+        if (left != st.outWhy) { st.outWhy = left; Log("FormAfterHit core %X: %s, %d bursts t=%.3f", sid, left ? why : "the last hit is out", bursts, now - sess); }
+        due = !left && bursts > 0 && now - st.outT >= 0.150;  // the last hitbox shows in the pool a tick or two after its frame
+    }
+    if (!due || !lastThrown || firedCanHit || g_afterHitSess.load() == sess) return;
+    ScUseAfterHit(now);  // TASK #146237
+    g_afterHitT0.store(now); g_afterHitFormT.store(g_fh4.started); g_afterHitSess.store(sess); g_afterHitSeal.store(seal); st.afterHitBursts = bursts;
+    Log("FormAfterHit core %X: last hit (burst %d%s, opened %.3f s) over, %s - form plays at x%.2f until it turns back (ramp %.0f ms) %.3f s after the press t=%.3f", sid, bursts,
+        st.open ? ", its hit object stays out" : "", st.lastOpen, liveEnd ? "read live" : "count of the game data", (double)g_afterHitMul.load(), (double)g_tailRampMs.load(), now - sess, now);
 }
 void SealEndLastHitGrace(SealTickLocals& tl, bool natural, double now, bool idleOnly, bool atOpen, bool& fire) {
     auto& n = tl.n; auto& sess = g_sealEndSt.sess; auto& bursts = g_sealEndSt.bursts; auto& want = g_sealEndSt.want;
     auto& open = g_sealEndSt.open; auto& sid = g_sealEndSt.sid; auto& lastClose = g_sealEndSt.lastClose;
     // human #61113/#61119/#61124: one rule for every core - end a fixed SealLastHitGraceMs after THIS form's real last hit close
-    // (last = the core's hit count, counted live per form); the learned [SealLastHit] time is only used before the count is known
+    // (last = the core's hit count of the game data, counted live per form)
     if (!atOpen && natural && !idleOnly && !n && !open && want && bursts >= want && lastClose > 0 && (now - sess) >= lastClose + g_lastHitGraceMs.load() / 1000.0) {
         fire = true;
         auto& overLogged2 = g_sealEndSt.overLogged2;
         if (overLogged2 != sess) { overLogged2 = sess; Log("SealCover: core %X last hit over (hit %d/%d closed at %.3f s) - ending the form %.3f s after the press (+%d ms)", sid, bursts, want, lastClose, now - sess, (int)((now - sess - lastClose) * 1000.0)); }
     }
 }
-void SealEndHoldLowConf(double now, int endPct, int endDur, int boundMs, int endAtMs, bool& endHold, bool& fire) {
-    auto& sess = g_sealEndSt.sess; auto& bursts = g_sealEndSt.bursts; auto& want = g_sealEndSt.want; auto& sdh = g_sealEndSt.sdh;
-    auto& sid = g_sealEndSt.sid;
-    // TASK #135613: the hit-N exit of a low-confidence count is held (the helper exit, idle edge and FormMaxSec below are not)
-    if (fire && endHold) {
-        fire = false;
-        auto& holdLogged = g_sealEndSt.holdLogged;
-        if (holdLogged != sess) {
-            holdLogged = sess;
-            if (endAtMs < 0) Log("SealExitEndPct core %X: hit %d/%d at %.3f s but the count is not certain (data %d, learned %d) and no attack duration is known yet - the form ends on the yokai's own end (idle edge / despawn)",
-                                 sid, bursts, want, now - sess, sdh.sealData, sdh.learned);
-            else Log("SealExitEndPct core %X: hit %d/%d at %.3f s, count not certain (data %d, learned %d) - exit held until %.3f s (bind +%.3f + %d%% of %d ms attack)",
-                     sid, bursts, want, now - sess, sdh.sealData, sdh.learned, endAtMs / 1000.0, boundMs / 1000.0, endPct, endDur);
-        }
-    }
-}
-void SealEndAfterShot(double now, bool idleOnly, bool frameRule, bool lowConf, bool noHitSource, bool& fire) {
+void SealEndAfterShot(double now, bool idleOnly, bool frameRule, bool& fire) {
     auto& sess = g_sealEndSt.sess; auto& seal = g_sealEndSt.seal; auto& bursts = g_sealEndSt.bursts; auto& want = g_sealEndSt.want;
-    auto& open = g_sealEndSt.open; auto& boundAt = g_sealEndSt.boundAt; auto& sid = g_sealEndSt.sid; auto& shape = g_sealEndSt.shape;
-    auto& shapeOk = g_sealEndSt.shapeOk; auto& lastClose = g_sealEndSt.lastClose;
+    auto& open = g_sealEndSt.open; auto& sid = g_sealEndSt.sid;
+    auto& lastClose = g_sealEndSt.lastClose;
     // TASK #136113: the last projectile is already out. Turn back after SealExitAfterShotMs instead of waiting out the idle.
     // Does not delay a certain-count exit that already fired. -1 leaves the EndPct / idle hold as it is.
     const int afterShotMs = g_exitAfterShotMs.load();
     const bool afterShotTime = afterShotMs >= 0 && !idleOnly && !frameRule && seal && want > 0 && bursts >= want && !open && lastClose > 0 &&  // TASK #140119
                                (now - sess) >= lastClose + afterShotMs / 1000.0;
-    // TASK #136328: a count that is not certain may be short (early escape between two bursts); see SdhAfterShotOk.
-    const int closeFromBindMs = (int)((lastClose - (boundAt - sess)) * 1000.0), lastHitMs = lowConf ? g_sealLastHit.At(sid, g_sealMul.load()) : 0;
-    const bool afterShotDue = afterShotTime && SdhAfterShotOk(!lowConf, bursts, want, shapeOk ? SdhMinBursts(shape) : 0, closeFromBindMs, lastHitMs, 150, noHitSource);
-    if (afterShotTime && !afterShotDue) {
-        auto& heldLogged = g_sealEndSt.heldLogged;
-        if (heldLogged != sess) {
-            heldLogged = sess;
-            Log("SealExitAfterShot core %X: hit %d/%d closed at %.3f s but the count is not certain (data min %d, full-form last hit %d ms, this close %d ms after bind) - no early turn back, the hold decides",
-                sid, bursts, want, lastClose, shapeOk ? SdhMinBursts(shape) : 0, lastHitMs, closeFromBindMs);
-        }
-    }
+    const bool afterShotDue = afterShotTime;  // want is always a certain count of the game data
     if (afterShotDue) {
         fire = true;
         auto& shotLogged = g_sealEndSt.shotLogged;
@@ -962,10 +828,7 @@ void SealEndZeroMap(SealTickLocals& tl, double now, bool idleOnly, bool& fire, b
     // TASK #141883: the map the proof uses. It is the bind map until the seal is live in an action that map does not name (the finish
     // link is not the chain the seal plays: CA2E9 C56 cut -> plays C57; 16127 C80 -> C81 -> C82); then it is rebuilt from that live action.
     auto& zmap = g_sealEndSt.zmap; auto& zmapOk = g_sealEndSt.zmapOk; auto& zmapLive = g_sealEndSt.zmapLive; auto& zPassed = g_sealEndSt.zPassed; auto& zmapTried = g_sealEndSt.zmapTried;
-    auto& zFullMin = g_sealEndSt.zFullMin; auto& zFullMax = g_sealEndSt.zFullMax; auto& zFullSid = g_sealEndSt.zFullSid; auto& zAgreeSaid = g_sealEndSt.zAgreeSaid;
-    if (zeroSess != sess) { zeroSess = sess; zeroSeen = false; zeroHit.clear(); zeroWhy = -1; zmapLive = false; zPassed = false; zmapTried = 0xFFFFFFFF;
-                            zFullSid = 0; zAgreeSaid = false; }
-    if (sid && sid != zFullSid) { zFullSid = sid; zFullMin = SealFullLowFor(sid); zFullMax = SealFullMaxFor(sid); }  // TASK #142146: once per form and core
+    if (zeroSess != sess) { zeroSess = sess; zeroSeen = false; zeroHit.clear(); zeroWhy = -1; zmapLive = false; zPassed = false; zmapTried = 0xFFFFFFFF; }
     for (const auto& a : freshActors) if (a.second > 0) zeroHit.insert(a.first);
     if (g_exitZero.load() > 0 && !idleOnly && seal && (!fire || minHeld)) {
         SieSample zs; SieRead(seal, zs);
@@ -986,9 +849,8 @@ void SealEndZeroMap(SealTickLocals& tl, double now, bool idleOnly, bool& fire, b
 void SealEndIdleFallback(SealTickLocals& tl, double now, bool idleFire, bool& poolOk, bool& fire) {
     auto& n = tl.n; auto& actorFiredLive = tl.actorFiredLive; auto& actorFiredOut = tl.actorFiredOut; auto& sess = g_sealEndSt.sess;
     auto& seal = g_sealEndSt.seal; auto& bursts = g_sealEndSt.bursts; auto& open = g_sealEndSt.open;
-    auto& censusComplete = g_sealEndSt.censusComplete; auto& boundAt = g_sealEndSt.boundAt; auto& sid = g_sealEndSt.sid;
+    auto& boundAt = g_sealEndSt.boundAt; auto& sid = g_sealEndSt.sid;
     auto& sources = g_sealEndSt.sources; auto& lastClose = g_sealEndSt.lastClose; auto& srcAt = g_sealEndSt.srcAt;
-    auto& nativeLearnSess = g_sealEndSt.nativeLearnSess;
     // Default hit fallback needs a real observed hit and a readable, empty attack pool.
     // An idle edge alone can precede a helper attack; never truncate active attack windows.
     const bool terminalFallback = g_sieMode.load() > 0 ||
@@ -1016,20 +878,12 @@ void SealEndIdleFallback(SealTickLocals& tl, double now, bool idleFire, bool& po
             firedHold, bursts);
     }
     if (idleFire && terminalFallback && !fire && firedHold <= 0) {
-        // TASK #145111: a native idle edge was learned above (native idle learn), on every end path; a predicted motion end (loop/hold)
-        // still gives the duration and last-hit time here, as before
-        if (nativeLearnSess != sess && censusComplete && sid && boundAt > 0 && SealTimingIdentityMatches(seal, sid) && g_afterHitSpedSess.load() != sess) {  // regression #143747, human #143437
-            const int ms = (int)((now - boundAt) * 1000.0), was = g_sealDurs.Get(sid);
-            Log("SealExitEndPct core %X: attack duration %d ms (bind -> idle edge, x1 %d ms, was %d)", sid, ms, g_sealDurs.Note(sid, ms, g_sealMul.load()), was);
-        }
-        if (nativeLearnSess != sess && censusComplete && sid && boundAt > 0 && SealTimingIdentityMatches(seal, sid) && SealLastHitUnsped(sess, lastClose))  // TASK #144038
-            SealLastHitNote(sid, lastClose, boundAt - sess, "idle edge");  // TASK #136328
         fire = true;
         Log("SealIdleEnd seal=%llX core %X: attack over (%s) %.3f s after the press, %d hit bursts this form - ending the form", (unsigned long long)seal, sid,
             g_sieWhy, now - sess, bursts);
     }
 }
-void SealEndCapSmoke(bool natural, double now, bool idleOnly, bool atOpen, bool& endHold, bool& fire) {
+void SealEndCapSmoke(bool natural, double now, bool idleOnly, bool atOpen, bool& fire) {
     auto& sess = g_sealEndSt.sess; auto& seal = g_sealEndSt.seal; auto& bursts = g_sealEndSt.bursts; auto& want = g_sealEndSt.want;
     auto& open = g_sealEndSt.open; auto& sid = g_sealEndSt.sid; auto& earlySess = g_sealEndSt.earlySess; auto& earlyN = g_sealEndSt.earlyN;
     auto& capLogged = g_sealEndSt.capLogged;  // human #58729: some cores (A9F39) keep their yokai out with an open burst - never hold the player past FormMaxSec
@@ -1037,7 +891,7 @@ void SealEndCapSmoke(bool natural, double now, bool idleOnly, bool atOpen, bool&
         fire = true;
         if (capLogged != sess) { capLogged = sess; Log("SealEndOnHit core %X: form cap %d s reached (burst %d %s, want %d) - ending the form", sid, g_formMaxSec.load(), bursts, open ? "open" : "closed", want); }
     }
-    if (!atOpen && !natural && !idleOnly && !endHold && earlySess != sess && g_ghostOn.load() > 0 && g_coverOn.load() > 0 && seal && want && SealExitCore(sid) &&
+    if (!atOpen && !natural && !idleOnly && earlySess != sess && g_ghostOn.load() > 0 && g_coverOn.load() > 0 && seal && want && SealExitCore(sid) &&
         ((open && bursts >= want) || fire || (g_exitSmokeAtMs.load() > 0 && now - sess >= g_exitSmokeAtMs.load() / 1000.0))) {
         earlySess = sess;
         earlyN = SealExitReplayQueue(seal, FkPlayer());
@@ -1061,7 +915,7 @@ void SealEndOnHitTick() {
     auto& bursts = g_sealEndSt.bursts; auto& want = g_sealEndSt.want;
     // human #146609 ('I want the speed up applying for sure'): with the live end on, want is 0 (no count ends the form), but a core whose
     // live state cannot prove its end (untimed hit row, open-ended last source: Yasha 5B402 C54 f65534, 2B9A8, 9B2ED, B0A08 on 11-28) only
-    // ended at its idle edge with no speed-up. speedWant keeps the data/learned count for FormAfterHitSpeed only; it never ends a form.
+    // ended at its idle edge with no speed-up. The speed-up has its own rule (SealHitsOut).
     // TASK #146322: the bound seal's per-action table (SdhLiveDone)
     const bool liveEnd = g_sealLiveEnd.load() > 0;
     auto& sdh = g_sealEndSt.sdh;  // TASK #135148/#135408: wanted burst count from game data (seal + every helper actor, pre-bind ones included)
@@ -1078,7 +932,7 @@ void SealEndOnHitTick() {
     auto& lastClose = g_sealEndSt.lastClose;  // human #60327: latest burst close this form (s after the press)
     auto& lastOpen = g_sealEndSt.lastOpen; auto& exitOpen = g_sealEndSt.exitOpen;  // actual observed open, including opens before the seal is bound
     // #108189: 0 no burst, 1 last burst from helper actors only, 2 the seal took part
-    // TASK #146170: thrown helpers that opened a burst this form; learned helper count  // #108262: burst owners this form, S = seal took part, H = helper only
+    // TASK #146170: thrown helpers that opened a burst this form  // #108262: burst owners this form, S = seal took part, H = helper only
     // #135408: fold one helper actor's own loaded action data into the wanted count, once per actor, only after the seal is bound.
     // TASK #140119: frame exit state (SdhEndFrameOf): seal seen in the last-burst action, left it before the frame (count fallback), reach time
     auto& efMissed = g_sealEndSt.efMissed;
@@ -1095,7 +949,7 @@ void SealEndOnHitTick() {
     if (SealEndBind(now, liveEnd)) return;
     if (seal && (g_fh4.seal != seal || !SealTimingIdentityMatches(seal, sid))) {
         censusComplete = false;
-        return; // reused/promoted actor cannot donate bursts or learning to this session
+        return; // reused/promoted actor cannot donate bursts to this session
     }
     // TASK #136981: spawn time of every source actor this press (the seal too), to tell body parts from thrown helpers below.
     auto& srcAt = g_sealEndSt.srcAt; auto& srcAtSess = g_sealEndSt.srcAtSess;
@@ -1112,20 +966,8 @@ void SealEndOnHitTick() {
     bool frameDue = false;
     SealEndFrameState(now, exitAtLastHitMs, efFrame, frameDue);
     const bool frameRule = efFrame >= 0 && !efMissed;
-    // TASK #135613: a count that is not a certain data count (sdh.fromData) is low-confidence: its hit-N exit waits for
-    // max(hit exit, bind + SealExitEndPct % of the core's attack duration); no duration known yet -> only the live end (idle / despawn).
-    const int endPct = g_exitEndPct.load();
-    const bool lowConf = endPct > 0 && seal && want > 0 && !sdh.fromData;
-    const int endDur = lowConf ? g_sealDurs.At(sid, g_sealMul.load()) : 0;
-    const int nowMs = (int)((now - sess) * 1000.0), boundMs = (int)((boundAt - sess) * 1000.0);
-    // TASK #138494: 3B1AB has no hit source, so the learned want (1) and the first full form's duration must not
-    // release EndPct at 80% on the next press (live 14:03 cut at 1.907 s, idle was 2.375 s). Hold for the yokai's own end.
-    const bool noHitSource = shapeOk && SdhNoHitSource(shape);
-    const int endAtMs = lowConf ? SdhLowConfExitMs(shapeOk, shape, endPct, nowMs, boundMs, endDur) : nowMs;
-    bool endHold = lowConf && (endAtMs < 0 || nowMs < endAtMs);
-    SealEndSettle(now, nowMs, endAtMs, endHold);
-    const bool idleFire = seal && g_sieFireSeal == seal && (!atOpen || !want || idleOnly || bursts < want || lowConf || frameRule);  // TASK #140119
-    SealEndEarlySmoke(natural, now, idleOnly, atOpen, endHold);
+    const bool idleFire = seal && g_sieFireSeal == seal && (!atOpen || !want || idleOnly || bursts < want || frameRule);  // TASK #140119
+    SealEndEarlySmoke(natural, now, idleOnly, atOpen);
     bool poolOk = ReadColliderPool(pool);
     if (!poolOk) censusComplete = false;
     if (!poolOk && !idleFire) return;
@@ -1150,9 +992,7 @@ void SealEndOnHitTick() {
     const bool newSource = std::any_of(freshActors.begin(),freshActors.end(),[&](const auto& a){return a.second>0 && !clusterOwners.count(a.first);});
     // TASK #139948 (45FF/3A6A2 data 2, E631/72FA data 4): a hit window that opens again after it fully closed is the game's next
     // window even inside the 150 ms same-source merge; only while the count still expects more, so it can never pass the count.
-    // TASK #141682: "expects more" = the CERTAIN game-data window count (seal + joined helpers), never the learned count alone. A learned
-    // count can be above the data (5129B Ibaraki: data 1 window, learned 2-3: its 2nd hit is the seal after a helper whose objects split
-    // 117 ms apart, #82280), so splitting that merge on the learned count counted the helper twice and ended the form before the real hit.
+    // TASK #141682: "expects more" = the certain game-data window count (seal + joined helpers).
     const int dataWindows = sdh.fromData ? sdh.sealData + sdh.helperData : 0;
     const bool reopen = poolOk && fresh && !open && bursts > 0 && want > bursts && dataWindows > bursts;
     const bool newCluster = poolOk && fresh && (now >= lastNew + 0.150 || newSource || reopen);
@@ -1180,8 +1020,7 @@ void SealEndOnHitTick() {
                          now - sess >= exitOpen + exitAtLastHitMs / 1000.0;
     if (openDue) fire = true;
     if (frameDue) fire = true;  // TASK #140119
-    SealEndHoldLowConf(now, endPct, endDur, boundMs, endAtMs, endHold, fire);
-    SealEndAfterShot(now, idleOnly, frameRule, lowConf, noHitSource, fire);
+    SealEndAfterShot(now, idleOnly, frameRule, fire);
     // TASK #141441 (human #141298/#141299): 0 ms turn-back for every core, read from game state, no per-core rows or timers.
     // The form ends on the tick where (1) the seal's own action data has nothing left to let out (SdhSealSourcesDone: in the chain's last
     // source action past its last hitbox end / spawn frame, chain fully mapped), (2) no hit collider of the press is open (seal + every
@@ -1193,35 +1032,26 @@ void SealEndOnHitTick() {
     // after its hitbox closed) must not stop the 0 ms proof from being checked: before, '!fire' skipped it on every held tick.
     const bool minHeld = fire && now - sess < g_sealEndMinMs.load() / 1000.0;
     SealEndZeroMap(tl, now, idleOnly, fire, minHeld);
-    SealEndZeroRule(now, liveEnd, idleOnly, lowConf, poolOk, n, minHeld, fire, zeroFire);
-    // TASK #146322 (human #146279/#146317): the form ends from the seal's live state, no hit count and nothing learned (SdhLiveDone,
+    SealEndZeroRule(now, liveEnd, idleOnly, poolOk, n, minHeld, fire, zeroFire);
+    // TASK #146322 (human #146279/#146317): the form ends from the seal's live state, no hit count (SdhLiveDone,
     // seal_data_hits.h): the seal is past the last hit source frame of the action it plays, nothing is reserved / cached / overlaid, and no
     // transition that can still fire (mid-move window not behind the frame, end-of-move pick, finish link) leads to an action that can hit.
     // Its own hit objects must be closed, and so must those of every body part that hit this form. Thrown helpers (spawned after the bind,
     // Kasha's cart) need nothing: their spawn frame is a source frame, so they are out once the seal is past it, and they stay visible.
     // TASK #147156 / #147337: a fired projectile / effect object blocks only while its row can still hit (actorFiredLive); one with no hit
     // left (no damage, hit cap reached, no hit record, not an attack shape) outlives the form like a thrown helper (actorFired).
-    SealEndLiveEnd(tl, now, liveEnd, idleOnly, poolOk, firedCanHit, lastThrown, fire, zeroFire);
-    // TASK #145111 (human #145066/#145106, first try slower than the second): the game's own idle edge (act->idle 0x1) is the attack's
-    // end on EVERY exit path, so it teaches this core's hit count once per form right here. Before, the count was learned only inside the
-    // idle fallback below: skipped when SealExitZero/last-hit had already fired that tick (ADC1B Demon of Pride, 9 bursts, never learned)
-    // The count still needs every window closed and an empty pool here (an idle signal over open colliders is no completion evidence,
-    // #81956); a core whose last hitbox is still open at the idle edge (9B2ED Koroka, 78F80 Waira, BEF02 Hiruko, 4084E Lesser Umi-bozu:
-    // 0 learned on use 2) learns from SealTailHits at the seal's own despawn instead (TASK #145111 there).
-    // 13-core run 11-28 10:35 am EST (sc-survey-firsttry3-145066): want=0 on both uses for those cores.
-    SealEndNativeLearn(now, poolOk, n, fire);
+    SealEndLiveEnd(tl, now, liveEnd, idleOnly, poolOk, fire, zeroFire);
     if (helperDue && !fire) { fire = true; Log("SealExitOnHelper core %X: ending the form %.3f s after the press (burst %d)", sid, now - sess, bursts); }
-    // human #58806: core 30744 has colliders at bind (1 learned burst) and ended 0.05 s in; no form ends on hits before SealEndMinMs
+    // human #58806: core 30744 has colliders at bind (1 burst) and ended 0.05 s in; no form ends on hits before SealEndMinMs
     // TASK #141441: a SealExitZero end is proven by the seal's own action frame (past its last hitbox / spawn), not by a bind-time collider
     if (fire && !zeroFire && now - sess < g_sealEndMinMs.load() / 1000.0) fire = false;
-    if (idleOnly) fire = false;  // SealIdleEnd=1: hit ends off (the bursts are still counted and learned)
+    if (idleOnly) fire = false;  // SealIdleEnd=1: hit ends off (the bursts are still counted)
     SealEndIdleFallback(tl, now, idleFire, poolOk, fire);
-    SealEndCapSmoke(natural, now, idleOnly, atOpen, endHold, fire);
+    SealEndCapSmoke(natural, now, idleOnly, atOpen, fire);
     if (!fire) return;
     SealEndFire(now, idleOnly, exitAtLastHitMs, frameDue, atkOnly, helperDue, openDue);
 }
 // #82379: natural despawn uses the same smoke/hide/reveal order before player restore.
-// Keep the terminal reason seal-despawn so the complete-run learner can correct a stale high count.
 bool NativeSealExitReady(uint64_t seal, double captureAt, uint64_t player) {
     static uint64_t doneSeal = 0; static double doneCapture = -100, revealAt = 0;
     if (!seal || !player) return true;
@@ -1562,6 +1392,7 @@ void SealLifeTick() {
     DebugHoldSealTick();
     FormCapTick();
     SealIdleEndTick();  // human #61026: before SealEndOnHitTick, which runs the ghost exit it asks for
+    SpTick(Now());  // [SecondPress]
     SealEndOnHitTick();
     if (g_sieMode.load() <= 0) SealEndOnIdleTick();  // SealIdleEnd on: no 681E9C despawn at the idle edge, the ghost exit runs instead
     if (g_sdHeld && (g_sdHeld != g_fs0CapChr.load() || Now() - g_fs0CapT >= g_slKeepSec)) SealDeferRelease(g_sdHeld != g_fs0CapChr.load() ? "capture-change" : "deadline");

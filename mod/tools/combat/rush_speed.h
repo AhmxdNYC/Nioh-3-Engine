@@ -200,8 +200,12 @@ static inline int N3RushStep(const N3RushCfg* c, N3RushState* s, uint64_t now, i
 }
 // The boss's Ki (N3RushCfg.kiPct): what it got back by itself since the last look, once more by the % above 100. last / cur / max as the
 // game has them, ceil = the most it may have now. Returns the Ki to write, -1 = nothing to do. A big jump (a refill, a new boss) is not regen.
+// Only so much of it: with the hits divided by 250 % as well, his Ki coming back 2.5 times as fast would make it more than three times as tough as at 150 % (27 December: at 150 % he got back about 0.54 % of it in a second,
+// 66 breaks in 56 minutes), so above 150 % only the hits count less.
+#define N3RUSH_KI_GIVE_MAX 150
 static inline float N3RushKiGive(float last, float cur, float max, float ceil, int pct) {
     if (pct <= 100 || !(cur > 0.0f) || !(max > 0.0f) || max > 100000.0f || !(cur > last) || cur - last > max * 0.05f) return -1.0f;
+    if (pct > N3RUSH_KI_GIVE_MAX) pct = N3RUSH_KI_GIVE_MAX;
     float v = cur + (cur - last) * (float)(pct - 100) / 100.0f;
     if (v > ceil) v = ceil;
     return v > cur ? v : -1.0f;
@@ -241,13 +245,15 @@ static inline uint64_t N3RushHpRescale(uint64_t cur, uint64_t oldMax, uint64_t n
 }
 // test13 arena level compensation (the HP fix, never a cut to the player): the game puts the spawned max HP back at the first
 // hit (test11 02:38:41.590 -> 02:38:43.619), so the boss takes proportionally more damage instead: its effective HP = base-game max x
-// hpPct. pct = spawnMax / (homeMax x hpPct) in %, rounded; 100 when the base-game HP is not known; never below 100 (no player cut), at
-// most 1000. Yamagata 39165 in REA75 vs 13515 at home: 290 % at health 100 %, 273 % at 106 %.
+// hpPct. pct = spawnMax / (homeMax x hpPct) in %, rounded; with the base-game HP not known the spawned HP is the base. Below
+// 100, a cut of the player's hits, only when hpPct itself is over 100: a player set that in Custom, every named difficulty is at 100 or under. At most 1000. Yamagata 39165 in REA75 vs 13515 at home: 290 % at health 100 %, 273 % at 106 %.
 static inline int N3RushArenaCompPct(uint64_t spawnMax, uint64_t homeMax, int hpPct) {
-    if (!homeMax || !spawnMax) return 100;
+    const int own = hpPct > 0 ? (10000 + hpPct / 2) / hpPct : 100, least = hpPct > 100 ? own : 100;
+    if (!spawnMax) return 100;
+    if (!homeMax) return own;
     const uint64_t want = N3RushHpTarget(spawnMax, homeMax, hpPct);
     const uint64_t c = (spawnMax * 100 + want / 2) / want;
-    return c < 100 ? 100 : c > 1000 ? 1000 : (int)c;
+    return c < (uint64_t)least ? least : c > 1000 ? 1000 : (int)c;
 }
 // test14 (test13's log said Yoritomo 45692 -> 517120 HP at level 77 -> 91, 03:21:58.864; that was a log format bug, the game had 51712:
 // rush_reallevel_calc.h, which is now the real fix; this prediction is its sanity check and the fallback compensation). The base-game HP

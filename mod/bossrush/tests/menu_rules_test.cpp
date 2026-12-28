@@ -68,8 +68,8 @@ int main() {
     CHECK(!prov.empty() && !mani.empty() && !tcl.empty());
     for (const char* gone : {"page.Training", "Nioh3Training.dll", "Train here", "Train in this arena", "N3_TRAINING_SVC", "N3TRIP_TRAINING"})
         for (const std::string* s : {&rem, &mainc, &ui, &prov, &tcl}) CHECK(s->find(gone) == std::string::npos);
-    CHECK(Count(mani, "Training") == 1 && mani.find("\nCategory=Bosses & Training") != std::string::npos);  // only the heading it is listed under
-    CHECK(Count(rem, "N3CTX_MATCH_HELD") == 1 && Count(rem, "N3CTX_FIGHT_HELD") >= 1);
+    CHECK(Count(mani, "Training") == 0 && mani.find("\nCategory=Modes") != std::string::npos);
+    CHECK(Count(rem, "match_held_set") >= 1 && Count(rem, "fight_held_on") >= 1);
     // M1: the settings rows are re-read at every open (a Mod Forge edit is never written back over)
     CHECK(rem.find("if (g_configSaveState.load() != 1 && !g_configSavePending) UiSettingsPrepare();") != std::string::npos);
     CHECK(rem.find("st.Reload(kConfigSettings, IniPath())") != std::string::npos && rem.find("if (st && st != g_configStamp) {") != std::string::npos);  // B4 API + ini watch

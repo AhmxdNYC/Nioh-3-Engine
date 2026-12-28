@@ -27,7 +27,9 @@ enum {
     N3MU_F_CHANGED = 4,    // differs from its default
     N3MU_F_CHILD = 8,      // inside the open group above it
     N3MU_F_DIM = 16,       // off: dimmed label, still selectable
-    N3MU_F_SWATCH = 32     // a CHOICE row that picks a colour: `on` = 0x00RRGGBB. A tool that does not know it draws the row without
+    N3MU_F_SWATCH = 32,    // a CHOICE row that picks a colour: `on` = 0x00RRGGBB. A tool that does not know it draws the row without
+    N3MU_F_GROUP_SW = 64,  // a GROUP row also shows a clickable pill switch on the right (N3MU_HIT_GROUP_SW)
+    N3MU_F_GROUP_ON = 128  // the GROUP pill switch state (1 = on, 0 = off)
 };
 typedef struct N3MenuRow {
     int32_t id;            // the owner's id, comes back in hit boxes
@@ -88,7 +90,8 @@ typedef struct N3MenuView {
 enum { N3MU_HIT_TAB = 1, N3MU_HIT_ROW = 2, N3MU_HIT_LESS = 3, N3MU_HIT_MORE = 4, N3MU_HIT_SLIDER = 5, N3MU_HIT_SCROLL = 6,
        N3MU_HIT_BUTTON = 7,
        N3MU_HIT_KEY = 8,     // a key of the on-screen keyboard
-       N3MU_HIT_THUMB = 9 }; // the part of the scroll bar that is dragged, on top of N3MU_HIT_SCROLL (the whole bar)
+       N3MU_HIT_THUMB = 9,   // the part of the scroll bar that is dragged, on top of N3MU_HIT_SCROLL (the whole bar)
+       N3MU_HIT_GROUP_SW = 10 }; // the pill switch on the right of a GROUP row (toggles the whole group without expanding)
 typedef struct N3MenuHit { int32_t what, id; float x, y, w, h; } N3MenuHit;   // screen pixels; later boxes are on top
 
 typedef struct N3MenuPicture {

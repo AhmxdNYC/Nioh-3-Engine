@@ -480,6 +480,13 @@ static void CmdSpirit(const char* line, const char* arg, char* reply, size_t n) 
     if (!strcmp(arg, "scstate")) { CmdSpiritScState(line, reply, n); return; }
     if (!strcmp(arg, "sccat")) { CmdSpiritScCat(line, reply, n); return; }
     if (!strcmp(arg, "scequipitem")) { CmdSpiritScEquipItem(line, reply, n); return; }
+    if (!strcmp(arg, "spcheck")) {  // spirit spcheck <0 no press | 1 Samurai | 2 Ninja>: one use of the left core with the second press, checked
+        const char* q = strstr(line, "spcheck"); int mode = -1;
+        if (!q || sscanf_s(q + 7, "%d", &mode) != 1 || mode < 0 || mode > 2) { snprintf(reply, n, "error spirit spcheck <0|1|2> in-session"); return; }
+        const bool in = strstr(q, "in-session") != nullptr;  // the script says so after it asked: no mod looks another one up for this
+        bosslog::SecondPressTest(mode, in, reply, n);
+        return;
+    }
     if (!strcmp(arg, "scequip")) { CmdSpiritScEquip(line, reply, n); return; }
     if (!strcmp(arg, "formkey")) {  // spirit formkey on [hex X]|off|status : log the summon body key, then one SetForm with that key (pc/soulcore-formkey)
         bosslog::FormKeyCmd(line, reply, n);

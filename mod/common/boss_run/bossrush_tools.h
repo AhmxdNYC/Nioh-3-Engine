@@ -77,17 +77,19 @@ const char* RushToolsWhy() {
     return nullptr;
 }
 
-// ---- the player's assists (Core ctx, shared/assist_ctx.h; records only) ----
-// the Practice stat ids (practice/practice_stats.h PS_*, the ctx key's number; checked by bossrush/tests/boss_rush_test.cpp)
+// ---- the player's assists (Bosses tool v8 snapshot, shared/abi/bosses_abi.h; records only) ----
+// the Practice stat ids (practice/practice_stats.h PS_*; checked by bossrush/tests/boss_rush_test.cpp)
 enum { kPsInfKi = 0, kPsDmgDealt = 1, kPsDmgTaken = 2, kPsBossKiDrain = 3, kPsBossSpeed = 4, kPsInfNin = 5, kPsPlayerSpeed = 6, kPsKiDealt = 8,
        kPsOneHitKi = 9, kPsHoldKi = 11, kPsKiFloor = 16, kPsInfSoul = 35 };
-bool AssistFresh() {  // a publisher refreshed the keys lately
-    if (!NIOH3_CORE_HAS_V4(g_core)) return false;
-    const int64_t beat = g_core->ctx_get(N3_ASSIST_BEAT, 0);
-    return beat > 0 && (int64_t)GetTickCount64() - beat < N3_ASSIST_FRESH_MS;
+bool AssistFresh() {  // a publisher refreshed the snapshot lately
+    return g_bosses && N3_SVC_HAS(g_bosses, N3BossesApi, assist_fresh) && g_bosses->assist_fresh && g_bosses->assist_fresh() != 0;
 }
-int AssistGet(const char* key) { return AssistFresh() ? (int)g_core->ctx_get(key, -1) : -1; }
-int CantDieGet() { return AssistGet(N3_ASSIST_CANT_DIE); }  // -1 = none published
+bool AssistSnap(N3BossAssist* out) {
+    if (!g_bosses || !N3_SVC_HAS(g_bosses, N3BossesApi, assist_get) || !g_bosses->assist_get) return false;
+    out->size = sizeof *out;
+    return g_bosses->assist_get(out) != 0;
+}
+int CantDieGet() { N3BossAssist a; return AssistSnap(&a) ? a.cant_die : -1; }  // -1 = none published
 bool PstAvailable() { return AssistFresh(); }
-int PstGet(int what) { char k[48]; snprintf(k, sizeof k, N3_ASSIST_PS_FMT, what); return AssistGet(k); }
-int FreezeState() { return AssistGet(N3_ASSIST_FREEZE); }  // < 0 = none, else bit 0 = frozen
+int PstGet(int what) { N3BossAssist a; return what >= 0 && what < N3_BOSSES_ASSIST_PS_MAX && AssistSnap(&a) ? a.ps[what] : -1; }
+int FreezeState() { N3BossAssist a; return AssistSnap(&a) ? a.freeze : -1; }  // < 0 = none, else bit 0 = frozen

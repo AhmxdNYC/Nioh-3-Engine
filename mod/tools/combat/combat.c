@@ -78,7 +78,7 @@ static int CbActive(void) { return g_cb_refs > 0; }
 #include "../../shared/n3abort.h"
 
 // ---- the service ----
-static uint32_t CbCapsNow(void) { return (uint32_t)g_cb_caps | (g_ea_state == 1 ? N3CB_CAP_DECIDE : 0); }
+static uint32_t CbCapsNow(void) { return (uint32_t)g_cb_caps | N3CB_CAP_FEEL | (g_ea_state == 1 ? N3CB_CAP_DECIDE : 0); }
 // The game's code is SteamStub-encrypted until it starts: no site is resolved (Grva caches a miss for good) before CbReadyThread saw
 // it decrypted. A want that comes earlier is kept and installed right after.
 
@@ -156,7 +156,7 @@ static void CbIniRead(const char* ini) {
     if (InterlockedExchange(&g_kb_fast, v) != v) Log("COMBAT Ki bar: KiBarFastWalk %ld", v);
 }
 static IniWatch g_cb_ini = {.read = CbIniRead, .every = 250};
-static void CbIniWork(void) { IniWatchPoll(&g_cb_ini); }
+static void CbIniWork(void) { IniWatchPoll(&g_cb_ini); CbTuneWork(); }
 static void CbTickFn(void* ctx) { (void)ctx; LogAlsoHere(); __try { CbRunTick(); CbRushTick(); CbBossListTick(GetTickCount()); } __except (EXCEPTION_EXECUTE_HANDLER) { static int once; if (!once++) Log("COMBAT tick exception %08lX", GetExceptionCode()); } }
 
 static DWORD WINAPI CbReadyThread(LPVOID p) {
@@ -196,7 +196,7 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID x) {
         GetModuleFileNameA(h, g_dir, sizeof g_dir);
         { char* s = strrchr(g_dir, '\\'); if (s) *s = 0; }
         LogStart();
-        { char ini[MAX_PATH]; snprintf(ini, sizeof ini, "%s\\Nioh3Combat.ini", g_dir); IniWatchFile(&g_cb_ini, ini); LogAlso(CbIniWork); }
+        { char ini[MAX_PATH]; snprintf(ini, sizeof ini, "%s\\Nioh3Combat.ini", g_dir); IniWatchFile(&g_cb_ini, ini); LogAlso(CbIniWork); snprintf(ini, sizeof ini, "%s\\Nioh3Combat_tune.txt", g_dir); IniWatchFile(&g_tune_ini, ini); }
         g_gr_mod = "Combat";
         GrInit(B, Log);
         Log("Nioh3Combat loaded, base %p, folder %s", (void*)B, g_dir);

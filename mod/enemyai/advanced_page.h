@@ -46,7 +46,7 @@ static int32_t AdvReset(int32_t page) {
     (void)page;
     for (int i = 0; i < 5; ++i) if (g_adv.get(kAdvReset[i].sec, kAdvReset[i].key, kAdvReset[i].def) != kAdvReset[i].def) g_adv.put(kAdvReset[i].sec, kAdvReset[i].key, kAdvReset[i].def ? "100" : "0");
     return 0; }
-static const N3ResetOwner kAdvOwner = {sizeof kAdvOwner, 0, "EnemyAI", "Enemy AI", "Your world code stays.", AdvDiffer, AdvReset, NULL};
+static const N3ResetOwner kAdvOwner = {sizeof kAdvOwner, 0, "EnemyAI", "Enemy Encounters", "Your world code stays.", AdvDiffer, AdvReset, NULL};
 static void AdvFlip(const char* sec, const char* key, uint32_t a) { const int v = g_adv.get(sec, key, 0) != 0; g_adv.put(sec, key, (a == N3PG_LEFT ? 0 : a == N3PG_RIGHT ? 1 : !v) ? "1" : "0"); }
 static void AdvAct(N3Pk* k, int page, int id, uint32_t a) {
     const int smart = AdvSmart(); (void)page;

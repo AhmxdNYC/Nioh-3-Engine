@@ -1,0 +1,34 @@
+{
+ "title": "The game's own \"FPS dynamic adjustment\" costs almost a third of the frames",
+ "conditions": "PC, stock game, 120 fps cap, nothing else changed, October 2026. One run with it on, two with it off. This is a game setting: the mod only warns about it.",
+ "source": "docs/BENCHMARKS.md section (b)",
+ "cols": 1,
+ "panels": [
+  {
+   "title": "Average fps",
+   "unit": "fps",
+   "mark": "dot",
+   "lim": [
+    0,
+    120
+   ],
+   "rows": [
+    {
+     "label": "Setting on",
+     "values": [
+      74.7
+     ],
+     "role": "base"
+    },
+    {
+     "label": "Setting off",
+     "values": [
+      107.8,
+      109.1
+     ],
+     "role": "change"
+    }
+   ]
+  }
+ ]
+}

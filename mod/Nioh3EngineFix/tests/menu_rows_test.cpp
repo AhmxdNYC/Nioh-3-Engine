@@ -23,7 +23,7 @@ const N3SectionProvider kTable = {N3_SVC_HDR(N3SectionProvider, N3_SECTIONS_VERS
 int main() {
     using namespace menu;
     g_disabled = 0; g_rematchSession = 0; g_cfg.layout = 0;
-    for (int i = 0; i < kConfigN; ++i)  // QoL & Visuals and HUD & Meters: their tabs are there
+    for (int i = 0; i < kConfigN; ++i)  // QoL & Visuals and Overlays: their tabs are there
         if (!strcmp(kConfigSettings[i].key, "GameMenuRepeat") || !strcmp(kConfigSettings[i].key, "InputDisplay")) g_configValues.values[(size_t)i].text = "1";
     CHECK(host_fixture::Core() && CoreApi()->svc_publish("section.EngineFix.Game.EngineFix", N3_SECTIONS_VERSION, &places_up::kTable, (uint32_t)sizeof places_up::kTable, "EngineFix") == 1);
     Open("rows");
@@ -57,8 +57,13 @@ int main() {
     int bad = 0;
     for (const Case& c : kCases) {
         bool has = c.legacy >= 0 && ids.count(c.legacy);
-        for (int i = 0; !has && i < kPlaceN; ++i)
-            has = !strcmp(catplace::kRows[i].section, c.section) && !strcmp(catplace::kRows[i].key, c.key) && ids.count(kSettingRow + i);
+        for (int i = 0; !has && i < kConfigN; ++i)
+            has = !strcmp(kConfigSettings[i].section, c.section) && !strcmp(kConfigSettings[i].key, c.key) && ids.count(kSettingRow + i);
+        if (!has) {
+            const int slot = optpage::PlaceSlot(c.section, c.key);
+            has = slot >= 0 && ids.count(kOptPlaceFirst + slot);
+        }
+        if (!has && !strcmp(c.section, "Debug") && !strcmp(c.key, "AssetLog")) has = ids.count(kAssetLogRow) != 0;
         for (const secs::OwnedId* o = secs::kOwnedIds; !has && o->section; ++o)
             has = !strcmp(o->section, c.section) && !strcmp(o->key, c.key) && ids.count(o->id);
         for (const secs::PlaceName& p : secs::kPlaces) has = has || (!strcmp(p.name, c.key) && ids.count(p.id));

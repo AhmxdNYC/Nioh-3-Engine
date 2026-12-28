@@ -289,6 +289,98 @@ class ActivityUnitTests(unittest.TestCase):
             srv.shutdown()
             srv.server_close()
 
+    def test_setup_x64_does_not_steal_worktree_from_target(self):
+        wts = [
+            {"name": "nioh3-engine", "branch": "deepseek/perf-drafts-93389-ds0", "path": "C:/Users/Dev/nioh3-engine", "modules": []},
+            {"name": "try173", "branch": "try/173", "path": "C:/nioh3-wt-c/try173", "modules": ["Roguelike"]},
+        ]
+        cmd = 'cmd /c "call "C:\\Users\\Dev\\nioh3-engine\\tools\\msvc\\setup_x64.bat" >nul && call "C:\\nioh3-wt-c\\try173\\mod\\roguelike\\build.bat""'
+        cl = activity.classify_process(901, "cmd.exe", cmd, wts, MODULES, 5.0)
+        self.assertIsNotNone(cl)
+        self.assertEqual(cl["worktree"], "try173")
+        self.assertEqual(cl["branch"], "try/173")
+        self.assertEqual(cl["module"], "Roguelike")
+
+    def test_detect_agent_from_parent_chain(self):
+        wts = [{"name": "try173", "branch": "try/173", "path": "C:/nioh3-wt-c/try173", "modules": ["Menu"]}]
+        raw = [
+            {"pid": 10, "ppid": 1, "name": "language_server_windows_x64.exe", "exe": "C:/Antigravity/language_server_windows_x64.exe", "cmd": "language_server --gemini", "age": 300.0},
+            {"pid": 20, "ppid": 10, "name": "powershell.exe", "exe": "C:/Windows/System32/powershell.exe", "cmd": "powershell build", "age": 20.0},
+            {"pid": 30, "ppid": 20, "name": "cmd.exe", "exe": "C:/Windows/System32/cmd.exe", "cmd": 'cmd /c "C:\\nioh3-wt-c\\try173\\mod\\tools\\menu\\build.bat"', "age": 10.0},
+        ]
+        jobs = activity.find_jobs(raw, wts, MODULES)
+        self.assertEqual(len(jobs), 1)
+        self.assertEqual(jobs[0]["agent"], "Gemini")
+        snap = activity.build_snapshot([dict(wts[0], phase="idle", files=[], rebuilt=[], last_commit="x", last_commit_age_s=60.0, latest_age_s=60.0)], jobs, [], MODULES, time.time())
+        self.assertEqual(snap["workers"][0]["agent"], "Gemini")
+
+    def test_compute_worker_impact_task_vs_summary(self):
+        now = time.time()
+        links = [
+            {"from": "CombatFlow", "to": "Menu", "kind": "service", "name": "menustate", "state": "declared"},
+            {"from": "Roguelike", "to": "Menu", "kind": "service", "name": "menustate", "state": "declared"},
+        ]
+        # Cross-layer: touches Menu (Tool) and ModForge (Mod Manager); Menu rebuilt, ModForge still needs rebuild
+        w = {
+            "name": "neon-no-hardcode", "branch": "feat/neon-no-hardcode", "path": "D:/wt/neon", "phase": "editing",
+            "agent": "Gemini", "modules": ["Menu", "ModForge"], "file_count": 2,
+            "files": [
+                {"file": "mod/tools/menu/menu.cpp", "code": "M", "module": "Menu", "at": "19:00:00", "age_s": 120.0},
+                {"file": "launcher/forge-core/Settings.cs", "code": "M", "module": "ModForge", "at": "19:01:55", "age_s": 5.0},
+            ],
+            "rebuilt": [{"name": "Nioh3Menu.dll", "file": "mod/tools/menu/build/Nioh3Menu.dll", "module": "Menu", "at": "19:01:30", "age_s": 30.0, "kb": 1895.0}],
+            "last_commit": "Remove hardcoded lists", "last_commit_age_s": 60.0, "latest_age_s": 5.0,
+        }
+        snap = activity.build_snapshot([w], [], [], MODULES, now, links=links)
+        imp = snap["workers"][0]["impact"]
+        self.assertEqual(imp["task"]["agent"], "Gemini")
+        self.assertIn("Remove hardcoded lists", imp["task"]["title"])
+        self.assertEqual(imp["touched"]["count"], 2)
+        self.assertIn("Tools", imp["touched"]["layers"])
+        self.assertIn("Mod Manager", imp["touched"]["layers"])
+        self.assertEqual([r["name"] for r in imp["compiled"]["rebuilt"]], ["Nioh3Menu.dll"])
+        self.assertEqual(imp["compiled"]["needs_rebuild"], ["ModForge"])
+        self.assertEqual(set(imp["affected"]["downstream"]), {"CombatFlow", "Roguelike"})
+        self.assertEqual(imp["affected"]["scope"], "Cross-layer")
+        self.assertGreaterEqual(len(snap["summary"]["impacts"]), 1)
+
+    def test_independence_stack_reads_real_repo(self):
+        repo = Path(__file__).resolve().parents[3]
+        fake_cur = type("C", (), {
+            "modules": {
+                "A": {"manifest": "mod/a/manifest.ini", "role": "mod"},
+                "Menu": {"manifest": "mod/tools/menu/manifest.ini", "role": "tool", "folder": "mod/tools/menu"},
+                "Reports": {"manifest": "mod/tools/reports/manifest.ini", "role": "tool", "folder": "mod/tools/reports"},
+            },
+            "links": [{"from": "ModCombos", "to": "core", "kind": "service", "name": "combos"}],
+        })()
+        st = server.build_independence_stack(repo, fake_cur)
+        app_titles = [x["title"] for x in st["apps"]]
+        con_titles = [x["title"] for x in st["contracts"]]
+        self.assertIn("Installer / Setup", app_titles)
+        self.assertIn("Updater", app_titles)
+        self.assertIn("Mod Discovery & Import", app_titles)
+        self.assertIn("Loader & Clash Fix", app_titles)
+        self.assertIn("Settings, Hotkeys & Presets", app_titles)
+        self.assertIn("Report Bundler", app_titles)
+        self.assertIn("Mod Forge & Linux Shrine", app_titles)
+        self.assertIn("Manifests", con_titles)
+        self.assertIn("Settings & Switches", con_titles)
+        self.assertIn("Shared ABI", con_titles)
+        self.assertIn("Guards & Fastrel", con_titles)
+        self.assertEqual(st["combo_hub"], "ModCombos")
+        self.assertIn("Menu", st["tool_groups"]["menu"])
+        self.assertIn("Reports", st["tool_groups"]["reports"])
+
+    def test_offline_menu_tests_map_to_menu_not_enginefix(self):
+        self.assertEqual(activity.map_path_to_module("mod/Nioh3EngineFix/tests/menu_look_test.cpp", MODULES), "Menu")
+        self.assertEqual(activity.map_path_to_module("mod/Nioh3EngineFix/tests/run_menu_tabbar_test.py", MODULES), "Menu")
+        self.assertEqual(activity.map_path_to_module("mod/Nioh3EngineFix/src/main.cpp", MODULES), "EngineFix")
+        self.assertEqual(
+            activity.format_proc_label("python.exe", "py -3 mod/Nioh3EngineFix/tests/run_menu_look_test.py", "testing"),
+            "Offline menu test (menu_look_test)",
+        )
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

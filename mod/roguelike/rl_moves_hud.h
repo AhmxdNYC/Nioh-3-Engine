@@ -22,15 +22,21 @@ void RlMovesShow(const rl::MvPic& p, const RlCfg& c) {  // movesX: the left edge
     s.W = r.right; s.H = r.bottom; s.scale = c.movesScale; s.look = c.movesLook;
 }
 void RlMovesTick(uint64_t now) {
-    const RlCfg c = RlCfgGet(); static RlMoves m; static rl::MvPic p;
+    const RlCfg c = RlCfgGet(); static RlMoves m; static rl::MvPic p; static uint64_t last = 0; rl::LearnQ& learn = g_rl.learn;
+    const int ms = last && now > last && now - last < 1000 ? (int)(now - last) : 0; last = now;
     const bool want = c.moves && g_rl.state == kRlFight && !g_pkUp && RlCanDraw() && g_ports.kit.moves;
     if (want && g_ports.kit.movesFind) { static bool looked; if (!looked) { looked = true; g_ports.kit.movesFind(); } }
     InterlockedExchange(&g_rlMovesWant, want);
     N3World w; if (want) N3WorldRead(&w);
     if (!want || !w.player || w.loading || w.paused || (N3_SVC_HAS(g_menuState, N3MenuStateApi, overlay_hide) && g_menuState->overlay_hide && g_menuState->overlay_hide())) { RlMovesHide(); return; }  // our own menu may stand beside it: there he sets its place
-    AcquireSRWLockShared(&g_rlMovesLock); m = g_rlMoves; ReleaseSRWLockShared(&g_rlMovesLock);
+    AcquireSRWLockExclusive(&g_rlMovesLock);
+    m = g_rlMoves; m.n.flow = g_rlDoing.flow; m.n.doing = g_rlDoing.doing;
+    for (int i = 0; i < g_rlDoing.n; ++i) rl::LearnUsed(learn, g_rlDoing.ev[i].art, g_rlDoing.ev[i].hit);
+    g_rlDoing.n = 0;
+    ReleaseSRWLockExclusive(&g_rlMovesLock);
     if (!m.ok || now - m.at > 1000) { RlMovesHide(); return; }  // the game thread stands still: a loading screen
     rl::MvCompose(m.n, &p);
-    if (!p.n) { RlMovesHide(); return; }
+    rl::LearnLine(learn, m.n, rl::LearnStep(learn, m.n, ms), &p);
+    if (!p.n && !p.big.n) { RlMovesHide(); return; }
     RlMovesShow(p, c);
 }

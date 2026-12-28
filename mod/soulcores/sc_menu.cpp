@@ -99,6 +99,7 @@ constexpr int uSoulCores = 963;  // the root page (Boss Rematch's sub page id, k
 constexpr int kItBack = -70;
 constexpr int kItCc = 0xF4202;  // human 2026-12-10 / TASK #197465: crouch cancel trainer row ([CrouchCancel] On)
 constexpr int kItDmg = 0xF4203;  // + SCD_SUMMON / SCD_FORM: soul core damage in % (soul_damage_game.h)
+constexpr int kItSp = 0xF4205;  // second press of a transformation core ([SecondPress] On)
 bool IsDmg(int item) { return item == kItDmg + SCD_SUMMON || item == kItDmg + SCD_FORM; }
 
 int Items(int* out, int cap) {
@@ -112,6 +113,7 @@ int Items(int* out, int cap) {
         ScEqAddRows(add);  // human #129277: Equip core slot / Equip core. Which cores, what they do, then the trainer, and the overlay's look last
         add(kItScForms);  // human #61869: Soul core transformations ON / OFF
         SctAddCoreRows(add);  // human #81220: per-core transformation ON / OFF
+        add(kItSp);  // second press, right under what the cores do
         add(kItDmg + SCD_SUMMON); add(kItDmg + SCD_FORM);
         SctAddHubRow(add);  // Soul core tuning
         add(kItCc);  // crouch cancel trainer: wholly Soul Cores' (S25 user ruling), with or without Training
@@ -142,6 +144,12 @@ void CcToggle(int dir) {
     snprintf(g_msg, 256, "%s", on ? "Crouch cancel ON: throw a Summoning Seal, crouch to cancel it, then attack. The panel shows how many frames from the crouch to the attack (fewer is better). Saved."
                                   : "Crouch cancel OFF: no panel. Saved.");
 }
+void SpToggle(int dir) {
+    const bool on = dir > 0 ? true : dir < 0 ? false : !bosslog::SecondPressOn();
+    bosslog::SecondPressSet(on);
+    snprintf(g_msg, 256, "%s", on ? "Second press ON: transform, then press the same button again while the yokai glows. Samurai: a harder last hit. Ninja: you jump out. Saved."
+                                  : "Second press OFF: transformations work as before. Saved.");
+}
 void DmgSet(int which, int pct) {
     const int v = ScDmgSet(which, pct);
     if (ScDmgState() < 0) snprintf(g_msg, 256, "%s %d %%. Saved, but it needs the Combat tool, which is not there or does not know this game version.", which == SCD_FORM ? "Soul core transform damage" : "Soul core damage", v);
@@ -150,7 +158,7 @@ void DmgSet(int which, int pct) {
 }
 // "Reset this page" / "Reset this mod" (shared/abi/reset_abi.h). Equipped cores are not a setting: they stay.
 int HubDiffer() {
-    int k = !bosslog::SoulCoreForms(nullptr) + bosslog::FormCoreDiffer() + (ScCcGet() > 0) + ScOverlayOn();
+    int k = !bosslog::SoulCoreForms(nullptr) + bosslog::FormCoreDiffer() + (ScCcGet() > 0) + bosslog::SecondPressOn() + ScOverlayOn();
     for (int i = 0; i < SCD_N; ++i) k += ScDmgGet(i) != ScdDefault(i);
     return k;
 }
@@ -168,6 +176,7 @@ int ResetSet(int p) {
         bosslog::FormCoreReset();
         for (int i = 0; i < SCD_N; ++i) ScDmgSet(i, ScdDefault(i));
         ScCcSet(0);
+        if (bosslog::SecondPressOn()) bosslog::SecondPressSet(false);
     }
     if (!p || p == uSoulTune) SctReset(false);
     if (!p || p == uSoulTuneAdv) SctReset(true);
@@ -185,6 +194,7 @@ void Row(pk::Add& add, const int* it, int i, bool sel, const char* mk) {
         add(sel ? cWhite : v < 0 ? cDim : cGray, sel, "%s Crouch cancel: %s   A / Left / Right", mk, v < 0 ? "?" : v ? "ON" : "OFF");
         return;
     }
+    if (item == kItSp) { add(sel ? cWhite : cGray, sel, "%s Second press: %s   A / Left / Right", mk, bosslog::SecondPressOn() ? "ON" : "OFF"); return; }
     if (IsDmg(item)) {
         const int w = item - kItDmg, v = ScDmgGet(w);
         add(sel ? cWhite : v != ScdDefault(w) ? cYellow : cGray, sel, "%s %s: %d %%   Left / Right%s", mk, w == SCD_FORM ? "Soul core transform damage" : "Soul core damage", v,
@@ -202,6 +212,7 @@ void Footer(char* b, size_t n, const int* it, int count) {
     if (s < 0) f = nullptr;
     else if (item == kItBack) f = "Back to the previous page (B / Esc / Backspace).";
     else if (item == kItCc) f = "ON: after you cancel a Summoning Seal throw with a crouch, a panel shows how many frames passed from the crouch to your next attack (fewer is better), with your best, average and last 5. OFF by default. Saved.";
+    else if (item == kItSp) f = "Transformed: press the same soul core button again while the yokai glows. Samurai (orange): a harder last hit. Ninja (blue): you jump out, the yokai finishes alone. Test: only Yasha for now (ini, Cores). OFF by default. Saved.";
     else if (item == kItDmg + SCD_SUMMON) f = "Every soul core used as a summon (fast summon or the game's own): scales the HP damage its yokai deals, everywhere. Transformations use Soul core transform damage. 100% = normal, default 200% (2x). Saved.";
     else if (item == kItDmg + SCD_FORM) f = "Every soul core used as a transformation: scales the HP damage the yokai deals while you are transformed, everywhere. Summons use Soul core damage. 100% = normal, default 400% (4x). Saved.";
     else f = SctFooter(item);
@@ -209,6 +220,7 @@ void Footer(char* b, size_t n, const int* it, int count) {
 }
 void Change(int item, int dir) {
     if (item == kItCc) { CcToggle(dir); return; }
+    if (item == kItSp) { SpToggle(dir); return; }
     if (IsDmg(item)) { const int w = item - kItDmg; DmgSet(w, ScdStep(ScDmgGet(w), dir)); return; }
     if (item == kItBack) return;  // A only
     SctChange(item, dir);
@@ -216,6 +228,7 @@ void Change(int item, int dir) {
 bool Act(int item) {
     if (item == kItBack) return pk::detail::BackAct();
     if (item == kItCc) { CcToggle(0); return false; }
+    if (item == kItSp) { SpToggle(0); return false; }
     if (IsDmg(item)) { const int w = item - kItDmg; DmgSet(w, ScdStep(ScDmgGet(w), 0)); return false; }
     SctChange(item, 0);  // human #58117: opens the page / A = one step up
     return false;

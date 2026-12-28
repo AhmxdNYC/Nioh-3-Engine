@@ -71,6 +71,7 @@ static int InSp(uint64_t) { return 0; }
 #include "../common/combo_bind.h"
 #include "rl_show_draw.h"
 #include "rl_moves_draw.h"
+#include "rl_learn_show_calc.h"
 #if __has_include("rl_kit_game.h")
 #include "rl_kit_game.h"
 #include "rl_moves_game.h"

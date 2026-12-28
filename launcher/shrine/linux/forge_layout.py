@@ -17,10 +17,7 @@ except ImportError:       # source tree: the one copy is release/engine_layout.p
 
 FOLDER = engine_layout.FOLDER
 # Our own names start with one of these and end there or go on with . _ -: every module's file name (mod_catalog) and the rest here.
-OTHER_STEMS = (
-    "Nioh3Engine", "Nioh3ModForge", "Nioh3Updater", "Nioh3ModEvents", "Nioh3CrashReports", "Nioh3Reports",
-    "Nioh3FightRecorder", "Nioh3Mod", "Nioh3-Mod-Forge", "Nioh3-old-asi-backup", "Nioh3-Emergency-Report", "nioh3-update", "SaveSlots",
-)
+OTHER_STEMS = (*mod_catalog.NAMES["ownStems"], mod_catalog.NAMES["savesStem"])
 STEMS = tuple(m.dll.rsplit(".", 1)[0] for m in mod_catalog.SHIPPED) + tuple("Nioh3" + old for old in mod_catalog.REPLACED) + OTHER_STEMS
 _OWN = re.compile(r"(?:(?:" + "|".join(map(re.escape, STEMS)) + r")(?=$|[._-])|\.?shrine-|\.nioh3-|\.forge-|Nioh3 Mod Website\.url$"
                   r"|Restore Vanilla Game\.cmd$|Put the mod back\.cmd$|restore-vanilla\.sh$|put-mod-back\.sh$|update-linux\.sh$|catalog\.json$)", re.I)

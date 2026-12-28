@@ -193,7 +193,7 @@ def run(o) -> int:
         raise SystemExit(f"MOD_VERSION is {fastrel.mod_version()}, not {o.version}")
     version_gate(o.version)
     source_gate()
-    info, jobs = fastrel.plan(base, o.full, forge=True)  # Mod Forge is rebuilt (build.ps1 -Verify) for every release
+    info, jobs = fastrel.plan(base, o.full, forge=not o.reuse_forge, release_one_mod=not o.full)
     fastrel.show_plan(info, jobs)
     subprocess.run([sys.executable, "-I", str(ROOT / "release/gen_modules.py"), "--ship-diff", prev_tag], check=True)  # a wrong file is seen here
     forge = info["forge"]
@@ -273,9 +273,12 @@ def run(o) -> int:
                 tgz = work / package.LINUX_TGZ
                 tgz.write_bytes(forge_app.tarball())
                 linux = str(tgz)
-            exe = forge_app.windows_exe()  # always this run's build (never the previous release's)
-            if not forge_sha.get("sha") or forge_sha["sha"] != package.sha_file(exe):
-                raise SystemExit("Nioh3ModForge.exe is not the one that passed forge:build-verify in this run")
+            if o.reuse_forge:
+                exe = "reuse"
+            else:
+                exe = forge_app.windows_exe()  # this run's build (verified by forge:build-verify)
+                if not forge_sha.get("sha") or forge_sha["sha"] != package.sha_file(exe):
+                    raise SystemExit("Nioh3ModForge.exe is not the one that passed forge:build-verify in this run")
             state["pkg_report"] = package.stage(prev, o.prev_version, o.version, out, set(info["affected"]), exe, linux,
                                                 o.setup_python, prev_sums=prev_sums, updater_exe=o.updater_exe)
             tl.add("package", s)
@@ -375,6 +378,7 @@ def main(argv=None) -> int:
     a.add_argument("--require-dumps", action="store_true")
     a.add_argument("--no-shard", action="store_true", help="no parallel build shards (fastrel.setup_shards)")
     a.add_argument("--linux-ci-ref")
+    a.add_argument("--reuse-forge", action="store_true", help="reuse previous release's Nioh3ModForge.exe when Mod Forge did not change")
     a.add_argument("--updater-exe", help="a freshly built Nioh3Updater.exe (needed when the updater sources changed)")
     a.add_argument("--setup-python", default="", help="python with PyInstaller for the Setup exe (build-setup.ps1 -Python)")
     a.add_argument("--publish", action="store_true", help="really publish to the public repo (after every gate)")

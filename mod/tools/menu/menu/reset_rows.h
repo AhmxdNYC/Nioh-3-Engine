@@ -1,7 +1,7 @@
 // reset_rows.h - "reset to defaults" (shared/reset_svc.h), the part the menu does itself: the manifest rows of every mod. A mod with a manifest needs to add nothing.
 // Any thread: a mod's own page asks from a thread of its own, so the rows are a list of their own under a lock (Fill, from modtabs::Load) and a reset only
 // marks the open page as old (g_stale, menu's thread).
-// Not rows: what Mod Forge's "Reset all mods" keeps too (menu_reset_keeps_gen.h: codes, names, the switch for a whole mod), hotkeys, text and copy rows, and the pages the menu makes from other people's files (no defaults known).
+// Not rows: what each mod keeps via [Feature] or ResetKeeps= in its manifest (codes, names, the switch for a whole mod), hotkeys, text and copy rows, and the pages the menu makes from other people's files (no defaults known).
 #pragma once
 #include <atomic>
 #include <memory>

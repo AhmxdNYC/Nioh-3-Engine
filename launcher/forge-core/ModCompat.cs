@@ -49,25 +49,10 @@ namespace Shrine {
         static readonly string[] LoaderCandidates = new[] { "dinput8.dll", "winmm.dll", "version.dll" };
 
         // Verified patch-proof AOB mods audited clean on DLC2 (zero hardcoded RVA/struct offsets).
-        static readonly HashSet<string> VerifiedPatchProofStems = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
-            "cancel",
-            "cancelmod",
-            "cancel_mod",
-            "nioh3-cancel-mod"
-        };
+        static readonly HashSet<string> VerifiedPatchProofStems = ForgeNames.Set("worksOnAnyPatch");
 
         // Graphics overlays / upscalers do not patch Nioh3.exe game structs.
-        static readonly HashSet<string> OverlayStems = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
-            "dxgi",
-            "d3d12",
-            "d3d11",
-            "d3d9",
-            "reshade",
-            "reshade64",
-            "optiscaler",
-            "specialk",
-            "specialk64"
-        };
+        static readonly HashSet<string> OverlayStems = ForgeNames.Set("overlayStems");
 
         // Pre-DLC2 Nioh3SkillMod Lua signatures (Character grew +0x10 in DLC2: 0xB588 -> 0xB598; 0xB440 -> 0xB450).
         static readonly Regex SkillMod318OldOffset = new Regex(@"\b0xB440\b", RegexOptions.IgnoreCase);
@@ -130,13 +115,13 @@ namespace Shrine {
             var reasons = new List<string>();
 
             // Check default-ON 318.enable.lua (writes 16 bytes to Character+0xB440 every 20ms on v1.9 P2.02)
-            string lua318 = EngineLayout.At(root, "Nioh3SkillMod", "scripts", "items", "318.enable.lua");
+            string lua318 = EngineLayout.At(root, ForgeNames.SkillMod.Dir, "scripts", "items", "318.enable.lua");
             string text318 = ReadSmallText(lua318);
             if (!string.IsNullOrEmpty(text318) && SkillMod318OldOffset.IsMatch(text318) && !SkillMod318NewOffset.IsMatch(text318))
                 reasons.Add("scripts/items/318.enable.lua writes pre-DLC2 offset +0xB440");
 
             // Check 1.enable.lua for stale pre-DLC2 Character/slab offsets
-            string lua1 = EngineLayout.At(root, "Nioh3SkillMod", "scripts", "items", "1.enable.lua");
+            string lua1 = EngineLayout.At(root, ForgeNames.SkillMod.Dir, "scripts", "items", "1.enable.lua");
             string text1 = ReadSmallText(lua1);
             if (!string.IsNullOrEmpty(text1) && SkillMod1OldOffsets.IsMatch(text1))
                 reasons.Add("scripts/items/1.enable.lua uses pre-DLC2 memory offsets");
@@ -222,7 +207,7 @@ namespace Shrine {
                 if (string.IsNullOrEmpty(stem)) continue;
 
                 // Tier 1: Known DLC2-broken mod check (zero false positives)
-                if (stem.Equals("Nioh3SkillMod", StringComparison.OrdinalIgnoreCase)) {
+                if (ForgeNames.SkillMod.Is(stem)) {
                     var skillIssue = InspectSkillMod(root, mod, report.GameTimestamp);
                     if (skillIssue != null) {
                         report.PerMod[mod.Name] = skillIssue;

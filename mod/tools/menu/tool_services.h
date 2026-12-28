@@ -97,8 +97,11 @@ bool PublishNow(const Nioh3CoreApi* c) {
     if (menu::g_log) menu::g_log("TOOLS: published overlay v%d (%s), menustate v%d (%s)", N3_OVERLAY_VERSION, a ? "ok" : "REFUSED",
                                  N3_MENUSTATE_VERSION, b ? "ok" : "REFUSED");
     const int d = c->svc_publish(N3_CODES_SVC, N3_CODES_VERSION, &codesvc::kCodes, (uint32_t)sizeof codesvc::kCodes, "Menu");  // without it the mods show no code rows
-    static const N3CodeKind outfits = {(uint32_t)sizeof(N3CodeKind), 1, "OU", "Outfits", "Mod Forge > Mods > Modded Outfits > Paste outfits code", nullptr, nullptr};
-    codesvc::kCodes.add(&outfits);  // made and read by Mod Forge (launcher/forge-core/OutfitCode.cs): only so that one pasted here is named
+    if (!menu::modtabs::g_read) menu::modtabs::ReadManifests();
+    for (const auto& k : menu::modtabs::g_data.codes) {  // every kind a manifest names (Codes=), so that one pasted in the wrong place is named; its mod adds the real one later
+        const N3CodeKind kind = {(uint32_t)sizeof(N3CodeKind), 1, k.id.c_str(), k.name.c_str(), k.where.c_str(), nullptr, nullptr};
+        codesvc::kCodes.add(&kind);
+    }
     if (menu::g_log) menu::g_log("TOOLS: published codes v%d (%s)", N3_CODES_VERSION, d ? "ok" : "REFUSED");
     const int r = c->svc_publish(N3_RESET_SVC, N3_RESET_VERSION, &resetsvc::kReset, (uint32_t)sizeof resetsvc::kReset, "Menu");  // without it the mods show no reset rows
     if (menu::g_log) menu::g_log("TOOLS: published reset v%d (%s)", N3_RESET_VERSION, r ? "ok" : "REFUSED");

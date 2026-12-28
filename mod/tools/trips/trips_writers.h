@@ -5,6 +5,7 @@
 #pragma once
 #include "../../common/trip_save.h"
 #include "../../common/writer_calls.h"
+#include "trips_save_job.h"
 
 static __attribute__((noinline)) int SgCopy(void* d, const void* s, size_t n) { __try { memcpy(d, s, n); return 1; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; } }
 static void SgNote(const char* fmt, ...) {
@@ -19,6 +20,7 @@ static uint8_t RnSave(void* dir, void* name, void* buf, uint32_t size, uint32_t*
 static void RnSysNext(void* dir, void* name, void* buf, uint32_t size);
 static SwSaveFn o_sh_save; static SwBackupFn o_sh_bak[2];
 static SwWriters g_sw_w;
+static SjJob g_sj;               // the game's own save job, busy = 0: not known on this version
 static volatile LONG g_sh_last;  // the main writer's last call was held
 static uint8_t h_sh_save(void* dir, void* name, void* buf, uint32_t size, uint32_t* err) {
     if (RnOn()) return g_sh_last = RnHeld(), RnSave(dir, name, buf, size, err);
@@ -72,6 +74,8 @@ static int WrGuardsIn(char* why, int n) {
     for (int i = 0; i < 3; ++i) if (m[i].at && !done[3 + i] && !(done[3 + i] = ShHookAt(m[i].at, m[i].fn, m[i].slot, page + (3 + i) * 16))) { snprintf(why, (size_t)n, "your save backups cannot be protected on this game version"); return 0; }
     for (int i = 0; i < 3; ++i) { g_wr_at[i] = Grva(k[i].rva); g_wr_at[3 + i] = m[i].at; }
     for (int i = 0; i < 6; ++i) if (g_wr_at[i] && !SgCopy(g_wr_is[i], (const void*)(B + g_wr_at[i]), 5)) { snprintf(why, (size_t)n, "the save guards cannot be read back"); return 0; }
+    { SjJob j; int ok = 0; __try { ok = SjFind((const uint8_t*)B, (uint32_t)(GdImageEnd() - B), Grva(0x5B635C), Grva(0x5B6F37), wc.roll[0] && wc.roll[1] && wc.roll[1] < wc.roll[0] ? wc.roll[1] : wc.roll[0], &j); } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; j.why = "the code is not readable"; }
+      if (ok) { g_sj = j; Log("SAVES: the end of a save is read from the game itself (manager +%X, +%X)", j.mgr, j.busy); } else Log("SAVES: the end of a save is not seen (%s): the fixed times stay", j.why); }
     on = 1; Log("SAVES: guards on: the game's save writers, %s", wc.rollFn ? "the rolling save backup and the restore menu" : "no more save backups in this game version");
     return 1;
 }
@@ -81,10 +85,29 @@ static int WrGuards(char* why, int n) {
     return on;
 }
 // -- the game's own save (common/trip_save.h SwStep). Game thread
+// How long nothing may be written before a save counts as done, backups included: a second, or, where the game's own save job is known (trips_save_job.h), until
+// that job is over. A job that is said to run while nobody writes for WR_STALE_MS is not believed: the second decides, as on a version where it is not known.
+#define WR_STALE_MS 5000u
+static int WrJob(void) {  // 1 = a save is waiting or under way, 0 = none, -1 = not known
+    uint64_t m = 0, j = 0, list[2]; uint8_t busy = 0;
+    if (!g_sj.busy || !SgCopy(&m, (const void*)(B + g_sj.mgr), 8) || !m || !SgCopy(&j, (const void*)(uintptr_t)m, 8) || !j) return -1;
+    if (!SgCopy(list, (const void*)(uintptr_t)(m + SJ_LIST), 16) || !SgCopy(&busy, (const void*)(uintptr_t)(j + g_sj.busy), 1)) return -1;
+    return busy || list[0] != list[1];
+}
+static SwIn WrRead(int* seen) {  // what SwStep goes by. seen: the job told
+    SwIn i = SwRead(&g_sw_w, GetTickCount()); const int j = WrJob();
+    *seen = j == 0 || (j > 0 && (i.busy || i.now - i.tLast < WR_STALE_MS));
+    if (j > 0 && *seen) i.busy = 1; else if (!j && !i.busy) i.tLast = i.now - SW_QUIET_MS;
+    return i;
+}
+static int WrQuiet(void) { int seen; const SwIn i = WrRead(&seen); return !i.busy && i.now - i.tLast >= SW_QUIET_MS; }
 static void SwBegin(SwState* s) { memset(s, 0, sizeof *s); s->t0 = GetTickCount(); }
 static int SwRun(SwState* s) {
-    const SwIn i = SwRead(&g_sw_w, GetTickCount());
+    int seen; const SwIn i = WrRead(&seen); const uint32_t t0 = s->t0;
+    if (seen && !i.busy && i.now - s->t0 < SW_QUIET_MS) s->t0 = i.now - SW_QUIET_MS;  // no save waits or runs: nothing to wait for before ours
     const int r = SwStep(s, &i);
+    if (r == SW_DONE) Log("SAVES: the save and its backups are done, %lu ms after the game was asked (%s)", (unsigned long)(i.now - s->tAsk), seen ? "its own word" : "a second without a write");
+    else if (r == SW_WAIT && !s->asked) s->t0 = t0;
     if (r == SW_ASK) { __try { ((void (*)(void))GrFn(0x5B635C))(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("SAVES: the game's autosave raised an exception (try %d)", s->tries); } }
     return r;
 }

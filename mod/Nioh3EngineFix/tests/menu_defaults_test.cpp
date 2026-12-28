@@ -4,7 +4,7 @@
 #undef main
 int main() {
  using namespace menu;
- for(int i=0;i<places::kRowN;++i)if(const int id=kSettingRow+i;places::OwnedBy(id,"Menu"))places::Own(id)={places::DefOf(id)->initial,false};
+ for(int i=0;i<places::kRowN;++i)if(const int id=places::IdForIdx(i);places::OwnedBy(id,"Menu"))places::Own(id)={places::DefOf(id)->initial,false};
  CHECK(host_fixture::Core()&&EngineFixRowsUp());
  // Shipped values override obsolete catalog hints, including auto values: a reset of an Engine Fix setting, by its section's row
  auto toShipped=[](const char* section,const char* key,const char* other,const char* want){

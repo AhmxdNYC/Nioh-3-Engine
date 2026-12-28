@@ -25,10 +25,11 @@ namespace Shrine {
     //   "twin"      "Section.Key": this row is the same setting in other words; the choices of both stand in the same order
     // The copy inside the program counts, not a catalog.json in the game folder: that one can be older than Mod Forge.
     internal static class SettingsCatalog {
-        static readonly Lazy<Dictionary<string, object>> file = new Lazy<Dictionary<string, object>>(Read);
+        static readonly Lazy<Dictionary<string, object>> file = new Lazy<Dictionary<string, object>>(() => Read("Shrine.catalog.json"));
+        internal static Block ReadFile(string resource) { return new Block("", Read(resource)); }  // another file the program carries (ForgeNames)
 
-        static Dictionary<string, object> Read() {
-            using (var stream = typeof(SettingsCatalog).Assembly.GetManifestResourceStream("Shrine.catalog.json"))
+        static Dictionary<string, object> Read(string resource) {
+            using (var stream = typeof(SettingsCatalog).Assembly.GetManifestResourceStream(resource))
             using (var reader = new StreamReader(stream, Encoding.UTF8))
                 return (Dictionary<string, object>)new JavaScriptSerializer { MaxJsonLength = 8 * 1024 * 1024 }.DeserializeObject(reader.ReadToEnd());
         }
@@ -82,8 +83,19 @@ namespace Shrine {
             return Find(twins, stem, section, key);
         }
 
-        static readonly Lazy<HashSet<string>> keeps = new Lazy<HashSet<string>>(() => new HashSet<string>(Mods.SelectMany(m => m.Texts("resetKeeps").Select(k => m.Stem + "\n" + k)), StringComparer.OrdinalIgnoreCase));
-        internal static bool KeepsAtReset(string stem, string section, string key) { return keeps.Value.Contains(stem + "\n" + section + "." + key); }
+        static volatile HashSet<string> installedKeeps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        static readonly Lazy<HashSet<string>> defaultKeeps = new Lazy<HashSet<string>>(() =>
+            new HashSet<string>(ModCatalog.DefaultResetKeeps.Select(k => k[0] + "\n" + k[1]), StringComparer.OrdinalIgnoreCase));
+        internal static void SetInstalledKeeps(IEnumerable<KeyValuePair<string, string>> entries) {
+            var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var e in entries ?? new KeyValuePair<string, string>[0])
+                if (!string.IsNullOrEmpty(e.Key) && !string.IsNullOrEmpty(e.Value)) set.Add(e.Key + "\n" + e.Value);
+            installedKeeps = set;
+        }
+        internal static bool KeepsAtReset(string stem, string section, string key) {
+            string full = stem + "\n" + section + "." + key;
+            return installedKeeps.Contains(full) || defaultKeeps.Value.Contains(full);
+        }
 
         // The settings that Mod Forge uses for this, each as { "Section", "Key" }, the present name first. Never empty: a use that no mod declares is
         // a mistake in the build, and must not pass for "nothing set" (one of them says what a report has to leave out).

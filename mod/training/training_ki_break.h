@@ -199,9 +199,9 @@ static void AgDrillFace(uint64_t a);  // aggro.h, user #14147: Stand still + agg
 // Boss aggro / Reset boss position: training/aggro.h (declared in aggro_decl.h).
 static int IhIdleStance(void) { return InterlockedCompareExchange(&g_ih_idle_stance, 0, 0) != 0; }
 static int TrActive(void) { return g_tr.active; }
-static int TrMatchHeld(void) {  // a boss match that runs as its own mission (whoever runs it)
-    const Nioh3CoreApi* c = N3ToolCore();
-    return c && c->ctx_get && N3SessStampLive(c->ctx_get(N3CTX_MATCH_HELD, 0), GetTickCount64(), N3SESS_FRESH_MS);
+static int TrMatchHeld(void) {  // a boss match that runs as its own mission (GameState v3 broker)
+    const N3GameStateApi* gs = (const N3GameStateApi*)N3SvcGet(N3ToolCore(), N3_GAMESTATE_SVC, 3);
+    return gs && N3_SVC_HAS(gs, N3GameStateApi, match_held_on) && gs->match_held_on && gs->match_held_on();
 }
 static int SlotIdleDefault(void) { return BvDummy(g_tr.active, g_tr.practice, TrMatchHeld()); }  // a boss put there now is a training dummy
 static volatile LONG g_st_due, g_st_idle, g_st_armed, g_st_bmgen;

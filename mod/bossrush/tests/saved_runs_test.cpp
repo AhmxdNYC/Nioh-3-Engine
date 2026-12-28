@@ -39,6 +39,11 @@ int main() {
     CHECK(Read(c, r) && Equal(s, r));
     CHECK(c == GOLDEN);  // another code for the same run = codes that are out there cannot be read any more
     r = Run(); CHECK(Read(GOLDEN, r) && Equal(s, r));
+    {   // a Custom code from before the numbers of 27 December: it is still read as it was written, and written the same
+        #define GOLDEN_CUSTOM "N3BR1-1l49EApwxjjz35si7wOBuY0v3MDaACddiN356lhYanv4IyC0Rrq7br9KhLkYnXD7NfuTIwPsXXTMgZe1zuUopRGoWv2rFi3wIrFJc5Jux5q47oT"
+        const int v[brush::kModCount] = {85, 50, 60, 145, 45, 80, 100, 171, 9, 40, 100, 205, 0, 2, 40, 100, 100, 2000, 150, 100, 120, 100, 100, 0, 0};
+        r = Run(); CHECK(Read(GOLDEN_CUSTOM, r) && r.difficulty == brush::kDiffCustom && !memcmp(r.mods.v, v, sizeof v) && Code(r) == GOLDEN_CUSTOM);
+    }
     for (int n : {1, 3, 5, 10, 20, 40, brush::kMaxEntries}) {
         size_t sum = 0, most = 0;
         for (int i = 0; i < 40; ++i) { const Run q = Any(n); const std::string k = Code(q); CHECK(!k.empty() && Read(k, r) && Equal(q, r)); sum += k.size(); if (k.size() > most) most = k.size(); }

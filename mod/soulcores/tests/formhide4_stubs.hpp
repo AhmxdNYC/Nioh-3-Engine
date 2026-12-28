@@ -1,5 +1,5 @@
 // Environment for the production FormHide=4 code (formhide4_offline.py). Declarations the fixture defines, plus neutral
-// stubs for the systems FormHide4Tick calls that this test does not cover (press queue, steer, follow, crouch cancel, ...).
+// stubs for the systems FormHide4Tick calls that this test does not cover (press queue, steer, follow, ...).
 #include <windows.h>
 #include <algorithm>
 #include <atomic>
@@ -27,6 +27,7 @@ inline uint32_t ActorHiOff(uint32_t v202Off) { return v202Off; }  // sc_addon.h:
 int g_pskipOff = 0; int PSkip_Off(const char*, const char*, const char*) { return ++g_pskipOff; }  // #163749 report line (FormHide4Install guards)
 std::atomic<int> g_fh4Mask{0x7F};
 std::atomic<uint32_t> g_fh4HideOff{0xB440}, g_fh4BlendOff{0xB444};  // forms_probes.inc defaults (the player's hide / blend fields)
+#include "second_press_stubs.hpp"
 pressq::State g_pressQ; std::atomic<bool> g_pickLearned{false}, g_pickOff{false}; std::atomic<double> g_pickT{-100}; std::atomic<uint32_t> g_pickCore{0};
 struct PressSnap { std::vector<uint64_t> nodes; double t = -100; bool ok = false; uint64_t player = 0; float groundY = 0; } g_pressSnap;
 bool PressSnapTake(double now) { g_pressSnap.t = now; return true; }
@@ -41,9 +42,8 @@ std::atomic<int> g_fhDelayMs{0};  // [Spirit] FormHideDelayMs=0: begin on the tr
 bool UseConfirmedSince(double) { return true; }
 double KnownTransformWaitUntil(double) { return -1; }  // no cold-transform wait
 bool ScOn() { return true; } void ScUseGameStart(double) {} void ScUseEnd(const char*, double) {}
-std::atomic<bool> g_fccEndReq{false};
-struct FccState { double pressT = -100, cancelT = -100, watchUntil = -100, suppressUntil = -100; } g_fcc; void FccCoreTick(double) {}
 std::atomic<double> g_ghostReqAt{0}, g_ghostT{0}, g_coverT{0}, g_sealShowAt{0}, g_ghostHideAt{0}; std::atomic<uint64_t> g_ghostReq{0}, g_ghostSeal{0}, g_ghostFadeSeal{0}, g_tailSeal{0};
+inline bool PickGhostAlive() { return g_ghostSeal.load() != 0 || g_spRel.load() != 0; }
 std::atomic<uint64_t> g_fh4ForceEnd{0}; const char* g_fh4ForceWhy = "forced"; const char* g_fh4EndWhy = "";
 struct PressGhost { uint64_t actor=0, root=0; uint32_t key=0; double at=0, hideAt=0; float fade=1, tail=2, base=1, ramp=0; int fadeMs=0; };
 bool PressGhostGet(uint64_t, PressGhost&) { return false; } void PressGhostTick() {}

@@ -6,11 +6,11 @@ static const ArtRowReal kArtRows[48] = {
     {4, 5, {1, 0, 0, 0}},  // Water Wheel
     {4, 35, {0, 0, 1, 0}},  // Flying Monkey
     {0, 3, {1, 1, 1, 0}},  // Sword Ki
-    {0, 29, {1, 1, 1, 0}},  // Thunder Strike
+    {0, 5, {0, 1, 1, 0}},  // Swallow's Wing
     {0, 40, {1, 0, 1, 0}},  // Heaven Flash
     {10, 5, {0, 0, 1, 0}},  // Skyward Blade
     {10, 3, {1, 0, 0, 0}},  // Infinite Retribution
-    {10, 40, {0, 0, 1, 0}},  // Sickle Spin
+    {10, 40, {0, 1, 0, 0}},  // Blinding Edge
     {2, 40, {0, 0, 1, 0}},  // Twin Dragons
     {2, 5, {0, 1, 1, 0}},  // God of Wind
     {2, 5, {1, 0, 0, 0}},  // Cherry Blossom
@@ -26,9 +26,9 @@ static const ArtRowReal kArtRows[48] = {
     {14, 3, {1, 0, 0, 0}},  // Bamboo Split
     {14, 3, {0, 1, 1, 0}},  // Guard Punch
     {14, 40, {1, 0, 1, 0}},  // Havoc Strike
-    {1, 53, {0, 0, 0, 1}},  // Sky Rift
+    {1, 5, {0, 0, 0, 1}},  // Kickslash
     {1, 40, {0, 0, 0, 1}},  // Wagon Kick
-    {1, 54, {0, 0, 0, 1}},  // Falcon Kick
+    {1, 49, {0, 0, 0, 1}},  // Haze
     {3, 40, {0, 0, 0, 1}},  // Cloudsplitter
     {3, 49, {0, 0, 0, 1}},  // Wave Slash
     {3, 5, {0, 0, 0, 1}},  // Abscission

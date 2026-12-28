@@ -50,6 +50,18 @@ int main(void) {
     // Ki ceiling loss (+0x88, #22592 live: 2.91 on 1664 -> KiSetCur stopped at 1661.1): cleared only when the target is above max - loss
     assert(BvKiCeilClear(1664.0f, 1664.0f, 2.91f) && !BvKiCeilClear(1661.0f, 1664.0f, 2.91f) && !BvKiCeilClear(832.0f, 1664.0f, 2.91f));
     assert(!BvKiCeilClear(1664.0f, 1664.0f, 0.0f) && !BvKiCeilClear(1664.0f, 1664.0f, -1.0f) && !BvKiCeilClear(1664.0f, 1664.0f, 5000.0f));
+    {   // the boss of a run with infinite health: no hit ever meets him under half, none is as big as what he has, so the game never sees a deadly one
+        uint64_t fill = 0, cur = M; const int hits[] = {900, 2600, 20000, 30000, 5000000, 1, 25846, 25857};
+        for (int k = 0; k < 4000; ++k) {
+            const int raw = hits[k % 8], d = BvRunHit(cur, M, raw, &fill); if (fill) cur = fill;
+            assert(d > 0 && d <= raw && (uint64_t)d < cur); cur -= (uint64_t)d; assert(cur >= M / 2);
+        }
+        assert(BvRunHit(M, M, 900, &fill) == 900 && !fill && BvRunHit(M / 2 + 100, M, 900, &fill) == 900 && fill == M);
+        assert(BvRunHit(300, M, 900, &fill) == 900 && fill == M);                                      // switched on when he is low already
+        assert(BvRunHit(1, M, 900, &fill) == 900 && !fill && BvRunHit(0, M, 900, &fill) == 900 && !fill);  // he waits for his final blow: it kills him
+        assert(BvRunHit(M, M, -50, &fill) == -50 && !fill && BvRunHit(5, 0, 9, &fill) == 9 && !fill);
+        assert(BvRunFill(M - 1, M, 1) && !BvRunFill(M - 1, M, 0) && BvRunFill(M / 2 - 1, M, 0) && !BvRunFill(M, M, 1) && !BvRunFill(1, M, 1) && !BvRunFill(0, M, 1));
+    }
     puts("PASS: boss vitals: defaults OFF, infinite health / Ki hold at the set level, Ki left alone while broken, NOFIN reserve kept (#14320)");
     return 0;
 }

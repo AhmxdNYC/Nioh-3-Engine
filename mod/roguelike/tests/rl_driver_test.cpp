@@ -23,11 +23,11 @@ int64_t g_spent = 0, g_lastPay = 0; int g_pays = 0; bool g_elixirsFull = false;
 int64_t Earned();
 bool KtPurse(int64_t* have, bool* room) { CHECK(g_onGame); if (!k.perRoom || !Ready()) return false; *have = Earned() - g_spent; *room = !g_elixirsFull; return true; }
 bool KtPay(int64_t p) { CHECK(g_onGame && Ready() && k.perRoom && (p > 0 || p == -g_lastPay)); if (k.payFails) return false; CHECK(p <= Earned() - g_spent); g_spent += p; g_lastPay = p; ++g_pays; return true; }
-int g_mvLooked = 0; bool g_mvOff = false;
+int g_mvLooked = 0; bool g_mvOff = false; uint16_t g_mvId = 0;
 bool KtMoves(rl::MvNow* o, int weapon, int style, int stance) {  // reads only
     CHECK(g_onGame && !o->arts); if (g_mvOff) return false;
     o->weapon = weapon; o->style = style; o->stance = stance; o->keys.of[rl::kMvArt1].have = 1; o->keys.of[rl::kMvArt1].key.code = CTB_X;
-    o->arts = 1; o->art[0].command = 40; o->art[0].page = 15; snprintf(o->art[0].name, sizeof o->art[0].name, "An art"); return true;
+    o->arts = 1; o->art[0].command = 40; o->art[0].page = 15; o->art[0].id = g_mvId; snprintf(o->art[0].name, sizeof o->art[0].name, "An art"); return true;
 }
 void RlPortsFind(RlPorts* p) {
     p->hold = RlHold{}; p->kit = RlKit{};
@@ -533,6 +533,13 @@ void Pictures() {
       g_paused = true; CHECK(off("the game's menu")); g_paused = false; CHECK(on()); g_mvOff = true; CHECK(off("not readable")); g_mvOff = false; CHECK(on());
       RlCfg c = RlCfgGet(); c.moves = 0; RlCfgSet(c); CHECK(off("switched off") && !g_rlMovesWant); CHECK(RlCfgDiffer(true) == 1); RlCfgReset(true); CHECK(on());
       RlAskLeave(); CHECK(off("the run is over")); Clean(); }
+    // a move he is learning: the six of the start wait, only the one the weapon in hand has is shown, big, until he has hit with it twice. A new one comes with the second room
+    { Fresh("a new move"); g_mvId = rl::ArtAt(rl::kAxe, 0).skill; Go(15); k.playerIdle = true; CHECK(ToRoom(0)); SetHand(0, 0, rl::kAxe, 1); Step(8); CHECK(g_rl.learn.n == 6 && g_mvShown.up && g_mvShown.p.big.n && !strcmp(g_mvShown.p.big.name, "An art") && !strcmp(g_mvShown.p.bigNote, "New: hit with it twice"));
+      Foe* f = nullptr; for (Foe& x : g_foes) if (x.used && x.state == N3_BS_ALIVE) f = &x; CHECK(f); const auto hit = [&](uint32_t word) { Act(0x6200, word); g_slots[N3FR_PLAYER].run.hits = 1; Step(2); Strike(f, true, 1); Strike(f, true, 1); Step(4); };
+      hit(0x80000000u); CHECK(g_rl.learn.n == 6 && strcmp(g_mvShown.p.bigNote, "Once more")); hit(rl::ArtAt(rl::kAxe, 1).skill); CHECK(g_rl.learn.n == 6 && strcmp(g_mvShown.p.bigNote, "Once more"));  // another attack, another art
+      hit(g_mvId); CHECK(g_rl.learn.n == 6 && !strcmp(g_mvShown.p.bigNote, "Once more")); hit(0x80000000u); hit(g_mvId); CHECK(g_rl.learn.n == 5 && rl::LearnAt(g_rl.learn, g_mvId) < 0 && !g_mvShown.p.big.n && g_mvShown.up);
+      RlAskLeave(); Step(8); CHECK(!g_mvShown.up); Clean(); g_mvId = 0;
+      Fresh("a new move of the run"); Go(15); CHECK(ToRoom(2)); int got = -1, all = 0; for (int i = 0; i < rl::kFullArts; ++i) if (rl::MoveBit(g_rl.r.moves, i)) { got = i; ++all; } CHECK(all == 1 && g_rl.learn.q[0].id == rl::kFull[got].id && g_rl.learn.q[0].fresh && strstr(g_rl.got, rl::MoveName(rl::kFull[got].id))); RlAskLeave(); Clean(); }
     // the end card: how far, the record; Leave, or a new run that begins by itself with the character back
     Fresh("the end card"); g_rec = rl::Records(); k.power = 5000; Go(21, 1, 0, 0, 2); CHECK(ToRoom(3)); Kill(); Step(2); CHECK(!g_pkUp); Step(60); CHECK(g_pkUp && !strcmp(g_pkView.head, "You died") && g_pkView.sel == 1 && g_pkView.places == 2 && strstr(g_pkView.next, "3 rooms, ") && strstr(g_pkView.next, "New best!"));
     CHECK(g_rec.r[rl::RecordAt(1, 2, false, false)].rooms == 3 && g_rec.r[rl::RecordAt(1, 2, false, false)].code == 21 && g_recNote.saved);

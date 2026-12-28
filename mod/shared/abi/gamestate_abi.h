@@ -17,7 +17,7 @@
 #include "n3svc.h"
 
 #define N3_GAMESTATE_SVC "gamestate"
-#define N3_GAMESTATE_VERSION 2  // 2: form_set, form_on
+#define N3_GAMESTATE_VERSION 3  // 2: form_set, form_on; 3: session_set, session_get, fight_held_on, match_held_set, match_held_on
 
 // caps(): what was found on this game version
 #define N3GS_CAP_SEARCHED 0x1u  // the search is over (a missing bit below then means "not on this game version")
@@ -44,6 +44,7 @@
 
 #define N3GS_FORM_MS 500
 #define N3GS_FORM_REFRESH_MS 100
+#define N3GS_SESS_FRESH_MS 2000
 
 // N3GameState.reason: loading wins over a menu, a menu over a stop
 #define N3GS_REASON_UNKNOWN (-1)
@@ -77,6 +78,18 @@ typedef struct N3GameStateApi {
     // N3GS_FORM_MS (whoever stalls or is gone holds nothing). Neither needs caps() or an acquire.
     void (*form_set)(int32_t on);
     int32_t (*form_on)(void);
+    // version 3: shared fight-session broker (no mod reads another mod's ctx directly).
+    // session_set: whoever runs a fight/practice session publishes mode (0 none, 1 Boss Match, 2 Practice), active (bit 0 = session
+    // running, bit 1 = summoned boss alive) and fight_held (1 = fight session or summoned boss is live); expires after N3GS_SESS_FRESH_MS.
+    // session_get: 1 = fresh (writes *mode / *active when non-null); 0 = stale or nobody publishing (writes -1 / -1).
+    // fight_held_on: 1 while the last session_set(..., fight_held=1) is younger than N3GS_SESS_FRESH_MS.
+    // match_held_set / match_held_on: whoever runs a boss match as its own mission holds this (1 = refresh, 0 = release); expires after
+    // N3GS_SESS_FRESH_MS. None of these needs caps() or an acquire. Any thread.
+    void (*session_set)(int32_t mode, int32_t active, int32_t fight_held);
+    int32_t (*session_get)(int32_t* mode, int32_t* active);
+    int32_t (*fight_held_on)(void);
+    void (*match_held_set)(int32_t on);
+    int32_t (*match_held_on)(void);
     // ---- append below, bump N3_GAMESTATE_VERSION ----
 } N3GameStateApi;
 N3_SVC_ASSERT_HDR(N3GameStateApi);

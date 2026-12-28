@@ -35,7 +35,7 @@ int main() {
 
     // the rows: the four rules first, no times while what they belong to is off, the speed only in practice, the gear row last of "You"
     auto v = Rows(rush);
-    CHECK(v.size() == 11 && v[0] == I + N3_BR_FINAL_BLOW && v[1] == I + N3_BR_NO_GRAPPLE && v[2] == I + N3_BR_LOOT && v[3] == I + N3_BR_DEATH_ANIM && v[4] == I + N3_BR_INF_HEALTH);
+    CHECK(v.size() == 12 && v[9] == I + N3_BR_BOSS_INF && v[0] == I + N3_BR_FINAL_BLOW && v[1] == I + N3_BR_NO_GRAPPLE && v[2] == I + N3_BR_LOOT && v[3] == I + N3_BR_DEATH_ANIM && v[4] == I + N3_BR_INF_HEALTH);
     CHECK(v[8] == fightopt::kItGear && !In(v, I + N3_BR_BOSS_SPEED) && In(Rows(practice), I + N3_BR_BOSS_SPEED));
     g_v[N3_BR_LOOT] = 1; CHECK(In(Rows(rush), I + N3_BR_FINAL_BLOW_MS) && !In(Rows(rush), I + N3_BR_COMBO_MS));
     g_v[N3_BR_NO_GRAPPLE] = 1; CHECK(!In(Rows(rush), I + N3_BR_FINAL_BLOW_MS) && In(Rows(rush), I + N3_BR_COMBO_MS));
@@ -58,11 +58,14 @@ int main() {
     const uint64_t all = g_ready; g_ready = 0; g_sets = 0;
     CHECK(Text(rush, N3_BR_LOOT, &dim).find("(turn on Training)") != std::string::npos && dim);
     fightopt::Change(rush, I + N3_BR_LOOT, 0, msg, sizeof msg); CHECK(!g_sets && strstr(msg, "turn on Training"));
-    CHECK(Rows(rush).size() == Rows(practice).size() - 1);
+    CHECK(Rows(rush).size() == Rows(practice).size() && In(Rows(rush), I + N3_BR_BOSS_INF) && !In(Rows(practice), I + N3_BR_BOSS_INF));
     fightopt::Set none{nullptr, -1, nullptr, true, false};
-    CHECK(Rows(none).size() == 10 && Text(none, N3_BR_LOOT, &dim) == "> Boss loot: OFF   (needs the Bosses tool)" && dim && fightopt::Differ(none) == -1 && !fightopt::Reset(none));
+    CHECK(Rows(none).size() == 11 && Text(none, N3_BR_LOOT, &dim) == "> Boss loot: OFF   (needs the Bosses tool)" && dim && fightopt::Differ(none) == -1 && !fightopt::Reset(none));
     fightopt::Change(none, I + N3_BR_LOOT, 0, msg, sizeof msg); CHECK(strstr(msg, "Bosses tool"));
 
+    // the boss's infinite health: a row of a run, not of a Training that does not know it
+    g_ready = all & ~N3_BR_BIT(N3_BR_BOSS_INF); CHECK(!In(Rows(rush), I + N3_BR_BOSS_INF)); g_ready = all; g_v[N3_BR_BOSS_INF] = 0;
+    CHECK(Text(rush, N3_BR_BOSS_INF, &dim) == "> Boss infinite health: OFF" && !dim && fightopt::Change(rush, I + N3_BR_BOSS_INF, 0, msg, sizeof msg) && g_v[N3_BR_BOSS_INF] == 1);
     // reset: every rule of the page, the speed only where it is on the page
     g_ready = all; for (int& x : g_v) x = 777;
     CHECK(fightopt::Differ(rush) == fightopt::kRowN - 1 - !(all & N3_BR_BIT(N3_BR_INSTANT_RESET)) && !fightopt::Reset(rush) && g_v[N3_BR_LOOT] == 0 && g_v[N3_BR_FINAL_BLOW] == 1 && g_v[N3_BR_FINAL_BLOW_MS] == 6000 && g_v[N3_BR_BOSS_DAMAGE] == 100 && g_v[N3_BR_BOSS_SPEED] == 777);

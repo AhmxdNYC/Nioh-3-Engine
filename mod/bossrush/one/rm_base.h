@@ -22,7 +22,8 @@
 #include "journey_calc.h"           // Boss Match difficulty: the Journey rules
 #include "match_state_calc.h"  // the "match" service (shared/abi/match_abi.h)
 #include "../../shared/abi/bosses_abi.h"
-#include "../../shared/session_ctx.h"  // session.fight_held: a fight session owns the fight state
+#include "../../shared/abi/gamestate_abi.h"
+#include "../../shared/session_ctx.h"
 
 #include <atomic>
 #include <set>

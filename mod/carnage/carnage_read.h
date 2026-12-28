@@ -25,16 +25,16 @@ void CwToast(uint32_t color, int ms, const char* fmt, ...) {
     if (ov && N3_SVC_HAS(ov, N3OverlayApi, toast) && ov->toast && !MtMenuOpen()) ov->toast(b, color, ms < 500 ? 500 : ms > 15000 ? 15000 : ms);
     Log("Carnage: toast: %s", b);
 }
-// nullptr = a mission request may be made now (game thread). Training's session state comes as Core ctx keys (shared/session_ctx.h):
+// nullptr = a mission request may be made now (game thread). Session state comes from the GameState tool v3 (shared/abi/gamestate_abi.h):
 // Training off or absent reads as "no session".
 const char* CarnageWhy() {
     if (N3OnlineRead() == 1) return "online play";
     if (N3EventScene()) return "an event scene is playing";
     if (!PlayerChar()) return "no save loaded";
-    if (g_mt_core && g_mt_core->ctx_get) {
-        int mode = -1, active = -1;
-        N3SessRead(g_mt_core->ctx_get(N3CTX_TR_BEAT, 0), g_mt_core->ctx_get(N3CTX_SESSION_MODE, 0), g_mt_core->ctx_get(N3CTX_TR_ACTIVE, 0), GetTickCount64(), &mode, &active);
-        if (active > 0 && (active & 1)) return "a Training session is running (end it first)";
+    const N3GameStateApi* gs = (const N3GameStateApi*)MtSvc(N3_GAMESTATE_SVC, 3);
+    if (gs && N3_SVC_HAS(gs, N3GameStateApi, session_get) && gs->session_get) {
+        int32_t mode = -1, active = -1;
+        if (gs->session_get(&mode, &active) && active > 0 && (active & 1)) return "a Training session is running (end it first)";
     }
     return nullptr;
 }

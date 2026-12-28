@@ -13,12 +13,13 @@ namespace Shrine {
     // (list format and rules: mod/shared/overlay_list_calc.h, mod/n3engine/src/overlay.h; twin: linux/outfit_overlay.py).
     // Deleting dinput8.dll, Nioh3Engine.asi and Nioh3Engine\ therefore leaves the original game.
     public static class OutfitOverlay {
-        public const string ModName = "Outfits", ListName = "overlay.txt", StatusName = "overlay-status.txt", StateName = "outfits.json";
+        public static readonly string ModName = ForgeNames.Outfits.Name;
+        public const string ListName = "overlay.txt", StatusName = "overlay-status.txt", StateName = "outfits.json";
         public const string PackageGroup = "package", MaskGroup = "masks";
         public const int LoaderMajor = 10;      // the first Ultimate ASI Loader that also lists files which exist only in the overlay
         const long CrcMax = 64L << 20;          // bigger game files are compared by size and time only
 
-        public static string Dir(string root) { return EngineLayout.At(root, "Mods", ModName, "overlay"); }
+        public static string Dir(string root) { return EngineLayout.At(root, ForgeNames.Outfits.Dir, "overlay"); }
         public static string FileOf(string root, string rel) { return ForgePath.Join(Dir(root), rel); }
         // The names Mod Forge and the loader write in this folder. Whatever else lies there is somebody else's: never deleted.
         static readonly Regex OwnName = new Regex(@"^(?:overlay\.txt|overlay-status\.txt|outfits\.json|(?:package/|new/)(?:root\.rdb|root\.rdx|0x[0-9a-f]{8}\.fdata)|archive/(?:archive|load_inf|lfm_order)_31\.bin|(?:package/|archive/|new/)?\.shrine-[^/]*\.tmp)$",
@@ -197,8 +198,8 @@ namespace Shrine {
                 var groups = Read(root) ?? new List<Group>();
                 bool on = RdbSkins.ReadAll(root).Any(s => s.Enabled);
                 if (!on && groups.Count == 0) return "";
-                if (!File.Exists(EngineLayout.At(root, "Mods", ModName, "Nioh3Outfits.dll"))) return no + "the Outfits mod is not installed. Run Setup again.";
-                if (!new Library(root).ModuleOn(ModName)) return no + "the Outfits mod is switched off. Turn it on on the Mods page.";
+                if (!File.Exists(EngineLayout.At(root, ForgeNames.Outfits.Dir, ForgeNames.Outfits.Stem + ".dll"))) return no + "the " + ForgeNames.Outfits.Shown + " mod is not installed. Run Setup again.";
+                if (!new Library(root).ModuleOn(ModName)) return no + "the " + ForgeNames.Outfits.Shown + " mod is switched off. Turn it on on the Mods page.";
                 int best = LoaderNames.Select(n => ForgePath.Join(root, n)).Where(File.Exists).Select(LoaderVersion).DefaultIfEmpty(0).Max();
                 if (best == 0)
                     return no + (File.Exists(ForgePath.Join(root, "dinput8.dll")) ? "dinput8.dll in the game folder belongs to another mod. Run Setup again to put ours back." : "dinput8.dll is missing from the game folder. Run Setup again.");

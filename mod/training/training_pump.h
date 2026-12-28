@@ -201,6 +201,7 @@ static void WkSummonIni(char* ini) {
 }
 // Worker phase: boss mode, gauge, team fix, fade timings (split verbatim, #160394)
 static void WkArenaModeIni(char* ini) {
+    g_cfg_run_inf = GetPrivateProfileIntA("Practice", "BossInfiniteRun", 0, ini) != 0; if (g_cfg_run_inf) Log("Fight options: Boss infinite health ON (saved)");
     GetPrivateProfileStringA("Practice", "SoulCoreMin", "", g_soul_min_str, sizeof g_soul_min_str, ini); g_cfg_bossmode = GetPrivateProfileIntA("ArenaSwap", "BossMode", 1,ini); g_cfg_bgm = GetPrivateProfileIntA("ArenaSwap", "BossBgm", 1, ini); Log("Arena entry: all mission rows native-first; NativeEnter/NativeMissions legacy keys ignored");
     g_cfg_notify = GetPrivateProfileIntA("ArenaSwap", "BossModeNotify", 1, ini);
     g_cfg_ownwait = GetPrivateProfileIntA("ArenaSwap", "OwnerWaitMs", 0, ini); g_cfg_ownact = GetPrivateProfileIntA("ArenaSwap", "OwnerActivate", 0, ini);

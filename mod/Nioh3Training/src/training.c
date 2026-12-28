@@ -59,7 +59,8 @@
 #include "../../common/boss_gauge.h"  // the boss HP bar game calls, shared with the Bosses tool (tools/bosses; batch A2)
 #include "../../common/tool_bind.h"  // hidden tools (Core v4 services): the Bosses tool owns FindWrapper when installed
 #include "../../common/ef_svc.h"  // the overlay / menustate services (batch D)
-#include "../../shared/session_ctx.h"  // session.mode / training.* ctx keys EngineFix reads instead of our exports (2.0.28 layers audit)
+#include "../../shared/session_ctx.h"
+#include "../../shared/abi/gamestate_abi.h"
 #include "../../shared/abi/bosses_abi.h"
 #include "../../common/scene_read.h"  // shared with Weather / Nioh3Jumpscare: online / co-op and event-scene checks
 #include "../../training/dr_access.h"  // step 4c: DarkRealm objects live in Nioh3DarkRealm.dll

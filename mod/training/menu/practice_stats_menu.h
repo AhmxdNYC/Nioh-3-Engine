@@ -226,7 +226,7 @@ static __forceinline const char* PstFooterSwitch(int item) {
     case PS_DMG_DEALT: return "Your health and Ki damage to every boss the mods bring (Boss Practice, Boss Rush, Roguelike). 100% = normal. Player Ki damage comes on top, 1000% at most. Also in Fight options. Saved.";
     case PS_KI_DEALT: return "Your Ki damage only, to every boss the mods bring (Boss Practice, Boss Rush, Roguelike). 100% = normal; 0% = none. On top of Player damage, 1000% at most. Saved.";
     case PS_ONE_HIT_KI: return "All spawned bosses: your next eligible hit empties boss Ki. Skips bosses already broken, dying, or using infinite Ki. Boss Practice only. Saved.";
-    case PS_TIME_OF_DAY: return "Global sky time during gameplay. Stock uses the area time; Left / Right changes it by 30 minutes. Cutscenes keep their lighting. Also in QoL & Visuals > Weather & Sky. Saved.";
+    case PS_TIME_OF_DAY: return "Global sky time during gameplay. Stock uses the area time; Left / Right changes it by 30 minutes. Cutscenes keep their lighting. Also in Weather & Sky. Saved.";
     case PS_WEATHER: return "Global gameplay weather: Stock, Clear, Overcast, Rain, Storm, or Snow. Changes sky and weather effects; cutscenes keep their settings. Saved.";
     case PS_HOLD_KI_BREAK: return "All spawned bosses: hold an existing Ki break and stop attacks until OFF or death. A grapple can end the break. Does not cause a break. Boss Practice only. Saved.";
     case PS_HOLD_KI_V2: return "Experimental hold method. Requires Hold Ki break ON; keeps Ki at the negative floor and blocks regeneration. OFF uses the timer hold. All spawned bosses. Boss Practice only. Saved.";
@@ -238,8 +238,8 @@ static __forceinline const char* PstFooterSwitch(int item) {
     case PS_AP_FULL: return "Boss Practice: your Arts Proficiency gauge stays full and your weapon can glow without a fight. Not in Boss Rush or online. OFF by default. Saved.";
     case PS_AP_HOLD: return "Boss Practice: once started, Arts Proficiency does not run out of time. Changing to a weapon without it can still end it. Not in Boss Rush or online. OFF by default. Saved.";
     case PS_PLAYER_SPEED: return "Your animation speed against every boss the mods bring (Boss Practice, Boss Rush, Roguelike), attacks and dodges too. 100% = normal; range 10-300%. Applies from your next move. Saved.";
-    case PS_PLAYER_METER: return "Show player attack timing in the frame meter. One cell = one game frame at 60 fps. Choose Row or Ring and individual lanes in HUD & Meters > Frame Meter. Saved.";
-    case PS_FRAME_METER: return "Show timing for the first spawned boss. One cell = one game frame at 60 fps. Row/Ring style, lanes, and legend: HUD & Meters > Frame Meter. Saved.";
+    case PS_PLAYER_METER: return "Show player attack timing in the frame meter. One cell = one game frame at 60 fps. Choose Row or Ring and individual lanes on the Frame Meter page. Saved.";
+    case PS_FRAME_METER: return "Show timing for the first spawned boss. One cell = one game frame at 60 fps. Row/Ring style, lanes, and legend: on the Frame Meter page. Saved.";
     default: return "All spawned bosses: Ki lost per second. Stops just above zero; skips Ki breaks and infinite Ki. OFF = no extra drain. Boss Practice only. Saved.";
     }
 }

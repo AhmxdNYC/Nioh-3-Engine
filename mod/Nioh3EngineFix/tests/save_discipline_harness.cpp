@@ -3,6 +3,12 @@
 // Offline only (synthetic memory, temp ini). Built and run by tests/run_save_discipline.py, linked like
 // settings_preservation_harness.cpp (build.bat's DLL objects minus menu.obj).
 #include "menu.cpp"
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+namespace menu {
+#include "menu_our_pages.h"
+}
 #include <cstdlib>
 #include <filesystem>
 
@@ -138,14 +144,12 @@ int wmain(int argc, wchar_t** argv) {
         return -1;
     };
     const int hud = row("Menu", "InputDisplay"), ctl = row("General", "ControllerFeatures");
-    int other = -1;
-    for (int i = 0; i < menu::kPlaceN; ++i) if (!strcmp(menu::catplace::kRows[i].key, "ReBarNotice")) other = i;
-    Require(hud >= 0 && ctl >= 0 && other >= 0 && row("General", "ReBarNotice") < 0, "the rows exist, each with its owner");
+    Require(hud >= 0 && ctl >= 0 && row("General", "ReBarNotice") < 0, "the rows exist, each with its owner");
     Put(ini, L"General", L"ReBarNotice", L"1");  // the player has Engine Fix too
     const auto before = std::filesystem::file_size(ini);
     menu::SaveBaseCapture();
     for (int i : {hud, ctl}) menu::ChangeConfig(i, 0);
-    menu::Change(menu::kSettingRow + other, 0);
+    menu::Change(menu::kAssetLogRow, 0);
     menu::g_cfg.panelCols = 90;
     menu::g_dirty = true;
     menu::StartSave();
@@ -198,7 +202,9 @@ int wmain(int argc, wchar_t** argv) {
     menu::Close("test");
     int asked = 0;
     for (const auto& c : menu::secs::g_commit) asked += c.due;
-    Require(asked >= 6 && menu::secs::g_commit[menu::secs::kSlotStreaming].due, "every section is asked to save");
+    int streaming = 0;
+    while (streaming < menu::secs::g_slots && menu::secs::g_secSlot[streaming].mod != "Streaming") ++streaming;
+    Require(asked >= 6 && menu::secs::g_commit[(size_t)streaming].due, "every section is asked to save");
     Require(WaitSave(), "nothing of the menu's own to write is no failed save");
 
     // --- 8. A fresh install without the folder and the ini: the first save makes both.

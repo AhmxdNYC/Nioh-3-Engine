@@ -18,6 +18,7 @@ inline int SpeedOf(int tier) { return kSpeed[tier < 0 ? 0 : tier > 3 ? 3 : tier]
 inline void Off(N3RushCfg& c, int speedPct) {
     c.basePct = speedPct; c.chancePct = c.enrageHpPct = c.enrageAddPct = 0; c.fastW = c.slowW = c.odW = c.tempoW = 0;
     c.recoveryPct = 100; c.cancelChancePct = 100; c.cancelCdMs = 0; c.kiPct = 100;
+    c.gapOften = c.gapLen = c.sectionLen = c.attackPace = c.cancelTwice = c.cancelInside = 0;
     N3RushSanitize(&c); c.on = 1;
 }
 inline N3RushCfg CfgOf(int tier, bool on, uint32_t seed) {  // one of the four difficulties, with or without it

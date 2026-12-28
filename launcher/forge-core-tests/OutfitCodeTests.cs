@@ -95,7 +95,7 @@ namespace Shrine {
             var read = OutfitCode.Read("try this " + OutfitGolden + " !", out why);
             Check(() => read != null && read.AnyArmor == 2 && string.Join("|", read.Outfits.Select(o => o.Name).ToArray()) == "Crimson Kimono|C Mods Heron|Snow Monk Robe" && read.Outfits[0].Choices.Count == 1
                 && read.Outfits[2].Hide == BodyRegions.Find("feet").Bits && read.Outfits[2].Show == BodyRegions.Find("neck").Bits, "outfits code: what is on, in the order it was turned on, with options and body parts; no folder and no path");
-            Check(() => OutfitCode.Read("N3HU1-0c3hp1C5X1c4WG994M8", out why) == null && why == "This is a HUD layout code. Paste it in the game: HUD & Meters > HUD layout.", "outfits code: a code of the in-game menu is named, with its place");
+            Check(() => OutfitCode.Read("N3HU1-0c3hp1C5X1c4WG994M8", out why) == null && why == "This is a HUD layout code. Paste it in the game: HUD layout.", "outfits code: a code of the in-game menu is named, with its place");
             Check(() => OutfitCode.Read(OutfitGolden.Substring(0, 30), out why) == null && why.Contains("cut off") && OutfitCode.Read("hi", out why) == null && why.Contains("no code for Outfits"), "outfits code: cut off, or none");
 
             // mine: the kimono under another folder, another version of the robe, no heron, and an outfit of my own that is on

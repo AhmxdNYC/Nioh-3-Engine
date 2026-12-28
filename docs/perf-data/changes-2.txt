@@ -1,0 +1,423 @@
+# The Direct3D 12 command thread
+One thread turns the game's draw list into Direct3D commands. On PC 2 it is busy 78 % of the time and the main thread waits about 6.1 ms per frame for it (private note `cpu-bound-midrange.md`). Less work here is a faster frame on such a PC.
+
+== CBN CBT CBS_Fence | Constants only sent when they changed | on | yes | PC 2: 38.2 to 44.3 fps (+15.9 %). PC +0.55 % and Ally -0.16 %: nothing
+G: For every draw the game sends all constants to the card again, also when nothing changed.
+C: Compares first and skips equal ones. An equal table is reused.
+R: PC 2 has its card behind a link of about 0.8 GB/s, so this is a worst case and not a typical PC.
+F: docs/BENCHMARKS.md section (a)
+P: constant-upload
+== CBS | Fewer fences while copying constants | off | yes | No change on the PC
+F: docs/BENCHMARKS.md section (d)
+== CBF CBF_Queue | Constants through system memory | off | yes | PC: +2.8 % ±3.1, nothing. PC 2: -1.25 fps
+F: docs/BENCHMARKS.md section (d); docs/fix-audit.md part B
+== PCM | Remembers pipeline lookups | on | yes | PC 2: +0.5 % (38.55 to 38.73 fps, error 0.03)
+G: The thread searches a tree of about 17,000 pipelines for every draw.
+C: Remembers the last answers: 98.3 % hits.
+F: private note `cpu-bound-midrange.md` section 5
+P: pc2-same-launch
+== GCV FenceValueCache | Asks the card for its progress less often | on | no | Not measured alone
+C: Uses the last answer while that is new enough. First built as `FenceValueCache`.
+F: `Nioh3EngineFix.ini`; docs/fix-audit.md part B
+== DXB | Small Direct3D clean-ups | on | no | Not measured
+C: Sends several clears, copies and [barriers](https://learn.microsoft.com/en-us/windows/win32/direct3d12/using-resource-barriers-to-synchronize-resource-states-in-direct3d-12) in one call where they already stand side by side.
+F: `Nioh3EngineFix.ini`
+== SRT | Reuses equal texture tables | off | yes | PC 2: 53.78 to 54.44 fps (+1.2 %)
+R: 6 windows each way without overlap, on game 2.02.
+W: Not repeated on game 3.00.02 yet. A good candidate.
+F: docs/perf-ideas-pc2.md
+== KL_Div | Hands work over in smaller pieces | off | yes | PC 2: first +1.2 %, then 45.73 against 45.83 fps
+W: The gain did not come back.
+F: docs/fix-audit.md part B
+== DPW | Sends the first command earlier | off | no | Not measured
+C: The command thread starts before the main thread waits for the last present.
+F: `Nioh3EngineFix.ini`
+== Barriers | Collects barriers | off | yes | PC: -7.1 %
+K: MergeAcrossBinds DropDuplicateUav DropUndoPairs MaxBatch DeferThreads
+G: The game sends most [barriers](https://learn.microsoft.com/en-us/windows/win32/direct3d12/using-resource-barriers-to-synchronize-resource-states-in-direct3d-12) one by one. Microsoft advises batching them "wherever possible".
+C: Holds them back and sends them together.
+W: Watching every command costs the thread more than the batching saves the card.
+F: docs/BENCHMARKS.md section (a)
+== R2a | Cheaper barriers for Proton | off | yes | Ally: once +4 %, later +0.08 %
+W: The gain did not come back.
+F: private note `per-hook-table.md` (#67028)
+== R2b GpuOpt.R1 | Barriers narrower than the rules allow | off | no | Not measured
+W: Direct3D does not guarantee the result.
+F: docs/fix-audit.md part A
+== TileBatch | Texture tiles mapped in groups | off | yes | Ally: -11.5 % in a spread of 24.8 %
+W: One run that proves nothing. Open.
+F: docs/fix-audit.md part B
+== FrameOverlap FO FO_Pct FO_PPWait FO_EfxLag FO_Defer98 | Two frames at the same time | off | yes | PC 2 +0.4 %, PC +0.5 %. And it can hang
+C: The next frame starts while the last one is still being sent.
+R: The often quoted +11.74 % came from a test with an artificial 8 ms delay. It is not a gain.
+S: Hung on the 20th scene change in a test build.
+F: docs/BENCHMARKS.md section (d)
+== BTF | Better search in the pipeline tree | rejected | yes | No gain over PCM
+F: commit 0d5ae6fcf
+== CbnFuse CBM RPF | Compare and store in one go | rejected | no | Never measured alone
+W: Unfinished: only started inside a bundle, or left on its branch.
+F: commit 0c74014ff; docs/fix-audit.md part B
+== ComputePsoSkip | No lookup for an equal compute pipeline | rejected | part | 559,879 equal cases outside the game
+W: Unfinished.
+F: commit 809bc9bfc; docs/fix-audit.md part B
+
+# Graphics card, same picture
+== AS | Effects on the async queue | on | yes | PC 2: +2.4 % fps
+K: AS_Slots
+G: The game can run some effects beside the rest of the frame, but uses that only on NVIDIA cards.
+C: Turns it on for the first slot on other cards. Refused on Intel cards.
+R: PC 2: +2.4 %, switched live. PC: 0.133 ms in a test outside the game. Never tried on an NVIDIA card with the mod.
+F: `Nioh3EngineFix.ini` (#172002); private note `gpu-async-wins.md`
+== AS0 AS_Direct | Two earlier ways | off | yes | AS0: no gain. AS_Direct (rejected): -1.8 %
+W: `AS` replaced both.
+F: private notes `pc-keep-candidates.md`, `perf-open-audit-180061.md`
+== GpuUploadHeap | Upload memory on the card | on | no | Not measured alone
+K: GpuUploadHeap_MaxMB
+G: The card reads data of every frame from system memory. An upload heap ["does not experience the maximum amount of bandwidth for the GPU"](https://learn.microsoft.com/en-us/windows/win32/api/d3d12/ne-d3d12-d3d12_heap_type).
+C: Puts it in the card's own memory where Resizable BAR allows it, with a limit.
+S: Uses 1 to 4 GB of card memory at most. Cards with 8 GB were not tested.
+F: `Nioh3EngineFix.ini`; docs/fix-audit.md
+== ReBarNotice | Tells you when Resizable BAR is off | on | yes | PC 2 after turning it on: card 27.2 to 19.1 ms, but only 36 to 38 fps
+C: One message. You turn it on in the BIOS yourself.
+R: The old "+35 % fps" was worked out from the card's time. Measured was +6 %, because the processor became the limit.
+F: docs/BENCHMARKS.md section (b)
+== SceneBufMirror | Scene data copied to the card | off | yes | PC 2: +1.8 % fps
+K: SceneBufMirrorQueue
+C: For PCs without Resizable BAR.
+W: Never decided on a PC that needs it.
+F: private note `per-hook-table.md` (#96199); docs/fix-audit.md part B
+== CbvMirror | Constants copied to the card | off | yes | PC -8 to -12 %, PC 2 -30 %
+K: CbvMirrorMB CbvMirrorAllSites CbvMirrorSites CbvMirrorQueue CbvMirrorComputeCopy
+W: The copies cost more than the slow reads.
+F: docs/fix-audit.md part A
+== mpc27 FileSwap ShaderFiles | Faster culling shader | on | yes | PC: card 8.53 to 8.31 ms. Ally: this pass 0.71 to 0.33 ms
+C: One loop reads its value once instead of per lane. The original file is kept and put back when the mod goes off.
+F: `Nioh3FpsShaders.ini`
+== GHDM | Faster shadow depth shader | on | yes | PC: +0.37 % ±0.09. Ally: about +0.5 %
+G: The game reduces a depth picture with a slow shader.
+R: The old figures (+3 %, +11 %, +6.4 to +8.7 %) came from separate launches and were withdrawn.
+F: docs/BENCHMARKS.md section (a)
+== fogpar | Fog shader leaves early | off | yes | Ally: +0.15 and +0.30 fps
+W: An extra file for people who want it. The full rewrite of the fog shader was 0.33 to 0.54 ms slower and is gone.
+F: private note `gpu-fog-rewrite.md`
+== VSMA | Fewer shadow tiles redrawn | off | yes | 0 tiles to save on both PCs
+K: VSMA_K VSMA_Front VSMA_First
+F: private note `same-look-package.md`
+== LPVR SKYR FOGT CLDR | Light, sky, fog and clouds updated less often | off | yes | PC: +0.010, +0.016, +0.023, +0.036 ms. No gain
+K: LPVR_N SKYR_V FOGT_V CLDR_V
+S: The fog change was visible.
+F: private note `same-look-package.md`
+== ESM1 | Smaller shadow map for fog | off | yes | PC 2: 0.00 ms
+S: Light shafts a little softer.
+F: docs/fix-audit.md
+== GIMerge | Two bounce light passes in one | off | yes | PC: -10.3 %
+K: GIMergeQualify
+F: docs/fix-audit.md part A
+== MPCS | Skips the end of a culling pass | off | part | Estimated 0.05 to 0.1 ms on PC 2
+W: Needs a shader file that is not part of the mod.
+F: private note `meshlet-frontend.md`
+== SkipRenewFilter | Fight filter off | removed | yes | -0.46 % frame time (11.44 to 11.35 ms)
+W: It wrote to the wrong fields in every release and did nothing. Repaired, it saved next to nothing.
+F: docs/fps-gpu.md; commit b22268740
+== GI_121 VCLOUD VCloudFast lodu mpc MPC23 mshlod WDO14 WDO28 wdoblur TOONEDGE2 MSV DVS MeshletVsFast | Other rewritten shaders | rejected | yes | Bounce light on the Ally +0.89 ms. Clouds +1.1 % there. The rest within 0.03 ms or slower
+C: Same picture, other code. A bounce light loop unrolled; cheaper clouds; culling, shadow blur and outline shaders; meshlet shaders.
+W: A model of the card's compiler said "faster", the Ally's compiler made them slower. `MSV` broke the picture. The later versions `VCloudFast` and `MeshletVsFast` were never timed.
+F: private notes `archive/readme-before-2026-10-11.md`, `ally-pass-rank-151234.md`, `backlog-small-wins.md`
+== SC mbtile dofgather | Blur shaders cut short | rejected | yes | The passes never ran in the test
+F: commit 27ed504dc
+== RippleDecal | Skip the water ripple pass | rejected | yes | It costs 0.55 ms on the Ally, not the 1.92 first read
+W: The first reading was wrong, and the picture needs the pass.
+F: private note `ally-ripple-decal.md`
+== FSR3_fp16 | Smaller numbers in the FSR 3 shaders | rejected | no | Not measured
+W: Of no use on the PC: another upscaler runs there.
+F: private note `windows-gpu-plan.md`
+== VTR | Virtual shadow map refreshed in time steps | rejected | yes | +0.3 %, noise
+F: docs/fix-audit.md part A
+== ShadowMode ShadowKeep | Fewer moving shadows | rejected | yes | PC 2: +0.4 %. Ally: +2 to 3 % (37.4 to 38.4 fps)
+S: Hid parts of the interface on the Ally.
+W: Changes the picture and breaks the interface.
+F: commits 86c595035 and 4bdd575f3
+
+# Graphics card, lighter picture
+These trade picture for speed. World shading is on at a low strength. Everything else is your choice.
+
+== VrsCeiling | World shading | on | yes | Strength 4: PC +11 to +15 %, PC 2 +3.6 %, Ally +3 to +5 %
+K: VrsLayouts VrsRate VrsSkipSkinned VrsKeepCharacters VrsGBufferMotion1x1 VrsWideExclude
+G: Every pixel of ground and walls is shaded alone.
+C: [Variable rate shading](https://learn.microsoft.com/en-us/windows/win32/direct3d12/vrs): a small group of pixels shares one result. Edges stay sharp, because depth is still worked out per pixel. Characters stay at full rate at strength 2. Graphics chips without own memory start at 4, other cards at 2.
+R: Strength 2, the start value of most PCs, was never measured alone. The first Ally figure (30.7 to 41.0 fps standing) is kept in the chart, but the later, cleaner run says +3 to +5 %.
+S: Surfaces a little softer.
+F: private notes `perf-ranked-148862.md`, `perf-open-audit-180061.md`; docs/fps-gpu.md
+P: world-shading
+== VrsLight | Lighter World shading | on | yes | PC: 3.35 % less frame time ±0.75
+C: Leaves out repeated messages to the driver. Same picture.
+R: At 1280x720, where the processor was the limit.
+F: docs/fps-gpu.md
+== VrsShadowBlur | Shadow blur for several pixels | off | yes | PC: card -0.12 ms ±0.03 at level 1
+F: docs/fps-gpu.md
+== VrsAuto | World shading by itself on handhelds | removed | no | Became the start value
+F: commit 33ea0c4d6
+== Preset | Extra Performance presets | off | yes | Performance: PC +3.14 % ±0.08, Ally +3.48 %. Potato: PC +10.5 %, Ally +9.57 %
+R: The first PC run of Performance gave +4.3 % ±0.6; the later run on 1.7.61 is the one to use. PC 2: no fps, the processor is the limit there; its card saves 0.52 and 1.82 ms.
+S: Performance: nothing seen in stills. Potato: 20 % of the pixels change.
+F: private note `extra-performance-settings.md`; docs/BENCHMARKS.md section (b)
+P: extra-performance-pc extra-performance-ally
+== XGI | Bounce light at lower resolution | off | yes | PC +3.6 %, Ally +2.1 %. Card -0.40 and -0.47 ms on game 3.00.02
+S: Nothing seen in stills. May follow late in motion.
+F: private note `extra-performance-settings.md`; docs/fps-gpu.md
+== XFOG XFOGS | Coarser fog, or none | off | yes | PC +1.5 to +2.8 %, Ally +0.1 %. XFOGS only in a bundle that lost 3.6 %
+S: Glow dimmer. Off: 23 % of the pixels change.
+F: private note `extra-performance-settings.md`
+== XAO | Contact shadows off | off | yes | PC +1.8 %, Ally +2.0 %
+S: Corners flatter.
+F: private note `extra-performance-settings.md`
+== XPOST CamEffectsOff | Motion blur and depth of field off | off | yes | PC +1.8 %, Ally +2.1 %. With bloom +6.7 % ±4
+C: Now `CamEffectsOff` in the Camera mod. `XPOST` is the old name.
+F: private note `extra-performance-settings.md`
+== XCLD | Simpler clouds | off | yes | PC -0.2 %, Ally +2.5 %
+F: private note `extra-performance-settings.md`
+== XLOD FarLod | Coarser far meshes | off | yes | PC +3.8 % ±2.9 (not proven), Ally -0.4 %
+C: `FarLod`, a second way to do it, was never finished.
+F: private note `extra-performance-settings.md`; commit 28c3f7d0a
+== XTER | Less terrain detail | off | yes | PC: +0.6 %
+F: private note `extra-performance-settings.md`
+== XSHD XSHF XPRT ParticleAmount | Sun shadow distance, shadow filter, particles | off | yes | PC: 0.0, -0.1 and +0.1 %
+K: XPRTMode
+W: In a scene without much of either. Particles take 0.30 ms in a boss fight.
+F: private note `extra-performance-settings.md`; docs/fps-gpu.md
+== XSSR | Reflections at half size | off | yes | PC: card -0.02 ms ±0.02, nothing
+F: docs/fps-gpu.md
+== XRES | Lower render size | off | yes | At 0.9: PC 109 to 116 fps, PC 2 50 to 53
+S: Softer picture.
+F: private note `per-hook-table.md` (#68698)
+== RenderDistance | Objects and grass closer | off | yes | At half: Ally +0.9 and +2.5 %, PC +0.7 and +9.7 %, one launch each
+S: Things appear closer to you.
+F: private note `per-hook-table.md` (#67659, #67745)
+== ParticleSize ParticleVisibility | Smaller or fainter particles | off | no | Not measured. Made for a clearer view, not for speed
+K: ParticleLive
+F: `Nioh3EngineFix.ini`
+== XSHARP Sharpen | Sharpening | off | no | Not measured. No speed-up, it goes with the lower render size
+F: `Nioh3EngineFix.ini`
+== XHALF XHALF_Force XHALF_Period XHALF_Run XHALF_Mask HRA HRB HRC HRG HRP HRR HRS | Light and clouds every second frame | off | yes | PC 2: 66.5 against 65.0 and 66.0 fps. Ally +6.1 % in a bundle
+S: The light flickers.
+W: Runs only when forced. The first versions (`HRS` and others) never left their branch.
+F: private note `per-hook-table.md` (#81085)
+== XFXLOW | Effects at lower resolution | removed | yes | 2 to 3 % less card time ±1.5
+W: Wrong picture: a flame drew over a post in front of it.
+F: docs/perf-ideas-pc2.md section 5
+== RD_Characters RD_Entities RD_Foliage RD_Props ArenaView | Distance per kind of object | rejected | no | Not measured
+F: settings history of the test branches
+== UltraPerformance ResolutionPreset NativeTargetFPS | Fixed low resolutions | rejected | no | Not measured
+W: The game's own resolution setting does the same.
+F: settings history of the test branches
+== foliage | Shorter distance for grass and small props (old data edit) | rejected | yes | 113.1 and 113.4 to 115.1 and 114.7 fps, inside launch noise
+F: docs/BENCHMARKS.md section (b)
+
+# Game speed, delay and frame timing
+== VRR | Real speed below the frame cap | on | yes | Game speed 0.83 to 0.90 becomes 1.00. No extra fps
+K: Tier30 Tier60 Tier120 Min30 Max30 Min60 Max60 Min120 Max120 VRROnline MenuQuantize
+G: Each step moves the game by a fixed 1/30, 1/60 or 1/120 second. When the processor cannot keep up, the game runs in slow motion.
+C: Each step uses the time that really passed.
+R: Only when the processor is the limit. When only the graphics card is, the stock game keeps its speed too.
+S: Pauses by itself online.
+F: docs/BENCHMARKS.md section (a)
+== HitStopFix RealTick | Slow moments and shots in real time | on | no | Not a speed-up. Not measured
+F: `Nioh3EngineFix.ini`
+== AiTimer120 GroupTimer120 AiStepTime AiApproachReal | Enemy timers right at the 120 cap | on | no | Not a speed-up
+G: At the 120 cap many enemies think every second frame, but some timers count as if it were every frame.
+C: The timers count real time.
+F: `Nioh3FramePacing.ini`
+== FullRate120 AiStepReal AiClock120 | Enemies think in every frame at the 120 cap | off | no | Not measured
+W: Costs processor time and changes how enemies feel, so it is your choice.
+F: `Nioh3FramePacing.ini` (#177828)
+== Tier120Floor | Fall back to 60 when 120 is out of reach | off | no | Not measured
+K: Tier120FloorHoldMs Tier120FloorProbeS
+F: `Nioh3EngineFix.ini` (GH #98)
+== MaxFps | Caps above 120 | off | no | Not measured
+C: 144, 165, 240 or none instead of 120.
+F: `Nioh3EngineFix.ini`
+== MaxFrameLatency | How many frames may wait for the card | off | no | Not measured
+C: [2 or 3 waiting frames](https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_3/nf-dxgi1_3-idxgiswapchain2-setmaximumframelatency) instead of 1: maybe more fps, up to one frame more delay per step.
+F: `Nioh3EngineFix.ini`
+== IK | Controller read at the start of a step | on | part | Estimated 4 to 9 ms fresher
+K: IK_PadWaitCapMs
+R: On the Ally no effect was seen, because the card is the limit.
+F: private note `input-latency.md`
+== LS LS_MarginUs | Start the step as late as possible | rejected | yes | Ally: nothing on top of IK
+F: commit 6217f9130
+== VrrPresent | Keep variable refresh working | off | part | Estimated 7 ms less delay
+G: On some starts the game waits for the screen's rhythm. Variable refresh needs [tearing allowed and a sync interval of 0](https://learn.microsoft.com/en-us/windows/win32/direct3ddxgi/variable-refresh-rate-displays).
+C: Sets both. Windows only.
+W: Never measured in the game.
+F: private notes `vrr-present.md`, `plain-summary-2026-10-09.md`
+== FrameWarp | Turns the finished picture to the newest camera | off | no | Not measured
+K: FrameWarpMaxDeg FrameWarpFgOn
+W: An experiment. An earlier test of the idea in the presenter fell from 191.9 to 142.2 fps.
+F: `Nioh3EngineFix.ini`; private note `framewarp-native-192380.md`
+== TR | One steady timer setting | off | yes | No change
+G: The controller threads change the [Windows timer resolution](https://learn.microsoft.com/en-us/windows/win32/api/timeapi/nf-timeapi-timebeginperiod) 200 to 500 times per second. Microsoft warns that frequent calls "can significantly affect the system clock, system power usage, and the scheduler".
+C: Sets it once.
+W: Tried twice, dropped twice.
+F: docs/fix-audit.md part A
+== HoldFps | Lowers the resolution to hold your fps | removed | no | Not measured
+W: It sold a lower picture as performance.
+F: commit db6de9b6d
+
+# Frame generation
+The game's FSR frame generation makes its extra frames on the same card, so it costs real frames. On the PC a real frame takes 1.55 ms more of the card (111 to 95 real fps, commit 195c9b25b).
+
+== FG FGOnWine | Presenter sleeps | on | yes | PC: 0.13 of a core on average over 6 launches, one the other way
+G: The thread that shows the generated frames watches the clock without a pause.
+C: A high-resolution timer sleeps for most of that time.
+R: Ally, together with the Proton side of R1 and L1: 16.4 to 19.3 real fps, because the card got the power the processor no longer burned.
+F: docs/BENCHMARKS.md section (a); private note `open-audit-1-109.md` (#169238)
+== FgQueue | Next real frame starts earlier | on | yes | Ally: 18 to 27.5 real fps, delay 109 to 68 ms
+G: The game starts its next real frame only when the generated one was shown.
+C: It may start one frame earlier.
+F: commit 6217f9130 (#165789)
+P: frame-gen-queue-ally
+== FgUiWait | Does not wait for the interface twice | on | yes | Ally: 22.9 to 23.3 real fps
+F: `Nioh3EngineFix.ini` (#172075)
+== FgAsync | Generated frame beside the real one | off | yes | Ally: once 27.5 to 29.5 fps, later nothing
+W: The gain did not come back.
+F: commit 195c9b25b; docs/fix-audit.md part A
+== FgSpinTrim | Shorter exact wait | off | yes | About 5 % of wake-ups on the PC came over 1 ms late
+F: `Nioh3EngineFix.ini` (#190466)
+== FgCpuWait | Wait for the interface on the processor | rejected | yes | 30.6 against 30.7 fps
+F: docs/fix-audit.md part A
+== FgPace | Own rhythm for generated frames | rejected | yes | 57.3 to 36.7 fps
+F: docs/fix-audit.md part A
+== F1TC | Presenter at the highest priority | rejected | yes | -1.3 %
+F: docs/fix-audit.md part A
+== FgCompWait | Wait on the compute queue | rejected | yes | Missed its goal
+F: docs/fix-audit.md part A
+== FgOneCopy FgRelease | One copy less, earlier release | rejected | no | The Ally test never happened
+W: Unfinished.
+F: commits 0f24372cb and 35ba12c49; docs/fix-audit.md part B
+
+# Loading and streaming
+Loads wait for the processor more than for the drive. The same load took 10 to 14 s with 7 to 8 cores and 53 to 102 s with about 3.5 (docs/loading-ideas.md).
+
+== EP | Events reused for file reads | auto | yes | Ally: 96.0 to 47.3 s
+G: The game makes and destroys one system event for each of about 640,000 reads. That costs 0.57 microseconds on Windows and 84 under Proton.
+C: Keeps the events and hands them out again. On under Proton only.
+R: A second pair of runs gave 98.9 to 50.1 s. Not run again on a current build.
+F: docs/BENCHMARKS.md section (c); private notes `pc-vs-ally-load.md`, `loading-ally-fixed.md`
+P: ally-loading proton-call-cost
+== SR | Plain reads under Proton | auto | yes | Ally: 47.25 to 38.45 s, with EP on
+G: A small overlapped read costs about 55 microseconds under Proton, a plain one about 2.
+F: docs/BENCHMARKS.md section (c)
+P: ally-loading
+== SH | All archives opened for plain reads | off | yes | Ally: +10 % in one round, noise
+W: `SR` does it better.
+F: private note `default-on-candidates-20261023.md`
+== RC | Read cache | on | no | Not measured alone
+K: RCMB RCKB RCMaxReadKB
+C: Small reads come from 64 KB blocks in memory.
+S: May read more from the drive: 3.73 against 1.49 GB per load, but on different builds.
+F: docs/fix-audit.md
+== Inflate | Faster unpacking | on | part | 28.6 to 14.2 microseconds per piece, outside the game
+G: A load spends 3.5 to 6 s of processor time on unpacking.
+C: Uses libdeflate. Falls back to the game's code on any error.
+R: Load times with and without it were not compared.
+F: `Nioh3Streaming.ini` (#108787); docs/fix-audit.md
+== FileLoadPrio FileLoadPrio_MaxCpus FileLoadPrio_Stream | Loader threads step back | auto | yes | 4 cores, with KidstsCap: 72 and 56 freezes become 4 and 5
+G: On few cores the loader threads push the frame aside while you walk.
+C: They run at a lower priority when the game may use at most 8 processors.
+R: See the chart. PC 2 held to 4 cores / 8 threads, with the streaming threads added: worst freeze 402 to 696 ms before, 124 to 132 after.
+F: private note `walk-hitch-fix-102935.md` (commit 8e2a5e4d8); `Nioh3FramePacing.ini`
+P: four-core-walking
+== FileLoadPoll PollFix FileLoadPoll_MaxCpus FileLoadPoll_SpinUs FileLoadPoll_YieldUs FileLoadPoll_SleepUs | Loader threads stop spinning | on | yes | 4 cores: loader 0.30 to 0.04 cores, Continue 69 to 18 s
+C: They pause, give way, then sleep a quarter of a millisecond, and wake when there is work.
+R: `FileLoadPoll` alone runs only with up to 8 processors, because fps fell on 12. `PollFix` runs everywhere since 1.8.22 and has no own figure.
+F: private note `per-hook-table.md` (#104047, #103997)
+== LW | Loaders wake when a step is done | on | yes | PC loads unchanged: 25.3 and 26.2 against 26.4 and 25.7 s
+R: Level 2 on 12 threads cost the 1 % low (54.1 to 46.7 fps), so it runs with 4 or fewer processors only. Level 3 was no better than 2 and never shipped.
+F: private note `loading-bottleneck.md`; docs/fix-audit.md
+== MLM TSQ TSM UTM | Four loader loops sleep | on | part | MLM: that thread took 35 to 84 % of a core
+C: Each sleeps 1 ms when a round changed nothing.
+F: `Nioh3EngineFix.ini`
+== LC | 16 requests at a time instead of 10 | off | yes | Slower: 36.7 to 39.6 s against 34.4 to 36.9
+F: docs/fix-audit.md part A
+== AQ | File reads on own threads | off | yes | PC: a loss of 4.9 (the note gives no unit)
+K: AQThreads
+F: private note `default-on-candidates-20261023.md`
+== TSY | More streaming workers | off | no | Not measured. The code says it would not help
+F: private note `load-request-re-92324.md`
+== PF PFThreads PFLeadMB PFTraces PFMatchPct | Reads what the last load read | off | yes | Ally: numbers were noise
+F: docs/fix-audit.md part B
+== NearFirst | Near houses and props first | off | no | Not tried in the game
+F: `Nioh3Streaming.ini`
+== OpenFileLimit | More than 64 open archives | off | no | Not tried in the game
+F: `Nioh3Streaming.ini`
+== FileLinger | Keeps archives open | off | yes | PC 2: more freezes. Ally: neutral
+F: `docs/engineer/performance-features.md` (#118013, #118161)
+== ShortLoadEnd | Shorter wait after a load | off | part | 1.7 to 0.5 s, estimated
+G: When all is loaded the game still holds you for 1.7 s.
+C: Uses the 0.5 s the game has for other cases.
+W: New, and it changes what you see. Not online.
+F: docs/loading-ideas.md
+== SkipStartLogos | No logos at the start | off | yes | About 10 s per game start
+W: Your choice. No effect on fps.
+F: docs/loading-ideas.md
+== ShortDeath | Shorter defeat screen | off | yes | 2.00 to 0.50 s, three deaths
+W: Your choice.
+F: docs/loading-ideas.md
+== AutoContinueLoad | Closes the tip page by itself | off | no | Saves your button press, not loading
+F: `Nioh3SkipLoadPrompt.ini`
+== LM LM_Force LM_PeriodMs LM_MinKB LM_BudgetUs LM_SliceMB | Gives back memory after a load | off | part | Estimated 3 to 6 s on the Ally
+W: Cannot work on Windows and was not measured.
+F: docs/fix-audit.md part A; private note `load-memory.md`
+== CrossWorldPrewarm CrossWorldPreload CrossWorldPreloadAfterSwitch CrossWorldAreaObjSkipMs CrossWorldEarlySwap CrossWorldPlaceableSkip NearArenaOnly CoverReleaseMs | Boss in another world prepared early | on | yes | PC 2: 27.4 s cold. 1.0 s after 27 s in the menu, at level 2
+C: Level 1, the default, loads the boss when you open the menu. Level 2 also loads the world.
+R: Leaving out far objects or lifting the black screen early gained nothing real.
+F: private notes `faster-load-pc2-6801.md`, `cross-world-load-2026-10-16.md`
+== LoadCap LoadCapFps | Frame limit while loading | removed | yes | Slower: 5.42 to 5.83 and 6.01 s
+F: docs/loading-ideas.md; commit 287aa311d
+P: load-cap-loss
+== FdHandleCache | Remembers open package files | rejected | yes | Slow opens 79 to 3, freezes still 2
+F: docs/fix-audit.md part A
+== StreamAhead | Keeps objects behind you loaded | rejected | no | Not measured
+W: Uses more memory.
+F: commit a5ee6eaa8
+== LoadDefer RL | Texture uploads wait later, idle loader sleeps longer | rejected | no | Not measured
+F: settings history of the test branches
+
+# Freezes on first use
+The first time a picture needs a new pipeline, the driver has to build it, and the frame waits.
+
+== PJ PJH PJ_KeepOverUpdate PJ_MaxMB PJ_QuietMs PJ_KeepMax | Remembers pipelines between starts | on | yes | PC: 81 to 43 built during play. No freeze to remove there
+C: Writes down what the game built and builds it again at the title screen.
+R: On the PC there were 0 freezes with and without it. PC 2: 2 to 5 without, 9 with it, one test of the first version.
+S: Up to 64 MB on the drive, a few seconds of processor time at the start.
+F: private notes `stutter-pso.md`, `per-hook-table.md`; docs/stutter-ideas.md section 2
+== PL PL_MaxMB | Library for the start-up pipelines | on | part | No gain in frame time
+C: Keeps them in a [pipeline library](https://learn.microsoft.com/en-us/windows/win32/api/d3d12/nn-d3d12-id3d12pipelinelibrary).
+S: Up to 1 GB on the drive.
+F: private note `perf-opportunities-pc-20261015.md`
+== WL | Closes a forgotten handle | on | part | One leaked handle per frame
+G: The game asks for the frame wait handle in every frame and never closes it: about 13 million after 60 hours.
+C: Closes the old one. This is a leak, not an fps fix.
+F: `Nioh3EngineFix.ini`
+
+# What the mods themselves cost
+== AddressesAhead | Finds game addresses before they are needed | on | part | The first Boss Rush start froze for 159 to 342 ms, 6 of 6
+G: On a game version the table does not know, each address was searched when first used: 51 to 55 ms on average.
+C: One search for all at the start, on a low-priority thread, 527 to 645 ms once.
+R: The freeze is measured. That it is gone was not checked in the game yet.
+F: docs/stutter-ideas.md section 1
+== SkipDebugString | No debug text to Windows | on | yes | Ally: 91 to 0.1 calls per second
+G: [`OutputDebugString`](https://learn.microsoft.com/en-us/windows/win32/api/debugapi/nf-debugapi-outputdebugstringa) sends text to a debugger. Under Proton each call is an error that has to be handled.
+F: private note `backlog-small-wins.md`
+== LogThread | Log lines written by another thread | on | part | One write once held the game for 0.55 s
+C: Most mods hand their lines to a writer thread, and the Core has one of its own. Engine Fix still writes some itself.
+F: docs/stutter-ideas.md section 3; commit 041bdc73b
+== IATS | No detour through the ASI loader | on | yes | PC 2: -1.5 % processor use
+G: The ASI loader puts itself between the game and some Windows calls, such as `Sleep`.
+C: Puts the real Windows functions back.
+F: `Nioh3EngineFix.ini` (#203269)
+== InputHistCache | Input display not rebuilt in every frame | on | yes | 0.045 of a core with the display on
+F: private note `cpu-checklist-193170.md`
+== GoldKiLearn | Search for the boss Ki bar | removed | yes | 0.30 to 0.35 ms per frame in Training fights
+W: The search could never find the bar.
+F: docs/perf-ideas-pc2.md section 4; commit e0a207fdd

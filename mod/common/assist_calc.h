@@ -19,6 +19,7 @@ enum AssistBit : uint32_t {
     kAsSpeed = 1u << 8,       // boss slower or player faster than stock
     kAsFreeze = 1u << 9,      // the fight was frozen / stepped
     kAsChanged = 1u << 10,    // the difficulty or the arena changed during the run
+    kAsBossInf = 1u << 11,    // the boss has infinite health
 };
 // what the glue reads (-1 = not readable: never counts)
 struct AssistIn {
@@ -28,6 +29,7 @@ struct AssistIn {
     int bossKiDrain = -1, oneHitKi = -1, holdKi = -1, kiFloorPct = -1;
     int bossSpeedPct = -1, playerSpeedPct = -1;
     int frozen = -1;
+    int bossInf = -1;
 };
 inline uint32_t AssistMask(const AssistIn& a) {
     uint32_t m = 0;
@@ -41,12 +43,13 @@ inline uint32_t AssistMask(const AssistIn& a) {
     if (a.bossKiDrain > 0 || a.oneHitKi > 0 || a.holdKi > 0 || a.kiFloorPct > 100) m |= kAsBossKi;
     if ((a.bossSpeedPct >= 0 && a.bossSpeedPct < 100) || a.playerSpeedPct > 100) m |= kAsSpeed;
     if (a.frozen > 0) m |= kAsFreeze;
+    if (a.bossInf > 0) m |= kAsBossInf;
     return m;
 }
 // the first few assists, for the log / the menu ("infinite health, damage up")
 inline std::string AssistText(uint32_t m) {
     static const char* const n[] = {"infinite health", "infinite Ki", "infinite ninjutsu", "infinite soul cores", "damage up", "Ki damage up",
-                                    "less damage taken", "boss Ki assist", "speed assist", "frozen fight", "settings changed mid-run"};
+                                    "less damage taken", "boss Ki assist", "speed assist", "frozen fight", "settings changed mid-run", "infinite boss health"};
     std::string s;
     for (int i = 0; i < (int)(sizeof n / sizeof n[0]); ++i)
         if (m & (1u << i)) { if (!s.empty()) s += ", "; s += n[i]; }

@@ -85,7 +85,7 @@ class IniTypes(unittest.TestCase):
 
     def test_a_section_line(self):
         values, types, _ = read((ROOT / "mod/soulcores/Nioh3SoulCores.ini").read_text(encoding="utf-8-sig"))
-        self.assertEqual([types.get(s) for s in ("SealHits", "SealHitsA", "Spirit")], ["number", "number", None])
+        self.assertEqual([types.get(s) for s in ("SoulCore", "Spirit")], [None, None])
 
     def test_what_is_found(self):
         values, types, wrong = read("[A]\n; Type: number\nx=0\n; Type: Switch\ny=1 ; note\n\n; Type: number\n\nz=1\n; Type: often\nw=1\n[B]\n; Type: number\nv=0\n")

@@ -63,13 +63,13 @@ namespace Shrine {
         // #287: the installed Engine Fix binary carries "Nioh3EngineFix X.Y.Z (built ...)". The updater (and every other
         // installer) replaces that binary, but writes no version text file, and the Engine Fix log only changes when the game
         // next runs, so reading the log kept Mod Forge offering the update it had just installed. The binary wins.
-        static readonly Regex BinaryBanner = new Regex(@"Nioh3EngineFix (\d+\.\d+\.\d+)(?:-[^\x00 ]+)? \(built ", RegexOptions.CultureInvariant);
+        static readonly Regex BinaryBanner = new Regex(Regex.Escape(ForgeNames.Main.Stem) + @" (\d+\.\d+\.\d+)(?:-[^\x00 ]+)? \(built ", RegexOptions.CultureInvariant);
         static readonly Dictionary<string, KeyValuePair<string, string>> BannerCache = new Dictionary<string, KeyValuePair<string, string>>(StringComparer.OrdinalIgnoreCase);
 
         public static string DetectInstalledBinaryVersion(string root) {
             if (string.IsNullOrEmpty(root)) return null;
             string best = null;
-            foreach (string rel in new[] { @"Performance\EngineFix\Nioh3EngineFix.dll", "Nioh3EngineFix.asi" }) {
+            foreach (string rel in new[] { ForgeNames.Main.Dir + "/" + ForgeNames.Main.Stem + ".dll", ForgeNames.Main.Stem + ".asi" }) {
                 string p = EngineLayout.At(root, rel);
                 try {
                     if (!File.Exists(p) || AtomicIo.IsLink(p)) continue;
@@ -99,13 +99,26 @@ namespace Shrine {
             return best;
         }
 
+        static string DetectInstalledManifestVersion(string root) {
+            if (string.IsNullOrEmpty(root)) return null;
+            string p = EngineLayout.At(root, ForgeNames.Main.Dir + "/manifest.ini");
+            try {
+                if (!File.Exists(p) || AtomicIo.IsLink(p)) return null;
+                var m = Regex.Match(ReadHead(p, 2048), @"(?m)^\s*Version\s*=\s*(\d+\.\d+\.\d+)\b");
+                return m.Success ? m.Groups[1].Value : null;
+            } catch { return null; }
+        }
+
         public static string DetectInstalledVersion(string root) {
             if (!string.IsNullOrEmpty(root)) {
+                string fromMan = DetectInstalledManifestVersion(root);
                 string fromBinary = DetectInstalledBinaryVersion(root);
+                if (fromMan != null && fromBinary != null) return CompareSemver(fromMan, fromBinary) >= 0 ? fromMan : fromBinary;
+                if (fromMan != null) return fromMan;
                 if (fromBinary != null) return fromBinary;
                 string bestVer = null;
                 DateTime bestTime = DateTime.MinValue;
-                foreach (string rel in new[] { "shrine-mod-version.txt", "shrine-version.txt", "Performance\\EngineFix\\Nioh3EngineFix.log", "Nioh3EngineFix.log" }) {
+                foreach (string rel in new[] { "shrine-mod-version.txt", "shrine-version.txt", ForgeNames.Main.Dir + "/" + ForgeNames.Main.Stem + ".log", ForgeNames.Main.Stem + ".log" }) {
                     string p = EngineLayout.At(root, rel);
                     try {
                         if (!File.Exists(p) || AtomicIo.IsLink(p)) continue;
@@ -398,17 +411,11 @@ namespace Shrine {
                 // move existing root user INIs/data into their module folders and archive old root .asi/.tsv files
                 // so Nioh3Engine.asi loads all new Layout-2 modules cleanly without deferring to stale v1.x files.
                 if (isLayout2) {
-                    var legacyPlayerMoves = new[] {
-                        new[] { "Nioh3EngineFix.ini", @"Performance\EngineFix\Nioh3EngineFix.ini" },
-                        new[] { "Nioh3Training.ini", @"Mods\Training\Nioh3Training.ini" },
-                        new[] { "Nioh3Training_learned.ini", @"Mods\Training\Nioh3Training_learned.ini" },
-                        new[] { "Nioh3CamKiProbe.ini", @"Mods\CamKi\Nioh3CamKiProbe.ini" }
-                    };
-                    foreach (var mv in legacyPlayerMoves) {
-                        string oldP = EngineLayout.At(root, mv[0]);
-                        string newP = EngineLayout.At(root, mv[1]);
+                    foreach (var mv in ForgeNames.Pairs("oldPlayerFiles")) {
+                        string oldP = EngineLayout.At(root, mv.Key);
+                        string newP = EngineLayout.At(root, mv.Value);
                         if (!File.Exists(oldP) || AtomicIo.IsLink(oldP)) continue;
-                        string bTarget = Path.Combine(backupDir, mv[0]);
+                        string bTarget = Path.Combine(backupDir, mv.Key);
                         Directory.CreateDirectory(backupDir);
                         File.Copy(oldP, bTarget, true);
                         createdBackup = true;
@@ -419,12 +426,7 @@ namespace Shrine {
                         }
                         try { File.Delete(oldP); } catch { }
                     }
-                    var legacyShipped = new[] {
-                        "Nioh3EngineFix.asi", "Nioh3BossRematch.asi", "Nioh3Training.asi",
-                        "Nioh3CamKiProbe.asi", "Nioh3CamKiProbe.dll",
-                        "Nioh3BossRematch_bosses.tsv", "Nioh3Training_action_records.tsv",
-                        "Nioh3Training_actionsets.tsv", "Nioh3Training_arenas.tsv", "Nioh3Training_bgm.tsv"
-                    };
+                    string[] legacyShipped = ForgeNames.Texts("oldShipped");
                     // The ASI loader also loads *.asi from scripts\, plugins\ and update\ (Clash.AsiDirs); an old .asi left
                     // there makes Nioh3Engine.asi skip that module (#163962), keeping the player on the old build.
                     var legacyRels = new List<string>(legacyShipped);
@@ -520,7 +522,7 @@ namespace Shrine {
             }
             // Don't strip real game subfolders like Performance\, Mods\, UI\, Common\, plugins\
             string trimmed = (firstSeg ?? "").TrimEnd('\\');
-            foreach (string keep in new[] { "Performance", "Mods", "UI", "Common", "plugins", "Nioh3SkillMod" }) {
+            foreach (string keep in new[] { "Performance", "Mods", "UI", "Common", "plugins", ForgeNames.SkillMod.Dir }) {
                 if (trimmed.Equals(keep, StringComparison.OrdinalIgnoreCase)) return "";
             }
             return firstSeg ?? "";
@@ -574,10 +576,10 @@ namespace Shrine {
 
         // The inis the game reads that switch from: its owner's (SettingsStore.IniOf), or Engine Fix's in either layout.
         static List<string> LaunchInis(string gameRoot) {
-            string owner = new SettingsStore(gameRoot).IniOf("Nioh3EngineFix", StartSwitch[0], StartSwitch[1]);
-            if (!Path.GetFileName(owner).Equals("Nioh3EngineFix.ini", StringComparison.OrdinalIgnoreCase))
+            string owner = new SettingsStore(gameRoot).IniOf(ForgeNames.Main.Stem, StartSwitch[0], StartSwitch[1]);
+            if (!Path.GetFileName(owner).Equals(ForgeNames.Main.Stem + ".ini", StringComparison.OrdinalIgnoreCase))
                 return new List<string> { owner }.Where(f => Directory.Exists(Path.GetDirectoryName(f))).ToList();
-            string rootIni = EngineLayout.At(gameRoot, "Nioh3EngineFix.ini"), l2Ini = EngineLayout.At(gameRoot, "Performance", "EngineFix", "Nioh3EngineFix.ini");
+            string rootIni = EngineLayout.At(gameRoot, ForgeNames.Main.Stem + ".ini"), l2Ini = EngineLayout.At(gameRoot, ForgeNames.Main.Dir, ForgeNames.Main.Stem + ".ini");
             if (!File.Exists(l2Ini) || AtomicIo.IsLink(l2Ini)) return new List<string> { rootIni };
             return File.Exists(rootIni) ? new List<string> { l2Ini, rootIni } : new List<string> { l2Ini };
         }
@@ -851,8 +853,8 @@ namespace Shrine {
         internal static int PutBack(string root, bool evenIfInstalled = false) {
             int put = 0;
             try {
-                if (!evenIfInstalled && File.Exists(EngineLayout.At(root, "Performance", "FpsShaders", "Nioh3FpsShaders.dll"))) return 0;
-                foreach (string keep in new[] { ForgePath.Join(root, "Nioh3Mod_shader_dx12"), EngineLayout.At(root, "Nioh3Mod_shader_dx12") }.Distinct(StringComparer.OrdinalIgnoreCase)) {
+                if (!evenIfInstalled && File.Exists(EngineLayout.At(root, ForgeNames.Shaders.Dir, ForgeNames.Shaders.Stem + ".dll"))) return 0;
+                foreach (string keep in new[] { ForgePath.Join(root, ForgeNames.Text("shaderStore")), EngineLayout.At(root, ForgeNames.Text("shaderStore")) }.Distinct(StringComparer.OrdinalIgnoreCase)) {
                     string table = Path.Combine(keep, "shaders.txt");
                     if (!File.Exists(table) || AtomicIo.IsLink(keep) || AtomicIo.IsLink(table)) continue;
                     bool done = true;
@@ -869,7 +871,7 @@ namespace Shrine {
                         AtomicIo.PutInPlace(tmp, game);
                         File.Delete(orig);
                         put++;
-                        ActivityLog.Record(root, "SHADER_FILE_RESTORED", "shader_dx12\\" + w[0] + ": the game's own file is back (" + (evenIfInstalled ? "Vanilla mode" : "the Shader Optimizer is not installed") + ")");
+                        ActivityLog.Record(root, "SHADER_FILE_RESTORED", "shader_dx12\\" + w[0] + ": the game's own file is back (" + (evenIfInstalled ? "Vanilla mode" : "the " + ForgeNames.Shaders.Shown + " is not installed") + ")");
                     }
                     if (!done) continue;
                     File.Delete(table);
@@ -889,11 +891,7 @@ namespace Shrine {
     }
 
     public static class LegacyAsiRepair {
-        static readonly string[][] Map = {
-            new[] { "Nioh3EngineFix.asi", @"Performance\EngineFix\Nioh3EngineFix.dll" },
-            new[] { "Nioh3Training.asi", @"Mods\Training\Nioh3Training.dll" },
-            new[] { "Nioh3CamKiProbe.asi", @"Mods\CamKi\Nioh3CamKiProbe.dll" },
-        };
+        static readonly KeyValuePair<string, string>[] Map = ForgeNames.Pairs("oldAsis");
         static readonly string[] Subs = { "update", "scripts", "plugins" };
 
         public static int Run(string root) {
@@ -904,7 +902,7 @@ namespace Shrine {
                 bool layout2 = File.Exists(EngineLayout.At(root, "Nioh3Engine.asi"));
                 foreach (var m in Map) {
                     DateTime best = DateTime.MinValue;
-                    string rootAsi = EngineLayout.At(root, m[0]), module = EngineLayout.At(root, m[1]);
+                    string rootAsi = EngineLayout.At(root, m.Key), module = EngineLayout.At(root, m.Value);
                     if (File.Exists(rootAsi) && !AtomicIo.IsLink(rootAsi)) best = File.GetLastWriteTimeUtc(rootAsi);
                     if (layout2 && File.Exists(module) && !AtomicIo.IsLink(module)) {
                         DateTime t = File.GetLastWriteTimeUtc(module);
@@ -912,15 +910,15 @@ namespace Shrine {
                     }
                     if (best == DateTime.MinValue) continue;
                     foreach (string sub in Subs) {
-                        string src = EngineLayout.At(root, sub, m[0]);
+                        string src = EngineLayout.At(root, sub, m.Key);
                         if (!File.Exists(src) || AtomicIo.IsLink(src)) continue;
                         if (File.GetLastWriteTimeUtc(src) > best) continue;  // the installed replacement is older: leave it
                         string dstDir = EngineLayout.At(root, "Nioh3-old-asi-backup", stamp, sub);
                         try {
                             Directory.CreateDirectory(dstDir);
-                            File.Move(src, Path.Combine(dstDir, m[0]));
+                            File.Move(src, Path.Combine(dstDir, m.Key));
                             moved++;
-                            ActivityLog.Record(root, "OLD_ASI_MOVED", sub + "\\" + m[0] + " -> Nioh3-old-asi-backup\\" + stamp + "\\" + sub);
+                            ActivityLog.Record(root, "OLD_ASI_MOVED", sub + "\\" + m.Key + " -> Nioh3-old-asi-backup\\" + stamp + "\\" + sub);
                         } catch { }
                     }
                 }

@@ -32,6 +32,8 @@ class Manifest:
                 now[key.strip().lower()] = value.strip()
         self.combo_rows = [r for r in self.rows if r.get("forcombo")]  # on the Mod Combos page, not on the mod's own
         self.rows[:] = [r for r in self.rows if not r.get("forcombo")]
+        self.pages = [r for r in self.rows if r.get("type") == "page"]  # how its pages are called and where they stand: no settings
+        self.rows[:] = [r for r in self.rows if r.get("type") != "page"]
         self.name = self.mod.get("name", "")
         self.tab = self.mod.get("tab") or self.name
         self.display = self.mod.get("displayname") or self.tab

@@ -6,21 +6,19 @@
 #include "../shared/report_ctx.h"
 #include "../common/session_hold.h"
 #include "match_fight_ctx_game.h"  // G-br (audit #12): boss fight events from Core ctx into the Fights recorder (every frame)
-// 2.0.28 layers audit: session.mode / training.active / training.beat (shared/session_ctx.h) for the mod menu's open page, the
-// hitch log, Boss Rush's Practice check; session.fight_held = a session or a summoned boss is live, for whoever cleans up stale fights. From the pump (training_pump.h), every N3SESS_REFRESH_MS, beat last.
+// Session state (mode / active / fight_held) goes through the GameState tool (v3, shared/abi/gamestate_abi.h; Tool=1), which also
+// mirrors the ctx keys for Menu & Trips. From the pump (training_pump.h), every N3SESS_REFRESH_MS.
 static void TrSessionCtxTick(void) {
     static ULONGLONG last;
     const ULONGLONG now = GetTickCount64();
     if (last && now - last < N3SESS_REFRESH_MS) return;
     last = now;
     const Nioh3CoreApi* c = N3ToolCore();
-    if (!c) return;
-    c->ctx_set(N3CTX_SESSION_MODE, Nioh3Training_SessionMode());
+    const N3GameStateApi* gs = (const N3GameStateApi*)N3SvcGet(c, N3_GAMESTATE_SVC, 3);
     const int active = Nioh3Training_SessionActive();
-    c->ctx_set(N3CTX_TR_ACTIVE, active);
-    c->ctx_set(N3CTX_FIGHT_HELD, active || TrRosterPending() ? (int64_t)now : 0);
-    c->ctx_set(N3CTX_TR_BEAT, (int64_t)now);
-    N3SessionHold(c, "Training", active || TrRosterPending());  // the Trips tool's "session": nobody adds enemies to a practice
+    if (gs && N3_SVC_HAS(gs, N3GameStateApi, session_set) && gs->session_set)
+        gs->session_set(Nioh3Training_SessionMode(), active, active || TrRosterPending() ? 1 : 0);
+    if (c) N3SessionHold(c, "Training", active || TrRosterPending());  // the Trips tool's "session": nobody adds enemies to a practice
 }
 static void ReportCtxSlot(const Nioh3CoreApi* c, int s, const char* what, int64_t v) {
     char key[48];

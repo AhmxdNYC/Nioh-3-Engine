@@ -2,7 +2,7 @@
 // TASK #142228: keys whose shipped default changed or that a release did not ship (mod/shared/ini_defaults.h moves them forward).
 #pragma once
 #include "../../../shared/ini_defaults.h"
-#define INI_DEFAULTS_REV 20028  /* MOD_VERSION of the source this table was built from */
+#define INI_DEFAULTS_REV 20028  /* latest revision that changed this mod's defaults */
 static const IniDefHist kIniDefH0[] = {{10800, 0}, {10807, L"0"}};
 static const IniDefHist kIniDefH1[] = {{10800, 0}, {10847, L"0"}};
 static const IniDefHist kIniDefH2[] = {{10800, 0}, {10819, L"0"}};

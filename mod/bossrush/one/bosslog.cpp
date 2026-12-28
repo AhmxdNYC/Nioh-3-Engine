@@ -23,7 +23,8 @@
 #include <new>
 #include "../../controller_features.h"  // human 2026-12-13 [General] ControllerFeatures
 #include "../../shared/n3modules.h"  // N3ModA/W: module .dll first, then the layout-1 root .asi (TASK #197037)
-#include "../../common/tool_bind.h"  // G-br: N3ToolCore (Core v4 ctx) for the fight events
+#include "../../common/tool_bind.h"  // G-br: Bosses v8 tool service for fight events
+#include "../../shared/abi/bosses_abi.h"
 #include "../../shared/match_fight_ctx_calc.h"  // G-br (audit #12): fight start / end as ctx events, never Training's FightMark exports
 
 namespace addon {
@@ -68,22 +69,15 @@ uint32_t RunningLogMission() {
         return state ? *(const uint32_t*)(state + 0x28) : 0;
     } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
 }
-// G-br (audit #12): a fight start / end / confirmed clear is published as a Core ctx event (shared/match_fight_ctx_calc.h). A fight
-// recorder reads it; Boss Rematch looks no recorder up and needs none. No v4 Core = no events.
+// G-br (audit #12): a fight start / end / confirmed clear is published through the Bosses tool v8 event ring (shared/abi/bosses_abi.h).
+// A fight recorder reads it from Bosses; Boss Rematch looks no recorder up and needs none.
 void FightEvent(int phase, uint32_t mission, uint32_t placement) {
-    const Nioh3CoreApi* c = N3ToolCore();
-    if (!c || !c->ctx_set || !c->ctx_get) return;
-    static SRWLOCK lk = SRWLOCK_INIT;
-    AcquireSRWLockExclusive(&lk);
+    const auto* b = (const N3BossesApi*)N3ToolGet(N3_BOSSES_SVC, 8, N3_BOSSES_DLL);
+    if (!b || !N3_SVC_HAS(b, N3BossesApi, fight_ev_push) || !b->fight_ev_push) return;
     const int mode = rematch::FightLogMode();
-    const N3MfEvent e{phase, mode, phase == N3MF_START ? N3MfRowHex(rematch::FightLogId()) : 0u, mission, placement};
-    const int64_t seq = c->ctx_get(N3MF_SEQ, 0) + 1;
-    char k[32];
-    N3MfKey(k, N3MF_EV_FMT, seq); c->ctx_set(k, N3MfPack(&e));
-    N3MfKey(k, N3MF_PL_FMT, seq); c->ctx_set(k, placement);
-    c->ctx_set(N3MF_SEQ, seq);  // last: a reader that sees seq sees its event
-    ReleaseSRWLockExclusive(&lk);
-    if (g_logOn) Log("BossLog: fight event %d mode %d mission 0x%X placement %u (ctx seq %lld)", phase, mode, mission, placement, (long long)seq);
+    const N3BossFightEv ev{phase, mode, phase == N3MF_START ? N3MfRowHex(rematch::FightLogId()) : 0u, mission, placement};
+    const int64_t seq = b->fight_ev_push(&ev);
+    if (g_logOn) Log("BossLog: fight event %d mode %d mission 0x%X placement %u (bosses seq %lld)", phase, mode, mission, placement, (long long)seq);
 }
 void MaybeStart(uint32_t placement) {
     // A stale owner (even in the same mission) must never swallow the next start.

@@ -116,6 +116,25 @@ using efrt::SelfPathWithExt;
 
 namespace {
 
+// Runtime version from manifest.ini beside this DLL (falls back to compiled MOD_VERSION), so bumping
+// the pack's release version never forces Nioh3EngineFix.dll to recompile when EngineFix code did not change.
+const char* PackVersion() {
+    static char s_ver[48] = {};
+    if (!s_ver[0]) {
+        const std::wstring self = SelfPathWithExt(L"");
+        const size_t sl = self.find_last_of(L"\\/");
+        const std::wstring man = (sl != std::wstring::npos ? self.substr(0, sl + 1) : L"") + L"manifest.ini";
+        wchar_t wv[48] = {};
+        const DWORD n = GetPrivateProfileStringW(L"Mod", L"Version", L"", wv, (DWORD)(sizeof wv / sizeof wv[0]), man.c_str());
+        if (n > 0 && n < sizeof s_ver) {
+            for (DWORD i = 0; i < n; ++i) s_ver[i] = (wv[i] >= 32 && wv[i] < 127) ? (char)wv[i] : '?';
+            s_ver[n] = 0;
+        }
+        if (!s_ver[0]) snprintf(s_ver, sizeof s_ver, "%s", MOD_VERSION);
+    }
+    return s_ver;
+}
+
 // 1.7.49 same-look package and 1.7.59 Extra performance ([ExtraPerf] levels): ini only here; their groups are installed with the
 // experimental patches
 void ConfigureLevels() {
@@ -134,7 +153,7 @@ void OpenLog(bool wanted) {
     std::string prevNote;  // #292: set when the previous session's log could not simply be renamed (logged right after the banner)
     if (wanted) prevNote = efrt::OpenLog();
     diagfeed::LogReady();
-    Log(MOD_NAME " " MOD_VERSION " (built " __DATE__ ") - native port of the live-tested Nioh 3 engine patches");
+    Log(MOD_NAME " %s (built " __DATE__ ") - native port of the live-tested Nioh 3 engine patches", PackVersion());
     N3_START_LOG(Log, efctx::Core());
     N3Abort_Install(efctx::Core(), "EngineFix", Log);
     if (!prevNote.empty()) Log("LOG: %s", prevNote.c_str());
@@ -156,7 +175,7 @@ void StartStats() {
 void TellProfilers(const efinstall::Result& done) {
     static const std::string s_skippedNames = done.skippedNames;
     N3PbSession ses{};
-    ses.version = MOD_VERSION;
+    ses.version = PackVersion();
     ses.skipped_names = s_skippedNames.c_str();
     ses.applied = done.applied;
     ses.skipped = done.skipped;
@@ -181,7 +200,7 @@ void StartPresent(const efstart::Ctx& c) {
 void TellMenu(const efinstall::Result& done) {
     efstatus::Info es;
     es.core = efctx::Core();
-    es.version = MOD_VERSION;
+    es.version = PackVersion();
     es.log = &Log;
     es.applied = done.applied;
     es.skipped = done.skipped;
@@ -201,7 +220,7 @@ efboot::End Worker() {
     if (HANDLE h = CreateThread(nullptr, 0, ::efctx::Thread, nullptr, 0, nullptr)) CloseHandle(h);  // audit #25: ef.* Fight Context keys
     if (!cfg.enabled) {
         Log("disabled in ini ([General] Enabled=0)");
-        diagfeed::SetSession({MOD_VERSION, "", 0, 0, 0, 0});  // nothing is installed: a profiler need not wait for it
+        diagfeed::SetSession({PackVersion(), "", 0, 0, 0, 0});  // nothing is installed: a profiler need not wait for it
         return efboot::End::kDisabled;
     }
     const int physCores = effewcores::Apply(cfg.fc, cfg.fcMaxCpus);

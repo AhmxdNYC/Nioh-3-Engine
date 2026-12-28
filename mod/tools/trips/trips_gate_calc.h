@@ -30,6 +30,25 @@ static inline uint32_t TgColorWord(const char* s) {
     for (int i = 0; i < 24; i += 8) w |= ((v >> i & 255) * 255 + top / 2) / top << i;
     return w;
 }
+// The colour for a part that takes light away from the scene (it is drawn by subtraction): what has to go so that the picked colour stays. The screen
+// adds and subtracts light, not the numbers of a colour, so this counts in light (number ^ 2.2). A grey pick takes all three alike.
+static inline uint32_t TgTakeAway(uint32_t word) {
+    float d[3], top = 0.f; uint32_t w = word & 0xFF000000u;
+    for (int i = 0; i < 3; ++i) { d[i] = 1.f - powf((float)(word >> (8 * i) & 255) / 255.f, 2.2f); if (d[i] > top) top = d[i]; }
+    for (int i = 0; i < 3; ++i) w |= (top > 0.001f ? (uint32_t)(powf(d[i] / top, 1.f / 2.2f) * 255.f + .5f) : 255u) << (8 * i);
+    return word ? w : 0;
+}
+// Pictures with a colour of their own (a rainbow, a golden glow, brown moths): times our colour they are green or brown. Such a part gets a grey picture
+// of the same effect. The numbers are places in the effect's own list of pictures and mean something only in an effect that is built as we know it, so
+// uses has to fit: bit n = a part of it draws picture n. What has a fifth picture of its own (0x2F) gets one that has it too (0x1E, wisps of smoke).
+typedef struct { uint32_t id; uint64_t uses; struct { uint8_t from, to; } swap[3]; } TgPics;
+#define TG_PIC(n) (1ull << (n))
+static const TgPics k_tgPics = {65952, TG_PIC(0) | TG_PIC(5) | TG_PIC(9) | TG_PIC(0xD) | TG_PIC(0x11) | TG_PIC(0x15) | TG_PIC(0x19) | TG_PIC(0x1E) | TG_PIC(0x23) | TG_PIC(0x27) | TG_PIC(0x2B) | TG_PIC(0x2F),
+    {{0x15, 9}, {5, 9}, {0x2F, 0x1E}}};
+static inline int TgGrey(uint32_t pic) {  // the grey picture for that one, -1 = it is grey
+    for (int i = 0; i < 3; ++i) if (k_tgPics.swap[i].from == pic) return k_tgPics.swap[i].to;
+    return -1;
+}
 typedef struct { N3GateReq r; uint32_t at, seq, used; } TgHolder;  // at: the last call, 0 = free; used: when the player used it, 0 = no
 typedef struct { TgHolder h[TG_HOLDERS]; uint32_t seq; } TgHolders;
 

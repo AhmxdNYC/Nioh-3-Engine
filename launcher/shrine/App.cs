@@ -476,7 +476,7 @@ namespace Shrine {
         void BrowseForMods() {
             var dlg = new OpenFileDialog {
                 Multiselect = true,
-                Filter = "Mods, Outfits & Combo Trials (*.asi, *.dll, *.addon64, *.zip, *.rar, *.7z, *.txt)|*.asi;*.dll;*.addon;*.addon64;*.zip;*.rar;*.7z;*.json;*.fdata;*.txt|All files|*.*"
+                Filter = "Mods, Outfits & " + TrialFile.Shown + " (*.asi, *.dll, *.addon64, *.zip, *.rar, *.7z, *.txt)|*.asi;*.dll;*.addon;*.addon64;*.zip;*.rar;*.7z;*.json;*.fdata;*.txt|All files|*.*"
             };
             if (dlg.ShowDialog(Window) != true) return;
             SwitchTab("mods");  // the import result shows there

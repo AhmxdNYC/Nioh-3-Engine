@@ -378,6 +378,36 @@ static int FxOurs(void) {  // 1 = every part is light blue now, 0 = every part i
     return a && b && c ? 1 : a || b || c || card != 0x4D20FF80 || l[0] != 2.f || (each && each != FxFade) ? -1 : 0;
 }
 static int FxStart(uint32_t type, uint32_t id, float fade) { uint8_t* r = FxNew(type, id); *(float*)(r + 0x88) = fade; const int n = g_fxSetups; FxCall((void*)TbAsk, r); CHECK(g_fxSetups == n + 1 && *(float*)(r + 0x88) == fade && *(float*)(r + 0x8C) == 0.f); return FxOurs(); }
+// 65952 as the game's file has it: twelve pictures, one part by subtraction. In the made-up effect: a list of twelve groups
+static uint8_t g_fxp[0x8000]; static const uint8_t k_fxPic[12] = {0x15, 0x23, 0x11, 0x27, 5, 0x19, 0x1E, 9, 0, 0x2B, 0x2F, 0xD};
+static uint8_t* FxPicSample(int i) { return g_fxp + 0x4800 + i * 0x80; }
+static uint8_t* FxPics(uint32_t type, uint32_t id, uint32_t fx) {
+    uint8_t* r = FxNew(type, id); uint8_t *set = g_fxp, *list = g_fxp + 0x80; memset(g_fxp, 0, sizeof g_fxp); *(uint32_t*)(r + 0x60) = fx; *(void**)(g_fxm + 0x600 + 0x90) = set;
+    *(uint32_t*)set = sizeof g_fxp; *(uint32_t*)(set + 0x10) = 1; *(uint32_t*)(set + 0x20) = 4; FxRel(set + 0x24, list); *(uint32_t*)(list + 4) = 3; *(uint32_t*)(list + 0x220) = 12; *(uint32_t*)(list + 0x230) = 4;
+    for (int i = 0; i < 12; ++i) {
+        uint8_t *g = g_fxp + 0x400 + i * 0x280, *s = FxPicSample(i); FxRel(list + 0x234 + 4 * i, g); *(uint32_t*)(g + 4) = 7; FxRel(g + 0x14, s); *(void**)(g + 0x180) = (void*)FxFade; *(void**)(g + 0x188) = r;
+        *(uint32_t*)(s + 0x28) = i == 5 ? 0x10960003 : 0x10960000; *(uint32_t*)(s + 0x2C) = 0x40120000u | k_fxPic[i]; }
+    return r;
+}
+static int FxPicsAre(int swapped) {
+    for (int i = 0; i < 12; ++i) { const int to = swapped ? TgGrey(k_fxPic[i]) : -1; if (*(uint32_t*)(FxPicSample(i) + 0x2C) != (0x40120000u | (uint32_t)(to >= 0 ? to : k_fxPic[i]))) return 0; }
+    return 1;
+}
+static uint32_t FxPicParticle(int i, uint32_t pic, uint32_t* now) {  // one particle through its group's painter: its colour, *now = its picture
+    uint8_t p[0x40], *g = g_fxp + 0x400 + i * 0x280; memset(p, 200, sizeof p); *(uint32_t*)(p + 0x2C) = 0x40120000u | pic; (*(void (**)(uint8_t*, uint8_t*))(g + 0x180))(g, p); *now = *(uint32_t*)(p + 0x2C) & 0xFFFF; return *(uint32_t*)(p + 0x30) & 0xFFFFFF;
+}
+static void Pictures(void) {
+    uint32_t c, pic;
+    FxCall((void*)TbAsk, FxPics(0x353, g_madeId, 65952)); CHECK(FxPicsAre(1)); c = FxPicParticle(0, 0x15, &pic); CHECK(c == 0x64A6C8 && pic == 9);  // the rainbow, made before the change
+    c = FxPicParticle(0, 9, &pic); CHECK(c == 0x64A6C8 && pic == 9); c = FxPicParticle(4, 5, &pic); CHECK(pic == 9); c = FxPicParticle(10, 0x2F, &pic); CHECK(pic == 0x1E); c = FxPicParticle(1, 0x23, &pic); CHECK(pic == 0x23);
+    c = FxPicParticle(5, 0x19, &pic); CHECK(pic == 0x19 && (c & 255) == 0 && (c >> 16) == 200 && (c >> 8 & 255) > 100 && (c >> 8 & 255) < 180);  // by subtraction: takes the red, some green, no blue
+    { TbTick(); const LONG n = g_tb_nseen - 1; CHECK(n < 8 && g_tb_seen[n].grey == 3 && g_tb_seen[n].take == 1); }
+    FxCall((void*)TbAsk, FxPics(0x353, g_madeId + 1, 65952)); CHECK(FxPicsAre(0)); FxCall((void*)TbAsk, FxPics(0x352, g_madeId, 65952)); CHECK(FxPicsAre(0));  // the game's own object, something else
+    FxCall((void*)TbAsk, FxPics(0x353, g_madeId, 65950)); CHECK(FxPicsAre(0));  // another effect: its numbers mean other pictures
+    uint8_t* r = FxPics(0x353, g_madeId, 65952); *(uint16_t*)(FxPicSample(8) + 0x2C) = 1; FxCall((void*)TbAsk, r); CHECK(*(uint16_t*)(FxPicSample(0) + 0x2C) == 0x15 && *(uint16_t*)(FxPicSample(10) + 0x2C) == 0x2F);  // built in another way
+    r = FxPics(0x353, g_madeId, 65952); *(int32_t*)(g_fxp + 0x400 + 0x14) = 0x7FFFFF00; { TbParts t; memset(&t, 0, sizeof t); const ApSrcBlock b = {g_fxp, g_fxp + sizeof g_fxp}; TbPart(&b, g_fxp + 0x80, 0, &t); CHECK(t.bad); }  // a sample outside of the block
+    CHECK(TgTakeAway(0) == 0 && TgTakeAway(TgColorWord("FFFFFF")) == TgColorWord("FFFFFF") && TgTakeAway(TgColorWord("0000FF")) == TgColorWord("FFFF00") && TgTakeAway(TgColorWord("800000")) == ((TgColorWord("800000") & 0xFF000000u) | 0x00FFFF));
+}
 static void Colour(void) {
     CHECK(TgColorWord("7FD4FF") == (COLOR_ON | 100u << 24 | 0x7FD4FF) && TgColorWord(" #7fd4ff ; blue") == TgColorWord("0x7FD4FF") && TgColorWord(TG_BLUE) == TgColorWord("7FD4FF"));
     CHECK(TgColorWord("800000") == (COLOR_ON | 50u << 24 | 0xFF0000) && TgColorWord("010101") >> 24 == (0x80 | 1)); static const char* const none[] = {"0", "", "000000", "blue", "7FD4F", "7FD4FFF", "0x", "7FD4FG"};
@@ -385,7 +415,7 @@ static void Colour(void) {
     for (int i = 0; i < 22; ++i) *(void**)(g_fxTypes + 0x28 + 0x170 * i) = (void*)FxBytes;
     const uint32_t F = N3GATE_F_OBJECT | N3GATE_F_AT | N3GATE_F_PLACE; N3GateReq a;
     Reset("colour: not found on this version, all stays the game's"); g_tb_state = -1; a = Ask("A", F); UP(&a); CHECK(!g_tb_on);
-    g_tb_next = (void*)FxSetup; g_tb_fx = (Efx){g_fxTypes + 0x28, (void*)FxFade, (void*)TbPaint, TgColorWord(TG_BLUE)}; g_tb_state = 2;
+    g_tb_next = (void*)FxSetup; g_tb_fx = (Efx){g_fxTypes + 0x28, (void*)FxFade, (void*)TbPaint, TgColorWord(TG_BLUE)}; g_tb_take = TgTakeAway(g_tb_fx.c); g_tb_state = 2;
     Reset("colour: before there is one"); g_tb_on = 0; CHECK(FxStart(0x353, 11, 1.f) == 0);
     Reset("colour: ours is light blue, everything else of the game is not"); a = Ask("A", F); UP(&a); CHECK(g_tb_on && (uint32_t)g_tb_id == g_madeId);
     CHECK(FxStart(0x353, g_madeId, 1.f) == 1); CHECK(FxStart(0x353, g_madeId, 0.f) == 1);   // also an effect without a fade
@@ -393,6 +423,8 @@ static void Colour(void) {
     { uint8_t* r = FxNew(0x353, g_madeId); *(void**)(r + 8) = 0; FxCall((void*)TbAsk, r); CHECK(FxOurs() == 0); *(void**)(r + 8) = (void*)16; FxCall((void*)TbAsk, r); CHECK(FxOurs() == 0); }  // no owner, a bad one
     {   // an effect of somebody else: the game's function sees the stack as without us (Combat Colors reads it)
         uint8_t* r = FxNew(0x352, 5); FxCall((void*)FxSetup, r); void* const was = g_fxStack; FxCall((void*)TbAsk, r); CHECK(g_fxStack == was); g_tb_on = 0; FxCall((void*)TbAsk, r); CHECK(g_fxStack == was); g_tb_on = 1; }
+    TbTick(); InterlockedExchange(&g_tb_nseen, 0); g_tb_told = 0; for (int i = 0; i < 8; ++i) g_tb_seen[i].ready = 0;
+    Pictures();
     int painted = g_fxFades; CHECK(FxStart(0x353, g_madeId, 1.f) == 1 && g_fxFades == painted + 1);
     Link(1, 1); Foe(1, 1, 1000, 1000); Tick(400); CHECK(!g_there && !g_tb_on); CHECK(FxStart(0x353, g_madeId, 1.f) == 0);   // gone: the game's own at that place is the game's
     Link(0, 0); Reset("colour: a load takes it away"); a = Ask("A", F); UP(&a); CHECK(g_tb_on); GM[0x58A] = GM[0x592] = 1; Tick(50); GM[0x58A] = GM[0x592] = 0; CHECK(!g_tb_on);

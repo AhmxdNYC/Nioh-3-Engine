@@ -164,19 +164,17 @@ const char* const kShortReply[] = {"HitStopFix", "FrameWarp"};
 static bool RemoteOwnedSetting(RemoteReq& q) {
     for (const char* key : kShortReply) {
         if (_stricmp(key, q.key)) continue;
-        for (int i = 0; i < kPlaceN; ++i) {
-            if (strcmp(catplace::kRows[i].key, key)) continue;
-            const auto row = [&] { return secs::DataOf(secs::MapId(kSettingRow + i, false)); };
-            const N3SectionRowV3* r = row();
-            if (!r) return false;
-            if (q.set && (atoi(r->raw) != 0) != (q.value != 0)) {
-                SetPlace(kSettingRow + i, q.value ? "1" : "0");
-                if (!(r = row())) return false;
-            }
-            snprintf(q.reply, sizeof(q.reply), "%s = %s", key, r->raw);
-            q.rc = 0;
-            return true;
+        const int rowId = secs::FindKeyRow(key);
+        const N3SectionRowV3* r = rowId >= 0 ? secs::DataOf(rowId) : nullptr;
+        if (!r) return false;
+        if (q.set && (atoi(r->raw) != 0) != (q.value != 0)) {
+            secs::SetValue(rowId, q.value ? "1" : "0");
+            AfterSection();
+            if (!(r = secs::DataOf(rowId))) return false;
         }
+        snprintf(q.reply, sizeof(q.reply), "%s = %s", key, r->raw);
+        q.rc = 0;
+        return true;
     }
     return false;
 }

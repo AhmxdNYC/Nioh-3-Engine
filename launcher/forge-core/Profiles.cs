@@ -75,7 +75,7 @@ namespace Shrine {
             var bossLab = new ModProfile {
                 Id = "builtin:bosslab",
                 Name = "Boss Lab / Practice",
-                Description = "Enables Boss Rush, Training, Style Meter, Frame Meter, DPS Meter, Enemy AI, and Auto-Continue loading skip.",
+                Description = ForgeNames.Say("bosslab"),
                 BuiltIn = true
             };
             foreach (string m in PerformanceModules) bossLab.Modules[m] = true;
@@ -87,7 +87,7 @@ namespace Shrine {
             var perfOnly = new ModProfile {
                 Id = "builtin:perfonly",
                 Name = "Performance Only",
-                Description = "Turns OFF gameplay/training/boss modules and runs strictly EngineFix + FramePacing + Streaming + Shaders + Diagnostics.",
+                Description = ForgeNames.Say("perfonly"),
                 BuiltIn = true
             };
             foreach (string m in PerformanceModules) perfOnly.Modules[m] = true;

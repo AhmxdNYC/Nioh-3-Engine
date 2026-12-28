@@ -58,6 +58,23 @@ int main() {
     SdhQueue cq = Q(0xC53, 79.f, 0x1);
     assert(SdhLiveDone(c, 0xC53, 79.f, cq, w, sizeof w) == SDH_LD_DONE);
     printf("%s\n", w);
+    {   // out = true: no further hitbox can open. Yasha 5B402: C53 hits f20/f60, then C54 whose hitbox stays open to the end of the move.
+        SdhLiveTab y; Act(y, 0xC53, true, 70, 0xC54); Act(y, 0xC54, true, 65534, 0x1); y.srcFrom[0] = 60; y.srcFrom[1] = 30; y.rowEnd[1] = 65534;
+        SdhQueue yq = Q(0xC54, 31.f, 0x1); yq.t[yq.nt++] = Tr(0xC53, 0, SDH_TR_END_OF_MOVE, 1);
+        assert(SdhLiveDone(y, 0xC54, 31.f, yq, w, sizeof w) == SDH_LD_BEFORE_SRC);                 // the turn back waits
+        assert(SdhLiveDone(y, 0xC54, 31.f, yq, w, sizeof w, true) == SDH_LD_ENDPICK);              // C53 not seen this use: it could still come
+        SdhPlayed pl; pl.Add(0); pl.Add(1);
+        assert(SdhLiveDone(y, 0xC54, 31.f, yq, w, sizeof w, true, &pl) == SDH_LD_DONE);            // it played already: the last hit is out
+        assert(SdhLiveDone(y, 0xC54, 29.f, yq, w, sizeof w, true, &pl) == SDH_LD_BEFORE_SRC);
+        SdhQueue a = Q(0xC53, 65.f, 0xC54); SdhPlayed one; one.Add(0);
+        assert(SdhLiveDone(y, 0xC53, 65.f, a, w, sizeof w, true, &one) == SDH_LD_LINK);            // C54 still comes
+        y.srcFrom[1] = 0xFFFF; assert(SdhLiveDone(y, 0xC54, 99.f, yq, w, sizeof w, true, &pl) == SDH_LD_UNTIMED);  // no frame of its own: never guessed
+    }
+    {   // more than 64 actions in the file (80D5F has 98, C91B 186): all of them are in the table
+        static SdhAction many[186]; for (int i = 0; i < 186; ++i) { many[i].id = (uint16_t)(0x1000 + i); many[i].next = 1; many[i].hb = nullptr; many[i].nhb = 0; for (int e = 0; e < SDH_EVENTS; ++e) many[i].ev[e] = 0xFFFF; }
+        SdhLiveTab big; SdhLiveFill(big, many, 186); assert(big.n == 186 && SdhLtFind(big, 0x1000 + 150) == 150 && big.srcFrom[150] == 0xFFFF);
+        SdhPlayed pl; pl.Add(150); assert(pl.Has(150) && !pl.Has(22) && !pl.Has(86));
+    }
     assert(SdhLiveDone(c, 0xC53, 77.f, cq, w, sizeof w) == SDH_LD_BEFORE_SRC);
     // untimed hit row: only leaving the action is proof; idle is over; unreadable is no proof; an action outside the file is no proof
     SdhLiveTab u; Act(u, 0xC60, true, 0, 0x1, true);

@@ -1,0 +1,176 @@
+{
+ "title": "Average fps: stock, same-picture fixes, fixes plus lighter picture",
+ "conditions": "Yoritomo boss fight, 24 Oct 2026, game 2.02. Mean of 2 fight chunks per bar, no error bars. \"Stock\" on the Ally is the mod with every fix off. The PC frame-gen-off jump was not reproduced later (0 to +2.5 %).",
+ "source": "docs/final-bench/report.md",
+ "cols": 3,
+ "panels": [
+  {
+   "title": "PC, frame gen off",
+   "unit": "fps",
+   "mark": "bar",
+   "rows": [
+    {
+     "label": "Stock",
+     "values": [
+      75.84
+     ],
+     "role": "base"
+    },
+    {
+     "label": "Fixes only",
+     "values": [
+      98.46
+     ],
+     "role": "change"
+    },
+    {
+     "label": "Fixes + lighter picture",
+     "values": [
+      98.78
+     ],
+     "role": "second"
+    }
+   ]
+  },
+  {
+   "title": "PC 2, frame gen off",
+   "unit": "fps",
+   "mark": "bar",
+   "rows": [
+    {
+     "label": "Stock",
+     "values": [
+      41.72
+     ],
+     "role": "base"
+    },
+    {
+     "label": "Fixes only",
+     "values": [
+      46.87
+     ],
+     "role": "change"
+    },
+    {
+     "label": "Fixes + lighter picture",
+     "values": [
+      47.32
+     ],
+     "role": "second"
+    }
+   ]
+  },
+  {
+   "title": "Ally, frame gen off",
+   "unit": "fps",
+   "mark": "bar",
+   "rows": [
+    {
+     "label": "Stock",
+     "values": [
+      34.63
+     ],
+     "role": "base"
+    },
+    {
+     "label": "Fixes only",
+     "values": [
+      32.58
+     ],
+     "role": "change"
+    },
+    {
+     "label": "Fixes + lighter picture",
+     "values": [
+      39.02
+     ],
+     "role": "second"
+    }
+   ]
+  },
+  {
+   "title": "PC, frame gen on",
+   "unit": "fps",
+   "mark": "bar",
+   "rows": [
+    {
+     "label": "Stock",
+     "values": [
+      141.42
+     ],
+     "role": "base"
+    },
+    {
+     "label": "Fixes only",
+     "values": [
+      144.41
+     ],
+     "role": "change"
+    },
+    {
+     "label": "Fixes + lighter picture",
+     "values": [
+      151.58
+     ],
+     "role": "second"
+    }
+   ]
+  },
+  {
+   "title": "PC 2, frame gen on",
+   "unit": "fps",
+   "mark": "bar",
+   "rows": [
+    {
+     "label": "Stock",
+     "values": [
+      77.07
+     ],
+     "role": "base"
+    },
+    {
+     "label": "Fixes only",
+     "values": [
+      73.59
+     ],
+     "role": "change"
+    },
+    {
+     "label": "Fixes + lighter picture",
+     "values": [
+      74.3
+     ],
+     "role": "second"
+    }
+   ]
+  },
+  {
+   "title": "Ally, frame gen on",
+   "unit": "fps",
+   "mark": "bar",
+   "rows": [
+    {
+     "label": "Stock",
+     "values": [
+      42.06
+     ],
+     "role": "base"
+    },
+    {
+     "label": "Fixes only",
+     "values": [
+      44.65
+     ],
+     "role": "change"
+    },
+    {
+     "label": "Fixes + lighter picture",
+     "values": [
+      52.38
+     ],
+     "role": "second"
+    }
+   ]
+  }
+ ]
+}

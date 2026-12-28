@@ -511,7 +511,7 @@ namespace Shrine {
             Host.ShowImport(new ImportNotice { Lines = lines, Tone = errors.Count > 0 ? Tone.Warn : drop.AnyAutoFix ? Tone.Accent : Tone.Good,
                 Title = drop.Ok == 0 && errors.Count > 0 ? "Could not import dropped item"
                     : errors.Count > 0 ? "Imported with " + errors.Count + " skipped item" + (errors.Count == 1 ? "" : "s")
-                    : drop.OnlyTrials ? "Added to Combo Trials"
+                    : drop.OnlyTrials ? "Added to " + TrialFile.Shown
                     : drop.AnyAutoFix ? "Auto-fixed for coexistence & imported (starts Off)" : "Imported cleanly (starts Off — toggle On when ready)" });
         }
 

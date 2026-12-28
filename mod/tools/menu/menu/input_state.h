@@ -25,7 +25,7 @@ const NavKey kNavKeys[] = {{K_UP, VK_UP, 0xC8},       {K_DOWN, VK_DOWN, 0xD0},  
 
 // Mouse interaction state for the in-game mod menu (filled during Draw, consumed on next OnPresent).
 enum HitKind : uint8_t { kHitNone = 0, kHitPack, kHitPackPrev, kHitPackNext, kHitSub, kHitSubPrev, kHitSubNext, kHitFlatRow, kHitHostRow,
-                         kHitScroll, kHitButton, kHitKey };  // new look: scroll bar (upper half = page up), dialog button (id = its row), key of the Report box's key grid (id = line * 10 + column)
+                         kHitScroll, kHitButton, kHitKey, kHitGroupSw };  // kHitGroupSw = pill switch on a Mods section row
 struct HitRect {
     float x, y, w, h;
     float valX, valMidX;
@@ -43,7 +43,11 @@ float g_lastMouseX = -1.f, g_lastMouseY = -1.f;
 bool g_mouseLeftDown = false, g_mouseRightDown = false;
 bool g_mouseVisible = false;
 ULONGLONG g_mouseActiveAt = 0;
-volatile LONG g_mouseWheel = 0;          // accumulated WM_MOUSEWHEEL notches (positive = up)
+volatile LONG g_mouseWheel = 0;          // accumulated mouse-wheel notches (positive = up)
+volatile LONG g_wmWheelSeen = 0;         // 1 once WM_MOUSEWHEEL arrived via PeekMessageA (avoids DirectInput double-scroll)
+volatile LONG64 g_lastDiWheelAt = 0;     // Now() of last DirectInput wheel notch (guards first-notch overlap with WM_MOUSEWHEEL)
+int g_wmWheelRem = 0;                    // message-thread WHEEL_DELTA remainder (high-res wheels)
+int g_diWheelRem = 0;                    // DirectInput-thread lZ remainder
 volatile LONG g_mouseCursorInPanel = 0;  // 1 while cursor sits inside the open menu panel (SwallowMessage + DI mouse guard)
 int g_mouseHoverHit = -1;                // index into g_hits for visual hover tint
 int g_mouseHostCurSelIdx = 0;            // 0-based selectable index of the currently selected hosted row

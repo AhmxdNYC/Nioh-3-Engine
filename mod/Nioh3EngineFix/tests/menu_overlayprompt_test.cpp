@@ -373,7 +373,7 @@ int main() {
             const Cfg keep = g_cfg;
             if (k == 0) reports::g_ready = false;
             else if (k == 1) { g_cfg.vk = 0; g_cfg.escDik = 0; g_cfg.holdMask = 0; }
-            else g_cfg.tabHidden = "Report/Notes";
+            else g_cfg.tabHidden = "Report & Notes";
             PadRead(XINPUT_GAMEPAD_A); PadRead(0); PromptTick(s + op::kGraceMs);
             CHECK(!g_promptOn && Show(s + 1000) == 0 && g_cfg.tipShown == 0);
             WaitSave(); CHECK(IniGet(ini, L"ReportTipShown") == L"?");

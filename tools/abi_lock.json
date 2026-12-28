@@ -119,6 +119,46 @@
  },
  "mod/shared/abi/bosses_abi.h": {
   "structs": {
+   "N3BossAssist": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "cant_die",
+     "int32_t"
+    ],
+    [
+     "freeze",
+     "int32_t"
+    ],
+    [
+     "ps",
+     "int32_t[N3_BOSSES_ASSIST_PS_MAX]"
+    ]
+   ],
+   "N3BossFightEv": [
+    [
+     "phase",
+     "int32_t"
+    ],
+    [
+     "mode",
+     "int32_t"
+    ],
+    [
+     "row",
+     "uint32_t"
+    ],
+    [
+     "mission",
+     "uint32_t"
+    ],
+    [
+     "placement",
+     "uint32_t"
+    ]
+   ],
    "N3BossInfo": [
     [
      "size",
@@ -287,11 +327,31 @@
     [
      "rules_before_set",
      "int(*)(const char*)"
+    ],
+    [
+     "assist_set",
+     "void(*)(const N3BossAssist*)"
+    ],
+    [
+     "assist_fresh",
+     "int32_t(*)(void)"
+    ],
+    [
+     "assist_get",
+     "int32_t(*)(N3BossAssist*)"
+    ],
+    [
+     "fight_ev_push",
+     "int64_t(*)(const N3BossFightEv*)"
+    ],
+    [
+     "fight_ev_read",
+     "int32_t(*)(int64_t*,N3BossFightEv*,int32_t)"
     ]
    ]
   },
   "versions": {
-   "N3_BOSSES_VERSION": 7
+   "N3_BOSSES_VERSION": 8
   }
  },
  "mod/shared/abi/bossrush_abi.h": {
@@ -1115,12 +1175,36 @@
     [
      "kiPct",
      "int"
+    ],
+    [
+     "gapOften",
+     "int"
+    ],
+    [
+     "gapLen",
+     "int"
+    ],
+    [
+     "sectionLen",
+     "int"
+    ],
+    [
+     "attackPace",
+     "int"
+    ],
+    [
+     "cancelTwice",
+     "int"
+    ],
+    [
+     "cancelInside",
+     "int"
     ]
    ]
   },
   "versions": {
    "N3RUSH_VERSION": 1,
-   "N3_COMBAT_VERSION": 9
+   "N3_COMBAT_VERSION": 10
   }
  },
  "mod/shared/abi/combos_abi.h": {
@@ -1691,11 +1775,31 @@
     [
      "form_on",
      "int32_t(*)(void)"
+    ],
+    [
+     "session_set",
+     "void(*)(int32_t,int32_t,int32_t)"
+    ],
+    [
+     "session_get",
+     "int32_t(*)(int32_t*,int32_t*)"
+    ],
+    [
+     "fight_held_on",
+     "int32_t(*)(void)"
+    ],
+    [
+     "match_held_set",
+     "void(*)(int32_t)"
+    ],
+    [
+     "match_held_on",
+     "int32_t(*)(void)"
     ]
    ]
   },
   "versions": {
-   "N3_GAMESTATE_VERSION": 2
+   "N3_GAMESTATE_VERSION": 3
   }
  },
  "mod/shared/abi/hudparts_abi.h": {

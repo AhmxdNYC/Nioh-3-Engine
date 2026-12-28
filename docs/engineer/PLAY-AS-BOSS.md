@@ -225,7 +225,7 @@ Two different things are in play. Keep them apart.
 4. Mask all pad input (`FormBlockPad`), end the form when the attack ends (`SealEndOnHit`, `SealEndOnIdle`, `FormHideUntilEnd` watches the Living Artifact flag and the actor table), unhide.
 5. Camera: `mod/Nioh3CamKiProbe` follows the yokai's Y (vertical follow) using `mod/shared/soul_camera_vertical.h`, 20 ms exponential follow and a smoothstep entry/exit.
 
-Also in this feature: `FormCrouchCancel`, per-core `FormCoresOff` (which cores transform, keyed by character id), `[Spirit] FormHideDelayMs`, the `Player > Soul core tuning` page (`soul_core_tuning_menu.h`), and `FastThrow` (motion-rate hook, confirmed only for seal animation ids). `spirit_upgrade.h` migrates old inis.
+Also in this feature: per-core `FormCoresOff` (which cores transform, keyed by character id), `[Spirit] FormHideDelayMs`, the `Player > Soul core tuning` page (`soul_core_tuning_menu.h`), and `FastThrow` (motion-rate hook, confirmed only for seal animation ids). `spirit_upgrade.h` migrates old inis.
 
 Status: this is a puppet and presentation layer. The yokai plays its own seal motion under its own AI; the player does not steer it. Do not assume it already gives control of a non-player body.
 

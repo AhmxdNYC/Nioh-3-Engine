@@ -11,7 +11,7 @@ struct RlView {
     bool here = false;           // kRlRest: a run with a class would start right here
     char title[64] = "", line[320] = "", msg[128] = "";
     char no[96] = "";            // why no run can start now, "" = it can
-    n3run::PickFace face[8]; char more[3][256] = {{0}, {0}, {0}};  // more: the doors
+    n3run::PickFace face[8]; char more[3][384] = {{0}, {0}, {0}};  // more: the doors
     char kit[1200] = "";         // kRlPick, both weapons chosen: what he starts with, a line each
     rl::Combos combos;           // the buttons of the Martial Arts
     RlEndInfo end;               // the last run that was played

@@ -1,4 +1,4 @@
-// hud_layout.h - "HUD layout" (HUD & Meters): where every HUD part and meter of ours is, how big, on or off, as one code to copy, and a pasted one to look at, use and undo.
+// hud_layout.h - "HUD layout": where every HUD part and meter of ours is, how big, on or off, as one code to copy, and a pasted one to look at, use and undo.
 // The service "hudparts" (shared/abi/hudparts_abi.h): each mod says once where its own part keeps that; this file never asks a mod for more. The menu's own three parts (FPS
 // counter, controller display, input display) are here too. What is in a code: hud_layout_calc.h. The page is a page kit one, shown by the menu like that of any mod.
 // The layout before the last pasted one: Nioh3Menu_layout_before.txt beside Nioh3Menu.ini, also a code. The page runs in the Present thread. Included at the end of menu.cpp.
@@ -136,7 +136,7 @@ void Rows(N3Pk*, int page, N3PkSink* s) {
         int k = 0; while (k < n && p[k].number != g_new.p[i].number) ++k;
         if (k < n) continue;
         if (!head) { head = true; n3pk_section(s, "Skipped: its mod is not here"); }
-        n3pk_note(s, kDim, "%s", NameOf(g_new.p[i].number));
+        n3pk_note(s, kDim, "%s", NameOf(g_new.p[i].number, menu::HudPartNames()));
     }
 }
 void Act(N3Pk* k, int, int id, uint32_t action) {

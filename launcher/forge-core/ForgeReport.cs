@@ -162,9 +162,9 @@ namespace Shrine {
         public static string Layout(string root) {
             if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) return "no game folder chosen";
             var parts = new List<string>();
-            bool l2 = Directory.Exists(EngineLayout.At(root, "Performance", "EngineFix"));
+            bool l2 = Directory.Exists(EngineLayout.At(root, ForgeNames.Main.Dir));
             var where = EngineLayout.Of(root);
-            parts.Add(l2 ? "layout 2 (Performance\\EngineFix)" : File.Exists(EngineLayout.At(root, "Nioh3EngineFix.asi")) ? "layout 1 (root .asi)" : "no Engine Fix");
+            parts.Add(l2 ? "layout 2 (" + ForgeNames.Main.Dir.Replace('/', '\\') + ")" : File.Exists(EngineLayout.At(root, ForgeNames.Main.Stem + ".asi")) ? "layout 1 (root .asi)" : "no " + ForgeNames.Main.Shown);
             parts.Add(where.Tidy ? "tidy (all in " + EngineLayout.FolderName + "\\" + (where.Mods != Path.Combine(where.Engine, "Mods") ? ", own Mods folder" : "") + (where.MissingMods != null ? ", ModsFolder NOT FOUND" : "") + ")" : "classic (game folder)");
             var loaders = LoaderNames.Where(n => File.Exists(EngineLayout.At(root, n))).ToList();
             parts.Add("loader files: " + (loaders.Count > 0 ? string.Join(", ", loaders.ToArray()) : "none"));
@@ -524,7 +524,7 @@ namespace Shrine {
             if (paren > 0) f = f.Substring(0, paren);
             f = f.Trim();
             var words = f.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-            if (words.Length >= 2 && Regex.IsMatch(words[0], @"^(EngineFix|BossRematch|Training|CamKi\w*|Nioh3\w+)$")) f = string.Join(" ", words.Skip(1).ToArray());
+            if (words.Length >= 2 && Regex.IsMatch(words[0], ForgeNames.Text("logOwner"))) f = string.Join(" ", words.Skip(1).ToArray());
             return f.Length > 40 ? f.Substring(0, 40) : f;
         }
 
@@ -600,7 +600,7 @@ namespace Shrine {
             foreach (string d in EngineLayout.Roots(root)) {
                 try {
                     if (!Directory.Exists(d) || AtomicIo.IsLink(d)) continue;
-                    list.AddRange(ForgePath.Files(d, "Nioh3EngineFix-crash-*.txt").Where(f => !f.EndsWith("-latest.txt", StringComparison.OrdinalIgnoreCase)));
+                    list.AddRange(ForgePath.Files(d, ForgeNames.Main.Stem + "-crash-*.txt").Where(f => !f.EndsWith("-latest.txt", StringComparison.OrdinalIgnoreCase)));
                     list.AddRange(ForgePath.Files(d, "*.dmp"));
                 } catch { }
             }
@@ -673,9 +673,9 @@ namespace Shrine {
             new long[] { 4 * 1024, 21 * 1024 }, new long[] { 2 * 1024, 7 * 1024 } };
         // Nioh3PlayerLog.txt (always on, up to 20 MB per part): never whole. Its newest bytes per LogLadder attempt; the .txt.old
         // (the session / part before) gets half. Same in shrine_report.py PLAYER_LOG_TAIL.
-        public const string PlayerLogName = "Nioh3PlayerLog.txt";
+        public static readonly string PlayerLogName = ForgeNames.Text("playerLog");
         static readonly long[] PlayerLogTail = { 2048 * 1024, 1024 * 1024, 256 * 1024, 64 * 1024, 16 * 1024 };
-        static readonly string[] GameDataDirs = { "archive", "package", "shader_dx12", "movie", "sound", "Nioh3Mod_shader_dx12" };
+        static readonly string[] GameDataDirs = { "archive", "package", "shader_dx12", "movie", "sound", ForgeNames.Text("shaderStore") };
         static readonly HashSet<string> ConfigExt = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".ini", ".yaml", ".yml", ".json", ".toml", ".cfg", ".lua" };
         static readonly HashSet<string> ModTextExt = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".asi", ".dll", ".ini", ".yaml", ".yml", ".lua", ".json", ".toml", ".cfg", ".txt" };
         static readonly Dictionary<string, string> HashCache = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -930,7 +930,7 @@ namespace Shrine {
                     } else if (IsLogName(name) && !gameData) {
                         logs.Add(f);
                     } else if (!gameData && ext.Equals(".txt", StringComparison.OrdinalIgnoreCase)
-                               && (Regex.IsMatch(name, @"(?i)^Nioh3EngineFix-crash-.*\.txt$") || rel.IndexOf("Nioh3CrashReports\\", StringComparison.OrdinalIgnoreCase) >= 0)) {
+                               && (Regex.IsMatch(name, "(?i)^" + Regex.Escape(ForgeNames.Main.Stem) + @"-crash-.*\.txt$") || rel.IndexOf("Nioh3CrashReports\\", StringComparison.OrdinalIgnoreCase) >= 0)) {
                         crashes.Add(f);
                     }
                 }
@@ -1031,7 +1031,7 @@ namespace Shrine {
             man.Line("configs/        " + b.Configs + " config files (.ini .yaml .json .toml .cfg .lua) + Mod Forge state (" + SettingsCatalog.Uses("installId")[0][1] + " / bypass keys removed)");
             man.Line("logs/           " + b.Logs + " logs and *.skipped.txt (game root, Mods\\<mod>\\, Performance\\<mod>\\ ...), "
                 + (logHead < 0 ? "whole" : b.TrimmedLogs + " cut to the first " + logHead / 1024 + " KB + last " + logTail / 1024 + " KB to fit the 10 MB upload limit"));
-            man.Line("                " + PlayerLogName + " (+ .old): the Player Log (always on; button presses, actions, fps on one timeline), always its newest "
+            man.Line("                " + PlayerLogName + " (+ .old): the player log (always on; button presses, actions, fps on one timeline), always its newest "
                 + PlayerLogTail[attempt] / 1024 + " KB (.old " + PlayerLogTail[attempt] / 2048 + " KB); REPORT_INDEX tags its lines [playerlog]");
             man.Line("crashes/        " + b.CrashLogs + " crash reports (game + Mod Forge)");
             man.Line("activity/       Mod Forge activity log (UTC)");

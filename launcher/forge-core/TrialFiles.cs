@@ -12,7 +12,7 @@ namespace Shrine {
     // as the mod reads it (mod/combotrials/ct_trial_calc.h CtParse; same limits, order and reasons). launcher/shrine/linux/trial_files.py is the same
     // in Python. test_shrine.py TrialFormatTests compares both with the mod's headers; trial_cases.txt has the examples both have to agree on.
     public sealed class TrialFile {
-        public const string Module = "ComboTrials";
+        public static readonly string Module = ForgeNames.Trials.Name, Shown = ForgeNames.Trials.Shown;
         public const int Format = 1, MaxSteps = 64, MaxAlso = 8, MaxIds = 8, MaxBytes = 24 * 1024, MaxLine = 160, TitleSize = 48, NameSize = 44, MaxMs = 60000, FileNameSize = 80, MaxListed = 200;
         public static readonly string[] Weapons = { "Spear", "Sword", "Switchglaive", "Dual Swords", "Axe", "Odachi", "Caestus", "Hoko and Shield", "Ninja Sword", "Ninja Dual Swords", "Kusarigama", "Tonfa",
             "Hatchets", "Splitstaff", "Talons", "Ninja Hoko and Shield" };
@@ -88,7 +88,7 @@ namespace Shrine {
         // Parse, with a reason a player can use.
         public static TrialFile Check(byte[] data) {
             int format = FormatOf(data);
-            if (format > Format) throw new IOException("This trial was made with a newer version of Combo Trials (format " + format + "). Update your mods, then add it again.");
+            if (format > Format) throw new IOException("This trial was made with a newer version of " + Shown + " (format " + format + "). Update your mods, then add it again.");
             try { return Parse(data); }
             catch (Bad bad) { throw new IOException("This combo trial has a mistake and was not added. " + (bad.Line > 0 ? "Line " + bad.Line + ": " + bad.Message : char.ToUpperInvariant(bad.Message[0]) + bad.Message.Substring(1)) + "."); }
         }
@@ -229,7 +229,7 @@ namespace Shrine {
                 try {
                     var trial = TrialFile.Check(data);
                     mod = mod ?? Read().FirstOrDefault(IsTrialsMod);
-                    if (mod == null) throw new IOException("This is a combo trial, but Combo Trials is not installed. Install that mod first, then add the file again.");
+                    if (mod == null) throw new IOException("This is a combo trial, but " + TrialFile.Shown + " is not installed. Install that mod first, then add the file again.");
                     string name = AddTrial(mod, path, data, trial);
                     title = trial.Title;
                     r.Trials.Add(name);
@@ -238,8 +238,8 @@ namespace Shrine {
                 } catch (Exception error) { r.Errors.Add(file + " — " + error.Message); }
             }
             if (r.Trials.Count > 0) {
-                r.TrialNote = (r.Trials.Count == 1 ? "Added the combo \"" + title + "\" to Combo Trials (" + r.Trials[0] + ")." : "Added " + r.Trials.Count + " combos to Combo Trials: " + string.Join(", ", r.Trials.Take(10).ToArray()) + (r.Trials.Count > 10 ? ", ..." : "") + ".")
-                    + (mod.Enabled ? " In the game: Combo Trials tab, page Trials. No restart needed." : " Combo Trials is off: turn it on to play " + (r.Trials.Count == 1 ? "it." : "them."));
+                r.TrialNote = (r.Trials.Count == 1 ? "Added the combo \"" + title + "\" to " + TrialFile.Shown + " (" + r.Trials[0] + ")." : "Added " + r.Trials.Count + " combos to " + TrialFile.Shown + ": " + string.Join(", ", r.Trials.Take(10).ToArray()) + (r.Trials.Count > 10 ? ", ..." : "") + ".")
+                    + (mod.Enabled ? " In the game: " + TrialFile.Shown + " tab, page Trials. No restart needed." : " " + TrialFile.Shown + " is off: turn it on to play " + (r.Trials.Count == 1 ? "it." : "them."));
                 r.Notes.Add(r.TrialNote);
             }
             if (rest.Count > 0 && rest.All(p => p != null && p.EndsWith(".txt", StringComparison.OrdinalIgnoreCase) && File.Exists(p)))

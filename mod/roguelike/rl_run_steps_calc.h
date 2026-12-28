@@ -112,6 +112,7 @@ inline bool RunClear(Run& r, Orders& out, int* merged = nullptr) {
     if (r.phase != kPhFight) return false;
     const Door& o = r.door[r.taken];
     for (int k = 0; k < o.nRewards; ++k) { const int m = Take(r, o.reward[k], out); if (merged && m >= 0) *merged = m; }
+    if (o.move >= 0 && LearnMove(r, o.move)) out.Add(kOpGive, MoveItem(r, o.move));
     const bool boss = r.now.type == kBoss;
     Item s; s.kind = kItSupply; s.supply = kSupUses; s.amount = boss ? 99 : 1; SetText(s.name, sizeof s.name, "Ninjutsu and talismans");
     out.Add(kOpGive, s);

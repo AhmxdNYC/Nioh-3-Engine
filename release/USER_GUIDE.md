@@ -166,13 +166,14 @@ for a problem with the menu or the overlay also send `Mods\Tools\Menu\Nioh3Menu.
 | visual glitch | turn the newest experimental row off in the menu, note which one, report it |
 
 ## Turn the mod off / back on (normal game)
+- In Mod Forge: **More > Disable all mods** turns every mod off (and remembers them for **Enable all mods**), or **More > Launch Vanilla** starts the normal game once (**More > Restore Mods** brings them back).
 - In game: Mod menu first page > `Reverse Mods`, press A twice. The next start is the normal game; saves and settings stay.
   Press it twice again (before starting the game without the mod) to put it back.
-- Windows, game closed: double-click `Restore Vanilla Game.cmd` in the game folder; `Put the mod back.cmd` turns it on again.
-- Linux / Steam Deck, game closed: run `sh restore-vanilla.sh` in the game folder; `sh put-mod-back.sh` turns it on again.
+- Windows, game closed: double-click `Restore Vanilla Game.cmd` in the `Nioh3Engine` folder (or game folder on older installs); `Put the mod back.cmd` turns it on again.
+- Linux / Steam Deck, game closed: run `sh restore-vanilla.sh` in the `Nioh3Engine` folder; `sh put-mod-back.sh` turns it on again.
 
 ## Uninstall
-Close the game, open Mod Forge and choose **More > Uninstall...**. It first shows what goes, what comes back and what stays, and then asks.
+Close the game, open Mod Forge and choose **Uninstall** at the bottom of the sidebar (or **More > Uninstall...**). It first shows what goes, what comes back and what stays, and then asks.
 - **Remove our mods, keep my settings**: settings, records and outfits stay in the game folder; a new install uses them again.
 - **Remove everything of ours**: those go too.
 

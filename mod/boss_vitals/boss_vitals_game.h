@@ -12,6 +12,8 @@ static BvCfg g_bv[BV_SLOTS]; static volatile LONG g_bv_inited;
 static volatile LONG g_bv_req[BV_SLOTS]; static DWORD g_bv_kiWait[BV_SLOTS];
 static struct { volatile int live; volatile uint32_t chr; volatile uint64_t hc, hm; volatile float kc, km; } g_bv_live[BV_SLOTS];
 static volatile LONG g_bv_logs; static DWORD g_bv_t;
+static volatile LONG g_bv_run;  // 1 = a run or a match, and its boss has infinite health (boss_rules_host.h, each tick)
+static void PhJudgeWant(void);  // training_nofinisher.h
 // human #127382: [Training] BossRefillDelayMs (boss_vitals.h BvRefillDue). Per slot HP / Ki 'last drop' timers, reset when the slot's actor changes.
 static int g_cfg_bv_delay = 2000;
 static BvTimer g_bv_ht[BV_SLOTS], g_bv_kt[BV_SLOTS]; static uint64_t g_bv_ta[BV_SLOTS]; static volatile LONG g_bv_cut_logs;
@@ -75,6 +77,7 @@ static __attribute__((noinline)) void BvSlotTick(int s, DWORD now) {
     else if (req & BV_REQ_HP1) BvLog("BOSSVITALS Boss %c %p: 1 HP skipped (KiBreakNoFinisher HP-0 window owns the HP)", 'A' + s, (void*)a);
     else if ((req & BV_REQ_HP) && !window) BvWriteHp(s, a, st, BvHpTarget(hm, c->hpPct), hm, "Set boss HP %");
     else if (req & BV_REQ_HP) BvLog("BOSSVITALS Boss %c %p: HP set skipped (KiBreakNoFinisher HP-0 window owns the HP)", 'A' + s, (void*)a);
+    else if (g_bv_run) { if (!window && BvRunFill(shown, hm, hpDue)) BvWriteHp(s, a, st, hm, hm, "Boss infinite health"); }
     else if (hpDue && BvHpHold(c, dead, window, shown, hm, &ht)) BvWriteHp(s, a, st, ht, hm, delay > 0 ? "infinite health, refill after the hits stopped" : "infinite health");
     if (req & BV_REQ_KI) {
         if (!broken && !window) { BvWriteKi(s, a, st, BvKiTarget(km, c->kiPct), km, "Set boss Ki %"); g_bv_kiWait[s] = 0; }
@@ -96,6 +99,7 @@ static void BvTick(void) {
     }
     if (GameState() && GameState()[2]) return;  // loading
     for (int s = 0; s < N3T_SLOTS; ++s) BvSlotTick(s, now);  // also keeps g_bv_live fresh for the menu rows
+    if (g_bv_run) { if (!g_hpdmg_hooked) HpDmgHookInstall("Boss infinite health"); PhJudgeWant(); }
     if (g_cfg_bv_delay > 0) {  // #127382: the death / Ki-break floors ride on the HP and Ki damage hooks; install them once a delayed boss is live
         int hp = 0, ki = 0;
         for (int s = 0; s < N3T_SLOTS; ++s) if (g_bv_live[s].live) { hp |= g_bv[s].infHp; ki |= g_bv[s].infKi; }
@@ -106,9 +110,10 @@ static void BvTick(void) {
 // #127382 HP floor, called from NfHpDamage (HP damage 329890) for every hit: a delayed infinite-health boss keeps the bar at >= BvHpLowest. Floor = that
 // real HP, or above the KiBreakNoFinisher limits when that watches the boss (the reserve on top; at least 2, its own floor) so NOFIN never sees an HP-0 hit.
 static __attribute__((noinline)) int BvHpDmgFloor(uint64_t hp, int dmg) {
-    if (dmg <= 0 || !hp || g_cfg_bv_delay <= 0) return dmg;
+    const int run = g_bv_run != 0;
+    if (dmg <= 0 || !hp || (g_cfg_bv_delay <= 0 && !run)) return dmg;
     for (int s = 0; s < N3T_SLOTS; ++s) {
-        if (!g_bv[s].infHp) continue;
+        if (!g_bv[s].infHp && !run) continue;
         const uint64_t a = BvActor(s); uint64_t st = 0;
         if (!a || !Rd64(a + 0x3A0, &st) || !st || st + 0x38 != hp) continue;
         if (a == g_kill_act) return dmg;  // human 2026-12-06: our own force kill (BossKeyKill / NOFIN / BossTick) is never floored
@@ -116,12 +121,29 @@ static __attribute__((noinline)) int BvHpDmgFloor(uint64_t hp, int dmg) {
         if (nf >= 0 && g_nf[nf].win == 1) return dmg;  // the HP-0 window owns the HP
         uint64_t cur = 0, max = 0; int dead = 0;
         __try { cur = *(volatile uint64_t*)(st + 0x58); max = *(volatile uint64_t*)(st + 0x50); dead = *(volatile int32_t*)(st + 0x48) == 1; } __except (EXCEPTION_EXECUTE_HANDLER) { return dmg; }
-        if (dead) return dmg;
+        if (dead || (run && cur <= 1)) return dmg;
         const int64_t off = nf >= 0 ? g_nf_off[nf] : 0;
-        const uint64_t low = BvHpLowest(max, g_bv[s].hpPct), floor = nf >= 0 ? (off > 0 ? (uint64_t)off + low : low < 2 ? 2 : low) : low;
-        const int r = BvHpFloorDmg(BvFloorOn(1, g_cfg_bv_delay), cur, floor, dmg);
+        const uint64_t low = BvHpLowest(max, run ? 100 : g_bv[s].hpPct), floor = nf >= 0 ? (off > 0 ? (uint64_t)off + low : low < 2 ? 2 : low) : low;
+        const int r = BvHpFloorDmg(run || BvFloorOn(1, g_cfg_bv_delay), cur, floor, dmg);
         if (r != dmg && InterlockedIncrement(&g_bv_cut_logs) <= 40) Log("BOSSVITALS Boss %c %p: hit of %d cut to %d (HP %llu, floor %llu: infinite health never lets it die, #127382)", 'A' + s, (void*)a, dmg, r, cur, floor);
         return r;
+    }
+    return dmg;
+}
+// The boss of a run with infinite health, before the game decides whether this hit kills (TrHpJudge): BvRunHit.
+static __attribute__((noinline)) int BvRunJudge(uint64_t hp, int dmg) {
+    if (!g_bv_run || dmg <= 0 || !hp) return dmg;
+    for (int s = 0; s < N3T_SLOTS; ++s) {
+        const uint64_t a = BvActor(s); uint64_t st = 0, cur = 0, max = 0, fill = 0; int dead = 0;
+        if (!a || !Rd64(a + 0x3A0, &st) || !st || st + 0x38 != hp) continue;
+        const int nf = BvNfSlot(a);
+        if (a == g_kill_act || (nf >= 0 && g_nf[nf].win == 1)) return dmg;  // our own kill; the HP-0 window has his health
+        __try { cur = *(volatile uint64_t*)(st + 0x58); max = *(volatile uint64_t*)(st + 0x50); dead = *(volatile int32_t*)(st + 0x48) == 1; } __except (EXCEPTION_EXECUTE_HANDLER) { return dmg; }
+        if (dead) return dmg;
+        const int64_t off = nf >= 0 ? g_nf_off[nf] : 0;
+        const int d = BvRunHit(off > 0 ? (cur > (uint64_t)off ? cur - (uint64_t)off : 0) : cur, max, dmg, &fill);
+        if (fill) BvWriteHp(s, a, st, fill, max, "Boss infinite health, before a hit");
+        return d;
     }
     return dmg;
 }

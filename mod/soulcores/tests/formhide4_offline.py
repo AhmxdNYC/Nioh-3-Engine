@@ -20,14 +20,14 @@ def cut(start, end, include_end=False):
     return source[a:b + (len(end) if include_end else 0)]
 
 
-# rewrite: FormHide4Tick is split into helpers (Fh4OwnerTick, Fh4BeginGate, ...) between FccCoreTick and FormHide4Tick
-_fcc = source.index("\n}\n", source.index("void FccCoreTick(double now) {")) + 3
+# rewrite: FormHide4Tick is split into helpers (Fh4OwnerTick, Fh4BeginGate, ...) between Fh4NoSealReason's and FormHide4Tick
+_tick = source.index("// Fh4NoSealReason helpers (split #163508)")
 parts = [
     '#include "' + (here.parent / "sc_game_rvas.h").as_posix() + '"\n',  # the cut code uses named RVAs (rewrite M10 P7)
     cut("struct Fh4State {", "Fh4State g_fh4;\n", True),
     cut("struct Fh4Perf {", "bool g_nativeExitPending = false;\n", True),
     cut("void Fh4KeepSeal() {", "// pc #56436 [Spirit] FastThrow"),
-    source[_fcc:source.index("void FormHideDirectTick(", _fcc)],  # FormHide4Tick + its helpers
+    source[_tick:source.index("void FormHideDirectTick(", _tick)],  # FormHide4Tick + its helpers
 ]
 setup = Path("tools/msvc/setup_x64.bat")
 with tempfile.TemporaryDirectory(prefix="formhide4-offline-") as tmp:

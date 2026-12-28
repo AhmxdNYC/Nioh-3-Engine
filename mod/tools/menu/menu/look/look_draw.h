@@ -88,6 +88,7 @@ static void PublishHits(const View& v, const lookwork::Result& res) {
         // HandleMouse: a click left of valX selects, left of valMidX steps back, right of it steps on
         if (h.what == N3MU_HIT_LESS) AddHit(rowKind, h.id, h.x, h.y, h.w, h.h, true, h.x, right, sel);
         else if (h.what == N3MU_HIT_MORE) AddHit(rowKind, h.id, h.x, h.y, h.w, h.h, true, h.x, h.x, sel);
+        else if (h.what == N3MU_HIT_GROUP_SW) AddHit(kHitGroupSw, h.id, h.x, h.y, h.w, h.h);
         else if (h.what == N3MU_HIT_SLIDER) AddHit(rowKind, h.id, h.x, h.y, h.w, h.h, true, h.x, h.x + h.w * r.frac, sel);
         else if (h.what == N3MU_HIT_ROW) {
             const bool keyStep = r.step && r.kind == N3MU_ROW_KEY;  // key caps have no arrows: the right part of the row steps

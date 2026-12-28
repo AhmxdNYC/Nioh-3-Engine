@@ -25,6 +25,7 @@ pre = r'''
 #include <vector>
 #include <cstring>
 #include <cassert>
+#include "../../tests/second_press_stubs.hpp"
 std::map<std::wstring,std::wstring> ini;
 template<class T> bool Rd(uint64_t,T&){return false;}  // TASK #142639 stub: no live yokai, FormCoreOf falls back to the d-pad pick
 DWORD FakeRead(const wchar_t*,const wchar_t* key,const wchar_t* def,wchar_t* out,DWORD n,const wchar_t*) {
@@ -62,7 +63,7 @@ ui = r'''
 bool SoulCoreForms(bool* hooked){if(hooked)*hooked=true;return g_scForms.load();}
 const char* g_why;const char* SoulCoreFormsWhy(){return g_why;}
 bool SoulCoreFormsSet(int dir,bool* up){*up=false;bool v=dir?dir>0:!g_scForms.load();g_scForms=v;return v;}
-double SoulTune(int,int,bool*){return 0;}void FccPress(double,int){}void FccPadTick(WORD,double){}
+double SoulTune(int,int,bool*){return 0;}
 } namespace rematch {
 char g_msg[512]; int g_sel=0,g_confirm=0;
 constexpr uint32_t cWhite=1,cDim=2,cGray=3,cYellow=4;
@@ -98,6 +99,10 @@ int main(){
  for(int g=1;g<=3;++g){menuGate=g;const double t0=g_pickT.load();press(2);check(g_pickDir==0&&g_pickT==t0&&g_pickCore==0);press(1);check(g_pickDir==0&&g_pickCore==0);}
  menuGate=1;buttons=0;PickPoll();buttons=2;PickPoll();menuGate=0;PickPoll();check(g_pickDir==0);  // held through the menu close: no late press
  buttons=0;PickPoll();press(2);check(g_pickDir==2&&g_pickCore==0xA65A1);  // the next real press after the menu works
+ for(int dir=1;dir<=2;++dir){  // a crouch (L3) right after a soul core press changes nothing about the press: same core, same call, no second press
+  reset();press(dir);const double at=g_pickT.load();const auto core=g_pickCore.load();const bool on=ScOn();const WORD pad=buttons;
+  for(int i=0;i<30;++i){clockNow+=.01;buttons=(WORD)((i<15?pad:0)|(i>4&&i<20?0x0040:0));PickPoll();check(g_pickDir==dir&&g_pickT==at&&g_pickCore==core&&ScOn()==on);}
+ }
  reset();g_slotCore[1]=0x5B402;g_slotCore[2]=0xA65A1;press(2);
  const double accepted=g_pickT.load();clockNow+=.133;buttons=4;PickPoll();
  check(g_pickCore==0xA65A1&&g_pickDir==2&&g_pickT==accepted);

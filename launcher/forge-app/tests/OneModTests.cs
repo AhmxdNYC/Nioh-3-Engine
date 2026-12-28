@@ -162,7 +162,7 @@ public class OneModTests {
             window.MouseUp(at, MouseButton.Right);
             Setup.Settle();
         }
-        foreach (string name in new[] { "Extras Pack", "HUD & Meters", "Boss Replay" }) {
+        foreach (string name in new[] { "Extras Pack", "Overlays", "Boss Replay" }) {
             var dots = window.Seen<Button>().Last(b => AutomationProperties.GetName(b) == "More for " + name);
             Hands.ClickFar(window, dots);
             var byDots = Entries();

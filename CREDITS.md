@@ -14,7 +14,7 @@ Every mod, tool, article and thread this work used, and what it was used for.
 - **[OptiScaler](https://github.com/optiscaler/OptiScaler)** and its **[Nioh 3 wiki page](https://github.com/optiscaler/OptiScaler/wiki/Nioh-3)**: FSR4 through XeSS inputs; the wiki gave the AMD-safe settings (DLSS inputs crash, XeFG needs `OverrideVsync`). [Issue #976](https://github.com/optiscaler/OptiScaler/issues/976) covers related reports.
 - **[SCSKiller](https://github.com/BlueHeisenberg/SCSKiller)** by BlueHeisenberg: shader pre-compiler; evaluated and not needed, since the game compiles all shaders at boot ([issue #66](https://github.com/BlueHeisenberg/SCSKiller/issues/66): engine not supported yet).
 - **[universal-modder](https://github.com/rehan-remade/universal-modder)** by rehan-remade: AI modding workflow and safety rules (backups, anti-cheat checks), plus the camera-interpolation precedent from its Assassin's Creed notes.
-- **Nioh 3 Skill Mod** by Bonhomme (v2.4): basic weapon move names (Quick / Strong strings, plunges), the weapon hashes and the row signature of the move tables behind the Attack Names overlay, used with his permission.
+- **[Nioh 3 Skill Mod](https://www.nexusmods.com/nioh3/mods/185)** by Bonhomme (v2.4): basic weapon move names (Quick / Strong strings, plunges), the weapon hashes and the row signature of the move tables behind the Attack Names overlay, used with his permission.
 - **Attack Names overlay** by Zack7214 (public v2.0.28): the idea, the naming rules, the look and the name list; here it is a mod of its own (`mod/attacknames`).
 - **Public v2.0.29** by Zack7214: the ways to the bosses no mission belongs to, a boss's moves by his state, Boss instant reset, a fresh round for the meters, and fixes (crouch cancel, attack names, the Rodrigo & Cerberus crash); each went into the mod that owns it here.
 - **Enemy AI overhaul** by [Hennadiy1](https://github.com/Hennadiy1) (public pull request 359): the smarter enemies, extra enemies, ambushes and second wind of the Enemy AI mod (`mod/enemyai/ai`), with its guide and the scripts behind its data, and the 48 wave fights in the Roguelike's table.
@@ -47,6 +47,10 @@ Every mod, tool, article and thread this work used, and what it was used for.
 - **[Nexus Mods API](https://api.nexusmods.com/v2/graphql)**: used to list all 119 Nioh 3 mods when looking for existing fps unlocks.
 
 ## Tools
+- **[Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader)** by [ThirteenAG](https://github.com/ThirteenAG) (MIT): `dinput8.dll` ASI loader shipped with the download.
+- **[Avalonia UI](https://github.com/AvaloniaUI/Avalonia)** (MIT): cross-platform UI framework powering Mod Forge on Windows and Linux.
+- **[libdeflate](https://github.com/ebiggers/libdeflate)** by [Eric Biggers](https://github.com/ebiggers) (MIT): fast zlib decompression used by Fast Loading & Asset Streaming.
+- **[stb](https://github.com/nothings/stb)** (`stb_truetype`, `stb_image`, `stb_image_write`, public domain / MIT) and **[Selawik](https://github.com/microsoft/Selawik)** (Microsoft, SIL OFL 1.1): font rasterization, image loading, and font for the in-game menu.
 - **[Ghidra](https://github.com/NationalSecurityAgency/ghidra)** (NSA): disassembly and decompilation of the whole game.
 - **[Iced](https://github.com/icedland/iced)**: x86 assembler/disassembler used by our external patcher.
 - **[PresentMon](https://github.com/GameTechDev/PresentMon)** (Intel): the fps / frame-time / CPU / GPU numbers in the benchmarks.

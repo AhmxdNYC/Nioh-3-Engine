@@ -1,0 +1,58 @@
+{
+ "title": "FgQueue: frame generation on the ROG Ally",
+ "conditions": "ROG Ally X, Proton, boss fight, FSR frame generation on, November 2026. One comparison; number of runs not recorded in the commit.",
+ "source": "commit 6217f9130 (test #165789)",
+ "cols": 2,
+ "panels": [
+  {
+   "title": "Real frames per second",
+   "unit": "fps",
+   "mark": "bar",
+   "lim": [
+    0,
+    32
+   ],
+   "rows": [
+    {
+     "label": "Stock",
+     "values": [
+      18
+     ],
+     "role": "base"
+    },
+    {
+     "label": "FgQueue on",
+     "values": [
+      27.5
+     ],
+     "role": "change"
+    }
+   ]
+  },
+  {
+   "title": "Input to screen",
+   "unit": "ms, lower is better",
+   "mark": "bar",
+   "lim": [
+    0,
+    125
+   ],
+   "rows": [
+    {
+     "label": "Stock",
+     "values": [
+      109
+     ],
+     "role": "base"
+    },
+    {
+     "label": "FgQueue on",
+     "values": [
+      68
+     ],
+     "role": "change"
+    }
+   ]
+  }
+ ]
+}

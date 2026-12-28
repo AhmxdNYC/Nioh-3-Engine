@@ -12,11 +12,11 @@ namespace hudlay {
 constexpr int kParts = 24;
 struct Part { int number = 0, n = 0; int32_t v[N3HUD_FIELDS] = {}; bool usual[N3HUD_FIELDS] = {}; };  // usual: the mod's own value without a setting; v counts only without it
 struct Layout { int n = 0; Part p[kParts]; };
-static const N3CodeKind kKind = {(uint32_t)sizeof(N3CodeKind), 1, "HU", "HUD layout", "HUD & Meters > HUD layout", nullptr, nullptr};
+static const N3CodeKind kKind = {(uint32_t)sizeof(N3CodeKind), 1, "HU", "HUD layout", "HUD layout", nullptr, nullptr};
 
-inline const char* NameOf(int number) {  // of a part whose mod is not here
-    static const char* const k[] = {"Style Meter", "DPS Meter", "Frame Meter", "Attack names", "FPS counter", "Controller display", "Input display", "Boss Rush HUD", "Roguelike HUD", "Boss run HUD", "Combo Trials", "Weapon slots"};
-    return number >= 1 && number <= (int)(sizeof k / sizeof *k) ? k[number - 1] : "a part your version does not know";
+template <class Names>  // the HudParts= of the menu tool's manifest, by number from 1
+inline const char* NameOf(int number, const Names& names) {  // of a part whose mod is not here
+    return number >= 1 && number <= (int)names.size() ? names[(size_t)number - 1].c_str() : "a part your version does not know";
 }
 inline bool Fits(const N3HudPart& p) {
     if (p.size < sizeof(N3HudPart) || p.number < 1 || p.number > 63 || !p.name || !p.field || p.fields < 1 || p.fields > N3HUD_FIELDS || (!(p.get && p.set) && !(p.ini && p.section))) return false;

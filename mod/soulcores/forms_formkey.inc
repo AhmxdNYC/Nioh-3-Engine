@@ -44,7 +44,7 @@ extern std::atomic<float> g_ftMul, g_afterHitMul, g_fastPlayerMul;
 extern std::atomic<int> g_fastSpeed, g_formShrink, g_formShrinkPct, g_formHugePct, g_sealHitsData;
 struct ScUseRec {
     int n = 0; bool open = false; uint32_t core = 0, sid = 0; int dir = 0; char mode[4] = ""; double pressT = 0;
-    int want = -1, data = -1, learned = -1, helpers = -1, bursts = 0; bool fromData = false; double afterHit = -1;
+    int want = -1, data = -1, bursts = 0; bool fromData = false; double afterHit = -1;
     char owners[33] = ""; char burstT[160] = "";
 };
 ScUseRec g_scu;
@@ -59,9 +59,9 @@ const char* ScuTag(uint32_t core) {  // the overlay's tag rule (soul_core_tuning
 void ScuFlushLocked(const char* end, double now) {
     if (!g_scu.open) return;
     const ScUseRec& u = g_scu;
-    Log("SoulCoreUse #%d end core %X dir=%c mode=%s: %s +%.3f s after the press | bound %X, hits want %d (%s; data %d, learned %d), thrown helpers %d (%s) | %d bursts%s%s%s (owners %s) | after-hit speed-up %s%.3f s",
-        u.n, u.core ? u.core : u.sid, u.dir == 1 ? 'L' : u.dir == 2 ? 'D' : '-', u.mode, end, now - u.pressT, u.sid, u.want, u.want < 0 ? "never bound" : u.fromData ? "game data" : "learned",
-        u.data, u.learned, u.helpers, u.helpers > 0 ? "learned" : u.helpers == 0 ? "none learned yet" : "not read", u.bursts,
+    Log("SoulCoreUse #%d end core %X dir=%c mode=%s: %s +%.3f s after the press | bound %X, hits want %d (%s; data %d) | %d bursts%s%s%s (owners %s) | after-hit speed-up %s%.3f s",
+        u.n, u.core ? u.core : u.sid, u.dir == 1 ? 'L' : u.dir == 2 ? 'D' : '-', u.mode, end, now - u.pressT, u.sid, u.want, u.want < 0 ? "never bound" : u.fromData ? "game data" : "no count",
+        u.data, u.bursts,
         u.bursts ? " at +" : "", u.burstT, u.bursts ? " s" : "", u.owners[0] ? u.owners : "-", u.afterHit >= 0 ? "at +" : "not reached ", u.afterHit >= 0 ? u.afterHit : 0.0);
     g_scu.open = false;
 }
@@ -94,9 +94,9 @@ void ScUseGameStart(double now) {
     Log("SoulCoreUse #%d press by the game's own soul core input (no d-pad edge): seal action started, core from the bind | FastThrow x%.2f, FormAfterHitSpeed x%.2f, FormShrink %d (%d%%, huge +%d%%), SealHitsData %d t=%.3f",
         n, (double)g_ftMul.load(), (double)g_afterHitMul.load(), g_formShrink.load(), g_formShrinkPct.load(), g_formHugePct.load(), g_sealHitsData.load(), now);
 }
-void ScUseBind(uint32_t sid, int want, bool fromData, int data, int learned, int helpers) {
+void ScUseBind(uint32_t sid, int want, bool fromData, int data) {
     AcquireSRWLockExclusive(&g_scuLock);
-    if (g_scu.open) { g_scu.sid = sid; g_scu.want = want; g_scu.fromData = fromData; g_scu.data = data; g_scu.learned = learned; g_scu.helpers = helpers; }
+    if (g_scu.open) { g_scu.sid = sid; g_scu.want = want; g_scu.fromData = fromData; g_scu.data = data; }
     ReleaseSRWLockExclusive(&g_scuLock);
 }
 void ScUseWant(int want, bool fromData) {
@@ -254,15 +254,12 @@ void CorePreloadTick();  // #136368
 bool CoreResReady(uint32_t id);
 extern std::atomic<int> g_formPreload;  // [Spirit] FormPreloadCores (#136368)
 bool PickFormActive();
-void FccPress(double now, int dir);  // human #122288 crouch cancel (defined before FormHide4Tick)
-void FccPadTick(WORD bt, double now);
 // PickPoll helpers (split #164625)
 static __forceinline void PpPick(int held, bool off, bool fast, double now) {
     FastActorsClear();  // TASK #136502: a new press ends the last Fast summon's speed-up
     g_pickFast.store(fast);
     if (fast) g_fastFxLog.store(0);  // TASK #137013
     g_pickDir.store(held); g_pickT.store(now); g_pickOff.store(off); g_pickLearned.store(false);
-    FccPress(now, held);  // human #122288: crouch-cancel window + core count snapshot for this press
     if (PickGhostAlive()) { pressq::Queue(g_pressQ, held, GetTickCount64()); Log("FormCore press queued during the old seal's ghost exit: dir=%c t=%.3f", held == 1 ? 'L' : 'D', now); }
     else pressq::Clear(g_pressQ);
 }
@@ -277,13 +274,13 @@ void PickPoll() {
     ScActorFormTick();  // TASK #148044: a yokai seen in a form hits with the transformation damage
     static int heldPrev = 0;
     const WORD bt = PickPadButtons();
-    FccPadTick(bt, Now());  // human #122288: L3 edge, raw pad (below FormBlockPad)
-    const int held = (bt & 4) ? 1 : (bt & 2) ? 2 : 0;
+    const int test = g_spTestHeld.load(std::memory_order_relaxed) ? g_spTestHeld.exchange(0) : 0;  // the check over all cores presses here ...
+    const int held = test ? test : (bt & 4) ? 1 : (bt & 2) ? 2 : 0;
     const double now = Now();
     if (held && held != heldPrev) {
         // TASK #145294 (pc2 #145252): inside a game menu (pause, shrine) the d-pad and the mod menu's stick-as-d-pad pulses
-        // navigate the menu; they are not soul core presses. Same gate as its hold-repeat (#183), so no press state,
-        // queue or crouch-cancel window is armed from menu navigation.
+        // navigate the menu; they are not soul core presses. Same gate as its hold-repeat (#183), so no press state
+        // or queue is armed from menu navigation.
         if (const int gate = PickMenuGate()) {
             static int menuLogs = 0;
             if (menuLogs < 20)
@@ -291,6 +288,7 @@ void PickPoll() {
                     (gate & 1) ? "game menu gate" : "mod menu", now, ++menuLogs == 20 ? " (no further lines)" : "");
             heldPrev = held; return;
         }
+        if (SpPress(held, now)) { heldPrev = held; return; }  // [SecondPress]: the same button again during the yokai's attack
         if (g_pickDir.load() && held != g_pickDir.load() &&
             (PickFormActive() || (now >= g_pickT.load() && now - g_pickT.load() < .300))) {
             if (PickGhostAlive()) {  // #83466: the old form already ended (ghost exit): queue this press, replay it when the seal is gone
@@ -320,6 +318,7 @@ void PickPoll() {
     } else if (!held && g_pickOff.load() && now - g_pickT.load() > 10.0) {
         PpUseEnd(now);
     }
+    if (test) pressq::Queue(g_pressQ, test, GetTickCount64());  // ... and in the game's input
     heldPrev = held;
 }
 // #95567 (player report #59, Death Veil waves): every chr the game spawns passes 65A8A8. A wave enemy (a crab) that appeared within 15 m

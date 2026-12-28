@@ -92,13 +92,8 @@ static const char* Fh4CaptureChangeReason(uint64_t player, double now, uint64_t&
 // split from Fh4OwnerTick (#160571): the form ends: retire seals, drop requests, restore the player
 static void Fh4EndForm(uint64_t player, double now, const char* reason, double& pendAt, double& pendTrig, bool& pendEdge, uint64_t& pendPlayer, uint64_t& pendCap, double& pendCapT, bool& pendSpawn, uint64_t& attempted, double& attemptedT, uint64_t& spawnUsed, double& spawnUsedT) {
     // #82145/#82155: retire only pending begin metadata on a failed press. Existing restore owns pad/player cleanup.
-    const bool fcc = !strcmp(reason, "crouch-cancel");
-    if (!strcmp(reason, "throw-done-no-seal") || !strcmp(reason, "press-no-seal") || !strcmp(reason, "throw-cancelled") || fcc) {
+    if (!strcmp(reason, "throw-done-no-seal") || !strcmp(reason, "press-no-seal") || !strcmp(reason, "throw-cancelled")) {
         pendAt = pendTrig = 0; pendEdge = pendSpawn = false; pendPlayer = pendCap = 0; pendCapT = -1;
-    }
-    if (fcc && g_fh4.seal) {  // human #122288: the press's yokai is already out -> it leaves with the cancel (never one alive at the press)
-        const int ok = AliveAtPress(g_fh4.seal) ? -3 : SealQueueDespawn(g_fh4.seal);
-        Log("FormCrouchCancel: bound seal %llX despawn ok=%d (-3 = alive at the press, left alone) t=%.3f", (unsigned long long)g_fh4.seal, ok, now);
     }
     RetireFormSeals(g_fh4.seal);
     ClearKeptExtras();
@@ -112,13 +107,11 @@ static void Fh4EndForm(uint64_t player, double now, const char* reason, double& 
     ScUseEnd(reason, now);  // TASK #146237
     g_formEndT = now;  // TASK #144253
     g_fh4EndWhy = reason; g_nativeExitPending = false;
-    if ((!strcmp(reason, "ghost-exit") || !strcmp(reason, "seal-despawn")) && g_plFadeMs.load() > 0 && g_fh4.root) {  // human #58173: the body fades in, no pop
+    if ((!strcmp(reason, "ghost-exit") || !strcmp(reason, "seal-despawn") || !strcmp(reason, "second-press-ninja")) && g_plFadeMs.load() > 0 && g_fh4.root) {  // human #58173: the body fades in, no pop
         g_plFadeRoot = g_fh4.root; g_plFadeK8 = g_fh4.multiplier; g_plFadeK6 = g_fh4.fade;
         g_plFadeChr.store(player); g_plFadeT0.store(now);
     }
     Fh4Restore(player);
-    if (fcc) Log("FormCrouchCancel: restore %s (player visible, FormBlockPad %s) t=%.3f", g_fh4.owner ? "FAILED - retried by the tick" : "ok",
-                 g_fbActive.load() ? "still on" : "released", now);
     // pc #57103: the FormSlot0 capture outlives the form (cleared only at 60 s). A spawn-hit form (DOWN A2ACB) never consumed it, so
     // the same tick re-began a form on the stale LEFT seal -> hidden + locked 20 s. Every end consumes whatever capture is current.
     attempted = g_fs0CapChr.load(); attemptedT = g_fs0CapT;
@@ -166,15 +159,15 @@ static void Fh4LiveTick(uint64_t player, double now) {
     }  // timed: FH4perf ours= includes the pin + warp
 }
 // a form is up: end reasons, restore, pin/follow
-static void Fh4OwnerTick(uint64_t player, double now, bool fccEnd, double& pendAt, double& pendTrig, bool& pendEdge, uint64_t& pendPlayer, uint64_t& pendCap, double& pendCapT, bool& pendSpawn, uint64_t& attempted, double& attemptedT, uint64_t& spawnUsed, double& spawnUsedT, uint64_t& cap, double& capT) {
+static void Fh4OwnerTick(uint64_t player, double now, double& pendAt, double& pendTrig, bool& pendEdge, uint64_t& pendPlayer, uint64_t& pendCap, double& pendCapT, bool& pendSpawn, uint64_t& attempted, double& attemptedT, uint64_t& spawnUsed, double& spawnUsedT, uint64_t& cap, double& capT) {
     const char* reason = nullptr;
-    if (fccEnd) reason = "crouch-cancel";  // human #122288: same end path as every other end (Fh4Restore)
-    else if (const uint64_t gr = g_ghostReq.load(); gr && gr == g_fh4.seal && now >= g_ghostReqAt.load()) { g_ghostReq.store(0); reason = "ghost-exit"; }
+    if (const uint64_t gr = g_ghostReq.load(); gr && gr == g_fh4.seal && now >= g_ghostReqAt.load()) { g_ghostReq.store(0); reason = "ghost-exit"; }
     else if (const uint64_t fe = g_fh4ForceEnd.load(); fe && fe == g_fh4.seal) {
         g_fh4ForceEnd.store(0); reason = g_fh4ForceWhy;
         g_ghostFadeSeal.store(0); g_ghostHideAt.store(0); g_ghostT.store(now); g_ghostSeal.store(fe);
         if (FormHideSealPresent(g_fhEnd.actorGlobal, fe) == 1) GhostHideSeal(fe);  // #139042: a forced end (form-cap / idle-despawn-stuck) queued the despawn first; never read or write a freed seal (same rule as 05eb07e7)
     }
+    else if (SpTakeRelease(g_fh4.seal)) reason = "second-press-ninja";  // [SecondPress]: the player is out, the yokai goes on
     else if (g_fhMode.load() != 4) reason = "mode-change";
     else if (player != g_fh4.owner) reason = "player-change";
     else if (g_fh4Fault.load()) reason = "apply-fault";
@@ -183,22 +176,13 @@ static void Fh4OwnerTick(uint64_t player, double now, bool fccEnd, double& pendA
     else reason = FormHideEndReason(player, cap, g_fh4.started);
     if (reason && !strcmp(reason, "seal-despawn") &&
         !NativeSealExitReady(g_fh4.seal, g_fh4.capT, player)) reason = nullptr;
-    if (reason) Fh4EndForm(player, now, reason, pendAt, pendTrig, pendEdge, pendPlayer, pendCap, pendCapT, pendSpawn, attempted, attemptedT, spawnUsed, spawnUsedT);
+    if (reason) {
+        Fh4EndForm(player, now, reason, pendAt, pendTrig, pendEdge, pendPlayer, pendCap, pendCapT, pendSpawn, attempted, attemptedT, spawnUsed, spawnUsedT);
+        if (g_spRel.load()) SpAloneTick(now);  // puts the player beside the yokai in this same tick
+    }
     else Fh4LiveTick(player, now);
 }
 // no form up: arm/begin a form on a fresh seal capture or a pending delayed begin
-static void Fh4CrouchCancelSeal(double now, bool fresh, uint64_t cap, double capT, uint64_t& attempted, double& attemptedT, uint64_t& spawnUsed, double& spawnUsedT) {
-    const uint64_t sc = g_fkSealChr.load(); const double st = g_fkSealT;
-    const bool spawnNew = sc && now >= st && now - st < 2.5 && (sc != spawnUsed || st != spawnUsedT);
-    if (fresh || spawnNew) {
-        const uint64_t s = fresh ? cap : sc;
-        if (fresh) { attempted = cap; attemptedT = capT; }
-        if (spawnNew) { spawnUsed = sc; spawnUsedT = st; }
-        const int ok = AliveAtPress(s) ? -3 : SealQueueDespawn(s);
-        Log("FormCrouchCancel: seal %llX of the cancelled press despawned ok=%d (-3 = alive at the press, left alone), no form t=%.3f",
-            (unsigned long long)s, ok, now);
-    }
-}
 static bool Fh4FreshOk(double now, double leftT, bool fresh, bool spawnBegin, uint64_t cap, double capT, uint64_t& attempted, double& attemptedT, uint64_t& spawnUsed, double& spawnUsedT) {
     const int needMs = g_formNeedSealActMs.load();
     const bool sealActOk = needMs <= 0 || now - g_sealEdgeT <= needMs / 1000.0;
@@ -290,11 +274,6 @@ static bool Fh4BeginGate(uint64_t player, double now, const double& leftT, bool 
     bool fresh = cap && now >= capT && now - capT < 2.5 && (cap != attempted || capT != attemptedT) &&
                        FormHideSealPresent(g_fhEnd.actorGlobal, cap) != 0;  // pc #57103: only a fresh capture of a live seal begins a form
     spawnBegin = false;
-    if (now < g_fcc.suppressUntil) {  // human #122288: a crouch-cancelled press begins no form; a seal it still spawned leaves
-        Fh4CrouchCancelSeal(now, fresh, cap, capT, attempted, attemptedT, spawnUsed, spawnUsedT);
-        pendAt = 0;
-        return false;
-    }
     if (Fh4DbgCut(now, fresh, pendAt, attempted, attemptedT, spawnUsed, spawnUsedT, cap, capT)) return false;
     Fh4SpawnCap(now, edge, fresh, spawnBegin, spawnUsed, spawnUsedT, cap, capT);
     if (Fh4FormsOff(fresh, spawnBegin, pendAt, attempted, attemptedT, spawnUsed, spawnUsedT, cap, capT)) return false;
@@ -338,7 +317,7 @@ static __forceinline void Fh4BeginTick(uint64_t player, double now, const double
 }
 static void Fh4PressQueueTick() {
     PressGhostTick();
-    switch (pressq::Tick(g_pressQ, GetTickCount64(), g_ghostSeal.load() != 0, g_fh4.owner != 0 || g_fbActive.load(), g_pickLearned.load(), [](bool first) {
+    switch (pressq::Tick(g_pressQ, GetTickCount64(), PickGhostAlive(), g_fh4.owner != 0 || g_fbActive.load(), g_pickLearned.load(), [](bool first) {
         const double now = Now();
         // The physical press can snapshot the dying old seal. Once it unlinks, its pooled address
         // may be reused by this replay's new seal. Capture actors still alive BEFORE publishing input.
@@ -475,15 +454,9 @@ void FormHide4Tick(uint64_t player) {
             }
         }
     }
-    FccCoreTick(now);  // human #122288: core count guard after a crouch cancel
-    const bool fccEnd = g_fccEndReq.exchange(false) && now - g_fcc.cancelT < 1.0;  // never a stale request on a later form
     AcquireSRWLockExclusive(&g_fh4Lock);
-    if (fccEnd && !g_fh4.owner) {  // human #122288: crouch inside the window before the begin -> the armed begin is dropped
-        Log("FormCrouchCancel: no form up yet - armed begin %s dropped, no hide t=%.3f", pendAt > 0 ? "(pending)" : "(none)", now);
-        pendAt = pendTrig = 0; pendEdge = pendSpawn = false; pendPlayer = pendCap = 0; pendCapT = -1;
-    }
     if (g_fh4.owner) {
-        Fh4OwnerTick(player, now, fccEnd, pendAt, pendTrig, pendEdge, pendPlayer, pendCap, pendCapT, pendSpawn, attempted, attemptedT, spawnUsed, spawnUsedT, cap, capT);
+        Fh4OwnerTick(player, now, pendAt, pendTrig, pendEdge, pendPlayer, pendCap, pendCapT, pendSpawn, attempted, attemptedT, spawnUsed, spawnUsedT, cap, capT);
     } else {
         Fh4BeginTick(player, now, leftT, padLeft, edge, keepArmed, spawnBegin, pendAt, pendTrig, pendEdge, pendPlayer, pendCap, pendCapT, pendSpawn, attempted, attemptedT, spawnUsed, spawnUsedT, cap, capT);
     }
@@ -1054,6 +1027,5 @@ void SealIdleEndTick() {
 // pool [45C6F38]+0x20+i*8 (0xFA0 slots, obj+8 = owner actor; freed slot = window end, Training FRAMEPROBE) owned by the seal or by an actor
 // spawned through 65A8A8 after it (Ibaraki throws a helper EE49E that owns the first burst). A "burst" = the pool going from none to some of
 // those colliders. The gaps between bursts (0.7 s Ibaraki, 1.2 s A2ACB) are as long as the recovery, so a quiet-time rule cannot tell them
-// apart; instead each core has a burst count: [SealHits] <chrId hex>=N (seeded 5129B=2, A2ACB=2, ally trace #57014). When burst N closes we
-// queue the despawn (681E9C). A core with no count is learned: the bursts of a form that ended by itself are written to [SealHits], so its
-// next form ends on the hit; until then SealEndOnIdle stays the fallback.
+// apart; instead each core has a burst count: the count of its action data, no count = the live state or the idle edge. When burst N closes we
+// queue the despawn (681E9C).

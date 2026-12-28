@@ -1,4 +1,4 @@
-# arch-3.0: the current state of our work
+﻿# arch-3.0: the current state of our work
 
 This branch shows where the mod pack is going, so mods can be matched to it. **It is not a release.** Match and convert your mod against it, and open pull requests against `arch-3.0`. Every update here is one commit.
 
@@ -13,6 +13,9 @@ New since the last snapshot:
 - **Boss Rush** finds the game's save call by its place, also when another mod hooked it first.
 - **Outfits** says in the game when a game update turned outfit parts off.
 - **Boss Rush, dying in a fight**: it no longer costs Amrita (`mod/bossrush/one/rm_amrita.cpp`; checked in the game), and the player gets everything back before the next try, also health a boss had locked (`retry_refill_calc.h`; tested outside the game only). Outside Boss Rush the game's own rule stays.
+- **Zero-extra single-mod edit → build → test → smoke-ship**: pack version now lives in `release/VERSION` + runtime `manifest.ini` `Version=` (Engine Fix, Menu, Reports and Mod Forge read it at runtime), patch notes load at runtime from `mod/tools/menu/patchnotes.dat` (no Menu DLL recompile), `tools/gen_ini_defaults.py` uses content-based revisions (no Training/BossRush rebuild unless their defaults change), `tools/fastrel/bump_release.py` bumps metadata with 0 C++ file edits, and `tools/fastrel/release.py` keeps `one_mod` isolation + Mod Combo partner checks active (`--reuse-forge` supported; live scratch proof: `1` rebuilt DLL, `1.29 s` incremental package + audit, `0.92 s` `smoke.py` with `128/128` SHA256 verified and `21/21` player `.ini` preserved).
+- **In-game Mod Menu polish**: mouse wheel scrolling works anywhere while open (`PeekMessageA` + DirectInput fallback), `Mods` tab is a straight always-open toggle list with `All mods` sync and clickable pack switches, `Mod Combos` moved to top-level sidebar, `Optimize` renamed to `Engine Fix`, `Overlays` / `Engine Fix` hide cleanly when OFF, and 3rd-party plugins (`*.asi`, `plugins/*.dll`, `.shrine-off`) are dynamically discovered and toggled with Mod Forge `.shrine-off` parity (0/107 hardcoded names).
+- **Architecture 3.0 dev docs & graphs**: updated `CLAUDE.md`, `docs/dev/ARCHITECTURE.md`, `docs/BUILDING.md`, `docs/engineer/SETUP.md`, `TESTS.md`, `FEATURES-ENGINEFIX.md`, regenerated `docs/perf-charts/architecture.svg` (`422 -> 13` mod-to-mod links, `0` undeclared, Engine Fix `14.4%`), and added `docs/perf-charts/single-mod-ship.svg` + `docs/dev/diagrams/arch3-single-mod-ship.svg`.
 
 ## What changed in the Enemy AI overhaul
 

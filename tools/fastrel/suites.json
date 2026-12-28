@@ -37,6 +37,9 @@
   "anybuild:tools/combat:rush_reallevel_patterns_test": {"reads": ["Nioh3Training"], "why": "it tests how the Combat tool finds its places in the game, and that did not change"},
   "anybuild:tools/gamestate:patterns_test": {"reads": ["Nioh3EngineFix"], "why": "it tests how the Game State tool finds its places in the game, and that did not change"},
   "anybuild:tools/present:patterns_test": {"reads": ["Nioh3EngineFix"], "why": "it tests how the Present tool finds its places in the game, and that did not change"},
+  "EngineFix:test_no_testkit": {"reads": ["Nioh3EngineFix"], "why": "it checks that Engine Fix carries no test kit, and Engine Fix did not change"},
+  "reports:our_modules": {"reads": [], "why": "no mod was added, removed, or renamed"},
+  "triage:test_triage": {"reads": ["changed:Nioh3*.ini"], "why": "no shipped ini defaults changed for report triage"},
   "matrix:mods": {"args": ["--only", "{cases}"]},
   "common:run_tick_thread": {"args": ["{folder}/"]},
   "forge:one_manifest": {"args": ["{folder}"]}

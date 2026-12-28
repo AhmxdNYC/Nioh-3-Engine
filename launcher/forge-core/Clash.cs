@@ -26,16 +26,16 @@ namespace Shrine {
         const string HeldMessage = "Left the files alone. The loader settings could not be rewritten safely.";
         const string DontKey = "DontLoadFromDllMain";
 
-        static readonly string[] ProxyNames = new[] {
-            "dinput8.dll", "dxgi.dll", "d3d12.dll", "d3d11.dll", "d3d9.dll", "version.dll", "winmm.dll",
-            "winhttp.dll", "wininet.dll", "dbghelp.dll", "dsound.dll", "xinput1_3.dll", "xinput1_4.dll",
-            "xinput9_1_0.dll", "dinput.dll", "msacm32.dll", "msvfw32.dll"
-        };
+        static readonly string[] ProxyNames = ForgeNames.Texts("proxies");
         // Every name that runs as soon as it lies beside Nioh3.exe: those, and what the ASI loader takes for the real one (dinput8Hooked.dll).
         internal static readonly HashSet<string> LoaderNames = new HashSet<string>(
             ProxyNames.Concat(ProxyNames.Select(n => Path.GetFileNameWithoutExtension(n) + "Hooked.dll")), StringComparer.OrdinalIgnoreCase);
         // Someone else's mod that changes the same thing in the game as one of ours: its file, our mod. Ours does nothing while both are on.
-        static readonly string[][] SameJob = new[] { new[] { "cancel.asi", "CombatFlow" } };
+        static readonly KeyValuePair<string, string>[] SameJob = ForgeNames.Pairs("sameJob");
+        // What a dinput8.dll that is no ASI loader most likely is, by the settings file beside it.
+        internal static string ProxyHint(string root) {
+            return ForgeNames.Rows("standaloneProxies").Where(p => File.Exists(EngineLayout.At(root, p.Text("ini")))).Select(p => p.Text("shown")).FirstOrDefault() ?? "a standalone proxy mod";
+        }
         static readonly string[] AsiDirs = new[] { "", "scripts", "plugins", "update" };
         static readonly Regex RenoDxDlssNr = new Regex(@"^renodx[-_]dlss[-_]nr\.addon(?:64)?$", RegexOptions.IgnoreCase);
 
@@ -140,9 +140,7 @@ namespace Shrine {
                 && dinput.Kind == "unknown") {
                 var asis = ScanActiveAsis(root);
                 if (asis.Count > 0) {
-                    string hint = File.Exists(EngineLayout.At(root, "cancel.ini")) ? "Cancel Mod"
-                        : File.Exists(EngineLayout.At(root, "nioh3fps.ini")) ? "nioh3fps"
-                        : "a standalone proxy mod";
+                    string hint = ProxyHint(root);
                     found.Add(new Clash {
                         Left = "dinput8.dll",
                         Right = asis[0],
@@ -152,9 +150,9 @@ namespace Shrine {
                 }
             }
 
-            foreach (string[] pair in SameJob) {
-                string theirs = ScanActiveAsis(root).FirstOrDefault(a => Path.GetFileName(a).Equals(pair[0], StringComparison.OrdinalIgnoreCase));
-                ModInfo ours = ModCatalog.ShippedFind(pair[1]);
+            foreach (var pair in SameJob) {
+                string theirs = ScanActiveAsis(root).FirstOrDefault(a => Path.GetFileName(a).Equals(pair.Key, StringComparison.OrdinalIgnoreCase));
+                ModInfo ours = ModCatalog.ShippedFind(pair.Value);
                 if (theirs == null || ours == null || !File.Exists(EngineLayout.At(root, ours.Dir, ours.Dll)) || !Library.ModuleOnIn(root, ours.Name)) continue;
                 found.Add(new Clash {
                     Left = ours.DisplayName, Right = theirs,
@@ -178,7 +176,7 @@ namespace Shrine {
             bool canMove = reshadeDxgi && !proxies.ContainsKey("d3d12.dll");
 
             var asis = ScanActiveAsis(root);
-            bool hasSkill = asis.Any(a => Path.GetFileName(a).Equals("Nioh3SkillMod.asi", StringComparison.OrdinalIgnoreCase));
+            bool hasSkill = asis.Any(a => Path.GetFileName(a).Equals(ForgeNames.SkillMod.Stem + ".asi", StringComparison.OrdinalIgnoreCase));
             bool hasDlssNr = false;
             try {
                 hasDlssNr = Directory.EnumerateFiles(root).Any(f => !AtomicIo.IsLink(f) && RenoDxDlssNr.IsMatch(Path.GetFileName(f)));

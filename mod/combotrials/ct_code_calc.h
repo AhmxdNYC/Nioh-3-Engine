@@ -16,7 +16,7 @@ static const char k_cc_prime[] =
     "High Strong 2\0High Strong 1\0Low Strong 2\0Low Strong 1\0Low Quick 2\0Low Quick 1\0Mid Strong 2\0Mid Strong 1\0Mid Quick 4\0Mid Quick 3\0Mid Quick 2\0Mid Quick 1\0"
     "Ki Pulse (High)\0Ki Pulse (Low)\0Ki Pulse (Mid)\0Flux\0Flux II\0Perfect Ki Pulse (High)\0Perfect Ki Pulse (Low)\0Perfect Ki Pulse (Mid)\0";
 
-static const N3CodeKind kCtCode = {(uint32_t)sizeof(N3CodeKind), 1, "CT", "Combo Trials", "Training > Combo Trials > Play a trial", k_cc_prime, nullptr};
+static const N3CodeKind kCtCode = {(uint32_t)sizeof(N3CodeKind), 1, "CT", "Combo Trials", "Combo Trials > Play a trial", k_cc_prime, nullptr};
 enum { CCF_FLAG = 1, CCF_STEPS, CCF_SAME, CCF_PRESS, CCF_COUNT, CCF_IN, CCF_MS, CCF_ID = 16 };
 static inline uint32_t CtMix(uint32_t a, uint32_t b) { a = (a ^ b) * 0x9E3779B1u; return a ^ a >> 13; }
 static inline int CcSame(const CtStep* a, const CtStep* b) {  // all but the times

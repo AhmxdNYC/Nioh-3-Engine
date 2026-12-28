@@ -20,6 +20,7 @@
 #include "../../shared/start_line.h"
 #include "../../shared/abi/n3svc.h"
 #include "../../shared/abi/gamestate_abi.h"
+#include "../../shared/session_ctx.h"
 #include "gamestate_calc.h"
 #include "gamestate_sites.h"
 #include "gs_row.h"
@@ -332,7 +333,52 @@ static int32_t GsFormOn(void) {
     const LONG64 at = InterlockedCompareExchange64(&g_formAt, 0, 0);
     return at && (LONG64)GetTickCount64() - at < N3GS_FORM_MS;
 }
-static const N3GameStateApi g_api = {N3_SVC_HDR(N3GameStateApi, N3_GAMESTATE_VERSION), Caps, GsGet, GsStopFlags, GsMenuNow, GsSample, GsPauseMask, GsFormSet, GsFormOn};
+// ---- version 3: shared fight-session broker (mirrors to Core ctx for Menu & Trips tools) ----
+static SRWLOCK g_sessLock = SRWLOCK_INIT;
+static int32_t g_sessMode, g_sessActive;
+static uint64_t g_sessAt;
+static volatile LONG64 g_fightHeldAt, g_matchHeldAt;
+static void GsSessionSet(int32_t mode, int32_t active, int32_t fight_held) {
+    const uint64_t now = GetTickCount64();
+    AcquireSRWLockExclusive(&g_sessLock);
+    g_sessMode = mode;
+    g_sessActive = active;
+    g_sessAt = now;
+    ReleaseSRWLockExclusive(&g_sessLock);
+    InterlockedExchange64(&g_fightHeldAt, fight_held ? (LONG64)now : 0);
+    if (g_core && g_core->ctx_set) {
+        g_core->ctx_set(N3CTX_SESSION_MODE, mode);
+        g_core->ctx_set(N3CTX_TR_ACTIVE, active);
+        g_core->ctx_set(N3CTX_FIGHT_HELD, fight_held ? (int64_t)now : 0);
+        g_core->ctx_set(N3CTX_TR_BEAT, (int64_t)now);
+    }
+}
+static int32_t GsSessionGet(int32_t* mode, int32_t* active) {
+    int32_t m, a;
+    uint64_t at;
+    AcquireSRWLockShared(&g_sessLock);
+    m = g_sessMode; a = g_sessActive; at = g_sessAt;
+    ReleaseSRWLockShared(&g_sessLock);
+    const int live = N3SessStampLive((int64_t)at, GetTickCount64(), N3GS_SESS_FRESH_MS);
+    if (mode) *mode = live ? m : -1;
+    if (active) *active = live ? a : -1;
+    return live;
+}
+static int32_t GsFightHeldOn(void) {
+    const LONG64 at = InterlockedCompareExchange64(&g_fightHeldAt, 0, 0);
+    return N3SessStampLive(at, GetTickCount64(), N3GS_SESS_FRESH_MS);
+}
+static void GsMatchHeldSet(int32_t on) {
+    const uint64_t now = GetTickCount64();
+    InterlockedExchange64(&g_matchHeldAt, on ? (LONG64)now : 0);
+    if (g_core && g_core->ctx_set) g_core->ctx_set(N3CTX_MATCH_HELD, on ? (int64_t)now : 0);
+}
+static int32_t GsMatchHeldOn(void) {
+    const LONG64 at = InterlockedCompareExchange64(&g_matchHeldAt, 0, 0);
+    return N3SessStampLive(at, GetTickCount64(), N3GS_SESS_FRESH_MS);
+}
+static const N3GameStateApi g_api = {N3_SVC_HDR(N3GameStateApi, N3_GAMESTATE_VERSION), Caps, GsGet, GsStopFlags, GsMenuNow, GsSample, GsPauseMask, GsFormSet, GsFormOn,
+                                     GsSessionSet, GsSessionGet, GsFightHeldOn, GsMatchHeldSet, GsMatchHeldOn};
 
 static volatile long g_gate;  // the tick runs while somebody holds the service
 static void Tick(void* ctx) { (void)ctx; if (!g_ownDriver) TakeSample(); }

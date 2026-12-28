@@ -25,7 +25,7 @@
 #include "n3svc.h"
 
 #define N3_COMBAT_SVC "combat"
-#define N3_COMBAT_VERSION 9  // 5: N3RushCfg.kiPct; 6: the endless run (run_plan .. run_rule); 7: fight_round; 8: run_attackers; 9: human_boss, ki_floor
+#define N3_COMBAT_VERSION 10  // 5: N3RushCfg.kiPct; 6: the endless run (run_plan .. run_rule); 7: fight_round; 8: run_attackers; 9: human_boss, ki_floor; 10: N3RushCfg.gapOften .. cancelInside
 
 #define N3CTX_FIGHT_ROUND "combat.round"  // v7: written by fight_round
 
@@ -41,6 +41,7 @@
 #define N3CB_CAP_HUDWALK 0x100u  // with KIBAR: this Combat build knows N3CB_WALK_HUD
 #define N3CB_CAP_RELEVEL 0x40u   // the game's re-level functions (Boss Rush real level)
 #define N3CB_CAP_RUN 0x200u      // v6: enemies can be given a level (run_set)
+#define N3CB_CAP_FEEL 0x400u     // this Combat build reads N3RushCfg.gapOften .. cancelInside (always in caps_now then)
 
 // ---- stages ----
 #define N3CB_PRE 0
@@ -117,8 +118,16 @@ typedef struct N3RushCfg {
     int cancelCdMs;                                 // after an early one, that boss keeps the stock decide frame this long (0 = none)
     // appended (a caller without it: 100)
     int kiPct;                                      // the boss's Ki: its pool counts as base-game x this (what a hit takes is divided) and it comes back that much faster
+    // appended (caps N3CB_CAP_FEEL): the player's own hand on the rhythm. Each is value + 1; 0 = not set = as the difficulty has it (also every caller without them): read them
+    // with N3RushFeel(field, own). They may change in the middle of a fight and count from the next gap, section, wait or attack on.
+    int gapOften;                                   // how often a gap comes, % of the difficulty's own (chance and clock together): 0 = never, 200 = twice as often. 0 .. 300
+    int gapLen;                                     // how long a gap is, % of its own length, 50 .. 300 (never into the next blow's hit frames)
+    int sectionLen;                                 // how long one speed holds, % of its own time, 25 .. 300
+    int attackPace;                                 // how soon he attacks again, %: his waits and openings between two attacks x 100 / this (50 = twice as long, 200 = half). 50 .. 300
+    int cancelTwice;                                // chance that a second cancel may follow at once, 0 .. 100 %; never a third
+    int cancelInside;                               // chance per attack that he may cancel in the middle of it or of his own string, 0 .. 100 %; 0 = never there
 } N3RushCfg;
-#define N3RUSH_CFG_MIN_SIZE ((int)offsetof(N3RushCfg, kiPct))  // the size before kiPct
+#define N3RUSH_CFG_MIN_SIZE ((int)offsetof(N3RushCfg, kiPct))  // the size before kiPct; what a caller's config is short of stays 0
 
 // ---- callbacks ----
 typedef void (*N3CbHpFn)(void* ctx, N3CbHpHit* h);

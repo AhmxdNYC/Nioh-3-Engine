@@ -7,6 +7,8 @@
 #include <string>
 #include <vector>
 #include "../rl_moves_draw.h"
+#include "../rl_learn_show_calc.h"
+#include "../../common/move_names/an_names_gen.h"
 using namespace rl;
 
 static int g_bad, g_all;
@@ -76,10 +78,10 @@ static void Look(const char* dir, const char* name, const MvNow& n, int look, in
 int main(int argc, char** argv) {
     const char* dir = argc > 1 ? argv[1] : nullptr;
     const MvKeys x = PadKeys(0);
-    // ---- the stances: this one first, the others dimmed with their name behind
-    Same(Sword(0, x), "Sword|High Stance\n[hold]Y Sword Ki\nX>Y Windstorm\n(X>LB+Y Sign of the Cross Low Stance)\n--Up Elixir 5\nLeft Enki Core 1\nRT+Y[or]X Guardian Spirit\n", "Sword, High Stance");
-    Same(Sword(1, x), "Sword|Mid Stance\n([hold]Y Sword Ki High Stance)\n(X>Y Windstorm High or Low Stance)\n(X>LB+Y Sign of the Cross Low Stance)\n--Up Elixir 5\nLeft Enki Core 1\nRT+Y[or]X Guardian Spirit\n", "Sword, Mid Stance");
-    Same(Sword(2, x), "Sword|Low Stance\nX>Y Windstorm\nX>LB+Y Sign of the Cross\n([hold]Y Sword Ki High Stance)\n--Up Elixir 5\nLeft Enki Core 1\nRT+Y[or]X Guardian Spirit\n", "Sword, Low Stance");
+    // ---- the stances: only what works in this one
+    Same(Sword(0, x), "Sword|High Stance\n[hold]Y Sword Ki\nX>Y Windstorm\n--Up Elixir 5\nLeft Enki Core 1\nRT+Y[or]X Guardian Spirit\n", "Sword, High Stance");
+    Same(Sword(1, x), "Sword|Mid Stance\nUp Elixir 5\nLeft Enki Core 1\nRT+Y[or]X Guardian Spirit\n", "Sword, Mid Stance");
+    Same(Sword(2, x), "Sword|Low Stance\nX>Y Windstorm\nX>LB+Y Sign of the Cross\n--Up Elixir 5\nLeft Enki Core 1\nRT+Y[or]X Guardian Spirit\n", "Sword, Low Stance");
     Same(Sword(-1, x), "Sword|\n[hold]Y Sword Ki High Stance\nX>Y Windstorm High or Low Stance\nX>LB+Y Sign of the Cross Low Stance\n--Up Elixir 5\nLeft Enki Core 1\nRT+Y[or]X Guardian Spirit\n", "the stance is not known: every art with its stance, none dimmed");
     // ---- the Ninja style: no stances, ninjutsu; what is used up is dimmed
     Same(Ninja(x), "Ninja Hoko and Shield|\nY>X Bedrock Breaker\nX>Y Slashing Butterfly\nLB+X Erosion Wave\n--RB+Y Shuriken 6\n(RB+X Caltrops 0)\nUp Elixir 3\nLeft Fire Talisman 3\nRT+Y[or]X Guardian Spirit\n", "Ninja");
@@ -97,7 +99,11 @@ int main(int argc, char** argv) {
     // ---- more than fits
     { MvNow n = Ninja(x); for (int i = 0; i < 20; ++i) { char t[24]; snprintf(t, sizeof t, "More %d", i); Art(n, t, 5, 8); }
       Use(n.item[2], "Barrier Talisman", 2); Use(n.item[3], "Kasha Core", 1); const MvPic p = Pic(n); Is(p.n == kMvLines, "never more than eight lines"); Is(!strcmp(p.line[2].name, "Erosion Wave") && !strcmp(p.line[3].name, "Shuriken"), "three arts stay, then the things"); }
-    { MvNow n = Now0(1, 0, x); for (int i = 0; i < 12; ++i) { char t[24]; snprintf(t, sizeof t, "Art %d", i); Art(n, t, 5, i < 6 ? 4 : 1); } const MvPic p = Pic(n); Is(p.n == 8 && !strcmp(p.line[0].name, "Art 6") && !p.line[5].dim && p.line[6].dim && !strcmp(p.line[6].name, "Art 0"), "this stance goes before the others"); }
+    { MvNow n = Now0(1, 0, x); for (int i = 0; i < 12; ++i) { char t[24]; snprintf(t, sizeof t, "Art %d", i); Art(n, t, 5, i < 6 ? 4 : 1); } const MvPic p = Pic(n); Is(p.n == 6 && !strcmp(p.line[0].name, "Art 6") && !p.line[5].dim, "only this stance"); }
+    // ---- what works right now lights up: the art that follows the attack he is doing, and the follow-up of the art he is doing
+    { MvNow n = Now0(1, 2, x); Art(n, "After Quick", 5, 4); Art(n, "After Strong", 6, 4); Art(n, "Dodge", 24, 4); Art(n, "Any time", 40, 4); Art(n, "Any attack", 60, 4); for (int i = 0; i < 5; ++i) n.art[i].id = (uint16_t)(i + 1); n.art[3].next = kKaQuick + 1;
+      const auto lit = [&](int flow, int doing) { n.flow = (uint8_t)flow; n.doing = (uint16_t)doing; const MvPic p = Pic(n); std::string s; for (int i = 0; i < p.n; ++i) s += p.line[i].lit ? '1' : '0'; return s; };
+      Is(lit(0, 0) == "00000" && lit(kMvfQuick | kMvfAttack, 0) == "10001" && lit(kMvfStrong | kMvfAttack, 0) == "01001" && lit(kMvfDodge, 0) == "00100" && lit(kMvfAttack, 4) == "00011" && lit(kMvfAttack, 1) == "00001", "what follows now is lit"); }
     // ---- it changes at once, and only when something changed
     { const MvPic a = Pic(Sword(0, x)), b = Pic(Sword(0, x)), c = Pic(Sword(2, x)); MvNow n = Sword(0, x); n.item[0].uses = 4; const MvPic d = Pic(n); n = Sword(0, x); n.weapon = 0; const MvPic e = Pic(n); n = Sword(0, PadKeys(1)); const MvPic f = Pic(n);
       Is(!memcmp(&a, &b, sizeof a), "the same moment is the same picture"); Is(memcmp(&a, &c, sizeof a) && memcmp(&a, &d, sizeof a) && memcmp(&a, &e, sizeof a) && memcmp(&a, &f, sizeof a), "stance, uses, weapon, controller"); }
@@ -118,6 +124,15 @@ int main(int argc, char** argv) {
         Use(n.item[0], "Elixir", 5); Use(n.item[1], "Enki Core", 1); n.spirit = 1; const MvPic p = Pic(n); int w = 0, h = 0, w0 = 0, h0 = 0; Is(p.n == kMvLines && MvSize(p, 0, 1080, &w, &h) && MvSize(Pic(Ninja(x)), 0, 1080, &w0, &h0) && h == h0 && w * 10 <= w0 * 14, "not bigger");
         for (int look = 0; look < kMvLooks; ++look) Look(dir, "sword_full", n, look, 1080);
     }
+    // ---- the move he is learning, big, on top: it stays in the left part of the screen for every art on every controls, and is there without any other line
+    for (int kb = 0; kb < 3; ++kb) { MvKeys k = kb == 2 ? KbKeys() : PadKeys(kb); if (kb == 2) { k.of[kMvStrong] = Key(CT_NONE, "Middle Click"); k.of[kMvArt1] = Key(CT_NONE, "Page Down", CT_KEY | 0xA0); }
+        for (int i = 0; i < kFullArts; ++i) { const FullArt& a = kFull[i]; if (!a.command || a.root) continue;
+            MvNow n = Now0(1, a.pages == 8 ? 8 : a.pages & 2 ? 0 : 1, k); const AoSkillName* s = nullptr; for (const AoSkillName& t : k_ao_skills) if (t.id == a.id) s = &t; Art(n, s->name, a.command, a.pages); n.art[0].id = a.id; if (a.pages == 8) n.weapon = 15;
+            LearnQ q; LearnAdd(q, a.id, true); MvPic p = Pic(n); LearnLine(q, n, LearnStep(q, n, 0), &p); Is(p.big.n && !strcmp(p.big.name, s->name), "the big line");
+            for (int H : {720, 1080}) { int w = 0, h = 0; Is(MvSize(p, 0, H, &w, &h) && w <= H * 16 / 9 * 40 / 100 && h < H / 4, s->name); if (w > H * 16 / 9 * 40 / 100) printf("  %d wide of %d: %s, controls %d\n", w, H * 16 / 9, s->name, kb); } } }
+    { MvNow n = Sword(0, x); n.flow = kMvfQuick | kMvfAttack; n.art[2].id = 0x5CCF; MvPic p = Pic(n); LearnQ q; LearnAdd(q, 0x5CCF, true); LearnLine(q, n, LearnStep(q, n, 0), &p); Is(p.bigWait && !strcmp(p.big.name, "Sign of the Cross") && strstr(p.bigNote, "In Low Stance."), "says the stance it needs");
+      for (int look = 0; look < kMvLooks; ++look) for (int H : {720, 1080, 2160}) { int w = 0, h = 0; Is(MvSize(p, look, H, &w, &h), "size"); std::vector<uint32_t> px((size_t)w * h + 64, 0xCDCDCDCDu); Is(MvDraw(px.data(), w, h, p, look, H), "drawn"); bool out = false; for (int i = 0; i < 64; ++i) out = out || px[(size_t)w * h + i] != 0xCDCDCDCDu; Is(!out, "nothing beyond the picture"); if (H == 1080) { px.resize((size_t)w * h); Bmp(dir, "learn_" + std::to_string(look), px, w, h); } }
+      MvPic e; memset(&e, 0, sizeof e); e.big = p.big; e.style = p.style; memcpy(e.bigNote, p.bigNote, sizeof e.bigNote); int w = 0, h = 0; Is(MvSize(e, 0, 1080, &w, &h), "alone"); std::vector<uint32_t> px((size_t)w * h); Is(MvDraw(px.data(), w, h, e, 0, 1080), "alone"); }
     { int w, h; const MvPic p = Pic(Now0(1, 0, x)); Is(!MvSize(p, 0, 1080, &w, &h), "no moves, no picture"); }
     printf("rl_moves_test: %d of %d ok\n", g_all - g_bad, g_all);
     return g_bad != 0;

@@ -122,8 +122,8 @@ class StageLayout2(unittest.TestCase):
         out = self.root / "out"
         st.stage(out, self.src)
         menu = out / "Mods/Tools/Menu"
-        self.assertEqual(sorted(p.name for p in menu.iterdir()), ["Nioh3Menu.dll", "Nioh3Menu.ini", "manifest.ini"])
-        for n in ("Nioh3Menu.dll", "Nioh3Menu.ini", "manifest.ini"):
+        self.assertEqual(sorted(p.name for p in menu.iterdir()), ["Nioh3Menu.dll", "Nioh3Menu.ini", "manifest.ini", "patchnotes.dat"])
+        for n in ("Nioh3Menu.dll", "Nioh3Menu.ini", "manifest.ini", "patchnotes.dat"):
             self.assertIn("Mods/Tools/Menu/" + n, im.FILES)
         ini = REL.parent / "mod/tools/menu"
         self.assertEqual({st.SOURCES[f"Mods/Tools/Menu/{n}"] for n in ("Nioh3Menu.ini", "manifest.ini")}, {ini / "Nioh3Menu.ini", ini / "manifest.ini"})

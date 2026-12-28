@@ -160,7 +160,7 @@ public class RealModsTests {
     public void A_group_a_part_and_all_mods_have_one_switch() {
         var (window, forge) = Setup.Open();
         forge.OpenAll();
-        var part = forge.Group("Extras Pack").Parts.First(p => p.Name == "HUD & Meters");
+        var part = forge.Group("Extras Pack").Parts.First(p => p.Name == "Overlays");
         part.Menu().Choose("Turn all off");
         Assert.All(part.Rows, r => Assert.False(r.On));
         part.Menu().Choose("Turn all on");

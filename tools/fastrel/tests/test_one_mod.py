@@ -151,6 +151,49 @@ class Plan(unittest.TestCase):
             self.assertIn(x, c)
         self.assertIn("no-dll:CombatColors", fr.mix_cases({"stylemeter"}), "the partner that names it counts too")
 
+    def test_single_mod_release_only_builds_that_mod_and_runs_its_combos(self):
+        """A full release of a single mod (with release/VERSION, notes, patchnotes.dat, and Version=-only manifest bumps)
+        must build ONLY that 1 mod, reuse Linux Mod Forge, and run its combo/partner mix cases."""
+        def fake_old(p):
+            fp = ROOT / p
+            if not fp.is_file():
+                return None
+            txt = fp.read_text(encoding="utf-8", errors="replace")
+            if p.endswith("/manifest.ini") and p in (
+                "mod/Nioh3EngineFix/manifest.ini", "mod/tools/menu/manifest.ini", "mod/tools/reports/manifest.ini"
+            ):
+                return re.sub(r"(?m)^Version=\S+", "Version=2.0.27", txt)
+            return txt
+
+        rel_meta = [
+            "release/VERSION",
+            "release/notes-v2.0.29.md",
+            "release/patch_notes.json",
+            "mod/tools/menu/patchnotes.dat",
+            "mod/Nioh3EngineFix/manifest.ini",
+            "mod/tools/menu/manifest.ini",
+            "mod/tools/reports/manifest.ini",
+        ]
+        # 1. Code edit in weather + full release bookkeeping -> ONLY weather built!
+        info, jobs, _ = plan("mod/weather/weather.c", *rel_meta, forge=False, release_one_mod=True, old_text=fake_old)
+        self.assertEqual(info["one_mod"], "weather")
+        self.assertEqual(info["affected"], ["weather"])
+        self.assertEqual(info["forge"]["linux"], "reuse")
+        self.assertNotIn("EngineFix:test_no_testkit", jobs)
+        self.assertNotIn("reports:our_modules", jobs)
+        self.assertNotIn("triage:test_triage", jobs)
+        self.assertIn("--only", jobs["matrix:mods"].cmd)
+
+        # 2. Combo mod (combatcolors, Combo=StyleMeter) + full release bookkeeping -> ONLY combatcolors built, StyleMeter combo checked!
+        info2, jobs2, _ = plan("mod/combatcolors/manifest.ini", *rel_meta, forge=False, release_one_mod=True, old_text=fake_old)
+        self.assertEqual(info2["one_mod"], "combatcolors")
+        self.assertEqual(info2["affected"], ["combatcolors"])
+        cmd2 = jobs2["matrix:mods"].cmd
+        self.assertIn("--only", cmd2)
+        self.assertIn("CombatColors", cmd2)
+        self.assertIn("no-dll:StyleMeter", cmd2)
+        self.assertIn("matrix:row_rules", jobs2)
+
 
 class Reuse(unittest.TestCase):
     """two checkouts of a made-up repo"""

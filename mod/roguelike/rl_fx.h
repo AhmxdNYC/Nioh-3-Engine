@@ -150,6 +150,7 @@ void RlFxKiScale(void*, N3CbKiHit* h) {
         if (pct != 100) h->amt *= (float)pct / 100.f;
     }
 }
+void RlLearnHit(uint16_t art);  // rl_moves_read.h
 void RlFxSeen(void*, N3CbHpHit* h) {
     PkLive n; uint64_t cur = 0, max = 0;
     if (h->dmg <= 0 || !PkNow(&n) || !n.fight) return;
@@ -164,6 +165,7 @@ void RlFxSeen(void*, N3CbHpHit* h) {
     if (PkCoreHit(h)) { if (known && cur && (uint64_t)h->dmg >= cur) { int s; { RlFxLock k; s = rl::FxKillSpirit(g_fxSet); } if (s) InterlockedExchangeAdd(&g_fxSpirit, s); } return; }
     if (!PkByPlayer(h->flags)) return;
     const rl::FxHitNow now = RlHitNow(h->hp);
+    RlLearnHit(now.skill);
     rl::FxGain g;
     { RlFxLock k; g = rl::FxAfter(g_fxSet, g_fxMind, now, known && cur && (uint64_t)h->dmg >= cur); }
     if (g.heal) InterlockedExchangeAdd(&g_pkHeal, g.heal);

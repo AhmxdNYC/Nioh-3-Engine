@@ -93,6 +93,12 @@ Watch for `the Return object is still drawn`: then the game did not take the mod
 used. Each effect names the object it belongs to, so only the effects of the object we placed get our colour. Every effect has its own copy of its data.
 Nothing shared is written, so nothing has to be put back, and the game's own mission clear objects never change.
 
+Our colour is a factor, so two kinds of parts of 65952 need more:
+
+- A picture with a colour of its own (a rainbow, a golden glow, brown moths) turns green or brown. The part gets a grey picture of the same effect. This is
+  done only if the effect uses exactly the pictures we know, otherwise the log says so and they stay.
+- A part drawn by subtraction takes our colour out of the scene and leaves dark red. It gets the opposite colour, so what stays is ours.
+
 - Setting: `Nioh3Trips.ini` `[Return] ReturnObjectColor = 7FD4FF`, `0` = the game's own colour. Read at the start of the game. No menu row.
 - Combat Colors has its hook on the game's effect setup itself. Trips redirects the three calls that lead there, so the two share no address and need nothing
   from each other. Shared code: `mod/common/effect_source.h`, `effect_tint.h`, `effect_paint.h`.
@@ -104,7 +110,7 @@ Test in the game (not done yet):
 | # | Do | Must be seen | Log of the Trips tool |
 |---|---|---|---|
 | P | Win a Boss Practice or Boss Rush fight, look at the object | light blue glow, as bright as before | `GATE colour: ready (3 of 3 places)`, `effect 65950 of the Return object: n of n parts in our colour` |
-| Q | Stand next to it for a minute | it stays light blue | no `parts keep the game's colour` |
+| Q | Stand next to it for a minute | it stays light blue, also in the middle: nothing green, nothing red | `3 parts with a coloured picture have a grey one now, 1 parts take light away`, no `parts keep the game's colour` |
 | R | Use it, then Fight again | the flash is light blue too, and so is the next object | a line for effect 65954 |
 | S | A normal mission or Boss Match, look at its own end object | the game's own colour, also in an arena where ours stood | no `GATE colour: effect` line |
 | T | P with Combat Colors on, slash with an outline and a colour | both as set, outlines still there | |

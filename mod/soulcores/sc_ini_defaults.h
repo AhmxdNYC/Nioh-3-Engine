@@ -24,12 +24,8 @@ static const IniDefHist kIniDefH26[] = {{10800, 0}, {10854, L"0"}};
 static const IniDefHist kIniDefH27[] = {{10800, 0}, {10854, L"0"}};
 static const IniDefHist kIniDefH28[] = {{10800, 0}, {10854, L"0"}};
 static const IniDefHist kIniDefH29[] = {{10800, L"300"}, {10844, L"0"}};
-static const IniDefHist kIniDefH30[] = {{10800, 0}, {10826, L"200"}};
-static const IniDefHist kIniDefH31[] = {{10800, 0}, {10826, L"1"}};
 static const IniDefHist kIniDefH32[] = {{10800, 0}, {10811, L"0"}};
 static const IniDefHist kIniDefH33[] = {{10800, 0}, {10821, L"150"}, {10844, L"0"}};
-static const IniDefHist kIniDefH34[] = {{10800, 0}, {10844, L"80"}, {10854, L"100"}};
-static const IniDefHist kIniDefH35[] = {{10800, 0}, {10844, L"200"}};
 static const IniDefHist kIniDefH36[] = {{10800, 0}, {10844, L"700"}, {10850, L"0"}};
 static const IniDefHist kIniDefH37[] = {{10800, 0}, {10850, L"1"}};
 static const IniDefHist kIniDefH38[] = {{10800, 0}, {10850, L"60"}, {10889, L"80"}};
@@ -66,12 +62,8 @@ static const IniDefKey kScIniDefaults[] = {
     {L"Spirit", L"FastSummonSpawnSideCm", L"0", kIniDefH27, 2},
     {L"Spirit", L"FastSummonSpawnEarlyF", L"0", kIniDefH28, 2},
     {L"Spirit", L"SealIdleMinMs", L"0", kIniDefH29, 2},
-    {L"Spirit", L"FormCrouchCancel", L"200", kIniDefH30, 2},
-    {L"Spirit", L"FormCrouchCancelKeepCore", L"1", kIniDefH31, 2},
     {L"Spirit", L"SealExitAtLastHitMs", L"0", kIniDefH32, 2},
     {L"Spirit", L"SealExitOnHelperMs", L"0", kIniDefH33, 3},
-    {L"Spirit", L"SealExitEndPct", L"100", kIniDefH34, 3},
-    {L"Spirit", L"SealExitSettleMs", L"200", kIniDefH35, 2},
     {L"Spirit", L"SealExitAfterShotMs", L"0", kIniDefH36, 3},
     {L"Spirit", L"SealExitZero", L"1", kIniDefH37, 2},
     {L"Spirit", L"SealBodyOpacity", L"80", kIniDefH38, 3},
@@ -87,4 +79,4 @@ static const IniDefKey kScIniDefaults[] = {
     {L"SoulCore", L"CameraOnYokai", L"1", kIniDefH48, 2},
     {L"SoulCore", L"CameraSizeMaxPct", L"300", kIniDefH49, 2},
 };
-#define SC_INI_DEFAULTS_N 41
+#define SC_INI_DEFAULTS_N 37

@@ -17,7 +17,7 @@ struct Setup {
     int own = 0;                  // the DLCs of who made it (RlOwns): other maps, bosses and enemies, so other rooms
     saved::Run boss;              // kPlayBoss; without a name
 };
-static const N3CodeKind kKind = {(uint32_t)sizeof(N3CodeKind), 3, "RL", "Roguelike", "Bosses > Roguelike > Copy or paste a setup", nullptr, nullptr};
+static const N3CodeKind kKind = {(uint32_t)sizeof(N3CodeKind), 3, "RL", "Roguelike", "Roguelike > Copy or paste a setup", nullptr, nullptr};
 enum { F_PLAY = 1, F_CODE, F_CODELOW, F_WHO, F_CLS, F_SAM, F_NIN, F_TIER, F_OWN, F_RHYTHM, F_SPIRIT };  // of its own: WalkRun's are not used by a full run, and here they only help to guess
 inline int32_t SetupWalk(N3Coder* c, void* data) {
     Setup& s = *static_cast<Setup*>(data);

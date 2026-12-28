@@ -122,8 +122,8 @@ static void SvSavingTick(int loading, int paused, int player, uint32_t dt) {
     if (loading || !player) { SvNo("a load came before the save, try again"); return; }
     if (paused) { if ((g_svs.paused += dt) > 60000u) SvNo("the game stayed paused"); return; }
     if (SgHolds() || SgMatchHeld()) { SvNo("another trip is running"); return; }
-    const int r = !g_svs.asked && SwFresh(&g_sw_w, GetTickCount()) ? SW_DONE : SwRun(&g_svs.sw);
-    if (r != SW_DONE && !g_svs.asked) { g_svs.asked = 1; if (g_svs.call != SVC_NONE) SgNote("%s: saving first...", SvName(g_svs.owner)); }
+    const int r = !g_svs.asked && SwFresh(&g_sw_w, GetTickCount()) && WrJob() != 1 ? SW_DONE : SwRun(&g_svs.sw);
+    if (r != SW_DONE && !g_svs.asked) { g_svs.asked = 1; if (g_svs.call != SVC_NONE && (!ScreenCan() || g_svs.req.flags & N3TRIP_F_NO_COVER)) SgNote("%s: saving first...", SvName(g_svs.owner)); }
     if (r == SW_FAILED) { Log("SAVES: no save after %d tries", g_svs.sw.tries); SvNo("the game could not save your progress first, so nothing was started"); }
     if (r != SW_DONE) return;
     if (g_svs.call != SVC_NONE) { SvLaunch(); return; }

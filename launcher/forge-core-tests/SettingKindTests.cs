@@ -164,7 +164,7 @@ namespace Shrine {
             Check(Read(g, "Nioh3SkipLoadPrompt.ini", "AutoContinueLoad").Kind == SettingKind.Toggle && Read(g, "Nioh3Saves.ini", "LiveTitle").Kind == SettingKind.Toggle, "ours: the ones of Skip Load Prompt and Saves are switches");
             Check(Read(g, cores, "FormKey").Kind == SettingKind.Toggle && Read(g, cores, "FormKey").Help.Length == 0, "ours: FormKey is a switch and no hotkey, Soul Cores says so");
             Check(!Hotkeys(g).Any(k => k.Key == "FormKey"), "ours: and it is not on the Hotkeys page");
-            foreach (string key in new[] { "FastSummonSpeed", "FastSummonSpawnCm", "YawWatch", "A9F39", "SealIdleMinMs" }) Check(Read(g, cores, key).Kind == SettingKind.Number, "ours: " + key + " is a number");
+            foreach (string key in new[] { "FastSummonSpeed", "FastSummonSpawnCm", "YawWatch", "SealIdleMinMs" }) Check(Read(g, cores, key).Kind == SettingKind.Number, "ours: " + key + " is a number");
             foreach (string key in new[] { "Weather", "PlayerCantDie", "CrossWorldCellLoads", "RespawnOnWinMs" }) Check(Read(g, training, key).Kind == SettingKind.Number, "ours: " + key + " is a number");
 
             // a number, there and back; also when Mod Forge first sees it as 1

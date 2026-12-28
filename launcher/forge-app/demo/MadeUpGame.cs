@@ -194,7 +194,7 @@ public sealed class MadeUpGame : IDisposable {
         public string[] More { get; init; } = [];
     }
 
-    /// <summary>Our boss and training mods with the manifests we ship: two cards on the Mods page. Not in the made-up game from the start.</summary>
+    /// <summary>Our boss and training mods with the manifests we ship: Boss Practice and Combo Trials are one card on the Mods page. Not in the made-up game from the start.</summary>
     public void BossesAndTraining(Func<string, string> repoFile) {
         foreach (var (key, source) in new[] { ("BossRush", "bossrush"), ("Roguelike", "roguelike"), ("Training", "Nioh3Training"), ("ComboTrials", "combotrials") }) {
             string dir = At(Path.Combine("Mods", key));

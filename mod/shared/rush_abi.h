@@ -19,6 +19,9 @@
 
 static inline int N3RushClampI(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 static inline int N3RushClampSpeed(int v) { return N3RushClampI(v, N3RUSH_SPEED_MIN, N3RUSH_SPEED_MAX); }
+// gapOften .. cancelInside are kept as value + 1, 0 = not set: then `own` counts (100 for the ones in % of the difficulty's own).
+static inline int N3RushFeel(int field, int own) { return field > 0 ? field - 1 : own; }
+static inline int N3RushFeelClamp(int field, int lo, int hi) { return field <= 0 ? 0 : N3RushClampI(field - 1, lo, hi) + 1; }
 // Every field into its safe range (what the Combat tool keeps). 0 = not a usable config (wrong size / version / off).
 static inline int N3RushSanitize(N3RushCfg* c) {
     if (!c || c->size < (int)sizeof(N3RushCfg) || c->version != N3RUSH_VERSION || !c->on) return 0;
@@ -35,12 +38,14 @@ static inline int N3RushSanitize(N3RushCfg* c) {
     c->odMinMs = N3RushClampI(c->odMinMs, 100, 30000); c->odMaxMs = N3RushClampI(c->odMaxMs, c->odMinMs, 30000);
     c->odCoolMs = N3RushClampI(c->odCoolMs, 0, 120000);
     c->tempoSlowMs = N3RushClampI(c->tempoSlowMs, 50, 5000); c->tempoFastMs = N3RushClampI(c->tempoFastMs, 50, 5000);
-    c->hpPct = N3RushClampI(c->hpPct, 100, 200);    // boss max HP = base-game x this (test11: real max HP, never below the base game)
+    c->hpPct = N3RushClampI(c->hpPct, 50, 200);     // the boss's effective HP = base-game x this; under 100 the player's hits do more
     c->dmgPct = N3RushClampI(c->dmgPct, 50, 300);
     c->recoveryPct = N3RushClampI(c->recoveryPct, 10, 100);
     c->cancelChancePct = N3RushClampI(c->cancelChancePct, 0, 100);
     c->cancelCdMs = N3RushClampI(c->cancelCdMs, 0, 30000);
-    c->kiPct = c->kiPct <= 0 ? 100 : N3RushClampI(c->kiPct, 100, 300);  // never below the base game; 0 = not set
+    c->kiPct = c->kiPct <= 0 ? 100 : N3RushClampI(c->kiPct, 100, 400);  // never below the base game; 0 = not set
+    c->gapOften = N3RushFeelClamp(c->gapOften, 0, 300); c->gapLen = N3RushFeelClamp(c->gapLen, 50, 300); c->sectionLen = N3RushFeelClamp(c->sectionLen, 25, 300);
+    c->attackPace = N3RushFeelClamp(c->attackPace, 50, 300); c->cancelTwice = N3RushFeelClamp(c->cancelTwice, 0, 100); c->cancelInside = N3RushFeelClamp(c->cancelInside, 0, 100);
     return 1;
 }
 static inline const char* N3RushKindName(int k) {

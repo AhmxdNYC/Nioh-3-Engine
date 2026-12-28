@@ -71,16 +71,16 @@ namespace Shrine {
 
         public static string EngineFixIni(string root) {
             if (string.IsNullOrEmpty(root)) return null;
-            string l2 = EngineLayout.At(root, "Performance", "EngineFix", "Nioh3EngineFix.ini");
+            string l2 = EngineLayout.At(root, ForgeNames.Main.Dir, ForgeNames.Main.Stem + ".ini");
             if (File.Exists(l2) && !AtomicIo.IsLink(l2)) return l2;
-            string l1 = EngineLayout.At(root, "Nioh3EngineFix.ini");
+            string l1 = EngineLayout.At(root, ForgeNames.Main.Stem + ".ini");
             return File.Exists(l1) && !AtomicIo.IsLink(l1) ? l1 : null;
         }
 
         // The game's Reports tool owns Share data, the site address and the install id. Null without it: the defaults, and nothing is stored.
         public static string ReportsIni(string root) {
             if (string.IsNullOrEmpty(root)) return null;
-            string p = EngineLayout.At(root, "Mods", "Tools", "Reports", "Nioh3Reports.ini");
+            string p = EngineLayout.At(root, ForgeNames.Reports.Dir, ForgeNames.Reports.Stem + ".ini");
             return File.Exists(p) && !AtomicIo.IsLink(p) ? p : null;
         }
 
@@ -267,17 +267,17 @@ namespace Shrine {
                 var files = new List<Tuple<string, int>> {
                     Tuple.Create(EngineLayout.At(root, ActivityLog.LogFileName), 16000),
                     Tuple.Create(EngineLayout.At(root, "Nioh3Engine.log"), 24000),
-                    Tuple.Create(EngineLayout.At(root, "Nioh3EngineFix.log"), 40000),
-                    Tuple.Create(EngineLayout.At(root, "Nioh3EngineFix-prev.log"), 20000),  // #292: the session before (hang + Alt+F4 kept)
-                    Tuple.Create(EngineLayout.At(root, "Nioh3EngineFix-report-latest.txt"), 30000),
-                    Tuple.Create(EngineLayout.At(root, "Nioh3EngineFix-crash-latest.txt"), 18000),
+                    Tuple.Create(EngineLayout.At(root, ForgeNames.Main.Stem + ".log"), 40000),
+                    Tuple.Create(EngineLayout.At(root, ForgeNames.Main.Stem + "-prev.log"), 20000),  // #292: the session before (hang + Alt+F4 kept)
+                    Tuple.Create(EngineLayout.At(root, ForgeNames.Main.Stem + "-report-latest.txt"), 30000),
+                    Tuple.Create(EngineLayout.At(root, ForgeNames.Main.Stem + "-crash-latest.txt"), 18000),
                     Tuple.Create(EngineLayout.At(root, CrashGuard.GameCrashLogFile), 12000),
                 };
                 if (ini != null) {
                     string d = Path.GetDirectoryName(ini);
                     if (!ForgePath.Same(d, root)) {
-                        files.Add(Tuple.Create(Path.Combine(d, "Nioh3EngineFix.log"), 40000));
-                        files.Add(Tuple.Create(Path.Combine(d, "Nioh3EngineFix-prev.log"), 20000));  // #292
+                        files.Add(Tuple.Create(Path.Combine(d, ForgeNames.Main.Stem + ".log"), 40000));
+                        files.Add(Tuple.Create(Path.Combine(d, ForgeNames.Main.Stem + "-prev.log"), 20000));  // #292
                     }
                 }
                 var have = new HashSet<string>(files.Select(f => Path.GetFullPath(f.Item1)), StringComparer.OrdinalIgnoreCase);

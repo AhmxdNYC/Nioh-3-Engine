@@ -1,0 +1,136 @@
+{
+ "title": "Architecture 3.0: updating one mod all the way to smoke-ship",
+ "conditions": "Single-mod update (mod/weather/weather.c) at 6 parallel jobs from tools/fastrel/fastrel.py + estimates.json (commit 61d793ce9).",
+ "source": "py -I tools/fastrel/fastrel.py plan + tools/fastrel/estimates.json",
+ "cols": 2,
+ "panels": [
+  {
+   "title": "C++ modules rebuilt per 1-mod release",
+   "unit": "modules",
+   "mark": "bar",
+   "lim": [
+    0,
+    55
+   ],
+   "rows": [
+    {
+     "label": "Full rebuild (--full)",
+     "values": [
+      46
+     ],
+     "role": "base"
+    },
+    {
+     "label": "Pre-3.0 (5 version/notes couplings)",
+     "values": [
+      6
+     ],
+     "role": "second"
+    },
+    {
+     "label": "Arch 3.0 (bump_release + one_mod)",
+     "values": [
+      1
+     ],
+     "role": "change"
+    }
+   ]
+  },
+  {
+   "title": "Test suites run per 1-mod release",
+   "unit": "suites",
+   "mark": "bar",
+   "lim": [
+    0,
+    270
+   ],
+   "rows": [
+    {
+     "label": "Full retest (--full)",
+     "values": [
+      230
+     ],
+     "role": "base"
+    },
+    {
+     "label": "Pre-3.0 (one_mod off on release)",
+     "values": [
+      192
+     ],
+     "role": "second"
+    },
+    {
+     "label": "Arch 3.0 (mod X + combos + guards)",
+     "values": [
+      45
+     ],
+     "role": "change"
+    }
+   ]
+  },
+  {
+   "title": "Wall clock to smoke-ship (6 workers)",
+   "unit": "min",
+   "mark": "bar",
+   "lim": [
+    0,
+    36
+   ],
+   "rows": [
+    {
+     "label": "Full rebuild + Linux CI",
+     "values": [
+      30.5
+     ],
+     "role": "base"
+    },
+    {
+     "label": "Pre-3.0 (6 DLLs + Linux CI)",
+     "values": [
+      20.0
+     ],
+     "role": "second"
+    },
+    {
+     "label": "Arch 3.0 (1 DLL, incr zip, 0 CI)",
+     "values": [
+      1.5
+     ],
+     "role": "change"
+    }
+   ]
+  },
+  {
+   "title": "Total build + test CPU work",
+   "unit": "CPU-min",
+   "mark": "bar",
+   "lim": [
+    0,
+    170
+   ],
+   "rows": [
+    {
+     "label": "Full rebuild (--full)",
+     "values": [
+      145.7
+     ],
+     "role": "base"
+    },
+    {
+     "label": "Pre-3.0 (6 DLLs, 192 suites)",
+     "values": [
+      88.2
+     ],
+     "role": "second"
+    },
+    {
+     "label": "Arch 3.0 (1 DLL, 45 fast guards)",
+     "values": [
+      10.1
+     ],
+     "role": "change"
+    }
+   ]
+  }
+ ]
+}

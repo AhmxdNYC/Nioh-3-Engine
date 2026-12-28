@@ -46,7 +46,8 @@ struct RlRun {
     bool asked = false;          // My build: his character is being read
     int kitStep = 0, kitRounds = 0; bool redraw = false; rl::Run was; rl::Orders doing;
     rl::Combos combos;           // the buttons of the Martial Arts now
-    bool told[rl::kArtDefs] = {};  // an art whose buttons were said at the start of a room
+    uint8_t told[rl::kMoveBytes] = {};  // the Martial Arts he had when the last room began, by line of rl::kFull
+    rl::LearnQ learn;            // the moves he is learning, shown big in a fight (rl_moves_hud.h)
     int choice = 0;              // how many places wait for the player, 0 = none
     char got[200] = "";          // what the last room gave
     int power = -1;              // the starting power (rl_powers_calc.h), -1 = not chosen yet
@@ -71,6 +72,7 @@ RlView RlLook() { AcquireSRWLockShared(&g_rlViewLock); const RlView v = g_rlView
 void RlLookBuild(rl::Run* out) { AcquireSRWLockShared(&g_rlViewLock); *out = g_rlBuild; ReleaseSRWLockShared(&g_rlViewLock); }
 // cls: rl::kMine = My build. sam, nin: which of the eight weapons (rl::StartWeapon), -1 = asked for in the arena. tier 0..3. code 0 = a new one
 bool RlRhythmWant();  // rl_config.h: the boss rhythm for the next run
+bool RlMovesOn();     // rl_config.h: the moves are shown in a fight
 int RlSpiritWant();   // rl_config.h: the starting Guardian Spirit pair for the next run
 rl::MetaBonus RlMetaBonusNow();  // rl_meta.h: the upgrades bought for Embers, none when they are off
 void RlAskStart(int code, int cls, int sam, int nin, int tier) {
@@ -246,10 +248,10 @@ bool RcCanPress() {
     if (!w || (GetWindowThreadProcessId(w, &pid), pid != GetCurrentProcessId()) || IsIconic(w)) return false;
     return !(g_menuState && g_menuState->overlay_hide && g_menuState->overlay_hide());
 }
-int RcFreeHealth() {  // Training holds the player's health (shared/assist_ctx.h)
-    if (!NIOH3_CORE_HAS_V4(g_core)) return 0;
-    const int64_t beat = g_core->ctx_get(N3_ASSIST_BEAT, 0);
-    return beat > 0 && (int64_t)GetTickCount64() - beat < N3_ASSIST_FRESH_MS ? (int)g_core->ctx_get(N3_ASSIST_CANT_DIE, 0) : 0;
+int RcFreeHealth() {  // Training holds the player's health (Bosses tool v8 assist snapshot)
+    if (!g_bosses || !N3_SVC_HAS(g_bosses, N3BossesApi, assist_get) || !g_bosses->assist_get) return 0;
+    N3BossAssist a; a.size = sizeof a;
+    return g_bosses->assist_get(&a) && a.cant_die > 0 ? a.cant_die : 0;
 }
 
 // Characters the Bosses tool holds loaded for us. The same list again costs nothing. Returns how many are there, -1 = it cannot
@@ -581,11 +583,13 @@ void RlRoom(int door) {
     Log(RL_OWNER ": room %d (act %d): %s, level %d, damage %d %%, %d enemies in %d groups, rule %d, %d attack at once", r.room + 1, at.loop + 1, t, r.hard.level, rl::DamageOf(r.hard, g.tier), rl::RoomFoes(r), r.nGroups, r.rule, rl::AttackersOf(r.hard, g.tier));
     RlHitsNew(r.type == rl::kBoss ? 0 : rl::TierAt(rl::kHitMost, g.tier));
     if (r.rule == rl::kRisesAgain) ToastF(cOrange, 9000, "%s: %s", rl::FoeAt(r.leader).name, rl::RuleText(r.rule));  // the door has no room for all of it
-    for (int d = 0; d < rl::kArtDefs; ++d) {  // new since the last room: which buttons it is on
-        if (!g.r.rank[d] || g.told[d]) continue;
-        g.told[d] = true;
-        if (!r.room && g.cls != rl::kMine) continue;  // the six he starts with stood under the choice of the weapons
-        if (g.combos.t[d][0]) ToastF(cGreen, 9000, "%s: %s", rl::DefAt(d).name, g.combos.t[d]);
+    const bool shown = RlMovesOn() && g_ports.kit.moves && g_overlay && g_overlay->layer_set;
+    for (int i = 0; i < rl::kFullArts; ++i) {  // new since the last room: it is shown big in the fight until he has used it (rl_moves_hud.h); with that switched off its buttons are said once
+        if (!rl::Learned(g.r, i) || rl::MoveBit(g.told, i)) continue;
+        g.told[i >> 3] |= (uint8_t)(1 << (i & 7));
+        rl::LearnAdd(g.learn, rl::kFull[i].id, r.room > 0);
+        char how[96]; rl::MoveKeys(g.combos, rl::kFull[i], how, sizeof how);
+        if (r.room && !shown && how[0]) ToastF(cGreen, 9000, "%s: %s", rl::MoveName(rl::kFull[i].id), how);
     }
     RlSet(kRlFight);
 }
@@ -724,7 +728,8 @@ void RlFightTick(uint64_t now, const N3World& w, int dt) {
     if (merged >= 0) { const rl::Def d = rl::DefAt(merged); ToastF(cYellow, 7000, "Two cards became one. %s: %s", d.name, d.text); }
     int at = snprintf(g.got, sizeof g.got, "You got: ");
     for (int k = 0; k < g.r.door[g.r.taken].nRewards; ++k) { char t[48]; rl::RewardName(g.r.door[g.r.taken].reward[k], t, sizeof t); at += snprintf(g.got + at, sizeof g.got - (size_t)at, "%s%s", k ? ", " : "", t); }
-    if (merged >= 0) snprintf(g.got + at, sizeof g.got - (size_t)at, ". Two cards became %s", rl::DefAt(merged).name);
+    if (const int m = g.r.door[g.r.taken].move; m >= 0 && at < (int)sizeof g.got) at += snprintf(g.got + at, sizeof g.got - (size_t)at, ". New move: %s", rl::MoveName(rl::kFull[m].id));
+    if (merged >= 0 && at < (int)sizeof g.got) snprintf(g.got + at, sizeof g.got - (size_t)at, ". Two cards became %s", rl::DefAt(merged).name);
     g.kitStep = 0;
     RlSet(kRlReward);
     RlKitTick(&o, false);
@@ -806,7 +811,7 @@ void RlTick(uint64_t now) {
     if (g.state != kRlOff && !RlOver(g.state) && RlWatch(now, w)) {
         if (RlRuns(g.state) && g.state != kRlMove && !w.paused) g.runMs += (uint64_t)dt;
         if (RlRuns(g.state) && now - g.assistAt >= 250) {
-            g.assistAt = now; const uint32_t m = n3assist::AssistMask(N3AssistRead(g_core, now));
+            g.assistAt = now; const uint32_t m = n3assist::AssistMask(N3AssistRead(g_bosses));
             if (m & ~g.assist) Log(RL_OWNER ": this run has help from here on (%s): its record is kept apart", n3assist::AssistText(m & ~g.assist).c_str());
             g.assist |= m;
         }

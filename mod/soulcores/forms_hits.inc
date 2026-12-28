@@ -4,27 +4,13 @@
 // human #135146 / TASK #135148: [Spirit] SealHitsData (default 1): the core's hit count is read from the seal's loaded action data at bind
 // (seal_data_hits.h; same memory path as Training auto_moves_game.h AmLoadImg: action object P = [[[chr+0x3B0]+8]+0xE8], file descriptor
 // X = [P+0x30], X +0x88 action objects / +0x90 row pointers / u16 +0x98 count, object +0x40 hitbox row pointer array, u16 +0x48 first,
-// +0x4A count). 1 = a certain data count is used before (and over) a learned one; 2 = logged only; 0 = off. Read only.
+// +0x4A count). 1 = a certain data count is used; 2 = logged only; 0 = off. Read only.
 std::atomic<int> g_sealHitsData{1};
 std::atomic<int> g_sealLiveEnd{1};  // TASK #146322: [Spirit] SealLiveEnd (default 1, 0 = the count rules): the form ends from the seal's live next-move state (SdhLiveDone); hit / helper counts only log
 std::atomic<int> g_sealEndFrame{1};  // TASK #140119: [Spirit] SealEndFrame (default 1, 0 = off): data-mapped forms end on the seal's action frame (SdhEndFrameOf)
 SdhResult g_sdhLastRead; bool g_sdhLastReadOk = false;  
 SdhLiveTab g_sdhLive;  // TASK #146322: per-action table of the last file read
 bool g_sdhDumpAll = false;  int g_sdhKindN = 0; uint16_t g_sdhKindId[64]; uint8_t g_sdhKind[64]; uint16_t g_sdhKindEnd[64];  // TASK #138533: last damaging row end frame, SC_FAST_NO_END = not certain  // TASK #137616: last file read, per action can-hit  // TASK #137616: SealDataHits logs every action of the file (Fast summon trace)  // TASK #135803: shape of the last SealDataHits read (bind copies it)
-SdhDurTable g_sealDurs;  // TASK #135613: per-core attack duration (bind -> live end) of full forms this session, game thread only
-SdhDurTable g_sealLastHit;  // TASK #136328: per-core last hit close (bind -> close) of full forms this session, game thread only
-// TASK #144038 (human #144019 'speed up after last hit not working'): the last hit closes BEFORE the after-hit speed-up starts, so a sped
-// form still gives a true full-form last hit. Regression #143747 put this learn under the sped-session guard with the duration: after one
-// slow first form (live 01:11:57 92E03 976 ms) every sped form closed at ~780 ms, was judged short and never turned back early. Only a burst
-// that closed after the speed-up (played sped) is not learned. lastCloseSess = s after the press.
-bool SealLastHitUnsped(double sess, double lastCloseSess) {
-    return g_afterHitSpedSess.load() != sess || lastCloseSess <= g_afterHitT0.load() - sess + 0.001;
-}
-void SealLastHitNote(uint32_t sid, double lastCloseSess, double boundSess, const char* why) {
-    if (!sid || lastCloseSess <= 0 || boundSess < 0 || lastCloseSess <= boundSess) return;
-    const int ms = (int)((lastCloseSess - boundSess) * 1000.0), was = g_sealLastHit.Get(sid);
-    Log("SealExitAfterShot core %X: full-form last hit closed %d ms after bind (%s, x1 %d ms, was %d)", sid, ms, why, g_sealLastHit.Note(sid, ms, g_sealMul.load()), was);
-}
 int SealDataHits(uint64_t seal, uint32_t sid, char* desc, size_t cap) {
     desc[0] = 0; g_sdhLastReadOk = false;
     uint64_t ai = 0, ctrl = 0, P = 0, X = 0, A = 0, RP = 0; uint32_t curId = 0; uint16_t n = 0;
@@ -108,16 +94,9 @@ int SealDataHits(uint64_t seal, uint32_t sid, char* desc, size_t cap) {
         }
     }
     {   // TASK #146322: per action of this file (the seal's own, not chained): can it hit, its last source frame, untimed rows, finish link
-        SdhLiveTab lt; std::vector<SdhAction> one(acts);
-        for (int k = 0; k < n && lt.n < SDH_LT_MAX; ++k) {
-            const uint16_t nx = one[k].next; one[k].next = 0xFFFF;
-            const SdhResult s1 = SdhCount(one.data(), (int)n, acts[k].id); one[k].next = nx;
-            const int i = lt.n++;
-            lt.id[i] = acts[k].id; lt.next[i] = acts[k].next; lt.hit[i] = s1.srcIdx == 0; lt.srcEnd[i] = s1.srcEnd; lt.untimed[i] = s1.srcUntimed;
-            lt.rowEnd[i] = acts[k].id != SDH_IDLE_ACT ? SdhActionLastRowEnd(acts[k]) : 0;  // TASK #148301
-            if (lt.rowEnd[i] > lt.srcEnd[i]) Log("SealLiveTab file %llX act %X: last hitbox row ends f%u, damaging sources f%u", (unsigned long long)X, acts[k].id, lt.rowEnd[i], lt.srcEnd[i]);
-        }
-        g_sdhLive = lt;
+        SdhLiveFill(g_sdhLive, acts.data(), (int)n);
+        for (int i = 0; i < g_sdhLive.n; ++i) if (g_sdhLive.rowEnd[i] > g_sdhLive.srcEnd[i])
+            Log("SealLiveTab file %llX act %X: last hitbox row ends f%u, damaging sources f%u", (unsigned long long)X, g_sdhLive.id[i], g_sdhLive.rowEnd[i], g_sdhLive.srcEnd[i]);
     }
     const SdhResult r = SdhCount(acts.data(), (int)n, (uint16_t)curId);
     g_sdhLastRead = r; g_sdhLastReadOk = r.chain > 0;  // TASK #135803
@@ -191,92 +170,10 @@ void SealEndOnHitNoteSpawn(uint64_t chr) {  // 65A8A8 spawn path (FormKeySealNot
 }
 // human #61056 (pc live read #61061): [Spirit] SealHitAtkOnly=1 (default) - only ATTACK colliders count as a hit: pool objects with an attack
 // data pointer [o+B0] != 0. The bottom core 56359 keeps 5 body colliders ([o+B0]=0, [o+1E8]=-1) alive from the bind to its despawn (4.06 s),
-// so its burst never closed and the form ran into the idle pose; its real hits are one extra collider at 0.64 / 0.97 / 1.69 s. Counts learned
-// with the old rule are kept apart: [SealHitsA] / [SealLastHitA] are learned fresh (first use of each core plays in full once).
+// so its burst never closed and the form ran into the idle pose; its real hits are one extra collider at 0.64 / 0.97 / 1.69 s.
 std::atomic<int> g_sehAtk{1};
-// #82127: old aggregate/appearance counts must never seed the corrected observer.
-// regression #143031: version 5 since 7fd8d140 counts projectile/effect hits via the owner chain; counts learned in v4 missed them, so
-// they are too low and learn only lowers them (a form would end mid-attack). Version 4 sections are left unread; each core relearns once.
-const wchar_t* SecHits() { return g_sehAtk.load() > 0 ? L"SealHitsA5" : L"SealHits5"; }
-// per-core learned ints: key = the core id in hex, in the mod ini section `sec`
-int CoreIniGet(const wchar_t* sec, uint32_t id, int def) {
-    wchar_t k[16]; swprintf_s(k, L"%X", id);
-    return (int)GetPrivateProfileIntW(sec, k, def, IniPath());
-}
-void CoreIniSet(const wchar_t* sec, uint32_t id, int v) {
-    wchar_t k[16], w[16]; swprintf_s(k, L"%X", id); swprintf_s(w, L"%d", v);
-    WritePrivateProfileStringW(sec, k, w, IniPath());
-}
-// TASK #142009: lowest burst count of COMPLETE forms (idle edge / own despawn) only; caps the tail-watch raise (SdhTailRaise).
-const wchar_t* SecHitsFull() { return g_sehAtk.load() > 0 ? L"SealHitsFullA5" : L"SealHitsFull5"; }
-int SealFullMinFor(uint32_t id) { return CoreIniGet(SecHitsFull(), id, 0); }
-void SealFullMinNote(uint32_t id, int bursts, const char* why) {
-    if (!id) return;
-    const int was = SealFullMinFor(id), v0 = SdhFullMinNote(was, bursts);
-    if (!v0) return;
-    CoreIniSet(SecHitsFull(), id, v0);
-    Log("SealEndOnHit learn core %X: complete-form minimum %d hit bursts (was %d) -> [%ls] (%s)", id, v0, was, SecHitsFull(), why);
-}
-// TASK #142146: highest complete count ([SealHitsFullMax*]); with [SealHitsFull*] it tells a constant core from a variable one (SdhCountAgreed).
-const wchar_t* SecHitsFullMax() { return g_sehAtk.load() > 0 ? L"SealHitsFullMaxA5" : L"SealHitsFullMax5"; }
-int SealFullMaxFor(uint32_t id) { return CoreIniGet(SecHitsFullMax(), id, 0); }
-void SealFullMaxNote(uint32_t id, int bursts, const char* why) {
-    if (!id) return;
-    const int was = SealFullMaxFor(id), v0 = SdhFullMaxNote(was, bursts);
-    if (!v0) return;
-    CoreIniSet(SecHitsFullMax(), id, v0);
-    Log("SealEndOnHit learn core %X: complete-form maximum %d hit bursts (was %d) -> [%ls] (%s)", id, v0, was, SecHitsFullMax(), why);
-}
-// TASK #142184: lowest complete count from ALL complete sources (idle edge, own despawn, tail up to the despawn), the pair of
-// [SealHitsFullMax*] for SdhCountAgreed. [SealHitsFull*] (idle edge / own despawn only) stays the cap of the tail raise.
-const wchar_t* SecHitsFullLow() { return g_sehAtk.load() > 0 ? L"SealHitsFullLowA5" : L"SealHitsFullLow5"; }
-int SealFullLowFor(uint32_t id) { return CoreIniGet(SecHitsFullLow(), id, 0); }
-void SealFullLowNote(uint32_t id, int bursts, const char* why) {
-    if (!id) return;
-    const int was = SealFullLowFor(id), v0 = SdhFullMinNote(was, bursts);
-    if (!v0) return;
-    CoreIniSet(SecHitsFullLow(), id, v0);
-    Log("SealEndOnHit learn core %X: complete-form lowest %d hit bursts (was %d) -> [%ls] (%s)", id, v0, was, SecHitsFullLow(), why);
-}
-int SealHitsFor(uint32_t id) { return CoreIniGet(SecHits(), id, 0); }
-// #108189: who owned the core's LAST burst in a natural (unfired) form: 1 = only helper actors, 0 = the seal took part, -1 = not learned.
-// SealExitOnHelperMs fires only for 1, so a core is played in full once, and a core whose count is merely unknown is never cut.
-const wchar_t* SecHelperLast() { return g_sehAtk.load() > 0 ? L"SealHelperLastA5" : L"SealHelperLast5"; }
-int SealHelperLastFor(uint32_t id) { return CoreIniGet(SecHelperLast(), id, -1); }
-// #108262: the flag is read from the ini once per form at seal bind (like SealHitsFor) and kept here; the per-tick check reads the cache.
-// Packed (core id << 8) | (flag + 1); 0 = empty. SealHelperLastLearn updates it so a flag learned this form is seen without a re-read.
-std::atomic<uint64_t> g_helperLastCache{0};
-int SealHelperLastBind(uint32_t id) {
-    const int v = SealHelperLastFor(id);
-    g_helperLastCache.store(((uint64_t)id << 8) | (uint64_t)(v + 1));
-    return v;
-}
-int SealHelperLastCached(uint32_t id) {
-    const uint64_t c = g_helperLastCache.load();
-    return c && (uint32_t)(c >> 8) == id ? (int)(c & 0xFF) - 1 : SealHelperLastBind(id);
-}
-void SealHelperLastLearn(uint32_t id, int owner, const char* why) {  // owner: 1 helper only, 2 seal took part (0 = no burst, nothing learned)
-    if (!id || !owner) return;
-    const int v = owner == 1 ? 1 : 0, had = SealHelperLastFor(id);
-    g_helperLastCache.store(((uint64_t)id << 8) | (uint64_t)(v + 1));
-    if (had == v) return;
-    CoreIniSet(SecHelperLast(), id, v);
-    Log("SealEndOnHit learn core %X: last burst owned by %s (was %d) -> [%ls] (%s)", id, v ? "a helper only" : "the seal", had, SecHelperLast(), why);
-}
-// TASK #146170 (human #146168, #145059 "people de transform after throwing the final hitbox whatever it is", projectile may stay active):
-// how many distinct thrown helpers (actors the yokai's attack spawns after the form began) open hit bursts in one complete form. Kasha 78A8D
-// throws one cart that then hits 4 times on its own (owner order HHHH, one actor); the hit-count guard of TASK #140119 held the form until the
-// cart's 4th hit (5.76 s). Once every helper the form throws is out, the form has thrown its final hitbox: the helper exit may fire.
-// 0 = not learned (the count guard decides, as before). Learned only from a form that saw the core's whole hit count.
-const wchar_t* SecHelperSpawns() { return g_sehAtk.load() > 0 ? L"SealHelperSpawnsA5" : L"SealHelperSpawns5"; }
-int SealHelperSpawnsFor(uint32_t id) { return CoreIniGet(SecHelperSpawns(), id, 0); }
-void SealHelperSpawnsLearn(uint32_t id, int helpers, const char* order, const char* why) {
-    if (!id || helpers <= 0 || !order || !*order || strchr(order, 'S')) return;  // only a form whose every burst came from helpers alone
-    const int had = SealHelperSpawnsFor(id);
-    if (helpers <= had) return;  // keep the largest: waiting for one helper too many is the safe side
-    CoreIniSet(SecHelperSpawns(), id, helpers);
-    Log("SealEndOnHit learn core %X: %d thrown helper(s) open its hit bursts (was %d, owner order %s) -> [%ls] (%s)", id, helpers, had, order, SecHelperSpawns(), why);
-}
+// Nothing about a core is learned: no hit count, length, last-hit time, helper flag or smoke of an earlier use is kept or read (the old ini
+// sections [SealHits*], [SealHelper*], [SealDur], [SealLastHit*] stay unread). The first use of a core plays exactly like every later one.
 // pc #57269 (human #57262): [Spirit] SealExitFx=1 - exit transition instead of the sped-up tail: at the last-hit close the dark appear
 // effects the seal yokai shows when it first spawns (Ibaraki 5129B spawn hit: 63056 63047 6304A 6304D 63050 63053 6307E 63027, from its motion
 // timeline 2C72D0 -> 2C6CE0 -> EffectCreate 4CE90C) are spawned on the player through the same wrapper 2C6CE0 the way the Ki pulse 844313 does
@@ -382,52 +279,35 @@ void FxFwd(float* m, float px, float pz) {
 uint32_t g_fxrCtr[12] = {};
 int g_fxrCtrN = 0;
 bool FxCenterId(uint32_t id) { for (int i = 0; i < g_fxrCtrN; ++i) if (g_fxrCtr[i] == id) return g_fxrCenter > 0; return false; }
-FxRec g_coverTpl = {};  // human #58146: the last game-made big smoke (under g_fxRecLock)
-bool g_coverTplOk = false;
-// human #61152: one global template made the next core's exit smoke the size of the last big one (LEFT big yokai -> bottom core got the
-// big smoke). Each core keeps its own: the game smoke seen since this form's press is bound to the core at SealEndOnHit bind; the exit
-// fallback only uses the smoke of the same core (none recorded for it -> no template smoke, as on a fresh session).
-double g_coverTplT = 0;  // under g_fxRecLock
-struct CoreTpl { uint32_t sid; FxRec r; };
-CoreTpl g_coreTpl[16]; int g_coreTplN = 0;  // under g_fxRecLock
+// The exit smoke is the smoke the game itself made for THIS use (its size fits the yokai); none seen this use = the plain one at the player's
+// own size. Nothing is kept for the next use, so the first exit of a core looks like every later one.
+FxRec g_coverTpl = {};  // under g_fxRecLock
+double g_coverTplT = -100;  // when the game made it
 std::atomic<uint32_t> g_formSid{0};
-// human #61200: the START smoke (at the press, core not known yet) also used the one global template -> bottom core after LEFT got the big
-// smoke. Keep one template per d-pad slot (1 LEFT, 2 DOWN), filled at bind from this form's own game smoke; empty -> the game's own smoke.
-FxRec g_slotTpl[3]; bool g_slotTplOk[3] = {};  // under g_fxRecLock
-void CoreTplBind(uint32_t sid, double press) {
-    g_formSid.store(sid);
-    AcquireSRWLockExclusive(&g_fxRecLock);
-    if (g_coverTplOk && g_coverTplT >= press - 0.5) {
-        int i = 0;
-        while (i < g_coreTplN && g_coreTpl[i].sid != sid) ++i;
-        if (i == g_coreTplN) i = g_coreTplN < 16 ? g_coreTplN++ : 15;
-        g_coreTpl[i].sid = sid; g_coreTpl[i].r = g_coverTpl;
-        const int sl = g_pressSlot.load();
-        if (sl >= 1 && sl <= 2) { g_slotTpl[sl] = g_coverTpl; g_slotTplOk[sl] = true; }
-    }
-    ReleaseSRWLockExclusive(&g_fxRecLock);
-}
+std::atomic<double> g_formPressT{0};  // press of the form that is up (or was last)
+void FormSmokeBind(uint32_t sid, double press) { g_formSid.store(sid); g_formPressT.store(press); }
 std::atomic<int> g_frz[2] = {}; int g_frzMs = 600;
 FxRec g_frzRec[2]; bool g_frzOk[2] = {}; double g_frzNext[2] = {};  // game thread
 std::atomic<int> g_coverMade{0};  // our cover smoke is up for the press at g_coverT
-// the template moved onto the player (height over the player kept, x/z = player + SealExitSmokeFwd/Side)
-bool CoverAt(FxRec& r, const float* p, uint32_t sid = 0) {
+// The smoke at the player p (x/z = player + SealExitSmokeFwd/Side): this use's own, else the plain one. false = the plain one.
+bool CoverAt(FxRec& r, const float* p) {
     AcquireSRWLockShared(&g_fxRecLock);
-    bool ok = false;
-    if (!sid) { ok = g_coverTplOk; if (ok) r = g_coverTpl; }
-    else if (sid >= 0xFFFFFFF0u) { const int sl = (int)(sid - 0xFFFFFFF0u); ok = sl >= 1 && sl <= 2 && g_slotTplOk[sl]; if (ok) r = g_slotTpl[sl]; }
-    else for (int i = 0; i < g_coreTplN && !ok; ++i) if (g_coreTpl[i].sid == sid) { ok = true; r = g_coreTpl[i].r; }
+    const bool own = g_coverTplT > 0 && g_formPressT.load() > 0 && g_coverTplT >= g_formPressT.load() - 0.5;
+    if (own) r = g_coverTpl;
     ReleaseSRWLockShared(&g_fxRecLock);
-    if (!ok) return false;
+    if (!own) {
+        r = FxRec{}; r.id = 0x62557; r.world = 1; memcpy(r.pl, p, sizeof(r.pl));
+        float* m = (float*)r.blk; m[0] = m[5] = m[10] = m[15] = 1.f; m[13] = p[1];
+    }
     float* m = (float*)r.blk;
     m[13] = p[1] + (m[13] - r.pl[1]);
     FxFwd(m, p[0], p[2]);
     memcpy(r.pl, p, sizeof(r.pl));
     r.owner = 0; r.a7 = 0; r.d = 0;  // replayed world smoke: owner 0 (pc2 #58074)
-    return true;
+    return own;
 }
 thread_local bool t_fxReplaying = false;
-thread_local bool t_coldCover = false;  // native first-use smoke: observe, but never learn the player's scale as a core template
+thread_local bool t_coldCover = false;  // native first-use smoke: observe, but never record it as the yokai's own (it has the player's scale)
 struct FxPlay { double at; FxRec r; };
 FxPlay g_fxPlay[kFxRecMax];
 int g_fxPlayN = 0;  // game thread only
@@ -477,8 +357,6 @@ void SealExitReplayLoad() {
     const int lastHitMs = IniInt(L"Spirit", L"SealExitAtLastHitMs", 0);
     g_exitAtLastHitMs = lastHitMs == -9999 ? -9999 : (std::clamp)(lastHitMs, -500, 1000);
     { const int h = IniInt(L"Spirit", L"SealExitOnHelperMs", 0); g_exitOnHelperMs = h < 0 ? -1 : (std::min)(h, 5000); }
-    g_exitEndPct = (std::clamp)(IniInt(L"Spirit", L"SealExitEndPct", 100), 0, 100);  // TASK #135613
-    { const int st = IniInt(L"Spirit", L"SealExitSettleMs", 200); g_exitSettleMs = st < 0 ? -1 : (std::min)(st, 3000); }  // TASK #135803
     g_exitZero = IniInt(L"Spirit", L"SealExitZero", 1) > 0 ? 1 : 0;  // TASK #141441
     { const int a = IniInt(L"Spirit", L"SealExitAfterShotMs", 0); g_exitAfterShotMs = a < 0 ? -1 : (std::min)(a, 3000); }  // TASK #136113
     g_plFadeMs = IniInt(L"Spirit", L"SealPlayerFadeMs", 250);
@@ -639,7 +517,7 @@ void HkFxRec(uint64_t a, uint64_t b, uint64_t c, uint64_t d, const uint64_t* sp)
         FxRec t = {};
         if (pl && Copy(t.blk, d, 0x40) && Copy(t.pl, pl + 0x110, 16)) {
             t.world = 1; t.id = (uint32_t)c;
-            AcquireSRWLockExclusive(&g_fxRecLock); g_coverTpl = t; g_coverTplOk = true; g_coverTplT = Now(); ReleaseSRWLockExclusive(&g_fxRecLock);
+            AcquireSRWLockExclusive(&g_fxRecLock); g_coverTpl = t; g_coverTplT = Now(); ReleaseSRWLockExclusive(&g_fxRecLock);
         }
         const double ct = g_coverT.load(std::memory_order_relaxed);
         if (ct > 0 && Now() - ct < 2.0 && g_coverMade.load()) {  // ours is already up for this press: the game's own goes far below the floor
@@ -726,13 +604,11 @@ static __forceinline void SerSnap(FxRec (&rec)[kFxRecMax], int& n) {
 }
 static __forceinline void SerCover(FxRec (&rec)[kFxRecMax], int& n, float (&pn)[4]) {
     FxRec r = {};
-    const uint32_t fsid = g_formSid.load();
-    if (CoverAt(r, pn, fsid ? fsid : 0xFFFFFFFF)) {
-        r.t = n ? rec[0].t : 0;
-        for (int i = 0; i < n; ++i) r.t = rec[i].t < r.t ? rec[i].t : r.t;
-        rec[n++] = r;
-        Log("SealCover: exit smoke %X from core %X's own template (none recorded this form)", r.id, fsid);
-    } else Log("SealCover: no smoke of core %X recorded yet - no template exit smoke (another core's size would be wrong)", fsid);
+    const bool own = CoverAt(r, pn);
+    r.t = n ? rec[0].t : 0;
+    for (int i = 0; i < n; ++i) r.t = rec[i].t < r.t ? rec[i].t : r.t;
+    rec[n++] = r;
+    Log("SealCover: exit smoke %X of core %X, %s", r.id, g_formSid.load(), own ? "the game's own of this use" : "the plain one (the game made none this use)");
 }
 // game thread, at the ghost exit of a smoke core: schedule the recorded start effects from now on
 int SealExitReplayQueue(uint64_t seal, uint64_t player, bool append = false) {
@@ -827,7 +703,7 @@ bool CoverNativeSmoke(uint64_t player) {
         called ? 1 : 0, fault ? 1 : 0, (unsigned long long)comp, handle, Now());
     return called && !fault && handle != -1 && handle != 0;  // #81879: zero is failure too; keep the game's fallback smoke
 }
-// Start smoke uses the learned slot template, or the native actor effect API on a cold slot.
+// Start smoke: always the native actor effect at the player, the same on the first use and on every later one.
 // The yokai is held invisible until SealShowMs after the press.
 void CoverStartSmoke(uint64_t player, double now) {
     g_coverMade.store(0);
@@ -835,37 +711,13 @@ void CoverStartSmoke(uint64_t player, double now) {
     if (g_coverOn.load() <= 0) return;
     g_sealShowAt.store(g_sealShowMs.load() > 0 ? now + g_sealShowMs.load() / 1000.0 : 0);
     if (player && g_plOutMs.load() > 0) { g_plOutChr.store(player); g_plOutT0.store(now + g_plOutAtMs.load() / 1000.0); }  // human #58205
-    float p[4] = {};
-    FxRec r = {};
     const int sl = g_pressSlot.load();
-    const bool coverReady = player && Copy(p, player + 0x110, 16) &&
-        CoverAt(r, p, 0xFFFFFFF0u + (uint32_t)(sl >= 1 && sl <= 2 ? sl : 0));
-    // #81537: distinguish the per-core pick from the independently cold smoke cache.
-    // This describes the first observed cover request per direction in this process,
-    // not a claimed save-load boundary (the game can load another save without exiting).
-    static unsigned observedSlots = 0;
-    const unsigned bit = 1u << (sl >= 1 && sl <= 2 ? sl : 0);
-    if (!(observedSlots & bit)) {
-        observedSlots |= bit;
-        Log("FormCore first-press scope=process dir=%c core=%X transform=%d smokeReady=%d source=%s t=%.3f",
-            sl == 1 ? 'L' : sl == 2 ? 'D' : '?', g_pickCore.load(),
-            ScOn() ? 1 : 0, coverReady ? 1 : 0, coverReady ? "slot-template" : "native-smoke", now);
-    }
-    if (!coverReady) {
-        if (CoverNativeSmoke(player)) {
-            g_coverMade.store(1);  // suppress later seal smoke only after a nonzero, non-sentinel native handle
-            Log("SealCover: press t=%.3f native start smoke 62557 for cold d-pad slot %d", now, sl);
-            return;
-        }
-        Log("SealCover: press t=%.3f, no smoke template for d-pad slot %d yet - the game's own smoke this time", now, sl); return; }
-    if (g_fxPlayN >= kFxRecMax) g_fxPlayN = 0;
-    g_fxPlay[g_fxPlayN].at = now;
-    g_fxPlay[g_fxPlayN++].r = r;
-    g_coverMade.store(1);
-    g_frzRec[0] = r; g_frzOk[0] = true;
-    const float* m = (const float*)r.blk;
-    Log("SealCover: press t=%.3f start smoke %X at %.0f %.0f %.0f, player fades out at %d ms over %d, hidden at %d ms, yokai shown at %d ms over %d",
-        now, r.id, m[12], m[13], m[14], g_plOutAtMs.load(), g_plOutMs.load(), g_fhDelayMs.load(), g_sealShowMs.load(), g_showFadeMs.load());
+    if (!CoverNativeSmoke(player)) { Log("SealCover: press t=%.3f, d-pad slot %d: our start smoke did not start - the game's own smoke this time", now, sl); return; }
+    g_coverMade.store(1);  // suppress the game's later smoke only after a nonzero, non-sentinel native handle
+    float p[4] = {};
+    if (g_frz[0].load() && player && Copy(p, player + 0x110, 16)) { g_formPressT.store(0); CoverAt(g_frzRec[0], p); g_frzOk[0] = true; }  // [Spirit] SmokeFreezeStart
+    Log("SealCover: press t=%.3f native start smoke 62557 (d-pad slot %d), player fades out at %d ms over %d, hidden at %d ms, yokai shown at %d ms over %d",
+        now, sl, g_plOutAtMs.load(), g_plOutMs.load(), g_fhDelayMs.load(), g_sealShowMs.load(), g_showFadeMs.load());
 }
 void RelocateExitReplay(FxRec& r) {
     if (!r.replayTarget) return;
@@ -987,25 +839,10 @@ bool IsBodyCollider(uint64_t o) {
     uint64_t ad = 0; uint32_t aid = 0;
     return Rd(o + 0xB0, ad) && !ad && Rd(o + 0x1E8, aid) && aid == 0xFFFFFFFFu;
 }
-// M12l (#160923): SealTailHitTick blocks, moved verbatim. The watch ended: log it and learn the count up to the despawn.
+// M12l (#160923): SealTailHitTick blocks, moved verbatim. The watch ended: log it.
 static void SealTailFinish(SealTailHitWatch& w, int present) {
     Log("SealTailHits core %X finished: %d bursts (exit at %d), %s", w.sid, w.bursts, w.atExit,
         present == 0 ? "despawn" : "identity/30s guard");
-    // TASK #139948 (98AB/55141: data 2 windows, 7 more hits after the exit): the seal's own despawn closes the attack, so every
-    // burst it dealt up to then is the core's count; raise the learned count so the next use ends at the real last hit's spawn.
-    if (present == 0 && w.sid) { SealFullMaxNote(w.sid, w.bursts, "tail up to the despawn"); SealFullLowNote(w.sid, w.bursts, "tail up to the despawn"); }  // TASK #142146 max, #142184 low
-    // TASK #145111: a core with no count yet also learns here when its last hitbox was still open at the idle edge (9B2ED Koroka:
-    // 3 bursts, all open at idle, 0 learned on use 2): the seal's own despawn is the completion evidence the idle edge lacked
-    // regression #145325: the no-count learn needs the same evidence as the idle edge (complete census, readable pool every tick)
-    if (present == 0 && w.sid && (w.bursts > w.atExit || (w.census && (w.bursts > 0 && !SealHitsFor(w.sid)))) && w.bursts <= 32) {
-        const int had = SealHitsFor(w.sid), full = SealFullMinFor(w.sid), to = SdhTailRaise(had, w.bursts, full);  // TASK #142009
-        if (to) {
-            CoreIniSet(SecHits(), w.sid, to);
-            Log("SealTailHits learn core %X: %d hit bursts up to the seal's despawn (was %d, exit at %d, complete-form minimum %d) -> %d [%ls]",
-                w.sid, w.bursts, had, w.atExit, full, to, SecHits());
-        } else if (w.bursts > had)
-            Log("SealTailHits core %X: %d bursts up to the despawn not learned: complete forms of this core land %d (was %d)", w.sid, w.bursts, full, had);
-    }
 }
 static void SealTailAdoptKids(SealTailHitWatch& w) {
     // Only add fresh helper candidates while this original form still owns the player.
@@ -1095,6 +932,7 @@ void SealTailHitTick() {
 // M12f (#160179): SealEndOnHitTick's former function statics, one object so the tick can be split into helpers.
 // Same names, types and initial values; the tick binds each as a reference where the static used to be.
 struct AppearCollider { uint64_t owner; bool seen; };
+struct SealOutActor { SdhLiveTab tab; SdhPlayed played; bool hit = false; int tries = 0; };  // SealHitsOut: one actor of this use, actions it played
 struct SealEndState {
     uint64_t sxfSeal = 0;
     double sxfAt = 0;
@@ -1102,7 +940,6 @@ struct SealEndState {
     uint64_t seal = 0;
     int bursts = 0;
     int want = 0;
-    int speedWant = 0;
     SdhLiveTab liveTab;
     SdhWant sdh;
     bool open = false;
@@ -1134,7 +971,9 @@ struct SealEndState {
     char ownerOrder[33] = {};
     int ownerLen = 0;
     std::set<uint64_t> thrownHit;
-    int helperSpawns = 0;
+    std::map<uint64_t, SealOutActor> outAct;
+    double outT = 0;
+    int outWhy = -1;
     std::set<uint64_t> linkDone;
     double linkSess = -1;
     bool efSeen = false;
@@ -1144,7 +983,6 @@ struct SealEndState {
     std::set<uint32_t> dumped;
     std::map<uint64_t, double> srcAt;
     double srcAtSess = -1;
-    double settleLogged = -1;
     double firedSrcSess = -1;
     std::map<uint64_t, uint64_t> firedSrc;
     std::map<uint64_t, uint64_t> firedKey;
@@ -1159,8 +997,6 @@ struct SealEndState {
     double bodyLogSess = -1;
     int afterHitBursts = 0;
     double overLogged2 = -1;
-    double holdLogged = -1;
-    double heldLogged = -1;
     double shotLogged = -1;
     double zeroSess = -1;
     bool zeroSeen = false;
@@ -1171,10 +1007,6 @@ struct SealEndState {
     bool zmapLive = false;
     bool zPassed = false;
     uint32_t zmapTried = 0xFFFFFFFF;
-    int zFullMin = 0;
-    int zFullMax = 0;
-    uint32_t zFullSid = 0;
-    bool zAgreeSaid = false;
     double zWant0Sess = -1;
     double liveSess = -1;
     int liveWhy = -1;
@@ -1184,19 +1016,18 @@ struct SealEndState {
     int dumps = 0;
     int dumpLines = 0;
     std::set<uint64_t> dumpSaid;
-    double nativeLearnSess = -1;
     double idleHeldSess = -1;
     double capLogged = -1;
 };
 SealEndState g_sealEndSt;
 // M12f (#160179): SealEndOnHitTick parts, moved verbatim (state through g_sealEndSt, the tick's locals as parameters).
 void SealHelperDataJoin(uint64_t actor, const char* why) {
-    auto& seal = g_sealEndSt.seal; auto& want = g_sealEndSt.want; auto& speedWant = g_sealEndSt.speedWant; auto& sdh = g_sealEndSt.sdh;
+    auto& seal = g_sealEndSt.seal; auto& want = g_sealEndSt.want; auto& sdh = g_sealEndSt.sdh;
     auto& sid = g_sealEndSt.sid;
     if (!seal || actor == seal || !sdh.Take(actor)) return;
     char hd[320]; const int h = SealDataHits(actor, sid, hd, sizeof hd);
     const int before = want;
-    sdh.Join(h); speedWant = sdh.want; want = g_sealLiveEnd.load() > 0 ? 0 : sdh.want; ScUseWant(sdh.want, sdh.fromData);  // TASK #146237, #146322 count logs only
-    Log("SealHitsData core %X: helper actor %llX joined (%s), its data %d -> want %d (was %d, learned %d) (%s)", sid, (unsigned long long)actor,
-        why, h, want, before, sdh.learned, hd);
+    sdh.Join(h); want = g_sealLiveEnd.load() > 0 ? 0 : sdh.want; ScUseWant(sdh.want, sdh.fromData);  // TASK #146237, #146322 count logs only
+    Log("SealHitsData core %X: helper actor %llX joined (%s), its data %d -> want %d (was %d) (%s)", sid, (unsigned long long)actor,
+        why, h, want, before, hd);
 }

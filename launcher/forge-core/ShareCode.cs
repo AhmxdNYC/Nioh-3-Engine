@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text;
 
 namespace Shrine {
@@ -26,15 +27,14 @@ namespace Shrine {
         public const int BodyMax = 3843, DataMax = 2800, PasteMax = 16384, MessageMax = 2000;
         public enum Read { Ok = 1, NoCode = -1, Cut = -2, Broken = -3, Newer = -4 }
 
-        // The kinds that are pasted in the game: so that a code in the wrong place is named.
-        static readonly ShareKind[] InGame = {
-            new ShareKind { Id = "CT", Name = "Combo Trials", Where = "Training > Combo Trials > Play a trial" },
-            new ShareKind { Id = "BR", Name = "Boss Rush", Where = "Bosses > Boss Rush > A run > Saved runs and codes" },
-            new ShareKind { Id = "RL", Name = "Roguelike", Where = "Bosses > Roguelike > Copy or paste a setup" },
-            new ShareKind { Id = "CC", Name = "Combat Colors", Where = "Combat Colors > My looks and codes" },
-            new ShareKind { Id = "HU", Name = "HUD layout", Where = "HUD & Meters > HUD layout" },
-            new ShareKind { Id = "FO", Name = "Fight options", Where = "Fight options in Boss Practice, Boss Rush or Roguelike" }
-        };
+        // Every kind the installed mods have (Codes= in their manifests; rules.json for a mod that is not there), so that a code in the wrong place is named.
+        static ShareKind[] Known { get { return ModGroups.Current.Codes.Select(c => new ShareKind { Id = c[0], Name = c[1], Where = c[2] }).ToArray(); } }
+        internal static ShareKind Kind(string id, int version, params string[] prime) {
+            var kind = Known.FirstOrDefault(k => k.Id == id) ?? new ShareKind { Id = id, Name = id, Where = "" };
+            kind.Version = version;
+            kind.Prime = prime;
+            return kind;
+        }
 
         const int In = 4, Slots = 1 << 16;
 
@@ -265,8 +265,8 @@ namespace Shrine {
         // What to tell the player when it is not a code of this kind.
         public static string Say(ShareKind kind, Read r, string text) {
             if (r == Read.NoCode) {
-                foreach (var o in InGame)
-                    if (HasHead(text ?? "", o.Id)) return "This is a " + o.Name + " code. Paste it in the game: " + o.Where + ".";
+                foreach (var o in Known)
+                    if (o.Id != kind.Id && HasHead(text ?? "", o.Id)) return "This is a " + o.Name + " code. Paste it " + (o.Where.StartsWith("Mod Forge", StringComparison.Ordinal) ? "here: " : "in the game: ") + o.Where + ".";
                 return "There is no code for " + kind.Name + " in this text. Copy one first.";
             }
             if (r == Read.Cut) return "This code is cut off. Copy all of it, from N3" + kind.Id + " to the end.";

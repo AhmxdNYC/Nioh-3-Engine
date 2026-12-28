@@ -52,12 +52,52 @@ inline const Place kQol[] = {
     {"Faster loading", kAutoCont}, {nullptr, -1, "General", "SkipStartLogos"}, {nullptr, -1, "Patches", "ShortLoadEnd"}, {nullptr, -1, "General", "ShortDeath"},
 };
 
+// Dynamic Section.Key place ids (kOptPlaceFirst + idx): menu's own settings map directly to kSettingRow + ownIdx;
+// any other Section.Key gets a stable synthetic host id so secs::MapId / secs::HostId / GroupOf work without menu_places_gen.h.
+inline int PlaceSlot(const char* section, const char* key) {
+    if (!section || !key) return -1;
+    int idx = 0;
+    auto scan = [&](const Place* arr, int n) -> int {
+        for (int i = 0; i < n; ++i) {
+            if (arr[i].id >= 0 || !arr[i].section || !arr[i].key) continue;
+            if (OwnConfigIndex(arr[i].section, arr[i].key) >= 0) continue;
+            if (!strcmp(arr[i].section, section) && !strcmp(arr[i].key, key)) return idx;
+            ++idx;
+        }
+        return -1;
+    };
+    if (int r = scan(kTop, (int)(sizeof kTop / sizeof kTop[0])); r >= 0) return r;
+    if (int r = scan(kAdvanced, (int)(sizeof kAdvanced / sizeof kAdvanced[0])); r >= 0) return r;
+    return scan(kQol, (int)(sizeof kQol / sizeof kQol[0]));
+}
 // The row id of a place (before MapId), -1 = the menu has no such setting.
 inline int IdOf(const Place& p) {
     if (p.id >= 0) return p.id;
-    for (int i = 0; i < kPlaceN; ++i)
-        if (!strcmp(catplace::kRows[i].section, p.section) && !strcmp(catplace::kRows[i].key, p.key)) return kSettingRow + i;
-    return -1;
+    if (const int own = OwnConfigIndex(p.section, p.key); own >= 0) return kSettingRow + own;
+    const int slot = PlaceSlot(p.section, p.key);
+    return slot >= 0 && slot < kOptPlaceMax ? kOptPlaceFirst + slot : -1;
+}
+inline bool AnchorOfId(int id, const char*& section, const char*& key) {
+    const int want = id - kOptPlaceFirst;
+    if (want < 0 || want >= kOptPlaceMax) return false;
+    int idx = 0;
+    auto scan = [&](const Place* arr, int n) -> bool {
+        for (int i = 0; i < n; ++i) {
+            if (arr[i].id >= 0 || !arr[i].section || !arr[i].key) continue;
+            if (OwnConfigIndex(arr[i].section, arr[i].key) >= 0) continue;
+            if (idx++ == want) { section = arr[i].section; key = arr[i].key; return true; }
+        }
+        return false;
+    };
+    return scan(kTop, (int)(sizeof kTop / sizeof kTop[0]))
+        || scan(kAdvanced, (int)(sizeof kAdvanced / sizeof kAdvanced[0]))
+        || scan(kQol, (int)(sizeof kQol / sizeof kQol[0]));
+}
+inline bool HasAnchor(const char* anchor) {
+    const char* dot = anchor ? strchr(anchor, '.') : nullptr;
+    if (!dot || dot == anchor || !dot[1]) return false;
+    const std::string sec(anchor, (size_t)(dot - anchor));
+    return PlaceSlot(sec.c_str(), dot + 1) >= 0;
 }
 struct List { const Place* p = nullptr; int n = 0; };
 inline List Of(int page) {
@@ -107,3 +147,7 @@ inline void ExperimentsOff() {
     if (!on.empty()) MLOG("Experimental settings: %d of %d switched off", done, (int)on.size());
 }
 }  // namespace optpage
+namespace secs {
+inline bool OptPlaceAnchor(int id, const char*& sec, const char*& key) { return optpage::AnchorOfId(id, sec, key); }
+inline bool HasOptAnchor(const char* anchor) { return optpage::HasAnchor(anchor); }
+}  // namespace secs

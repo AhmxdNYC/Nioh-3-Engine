@@ -274,7 +274,7 @@ void CoverTick(const Snap& s, ULONGLONG) {
     if(!g_cover.Active())return;
     if (CtStart(s)) return;
     if(g_cover.issued && Attempt().sequence==g_cover.attempt && FnNow()==kFnFail) {  // nothing left to wait for: show the game now, not at the limit
-        g_cover.End(transition_cover::Failed,"Fight now failed; native recovery remains owned","This fight did not start. Leave it in the mod menu: Bosses, Boss Rush.");return;
+        g_cover.End(transition_cover::Failed,"Fight now failed; native recovery remains owned","This fight did not start. Leave it in the mod menu: Boss Rush.");return;
     }
     const uint64_t playerBefore=PlayerChar();
     const auto player=transition_native_read::ReadPlayer(g_img.base,&CoverRead,nullptr);

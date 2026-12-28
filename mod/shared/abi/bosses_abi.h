@@ -8,7 +8,7 @@
 #include "n3svc.h"
 
 #define N3_BOSSES_SVC "bosses"
-#define N3_BOSSES_VERSION 7  // v2 (tools batch B): name(); v3: hp_set(); v4: catalogue(); v5: fav_has(), fav_set(); v6: rule ... rules_fix; v7: rules_before(), rules_before_set()
+#define N3_BOSSES_VERSION 8  // v2 (tools batch B): name(); v3: hp_set(); v4: catalogue(); v5: fav_has(), fav_set(); v6: rule ... rules_fix; v7: rules_before(), rules_before_set(); v8: assist_set(), assist_fresh(), assist_get(), fight_ev_push(), fight_ev_read()
 
 // caps: what resolved on this game version (a clear bit = "not on this game version" for that part)
 #define N3_BOSSES_CAP_SLOTS 0x1u      // slot table (tool-spawned + registered bosses)
@@ -82,6 +82,7 @@ typedef uint64_t (*N3FwResolveFn)(uint32_t id);
 #define N3_BR_NUMBERS 37       // HP / Ki numbers at the boss bars, 0 / 1
 #define N3_BR_DARK_REALM 38    // a boss with a Dark Realm keeps it up the whole fight, 0 / 1
 #define N3_BR_INSTANT_RESET 39 // a deadly hit starts a mission or field boss fight again, 0 / 1
+#define N3_BR_BOSS_INF 40      // the boss of a run or a match does not die, 0 / 1. Saved by Training
 #define N3_BR_BEFORE 256       // room for rules_before() with its end
 #define N3_BR_BIT(rule) (1ull << (rule))
 // The mod that carries rules out (Training). set: dir 0 = `value` as given, -1 / 1 = one step left / right from what it is now. Both
@@ -91,6 +92,26 @@ typedef struct N3BossRulesHost {
     int (*get)(int rule);
     int (*set)(int rule, int value, int dir);
 } N3BossRulesHost;
+
+// v8: player assists snapshot (for run records) and boss-fight lifecycle event ring (for fight recorders).
+#define N3_BOSSES_ASSIST_FRESH_MS 3000
+#define N3_BOSSES_ASSIST_PS_MAX 64
+#define N3_BOSSES_FIGHT_RING 8
+
+typedef struct N3BossAssist {
+    uint32_t size;                        // caller sets sizeof(N3BossAssist)
+    int32_t cant_die;                     // 0 off, 1 Infinite health ON, 2 Can't die, -1 none
+    int32_t freeze;                       // < 0 none, else bit 0 = frozen
+    int32_t ps[N3_BOSSES_ASSIST_PS_MAX];  // Practice stat values indexed by PS_* id (-1 = not published)
+} N3BossAssist;
+
+typedef struct N3BossFightEv {
+    int32_t phase;       // N3MF_START (1), N3MF_WIN (2), N3MF_QUIT (4), N3MF_CONFIRM (8)
+    int32_t mode;        // 1 Boss Match, 2 Practice, 3 story / field boss
+    uint32_t row;        // catalogue row hex ("R1CBC" -> 0x1CBC); 0 = none
+    uint32_t mission;    // running mission id; 0 = none
+    uint32_t placement;  // boss placement id (start only); 0 = unknown
+} N3BossFightEv;
 
 typedef struct N3BossesApi {
     N3SvcHeader hdr;  // N3_SVC_HDR(N3BossesApi, N3_BOSSES_VERSION)
@@ -160,6 +181,17 @@ typedef struct N3BossesApi {
     // N3_BR_BEFORE - 1 of them), 0 = not. NULL or "" takes it away. Any thread.
     int (*rules_before)(char* out, int cap);
     int (*rules_before_set)(const char* text);
+    // ---- v8 (append only; check N3_SVC_HAS(api, N3BossesApi, fight_ev_read) before use) ----
+    // Player assists snapshot: whoever owns player assists publishes via assist_set (~every 500 ms); readers (Boss Rush / Roguelike
+    // records) call assist_fresh() / assist_get(). Stale after N3_BOSSES_ASSIST_FRESH_MS (3 s). Any thread.
+    void (*assist_set)(const N3BossAssist* in);
+    int32_t (*assist_fresh)(void);
+    int32_t (*assist_get)(N3BossAssist* out);
+    // Boss-fight lifecycle event ring (start / win / quit / confirm): writers push via fight_ev_push (returns seq > 0); readers pass
+    // *seen_seq (-1 on first look -> catches up to current seq without replaying old events, returns 0) and receive up to max newer
+    // events in order (updates *seen_seq). Any thread.
+    int64_t (*fight_ev_push)(const N3BossFightEv* ev);
+    int32_t (*fight_ev_read)(int64_t* seen_seq, N3BossFightEv* out, int32_t max);
 } N3BossesApi;
 N3_SVC_ASSERT_HDR(N3BossesApi);
 

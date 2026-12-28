@@ -50,6 +50,9 @@ rem the game dumps for the tests: NIOH3_DUMPS (a dump missing there fails), or \
 set "DUMP_DIR=%NIOH3_DUMPS%"
 if not defined DUMP_DIR set "DUMP_DIR=%~d0\nioh3-re"
 build\writer_calls_test.exe "%DUMP_DIR%\exe-dlc3-30101\Nioh3.dump.exe" "%DUMP_DIR%\exe-dlc2-30002\Nioh3.dump.exe" "%DUMP_DIR%\exe-dlc2-day1\Nioh3.dump.exe" "%DUMP_DIR%\exe-baseline-pre-dlc2-e22c4a63\Nioh3.dump.exe" || (echo ERROR: writer_calls_test failed & exit /b 1)
+rem the game's own "a save is under way": found on every version we have a dump of, one changed byte is "not there" and the fixed times stay
+py -m ziglang cc -target x86_64-windows-gnu -O2 -fms-extensions -Xclang -fasync-exceptions -Wall -Wno-unused-function tests/trips_save_job_test.c -o build/trips_save_job_test.exe || (echo ERROR: trips_save_job_test did not build & exit /b 1)
+build\trips_save_job_test.exe "%DUMP_DIR%\exe-dlc3-30101\Nioh3.dump.exe" "%DUMP_DIR%\exe-dlc2-30002\Nioh3.dump.exe" "%DUMP_DIR%\exe-dlc2-day1\Nioh3.dump.exe" "%DUMP_DIR%\exe-baseline-pre-dlc2-e22c4a63\Nioh3.dump.exe" || (echo ERROR: trips_save_job_test failed & exit /b 1)
 rem the gear guards on the real game code of every version we have a dump of (nothing runs; no dump = skipped)
 rem (fixed low address: a dump goes to the address the game had, and Windows can put the test itself there)
 py -m ziglang cc -target x86_64-windows-gnu -mcx16 -O2 -fms-extensions -Xclang -fasync-exceptions -Wall -Wno-unused-function tests/trips_guard_dump_test.c -o build/trips_guard_dump_test.exe -lgdi32 -Wl,--no-dynamicbase -Wl,--image-base,0x10000000 || (echo ERROR: trips_guard_dump_test did not build & exit /b 1)

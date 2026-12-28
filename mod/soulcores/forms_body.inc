@@ -19,7 +19,7 @@ std::atomic<int> g_ghostOn{0};
 std::atomic<double> g_ghostReqAt{0};  // human #58053: smoke first, the player shows SealExitRevealMs later
 std::atomic<uint64_t> g_ghostReq{0};   // seal whose form should end now (set by SealEndOnHitTick, consumed by FormHide4Tick)
 std::atomic<uint64_t> g_ghostSeal{0};  // seal held invisible until it leaves the actor table
-bool PickGhostAlive() { return g_ghostSeal.load() != 0; }
+bool PickGhostAlive() { return g_ghostSeal.load() != 0 || g_spRel.load() != 0; }
 std::atomic<double> g_ghostT{0};
 // pc #59670 (pc2 #59665): seal whose form must end now whatever the end settings are (FormCapTick at FormMaxSec, SealEndOnIdle when the
 // queued despawn did not take). Consumed by FormHide4Tick: the form ends, the seal is held invisible (g_ghostSeal) until it really leaves.
@@ -39,15 +39,9 @@ std::atomic<int> g_exitAtLastHitMs{0};  // #81898: last burst OPEN + offset; -99
 // means the yokai handed its attack to a projectile/helper; the form ends this many ms after that burst opens. The seal hides as before,
 // the helper is NOT ghosted, so its projectiles stay visible and finish the attack. No per-core table.
 std::atomic<int> g_exitOnHelperMs{150};  // live test #108072: 150 ms
-// TASK #135613: [Spirit] SealExitEndPct (0..100, default 90, 0 = off): a hit count that is not a certain data count exits no earlier than
-// this % of the core's attack duration (seal_data_hits.h SdhExitAtMs). Atomic: the Soul core tuning page changes it live.
-std::atomic<int> g_exitEndPct{90};
 // TASK #141441: [Spirit] SealExitZero (default 1, 0 = off): turn back on the tick the last hitbox closed and the last thrown actor is gone,
-// once the seal's own action data has nothing left (SdhSealSourcesDone). Releases the EndPct / idle hold. Same rule for every core.
+// once the seal's own action data has nothing left (SdhSealSourcesDone). Same rule for every core.
 std::atomic<int> g_exitZero{1};
-// TASK #135803: [Spirit] SealExitSettleMs (default 200, -1 = off): the EndPct hold ends this long after the last hit closes once the
-// game data says every hit is in (seal_data_hits.h SdhHitsSettled). Atomic: the Soul core tuning page changes it live.
-std::atomic<int> g_exitSettleMs{200};
 // TASK #136113: after the last hit / projectile closes, turn back this many ms later, even while EndPct would hold for the yokai's idle.
 // -1 = off (the older hold). TASK #141441: default 0 (was 700): a certain count turns back on the tick its last hit closes.
 std::atomic<int> g_exitAfterShotMs{-1};
@@ -235,6 +229,7 @@ void HkFh4Multiplier(uint64_t chr, uint64_t root) {
     PressGhost pg;
     if (PressGhostGet(chr, pg)) { GhostHideSealLive(chr); return; }  // chr comes from the game's own update: live
     if (const uint64_t gs = g_ghostSeal.load(std::memory_order_relaxed); gs && chr == gs) { GhostHideSealLive(chr); return; }
+    if (chr && chr == g_spRel.load(std::memory_order_relaxed)) { SpCapBody(chr); return; }  // [SecondPress] Ninja: it goes on without the player
     if (!g_fh4.owner || (chr != g_fh4.owner && chr != g_fh4.seal)) return;  // the seal call feeds FormSealKeep
     Fh4Timer tm;
     AcquireSRWLockExclusive(&g_fh4Lock);
@@ -503,9 +498,6 @@ std::atomic<double> g_tailT0{0};
 std::atomic<float> g_afterHitMul{3.f};
 std::atomic<uint64_t> g_afterHitSeal{0};
 std::atomic<double> g_afterHitFormT{-1}, g_afterHitT0{0}, g_afterHitSess{-1};  // sess = the SealEndOnHitTick press session it sped
-// regression #143747: the press session that was EVER sped after a last hit. The undo (a later burst) clears g_afterHitSess to re-arm,
-// but the form already played partly sped, so its duration must still not be learned; only this flag guards duration learning.
-std::atomic<double> g_afterHitSpedSess{-1};
 std::atomic<uint64_t> g_tailSeal{0};
 std::atomic<bool> g_ftHooked{false};  // human #58117: all 18 134E68 hooks in, so a menu SealSpeed / SealTailSpeed change applies live
 // TASK #136502: yokai of the current Fast summon press. Every chr the seal spawn note sees next to the player (< 15 m, not foreign) within 5 s
@@ -854,6 +846,7 @@ static void FormSizeWrite(FormSizeEnt& e, float want) {
 }
 void FormSizeRestoreIfShrunk(uint64_t chr) {
     if (!chr || g_formSizeShrunk.load(std::memory_order_relaxed) <= 0) return;
+    if (chr == g_spRel.load(std::memory_order_relaxed)) return;  // [SecondPress] Ninja: still the same yokai
     if (chr == g_ghostSeal.load(std::memory_order_relaxed)) return;  // the exit ghost still shows this body: keep its drawn size until it is gone
     AcquireSRWLockExclusive(&g_formSizeLock);
     for (auto& e : g_formSizeEnt) {
@@ -989,13 +982,14 @@ float SealRateMul(uint64_t a) {  // 1 = leave the rate alone
         const double e = ghost.ramp > 0 ? (Now()-ghost.at)*1000.0/ghost.ramp : 1;
         return e >= 1 ? ghost.tail : e <= 0 ? ghost.base : ghost.base+(ghost.tail-ghost.base)*(float)e;
     }
-    const uint64_t ts = g_tailSeal.load(std::memory_order_relaxed);
+    const uint64_t ts = g_tailSeal.load(std::memory_order_relaxed), rel = g_spRel.load(std::memory_order_relaxed);
     // human #61869: forms OFF - only the form still up / its ghost tail keeps its speed (a stale tail seal address may be a vanilla yokai now)
-    if (!ScOn() && !g_fh4.owner && !(ts && ts == g_ghostSeal.load(std::memory_order_relaxed))) return 1.f;
-    const bool mine = (ts && a == ts) || (g_fh4.owner && a == g_fh4.seal);
-    if (!mine) return 1.f;
+    if (!ScOn() && !g_fh4.owner && !(rel && a == rel) && !(ts && ts == g_ghostSeal.load(std::memory_order_relaxed))) return 1.f;
+    const bool mine = (ts && a == ts) || (g_fh4.owner && a == g_fh4.seal) || (rel && a == rel);
+    const float sp = a == g_spRateWho.load(std::memory_order_relaxed) ? g_spRate.load(std::memory_order_relaxed) : 1.f;  // [SecondPress]
+    if (!mine) return sp;
     // human #141378: the form's core may have its own speed ([Spirit] FormCoreSpeed) in place of Transform speed
-    const float base = sm0 > 0.f ? CoreSpeedFor(FormCoreOf(a), sm0) : 1.f;  // TASK #142639: this yokai's own core
+    const float base = (sm0 > 0.f ? CoreSpeedFor(FormCoreOf(a), sm0) : 1.f) * sp;  // TASK #142639: this yokai's own core
     if (g_fh4.owner && a == g_fh4.seal && a == g_afterHitSeal.load(std::memory_order_relaxed) && g_afterHitFormT.load(std::memory_order_relaxed) == g_fh4.started) {
         const float t = (std::max)(base, g_afterHitMul.load(std::memory_order_relaxed)), ms = g_tailRampMs.load();  // human #143437
         const double e = ms > 0.f ? (Now() - g_afterHitT0.load()) * 1000.0 / ms : 1.0;

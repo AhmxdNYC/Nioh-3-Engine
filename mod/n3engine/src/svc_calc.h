@@ -170,6 +170,7 @@ public:
         for (auto& kv : svc_) n += kv.second.table ? 1 : 0;
         return n;
     }
+    const std::map<std::string, Service>& all() const { return svc_; }
 
 private:
     int ref(const char* name, const char* user, bool add, bool* changed, Watcher* w) {
@@ -222,6 +223,7 @@ public:
         return nullptr;
     }
     size_t size() const { return v_.size(); }
+    const std::vector<Claim>& all() const { return v_; }
 
 private:
     std::vector<Claim> v_;
@@ -300,6 +302,7 @@ public:
         return it == m_.end() ? def : it->second;
     }
     size_t size() const { return m_.size(); }
+    const std::map<std::string, int64_t>& all() const { return m_; }
 
 private:
     std::map<std::string, int64_t> m_;

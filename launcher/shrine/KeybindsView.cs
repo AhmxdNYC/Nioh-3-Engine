@@ -350,8 +350,7 @@ namespace Shrine {
                         Foreground = Brush(entry.IsModEnabled ? Theme.TextMuted : Theme.TextDim),
                         FontSize = Theme.FontControl, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center
                     });
-                    if (string.Equals(entry.ModKey, "ReShade", StringComparison.OrdinalIgnoreCase)
-                        || string.Equals(entry.ModKey, "OptiScaler", StringComparison.OrdinalIgnoreCase)) {
+                    if (ForgeNames.Texts("graphicsInis").Contains(entry.ModKey, StringComparer.OrdinalIgnoreCase)) {
                         modLeft.Children.Add(Pill("Graphics overlay", Theme.TextDim, Theme.PanelRaised, "Graphics overlay shortcut"));
                     }
                     if (!entry.IsModEnabled) {

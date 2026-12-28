@@ -33,13 +33,11 @@ namespace Shrine {
             string key = item.ModuleKey ?? stem;
             if (string.IsNullOrEmpty(stem)) return null;
             if (item.IsOverlay && !string.IsNullOrEmpty(item.DisplayName)) {
-                if (item.DisplayName.Equals("ReShade", StringComparison.OrdinalIgnoreCase))
-                    return settingsStore.Categories.FirstOrDefault(c => !string.IsNullOrEmpty(c.IniPath) && Path.GetFileName(c.IniPath).Equals("ReShade.ini", StringComparison.OrdinalIgnoreCase));
-                if (item.DisplayName.Equals("OptiScaler", StringComparison.OrdinalIgnoreCase))
-                    return settingsStore.Categories.FirstOrDefault(c => !string.IsNullOrEmpty(c.IniPath) && Path.GetFileName(c.IniPath).Equals("OptiScaler.ini", StringComparison.OrdinalIgnoreCase));
+                string tool = ForgeNames.Texts("graphicsInis").FirstOrDefault(t => t.Equals(item.DisplayName, StringComparison.OrdinalIgnoreCase));
+                if (tool != null) return settingsStore.Categories.FirstOrDefault(c => !string.IsNullOrEmpty(c.IniPath) && Path.GetFileName(c.IniPath).Equals(tool + ".ini", StringComparison.OrdinalIgnoreCase));
             }
-            if (stem.Equals("Nioh3SkillMod", StringComparison.OrdinalIgnoreCase))
-                return settingsStore.Categories.FirstOrDefault(c => c.Id == "SkillMod:SkillMod.yaml");
+            if (ForgeNames.SkillMod.Is(stem))
+                return settingsStore.Categories.FirstOrDefault(c => c.Id == SkillModFiles.PageId);
             stem = IniStem(item);
             // Its own pages come before the manifest rows of other mods that share its
             // ini; last, the page of another mod that shows its rows (Streaming's are on Engine Fix's pages).
@@ -127,9 +125,9 @@ namespace Shrine {
 
         // Small hover text: what a category holds, or what one of our packs does.
         internal static string HelpFor(string name) {
+            var ours = Library.OwnPack(name);
+            if (ours != null) return ours.Text("help");
             switch (name) {
-                case "pack:engine-fix": return "Makes Nioh 3 run better: fewer stutters, freezes and crashes, faster loading, and up to 120 FPS.";
-                case "pack:side-mods": return "Optional extras: boss rematch, training, damage and style meters, weather, camera and more. Turn on only what you want.";
                 case Arrangement.DefaultSkins: return "Mods that change how outfits look. Drop in outfit mods as .zip, .rar, .7z or a folder. Addresses are converted for you automatically.";
                 case Arrangement.DefaultPacks: return "Several mods grouped into one card, like our Nioh 3 fixes and extras. Click + Mod Pack to make your own.";
                 case Arrangement.DefaultOverlays: return "Mods that change the picture. Supports ReShade, OptiScaler and RenoDX (.dll, .addon64).";

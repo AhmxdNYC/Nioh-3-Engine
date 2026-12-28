@@ -29,7 +29,7 @@
 #include "../shared/abi/n3svc.h"
 #include "../shared/abi/overlay_abi.h"
 #include "../shared/abi/trips_abi.h"
-#include "../shared/session_ctx.h"
+#include "../shared/abi/gamestate_abi.h"
 #include "../shared/start_line.h"
 #include "../shared/n3abort.h"
 #include "../shared/pattern_skip.h"

@@ -28,6 +28,7 @@ std::set<uint64_t> oldActors,dead;bool AliveAtPress(uint64_t a){return oldActors
 uint64_t ActorTableGlobal(){return 1;}std::set<uint64_t> unread;int FormHideSealPresent(uint64_t,uint64_t a){return dead.count(a)?0:unread.count(a)?-1:1;}
 SRWLOCK g_fh4Lock=SRWLOCK_INIT;
 struct {uint64_t owner=123,seal=0;double capT=0,started=0;bool keepSeal=false;} g_fh4;
+#include "../../tests/second_press_stubs.hpp"
 std::atomic<uint64_t> g_ghostReq{0},g_ghostSeal{0},g_ghostFadeSeal{0},g_tailSeal{0};
 std::atomic<double> g_ghostHideAt{0},g_ghostT{0},g_tailT0{0};
 std::atomic<int> g_ghostHideMs{0};int g_ghostFadeMs=250;float g_ghostFade0=1;
@@ -47,7 +48,7 @@ FxPlay g_fxPlay[kFxRecMax];bool g_frzOk[2]={};SRWLOCK g_fxRecLock=SRWLOCK_INIT;
 std::atomic<int> g_fxrOn{1},g_fxrRepeatMs{0},g_formSid{0};std::atomic<double> g_fxrT0{0},g_fxrUntil{0}; int g_fxrTailMs=100; uint32_t g_fxrCtr[12]={};
 int g_fxrCtrN=0;bool g_fxrBone=false;
 bool Copy(void* out,uint64_t a,size_t n){if(n!=16)return false;float pos[4]={(float)a,0,0,0};memcpy(out,pos,16);return true;}
-bool FxCenterId(uint32_t){return true;}bool CoverAt(FxRec&,float*,uint32_t){return false;}void FxFwd(float*,float,float){}
+bool FxCenterId(uint32_t){return true;}bool CoverAt(FxRec&,float*){return false;}void FxFwd(float*,float,float){}
 """
 code+=between('bool ExitSmokeId(uint32_t id) {', '// human #58146: freeze switches')
 code+='void record(FxRec r){'+between('    if (!r.world || !ExitSmokeId(r.id)) return;', '    if (n < kFxRecMax) {')+'}\n'

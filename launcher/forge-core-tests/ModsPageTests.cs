@@ -74,8 +74,8 @@ namespace Shrine {
             } finally { SaveSnapshotStore.GameFolder = backups; LiveBridge.GameRunningOverride = over; }
         }
 
-        // The mods whose manifests we ship with one Card= are one line with one switch; opened, each has its own. Boss Rush is alone in its card in its
-        // pack since Boss Match is a part of it, so the Style Meter stands in as the second one here.
+        // The mods whose manifests we ship with one Card= are one line with one switch; opened, each has its own. Only
+        // Training is one now, so Boss Rush and the Style Meter stand in for a second one here.
         static void PageCardTests(string temp) {
             var g = new FakeGame(temp, "mods-card");
             g.Put("Nioh3Engine.asi", "ENGINE");
@@ -83,7 +83,7 @@ namespace Shrine {
                 string name = source.Split('=')[0];
                 g.Module(name);
                 string text = File.ReadAllText(FindRepoFile("mod/" + source.Split('=')[1] + "/manifest.ini"), System.Text.Encoding.UTF8);
-                g.Put(ModCatalog.ShippedFind(name).Dir + "/manifest.ini", name == "StyleMeter" ? text.Replace("Category=HUD & Meters", "Category=Bosses & Training\nCard=Bosses") : text);
+                g.Put(ModCatalog.ShippedFind(name).Dir + "/manifest.ini", name == "StyleMeter" || name == "BossRush" ? text.Replace("Category=Combat & Gameplay", "Category=Modes").Replace("Category=Modes", "Category=Modes\nCard=Bosses") : text);
             }
             var host = new FakeHost();
             var session = new ForgeSession(Path.Combine(temp, "mods-card-state", "folder.txt"));
@@ -97,11 +97,11 @@ namespace Shrine {
             Func<string, ModRow> cardOf = name => rows().FirstOrDefault(r => r.IsCard && r.Name == name);
             var bosses = cardOf("Bosses");
             var training = cardOf("Training");
-            Check(bosses != null && training != null && bosses.CardText.EndsWith(" of 2 on") && training.CardText.EndsWith(" of 2 on") && rows().Count == 3, "Boss Rush and one more are one line, Boss Practice and Combo Trials another: " + all());
+            Check(bosses != null && training != null && bosses.CardText.EndsWith(" of 2 on") && training.CardText.EndsWith(" of 2 on") && rows().Count == 3, "Boss Rush and one more are one line, Training and Combo Trials another: " + all());
             if (bosses == null || training == null) return;
             bosses.FlipDetails();
             training.FlipDetails();
-            Check(string.Join(", ", rows().Where(r => r.InCard).Select(r => r.Name).ToArray()) == "Boss Rush, Style Meter, Boss Practice, Combo Trials" && !rows().First(r => !r.IsCard && !r.InCard).InCard, "opened, each has its own under it: " + all());
+            Check(string.Join(", ", rows().Where(r => r.InCard).Select(r => r.Name).ToArray()) == "Boss Rush, Style Meter, Training, Combo Trials" && !rows().First(r => !r.IsCard && !r.InCard).InCard, "opened, each has its own under it: " + all());
             if (bosses.On) bosses.Toggle();
             Check(!bosses.On && bosses.CardText == "0 of 2 on" && !on("StyleMeter") && !on("BossRush") && on("Training") && on("Carnage"), "its switch turns both off and nothing else");
             bosses.Toggle();
@@ -111,11 +111,11 @@ namespace Shrine {
             try {
                 rows().First(r => r.Name == "Boss Rush").Toggle();
                 Check(bosses.On && bosses.CardText == "1 of 2 on" && !on("BossRush") && on("StyleMeter") && !host.Said.Contains("Restart"), "one of them alone; Boss Rush goes off while the game runs: " + host.Said);
-                rows().First(r => r.Name == "Boss Practice").Toggle();
-                Check(!on("Training") && on("ComboTrials") && host.Said.Contains("Restart the game to apply."), "Boss Practice says that it needs a restart: " + host.Said);
+                rows().First(r => r.Name == "Training" && r.InCard).Toggle();
+                Check(!on("Training") && on("ComboTrials") && host.Said.Contains("Restart the game to apply."), "Training says that it needs a restart: " + host.Said);
                 if (training.On) training.Toggle();
                 training.Toggle();
-                Check(training.On && host.Said.Contains("Restart the game to apply it to Boss Practice."), "the card names the ones that wait for a restart: " + host.Said);
+                Check(training.On && host.Said.Contains("Restart the game to apply it to Training."), "the card names the ones that wait for a restart: " + host.Said);
             } finally { LiveBridge.GameRunningOverride = over; }
             page.Search = "rush";
             Check(rows().Count == 1 && rows()[0].Name == "Boss Rush" && !rows()[0].InCard, "a search for one of them shows that one: " + all());

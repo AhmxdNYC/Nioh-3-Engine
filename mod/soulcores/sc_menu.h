@@ -24,6 +24,8 @@ void N3CcLoadIni(const wchar_t* ini);
 int ScDmgGet(int which);
 int ScDmgSet(int which, int pct);
 int ScDmgState(void);
+int ScGlowPut(uint64_t chr, const float* v);  // second_press_glow.h: r, g, b, how narrow; 1 = on, 2 = recoloured one of the game's, 0 = not possible
+void ScGlowOff(int present);  // 0 = the actor is gone: nothing is written
 // sc_overlay.cpp: 1 while the mod menu is open (any tab); the crouch cancel panel hides then
 int ScMenuOpenAny(void);
 }

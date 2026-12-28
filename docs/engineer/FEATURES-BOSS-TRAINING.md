@@ -577,9 +577,6 @@ How it works (`bosslog.cpp`, many `[Spirit]` keys; `src/seal_use_gate.h`, `src/p
 - **Press queue** (`press_queue.h`): a d-pad press made while the previous seal is still in its ghost exit is queued (3 s window) and
   replayed as a 120 ms pulse through the `XInputGetState` hook the first frame the old seal is gone, with up to 4 retries. The old seal is not
   despawned early.
-- **Crouch cancel**: L3 within `FormCrouchCancel` ms (default 200, 0..1000, 0 off) of a core press cancels the transformation: the
-  player is back at once and the core is not spent; the L3 press is eaten (no real crouch). `FormCrouchCancelKeepCore = 1` puts back a core
-  whose count dropped by exactly 1 within 3 s of the press.
 - **Camera**: `[SoulCore] CameraFollowVertical = 1` needs the matching `Nioh3CamKiProbe` mod (`mod/shared/soul_camera_vertical.h`).
  
 - `spirit_upgrade.h` upgrades an `Nioh3BossRematch.ini` written before the forms existed: only if `SoulCoreForms` is absent, it writes the
@@ -596,7 +593,7 @@ in the public copy)**
 ### 6.3 Soul core tuning page
 
 **Player > Soul core tuning** (`src/soul_core_tuning_menu.h`, values live in `bosslog::SoulTune`, saved to `[Spirit]`, picked up on the next
-use). The page has the Fast summon, Shrink big forms and Move speed rows; all others, among them these 15, are on its **Advanced** page
+use). The page has the Fast summon, Shrink big forms and Move speed rows; all others, among them these 14, are on its **Advanced** page
 (`kSctMain` / `kSctAdv`). Each page's reset covers its own rows:
 
 | Row | `[Spirit]` key | Default |
@@ -609,7 +606,6 @@ use). The page has the Fast summon, Shrink big forms and Move speed rows; all ot
 | Exit tail speed | `SealTailSpeed` | x4 |
 | Freeze start / end smoke | `SmokeFreezeStart` / `SmokeFreezeEnd` | off |
 | Exit after last hit starts | `SealExitAtLastHitMs` | 0 ms (-9999 = legacy close) |
-| Crouch cancel window | `FormCrouchCancel` | 200 ms |
 | **Core toss speed** | `FastThrow` | x8 |
 | Toss speed-up max time | `RunThrowMaxMs` | 1200 ms |
 | Exit speed blend time | `SealTailRampMs` | 250 ms |

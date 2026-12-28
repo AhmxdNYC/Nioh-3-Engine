@@ -105,14 +105,17 @@ Nothing here is published. `*` = in the code and tested outside the game, but no
 - **Props that load late\***: two new settings, both off because no gain is proven yet. "Load near props first" (Optimize > CPU, and Mod
   Forge): what is close to you loads before what is far away. "Open file limit" (Mod Forge): the game may keep more than 64 of its files
   open, only when it has room for them.
-- **Two settings now in the game menu too**: "Overlay brightness" on HUD & Meters > FPS, and "Upper FPS cap" on Optimize > Game.
+- **Two settings now in the game menu too**: "Overlay brightness" on Overlays > FPS, and "Upper FPS cap" on Optimize > Game.
 - **Combo Trials: share a combo as a code\***: "Copy code" on a trial puts it on the clipboard as a short text for any chat, "Paste code" shows what it
   is before you save it. Nothing you have is overwritten. The ghost is not in the code; to share it too, send the files.
 - **Codes for more things\***: copy one, send it, and paste one you got. You always see what is in it first, and what you have is never lost.
   Boss Rush > A run > "Saved runs and codes": bosses, arena, difficulty, modifiers and Fight options; you can now also keep runs under a name.
   Roguelike > "Copy or paste a setup": how to play, class, start weapons, difficulty and run code, or a whole Boss run; the end card has "Copy code"
   too, with how far you came. Combat Colors > "My looks and codes": keep looks, copy them, see what one changes.
-- **HUD layout\***, a new page under HUD & Meters: the place, size and on / off state of every meter and HUD part as one code. It fits any
+- **The mod menu is sorted anew\***: one tab **Modes** has Boss Rush, Roguelike, Training, Carnage Select and Enemy AI, each with its switch. "HUD & Meters" is now
+  **Overlays**, and Style Meter is under Combat & Gameplay. Mod Forge shows the same groups. Your own order of the tabs and the ones you had hidden stay.
+  Mods by other people can bring a group and pages of their own.
+- **HUD layout\***, a new page under Overlays: the place, size and on / off state of every meter and HUD part as one code. It fits any
   resolution, shows what it changes, and has Undo.
 - **Fight options as a code\***: "Copy code" and "Paste code" at the end of the page, in Boss Practice, Boss Rush and Roguelike. You see what changes
   before you use it, and one undo for all three modes.
@@ -146,6 +149,7 @@ Nothing here is published. `*` = in the code and tested outside the game, but no
 - Soul Cores: "Soul core damage" and "Soul core transform damage" are on its own tab now and work without Training.* Set them there again if
   you had changed them. "Infinite soul cores" stays in Training and works with every soul core use.*
 - Soul Cores: the crouch cancel after an aerial works again.* (2.0.28)
+- Soul Cores: a crouch right after a soul core press no longer cancels the transformation ("Crouch cancel window" is gone).* The crouch cancel trainer stays.
 - Soul Cores: the `SealDefer` setting works on game version 3.00 again.*
 - Style Meter: every soul core you use in a fight gives its points exactly once, also with infinite soul cores on. Selling one, or using
   another item right after it, no longer counts.*
@@ -186,6 +190,7 @@ Nothing here is published. `*` = in the code and tested outside the game, but no
 
 - **Roguelike, the full run: many more enemies.** About 9 in the first room, 14 to 20 in the first act and up to 30 later. They come in waves, the next one while the last few of the wave before still stand. Most of them are weak and quick. The wave fights by Hennadiy1 are now the normal room, from the first one on. Elites do not come alone, and every boss calls for help at half health. The door says how many enemies and how many waves wait.
 - **Roguelike, the full run: harder on every difficulty.** Damage starts at 120 % on Default and grows with every room and every act. Several enemies attack at the same time: three on Default and Veteran, four on Demon and Nightmare, one more from act 3 on. In exchange each normal room gives an Elixir, an elite two and a boss three. On Default and Veteran no single hit of a normal enemy kills you from full health.
+- **Roguelike, the full run: you learn your moves one by one.** A weapon starts with three Martial Arts, one for each stance. Every second or third room teaches a new one, a different one behind each door, and says how to do it. In a fight its buttons are shown big until you have hit with it twice. The moves on the screen show only what works in your stance, and what follows right now lights up.
 - **Roguelike, the full run: 81 bosses.** 44 of them wait at the end of an act, easier ones first; 37 smaller ones stand behind one door in every act, for two rewards. From act 3 on two bosses can come at once.
 - **Boss rhythm (Beta)**, a new option of Roguelike for the full run and the Boss run, off at first: bosses fight in Boss Rush's rhythm, with faster and slower stretches and openings to use. Off, they fight with their own moves at one steady speed. Records with and without it are kept apart; your old ones count as with it. Boss Rush and One boss keep the rhythm as part of the difficulty.
 

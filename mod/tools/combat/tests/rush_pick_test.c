@@ -54,6 +54,10 @@ int main(void) {
     Free(); Runs(0x4E4E, 85); g_rush_ban = 0x4E53; CHECK(Ask(0x4E53) == 0xFFFF); g_rush_free = 1; CHECK(Ask(0x4E53) == 0x4E53);
     Free(); Runs(2, 90); N3BeatMoveOf(&g_rush_moves, 0, RushMoveId(0, 0x4E53))->hit = 17; g_rush_floor = g_ms + 400; CHECK(Ask(0x4E53) == 0xFFFF); g_ms += 230; CHECK(Ask(0x4E53) == 0x4E53);
     N3BeatMoveOf(&g_rush_moves, 0, RushMoveId(0, 0x4E64))->hit = 79; g_rush_floor = g_ms + 700; CHECK(Ask(0x4E64) == 0x4E64); CHECK(Ask(0x4E4E) == 0xFFFF);   // a slow one lands late enough, one not known waits
+    // the opening after his last blow and the cancel after a blow: only in the attack that is let go, only from its frame on
+    Free(); g_rush_freeRow = (LONG64)g_row[Idx(0x4E4E)]; g_rush_openAt = 110; Runs(0x4E4E, 100); CHECK(Ask(0x4E53) == 0xFFFF); Runs(0x4E4E, 111); CHECK(Ask(0x4E53) == 0x4E53); g_rush_openAt = 0;
+    g_rush_cutHold = 40; g_rush_cutAt = 51; g_rush_cutTo = 60; Runs(0x4E4E, 45); CHECK(Ask(0x4E53) == 0xFFFF); Runs(0x4E4E, 55); CHECK(Ask(0x4E53) == 0x4E53); Runs(0x4E4E, 65); CHECK(Ask(0x4E53) == 0xFFFF); Runs(0x4E64, 55); CHECK(Ask(0x4E53) == 0xFFFF);
+    Runs(0x4E4E, 55); CHECK(Ask(0x4E38) == 0x4E38); g_rush_cutHold = g_rush_cutAt = g_rush_cutTo = 0; g_rush_freeRow = 0;
     g_rush_live = 0; CHECK(Ask(0x4E4E) == 0x4E4E); g_rush_live = 1; g_rush_lockOn = 0; Free(); Runs(0x4E4E, 5); CHECK(Ask(0x4E53) == 0x4E53);
     printf("rush_pick_test: %d checks, %d failed\n", checks, fails); return fails ? 1 : 0;
 }

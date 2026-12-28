@@ -78,6 +78,10 @@ ASM_INC_RX = re.compile(r'^\s*include\s+([^\s;]+)', re.M | re.I)
 LINUX_NATIVE_INPUTS = ("launcher/shrine/linux/", "launcher/shrine/rules.json", "mod/settings/catalog.json", "launcher/forge-core/default_packs.ini",
                        "launcher/shrine/clash.py", "launcher/shrine/modcoexist.py", ".github/workflows/linux-forge-native.yml")
 VERSION_STAMPS = {"launcher/shrine/linux/shrine_report.py": re.compile(r'^(FORGE_VERSION = ")\d+\.\d+\.\d+(")', re.M)}
+MANIFEST_VER_RX = re.compile(r'(?m)^([ \t]*Version[ \t]*=[ \t]*)\S+([ \t]*)$')
+RUNTIME_ONLY_DATA = ("mod/tools/menu/patchnotes.dat",)
+RELEASE_META_EXACT = ("release/VERSION", "release/patch_notes.json", "mod/tools/menu/patchnotes.dat")
+RELEASE_META_GLOBS = ("release/notes-v*.md",)
 SKIP_RX = re.compile(r"dumps not found|SKIP \(dumps|SKIP: dumps|pattern tests skipped|pattern part skipped|anybuild patterns: dumps", re.I)
 
 
@@ -209,10 +213,35 @@ def is_forge_source(f: str) -> bool:
     return f.startswith(("launcher/shrine/", "launcher/forge-core/")) and not f.startswith("launcher/shrine/linux/")
 
 
+def manifest_version_only(path: str, old_text, new_text) -> bool:
+    """True when a mod's manifest.ini differs only in its Version= line (runtime text; never needs a C++ rebuild)."""
+    if not path.startswith("mod/") or not path.endswith("/manifest.ini") or old_text is None or new_text is None:
+        return False
+    old, new = old_text(path), new_text(path)
+    if old is None or new is None:
+        return False
+    norm = lambda t: MANIFEST_VER_RX.sub(r"\g<1>X\g<2>", t.replace("\r\n", "\n"))
+    return old.replace("\r\n", "\n") != new.replace("\r\n", "\n") and norm(old) == norm(new)
+
+
+def is_release_meta(path: str, old_text=None, new_text=None) -> bool:
+    """Release-bookkeeping files (pack version, notes, runtime patchnotes.dat, manifest Version= bumps) that compile into 0 C++ DLLs."""
+    if path in RELEASE_META_EXACT or any(fnmatch.fnmatch(path, g) for g in RELEASE_META_GLOBS):
+        return True
+    if old_text is not None and new_text is not None:
+        if manifest_version_only(path, old_text, new_text):
+            return True
+        if path in VERSION_STAMPS and stamp_only(path, old_text(path), new_text(path)):
+            return True
+    return False
+
+
 def forge_list_input(f: str, old_text, new_text) -> bool:
     """a mod's file that changes the list of our mods inside Mod Forge (release/gen_modules.py --forge-py): ship.ini, or the [Mod] block of
-    a manifest; its rows are read from the installed manifest, never from Mod Forge"""
+    a manifest; its rows are read from the installed manifest, never from Mod Forge. A Version=-only bump does not change the list."""
     if not f.startswith("mod/") or not f.endswith(("/manifest.ini", "/ship.ini")):
+        return False
+    if manifest_version_only(f, old_text, new_text):
         return False
     block = lambda t: re.findall(r"(?ms)^\[Mod\]\s*?$(.*?)(?=^\[|\Z)", (t or "").replace("\r\n", "\n"))
     return f.endswith("/ship.ini") or block(old_text(f)) != block(new_text(f))
@@ -280,15 +309,19 @@ def mod_block(text) -> list:
     return [SAID_ELSEWHERE.match(ln)[0] if SAID_ELSEWHERE.match(ln) else ln for ln in out]
 
 
-def one_mod(changed, mods, old_text=None) -> str:
+def one_mod(changed, mods, old_text=None, allow_release_meta=False) -> str:
     """the folder below mod/ that holds every changed file, when it is a mod that was there before with the same name, partners and shipped
-    files; "" = the usual plan. old_text(path): the text at the base; None = a what-if plan, which has none to compare with"""
-    tops = {f.split("/")[1] if f.startswith("mod/") and f.count("/") > 1 else "" for f in changed}
+    files; "" = the usual plan. old_text(path): the text at the base; None = a what-if plan, which has none to compare with.
+    With allow_release_meta=True (single-mod releases), pack version/notes/manifest Version=-only bookkeeping files do not disqualify one_mod."""
+    relevant = [f for f in changed if not (allow_release_meta and is_release_meta(f, old_text, work_text))]
+    if not relevant:
+        return ""
+    tops = {f.split("/")[1] if f.startswith("mod/") and f.count("/") > 1 else "" for f in relevant}
     x = tops.pop() if len(tops) == 1 else ""
     manifest = f"mod/{x}/manifest.ini"
-    if x not in mods or not (ROOT / manifest).is_file() or f"mod/{x}/ship.ini" in changed:
+    if x not in mods or not (ROOT / manifest).is_file() or f"mod/{x}/ship.ini" in relevant:
         return ""
-    if old_text and manifest in changed and mod_block(old_text(manifest)) != mod_block(work_text(manifest)):
+    if old_text and manifest in relevant and mod_block(old_text(manifest)) != mod_block(work_text(manifest)):
         return ""
     return x
 
@@ -442,15 +475,22 @@ def record_built(jobs, mods, before: dict) -> None:
         write_built(new)
 
 
-def plan(base: str, full: bool, files=None, forge=False):
-    """forge=True (release.py): the Windows Mod Forge build-verify job is always planned, package.py packs only that exe"""
+def plan(base: str, full: bool, files=None, forge=False, release_one_mod=False, old_text=None, new_text=None):
+    """forge=True (release.py): the Windows Mod Forge build-verify job is planned, package.py packs that exe.
+    release_one_mod=True: single-mod releases keep one_mod isolation (ignoring release/VERSION, notes, patchnotes.dat, and Version=-only manifest bumps)."""
     mods = modules()
     suites = load_json("suites.json")
     changed = sorted(f.replace("\\", "/") for f in files) if files is not None else changed_files(base)
     inputs = {m: module_inputs(m, b) for m, b in mods.items()}
     stamps = {m: stamp_inputs(b) for m, b in mods.items()}
+    _old = old_text or (None if files is not None else (lambda p: base_text(base, p)))
+    _new = new_text or work_text
     affected, reasons, unmapped, full_why = set(), {}, [], ""
+    code_changed = []
     for f in changed:
+        if f in RUNTIME_ONLY_DATA or (_old is not None and manifest_version_only(f, _old, _new)):
+            continue  # runtime shipped text/data only: never compiled into any DLL
+        code_changed.append(f)
         hit = [m for m, ins in inputs.items() if f in ins or f.lower() in stamps[m]]
         for m in hit:
             affected.add(m)
@@ -471,15 +511,15 @@ def plan(base: str, full: bool, files=None, forge=False):
     if full_why:
         affected = set(mods)
     launcher = forge or full_why or any(is_forge_source(f) for f in changed)
-    one = "" if full_why or forge else one_mod(changed, mods, None if files is not None else lambda p: base_text(base, p))
+    one = "" if full_why or (forge and not release_one_mod) else one_mod(changed, mods, _old, allow_release_meta=release_one_mod)
     says, found = {}, {}
     if one and files is None:
         found = find_built(set(built_files(mods)) - affected, mods, inputs)
-    jobs = build_jobs(mods, affected, suites, changed, full_why, bool(launcher), one, says, found if one and files is None else None)
+    jobs = build_jobs(mods, affected, suites, code_changed, full_why, bool(launcher), one, says, found if one and files is None else None)
     # a what-if plan (files given) has no old text to compare a manifest with
-    forge = forge_plan(changed, full_why, base, *(() if files is None else (lambda p: None, lambda p: "[Mod]\n?")))
+    forge_info = forge_plan(changed, full_why, base, old_text=_old or (lambda p: None), new_text=_new if _old is not None else (lambda p: "[Mod]\n?"))
     return dict(base=base, changed=changed, affected=sorted(affected), reasons=reasons, full=full_why, unmapped=unmapped,
-                launcher=bool(launcher), forge=forge, one_mod=one, taken={m: str(p) for m, p in sorted(found.items())},
+                launcher=bool(launcher), forge=forge_info, one_mod=one, taken={m: str(p) for m, p in sorted(found.items())},
                 suites=[dict(id=i, runs=r, why=w) for i, (r, w) in says.items()]), jobs
 
 
@@ -620,13 +660,19 @@ def foreign_stamps(mod_dir: Path) -> int:
 
 
 def mod_version() -> str:
+    vf = ROOT / "release" / "VERSION"
+    if vf.is_file():
+        v = vf.read_text(encoding="utf-8", errors="replace").strip()
+        if re.fullmatch(r"\d+\.\d+\.\d+", v):
+            return v
     m = re.search(r'#define MOD_VERSION "([^"]+)"', (ROOT / "mod/Nioh3EngineFix/src/dllmain.cpp").read_text(encoding="utf-8"))
     return m[1] if m else ""
 
 
 def check_enginefix_version() -> str:
     asi = ROOT / "mod/Nioh3EngineFix/bin/Nioh3EngineFix.asi"
-    v = mod_version()
+    m = re.search(r'#define MOD_VERSION "([^"]+)"', (ROOT / "mod/Nioh3EngineFix/src/dllmain.cpp").read_text(encoding="utf-8"))
+    v = m[1] if m else mod_version()
     if not asi.is_file():
         return "bin\\Nioh3EngineFix.asi missing"
     data = asi.read_bytes()

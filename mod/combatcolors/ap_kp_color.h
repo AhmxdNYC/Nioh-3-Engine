@@ -27,7 +27,7 @@ static const struct { const char *section, *name; } k_kpc[KPC_N] = {{"KiPulse", 
 static volatile LONG g_kpc_color[KPC_N], g_kpc_painted[KPC_N];  // colour word (0 = off); 1 = a particle got it, 2 = said
 static volatile LONG g_kpc_perfectAt, g_kpc_perfectSeen;
 
-static uint32_t KpcC(int k) { return k == KPC_MARTIAL || k == KPC_SPIRIT || k == KPC_TALISMAN ? ColorNow((uint32_t)g_kpc_color[k], GetTickCount()) : CcNow(&g_kpc_color[k]); }  // a martial art, a Guardian Spirit attack and a talisman go before the style glow
+static uint32_t KpcC(int k) { return CcNow(&g_kpc_color[k]); }  // from style rank S on the rank colour goes over every row, also over a martial art, a Guardian Spirit attack and a talisman
 static int KpcOn(void) { return g_kpc_color[KPC_NORMAL] || g_kpc_color[KPC_PERFECT] || g_kpc_color[KPC_WAVE] || g_kpc_color[KPC_SLASH] || g_kpc_color[KPC_SLASH_NINJA] || g_kpc_color[KPC_MARTIAL] || g_kpc_color[KPC_HAND] || g_kpc_color[KPC_SPIRIT] || g_kpc_color[KPC_TALISMAN]; }
 static int KpcIsWave(uint32_t id) { return id >= 600 && id <= 605; }
 static int KpcIs(uint32_t id) { return KpcIsWave(id) || id == 10500 || id == 10510 || id == 10490 || id == 10530 || id == 65300; }

@@ -208,7 +208,8 @@ int main(int argc, char** argv) {
             // from the tier's values, as the other sliders)
             { int seen[kModCount] = {0}; for (int i = 0; i < kModRows; ++i) ++seen[ModPageOrder(i)];
               bool perm = true; for (int f = 0; f < kModCount; ++f) perm = perm && seen[f] == (f != kMOdSec && f != kMTempoW); CHECK(perm);
-              CHECK(ModPageOrder(0) == kMRecovery && ModPageOrder(1) == kMCancelChance && ModPageOrder(2) == kMCancelCd && ModPageOrder(3) == kMBaseSpd); }
+              CHECK(ModPageOrder(0) == kMRecovery && ModPageOrder(1) == kMCancelChance && ModPageOrder(2) == kMCancelCd && ModPageOrder(3) == kMTwice);
+              int groups = 1; for (int i = 1; i < kModRows; ++i) groups += strcmp(ModGroup(ModPageOrder(i)), ModGroup(ModPageOrder(i - 1))) != 0; CHECK(groups == 6); }
             CHECK(!strncmp(ModInfo(kMCancelChance).label, "Cancel lock", 11) && !strncmp(ModInfo(kMCancelCd).label, "Cancel lock", 11));
             { const std::string mn = rd("../common/boss_run/menu/boss_rush_menu.h");
               CHECK(mn.find("add(kItRushMod + brush::ModPageOrder(i));") != std::string::npos && mn.find("ice blue = slower, orange = faster, red = a lot faster") != std::string::npos);
@@ -544,47 +545,59 @@ int main(int argc, char** argv) {
         CHECK(ModsStock(d) && !ModsStock(v) && !ModsStock(m) && !ModsStock(n));
         { const N3RushCfg dc = BuildRushCfg(d, 0, 1); CHECK(dc.on && BuildRushCfg(d, 7, 1).on && dc.hpPct == 100); }  // test11: Default on for the base-game HP, stock speed (rush_phases_test.cpp)
         // 2026-12-25: t13's Nightmare is one tier's feel (kFeelTier), the harder ones go up from it; both ways of the switch
-        static const int feelRow[kModCount] = {60, 25, 60, 135, 55, 70, 80, 160, 9, 40, 100, 150, 0, 2, 35, 100, 100, 3500, 150};
+        static const int feelRow[kModCount] = {60, 25, 60, 135, 55, 70, 80, 160, 9, 40, 85, 150, 0, 2, 35, 100, 100, 3500, 160, 100, 100, 100, 100, 0, 0};
         static_assert(kFeelTier == kDiffVeteran || kFeelTier == kDiffDemon, "the t13 feel is Veteran or Demon");
         for (int feel = kDiffVeteran; feel <= kDiffDemon; ++feel) {
             const Mods t[4] = {DiffModsAt(0, feel), DiffModsAt(1, feel), DiffModsAt(2, feel), DiffModsAt(3, feel)};
             CHECK(ModsStock(t[0]) && ModsText(t[0]) == ModsText(d) && ModsText(t[3]) == ModsText(DiffModsAt(3, kDiffVeteran)));  // Default and Nightmare are the same either way
             for (int f = 0; f < kModCount; ++f) CHECK(t[feel].v[f] == feelRow[f]);
-            CHECK(t[3].v[kMDmgPct] == 205 && t[3].v[kMHpPct] == 100 && t[3].v[kMChance] == 85 && t[3].v[kMEnrage] == 50 && t[3].v[kMFastPct] == 145 && t[3].v[kMSlowPct] == 80 && t[3].v[kMOdPct] == 171 && t[3].v[kMCancelCd] == 2000);
-            if (feel == kDiffVeteran) CHECK(t[2].v[kMDmgPct] == 185 && t[2].v[kMHpPct] == 100 && t[2].v[kMChance] == 70 && t[2].v[kMEnrage] == 35 && t[2].v[kMFastPct] == 140 && t[2].v[kMSlowPct] == 75 && t[2].v[kMOdPct] == 165 && t[2].v[kMCancelCd] == 2750);
-            else { CHECK(t[1].v[kMDmgPct] == 125 && t[1].v[kMHpPct] == 100 && t[1].v[kMKiPct] == 125 && t[1].v[kMFastPct] == 117 && t[1].v[kMSlowPct] == 85 && t[1].v[kMOdPct] == 130 && t[1].v[kMCancelChance] == 50 && t[1].v[kMCancelCd] == 9750);
+            CHECK(t[3].v[kMDmgPct] == 205 && t[3].v[kMHpPct] == 85 && t[3].v[kMKiPct] == 250 && t[3].v[kMChance] == 85 && t[3].v[kMEnrage] == 50 && t[3].v[kMFastPct] == 145 && t[3].v[kMSlowPct] == 80 && t[3].v[kMOdPct] == 171 && t[3].v[kMCancelCd] == 2000);
+            if (feel == kDiffVeteran) CHECK(t[2].v[kMDmgPct] == 185 && t[2].v[kMHpPct] == 85 && t[2].v[kMKiPct] == 200 && t[2].v[kMChance] == 70 && t[2].v[kMEnrage] == 35 && t[2].v[kMFastPct] == 140 && t[2].v[kMSlowPct] == 75 && t[2].v[kMOdPct] == 165 && t[2].v[kMCancelCd] == 2750);
+            else { CHECK(t[1].v[kMDmgPct] == 125 && t[1].v[kMHpPct] == 93 && t[1].v[kMKiPct] == 130 && t[1].v[kMFastPct] == 117 && t[1].v[kMSlowPct] == 85 && t[1].v[kMOdPct] == 130 && t[1].v[kMCancelChance] == 50 && t[1].v[kMCancelCd] == 9750);
                 for (int f = 0; f < kModCount; ++f) { const int z = f == kMCancelChance ? 0 : f == kMCancelCd ? 16000 : d.v[f]; CHECK(t[1].v[f] == z + (feelRow[f] - z) / 2); } }   // halfway to the plain game
             for (int i = 1; i < 4; ++i) {
-                for (int f : {kMChance, kMEnrage, kMFastPct, kMOdW, kMOdPct, kMHpPct, kMDmgPct, kMKiPct, kMBaseSpd, kMMomSpd, kMMomDmg}) CHECK(t[i - 1].v[f] <= t[i].v[f]);  // each tier at least as hard
-                CHECK(t[i - 1].v[kMDmgPct] < t[i].v[kMDmgPct] && t[i].v[kMHpPct] == 100 && t[i].v[kMDmgPct] <= 300 && t[i].v[kMMomDmg] == 0);
+                for (int f : {kMChance, kMEnrage, kMFastPct, kMOdW, kMOdPct, kMDmgPct, kMKiPct, kMBaseSpd, kMMomSpd, kMMomDmg}) CHECK(t[i - 1].v[f] <= t[i].v[f]);  // each tier at least as hard
+                CHECK(t[i - 1].v[kMDmgPct] < t[i].v[kMDmgPct] && t[i].v[kMHpPct] >= 85 && t[i].v[kMHpPct] < 100 && t[i - 1].v[kMKiPct] < t[i].v[kMKiPct] && t[i].v[kMDmgPct] <= 300 && t[i].v[kMMomDmg] == 0);
                 if (i > 1) CHECK(t[i].v[kMCancelCd] < t[i - 1].v[kMCancelCd] && t[i].v[kMCancelCd] >= 2000 && t[i].v[kMCancelChance] >= t[i - 1].v[kMCancelChance] && t[i].v[kMRecovery] <= t[i - 1].v[kMRecovery]);
                 for (int f = 0; f < kModCount; ++f) CHECK(t[i].v[f] == ClampMod(f, t[i].v[f]));   // inside the Custom editor's range
                 for (int k = 0; k < 40; ++k) { const N3RushCfg c = BuildRushCfg(t[i], k, 1); CHECK(c.dmgPct == t[i].v[kMDmgPct] && c.hpPct == t[i].v[kMHpPct] && c.kiPct == t[i].v[kMKiPct]); }   // nothing cuts them on the way to the Combat tool, nothing stacks
             }
         }
-        if (kFeelTier == kDiffVeteran) CHECK(TierText(kMHpPct) == "100 / 100 / 100 / 100 %" && TierText(kMDmgPct) == "100 / 150 / 185 / 205 %" && TierText(kMKiPct) == "100 / 150 / 150 / 150 %");
+        if (kFeelTier == kDiffVeteran) CHECK(TierText(kMHpPct) == "100 / 85 / 85 / 85 %" && TierText(kMDmgPct) == "100 / 150 / 185 / 205 %" && TierText(kMKiPct) == "100 / 160 / 200 / 250 %");
         CHECK(d.v[kMDmgPct] == 100 && ModInfo(kMDmgPct).def == 100 && ModInfo(kMDmgPct).lo == 50 && ModInfo(kMDmgPct).hi == 300 && ModInfo(kMMomDmg).hi == 10);  // Custom range kept, default 100
-        CHECK(ModInfo(kMHpPct).lo == 100 && ModInfo(kMHpPct).hi == 100);  // the base game's, Custom too
+        CHECK(ModInfo(kMHpPct).lo == 50 && ModInfo(kMHpPct).hi == 150 && ModInfo(kMKiPct).hi == 400);
         // test11 real max HP: rush_speed_test.c (Combat tool)
         {   // user 02:24: no hit multiplier at all: the player's hits on a rush boss are 100 % whatever the tier (and the fallback is gone)
             std::ifstream f("../tools/combat/combat_rush.h", std::ios::binary); std::stringstream ss; ss << f.rdbuf(); const std::string g = ss.str();
-            CHECK(!g.empty() && g.find("g_rush_hpFallback") == std::string::npos && g.find("InterlockedExchange(&g_rush_toBoss, g_rhp.act && g_rhp.comp > 100 ? g_rhp.comp : 100); InterlockedExchange(&g_rush_byBoss, c.dmgPct);") != std::string::npos);  // test13: >= 100 always (arena level compensation only raises)
+            CHECK(!g.empty() && g.find("g_rush_hpFallback") == std::string::npos && g.find("InterlockedExchange(&g_rush_byBoss, c.dmgPct);") != std::string::npos);  // what health does to the hits: the Combat tool's rush_speed_test.c
         }
-        CHECK(BuildRushCfg(n, 7, 1).hpPct == 100 && BuildRushCfg(d, 0, 1).hpPct == 100);  // test11: real max HP x the tier (Training), hits unscaled
+        CHECK(BuildRushCfg(n, 7, 1).hpPct == 85 && BuildRushCfg(d, 0, 1).hpPct == 100);  // test11: real max HP x the tier (Training), hits unscaled
         CHECK(BuildRushCfg(d, 0, 1).on == 1 && ModsStock(d));  // Default is stock but still on: every boss gets its base-game max HP
-        { Mods lo = d; lo.v[kMHpPct] = 30; CHECK(ClampMods(lo).v[kMHpPct] == 100); }
-        { const Mods old = ModsParse("85,50,60,145,45,80,100,171,9,40,155,205,0,2,35,100,100,2000,150", d); CHECK(ModsText(old) == ModsText(n)); }   // a Custom saved with more health: only that is clamped, all the rest stays
-        CHECK(d.v[kMBaseSpd] == 100 && d.v[kMCancelChance] == 100 && d.v[kMCancelCd] == 0 && d.v[kMKiPct] == 100 && BuildRushCfg(n, 5, 1).kiPct == 150 && BuildRushCfg(d, 5, 1).kiPct == 100);
-        { Mods c = d; c.v[kMKiPct] = 101; CHECK(!ModsStock(c)); c.v[kMKiPct] = 900; CHECK(ClampMods(c).v[kMKiPct] == 300); c.v[kMKiPct] = 20; CHECK(ClampMods(c).v[kMKiPct] == 100); }
+        { Mods lo = d; lo.v[kMHpPct] = 30; CHECK(ClampMods(lo).v[kMHpPct] == 50); }
+        { const Mods old = ModsFromOld(ModsParse("85,50,60,145,45,80,100,171,9,40,155,205,0,2,35,100,100,2000,150", d)); CHECK(ModsText(old) == ModsText(n)); }   // a Custom saved with more health: only that is clamped, all the rest stays
+        CHECK(d.v[kMBaseSpd] == 100 && d.v[kMCancelChance] == 100 && d.v[kMCancelCd] == 0 && d.v[kMKiPct] == 100 && BuildRushCfg(n, 5, 1).kiPct == 250 && BuildRushCfg(d, 5, 1).kiPct == 100);
+        { Mods c = d; c.v[kMKiPct] = 101; CHECK(!ModsStock(c)); c.v[kMKiPct] = 900; CHECK(ClampMods(c).v[kMKiPct] == 400); c.v[kMKiPct] = 20; CHECK(ClampMods(c).v[kMKiPct] == 100); }
         CHECK(BuildRushCfg(n, 0, 1).cancelChancePct == 100 && BuildRushCfg(n, 0, 1).cancelCdMs == 2000 && BuildRushCfg(d, 0, 1).cancelChancePct == 100);
         { const Mods old = ModsParse("0,0,0,100,0,100,0,100,6,0,100,100,0,0,50,100", d); CHECK(old.v[kMRecovery] == 50 && old.v[kMCancelChance] == 100 && old.v[kMCancelCd] == 0); }  // a v2 mods= line: no lockout
         { Mods c = d; c.v[kMCancelCd] = 99999; c.v[kMCancelChance] = -5; c = ClampMods(c); CHECK(c.v[kMCancelCd] == 15000 && c.v[kMCancelChance] == 0); }
+        {   // the player's own hand on the rhythm: every difficulty leaves it to the Combat tool (0), a changed value goes out as value + 1; the two chances begin with "as the difficulty"
+            for (int dd = 0; dd < 4; ++dd) { const N3RushCfg c = BuildRushCfg(DiffMods(dd), 0, 1); CHECK(!c.gapOften && !c.gapLen && !c.sectionLen && !c.attackPace && !c.cancelTwice && !c.cancelInside); }
+            Mods x = n; CHECK(ModText(x, kMTwice) == "as the difficulty" && ModText(x, kMGapOften) == "100%" && ModFeel(kMInside) && !ModFeel(kMKiPct));
+            CHECK(ModChange(x, kMTwice, 1) && ModText(x, kMTwice) == "0%" && ModChange(x, kMInside, 1) && ModChange(x, kMInside, 1) && ModText(x, kMInside) == "5%");
+            for (int k = 0; k < 20; ++k) { ModChange(x, kMGapOften, -1); ModChange(x, kMPace, 1); ModChange(x, kMSection, -1); } ModChange(x, kMGapLen, 1);
+            const N3RushCfg c = BuildRushCfg(x, 0, 1);
+            CHECK(c.gapOften == 1 && c.gapLen == 111 && c.sectionLen == 26 && c.attackPace == 301 && c.cancelTwice == 1 && c.cancelInside == 6);
+            CHECK(N3RushFeel(c.gapOften, 100) == 0 && N3RushFeel(c.cancelTwice, 20) == 0 && c.cancelCdMs == BuildRushCfg(n, 0, 1).cancelCdMs);
+            CHECK(ModsText(ModsParse(ModsText(x), n)) == ModsText(x));
+            for (int k = 0; k < 40; ++k) ModChange(x, kMTwice, 1); CHECK(ModText(x, kMTwice) == "100%"); for (int k = 0; k < 40; ++k) ModChange(x, kMTwice, -1); CHECK(ModText(x, kMTwice) == "as the difficulty");
+            Settings u; CHECK(LoadText("difficulty=custom\nmods=85,50,60,145,45,80,100,171,9,40,100,205,0,2,35,100,100,2000,150\n", u) && ModsText(u.mods) == ModsText(n));  // a line from before them
+        }
         { N3RushCfg c = BuildRushCfg(n, 0, 1); c.cancelCdMs = 99999; c.cancelChancePct = 300; CHECK(N3RushSanitize(&c) && c.cancelCdMs == 30000 && c.cancelChancePct == 100); }
         for (int dd = 0; dd < kDiffCount; ++dd) { const Mods x = DiffMods(dd); for (int f = 0; f < kModCount; ++f) CHECK(x.v[f] == ClampMod(f, x.v[f])); }
         // momentum: boss k gets k steps
         const N3RushCfg c0 = BuildRushCfg(n, 0, 9), c4 = BuildRushCfg(n, 4, 9);
         CHECK(c0.on && c0.size == (int)sizeof(N3RushCfg) && c0.version == N3RUSH_VERSION && c0.dmgPct == 205 && c4.dmgPct == 205 && c0.basePct == 100 && c4.basePct == 108);
-        CHECK(c0.chancePct == 85 && c0.enrageHpPct == 40 && c0.enrageAddPct == 50 && c0.hpPct == 100 && c0.recoveryPct == 35 && c0.odMaxMs == 6000 && c0.odMinMs == 4000 && c0.tempoW == 0 && c0.tempoSlowPct == 70 && c0.tempoFastPct == 140);
+        CHECK(c0.chancePct == 85 && c0.enrageHpPct == 40 && c0.enrageAddPct == 50 && c0.hpPct == 85 && c0.recoveryPct == 35 && c0.odMaxMs == 6000 && c0.odMinMs == 4000 && c0.tempoW == 0 && c0.tempoSlowPct == 70 && c0.tempoFastPct == 140);
         CHECK(c0.fastPct == 145 && c0.odPct == 171 && c0.odCoolMs == 32000 && N3RushClampSpeed(c0.basePct * c0.fastPct / 100) == 145 && N3RushClampSpeed(c0.basePct * c0.slowPct / 100) == 80 && c0.slowMinMs == 6000 && c0.slowMaxMs == 9000);
         CHECK(c0.fastMinMs == 6000 && c0.fastMaxMs == 10000 && c0.odW == DiffMods(kDiffNightmare).v[kMOdW] / 2);  // test11 phases: held 6-10 s, overdrive rarer
         CHECK(BuildRushCfg(n, 5, 9).basePct == 110 && BuildRushCfg(n, 200, 9).basePct == 110 && BuildRushCfg(n, 200, 9).dmgPct == 205);  // clamps hold for a long run
@@ -619,7 +632,7 @@ int main(int argc, char** argv) {
         // clamp / parse
         Mods wild = d; wild.v[kMFastPct] = 400; wild.v[kMSlowPct] = 10; wild.v[kMHpPct] = 900; wild.v[kMChance] = -5;
         wild = ClampMods(wild);
-        CHECK(wild.v[kMFastPct] == 200 && wild.v[kMSlowPct] == 40 && wild.v[kMHpPct] == 100 && wild.v[kMChance] == 0);
+        CHECK(wild.v[kMFastPct] == 200 && wild.v[kMSlowPct] == 40 && wild.v[kMHpPct] == 150 && wild.v[kMChance] == 0);
         CHECK(ModsText(ModsParse(ModsText(n), d)) == ModsText(n));
         const Mods p = ModsParse("40,x,,999", d);
         CHECK(p.v[kMChance] == 40 && p.v[kMEnrage] == d.v[kMEnrage] && p.v[kMFastPct] == 200);
@@ -631,7 +644,13 @@ int main(int argc, char** argv) {
         {   // a saved Nightmare with an older version's values takes this version's; only Custom keeps saved values
             const char* const was = "mods=55,25,35,150,12,70,22,170,9,27,106,106,0,2,35,108,35,7000\n";
             for (int o = 0; o < 2; ++o) { Settings u; CHECK(LoadText(o ? std::string(was) + "difficulty=nightmare\n" : std::string("difficulty=nightmare\n") + was, u) && u.difficulty == kDiffNightmare && ModsText(u.mods) == ModsText(n)); }
-            Settings u; CHECK(LoadText(std::string("difficulty=custom\n") + was, u) && ModsText(u.mods) == "55,25,35,150,12,70,22,170,9,27,100,106,0,2,35,108,35,7000,100");  // a line from before the Ki value: base-game Ki; its 106 % health is the base game's now
+            Settings u; CHECK(LoadText(std::string("difficulty=custom\n") + was, u) && ModsText(u.mods) == "55,25,35,150,12,70,22,170,9,27,100,106,0,2,35,108,35,7000,100,100,100,100,100,0,0");  // a line from before the Ki value: base-game Ki; its 106 % health is the base game's now
+        }
+        {   // Custom from before 27 December: made out of Nightmare with a few changes of his own -> those stay, health and Ki are Nightmare's of today. Once only; his own Ki stays
+            const std::string was = "difficulty=custom\nmods=85,50,60,145,45,80,100,171,9,40,100,205,0,2,40,100,100,2000,150,100,120,100,100,0,0\n";
+            Settings u; CHECK(LoadText(was, u) && u.difficulty == kDiffCustom && ModsText(u.mods) == "85,50,60,145,45,80,100,171,9,40,85,205,0,2,40,100,100,2000,250,100,120,100,100,0,0");
+            u.mods.v[kMKiPct] = 150; u.mods.v[kMHpPct] = 120; Settings w; CHECK(LoadText(SaveText(u), w) && ModsText(w.mods) == ModsText(u.mods));
+            std::string own = was; own.replace(own.find(",150,"), 5, ",180,"); Settings o; CHECK(LoadText(own, o) && o.mods.v[kMKiPct] == 180 && o.mods.v[kMHpPct] == 100);
         }
         Settings sc; Mods cm = m; cm.v[kMChance] = 55;
         sc.difficulty = kDiffCustom; sc.mods = cm;
@@ -941,11 +960,11 @@ int main(int argc, char** argv) {
             const std::string list = l0 != std::string::npos && l1 != std::string::npos ? "," + ac.substr(l0 + 18, l1 - l0 - 18) + "," : std::string();
             CHECK(id >= 0 && (list.find("," + std::to_string(id) + ",") != std::string::npos || list.find(" " + std::to_string(id) + ",") != std::string::npos));
         }
-        CHECK(pub.find("c->ctx_set(N3_ASSIST_CANT_DIE, Nioh3Training_GetPlayerCantDie());") != std::string::npos && pub.find("c->ctx_set(N3_ASSIST_FREEZE, Nioh3Training_PracticeFreeze(3));") != std::string::npos);
-        CHECK(pub.find("c->ctx_set(N3_ASSIST_BEAT, (int64_t)now);") > pub.find("c->ctx_set(N3_ASSIST_FREEZE"));  // the beat last
+        CHECK(pub.find("a.cant_die = Nioh3Training_GetPlayerCantDie();") != std::string::npos && pub.find("a.freeze = Nioh3Training_PracticeFreeze(3);") != std::string::npos);
+        CHECK(pub.find("b->assist_set(&a);") > pub.find("a.freeze = Nioh3Training_PracticeFreeze(3);"));  // snapshot published after filling all fields
         CHECK(fld.find("#include \"../practice/assist_ctx_game.h\"") > fld.find("#include \"../practice/practice_freeze_game.h\""));
         CHECK(pst.find("static void PstTick(void) {\r\n    AssistCtxTick();") != std::string::npos || pst.find("static void PstTick(void) {\n    AssistCtxTick();") != std::string::npos);
-        CHECK(tl.find("int CantDieGet() { return AssistGet(N3_ASSIST_CANT_DIE); }") != std::string::npos && tl.find("N3_ASSIST_FRESH_MS") != std::string::npos);
+        CHECK(tl.find("int CantDieGet() { N3BossAssist a; return AssistSnap(&a) ? a.cant_die : -1; }") != std::string::npos && tl.find("assist_fresh") != std::string::npos);
     }
     // ---- rule 13 (coordinator 12-20): Boss Rush looks up no other mod. Only the Style Meter combo (rule 4) stays optional.
     // No Training / Boss Rematch export, flag, service, folder or tab. ----

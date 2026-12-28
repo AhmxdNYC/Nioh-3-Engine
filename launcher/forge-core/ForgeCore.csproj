@@ -27,6 +27,7 @@
     <Compile Include="*.cs" />
     <EmbeddedResource Include="../shrine/proof/icon-preview.png" LogicalName="Shrine.icon.png" />
     <EmbeddedResource Include="../../mod/settings/catalog.json" LogicalName="Shrine.catalog.json" />
+    <EmbeddedResource Include="../shrine/rules.json" LogicalName="Shrine.rules.json" />
     <EmbeddedResource Include="../shrine/armor_models.tsv.gz" LogicalName="Shrine.armor_models.tsv.gz" />
     <EmbeddedResource Include="../shrine/outfit_targets.tsv" LogicalName="Shrine.outfit_targets.tsv" />
     <InternalsVisibleTo Include="ForgeApp" />

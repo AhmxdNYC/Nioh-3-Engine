@@ -242,7 +242,7 @@ public class Pictures {
             case "clash-focus": window.Named<Button>("Clashes").Focus(NavigationMethod.Directional); break;
             case "card" or "card-open":
                 ModListTests.WithCard(forge);
-                if (scene == "card-open") foreach (string card in new[] { "Bosses", "Training" }) forge.Row(card).FlipDetails();
+                if (scene == "card-open") forge.Row("Training").FlipDetails();
                 break;
             case "details-all": forge.Mods.ShowAllDetails(); break;
             case "tools-variables":

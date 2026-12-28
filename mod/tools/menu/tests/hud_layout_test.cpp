@@ -7,6 +7,7 @@
 #include <cstdarg>
 #include <cstdio>
 #include <string>
+#include <vector>
 #include "../../../common/tests/codes_fake.h"
 namespace osd {
 struct OverlaySettings { int fpsCounter = 1, pos = 0, offX = 0, offY = 0; bool offUser = false; float scale = 1.f; } g_o;
@@ -32,6 +33,7 @@ bool ApplyConfigValue(int i) {
     if (i == 6) inputhist::g_on = (int)d; if (i == 7) inputhist::g_side = v == "Right"; if (i == 8) inputhist::g_rows = (int)d;
     return true;
 }
+const std::vector<std::string>& HudPartNames() { static const std::vector<std::string> v = {"Style Meter", "B", "C", "D", "E", "F", "Input display"}; return v; }  // HudParts= of the manifest
 }  // namespace menu
 static HWND NoWindow() { return nullptr; }  // the screen is 1920 x 1080 here, whatever is open on this PC
 #define GetForegroundWindow NoWindow
