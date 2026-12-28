@@ -35,11 +35,11 @@ static __attribute__((noinline)) void PqTick(void) {
         for (int k = 0; k < PQ_N; ++k) { if (g_pq_m[k].c == c && g_pq_m[k].who == who) s = k; else if (old < 0 && now - g_pq_m[k].seen > 1500) old = k; }
         if (s < 0) { if (old < 0) continue; s = old; memset(&g_pq_m[s], 0, sizeof g_pq_m[s]); g_pq_sel[s] = 0; g_pq_m[s].c = c; g_pq_m[s].who = who; }
         PqMem* m = &g_pq_m[s]; m->seen = now; used[s] = 1; const int ex = RxExcl(RxFileOf(c, RxRow(RxCtrl(c)), now32)); m->boss |= RxHasBossBar(c) || ex == RX_EX_BOSS || ex == RX_EX_NEVER;   // a boss, or something nobody should touch: the game's own rules, for good
-        uint64_t br; const uint64_t sel = PqSel(c, &br); uint32_t off = 1; if (m->boss || !sel || !GameRead32(sel + g_pq_off, &off) || (int)off > 0 || (g_rx_entering && g_rx_entering(c))) { g_pq_sel[s] = 0; m->h.on = 0; continue; }   // he is made to forget you (he fled, a crucible you left): that wins
+        uint64_t br; const uint64_t sel = PqSel(c, &br); uint32_t off = 1; if (m->boss || !sel || !GameRead32(sel + g_pq_off, &off) || (int)off > 0 || (g_rx_entering && g_rx_entering(c))) { g_pq_sel[s] = 0; if (!scroll || m->boss) m->h.on = 0; continue; }   // he is made to forget you (he fled, a crucible you left): that wins
         __typeof__(e[0])* q = &e[n]; q->s = s; q->c = c; q->sel = sel; q->br = br; if (!RxRdF(c + 0x110, &q->p[0]) || !RxRdF(c + 0x114, &q->p[1]) || !RxRdF(c + 0x118, &q->p[2])) continue; q->d = sqrtf(ScD2(q->p, pp)); q->aware = RxAwareRead(c) == 1; ++n;
         m->h.wave = 0; for (int k = 0; k < g_ws.nm && g_ws.on; ++k) m->h.wave |= g_ws.m[k].st == 1 && g_ws.m[k].c == c;
         // a battle scroll: he never lets go. Did the game take you out of his mind all the same, he is told again
-        m->h.always = scroll; if (scroll && m->h.on && !q->aware && !gone) q->aware = RxWake(c) != 0;
+        m->h.always = scroll; if (scroll && m->h.on && !q->aware && !gone) { if (!RxWake(c)) { g_pq_sel[s] = 0; continue; }   /* not taken now: asked again, he is not given up */ q->aware = 1; }
         if (scroll && m->h.on && !m->far_ && RxRd32(c + 0x8D8, &m->own) && m->own < PQ_ACTIVE) { m->far_ = 1; __try { *(volatile uint32_t*)(c + 0x8D8) = PQ_ACTIVE; } __except (EXCEPTION_EXECUTE_HANDLER) { m->far_ = 0; } }
         const int was = m->h.on, r = PqStep(&m->h, now, q->aware, q->aware && q->d < g_pq_range && PqClear(q->p, pp), q->d, q->p[0], q->p[2], safe, g_pq_hold, g_pq_range, g_pq_home);
         if (r == PQ_ON) { if (!was) { m->began = now; ++g_pq_n[PQ_ON]; } InterlockedExchange64(&g_pq_sel[s], (LONG64)sel); volatile int* const keep = (volatile int*)(sel + g_pq_keep); if (*keep < PQ_HOLD) *keep = PQ_HOLD; if (g_pq_ret) *(volatile int*)(br + g_pq_ret) = 0; if (q->d < 2000.0f) ++fighting; }

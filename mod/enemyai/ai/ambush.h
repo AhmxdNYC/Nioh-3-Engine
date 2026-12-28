@@ -85,7 +85,7 @@ static void AbLoadIni(const char* ini) {
     g_ab_clear = 100.0f * (float)EcClamp((int)GetPrivateProfileIntA("Spawns", "AmbushEnemyM", 25, ini), 15, 100); g_ab_apart = 100.0f * (float)EcClamp((int)GetPrivateProfileIntA("Spawns", "AmbushSpaceM", 40, ini), 25, 500);
     g_ab_reach = 100.0f * (float)EcClamp((int)GetPrivateProfileIntA("Spawns", "AmbushReachM", 120, ini), 20, 150); g_ab_thin = 100.0f * (float)EcClamp((int)GetPrivateProfileIntA("Spawns", "AmbushThinM", 40, ini), 0, 300);
     g_so_pct = EcClamp((int)GetPrivateProfileIntA("Spawns", "AmbushSoloPct", 70, ini), 0, 100); g_so_empty = EcClamp((int)GetPrivateProfileIntA("Spawns", "AmbushEmptyPct", 50, ini), 0, 100);
-    CueLoadIni(ini); Log("AMBUSH %s: after every rest, death or warp %d%% of the zones are armed, %.0f m from living enemies, %.0f m apart, at most %d within 200 m; one can catch you up to %.0f m from its place; groups within %.0f m of one get at most one added enemy", g_ab_on ? "ON" : "off", g_ab_pct, g_ab_clear / 100, g_ab_apart / 100, g_ab_max, g_ab_reach / 100, g_ab_thin / 100);
+    CueLoadIni(ini); Log("AMBUSH %s: after every rest, death or warp %d%% of the zones are armed, %.0f m from living enemies, %.0f m apart, at most %d within 200 m; one can catch you up to %.0f m from its place; groups within %.0f m of one get two added enemies", g_ab_on ? "ON" : "off", g_ab_pct, g_ab_clear / 100, g_ab_apart / 100, g_ab_max, g_ab_reach / 100, g_ab_thin / 100);
 }
 // 1 = somebody who lives is too close, 2 = somebody a little further away has noticed you
 // clear: how near is too near; skip: he does not count (the bait himself)

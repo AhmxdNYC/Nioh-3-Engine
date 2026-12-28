@@ -64,5 +64,9 @@ int main(void) { BlSet(BL_DEFAULT, 0, 0);   // as the map comes: the blacklist c
     CK(sq * 100 / hum >= 22 && sq * 100 / hum <= 42 && cas * 100 / worlds / (hum / worlds) >= 15 && cas * 100 / worlds / (hum / worlds) <= 45 && dlc * 100 / adds >= 8);
     // stand-ins: a base game enemy of the same kind, always the same one
     { int st = 0; for (int o = 0; o < EL_NCAMP; o += 7) for (int i = 0; i < SD_NTYPE; ++i) { const uint32_t k = kSdType[i].key, x = SdStandIn(k, o, 1); if (kSdType[i].kind == 2 || !SdDlc(k)) { CK(!x); continue; } if (x) { ++st; CK(PlFind(x) >= 0 && (kPlType[PlFind(x)].fl & PL_F_ADD) && !SdDlc(x) && kSdType[SdType_(x)].kind == kSdType[i].kind && x == SdStandIn(k, o, 1)); } } CK(st > 1000); }
+    // the master world (2026-12-28): made of designed groups, nobody of the blacklist in it, few groups whose added enemies are all alike; the same every time
+    { static SdAns M[SD_NGROUP]; CK(SdWorld(SD_MASTER, M)); CK(SdWorld(SD_MASTER, A) && !memcmp(M, A, sizeof M)); int g = 0, des = 0, alike = 0; for (int i = 0; i < SD_NGROUP; ++i) { const int k = kSdGroup[i].h > 0; const SdAns* a = &M[i]; if (!a->na[k]) continue; ++g; des += a->plan[k] == PL_SIG || a->plan[k] == PL_GARR; int same = a->na[k] > 1;
+            for (int q = 0; q < a->na[k]; ++q) { const int t = PlFind(kSdType[a->a[k][q]].key), t0 = PlFind(kSdType[a->a[k][0]].key); CK(t >= 0 && !AddBlocked(kSdType[a->a[k][q]].key)); same &= kPlType[t].human ? t == t0 : kPlType[t].name == kPlType[t0].name; } alike += same; }
+      printf("master world: %d groups, %d %% designed, %d %% all alike\n", g, des * 100 / g, alike * 100 / g); CK(des * 100 >= 50 * g && alike * 100 <= 10 * g); }
     printf("%d checks, %d failed\n", n, fails); return fails != 0;
 }

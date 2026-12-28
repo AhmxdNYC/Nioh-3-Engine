@@ -267,7 +267,7 @@ static int g_el_extras = 1;   // [Spawns] ExtraEnemies, the row of the page: 0 =
 static int g_el_camps, g_el_dry = 1, g_el_chance = 30, g_el_hp = 100, g_el_set, g_el_minrec = 3, g_el_min = 2500, g_el_max = 7000, g_el_reset = 120000;
 static struct { uint8_t st; ULONGLONG lastLive; uint8_t bxReg, defLog, adone; int cnt; ULONGLONG cntT; } g_elc[EL_NCAMP];   // bxReg: BaseHold group-id already sampled for this engagement (2026-12-07)
 static struct { uint32_t h; int pct; DWORD t0; int row; } g_ehp[8];
-#define EL_QMAX 48
+#define EL_QMAX 96   // 48 until 2026-12-28: twice as many of ours wait for a place now
 static struct { uint32_t chr; float p[3], yaw; int camp, hp, add, ps, hasO, tries, tp, near_; float o[3], g[3]; ULONGLONG goneT; int front; float ang, dist; } g_elqa[EL_QMAX];   // front: the first wave of an ambush, its spot is found in front of the camera when its turn comes (ang, dist; ElFront)
       // add = 1: a base reinforcement of the base's own enemy type (not a boss); 2 = its spot is final already (graves.h); ps = its place in the memory (persist.h); hasO: g = the plan itself, o = the same away from a shrine, p = where the last try looked for a spot (popin.h), tries = how many failed, tp = the rule of the last try (0 none, 1 far, 2 hidden)
 // 2026-12-22 (user 11:32: "Make sure Demon scrolls aren't touched with our spawn adds, I'm worried that would break them"): no spawn of ours in a Demon scroll (Hundred Demon Realms Picture Scroll, "Emaki").
@@ -624,6 +624,7 @@ static void BxInstallAd(void) {
     static const uint8_t pro[5] = {0x48,0x89,0x5C,0x24,0x08}; const uint32_t f = Grva(0x1C24E54);
     AI_HOOK(o_area_done, f ? B + f : 0, pro, 5, h_area_done, "ELITE BaseHold area conquest (1C24E54)");
 }
+static void ElQDrop(int owner);
 static void BxReleaseAd(void) {   // called from BxTick: extras all dead -> let the pending conquests happen
     if (!g_adp_n) { g_adp_t0 = 0; return; }
     const ULONGLONG now0 = GetTickCount64(); if (!g_adp_t0) g_adp_t0 = now0;
@@ -638,7 +639,7 @@ static void BxReleaseAd(void) {   // called from BxTick: extras all dead -> let 
             if (al && dist <= 80) near_ = 1;
             if (dolog) ElLog("AREADONE waiting: camp %d extra %u actor %p alive %d (ai-alive %d, hp %llu/%llu) at %.0f %.0f %.0f (%d m from you)", g_bx[i].camp - 1, g_bx[i].h[k], (void*)a, al, (int)(a && RxAliveEnemy(a, pl)), (unsigned long long)hc_, (unsigned long long)hm_, xyz[0], xyz[1], xyz[2], dist); }
         { static ULONGLONG lw; if (now0 - lw >= 2000) { lw = now0; float pp[4]; if (pl && PlayerPos(pp)) for (int i = 0; i < BX_N; ++i) for (int k = 0; k < g_bx[i].n; ++k) { const uint64_t a = ActorByHandle(g_bx[i].h[k]); float x, z; if (a && BxExtraAlive(a, pl) && RxAwareRead(a) != 1 && RxRdF(a + 0x110, &x) && RxRdF(a + 0x118, &z) && hypotf(x - pp[0], z - pp[2]) < 6000.0f) RxWake(a); } } }   // only ours are left: they come to you, nobody has to look for them (2026-12-28)
-        if ((!near_ && now0 - g_adp_t0 > 30000) || now0 - g_adp_t0 > 600000) { ElLog("AREADONE fail-safe: %s: releasing the veto", near_ ? "10 minutes waiting" : "30 s waiting, no live extra within 80 m of you"); for (int i = 0; i < BX_N; ++i) { g_bx[i].alive = 0; g_bx[i].n = 0; } HcDropLive(); }
+        if ((!near_ && now0 - g_adp_t0 > 30000) || now0 - g_adp_t0 > 600000) { ElLog("AREADONE fail-safe: %s: releasing the veto", near_ ? "10 minutes waiting" : "30 s waiting, no live extra within 80 m of you"); for (int i = 0; i < BX_N; ++i) { if (g_bx[i].camp) ElQDrop(g_bx[i].camp - 1); g_bx[i].alive = 0; g_bx[i].n = 0; } HcDropLive(); }   /* who still waits for a place stays away: he would hold it again */
         else return; }
     if (AiLoading()) { g_adp_rel = 0; return; }   // 2026-12-12: never perform the held conquer while a load cover (rest / death / warp) is up; the 1.5 s timer restarts after it drops
     const ULONGLONG now = GetTickCount64(); if (!g_adp_rel) { g_adp_rel = now; return; }
@@ -741,7 +742,7 @@ static void BxTick(void) {   // every 500 ms: is any extra of a tracked base sti
     }
     const uint64_t pl = PlayerChar(); if (!pl) return;
     for (int i = 0; i < BX_N; ++i) {
-        if (!g_bx[i].n) continue; int any = 0; if (!g_bx[i].area) g_bx[i].area = HcAreaAt((float)kElCamp[g_bx[i].camp - 1].cx, (float)kElCamp[g_bx[i].camp - 1].cz);
+        if (!g_bx[i].camp) continue; int any = 0; if (!g_bx[i].area)   /* also while none of them stands there yet (2026-12-28): the game's own all dead before one of ours had found his place = the base was won at 6/8, and they came after it */ g_bx[i].area = HcAreaAt((float)kElCamp[g_bx[i].camp - 1].cx, (float)kElCamp[g_bx[i].camp - 1].cz);
         for (int q = 0; q < g_elq_n && !any; ++q) if (g_elqa[q].camp == g_bx[i].camp - 1 && ScD2(g_elqa[q].p, g_trl_pp) <= EL_LEFT_CM * EL_LEFT_CM) any = 1;   // still queued (or queued again after an under-floor spawn): the base is not cleared
         if (g_el_cur_camp == g_bx[i].camp - 1) any = 1;   // being spawned right now
         for (int k = 0; k < g_bx[i].n && !any; ++k) { const uint64_t a = ActorByHandle(g_bx[i].h[k]); if (a && BxExtraAlive(a, pl)) any = 1; }
@@ -816,6 +817,8 @@ static void ElDone(uint32_t h, uint32_t owner) {   // camp elite: result of our 
 }
 static void ElNatAdd(uint32_t key, int cls) { for (int i = 0; i < g_el_lastnn; ++i) if (g_el_lastnat[i].key == key) { ++g_el_lastnat[i].n; return; } if (g_el_lastnn < PL_NATS) { PlNat* q = &g_el_lastnat[g_el_lastnn++]; q->key = key; q->n = 1; q->cls = cls; } }
 static void ElNatKeep(void) { memcpy(g_el_nat, g_el_lastnat, sizeof g_el_nat); g_el_nn = g_el_lastnn; }
+// the wave fights of the open field (lesser crucibles) bring ours by themselves (crucible.h), so their enemies are nobody's group there: else the first wave had the adds of the camp as well, up to nine for two enemies (2026-12-28)
+static __attribute__((noinline)) int ElWaveOf(uint64_t c) { uint64_t r = 0; uint32_t a = 0, b = 0; uint16_t w = 0; return Rd64(c + 0xF8, &r) && r && RxRd32(r, &a) && RxRd32(c + 4, &b) && a == b && RxRd16(r + 0x1A, &w) ? w : 0; }
 // live enemies within radius cm of (cx, cz): count, mean y, mean x / z; who they are: g_el_lastnat
 static __attribute__((noinline)) int ElCampLive(int cx, int cz, int radius, float* my, float* mx, float* mz) {
     int n = 0, nh = 0, ny = 0; float sy = 0, sx = 0, sz = 0; const uint64_t pl = PlayerChar(); g_el_lasthum = 0; g_el_lastyok = 0; g_el_lastnn = 0; if (!pl) return 0;
@@ -828,6 +831,7 @@ static __attribute__((noinline)) int ElCampLive(int cx, int cz, int radius, floa
         const float dx = xyz[0] - (float)cx, dz = xyz[2] - (float)cz;
         if (dx * dx + dz * dz > (float)radius * (float)radius) continue;   // before the dear questions: this runs for every group near you
         if (ElNotOriginal(c)) continue;   // only original enemies count: never our own spawns, never a raised revenant
+        if (g_cr_on && !(uint32_t)g_ps_place && ElWaveOf(c)) continue;
         { uint32_t ck = 0; if (RxRd32(c, &ck) && NpcKey(ck >> 4)) continue; }   // a quest giver, a summoned helper
         if (ElAmbient(c)) continue;   // 2026-12-22: crows, corpses and villagers are team 1 too; they inflated the count and pulled the mean height up to the roofs
         ++n; sy += xyz[1]; sx += xyz[0]; sz += xyz[2];
@@ -966,7 +970,7 @@ static __attribute__((noinline)) int ElFitHp(uint64_t a, int pct) {   // the par
 }
 static void ElStrTick(ULONGLONG now) {
     if (!g_el_strn) return; const int camp = g_el_str[0].camp; ULONGLONG last = 0; for (int i = 0; i < g_el_strn; ++i) if (g_el_str[i].camp == camp && g_el_str[i].t > last) last = g_el_str[i].t;
-    if (now - last < 1500) return; if (now - last < 20000) for (int q = 0; q < g_elq_n; ++q) if (g_elqa[q].camp == camp && g_elqa[q].add == 1) return;   // the rest of the event is still to come
+    if (now - last < 1500) return; if (now - last < 3500 /* 20 s until 2026-12-28: one who waits for his place must not keep the others 18 % too strong; he is an event of his own then */) for (int q = 0; q < g_elq_n; ++q) if (g_elqa[q].camp == camp && g_elqa[q].add == 1) return;   // the rest of the event is still to come
     char our[420] = "", nat[260] = ""; int wo = 0, wn = 0, k = 0, nn = 0, have = 0, no = 0; float at[3] = {0, 0, 0}, own = 0; uint32_t seen[3]; uint64_t oa[24];
     for (int i = 0; i < g_el_strn; ++i) { if (g_el_str[i].camp != camp) { g_el_str[k++] = g_el_str[i]; continue; } const uint64_t a = ActorByHandle(g_el_str[i].h); if (!a) continue; wo = ElStrOf(a, g_el_str[i].chr, our, sizeof our, wo); oa[no++] = a; if (!have) { have = 1; for (int j = 0; j < 3; ++j) have &= RxRdF(a + 0x110 + 4 * j, &at[j]); } }
     g_el_strn = k; const uint64_t pl = PlayerChar(); if (!wo || !have || !pl) return;
@@ -1172,7 +1176,7 @@ static void ElTick(void) {
     // never came back after a rest even though the native enemies did (user 2026-12-07 22:40: "kill, rest, no more than the original").
     {   static int gsPrev = 0; const int cover = AiLoading();
         if ((cover && !gsPrev) || missed) { missed = 0; int live = 0; for (int c = 0; c < EL_NCAMP; ++c) if (g_elc[c].st != AD_ST_IDLE) ++live; for (int q = 0; q < EL_NPK; ++q) if (g_elp[q].st != AD_ST_IDLE) ++live;
-            memset(g_elc, 0, sizeof g_elc); memset(g_elp, 0, sizeof g_elp); memset(g_el_cl, 0, sizeof g_el_cl); memset(g_el_bs, 0, sizeof g_el_bs); memset(g_el_last, 0, sizeof g_el_last); memset(g_fit, 0, sizeof g_fit); BxForget(); if (cover) { memset(g_ai_ids, 0, sizeof g_ai_ids); sweep = 0; } g_pp_hashome = 0; g_elj.on = 0; g_el_isle.on = 0; g_el_nroof = 0; g_el_usedn = 0; g_el_plfail = 0; g_elq_n = 0; g_el_strn = 0; g_el_cur_camp = -1; AiSpawnDrop(); memset(g_el_bt, 0, sizeof g_el_bt); memset(g_el_ha_t, 0, sizeof g_el_ha_t); g_el_cd_until = g_el_basecd_until = 0; memset(g_sd_wait, 0, sizeof g_sd_wait); GvReset(); LwReset(); PsLoad();
+            memset(g_elc, 0, sizeof g_elc); memset(g_elp, 0, sizeof g_elp); memset(g_el_cl, 0, sizeof g_el_cl); memset(g_el_bs, 0, sizeof g_el_bs); memset(g_el_last, 0, sizeof g_el_last); memset(g_fit, 0, sizeof g_fit); BxForget(); memset(&g_cr, 0, sizeof g_cr); if (cover) { memset(g_ai_ids, 0, sizeof g_ai_ids); sweep = 0; } g_pp_hashome = 0; g_elj.on = 0; g_el_isle.on = 0; g_el_nroof = 0; g_el_usedn = 0; g_el_plfail = 0; g_elq_n = 0; g_el_strn = 0; g_el_cur_camp = -1; AiSpawnDrop(); memset(g_el_bt, 0, sizeof g_el_bt); memset(g_el_ha_t, 0, sizeof g_el_ha_t); g_el_cd_until = g_el_basecd_until = 0; memset(g_sd_wait, 0, sizeof g_sd_wait); GvReset(); LwReset(); PsLoad();
             ElLog("%s: %d camp/pocket state(s) cleared, queue dropped - %s after it", cover ? "LOAD COVER up (death / warp / reload)" : "REST or missed load", live, g_ps_on ? "every group gets the same spawns again" : "camps and pockets roll again"); }
         gsPrev = cover; if (cover) { g_ps_load = 1; return; } }
     if (MrHold(now)) return;

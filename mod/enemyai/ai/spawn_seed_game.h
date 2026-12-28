@@ -23,9 +23,9 @@ static DWORD WINAPI SdWriteThread(LPVOID p) { (void)p; char ini[MAX_PATH]; AiPat
 static void SdStore(const char* key, const char* val) { AcquireSRWLockExclusive(&g_sd_wl); int i = 0; while (i < g_sd_nw && strcmp(g_sd_w[i].key, key)) ++i;
     if (i < SD_NW) { if (i == g_sd_nw) ++g_sd_nw; snprintf(g_sd_w[i].key, sizeof g_sd_w[i].key, "%s", key); snprintf(g_sd_w[i].val, sizeof g_sd_w[i].val, "%s", val); }
     const int start = !InterlockedExchange(&g_sd_wrun, 1); ReleaseSRWLockExclusive(&g_sd_wl); if (start) { HANDLE t = CreateThread(0, 0, SdWriteThread, 0, 0, 0); if (t) CloseHandle(t); else InterlockedExchange(&g_sd_wrun, 0); } }
-// ---- the world, made on a worker thread (some milliseconds) ----
+// ---- the world, made on a worker thread (0.2 s, the master world about 1 s: spawn_seed.h SD_TRIES) ----
 static DWORD WINAPI SdGenThread(LPVOID p) { (void)p;
-    for (;;) { if (!g_sd_mok) InterlockedExchange(&g_sd_mok, SdWorld(SD_MASTER, g_sd_mas) != 0); const uint64_t s = g_sd_want; const ULONGLONG t0 = GetTickCount64(); const int ok = SdWorld(s, g_sd_ans);
+    for (;;) { if (!g_sd_mok) InterlockedExchange(&g_sd_mok, SdWorld(SD_MASTER, g_sd_mas) != 0); const uint64_t s = g_sd_want; const ULONGLONG t0 = GetTickCount64(); const int ok = s == SD_MASTER && g_sd_mok ? (memcpy(g_sd_ans, g_sd_mas, sizeof g_sd_ans), 1) : SdWorld(s, g_sd_ans);
         if (s != g_sd_want) continue;
         int na = 0, nb = 0, ng = 0; for (int i = 0; i < SD_NGROUP; ++i) { const SdAns* a = &g_sd_ans[i]; const int m = a->na[0] > a->na[1] ? a->na[0] : a->na[1]; na += m; nb += a->nb; ng += m + a->nb > 0; }
         char c[SD_BOX]; SdWorldText(s, c); Log("SEED world %s ready in %llu ms: %d of %d groups get something, %d adds, %d bosses", c, GetTickCount64() - t0, ng, SD_NGROUP, na, nb);
@@ -66,7 +66,7 @@ static int SdPrime0(int owner, int hum, int yok, int dist, int waited, ULONGLONG
         const int g = tab >= 0 ? SdFind(tab, owner) : -1; SdAns one; const SdAns* a = g >= 0 ? mas ? &g_sd_mas[g] : &g_sd_ans[g] : &one; int k;
         if (g >= 0) { const SdGroup* t = &kSdGroup[g]; k = t->h && (hN || !t->y); if (t->h && t->y && !hN && dist > g_el_min + 1500 && !waited) return -1; }   // a mixed group: its humans may still be loading in
         else if (g_sd_map >= 0 && SdKnown(owner)) { k = 0; memset(&one, 0, sizeof one); }   // the game puts nobody there in this mission: nothing, for everybody
-        else { k = ElAddsKind(1, hum, yok, 1) == 1; const int n = owner < EL_NCAMP ? kElCamp[owner].records : kElPocket[owner - EL_NCAMP].size; if (!SdPools()) return -1; SdGroupAns(sd, 0, SdFixedPlace() ? 0 : CurWorld(), owner, n, k ? n : 0, k ? 0 : n, 2, 1, EL_CL_ADDS, 0, 0, &g_sd_pool[owner * 2], 0, 0, 1, &one); }   // not in the tables: from the group alone
+        else { k = ElAddsKind(1, hum, yok, 1) == 1; const int n = owner < EL_NCAMP ? kElCamp[owner].records : kElPocket[owner - EL_NCAMP].size; if (!SdPools()) return -1; SdGroupAns(sd, 0, SdFixedPlace() ? 0 : CurWorld(), owner, n, k ? n : 0, k ? 0 : n, 2, 1, EL_CL_ADDS, 0, 0, &g_sd_pool[owner * 2], 0, 0, SdSig(sd), 0, &one); }   // not in the tables: from the group alone
         src = SD_SRC_WORLD; w.kind = k ? 1 : 2; w.na = a->na[k]; w.nl = a->nl[k]; w.nb = k ? a->nb : 0; plan = a->plan[k]; sig = a->sig[k]; SdKeys(a->a[k], w.na, w.a); SdKeys(a->b, w.nb, w.b); }
     if (!src) return 0;
     if (src == SD_SRC_WORLD && !base && AbThin(x, z)) { if (w.na > 2) { w.na = 2; w.nl = 0; } if (w.nb && (SdMix(sd ^ (uint64_t)owner * 0x9E37ull) & 1)) w.nb = 0; else if (w.nb > 1) w.nb = 1; }   // an ambush waits beside it (ambush.h); the zones come from the same code

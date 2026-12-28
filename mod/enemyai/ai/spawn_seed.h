@@ -98,15 +98,29 @@ static void SdFill(SdPool* p, int owner, int human) { float x, z; SdPos(owner, &
 static uint32_t SdTheme(uint64_t seed, int owner, int map) { if (!SdBase(owner, map)) return 0; int c = owner; for (int i = 0; i < owner; ++i) { const float x = (float)(kElCamp[i].cx - kElCamp[owner].cx), z = (float)(kElCamp[i].cz - kElCamp[owner].cz); if (x * x + z * z < EL_CL_R * EL_CL_R && SdBase(i, map)) { c = i; break; } } return (uint32_t)(SdMix(seed ^ (uint64_t)(c + 1) * 0x9E3779B97F4A7C15ull) >> 32) | 1u; }
 static uint32_t SdRnd(void* s) { return SdR((uint64_t*)s); }
 // n adds of one kind by the plans of spawn_plan.h, with the fixed chances of the codes. nat = who the tables say stands there (kSdNat); none = the group is not in the tables
-enum { SD_SIG_PCT = 50, SD_ANY_PCT = 50, SD_W_AMBUSH = 50, SD_W_RITUAL = 50, SD_SQ3_PCT = 35, SD_LATE_PCT = 0, SD_RC_MAX = 33 };
-static void SdAdds(uint64_t* s, const SdPool* P, int human, int base, int n, int max, int size, const SdNat* nat, int nnat, int k, const uint8_t* rw, const uint64_t* here, uint32_t theme, const uint8_t* no, int nno, int may, SdAns* o) {
-    PlReq r; PlOut a; memset(&r, 0, sizeof r); r.rnd = SdRnd; r.st = s; r.human = human; r.base = base; r.size = size; r.pool = P->t; r.np = P->n; r.n = n; r.max = max; memcpy(r.rw, rw, sizeof r.rw); memcpy(r.here, here, sizeof r.here); r.brute = 1; r.sigPct = may ? SD_SIG_PCT : 0; r.anyPct = SD_ANY_PCT; r.dlc = 1; r.theme = theme; for (int i = 0; i < nno && i < PL_NOLD; ++i) r.no[r.nno++] = no[i];
+enum { SD_SIG_PCT = 50, SD_ANY_PCT = 50, SD_W_AMBUSH = 50, SD_W_RITUAL = 50, SD_SQ3_PCT = 35, SD_LATE_PCT = 0, SD_RC_MAX = 33, SD_SIG_MAS = 100, SD_RC_MAS = 80 };
+// the master world is made of the designed groups (user 2026-12-28 10:10: "for our master seed we use a lot of interesting compositions, templates are ok"): a recipe or a garrison wherever one fits. Every other world keeps to a third
+static int g_sd_try;   // 1 = tools/master_seed.c: every seed is looked at as if it were the master world
+static int SdSig(uint64_t seed) { return seed == SD_MASTER || g_sd_try ? SD_SIG_MAS : SD_SIG_PCT; }
+static int SdRc(uint64_t seed) { return seed == SD_MASTER || g_sd_try ? SD_RC_MAS : SD_RC_MAX; }
+static void SdAdds1(uint64_t* s, const SdPool* P, int human, int base, int n, int max, int size, const SdNat* nat, int nnat, int k, const uint8_t* rw, const uint64_t* here, uint32_t theme, const uint8_t* no, int nno, int may, SdAns* o) {
+    PlReq r; PlOut a; memset(&r, 0, sizeof r); r.rnd = SdRnd; r.st = s; r.human = human; r.base = base; r.size = size; r.pool = P->t; r.np = P->n; r.n = n; r.max = max; memcpy(r.rw, rw, sizeof r.rw); memcpy(r.here, here, sizeof r.here); r.brute = 1; r.sigPct = may; r.anyPct = SD_ANY_PCT; r.dlc = 1; r.theme = theme; for (int i = 0; i < nno && i < PL_NOLD; ++i) r.no[r.nno++] = no[i];
     r.wAmbush = SD_W_AMBUSH; r.wRitual = SD_W_RITUAL; r.sq3Pct = SD_SQ3_PCT; r.latePct = SD_LATE_PCT; for (int i = 0; i < EL_NNINJA; ++i) r.nw[i] = SdOk(kElNinja[i], 1);
     for (int i = 0; i < nnat && r.nnat < PL_NATS; ++i) { const PlType* t = &kPlType[nat[i].t]; if (!human && t->human) continue; r.nat[r.nnat].key = t->key; r.nat[r.nnat].cls = t->cls; r.nat[r.nnat++].n = nat[i].n; }
     PlRun(&r, &a); o->plan[k] = (uint8_t)a.plan; o->sig[k] = (uint8_t)a.sig;
     for (int i = 0; i < a.n && o->na[k] < SD_MAXA; ++i) { const int t = SdType_(a.a[i]); if (t >= 0) { o->a[k][o->na[k]++] = (uint16_t)t; o->nl[k] += i >= a.n - a.late; } } }
+// how good a group is (the master world takes the best of SD_TRIES): a designed one, not one that is there often already (by), different roles, different kinds, somebody the group has not got itself; the full number of enemies
+enum { SD_TRIES = 12, SD_NBY = 256 };
+static int SdWorth(const SdAns* o, int k, const SdNat* nat, int nnat, const uint16_t* by) {
+    PlSet nm = {{0, 0}}, own = {{0, 0}}; unsigned cl = 0; int nn = 0, fresh = 0; uint16_t men[SD_MAXA]; int nm_ = 0; for (int i = 0; i < nnat; ++i) PlPut(&own, kPlType[nat[i].t].name);
+    for (int i = 0; i < o->na[k]; ++i) { const int t = PlFind(kSdType[o->a[k][i]].key); if (t < 0) continue; const PlType* q = &kPlType[t]; cl |= 1u << (q->fl & PL_F_NINJA ? 5 : q->fl & PL_F_CASTER ? 6 : PlCls(t)); if (q->human) { int d = 0; for (int j = 0; j < nm_; ++j) d |= men[j] == o->a[k][i]; if (!d) { men[nm_++] = o->a[k][i]; ++nn; } } /* soldiers of one name carry different weapons */ else if (!PlHas(&nm, q->name)) { PlPut(&nm, q->name); ++nn; fresh |= !PlHas(&own, q->name); } }
+    int v = (o->na[k] > 2 && nn < 2 ? -70 : 0) + 40 * o->na[k] + 25 * __builtin_popcount(cl) + 20 * nn + 15 * fresh; if (o->plan[k] == PL_SIG || o->plan[k] == PL_GARR) { const int b = by ? by[o->sig[k]] : 0; v += 45 - (b > 40 ? 40 : b); } return v; }
+static void SdAdds(uint64_t* s, const SdPool* P, int human, int base, int n, int max, int size, const SdNat* nat, int nnat, int k, const uint8_t* rw, const uint64_t* here, uint32_t theme, const uint8_t* no, int nno, int may, const uint16_t* by, SdAns* o) {
+    if (may != SD_SIG_MAS) { SdAdds1(s, P, human, base, n, max, size, nat, nnat, k, rw, here, theme, no, nno, may, o); return; }
+    SdAns b; int bv = -1; for (int t = 0; t < SD_TRIES; ++t) { SdAns a; memset(&a, 0, sizeof a); uint64_t q = SdMix(*s + 0x51ull * (uint64_t)(t + 1)); SdAdds1(&q, P, human, base, n, max, size, nat, nnat, k, rw, here, theme, no, nno, may, &a); const int v = SdWorth(&a, k, nat, nnat, by); if (v > bv) { bv = v; b = a; } }
+    o->na[k] = b.na[k]; o->nl[k] = b.nl[k]; o->plan[k] = b.plan[k]; o->sig[k] = b.sig[k]; memcpy(o->a[k], b.a[k], sizeof b.a[k]); }
 // one group. placed / hum / yok = what the tables put there; roomB / roomNear / roomA = what the limits leave (base bosses, bosses in 100 m, base reinforcements)
-static void SdGroupAns(uint64_t seed, uint32_t table, int map, int owner, int placed, int hum, int yok, int roomB, int roomNear, int roomA, const SdNat* nat, int nnat, const SdPool* P, const uint8_t* no, int nno, int may, SdAns* o) {
+static void SdGroupAns(uint64_t seed, uint32_t table, int map, int owner, int placed, int hum, int yok, int roomB, int roomNear, int roomA, const SdNat* nat, int nnat, const SdPool* P, const uint8_t* no, int nno, int may, const uint16_t* by, SdAns* o) {
     uint64_t s = SdKey(seed, table, owner); const int base = SdBase(owner, map), small = owner < EL_NCAMP ? kElCamp[owner].records < 3 : owner - EL_NCAMP >= EL_POCKET_PAIRS, size = SdSize(placed); memset(o, 0, sizeof *o); (void)yok;
     uint8_t rw[PL_NNAME]; uint64_t here[2]; { float x, z; SdPos(owner, &x, &z); SdRegion(seed, map, x, z, rw, here); }
     uint32_t rg = SdR(&s) | 1; int rows[3] = {0}, nb = 0; const int rb = SdPct(&s, base ? 100 : ElSizePct(size, 50, 40, 30)), r2 = SdPct(&s, 50), r3 = SdPct(&s, 10);
@@ -116,13 +130,13 @@ static void SdGroupAns(uint64_t seed, uint32_t table, int map, int owner, int pl
     if (base && nb > roomB) nb = roomB < 0 ? 0 : roomB; if (nb > roomNear) nb = roomNear < 0 ? 0 : roomNear;
     for (int i = 0; i < nb; ++i) { const int t = SdType_(kEl[rows[i]].chr); if (t >= 0) o->b[o->nb++] = (uint16_t)t; }
     for (int k = 0; k < 2; ++k) { uint64_t q = SdMix(s + 77u + (uint64_t)k); if (k ? hum < 1 && yok > 0 : hum > 0 && yok < 1) continue;   // a group that is never of this kind
-        int n; if (base) { n = ElBaseAddCount(size, 75, 7); if (n > roomA) n = roomA; if (n > 0) SdAdds(&q, &P[k], k, 1, n, roomA > SD_MAXA - 1 ? SD_MAXA - 1 : roomA, size, nat, nnat, k, rw, here, base ? SdTheme(seed, owner, map) : 0, no, nno, may, o); continue; }
-        const int ex = SdPct(&q, map ? 50 : 100); SdAdds(&q, &P[k], k, 0, ElFieldAddCount(size, ex, 5), 5, size, nat, nnat, k, rw, here, base ? SdTheme(seed, owner, map) : 0, no, nno, may, o); }
+        int n; if (base) { n = ElBaseAddCount(size, 75, 7); if (n > roomA) n = roomA; if (n > 0) SdAdds(&q, &P[k], k, 1, n, roomA > SD_MAXA - 1 ? SD_MAXA - 1 : roomA, size, nat, nnat, k, rw, here, base ? SdTheme(seed, owner, map) : 0, no, nno, may, by, o); continue; }
+        const int ex = SdPct(&q, map ? 50 : 100); SdAdds(&q, &P[k], k, 0, ElFieldAddCount(size, ex, 5), 5, size, nat, nnat, k, rw, here, base ? SdTheme(seed, owner, map) : 0, no, nno, may, by, o); }
 }
 // one event at a place no table knows as a group: a wave of a crucible (crucible.h), a group found while you play (found_groups.h). id = what it is known by, the same for everybody: a placement of the game
 static int SdLocal(uint64_t seed, uint32_t id, int map, float x, float z, int human, int n, int max, int size, const PlNat* nat, int nnat, uint32_t* out) {
     static SdPool p; static SdAns o; uint8_t rw[PL_NNAME]; uint64_t here[2], s = SdMix(SdMix(seed + 0x5EED0002u) ^ (uint64_t)id * 0x9E3779B97F4A7C15ull); SdNat q[PL_NATS]; int k = 0; for (int i = 0; i < nnat && k < PL_NATS; ++i) { const int t = PlFind(nat[i].key); if (t >= 0) { q[k].t = (uint16_t)t; q[k++].n = (uint8_t)(nat[i].n > 255 ? 255 : nat[i].n); } }
-    SdFillAt(&p, x, z, map == 0xEA, human); SdRegion(seed, map, x, z, rw, here); memset(&o, 0, sizeof o); if (max > SD_MAXA) max = SD_MAXA; SdAdds(&s, &p, human, 0, n, max, size, q, k, human, rw, here, 0, 0, 0, (int)(SdR(&s) % 100u) < SD_RC_MAX, &o);
+    SdFillAt(&p, x, z, map == 0xEA, human); SdRegion(seed, map, x, z, rw, here); memset(&o, 0, sizeof o); if (max > SD_MAXA) max = SD_MAXA; SdAdds(&s, &p, human, 0, n, max, size, q, k, human, rw, here, 0, 0, 0, (int)(SdR(&s) % 100u) < SdRc(seed) ? SdSig(seed) : 0, 0, &o);
     for (int i = 0; i < o.na[human]; ++i) out[i] = kSdType[o.a[human][i]].key; return o.na[human]; }
 static int SdFind(int tab, int owner) { for (int i = 0; i < SD_NGROUP; ++i) if (kSdGroup[i].tab == tab && kSdGroup[i].owner == owner) return i; return -1; }
 static int SdKnown(int owner) { for (int i = 0; i < SD_NGROUP; ++i) if (kSdGroup[i].owner == owner) return 1; return 0; }   // is it in any table at all?
@@ -130,16 +144,17 @@ static SdPool* g_sd_pool;   // [owner][kind], built once
 static int SdPools(void) { if (g_sd_pool) return 1; SdPool* p = (SdPool*)calloc((size_t)(EL_NCAMP + EL_NPOCKET) * 2, sizeof *p); if (!p) return 0; for (int o = 0; o < EL_NCAMP + EL_NPOCKET; ++o) for (int k = 0; k < 2; ++k) SdFill(&p[o * 2 + k], o, k); g_sd_pool = p; return 1; }
 // all groups. Two names of one group: the first one in the list holds the answer, as in the live rules: its bosses count for 40 m around it, its adds for PsSame (30 m, 15 m when it got none)
 #define SD_OLD 30000.0f
+#define SD_OLD_MAS 15000.0f   // the master world: 150 m, or there are not enough designs that fit a stretch of land
 static int SdWorld(uint64_t seed, SdAns* out) {
     if (!SdPools()) return 0; memset(out, 0, sizeof *out * SD_NGROUP);
-    static uint8_t held[SD_NGROUP]; memset(held, 0, sizeof held); int nall = 0, nrc = 0;
+    const float old = SdRc(seed) == SD_RC_MAS ? SD_OLD_MAS : SD_OLD; static uint8_t held[SD_NGROUP]; memset(held, 0, sizeof held); static uint16_t by[SD_NBY]; memset(by, 0, sizeof by); int nall = 0, nrc = 0;
     for (int i = 0; i < SD_NGROUP; ++i) { const SdGroup* g = &kSdGroup[i]; float x, z; SdPos(g->owner, &x, &z); const int map = kSdTabMap[g->tab], base = SdBase(g->owner, map); if (i && kSdGroup[i - 1].tab != g->tab) nall = nrc = 0; uint8_t no[PL_NOLD]; int nno = 0, dupA = 0, dupB = 0, near_ = 0, cb = 0, ca = 0, of = 0;
-        for (int j = i - 1; j >= 0 && kSdGroup[j].tab == g->tab; --j) { if (!held[j]) continue; float x2, z2; SdPos(kSdGroup[j].owner, &x2, &z2); const float d = (x2 - x) * (x2 - x) + (z2 - z) * (z2 - z); const SdAns* a = &out[j]; if (d < SD_OLD * SD_OLD) for (int k = 0; k < 2; ++k) if (a->sig[k] && nno < PL_NOLD) no[nno++] = a->sig[k];   // no recipe twice within a walk
+        for (int j = i - 1; j >= 0 && kSdGroup[j].tab == g->tab; --j) { if (!held[j]) continue; float x2, z2; SdPos(kSdGroup[j].owner, &x2, &z2); const float d = (x2 - x) * (x2 - x) + (z2 - z) * (z2 - z); const SdAns* a = &out[j]; if (d < old * old) for (int k = 0; k < 2; ++k) if (a->sig[k] && nno < PL_NOLD) no[nno++] = a->sig[k];   // no recipe twice within a walk
             if (d < EL_CL_R * EL_CL_R) { if (!base) { const int m = a->na[0] > a->na[1] ? a->na[0] : a->na[1]; const float sm = PsSame(m); dupB = 1; dupA |= d < sm * sm || SdBase(kSdGroup[j].owner, map); } else { cb += a->nb; ca += a->na[0] > a->na[1] ? a->na[0] : a->na[1]; } } if (d < EL_BS_R * EL_BS_R) near_ += a->nb; if (d < EL_FA_R * EL_FA_R) of += a->na[0] > a->na[1] ? a->na[0] : a->na[1]; }
-        if (dupA && dupB) continue; held[i] = 1; SdGroupAns(seed, kSdTable[g->tab], map, g->owner, g->n, g->h, g->y, EL_CL_BOSS - cb, EL_BS_MAX - near_, EL_CL_ADDS - ca, &kSdNat[g->nat], g->nn, &g_sd_pool[g->owner * 2], no, nno, (nrc + 3) * 100 <= SD_RC_MAX * (nall + 9), &out[i]);   // at most a third of the enemies of a map come by a recipe or a garrison, as in the live rules (elite.h ElRcMay)
+        if (dupA && dupB) continue; held[i] = 1; SdGroupAns(seed, kSdTable[g->tab], map, g->owner, g->n, g->h, g->y, EL_CL_BOSS - cb, EL_BS_MAX - near_, EL_CL_ADDS - ca, &kSdNat[g->nat], g->nn, &g_sd_pool[g->owner * 2], no, nno, (nrc + 3) * 100 <= SdRc(seed) * (nall + 9) ? SdSig(seed) : 0, by, &out[i]);   // at most a third (the master world: SD_RC_MAS) of the enemies of a map come by a recipe or a garrison, as in the live rules (elite.h ElRcMay)
         if (!base) for (int k = 0; k < 2; ++k) if (out[i].na[k] > ElFieldRoom(of)) { out[i].na[k] = (uint8_t)ElFieldRoom(of); out[i].nl[k] = 0; }   // one place, one allowance (EL_FA_MAX)
         if (dupB) out[i].nb = 0; if (dupA) out[i].na[0] = out[i].na[1] = out[i].plan[0] = out[i].plan[1] = out[i].sig[0] = out[i].sig[1] = out[i].nl[0] = out[i].nl[1] = 0;
-        const int q = kSdGroup[i].h > 0; nall += out[i].na[q]; if (out[i].plan[q] == PL_SIG || out[i].plan[q] == PL_GARR) nrc += out[i].na[q]; }
+        const int q = kSdGroup[i].h > 0; nall += out[i].na[q]; if (out[i].plan[q] == PL_SIG || out[i].plan[q] == PL_GARR) { nrc += out[i].na[q]; ++by[out[i].sig[q]]; } }
     return 1;
 }
 // no DLC: a fixed enemy of the base game for one that does not load, the same for everybody without it
