@@ -125,6 +125,7 @@ $env:QG_BUILD_NOWAIT = '1'            # see the env var table in section 4
 | CombatFlow | `mod\combatflow\build.bat` | zig | `build\Nioh3CombatFlow.dll` | `Mods\CombatFlow\Nioh3CombatFlow.dll` |
 | ArtsProficiency | `mod\artsproficiency\build.bat` | zig | `build\Nioh3ArtsProficiency.dll` | `Mods\ArtsProficiency\Nioh3ArtsProficiency.dll` |
 | CombatColors | `mod\combatcolors\build.bat` | zig | `build\Nioh3CombatColors.dll` | `Mods\CombatColors\Nioh3CombatColors.dll` |
+| SoftLock | `mod\softlock\build.bat` | zig | `build\Nioh3SoftLock.dll` | `Mods\SoftLock\Nioh3SoftLock.dll` |
 | HeavierMovement | `mod\heaviermove\build.bat` | zig | `build\Nioh3HeavierMovement.dll` | `Mods\HeavierMovement\Nioh3HeavierMovement.dll` |
 | Training | `mod\Nioh3Training\build.bat` | zig | `Nioh3Training.asi` | `Mods\Training\Nioh3Training.dll` |
 | CamKi | `mod\Nioh3CamKiProbe\build.bat` | MSVC | `bin\Mods\CamKi\Nioh3CamKiProbe.dll` | `Mods\CamKi\Nioh3CamKiProbe.dll` |

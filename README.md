@@ -56,6 +56,11 @@ toggles, frame meter and Ki / I-frame ring meter, practice stats, boss vitals an
 the way down of your jumps, two more make air attacks and long falls drop faster; jump height and enemies stay the game's own. "Animation speed" plays
 everything you do slower or faster (50 - 150 %), "Turn speed" turns you faster while you run, walk or steer in the air, "Turn speed in attacks" at the start of an attack, "Hit stop" sets the short freeze of the few moves that have one, such as Deflect (0 - 200 %). All start at the game's own value. Never active online; the jump, fall and turn sliders also not while transformed.
 
+**Nioh3SoftLock** ([`mod/softlock/`](mod/softlock/)): without lock-on, your attacks and martial arts turn to the enemy the stick points at, in the way of Ninja
+Gaiden 1 to 3; stick let go they stay on the one your string is on, and a flick takes the next hit to somebody else. "Forward + button" is toward that enemy, as it is
+while locked on. "Reach" sets how far an attack may carry you to somebody just out of reach (0 - 200 cm), "Turn frames" how fast you face him. The game's option to lock on after a hit does nothing meanwhile. The lock-on button, dodges, guard, bow
+and guns stay the game's own. Items, talismans, ninjutsu and Guardian Spirit skills are aimed, but never carried. Never active online.
+
 Each mod works on its own; together they share one `dinput8.dll` loader and one menu.
 
 **Do not install these mods together with Lyall's Nioh3Fix.** Both patch the same engine code (frame timing and menu
