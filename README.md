@@ -43,12 +43,12 @@ Everything is in the one download. Turn on what you want in Mod Forge or in the 
 
 | Mod | What it does | Note |
 |---|---|---|
-| **Boss Practice** | Train against a boss: pick its moves, freeze the fight, step frame by frame, start again at once. | |
+| **Training** | Practice lab, boss and enemy summons, move picker, freeze & frame-step, start again at once. | |
 | **Boss Rush** | Fight one boss, or a run of bosses back to back, with difficulties and best times. | |
 | **Roguelike** | Clear room after room until you die, or play a Boss run with a card after each boss. | New |
 | **Combo Trials** | Record a combo, play it back step by step and share it as a small file. | New |
 | **Carnage Select** | Start Battlefield of Carnage at the floor you want. Needs DLC 2. | |
-| **Enemy AI** | Enemies that fight as a group, flank you and punish openings. | New, Off |
+| **Enemy Encounters** | Enemies that fight as a group, flank you and punish openings, with extra enemies and ambushes. | New, Off |
 | **Jumpscare** | A small chance that a pack of bosses appears around you. | Off |
 
 ### Combat
@@ -76,9 +76,9 @@ Everything is in the one download. Turn on what you want in Mod Forge or in the 
 |---|---|---|
 | **Outfits** | Change your outfit mods inside the game, whole or piece by piece. On Linux not tested in the game yet. | |
 | **Combat Colors** | Your own colours for slashes, Ki Pulse, martial arts and other effects. | New, Off |
-| **Color Filters** | Colour, tone, warmth and sharpness of the picture. | |
-| **Weather and Time of Day** | Choose the weather and the time of day. | Off |
-| **Camera** | Distance, angle, field of view and how hard lock-on turns the camera. | |
+| **Color Filters & Look** | Colour grading, tone, warmth and sharpness presets. | |
+| **Weather & Time of Day** | Choose the weather and the time of day. | Off |
+| **Camera Customization** | Distance, angle, field of view, floor margin and how hard lock-on turns the camera. | |
 | **Hide HUD** | Hide the whole game HUD or single parts. Part of the mod menu. | Off |
 | **Particle Reducer** | Fewer sparks, embers and smoke, so you see the fight better. | Off |
 
@@ -94,10 +94,10 @@ Everything is in the one download. Turn on what you want in Mod Forge or in the 
 
 | Mod | What it does | Note |
 |---|---|---|
-| **Engine Fix** | Keeps the game at real speed when your processor can't hold the frame rate, and cuts wasted processor work. | |
-| **Fast Loading** | Shorter loads on Linux and handhelds. Windows load times stay about the same. | |
-| **Frame Pacing** | Settings for even frames and the 120 fps mode. | |
-| **Shader Optimizer** | Settings that trade picture quality for speed. | Off |
+| **Nioh 3 Engine Fix** | Keeps the game at real speed when your processor can't hold the frame rate, and cuts wasted processor work. | |
+| **Fast Loading & Asset Streaming** | Shorter loads on Linux and handhelds. Windows load times stay about the same. | |
+| **Frame Pacing & 120 FPS** | Settings for even frames and the 120 fps mode. | |
+| **Shader Optimizer & VRS** | Variable Rate Shading (VRS) and settings that trade picture quality for speed. | Off |
 
 **What to expect:** more fps on some PCs and none on others. It depends on whether your processor or your graphics card is the limit. On a ROG Ally X (Linux, Proton), one of the loading fixes took the same load from 96.0 to 47.3 seconds, and from 98.9 to 50.1 in a second test. Both were done with an older version and not repeated on a current one. All results, also the bad ones: [benchmarks](docs/BENCHMARKS.md), [performance changes](docs/PERFORMANCE_CHANGES.md) and [the Nioh 3 performance guide](docs/NIOH_3_PERFORMANCE.md).
 
@@ -107,14 +107,14 @@ Everything is in the one download. Turn on what you want in Mod Forge or in the 
 |---|---|---|
 | **Mod menu** | All mods in one menu inside the game, for keyboard and controller. | |
 | **Reports** | Send us a problem from the menu. Nothing is sent until you turn on "Share data". | Off |
-| **Diagnostics** | Writes down details when the game freezes or crashes, for your report. | |
+| **Performance & Freeze Diagnostics** | Writes down details when the game freezes or crashes, for your report. | |
 | **Boss Insert** | For modders: puts a boss into a mission. | Off |
 
 ## Compatibility
 
 | | |
 |---|---|
-| **Game** | Nioh 3 on Steam, version **3.00.02** (DLC 2). Our code search is also tested on the files of 3.00.01 and 2.02. A feature that doesn't find its place in another version stays off. |
+| **Game** | Nioh 3 on Steam, version **3.01.01** (DLC 2). Our code search is also tested on the files of 3.00.02, 3.00.01 and 2.02. A feature that doesn't find its place in another version stays off. |
 | **Windows** | Tested on two PCs with AMD processors and AMD graphics cards. |
 | **Linux** | Tested on a ROG Ally X (Bazzite, Proton). Steam Deck: should work, not tested by us. |
 | **NVIDIA, Intel** | Not measured by us. See the [hardware from player reports](docs/NIOH_3_PERFORMANCE.md#hardware-from-player-reports). |
