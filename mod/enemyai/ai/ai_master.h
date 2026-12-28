@@ -30,7 +30,7 @@ static void AiMasterApply(int on) {
         on ? "ON: features as configured" : "OFF: stock behaviour, no spawns",
         g_ga_enable, g_rx_enable, g_sq_enable, g_pr_on, g_da_on, g_st_on, g_el_camps, g_el_pockets, g_bx_on, g_kr_enable, g_rpn_on, g_sw_on, g_mg_on);
 }
-static int AiMasterRead(const char* ini) { return GetPrivateProfileIntA("AiMaster", "Enable", 0, ini) != 0; }
+static int AiMasterRead(const char* ini) { return GetPrivateProfileIntA("AiMaster", "Enable", 1, ini) != 0; }
 // The other rows of the page, live too. A row that did not change touches nothing, so a feature a fault turned off stays off.
 static AiChoice g_ch = {AI_NORMAL, 1, 1, 1}, g_ch_new; static AiNums g_ch_base;
 static AiChoice AiChoiceRead(const char* ini) {

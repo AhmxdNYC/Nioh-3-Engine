@@ -58,8 +58,8 @@ static volatile LONG g_ew_ini_on, g_ew_ini_ctrl, g_ew_ini_fla = 1;
 
 static void CfIniRead(const char* ini) {
     // [Cancel]
-    const LONG cm = (LONG)CnMask(GetPrivateProfileIntA("Cancel", "Dodge", 1, ini) != 0,
-                                 GetPrivateProfileIntA("Cancel", "Mist", 1, ini) != 0,
+    const LONG cm = (LONG)CnMask(GetPrivateProfileIntA("Cancel", "Dodge", 0, ini) != 0,
+                                 GetPrivateProfileIntA("Cancel", "Mist", 0, ini) != 0,
                                  GetPrivateProfileIntA("Cancel", "Block", 0, ini) != 0);
     InterlockedExchange(&g_cn_mask, cm);
 
