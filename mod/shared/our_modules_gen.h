@@ -43,6 +43,7 @@ inline constexpr const wchar_t* kDlls[] = {
     L"Nioh3Roguelike",
     L"Nioh3Saves",
     L"Nioh3SkipLoadPrompt",
+    L"Nioh3SoftLock",
     L"Nioh3SoulCores",
     L"Nioh3Streaming",
     L"Nioh3StyleMeter",

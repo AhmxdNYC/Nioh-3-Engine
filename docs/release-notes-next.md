@@ -23,6 +23,8 @@ Nothing here is published. `*` = in the code and tested outside the game, but no
 - **Heavier Movement** (new mod): jumps and air attacks take less time, jump height stays the same; long falls and the double jump too.\*
   Four sliders, all at 0 = the game's own.
   Only you, not online, not while transformed.
+- **Soft Lock** (new mod): without lock-on, your attacks go to the enemy the stick points at, and a flick between two hits goes on to somebody else.\*
+  "Forward + button" martial arts are toward that enemy too. Reach, range and turn speed have sliders. Only you, not online, not while locked on.
 - **Combat Flow** (new mod, takes the place of Extra Weapons):\*
   - Cancel: break off your attacks at any time with a dodge, Mist or a block. Each has its own switch, and all start off. F1 pauses it. Only
     you, not enemies. If you have the other Cancel mod (`cancel.asi`), turn one of the two off.

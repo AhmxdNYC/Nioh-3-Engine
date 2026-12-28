@@ -34,6 +34,7 @@ static const ModSpec kMods[] = {
     {L"CombatFlow", L"Mods\\CombatFlow\\Nioh3CombatFlow.dll"},
     {L"ArtsProficiency", L"Mods\\ArtsProficiency\\Nioh3ArtsProficiency.dll"},
     {L"CombatColors", L"Mods\\CombatColors\\Nioh3CombatColors.dll"},
+    {L"SoftLock", L"Mods\\SoftLock\\Nioh3SoftLock.dll"},
     {L"HeavierMovement", L"Mods\\HeavierMovement\\Nioh3HeavierMovement.dll"},
     {L"Training", L"Mods\\Training\\Nioh3Training.dll"},
     {L"CamKi", L"Mods\\CamKi\\Nioh3CamKiProbe.dll"},

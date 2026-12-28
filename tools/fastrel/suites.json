@@ -27,6 +27,7 @@
   "anybuild:attacknames:an_patterns_test": {"reads": ["attacknames"], "why": "it tests how Attack Names finds its places in the game, and that did not change"},
   "anybuild:combotrials:ct_patterns_test": {"reads": ["Nioh3Training", "combotrials"], "why": "it tests how Combo Trials finds its places in the game, and that did not change"},
   "anybuild:heaviermove:hm_patterns_test": {"reads": ["heaviermove"], "why": "it tests how Heavier Movement finds its places in the game, and that did not change"},
+  "anybuild:softlock:sl_patterns_test": {"reads": ["softlock"], "why": "it tests how Soft Lock finds its places in the game, and that did not change"},
   "anybuild:combatflow:cn_patterns_test": {"reads": ["combatflow"], "why": "it tests how Combat Flow finds its places in the game, and that did not change"},
   "anybuild:combatflow:wd_patterns_test": {"reads": ["combatflow"], "why": "it tests how Combat Flow finds its places in the game, and that did not change"},
   "anybuild:tools/testkit:patterns": {"reads": [], "why": "it tests how the test kit finds its places in the game, and that did not change"},
@@ -373,6 +374,19 @@
    ],
    "always": true,
    "in_build_of": "heaviermove",
+   "pattern": true,
+   "est": 10
+  },
+  {
+   "id": "anybuild:softlock:sl_patterns_test",
+   "protects": "Soft Lock finds the places where the game turns an attack and reads a direction with a button, on every game version there is a dump of.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/softlock/tests/sl_patterns_test.py"
+   ],
+   "always": true,
+   "in_build_of": "softlock",
    "pattern": true,
    "est": 10
   },
@@ -2580,6 +2594,26 @@
     "mod/shared/tests/"
    ],
    "module": "heaviermove",
+   "pattern": true,
+   "est": 45
+  },
+  {
+   "id": "SoftLock:run_code_ready",
+   "protects": "Soft Lock starts only when the game has unpacked all of its code, so nothing it needs is lost for the session, and a missing check spot does not hold it up.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/softlock/tests/run_code_ready.py"
+   ],
+   "watch": [
+    "mod/shared/code_ready.h",
+    "mod/common/code_wait.h",
+    "mod/common/gamerva.h",
+    "mod/common/rvas_gen.h",
+    "mod/shared/code_settle.h",
+    "mod/shared/tests/"
+   ],
+   "module": "softlock",
    "pattern": true,
    "est": 45
   },

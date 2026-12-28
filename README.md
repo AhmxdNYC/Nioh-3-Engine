@@ -32,6 +32,36 @@ Mod Forge comes with the download and opens after the installation. It is the sa
 - **Updates.** Looks for new versions and installs them when you say so.
 - **Uninstall.** Removes the mods and lists first what goes and what stays.
 
+**Nioh3AttackNames** ([`mod/attacknames/`](mod/attacknames/)): a live list of your attacks by name on the game picture
+(Shift + O, off by default). By Zack7214; basic move names from Bonhomme's Nioh 3 Skill Mod, used with his permission.
+
+**Nioh3HeavierMovement** ([`mod/heaviermove/`](mod/heaviermove/)): less floaty movement. Two sliders shorten the way up and
+the way down of your jumps, two more make air attacks and long falls drop faster; jump height and enemies stay the game's own. "Animation speed" plays
+everything you do slower or faster (50 - 150 %), "Turn speed" turns you faster while you run, walk or steer in the air, "Turn speed in attacks" at the start of an attack, "Hit stop" sets the short freeze of the few moves that have one, such as Deflect (0 - 200 %). All start at the game's own value. Never active online; the jump, fall and turn sliders also not while transformed.
+
+**Nioh3SoftLock** ([`mod/softlock/`](mod/softlock/)): without lock-on, your attacks and martial arts turn to the enemy the stick points at, in the way of Ninja
+Gaiden 1 to 3; stick let go they stay on the one your string is on, and a flick takes the next hit to somebody else. "Forward + button" is toward that enemy, as it is
+while locked on. "Reach" sets how far an attack may carry you to somebody just out of reach (0 - 200 cm), "Turn frames" how fast you face him. The game's option to lock on after a hit does nothing meanwhile. The lock-on button, dodges, guard, bow
+and guns stay the game's own. Items, talismans, ninjutsu and Guardian Spirit skills are aimed, but never carried. Never active online.
+
+Each mod works on its own; together they share one `dinput8.dll` loader and one menu.
+
+**Do not install these mods together with Lyall's Nioh3Fix.** Both patch the same engine code (frame timing and menu
+input), and the combination is not supported.
+
+## What it looks like
+
+![Nioh 3 with the mod menu, frame meter and overlays](docs/screenshots/in-game-overlays-and-menu.jpg)
+
+A live capture from the 1.7.86 build (Windows, 2560x1440, 120 fps): the in-game **mod menu** open on *Display > Game HUD*
+(right; every part of the game HUD has its own hide switch plus a master switch, here the whole HUD is hidden), the
+**FPS / frame-time overlay** (top left: FPS, frame generation state, frame time, game speed factor), the **controller
+display** (faint Xbox-style pad, top left), the **input display** (frame counts and pressed buttons, left), and the Training
+**frame meter** (bottom: PLAYER and I-FR rows with startup / active / recovery frames and the colour legend).
+
+### More of the mod menu
+
+| | |
 | Hotkeys | Outfits |
 |---|---|
 | ![Mod Forge hotkeys page: every Nioh 3 mod shortcut with a button to change it](docs/images/mod-forge-hotkeys.png) | ![Mod Forge outfits: drop Nioh 3, Nioh 2 or Nioh 1 outfit mods here](docs/images/mod-forge-outfits.png) |
