@@ -24,6 +24,11 @@ int main(void) {
     { int bad = 0; for (int fh = 8; fh <= 45; ++fh) { float fr = 0; while (!SpAfterNow(1, fr, fh)) fr += 1; const float at = fr + 48 + fh * 61.0f / 60; bad += at < 124 || at > 128; } CK(!bad); }
     CK(SpReach(377, 8, 396) && !SpReach(377, 8, 486) && !SpReach(297, 8, 356) && SpReach(0, 0, 240) && !SpReach(0, 0, 300));   // what fell short on 2026-12-25
     CK(SpFits(555, 8, 600) && !SpFits(555, 2, 600) && !SpFits(555, 8, 380) && !SpFits(300, 8, 400));
+    // the leap: before the contact hit, or before the blow; the carry is over in time and never tears him along
+    CK(SpLeapNow(0, 0) && SpLeapNow(0, 20) && !SpLeapNow(0, 26) && !SpLeapNow(1, 0) && !SpLeapBlow(0, 40) && !SpLeapBlow(1, 10) && SpLeapBlow(1, 30) && !SpLeapBlow(1, 48)); CK(!SpBack(1, 69) && SpBack(1, 72) && !SpBack(0, 47) && SpBack(1, 200));
+    CK(SpLeapPct(50, 100, 0) == 50 && SpLeapPct(50, 100, 1) == 100 && SpMost(1) == 2 && SpMost(3) == 3 && SpMost(6) == 4);
+    for (int fps = 30; fps <= 120; fps *= 2) for (int all = 150; all <= 420; all += 90) { float left = 360; int ms = 0; const int dt = 1000 / fps; while (ms < all) { const float s = SpCarry(left, ms, all, dt); CK(s >= 0 && s <= 28.0f * (float)dt / 16.7f + .01f); left -= s; ms += dt; } CK(all < 230 || left < 5); } CK(SpCarry(100, 400, 400, 16) == 0 && SpCarry(0, 0, 400, 16) == 0);
+    CK(SP_OUT_CM > 490 + 50 && SP_IN_CM > 490);   // the furthest hit of the logs
     CK(SpChance(55, 20, 0) == 55 && SpChance(55, 20, 1) == 75 && SpChance(55, 20, 5) == 95 && SpChance(0, 20, 5) == 0);
     printf(fails ? "spin_punish_test: %d FAILED\n" : "spin_punish_test: OK\n", fails); return fails != 0;
 }

@@ -4,7 +4,9 @@
 enum { PQ_N = 48, PQ_HOLD = 120 };   // 120 of the AI's sixtieths: two seconds after the last top-up the game's own rules are back
 static int g_pq_enable = 1, g_pq_hold = 25000, g_pq_near_on = 1, g_pq_hear_on = 1, g_pq_ready; static float g_pq_range = 4500.0f, g_pq_home = 7000.0f, g_pq_reach = 1200.0f;
 static uint32_t g_pq_keep, g_pq_off, g_pq_ret, g_pq_row, g_pq_st, g_pq_stbit;   // offsets, read from the game's code
-typedef struct { uint64_t c, who, seen, began, near_, hear, noT; PqHold h; int boss, looks, no; } PqMem;   // near_: the last look at which you ran past him, looks: how many; no, noT: the game did not take it
+#define PQ_SCROLL 2000.0f
+#define PQ_ACTIVE 15000u   // cm: in a battle scroll the game must not put away who follows you (character +8D8, his own range; 0 = the general one, 48 to 87 m)
+typedef struct { uint32_t own; int far_; uint64_t c, who, seen, began, near_, hear, noT; PqHold h; int boss, looks, no; } PqMem;   // near_: the last look at which you ran past him, looks: how many; no, noT: the game did not take it
 static PqMem g_pq_m[PQ_N]; static volatile LONG64 g_pq_sel[PQ_N]; static LONG g_pq_n[6]; static LONG g_pq_nnear, g_pq_nhear;
 static float (*o_pq_terr)(uint64_t sel);
 static float h_pq_terr(uint64_t sel) { const float r = o_pq_terr(sel); if (r > 0 && g_pq_enable) for (int i = 0; i < PQ_N; ++i) if ((uint64_t)g_pq_sel[i] == sel) return PqTerritory(r); return r; }
@@ -18,7 +20,7 @@ static void PqInstall(void) {
     if (P[5].hits != 1 && P[6].hits == 1) { P[5].hits = 1; P[5].at = (const uint8_t*)AiRel(P[6].at + 16); }
     if (P[5].hits == 1) { static const uint8_t s[14] = {0x40, 0x53, 0x48, 0x83, 0xEC, 0x30, 0x48, 0x8B, 0xD9, 0x0F, 0x29, 0x74, 0x24, 0x20}; AI_HOOK(o_pq_terr, P[5].at, s, 9, h_pq_terr, "PURSUIT his territory"); }
     if (!g_pq_row || !g_pq_st || !g_rx_wake) g_pq_near_on = g_pq_hear_on = 0;
-    g_pq_ready = 1; Log("PURSUIT on: once he fights you he stays on you for %d s without seeing you, up to %.0f m from you and %.0f m from where it began%s%s; notices you running past within %.0f m: %s, hears a fight beside him: %s", g_pq_hold / 1000, g_pq_range / 100.0f, g_pq_home / 100.0f, g_pq_ret ? "" : " (going home early: not found)", o_pq_terr ? "" : " (territory: not found)", g_pq_reach / 100.0f, g_pq_near_on ? "yes" : "no", g_pq_hear_on ? "yes" : "no"); }
+    g_pq_ready = 1; Log("PURSUIT in a battle scroll or a mission: whoever has noticed you never lets go"); Log("PURSUIT on: once he fights you he stays on you for %d s without seeing you, up to %.0f m from you and %.0f m from where it began%s%s; notices you running past within %.0f m: %s, hears a fight beside him: %s", g_pq_hold / 1000, g_pq_range / 100.0f, g_pq_home / 100.0f, g_pq_ret ? "" : " (going home early: not found)", o_pq_terr ? "" : " (territory: not found)", g_pq_reach / 100.0f, g_pq_near_on ? "yes" : "no", g_pq_hear_on ? "yes" : "no"); }
 static float PqStealth(uint64_t me) { uint64_t s = 0; uint32_t b = 0; float f = 1; if (!Rd64(me + 0x3A0, &s) || !s || !GameRead32(s + g_pq_stbit, &b) || !RxRdF(s + g_pq_st, &f)) return 0; return (b >> 15 & 1) || !(f >= 0 && f < 100) ? 0 : f; }
 static int PqShrine(const float* pp) { const int m = g_ab.map; for (int i = 0; i < AB_NKEEP; ++i) if (kAbKeep[i].r == 35 && kAbKeep[i].map == m && hypotf(kAbKeep[i].x * 10.0f - pp[0], kAbKeep[i].z * 10.0f - pp[2]) < 1500.0f) return 1; return 0; }
 static int PqClear(const float* a, const float* b) { return !g_sc_fn || ScClear(ScGameRay, a[0], a[1] + 150.0f, a[2], b[0], b[1] + 120.0f, b[2]); }   // eye to chest, both ways
@@ -26,7 +28,8 @@ static uint64_t PqSel(uint64_t c, uint64_t* br) { uint64_t s = 0; *br = RxBrain(
 static __attribute__((noinline)) void PqTick(void) {
     static ULONGLONG last; const ULONGLONG now = GetTickCount64(); if (now - last < 250) return; last = now; const uint64_t me = PlayerChar(); float pp[4];
     if (!g_pq_enable || !g_pq_ready || !g_am_state || !me || !PlayerPos(pp) || AiLoading()) { for (int i = 0; i < PQ_N; ++i) g_pq_sel[i] = 0; memset(g_pq_m, 0, sizeof g_pq_m); return; }
-    uint64_t list[RX_LIST_GUARD]; const int cnt = RxNear(list, RX_LIST_GUARD, me, 6000); const DWORD now32 = (DWORD)now; static uint8_t used[PQ_N]; memset(used, 0, sizeof used); const int safe = PqShrine(pp); const float speed = hypotf(g_el_vel[0], g_el_vel[1]), hide = g_pq_st ? PqStealth(me) : 0;
+    uint64_t list[RX_LIST_GUARD]; const int scroll = g_ps_known && (uint32_t)g_ps_place && !ElNoAddMode() && !AiSession(), cnt = RxNear(list, RX_LIST_GUARD, me, scroll ? 14000 : 6000); const DWORD now32 = (DWORD)now; static uint8_t used[PQ_N]; memset(used, 0, sizeof used); const int safe = PqShrine(pp); const float speed = hypotf(g_el_vel[0], g_el_vel[1]), hide = g_pq_st ? PqStealth(me) : 0;
+    uint64_t hp0 = 1, hp1 = 0; const int gone = PlayerHp(&hp0, &hp1) && !hp0; const float reach = scroll && g_pq_reach > 0 ? PQ_SCROLL : g_pq_reach;   // he runs past whole groups in there: they notice him from further away
     struct { int s; uint64_t c, sel, br; float p[3], d; int aware; } e[PQ_N]; int n = 0, fighting = 0, woke = 0;
     for (int i = 0; i < cnt && n < PQ_N; ++i) { const uint64_t c = list[i], who = ActorWho(c); if (!RxAliveEnemy(c, me)) continue; int s = -1, old = -1;
         for (int k = 0; k < PQ_N; ++k) { if (g_pq_m[k].c == c && g_pq_m[k].who == who) s = k; else if (old < 0 && now - g_pq_m[k].seen > 1500) old = k; }
@@ -35,6 +38,9 @@ static __attribute__((noinline)) void PqTick(void) {
         uint64_t br; const uint64_t sel = PqSel(c, &br); uint32_t off = 1; if (m->boss || !sel || !GameRead32(sel + g_pq_off, &off) || (int)off > 0 || (g_rx_entering && g_rx_entering(c))) { g_pq_sel[s] = 0; m->h.on = 0; continue; }   // he is made to forget you (he fled, a crucible you left): that wins
         __typeof__(e[0])* q = &e[n]; q->s = s; q->c = c; q->sel = sel; q->br = br; if (!RxRdF(c + 0x110, &q->p[0]) || !RxRdF(c + 0x114, &q->p[1]) || !RxRdF(c + 0x118, &q->p[2])) continue; q->d = sqrtf(ScD2(q->p, pp)); q->aware = RxAwareRead(c) == 1; ++n;
         m->h.wave = 0; for (int k = 0; k < g_ws.nm && g_ws.on; ++k) m->h.wave |= g_ws.m[k].st == 1 && g_ws.m[k].c == c;
+        // a battle scroll: he never lets go. Did the game take you out of his mind all the same, he is told again
+        m->h.always = scroll; if (scroll && m->h.on && !q->aware && !gone) q->aware = RxWake(c) != 0;
+        if (scroll && m->h.on && !m->far_ && RxRd32(c + 0x8D8, &m->own) && m->own < PQ_ACTIVE) { m->far_ = 1; __try { *(volatile uint32_t*)(c + 0x8D8) = PQ_ACTIVE; } __except (EXCEPTION_EXECUTE_HANDLER) { m->far_ = 0; } }
         const int was = m->h.on, r = PqStep(&m->h, now, q->aware, q->aware && q->d < g_pq_range && PqClear(q->p, pp), q->d, q->p[0], q->p[2], safe, g_pq_hold, g_pq_range, g_pq_home);
         if (r == PQ_ON) { if (!was) { m->began = now; ++g_pq_n[PQ_ON]; } InterlockedExchange64(&g_pq_sel[s], (LONG64)sel); volatile int* const keep = (volatile int*)(sel + g_pq_keep); if (*keep < PQ_HOLD) *keep = PQ_HOLD; if (g_pq_ret) *(volatile int*)(br + g_pq_ret) = 0; if (q->d < 2000.0f) ++fighting; }
         else { g_pq_sel[s] = 0; if (was) { ++g_pq_n[r]; static int nl; if (nl < 300) { ++nl; static const char* const w[6] = {"he forgot you", "", "he has not seen you for too long", "you are too far away", "too far from where it began", "you are at a shrine"}; Log("PURSUIT enemy %p lets go after %.0f s, %.0f m from you: %s", (void*)c, (double)(now - m->began) / 1000.0, q->d / 100.0f, w[r]); } } }
@@ -42,9 +48,9 @@ static __attribute__((noinline)) void PqTick(void) {
     for (int k = 0; k < PQ_N; ++k) if (!used[k]) { g_pq_sel[k] = 0; if (now - g_pq_m[k].seen > 1500) g_pq_m[k].c = 0; }
     // you are dead: they forget you, and nobody is to notice you any more (log of 2026-12-24: 8 calls after each death)
     static ULONGLONG heard; { uint64_t cur = 1, max = 0; if (PlayerHp(&cur, &max) && !cur) return; }
-    for (int i = 0; i < n && !woke && !safe; ++i) { PqMem* m = &g_pq_m[e[i].s]; uint32_t row = 0xFF; if (e[i].aware) { m->no = 0; continue; } if ((m->no && now - m->noT < (m->no >= 3 ? 30000u : 700u)) || e[i].d > 1800.0f || !(g_pq_near_on || g_pq_hear_on) || !GameRead32(e[i].br + g_pq_row, &row) || !PqOrdinary(row)) continue; float fx = 0, fz = 0; if (!RxRdF(e[i].c + 0x140, &fx) || !RxRdF(e[i].c + 0x148, &fz)) continue;
+    for (int i = 0; i < n && !woke && !safe; ++i) { PqMem* m = &g_pq_m[e[i].s]; uint32_t row = 0xFF; if (e[i].aware) { m->no = 0; continue; } if ((m->no && now - m->noT < (m->no >= 3 ? 30000u : 700u)) || e[i].d > (scroll ? 2200.0f : 1800.0f) || !(g_pq_near_on || g_pq_hear_on) || !GameRead32(e[i].br + g_pq_row, &row) || !PqOrdinary(row)) continue; float fx = 0, fz = 0; if (!RxRdF(e[i].c + 0x140, &fx) || !RxRdF(e[i].c + 0x148, &fz)) continue;
         const float dx = pp[0] - e[i].p[0], dz = pp[2] - e[i].p[2], off = fabsf(remainderf(atan2f(dx, dz) - atan2f(fx, fz), 6.2831853f)) * 57.29578f; int why = 0;
-        if (g_pq_near_on && PqNear(hypotf(dx, dz), pp[1] - e[i].p[1], off, speed, hide, g_pq_reach) && PqClear(e[i].p, pp)) { m->looks = now - m->near_ <= 600 ? m->looks + 1 : 1; m->near_ = now; if (m->looks >= 3) why = 1; }   // three looks; one that failed in between (a post, a hanging frame, you turn) does not start it anew
+        if (g_pq_near_on && PqNear(hypotf(dx, dz), pp[1] - e[i].p[1], off, speed, hide, reach) && PqClear(e[i].p, pp)) { m->looks = now - m->near_ <= 600 ? m->looks + 1 : 1; m->near_ = now; if (m->looks >= (scroll ? 2 : 3)) why = 1; }   // three looks; one that failed in between (a post, a hanging frame, you turn) does not start it anew
         if (!why && g_pq_hear_on && hide > 0) { int f = -1; for (int k = 0; k < n && f < 0; ++k) { const PqMem* q = &g_pq_m[e[k].s]; if (k != i && q->h.on && e[k].aware && e[k].d <= PQ_FIGHT && PqHears(hypotf(e[k].p[0] - e[i].p[0], e[k].p[2] - e[i].p[2]), e[k].p[1] - e[i].p[1], e[i].d, (int)(now - q->began), fighting) && PqClear(e[k].p, e[i].p)) f = k; }
             if (f < 0) m->hear = 0; else if (!m->hear) m->hear = now + 500 + (e[i].c >> 6) % 1500; else if (now >= m->hear && now - heard >= 600) { why = 2; heard = now; } }
         if (!why) continue; m->near_ = m->hear = 0; m->looks = 0; const int ok = RxWake(e[i].c);

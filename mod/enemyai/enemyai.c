@@ -34,6 +34,7 @@
 // boss list (boss_list: the Bosses tool's native / summoned / registered bosses with names). AttackRecoveryPct is the Combat tool's
 // decide-frame hook (one copy, hook_claim'ed there): this mod sends its base % and scope (decide_install).
 static const Nioh3CoreApi* g_ea_core;
+#define EA_COMBAT_MIN 9u   // the oldest Combat tool that has everything used here; not N3_COMBAT_VERSION, or a tool of last week would switch the settings off
 static const N3CombatApi* volatile g_ea_cb;
 static volatile LONG g_ea_cb_miss, g_ea_rec_asked, g_ea_rec_pct = 100;
 static char g_ea_self[MAX_PATH];  // this DLL's folder (no trailing backslash)
@@ -47,13 +48,13 @@ static const N3CombatApi* EaCombat(void) {
         c = get ? get(NIOH3_CORE_API_VERSION) : NULL;
         if (NIOH3_CORE_HAS_V4(c)) g_ea_core = c; else c = NULL;
     }
-    if (c && c->svc_get) { uint32_t sz = 0; t = (const N3CombatApi*)c->svc_get(N3_COMBAT_SVC, N3_COMBAT_VERSION, &sz); if (t && sz < sizeof(N3CombatApi)) t = NULL; }
+    if (c && c->svc_get) { uint32_t sz = 0; t = (const N3CombatApi*)c->svc_get(N3_COMBAT_SVC, EA_COMBAT_MIN, &sz); if (t && sz < sizeof(N3CombatApi)) t = NULL; }
     if (!t) {
         HMODULE m = N3ModA("Nioh3Combat");
         const N3CombatApi* (*get)(void) = m ? (const N3CombatApi* (*)(void))GetProcAddress(m, "Nioh3Combat_GetApi") : NULL;
         t = get ? get() : NULL;
     }
-    if (!t || t->hdr.size < sizeof(N3CombatApi) || t->hdr.version < N3_COMBAT_VERSION || !t->decide_install || !t->boss_list) {
+    if (!t || t->hdr.size < sizeof(N3CombatApi) || t->hdr.version < EA_COMBAT_MIN || !t->decide_install || !t->boss_list) {
         if (!InterlockedExchange(&g_ea_cb_miss, 1)) Log("Nioh3EnemyAI: Combat tool not loaded (Mods\\Tools\\Combat): AttackRecoveryPct stays stock, boss scope has no boss list");
         return NULL;
     }

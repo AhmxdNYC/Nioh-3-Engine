@@ -1,14 +1,14 @@
-// ambush.h - AMBUSHES: the wave fights (wave_show.h) on empty ground of the open field (user 2026-12-23 15:32-16:30; DESIGN_VISION 9b). [Spawns] Ambushes, AmbushArmedPct, AmbushClearM,
-// AmbushApartM, AmbushMaxNear.
+// ambush.h - AMBUSHES: the wave fights (wave_show.h) on empty ground of the open field (user 2026-12-23 15:32-16:30; DESIGN_VISION 9b). [Spawns] Ambushes, AmbushArmedPct, AmbushEnemyM,
+// AmbushSpaceM, AmbushMax200 (new names since 2026-12-28, so that an old ini does not keep the old numbers).
 // By place, never by time: ambush_zones_gen.h lists places you can walk to. After every rest, death or warp a random AmbushArmedPct % of them is armed: a random choice that keeps
-// AmbushApartM between two zones and at most AmbushMaxNear within 200 m. The one that fired last is not taken again the next time. With a world code the choice and the
+// AmbushSpaceM between two zones and at most AmbushMax200 within 200 m. The one that fired last is not taken again the next time. With a world code the choice and the
 // fight of every zone come from the code, a new set after every rest (AbRoundSeed); with Persist Spawns they are the same all session (AbSeeded; user 2026-12-23 20:12: "ambushes should be included in seeds").
 // 60 m before an armed zone its fight is loaded, so that everybody stands there at once. Walk into it (20 m) and the fight starts at the first spot in it where
-//   - no living enemy is within AmbushClearM and nobody who has noticed you within 60 m. Only who lives counts: a camp you have cleared is ambush ground on your way back. If one lives when you come
+//   - no living enemy is within AmbushEnemyM and nobody who has noticed you within 60 m. Only who lives counts: a camp you have cleared is ambush ground on your way back. If one lives when you come
 //     in, the zone waits until you have left it once, so nothing pops up the moment you have killed a camp;
 //   - the ground does (ambush_site.h): level, no wall, hole or low roof over 12 m, no water. Tested around YOU, so on ground you really walked on;
 //   - you have moved: standing still never starts anything.
-// Never in a mission, battle scroll, Demon scroll, carnage, session, arena or base, nor within 35 m of a shrine or a lesser crucible, 45 m of an NPC (ours stand up to 15 m from you, so 30 m from him) or of
+// Never in a mission, battle scroll, Demon scroll, carnage, session, arena or base, nor within 22 m of a shrine, 25 m of a lesser crucible, 45 m of an NPC (ours stand up to 15 m from you, so 30 m from him) or of
 // a boss of the open field (all of that: AbForbid, asked again before every later wave) or 50 m of the place where you rested or arrived. One ambush at a time; all fights come once before one repeats.
 // Pure part: tests/ai/ambush_test.c.
 #pragma once
@@ -17,7 +17,7 @@
 #define AB_R 2000.0f       // cm: this close to the middle of a zone you are in it
 #define AB_NEAR200 20000.0f
 #define AB_NOTICED 6000.0f
-#define AB_ARRIVE 5000.0f  // cm from where a load put you or you rested
+#define AB_ARRIVE 3500.0f  // cm from where a load put you or you rested
 #define AB_AHEAD 6000.0f   // the fight of an armed zone this near is loaded
 enum { AB_OFF = 0, AB_ARMED = 1, AB_SPENT = 2, AB_ROOM = 3 };   // AB_ROOM: chosen, but a lone enemy near by is a trap (solo_tick.h); armed again when he turns out to be none
 static int AbMap(int world) { for (int i = 0; i < AB_NMAP; ++i) if (kAbMap[i].map == world) return i; return -1; }
@@ -41,7 +41,8 @@ static int AbNear(int m, const uint8_t* st, float x, float z, float r) {   // th
 static int AbAt(int m, const uint8_t* st, float x, float z) { return AbNear(m, st, x, z, AB_R); }   // the armed zone you stand in
 // The circles of the table, and how much of them counts (user 2026-12-24 21:32: "I would love it if we could squeeze more candidate spots in"): 62 % of his way that evening lay inside one. A camp of a base or an NPC 45 m
 // instead of 50 (ours stand up to 15 m in front of you: 30 m from him), a boss of the open field 45 instead of 60 (while he lives the rule about living enemies is there too), a lesser crucible 35 instead of 40, a shrine 35 as before
-static int AbKeepR(int r) { return r >= 45 ? 45 : r > 35 ? 35 : r; }
+// 2026-12-28 (user: "I think we are being too cautious with our ambush placements .. reduce the range from shrine/existing spawns"): base and boss 32 m, lesser crucible 25 m, shrine 22 m; an NPC 45 m as before
+static int AbKeepR(int r) { return r == 50 ? 45 : r >= 45 ? 32 : r > 35 ? 25 : 22; }
 static int AbKeep(int map, float x, float z) { for (int i = 0; i < AB_NKEEP; ++i) { if (kAbKeep[i].map != map) continue; const float dx = kAbKeep[i].x * 10.0f - x, dz = kAbKeep[i].z * 10.0f - z, r = AbKeepR(kAbKeep[i].r) * 100.0f; if (dx * dx + dz * dz < r * r) return kAbKeep[i].r; } return 0; }   
 // ambushes first (user 2026-12-23 21:34: "ambush spots are calculated as a priority .. and only after those .. the spawn adds for surrounding spawns .. low enough to facilitate ambushes"): is this
 // group within r of a zone that was armed after the last load or rest, fired or not?
@@ -75,13 +76,13 @@ static int AbNext(AbBag* b, const uint8_t* may, const uint8_t* fit, uint32_t (*r
         if (k >= 0) { b->used[k] = 1; b->last = k + 1; b->dry = so[k] & 4 ? WS_KAPPA_GAP : b->dry > 0 ? b->dry - 1 : 0; return k; } }
     return -1; }
 #ifndef RX_PURE_ONLY
-static int g_ab_on = 1, g_ab_pct = 100, g_ab_max = 10; static float g_ab_clear = 3500.0f, g_ab_apart = 5000.0f, g_ab_reach = 12000.0f, g_ab_thin = 4000.0f;
+static int g_ab_on = 1, g_ab_pct = 100, g_ab_max = 14; static float g_ab_clear = 2500.0f, g_ab_apart = 4000.0f, g_ab_reach = 12000.0f, g_ab_thin = 4000.0f;
 static struct { int map, last, zone, hold, dir, half; float a[3]; int arrived; uint8_t st[AB_NZ]; float in[3], c[3], tried[3], at[3], busy[3], fired[3]; int hasBusy, hasFired, hasTried, moves; AsSite s; ULONGLONG t; AbBag bag; int told, rest, pick, pickZone; uint64_t seed, code; unsigned round; int hasFrom; float from[3]; } g_ab = {.map = -2, .last = -1, .zone = -1, .pick = -1, .pickZone = -1};   // pick: the fight that comes next (kept until it is used); pickZone: for a seeded one, whose it is
 static int AbForbid(uint64_t me, const float* pp); static const char* AbWhy(int f); static int AbChoose(void); static int AbBusy(uint64_t me, const float* pp, float* dist, float clear, uint64_t skip);
 #include "solo_tick.h"
 static void AbLoadIni(const char* ini) {
-    g_ab_on = GetPrivateProfileIntA("Spawns", "Ambushes", 1, ini) != 0; g_ab_pct = EcClamp((int)GetPrivateProfileIntA("Spawns", "AmbushArmedPct", 100, ini), 0, 100); g_ab_max = EcClamp((int)GetPrivateProfileIntA("Spawns", "AmbushMaxNear", 10, ini), 1, 20);
-    g_ab_clear = 100.0f * (float)EcClamp((int)GetPrivateProfileIntA("Spawns", "AmbushClearM", 35, ini), 15, 100); g_ab_apart = 100.0f * (float)EcClamp((int)GetPrivateProfileIntA("Spawns", "AmbushApartM", 50, ini), 40, 500);
+    g_ab_on = GetPrivateProfileIntA("Spawns", "Ambushes", 1, ini) != 0; g_ab_pct = EcClamp((int)GetPrivateProfileIntA("Spawns", "AmbushArmedPct", 100, ini), 0, 100); g_ab_max = EcClamp((int)GetPrivateProfileIntA("Spawns", "AmbushMax200", 14, ini), 1, 40);
+    g_ab_clear = 100.0f * (float)EcClamp((int)GetPrivateProfileIntA("Spawns", "AmbushEnemyM", 25, ini), 15, 100); g_ab_apart = 100.0f * (float)EcClamp((int)GetPrivateProfileIntA("Spawns", "AmbushSpaceM", 40, ini), 25, 500);
     g_ab_reach = 100.0f * (float)EcClamp((int)GetPrivateProfileIntA("Spawns", "AmbushReachM", 120, ini), 20, 150); g_ab_thin = 100.0f * (float)EcClamp((int)GetPrivateProfileIntA("Spawns", "AmbushThinM", 40, ini), 0, 300);
     g_so_pct = EcClamp((int)GetPrivateProfileIntA("Spawns", "AmbushSoloPct", 70, ini), 0, 100); g_so_empty = EcClamp((int)GetPrivateProfileIntA("Spawns", "AmbushEmptyPct", 50, ini), 0, 100);
     CueLoadIni(ini); Log("AMBUSH %s: after every rest, death or warp %d%% of the zones are armed, %.0f m from living enemies, %.0f m apart, at most %d within 200 m; one can catch you up to %.0f m from its place; groups within %.0f m of one get at most one added enemy", g_ab_on ? "ON" : "off", g_ab_pct, g_ab_clear / 100, g_ab_apart / 100, g_ab_max, g_ab_reach / 100, g_ab_thin / 100);
@@ -102,7 +103,7 @@ static int AbNpc(uint64_t me, const float* pp) {
 // 0 = nothing speaks against it. Below 10: no ambush of ours belongs here at all, a running one ends. From 10 on: not at this spot
 static int AbForbid(uint64_t me, const float* pp) {
     const int w = CurWorld(); if (!g_ps_known || (uint32_t)g_ps_place) return 1; if (ElNoAddMode()) return 2; if (AiSession()) return 3; if (g_el_map2 != 1 && EL_INRIFT(pp[0], pp[2])) return 4;
-    if (GvArena(pp, 4000.0f, w) >= 0) return 10; const int k = AbKeep(w, pp[0], pp[2]); if (k) return 11; return AbNpc(me, pp) ? 12 : 0; }
+    if (GvArena(pp, 3000.0f, w) >= 0) return 10; const int k = AbKeep(w, pp[0], pp[2]); if (k) return 11; return AbNpc(me, pp) ? 12 : 0; }
 static const char* AbWhy(int f) { static const char* const s[13] = {"", "a mission or a battle scroll", "a Demon scroll or the Battlefield of Carnage", "a training session", "the Eternal Rift", "", "", "", "", "", "a boss arena", "a shrine, a base, a boss, a lesser crucible or an NPC's place", "an NPC"}; return s[f < 0 || f > 12 ? 0 : f]; }
 static void AbForget(void) { g_ab.zone = -1; g_ab.hold = g_ab.dir = g_ab.hasTried = 0; }
 static uint32_t AbRnd(void* p) { (void)p; return ElRnd(); }
@@ -116,7 +117,7 @@ static __attribute__((noinline)) int AbOwners(uint64_t me) {
             int used = 0; for (uint32_t d = 1; d <= 4 && !used; ++d) used = ActorByHandle(d << 28 | id) != 0; k += !used; }
     } __except (EXCEPTION_EXECUTE_HANDLER) { return k; }
     return k; }
-static uint64_t AbSeed(void) { static uint64_t ses; if (g_sd_on) { if (g_ab.code != g_sd_seed + 1) { g_ab.code = g_sd_seed + 1; g_ab.round = 0; } return AbRoundSeed(g_sd_seed, g_ps_on ? 0 : g_ab.round); } g_ab.code = 0; if (!g_ps_on) return 0; if (!ses) ses = SdNewSeed() | 1; return ses; }   // 0 = random every time
+static uint64_t AbSeed(void) { static uint64_t ses; if (g_sd_on) { if (g_ab.code != g_sd_seed + 1) { g_ab.code = g_sd_seed + 1; g_ab.round = 0; } return AbRoundSeed(g_sd_seed, 0); }   /* the same ambushes after every rest: 2026-12-28 ("only when they tick .. should they start getting random spawns on rests"); a new set each time until then */ g_ab.code = 0; if (!g_ps_on) return 0; if (!ses) ses = SdNewSeed() | 1; return ses; }   // 0 = random every time
 // how much a fight belongs to the place: the mean weight of its kinds there (region.h). So an ambush brings what lives in this stretch of land too
 static void AbFit(int z, uint8_t* fit) { const int s = z - AB_NZ; const float x = s >= 0 ? (float)kSoSpot[s].x : kAbZone[z][0] * 10.0f, zz = s >= 0 ? (float)kSoSpot[s].z : kAbZone[z][1] * 10.0f; uint8_t w[PL_NNAME]; uint64_t h[2]; SdRegion(ElRegionSeed(), CurWorld(), x, zz, w, h);
     for (int i = 0; i < WS_N; ++i) { int sum = 0, n = 0; for (int k = 0; k < WS_P; ++k) { const int t = kWs[i].p[k].n ? PlFind(kWs[i].p[k].chr) : -1; if (t < 0) continue; sum += w[kPlType[t].name] * (kPlType[t].fl & PL_F_DLC ? 3 : 1); ++n; }   /* DLC: as in the groups, user 2026-12-26 */  const int v = n ? sum / n : 1; fit[i] = (uint8_t)(v < 1 ? 1 : v > 255 ? 255 : v); } }
@@ -158,15 +159,16 @@ static void AbTick(void) {
         if (!g_ab.moves) return;   // whatever kept it from starting: it never starts while you stand still
         if (g_ab.hasTried && ScD2(pp, g_ab.tried) < (so >= 0 ? 250.0f * 250.0f : 500.0f * 500.0f)) return;   // standing around in it
         if (MrHold(now) || ScD2(pp, g_ab.in) < AB_ARRIVE * AB_ARRIVE) return;
-        if ((g_ab.hasFired && ScD2(pp, g_ab.fired) < 6000.0f * 6000.0f) || (so < 0 && g_ab.hasBusy && ScD2(pp, g_ab.busy) < 4000.0f * 4000.0f)) return;   // 60 m of road between two; 40 m from the last fight
+        if ((g_ab.hasFired && ScD2(pp, g_ab.fired) < 4000.0f * 4000.0f) || (so < 0 && g_ab.hasBusy && ScD2(pp, g_ab.busy) < 2500.0f * 2500.0f)) return;   // 40 m of road between two (60 until 2026-12-28); 25 m from the last fight
         { static int said; const int f = AbForbid(me, pp); if (f != said) { said = f; if (f) ElLog("AMBUSH zone %d: not here: %s", z, AbWhy(f)); } if (f) return; }
-        float d = 0; const int b = so >= 0 ? AbBusy(me, pp, &d, SO_CLEAR, g_so[so].c) : AbBusy(me, pp, &d, g_ab_clear, 0); if (so >= 0 && b) return; if (b == 1) { if (!g_ab.hasBusy || ScD2(pp, g_ab.busy) > 4000.0f * 4000.0f) ElLog("AMBUSH zone %d: a living enemy %.0f m away, %.0f m are needed -> not here", z, d, g_ab_clear / 100); g_ab.hasBusy = 1; memcpy(g_ab.busy, pp, 12); return; } if (b) return;
+        float d = 0; const int b = so >= 0 ? AbBusy(me, pp, &d, SO_CLEAR, g_so[so].c) : AbBusy(me, pp, &d, g_ab_clear, 0); if (so >= 0 && b) return; if (b == 1) { if (!g_ab.hasBusy || ScD2(pp, g_ab.busy) > 2500.0f * 2500.0f) ElLog("AMBUSH zone %d: a living enemy %.0f m away, %.0f m are needed -> not here", z, d, g_ab_clear / 100); g_ab.hasBusy = 1; memcpy(g_ab.busy, pp, 12); return; } if (b) return;
         float g; if (!g_sc_fn || !ScGround(ScGameRay, pp[0], pp[1], pp[2], &g) || fabsf(g - pp[1]) > 40.0f) return;   // in the air
         memcpy(g_ab.c, pp, 12); g_ab.c[1] = g; memset(&g_ab.s, 0, sizeof g_ab.s); g_ab.s.lo = 1e30f; g_ab.s.hi = -1e30f; g_ab.dir = 1; g_ab.half = 0; return; }
     // the ground around the spot, half a direction a frame (at most 0.4 ms)
     if (!g_ab.half) memcpy(g_ab.a, g_ab.c, 12); if (AsHalf(ScGameRay, g_ab.c, g_ab.dir - 1, g_ab.half, g_ab.a, &g_ab.s) && !g_ab.half) { g_ab.half = 1; return; } g_ab.half = 0;
     if (++g_ab.dir <= AS_DIRS && AsMay(&g_ab.s, g_ab.dir - 1)) return; const int all = g_ab.dir > AS_DIRS; g_ab.dir = 0; memcpy(g_ab.tried, g_ab.c, 12); g_ab.hasTried = 1;
     const int good = all && AsGood(&g_ab.s), front = !good || AsFront(&g_ab.s, ElCamYaw(me)); if (g_ab.told < 400) { ++g_ab.told; ElLog("AMBUSH zone %d at %.0f %.0f %.0f: %d of 8 ways reach 8 m, %d reach 12 m, height %.1f m, water %d -> %s", z, g_ab.c[0], g_ab.c[1], g_ab.c[2], g_ab.s.near_, g_ab.s.far_, g_ab.s.near_ ? (g_ab.s.hi - g_ab.s.lo) / 100.0f : 0.0f, g_ab.s.wet, !good ? "no, the next try 5 m on" : front ? "good" : "good, but you look at a wall or a drop: the next try 5 m on"); }
+    if (good && front) { static ScIsle isle; ScIsleStart(&isle, g_ab.c); if (ScIsleStep(&isle, ScGameRay, 150) == 1) { ElLog("AMBUSH zone %d at %.0f %.0f %.0f: you stand on a roof -> not here", z, g_ab.c[0], g_ab.c[1], g_ab.c[2]); return; } }
     if (!good || !front) return; const int own = AbOwners(me); int k = g_ab.pick; if (k < 0 || (g_ab.seed && g_ab.pickZone != z) || WsMost(&kWs[k]) > own) k = AbFight(own, z); if (k < 0) { g_ab.hold = 1; ElLog("AMBUSH zone %d: only %d placement(s) free to build on -> not now", z, own); return; }
     if (so >= 0) g_so_st[so] = SO_SPENT; else { g_ab.st[z] = AB_SPENT; g_ab.last = z; } g_ab.hasFired = 1; memcpy(g_ab.fired, pp, 12); g_ab.pick = g_ab.pickZone = -1; g_ws_want = -1; AbForget(); g_ws_seed = g_ab.seed ? AbMix(g_ab.seed + (uint64_t)z * 977u) | 1 : 0; if (so >= 0) Log("AMBUSH at the place of the lone %s %u starts (%s)", SoName(so), kSoSpot[so].pid, g_so[so].gone ? "nobody there" : "bait"); else if (own < WS_MEN) Log("AMBUSH zone %d starts, %d placements free to build on", z, own); else Log("AMBUSH zone %d starts, %.0f m from its place", z, hypotf(kAbZone[z][0] * 10.0f - pp[0], kAbZone[z][1] * 10.0f - pp[2]) / 100.0f); WsStart(k + 1, 1, now);
 }

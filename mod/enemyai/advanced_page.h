@@ -27,10 +27,16 @@ static void AdvRows(N3Pk* k, int page, N3PkSink* o) {
     char c[64]; const int smart = AdvSmart(), over = AdvOver(smart); (void)k; (void)page;
     n3pk_title(o, "Advanced");
     n3pk_section(o, "Extra enemies");
-    AdvSwitch(o, ADV_SAME, "Same extras all session", g_adv.get("Spawns", "PersistSpawns", 0) != 0, smart);
-    AdvSwitch(o, ADV_CODE_ON, "Use a world code", g_adv.get("Spawns", "SeededSpawns", 0) != 0, smart);
+    // the world: the master world everybody starts with, a world of its own code, or random (user 2026-12-28)
+    const int rnd = g_adv.get("Spawns", "RandomSpawns", 0) != 0; g_adv.text("Spawns", "WorldCode", c, sizeof c); const char* w = rnd ? "random" : c[0] ? "your own" : "the master world";
+    n3pk_note(o, ADV_CYAN, "Now: %s", w);
+    AdvSwitch(o, ADV_RANDOM, "Random spawns", rnd, smart);
+    AdvSwitch(o, ADV_KEEP, "Keep scrolls, crucibles, bases", g_adv.get("Spawns", "KeepFixed", 1) != 0, smart);
+    AdvSwitch(o, ADV_SAME, "Same random spawns all session", g_adv.get("Spawns", "PersistSpawns", 0) != 0, smart && rnd);
+    n3pk_row_vc(o, ADV_NEW, smart ? ADV_WHITE : ADV_DIM, "Make a new world", smart ? "A: new" : "(not used)", smart ? ADV_CYAN : ADV_DIM);
+    n3pk_row_vc(o, ADV_MASTER, smart ? ADV_WHITE : ADV_DIM, "Back to the master world", smart ? rnd || c[0] ? "A: back" : "in use" : "(not used)", smart && (rnd || c[0]) ? ADV_CYAN : ADV_DIM);
     if (g_adv.codes) n3pk_row_vc(o, ADV_PASTE, smart ? ADV_WHITE : ADV_DIM, "Enter a code", smart ? "A: paste" : "(not used)", smart ? ADV_CYAN : ADV_DIM);
-    g_adv.text("Spawns", "WorldCode", c, sizeof c); if (g_adv.codes) n3pk_row_vc(o, ADV_COPY, smart ? ADV_WHITE : ADV_DIM, "This world's code (A copies)", c[0] ? c : "none yet", c[0] && smart ? ADV_CYAN : ADV_DIM);
+    g_adv.text("Spawns", "WorldCode", c, sizeof c); if (g_adv.codes) n3pk_row_vc(o, ADV_COPY, smart ? ADV_WHITE : ADV_DIM, "This world's code (A copies)", c[0] ? c : "master world", c[0] && smart ? ADV_CYAN : ADV_DIM);
     g_adv.text("Spawns", "CodeResult", c, sizeof c); if (smart && c[0]) n3pk_note(o, ADV_DIM, "Last code: %s", c);
     n3pk_section(o, "Attack timing, while Smarter enemies is off");
     AdvPctRow(o, ADV_COOL, "Attack cooldown", "AttackCooldownPct", !over);
@@ -40,25 +46,29 @@ static void AdvRows(N3Pk* k, int page, N3PkSink* o) {
 }
 // "Reset this page" (1) and this page's part of "Reset this mod" (0): shared/abi/reset_abi.h
 static const struct { const char *sec, *key; int def; } kAdvReset[] = {
-    {"Spawns", "PersistSpawns", 0}, {"Spawns", "SeededSpawns", 0}, {"BossAI", "AttackCooldownPct", 100}, {"BossAI", "AttackRecoveryPct", 100}, {"BossAI", "GroupTurnsTogether", 0}};
-static int32_t AdvDiffer(int32_t page) { int k = 0; (void)page; for (int i = 0; i < 5; ++i) k += g_adv.get(kAdvReset[i].sec, kAdvReset[i].key, kAdvReset[i].def) != kAdvReset[i].def; return k; }
+    {"Spawns", "PersistSpawns", 0}, {"Spawns", "RandomSpawns", 0}, {"Spawns", "KeepFixed", 1}, {"BossAI", "AttackCooldownPct", 100}, {"BossAI", "AttackRecoveryPct", 100}, {"BossAI", "GroupTurnsTogether", 0}};
+static int32_t AdvDiffer(int32_t page) { int k = 0; (void)page; for (int i = 0; i < 6; ++i) k += g_adv.get(kAdvReset[i].sec, kAdvReset[i].key, kAdvReset[i].def) != kAdvReset[i].def; return k; }
 static int32_t AdvReset(int32_t page) {
     (void)page;
-    for (int i = 0; i < 5; ++i) if (g_adv.get(kAdvReset[i].sec, kAdvReset[i].key, kAdvReset[i].def) != kAdvReset[i].def) g_adv.put(kAdvReset[i].sec, kAdvReset[i].key, kAdvReset[i].def ? "100" : "0");
+    for (int i = 0; i < 6; ++i) if (g_adv.get(kAdvReset[i].sec, kAdvReset[i].key, kAdvReset[i].def) != kAdvReset[i].def) g_adv.put(kAdvReset[i].sec, kAdvReset[i].key, kAdvReset[i].def == 1 ? "1" : kAdvReset[i].def ? "100" : "0");
     return 0; }
 static const N3ResetOwner kAdvOwner = {sizeof kAdvOwner, 0, "EnemyAI", "Enemy Encounters", "Your world code stays.", AdvDiffer, AdvReset, NULL};
-static void AdvFlip(const char* sec, const char* key, uint32_t a) { const int v = g_adv.get(sec, key, 0) != 0; g_adv.put(sec, key, (a == N3PG_LEFT ? 0 : a == N3PG_RIGHT ? 1 : !v) ? "1" : "0"); }
+static void AdvFlipOf(const char* sec, const char* key, int def, uint32_t a) { const int v = g_adv.get(sec, key, def) != 0; g_adv.put(sec, key, (a == N3PG_LEFT ? 0 : a == N3PG_RIGHT ? 1 : !v) ? "1" : "0"); }
+static void AdvFlip(const char* sec, const char* key, uint32_t a) { AdvFlipOf(sec, key, 0, a); }
 static void AdvAct(N3Pk* k, int page, int id, uint32_t a) {
     const int smart = AdvSmart(); (void)page;
     const int run = g_adv.run ? g_adv.run() : -1;
     if (id >= ADV_COOL ? AdvOver(smart) : !smart) { n3pk_toast(k, ADV_YELLOW, id >= ADV_COOL && run == 1 ? "Not used in this run: its enemies are the smarter ones. Your values are back after it." : smart ? "Not used while Smarter enemies is on." : "Not used while Smarter enemies is off."); return; }
-    if (id == ADV_SAME) AdvFlip("Spawns", "PersistSpawns", a);
-    else if (id == ADV_CODE_ON) AdvFlip("Spawns", "SeededSpawns", a);
+    if (id == ADV_SAME) { if (!g_adv.get("Spawns", "RandomSpawns", 0)) { n3pk_toast(k, ADV_YELLOW, "Only for random spawns: a world is the same all the time."); return; } AdvFlip("Spawns", "PersistSpawns", a); }
+    else if (id == ADV_RANDOM) AdvFlip("Spawns", "RandomSpawns", a);
+    else if (id == ADV_KEEP) AdvFlipOf("Spawns", "KeepFixed", 1, a);
     else if (id == ADV_GROUP) AdvFlip("BossAI", "GroupTurnsTogether", a);
     else if (id == ADV_COOL || id == ADV_FOLLOW) {
         const char* key = id == ADV_COOL ? "AttackCooldownPct" : "AttackRecoveryPct"; char v[12];
         snprintf(v, sizeof v, "%d", AdvPct(g_adv.get("BossAI", key, 100), a == N3PG_LEFT ? -1 : a == N3PG_RIGHT ? 1 : 0)); g_adv.put("BossAI", key, v);
     } else if (a != N3PG_ACCEPT) return;
+    else if (id == ADV_NEW) { g_adv.put("Spawns", "NewWorldCode", "1"); n3pk_toast(k, ADV_CYAN, "A new world, from the next rest, death or warp on."); }
+    else if (id == ADV_MASTER) { g_adv.put("Spawns", "MasterWorld", "1"); n3pk_toast(k, ADV_CYAN, "The master world, from the next rest, death or warp on."); }
     else if (id == ADV_PASTE) {
         static wchar_t w[1024]; char c[ADV_CODES], why[200];
         if (!g_adv.codes) return;
@@ -67,15 +77,18 @@ static void AdvAct(N3Pk* k, int page, int id, uint32_t a) {
         g_adv.put("Spawns", "EnterCode", c); n3pk_toast(k, ADV_CYAN, "%.60s: the answer comes in a second, below.", c);
     } else if (id == ADV_COPY) {
         char c[64]; g_adv.text("Spawns", "WorldCode", c, sizeof c); char* gap = strchr(c, ' '); if (gap) *gap = 0;
-        if (c[0] && g_adv.codes && g_adv.codes->clip_put(c)) n3pk_toast(k, ADV_CYAN, "%s copied.", c); else n3pk_toast(k, ADV_YELLOW, c[0] ? "The clipboard is busy, try again." : "There is no code yet.");
+        if (c[0] && g_adv.codes && g_adv.codes->clip_put(c)) n3pk_toast(k, ADV_CYAN, "%s copied.", c); else n3pk_toast(k, ADV_YELLOW, c[0] ? "The clipboard is busy, try again." : "You are in the master world: everybody has it.");
     }
 }
 static const char* AdvHelp(N3Pk* k, int page, int id) {
     (void)k; (void)page;
     switch (id) {
-    case ADV_SAME: return "ON: every group keeps its extra enemies until you close the game. OFF: they are rolled again after a rest, death or warp.";
-    case ADV_CODE_ON: return "ON: the code decides every extra enemy, the same for everybody who uses it. OFF: random. Counts from the next rest, death or warp.";
-    case ADV_PASTE: return "Takes the code you copied (Ctrl + C). A world code (W...) switches the row above on, an encounter code (E...) fixes that one group.";
+    case ADV_RANDOM: return "OFF: every extra enemy and ambush has its fixed place, the same for everybody. ON: rolled again after every rest, death or warp.";
+    case ADV_KEEP: return "ON: battle scrolls, missions, lesser crucibles and enemy bases stay as in the master world, whatever you choose above. OFF: they change too.";
+    case ADV_SAME: return "ON: random groups keep their extra enemies until you close the game. OFF: they are rolled again after a rest, death or warp.";
+    case ADV_NEW: return "Another world: new extra enemies and ambushes everywhere, then the same after every rest. It has a code you can share.";
+    case ADV_MASTER: return "The world the mod comes with: random spawns off, scrolls, crucibles and bases fixed, no code.";
+    case ADV_PASTE: return "Takes the code you copied (Ctrl + C). A world code (W...) is that player's world, an encounter code (E...) fixes that one group.";
     case ADV_COPY: return "The code of the world you play now. Share it, and others meet the same extra enemies.";
     case ADV_COOL: return "100 = normal. 50 = attacks come back twice as soon, 200 = calmer. Bosses only. A sets 100. From the next game start.";
     case ADV_FOLLOW: return "100 = normal. 50 = a boss picks its next attack during the recovery of the last one. A sets 100. From the next game start.";

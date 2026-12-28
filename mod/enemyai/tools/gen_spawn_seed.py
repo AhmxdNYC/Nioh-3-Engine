@@ -43,6 +43,8 @@ SKIP = re.compile(r'SUNEKOSURI|CROW|NPC|COOP|NIGI|SORANAKI|SHOP|EVENT|TATSUJIN|D
 MAPS = [('CH09', 0xEA), ('CH08_WORLD', 0x35), ('CH06_WORLD', 0xE0), ('CH06_BAKU', 0xE0), ('CH03_WORLD', 0xB1), ('CH03_HEI', 0xB1), ('HEI', 0xB1), ('CH02_WORLD_HEIAN', 0xB1), ('CH02_WORLD', 0x96)]   # map numbers as in arena_zones_gen.h; 0 = a mission of its own
 TMAP = {}
 P = []
+# who stands there instead of a Jailer Oni (gen_jailer_swap.py, which needs the types of this header: run this, that, and this again)
+JO = {int(a): int(b) for a, b in re.findall(r'\{(\d+),\d+,(\d+),\d+\}', rd('jailer_gen.h'))} if os.path.exists(os.path.join(AI, 'jailer_gen.h')) else {}
 for x in sorted(os.listdir(A3)):
     b = open(os.path.join(A3, x), 'rb').read()
     if len(b) < 320: continue
@@ -53,7 +55,7 @@ for x in sorted(os.listdir(A3)):
     if len(nm) != n: continue
     q = []
     for i in range(n):
-        r = 8 + 312 * i; pid, k = struct.unpack_from('<II', b, r); px, py, pz = struct.unpack_from('<3f', b, r + 0x40); w = b[r + 0x98:r + 0xA4]
+        r = 8 + 312 * i; pid, k = struct.unpack_from('<II', b, r); k = JO.get(pid, k); px, py, pz = struct.unpack_from('<3f', b, r + 0x40); w = b[r + 0x98:r + 0xA4]
         if (SKIP.search(nm[i].upper()) and not struct.unpack_from('<H', b, r + 0x18)[0] and not nm[i].startswith('S01_MAIN04_MIKATA_ENEMY')) or not w[0] & 3 or w[4] == 0x20 or w[7] & 0x10 or HP.get(k, 99999) >= 8000 or (abs(px) < 1 and abs(pz) < 1): continue
         q.append((pid, kind.get(k, 2), px, pz, bool(re.match(r'CH09|PARALLEL_?3\d\d', nm[i])), k))
     if not q: continue

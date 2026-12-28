@@ -96,6 +96,7 @@ static void AiTick(void) {
     AI_STEP(BoTick(), "BREAKOFF", g_bo_on = 0)
     AI_STEP(RestTick(), "REST", (void)0)
     g_dlc_shut = N3DlcShutBits();
+    AI_STEP(JoTick(), "JAILER ONI", g_jo_bad = 9)
     AI_STEP(ElTick(), "ELITE spawns", g_el_camps = 0; g_elq_n = 0; g_el_cur_camp = -1)
     AI_STEP(TeTick(), "ENTRANCE test", g_te_on = 0)
     AI_STEP(WsTick(), "WAVES test", g_ws.on = 0)

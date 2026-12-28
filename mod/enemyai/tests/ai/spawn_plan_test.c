@@ -104,7 +104,7 @@ int main(void) { BlSet(BL_DEFAULT, 0, 0);
     { int kindsOf[PL_NBAND + PL_NFAM + 1] = {0}; for (int g = 0; g < SD_NGROUP; ++g) { const SdGroup* G = &kSdGroup[g]; if (!SdBase(G->owner, kSdTabMap[G->tab]) || !G->nn) continue; for (int h = 0; h < 2; ++h) { if (h ? !G->h : !G->y) continue; int th = -1; PlSet all; memset(&all, 0, sizeof all); for (int s = 0; s < 30; ++s) { Req(&q, g, h, P); q.n = 4; q.max = 5; PlRun(&q, &o); if (o.theme) { CK(th < 0 || th == o.theme); th = o.theme; ++kindsOf[th]; } } } }
       int k = 0; for (int i = 0; i <= PL_NBAND + PL_NFAM; ++i) k += kindsOf[i] > 0; CK(k >= 12); }
     // one place, one allowance; a full place still takes one; who came on top goes first
-    for (int k = 0; k < 20; ++k) CK(ElFieldRoom(k) == (k >= EL_FA_MAX ? 1 : EL_FA_MAX - k));
+    for (int k = 0; k < 20; ++k) CK(ElFieldRoom(k) == (k >= EL_FA_MAX - 2 ? 2 : EL_FA_MAX - k));
     for (int k = 1; k <= PL_MAXA; ++k) for (int m = 0; m < 8; ++m) for (int b = 0; b < 2; ++b) { PlOut o; memset(&o, 0, sizeof o); o.n = k; o.brute = b && k > 1; for (int i = 0; i < k; ++i) o.a[i] = 100 + i; const int b0 = o.brute; PlFit(&o, m); CK(o.n == (m < 1 ? 1 : m < k ? m : k) && o.a[0] == 100 && o.brute == (o.n == k ? b0 : 0) && o.late <= o.n); }
     // one enemy alone never calls a brute on top
     { int two = 0; for (int g = 0; g < SD_NGROUP; ++g) for (int s = 0; s < 6; ++s) { const SdGroup* G = &kSdGroup[g]; if (!G->nn || G->y < G->h || !kSdTabMap[G->tab]) continue; PlReq q; PlOut o; Req(&q, g, 0, P); q.size = 1 + (s & 1); q.nnat = q.nnat > 1 ? 1 : q.nnat; if (q.nnat) q.nat[0].n = q.size; q.base = 0; q.n = 2; q.max = 3; PlRun(&q, &o); if (q.size == 1) CK(!o.brute && o.n <= 3); else two += o.brute; } CK(two > 50); }

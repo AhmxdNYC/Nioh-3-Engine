@@ -1,7 +1,7 @@
 // found_groups.h - the groups that are on no list. elites_gen.h holds the camps and pockets, made from the game's placement tables; an enemy that none of them reaches never got any adds, and
 // nobody could see why (user 2026-12-23: "some groups weren't on our list at all"). So while you play, every living enemy of the game is asked where the game PLACED him; when no group is
 // near that spot, a pocket is made there. It behaves like a pair pocket: it rolls adds, never a human boss.
-// Not made: in and near a boss arena, for a wave of a crucible, for characters of the deny list (NPCs, bosses, tutorial). No encounter code can name one, and with a world code it rolls at random.
+// Not made: in and near a boss arena, for a wave of a crucible, for characters of the deny list (NPCs, bosses, tutorial). No encounter code can name one; in a world its adds come from the seed and its place (SdLocal, 2026-12-28).
 // The pure part is tested in tests/ai/found_groups_test.c.
 #pragma once
 #define EL_NDYN 64

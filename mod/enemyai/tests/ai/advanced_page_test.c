@@ -30,19 +30,25 @@ int main(void) {
     CK(AdvSmart() == 1);   // no value in the ini = on, the default since 2026-12-27
     strcpy(Slot("AiMaster", "Enable"), "0"); o = Sn();
     // Smarter enemies off: only the attack timing counts
-    CK(strstr(o.rows[Row(&o, "Same extras")].text, "(not used)") && strstr(o.rows[Row(&o, "Attack cooldown")].text, "< 100 % >"));
+    CK(strstr(o.rows[Row(&o, "Random spawns")].text, "(not used)") && strstr(o.rows[Row(&o, "Attack cooldown")].text, "< 100 % >"));
     o = Post(N3PG_ACCEPT); CK(strstr(o.toast, "is off") && nPut == 0);
-    for (int i = 0; i < 4; ++i) Post(N3PG_DOWN);
+    for (int i = 0; i < 7; ++i) Post(N3PG_DOWN);
     o = Post(N3PG_LEFT); CK(!strcmp(Slot("BossAI", "AttackCooldownPct"), "90") && strstr(o.rows[Row(&o, "Attack cooldown")].text, "< 90 % >"));
     Post(N3PG_ACCEPT); CK(!strcmp(Slot("BossAI", "AttackCooldownPct"), "100"));
     // on: the other way round
     strcpy(Slot("AiMaster", "Enable"), "1"); nPut = 0; o = Post(N3PG_LEFT); CK(strstr(o.toast, "is on") && nPut == 0 && strstr(o.rows[Row(&o, "Groups attack")].text, "(not used)"));
-    for (int i = 0; i < 4; ++i) Post(N3PG_UP);
-    o = Post(N3PG_ACCEPT); CK(!strcmp(Slot("Spawns", "PersistSpawns"), "1") && strstr(o.rows[Row(&o, "Same extras")].text, "[ON]"));
+    for (int i = 0; i < 7; ++i) Post(N3PG_UP);
+    // the world: the master world, random, kept places, a new one, and back (2026-12-28)
+    o = Sn(); CK(strstr(o.rows[Row(&o, "Random spawns")].text, "[OFF]") && strstr(o.rows[Row(&o, "Keep scrolls")].text, "[ON]") && strstr(o.rows[Row(&o, "Same random")].text, "(not used)") && Row(&o, "the master world") > 0 && strstr(o.rows[Row(&o, "Back to")].text, "in use"));
+    Post(N3PG_DOWN); Post(N3PG_DOWN); o = Post(N3PG_ACCEPT); CK(strstr(o.toast, "Only for random") && !nPut); Post(N3PG_UP); Post(N3PG_UP);
+    o = Post(N3PG_ACCEPT); CK(!strcmp(Slot("Spawns", "RandomSpawns"), "1") && strstr(o.rows[Row(&o, "Random spawns")].text, "[ON]") && Row(&o, "Now: random") > 0);
+    Post(N3PG_DOWN); Post(N3PG_ACCEPT); CK(!strcmp(Slot("Spawns", "KeepFixed"), "0")); Post(N3PG_ACCEPT); CK(!strcmp(Slot("Spawns", "KeepFixed"), "1"));
+    Post(N3PG_DOWN); o = Post(N3PG_ACCEPT); CK(!strcmp(Slot("Spawns", "PersistSpawns"), "1") && strstr(o.rows[Row(&o, "Same random")].text, "[ON]"));
     Post(N3PG_RIGHT); CK(!strcmp(Slot("Spawns", "PersistSpawns"), "1")); Post(N3PG_LEFT); CK(!strcmp(Slot("Spawns", "PersistSpawns"), "0"));
-    Post(N3PG_DOWN); Post(N3PG_DOWN); nPut = 0; o = Post(N3PG_ACCEPT); CK(strstr(o.toast, "no code") && !nPut);
+    Post(N3PG_DOWN); o = Post(N3PG_ACCEPT); CK(!strcmp(Slot("Spawns", "NewWorldCode"), "1") && strstr(o.toast, "new world")); Post(N3PG_DOWN); o = Post(N3PG_ACCEPT); CK(!strcmp(Slot("Spawns", "MasterWorld"), "1") && strstr(o.toast, "master world")); strcpy(Slot("Spawns", "RandomSpawns"), "0");
+    Post(N3PG_DOWN); nPut = 0; o = Post(N3PG_ACCEPT); CK(strstr(o.toast, "no code") && !nPut);
     wcscpy(clip, L"N3BR1-abE1-2"); o = Post(N3PG_ACCEPT); CK(strstr(o.toast, "another code") && !nPut); wcscpy(clip, L"w1rj-hs34-6adr"); Post(N3PG_LEFT); CK(!nPut); o = Post(N3PG_ACCEPT); CK(!strcmp(Slot("Spawns", "EnterCode"), "W1RJ-HS34-6ADR") && strstr(o.toast, "W1RJ"));
-    Post(N3PG_DOWN); o = Post(N3PG_ACCEPT); CK(strstr(o.toast, "no code yet") && !copied[0]);
+    Post(N3PG_DOWN); o = Post(N3PG_ACCEPT); CK(strstr(o.toast, "master world") && !copied[0]);
     strcpy(Slot("Spawns", "WorldCode"), "W1RJ-HS34-6ADR"); strcpy(Slot("Spawns", "CodeResult"), "that code has a typo"); o = Post(N3PG_ACCEPT); CK(!strcmp(copied, "W1RJ-HS34-6ADR") && Row(&o, "typo") > 0);
     // a run with smarter enemies while the switch is off: the three do nothing, the values stay and count again after it
     strcpy(Slot("AiMaster", "Enable"), "0"); strcpy(Slot("BossAI", "AttackCooldownPct"), "50"); g_run = 1; Post(N3PG_DOWN); nPut = 0; o = Post(N3PG_LEFT);
@@ -50,7 +56,7 @@ int main(void) {
     g_run = 0; o = Sn(); g_run = -1; o = Post(N3PG_RIGHT); CK(!strcmp(Slot("BossAI", "AttackCooldownPct"), "60") && strstr(o.rows[Row(&o, "Attack cooldown")].text, "< 60 % >"));
     // the other way round: the run leaves its enemies stock although the switch is on
     strcpy(Slot("AiMaster", "Enable"), "1"); g_run = 0; o = Post(N3PG_LEFT); CK(!strcmp(Slot("BossAI", "AttackCooldownPct"), "50") && strstr(o.rows[Row(&o, "Attack cooldown")].text, "< 50 % >")); g_run = -1;
-    g_adv.codes = 0; o = Sn(); CK(Row(&o, "Enter a code") < 0 && Row(&o, "world's code") < 0 && Row(&o, "Same extras") > 0);   // no service: no code rows
+    g_adv.codes = 0; o = Sn(); CK(Row(&o, "Enter a code") < 0 && Row(&o, "world's code") < 0 && Row(&o, "Random spawns") > 0);   // no service: no code rows
     for (int i = ADV_SAME; i <= ADV_GROUP; ++i) CK(strlen(AdvHelp(0, 0, i)) > 20 && strlen(AdvHelp(0, 0, i)) < 170);
     printf(g_fail ? "advanced_page_test: %d FAILED\n" : "advanced_page_test: ok\n", g_fail); return g_fail != 0;
 }

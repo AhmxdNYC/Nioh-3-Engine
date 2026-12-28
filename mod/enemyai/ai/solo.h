@@ -8,7 +8,7 @@
 #pragma once
 #include "solo_spots_gen.h"
 enum { SO_NONE = 0, SO_BAIT = 1, SO_EMPTY = 2, SO_SPENT = 3 };
-#define SO_NOADD 5000.0f    // cm: a group this near to a chosen place gets nobody added
+#define SO_NOADD 3000.0f    // cm: a group this near to a chosen place gets nobody added
 #define SO_APART 8000.0f    // to the next ambush, of either kind
 #define SO_CLEAR 2500.0f    // nobody else may live this near when it starts (the table: nobody stands there)
 static int SoKeep(uint32_t key) { static const uint32_t k[] = {553568u, 757531u}; for (unsigned i = 0; i < sizeof k / sizeof k[0]; ++i) if (k[i] == key) return 1; return 0; }

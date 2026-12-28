@@ -15,6 +15,7 @@ int main(void) {
     CK(PqStep(&h, 36000, 1, 1, 500, 0, 0, 1, 25000, 4500, 7000) == PQ_SAFE && !h.on);
     memset(&h, 0, sizeof h); h.wave = 1; CK(S(1, 1, 0, 4000, 0) == PQ_ON && S(200, 1, 0, 4400, 20000) == PQ_ON && S(201, 1, 0, 4600, 20000) == PQ_FAR);   // an ambush: from the first moment, no home
     for (int t = 0, on = 0; t < 400; ++t) { if (!t) memset(&h, 0, sizeof h); const int r = S(t + 1, 1, t % 30 == 0, 900, 0); on += r == PQ_ON; if (t == 399) CK(on > 340); }   // a glimpse of you every 30 s
+    memset(&h, 0, sizeof h); h.always = 1; CK(S(1, 0, 0, 500, 0) == PQ_NO && S(2, 1, 0, 4400, 0) == PQ_ON && S(300, 1, 0, 12000, 30000) == PQ_ON && PqStep(&h, 301000, 1, 0, 9000, 0, 0, 1, 25000, 4500, 7000) == PQ_ON);   // a battle scroll: no distance, no time, no home, no shrine
     CK(PqTerritory(0) == 0 && PqTerritory(1000) == 3000 && PqTerritory(-1) == -1);
     CK(PqOrdinary(1) && PqOrdinary(0) && PqOrdinary(6) && !PqOrdinary(5) && !PqOrdinary(0x2A) && !PqOrdinary(0x0B) && !PqOrdinary(0x11) && !PqOrdinary(0x3F) && !PqOrdinary(0xFF));
     CK(PqNear(1000, 0, 70, 500, 1, 1200) && !PqNear(1000, 0, 80, 500, 1, 1200) && PqNear(300, 0, 80, 500, 1, 1200) && !PqNear(300, 0, 90, 500, 1, 1200) && !PqNear(1300, 0, 0, 500, 1, 1200));

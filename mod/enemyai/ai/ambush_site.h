@@ -2,7 +2,7 @@
 // can accommodate a fight without clipping, major elevation differences etc"). ambush.h asks it before a fight starts. Developer switch ([Spawns] TestEntrance in Nioh3EnemyAI_dev.ini): a place
 // every 40 m you walk is tested and logged ("AMBUSH site"), nothing is spawned from that.
 // A place is the ground around you: 8 straight walks of 12 m, each tested metre by metre with the game's own stage line test (scatter.h: no step, no hole, nothing in the way), with room for
-// a body at 8 m and at 12 m. Enough when 4 of 8 reach 8 m, 2 reach 12 m and the ends lie within 3 m of each other in height. (Until 2026-12-23 20:12: 7, 5 and 2.5 m. Of 72 places he walked
+// a body at 8 m and at 12 m. Enough when 2 of 8 reach 8 m, 1 reaches 12 m and the ends lie within 3 m of each other in height. (Until 2026-12-23 20:12: 7, 5 and 2.5 m. Of 72 places he walked
 // over that evening 5 passed, and not one ambush came all session; then 5 and 3: 24 of the 72 did. His session of 2026-12-24 18:54: not one again, 3 of 11 tries on the way he took failed by one direction (4 and 3, 4 and 2): a road between slopes. Hence 4 and 2. Every enemy's own spot is tested again before he stands on it.)
 // Water: the game asks one function for the height of the water at a place (5EDF40; every actor carries the answer at +B314). Ground more than 40 cm under it does not count.
 // Far enough (log only) = no enemy the game places on this map within 35 m (the placement tables, whether he lives right now or not), no arena within 40 m, 50 m from where you came in (a shrine).
@@ -11,8 +11,9 @@
 #define AS_DIRS 8
 #define AS_FAR 3500.0f
 #define AS_WET 40.0f
-#define AS_NEAR 4
-#define AS_WIDE 2
+#define AS_NEAR 2   // 4 and 2 until 2026-12-28 (user: "Corridors need to be applicable"; a tester: "I don't see much .. in tight areas like corridors or rooftops or bridges"): now a way through, open to two sides, will do
+#define AS_WIDE 1
+#define AS_OPEN 4   // so many and more = open ground, fewer = a corridor or a bridge
 typedef struct { int near_, far_, wet; float lo, hi; int open; } AsSite;   // open: bit per direction that reaches 8 m; directions that reach 8 m / 12 m, those that end in water, heights of the ends
 static int (*g_as_water)(const float p[3], float* y);   // 1 = there is water at that place, its height. 0 = not known: nothing is under water
 static int AsWet(const float p[3]) { float y; return g_as_water && g_as_water(p, &y) && y > p[1] + AS_WET; }
@@ -25,9 +26,10 @@ static int AsHalf(ScRay ray, const float c[3], int k, int q, float a[3], AsSite*
 }
 static void AsDir(ScRay ray, const float c[3], int k, AsSite* s) { float a[3] = {c[0], c[1], c[2]}; if (AsHalf(ray, c, k, 0, a, s)) AsHalf(ray, c, k, 1, a, s); }
 static int AsMay(const AsSite* s, int done) { return s->near_ + AS_DIRS - done >= AS_NEAR && s->far_ + AS_DIRS - done >= AS_WIDE; }   // can it still become good?
+static int AsTight(const AsSite* s) { return s->near_ < AS_OPEN; }
 static int AsGood(const AsSite* s) { return s->near_ >= AS_NEAR && s->far_ >= AS_WIDE && s->hi - s->lo <= 300.0f; }
 // the first wave comes in front of you: is it open where the camera looks? Two of the three directions nearest to its middle
-static int AsFront(const AsSite* s, float yaw) { const int k = (int)floorf(yaw / 45.0f + 0.5f); int n = 0; for (int d = -1; d <= 1; ++d) n += s->open >> (((k + d) % AS_DIRS + AS_DIRS) % AS_DIRS) & 1; return n >= 2 && (s->open >> ((k % AS_DIRS + AS_DIRS) % AS_DIRS) & 1); }
+static int AsFront(const AsSite* s, float yaw) { const int k = (int)floorf(yaw / 45.0f + 0.5f); int n = 0; for (int d = -1; d <= 1; ++d) n += s->open >> (((k + d) % AS_DIRS + AS_DIRS) % AS_DIRS) & 1; if (AsTight(s)) return n >= 1; return n >= 2 && (s->open >> ((k % AS_DIRS + AS_DIRS) % AS_DIRS) & 1); }   // in a corridor: down its length, or the one beside it
 static float AsPlaced(float x, float z, int world) {   // distance to the nearest enemy the game places on this map
     float b = 1e30f; for (int i = 0; i < SD_NPID; ++i) { if (kSdTabMap[kSdPid[i].tab] != world) continue; const float dx = (float)kSdPid[i].x - x, dz = (float)kSdPid[i].z - z, d = dx * dx + dz * dz; if (d < b) b = d; } return sqrtf(b); }
 #ifndef RX_PURE_ONLY

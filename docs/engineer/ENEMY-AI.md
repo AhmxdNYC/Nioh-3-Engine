@@ -10,8 +10,8 @@ The DLL holds two things:
   Off means stock enemies: hooks stay in and pass through, nothing is forced, nothing is spawned.
 
 The other rows of the tab (`choices.h`, live too): Strength (`[AiMaster] Strength`: attackers at a time and attack rate), Extra enemies (`[Spawns] ExtraEnemies`),
-Ambushes, Second wind. The page **Advanced** at the end of the tab is the mod's own (`page.EnemyAI`: `advanced_page.h`, pure parts `advanced_page_calc.h`, ini and
-clipboard `mod/shared/clip_text.h` through `ai/advanced_io.h`): same extras all session, the world codes (a code is pasted from the clipboard, the page has no text box) and the three `[BossAI]` settings.
+Random spawns (`RandomSpawns`), Keep scrolls and crucibles fixed (`KeepFixed`), Ambushes, Second wind. The page **Advanced** at the end of the tab is the mod's own (`page.EnemyAI`: `advanced_page.h`, pure parts `advanced_page_calc.h`, ini and
+clipboard `mod/shared/clip_text.h` through `ai/advanced_io.h`): which world (random, kept places, a new one, back to the master world), the world codes (a code is pasted from the clipboard, the page has no text box) and the three `[BossAI]` settings.
 Every other key is ini-only and read at game start.
 
 Whose fight it is (`ai_host.h`, `AiOwners`, asked every 250 ms):
@@ -64,9 +64,11 @@ Whose fight it is (`ai_host.h`, `AiOwners`, asked every 250 ms):
 | `ground_fit.h` | | a formation fitted to hills, ledges and walls (`FORMATION` lines) |
 | `clip.h`, `clip_tick.h` | | whoever of ours is below the ground, at any time, is taken away and comes again with the wave entrance (`CLIP` lines, `elite.h` ElFell) |
 | `wave_show.h` | | the 70 fights in waves of the ambushes; developer test: `TEST 1` to `TEST 70` in "Enter A Code" with `Nioh3EnemyAI_dev.ini` `[Spawns] TestEntrance` |
-| `persist.h` | `[Spawns] PersistSpawns` | "Same extras all session": what every group got, kept in memory until the game is closed |
-| `spawn_seed.h`, `spawn_seed_game.h` | `[Spawns] SeededSpawns` and the code keys | spawn codes: the same extra enemies for everybody with the same code |
-| `hud_count.h` | `[Spawns]` | counts the extra enemies in the "Enemy base" objective |
+| `persist.h` | `[Spawns] PersistSpawns` | "Same random spawns all session": what every group got, kept in memory until the game is closed |
+| `spawn_seed.h`, `spawn_seed_game.h` | `[Spawns] RandomSpawns`, `KeepFixed`, `WorldCode` and the code keys | the world: the master world everybody starts with, spawn codes |
+| `crucible.h` | `[Spawns] CrucibleAdds` | extra enemies for every wave of a lesser crucible or a battle scroll |
+| `jailer.h`, `jailer_gen.h` | `[Spawns] JailerOni` | who stands where the game puts a Jailer Oni (`tools/gen_jailer_swap.py`) |
+| `hud_count.h` | `[Spawns]` | counts the extra enemies in the "Enemy base" objective, also while the base is a Dark Realm |
 | `force_lock.h` | `[ForceLock]` | one move at a time; a running grab is never cancelled |
 | `entrance_test.h` | `Nioh3EnemyAI_dev.ini` `[Spawns] TestEntrance` | developer test: a spawned enemy makes the game's own wave entrance |
 | `ini_sec.h` | | the live settings: the ini is read once on a thread, the tick takes the values from memory |
@@ -118,10 +120,11 @@ move file: the small Jailer Oni and the grown Gaki. An enemy with a boss bar has
 
 - **Groups**: camps (30 m) and pockets (25 m) of `elites_gen.h`. From `EL_POCKET_PAIRS` on they are pairs and single enemies (`tools/add_uncovered_groups.py`): adds, never a human boss.
 - **On no list**: a living enemy that no camp (30 m) or pocket (25 m) reaches gets a pocket at the place the game put him (his row of the placement table, `[actor+F8]`, which must carry his own
-  placement id). Not in or near a boss arena, not for a crucible wave, not for characters of the deny list. `FOUND` in the log. No code can name such a group; with a world code it rolls at random.
+  placement id). Not in or near a boss arena, not for a crucible wave, not for characters of the deny list. `FOUND` in the log. No code can name such a group; in a world its adds come from the seed and its place (`SdLocal`).
 - **Adds** are decided when the group has stopped growing for 0.7 s (`EL_SETTLE`), 25 to 85 m from you, or at once when it is first seen closer. They do not wait for the human boss rule
-  (two humans, decided by 40 m). `HumanAddChance2..5` / `YokaiAddChance2..5`, by the number of enemies; none below 65 % (70 % as shipped).
-- **One event per group**: a group that got adds speaks for 30 m around it, one whose roll failed for 15 m. A boss still counts for 40 m.
+  (two humans, decided by 40 m). Every group gets some (`AddChancePct` 100): three, one more for five enemies and more, one more in half of the groups of two and more (`AddExtraPct`), never more than five (`AddMax`).
+- **Who had no place before the fight joins it** (`ElJoin`): 1.5 s after his group has noticed you or died, one every 0.9 s; yokai with a wave entrance rise near you, the others run in from behind you. Log: `JOIN`.
+- **One event per group**: a group that got adds speaks for 20 m around it (30 until 2026-12-28: on the maps after the first one every second group got nothing), one whose roll failed for 15 m. A boss still counts for 40 m.
 - **Who comes** (`spawn_plan.h`): the plan says what the group lacks (a leader, somebody quick, somebody who controls ...), the family says who of those belongs there. Nine families (`kPlFam`: Water, Undead, Fire, Ice,
   Oni, Mountain, Parade, Vermin, Made), plus the pairs the game itself makes at least twice as often as chance (`kPlMate`), both from `tools/gen_spawn_seed.py`. In 35 % of the events a second one of the family, who does
   something nobody there does yet, takes a place that would be one more of their own. 53 yokai recipes (`kPlSig`) and 14 human ones (`kPlBand`), asked in 50 % (`SignaturePct`); a group that fits only one gets it less often.
@@ -138,16 +141,26 @@ move file: the small Jailer Oni and the grown Gaki. An enemy with a boss bar has
   picks, the plan and the recipe are weighted with it (`PlReq.rw`), a kind the game puts near by counts extra, and an ambush prefers the fights whose enemies live there (`AbFit`). So a kind that joins one
   group is met again within 250 m in 68 % of the cases, and the cast changes one by one on the way (`region_test.c` measures it over 10 worlds). The fields come from the world code, without one from a number per session: a stretch keeps its face when you rest.
 - **Where and when they appear** (`popin.h`): the game builds its own enemies 48 to 60 m from you, some kinds at 74 or 87 m. Ours need 50 m, or 40 m and 80 degrees off the picture, or 30 m and something between (eight lines,
-  from your head and the camera). The plan is moved away from you by up to 22 m, to the far side of the group, and the way there is walked with the line test (`ScTrace`). If that spot is too far from the plan, from everybody of the group, or beside a shrine, the spot straight behind a living one of them is taken (`ElPlanWith`). Never within 40 m of a shrine or of the place where you rested or
-  arrived. Until then he waits. A group that knows about you gets nobody; is it dead (`ElGroupDead`: nobody of it there for 1.5 s, and you have been within 30 m of the place; out of the game's range is not dead), or stands it at a shrine, the spawn is dropped. The same for reinforcements, human bosses and Biwas; not for ambushes. In missions and battle scrolls 0.7 of these distances. Log: `ADD chr N: .. m from you, far / outside of the picture / hidden`.
+  from your head and the camera). The plan is moved away from you by up to 22 m, to the far side of the group, and the way there is walked with the line test (`ScTrace`). If that spot is too far from the plan, from everybody of the group, or beside a shrine, the spot straight behind a living one of them is taken (`ElPlanWith`). Never within 25 m of a shrine or of the place where you rested or
+  arrived. Until then he waits, and joins the fight when his group knows about you (above). Is the group dead (`ElGroupDead`) and you are more than 45 m away, or stands it at a shrine, the spawn is dropped. The same for reinforcements, human bosses and Biwas; not for ambushes. In missions and battle scrolls 0.7 of these distances. Log: `ADD chr N: .. m from you, far / outside of the picture / hidden`.
   He stands within 22 m of one of the game's own enemies of his group, or he waits (`ElWithOwn`); while the game has put the group away because you are far off, within 22 m of his planned place.
-- **One place, one allowance** (`EL_FA_MAX`, `ElFieldRoom`): at most 5 of ours alive within 50 m of a field group, all neighbours together; a group where that is full still gets one. The dead do not count. In a world code the
-  neighbours that come first in the list count. A single enemy gets his two and no brute on top.
+- **One place, one allowance** (`EL_FA_MAX`, `ElFieldRoom`): at most 9 of ours alive within 50 m of a field group, all neighbours together; a group where that is full still gets two. The dead do not count. In a world code the
+  neighbours that come first in the list count. A single enemy gets no brute on top.
+- **Never on a roof** (`scatter.h` `ScIsle`): the walkable patch round a spot is followed cell by cell. Solid ground (no other floor within 15 m under it) must belong to it; a roof, a tower or a boulder has none, a bridge or a wall walk leads to some.
+  Found a roof, ours are looked for on the ground below it (`ElRoofAt`). An ambush does not start while you stand on one.
 - **They look like part of the group** (`ElFace`): somebody added looks where the enemy of the game next to him looks; if one of them has noticed you, at you.
 - **Their HP** (`ElStrTick`, `AddHpFit`): an enemy made without a placement lacks the factor 0.85 that the game's ordinary field enemies have, so ours had 18 % more HP. 1.5 s after the last one of an event stands they get the
   factor of the weakest of the game's own within 50 m; never more than they had. Ambushes, Biwa and human bosses keep theirs.
 - **Bases**: a camp is a base only on the map where the game counts its enemies as one (`kElBaseMap`, `ElAreaOn`): the maps share coordinates. A base the list does not know is
-  recognised by the area id of its living enemies (`HcBaseAt`). Reinforcements always come; they count in the objective label and hold back the conquest.
+  recognised by the area id of its living enemies (`HcBaseAt`). Reinforcements always come: three quarters of the enemies there (`ReinforcePct`), 3 to 7 for each camp, 9 for camps within 40 m of each other; they count in the objective label and hold back the conquest. Are only ours left, they are told where you are.
+- **Dark Realms**: 16 of the 20 belong to a base (table `[[48F1630]+640]`: +4 realm, +D8 area id) and keep its count. While the realm is up the game's refresh of a base refuses (`BUSY`), and the kill handler takes another one, `(realm, area)`; `HcRefresh`
+  does the same, so the label follows ours there too. The other four have no count in the game and are purified when their source dies.
+- **Lesser crucibles and other wave fights** (`crucible.h`): enemies whose placement has a wave number (+1A). 0.9 s after the last one of a wave has come, two to four of ours rise beside them with the wave entrance, at most 6 there at a time, none twice for the same placement.
+  They never hold up the next wave. Log: `CRUCIBLE wave`.
+- **Jailer Oni** (`jailer.h`): 473 of the game's 693 placements get somebody else, the same for everybody: all but the story's Crucibles, Edo Castle and the training room. The character in the row (+4) and in the list of placements (+28) is changed
+  while nobody stands there; id, base, wave and realm stay. Put back when the overhaul goes off or somebody joins. Log: `JAILER ONI`.
+- **The world** (`spawn_seed_game.h`): `SD_MASTER` (code WCXD-C6MN-2CJN, chosen by `tools/master_seed.c`) decides every group, boss and ambush unless the player asks for random spawns or another world. `KeepFixed`: missions, battle scrolls, crucibles and bases
+  stay as in the master world all the same (`SdSeedAt`). A mission's groups always get the extra one. After a change of rules or lists: raise `SD_VER`, run `master_seed.c`, put the best seed in, update the number in `spawn_seed_test.c`.
 - **Late arrivals** are off for normal groups (`LateWavePct = 0`; waves are kept for the ambushes). When on, in that share of the events in the field, never in a base: the big one of the event, a ninja squad, or two more of a kind that comes anyway stay away until half of
   the group and its adds are dead. Then yokai rise 6 to 7 m from you and humans run in from 20 m behind you. Yokai play start action 588 of their own move file, the entrance of the Demon scroll waves; humans have none.
   `LATE` lines in the log. Decided with the event, remembered by Persist, part of a spawn code.
@@ -196,7 +209,8 @@ starts his AI afresh after 120, and he picks the same way again. Here, for every
 What the mod does, four times a second, for ordinary enemies:
 
 - **After you** = he knows you, you are within 15 m and nothing is between you (an ambush: from its first moment). Then `+570` is kept at two seconds, `+1538` at zero, and his territory is 20 m larger. It ends when he has not seen you
-  for `HoldSec` (25), you are more than `RangeM` (45) away, he is more than `HomeM` (70) from where it began, or you are within 15 m of a shrine; from then on the game's own rules.
+  for `HoldSec` (25), you are more than `RangeM` (45) away, he is more than `HomeM` (70) from where it began, or you are within 15 m of a shrine; from then on the game's own rules. **In a mission or a battle scroll it never ends**: no time, distance, home or shrine; who loses you is told again, and
+  the game may not put him away while you run (character +8D8, his own range, 150 m). There he also notices you from 20 m.
 - **Notices you** when you run (2.5 m/s and more) in front of him within `NoticeM` (12), up to 75 degrees off his nose (85 within 4 m) and 45 degrees up or down, nothing between you, at three looks (0.5 s; one that fails in between does not matter). Slowly, or behind him: only the game's own
   eyes. The game's stealth factor of your gear and arts shortens the distance.
 - **Hears a fight** (`HearFight`): a friend within 8 m has fought you for 1.2 s, you are within 18 m, fewer than four are on you. One after the other, 0.5 to 2 s later. Whom the game refuses three times (a mount has no eyes of its own) is left alone for 30 s. Nobody is woken while you are dead.
@@ -208,16 +222,19 @@ What the mod does, four times a second, for ordinary enemies:
 ## Severing Spin
 
 `spin_punish.h` knows the move by its animation (5513) and the skill word of the action row (+0xDC, AC06). The first part (act 0x6334, after a deflect 0x63F6) ends at frame 48, always after 660 ms; the rest is 0x63DA, where the
-controller's frame counter (+0x78) starts at 0 again: animation frame = counter + 48. At frame 28 to 38 it has a contact hit without damage, a ball of 0.9 m in front of the player; it deflects and has armour until frame 65; the
-blows come at 98, 108 and 118, 4.5 m round him; he is free again at frame 140. While a swing that starts now would still land in the deflect, nobody starts one (`g_if_safe`). Each enemy who is free, in this order:
+controller's frame counter (+0x78) starts at 0 again: animation frame = counter + 48. At frame 28 to 38 it has a contact hit without damage that stuns for 0.67 s and reaches 4.7 m (24 spins of a log, 2026-12-26); it deflects and has armour until frame 65; the
+blows come at 98, 108 and 118 and reach 4.9 m; he is free again at frame 140. While a swing that starts now would still land in the deflect, nobody starts one (`g_if_safe`). Each enemy who is free, in this order:
 
+0. the leap (`SpLeap`): his own step back, carried on until he is 5.5 m away (body +170 / +178, an extra way for the next step through the game's own collision; the way is tested with the line test first, up to 75 degrees to a side). Before the contact hit, and again
+   before the blow if he has walked back in. `LeapPct` (50) of them at the first spin, `LeapAgainPct` (100) at every other one within 30 s, then also out of the stun of the spin before. Without a step of his own, or with no way out, the rest of this list counts.
+   The moment the last blow is over he comes back: a long attack that reaches from there, or a dash and a fast poke; two, three of three and more, four of five and more;
 1. within 2.3 m at the start: a dodge at once, out of the contact hit (`SpDuckNow`, `DodgePct`);
 2. a fast poke that lands at frame 78 or 84 (`SpNow`), two at once, three when four or more are near, `ChancePct` each. Only a move that reaches: not from further than 40 cm beyond where he usually begins it himself (`SpReach`;
    the learned table holds where moves are begun, not how far they hit). 380 ms after a dodge of ours he may go on from it;
 3. within 4.5 m, 0.12 to 0.33 s before the blow: a dodge (`SpDodgeNow`);
 4. a hit that lands from frame 125 on, when the last blow is over and the player cannot move yet, up to 0.5 s after the move (`SpAfterNow`). Also a longer attack he has been seen beginning from that distance (`SpFits`).
 
-No attack turn is needed for these. `RepeatPct` more on every chance for each spin of the last 20 s. Not: who is in a hit reaction, on the floor, out of Ki, in a move of his own, a mage, or a boss with a deflect or evade of his own.
+No attack turn is needed for these. `RepeatPct` more on every chance for each spin of the last 30 s. Not: who is in a hit reaction, on the floor, out of Ki, in a move of his own, a mage, or a boss with a deflect or evade of his own.
 Log: `SPINPUNISH`, one line at the end of each spin; `Log = 1`: `SPINTRACE`, every change of act of everybody within 9 m, and the HP the player lost.
 
 ## Ambushes
@@ -225,28 +242,26 @@ Log: `SPINPUNISH`, one line at the end of each spin; `Log = 1`: `SPINTRACE`, eve
 Fights of the mod's own on empty ground of the open field, in two to five waves (70 of them, `wave_show.h`; humans and yokai may mix there).
 
 - **Ambushes first.** After every load, rest, death or warp the places are chosen before any group decides about added enemies (`AbChoose`, called by `AbTick` or by the first group that rolls).
-  `ambush_zones_gen.h` lists 635 places somebody can walk to, on five maps (`tools/gen_ambush_zones.py`: pickups, plants, routes and enemies of the game, and the ground between them). A random
-  choice, `AmbushApartM` (50 m) between two and at most `AmbushMaxNear` (10) within 200 m, takes as many as fit, so every part of a map has its share.
-- **Groups make room** (`AbThin`): a group within `AmbushThinM` (40 m) of a chosen place gets one added enemy at the most and half the chance of a field boss. Its chance of adds stays the same.
+  `ambush_zones_gen.h` lists 1373 places somebody can walk to, on five maps (`tools/gen_ambush_zones.py`: pickups, plants, routes and enemies of the game, and the ground between them). A random
+  choice, `AmbushSpaceM` (40 m) between two and at most `AmbushMax200` (14) within 200 m, takes as many as fit, so every part of a map has its share.
+- **Groups make room** (`AbThin`): a group within `AmbushThinM` (40 m) of a chosen place gets two added enemies and half the chance of a field boss.
   Bases are not touched. The same with a world code and Persist.
-- **By place, never by time.** An ambush catches you within `AmbushReachM` (120 m) of its place, at the first good ground you walk on. Standing still never starts anything. 60 m of road between two.
-- **Seeds**: with a world code the armed places, the traps and the fight of each come from the code, a new set each round (`AbRoundSeed`, `AbSeeded`, `AbSeedFight`). Round 0 begins when the game is started or a
-  code is entered; one more each time the game deals its enemies anew (rest, death, warp) and you had walked more than 15 m since the last time, so kneeling twice, or kneeling and travelling on, is one. With
-  Persist Spawns the set stays the same all session, with a code too. `set %08X, round N` in the log: the same number in two logs = the same ambushes. The groups' own added enemies do not change with the
-  round, only the room they make for the ambushes does.
+- **By place, never by time.** An ambush catches you within `AmbushReachM` (120 m) of its place, at the first good ground you walk on. Standing still never starts anything. 40 m of road between two.
+- **Seeds**: in a world (the master world or a code) the armed places, the traps and the fight of each come from the seed and are the same after every rest (`AbSeeded`, `AbSeedFight`). With random spawns there is a new set each time the game deals its
+  enemies anew; with "Same random spawns all session" one for the session. `set %08X` in the log: the same number in two logs = the same ambushes.
 - **Lone enemies are traps** (`solo.h`, `solo_tick.h`): `solo_spots_gen.h` lists 43 weak enemies who stand all alone (at most 1800 HP, nobody of the same table within 25 m, level ground;
   `tools/gen_solo_spots.py`). After every rest `AmbushSoloPct` of them are chosen, before the other places; other ambushes keep 80 m away. *Bait*: he stands there, and the ambush comes when he notices
   you, when you hit him or walk up to him. *Empty spot* (`AmbushEmptyPct` of them, never a Kappa): he is switched off before you can see him (70 m away, or 35 m and out of the picture, or 45 m and built by the game this very moment), and it comes when
   you walk to his place. The switch is the game's own: the actor's "active" byte (+860, `Character::SetActiveFlag`); he is out of the picture, the physics and the AI, still in every list, and on again at
-  the next rest, when the overhaul goes off or in a session. `RxAliveRead` says no for him, so nothing of the mod counts him. A group within 50 m gets no added enemies (`AbSolo`: rolls, Persist, world
+  the next rest, when the overhaul goes off or in a session. `RxAliveRead` says no for him, so nothing of the mod counts him. A group within 30 m gets no added enemies (`AbSolo`: rolls, Persist, world
   codes). For an empty spot the ground there is tested while you are still far away, as for any ambush (4 of 8 ways); without it he is bait. For bait only the ground round you counts, when it starts. Nobody else within 25 m; no shrine, NPC,
   base, boss or arena. The game builds him only when you are 48 to 87 m away, so the ground is looked
   at from 100 m on at the place of the table, and he is waited for until you are 45 m from it. Is nobody there even then (the state of the map has him not), the place is an empty spot all the same. Company or a forbidden place: he stays an
   ordinary enemy, his neighbours get their adds, and the ordinary places that had made room for him (`AB_ROOM`) are armed again. Log: `AMBUSH lone`.
-- **What stops it**: a living enemy within `AmbushClearM` (35 m), or one within 60 m who has noticed you. Only the living count, so a camp you have cleared is ambush ground, 40 m from where the last fight
-  held it back. `kAbKeep` (radii cut by `AbKeepR`): 35 m around every shrine and lesser crucible, 45 m around the camps of a base, every NPC the game places and every boss of the open field; 40 m around
-  the arenas; and any NPC who stands within 45 m right now (`NpcTalk`). The first wave stands up to 15 m from you, so none is nearer than 30 m to an NPC. Bad ground: fewer than 4 of 8 directions open for 8 m or 2 for 12 m, more than 3 m of height, a wall or a drop where the camera looks, more than
-  40 cm of water (the game's own water height, `5EDF40`). 50 m around the place where you last rested or arrived. A mission, a scroll or a session,
+- **What stops it**: a living enemy within `AmbushEnemyM` (25 m), or one within 60 m who has noticed you. Only the living count, so a camp you have cleared is ambush ground, 25 m from where the last fight
+  held it back. `kAbKeep` (radii cut by `AbKeepR`): 22 m around every shrine, 25 m around a lesser crucible, 32 m around the camps of a base and every boss of the open field, 45 m around every NPC the game places; 30 m around
+  the arenas; and any NPC who stands within 45 m right now (`NpcTalk`). The first wave stands up to 15 m from you, so none is nearer than 30 m to an NPC. Bad ground: fewer than 2 of 8 directions open for 8 m or 1 for 12 m (a corridor or a bridge will do since 2026-12-28; there they stand behind one another), more than 3 m of height, a wall or a drop where the camera looks, more than
+  40 cm of water (the game's own water height, `5EDF40`). 35 m around the place where you last rested or arrived. A mission, a scroll or a session,
   and also when the mission number or the Demon scroll flag cannot be read. All of it is `AbForbid`; it is asked again during the fight: a mission or scroll ends it, a later wave waits until you are away from the place.
 - **The first wave stands in front of the camera**, 7 to 14 m away, everybody within half a second: 60 m before an armed zone its fight is loaded (`enemy_preload` of the summon service), and each
   spot is found by straight walks from where you are at that moment, a little ahead if you run (`ElFront`, `ScFrontStep`). When you are under the open sky, no spot under a bridge, a roof or
@@ -372,6 +387,7 @@ sheets made from them, so those are not in the repository. After a game update, 
 3. `gen_adds_all.py`, `gen_base_roles.py` (needs the roles from step 1), `gen_arena_zones.py`
 4. `gen_chara_files.py`, `add_grab_init_files.py`
 5. `add_uncovered_groups.py`: groups no camp or pocket reaches, and which camp is a base on which map
-6. `gen_spawn_seed.py` last: it reads the lists above and keeps the order of its own old ones
+6. `gen_spawn_seed.py`: it reads the lists above and keeps the order of its own old ones
+7. `gen_jailer_swap.py` (needs the types of step 6), then `gen_spawn_seed.py` once more (it counts who really stands there), then `master_seed.c` if `SD_VER` was raised
 
 `dlc_gen.h`, `elite_kind_gen.h`, `elite_types_gen.h`, `elites_gen.h`, `grab_exempt_gen.h` and `harmless_gen.h` have no script here; their first lines say where they come from.

@@ -9,11 +9,12 @@
 #define PQ_FIGHT 1500.0f   // cm: he has you and you are this near = he is after you from now on
 #define PQ_LEASH 2000.0f   // his territory grows by this while he is after you
 // ---- after you ----
-typedef struct { int on, wave; uint64_t seen; float x, z; int anchor; } PqHold;   // x, z: where it began
+typedef struct { int on, wave, always; uint64_t seen; float x, z; int anchor; } PqHold;   // x, z: where it began; always: a battle scroll or a mission, he never lets go (user 2026-12-28 07:54: "They should never stop chasing the player in battle scrolls. They should never de-aggro")
 enum { PQ_NO = 0, PQ_ON = 1, PQ_LOST = 2, PQ_FAR = 3, PQ_HOME = 4, PQ_SAFE = 5 };
 // aware: he knows you. sees: nothing between you. d: cm to you. x, z: he. safe: you are at a shrine. PQ_ON = he keeps you in mind, anything else = the game's own rules, and why
 static int PqStep(PqHold* h, uint64_t now, int aware, int sees, float d, float x, float z, int safe, int holdMs, float range, float home) {
     if (!aware) { h->on = h->anchor = 0; return PQ_NO; }
+    if (h->always) { if (!h->anchor) { h->anchor = 1; h->x = x; h->z = z; } h->seen = now; h->on = 1; return PQ_ON; }   // whom he has noticed once he follows to the end: no distance, no time, no home
     if (safe) { h->on = 0; return PQ_SAFE; }
     if (sees || h->wave) h->seen = now;
     if (!h->on) { if (!(h->wave ? d <= range : sees && d <= PQ_FIGHT)) return PQ_NO; if (!h->anchor) { h->anchor = 1; h->x = x; h->z = z; } }

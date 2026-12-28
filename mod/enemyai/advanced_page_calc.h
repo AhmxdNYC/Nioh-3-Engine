@@ -1,7 +1,7 @@
 // advanced_page_calc.h - the Advanced page of the Enemy AI tab: which row is what, the codes from the clipboard, the slider steps. Pure: tests/ai/advanced_page_test.c.
 #pragma once
 #include <string.h>
-enum { ADV_SAME = 1, ADV_CODE_ON, ADV_PASTE, ADV_COPY, ADV_COOL, ADV_FOLLOW, ADV_GROUP };
+enum { ADV_SAME = 1, ADV_RANDOM, ADV_KEEP, ADV_NEW, ADV_MASTER, ADV_PASTE, ADV_COPY, ADV_COOL, ADV_FOLLOW, ADV_GROUP };
 #define ADV_CODES 256
 // The codes in a pasted text: letters, digits and dashes stay, everything else is a space between two codes. 0 = no code in it (one starts with W or E and has a dash)
 static int AdvCodes(const wchar_t* in, char* out, int cap) {

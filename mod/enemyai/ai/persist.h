@@ -16,7 +16,8 @@
 #define PS_NEAR 4000.0f      // cm: a camp and a pocket this close are one group for the human bosses
 // adds: one event per group. A group that got some speaks for everybody within 30 m, one whose roll failed only for its own other name (15 m): before 2026-12-23 one failed
 // roll silenced 40 m around it, half of all the groups never rolled
-static float PsSame(int adds) { return adds > 0 ? 3000.0f : 1500.0f; }
+// 2026-12-28: 20 m for one that got some (30 before): where the game's own groups stand 25 m apart, as on the maps after the first one, every second group got nothing (his log: Bakumatsu 60 left out, 29 with adds)
+static float PsSame(int adds) { return adds > 0 ? 2000.0f : 1500.0f; }
 #define PS_AWAY 15000.0f     // cm: this far away for the reset time, a group counts as left
 typedef struct {
     uint64_t place, seen, mis[2]; int owner; float x, z;       // seen: last time you were near; mis: since when the group looks different, adds / bosses

@@ -2,7 +2,7 @@
 // enemies in terms of distance"; "enemies immediately spawn after resting NEXT to the shrine"). His log of that session: the game puts its own enemies there at 48-60 m (some kinds 74 or 87 m), ours came
 // from 12 m on, 23 of 132 closer than 30 m, many of them behind him on the ground he had just walked over: the old rule was 12 m, and 5 m when nothing else was free.
 // Now a spawn of a group or a base needs one of: 50 m from you; 40 m and well outside of the picture; 30 m and hidden behind something. His plan is moved away from you, to the far side of the group, up to 22 m.
-// Never within 40 m of a shrine, nor of the place where you rested or arrived. Nothing fits = he waits: until you are further off, or until his group is dead or fights you (then he does not come at all).
+// Never within 25 m of a shrine, nor of the place where you rested or arrived. Nothing fits = he waits: until you are further off, or until his group is dead or fights you (then he does not come at all).
 // In a mission or battle scroll 0.7 of all that (g_pp_k). The waves of an ambush are something else (wave_show.h): they stand in front of you. Pure part: tests/ai/popin_test.c
 #pragma once
 #include <math.h>
@@ -13,7 +13,7 @@
 #define PP_BACKDEG 80.0f
 #define PP_HID 3000.0f
 #define PP_PUSH 2200.0f
-#define PP_SHRINE 4000.0f
+#define PP_SHRINE 2500.0f   // 40 m until 2026-12-28: on the later maps shrines stand between the groups and up to half of a region got nothing
 // in a mission or a battle scroll everybody stands closer together and is there from the start: 35 / 28 / 21 m
 static float g_pp_k = 1.0f;
 static int PpMay(float d, float off, int hidden) { d /= g_pp_k; return d >= PP_FAR || (d >= PP_BACK && fabsf(off) >= PP_BACKDEG) || (d >= PP_HID && hidden); }

@@ -1,5 +1,5 @@
 // spawn_seed.h - spawn codes: the same extra enemies for everybody who enters the same code.
-//   World code      W + map version + 8 characters (40 bits) + 2 check characters: decides every group of the game at once ([Spawns] SeededSpawns).
+//   World code      W + map version + 8 characters (40 bits) + 2 check characters: decides every group of the game at once ([Spawns] WorldCode; empty = SD_MASTER, the world everybody starts with).
 //   Encounter code  E1 + group, placement table, kind, enemies + 2 check characters: this one group; everything else stays as it is.
 // A world code is never compared with what happens to stand there: how many enemies a group has and of which kind comes from the game's placement tables
 // (spawn_seed_gen.h), and the limits (3 bosses in 100 m, 2 bosses and 5 reinforcements per base, a brute on top) are applied once, in a fixed order. So neither the way you come
@@ -13,7 +13,8 @@
 #include <stdlib.h>
 #include "spawn_seed_gen.h"
 #include "spawn_plan.h"   // which enemies: the same plans as the live rules
-#define SD_VER 11            // the map version: raise it when a change to the lists or rules makes a world code give other enemies
+#define SD_MASTER 0xEB586A544Cull   // WCXD-C6MN-2CJN: the master world: what everybody has who installs the mod (user 2026-12-28 07:54). The best of 1500 (tools/master_seed.c: enemies, field bosses, recipes, DLC, little repetition); with another SD_VER choose again
+#define SD_VER 12            // the map version: raise it when a change to the lists or rules makes a world code give other enemies
 #define SD_MAXA 7
 #define SD_MAXB 3
 #define SD_NOTAB 127
@@ -82,8 +83,8 @@ static void SdRegion(uint64_t seed, int map, float x, float z, uint8_t* w, uint6
 static int SdBase(int owner, int map) { return owner < EL_NCAMP && ElAreaOn(owner, map) >= 2; }   // map: kSdTabMap of the table, or the one you are on
 static int SdSize(int placed) { const int n = (placed * 2 + 2) / 5; return n < 1 ? 1 : n; }   // the tables list every state of a place; about 40 % stand there at once (30 groups of the logs)
 typedef struct { int n; uint32_t t[64]; } SdPool;
-static void SdFill(SdPool* p, int owner, int human) {   // the types of the area, as ElHumPool: add pockets and DLC placements within 150 m (humans) / 600 m, bases within 600 m; nothing there = the nearest add pocket
-    float x, z; SdPos(owner, &x, &z); const float r = human ? 15000.0f : 60000.0f; const int m2 = owner >= EL_CAMP2 && owner < EL_NCAMP; p->n = 0;
+static void SdFillAt(SdPool* p, float x, float z, int m2, int human) {   // the types of the area, as ElHumPool: add pockets and DLC placements within 150 m (humans) / 600 m, bases within 600 m; nothing there = the nearest add pocket
+    const float r = human ? 15000.0f : 60000.0f; p->n = 0;
 #define SD_ADD(k) do { const uint32_t t_ = (k); int d_ = !t_ || p->n >= 64 || !SdOk(t_, human); for (int j_ = 0; !d_ && j_ < p->n; ++j_) d_ = p->t[j_] == t_; if (!d_) p->t[p->n++] = t_; } while (0)
     for (int i = 0; i < AD_NPOCKETS; ++i) { const float dx = (float)kAdPocket[i].cx - x, dz = (float)kAdPocket[i].cz - z; if (dx * dx + dz * dz <= r * r) for (int k = 0; k < kAdPocket[i].nadd; ++k) SD_ADD(kAdChar[kAdPocket[i].add0 + k]); }
     for (int c = 0; c < EL_NCAMP; ++c) { if (kElCamp[c].area < 2 || (c >= EL_CAMP2) != m2) continue; const float dx = (float)kElCamp[c].cx - x, dz = (float)kElCamp[c].cz - z; if (dx * dx + dz * dz <= 60000.0f * 60000.0f) for (int k = 0; k < EL_BASETY; ++k) SD_ADD(kElBaseTy[c][k]); }
@@ -92,6 +93,7 @@ static void SdFill(SdPool* p, int owner, int human) {   // the types of the area
         if (bi >= 0) for (int k = 0; k < kAdPocket[bi].nadd; ++k) SD_ADD(kAdChar[kAdPocket[bi].add0 + k]); }
 #undef SD_ADD
 }
+static void SdFill(SdPool* p, int owner, int human) { float x, z; SdPos(owner, &x, &z); SdFillAt(p, x, z, owner >= EL_CAMP2 && owner < EL_NCAMP, human); }
 // the number of a base: the same for all its camps (the first one of the list within EL_CL_R), another one in another world
 static uint32_t SdTheme(uint64_t seed, int owner, int map) { if (!SdBase(owner, map)) return 0; int c = owner; for (int i = 0; i < owner; ++i) { const float x = (float)(kElCamp[i].cx - kElCamp[owner].cx), z = (float)(kElCamp[i].cz - kElCamp[owner].cz); if (x * x + z * z < EL_CL_R * EL_CL_R && SdBase(i, map)) { c = i; break; } } return (uint32_t)(SdMix(seed ^ (uint64_t)(c + 1) * 0x9E3779B97F4A7C15ull) >> 32) | 1u; }
 static uint32_t SdRnd(void* s) { return SdR((uint64_t*)s); }
@@ -114,9 +116,14 @@ static void SdGroupAns(uint64_t seed, uint32_t table, int map, int owner, int pl
     if (base && nb > roomB) nb = roomB < 0 ? 0 : roomB; if (nb > roomNear) nb = roomNear < 0 ? 0 : roomNear;
     for (int i = 0; i < nb; ++i) { const int t = SdType_(kEl[rows[i]].chr); if (t >= 0) o->b[o->nb++] = (uint16_t)t; }
     for (int k = 0; k < 2; ++k) { uint64_t q = SdMix(s + 77u + (uint64_t)k); if (k ? hum < 1 && yok > 0 : hum > 0 && yok < 1) continue;   // a group that is never of this kind
-        int n; if (base) { n = ElBaseAddCount(size, 50, 6); if (n > roomA) n = roomA; if (n > 0) SdAdds(&q, &P[k], k, 1, n, roomA > SD_MAXA - 1 ? SD_MAXA - 1 : roomA, size, nat, nnat, k, rw, here, base ? SdTheme(seed, owner, map) : 0, no, nno, may, o); continue; }
-        const int hit = SdPct(&q, k ? ElAddPct(size, 80, 80, 75, 70) : ElAddPct(size, 85, 80, 75, 70)), ex = SdPct(&q, 35); if (hit) SdAdds(&q, &P[k], k, 0, ElFieldAddCount(size, !k && ex, 3), 3, size, nat, nnat, k, rw, here, base ? SdTheme(seed, owner, map) : 0, no, nno, may, o); }
+        int n; if (base) { n = ElBaseAddCount(size, 75, 7); if (n > roomA) n = roomA; if (n > 0) SdAdds(&q, &P[k], k, 1, n, roomA > SD_MAXA - 1 ? SD_MAXA - 1 : roomA, size, nat, nnat, k, rw, here, base ? SdTheme(seed, owner, map) : 0, no, nno, may, o); continue; }
+        const int ex = SdPct(&q, map ? 50 : 100); SdAdds(&q, &P[k], k, 0, ElFieldAddCount(size, ex, 5), 5, size, nat, nnat, k, rw, here, base ? SdTheme(seed, owner, map) : 0, no, nno, may, o); }
 }
+// one event at a place no table knows as a group: a wave of a crucible (crucible.h), a group found while you play (found_groups.h). id = what it is known by, the same for everybody: a placement of the game
+static int SdLocal(uint64_t seed, uint32_t id, int map, float x, float z, int human, int n, int max, int size, const PlNat* nat, int nnat, uint32_t* out) {
+    static SdPool p; static SdAns o; uint8_t rw[PL_NNAME]; uint64_t here[2], s = SdMix(SdMix(seed + 0x5EED0002u) ^ (uint64_t)id * 0x9E3779B97F4A7C15ull); SdNat q[PL_NATS]; int k = 0; for (int i = 0; i < nnat && k < PL_NATS; ++i) { const int t = PlFind(nat[i].key); if (t >= 0) { q[k].t = (uint16_t)t; q[k++].n = (uint8_t)(nat[i].n > 255 ? 255 : nat[i].n); } }
+    SdFillAt(&p, x, z, map == 0xEA, human); SdRegion(seed, map, x, z, rw, here); memset(&o, 0, sizeof o); if (max > SD_MAXA) max = SD_MAXA; SdAdds(&s, &p, human, 0, n, max, size, q, k, human, rw, here, 0, 0, 0, (int)(SdR(&s) % 100u) < SD_RC_MAX, &o);
+    for (int i = 0; i < o.na[human]; ++i) out[i] = kSdType[o.a[human][i]].key; return o.na[human]; }
 static int SdFind(int tab, int owner) { for (int i = 0; i < SD_NGROUP; ++i) if (kSdGroup[i].tab == tab && kSdGroup[i].owner == owner) return i; return -1; }
 static int SdKnown(int owner) { for (int i = 0; i < SD_NGROUP; ++i) if (kSdGroup[i].owner == owner) return 1; return 0; }   // is it in any table at all?
 static SdPool* g_sd_pool;   // [owner][kind], built once

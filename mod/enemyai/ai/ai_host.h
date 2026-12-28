@@ -44,7 +44,7 @@ static const void* volatile g_ai_cb; static const void* volatile g_ai_bs; static
 static const N3CombatApi* AiCombat(void) { return (const N3CombatApi*)AiTool(&g_ai_cb, N3_COMBAT_SVC, 3, sizeof(N3CombatApi), "Nioh3Combat", "the overhaul stays off (which enemies are bosses is not known)"); }
 static const N3BossesApi* AiBosses(void) { return (const N3BossesApi*)AiTool(&g_ai_bs, N3_BOSSES_SVC, 3, (uint32_t)(offsetof(N3BossesApi, hp_set) + sizeof(void*)), N3_BOSSES_DLL, "the overhaul stays off (which enemies are bosses is not known)"); }
 static const N3SummonApi* AiSummon(void) { return (const N3SummonApi*)AiTool(&g_ai_sm, N3_SUMMON_SVC, 2, sizeof(N3SummonApi), N3_BOSSES_DLL, "no extra enemies"); }
-static const N3GameStateApi* AiGameState(void) { return (const N3GameStateApi*)AiTool(&g_ai_gs, N3_GAMESTATE_SVC, 1, sizeof(N3GameStateApi), "Nioh3GameState", "no extra enemies"); }
+static const N3GameStateApi* AiGameState(void) { return (const N3GameStateApi*)AiTool(&g_ai_gs, N3_GAMESTATE_SVC, 1, (uint32_t)(offsetof(N3GameStateApi, stop_flags) + sizeof(void*)), "Nioh3GameState", "no extra enemies"); }
 
 static const N3RunMindApi* AiMinds(void) { return (const N3RunMindApi*)AiTool(&g_ai_mn, N3_RUNMIND_SVC, 1, sizeof(N3RunMindApi), 0, "a Roguelike run cannot ask for smarter enemies"); }
 static const N3SessionApi* AiModes(void) { return (const N3SessionApi*)AiTool(&g_ai_ss, N3_SESSION_SVC, 1, sizeof(N3SessionApi), 0, "no extra enemies and no ambushes (the Trips tool says whether a mode is on)"); }

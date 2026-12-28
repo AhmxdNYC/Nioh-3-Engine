@@ -49,6 +49,24 @@ static int ScUnder(ScRay ray, const float p[3]) { const float a[3] = {p[0], p[1]
 static int g_sc_open;   // 1 = spots under something are no good (ElPlace, ElFront)
 // 0 = he stands on something, or flies. 1 = his feet are 60 cm and more in the ground, 2 = no ground under him within 3 m, but some over his head: he is below the world
 static int ScBelow(ScRay ray, const float p[3]) { const float a[3] = {p[0], p[1] + 170.0f, p[2]}, b[3] = {p[0], p[1] - 300.0f, p[2]}; float h[3], n[3]; if (ray(a, b, 0, h, n) && n[1] > 0.3f) return h[1] > p[1] + 60.0f; return ScUnder(ray, p) ? 2 : 0; }
+// ---- does he stand on a roof? (user 2026-12-28 07:54: "Enemies should not be on rooftops from our adds .. make sure adds spawn on the ground") ----
+// Until then the only question was the height of the enemies around: where an archer of the game stands on a roof, ours were put beside him. Now the walkable patch round the spot is followed, cell by cell of 1.5 m, no step
+// higher than a man can walk. Solid ground = a cell with no other floor within 15 m under it. A patch that ends without any is a roof, a tower or a boulder. A bridge or a wall walk leads to solid ground, a big upper floor
+// (400 cells) counts as one.
+#define SI_N 41
+#define SI_CELL 150.0f
+#define SI_SOLID 8
+#define SI_BIG 400
+typedef struct { float o[3], h[SI_N][SI_N]; uint8_t seen[SI_N][SI_N]; int16_t q[SI_BIG + 4]; int head, tail, solid, on; } ScIsle;
+static void ScIsleStart(ScIsle* j, const float p[3]) { memset(j, 0, sizeof *j); memcpy(j->o, p, 12); const int m = SI_N / 2; j->h[m][m] = p[1]; j->seen[m][m] = 1; j->q[j->tail++] = (int16_t)(m * SI_N + m); j->on = 1; }
+// -1 = go on, 0 = ground, 1 = a roof or something like it. Each cell costs at most 5 line tests
+static int ScIsleStep(ScIsle* j, ScRay ray, int cells) {
+    static const int8_t D[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}; if (!ray) return 0;
+    for (; cells > 0; --cells) { if (j->head == j->tail) { j->on = 0; return 1; } if (j->tail >= SI_BIG) { j->on = 0; return 0; } const int c = j->q[j->head++], r = c / SI_N, k = c % SI_N; const float x = j->o[0] + (float)(k - SI_N / 2) * SI_CELL, z = j->o[2] + (float)(r - SI_N / 2) * SI_CELL, y = j->h[r][k];
+        { const float a[3] = {x, y - 60.0f, z}, b[3] = {x, y - 1500.0f, z}; float h[3], n[3]; if (!(ray(a, b, 0, h, n) && n[1] > 0.3f) && ++j->solid >= SI_SOLID) { j->on = 0; return 0; } }
+        for (int d = 0; d < 4; ++d) { const int r2 = r + D[d][1], k2 = k + D[d][0]; if (r2 < 0 || k2 < 0 || r2 >= SI_N || k2 >= SI_N) { j->on = 0; return 0; }   /* 30 m and still going on */ if (j->seen[r2][k2]) continue; float g; if (!ScGround(ray, x + (float)D[d][0] * SI_CELL, y, z + (float)D[d][1] * SI_CELL, &g) || fabsf(g - y) > SC_STEP * 1.5f) continue;
+            j->seen[r2][k2] = 1; j->h[r2][k2] = g; if (j->tail < SI_BIG) j->q[j->tail++] = (int16_t)(r2 * SI_N + k2); } }
+    return -1; }
 // a straight walk from the anchor to p: ground every metre without a step or a drop, nothing in the way at knee and chest height
 static int ScWalk(ScRay ray, const float a[3], const float p[3]) {
     const float len = sqrtf(ScD2(a, p)); const int n = (int)(len / 100.0f) + 1; float px = a[0], py = a[1], pz = a[2];
@@ -111,8 +129,8 @@ static int ScStep(ScJob* j, ScRay ray, const float (*smp)[3], int nsmp, const fl
 // SC_CONE from the middle and never closer than 5 m. (lx, lz) = how far he will have run until the enemy stands there. *t = the next try, one tested line a call: -1 = call again, 0 = none left, 1 = out
 #define SC_CONE 46.0f
 static int ScFrontStep(ScRay ray, const float c[3], float yaw, float ang, float dist, float lx, float lz, const float (*busy)[3], int nb, int* t, float out[3]) {
-    static const float dA[11] = {0, 9, -9, 18, -18, 27, -27, 38, -38, 50, -50}, dR[4] = {0, -200.0f, 250.0f, -400.0f};
-    for (; *t < 44; ++*t) { const float a0 = ang + dA[*t % 11], d = dist + dR[*t / 11], a = (yaw + a0) / 57.2957795f; if (fabsf(a0) > SC_CONE || d < 500.0f) continue;
+    static const float dA[11] = {0, 9, -9, 18, -18, 27, -27, 38, -38, 50, -50}, dR[8] = {0, -200.0f, 250.0f, -400.0f, 500.0f, -600.0f, 750.0f, 1000.0f};   // eight deep since 2026-12-28: in a corridor they stand behind one another
+    for (; *t < 88; ++*t) { const float a0 = ang + dA[*t % 11], d = dist + dR[*t / 11], a = (yaw + a0) / 57.2957795f; if (fabsf(a0) > SC_CONE || d < 500.0f) continue;
         float p[3] = {c[0] + sinf(a) * d, c[1], c[2] + cosf(a) * d}, y = c[1]; const float k = sinf(a) * lx + cosf(a) * lz; if (k > 0) { p[0] += sinf(a) * k; p[2] += cosf(a) * k; }   // only what he runs towards it
         if (!ScGap(p, busy, nb, SC_GAP)) continue;
         const float len = sqrtf(ScD2(c, p)); const int n = (int)(len / 100.0f) + 1; int ok = 1; for (int i = 1; i <= n && ok; ++i) { const float q = (float)i / (float)n; float g; ok = ScGround(ray, c[0] + (p[0] - c[0]) * q, y, c[2] + (p[2] - c[2]) * q, &g) && fabsf(g - y) <= SC_STEP; if (ok) y = g; }
