@@ -339,7 +339,7 @@ namespace Shrine {
                     && iniPaths.Contains(rel(Path.Combine("Mods", "BossRush", "Nioh3BossRush.ini")))
                     && iniPaths.Contains(rel(Path.Combine("plugins", "SomePlugin.ini"))),
                     "Folders: one button per mod ini (root, module folders, plugins), manifest.ini and dot-folders skipped");
-                Check(() => by("Nioh3Training.ini").Description.Contains("Boss Practice")
+                Check(() => by("Nioh3Training.ini").Description.Contains("Training")
                     && by("Nioh3Engine.ini").Description.Contains("[Mods]"),
                     "Folders: ini rows carry a one-line description naming the mod");
 

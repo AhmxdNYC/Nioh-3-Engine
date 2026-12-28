@@ -1,5 +1,5 @@
 // fight_code.h - the rows "Copy code" and "Paste code" of the page "Fight options", and what a pasted one shows before it is used. Included in the middle of fight_options.h,
-// so every mode has them. The code (N3FO1-..., the Menu tool's service "codes": shared/abi/codes_abi.h) holds every rule of the page, but not "Keep my items and gear".
+// so every mode has them. The code (N3FO1-..., the Menu tool's service "codes": shared/abi/codes_abi.h) holds every rule of the page, but not "Keep my items and gear" and "Boss infinite health".
 // What a pasted code changed is kept as a code too: the Bosses tool holds it (bosses_abi.h v7), so "Undo" is there in every mode.
 // CODES ARE OUT THERE: another order or size in Walk, or another usual in kSpec, makes the old ones wrong. New rules go last; an older version skips them.
 // Test: common/tests/fight_code_test.cpp.
@@ -18,7 +18,7 @@ constexpr Spec kSpec[] = {{N3_BR_FINAL_BLOW, 0, 1, 1, 1}, {N3_BR_NO_GRAPPLE, 0, 
                           {N3_BR_FINAL_BLOW_MS, 500, 30000, 100, 6000}, {N3_BR_INF_HEALTH, 0, 2, 1, 0}, {N3_BR_INF_KI, 0, 1, 1, 0}, {N3_BR_DAMAGE, 10, 1000, 1, 100}, {N3_BR_BOSS_DAMAGE, 0, 1000, 1, 100},
                           {N3_BR_BOSS_SPEED, 10, 300, 1, 100}, {N3_BR_NUMBERS, 0, 1, 1, 0}, {N3_BR_DARK_REALM, 0, 1, 1, 0}, {N3_BR_INSTANT_RESET, 0, 1, 1, 0}};
 constexpr int kN = (int)(sizeof kSpec / sizeof kSpec[0]);
-static_assert(kN == kRowN, "every rule of the page is in the code");
+static_assert(kN == kRowN - 1, "every rule of the page is in the code but Boss infinite health: a test switch, not a way to play");
 struct Values { int v[kN]; };              // -1 = not in it
 constexpr N3CodeKind kKind = {(uint32_t)sizeof(N3CodeKind), 1, "FO", "Fight options", "Fight options in Boss Practice, Boss Rush or Roguelike", nullptr, nullptr};
 enum { F_COUNT = 1, F_HOW, F_VALUE = 64 };  // word() uses field and field + 32
@@ -134,7 +134,7 @@ inline bool Text(const Set& s, int item, const char* mark, char* out, size_t n, 
     return true;
 }
 inline const char* Help(int item) {
-    if (item == kCopy) return "All Fight options as one short text on the clipboard, to send in a chat. Not in it: Keep my items and gear.";
+    if (item == kCopy) return "All Fight options as one short text on the clipboard, to send in a chat. Not in it: Keep my items and gear, Boss infinite health.";
     if (item == kPaste) return "Takes the code you copied. You see what it changes first, then you use it or not.";
     if (item == kUndo) return "What the pasted code changed goes back to how you had it.";
     if (item == kUse) return "Changes what is listed here, for Boss Practice, Boss Rush and Roguelike. You can undo it on this page.";

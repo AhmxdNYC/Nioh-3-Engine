@@ -968,9 +968,9 @@ class Layout2(Base):
         self.assertNotIn("Nioh3Engine.asi", mods)
         for ih in ("DarkRealm", "TokoyamiWatch", "PlayerLog"):
             self.assertNotIn(f"Mods/{ih}", mods)
-        for own in ("BossInsert", "EnemyAI"):  # 2.0.28: their own cards (Combat & Gameplay)
+        for own, part in (("BossInsert", "combat"), ("EnemyAI", "modes")):  # 2.0.28: their own cards
             self.assertIn(f"Mods/{own}", mods)
-            self.assertEqual(mods[f"Mods/{own}"].sub_pack_id, "subpack:combat")
+            self.assertEqual(mods[f"Mods/{own}"].sub_pack_id, "subpack:" + part)
         self.assertIn("Mods/StyleMeter", mods)
         self.assertEqual(mods["Mods/StyleMeter"].pack_id, "pack:side-mods")
         self.assertEqual(mods["Performance/EngineFix"].pack_id, "pack:engine-fix")
@@ -2922,7 +2922,7 @@ class ForgeFolders(Base):
                          os.path.normcase(os.path.join(self.game, "Mods")))
         inis = {os.path.basename(l.path) for l in locs if l.group == lib.GROUP_INIS}
         self.assertEqual(inis, {"Nioh3Engine.ini", "Nioh3EngineFix.ini", "Nioh3Training.ini", "SomePlugin.ini"})
-        self.assertIn("Boss Practice", by["Nioh3Training.ini"].description)
+        self.assertIn("Training", by["Nioh3Training.ini"].description)
         self.assertTrue(by["Nioh3EngineFix.log"].is_file and by["Nioh3EngineFix.log"].exists)
         self.assertEqual(by["Crash reports (Nioh3CrashReports)"].path, self.g("Nioh3CrashReports"))
         self.assertEqual(by["Sent reports (Nioh3Reports)"].path, self.g("Nioh3Reports"))
@@ -3122,8 +3122,7 @@ class TidyFolder(Base):
         source = Path(__file__).resolve().parents[2] / "forge-core" / "EngineLayout.cs"
         if not source.is_file():
             self.skipTest("Windows source not here")
-        block = re.search(r"OtherStems = new\[\] \{(.*?)\};", source.read_text(encoding="utf-8"), re.S).group(1)
-        self.assertEqual(tuple(re.findall(r'"([^"]+)"', block)), forge_layout.OTHER_STEMS)
+        self.assertIn('ForgeNames.Texts("ownStems").Concat(new[] { SavesStem })', source.read_text(encoding="utf-8"))  # one list for both: rules.json
         self.assertIn("Nioh3EngineFix", forge_layout.STEMS)
 
 
@@ -4178,6 +4177,15 @@ class DroppedInModTests(Base):
         with open(self.g(lib.ACTIVITY_LOG), encoding="utf-8") if os.path.isfile(self.g(lib.ACTIVITY_LOG)) else io.StringIO() as f:
             self.assertNotIn("MANIFEST_KEY_IGNORED", f.read())
 
+    def test_a_heading_nobody_knows(self):
+        def deck(more):
+            self.drop("Mods/DropDeck", b"[Mod]\r\nName=DropDeck\r\nDll=DropDeck.dll\r\nPack=Engine Fix Side Mods\r\nCategory=Card Games\r\n" + more)
+            m = self.m("DropDeck")
+            return m.sub_pack_name, m.sub_pack_id
+        self.assertEqual(deck(b""), ("Card Games", "subpack:card-games"))
+        self.assertEqual(deck(b"OldGroups=Card Games>Decks\r\n"), ("Decks", "subpack:decks"))  # a manifest renames it
+        self.assertEqual(self.m("DropMod").sub_pack_name, "Overlays")  # the names Mod Forge brings along stay
+
     def test_default_on(self):
         self.assertFalse(self.m("DropMod").enabled)  # no [Mods] key yet
         self.lib.toggle_pack([x for x in self.lib.read() if x.sub_pack_id == "subpack:hud"], True)
@@ -4339,7 +4347,7 @@ class ModRequiresTests(Base):
         self.assertIn("turned on (Style Meter needs it)", self.lib.last_dep_changes[0])
 
     def test_pack_toggle_follows_the_same_rules(self):
-        combat = [x for x in self.lib.read() if x.sub_pack_id == "subpack:bosses-training"]
+        combat = [x for x in self.lib.read() if x.sub_pack_id == "subpack:modes"]
         self.assertEqual(sorted(x.module_key for x in combat), ["BossRush", "Training"])
         self.lib.toggle_pack(combat, False)
         self.assertFalse(self.m("StyleMeter").enabled)  # outside the pack, needs Training
@@ -4353,7 +4361,7 @@ class ModRequiresTests(Base):
         write(self.g("Mods/Jumpscare/manifest.ini"), b"[Mod]\r\nName=Jumpscare\r\nDll=Nioh3Jumpscare.dll\r\n"
                                                       b"Category=Combat & Gameplay\r\n")
         write(self.g("Nioh3Engine.ini"), b"[Mods]\r\nGhostly=0\r\nJumpscare=0\r\nTraining=0\r\n")
-        self.lib.toggle_pack([x for x in self.lib.read() if x.sub_pack_id in ("subpack:combat", "subpack:bosses-training")], True)
+        self.lib.toggle_pack([x for x in self.lib.read() if x.sub_pack_id in ("subpack:combat", "subpack:modes")], True)
         self.assertTrue(self.m("Training").enabled)
         self.assertFalse(self.m("Jumpscare").enabled)
         write(self.g("Nioh3Engine.ini"), b"[Mods]\r\nGhostly=0\r\nJumpscare=1\r\n")

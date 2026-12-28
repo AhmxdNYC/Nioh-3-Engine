@@ -1,0 +1,78 @@
+# soul core yokai seen in our own play logs: core id, name, first attack action, actions in its file, hit bursts per action (second_press_report.py)
+493B	Itsumade	C53	5	C53:0 1:0
+72FA	One-eyed Oni	C53	5	C53:4 1:0
+A42D	Mezuki	C52	4	C52:2 C53:0
+C91B	Skeleton Warrior	C53	186	C53:0 C54:0 C55:0 1:0 C5C:0 C62:0 C63:0
+F389	Scampuss	4E3E	19	4E3E:0 4E40:1 4E5C:0 C5C:0
+1361D	Jailer Oni (Hellfire)	C53	7	C53:0 C54:0
+15109	Nuppeppo	C53	4	C53:1 1:0
+16127	Bloodedge Demon	C76	18	C76:0 C77:0 C78:1 C80:2 1:0
+17D62	?	0	767	0:0
+19C1F	Yoki	C53	6	C53:1 1:0
+1DCD1	Kamaitachi	C53	10	C53:1 1:0
+2B9A8	Otoroshi	C53	4	C53:0 1:0
+2F4F8	Onryoki	C53	4	C53:1 1:0
+304FC	Jailer Oni (Needle)	C53	7	C53:1 C54:1 C55:1 1:0
+30744	Flying Bolt	C53	4	C53:1 1:0
+3547D	Nure-onna	C53	6	C53:0 1:0 C54:0
+37D60	Sudama	C53	5	C53:0 1:0
+3A6A2	Demon of Obsession	C53	5	C53:2 1:0
+3A8BE	Hino-enma	C53	9	C53:0 1:0
+3B1AB	Ninja Yoki	C53	7	C53:0 1:0
+3CF7D	?	4E6A	121	4E6A:0
+3D228	Nozuchi	C53	6	C53:1 1:0
+3E117	Gozuki	C53	7	C53:2 1:0 C54:2 C55:0
+4084E	Lesser Umi-bozu	C53	5	C53:0 1:0
+44A82	Nuribotoke	C53	6	C53:2 4E20:1 4E21:0 1:0
+5129B	Ibaraki Doji	C53	4	C53:1 1:0
+5216E	Wheelmonk	C53	10	C53:0 C54:1
+52B7A	Yamanba	C5A	11	C5A:15 1:0
+54D10	Kyokotsu	C58	8	C58:3 1:0
+55141	Kappa	C56	11	C56:1 C57:1 C5A:0 1:0
+56359	Dweller	C5B	14	C53:0 1:0 C5B:1
+5B402	Yasha	C53	6	C53:3
+60B86	Karasu Tengu	4E57	8	4E57:0 4E59:0 4E5A:1 1:0
+61863	Daidara Bocchi	C55	7	C55:0 1:0
+62147	Raiju	4EA5	8	4EA1:0 1:0 4EA5:1
+72E4F	Onmoraki	4E20	9	4E20:0 4E21:0 4E23:1 4E24:1 1:0
+78A8D	Kasha	0	5	0:0 1:0
+78F80	Waira	C53	6	C53:0 1:0
+790C4	Karakasa Umbrella	C53	4	C53:0 1:0
+80D5F	Jakotsu-baba	C58	98	C52:0 C53:0 C58:0
+8BBB0	Chijiko	C53	9	C53:0 C54:0
+8D11D	Mujina	4E21	7	4E21:0
+8D402	Enenra	C53	8	C53:0 1:0
+92E03	Gaki Chief	C53	4	C53:1 1:0
+9B2ED	Koroka	C53	5	C52:0 0:0 1:0 C53:0 C54:0
+A2ACB	Maelstrom Oni-bi	C53	12	C53:1 1:0
+A4029	Tsurara-onna	C58	11	C58:0 1:0 C59:0
+A65A1	Enki	C53	7	C53:0 C54:0 C55:0
+A9583	Demon of Envy	C53	9	C53:2 1:0
+ABFA0	Nurikabe	C54	6	C54:1 1:0
+ADC1B	Demon of Pride	C53	4	C53:0 1:0
+B0A08	Joro-gumo	C53	4	C53:0 1:0
+B18D3	Crucible Wasp	C54	26	C54:1 C56:1
+B2C08	Shunobon	C53	5	C53:1 1:0
+B8D50	?	0	16	0:0 4E20:0
+BE8D9	Konaki-Jiji	C54	5	C54:1 1:0
+BEF02	Hiruko	50E4	22	50E4:0 1:0
+C383D	Magatsu Warrior	4E48	7	4E48:0 4E20:0
+C85BE	Mikoshi Nyudo	4E2A	16	4E2A:4 1:0 4E2B:4 C52:0 0:0
+C966A	?	C64	186	C64:0 C54:0 C55:0 1:0
+CA2E9	Mermaid	C56	13	C56:0
+CEF83	Thunderstorm Oni-bi	C53	12	C53:1 1:0
+CF875	Ryomen Sukuna	C53	4	C53:0 1:0
+D0779	?	0	136	0:0
+D15AC	Ippon-Datara	C54	5	C53:1 1:0 C54:2
+D4A71	Sunakake-baba	C53	5	C53:1 1:0 C54:1
+D839B	Thorned Gaki	C53	4	C53:1 1:0
+DB2B5	Gaki	C53	7	C53:1 1:0
+DCDAB	Biwa Boku-boku	C53	7	C53:0 1:0
+E0E94	Yamainu	4E6D	12	4E6D:2 1:0
+E268E	Bakegani	C53	4	C53:1 1:0
+E7421	Kodama	C55	6	C55:1 1:0
+E9256	Giant Toad	9C41	18	9C41:0 9C42:0 9C43:0 9C44:1 1:0
+EF258	Ubume	C53	4	C53:1 1:0
+F18BD	Yagyo Soldier	C53	8	C52:0 0:0 1:0 C53:1
+F1F7F	Great Tengu	4E20	9	4E20:0 4E21:1 4E22:1 1:0
+F2527	Jailer Oni (Cold Hells)	C53	9	C53:0 C54:0

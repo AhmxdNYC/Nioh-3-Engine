@@ -159,8 +159,7 @@ Notes:
 - `mod/common/third_party/libdeflate` is compiled as C (C11) into Nioh3Streaming.dll.
 - `mod/Nioh3EngineFix/.github/workflows/build.yml` is an older CI recipe that compiles only a few files; treat it as
   unverified for the current tree.
-- A version string lives in `#define MOD_VERSION` in `src/dllmain.cpp`. `release/check_release.py` compares it to the built
-  ASI. The log's first line prints it with the build date.
+- The pack release version lives in `release/VERSION` and runtime `manifest.ini` `Version=` (EngineFix, Menu, Reports, and Mod Forge read `manifest.ini` at runtime, so bumping a release version never requires recompiling `Nioh3EngineFix.dll`). `#define MOD_VERSION` in `src/dllmain.cpp` is only the compiled fallback.
 
 ### 4.2 Nioh3BossRematch
 
@@ -466,7 +465,8 @@ build the changed modules  ->  release gates  ->  manual-setup zip + combined (u
 
 | Step | Script | Notes |
 |---|---|---|
-| Lint / regression | `release/check_release.py` (`--source`, `--full`, `--strict`, `--sc PATH`) | ini lint, source keys against every shipped ini, `profiles.json` against the shipped values, generated tables (ini defaults, patch notes), `MOD_VERSION` vs built ASI, changelog mention, and with `--full` all harnesses. `--source` leaves out what needs a build; `release.py` runs it first. `--sc` checks only the soul-core gate (`Nioh3SoulCores.dll`). |
+| Lint / regression | `release/check_release.py` (`--source`, `--full`, `--strict`, `--sc PATH`) | ini lint, source keys against every shipped ini, `profiles.json` against the shipped values, generated tables (content-based ini defaults, runtime `patchnotes.dat`), `release/VERSION` vs runtime `manifest.ini` `Version=`, changelog mention, and with `--full` all harnesses. `--source` leaves out what needs a build; `release.py` runs it first. `--sc` checks only the soul-core gate (`Nioh3SoulCores.dll`). |
+| Version bump (Arch 3.0) | `tools/fastrel/bump_release.py --version X.Y.Z --notes FILE` | Bumps `release/VERSION`, the 3 runtime `manifest.ini` `Version=` lines, `release/patch_notes.json`, and `mod/tools/menu/patchnotes.dat` with zero C++ file touches so single-mod updates never rebuild untouched DLLs. |
 | Fresh-install zip | `release/full_install_zip.py build / check / check-tag` | Rule: every GitHub release carries `Nioh3-<ver>-manual-setup.zip` (up to 2.0.30: `-full-install.zip`) that installs from scratch (loader, `Nioh3Engine.asi`, `Common/Core.dll`, every module folder, installer, `INSTALL.txt`, `SHA256SUMS.txt`). What belongs in it comes from the manifests (`release/gen_modules.py`); `check` and `check-tag` refuse a missing or foreign file, one left from an old layout, test and dump files, secrets and personal paths (`stage_layout2.audit`), and a zip over 128 MiB (Mod Forge up to 2.0.28 takes no larger one). With the new Mod Forge (`release/forge_app.py`) this zip and the combined one are for Windows, and `Nioh3-<ver>-linux.zip` is the same install for Linux. |
 | Release files | `tools/fastrel/package.py` (called by `tools/fastrel/release.py`) | The real release path: builds only the changed modules, takes the rest from the previous release, writes all assets and runs the same audit. Publishes only with `release.py --publish`. The player settings files are left out of the update (combined) zip, so unzipping it over the game folder cannot overwrite them. |
 | PDB path scrub | `release/scrub_pdb.py` | Writes a distinct PE copy with PDB pathnames replaced by a bare file name, so no home path ships in an ASI. Refuses a result that still contains path markers. |

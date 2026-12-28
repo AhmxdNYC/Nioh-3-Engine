@@ -284,10 +284,11 @@ namespace Shrine {
         static int GroupFor(Mod mod) {
             string n = (mod.Name + " " + mod.DisplayName).ToLowerInvariant();
             if (mod.IsSkin) return 3;
-            if (n.Contains("boss")) return 4;
-            if (n.Contains("yokai") || n.Contains("soul")) return 1;
-            if (mod.IsOverlay || mod.PackId == "pack:engine-fix" || mod.SubPackId == "subpack:hud") return 2;
-            return mod.SubPackId == "subpack:qol" ? 3 : 0;
+            var words = ForgeNames.Part("iconWords");
+            foreach (string word in words.Names) if (n.Contains(word)) return words.Number(word);
+            if (mod.IsOverlay) return 2;
+            var pack = Shrine.Library.OwnPack(mod.PackId);
+            return pack != null && pack.Number("iconGroup") > 0 ? pack.Number("iconGroup") : ForgeNames.Part("groups").Part("icons").Number(mod.SubPackId ?? "");
         }
 
         public void Forget(string file) { if (map.Remove(file)) Save(); }

@@ -178,11 +178,11 @@ int main() {
     {   // on top of Nightmare: the cards add to the boss's speed and damage, Thick Hide and an elite fight to its Ki, nothing to its health, event speeds or chains (Relentless: shorter turns for the player); without the run it is the plain tier again
         const N3RushCfg n = BuildRushCfg(DiffMods(kDiffNightmare), 0, 1);
         N3RushCfg c = n; PickOnBoss(c, PickSum(With({"fastforward", "fastforward", "fasterfoe", "relentless", "twofaces", "tides", "doomclock", "kibreaker", "heavyblows"}), 1));
-        CHECK(c.basePct == n.basePct + 37 && c.kiPct == 150 && c.kiPct == n.kiPct && c.recoveryPct == 30 && c.dmgPct == n.dmgPct * 115 / 100);
+        CHECK(c.basePct == n.basePct + 37 && c.kiPct == 250 && c.kiPct == n.kiPct && c.recoveryPct == 30 && c.dmgPct == n.dmgPct * 115 / 100);
         CHECK(c.cancelChancePct == n.cancelChancePct && c.cancelCdMs == n.cancelCdMs && c.chancePct == n.chancePct + 15 && N3RushClampI(c.chancePct, 0, 100) == c.chancePct && c.slowPct == n.slowPct && c.odPct == n.odPct);
-        const PickFx f = PickSum(With({"kibreaker", "kibreaker", "kibreaker"}), 1); CHECK(f.kiDealt == 160 && f.kiDealt * 100 / n.kiPct == 106);  // three Ki Breakers just beat Nightmare's Ki
+        const PickFx f = PickSum(With({"kibreaker", "kibreaker", "kibreaker"}), 1); CHECK(f.kiDealt == 160 && f.kiDealt * 100 / n.kiPct == 64);  // three Ki Breakers no longer beat Nightmare's Ki (250 %)
         const auto ki = [&](PickRun r, bool elite) { if (elite) r.elite = 1; N3RushCfg k = n; PickOnBoss(k, PickSum(r, 1)); CHECK(k.hpPct == n.hpPct); return k.kiPct; };
-        CHECK(ki(With({"thickhide"}), false) == 180 && ki(With({"thickhide", "thickhide", "thickhide"}), false) == 240 && ki(With({}), true) == 210 && ki(With({"thickhide", "thickhide", "thickhide"}), true) == 300);
+        CHECK(ki(With({"thickhide"}), false) == 300 && ki(With({"thickhide", "thickhide", "thickhide"}), false) == 400 && ki(With({}), true) == 350 && ki(With({"thickhide", "thickhide", "thickhide"}), true) == 400);
         N3RushCfg p = n; PickOnBoss(p, PickSum(With({}), 1)); CHECK(!std::memcmp(&p, &n, sizeof p));
     }
     std::printf("rush_picks_weird: %d checks, %d failed\n", checks, fails);

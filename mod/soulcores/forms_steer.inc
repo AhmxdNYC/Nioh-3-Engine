@@ -516,16 +516,6 @@ std::atomic<int> g_fbMask{0xFF4F}, g_fbRT{1}, g_fbLS{1};
 // form (common/form_tab_chord.h); RB alone, a bare d-pad press (a soul core use) and every other masked button stay hidden. 0 = off.
 std::atomic<int> g_fbTabs{1};
 formtab::State g_fbTab[4];
-// human #122288: [Spirit] FormCrouchCancel = window in ms (default 200 per human #122339, 0 = off). From the soul-core press (d-pad LEFT/DOWN edge or the
-// game's accept) until press + window, FormBlockPad lets L3 (0x0040) and the left stick through, so the game's own crouch (and its seal
-// cancel) is never masked. FccPadTick (below) decides the cancel itself.
-std::atomic<int> g_fccMs{200};  // human #122339: 200 ms default
-std::atomic<ULONGLONG> g_fccPassUntil{0};  // GetTickCount64 deadline of the left-stick pass-through window
-// human #122339: the crouch press inside the window only cancels - the game never sees it (no real crouch). L3 is eaten from the press
-// until press + window, and a press that went down inside the window stays eaten until it is released.
-std::atomic<ULONGLONG> g_fccEatUntil{0};
-bool g_fccEatHeld[4] = {};
-std::atomic<long> g_fccEaten{0};
 std::atomic<bool> g_fbActive{false};
 std::atomic<long> g_fbDropped{0};
 std::atomic<ULONGLONG> g_fbSince{0};  // safety: never mask longer than 30 s even if the restore never runs
@@ -558,15 +548,6 @@ struct FbPad { WORD buttons; BYTE lt, rt; SHORT lx, ly, rx, ry; };
 struct FbState { DWORD packet; FbPad pad; };
 DWORD WINAPI HkFormBlockPad(DWORD user, void* st) {
     const DWORD r = g_fbPrev ? g_fbPrev(user, st) : ERROR_DEVICE_NOT_CONNECTED;
-    if (r == ERROR_SUCCESS && st && user < 4) {  // human #122339: eat the crouch-cancel L3 (form up or not)
-        FbState* s = (FbState*)st;
-        if (s->pad.buttons & 0x0040) {
-            if (g_fccEatHeld[user] || GetTickCount64() < g_fccEatUntil.load(std::memory_order_relaxed)) {
-                if (!g_fccEatHeld[user]) { g_fccEatHeld[user] = true; g_fccEaten.fetch_add(1, std::memory_order_relaxed); }
-                s->pad.buttons &= (WORD)~0x0040;
-            }
-        } else g_fccEatHeld[user] = false;
-    }
     if (r == ERROR_SUCCESS && st && g_fbActive.load(std::memory_order_relaxed) && GetTickCount64() - g_fbSince.load(std::memory_order_relaxed) < 30000) {
         FbState* s = (FbState*)st;
         if (g_fbStyle.load(std::memory_order_relaxed) && user < 4) {  // ally #57627: watch for a style shift chord (raw, before masking)
@@ -591,9 +572,8 @@ DWORD WINAPI HkFormBlockPad(DWORD user, void* st) {
         const BYTE rawRt = s->pad.rt; const WORD rawA = s->pad.buttons & 0x1000, rawB = s->pad.buttons;
         WORD m = (WORD)g_fbMask.load(std::memory_order_relaxed);
         const bool trig = g_fbRT.load(std::memory_order_relaxed);
-        bool ls = g_fbLS.load(std::memory_order_relaxed);
+        const bool ls = g_fbLS.load(std::memory_order_relaxed);
         if (std::abs((int)s->pad.lx) > 7849 || std::abs((int)s->pad.ly) > 7849) g_formStickAt.store(GetTickCount64(), std::memory_order_relaxed);  // TASK #138833
-        if (GetTickCount64() < g_fccPassUntil.load(std::memory_order_relaxed)) ls = false;  // human #122288 window: stick free; L3 eaten above (#122339)
         if ((s->pad.buttons & m) || (trig && (s->pad.rt || s->pad.lt)) || (ls && (s->pad.lx || s->pad.ly))) g_fbDropped.fetch_add(1, std::memory_order_relaxed);
         s->pad.buttons &= (WORD)~m;
         if (g_fbTabs.load(std::memory_order_relaxed) && user < 4) s->pad.buttons |= (WORD)(formtab::Step(g_fbTab[user], rawB) & rawB);  // GH #332
@@ -602,6 +582,8 @@ DWORD WINAPI HkFormBlockPad(DWORD user, void* st) {
         if (g_fbStyle.load(std::memory_order_relaxed) && g_fbStyleLive.load(std::memory_order_relaxed) && rawRt > 128) {  // human #58381
             s->pad.rt = rawRt; s->pad.buttons |= rawA;
         }
+    } else if (r == ERROR_SUCCESS && st && g_spPadBits.load(std::memory_order_relaxed)) {
+        SpPadHold(&((FbState*)st)->pad.buttons);  // [SecondPress] Ninja: the press that let the player out is not a new use
     } else if (r == ERROR_SUCCESS && user == 0 && !g_fbActive.load(std::memory_order_relaxed) && !g_fbInjT0.load(std::memory_order_relaxed)) {
         static ULONGLONG nextRd = 0; const ULONGLONG t = GetTickCount64();
         if (t >= nextRd) { nextRd = t + 50; const int v = FbStyleNow(); if (v >= 0) g_styleFree.store(v); }
@@ -690,7 +672,7 @@ extern "C" void ScFormTick(void) {
     last = now;
     was = on;
 }
-// human #122339: the hook install, shared by the first form start and the crouch-cancel press (L3 must be eaten before any form).
+// The hook install, at the first form start.
 bool FbEnsureHooked() {
     static bool hooked = false, tried = false;
     if (!tried) {

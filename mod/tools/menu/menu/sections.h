@@ -1,9 +1,10 @@
 // sections.h - EngineFix hosts other mods' page sections in place (shared/abi/sections_abi.h; audit #1, user rules 2 / 13).
 // Included by menu/items.h after menu_pages.h (needs CoreApi / CoreFlag from menu_rematch_host.h). Pure rules: sections_calc.h.
 //
-// A section holds the rows another mod owns (its ini, its texts, its live apply), drawn on EngineFix's pages exactly where those
-// rows always were. kSecSlots is the fixed list of section services this host knows, so their order never depends on load order;
-// any other mod's section for one of the pages in kPages is found by its name (Discover) and shown after them. Placement:
+// A section holds the rows another mod owns (its ini, its texts, its live apply), drawn on the menu's pages exactly where those rows
+// always were. Which ones there are, in which order and on which page their loose rows stand, the mods say in their manifests
+// (Type=page, Key=section.X, In=, Order=; Know, from modtabs.h), so it never depends on load order; a section of a mod that does not say it
+// is found by its name (Discover) and shown after the others of its kind. Placement:
 //   - anchored rows: EngineFix keeps walking its own row lists (the catalog loops, kOrder) in their old order. Each catalog key
 //     in kOwnedKeys / row id in kOwnedIds belongs to a section owner: in that spot the page shows the owner's row with the same
 //     anchor ("Patches.RC"), or nothing when the owner is off (Core flag 0), not loaded or has no such row (rule 13). EngineFix's
@@ -21,40 +22,31 @@
 namespace secs {
 
 struct Slot {
-    const char* svc;  // "section.EngineFix.<Page>.<Mod>"
-    const char* mod;  // owner (Core flag)
-};
-// Fixed slot indices (a slot's index is part of its row ids, so an index never moves; append-only).
-enum : int { kSlotStreaming = 0, kSlotFramePacing = 1, kSlotFpsShaders = 2, kSlotDiagnostics = 3, kSlotGameState = 4, kSlotSkipLoadPrompt = 5, kSlotEngineFix = 6 };
-inline const Slot kSecSlots[seccalc::kSlotMax] = {
-    /* 0 */ {"section.EngineFix.Cpu.Streaming", "Streaming"},
-    /* 1 */ {"section.EngineFix.Game.FramePacing", "FramePacing"},
-    /* 2 */ {"section.EngineFix.Gpu.FpsShaders", "FpsShaders"},
-    /* 3 */ {"section.EngineFix.Cpu.Diagnostics", "Diagnostics"},
-    /* 4 */ {"section.EngineFix.Game.GameState", "GameState"},
-    /* 5 */ {"section.EngineFix.Game.SkipLoadPrompt", "SkipLoadPrompt"},
-    /* 6 */ {"section.EngineFix.Game.EngineFix", "EngineFix"},
-    /* 7 free */ {},
+    std::string svc;   // "section.<Host>.<Page>.<Mod>"
+    std::string mod;   // owner (Core flag)
+    std::string page;  // the menu's page its loose rows stand on (menu.Advanced); "" = it has only rows with a place
+    bool known = false;  // its manifest says it
 };
 constexpr int kSlotN = seccalc::kSlotCap;
 static_assert(kMenuRowCap < seccalc::kBigFirst, "section row ids must stay above every other menu id");
 // Block rows of one page at most: PageRows writes into int[kMenuRowCap], next to the host's own rows.
 constexpr int kBlockRowsMax = 512;
-static_assert(kMenuRowCap >= kBlockRowsMax + kCount + kPlaceN + 64, "a page's section rows must fit PageRows' buffer");
+// Forward hooks resolved after modtabs.h & optimize_rows.h are included
+inline bool HasCfgGroup(const char* sec);
+inline bool OptPlaceAnchor(int id, const char*& sec, const char*& key);
+inline bool HasOptAnchor(const char* anchor);
 
-// The pages that take sections, and the slot whose block ends the page's sections (the found ones come after it).
-struct HostPage {
-    const char* host;
-    int last;
-};
-inline const HostPage kPages[] = {{"EngineFix.Cpu", kSlotDiagnostics}, {"EngineFix.Gpu", kSlotFpsShaders}, {"EngineFix.Game", kSlotEngineFix}};
-struct Found {
-    std::string svc, mod;
-    int page = -1;  // kPages
-};
-inline Found g_found[kSlotN];  // the free slots and those after them: sections found by name; a slot never changes its service again
-inline const char* SvcOf(int s) { return s < seccalc::kSlotMax && kSecSlots[s].svc ? kSecSlots[s].svc : g_found[s].page >= 0 ? g_found[s].svc.c_str() : nullptr; }
-inline const char* ModOf(int s) { return s < seccalc::kSlotMax && kSecSlots[s].mod ? kSecSlots[s].mod : g_found[s].page >= 0 ? g_found[s].mod.c_str() : nullptr; }
+static_assert(kMenuRowCap >= kBlockRowsMax + kCount + kConfigN + 64, "a page's section rows must fit PageRows' buffer");
+
+inline Slot g_secSlot[kSlotN];  // a slot's index is part of its row ids; a slot never changes its service again
+inline int g_slots = 0;
+inline const char* SvcOf(int s) { return s < g_slots ? g_secSlot[s].svc.c_str() : nullptr; }
+inline const char* ModOf(int s) { return s < g_slots ? g_secSlot[s].mod.c_str() : nullptr; }
+inline std::string KindOf(const std::string& svc) { return svc.substr(0, svc.rfind('.')); }  // "section.<Host>.<Page>"
+inline void Forget();  // below
+inline void Know(const std::string& svc, const std::string& mod, const std::string& page) {
+    if (g_slots < kSlotN) g_secSlot[g_slots++] = {svc, mod, page, true};
+}
 
 // Catalog keys (catplace::kRows) another mod owns: its section row with anchor "<Section>.<Key>" stands in
 // that catalog row's place on every page. Normally set in mod/settings/catalog.json ("owner": "<Mod>", generated into
@@ -70,18 +62,17 @@ inline const OwnedKey kOwnedKeys[] = {
 #endif
     {nullptr, nullptr, -1},  // end
 };
-// EngineFix row ids (kOrder rows, e.g. an Experimental switch) another mod owns now; same rule with the anchor given here.
+// Row ids (kOrder rows, e.g. an Experimental switch) whose row comes from whichever section has that anchor.
 struct OwnedId {
     int id;
     const char* section;
     const char* key;
-    int slot;
 };
 inline const OwnedId kOwnedIds[] = {
-    {kXTR, "Patches", "TR", kSlotFramePacing},
-    {kXRTP, "Patches", "RTP", kSlotFramePacing},
-    {kAutoCont, "General", "AutoContinueLoad", kSlotSkipLoadPrompt},
-    {-1, nullptr, nullptr, -1},  // end
+    {kXTR, "Patches", "TR"},
+    {kXRTP, "Patches", "RTP"},
+    {kAutoCont, "General", "AutoContinueLoad"},
+    {-1, nullptr, nullptr},  // end
 };
 
 // Places in the menu's own lists (kOrder, their groups and pages) whose row comes from a section, whoever publishes it: the row
@@ -117,24 +108,30 @@ inline int SlotWith(const char* section, const char* key) {
     while (s < kSlotN && seccalc::FindAnchor(g_cache[s], section, key) < 0) ++s;
     return s;
 }
-
-// The slot of the mod that owns the setting at place i, -1 = the menu's own row.
-inline int CatalogOwnerSlot(int i) {
-    const char* own = catplace::kRows[i].owner;
-    if (!strcmp(own, "Menu")) own = "";
-    if (own[0])
-        for (int s = 0; s < kSlotN; ++s)
-            if (ModOf(s) && !strcmp(ModOf(s), own)) return s;
-    const auto& d = catplace::kRows[i];
-    for (const OwnedKey* o = kOwnedKeys; o->section; ++o)
-        if (!strcmp(o->section, d.section) && !strcmp(o->key, d.key)) return o->slot;
-    return own[0] ? kSlotN : -1;  // an owner this host has no slot for: still not the menu's (no row)
+// Any live section row whose anchor is "<Section>.<key>" (Section != "item"), for remote commands.
+inline int FindKeyRow(const char* key) {
+    if (!key || !*key) return -1;
+    const size_t klen = strlen(key);
+    for (int s = 0; s < g_slots; ++s) {
+        for (const seccalc::Item& it : g_cache[s].rows) {
+            const char* a = it.r.v2.anchor;
+            const char* dot = strchr(a, '.');
+            if (!dot || dot == a || !strncmp(a, "item.", 5)) continue;
+            if (strlen(dot + 1) == klen && !_stricmp(dot + 1, key))
+                return seccalc::RowId(kSectionRowFirst, s, it.seat);
+        }
+    }
+    return -1;
 }
 
 inline seccalc::Commit g_commit[kSlotN];
 inline std::vector<int> g_hostId[kSlotN];  // by seat: the EngineFix row an anchored row stands for (its group header), -1 = a block row
 inline char g_note[256] = "";              // last provider note (shown under the list while its row is selected)
 inline int g_noteId = -1;
+inline void Forget() {
+    for (int s = 0; s < g_slots; ++s) g_cache[s] = {};
+    g_slots = 0;
+}
 inline int g_blockRows = 0;                // block rows given to the page being built
 
 // The provider table, or NULL (not published / wrong size).
@@ -153,7 +150,8 @@ inline bool On(int slot) {
     return p && p->hdr.version >= 3 && (p->caps & N3SEC_CAP_STAYS);
 }
 
-// Find the sections of mods this host has no fixed slot for. names = the mods the menu knows ([Mods]); at most one look a second.
+// Find the sections of mods whose manifest does not say one, under the services of a kind that is known. names = the mods the menu knows
+// ([Mods]); at most one look a second.
 template <class Names>
 inline void Discover(const Names& names) {
     static ULONGLONG next = 0;
@@ -161,29 +159,42 @@ inline void Discover(const Names& names) {
     const Nioh3CoreApi* c = CoreApi();
     if (now < next || !NIOH3_CORE_HAS_V4(c)) return;
     next = now + 1000;
+    std::vector<Slot> kinds;  // one of each, with the page where the last one of it stands
+    for (int s = 0; s < g_slots; ++s) {
+        if (!g_secSlot[s].known) continue;
+        size_t k = 0;
+        while (k < kinds.size() && kinds[k].svc != KindOf(g_secSlot[s].svc)) ++k;
+        if (k == kinds.size()) kinds.push_back({KindOf(g_secSlot[s].svc), "", "", true});
+        if (!g_secSlot[s].page.empty()) kinds[k].page = g_secSlot[s].page;
+    }
     for (const auto& name : names)
-        for (int pg = 0; pg < (int)(sizeof kPages / sizeof kPages[0]); ++pg) {
-            const std::string svc = std::string(N3SECTIONS_SVC_PREFIX) + kPages[pg].host + "." + std::string(name);
-            int slot = -1;
+        for (const Slot& kind : kinds) {
+            const std::string svc = kind.svc + "." + std::string(name);
             bool known = false;
-            for (int s = 0; s < kSlotN && !known; ++s) {
-                if (SvcOf(s)) known = svc == SvcOf(s);
-                else if (slot < 0) slot = s;
-            }
-            if (known || slot < 0) continue;
+            for (int s = 0; s < g_slots; ++s) known = known || g_secSlot[s].svc == svc;
+            if (known || g_slots >= kSlotN) continue;
             const auto* p = static_cast<const N3SectionProvider*>(N3SvcGet(c, svc.c_str(), N3_SECTIONS_TABLE_MIN));
-            if (seccalc::ValidTable(p) && !strcmp(p->host, kPages[pg].host)) g_found[slot] = {svc, p->mod, pg};
+            if (seccalc::ValidTable(p) && kind.svc == std::string(N3SECTIONS_SVC_PREFIX) + p->host) g_secSlot[g_slots++] = {svc, p->mod, kind.page, false};
         }
 }
 
-// This host has a place for the anchor and gives it to this slot (the catalog row / row id belongs to the slot's mod).
+// This host has a place for the anchor and gives it to this slot (the ini section / curated place belongs to the slot's mod).
 inline bool HasPlace(int slot, const char* anchor) {
-    for (int i = 0; i < kPlaceN; ++i)
-        if (seccalc::AnchorIs(anchor, catplace::kRows[i].section, catplace::kRows[i].key)) return CatalogOwnerSlot(i) == slot;
+    if (!anchor || !anchor[0]) return false;
     for (const OwnedId* o = kOwnedIds; o->section; ++o)
-        if (o->slot == slot && seccalc::AnchorIs(anchor, o->section, o->key)) return true;
+        if (seccalc::AnchorIs(anchor, o->section, o->key)) return SlotWith(o->section, o->key) == slot;
     for (const PlaceName& p : kPlaces)
         if (seccalc::AnchorIs(anchor, "item", p.name)) return SlotWith("item", p.name) == slot;
+    const char* dot = strchr(anchor, '.');
+    if (dot && dot > anchor && dot[1]) {
+        const std::string sec(anchor, (size_t)(dot - anchor));
+        const char* key = dot + 1;
+        if (sec != "item" && OwnConfigIndex(sec.c_str(), key) < 0) {
+            const bool inCfg = HasCfgGroup(sec.c_str());
+            const bool inOpt = HasOptAnchor(anchor) || (sec == "Debug" && !strcmp(key, "AssetLog"));
+            if (inCfg || inOpt) return SlotWith(sec.c_str(), key) == slot;
+        }
+    }
     return false;
 }
 inline void Refresh(int slot) {
@@ -227,37 +238,50 @@ inline int AnchoredId(int slot, const char* section, const char* key, int hostId
 
 // add()'s filter: an id EngineFix still owns comes back unchanged; an owned catalog row / row id becomes its owner's anchored row
 // id, or -1 (nothing in that spot).
-inline bool g_bypass = false;  // menu tests only: compose the page as EngineFix did before any row moved (the golden order)
+inline bool g_bypass = false;  // menu tests only: keep place ids unmapped
 inline int MapId(int id, bool selectable) {
     if (g_bypass) return id;
-    if (id >= kSettingRow && id < kSettingRow + kPlaceN) {
-        const int slot = CatalogOwnerSlot(id - kSettingRow);
-        if (slot < 0) return id;
-        const auto& d = catplace::kRows[id - kSettingRow];
-        return AnchoredId(slot, d.section, d.key, id, selectable);
+    if (id >= kSettingRow && id < kSettingRow + kConfigN) return id;
+    if (id == kAssetLogRow) return AnchoredId(SlotWith("Debug", "AssetLog"), "Debug", "AssetLog", id, selectable);
+    if (id >= kOptPlaceFirst && id < kOptPlaceFirst + kOptPlaceMax) {
+        const char *sec = nullptr, *key = nullptr;
+        if (OptPlaceAnchor(id, sec, key)) return AnchoredId(SlotWith(sec, key), sec, key, id, selectable);
+        return -1;
     }
     for (const OwnedId* o = kOwnedIds; o->section; ++o)
-        if (o->id == id) return AnchoredId(o->slot, o->section, o->key, id, selectable);
+        if (o->id == id) return AnchoredId(SlotWith(o->section, o->key), o->section, o->key, id, selectable);
     if (const char* place = PlaceOf(id)) return AnchoredId(SlotWith("item", place), "item", place, id, selectable);
     return id;
 }
-// The catalog key / row id is owned by another mod (EngineFix must not read, write or show it as its own).
+// The row id is a slot owned by another mod (Menu must not read, write or show it as its own).
 inline bool OwnedElsewhere(int id) {
-    if (id >= kSettingRow && id < kSettingRow + kPlaceN) return CatalogOwnerSlot(id - kSettingRow) >= 0;
+    if (id == kAssetLogRow || (id >= kOptPlaceFirst && id < kOptPlaceFirst + kOptPlaceMax)) return true;
     for (const OwnedId* o = kOwnedIds; o->section; ++o)
         if (o->id == id) return true;
     return PlaceOf(id) != nullptr;
 }
-
-inline const HostPage* PageEndingWith(int slot) {
-    for (const HostPage& p : kPages)
-        if (p.last == slot) return &p;
-    return nullptr;
+// All live section rows whose anchor belongs to ini section `sec` ("<sec>.<Key>"), for pConfig pages.
+template <class Add>
+inline void AddConfigGroup(const char* sec, Add&& add, bool selectable) {
+    if (!sec || !sec[0]) return;
+    const size_t slen = strlen(sec);
+    for (int s = 0; s < g_slots; ++s) {
+        for (const seccalc::Item& it : g_cache[s].rows) {
+            const char* a = it.r.v2.anchor;
+            if (_strnicmp(a, sec, slen) != 0 || a[slen] != '.' || !a[slen + 1]) continue;
+            const char* key = a + slen + 1;
+            if (OwnConfigIndex(sec, key) >= 0) continue;
+            if (SlotWith(sec, key) != s) continue;
+            if (selectable && !seccalc::Selectable(it.r.v2)) continue;
+            g_hostId[s][(size_t)it.seat] = -1;
+            add(seccalc::RowId(kSectionRowFirst, s, it.seat));
+        }
+    }
 }
-// The section's block rows where the page code places the section; after the page's last fixed section also the found ones.
+
+// The loose rows of one section, where the page code places it.
 template <class Add>
 inline void AddRows(int slot, Add&& add, bool selectable) {
-    if (slot < 0 || slot >= kSlotN) return;
     for (const seccalc::Item& it : g_cache[slot].rows) {
         if (it.placed || (selectable && !seccalc::Selectable(it.r.v2))) continue;
         if (g_blockRows >= kBlockRowsMax) break;
@@ -265,9 +289,18 @@ inline void AddRows(int slot, Add&& add, bool selectable) {
         g_hostId[slot][(size_t)it.seat] = -1;
         add(seccalc::RowId(kSectionRowFirst, slot, it.seat));
     }
-    if (const HostPage* pg = PageEndingWith(slot))
-        for (int s = 0; s < kSlotN; ++s)
-            if (g_found[s].page >= 0 && &kPages[g_found[s].page] == pg) AddRows(s, add, selectable);
+}
+// All loose rows of a page of the menu, in the order of the manifests; the found ones of a kind follow the last known one of it.
+template <class Add>
+inline void AddPage(const char* page, Add&& add, bool selectable) {
+    for (int s = 0; s < g_slots; ++s) {
+        if (!g_secSlot[s].known || g_secSlot[s].page != page) continue;
+        AddRows(s, add, selectable);
+        bool last = true;
+        for (int k = s + 1; k < g_slots; ++k) last = last && !(g_secSlot[k].known && g_secSlot[k].page == page && KindOf(g_secSlot[k].svc) == KindOf(g_secSlot[s].svc));
+        for (int k = 0; last && k < g_slots; ++k)
+            if (!g_secSlot[k].known && g_secSlot[k].page == page && KindOf(g_secSlot[k].svc) == KindOf(g_secSlot[s].svc)) AddRows(k, add, selectable);
+    }
 }
 
 // The cached row behind a menu id, or NULL.

@@ -2,168 +2,270 @@
 <html lang="en"><head><meta charset="utf-8"><title>Nioh 3 architecture</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-:root{color-scheme:dark;--bg:#121315;--panel:#131417;--hover:#202125;--on:#28292E;--line:#2E2F34;--line2:#3A3B40;--text:#F4F5F8;--mid:#DADCE2;--dim:#A9ADB8;--faint:#8B8F9C;--gold:#F2B94B;--gold2:#FFC75A;--ink:#17130A;--red:#F88282;--redbg:#2A1718;--blue:#5B93E6;--blue2:#9CC3FF;--blue0:#2C4467}
+:root{color-scheme:dark;--bg:#09090B;--panel:#131316;--card:#1C1C20;--hover:#26262B;--on:#2F2F36;--line:rgba(255,255,255,.065);--line2:rgba(255,255,255,.11);--text:#F5F5F7;--mid:#D1D1D6;--dim:#8E8E93;--faint:#636366;--gold:#FF9F0A;--gold2:#FFB340;--ink:#0E0E10;--red:#FF453A;--redbg:rgba(255,69,58,.15);--blue:#0A84FF;--blue2:#409CFF;--blue0:#1F4A7A;--green:#30D158;--greenbg:rgba(48,209,88,.14);--cyan:#64D2FF;--cyanbg:rgba(100,210,255,.13);--amber:#FF9F0A;--amberbg:rgba(255,159,10,.14);--shadow:0 12px 32px rgba(0,0,0,.5)}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
-body{background:var(--bg);color:var(--mid);font:14px/1.45 "Segoe UI",system-ui,sans-serif;display:grid;grid-template-rows:auto auto 1fr;overflow:hidden}
-button{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:left;cursor:pointer}
-button:focus-visible,input:focus-visible,select:focus-visible,tr:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
-h1,h2,h3{font-weight:600;color:var(--text);margin:0}
-h1{font-size:16px}h2{font-size:20px}h3{font-size:16px}
-code,pre{font-family:Consolas,"DejaVu Sans Mono",monospace;font-size:12.5px}
+body{background:var(--bg);color:var(--mid);font:13.5px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI Variable","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased;display:grid;grid-template-rows:auto auto 1fr;overflow:hidden}
+::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:rgba(255,255,255,.14);border-radius:999px;border:2px solid transparent;background-clip:content-box}::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.26);border:2px solid transparent;background-clip:content-box}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:left;cursor:pointer;transition:background .16s ease,border-color .16s ease,color .16s ease,transform .12s ease,box-shadow .16s ease}
+button:focus-visible,input:focus-visible,select:focus-visible,tr:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+h1,h2,h3{font-weight:600;color:var(--text);margin:0;letter-spacing:-.022em}
+h1{font-size:15px}h2{font-size:21px}h3{font-size:15px}
+code,pre{font-family:"SF Mono","Cascadia Code",Consolas,monospace;font-size:12px}
 .dim{color:var(--dim)}.gold{color:var(--gold)}.red{color:var(--red)}
-header{display:flex;align-items:center;gap:20px;padding:12px 20px;border-bottom:1px solid var(--line)}
-#health{flex:1;min-width:0;display:flex;align-items:center;gap:10px;color:var(--text)}
-#health i{width:9px;height:9px;border-radius:50%;background:var(--faint);flex:none}
-#health.good i{background:var(--gold)}#health.bad i{background:var(--red)}#health.bad span{color:var(--red)}
-#at{white-space:nowrap}
-#alerts>div{display:flex;gap:16px;align-items:center;padding:10px 20px;border-bottom:1px solid var(--line)}
-#alerts .loud{background:var(--redbg);color:var(--text)}
+header{display:flex;align-items:center;gap:18px;padding:12px 24px;background:rgba(20,20,23,.86);backdrop-filter:saturate(180%) blur(20px);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:11px;padding-right:14px;border-right:1px solid var(--line)}
+.brand svg{width:22px;height:22px;flex:none}
+.brand h1{font-size:15px;font-weight:600;letter-spacing:-.02em;white-space:nowrap}
+.brand small{display:block;font-size:11px;color:var(--dim);font-weight:500;line-height:1.15}
+#health{flex:1;min-width:0;display:flex;align-items:center;gap:9px;color:var(--mid);font-size:13px;font-weight:500}
+#health i{width:8px;height:8px;border-radius:50%;background:var(--faint);flex:none}
+#health.good i{background:var(--green);box-shadow:0 0 0 3px rgba(48,209,88,.2)}#health.bad i{background:var(--red);box-shadow:0 0 0 3px rgba(255,69,58,.24)}#health.bad span{color:var(--red)}
+#at{white-space:nowrap;font-size:12px;font-variant-numeric:tabular-nums;color:var(--faint)}
+#alerts>div{display:flex;gap:14px;align-items:center;padding:11px 24px;border-bottom:1px solid var(--line);font-size:13px}
+#alerts .loud{background:rgba(255,69,58,.12);color:var(--text)}
+#alerts .note{background:rgba(255,159,10,.1)}
 #alerts .ask span{white-space:normal}
-#alerts b{white-space:nowrap}#alerts span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-main{display:grid;grid-template-columns:232px minmax(0,1fr) 400px;min-height:0}
-main.noside{grid-template-columns:232px minmax(0,1fr) 0}
+#alerts b{white-space:nowrap;font-weight:600}#alerts span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+main{display:grid;grid-template-columns:252px minmax(0,1fr) 410px;min-height:0}
+main.noside{grid-template-columns:252px minmax(0,1fr) 0}
 main.noside #side{display:none}
 nav,#mid,#side{min-height:0;overflow:auto}
-nav{border-right:1px solid var(--line);padding:0 0 20px}
-nav button{display:flex;gap:8px}nav .fold+div button{width:100%}
+nav{background:var(--panel);border-right:1px solid var(--line);padding:0 0 24px}
+nav button{display:flex;gap:8px;border-radius:9px}nav .fold+div button{width:calc(100% - 16px);margin:1px 8px}
 nav button:hover,.row:hover,tbody tr:hover{background:var(--hover)}
-nav button.on{background:var(--on);color:var(--text)}
+nav button.on{background:rgba(10,132,255,.18);color:var(--text)}
 nav button span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-nav em{font-style:normal;color:var(--red)}
-#tabs{display:flex;gap:min(24px,1.5vw);padding:0 24px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:3}
-#tabs button{padding:11px 0 9px;color:var(--dim);border-bottom:2px solid transparent}
-#tabs button:hover{color:var(--text)}#tabs .on{color:var(--text);border-color:var(--gold)}
-.view{padding:20px 24px 40px}
-.view>p{max-width:80ch;margin:4px 0 20px}.fall{margin:0 0 8px}.row+.fall,.sec+.fall{margin-top:24px}
-#map{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 150px minmax(0,1fr);column-gap:64px;align-items:center;margin-top:8px}
+nav em{font-style:normal;color:var(--red);font-weight:600}
+#tabs{display:flex;gap:4px;padding:10px 24px;border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(9,9,11,.82);backdrop-filter:saturate(180%) blur(20px);z-index:3;white-space:nowrap;overflow-x:auto}
+#tabs button{padding:7px 14px;color:var(--dim);border-radius:999px;font-size:13px;font-weight:500}
+#tabs button:hover{color:var(--text);background:rgba(255,255,255,.06)}
+#tabs .on{color:var(--text);background:var(--card);box-shadow:0 2px 10px rgba(0,0,0,.32),inset 0 .5px 0 rgba(255,255,255,.1)}
+.view{padding:22px 26px 48px}
+.view>p{max-width:78ch;margin:4px 0 18px;color:var(--dim)}.fall{margin:0 0 8px}.row+.fall,.sec+.fall{margin-top:24px}
+#map{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 168px minmax(0,1fr);column-gap:64px;align-items:center;margin-top:12px}
 #map svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-#map h3{margin-bottom:6px;color:var(--dim);font-weight:400}
+#map h3{margin-bottom:8px;color:var(--dim);font-weight:500;font-size:12px;letter-spacing:.02em}
 #map .col{align-self:start}
-.row{display:block;width:100%;padding:7px 10px;border-bottom:1px solid var(--line);position:relative}
+.row{display:block;width:100%;padding:10px 13px;border-bottom:1px solid var(--line);position:relative;border-radius:10px}
 .row.on{background:var(--on)}
-.row b{color:var(--text);font-weight:600}.row small{display:block;color:var(--dim);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.row .n{float:right;color:var(--faint);font-size:12.5px}
-#hub{text-align:center;border:1px solid var(--gold);border-radius:6px;padding:14px 8px;color:var(--text);font-weight:600;background:var(--panel);overflow-wrap:anywhere;position:sticky;top:45vh}
-#hub small{display:block;font-weight:400;color:var(--dim)}
-.sec{margin-top:28px}.view>.sec:first-child{margin-top:0}.sec h3{padding-bottom:6px;border-bottom:1px solid var(--line2)}
-.row .ok{color:var(--mid)}.row .n{padding-left:16px}#tabs{white-space:nowrap}.sec{scroll-margin-top:52px}
+.row b{color:var(--text);font-weight:600}.row small{display:block;color:var(--dim);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px}
+.row .n{float:right;color:var(--faint);font-size:12px;padding-left:16px}
+#hub{text-align:center;border-radius:16px;padding:18px 12px;color:var(--text);font-weight:600;background:var(--card);box-shadow:var(--shadow),inset 0 .5px 0 rgba(255,255,255,.1);overflow-wrap:anywhere;position:sticky;top:45vh}
+#hub small{display:block;font-weight:400;color:var(--dim);margin-top:2px;font-size:12px}
+.sec{margin-top:28px}.view>.sec:first-child{margin-top:0}.sec h3{padding-bottom:8px;border-bottom:1px solid var(--line);font-size:13px;color:var(--dim);font-weight:600}
+.row .ok{color:var(--green)}.sec{scroll-margin-top:60px}
 .gives{color:var(--gold)}.row.sub{padding-left:28px}
-.none{padding:8px 10px;color:var(--faint)}
-.bar{display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap}.bar.mid{align-items:center;gap:8px 20px;margin:0}
-input,select{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line2);border-radius:4px;padding:6px 10px}
+.none{padding:10px 12px;color:var(--faint);font-size:13px}
+.bar{display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap;align-items:center}.bar.mid{align-items:center;gap:8px 18px;margin:0}
+input,select{font:inherit;font-size:13px;color:var(--text);background:rgba(118,118,128,.16);border:1px solid transparent;border-radius:10px;padding:7px 12px;transition:background .15s,border-color .15s,box-shadow .15s}
+input:focus,select:focus{background:rgba(118,118,128,.22);border-color:rgba(10,132,255,.65);box-shadow:0 0 0 3px rgba(10,132,255,.2);outline:none}
 input{flex:1;min-width:200px}input::placeholder{color:var(--faint)}
-table{width:100%;border-collapse:collapse;table-layout:fixed}
-th{font-weight:400;color:var(--faint);text-align:left;padding:6px 8px;border-bottom:1px solid var(--line2);position:sticky;top:42px;background:var(--bg);z-index:2}
-td{padding:6px 8px;border-bottom:1px solid var(--line);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-tbody tr{cursor:pointer}tr.on td{background:var(--on)}
-td:nth-child(3){color:var(--text)}
+table{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed;background:var(--panel);border-radius:14px;overflow:hidden;box-shadow:inset 0 0 0 1px var(--line)}
+th{font-weight:600;font-size:12px;color:var(--dim);text-align:left;padding:10px 14px;border-bottom:1px solid var(--line);position:sticky;top:52px;background:var(--card);z-index:2}
+td{padding:9px 14px;border-bottom:1px solid var(--line);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+tbody tr:last-child td{border-bottom:0}
+tbody tr{cursor:pointer;transition:background .12s}tr.on td{background:rgba(10,132,255,.16)}
+td:nth-child(3){color:var(--text);font-weight:500}
 .undeclared,.blocked,.broken,.row .undeclared,.row .blocked,.row .broken{color:var(--red)}.odd,.unresolved,.row .odd,.row .unresolved{color:var(--gold)}.declared,.offered{color:var(--dim)}
-#side{border-left:1px solid var(--line);background:var(--panel);padding:20px}
-#side h3{margin:0 0 4px;font-size:16px;overflow-wrap:anywhere}
-#side section{margin-top:20px;padding-top:14px;border-top:1px solid var(--line)}
-#side .row{padding:7px 0}
-#side pre{margin:8px 0;overflow:auto;color:var(--dim);line-height:1.55}
-#side pre .hit{color:var(--text);background:var(--on);display:inline-block;min-width:100%}
-.go{background:var(--gold);color:var(--ink);border-radius:4px;padding:5px 12px;font-weight:600}.go:hover{background:var(--gold2)}
-.lnk{color:var(--gold)}.lnk:hover{color:var(--gold2);text-decoration:underline}
-.top{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
-.path{overflow-wrap:anywhere;color:var(--mid)}
-#load{padding:60px 24px;color:var(--dim)}
-main.time,main.full{grid-template-columns:minmax(0,1fr) 400px}main.full.noside{grid-template-columns:minmax(0,1fr)}main.time nav,main.full nav{display:none}
-main.full .view{padding:10px 20px 8px}main.full .key{margin-bottom:6px;min-height:20px}
-.line{display:flex;margin:0 0 8px;position:relative}
-.line:before{content:"";position:absolute;left:6px;right:0;top:9px;height:2px;background:var(--line2)}
-.line button{flex:1;padding:24px 12px 8px 0;position:relative;color:var(--dim)}
-.line button:before{content:"";position:absolute;left:0;top:3px;width:14px;height:14px;border-radius:50%;background:var(--bg);border:2px solid var(--faint)}
+#side{border-left:1px solid var(--line);background:var(--panel);padding:22px 24px}
+#side h3{margin:0 0 6px;font-size:16px;overflow-wrap:anywhere}
+#side section{margin-top:20px;padding-top:18px;border-top:1px solid var(--line)}
+#side section h3{font-size:12px;color:var(--dim);margin-bottom:8px;letter-spacing:.02em}
+#side .row{padding:9px 11px}
+#side pre{margin:10px 0;padding:13px 15px;background:#0C0C0E;border-radius:12px;overflow:auto;color:var(--dim);line-height:1.6;box-shadow:inset 0 0 0 1px var(--line)}
+#side pre .hit{color:var(--text);background:rgba(10,132,255,.18);border-left:2px solid var(--blue);padding-left:6px;margin-left:-8px;display:inline-block;min-width:calc(100% + 8px)}
+.go{background:var(--blue);color:#FFFFFF;border-radius:999px;padding:7px 16px;font-weight:600;font-size:13px}.go:hover{background:var(--blue2)}
+.lnk{color:var(--blue2);font-weight:500}.lnk:hover{text-decoration:underline}
+.top{display:flex;justify-content:space-between;gap:12px;align-items:baseline;margin-bottom:4px}
+.path{overflow-wrap:anywhere;color:var(--mid);font-family:"SF Mono","Cascadia Code",Consolas,monospace;font-size:12px;padding:3px 0}
+#load{padding:64px 24px;color:var(--dim);font-size:14px}
+main.time,main.full{grid-template-columns:minmax(0,1fr) 410px}main.full.noside{grid-template-columns:minmax(0,1fr)}main.time nav,main.full nav{display:none}
+main.full .view{padding:16px 24px 22px}main.full .key{margin-bottom:10px;min-height:22px}
+.guide{display:flex;align-items:center;gap:10px;padding:10px 16px;margin-bottom:12px;border-radius:14px;background:var(--panel);color:var(--dim);font-size:12.5px;line-height:1.45;box-shadow:inset 0 0 0 1px var(--line)}
+.guide b{color:var(--text);font-weight:600}
+.line{display:flex;margin:0 0 12px;position:relative}
+.line:before{content:"";position:absolute;left:7px;right:0;top:10px;height:2px;background:var(--line2)}
+.line button{flex:1;padding:26px 14px 8px 0;position:relative;color:var(--dim)}
+.line button:before{content:"";position:absolute;left:0;top:3px;width:15px;height:15px;border-radius:50%;background:var(--bg);border:2px solid var(--faint);transition:all .15s}
 .line button:hover:before{border-color:var(--text)}
-.line .on{color:var(--mid)}.line .on:before{background:var(--gold);border-color:var(--gold)}.line .was:before{background:var(--mid);border-color:var(--mid)}
-.line b{display:block;color:var(--text);font-weight:600}.line small{display:block;font-size:12.5px}
-.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:16px}
-.two.one{grid-template-columns:minmax(0,1fr)}.two h3{margin-bottom:4px}.map1{margin-bottom:24px}
+.line .on{color:var(--mid)}.line .on:before{background:var(--blue);border-color:var(--blue);box-shadow:0 0 0 4px rgba(10,132,255,.22)}.line .was:before{background:var(--mid);border-color:var(--mid)}
+.line b{display:block;color:var(--text);font-weight:600}.line small{display:block;font-size:12px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:18px}
+.two.one{grid-template-columns:minmax(0,1fr)}.two h3{margin-bottom:6px}.map1{margin-bottom:24px}
+.netbox{position:relative;border-radius:20px;background:#0D0D10;padding:14px 12px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.055)}
 .net{display:block;width:100%;user-select:none}
-.net text{fill:var(--mid);font-size:12.5px;paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}
-/* a line says what it is: blue = expected, gold = a declared combo of two mods, red = a bad link. Picking a module only brightens its lines. */
-.net path{fill:none;stroke:var(--blue);pointer-events:none}.net path.core{stroke:var(--blue0)}.net path.hot{stroke:var(--blue2)}.net path.core.hot{stroke:var(--blue)}.net path.combo{stroke:var(--gold)}.net path.combo.hot{stroke:var(--gold2)}.net path.bad{stroke:var(--red)}
-.net path.halo{stroke:var(--text);opacity:.22}.net path.halo.bad{stroke:var(--red);opacity:.4}.net path.halo.off{opacity:.07}.net path.hit{opacity:0;pointer-events:stroke}.net .can{cursor:pointer}
-.net .tag{pointer-events:none}.net .tag rect{fill:var(--text)}.net .tag.bad rect{fill:var(--red)}.net .tag text{fill:var(--ink);stroke:none;font-size:12px;font-weight:600}
-.net g{outline:none}.net [data-id]{cursor:pointer}.net circle{fill:#3A3B40;stroke:var(--faint);stroke-width:1.5}
-.net .tool circle{fill:var(--bg);stroke-dasharray:3 2}.net .core circle{fill:#4B3D20;stroke:var(--gold)}
-.net g:hover>circle,.net g:focus-visible>circle{stroke:var(--text);stroke-width:2.5}.net g.sel circle{fill:var(--gold);stroke:var(--gold)}
-.net g.loose circle{stroke:var(--red);stroke-width:3}
-.net path,.net g,.net rect,.net text{transition:opacity .14s,fill .14s,stroke .14s}
-.net .off{opacity:.1}.net g.off{opacity:.3}
-.net .band{fill:#17181B;stroke:var(--line)}.net text.h{fill:var(--text);font-size:14px;font-weight:600;stroke:none}.net text.s{fill:var(--dim);font-size:12px;stroke:none}.net text.alarm{fill:var(--red);stroke:none}
-.net .bar{opacity:.5}.net .bar.core{opacity:1}.net .bar.off{opacity:.12}.net path.quiet{opacity:0}.net path.quiet.hot{opacity:1}.net path.rule{stroke:var(--line2)}
-.net .card rect{fill:#26272C;stroke:#50525B;stroke-width:1.2}.net .card text{stroke:none}.net .card .t{fill:var(--text);font-weight:600}.net .card.tool rect{fill:var(--bg);stroke:var(--faint);stroke-dasharray:4 3}.net .card.core rect{fill:#1A2536;stroke:var(--blue0)}
-.net .card.hub rect{stroke:var(--text);stroke-width:2}.net .card.loose rect{stroke:var(--red);stroke-width:2.5;stroke-dasharray:none}.net .card:hover rect,.net .card:focus-visible rect{stroke:var(--text);stroke-width:2}
+.net text{fill:var(--mid);font-size:12.5px;paint-order:stroke;stroke:#0D0D10;stroke-width:4px;stroke-linejoin:round}
+/* Calm matte curves — no neon glow or bright "lights" look */
+.net path{fill:none;stroke:#5D7FA8;stroke-linecap:round;pointer-events:none;opacity:.68}.net path.core{stroke:#465C7A;opacity:.45}.net path.hot{stroke:#64A6FF;opacity:.92}.net path.core.hot{stroke:#5B97E8;opacity:.85}.net path.combo{stroke:#C99B4E;opacity:.62}.net path.combo.hot{stroke:#F0B85A;opacity:.95}.net path.bad{stroke:#E5534B;opacity:.88}
+.net path.halo{stroke:transparent;opacity:0}.net path.halo.bad{stroke:var(--red);opacity:.16}.net path.halo.off{opacity:0}.net path.hit{opacity:0;pointer-events:stroke}.net .can{cursor:pointer}
+.net .tag{pointer-events:none}.net .tag rect{fill:var(--text);rx:6}.net .tag.bad rect{fill:var(--red)}.net .tag text{fill:var(--ink);stroke:none;font-size:11.5px;font-weight:600}
+.net g{outline:none}.net [data-id]{cursor:pointer}.net circle{fill:#2C2C32;stroke:none}
+.net .tool circle{fill:#1E1E24;stroke:rgba(255,255,255,.2);stroke-width:1.2}.net .core circle{fill:var(--blue)}
+.net g:hover>circle,.net g:focus-visible>circle{fill:var(--blue2)}.net g.sel circle{fill:var(--blue)}
+.net g.loose circle{stroke:var(--red);stroke-width:2.5}
+.net path,.net g,.net rect,.net text{transition:opacity .16s ease,fill .16s ease,stroke .16s ease}
+.net .off{opacity:.08}.net g.off{opacity:.28}
+/* Soft tonal Apple sheets & squircle cards — elevation & color, zero harsh outlines */
+.net .band{fill:#16161A;stroke:rgba(255,255,255,.045);stroke-width:1}.net text.h{fill:var(--text);font-size:13.5px;font-weight:600;stroke:none;letter-spacing:-.015em}.net text.s{fill:var(--dim);font-size:11.5px;stroke:none}.net text.alarm{fill:var(--red);stroke:none}
+.net .band.eco-band{fill:#15161B;stroke:rgba(255,255,255,.05)}.net .band.contract-band{fill:#191714;stroke:rgba(255,159,10,.14)}.net .band.core-frame{fill:#111115;stroke:rgba(255,255,255,.075);stroke-width:1}
+.net .bar{opacity:.22}.net .bar.core{opacity:.38}.net .bar.off{opacity:.05}.net path.quiet{opacity:0}.net path.quiet.hot{opacity:1}.net path.rule{stroke:var(--line)}
+.net .card{filter:drop-shadow(0 2px 5px rgba(0,0,0,.32))}
+.net .card rect{fill:#242429;stroke:rgba(255,255,255,.06);stroke-width:1}.net .card text{stroke:none}.net .card .t{fill:var(--text);font-weight:600;letter-spacing:-.01em}
+.net .card.tool rect{fill:#1E1E24;stroke:rgba(255,255,255,.07);stroke-width:1}
+.net .card.core rect{fill:#19283D;stroke:rgba(10,132,255,.28);stroke-width:1}
+.net .card.hub rect{fill:#2D2D34;stroke:rgba(255,255,255,.18);stroke-width:1.2}.net .card.loose rect{stroke:var(--red);stroke-width:2}
+.net .card:hover rect,.net .card:focus-visible rect{fill:#313138;stroke:rgba(255,255,255,.22);stroke-width:1.2}
+.net .card.eco{cursor:pointer}.net .card.eco.app rect{fill:#1E222B;stroke:rgba(100,210,255,.16);stroke-width:1}.net .card.eco.app:hover rect{fill:#272D3A;stroke:rgba(100,210,255,.42)}
+.net .card.eco.contract rect{fill:#262119;stroke:rgba(255,159,10,.2);stroke-width:1}.net .card.eco.contract:hover rect{fill:#332B1E;stroke:rgba(255,159,10,.48)}
+.net .card.eco.sel rect{fill:var(--text);stroke:var(--text)}.net .card.eco.sel text{fill:var(--ink)}
+.net path.eco-flow{stroke:rgba(255,255,255,.18);opacity:.55}.net path.eco-flow.app{stroke:rgba(100,210,255,.26);opacity:.55}.net path.eco-flow.hot{stroke:#64D2FF;opacity:.95;stroke-width:2.2}
+.net path.sync-rail{stroke:#48A868;stroke-width:1.6;opacity:.45}.net path.sync-rail.hot{stroke:#30D158;stroke-width:2.4;opacity:.95}.net .card.combo-hub rect{fill:#262118;stroke:rgba(212,164,89,.28);stroke-width:1}.net .card.combo-hub:hover rect{fill:#312A1D;stroke:rgba(240,184,90,.55)}
 .net .card.sel rect{fill:var(--text);stroke:var(--text)}.net .card.sel text{fill:var(--ink)}
-.net g.card.off{opacity:1}.net .card.off rect{fill:#17181B;stroke:var(--line2)}.net .card.off text{fill:#676A75}
-.net .say rect{fill:var(--bg);stroke:var(--gold);stroke-width:1.6}.net .say.bad rect{fill:var(--redbg);stroke:var(--red)}.net .say text{fill:var(--text);font-size:13px;stroke:none}.net .say.hot rect,.net .say:focus-visible rect{stroke-width:2.6}.net .say:hover rect{fill:var(--on)}
-.net .lab{pointer-events:none}.net .lab rect{fill:var(--panel);stroke:var(--blue)}.net .lab.core rect{stroke:var(--blue0)}.net .lab.combo rect{stroke:var(--gold)}.net .lab.bad rect{fill:var(--redbg);stroke:var(--red)}.net .lab text{fill:var(--text);font-size:12px;stroke:none}
-.net .strip{fill:transparent}.net .axis:hover .strip,.net .axis:focus-visible .strip,.net .axis.sel .strip{fill:var(--on)}.net .axis.tool>.strip,.net .axis.core>.strip{pointer-events:none}.net .axis text{stroke:none}.net .axis.sel text,.net .axis:hover text,.net .axis:focus-visible text{fill:var(--text);font-weight:600}.net .axis.loose text{fill:var(--red)}
-.net text.g{stroke:none;fill:var(--mid)}.net rect.none{fill:#18191C;pointer-events:none}.net .cell rect{fill:var(--blue)}.net .cell.core rect{fill:var(--blue0)}.net .cell.combo rect{fill:var(--gold)}.net .cell.bad rect{fill:var(--red)}.net .cell text{fill:var(--text);stroke:none;font-size:12px;pointer-events:none}.net .cell.combo text,.net .cell.bad text{fill:var(--ink);font-weight:600}
-.net .cell.new rect,.net .cell:hover rect{stroke:var(--text);stroke-width:1.5}.net g.cell.off{opacity:.22}
+.net g.card.off{opacity:1;filter:none}.net .card.off rect{fill:#151519;stroke:rgba(255,255,255,.03)}.net .card.off text{fill:#48484D}
+.net .say rect{fill:var(--card);stroke:rgba(255,159,10,.38);stroke-width:1.2}.net .say.bad rect{fill:var(--redbg);stroke:var(--red)}.net .say text{fill:var(--text);font-size:13px;stroke:none}.net .say.hot rect,.net .say:focus-visible rect{stroke:var(--gold);stroke-width:1.8}.net .say:hover rect{fill:var(--hover)}
+.net .lab{pointer-events:none}.net .lab rect{fill:var(--card);stroke:rgba(10,132,255,.45)}.net .lab.core rect{stroke:var(--blue0)}.net .lab.combo rect{stroke:rgba(255,159,10,.55)}.net .lab.bad rect{fill:var(--redbg);stroke:var(--red)}.net .lab text{fill:var(--text);font-size:12px;stroke:none}
+.net .strip{fill:transparent}.net .axis:hover .strip,.net .axis:focus-visible .strip,.net .axis.sel .strip{fill:var(--hover)}.net .axis.tool>.strip,.net .axis.core>.strip{pointer-events:none}.net .axis text{stroke:none}.net .axis.sel text,.net .axis:hover text,.net .axis:focus-visible text{fill:var(--text);font-weight:600}.net .axis.loose text{fill:var(--red)}
+.net text.g{stroke:none;fill:var(--mid)}.net rect.none{fill:#151519;pointer-events:none}.net .cell rect{fill:var(--blue)}.net .cell.core rect{fill:var(--blue0)}.net .cell.combo rect{fill:var(--gold)}.net .cell.bad rect{fill:var(--red)}.net .cell text{fill:#FFFFFF;stroke:none;font-size:12px;pointer-events:none}.net .cell.combo text,.net .cell.bad text{fill:var(--ink);font-weight:600}
+.net .cell.new rect,.net .cell:hover rect{stroke:var(--text);stroke-width:1.4}.net g.cell.off{opacity:.2}
 .net.in{animation:in .18s ease-out}@keyframes in{from{opacity:0}}
 @media(prefers-reduced-motion:reduce){.net,.net *{transition:none!important;animation:none!important}}
-.look{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:center;margin-bottom:10px}.seg{display:flex;border:1px solid var(--line2);border-radius:6px;overflow:hidden}
-.seg button{padding:5px 14px;color:var(--dim);border-right:1px solid var(--line2)}.seg button:last-child{border:0}.seg button:hover{background:var(--hover);color:var(--text)}.seg .on,.seg .on:hover{background:var(--text);color:var(--ink);font-weight:600}
-.sw{display:flex;flex-wrap:wrap;gap:4px 20px}.sw button{display:flex;align-items:center;gap:8px;color:var(--mid);padding:4px 2px}.sw button:hover{color:var(--text)}.sw button:disabled{opacity:.4;cursor:default}
-.sw i{width:26px;height:14px;border-radius:7px;background:var(--line2);position:relative;flex:none}.sw i:before{content:"";position:absolute;left:2px;top:2px;width:10px;height:10px;border-radius:50%;background:var(--dim)}.sw [aria-checked=true] i{background:var(--dim)}.sw [aria-checked=true] i:before{left:14px;background:var(--bg)}
-.key{display:flex;flex-wrap:wrap;gap:4px 20px;color:var(--dim);font-size:12.5px;align-items:center}
-.key i{display:inline-block;width:22px;height:0;border-top:2px solid var(--blue);margin-right:6px;vertical-align:middle}.key i.c{border-color:var(--blue0)}.key i.g{border-color:var(--gold)}.key i.r{border-color:var(--red)}.key b{background:var(--text);color:var(--ink);border-radius:3px;padding:0 5px;margin-right:6px;font-weight:600}.key u.r{border:2px solid var(--red)}
-.key u{display:inline-block;width:11px;height:11px;border-radius:50%;background:#3A3B40;border:1.5px solid var(--faint);margin-right:6px;vertical-align:-1px}.key u.t{background:none;border-style:dashed}.key u.q{border-radius:3px;width:15px}
-.fact{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;padding:9px 0;border-bottom:1px solid var(--line);align-items:end}
-.fact span{color:var(--dim)}.fact b{display:block;color:var(--text);font-size:19px;font-weight:600}.fact small{color:var(--dim);font-size:12.5px;grid-column:1/-1}
-.bars{display:flex;gap:2px;align-items:flex-end;height:34px}
-.bars i{width:14px;background:#54565F;border-radius:3px 3px 0 0;min-height:2px}.bars i.on{background:var(--gold)}.bars i.no{background:none;border:1px dashed var(--faint);height:100%}
-#side table.num{table-layout:auto}#side .num th{position:static;background:none;color:var(--dim)}#side .num td{white-space:normal;color:var(--text)}#side .num td:first-child{color:var(--dim)}#side .num tr{cursor:default}
+.look{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-bottom:12px}
+.seg{display:inline-flex;padding:3px;gap:2px;background:rgba(118,118,128,.18);border-radius:11px}
+.seg button{padding:5px 14px;color:var(--dim);border-radius:8px;font-size:12.5px;font-weight:500}.seg button:hover{color:var(--text)}.seg .on,.seg .on:hover{background:#3A3A40;color:var(--text);font-weight:600;box-shadow:0 2px 6px rgba(0,0,0,.35),inset 0 .5px 0 rgba(255,255,255,.12)}
+.sw{display:flex;flex-wrap:wrap;gap:4px 20px}.sw button{display:flex;align-items:center;gap:9px;color:var(--mid);padding:6px 4px}.sw button:hover{color:var(--text)}.sw button:disabled{opacity:.38;cursor:default}
+.sw i{width:32px;height:18px;border-radius:999px;background:rgba(120,120,128,.34);position:relative;flex:none;transition:background .16s}.sw i:before{content:"";position:absolute;left:2px;top:2px;width:14px;height:14px;border-radius:50%;background:#FFFFFF;box-shadow:0 1px 3px rgba(0,0,0,.35);transition:left .16s}.sw [aria-checked=true] i{background:var(--green)}.sw [aria-checked=true] i:before{left:16px}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;color:var(--dim);font-size:12px;align-items:center;padding:7px 14px;border-radius:12px;background:var(--panel)}
+.key i{display:inline-block;width:18px;height:0;border-top:2px solid var(--blue);margin-right:6px;vertical-align:middle;border-radius:2px}.key i.c{border-color:rgba(10,132,255,.55)}.key i.g{border-color:var(--gold)}.key i.r{border-color:var(--red)}.key i.s{border-color:var(--green)}.key b{background:var(--text);color:var(--ink);border-radius:5px;padding:0 6px;margin-right:6px;font-weight:600}.key u.r{border:2px solid var(--red)}
+.key u{display:inline-block;width:11px;height:11px;border-radius:50%;background:#2E2E35;margin-right:6px;vertical-align:-1px}.key u.t{background:#1F1F25;box-shadow:inset 0 0 0 1px rgba(255,255,255,.22)}.key u.q{border-radius:4px;width:14px}
+.fact{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;padding:10px 0;border-bottom:1px solid var(--line);align-items:end}
+.fact span{color:var(--dim);font-size:12.5px}.fact b{display:block;color:var(--text);font-size:21px;font-weight:600;font-variant-numeric:tabular-nums}.fact small{color:var(--dim);font-size:12px;grid-column:1/-1}
+.bars{display:flex;gap:3px;align-items:flex-end;height:34px}
+.bars i{width:14px;background:#32323A;border-radius:4px 4px 0 0;min-height:2px}.bars i.on{background:var(--blue)}.bars i.no{background:none;border:1px dashed var(--faint);height:100%}
+#side table.num{table-layout:auto;box-shadow:none;background:none}#side .num th{position:static;background:none;color:var(--dim)}#side .num td{white-space:normal;color:var(--text)}#side .num td:first-child{color:var(--dim)}#side .num tr{cursor:default}
 #side ul{margin:6px 0 0;padding-left:18px;color:var(--dim)}#side li{margin-bottom:4px}
-@media(max-width:1180px){main,main.noside{grid-template-columns:190px minmax(0,1fr)}#side{position:fixed;right:0;top:48px;bottom:0;width:min(400px,92vw);z-index:5;box-shadow:-12px 0 24px #0008}#map{column-gap:36px;grid-template-columns:minmax(0,1fr) 110px minmax(0,1fr)}main.time{display:block;overflow:auto}main.time #mid{overflow:visible}main.time #side{position:static;width:auto;box-shadow:none;border:0;border-top:1px solid var(--line)}
-main.full{grid-template-columns:minmax(0,1fr) 340px}main.full.noside{grid-template-columns:minmax(0,1fr)}main.full #side{position:static;width:auto;box-shadow:none}}
-@media(max-width:860px){main.full{grid-template-columns:minmax(0,1fr)}main.full #side{position:fixed;width:min(400px,92vw);box-shadow:-12px 0 24px #0008}}
+@media(max-width:1180px){main,main.noside{grid-template-columns:208px minmax(0,1fr)}#side{position:fixed;right:0;top:52px;bottom:0;width:min(410px,92vw);z-index:5;box-shadow:-16px 0 36px rgba(0,0,0,.65)}#map{column-gap:36px;grid-template-columns:minmax(0,1fr) 116px minmax(0,1fr)}main.time{display:block;overflow:auto}main.time #mid{overflow:visible}main.time #side{position:static;width:auto;box-shadow:none;border:0;border-top:1px solid var(--line)}
+main.full{grid-template-columns:minmax(0,1fr) 360px}main.full.noside{grid-template-columns:minmax(0,1fr)}main.full #side{position:static;width:auto;box-shadow:none}}
+@media(max-width:860px){main.full{grid-template-columns:minmax(0,1fr)}main.full #side{position:fixed;width:min(410px,92vw);box-shadow:-16px 0 36px rgba(0,0,0,.65)}}
 /* ---- groups that open, small menus, badges */
-:root{--green:#4CD98A;--greenbg:#12281D;--cyan:#52C7E8;--cyanbg:#122530;--amber:#F2B94B;--amberbg:#2A2110}
 [hidden]{display:none!important}
-.fold{display:flex;width:100%;align-items:center;gap:12px;padding:11px 10px;border-bottom:1px solid var(--line);color:var(--text)}
+.fold{display:flex;width:100%;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line);color:var(--text);font-weight:500;font-size:13px;border-radius:8px}
 .fold:hover{background:var(--hover)}.fold>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.fold:before{content:"";width:6px;height:6px;border:solid var(--faint);border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);flex:none;margin:0 2px}.fold[aria-expanded=true]:before{transform:rotate(45deg)}
-.fold small,.fold em{font-size:12.5px;font-style:normal;white-space:nowrap}.fold small{color:var(--faint)}.fold em.bad{color:var(--red)}.fold em.soft{color:var(--gold)}
-.fold em.live{color:var(--green)}.fold em.live:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);margin-right:6px}
-.fbody{padding:4px 0 20px 10px}.fall{display:flex;gap:16px;font-size:12.5px}.fall button{color:var(--dim)}.fall button:hover{color:var(--text)}
-.pop{position:relative}.more{padding:5px 14px;border:1px solid var(--line2);border-radius:6px;color:var(--mid)}.more:hover,.more[aria-expanded=true]{background:var(--hover);color:var(--text)}.more.set:after{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--gold);margin-left:8px;vertical-align:2px}
-.menu{position:absolute;left:0;top:calc(100% + 6px);z-index:6;background:var(--panel);border:1px solid var(--line2);border-radius:8px;padding:8px;box-shadow:0 12px 28px #0009;min-width:250px}
-.menu.sw{flex-direction:column;gap:0}.menu.sw button{padding:8px;border-radius:4px}.menu.sw button:hover:enabled{background:var(--hover)}
-#livepill{display:flex;align-items:center;gap:8px;padding:4px 12px;border-radius:999px;border:1px solid var(--line2);background:var(--panel);color:var(--dim);font-size:12.5px;white-space:nowrap}
-#livepill:hover{border-color:var(--gold);color:var(--text)}#livepill i{width:8px;height:8px;border-radius:50%;background:var(--faint);flex:none}
-#livepill.on{color:var(--text)}#livepill.on i{background:var(--green)}#livepill.hot{border-color:var(--red);background:var(--redbg);color:var(--text)}#livepill.hot i{background:var(--red)}
-#find{width:100%;min-width:0}.nhead{padding:12px 16px 4px}.nhead .fall{margin:10px 4px 0}
-nav .fold{padding:10px 16px;border:0;width:100%}nav .fold+div button{padding:6px 16px 6px 36px}nav .dot{width:8px;height:8px;border-radius:50%;flex:none;align-self:center}
-.editing{--c:var(--amber);--b:var(--amberbg)}.building{--c:var(--blue2);--b:#15253B}.testing{--c:var(--green);--b:var(--greenbg)}.git{--c:var(--cyan);--b:var(--cyanbg)}.bad_{--c:var(--red);--b:var(--redbg)}.quiet_{--c:var(--dim);--b:var(--hover)}
-.dot{background:var(--c,var(--faint))}.pbadge{display:inline-block;padding:1px 9px;border-radius:999px;font-size:12.5px;font-weight:600;white-space:nowrap;color:var(--c);background:var(--b)}
+.fold:before{content:"";width:5px;height:5px;border:solid var(--dim);border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);flex:none;margin:0 2px;transition:transform .14s}.fold[aria-expanded=true]:before{transform:rotate(45deg)}
+.fold small,.fold em{font-size:11.5px;font-style:normal;white-space:nowrap}.fold small{color:var(--dim);background:rgba(255,255,255,.07);padding:2px 8px;border-radius:999px}.fold em.bad{color:var(--red);font-weight:600}.fold em.soft{color:var(--gold)}
+.fold em.live{color:var(--green);font-weight:600}.fold em.live:before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--green);margin-right:5px}
+.fbody{padding:6px 0 18px 8px}.fall{display:flex;gap:14px;font-size:12px}.fall button{color:var(--dim)}.fall button:hover{color:var(--text)}
+.pop{position:relative}.more{padding:6px 14px;background:rgba(118,118,128,.18);border-radius:10px;color:var(--mid);font-size:12.5px;font-weight:500}.more:hover,.more[aria-expanded=true]{background:rgba(118,118,128,.28);color:var(--text)}.more.set:after{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--blue);margin-left:8px;vertical-align:2px}
+.menu{position:absolute;left:0;top:calc(100% + 8px);z-index:6;background:rgba(36,36,42,.95);backdrop-filter:saturate(180%) blur(20px);border:1px solid var(--line2);border-radius:14px;padding:8px;box-shadow:var(--shadow);min-width:265px}
+.menu.sw{flex-direction:column;gap:2px}.menu.sw button{padding:8px 10px;border-radius:9px}.menu.sw button:hover:enabled{background:rgba(255,255,255,.07)}
+#livepill{display:flex;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;background:rgba(118,118,128,.16);color:var(--mid);font-size:12.5px;font-weight:500;white-space:nowrap}
+#livepill:hover{background:rgba(118,118,128,.26);color:var(--text)}#livepill i{width:8px;height:8px;border-radius:50%;background:var(--faint);flex:none}
+#livepill.on{background:var(--greenbg);color:var(--text)}#livepill.on i{background:var(--green);box-shadow:0 0 0 3px rgba(48,209,88,.22)}
+#livepill.hot{background:var(--redbg);color:var(--text)}#livepill.hot i{background:var(--red)}
+#find{width:100%;min-width:0}.nhead{padding:14px 14px 6px}.nhead .fall{margin:10px 4px 2px}
+nav .fold{padding:9px 14px;border:0;width:100%;font-size:12.5px;font-weight:600;color:var(--dim)}nav .fold+div button{padding:7px 12px 7px 26px;font-size:13px}nav .dot{width:7px;height:7px;border-radius:50%;flex:none;align-self:center}
+.editing{--c:var(--amber);--b:var(--amberbg)}.building{--c:var(--blue2);--b:rgba(10,132,255,.16)}.testing{--c:var(--green);--b:var(--greenbg)}.git{--c:var(--cyan);--b:var(--cyanbg)}.bad_{--c:var(--red);--b:var(--redbg)}.quiet_{--c:var(--dim);--b:rgba(255,255,255,.07)}
+.dot{background:var(--c,var(--faint))}.pbadge{display:inline-flex;align-items:center;padding:2px 10px;border-radius:999px;font-size:11.5px;font-weight:600;white-space:nowrap;color:var(--c);background:var(--b)}
 /* ---- Live */
-.bar.live{align-items:center;gap:12px;margin-bottom:20px}.bar.live input{flex:0 1 260px;min-width:120px;margin-left:auto}
+.bar.live{align-items:center;gap:12px;margin-bottom:20px}.bar.live input{flex:0 1 260px;min-width:140px;margin-left:auto}
 .lgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(380px,100%),1fr));gap:16px;margin-bottom:24px}
-.wcard{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px;display:flex;flex-direction:column;gap:8px;min-width:0}.wcard.wide{grid-column:1/-1}
-.whead{display:flex;align-items:center;gap:10px}.whead b{color:var(--text);font-size:16px;font-weight:600;min-width:0;overflow-wrap:anywhere}.whead .lnk{margin-left:auto;font-size:12.5px}.whead small+.lnk{margin-left:0}.whead small{margin-left:auto;color:var(--faint);font-size:12.5px;white-space:nowrap}
-.wnow{color:var(--text)}.wfoot{color:var(--faint);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wjob{display:flex;gap:10px;align-items:baseline}.wjob small{color:var(--dim);font-size:12.5px}
-.mpills{display:flex;flex-wrap:wrap;gap:8px}.mpill{padding:2px 9px;border-radius:4px;background:var(--hover);color:var(--text);font-size:12.5px}button.mpill:hover{color:var(--gold)}span.mpill{color:var(--dim)}
-.tests{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:2px 32px;border-top:1px solid var(--line);padding-top:8px}
-.test{display:flex;align-items:baseline;gap:10px;padding:4px 0;color:var(--dim)}.test i{width:8px;height:8px;border-radius:50%;flex:none;border:1.5px solid var(--faint)}
-.test span{flex:1;min-width:0}.test small{font-size:12.5px;white-space:nowrap}
+.wcard{background:var(--card);border-radius:16px;padding:18px 20px;display:flex;flex-direction:column;gap:10px;min-width:0;box-shadow:0 4px 18px rgba(0,0,0,.28),inset 0 .5px 0 rgba(255,255,255,.08);transition:background .15s}.wcard:hover{background:#212126}.wcard.wide{grid-column:1/-1}
+.whead{display:flex;align-items:center;gap:10px}.whead b{color:var(--text);font-size:15px;font-weight:600;min-width:0;overflow-wrap:anywhere}.whead .lnk{margin-left:auto;font-size:12.5px}.whead small+.lnk{margin-left:0}.whead small{margin-left:auto;color:var(--faint);font-size:12px;white-space:nowrap}
+.wnow{color:var(--text);font-size:13.5px}.wfoot{color:var(--dim);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wjob{display:flex;gap:10px;align-items:baseline;font-size:13px}.wjob small{color:var(--dim);font-size:12px}
+.mpills{display:flex;flex-wrap:wrap;gap:6px}.mpill{padding:3px 10px;border-radius:8px;background:rgba(255,255,255,.07);color:var(--text);font-size:12px}button.mpill:hover{background:rgba(10,132,255,.22);color:var(--blue2)}span.mpill{color:var(--dim)}
+.tests{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:2px 28px;border-top:1px solid var(--line);padding-top:10px}
+.test{display:flex;align-items:baseline;gap:10px;padding:4px 0;color:var(--dim);font-size:13px}.test i{width:8px;height:8px;border-radius:50%;flex:none;border:1.5px solid var(--faint)}
+.test span{flex:1;min-width:0}.test small{font-size:12px;white-space:nowrap}
 .test.running{color:var(--text)}.test.running i{background:var(--green);border-color:var(--green)}.test.passed i{background:var(--faint)}
 .test.failed{color:var(--red);font-weight:600}.test.failed i{background:var(--red);border-color:var(--red)}.test.stopped{color:var(--gold)}.test.stopped i{border-color:var(--gold)}
-.warn{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;padding:10px 14px;border-radius:8px;background:var(--redbg);color:var(--text);margin-bottom:12px}
-.lrow{display:grid;grid-template-columns:minmax(120px,1.2fr) minmax(0,2fr) auto;gap:16px;padding:7px 0;border-bottom:1px solid var(--line)}.lrow>*{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lrow small{color:var(--faint);font-size:12.5px}.lrow b{font-weight:400;color:var(--text)}
-.strip{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}.who{display:flex;align-items:center;gap:9px;padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);max-width:min(460px,100%);min-width:0}
-.who:hover{border-color:var(--line2);background:var(--hover)}.who.on{border-color:var(--gold)}.who b{color:var(--text);font-weight:600;white-space:nowrap}.who span{color:var(--dim);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.who .dot{width:8px;height:8px;border-radius:50%;flex:none}
-.netbox{position:relative}.net .mark{cursor:pointer}.net .mark rect{fill:var(--b);stroke:var(--c);stroke-width:1.4}.net .mark text{fill:var(--text);stroke:none;font-size:12px;font-weight:600}.net .mark:hover rect,.net .mark.on rect{stroke-width:2.6}
-.net .card.busy rect,.net g.busy>circle{stroke:var(--c);stroke-width:2.4}
-.net.live .card:not(.busy):not(.sel) rect{fill:#17181B;stroke:#303137}.net.live .card:not(.busy):not(.sel) text{fill:var(--faint)}.net.live path:not(.hot):not(.bad):not(.hit):not(.quiet):not(.off){opacity:.35}
-.bub{position:absolute;z-index:4;width:300px;background:var(--panel);border:1px solid var(--line2);border-radius:8px;padding:14px;box-shadow:0 12px 28px #0009;display:flex;flex-direction:column;gap:8px}
-@media(max-width:1180px){.fold{padding-left:6px}}
+.warn{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;padding:12px 16px;border-radius:14px;background:var(--redbg);color:var(--text);margin-bottom:14px}
+.lrow{display:grid;grid-template-columns:minmax(140px,1.2fr) minmax(0,2fr) auto;gap:16px;padding:9px 8px;border-bottom:1px solid var(--line);font-size:13px;border-radius:8px}.lrow:hover{background:rgba(255,255,255,.04)}.lrow>*{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lrow small{color:var(--faint);font-size:12px}.lrow b{font-weight:500;color:var(--text)}
+.strip{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}.who{display:flex;align-items:center;gap:9px;padding:7px 14px;border-radius:999px;background:var(--card);max-width:min(460px,100%);min-width:0;box-shadow:inset 0 .5px 0 rgba(255,255,255,.08)}
+.who:hover{background:var(--hover)}.who.on{background:rgba(10,132,255,.22)}.who b{color:var(--text);font-weight:600;white-space:nowrap}.who span{color:var(--dim);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.who .dot{width:8px;height:8px;border-radius:50%;flex:none}
+.net .mark{cursor:pointer}.net .mark rect{fill:var(--b);stroke:var(--c);stroke-width:1.2;rx:8}.net .mark text{fill:var(--text);stroke:none;font-size:11.5px;font-weight:600}.net .mark:hover rect,.net .mark.on rect{stroke-width:2}
+.net .card.busy rect,.net g.busy>circle{stroke:var(--c);stroke-width:2}
+.net.live .card:not(.busy):not(.sel) rect{fill:#141418;stroke:none}.net.live .card:not(.busy):not(.sel) text{fill:var(--faint)}.net.live path:not(.hot):not(.bad):not(.hit):not(.quiet):not(.off){opacity:.25}
+.bub{position:absolute;z-index:4;width:316px;background:rgba(36,36,42,.95);backdrop-filter:saturate(180%) blur(20px);border:1px solid var(--line2);border-radius:16px;padding:16px 18px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:8px}
+/* ---- Live Task vs Auto-Calculated Impact */
+.imp-wrap{margin-bottom:24px;display:flex;flex-direction:column;gap:12px}
+.imp-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.imp-head h3{font-size:15px;color:var(--text);font-weight:600}.imp-head small{color:var(--dim);font-size:12.5px}
+.imp-card{display:grid;grid-template-columns:minmax(240px,1fr) minmax(0,1.65fr);gap:20px;background:var(--card);border-radius:18px;padding:18px 20px;box-shadow:0 6px 22px rgba(0,0,0,.32),inset 0 .5px 0 rgba(255,255,255,.08)}
+.imp-col{display:flex;flex-direction:column;gap:8px;min-width:0}
+.imp-col+.imp-col{border-left:1px solid var(--line);padding-left:20px}
+.imp-lbl{font-size:11.5px;color:var(--dim);font-weight:600;letter-spacing:.01em}
+.imp-task{color:var(--text);font-weight:600;font-size:14px;line-height:1.4;overflow-wrap:anywhere}
+.imp-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12.5px}
+.imp-k{color:var(--dim);min-width:86px;font-size:12px;font-weight:500}
+.chip{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:999px;font-size:12px;background:rgba(255,255,255,.07);color:var(--mid)}
+button.chip:hover{background:rgba(10,132,255,.22);color:var(--blue2)}
+.chip.ok{background:var(--greenbg);color:var(--green)}.chip.warn{background:var(--amberbg);color:var(--amber)}.chip.info{background:var(--cyanbg);color:var(--cyan)}
+.chip.scope-focused{background:var(--greenbg);color:var(--green);font-weight:600}.chip.scope-multi{background:var(--cyanbg);color:var(--cyan);font-weight:600}.chip.scope-cross{background:var(--amberbg);color:var(--amber);font-weight:600}
+.imp-verdict{color:var(--mid);font-size:12.5px;border-top:1px solid var(--line);padding-top:9px;margin-top:3px;line-height:1.45}
+@media(max-width:860px){.imp-card{grid-template-columns:1fr}.imp-col+.imp-col{border-left:0;border-top:1px solid var(--line);padding-left:0;padding-top:12px}}
+/* ---- Clean Live Pipeline View (Active Task + 4-Step Progress + Live Timeline) */
+.live-hb{display:inline-flex;align-items:center;gap:7px;padding:4px 11px;border-radius:999px;font-size:12px;color:var(--mid);background:rgba(48,209,88,.12);border:1px solid rgba(48,209,88,.25);white-space:nowrap}
+.live-hb i{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 0 3px rgba(48,209,88,.25);animation:hbPulse 1.8s infinite}
+@keyframes hbPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(.85)}}
+.task-card{background:var(--card);border-radius:18px;padding:18px 20px;margin-bottom:16px;display:flex;flex-direction:column;gap:14px;box-shadow:0 6px 22px rgba(0,0,0,.32),inset 0 .5px 0 rgba(255,255,255,.08)}
+.task-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.task-title{font-size:16px;font-weight:650;color:var(--text);line-height:1.35;margin-top:4px}
+.task-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--dim)}
+.stage-bar{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.stage{display:flex;align-items:center;gap:8px;padding:9px 12px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.06);font-size:12.5px;color:var(--faint);min-width:0}
+.stage b{font-weight:600;white-space:nowrap}.stage small{margin-left:auto;font-size:11.5px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stage.done{background:rgba(48,209,88,.10);border-color:rgba(48,209,88,.28);color:var(--green)}
+.stage.now{background:rgba(10,132,255,.18);border-color:rgba(10,132,255,.55);color:var(--text);box-shadow:0 0 0 2px rgba(10,132,255,.15)}
+.stage.now i{width:8px;height:8px;border-radius:50%;background:var(--blue2);flex:none;animation:hbPulse 1.2s infinite}
+.now-banner{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;border-radius:12px;background:rgba(10,132,255,.12);border:1px solid rgba(10,132,255,.32);font-size:13px;color:var(--text)}
+.now-banner code{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;color:var(--cyan);background:rgba(0,0,0,.28);padding:2px 7px;border-radius:6px}
+.live-cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.live-col{background:rgba(255,255,255,.025);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.live-col h4{font-size:11.5px;font-weight:650;color:var(--dim);text-transform:uppercase;letter-spacing:.04em}
+.why-list{display:flex;flex-direction:column;gap:9px}
+.why-item{display:flex;flex-direction:column;align-items:flex-start;gap:3px;line-height:1.38}
+.why-note{font-size:12px;color:var(--dim);font-weight:400;overflow-wrap:anywhere}
+.why-again{font-size:11.5px;color:var(--faint);font-weight:400;overflow-wrap:anywhere}
+.tl-box{background:var(--card);border-radius:16px;padding:16px 18px;margin-bottom:18px;box-shadow:0 4px 18px rgba(0,0,0,.25),inset 0 .5px 0 rgba(255,255,255,.07)}
+.tl-box h3{font-size:14px;font-weight:650;color:var(--text);display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.tl-row{display:grid;grid-template-columns:68px 82px minmax(0,1fr) auto;gap:10px;align-items:center;padding:7px 6px;border-bottom:1px solid rgba(255,255,255,.04);font-size:12.5px}
+.tl-row:last-child{border-bottom:0}.tl-time{font-family:ui-monospace,Consolas,monospace;font-size:12px;color:var(--faint)}.tl-txt{color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:900px){.live-cols{grid-template-columns:1fr}.stage-bar{grid-template-columns:repeat(2,1fr)}}
+/* ---- Captured Runtime view (Apple Dark Mode) */
+.rt-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 16px;border-radius:16px;background:var(--panel);margin-bottom:16px;box-shadow:inset 0 .5px 0 rgba(255,255,255,.07)}
+.rt-status{display:inline-flex;align-items:center;gap:8px;padding:5px 12px;border-radius:999px;font-size:12.5px;font-weight:500;background:rgba(255,255,255,.06);color:var(--mid)}
+.rt-status i{width:8px;height:8px;border-radius:50%;background:var(--faint);flex:none}
+.rt-status.live{background:var(--greenbg);color:var(--text)}.rt-status.live i{background:var(--green);box-shadow:0 0 0 3px rgba(48,209,88,.22)}
+.rt-status.snap{background:var(--amberbg);color:var(--text)}.rt-status.snap i{background:var(--amber)}
+.rt-status.log{background:var(--cyanbg);color:var(--text)}.rt-status.log i{background:var(--cyan)}
+.rt-actions{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}
+.rt-btn{padding:6px 14px;border-radius:999px;font-size:12.5px;font-weight:600;background:rgba(255,255,255,.09);color:var(--text);transition:background .15s,opacity .15s}
+.rt-btn:hover{background:rgba(255,255,255,.17)}.rt-btn.pri{background:var(--blue);color:#FFF}.rt-btn.pri:hover{background:#2392FF}.rt-btn:disabled{opacity:.45;cursor:default}
+.rt-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:16px}
+.rt-kpi{background:var(--card);border-radius:14px;padding:12px 14px;box-shadow:inset 0 .5px 0 rgba(255,255,255,.07)}
+.rt-kpi b{display:block;font-size:22px;font-weight:650;color:var(--text);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.rt-kpi span{display:block;font-size:12px;color:var(--dim);margin-top:2px}.rt-kpi small{display:block;font-size:11.5px;color:var(--faint);margin-top:3px}
+.rt-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr));gap:14px;margin-bottom:16px}
+.rt-card{background:var(--card);border-radius:16px;padding:16px 18px;box-shadow:0 4px 18px rgba(0,0,0,.28),inset 0 .5px 0 rgba(255,255,255,.07);display:flex;flex-direction:column;gap:10px;min-width:0}
+.rt-card h3{font-size:14px;font-weight:600;color:var(--text);display:flex;align-items:center;justify-content:space-between;gap:8px}.rt-card h3 small{font-weight:400;color:var(--dim);font-size:12px}
+.rt-scroll{max-height:320px;overflow:auto;border-radius:10px}
+.rt-table{width:100%;border-collapse:collapse;font-size:12.5px}
+.rt-table th{text-align:left;color:var(--dim);font-weight:600;padding:6px 8px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--card)}
+.rt-table td{padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04);color:var(--mid);vertical-align:top;overflow-wrap:anywhere}
+.rt-table td b{color:var(--text);font-weight:600}.rt-table code{font-family:ui-monospace,Consolas,monospace;font-size:12px;color:var(--cyan)}
+.rt-sw-grid{display:flex;flex-wrap:wrap;gap:6px}
+.rt-sw{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:12px;background:rgba(255,255,255,.06);color:var(--mid)}
+.rt-sw i{width:7px;height:7px;border-radius:50%}.rt-sw.on{background:var(--greenbg);color:var(--text)}.rt-sw.on i{background:var(--green)}.rt-sw.off{background:rgba(255,255,255,.04);color:var(--faint)}.rt-sw.off i{background:var(--faint)}
+.rt-svgbox{border-radius:16px;background:#0D0D10;padding:12px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06);margin-bottom:14px}
+.rt-svg{display:block;width:100%;user-select:none}
+.rt-svg .rnode{cursor:pointer}.rt-svg .rnode rect{fill:#242429;stroke:rgba(255,255,255,.09);stroke-width:1}.rt-svg .rnode.tool rect{fill:#1E222B;stroke:rgba(100,210,255,.2)}.rt-svg .rnode.core rect{fill:#19283D;stroke:rgba(10,132,255,.35)}.rt-svg .rnode.plugin rect{fill:#2A1F28;stroke:rgba(255,159,10,.3)}.rt-svg .rnode.bad rect{fill:#331A1D;stroke:var(--red)}
+.rt-svg .rnode:hover rect,.rt-svg .rnode.sel rect{fill:#31313A;stroke:var(--blue2);stroke-width:1.4}
+.rt-svg .rnode text{fill:var(--text);font-size:12px;font-weight:600}.rt-svg .rnode text.sub{fill:var(--dim);font-size:10.5px;font-weight:400}
+.rt-svg path.redge{fill:none;stroke:#0A84FF;stroke-width:1.6;opacity:.55;pointer-events:none}.rt-svg path.redge.get{stroke:#64D2FF}.rt-svg path.redge.hot{opacity:.95;stroke-width:2.4}.rt-svg .rdim{opacity:.18}
+.rt-log{font-family:ui-monospace,Consolas,monospace;font-size:11.5px;line-height:1.5;color:var(--mid);white-space:pre-wrap;word-break:break-word;margin:0;padding:10px 12px;background:#0D0D10;border-radius:10px}
+@media(max-width:1180px){.fold{padding-left:8px}}
 </style></head><body>
-<header><h1>Architecture</h1><div id="health" role="status"><i></i><span>Reading the sources</span></div><button id="livepill" type="button" title="Open Live"><i></i><span>Looking</span></button><div id="at" class="dim"></div></header>
+<header><div class="brand"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="2.5" y="2.5" width="19" height="19" rx="6" fill="#23232A"/><path d="M12 6.2L17.8 9.2L12 12.2L6.2 9.2L12 6.2Z" fill="#0A84FF"/><path d="M6.2 12.2L12 15.2L17.8 12.2" stroke="#64D2FF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M6.2 15.2L12 18.2L17.8 15.2" stroke="#FF9F0A" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h1>Nioh 3 Architecture</h1><small>Mod Suite Independence Map</small></div></div><div id="health" role="status"><i></i><span>Reading the sources</span></div><button id="livepill" type="button" title="Open Live"><i></i><span>Looking</span></button><div id="at" class="dim"></div></header>
 <div id="alerts" aria-live="assertive"></div>
 <main class="noside"><nav aria-label="Modules"><div class="nhead"><input id="find" type="search" placeholder="Find a module" aria-label="Find a module"><div class="fall"></div></div><div id="nlist"></div></nav><div id="mid"><div id="load">Reading the sources</div></div><aside id="side" aria-label="Details"></aside></main>
 <script nonce="%NONCE%">
@@ -181,7 +283,7 @@ const other = (l, side) => nice(l[side]) || (l.state === "unresolved" ? "(unknow
 const has = (l, k) => l.to === k || (l.mods || [l.from]).includes(k);  // is module k an end of this link? One line of shared code can stand for several
 const key = l => [l.kind, l.from, l.to, l.name].join("|");
 const plural = (n, w) => n + " " + w + (n === 1 ? "" : "s");
-let S = null, A = null, focus = "", view = "full", pick = null, group = null, off = null;
+let S = null, A = null, RT = null, RT_TAB = "game", RT_BUSY = false, RT_PICK = "", focus = "", view = "full", pick = null, group = null, off = null;
 let TL = null, tA = "now", tB = "", tN = "", tD = null;  // Over time: the data, the version shown, the one before it, the module picked, what changed
 let mN = "";  // Full map: the module picked
 const F = {q: "", kind: "", state: "", mod: ""};
@@ -227,7 +329,7 @@ function actFor(modKey) {
   return null;
 }
 // ---- who works: one entry per agent, or per checkout when nobody says its name
-const AREA = {ArchApp: "Architecture app", ModForge: "Mod Forge", Repo: "Other files", Tools: "Tools", Docs: "Docs", Release: "Release", shared: "Shared code", tests: "Tests", settings: "Settings"};
+const AREA = {ArchApp: "Architecture app", ModForge: "Mod Forge", Updater: "Updater", Installer: "Installer", Contracts: "Contracts", Repo: "Other files", Tools: "Tools", Docs: "Docs", Release: "Release", shared: "Shared code", tests: "Tests", settings: "Settings"};
 const modName = k => N[k] ? title(k) : AREA[k] || k;
 const realKey = k => N[k] ? k : Object.keys(N).find(x => x.toLowerCase() === (k || "").toLowerCase()) || "";
 let CREW = [];
@@ -238,7 +340,9 @@ function crew() {
     const jobs = new Map(), files = w.files || [];
     for (const p of w.processes || []) { const k = p.phase + "|" + (p.module || ""), was = jobs.get(k); if (!was || was.age < p.age_s) jobs.set(k, {phase: p.phase, mods: p.modules || [], age: p.age_s, cmd: p.cmd}); }
     const busy = [...new Set([...jobs.values()].flatMap(j => j.mods))], changed = [...new Set(files.map(f => f.module))], own = changed.filter(m => realKey(m) || AREA[m] && !["Repo", "shared", "tests", "settings"].includes(m));
-    const agents = (w.agents || []).length ? w.agents : [{worker: w.branch && w.branch !== "(detached)" ? w.branch : w.name, phase: w.phase, module: "", detail: "", role: "", age_s: w.latest_age_s, plain: true}];
+    const baseName = w.branch && w.branch !== "(detached)" ? w.branch : w.name;
+    const autoName = w.agent ? `${w.agent} \u00b7 ${baseName}` : baseName;
+    const agents = (w.agents || []).length ? w.agents : [{worker: autoName, phase: w.phase, module: "", detail: "", role: "", age_s: w.latest_age_s, plain: true}];
     const tester = Math.max(0, agents.findIndex(a => a.phase === "testing"));
     agents.forEach((a, i) => {
       const what = (a.detail || "").startsWith(a.worker + ": ") ? a.detail.slice(a.worker.length + 2) : a.detail, mods = a.module ? [a.module] : busy.length ? busy : a.plain ? changed : own.length < 5 ? own : [];
@@ -255,11 +359,12 @@ const pills = xs => xs.length ? xs.map(m => realKey(m) ? btn("mpill", () => go(r
 
 function readHash() {
   const h = new URLSearchParams(location.hash.slice(1));
-  view = ["full", "live", "mods", "map", "links", "new", "guard", "time"].includes(h.get("v")) ? h.get("v") : "full";
+  view = ["full", "live", "runtime", "mods", "map", "links", "new", "guard", "time"].includes(h.get("v")) ? h.get("v") : "full";
   focus = h.get("m") || ""; F.q = h.get("q") || ""; F.state = h.get("s") || ""; F.kind = h.get("k") || "";
   pick = h.get("l") || null;
   tA = h.get("t") || "now"; tB = h.get("b") || "";
   if (view === "live" && LVS[h.get("w")]) LV = h.get("w");
+  if (view === "runtime" && ["game", "forge", "diff"].includes(h.get("rt"))) RT_TAB = h.get("rt");
   tN = view === "time" && h.get("n") || ""; mN = shows("full") && h.get("n") || "";
 }
 function writeHash() {
@@ -268,6 +373,7 @@ function writeHash() {
   if (view === "links") { if (F.q) h.set("q", F.q); if (F.state) h.set("s", F.state); if (F.kind) h.set("k", F.kind); }
   if (view === "time") { h.set("t", tA); if (tB) h.set("b", tB); if (tN) h.set("n", tN); }
   if (view === "live") h.set("w", LV);
+  if (view === "runtime") h.set("rt", RT_TAB);
   if (shows("full") && mN) h.set("n", mN);
   if (pick) h.set("l", pick);
   history.replaceState(null, "", "#" + h);
@@ -298,7 +404,7 @@ async function loadActivity() {
     const gone = said && !CREW.some(c => c.state && said.startsWith(c.id + "|")); if (gone) said = "";  // the one that was looked at has ended
     if (!S) return;
     drawNav();
-    // a map stays as it is, only the marks on it move; the two that are no net or keep room for the names are drawn again when the marks changed
+    // Always refresh the Live List view so elapsed timers, running tests, and timeline stay live; on map views move marks in place
     if (view === "live" && LV === "list" || gone && NETS.length || was !== markSig() && (look.v === "grid" && NETS.length || $("#map"))) drawMid();
     else { NETS.forEach(p => { if (p.svg.isConnected) drawMarks(p); }); restrip(); }
     const l = $("#livebox"); if (l && l.dataset.k) l.replaceWith(liveBox(l.dataset.k));
@@ -362,18 +468,21 @@ function go(k) { focus = k; said = ""; if (!(view === "live" && LV === "map")) v
 
 function drawMid() {
   const main = document.querySelector("main");
-  main.classList.toggle("time", view === "time"); main.classList.toggle("full", view === "full" || view === "live" && LV !== "list");
-  if (shows("full") || shows("map") || view === "live") main.classList.toggle("noside", !picked() && !group && !(shows("full") && mN));  // before the picture is made: it fills what is left
+  main.classList.toggle("time", view === "time"); main.classList.toggle("full", view === "full" || view === "runtime" || view === "live" && LV !== "list");
+  if (shows("full") || shows("map") || view === "live" || view === "runtime") main.classList.toggle("noside", !picked() && !group && !(shows("full") && mN));  // before the picture is made: it fills what is left
   const mid = $("#mid"), top = mid.scrollTop, was = document.activeElement, had = was && ["q", "lq"].includes(was.id) && [was.id, was.selectionStart, was.selectionEnd];
   NETS = [];
   const again = was && mid.contains(was) && (was.dataset.look ? `[data-look=${JSON.stringify(was.dataset.look)}]` : was.dataset.fold ? `[data-fold=${JSON.stringify(was.dataset.fold)}]` : was.dataset.lv ? `[data-lv=${was.dataset.lv}]` : was.dataset.id ? `.net [data-id=${JSON.stringify(was.dataset.id)}]` : was.dataset.p ? `.net [role=button][data-p=${JSON.stringify(was.dataset.p)}]` : "");
   const tabs = el("div"); tabs.id = "tabs";
-  for (const [v, t] of [["full", "Full map"], ["live", "Live"], ["mods", "Mod to mod"], ["map", "One module"], ["links", `All links (${S.links.length})`], ["new", `New (${S.added.length})`], ["guard", "Protection"], ["time", "Over time"]])
-    tabs.append(btn(v === view ? "on" : "", () => { view = v; pick = group = null; mid.scrollTop = 0; draw(); }, t));
-  tabs.children[5].title = `New since ${S.base}`;
+  for (const [v, t] of [["full", "Full map"], ["live", "Live"], ["runtime", "Runtime"], ["mods", "Mod to mod"], ["map", "One module"], ["links", `All links (${S.links.length})`], ["new", `New (${S.added.length})`], ["guard", "Protection"], ["time", "Over time"]]) {
+    const tb = btn(v === view ? "on" : "", () => { view = v; pick = group = null; mid.scrollTop = 0; draw(); }, t);
+    if (v === "new") tb.title = `New since ${S.base}`;
+    if (v === "runtime") tb.title = "Real captured runtime from Core.dll, Nioh3Engine.log, and Mod Forge (zero predictions)";
+    tabs.append(tb);
+  }
   const body = el("div", "view");
   mid.replaceChildren(tabs, body);
-  ({full: drawFull, live: drawLive, mods: drawMods, map: drawMap, links: drawLinks, new: drawNew, guard: drawGuard, time: drawTime})[view](body);
+  ({full: drawFull, live: drawLive, runtime: drawRuntime, mods: drawMods, map: drawMap, links: drawLinks, new: drawNew, guard: drawGuard, time: drawTime})[view](body);
   mid.scrollTop = top;
   if (had && $("#" + had[0])) { const i = $("#" + had[0]); i.focus({preventScroll: true}); i.setSelectionRange(had[1], had[2]); }
   if (again && $(again)) $(again).focus({preventScroll: true});
@@ -438,33 +547,186 @@ function show(c, k) {
   draw();
   if (said) $(".net .mark.on")?.scrollIntoView({block: "center", inline: "center"});
 }
+function cleanTaskTitle(w, im) {
+  const raw = (w && w.last_commit) || (im && im.task && im.task.commit) || (im && im.task && im.task.title) || "";
+  if (!raw) return (w && w.branch) || (im && im.name) || "Active workspace";
+  return raw.replace(/^feat\/[^:]+:\s*/i, "");
+}
+function stageIndexFor(phase, hasRebuilt, hasFiles) {
+  if (phase === "testing") return 2;
+  if (phase === "building") return 1;
+  if (phase === "committed" || phase === "git") return 3;
+  if (phase === "editing" || hasFiles) return hasRebuilt ? 1 : 0;
+  return hasRebuilt ? 3 : 0;
+}
+function renderTaskCard(w, im, crewItem) {
+  const phase = (crewItem && crewItem.state) || (im && im.phase) || w.phase || "idle";
+  const procs = (w.processes || []);
+  const rebuilt = (im && im.compiled && im.compiled.rebuilt) || w.rebuilt || [];
+  const needs = (im && im.compiled && im.compiled.needs_rebuild) || [];
+  const touched = (im && im.touched && im.touched.by_module) || [];
+  const files = w.files || [];
+  const idx = stageIndexFor(phase, rebuilt.length > 0, files.length > 0);
+  const who = (w.agent || (im && im.task && im.task.agent) || "Active") + " \u00b7 " + (w.branch || w.name);
+
+  const stages = [
+    {n: 0, label: "1. Edit", sub: files.length ? `${files.length} files` : (idx > 0 ? "done" : "waiting")},
+    {n: 1, label: "2. Build", sub: rebuilt.length ? `${rebuilt.length} built` : (phase === "building" ? "compiling" : (idx > 1 ? "done" : "pending"))},
+    {n: 2, label: "3. Test", sub: phase === "testing" ? "running" : (idx > 2 ? "passed" : "pending")},
+    {n: 3, label: "4. Commit", sub: w.last_commit_at && idx === 3 ? w.last_commit_at : (phase === "git" ? "saving" : "pending")},
+  ];
+  const bar = el("div", "stage-bar");
+  for (const st of stages) {
+    const isDone = st.n < idx || (st.n === 3 && phase === "committed");
+    const isNow = st.n === idx && !(st.n === 3 && phase === "committed");
+    const box = el("div", "stage" + (isDone ? " done" : isNow ? " now" : ""),
+      isNow ? el("i") : el("span", "", isDone ? "\u2713" : "\u25cb"),
+      el("b", "", st.label),
+      el("small", "", st.sub));
+    bar.append(box);
+  }
+
+  const taskTitle = (crewItem && crewItem.what) || cleanTaskTitle(w, im);
+  const taskSub = (crewItem && crewItem.goal) || (crewItem && crewItem.what ? cleanTaskTitle(w, im) : "");
+  const displayWho = (crewItem && crewItem.name) || who;
+  const card = el("div", "wcard task-card",
+    el("div", "task-top",
+      el("div", "",
+        el("div", "task-meta",
+          el("span", "pbadge " + (PHASES[phase] ? phase : "quiet_"), phase === "committed" ? "committed" : phase),
+          el("b", "", displayWho),
+          w.branch && w.branch !== displayWho ? el("span", "", w.branch) : null,
+          w.last_commit_at ? el("span", "", `Last commit ${w.last_commit_at}`) : null),
+        el("div", "task-title", taskTitle),
+        taskSub && taskSub !== taskTitle ? el("div", "dim", taskSub) : null),
+      (w.modules || []).some(realKey) ? btn("lnk", () => { said = ""; LV = "full"; cookie("arch_live", LV); draw(); }, "Highlight on Map \u2192") : null),
+    bar);
+
+  if (procs.length) {
+    const whyMap = (im && im.compiled && im.compiled.running_why) || {};
+    for (const p of procs.slice(0, 4)) {
+      const pLbl = p.label || p.name || p.phase;
+      const pMod = p.module ? modName(p.module) : "Workspace";
+      const pw = whyMap[String(p.pid || "")] || {};
+      const pWhy = typeof pw === "string" ? pw : (pw.why || "");
+      const pAgain = typeof pw === "string" ? "" : (pw.again || "");
+      const nb = el("div", "now-banner",
+        el("span", "pbadge " + (PHASES[p.phase] ? p.phase : "quiet_"), p.phase === "testing" ? "TESTING NOW" : p.phase === "building" ? "BUILDING NOW" : "RUNNING"),
+        el("b", "", pMod),
+        el("code", "", pLbl),
+        pWhy ? el("span", "why-note", pWhy) : null,
+        pAgain ? el("span", "why-again", "\u00b7 " + pAgain) : null,
+        el("small", "dim", `${Math.round(p.age_s || 0)}s elapsed`));
+      nb.title = p.cmd || "";
+      card.append(nb);
+    }
+  } else if (phase === "committed") {
+    card.append(el("div", "now-banner",
+      el("span", "chip ok", "ALL DONE"),
+      el("span", "", `Committed clean at ${w.last_commit_at || "just now"}` + (rebuilt.length ? ` \u00b7 ${rebuilt.length} binaries built` : ""))));
+  }
+
+  const shownTouched = touched.length ? touched : ((im && im.touched && im.touched.committed_by_module) || []);
+  const touchedRows = shownTouched.slice(0, 8).map(m => {
+    const lbl = `${modName(m.module)} (${m.count})`;
+    const rk = realKey(m.module);
+    const chip = rk ? btn("chip", () => go(rk), lbl) : el("span", "chip", lbl);
+    chip.title = (m.files || []).join("\n");
+    return el("div", "why-item",
+      chip,
+      m.why ? el("div", "why-note", m.why) : null,
+      m.again ? el("div", "why-again", "Again? " + m.again) : null);
+  });
+  const modFallback = !touchedRows.length ? (w.modules || []).slice(0, 8).map(m => {
+    const rk = realKey(m); return el("div", "why-item", rk ? btn("chip", () => go(rk), modName(rk)) : el("span", "chip", modName(m)));
+  }) : [];
+
+  const rebuiltRows = rebuilt.slice(0, 6).map(r => {
+    const chip = el("span", "chip ok", `${r.name} \u00b7 ${r.at}`);
+    chip.title = `${r.file} (${r.kb} KB)`;
+    return el("div", "why-item",
+      chip,
+      r.why ? el("div", "why-note", r.why) : null,
+      r.again ? el("div", "why-again", "Again? " + r.again) : null);
+  });
+  const staleRows = needs.slice(0, 5).map(m => el("div", "why-item", el("span", "chip warn", `Needs rebuild: ${modName(m)}`), el("div", "why-note", "Edited after the last build finished")));
+
+  const down = (im && im.affected && im.affected.downstream) || [];
+  const downChips = down.slice(0, 5).map(m => {
+    const rk = realKey(m); return rk ? btn("chip", () => go(rk), modName(rk)) : el("span", "chip", modName(m));
+  });
+
+  const cols = el("div", "live-cols",
+    el("div", "live-col",
+      el("h4", "", files.length ? `Changed (${files.length} files)` : shownTouched.length ? `Last Commit Touched (${shownTouched.reduce((a, m) => a + m.count, 0)} files)` : "Modules Touched"),
+      el("div", "why-list", ...(touchedRows.length ? touchedRows : modFallback.length ? modFallback : [el("span", "dim", "Working tree clean")])),
+      files.length ? el("div", "wfoot", `Latest: ${files[0].file.split("/").pop()} (${files[0].at})`) : null),
+    el("div", "live-col",
+      el("h4", "", `Rebuilt Binaries (${rebuilt.length})`),
+      el("div", "why-list", ...rebuiltRows, ...staleRows, ...(!rebuiltRows.length && !staleRows.length ? [el("span", "dim", "No binaries rebuilt in the last hour")] : []))),
+    el("div", "live-col",
+      el("h4", "", "Tests & Blast Radius"),
+      crewItem && crewItem.tests ? el("div", crewItem.tests.failed ? "red" : "wnow", testsLine(crewItem.tests)) : null,
+      el("div", "mpills", ...(downChips.length ? downChips : [el("span", "chip ok", "Isolated — other mods untouched")])),
+      im && im.affected && im.affected.verdict ? el("div", "why-note", im.affected.verdict) : null)
+  );
+  card.append(cols);
+  if (crewItem && crewItem.tests) card.append(testsOf(crewItem.tests));
+  return card;
+}
 function liveList(body, bar) {
-  const q = el("input"); q.id = "lq"; q.type = "search"; q.placeholder = "Filter"; q.setAttribute("aria-label", "Filter by module, name, branch or file"); q.value = LF.q; q.oninput = () => { LF.q = q.value; drawMid(); };
+  const updAt = A && A.ts ? new Date(A.ts * 1000).toLocaleTimeString([], {hour12: false}) : "--:--:--";
+  bar.append(el("span", "live-hb", el("i"), `Live \u00b7 updated ${updAt}`));
+  const q = el("input"); q.id = "lq"; q.type = "search"; q.placeholder = "Filter by module, file, or test"; q.setAttribute("aria-label", "Filter by module, name, branch or file"); q.value = LF.q; q.oninput = () => { LF.q = q.value; drawMid(); };
   bar.append(q);
   const ql = LF.q.trim().toLowerCase(), has = (...xs) => !ql || xs.flat().some(s => String(s || "").toLowerCase().includes(ql)), names = ms => (ms || []).flatMap(m => [m, modName(m)]);
-  const cs = CREW.filter(c => has(c.name, c.what, c.goal, c.w.name, c.w.branch, names(c.mods), (c.w.files || []).map(f => f.file), c.jobs.map(j => j.cmd), c.tests ? c.tests.rows.map(r => r.name) : []));
-  const cards = el("div", "lgrid");
-  for (const c of cs) {
-    const fs = c.w.files || [], card = el("div", "wcard" + (c.tests ? " wide" : ""), el("div", "whead", el("b", "", c.name), badge(c), c.state && c.age >= 60 ? ago(c.age) : null, c.state && c.mods.some(realKey) ? btn("lnk", () => { said = ""; LV = "full"; cookie("arch_live", LV); show(c, c.mods.map(realKey).find(Boolean)); }, "Map") : null), c.what ? el("div", "wnow", c.what) : null, c.goal ? el("div", "dim", c.goal) : null, c.mods.length || !c.plain ? el("div", "mpills", ...(c.mods.length ? pills(c.mods) : [el("span", "mpill", "whole package")])) : null);
-    for (const j of c.jobs.slice(0, 6)) { const x = el("div", "wjob", el("span", "", `${j.phase[0].toUpperCase()}${j.phase.slice(1)} ${j.mods.map(modName).join(", ")}`), since(Date.now() / 1000 - j.age)); x.title = j.cmd; card.append(x); }
-    if (c.tests) card.append(el("div", c.tests.failed ? "red" : "wnow", testsLine(c.tests)), testsOf(c.tests));
-    const foot = el("div", "wfoot", [c.w.path && c.w.branch !== c.name && c.w.branch, c.w.file_count && `${plural(c.w.file_count, "file")} changed, last ${fs[0].file.split("/").pop()} ${fmtAge(fs[0].age_s)}`].filter(Boolean).join(" \u00b7 "));
-    foot.title = [c.w.path, c.w.last_commit && `Last commit: ${c.w.last_commit}, ${fmtAge(c.w.last_commit_age_s)}`, ...fs.map(f => `${f.file}, ${fmtAge(f.age_s)}`)].filter(Boolean).join("\n");
-    if (foot.textContent) card.append(foot);
-    cards.append(card);
+
+  const impByName = new Map(((A && A.summary && A.summary.impacts) || []).map(im => [im.name, im]));
+  const allWorkers = (A && A.workers) || [];
+  // Render one clear pipeline card per active crew agent (supports swarm agents sharing 1 checkout!), plus recently committed/rebuilt checkouts
+  const activeCrew = CREW.filter(c => has(c.name, c.what, c.goal, c.w.name, c.w.branch, names(c.mods), (c.w.files || []).map(f => f.file), c.jobs.map(j => j.label || j.cmd), c.tests ? c.tests.rows.map(r => r.name) : []));
+  const crewWtNames = new Set(activeCrew.map(c => c.w.name));
+  const recentWorkers = allWorkers.filter(w =>
+    !crewWtNames.has(w.name) &&
+    (w.phase === "committed" || (w.rebuilt && w.rebuilt.length > 0 && w.is_self)) &&
+    has(w.name, w.branch, w.last_commit, names(w.modules), (w.files || []).map(f => f.file))
+  );
+  if (activeCrew.length || recentWorkers.length) {
+    for (const c of activeCrew) body.append(renderTaskCard(c.w, impByName.get(c.w.name), c));
+    for (const w of recentWorkers.slice(0, 3)) body.append(renderTaskCard(w, impByName.get(w.name), null));
+  } else {
+    body.append(el("div", "task-card",
+      el("div", "task-title", ql ? "No active task matches your filter." : "Nothing actively running right now"),
+      el("p", "dim", "Start editing, building, or running tests in any worktree and this live pipeline will light up automatically.")));
   }
-  body.append(cs.length ? cards : el("p", "dim", ql ? "Nobody at work matches." : "Nobody is working right now."));
+
+  // Open-by-default Live Chronological Timeline (exact order of edits, builds, and tests!)
+  const seen = new Set(), evs = ((A && A.events) || []).filter(e => has(e.text, names([e.module]), e.worktree) && !seen.has(e.at + e.text) && seen.add(e.at + e.text));
+  if (evs.length) {
+    const tl = el("div", "tl-box", el("h3", "", "Live Activity Timeline (Newest First)", el("small", "dim", `${evs.length} recorded events`)));
+    for (const e of evs.slice(0, 14)) {
+      const r = el("div", "tl-row",
+        el("span", "tl-time", e.at || ""),
+        el("span", "pbadge " + (PHASES[e.phase] ? e.phase : "quiet_"), e.phase || "event"),
+        el("span", "tl-txt", e.text || ""),
+        ago(A.ts - e.ts));
+      r.title = e.text || "";
+      tl.append(r);
+    }
+    body.append(tl);
+  }
+
   const row = (a, b, age, tip) => { const r = el("div", "lrow", el("b", "", a), el("span", "dim", b), ago(age)); r.title = tip || ""; return r; };
-  const others = (A.workers || []).filter(w => !w.active && !w.tests && has(w.name, w.branch, w.last_commit, names(w.modules), (w.files || []).map(f => f.file))), fresh = others.filter(w => w.phase === "recent" || w.phase === "committed"), old = others.filter(w => !fresh.includes(w));
+  const activeSet = new Set([...crewWtNames, ...recentWorkers.map(w => w.name)]);
+  const others = allWorkers.filter(w => !activeSet.has(w.name) && has(w.name, w.branch, w.last_commit, names(w.modules), (w.files || []).map(f => f.file)));
+  const staleDirty = others.filter(w => w.file_count > 0);
+  const idleOld = others.filter(w => !w.file_count);
   const tree = w => row(w.branch === "(detached)" ? w.name : w.branch, [w.file_count && `${plural(w.file_count, "file")} not committed`, (w.modules || []).slice(0, 4).map(modName).join(", "), w.last_commit].filter(Boolean).join(" \u00b7 "), w.latest_age_s, [w.path, ...(w.files || []).map(f => f.file)].join("\n"));
-  const built = (A.rebuilt || []).filter(r => has(r.name, r.file, names([r.module]), r.worktree, r.branch));
-  const seen = new Set(), evs = (A.events || []).filter(e => has(e.text, names([e.module]), e.worktree) && !seen.has(e.at + e.text) && seen.add(e.at + e.text));
-  const verb = e => /^Edited /.test(e.text) ? "Edited " + e.text.slice(7).split(" (")[0].split("/").pop() : e.text.split(/ on |: /)[0];
+  const built = ((A && A.rebuilt) || []).filter(r => has(r.name, r.file, names([r.module]), r.worktree, r.branch));
   const add = (id, name, xs, fill, soft) => xs.length && body.append(fold("live|" + id, name, {n: xs.length, soft, force: !!ql}, () => xs.map(fill)));
-  add("built", "Built in the last hour", built, r => row(r.name, `${modName(r.module)} \u00b7 ${namesIn(r.worktree)}`, r.age_s, `${r.file}\n${r.kb} KB, ${r.at}\n${r.branch}`));
-  add("recent", "Worked on lately", fresh, tree);
-  add("old", "Old checkouts", old, tree, (n => n && `${n} with changes`)(old.filter(w => w.file_count).length));
-  add("events", "What happened", evs, e => row(verb(e), [e.module && modName(e.module), namesIn(e.worktree)].filter(Boolean).join(" \u00b7 "), A.ts - e.ts, e.text));
+  add("built", "All binaries built in the last hour", built, r => row(r.name, `${modName(r.module)} \u00b7 ${namesIn(r.worktree)}`, r.age_s, `${r.file}\n${r.kb} KB, ${r.at}\n${r.branch}`));
+  add("stale", "Other checkouts with older uncommitted edits", staleDirty, tree);
+  add("old", "Idle checkouts", idleOld, tree);
 }
 // in the panel of a module: who is on it now
 function liveBox(k) {
@@ -690,7 +952,9 @@ function drawFull(body) {
   const fresh = new Set(S.unsaved), key = key2(look.v, d), l = picked(), ends = loose();
   if (ends.length) key.append(el("span", "", el("u", "r"), "problem inside, or a missing end"));
   if (fresh.size) key.append(el("span", "", el("b", "", "new"), "not in your last commit"));
-  const slot = el("div"); body.append(lookBar(), key, slot);
+  const slot = el("div");
+  const guide = look.v === "layers" && S && S.stack ? el("div", "guide", el("b", "", "How to read top to bottom:"), " Desktop tools install & configure through the shared Contracts wall \u2192 Core Loader boots inside Nioh 3 and hosts the Mod Menu, Reports, Engine Tools, and standalone Mods. Click any card for files & details.") : null;
+  body.append(lookBar(), guide, key, slot);
   net(slot, d, [d], Math.max(...Object.values(d.modules).map(m => m.lines)), {sel: mN, pick: id => { mN = id; pick = group = null; draw(); }, pair: k => pickPair(d, k), height: innerHeight - slot.getBoundingClientRect().top - 12, wide: true, at: view === "live" ? spotOf(d) : "",
     fresh, loose: new Set(ends.map(x => idOf(d, x.k))), only: l && l.from && l.to ? [idOf(d, inPicture(l.from)), idOf(d, inPicture(l.to))].sort().join("|") : pairPicked(d)});
 }
@@ -698,7 +962,27 @@ function drawFull(body) {
 const pairKey = (d, p) => [idOf(d, p.a), idOf(d, p.b)].sort().join("|");
 function pickPair(d, k) { const p = S.pairs.find(p => pairKey(d, p) === k), id = p && "pair|" + p.a + "|" + p.b; if (!p) return; group = group === id ? null : id; pick = null; mN = ""; draw(); }
 const pairPicked = d => { const p = group && S.pairs.find(p => group === "pair|" + p.a + "|" + p.b); return p ? pairKey(d, p) : ""; };
+function ecoItem(id) {
+  if (!S || !S.stack) return null;
+  return [...(S.stack.apps || []), ...(S.stack.contracts || [])].find(x => x.id === id) || null;
+}
 function fullSide(side, close) {
+  const eco = mN && mN.startsWith("eco:") ? ecoItem(mN) : null;
+  if (eco) {
+    const isApp = (S.stack.apps || []).some(x => x.id === eco.id);
+    const stats = eco.lines ? `${plural(eco.file_count, "file")} · ${eco.lines.toLocaleString("en")} lines of source` : eco.file_count ? `${plural(eco.file_count, "file")}` : "";
+    side.append(
+      el("div", "top", el("h3", "", eco.title), close),
+      el("div", "dim", eco.layer || (isApp ? "Apps & Distribution layer" : "Contracts & Guards isolation boundary")),
+      stats ? el("div", "dim", stats) : null,
+      el("p", "", eco.about),
+      eco.reads && eco.reads.length ? el("section", "", el("h3", "", "Reads only contracts"), el("div", "mpills", ...eco.reads.map(r => el("span", "mpill", r))), el("p", "dim", "Zero hardcoded mod lists or direct mod coupling.")) : null,
+      eco.files && eco.files.length ? el("section", "", el("h3", "", `Source files (${eco.file_count})`), ...eco.files.map(f => el("div", "path", f))) : el("section", "", el("h3", "", "Location"), el("div", "path", eco.folder))
+    );
+    const la = actFor(eco.area);
+    if (la) side.append(el("section", "", el("h3", "", "Live activity"), el("div", "whead", el("span", "pbadge " + (PHASES[la.phase] ? la.phase : "quiet_"), la.phase), el("span", "dim", (la.workers || []).join(", ")))));
+    return;
+  }
   const d = TL && TL.list && snap("now"); if (!d) return;
   const k = Object.keys(d.ids).find(k => d.ids[k] === mN), open = l => { at = l; pick = key(l); draw(); };
   oneModule(side, d, null, {sel: mN, close, open, more: k ? btn("go", () => go(k), "Open its page") : null});
@@ -742,7 +1026,7 @@ function drawTime(body) {
 }
 const inOrder = (a, b) => TL.list.indexOf(a) < TL.list.indexOf(b) ? [a, b] : [b, a];
 // ---- how a map is drawn: one of four views, and what is shown in it. It changes the picture only; the links, the panel and the checks stay the same
-const VIEWS = {layers: ["Layers", "Mods on top, the shared tools they stand on, Core at the bottom"], combos: ["Combos only", "Only the mods that work together, and what the player gets"],
+const VIEWS = {layers: ["Layers", "Boot & control flow: Install & Update -> Mod Manager -> Contracts -> Core -> Mod Menu -> Reports & Diag -> Engine Tools -> Independent Mods"], combos: ["Combos only", "Only the mods that work together, and what the player gets"],
   grid: ["Grid", "A table without lines: a coloured cell is a link"], web: ["Web", "Every line at once"]};
 const SHOWS = {tools: ["Tools", "Show the shared tools"], core: ["Core", "Show the Core loader"], only: ["Only combos and bad links", "Hide every expected link"], names: ["Names on links", "Write on the lines what they are. Expected links get theirs when you point at a module"]};
 const look = {v: "layers", tools: true, core: true, only: false, names: false};
@@ -783,6 +1067,7 @@ function key2(v, ...ds) {
   }
   add(el("i"), "expected link");
   if (some(d => combosOf(d).size)) add(el("i", "g"), "combo of two mods");
+  if (v === "layers" && some(d => d.id === "now") && S && S.stack) add(el("i", "s"), "Mod Forge \u2194 Mod Menu live .ini sync");
   if (v !== "combos" && some(d => d.numbers.core)) add(el("i", "c"), "to the Core loader");
   add(el("i", "r"), "bad link");
   return k;
@@ -830,7 +1115,7 @@ function net(box, d, shown, max, o) {
   p.uses = (i, r) => [...p.every.values()].filter(x => (x.i === i || x.j === i) && p.have.has(otherEnd(x.k, i)) && !group_(otherEnd(x.k, i)) && role2(p, otherEnd(x.k, i)) === r).length;
   ({layers: layers, combos: together, grid: grid, web: web})[v](p, W, H);
   p.labels = mk("g", {}, "labs"); p.svg.append(p.labels);
-  const base = o.only ? {pair: o.only} : o.sel ? {id: o.sel} : o.at ? {id: o.at} : null, from = e => { const g = e.target.closest("[data-id],[data-p]"); return g && (g.dataset.id ? {id: g.dataset.id} : {pair: g.dataset.p}); };
+  const base = o.only ? {pair: o.only} : o.sel ? {id: o.sel} : o.at ? {id: o.at} : null, from = e => { const g = e.target.closest("[data-id],[data-eco],[data-p]"); return g && (g.dataset.id ? {id: g.dataset.id} : g.dataset.eco ? {id: g.dataset.eco} : {pair: g.dataset.p}); };
   p.svg.onpointerover = e => shine(p, from(e) || base);
   p.svg.onpointerleave = () => shine(p, base);
   p.svg.addEventListener("focusin", e => { if (e.target.matches(":focus-visible")) shine(p, from(e) || base); });
@@ -876,8 +1161,11 @@ const group_ = i => i[0] === "(";  // "(every module)" is a name for all of them
 const role2 = (p, i) => { const m = p.have.get(i); return m.role === "feature" ? "mod" : m.role; };
 // brightens a module or a pair with its links and lets the rest fade
 function shine(p, x) {
-  const ends = x ? x.pair ? x.pair.split("|") : [x.id] : [], here = ends.length > 0 && ends.every(i => p.have.has(i)), on = k => x.pair ? k === x.pair : k.split("|").includes(x.id), near = new Set(ends);
-  if (here) for (const k of p.pairs.keys()) if (on(k)) k.split("|").forEach(i => near.add(i));
+  const ends = x ? x.pair ? x.pair.split("|") : [x.id] : [], hasNode = i => p.have.has(i) || (p.ecoIds && p.ecoIds.has(i)), here = ends.length > 0 && ends.every(hasNode), on = k => x.pair ? k === x.pair : k.split("|").includes(x.id), near = new Set(ends);
+  if (here) {
+    for (const k of p.pairs.keys()) if (on(k)) k.split("|").forEach(i => near.add(i));
+    if (p.ecoLinks) for (const k of p.ecoLinks) if (on(k)) k.split("|").forEach(i => near.add(i));
+  }
   for (const {e, ks} of p.parts) { const hot = here && ks.some(on); e.classList.toggle("hot", hot); e.classList.toggle("off", here && !hot); }
   for (const {e, id} of p.nodes) e.classList.toggle("off", here && !near.has(id));
   // the words on the lines: only where there is room, the brightest first
@@ -885,7 +1173,7 @@ function shine(p, x) {
   const used = p.solid.concat(p.names || []);
   for (const l of p.lines.slice().sort((a, b) => b.x.rank - a.x.rank)) {
     const hot = here && on(l.x.k);
-    if (here && !hot || !(look.names ? hot || l.x.rank > 1 : hot && l.x.rank > 1)) continue;
+    if (here && !hot || !(look.names ? hot || l.x.rank > 1 : hot && l.x.rank >= 1)) continue;
     for (const [most, lines] of [[210, 2], [128, 3]]) {
     const rows = wrap(saysPair(p, l.x), most, 12, lines), w = Math.max(...rows.map(t => wide(t, 12))) + 16, h = rows.length * 15 + 7;
     let done = false;
@@ -938,7 +1226,7 @@ const press = g => g.onkeydown = e => { if (e.key === "Enter" || e.key === " ") 
 function card(p, id, b, sub, px = 13) {
   const s = p.have.get(id).title, room = b.w - 14, two = wide(s, px, true) > room && b.h >= (sub ? 50 : 34), rows = two ? wrap(s, room, px, 2, true) : [cut(s, room, px, true)], cx = b.x + b.w / 2, y = b.y + b.h / 2 - (rows.length - 1) * 8 - (sub ? 2 + (two ? 5 : 0) : -px * .36);
   p.solid.push([b.x, b.y, b.w, b.h]);
-  const g = node(p, id, mk("rect", {x: b.x, y: b.y, width: b.w, height: b.h, rx: 7}), ...rows.map((t, i) => words(cx, y + i * 16, t, "t")), ...(sub ? [words(cx, y + (rows.length - 1) * 16 + 16, cut(sub, b.w - 6, 12), "s")] : []));
+  const g = node(p, id, mk("rect", {x: b.x, y: b.y, width: b.w, height: b.h, rx: 12}), ...rows.map((t, i) => words(cx, y + i * 16, t, "t")), ...(sub ? [words(cx, y + (rows.length - 1) * 16 + 16, cut(sub, b.w - 6, 12), "s")] : []));
   g.classList.add("card"); for (const e of g.querySelectorAll(".t")) e.style.fontSize = px + "px";
   if (!p.spot.has(id)) p.spot.set(id, b);
   return g;
@@ -951,9 +1239,10 @@ function rowsOf(ids, w, natural, gap) {
   while (hi - lo > 4) { const m = (lo + hi) / 2; if (fill(m).length > n || ids.some(i => natural(i) > m)) lo = m; else hi = m; }
   return fill(hi).map(r => { const free = w - gap * (r.length - 1), k = Math.min(1.5, free / sum(r.map(i => Math.min(natural(i), w)))), ws = r.map(i => Math.min(natural(i), w) * k); let x = (free - sum(ws)) / 2; return r.map((i, j) => { const b = {id: i, x, w: ws[j]}; x += ws[j] + gap; return b; }); });
 }
-// the order in which arcs between neighbours cross least and stay short
+// the order in which arcs between neighbours cross least, stay short, and sit balanced around the center
 function calm(ids, pairs) {
-  const cost = o => { const at = new Map(o.map((i, n) => [i, n])), a = pairs.map(x => [at.get(x.i), at.get(x.j)].sort((p, q) => p - q)); let c = 0; a.forEach(([l, r], n) => { c += r - l; for (const [s, t] of a.slice(n + 1)) if (l < s && s < r && r < t || s < l && l < t && t < r) c += 6; }); return c; };
+  const mid = (ids.length - 1) / 2;
+  const cost = o => { const at = new Map(o.map((i, n) => [i, n])), a = pairs.map(x => [at.get(x.i), at.get(x.j)].sort((p, q) => p - q)); let c = 0; a.forEach(([l, r], n) => { c += (r - l) + 0.15 * Math.abs((l + r) / 2 - mid); for (const [s, t] of a.slice(n + 1)) if (l < s && s < r && r < t || s < l && l < t && t < r) c += 6; }); return c; };
   let best = ids, low = cost(ids);
   for (let turn = 0; turn < Math.min(ids.length, 8); turn++) {
     let o = [...ids.slice(turn), ...ids.slice(0, turn)], c = cost(o);
@@ -962,6 +1251,33 @@ function calm(ids, pairs) {
   }
   return best;
 }
+// place heaviest hubs dead-center, alternating outward symmetrically so lines never lean to one side
+function centerHeavy(ids, weight) {
+  const sorted = [...ids].sort((a, b) => weight(b) - weight(a));
+  const out = [];
+  sorted.forEach((id, idx) => { if (idx % 2 === 0) out.push(id); else out.unshift(id); });
+  return out;
+}
+// order mods symmetrically beneath the centered tools they actually connect to (minimizes diagonal slashes)
+function baryOrder(modIds, toolOrder, pairs) {
+  if (modIds.length < 3 || !toolOrder.length) return modIds;
+  const tPos = new Map(toolOrder.map((id, i) => [id, (i + 0.5) / toolOrder.length]));
+  const score = new Map(), deg = new Map();
+  for (const id of modIds) {
+    let sx = 0, n = 0;
+    for (const x of pairs.values()) {
+      const other = x.i === id ? x.j : x.j === id ? x.i : null;
+      if (other && tPos.has(other)) { sx += tPos.get(other); n++; }
+    }
+    deg.set(id, n);
+    score.set(id, n ? sx / n : 0.5);
+  }
+  // Connected mods sort by their tool barycenter; 0-tool independent mods split evenly on left/right outer wings
+  const linked = modIds.filter(i => deg.get(i) > 0).sort((a, b) => score.get(a) - score.get(b) || deg.get(b) - deg.get(a));
+  const indep = modIds.filter(i => deg.get(i) === 0);
+  const left = indep.filter((_, i) => i % 2 === 0), right = indep.filter((_, i) => i % 2 === 1);
+  return [...left, ...linked, ...right];
+}
 // the biggest text that still fits the height
 function fitted(W, H, plan) { for (let s = Math.min(1.6, Math.max(1, Math.min(W / 1150, H / 540)));; s = Math.max(1, s - .08)) { const g = plan(W / s, H / s); if (g.need <= H / s || s === 1) return [g, s]; } }
 
@@ -969,37 +1285,193 @@ function fitted(W, H, plan) { for (let s = Math.min(1.6, Math.max(1, Math.min(W 
 function layers(p, W0, H0) {
   const {all, o, d} = p, title = i => all.get(i).t, few = !!o.one, loud = [...p.pairs.values()].filter(x => x.mods && (few || x.rank > 1)), inner = new Set(loud.flatMap(x => [x.i, x.j]));
   if (o.one && all.get(o.one).role === "mod") inner.add(o.one);
-  const front = calm(p.of("mod").filter(i => inner.has(i)), loud), rest = p.of("mod").filter(i => !inner.has(i)), count = new Map(p.of("tool").map(i => [i, p.uses(i, "mod")])), tools = [...count.keys()].sort((a, b) => count.get(b) - count.get(a)), core = p.of("core")[0];
-  const sub = i => { if (!p.have.has(i)) return ""; if (few && i !== o.one) return plural((p.every.get([i, o.one].sort().join("|")) || {xs: []}).xs.length, "link"); const t = p.uses(i, "tool"), m = p.uses(i, "mod"); return all.get(i).role === "tool" ? m ? plural(m, "mod") : "tools only" : [t && plural(t, "tool"), m && plural(m, d.part ? "part" : "mod")].filter(Boolean).join(", ") || "no mod or tool"; };
-  const gap = 9, pad = 12, ch0 = 40, bands = few ? 40 : 28;
+  const count = new Map(p.of("tool").map(i => [i, p.uses(i, "mod")])), tools = centerHeavy([...count.keys()], i => count.get(i) || 0), core = p.of("core")[0];
+  const stack = !few && d.id === "now" && S && S.stack ? S.stack : null;
+  const ecoDeliv = stack ? (stack.delivery || []) : [], ecoMgr = stack ? (stack.managers || []) : [], ecoContracts = stack ? (stack.contracts || []) : [];
+  const ecoCount = (ecoDeliv.length ? 1 : 0) + (ecoMgr.length ? 1 : 0) + (ecoContracts.length ? 1 : 0);
+  const tg = stack && stack.tool_groups ? stack.tool_groups : null;
+  const comboHub = stack && stack.combo_hub && p.have.has(idOf(d, stack.combo_hub)) ? idOf(d, stack.combo_hub) : "";
+  const idSet = xs => new Set((xs || []).map(k => idOf(d, k)).filter(Boolean));
+  const menuSet = tg ? idSet(tg.menu) : new Set(), diagSet = tg ? idSet(tg.reports) : new Set();
+  const menuTools = tg ? centerHeavy(tools.filter(i => menuSet.has(i)), i => count.get(i) || 0) : [];
+  const diagTools = tg ? centerHeavy(tools.filter(i => diagSet.has(i) && !menuSet.has(i)), i => count.get(i) || 0) : [];
+  const engTools = tg ? centerHeavy(tools.filter(i => !menuSet.has(i) && !diagSet.has(i)), i => count.get(i) || 0) : tools;
+  const rawFront = calm(p.of("mod").filter(i => inner.has(i)), loud);
+  // Orient front (forward vs reversed, identical crossing cost) to sit closest to the centered engine tools above
+  const tIdx = new Map(engTools.map((id, i) => [id, (i + 0.5) / Math.max(1, engTools.length)]));
+  const pullOf = arr => arr.reduce((s, id, i) => {
+    const mx = (i + 0.5) / Math.max(1, arr.length);
+    for (const x of p.pairs.values()) { const o2 = x.i === id ? x.j : x.j === id ? x.i : null; if (o2 && tIdx.has(o2)) s += Math.abs(mx - tIdx.get(o2)); }
+    return s;
+  }, 0);
+  const front = pullOf(rawFront.slice().reverse()) < pullOf(rawFront) ? rawFront.slice().reverse() : rawFront;
+  const rest = baryOrder(p.of("mod").filter(i => !inner.has(i)), engTools, p.pairs);
+  const nc = loud.filter(x => x.rank === 2).length;
+  const sub = i => { if (!p.have.has(i)) return ""; if (i === comboHub && !few) return `Controls ${plural(nc, "combo")} live`; if (few && i !== o.one) return plural((p.every.get([i, o.one].sort().join("|")) || {xs: []}).xs.length, "link"); const t = p.uses(i, "tool"), m = p.uses(i, "mod"); return all.get(i).role === "tool" ? m ? plural(m, "mod") : "tools only" : [t && plural(t, "tool"), m && plural(m, d.part ? "part" : "mod")].filter(Boolean).join(", ") || "independent"; };
+  const restMods = comboHub ? rest.filter(i => i !== comboHub) : rest;
+  const hubH = comboHub ? 42 + 12 : 0;
+  const gap = 9, pad = 12, ch0 = 40, bands = few ? 40 : 24, ecoH = 42, ecoBandH = pad * 2 + ecoH, ecoGap = 16;
+  const ecoTotal = ecoCount * (ecoBandH + ecoGap);
   const [g, s] = fitted(W0, H0, (W, H) => {
-    const side = W < 760 ? 0 : 112, head = side ? 0 : 24, room = W - side - 2 * pad - (core ? 24 : 0), natural = i => Math.max(wide(title(i), 13, true), wide(sub(i), 12)) + 22;
+    const side = W < 760 ? 0 : 132, head = side ? 0 : 24, room = W - side - 2 * pad - (core ? 28 : 0) - (stack && core ? 16 : 0), natural = i => Math.max(wide(title(i), 13, true), wide(sub(i), 12)) + 22;
     const slim = i => Math.max(56, ...title(i).split(" ").map(t => wide(t, 13, true)), wide(sub(i), 12)) + 18, whole = rowsOf(front, room, natural, gap), thin = whole.length > 1 && rowsOf(front, room, slim, gap), one = thin && thin.length === 1, ahead = one ? thin : whole;
-    const mods = [...ahead, ...rowsOf(rest, room, natural, gap)], tall = one ? 19 : 0, loose = ahead.length > 1 ? 22 : 0, ts = rowsOf(tools, room, natural, gap), n = mods.length + ts.length;
-    const arcs = loud.length ? look.names ? 104 : 62 : 0, gaps = (ts.length && mods.length ? 1 : 0) + (core ? 1 : 0), need = arcs + (mods.length ? 2 * pad + head - gap : 0) + (ts.length ? 2 * pad + head - gap : 0) + n * (ch0 + gap) + tall + loose * ahead.length + gaps * bands + (core ? 44 : 0) + 4;
-    return {W, H, side, head, room, mods, ts, arcs, gaps, need, n, tall, loose, ahead: ahead.length};
+    const mods = [...ahead, ...rowsOf(restMods, room, natural, gap)], tall = one ? 19 : 0, loose = ahead.length > 1 ? 22 : 0;
+    const tsM = rowsOf(menuTools, room, natural, gap), tsD = rowsOf(diagTools, room, natural, gap), tsE = rowsOf(engTools, room, natural, gap);
+    const toolBandCount = (tsM.length ? 1 : 0) + (tsD.length ? 1 : 0) + (tsE.length ? 1 : 0);
+    const n = mods.length + tsM.length + tsD.length + tsE.length;
+    const arcs = loud.length ? look.names ? 104 : 62 : 0;
+    const bandCount = (mods.length || comboHub ? 1 : 0) + toolBandCount;
+    const gaps = Math.max(0, bandCount - 1) + (core ? 1 : 0);
+    const need = ecoTotal + ecoCount * head + hubH + arcs + bandCount * (2 * pad + head - gap) + n * (ch0 + gap) + tall + loose * ahead.length + gaps * bands + (core ? 44 : 0) + 4;
+    return {W, H, side, head, room, mods, tsM, tsD, tsE, ts: tsE, arcs, gaps, need, n, tall, loose, ahead: ahead.length};
   });
   let free = Math.max(0, (few ? Math.min(g.H, g.need + 60) : g.H) - g.need);
   const up = g.arcs ? Math.min(free * .5, 150) : 0, between = bands + Math.min(free * .3 / Math.max(1, g.gaps), 74); free -= up + (between - bands) * g.gaps;
-  const ch = ch0 + Math.min(18, free / Math.max(1, g.n)), arcs = g.arcs + up, W = g.W, x0 = g.side + pad, right = W - (core ? 24 : 0) - 1, at = new Map(), back = mk("g", {"aria-hidden": "true"}), soft = [];
+  const ch = ch0 + Math.min(18, free / Math.max(1, g.n)), arcs = g.arcs + up, W = g.W, x0 = g.side + pad, right = W - (core ? 28 : 0) - 1, at = new Map(), back = mk("g", {"aria-hidden": "true"}), soft = [];
   p.w = W; p.svg.append(back);
   let y = 2;
-  const band = (name, small, rows, air) => {
-    const top = y; y += pad + g.head + air;
-    rows.forEach((r, n) => { const front = name !== "Tools" && n < g.ahead, h = ch + (front ? g.tall : 0); for (const b of r) at.set(b.id, {...b, x: b.x + x0, y, h, row: (name === "Tools" ? "Tools" : "Mods") + n}); y += h + gap + (front ? g.loose : 0); });
+  const ecoBox = new Map();
+  p.ecoIds = new Set(); p.ecoLinks = new Set();
+  const ecoBand = (name, small, items, cls, bandCls) => {
+    const top = y, yCard = top + pad + g.head, cw = (g.room - gap * Math.max(0, items.length - 1)) / Math.max(1, items.length), bot = yCard + ecoH + pad;
+    back.append(mk("rect", {x: 1, y: top, width: right - 1, height: bot - top, rx: 18}, "band " + bandCls), words(18, top + (g.side ? 26 : 19), name, "h", "start"));
+    if (g.side) small.forEach((t, i) => back.append(words(18, top + 45 + i * 16, t, "s", "start"))); else back.append(words(18 + wide(name, 14, true) + 10, top + 19, small.join(", "), "s", "start"));
+    const xs = [];
+    items.forEach((it, idx) => {
+      const bx = x0 + idx * (cw + gap), la = actFor(it.area);
+      const eg = mk("g", {role: "button", tabindex: 0, "aria-label": `${it.title}, ${it.sub}`, "data-eco": it.id}, "card eco " + cls + (o.sel === it.id ? " sel" : "") + (la && PHASES[la.phase] ? " busy " + la.phase : ""));
+      const tip = mk("title"); tip.textContent = `${it.title} (${it.folder})\n${it.about}`;
+      eg.append(tip, mk("rect", {x: r1(bx), y: r1(yCard), width: r1(cw), height: ecoH, rx: 12}),
+        words(bx + cw / 2, yCard + 17, cut(it.title, cw - 12, 13, true), "t"),
+        words(bx + cw / 2, yCard + 33, cut(it.sub, cw - 12, 11.5), "s"));
+      eg.onclick = () => o.pick(o.sel === it.id ? "" : it.id);
+      press(eg); p.ecoIds.add(it.id); ecoBox.set(it.id, {x: bx, y: yCard, w: cw, h: ecoH}); p.nodes.push({e: eg, id: it.id}); p.svg.append(eg);
+      xs.push(bx + cw / 2);
+    });
+    y = bot;
+    return [top, bot, xs];
+  };
+  const band = (name, small, rows, air, rowPrefix, hubId) => {
+    const top = y; y += pad + g.head;
+    if (hubId) {
+      const hw = Math.min(260, g.room), hx = x0 + (g.room - hw) / 2;
+      at.set(hubId, {id: hubId, x: hx, y, w: hw, h: 42, row: "ModsHub", comboHub: true});
+      y += 42 + 12;
+    }
+    y += air;
+    const isMod = !rowPrefix || rowPrefix === "Mods";
+    rows.forEach((r, n) => { const front = isMod && n < g.ahead, h = ch + (front ? g.tall : 0); for (const b of r) at.set(b.id, {...b, x: b.x + x0, y, h, row: (rowPrefix || "Mods") + n}); y += h + gap + (front ? g.loose : 0); });
     y += pad - gap;
-    back.append(mk("rect", {x: 1, y: top, width: right - 1, height: y - top, rx: 10}, "band"), words(15, top + (g.side ? 26 : 19), name, "h", "start"));
-    if (g.side) small.slice(0, Math.floor((y - top - 32) / 17)).forEach((t, i) => back.append(words(15, top + 45 + i * 17, t, "s", "start"))); else back.append(words(15 + wide(name, 14, true) + 10, top + 19, small.join(", "), "s", "start"));
+    back.append(mk("rect", {x: 1, y: top, width: right - 1, height: y - top, rx: 18}, "band"), words(18, top + (g.side ? 26 : 19), name, "h", "start"));
+    if (g.side) small.slice(0, Math.floor((y - top - 32) / 17)).forEach((t, i) => back.append(words(18, top + 45 + i * 17, t, "s", "start"))); else back.append(words(18 + wide(name, 14, true) + 10, top + 19, small.join(", "), "s", "start"));
     return [top, y];
   };
-  const bad = loud.filter(x => x.rank === 3).length, plain = [...p.every.values()].filter(x => x.mods && x.rank === 1).length, nc = loud.filter(x => x.rank === 2).length;
-  const M = g.mods.length ? band(d.part ? "Parts" : "Mods", [String(p.of("mod").filter(i => p.have.has(i) && !group_(i)).length), nc && plural(nc, "combo"), bad && plural(bad, "bad pair"), plain && plural(plain, p.told && !d.part ? "other pair" : "linked pair")].filter(Boolean), g.mods, arcs) : null;
-  if (M && g.ts.length) y += between;
-  const T = g.ts.length ? band("Tools", [String(tools.filter(i => p.have.has(i)).length), ""].filter(Boolean), g.ts, 0) : null;
-  if (core) { y += between; at.set(core, {id: core, x: 1, y, w: right - 1, h: 44, row: "core"}); y += 44; }
+  const bad = loud.filter(x => x.rank === 3).length, plain = [...p.every.values()].filter(x => x.mods && x.rank === 1).length;
+  const modSub = [String(p.of("mod").filter(i => p.have.has(i) && !group_(i)).length) + (stack ? " independent" : ""), nc && plural(nc, "combo"), bad && plural(bad, "bad pair"), plain && plural(plain, p.told && !d.part ? "other pair" : "linked pair")].filter(Boolean);
+  let D1 = null, G1 = null, C1 = null, M = null, T = null, TM = null, TD = null;
+  if (stack) {
+    // Real top-to-bottom boot/control flow:
+    // Install & Update -> Mod Manager -> Contracts -> Core Loader -> Mod Menu -> Reports & Diag -> Engine Tools -> Independent Mods (+ Mod Combos switchboard)
+    D1 = ecoDeliv.length ? ecoBand("Install & Update", ["Puts files on disk", "No hardcoded mods"], ecoDeliv, "app", "eco-band") : null;
+    if (D1 && (ecoMgr.length || ecoContracts.length)) y += ecoGap;
+    G1 = ecoMgr.length ? ecoBand("Mod Manager", ["Outside the game", "Live sync w/ Menu"], ecoMgr, "app", "eco-band") : null;
+    if (G1 && ecoContracts.length) y += ecoGap;
+    C1 = ecoContracts.length ? ecoBand("Contracts", ["Shared .ini & rules", "Keeps mods separate"], ecoContracts, "contract", "contract-band") : null;
+    if (C1) y += ecoGap;
+    const hasLower = g.tsM.length || g.tsD.length || g.tsE.length || g.mods.length || comboHub;
+    const coreTop = y;
+    const coreFrame = core && hasLower ? mk("rect", {x: 1, y: coreTop, width: right - 1, height: 44, rx: 22}, "band core-frame") : null;
+    if (coreFrame) { back.append(coreFrame); y += 10; }
+    const padIn = coreFrame ? 8 : 0;
+    const bandIn = (name, small, rows, air, rowPrefix, hubId) => {
+      const top = y; y += pad + g.head;
+      if (hubId) {
+        const hw = Math.min(260, g.room), hx = x0 + padIn + (g.room - hw) / 2;
+        at.set(hubId, {id: hubId, x: hx, y, w: hw, h: 42, row: "ModsHub", comboHub: true});
+        y += 42 + 12;
+      }
+      y += air;
+      const isMod = !rowPrefix || rowPrefix === "Mods";
+      rows.forEach((r, n) => { const front = isMod && n < g.ahead, h = ch + (front ? g.tall : 0); for (const b of r) at.set(b.id, {...b, x: b.x + x0 + padIn, y, h, row: (rowPrefix || "Mods") + n}); y += h + gap + (front ? g.loose : 0); });
+      y += pad - gap;
+      back.append(mk("rect", {x: 1 + padIn, y: top, width: right - 1 - padIn * 2, height: y - top, rx: 16}, "band"), words(18 + padIn, top + (g.side ? 26 : 19), name, "h", "start"));
+      if (g.side) small.slice(0, Math.floor((y - top - 32) / 17)).forEach((t, i) => back.append(words(18 + padIn, top + 45 + i * 17, t, "s", "start"))); else back.append(words(18 + padIn + wide(name, 14, true) + 10, top + 19, small.join(", "), "s", "start"));
+      return [top, y];
+    };
+    if (core) { at.set(core, {id: core, x: 1 + padIn, y, w: right - 1 - padIn * 2, h: 44, row: "core"}); y += 44; if (hasLower) y += between; }
+    if (g.tsM.length) { TM = bandIn("Mod Menu", [String(menuTools.filter(i => p.have.has(i)).length), "Live sync w/ Forge"], g.tsM, 0, "ToolsM"); if (g.tsD.length || g.tsE.length || g.mods.length || comboHub) y += between; }
+    if (g.tsD.length) { TD = bandIn("Reports & Diag", [String(diagTools.filter(i => p.have.has(i)).length), "Crashes, logs, trips"], g.tsD, 0, "ToolsD"); if (g.tsE.length || g.mods.length || comboHub) y += between; }
+    if (g.tsE.length) { T = bandIn("Engine Tools", [String(engTools.filter(i => p.have.has(i)).length), "Game hooks via Uses="], g.tsE, 0, "ToolsE"); if (g.mods.length || comboHub) y += between; }
+    M = g.mods.length || comboHub ? bandIn(d.part ? "Parts" : "Mods", modSub, g.mods, arcs, "Mods", comboHub) : null;
+    if (coreFrame) { y += 10; coreFrame.setAttribute("height", Math.ceil(y - coreTop)); }
+  } else {
+    M = g.mods.length ? band(d.part ? "Parts" : "Mods", modSub, g.mods, arcs, "Mods") : null;
+    if (M && g.ts.length) y += between;
+    T = g.ts.length ? band("Tools", [String(tools.filter(i => p.have.has(i)).length), ""].filter(Boolean), g.ts, 0, "Tools") : null;
+    if (core) { y += between; at.set(core, {id: core, x: 1, y, w: right - 1, h: 44, row: "core"}); y += 44; }
+  }
   p.size(W, Math.ceil(y + 2), s);
-  // at rest the links to tools and Core are one bar per tool: what stands on it
-  if (!few && !look.only) {
+  // Calm, minimal layer connectors at rest + real hover-only links for every outer Independence Layer card
+  const flow = (way, c, ks = []) => { const e = mk("path", {d: way, "stroke-width": 1.6}, "eco-flow " + c); p.parts.push({e, ks}); back.append(e); };
+  const ecoLink = (aId, bId, cls = "app") => {
+    const a = ecoBox.get(aId) || at.get(aId), b = ecoBox.get(bId) || at.get(bId);
+    if (!a || !b) return;
+    const top = a.y <= b.y ? a : b, bot = a.y <= b.y ? b : a;
+    const xa = top.x + top.w / 2, ya = top.y + top.h, xb = bot.x + bot.w / 2, yb = bot.y, midY = (ya + yb) / 2;
+    const k = [aId, bId].sort().join("|");
+    p.ecoLinks.add(k);
+    const e = mk("path", {d: curve([[xa, ya], [xa, midY], [xb, midY], [xb, yb]]), "stroke-width": 1.8}, "eco-flow quiet " + cls);
+    p.parts.push({e, ks: [k]}); back.append(e);
+  };
+  if (stack) {
+    const byTitle = new Map(ecoContracts.map(c => [c.title, c.id]));
+    for (const it of [...ecoDeliv, ...ecoMgr]) for (const rt of (it.reads || [])) if (byTitle.has(rt)) ecoLink(it.id, byTitle.get(rt), "app");
+    if (ecoDeliv.length && ecoMgr.length) for (const d0 of ecoDeliv) ecoLink(d0.id, ecoMgr[0].id, "app");
+    const menuId = menuTools[0] || "";
+    const repId = diagTools.find(i => (p.have.get(i)?.title || "").toLowerCase().includes("report")) || diagTools[0] || "";
+    if (byTitle.has("Manifests")) {
+      if (core) ecoLink(byTitle.get("Manifests"), core, "");
+      if (menuId) ecoLink(byTitle.get("Manifests"), menuId, "");
+    }
+    if (byTitle.has("Settings & Switches")) {
+      if (core) ecoLink(byTitle.get("Settings & Switches"), core, "");
+      if (menuId) ecoLink(byTitle.get("Settings & Switches"), menuId, "");
+    }
+    if (byTitle.has("Shared ABI")) {
+      if (core) ecoLink(byTitle.get("Shared ABI"), core, "");
+      for (const ti of engTools.slice(0, 6)) ecoLink(byTitle.get("Shared ABI"), ti, "");
+    }
+    if (byTitle.has("Guards & Tests")) {
+      if (byTitle.has("Manifests")) ecoLink(byTitle.get("Guards & Tests"), byTitle.get("Manifests"), "");
+      if (byTitle.has("Shared ABI")) ecoLink(byTitle.get("Guards & Tests"), byTitle.get("Shared ABI"), "");
+      if (core) ecoLink(byTitle.get("Guards & Tests"), core, "");
+    }
+    if (ecoBox.has("eco:settings") && menuId) ecoLink("eco:settings", menuId, "app");
+    if (ecoBox.has("eco:reports") && repId) ecoLink("eco:reports", repId, "app");
+  }
+  const midX = r1(x0 + g.room / 2);
+  if (D1 && G1) flow(`M${midX} ${D1[1]}V${G1[0]}`, "app");
+  else if (D1 && C1) flow(`M${midX} ${D1[1]}V${C1[0]}`, "app");
+  if (G1 && C1) flow(`M${midX} ${G1[1]}V${C1[0]}`, "app");
+  const afterC = core ? at.get(core).y - 10 : TM ? TM[0] : TD ? TD[0] : T ? T[0] : M ? M[0] : 0;
+  if (C1 && afterC) flow(`M${midX} ${C1[1]}V${afterC}`, "");
+  // Single clean green Live Sync rail: Mod Manager <-> Contracts <-> Mod Menu
+  if (stack && G1 && TM) {
+    const rx = W - 12, yG = r1((G1[0] + G1[1]) / 2), yM = r1((TM[0] + TM[1]) / 2), rr = 8;
+    const sr = mk("path", {d: `M${right} ${yG}H${rx - rr}Q${rx} ${yG} ${rx} ${yG + rr}V${yM - rr}Q${rx} ${yM} ${rx - rr} ${yM}H${right}`}, "sync-rail");
+    const tip = mk("title"); tip.textContent = "Live on/off & .ini sync: turning a mod off in Mod Forge or live in the in-game Mod Menu writes the exact same switch in Nioh3Engine.ini";
+    sr.append(tip);
+    const syncKs = [];
+    for (const mi of menuTools) { if (ecoBox.has("eco:settings")) syncKs.push(["eco:settings", mi].sort().join("|")); if (ecoBox.has("eco:catalog")) syncKs.push(["eco:catalog", mi].sort().join("|")); }
+    p.parts.push({e: sr, ks: syncKs}); back.append(sr);
+  }
+  // Mod Combos switchboard stem into combo-linked mods row
+  if (comboHub && front.length) {
+    const hb = at.get(comboHub), yTo = at.get(front[0]).y - Math.min(arcs - 12, 22);
+    flow(`M${r1(hb.x + hb.w / 2)} ${r1(hb.y + hb.h)}V${r1(Math.max(hb.y + hb.h + 4, yTo))}`, "", front.map(fi => [comboHub, fi].sort().join("|")));
+  }
+  // at rest, keep non-stack views' classic bars; in the Apple-clean stack view, omit noisy vertical bar clutter
+  if (!few && !look.only && !stack) {
     const bar = (way, w, c) => { const e = mk("path", {d: way, "stroke-width": r1(w)}, "bar " + c); p.parts.push({e, ks: []}); back.append(e); };
     if (M && T) for (const i of tools) if (count.get(i) && p.have.has(i)) { const b = at.get(i); bar(`M${r1(b.x + b.w / 2)} ${M[1]}V${b.y}`, 2 + count.get(i) * .4, ""); }
     if (core && p.have.has(core)) {
@@ -1029,11 +1501,11 @@ function layers(p, W0, H0) {
   const draw = xs => { for (const x of xs) line(p, x, way(x), x.rank > 1 ? 2.2 + Math.log2(Math.max(1, x.xs.length)) * .35 : 1.6, x.rank < 2 && !x.fresh && !few, tags); };
   draw(p.sorted.filter(x => x.rank < 3));
   for (const x of p.sorted) if (x.rank === 3 && x.fresh) glow(p, x, way(x), 2.6);
-  for (const [i, b] of at) if (p.have.has(i)) card(p, i, b, i === core && !few ? plain2(p) : sub(i));
+  for (const [i, b] of at) if (p.have.has(i)) { const g1 = card(p, i, b, i === core && !few ? plain2(p) : sub(i)); if (b.comboHub && g1) g1.classList.add("combo-hub"); }
   p.under = true; draw(p.sorted.filter(x => x.rank === 3));  // over the cards
   newTags(p, tags);
 }
-const plain2 = p => `linked with ${plural(p.uses("core", "mod"), "mod")}${p.uses("core", "tool") ? " and " + plural(p.uses("core", "tool"), "tool") : ""}`;
+const plain2 = p => `Runs inside Nioh 3 · loads ${plural(p.uses("core", "mod"), "mod")}${p.uses("core", "tool") ? " & " + plural(p.uses("core", "tool"), "tool") : ""} independently`;
 
 // ---- Combos only: the mods left and right, what the player gets in the middle
 function together(p, W0, H0) {
@@ -1323,16 +1795,321 @@ addEventListener("keydown", e => {
   if (e.key === "/" && S && document.activeElement.tagName !== "INPUT") { e.preventDefault(); view = "links"; draw(); $("#q").focus(); }
 });
 
+// ---- Captured Runtime view (zero predictions: real Core.dll / Nioh3Engine.log / Mod Forge telemetry)
+async function loadRuntime() {
+  try {
+    const d = await (await fetch(url("/runtime"))).json();
+    if (!d.error) RT = d;
+    if (view === "runtime") drawMid();
+  } catch (_) {}
+}
+async function recaptureRuntime(target) {
+  if (RT_BUSY) return;
+  RT_BUSY = true;
+  if (view === "runtime") drawMid();
+  try {
+    const r = await fetch(url("/runtime/capture", {target}), {method: "POST"});
+    const d = await r.json();
+    if (!d.error) RT = d;
+  } catch (_) {}
+  RT_BUSY = false;
+  if (view === "runtime") drawMid();
+}
+function rtFmtBytes(n) { return !n ? "0 B" : n >= 1048576 ? (n / 1048576).toFixed(2) + " MB" : n >= 1024 ? (n / 1024).toFixed(1) + " KB" : n + " B"; }
+function rtFmtMs(ms) { return ms >= 60000 ? (ms / 60000).toFixed(1) + " min" : ms >= 1000 ? (ms / 1000).toFixed(2) + " s" : ms + " ms"; }
+function rtBuildGraph(g) {
+  const mods = g.modules || [], edges = g.edges || [], svcs = g.services || [];
+  if (!mods.length && !svcs.length) return el("div", "none", "No runtime modules captured yet.");
+  const byName = new Map();
+  for (const m of mods) byName.set(m.name.toLowerCase(), {...m});
+  for (const s of svcs) if (s.owner && !byName.has(s.owner.toLowerCase())) byName.set(s.owner.toLowerCase(), {name: s.owner, kind: "tool", state: "loaded", version: "", file: ""});
+  for (const e of edges) {
+    if (e.from && !byName.has(e.from.toLowerCase())) byName.set(e.from.toLowerCase(), {name: e.from, kind: "mod", state: "loaded", version: "", file: ""});
+    if (e.to && !byName.has(e.to.toLowerCase())) byName.set(e.to.toLowerCase(), {name: e.to, kind: "tool", state: "loaded", version: "", file: ""});
+  }
+  const all = [...byName.values()];
+  const rows = [
+    ["Core", all.filter(m => m.kind === "core")],
+    ["Tools (live services)", all.filter(m => m.kind === "tool")],
+    ["Mods & Performance", all.filter(m => m.kind === "mod" || m.kind === "performance")],
+    ["Third-Party Plugins", all.filter(m => m.kind === "plugin")],
+  ].filter(([, xs]) => xs.length);
+  const W = 1040, padX = 16, gapX = 8, gapY = 10, cardH = 38, bandGap = 24;
+  const pos = new Map();
+  let y = 14;
+  const bands = [];
+  for (const [label, xs] of rows) {
+    xs.sort((a, b) => a.name.localeCompare(b.name));
+    const perRow = Math.min(7, Math.max(1, xs.length));
+    const cw = Math.min(180, (W - padX * 2 - gapX * (perRow - 1)) / perRow);
+    const top = y;
+    y += 24;
+    xs.forEach((m, idx) => {
+      const col = idx % perRow, r = Math.floor(idx / perRow);
+      const countInRow = Math.min(perRow, xs.length - r * perRow);
+      const rowW = countInRow * cw + (countInRow - 1) * gapX;
+      const startX = (W - rowW) / 2;
+      pos.set(m.name.toLowerCase(), {m, x: startX + col * (cw + gapX), y: y + r * (cardH + gapY), w: cw, h: cardH});
+    });
+    const rCount = Math.ceil(xs.length / perRow);
+    y += rCount * (cardH + gapY) + 8;
+    bands.push({label, top, h: y - top, n: xs.length});
+    y += bandGap;
+  }
+  const H = Math.max(140, y - bandGap + 12);
+  const box = el("div", "rt-svgbox");
+  const svg = mk("svg", {viewBox: `0 0 ${W} ${H}`, class: "rt-svg", role: "img", "aria-label": "Captured runtime module & service graph"});
+  for (const b of bands) {
+    svg.append(mk("rect", {x: 4, y: b.top, width: W - 8, height: b.h, rx: 14, fill: "#16161A", stroke: "rgba(255,255,255,.05)"}));
+    const t = mk("text", {x: 16, y: b.top + 17, fill: "#AEAEB2", "font-size": 12, "font-weight": 600});
+    t.textContent = `${b.label} (${b.n})`;
+    svg.append(t);
+  }
+  const edgeEls = [];
+  for (const e of edges) {
+    const a = pos.get(e.from.toLowerCase()), b = pos.get(e.to.toLowerCase());
+    if (!a || !b) continue;
+    const top = a.y <= b.y ? a : b, bot = a.y <= b.y ? b : a;
+    const xa = top.x + top.w / 2, ya = top.y + top.h, xb = bot.x + bot.w / 2, yb = bot.y, my = (ya + yb) / 2;
+    const pth = mk("path", {d: curve([[xa, ya], [xa, my], [xb, my], [xb, yb]])}, "redge " + (e.mode === "get" ? "get" : "acq"));
+    const tip = mk("title"); tip.textContent = `${e.from} -> ${e.to} (${e.service}, ${e.mode})`;
+    pth.append(tip);
+    svg.append(pth);
+    edgeEls.push({el: pth, a: e.from.toLowerCase(), b: e.to.toLowerCase()});
+  }
+  const nodeEls = [];
+  const svcCountByOwner = new Map();
+  for (const s of svcs) { const k = (s.owner || "").toLowerCase(); svcCountByOwner.set(k, (svcCountByOwner.get(k) || 0) + 1); }
+  const highlight = sel => {
+    const active = sel ? new Set([sel]) : null;
+    for (const ee of edgeEls) {
+      const hit = !!sel && (ee.a === sel || ee.b === sel);
+      if (hit) { active.add(ee.a); active.add(ee.b); }
+      ee.el.classList.toggle("hot", hit);
+      ee.el.classList.toggle("rdim", !!sel && !hit);
+    }
+    for (const ne of nodeEls) {
+      ne.el.classList.toggle("sel", ne.k === sel);
+      ne.el.classList.toggle("rdim", !!sel && !active.has(ne.k));
+    }
+  };
+  for (const [k, b] of pos) {
+    const m = b.m, bad = m.state === "failed" || m.state === "faulted";
+    const ng = mk("g", {role: "button", tabindex: 0}, `rnode ${m.kind || "mod"}${bad ? " bad" : ""}${RT_PICK === k ? " sel" : ""}`);
+    const sc = svcCountByOwner.get(k) || 0;
+    const subTxt = bad ? m.state : sc ? `${sc} service${sc === 1 ? "" : "s"}` : m.state || "loaded";
+    const tip = mk("title"); tip.textContent = `${m.name} (${m.kind}, ${m.state})${m.file ? "\n" + m.file : ""}`;
+    ng.append(tip, mk("rect", {x: r1(b.x), y: r1(b.y), width: r1(b.w), height: b.h, rx: 10}));
+    const t1 = mk("text", {x: r1(b.x + b.w / 2), y: r1(b.y + 16), "text-anchor": "middle"}); t1.textContent = cut(m.name, b.w - 10, 12, true);
+    const t2 = mk("text", {x: r1(b.x + b.w / 2), y: r1(b.y + 30), "text-anchor": "middle", class: "sub"}); t2.textContent = cut(subTxt, b.w - 10, 10.5);
+    ng.append(t1, t2);
+    ng.onpointerenter = () => highlight(k);
+    ng.onpointerleave = () => highlight(RT_PICK);
+    ng.onclick = () => { RT_PICK = RT_PICK === k ? "" : k; drawMid(); };
+    svg.append(ng);
+    nodeEls.push({el: ng, k});
+  }
+  highlight(RT_PICK);
+  box.append(svg);
+  if (RT_PICK && pos.has(RT_PICK)) {
+    const m = pos.get(RT_PICK).m;
+    const pub = svcs.filter(s => (s.owner || "").toLowerCase() === RT_PICK);
+    const outE = edges.filter(e => e.from.toLowerCase() === RT_PICK);
+    const inE = edges.filter(e => e.to.toLowerCase() === RT_PICK);
+    const tks = (g.ticks || []).filter(t => (t.owner || "").toLowerCase() === RT_PICK);
+    const hks = (g.hooks || []).filter(h => (h.owner || "").toLowerCase() === RT_PICK);
+    box.append(el("div", "imp-verdict",
+      el("b", "", m.name), ` (${m.kind}, ${m.state}${m.version ? ", v" + m.version : ""}) · `,
+      `Published: ${pub.length ? pub.map(s => `${s.name} v${s.version}`).join(", ") : "none"} · `,
+      `Uses at runtime: ${outE.length ? outE.map(e => `${e.to}.${e.service}`).join(", ") : "none"} · `,
+      `Used by: ${inE.length ? [...new Set(inE.map(e => e.from))].join(", ") : "none"} · `,
+      `Ticks: ${tks.length}, Hooks: ${hks.length}`));
+  }
+  return box;
+}
+function drawRuntime(body) {
+  if (!RT) {
+    body.append(el("div", "none", "Capturing real runtime state from Core.dll / Nioh3Engine.log / Mod Forge..."));
+    loadRuntime();
+    return;
+  }
+  const g = RT.game || {}, f = RT.forge || {}, df = RT.diff || {};
+  const gCls = g.mode === "live" ? "live" : g.mode === "snapshot" ? "snap" : g.mode === "log" ? "log" : "";
+  const fCls = f.mode === "live" ? "live" : f.mode === "disk" ? "log" : "";
+  const bar = el("div", "rt-bar",
+    el("div", "rt-status " + gCls, el("i"), el("span", "", g.label || "No game capture")),
+    el("div", "rt-status " + fCls, el("i"), el("span", "", f.label || "Mod Forge idle")),
+    RT.captured_utc ? el("span", "dim", `Captured ${RT.captured_utc.replace("T", " ").replace("Z", " UTC")}`) : null);
+  const acts = el("div", "rt-actions",
+    btn("rt-btn pri", () => recaptureRuntime("all"), RT_BUSY ? "Capturing..." : "Recapture All"),
+    btn("rt-btn", () => recaptureRuntime("game"), "Recapture Game"),
+    btn("rt-btn", () => recaptureRuntime("forge"), "Recapture Mod Forge"));
+  if (RT_BUSY) for (const b of acts.querySelectorAll("button")) b.disabled = true;
+  bar.append(acts);
+  body.append(bar);
+
+  const subBar = el("div", "look"), seg = el("div", "seg");
+  for (const [id, lbl] of [["game", "Game Runtime"], ["forge", "Mod Forge Runtime"], ["diff", `Static vs Runtime (${(df.verified || []).length} verified)`]])
+    seg.append(btn(RT_TAB === id ? "on" : "", () => { RT_TAB = id; writeHash(); drawMid(); }, lbl));
+  subBar.append(seg);
+  if (g.source_file && RT_TAB === "game") subBar.append(el("span", "dim", `Source: ${g.source_file} (zero predictions)`));
+  if (f.engine_dir && RT_TAB === "forge") subBar.append(el("span", "dim", `Install: ${f.engine_dir}`));
+  body.append(subBar);
+
+  if (RT_TAB === "game") {
+    const mods = g.modules || [], svcs = g.services || [], edges = g.edges || [], ticks = g.ticks || [], hooks = g.hooks || [], warns = g.warnings || [];
+    const nTools = mods.filter(m => m.kind === "tool").length, nMods = mods.filter(m => m.kind === "mod" || m.kind === "performance").length, nPlug = mods.filter(m => m.kind === "plugin").length;
+    const kpis = el("div", "rt-kpis",
+      el("div", "rt-kpi", el("b", "", String(mods.length)), el("span", "", "Captured Modules"), el("small", "", `${nTools} tools · ${nMods} mods · ${nPlug} plugins`)),
+      el("div", "rt-kpi", el("b", "", String(svcs.length)), el("span", "", "Published Services"), el("small", "", `${edges.length} runtime edges observed`)),
+      el("div", "rt-kpi", el("b", "", String(ticks.length)), el("span", "", "Game-Thread Ticks"), el("small", "", g.tick_state === 1 ? "Pump chained & live" : g.tick_state === -1 ? "Pump unavailable" : "Waiting")),
+      el("div", "rt-kpi", el("b", "", String(hooks.length)), el("span", "", "Claimed Hook Sites"), el("small", "", `${Object.keys(g.ctx || {}).length} live ctx keys`)),
+      el("div", "rt-kpi", el("b", "", String(g.ini_generation || 0)), el("span", "", "Live Switch Flips"), el("small", "", g.uptime_ms ? `Session ${rtFmtMs(g.uptime_ms)}` : "From capture")),
+      el("div", "rt-kpi", el("b", "", String(warns.length)), el("span", "", "Warnings / Faults"), el("small", "", (df.faults || []).length ? `${df.faults.length} hard faults` : "0 hard faults")));
+    body.append(kpis);
+    body.append(rtBuildGraph(g));
+
+    const grid = el("div", "rt-grid");
+    // 1. Captured Services & Real Callers
+    const sCard = el("div", "rt-card", el("h3", "", "Published Services & Runtime Edges", el("small", "", `${svcs.length} services`)));
+    const sTbl = el("table", "rt-table", el("thead", "", el("tr", "", el("th", "", "Service"), el("th", "", "Owner"), el("th", "", "Acquired By"), el("th", "", "Called By (svc_get)"))));
+    const sTb = el("tbody");
+    for (const s of svcs) sTb.append(el("tr", "",
+      el("td", "", el("b", "", s.name), ` v${s.version}`),
+      el("td", "", s.owner || "-"),
+      el("td", "", (s.acquired_by || []).length ? s.acquired_by.join(", ") : "-"),
+      el("td", "", (s.called_by || []).length ? s.called_by.join(", ") : "-")));
+    if (!svcs.length) sTb.append(el("tr", "", el("td", "", "No services captured.")));
+    sTbl.append(sTb); sCard.append(el("div", "rt-scroll", sTbl)); grid.append(sCard);
+
+    // 2. Real Boot Timeline
+    const tl = g.timeline || [];
+    const tlCard = el("div", "rt-card", el("h3", "", "Captured Boot Timeline", el("small", "", `${tl.length} events`)));
+    const tlTbl = el("table", "rt-table", el("thead", "", el("tr", "", el("th", "", "+ms"), el("th", "", "Module"), el("th", "", "Event"))));
+    const tlTb = el("tbody");
+    for (const ev of tl) tlTb.append(el("tr", "", el("td", "", el("code", "", `+${ev.ms} ms`)), el("td", "", el("b", "", ev.name)), el("td", "", ev.detail)));
+    if (!tl.length) tlTb.append(el("tr", "", el("td", "", "No boot timeline lines in log.")));
+    tlTbl.append(tlTb); tlCard.append(el("div", "rt-scroll", tlTbl)); grid.append(tlCard);
+
+    // 3. Game-Thread Ticks & Claimed Hooks
+    const tkCard = el("div", "rt-card", el("h3", "", "Per-Frame Game Ticks & Claimed Hooks", el("small", "", `${ticks.length} ticks · ${hooks.length} hooks`)));
+    const tkTbl = el("table", "rt-table", el("thead", "", el("tr", "", el("th", "", "Order"), el("th", "", "Owner"), el("th", "", "Status"), el("th", "", "Calls"))));
+    const tkTb = el("tbody");
+    for (const t of ticks) tkTb.append(el("tr", "", el("td", "", el("code", "", String(t.order))), el("td", "", el("b", "", t.owner)), el("td", "", t.faulted ? "FAULTED" : t.active ? "active" : "idle"), el("td", "", t.calls ? t.calls.toLocaleString("en") : "-")));
+    if (!ticks.length) tkTb.append(el("tr", "", el("td", "", "No game-thread ticks captured.")));
+    tkTbl.append(tkTb); tkCard.append(el("div", "rt-scroll", tkTbl));
+    if (hooks.length) {
+      const hkList = el("div", "rt-sw-grid");
+      for (const h of hooks) hkList.append(el("span", "rt-sw on", el("i"), `${h.owner} ${h.rva} (${h.len}B)`));
+      tkCard.append(hkList);
+    }
+    grid.append(tkCard);
+
+    // 4. Live Context Keys & Warnings
+    const ctxEntries = Object.entries(g.ctx || {});
+    const wCard = el("div", "rt-card", el("h3", "", "Warnings & Live Context", el("small", "", `${warns.length} warnings · ${ctxEntries.length} ctx keys`)));
+    if (ctxEntries.length) {
+      const cGrid = el("div", "rt-sw-grid");
+      for (const [ck, cv] of ctxEntries.slice(0, 32)) cGrid.append(el("span", "rt-sw", `${ck} = ${cv}`));
+      wCard.append(cGrid);
+    }
+    const wTbl = el("table", "rt-table", el("thead", "", el("tr", "", el("th", "", "Time"), el("th", "", "Mod"), el("th", "", "Message"))));
+    const wTb = el("tbody");
+    for (const w of warns) wTb.append(el("tr", "", el("td", "", el("code", "", w.at)), el("td", "", el("b", "", w.mod)), el("td", "", w.text)));
+    if (!warns.length) wTb.append(el("tr", "", el("td", "", "Zero warnings or errors in captured session.")));
+    wTbl.append(wTb); wCard.append(el("div", "rt-scroll", wTbl)); grid.append(wCard);
+    body.append(grid);
+  } else if (RT_TAB === "forge") {
+    const inst = f.installed || {}, p = f.process;
+    const kpis = el("div", "rt-kpis",
+      el("div", "rt-kpi", el("b", "", p ? `PID ${p.pid}` : "Idle"), el("span", "", "Mod Forge Process"), el("small", "", p ? `${p.ram_mb} MB RAM · ${p.cpu_s}s CPU` : "Live disk & switches read")),
+      el("div", "rt-kpi", el("b", "", `${f.switches_on || 0} / ${(f.switches || []).length}`), el("span", "", "[Mods] Switches ON"), el("small", "", `${f.switches_off || 0} switched OFF in Nioh3Engine.ini`)),
+      el("div", "rt-kpi", el("b", "", String((inst.tools || []).length)), el("span", "", "Installed Tools"), el("small", "", "Mods\\Tools\\*")),
+      el("div", "rt-kpi", el("b", "", String((inst.mods || []).length + (inst.performance || []).length)), el("span", "", "Installed Mods"), el("small", "", `${(inst.performance || []).length} Performance + ${(inst.mods || []).length} Mods`)),
+      el("div", "rt-kpi", el("b", "", String((inst.plugins || []).length)), el("span", "", "3rd-Party Plugins"), el("small", "", `${(inst.proxies || []).length} root proxy DLLs`)));
+    body.append(kpis);
+
+    const grid = el("div", "rt-grid");
+    const swCard = el("div", "rt-card", el("h3", "", "Live [Mods] Switches (Nioh3Engine.ini)", el("small", "", `${f.switches_on || 0} ON · ${f.switches_off || 0} OFF`)));
+    const swGrid = el("div", "rt-sw-grid");
+    for (const s of (f.switches || [])) swGrid.append(el("span", "rt-sw " + (s.on ? "on" : "off"), el("i"), `${s.name} = ${s.on ? "ON" : "OFF"}`));
+    if (!(f.switches || []).length) swGrid.append(el("span", "dim", "No [Mods] switches found in Nioh3Engine.ini."));
+    swCard.append(swGrid); grid.append(swCard);
+
+    const invCard = el("div", "rt-card", el("h3", "", "Installed Layout 2 Inventory", el("small", "", "Live disk scan")));
+    const invTbl = el("table", "rt-table", el("thead", "", el("tr", "", el("th", "", "Layer"), el("th", "", "Name"), el("th", "", "Binary"), el("th", "", "Size"))));
+    const invTb = el("tbody");
+    for (const [lbl, list] of [["Proxy", inst.proxies || []], ["Tool", inst.tools || []], ["Perf", inst.performance || []], ["Mod", inst.mods || []], ["Plugin", inst.plugins || []]])
+      for (const it of list) invTb.append(el("tr", "", el("td", "", lbl), el("td", "", el("b", "", it.name)), el("td", "", el("code", "", it.dll || it.name)), el("td", "", rtFmtBytes(it.size))));
+    invTbl.append(invTb); invCard.append(el("div", "rt-scroll", invTbl)); grid.append(invCard);
+
+    const actCard = el("div", "rt-card", el("h3", "", "Mod Forge Activity Log (shrine-activity.log)", el("small", "", `${(f.activity_log || []).length} recent lines`)));
+    actCard.append(el("div", "rt-scroll", el("pre", "rt-log", (f.activity_log || []).length ? f.activity_log.join("\n") : "No shrine-activity.log entries yet.")));
+    grid.append(actCard);
+    body.append(grid);
+  } else {
+    const grid = el("div", "rt-grid");
+    const mkEdgeCard = (titleTxt, rows, emptyTxt) => {
+      const c = el("div", "rt-card", el("h3", "", titleTxt, el("small", "", String(rows.length))));
+      const tbl = el("table", "rt-table", el("thead", "", el("tr", "", el("th", "", "From"), el("th", "", "To"), el("th", "", "Service"))));
+      const tb = el("tbody");
+      for (const r of rows) tb.append(el("tr", "", el("td", "", el("b", "", r.from)), el("td", "", el("b", "", r.to)), el("td", "", el("code", "", r.service + (r.mode ? ` (${r.mode})` : "")))));
+      if (!rows.length) tb.append(el("tr", "", el("td", "", emptyTxt)));
+      tbl.append(tb); c.append(el("div", "rt-scroll", tbl)); return c;
+    };
+    grid.append(mkEdgeCard("Verified at Runtime (Static + Captured)", df.verified || [], "No static service edges observed yet in this capture."));
+    grid.append(mkEdgeCard("Declared but Dormant in Capture", df.dormant || [], "Every declared service edge between loaded modules was observed."));
+    grid.append(mkEdgeCard("Runtime-Only Edges (Dynamic / Unmapped)", df.runtime_only || [], "Zero unmapped runtime-only edges."));
+
+    const extraCard = el("div", "rt-card", el("h3", "", "Third-Party Plugins & Runtime Faults", el("small", "", `${(df.third_party || []).length} 3rd-party · ${(df.faults || []).length} faults`)));
+    const exTbl = el("table", "rt-table", el("thead", "", el("tr", "", el("th", "", "Type"), el("th", "", "Name"), el("th", "", "Details"))));
+    const exTb = el("tbody");
+    for (const fl of (df.faults || [])) exTb.append(el("tr", "", el("td", "", el("b", "", "FAULT")), el("td", "", fl.name), el("td", "", fl.detail)));
+    for (const tp of (df.third_party || [])) exTb.append(el("tr", "", el("td", "", tp.kind), el("td", "", el("b", "", tp.name)), el("td", "", `${tp.state}${tp.file ? " · " + tp.file : ""}`)));
+    if (!(df.faults || []).length && !(df.third_party || []).length) exTb.append(el("tr", "", el("td", "", "No third-party plugins or faults in this capture.")));
+    exTbl.append(exTb); extraCard.append(el("div", "rt-scroll", exTbl)); grid.append(extraCard);
+    body.append(grid);
+
+    const hist = RT.history || [];
+    if (hist.length) {
+      const hCard = el("div", "rt-card", el("h3", "", "Recapture History (This Session)", el("small", "", `${hist.length} captures`)));
+      const hTbl = el("table", "rt-table", el("thead", "", el("tr", "", el("th", "", "Captured UTC"), el("th", "", "Target"), el("th", "", "Game"), el("th", "", "Forge"))));
+      const hTb = el("tbody");
+      for (const h of hist) hTb.append(el("tr", "", el("td", "", el("code", "", h.captured_utc)), el("td", "", h.target), el("td", "", `${h.game_mode} (${h.game_mods} mods, ${h.game_edges} edges)`), el("td", "", `${h.forge_mode} (${h.switches_on} ON / ${h.switches_off} OFF)`)));
+      hTbl.append(hTb); hCard.append(el("div", "rt-scroll", hTbl)); body.append(hCard);
+    }
+  }
+}
+
 readHash();
 const onMap = () => view === "time" || view === "full" || view === "live" && LV !== "list";
-const es = new EventSource(url("/events"));
-es.addEventListener("ready", () => { load(); loadActivity(); });
-es.addEventListener("activity", loadActivity);
-es.addEventListener("measured", () => onMap() ? loadTime() : TL = null);
-es.addEventListener("change", e => {
-  const add = JSON.parse(e.data).added.filter(x => !BAD.has(x.state));
-  if (add.length) { notes = add; setTimeout(() => { if (notes === add) { notes = []; drawAlerts(); if (shows("full")) drawMid(); } }, 15000); }
-  load().then(() => onMap() ? loadTime() : TL = null);
-});
-es.onerror = () => { $("#health").className = "bad"; $("#health span").textContent = "The checker has stopped. Start arch.py ui again."; };
+let es = null, esRetry = null;
+function connectEvents() {
+  if (es) { try { es.close(); } catch (_) {} es = null; }
+  const src = new EventSource(url("/events"));
+  es = src;
+  src.addEventListener("ready", () => {
+    if (esRetry) { clearTimeout(esRetry); esRetry = null; }
+    load(); loadActivity(); loadRuntime();
+  });
+  src.addEventListener("activity", loadActivity);
+  src.addEventListener("runtime", loadRuntime);
+  src.addEventListener("measured", () => onMap() ? loadTime() : TL = null);
+  src.addEventListener("change", e => {
+    const add = JSON.parse(e.data).added.filter(x => !BAD.has(x.state));
+    if (add.length) { notes = add; setTimeout(() => { if (notes === add) { notes = []; drawAlerts(); if (shows("full")) drawMid(); } }, 15000); }
+    load().then(() => onMap() ? loadTime() : TL = null);
+  });
+  src.onerror = () => {
+    if (es !== src) return;
+    $("#health").className = "bad";
+    $("#health span").textContent = "Reconnecting to checker...";
+    try { src.close(); } catch (_) {}
+    es = null;
+    if (!esRetry) esRetry = setTimeout(() => { esRetry = null; connectEvents(); }, 2000);
+  };
+}
+connectEvents();
+setInterval(() => { if (view === "live" && !document.hidden) loadActivity(); }, 2000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden && !es) connectEvents(); });
 </script></body></html>

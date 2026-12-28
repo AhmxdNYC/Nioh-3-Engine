@@ -127,6 +127,16 @@ HRESULT DiHooked(GetDeviceState_t orig, void* self, DWORD cb, void* data) {
     } else if (t_diDepth == 0 && SUCCEEDED(hr) && (cb == sizeof(DIMOUSESTATE) || cb == sizeof(DIMOUSESTATE2)) && data && !g_disabled && g_open) {
         // While the mod menu is open, keep mouse wheel and clicks (plus camera motion when in KB/M mode) from leaking into the game.
         auto* ms = static_cast<DIMOUSESTATE*>(data);
+        if (ms->lZ && !g_wmWheelSeen && !g_coverToken.load() && !g_rbOn) {
+            if ((g_diWheelRem > 0 && ms->lZ < 0) || (g_diWheelRem < 0 && ms->lZ > 0)) g_diWheelRem = 0;
+            g_diWheelRem += ms->lZ;
+            const int steps = g_diWheelRem / 120;
+            if (steps) {
+                g_diWheelRem -= steps * 120;
+                InterlockedExchange64(&g_lastDiWheelAt, (LONG64)Now());
+                InterlockedAdd(&g_mouseWheel, steps);
+            }
+        }
         ms->lZ = 0;
         memset(ms->rgbButtons, 0, cb == sizeof(DIMOUSESTATE2) ? 8 : 4);
         if (g_modality == MOD_KEY || g_mouseCursorInPanel) { ms->lX = 0; ms->lY = 0; }
@@ -203,7 +213,13 @@ using PeekMessageA_t = BOOL(WINAPI*)(LPMSG, HWND, UINT, UINT, UINT);
 PeekMessageA_t g_peekOrig = nullptr;
 BOOL WINAPI HkPeekMessageA(LPMSG msg, HWND wnd, UINT fmin, UINT fmax, UINT remove) {
     const BOOL r = g_peekOrig(msg, wnd, fmin, fmax, remove);
-    if (r && msg && (remove & PM_REMOVE) && msg->message >= WM_KEYDOWN && msg->message <= WM_SYSKEYUP && SwallowMessage(msg)) msg->message = WM_NULL;
+    if (r && msg && (remove & PM_REMOVE)) {
+        const UINT m = msg->message;
+        const bool want = (m >= WM_KEYDOWN && m <= WM_SYSKEYUP) ||
+                          (m >= WM_LBUTTONDOWN && m <= WM_RBUTTONDBLCLK) ||
+                          m == WM_MOUSEWHEEL;
+        if (want && SwallowMessage(msg)) msg->message = WM_NULL;
+    }
     return r;
 }
 bool InstallMessageHook() {

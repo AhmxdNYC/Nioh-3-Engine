@@ -139,6 +139,7 @@ inline bool SameThing(const Item& a, const Item& b) {
         case kItAccessory: return a.gameId == b.gameId && a.slot == b.slot;
         case kItSpirit: return a.gameId == b.gameId && a.slot == b.slot;
         case kItStat: return a.stat == b.stat;
+        case kItArt: return a.skillId == b.skillId;
         case kItSupply: return a.supply == b.supply && a.gameId == b.gameId;
         default: return a.def == b.def && !std::strcmp(a.key, b.key);
     }

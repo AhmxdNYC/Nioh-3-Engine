@@ -17,8 +17,8 @@ namespace Shrine {
     // name the player gave. CODES ARE OUT THERE: another order or size in Walk, or another Prime, makes old ones unreadable. Then Version goes up and Walk still reads the old.
     public sealed class OutfitCode {
         public const int Most = 60, NameMax = 40, ChoicesMax = 31;
-        public static readonly ShareKind Kind = new ShareKind { Id = "OU", Name = "Outfits", Where = "Mod Forge > Mods > Modded Outfits > Paste outfits code",
-            Prime = new[] { "Outfit", "Armor", "Kimono", "Female Outfit", "Male Armor", "Hair", "Dress", "Costume", "Bikini", "Robe", "Set", "Black", "White", "Red" } };
+        static readonly string[] Prime = { "Outfit", "Armor", "Kimono", "Female Outfit", "Male Armor", "Hair", "Dress", "Costume", "Bikini", "Robe", "Set", "Black", "White", "Red" };
+        public static ShareKind Kind { get { return ShareCode.Kind("OU", 1, Prime); } }
         public static readonly string[] Slots = { "head", "chest", "arms", "legs", "feet" };
         static readonly string[] SlotEnds = { "_CAP", "_CHEST", "_ARM", "_LEG", "_FOOT" };
 

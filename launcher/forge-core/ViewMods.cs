@@ -382,7 +382,7 @@ namespace Shrine {
                 var here = c.Mods.Where(byFile.ContainsKey).Select(file => byFile[file]).ToList();
                 var packs = here.Where(m => !string.IsNullOrEmpty(m.PackId)).GroupBy(m => m.PackId, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() >= 2 || g.Key == outfits).ToList();
                 foreach (var pack in packs)
-                    add(pack.Key, pack.First().PackName ?? pack.Key, pack.Key == "pack:engine-fix" ? "Gear" : pack.Key == outfits ? "Kimono" : "Layers", c.Name, pack.Key,
+                    add(pack.Key, pack.First().PackName ?? pack.Key, pack.Key == outfits ? "Kimono" : Library.OwnPack(pack.Key) != null ? Library.OwnPack(pack.Key).Text("icon") : "Layers", c.Name, pack.Key,
                         pack.Select(m => new KeyValuePair<Mod, string>(m, c.Name)));
                 var packed = new HashSet<Mod>(packs.SelectMany(p => p));
                 var loose = here.Where(m => !packed.Contains(m)).Select(m => new KeyValuePair<Mod, string>(m, c.Name)).ToList();
@@ -407,7 +407,7 @@ namespace Shrine {
         List<KeyValuePair<string, List<KeyValuePair<Mod, string>>>> PartsOf(ModGroup group) {
             if (group.PackId == OutfitsKey) return OutfitOrigin.UnderHeadings(group.Mods, m => m.Key, !Searching && !Filtering);
             return group.Mods.GroupBy(m => group.PackId != null ? m.Key.SubPackId ?? "" : "", StringComparer.OrdinalIgnoreCase)
-                .OrderBy(g => g.Key == "subpack:qol" ? 0 : g.Key == "subpack:hud" ? 1 : g.Key == "subpack:combat" ? 2 : g.Key.Length > 0 ? 3 : 4)
+                .OrderBy(g => g.Key.Length > 0 ? ModGroups.Current.Rank(g.First().Key.SubPackName ?? "") : int.MaxValue)
                 .Select(g => new KeyValuePair<string, List<KeyValuePair<Mod, string>>>(g.Key, g.ToList())).ToList();
         }
 
@@ -422,7 +422,7 @@ namespace Shrine {
             group.ActiveText = total == 0 ? "Drop " + things + " here" : group.All.Count(Active) + "/" + total + " active";
             group.ArrowText = group.Open ? "Hide " + things : "Show " + (total > 0 || !outfits ? total + " " : "") + things;
             group.Help = plain ? null : outfits ? ModFacts.HelpFor(Arrangement.DefaultSkins)
-                : group.PackId == "pack:engine-fix" || group.PackId == "pack:side-mods" ? ModFacts.HelpFor(group.PackId)
+                : Library.OwnPack(group.PackId) != null ? ModFacts.HelpFor(group.PackId)
                 : ModFacts.HelpFor(group.PackId != null ? Arrangement.DefaultPacks : group.Category);
             group.NotShownReason = outfits ? OutfitOverlay.NotShownReason(Session.Root) : null;
             bool hidden = group.NotShownReason != null;
@@ -466,16 +466,18 @@ namespace Shrine {
 
         // One line per mod. The mods of one card (Card= in their manifests) are one line with one switch; opened, theirs are under it.
         List<ModRow> DrawRows(List<KeyValuePair<Mod, string>> entries, ModGroup group, bool last) {
+            if (group.PackId != null && entries.Any(e => e.Key.PageOrder < int.MaxValue))
+                entries = entries.OrderBy(e => e.Key.PageOrder).ToList();
             var lines = new List<Func<bool, ModRow>>();  // each is drawn once, when it is known which is the last
             var done = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var entry in entries) {
                 var one = entry;
                 string card = one.Key.Card;
-                var shown = card == null ? null : entries.Where(e => card.Equals(e.Key.Card, StringComparison.OrdinalIgnoreCase)).OrderBy(e => Session.Shown(e.Key), StringComparer.OrdinalIgnoreCase).ToList();
+                var shown = card == null ? null : entries.Where(e => card.Equals(e.Key.Card, StringComparison.OrdinalIgnoreCase)).OrderBy(e => e.Key.PageOrder).ThenBy(e => Session.Shown(e.Key), StringComparer.OrdinalIgnoreCase).ToList();
                 if (shown == null || shown.Count < 2) { lines.Add(end => DrawRow(one.Key, one.Value, group.PackId, end, false)); continue; }
                 if (!done.Add(card)) continue;
                 // a search may hide some of them: the switch is still for all
-                var members = group.All.Where(m => card.Equals(m.Card, StringComparison.OrdinalIgnoreCase)).OrderBy(m => Session.Shown(m), StringComparer.OrdinalIgnoreCase).ToList();
+                var members = group.All.Where(m => card.Equals(m.Card, StringComparison.OrdinalIgnoreCase)).OrderBy(m => m.PageOrder).ThenBy(m => Session.Shown(m), StringComparer.OrdinalIgnoreCase).ToList();
                 lines.Add(end => DrawCard(card, members, one.Value, group.PackId, end));
                 if (openDetails.Contains(CardKey(card))) foreach (var e in shown) { var inside = e; lines.Add(end => DrawRow(inside.Key, inside.Value, group.PackId, end, true)); }
             }

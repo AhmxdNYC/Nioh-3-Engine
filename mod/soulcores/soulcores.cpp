@@ -32,6 +32,7 @@ static void (*const ScFileLog)(const char*, ...) = Log;
 #include "../shared/start_line.h"
 #include "../shared/n3abort.h"
 #include "soul_damage_game.h"
+#include "second_press_glow.h"
 
 // sc_base.cpp addon::Log writes here (one log file per DLL)
 extern "C" void ScLogLine(const char* line) { ScFileLog("%s", line); }
@@ -63,7 +64,7 @@ static __attribute__((noinline)) void ScFormGuarded(void) {
     __try { ScFormTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { }
 }
 extern "C" const N3SoulCoresSvc* ScServiceTable(void);  // forms.cpp
-static void ScCoreTick(void*) { ScTickGuarded(); ScFormGuarded(); ScdTick(); }
+static void ScCoreTick(void*) { ScTickGuarded(); ScFormGuarded(); ScdTick(); ScdSecond(); }
 // Core v4: the tab, the swap tick, the form hooks. An older Core (not layout 2): forms + keys + overlay still run; no tab, no swap.
 extern "C" void N3CcAhead(void);  // crouchcancel.c: the same for its own address table
 extern "C" __declspec(dllexport) int Nioh3Mod_Init(const void* api) {

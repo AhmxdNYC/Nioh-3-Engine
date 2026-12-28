@@ -68,7 +68,7 @@ static void CcBoTick(uint64_t me, int on) {  // game thread, every frame; on = 0
     const int want = on ? g_bo_want : 0; float v[2][4]; if (!want && !g_bo_was) return;
     if (!g_bo_bound) CcBoFind();
     if (g_bo_bound != 1) { g_bo_was = 0; return; }
-    const uint32_t ms = GetTickCount(); CcBoColor(ColorNow(g_bo_color[0], ms), v[0]); CcBoColor(ColorNow(g_bo_color[1], ms), v[1]);
+    const uint32_t ms = GetTickCount(); CcBoColor(CcNow((volatile LONG*)&g_bo_color[0]), v[0]); CcBoColor(ColorNow(g_bo_color[1], ms), v[1]);
     __try {
         if (me && (want | g_bo_was) & (CCBO_WEAPON | CCBO_YOU)) CcBoOne(me, (want & CCBO_YOU) != 0, (want & CCBO_WEAPON) != 0, v[0]);
         if ((want | g_bo_was) & CCBO_BOSS) CcBoBosses(me, (want & CCBO_BOSS) != 0, v[1]);

@@ -510,9 +510,8 @@ static int RnEnd(const char* owner, const char* why) {  // the service's run_end
 // ---- the game's tick
 static void RnTickSave(void) {
     if (g_rn_hold.on) {
-        const SwIn i = SwRead(&g_sw_w, GetTickCount());
         if (!g_rn.placed) { g_rn.placed = 1; OlPlace(); }
-        if (i.busy || i.now - i.tLast < SW_QUIET_MS) return;
+        if (!WrQuiet()) return;
         InterlockedExchange(&g_rn_roll, 0); InterlockedExchange(&g_rn_files.on, 1);  // his save and its backups are on the disk: now the files too
         g_rn.asks = 0; g_rn.tAsk = 0; RnSet(RN_SECOND); return;
     }

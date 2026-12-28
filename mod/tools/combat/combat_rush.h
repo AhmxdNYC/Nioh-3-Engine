@@ -18,6 +18,8 @@
 #include "rush_beat.h"
 #include "rush_mark.h"   // the gap and the cancels on the boss Ki bar
 #include "rush_event.h"  // his speed in long events: this is what runs
+#include "rush_press.h"    // he presses, and his red attacks may be feints
+#include "combat_tune.h"   // its numbers from a file, while the fight runs
 #include "rush_song.h"
 #include "rush_bar.h"   // and the bar of a wave: which attack when, and the holes
 #include "../../common/arena_tsv.h"
@@ -79,8 +81,13 @@ static volatile LONG g_rush_live, g_rush_pct = 100, g_rush_kind, g_rush_toBoss =
 // 2.0.16-test10: per boss, every rush-scaled hit: [0] player hits on the boss, [1] boss hits on the player
 static volatile LONG64 g_rush_tally_raw[2], g_rush_tally_out[2]; static volatile LONG g_rush_tally_n[2];
 static volatile LONG g_rush_room, g_rush_roomHits[4];  // whose time it is: 0 his, 1 a hole, 2 the big opening, 3 a stagger or Ki break; the player's hits in it
+static double RushMs(void);
+// The player's hits while his gap runs do more (from Demon on), and a moment longer: a blow swung in the gap may land just after it.
+#define RUSH_GAP_TAIL 80
+static volatile LONG g_rush_gapOn, g_rush_inHits, g_rush_outHits, g_rush_inKi; static volatile double g_rush_gapEnd;
+static int RushInGap(void) { return g_rush_gapOn || RushMs() < g_rush_gapEnd; }
 static void CbRushTally(int who, int raw, int out) {
-    if (!who) InterlockedIncrement(&g_rush_roomHits[g_rush_room & 3]);
+    if (!who) { InterlockedIncrement(&g_rush_roomHits[g_rush_room & 3]); InterlockedIncrement(RushInGap() ? &g_rush_inHits : &g_rush_outHits); }
     InterlockedExchangeAdd64(&g_rush_tally_raw[who], raw); InterlockedExchangeAdd64(&g_rush_tally_out[who], out); InterlockedIncrement(&g_rush_tally_n[who]);
 }
 static void RushTallyLog(const char* why) {
@@ -103,7 +110,7 @@ static int CbRushActor(uint64_t a) {
 }
 static int CbRushHitPcts(int* toBoss, int* byBoss) {  // 2.0.16-test8: whenever a rush boss is live the rush owns its hits, even at 100 %
     if (!g_rush_live) return 0;
-    *toBoss = (int)g_rush_toBoss; *byBoss = (int)g_rush_byBoss;
+    const int gap = RushInGap(); *toBoss = (int)g_rush_toBoss * (gap ? g_n3evK.reward : 100) / 100; *byBoss = (int)g_rush_byBoss;
     return 1;
 }
 // When his blows really land (N3BeatMoves): the first blow of the running attack on the player, told by the damage hook, learned at the next step.
@@ -116,12 +123,12 @@ static volatile LONG g_rush_guard;  // 1 = his Ki cannot be broken now (N3BeatGu
 // ---- the boss's Ki (N3RushCfg.kiPct) ----
 static volatile LONG g_rush_ki = 100; static volatile LONG g_rush_kiHits, g_rush_kiBreaks; static volatile LONG64 g_rush_kiRaw;
 static float CbRushKiAmt(uint64_t K, float amt) {
-    const int pct = (int)g_rush_ki;
-    if (!g_rush_live || pct <= 100 || !(amt > 0.0f) || !K) return amt;
+    const int pct = (int)g_rush_ki, gap = RushInGap();
+    if (!g_rush_live || (pct <= 100 && !gap) || !(amt > 0.0f) || !K) return amt;
     const int n = (int)g_ntg; int is = 0; for (int i = 0; i < n; ++i) is |= g_tg[i].K == K;
     if (!is) return amt;
     InterlockedIncrement(&g_rush_kiHits); InterlockedExchangeAdd64(&g_rush_kiRaw, (LONG64)amt);
-    float out = amt * 100.0f / (float)pct;
+    float out = amt * 100.0f / (float)(pct > 100 ? pct : 100); if (gap) { out *= g_n3evK.reward / 100.0f; InterlockedIncrement(&g_rush_inKi); }
     if (g_rush_guard) {  // his first attacks after a break and in the last stand: the hit takes Ki, but the last tenth stays
         __try { const float room = *(volatile float*)(K + 0x14) - 0.1f * *(volatile float*)(K + 0x18); if (*(volatile float*)(K + 0x18) > 0.0f && out > room) out = room > 0.0f ? room : 0.0f; } __except (EXCEPTION_EXECUTE_HANDLER) { }
     }
@@ -159,7 +166,7 @@ static int CbModsSet(const char* owner, const N3RushCfg* c) {
     N3RushCfg k; int ok = 0;
     const char* who = owner && owner[0] ? owner : "?";
     memset(&k, 0, sizeof k);
-    if (c) { __try { if (c->size >= N3RUSH_CFG_MIN_SIZE) { memcpy(&k, c, c->size < (int)sizeof k ? (size_t)N3RUSH_CFG_MIN_SIZE : sizeof k); k.size = (int)sizeof k; ok = 1; } } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; } }
+    if (c) { __try { if (c->size >= N3RUSH_CFG_MIN_SIZE) { memcpy(&k, c, c->size < (int)sizeof k ? (size_t)c->size : sizeof k); k.size = (int)sizeof k; ok = 1; } } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; } }
     const uint64_t now = GetTickCount64();
     AcquireSRWLockExclusive(&g_rush_lock);
     const int may = N3CbOwnerMay(g_rush_owner, (uint64_t)g_rush_lease, now, who);
@@ -463,9 +470,9 @@ static void RushHpTick(const N3RushCfg* c, DWORD now) {  // rush live: each new 
             g_rhp.comp = N3RushArenaCompPct(spawn, base, c->hpPct);
             Log("BOSS RUSH boss spawned: slot %c chr %u max HP %llu here (level %d), base-game %llu (%s%s%s, journey %u), health %d %% -> arena level compensation x%d.%02d%s",
                 'A' + s, t->chr, (unsigned long long)spawn, aL, (unsigned long long)base, g_rhp.src, why[0] ? "; " : "", why, (unsigned)jr, c->hpPct,
-                g_rhp.comp / 100, g_rhp.comp % 100, g_rhp.comp > 100 ? "" : " (none: the player's hits x1.00)");
-            if (g_rhp.comp > 100) Log("BOSS RUSH arena level compensation: the boss takes x%d.%02d damage (effective HP %llu = base-game %llu x %d %%); the player is never cut",
-                                      g_rhp.comp / 100, g_rhp.comp % 100, (unsigned long long)(spawn * 100 / (uint64_t)g_rhp.comp), (unsigned long long)base, c->hpPct);
+                g_rhp.comp / 100, g_rhp.comp % 100, g_rhp.comp != 100 ? "" : " (none: the player's hits x1.00)");
+            if (g_rhp.comp != 100) Log("BOSS RUSH arena level compensation: the boss takes x%d.%02d damage (effective HP %llu = base-game %llu x %d %%)",
+                                      g_rhp.comp / 100, g_rhp.comp % 100, (unsigned long long)(spawn * 100 / (uint64_t)g_rhp.comp), (unsigned long long)(base ? base : spawn), c->hpPct);
             return;
         }
         if (a == g_rhp.act && g_rhp.real && !g_rhp.watchDone) {  // the hold watch: +1 s, +5 s and the first hit, read from the status itself
@@ -671,37 +678,61 @@ static void RushMovesFile(int save) {
 // attack dropped before its last blow. His own strings are free.
 static int g_rush_exit;  // this tick: the attack before was left early by his own choice
 static EaGate g_rush_gate = {100, 0, 0x1B873593u, {{0}}}; static int g_rush_locked;
-static struct { int attacks, strings, full, recovery, before, hit; } g_rush_ex;
+static struct { int attacks, strings, full, recovery, before, hit, open; } g_rush_ex;
+static int g_rush_openMs, g_rush_cut;    // this attack: the opening after its last blow, 0 = his whole recovery; the blow after which he may leave it, 0 = none
+static N3RushEvent g_rush_ev;
+// Each tick: from which frame of the running attack he may choose anew (act->from, act->cut), for the rhythm, the decide frame and the picks.
+static N3Cancels g_rush_cx; static int g_rush_inOk; static const N3RushCfg* g_rush_leaveCfg;   // this attack may be left inside too
+static int g_rush_forced = -1, g_rush_piece;   // the attack that was begun for him (rush_press.h): no cancel of his, no part of a string; the running attack is a part of one
+static void RushMayLeave(N3BeatAct* act, const EaAct* ea) {
+    int open = 0, hold = 0, at = 0, to = 0; const N3RushCfg* const c = g_rush_leaveCfg;
+    if (act && c && N3EvTuneOf(c).press && c->recoveryPct != 100 && act->attack && !act->down && !act->react) {   // the groove says when he may leave, and how long his opening is
+        const uint64_t now = GetTickCount64(), ev = g_rush_ev.last; if (g_rush_cut && (g_rush_cut > act->nw || g_rush_ev.mid || act->clock > N3EvCutTo(act, g_rush_cut))) g_rush_cut = 0;
+        const int armed = !g_rush_cx.last && now >= g_rush_cx.till; if (!g_rush_cut && armed) { g_rush_cut = N3EvGrooveCut(c, &g_rush_ev, act, g_rush_cx.twice, ev); { const int place = g_n3evK.place[g_rush_ev.hard & 1]; if (place == 2) g_rush_inOk = 1; else if (place == 1) g_rush_inOk = 0; } if (g_rush_cut && g_rush_cut < act->nw && !g_rush_inOk) g_rush_cut = 0; }
+        g_rush_locked = act->locked = !g_rush_cut; g_rush_openMs = g_rush_cut ? 0 : N3EvGrooveOpen(c, &g_rush_ev); InterlockedExchange64(&g_rush_freeRow, (LONG64)ea->row);
+    }
+    InterlockedExchange(&g_rush_tail, act && act->attack && c && N3EvTuneOf(c).press && g_rush_ev.tailOn == 1);
+    if (act && act->attack && !act->down && !act->react) {
+        if (g_rush_cut > act->nw) g_rush_cut = 0;
+        if (g_rush_cut && g_rush_cut < act->nw && act->clock > N3EvCutTo(act, g_rush_cut)) g_rush_cut = act->nw;   // not taken: after the last blow then
+        if (g_rush_cut) { hold = g_rush_cut == act->nw && !g_rush_inOk ? 20000 : act->ws[g_rush_cut - 1]; at = act->we[g_rush_cut - 1] + 1; to = N3EvCutTo(act, g_rush_cut); act->from = at; act->cut = g_rush_cut; }
+        else if (g_rush_openMs && ea->end > 0) act->from = open = ea->end + 1 + (int)(g_rush_openMs * (g_rush_ev.pct > 0 ? N3EvTuneOf(c).press ? N3EvNow(&g_rush_ev) : g_rush_ev.pct : 100) * 0.0006);
+    }
+    InterlockedExchange(&g_rush_openAt, open); InterlockedExchange(&g_rush_cutHold, hold); InterlockedExchange(&g_rush_cutTo, to); InterlockedExchange(&g_rush_cutAt, at);
+}
 static void RushLockLog(const char* why) {
     int held = 0, no = 0; for (int i = 0; i < EA_GATE_MAX; ++i) { held += g_rush_gate.s[i].held; no += g_rush_gate.s[i].rolledNo; }
-    if (g_rush_ex.attacks) Log("BOSS RUSH cancels (%s): %d attacks; %d went on in his own string, %d played out, %d left early in the recovery, %d dropped before the last blow, %d broken by the player; held by the lock %d, by the roll %d (%d %% / %d ms)",
-        why, g_rush_ex.attacks, g_rush_ex.strings, g_rush_ex.full, g_rush_ex.recovery, g_rush_ex.before, g_rush_ex.hit, held, no, g_rush_gate.chance, g_rush_gate.cdMs);
-    memset(&g_rush_ex, 0, sizeof g_rush_ex); EaGateClear(&g_rush_gate); InterlockedExchange64(&g_rush_freeRow, 0); InterlockedExchange(&g_rush_feint, 0); g_rush_locked = 0;
+    if (g_rush_ex.attacks) Log("BOSS RUSH cancels (%s): %d attacks; %d went on in his own string, %d played out (%d of them only to the end of his opening), %d left early in the recovery, %d dropped before the last blow, %d broken by the player; held by the lock %d, by the roll %d (%d %% / %d ms)",
+        why, g_rush_ex.attacks, g_rush_ex.strings, g_rush_ex.full, g_rush_ex.open, g_rush_ex.recovery, g_rush_ex.before, g_rush_ex.hit, held, no, g_rush_gate.chance, g_rush_gate.cdMs);
+    memset(&g_rush_ex, 0, sizeof g_rush_ex); EaGateClear(&g_rush_gate); InterlockedExchange64(&g_rush_freeRow, 0); InterlockedExchange(&g_rush_feint, 0); g_rush_locked = 0; g_rush_openMs = g_rush_cut = 0; RushMayLeave(0, 0);
 }
 // Each tick, before the rhythm: how the action before ended, and may the attack that begins now be left early?
-static N3Cancels g_rush_cx;
 static void RushLock(const N3RushCfg* c, uint64_t lead, const N3BeatAct* act, const EaAct* ea) {
     static uint64_t s_row, s_lead; static int s_attack, s_id, s_end, s_rec, s_next; static double s_clock; g_rush_exit = 0;
     const int on = N3BeatOn(c); InterlockedExchange(&g_rush_lockOn, on); if (!on) { s_row = 0; g_rush_locked = 0; return; }
     if (act->row != s_row || lead != s_lead) {
         if (s_attack && lead == s_lead) {
-            ++g_rush_ex.attacks; const double left = s_clock + 5; const int strings = g_rush_ex.strings, real = !N3EvWild(c) || N3CancelReal(g_rush_locked, ea->id);
+            ++g_rush_ex.attacks; const double left = s_clock + 5; const int strings = g_rush_ex.strings, real = g_rush_forced != ea->id && (!N3EvLock(c) || N3CancelReal(g_rush_locked, ea->id));
             if (act->react || act->down) ++g_rush_ex.hit; else if (ea->id == s_next || ea->id == (int)g_rush_linkId || s_clock < 12 || N3MotionKind(ea->motion) >= N3MO_OTHER) ++g_rush_ex.strings;   // an action of a few frames only passes him on
-            else if (!real) ++g_rush_ex.full;
+            else if (!real) { ++g_rush_ex.full; g_rush_ex.open += g_rush_openMs > 0 && s_rec > 0 && left < s_rec; }
             else if (s_end > 0 && left < s_end) { ++g_rush_ex.before; g_rush_exit = 1; } else if (s_rec > 0 && left < s_rec && (act->attack || ea->id != 2)) { ++g_rush_ex.recovery; g_rush_exit = s_end > 0; } else ++g_rush_ex.full;
-            N3CancelEnd(&g_rush_cx, g_rush_exit, g_rush_ex.strings != strings, c->cancelCdMs, N3EvTwice(c), EaGateRand(&g_rush_gate.rnd) >> 8, GetTickCount64());
+            N3CancelEnd(&g_rush_cx, g_rush_exit, g_rush_ex.strings != strings && !N3EvEach(c), c->cancelCdMs, N3EvTwice(c), EaGateRand(&g_rush_gate.rnd) >> 8, GetTickCount64());
             if (g_rush_exit && g_rush_cx.twice && InterlockedIncrement(&g_rush_logs) <= 1500) Log("BOSS RUSH cancel: a second one may follow at once");
         }
-        s_row = act->row; s_lead = lead; s_clock = 0; g_rush_locked = 0; LONG64 row = 0; LONG feint = 0;
+        s_row = act->row; s_lead = lead; s_clock = 0; g_rush_locked = 0; g_rush_openMs = g_rush_cut = 0; LONG64 row = 0; LONG feint = 0;
         if (act->attack && !act->down) {
             g_rush_gate.chance = c->cancelChancePct; g_rush_gate.cdMs = c->cancelCdMs;
-            const int may = c->recoveryPct == 100 ? 0 : N3EvWild(c) ? N3CancelMay(&g_rush_cx, c->cancelChancePct, EaGateRand(&g_rush_gate.rnd) >> 8, GetTickCount64()) : EaGateStep(&g_rush_gate, lead, act->row, ea->end > 0 ? ea->end : 60, GetTickCount64(), 0);
-            g_rush_locked = !may; if (may) { row = (LONG64)ea->row; feint = (int)(EaGateRand(&g_rush_gate.rnd) % 100u) < 35; }
+            const int may = c->recoveryPct == 100 ? 0 : N3EvLock(c) ? N3CancelMay(&g_rush_cx, c->cancelChancePct, EaGateRand(&g_rush_gate.rnd) >> 8, GetTickCount64()) : EaGateStep(&g_rush_gate, lead, act->row, ea->end > 0 ? ea->end : 60, GetTickCount64(), 0);
+            g_rush_inOk = (int)(EaGateRand(&g_rush_gate.rnd) / 256u % 100u) < N3EvInside(c); g_rush_locked = !may; if (may) { row = (LONG64)ea->row; feint = !N3EvEach(c) && (int)(EaGateRand(&g_rush_gate.rnd) % 100u) < 35; }
+            const uint32_t rnd = EaGateRand(&g_rush_gate.rnd) >> 8; if (may && (int)(rnd % 100u) < N3EvInside(c)) g_rush_cut = N3EvCut(act, act->clock, rnd / 100u);
+            if (!may && c->recoveryPct != 100 && (g_rush_openMs = N3EvOpenMs(c, g_rush_ev.kind, rnd)) != 0) row = (LONG64)ea->row;
+            else if (!may && c->recoveryPct != 100 && ea->rec > ea->end && ea->end > 0 && N3EvTuneOf(c).pace > 100) { const N3EvTune t = N3EvTuneOf(c);   // the player wants him sooner where his whole recovery is the rule: so much less of it
+                g_rush_openMs = (int)((ea->rec - ea->end) * 100.0 / t.pace / ((g_rush_ev.pct > 0 ? g_rush_ev.pct : 100) * 0.0006)); row = (LONG64)ea->row; }
         }
         InterlockedExchange64(&g_rush_freeRow, row); InterlockedExchange(&g_rush_feint, feint);
     }
-    else if (N3EvWild(c) && c->recoveryPct != 100 && act->attack && !act->down && act->past <= 0 && N3CancelLate(&g_rush_cx, g_rush_locked, ea->frame, ea->end, GetTickCount64())) {
-        g_rush_locked = 0; InterlockedExchange64(&g_rush_freeRow, (LONG64)ea->row);
+    else if (N3EvLock(c) && c->recoveryPct != 100 && act->attack && !act->down && act->past <= 0 && !N3EvTuneOf(c).press && N3CancelLate(&g_rush_cx, g_rush_locked, ea->frame, ea->end, GetTickCount64())) {
+        g_rush_locked = 0; g_rush_openMs = 0; InterlockedExchange64(&g_rush_freeRow, (LONG64)ea->row); { const uint32_t rnd = EaGateRand(&g_rush_gate.rnd) >> 8; if ((int)(rnd % 100u) < N3EvInside(c)) g_rush_cut = N3EvCut(act, act->clock, rnd / 100u); }
         if (InterlockedIncrement(&g_rush_logs) <= 1500) Log("BOSS RUSH cancel: the wait is over in the middle of %X (frame %.0f, last blow %d), he may cancel its recovery", (unsigned)ea->id, (double)ea->frame, ea->end);
     }
     s_attack = act->attack && !act->down; s_id = ea->id; s_end = ea->end; s_rec = ea->rec; s_next = ea->next; if (ea->frame > s_clock) s_clock = ea->frame; (void)s_id;
@@ -767,20 +798,65 @@ static void RushBar(const N3RushCfg* c, const N3BeatAct* act, int actId, N3BeatM
         else if (now - w_still > 1500 && !w_said) { w_said = 1; if (InterlockedIncrement(&g_rush_logs) <= 1500) Log("BOSS RUSH bar: he stood still for 1.5 s (action %X, frame %.0f, asked %X, not come %d, waiting %d, own choice %d)", actId, b->frames, g_rush_bar.asked ? g_rush_bar.asked ^ RushMoveId(chr, 0) : 0, g_rush_bar.fails, g_rush_bar.waiting, b->keep == 0); }
     }
 }
+// ---- he presses, and his red attacks may be feints (rush_press.h) ----
+#define RUSH_REACH 350           /* cm: the player is in his reach */
+static N3Press g_rush_pr; static uint32_t g_rush_prChr;
+static int RushHitOf(int id) {   // frames to its first blow; 0 = not known, none, or no attack of the form he has now
+    const N3BeatMove* const m = N3BarMove(&g_rush_moves, RushMoveId(g_rush_prChr, id)); if (!m || (id >= 0x4E20 && id < 0x4E20 + RUSH_EMPTY_N && g_rush_empty[id - 0x4E20])) return 0;
+    return N3MotionKind(RushMotion((uint64_t)g_rush_holdState, id)) == N3MO_ATTACK ? m->hit > 0 ? m->hit : m->cross : 0; }
+static double RushHitIn(const N3BeatAct* act, const N3BeatMove* mv, double pct) {   // ms to the running attack's first blow
+    const N3RushEvent* const e = &g_rush_ev; const N3BeatAct w = N3EvWindows(e, act); double rate = 1.15; for (int i = 0; mv && i < 32; ++i) if (e->rateId[i] == mv->id) rate = e->rateOf[i];
+    if (e->idNow == (mv ? mv->id : 0) && e->clkMs > 120) rate = N3EvRate(e); return (w.ws[0] - act->clock) / (pct * 0.0006 * rate); }
+// Before the rhythm's step: a red attack that will be a feint has no slow motion in its wind-up.
+static void RushFeintBegin(const N3RushCfg* c, N3BeatAct* act, const EaAct* ea, const N3BeatMove* mv) {
+    static uint64_t s_row; N3Press* const p = &g_rush_pr; if (!p->rnd) p->rnd = (uint32_t)GetTickCount64() | 1;
+    if (act->row != s_row) { s_row = act->row; if (p->plan == 1) p->plan = -1;
+        if (ea->red && act->attack && act->nw > 0 && !act->noMid && N3BeatOn(c) && N3EvTuneOf(c).press && !g_rush_ev.broke) { const double ms = RushHitIn(act, mv, g_rush_ev.pct > 0 ? g_rush_ev.pct : 100);
+            if (N3FeintPlan(p, act->row, ms, g_n3evK.feint[g_rush_ev.hard & 1])) Log("BOSS RUSH red: %X will be a feint, after %.0f of %.0f ms", (unsigned)ea->id, p->at, ms); } }
+    if (p->plan == 1) act->noMid = 1; }
+static void RushPressTick(const N3RushCfg* c, const N3BeatAct* act, const EaAct* ea, int hp, uint64_t lead, uint32_t chr, uint64_t now) {
+    static uint64_t s_row, s_t; static int s_wishR; N3Press* const p = &g_rush_pr; N3RushEvent* const e = &g_rush_ev; const int dt = s_t && now > s_t ? now - s_t > 60 ? 60 : (int)(now - s_t) : 0; s_t = now;
+    const int fresh = act->row != s_row; s_row = act->row; if (fresh) { const int own = g_rush_forced != ea->id; g_rush_forced = -1; if (chr != g_rush_prChr) { p->n = 0; g_rush_prChr = chr; }
+        if (own && act->attack && act->nw > 0 && !g_rush_piece) g_rush_wish[(InterlockedIncrement(&g_rush_wishW) - 1) & 63] = ea->id; }
+    uint64_t c0 = 0, m0 = 0; const uint64_t me = PlayerChar(), state = RushState(lead); const int live = N3BeatOn(c) && N3EvTuneOf(c).press && hp > 0 && me && ActorHp(me, &c0, &m0) && c0, press = g_n3evK.press[e->hard & 1], cm = RushFar(lead);
+    if (!live || !cm) { InterlockedExchange(&g_rush_noStep, 0); s_wishR = g_rush_wishW; return; }
+    for (const int w = g_rush_wishW; s_wishR != w; ++s_wishR) if (w - s_wishR <= 64) N3PressWish(p, (int)g_rush_wish[s_wishR & 63], cm, now);
+    if (g_rush_forced >= 0 && now > p->did + 500) g_rush_forced = -1;        // it did not come
+    if (ea->red) N3PressRed(p, ea->id);
+    const int calm = !act->react && !act->down && !act->broke && !act->rising && !act->shared && !e->broke;
+    if (p->plan == 1 && p->row == act->row && act->attack) {
+        const double left = RushHitIn(act, act->attack ? N3BarMove(&g_rush_moves, RushMoveId(chr, ea->id)) : 0, N3EvNow(e));
+        if (N3FeintNow(p, left, dt, calm && !e->mid)) { const int id = N3PressPick(p, cm, ea->id, e->pct, 1, now, RushHitOf);
+            if (id && RushStartSoft(state, (uint32_t)id)) { N3FeintDone(p); g_rush_forced = id; e->hurt = 1; p->did = now;
+                Log("BOSS RUSH red feint: %X left at frame %.0f after %.0f ms, first blow at %d (%.0f ms before it), next %X, its blow in about %.0f ms (player %d cm away)", (unsigned)ea->id, act->clock, p->ran, act->ws[0], left, id, RushHitOf(id) / (e->pct * 0.0006), cm); return; }
+            p->plan = -1; Log("BOSS RUSH red: %X is no feint: no quick attack of his is known that fits (%d known, player %d cm away)", (unsigned)ea->id, p->n, cm); }
+        else if (p->plan == -1) Log("BOSS RUSH red: %X is no feint: too near to its blow", (unsigned)ea->id); }
+    InterlockedExchange(&g_rush_noStep, press > 0 && calm && cm <= RUSH_REACH && p->n >= 2);
+    int where = 0; if (calm && !e->mid && !e->armed && !e->gapTill && e->movesN > 1 && g_rush_forced < 0) {
+        if (act->attack) { const int last = act->nw > 0 ? act->we[act->nw - 1] : 0; where = last > 0 && act->clock > last + 1 && (act->from ? act->clock >= act->from : !e->tailOn) && (!act->link || (ea->rec > 0 && act->clock > ea->rec)); }
+        else where = ea->id == 2 || (ea->id >= 0x3FB && ea->id <= 0x3FD) || (ea->id >= 0x4E20 && N3MotionKind(ea->motion) == N3MO_MOVE) ? 2 : 0; }
+    if (!N3PressNow(p, press, where, dt, now)) return;
+    const int id = N3PressPick(p, cm, ea->id, e->pct, 0, now, RushHitOf); const double free = p->free; N3PressDid(p, now); if (!id || !RushStartSoft(state, (uint32_t)id)) return;
+    g_rush_forced = id; if (InterlockedIncrement(&g_rush_logs) <= 3000) Log("BOSS RUSH press: %X begun for him after %.0f ms (%s %X, player %d cm away)", id, free, where == 1 ? "in the recovery of" : "out of", (unsigned)ea->id, cm); }
 // ---- his speed in long events (rush_event.h), in the place of the song and the bar; those stay in the code, not used ----
 #define RUSH_EVENTS 1
 static N3RushEvent g_rush_ev; static struct { double fr[N3EV_N], ms[N3EV_N]; uint64_t frRow; double f0, t0; } g_rush_real;  // his own clock against the time, per event: the speed he really had
-static void RushEventLog(const char* why, int pct, int ms, int att, int gaps, int gapMs, int open, int busy, int kind) {
+static void RushEventLog(const char* why, int pct, int ms, int att, int gaps, int gapMs, int open, int busy, int kind, int moves, int cans, double free, double held) {
     const double r = g_rush_real.ms[kind] > 200 ? g_rush_real.fr[kind] / (g_rush_real.ms[kind] * 0.0006) : 0;
-    Log("BOSS RUSH event: %s over (%s): %d %% for %.1f s (the frame counter of his attacks: %.0f %%, some count faster by themselves); %d attacks = %.1f in 10 s, attacking %.0f %% of it, %d gaps = %.1f in 10 s, %d ms each, from his last blow to his next attack %d ms", N3EvName(kind), why, pct, ms / 1000.0, r, att, ms > 0 ? att * 10000.0 / ms : 0.0, ms > 0 ? 100.0 * busy / ms : 0.0, gaps, ms > 0 ? gaps * 10000.0 / ms : 0.0, gapMs, open);
+    Log("BOSS RUSH event: %s over (%s): %d %% for %.1f s (the frame counter of his attacks: %.0f %%, some count faster by themselves); %d attacks = %.1f in 10 s, attacking %.0f %% of it, %d gaps = %.1f in 10 s, %d ms each, from his last blow to his next attack %d ms; free to act %.1f s: %d blows begun = %.1f in 10 s of it, %d cancels, held in reactions %.0f %%", N3EvName(kind), why, pct, ms / 1000.0, r, att, ms > 0 ? att * 10000.0 / ms : 0.0, ms > 0 ? 100.0 * busy / ms : 0.0, gaps, ms > 0 ? gaps * 10000.0 / ms : 0.0, gapMs, open, free / 1000, moves, free > 0 ? moves * 10000.0 / free : 0.0, cans, free + held > 0 ? 100 * held / (free + held) : 0.0);
     g_rush_real.fr[kind] = g_rush_real.ms[kind] = 0;
+}
+static void RushGrooveLog(int len, int kept, int off, int tails, int extra) {
+    const LONG in = InterlockedExchange(&g_rush_inHits, 0), out = InterlockedExchange(&g_rush_outHits, 0), ki = InterlockedExchange(&g_rush_inKi, 0);
+    Log("BOSS RUSH groove over: slow motion of %d ms: %d openings on time, %d later, %d of them in his recovery, %d more in his combos; the player hit him %ld times in it (x%d.%02d, Ki %ld times), %ld times outside", len, kept, off, tails, extra, in, g_n3evK.reward / 100, g_n3evK.reward % 100, ki, out);
 }
 static void RushEventEnd(const char* why) {
     const N3RushEvent* e = &g_rush_ev; const double all = e->all > 0 ? e->all : 1; if (!e->inited || e->all < 1000) { memset(&g_rush_ev, 0, sizeof g_rush_ev); return; }
-    RushEventLog(why, e->pct, (int)(e->last - e->since), e->attacks, e->gaps, e->gaps ? e->gapSum / e->gaps : 0, e->openN ? e->openSum / e->openN : 0, (int)e->busy, e->kind);
-    Log("BOSS RUSH events (%s): %.0f s; normal %.0f %%, slower %.0f %%, faster %.0f %%, a lot faster %.0f %% of the time; events %d / %d / %d / %d; attacks in 10 s %.1f / %.1f / %.1f / %.1f; %d gaps = %.1f in 10 s, %d ms each",
+    RushEventLog(why, e->pct, (int)(e->last - e->since), e->attacks, e->gaps, e->gaps ? e->gapSum / e->gaps : 0, e->openN ? e->openSum / e->openN : 0, (int)e->busy, e->kind, e->moves, e->cans, e->free, e->heldMs);
+    if (e->len) RushGrooveLog(e->len, e->kept, e->off, e->tails, e->extra);
+    Log("BOSS RUSH events (%s): %.0f s; normal %.0f %%, slower %.0f %%, faster %.0f %%, a lot faster %.0f %% of the time; events %d / %d / %d / %d; attacks in 10 s %.1f / %.1f / %.1f / %.1f; %d gaps = %.1f in 10 s, %d ms each; free to act %.0f s, %d attacks with a blow = %.1f in 10 s of it, %d cancels = one in %.1f s, held in reactions %.0f s; gaps between two moves of a string %d, places left out: too narrow %d, a leap %d",
         why, e->all / 1000, 100 * e->ms[0] / all, 100 * e->ms[1] / all, 100 * e->ms[2] / all, 100 * e->ms[3] / all, e->n[0], e->n[1], e->n[2], e->n[3],
-        e->att[0] * 10000 / (e->ms[0] + 1), e->att[1] * 10000 / (e->ms[1] + 1), e->att[2] * 10000 / (e->ms[2] + 1), e->att[3] * 10000 / (e->ms[3] + 1), e->gapN, e->gapN * 10000 / all, e->gapN ? e->gapAll / e->gapN : 0);
+        e->att[0] * 10000 / (e->ms[0] + 1), e->att[1] * 10000 / (e->ms[1] + 1), e->att[2] * 10000 / (e->ms[2] + 1), e->att[3] * 10000 / (e->ms[3] + 1), e->gapN, e->gapN * 10000 / all, e->gapN ? e->gapAll / e->gapN : 0, e->all / 1000, e->movesN, e->movesN * 10000 / all, e->cansN, e->cansN ? all / 1000 / e->cansN : 0.0, e->heldAll / 1000, e->between, e->narrow, e->leaps);
     memset(&g_rush_ev, 0, sizeof g_rush_ev); memset(&g_rush_real, 0, sizeof g_rush_real);
 }
 static N3RushMark g_rush_mark;
@@ -803,25 +879,33 @@ static int RushNoMid(uint64_t actor, const EaAct* ea, const N3BeatAct* act) {
 }
 static int RushEvent(const N3RushCfg* c, const N3BeatAct* act, const EaAct* ea, N3BeatMove* mv, int hp, uint64_t lead, uint32_t chr, uint64_t now) {
     static uint64_t s_row; static int s_attack, s_link, s_end; static uint32_t s_id; N3RushBeat* const b = &g_rush_bt; N3RushEvent* const e = &g_rush_ev;
-    const int fresh = act->row != s_row, linked = fresh && ea->id == (int)InterlockedExchange(&g_rush_linkId, -1), piece = fresh && s_attack && act->attack && (s_link || linked);
+    const int fresh = act->row != s_row, linked = fresh && ea->id == (int)InterlockedExchange(&g_rush_linkId, -1), piece = fresh && s_attack && act->attack && (s_link || linked) && g_rush_forced != ea->id; if (fresh) g_rush_piece = piece;
     if (fresh && s_attack && (g_rush_ranData > 0 ? g_rush_ranClock < g_rush_ranData - 4 : 0) && !act->react && !act->down && InterlockedIncrement(&g_rush_logs) <= 1500)
         Log("BOSS RUSH event: %X left before its last blow, by his clock %.0f of %d, for %X (%s)", (unsigned)s_id, g_rush_ranClock, g_rush_ranData, (unsigned)ea->id, piece ? "his own string" : "his own choice");
     if (mv) mv->who = chr;
     // his clock against the time, inside one attack: the real speed
     if (act->attack && !e->mid && act->frame > 0 && act->row == g_rush_real.frRow && act->frame > g_rush_real.f0 && !act->react && !act->down) { g_rush_real.fr[e->kind] += act->frame - g_rush_real.f0; g_rush_real.ms[e->kind] += (double)now - g_rush_real.t0; }
     g_rush_real.frRow = act->row; g_rush_real.f0 = act->frame; g_rush_real.t0 = (double)now;
-    const int was = e->kind, brokeWas = e->broke, midWas = e->mid, played = N3EvStep(c, b, e, mv, act, piece, hp, now), pct = e->mid ? e->pct : played;
-    InterlockedExchange(&g_rush_midPct, played); InterlockedExchange64(&g_rush_midRow, e->mid ? (LONG64)ea->row : 0);
-    if (e->mid && !midWas && InterlockedIncrement(&g_rush_logs) <= 1500) Log("BOSS RUSH middle gap: %X after blow %d of %d, frame %.0f (its last hit frame %d, the next blow from %d), %d ms", (unsigned)ea->id, e->midBlow, act->nw, act->clock, act->we[e->midBlow - 1], act->ws[e->midBlow], e->gapMs);
+    if (g_rush_exit && !piece) { ++e->cans; ++e->cansN; }
+    const int gapWas = e->mid; const int press = N3EvTuneOf(c).press > 0;
+    if (g_tune_wait && !e->mid && (e->dipTo || !e->inited || now + 1500 < e->due || now > e->due + 4000) && CbTuneTake()) N3EvRetune(c, e);   // an opening is over: the next bar has the new numbers
+    if (press && act->attack && !act->react && !act->nw && !act->hit && !ea->end && act->clock > 15 && ea->id >= 0x4E20 && ea->id < 0x4E20 + RUSH_EMPTY_N) g_rush_empty[ea->id - 0x4E20] = 1;
+    const int was = e->kind, brokeWas = e->broke, midWas = e->mid, played = N3EvStep(c, b, e, mv, act, piece, hp, now), pct = e->mid ? press ? (int)(N3EvNow(e) + 0.5) : e->pct : played;
+    if (gapWas && !e->mid && g_rush_gapOn) g_rush_gapEnd = RushMs() + RUSH_GAP_TAIL; InterlockedExchange(&g_rush_gapOn, e->mid && N3EvTuneOf(c).press); if (e->broke || act->react) g_rush_gapEnd = 0;
+    InterlockedExchange(&g_rush_midPct, played); InterlockedExchange(&g_rush_wantBlow, press && N3EvWantsBlow(e, now)); InterlockedExchange64(&g_rush_midRow, e->mid ? (LONG64)ea->row : 0);
+    if (e->mid && !midWas && InterlockedIncrement(&g_rush_logs) <= 1500) Log("BOSS RUSH middle gap: %X after blow %d of %d, frame %.0f (its last hit frame %d, the next blow from %d), %d ms: down in %d, back to %d %% in %d (his clock x%.2f)%s", (unsigned)ea->id, e->midBlow, act->nw, act->clock, e->midBlow ? act->we[e->midBlow - 1] : 0, (int)e->midNext, e->gapMs, e->midIn, e->dip ? (int)(N3EvNow(e) * e->dipTop + 0.5) : e->pct, e->midOut, e->midRate, e->dip && e->dipLen < e->gapMs ? ", the rest is his recovery at normal speed" : "");
     if (midWas && !e->mid) {
-        const int bad = e->midWas && e->midMoved > 25; g_rush_midBad = bad ? g_rush_midBad + 1 : e->midWas > 0 ? 0 : g_rush_midBad;
-        if (InterlockedIncrement(&g_rush_logs) <= 1500 || bad) Log("BOSS RUSH middle gap over after %d ms: %s%s", e->midLast, e->midWas > 0 ? "he goes on" : e->midWas < 0 ? "the game moved him on by itself" : act->react || act->down ? "hit out of it" : "another action of his", g_rush_midBad >= 2 ? "; holding him does not work here, gaps only after his attacks from now on" : "");
-        if (e->midWas) Log("BOSS RUSH middle gap: his clock moved %.0f frames in it", e->midMoved); }
+        const int bad = e->midWas && e->midMoved > e->midWant * 1.6 + 2; g_rush_midBad = bad ? g_rush_midBad + 1 : e->midWas ? 0 : g_rush_midBad;
+        if (InterlockedIncrement(&g_rush_logs) <= 1500 || bad) Log("BOSS RUSH middle gap over after %d ms: %s%s", e->midLast, e->midWas ? "he goes on" : act->react || act->down ? "hit out of it" : "another action of his", g_rush_midBad >= 2 ? "; holding him does not work here, gaps only after his attacks from now on" : "");
+        if (e->midWas) Log("BOSS RUSH middle gap: his clock moved %.0f frames in it, %.0f thought", e->midMoved, e->midWant); }
     if (e->broke != brokeWas) Log("BOSS RUSH reaction: %s (action 0x%X, motion %d, Ki broken %d), %s", e->broke ? "he is out of the fight" : "he is up again", (unsigned)ea->id, ea->motion, act->down, e->broke ? "the speed event, the gap and the marks are dropped" : "a new speed event begins with his next move");
     InterlockedExchange(&g_rush_free, e->broke); g_rush_topRate = N3EvTopRate(c); g_rush_floor = e->floorAt > now ? RushMs() + (double)(e->floorAt - now) : 0;
     RushMark(c, act, piece, now);
-    if (e->began) { RushEventLog("next one", e->wasPct, e->wasMs, e->wasAtt, e->wasGaps, e->wasGapMs, e->wasOpen, e->wasBusy, was); Log("BOSS RUSH event: %s begins, %d %%, %.1f s (boss HP %d %%, action 0x%X)", N3EvName(e->kind), e->pct, (double)(e->until - e->since) / 1000, hp, (unsigned)ea->id); }
-    if (b->changed && InterlockedIncrement(&g_rush_logs) <= 1500) Log("BOSS RUSH attack: 0x%X in %s, %d %%, first blow %d, last %d, own recovery until %d, %d blows%s%s%s", (unsigned)ea->id, N3EvName(e->kind), pct, act->hit, act->end, act->rec, act->nw, N3EvMidPlace(act) ? " with room between them" : "", piece ? ", goes on with his string" : "", act->locked ? "" : ", may cancel its recovery");
+    if (e->began) { RushEventLog("next one", e->wasPct, e->wasMs, e->wasAtt, e->wasGaps, e->wasGapMs, e->wasOpen, e->wasBusy, was, e->wasMoves, e->wasCans, e->wasFree, e->wasHeld); Log("BOSS RUSH event: %s begins, %d %%, %.1f s (boss HP %d %%, action 0x%X)", N3EvName(e->kind), e->pct, (double)(e->until - e->since) / 1000, hp, (unsigned)ea->id);
+        if (e->wasLen) RushGrooveLog(e->wasLen, e->wasKept, e->wasOff, e->wasTails, e->wasExtra);
+        if (e->len) Log("BOSS RUSH groove: %s, slow motion of %d ms every %d ms", N3EvName(e->kind), e->len * N3EvTuneOf(c).gapLen / 100, g_n3evK.period[e->hard & 1][e->kind & 3]); }
+    if (b->changed && InterlockedIncrement(&g_rush_logs) <= 1500) { char wins[96]; int wl = 0; wins[0] = 0; for (int k = 0; k < act->nw && k < 6; ++k) wl += sprintf_s(wins + wl, sizeof wins - (size_t)wl, " %d-%d", act->ws[k], act->we[k]);
+        Log("BOSS RUSH attack: 0x%X in %s, %d %%, first blow %d, last %d, own recovery until %d, %d blows%s%s%s; hit frames%s", (unsigned)ea->id, N3EvName(e->kind), pct, act->hit, act->end, act->rec, act->nw, N3EvMidPlace(act) ? " with room between them" : "", piece ? ", goes on with his string" : "", !act->locked ? act->cut && act->cut < act->nw ? ", may cancel it inside" : ", may cancel its recovery" : act->from ? ", its opening is set" : "", wins); }
     if (fresh) { s_row = act->row; s_attack = act->attack && !act->down; s_link = act->link; s_id = (uint32_t)ea->id; } s_end = act->end; (void)s_end; g_rush_strung = s_attack && s_link;
     InterlockedExchange64(&g_rush_holdState, (LONG64)RushState(lead)); g_rush_holdChr = chr; g_rush_holdT = GetTickCount(); InterlockedExchange(&g_rush_holdAsked, -1); InterlockedExchange(&g_rush_holdOn, 0);
     InterlockedExchange(&g_rush_song, b->keep ? 1 : 0); InterlockedExchange(&g_rush_linkOk, N3BeatOn(c) ? e->linkOk : 1); InterlockedExchange(&g_rush_feint, 0);
@@ -863,8 +947,8 @@ static void RushTick(int live) {
         InterlockedExchange(&g_rush_ki, 100); memset(g_rush_kiAt, 0, sizeof g_rush_kiAt);
         if (!on && InterlockedExchange(&g_rush_acq, 0) && NIOH3_CORE_HAS_V4(g_core) && g_core->svc_release) g_core->svc_release(N3_COMBAT_SVC, "Combat.rush");
         InterlockedExchange(&g_rush_live, 0); InterlockedExchange(&g_rush_pct, 100); InterlockedExchange(&g_rush_kind, 0);
-        InterlockedExchange(&g_rush_toBoss, 100); InterlockedExchange(&g_rush_byBoss, 100);
-        InterlockedExchange64(&g_rush_lead, 0); InterlockedExchange64(&g_rush_struck, 0); InterlockedExchange(&g_rush_guard, 0); InterlockedExchange(&g_rush_slow, 0); g_rush_far = 0; InterlockedExchange64(&g_rush_midRow, 0);
+        InterlockedExchange(&g_rush_toBoss, 100); InterlockedExchange(&g_rush_byBoss, 100); InterlockedExchange(&g_rush_gapOn, 0); g_rush_gapEnd = 0;
+        InterlockedExchange64(&g_rush_lead, 0); InterlockedExchange64(&g_rush_struck, 0); InterlockedExchange(&g_rush_guard, 0); InterlockedExchange(&g_rush_slow, 0); g_rush_far = 0; InterlockedExchange64(&g_rush_midRow, 0); InterlockedExchange(&g_rush_wantBlow, 0); InterlockedExchange(&g_rush_tail, 0); InterlockedExchange(&g_rush_noStep, 0); g_rush_forced = -1; g_rush_pr.n = 0; g_rush_pr.plan = 0; if (g_tune_wait) CbTuneTake();
         InterlockedExchange(&g_rush_holdOn, 0); InterlockedExchange64(&g_rush_holdState, 0); InterlockedExchange(&g_rush_room, 0); memset(&g_rush_bar, 0, sizeof g_rush_bar); for (int i = 0; i < g_rush_moves.n; ++i) g_rush_moves.m[i].seen = 0;
         g_rush_press = 0; EaSetLead(-1, 0); RushCountdown(N3CD_FREE);
         N3BeatReset(&g_rush_bt, c.seed ^ (uint32_t)now);
@@ -886,9 +970,11 @@ static void RushTick(int live) {
     RushMovesFile(0);
     N3BeatMove* const mv = act.attack ? N3BeatMoveOf(&g_rush_moves, act.row, RushMoveId(leadChr, ea.id)) : 0; const int ranAt = (int)g_rush_mvAt; g_rush_ranClock = g_rush_mvClock; g_rush_ranData = g_rush_mvData;
     if (mv) RushMoves(&act, &ea, mv, now);
-    RushLock(&c, lead, &act, &ea); act.locked = g_rush_locked;
+    RushLock(&c, lead, &act, &ea); act.locked = g_rush_locked; g_rush_leaveCfg = &c; if (N3EvTuneOf(&c).press && act.attack && !act.nw && !act.react && act.hit > 0) { act.nw = 1; act.ws[0] = (short)act.hit; act.we[0] = (short)(act.end > act.ws[0] ? act.end : act.ws[0] + 6); }   // a blow the data does not show, as it was seen
+    RushMayLeave(&act, &ea); RushFeintBegin(&c, &act, &ea, mv);
     const int played = RUSH_EVENTS ? RushEvent(&c, &act, &ea, mv, hp, lead, leadChr, now) : N3BeatStep(&c, &g_rush_bt, now, hp, &act), pct = g_rush_bt.heldTill ? g_rush_bt.tempo : played;  // a held start is no speed of its own for the log and the bar
     if (g_rush_bt.ranOn && g_rush_bt.ranFrom) for (int i = 0; i < g_rush_moves.n; ++i) if (g_rush_moves.m[i].row == g_rush_bt.ranFrom) { N3BeatMove* const m = &g_rush_moves.m[i]; N3BeatMoveRan(m, ranAt); Log("BOSS RUSH beat: his string went on from action %X at frame %d (%d times; past it %d times)", m->id ^ (leadChr * 2654435761u), ranAt, m->runs, m->stays); }
+    RushPressTick(&c, &act, &ea, hp, lead, leadChr, now);
     InterlockedExchange64(&g_rush_lead, (LONG64)lead); InterlockedExchange(&g_rush_guard, N3BeatGuard(&g_rush_bt, now));
     InterlockedExchange(&g_rush_slow, RUSH_EVENTS ? g_rush_bt.evOn && (g_rush_bt.evKind == N3EV_SLOW || act.down) : N3BeatSlow(&g_rush_bt, act.down)); g_rush_far = (float)N3BeatFar(&g_rush_bt, hp);
     const int shown = g_rush_bt.shown;  // the colour comes a touch before the speed
@@ -899,17 +985,18 @@ static void RushTick(int live) {
     RushFeelTick(now, pct, &g_rush_bt, act.down || hp <= 0 || g_rush_bt.useTimed);
     RushKiTick(1, shown, pct);
     RushHpTick(&c, (DWORD)real);  // test11: real max HP (base-game x tier)
-    InterlockedExchange(&g_rush_toBoss, g_rhp.act && g_rhp.comp > 100 ? g_rhp.comp : 100); InterlockedExchange(&g_rush_byBoss, c.dmgPct);  // the player's hits never cut
+    InterlockedExchange(&g_rush_toBoss, g_rhp.act && g_rhp.comp > 0 ? g_rhp.comp : 100); InterlockedExchange(&g_rush_byBoss, c.dmgPct);  // the player's hits are only cut when the player set the boss's health over 100 %
     if (!g_rush_live) { for (int w = 0; w < 2; ++w) { g_rush_tally_n[w] = 0; g_rush_tally_raw[w] = 0; g_rush_tally_out[w] = 0; }
         InterlockedExchange(&g_rush_live, 1); Log("BOSS RUSH modifiers: live (boss HP %d %%, %ld rush boss(es), owner %s)", hp, g_ntg, g_rush_owner);
-        Log("BOSS RUSH player damage multiplier x%d.%02d (1.00 = untouched; above 1.00 only as arena level compensation, never a cut; Practice DamageDealtPct untouched); boss damage %d %% (%s)",
+        Log("BOSS RUSH player damage multiplier x%d.%02d (1.00 = untouched; above 1.00 as arena level compensation or for less boss health, below it only when boss health is set over 100 %%; Practice DamageDealtPct untouched); boss damage %d %% (%s)",
             (int)g_rush_toBoss / 100, (int)g_rush_toBoss % 100, c.dmgPct, c.dmgPct != 100 || g_cb_hp_state == 1 ? "hit hook on, player hits tallied every 30 s" : "no hit hook, nothing changes a hit");
     }
     if (g_rush_bt.inited && !g_rush_bt.useTimed) RushHoldInstall();
     InterlockedExchange(&g_rush_ki, c.kiPct);
-    if (c.kiPct != 100) { if (g_cb_ki_state != 1) CbKiInstall("Boss Rush boss Ki"); RushKiGive(c.kiPct); }
+    const int reward = N3EvTuneOf(&c).press > 0;
+    if ((c.kiPct != 100 || reward) && g_cb_ki_state != 1) CbKiInstall("Boss Rush boss Ki"); if (c.kiPct != 100) RushKiGive(c.kiPct);
     if (!N3RushSpeedStock(&c)) CbSpdInstall("Boss Rush speed events");
-    if ((c.dmgPct != 100 || g_rhp.comp > 100) && g_cb_hp_state != 1) CbHpInstall("Boss Rush damage / arena level compensation");
+    if ((c.dmgPct != 100 || (g_rhp.act && g_rhp.comp > 0 && g_rhp.comp != 100) || reward) && g_cb_hp_state != 1) CbHpInstall("Boss Rush damage / arena level compensation");
     static ULONGLONG s_tallyAt; if (!s_tallyAt || s_tallyAt > now + 30000) s_tallyAt = now + 30000;  // first tick / clock restarted
     if (now >= s_tallyAt) { s_tallyAt = now + 30000; RushTallyLog("last 30 s"); }  // test13: raw vs applied while the fight runs
     const N3RushBeat* bt = &g_rush_bt;

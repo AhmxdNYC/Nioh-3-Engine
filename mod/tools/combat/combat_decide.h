@@ -147,7 +147,7 @@ static int EaLinkRow(const uint8_t* row) { const unsigned n = EaU16(row, 0xE0); 
 // The boss's running action, read only (Boss Rush's beat): state = [[actor+0x3B0]+8], checked by state+0xE0 = the actor. 0 = not read.
 // end without a hit frame of its own (a blow made by a spawned object): the frame he can follow up from at the earliest, pct % of the row's decide frame.
 #define EA_WINS 12
-typedef struct EaAct { uint64_t row; int attack, hit, end, react, link, id; float frame; int rec, next, motion, nw, grab; short ws[EA_WINS], we[EA_WINS]; } EaAct;  // row 0 = no action; hit / end 0 = not known; frame = the action frame the hit rows run on (state+0x78); rec = the row's own decide frame, 0 = it has none
+typedef struct EaAct { uint64_t row; int attack, hit, end, react, link, id; float frame; int rec, next, motion, nw, grab, red; short ws[EA_WINS], we[EA_WINS]; } EaAct;  // row 0 = no action; hit / end 0 = not known; frame = the action frame the hit rows run on (state+0x78); rec = the row's own decide frame, 0 = it has none; red = the unblockable kind (GreatAttack)
 // The attack's blows one by one: from .. until frame of its timed damaging hitbox rows (as in EaHitEndFrame), sorted; rows that overlap or touch are one blow. More than fit: 0 = not known.
 // *grab: a timed row of the hit type FFFF (+0x14), a catch or a throw (auto_moves.h AmGrabs).
 static int EaHitWindows(const uint8_t* const* hb, int n, short* ws, short* we, int max, int* grab) {
@@ -179,7 +179,7 @@ static __attribute__((noinline)) int EaActRead(uint64_t actor, int pct, EaAct* o
         const uint8_t* row = (const uint8_t*)r;
         const int first = *(volatile uint16_t*)(act + 0x48), n = *(volatile uint16_t*)(act + 0x4A);
         const uint64_t arr = *(volatile uint64_t*)(act + 0x40);
-        x.id = EaU16(row, 0x0C); x.react = EaReactRow(row); x.attack = !x.react && EaAttackRow(row, (unsigned)n); x.link = EaLinkRow(row); x.next = EaU16(row, 0xE0); x.motion = EaU16(row, 0x20);
+        x.id = EaU16(row, 0x0C); x.react = EaReactRow(row); x.attack = !x.react && EaAttackRow(row, (unsigned)n); x.link = EaLinkRow(row); x.next = EaU16(row, 0xE0); x.motion = EaU16(row, 0x20); x.red = x.attack && (EaU16(row, 0x04) & 0x2000) != 0;
         if (x.attack && arr && n > 0 && n <= 512) {
             const uint8_t* const* hb = (const uint8_t* const*)(arr + (uint64_t)first * 8); const int e = EaHitEndFrame(hb, n);
             x.hit = EaHitFirstFrame(hb, n); x.end = e > 0 ? e : 0; x.nw = EaHitWindows(hb, n, x.ws, x.we, EA_WINS, &x.grab);
@@ -271,7 +271,8 @@ static int EaSetGate(int chance, int cdMs) {
 // The game looks at the frame only as it passes: allowed later, he plays the whole recovery (log of 2026-12-24 15:48:27). So a follow-up that shall come
 // late in an attack is told ahead: from = that frame, 0 = as early as it can.
 static volatile LONG g_ea_lead = -1, g_ea_from;
-static void EaSetLead(int lead, int from) { InterlockedExchange(&g_ea_from, from); InterlockedExchange(&g_ea_lead, from > 0 ? 1 : lead); }
+// 2 = he may leave it from that very frame on, though a later blow of it is still to come: a cancel right after a blow (rush_event.h N3EvCut).
+static void EaSetLead(int lead, int from) { InterlockedExchange(&g_ea_from, from); InterlockedExchange(&g_ea_lead, from > 0 ? (lead == 2 ? 2 : 1) : lead == 2 ? 1 : lead); }
 // The last frame at which the running attack `row` deals damage (EaHitEndFrame), -1 = not known.
 static __attribute__((noinline)) int EaHitEndSafe(uint64_t state, uint64_t row) {
     __try {
@@ -293,6 +294,7 @@ static int EaEarly(uint64_t state, uint64_t actor, uint64_t row, int stock, int 
     if (lead == 0) return 0;
     if (lead < 0 && EaGateOff(*(volatile int*)&g_ea_gate.chance, *(volatile int*)&g_ea_gate.cdMs)) return v;
     if (EaReactSafe(row)) return 0;                                      // a stagger plays as the game has it
+    if (lead == 2) { const int cut = (int)g_ea_from; return stock > 0 && cut > stock ? stock : cut; }
     const int end = EaHitEndSafe(state, row), at = lead == 1 && g_ea_from > v ? (int)g_ea_from : v, after = end > 0 && at <= end ? end + 1 : at;
     if (lead < 0 && !EaGateOk(actor, row, after, b)) return 0;
     return stock > 0 && after > stock ? stock : after;

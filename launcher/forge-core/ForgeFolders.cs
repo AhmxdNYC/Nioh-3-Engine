@@ -64,10 +64,10 @@ namespace Shrine {
                 game ? where.Engine : null, false);
             Add(list, GroupGame, "Mods", where.MissingMods != null
                 ? "The Mods folder named in Nioh3Engine.ini is not there: " + (ForgePath.FromGame(where.MissingMods) ?? where.MissingMods) + ". The game uses this one instead."
-                : "Gameplay mods (Boss Rush, Training, meters...). One subfolder per mod. To use another folder: [Paths] ModsFolder in Nioh3Engine.ini.", G("Mods"), false);
-            Add(list, GroupGame, "Performance", "Engine Fix performance modules. One subfolder per module.", G("Performance"), false);
-            Add(list, GroupGame, "Performance\\EngineFix", "Engine Fix: its DLL, Nioh3EngineFix.ini and log.", G(Path.Combine("Performance", "EngineFix")), false);
-            foreach (var m in ModCatalog.All.Where(m => m.Dir.StartsWith("Performance/", StringComparison.OrdinalIgnoreCase) && m.Name != "EngineFix"))
+                : ForgeNames.Say("modsFolder") + " To use another folder: [Paths] ModsFolder in Nioh3Engine.ini.", G("Mods"), false);
+            Add(list, GroupGame, "Performance", ForgeNames.Main.Shown + " performance modules. One subfolder per module.", G("Performance"), false);
+            Add(list, GroupGame, ForgeNames.Main.Dir.Replace('/', '\\'), ForgeNames.Main.Shown + ": its DLL, " + ForgeNames.Main.Stem + ".ini and log.", G(ForgeNames.Main.Dir.Replace('/', '\\')), false);
+            foreach (var m in ModCatalog.All.Where(m => m.Dir.StartsWith("Performance/", StringComparison.OrdinalIgnoreCase) && !ForgeNames.Main.Is(m.Name)))
                 Add(list, GroupGame, m.Dir.Replace('/', '\\'), m.DisplayName + ": its DLL, settings and log.", G(m.Dir.Replace('/', '\\')), false);
             Add(list, GroupGame, "UI", "UI and HUD modules.", G("UI"), false);
             Add(list, GroupGame, "Outfit mods (" + RdbSkins.SkinsFolder + ")", "Outfit and skin mods Mod Forge manages, one folder per outfit.", G(RdbSkins.SkinsFolder), false);
@@ -87,7 +87,7 @@ namespace Shrine {
             // Logs & crash reports
             if (game) foreach (var log in ScanFiles(root, "*.log"))
                 Add(list, GroupLogs, Path.GetFileName(log), LogDescription(root, log), log, true);
-            Add(list, GroupLogs, "Crash reports (Nioh3CrashReports)", "Crash records the game's Reports tool keeps. The crash texts are the Nioh3EngineFix-crash files beside this folder.", game ? CrashReportsDir(root) : null, false);
+            Add(list, GroupLogs, "Crash reports (Nioh3CrashReports)", "Crash records the game's Reports tool keeps. The crash texts are the " + ForgeNames.Main.Stem + "-crash files beside this folder.", game ? CrashReportsDir(root) : null, false);
             Add(list, GroupLogs, "Sent reports (Nioh3Reports)", "Copies of the bug reports sent from the in-game menu, and reports.log.", game ? EngineLayout.At(root, "Nioh3Reports") : null, false);
             string state = CrashGuard.StateDir(settingsPath);
             Add(list, GroupLogs, "Mod Forge crash logs", "Logs written when Mod Forge itself crashes.", Path.Combine(state, "crashes"), false);

@@ -103,7 +103,7 @@ void PauseDetect() {
 const char* OpenPageMod() {
     if (!g_open) return "";
     const int id = g_rematchPage ? g_hostTab : g_pages.page == pModPage ? kModTabFirst + g_modTab : -1, slot = HostedSlot(id), tab = id - kModTabFirst;
-    if (slot >= 0) return pageroute::kSlotTable[slot].mod;
+    if (slot >= 0) return pageroute::g_pageSlot[slot].mod.c_str();
     return tab >= 0 && tab < (int)modtabs::g_tabs.size() ? modtabs::g_tabs[(size_t)tab].m.name.c_str() : "";
 }
 // Once per picture, for overlay_rule.h: whose overlays stay on screen while the menu is open.
@@ -142,32 +142,17 @@ void RowLabel(int id, char* out, int cap) {
     else if (secs::IsRow(id)) { const N3SectionRow* r = secs::RowOf(id); snprintf(out, (size_t)cap, "%s", r ? r->label : "row"); }
     else if (id == kBackRow) snprintf(out, (size_t)cap, "Back");
     else if (id == kReportRow) snprintf(out, (size_t)cap, "Report");
-    else if (id == kRematchRow) snprintf(out, (size_t)cap, "One boss");
-    else if (id == kBossRunRow) snprintf(out, (size_t)cap, "A run");
-    else if (modehome::HomeOf(id) >= 0) snprintf(out, (size_t)cap, "%s", ModeGroupLabel(modehome::HomeOf(id)));
-    else if (id >= kModeFirst && id < kModeSwitchFirst) snprintf(out, (size_t)cap, "Open %s", modehome::kModes[id - kModeFirst].name);
-    else if (id >= kModeSwitchFirst && id < kModeSwitchFirst + kModeN) snprintf(out, (size_t)cap, "%s on / off", modehome::kModes[id - kModeSwitchFirst].name);
-    else if (id == kBossRushRow) snprintf(out, (size_t)cap, "Boss Rush");
-    else if (id == kCarnageRow) snprintf(out, (size_t)cap, "Carnage Select");
-    else if (id == kSavesTabRow) snprintf(out, (size_t)cap, "Saves");
-    else if (id == kHudLayoutTabRow) snprintf(out, (size_t)cap, "HUD layout");
-    else if (id == kFrameMeterTabRow) snprintf(out, (size_t)cap, "Frame Meter");
-    else if (id == kColorFiltersTabRow) snprintf(out, (size_t)cap, "Color Filter");
-    else if (id == kCamKiTabRow) snprintf(out, (size_t)cap, "Camera Customization");
-    else if (id == kPracticeRow) snprintf(out, (size_t)cap, "Boss Practice");
-    else if (id == kPlayerRow) snprintf(out, (size_t)cap, "Player");
-    else if (id == kQolTabRow) snprintf(out, (size_t)cap, "QoL Settings");
-    else if (id == kPtclTabRow) snprintf(out, (size_t)cap, "Particles");
-    else if (id == kHotkeysTabRow) snprintf(out, (size_t)cap, "Active Hotkeys");
-    else if (id == kOutfitsTabRow) snprintf(out, (size_t)cap, "Outfits");
-    else if (id == kOutfitBodyTabRow) snprintf(out, (size_t)cap, "Outfit Body");
+    else if (const int f = modehome::FoldIndex(id); f >= 0) snprintf(out, (size_t)cap, "%s: open or fold", modehome::FoldName(f).c_str());
+    else if (modehome::IndexIn(id, kModeFirst) >= 0) snprintf(out, (size_t)cap, "Open %s", modehome::At(id - kModeFirst).name.c_str());
+    else if (modehome::IndexIn(id, kModeSwitchFirst) >= 0) snprintf(out, (size_t)cap, "%s on / off", modehome::At(id - kModeSwitchFirst).name.c_str());
+    else if (modtabs::PageOfRow(id)) snprintf(out, (size_t)cap, "%s", TabName(id));
     else if (id >= kHotkeyRowFirst && id < kHotkeyRowFirst + kHotkeyRowMax) {
         const int idx = id - kHotkeyRowFirst;
         snprintf(out, (size_t)cap, "%s", idx < hotkeys::Count() ? hotkeys::g_entries[idx].action.c_str() : "hotkey");
     }
     else if (ResetRowOf(id) >= 0) snprintf(out, (size_t)cap, "%s", resetcalc::Text(ResetRowOf(id), N3RESET_LABEL));
     else if (id == kShareDataRow) snprintf(out, (size_t)cap, "Share data");
-    else if (id == kModsTabRow || (id >= kModTabFirst && id < kModTabFirst + kModTabMax)) snprintf(out, (size_t)cap, "%s", TabName(id));
+    else if ((id >= kModTabFirst && id < kModTabFirst + kModTabMax)) snprintf(out, (size_t)cap, "%s", TabName(id));
     else if (id >= kModsOnFirst && id < kModsOnFirst + kModsOnMax)
         snprintf(out, (size_t)cap, "%s", id - kModsOnFirst < (int)modtabs::g_names.size() ? modtabs::Disp(id - kModsOnFirst) : "mod");
     else if (IsCardRow(id)) snprintf(out, (size_t)cap, "%s", id - kModsCardFirst < (int)modtabs::g_mods.size() ? modtabs::g_mods[id - kModsCardFirst].card.c_str() : "card");
@@ -177,8 +162,7 @@ void RowLabel(int id, char* out, int cap) {
         snprintf(out, (size_t)cap, "%s", ok ? modtabs::g_tabs[g_modTab].m.rows[r].label.c_str() : "row");
     }
     else if (id == kModPageRow) { const N3PageProvider* p = ModTabProvider(g_modTab); snprintf(out, (size_t)cap, "%s", p && p->title ? p->title : "page"); }
-    else if (id == kPatchNotesRow) snprintf(out, (size_t)cap, "Patch notes");
-    else if (id >= kPatchRelFirst && id < kPatchRelFirst + patchnotes::kReleaseN) snprintf(out, (size_t)cap, "%s", patchnotes::kReleases[id - kPatchRelFirst].tag);
+    else if (id >= kPatchRelFirst && id < kPatchRelFirst + PatchReleaseCount()) snprintf(out, (size_t)cap, "%s", PatchReleases()[id - kPatchRelFirst].tag);
     else if (id >= kPatchLineFirst && id < kPatchLineFirst + kPatchLineMax) snprintf(out, (size_t)cap, "line %d", id - kPatchLineFirst + 1);
     else if (id >= kPageRow && id < kPageRow + pCount) snprintf(out, (size_t)cap, "%s", PageName(id - kPageRow));
     else snprintf(out, (size_t)cap, "row");
@@ -198,10 +182,10 @@ void ChangeLogged(int id, int dir) {
 void NoteSelection() {
     static int prev = -99999;
     static int host = 0;
-    const int nowHost = g_rematchPage ? (g_hostTab == kPlayerRow ? 3 : g_hostTab == kPracticeRow ? 2 : 1) : 0;
+    const int nowHost = g_rematchPage ? g_hostTab : 0;
     if (nowHost != host) {
         host = nowHost;
-        if (nowHost) inputlog::NoteMenu("page", nowHost == 3 ? "Player" : nowHost == 2 ? "Boss Practice" : g_hostTab == kRematchRow ? "One boss" : TabName(g_hostTab), "", "", "");
+        if (nowHost) inputlog::NoteMenu("page", TabName(g_hostTab), "", "", "");
     }
     if (!g_open) { prev = -99999; return; }
     if (g_sel == prev) return;
@@ -289,13 +273,13 @@ void OnPresentImpl() {
             (unsigned)hudhide::g_weaponsId, (unsigned)hudhide::g_weaponIconId, (unsigned)hudhide::g_soulCoresId);
     }
     const ULONGLONG t = Now();
-    // No hosted page on screen: Boss Rematch's provider is the home host (it may open its own page from the Return object). It is
+    // No hosted page on screen: the page with Home=1 is the home host (it may open its own page from the Return object). It is
     // attached here, so only after an actual usable Present.
     if (!g_rematchPage && !g_rematchAwait) ActivateHome();
     const bool rematchReady = RefreshRematchHost(t);
     if (HiddenPageWantsClose(g_open != 0, t) && g_open) Close("a page that is not on screen asked for it");
-    if (g_rematchPage && g_hostTab == kSavesTabRow && !HostedModLoaded(kSavesTabRow) && !(g_rematchView.flags & rmb::CloseRequested)) {
-        CloseRematchHostPage();  // the title screen is over: its tab is gone
+    if (const int hs = HostedSlot(g_hostTab); g_rematchPage && hs >= 0 && !pageroute::g_pageSlot[hs].when.empty() && !HostedModLoaded(g_hostTab) && !(g_rematchView.flags & rmb::CloseRequested)) {
+        CloseRematchHostPage();  // its time is over (When=): its tab is gone
         EnterFirstTab();
     }
     if (g_rematchPage && g_hostPendingAct) {  // a provider attached a moment ago: post its open once it has a snapshot
@@ -408,7 +392,7 @@ void OnPresentImpl() {
             const bool modTabPage = g_hostTab >= kModTabFirst && g_hostTab < kModTabFirst + kModTabMax && !OwnPageIsTab(g_hostTab - kModTabFirst);
             const bool closeReq = (g_rematchView.flags & rmb::CloseRequested) != 0;
             const int from = TabOf(g_hostTab);
-            const bool part = BossRushPart(g_hostTab);  // B at the first page of One boss / A run: Boss Rush's first page
+            const int part = g_hostTab;  // B at the first page of a part (In=): its tab's own page
             const int home = g_fromModeHome;  // B at the first page of a mode opened from a front page goes back there
             CloseRematchHostPage();
             if (modTabPage && !closeReq) {  // B on the mod's own page: back to its tab (pModPage)
@@ -422,13 +406,13 @@ void OnPresentImpl() {
                 if (ok) return;
             }
             if (!back) CloseRematchAction();
-            else if (!fromAddon && part && BackToBossRush(home)) {}
+            else if (!fromAddon && BackToTab(part, home)) {}
             else if (!fromAddon && home >= 0 && BackToModes(home)) {}
             else if (fromAddon || !g_cfg.layout) Close(fromAddon ? "B on the Return object page" : "B / Esc");
             return;
         }
         if (g_rematchAwait || !(g_rematchView.flags & rmb::Open)) {
-            if (pressed & N_BACK) { const bool fromAddon = g_rematchFromAddon; const int home = g_fromModeHome; const bool part = BossRushPart(g_hostTab); CloseRematchHostPage(); if (!fromAddon && ((part && BackToBossRush(home)) || (home >= 0 && BackToModes(home)))) return; if (fromAddon || !g_cfg.layout) Close("B / Esc"); }
+            if (pressed & N_BACK) { const bool fromAddon = g_rematchFromAddon; const int home = g_fromModeHome; const int part = g_hostTab; CloseRematchHostPage(); if (!fromAddon && (BackToTab(part, home) || (home >= 0 && BackToModes(home)))) return; if (fromAddon || !g_cfg.layout) Close("B / Esc"); }
             return;
         }
         // One normalized edge per frame; Back wins, then paging/navigation.
@@ -485,6 +469,8 @@ void OnPresentImpl() {
         else ChangeLogged(g_sel, d == 2 ? -1 : +1);
     }
     if ((pressed & N_OK) && !unseen) ChangeLogged(g_sel, 0);
+    if ((pressed & N_X) && !unseen && g_pages.page == pModsList && look::IsGroupRow(g_sel))
+        look::ToggleGroup(g_sel - kModsGroupFirst, 0);
     PollMouse(t, pressed == 0 && acts == 0);
     NoteSelection();
 }
@@ -538,7 +524,7 @@ static void CaptureRematchAction() {
     }
     if (!g_actPage[0]) {
         const char* tab = TabName(g_hostTab);
-        CopyMenuLabel(g_actPage, sizeof g_actPage, tab && tab[0] ? tab : "One boss");
+        CopyMenuLabel(g_actPage, sizeof g_actPage, tab);
     }
     for (uint32_t i = 0; i < HostRowCount(); ++i) {
         if (!HostRow(i).selected) continue;
@@ -592,6 +578,23 @@ static bool HandleMouse(float mx, float my, bool lClick, bool rClick, int wheelS
     if (!allowActions || (!lClick && !rClick && wheelSteps == 0)) return false;
     g_mouseHostSteps = 0;
     hostclick::Stop();
+    // Scroll wheel belongs to the open menu even if the cursor is outside the left-docked panel (e.g. centered in 3D view).
+    if (!rbox::g_on && wheelSteps != 0) {
+        if (InputTrusted(1, 0, true)) ModalityToKey(0, true);
+        if (g_rematchPage) {
+            if (!g_rematchAwait && (g_rematchView.flags & rmb::Open)) {
+                PostRematchNav(wheelSteps > 0 ? rmb::Up : rmb::Down);
+                if (wheelSteps > 1) g_mouseHostSteps = -(std::min(wheelSteps - 1, 4));
+                else if (wheelSteps < -1) g_mouseHostSteps = std::min(-wheelSteps - 1, 4);
+            }
+        } else {
+            const int dir = wheelSteps > 0 ? -1 : 1;
+            const int steps = std::min(std::abs(wheelSteps), 5);
+            for (int s = 0; s < steps; ++s) Move(dir);
+            NoteSelection();
+        }
+        return true;
+    }
     if (!inPanel) return false;
     if (rbox::g_on) {  // the Report box: only its buttons and keys
         if (!lClick || hit < 0) return false;
@@ -610,24 +613,15 @@ static bool HandleMouse(float mx, float my, bool lClick, bool rClick, int wheelS
         return true;
     }
     if (InputTrusted(1, 0, true)) ModalityToKey(0, true);
-    if (wheelSteps != 0) {
-        if (g_rematchPage) {
-            if (!g_rematchAwait && (g_rematchView.flags & rmb::Open)) {
-                PostRematchNav(wheelSteps > 0 ? rmb::Up : rmb::Down);
-                if (wheelSteps > 1) g_mouseHostSteps = -(std::min(wheelSteps - 1, 4));
-                else if (wheelSteps < -1) g_mouseHostSteps = std::min(-wheelSteps - 1, 4);
-            }
-        } else {
-            const int dir = wheelSteps > 0 ? -1 : 1;
-            const int steps = std::min(std::abs(wheelSteps), 5);
-            for (int s = 0; s < steps; ++s) Move(dir);
-            NoteSelection();
-        }
-        return true;
-    }
     if (rClick) {
         if (hit >= 0) {
             const HitRect& r = g_hits[hit];
+            if (r.kind == kHitFlatRow && g_pages.page == pModsList && look::IsGroupRow(r.id)) {
+                g_sel = r.id;
+                look::ToggleGroup(r.id - kModsGroupFirst, 0);
+                NoteSelection();
+                return true;
+            }
             if (r.kind == kHitFlatRow && r.stepper) {
                 g_sel = r.id;
                 ChangeLogged(r.id, -1);
@@ -656,6 +650,12 @@ static bool HandleMouse(float mx, float my, bool lClick, bool rClick, int wheelS
             const bool up = my < r.y + r.h * 0.5f;
             if (!g_rematchPage) { MovePage(up ? -1 : 1); NoteSelection(); }
             else if (!g_rematchAwait && (g_rematchView.flags & rmb::Open)) PostRematchNav(up ? rmb::PageUp : rmb::PageDown);
+            return true;
+        }
+        case kHitGroupSw: {
+            g_sel = r.id;
+            if (g_pages.page == pModsList && look::IsGroupRow(r.id)) look::ToggleGroup(r.id - kModsGroupFirst, 0);
+            NoteSelection();
             return true;
         }
         case kHitFlatRow: {

@@ -27,6 +27,7 @@ static BOOL FakeIconic(HWND) { return g_canPress ? FALSE : TRUE; }
 #include "../../common/player_style_calc.h"
 #include "../rl_show_draw.h"
 #include "../rl_moves_draw.h"
+#include "../rl_learn_show_calc.h"
 #include "rl_art_rows.h"
 static char g_dir[MAX_PATH] = "";  // the records and the settings of a test go into a folder of its own
 #ifdef WITH_OTHERS  // mod/tests/contracts: the Combat tool's own rules
@@ -231,7 +232,17 @@ static int g_refs = 0;
 static int CrAcquire(const char*, const char*) { return ++g_refs; }
 static int CrRelease(const char*, const char*) { return --g_refs; }
 static int g_help = 0;  // Training: infinite health
-static int64_t CrGet(const char* key, int64_t def) { return !strcmp(key, N3_ASSIST_BEAT) ? g_help ? (int64_t)g_now : def : !strcmp(key, N3_ASSIST_CANT_DIE) && g_help ? 1 : def; }
+static int32_t BsAssistFresh() { return g_help ? 1 : 0; }
+static int32_t BsAssistGet(N3BossAssist* out) {
+    if (!g_help || !out || out->size < 12) return 0;
+    N3BossAssist a; a.size = sizeof a; a.cant_die = 1; a.freeze = -1;
+    for (int i = 0; i < N3_BOSSES_ASSIST_PS_MAX; ++i) a.ps[i] = -1;
+    const uint32_t want = out->size;
+    memcpy(out, &a, want < sizeof a ? want : sizeof a);
+    out->size = want;
+    return 1;
+}
+static int64_t CrGet(const char*, int64_t def) { return def; }
 static int MsNo() { return 0; }
 static void WorldTools() {
     ToolsReset();
@@ -240,6 +251,7 @@ static void WorldTools() {
     g_summonT.hdr = {sizeof g_summonT, N3_SUMMON_VERSION}; g_summonT.caps = N3_SUMMON_CAP_SPAWN | N3_SUMMON_CAP_ENEMY; g_summonT.spawn = SvSpawn; g_summonT.despawn = SvDespawn; g_summonT.despawn_owner = SvDespawnOwner; g_summonT.last_why = SvWhy;
     g_summonT.caps |= N3_SUMMON_CAP_KNOWS; g_summonT.enemy_preload = SvLoad; g_summonT.enemy_queue = SvQueue; g_summonT.enemy_info = SvInfo; g_summonT.enemy_remove = SvRemove; g_summonT.enemy_group_remove = SvGroupRemove;
     g_bossesT.hdr = {sizeof g_bossesT, N3_BOSSES_VERSION}; g_bossesT.slot_info = BsSlot; g_bossesT.bar_show = BsBar; g_bossesT.counter = BsCounter; g_bossesT.hp_set = BsHpSet;
+    g_bossesT.assist_fresh = BsAssistFresh; g_bossesT.assist_get = BsAssistGet;
     g_coreT.svc_acquire = CrAcquire; g_coreT.svc_release = CrRelease; g_coreT.ctx_get = CrGet;
     g_menuT.menu_open = MsNo; g_menuT.overlay_hide = MsNo;
 }

@@ -104,6 +104,9 @@ void FormCoreReset();
 bool SoulCoreForms(bool* hooked);
 const char* SoulCoreFormsWhy();  // why no soul core can transform (short, for a row); nullptr = they can
 bool SoulCoreFormsSet(int dir, bool* formUp);
+bool SecondPressOn();  // [SecondPress] On
+void SecondPressSet(bool on);
+int SecondPressTest(int mode, bool allowed, char* out, size_t cap);  // the check over all cores: one use, 0 no press, 1 Samurai, 2 Ninja
 int FormCoreChrOf(const uint16_t* items, int n, uint32_t* chr);
 int FormCoreSeen(uint32_t* ids, int* dirs, int max);
 bool FormCoreTransforms(uint32_t id);

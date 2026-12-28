@@ -176,9 +176,7 @@ namespace Shrine {
                         Detail = "No dinput8.dll / winmm.dll / version.dll found next to Nioh3.exe."
                     });
                 } else if (!hasRealUal && nonUalDinput != null && hasAnyAsi) {
-                    string hint = File.Exists(EngineLayout.At(root, "cancel.ini")) ? "Cancel Mod"
-                        : File.Exists(EngineLayout.At(root, "nioh3fps.ini")) ? "nioh3fps"
-                        : "a standalone proxy mod";
+                    string hint = ClashReport.ProxyHint(root);
                     report.Items.Add(new HealthCheckItem {
                         Severity = HealthSeverity.Error, Title = "dinput8.dll is not Ultimate ASI Loader",
                         Detail = "dinput8.dll appears to be " + hint + ", so .asi mods cannot load. Re-run Nioh3-Setup.exe or install an update — it will automatically preserve " + hint + " as an .asi."
@@ -347,7 +345,7 @@ namespace Shrine {
 
             var filesToPack = new List<string>();
             // Root logs & INIs (including activity log & latest Mod Forge crash report)
-            foreach (string pat in new[] { "shrine-activity.log", "shrine-activity.log.old", "shrine-crash-*.log", "Nioh3*.log", "Nioh3*.ini", "Nioh3*.skipped.txt", "OptiScaler.ini", "OptiScaler.log", "ReShade.ini", "nioh3fps.ini", "SHA256SUMS.txt" }) {
+            foreach (string pat in new[] { "shrine-activity.log", "shrine-activity.log.old", "shrine-crash-*.log", "Nioh3*.log", "Nioh3*.ini", "Nioh3*.skipped.txt", "SHA256SUMS.txt" }.Concat(ForgeNames.Texts("reportFiles"))) {
                 foreach (string f in EngineLayout.TopFiles(root, pat)) AddSafeFile(filesToPack, f);
             }
             // Layout-2 logs & INIs
@@ -468,7 +466,7 @@ namespace Shrine {
         static List<string> FindCrashFiles(string root) {
             var list = new List<string>();
             try {
-                foreach (string f in EngineLayout.TopFiles(root, "Nioh3EngineFix-crash-*.txt")) AddSafeFile(list, f);
+                foreach (string f in EngineLayout.TopFiles(root, ForgeNames.Main.Stem + "-crash-*.txt")) AddSafeFile(list, f);
                 string crashDir = EngineLayout.At(root, "Nioh3CrashReports");
                 if (Directory.Exists(crashDir) && !AtomicIo.IsLink(crashDir))
                     foreach (string f in ForgePath.Files(crashDir, "*.txt")) AddSafeFile(list, f);
@@ -558,20 +556,20 @@ namespace Shrine {
             if (string.IsNullOrEmpty(root) || !Directory.Exists(root))
                 throw new IOException("Choose the game folder first.");
 
-            // EngineFix writes beside its module: Performance\EngineFix\ (layout 2) or the game root (layout 1)
-            string efDir = EngineLayout.At(root, "Performance", "EngineFix");
+            // The main mod writes beside its DLL (layout 2) or into the game root (layout 1)
+            string main = ForgeNames.Main.Stem, efDir = EngineLayout.At(root, ForgeNames.Main.Dir);
             Func<string, string> efFile = n => {
                 string l2 = Path.Combine(efDir, n);
                 return File.Exists(l2) && !AtomicIo.IsLink(l2) ? l2 : EngineLayout.At(root, n);
             };
-            string efPath = efFile("Nioh3EngineFix.log");
+            string efPath = efFile(main + ".log");
             string efLog = ReadFileBounded(efPath, 75000);
             string efVer = UpdateChecker.ForgeAppVersion;
-            var vm = Regex.Match(efLog, @"Nioh3EngineFix\s+(\d+\.\d+\.\d+)");
+            var vm = Regex.Match(efLog, Regex.Escape(main) + @"\s+(\d+\.\d+\.\d+)");
             if (vm.Success) efVer = vm.Groups[1].Value;
 
-            string hbLog = ReadFileBounded(EngineLayout.At(root, "Nioh3EngineFix-heartbeat.txt"), 25000);
-            string crashLatest = ReadFileBounded(EngineLayout.At(root, "Nioh3EngineFix-crash-latest.txt"), 18000);
+            string hbLog = ReadFileBounded(EngineLayout.At(root, main + "-heartbeat.txt"), 25000);
+            string crashLatest = ReadFileBounded(EngineLayout.At(root, main + "-crash-latest.txt"), 18000);
             string ownInis = OwnInisActive(root);
             // every other mod log (2.0.28: each side mod has its own Nioh3<Mod>.log, in the root or Mods\<mod>\), newest first
             var modLogs = new List<Tuple<string, string>>();
@@ -621,7 +619,7 @@ namespace Shrine {
             }
             sb.Line();
             sb.Append(ownInis);  // before the logs: a report that is too long loses its end
-            sb.Line("-- Nioh3EngineFix-heartbeat.txt --");
+            sb.Line("-- " + main + "-heartbeat.txt --");
             sb.Line(hbLog);
             sb.Line();
             sb.Line("-- " + LaunchTracker.RelTo(root, efPath) + " --");
@@ -632,7 +630,7 @@ namespace Shrine {
                 sb.Line(ml.Item2);
                 sb.Line();
             }
-            sb.Line("-- Nioh3EngineFix-crash-latest.txt --");
+            sb.Line("-- " + main + "-crash-latest.txt --");
             sb.Line(crashLatest);
 
             string snapshot = ScrubSensitiveText(sb.ToString());
@@ -677,7 +675,7 @@ namespace Shrine {
 
         // The settings in force of every module of ours (never another author's), without comments and secrets.
         internal static string OwnInisActive(string root) {
-            var files = ModCatalog.Shipped.OrderBy(m => m.Name == "EngineFix" ? 0 : 1).Select(m => m.Dir).Concat(new[] { ModCatalog.MenuDir })
+            var files = ModCatalog.Shipped.OrderBy(m => ForgeNames.Main.Is(m.Name) ? 0 : 1).Select(m => m.Dir).Concat(new[] { ModCatalog.MenuDir })
                 .Distinct(StringComparer.OrdinalIgnoreCase).Select(d => EngineLayout.At(root, d))
                 .Where(d => Directory.Exists(d) && !AtomicIo.IsLink(d)).SelectMany(d => ForgePath.Files(d, "Nioh3*.ini").OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
                 .Concat(EngineLayout.TopFiles(root, "Nioh3*.ini").Where(f => ModCatalog.DirOfStem(Path.GetFileNameWithoutExtension(f)) != null));

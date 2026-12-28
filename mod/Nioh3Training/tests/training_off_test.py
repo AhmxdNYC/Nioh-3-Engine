@@ -35,7 +35,7 @@ static int PhSession(void) { return g_session; }
 static int CdOnlineRead(void) { return g_online; }
 static void PlayerHazardRecoverTick(void) { ++g_recover; }
 static int PhDamageEntryInstall(void) { return 1; }
-static void PhJudgeWant(void) {}
+static int g_judge; static void PhJudgeWant(void) { ++g_judge; }
 static volatile LONG g_hpdmg_hooked; static int HpDmgHookInstall(const char* w) { (void)w; return g_hpdmg_hooked = 1; }
 static int PlayerHp(uint64_t* c, uint64_t* m) { ++g_reads; *c = g_hp; *m = 1000; return 1; }
 static void PlayerRefill(uint64_t c, uint64_t m) { (void)c; ++g_refills; g_hp = m; }
@@ -67,6 +67,7 @@ code += '\nstatic struct { int beaten, lost; } g_tr; static int TrNoDeath(void) 
 code += 'static int RoundDecides(void) { uint64_t c = 0, m = 0; ' + decide + ' return ph; }\n'
 code += r'''
 static void PstKiHookInstall(void) {}
+
 static void Bv(int n) { while (n--) { g_clock += 50; BvTick(); } }
 int main(void) {
     // the player: refilled while on, nothing read or written while off, the damage hooks see "no mode"; the saved choice stays
@@ -88,6 +89,15 @@ int main(void) {
     InterlockedOr(&g_bv_req[0], BV_REQ_HP1); Bv(2); assert(BHP == 300 && !g_bv_req[0]);  // asked while off: dropped, not kept for later
     assert(g_bv[0].infHp && g_bv[0].infKi);
     g_flag = 1; Bv(60); assert(BHP == 1000 && BKI == 100.f && g_bv_live[0].live);
+    // the boss of a run with infinite health (g_bv_run): never under half when the game looks at a hit, filled up again after it, his Ki his own; off = he dies
+    g_bv[0].infHp = g_bv[0].infKi = 0; g_bv_run = 1; BKI = 0.f; Bv(1); assert(g_judge && BHP == 1000);
+    const uint64_t hp = (uint64_t)g_st + 0x38;
+    for (int i = 0; i < 500; ++i) { const int raw = 90 + i * 7, d = BvRunJudge(hp, raw); assert(d > 0 && d <= raw && (uint64_t)d < BHP); BHP -= BvHpDmgFloor(hp, d); assert(BHP >= 500); if (i % 3 == 0) Bv(1); }
+    BHP = 600; Bv(60); assert(BHP == 1000 && BKI == 0.f);          // a Ki break or a grapple stays as it is
+    assert(BvHpDmgFloor(hp, 5000) == 950);                          // "Your damage" on top of a big hit: he keeps some
+    assert(BvRunJudge(hp + 8, 77) == 77);                           // somebody else
+    BHP = 1; Bv(60); assert(BHP == 1 && BvRunJudge(hp, 90) == 90 && BvHpDmgFloor(hp, 90) == 90);  // he waits for his final blow already: it kills him
+    BHP = 400; g_bv_run = 0; Bv(60); assert(BHP == 400 && BvRunJudge(hp, 900) == 900 && BvHpDmgFloor(hp, 900) == 900);
     puts("PASS: Training off stops infinite health, for the player and for bosses");
     return 0;
 }

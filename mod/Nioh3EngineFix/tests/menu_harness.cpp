@@ -1,6 +1,13 @@
 #define _CRT_SECURE_NO_WARNINGS
 // Exercise the real menu.cpp model and input feed; no game, graphics, hooks or files.
 #include "menu.cpp"
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include "../../shared/abi/saves_abi.h"
+namespace menu {
+#include "menu_our_pages.h"
+}
 #include "ef_rows_up.h"
 #include "menu_places.h"
 #include "fake_gamestate.h"
@@ -137,12 +144,12 @@ void There(bool tab = false) {  // published and the menu's home host; tab: Boss
     ok = ok && CoreApi()->svc_publish("page.BossRush.Match", N3PAGES_VERSION, &provider, (uint32_t)sizeof provider, "BossRush") == 1;
     if (tab) ownTab = true, ok = ok && CoreApi()->svc_publish("page.BossRush.Home", N3PAGES_VERSION, &provider, (uint32_t)sizeof provider, "BossRush") == 1;
     menu::ActivateHome();
-    if (!ok || menu::g_activeHost != menu::kHomeHost || menu::g_rematchSession != 7) { puts("FAIL: page.BossRush.Match did not attach"); exit(1); }
+    if (!ok || menu::g_activeHost != kHomeHost || menu::g_rematchSession != 7) { puts("FAIL: page.BossRush.Match did not attach"); exit(1); }
 }
 void Gone() {  // Boss Rush not there
     for (const char* s : {"page.BossRush.Match", "page.BossRush.Home"}) if (Core() && (ownTab || strstr(s, "Match"))) reinterpret_cast<void (*)(const char*)>(GetProcAddress(Core(), "fake_core_unpublish"))(s);
     ownTab = false;
-    menu::g_prov[menu::kHomeHost] = {}; menu::UseHost(-1);
+    menu::g_prov[kHomeHost] = {}; menu::UseHost(-1);
 }
 void Complete(bool open) { ++view.generation; view.flags = mb::HostedReady | (open ? mb::Open : 0u); view.workerTickMs=GetTickCount64(); }
 }
@@ -767,6 +774,14 @@ int main() {
         CHECK(take(WM_SYSKEYDOWN, VK_F10, PM_NOREMOVE) == WM_SYSKEYDOWN);  // only looked at: stays
         CHECK(take(WM_KEYDOWN, 'P', PM_REMOVE) == WM_KEYDOWN);
         CHECK(take(WM_MOUSEMOVE, 0, PM_REMOVE) == WM_MOUSEMOVE);
+        // Mouse wheel and in-panel clicks must reach SwallowMessage through HkPeekMessageA while menu is open
+        g_open = 1; g_mouseWheel = 0; g_wmWheelSeen = 0; g_wmWheelRem = 0; g_mouseCursorInPanel = 1;
+        CHECK(take(WM_MOUSEWHEEL, MAKEWPARAM(0, -WHEEL_DELTA), PM_REMOVE) == WM_NULL && g_mouseWheel == -1 && g_wmWheelSeen == 1);
+        CHECK(take(WM_MOUSEWHEEL, MAKEWPARAM(0, WHEEL_DELTA * 2), PM_REMOVE) == WM_NULL && g_mouseWheel == 1);
+        CHECK(take(WM_LBUTTONDOWN, 0, PM_REMOVE) == WM_NULL);
+        g_mouseCursorInPanel = 0;
+        CHECK(take(WM_LBUTTONDOWN, 0, PM_REMOVE) == WM_LBUTTONDOWN);  // clicks outside panel still reach the game
+        g_open = 0; g_mouseWheel = 0; g_wmWheelSeen = 0; g_wmWheelRem = 0;
         g_disabled = 1; CHECK(take(WM_SYSKEYDOWN, VK_F10, PM_REMOVE) == WM_SYSKEYDOWN);  // menu off: Windows gets its key back
         void* ours = nullptr;
         CHECK(SwapPointer(FindImportSlot(g_host.base, "user32", "PeekMessageA"), (void*)g_peekOrig, &ours) && ours == (void*)&HkPeekMessageA);
@@ -780,8 +795,8 @@ int main() {
     // The 120 fps rows (Boss Ki fix, approach speed, Full 120 fps) are Frame Pacing's: not loaded here = no such row on any page.
     // menu_tabbar_test has them in place with its section; their texts: mod/framepacing/tests/fp_rows_test.cpp.
     for (int i = 0; i < places::kRowN; ++i)
-        if (places::OwnedBy(kSettingRow + i, "FramePacing"))
-            CHECK(!has(pAdvanced, kSettingRow + i) && !has(pSettings, kSettingRow + i));
+        if (const int id = places::IdForIdx(i); places::OwnedBy(id, "FramePacing"))
+            CHECK(!has(pAdvanced, id) && !has(pSettings, id));
     CHECK(has(pAdvanced, kF1) && !has(pAdvanced, kFps));
     for (int p : {pSettings, pAdvanced}) if (tabPage(p)) return 1;
     // navigation: Move wraps over the tab page's own rows; Report row writes a snapshot via crashreport
@@ -921,10 +936,10 @@ int main() {
           rows[4] == kBossRushRow && rows[5] == kModsTabRow && rows[6] == kMenuLayoutTabRow &&
           rows[7] == kReportTabRow && rows[8] == kHotkeysTabRow && rows[9] == kPatchNotesRow);
     for (int i = 0; i < bossN; ++i) CHECK(rows[i] != kPracticeRow && rows[i] != kPlayerRow);
-    {   // ...and the tab strip gets a "Bosses" pack: the front page and that one sub-tab
+    {   // ...and the tab strip gets a "Modes" pack: the front page and that one sub-tab
         PackTab packs[kMaxPacks]; const int pn = BuildPackTabs(packs, kMaxPacks); int combat = -1, hostedSeen = 0;
-        for (int i = 0; i < pn; ++i) { if (packs[i].label == "Bosses") combat = i; for (int j = 0; j < packs[i].subCount; ++j) hostedSeen += IsHostedRow(packs[i].subs[j]); }
-        CHECK(combat >= 0 && packs[combat].subCount == 2 && packs[combat].subs[0] == kModeHomeFirst && packs[combat].subs[1] == kBossRushRow && hostedSeen == 1);
+        for (int i = 0; i < pn; ++i) { if (packs[i].label == "Modes") combat = i; for (int j = 0; j < packs[i].subCount; ++j) hostedSeen += IsHostedRow(packs[i].subs[j]); }
+        CHECK(combat >= 0 && packs[combat].subCount == 1 && packs[combat].subs[0] == kBossRushRow && hostedSeen == 1);
     }
     host_fixture::Gone();
     g_page = 0;
@@ -1020,8 +1035,8 @@ int main() {
     // here, so it is not shown.
     int seen[places::kRowN] = {}, foreign = 0;
     for (int i = 0; i < places::kRowN; ++i)
-        if (places::OwnedBy(kSettingRow + i, "Menu")) places::Own(kSettingRow + i) = {places::DefOf(kSettingRow + i)->initial, false};
-    for (int group = 0; group < catplace::kGroupN; ++group) {
+        if (const int id = places::IdForIdx(i); places::OwnedBy(id, "Menu")) places::Own(id) = {places::DefOf(id)->initial, false};
+    for (int group = 0; group < modtabs::CfgGroupCount(); ++group) {
         g_pages.page = pCfgFirst + group;
         n = PageRows(rows, true);
         for (int i = 0; i < n; ++i)  // the three sliders of a colour: only while it is open, right under it
@@ -1036,21 +1051,21 @@ int main() {
             }
         bool resets = false;
         for (int i = 0; i < places::kRowN; ++i) {
-            const int id = kSettingRow + i;
+            const int id = places::IdForIdx(i);
             resets |= places::At(id).group == group && (places::OwnedBy(id, "Menu") || places::OwnedBy(id, "EngineFix")) && places::DefOf(id)->kind != setting_ui::Kind::Manual;
         }
         if (resets) CHECK(n > 2 && rows[n - 3] == kSave && rows[n - 2] == kResetPageRow && rows[n - 1] == kBackRow);
         else CHECK(n > 1 && rows[n - 2] == kSave && rows[n - 1] == kBackRow);  // nothing of theirs to reset
         for (int i = 0; i < n; ++i) {
-            const int id = InPlace(rows[i]);
-            if (!places::Is(id)) continue;
-            ++seen[id - kSettingRow];
-            foreign += secs::IsRow(rows[i]) != places::OwnedBy(id, "EngineFix");
+            const int idx = places::IndexOfId(rows[i]);
+            if (idx < 0) continue;
+            ++seen[idx];
+            foreign += secs::IsRow(rows[i]) != places::OwnedBy(rows[i], "EngineFix");
         }
     }
     CHECK(!foreign);  // Engine Fix's rows come from its section, the menu's from the menu
     for (int i = 0; i < places::kRowN; ++i) {
-        const int id = kSettingRow + i;
+        const int id = places::IdForIdx(i);
         CHECK(seen[i] == (places::OwnedBy(id, "Menu") || places::OwnedBy(id, "EngineFix") ? 1 : 0));
         const setting_ui::Def* def = places::DefOf(id);
         CHECK(def && def->label[0]);  // its owner has the texts

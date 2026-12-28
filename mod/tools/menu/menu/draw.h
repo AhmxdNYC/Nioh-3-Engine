@@ -659,7 +659,7 @@ static __forceinline void PutHostedRow(P& put, Row (&body)[kBodyMax], int& nb, c
 }
 template <class P>
 static __forceinline void PutPatchReleaseRow(P& put, Row (&body)[kBodyMax], int& nb, const int id) {
-    const patchnotes::Release& rel = patchnotes::kReleases[id - kPatchRelFirst];
+    const patchnotes::Release& rel = PatchReleases()[id - kPatchRelFirst];
     char lab[64], val[48];
     snprintf(lab, sizeof lab, "%s%s  %s", id == g_sel ? "> " : "  ", rel.tag, rel.date);
     patchnotes::RowValue(rel, g_patchOwn, val, sizeof val);
@@ -746,9 +746,7 @@ static bool PutNavRows(P& put, Row (&body)[kBodyMax], int& nb, int& selRow, cons
         if (notLoaded) snprintf(val, sizeof val, "%s", on ? "[ON] not loaded" : "not loaded");
         else if (!needOff.empty()) snprintf(val, sizeof val, "[ON] needs %s", needOff.c_str());
         else snprintf(val, sizeof val, "%s", on ? "[ON]" : "[OFF]");
-        // 2.0.28: EngineFix's row shows the running build (MOD_VERSION), never its manifest.ini Version (was a stale 1.9.33)
-        const bool selfRow = n3m::Lower(modtabs::g_names[i]) == "enginefix" && g_host.version && g_host.version[0];
-        put(body, nb, kBodyMax, lab, selfRow ? g_host.version : i < (int)modtabs::g_vers.size() ? modtabs::g_vers[i].c_str() : "", val,
+        put(body, nb, kBodyMax, lab, i < (int)modtabs::g_vers.size() ? modtabs::g_vers[i].c_str() : "", val,
             id == g_sel ? cWhite : cGray, notLoaded ? cDim : !needOff.empty() ? cGold : on ? cGreen : cDim, id == g_sel, false);
         return true;
     }
@@ -787,28 +785,37 @@ static bool PutNavRows(P& put, Row (&body)[kBodyMax], int& nb, int& selRow, cons
         put(body, nb, kBodyMax, lab, "", "A: open", cWhite, cCyan, id == g_sel, false);
         return true;
     }
+    if (const int f = modehome::FoldIndex(id); f >= 0) {
+        if (id == g_sel) selRow = nb;
+        char lab[64];
+        snprintf(lab, sizeof lab, "%s%s", id == g_sel ? "> " : "  ", modehome::FoldName(f).c_str());
+        put(body, nb, kBodyMax, lab, "", modehome::g_foldOpen[f] ? "A: fold" : "A: open", cWhite, cCyan, id == g_sel, false);
+        return true;
+    }
     if (const int m = modehome::IndexIn(id, kModeFirst); m >= 0) {
         if (id == g_sel) selRow = nb;
         char lab[64];
-        const bool open = modehome::Of(m) == modehome::kOpen;
-        snprintf(lab, sizeof lab, "%s%s", id == g_sel ? "> " : "  ", modehome::kModes[m].name);
-        put(body, nb, kBodyMax, lab, "", modehome::ValueText(m), open ? cWhite : cDim, open ? cCyan : cDim, id == g_sel, false);
+        const modehome::Entry e = modehome::At(m);
+        const bool open = modehome::Of(e) == modehome::kOpen;
+        snprintf(lab, sizeof lab, "%s%s%s", id == g_sel ? "> " : "  ", e.fold.empty() ? "" : "  ", e.name.c_str());
+        put(body, nb, kBodyMax, lab, "", modehome::ValueText(e), open ? cWhite : cDim, open ? cCyan : cDim, id == g_sel, false);
         return true;
     }
     if (const int m = modehome::IndexIn(id, kModeSwitchFirst); m >= 0) {
-        if (g_modeSwitchHead) put(body, nb, kBodyMax, "Modes on or off", "", "", cCyan, cWhite, false, false);
+        if (g_modeSwitchHead) put(body, nb, kBodyMax, modehome::SwitchHead().c_str(), "", "", cCyan, cWhite, false, false);
         g_modeSwitchHead = false;
         if (id == g_sel) selRow = nb;
         char lab[64], val[48];
-        const bool on = modehome::SwitchOn(m);
-        snprintf(lab, sizeof lab, "%s%s", id == g_sel ? "> " : "  ", modehome::kModes[m].name);
-        snprintf(val, sizeof val, "%s%s", on ? "[ON]" : "[OFF]", modehome::NeedsRestart(m) ? "  * restart the game to apply" : "");
+        const modehome::Entry e = modehome::At(m);
+        const bool on = modehome::SwitchOn(e);
+        snprintf(lab, sizeof lab, "%s%s", id == g_sel ? "> " : "  ", e.name.c_str());
+        snprintf(val, sizeof val, "%s%s", on ? "[ON]" : "[OFF]", modehome::NeedsRestart(e) ? "  * restart the game to apply" : "");
         put(body, nb, kBodyMax, lab, "", val, id == g_sel ? cWhite : cGray, on ? cGreen : cDim, id == g_sel, false);
         return true;
     }
     if (id == kMenuLayoutTabRow) {
         if (id == g_sel) selRow = nb;
-        put(body, nb, kBodyMax, id == g_sel ? "> Mod Menu" : "  Mod Menu", "", "A: open", cWhite, cCyan, id == g_sel, false);
+        put(body, nb, kBodyMax, (std::string(id == g_sel ? "> " : "  ") + TabName(id)).c_str(), "", "A: open", cWhite, cCyan, id == g_sel, false);
         return true;
     }
     if ((id >= kTabOrderRowFirst && id < kTabOrderRowFirst + kTabOrderRowMax) || id == kTabOrderResetRow) {
@@ -825,9 +832,9 @@ static bool PutNavRows(P& put, Row (&body)[kBodyMax], int& nb, int& selRow, cons
             const int n = BuildAllPackTabs(all, kMaxPacks);
             const int i = id - kTabOrderRowFirst;
             const std::string label = i < n ? all[i].label : std::string("?");
-            const bool hidden = taborder::Hidden(g_cfg.tabHidden, label);
+            const bool hidden = taborder::Hidden(g_cfg.tabHidden, label, LockedTab());
             snprintf(lab, sizeof lab, "%s%d. %s", id == g_sel ? "> " : "  ", i + 1, label.c_str());
-            snprintf(val, sizeof val, "%s%s%s", i > 0 ? "< " : "  ", taborder::Same(label, taborder::kLocked) ? "always shown" : hidden ? "hidden" : "shown",
+            snprintf(val, sizeof val, "%s%s%s", i > 0 ? "< " : "  ", taborder::Same(label, LockedTab()) ? "always shown" : hidden ? "hidden" : "shown",
                      i + 1 < n ? " >" : "  ");
             vc = hidden ? cDim : cGreen;
         }
@@ -878,7 +885,7 @@ static bool PutNavRows(P& put, Row (&body)[kBodyMax], int& nb, int& selRow, cons
     }
     if (id == kReportTabRow) {
         if (id == g_sel) selRow = nb;
-        put(body, nb, kBodyMax, id == g_sel ? "> Report & Support" : "  Report & Support", "", "A: open", cWhite, cCyan, id == g_sel, false);
+        put(body, nb, kBodyMax, ((id == g_sel ? "> " : "  ") + std::string(TabName(kReportTabRow))).c_str(), "", "A: open", cWhite, cCyan, id == g_sel, false);
         return true;
     }
     if (id == kHotkeysTabRow) {
@@ -886,7 +893,7 @@ static bool PutNavRows(P& put, Row (&body)[kBodyMax], int& nb, int& selRow, cons
         if (g_pages.page == pHotkeys)
             put(body, nb, kBodyMax, id == g_sel ? "> No active hotkeys found" : "  No active hotkeys found", "", "A: refresh", cGray, cDim, id == g_sel, false);
         else
-            put(body, nb, kBodyMax, id == g_sel ? "> Active Hotkeys" : "  Active Hotkeys", "", "A: open", cWhite, cCyan, id == g_sel, false);
+            put(body, nb, kBodyMax, ((id == g_sel ? "> " : "  ") + std::string(TabName(kHotkeysTabRow))).c_str(), "", "A: open", cWhite, cCyan, id == g_sel, false);
         return true;
     }
     if (id >= kHotkeyRowFirst && id < kHotkeyRowFirst + kHotkeyRowMax) {
@@ -905,11 +912,11 @@ static bool PutNavRows(P& put, Row (&body)[kBodyMax], int& nb, int& selRow, cons
     }
     if (id == kPatchNotesRow) {
         if (id == g_sel) selRow = nb;
-        put(body, nb, kBodyMax, id == g_sel ? "> Patch notes" : "  Patch notes", "", patchnotes::kReleaseN ? patchnotes::kReleases[0].tag : "",
+        put(body, nb, kBodyMax, ((id == g_sel ? "> " : "  ") + std::string(TabName(kPatchNotesRow))).c_str(), "", PatchReleaseCount() ? PatchReleases()[0].tag : "",
             cWhite, cCyan, id == g_sel, false);
         return true;
     }
-    if (id >= kPatchRelFirst && id < kPatchRelFirst + patchnotes::kReleaseN) {
+    if (id >= kPatchRelFirst && id < kPatchRelFirst + PatchReleaseCount()) {
         if (id == g_sel) selRow = nb;
         PutPatchReleaseRow(put, body, nb, id);
         return true;
@@ -1006,23 +1013,16 @@ static bool PutMeterSettingRows(P& put, Row (&body)[kBodyMax], int& nb, int& sel
     return PutConfigRows(put, body, nb, selRow, id);
 }
 
-static const char* RootGroupHeader(int id) {
-    if (id == kReportRow || id == kShareDataRow) return nullptr;
-    if (id == kPageRow + pDisplay) return "Mod Menu";
-    if (id == kPageRow + pSettings) return "Nioh 3 Engine Fix";
-    if (id == kCamKiTabRow) return "QoL & Visuals";
-    if (id == kRematchRow || id == kPracticeRow || id == kPlayerRow || id == kBossRushRow) return "Bosses & Training";
-    if (id == kSoulCoresRow || id == kCarnageRow) return "Combat & Gameplay";
+static std::string RootGroupHeader(int id) {
     if (id >= kModTabFirst && id < kModTabFirst + kModTabMax) return modtabs::TabGroupName(id - kModTabFirst);
-    if (id == kModsTabRow || id == kSavesTabRow || id == kMenuLayoutTabRow || id == kReportTabRow || id == kHotkeysTabRow || id == kUpdatePageRow ||
-        id == kPatchNotesRow || id == kReverseModsRow) return "Tools & Menu";
-    return nullptr;
+    const pagedata::Page* p = modtabs::PageOfRow(id);
+    return p ? p->p.category : "";
 }
 
 template <class P>
 static void FillBody(P& put, Row (&body)[kBodyMax], int& nb, int& selRow) {
     const char* pending = nullptr;
-    const char* prevRootGrp = nullptr;
+    std::string prevRootGrp;
     const char* prevHdr = nullptr;  // the last group header drawn (page sections reuse it: no repeat over their first row)
     int pageRows[kMenuRowCap];
     const int pageN = PageRows(pageRows, false);
@@ -1054,9 +1054,9 @@ static void FillBody(P& put, Row (&body)[kBodyMax], int& nb, int& selRow) {
             }
         };
         if (!g_cfg.layout && g_pages.page == pRoot) {
-            const char* grp = RootGroupHeader(id);
-            if (grp && (!prevRootGrp || strcmp(grp, prevRootGrp) != 0)) {
-                put(body, nb, kBodyMax, grp, "", "", cCyan, cWhite, false, false);
+            const std::string grp = RootGroupHeader(id);
+            if (!grp.empty() && grp != prevRootGrp) {
+                put(body, nb, kBodyMax, grp.c_str(), "", "", cCyan, cWhite, false, false);
                 prevRootGrp = grp;
             }
         }
@@ -1114,48 +1114,16 @@ static bool ExplainNavRows(char (&what)[320], char (&effect)[320]) {
     if (const int which = ResetRowOf(g_sel); which >= 0) {
         snprintf(what, sizeof(what), "%s", resetcalc::Text(which, N3RESET_HELP));
         snprintf(effect, sizeof(effect), "%s", DefaultsNote("A few settings work only after a restart."));
-    } else if (g_sel == kRematchRow) {
-        snprintf(what, sizeof(what), "One boss: fight a cleared boss in its own arena, or start at its shrine. Fight options are the same in every boss mode.");
-        snprintf(effect, sizeof(effect), "Fights in the arena use your death and loot rules. A start at the shrine keeps normal rewards. Solo only.");
-    } else if (g_sel == kPlayerRow) {
-        snprintf(what, sizeof(what), "Player settings: infinite health, player stats, Beyond Infinity timing and controller features.");
-        snprintf(effect, sizeof(effect), "Opens independently of Training. Each option states where it applies.");
-    } else if (g_sel == kSoulCoresRow) {
-        snprintf(what, sizeof(what), "Soul Cores: transformations ON/OFF, per-core switches, equip core, overlay & look, tuning and crouch cancel trainer.");
-        snprintf(effect, sizeof(effect), "Applies live and saves automatically. Dedicated tab for Nioh3SoulCores.");
-    } else if (g_sel == kHudLayoutTabRow) {
-        snprintf(what, sizeof(what), "HUD layout: where every HUD part and meter is, how big, and on or off, as one code to copy. Or paste one, see what it changes, and undo it.");
-        snprintf(effect, sizeof(effect), "Places are relative to the screen, so a layout fits another resolution. The game's own HUD is not in it.");
-    } else if (g_sel == kFrameMeterTabRow) {
-        snprintf(what, sizeof(what), "Frame meter: the meter, Ki window, player and i-frame lanes, readout and every colour-key group.");
-        snprintf(effect, sizeof(effect), "Drawn by the Frame Meter mod. Saved in Nioh3FrameMeter.ini.");
-    } else if (g_sel == kColorFiltersTabRow) {  // audit #7: the [Look] rows are Nioh3ColorFilters' own page
-        snprintf(what, sizeof(what), "Color filter: preset looks, saturation, contrast, brightness, warmth and sharpening.");
-        snprintf(effect, sizeof(effect), "Drawn by the Color Filters mod. Saved in Nioh3ColorFilters.ini.");
-    } else if (g_sel == kCamKiTabRow) {  // audit #6: Camera Customization is CamKi's own page
-        snprintf(what, sizeof(what), "Camera settings: position, distance, lens, lock-on strength, rotate, tilt, camera effects, and return to the native camera.");
-        snprintf(effect, sizeof(effect), "Drawn by the Camera Customization mod. Saved in Nioh3CamKiProbe.ini.");
-    } else if (g_sel == kCarnageRow) {
-        snprintf(what, sizeof(what), "Carnage Select: start Battlefield of Carnage at any floor (Depths 21-100 too), at a Commander or at the Floor Boss. By Zack7214.");
-        snprintf(effect, sizeof(effect), "Needs DLC2. Offline, outside fights. Drawn by the Carnage Select mod. Saved in Nioh3Carnage.ini.");
-    } else if (g_sel == kSavesTabRow) {
-        snprintf(what, sizeof(what), "Saves: named copies and backups of your save data, and switching between them.");
-        snprintf(effect, sizeof(effect), "Only at the title screen. Drawn by the Saves mod.");
-    } else if (g_sel == kBossRushRow) {
-        snprintf(what, sizeof(what), "Boss Rush: fight one boss in its own arena, or a run of bosses back to back - Main story, DLC bosses, a short Gauntlet or your own list.");
-        snprintf(effect, sizeof(effect), "One boss and A run each keep their own difficulty. Records and the HUD are for both. Solo only.");
-    } else if (g_sel == kPracticeRow) {
-        snprintf(what, sizeof(what), "Boss Practice: choose a location, add bosses, and control their moves. Shared player and boss stats also affect Boss Rush.");
-        snprintf(effect, sizeof(effect), "Boss Practice retries in place when you die. Return to where I was ends the session. Frame meter: HUD & Meters. Saved games: the Saves tab at the title screen.");
+    } else if (const pagedata::Page* p = modtabs::PageOfRow(g_sel)) {  // a page: its help is in the manifest that says it
+        snprintf(what, sizeof(what), "%s", p->p.help.c_str());
+        if (HostedSlot(g_sel) >= 0) snprintf(effect, sizeof(effect), "Drawn by %s. Saved in %s.", p->disp.c_str(), p->ini.c_str());
+        else effect[0] = 0;
     } else return false;
     return true;
 }
 
 static bool ExplainInfoRows(char (&what)[320], char (&effect)[320]) {
-    if (g_sel == kMenuLayoutTabRow) {
-        snprintf(what, sizeof(what), "Mod Menu: move the menu to the left, center, or right, adjust width (tabs shown), height, text size, and button icons.");
-        snprintf(effect, sizeof(effect), "Applies live on every tab (including Bosses, Training, and installed mods). Saved when you close the menu.");
-    } else if (g_sel == kMenuDockRow) {
+    if (g_sel == kMenuDockRow) {
         snprintf(what, sizeof(what), "Dock the mod menu to the Right, Left, or Center of the screen. Left/Right or A switches live.");
         snprintf(effect, sizeof(effect), "Applies immediately across all tabs. Resets manual horizontal nudge to 0%%. Saved on close.");
     } else if (g_sel == kMenuWidthRow) {
@@ -1241,8 +1209,8 @@ static bool ExplainInfoRows(char (&what)[320], char (&effect)[320]) {
     } else if (g_sel == kPatchNotesRow) {
         snprintf(what, sizeof(what), "What changed in each update, in short bullets.");
         snprintf(effect, sizeof(effect), "Reports you sent that an update fixed are marked YOUR report.");
-    } else if (g_sel >= kPatchRelFirst && g_sel < kPatchRelFirst + patchnotes::kReleaseN) {
-        const patchnotes::Release& rel = patchnotes::kReleases[g_sel - kPatchRelFirst];
+    } else if (g_sel >= kPatchRelFirst && g_sel < kPatchRelFirst + PatchReleaseCount()) {
+        const patchnotes::Release& rel = PatchReleases()[g_sel - kPatchRelFirst];
         snprintf(what, sizeof(what), "%s", rel.summary);
         snprintf(effect, sizeof(effect), "A: read. Green = a player report it fixed, gold = yours.");
     } else if (g_sel >= kPatchLineFirst && g_sel < kPatchLineFirst + kPatchLineMax) {
@@ -1278,13 +1246,7 @@ static bool ExplainMenuRows(char (&what)[320], char (&effect)[320]) {
 static void ExplainPageRows(char (&what)[320], char (&effect)[320]) {
     if (!g_cfg.layout && g_sel >= kPageRow && g_sel < kBackRow) {
         const int pg = g_sel - kPageRow;
-        const char* w = pg == pDisplay ? "Display: overlays, FPS, time of day, weather, color filter, HUD and loading-screen auto-click."
-            : pg == pSettings ? "Optimize: frame generation, world shading, frame limit and the other choices most players need."
-            : pg == pAdvanced ? "Everything else: looks, processor, graphics card, loading, and the experimental settings at the end."
-            : pg == pOvController ? "Controller overlay: on/off, position, size, opacity, pressed colour, button style."
-            : pg == pOvInput ? "Input display: the vertical input history, its side and row count."
-            : pg == pOvHud ? "Game HUD: hide the whole gameplay HUD with the master row, or hide health / Ki, style crest, stance, shortcuts, guardian, amrita, money, boss bar, minimap, enemy health bars and lock-on one by one."
-            : pg == pOvFps ? "FPS counter, frame time, game speed, position and size, timing diagnostics."
+        const char* w = pg == pDisplay ? "Everything drawn over the game, and what is drawn of the game's own."  // the others: the manifest's Help= (above)
             : pg == pFrameGen ? "Frame generation and the game's display options." : "";
         snprintf(what, sizeof(what), "%s", w);
         snprintf(effect, sizeof(effect), "A / Enter opens this page.");

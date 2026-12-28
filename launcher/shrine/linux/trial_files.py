@@ -10,7 +10,9 @@ import stat
 import time
 import uuid
 
-MODULE = "ComboTrials"
+import mod_catalog
+
+MODULE, SHOWN = mod_catalog.TRIALS.name, mod_catalog.TRIALS.shown
 FOLDER = "trials"
 FORMAT, MAX_STEPS, MAX_ALSO, MAX_IDS, MAX_BYTES, MAX_LINE = 1, 64, 8, 8, 24 * 1024, 160
 TITLE_SIZE, NAME_SIZE, MAX_MS, FILE_NAME_SIZE, MAX_LISTED = 48, 44, 60000, 80, 200
@@ -101,7 +103,7 @@ def check(data):
     """parse, with a reason a player can use."""
     fmt = _format_of(data)
     if fmt > FORMAT:
-        raise IOError(f"This trial was made with a newer version of Combo Trials (format {fmt}). Update your mods, then add it again.")
+        raise IOError(f"This trial was made with a newer version of {SHOWN} (format {fmt}). Update your mods, then add it again.")
     try:
         return parse(data)
     except TrialError as bad:

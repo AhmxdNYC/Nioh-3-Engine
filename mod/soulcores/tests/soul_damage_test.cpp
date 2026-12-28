@@ -31,8 +31,16 @@ static uint64_t P(Actor& a) { return (uint64_t)(uintptr_t)&a; }
 static void Team(Actor& a, uint32_t t) { a.w[0xB0 / 8] = (uint64_t)(uintptr_t)a.team; *(uint32_t*)((char*)a.team + 0x10) = t; }
 extern "C" int Nioh3SoulCores_SoulCoreActorIs(uint64_t c) { return c == P(g_yokai) || c == P(g_wild) ? 1 : c == P(g_form) ? 2 : 0; }
 
+static int g_second, g_secondPct; static uint64_t g_secondWho;  // forms.cpp: the second press, its final attack
+extern "C" int ScSecondPressOn(void) { return g_second; }
+extern "C" int ScSecondPressPct(uint64_t c, int) { g_secondWho = c; return g_secondPct; }
+extern "C" int ScSecondPressKiPct(void) { return g_secondPct; }
+static int g_seenFrom, g_seenTo, g_seenN; extern "C" void ScSecondPressSeen(uint64_t, int a, int b) { g_seenFrom = a; g_seenTo = b; ++g_seenN; }
+static N3CbHpFn g_obs; static N3CbKiFn g_ki;
+static int KiAdd(int stage, int, N3CbKiFn fn, void*, volatile long*, const char*) { if (stage == N3CB_SCALE) g_ki = fn; return 1; }
 static struct { int order; N3CbHpFn fn; volatile long* gate; } g_user[8]; static int g_users, g_full; static uint32_t g_caps;
 static int HpAdd(int stage, int order, N3CbHpFn fn, void*, volatile long* gate, const char*) {
+    if (stage == N3CB_OBSERVE) { g_obs = fn; return 1; }
     if (stage != N3CB_SCALE || g_full) return 0;
     int i = g_users++; for (; i > 0 && g_user[i - 1].order > order; --i) g_user[i] = g_user[i - 1];
     g_user[i] = {order, fn, gate}; return g_users;
@@ -66,7 +74,8 @@ static void WithOthers(volatile long* gate) {
 }
 #endif
 static int Ini(const wchar_t* k) { return (int)GetPrivateProfileIntW(L"SoulCore", k, -1, g_ini); }
-static void Ticks(int n) { while (n--) { g_now += 1000; ScdTick(); } }
+static void Ticks(int n) { while (n--) { g_now += 1000; ScdTick(); ScdSecond(); } }
+static float KiHit(Actor& atk, uint32_t flags = 0) { N3CbKiHit h{}; h.hit = 1; h.raw = h.amt = 50; h.attacker = P(atk); h.player = P(g_me); h.flags = flags; g_ki(nullptr, &h); return h.amt; }
 
 int main() {
     GetTempPathW(MAX_PATH, g_ini); wchar_t t[64]; wsprintfW(t, L"n3_soul_damage_%lu.ini", GetCurrentProcessId()); wcscat(g_ini, t); DeleteFileW(g_ini);
@@ -82,7 +91,7 @@ int main() {
 
     Team(g_me, 0); Team(g_yokai, 0); Team(g_form, 0); Team(g_ally, 0); Team(g_foe, 1); Team(g_wild, 1);
     static volatile long gate = 1; g_scd_gate = &gate;
-    static N3CombatApi api{}; api.hp_add = HpAdd; api.hooks_want = Want;
+    static N3CombatApi api{}; api.hp_add = HpAdd; api.ki_add = KiAdd; api.hooks_want = Want;
     // no Combat tool: asked for ten seconds, then it says so once and the hits stay the game's
     Ticks(9); CHECK(ScDmgState() == 0); Ticks(1); CHECK(ScDmgState() == -1 && strstr(g_last, "not loaded") && Hit(g_yokai, g_foe, 0) == 1000);
     // the tool there: its hook can come later, one user only; both at 100 % = nothing is asked at all
@@ -96,6 +105,15 @@ int main() {
 #ifdef WITH_OTHERS
     WithOthers(&gate);
 #endif
+    // the second press: off = nothing asked for, nothing changed; on = the last hit alone, health and Ki, our transformation's only
+    Ticks(3); CHECK(!g_obs && !g_ki); g_secondPct = 200; CHECK(Hit(g_form, g_foe, 0) == 4000); g_secondPct = 0;
+    g_second = 1; g_caps |= N3CB_CAP_KI; Ticks(2); CHECK(g_obs && g_ki && strstr(g_last, "can be raised"));
+    CHECK(Hit(g_form, g_foe, 0) == 4000 && KiHit(g_form) == 50.f);
+    g_secondPct = 200; CHECK(Hit(g_form, g_foe, 0) == 8000 && g_secondWho == P(g_form) && Hit(g_yokai, g_foe, 0) == 2000 && Hit(g_me, g_foe, 0) == 1000);
+    CHECK(KiHit(g_form) == 100.f && KiHit(g_yokai) == 50.f && KiHit(g_foe) == 50.f && KiHit(g_form, N3CB_HIT_VIC_PLAYER) == 50.f);
+    { uint64_t hp[8] = {}; hp[4] = 900; N3CbHpHit h{}; h.dmg = 300; h.hp = (uint64_t)(uintptr_t)hp; h.hit = 1; h.attacker = P(g_form); h.player = P(g_me); g_obs(nullptr, &h); hp[4] = 600; Ticks(1);
+      CHECK(g_seenN == 1 && g_seenFrom == 900 && g_seenTo == 600); Ticks(2); CHECK(g_seenN == 1); }
+    g_secondPct = 0; g_second = 0; CHECK(Hit(g_form, g_foe, 0) == 4000);
     // not on this game version; no room
     g_scd_state = 0; g_caps = N3CB_CAP_ATTACKER; Ticks(1); CHECK(ScDmgState() == -1 && strstr(g_last, "not on this game version"));
     DeleteFileW(g_ini);

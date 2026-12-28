@@ -1186,7 +1186,7 @@
                     <Button Name="InstallModUpdateBtn" Content="Update mods" Padding="@spaceButton@" FontSize="@fontControl@" Visibility="Collapsed" Style="{StaticResource ForgePrimaryButton}"/>
                   </StackPanel>
                   <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                    <TextBlock Text="Nioh 3 Engine Fix &amp; Mod Suite" Foreground="@text@" FontWeight="SemiBold" FontSize="@fontLabel@"/>
+                    <TextBlock Name="ModSuiteName" Foreground="@text@" FontWeight="SemiBold" FontSize="@fontLabel@"/>
                     <TextBlock Name="ModUpdateStatusText" Text="Ready to check for releases" Foreground="@textDim@" FontSize="@fontNote@" TextWrapping="Wrap" Margin="0,2,0,0"/>
                   </StackPanel>
                 </DockPanel>
@@ -1384,7 +1384,7 @@
               <StackPanel>
                 <DockPanel Margin="0,0,0,10">
                   <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBox Name="SnapshotLabelBox" Width="212" MaxLength="48" Padding="@spaceField@" VerticalContentAlignment="Center" ToolTip="Snapshot label (e.g. Pre-DLC2, Boss Practice)"/>
+                    <TextBox Name="SnapshotLabelBox" Width="212" MaxLength="48" Padding="@spaceField@" VerticalContentAlignment="Center" ToolTip="Snapshot label (e.g. Pre-DLC2, before a boss)"/>
                     <Button Name="CreateSnapshotBtn" Content="Take snapshot" Padding="14,6" FontSize="@fontControl@" Margin="8,0,0,0" FontWeight="SemiBold"/>
                   </StackPanel>
                   <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">

@@ -24,7 +24,7 @@ struct Model {
     void End(Phase state,const char* why,const char* text){phase=state;reason=why;say=text;settledAt=0;}
     void End(Phase state,const char* why){End(state,why,state==Failed?kEarly:"");}
     static constexpr uint64_t kAnyBossMs=3000;
-    static constexpr const char* kLate="The fight took too long to load. If no fight starts, leave it in the mod menu: Bosses, Boss Rush.";
+    static constexpr const char* kLate="The fight took too long to load. If no fight starts, leave it in the mod menu: Boss Rush.";
     static constexpr const char* kEarly="The loading screen closed early. The boss fight goes on.";
     static constexpr const char* kNotStarted="The boss fight was not started. Please try again.";
     void Expire(uint64_t now){

@@ -21,18 +21,19 @@ static const Nioh3CoreApi* TcbCore(void) {
     if (NIOH3_CORE_HAS_V4(a)) g_tcb_core = a;
     return g_tcb_core;
 }
+#define TCB_VERSION 9  // what Training uses of it; 10 only has more fields for a run's config
 // The Combat table: Core's service registry first, else the tool's export (no v4 Core). NULL = the tool is not loaded.
 static const N3CombatApi* Tcb(void) {
     if (g_tcb) return g_tcb;
     const N3CombatApi* t = NULL;
     const Nioh3CoreApi* c = TcbCore();
-    if (c && c->svc_get) { uint32_t sz = 0; t = (const N3CombatApi*)c->svc_get(N3_COMBAT_SVC, N3_COMBAT_VERSION, &sz); if (t && sz < sizeof(N3CombatApi)) t = NULL; }
+    if (c && c->svc_get) { uint32_t sz = 0; t = (const N3CombatApi*)c->svc_get(N3_COMBAT_SVC, TCB_VERSION, &sz); if (t && sz < sizeof(N3CombatApi)) t = NULL; }
     if (!t) {
         HMODULE m = N3ModA("Nioh3Combat");
         const N3CombatApi* (*get)(void) = m ? (const N3CombatApi* (*)(void))GetProcAddress(m, "Nioh3Combat_GetApi") : NULL;
         t = get ? get() : NULL;
     }
-    if (!t || t->hdr.size < sizeof(N3CombatApi) || t->hdr.version < N3_COMBAT_VERSION) {
+    if (!t || t->hdr.size < sizeof(N3CombatApi) || t->hdr.version < TCB_VERSION) {
         if (!InterlockedExchange(&g_tcb_miss, 1)) Log("Combat tool: not loaded (Mods\\Tools\\Combat): damage multipliers, Ki damage, boss / player speed and the gold Ki bar stay off");
         return NULL;
     }

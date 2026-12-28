@@ -47,9 +47,20 @@ inline bool MvKeyOf(MvKey* k, uint16_t code, const char* word) {  // word: for a
 
 // ---- what the game says now ----
 constexpr int kMvArts = 48, kMvItems = 4, kMvNins = 6, kMvLines = 8, kMvToks = 8;
-struct MvArt { char name[40]; uint16_t command; uint8_t page, next; };    // next: the button of its follow-up (KeyAct + 1), 0 = none; page: bits High 1, Mid 2, Low 4, Ninja 8: where it lies on its button now
+struct MvArt { char name[40]; uint16_t command, id; uint8_t page, next; };  // id: the art itself, also for a level or another form of it; next: the button of its follow-up (KeyAct + 1), 0 = none; page: bits High 1, Mid 2, Low 4, Ninja 8: where it lies on its button now
 struct MvUse { char name[40]; int uses; };                                // name "" = none there, or one we have no name for; uses below 0 = not known
-struct MvNow { int style, weapon, stance; int arts; MvArt art[kMvArts]; MvUse item[kMvItems], nin[kMvNins]; uint8_t spirit, burst; MvKeys keys; };  // compared byte by byte: memset first. weapon, stance -1 = not known
+struct MvNow { int style, weapon, stance; int arts; MvArt art[kMvArts]; MvUse item[kMvItems], nin[kMvNins]; uint8_t spirit, burst, flow; uint16_t doing; MvKeys keys; };  // flow: MvFlow, what he is in the middle of; doing: the art that is on, 0 = none; compared byte by byte: memset first. weapon, stance -1 = not known
+enum MvFlow : int { kMvfQuick = 1, kMvfStrong = 2, kMvfDodge = 4, kMvfAttack = 8 };  // the move that is on; Attack: any of them that strikes
+// does this command follow right now on what he is doing
+inline bool MvFollows(int command, int flow) {
+    switch (command) {
+        case 5: case 35: case 36: return (flow & kMvfQuick) != 0;
+        case 6: return (flow & kMvfStrong) != 0;
+        case 24: return (flow & kMvfDodge) != 0;
+        case 1: case 2: case 23: case 7: case 60: case 61: return (flow & kMvfAttack) != 0;
+        default: return false;
+    }
+}
 // The game's stance number -> the page of its skill table, as the game itself turns one into the other: 0 High, 1 Mid, 2 Low, 8 = the Ninja style
 inline int MvPage(int stance) { return stance >= 0 && stance <= 2 ? stance : stance == 8 ? 3 : -1; }
 inline const char* MvPageName(int page) { static const char* const k[3] = {"High", "Mid", "Low"}; return page >= 0 && page < 3 ? k[page] : ""; }
@@ -57,8 +68,8 @@ inline const char* MvPageName(int page) { static const char* const k[3] = {"High
 // ---- the picture ----
 enum MvTokKind : uint8_t { kMvtNone = 0, kMvtKey, kMvtWith, kMvtThen, kMvtWord };  // With: the next key is pressed while the last one is held (no gap); Then: one after the other
 struct MvTok { uint8_t kind; MvKey key; };                                 // kMvtWord: key.word
-struct MvLine { MvTok tok[kMvToks]; int n; char name[40], note[32]; uint8_t dim, rule; };  // rule: a thin line above it
-struct MvPic { char weapon[32], stance[16]; MvLine line[kMvLines]; int n, style; };        // compared byte by byte: memset first
+struct MvLine { MvTok tok[kMvToks]; int n; char name[40], note[32]; uint8_t dim, rule, lit; };  // rule: a thin line above it; lit: it works right now, on top of what he is doing
+struct MvPic { char weapon[32], stance[16]; MvLine line[kMvLines]; int n, style; MvLine big; char bigNote[64]; uint8_t bigWait; };  // big: the move he is learning (rl_learn_show_calc.h), n 0 = none; bigWait: it needs another stance first; compared byte by byte: memset first
 
 inline void MvPut(MvLine* l, int kind, const MvKey* k, const char* word) {
     if (l->n >= kMvToks) return;
@@ -115,8 +126,8 @@ inline bool MvCommandKnown(int command) {
 
 struct MvList { MvLine l[kMvArts + kMvItems + kMvNins + 2]; uint8_t group[kMvArts + kMvItems + kMvNins + 2], rank[kMvArts + kMvItems + kMvNins + 2]; int n; };
 inline MvLine* MvNew(MvList* q, int group, int rank) { MvLine* l = &q->l[q->n]; std::memset(l, 0, sizeof *l); q->group[q->n] = (uint8_t)group; q->rank[q->n] = (uint8_t)rank; ++q->n; return l; }
-// Top to bottom: the arts of this stance, those of another one (dimmed), what lies on the d-pad, ninjutsu, Guardian Spirit. More than fits: three arts stay in any
-// case (this stance's first), then the things he uses up, then the Guardian Spirit, then the other arts.
+// Top to bottom: the arts that work in this stance (all of them, with their stances, only while the stance is not known), what lies on the d-pad, ninjutsu, Guardian Spirit. More than fits: three arts stay in any
+// case, then the things he uses up, then the Guardian Spirit, then the other arts.
 inline void MvCompose(const MvNow& w, MvPic* p) {
     static MvList q;  // one thread draws
     std::memset(p, 0, sizeof *p); q.n = 0;
@@ -125,21 +136,19 @@ inline void MvCompose(const MvNow& w, MvPic* p) {
     if (w.weapon >= 0) snprintf(p->weapon, sizeof p->weapon, "%s", WeaponName(w.weapon));
     if (!ninja && page >= 0 && page < 3) snprintf(p->stance, sizeof p->stance, "%s Stance", MvPageName(page));
     int arts = 0;
-    for (int other = 0; other < 2; ++other)
-        for (int i = 0; i < w.arts && i < kMvArts; ++i) {
-            const MvArt& a = w.art[i]; const int in = a.page & (ninja ? 8 : 7);
-            const bool here = ninja || page < 0 || (in >> page & 1);
-            if (!in || here == (other != 0)) continue;
-            MvLine* l = MvNew(&q, 0, arts < 3 ? 0 : other ? 4 : 3);
-            if (!MvCommand(l, a.command, w.keys)) { --q.n; continue; }
-            MvFollow(l, a.next, w.keys);
-            ++arts;
-            snprintf(l->name, sizeof l->name, "%s", a.name);
-            l->dim = other != 0;
-            if (ninja || in == 7 || (here && page >= 0)) continue;
-            int n = 0; for (int s = 0; s < 3; ++s) if (in >> s & 1) n += snprintf(l->note + n, sizeof l->note - (size_t)n, "%s%s", n ? " or " : "", MvPageName(s));
-            snprintf(l->note + n, sizeof l->note - (size_t)n, " Stance");
-        }
+    for (int i = 0; i < w.arts && i < kMvArts; ++i) {
+        const MvArt& a = w.art[i]; const int in = a.page & (ninja ? 8 : 7);
+        if (!in || !(ninja || page < 0 || (in >> page & 1))) continue;
+        MvLine* l = MvNew(&q, 0, arts < 3 ? 0 : 3);
+        if (!MvCommand(l, a.command, w.keys)) { --q.n; continue; }
+        MvFollow(l, a.next, w.keys);
+        ++arts;
+        snprintf(l->name, sizeof l->name, "%s", a.name);
+        l->lit = MvFollows(a.command, w.flow) || (a.next && a.id && a.id == w.doing);
+        if (ninja || in == 7 || page >= 0) continue;
+        int n = 0; for (int s = 0; s < 3; ++s) if (in >> s & 1) n += snprintf(l->note + n, sizeof l->note - (size_t)n, "%s%s", n ? " or " : "", MvPageName(s));
+        snprintf(l->note + n, sizeof l->note - (size_t)n, " Stance");
+    }
     const auto use = [&](const MvUse& u, int act) {
         if (!u.name[0] || !w.keys.of[act].have) return;
         MvLine* l = MvNew(&q, 1, 1);

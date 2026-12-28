@@ -96,6 +96,7 @@ inline bool AfterKit(Run& r, const Run& was, const Orders& o, const bool* done, 
         Orders x;
         if (start && (t.kind == kItWeapon || t.kind == kItStat)) return false;
         if (t.def >= 0) { RunFailed(r, t, x); if (r.phase == kPhDoors) *redraw = true; }
+        else if (t.kind == kItArt) { MoveFailed(r, t.skillId); if (r.phase == kPhDoors) *redraw = true; Instead(r, x); }  // a move the game does not have: it is not offered again
         else if (!first && (t.kind == kItWeapon || t.kind == kItArmour)) continue;  // he wears what he wore: that was only made sure
         else if (t.kind == kItWeapon) {
             const int s = ArmOf(t);
@@ -168,6 +169,11 @@ inline int IconOf(const Item& t) {  // run_cards_icons_calc.h
     for (const auto& i : k) if (!std::strcmp(i.name, t.name)) return i.icon;
     return n3run::kIcPouch;
 }
+inline void MoveWords(const Run& r, int line, const Combos& c, char* out, int cap) {  // "New move: Kick. X, then Y (Mid or Low Stance)"
+    if (!PagesFree(r, line)) { snprintf(out, (size_t)cap, "New move: %s. Put it on a button in the game's menu", MoveName(kFull[line].id)); return; }  // another art lies on its button
+    char how[96]; MoveKeys(c, kFull[line], how, sizeof how);
+    snprintf(out, (size_t)cap, "New move: %s%s%s", MoveName(kFull[line].id), how[0] ? ". " : "", how);
+}
 inline n3run::PickFace DoorFace(const Run& r, int door, const Combos& c) {  // the reward is what the player builds with: it is the big part; the room stands at the right end
     n3run::PickFace f; const Door& d = r.door[door]; const Offer& o = d.reward[0]; char t[64];
     f.kind = d.room.type == kNormal ? n3run::kPkBuff : d.room.type == kElite ? n3run::kPkDeal : n3run::kPkCurse;
@@ -176,11 +182,22 @@ inline n3run::PickFace DoorFace(const Run& r, int door, const Combos& c) {  // t
     f.icon = o.id == kOffBig + kBigPower ? PowerAt(r.power).icon : o.id == kOffBig + kBigKi ? (int)n3run::kIcPulse : IconOf(o.item);
     int k = 0;
     if (o.makes >= 0) k = snprintf(f.foot, sizeof f.foot, "Makes %.39s", DefAt(o.makes).name);
-    else if (o.partner >= 0) k = snprintf(f.foot, sizeof f.foot, "Works with %.39s", PartnerName(r, o.partner));
+    else if (o.partner >= 0 && d.move < 0) k = snprintf(f.foot, sizeof f.foot, "Works with %.39s", PartnerName(r, o.partner));
     if (d.nRewards > 1) {
         RewardName(d.reward[1], t, sizeof t);
         if (k && k + 15 + (int)std::strlen(t) > 44) k = 0;  // keep 720p footer uncut: second reward wins over partner hint
         snprintf(f.foot + k, sizeof f.foot - (size_t)k, "%sYou also get %.47s", k ? ". " : "", t);
+        if (d.move >= 0) {  // named here as far as it fits; under the rows it always stands, with its buttons
+            char a[96]; const char* const m = MoveName(kFull[d.move].id); const int most = 40;
+            if (o.makes >= 0) snprintf(a, sizeof a, "%.60s, a move", f.foot);
+            else if (snprintf(a, sizeof a, "Also: %.47s. Move: %s", t, m) > most) snprintf(a, sizeof a, "Also: %.47s and a move", t);
+            if ((int)std::strlen(a) <= most) snprintf(f.foot, sizeof f.foot, "%s", a);
+        }
+    } else if (d.move >= 0) {
+        char how[96]; FullArt bare = kFull[d.move]; bare.pages = 7; MoveKeys(c, bare, how, sizeof how);  // without the stance: that stands under the rows
+        const char* const m = MoveName(kFull[d.move].id); const bool alone = o.makes < 0, fits = alone && how[0] && PagesFree(r, d.move) && std::strlen(m) + std::strlen(how) + 12 <= 44;
+        if (alone) snprintf(f.foot, sizeof f.foot, "New move: %s%s%s", m, fits ? ". " : "", fits ? how : "");
+        else if (k + std::strlen(m) + 8 <= 40) snprintf(f.foot + k, sizeof f.foot - (size_t)k, ". Move: %s", m);
     }
     RewardName(o, t, sizeof t); snprintf(f.name, sizeof f.name, "%s", t);
     if (o.id == kOffBig + kBigPower || o.item.kind == kItCard) snprintf(f.say, sizeof f.say, "%s", o.item.kind == kItCard ? n3run::PickPlain(o.item.key) : PowerAt(r.power).say);
@@ -201,7 +218,8 @@ inline void DoorLine(const Run& r, int door, const Combos& c, char* out, int cap
     const Door& d = r.door[door]; char t[48], what[256];
     RoomTitle(d.room, t, sizeof t); RoomText(d.room, what, sizeof what);
     int k = snprintf(out, (size_t)cap, "%s: %s", t, what);
-    if (d.nRewards > 1 && k > 0 && k < cap) { RewardName(d.reward[1], t, sizeof t); k += snprintf(out + k, (size_t)(cap - k), "%s%s: %s", what[0] ? " " : "", t, RewardText(d.reward[1])); }
+    if (d.move >= 0 && k > 0 && k + 110 < cap) { char m[96]; MoveWords(r, d.move, c, m, sizeof m); k += snprintf(out + k, (size_t)(cap - k), "%s %s.", out[k - 1] == '.' ? "" : ".", m); }
+    if (d.nRewards > 1 && k > 0 && k < cap) { RewardName(d.reward[1], t, sizeof t); k += snprintf(out + k, (size_t)(cap - k), "%s%s: %s", what[0] || d.move >= 0 ? " " : "", t, RewardText(d.reward[1])); }
     for (int i = 0; i < d.nRewards; ++i) {
         const Item& a = d.reward[i].item; if (a.kind != kItArt) continue;
         const char *const on = i ? ComboOf(c, a.skillId) : "", *const o = OverOf(c, a.skillId);  // the first one's buttons stand in its row

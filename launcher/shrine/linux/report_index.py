@@ -17,6 +17,8 @@ import json
 import re
 from typing import Dict, Iterable, List, Optional, Tuple
 
+import mod_catalog
+
 SCHEMA = 1
 
 # ---- the rule tables live in area_rules.py (one source; schema in tools/triage/schema.md) ----------------------------
@@ -109,7 +111,7 @@ def area_of(mod: str, text: str) -> str:
     """The area for an untagged line: TAG_RULES on the text, then EngineFix's own words (EngineFix lines only), then the
     owning mod's default, else core."""
     nm = norm_mod(mod)
-    return tag_area(text) or (enginefix_word_area(text) if nm == "enginefix" else None) or mod_area(nm) or "core"
+    return tag_area(text) or (enginefix_word_area(text) if nm == mod_catalog.MAIN.name.lower() else None) or mod_area(nm) or "core"
 
 
 def mod_for_words(text: str) -> List[str]:
@@ -264,8 +266,9 @@ def mod_of_path(path: str) -> str:
         return "Loader"
     if low.startswith("shrine-activity"):
         return "ModForge"
-    if low.startswith("nioh3playerlog."):  # Nioh3PlayerLog.txt / .txt.old, wherever the ASI sits
-        return "playerlog"
+    plog_stem = mod_catalog.NAMES["playerLog"].rsplit(".", 1)[0].lower()
+    if low.startswith(plog_stem + "."):
+        return plog_stem[5:] if plog_stem.startswith("nioh3") else plog_stem
     for i, p in enumerate(parts[:-1]):
         if p.lower() in ("mods", "performance", "feature") and i + 1 < len(parts) - 1:
             return parts[i + 1]
@@ -373,7 +376,7 @@ def _facts(sources: List[Source], meta: dict) -> dict:
     texts = [s.text for s in sources if s.kind != "config"]
     v: Dict[str, object] = {}
     v["mod_pack"] = meta.get("mod_version") or ""
-    m = _first(r"Nioh3EngineFix[ ,]+v?(\d+\.\d+\.\d+)\b", texts) or _first(r"\bEngineFix (\d+\.\d+\.\d+)\b", texts)
+    m = _first(mod_catalog.MAIN.stem + r"[ ,]+v?(\d+\.\d+\.\d+)\b", texts) or _first(r"\b" + mod_catalog.MAIN.name + r" (\d+\.\d+\.\d+)\b", texts)
     v["engine_fix"] = m.group(1) if m else (meta.get("engine_fix") or "")
     if not v["mod_pack"]:
         v["mod_pack"] = v["engine_fix"]
@@ -484,7 +487,7 @@ def _mods(sources: List[Source], ini: Dict[str, Dict[str, str]]) -> Tuple[Dict[s
             mm = re.search(r"\bRequires=(\S+)", l)
             if mm and s.kind == "config":
                 owner = s.mod
-                if owner and owner.lower() not in ("enginefix",):
+                if owner and owner.lower() != mod_catalog.MAIN.name.lower():
                     for r in mm.group(1).split(","):
                         r = r.strip()
                         if r and not any(x["mod"].lower() == r.lower() for x in get(owner)["requires"]):
@@ -809,7 +812,7 @@ def build_index(sources: List[Source], meta: Optional[dict] = None, defaults: Op
     for s in sources:
         if s.kind == "config" and s.path.lower().endswith(".ini"):
             ini_all[s.path] = parse_ini(s.text)
-            if s.path.lower().endswith("nioh3enginefix.ini") and ("performance/enginefix" in s.path.lower() or not ini_main):
+            if s.path.lower().endswith(mod_catalog.MAIN.stem.lower() + ".ini") and (mod_catalog.MAIN.dir.lower() in s.path.lower() or not ini_main):
                 ini_main = ini_all[s.path]
     for path, ini in list(meta.get("settings", {}).items()):
         ini_all[path] = ini
@@ -951,7 +954,7 @@ def render_summary(idx: dict, max_lines: int = 110) -> str:
     out = ["# Report summary", ""]
     if idx.get("player_text"):
         out.append("- Player wrote: \"%s\"" % idx["player_text"][:160].replace("\n", " "))
-    out.append("- Mod pack %s, Engine Fix %s, Mod Forge %s" % (v.get("mod_pack") or "?", v.get("engine_fix") or "?", v.get("mod_forge") or "?"))
+    out.append("- Mod pack %s, %s %s, Mod Forge %s" % (v.get("mod_pack") or "?", mod_catalog.MAIN.shown, v.get("engine_fix") or "?", v.get("mod_forge") or "?"))
     gv = v.get("game_version") or "unknown"
     out.append("- Game %s (exe stamp %s)%s" % (gv, v.get("game_exe_stamp") or "?",
                                               "" if v.get("game_up_to_date") in (True, None) else " - not the latest " + LATEST_GAME))

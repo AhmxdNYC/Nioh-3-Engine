@@ -39,6 +39,7 @@ constexpr Row kRows[] = {  // the order on the page
     {N3_BR_INF_KI, kSwitch, 0, kYou, "Infinite Ki", "On: your Ki stays full."},
     {N3_BR_DAMAGE, kPercent, 100, kYou, "Your damage", "Your health and Ki damage to bosses. 100 % = the game's own."},
     {N3_BR_BOSS_DAMAGE, kPercent, 100, kYou, "Boss damage", "The health and Ki damage bosses do to you. 100 % = the game's own. The difficulty of a run comes on top."},
+    {N3_BR_BOSS_INF, kSwitch, 0, kBoss, "Boss infinite health", "On: he does not die, his health bar fills up again. Hits, Ki damage and Ki breaks go on as normal. Off: he can die again. The run counts as assisted. Stays on until you switch it off."},
     {N3_BR_BOSS_SPEED, kPercent, 100, kBoss, "Boss speed", "How fast bosses move and attack in Boss Practice. 100 % = the game's own."},
     {N3_BR_NUMBERS, kSwitch, 0, kBoss, "HP / Ki numbers", "On: his health and Ki as numbers at his bars, in missions too."},
     {N3_BR_DARK_REALM, kSwitch, 0, kBoss, "Dark Realm whole fight", "On: a boss that has a Dark Realm keeps it up the whole fight. Others are not changed."},
@@ -66,6 +67,7 @@ inline bool Listed(const Set& s, const Row& r) {
     case N3_BR_COMBO_MS: return grapple;
     case N3_BR_FINAL_BLOW_MS: return !grapple && Get(s, N3_BR_FINAL_BLOW) > 0 && (Get(s, N3_BR_LOOT) > 0 || Get(s, N3_BR_DEATH_ANIM) > 0);
     case N3_BR_BOSS_SPEED: return s.practice;
+    case N3_BR_BOSS_INF: return !s.practice && (Can(s, r.rule) || !Ready(s));  // in practice each boss has his own; not in every Training
     case N3_BR_INSTANT_RESET: return Can(s, r.rule);  // not in every Training
     default: return true;
     }

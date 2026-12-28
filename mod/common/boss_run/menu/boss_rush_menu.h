@@ -14,7 +14,7 @@
 #define BR_CANCEL_WHEN ""
 #else
 #define BR_SPEED_ADDS "momentum adds"
-#define BR_CANCEL_WHEN ". Needs MoveCancel = 1 under [BossRush] in the settings file when the game starts"
+#define BR_CANCEL_WHEN ". Needs MoveCancel = 1 in [BossRush] of the settings file at the game's start"
 #endif
 #if BR_CARDS  // pages only Boss Rush has: the saved runs and their codes (bossrush/saved_menu.h)
 bool OwnPage(int) { return false; }
@@ -87,7 +87,9 @@ std::vector<int> RushArenaPickItems(bool filtered) {
 
 // B8 (audit M11): nullptr = the rush move cancelling (decide frame + cancel lock) works this session, else why not. The Combat tool's
 // move_cancel_state (1 its decide-frame hook is in or can go in, 0 its sites differ on this game version; older Combat: -1).
-bool IsRushCancelField(int f) { return f == brush::kMRecovery || f == brush::kMCancelChance || f == brush::kMCancelCd; }
+bool IsRushCancelField(int f) { return f == brush::kMRecovery || f == brush::kMCancelChance || f == brush::kMCancelCd || f == brush::kMTwice || f == brush::kMInside; }
+// nullptr = the Combat tool plays the values of ModFeel, else why not
+const char* RushFeelWhy() { return !g_combat ? NeedCombat() : g_combat->caps_now && (g_combat->caps_now() & N3CB_CAP_FEEL) ? nullptr : "needs a newer Combat tool"; }
 const char* RushCancelWhy() {
     if (!g_combat) return NeedCombat();
     if (!g_combat->move_cancel_state) return nullptr;
@@ -206,10 +208,7 @@ const char* RushGroup(int item) {
     if (p == uRushMods) {
         const int f = item - kItRushMod;
         return item == kItRushDiff || item == kItRushMode ? "Difficulty (a preset fills the values in; changing one makes it Custom)"
-             : (f >= brush::kMChance && f <= brush::kMTempoW) || f == brush::kMBaseSpd ? "Boss speed and pressure"
-             : f == brush::kMHpPct || f == brush::kMDmgPct || f == brush::kMKiPct ? "Boss health, damage and Ki"
-             : f == brush::kMMomDmg || f == brush::kMMomSpd ? "Momentum (each later boss of the run)"
-             : item == kItRushKiColors ? "Look" : "Move cancelling and the cancel lock (editing one makes it Custom from this tier's values)";
+             : item == kItRushKiColors ? "Look" : brush::ModGroup(f);
     }
     if (p == uRushRecords) {
         brush::RushRec r;
@@ -322,13 +321,19 @@ bool RushRowText(int item, bool sel, const char* mk, char* out, size_t n, uint32
         const brush::ModSpec& m = brush::ModInfo(f);
         if (f == brush::kMBaseSpd && !RushRhythm()) snprintf(out, n, "%s %s: < %d %% >", mk, m.label, RushSteadySpeed());
         else snprintf(out, n, m.lo == m.hi ? "%s %s: %s (fixed)" : "%s %s: < %s >", mk, m.label, brush::ModText(g_rushCfg.mods, f).c_str());
-        if (IsRushCancelField(f))
-            if (const char* why = RushCancelWhy()) {  // B8 (audit M11): move cancelling runs in Enemy AI: without it these rows do nothing
+        if (IsRushCancelField(f) || brush::ModFeel(f))
+            if (const char* why = IsRushCancelField(f) && RushCancelWhy() ? RushCancelWhy() : brush::ModFeel(f) ? RushFeelWhy() : nullptr) {  // B8 (audit M11): move cancelling runs in Enemy AI: without it these rows do nothing
                 const size_t l = strlen(out);
                 snprintf(out + l, l < n ? n - l : 0, "   (%s: no effect)", why);
                 if (color) *color = sel ? cWhite : cDim;
                 return true;
             }
+        if (const char* why = brush::ModIdle(g_rushCfg.mods, f)) {
+            const size_t l = strlen(out);
+            snprintf(out + l, l < n ? n - l : 0, "   (%s: no effect)", why);
+            if (color) *color = sel ? cWhite : cDim;
+            return true;
+        }
     }
     else if (item == kItRushRecord) {
         brush::RushRec rec;
@@ -425,11 +430,11 @@ bool RushRowText(int item, bool sel, const char* mk, char* out, size_t n, uint32
 }
 const char* RushFooterDiff() {  // the difficulties in a few sentences (One boss of Boss Rush shows it too)
     if (!RushRhythm()) {
-        static char p[300]; snprintf(p, sizeof p, "Boss damage %s, boss speed %d / %d / %d / %d %% (Default / Veteran / Demon / Nightmare). Boss health is the base game's. He fights with his own moves; the speed stays the same all the time. Custom: your own values.",
-            brush::TierText(brush::kMDmgPct).c_str(), rhythm::SpeedOf(0), rhythm::SpeedOf(1), rhythm::SpeedOf(2), rhythm::SpeedOf(3));
+        static char p[300]; snprintf(p, sizeof p, "Boss damage %s, boss speed %d / %d / %d / %d %% (Default / Veteran / Demon / Nightmare), health %s of the base game's. His own moves, always at this speed. Custom: your own values.",
+            brush::TierText(brush::kMDmgPct).c_str(), rhythm::SpeedOf(0), rhythm::SpeedOf(1), rhythm::SpeedOf(2), rhythm::SpeedOf(3), brush::TierText(brush::kMHpPct).c_str());
         return p;
     }
-    static const std::string s = "Default is the plain game. Boss health is the base game's on every difficulty. Damage " + brush::TierText(brush::kMDmgPct) + ", Ki " + brush::TierText(brush::kMKiPct) + " (Default / Veteran / Demon / Nightmare; Custom damage 50 - 300 %, Ki 100 - 300 %). On the raised ones he fights in long stretches: slower, faster, a lot faster. Every few seconds he pauses after a blow and his Ki bar turns green: that is your opening, never under a second to his next blow and the same on Veteran, Demon and Nightmare. Purple: he left an attack early. Higher up he hits harder, is faster, plays a lot faster more often, leaves attacks early more often and presses harder under 40 % health (see Difficulty values). Saved.";
+    static const std::string s = "Damage " + brush::TierText(brush::kMDmgPct) + ", Ki " + brush::TierText(brush::kMKiPct) + ", health " + brush::TierText(brush::kMHpPct) + " (Default / Veteran / Demon / Nightmare). Demon, Nightmare: his speed climbs, then drops. Green Ki bar = slow motion. Saved.";
     return s.c_str();
 }
 const char* RushFooter(int item) {
@@ -477,32 +482,38 @@ const char* RushFooter(int item) {
     if (item == kItRushNow) return "Run timer: from the start of the run. Each boss's time runs from the previous kill (loading included).";
     if (item == kItRushEnd) return "Stops the run here and shows the summary. You stay where you are (a boss already requested still loads).";
     if (item == kItRushArenaBoss) return "Every boss of the run is fought here. A: every arena with a Fight now start point, grouped by region (filter and favorites; Left / Right steps through them A-Z). You are sent there, then each boss is summoned once you are in it. A failed trip or summon is tried once more, then the run ends. Saved.";
-    if (item == kItRushKiColors) return "During a " BR_NAME " fight the boss's Ki bar shows his speed: ice blue = slower, orange = faster, red = a lot faster, its own colour = normal. Green = he pauses, your opening: it runs out as the pause does. Purple = he left an attack early, the next one is coming. A: on / off at once, no restart. Saved (Boss Rush settings; the Combat tool draws it).";
-    if (item == kItRushMode) return "Which modifiers the run uses (the difficulty sets their values): Mixed = every speed change and move cancelling; Fast / Slow / Overdrive only = that speed only, no move cancelling; Cancels only = move cancelling only, no speed changes; None = neither. Health and damage stay the difficulty's. Saved.";
+    if (item == kItRushKiColors) return "His Ki bar shows his speed: ice blue = slower, orange = faster, red = a lot faster, its own colour = normal. Green = slow motion, your opening, until it runs out. Purple = he left an attack early. A: on / off at once. Saved.";
+    if (item == kItRushMode) return "Mixed = every speed change and cancels. Fast / Overdrive only = that speed, no cancels. Slow only = slower, only up to a pressure of 60 (Veteran). Cancels only = no speed changes. None = neither. Health and damage stay. Saved.";
     if (item == kItRushDiff) return RushFooterDiff();
     if (item == kItRushRhythm) return RushRhythmHelp();
     if (item == kItRushModsOpen) return "Every Rush modifier value. Changing one makes the difficulty Custom. Only while a " BR_NAME " runs; stock again when it ends.";
     if (item >= kItRushMod && item < kItRushMod + brush::kModCount) {
         static const char* const h[brush::kModCount] = {
-            "How hard he presses: 60 = Veteran, 70 = Demon, 85 = Nightmare and the most. Higher = the highest speed more often, slower less often. His pauses stay the same. 0 = no speed changes and no pauses, but only if the row under it (under 40 % HP) is 0 too; otherwise 0 plays as 60.",
-            "Below 40 % boss HP: above 25 the highest speed comes still more often and his normal stretches get shorter. His pauses stay the same.",
-            "Off: he never plays a faster attack. On: the pressure sets how many.",
-            "How fast he plays a faster attack, base boss speed included: the same from its start to its end.",
-            "Off: he never plays a slower attack. On: the pressure sets how many.",
-            "How fast he plays a slower attack, base boss speed included: the same from its start to its end.",
-            "Overdrive = his highest speed. Off: he plays faster ones instead. On: the pressure sets how many.",
-            "How fast he plays an overdrive attack, base boss speed included: the same from its start to its end.",
+            "60 = Veteran, 70 = Demon, 85 = Nightmare and the most. Above 60 his speed climbs in steps, normal, faster, overdrive, then drops; higher = bigger steps, shorter waits. 0 = no speed changes and no gaps (the row under it must be 0 too).",
+            "Only up to a pressure of 60 (Veteran): above 25 the highest speed comes more often below 40 % boss HP and his normal stretches get shorter. Above 60 his speed changes come faster the longer the fight goes on, without this row.",
+            "Off: he never plays a faster attack. On: up to a pressure of 60 by chance, above it as the step between normal and overdrive.",
+            "How fast he plays a faster attack, base boss speed included, outside his slow motion. Above a pressure of 60 single blows come a little sooner or later, to keep a beat.",
+            "Off: he never plays a slower attack. On: now and then. Between a pressure of 60 and 85 (Demon) he has no slower stretch, only his slow motion.",
+            "How fast he plays a slower attack, base boss speed included. Not between a pressure of 60 and 85 (Demon).",
+            "Overdrive = his highest speed. Off: he plays faster ones instead. On: up to a pressure of 60 by chance, above it as the peak before the drop.",
+            "How fast he plays an overdrive attack, base boss speed included, outside his slow motion. Above a pressure of 60 this is for single blows: attacks of several blows stay slower, about 134 % on Demon and 150 % on Nightmare.",
             "",
             "",
-            "Always the base game's health, in Custom too: more than that cannot be set. A boss the arena's level makes too strong takes more damage from you, so he lasts as long as in his own mission.",
+            "How much health he has, in % of the base game's. His health bar stays as it is; your hits take more off it under 100 %, less above. A boss made too strong by the arena's level is brought back to his own health first.",
             "The boss's HP damage to you.",
             "Each later boss of the run deals this much more damage (boss 3 = +2 steps).",
             "Each later boss of the run is this much faster, in every speed. 10 % in all at the most.",
-            "How much of an attack's ending he plays before he may start the next move. 100 % = all of it, the game's own. Lower = he attacks again sooner. Only during a run" BR_CANCEL_WHEN ".",
+            "How much of an attack's ending he plays before he may start the next move. 100 % = all of it, lower = he attacks again sooner. Only during a run" BR_CANCEL_WHEN ".",
             "The boss's normal animation speed (" BR_SPEED_ADDS " to it). The faster and slower speeds are relative to it. What is added never takes the highest speed over 178 %.",
-            "The chance that an attack may be left early, once the lockout below is over. From a pressure above 60 on, now and then two attacks in a row. 100 = every attack may.",
+            "The chance that an attack may be left early, once the lockout below is over. 100 = every attack may. Above a pressure of 60 he also leaves one when his speed is about to change.",
             "After he left an attack early he plays his attacks out for this long, then up to 1.5 s more while his speed changes. 0 = no wait (1.5 s while his speed changes).",
             "The boss's Ki: its base-game Ki counts as this much, so it staggers later, and it gets Ki back that much faster. Never below 100 %. Base game again as soon as the run ends.",
+            "How often he goes into slow motion. Demon, Nightmare: every few seconds, in a wind-up or after an attack; your hits do 150 % damage and Ki damage in it. Veteran: between two blows. 100 % = as the difficulty has it, 0 = never.",
+            "How long a gap is. 100 % = as the difficulty has it: Demon, Nightmare a good second, longest at normal speed; Veteran half a second. It ends before his next blow; a longer one needs an attack with room for it.",
+            "How long he stays slower, faster or in overdrive before his speed changes. 100 % = as the difficulty has it, lower = he changes sooner. Above a pressure of 60 each speed waits a few seconds for its gaps first.",
+            "His wait between two attacks. 100 % = as the difficulty has it, 200 % = he waits half as long, 50 % = twice as long.",
+            "How often a second cancel may follow at once, before the wait. Never a third. As the difficulty: never.",
+            "How often he may leave an attack or a string of his own in the middle of it. 0 = never there. As the difficulty: Nightmare 100 %, Demon 50 %, below that never.",
         };
         return h[item - kItRushMod];  // "" = no row (brush::ModPageOrder)
     }
@@ -570,8 +581,8 @@ bool RushBegin(const std::vector<brush::Entry>& entries, const std::string& labe
     g_rushLossSeen = TripsLosses();
     { const int ri = ReturnInfo(); g_rushRetPrev = ri > 0 ? ri : 0; }  // a defeated bit left from an earlier swap is not this run's win
     g_rushWait[0] = 0;
-    Log(BR_LOG ": start %s, difficulty %s, modifiers %s (%s), %d bosses (%d skipped%s%s), a death ends the run; player Infinite health %s", g_rush.label.c_str(), g_rush.diff.c_str(), brush::ModeName(g_rushCfg.mode), brush::ModsText(g_rushCfg.mods).c_str(), g_rush.Total(), skipped, skipped ? ": " : "", skipped ? firstWhy.c_str() : "", [] { const int v = CantDieGet(); return v < 0 ? "? (Training off)" : v == 2 ? "CAN'T DIE" : v ? "ON" : "OFF"; }());
-    ToastF(cGreen, 6000, BR_NAME ": %s, %d bosses. First: %s", g_rush.label.c_str(), g_rush.Total(), g_rush.e[0].name.c_str());
+    Log(BR_LOG ": start %s, difficulty %s, modifiers %s (%s), %d bosses (%d skipped%s%s), a death ends the run; player Infinite health %s, Boss infinite health %s", g_rush.label.c_str(), g_rush.diff.c_str(), brush::ModeName(g_rushCfg.mode), brush::ModsText(g_rushCfg.mods).c_str(), g_rush.Total(), skipped, skipped ? ": " : "", skipped ? firstWhy.c_str() : "", [] { const int v = CantDieGet(); return v < 0 ? "? (Training off)" : v == 2 ? "CAN'T DIE" : v ? "ON" : "OFF"; }(), BossCantDie() ? "ON" : "OFF");
+    ToastF(cGreen, 6000, BR_NAME ": %s, %d bosses. First: %s%s", g_rush.label.c_str(), g_rush.Total(), g_rush.e[0].name.c_str(), BossCantDie() ? ". Boss infinite health is on: he cannot die" : "");
     return true;
 }
 // "Fight again" at the Return object after a run (the page uRushReturn; another mod's page asks through the Trips tool): the same run from its first boss, with
@@ -841,6 +852,7 @@ bool RushChange(int item, int dir) {
         if (g_rushCfg.difficulty != brush::kDiffCustom) g_rushCfg.mods = brush::DiffMods(g_rushCfg.difficulty);  // Custom keeps the last values
         g_confirm = -9;
         char w[96];
+        g_rushModsAt = 0;  // the fight gets it at once
         if (g_rush.Active()) g_rush.diff = RushDiffText();
         snprintf(w, sizeof w, "Difficulty: %s%s.", brush::DiffName(g_rushCfg.difficulty), g_rush.Active() ? " (applies now)" : "");
         RushSetMsgSaved(w);
@@ -855,6 +867,7 @@ bool RushChange(int item, int dir) {
     if (item == kItRushMode) {  // test11 Modifiers (user 02:22)
         g_rushCfg.mode = (g_rushCfg.mode + (dir < 0 ? brush::kModeCount - 1 : 1)) % brush::kModeCount;
         g_confirm = -9;
+        g_rushModsAt = 0;
         char w[96];
         snprintf(w, sizeof w, "Modifiers: %s%s.", brush::ModeName(g_rushCfg.mode), g_rush.Active() ? " (applies now)" : "");
         if (g_rush.Active()) Log(BR_LOG ": modifiers mode -> %s during the run", brush::ModeName(g_rushCfg.mode));
@@ -865,10 +878,10 @@ bool RushChange(int item, int dir) {
         const int f = item - kItRushMod;
         const brush::ModSpec& m = brush::ModInfo(f);
         if (!dir && !brush::ModIsSwitch(f)) return true;
-        if (m.lo == m.hi) { snprintf(g_msg, sizeof g_msg, "Boss health is always the base game's."); return true; }  // the only fixed row; the difficulty keeps its name
         if (!RushRhythm()) g_rushCfg.mods.v[brush::kMBaseSpd] = RushSteadySpeed();  // Custom goes on from the speed that was shown
         if (!brush::ModChange(g_rushCfg.mods, f, dir)) return true;
         g_rushCfg.difficulty = brush::kDiffCustom;
+        g_rushModsAt = 0;
         if (g_rush.Active()) g_rush.diff = RushDiffText();
         char w[96];
         snprintf(w, sizeof w, "%s: %s (Custom).", m.label, brush::ModText(g_rushCfg.mods, f).c_str());

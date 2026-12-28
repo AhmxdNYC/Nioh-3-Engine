@@ -21,6 +21,7 @@ RlCfg g_cfg, g_cfgDisk;  // g_cfgLock; g_cfgDisk: as the file has it
 RlCfg RlCfgGet() { AcquireSRWLockShared(&g_cfgLock); const RlCfg c = g_cfg; ReleaseSRWLockShared(&g_cfgLock); return c; }
 bool RlLoadEarly() { return RlCfgGet().early != 0; }
 bool RlRhythmWant() { return RlCfgGet().rhythm != 0; }  // for the next run, full run and boss run alike
+bool RlMovesOn() { return RlCfgGet().moves != 0; }
 int RlSpiritWant() { return RlCfgGet().spirit; }        // starting Guardian Spirit pair for class runs
 void RlCfgSet(const RlCfg& c) { AcquireSRWLockExclusive(&g_cfgLock); g_cfg = RlCfgFit(c); ReleaseSRWLockExclusive(&g_cfgLock); }
 // The settings back to their defaults, hud = only how the HUD looks. Not the player's run code.

@@ -78,7 +78,7 @@ public class ModsPageTests {
     public void A_part_of_a_pack_closes_on_its_own() {
         var (window, _) = Setup.Open();
         Click(window, Labelled<Button>(window, "Show 8 mods"));
-        Click(window, Labelled<Button>(window, "HUD & Meters"));
+        Click(window, Labelled<Button>(window, "Overlays"));
         Assert.False(window.Shows("Damage Numbers"));
         Assert.True(window.Shows("Boss Replay"));
         window.Close();

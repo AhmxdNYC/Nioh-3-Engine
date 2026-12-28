@@ -4,12 +4,23 @@
 // Training switched off: the rules are the game's own, and the page shows its rows dim. A tool without v6: the values of Training's ini, as before.
 // Included by training.c before training_pump.h. The tick runs first in the pump. Test: Nioh3Training/tests/boss_rules_host_test.c.
 static const int kTrRulePs[] = {PS_PLAYER_INF_KI, PS_DMG_DEALT, PS_DMG_TAKEN, PS_BOSS_SPEED, PS_BOSS_NUMBERS, PS_DARK_REALM};  // N3_BR_INF_KI .. N3_BR_DARK_REALM
+static int g_cfg_run_inf;  // the Fight options' "Boss infinite health", for runs and matches: ini [Practice] BossInfiniteRun, kept until it is switched off
 static int TrRuleGet(int rule) {
+    if (rule == N3_BR_BOSS_INF) return g_cfg_run_inf;
     if (rule == N3_BR_INF_HEALTH) return g_cfg_cantdie;
     if (rule == N3_BR_INSTANT_RESET) return g_cfg_brs;
     return rule >= N3_BR_INF_KI && rule <= N3_BR_DARK_REALM ? Nioh3Training_PracticeStatGet(kTrRulePs[rule - N3_BR_INF_KI]) : -1;
 }
 static int TrRuleSet(int rule, int value, int dir) {
+    if (rule == N3_BR_BOSS_INF) {
+        const int on = dir ? dir > 0 : value != 0;
+        if (on == g_cfg_run_inf) return on;
+        g_cfg_run_inf = on;
+        char ini[MAX_PATH]; TrIniPath(ini);
+        const BOOL saved = WritePrivateProfileStringA("Practice", "BossInfiniteRun", on ? "1" : "0", ini);
+        Log("Fight options: Boss infinite health %s%s", on ? "ON" : "OFF", saved ? "" : " (not saved: the ini cannot be written)");
+        return on;
+    }
     if (rule == N3_BR_INF_HEALTH) return Nioh3Training_SetPlayerCantDie(!dir ? value : (g_cfg_cantdie + (dir > 0 ? 1 : 2)) % 3, 1);
     if (rule == N3_BR_INSTANT_RESET) return BrsSet(dir ? !g_cfg_brs : value);
     if (rule < N3_BR_INF_KI || rule > N3_BR_DARK_REALM) return -1;
@@ -22,7 +33,7 @@ static uint64_t TrRuleBits(void) {  // what Training can do right now
     uint64_t b = (1ull << N3_BR_OWN) - 1;
     for (int r = N3_BR_INF_HEALTH; r <= N3_BR_DARK_REALM; ++r) if (r != N3_BR_BOSS_SPEED || !PstBossMatchOn()) b |= N3_BR_BIT(r);  // a match and a run have their own speed
     if (g_brs_can >= 0) b |= N3_BR_BIT(N3_BR_INSTANT_RESET);  // boss_reset.h: on this game version
-    return b;
+    return b | N3_BR_BIT(N3_BR_BOSS_INF);
 }
 static const N3BossesApi* TrRules(void) {  // NULL = no Bosses tool with the Fight options (yet)
     static const N3BossesApi* api; static DWORD at;
@@ -40,6 +51,7 @@ static const N3BossesApi* TrRules(void) {  // NULL = no Bosses tool with the Fig
     return api;
 }
 static void TrRulesTick(void) {
+    InterlockedExchange(&g_bv_run, g_cfg_run_inf && TrModOn() && (g_rf.session || TrMatchHeld()));  // boss_vitals_game.h; practice has its own switch for each boss
     static uint64_t told; static DWORD at;
     const N3BossesApi* const b = TrRules();
     if (!b) return;

@@ -16,6 +16,7 @@ import zlib
 from typing import Callable, Dict, List, Optional, Set, Tuple
 
 import forge_layout
+import mod_catalog
 
 LIST, STATUS, STATE = "overlay.txt", "overlay-status.txt", "outfits.json"
 PACKAGE, MASKS = "package", "masks"
@@ -27,7 +28,7 @@ _HELP = " Nothing was changed. In Steam: Nioh 3, Properties, Installed Files, Ve
 
 
 def directory(root: str) -> str:
-    return forge_layout.at(root, "Mods", "Outfits", "overlay")
+    return forge_layout.at(root, *mod_catalog.OUTFITS.dir.split("/"), "overlay")
 
 
 def file_of(root: str, rel: str) -> str:
@@ -300,10 +301,10 @@ def problem(root: str, outfits_on: bool) -> str:
     groups = read(root)
     if not groups:
         return ""
-    if not os.path.isfile(forge_layout.at(root, "Mods", "Outfits", "Nioh3Outfits.dll")):
-        return "Outfits do not show in the game: the Outfits mod is not installed. Run Setup again."
+    if not os.path.isfile(forge_layout.at(root, mod_catalog.OUTFITS.dir, mod_catalog.OUTFITS.stem + ".dll")):
+        return f"Outfits do not show in the game: the {mod_catalog.OUTFITS.shown} mod is not installed. Run Setup again."
     if not outfits_on:
-        return "Outfits do not show in the game: the Outfits mod is switched off. Turn it on on the Mods page."
+        return f"Outfits do not show in the game: the {mod_catalog.OUTFITS.shown} mod is switched off. Turn it on on the Mods page."
     try:
         here = {n.lower(): n for n in os.listdir(root)}
     except OSError:

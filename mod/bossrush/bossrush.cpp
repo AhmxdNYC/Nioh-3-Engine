@@ -40,6 +40,7 @@ static int InSp(uint64_t) { return 0; }  // boss_hud_read.h's Picture Scroll hin
 #include "../n3engine/src/core_api.h"
 #include "../shared/start_line.h"
 #include "../shared/abi/n3svc.h"
+#include "../shared/abi/gamestate_abi.h"
 #include "../shared/abi/trips_abi.h"
 #include "../common/gear_gate.h"
 #include "../common/trips_state.h"
@@ -132,7 +133,11 @@ void ProviderPublish() {
     Log("BossRush: tab provider page.BossRush %s", g_pgPublished ? "published" : "REFUSED");
 }
 const char* RushHostWhy() { return nullptr; }
-bool RushPracticeOn() { return NIOH3_CORE_HAS_V4(g_core) && g_core->ctx_get("session.mode", 0) == 2; }  // ctx, whoever runs one
+bool RushPracticeOn() {
+    const auto* gs = (const N3GameStateApi*)N3SvcGet(g_core, N3_GAMESTATE_SVC, 3);
+    int32_t mode = -1;
+    return gs && N3_SVC_HAS(gs, N3GameStateApi, session_get) && gs->session_get && gs->session_get(&mode, nullptr) && mode == 2;
+}
 // the two combos: the names as in the manifests (Weather: ours, Style Meter: its own)
 bool RushStyleIsOn(uint64_t now) { static N3ComboSlot slot; return N3ComboIsOn(&slot, g_core, "BossRush", "StyleMeter", now) != 0; }
 bool RushWeatherIsOn(uint64_t now) { static N3ComboSlot slot; return N3ComboIsOn(&slot, g_core, "BossRush", "Weather", now) != 0; }

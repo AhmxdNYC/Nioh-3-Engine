@@ -292,9 +292,9 @@ namespace Shrine {
                 && menuSwitches.Count(m => m.SubPackId == "subpack:hud") == 2, "the menu's five switches are in the same pack");
             Check(() => sideOnly.Count == 9 && sideOnly.All(m => m.PackName == "Engine Fix Side Mods")
                 && sideOnly.Count(m => m.SubPackId == "subpack:qol") == 2
-                && sideOnly.Count(m => m.SubPackId == "subpack:hud") == 2
-                && sideOnly.Count(m => m.SubPackId == "subpack:combat") == 3 && sideOnly.Count(m => m.SubPackId == "subpack:bosses-training") == 2,
-                "User-facing Mods/* modules group into Engine Fix Side Mods with nested QoL & Visuals, HUD & Meters, Combat & Gameplay and Bosses & Training sub-packs");
+                && sideOnly.Count(m => m.SubPackId == "subpack:hud") == 1
+                && sideOnly.Count(m => m.SubPackId == "subpack:combat") == 3 && sideOnly.Count(m => m.SubPackId == "subpack:modes") == 3,
+                "User-facing Mods/* modules group into Engine Fix Side Mods with nested QoL & Visuals, Overlays, Combat & Gameplay and Modes sub-packs");
             // 2.0.28 (rule 13): toggling Training moves no other mod in Nioh3Engine.ini
             var trMod = sidePack.First(m => m.ModuleKey == "Training");
             plib.Toggle(trMod);
@@ -418,14 +418,14 @@ namespace Shrine {
                 "Turning Training off names the mods that need it before anything changes (" + string.Join(",", depWouldGo) + ")");
             depLib.Toggle(depM("Training"));
             Check(() => !depOn("Training") && !depOn("StyleMeter") && !depOn("DpsMeter") && !depOn("CombatFlow") && depOn("BossRush") && depLib.LastDepChanges.Count == 3
-                && depLib.LastDepChanges.Any(n => n.Contains("Style Meter turned off (it needs Boss Practice)")),
+                && depLib.LastDepChanges.Any(n => n.Contains("Style Meter turned off (it needs Training)")),
                 "Turning a required mod off turns off every mod that needs it (" + string.Join("; ", depLib.LastDepChanges) + ")");
             depLib.Toggle(depM("StyleMeter"));
             Check(() => depOn("StyleMeter") && depOn("Training") && !depOn("DpsMeter") && depLib.LastDepChanges.Count == 1
-                && depLib.LastDepChanges[0].Contains("Boss Practice turned on (Style Meter needs it)"),
+                && depLib.LastDepChanges[0].Contains("Training turned on (Style Meter needs it)"),
                 "Turning a mod on turns on what it Requires (and nothing else)");
             // the report #304 click: the pack with Training Off must not leave Style Meter on without Training
-            var depCombat = depLib.Read().Where(m => m.SubPackId == "subpack:bosses-training").ToList();
+            var depCombat = depLib.Read().Where(m => m.SubPackId == "subpack:modes").ToList();
             var depPackGo = depLib.DependentsTurnedOffBy(depCombat.Where(m => m.Enabled)).Select(m => m.ModuleKey).ToArray();
             int depPc = depLib.TogglePack(depCombat, false);
             Check(() => depPackGo.SequenceEqual(new[] { "StyleMeter" }) && !depOn("Training") && !depOn("StyleMeter") && !depOn("BossRush")
@@ -443,8 +443,8 @@ namespace Shrine {
             var hcDeps = DiagnosticsBundle.RunHealthCheck(depGame, depLib, null);
             File.WriteAllText(Path.Combine(depGame, "Nioh3Engine.ini"), "[Mods]\r\nGhostly=1\r\nTraining=0\r\nStyleMeter=1\r\n");
             var hcDeps2 = DiagnosticsBundle.RunHealthCheck(depGame, depLib, null);
-            Check(() => hcDeps.Items.Any(i => i.Title == "DPS Meter needs Boss Practice, which is off" && i.Severity == HealthSeverity.Warn)
-                && hcDeps2.Items.Any(i => i.Title == "Style Meter needs Boss Practice, which is off")
+            Check(() => hcDeps.Items.Any(i => i.Title == "DPS Meter needs Training, which is off" && i.Severity == HealthSeverity.Warn)
+                && hcDeps2.Items.Any(i => i.Title == "Style Meter needs Training, which is off")
                 && hcDeps2.Items.Any(i => i.Title == "Ghostly needs Ghost, which is not installed"),
                 "Health check warns for an enabled mod whose Requires= target is off or not installed");
             // presets / profiles: set as saved, then on wins (a profile with Style Meter on and Training off gets Training on)
@@ -453,7 +453,7 @@ namespace Shrine {
             depProf.Modules["Training"] = false;
             depProf.Modules["DpsMeter"] = false;
             var depRes = ProfileStore.Apply(depProf, depLib, new SettingsStore(depGame));
-            Check(() => depOn("StyleMeter") && depOn("Training") && !depOn("DpsMeter") && depRes.Message.Contains("Boss Practice turned on ("),
+            Check(() => depOn("StyleMeter") && depOn("Training") && !depOn("DpsMeter") && depRes.Message.Contains("Training turned on ("),
                 "Applying a profile turns on what its enabled mods Require ('" + depRes.Message + "')");
             Check(() => depLib.FixUnmetRequires().Count == 0 && ModDeps.UnmetIn(depLib.Read()).All(u => u.Need == null),
                 "FixUnmetRequires leaves only requirements that are not installed");
@@ -464,15 +464,15 @@ namespace Shrine {
             string dpsNote = ModFacts.OffNote(new SettingCategory { Id = "Manifest:DpsMeter" }, offMods);
             string trNote = ModFacts.OffNote(new SettingCategory { Id = "Training:Practice", IniPath = "Nioh3Training.ini" }, offMods);
             string efNote = ModFacts.OffNote(new SettingCategory { Id = "Overlay:Fps" }, offMods);
-            Check(() => smNote != null && smNote.StartsWith("Style Meter needs Boss Practice, which is off")
-                && dpsNote != null && dpsNote.StartsWith("DPS Meter is off") && trNote != null && trNote.StartsWith("Boss Practice is off")
+            Check(() => smNote != null && smNote.StartsWith("Style Meter needs Training, which is off")
+                && dpsNote != null && dpsNote.StartsWith("DPS Meter is off") && trNote != null && trNote.StartsWith("Training is off")
                 && efNote == null && ModFacts.OffNote(new SettingCategory { Id = "Manifest:BossRush" }, offMods) == null,
                 "Settings pages of a mod that is off, or needs a mod that is off, carry a note ('" + smNote + "')");
 
             // B11: Jumpscare is opt-in only: a pack switch turned on skips it, turned off still turns it off
             depMod("Mods", "Jumpscare", "[Mod]\r\nName=Jumpscare\r\nDll=Nioh3Jumpscare.dll\r\nCategory=Combat & Gameplay\r\n");
             File.WriteAllText(Path.Combine(depGame, "Nioh3Engine.ini"), "[Mods]\r\nGhostly=0\r\nJumpscare=0\r\nTraining=0\r\nBossRush=0\r\n");
-            depLib.TogglePack(depLib.Read().Where(m => m.SubPackId == "subpack:combat" || m.SubPackId == "subpack:bosses-training"), true);
+            depLib.TogglePack(depLib.Read().Where(m => m.SubPackId == "subpack:combat" || m.SubPackId == "subpack:modes"), true);
             bool jsAfterOn = depOn("Jumpscare"), trAfterOn = depOn("Training");
             File.WriteAllText(Path.Combine(depGame, "Nioh3Engine.ini"), "[Mods]\r\nGhostly=0\r\nJumpscare=1\r\n");
             depLib.TogglePack(depLib.Read().Where(m => m.SubPackId == "subpack:combat"), false);

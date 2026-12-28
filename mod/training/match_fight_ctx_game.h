@@ -6,6 +6,9 @@
 // Included once at the end of report_ctx_game.h (Nioh3Training_FightMark* / _SessionActive and g_rows are defined above it);
 // MfCtxTick runs from ReportCtxTick every pump frame (before its 1 s throttle).
 #include "../shared/match_fight_ctx_calc.h"
+#ifndef MF_BOSSES_GET
+#define MF_BOSSES_GET() ((const N3BossesApi*)N3ToolGet(N3_BOSSES_SVC, 8, N3_BOSSES_DLL))
+#endif
 static struct { int64_t seen; int own, mode; uint64_t tok; uint32_t mission; } g_mf = {-1, 0, 0, 0, 0};
 // The recorder's row name: the catalogue row (id), else the boss placement, else the mission's arena row; "boss" when unknown.
 static const char* MfName(const N3MfEvent* e) {
@@ -37,15 +40,14 @@ static void MfApply(const N3MfEvent* e) {
     }
 }
 static void MfCtxTick(void) {
-    const Nioh3CoreApi* c = AcCore();
-    if (!c || !c->ctx_get) return;
-    const int64_t now = c->ctx_get(N3MF_SEQ, 0);
-    if (g_mf.seen < 0) { g_mf.seen = now; return; }  // first look: nothing from before Training ran is replayed
-    for (int64_t q = N3MfNext(g_mf.seen, now); q && q <= now; ++q) {
-        char ke[32], kp[32];
-        N3MfKey(ke, N3MF_EV_FMT, q); N3MfKey(kp, N3MF_PL_FMT, q);
-        const N3MfEvent e = N3MfUnpack(c->ctx_get(ke, 0), c->ctx_get(kp, 0));
+    const N3BossesApi* b = MF_BOSSES_GET();
+    if (!b || !N3_SVC_HAS(b, N3BossesApi, fight_ev_read) || !b->fight_ev_read) return;
+    N3BossFightEv evs[N3_BOSSES_FIGHT_RING];
+    const int32_t n = b->fight_ev_read(&g_mf.seen, evs, N3_BOSSES_FIGHT_RING);
+    for (int32_t i = 0; i < n; ++i) {
+        N3MfEvent e;
+        e.phase = evs[i].phase; e.mode = evs[i].mode; e.row = evs[i].row;
+        e.mission = evs[i].mission; e.placement = evs[i].placement;
         MfApply(&e);
     }
-    g_mf.seen = now;
 }

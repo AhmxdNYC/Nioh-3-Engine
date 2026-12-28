@@ -11,20 +11,27 @@
 #include <stdio.h>
 #include <string.h>
 #include "../../common/fightlog.h"
+#include "../../shared/abi/bosses_abi.h"
 
-// ---- a Core v4 ctx table (the only fields MfCtxTick uses) ----
-typedef struct Nioh3CoreApi { int64_t (*ctx_get)(const char* key, int64_t def); } Nioh3CoreApi;
-enum { KMAX = 64 };
-static char g_k[KMAX][48];
-static int64_t g_v[KMAX];
-static int g_nk;
-static int64_t CtxGet(const char* key, int64_t def) { for (int i = 0; i < g_nk; ++i) if (!strcmp(g_k[i], key)) return g_v[i]; return def; }
-static void CtxSet(const char* key, int64_t v) {
-    for (int i = 0; i < g_nk; ++i) if (!strcmp(g_k[i], key)) { g_v[i] = v; return; }
-    assert(g_nk < KMAX); snprintf(g_k[g_nk], 48, "%s", key); g_v[g_nk++] = v;
+// ---- fake Bosses v8 fight-event ring (matches tools/bosses/bosses.c) ----
+static N3BossFightEv g_ring[N3_BOSSES_FIGHT_RING];
+static int64_t g_seq;
+static int64_t FakePush(const N3BossFightEv* ev) {
+    ++g_seq;
+    g_ring[g_seq % N3_BOSSES_FIGHT_RING] = *ev;
+    return g_seq;
 }
-static Nioh3CoreApi g_core = {CtxGet};
-static const Nioh3CoreApi* AcCore(void) { return &g_core; }
+static int32_t FakeRead(int64_t* seen_seq, N3BossFightEv* out, int32_t max) {
+    int32_t n = 0;
+    if (*seen_seq < 0) { *seen_seq = g_seq; return 0; }
+    if (g_seq <= *seen_seq || !out || max <= 0) return 0;
+    int64_t q = g_seq - *seen_seq > N3_BOSSES_FIGHT_RING ? g_seq - N3_BOSSES_FIGHT_RING + 1 : *seen_seq + 1;
+    for (; q <= g_seq && n < max; ++q, ++n) out[n] = g_ring[q % N3_BOSSES_FIGHT_RING];
+    *seen_seq = q - 1;
+    return n;
+}
+static N3BossesApi g_bossesApi = {.hdr = {sizeof(N3BossesApi), N3_BOSSES_VERSION}, .fight_ev_push = FakePush, .fight_ev_read = FakeRead};
+#define MF_BOSSES_GET() (&g_bossesApi)
 
 // ---- the catalogue rows MfName reads ----
 typedef struct { char id[8]; char name[48]; uint32_t placement, mission; } Row;
@@ -54,21 +61,16 @@ static void Nioh3Training_FightConfirmWin(uint64_t token) { FlConfirmWin(&g_fl, 
 
 // ---- helpers ----
 static const FlRec* Last(void) { return &g_fl.rec[(g_fl.next + FL_CAP - 1) % FL_CAP]; }
-static void Reset(void) { FlInit(&g_fl); memset(&g_mf, 0, sizeof g_mf); g_mf.seen = -1; g_session = g_dead = 0; g_now = 1000; g_nk = 0; }
+static void Reset(void) { FlInit(&g_fl); memset(&g_mf, 0, sizeof g_mf); g_mf.seen = -1; g_session = g_dead = 0; g_now = 1000; g_seq = 0; }
 static void Ev(int phase, int mode, uint32_t row, uint32_t mission) {  // apply one event directly (MfApply)
     N3MfEvent e; memset(&e, 0, sizeof e);
     e.phase = phase; e.mode = mode; e.row = row; e.mission = mission;
     MfApply(&e);
 }
-static int64_t g_seq;
 static void Publish(int phase, int mode, uint32_t row, uint32_t mission, uint32_t placement) {  // the writer's side (Boss Rematch)
-    N3MfEvent e; memset(&e, 0, sizeof e);
+    N3BossFightEv e; memset(&e, 0, sizeof e);
     e.phase = phase; e.mode = mode; e.row = row; e.mission = mission; e.placement = placement;
-    ++g_seq;
-    char ke[32], kp[32];
-    N3MfKey(ke, N3MF_EV_FMT, g_seq); N3MfKey(kp, N3MF_PL_FMT, g_seq);
-    CtxSet(ke, N3MfPack(&e)); CtxSet(kp, placement);
-    CtxSet(N3MF_SEQ, g_seq);
+    g_bossesApi.fight_ev_push(&e);
 }
 
 static int checks;

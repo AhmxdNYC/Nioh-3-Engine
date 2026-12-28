@@ -26,9 +26,24 @@
 //                              N3CTX_LOADER_READY): for hooks that must be there before the game creates its device or sizes its pools
 //   Overlay=1                  optional: the mod replaces game files through the ASI loader while it is on (overlay_list_calc.h);
 //                              the list and the files are in its folder, overlay\overlay.txt. Switching it needs a restart.
-//   Category=HUD & Meters      optional: the heading the Mods page and Mod Forge show the mod under. Which mods make up a pack is Mod
+//   Category=Overlays          optional: the heading the Mods page and Mod Forge show the mod under. Which mods make up a pack is Mod
 //                              Forge's own list (launcher/forge-core/default_packs.ini) and the player's choice, never the mod's.
 //                              Pack= / SubPack= of older mods by others are accepted and not used here.
+//   Groups=Overlays,My Tools,Combat & Gameplay  optional: the order of those headings (Category= names), in the in-game menu and in Mod Forge.
+//                              The Menu tool's manifest has the whole list: '*' in it is the place of every heading that is in nobody's list,
+//                              and 'heading|name' gives its tab in the menu another name. Another mod's list only puts a new heading after
+//                              the one before it.
+//   TextGroups=...             optional (the Menu tool): the same list for the plain text menu, which has its own order
+//   OldGroups=HUD & Meters>Overlays,...  optional: headings and tabs that have another name now (old>new). Manifests and the player's saved
+//                              tab order that still say the old one are read as the new one.
+//   OldTabs=Training>Modes,... optional: the same for tabs of the menu only (the player's saved tab order)
+//   HudParts=Style Meter,...   optional (the Menu tool): the names of the parts in a HUD layout code, by number from 1. Append only
+//   Codes=BR|Boss Rush|Boss Rush > A run > Saved runs and codes  optional: a kind of share code (codes_abi.h) that belongs to this mod: its two
+//                              letters, its name, where it is pasted. More than one: separated by ';'. So that a code pasted in the
+//                              wrong place is named, in Mod Forge too
+//   ResetKeeps=Sec.Key,...      optional: ini Section.Key pairs left alone by "Reset this mod" / "Reset all mods" (e.g. a mod's own
+//                              enable switch, saved codes or author name). [Feature] switches are always kept too.
+//   ConfigGroups=Sec|Label,... optional (the Menu tool): the plain-text "Configuration by ini section" list and plain labels for sections.
 //   Card=Bosses                optional: installed mods with the same Card= are shown as one mod of that name (max 32, plain ASCII) with
 //                              one switch for all of them and one for each inside, in Mod Forge and on the Mods page. Only how they are
 //                              shown: each keeps its own [Mods] key, DLL and settings, and none needs another.
@@ -44,6 +59,8 @@
 //   ReportIni=1                optional: a report carries its settings file. All of these only count for our own mods (Core's
 //                              "modules" service, shared/abi/modules_abi.h); of anybody else's mod a report has the name and version
 //   ProfileGroup=gameplay|performance   optional: Mod Forge's quick profiles switch the mod with that group
+//   ShowsOnly=1                optional: the mod only shows things: nothing in a run depends on its settings, so "reset to defaults" may
+//                              set them back while one goes
 //   Tool=1                     optional: this is a hidden tool (Mods\Tools\<Folder>\manifest.ini), loaded first and always
 //   LoadFirst=1                a tool that has to be there before anything else runs (Reports): loaded right after Core, before the
 //                              plugins and the other tools. The modules table is not complete at its Init. Ignored without Tool=1.
@@ -58,7 +75,22 @@
 //                              Mod Forge and the in-game Mods page show it lit / dim / hidden (n3combo_calc.h). A bad Combo=
 //                              line is dropped, never a reason to skip the mod. Mods without a manifest: n3combo_calc.h Builtin().
 //   [Row]
-//   Type=toggle|slider|list|key|color|text|copy
+//   Type=toggle|slider|list|key|color|text|copy|page
+//                              page: not a setting but a page the mod draws itself, or (without Key=) the page of its rows: how it is
+//                              called and where it stands. Without any such row the mod's rows are one page, named Tab=, in the group Category=.
+//                                Key=page.BossRush.Home  its Page Provider (pages_abi.h). Section= is not needed. menu.X: a page the menu tool
+//                                                        draws; section.X: the mod's rows on such a page (sections_abi.h), In= that page
+//                                Label=, Short=          its name, and a shorter one for the tab (default = Label)
+//                                Note=, Help=            a few words and a line or two about it (max 64 / 240 characters)
+//                                Category=               its heading when that is not the mod's own
+//                                Order=                  its place under that heading, 0..999, low first (default 500)
+//                                Fold=Training           on a front page (menu.Front) it is listed inside a part of that name
+//                                In=page.X               it is a part of that page and no tab of its own: B there goes back to that page
+//                                When=saves.page         it is there only while this Core value (ctx) is 1
+//                                Always=1                its heading's tab is there also when every mod under it is off
+//                                Else=                   the heading it stands under while its own one is not there
+//                                Session=1|2             the page of a boss fight (1) or a practice (2): the menu opens on it while one runs
+//                                Home=1                  its mod may open it by itself and draws the cover over a loading screen; only one
 //                              text: a line the player types or pastes in the menu's input box (max 800 characters, the ini value is the
 //                              text itself); copy: shown only, A copies its first word (a code) to the clipboard
 //   Label=Show meter           required, max 48 characters
@@ -109,6 +141,13 @@
 namespace n3m {
 
 enum RowType { kToggle = 0, kSlider = 1, kList = 2, kKey = 3, kColor = 4, kText = 5, kCopy = 6 };
+constexpr int kPageOrder = 500;     // a page without Order=
+struct Page {  // Type=page
+    std::string svc, label, shortName, note, help, category, fold, in, when, other;  // other: Else=
+    int order = kPageOrder, session = 0;
+    bool home = false, always = false;
+};
+struct Code { std::string id, name, where; };
 constexpr int kMaxTextValue = 800;  // characters in a text row's ini value
 
 struct Row {
@@ -150,6 +189,7 @@ struct Manifest {
     std::string name, display, desc, version, dll, tab, ini, category, card;
     bool iniRoot = false;
     bool internal = false;  // Mod Forge internal helper flag (hidden from main Mods list)
+    bool showsOnly = false; // ShowsOnly=1: its settings can go back to their defaults while a run goes
     bool tool = false;      // Tool=1: a hidden tool in Mods\Tools\<Folder>\ (tools/README-tools.md): always loaded, no [Mods] key
     bool loadFirst = false; // LoadFirst=1 (tools only)
     int order = -1;           // Order=, -1 = not given (LoadOrder below)
@@ -175,6 +215,11 @@ struct Manifest {
     std::vector<std::string> ignored;  // "line 12: [Mod] Color" - unknown keys / blocks skipped (max kMaxIgnored kept)
     std::vector<Row> rows;
     std::vector<Row> comboRows;     // the rows with ForCombo=: on the Mod Combos page only (n3combo_calc.h Settings)
+    std::vector<Page> pages;        // the rows with Type=page
+    std::vector<std::string> groups, textGroups, hudParts, configGroups;  // Groups=, TextGroups=, HudParts=, ConfigGroups=
+    std::vector<std::pair<std::string, std::string>> oldGroups, oldTabs;  // OldGroups=, OldTabs=: old, new
+    std::vector<std::pair<std::string, std::string>> resetKeeps;          // ResetKeeps=: Section, Key
+    std::vector<Code> codes;        // Codes=
     std::vector<Feature> features;  // Built-in toggleable features hosted inside this module
     std::vector<Hotkey> hotkeys;    // [Hotkey] blocks (valid ones only, max kMaxHotkeys)
     std::string folder;  // set by the caller: the Mods/<Folder> it came from
@@ -240,6 +285,20 @@ inline std::vector<std::string> SplitItems(const std::string& s) {
     return v;
 }
 
+inline std::vector<std::string> Names(const std::string& v, size_t most) {  // a comma list; an empty or longer one is left out
+    std::vector<std::string> out;
+    for (const auto& s : v.empty() ? std::vector<std::string>() : SplitItems(v)) if (!s.empty() && s.size() <= most) out.push_back(s);
+    return out;
+}
+inline std::vector<std::string> Fields(const std::string& v) {  // a|b|c, trimmed
+    std::vector<std::string> out;
+    for (size_t a = 0; a <= v.size();) {
+        const size_t e = v.find('|', a) == std::string::npos ? v.size() : v.find('|', a);
+        out.push_back(Trim(v.substr(a, e - a)));
+        a = e + 1;
+    }
+    return out;
+}
 // One Combo= value: "Partner|text". false = not a valid combo (the caller drops the line). Same rule in Mod Forge
 // (ModDeps.ParseCombo) and linux/shrine_lib.py (parse_combo).
 inline bool ParseCombo(const std::string& v, ComboDecl& c) {
@@ -351,12 +410,22 @@ inline std::string Lacks(const Manifest& m, int row, const std::vector<int>& val
 
 namespace detail {
 struct RowDraft {
-    std::string type, label, section, key, help, items, def, lo, hi, step, hue, sets, forCombo, offWhile, when;
+    std::string type, label, section, key, help, items, def, lo, hi, step, hue, sets, forCombo, offWhile, when, shortName, note, category, order, fold, in, session, home, always, other;
     int line = 0;
 };
 inline bool Fail(std::string& err, int line, const std::string& what) {
     err = (line ? "line " + std::to_string(line) + ": " : std::string()) + what;
     return false;
+}
+inline bool BuildPage(const RowDraft& d, Page& p, std::string& err) {
+    if (d.label.empty() || d.label.size() > kMaxLabel || d.shortName.size() > 24) return Fail(err, d.line, "page Label missing or longer than 48 characters, or Short longer than 24");
+    if (d.key.size() > 47 || d.in.size() > 47 || d.key.find_first_of("[]=; ") != std::string::npos) return Fail(err, d.line, "page Key must be the name of a Page Provider");
+    p.label = d.label; p.shortName = d.shortName.empty() ? d.label.substr(0, 24) : d.shortName; p.svc = d.key;
+    p.note = d.note.substr(0, 64); p.help = d.help.substr(0, 240); p.category = d.category.substr(0, 48); p.fold = d.fold.substr(0, 24); p.in = d.in; p.when = d.when; p.other = d.other.substr(0, 48);
+    if (!d.order.empty() && (!ParseInt(d.order, p.order) || p.order < 0 || p.order > 999)) return Fail(err, d.line, "page Order must be 0..999");
+    if (!d.session.empty() && (!ParseInt(d.session, p.session) || p.session < 1 || p.session > 2)) return Fail(err, d.line, "page Session must be 1 or 2");
+    p.home = d.home == "1"; p.always = d.always == "1";
+    return true;
 }
 inline bool BuildRow(const RowDraft& d, Row& r, std::string& err) {
     const std::string t = Lower(d.type);
@@ -367,7 +436,7 @@ inline bool BuildRow(const RowDraft& d, Row& r, std::string& err) {
     else if (t == "color") r.type = kColor;
     else if (t == "text") r.type = kText;
     else if (t == "copy") r.type = kCopy;
-    else return Fail(err, d.line, "row Type must be toggle, slider, list, key, color, text or copy");
+    else return Fail(err, d.line, "row Type must be toggle, slider, list, key, color, text, copy or page");
     if (d.label.empty() || d.label.size() > kMaxLabel) return Fail(err, d.line, "row Label missing or longer than 48 characters");
     if (d.section.empty() || d.key.empty() || d.section.size() > 64 || d.key.size() > 64 ||
         d.section.find_first_of("[]=") != std::string::npos || d.key.find_first_of("[]=;") != std::string::npos)
@@ -535,7 +604,35 @@ inline bool Parse(const std::string& text, Manifest& m, std::string& err) {
                 for (char c : v) plain = plain && c >= ' ' && c <= '~';
                 if (plain) m.card = v; else ignore(line, "bad Card");
             }
+            else if (k == "groups") m.groups = Names(v, 48);
+            else if (const bool tabs = k == "oldtabs"; tabs || k == "oldgroups") {
+                for (const auto& s : Names(v, 100)) {
+                    const size_t gt = s.find('>');
+                    if (gt == std::string::npos || Trim(s.substr(0, gt)).empty() || Trim(s.substr(gt + 1)).empty()) ignore(line, "bad " + k);
+                    else (tabs ? m.oldTabs : m.oldGroups).push_back({Trim(s.substr(0, gt)), Trim(s.substr(gt + 1))});
+                }
+            }
+            else if (k == "textgroups") m.textGroups = Names(v, 48);
+            else if (k == "hudparts") m.hudParts = Names(v, 48);
+            else if (k == "configgroups") m.configGroups = Names(v, 80);
+            else if (k == "resetkeeps") {
+                for (const auto& w : v.empty() ? std::vector<std::string>() : SplitItems(v)) {
+                    const size_t dot = w.find('.');
+                    if (dot == std::string::npos || !dot || dot + 1 == w.size() || w.size() > 128) ignore(line, "bad ResetKeep");
+                    else m.resetKeeps.push_back({w.substr(0, dot), w.substr(dot + 1)});
+                }
+            }
+            else if (k == "codes") {
+                for (size_t from = 0; from <= v.size();) {
+                    const size_t to = (std::min)(v.size(), v.find(';', from));
+                    const std::vector<std::string> f = Fields(v.substr(from, to - from));
+                    if (f.size() == 3 && f[0].size() == 2 && !f[1].empty() && f[1].size() < 40 && !f[2].empty() && f[2].size() < 96) m.codes.push_back({f[0], f[1], f[2]});
+                    else ignore(line, "bad Codes");
+                    from = to + 1;
+                }
+            }
             else if (k == "pack" || k == "subpack") {}
+            else if (k == "showsonly") m.showsOnly = v == "1";
             else if (k == "tool") m.tool = (v == "1" || Lower(v) == "true");
             else if (k == "loadfirst") m.loadFirst = (v == "1" || Lower(v) == "true");
             // a bad value of these is ignored like an unknown key, never a reason to skip the mod
@@ -605,6 +702,16 @@ inline bool Parse(const std::string& text, Manifest& m, std::string& err) {
             else if (k == "when") d.when = v;
             else if (k == "help") d.help = v;
             else if (k == "offwhile") d.offWhile = v;
+            else if (k == "short") d.shortName = v;
+            else if (k == "note") d.note = v;
+            else if (k == "category") d.category = v;
+            else if (k == "order") d.order = v;
+            else if (k == "fold") d.fold = v;
+            else if (k == "in") d.in = v;
+            else if (k == "session") d.session = v;
+            else if (k == "home") d.home = v;
+            else if (k == "always") d.always = v;
+            else if (k == "else") d.other = v;
             else ignore(line, "unknown [Row] key " + k);
         } else if (sec == kHotSec) {
             auto& d = hkDrafts.back();
@@ -663,6 +770,11 @@ inline bool Parse(const std::string& text, Manifest& m, std::string& err) {
     for (const auto& d : drafts) {
         Row r;
         std::string why;
+        if (Lower(d.type) == "page") {
+            Page p;
+            if (detail::BuildPage(d, p, why)) m.pages.push_back(p); else drop("Row", why);
+            continue;
+        }
         if (!detail::BuildRow(d, r, why)) { drop("Row", why); continue; }
         if (!d.forCombo.empty()) {  // of a combo: never among the mod's own rows, also when it is wrong
             const ComboDecl* c = nullptr;

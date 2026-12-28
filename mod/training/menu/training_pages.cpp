@@ -13,6 +13,7 @@
 #include "../../common/page_kit.h"
 #include "../../common/boss_catalog.h"
 #include "../../shared/abi/trips_abi.h"
+#include "../../shared/abi/gamestate_abi.h"
 #include "../../common/gear_gate.h"
 #include "../../common/trips_state.h"
 #include "../../shared/session_ctx.h"
@@ -162,10 +163,10 @@ int LeaveArena(const char* src) {
     Log("Training menu: leave arena (%s) -> %d", src, rc);
     return rc;
 }
-// A boss match runs as its own mission (session.match_held, shared/session_ctx.h; whose it is does not matter): no Training trip or swap in it.
+// A boss match runs as its own mission (GameState v3 broker): no Training trip or swap in it.
 bool InMatch() {
-    const Nioh3CoreApi* c = Core();
-    return c && c->ctx_get && N3SessStampLive(c->ctx_get(N3CTX_MATCH_HELD, 0), GetTickCount64(), N3SESS_FRESH_MS) != 0;
+    const N3GameStateApi* gs = (const N3GameStateApi*)N3SvcGet(Core(), N3_GAMESTATE_SVC, 3);
+    return gs && N3_SVC_HAS(gs, N3GameStateApi, match_held_on) && gs->match_held_on && gs->match_held_on() != 0;
 }
 // Why a boss cannot be put into the world / the Trips tool cannot go to an arena: nullptr = it can. The page's first line, its rows and a pick all say this.
 const char* SummonWhy() { const int s = TrPagesSummonState(); return s > 0 ? nullptr : s < 0 ? N3_WHY_VERSION : N3_WHY_LOADING; }
@@ -195,7 +196,7 @@ static_assert(kMaxRows + 16 <= pk::kMaxItems, "the arena list, its filter and Ba
 // ---- the two tabs ----
 namespace {
 const pk::Pages kPages = {
-    "Training", 2, {{nullptr, "Boss Practice", uPracticeHub}, {"Player", "Player", uPlayer}}, kItBack,
+    "Training", 2, {{nullptr, "Training", uPracticeHub}, {"Player", "Player", uPlayer}}, kItBack,
     PgItems, PgRow, PgTitle, PgFooter, PgGroup, PgChange, PgAct, nullptr, PgOpened, PgTick, PgSaveMemo, PgLoadMemo};
 }
 

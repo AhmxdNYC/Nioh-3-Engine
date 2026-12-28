@@ -5,7 +5,7 @@ import os, subprocess
 root = Path(__file__).resolve().parent.parent
 src = forms_src('utf-8')
 # wiring: the real production code must queue at the press edge, tick the queue, and inject through the XInput hook
-assert 'pressq::Queue(g_pressQ, held' in src and src.count('pressq::Queue(') == 2
+assert 'pressq::Queue(g_pressQ, held' in src and src.count('pressq::Queue(') == 3  # the third: the core check's own press (g_spTestHeld)
 assert 'pressq::Tick(g_pressQ' in src and 'pressq::Buttons(g_pressQ' in src
 assert 'SealQueueDespawn' not in src[src.index('void PickPoll()'):src.index('void PickLearn(')], 'queued press must not despawn the old seal early'
 test = r'''

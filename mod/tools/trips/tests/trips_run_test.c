@@ -300,7 +300,7 @@ static void Age(uint32_t ms) {
     AGE(ms); g_sw_w.okAt -= ms; g_rn.t0 -= ms; OLD(g_rn.tAsk, ms); g_rn.tLook -= ms; OLD(g_rn.tTold, ms); OLD(g_rn.tOut, ms); OLD(g_rn.tSeen, ms); g_rn.tDone -= ms; g_rn.sw.t0 -= ms; g_rn.sw.tAsk -= ms; OLD(g_rn.title.tGone, ms); OLD(g_rn.title.tBlind, ms);
     g_svs.sw.t0 -= ms; g_svs.sw.tAsk -= ms; g_svs.tLast -= ms; g_sv_beat -= ms;
 }
-static void Tk(void) { RnTick(); OlTick(); PwTick(RnState(0, 0) == N3RUN_IN || OlHoming()); SgTick(); SvTick(); __try { KeepGearTick(); } __except (EXCEPTION_EXECUTE_HANDLER) {} GdTick(KeepGearLevel() != 0); RnWatch(); }
+static void Tk(void) { RnTick(); OlTick(); PwTick(RnState(0, 0) == N3RUN_IN || OlHoming()); SgTick(); SvTick(); ScTick(); __try { KeepGearTick(); } __except (EXCEPTION_EXECUTE_HANDLER) {} GdTick(KeepGearLevel() != 0); RnWatch(); }
 static void Wt(uint32_t ms) { for (uint32_t t = 0; t < ms; t += 250) { Age(250); Tk(); if (g_rn_job == 1) while (g_rn_job == 1) Sleep(1); } }
 static uint8_t* Stage(void) { return (uint8_t*)(uintptr_t)StageMgr(); }
 static int Begin(void) { Taken(); N3ScrollArenaReq r; memset(&r, 0, sizeof r); r.size = sizeof r; r.mission = SCROLL; r.record = 4; r.name = "Hamamatsu"; return T->run_begin("Roguelike", &r); }
@@ -497,7 +497,7 @@ static void Cut(void) {  // the game is killed: what the next start finds
 }
 // ---- the way out without the title screen
 #define HE ((float*)(uintptr_t)(PlayerChar() + 0x110))
-static int g_covers, g_coverOn, g_lifts; static int FakeCover(int on, const char* t, const char* s) { (void)s; if (on && !strstr(t, "Back to your character")) return 1; if (on) ++g_covers; else ++g_lifts; g_coverOn = on; return 1; }
+static int g_covers, g_coverOn, g_lifts, g_saveOn; static char g_saveT[96]; static int FakeCover(int on, const char* t, const char* s) { (void)s; if (!strstr(t, "Back to your character")) { g_saveOn = on; if (on) snprintf(g_saveT, sizeof g_saveT, "%s", s); return 1; } if (on) ++g_covers; else ++g_lifts; g_coverOn = on; return 1; }
 static uint8_t g_cell[16][0x200], g_cobj[16][0x200]; static uint64_t FakeCell(uint64_t t, uint64_t i) { (void)t; return i < 16 ? (uint64_t)(uintptr_t)g_cell[i] : 0; }
 static int g_homePuts; static void HomePut(uint64_t pl, const float* p, float yaw) { GAME_ALIGNED(p, 16); (void)pl; memcpy(HE, p, 12); g_at[3] = yaw; ++g_homePuts; }
 static void OwnWorld(void) {
@@ -521,7 +521,16 @@ static void OwnTitle(const char* why) {  // the emergency exit: the title is the
     CHECK(g_modeAt == 2 && !g_mode); Wt(3000); CHECK(g_rn_st == RN_LOAD && strstr(g_rn.tell, "Choose Continue") && strstr(g_rn.tell, "this time")); Untouched(); Back();
 }
 static void Own(void) {
-    g_ol_find = Calls; OwnWorld(); g_earlyMode = 2;  // from here to OwnLeaks the compare before the world gives no answer: the one in the world decides
+    g_ol_find = Calls; OwnWorld();
+    // the game's own save job: his save is written, its backups may still come: the files are not held before that job is over
+    { static uint64_t m[8]; static uint8_t j[0x80]; m[0] = (uint64_t)(uintptr_t)j; *(uint64_t*)(B + 0x47F0000) = (uint64_t)(uintptr_t)m; g_sj.mgr = 0x47F0000; g_sj.busy = 0x3C; j[0x3C] = 0;
+      Fresh(); const int a = g_autos; CHECK(Begin() == 1); Tk(); CHECK(g_autos == a + 1 && g_rn_hold.on); j[0x3C] = 1; Wt(3000); CHECK(g_rn_st == RN_SAVE && !g_rn_files.on); j[0x3C] = 0; Tk(); CHECK(g_rn_st != RN_SAVE && g_rn_files.on);
+      for (int i = 0; i < 60 && g_rn_st != RN_TRAVEL; ++i) Wt(250); CHECK(g_rn_st == RN_TRAVEL); Wt(500); TsEnd("test"); memset(&g_sj, 0, sizeof g_sj); *(uint64_t*)(B + 0x47F0000) = 0; }
+    // the loading screen from the click on: through both saves and the copy, until the scroll's own; a run that does not begin takes it down
+    Fresh(); g_saveOn = 0; CHECK(Begin() == 1 && !g_saveOn); Tk(); CHECK(g_saveOn && !strcmp(g_saveT, "Hamamatsu") && St() == N3RUN_SAVING);
+    for (int i = 0; i < 60 && g_rn_st != RN_TRAVEL; ++i) { CHECK(g_saveOn && g_sc_up); Wt(250); } Wt(500); CHECK(g_rn_st == RN_TRAVEL && g_saveOn && !g_sc_up && g_ts.active); TsEnd("test"); CHECK(!g_saveOn);
+    Fresh(); g_autoMode = 1; CHECK(Begin() == 1); Wt(1000); CHECK(g_saveOn); Wt(30000); CHECK(St() == N3RUN_NONE && !g_saveOn && !g_sc_up); g_autoMode = 0;
+    Fresh(); CHECK(Begin() == 1); Wt(500); CHECK(g_saveOn && T->run_end("Roguelike", "called off")); Wt(500); CHECK(St() == N3RUN_NONE && !g_saveOn); g_earlyMode = 2;  // from here to OwnLeaks the compare before the world gives no answer: the one in the world decides
     for (int k = 0; k < 4; ++k) {  // again and again, with what the first left behind
         OwnInto(); CHECK(g_ol_ready == 1); if (k == 2) Hours(8); g_byReturn = k == 2;  // Return is the same way
         const int r = g_realTitles, w = g_written, in = g_ingames, fr = g_freed, l = g_loads; OwnAsk(); CHECK(g_ol_way == OL_LOADING && g_covers == 1 && g_coverOn && g_nextIs == 1);

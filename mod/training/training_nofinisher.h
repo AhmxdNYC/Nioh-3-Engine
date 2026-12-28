@@ -181,6 +181,7 @@ static void TrHpScale(void* ctx, N3CbHpHit* h) {
     const int atkPlayer = (h->flags & N3CB_HIT_ATK_PLAYER) != 0, vicPlayer = (h->flags & N3CB_HIT_VIC_PLAYER) != 0;
     h->pct = PstPctOnTop(h->pct, PstDmgPct(atkPlayer, !atkPlayer && PstIsBossActor(h->attacker), vicPlayer, dealt, boss));
 }
+static int BvRunJudge(uint64_t hp, int dmg);  // boss_vitals_game.h: the boss of a run with infinite health
 static int BvHpDmgFloor(uint64_t hp, int dmg);  // #127382 boss_vitals_game.h: delayed infinite boss health never lets the boss die
 // Combat ADJUST user (was NfHpDamage around the call 329890): entry-cover note, roster note, can't die / infinite health, the delayed
 // infinite boss health floor and the no-finisher HP-0 window, on the damage after the scale.
@@ -188,7 +189,8 @@ static int BvHpDmgFloor(uint64_t hp, int dmg);  // #127382 boss_vitals_game.h: d
 // lay on the ground for seconds with full HP). With Infinite health or Can't die ON that decision sees a hit the player survives (player_hp.h PhSurviveHit).
 static void TrHpJudge(void* ctx, N3CbHpHit* h) {
     (void)ctx;
-    if (!(h->flags & N3CB_HIT_VIC_PLAYER) || h->dmg <= 0 || !PhCanBlock(h->player)) return;
+    if (!(h->flags & N3CB_HIT_VIC_PLAYER)) { h->dmg = BvRunJudge(h->hp, h->dmg); return; }
+    if (h->dmg <= 0 || !PhCanBlock(h->player)) return;
     if (!PhMode()) {  // 'Boss instant reset': does it kill with the damage % on it?
         if (!g_brs_live) return;
         N3CbHpHit l = *h; l.raw = h->dmg; l.pct = 100; TrHpScale(0, &l);

@@ -911,7 +911,7 @@ namespace Shrine {
             if (rec.Enabled && !vanilla && LiveBridge.IsGameRunning()) {
                 // the Outfits mod watches skin.json and the plan file and applies a change by itself (mod/outfits/of_run.h Files);
                 // the layer is rebuilt at the next Mod Forge start with the game closed (BodyPlan.Stale)
-                if (!new Library(root).ModuleRuns("Outfits") || !File.Exists(BodyPlan.PathOf(root)))
+                if (!new Library(root).ModuleRuns(ForgeNames.Outfits.Name) || !File.Exists(BodyPlan.PathOf(root)))
                     throw new IOException("Close Nioh 3 before changing body parts of an outfit that is On. (With the Outfits mod on in the game, this works while you play.)");
                 live = true;
             }

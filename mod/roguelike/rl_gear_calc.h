@@ -20,7 +20,7 @@ inline void WearWeapon(Run& r, const Item& w, Orders& out, int place) {
     if (old.kind) out.Add(kOpTake, old);
     old = w; old.place = (int16_t)place; out.Add(kOpGive, ArmOrder(r, arm));
     if (!other) return;
-    for (int i = 0; i < kArtsEach; ++i) {  // a new kind of weapon brings all its arts (the kit); the three that can get stronger are counted here, and those of an earlier time wake up again at the rank they had
+    for (int i = 0; i < kArtsEach; ++i) {  // a new kind of weapon brings its three arts; those of an earlier time wake up again at the rank they had, and whatever was learned for it is still there
         const int d = w.weapon * kArtsEach + i;
         if (r.rank[d]) out.Add(kOpRaise, DefItem(d, r.rank[d]));
         else if (!r.blocked[d]) { r.rank[d] = 1; out.Add(kOpGive, DefItem(d, 1)); }

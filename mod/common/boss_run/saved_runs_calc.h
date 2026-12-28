@@ -15,11 +15,14 @@ namespace saved {
 constexpr int kName = 25;                  // with its end
 constexpr int kMax = 64;                   // saved runs
 static const char k_sr_prime[] = "My run\0Boss Rush\0Boss run\0Story bosses\0Yokai run\0Human bosses\0Short run\0Hard run\0Nightmare run\0My run 2\0";
-static const N3CodeKind kKind = {(uint32_t)sizeof(N3CodeKind), 1, "BR", "Boss Rush", "Bosses > Boss Rush > A run > Saved runs and codes", k_sr_prime, nullptr};
+static const N3CodeKind kKind = {(uint32_t)sizeof(N3CodeKind), 1, "BR", "Boss Rush", "Boss Rush > A run > Saved runs and codes", k_sr_prime, nullptr};
 // The Fight options in a code. New ones go last. usual: is written shorter; it stays as it is, whatever the tool's default is one day
 struct RuleSpec { int rule, lo, hi, step, usual; };
 constexpr RuleSpec kRules[] = {{N3_BR_FINAL_BLOW, 0, 1, 1, 1}, {N3_BR_NO_GRAPPLE, 0, 1, 1, 0}, {N3_BR_COMBO_MS, 200, 5000, 100, 1000}, {N3_BR_DEATH_ANIM, 0, 1, 1, 0}, {N3_BR_FINAL_BLOW_MS, 500, 30000, 100, 6000},
                                {N3_BR_BOSS_DAMAGE, 0, 1000, 1, 100}, {N3_BR_DARK_REALM, 0, 1, 1, 0}};
+// What a custom value in a code is written against: Veteran's numbers when the codes came out. Never changes, whatever Veteran is one day; a new value gets its own usual one at the end
+constexpr int kCodeLike[] = {60, 25, 60, 135, 55, 70, 80, 160, 9, 40, 100, 150, 0, 2, 35, 100, 100, 3500, 150, 100, 100, 100, 100, 0, 0};
+static_assert(sizeof kCodeLike / sizeof kCodeLike[0] == brush::kModCount, "a new value needs its number here");
 constexpr int kRuleN = (int)(sizeof kRules / sizeof kRules[0]);
 struct Run {
     char name[kName] = "";
@@ -82,7 +85,7 @@ inline int32_t WalkRun(N3Coder* c, Run& r) {
     if (r.difficulty == brush::kDiffCustom) {  // its own values; those of a named difficulty are the player's own version's
         const int mods = c->num(c, F_MODN, brush::kModCount, 6, 0, 0);
         for (int f = 0; f < mods; ++f) {
-            const int v = (int)c->word(c, F_MOD + F_WIDE * (uint32_t)(f + 1), f < brush::kModCount ? (uint32_t)r.mods.v[f] : 0, f < brush::kModCount ? (uint32_t)brush::DiffMods(brush::kDiffVeteran).v[f] : 0, 0);
+            const int v = (int)c->word(c, F_MOD + F_WIDE * (uint32_t)(f + 1), f < brush::kModCount ? (uint32_t)r.mods.v[f] : 0, f < brush::kModCount ? (uint32_t)kCodeLike[f] : 0, 0);
             if (f < brush::kModCount) r.mods.v[f] = v;
         }
         r.mods = brush::ClampMods(r.mods);

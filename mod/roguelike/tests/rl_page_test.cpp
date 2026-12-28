@@ -216,7 +216,7 @@ void Pictures(const char* dir) {
     PkView v; memset((void*)&v, 0, sizeof v); v.half = 1; snprintf(v.head, sizeof v.head, "Take or keep"); snprintf(v.take, sizeof v.take, "A / Enter");
     for (int code = 1; code <= 400; ++code) {
         const rl::Combos cb = TestCombos(1 + code % 3); const rl::Run r = Played(code, code % 3, code % 30, true); v.places = rl::GearRows(r); for (int i = 0; i < v.places; ++i) PkSet(v, i, rl::GearFace(r, i, cb)); rl::GearLine(r, cb, "You got: Shuriken 2", v.list, sizeof v.list); fits(v);
-        const rl::Run q = Played(code, code % 3, code % 30, false); v.places = 3; for (int i = 0; i < 3; ++i) { PkSet(v, i, rl::DoorFace(q, i, cb)); rl::DoorLine(q, i, cb, v.list, sizeof v.list); } fits(v);
+        const rl::Run q = Played(code, code % 3, code % 30, false); v.places = 3; for (int i = 0; i < 3; ++i) { PkSet(v, i, rl::DoorFace(q, i, cb)); rl::DoorLine(q, i, cb, v.list, sizeof v.list); if (i == 2) for (int k = 0; k < 3; ++k) { v.sel = k; rl::DoorLine(q, k, cb, v.list, sizeof v.list); fits(v); } }
         v.places = 4; PkSet(v, 3, rl::ShopRow(q, 123456)); fits(v); if (code == 5) pick("choice-7-doors-shop", v);  // the row of the shop under the doors, and the shop
         rl::Shop sh; rl::ShopSee(sh, 5, 40000); for (int i = 0; i < 4; ++i) PkSet(v, i, rl::ShopFace(q, sh, i, 123456, true)); fits(v); if (code == 5) pick("choice-8-shop", v);
     }
@@ -226,7 +226,7 @@ void Pictures(const char* dir) {
     for (int c = 0; c < rl::kClasses; ++c) for (int s = 0; s < 2; ++s) { v.places = 8; for (int show = 1; show <= 3; ++show) { const rl::Combos k = TestCombos(show); for (int i = 0; i < 8; ++i) PkSet(v, i, rl::WeaponFace(c, s, i, k)); for (int i = 0; i < 8; ++i) { rl::ArtLines(rl::StartWeapon(c, s, i), k, v.list, sizeof v.list); fits(v); } } }
     // two rows, one of them with four lines: the row grows with them, and none stands in the next one
     v.places = 2; for (int i = 0; i < 2; ++i) { n3run::PickFace f; f.icon = n3run::kIcStar; snprintf(f.name, sizeof f.name, i ? "Ryukyu Hoko & Shield" : "Brigand's Hatchets"); snprintf(f.text, sizeof f.text, i ? "Level 15. No special trait." : "Level 13. After a weapon or style swap: first hit +70%%."); snprintf(f.right, sizeof f.right, i ? "You wear this" : "Hatchets"); snprintf(f.tag, sizeof f.tag, i ? "Keep" : "Take");
-        if (!i) { snprintf(f.foot, sizeof f.foot, "All its Martial Arts, like: Dual Hawks"); snprintf(f.keys, sizeof f.keys, "LB + Y"); } PkSet(v, i, f); }
+        if (!i) { snprintf(f.foot, sizeof f.foot, "Brings three moves, like: Dual Hawks"); snprintf(f.keys, sizeof f.keys, "LB + Y"); } PkSet(v, i, f); }
     v.sel = 1; snprintf(v.next, sizeof v.next, "Room 2, act 1.  Tokugawa Kunimatsu in 3 rooms"); snprintf(v.list, sizeof v.list, "You got: Magic +10"); pick("choice-9-four-lines", v); CHECK(PsFull(v) && PsRow(2, true) >= 30 + 27 + 23 + 23 && PkTall(v) <= kPsH);
     LastLook(pick);
 }

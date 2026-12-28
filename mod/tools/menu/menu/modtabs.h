@@ -13,10 +13,15 @@
 #include "../../../shared/n3requires.h"  // report #304: Requires= between mods
 #include "../../../shared/n3autocfg.h"  // tabs from other people's ini/yaml
 #include "modstate_calc.h"
+#include "other_mods.h"                 // what is known of mods without a manifest
+#include "page_data_calc.h"             // headings, tabs and pages: all from the manifests
 #include "reset_rows.h"                 // reset to defaults: the manifest rows of every mod
 #include "modcharts.h"                  // Auto PNG reference chart viewer for community mods
 
 namespace modtabs {
+// Which heading a mod is under, and where that one stands: page_data_calc.h, filled in from the manifests (ReadManifests).
+inline pagedata::Data g_data;
+constexpr int kOwnGroupsLast = 1000;  // the place of a heading that no list has
 struct Tab {
     n3m::Manifest m;
     std::wstring ini;   // full path of the settings file the rows use
@@ -32,20 +37,22 @@ struct Tab {
     std::vector<std::string> chartLabels;
     int chartIdx = 0;                // active PNG chart index when chartTab is true
     std::string subTitle;            // short sub-tab title when a mod has 2+ sub-tabs (e.g. "Options", "SkillConfig", "Charts")
-    int groupRank = 4;               // 0=EngineFix, 1=QoL & Visuals, 2=HUD & Meters, 3=Combat & Gameplay, 4=Installed Mods
+    int groupRank = kOwnGroupsLast;
     std::string group;               // group label: the manifest's Category, or the player's own Mod Forge pack
+    int order = n3m::kPageOrder;     // its place under that heading (Type=page without Key=)
     std::string file;                // that file's name (ini or yaml), for the parser and the notes
     std::string module;              // launcher list name ("Nioh3SkillMod.asi", "plugins/X.dll") for its nickname
     std::string loadNote;            // report #304 UX: "Not loaded: ..." when this mod (or a mod it Requires=) is not running
     std::vector<n3ac::Item> items;   // parsed rows, refreshed every time the tab opens
 };
 struct ModEntry {
-    std::string name;      // [Mods] key in Nioh3Engine.ini
+    std::string name;      // [Mods] key in Nioh3Engine.ini (or stem for discovered 3rd-party plugins)
     std::string disp;      // human-friendly display name
     std::string ver;       // optional version
-    std::string group;     // section header in Mods page ("QoL & Visuals", "HUD & Meters", "Combat & Gameplay", "Nioh 3 Engine Fix", or a mod's own Category)
+    std::string group;     // the Category of its manifest; GroupOf has the header the Mods page shows
     std::string card;      // Card= of its manifest: shown as one mod with the others of that card
-    int groupRank = 4;     // 0=QoL, 1=HUD, 2=Combat, 3=EngineFix, 4=Community/Custom
+    int groupRank = kOwnGroupsLast;
+    std::wstring extPath;  // non-empty = discovered 3rd-party binary (toggled via .shrine-off rename, matching Mod Forge)
 };
 inline std::vector<Tab> g_tabs;           // user-facing mod settings sub-pages (community first, then manifest mods)
 inline std::vector<ModEntry> g_mods;      // Mods page enable/disable rows (grouped by category, internal helpers hidden)
@@ -75,48 +82,36 @@ inline std::vector<int> CardOf(int i) {
     return v;
 }
 inline bool CardOn(int i) { for (int k : CardOf(i)) if (k >= (int)g_on.size() || g_on[k]) return true; return false; }
+struct FeatureKey { std::string mod, group, section, key; };
+inline std::vector<FeatureKey> g_features;  // every [Feature]: the heading it belongs to and where its switch is
 inline const char* GroupOf(int i) { return i >= 0 && i < (int)g_mods.size() ? g_mods[i].group.c_str() : ""; }
-inline bool IsInternalHelper(const std::string& name) {
-    const std::string l = n3m::Lower(name);
-    return l == "tokoyamiwatch" || l == "playerlog";  // hidden tools. Own rows (2.0.28): Arts Proficiency, Enemy AI, Boss Insert
+inline const char* TabGroupName(int i) { return i >= 0 && i < (int)g_tabs.size() && !g_tabs[i].group.empty() ? g_tabs[i].group.c_str() : pagedata::kLoose; }
+// INI section pages under pConfig ("Configuration by ini section"): from manifest ConfigGroups=, fallback to Menu's own 3 sections.
+inline const std::vector<pagedata::Group>& CfgGroups() {
+    if (!g_data.cfgGroups.empty()) return g_data.cfgGroups;
+    static const std::vector<pagedata::Group> kOwn = {{"General", "General"}, {"Overlay", "On-screen overlay"}, {"Menu", "Mod menu controls"}};
+    return kOwn;
 }
-inline const char* BuiltinDisplayName(const std::string& name) {
-    const std::string l = n3m::Lower(name);
-    if (l == "enginefix") return "Nioh 3 Engine Fix";
-    if (l == "framepacing") return "Frame Pacing & 120 FPS";
-    if (l == "streaming") return "Fast Loading & Asset Streaming";
-    if (l == "fpsshaders") return "Shader Optimizer & VRS";
-    if (l == "diagnostics") return "Performance & Freeze Diagnostics";
-    if (l == "weather") return "Weather & Time of Day";
-    if (l == "colorfilters") return "Color Filters & Look";
-    if (l == "camki") return "Camera Customization";
-    if (l == "stylemeter") return "Style Meter";
-    if (l == "dpsmeter") return "DPS Meter";
-    if (l == "framemeter") return "Frame Meter";
-    if (l == "training") return "Boss Practice";
-    if (l == "soulcores") return "Soul Core Forms & Crouch Cancel";
-    if (l == "combatflow") return "Combat Flow";
+inline int CfgGroupCount() {
+    const int n = (int)CfgGroups().size();
+    return n < kCfgGroupMax ? n : kCfgGroupMax;
+}
+inline const char* CfgGroupName(int g) {
+    const auto& v = CfgGroups();
+    return g >= 0 && g < (int)v.size() ? v[(size_t)g].name.c_str() : "";
+}
+inline const char* CfgGroupLabel(int g) {
+    const auto& v = CfgGroups();
+    return g >= 0 && g < (int)v.size() ? v[(size_t)g].tab.c_str() : "";
+}
+inline const pagedata::Page* PageOfRow(int row) {  // a page the manifests name (a mod's or the menu's own), by its row id
+    for (const auto& p : g_data.pages) if (p.row == row && row > 0) return &p;
     return nullptr;
 }
-inline int GroupRankOf(const std::string& group) {
-    const std::string l = n3m::Lower(group);
-    if (l == "nioh 3 engine fix") return 0;
-    if (l == "qol & visuals") return 1;
-    if (l == "hud & meters") return 2;
-    if (l == "combat & gameplay" || l == "combat & practice" || l == "bosses & training") return 3;  // old name (pre-2.0.24 manifests)
-    return 4;
+inline const pagedata::Page* PageOfKey(const std::string& key) {
+    for (const auto& p : g_data.pages) if (!key.empty() && p.p.svc == key) return &p;
+    return nullptr;
 }
-inline std::string BuiltinGroup(const std::string& name) {
-    const std::string l = n3m::Lower(name);
-    if (l == "enginefix" || l == "framepacing" || l == "streaming" || l == "fpsshaders" || l == "diagnostics") return "Nioh 3 Engine Fix";
-    if (l == "weather" || l == "colorfilters" || l == "camki") return "QoL & Visuals";
-    if (l == "stylemeter" || l == "dpsmeter" || l == "framemeter") return "HUD & Meters";
-    if (l == "training" || l == "bossrush" || l == "combotrials") return "Bosses & Training";
-    if (l == "soulcores" || l == "combatflow") return "Combat & Gameplay";
-    return "Installed Mods";
-}
-inline int TabGroupRank(int i) { return i >= 0 && i < (int)g_tabs.size() ? g_tabs[i].groupRank : 4; }
-inline const char* TabGroupName(int i) { return i >= 0 && i < (int)g_tabs.size() && !g_tabs[i].group.empty() ? g_tabs[i].group.c_str() : "Installed Mods"; }
 inline bool IsAutoHeader(int tab, int row) {
     if (tab < 0 || tab >= (int)g_tabs.size()) return false;
     const Tab& t = g_tabs[tab];
@@ -292,7 +287,7 @@ inline std::string StemOf(const std::wstring& file) {
 inline bool IsOurStem(const std::string& stem) {
     const std::string l = n3m::Lower(stem);
     // the retired ones too: an old copy that was left behind (install_mod.py RETIRED) is no mod of somebody else's
-    if (l == "nioh3engine" || l == "nioh3bossrematch" || l == "nioh3darkrealm") return true;
+    for (const auto& f : othermods::All().old) if (n3m::Lower(f) == l) return true;
     for (auto& m : kMods) {
         const std::wstring rel = m.rel;
         const size_t bs = rel.rfind(L'\\');
@@ -532,8 +527,8 @@ inline void AddAuto(const std::wstring& dir, const std::wstring& rel, const std:
     const bool multiSub = built.size() >= 2;
     for (auto& t : built) {
         if ((int)g_tabs.size() >= kModTabMax) break;
-        t.group = !cpack.empty() ? cpack : (multiSub ? baseTitle : "Installed Mods");
-        t.groupRank = !cpack.empty() ? GroupRankOf(cpack) : 4;
+        t.group = !cpack.empty() ? g_data.Now(cpack) : (multiSub ? baseTitle : pagedata::kLoose);
+        t.groupRank = g_data.Rank(t.group);
         if (multiSub) {
             t.title = t.subTitle;
         } else {
@@ -549,31 +544,70 @@ inline void AddAuto(const std::wstring& dir, const std::wstring& rel, const std:
 // Not-ours mods: *.asi in the game folder and in the ASI loader's update\, scripts\ and plugins\ folders, plugins\*.dll
 // (hosted by Nioh3Engine.asi), Mods\<Folder>\*.dll without a manifest. Parked files (.shrine-off) do not match: exact
 // extensions only. GH #324: Nioh3SkillMod.asi installed in update\ (its settings in <game>\Nioh3SkillMod\) had no tab.
+// Dynamically register a discovered 3rd-party plugin on the Mods page (active or parked .shrine-off; zero hardcoding).
+inline void AddExtMod(const std::wstring& activePath, const std::string& module) {
+    const size_t bs = activePath.rfind(L'\\');
+    const std::string stem = StemOf(bs == std::wstring::npos ? activePath : activePath.substr(bs + 1));
+    if (stem.empty() || IsOurStem(stem)) return;
+    for (const auto& e : g_mods) if (n3m::Lower(e.name) == n3m::Lower(stem)) return;
+    if ((int)g_mods.size() >= kModsOnMax) return;
+    n3m::Manifest bm; bm.name = stem; bm.tab = stem;
+    ModEntry e;
+    e.name = stem;
+    e.disp = Title(bm, module);
+    const std::string cpack = CustomPackOf(module);
+    e.group = !cpack.empty() ? g_data.Now(cpack) : pagedata::kLoose;
+    e.groupRank = g_data.Rank(e.group);
+    e.extPath = activePath;
+    g_mods.push_back(std::move(e));
+}
+inline bool StripParked(std::wstring& fn, const wchar_t* ext) {
+    static const std::wstring kOff = L".shrine-off";
+    if (fn.size() <= kOff.size() || _wcsicmp(fn.c_str() + fn.size() - kOff.size(), kOff.c_str()) != 0) return false;
+    std::wstring base = fn.substr(0, fn.size() - kOff.size());
+    if (!HasExt(base.c_str(), ext)) return false;
+    fn = std::move(base);
+    return true;
+}
 inline void LoadAuto(const std::wstring& dir) {
     WIN32_FIND_DATAW fd;
-    std::vector<std::string> asiStems;  // one tab per mod even when the same .asi sits in two loader folders
+    std::vector<std::string> asiStems;  // one entry per mod even when the same .asi sits in two loader folders
     static const wchar_t* const kAsiDirs[] = {L"", L"update\\", L"scripts\\", L"plugins\\"};
     for (const wchar_t* sub : kAsiDirs) {
-        HANDLE h = FindFirstFileW((dir + sub + L"*.asi").c_str(), &fd);
-        if (h == INVALID_HANDLE_VALUE) continue;
-        do {
-            if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || !HasExt(fd.cFileName, L".asi") || IsOurStem(StemOf(fd.cFileName))) continue;
-            const std::string key = n3m::Lower(StemOf(fd.cFileName));
-            if (std::find(asiStems.begin(), asiStems.end(), key) != asiStems.end()) continue;
-            asiStems.push_back(key);
-            if (!*sub) AddAuto(dir, fd.cFileName, N(fd.cFileName), L"");
-            // a loader-folder .asi keeps its settings next to it or in <game>\<stem>\ (the folder its readme installs)
-            else AddAuto(dir, std::wstring(sub) + fd.cFileName, N(std::wstring(sub, wcslen(sub) - 1)) + "/" + N(fd.cFileName),
-                         dir + W(StemOf(fd.cFileName)) + L"\\");
-        } while (FindNextFileW(h, &fd));
-        FindClose(h);
+        for (const wchar_t* pat : {L"*.asi", L"*.asi.shrine-off"}) {
+            HANDLE h = FindFirstFileW((dir + sub + pat).c_str(), &fd);
+            if (h == INVALID_HANDLE_VALUE) continue;
+            do {
+                if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+                std::wstring fn = fd.cFileName;
+                const bool parked = StripParked(fn, L".asi");
+                if (!parked && !HasExt(fn.c_str(), L".asi")) continue;
+                if (IsOurStem(StemOf(fn))) continue;
+                const std::string key = n3m::Lower(StemOf(fn));
+                if (std::find(asiStems.begin(), asiStems.end(), key) != asiStems.end()) continue;
+                asiStems.push_back(key);
+                const std::string mod = !*sub ? N(fn) : N(std::wstring(sub, wcslen(sub) - 1)) + "/" + N(fn);
+                AddExtMod(dir + sub + fn, mod);
+                if (!parked) {
+                    if (!*sub) AddAuto(dir, fn, mod, L"");
+                    else AddAuto(dir, std::wstring(sub) + fn, mod, dir + W(StemOf(fn)) + L"\\");
+                }
+            } while (FindNextFileW(h, &fd));
+            FindClose(h);
+        }
     }
     HANDLE h;
-    h = FindFirstFileW((dir + L"plugins\\*.dll").c_str(), &fd);
-    if (h != INVALID_HANDLE_VALUE) {
+    for (const wchar_t* pat : {L"plugins\\*.dll", L"plugins\\*.dll.shrine-off"}) {
+        h = FindFirstFileW((dir + pat).c_str(), &fd);
+        if (h == INVALID_HANDLE_VALUE) continue;
         do {
-            if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || !HasExt(fd.cFileName, L".dll")) continue;
-            AddAuto(dir, std::wstring(L"plugins\\") + fd.cFileName, "plugins/" + N(fd.cFileName), L"");
+            if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+            std::wstring fn = fd.cFileName;
+            const bool parked = StripParked(fn, L".dll");
+            if (!parked && !HasExt(fn.c_str(), L".dll")) continue;
+            const std::string mod = "plugins/" + N(fn);
+            AddExtMod(dir + L"plugins\\" + fn, mod);
+            if (!parked) AddAuto(dir, std::wstring(L"plugins\\") + fn, mod, L"");
         } while (FindNextFileW(h, &fd));
         FindClose(h);
     }
@@ -587,14 +621,23 @@ inline void LoadAuto(const std::wstring& dir) {
             for (auto& m : kMods) ours = ours || _wcsnicmp(m.rel, folder.c_str(), folder.size()) == 0;
             if (ours) continue;
             WIN32_FIND_DATAW d2;
-            HANDLE h2 = FindFirstFileW((OurPath(folder) + L"*.dll").c_str(), &d2);
-            if (h2 == INVALID_HANDLE_VALUE) continue;
-            do {
-                if (!HasExt(d2.cFileName, L".dll") || IsOurStem(StemOf(d2.cFileName))) continue;
-                AddAuto(dir, folder + d2.cFileName, N(folder + d2.cFileName), OurPath(folder));
-                break;  // one tab per folder
-            } while (FindNextFileW(h2, &d2));
-            FindClose(h2);
+            for (const wchar_t* pat : {L"*.dll", L"*.dll.shrine-off"}) {
+                HANDLE h2 = FindFirstFileW((OurPath(folder) + pat).c_str(), &d2);
+                if (h2 == INVALID_HANDLE_VALUE) continue;
+                bool picked = false;
+                do {
+                    std::wstring fn = d2.cFileName;
+                    const bool parked = StripParked(fn, L".dll");
+                    if ((!parked && !HasExt(fn.c_str(), L".dll")) || IsOurStem(StemOf(fn))) continue;
+                    const std::string mod = N(folder + fn);
+                    AddExtMod(OurPath(folder) + fn, mod);
+                    if (!parked) AddAuto(dir, folder + fn, mod, OurPath(folder));
+                    picked = true;
+                    break;
+                } while (FindNextFileW(h2, &d2));
+                FindClose(h2);
+                if (picked) break;
+            }
         } while (FindNextFileW(h, &fd));
         FindClose(h);
     }
@@ -633,14 +676,22 @@ inline std::wstring ResolveManifestIni(const std::wstring& dir, const n3m::Manif
     }
     return dir + W(m.ini);  // another author's mod: its DLL looks next to Nioh3.exe in either layout
 }
-// Scans Mods/*/manifest.ini (and Performance/*/manifest.ini) the way the loader + Mod Forge do.
-inline void Load() {
-    g_loaded = true;
-    g_tabs.clear(); g_mods.clear(); g_names.clear(); g_disp.clear(); g_vers.clear(); g_hotkeyMods.clear();
-    std::vector<n3m::Found> found;
+// The manifests come first and once, before any mod asks for its page; the rest (Load) waits until the menu needs it, so that a mod that
+// writes its settings file at its first start has a tab too.
+inline std::vector<n3m::Found> g_found;
+inline std::vector<n3m::Manifest> g_all;  // these and the tools'
+inline std::vector<n3m::Manifest> (*g_testManifests)() = nullptr;  // tests: the ones of the repository, for the pages and headings only
+inline const n3m::Manifest* ManifestOf(const std::string& name) {
+    for (const auto& m : g_all) if (!_stricmp(m.name.c_str(), name.c_str())) return &m;
+    return nullptr;
+}
+inline bool g_read = false;
+inline void PlacePages();  // page_place.h: the row ids of the pages
+inline void ReadManifests() {
+    g_read = true;
+    std::vector<n3m::Found> found, tools;
     WIN32_FIND_DATAW fd;
-    const std::wstring dir = Dir();
-    for (const wchar_t* base : {L"Mods\\", L"Performance\\"}) {
+    for (const wchar_t* base : {L"Mods\\Tools\\", L"Mods\\", L"Performance\\"}) {
         HANDLE h = FindFirstFileW((OurPath(base) + L"*").c_str(), &fd);
         if (h == INVALID_HANDLE_VALUE) continue;
         do {
@@ -654,7 +705,7 @@ inline void Load() {
                 MLOG("mod tabs: %ls%s\\manifest.ini: %s (ignored)", base, f.folder.c_str(), ig.c_str());
             f.m.folder = f.folder;
             f.base = N(base);
-            found.push_back(f);
+            (wcslen(base) == 11 ? tools : found).push_back(f);  // Tools: only for the pages and headings they say
         } while (FindNextFileW(h, &fd) && found.size() < 1000);
         FindClose(h);
     }
@@ -674,6 +725,26 @@ inline void Load() {
         }
         found.swap(kept);
     }
+    std::vector<n3m::Manifest>& all = g_all;
+    all.clear();
+    for (const auto* list : {&tools, &found}) for (const auto& f : *list) if (!f.m.internal) all.push_back(f.m);
+    if (g_testManifests) for (const auto& m : g_testManifests()) if (!ManifestOf(m.name)) all.push_back(m);
+    g_found.swap(found);
+    g_data = pagedata::From(all);
+    resetrows::SetKeeps(g_data.keeps);
+    g_features.clear();
+    for (const auto& m : all)
+        for (const auto& f : m.features) g_features.push_back({m.name, f.category.empty() ? pagedata::GroupOfMod(g_data, m) : g_data.Now(f.category), f.section, f.key});
+    PlacePages();
+}
+// Scans Mods/*/manifest.ini (and Performance/*/manifest.ini) the way the loader + Mod Forge do.
+inline void Load() {
+    g_loaded = true;
+    g_tabs.clear(); g_mods.clear(); g_names.clear(); g_disp.clear(); g_vers.clear(); g_hotkeyMods.clear();
+    if (!g_read) ReadManifests();
+    g_read = false;  // the next Load looks again
+    const std::wstring dir = Dir();
+    const std::vector<n3m::Found>& found = g_found;
     g_deps = n3req::Table(found);
     g_facts.clear();
     auto there = [](const std::wstring& rel) { return GetFileAttributesW(OurPath(rel).c_str()) != INVALID_FILE_ATTRIBUTES; };
@@ -686,13 +757,12 @@ inline void Load() {
     for (auto& m : kMods) {
         const std::string key = N(m.name);
         builtin.push_back(key);
-        if (IsInternalHelper(key)) continue;
         ModEntry e;
+        const n3m::Manifest* mf = ManifestOf(key);
         e.name = key;
-        const char* dn = BuiltinDisplayName(key);
-        e.disp = dn ? dn : key;
-        e.group = BuiltinGroup(key);
-        e.groupRank = GroupRankOf(e.group);
+        e.disp = mf && !mf->display.empty() ? mf->display : key;
+        e.group = mf ? pagedata::GroupOfMod(g_data, *mf) : pagedata::kLoose;
+        e.groupRank = g_data.Rank(e.group);
         g_mods.push_back(e);
     }
     std::vector<Tab> manifestSubTabs;
@@ -717,15 +787,16 @@ inline void Load() {
     for (auto& p : n3m::Plan(found, builtin)) {
         if (p.second == n3m::kDuplicate) continue;
         const n3m::Manifest& m = found[p.first].m;
-        if (m.internal || IsInternalHelper(m.name)) continue;
-        resets.push_back(resetrows::Of(m, ResolveManifestIni(dir, m), GroupRankOf(m.category) == 2, W));  // HUD & Meters: nothing a run depends on
+        if (m.internal) continue;
+        const std::string group = pagedata::GroupOfMod(g_data, m);
+        resets.push_back(resetrows::Of(m, ResolveManifestIni(dir, m), m.showsOnly, W));
         if (p.second == n3m::kLoad && (int)g_mods.size() < kModsOnMax) {
             ModEntry e;
             e.name = m.name;
             e.disp = m.display;
             e.ver = m.version;
-            e.group = !m.category.empty() ? m.category : "Installed Mods";
-            e.groupRank = GroupRankOf(e.group);
+            e.group = group;
+            e.groupRank = g_data.Rank(e.group);
             e.card = m.card;
             g_mods.push_back(e);
         }
@@ -735,21 +806,26 @@ inline void Load() {
                     if (!m.version.empty()) e.ver = m.version;
                     if (!m.display.empty()) e.disp = m.display;
                     e.card = m.card;
-                    if (!m.category.empty()) { e.group = m.category; e.groupRank = GroupRankOf(e.group); }
+                    e.group = group;
+                    e.groupRank = g_data.Rank(e.group);
                 }
             }
         }
         if (m.rows.empty() || (int)manifestSubTabs.size() >= kModTabMax) continue;
         Tab t;
         t.m = m;
-        t.group = !m.category.empty() ? m.category : BuiltinGroup(m.name);
-        t.groupRank = GroupRankOf(t.group);
+        t.group = group;
+        for (const n3m::Page& pg : m.pages)
+            if (pg.svc.empty()) { t.order = pg.order; if (!pg.category.empty()) t.group = g_data.Now(pg.category); }
+        t.groupRank = g_data.Rank(t.group);
         t.ini = ResolveManifestIni(dir, m);
         t.title = Title(m);
         manifestSubTabs.push_back(t);
     }
     resetrows::Fill(std::move(resets));
-    // Stable sort g_mods by category rank so Mods page groups match Mod Forge (EngineFix -> QoL -> HUD -> Combat -> Installed)
+    // Collect community / auto-detected plugins + tabs before sorting g_mods so they appear cleanly on the Mods page too
+    LoadAuto(dir);
+    // Stable sort g_mods by category rank so Mods page groups match Mod Forge (Groups=)
     for (size_t i = 1; i < g_mods.size(); ++i) {
         ModEntry cur = g_mods[i];
         size_t j = i;
@@ -761,9 +837,6 @@ inline void Load() {
         g_mods[j] = cur;
     }
     for (const auto& e : g_mods) { g_names.push_back(e.name); g_disp.push_back(e.disp); g_vers.push_back(e.ver); }
-    // Collect community / auto-detected tabs (rank 4) + manifest tabs (ranked by category),
-    // then stable-sort by groupRank (0=EngineFix, 1=QoL, 2=HUD, 3=Combat, 4=Installed: community first then custom manifests).
-    LoadAuto(dir);
     const int autoTabs = (int)g_tabs.size();
     for (auto& t : manifestSubTabs) {
         if ((int)g_tabs.size() >= kModTabMax) break;
@@ -795,7 +868,12 @@ inline void ReadNeedOff() {
 inline void ReadOn() {
     Ensure();
     g_on.assign(g_names.size(), 1);
-    for (size_t i = 0; i < g_names.size(); ++i) g_on[i] = GetPrivateProfileIntW(L"Mods", W(g_names[i]).c_str(), 1, EngineIni().c_str()) != 0;
+    for (size_t i = 0; i < g_names.size(); ++i) {
+        if (i < g_mods.size() && !g_mods[i].extPath.empty())
+            g_on[i] = GetFileAttributesW(g_mods[i].extPath.c_str()) != INVALID_FILE_ATTRIBUTES ? 1 : 0;
+        else
+            g_on[i] = GetPrivateProfileIntW(L"Mods", W(g_names[i]).c_str(), 1, EngineIni().c_str()) != 0;
+    }
     ReadNeedOff();
     for (auto& t : g_tabs) {
         if (!t.subTitle.empty()) t.title = t.subTitle;
@@ -821,6 +899,22 @@ inline Toggled ToggleOn(int i, int dir) {
     const int v = dir > 0 ? 1 : dir < 0 ? 0 : !g_on[i];
     if (v == g_on[i]) return t;
     const std::string name = g_names[i];
+    // Discovered 3rd-party plugin: park/unpark via .shrine-off rename (same convention as Mod Forge, zero hardcoding)
+    if (i < (int)g_mods.size() && !g_mods[i].extPath.empty()) {
+        const std::wstring active = g_mods[i].extPath, parked = active + L".shrine-off";
+        const BOOL ok = v ? MoveFileExW(parked.c_str(), active.c_str(), MOVEFILE_REPLACE_EXISTING)
+                          : MoveFileExW(active.c_str(), parked.c_str(), MOVEFILE_REPLACE_EXISTING);
+        if (ok || (v ? GetFileAttributesW(active.c_str()) != INVALID_FILE_ATTRIBUTES
+                     : GetFileAttributesW(parked.c_str()) != INVALID_FILE_ATTRIBUTES)) {
+            g_on[i] = v;
+            t.on = v;
+            t.names.push_back(name);
+            MLOG("mod tabs: [3rdParty] %s=%d (shrine-off)", name.c_str(), v);
+        } else {
+            MLOG("mod tabs: [3rdParty] rename failed for %s (%lu)", name.c_str(), GetLastError());
+        }
+        return t;
+    }
     WriteOn(name, v);
     // report #304, same rules as Mod Forge: on = what it Requires comes on too; off = what Requires it goes off too
     std::vector<std::string> known = g_names, on;

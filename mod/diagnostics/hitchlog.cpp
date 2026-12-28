@@ -25,7 +25,7 @@
 #include "perfsnap.h"
 #include "perfsnap_core.h"
 #include "vfxstats.h"
-#include "../shared/session_ctx.h"  // session.mode / training.active / training.beat (2.0.28 layers audit)
+#include "../shared/abi/gamestate_abi.h"
 
 namespace hitchlog {
 
@@ -123,12 +123,14 @@ bool Vram(double* used, double* budget) {
     return true;
 }
 
-// Training's session.mode (1 Boss Match, 2 Practice) and training.active (bit 2 = summoned bosses alive) ctx keys, -1 each when
-// Training publishes nothing (shared/session_ctx.h; 2.0.28 layers audit: no Training export). As menu.cpp TrainingMode.
+// Session mode (1 Boss Match, 2 Practice) and active bits (bit 1 = summoned bosses alive) from the GameState tool v3,
+// -1 each when nobody is publishing.
 void TrainingState(int* mode, int* active) {
-    const Nioh3CoreApi* c = dg::Core();
-    if (!c) { *mode = -1; *active = -1; return; }
-    N3SessRead(c->ctx_get(N3CTX_TR_BEAT, 0), c->ctx_get(N3CTX_SESSION_MODE, 0), c->ctx_get(N3CTX_TR_ACTIVE, 0), GetTickCount64(), mode, active);
+    const auto* gs = static_cast<const N3GameStateApi*>(N3SvcGet(dg::Core(), N3_GAMESTATE_SVC, 3));
+    int32_t m = -1, a = -1;
+    if (gs && N3_SVC_HAS(gs, N3GameStateApi, session_get) && gs->session_get) gs->session_get(&m, &a);
+    *mode = m;
+    *active = a;
 }
 
 // ---- CLOCK log (#166315): startup clock facts + one 'CLOCK 30s' line (clockhealth_core.h) ----

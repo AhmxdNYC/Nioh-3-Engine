@@ -496,9 +496,9 @@ const char* PageTitle(const char* movesTitle) {  // user #13279/#13293/#13296: p
     if (p == uDojo) return "Dojo practice";
     if (p == uEnemies) return "Add an enemy";
     if (p == uFight) return fightopt::kTitle;
-    return p == uTraining ? "Choose an arena" : p == uPracticeHub ? "Boss Practice" : p == uTrainHere ? "Choose a boss"
+    return p == uTraining ? "Choose an arena" : p == uPracticeHub ? "Training" : p == uTrainHere ? "Choose a boss"
          : p == uSummon ? "Add a boss" : p == uReturn ? "Return" : p == uTools ? "Active bosses" : p == uBoss ? movesTitle
-         : p == uPlayer ? "Player settings" : p == uBossVitals ? BvTitle() : p == uMoveCat ? movesTitle : "Boss Practice";
+         : p == uPlayer ? "Player settings" : p == uBossVitals ? BvTitle() : p == uMoveCat ? movesTitle : "Training";
 }
 const char* PracticeStatus(int p) {  // the first line of the pages that bring a boss: "ready" only when they can
     static char b[112];
@@ -654,7 +654,7 @@ void PgFooter(char* footer, size_t nf, const int* it, int n) {
     else if (IsSeqItem(item)) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "A toggles repetition of this move chain. The game plays its linked moves, then waits for Repeat delay. Left stops; Right repeats.");
     else if (UiFillFooterTraining(footer, nf, item) || FooterPages(footer, nf, item)) {}
     else if (g_msg[0]) snprintf(footer, nf, "%s", g_msg);
-    else if (item == kItArenaBoss) snprintf(footer, nf, g_arenaEmpty ? "No boss: you are alone in the arena. Only arenas where the boss does not start by itself are listed. Add bosses or enemies there from the Boss Practice page."
+    else if (item == kItArenaBoss) snprintf(footer, nf, g_arenaEmpty ? "No boss: you are alone in the arena. Only arenas where the boss does not start by itself are listed. Add bosses or enemies there from the Training page."
                                                                      : "The boss waits in its arena and stands still. Picture Scroll arenas have no boss, they are always empty.");
     else if (item == kItNoBossList || item == kItNoBossListFix) snprintf(footer, nf, "%s", n3cat::kNoListHelp);
     else if (item == kItListFilter) snprintf(footer, nf, "List: %s. A / Left / Right cycles All, Multi, each era, Dojos, Scrolls, and Favorites. Right on a row marks a favorite, Left unmarks it.", ListFilterLabel());
@@ -664,7 +664,7 @@ void PgFooter(char* footer, size_t nf, const int* it, int n) {
     else if (item >= kItTeleport && item < kItTeleport + kMaxRows) {
         const int row = item - kItTeleport;
         if (const char* why = ArenaWhy(row)) snprintf(footer, nf, !ArenaIsEmpty(row) && TrainHereOk(row) ? "Arena route unavailable (%s). A: train here / B: back." : "%s. B: back.", why);
-        else if (ArenaIsEmpty(row)) snprintf(footer, nf, "%s Boss Practice > Return to where I was takes you back. A: start / Right: favorite / Left: unfavorite / B: back.", trp::ScrollArenaRow(g_rows[(size_t)row])
+        else if (ArenaIsEmpty(row)) snprintf(footer, nf, "%s Training > Return to where I was takes you back. A: start / Right: favorite / Left: unfavorite / B: back.", trp::ScrollArenaRow(g_rows[(size_t)row])
                  ? "This scroll arena with no waves. The game saves before and after, not inside. Items, XP and Amrita gained or lost there stay." : "This arena without its boss.");
         else snprintf(footer, nf, "Train in this boss arena, including unbeaten bosses. Solo and progress guards apply. A: start / Right: favorite / Left: unfavorite / B: back.");
         WarnFooter(footer, nf, row);

@@ -326,7 +326,7 @@ static void TpTick(void) {
     RnTick(); OlTick();
     { const int in = RnState(0, 0) == N3RUN_IN; PwTick(in || OlHoming()); RmTick(in); }
     __try { SgTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("SCROLL tick exception %08lX", GetExceptionCode()); }
-    SvTick();
+    SvTick(); ScTick();
     TpStateUpdate(TpRunning());
     __try { KeepGearTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("KEEPGEAR tick exception %08lX", GetExceptionCode()); }
     __try { TcTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("CLEAR guard tick exception %08lX", GetExceptionCode()); }

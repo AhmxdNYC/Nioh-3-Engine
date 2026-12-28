@@ -334,13 +334,11 @@ settings?" warning. `1` skips both (the warning is treated as No); `2` only logs
   `TapGapMs`), controller `Gesture = TripleTap` on `HoldButton = Start` (or `Hold` for `HoldSeconds`). `SwallowTaps = 1` hides tap
   sequences from the game. Works on the title screen, in gameplay and in the game's pause menu.
 - **Freeze:** `FreezeGame = 1` adds one request to the engine stop-flag counter (`58B`) while the menu is open and takes exactly that one back.
-- **Layout:** `[Menu] Layout = 0` (default) is the two-page menu. The first screen has Boss Matches and Practice (hosted by the add-on
-  mods), Display Overlays, Camera settings and Optimize. `Layout = 1` is the older grouped pages. Pages are the `MenuPage`
-  enum in `menu_pages.h`; row ids are append-only so saved state and remote control stay stable.
+- **Layout:** `[Menu] Layout = 0` (default) is the modern manifest-driven menu (`Mods`, `Mod Combos`, `Engine Fix`, `QoL & Visuals`, `Overlays`, `Outfits`, `Combat & Gameplay`, `Modes`, plus any 3rd-party mod tabs dynamically discovered from disk, `/Hotkeys`, `Menu`, `Report & Notes`, `Saves`). `Layout = 1` is the older grouped pages. Pages are the `MenuPage` enum in `menu_pages.h`; row ids are append-only so saved state and remote control stay stable.
 
 | Page | Contents |
 |---|---|
-| Optimize | Preset row, then CPU / GPU / Game / Frame Gen groups. Rows map to ini keys through `settings_catalog.h` (generated from `mod/settings/catalog.json`, checked by `mod/settings/test_catalog.py`). A row that is not live says "next launch" or why it is unavailable. |
+| Engine Fix (formerly `Optimize`) | Preset row, then CPU / GPU / Game / Frame Gen groups. Rows map to ini keys through `settings_catalog.h` (generated from `mod/settings/catalog.json`, checked by `mod/settings/test_catalog.py`). A row that is not live says "next launch" or why it is unavailable. |
 | Display Overlays | Controller overlay, Frame meter (the Training add-on's meter: style, size, per-row toggles), Input display, FPS counter, Time of day / Weather (these write Training's persistent sky stats and show "needs Training" without it), Game HUD. |
 | Game HUD | `HideGameHud` master plus per-widget hides (`HideHudPlayerBars`, `Style`, `Stance`, `Items`, `Guardian`, `Amrita`, `Money`, `BossBar`, `Minimap`, `EnemyBars`, `LockOn`, `Weapons`, `SoulCores`). One shared "should I show" check at `0xF0228` makes every HUD widget virtual return 0; the first 8 bytes are swapped atomically (`mod/overlay/hudhide.h`). Per-element patterns: `hud_patterns.h`. |
 | Camera settings | Left/right, down/up, distance, lens and reset. Writes `Nioh3CamKiProbe.ini` (section 12); applies within 2 s. Also the motion blur / DoF / bloom option (`XPOST`). |

@@ -168,7 +168,7 @@ static int FmSettingSet(int what, int value, int persist) {
     FmNeedUpdate();
     return v;
 }
-// ---- its own settings page (tools batch B, user rule 2): "page.FrameMeter", HUD & Meters > Frame Meter ----
+// ---- its own settings page (tools batch B, user rule 2): "page.FrameMeter", Overlays > Frame Meter ----
 #include "../frame_meter/fm_pages.h"
 #include "../shared/abi/hudparts_abi.h"
 static const N3HudField k_hud[] = {  // the menu's HUD layout; the same keys and limits as in fm_settings_calc.h

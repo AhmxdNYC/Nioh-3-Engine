@@ -64,20 +64,8 @@ namespace Shrine {
 
         // ---- tables: keep equal to launcher/shrine/linux/area_rules.py (test_reportindex_parity.py checks) ----
         // The names of our mods' settings and log words are not here: each mod declares its own ("reportAreas" in SettingsCatalog.cs).
-        public static readonly string[][] Areas = {
-            new[] { "stream", "Asset streaming / pop-in (" + Declared("stream", "says").First() + ", loader/request stats)" },
-            new[] { "fps", "FPS / stutter / frame pacing / 120 fps timers" },
-            new[] { "load", "Load times, boot, stalls" },
-            new[] { "crash", "Crashes and crash reports" },
-            new[] { "meters", "Style / DPS / Frame meters" },
-            new[] { "rush", "Boss Rush / Boss Rematch / soul core forms" },
-            new[] { "training", "Training, practice, Ki break" },
-            new[] { "outfit", "Outfits / skins / body masks" },
-            new[] { "menu", "Mod menu, settings, input, overlay" },
-            new[] { "update", "Install / update / mod loader / old files" },
-            new[] { "core", "Everything else (Engine Fix core, diagnostics)" },
-        };
-        // What the mods say about this area, in the order of the catalog.
+        // {says}: what the mods themselves say belongs there
+        public static readonly string[][] Areas = ForgeNames.Pairs("areas").Select(a => new[] { a.Key, a.Value.Contains("{says}") ? a.Value.Replace("{says}", Declared(a.Key, "says").First()) : a.Value }).ToArray();
         static IEnumerable<string> Declared(string area, string what) { return SettingsCatalog.Mods.SelectMany(m => m.Part("reportAreas").Part(area).Texts(what)); }
 
         public static readonly string[] AreaIds = Areas.Select(a => a[0]).ToArray();
@@ -91,11 +79,7 @@ namespace Shrine {
 
         // Names that are no module with a manifest (old names, parts of a module, Mod Forge itself). A module's own area is ReportArea= in
         // its manifest.ini (ModCatalog).
-        public static readonly Dictionary<string, string> ModArea = new Dictionary<string, string> {
-            { "loading", "load" }, { "fpsshader", "fps" }, { "fps120", "fps" }, { "meterhost", "meters" }, { "negkimeter", "meters" },
-            { "practice", "training" }, { "skins", "outfit" }, { "bodypartmask", "outfit" },
-            { "loader", "update" }, { "modforge", "update" }, { "updater", "update" },
-        };
+        public static readonly Dictionary<string, string> ModArea = ForgeNames.Pairs("modArea").ToDictionary(p => p.Key, p => p.Value);
         // Report area of a mod name (NormMod form), or null when nothing says so.
         public static string ModAreaOf(string nm) {
             string a;
@@ -110,22 +94,7 @@ namespace Shrine {
         };
 
         // Area, regex. The words that stand first in a line begin with "^(": the ones that the mods declare ("tags") are put in there.
-        public static readonly string[][] TagRules = WithTags(new[] {
-            new[] { "crash", @"\b(CRASHREPORT|CRASHUPLOAD|ACCESS_VIOLATION|unhandled exception|EXCEPTION_\w+|0xC0000005|crash(?:ed)?\b)" },
-            new[] { "load", @"^(STALL|LOADTIME|LOAD|BOOT|TITLEGATE|SaveFilesGate|loading|PSO\w*)\b|\bSTALL\b" },
-            new[] { "stream", @"^(StreamAhead|ASSETS|ASSETLOG|zinflate|POOLOPT|ResRequest|TSQ|TSM|UTM|MLM|FPW|" +
-                              @"stats/s TSQ|stats/s TSM|stats/s UTM|stats/s MLM|stats FPW|OBJN|LRL|OPF)\b|\bstreaming\b|\bpop-?in\b" },
-            new[] { "fps", @"^(FPS|CLOCK|FULLRATE120|AITIMER120|AICLOCK120|AISTEPREAL|GROUPTIMER120|GROUPTHINK120|GPUOPT|GPUUP|DXB|VRS|VRR|" +
-                           @"HITCH|FRAMEPROBE|DS|F1|TG|WG|GF|NS|stats/s|stats|VFX|EXTRA|PCM|CBU)\b|\bframe ?gen\b|\bfps\b" },
-            new[] { "rush", @"^(BossRush|RUSH\w*|Rematch|REMATCH|BOSS\w*|SOULCORE|Form\w+|SealCover|ARENA\w*|JUMPSCARE|DARKREALM|" +
-                            @"FIGHT|KeepGear|FastSummon)\b" },
-            new[] { "training", @"^(TRAIN\w*|Practice|PRACTICE|KISTART|KIBRK|KIBREAK|KiBreak\w*|TOKOYAMI\w*|AGGR\w*|DEATHBLOW|" +
-                                @"GOLDKI|ACTLOG|MOVE|MOVES|ActionLog|ACTIONRECORD|STONE|ARTS|PLAYERLOG)\b" },
-            new[] { "meters", @"^(STYLE|DPS|FRAMEMETER|METER\w*|OSD)\b" },
-            new[] { "outfit", @"^(SKIN\w*|OUTFIT\w*|BODYMASK|BodyPartMask|RDB|LOOK|Look)\b" },
-            new[] { "menu", @"^(MENU|Menu|OVERLAY|Overlay|HOTKEY|PAD\w*|INPUT|HOLDKEYGAP|HOLDPRESS|TABS?)\b" },
-            new[] { "update", @"^(INSTALL|UPDATE\w*|Loader|manifest)\b|\bold \S+\.asi\b|Nioh3-old-asi-backup|\bdelete it\b" },
-        });
+        public static readonly string[][] TagRules = WithTags(ForgeNames.Pairs("tagRules").Select(p => new[] { p.Key, p.Value }).ToArray());
         static string[][] WithTags(string[][] rules) {
             foreach (string[] r in rules) {
                 string own = string.Join("", Declared(r[0], "tags").Select(w => Regex.Escape(w).Replace(@"\*", @"\w*") + "|").ToArray());
@@ -135,21 +104,12 @@ namespace Shrine {
         }
 
         // EngineFix's own first words, {word, area} (its "words"; n3lt_enginefix_words in mod/common/n3logtag.h). Tried after TagRules, EngineFix lines only; "X*" = prefix.
-        public static readonly string[][] EngineFixWords = SettingsCatalog.Mods.Where(m => m.Stem == "Nioh3EngineFix").Select(m => m.Part("reportAreas"))
+        public static readonly string[][] EngineFixWords = SettingsCatalog.Mods.Where(m => m.Stem == ForgeNames.Main.Stem).Select(m => m.Part("reportAreas"))
             .SelectMany(areas => areas.Names.SelectMany(a => areas.Part(a).Texts("words").Select(w => new[] { w, a }))).ToArray();
 
         // triage --mod lookup (players' names for mods). Kept equal to area_rules.MOD_ALIASES; nothing here ranks by it.
         // A module that is not in it is named by its own name (area_rules.py adds those).
-        public static readonly Dictionary<string, string> ModAliases = new Dictionary<string, string> {
-            { @"soulcores", @"\bsoul ?cores?\b" }, { @"stylemeter", @"\bstyle ?meter\b|\bstyle rank\b" }, { @"dpsmeter", @"\bdps ?meter\b|\bdps\b" },
-            { @"framemeter", @"\bframe ?meter\b|\bframe data\b" }, { @"jumpscare", @"\bjump ?scares?\b" }, { @"weather", @"\bweather\b" },
-            { @"colorfilters", @"\bcolou?r ?filters?\b" }, { @"bossrematch", @"\bboss ?rematch\b|\brematch\b" }, { @"bossrush", @"\bboss ?rush\b" }, { @"carnage", @"\bcarnage\b" },
-            { @"bossinsert", @"\bboss ?insert\b" }, { @"training", @"\btraining\b|\bpractice\b" },
-            { @"tokoyamiwatch", @"\btokoyami\b" }, { @"artsproficiency", @"\barts? proficiency\b" },
-            { @"playerlog", @"\bplayer ?log\b" }, { @"enemyai", @"\benemy ?ai\b" }, { @"camki", @"\bcam ?ki\b" },
-            { @"framepacing", @"\bframe ?pacing\b" }, { @"streaming", @"\bstreaming\b" }, { @"fpsshaders", @"\bfps ?shaders?\b" },
-            { @"enginefix", @"\bengine ?fix\b" },
-        };
+        static readonly KeyValuePair<string, string>[] ModAliases = ForgeNames.Pairs("modAliases");
 
         // In-game snapshot sections ("-- loading times --", case-insensitive prefix) -> area for their untagged rows.
         public static readonly string[][] SectionArea = {
@@ -162,7 +122,7 @@ namespace Shrine {
 
         // Our files that are no module (lower case, no extension). A shipped module is known by its manifest (ModCatalog); any other
         // .asi/.dll in the mod folders is third-party.
-        public static readonly string[] FirstParty = { @"nioh3engine", @"nioh3meterhost", @"core", @"dinput8" };
+        public static readonly string[] FirstParty = ForgeNames.Texts("firstParty");
         static bool IsOurs(string stem) { return FirstParty.Contains(stem) || ModCatalog.IsOurStem(stem) || ModCatalog.Replaced.Any(r => stem.Equals("Nioh3" + r[0], StringComparison.OrdinalIgnoreCase)); }
 
         // The settings that tell something about an area: the ones the mods declare, and here the switches of the modules, which are Mod Forge's own.
@@ -264,7 +224,7 @@ namespace Shrine {
         // Untagged line: TagRules on the text, then EngineFix's own words (EngineFix lines only), then the mod's default, else core.
         public static string AreaOf(string mod, string text) {
             string nm = NormMod(mod);
-            string a = TagArea(text) ?? (nm == "enginefix" ? EngineFixWordArea(text) : null);
+            string a = TagArea(text) ?? (ForgeNames.Main.Is(nm) ? EngineFixWordArea(text) : null);
             if (a != null) return a;
             return ModAreaOf(nm) ?? "core";
         }
@@ -381,7 +341,8 @@ namespace Shrine {
             string low = name.ToLowerInvariant();
             if (low.StartsWith("nioh3engine.log") || low.StartsWith("nioh3engine.old")) return "Loader";
             if (low.StartsWith("shrine-activity")) return "ModForge";
-            if (low.StartsWith("nioh3playerlog.")) return "playerlog";  // Nioh3PlayerLog.txt / .txt.old, wherever the ASI sits
+            string pLogStem = System.IO.Path.GetFileNameWithoutExtension(ForgeNames.Text("playerLog")).ToLowerInvariant();
+            if (low.StartsWith(pLogStem + ".")) return pLogStem.StartsWith("nioh3") ? pLogStem.Substring(5) : pLogStem;
             for (int i = 0; i < parts.Length - 1; i++) {
                 string p = parts[i].ToLowerInvariant();
                 if ((p == "mods" || p == "performance" || p == "feature") && i + 1 < parts.Length - 1) return parts[i + 1];
@@ -513,7 +474,7 @@ namespace Shrine {
             var texts = sources.Where(s => s.Kind != "config").Select(s => s.Text).ToList();
             var v = new JObj();
             v["mod_pack"] = Meta(meta, "mod_version");
-            Match m = First(@"Nioh3EngineFix[ ,]+v?(\d+\.\d+\.\d+)\b", texts, RegexOptions.IgnoreCase) ?? First(@"\bEngineFix (\d+\.\d+\.\d+)\b", texts, RegexOptions.IgnoreCase);
+            Match m = First(ForgeNames.Main.Stem + @"[ ,]+v?(\d+\.\d+\.\d+)\b", texts, RegexOptions.IgnoreCase) ?? First(@"\b" + ForgeNames.Main.Name + @" (\d+\.\d+\.\d+)\b", texts, RegexOptions.IgnoreCase);
             v["engine_fix"] = m != null ? m.Groups[1].Value : Meta(meta, "engine_fix");
             if ((string)v["mod_pack"] == "") v["mod_pack"] = v["engine_fix"];
             m = First(@"Mod Forge:? v?(\d+\.\d+\.\d+)", texts, RegexOptions.IgnoreCase);
@@ -628,7 +589,7 @@ namespace Shrine {
                     Match mm = Regex.Match(l, @"\bRequires=(\S+)");
                     if (!mm.Success) continue;
                     string owner = s.Mod;
-                    if (owner == "" || owner.ToLowerInvariant() == "enginefix") continue;
+                    if (owner == "" || ForgeNames.Main.Is(owner)) continue;
                     foreach (string r0 in mm.Groups[1].Value.Split(',')) {
                         string r = r0.Trim();
                         var reqs = (List<object>)GetMod(mods, owner)["requires"];
@@ -1017,7 +978,8 @@ namespace Shrine {
                     var ini = ParseIni(s.Text);
                     int at = iniAll.FindIndex(p => p.Key == s.Path);  // dict semantics: a repeat replaces in place
                     if (at >= 0) iniAll[at] = new KeyValuePair<string, JObj>(s.Path, ini); else iniAll.Add(new KeyValuePair<string, JObj>(s.Path, ini));
-                    if (s.Path.ToLowerInvariant().EndsWith("nioh3enginefix.ini") && (s.Path.ToLowerInvariant().Contains("performance/enginefix") || iniMain == null))
+                    string mainIni = (ForgeNames.Main.Stem + ".ini").ToLowerInvariant(), mainDir = ForgeNames.Main.Dir.ToLowerInvariant();
+                    if (s.Path.ToLowerInvariant().EndsWith(mainIni) && (s.Path.ToLowerInvariant().Contains(mainDir) || iniMain == null))
                         iniMain = ini;
                 }
             }
@@ -1160,7 +1122,7 @@ namespace Shrine {
             var v = (JObj)idx["versions"];
             var o = new List<string> { "# Report summary", "" };
             if (Truthy(idx["player_text"])) o.Add("- Player wrote: \"" + Cut(S(idx["player_text"]), 160).Replace("\n", " ") + "\"");
-            o.Add("- Mod pack " + Or(v["mod_pack"], "?") + ", Engine Fix " + Or(v["engine_fix"], "?") + ", Mod Forge " + Or(v["mod_forge"], "?"));
+            o.Add("- Mod pack " + Or(v["mod_pack"], "?") + ", " + ForgeNames.Main.Shown + " " + Or(v["engine_fix"], "?") + ", Mod Forge " + Or(v["mod_forge"], "?"));
             string gv = Or(v["game_version"], "unknown");
             object up = v["game_up_to_date"];
             o.Add("- Game " + gv + " (exe stamp " + Or(v["game_exe_stamp"], "?") + ")" + (up == null || Equals(up, true) ? "" : " - not the latest " + LatestGame));

@@ -36,7 +36,7 @@ static __thread struct { int ours, life; CcLook look; uint32_t handle; uint8_t* 
 typedef struct { uint32_t handle; int which; CcLook look; } CcOlRun;
 static CcOlRun g_ol_run[64]; static volatile LONG g_ol_next;  // the last outlines: the game can set one up again later, outside of 660E00 (cc_look.h, CcLookDone)
 
-static uint32_t CcOlC(int k) { return ColorNow((uint32_t)g_ol_color[k], GetTickCount()); }
+static uint32_t CcOlC(int k) { return g_ol_color[k] ? CcNow(&g_ol_color[k]) : 0; }  // an outline too has the rank colour from style rank S on
 static int CcOlOf(int part) { return part == KPC_NORMAL || part == KPC_PERFECT ? CCOL_KI : part == KPC_WAVE ? CCOL_WAVE : part == KPC_SLASH || part == KPC_SLASH_NINJA ? CCOL_SLASH : part == KPC_MARTIAL ? CCOL_MARTIAL : part == KPC_HAND ? CCOL_HAND : part == KPC_SPIRIT ? CCOL_SPIRIT : part == KPC_TALISMAN ? CCOL_TALISMAN : part == CCLK_ARTS ? CCOL_ARTS : -1; }
 static void CcOlPaint(int k, uint8_t* group, uint8_t* particle) { ApFxFade(group, particle); ApFxTintBy(CcOlC(k), group, particle); }
 static void CcOlPaint0(uint8_t* g, uint8_t* p) { CcOlPaint(0, g, p); }

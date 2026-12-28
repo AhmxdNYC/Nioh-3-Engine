@@ -1,0 +1,58 @@
+{
+ "title": "The same small system calls on Windows and under Proton",
+ "conditions": "PC on Windows, ROG Ally on Proton, October 2026. Different machines: this shows why loads hurt more on the Ally, not a comparison of the processors.",
+ "source": "private note pc-vs-ally-load.md section 1",
+ "cols": 2,
+ "panels": [
+  {
+   "title": "Create and close one event",
+   "unit": "microseconds",
+   "mark": "bar",
+   "lim": [
+    0,
+    100
+   ],
+   "rows": [
+    {
+     "label": "Windows PC",
+     "values": [
+      0.57
+     ],
+     "role": "base"
+    },
+    {
+     "label": "Ally, Proton",
+     "values": [
+      84
+     ],
+     "role": "change"
+    }
+   ]
+  },
+  {
+   "title": "Read 1 KB with an event",
+   "unit": "microseconds",
+   "mark": "bar",
+   "lim": [
+    0,
+    100
+   ],
+   "rows": [
+    {
+     "label": "Windows PC",
+     "values": [
+      4
+     ],
+     "role": "base"
+    },
+    {
+     "label": "Ally, Proton",
+     "values": [
+      55
+     ],
+     "role": "change"
+    }
+   ]
+  }
+ ]
+}

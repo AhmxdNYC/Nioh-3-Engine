@@ -22,6 +22,9 @@ build\rl_meta_test.exe || goto bad
 rem the kit that hands out gear, skills and stats; its finder on real dumps, where they are (the places themselves: py -I tests\rl_kit_patterns_test.py)
 cl %CLF% tests\rl_kit_test.cpp /Fobuild\rl_kit_test.obj /Febuild\rl_kit_test.exe /link user32.lib || goto bad
 build\rl_kit_test.exe D:\nioh3-re\exe-dlc3-30101\Nioh3.dump.exe D:\nioh3-re\exe-dlc2-30002\Nioh3.dump.exe D:\nioh3-re\exe-dlc2-day1\Nioh3.dump.exe D:\nioh3-re\exe-baseline-pre-dlc2-e22c4a63\Nioh3.dump.exe || goto bad
+rem the moves a run starts with and learns: every weapon, the pace over whole runs, the one that is shown big until he can do it
+cl %CLF% tests\rl_learn_test.cpp /Fobuild\rl_learn_test.obj /Febuild\rl_learn_test.exe || goto bad
+build\rl_learn_test.exe || goto bad
 rem the tables, the rooms, taking things; "." = this folder, for rl_enemies.tsv
 cl %CLF% tests\rl_content_test.cpp /Fobuild\rl_content_test.obj /Febuild\rl_content_test.exe || goto bad
 build\rl_content_test.exe . || goto bad

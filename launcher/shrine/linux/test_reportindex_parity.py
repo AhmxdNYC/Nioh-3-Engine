@@ -1,7 +1,7 @@
 """ReportIndex.cs (Windows Mod Forge) vs report_index.py / area_rules.py (the reference).
 
 TableParity runs everywhere: it reads the C# tables out of launcher/forge-core/ReportIndex.cs, with what the mods declare in catalog.json
-("reportAreas"), and compares them with area_rules.py.
+("reportAreas"), and compares them with area_rules.py. The tables with names in them are one file for both (rules.json).
 BuildParity runs on Windows when csc.exe (.NET Framework 4) is present: it builds tests/reportindex_cli.cs + ReportIndex.cs,
 runs both builders over one fixture (the sample() of test_report_index.py) and compares the indexes.
 
@@ -100,40 +100,16 @@ def own(area, what):
     return [w for _, a, says in declared() if a == area for w in says.get(what, [])]
 
 
-def rule_parts(rule):
-    """(the first words, the rest) of a TAG_RULES regex; the order of the words says nothing"""
-    m = re.match(r"\^\((.*?)\)\\b", rule)
-    return (sorted(m.group(1).split("|")), rule[m.end():]) if m else ([], rule)
-
-
 def cs_tables():
     with open(CS, encoding="utf-8") as fh:
         src = fh.read()
     t = {}
-    t["AREAS"] = []
-    for e in _entries(_block(src, "Areas")):
-        e = re.sub(r'" \+ Declared\("(\w+)", "(\w+)"\)\.First\(\) \+ "', lambda m: own(m.group(1), m.group(2))[0], e)
-        t["AREAS"].append(tuple(_strings(e)))
     t["LEVEL_ALIASES"] = dict(tuple(_strings(e)) for e in _entries(_block(src, "LevelAliases")))
-    t["MOD_AREA"] = dict(tuple(_strings(e)) for e in _entries(_block(src, "ModArea")))
     t["PLAYERLOG_KINDS"] = dict(tuple(_strings(e)) for e in _entries(_block(src, "PlayerlogKinds")))
-
-    def rules(name):
-        out = []
-        for e in _entries(_block(src, name)):
-            s = _strings(e)
-            out.append((s[0], "".join(s[1:])))
-        return out
-    t["TAG_RULES"] = []
-    for area, rule in rules("TagRules"):
-        first, rest = rule_parts(rule)
-        t["TAG_RULES"].append((area, sorted(first + [w.replace("*", r"\w*") for w in own(area, "tags")]), rest))
     t["ENGINEFIX_WORDS"] = [(w, area) for mod, area, says in declared() if mod == "Nioh3EngineFix" for w in says.get("words", [])]
-    t["MOD_ALIASES"] = dict(tuple(_strings(e)) for e in _entries(_block(src, "ModAliases")))
     t["SECTION_AREA"] = [tuple(_strings(e)) for e in _entries(_block(src, "SectionArea"))]
-    t["FIRST_PARTY"] = _strings(_block(src, "FirstParty"))
     switches = dict(tuple(_strings(e)) for e in _entries(_block(src, "Switches")))
-    t["AREA_SETTINGS"] = {a[0]: sorted(own(a[0], "settings") + [s for area, s in switches.items() if area == a[0]]) for a in t["AREAS"]}
+    t["AREA_SETTINGS"] = {a: sorted(own(a, "settings") + [s for area, s in switches.items() if area == a]) for a in ar.AREA_IDS}
     t["GAME_BUILDS"] = {int(m.group(1), 16): m.group(2) for m in re.finditer(r'\{\s*0x([0-9A-Fa-f]+),\s*"([^"]+)"\s*\}', _block(src, "GameBuilds"))}
     t["GPU_VENDORS"] = dict(tuple(_strings(e)) for e in _entries(_block(src, "GpuVendors")))
     m = re.search(r'LatestGame\s*=\s*"([^"]+)"', src)
@@ -142,18 +118,20 @@ def cs_tables():
 
 
 class TableParity(unittest.TestCase):
+    def test_named_tables_are_the_shared_data(self):
+        """The tables with names in them are one copy for both: "names" in launcher/shrine/rules.json."""
+        with open(CS, encoding="utf-8") as fh:
+            src = fh.read()
+        for what in ("areas", "modArea", "tagRules", "modAliases", "firstParty"):
+            self.assertRegex(src, r'ForgeNames\.\w+\("%s"\)' % what)
+            self.assertTrue(ar.mod_catalog.NAMES[what], what)
+
     def test_tables_equal(self):
         t = cs_tables()
-        self.assertEqual(t["AREAS"], [tuple(a) for a in ar.AREAS])
         self.assertEqual(t["LEVEL_ALIASES"], ar.LEVEL_ALIASES)
-        self.assertEqual(t["MOD_AREA"], ar.OTHER_MOD_AREA)  # the modules: from their manifests (gen_modules.py)
         self.assertEqual(t["PLAYERLOG_KINDS"], ar.PLAYERLOG_KINDS)
-        self.assertEqual(t["TAG_RULES"], [(a, *rule_parts(r)) for a, r in ar.TAG_RULES])
         self.assertEqual(t["ENGINEFIX_WORDS"], [tuple(r) for r in ar.ENGINEFIX_WORDS])
-        self.assertEqual(t["MOD_ALIASES"], ar.OTHER_MOD_ALIASES)
-        self.assertEqual(list(t["MOD_ALIASES"]), list(ar.OTHER_MOD_ALIASES))
         self.assertEqual(t["SECTION_AREA"], [tuple(r) for r in ar.SECTION_AREA])
-        self.assertEqual(t["FIRST_PARTY"], ar.OTHER_FIRST_PARTY)
         self.assertEqual(t["AREA_SETTINGS"], {a: sorted(s) for a, s in ar.OTHER_AREA_SETTINGS.items()})
         self.assertEqual(t["GAME_BUILDS"], ar.GAME_BUILDS)
         self.assertEqual(t["GPU_VENDORS"], ar.GPU_VENDORS)
@@ -248,6 +226,7 @@ class BuildParity(unittest.TestCase):
         subprocess.run([sys.executable, "-I", os.path.join(HERE, "..", "..", "..", "release", "gen_modules.py"), "--forge-cs", shipped], check=True)
         r = subprocess.run([CSC, "-nologo", "-out:" + cls.exe, "-r:" + os.path.join(FX, "System.Web.Extensions.dll"),
                             "-resource:" + os.path.abspath(DECLARED) + ",Shrine.catalog.json",
+                            "-resource:" + os.path.join(os.path.dirname(HERE), "rules.json") + ",Shrine.rules.json",
                             os.path.abspath(CS), os.path.abspath(CATALOG), shipped, os.path.abspath(SETTINGS), os.path.abspath(CLI)], capture_output=True, text=True)
         if r.returncode:
             raise AssertionError("csc failed:\n" + r.stdout + r.stderr)

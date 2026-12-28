@@ -911,7 +911,7 @@ def create_server(state: ForgeState, port: int = 0) -> tuple[ThreadingHTTPServer
                     assert state.library is not None
                     mod = next((m for m in state.library.read() if lib.is_trials_mod(m)), None)
                     if not mod:
-                        raise lib.ShrineError("Combo Trials is not installed.")
+                        raise lib.ShrineError(lib.mod_catalog.TRIALS.shown + " is not installed.")
                     msg = lib.open_location(lib.ForgeLocation("", "The trials folder", "", state.library.trials_dir(mod)))
                 elif path == "/api/delete":
                     assert state.library is not None

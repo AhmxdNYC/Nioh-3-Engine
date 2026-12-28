@@ -57,14 +57,15 @@ int main(void) {
             was = m.kind;
         }
     }
-    printf("%d gaps, all green (%d at his normal speed, %d longer because he recovers longer), %.0f ms each; %d cancels, %d purple (%d into a step), %.0f ms each, %d ended at the blow; his string went on %d times: never purple; %d of all as long as planned, %d moved their end; lines %d / %d\n", greens, normal, longer, sum[1] / greens, cancels, purples, noBlow, sum[2] / purples, aimed, strings, inTime, retarget, says[1], says[2]);
+    printf("%d gaps after a last blow (none since 27 December), all green (%d at his normal speed, %d longer because he recovers longer), %.0f ms each; %d cancels, %d purple (%d into a step), %.0f ms each, %d ended at the blow; his string went on %d times: never purple; %d of all as long as planned, %d moved their end; lines %d / %d\n", greens, normal, longer, sum[1] / (greens ? greens : 1), cancels, purples, noBlow, sum[2] / purples, aimed, strings, inTime, retarget, says[1], says[2]);
     printf("a green that ran out was %.0f ms off its plan on average\n", off / (offN ? offN : 1)); CHECK(off / (offN ? offN : 1) < 20);
-    CHECK(greens > 300 && normal > 10 && longer > 50 && purples > 200 && noBlow > 30 && aimed > 50 && strings > 200); CHECK(says[1] > greens - 45 && says[2] > purples - 45);
+    CHECK(!greens && !normal && !longer && purples > 200 && noBlow > 30 && aimed > 50 && strings > 200); CHECK(says[1] > greens - 45 && says[2] > purples - 45);
     {   // the pause in the middle of an attack: green as long as he is held, gone when he goes on, at once when he is hit out of it
         const N3RushCfg c = Cfg(); int mids = 0, outs = 0; for (uint32_t s = 1; s <= 60; ++s) { N3RushBeat b; N3BeatReset(&b, s); N3RushEvent e; memset(&e, 0, sizeof e); N3RushMark m; memset(&m, 0, sizeof m); uint64_t row = 1, from = 0; double clk = 0; int planned = 0;
             for (uint64_t t = 1000; t < 40000; t += 12) { clk += 12 * b.pct * .0006; const int react = e.mid && s % 3 == 0 && t - e.midFrom > 300; if (clk > 230 || react) { clk = 0; ++row; }
                 N3BeatAct a; memset(&a, 0, sizeof a); a.ok = 1; a.row = row; a.react = react; if (!react) { a.attack = 1; a.nw = 2; a.ws[0] = 50; a.we[0] = 60; a.ws[1] = 100; a.we[1] = 110; a.hit = 50; a.end = 110; a.rec = 200; a.clock = a.frame = clk; a.past = clk >= 110 ? 1 : -1; }
                 const int was = e.mid; N3EvStep(&c, &b, &e, 0, &a, 0, 80, t); N3MarkStep(&m, &c, &b, &e, &a, 0, t); if (e.mid && !was) { ++mids; from = t; planned = e.gapMs; CHECK(m.begins == N3MK_GAP && m.note[N3MK_GAP].planned == planned); }
+                if (was && !e.mid && !react) CHECK(!b.mark && abs((int)(t - from) - planned) <= 26);   // the green is as long as the pause, his way back up included
                 if (e.mid && t < e.midTill) CHECK(b.mark == N3MK_GAP && b.markLeft > 0); if (e.mid && t >= e.midTill) CHECK(!b.mark && t - from <= (uint64_t)planned + 100); if (react) { ++outs; CHECK(!b.mark && !e.mid); } if (clk > 95 && clk < 110) CHECK(!b.mark); } }
         CHECK(mids > 200 && outs > 50); printf("in the middle: %d greens, %d of them ended by a hit\n", mids, outs); }
     {   // the look alone: straight, from the end of the fill to its start; said for one frame only

@@ -190,34 +190,45 @@ def check_profiles():
 
 
 def check_version(built=True):
-    src = (MOD / "src" / "dllmain.cpp").read_text(encoding="utf-8", errors="replace")
-    m = re.search(r'#define MOD_VERSION "([^"]+)"', src)
-    if not m:
-        err("MOD_VERSION not found in src\\dllmain.cpp")
-        return None
-    ver = m.group(1)
-    # 2.0.28: the EngineFix manifest's Version is what Mod Forge lists; it went stale at 1.9.33 for nine releases. The Reports manifest's is
-    # the version every report and crash record is filed under, and the menu shows its own and compares it with the newest release.
+    vfile = ROOT / "release" / "VERSION"
+    if vfile.is_file():
+        ver = vfile.read_text(encoding="utf-8", errors="replace").strip()
+        if not re.fullmatch(r"\d+\.\d+\.\d+", ver):
+            err(f"release\\VERSION has invalid version {ver!r}")
+            return None
+        ok(f"release\\VERSION is {ver}")
+    else:
+        src = (MOD / "src" / "dllmain.cpp").read_text(encoding="utf-8", errors="replace")
+        m = re.search(r'#define MOD_VERSION "([^"]+)"', src)
+        if not m:
+            err("MOD_VERSION not found in src\\dllmain.cpp")
+            return None
+        ver = m.group(1)
+    # 2.0.28+: manifest.ini Version= is read at runtime by EngineFix, Menu, Reports, and Mod Forge (no DLL recompile needed on bump).
     for name, man in (("Nioh3EngineFix", MOD / "manifest.ini"), ("tools\\reports", ROOT / "mod" / "tools" / "reports" / "manifest.ini"),
                       ("tools\\menu", ROOT / "mod" / "tools" / "menu" / "manifest.ini")):
         mv = re.search(r"(?m)^Version=(\S+)", man.read_text(encoding="utf-8", errors="replace")) if man.exists() else None
         if not mv:
             err(f"mod\\{name}\\manifest.ini has no Version=")
         elif mv.group(1) != ver:
-            err(f"mod\\{name}\\manifest.ini Version={mv.group(1)} but MOD_VERSION is {ver}: bump the manifest too")
+            err(f"mod\\{name}\\manifest.ini Version={mv.group(1)} but release\\VERSION is {ver}: bump the manifest too")
         else:
-            ok(f"mod\\{name}\\manifest.ini Version matches MOD_VERSION {ver}")
+            ok(f"mod\\{name}\\manifest.ini Version matches release\\VERSION {ver}")
     asi = MOD / "bin" / "Nioh3EngineFix.asi"
     if not built:
         pass
     elif not asi.exists():
         err("bin\\Nioh3EngineFix.asi missing (build.bat)")
     else:
+        # EngineFix reads Version= from manifest.ini at runtime; only check its own compiled fallback MOD_VERSION matches dllmain.cpp.
+        src = (MOD / "src" / "dllmain.cpp").read_text(encoding="utf-8", errors="replace")
+        cm = re.search(r'#define MOD_VERSION "([^"]+)"', src)
+        cver = cm.group(1) if cm else ver
         b = asi.read_bytes()
-        if ver.encode() in b or ver.encode("utf-16-le") in b:
-            ok(f"bin asi contains MOD_VERSION {ver}")
+        if cver.encode() in b or cver.encode("utf-16-le") in b:
+            ok(f"bin asi contains compiled fallback {cver} (runtime version from manifest.ini: {ver})")
         else:
-            err(f"bin asi does not contain MOD_VERSION {ver}: stale build (run build.bat after rebasing)")
+            err(f"bin asi does not contain MOD_VERSION {cver}: stale build (run build.bat after rebasing)")
     modlog_path = ROOT / "MODLOG.md"
     if modlog_path.exists():
         modlog = modlog_path.read_text(encoding="utf-8", errors="replace")

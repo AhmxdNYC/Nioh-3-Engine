@@ -112,7 +112,7 @@ public class MenuTests {
     public void Turn_all_on_says_what_stays_off_and_is_grey_when_nothing_else_is_left() {
         var (window, forge) = Setup.Open(1280);
         forge.OpenAll();
-        var part = forge.Group("Extras Pack").Parts.First(p => p.Name == "HUD & Meters");  // Frame Meter in it is off by default
+        var part = forge.Group("Extras Pack").Parts.First(p => p.Name == "Overlays");  // Frame Meter in it is off by default
         MenuItem TurnAllOn() {
             var line = window.Seen<Button>().First(b => b.DataContext == part && b.Flyout is EntryMenu);
             line.BringIntoView();

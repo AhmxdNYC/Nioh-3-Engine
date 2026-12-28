@@ -2,15 +2,14 @@
 // shared/abi/pages_abi.h); nothing here looks another mod's DLL up (rule 13; tools/fastrel/tests/test_links.py).
 namespace rmb = rematch_menu_bridge;
 // The ACTIVE host: the one hosted page on screen draws from it (g_rematchView). It is one mod's Page Provider, switched by ActivateHost.
-// With no hosted page on screen it is the HOME host, One boss's provider (page.BossRush.Match): that one may open its own page (the
+// With no hosted page on screen it is the HOME host, the page whose manifest says Home=1: that one may open its own page (the
 // Return object) and shows the fight transition cover. Only the render thread switches it, only while no hosted page is mid-action.
 rmb::Api g_rematchApi{};
 std::atomic<uint64_t> g_rematchSession{0};
-// Host index: -1 = none (Boss Rush is not there); 0..kSlots-1 = a fixed tab slot's provider (page_route_calc.h); kSlots + i = the provider of
+// Host index: -1 = none (no home page here); 0..kSlots-1 = a page's provider (page_route_calc.h); kSlots + i = the provider of
 // manifest tab i ("page.<Mod>", opened from that tab's own row: Style Meter > Best scores, Extra Weapons > Weapon slots).
 constexpr int kModTabHostMax = 48;  // = kModTabMax (static_assert in items.h)
 constexpr int kHostMax = pageroute::kSlots + kModTabHostMax;
-constexpr int kHomeHost = pageroute::kSlotRematch;
 int g_activeHost = -1;
 int g_hostWanted = -1;  // the host of the tab just opened while its mod, or the one being left, was busy that moment (WaitForHost)
 // One attached session per provider (attach once, keep it: modules stay loaded for the process lifetime)
@@ -66,7 +65,7 @@ bool ValidHostSnapshot(const rmb::Snapshot& s, uint64_t session) {
     return rmb::ValidSnapshot(t, session);
 }
 const char* HostSvcName(int host) {
-    if (host >= 0 && host < pageroute::kSlots) return pageroute::kSlotTable[host].svc;
+    if (host >= 0 && host < pageroute::kSlots) return host < pageroute::g_slotN ? pageroute::g_pageSlot[host].svc.c_str() : nullptr;
     if (host >= pageroute::kSlots && host < kHostMax) return ModTabSvcName(host - pageroute::kSlots);
     return nullptr;
 }
@@ -89,9 +88,9 @@ int CoreFlag(const char* mod) {
 }
 // Whether a slot has a page now (page_route_calc.h). Cheap enough for the per-frame tab lists (svc_get is a short locked lookup).
 pageroute::Route SlotRoute(int slot) {
-    if (slot < 0 || slot >= pageroute::kSlots) return pageroute::kNone;
-    const pageroute::Slot& s = pageroute::kSlotTable[slot];
-    return pageroute::Pick({ProviderTable(slot) != nullptr, CoreFlag(s.mod), !s.when || CoreCtxGet(s.when) == 1});
+    if (slot < 0 || slot >= pageroute::g_slotN) return pageroute::kNone;
+    const pageroute::Slot& s = pageroute::g_pageSlot[slot];
+    return pageroute::Pick({ProviderTable(slot) != nullptr, CoreFlag(s.mod.c_str()), s.when.empty() || CoreCtxGet(s.when.c_str()) == 1});
 }
 // busy: its mod could not answer just now, nothing is decided. Otherwise false = it has no page here.
 bool ProviderAttach(int host, bool* busy) {
@@ -158,10 +157,10 @@ bool ActivateHost(int host) {
 // No hosted page on screen: back to the home host. Its session is held also while Boss Rematch is switched off on the Mods page (only
 // its tab hides, SlotRoute): letting go of it would lose the end gate's page and the messages of One boss.
 void ActivateHome() {
-    if (g_activeHost == kHomeHost && g_rematchSession.load(std::memory_order_acquire)) return;
+    if (g_activeHost == pageroute::g_home && g_rematchSession.load(std::memory_order_acquire)) return;
     bool busy = false;
-    const bool there = ProviderAttach(kHomeHost, &busy);
-    if ((there || g_activeHost >= 0) && LeaveHost()) UseHost(there ? kHomeHost : -1);
+    const bool there = ProviderAttach(pageroute::g_home, &busy);
+    if ((there || g_activeHost >= 0) && LeaveHost()) UseHost(there ? pageroute::g_home : -1);
 }
 // A v3 / v4 copy (pages v2 / v3) from a provider that offers it. Older providers answer BAD_VERSION: step down to v3, then v2, for
 // good (snapVer). fresh = the v2 part with the v2 size / version (so the v2 validator applies); moreN = valid lines past 24.
@@ -220,7 +219,7 @@ uint32_t HostListEnd() {
 // Lines a mod wants on every page of the menu while something of its runs (pages v5 menu_notes: a save being switched).
 template <class F>
 void ForMenuNotes(F line) {
-    for (int i = 0; i < pageroute::kSlots; ++i) {
+    for (int i = 0; i < pageroute::g_slotN; ++i) {
         const N3PageProvider* p = ProviderTable(i);
         if (!N3PAGES_HAS(p, menu_notes) || !p->menu_notes || CoreFlag(p->mod) == 0) continue;
         N3PageLine l[N3PAGES_MAX_NOTES]{};

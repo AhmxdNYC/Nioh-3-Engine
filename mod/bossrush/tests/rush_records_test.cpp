@@ -49,6 +49,7 @@ int main() {
         a.bossSpeedPct = 120; a.playerSpeedPct = 150; CHECK(AssistMask(a) == kAsSpeed);
         a.playerSpeedPct = 100; a.kiFloorPct = 200; CHECK(AssistMask(a) == kAsBossKi);
         a.kiFloorPct = 100; a.frozen = 1; CHECK(AssistMask(a) == kAsFreeze);
+        a.frozen = 0; a.bossInf = 1; CHECK(AssistMask(a) == kAsBossInf && AssistText(kAsBossInf) == "infinite boss health"); a.bossInf = 0; CHECK(!AssistMask(a));
         CHECK(AssistText(kAsInfHp | kAsDmgUp) == "infinite health, damage up" && AssistText(0).empty() && AssistText(kAsChanged) == "settings changed mid-run");
     }
     // ---- keys ----
@@ -60,16 +61,16 @@ int main() {
         CHECK(RecRushPart(kRandom5, ids) == "random5-n3" && RecRushPart(kRandom5, ids2) == "random5-n3");  // a random draw: the preset's record
         CHECK(RecRushPart(kCustom, ids).rfind("custom-", 0) == 0);
         CHECK(RecDiffPart(kDiffDemon, DiffMods(kDiffDemon)) == "demon-" + RecRules() && RecDiffPart(kDiffDefault, DiffMods(kDiffDefault)) == "default-h10");  // Default is what it was: its records go on
-        CHECK(RecRules(kDiffVeteran) == "h13" && RecRules(kDiffDemon) == "h13f2");   // the two ways of kFeelTier never share a record
+        CHECK(RecRules(kDiffVeteran) == "h14" && RecRules(kDiffDemon) == "h14f2");   // the two ways of kFeelTier never share a record
         // the older tiers' records: another key, never deleted, told apart in the list
-        for (const char* o : {"s-1|nightmare-h10|R1", "s-1|nightmare-h11|R1", "s-1|nightmare-h10-fast|R1", "s-1|veteran-h9|R1", "s-1|customh10-9E3779B9|R1", "s-1|demon|R1", "s-1|default-h8|R1"}) CHECK(RecOld(o) && RecKeyOk(o));
+        for (const char* o : {"s-1|nightmare-h10|R1", "s-1|nightmare-h11|R1", "s-1|nightmare-h13|R1", "s-1|customh13-9E3779B9|R1", "s-1|nightmare-h10-fast|R1", "s-1|veteran-h9|R1", "s-1|customh10-9E3779B9|R1", "s-1|demon|R1", "s-1|default-h8|R1"}) CHECK(RecOld(o) && RecKeyOk(o));
         for (int df = 0; df < kDiffCount; ++df) for (int mo = 0; mo < kModeCount; ++mo) CHECK(!RecOld(RecKey("s-1", RecDiffPart(df, DiffMods(df), mo), "R1")) && !RecOld(RecKey("s-1", RecDiffPart(df, DiffMods(df), mo) + "-picks", "R1")));
         { RecTable t; CHECK(RecApply(t, Res("s-1|nightmare-h10|R1", true, 5, 5, 200000, 200000)) & kRecTime); const std::string nk = RecKey("s-1", RecDiffPart(kDiffNightmare, DiffMods(kDiffNightmare)), "R1");
           CHECK((RecApply(t, Res(nk.c_str(), true, 5, 5, 300000, 300000)) & kRecTime) && t.r.size() == 2); RecTable u; const RecLoad l = RecParse(RecSerialize(t), u); CHECK(l.records == 2 && !l.bad && u.Find("s-1|nightmare-h10|R1", false) >= 0 && u.r[(size_t)u.Find("s-1|nightmare-h10|R1", false)].bestMs == 200000); }
         Mods m = DiffMods(kDiffDemon);
         const std::string c1 = RecDiffPart(kDiffCustom, m);
         m.v[kMDmgPct] += 10;
-        CHECK(c1.rfind("customh13-", 0) == 0 && c1 != RecDiffPart(kDiffCustom, m));  // other slider values = another record
+        CHECK(c1.rfind("customh14-", 0) == 0 && c1 != RecDiffPart(kDiffCustom, m));  // other slider values = another record
         const std::string k = RecKey(a, "demon", "R15FF");
         CHECK(k == a + "|demon|R15FF" && RecKeyOk(k.c_str()));
         CHECK(RecKey(a, "demon", "bad id") == a + "|demon|-" && RecKeyOk(RecKey(a, "demon", "").c_str()));

@@ -412,11 +412,11 @@ namespace {
 // a prewarm world load pending and unclaimed: not a reason to refuse, Fight now claims it (bridge 6473). The Trips tool's (was Nioh3Training_XwPending)
 static bool XwPending() { return BrTripsPrewarmPending(); }
 }  // namespace
-// user 20261018: whoever runs a fight session holds the fight state (Core ctx key session.fight_held, shared/session_ctx.h), and so does a
+// user 20261018: whoever runs a fight session holds the fight state (GameState v3 broker), and so does a
 // running trip or return: the stale-flag heal leaves the state alone then
 bool SessionHoldsFight() {
-    const Nioh3CoreApi* c = N3ToolCore();
-    if (c && c->ctx_get && N3SessStampLive(c->ctx_get(N3CTX_FIGHT_HELD, 0), GetTickCount64(), N3SESS_FRESH_MS)) return true;
+    const auto* gs = (const N3GameStateApi*)N3SvcGet(N3ToolCore(), N3_GAMESTATE_SVC, 3);
+    if (gs && N3_SVC_HAS(gs, N3GameStateApi, fight_held_on) && gs->fight_held_on && gs->fight_held_on()) return true;
     const int ri = ReturnInfo();
     return XwPending() || (ri > 0 && (ri & (8 | 16)));
 }

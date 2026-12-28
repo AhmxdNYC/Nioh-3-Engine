@@ -13,19 +13,21 @@ static int checks = 0, fails = 0;
 using namespace brush;
 
 int main() {
-    {   // the speeds of the events per tier, with either way of kFeelTier: the t13 feel, up from there, never over 168 %
-        static const int up[3][3] = {{88, 128, 158}, {90, 132, 163}, {92, 136, 168}}, half[3] = {94, 113, 129};
+    {   // the speeds of the events per tier, with either way of kFeelTier: the t13 feel, up from there with the clear steps of the grooves (27 December), never over 185 %
+        static const int up[3][3] = {{88, 128, 158}, {83, 133, 165}, {80, 145, 185}}, half[3] = {94, 113, 129};
         for (int feel = kDiffVeteran; feel <= kDiffDemon; ++feel) for (int t = kDiffVeteran; t <= kDiffNightmare; ++t) for (int k = 1; k <= 3; ++k) {
             const N3RushCfg c = BuildRushCfg(DiffModsAt(t, feel), 0, 1); const int want = t < feel ? half[k - 1] : up[t == kDiffNightmare ? 2 : t - feel][k - 1], got = CombatRushEventPct(&c, k);
             if (got != want) std::printf("feel %d tier %d event %d: %d %%, expected %d %%\n", feel, t, k, got, want);
-            CHECK(got == want && got <= 168);
-            const N3RushCfg last = BuildRushCfg(DiffModsAt(t, feel), 40, 1); const int l = CombatRushEventPct(&last, k); CHECK(l > got && l <= 178); }   // a late boss of a long run
+            CHECK(got == want && got <= 185);
+            const N3RushCfg last = BuildRushCfg(DiffModsAt(t, feel), 40, 1); const int l = CombatRushEventPct(&last, k); CHECK((l > got || l == 185) && l <= 185); }   // a late boss of a long run
     }
     {   // the menu's speed rows show what he plays, for every value a row can have and every base speed
         static const int row[4] = {0, kMSlowPct, kMFastPct, kMOdPct};
         for (int base = 100; base <= 130; base += 5) for (int k = 1; k <= 3; ++k) for (int v = ModInfo(row[k]).lo; v <= ModInfo(row[k]).hi; ++v) {
-            Mods m = DiffMods(kDiffNightmare); m.v[kMBaseSpd] = base; m.v[row[k]] = v; const N3RushCfg c = BuildRushCfg(m, 0, 1); CHECK(ModShown(m, row[k]) == CombatRushEventPct(&c, k)); }
-        const Mods n = DiffMods(kDiffNightmare); CHECK(ModShown(n, kMSlowPct) == 92 && ModShown(n, kMFastPct) == 136 && ModShown(n, kMOdPct) == 168);
+            for (int press = 0; press <= 100; press += 5) { Mods m = DiffMods(kDiffNightmare); m.v[kMBaseSpd] = base; m.v[kMChance] = press; m.v[row[k]] = v; const N3RushCfg c = BuildRushCfg(m, 0, 1); CHECK(ModShown(m, row[k]) == CombatRushEventPct(&c, k)); } }
+        const Mods n = DiffMods(kDiffNightmare); const Mods d = DiffMods(kDiffDemon), v = DiffMods(kDiffVeteran);
+        CHECK(ModShown(n, kMSlowPct) == 80 && ModShown(n, kMFastPct) == 145 && ModShown(n, kMOdPct) == 185 && ModShown(d, kMFastPct) == 133 && ModShown(d, kMOdPct) == 165 && ModShown(v, kMSlowPct) == 88 && ModShown(v, kMFastPct) == 128 && ModShown(v, kMOdPct) == 158);
+        for (int f : {(int)kMSlowW, (int)kMSlowPct, (int)kMEnrage}) CHECK(!ModIdle(n, f) == (f != kMEnrage) && ModIdle(d, f) && !ModIdle(v, f)); CHECK(!ModIdle(n, kMFastPct) && !ModIdle(n, kMOdW));
         // the pressure row stops at 0, 60, 65 .. 85; an older value in between shows what it plays as
         Mods m = n; m.v[kMChance] = 0; int stops = 0; for (int last = -1; m.v[kMChance] != last; ++stops) { last = m.v[kMChance]; m.v[kMChance] = ModStep(m, kMChance, 1); } CHECK(stops == 7 && m.v[kMChance] == 85);
         for (int i = 0; i < 6; ++i) m.v[kMChance] = ModStep(m, kMChance, -1); CHECK(m.v[kMChance] == 0 && ModStep(m, kMChance, -1) == 0);

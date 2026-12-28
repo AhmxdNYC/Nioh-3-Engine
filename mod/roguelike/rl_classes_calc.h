@@ -78,21 +78,22 @@ inline const ArmourRow& ArmourAt(int set) {
     };
     return k[set >= 0 && set < kArmourSets ? set : 0];
 }
-// ---- the three Martial Arts of a weapon a run can make stronger. A weapon comes with every art it has (rl_arts_gen.h, the kit), these three first on the buttons. Each has a button of its own in the game's skill table (+0x2C, stances +0xBA), so all three are on at
-// once, and each Samurai weapon has one for the High Stance (tests/rl_kit_test.cpp). The weapon of each is the one in its row of that table (+0xAC) ----
+// ---- the three Martial Arts a weapon starts with. They are also the ones a run can make stronger; the others are learned one by one (rl_learn_calc.h).
+// Each has a button of its own in the game's skill table (+0x2C, stances +0xBA), so all three are on at once. A Samurai weapon has one for each stance, and all
+// of them have a command that is easy to press on the ground (tests/rl_content_test.cpp). The weapon of each is the one in its row of that table (+0xAC) ----
 struct ArtRow { uint16_t skill; const char* name; };
 constexpr int kArtsEach = 3;
 inline const ArtRow& ArtAt(int weapon, int i) {
     static const ArtRow k[kWeapons][kArtsEach] = {
         {{0x5766, "Twisting Spear"}, {0xF395, "Water Wheel"}, {0xA6E1, "Flying Monkey"}},
-        {{0x60C7, "Sword Ki"}, {0x92DC, "Thunder Strike"}, {0xAC88, "Heaven Flash"}},
-        {{0xE125, "Skyward Blade"}, {0x042B, "Infinite Retribution"}, {0x2583, "Sickle Spin"}},
+        {{0x60C7, "Sword Ki"}, {0xEE16, "Swallow's Wing"}, {0xAC88, "Heaven Flash"}},
+        {{0xE125, "Skyward Blade"}, {0x042B, "Infinite Retribution"}, {0x3C27, "Blinding Edge"}},
         {{0x1AB3, "Twin Dragons"}, {0x4226, "God of Wind"}, {0x81D3, "Cherry Blossom"}},
         {{0xECB8, "Rampage"}, {0x6087, "Southpaw"}, {0x6605, "Spirit Storm"}},
         {{0xDBA7, "Swirling Snow"}, {0xB3AB, "Crashing Waves"}, {0xD792, "Twin Moons"}},
         {{0xF54D, "Battering Ram"}, {0x653C, "Wolf Claw"}, {0xADAA, "Ocean Zephyr"}},
         {{0x3111, "Bamboo Split"}, {0xFE76, "Guard Punch"}, {0x1CD1, "Havoc Strike"}},
-        {{0xB972, "Sky Rift"}, {0xF465, "Wagon Kick"}, {0x906C, "Falcon Kick"}},
+        {{0x4010, "Kickslash"}, {0xF465, "Wagon Kick"}, {0x9F92, "Haze"}},
         {{0x417E, "Cloudsplitter"}, {0x4F21, "Wave Slash"}, {0xB319, "Abscission"}},
         {{0xEF0B, "Reedcutter"}, {0x1229, "Whirlwind"}, {0x2078, "Serpent Strike"}},
         {{0x86B3, "Demon Dance"}, {0x902D, "Storm of Strikes"}, {0xA60C, "Mountain Breaker"}},

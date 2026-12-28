@@ -125,7 +125,7 @@ MODULE_DATA = {
     "GameState": ("manifest.ini", "Nioh3GameState.ini"),
     "Input": ("manifest.ini",),
     "Ktgl": ("manifest.ini",),
-    "Menu": ("manifest.ini", "Nioh3Menu.ini"),
+    "Menu": ("manifest.ini", "Nioh3Menu.ini", "patchnotes.dat"),
     "MenuUi": ("manifest.ini", "Selawik-OFL.txt"),
     "PlayerLog": ("manifest.ini",),
     "Present": ("manifest.ini",),

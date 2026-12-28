@@ -25,7 +25,7 @@ static int32_t AoIsCode(const wchar_t* in) {   // is there a world or encounter 
     char c[ADV_CODES]; uint64_t seed; SdEnc e; if (!AdvCodes(in, c, sizeof c)) return 0;
     for (const char* s = c; *s;) { const int n = (int)strcspn(s, " "), r = SdRead(s, n, &seed, &e); if (r > 0 || r == SD_E_VERSION) return 1; s += n; if (*s) ++s; }
     return 0; }
-static const N3CodeKind kAoCode = {sizeof kAoCode, 1, "EA", "Enemy AI", "Enemy AI > Advanced > Enter a code", NULL, AoIsCode};   // the codes themselves are spawn_seed.h's
+static const N3CodeKind kAoCode = {sizeof kAoCode, 1, "EA", "Enemy Encounters", "Enemy Encounters > Advanced > Enter a code", NULL, AoIsCode};   // the codes themselves are spawn_seed.h's
 static void AdvPublish(const Nioh3CoreApi* api) {   // from Nioh3Mod_Init, once
     N3Codes cd; if (!N3CodesStart(&cd, api, &kAoCode)) Log(N3_CODES_NONE);
     const AdvIo io = {AoGet, AoText, AoPut, cd.api, cd.kind, AoRun}; g_adv = io; n3pk_init(&g_advKit, &kAdvDef);

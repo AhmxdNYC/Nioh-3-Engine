@@ -1,6 +1,12 @@
 // Offline only: exercise the real menu translation unit with synthetic memory/files.
 // Link the normal build objects except menu.obj; DllMain is never called for attach.
 #include "menu.cpp"
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+namespace menu {
+#include "menu_our_pages.h"
+}
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -30,17 +36,18 @@ int wmain(int argc, wchar_t** argv) {
     *reinterpret_cast<int*>(memory.data() + 0x45BB008) = _wtoi(argv[3]);
     const auto snapshot = memory;
     // test8: [Menu] TabOrder / TabHidden load (a hand-written "Menu" in TabHidden is dropped: it can never be hidden)
-    WritePrivateProfileStringW(L"Menu", L"TabOrder", L" Outfits | Mods |Outfits", menuIni.c_str());
-    WritePrivateProfileStringW(L"Menu", L"TabHidden", L"menu|Hotkeys", menuIni.c_str());
+    WritePrivateProfileStringW(L"Menu", L"TabOrder", L" Outfits | Mods |Outfits|HUD & Meters|Training|Combat & Practice|Bosses", menuIni.c_str());
+    WritePrivateProfileStringW(L"Menu", L"TabHidden", L"Hotkeys|Menu|Report/Notes|Bosses", menuIni.c_str());
     menu::Host host;
     host.menuIniPath = menuIni.c_str();
     host.base = memory.data();
     host.knownBuild = true;
     menu::Configure(host);
     Require(ReadFileBytes(config) == before, "startup preserved exact config bytes");
-    Require(menu::g_cfg.tabOrder == "Outfits|Mods" && menu::g_cfg.tabHidden == "Hotkeys", "tab order / hidden tabs loaded from the INI");
+    Require(menu::g_cfg.tabOrder == "Outfits|Mods|Overlays|Modes|Combat & Gameplay" && menu::g_cfg.tabHidden == "Hotkeys|Report & Notes",
+            "tab order / hidden tabs loaded from the INI, saved by a version with the old names");
     menu::g_cfg.tabOrder = "Saves|QoL & Visuals|Mods";
-    menu::g_cfg.tabHidden = "Report/Notes|Optimize";
+    menu::g_cfg.tabHidden = "Report & Notes|Optimize";
     Require(menu::secs::PlaceOf(menu::kFg) != nullptr, "FG row is a section's readout");
     for (int dir : {-1, 0, 1}) menu::Change(menu::kFg, dir);
     Require(memory == snapshot, "FG input preserved game settings and dirty byte");
@@ -63,7 +70,7 @@ int wmain(int argc, wchar_t** argv) {
         GetPrivateProfileStringW(L"Menu", L"TabOrder", L"", tb, 256, menuIni.c_str());
         Require(!wcscmp(tb, L"Saves|QoL & Visuals|Mods"), "tab order saved to the INI");
         GetPrivateProfileStringW(L"Menu", L"TabHidden", L"", tb, 256, menuIni.c_str());
-        Require(!wcscmp(tb, L"Report/Notes|Optimize"), "hidden tabs saved to the INI");
+        Require(!wcscmp(tb, L"Report & Notes|Optimize"), "hidden tabs saved to the INI");
     }
     Require(ReadFileBytes(config) == edited, "save preserved newer config bytes");
     Require(memory == snapshot, "save preserved game settings and dirty byte");

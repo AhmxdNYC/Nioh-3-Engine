@@ -92,7 +92,7 @@ inline void MvArtsRead(const Now& n, MvNow* o) {
             }
             int i = 0; while (i < o->arts && (skill[i] != s || o->art[i].command != (c & 63))) ++i;
             if (i == kMvArts) continue;
-            if (i == o->arts) { skill[i] = s; ++o->arts; o->art[i].command = (uint16_t)(c & 63); o->art[i].next = MvNext(n, s); MvCopy(o->art[i].name, sizeof o->art[i].name, a->name); }
+            if (i == o->arts) { skill[i] = s; ++o->arts; o->art[i].command = (uint16_t)(c & 63); o->art[i].id = ArtRoot(s); o->art[i].next = MvNext(n, s); MvCopy(o->art[i].name, sizeof o->art[i].name, a->name); }
             o->art[i].page |= (uint8_t)(1 << page);
         }
     for (int i = 1; i < o->arts; ++i) for (int k = i; k && MvOrder(skill[k]) < MvOrder(skill[k - 1]); --k) {  // the best first, for only a few fit

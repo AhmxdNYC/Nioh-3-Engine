@@ -394,15 +394,13 @@ and CI builds it the same way (`.github/workflows/linux-forge-native.yml`). For 
 test_shrine` from that folder and `python3 -m unittest discover -s tools/updater -v` from the repo root.
 `sh tools/updater/test_linux_launcher.sh` checks the Linux launcher with a fake Wine.
 
-## 8. Releases (for contributors)
+## 8. Releases (single-mod or multi-mod)
 
-Maintainers make releases. They bump the versions (`MOD_VERSION` in `mod/Nioh3EngineFix/src/dllmain.cpp`,
-`ForgeAppVersion` in `launcher/shrine/UpdateCheck.cs`, `FORGE_VERSION` in `launcher/shrine/linux/shrine_report.py`),
-write `release/notes-vX.Y.Z.md`, rebuild the changed modules from clean stamps, and run the gates plus
-`launcher\shrine\build.ps1 -Verify`. They then pack with `release/pack_mod_forge.py`, `tools/updater/build-windows.ps1`
-and `tools/setup/build-setup.ps1`, and publish with `py -I release/publish_github.py --tag vX.Y.Z --notes NOTES.md
---dir OUT --dry-run` first. `publish_github.py` refuses unless the public `main` (or `--target`) already carries the
-same `MOD_VERSION`, so the published source always matches the binaries.
+Single-mod updates ship without rebuilding unrelated DLLs:
+
+1. Edit only the changed mod (`mod/<X>/...`). Do **not** bump `#define MOD_VERSION` in `mod/Nioh3EngineFix/src/dllmain.cpp` or regenerate `mod/overlay/patchnotes_gen.h`: EngineFix, Menu, Reports, and Mod Forge read `manifest.ini` `Version=` at runtime, Menu reads `mod/tools/menu/patchnotes.dat` at runtime, and `tools/gen_ini_defaults.py` uses a content-based revision so `Nioh3Training` and `bossrush` never rebuild unless their own `.ini` defaults changed.
+2. Write `release/notes-vX.Y.Z.md` and run `py -I tools/fastrel/bump_release.py --version X.Y.Z --notes release/notes-vX.Y.Z.md` (updates `release/VERSION`, the 3 runtime `manifest.ini` `Version=` lines, `release/patch_notes.json`, and `mod/tools/menu/patchnotes.dat` — zero C++ files touched).
+3. Run `py -I tools/fastrel/release.py --version X.Y.Z --prev-version PREV --sitelive <SITE_DIR> --news "X.Y.Z: ..." --reuse-forge` (omit `--reuse-forge` only if `launcher/` changed; add `--publish --deploy-site` to go live). It builds **only the changed mod(s)**, runs their tests + combo/partner mix cases, incrementally rewrites only changed members into the zips (raw-copying all unchanged DLLs byte-for-byte), checks `publish_github.py` against `release/VERSION` on public `main`, and runs `tools/fastrel/smoke.py`.
 
 If you help with a release:
 

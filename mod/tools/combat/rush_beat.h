@@ -77,6 +77,7 @@ typedef struct N3BeatAct {      // what the boss does now
     int piece;                  // the attack that begins now is a part of the string before it: never the heavy one
     int nw, noMid; short ws[N3BT_WINS], we[N3BT_WINS]; double clock;   // the attack's blows by its own data, on his own clock: from .. until frame, those that touch are one; his clock now, 0 = not known; no pause inside this attack (a grab, in the air, a leap)
     int broke, rising;          // a big reaction runs (a Ki break, a burst counter, a grapple, a finisher); he is getting up or changes his form
+    int from, cut;              // the frame from which he may choose anew (0 = as his attack has it); the blow after which he may leave it inside his string
 } N3BeatAct;
 typedef struct N3BeatStats {    // the fight in numbers
     double lv[N3BL_N], all, idle, held; int heldN;  // held: ms he was kept back with no move of his own running, in so many openings

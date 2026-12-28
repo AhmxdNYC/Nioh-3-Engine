@@ -49,7 +49,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-TEXT = (".md", ".ini", ".ini.default", ".tsv", ".url", ".sh", ".cmd", ".txt", ".py")
+TEXT = (".md", ".ini", ".ini.default", ".tsv", ".dat", ".url", ".sh", ".cmd", ".txt", ".py")
 KEEP = {"SaveSlots-after-exit.pyz", "Nioh3Updater.exe"}
 LEGACY_FLAT = (("Nioh3EngineFix.asi", "Performance/EngineFix/Nioh3EngineFix.dll"),
                ("Nioh3Training.asi", "Mods/Training/Nioh3Training.dll"),
@@ -202,9 +202,11 @@ def decide(name: str, old: bytes, sources: dict, rebuilt: set, forge_exe, linux_
     if name == "Nioh3Updater.exe" and updater_exe:
         nb = Path(updater_exe).read_bytes()
         return (nb, "rebuilt updater") if nb != old else (None, "")
-    if name == FORGE_EXE:  # always this run's build; stage() refuses to package without one
+    if name == FORGE_EXE:  # rebuilt by default; "reuse" explicitly keeps previous exe when Mod Forge did not change
         if not forge_exe:
             raise SystemExit(f"REFUSED: no rebuilt {FORGE_EXE} (--forge-exe); the previous release's exe is never reused")
+        if str(forge_exe) == "reuse":
+            return None, ""
         return Path(forge_exe).read_bytes(), "rebuilt Mod Forge"
     if name == LINUX_TGZ:
         return (Path(linux_tgz).read_bytes(), "new Linux Mod Forge") if linux_tgz else (None, "")
@@ -426,17 +428,19 @@ def stage(prev: Path, prev_version: str, version: str, out: Path, rebuilt: set, 
         raise SystemExit(f"REFUSED: --forge-exe is required: {FORGE_EXE} is rebuilt for every release (launcher\\shrine\\build.ps1 "
                          "-Verify), never taken from the previous release")
     app = load_layout().forge_app
-    if app.new():
-        if app.sha(app.built(app.WINDOWS)) != sha_file(Path(forge_exe)):
-            raise SystemExit(f"REFUSED: {forge_exe} is not the {FORGE_EXE} that release/forge_app.py built")
-        if linux_forge == "reuse":
-            raise SystemExit(f"REFUSED: the new Linux Mod Forge is built for every release (--linux-forge {LINUX_TGZ})")
-        more = app.unrecorded((prev / LINUX_TGZ).read_bytes()) if (prev / LINUX_TGZ).is_file() else []
-        if more:
-            raise SystemExit(f"REFUSED: the installer would leave {len(more)} files of the last old Linux Mod Forge behind ({more[0][1]} ...): run "
-                             f"py -I release/forge_app.py record {prev / LINUX_TGZ} and build again")
-    if not forge_exe_version_ok(Path(forge_exe), version):
-        raise SystemExit(f"REFUSED: {forge_exe} does not carry ForgeAppVersion {version}")
+    reuse_forge = str(forge_exe) == "reuse"
+    if not reuse_forge:
+        if app.new():
+            if app.sha(app.built(app.WINDOWS)) != sha_file(Path(forge_exe)):
+                raise SystemExit(f"REFUSED: {forge_exe} is not the {FORGE_EXE} that release/forge_app.py built")
+            if linux_forge == "reuse":
+                raise SystemExit(f"REFUSED: the new Linux Mod Forge is built for every release (--linux-forge {LINUX_TGZ})")
+            more = app.unrecorded((prev / LINUX_TGZ).read_bytes()) if (prev / LINUX_TGZ).is_file() else []
+            if more:
+                raise SystemExit(f"REFUSED: the installer would leave {len(more)} files of the last old Linux Mod Forge behind ({more[0][1]} ...): run "
+                                 f"py -I release/forge_app.py record {prev / LINUX_TGZ} and build again")
+        if not forge_exe_version_ok(Path(forge_exe), version):
+            raise SystemExit(f"REFUSED: {forge_exe} does not carry ForgeAppVersion {version}")
     linux_tgz = None
     if linux_forge == "reuse":
         linux_forge_sha = linux_tgz_reuse_proof(prev / LINUX_TGZ)
@@ -527,9 +531,14 @@ def stage(prev: Path, prev_version: str, version: str, out: Path, rebuilt: set, 
                 report["flat_new"].append(nn)
             lines[nn] = mh
         elif pn == FORGE_EXE:
-            put_file(forge_exe, dst)
-            lines[nn] = sha_file(dst)
-            report["flat_new"].append(nn)
+            if reuse_forge:
+                link_or_copy(prev / pn, dst)
+                lines[nn] = ph
+                report["flat_reused"].append(nn)
+            else:
+                put_file(forge_exe, dst)
+                lines[nn] = sha_file(dst)
+                report["flat_new"].append(nn)
         elif pn == LINUX_TGZ and linux_tgz:
             put_file(linux_tgz, dst)
             lines[nn] = sha_file(dst)

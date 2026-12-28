@@ -39,6 +39,7 @@ static void Look(const char* name) {  // the page the player is on now
         const char* foot = RushFooter(it[i]);
         if (!ok || !foot || !foot[0]) printf("  %s: row 0x%X '%s' help '%s'\n", name, it[i], text, foot ? foot : "none");
         CHECK(ok && foot && foot[0]);
+        if (foot && (it[i] == kItRushDiff || it[i] == kItRushMode || it[i] == kItRushKiColors || (it[i] >= kItRushMod && it[i] < kItRushMod + brush::kModCount))) CHECK(strlen(foot) < sizeof(N3PageSnapshot{}.footer));  // the whole help reaches the menu
         if (g_uiPages.page == uRush) { if (!RushGroup(it[i])) printf("  no header: %s\n", text); CHECK(RushGroup(it[i]) != nullptr); }
     }
     g_sel = keep;
@@ -193,6 +194,14 @@ static int RunPageTest(int argc, char** argv) {
         } else CHECK(RushDiffText() == "Demon");
         g_rushCfg.difficulty = diff; g_rushCfg.mods = was; g_msg[0] = 0;
     }
+    if (RushRhythm()) {  // the player's own values of the rhythm: on the page, and dim with the reason while the Combat tool does not read them
+        N3CombatApi* const t = const_cast<N3CombatApi*>(g_combat); const auto caps = t->caps_now; char b[200]; uint32_t c = 0;
+        for (int f = brush::kMGapOften; f <= brush::kMInside; ++f) {
+            t->caps_now = []() -> uint32_t { return 1; }; CHECK(RushRowText(kItRushMod + f, false, "", b, sizeof b, &c) && strstr(b, "needs a newer Combat tool") && c == cDim);
+            t->caps_now = []() -> uint32_t { return N3CB_CAP_FEEL; }; CHECK(RushRowText(kItRushMod + f, false, "", b, sizeof b, &c) && !strstr(b, "needs"));
+        }
+        t->caps_now = caps;
+    }
     Page(kItRushFight, uRushFight, "fight-options");
     {   // the three weights are switches: Off = 0, On again = Nightmare's, the faster ones with both their weights; the saved line keeps every field
         const brush::Mods was = g_rushCfg.mods; const int diff = g_rushCfg.difficulty;
@@ -309,6 +318,17 @@ static int RunPageTest(int argc, char** argv) {
     for (size_t i = 0; i < 3 && i < ids.size(); ++i) { brush::Entry e; e.id = ids[i]; e.name = RushNameOf(ids[i]); g_rush.e.push_back(e); }
     g_rush.label = "Main story"; g_rush.diff = "Default"; g_rush.phase = brush::kQueued; g_rush.cur = 1; g_rush.e[0].cleared = true;
     CHECK(g_rush.Active());
+    if (RushRhythm()) {  // during a run: the cursor reaches every value of the rhythm, Left / Right change it at once
+        N3CombatApi* const t = const_cast<N3CombatApi*>(g_combat); const auto caps = t->caps_now; t->caps_now = []() -> uint32_t { return N3CB_CAP_FEEL; };
+        const brush::Mods was = g_rushCfg.mods; const int diff = g_rushCfg.difficulty; const std::string shown = g_rush.diff;
+        UiOpen(true); CHECK(Go(kItRushModsOpen) && !UiAct() && g_uiPages.page == uRushMods);
+        for (int f = brush::kMGapOften; f <= brush::kMInside; ++f) {
+            CHECK(Go(kItRushMod + f)); const int v = g_rushCfg.mods.v[f]; g_rushModsAt = 1;
+            UiChange(1); CHECK(g_rushCfg.mods.v[f] > v && !g_rushModsAt && g_rush.Active()); UiChange(-1); CHECK(g_rushCfg.mods.v[f] == v);
+        }
+        CHECK(!UiBack() && g_uiPages.page == uRush);
+        g_rushCfg.mods = was; g_rushCfg.difficulty = diff; g_rush.diff = shown; t->caps_now = caps; g_msg[0] = 0;
+    }
 #if BR_CARDS
     brush::PickStart(g_pk, true, 12345);
     CHECK(brush::PickDraw(g_pk, 1, 0xFFFFFFFFu) && brush::PickOpen(g_pk));

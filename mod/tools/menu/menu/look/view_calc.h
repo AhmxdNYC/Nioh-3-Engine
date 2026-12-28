@@ -295,17 +295,6 @@ inline float ScrollFix(const std::vector<Row>& rows, const N3MenuHit* hits, int 
     return -1.f;
 }
 
-// ---- sidebar order (the new look's default; the player's own order still goes first, menu/taborder.h) --------------------------
-inline int SideRank(const std::string& label) {
-    static const struct { const char* l; int r; } k[] = {{"Mods", 0}, {"Optimize", 1}, {"QoL & Visuals", 2}, {"HUD & Meters", 3}, {"Outfits", 4},
-        {"Combat & Gameplay", 5}, {"Bosses", 6}, {"Training", 7}, {"Hotkeys", 20}, {"Menu", 21}, {"Report/Notes", 22}, {"Saves", 23}};
-    for (const auto& e : k)
-        if (label == e.l) return e.r;
-    return 10;  // custom packs and installed mods
-}
-inline bool SystemTab(const std::string& label) { return SideRank(label) >= 20; }
-inline std::string SideLabel(const std::string& label) { return label == "Report/Notes" ? "Report & Notes" : label; }
-
 // ---- button names for the hints (style: 0 Xbox, 1 PlayStation, 2 Nintendo) ------------------------------------------------------
 inline const char* PadName(const char* xbox, int style) {
     static const char* const k[][3] = {{"A", "Cross", "B"}, {"B", "Circle", "A"}, {"X", "Square", "Y"}, {"RB", "R1", "R"}, {"Y", "Triangle", "X"},

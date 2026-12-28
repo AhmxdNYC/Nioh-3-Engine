@@ -102,3 +102,16 @@ static inline float BvKiFloorAmt(int on, float cur, float level, float amt) {
     if (cur - amt >= 0.5f) return amt;
     return cur > 0.5f ? cur - 0.5f : 0.0f;
 }
+// ---- the boss of a run or a match with infinite health (Fight options). The game looks at a hit before it takes the health and lets it kill (the Combat tool's N3CB_JUDGE):
+// a boss who is cut to a floor only after that has his health but falls into his death all the same, and waits for a final blow that never kills. So he never gets low at all: a hit
+// that would take him under half of his health finds him full again. *fill = write this health first, 0 = nothing. Returns the damage to go on with.
+// At 1 health or less he is waiting for his final blow already (switched on too late): he dies as he would have.
+static inline int BvRunHit(uint64_t cur, uint64_t max, int dmg, uint64_t* fill) {
+    const uint64_t half = max / 2; *fill = 0;
+    if (dmg <= 0 || !half || cur <= 1) return dmg;
+    if (cur > half && (uint64_t)dmg <= cur - half) return dmg;
+    *fill = max;
+    return (uint64_t)dmg > max - half ? (int)(max - half) : dmg;
+}
+// Each tick: may his health be filled up now? due = no hit for a while. What is not a hit (poison) never waits for that under half.
+static inline int BvRunFill(uint64_t cur, uint64_t max, int due) { return cur > 1 && cur < max && (due || cur < max / 2); }

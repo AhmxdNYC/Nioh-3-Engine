@@ -64,7 +64,7 @@ public class ModListTests {
         window.Close();
     }
 
-    /// <summary>The mods of the cards Bosses and Training as we ship them, in an open group.</summary>
+    /// <summary>The card Training and the mods beside it as we ship them, in an open group.</summary>
     public static void WithCard(Desk forge) {
         forge.Game.BossesAndTraining(file => {
             var at = new DirectoryInfo(AppContext.BaseDirectory);
@@ -78,23 +78,24 @@ public class ModListTests {
     }
 
     [AvaloniaFact]
-    public void Boss_Rush_and_Roguelike_are_one_card_with_a_switch_for_each() {
+    public void Boss_Practice_and_Combo_Trials_are_one_card_with_a_switch_for_each() {
         var (window, forge) = Setup.Open(1280, 1200);
         WithCard(forge);
-        var card = forge.Row("Bosses");
+        var card = forge.Row("Training");
         Assert.True(card.IsCard && window.Shows(card.CardText));
-        Assert.False(window.Shows("Boss Rush"));
+        Assert.False(window.Shows("Combo Trials"));
+        Assert.All(new[] { "Boss Rush", "Roguelike" }, name => Assert.True(window.Shows(name) && !forge.Row(name).InCard, name));  // a line of their own
         card.FlipDetails();
         Setup.Settle();
-        Assert.All(new[] { "Boss Rush", "Roguelike" }, name => Assert.True(window.Shows(name) && forge.Row(name).InCard, name));
+        Assert.All(new[] { "Training", "Combo Trials" }, name => Assert.True(window.Shows(name) && forge.Rows.Any(r => r.Name == name && r.InCard), name));
         if (!card.On) card.Toggle();
-        forge.Row("Boss Rush").Toggle();
+        forge.Row("Combo Trials").Toggle();
         Setup.Settle();
         Assert.True(card.On && window.Shows("1 of 2 on"));
         card.Toggle();
         Setup.Settle();
         Assert.True(window.Shows("0 of 2 on"));
-        Assert.All(new[] { "Boss Rush", "Roguelike" }, name => Assert.False(forge.Row(name).On, name));
+        Assert.All(new[] { "Training", "Combo Trials" }, name => Assert.False(forge.Rows.First(r => r.Name == name && r.InCard).On, name));
         card.Toggle();
         Setup.Settle();
         Assert.True(window.Shows("2 of 2 on"));

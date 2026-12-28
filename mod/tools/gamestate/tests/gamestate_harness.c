@@ -219,6 +219,18 @@ static void ScenarioIdle(const char* dll) {  // loaded, nobody uses it
     g_svc->form_set(1); CHECK(g_svc->form_on());
     g_svc->form_set(0); CHECK(!g_svc->form_on());
     g_svc->form_set(1); Sleep(N3GS_FORM_MS + 60); CHECK(!g_svc->form_on());  // nobody renewed it
+    // version 3: shared fight-session broker (no search / no acquire needed)
+    {
+        int32_t m = 99, a = 99;
+        CHECK(!g_svc->session_get(&m, &a) && m == -1 && a == -1);
+        CHECK(!g_svc->fight_held_on() && !g_svc->match_held_on());
+        g_svc->session_set(2, 3, 1);
+        CHECK(g_svc->session_get(&m, &a) && m == 2 && a == 3 && g_svc->fight_held_on());
+        g_svc->session_set(0, 0, 0);
+        CHECK(g_svc->session_get(&m, &a) && m == 0 && a == 0 && !g_svc->fight_held_on());
+        g_svc->match_held_set(1); CHECK(g_svc->match_held_on());
+        g_svc->match_held_set(0); CHECK(!g_svc->match_held_on());
+    }
     CHECK(g_ticks == 0 && !Logged("searched"));                               // and nothing was started for it
 }
 static void ScenarioLate(const char* dll) {  // used while the code is still encrypted; it appears in two parts

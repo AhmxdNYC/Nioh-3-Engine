@@ -46,12 +46,30 @@ inline void PairName(const char* shift, bool hasShift, const char* key, char out
 // ---- the combo ----
 inline bool ComboText(const ArtSpot& a, const Keys& k, char* out, int cap) {
     const char* const s = k.of[kKaStrong]; const char* const q = k.of[kKaQuick]; const char* one = ""; const char* two = nullptr; const char* f = nullptr;
-    switch (a.button) {
+    const char* const g = k.of[kKaGuard]; const char* const d = k.of[kKaDodge]; bool put = true;  // put: the stances come behind it
+    switch (a.button) {  // the same commands as MvCommand (rl_moves_calc.h), which draws them
+        case 1: case 2: case 23: f = a.button == 1 ? "After an attack: switch to High Stance" : a.button == 2 ? "After an attack: switch to Mid Stance" : "After an attack: switch to Low Stance"; one = nullptr; put = false; break;
+        case 7: f = "After an attack: forward + %s"; one = d; break;
+        case 9: f = "On stagger: %s"; one = g; break;
+        case 15: f = "Enemy out of Ki: %s"; one = s; break;
+        case 16: f = "Enemy out of Ki: %s"; one = q; break;
+        case 17: f = "Hold the button that sheathes your weapon"; one = nullptr; break;
+        case 18: f = "Comes with a Ki Pulse"; one = nullptr; break;
+        case 21: f = "If your hit is guarded: %s"; one = s; break;
+        case 22: f = "Right before a hit: %s"; one = g; break;
+        case 26: f = "When down: %s"; one = s; break;
+        case 27: f = "Running: hold %s"; one = q; break;
+        case 44: f = "Side + %s"; one = s; break;
+        case 45: f = "Right before a hit: forward + %s"; one = g; break;
+        case 46: case 47: case 48: f = a.button == 46 ? "Ki Pulse by switching to High Stance" : a.button == 47 ? "Ki Pulse by switching to Mid Stance" : "Ki Pulse by switching to Low Stance"; one = nullptr; put = false; break;
+        case 50: f = "Deflect, then %s"; one = q; break;
+        case 52: f = "In the air: side + %s"; one = s; break;
+        case 61: f = "After an attack: forward + %s"; one = k.of[kKaStance]; break;
         case 3: f = "Hold %s"; one = s; break;
         case 5: f = "%s, then %s"; one = q; two = s; break;
         case 6: f = "%s, then %s"; one = s; two = q; break;
-        case 14: f = "%s and hold %s"; one = k.of[kKaGuard]; two = k.of[kKaDodge]; break;      // hold ~DODGE~ while guarding
-        case 24: f = "%s, then %s"; one = k.of[kKaDodge]; two = s; break;                       // ~HEAVY_ATTACK~ while dodging
+        case 14: f = "%s and hold %s"; one = g; two = d; break;      // hold ~DODGE~ while guarding
+        case 24: f = "%s, then %s"; one = d; two = s; break;                       // ~HEAVY_ATTACK~ while dodging
         case 29: f = "In the air: hold %s"; one = s; break;
         case 35: f = "%s, then %s"; one = q; two = k.of[kKaArt1]; break;
         case 36: f = "%s, then %s"; one = q; two = k.of[kKaArt2]; break;
@@ -63,10 +81,10 @@ inline bool ComboText(const ArtSpot& a, const Keys& k, char* out, int cap) {
         default: break;
     }
     out[0] = 0;
-    if (!f || !one[0] || (two && !two[0])) return false;
-    int n = snprintf(out, (size_t)cap, f, one, two ? two : "");
+    if (!f || (one && !one[0]) || (two && !two[0])) return false;
+    int n = one ? snprintf(out, (size_t)cap, f, one, two ? two : "") : snprintf(out, (size_t)cap, "%s", f);
     static const char* const st[3] = {"High", "Mid", "Low"}; int on = 0; for (int i = 0; i < 3; ++i) on += a.page[i] != 0;
-    if (!on || on == 3 || a.page[3]) return n < cap;
+    if (!put || !on || on == 3 || a.page[3]) return n < cap;
     for (int i = 0, m = 0; i < 3; ++i) if (a.page[i] && n < cap) n += snprintf(out + n, (size_t)(cap - n), "%s%s", m++ ? " or " : " (", st[i]);
     if (n < cap) n += snprintf(out + n, (size_t)(cap - n), " Stance)");
     if (n >= cap) out[0] = 0;
@@ -75,13 +93,18 @@ inline bool ComboText(const ArtSpot& a, const Keys& k, char* out, int cap) {
 
 // ---- all arts of the mode at once: what the game thread hands to the run loop ----
 constexpr int kArtsAll = kWeapons * kArtsEach;
-struct Combos { char t[kArtsAll][96] = {}; uint16_t over[kArtsAll] = {}; };
+struct Combos { char t[kArtsAll][96] = {}; uint16_t over[kArtsAll] = {}; Keys key; };  // key: the buttons themselves, for every other art
 inline int ArtNo(uint16_t skill) { for (int i = 0; skill && i < kArtsAll; ++i) if (ArtAt(i / kArtsEach, i % kArtsEach).skill == skill) return i; return -1; }
 inline const char* ComboOf(const Combos& c, uint16_t skill) { const int i = ArtNo(skill); return i < 0 ? "" : c.t[i]; }
 inline const char* OverOf(const Combos& c, uint16_t skill) {  // the art of the mode that loses its button to this one, "" = none
     const int i = ArtNo(skill), o = i < 0 ? -1 : ArtNo(c.over[i]);
     return o < 0 ? "" : ArtAt(o / kArtsEach, o % kArtsEach).name;
 }
-inline void CombosFill(const ArtSpot spot[kArtsAll], const Keys& k, Combos* c) { for (int i = 0; i < kArtsAll; ++i) { ComboText(spot[i], k, c->t[i], sizeof c->t[i]); c->over[i] = spot[i].over; } }
+inline void CombosFill(const ArtSpot spot[kArtsAll], const Keys& k, Combos* c) { c->key = k; for (int i = 0; i < kArtsAll; ++i) { ComboText(spot[i], k, c->t[i], sizeof c->t[i]); c->over[i] = spot[i].over; } }
+// how any Martial Art of the list is done, by the command and the stances it has in rl_arts_gen.h. "" = a button of it is not known
+inline void MoveKeys(const Combos& c, const FullArt& a, char* out, int cap) {
+    ArtSpot s; s.button = a.command; for (int p = 0; p < 4; ++p) s.page[p] = (uint8_t)(a.pages >> p & 1);
+    if (!ComboText(s, c.key, out, cap)) out[0] = 0;
+}
 
 }  // namespace rl

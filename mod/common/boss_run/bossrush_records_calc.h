@@ -55,7 +55,8 @@ inline std::string RecRushPart(int preset, const std::vector<std::string>& ids) 
 // same as before, so both parts carry the rules tag (older records keep their old keys and stay in the file, unmatched). 'h3': boss damage
 // 102 / 104 / 106 % and no momentum damage (user 02:20 / 02:24). 'h4': health up to 115 %, damage up to 130 %; 'h5' / 'h6': up to 145 % / 190 %; 'h7': 145 % / 150 % and call and answer; 'h8': pressure in waves (2026-12-24); 'h9': waves go on after a stagger, blows on the beat, a last stand; 'h10': the cancel lock at 35 % / 7 s again, one speed per wave; 'h11': Veteran is what Nightmare was,
 // Demon and Nightmare go up from there (2026-12-25); 'h12': later bosses and the speed cards count in every speed; 'h13': base-game health in every tier (a boss made too strong by a foreign arena had up to 1.55 times that, so his times are not the same). The tag also says which tier has that feel (kFeelTier), so the two ways never share a record.
-#define N3_RUSH_REC_RULES "h13"
+// 'h14': health 85 %, Ki 160 / 200 / 250 % (27 December).
+#define N3_RUSH_REC_RULES "h14"
 #define N3_RUSH_REC_DEFAULT "h10"   // Default is the plain game as before: its records go on
 inline std::string RecRules(int feel = kFeelTier) { return feel == kDiffVeteran ? N3_RUSH_REC_RULES : N3_RUSH_REC_RULES "f" + std::to_string(feel); }
 // test11 Modifiers (user 02:22): a mode other than Mixed is its own record ("-fast", "-cancels", ...); Mixed keeps the plain key.

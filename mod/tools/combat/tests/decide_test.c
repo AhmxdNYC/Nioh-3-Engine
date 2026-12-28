@@ -189,6 +189,7 @@ int main(void) {
                         EaSetLead(1, 0); assert(EaEarly((uint64_t)state, me, (uint64_t)r2, 40, 14, 0) == 14);
                         EaSetLead(0, 30); assert(EaEarly((uint64_t)state, me, (uint64_t)r2, 40, 14, 0) == 30);     // told ahead: from frame 30
                         EaSetLead(0, 90); assert(EaEarly((uint64_t)state, me, (uint64_t)r2, 40, 14, 0) == 40);     // never later than the game's own
+                        EaSetLead(2, 9); assert(EaEarly((uint64_t)state, me, (uint64_t)r2, 40, 14, 0) == 9); EaSetLead(2, 90); assert(EaEarly((uint64_t)state, me, (uint64_t)r2, 40, 14, 0) == 40);   // after a blow inside the attack
                         EaSetLead(0, 0); assert(EaEarly((uint64_t)state, me, (uint64_t)r2, 40, 14, 0) == 0);
                         v = 30005; memcpy(r2 + 0x20, &v, 2); v = 2; memcpy(r2 + 0xE0, &v, 2); EaSetLead(1, 0);
                         assert(EaActRead(me, 35, &x) == 1 && x.react && !x.link && !x.attack && EaEarly((uint64_t)state, me, (uint64_t)r2, 40, 14, 0) == 0);

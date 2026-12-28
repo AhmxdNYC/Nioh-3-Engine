@@ -179,6 +179,7 @@ static int RefillBusy(void);
 #include "trips_run_game.h"    // a run with another character: nothing of it reaches the save, and only the title leads out
 #include "trips_carnage.h"     // the Battlefield of Carnage
 #include "trips_run_move.h"    // the next arena of a run: loaded ahead, then the player is there
+#include "trips_save_cover.h"  // the loading screen from the click on, while the game saves
 
 // ---- the Return object: what the player walks up to when a fight is over (gate_*)
 #include "trips_gate.h"

@@ -1,0 +1,135 @@
+{
+ "title": "What each optional picture cut gains on the PC",
+ "conditions": "RX 9070, 1440p at 75 %, graphics card at its limit, open sky scene, build 1.7.59. 3 on/off pairs of 15 s each, whisker = standard error. All of these are off by default.",
+ "source": "private note extra-performance-settings.md, section 3; docs/BENCHMARKS.md",
+ "cols": 1,
+ "panels": [
+  {
+   "title": "Change in fps against the game's own setting",
+   "unit": "%",
+   "mark": "bar",
+   "rows": [
+    {
+     "label": "Potato preset",
+     "values": [
+      10.5
+     ],
+     "err": 0.1,
+     "role": "change"
+    },
+    {
+     "label": "Motion blur, depth of field, bloom off",
+     "values": [
+      6.7
+     ],
+     "err": 4,
+     "role": "change"
+    },
+    {
+     "label": "Performance preset",
+     "values": [
+      4.3
+     ],
+     "err": 0.6,
+     "role": "change"
+    },
+    {
+     "label": "Far meshes coarser x2",
+     "values": [
+      3.8
+     ],
+     "err": 2.9,
+     "role": "change"
+    },
+    {
+     "label": "Bounce light at 35 %",
+     "values": [
+      3.6
+     ],
+     "err": 0.1,
+     "role": "change"
+    },
+    {
+     "label": "Fog off",
+     "values": [
+      2.8
+     ],
+     "err": 0.2,
+     "role": "change"
+    },
+    {
+     "label": "Fog grid 64 x 24",
+     "values": [
+      1.8
+     ],
+     "err": 0.1,
+     "role": "change"
+    },
+    {
+     "label": "Contact shadows off",
+     "values": [
+      1.8
+     ],
+     "err": 0.2,
+     "role": "change"
+    },
+    {
+     "label": "Motion blur, depth of field off",
+     "values": [
+      1.8
+     ],
+     "err": 0.1,
+     "role": "change"
+    },
+    {
+     "label": "Fog grid 48 x 16",
+     "values": [
+      1.5
+     ],
+     "err": 0.1,
+     "role": "change"
+    },
+    {
+     "label": "Terrain detail x 0.4",
+     "values": [
+      0.6
+     ],
+     "err": 0.1,
+     "role": "change"
+    },
+    {
+     "label": "Particles at the fewest",
+     "values": [
+      0.1
+     ],
+     "err": null,
+     "role": "change"
+    },
+    {
+     "label": "Sun shadow distance x 0.2",
+     "values": [
+      0
+     ],
+     "err": null,
+     "role": "change"
+    },
+    {
+     "label": "Shadow filter 1 tap",
+     "values": [
+      -0.1
+     ],
+     "err": null,
+     "role": "change"
+    },
+    {
+     "label": "Clouds at 32 steps",
+     "values": [
+      -0.2
+     ],
+     "err": 0.1,
+     "role": "change"
+    }
+   ]
+  }
+ ]
+}

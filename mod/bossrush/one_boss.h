@@ -104,7 +104,7 @@ void OneTick(uint64_t now) {
         const int tier = OneTier();
         if (brush::OneBegin(g_one, m.id, m.name, tier, m.kind == addon::kMatchShrine, m.journey, m.journeyName, m.ends, now)) {
             g_oneAssist = 0;
-            Log(BR_LOG ": One boss: the fight with %s is on (%s, %s)", m.id, brush::DiffName(tier), m.kind == addon::kMatchShrine ? "from the shrine" : "in the arena");
+            Log(BR_LOG ": One boss: the fight with %s is on (%s, %s%s)", m.id, brush::DiffName(tier), m.kind == addon::kMatchShrine ? "from the shrine" : "in the arena", BossCantDie() ? ", Boss infinite health ON" : "");
         }
     }
     OneModsSend(ours, now);

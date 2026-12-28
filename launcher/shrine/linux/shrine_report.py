@@ -59,10 +59,11 @@ MAX_ZIP = 10 * 1024 * 1024
 MAX_TREE_ROWS = 30000
 HASH_BUDGET = 1536 * 1024 * 1024
 HASH_MAX_FILE = 64 * 1024 * 1024
-GAME_DATA_DIRS = {"archive", "package", "shader_dx12", "movie", "sound", "nioh3mod_shader_dx12"}
+GAME_DATA_DIRS = {"archive", "package", "shader_dx12", "movie", "sound", mod_catalog.NAMES["shaderStore"].lower()}
 CONFIG_EXT = {".ini", ".yaml", ".yml", ".json", ".toml", ".cfg", ".lua"}
 MOD_TEXT_EXT = {".asi", ".dll", ".ini", ".yaml", ".yml", ".lua", ".json", ".toml", ".cfg", ".txt"}
 BACKUP_RE = re.compile(r"(?i)^Backup/|(^|/)(Nioh3Reports|n3bak|nioh3-update-backups|Nioh3-old-asi-backup|shrine-(?:import|settings)-backup-[^/]*)/")
+_CRASH_TEXT = re.compile("(?i)^" + re.escape(mod_catalog.MAIN.stem) + r"-crash-.*\.txt$")
 SKIP_PREFIX = "skipped, pattern not found: "
 
 # selftest overrides
@@ -271,8 +272,8 @@ def folder_layout(root: str) -> str:
     if not root or not os.path.isdir(root):
         return "no game folder chosen"
     parts = []
-    l2 = os.path.isdir(_ci(root, "Performance", "EngineFix"))
-    parts.append("layout 2 (Performance/EngineFix)" if l2 else ("layout 1 (root .asi)" if os.path.isfile(_ci(root, "Nioh3EngineFix.asi")) else "no Engine Fix"))
+    l2 = os.path.isdir(_ci(root, *mod_catalog.MAIN.dir.split("/")))
+    parts.append(f"layout 2 ({mod_catalog.MAIN.dir})" if l2 else ("layout 1 (root .asi)" if os.path.isfile(_ci(root, mod_catalog.MAIN.stem + ".asi")) else "no " + mod_catalog.MAIN.shown))
     lay = forge_layout.of(root)
     parts.append("tidy (all in " + forge_layout.FOLDER + "/" + (", own Mods folder" if lay.moved_mods else "")
                  + (", ModsFolder NOT FOUND" if lay.missing_mods else "") + ")" if lay.tidy else "classic (game folder)")
@@ -397,7 +398,7 @@ def begin_launch(settings: Optional[str], root: str, method: str, vanilla: bool,
 def feature_id(feature: str) -> str:
     f = (feature or "").split(" (", 1)[0].strip()
     words = f.split()
-    if len(words) >= 2 and re.match(r"^(EngineFix|BossRematch|Training|CamKi\w*|Nioh3\w+)$", words[0]):
+    if len(words) >= 2 and re.match(mod_catalog.NAMES["logOwner"], words[0]):
         f = " ".join(words[1:])
     return f[:40]
 
@@ -436,7 +437,7 @@ def _files_in(dirs, pred):
 def crash_files(root: str) -> List[str]:
     out = []
     for d in forge_layout.roots(root):
-        out.extend(_files_in([d], lambda n: (re.match(r"(?i)^Nioh3EngineFix-crash-.*\.txt$", n) and not n.lower().endswith("-latest.txt"))
+        out.extend(_files_in([d], lambda n: (_CRASH_TEXT.match(n) and not n.lower().endswith("-latest.txt"))
                              or n.lower().endswith(".dmp")))
     out.extend(_files_in([_ci(root, "Nioh3CrashReports")], lambda n: n.lower().endswith((".txt", ".dmp"))))
     seen, res = set(), []
@@ -659,7 +660,7 @@ def tick(settings: Optional[str], root: str, st: dict, now: Optional[float] = No
 def engine_fix_ini(root: str) -> Optional[str]:
     if not root:
         return None
-    for p in (_ci(root, "Performance", "EngineFix", "Nioh3EngineFix.ini"), _ci(root, "Nioh3EngineFix.ini")):
+    for p in (_ci(root, *mod_catalog.MAIN.dir.split("/"), mod_catalog.MAIN.stem + ".ini"), _ci(root, mod_catalog.MAIN.stem + ".ini")):
         if os.path.isfile(p) and not os.path.islink(p):
             return p
     return None
@@ -667,7 +668,7 @@ def engine_fix_ini(root: str) -> Optional[str]:
 
 def reports_ini(root: str) -> Optional[str]:
     """The ini of the game's Reports tool (Share data, site address, install id), or None: then the defaults, and nothing is stored."""
-    p = _ci(root, "Mods", "Tools", "Reports", "Nioh3Reports.ini") if root else ""
+    p = _ci(root, *mod_catalog.REPORTS.dir.split("/"), mod_catalog.REPORTS.stem + ".ini") if root else ""
     return p if os.path.isfile(p) and not os.path.islink(p) else None
 
 
@@ -736,7 +737,7 @@ def own_inis_active(root: str) -> List[str]:
     = DiagnosticsBundle.OwnInisActive (Windows)."""
     def is_ini(n: str) -> bool:
         return n.lower().startswith("nioh3") and n.lower().endswith(".ini")
-    dirs = [_ci(root, *m.dir.split("/")) for m in sorted(mod_catalog.SHIPPED, key=lambda m: m.name != "EngineFix")]
+    dirs = [_ci(root, *m.dir.split("/")) for m in sorted(mod_catalog.SHIPPED, key=lambda m: m.name != mod_catalog.MAIN.name)]
     files = list(_files_in([d for d in dirs if not os.path.islink(d)], is_ini))
     files += _files_in(forge_layout.roots(root), lambda n: is_ini(n) and mod_catalog.dir_of_stem(n[:-4]) is not None)
     out: List[str] = []
@@ -836,12 +837,12 @@ def build_snapshot(root: Optional[str], library=None, category: str = "", origin
     if have_root:
         out.extend(own_inis_active(root))  # before the logs: a report that is too long loses its end
         ini = engine_fix_ini(root)
-        files = [(forge_layout.at(root, lib.ACTIVITY_LOG), 16000), (_ci(root, "Nioh3Engine.log"), 24000), (_ci(root, "Nioh3EngineFix.log"), 40000),
-                 (_ci(root, "Nioh3EngineFix-prev.log"), 20000),  # #292: the session before (a hang + Alt+F4 no longer loses it)
-                 (_ci(root, "Nioh3EngineFix-report-latest.txt"), 30000), (_ci(root, "Nioh3EngineFix-crash-latest.txt"), 18000)]
+        files = [(forge_layout.at(root, lib.ACTIVITY_LOG), 16000), (_ci(root, "Nioh3Engine.log"), 24000), (_ci(root, mod_catalog.MAIN.stem + ".log"), 40000),
+                 (_ci(root, mod_catalog.MAIN.stem + "-prev.log"), 20000),  # #292: the session before (a hang + Alt+F4 no longer loses it)
+                 (_ci(root, mod_catalog.MAIN.stem + "-report-latest.txt"), 30000), (_ci(root, mod_catalog.MAIN.stem + "-crash-latest.txt"), 18000)]
         if ini and os.path.dirname(ini) != root:
             d = os.path.dirname(ini)
-            files += [(os.path.join(d, "Nioh3EngineFix.log"), 40000), (os.path.join(d, "Nioh3EngineFix-prev.log"), 20000)]
+            files += [(os.path.join(d, mod_catalog.MAIN.stem + ".log"), 40000), (os.path.join(d, mod_catalog.MAIN.stem + "-prev.log"), 20000)]
         # The newest lines of every installed module, tools included. First: a report that is too long loses its end.
         have = {os.path.normcase(p) for p, _ in files if p}
         logs = [(p, 6000, lines) for p, lines in lib.module_logs(root) if os.path.normcase(p) not in have]
@@ -924,7 +925,7 @@ def _sha256(path: str, size: int, mtime: float) -> str:
 CUT_STEPS = [(None, None), (256 * 1024, 2 * 1024 * 1024), (8 * 1024, 64 * 1024), (4 * 1024, 24 * 1024), (2048, 8192)]
 # Nioh3PlayerLog.txt (always on, up to 20 MB per part): never whole. Its newest bytes per CUT_STEPS attempt; the .txt.old
 # (the session / part before) gets half. Same in ForgeReport.cs PlayerLogTail.
-PLAYER_LOG = "Nioh3PlayerLog.txt"
+PLAYER_LOG = mod_catalog.NAMES["playerLog"]
 PLAYER_LOG_TAIL = [2048 * 1024, 1024 * 1024, 256 * 1024, 64 * 1024, 16 * 1024]
 WHOLE_LOGS_MAX = 512 * 1024 * 1024  # more raw log bytes than this: start at the first cut step (memory / time)
 
@@ -1088,7 +1089,7 @@ def _bundle_once(root, settings, snapshot, log_head, log_tail, attempt, player_t
                         configs.append(f)
                     elif (ext == ".log" or low.endswith(".skipped.txt") or low.endswith(".log.old")) and not game_data:
                         logs.append(f)
-                    elif not game_data and ext == ".txt" and (re.match(r"(?i)^Nioh3EngineFix-crash-.*\.txt$", fn) or "nioh3crashreports/" in rel.replace("\\", "/").lower()):
+                    elif not game_data and ext == ".txt" and (_CRASH_TEXT.match(fn) or "nioh3crashreports/" in rel.replace("\\", "/").lower()):
                         crashes.append(f)
                 if stop:
                     break
@@ -1158,7 +1159,7 @@ def _bundle_once(root, settings, snapshot, log_head, log_tail, attempt, player_t
                "REPORT_INDEX.json  versions, mods, counts per area and per mod with file:line refs (tools/triage/schema.md)",
                "logs/           " + str(r["logs"]) + " logs and *.skipped.txt, " + ("whole" if log_head is None else
                    "the biggest cut to first " + str(log_head // 1024) + " KB + last " + str(log_tail // 1024) + " KB to fit 10 MB") + "; logs.tsv lists each",
-               "                " + PLAYER_LOG + " (+ .old): the Player Log (always on; button presses, actions, fps on one timeline), always its newest "
+               "                " + PLAYER_LOG + " (+ .old): the player log (always on; button presses, actions, fps on one timeline), always its newest "
                + str(PLAYER_LOG_TAIL[attempt] // 1024) + " KB (.old " + str(PLAYER_LOG_TAIL[attempt] // 2048) + " KB); REPORT_INDEX tags its lines [playerlog]",
                "crashes/        " + str(r["crash_logs"]) + " crash reports (game + Mod Forge)",
                "activity/       Mod Forge activity log (UTC)",

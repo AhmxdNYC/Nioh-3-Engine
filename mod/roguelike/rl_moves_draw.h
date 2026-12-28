@@ -55,8 +55,10 @@ struct MvPaint {
         if (!dry) for (int k = 1; k >= 0; --k) hint_shapes::StrokeSegs(s, 2, (float)(x + gap + k), (float)(cy - h / 2 + k), (float)w, (float)h, k ? lw * 1.6f : lw, k ? 0xB0000000u : 0xFFDEE9EFu);
         return w + 2 * gap;
     }
+    int LineWide(const rl::MvLine& l, int style) { dry = true; const int w = Line(l, style, 0, 0); dry = false; return w; }
     int Line(const rl::MvLine& l, int style, int x, int cy) {  // returns where it ends
         const uint8_t full = 255; g_ctPic.fade = l.dim ? 185 : full;
+        if (l.lit && !dry) CtRound((float)(x - g.gap / 2), (float)(cy - g.row / 2 + 1), (float)(LineWide(l, style) + g.gap), (float)(g.row - 2), (float)g.row * .2f, 0xA01A6E9Eu);  // it works right now
         for (int i = 0, tight = 1; i < l.n; ++i) {
             const rl::MvTok& k = l.tok[i];
             if (k.kind == rl::kMvtWith) { x += g.icon / 8; tight = 1; continue; }
@@ -65,7 +67,7 @@ struct MvPaint {
             x += k.kind == rl::kMvtWord ? Say(t.note, k.key.word, x, cy, 0xE2DDD2) : Key(k.key, style, x, cy);
             tight = 0;
         }
-        x += g.gap + Say(t.name, l.name, x + g.gap, cy, 0xF6F2EA);
+        x += g.gap + Say(t.name, l.name, x + g.gap, cy, l.lit ? 0xFFE9A8 : 0xF6F2EA);
         if (l.note[0]) x += g.gap * 9 / 10 + Say(t.note, l.note, x + g.gap * 9 / 10, cy + g.text / 16, 0xDAD5CB);
         g_ctPic.fade = full;
         return x;
@@ -94,12 +96,27 @@ struct MvPaint {
         if (dry) { *w = most; *h = most ? y : 0; }
     }
 };
+// ---- the move he is learning, on top of the others: the same buttons and letters, about twice as big, the stance and what is still to do below it. So wide that it stays
+// in the left part of the screen, away from the player and the boss's bar; a long one gets smaller instead ----
+constexpr int kMvBigMost = 210, kMvBigWide = 36;  // % of the usual size; % of the picture's width (16:9)
+struct MvBig { int H, w, h; };
+inline MvBig MvBigOf(const rl::MvPic& p, int H) {
+    MvBig b = {0, 0, 0}; if (!p.big.n) return b;
+    for (int pct = kMvBigMost; pct >= 100; pct -= 10) {
+        MvPaint d(H * pct / 100, 8); if (!d.ok) return b;
+        d.dry = true; const int line = d.g.pad + d.Line(p.big, p.style, 0, 0), note = d.g.pad + d.Say(d.t.note, p.bigNote, 0, 0, 0);
+        b.H = H * pct / 100; b.w = (line > note ? line : note) + d.g.pad; b.h = d.g.row + d.g.row * 7 / 10 + d.g.pad;
+        if (b.w <= H * 16 / 9 * kMvBigWide / 100) break;
+    }
+    return b;
+}
 // The picture's size, then the picture itself: w x h premultiplied BGRA, cleared here. false = nothing to show, or Windows gave no memory
 inline bool MvSize(const rl::MvPic& p, int look, int H, int* w, int* h) {
     MvPaint d(H, 8); *w = *h = 0;
-    if (!d.ok || !p.n) return false;
-    d.dry = true; d.All(p, look, w, h);
-    *w += 4;
+    if (!d.ok || (!p.n && !p.big.n)) return false;
+    d.dry = true; if (p.n) d.All(p, look, w, h);
+    const MvBig b = MvBigOf(p, H); if (b.w > *w) *w = b.w;
+    *h += b.h; *w += 4;
     return *w > 4 && *w < 4096 && *h > 0 && *h < 4096;
 }
 inline bool MvDraw(uint32_t* px, int w, int h, const rl::MvPic& p, int look, int H) {
@@ -107,7 +124,13 @@ inline bool MvDraw(uint32_t* px, int w, int h, const rl::MvPic& p, int look, int
     if (!d.ok) return false;
     g_ctPic.px = px; g_ctPic.w = w; g_ctPic.h = h; g_ctPic.y0 = 0; g_ctPic.y1 = h; g_ctPic.fade = 255;
     memset(px, 0, (size_t)w * h * 4);
+    const MvBig b = MvBigOf(p, H);
     if (look != kMvLookPlain) { osd::DrawRect(0, 0, (float)w, (float)h, 0xC0100E0Eu); if (look == kMvLookBox) osd::DrawRect(0, 0, (float)(d.g.pad / 4), (float)h, 0xFF5CB7E0u); else osd::DrawRect(0, (float)(h - 2), (float)w, 2, 0xFF5CB7E0u); }
-    d.All(p, look, &w, &h);
+    if (b.h) {
+        MvPaint m(b.H, w); if (!m.ok) return false;
+        const int x = d.g.pad, y = m.g.pad / 2; m.Line(p.big, p.style, x, y + m.g.row / 2);
+        m.Say(m.t.note, p.bigNote, x, y + m.g.row + m.g.row * 3 / 10, p.bigWait ? 0xF3CF7A : 0xDAD5CB);
+    }
+    if (p.n) { g_ctPic.px = px + (size_t)w * b.h; g_ctPic.h = h - b.h; g_ctPic.y1 = h - b.h; h -= b.h; d.All(p, look, &w, &h); }
     return true;
 }

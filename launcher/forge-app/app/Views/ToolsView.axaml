@@ -34,7 +34,7 @@
         <Border Name="ModUpdate" Classes="row">
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel VerticalAlignment="Center" Margin="0,0,14,0">
-              <TextBlock Classes="name" Text="Nioh 3 Engine Fix &amp; Mod Suite"/>
+              <TextBlock Classes="name" Text="{x:Static s:ModCatalog.SuiteName}"/>
               <TextBlock Classes="note" Text="{Binding Updates.ModLine.Text}" Foreground="{Binding Updates.ModLine.Tone, Converter={x:Static app:Look.MenuTone}}" Margin="0,2,0,0"/>
             </StackPanel>
             <Button Grid.Column="1" Content="{Binding Updates.ModLine.ButtonText}" Command="{Binding Updates.ModLine.Run, Converter={x:Static app:Look.Run}}" IsEnabled="{Binding Updates.ModLine.CanRun}" AutomationProperties.Name="{Binding Updates.ModLine.ButtonName}" VerticalAlignment="Center"/>

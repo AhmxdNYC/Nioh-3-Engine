@@ -44,7 +44,7 @@ std::atomic<uint32_t> g_slotCore[3]{};
 std::atomic<uint32_t> g_pickCore{0};
 bool ScOn(){return true;}
 bool Copy(void* dst,uint64_t,size_t n){if(copyOk)memset(dst,0,n);return copyOk;}
-bool CoverAt(FxRec&,const float*,uint32_t){return warm;}
+std::atomic<double> g_formPressT{0};std::atomic<int> g_frz[2]{};bool CoverAt(FxRec&,const float*){return warm;}
 void check(bool condition){++checks;assert(condition);}
 void reset(){guardGet=guardPlay=component=copyOk=true;throwGet=throwPlay=warm=invalidHandle=false;
  gets=plays=0;t_fxReplaying=t_coldCover=false;zeroHandle=false;g_coverMade=0;g_fxPlayN=0;g_coverOn=1;g_frzOk[0]=false;}
@@ -53,7 +53,9 @@ post = r'''
 int main(){
  reset();CoverStartSmoke(123,10);check(gets==1&&plays==1);check(g_coverMade==1&&g_fxPlayN==0);
  check(!t_fxReplaying&&!t_coldCover);check(g_sealShowAt>10&&g_plOutT0>10);
- reset();warm=true;CoverStartSmoke(123,10);check(gets==0&&plays==0);check(g_coverMade==1&&g_fxPlayN==1&&g_frzOk[0]);
+ // the smoke of an earlier use changes nothing: every press plays the same one
+ for(int use=0;use<3;++use){reset();warm=use>0;CoverStartSmoke(123,10);check(gets==1&&plays==1&&g_coverMade==1&&g_fxPlayN==0&&!g_frzOk[0]);}
+ reset();g_frz[0]=1;CoverStartSmoke(123,10);check(plays==1&&g_frzOk[0]);g_frz[0]=0;
  reset();guardGet=false;CoverStartSmoke(123,10);check(gets==0&&plays==0&&g_coverMade==0);
  reset();guardPlay=false;CoverStartSmoke(123,10);check(gets==0&&plays==0&&g_coverMade==0);
  reset();component=false;CoverStartSmoke(123,10);check(gets==1&&plays==0&&g_coverMade==0);

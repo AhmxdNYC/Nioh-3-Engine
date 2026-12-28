@@ -16,6 +16,7 @@
 #include "rl_meta_calc.h"
 #include "../common/run_cards_own_calc.h"
 #include "rl_powers_calc.h"
+#include "../common/move_names/an_names_gen.h"
 
 namespace rl {
 
@@ -31,7 +32,8 @@ struct Offer {
     int makes = -1;     // Def two cards become when this one is taken, -1 = none
 };
 constexpr int kClassPartner = 2000, kTraitPartner = 2100 /* + Arm */, kArmTraitPartner = 2110 /* + Slot */, kOwnPartner = 2200, kPowerPartner = 2300;  // + the way: his own arts, ninjutsu, talismans or cores
-struct Door { Room room; int nRewards = 0; Offer reward[kRewardsMax]; int dropKind = kItNone, dropHeavy = 0, dropSlot = -1; };
+struct Door { Room room; int nRewards = 0; Offer reward[kRewardsMax]; int dropKind = kItNone, dropHeavy = 0, dropSlot = -1; int move = -1; };  // move: the Martial Art that is learned there on top (rl_learn_calc.h), a line of kFull; -1 = none
+constexpr int kMoveBytes = (kFullArts + 7) / 8;
 struct Run {
     int phase = kPhNone, code = 0, cls = 0, levelCap = 0, spirit = 0;  // spirit: SpiritAt, -1 = could not be given
     bool noGauge = false;    // this game version cannot fill the Amrita and Spirit gauge: nothing that speaks of it is offered
@@ -52,6 +54,7 @@ struct Run {
     Room now;
     int taken = 0;           // the door that was taken
     Item drop;
+    uint8_t moves[kMoveBytes] = {}, noMove[kMoveBytes] = {};  // the Martial Arts learned besides the three of each weapon, a bit for each line of kFull; noMove: the game did not give it
     // "My build" (cls == kMine): what the player came with (KitOwn). weapon[] and armour[] stay empty, nothing in them is ever ordered
     n3run::PickOwn own;
     int first = kFirstLevel;  // the level of the first room
@@ -226,6 +229,7 @@ inline bool RunDoors(Run& r);  // the three doors: rl_doors_calc.h
 
 }  // namespace rl
 #include "rl_early_calc.h"    // the first four rooms
+#include "rl_learn_calc.h"    // the Martial Arts that are learned during the run
 #include "rl_doors_calc.h"    // RunDoors: what stands at the three doors
 #include "rl_run_steps_calc.h"  // Take, RunStart, RunEnter, RunClear, RunFailed
 #include "rl_gear_calc.h"     // RunGear and the finds

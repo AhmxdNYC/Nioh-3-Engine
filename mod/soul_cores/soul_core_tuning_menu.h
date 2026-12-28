@@ -15,10 +15,10 @@ template <class Add> void SctAddHubRow(Add&& add) { add(kItSctOpen); }
 // (OFF = the game's own summon for that core). [Spirit] FormCoresOff.
 constexpr int kItScCore = 0xE0200, kScCoreN = 12;  // two equipped + eight learned IDs + two pending unknown seals
 bool IsScCoreItem(int item) { return item >= kItScCore && item < kItScCore + kScCoreN; }
-// The two tuning pages: rows by value (kSctLabel), -1 = yokai body opacity. Every value is on one of them (last_hit_exit_offline.py).
+// The two tuning pages: rows by value (kSctLabel), -1 = yokai body opacity. Every value but the free numbers 10 and 18 is on one of them (last_hit_exit_offline.py).
 struct SctGroup { const char* name; int n, rows[16]; };
 const SctGroup kSctMain[] = {{"Fast summon", 8, {21, 31, 22, 23, 25, 34, 32, 33}}, {"Big forms", 3, {26, 27, 30}}, {"Moving", 1, {24}}};
-const SctGroup kSctAdv[] = {{"Look and moving", 3, {-1, 28, 20}}, {"Transform", 7, {14, 11, 12, 5, 4, 7, 10}}, {"Turning back", 14, {6, 13, 29, 9, 16, 17, 18, 19, 15, 0, 1, 2, 3, 8}}};
+const SctGroup kSctAdv[] = {{"Look and moving", 3, {-1, 28, 20}}, {"Transform", 6, {14, 11, 12, 5, 4, 7}}, {"Turning back", 13, {6, 13, 29, 9, 16, 17, 19, 15, 0, 1, 2, 3, 8}}};
 int SctRowItem(int w) { return w < 0 ? kItSctBody : kItSctBase + w; }
 template <class F> void SctEach(bool adv, F&& f) {  // f(group, item)
     const SctGroup* const g = adv ? kSctAdv : kSctMain;
@@ -41,11 +41,11 @@ int ScCoreAt(int slot, uint32_t* id, int* dir) {
 }
 const char* const kSctLabel[kSctN] = {"Player reappears after:", "Exit smoke forward:", "Exit smoke sideways:", "Exit smoke repeat after:",
                                       "Player hides after:", "Transform speed:", "Exit tail speed:", "Freeze start smoke:", "Freeze end smoke:", "Exit after last hit starts:",
-                                      "Crouch cancel window:", "Core toss speed:", "Toss speed-up max time:", "Exit speed blend time:", "Start + end speed:",
-                                      "Hidden yokai exit:", "Exit no earlier than:", "Exit after a projectile:", "Exit at % of attack:", "After last projectile:", "Move sensitivity:", "Fast summon speed:",
+                                      "" /* 10: free, on no page */, "Core toss speed:", "Toss speed-up max time:", "Exit speed blend time:", "Start + end speed:",
+                                      "Hidden yokai exit:", "Exit no earlier than:", "Exit after a projectile:", "" /* 18: free, on no page */, "After last projectile:", "Move sensitivity:", "Fast summon speed:",
                                       "Fast summon startup:", "Fast summon end pose:", "Move speed:", "Fast summon pose hold:",
                                       "Shrink big forms:", "Shrink by:", "Shrink attacks too:", "Speed after last hit:", "Extra shrink, huge:", "Fast summon your speed:", "Fast summon spawn distance:", "Fast summon spawn left/right:", "Fast summon yokai earlier:"};  // TASK #142639 (25)  // human #141255 Move speed (24)  // TASK #137323  // TASK #136502  // TASK #136492  // TASK #136113  // TASK #135613  // human #122288, #128855, #129054 plain names
-const double kSctDefault[kSctN] = {100, 100, 0, 0, 400, 1.6, 2, 0, 0, 0, 200, 8, 1200, 250, 0, 1, 0, 0, 100, 0, 5, 0, 1, 6, 1500, 200, 1, 20, 1, 3, 15, 2, 0, 0, 0};
+const double kSctDefault[kSctN] = {100, 100, 0, 0, 400, 1.6, 2, 0, 0, 0, 0, 8, 1200, 250, 0, 1, 0, 0, 0, 0, 5, 0, 1, 6, 1500, 200, 1, 20, 1, 3, 15, 2, 0, 0, 0};
 // The values of one page. 14 has none of its own.
 template <class F> void SctValues(bool adv, F&& f) { SctEach(adv, [&](const char*, int item) { if (item != kItSctBase + 14) f(item == kItSctBody ? -1 : item - kItSctBase); }); }
 int SctDiffer(bool adv) {  // of these: not at their default
@@ -68,10 +68,8 @@ void SctBothText(bool* live, bool* changed, char* b, size_t n) {
 }
 void SctValueText(int w, double v, char* b, size_t n) {
     if (w == 9 && v == -9999) snprintf(b, n, "Legacy close");
-    else if (w == 10 && v <= 0) snprintf(b, n, "OFF");  // human #122288
     else if (w == 7 || w == 8 || w == 15) snprintf(b, n, "%s", v > 0 ? "ON" : "OFF");
-    else if ((w == 17 && v < 0) || (w == 18 && v <= 0) || (w == 19 && v < 0)) snprintf(b, n, "OFF");  // TASK #135613 / #136113
-    else if (w == 18) snprintf(b, n, "%d %%", (int)v);
+    else if ((w == 17 && v < 0) || (w == 19 && v < 0)) snprintf(b, n, "OFF");  // TASK #135613 / #136113
     else if (w == 5 || w == 6) snprintf(b, n, "x%.1f", v);
     else if (w == 20) { if (v <= 1) snprintf(b, n, "x1 (game)"); else snprintf(b, n, "x%d", (int)v); }  // TASK #136492
     else if (w == 22 || w == 23) { if (v <= 1) snprintf(b, n, "OFF"); else snprintf(b, n, "x%.1f", v); }  // TASK #137323
@@ -807,7 +805,6 @@ bool SctChange(int item, int dir) {
     char t[24]; SctValueText(w, v, t, sizeof t);
     Log("Rematch: menu Soul core %s -> %s (human #58117)", kSctLabel[w], t);
     if (w == 9) { snprintf(g_msg, 256, "%s %s. Live and saved; hidden yokai finishes its attack.", kSctLabel[w], t); return true; }
-    if (w == 10) { snprintf(g_msg, 256, "%s %s. Live from the next soul core press. Saved.", kSctLabel[w], t); return true; }  // human #122288
     if (w >= 15) { snprintf(g_msg, 256, "%s %s. Live from the next soul core use. Saved.", kSctLabel[w], t); return true; }  // TASK #135613
     snprintf(g_msg, 256, live ? "%s %s. Applies on the next LEFT soul core use. Saved." : "%s %s. Saved; the speed hooks are off this session, applies next launch.",
              kSctLabel[w], t);
@@ -878,7 +875,6 @@ static __forceinline const char* SctTuneFooter(int item) {
     case 6: return "Exit: yokai animation speed after its last hit (ramps up from Transform speed). x0.5 steps, x1-x8 (x1 = off). [Spirit] SealTailSpeed. Live, saved.";
     case 7: return "ON: the start smoke stays up on you (spawned again and again); the forward / sideways rows move it live. OFF = normal.";
     case 8: return "ON: the end smoke stays up on you (spawned again and again); the forward / sideways rows move it live. OFF = normal.";
-    case 10: return "Crouch (L3) this soon after a soul core press cancels the transformation (no real crouch); the core is not spent. OFF = no cancel. 50 ms steps, 0-1000. [Spirit] FormCrouchCancel. Live, saved.";
     case 11: return "How fast you toss the soul core before you turn into the yokai (standing or running). Higher = you transform sooner. x1 = the game's speed. 1 steps, x1-x16. [Spirit] FastThrow. Live, saved.";
     case 12: return "Safety cap for the row above: the faster toss never lasts longer than this after you press the core; it also ends as soon as the throw ends. OFF = no throw speed-up. 100 ms steps, 0-3000. [Spirit] RunThrowMaxMs. Live, saved.";
     case 14: return "Speeds up the start and the end together: each step moves Core toss speed (the throw before you transform) and Exit tail speed (after the last hit) one notch. Change either row on its own to fine-tune. Live, saved.";
@@ -886,7 +882,6 @@ static __forceinline const char* SctTuneFooter(int item) {
     case 15: return "ON: at the exit the yokai turns invisible and finishes its attack (projectiles keep flying) while you are back. OFF = the form waits for the yokai. [Spirit] SealGhostExit. Live, saved.";
     case 16: return "The yokai's idle pose ends the form only this long after it appeared (shorter = earlier possible exit). 50 ms steps, 0-3000. [Spirit] SealIdleMinMs. Live, saved.";
     case 17: return "A core whose last hit is a projectile / helper: the form ends this long after that hit starts, the projectile stays visible. OFF = wait for the yokai. 50 ms steps, 0-5000. [Spirit] SealExitOnHelperMs. Live, saved.";
-    case 18: return "A core whose hit count is not certain from game data exits no earlier than this % of its attack (bind to the yokai's own end, seen on a full use this session; the first use plays in full). OFF = exit at the last hit. 5 % steps, 0-100. [Spirit] SealExitEndPct. Live, saved.";
     case 19: return "A core with a certain hit count turns back this long after its last hit or projectile (0 = the same tick). OFF = the older wait. 50 ms steps, 0-3000. [Spirit] SealExitAfterShotMs. Live, saved.";
     case 20: return "Every soul core yokai that moves (detected): how far the left stick carries the yokai once it steers. One value for all cores. x1 = the game's own step. 1 steps, x1-x8. [Spirit] FormSteerMove. Live, saved.";  // TASK #136492
     case 21: return "Every Fast summon soul core: the yokai's animation speed (the game's own summon, the game ends it). 90% of Transform: a tiny bit slower than Transform speed, and no smoke ([Spirit] FastSummonSmoke=1 keeps it). x0.1 steps, x1.0-x3.0. [Spirit] FastSummonSpeed. Live, saved.";  // TASK #136502
@@ -895,7 +890,7 @@ static __forceinline const char* SctTuneFooter(int item) {
     case 26: return "Every soul core form whose body is more than FormSizeTriggerX (default 2.5) times your width or height is drawn smaller by Shrink by. Body size is read from the game. ON / OFF. [Spirit] FormShrink. Live, saved.";  // TASK #143133 (human #143083/#143119)
     case 27: return "How much a big form shrinks: 30 % = drawn at 70 % size. 5 % steps, 5-90. [Spirit] FormShrinkPct. Live, saved.";  // TASK #143133 (human #143099)
     case 28: return "NOT ACTIVE YET (saved only): shrink a shrunk form's attacks too. Its attack effects and hit range keep their full size for now. [Spirit] FormScaleAttacks.";  // TASK #143133 (human #143083)
-    case 29: return "Every soul core with a known hit count (game data or learned), from its first use: from the moment its last hit ends until you turn back (a later hit puts it back to normal speed), its animation plays this fast (never slower than Transform speed), so the wait after the last hit is shorter. x0.5 steps, x1-x8 (x1 = off). [Spirit] FormAfterHitSpeed. Live, saved.";  // human #143437
+    case 29: return "Once the yokai's last hit is out, its animation plays this fast until you turn back (never slower than Transform speed). The same from the first use of every core. [Spirit] FormAfterHitSpeed. Live, saved.";  // human #143437
     case 34: return "Every Fast summon soul core: the yokai appears at an earlier point of your own Fast summon arm animation, so the two overlap more. Your animation keeps its speed; only the moment the game spawns the yokai moves this many animation frames earlier. 0 = the game's moment, 1-60. [Spirit] FastSummonSpawnEarlyF. Live, saved.";  // human #143939 (was FastSummonEarlySpeed, #143831)
     case 33: return "Every Fast summon soul core: moves the yokai left (minus) or right (plus) of where it appears, seen from you, right after it appears, in cm. Works with Fast summon spawn distance. 0 = the game's spot, 25 cm steps, -300 to 300. [Spirit] FastSummonSpawnSideCm. Live, saved.";  // human #143826
     case 32: return "Every Fast summon soul core: moves the yokai farther out from you right after it appears (the game puts it about 1.4 m away, almost inside you), along the same line, in cm. 0 = the game's spot, 25 cm steps up to 600. [Spirit] FastSummonSpawnCm. Live, saved.";  // human #143782

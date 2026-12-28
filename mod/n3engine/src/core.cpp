@@ -2,6 +2,7 @@
 // hook owners, the per-frame tick and fight context (tools/README-tools.md).
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <intrin.h>
 #include <stdio.h>
 #include <stdarg.h>
 #include <locale.h>
@@ -23,7 +24,14 @@
 #include "svc_calc.h"
 #include "modtable_calc.h"
 #include "combotable_calc.h"
+#include "runtime_snap.h"
 #include <set>
+
+static volatile ULONGLONG g_start_tick;
+static volatile long g_rt_dirty;
+static wchar_t g_rt_dir[MAX_PATH];
+static void RtMarkDirty() { InterlockedExchange(&g_rt_dirty, 1); }
+static void WriteRuntimeSnap(bool exiting);
 
 static HookRegistry g_hooks;
 static std::mutex g_scanm;
@@ -228,7 +236,7 @@ static bool LiveRescan(const std::wstring& ini, const char* why) {
             if (InterlockedExchange(f.v, v) != v) flipped.push_back({f.wname, (int)v});
         }
     }
-    if (!flipped.empty()) InterlockedIncrement(&g_gen);
+    if (!flipped.empty()) { InterlockedIncrement(&g_gen); RtMarkDirty(); }
     for (auto& fl : flipped) core_log("Core", N3_LOG_INFO, "live: [Mods] %s=%d (%s)", U8(fl.first).c_str(), fl.second, why);
     return true;
 }
@@ -249,9 +257,12 @@ static void LiveTell() {
 }
 static DWORD WINAPI LiveWatcher(LPVOID) {
     const std::wstring ini = EngineIniPath();
+    const std::wstring trig = g_rt_dir[0] ? std::wstring(g_rt_dir) + L"Nioh3Runtime.trigger" : L"";
     unsigned long long seen = 0, tried = 0;
     const char* why = nullptr;  // set while a read is due
     unsigned tries = 0, wait = 0;  // of that read without an answer; rounds until the next
+    ULONGLONG lastSnap = 0;
+    bool wroteOnce = false;
     for (;;) {
         const DWORD w = WaitForSingleObject(g_live_ev, 500);
         const unsigned long long now = IniStamp(ini);  // before the read: a write after it is a new stamp
@@ -270,6 +281,19 @@ static DWORD WINAPI LiveWatcher(LPVOID) {
             }
         }
         LiveTell();
+        // Real runtime capture (<engine root>\Nioh3Runtime.json): on-demand via trigger file or periodic when dirty.
+        if (g_rt_dir[0]) {
+            const ULONGLONG t = GetTickCount64();
+            bool force = !trig.empty() && GetFileAttributesW(trig.c_str()) != INVALID_FILE_ATTRIBUTES;
+            if (force) DeleteFileW(trig.c_str());
+            const bool periodic = (!wroteOnce && t - g_start_tick >= 1000) || (g_rt_dirty && t - lastSnap >= 1500);
+            if (force || periodic) {
+                InterlockedExchange(&g_rt_dirty, 0);
+                WriteRuntimeSnap(false);
+                lastSnap = t;
+                wroteOnce = true;
+            }
+        }
     }
 }
 static void LiveStartWatcher() {
@@ -331,11 +355,14 @@ static uint32_t core_generation(void) { return (uint32_t)g_gen; }
 
 
 // ---- v4 tools (spec tools/README-tools.md): service registry + refs, hook ownership ledger, tick, fight context ----
-static std::mutex g_svcm, g_ledm, g_tickm, g_ctxm;
+static std::mutex g_svcm, g_ledm, g_tickm, g_ctxm, g_callm;
 static n3svc::Registry g_svc;      // guarded by g_svcm
 static n3svc::Ledger g_ledger;     // guarded by g_ledm
 static std::set<std::string> g_ownerNames;  // interned owner names (stable pointers for hook_owner), guarded by g_ledm
 static n3svc::CtxStore g_ctx;      // guarded by g_ctxm
+static std::map<std::string, std::set<std::string>> g_svc_callers;  // service lower -> observed caller module names, guarded by g_callm
+static volatile uint64_t g_ret_ring[256];  // lock-free fast-path cache for RecordSvcCaller
+static void RecordSvcCaller(void* retAddr, const char* svcName);
 
 static uint32_t SvcHdrRead(const void* t, uint32_t* ver) {
     __try { *ver = ((const uint32_t*)t)[1]; return ((const uint32_t*)t)[0]; } __except (EXCEPTION_EXECUTE_HANDLER) { *ver = 0; return 0; }
@@ -351,8 +378,10 @@ static int core_svc_publish(const char* rawName, uint32_t version, const void* t
         r = g_svc.publish(name, version, table, size, owner, hs, hv);
         if (r == n3svc::kPubTaken) { const char* o = g_svc.owner(name); prev = o ? o : "?"; }
     }
-    if (r == n3svc::kPubOk)
+    if (r == n3svc::kPubOk) {
+        RtMarkDirty();
         core_log("Core", N3_LOG_INFO, "service '%s' v%u (%u bytes) published by %s", (const char*)name, version, size, (const char*)owner);
+    }
     else if (r == n3svc::kPubTaken)
         core_log("Core", N3_LOG_WARN, "service '%s' from %s refused: %s already publishes it", name ? (const char*)name : "?", owner ? (const char*)owner : "?",
                  prev.c_str());
@@ -370,6 +399,7 @@ static const void* core_svc_get(const char* rawName, uint32_t minv, uint32_t* si
         t = g_svc.get(name, minv, &size);
     }
     if (size_out) *size_out = size;
+    if (t && (const char*)name) RecordSvcCaller(_ReturnAddress(), (const char*)name);
     return t;
 }
 static void SvcNotify(const char* name, const n3svc::Watcher& w, int refs) {
@@ -399,6 +429,7 @@ static int SvcRef(const char* rawName, const char* rawUser, bool add) {
         r = add ? g_svc.acquire(name, user, &ch, &w) : g_svc.release(name, user, &ch, &w);
     }
     if (ch) {
+        RtMarkDirty();
         core_log("Core", N3_LOG_DEBUG, "service '%s' %s by %s -> %d", (const char*)name, add ? "acquired" : "released", (const char*)user, r);
         SvcTell(name);
     }
@@ -437,7 +468,7 @@ static int core_hook_claim(uintptr_t site, uint32_t len, const char* rawOwner) {
     }
     const uintptr_t base = core_game_base();
     const unsigned long long rva = site >= base ? (unsigned long long)(site - base) : 0ull;
-    if (r == 1) core_log("Core", N3_LOG_DEBUG, "hook site +%llX (%u bytes) owned by %s", rva, len, (const char*)owner);
+    if (r == 1) { RtMarkDirty(); core_log("Core", N3_LOG_DEBUG, "hook site +%llX (%u bytes) owned by %s", rva, len, (const char*)owner); }
     else if (r == 0)
         core_log("Core", N3_LOG_WARN, "hook site +%llX (%u bytes): %s refused, %s already owns it (use its service)", rva, len,
                  (const char*)owner, other.c_str());
@@ -459,6 +490,7 @@ struct TickSnap { int n; TickRun r[n3svc::kMaxTicks]; };
 static n3svc::TickList g_ticks;                  // guarded by g_tickm
 static TickSnap* volatile g_tick_snap;
 static volatile long g_tick_fault[n3svc::kMaxTicks + 1];  // by handle: 1 = turned off after a fault
+static volatile uint64_t g_tick_calls[n3svc::kMaxTicks + 1];  // game-thread call count per handle (uncontended)
 static volatile long g_tick_state;               // 1 hooked, 0 not yet, -1 not on this game version
 static volatile long g_tick_install;             // installer thread started
 typedef uint64_t (*PumpFn)(uint64_t, uint64_t, uint64_t, uint64_t);
@@ -486,6 +518,7 @@ static uint64_t CorePump(uint64_t c, uint64_t d, uint64_t r8, uint64_t r9) {
         for (int i = 0; i < s->n; ++i) {
             const TickRun& r = s->r[i];
             if (!n3svc::TickShouldRun(r.gate, g_tick_fault[r.handle] != 0)) continue;
+            g_tick_calls[r.handle] = g_tick_calls[r.handle] + 1;
             const int e = TickCall(r);
             if (e && !InterlockedExchange(&g_tick_fault[r.handle], 1))
                 core_log("Core", N3_LOG_ERROR, "tick: %s (handle %d) faulted (0x%08X): turned off for this session", r.owner, r.handle,
@@ -568,6 +601,7 @@ static int core_tick_add(int order, void (*fn)(void*), void* ctx, volatile long*
         h = g_ticks.add(order, fn, ctx, gate, owner);
         if (h) TickRebuild();
     }
+    if (h) RtMarkDirty();
     core_log("Core", h ? N3_LOG_INFO : N3_LOG_WARN, "tick: %s order %d -> handle %d", owner ? (const char*)owner : "?", order, h);
     if (h && !InterlockedExchange(&g_tick_install, 1)) {
         HANDLE t = CreateThread(nullptr, 0, TickInstaller, nullptr, 0, nullptr);
@@ -583,14 +617,16 @@ static void core_tick_remove(int handle) {
         r = g_ticks.remove(handle);
         if (r) TickRebuild();
     }
-    if (r) core_log("Core", N3_LOG_INFO, "tick: handle %d removed", handle);
+    if (r) { RtMarkDirty(); core_log("Core", N3_LOG_INFO, "tick: handle %d removed", handle); }
 }
 static int core_tick_state(void) { return (int)g_tick_state; }
 
 static void core_ctx_set(const char* rawKey, int64_t v) {
     const n3svc::Text key(rawKey);
     bool ok;
-    { std::lock_guard<std::mutex> g(g_ctxm); ok = g_ctx.set(key, v); }
+    size_t before = 0, after = 0;
+    { std::lock_guard<std::mutex> g(g_ctxm); before = g_ctx.size(); ok = g_ctx.set(key, v); after = g_ctx.size(); }
+    if (after != before) RtMarkDirty();
     if (!ok) core_log("Core", N3_LOG_WARN, "ctx_set: bad key '%s'", key ? (const char*)key : "(null)");
 }
 static int64_t core_ctx_get(const char* rawKey, int64_t def) {
@@ -651,11 +687,14 @@ static const N3ModulesApi g_modules_api = {N3_SVC_HDR(N3ModulesApi, N3_MODULES_V
 extern "C" __declspec(dllexport) int Nioh3Core_ModuleAdd(const N3ModuleInfo* entry) {
     N3ModuleInfo* const e = n3svc::ModTable::Copy(entry);
     std::lock_guard<std::mutex> g(g_mtm);
-    return g_modtable.put(e);
+    const int idx = g_modtable.put(e);
+    if (idx >= 0) RtMarkDirty();
+    return idx;
 }
 extern "C" __declspec(dllexport) void Nioh3Core_ModuleState(int index, int state, uint32_t code, void* image) {
     std::lock_guard<std::mutex> g(g_mtm);
     g_modtable.set(index, state, code, image);
+    RtMarkDirty();
 }
 
 // ---- service "combos" (shared/abi/combos_abi.h): the mod combos of the manifests and their switches ----
@@ -765,6 +804,153 @@ static int32_t StartLoaderCap(const char* owner, int32_t v) {
 }
 static const N3StartApi g_start_api = {N3_SVC_HDR(N3StartApi, N3_START_VERSION), StartStage, StartWorkerCap, StartLoaderCap};
 
+static void RecordSvcCaller(void* retAddr, const char* svcName) {
+    if (!retAddr || !svcName || !*svcName) return;
+    uint64_t h = (uint64_t)(uintptr_t)retAddr * 0x9E3779B97F4A7C15ull;
+    for (const char* p = svcName; *p; ++p) h = (h ^ (uint64_t)(unsigned char)tolower((unsigned char)*p)) * 0x100000001B3ull;
+    if (!h) h = 1;
+    const size_t slot = (size_t)(h & 255u);
+    if (g_ret_ring[slot] == h) return;  // fast path: already recorded, zero locks
+    HMODULE hm = nullptr;
+    if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)retAddr, &hm) || !hm) return;
+    std::string modName;
+    const int32_t mc = g_modtable.count();
+    for (int32_t i = 0; i < mc; ++i) {
+        const N3ModuleInfo* m = g_modtable.get(i, sizeof(N3ModuleInfo));
+        if (m && m->image == (void*)hm && m->name && *m->name) { modName = m->name; break; }
+    }
+    if (modName.empty()) {
+        char path[MAX_PATH] = {};
+        if (GetModuleFileNameA(hm, path, MAX_PATH)) {
+            const char* base = strrchr(path, '\\');
+            base = base ? base + 1 : path;
+            const char* dot = strrchr(base, '.');
+            modName = dot ? std::string(base, (size_t)(dot - base)) : std::string(base);
+        }
+    }
+    if (modName.empty()) return;
+    const std::string key = n3svc::Lower(svcName);
+    bool added = false;
+    {
+        std::lock_guard<std::mutex> g(g_callm);
+        if (g_svc_callers.size() < 256) added = g_svc_callers[key].insert(modName).second;
+    }
+    g_ret_ring[slot] = h;
+    if (added) RtMarkDirty();
+}
+
+static void WriteRuntimeSnap(bool exiting) {
+    if (!g_rt_dir[0]) return;
+    n3rt::Snapshot snap;
+    SYSTEMTIME st;
+    GetSystemTime(&st);
+    char ts[32];
+    _snprintf_s(ts, sizeof ts, _TRUNCATE, "%04u-%02u-%02uT%02u:%02u:%02uZ", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+    snap.captured_utc = ts;
+    snap.pid = GetCurrentProcessId();
+    const ULONGLONG nowTick = GetTickCount64();
+    snap.uptime_ms = nowTick >= g_start_tick ? (uint64_t)(nowTick - g_start_tick) : 0ull;
+    const uintptr_t base = core_game_base();
+    snap.game_base = (uint64_t)base;
+    snap.game_size = (uint64_t)core_game_size();
+    snap.ini_generation = (uint32_t)g_gen;
+    snap.tick_state = (int)g_tick_state;
+    snap.exiting = exiting;
+
+    std::map<std::string, int> flagMap;
+    {
+        std::lock_guard<std::mutex> g(g_livem);
+        for (const auto& f : g_flags) {
+            const int v = f.v ? (int)*f.v : 0;
+            flagMap[f.key] = v;
+            snap.live_flags.push_back({U8(f.wname), v});
+        }
+    }
+    const int32_t mc = g_modtable.count();
+    for (int32_t i = 0; i < mc; ++i) {
+        const N3ModuleInfo* m = g_modtable.get(i, sizeof(N3ModuleInfo));
+        if (!m) continue;
+        n3rt::ModRow r;
+        r.name = m->name ? m->name : "";
+        r.version = m->version ? m->version : "";
+        r.file = m->file ? m->file : "";
+        r.kind = n3rt::ModKindName(m->kind);
+        r.state = n3rt::ModStateName(m->state);
+        r.flags = m->flags;
+        r.fault_code = m->fault_code;
+        r.image = (uint64_t)(uintptr_t)m->image;
+        r.file_size = m->file_size;
+        const auto it = flagMap.find(LowerA(r.name.c_str()));
+        r.live_flag = it == flagMap.end() ? -1 : it->second;
+        snap.modules.push_back(std::move(r));
+    }
+    std::map<std::string, std::set<std::string>> callersCopy;
+    {
+        std::lock_guard<std::mutex> g(g_callm);
+        callersCopy = g_svc_callers;
+    }
+    {
+        std::lock_guard<std::mutex> g(g_svcm);
+        for (const auto& kv : g_svc.all()) {
+            const auto& sv = kv.second;
+            if (!sv.table && sv.users.empty()) continue;
+            n3rt::SvcRow r;
+            r.name = kv.first;
+            r.owner = sv.owner;
+            r.version = sv.version;
+            r.size = sv.size;
+            r.watched = sv.watch.cb != nullptr;
+            for (const auto& u : sv.users) r.acquired_by.push_back(u.first);
+            const auto cit = callersCopy.find(kv.first);
+            if (cit != callersCopy.end())
+                for (const auto& c : cit->second) r.called_by.push_back(c);
+            snap.services.push_back(std::move(r));
+        }
+    }
+    {
+        std::lock_guard<std::mutex> g(g_ledm);
+        for (const auto& c : g_ledger.all()) {
+            const uint64_t rva = c.lo >= base ? (uint64_t)(c.lo - base) : (uint64_t)c.lo;
+            snap.hooks.push_back({rva, (uint32_t)(c.hi - c.lo), c.owner});
+        }
+    }
+    {
+        std::lock_guard<std::mutex> g(g_tickm);
+        for (const auto& t : g_ticks.ordered()) {
+            const bool faulted = t.handle > 0 && t.handle <= n3svc::kMaxTicks && g_tick_fault[t.handle] != 0;
+            const bool active = n3svc::TickShouldRun(t.gate, faulted);
+            const uint64_t calls = t.handle > 0 && t.handle <= n3svc::kMaxTicks ? g_tick_calls[t.handle] : 0ull;
+            snap.ticks.push_back({t.handle, t.order, t.owner, active, faulted, calls});
+        }
+    }
+    {
+        std::lock_guard<std::mutex> g(g_combom);
+        for (int32_t i = 0; i < g_combos.count(); ++i) {
+            const auto* r = g_combos.row(i);
+            if (!r) continue;
+            snap.combos.push_back({r->mod, r->partner, r->text, r->on != 0, 0, 0});
+        }
+    }
+    for (auto& c : snap.combos) {
+        c.mod_state = ComboModState(c.mod);
+        c.partner_state = ComboModState(c.partner);
+    }
+    {
+        std::lock_guard<std::mutex> g(g_ctxm);
+        for (const auto& kv : g_ctx.all()) snap.ctx.push_back({kv.first, kv.second});
+    }
+    const std::string body = n3rt::FormatJson(snap);
+    const std::wstring dst = std::wstring(g_rt_dir) + L"Nioh3Runtime.json";
+    const std::wstring tmp = dst + L".tmp";
+    HANDLE f = CreateFileW(tmp.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (f == INVALID_HANDLE_VALUE) return;
+    DWORD wr = 0;
+    const BOOL ok = WriteFile(f, body.data(), (DWORD)body.size(), &wr, nullptr) && wr == (DWORD)body.size();
+    CloseHandle(f);
+    if (ok) MoveFileExW(tmp.c_str(), dst.c_str(), MOVEFILE_REPLACE_EXISTING);
+    else DeleteFileW(tmp.c_str());
+}
+
 extern "C" __declspec(dllexport) const Nioh3CoreApi* Nioh3Core_GetApi(uint32_t want) {
     // %ls in a module's log line: this DLL's own (static) C runtime converts to UTF-8, so a line with a non-ASCII folder is not dropped
     static const char* const loc = setlocale(LC_CTYPE, ".UTF8");
@@ -777,6 +963,7 @@ extern "C" __declspec(dllexport) const Nioh3CoreApi* Nioh3Core_GetApi(uint32_t w
             g_api.svc_publish(N3_MODULES_SVC, N3_MODULES_VERSION, &g_modules_api, sizeof g_modules_api, "Core");
             g_api.svc_publish(N3_COMBOS_SVC, N3_COMBOS_VERSION, &g_combos_api, sizeof g_combos_api, "Core");
             g_api.svc_publish(N3_START_SVC, N3_START_VERSION, &g_start_api, sizeof g_start_api, "Core");
+            LiveStartWatcher();
         }
         return &g_api;
     }
@@ -786,16 +973,23 @@ extern "C" __declspec(dllexport) const Nioh3CoreApi* Nioh3Core_GetApi(uint32_t w
 BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID ending) {
     if (reason == DLL_PROCESS_ATTACH) {
         DisableThreadLibraryCalls(h);
+        g_start_tick = GetTickCount64();
         // <engine root>\Nioh3Engine.log: next to the exe (classic) or in Nioh3Engine\ (tidy)
         wchar_t log[MAX_PATH];
         DWORD n = N3P_EngineExeW(log, MAX_PATH);
         wchar_t* s = wcsrchr(log, L'\\');
-        if (n && n < MAX_PATH && s && (size_t)(s - log) + 17 < MAX_PATH)
+        if (n && n < MAX_PATH && s && (size_t)(s - log) + 28 < MAX_PATH) {
+            const size_t dirLen = (size_t)(s - log) + 1;
+            memcpy(g_rt_dir, log, dirLen * sizeof(wchar_t));
+            g_rt_dir[dirLen] = 0;
             wcscpy_s(s + 1, MAX_PATH - (size_t)(s + 1 - log), L"Nioh3Engine.log");
-        else
+        } else {
             log[0] = 0;
+            g_rt_dir[0] = 0;
+        }
         g_log.Init(log);
     } else if (reason == DLL_PROCESS_DETACH && ending) {  // the game ends (not FreeLibrary)
+        WriteRuntimeSnap(true);
         g_log.AtExit();
     }
     return TRUE;

@@ -679,8 +679,9 @@ int main(void) { setvbuf(stdout, 0, _IONBF, 0); g_rb_rgb = RbRgbT;
         CHECK(CcMaIs(SPIN) && !strcmp(CcMaIs(SPIN)->name, "Severing Spin") && CcMaIs(variant) && kick && grapple && !CcMaIs(kick) && !CcMaIs(grapple) && !CcMaIs(FLUX) && !CcMaIs(NONE) && !CcMaIs(0xFFFF) && !CcMaIs(0xFFFFFFFFu));
         MOVE(SPIN); MSET("KiPulse", "Preset", "0"); CHECK(!g_ma_on && GOT(402788, me) == (void*)GameFade);  // the row is off
         MSET("MartialArts", "Preset", "7"); const uint32_t purple = ColorPack(275, 85, 100); CHECK(g_ma_on && KpcOn() && KpcWant(g_cc_ini) && KpcC(KPC_MARTIAL) == purple);
-        MSET("SlashSamurai", "Preset", "4"); MSET("Shockwave", "Preset", "4"); g_rb_color = (LONG)ColorPack(120, 100, 100);  // over slash, shockwave and style glow
-        for (int i = 0; i < 8; ++i) { MOVE(SPIN); CHECK(GOT(arts[i], me) == (void*)KpcPaintMartial && ApFxShade(Cb(0)) == purple && ApFxIsPaint(Cb(0))); MOVE(SPIN); CHECK(GOT(arts[i], foe4) == (void*)GameFade); }
+        MSET("SlashSamurai", "Preset", "4"); MSET("Shockwave", "Preset", "4"); g_rb_color = (LONG)ColorPack(120, 100, 100);  // over slash and shockwave; from rank S on the rank colour is over the row, and gone with the rank
+        const uint32_t rank = ColorPack(120, 100, 100);
+        for (int i = 0; i < 8; ++i) { MOVE(SPIN); g_rb_color = (LONG)rank; CHECK(GOT(arts[i], me) == (void*)KpcPaintMartial && ApFxShade(Cb(0)) == rank && ApFxIsPaint(Cb(0))); g_rb_color = 0; CHECK(ApFxShade(Cb(0)) == purple); MOVE(SPIN); CHECK(GOT(arts[i], foe4) == (void*)GameFade); }
         g_rb_color = 0; for (int i = 0; i < 16; ++i) { MOVE(SPIN); CHECK(GOT(no[i], me) != (void*)KpcPaintMartial); }
         g_kpc_perfectSeen = 0; const uint32_t others[] = {NONE, FLUX, kick, grapple, 0xFFFF}; for (int i = 0; i < 5; ++i) { MOVE(others[i]); CHECK(GOT(402791, me) == (void*)GameFade); CHECK(GOT(10060, me) == (void*)KpcPaintSamurai); CHECK(GOT(601, me) == (void*)KpcPaintWave); }
         P(mctrl + 0xE8, 0); MOVE(SPIN); CHECK(GOT(402791, me) == (void*)GameFade); P(mctrl + 0xE8, (void*)0x20000); CHECK(GOT(402791, me) == (void*)GameFade); P(mctrl + 0xE8, mact); g_ma_state = 2; CHECK(GOT(402791, me) == (void*)GameFade); g_ma_state = 1;  // not readable, not found
@@ -692,7 +693,7 @@ int main(void) { setvbuf(stdout, 0, _IONBF, 0); g_rb_rgb = RbRgbT;
         g_loose = 1; MSET("SlashSamurai", "Size", "200"); MOVE(NONE); CHECK(SIZED(10060, me) == 20.f); MOVE(SPIN); CHECK(SIZED(10060, me) == 10.f && Cb(0) == (void*)KpcPaintMartial);
         MSET("MartialArts", "Size", "150"); MOVE(SPIN); CHECK(SIZED(402791, me) == 15.f && SIZED(10060, me) == 15.f && SIZED(1000, me) == 10.f); MSET("MartialArts", "Preset", "0"); MOVE(SPIN); CHECK(SIZED(402791, me) == 15.f && Cb(0) == (void*)GameFade); MOVE(SPIN); CHECK(SIZED(10060, me) == 15.f && Cb(0) == (void*)KpcPaintSamurai);
         MSET("MartialArts", "Use", "0"); CHECK(!g_ma_on); MOVE(SPIN); CHECK(SIZED(10060, me) == 20.f && SIZED(402791, me) == 10.f); MSET("MartialArts", "Use", "1"); MSET("MartialArts", "Size", "100"); g_loose = 0;
-        MSET("MartialArts", "Preset", "11"); MSET("MartialArts", "Outline", "20"); MSET("MartialArts", "OutlineColor", "11"); g_rb_color = (LONG)ColorPack(120, 100, 100); MOVE(SPIN); CHECK(g_ma_on && GOT(402791, me) == (void*)KpcPaintMartial && ColorIsTurn((uint32_t)g_kpc_color[KPC_MARTIAL]) && CcOlOf(KPC_MARTIAL) == CCOL_MARTIAL && CcOlIs((void*)CcOlPaint4) == CCOL_MARTIAL + 1);
+        MSET("MartialArts", "Preset", "11"); MSET("MartialArts", "Outline", "20"); MSET("MartialArts", "OutlineColor", "11"); g_rb_color = 0; MOVE(SPIN); CHECK(g_ma_on && GOT(402791, me) == (void*)KpcPaintMartial && ColorIsTurn((uint32_t)g_kpc_color[KPC_MARTIAL]) && CcOlOf(KPC_MARTIAL) == CCOL_MARTIAL && CcOlIs((void*)CcOlPaint4) == CCOL_MARTIAL + 1);
         { const DWORD t = GetTickCount(); uint32_t a, o; do { a = KpcC(KPC_MARTIAL); o = CcOlC(CCOL_MARTIAL); } while (0); int near1 = 0, near2 = 0; for (uint32_t d = 0; d < 200; ++d) { near1 |= a == ColorTurn(t + d); near2 |= o == ColorTurn(t + d + 3000); } CHECK(near1 && near2); }
         g_rb_color = 0; g_ma_on = 0; g_ma_state = 0; g_ctrlOf = 0; g_loose = loose; g_cc_mode = mode; g_fx_state = st; g_ol_state = ol; for (int k = 0; k < KPC_N; ++k) g_kpc_color[k] = 0;
         DeleteFileA(g_cc_ini); g_cc_ini[0] = 0; CcLookLoad("", 0, 1); CcOlLoad("", 0); (void)rec; }
@@ -710,7 +711,7 @@ int main(void) { setvbuf(stdout, 0, _IONBF, 0); g_rb_rgb = RbRgbT;
         SMOVE(BLADE); SSET("KiPulse", "Preset", "0"); CHECK(!g_sp_on && GOT(180805, me) == (void*)GameFade);
         SSET("GuardianSpirit", "Preset", "7"); const uint32_t purple = ColorPack(275, 85, 100); CHECK(g_sp_on && KpcOn() && KpcWant(g_cc_ini) && KpcC(KPC_SPIRIT) == purple); SSET("SlashSamurai", "Preset", "4");
         static const uint32_t own[] = {180805, 180815, 180817, 170003, 170107, 170082, 10064, 601, 402775}, no[] = {251, 420, 1000, 2050, 10500, 10530, 65300, 11820, 10560, 10740, 50004, 65914, 80304, 140090, 206482, 600904};
-        for (int i = 0; i < 9; ++i) { SMOVE(BLADE); CHECK(GOT(own[i], me) == (void*)KpcPaintSpirit && ApFxShade(Cb(0)) == purple && ApFxIsPaint(Cb(0))); SMOVE(BLADE); CHECK(GOT(own[i], foe5) != (void*)KpcPaintSpirit); SMOVE(SPIN); CHECK(GOT(own[i], me) != (void*)KpcPaintSpirit); }
+        for (int i = 0; i < 9; ++i) { SMOVE(BLADE); CHECK(GOT(own[i], me) == (void*)KpcPaintSpirit && ApFxShade(Cb(0)) == purple && ApFxIsPaint(Cb(0))); g_rb_color = (LONG)ColorPack(120, 100, 100); CHECK(ApFxShade(Cb(0)) == ColorPack(120, 100, 100)); g_rb_color = 0; SMOVE(BLADE); CHECK(GOT(own[i], foe5) != (void*)KpcPaintSpirit); SMOVE(SPIN); CHECK(GOT(own[i], me) != (void*)KpcPaintSpirit); }
         for (int i = 0; i < 16; ++i) { SMOVE(BLADE); CHECK(GOT(no[i], me) != (void*)KpcPaintSpirit); }
         // late ones: the player's own for a moment, no slash; a thing the attack sent out stays its own, also while the next skill runs
         SMOVE(FIRE); g_actorN = 0; CcSpTick(g_me, 5000); CHECK(SOF(180805, 1, ball, 4, 5000)); I(mrow + 0xDC, (int32_t)NONE); CHECK(SOF(180805, 2, me, 0, 5300) && !SOF(180805, 3, me, 0, 5500) && !SOF(10060, 4, me, 0, 5100) && SOF(180999, 5, ball2, 4, 7900));
@@ -736,6 +737,7 @@ int main(void) { setvbuf(stdout, 0, _IONBF, 0); g_rb_rgb = RbRgbT;
         g_ta_has = HasStatus; g_ta_state = 1; g_status = 0x38D3;
         YSET("KiPulse", "Preset", "0"); CHECK(!g_ta_on && GOT(80104, blade) == (void*)GameFade && GOT(180999, shot) == (void*)GameFade && GOT(10064, me) == (void*)GameFade);
         YSET("SlashSamurai", "Preset", "4"); CHECK(!g_ta_on); YSET("Talisman", "Preset", "7"); const uint32_t purple = ColorPack(275, 85, 100); CHECK(g_ta_on && KpcOn() && KpcWant(g_cc_ini) && KpcC(KPC_TALISMAN) == purple);
+        g_rb_color = (LONG)ColorPack(120, 100, 100); const LONG was = g_ol_color[CCOL_TALISMAN]; g_ol_color[CCOL_TALISMAN] = 0; CHECK(KpcC(KPC_TALISMAN) == ColorPack(120, 100, 100)); CHECK(!CcOlC(CCOL_TALISMAN)); g_ol_color[CCOL_TALISMAN] = (LONG)purple; CHECK(CcOlC(CCOL_TALISMAN) == ColorPack(120, 100, 100)); g_rb_color = 0; CHECK(CcOlC(CCOL_TALISMAN) == purple); g_ol_color[CCOL_TALISMAN] = was;
         // the weapon: each of the four, only while it is on, only the element's glow and slash
         static const uint16_t four[] = {0x38D3, 0x00AF, 0x4CEB, 0x41AE};
         for (int i = 0; i < 4; ++i) { g_status = four[i]; CHECK(CcTaElement(g_me) == i + 1 && GOT(80104, blade) == paint && ApFxShade(Cb(0)) == purple && ApFxIsPaint(Cb(0)) && GOT(81903, blade) == paint && GOT(10064, me) == paint && GOT(10133, blade) == paint); }

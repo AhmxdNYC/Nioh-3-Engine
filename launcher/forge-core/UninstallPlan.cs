@@ -19,7 +19,7 @@ namespace Shrine {
             "6203c5a0ba1f8c5c77c7c12c33be178a5057063ef1da265eb0a546495c6e6a4e", "badc560e509eb3dc416b9c0aa9d17541ab297fb38d2fdfae52d9699d8c8aed1b" };  // 9.7.0, and 10.1.4 (release/asi_loader.py)
 
         const string Parked = @"(?:\.(?:mod-off|shrine-off|shrine-vanilla-off)(?:\.\d+)?)?";
-        static readonly string StemText = string.Join("|", EngineLayout.Stems.Where(s => s != "SaveSlots").Concat(new[] { "Nioh3Outfits", ModCatalog.MenuStem }).OrderByDescending(s => s.Length).Select(Regex.Escape));
+        static readonly string StemText = string.Join("|", EngineLayout.Stems.Where(s => s != EngineLayout.SavesStem).Concat(new[] { ForgeNames.Outfits.Stem, ModCatalog.MenuStem }).OrderByDescending(s => s.Length).Select(Regex.Escape));
         static readonly Regex Stem = Rx("^(?:" + StemText + @")(?=$|[._-])"), Code = Rx(@"^(?:" + StemText + @")\.(?:asi|dll)" + Parked + "$");
         static readonly Regex AnyCode = Rx(@"\.(?:asi|dll)" + Parked + "$"), Asi = Rx(@"\.asi$");
         static readonly Regex Forge = Rx(@"^(?:\.?shrine-.*|\.(?:nioh3|forge)-.*|\.Nioh3(?:ModForge|Updater)\.exe\..*\.old)$");
@@ -29,10 +29,10 @@ namespace Shrine {
         // shrine-outfits.tsv and shrine-outfit-body.tsv are not here: Mod Forge makes them from the outfits, and left alone they would tell the game's menu
         // that outfits are on when nothing serves them.
         // What the player made: outfits, names, icons, profiles, scores, lists. Shipped tables have other names (a test compares them with the installer's list).
-        static readonly Regex PersonalTop = Rx(@"^(?:Nioh3Outfits\.state|shrine-(?:names|icons|layout|defaults)\.json|\.shrine-packs\.json|\.shrine-pack-files\.tsv|shrine-profiles|Backup)$");
-        static readonly Regex PersonalData = Rx(@"^(?:(?!Nioh3Training_action_records\.).*_(?:scores|records|lists|favorites|learned|flags|verified|bossrush)\.(?:tsv|txt|ini)|Nioh3BossRematch_arenas\.tsv)$");
-        static readonly HashSet<string> OwnFolders = new HashSet<string>(ModCatalog.Shipped.Select(m => m.Dir).Concat(ModCatalog.Replaced.Select(r => "Mods/" + r[0])).Concat(new[] { ModCatalog.MenuDir, "Mods/TokoyamiWatch", "Mods/PlayerLog" }), StringComparer.OrdinalIgnoreCase);
-        static readonly HashSet<string> ModParts = Names("manifest.ini", "overlay", "save_helpers", "Selawik-OFL.txt");
+        static readonly Regex PersonalTop = Rx(ForgeNames.Text("personalTop"));
+        static readonly Regex PersonalData = Rx(ForgeNames.Text("personalData"));
+        static readonly HashSet<string> OwnFolders = new HashSet<string>(ModCatalog.Shipped.Select(m => m.Dir).Concat(ModCatalog.Replaced.Select(r => "Mods/" + r[0])).Concat(ForgeNames.Texts("ownFolders")).Concat(new[] { ModCatalog.MenuDir }), StringComparer.OrdinalIgnoreCase);
+        static readonly HashSet<string> ModParts = Names("manifest.ini", "overlay", "save_helpers", "Selawik-OFL.txt", "patchnotes.dat");
 
         static Regex Rx(string s) { return new Regex(s, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant); }
         static HashSet<string> Names(params string[] n) { return new HashSet<string>(n, StringComparer.OrdinalIgnoreCase); }
@@ -182,7 +182,7 @@ namespace Shrine {
             using (var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) {
                 var b = new byte[65536];
                 string t = Encoding.ASCII.GetString(b, 0, f.Read(b, 0, b.Length));
-                return t.Contains("Nioh3EngineFix") || t.Contains("Nioh3Engine.asi");
+                return t.Contains(ForgeNames.Main.Stem) || t.Contains("Nioh3Engine.asi");
             }
         }
 
@@ -209,8 +209,8 @@ namespace Shrine {
                 foreach (string f in Directory.GetFileSystemEntries(p)) {
                     string n = Path.GetFileName(f);
                     bool folder = Directory.Exists(f);
-                    if (folder && (n.Equals("marks", StringComparison.OrdinalIgnoreCase) || n.Equals(Library.TrialsFolder, StringComparison.OrdinalIgnoreCase) && below.Equals("Mods/ComboTrials", StringComparison.OrdinalIgnoreCase))) Whole(f, Personal, null);
-                    else if (folder && n.Equals("overlay", StringComparison.OrdinalIgnoreCase) && below.Equals("Mods/Outfits", StringComparison.OrdinalIgnoreCase)) Overlay(f, "");
+                    if (folder && (n.Equals("marks", StringComparison.OrdinalIgnoreCase) || n.Equals(Library.TrialsFolder, StringComparison.OrdinalIgnoreCase) && below.Equals(ForgeNames.Trials.Dir, StringComparison.OrdinalIgnoreCase))) Whole(f, Personal, null);
+                    else if (folder && n.Equals("overlay", StringComparison.OrdinalIgnoreCase) && below.Equals(ForgeNames.Outfits.Dir, StringComparison.OrdinalIgnoreCase)) Overlay(f, "");
                     else if (OursByName(n) || Forge.IsMatch(n) || ModParts.Contains(n) || n.StartsWith("manifest.ini.", StringComparison.OrdinalIgnoreCase) || !folder && Listed(f)) { if (folder) Whole(f, Programs, null); else Sort(f, KindOf(n)); }
                     else Stays(f, Others, "not ours");
                 }
@@ -446,7 +446,7 @@ namespace Shrine {
                                 r.After[Str(op, "path")] = Str(op, "after");
                             }
                             var proxy = o.ContainsKey("preserved_proxy") ? o["preserved_proxy"] as Dictionary<string, object> : null;
-                            if (proxy != null && Regex.IsMatch(Str(proxy, "name") ?? "", @"^(?:(?:cancel|nioh3fps|dinput8Proxy)(?:-\d+)?\.asi|dinput8Hooked\.dll)$")) { r.ProxyName = Str(proxy, "name"); r.ProxySha = Str(proxy, "sha256"); }
+                            if (proxy != null && Regex.IsMatch(Str(proxy, "name") ?? "", "^(?:(?:" + string.Join("|", ForgeNames.Rows("standaloneProxies").Select(p => Regex.Escape(p.Text("stem"))).ToArray()) + @"|dinput8Proxy)(?:-\d+)?\.asi|dinput8Hooked\.dll)$")) { r.ProxyName = Str(proxy, "name"); r.ProxySha = Str(proxy, "sha256"); }
                             var parked = o.ContainsKey("parked_loaders") ? o["parked_loaders"] as object[] : null;
                             if (parked != null) foreach (object p in parked) r.ParkedLoaders.Add(Convert.ToString(p, CultureInfo.InvariantCulture));
                             all.Add(r);

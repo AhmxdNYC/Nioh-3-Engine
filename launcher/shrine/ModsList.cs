@@ -149,7 +149,7 @@ namespace Shrine {
                 foreach (var pack in here.Where(inPack).GroupBy(m => m.PackId, StringComparer.OrdinalIgnoreCase)) {
                     list.Add(new ModGroup {
                         Key = pack.Key, PackId = pack.Key, Name = pack.First().PackName ?? pack.Key, Category = category.Name,
-                        Icon = pack.Key == "pack:engine-fix" ? "Gear" : pack.Key == outfits ? "Kimono" : "Layers",
+                        Icon = pack.Key == outfits ? "Kimono" : Library.OwnPack(pack.Key) != null ? Library.OwnPack(pack.Key).Text("icon") : "Layers",
                         All = pack.ToList(), Mods = pack.Where(shown).Select(m => new KeyValuePair<Mod, string>(m, category.Name)).ToList()
                     });
                 }
@@ -184,7 +184,7 @@ namespace Shrine {
         List<KeyValuePair<string, List<KeyValuePair<Mod, string>>>> SubGroups(ModGroup group) {
             if (group.PackId == OutfitsKey) return OutfitOrigin.UnderHeadings(group.Mods, m => m.Key, modsFilterMode == "all" && string.IsNullOrWhiteSpace(Find<TextBox>("SearchBox").Text));
             return group.Mods.GroupBy(m => group.PackId != null ? m.Key.SubPackId ?? "" : "", StringComparer.OrdinalIgnoreCase)
-                .OrderBy(g => g.Key == "subpack:qol" ? 0 : g.Key == "subpack:hud" ? 1 : g.Key == "subpack:combat" ? 2 : g.Key.Length > 0 ? 3 : 4)
+                .OrderBy(g => g.Key.Length > 0 ? ModGroups.Current.Rank(g.First().Key.SubPackName ?? "") : int.MaxValue)
                 .Select(g => new KeyValuePair<string, List<KeyValuePair<Mod, string>>>(g.Key, g.ToList())).ToList();
         }
 
@@ -298,7 +298,7 @@ namespace Shrine {
             var title = new TextBlock { Text = group.Name, FontSize = Theme.FontGroup, FontWeight = FontWeights.SemiBold, Foreground = Brush(Theme.Text), TextTrimming = TextTrimming.CharacterEllipsis,
                 VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 3) };
             SetHelp(title, outfits ? ModFacts.HelpFor(Arrangement.DefaultSkins)
-                : group.PackId == "pack:engine-fix" || group.PackId == "pack:side-mods" ? ModFacts.HelpFor(group.PackId)
+                : Library.OwnPack(group.PackId) != null ? ModFacts.HelpFor(group.PackId)
                 : ModFacts.HelpFor(group.PackId != null ? Arrangement.DefaultPacks : group.Category));
             line.Children.Add(title);
             string notShown = outfits ? OutfitOverlay.NotShownReason(library.Root) : null;

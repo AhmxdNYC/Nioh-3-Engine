@@ -139,11 +139,11 @@ static void Kit() {
 }
 static void Words() {
     int three = 0, top = 0;
-    char t[256];
+    char t[384];
     for (int code = 1; code < 300; ++code) {
         Run r; Orders o; RunStart(r, code, code % 3, code / 3 % 8, code / 24 % 8, o, kLevelCap); Combos cb = TestCombos(1 + code % 3); if (code % 4 == 0) cb = Combos{};
         for (int room = 0; room < 25; ++room) {
-            for (int d = 0; d < 3; ++d) { const n3run::PickFace f = DoorFace(r, d, cb); CHECK(f.name[0] && f.text[0] && f.tag[0] && f.icon && f.right[0] && std::strlen(f.foot) < sizeof f.foot - 1); DoorLine(r, d, cb, t, sizeof t); CHECK(std::strlen(t) > 10 && std::strlen(t) < 250 && !std::strstr(t, "  ")); if (std::strlen(t) >= 250 || std::strlen(t) <= 10 || std::strstr(t, "  ")) std::printf("  room %d: [%s]\n", room, t); }
+            for (int d = 0; d < 3; ++d) { const n3run::PickFace f = DoorFace(r, d, cb); CHECK(f.name[0] && f.text[0] && f.tag[0] && f.icon && f.right[0] && std::strlen(f.foot) < sizeof f.foot - 1); DoorLine(r, d, cb, t, sizeof t); CHECK(std::strlen(t) > 10 && std::strlen(t) < 380 && !std::strstr(t, "  ")); if (std::strlen(t) >= 380 || std::strlen(t) <= 10 || std::strstr(t, "  ")) std::printf("  room %d: [%s]\n", room, t); }
             BossLine(r, t, sizeof t); CHECK(std::strstr(t, "act ") && std::strlen(t) < 90);
             RunEnter(r, (room + code) % 3); RunClear(r, o);
             const int rows = GearRows(r); char l[256]; GearLine(r, cb, "You got: a thing", l, sizeof l); CHECK(l[0] && std::strlen(l) < 220 && !std::strstr(l, "  "));

@@ -417,7 +417,7 @@ namespace Shrine {
                     accent = Theme.Warn;
                     ForgeAudio.Play(ForgeSound.Warn);
                 } else {
-                    heading = drop.OnlyTrials ? "Added to Combo Trials" : "Imported cleanly (starts Off — toggle On when ready)";
+                    heading = drop.OnlyTrials ? "Added to " + TrialFile.Shown : "Imported cleanly (starts Off — toggle On when ready)";
                     accent = Theme.Ok;
                     ForgeAudio.Play(ForgeSound.ForgeImport);
                 }

@@ -22,7 +22,7 @@ namespace Shrine {
             Func<string, Mod> of = name => mods.Single(m => m.Name == name);
             Check(mods.Where(m => m.PackId == "pack:engine-fix").Select(m => m.ModuleKey).OrderBy(k => k).SequenceEqual(new[] { "Diagnostics", "EngineFix", "FpsShaders", "FramePacing", "Streaming" })
                 && mods.Where(m => m.PackId == "pack:engine-fix").All(m => m.PackName == "Nioh 3 Engine Fix" && m.SubPackName == null), "Engine Fix and its four parts are one pack, without a heading inside");
-            Check(of("Mods/StyleMeter").PackName == "Engine Fix Side Mods" && of("Mods/StyleMeter").SubPackId == "subpack:hud" && of("Mods/Training").SubPackId == "subpack:bosses-training",
+            Check(of("Mods/StyleMeter").PackName == "Engine Fix Side Mods" && of("Mods/StyleMeter").SubPackId == "subpack:combat" && of("Mods/Training").SubPackId == "subpack:modes" && of("Mods/DpsMeter").SubPackName == "Overlays",
                 "a side mod is in the side pack, under the category of its manifest");
             Check(mods.Where(m => m.IsFeature).All(m => m.PackId == "pack:side-mods" && !string.IsNullOrEmpty(m.SubPackName)) && of("Feature/Menu/ControllerDisplay").SubPackId == "subpack:hud",
                 "the switches of the menu and of Engine Fix are shown with the side mods");
@@ -39,6 +39,7 @@ namespace Shrine {
             mods = new Library(real.Dir).Read();
             Check(of("Mods/New").PackId == null && of("Mods/New").PackName == null && of("Mods/New").SubPackId == "subpack:hud" && of("Mods/New").Enabled && of("Feature/New/Glow").PackId == null,
                 "a mod in no list is read like any other, in no pack");
+            Check(of("Mods/New").SubPackId == of("Mods/DpsMeter").SubPackId, "a manifest with the old name of a group is in the same group");
             Check(of("Mods/Old").PackName == "Their Pack" && of("Mods/Old").SubPackName == "Their Part", "an older mod's Pack= and SubPack= still group it");
             Check(of("Mods/Weather").PackId == "pack:side-mods", "a manifest cannot take a mod of ours out of its pack");
 

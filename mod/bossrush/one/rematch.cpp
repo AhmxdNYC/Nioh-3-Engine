@@ -270,17 +270,17 @@ const N3MatchSvc kMatchSvc = {N3_SVC_HDR(N3MatchSvc, N3_MATCH_SVC_VERSION),
 void MatchTick() {
     const ULONGLONG t = GetTickCount64();
     g_match.store(MatchNext(g_match.load(), MatchModeOf(ReplayIn(), FightOn() || ReachFighting(), PracticeOwned()), t));
-    // session.match_held (shared/session_ctx.h): a match of ours is loading, running or over but not left yet, or its saves still wait
+    // GameState v3 match_held: a match of ours is loading, running or over but not left yet, or its saves still wait
     static ULONGLONG last = 0;
     static bool held = false;
     const bool now = StateNow() != kIdle || PhaseNow() != aNone || NativeGateMission() || WavesGateNow() || ResumeHold().armed.load() != 0;
     N3SessionHold(N3ToolCore(), "BossMatches", now);  // the Trips tool's "session"
     if (now == held && (!now || t - last < N3SESS_REFRESH_MS)) return;
-    const Nioh3CoreApi* c = N3ToolCore();
-    if (!NIOH3_CORE_HAS_V4(c) || !c->ctx_set) return;
+    const auto* gs = (const N3GameStateApi*)N3SvcGet(N3ToolCore(), N3_GAMESTATE_SVC, 3);
+    if (!gs || !N3_SVC_HAS(gs, N3GameStateApi, match_held_set) || !gs->match_held_set) return;
     held = now;
     last = t;
-    c->ctx_set(N3CTX_MATCH_HELD, now ? (int64_t)t : 0);
+    gs->match_held_set(now ? 1 : 0);
 }
 // 2.0.28 layers audit: Boss Rematch's report state as Core ctx keys (shared/report_ctx.h), once a second from Tick.
 static void ReportCtxTick(ULONGLONG t) {

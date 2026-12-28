@@ -19,26 +19,5 @@
   {"from": "StyleMeter", "to": "SoulCores", "kind": "manifest", "name": "Combo=SoulCores", "date": "2026-12-25", "words": "Ok fine (asked: keep these as combos)"},
   {"from": "StyleMeter", "to": "SoulCores", "kind": "service", "name": "soulcores", "date": "2026-12-25", "words": "Ok fine (asked: keep these as combos)"}
  ],
- "not_yet_decided": [
-  {"from": "BossRush", "to": "Training", "kind": "ctx", "name": "assist.beat"},
-  {"from": "BossRush", "to": "Training", "kind": "ctx", "name": "assist.cant_die"},
-  {"from": "BossRush", "to": "Training", "kind": "ctx", "name": "assist.freeze"},
-  {"from": "BossRush", "to": "Training", "kind": "ctx", "name": "assist.ps.#"},
-  {"from": "BossRush", "to": "Training", "kind": "ctx", "name": "session.fight_held"},
-  {"from": "BossRush", "to": "Training", "kind": "ctx", "name": "session.mode"},
-  {"from": "Carnage", "to": "Training", "kind": "ctx", "name": "session.mode"},
-  {"from": "Carnage", "to": "Training", "kind": "ctx", "name": "training.active"},
-  {"from": "Carnage", "to": "Training", "kind": "ctx", "name": "training.beat"},
-  {"from": "Diagnostics", "to": "Training", "kind": "ctx", "name": "session.mode"},
-  {"from": "Diagnostics", "to": "Training", "kind": "ctx", "name": "training.active"},
-  {"from": "Diagnostics", "to": "Training", "kind": "ctx", "name": "training.beat"},
-  {"from": "Roguelike", "to": "Training", "kind": "ctx", "name": "assist.beat"},
-  {"from": "Roguelike", "to": "Training", "kind": "ctx", "name": "assist.cant_die"},
-  {"from": "Roguelike", "to": "Training", "kind": "ctx", "name": "assist.freeze"},
-  {"from": "Roguelike", "to": "Training", "kind": "ctx", "name": "assist.ps.#"},
-  {"from": "Training", "to": "BossRush", "kind": "ctx", "name": "match.fight.e#"},
-  {"from": "Training", "to": "BossRush", "kind": "ctx", "name": "match.fight.p#"},
-  {"from": "Training", "to": "BossRush", "kind": "ctx", "name": "match.fight.seq"},
-  {"from": "Training", "to": "BossRush", "kind": "ctx", "name": "session.match_held"}
- ]
+ "not_yet_decided": []
 }

@@ -188,8 +188,8 @@ each generator has a check mode that exits non-zero if the committed file differ
 | Site table | `mod/bossrush/tools/derive_sites.py` (exercised by `test_sites.py`) | `sites.json` against `src/sites_gen.h` |
 | Menu catalogue | `py -I mod/settings/generate_catalog.py --check` | `mod/settings/catalog.json` against the menu sources |
 | Recorded values | `py -I release/check_release.py` | `release/profiles.json` against the shipped inis |
-| Changed defaults | `py -I tools/gen_ini_defaults.py --check` | `ini_defaults_gen.h` of each table against the inis and the released history |
-| Patch notes | `py -I tools/gen_patch_notes.py --check` | `mod/overlay/patchnotes_gen.h` against `release/patch_notes.json` |
+| Changed defaults | `py -I tools/gen_ini_defaults.py --check` | `ini_defaults_gen.h` of each table against the inis and the released history (content-based `INI_DEFAULTS_REV`: unchanged unless that mod's defaults changed) |
+| Patch notes | `py -I tools/gen_patch_notes.py --check` | runtime `mod/tools/menu/patchnotes.dat` against `release/patch_notes.json` (zero C++ recompile on new releases) |
 | Boss catalogue | `py -I tools/rematch_catalog.py --check` | `mod/bossrush/Nioh3BossRematch_bosses.tsv` and its CSV against a rebuild |
 | Move and arena tables | `tools/gen_boss_moves.py`, `tools/gen_move_motion.py`, `tools/gen_summon_rows.py` | compared inside `run_move_toggle_tests.py` |
 | Fixed RVAs | `py -I tools/check_fixed_rvas.py` | lists every hard-coded `base + 0xRVA` that is not resolved by pattern; exit 1 unless the use is in `tools/fixed_rvas_allow.txt`. `--tests` includes test sources. `--json` output feeds `tools/aob_audit.py`, which proposes a unique byte pattern for each |
@@ -216,8 +216,8 @@ location). Never commit or share the dump.
   repository history. **Bump `RELEASE` to the shipped commit at every release**, or the test blocks the next one. In
   this public checkout the pin names a commit that does not exist; run it against your own history or re-pin it.
 * **`release/check_release.py`.** Quick mode: ini lint (duplicate keys, repeated sections, control characters), every
-  base-ini key is read by the source, the profiles check, `MOD_VERSION` from `mod/Nioh3EngineFix/src/dllmain.cpp` appears
-  in the built ASI and in `MODLOG.md`, the built ini equals the source ini, and `Nioh3SoulCores.dll` really contains
+  base-ini key is read by the source, the profiles check, `release/VERSION` matches `manifest.ini` `Version=` in EngineFix / Menu / Reports,
+  runtime `mod/tools/menu/patchnotes.dat` and content-based `ini_defaults_gen.h` are current, the built ini equals the source ini, and `Nioh3SoulCores.dll` really contains
   soul-core support (`--sc PATH` runs only this gate). `--full` adds `test_patterns.py` and every
   `tests/run_*_harness.py` of EngineFix. `--strict` also fails on warnings. Quick mode needs a built ASI.
 * **`release/tests`.** `test_install_mod.py` (installer keeps saves and settings, verifies hashes, backs up),

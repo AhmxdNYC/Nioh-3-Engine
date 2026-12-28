@@ -287,7 +287,7 @@ namespace Shrine {
             if (!groupsByKey.TryGetValue(key, out group)) groupsByKey[key] = group = new HotkeyGroup(this, mod);
             group.FileText = string.IsNullOrWhiteSpace(e.IniDisplay) ? null : e.IniDisplay;
             group.Dim = !e.IsModEnabled;
-            group.IsOverlay = string.Equals(e.ModKey, "ReShade", StringComparison.OrdinalIgnoreCase) || string.Equals(e.ModKey, "OptiScaler", StringComparison.OrdinalIgnoreCase);
+            group.IsOverlay = ForgeNames.Texts("graphicsInis").Contains(e.ModKey, StringComparer.OrdinalIgnoreCase);
             group.CanReset = Store.Entries.Any(k => k.Editable && k.IsModified && string.Equals(k.ModDisplayName, mod, StringComparison.OrdinalIgnoreCase));
             group.Drawn = new List<HotkeyRow>();
             return group;

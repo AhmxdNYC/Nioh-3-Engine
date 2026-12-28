@@ -80,6 +80,7 @@ inline bool RunDoors(Run& r) {
             got[n++] = c.id[k]; r.door[i].reward[r.door[i].nRewards++] = MakeOffer(r, c.id[k]);
         }
     }
+    DoorMoves(r);
     int keep[kRecent], k = 0;  // the newest first
     for (int i = 0; i < n && k < kRecent; ++i) keep[k++] = got[i];
     for (int i = 0; i < r.nRecent && k < (n > 3 ? kRecent : 6); ++i) keep[k++] = r.recent[i];

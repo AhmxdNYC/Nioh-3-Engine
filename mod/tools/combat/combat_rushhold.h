@@ -27,8 +27,14 @@ static void RushPickSeen(int k, uint64_t state, uint64_t record, int raw) {
 // 24 December, 23:20: 21 of 165 attacks were dropped half way by such a record (4E4E left at 15 of 59, 4E6C at 116 of 158); in the untouched fight one after the other played out.
 // Refused, the move plays on and he is asked again: nothing is started or cut here. What the move names as its next part passes always.
 static volatile LONG g_rush_dropN, g_rush_feint;  // refused so often; this attack may be a feint
+static volatile LONG64 g_rush_freeNow;  // the row he runs, as the last pick read it
 static volatile LONG64 g_rush_freeRow;  // the attack the cancel lock lets go early; any other one plays its recovery out as well
+static volatile LONG g_rush_openAt, g_rush_cutHold, g_rush_cutAt, g_rush_cutTo;  // the free row: a new attack from this frame on (0 = right after its last blow); or after one of its blows: his string is held from .. on, he may leave from .. to
+#define RUSH_EMPTY_N 0x800
+static uint8_t g_rush_empty[RUSH_EMPTY_N];   // his actions that ran without any blow, as seen since the start
+static volatile LONG g_rush_tail, g_rush_wantBlow;   // an opening comes in this attack's recovery: his string waits for it; a move without a blow does not fit now (N3EvWantsBlow)
 static volatile LONG g_rush_linkId = -1, g_rush_ban = -1;  // the string's part that was let through last; the attack he did twice in a row: not a third time
+static volatile LONG g_rush_wish[64], g_rush_wishW, g_rush_noStep;   // what he wanted to begin, by his own choice, let through or not (rush_press.h); the player is in reach: no steps
 static const int g_rush_whole = 0;  // 1 = the song: strings only go on with their own parts. 0 = every string of his is free
 static volatile LONG g_rush_song, g_rush_linkOk = 1;  // the song leads (rush_song.h): 1 = only what it asks for and his own strings, 2 = no step either; his string may go on
 static volatile LONG g_rush_free;       // a big reaction runs: nothing is refused
@@ -52,12 +58,14 @@ static int RushStruck(uint64_t state, uint64_t record, int raw, int* clock, int*
             if (!s_rec[h]) { if (s_n > RUSH_REC_N * 7 / 8) continue; s_rec[h] = r; ++s_n; }
             if (s_in[h] < 255) ++s_in[h];
         }
-        *clock = (int)*(volatile float*)(state + 0x78); const int ea = *(volatile int16_t*)(row + EA_OFF_FRAME); next = *(volatile uint16_t*)(row + 0xE0); id = *(volatile uint16_t*)(row + 0x0C);
-        *last = EaHitEndSafe(state, row); if (EaNative(*(volatile uint32_t*)(row + 0x18), ea) && ea > 0 && (ea < *last || (*last > 0 && (LONG64)row != g_rush_freeRow))) *last = ea;   // from his own decide frame on the game itself lets him choose anew
+        *clock = (int)*(volatile float*)(state + 0x78); const int ea = *(volatile int16_t*)(row + EA_OFF_FRAME); next = *(volatile uint16_t*)(row + 0xE0); id = *(volatile uint16_t*)(row + 0x0C); g_rush_freeNow = (LONG64)row;
+        *last = EaHitEndSafe(state, row); if (*last > 0 && (LONG64)row == g_rush_freeRow && g_rush_openAt > *last) *last = (int)g_rush_openAt;
+        if (EaNative(*(volatile uint32_t*)(row + 0x18), ea) && ea > 0 && (ea < *last || (*last > 0 && (LONG64)row != g_rush_freeRow))) *last = ea;   // from his own decide frame on the game itself lets him choose anew
     } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
     if (mine && !s_ok) { s_ok = 1; Log("BOSS RUSH pick: his own links are known by the running move's list"); }
     unsigned h = (unsigned)((record >> 3) * 2654435761u >> 7) % RUSH_REC_N; while (s_rec[h] && s_rec[h] != record) h = (h + 1) % RUSH_REC_N;
     *link = raw == next ? 2 : mine && s_in[h] < 3 && id >= 0x4E20;          // his string goes on: by itself, or by a record only this move has
+    if (raw != next && !*link && g_rush_cutAt > 0 && g_rush_freeNow == g_rush_freeRow && *clock >= g_rush_cutAt && *clock <= g_rush_cutTo) return 0;   // the cancel after a blow
     if (*last <= 0 || *clock < 0 || *clock >= *last || raw == next) return 0;
     if (!mine) return s_ok;
     if (s_in[h] < 3) return 0;
@@ -105,9 +113,16 @@ static uint32_t RushPick(int k, uint64_t state, uint64_t record) {
     }
     if (g_rush_lockOn && state && (LONG64)state == g_rush_holdState && g_rush_live && GetTickCount() - g_rush_holdT <= 300u && (raw >= 0x4E20 || (raw >= 0x3FB && raw <= 0x3FD)) && raw != 0xFFFF) {
         int clock, last, link; const int struck = RushStruck(state, record, raw, &clock, &last, &link);
+        if (!link && raw >= 0x4E20 && N3MotionKind(RushMotion(state, raw)) == N3MO_ATTACK) g_rush_wish[(InterlockedIncrement(&g_rush_wishW) - 1) & 63] = raw;
+        if (!link && g_rush_noStep && raw < 0x4E20) {                       // likewise for half a second at the most
+            static double s_from, s_last; const double t = RushMs(); if (t - s_last > 400) s_from = t; if (t - s_from < 500) { s_last = t; InterlockedIncrement(&g_rush_holdN); return 0xFFFF; } }
+        if (link == 1 && g_rush_tail && g_rush_freeNow == g_rush_freeRow) return 0xFFFF;
+        if (!link && g_rush_wantBlow && raw >= 0x4E20 && raw < 0x4E20 + RUSH_EMPTY_N && g_rush_empty[raw - 0x4E20]) {   // for half a second at the most, then he may
+            static double s_from, s_last; const double t = RushMs(); if (t - s_last > 400) s_from = t; if (t - s_from < 500) { s_last = t; InterlockedIncrement(&g_rush_holdN); return 0xFFFF; } }
         if (raw == g_rush_ban && !link) return 0xFFFF;                      // his own string may
         // in the song a string only goes on with its own parts: an attack he also begins by himself (4E4E > 4E64, 4E68, 4E53) is another place of the phrase
         const N3BeatMove* const to = link == 1 && g_rush_song ? N3BarMove(&g_rush_moves, RushMoveId(g_rush_holdChr, raw)) : 0; const int whole = g_rush_whole && to && to->own == 1 && to->chose >= 3 && !(to->part && to->chose < 6);
+        if (link == 1 && g_rush_cutAt > 0 && g_rush_freeNow == g_rush_freeRow && clock >= g_rush_cutHold && clock <= g_rush_cutTo) return 0xFFFF;   // his string waits for a few frames: he may leave it here
         if (link && !(raw == g_rush_ban && link != 2) && (link == 2 || (g_rush_linkOk && !whole))) { InterlockedExchange(&g_rush_linkId, raw); return id; }
         if (struck || link) {
             const LONG n = InterlockedIncrement(&g_rush_dropN); if (n <= 60 || n % 50 == 0) Log("BOSS RUSH pick: %X at frame %d before the last blow at %d is a new choice: not yet (%ld)", raw, clock, last, (long)n);
@@ -154,6 +169,11 @@ static uint64_t RushState(uint64_t actor) { uint64_t c = 0, s = 0; return actor 
 static __attribute__((noinline)) int RushStart(uint64_t state, uint32_t id) {
     if (!state || !Grva(0x66C4A8)) return 0;
     __try { ((void (*)(uint64_t, uint64_t, uint64_t, float))GrFn(0x66C4A8))(state, (uint64_t)id, 0, 0.0f); return 1; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+}
+// The same, blended into over 8 frames, as the game's own calls do it: also out of a running move.
+static __attribute__((noinline)) int RushStartSoft(uint64_t state, uint32_t id) {
+    if (!state || !Grva(0x66C4A8)) return 0;
+    __try { ((void (*)(uint64_t, uint64_t, uint64_t, float))GrFn(0x66C4A8))(state, (uint64_t)id, 2, 8.0f); return 1; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
 }
 // How far the player is from him, in cm; 0 = not known.
 static int RushFar(uint64_t actor) {

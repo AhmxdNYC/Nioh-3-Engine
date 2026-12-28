@@ -254,7 +254,7 @@ static int RowHeight(void* ctx, int i) {
     int more, notes = NoteLines(l, r, ln, NOTE_MAX, &more), h;
     switch (r->kind) {
     case N3MU_ROW_HEADER: h = P(i ? 56.0f : 44.0f); break;
-    case N3MU_ROW_GROUP: h = P(70); break;
+    case N3MU_ROW_GROUP: h = P((r->flags & N3MU_F_GROUP_SW) ? 58.0f : 70.0f); break;
     case N3MU_ROW_INFO:
         h = P(27) * Wrap(r->label ? r->label : "", LabelW(l, r), MU_REG, 18, ln, INFO_MAX, &more) + P(r->value && *r->value ? 26.0f : 16.0f);
         break;
@@ -303,6 +303,12 @@ static void PaintRow(const List* l, int i, int y, int h, MuR view) {
     {
         const float room = end - tx;
         const MuCol vc = dis ? C_OFF : (r->flags & N3MU_F_CHANGED) ? C_TEXT : C_DIM;
+        if (group && (r->flags & N3MU_F_GROUP_SW)) {
+            end -= (float)P(54);
+            Switch((int)end, cy, (r->flags & N3MU_F_GROUP_ON) != 0, dis);
+            if (!dis) Hit(N3MU_HIT_GROUP_SW, r->id, Box((int)end - P(10), y, P(74), h), view, 0);
+            end -= (float)P(16);
+        }
         if (group && r->warn && *r->warn) {
             int pw = PillW(r->warn);
             if ((float)pw > room * 0.45f) pw = (int)(room * 0.45f);
@@ -396,11 +402,14 @@ static void PaintRow(const List* l, int i, int y, int h, MuR view) {
             }
         }
         end -= (float)P(14);
-        if (group) {
+        if (group && !(r->flags & N3MU_F_GROUP_SW)) {
             MuIcon(tx + 2 * g.k, Base(top, lh, 20), r->on ? MU_IC_CH_DOWN : MU_IC_CH_RIGHT, 20 * g.k, dis ? C_OFF : C_TEXT);
             tx += (float)P(38);
         }
-        Put(tx, Base(top, lh, size), end - tx, r->label, group ? MU_SEMI : MU_REG, size, ink);
+        {
+            const MuCol gink = (group && (r->flags & N3MU_F_GROUP_SW)) ? (dis ? C_OFF : (r->flags & N3MU_F_DIM) ? C_DIM : C_GOLD) : ink;
+            Put(tx, Base(top, lh, size), end - tx, r->label, group ? MU_SEMI : MU_REG, size, gink);
+        }
         if (notes) PutLines(tx, top + lh / 2 + P(group ? 16.0f : 14.0f), LabelW(l, r), P(22), r->note, ln, notes, more, MU_REG, 16, dis ? C_OFF : C_DIM);
     }
 }

@@ -2,6 +2,7 @@
 // a missing one is skipped); and every order against a small made-up game, with one question above all: nothing changes while no run is held.
 #include "../rl_kit_game.h"
 #include "../rl_moves_game.h"
+#include "../rl_run_calc.h"
 #include "rl_art_rows.h"
 #include <cstdlib>
 #include <string>
@@ -44,7 +45,7 @@ static void fLearn(uint64_t, uint16_t s, uint32_t, uint32_t, uint8_t) { Wrote();
 static void fSkillActiveSet(uint64_t, uint16_t s, uint16_t lvl) { Wrote(); if (learned[s]) activeLvl[s] = lvl; }
 static uint8_t fSkillActiveGet(uint64_t, uint16_t s) { return activeLvl[s] != 0; }
 static uint16_t fGet(uint64_t, uint32_t w, uint32_t p, uint16_t b) { return real || full ? realBtn[w][p][b] : btn[w][p]; }
-static void fSet(uint64_t, uint32_t w, uint32_t p, uint16_t b, uint16_t s) { Wrote(); if (full) { realBtn[w][p][b] = s; return; } btn[w][p] = s; }
+static void fSet(uint64_t, uint32_t w, uint32_t p, uint16_t b, uint16_t s) { Wrote(); if (real || full) { realBtn[w][p][b] = s; return; } btn[w][p] = s; }
 static void fButton(uint16_t s, uint8_t) { Wrote(); if (full) { const uint8_t* r = (const uint8_t*)fSkillRow(0, s); for (int p = 0; p < 4; ++p) if (r[0xBA + p]) realBtn[r[0xAC]][p][*(const uint16_t*)(r + 0x2C)] = s; return; } if (real) { const uint8_t* r = realRow[ArtNo(s)]; for (int p = 0; p < 4; ++p) if (r[0xBA + p]) realBtn[r[0xAC]][p][*(const uint16_t*)(r + 0x2C)] = s; return; } for (int p = 0; p < 4; ++p) if (art[0xBA + p]) btn[(int)art[0xAC]][p] = s; }
 static void fNin(uint64_t, uint8_t k, uint16_t s) { Wrote(); if (k < 3) *(uint16_t*)(st.data() + 0x14A + k * 2) = s; }
 static uint64_t fGauge(uint64_t g, uint8_t k) { return g + 0x10 + k * 0x30; }
@@ -105,7 +106,7 @@ static void World() {
     o.quickRow = (uint8_t*)fQuickRow; o.quickUse = (uint8_t*)fQuickUse; o.quickGet = (uint8_t*)fQuickGet; o.quickPut = (uint8_t*)fQuickPut; std::memset(quick, 0, sizeof quick); g_quickN = 0;
     o.coreAt = (uint8_t*)fCoreAt; o.coreOff = (uint8_t*)fCoreOff; o.coreAllowed = (uint8_t*)fCoreMay; o.coreWear = (uint8_t*)fCoreWear;
     o.it.list = 0x927D8; o.it.size = 0xE8; o.it.n = 1500; o.it.limit = (uint8_t*)fLimit; o.it.elixir = 0x05E7;
-    g_can = kCanAll; g_keep.n = 0; g_artsN = 0; g_full = 0; held = 1; writes = 0; refuse = 0; refills = 0; askedLeft = -1; lie = noWear = false;
+    g_can = kCanAll; g_keep.n = 0; std::memset(g_art, 0, sizeof g_art); held = 1; writes = 0; refuse = 0; refills = 0; askedLeft = -1; lie = noWear = false;
     KitHost h = {nullptr, fReady, fRefill, fLog}; KitInit(h);
 }
 static Item Gear(int kind, uint16_t id, int where, int level) { Item i; i.kind = (int16_t)kind; i.gameId = id; (kind == kItWeapon ? i.weapon : i.slot) = (int16_t)where; i.level = level; return i; }
@@ -133,7 +134,7 @@ static void Rules() {
     o.item = Sup(kSupHealth, 0, 50); Ok(Check(o, kCanAll) == kBadOrder, "part of the health"); o.item = Thing(kItCard, 0, 0, 0); Ok(Check(o, 0) == kNothing, "card");
 }
 static void Gates() {  // no run: no order, no clear, no core changes anything; and when the run ends in the middle, the rest does not
-    const Order all[] = {{kOpGive, Gear(kItWeapon, 0x1111, 0, 5)}, {kOpGive, Gear(kItArmour, 0x2222, 0, 5)}, {kOpGive, Thing(kItArt, 0, 0x500, 0)}, {kOpGive, Thing(kItTool, 0x600, 0x601, 3)}, {kOpGive, Thing(kItTalisman, 0x7777, 0, 3)},
+    const Order all[] = {{kOpGive, Gear(kItWeapon, 0x1111, 0, 5)}, {kOpGive, Gear(kItArmour, 0x2222, 0, 5)}, {kOpGive, Thing(kItArt, 0, 0x5766, 0)}, {kOpGive, Thing(kItTool, 0x600, 0x601, 3)}, {kOpGive, Thing(kItTalisman, 0x7777, 0, 3)},
                          {kOpGive, St(1, 20)}, {kOpGive, Sup(kSupElixir, 0x5E7, 3)}, {kOpGive, Sup(kSupHealth, 0, 100)}, {kOpGive, Sup(kSupUses, 0, 99)}};
     for (int stop = 0; stop < 12; ++stop) {
         World(); if (stop) askedLeft = stop; else held = 0;
@@ -145,13 +146,13 @@ static void Gates() {  // no run: no order, no clear, no core changes anything; 
     World(); g_can = 0; Ok(!Do(kOpGive, St(1, 20)) && !KitClear() && !writes, "nothing found, nothing");
 }
 static void Own() {  // "My build": ready says 2. Nothing of his is given, taken, raised or cleared; a stat step, elixirs, uses and health come through
-    const Item things[] = {Gear(kItWeapon, 0x1111, 0, 5), Gear(kItArmour, 0x2222, 0, 5), Thing(kItArt, 0, 0x500, 0), Thing(kItTool, 0x600, 0x601, 3), Thing(kItTalisman, 0x7777, 0, 3), St(1, 20), Sup(kSupItem, 0x5E7, 3)};
+    const Item things[] = {Gear(kItWeapon, 0x1111, 0, 5), Gear(kItArmour, 0x2222, 0, 5), Thing(kItArt, 0, 0x5766, 0), Thing(kItTool, 0x600, 0x601, 3), Thing(kItTalisman, 0x7777, 0, 3), St(1, 20), Sup(kSupItem, 0x5E7, 3)};
     for (const Item& t : things) for (int op : {kOpGive, kOpRaise, kOpTake}) {
-        World(); btn[2][0] = 0x500; learned[0x500] = true; *(uint16_t*)(st.data() + 0x14A) = 0x601; *(uint16_t*)(save.data() + 0x1E0AD0) = 0x7777; *(uint16_t*)(save.data() + 0x1E0AD0 + 4) = 2; *(uint16_t*)(save.data() + 0x10) = 0x1111; *(uint32_t*)(save.data() + 0x10 + 0xE8) = 0;
+        World(); btn[2][0] = 0x5766; learned[0x5766] = true; *(uint16_t*)(st.data() + 0x14A) = 0x601; *(uint16_t*)(save.data() + 0x1E0AD0) = 0x7777; *(uint16_t*)(save.data() + 0x1E0AD0 + 4) = 2; *(uint16_t*)(save.data() + 0x10) = 0x1111; *(uint32_t*)(save.data() + 0x10 + 0xE8) = 0;
         Purse(0) = 5000000; Purse(1) = 777; cores[1] = 0x9999; coreRec[1] = (uint64_t)rows[5]; g_hadN = 0; g_purse[0] = g_purse[1] = 1; ++g_madeN;  // also when a class run on the hold before it remembered something
         const auto a = save, b = st, c = status_; held = 2;
         if (t.kind == kItStat && op == kOpRaise) continue;
-        const bool said = Do(op, t); Ok(!writes && a == save && b == st && c == status_ && btn[2][0] == 0x500, "his own things stay"); (void)said;
+        const bool said = Do(op, t); Ok(!writes && a == save && b == st && c == status_ && btn[2][0] == 0x5766, "his own things stay"); (void)said;
         Ok(!KitClear() && !KitClear(true) && cores[1] == 0x9999 && Purse(0) == 5000000 && Purse(1) == 777 && !KitCore(0x9999, 0, 5) && !KitCore(0, 0, 0) && !writes && a == save && b == st, "no clear, no core");
     }
     World(); held = 2; ownMay = true; *(int*)(st.data() + 0x6A50) = 300;
@@ -227,11 +228,11 @@ static void Start() {
 }
 static void Again() {  // a second run on the same hold: nothing the first one gave is left
     World(); Purse(0) = 1000; Purse(1) = 20; Ok(KitClear() && Purse(0) == 1000 && Purse(1) == 20, "the first run"); const uint8_t* other = save.data() + 0x927D8 + 7 * 0xE8; *(uint16_t*)other = 0x4444; *(uint16_t*)(other + 4) = 9; btn[3][1] = 0x700; Ok(KitClear(), "with his own thing there"); const uint8_t* found = other + 0xE8; *(uint16_t*)found = 0x4445; for (int i = 5; i < 40; ++i) *(uint16_t*)(save.data() + 0x10 + i * 0xF0) = 0x1112;
-    Ok(Do(kOpGive, Thing(kItArt, 0, 0x500, 0)) && Do(kOpGive, Thing(kItTool, 0x600, 0x601, 6)) && Do(kOpGive, Thing(kItTalisman, 0x7777, 0, 3)) && Do(kOpGive, Sup(kSupElixir, 0, 7)) && Do(kOpGive, Gear(kItWeapon, 0x1111, kSwitchglaive, 5)) && Do(kOpRaise, St(1, 20)), "its things");
+    Ok(Do(kOpGive, Thing(kItArt, 0, 0x5766, 0)) && Do(kOpGive, Thing(kItTool, 0x600, 0x601, 6)) && Do(kOpGive, Thing(kItTalisman, 0x7777, 0, 3)) && Do(kOpGive, Sup(kSupElixir, 0, 7)) && Do(kOpGive, Gear(kItWeapon, 0x1111, kSwitchglaive, 5)) && Do(kOpRaise, St(1, 20)), "its things");
     Purse(0) += 400; Purse(1) = 5; { uint8_t* c = save.data() + 0x10 + 39 * 0xF0; *(uint16_t*)c = 0x9999; cores[3] = 0x9999; coreRec[3] = (uint64_t)c; }  // Amrita, money spent, a soul core he found and put on
-    Now n; Look(&n); Ok(KitClear(true) && !cores[3] && Purse(0) == 1000 && Purse(1) == 20 && !*(uint16_t*)found && !btn[2][0] && !btn[2][2] && !g_artsN && !CountItem(n, 0x5E7) && !Magic(0x7777) && !*(uint16_t*)(st.data() + 0x14A) && !Bag() && StatIs(1) == 5, "all gone");
+    Now n; Look(&n); Ok(KitClear(true) && !cores[3] && Purse(0) == 1000 && Purse(1) == 20 && !*(uint16_t*)found && !btn[2][0] && !btn[2][2] && !(g_art[LineOf(0x5766)] & kArtRun) && !CountItem(n, 0x5E7) && !Magic(0x7777) && !*(uint16_t*)(st.data() + 0x14A) && !Bag() && StatIs(1) == 5, "all gone");
     Ok(btn[3][1] == 0x700 && *(uint16_t*)other == 0x4444 && *(uint16_t*)(other + 4) == 9, "what the run did not give stays");
-    Ok(Do(kOpGive, Sup(kSupElixir, 0, 3)) && CountItem(n, 0x5E7) == 3 && Do(kOpGive, Thing(kItArt, 0, 0x500, 0)) && btn[2][0] == 0x500 && g_artsN == 1, "the second run has its own");
+    Ok(Do(kOpGive, Sup(kSupElixir, 0, 3)) && CountItem(n, 0x5E7) == 3 && Do(kOpGive, Thing(kItArt, 0, 0x5766, 0)) && btn[2][0] == 0x5766 && (g_art[LineOf(0x5766)] & kArtRun), "the second run has its own");
     // what a run gave of the new things: spirits, soul cores, the two gauges, a skill. A second run on the same hold begins as the first did
     const auto Amr = []() -> float& { return *(float*)(status_.data() + 0x148 + 0x14); };
     const auto Spi = [](int s) { return *(uint32_t*)(st.data() + 0x100 + s * 4); };
@@ -248,8 +249,8 @@ static void Again() {  // a second run on the same hold: nothing the first one g
     held = 2; writes = 0; Ok(!Do(kOpGive, Spirit(219, 0)) && !Do(kOpGive, Thing(kItSkill, 0, 0x500, 0)) && !writes, "his own build gets no spirit and no skill"); { Item c = Thing(kItCore, 0x9999, 0, 1); c.level = 5; Ok(!Do(kOpGive, c) && !writes, "and no soul core"); } held = 1;
     World(); Ok(KitClear() && KitSkillNew(0x500) && !KitStays() && Do(kOpGive, Thing(kItSkill, 0, 0x500, 0)) && !KitSkillNew(0x500) && KitStays(), "a skill he did not have");
     writes = 0; Ok(!KitClear(true) && !writes, "no second run on this hold: nothing takes a skill away"); Ok(KitClear() && !KitStays(), "after the load it may");
-    World(); KitClear(); Do(kOpGive, Thing(kItArt, 0, 0x500, 0)); Do(kOpGive, Sup(kSupElixir, 0, 3)); Look(&n);
-    held = 0; writes = 0; Ok(!KitClear() && !writes && btn[2][0] == 0x500 && CountItem(n, 0x5E7) == 3, "no run, nothing");
+    World(); KitClear(); Do(kOpGive, Thing(kItArt, 0, 0x5766, 0)); Do(kOpGive, Sup(kSupElixir, 0, 3)); Look(&n);
+    held = 0; writes = 0; Ok(!KitClear() && !writes && btn[2][0] == 0x5766 && CountItem(n, 0x5E7) == 3, "no run, nothing");
 }
 static void Found() {  // gear he picked up from an enemy and put on himself, in the game's own menu
     const auto put = [](int i, uint16_t id, int level, int style, uint32_t slot) { uint8_t* r = save.data() + 0x10 + i * 0xF0; *(uint16_t*)r = id; *(uint16_t*)(r + 4) = 1; *(uint16_t*)(r + 8) = (uint16_t)level; if (style >= 0) fWear(0, slot, (uint32_t)i, 0, (uint32_t)style, 1); };
@@ -269,8 +270,8 @@ static void Found() {  // gear he picked up from an enemy and put on himself, in
 }
 static void Skills() {
     World();
-    Ok(Do(kOpGive, Thing(kItArt, 0, 0x500, 0)) && btn[2][0] == 0x500 && !btn[2][1] && btn[2][2] == 0x500, "art on its button");
-    Ok(Do(kOpTake, Thing(kItArt, 0, 0x500, 0)) && !btn[2][0] && !btn[2][2] && Do(kOpGive, Thing(kItArt, 0, 0x500, 0)) && btn[2][0] == 0x500, "off and on again");
+    Ok(Do(kOpGive, Thing(kItArt, 0, 0x5766, 0)) && btn[2][0] == 0x5766 && !btn[2][1] && btn[2][2] == 0x5766, "art on its button");
+    Ok(Do(kOpTake, Thing(kItArt, 0, 0x5766, 0)) && !btn[2][0] && !btn[2][2] && Do(kOpGive, Thing(kItArt, 0, 0x5766, 0)) && btn[2][0] == 0x5766, "off and on again");
     Ok(!Do(kOpGive, Thing(kItArt, 0, 0xBAD, 0)), "no such skill");
     Ok(Do(kOpGive, Thing(kItTool, 0x600, 0x601, 6)) && Do(kOpGive, Thing(kItTool, 0x610, 0x611, 3)) && Gauge(0) == 600 && Gauge(1) == 600, "tools");
     Ok(Do(kOpGive, Thing(kItTool, 0x620, 0x621, 3)) && !Do(kOpGive, Thing(kItTool, 0x630, 0x631, 3)), "a slot that is still locked");
@@ -309,7 +310,7 @@ static void Combo() {  // the shown combo is the place the kit uses, for every a
     Ok(KitCombos(&c, 0) && !writes, "read without a run, nothing written"); held = 1;
     for (int i = 0; i < kArtsAll; ++i) Ok(c.t[i][0] && !c.over[i], ArtAt(i / 3, i % 3).name);
     Ok(Is(c, "Swirling Snow", "Hold Triangle (High or Mid Stance)") && Is(c, "Sword Ki", "Hold Triangle") && Is(c, "Water Wheel", "Square, then Triangle (High Stance)") && Is(c, "Flying Monkey", "Square, then Forward + Triangle (Low Stance)") &&
-       Is(c, "Thunder Strike", "In the air: hold Triangle") && Is(c, "Ocean Zephyr", "L1 and hold Circle (Low Stance)") && Is(c, "Falcon Kick", "In the air: Back + Triangle") && Is(c, "Demon Dance", "R1 after an attack") && Is(c, "Reedcutter", "Circle, then Triangle"), "the default controls");
+       Is(c, "Swallow's Wing", "Square, then Triangle (Mid or Low Stance)") && Is(c, "Ocean Zephyr", "L1 and hold Circle (Low Stance)") && Is(c, "Haze", "Back + Triangle") && Is(c, "Demon Dance", "R1 after an attack") && Is(c, "Reedcutter", "Circle, then Triangle"), "the default controls");
     for (int w = 0; w < kWeapons; ++w) {  // one after the other as in a run: each is where its words say, whoever stood there says so and loses it
         for (int i = 0; i < kArtsEach; ++i) {
             const int n = w * kArtsEach + i; const ArtRow& a = ArtAt(w, i);
@@ -388,30 +389,57 @@ static void Quick() {  // a soul core and a talisman lie on the d-pad, for both 
     World(); g_can = kCanAll & ~kCanQuick; Ok(KitClear() && Do(kOpGive, Gear(kItCore, 0x9999, 0, 10)) && !quick[0][0], "not found: the core is there all the same");
 }
 static int owns; static int fDlc(void*) { return owns; }
-static void Full() {  // a weapon of the run brings all its Martial Arts, every level of them, and good ones on the buttons; then they are the player's
+static int g_gw; static int OnButtons(uint16_t id) { int k = 0; for (const auto& w : realBtn) for (const auto& p : w) for (const uint16_t s : p) k += s == id; return k; }
+static int AllButtons() { int k = 0; for (const auto& w : realBtn) for (const auto& p : w) for (const uint16_t s : p) k += s != 0; return k; }
+static Item MoveOf(int line) { Item i = Thing(kItArt, 0, kFull[line].id, 0); i.weapon = (int16_t)(FactOf(line).group < kWeapons ? FactOf(line).group : 0); return i; }
+static void Full() {  // a weapon comes with three Martial Arts, the others one by one, each with all its levels, only on empty buttons; what the player sets is his
     std::memset(fullRow, 0, sizeof fullRow);
     for (int g = 0; g < kFullGroups; ++g) for (int i = kFullAt[g]; i < kFullAt[g + 1]; ++i) { fullRow[i][0xAC] = (uint8_t)(g == kFullSamurai ? 21 : kArtRows[g * kArtsEach].weapon); *(uint16_t*)(fullRow[i] + 0x2C) = kFull[i].command; for (int p = 0; p < 4; ++p) fullRow[i][0xBA + p] = kFull[i].pages >> p & 1; }
-    KitHost h = {nullptr, fReady, fRefill, fLog, fDlc};
+    KitHost h = {nullptr, fReady, fRefill, fLog, fDlc}; static rl::Run r; static uint16_t keep[24][4][64]; static MvNow now; int most = 0, least = 99;
     for (int w = 0; w < kWeapons; ++w) for (owns = 0; owns < 4; ++owns) {
-        World(); KitInit(h); full = true; noLearn = 0; std::memset(realBtn, 0, sizeof realBtn); const int gw = kArtRows[w * kArtsEach].weapon;
-        Ok(KitClear() && Do(kOpGive, Gear(kItWeapon, 0x1111, w, 5)), "the weapon");
-        for (int g = 0; g < kFullGroups; ++g) for (int i = kFullAt[g]; i < kFullAt[g + 1]; ++i) Ok(learned[kFull[i].id] == ((g == w || (g == kFullSamurai && w < 8)) && !(kFull[i].dlc & ~(owns | kFull[kFullAt[w]].dlc))), "all of this weapon, nothing of another one");
-        for (int i = 0; i < kArtsEach; ++i) { const uint16_t s = ArtAt(w, i).skill; const ArtRowReal& r = kArtRows[w * kArtsEach + i]; for (int p = 0; p < 4; ++p) if (r.page[p] && realBtn[gw][p][r.button] != s) printf("w %d owns %d page %d has %X wants %X\n", w, owns, p, realBtn[gw][p][r.button], s); else Ok(!r.page[p] || realBtn[gw][p][r.button] == s, "the three main arts have their places"); }
-        for (int p = w < 8 ? 0 : 3; p < (w < 8 ? 3 : 4); ++p) { int n = 0; for (int b = 0; b < 64; ++b) n += realBtn[gw][p][b] != 0; Ok(n >= 7, "no stance is empty"); }
-        Ok(w >= 8 || (realBtn[21][0][46] == 0xD28C && realBtn[21][1][47] == 0xC9CA && realBtn[21][2][48] == 0x4A8E), "Frost Moon");
-        // the player's own choice stays, whatever comes after it
-        const int p0 = w < 8 ? 2 : 3; uint16_t* const b = realBtn[gw][p0]; int at = 0; while (!b[at]) ++at; const uint16_t was = b[at]; b[at] = 0; uint16_t other = 0; for (const FullArt& a : kFull) if (a.command == at && a.id != was && learned[a.id] && a.pages >> p0 & 1) { other = a.id; break; }
-        b[at] = other; Item mine = Thing(kItArt, 0, was, 0); mine.weapon = (int16_t)w;
-        Ok(Do(kOpRaise, Gear(kItWeapon, 0x1111, w, 9)) && Do(kOpRaise, mine) && b[at] == other, "his own choice of buttons stays");
-        // what the moves on the screen read
-        static MvNow now; std::memset(&now, 0, sizeof now); now.weapon = w; now.style = w >= 8; Now n; Look(&n); MvArtsRead(n, &now);
-        if (now.arts < 10) printf("w %d %d arts\n", w, now.arts); Ok(now.arts >= 10 && now.arts <= kMvArts, "the moves box reads them"); for (int i = 0; i < now.arts; ++i) { Ok(MvCommandKnown(now.art[i].command) && now.art[i].page, "with their buttons"); }
-        if (w == kSword) { bool iai = false, ki = false; for (int i = 0; i < now.arts; ++i) { iai = iai || now.art[i].command == 17; ki = ki || (!std::strcmp(now.art[i].name, "Sword Ki") && now.art[i].next == kKaQuick + 1); } Ok(iai && ki, "Iai Quickdraw's button and Sword Ki's follow-up"); }
-        Ok(KitClear(true), "a run on the same hold"); int left = 0; for (int i = 0; i < 23; ++i) for (int p = 0; p < 4; ++p) for (int c = 0; c < 64; ++c) left += realBtn[i][p][c] != 0; Ok(!left, "starts with empty buttons");
-        Ok(Do(kOpGive, Gear(kItWeapon, 0x1111, w, 5)) && realBtn[gw][p0][at], "and gets them again");
+        World(); KitInit(h); full = true; noLearn = 0; std::memset(realBtn, 0, sizeof realBtn); g_gw = kArtRows[w * kArtsEach].weapon;
+        r = rl::Run{}; r.weapon[StyleOf(w)] = MakeWeapon(w, 0, 5); r.can.own = owns; r.code = 1 + w * 4 + owns;
+        const auto start = [&]() { Ok(Do(kOpGive, Gear(kItWeapon, 0x1111, w, 5)) && !AllButtons(), "the weapon alone puts nothing on a button"); for (int i = 0; i < kArtsEach; ++i) { r.rank[w * kArtsEach + i] = 1; Ok(Do(kOpGive, MoveOf(kFullAt[w] + i)), "one of the three"); } };
+        const auto right = [&]() {  // exactly what the run knows is learned, with every level of it, and what works by itself
+            for (int g = 0; g < kFullGroups; ++g) for (int i = kFullAt[g]; i < kFullAt[g + 1]; ++i) {
+                const FullArt& a = kFull[i]; const bool mine = g == w || (g == kFullSamurai && w < 8), dlc = !(a.dlc & ~(owns | kFull[kFullAt[g]].dlc));
+                int root = i; if (a.root) root = (int)(FullArtOf(a.root) - kFull);
+                Ok(learned[a.id] == (mine && dlc && (a.root ? Learned(r, root) : a.command ? Learned(r, i) : true)), "the arts the run knows and their levels, nothing else");
+            } };
+        Ok(KitClear(), "clear"); start(); right();
+        int three = 0; for (int i = 0; i < kArtsEach; ++i) { const ArtRowReal& q = kArtRows[w * kArtsEach + i]; for (int p = 0; p < 4; ++p) if (q.page[p]) { ++three; Ok(realBtn[g_gw][p][q.button] == ArtAt(w, i).skill, "the three have all their places"); } }
+        Ok(AllButtons() == three, "and nothing else is on a button");
+        std::memset(&now, 0, sizeof now); now.weapon = w; now.style = w >= 8; Now n; Look(&n); MvArtsRead(n, &now); Ok(now.arts == kArtsEach, "the moves on the screen read them");
+        int more = 0;
+        for (int k = 0; k < 60; ++k) {  // one after the other, until there is nothing left
+            Dice d(r.code, k, 1); const int m = PickMove(r, d, nullptr, 0); if (m < 0) break;
+            const uint8_t open = PagesFree(r, m); int places = 0; for (int p = 0; p < 4; ++p) places += open >> p & 1; more += open != 0;
+            std::memcpy(keep, realBtn, sizeof keep); LearnMove(r, m); Ok(Do(kOpGive, MoveItem(r, m)), "a new move");
+            int other = 0; for (int x = 0; x < 24; ++x) for (int p = 0; p < 4; ++p) for (int b = 0; b < 64; ++b) other += keep[x][p][b] && keep[x][p][b] != realBtn[x][p][b];
+            Ok(!other && OnButtons(kFull[m].id) == places, "on its empty places, nothing else moves");
+        }
+        right(); if (more > most) most = more; if (more < least) least = more; Ok(more >= 7, "enough to learn for a long run");
+        std::memset(&now, 0, sizeof now); now.weapon = w; now.style = w >= 8; MvArtsRead(n, &now); Ok(now.arts >= 10 && now.arts <= kMvArts, "the moves on the screen read them all"); for (int i = 0; i < now.arts; ++i) Ok(MvCommandKnown(now.art[i].command) && now.art[i].page && now.art[i].id, "with their buttons");
+        // the player's own choice stays, whatever comes after it: a better weapon, a better art, the same order again
+        const int p0 = w < 8 ? 2 : 3; uint16_t* const b = realBtn[g_gw][p0]; int at = 0; while (!b[at]) ++at; const uint16_t was = b[at]; b[at] = 0x7777;
+        std::memcpy(keep, realBtn, sizeof keep); Ok(Do(kOpRaise, Gear(kItWeapon, 0x1111, w, 9)) && Do(kOpRaise, MoveOf(LineOf(was))) && Do(kOpGive, MoveOf(LineOf(was))) && !std::memcmp(keep, realBtn, sizeof keep), "his own choice of buttons stays");
+        b[at] = was; std::memcpy(keep, realBtn, sizeof keep); std::memset(learned, 0, sizeof learned); std::memset(realBtn, 0, sizeof realBtn);  // the character was loaded anew
+        Ok(Do(kOpRaise, Gear(kItWeapon, 0x1111, w, 12)), "a better weapon after it"); right(); { int lost = 0; for (int i = 0; i < kFullArts; ++i) lost += (g_art[i] & kArtRun) && kFull[i].command && !kFull[i].root && !OnButtons(kFull[i].id) && kFull[i].pages && PagesFree(r, i); Ok(!lost, "all of them are back on their buttons"); }
+        Ok(KitClear(true) && !AllButtons(), "a run on the same hold starts with empty buttons");
+        r = rl::Run{}; r.weapon[StyleOf(w)] = MakeWeapon(w, 0, 5); r.can.own = owns; start(); Ok(AllButtons() == three, "and with the three again, not with what the last one had");
     }
-    World(); KitInit(h); full = true; owns = 3; noLearn = 0x4F07; Ok(KitClear() && Do(kOpGive, Gear(kItWeapon, 0x1111, 0, 5)) && !learned[0x4F07] && learned[0xB539], "one the game refuses costs neither the weapon nor the others");
-    for (int k = 1; k < 90; k += 4) { World(); KitInit(h); full = true; KitClear(); askedLeft = k; Do(kOpGive, Gear(kItWeapon, 0x1111, 1, 5)); held = 1; }  // the hold goes in the middle: Wrote() watches
+    printf("  moves a weapon can learn on empty buttons: %d to %d\n", least, most);
+    World(); KitInit(h); full = true; owns = 3; noLearn = 0x4F07; Ok(KitClear() && Do(kOpGive, Gear(kItWeapon, 0x1111, 0, 5)) && !Do(kOpGive, MoveOf(LineOf(0x4F07))) && !learned[0x4F07] && Do(kOpGive, MoveOf(LineOf(0x5766))), "one the game refuses costs neither the weapon nor the others"); noLearn = 0;
+    for (int k = 1; k < 40; k += 2) { World(); KitInit(h); full = true; KitClear(); askedLeft = k; Do(kOpGive, Gear(kItWeapon, 0x1111, 1, 5)); for (int i = 0; i < 3; ++i) Do(kOpGive, MoveOf(kFullAt[1] + i)); held = 1; }  // the hold goes in the middle: Wrote() watches
+    // his own character: what is on his buttons and what he knows is never touched, neither without a run nor in a run with his own build, also after a run that gave arts
+    World(); KitInit(h); full = true; std::memset(realBtn, 0, sizeof realBtn); Ok(KitClear(), "a run"); for (int i = 0; i < 9; ++i) Do(kOpGive, MoveOf(kFullAt[kSword] + i));
+    static uint8_t knows[sizeof learned]; std::memset(realBtn, 0, sizeof realBtn); std::memset(learned, 0, sizeof learned);
+    for (int i = 0; i < 9; ++i) { const FullArt& a = kFull[kFullAt[kSword] + i]; learned[a.id] = 1; if (a.command) realBtn[0][i % 3][a.command] = a.id; }  // the hold gives his own things back: some of the very same arts, laid out his way
+    std::memcpy(knows, learned, sizeof knows); std::memcpy(keep, realBtn, sizeof keep);
+    for (int own : {0, 2}) {
+        held = own; writes = 0; for (int i = 0; i < 20; ++i) Ok(!Do(kOpGive, MoveOf(kFullAt[kSword] + i)) && !Do(kOpTake, MoveOf(kFullAt[kSword] + i)), "no art for his own character"); Ok(!Do(kOpGive, Gear(kItWeapon, 0x1111, kSword, 5)) && !KitClear() && !KitClear(true), "no weapon and no clear either");
+        Ok(!writes && !std::memcmp(knows, learned, sizeof knows) && !std::memcmp(keep, realBtn, sizeof keep), "his arts and buttons are exactly what they were");
+    }
     full = false; World();
 }
 int main(int argc, char** argv) {

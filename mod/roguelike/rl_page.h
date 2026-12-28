@@ -171,6 +171,12 @@ void RlpBuild(N3PkSink* s) {
             else if (rl::ComboOf(combos, k.skillId)[0]) n3pk_note(s, kPgDim, "%s", rl::ComboOf(combos, k.skillId));
         }
     }
+    for (int i = 0, head = 0; i < rl::kFullArts && !mine; ++i) {
+        if (!rl::MoveBit(r.moves, i)) continue;
+        if (!head++) n3pk_section(s, "Moves learned in this run");
+        const int g = rl::MoveGroup(i); char how[96]; rl::MoveKeys(combos, rl::kFull[i], how, sizeof how);
+        n3pk_note(s, rl::HoldsFor(r, g) ? kPgWhite : kPgDim, "%s (%s)%s%s", rl::MoveName(rl::kFull[i].id), g < rl::kWeapons ? rl::WeaponName(g) : "all Samurai weapons", how[0] ? ": " : "", how);
+    }
     if (!mine) n3pk_section(s, "Armour");
     for (int i = 0; i < rl::kSlots && !mine; ++i) { snprintf(v, sizeof v, "Level %d", (int)rl::Within(r.armour[i].level, 1, rl::kGearTop)); n3pk_row(s, kRwGear + 2 + i, kPgWhite, r.armour[i].name, v); }
     n3pk_section(s, mine ? "Stats" : "Class and stats");
@@ -377,8 +383,8 @@ const char* RlpHelp(N3Pk*, int page, int id) {  // under the kit's lock
         case kRwReally: return "Your own character is loaded as it was before the run, where you started. What you reached in this run counts for the record.";
         case kRwEarly: return "The next arena begins to load while you fight the last wave, so the way there is dark for a shorter time. Turn it off if fights stutter then.";
         case kRwHudOn: return "Shows the room, the enemies left, your time and your cards during a fight.";
-        case kRwMvOn: return "Shows your weapon, its Martial Arts and what is on your d-pad, with the button for each.";
-        case kRwMvLook: return "Left / Right changes how your moves are shown. One line has only what works in this stance.";
+        case kRwMvOn: return "Shows what works in this stance and on your d-pad, with its buttons. What follows right now lights up. A new move is shown big until you have hit with it twice.";
+        case kRwMvLook: return "Left / Right changes how your moves are shown: only text, on a dark box, or all in one line.";
         case kRwMvX: case kRwMvY: return "Left / Right moves it, A puts it back to its usual place.";
         case kRwMvSize: return "Left / Right changes the size, A sets it back to 100 %.";
         case kRwHudX: case kRwHudY: return "Left / Right moves it, A puts it back to its usual place.";

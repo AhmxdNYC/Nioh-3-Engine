@@ -28,6 +28,7 @@ static int (*p_osdLoad)(int, const char*, const char*);  // host edit: the entry
 // [ArenaSwap] EntryLoadScreen = 1 (default) shows the same screen as Return (title + moving bar + stage) until
 // the player can move: Return's end (FadeSettled for StableMs) after the swap has actually started. 0 = black fade only.
 static int g_cfg_entry_ls = 1, g_el_miss;
+static int g_sc_up;    // it is up while the game saves before the trip (trips_save_cover.h): only that takes it down, or the trip's own screen takes over
 static int g_el_held;  // a run's change of arena has the loading screen (trips_run_move.h RmCover): it takes it down itself
 static N3TripEntryLs g_el;  // host edit: N3TripEntryLs (trips_host_abi.h), same fields. Title / stage: load_screen's two lines (overlay service)
 // ---- training_entry_cover.h:32-81 (the trip label; Nioh3Training_TripLabel's body is the service's label(): TripLabelSet)
@@ -83,7 +84,8 @@ static void TripLines(const ArenaRow* r, char* title, size_t tn, char* stage, si
 }
 // ---- training_entry_cover.h:87-110 (EntryLs, EntryLsBegin)
 static void EntryLs(int on, const char* why) {
-    if (!on && !g_el.on) return;
+    if (!on && (!g_el.on || g_sc_up)) return;
+    if (on) g_sc_up = 0;  // whoever asks for it now also takes it down
     if (on && ReturnActive()) return;  // host edit: g_rh.active || g_rh_ls_on
     if (!on && (ReturnActive() & 2)) { g_el.on = 0; g_el.left = 0; return; }  // Return owns the overlay now (host edit: g_rh_ls_on)
     if (!on && EntryCoverHeld()) return; // generic fade settling cannot end this lease (host edit: g_entryCover.active && .covered)
@@ -96,15 +98,17 @@ static void EntryLs(int on, const char* why) {
     Log("ENTRY loading screen %s (%s) title '%s' stage '%s' (overlay %s)", on ? "on" : "off", why ? why : "", title, stage, r ? "drawing" : "menu off: black only");
     if (TraceOn()) { const int covers = CoverStep(on); RushTrace(on ? RT_COVER_ON : RT_COVER_OFF, "loading screen %s (%s), stage '%s', covers so far %d", on ? "on" : "off", why ? why : "", stage, covers); }  // host edit: g_rf.traceOn / RushCoverStep(&g_rf.traceCovers)
 }
-static void EntryLsBegin(ArenaRow* r) {
+static int ScreenCan(void) { return g_cfg_entry_ls && p_osdLoad; }
+static void EntryLsShow(const char* why) { g_el.t0 = GetTickCount(); g_el.tSwap = 0; g_el.tStable = 0; g_el.left = 0; g_el.on = 0; EntryLs(1, why); }  // title and stage are set
+static void EntryLsOpen(ArenaRow* r, const char* why) {
     if (!g_cfg_entry_ls || (ReturnActive() & 1)) return;  // host edit: g_rh.active
     g_el.title[0] = g_el.stage[0] = 0;
     if (ScrollTitle(g_el.title, (int)sizeof g_el.title, g_el.stage, (int)sizeof g_el.stage)) {  // #78735: Boss Rematch's Picture Scroll trip keeps its own title
         if (!g_el.stage[0]) snprintf(g_el.stage, sizeof g_el.stage, "%s", r && r->name[0] ? r->name : "Entering the arena...");  // host edit: g_entry_scroll / g_entry_scroll_name (the host fills both lines)
     } else TripLines(r, g_el.title, sizeof g_el.title, g_el.stage, sizeof g_el.stage);
-    g_el.t0 = GetTickCount(); g_el.tSwap = 0; g_el.tStable = 0; g_el.left = 0; g_el.on = 0;
-    EntryLs(1, "fight start");
+    EntryLsShow(why);
 }
+static void EntryLsBegin(ArenaRow* r) { EntryLsOpen(r, "fight start"); }
 // ---- training_entry_cover.h:238-286 (FdAlpha, the GDI fallback window, FadeWant, FadeBaseReady, FadeSettled)
 static long FdAlpha(void) { if (p_osdAlpha) { int a = p_osdAlpha(); return a < 0 ? 0 : a; } return g_fd_alpha; }
 static BOOL CALLBACK FdFind(HWND h, LPARAM lp) { (void)lp;
@@ -211,7 +215,7 @@ static void FadeTick(void) {
 // Ending in the arena the player is still standing in would flash the screen off before Fight now runs.
 static void EntryLsTick(void) {
     if (EntryCoverTick()) return;  // host edit: if (g_entryCover.active) { EntryCoverTick(); return; }
-    if (!g_el.on || g_el_held) return;
+    if (!g_el.on || g_el_held || g_sc_up) return;
     DWORD now = GetTickCount();
     if (ReturnActive()) { EntryLs(0, "return"); return; }  // host edit: g_rh.active || g_rh_ls_on
     if (now - g_el.t0 > (DWORD)(g_cfg_fade_max > 0 ? g_cfg_fade_max : 60000)) { EntryLs(0, "max hold"); return; }

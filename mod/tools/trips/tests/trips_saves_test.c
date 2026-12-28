@@ -49,7 +49,7 @@ static void SvAge(uint32_t ms) {
     g_svs.sw.t0 -= ms; g_svs.sw.tAsk -= ms; g_sw_w.last -= ms; g_sw_w.okAt -= ms; g_svs.h.tLast -= ms; g_svs.tLast -= ms; g_sv_beat -= ms; OLD(g_sv_title.tGone, ms); OLD(g_sv_title.tBlind, ms);
     g_sa.t0 -= ms; g_sa.tLast -= ms; g_sa.tWarp -= ms; OLD(g_sa.tOut, ms); g_sh.tArm -= ms; OLD(g_sh.tHome, ms); g_sw.t0 -= ms; g_sw.tAsk -= ms; g_tc.tArm -= ms; OLD(g_tc.tOther, ms);
 }
-static void Tk(void) { SgTick(); SvTick(); TpStateUpdate(TpRunning()); }
+static void Tk(void) { SgTick(); SvTick(); ScTick(); EntryLsTick(); TpStateUpdate(TpRunning()); }
 static void Pass(uint32_t ms) { for (uint32_t t = 0; t < ms; t += 250) { SvAge(250); Tk(); } }
 static uint8_t* Stage(void) { return (uint8_t*)(uintptr_t)StageMgr(); }
 static void Where(uint32_t mission, int world, int loading) { Stage()[0x500] = (uint8_t)world; Stage()[0x889] = 5; Now(0, loading, !loading, mission); }
@@ -107,6 +107,72 @@ static void Refused2(void) {
     Reset(); a = g_autos; g_game[0x58B] = 1; CHECK(!T->fight_now(&r)); g_game[0x58B] = 0; CHECK(T->fight_now(&r) == 1); g_game[0x58B] = 1; Pass(30000); CHECK(g_autos == a); g_game[0x58B] = 0; Pass(3000); CHECK(g_reqs == q + 1 && T->saves_state() == N3SAVES_ST_HELD);  // a menu is waited for
     Reset(); CHECK(SaveNow() == 1); SvAge(2000); a = g_autos; CHECK(T->fight_now(&r) == 1); Tk(); CHECK(g_autos == a && T->saves_state() == N3SAVES_ST_HELD);  // it saved seconds ago
     Reset();
+}
+// ---- the loading screen while the game saves (trips_save_cover.h)
+static int g_ls, g_lsOns, g_lsOffs; static char g_lsT[96], g_lsS[96];
+static int Screen(int on, const char* t, const char* s) { if (on) { ++g_lsOns; snprintf(g_lsT, sizeof g_lsT, "%s", t); snprintf(g_lsS, sizeof g_lsS, "%s", s); } else ++g_lsOffs; g_ls = on; return 1; }
+static int CEntry(uint32_t m) { ++g_entries; if (g_entryOk) EntryLsBegin(FindRow(m)); return g_entryOk; }  // what every travel does first: its own screen
+static uint8_t g_hps[0x100]; static void Hp(uint64_t hp) { *(uint64_t*)(PlayerChar() + 0x3A0) = hp ? (uint64_t)(uintptr_t)g_hps : 0; *(uint64_t*)(g_hps + 0x50) = 1000; *(uint64_t*)(g_hps + 0x58) = hp; }
+static void CoverReset(void) { Attach(); g_th.FightNowEntry = CEntry; Reset(); g_sc_up = 0; g_el.on = 0; memset(&g_sc, 0, sizeof g_sc); g_ls = g_lsOns = g_lsOffs = 0; g_lsT[0] = 0; p_osdLoad = Screen; g_cfg_entry_ls = 1; }
+static void Cover(void) {
+    N3TripReq r = Rq(BOSS, 0, N3TRIP_BOSS_RUSH), n = Rq(BOSS, N3TRIP_F_NATIVE_ONLY, N3TRIP_BOSS_RUSH); char t[96], s[96]; const int ls = g_cfg_entry_ls;
+    N3TripLabel l; memset(&l, 0, sizeof l); l.size = sizeof l; l.version = N3TRIPLABEL_VERSION; l.mode = N3TRIP_BOSS_RUSH; l.index = 1; l.total = 2; l.bossMission = l.arenaMission = BOSS; snprintf(l.run, sizeof l.run, "Custom"); snprintf(l.arena, sizeof l.arena, "Somewhere");
+    // up with the first tick after the click, before the game is even asked to save, and never down until the trip's own: the same two lines
+    CoverReset(); T->label(&l); int a = g_autos, e = g_entries; CHECK(T->travel(&r) == 1); Tk(); CHECK(g_ls == 1 && g_lsOns == 1 && g_autos == a && strstr(g_lsT, "Custom") && strstr(g_lsS, "Somewhere"));
+    strcpy(t, g_lsT); strcpy(s, g_lsS); Pass(1250); CHECK(g_autos == a + 1 && g_ls && T->saves_state() == N3SAVES_ST_SAVING); Pass(1500);
+    CHECK(T->saves_state() == N3SAVES_ST_HELD && g_entries == e + 1 && g_ls && g_lsOns == 2 && !g_lsOffs && !g_sc_up && !strcmp(t, g_lsT) && !strcmp(s, g_lsS) && Lock());
+    EntryLs(0, "test"); CHECK(!g_ls); T->label(0);  // from here on it is the trip's
+    // the save does not come, or the start is refused after it: down, and refused as before
+    CoverReset(); g_autoMode = 1; a = g_autos; CHECK(T->travel(&r) == 1); Pass(3000); CHECK(g_ls); Pass(13000); CHECK(g_autos == a + 3 && !g_ls && g_lsOns == 1 && !g_sc_up && strstr(Why(), "could not save your progress first") && (T->state() & N3TRIPS_ST_REFUSED)); Free(a + 3);
+    CoverReset(); g_entryOk = 0; CHECK(T->travel(&r) == 1); Pass(1000); CHECK(g_ls); Pass(2500); CHECK(!g_ls && (T->state() & N3TRIPS_ST_REFUSED) && T->saves_state() == N3SAVES_ST_NONE);
+    // called off, a load, Return
+    CoverReset(); CHECK(T->travel(&r) == 1); Pass(500); CHECK(g_ls); T->flow_end("Ended"); Tk(); CHECK(!g_ls);
+    CoverReset(); CHECK(T->travel(&r) == 1); Pass(500); Where(HOME, W_HOME, 1); Tk(); CHECK(!g_ls && strstr(Why(), "a load came"));
+    CoverReset(); CHECK(T->fight_now(&n) == 1); Pass(500); CHECK(g_ls && T->return_home() == 2); Tk(); CHECK(!g_ls);
+    // a menu of the game: he sees it; closed: the screen again, and the trip
+    CoverReset(); e = g_entries; CHECK(T->travel(&r) == 1); Pass(250); g_game[0x58B] = 1; Tk(); CHECK(!g_ls); Pass(5000); CHECK(!g_ls && g_entries == e); g_game[0x58B] = 0; Tk(); CHECK(g_ls); Pass(3000); CHECK(g_entries == e + 1 && g_ls);
+    // the title while the tick stands: the other thread takes it down
+    CoverReset(); CHECK(T->travel(&r) == 1); Pass(500); ScWatch(); CHECK(g_ls); g_sc.beat -= SC_DEAD_MS + 100; ScWatch(); CHECK(!g_ls && !g_sc_up); Tk(); CHECK(g_ls);  // it ticks again
+    // a hit shows the game, for the rest of the wait; the trip still starts
+    CoverReset(); CHECK(T->travel(&r) == 1); Hp(1000); Pass(500); CHECK(g_ls); Hp(900); Tk(); CHECK(!g_ls && g_lsOns == 1); Pass(750); CHECK(!g_ls && T->saves_state() == N3SAVES_ST_SAVING); e = g_entries; Pass(2000); CHECK(g_ls && g_entries == e + 1); Hp(0);
+    // a mission load: up until the game loads, a little longer, then down; and not for good when no load comes
+    CoverReset(); a = g_reqs; CHECK(T->fight_now(&n) == 1); Pass(3000); CHECK(g_reqs == a + 1 && g_ls && g_sc_up && TpNativeRunning()); Where(HOME, W_HOME, 1); Tk(); CHECK(g_ls); g_sc.tLoad -= SC_LINGER_MS + 50; Tk(); CHECK(!g_ls);
+    CoverReset(); CHECK(T->fight_now(&n) == 1); Pass(3000); CHECK(g_ls && g_sc_up); g_sc.tGo -= SC_NATIVE_MS + 50; Tk(); CHECK(!g_ls);
+    // the caller shows its own, the screen is switched off, no overlay, a trial: nothing
+    for (int k = 0; k < 4; ++k) {
+        CoverReset(); N3TripReq q = n; if (k == 0) q.flags |= N3TRIP_F_NO_COVER; if (k == 1) g_cfg_entry_ls = 0; if (k == 2) p_osdLoad = 0;
+        a = g_autos; if (k == 3) T->saves_hold("ComboTrials", 1); else CHECK(T->fight_now(&q) == 1); Pass(3000); CHECK(!g_ls && !g_lsOns && g_autos == a + 1 && T->saves_state() == N3SAVES_ST_HELD); g_cfg_entry_ls = 1;
+    }
+    // saved seconds ago: the trip starts at once, no screen of ours before it
+    CoverReset(); CHECK(SaveNow() == 1); SvAge(2000); e = g_entries; CHECK(T->travel(&r) == 1); Tk(); CHECK(g_entries == e + 1 && g_lsOns == 1 && !g_lsOffs);
+    // the empty scroll arena
+    CoverReset(); TpAttach(0); a = g_reqs; CHECK(Pick(4) == 1); Tk(); CHECK(g_ls && !strcmp(g_lsT, "Loading Picture Scroll") && g_reqs == a); strcpy(s, g_lsS); Pass(3000); CHECK(g_reqs == a + 1 && g_ls && !g_lsOffs && !g_sc_up && g_ts.active && !strcmp(s, g_lsS));
+    TsEnd("test"); CHECK(!g_ls); Taken(); SgForget(); g_sa_st = SA_OFF; g_sh_armed = 0; g_sh_home = 0; g_sg_map.active = 0;
+    p_osdLoad = 0; g_cfg_entry_ls = ls; g_el.on = 0; Attach(); Reset();
+}
+// ---- the game's own save job (trips_save_job.h): its end is the end, not a second without a write
+static uint64_t g_jm[8]; static uint8_t g_jj[0x80];
+static void JobOn(int on) { memset(g_jm, 0, sizeof g_jm); memset(g_jj, 0, sizeof g_jj); g_jm[0] = (uint64_t)(uintptr_t)g_jj; g_jm[3] = g_jm[4] = 0x1000; *(uint64_t*)(B + 0x47F0000) = on ? (uint64_t)(uintptr_t)g_jm : 0; memset(&g_sj, 0, sizeof g_sj); if (on) { g_sj.mgr = 0x47F0000; g_sj.busy = 0x3C; } }
+static void Job(void) {
+    N3TripReq r = Rq(BOSS, 0, N3TRIP_BOSS_RUSH); int a, e;
+#define JOB(on) (g_jj[0x3C] = (uint8_t)(on))
+#define ASKED() do { CHECK(g_autos == a + 1); JOB(1); } while (0)
+    // nothing runs: asked at once. Written, but the job goes on (the backups): not begun. Over: begun with the next tick
+    Attach(); Reset(); JobOn(1); g_autoMode = 1; a = g_autos; e = g_entries; CHECK(T->travel(&r) == 1); Tk(); ASKED(); Pass(500); CHECK(SaveNow() == 1); Pass(3000); CHECK(g_entries == e && T->saves_state() == N3SAVES_ST_SAVING); JOB(0); Tk(); CHECK(g_entries == e + 1 && T->saves_state() == N3SAVES_ST_HELD && Lock());
+    // over, but a writer of ours still counts as at work: not begun
+    Reset(); g_autoMode = 1; a = g_autos; e = g_entries; CHECK(T->travel(&r) == 1); Tk(); ASKED(); CHECK(SaveNow() == 1); JOB(0); g_sw_w.busy = 1; Pass(1000); CHECK(g_entries == e); g_sw_w.busy = 0; Tk(); CHECK(g_entries == e + 1);
+    // an older save waits or runs: ours is asked for behind it, and that one does not count as ours
+    for (int k = 0; k < 2; ++k) { Reset(); g_autoMode = 1; a = g_autos; e = g_entries; if (k) g_jm[4] = 0x1008; else JOB(1); CHECK(T->travel(&r) == 1); Pass(1000); CHECK(g_autos == a); CHECK(SaveNow() == 1); Pass(500); CHECK(g_autos == a && g_entries == e); g_jm[4] = 0x1000; JOB(0); Tk(); ASKED(); Pass(2000); CHECK(g_entries == e); CHECK(SaveNow() == 1); JOB(0); Tk(); CHECK(g_entries == e + 1); }
+    // the job ends and nothing was written, or the write failed: asked again, three times, then refused
+    for (int k = 0; k < 2; ++k) { Reset(); g_autoMode = 1; g_saveErr = k ? 5 : 0; a = g_autos; e = g_entries; CHECK(T->travel(&r) == 1); Tk(); if (k) SaveNow(); Pass(3500); CHECK(g_autos == a + 1); Pass(12000); CHECK(g_autos == a + 3 && g_entries == e && strstr(Why(), "could not save your progress first") && T->saves_state() == N3SAVES_ST_NONE); g_saveErr = 0; }
+    // a job that never ends while nobody writes, or one that cannot be read: the second without a write decides, as before
+    Reset(); g_autoMode = 1; a = g_autos; e = g_entries; CHECK(T->travel(&r) == 1); Tk(); ASKED(); CHECK(SaveNow() == 1); Pass(4000); CHECK(g_entries == e); Pass(1500); CHECK(g_entries == e + 1);
+    for (int k = 0; k < 2; ++k) { JobOn(1); Reset(); g_autoMode = 1; if (k) g_jm[0] = 8; else *(uint64_t*)(B + 0x47F0000) = 0; a = g_autos; e = g_entries; CHECK(T->travel(&r) == 1); Pass(500); CHECK(g_autos == a); Pass(750); CHECK(g_autos == a + 1); CHECK(SaveNow() == 1); Pass(500); CHECK(g_entries == e); Pass(1000); CHECK(g_entries == e + 1); }
+    // saved seconds ago, but another save is under way: that one first
+    JobOn(1); Reset(); CHECK(SaveNow() == 1); SvAge(2000); JOB(1); e = g_entries; CHECK(T->travel(&r) == 1); Pass(500); CHECK(g_entries == e); a = g_autos; JOB(0); Tk(); Tk(); CHECK(g_autos == a + 1 && g_entries == e + 1);
+    // home again: the save there goes by it as well
+    JobOn(1); Reset(); g_autoMode = 1; CHECK(T->travel(&r) == 1); Tk(); SaveNow(); Tk(); CHECK(T->saves_state() == N3SAVES_ST_HELD); a = g_autos; SvOver(1, "test"); Tk(); ASKED(); CHECK(SaveNow() == 1); Pass(1500); CHECK(T->saves_state() == N3SAVES_ST_HOME); JOB(0); Tk(); CHECK(T->saves_state() == N3SAVES_ST_NONE);
+    JobOn(0); g_autoMode = 0; Reset();
 }
 static void AtHome(void) {  // what belongs into the save at home
     Attach(); Reset(); int a = g_autos; Off(0); Where(BOSS, W_TRIP, 0); Pass(1000); g_rf_ask.on = 1; g_gd_net.due = 1; Where(HOME, W_HOME, 0); Pass(8000); CHECK(g_autos == a + 1 && T->saves_state() == N3SAVES_ST_HOME && SaveNow() == 1);
@@ -204,7 +270,7 @@ int main(void) {
         uint8_t* u = (uint8_t*)(B + UNKNOWN); uint8_t* const at = SiteFn(B + 0x5B6F37); *u = 0xE8; Rel(u + 1, B + WRITER); Attach(); Reset();
         for (int k = 0; k < 3; ++k) { N3TripReq r = Rq(BOSS, k == 2 ? 0 : N3TRIP_F_NATIVE_ONLY, k ? N3TRIP_BOSS_RUSH : N3TRIP_TRAINING); CHECK(!(k == 2 ? T->travel(&r) : T->fight_now(&r)) && strstr(Why(), "save backups cannot be protected")); }
         CHECK(T->saves_hold("ComboTrials", 1) == N3SAVES_NO && strstr(Why(), "cannot be protected")); T->saves_hold("ComboTrials", 0); Pass(3000); CHECK(!g_reqs && !g_autos && SiteFn(B + 0x5B6F37) == at); memset(u, 0, 5); }
-    Trips(); Refused2(); AtHome(); Inside(); Trial(); StartPoint();
+    Trips(); Refused2(); AtHome(); Inside(); Trial(); StartPoint(); Cover(); Job();
     printf("%s trips_saves_test: %d checks, %d failed\n", g_f ? "FAIL" : "PASS", g_n, g_f);
     fflush(stdout); TerminateProcess(GetCurrentProcess(), g_f != 0); return 0;
 }

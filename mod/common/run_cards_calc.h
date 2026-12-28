@@ -136,7 +136,7 @@ inline PickFx PickSum(const PickRun& p, int fight) {
 // ---- the boss's side: on top of the difficulty (bossrush_difficulty_calc.h), through the same config the Combat tool already takes ----
 inline void PickOnBoss(N3RushCfg& c, const PickFx& f) {
     c.basePct += f.bossSpeed;
-    if (f.bossKi) c.kiPct = (c.kiPct > 100 ? c.kiPct : 100) * (100 + f.bossKi) / 100;  // of the difficulty's Ki, 300 % at the most (N3RushSanitize)
+    if (f.bossKi) c.kiPct = (c.kiPct > 100 ? c.kiPct : 100) * (100 + f.bossKi) / 100;  // of the difficulty's Ki, 400 % at the most (N3RushSanitize)
     if (f.taken > 100 && !f.b.rooms) c.dmgPct = c.dmgPct * f.taken / 100;  // less than 100 is done before the game decides whether the hit kills (run_cards_game.h)
     if (f.bossTaken < 100) { c.recoveryPct = c.recoveryPct * f.bossTaken / 100; if (c.recoveryPct < 30) c.recoveryPct = 30;
         if (c.chancePct > 0) c.chancePct += (100 - f.bossTaken) * 3 / 5; }  // and the openings are shorter, never under 0.85 s (tools/combat/rush_beat.h N3BeatOpenMs)

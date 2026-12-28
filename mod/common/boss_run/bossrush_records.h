@@ -104,10 +104,13 @@ std::string RushRecSelKey() {
     return k;
 }
 
+bool BossCantDie() { return N3_SVC_HAS(g_bosses, N3BossesApi, rule) && g_bosses->rule(N3_BR_BOSS_INF) > 0; }  // Fight options: Boss infinite health
+
 // ---- following a run ----
 uint32_t RushAssistsNow() {  // the assists on now (brush::AssistMask)
     brush::AssistIn a;
     a.cantDie = CantDieGet();
+    a.bossInf = N3_SVC_HAS(g_bosses, N3BossesApi, rule) ? g_bosses->rule(N3_BR_BOSS_INF) : -1;  // a Fight option: the Bosses tool's
     if (PstAvailable()) {
         a.infKi = PstGet(kPsInfKi); a.infNin = PstGet(kPsInfNin); a.infSoul = PstGet(kPsInfSoul);
         a.dmgDealtPct = PstGet(kPsDmgDealt); a.kiDealtPct = PstGet(kPsKiDealt); a.dmgTakenPct = PstGet(kPsDmgTaken);

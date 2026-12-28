@@ -21,6 +21,7 @@ namespace Shrine {
         public string SubPackId;
         public string SubPackName;
         public string Card;  // Card= of its manifest; ModsPage shows the mods of one card as one line
+        public int PageOrder = int.MaxValue;  // Order= of its first [Row] Type=page in manifest.ini (keeps Mod Forge in sync with in-game menu order)
         public bool LiveSwitch;  // LiveToggle=1: its switch works while the game runs
         public bool Enabled;
         public bool Conflict;
@@ -167,6 +168,13 @@ namespace Shrine {
                 && ("Nioh3" + r[0]).Equals(Path.GetFileNameWithoutExtension(dll), StringComparison.OrdinalIgnoreCase));
         }
 
+        // The heading in a pack, by the name it has now; null = none, also where the pack itself is called so.
+        static string GroupIn(string pack, string group) {
+            if (string.IsNullOrEmpty(group)) return null;
+            string now = ModGroups.Current.Now(group);
+            return now.Equals(pack, StringComparison.OrdinalIgnoreCase) ? null : now;
+        }
+
         // Display name of a module folder (EngineFix -> "Nioh 3 Engine Fix"), or null.
         public static string BuiltInModuleName(string key) {
             var m = ModCatalog.Find(key);
@@ -176,23 +184,12 @@ namespace Shrine {
         public const string OutfitPack = "Modded Outfits";
         internal static string PackSlug(string name) {
             if (string.IsNullOrWhiteSpace(name)) return "";
-            string clean = name.Trim();
-            if (clean.Equals("Nioh 3 Engine Fix", StringComparison.OrdinalIgnoreCase)) return "pack:engine-fix";
-            if (clean.Equals("Engine Fix Side Mods", StringComparison.OrdinalIgnoreCase)) return "pack:side-mods";
-            string s = Regex.Replace(clean.ToLowerInvariant(), @"[^a-z0-9]+", "-").Trim('-');
-            return string.IsNullOrEmpty(s) ? "pack" : ("pack:" + s);
+            var ours = OwnPacks.FirstOrDefault(p => p.Text("name").Equals(name.Trim(), StringComparison.OrdinalIgnoreCase));
+            return ours != null ? ours.Text("id") : ModGroups.Slug("pack", name);
         }
-
-        static string SubPackSlug(string name) {
-            if (string.IsNullOrWhiteSpace(name)) return "";
-            string clean = name.Trim();
-            if (clean.Equals("QoL & Visuals", StringComparison.OrdinalIgnoreCase)) return "subpack:qol";
-            if (clean.Equals("HUD & Meters", StringComparison.OrdinalIgnoreCase)) return "subpack:hud";
-            if (clean.Equals("Combat & Gameplay", StringComparison.OrdinalIgnoreCase)
-                || clean.Equals("Combat & Practice", StringComparison.OrdinalIgnoreCase)) return "subpack:combat";  // old name (pre-2.0.24 manifests)
-            string s = Regex.Replace(clean.ToLowerInvariant(), @"[^a-z0-9]+", "-").Trim('-');
-            return string.IsNullOrEmpty(s) ? "subpack" : ("subpack:" + s);
-        }
+        static readonly SettingsCatalog.Block[] OwnPacks = ForgeNames.Rows("packs");
+        // What Mod Forge itself says about a pack of ours (its icon, a line of help), by its id; null = not one of them.
+        internal static SettingsCatalog.Block OwnPack(string id) { return OwnPacks.FirstOrDefault(p => p.Text("id") == id); }
 
         sealed class ManifestFeatureDef {
             public string Id;
@@ -234,6 +231,10 @@ namespace Shrine {
             // keys / blocks this version does not know ("line 7: unknown [Mod] key FutureKey"): skipped, logged, never fatal
             public readonly List<string> Ignored = new List<string>();
             public readonly List<ManifestFeatureDef> Features = new List<ManifestFeatureDef>();
+            public readonly ModGroups.Says Groups = new ModGroups.Says();  // the headings it has a place or another name for, its share codes
+            public readonly List<string> ResetKeeps = new List<string>();  // ResetKeeps=: Section.Key pairs kept on reset
+            public string PageCategory;  // the heading of its first page in the menu ([Row] Type=page): its own while it says no Category=
+            public int? PageOrder;       // Order= of its first page in the menu ([Row] Type=page)
             public string Tab;       // the title of its tab in the mod menu
             public bool GameSkips;   // the loader and the menu refuse this manifest: nothing of it counts in the game
             public readonly List<ManifestHotkey> Hotkeys = new List<ManifestHotkey>();
@@ -268,9 +269,10 @@ namespace Shrine {
         static readonly HashSet<string> KnownModKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
             "Name", "Version", "Dll", "DisplayName", "Description", "Tab", "Ini", "IniIn", "Internal", "Category", "Card", "Pack", "SubPack", "Tool", "Uses", "Requires", "Combo",
             "Order", "LiveToggle", "LoadWhenOff", "LoadFirst", "BeforeGame", "Tell", "TellWhen", "Overlay", "DefaultOn", "ReportArea", "IniPollMs", "ProfileGroup",
-            "Log", "LogIn", "ReportFile", "ReportLogLines", "ReportIni", "SettingsHeading" };
+            "Log", "LogIn", "ReportFile", "ReportLogLines", "ReportIni", "SettingsHeading", "Groups", "TextGroups", "OldGroups", "OldTabs", "HudParts", "Codes", "ShowsOnly", "ConfigGroups", "ResetKeeps" };
         static readonly HashSet<string> KnownRowKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
-            "Type", "Label", "Section", "Key", "Default", "Min", "Max", "Step", "Items", "Hue", "Sets", "ForCombo", "When", "Help", "OffWhile" };
+            "Type", "Label", "Section", "Key", "Default", "Min", "Max", "Step", "Items", "Hue", "Sets", "ForCombo", "When", "Help", "OffWhile",
+            "Short", "Note", "Category", "Order", "Fold", "In", "Always", "Else", "Session", "Home" };
         static readonly HashSet<string> KnownFeatureKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
             "Id", "DisplayName", "Description", "Category", "Pack", "SubPack", "Section", "Key", "Default", "OnValue", "OffValue", "Live", "Ini", "IniIn" };
         static readonly HashSet<string> KnownHotkeyKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
@@ -288,6 +290,9 @@ namespace Shrine {
                 string text = DecodeIniBytes(File.ReadAllBytes(path), out enc);
                 int secKind = 0; // 1 = Mod, 2 = Feature, 3 = Row (keys checked only), 4 = Hotkey
                 int modBlocks = 0;
+                bool rowIsPage = false;
+                string rowCategory = null;
+                int? rowOrder = null;
                 bool badIni = false;
                 var hotkeys = new List<KeyValuePair<int, Dictionary<string, string>>>();  // line, what the block says
                 ManifestFeatureDef curFeat = null;
@@ -309,7 +314,10 @@ namespace Shrine {
                                 curFeat = new ManifestFeatureDef();
                                 info.Features.Add(curFeat);
                             } else if (sec.Equals("Row", StringComparison.OrdinalIgnoreCase)) {
-                                secKind = 3;  // menu rows: the in-game menu reads them, Mod Forge only checks the keys
+                                secKind = 3;  // menu rows: the in-game menu reads them; Mod Forge checks the keys and takes a page's heading
+                                rowIsPage = false;
+                                rowCategory = null;
+                                rowOrder = null;
                                 curFeat = null;
                             } else if (sec.Equals("Hotkey", StringComparison.OrdinalIgnoreCase)) {
                                 secKind = 4;  // the shortcuts the mod reads (ManifestHotkeys.cs). The game takes no other spelling, and no more than so many
@@ -331,6 +339,16 @@ namespace Shrine {
                     if (known != null && !known.Contains(k) && info.Ignored.Count < 16)
                         info.Ignored.Add("line " + lineNo + ": unknown [" + (secKind == 1 ? "Mod" : secKind == 2 ? "Feature" : secKind == 3 ? "Row" : "Hotkey") + "] key " + k);
                     if (secKind == 4) hotkeys[hotkeys.Count - 1].Value[k] = new string(v.Select(c => c < ' ' ? ' ' : c).ToArray());
+                    if (secKind == 3) {
+                        if (k.Equals("Type", StringComparison.OrdinalIgnoreCase)) rowIsPage = v.Equals("page", StringComparison.OrdinalIgnoreCase);
+                        else if (k.Equals("Category", StringComparison.OrdinalIgnoreCase)) rowCategory = CleanDisplayName(v);
+                        else if (k.Equals("Order", StringComparison.OrdinalIgnoreCase)) {
+                            int n;
+                            if (int.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out n) && n < 10000) rowOrder = n;
+                        }
+                        if (rowIsPage && info.PageCategory == null) info.PageCategory = rowCategory;
+                        if (rowIsPage && info.PageOrder == null && rowOrder != null) info.PageOrder = rowOrder;
+                    }
                     if (secKind == 1) {
                         if (k.Equals("Name", StringComparison.OrdinalIgnoreCase) && IsValidModuleKey(v))
                             info.Name = v;
@@ -352,6 +370,15 @@ namespace Shrine {
                             info.PackHint = CleanDisplayName(v);
                         else if (k.Equals("Category", StringComparison.OrdinalIgnoreCase) || k.Equals("SubPack", StringComparison.OrdinalIgnoreCase))
                             info.Category = CleanDisplayName(v);
+                        else if (k.Equals("Groups", StringComparison.OrdinalIgnoreCase)) info.Groups.Groups.Add(v);
+                        else if (k.Equals("OldGroups", StringComparison.OrdinalIgnoreCase)) info.Groups.OldGroups.Add(v);
+                        else if (k.Equals("Codes", StringComparison.OrdinalIgnoreCase)) info.Groups.Codes.Add(v);
+                        else if (k.Equals("ResetKeeps", StringComparison.OrdinalIgnoreCase)) {
+                            foreach (string rk in v.Split(',')) {
+                                string t = rk.Trim();
+                                if (t.IndexOf('.') > 0 && t.IndexOf('.') < t.Length - 1) info.ResetKeeps.Add(t);
+                            }
+                        }
                         else if (k.Equals("Card", StringComparison.OrdinalIgnoreCase)) {
                             if (v.Length > 0 && v.Length <= 32 && v.All(c => c >= ' ' && c <= '~')) info.Card = v;
                         } else if (k.Equals("Internal", StringComparison.OrdinalIgnoreCase))
@@ -425,6 +452,7 @@ namespace Shrine {
                 }
             } catch (IOException) { }
             catch (UnauthorizedAccessException) { }
+            info.Category = info.Category ?? info.PageCategory;
             info.Features.RemoveAll(f => string.IsNullOrEmpty(f.Id) || string.IsNullOrEmpty(f.Section) || string.IsNullOrEmpty(f.Key));
             return info;
         }
@@ -492,7 +520,7 @@ namespace Shrine {
         // pack, a place in the list, a nickname, an icon) still counts. null: this is not such a switch.
         internal static string BeforeMove(string name) {
             string[] part = (name ?? "").Split('/');
-            return part.Length == 3 && part[0] == "Feature" && !part[1].Equals("EngineFix", StringComparison.OrdinalIgnoreCase) ? "Feature/EngineFix/" + part[2] : null;
+            return part.Length == 3 && part[0] == "Feature" && !ForgeNames.Main.Is(part[1]) ? "Feature/" + ForgeNames.Main.Name + "/" + part[2] : null;
         }
 
         Dictionary<string, string> ReadCustomPackMap() {
@@ -926,6 +954,12 @@ namespace Shrine {
                 }
             }
             if (layout2) {
+                var activeManifests = Manifests(Root, new[] { ToolsDir }.Concat(ModuleDirs)).Where(m => !IsRetired(m.Item3.Name, m.Item4)).ToList();
+                ModGroups.SetInstalled(activeManifests.Select(m => m.Item3.Groups));  // the tools first, as in the game
+                SettingsCatalog.SetInstalledKeeps(activeManifests.SelectMany(m => {
+                    string stem = Path.GetFileNameWithoutExtension(m.Item4 ?? "");
+                    return m.Item3.ResetKeeps.Select(rk => new KeyValuePair<string, string>(stem, rk));
+                }));
                 var iniMods = ReadEngineIniMods();
                 var seenKeys = new Dictionary<string, Mod>(StringComparer.OrdinalIgnoreCase);
                 var installed = new List<ModInfo>();
@@ -952,7 +986,7 @@ namespace Shrine {
                         if (mf.IsInternal || (tool && mf.Features.Count == 0) || IsRetired(key, dllPath)) continue;
                         // Hide stale unmanifested legacy UI/Menu DLLs (the in-game mod menu is a built-in engine feature, not a standalone mod card).
                         if (group.Equals("UI", StringComparison.OrdinalIgnoreCase)
-                            && key.Equals("Menu", StringComparison.OrdinalIgnoreCase)
+                            && ForgeNames.Menu.Is(key)
                             && string.IsNullOrEmpty(mf.DisplayName)) continue;
                         string relDll = group + "/" + folder + "/" + Path.GetFileName(dllPath);
                         Mod existing;
@@ -990,7 +1024,8 @@ namespace Shrine {
                             packName = ModCatalog.DefaultPackOf(key) ?? mf.PackHint ?? (tool ? mDisplay ?? key : null);  // a tool is a group of its own switches
                             if (!string.IsNullOrEmpty(packName)) packId = PackSlug(packName);
                             subPackName = mf.Category ?? (known != null && known.Category != "" ? known.Category : null);
-                            if (!string.IsNullOrEmpty(subPackName)) subPackId = SubPackSlug(subPackName);
+                            subPackName = GroupIn(packName, subPackName);
+                            if (subPackName != null) subPackId = ModGroups.Current.IdOf(subPackName);
                         }
                         var mod = new Mod {
                             Name = modName,
@@ -1004,6 +1039,7 @@ namespace Shrine {
                             SubPackName = subPackName,
                             Enabled = enabled,
                             Card = tool ? null : mf.Card,
+                            PageOrder = mf.PageOrder ?? int.MaxValue,
                             LiveSwitch = mf.LiveToggle,
                             OptIn = !defaultOn,
                             Requires = ModDeps.RequiresFor(key, mf.Exists, mf.Requires),
@@ -1045,8 +1081,8 @@ namespace Shrine {
                                 } else {
                                     fPackName = ModCatalog.DefaultPackOf(key + "/" + feat.Id) ?? feat.PackHint ?? packName;
                                     fPackId = !string.IsNullOrEmpty(fPackName) ? PackSlug(fPackName) : null;
-                                    fSubPackName = feat.Category ?? subPackName;
-                                    fSubPackId = !string.IsNullOrEmpty(fSubPackName) ? SubPackSlug(fSubPackName) : null;
+                                    fSubPackName = feat.Category != null ? GroupIn(fPackName, feat.Category) : subPackName;
+                                    fSubPackId = fSubPackName != null ? ModGroups.Current.IdOf(fSubPackName) : null;
                                 }
                                 mods[fName] = new Mod {
                                     Name = fName,
@@ -1373,14 +1409,9 @@ namespace Shrine {
             if (mod == null || string.IsNullOrEmpty(mod.Name) || mod.IsModule || HasModulePrefix(mod.Name)) return null;
             try {
                 if (mod.IsOverlay) {
-                    if (string.Equals(mod.DisplayName, "ReShade", StringComparison.OrdinalIgnoreCase)) {
-                        string rs = EngineLayout.At(Root, "ReShade.ini");
-                        if (File.Exists(rs) && !IsLink(rs)) return rs;
-                    } else if (string.Equals(mod.DisplayName, "OptiScaler", StringComparison.OrdinalIgnoreCase)) {
-                        string op = EngineLayout.At(Root, "OptiScaler.ini");
-                        if (File.Exists(op) && !IsLink(op)) return op;
-                    }
-                    return null;
+                    string tool = ForgeNames.Texts("graphicsInis").FirstOrDefault(t => t.Equals(mod.DisplayName, StringComparison.OrdinalIgnoreCase));
+                    string its = tool != null ? EngineLayout.At(Root, tool + ".ini") : null;
+                    return its != null && File.Exists(its) && !IsLink(its) ? its : null;
                 }
                 if (mod.Name.StartsWith(PluginPrefix, StringComparison.OrdinalIgnoreCase)) {
                     string rel = mod.Name.Substring(PluginPrefix.Length);
@@ -1414,9 +1445,10 @@ namespace Shrine {
                 string curSection = "";
                 bool sawEnabledKey = false;
                 bool enabledAtStart = false;
-                bool sawCancelSection = false;
+                bool sawItsSection = false;
                 string targetSection = null;
-                int hotkeyVk = 118; // F7 default for cancel.ini
+                var known = ForgeNames.Part("startsOff");  // a mod whose ini starts it off without saying so
+                int hotkeyVk = known.Number("vk");
                 bool sawHotkey = false;
 
                 foreach (string raw in lines) {
@@ -1426,8 +1458,8 @@ namespace Shrine {
                     string inner = commented ? s.TrimStart(';', '#', ' ', '\t') : s;
                     if (!commented && inner.StartsWith("[") && inner.EndsWith("]")) {
                         curSection = inner.Substring(1, inner.Length - 2).Trim();
-                        if (curSection.Equals("cancel", StringComparison.OrdinalIgnoreCase))
-                            sawCancelSection = true;
+                        if (curSection.Equals(known.Text("section"), StringComparison.OrdinalIgnoreCase))
+                            sawItsSection = true;
                         continue;
                     }
                     int eq = inner.IndexOf('=');
@@ -1458,17 +1490,17 @@ namespace Shrine {
                     }
                 }
 
-                bool isCancelIni = Path.GetFileName(iniPath).Equals("cancel.ini", StringComparison.OrdinalIgnoreCase);
-                if (!sawEnabledKey && !(isCancelIni && sawCancelSection)) return null;
+                bool isItsIni = Path.GetFileName(iniPath).Equals(known.Text("ini"), StringComparison.OrdinalIgnoreCase);
+                if (!sawEnabledKey && !(isItsIni && sawItsSection)) return null;
                 if (enabledAtStart) return null;
-                // cancel.ini auto-arms when hotkey_vk=0
-                if (sawCancelSection && hotkeyVk == 0) return null;
+                // it is on from the start when hotkey_vk=0
+                if (sawItsSection && hotkeyVk == 0) return null;
 
                 string hkLabel = hotkeyVk > 0 ? KeyMap.VkToDisplay(hotkeyVk) : "its hotkey";
                 return new DisarmedAtStartInfo {
                     IniPath = iniPath,
                     IniName = Path.GetFileName(iniPath),
-                    Section = string.IsNullOrEmpty(targetSection) ? (sawCancelSection ? "cancel" : "") : targetSection,
+                    Section = string.IsNullOrEmpty(targetSection) ? (sawItsSection ? known.Text("section") : "") : targetSection,
                     HotkeyLabel = hkLabel
                 };
             } catch {
@@ -1659,6 +1691,8 @@ namespace Shrine {
             finally { if (owned != null) DeleteCreated(owned); }
         }
 
+        static readonly string SkillAsi = ForgeNames.SkillMod.Stem + ".asi";
+        static readonly string NoSkillDrop = ForgeNames.Say("noSkillDrop");
         public string ImportSkillPack(string path) { return ImportSkillPack(path, new List<string>()); }
 
         // Fresh install or update. Every file of the drop is mirrored next to Nioh3.exe (README, Nioh3SkillMod\scripts\ng3 ...,
@@ -1669,38 +1703,38 @@ namespace Shrine {
             string owned = null;
             string pack = SkillRoot(path, out owned);
             try {
-            if (pack == null) throw new IOException("That folder is not the Skill Mod loader drop.");
-            string asi = Path.Combine(pack, "Nioh3SkillMod.asi");
+            if (pack == null) throw new IOException(NoSkillDrop);
+            string asi = Path.Combine(pack, SkillAsi);
             string loader = Path.Combine(pack, "dinput8.dll");
             if (!File.Exists(asi) || !File.Exists(loader))
-                throw new IOException("That folder is not the Skill Mod loader drop.");
+                throw new IOException(NoSkillDrop);
             if (new FileInfo(loader).Length > MaxBytes || new FileInfo(asi).Length > MaxBytes)
                 throw new IOException("Choose a mod between 1 byte and 256 MB.");
             byte[] loaderBytes = File.ReadAllBytes(loader);
             if (!IsUltimateLoader(loaderBytes))
-                throw new IOException("That folder is not the Skill Mod loader drop.");
+                throw new IOException(NoSkillDrop);
             string outside = Path.GetFullPath(pack);
             string rootPrefix = Root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
             if (outside.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase)
                 || rootPrefix.StartsWith(outside.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
                 throw new IOException("Drop the mod from outside the game folder.");
-            bool hadSkill = File.Exists(EngineLayout.At(Root, "Nioh3SkillMod.asi")) || File.Exists(EngineLayout.At(Root, "Nioh3SkillMod.asi" + Parked));
-            bool wasOn = File.Exists(EngineLayout.At(Root, "Nioh3SkillMod.asi"));
+            bool hadSkill = File.Exists(EngineLayout.At(Root, SkillAsi)) || File.Exists(EngineLayout.At(Root, SkillAsi + Parked));
+            bool wasOn = File.Exists(EngineLayout.At(Root, SkillAsi));
             string loaderName = LoaderDestination();   // null = an ASI loader is already there and is kept
             var addedSwitchable = new List<string>();
-            string mirrored = Mirror(pack, ListFiles(pack), "", "Nioh3SkillMod", soft, addedSwitchable);
+            string mirrored = Mirror(pack, ListFiles(pack), "", ForgeNames.SkillMod.Name, soft, addedSwitchable);
             if (hadSkill) {
-                return "Nioh3SkillMod updated in place (still " + (wasOn ? "on" : "off") + "). " + mirrored
+                return ForgeNames.SkillMod.Name + " updated in place (still " + (wasOn ? "on" : "off") + "). " + mirrored
                     + (loaderName == null ? " Kept your ASI loader." : " The loader is " + loaderName + ".");
             }
             if (loaderName == null) {
                 var keptLoaders = ModCompat.ScanUalLoaders(Root);
-                return "Nioh3SkillMod brought in, off until you turn it on. Kept the ASI loader already named "
+                return ForgeNames.SkillMod.Name + " brought in, off until you turn it on. Kept the ASI loader already named "
                     + (keptLoaders.Count > 0 ? keptLoaders[0] : "dinput8.dll") + ".";
             }
             if (string.Equals(loaderName, "dinput8.dll", StringComparison.OrdinalIgnoreCase))
-                return "Nioh3SkillMod brought in, off until you turn it on. The loader is dinput8.dll.";
-            return "Nioh3SkillMod brought in, off until you turn it on. The loader is " + loaderName + ". The existing dinput8.dll was kept.";
+                return ForgeNames.SkillMod.Name + " brought in, off until you turn it on. The loader is dinput8.dll.";
+            return ForgeNames.SkillMod.Name + " brought in, off until you turn it on. The loader is " + loaderName + ". The existing dinput8.dll was kept.";
             } finally { if (owned != null) DeleteCreated(owned); }
         }
 
@@ -2180,12 +2214,8 @@ namespace Shrine {
         public static string DeriveStandaloneProxyAsiName(string root, byte[] dllBytes) {
             string stem = null;
             if (!string.IsNullOrEmpty(root) && Directory.Exists(root)) {
-                if (File.Exists(EngineLayout.At(root, "cancel.ini"))
-                    || (dllBytes != null && (IndexOf(dllBytes, Ascii("cancel.ini")) >= 0 || IndexOf(dllBytes, Ascii("CANCEL-MOD")) >= 0 || IndexOf(dllBytes, Ascii("cancel_mod")) >= 0)))
-                    stem = "cancel";
-                else if (File.Exists(EngineLayout.At(root, "nioh3fps.ini"))
-                    || (dllBytes != null && IndexOf(dllBytes, Ascii("nioh3fps")) >= 0))
-                    stem = "nioh3fps";
+                stem = ForgeNames.Rows("standaloneProxies").Where(p => File.Exists(EngineLayout.At(root, p.Text("ini")))
+                    || (dllBytes != null && p.Texts("says").Any(w => IndexOf(dllBytes, Ascii(w)) >= 0))).Select(p => p.Text("stem")).FirstOrDefault();
             }
             if (string.IsNullOrEmpty(stem)) stem = "dinput8Proxy";
 
@@ -2244,7 +2274,7 @@ namespace Shrine {
         }
 
         static bool FolderHasLoader(string path) {
-            string asi = Path.Combine(path, "Nioh3SkillMod.asi");
+            string asi = Path.Combine(path, SkillAsi);
             string dll = Path.Combine(path, "dinput8.dll");
             if (!File.Exists(asi) || !File.Exists(dll) || IsLink(asi) || IsLink(dll)) return false;
             return IsUltimateLoader(File.ReadAllBytes(dll));

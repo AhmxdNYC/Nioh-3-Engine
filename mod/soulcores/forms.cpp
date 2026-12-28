@@ -10,6 +10,8 @@
 #include "form_tab_chord.h"  // GH #332
 #include "../soul_cores/form_core_equipment.h"
 #include "seal_data_hits.h"
+#include "second_press.h"
+#include "sc_menu.h"  // ScGlowPut
 #include "steer_wall.h"  // TASK #141407
 #include "speed_site.h"
 #include "../shared/soul_camera_vertical.h"
@@ -112,6 +114,20 @@ bool LooksLikeRet(uint64_t v) {  // v is in the image and the bytes before it ar
            || (b[1] == 0xFF && (b[2] == 0x15 || (b[2] & 0xF8) == 0x90));  // call [rip+d32] / [reg+d32]
 }
 
+// forms_second_press.inc, asked by the files before it. All of it says "no" while [SecondPress] On = 0 (the default) and no yokai is out alone.
+std::atomic<bool> g_spOn{false};
+std::atomic<uint64_t> g_spRel{0}, g_spRelReq{0};  // the yokai the player jumped out of; the same, asked for at the press
+std::atomic<uint64_t> g_spRateWho{0};  // the actor whose way to the last hit is slowed now, and its speed (1 = its own)
+std::atomic<float> g_spRate{1.f};
+std::atomic<int> g_spTestHeld{0};  // the check over all cores: a d-pad press of its own (1 left)
+std::atomic<int> g_spPadBits{0}, g_spDmgPct{0};
+std::atomic<ULONGLONG> g_spPadSeen{0}, g_spPadT0{0}, g_spDmgUntil{0};
+bool SpPress(int held, double now);
+bool SpTakeRelease(uint64_t seal);
+void SpAloneTick(double now);
+void SpTick(double now);
+void SpCapBody(uint64_t chr);
+void SpPadHold(WORD* buttons);
 #include "forms_probes.inc"
 #include "forms_formkey.inc"
 #include "forms_face.inc"
@@ -122,6 +138,7 @@ bool LooksLikeRet(uint64_t v) {  // v is in the image and the bytes before it ar
 #include "forms_hits.inc"
 #include "forms_seal_end.inc"
 #include "forms_camera.inc"
+#include "forms_second_press.inc"
 
 }  // namespace
 
@@ -243,6 +260,11 @@ extern "C" const N3SoulCoresSvc* ScServiceTable(void) {
 // ---- soul core API exports (mod/shared/soul_core_api.h). S25 / S29: were Nioh3BossRematch_SoulCore*. ----
 namespace addon {
 // TASK #136197: soul core API exports (mod/shared/soul_core_api.h).
+// soul_damage_game.h (this DLL only): the second press of a transformation core
+extern "C" int ScSecondPressKiPct(void) { return bosslog::SpKiPct(); }
+extern "C" void ScSecondPressSeen(uint64_t attacker, int before, int after) { bosslog::SpHitSeen(attacker, before, after); }
+extern "C" int ScSecondPressOn(void) { return bosslog::SpHooked(); }
+extern "C" int ScSecondPressPct(uint64_t attacker, int raw) { return bosslog::SpHitPct(attacker, raw); }
 extern "C" __declspec(dllexport) int Nioh3SoulCores_SoulCoreApiVersion(void) { return SC_API_VERSION; }  // offered to others: soul_core_api.h
 extern "C" __declspec(dllexport) int Nioh3SoulCores_SoulCoreCallCount(void) { return SC_CALL_N; }  // offered to others: soul_core_api.h
 extern "C" __declspec(dllexport) const char* Nioh3SoulCores_SoulCoreCallName(int call) { return sc_call_name(call); }  // offered to others: soul_core_api.h

@@ -263,11 +263,11 @@ static int SgTitle(void) {  // under g_sg_mx. 1 = the title, everything is off
     return 1;
 }
 static void SvTitle(void);  // trips_saves.h
-static void RnWatch(void); static void RnTestPoll(void);  // trips_run_game.h
+static void ScWatch(void); static void RnWatch(void); static void RnTestPoll(void);  // trips_run_game.h
 static DWORD WINAPI SgWatchThread(LPVOID p) {
     for (;; Sleep(250)) {
         __try { RnWatch(); RnTestPoll(); } __except (EXCEPTION_EXECUTE_HANDLER) { }
-        __try { TcTitle(); SvTitle(); } __except (EXCEPTION_EXECUTE_HANDLER) { }
+        __try { TcTitle(); SvTitle(); ScWatch(); } __except (EXCEPTION_EXECUTE_HANDLER) { }
         if (g_sa.st <= SA_WANTED && !g_sh_armed && !g_sh_home) continue;
         if (!TryAcquireSRWLockExclusive(&g_sg_mx)) continue;
         __try { SgTitle(); } __except (EXCEPTION_EXECUTE_HANDLER) { }
@@ -314,7 +314,7 @@ static void SgSaveFirst(void) {  // everything since the last save would be lost
     char why[160] = ""; uint32_t from = 0;
     if (!SgMay(why, sizeof why, &from)) { SgNo(why); return; }
     g_sh.left = 0; memset(&g_sg_title, 0, sizeof g_sg_title); SgWatchStart();
-    SwBegin(&g_sw); if (!RnHeld()) SgNote("Saving, then the Picture Scroll arena opens.");
+    SwBegin(&g_sw); if (!RnHeld() && !ScreenCan()) SgNote("Saving, then the Picture Scroll arena opens.");
 }
 static void SgStart(void);
 static void SgSaving(int paused) {

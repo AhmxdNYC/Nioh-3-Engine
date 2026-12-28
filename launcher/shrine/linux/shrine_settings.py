@@ -310,6 +310,7 @@ def look_armed(raw: str) -> bool:
 
 
 LOOSE_HEADING = "Installed Mods"
+LINUX = mod_catalog.NAMES["linux"]  # what only this app needs of our mods
 
 
 def _poll_text(ms: int) -> str:
@@ -318,24 +319,13 @@ def _poll_text(ms: int) -> str:
     return f"~{ms / 1000:g} s" if ms > 0 else ""
 
 
-# Training reads its ini once at startup, except these [Practice] keys (mod/practice/practice_stats_game.h kPstKey,
-# re-read by PstIniPoll about every second). Same list as "live" of Nioh3Training in catalog.json (the new Mod Forge reads that one).
-# 2.0.28 (tools batch B): the Frame Meter's keys live in its own Mods/FrameMeter/Nioh3FrameMeter.ini [FrameMeter] (FRAME_METER_OWN_INI,
-# re-read by the meter about every second); the Style / DPS meters' in Nioh3StyleMeter.ini / Nioh3DpsMeter.ini (their manifests' Ini=).
-TRAINING_PRACTICE_POLLED = {k.lower() for k in (
-    "PlayerInfiniteKi DamageDealtPct DamageTakenPct BossKiDrainPerSec BossSpeedPct PlayerInfiniteNinjutsu PlayerSpeedPct "
-    "KiDamageDealtPct OneHitKiBreak HoldKiBreak KiLog HoldKiBreakV2 KiFloorDepth PlayerInfiniteSoulCore "
-    "DarkRealm BossNumbers").split()}
-FRAME_METER_OWN_INI = ("Mods", "FrameMeter", "Nioh3FrameMeter.ini")
+# The settings a mod re-reads from its ini while the game runs, as it says itself in the catalog ("live": ApplyLiveNote in Settings.cs).
+_LIVE = {stem.lower(): {k.lower() for k in says.get("keys", [])} for stem, says in mod_catalog.declared("live")}
 
 
-def fm_live(stem: str, section: str) -> bool:
-    """A [FrameMeter] key of the Frame Meter's own ini: the meter re-reads it about every second."""
-    return (stem or "").lower() == "nioh3framemeter" and (section or "").lower() == "framemeter"
-
-
-def training_key_live(section: str, key: str) -> bool:
-    return (section or "").lower() == "practice" and (key or "").lower() in TRAINING_PRACTICE_POLLED
+def key_live(stem: str, section: str, key: str) -> bool:
+    keys = _LIVE.get((stem or "").lower(), ())
+    return f"{section}.{key}".lower() in keys or f"{section}.*".lower() in keys
 
 
 def read_ini(path: str) -> Dict[str, Dict[str, str]]:
@@ -545,7 +535,7 @@ def format_number(item: SettingItem, val: float) -> str:
 
 
 # The mod menu listens for the reload signal beside its own ini; the other modules re-read theirs, or read it at start only.
-RELOAD_OWNER = "menu"
+RELOAD_OWNER = mod_catalog.MENU.name.lower()
 
 # Catalog groups of the mod menu and its overlay, shown under the heading "Mod Menu"
 MENU_GROUPS = ("Overlay", "Menu")
@@ -601,20 +591,27 @@ class SettingsStore:
             return cache[low].get(sec.lower(), {}).get(key.lower(), default)
 
         cat = self._load_catalog()
-        ef_ini = self.resolve_module_ini("Nioh3EngineFix")
+        ef_ini = self.resolve_module_ini(mod_catalog.MAIN.stem)
         ef_disp = self._rel(ef_ini)
         if cat:
-            self._load_catalog_mod(cat, "Nioh3EngineFix", "Engine Fix", ef_ini, ef_disp, True, get_val)
-            cf_ini = self.resolve_module_ini("Nioh3ColorFilters")  # [Look] is Color Filters' own
+            self._load_catalog_mod(cat, mod_catalog.MAIN.stem, mod_catalog.MAIN.shown, ef_ini, ef_disp, True, get_val)
+            cf_ini = self.resolve_module_ini(LINUX["lookStem"])
             self._add_look_category(cf_ini, self._rel(cf_ini), get_val)
-            cam_ini = self.resolve_module_ini("Nioh3CamKiProbe")
+            cam_ini = self.resolve_module_ini(LINUX["cameraStem"])
             self._add_cam_category(cam_ini, self._rel(cam_ini), get_val)
             for stem, mod in cat.items():
                 for page in mod.get("pages", ()):
-                    if page["source"] not in ("Look", "CamKi"):  # these two have their own lists here
+                    if page["source"] not in LINUX["ownPages"]:  # these two have their own lists here
                         self._add_page(stem, page, get_val)
-            br_ini = self.resolve_module_ini("Nioh3BossRush")
-            self._load_catalog_mod(cat, "Nioh3BossRush", "Boss Rush", br_ini, self._rel(br_ini), False, get_val)
+            for stem, mod in cat.items():  # other mods whose pages are made from their own settings/groups rows in the catalog
+                if stem.lower() in (mod_catalog.MAIN.stem.lower(), mod_catalog.MENU.stem.lower()):
+                    continue
+                if not isinstance(mod, dict) or "settings" not in mod or "groups" not in mod:
+                    continue
+                info = mod_catalog.shipped_by_stem(stem)
+                shown = info.display_name if info and info.display_name else stem
+                ini = self.resolve_module_ini(stem)
+                self._load_catalog_mod(cat, stem, shown, ini, self._rel(ini), False, get_val)
         self._combo_rows, self._manifest_titles = [], {}
         self._load_manifests(get_val)
         self._add_combo_rows()
@@ -824,14 +821,14 @@ class SettingsStore:
                     seen_dirs.add(norm)
                     folders.append((disp, os.path.abspath(dpath)))
 
-        add_dir("Nioh 3 Skill Mod", os.path.join(self.root, "Nioh3SkillMod"))
+        add_dir(lib.SKILL.shown, os.path.join(self.root, lib.SKILL.dir))
         for fn in sorted(os.listdir(self.root), key=str.lower):
             if not fn.lower().endswith(".asi"):
                 continue
             stem = os.path.splitext(fn)[0]
-            if stem.lower().startswith("nioh3engine") or stem.lower() in ("nioh3training", "nioh3bossrematch", "nioh3camkiprobe"):
+            if stem.lower().startswith("nioh3engine") or stem.lower() in (n.lower() for n in mod_catalog.NAMES["noChartFolders"]):
                 continue
-            disp = "Nioh 3 Skill Mod" if stem.lower() == "nioh3skillmod" else humanize(stem)
+            disp = lib.SKILL.shown if stem.lower() == lib.SKILL.stem.lower() else humanize(stem)
             add_dir(disp, os.path.join(self.root, stem))
 
         for mod_name, dpath in folders:
@@ -842,12 +839,12 @@ class SettingsStore:
                 continue
             yamls = [fn for fn in entries if fn.lower().endswith((".yaml", ".yml")) and "default" not in fn.lower()]
             skill_target = skill_src = None
-            if mod_name == "Nioh 3 Skill Mod":
+            if mod_name == lib.SKILL.shown:
                 # only the settings file the mod reads now (SkillMod_<ver>.yaml / SkillMod.yaml); older ones are left alone
                 skill_target = lib.skill_mod_settings_yaml(dpath)
                 yamls = [fn for fn in yamls if not lib.is_stale_skill_mod_settings(os.path.join(dpath, fn), skill_target)]
                 if not os.path.isfile(skill_target):
-                    skill_src = lib._named(dpath, "SkillMod.default.yaml")
+                    skill_src = lib._named(dpath, lib.SKILL.settings + ".default.yaml")
                     if skill_src and (lib._is_link(skill_src) or not os.path.isfile(skill_src)):
                         skill_src = None
             # Primary config matching folder name first
@@ -882,8 +879,9 @@ class SettingsStore:
             self.categories.extend(mod_cats)
 
     def _load_training_categories(self) -> None:
-        """Audit M5: Nioh3Training.ini sections as Training categories, minus keys a manifest row already shows."""
-        ini_path = self.resolve_module_ini("Nioh3Training")
+        """Audit M5: the sections of one mod's ini as categories of their own (rules.json "sections"), minus keys a manifest row already shows."""
+        own = mod_catalog.SECTIONS
+        ini_path = self.resolve_module_ini(own.stem)
         if not os.path.isfile(ini_path) or lib._is_link(ini_path):
             return
         try:
@@ -928,13 +926,13 @@ class SettingsStore:
                 help_txt = help_txt[:217].rstrip() + "..."
             low_v = val.lower()
             kind = "toggle" if low_v in ("0", "1") else "text"  # same controls as the other generic inis
-            live = training_key_live(sec, k)
+            live = key_live(own.stem, sec, k)
             cat = by_sec.get(sec.lower())
             if cat is None:
-                cat = SettingCategory(f"Training:{sec or 'General'}", sec or "General", "Training", ini_path, disp, False)
+                cat = SettingCategory(f"{own.name}:{sec or 'General'}", sec or "General", own.shown, ini_path, disp, False)
                 by_sec[sec.lower()] = cat
             item = SettingItem(
-                id=f"Training:{sec}.{k}", source="Nioh3Training", ini_path=ini_path, ini_display=disp,
+                id=f"{own.name}:{sec}.{k}", source=own.stem, ini_path=ini_path, ini_display=disp,
                 section=sec, key=k, label=k, help=help_txt or f"Setting from {disp}.",
                 default=val, value=val, kind=kind,
                 live=live, apply_note="Applies live (~1 s)" if live else "Applies on next launch",
@@ -945,7 +943,7 @@ class SettingsStore:
     def _load_installed_mod_inis(self) -> None:
         """Auto-discover installed mod INIs (cancel.ini, nioh3fps.ini, plugins/*.ini) under Installed Mods."""
         covered = {os.path.normcase(os.path.abspath(c.ini_path)) for c in self.categories if c.ini_path}
-        skip_names = {"dinput8.ini", "global.ini", "nioh3engine.ini", "nioh3updater.ini", "manifest.ini"}
+        skip_names = set(LINUX["notSettings"])
         candidates: List[Tuple[str, str]] = []
         for fn in sorted(os.listdir(self.root), key=str.lower):
             if not fn.lower().endswith(".ini") or fn.lower() in skip_names:
@@ -961,15 +959,13 @@ class SettingsStore:
                 full = os.path.join(pdir, fn)
                 if os.path.isfile(full) and not lib._is_link(full):
                     candidates.append((os.path.splitext(fn)[0], full))
-        # 2.0.28 (tools batch B): the Frame Meter's own settings file (no manifest rows: the game menu draws its page)
-        fm_dir = lib._named(self.root, FRAME_METER_OWN_INI[0])
-        fm_dir = lib._named(fm_dir, FRAME_METER_OWN_INI[1]) if fm_dir and os.path.isdir(fm_dir) else None
-        fm_ini = lib._named(fm_dir, FRAME_METER_OWN_INI[2]) if fm_dir and os.path.isdir(fm_dir) and not lib._is_link(fm_dir) else None
-        if fm_ini and os.path.isfile(fm_ini) and not lib._is_link(fm_ini):
-            candidates.append((os.path.splitext(FRAME_METER_OWN_INI[2])[0], fm_ini))
+        for stem in LINUX["ownInis"]:  # our mods whose settings are in no manifest: the game's menu draws their page
+            at = lib.own_ini(self.root, stem + ".ini")
+            if os.path.dirname(at) != self.root and os.path.isfile(at) and not lib._is_link(at) and not lib._is_link(os.path.dirname(at)):
+                candidates.append((stem, at))
 
-        friendly = {"cancel": "Cancel Mod", "nioh3fps": "Nioh3fps", "optiscaler": "OptiScaler", "reshade": "ReShade",
-                    "nioh3framemeter": "Frame Meter"}
+        friendly = {m.stem: m.display_name for m in mod_catalog.SHIPPED if m.display_name}
+        friendly.update({k.lower(): v for k, v in mod_catalog.NAMES["shownNames"].items()})
         first_seen = ini_defaults.load(self.root)
         for stem, ini_path in candidates:
             norm = os.path.normcase(os.path.abspath(ini_path))
@@ -985,7 +981,7 @@ class SettingsStore:
             covered.add(norm)
             title = friendly.get(stem.lower(), stem)
             disp = self._rel(ini_path)
-            grp_name = "Graphics & Overlays" if stem.lower() in ("optiscaler", "reshade") else "Installed Mods"
+            grp_name = "Graphics & Overlays" if stem.lower() in (n.lower() for n in mod_catalog.NAMES["graphicsInis"]) else "Installed Mods"
             cat = SettingCategory(f"Installed:{stem}", title, grp_name, ini_path, disp, False)
             sec = ""
             seen_keys = set()
@@ -1029,7 +1025,7 @@ class SettingsStore:
                     help=help_txt or (f"Default setting from {disp}." if commented else f"Setting from {disp}."),
                     default=ini_defaults.lookup(first_seen, disp, sec, k, val), value=val, kind=kind,
                     toggle_true=words[0], toggle_false=words[1], third_party=True,
-                    live=fm_live(stem, sec), apply_note="Applies live (~1 s)" if fm_live(stem, sec) else "Applies on next launch",
+                    live=key_live(stem, sec, k), apply_note="Applies live (~1 s)" if key_live(stem, sec, k) else "Applies on next launch",
                 ))
             if cat.items:
                 self.categories.append(cat)
@@ -1111,7 +1107,7 @@ class SettingsStore:
         # the mod menu's own settings come last, under their own heading; the ids stay as they were
         for i in cats:
             if is_ef and cats[i].id.partition(":")[2] in MENU_GROUPS:
-                cats[i].group = "Mod Menu"
+                cats[i].group = mod_catalog.MENU.shown
                 own = cats[i].id.partition(":")[2]
                 cats[i].items.sort(key=lambda item: item.section != own)  # the rows that came from another page go after its own
         for i in sorted(cats, key=lambda i: (cats[i].group != group, i)):
@@ -1159,7 +1155,8 @@ class SettingsStore:
         self.categories.append(cat)
 
     def _add_cam_category(self, cam_ini: str, cam_disp: str, get_val) -> None:
-        cat = SettingCategory("CamKi:Camera", "Camera (CamKi)", "Camera & Look", cam_ini, cam_disp, False)
+        cam = LINUX["camera"]
+        cat = SettingCategory(cam["id"], cam["shown"], cam["group"], cam_ini, cam_disp, False)
         for k, lbl, help_s, default, lo, hi, step in (
             ("CamDist", "Camera distance", "Follow distance (0 = native, 50..4000).", "0", 0, 4000, 60),
             ("CamFovDeg", "Camera FOV (degrees)", "Field of view (0 = native, 20..90).", "0", 0, 90, 5),
@@ -1172,9 +1169,9 @@ class SettingsStore:
             ("LockOnStrength", "Camera in grabs / finishers (%)", "Grabs and finishers only: 0 = the camera does not follow, 100 = the game's own.", "100", 0, 100, 10),
         ):
             cat.items.append(SettingItem(
-                id=f"CamKi:CamKiProbe.{k}", source="CamKi", ini_path=cam_ini, ini_display=cam_disp,
-                section="CamKiProbe", key=k, label=lbl, help=help_s, default=default,
-                value=get_val(cam_ini, "CamKiProbe", k, default), kind="number",
+                id=f"{cam['source']}:{cam['section']}.{k}", source=cam["source"], ini_path=cam_ini, ini_display=cam_disp,
+                section=cam["section"], key=k, label=lbl, help=help_s, default=default,
+                value=get_val(cam_ini, cam["section"], k, default), kind="number",
                 lo=lo, hi=hi, step=step, live=True, apply_note="Applies live (~2 s)", needs_engine_signal=False,
             ))
         self.categories.append(cat)
@@ -1199,7 +1196,7 @@ class SettingsStore:
 
     def _add_combo_rows(self) -> None:
         """The rows with ForCombo= (n3manifest.h) stand on Mod Combos' page only (= AddComboRows in Settings.cs)."""
-        page = next((c for c in self.categories if c.id.lower() == "manifest:modcombos"), None)
+        page = next((c for c in self.categories if c.id.lower() == "manifest:" + mod_catalog.COMBOS.name.lower()), None)
         for item, mod, partner in self._combo_rows if page else ():
             names = [self._manifest_titles.get(n.lower()) or re.sub(r"(?<=[a-z])(?=[A-Z])", " ", n) for n in (mod, partner)]
             item.label = f"{names[0]} + {names[1]}: {item.label}"
@@ -1278,6 +1275,7 @@ class SettingsStore:
             elif block == 2 and cur is not None:
                 cur[kl] = v
         self._manifest_titles[mod_name.lower()] = display or tab or mod_name
+        rows = [r for r in rows if r.get("type", "").lower() != "page"]  # where its pages stand in the menu: no setting
         if not rows:
             return None
         if not ini_name:

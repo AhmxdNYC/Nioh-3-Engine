@@ -10,6 +10,11 @@ struct PackTab {
     int subs[kMaxPackSubs] = {};
     int subCount = 0;
 };
+// The tab with the page that orders and hides the tabs can not be hidden itself.
+static std::string LockedTab() {
+    const pagedata::Page* p = modtabs::PageOfRow(kMenuLayoutTabRow);
+    return p ? modtabs::g_data.TabOf(p->p.category) : "";
+}
 int BuildPackTabs(PackTab* out, int cap);
 int BuildAllPackTabs(PackTab* out, int cap);
 static void EnterFirstVisibleTab();
@@ -108,20 +113,26 @@ int TrainingMode() {
 }
 menu_mode::Selection g_modeSelection;
 int g_hostTab = 0;  // #44232: hosted tab row id on screen (valid while g_rematchPage)
-// Boss Rush is one tab of three pages: its first page (the tab's own row), One boss and A run. The last one open comes back with the tab.
-bool BossRushPart(int id) { return id == kRematchRow || id == kBossRunRow; }
-int TabOf(int id) { return BossRushPart(id) ? kBossRushRow : id; }
-int g_bossRushPage = kBossRushRow;
+// A page may be a tab of several pages (In=): the tab's own row, and its parts. The one that was open last comes back with the tab.
+std::vector<std::pair<int, int>> g_lastPart;  // tab, page
+int LastPart(int tab) {
+    for (const auto& p : g_lastPart) if (p.first == tab && TabOf(p.second) == tab && HostedModLoaded(p.second)) return p.second;
+    return tab;
+}
+void SetLastPart(int tab, int page) {
+    for (auto& p : g_lastPart) if (p.first == tab) { p.second = page; return; }
+    g_lastPart.push_back({tab, page});
+}
 ULONGLONG g_hostSwitchAt = 0;  // tick of latest hosted tab entry/switch so Waiting avoids 1-frame flash
 bool OpenHostedTab(int id, bool resume);
 void OpenModePage(bool ready) {
     if (!ready) return;
     const int m = g_modeSelection.Reopen(TrainingMode());
     if (m != 1 && m != 2) return;
-    const int tab = m == 1 ? kRematchRow : kPracticeRow;
+    const int tab = SessionRow(m);
     if (HostedModLoaded(tab) && OpenHostedTab(tab, false)) {
         for (auto& repeat : g_rep) repeat = 0;
-        MLOG("opened on the %s page (current mode, #13529)", m == 1 ? "One boss" : "Boss Practice");
+        MLOG("opened on the %s page (current mode, #13529)", TabName(tab));
     }
 }
 
@@ -286,16 +297,39 @@ bool ChangeConfig(int index, int dir) {  // false = not changed: no such row, no
     g_configValues.values[(size_t)index] = was;
     return false;
 }
+// Turn Menu's own live [Feature] toggles (e.g. QoL / Overlay features in Nioh3Menu.ini) off/on together with
+// "All mods" (group == nullptr) or a whole Mods section (group != nullptr), remembering which ones were on.
+static std::vector<int> g_savedFeatureOff;
+void SetGroupFeatures(const char* group, bool on) {
+    for (const auto& f : modtabs::g_features) {
+        if (group && !pagedata::Same(f.group, group)) continue;
+        for (int i = 0; i < kConfigN; ++i) {
+            if (strcmp(kConfigSettings[i].section, f.section.c_str()) || strcmp(kConfigSettings[i].key, f.key.c_str())) continue;
+            const bool cur = atoi(g_configValues.values[(size_t)i].text.c_str()) != 0;
+            if (!on) {
+                if (cur) {
+                    if (std::find(g_savedFeatureOff.begin(), g_savedFeatureOff.end(), i) == g_savedFeatureOff.end())
+                        g_savedFeatureOff.push_back(i);
+                    ChangeConfig(i, -1);
+                }
+            } else {
+                const auto it = std::find(g_savedFeatureOff.begin(), g_savedFeatureOff.end(), i);
+                if (it != g_savedFeatureOff.end()) {
+                    g_savedFeatureOff.erase(it);
+                    if (!cur) ChangeConfig(i, +1);
+                }
+            }
+            break;
+        }
+    }
+}
 
-// Camera Customization: CamKi's own page now ("page.CamKi", kCamKiTabRow; 2.0.28 audit #6). EngineFix keeps no camera code.
 #include "../../../shared/n3modules.h"  // N3ModW: .dll first, then the root .asi
 
 #include "../menu_defaults_impl.h"
 
 bool IsHostedRow(int id) {
-    // 2.0.28: Style Meter and Extra Weapons are never hosted; their settings live only in their own manifest tab
-    return id == kRematchRow || id == kPracticeRow || id == kPlayerRow || id == kSoulCoresRow || id == kBossRushRow || id == kFrameMeterTabRow ||
-           id == kColorFiltersTabRow || id == kCamKiTabRow || id == kCarnageRow || id == kOutfitsTabRow || id == kOutfitBodyTabRow || id == kSavesTabRow || id == kBossRunRow || id == kHudLayoutTabRow;
+    return HostedSlot(id) >= 0;
 }
 // A provider that was just attached may not have published its first snapshot yet: its open is kept for 1.5 s (present.h posts it).
 uint32_t g_hostPendingAct = 0;
@@ -334,10 +368,13 @@ bool OpenHostedTab(int id, bool resume) {
     if (!RefreshRematchHost(Now())) PendHostOpen(act);
     else if (!PostHostOpen(act)) return false;
     g_rematchPage = true; g_rematchOpened = false; g_hostTab = id; g_hostSwitchAt = Now();
-    if (TabOf(id) == kBossRushRow) g_bossRushPage = id;
+    SetLastPart(TabOf(id), id);
     return true;
 }
 void OpenMode(int m);  // below
+void ChooseSession(int id) {
+    if (const pagedata::Page* p = modtabs::PageOfRow(id); p && p->p.session) g_modeSelection.Choose(p->p.session, TrainingMode());
+}
 // dir: -1 left, +1 right, 0 = A / Enter
 bool g_resumeHosted = false;  // #79226: set by SwitchTab while it opens a hosted tab
 void Change(int id, int dir) {
@@ -352,9 +389,9 @@ void Change(int id, int dir) {
     if (id == kResetPageRow) { if (!dir) ResetCurrentPage(); return; }
     if (id == kResetModRow || id == kResetAllRow) { if (!dir) PressReset(id); return; }
     if (IsHostedRow(id)) {
-        if (id == kBossRushRow && g_resumeHosted && HostedModLoaded(g_bossRushPage)) id = g_bossRushPage;
+        if (g_resumeHosted) id = LastPart(id);
         if (dir == 0 && OpenHostedTab(id, g_resumeHosted)) {
-            if (id == kRematchRow || id == kPracticeRow) g_modeSelection.Choose(id == kRematchRow ? 1 : 2, TrainingMode());
+            ChooseSession(id);
             for (auto& repeat : g_rep) repeat = 0;
         }
         return;
@@ -384,9 +421,10 @@ void Change(int id, int dir) {
         return;
     }
     if (id == kMenuLayoutTabRow) { if (dir >= 0) EnterPage(pMenuLayout); return; }
-    if (const int g = modehome::HomeOf(id); g >= 0) { if (dir >= 0) { g_modeGroup = g; modtabs::ReadOn(); modtabs::g_note[0] = 0; EnterPage(pModeHome); } return; }
+    if (id == kModeHomeRow) { if (dir >= 0) { modtabs::ReadOn(); modtabs::g_note[0] = 0; EnterPage(pModeHome); } return; }
+    if (const int f = modehome::FoldIndex(id); f >= 0) { modehome::g_foldOpen[f] = dir == 0 ? !modehome::g_foldOpen[f] : dir > 0; return; }
     if (const int m = modehome::IndexIn(id, kModeFirst); m >= 0) { if (dir == 0) OpenMode(m); return; }
-    if (const int m = modehome::IndexIn(id, kModeSwitchFirst); m >= 0) { if (const int i = modehome::ModRow(m); i >= 0) ModsRowToggle(i, dir); return; }
+    if (const int m = modehome::IndexIn(id, kModeSwitchFirst); m >= 0) { if (const int i = modehome::ModRow(modehome::At(m)); i >= 0) ModsRowToggle(i, dir); return; }
     if (id == kMenuDockRow) {
         g_cfg.panelDock = dir == 0 ? (g_cfg.panelDock + 1) % 3 : (g_cfg.panelDock + (dir > 0 ? 1 : 2)) % 3;
         g_cfg.panelPosX = 0;  // snapping to a new side resets manual horizontal nudge
@@ -441,12 +479,12 @@ void Change(int id, int dir) {
         if (i >= n) return;
         const std::string label = all[i].label;
         if (dir == 0) {
-            if (taborder::Same(label, taborder::kLocked)) {
+            if (taborder::Same(label, LockedTab())) {
                 MLOG("Menu tabs: %s can't be hidden", label.c_str());
                 return;
             }
-            g_cfg.tabHidden = taborder::Toggle(g_cfg.tabHidden, label);
-            MLOG("Menu tabs: %s %s", label.c_str(), taborder::Hidden(g_cfg.tabHidden, label) ? "hidden" : "shown");
+            g_cfg.tabHidden = taborder::Toggle(g_cfg.tabHidden, label, LockedTab());
+            MLOG("Menu tabs: %s %s", label.c_str(), taborder::Hidden(g_cfg.tabHidden, label, LockedTab()) ? "hidden" : "shown");
         } else {
             std::vector<std::string> cur;
             for (int j = 0; j < n; ++j) cur.push_back(all[j].label);
@@ -473,7 +511,7 @@ void Change(int id, int dir) {
     if (id == kQolTabRow) { if (dir >= 0) EnterPage(pQolGeneral); return; }
     if (id == kPtclTabRow) { if (dir >= 0) EnterPage(pQolParticles); return; }
     if (id == kPatchNotesRow) { if (dir >= 0) { LoadPatchOwnRefs(); EnterPage(pPatchNotes); } return; }
-    if (id >= kPatchRelFirst && id < kPatchRelFirst + patchnotes::kReleaseN) {
+    if (id >= kPatchRelFirst && id < kPatchRelFirst + PatchReleaseCount()) {
         if (dir >= 0) { g_patchRel = id - kPatchRelFirst; EnterPage(pPatchRelease); }
         return;
     }
@@ -562,12 +600,11 @@ void MovePage(int dir) {
     g_sel = rows[menu_nav::PageStep(pos, dir * 10, n)];
 }
 
-// Modpack-aware 2-level navigation:
-// - Row 1 (LB / RB): Main Modpack tabs mirroring Mod Forge (Engine Fix, QoL & Visuals, HUD & Meters, Combat & Gameplay,
-//   custom mod packs or standalone installed mods, Mods, Saves, Menu, Report, Notes).
-// - Row 2 (LT / RT or [ / ]): Sub-tabs inside any pack that has 2+ mods/sections (hidden on 1-sub packs).
+// 2-level navigation:
+// - Row 1 (LB / RB): one tab per heading of the manifests (Category=, in the order of Groups=), custom mod packs and single installed mods.
+// - Row 2 (LT / RT or [ / ]): the pages under that heading (hidden when it has only one).
 bool IsTabRow(int id) { return IsHostedRow(id) || id == kPatchNotesRow || (id >= kPageRow && id < kBackRow) ||
-                               id == kModsTabRow || id == kMenuLayoutTabRow || id == kReportTabRow || id == kHotkeysTabRow || modehome::HomeOf(id) >= 0 || id == kQolTabRow || id == kPtclTabRow ||
+                               id == kModsTabRow || id == kMenuLayoutTabRow || id == kReportTabRow || id == kHotkeysTabRow || id == kModeHomeRow || id == kQolTabRow || id == kPtclTabRow ||
                                (id >= kModTabFirst && id < kModTabFirst + kModTabMax); }
 int TabRows(int* out) {
     const int page = g_pages.page;
@@ -580,63 +617,17 @@ int TabRows(int* out) {
         if (IsTabRow(rows[i])) out[k++] = rows[i];
     return k;
 }
+// The name of a page, and the short one for its tab: from the manifest that says the page, or the tab a mod's rows have.
 const char* TabName(int id) {
-    if (id == kModsTabRow) return "Mods";
-    if (id == kMenuLayoutTabRow) return "Mod Menu";
-    if (id == kReportTabRow) return "Report & Support";
-    if (const int g = modehome::HomeOf(id); g >= 0) return ModeGroupLabel(g);
-    if (id == kHotkeysTabRow) return "Active Hotkeys";
-    if (id == kOutfitsTabRow) return "Outfits";
-    if (id == kOutfitBodyTabRow) return "Outfit Body";
-    if (id == kQolTabRow) return "QoL Settings";
-    if (id == kPtclTabRow) return "Particles";
-    if (id == kSoulCoresRow) return "Soul Cores";
-    if (id == kSavesTabRow) return "Saves";
-    if (id == kCarnageRow) return "Carnage Select";
-    if (id == kBossRushRow) return "Boss Rush";
-    if (id == kFrameMeterTabRow) return "Frame Meter";
-    if (id == kHudLayoutTabRow) return "HUD layout";
-    if (id == kColorFiltersTabRow) return "Color Filter";
-    if (id == kCamKiTabRow) return "Camera Customization";  // 2.0.28 audit #6: the title EngineFix's own Camera page had
+    if (const pagedata::Page* p = modtabs::PageOfRow(id)) return p->p.label.c_str();
     if (id >= kModTabFirst && id < kModTabFirst + kModTabMax) return ModTabTitle(id - kModTabFirst);
-    return id == kPatchNotesRow ? "Patch notes" : id == kRematchRow ? "One boss" : id == kBossRunRow ? "A run" : id == kPracticeRow ? "Boss Practice" : id == kPlayerRow ? "Player" : PageName(id - kPageRow);
+    for (const OwnPage& o : kOwnPages) if (o.row == id) return strchr(o.key, '.') + 1;  // before the manifests were read
+    return id >= kPageRow && id < kPageRow + pCount ? PageName(id - kPageRow) : "?";
 }
-// Short label for sub-tabs and standalone 1-sub pack tabs
 const char* TabShort(int id) {
-    if (!id) return "Optimize";
-    if (id == kRematchRow) return "One boss";
-    if (id == kBossRunRow) return "A run";
-    if (modehome::HomeOf(id) >= 0) return "Choose a mode";
-    if (id == kPlayerRow) return "Player";
-    if (id == kPracticeRow) return "Boss Practice";
-    if (id == kSoulCoresRow) return "Soul Cores";
-    if (id == kSavesTabRow) return "Saves";
-    if (id == kCarnageRow) return "Carnage Select";
-    if (id == kBossRushRow) return "Boss Rush";
-    if (id == kFrameMeterTabRow) return "Frame Meter";
-    if (id == kHudLayoutTabRow) return "HUD layout";
-    if (id == kColorFiltersTabRow) return "Color Filter";
-    if (id == kCamKiTabRow) return "Camera";
-    if (id == kQolTabRow) return "QoL";
-    if (id == kPtclTabRow) return "Particles";
-    if (id == kPatchNotesRow) return "Patch Notes";
-    if (id == kModsTabRow) return "Mods";
-    if (id == kMenuLayoutTabRow) return "Menu";
-    if (id == kReportTabRow) return "Report";
-    if (id == kHotkeysTabRow) return "Hotkeys";
-    if (id == kOutfitsTabRow) return "Outfits";
-    if (id == kOutfitBodyTabRow) return "Body";
-    if (id >= kModTabFirst && id < kModTabFirst + kModTabMax) return ModTabTitle(id - kModTabFirst);
-    const int pg = id - kPageRow;
-    if (pg == pSettings) return "Main";
-    if (pg == pAdvanced) return "Advanced";
-    if (pg == pOvLook) return "Color Filter";
-    if (pg == pOvHud) return "Game HUD";
-    if (pg == pOvController) return "Controller";
-    if (pg == pOvInput) return "Input Display";
-    if (pg == pOvFps) return "FPS";
-    if (pg == pDisplay) return "Display";
-    return PageName(pg);
+    if (!id) return TabShort(kPageRow + pSettings);
+    if (const pagedata::Page* p = modtabs::PageOfRow(id)) return p->p.shortName.c_str();
+    return TabName(id);
 }
 
 inline std::vector<std::pair<std::string, int>> g_packLastSub;
@@ -657,42 +648,61 @@ static int RecallPackSub(const PackTab& pack) {
     return pack.subCount > 0 ? pack.subs[0] : 0;
 }
 
-// Pack off = its top tab gone. QoL & Visuals and HUD & Meters also hold Engine Fix's own [Feature]s (Engine Fix manifest.ini), which
-// Mod Forge's pack switch turns off with the mods: such a pack is on while one of its mods or features is on. It also stays while
-// the player is on one of its Engine Fix pages, so switching the last feature off there does not pull the page away.
-static bool CfgOn(const char* key) {
+// A heading's tab is there while something under it is on: a page or a tab of rows of a mod that is on, a [Feature] whose Category= it is, or
+// a page of the menu that is always there (Always=1). It also stays while the player is on one of its pages of the menu itself, so switching
+// the last thing off there does not pull the page away.
+static bool CfgOn(const char* section, const char* key, bool* known) {
     for (int i = 0; i < kConfigN; ++i)
-        if (!strcmp(kConfigSettings[i].section, "Menu") && !strcmp(kConfigSettings[i].key, key))
+        if (!strcmp(kConfigSettings[i].section, section) && !strcmp(kConfigSettings[i].key, key)) {
+            *known = true;
             return atoi(g_configValues.values[(size_t)i].text.c_str()) != 0;
+        }
     return false;
 }
-static bool RankModOn(int rank) {
-    for (int i = 0; i < modtabs::TabCount() && i < kModTabMax; ++i)
-        if (modtabs::TabGroupRank(i) == rank && ModTabOn(i)) return true;
+static bool FeatureOn(const std::string& group) {
+    for (const auto& f : modtabs::g_features) {
+        if (!pagedata::Same(f.group, group) || ModSwitchOff(f.mod)) continue;
+        bool known = false;
+        if (CfgOn(f.section.c_str(), f.key.c_str(), &known)) return true;
+        if (known) continue;
+        for (const char* sec : {f.section.c_str(), "item"})  // a row of a page section, as the last page build read it
+            if (const int s = secs::SlotWith(sec, f.key.c_str()); s < secs::kSlotN) {
+                const auto& r = secs::g_cache[s].rows[(size_t)seccalc::FindAnchor(secs::g_cache[s], sec, f.key.c_str())].r;
+                if (atoi(r.raw) > 0) return true;
+            }
+    }
     return false;
 }
-static bool FasterLoadingOn() {  // one of the rows under that heading, as the last page build read them
-    const auto on = [](int id) {
-        const N3SectionRowV3* r = secs::DataOf(secs::MapId(id, false));
-        return r && !strcmp(r->raw, "1");
+static bool LessWaitingOn() {  // one of the other mods' rows on the QoL page, as the last page build read them
+    for (const optpage::Place& p : optpage::kQol) {
+        if (p.section && (!strcmp(p.section, kOwnName) || ModSwitchOff(p.section))) continue;
+        const N3SectionRowV3* r = secs::DataOf(secs::MapId(optpage::IdOf(p), false));
+        if (r && !strcmp(r->raw, "1")) return true;
+    }
+    return false;
+}
+static bool GroupOn(const std::string& group) {
+    const int cur = CurrentDest();
+    bool on = false;
+    // Pages owned by Menu itself (both OwnRow and hosted Menu pages like page.HudLayout) never force a mod group to stay open when all its mods & features are off.
+    const auto ownMenuPage = [&](int dest) {
+        if (modtabs::OwnRow(dest)) return true;
+        const pagedata::Page* p = modtabs::PageOfRow(dest);
+        return p && !_stricmp(p->mod.c_str(), kOwnName);
     };
-    for (const optpage::Place& p : optpage::kQol)
-        if (strcmp(p.section ? p.section : "", "Menu") && on(optpage::IdOf(p))) return true;
-    return false;
+    modehome::EachPage(group, [&](const modehome::Entry& e) { on = on || (e.dest && (!ownMenuPage(e.dest) || e.dest == cur)); });
+    for (const auto& p : modtabs::g_data.pages) {
+        if (!p.row || !p.p.always || !pagedata::Same(p.p.category, group)) continue;
+        bool hasMods = false, anyModOn = false;
+        for (int i = 0; i < (int)modtabs::g_names.size(); ++i)
+            if (pagedata::Same(modtabs::GroupOf(i), group)) { hasMods = true; anyModOn |= i >= (int)modtabs::g_on.size() || modtabs::g_on[i]; }
+        if (!hasMods || anyModOn || p.row == cur) on = true;
+    }
+    if (const pagedata::Page* q = modtabs::PageOfRow(kQolTabRow); q && pagedata::Same(q->p.category, group)) on = on || LessWaitingOn();
+    return on || FeatureOn(group);
 }
-static bool QolPackOn() {
-    const int d = CurrentDest();
-    return HostedModLoaded(kCamKiTabRow) || HostedModLoaded(kColorFiltersTabRow) || RankModOn(1) || CfgOn("GameMenuRepeat") ||
-           CfgOn("HideOverlaysInGameMenus") || CfgOn("HideGameHud") || FasterLoadingOn() ||
-           (secs::AtPlace(kEp7) && atoi(secs::AtPlace(kEp7)->raw) > 0) || d == kQolTabRow || d == kPtclTabRow || d == kPageRow + pOvHud;
-}
-static bool HudPackOn() {
-    const int d = CurrentDest();
-    return HostedModLoaded(kFrameMeterTabRow) || RankModOn(2) || CfgOn("ControllerDisplay") || CfgOn("InputDisplay") ||
-           d == kPageRow + pOvController || d == kPageRow + pOvInput;
-}
-
 static int BuildDefaultPackTabs(PackTab* out, int cap) {
+    modtabs::Ensure();  // first: reading the manifests replaces the headings and pages this goes through
     int n = 0;
     auto pushPack = [&](const std::string& label) -> PackTab* {
         if (n >= cap) return nullptr;
@@ -705,83 +715,34 @@ static int BuildDefaultPackTabs(PackTab* out, int cap) {
         for (int i = 0; i < p->subCount; ++i) if (p->subs[i] == dest) return;
         p->subs[p->subCount++] = dest;
     };
-    auto addRankModTabs = [&](PackTab* p, int rank) {
-        for (int i = 0; i < modtabs::TabCount() && i < kModTabMax; ++i)
-            if (modtabs::TabGroupRank(i) == rank && modehome::GroupOfTab(i) < 0 && ModTabOn(i)) addSub(p, kModTabFirst + i);
-    };
-
-    const bool qolOn = QolPackOn(), hudOn = HudPackOn();
-    // 1. Core utility tabs first: Mods -> Menu -> Optimize -> Report (Report / Patch Notes)
-    if (PackTab* p = pushPack("Mods")) addSub(p, kModsTabRow);
-    if (PackTab* p = pushPack("Menu")) addSub(p, kMenuLayoutTabRow);
-    if (PackTab* p = pushPack("Optimize")) {
-        addSub(p, kPageRow + pSettings);
-        addSub(p, kPageRow + pAdvanced);
-        if (!hudOn) addSub(p, kPageRow + pOvFps);  // the FPS counter is Engine Fix's, not a pack feature: never lost with the pack
-        addRankModTabs(p, 0);
-    }
-    if (PackTab* p = pushPack("Report/Notes")) {
-        addSub(p, kReportTabRow);
-        addSub(p, kPatchNotesRow);
-    }
-    if (PackTab* p = pushPack("Hotkeys")) addSub(p, kHotkeysTabRow);
-
-    // 2. Modpack tabs in Mod Forge order: QoL & Visuals -> HUD & Meters -> Combat & Gameplay
-    if (PackTab* p = qolOn ? pushPack("QoL & Visuals") : nullptr) {
-        if (HostedModLoaded(kCamKiTabRow)) addSub(p, kCamKiTabRow);  // CamKi's own page (page.CamKi), same place (audit #6)
-        addRankModTabs(p, 1);  // e.g. Weather & Sky
-        if (HostedModLoaded(kColorFiltersTabRow)) addSub(p, kColorFiltersTabRow);  // Nioh3ColorFilters' own page (page.ColorFilters)
-        if (HideHudSettingRow() >= 0) addSub(p, kPageRow + pOvHud);
-        addSub(p, kQolTabRow);
-        addSub(p, kPtclTabRow);
-    }
-    if (HostedModLoaded(kOutfitsTabRow) || HostedModLoaded(kOutfitBodyTabRow)) {  // Nioh3Outfits' own pages (page.Outfits, page.Outfits.Body)
-        PackTab* p = pushPack("Outfits");
-        for (int id : {kOutfitsTabRow, kOutfitBodyTabRow}) if (p && HostedModLoaded(id)) addSub(p, id);
-    }
-
-    if (PackTab* p = hudOn ? pushPack("HUD & Meters") : nullptr) {
-        addRankModTabs(p, 2);  // Style Meter, DPS Meter: always their own manifest tabs (2.0.28)
-        if (HostedModLoaded(kFrameMeterTabRow)) addSub(p, kFrameMeterTabRow);  // Nioh3FrameMeter's own page (page.FrameMeter)
-        addSub(p, kPageRow + pOvController);
-        addSub(p, kPageRow + pOvInput);
-        addSub(p, kPageRow + pOvFps);
-        if (HostedModLoaded(kHudLayoutTabRow)) addSub(p, kHudLayoutTabRow);  // the place of all of these as one code (hud_layout.h)
-    }
-
-    {
-        PackTab tmp{};
-        tmp.label = "Combat & Gameplay";
-        for (int id : {kSoulCoresRow, kCarnageRow})  // page_route_calc.h: each mod's own provider
-            if (HostedModLoaded(id)) addSub(&tmp, id);
-        addRankModTabs(&tmp, 3);
-        if (tmp.subCount > 0 && n < cap) out[n++] = tmp;
-    }
-    // Bosses, Training: the front page, then each mode's own page (mods of their own; one that is off has no page here). It stays while
-    // the player is on the front page, so switching the last mode off there does not pull the page away.
-    for (int g = 0; g < kModeGroupN; ++g)
-        if (modehome::AnyOpen(g) || CurrentDest() == kModeHomeFirst + g)
-            if (PackTab* p = pushPack(ModeGroupLabel(g))) modehome::AddTabs(g, [&](int id) { addSub(p, id); });
-
-    // 3. Custom Mod Packs & Standalone Installed Mods (rank >= 4)
-    for (int i = 0; i < modtabs::TabCount() && i < kModTabMax; ++i) {
-        if (modtabs::TabGroupRank(i) < 4 || modehome::GroupOfTab(i) >= 0 || !ModTabOn(i)) continue;
-        const char* grp = modtabs::TabGroupName(i);
-        const bool isCustomPack = grp && grp[0] && _stricmp(grp, "Installed Mods") != 0;
-        if (isCustomPack) {
-            PackTab* existing = nullptr;
-            for (int j = 0; j < n; ++j)
-                if (!_stricmp(out[j].label.c_str(), grp)) { existing = &out[j]; break; }
-            if (!existing) existing = pushPack(grp);
-            addSub(existing, kModTabFirst + i);
-        } else {
-            if (PackTab* p = pushPack(TabShort(kModTabFirst + i))) addSub(p, kModTabFirst + i);
+    const pagedata::Data& d = modtabs::g_data;
+    auto addGroup = [&](const std::string& name) {
+        if (!GroupOn(name)) return;
+        PackTab t{};
+        t.label = d.TabOf(name);
+        std::vector<int> guests;  // pages that stand here while their own heading is not there (Else=)
+        for (const auto& p : d.pages) if (p.row && pagedata::Same(d.Now(p.p.other), name) && !GroupOn(p.p.category)) guests.push_back(p.row);
+        std::vector<modehome::Entry> v;
+        modehome::EachPage(name, [&](const modehome::Entry& e) { if (e.dest) v.push_back(e); });
+        size_t own = 0;  // after the menu's own first pages
+        while (own < v.size() && modtabs::OwnRow(v[own].dest)) ++own;
+        for (size_t i = 0; i <= v.size(); ++i) {
+            if (i == own) for (int g : guests) addSub(&t, g);
+            if (i < v.size()) addSub(&t, v[i].dest);
         }
-    }
-
-    // 4. Context-only Saves tab: the Saves mod's page, only while that mod says so (title screen / pending save swap)
-    if (HostedModLoaded(kSavesTabRow))
-        if (PackTab* p = pushPack("Saves")) addSub(p, kSavesTabRow);
+        if (t.subCount && n < cap) out[n++] = t;
+    };
+    const auto& list = d.List(!look::Active());  // the plain text menu may have an order of its own (TextGroups=)
+    bool others = false;
+    const auto addOthers = [&] {  // headings nobody has in a list: custom packs, other people's mods. One that says none is a tab by itself
+        others = true;
+        for (const std::string& o : modehome::OtherGroups()) {
+            if (!pagedata::Same(o, pagedata::kLoose)) { addGroup(o); continue; }
+            modehome::EachPage(o, [&](const modehome::Entry& e) { if (e.dest) addSub(pushPack(TabShort(e.dest)), e.dest); });
+        }
+    };
+    for (const pagedata::Group& g : list) if (g.name == "*") addOthers(); else addGroup(g.name);
+    if (!others) addOthers();
     return n;
 }
 
@@ -792,12 +753,10 @@ static_assert(kTabOrderRowMax == kMaxPacks, "one Mod Menu order row per possible
 static int ArrangePackTabs(PackTab* out, int cap, bool keepHidden) {
     PackTab def[kMaxPacks];
     const int n = BuildDefaultPackTabs(def, std::min(cap, kMaxPacks));
-    if (look::Active())  // the sidebar's own default order
-        std::stable_sort(def, def + n, [](const PackTab& a, const PackTab& b) { return lookview::SideRank(a.label) < lookview::SideRank(b.label); });
     std::string labels[kMaxPacks];
     for (int i = 0; i < n; ++i) labels[i] = def[i].label;
     int idx[kMaxPacks];
-    const int k = taborder::Arrange(labels, n, g_cfg.tabOrder, g_cfg.tabHidden, keepHidden, idx);
+    const int k = taborder::Arrange(labels, n, g_cfg.tabOrder, g_cfg.tabHidden, LockedTab(), keepHidden, idx);
     for (int i = 0; i < k; ++i) out[i] = def[idx[i]];
     return k;
 }
@@ -819,10 +778,9 @@ int CurrentDest() {
     if (pg == pModsList) return kModsTabRow;
     if (pg == pMenuLayout) return kMenuLayoutTabRow;
     if (pg == pReportTab) return kReportTabRow;
-    if (pg == pModeHome) return kModeHomeFirst + g_modeGroup;
+    if (pg == pModeHome) return kModeHomeRow;
     if (pg == pHotkeys) return kHotkeysTabRow;
     if (pg == pPatchNotes || pg == pPatchRelease) return kPatchNotesRow;
-    if (pg == pDisplay) return HostedModLoaded(kColorFiltersTabRow) ? kColorFiltersTabRow : HostedModLoaded(kCamKiTabRow) ? kCamKiTabRow : kPageRow + pg;
     return kPageRow + pg;
 }
 int CurrentTab() { return CurrentDest(); }
@@ -993,7 +951,7 @@ bool OpenTabDest(int next, const char* how) {
         if (!ok) return false;
         for (auto& repeat : g_rep) repeat = 0;
         g_rematchOpened = false; g_hostTab = next; g_hostSwitchAt = Now();
-        if (next == kRematchRow || next == kPracticeRow) g_modeSelection.Choose(next == kRematchRow ? 1 : 2, TrainingMode());
+        ChooseSession(next);
         MLOG("%s: %s", how, TabName(next));
         return true;
     }
@@ -1001,8 +959,10 @@ bool OpenTabDest(int next, const char* how) {
     g_pages.Reset();
     for (auto& repeat : g_rep) repeat = 0;
     g_sel = next;
-    // returning to a hosted tab restores its page, row and filter; Saves starts on its first row, only a reopened menu keeps the row
-    g_resumeHosted = (next != kSavesTabRow || !strcmp(how, "reopen")) && !(BossRushPart(next) && !strcmp(how, "page provider jump"));  // One boss / A run chosen on the first page: from its start
+    // returning to a hosted tab restores its page, row and filter; a page that comes and goes (When=) starts on its first row, only a
+    // reopened menu keeps the row; a part (In=) chosen on the first page of its tab starts anew
+    const pagedata::Page* np = modtabs::PageOfRow(next);
+    g_resumeHosted = (!np || np->p.when.empty() || !strcmp(how, "reopen")) && !(TabOf(next) != next && !strcmp(how, "page provider jump"));
     Change(next, 0);
     g_resumeHosted = false;
     if (CurrentDest() != TabOf(next)) return false;
@@ -1010,34 +970,37 @@ bool OpenTabDest(int next, const char* how) {
     return true;
 }
 
-// A on a mode of a front page: its own page. B there comes back with the cursor on that mode.
+static std::string FrontTab() { return modtabs::g_data.TabOf(modehome::FrontGroup()); }
+// A on a line of the front page: its own page. B there comes back with the cursor on that mode.
 void OpenMode(int m) {
-    const modehome::State s = modehome::Of(m);
-    if (s != modehome::kOpen) {
-        snprintf(modtabs::g_note, sizeof modtabs::g_note, "%s", modehome::NotOpenText(m, "It is off: turn it on with its switch below.").c_str());
+    const modehome::Entry e = modehome::At(m);
+    if (modehome::Of(e) != modehome::kOpen) {
+        snprintf(modtabs::g_note, sizeof modtabs::g_note, "%s", modehome::NotOpenText(e, "It is off: turn it on with its switch below.").c_str());
         return;
     }
-    const int dest = modehome::Dest(m);
-    if (dest == kBossRushRow) g_bossRushPage = dest;  // chosen here: from its first page, not where it was left
+    const int dest = e.dest;
+    SetLastPart(dest, dest);  // chosen here: from its first page, not where it was left
     if (!OpenTabDest(dest, "mode")) return;
-    RememberPackSub(ModeGroupLabel(modehome::kModes[m].group), dest);
+    RememberPackSub(FrontTab(), dest);
     g_fromModeHome = m;
 }
 bool BackToModes(int m) {
-    const int g = modehome::kModes[m].group;
-    if (!OpenTabDest(kModeHomeFirst + g, "back to the modes")) return false;
-    RememberPackSub(ModeGroupLabel(g), kModeHomeFirst + g);
+    if (!OpenTabDest(kModeHomeRow, "back to the modes")) return false;
+    RememberPackSub(FrontTab(), kModeHomeRow);
+    if (const int f = modehome::FoldOf(modehome::Modes(), modehome::At(m).fold); f >= 0) modehome::g_foldOpen[f] = true;
     g_sel = kModeFirst + m;
     return true;
 }
-// B at the first page of One boss / A run: Boss Rush's first page. home: the front page the tab was opened from, kept for the next B
-bool BackToBossRush(int home) {
-    g_bossRushPage = kBossRushRow;
-    if (!HostedModLoaded(kBossRushRow) || !OpenTabDest(kBossRushRow, "back to Boss Rush")) return false;
+// B at the first page of a part (In=): its tab's own page. home: the front page the tab was opened from, kept for the next B
+bool BackToTab(int part, int home) {
+    const int tab = TabOf(part);
+    if (tab == part) return false;
+    SetLastPart(tab, tab);
+    if (!HostedModLoaded(tab) || !OpenTabDest(tab, "back to its tab")) return false;
     g_fromModeHome = home;
     return true;
 }
-bool OnOpenedMode() { return g_fromModeHome >= 0 && !g_rematchPage && g_pages.page == pModPage && CurrentDest() == modehome::Dest(g_fromModeHome); }
+bool OnOpenedMode() { return g_fromModeHome >= 0 && !g_rematchPage && g_pages.page == pModPage && CurrentDest() == modehome::At(g_fromModeHome).dest; }
 
 // LB / RB step across main Pack tabs, remembering each pack's active sub-tab during the session.
 void SwitchTab(int dir) {
@@ -1081,12 +1044,13 @@ static bool OnStrip(int dest) {
     return false;
 }
 
-// While a Practice session runs the menu opens on Boss Practice, where that boss is controlled (2026-12-23: seven tabs away while it attacked).
+// While a practice session runs the menu opens on its page (Session=2), where that boss is controlled (2026-12-23: seven tabs away while it attacked).
 // The session itself, not a boss that was only added (TrainingMode() says 2 for both).
 static bool OpenInPractice() {
     int mode = -1, active = -1;
     N3SessRead(CoreCtxGet(N3CTX_TR_BEAT), CoreCtxGet(N3CTX_SESSION_MODE), CoreCtxGet(N3CTX_TR_ACTIVE), GetTickCount64(), &mode, &active);
-    return mode == 2 && HostedModLoaded(kPracticeRow) && OnStrip(kPracticeRow) && OpenTabDest(kPracticeRow, "practice session") && g_rematchPage;
+    const int row = SessionRow(2);
+    return mode == 2 && HostedModLoaded(row) && OnStrip(row) && OpenTabDest(row, "practice session") && g_rematchPage;
 }
 
 static bool RestoreSpot() {

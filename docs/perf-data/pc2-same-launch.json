@@ -1,0 +1,70 @@
+{
+ "title": "Two processor changes on PC 2, switched live in one launch",
+ "conditions": "Ryzen 5 5600X, RX 6650 XT, processor at its limit, build 1.7.58. Each dot is one window. The axis does not start at 0. The second change makes the game think less often, so it stays off.",
+ "source": "private note cpu-bound-midrange.md, section 5",
+ "cols": 1,
+ "panels": [
+  {
+   "title": "PCM: remembers pipeline lookups (on by default)",
+   "unit": "fps",
+   "mark": "dot",
+   "lim": [
+    38,
+    40.4
+   ],
+   "rows": [
+    {
+     "label": "Off",
+     "values": [
+      38.5,
+      38.57,
+      38.53,
+      38.61
+     ],
+     "role": "base"
+    },
+    {
+     "label": "On",
+     "values": [
+      38.73,
+      38.69,
+      38.76,
+      38.73
+     ],
+     "role": "change"
+    }
+   ]
+  },
+  {
+   "title": "TG: game logic follows the frame rate (off)",
+   "unit": "fps",
+   "mark": "dot",
+   "lim": [
+    38,
+    40.4
+   ],
+   "rows": [
+    {
+     "label": "Off",
+     "values": [
+      38.67,
+      38.71,
+      38.68,
+      38.7
+     ],
+     "role": "base"
+    },
+    {
+     "label": "On",
+     "values": [
+      39.89,
+      40.0,
+      40.05,
+      39.94
+     ],
+     "role": "change"
+    }
+   ]
+  }
+ ]
+}

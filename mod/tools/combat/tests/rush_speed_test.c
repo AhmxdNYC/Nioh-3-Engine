@@ -63,16 +63,23 @@ int main(void) {
         CHECK(N3RushPick(&wc, 2, 0) == N3R_FAST && N3RushPick(&wc, 3, 0) == N3R_SLOW);
         N3RushCfg zc = c; zc.fastW = zc.slowW = zc.odW = zc.tempoW = 0;
         CHECK(N3RushPick(&zc, 5, 1) == N3R_NONE);
-        // clamps: speeds 50 .. 170, health 100 .. 200 (base-game max HP x this), bad size / version / off refused
+        // clamps: speeds 50 .. 170, health 50 .. 200 (base-game max HP x this), bad size / version / off refused
         N3RushCfg k = c; k.fastPct = 400; k.slowPct = 5; k.basePct = 180; k.hpPct = 10; k.dmgPct = 900; k.chancePct = 300; k.recoveryPct = 1;
-        CHECK(N3RushSanitize(&k) && k.fastPct == 200 && k.slowPct == 40 && k.basePct == 180 && k.kiPct == 100 && k.hpPct == 100 && k.dmgPct == 300 && k.chancePct == 100 && k.recoveryPct == 10);
+        CHECK(N3RushSanitize(&k) && k.fastPct == 200 && k.slowPct == 40 && k.basePct == 180 && k.kiPct == 100 && k.hpPct == 50 && k.dmgPct == 300 && k.chancePct == 100 && k.recoveryPct == 10);
         CHECK(N3RushScaled(&k, 140) == 200 && N3RushClampSpeed(10) == 40 && N3RushClampSpeed(165) == 165);
         { N3RushCfg b = c; b.basePct = 115; CHECK(N3RushSanitize(&b) && N3RushScaled(&b, 160) == 184 && N3RushScaled(&b, 70) == 80 && N3RushScaled(&b, 100) == 115); }
-        {   // boss Ki: 100 .. 300 %, 0 = not set; it gets back that much more, never over the ceiling, a refill or a hit is not regen
-            N3RushCfg b = c; b.kiPct = 150; CHECK(N3RushSanitize(&b) && b.kiPct == 150); b.kiPct = 900; CHECK(N3RushSanitize(&b) && b.kiPct == 300); b.kiPct = 40; CHECK(N3RushSanitize(&b) && b.kiPct == 100);
+        {   // boss Ki: 100 .. 400 %, 0 = not set; it gets back that much more, never over the ceiling, a refill or a hit is not regen
+            N3RushCfg b = c; b.kiPct = 150; CHECK(N3RushSanitize(&b) && b.kiPct == 150); b.kiPct = 900; CHECK(N3RushSanitize(&b) && b.kiPct == 400); b.kiPct = 40; CHECK(N3RushSanitize(&b) && b.kiPct == 100);
             CHECK(N3RushKiGive(500, 510, 1696, 1696, 150) == 515 && N3RushKiGive(500, 510, 1696, 512, 150) == 512 && N3RushKiGive(500, 510, 1696, 505, 150) < 0);
             CHECK(N3RushKiGive(500, 510, 1696, 1696, 100) < 0 && N3RushKiGive(510, 500, 1696, 1696, 150) < 0 && N3RushKiGive(0, 1696, 1696, 1696, 150) < 0 && N3RushKiGive(-5, 0, 1696, 1696, 150) < 0);
-            CHECK(N3RUSH_CFG_MIN_SIZE == (int)sizeof(N3RushCfg) - 4);  // a caller from before kiPct is still taken
+            CHECK(N3RushKiGive(500, 510, 1696, 1696, 250) == 515 && N3RushKiGive(500, 510, 1696, 1696, 130) == 513);   // above 150 % only the hits count less
+            CHECK(N3RUSH_CFG_MIN_SIZE == (int)sizeof(N3RushCfg) - 28);  // a caller from before kiPct is still taken
+        }
+        {   // the player's own hand on the rhythm: value + 1, 0 = as the difficulty has it
+            N3RushCfg f = c; CHECK(N3RushSanitize(&f) && !f.gapOften && !f.cancelInside && N3RushFeel(f.gapOften, 100) == 100 && N3RushFeel(f.cancelTwice, 20) == 20);
+            f.gapOften = 1; f.gapLen = 11; f.sectionLen = 901; f.attackPace = 1; f.cancelTwice = 500; f.cancelInside = -3;
+            CHECK(N3RushSanitize(&f) && N3RushFeel(f.gapOften, 100) == 0 && N3RushFeel(f.gapLen, 100) == 50 && N3RushFeel(f.sectionLen, 100) == 300 && N3RushFeel(f.attackPace, 100) == 50 &&
+                  N3RushFeel(f.cancelTwice, 20) == 100 && N3RushFeel(f.cancelInside, 40) == 40);
         }
         N3RushCfg bad = c; bad.size = 8; CHECK(!N3RushSanitize(&bad));
         bad = c; bad.version = 99; CHECK(!N3RushSanitize(&bad));
@@ -106,7 +113,7 @@ int main(void) {
         // reset (run end): normal speed, no event, a fresh first gap
         N3RushReset(&st, 3);
         CHECK(st.kind == N3R_NONE && st.pct == 100 && !st.inited && N3RushStep(&c, &st, 500000, -1) == 100);
-        CHECK(N3RushDmgToBossPct(&k) == 100);
+        CHECK(N3RushDmgToBossPct(&k) == 200);   // k: half the health
         N3RushCfg h = c; h.hpPct = 110; CHECK(N3RushSanitize(&h) && N3RushDmgToBossPct(&h) == 90);
         // 2.0.16-test8 no stacking: a rush hit takes the rush % alone, not x the Practice 'Damage I deal' / 'Damage boss deals' %
         CHECK(N3RushHitPct(150, 1, 90) == 90 && N3RushHitPct(150, 1, 100) == 100 && N3RushHitPct(150, 0, 90) == 150 && N3RushHitPct(100, 1, 260) == 260);
@@ -181,15 +188,17 @@ int main(void) {
     }
     {   /* test13 arena level compensation (N3RushArenaCompPct) */
         CHECK(N3RushArenaCompPct(39165, 13515, 100) == 290 && N3RushArenaCompPct(39165, 13515, 106) == 273);
-        CHECK(N3RushArenaCompPct(39165, 0, 106) == 100 && N3RushArenaCompPct(0, 13515, 100) == 100);
-        CHECK(N3RushArenaCompPct(13515, 13515, 100) == 100 && N3RushArenaCompPct(13515, 13515, 106) == 100);  /* never a player cut */
+        CHECK(N3RushArenaCompPct(39165, 0, 100) == 100 && N3RushArenaCompPct(39165, 0, 85) == 118 && N3RushArenaCompPct(39165, 0, 150) == 67 && N3RushArenaCompPct(39165, 0, 0) == 100 && N3RushArenaCompPct(0, 13515, 100) == 100);
+        CHECK(N3RushArenaCompPct(13515, 13515, 100) == 100 && N3RushArenaCompPct(13515, 13515, 85) == 118 && N3RushArenaCompPct(13515, 13515, 50) == 200 && N3RushArenaCompPct(13515, 13515, 150) == 67);  /* a cut of the player's hits only above 100 % health */
+        CHECK(N3RushArenaCompPct(39165, 13515, 85) == 341 && N3RushArenaCompPct(39165, 13515, 150) == 193);
+        for (int p = 50; p <= 200; ++p) for (uint64_t sp = 9000; sp < 60000; sp += 1777) { const int c = N3RushArenaCompPct(sp, 13515, p); CHECK(p > 100 ? c >= 10000 / p : c >= 100); }
         CHECK(N3RushArenaCompPct(1000000, 10, 100) == 1000);
         for (uint64_t h = 1000; h <= 60000; h += 3911)
             for (uint64_t sp = h; sp <= h * 4; sp += h / 3 + 1)
                 for (int p = 100; p <= 106; p += 2) {
                     const int c = N3RushArenaCompPct(sp, h, p);
                     const double eff = (double)sp * 100.0 / c, want = (double)N3RushHpTarget(sp, h, p);
-                    CHECK(c >= 100 && c <= 1000);
+                    CHECK((p > 100 || c >= 100) && c <= 1000);
                     if (c > 100) CHECK(eff / want > 0.995 && eff / want < 1.005);  /* effective HP = base x tier within 0.5 % */
                 }
     }

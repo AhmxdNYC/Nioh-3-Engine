@@ -145,7 +145,7 @@ std::string ReportTabLabel() {
     const int n = BuildPackTabs(tabs, kMaxPacks);
     for (int i = 0; i < n; ++i)
         for (int k = 0; k < tabs[i].subCount; ++k)
-            if (tabs[i].subs[k] == kReportTabRow) return look::Active() ? lookview::SideLabel(tabs[i].label) : std::string(tabs[i].label);
+            if (tabs[i].subs[k] == kReportTabRow) return tabs[i].label;
     return {};
 }
 void PromptShortcutLines(char* menuLine, size_t mn, char* noteLine, size_t nn);

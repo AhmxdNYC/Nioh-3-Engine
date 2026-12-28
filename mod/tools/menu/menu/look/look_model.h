@@ -74,28 +74,49 @@ inline lookview::Row FromBody(const ::menu::Row& b) {
         const int i = id - kModsOnFirst;
         r.kind = N3MU_ROW_SWITCH;
         r.on = i >= (int)modtabs::g_on.size() || modtabs::g_on[i];
-        r.flags |= N3MU_F_CHILD | (r.on ? 0u : (uint32_t)N3MU_F_DIM);
+        r.flags |= (r.on ? 0u : (uint32_t)N3MU_F_DIM);
         r.value.clear();
         r.note.clear();
         r.warn.clear();
         if (!ModWarns(i, &r.warn) && LiveNotLoaded(i)) r.note = "Not loaded";
-        if (InCard(i) && r.note.empty()) r.note = std::string("Part of ") + modtabs::g_mods[i].card;
-        if (InCard(i) && r.label.rfind("  ", 0) == 0) r.label.erase(0, 2);  // the note says it, not the indent
+        if (InCard(i) && r.label.rfind("  ", 0) == 0) r.label.erase(0, 2);
     } else if (IsCardRow(id)) {
         r.flags |= N3MU_F_CHILD | (r.on ? 0u : (uint32_t)N3MU_F_DIM);
+    } else if (const int fold = modehome::FoldIndex(id); fold >= 0) {
+        r.kind = N3MU_ROW_GROUP;
+        r.on = modehome::g_foldOpen[fold];
+        r.value.clear();
     } else if (const int m = modehome::IndexIn(id, kModeFirst); m >= 0) {
-        r.note = modehome::kModes[m].note;
+        r.note = modehome::At(m).note;
+        r.label = lookview::Trim(r.label);  // the fold says it, not the indent
+    } else if (id == kModsAllRow) {
+        int on = 0, total = 0;
+        for (const Group& x : Groups()) if (!x.settings) { on += x.on; total += x.mods; }
+        r.kind = N3MU_ROW_SWITCH;
+        r.on = on > 0;
+        if (!r.on) r.flags |= N3MU_F_DIM;
+        r.value = std::to_string(on) + "/" + std::to_string(total) + " active";
+        r.note = r.on ? "Turn every mod off at once" : "Turn every mod back on at once";
+    } else if (IsGroupToggleRow(id)) {
+        const std::vector<Group> g = Groups();
+        const int i = id - kModsGroupToggleFirst;
+        r.kind = N3MU_ROW_SWITCH;
+        if (i < (int)g.size()) {
+            r.on = g[i].on > 0;
+            r.flags |= N3MU_F_CHILD | (r.on ? 0u : (uint32_t)N3MU_F_DIM);
+            r.value.clear();
+            r.note = "Turn all " + std::to_string(g[i].mods) + " mods in " + g[i].name + (r.on ? " off" : " on");
+        }
     } else if (IsGroupRow(id)) {
         const std::vector<Group> g = Groups();
         const int i = id - kModsGroupFirst;
         r.kind = N3MU_ROW_GROUP;
         if (i < (int)g.size()) {
             r.on = g[i].open;
+            if (!g[i].settings)
+                r.flags |= N3MU_F_GROUP_SW | (g[i].on > 0 ? (uint32_t)N3MU_F_GROUP_ON : (uint32_t)N3MU_F_DIM);
             if (g[i].warn) r.warn = std::to_string(g[i].warn) + (g[i].warn == 1 ? " warning" : " warnings");
         }
-    } else if (IsTabOrderRow(id)) {
-        const size_t p = r.label.find("Report/Notes");
-        if (p != std::string::npos) r.label.replace(p, 12, "Report & Notes");
     }
     if (colorrow::IsColor(id) && !(r.flags & N3MU_F_DISABLED)) {
         const int c = colorrow::Swatch(id);
@@ -137,12 +158,39 @@ inline void FlatRows(View& v, ULONGLONG t) {
     };
     AddTailNotes(info, t, none[0], none[1], (size_t)200);
     bool inFold = false;
+    std::string lastModSec;
+    const std::vector<Group> modGroups = g_pages.page == pModsList ? Groups() : std::vector<Group>{};
     for (int i = 0; i < nb; ++i) {
-        if (g_pages.page == pModsList && body[i].id < 0) continue;  // the group rows say it
+        if (g_pages.page == pModsList && body[i].id < 0) continue;  // section headers come from Groups()
         lookview::Row r = FromBody(body[i]);
-        if (r.kind == N3MU_ROW_GROUP) inFold = true;
-        else if (r.kind == N3MU_ROW_HEADER || r.id == kBackRow || ResetRowOf(r.id) >= 0) inFold = false;
-        else if (inFold) r.flags |= N3MU_F_CHILD;
+        if (g_pages.page == pModsList) {
+            if (IsGroupRow(r.id)) {
+                const int gi = r.id - kModsGroupFirst;
+                if (gi >= 0 && gi < (int)modGroups.size()) lastModSec = modGroups[(size_t)gi].name;
+                inFold = !(r.flags & N3MU_F_GROUP_SW);
+            } else if (IsModSwitch(r.id)) {
+                const int mi = r.id - kModsOnFirst;
+                const char* raw = modtabs::GroupOf(mi);
+                const std::string sec = (!raw[0] || !_stricmp(raw, "Installed Mods")) ? "Other mods" : raw;
+                if (sec != lastModSec) {
+                    lookview::Row h;
+                    h.kind = N3MU_ROW_HEADER;
+                    h.label = sec;
+                    h.name = rowmark::Hash(h.label.c_str());
+                    v.rows.push_back(std::move(h));
+                    lastModSec = sec;
+                }
+                inFold = false;
+            } else if (r.kind == N3MU_ROW_HEADER || r.id == kBackRow || r.id == kModsAllRow) {
+                inFold = false;
+            } else if (inFold) {
+                r.flags |= N3MU_F_CHILD;
+            }
+        } else {
+            if (r.kind == N3MU_ROW_GROUP) inFold = true;
+            else if (r.kind == N3MU_ROW_HEADER || r.id == kBackRow || ResetRowOf(r.id) >= 0 || modehome::OutsideFold(r.id)) inFold = false;
+            else if (inFold) r.flags |= N3MU_F_CHILD;
+        }
         r.name = rowmark::Hash(r.label.c_str());
         v.rows.push_back(std::move(r));
     }
@@ -251,9 +299,9 @@ inline void Sidebar(View& v) {
     for (int i = 0; i < n; ++i) {
         lookview::Tab t;
         t.id = i;
-        t.label = lookview::SideLabel(packs[i].label);
-        t.gap = i > 0 && lookview::SystemTab(packs[i].label) && !lookview::SystemTab(packs[i - 1].label);
-        if (packs[i].label == "Mods") {
+        t.label = packs[i].label;
+        t.gap = i > 0 && modtabs::g_data.TabAtEnd(packs[i].label) && !modtabs::g_data.TabAtEnd(packs[i - 1].label);
+        if (packs[i].subs[0] == kModsTabRow) {
             int warn = 0;
             for (const Group& g : Groups()) warn += g.warn;
             if (warn) t.badge = std::to_string(warn);

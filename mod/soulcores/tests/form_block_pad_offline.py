@@ -49,6 +49,7 @@ void Log(const char* f, ...) { va_list a; va_start(a, f); vsnprintf(g_lastLog, s
 int g_fakeStyle = 0; bool g_styleOk = true;
 template <class T> bool Rd(uint64_t, T& v) { if (!g_styleOk) return false; v = (T)g_fakeStyle; return true; }
 inline uint32_t ActorHiOff(uint32_t v202Off) { return v202Off; }
+#include "../../mod/soulcores/tests/second_press_stubs.hpp"
 pressq::State g_pressQ;
 '''
 
@@ -233,30 +234,15 @@ int main() {
     Off(t + 300); CHECK(g_fbInjT0.load() == 0);
     g_fbStyle = 1;
 
-    // ---- human #122288/#122339 FormCrouchCancel: inside the window the left stick reaches the game; L3 is eaten (no real crouch) ----
+    // ---- a crouch (L3) after a soul core press: the game sees it until the form is up, then it is masked like every other button ----
     {
         const ULONGLONG c0 = t + 500;
-        On(c0);
-        g_fccPassUntil = c0 + 200; g_fccEatUntil = c0 + 200;
-        { auto s = Read(c0 + 10, 0x0040 | A | 0x0004, 200, 200, 3000, 4000, 50, 60);
-          CHECK(s.pad.buttons == 0 && s.pad.lx == 3000 && s.pad.ly == 4000 && s.pad.lt == 0 && s.pad.rt == 0 && s.pad.rx == 50); }
-        { auto s = Read(c0 + 199, 0x0040, 0, 0, 1, 1); CHECK(s.pad.buttons == 0 && s.pad.lx == 1); }
-        { auto s = Read(c0 + 200, 0x0040 | A, 0, 0, 1, 1); CHECK(s.pad.buttons == 0 && s.pad.lx == 0 && s.pad.ly == 0); }  // window over: masked again
-        g_fccPassUntil = 0;
-        { auto s = Read(c0 + 260, 0x0040, 0, 0, 7, 7); CHECK(s.pad.buttons == 0 && s.pad.lx == 0); }  // off: L3 + stick masked as before
-        Read(c0 + 270);  // L3 released
-        Off(c0 + 300);
-        t = c0 + 300;
-        // no form up (FormHideDelayMs): L3 inside the eat window is still eaten, a held L3 stays eaten past the window until released
-        const ULONGLONG e0 = t + 100;
-        g_fccEatUntil = e0 + 200;
-        { auto s = Read(e0 + 5, 0x0040 | A); CHECK(s.pad.buttons == A); }
-        { auto s = Read(e0 + 400, 0x0040 | A); CHECK(s.pad.buttons == A); }   // held past the window: still eaten
-        { auto s = Read(e0 + 450, A); CHECK(s.pad.buttons == A); }            // released
-        { auto s = Read(e0 + 460, 0x0040); CHECK(s.pad.buttons == 0x0040); }  // a new press after the window reaches the game
-        { auto s = Read(e0 + 470, 0x0040, 0, 0, 0, 0, 0, 0, 1); CHECK(s.pad.buttons == 0x0040); }  // other pad, outside the window
-        Read(e0 + 480);
-        g_fccEatUntil = 0; t = e0 + 500;
+        for (int ms = 0; ms < 400; ms += 50) { auto s = Read(c0 + ms, 0x0040 | A, 0, 0, 3000, 4000); CHECK(s.pad.buttons == (0x0040 | A) && s.pad.lx == 3000 && s.pad.ly == 4000); }
+        On(c0 + 400);
+        for (int ms = 1; ms < 400; ms += 50) { auto s = Read(c0 + 400 + ms, 0x0040, 0, 0, 3000, 4000, 50, 60); CHECK(s.pad.buttons == 0 && s.pad.lx == 0 && s.pad.ly == 0 && s.pad.rx == 50); }
+        Off(c0 + 900);
+        { auto s = Read(c0 + 910, 0x0040, 0, 0, 7, 7); CHECK(s.pad.buttons == 0x0040 && s.pad.lx == 7); }  // still held at the end: back at once
+        Read(c0 + 920); t = c0 + 1000;
     }
 
     // ---- #83466 queued soul-core d-pad press: OR'd in for the 120 ms pulse, also during a form ----

@@ -67,15 +67,21 @@ def check_repo(repo: str) -> str:
     return PUBLIC_REPO
 
 
-VERSION_FILE = "mod/Nioh3EngineFix/src/dllmain.cpp"
+VERSION_FILE = "release/VERSION"
 
 
 def public_version(repo: str, ref: str) -> str:
     r = subprocess.run(["gh", "api", f"repos/{repo}/contents/{VERSION_FILE}?ref={ref}", "--jq", ".content"],
                        capture_output=True, text=True)
-    if r.returncode != 0:
+    if r.returncode == 0:
+        got = base64.b64decode(r.stdout).decode("utf-8", "replace").strip()
+        if re.fullmatch(r"\d+\.\d+\.\d+", got):
+            return got
+    r2 = subprocess.run(["gh", "api", f"repos/{repo}/contents/mod/Nioh3EngineFix/src/dllmain.cpp?ref={ref}", "--jq", ".content"],
+                        capture_output=True, text=True)
+    if r2.returncode != 0:
         raise SystemExit(f"REFUSED: cannot read {VERSION_FILE} on {repo}@{ref}: {r.stderr.strip()}")
-    m = re.search(r'#define MOD_VERSION "([^"]+)"', base64.b64decode(r.stdout).decode("utf-8", "replace"))
+    m = re.search(r'#define MOD_VERSION "([^"]+)"', base64.b64decode(r2.stdout).decode("utf-8", "replace"))
     return m[1] if m else ""
 
 

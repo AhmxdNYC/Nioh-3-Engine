@@ -1,8 +1,10 @@
-// assist_ctx_game.h - Training publishes the player's assists as Core ctx keys (shared/assist_ctx.h), so no other mod looks Training up
-// (rules 3 / 13). Every N3_ASSIST_REFRESH_MS from PstTick. No Core (an old Core.dll) = nothing published = readers see no assist.
+// assist_ctx_game.h - Training publishes the player's assists through the Bosses tool (v8, shared/abi/bosses_abi.h; Tool=1), so no
+// mod looks another mod up or shares raw ctx keys (rules 3 / 13). Every N3_ASSIST_REFRESH_MS from PstTick.
 // Included once from training_field.h after practice_freeze_game.h (Nioh3Training_PracticeFreeze, Nioh3Training_GetPlayerCantDie, g_pst).
 #include "../n3engine/src/core_api.h"
 #include "../shared/assist_ctx.h"
+#include "../shared/abi/bosses_abi.h"
+#include "../common/tool_bind.h"
 static const Nioh3CoreApi* AcCore(void) {
     static const Nioh3CoreApi* core;
     if (!core) {
@@ -18,15 +20,15 @@ static void AssistCtxTick(void) {
     const ULONGLONG now = GetTickCount64();
     if (last && now - last < N3_ASSIST_REFRESH_MS) return;
     last = now;
-    const Nioh3CoreApi* c = AcCore();
-    if (!c) return;
+    const N3BossesApi* b = (const N3BossesApi*)N3ToolGet(N3_BOSSES_SVC, 8, N3_BOSSES_DLL);
+    if (!b || !N3_SVC_HAS(b, N3BossesApi, assist_set) || !b->assist_set) return;
+    N3BossAssist a;
+    a.size = sizeof a;
+    a.cant_die = Nioh3Training_GetPlayerCantDie();
+    a.freeze = Nioh3Training_PracticeFreeze(3);
+    for (int i = 0; i < N3_BOSSES_ASSIST_PS_MAX; ++i) a.ps[i] = -1;
     static const int ids[] = N3_ASSIST_PS_IDS;
-    char key[48];
-    for (unsigned i = 0; i < sizeof ids / sizeof ids[0]; ++i) {
-        snprintf(key, sizeof key, N3_ASSIST_PS_FMT, ids[i]);
-        c->ctx_set(key, Nioh3Training_PracticeStatGet(ids[i]));
-    }
-    c->ctx_set(N3_ASSIST_CANT_DIE, Nioh3Training_GetPlayerCantDie());
-    c->ctx_set(N3_ASSIST_FREEZE, Nioh3Training_PracticeFreeze(3));
-    c->ctx_set(N3_ASSIST_BEAT, (int64_t)now);  // last: a reader that sees this beat sees the values above
+    for (unsigned i = 0; i < sizeof ids / sizeof ids[0]; ++i)
+        if (ids[i] >= 0 && ids[i] < N3_BOSSES_ASSIST_PS_MAX) a.ps[ids[i]] = Nioh3Training_PracticeStatGet(ids[i]);
+    b->assist_set(&a);
 }

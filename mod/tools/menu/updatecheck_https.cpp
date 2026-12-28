@@ -35,7 +35,7 @@ bool HttpsGet(const wchar_t* url, char* body, size_t capacity, size_t* lengthOut
     if(!ParseUrl(url,e)) return false;
     if(!send_gate::SendAllowed(e.host)) return false;
     const ULONGLONG start=GetTickCount64();
-    HttpHandle session(WinHttpOpen(L"Nioh3EngineFix/update-check",WINHTTP_ACCESS_TYPE_NO_PROXY,
+    HttpHandle session(WinHttpOpen(L"Nioh3Menu/update-check",WINHTTP_ACCESS_TYPE_NO_PROXY,
         WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,0));
     if(!session.value || !WinHttpSetTimeouts(session.value,1000,2000,2000,2000)) return false;
     DWORD retries=0;

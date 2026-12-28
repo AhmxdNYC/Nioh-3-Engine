@@ -19,9 +19,12 @@ test = r'''
 #include <cstdlib>
 int checks=0, resets=0;
 void check(bool b){++checks;if(!b){printf("FAIL check %d\n",checks);exit(1);}}
+#include "../../tests/second_press_stubs.hpp"
 pressq::State g_pressQ;
+bool PickGhostAlive();
 std::atomic<uint64_t> g_ghostSeal{0}; std::atomic<bool> g_fbActive{false},g_pickLearned{false};
 std::atomic<double> g_pickT{-100}; struct {uint64_t owner=0;} g_fh4;
+bool PickGhostAlive(){return g_ghostSeal.load()!=0||g_spRel.load()!=0;}
 double tm=344.486; double Now(){return tm;}
 ULONGLONG FakeTicks(){return (ULONGLONG)(tm*1000);}
 #define GetTickCount64 FakeTicks

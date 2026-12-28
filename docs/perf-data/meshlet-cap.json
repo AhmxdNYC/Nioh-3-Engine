@@ -1,0 +1,44 @@
+{
+ "title": "Fewer meshlet threads: no proven gain, so the game's number is back",
+ "conditions": "PC, 6 cores / 12 threads, game 3.00.02, 23 Dec 2026, same walk, about 40 s, one game start per dot. Lower is better. The axis does not start at 0. One start at cap 8 (9.593 ms) is left out: another window was in front.",
+ "source": "docs/fps-threads.md section 2",
+ "cols": 1,
+ "panels": [
+  {
+   "title": "Average frame time",
+   "unit": "ms",
+   "mark": "dot",
+   "lim": [
+    8.6,
+    9.2
+   ],
+   "rows": [
+    {
+     "label": "Stock (10 threads)",
+     "values": [
+      8.972,
+      8.723
+     ],
+     "role": "base"
+    },
+    {
+     "label": "At most 4",
+     "values": [
+      9.058,
+      9.043,
+      9.054
+     ],
+     "role": "change"
+    },
+    {
+     "label": "At most 8",
+     "values": [
+      8.908,
+      9.001
+     ],
+     "role": "change"
+    }
+   ]
+  }
+ ]
+}

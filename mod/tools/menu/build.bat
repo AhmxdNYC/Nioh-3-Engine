@@ -15,6 +15,8 @@ py -I "%~dp0tests\manifest_test.py" || (echo ERROR: manifest_test failed & exit 
 py -I tools\gen_rvas.py --check || exit /b 1
 rem every overlay of every mod hides by the menu's one rule
 py -I tests\run_overlay_rule.py || exit /b 1
+rem no name of a mod, heading or page in the menu's code
+py -I tests\test_no_mod_names.py || exit /b 1
 rem no page of any mod has a "Mod menu" or "Close" row
 py -I tests\run_no_close_row.py || exit /b 1
 py -I ..\..\..\tools\anybuild_patterns.py --name Menu --rvas mod/tools/menu/rvas.json || exit /b 1
@@ -33,7 +35,7 @@ echo built %~dp0build\Nioh3Menu.dll
 
 rem ---- offline tests (no game) ----
 set "TF=/nologo /EHsc /std:c++17 /W4 /DUNICODE /D_UNICODE /I. /Fobuild\t\"
-for %%t in (sections overlay_rule mask_lease menu_action_slot menu_remote_svc game_note help_wrap overlayprompt inputhist_cache rushhud titlegate codes hud_layout reset) do (
+for %%t in (page_data sections overlay_rule mask_lease menu_action_slot menu_remote_svc game_note help_wrap overlayprompt inputhist_cache rushhud titlegate codes hud_layout reset) do (
     cl %TF% /Febuild\%%t_test.exe tests\%%t_test.cpp || exit /b 1
     build\%%t_test.exe || exit /b 1
 )

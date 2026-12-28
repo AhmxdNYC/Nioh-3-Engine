@@ -172,6 +172,7 @@ void Configure(const Host& h) {
     g_menuIni = h.menuIniPath ? h.menuIniPath : L"";
     g_host.menuIniPath = nullptr;  // not kept (g_menuIni owns the copy)
     modtabs::NoteStart();
+    if (!modtabs::g_read) modtabs::ReadManifests();  // the pages and headings there are
     ResetHost();
     const wchar_t* f = g_menuIni.c_str();  // every key below is the menu's own (Nioh3Menu.ini)
     g_configValues.Load(kConfigSettings, f);
@@ -268,11 +269,12 @@ void Configure(const Host& h) {
         char nb[1024];
         GetPrivateProfileStringW(L"Menu", L"TabOrder", L"", tb, 1024, f);
         WideCharToMultiByte(CP_UTF8, 0, tb, -1, nb, sizeof(nb), nullptr, nullptr);
-        g_cfg.tabOrder = taborder::Rename(taborder::Join(taborder::Split(nb)), "Combat & Practice", "Combat & Gameplay");
+        g_cfg.tabOrder = taborder::CarryOver(taborder::Join(taborder::Split(nb)), false, modtabs::g_data.Renamed());
         GetPrivateProfileStringW(L"Menu", L"TabHidden", L"", tb, 1024, f);
         WideCharToMultiByte(CP_UTF8, 0, tb, -1, nb, sizeof(nb), nullptr, nullptr);
-        g_cfg.tabHidden = taborder::Toggle(taborder::Toggle(nb, taborder::kLocked), taborder::kLocked);  // drops a hand-written "Menu"
-        g_cfg.tabHidden = taborder::Rename(g_cfg.tabHidden, "Combat & Practice", "Combat & Gameplay");  // renamed in 2.0.24
+        g_cfg.tabHidden = taborder::Join(taborder::Split(nb));
+        g_cfg.tabHidden = taborder::CarryOver(g_cfg.tabHidden, true, modtabs::g_data.Renamed());
+        if (taborder::IndexOf(taborder::Split(g_cfg.tabHidden), LockedTab()) >= 0) g_cfg.tabHidden = taborder::Toggle(g_cfg.tabHidden, LockedTab(), LockedTab());  // written by hand
     }
     g_cfg.pauseHint = (int)GetPrivateProfileIntW(L"Menu", L"PauseHint", 2, f);
     g_cfg.promptShown = GetPrivateProfileIntW(L"Menu", L"OverlayPromptShown", 0, f) != 0;  // missing key = not asked yet
@@ -542,7 +544,18 @@ bool SwallowMessage(const tagMSG* m) {
     if (g_open && !g_coverToken.load() && !rbox::g_on) {
         if (msg == WM_MOUSEWHEEL) {
             const short delta = GET_WHEEL_DELTA_WPARAM(m->wParam);
-            if (delta) InterlockedAdd(&g_mouseWheel, delta > 0 ? 1 : -1);
+            if (delta) {
+                const bool firstWm = InterlockedExchange(&g_wmWheelSeen, 1) == 0;
+                if (!(firstWm && Now() - (ULONGLONG)g_lastDiWheelAt < 80)) {
+                    if ((g_wmWheelRem > 0 && delta < 0) || (g_wmWheelRem < 0 && delta > 0)) g_wmWheelRem = 0;
+                    g_wmWheelRem += delta;
+                    const int steps = g_wmWheelRem / WHEEL_DELTA;
+                    if (steps) {
+                        g_wmWheelRem -= steps * WHEEL_DELTA;
+                        InterlockedAdd(&g_mouseWheel, steps);
+                    }
+                }
+            }
             return true;
         }
         if (g_mouseCursorInPanel && (msg == WM_LBUTTONDOWN || msg == WM_LBUTTONUP || msg == WM_LBUTTONDBLCLK ||
@@ -622,4 +635,5 @@ int LoadScreen(int on, const char* title, const char* stage) {
 }
 }  // namespace toolsvc
 #include "../../shared/rush_hud_abi.h"
+namespace menu { const std::vector<std::string>& HudPartNames() { return modtabs::g_data.hudParts; } }  // hud_layout.h
 #include "tool_services.h"  // overlay / menustate tool services (batch D)

@@ -23,11 +23,11 @@ double SoulTune(int which, int dir, bool* live) {
     static const T k[] = {{L"SealExitRevealMs", 50, 0, 2000, false}, {L"SealExitSmokeFwd", 10, -200, 200, false}, {L"SealExitSmokeSide", 10, -200, 200, false},
                           {L"SealExitSmokeRepeatMs", 100, 0, 2000, false}, {L"FormHideDelayMs", 50, 0, 1000, false}, {L"SealSpeed", .1, .5, 3, true},
                           {L"SealTailSpeed", .5, 1, 8, true}, {L"SmokeFreezeStart", 1, 0, 1, false}, {L"SmokeFreezeEnd", 1, 0, 1, false}, {L"SealExitAtLastHitMs", 50, -500, 1000, false},
-                          {L"FormCrouchCancel", 50, 0, 1000, false},  // human #122288
+                          {nullptr, 0, 0, 0, false},  // 10 = free: it was the crouch cancel window; the rows after it keep their numbers
                           {L"FastThrow", 1, 1, 16, false}, {L"RunThrowMaxMs", 100, 0, 3000, false}, {L"SealTailRampMs", 50, 0, 1000, false},  // human #128855 throw layers
                           {nullptr, 0, 0, 0, false},  // 14 = the menu's Start + end speed row (no value of its own, #129070)
                           {L"SealGhostExit", 1, 0, 1, false}, {L"SealIdleMinMs", 50, 0, 3000, false}, {L"SealExitOnHelperMs", 50, -1, 5000, false},
-                          {L"SealExitEndPct", 5, 0, 100, false}, {L"SealExitAfterShotMs", 50, -1, 3000, false},
+                          {nullptr, 0, 0, 0, false} /* 18 = free: it was the exit at a learned % of the attack */, {L"SealExitAfterShotMs", 50, -1, 3000, false},
                           {L"FormSteerMove", 1, 1, 8, false},
                           {L"FastSummonSpeed", .1, 0, 3, true},
                           {L"FastSummonStartSpeed", .5, 1, 12, true}, {L"FastSummonEndSpeed", .5, 1, 12, true},
@@ -38,9 +38,9 @@ double SoulTune(int which, int dir, bool* live) {
     if (live) *live = which < 5 || (which >= 7 && which < 11) || (which >= 15 && which < 21) || which == 24 || which == 25 || (which >= 26 && which != 31 && which != 34) || g_ftHooked.load();  // 34 rides the speed hooks too (human #143831)  // 31 rides the speed hooks (human #143572)  // TASK #143133: 26-29 read per tick  // 22 / 23 ride the speed hooks too (TASK #137323)  // 21 rides the speed hooks  // 11..13 ride the FastThrow speed hooks too
     double v = which == 0 ? g_revealMs.load() : which == 1 ? g_fxrFwd.load() : which == 2 ? g_fxrSide.load() : which == 3 ? g_fxrRepeatMs.load()
              : which == 4 ? g_fhDelayMs.load() : which == 5 ? g_sealMul.load() : which == 6 ? g_tailMul.load() : which == 9 ? g_exitAtLastHitMs.load()
-             : which == 10 ? g_fccMs.load() : which == 11 ? (double)g_ftMul.load() : which == 12 ? (double)g_rtMaxMs.load()
+             : which == 11 ? (double)g_ftMul.load() : which == 12 ? (double)g_rtMaxMs.load()
              : which == 13 ? (double)g_tailRampMs.load() : which == 15 ? (double)g_ghostOn.load() : which == 16 ? (double)g_sieMinMs.load()
-             : which == 17 ? (double)g_exitOnHelperMs.load() : which == 18 ? (double)g_exitEndPct.load()
+             : which == 17 ? (double)g_exitOnHelperMs.load()
              : which == 19 ? (double)g_exitAfterShotMs.load() : which == 20 ? (double)g_formSteerMove.load()
              : which == 21 ? g_fastSpeed.load() / 10.0 : which == 22 ? (double)g_fastStartMul.load() : which == 23 ? (double)g_fastEndMul.load() : which == 24 ? (double)g_formSteerSpeed.load() : which == 25 ? (double)g_fastPoseMs.load()
              : which == 26 ? (double)g_formShrink.load() : which == 27 ? (double)g_formShrinkPct.load() : which == 28 ? (double)g_formScaleAtk.load() : which == 29 ? (double)g_afterHitMul.load() : which == 30 ? (double)g_formHugePct.load() : which == 31 ? (double)g_fastPlayerMul.load() : which == 32 ? (double)g_fastSpawnCm.load() : which == 33 ? (double)g_fastSpawnSide.load() : which == 34 ? (double)g_fastEarlyF.load()  // TASK #143133
@@ -53,7 +53,7 @@ double SoulTune(int which, int dir, bool* live) {
     const T& t = k[which];
     if (which == 9 && v == -9999) v = 0;  // editing the legacy sentinel returns to the new default
     if (dir == 2) { // explicit page reset, values from the shipped [Spirit] INI
-        static const double shipped[] = {100, 100, 0, 0, 400, 1.6, 2, 0, 0, 0, 200, 8, 1200, 250, 0, 1, 0, 0, 100, 0, 5, 0, 1, 6, 1500, 200, 1, 20, 1, 3, 15, 2, 0, 0, 0};  // regression FAIL on e156107f: rows 32-34 (spawn distance, left/right, yokai earlier) were past the end
+        static const double shipped[] = {100, 100, 0, 0, 400, 1.6, 2, 0, 0, 0, 0, 8, 1200, 250, 0, 1, 0, 0, 0, 0, 5, 0, 1, 6, 1500, 200, 1, 20, 1, 3, 15, 2, 0, 0, 0};  // regression FAIL on e156107f: rows 32-34 (spawn distance, left/right, yokai earlier) were past the end
         static_assert(sizeof(shipped) / sizeof(shipped[0]) == sizeof(k) / sizeof(k[0]), "shipped[] needs one value per SoulTune row");
         v = shipped[which];
     } else if ((which == 17 || which == 19) && v < 0) v = dir > 0 ? 0 : -1;  // -1 = off: Right turns it on at 0 ms
@@ -71,14 +71,12 @@ double SoulTune(int which, int dir, bool* live) {
     case 5: if (g_ftHooked.load()) g_sealMul.store((float)v); break;
     case 6: if (g_ftHooked.load()) g_tailMul.store((float)v); break;
     case 9: g_exitAtLastHitMs.store((int)v); break;
-    case 10: g_fccMs.store((int)v); break;  // human #122288
     case 11: if (g_ftHooked.load()) g_ftMul.store(v > 1 ? (float)v : 0.f); break;  // human #128855 (read per frame by HkMotionSpeed)
     case 12: g_rtMaxMs.store((int)v); break;
     case 13: g_tailRampMs.store((float)v); break;
     case 15: g_ghostOn.store((int)v); break;       // TASK #135613: read every tick by SealEndOnHitTick / SealIdleEndTick
     case 16: g_sieMinMs.store((int)v); break;
     case 17: g_exitOnHelperMs.store((int)v); break;
-    case 18: g_exitEndPct.store((int)v); break;
     case 19: g_exitAfterShotMs.store((int)v); break;  // TASK #136113
     case 20: g_formSteerMove.store((int)v); break;  // TASK #136492: FormSteerBoost reads it per step; FormSteerPoll reads the same ini key
     case 21: g_fastSpeed.store(sc_fast_speed_clamp((int)std::lround(v * 10))); break;  // TASK #136502: FastActorMul reads it per frame
@@ -233,9 +231,9 @@ int SurveyCoreRecordList(char* out, int cap) {
     const uint64_t inv = InvBase();
     if (!inv) return -1;
     int k = 0, have = 0;
-    for (int i = 0; i < kFccInvN && k + 24 < cap; ++i) {
+    for (int i = 0; i < kScInvN && k + 24 < cap; ++i) {
         uint16_t id = 0; uint32_t c = 0;
-        if (!FccReadInvRec(inv, i, id, c) || !id) continue;
+        if (!ScReadInvRec(inv, i, id, c) || !id) continue;
         ++have;
         k += snprintf(out + k, cap - k, "%s%d:%X:%u", have > 1 ? "," : "", i, id, c);
     }
@@ -252,6 +250,14 @@ bool SoulCoreFormsSet(int dir, bool* formUp) {
     return v;
 }
 
+// [SecondPress] On (the Soul Cores tab): live and saved. The other keys are read at every form start.
+bool SecondPressOn() { return g_spOn.load(); }
+void SecondPressSet(bool on) {
+    g_spOn.store(on);
+    WritePrivateProfileStringW(L"SecondPress", L"On", on ? L"1" : L"0", IniPath());
+    Log("SecondPress: %s (menu)", on ? "ON" : "OFF");
+}
+int SecondPressTest(int mode, bool allowed, char* out, size_t cap) { return SecondPressCheck(mode, allowed, out, cap); }
 void TenshinReq() { g_tenReq.store(1); }  // next 0x2E6C34 call (game thread): fill gauge + fc1a20(state+0x1060, 0x4E, 1)
 void TenshinForm(uint32_t v) { g_tenForm.store(v); }
 void TenshinPreload(uint32_t id, bool request, char* out, size_t n) {

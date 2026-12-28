@@ -1,0 +1,356 @@
+# Waiting without spinning
+A thread that waits can sleep until it is woken, or ask "done yet?" in a loop. The second way burns a processor core and gets nothing done. Nioh 3 does it in many places. [`Sleep(0)`](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-sleep) does not help much: it only gives the turn away, and comes back at once when no other thread is waiting for that core. Microsoft names [`WaitOnAddress`](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitonaddress) as more efficient than `Sleep` in a loop.
+
+== MW | Meshlet wait sleeps | on | yes | PC held to 4 cores / 4 threads: +82 % fps. Flat on 4/8 and 6/12
+G: The main thread asks over and over whether the meshlet jobs are done. On 4 cores it takes the time those jobs need.
+C: It waits on the job's own memory and is woken when the job ends.
+R: PC limited to 4/4: +82 % fps. PC 2: -2.5 % pooled, inside noise. Later, in a set of six switches at a 60 fps cap: under 2 % processor time.
+S: None known. A short check before sleeping exists for many-core PCs (WaitSpinUs, off).
+F: comment in `Nioh3EngineFix.ini` (#185131); docs/fix-audit.md
+== AW | Worker task wait sleeps | on | yes | PC held to 4/4: +69 % fps. 6/12: first +11 %, later +2.5 %
+G: Culling and request loops wait for worker tasks with `Sleep(0)`.
+C: They wait on the task itself.
+R: 4/4: +69 %. 6/12: +11 % in the first run and about +2.5 % in a later one with drift: use the later one. PC 2 with MW: 62.5 to 56.8 fps, but in separate launches, which differ by 5 to 15 % there.
+F: `Nioh3EngineFix.ini` (#185253); docs/fix-audit.md
+== AX PD | Two more waits, only on few cores | auto | yes | 4/4: +13 % fps. 6 and more cores: about -3 %
+K: FewCoresOnly FewCores_MaxCpus
+G: The meshlet sub-request join and the main thread's present queue also spin.
+C: Both wait properly, but only when the game may use at most 4 processors (`FewCoresOnly = 1`).
+R: 4/4: +13 % and far fewer stalls. 6 cores and up: about 3 % slower, hence the limit. 6 cores without extra threads was never tested.
+F: `Nioh3EngineFix.ini` (#185491, #185936)
+== RD | Renderer drain wait sleeps | auto | part | Under 2 % processor time on 4 cores, fps unchanged
+G: The main thread spins until the renderer has emptied its queue.
+C: A paired wait and wake. On only with 4 or fewer physical cores.
+R: Taken out of a set of six at a 60 fps cap on 4 cores: under 2 % processor time, 59.5 fps both ways.
+F: private note `per-hook-table.md` (#103799)
+== WaitSpinUs | Look briefly before sleeping | off | no | Not measured
+G: Going to sleep and waking costs time on PCs with free cores.
+C: MW and AW check for up to 200 microseconds first, only while a processor is free.
+W: Never measured. Meant for the open question whether MW and AW cost PC 2 anything.
+F: `Nioh3EngineFix.ini`; docs/fix-audit.md
+== HV | PlayStation pad vibration loop sleeps | on | part | Frees most of a core while an effect plays
+G: With a PlayStation pad connected, the thread that plays the vibration effects never waits.
+C: It sleeps 1 ms per round.
+R: "Most of a CPU core" while an effect plays, from a profile. No fps comparison.
+F: `Nioh3EngineFix.ini` (#165354)
+== W3 | Window message loop sleeps | on | part | 0.25 to 0.6 of a core
+K: W3_TimeoutMs
+G: The loop that handles window messages never waits.
+C: It sleeps until there is input or 1 ms has passed.
+R: 0.25 to 0.6 of a core, from profiles. No fps comparison on its own.
+F: private notes `cpu-profile.md`, `archive/readme-before-2026-10-11.md`
+== W3WineSleep | The same loop under Proton | on | part | About 24,000 wake-ups per second removed
+G: Under Wine the Windows-style wait came back after about 40 microseconds, so the loop still spun.
+C: A real 1 ms sleep when there is no message.
+R: About 24,000 wake-ups per second gone on the Ally. No fps figure.
+F: private note `ally-report-2026-10-06.md`
+== R1_TimeoutMs | Frame wait with a 2 ms timeout ([Patches] R1) | auto | yes | Ally: +0.26 % fps, noise
+G: The game asks the [frame latency signal](https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_3/nf-dxgi1_3-idxgiswapchain2-setmaximumframelatency) with a timeout of 0, again and again.
+C: It waits up to 2 ms per round. On under Proton only.
+R: Ally: +0.26 %, noise. It saves processor work, not frames.
+F: private note `per-hook-table.md` (#67028)
+== L1 L1OnWine | Frame limiter sleeps | on | part | Ally with DS: 4.12 to 3.37 cores at a 30 fps cap
+K: L1_MarginUs L1_MinSleepUs
+G: The frame limiter fills the rest of a frame with `Sleep(0)`.
+C: A high-resolution timer sleeps until 1 ms before the deadline. The last part stays as exact as before.
+R: Only measured together with DS: Ally 4.12 to 3.37 cores at a 30 fps cap, power not lower. Waking 0.3 ms before the deadline missed the cap (59.71 fps), so it is 1 ms.
+F: private note `per-hook-table.md` (#96130, #93702)
+== DS | Main loop retry sleeps | on | yes | PC at a 60 fps cap: 5.27 to 4.98 cores. PC 2: no change
+K: DS_MarginUs DS_DqMarginUs
+G: Without a new logic frame the main loop spins for 1 ms and asks again.
+C: It sleeps for most of that millisecond.
+R: PC at 60 fps: -5.5 % processor use, 1 % low +4.5 %. Ally: 4.1 to 3.34 cores. PC 2: 8.27 both ways.
+F: private note `per-hook-table.md` (#96036, #96341, #96365)
+== DQ | Main loop asks five times as often | on | part | No clear result
+K: DQ_QuantumUs
+G: A frame that is ready after 0.1 ms still waits out the full millisecond.
+C: The loop looks again every 0.2 ms.
+R: Taken out of a set of six on 4 cores: -4.0 % and +0.7 % processor time in two rounds. With AABB on PC 2: 49.2 to 49.3 fps.
+F: private note `per-hook-table.md`
+== DS_AdaptiveWake | DS learns how late its timer is | off | yes | No fps, more processor use
+C: Sleeps only when the wait is longer than the timer's usual lateness.
+W: No gain on the PC, and the main thread spins more.
+F: `Nioh3EngineFix.ini` (#169820)
+== GF | Graphics fence wait sleeps | auto | yes | Ally: main thread 85 % to 32 % busy, fps unchanged
+K: GF_TimeoutMs
+G: The game waits for the graphics card with `Sleep(0)`.
+C: It asks Direct3D for an event and sleeps on it. On under Proton only.
+R: Ally: main thread about 85 % to 32 % busy, fps the same, because the graphics card is the limit. The two Windows runs were both invalid.
+F: docs/BENCHMARKS.md section (a)
+== W6 | Present wait sleeps | on | yes | Processor time, not frames. Old "+7 to +12 % fps" withdrawn
+K: W6_SpinUs W6_TimeoutMs
+G: The main thread spins until the last picture was handed over.
+C: `WaitOnAddress` after a 50 microsecond look.
+R: Ally: about 0.75 of a core freed. PC 2: 0.2 to 0.5 of a core. The old claim of +7 to +12 % fps on the Ally mixed in another setting and was withdrawn.
+F: docs/BENCHMARKS.md; private notes `cpu-hotspots-ally.md`, `perf-offkeys-retest-181693.md`
+== RWb | Fewer wake-ups while a resource changes state | on | no | Not measured alone
+G: The waiting thread wakes a loader thread on every turn of its loop.
+C: Once per 256 turns.
+F: `Nioh3EngineFix.ini`
+== S1 | Pause in the end-of-frame spin | on | no | Not measured
+C: Adds the processor's pause hint to the main thread's spin, so the other half of the core gets more room.
+F: private note `per-hook-table.md`
+== J1 | Idle workers look without locking | on | yes | 4 cores at a 60 fps cap: 3.3 to 4.0 % less processor time
+G: Idle job threads poll their queues with locked reads, which take the cache line away from every other core.
+C: Plain reads, same values.
+R: Without it, processor time rose 4.0 and 3.3 % (PC held to 4 cores).
+F: private note `per-hook-table.md` (#103509)
+== NS | Pause in the empty job search | off | no | Not measured
+K: NS_Pauses NS_YieldEvery
+C: Workers that may not sleep pause and give their turn away while they find nothing.
+W: Changes the timing between threads and was never measured.
+F: docs/fix-audit.md part C
+== SJW | Stage worker sleeps while it waits | off | no | Not measured
+C: A wait of up to 2 ms per frame sleeps instead of asking.
+W: Not tried in the game yet.
+F: `Nioh3EngineFix.ini`
+== LoadOnlyCpuFixes | GF, W6 and RWb only during loads | off | no | Not measured
+W: Replaced by choosing per system instead.
+F: docs/fix-audit.md part A
+== FWP | Park the wait for a frame | removed | no | Not measured
+C: A job that spins for the frame wakes its helper once and then sleeps.
+W: Never on by default and never measured. MW and AW cover the waits that matter.
+F: private note `perf-off-inventory-171276.md`
+== CoolCpu CpuWaitPreset | One switch for all sleeps | rejected | no | Not measured
+C: Bundled wider sleep margins for people whose processor runs hot.
+W: The single fixes became defaults instead.
+F: commit 4e4ba22c9
+== SN DN | Real sleep in the end-of-frame drain | rejected | part | At most +0.7 to 1 %
+C: After 200 microseconds of spinning the main thread naps until the queue is empty.
+W: On this path every microsecond of late waking costs a frame. No useful gain.
+F: docs/fps-threads.md; private note `weakcpu-148792.md`
+== CapSleep | Sleep at the frame cap | rejected | no | The same as L1
+W: It turned out to be L1 a second time.
+F: commit f70dd736d
+== PreciseWait | Exact timer for MW and AW | rejected | part | At most 0.03 ms per frame to win
+W: The wait it shortens is too small.
+F: docs/fix-audit.md part A
+== RingFullWait CasPause | Sleep on a full command ring, pause between retries | rejected | no | Only started in a bundle
+W: Unfinished: one bundled start, never measured alone, and they change waits between threads.
+F: commit d1efaab24; docs/fix-audit.md part B
+== CacheWaitSkip | Skip a cache wait | rejected | yes | The code never runs in play
+F: docs/fix-audit.md part A
+
+# Job system, thread pools and priorities
+The game runs about 140 worker threads and wakes them up to 10,000 times per second (private note `ally-report-2026-10-06.md`). Windows always [runs the thread with the higher priority first](https://learn.microsoft.com/en-us/windows/win32/procthread/scheduling-priorities), so a busy helper with a high priority can hold up the thread that makes the frame.
+
+== KidstsCap | Pools sized for the cores the game may use | on | yes | Helps on 4 cores only together with FileLoadPrio
+G: The game sizes its pools by the cores in the PC, not by the cores it is allowed to use.
+C: Uses the allowed number. Nothing changes on a PC where the game may use all cores.
+R: Alone on 4/4 it was worse (58 and 173 freezes of 250 ms or more against 56 and 72). With FileLoadPrio: 4 and 5.
+F: private note `walk-hitch-fix-102935.md` (commit 8e2a5e4d8)
+P: four-core-walking
+== WK | No wake-up without work | on | part | Skips 0.3 % of wake-ups on the Ally
+C: A worker is not woken when no queue holds a job.
+F: private note `worker-power.md`
+== WG | One wake-up at a time | on | yes | PC: -4.9 % standing, -5.5 % moving, in separate launches
+K: WG_MaxPending WG_WindowUs WG_Auto
+G: After a load, pools get storms of wake-ups for the same job.
+C: No second wake-up while a woken worker is still on its way.
+R: The one separate test was a loss, but from separate launches, so it proves little. In steady play it skips 0.05 % of wake-ups. A proper test is still open.
+S: A job can start a moment later.
+F: docs/perf-ideas.md; docs/perf-ideas-pc2.md
+== WG_Auto | Gate only when all cores are busy | off | no | Not measured
+F: `Nioh3EngineFix.ini`
+== ED | Empty effect workers stay asleep | on | no | Not measured
+C: Effect workers whose list is empty are neither woken nor waited for.
+F: private note `per-hook-table.md`
+== WF | Wake the worker that got the job | on | no | Not measured
+C: Pools are searched from worker 0 up, because worker 0 receives the job.
+F: `Nioh3EngineFix.ini`
+== J2 LRL | More plain reads instead of locked ones | on | part | LRL: about 0.0002 of a core
+C: 10 reads in the scheduler and 2 in the object update.
+F: `Nioh3EngineFix.ini`; commit 56f3f85ef
+== LK | 18 plain reads in worker code | on | part | Only in bundles: noise
+R: PC with J1, WG and MW: +2.2 % fps, noise. One fight with MW and WG: 86.11 to 83.05 fps.
+F: private note `per-hook-table.md`
+== MA | 25 plain reads on the main thread | on | yes | +1.43 % and -2.48 %: noise
+F: private note `run7-analysis.md`
+== M2 | Meshlet page maps read without locks | on | yes | PC 2: +1.3 % fps inside a 30 % spread
+F: private note `response-to-nioh3fix-review-3645.md`
+== M2S | Smaller version of M2 | off | part | Mixed: +5.1 % and -3.6 % processor time without it
+W: M2 replaced it.
+F: private note `per-hook-table.md` (#104107)
+== HybridPin | Fast and slow Intel cores | on | no | Never measured: we have no such processor
+K: HybridPin_SingleCCD
+G: The game has code that sorts its threads onto fast and slow cores, and does not use it.
+C: Turns it on. Does nothing on processors with equal cores.
+S: Loading work goes to the slow cores.
+F: docs/fix-audit.md
+== PrioFix | Spinning pools at normal priority | auto | no | Not measured alone
+C: Eight pools that spin at the highest priority drop to normal. Only with 4 or fewer physical cores.
+F: `Nioh3EngineFix.ini`
+== WorkerCap | Fewer workers on handhelds | off | no | Not measured
+W: For people who want to trade speed for battery. It slows down desktops.
+F: docs/fix-audit.md part A
+== P12 | Three more workers on small processors | off | yes | No gain on the PC, +0.2 % on PC 2
+W: The Ally gave +36.8 % on one screen and -5.3 % on another, which cannot both be true.
+F: docs/BENCHMARKS.md; private note `default-on-candidates-20261023.md`
+== MeshletCap | Fewer meshlet threads | off | yes | Four threads were not better in anything
+C: At most N threads answer meshlet requests. The mod shipped 4 for a while.
+R: See the chart. The starts of one value differ as much as the values do.
+W: No reason for the 4 was ever written down, so the game's own number is back.
+F: docs/fps-threads.md section 2
+P: meshlet-cap
+== PoolConsolidate | Eleven pools become two | off | no | Froze the game for players
+K: PoolConsolidate_Workers PoolConsolidate_BgWorkers
+W: On 4 cores the merged loading pool could wait for itself.
+F: `Nioh3EngineFix.ini` (GH #269)
+== PFG | Bigger job portions | off | part | At most 0.008 of a core to win
+F: docs/fix-audit.md part A
+== RTP | Render threads first | off | yes | PC 2: +0.1 %
+K: RTP_Level
+C: Raises the priority of the threads that make the frame.
+W: No gain.
+F: private note `cpu-bound-midrange.md`
+== MRP | Meshlet workers at the highest priority | rejected | yes | PC: -2.5 % fps
+F: private note `perf-148045.md`
+== FrameStepEarly | Release the frame step early | rejected | no | Never started
+W: Unfinished: reviewed, but the planned test on PC 2 did not happen.
+F: commit 84bfd5209; docs/fix-audit.md part B
+== E2 | Hidden effects on their own pool | rejected | no | Not measured
+F: settings history of the test branches
+== SkipInlinePool | No throw-away threads per area | rejected | no | Not measured
+G: Loading an area makes and ends 28 threads that are not needed.
+W: Unfinished.
+F: commit 2473b0076; docs/fix-audit.md part C
+== CPU_SPEC_CLASS PhysicsThreads | Old launch scripts | rejected | yes | 115.9 to 111.9 and 112.8 fps; physics threads 112.6 against 113.3
+C: Told the game it runs on a stronger processor; gave physics 4 threads.
+W: No gain.
+F: private note `archive/readme-before-2026-10-11.md`
+
+# The same result with less processor work
+These replace a slow piece of the game's code with a faster one that gives the same answer. Most were compared with the game's own function on recorded or random inputs, outside the game.
+
+== W1 W2 | No reading back from upload memory | on | part | 11 to 22 % of the main thread before the fix
+G: The game clears and fills [upload memory](https://learn.microsoft.com/en-us/windows/win32/api/d3d12/ne-d3d12-d3d12_heap_type) with instructions that read before they write. Microsoft: the address of such memory is "commonly not efficient for CPU reads".
+C: Plain writes, same bytes.
+R: The share comes from a profile. With the frame timing fix and the sleeps, by the old scripts: 102.2 to 103.5 and 99.5 to 103.2 fps on the PC. Never measured alone.
+F: docs/BENCHMARKS.md section (a)
+== W1B | The same for letters | on | yes | PC 2: +0.1 % fps
+R: 120 to 25 nanoseconds per row of a letter outside the game, nothing to see in it.
+F: private note `cpu-bound-midrange.md`
+== UQ UiQuadMirror UQS | Interface built in normal memory | on | part | 95 to 6 microseconds per 200 elements, outside the game
+G: The game reads four bytes per interface element back from upload memory.
+C: Builds the vertices in normal memory and copies them once. The first version, `UiQuadMirror`, copied the whole buffer and gained nothing; `UQ` copies only what was filled.
+R: Only measured outside the game.
+F: commit 57f0d6390; docs/fix-audit.md; private note `perf-off-inventory-171276.md`
+== KiBarFastWalk | Faster search for the boss Ki bar | removed | part | Reading the slow buffer cost more than it saved
+W: `UQ` made it pointless.
+F: docs/fix-audit.md part B
+== RPA | Render settings copied in bigger pieces | on | part | Estimated 0.07 to 0.1 ms per frame on the Ally
+R: Bit-exact in 300,000 random calls. Not measured in the game.
+F: `Nioh3EngineFix.ini`
+== B | Faster search in the draw list | on | yes | PC: -0.11 %, nothing. Old "+5 %" is wrong
+F: docs/BENCHMARKS.md section (a)
+== PP | Page count every fourth frame | on | yes | PC: +0.13 and +0.92 %, noise. Old "+2.9 %" withdrawn
+K: PP_Period
+G: The main thread counts all used pages of the texture pool in every frame.
+R: Ally with P1E7: +6.0 %, one pair of runs.
+F: docs/BENCHMARKS.md; private note `perf-offkeys-retest-181693.md` (#170557)
+== FPC | Material lookups kept for a frame | on | no | Not measured
+F: private note `parallel-drawprep.md`
+== AABB | Body boxes four numbers at a time | on | yes | PC 2: 47.84 to 47.37 fps, noise; about half a core less
+R: Two notes disagree about the processor time on PC 2. Ally: 35.9 to 31.6 fps in one single run, where the graphics card was the limit.
+F: private note `per-hook-table.md` (#37074, #68394)
+== BPO | Body part rotations remembered | on | part | Estimated 0.12 to 0.25 ms per logic step
+K: BPO_Mask BPO_TableBits
+F: private note `bounds-partobbs.md`
+== MQ | Bone matrices four numbers at a time | auto | yes | PC: +0.3 to +0.7 %, both runs invalid. On under Proton only
+R: Outside the game 10.3 to 4.6 nanoseconds per call, but 10.1 to 12.5 when the input was written just before. No difference in 80 million results.
+F: docs/fix-audit.md
+== C419 | One locked write instead of four | on | yes | PC 2: +0.5 %
+G: Each active meshlet entry is changed with 3 to 4 locked writes per frame.
+C: One when something changed, none otherwise.
+F: `Nioh3EngineFix.ini` (#169586)
+== CP SPF | Fetch the next object early | on | part | Ally with DL: 29.43 to 29.78 fps, noise
+C: Collision and stage workers ask for the next object's memory before they need it.
+F: private note `per-hook-table.md`
+== DL | No search whose answer is thrown away | on | part | Estimated 0.01 of a core
+R: 80,000 searches per second skipped. It was off for a while because of one bad run.
+F: docs/fix-audit.md
+== PT1 | One lock per texture instead of one per tile | on | yes | PC: +0.3 %, noise
+F: private note `pc-keep-candidates.md`
+== P1E7 | Next texture fetched early | on | part | No clear signal
+R: On 4 cores 5.19 cores with it and 5.04 without, one odd window.
+F: private note `per-hook-table.md` (#104197)
+== SFA SFB OPF | Three small cuts in the object update | on | no | Not measured in the game
+K: SlotRecFwd XposeFwd
+C: Builds small records in registers instead of memory, and fetches the next object early.
+F: `Nioh3EngineFix.ini`
+== VST MPT | Shadow tiles and page countdowns | on | no | Not measured in the game
+C: Tests four triangles of a shadow tile at once; works out the length of a countdown once, not per page.
+F: `Nioh3EngineFix.ini`
+== PGR | Closed menus do not ask for a pause | on | part | The question costs 0.5 to 0.8 % of the logic thread on the PCs, 1.35 % on the Ally
+G: Every closed menu page walks 245 slots in every step to ask whether the game is paused.
+F: docs/perf-ideas-pc2.md
+== CLS | Cloth four numbers at a time | on | part | 4.0 to 2.0, 5.2 to 3.3 and 0.5 to 0.1 microseconds, outside the game
+F: commit 3e7247b9b
+== X1 | No search for controllers in the game thread | on | part | Removes a 3 to 9 ms wait about once per second
+G: The game asks for the state of empty controller slots. Microsoft: ["don't call XInputGetState for an 'empty' user slot every frame"](https://learn.microsoft.com/en-us/windows/win32/xinput/getting-started-with-xinput), because each question searches the devices.
+C: A thread of the mod looks for new controllers.
+R: Before the fix the frame next to the search took 12 ms instead of 8.3. There is no recording with the fix yet.
+F: docs/fix-audit.md
+== GL1 | Mission tasks fetched early | on | yes | Loads unchanged (25.3 to 26.4 s against 25.8)
+F: private note `loading-bottleneck.md`
+== M1 | Meshlet pool counted once per call | off | part | Not measured on game 3.00.02
+G: Request workers add up the whole page pool for every portion of work.
+R: Outside the game 30 to 34 against 4 microseconds with 128 nodes. The older version gave +0.1 %.
+W: The old one could use a stale sum. The new one waits for its test.
+F: docs/perf-ideas.md
+== E1 | Hidden effects updated every second time | off | yes | PC: -1.2 to -2.1 %
+K: E1_N
+S: Effects that come back into view can lag behind for a moment.
+W: Changes the picture and saves at most 0.017 of a core.
+F: docs/fix-audit.md
+== TG | Game logic follows the frame rate | off | yes | PC 2: +3.3 %, +2.6 to 3.1 % in earlier runs
+K: TG_Floor TG_RatioPct
+C: Fewer logic steps when the PC cannot show them.
+W: It changes how the game plays.
+F: private note `cpu-bound-midrange.md`
+P: pc2-same-launch
+== GridFast | Faster check of the texture grid | off | yes | 0.660 to 0.382 ms where the check runs. No fps gain
+W: Both test cards never reached the limit where it would matter. Cards with 8 GB might.
+F: docs/fix-audit.md part B
+== CharHelpWait | Logic thread helps while it waits | off | yes | No gain on PC 2
+K: CharHelpWaitUs
+F: private note `perf-off-inventory-171276.md`
+== GPF | Texture grid objects fetched early | rejected | part | Same result on 4,000 grids. Never timed in the game
+W: Unfinished.
+F: commit ad438d8a0; docs/fix-audit.md part C
+== MC MB | Meshlet sums and locks | rejected | yes | PC: +0.70 % with 2.56 % noise. PC 2: -0.6 %
+F: docs/perf-ideas.md; docs/fps-threads.md
+== SkinCull | Do not move the skin of characters out of sight | rejected | yes | Their shadows froze
+F: docs/fps-threads.md
+== PRS | No counting of references per part | rejected | yes | 6.87 against 6.78 cores: no gain
+F: docs/fix-audit.md part A
+== ParamMemo | Remember small tables | rejected | yes | 7 freezes in 14 minutes
+F: docs/fix-audit.md part A
+== TSJ | Texture streaming on its own thread | rejected | yes | 3 of 3 starts failed
+F: docs/fix-audit.md part A
+== DVF | Vertex copies on helper threads | rejected | yes | PC 2: about 0 ms
+F: commit 9e7a93415
+== MPY | Loader gives its turn away when nothing changed | rejected | yes | No gain at 8 processors on both PCs
+F: commit 5882df7dd; private note `cpu-4core-breakdown-189822.md`
+== SmallObjects | Skip objects of a few pixels | removed | yes | -0.41 % ±2.03 and +0.33 % ±0.87: nothing
+W: Only 2 to 4 objects per frame were small enough.
+F: docs/fps-threads.md section 1
+== CellPrefetch ChildListPrefetch ChildPrefetch | More early fetching | rejected | yes | At most 0.01 of a core
+F: docs/fix-audit.md part A
+== StagePrefetch RingStampPrefetch | More early fetching, untested | rejected | no | Never measured alone
+W: Unfinished.
+F: commit d52f1278c; docs/fix-audit.md part B
+== OctreeGate | Skip unchanged search trees | rejected | no | No result found
+F: commit 7a88ea392
+== OcclMemo SoundOccMemo | Remember sight and sound rays | rejected | part | Same answers outside the game, never installed
+F: commits f87b68153 and c2086381a
+== OCI | Sound rays without hand-over | rejected | yes | No gain
+F: docs/fix-audit.md part A
+== MCE | Own loop for big copies | rejected | part | 1.3 to 3.2 times faster outside the game, neutral on the Ally
+W: Unfinished: made for game 2.02 only.
+F: commit 22e4b3a44; docs/fix-audit.md part B
+== HidPollOnChange | Look for PlayStation pads only on change | rejected | yes | About 0.04 of a core in one pair of runs
+W: It would have to notice every plug and unplug itself.
+F: docs/fix-audit.md part A
+== LCP | Smaller copy per light | rejected | no | Not measured
+F: commit e657c3722

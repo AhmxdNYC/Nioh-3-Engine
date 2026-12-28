@@ -512,7 +512,7 @@ namespace Shrine {
             };
 
             // 1. Our own mods, by priority
-            string efIni = settingsStore.ResolveModuleIni("Nioh3EngineFix");
+            string efIni = settingsStore.ResolveModuleIni(ForgeNames.Main.Stem);
             if (File.Exists(efIni)) coveredInis.Add(Path.GetFullPath(efIni));  // it has no key
             foreach (var mod in SettingsCatalog.Mods.Where(m => m.Has("hotkeys")).OrderBy(m => m.Part("hotkeys").Number("priority"))) {
                 string ini = settingsStore.ResolveModuleIni(mod.Stem);
@@ -543,153 +543,57 @@ namespace Shrine {
                 AddKeyRows(cat, modName, cat.Name, isModOn(modName, modName + ".asi"), coveredInis);
             }
 
-            // 3. OptiScaler (when OptiScaler.ini is present in game root)
-            string optiIni = EngineLayout.At(Root, "OptiScaler.ini");
-            if (File.Exists(optiIni)) {
-                coveredInis.Add(Path.GetFullPath(optiIni));
-                bool optiMenuOn = !string.Equals(readIni(optiIni, "Menu", "OverlayMenu", "auto"), "false", StringComparison.OrdinalIgnoreCase);
-                bool optiProxyPresent = File.Exists(EngineLayout.At(Root, "dxgi.dll"))
-                    || File.Exists(EngineLayout.At(Root, "OptiScaler.dll"))
-                    || File.Exists(EngineLayout.At(Root, "winmm.dll"))
-                    || File.Exists(EngineLayout.At(Root, "version.dll"))
-                    || File.Exists(EngineLayout.At(Root, "OptiScaler.asi"));
-                bool optiOn = optiProxyPresent;
-                var optiKeys = new[] {
-                    new[] { "ShortcutKey", "Insert", "OptiScaler overlay menu" },
-                    new[] { "FpsShortcutKey", "PageUp", "OptiScaler FPS overlay" },
-                    new[] { "FpsCycleShortcutKey", "PageDown", "OptiScaler FPS cycle" },
-                    new[] { "FGShortcutKey", "Home", "OptiScaler Frame Gen toggle" }
-                };
-                foreach (var ok in optiKeys) {
-                    AddEntry(new KeybindEntry {
-                        Id = "OptiScaler:Menu." + ok[0], ModKey = "OptiScaler", ModDisplayName = "OptiScaler",
-                        IsModEnabled = optiOn, IsFeatureEnabled = optiMenuOn, Priority = 5,
-                        Label = ok[2], Help = "OptiScaler shortcut key (auto = " + ok[1] + ").",
-                        IniPath = optiIni, IniDisplay = "OptiScaler.ini", Section = "Menu", Key = ok[0],
-                        DefaultValue = "auto", RawValue = readIni(optiIni, "Menu", ok[0], "auto"),
-                        Format = KeybindFormat.VkHexOrAuto, AutoDefaultName = ok[1]
-                    });
-                }
+            // 3. Other people's tools and mods whose shortcuts we know (rules.json "keyTables")
+            foreach (var table in ForgeNames.Rows("keyTables")) {
+                if (table.Flag("skillMod")) AddSkillMod(mods, isModOn);
+                else AddTable(table, isModOn, readIni, coveredInis);
             }
 
-            // 4. ReShade (when ReShade.ini is present in game root)
-            string reshadeIni = EngineLayout.At(Root, "ReShade.ini");
-            if (File.Exists(reshadeIni)) {
-                coveredInis.Add(Path.GetFullPath(reshadeIni));
-                bool reshadeOn = File.Exists(EngineLayout.At(Root, "dxgi.dll"))
-                    || File.Exists(EngineLayout.At(Root, "d3d12.dll"))
-                    || File.Exists(EngineLayout.At(Root, "ReShade64.dll"))
-                    || File.Exists(EngineLayout.At(Root, "ReShade.asi"));
-                AddEntry(new KeybindEntry {
-                    Id = "ReShade:INPUT.KeyOverlay", ModKey = "ReShade", ModDisplayName = "ReShade",
-                    IsModEnabled = reshadeOn, IsFeatureEnabled = true, Priority = 5,
-                    Label = "ReShade overlay menu", Help = "Opens the ReShade shader overlay (default Home = 36,0,0,0).",
-                    IniPath = reshadeIni, IniDisplay = "ReShade.ini", Section = "INPUT", Key = "KeyOverlay",
-                    DefaultValue = "36,0,0,0", RawValue = readIni(reshadeIni, "INPUT", "KeyOverlay", "36,0,0,0"),
-                    Format = KeybindFormat.ReshadeTuple, SupportsModifiers = true
-                });
-                string effRaw = readIni(reshadeIni, "INPUT", "KeyEffects", "0,0,0,0");
-                AddEntry(new KeybindEntry {
-                    Id = "ReShade:INPUT.KeyEffects", ModKey = "ReShade", ModDisplayName = "ReShade",
-                    IsModEnabled = reshadeOn, IsFeatureEnabled = true, Priority = 5,
-                    Label = "ReShade toggle effects", Help = "Toggles all active ReShade effects on/off.",
-                    IniPath = reshadeIni, IniDisplay = "ReShade.ini", Section = "INPUT", Key = "KeyEffects",
-                    DefaultValue = "0,0,0,0", RawValue = effRaw,
-                    Format = KeybindFormat.ReshadeTuple, SupportsModifiers = true
-                });
-                string shotRaw = readIni(reshadeIni, "INPUT", "KeyScreenshot", "44,0,0,0");
-                AddEntry(new KeybindEntry {
-                    Id = "ReShade:INPUT.KeyScreenshot", ModKey = "ReShade", ModDisplayName = "ReShade",
-                    IsModEnabled = reshadeOn, IsFeatureEnabled = true, Priority = 5,
-                    Label = "ReShade screenshot", Help = "Captures a ReShade screenshot (default PrintScreen = 44,0,0,0).",
-                    IniPath = reshadeIni, IniDisplay = "ReShade.ini", Section = "INPUT", Key = "KeyScreenshot",
-                    DefaultValue = "44,0,0,0", RawValue = shotRaw,
-                    Format = KeybindFormat.ReshadeTuple, SupportsModifiers = true
-                });
-            }
-
-            // 5. Known third-party mods tested with Shrine (Nioh3SkillMod, YokaiMorphRevival, Nioh3fps)
-            bool skillModInstalled = mods.Any(m => m.Name.Equals("Nioh3SkillMod.asi", StringComparison.OrdinalIgnoreCase));
-            string skillDir = EngineLayout.At(Root, "Nioh3SkillMod");
-            string skillYaml = SkillModFiles.ActiveSettingsYaml(skillDir);
-            string skillYamlDisplay = "Nioh3SkillMod/" + Path.GetFileName(skillYaml);
-            string skillDefaultYaml = Path.Combine(skillDir, "SkillMod.default.yaml");
-            if (skillModInstalled || File.Exists(skillYaml) || File.Exists(skillDefaultYaml)) {
-                bool skillOn = isModOn("Nioh3SkillMod", "Nioh3SkillMod.asi");
-                string readYamlPath = File.Exists(skillYaml) ? skillYaml : skillDefaultYaml;
-                string rawMenuKey = ReadSkillModYamlMenuKey(readYamlPath) ?? "F5";
-                AddEntry(new KeybindEntry {
-                    Id = "Nioh3SkillMod:general.menu_key", ModKey = "Nioh3SkillMod.asi", ModDisplayName = "Nioh 3 Skill Mod",
-                    IsModEnabled = skillOn, IsFeatureEnabled = true, Priority = 4,
-                    Label = "Open Skill Mod options window",
-                    Help = "Configured in " + skillYamlDisplay + " under general.menu_key (F1..F12, ctrl+F5, shift+F9).",
-                    IniPath = skillYaml, IniDisplay = skillYamlDisplay,
-                    Section = "general", Key = "menu_key",
-                    DefaultValue = "F5", RawValue = rawMenuKey,
-                    Format = KeybindFormat.SkillModYaml, Keys = KeyMap.FunctionKeys(12), SupportsModifiers = true, Editable = true
-                });
-            }
-
-            string yokaiIni = EngineLayout.At(Root, "plugins", "YokaiMorphRevival.ini");
-            bool yokaiInstalled = File.Exists(yokaiIni) || mods.Any(m => m.Name.Equals("plugins/YokaiMorphRevival.dll", StringComparison.OrdinalIgnoreCase));
-            if (yokaiInstalled && File.Exists(yokaiIni)) {
-                coveredInis.Add(Path.GetFullPath(yokaiIni));
-                bool yokaiOn = isModOn("YokaiMorphRevival", "plugins/YokaiMorphRevival.dll");
-                const string yokaiSection = "General";
-                Func<string, string, string> yokai = (key, def) => readIni(yokaiIni, yokaiSection, key, def);
-                bool yokaiFeatOn = yokai("Enabled", "1") != "0";
-                string modKeyRaw = yokai("KbmYokaiModKey", "LAlt");
-                var yokaiKeys = new[] {
-                    new[] { "KbmYokaiModKey", "LAlt", "Yokai Ability modifier key", "Held with Slot 1/2/3, Burst, and Ult GS keys on KB/M." },
-                    new[] { "KbmSlot1Key", "Q", "Yokai Ability Slot 1 (with modifier)", "Used as " + modKeyRaw + " + key on keyboard/mouse." },
-                    new[] { "KbmSlot2Key", "E", "Yokai Ability Slot 2 (with modifier)", "Used as " + modKeyRaw + " + key on keyboard/mouse." },
-                    new[] { "KbmSlot3Key", "M4", "Yokai Ability Slot 3 (with modifier)", "Used as " + modKeyRaw + " + key on keyboard/mouse." },
-                    new[] { "KbmBurstKey", "F", "Yokai Burst Counter (with modifier)", "Used as " + modKeyRaw + " + key on keyboard/mouse." },
-                    new[] { "KbmUltGsKey", "M5", "Ame-no-Mitori Ultimate GS (with modifier)", "Used as " + modKeyRaw + " + key on keyboard/mouse." },
-                    new[] { "KbmShrineMenuKey", "L", "Yokai Shrine Attunement menu", "Standalone KB/M hotkey to open the Yokai Morph attunement menu." }
-                };
-                foreach (var yk in yokaiKeys) {
-                    AddEntry(new KeybindEntry {
-                        Id = "YokaiMorphRevival:" + yokaiSection + "." + yk[0], ModKey = "plugins/YokaiMorphRevival.dll",
-                        ModDisplayName = "Yokai Morph Revival",
-                        IsModEnabled = yokaiOn, IsFeatureEnabled = yokaiFeatOn, Priority = 4,
-                        Label = yk[2], Help = yk[3],
-                        IniPath = yokaiIni, IniDisplay = "plugins/YokaiMorphRevival.ini",
-                        Section = yokaiSection, Key = yk[0],
-                        DefaultValue = yk[1], RawValue = yokai(yk[0], yk[1]),
-                        Format = KeybindFormat.KeyName, Keys = KeyMap.NamedKeysAndMouse
-                    });
-                }
-            }
-
-            string niohFpsIni = EngineLayout.At(Root, "nioh3fps.ini");
-            if (File.Exists(niohFpsIni)) {
-                coveredInis.Add(Path.GetFullPath(niohFpsIni));
-                bool fpsOn = File.Exists(EngineLayout.At(Root, "dinput8.dll")) || File.Exists(EngineLayout.At(Root, "nioh3fps.asi"));
-                bool fpsFeatOn = readIni(niohFpsIni, "nioh3fps", "Enabled", "1") != "0";
-                var fpsKeys = new[] {
-                    new[] { "ToggleKey", "F10", "Nioh3fps toggle smoothing" },
-                    new[] { "DumpKey", "Ctrl+F10", "Nioh3fps log dump" },
-                    new[] { "MarkerKey", "F9", "Nioh3fps log marker" }
-                };
-                foreach (var fk in fpsKeys) {
-                    AddEntry(new KeybindEntry {
-                        Id = "Nioh3fps:nioh3fps." + fk[0], ModKey = "nioh3fps.ini", ModDisplayName = "Nioh3fps",
-                        IsModEnabled = fpsOn, IsFeatureEnabled = fpsFeatOn, Priority = 5,
-                        Label = fk[2], Help = "Shortcut from nioh3fps.ini (supports Ctrl+/Shift+/Alt+ combinations).",
-                        IniPath = niohFpsIni, IniDisplay = "nioh3fps.ini",
-                        Section = "nioh3fps", Key = fk[0],
-                        DefaultValue = fk[1], RawValue = readIni(niohFpsIni, "nioh3fps", fk[0], fk[1]),
-                        Format = KeybindFormat.KeyName, SupportsModifiers = true
-                    });
-                }
-            }
-
-            // 6. Auto-discovered third-party .asi / plugins/*.dll companion INIs + standalone root mod INIs (e.g. cancel.ini)
+            // 4. Auto-discovered third-party .asi / plugins/*.dll companion INIs + standalone root mod INIs (e.g. cancel.ini)
             ScanThirdPartyModInis(mods, coveredInis);
             ScanRootModInis(mods, coveredInis);
 
             RecomputeConflicts();
+        }
+
+        void AddTable(SettingsCatalog.Block table, Func<string, string, bool> isModOn, Func<string, string, string, string, string> readIni, HashSet<string> coveredInis) {
+            string ini = EngineLayout.At(Root, table.Text("ini")), section = table.Text("section");
+            if (!File.Exists(ini)) return;
+            coveredInis.Add(Path.GetFullPath(ini));
+            var offBy = table.Part("switch");
+            bool on = table.Has("mod") ? isModOn(table.Text("id"), table.Text("mod")) : table.Texts("on").Any(f => File.Exists(EngineLayout.At(Root, f)));
+            bool switchedOn = !table.Has("switch") || !string.Equals(readIni(ini, section, offBy.Text("key"), offBy.Text("default")), offBy.Text("off"), StringComparison.OrdinalIgnoreCase);
+            foreach (var row in table.Rows("rows")) {
+                string key = row.Text("key"), def = row.Text("default");
+                var entry = new KeybindEntry {
+                    Id = table.Text("id") + ":" + section + "." + key, ModKey = table.Text("modKey"), ModDisplayName = table.Text("shown"),
+                    IsModEnabled = on, IsFeatureEnabled = switchedOn, Priority = table.Number("priority"),
+                    Label = row.Text("label"), Help = System.Text.RegularExpressions.Regex.Replace(row.Text("help"), @"\{(\w+)\}", m => readIni(ini, section, m.Groups[1].Value, table.Rows("rows").First(r => r.Text("key") == m.Groups[1].Value).Text("default"))),
+                    IniPath = ini, IniDisplay = table.Text("ini"), Section = section, Key = key,
+                    DefaultValue = def, RawValue = readIni(ini, section, key, def),
+                    Format = (KeybindFormat)Enum.Parse(typeof(KeybindFormat), table.Text("format")), SupportsModifiers = table.Flag("modifiers")
+                };
+                if (row.Has("auto")) entry.AutoDefaultName = row.Text("auto");
+                if (table.Flag("mouse")) entry.Keys = KeyMap.NamedKeysAndMouse;
+                AddEntry(entry);
+            }
+        }
+
+        // The Skill Mod keeps its key in a YAML file of its own form.
+        void AddSkillMod(List<Mod> mods, Func<string, string, bool> isModOn) {
+            var skill = ForgeNames.SkillMod;
+            string asi = skill.Stem + ".asi", dir = EngineLayout.At(Root, skill.Dir), yaml = SkillModFiles.ActiveSettingsYaml(dir), yamlShown = skill.Dir + "/" + Path.GetFileName(yaml);
+            string defaults = Path.Combine(dir, SkillModFiles.DefaultsFile);
+            if (!mods.Any(m => m.Name.Equals(asi, StringComparison.OrdinalIgnoreCase)) && !File.Exists(yaml) && !File.Exists(defaults)) return;
+            AddEntry(new KeybindEntry {
+                Id = skill.Name + ":general.menu_key", ModKey = asi, ModDisplayName = skill.Shown,
+                IsModEnabled = isModOn(skill.Name, asi), IsFeatureEnabled = true, Priority = 4,
+                Label = "Open Skill Mod options window",
+                Help = "Configured in " + yamlShown + " under general.menu_key (F1..F12, ctrl+F5, shift+F9).",
+                IniPath = yaml, IniDisplay = yamlShown, Section = "general", Key = "menu_key",
+                DefaultValue = "F5", RawValue = ReadSkillModYamlMenuKey(File.Exists(yaml) ? yaml : defaults) ?? "F5",
+                Format = KeybindFormat.SkillModYaml, Keys = KeyMap.FunctionKeys(12), SupportsModifiers = true, Editable = true
+            });
         }
 
         // The Type=key rows of a manifest, less what is listed already.
@@ -715,10 +619,7 @@ namespace Shrine {
             }
         }
 
-        static readonly HashSet<string> IgnoredRootInis = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
-            "dinput8.ini", "winmm.ini", "version.ini", "dxgi.ini", "Nioh3Engine.ini",
-            "desktop.ini", "steam_emu.ini", "steam_appid.ini", "ReShadePreset.ini", "DefaultPreset.ini"
-        };
+        static readonly HashSet<string> IgnoredRootInis = ForgeNames.Set("notHotkeys");
 
         void ScanRootModInis(List<Mod> mods, HashSet<string> coveredInis) {
             try {

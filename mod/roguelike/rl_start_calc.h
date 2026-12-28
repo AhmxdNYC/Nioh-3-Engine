@@ -25,7 +25,7 @@ inline void StartLines(const Run& r, const Orders& o, bool weapons, StartText& t
         if (!weapons) { snprintf(StartAdd(t), kStartWide, "%s weapon (or any other): %s, %s, %s", who, bare(0), bare(1), bare(2)); continue; }
         snprintf(StartAdd(t), kStartWide, "%s weapon: %s (%s), level %d", who, WeaponName(w.weapon), w.name, (int)w.level);
     }
-    snprintf(StartAdd(t), kStartWide, "%s", weapons ? "Martial Arts: all of every weapon you hold, with every level and follow-up" : "Martial Arts: all of both weapons, every level");
+    snprintf(StartAdd(t), kStartWide, "%s", weapons ? "Martial Arts: three for each weapon, new ones during the run" : "Martial Arts: 3 each, more later");
     snprintf(StartAdd(t), kStartWide, "Armour: %s set, %s, level %d", ArmourAt(c.armour).set, ArmourAt(c.armour).heavy ? "heavy" : "light", (int)r.armour[0].level);
     for (int kind : {(int)kItTool, (int)kItTalisman}) {
         char* l = nullptr; uses = 0;

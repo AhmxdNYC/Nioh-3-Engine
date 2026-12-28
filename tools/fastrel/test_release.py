@@ -702,5 +702,24 @@ class PackageAudit(unittest.TestCase):
             self.assertEqual(seen, [(["a.dll"], False)])
 
 
+class BumpRelease(unittest.TestCase):
+    def test_bump_touches_zero_cpp_files_and_updates_version_and_manifests(self):
+        import bump_release as br
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "release").mkdir(parents=True)
+            (root / "release/VERSION").write_text("2.0.28\n", encoding="utf-8")
+            for rel in br.RUNTIME_MANIFESTS:
+                p = root / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text("[Mod]\nName=Test\nVersion=2.0.28\n", encoding="utf-8")
+            touched = br.bump("2.0.29", notes=None, root=root)
+            self.assertEqual(len(touched), 4)
+            self.assertFalse(any(t.endswith((".c", ".cpp", ".h")) for t in touched))
+            self.assertEqual((root / "release/VERSION").read_text(encoding="utf-8").strip(), "2.0.29")
+            for rel in br.RUNTIME_MANIFESTS:
+                self.assertIn("Version=2.0.29", (root / rel).read_text(encoding="utf-8"))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -366,6 +366,72 @@ static int BsFavSetApi(const char* id, int on) {
     return !put ? -1 : saved;
 }
 #include "rules.h"  // v6: the Fight options
+// ---- v8: player assists snapshot & boss-fight lifecycle event ring (no mod reads another mod's ctx directly) ----
+static SRWLOCK g_assistLock = SRWLOCK_INIT;
+static N3BossAssist g_assist;
+static uint64_t g_assistAt;
+static void BsAssistSet(const N3BossAssist* in) {
+    if (!in || in->size < 12) return;
+    N3BossAssist tmp;
+    tmp.size = sizeof tmp;
+    tmp.cant_die = -1;
+    tmp.freeze = -1;
+    for (int i = 0; i < N3_BOSSES_ASSIST_PS_MAX; ++i) tmp.ps[i] = -1;
+    const uint32_t copyN = in->size < sizeof tmp ? in->size : (uint32_t)sizeof tmp;
+    memcpy(&tmp, in, copyN);
+    tmp.size = sizeof tmp;
+    const uint64_t now = GetTickCount64();
+    AcquireSRWLockExclusive(&g_assistLock);
+    g_assist = tmp;
+    g_assistAt = now;
+    ReleaseSRWLockExclusive(&g_assistLock);
+}
+static int32_t BsAssistFresh(void) {
+    AcquireSRWLockShared(&g_assistLock);
+    const uint64_t at = g_assistAt;
+    ReleaseSRWLockShared(&g_assistLock);
+    return at > 0 && GetTickCount64() - at < N3_BOSSES_ASSIST_FRESH_MS;
+}
+static int32_t BsAssistGet(N3BossAssist* out) {
+    if (!out || out->size < 12) return 0;
+    N3BossAssist tmp;
+    uint64_t at;
+    AcquireSRWLockShared(&g_assistLock);
+    tmp = g_assist;
+    at = g_assistAt;
+    ReleaseSRWLockShared(&g_assistLock);
+    if (!at || GetTickCount64() - at >= N3_BOSSES_ASSIST_FRESH_MS) return 0;
+    const uint32_t want = out->size;
+    memcpy(out, &tmp, want < sizeof tmp ? want : sizeof tmp);
+    out->size = want;
+    return 1;
+}
+static SRWLOCK g_fevLock = SRWLOCK_INIT;
+static N3BossFightEv g_fevRing[N3_BOSSES_FIGHT_RING];
+static int64_t g_fevSeq;
+static int64_t BsFightEvPush(const N3BossFightEv* ev) {
+    if (!ev) return 0;
+    AcquireSRWLockExclusive(&g_fevLock);
+    const int64_t seq = ++g_fevSeq;
+    g_fevRing[seq % N3_BOSSES_FIGHT_RING] = *ev;
+    ReleaseSRWLockExclusive(&g_fevLock);
+    return seq;
+}
+static int32_t BsFightEvRead(int64_t* seen_seq, N3BossFightEv* out, int32_t max) {
+    if (!seen_seq) return 0;
+    int32_t n = 0;
+    AcquireSRWLockShared(&g_fevLock);
+    const int64_t now = g_fevSeq;
+    if (*seen_seq < 0) {
+        *seen_seq = now;
+    } else if (now > *seen_seq && out && max > 0) {
+        int64_t q = now - *seen_seq > N3_BOSSES_FIGHT_RING ? now - N3_BOSSES_FIGHT_RING + 1 : *seen_seq + 1;
+        for (; q <= now && n < max; ++q, ++n) out[n] = g_fevRing[q % N3_BOSSES_FIGHT_RING];
+        *seen_seq = q - 1;
+    }
+    ReleaseSRWLockShared(&g_fevLock);
+    return n;
+}
 static void BsTablesInit(void) {
     N3BossesApi b; N3SummonApi s;
     memset(&b, 0, sizeof b); memset(&s, 0, sizeof s);
@@ -377,6 +443,7 @@ static void BsTablesInit(void) {
     b.catalogue = BsCatalogueApi;
     b.fav_has = BsFavHasApi; b.fav_set = BsFavSetApi;
     b.rule = BrRule; b.rule_set = BrRuleSet; b.rules_ready = BrRulesReady; b.rules_host = BrRulesHost; b.rules_carry = BrRulesCarry; b.rules_fix = BrRulesFix; b.rules_before = BrRulesBefore; b.rules_before_set = BrRulesBeforeSet;
+    b.assist_set = BsAssistSet; b.assist_fresh = BsAssistFresh; b.assist_get = BsAssistGet; b.fight_ev_push = BsFightEvPush; b.fight_ev_read = BsFightEvRead;
     s.hdr.size = sizeof s; s.hdr.version = N3_SUMMON_VERSION;
     s.chr_of = SmChrOf; s.can = SmCan; s.spawn = SmSpawn; s.despawn = SmDespawn; s.despawn_owner = SmDespawnOwner; s.last_why = SmLastWhy;
     s.enemy_queue = SmEnemyQueue; s.enemy_info = SmEnemyInfo; s.enemy_cancel = SmEnemyCancel; s.enemy_remove = SmEnemyRemove; s.enemy_is = SmEnemyIs;

@@ -66,41 +66,44 @@ int main() {
    CHECK(!l||s[0].col==3);if(k>1)CHECK(s[k-1].col+s[k-1].len+(r?3:0)<=cols);}}
  // test8: [Menu] TabOrder / TabHidden rules (menu/taborder.h)
  {using namespace taborder;const std::string L[]={"Mods","Menu","Optimize","Outfits","Saves"};int ix[8];
-  CHECK(Arrange(L,5,"","",false,ix)==5&&ix[0]==0&&ix[1]==1&&ix[2]==2&&ix[3]==3&&ix[4]==4);
+  CHECK(Arrange(L,5,"","","Menu",false,ix)==5&&ix[0]==0&&ix[1]==1&&ix[2]==2&&ix[3]==3&&ix[4]==4);
   // saved order first (unknown "Gone" skipped); the rest keep their place after their default predecessor
-  CHECK(Arrange(L,5,"Outfits|Mods|Gone","",false,ix)==5&&ix[0]==3&&ix[1]==4&&ix[2]==0&&ix[3]==1&&ix[4]==2);
-  CHECK(Arrange(L,5,"","Optimize|menu",false,ix)==4&&ix[0]==0&&ix[1]==1&&ix[2]==3&&ix[3]==4);  // Menu can't be hidden
-  CHECK(Arrange(L,5,"","Optimize",true,ix)==5);
+  CHECK(Arrange(L,5,"Outfits|Mods|Gone","","Menu",false,ix)==5&&ix[0]==3&&ix[1]==4&&ix[2]==0&&ix[3]==1&&ix[4]==2);
+  CHECK(Arrange(L,5,"","Optimize|menu","Menu",false,ix)==4&&ix[0]==0&&ix[1]==1&&ix[2]==3&&ix[3]==4);  // Menu can't be hidden
+  CHECK(Arrange(L,5,"","Optimize","Menu",true,ix)==5);
   CHECK(Split(" a | b||A |")==std::vector<std::string>({"a","b"})&&Join({"a","x|y","b"})=="a|b");
   CHECK(Move({"a","b","c"},"c",1)=="a|b|c"&&Move({"a","b","c"},"b",-1)=="b|a|c"&&Move({"a","b","c"},"a",-1)=="a|b|c");
-  CHECK(Toggle("","Menu")==""&&Toggle("x","Menu")=="x"&&Toggle("x","y")=="x|y"&&Toggle("x|y","X")=="y");
-  CHECK(Hidden("Hotkeys","hotkeys")&&!Hidden("Menu","Menu"));
+  CHECK(Toggle("","Menu","Menu")==""&&Toggle("x","Menu","Menu")=="x"&&Toggle("x","y","Menu")=="x|y"&&Toggle("x|y","X","Menu")=="y");
+  CHECK(Hidden("Hotkeys","hotkeys","Menu")&&!Hidden("Menu","Menu","Menu"));
   CHECK(Rename("Mods|combat & practice|Saves","Combat & Practice","Combat & Gameplay")=="Mods|Combat & Gameplay|Saves");
-  CHECK(Rename("Combat & Practice|Combat & Gameplay","Combat & Practice","Combat & Gameplay")=="Combat & Gameplay"&&Rename("","a","b")=="");}
+  CHECK(Rename("Combat & Practice|Combat & Gameplay","Combat & Practice","Combat & Gameplay")=="Combat & Gameplay"&&Rename("","a","b")=="");
+  // the renames so far: Modes takes the place of the first of its two old tabs, and is hidden only when both were
+  CHECK(CarryOver("Training|Mods|HUD & Meters|Bosses|Combat & Practice",false,modtabs::g_data.Renamed())=="Modes|Mods|Overlays|Combat & Gameplay");
+  CHECK(CarryOver("hud & meters|Bosses|Training",true,modtabs::g_data.Renamed())=="Overlays|Modes"&&CarryOver("Bosses|Saves",true,modtabs::g_data.Renamed())=="Saves"&&CarryOver("Modes|Saves",true,modtabs::g_data.Renamed())=="Modes|Saves"&&CarryOver("",true,modtabs::g_data.Renamed())=="");}
  SavesTab(true);g_disabled=0;g_rematchSession=0;g_cfg.layout=0;g_rematchPage=false;
  Open("tabbar");CHECK(g_pages.page==pModsList&&CurrentTab()==kModsTabRow&&!HasSubTabs());
  osd::drawnTexts.clear();osd::drawnTextColor.clear();osd::drawnTextX.clear();osd::drawnTextY.clear();CHECK(DrawImpl(1920,1080)>0);
- // Row 1 order: Mods -> Menu -> Optimize -> Report/Notes -> Hotkeys -> QoL & Visuals -> HUD & Meters -> Saves (no Home, no separate Notes tab)
- CHECK(CurrentIs("[Mods]")&&Find(" Home ")<0&&Find("[Home]")<0&&Find(" Notes ")<0&&Find(" Menu ")>=0&&Find(" Optimize ")>=0&&Find(" Report/Notes ")>=0&&Find(" Hotkeys ")>=0&&Find(" QoL & Visuals ")>=0);
+ // Row 1 order: Mods -> Menu -> Engine Fix -> Report & Notes -> Hotkeys -> QoL & Visuals -> Overlays -> Saves (no Home, no separate Notes tab)
+ CHECK(CurrentIs("[Mods]")&&Find(" Home ")<0&&Find("[Home]")<0&&Find(" Notes ")<0&&Find(" Menu ")>=0&&Find(" Engine Fix ")>=0&&Find(" Report & Notes ")>=0&&Find(" Hotkeys ")>=0&&Find(" QoL & Visuals ")>=0);
  CHECK((osd::drawnTextColor[Find(" Menu ")]&0xFFFFFFu)==(cGray&0xFFFFFFu));
- CHECK(osd::drawnTextX[FindTab("[Mods]")]<osd::drawnTextX[Find(" Menu ")]&&osd::drawnTextX[Find(" Menu ")]<osd::drawnTextX[Find(" Optimize ")]&&osd::drawnTextX[Find(" Optimize ")]<osd::drawnTextX[Find(" Report/Notes ")]);
+ CHECK(osd::drawnTextX[FindTab("[Mods]")]<osd::drawnTextX[Find(" Menu ")]&&osd::drawnTextX[Find(" Menu ")]<osd::drawnTextX[Find(" Engine Fix ")]&&osd::drawnTextX[Find(" Engine Fix ")]<osd::drawnTextX[Find(" Report & Notes ")]);
  CHECK(osd::drawnTextY[FindTab("[Mods]")]>osd::drawnTextY[0]);
  // RB -> Menu (1-level)
  g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(CurrentTab()==kMenuLayoutTabRow&&g_pages.page==pMenuLayout&&!HasSubTabs());
  osd::drawnTexts.clear();osd::drawnTextColor.clear();DrawImpl(1920,1080);CHECK(CurrentIs("[Menu]")&&FindSub("Menu side / dock")>=0&&FindSub("84 cols")>=0);
- // RB -> Optimize (2-level: Optimize, Advanced)
+ // RB -> Engine Fix (2-level: Main, Advanced)
  g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pSettings&&HasSubTabs());
  osd::drawnTexts.clear();osd::drawnTextColor.clear();osd::drawnTextX.clear();osd::drawnTextY.clear();DrawImpl(1920,1080);
- CHECK(CurrentIs("[Optimize]")&&SubIs("[Main]")&&Find(" Advanced ")>=0&&Find(" CPU ")<0);
- CHECK(osd::drawnTextY[Find(" Advanced ")]>osd::drawnTextY[FindTab("[Optimize]")]);
+ CHECK(CurrentIs("[Engine Fix]")&&SubIs("[Main]")&&Find(" Advanced ")>=0&&Find(" CPU ")<0);
+ CHECK(osd::drawnTextY[Find(" Advanced ")]>osd::drawnTextY[FindTab("[Engine Fix]")]);
  g_pressed=N_SUB_NEXT;OnPresentImpl();CHECK(g_pages.page==pAdvanced);
- osd::drawnTexts.clear();osd::drawnTextColor.clear();DrawImpl(1920,1080);CHECK(CurrentIs("[Optimize]")&&SubIs("[Advanced]")&&Find(" Main ")>=0);
+ osd::drawnTexts.clear();osd::drawnTextColor.clear();DrawImpl(1920,1080);CHECK(CurrentIs("[Engine Fix]")&&SubIs("[Advanced]")&&Find(" Main ")>=0);
  g_pressed=N_SUB_PREV;OnPresentImpl();CHECK(g_pages.page==pSettings);
- // RB -> Report/Notes (merged Report / Patch Notes sub-tabs!)
+ // RB -> Report & Notes (merged Report / Patch Notes sub-tabs!)
  g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(CurrentTab()==kReportTabRow&&g_pages.page==pReportTab&&HasSubTabs());
- osd::drawnTexts.clear();osd::drawnTextColor.clear();DrawImpl(1920,1080);CHECK(CurrentIs("[Report/Notes]")&&SubIs("[Report]")&&Find(" Patch Notes ")>=0&&FindSub("Report a problem")>=0&&FindSub("Share data")>=0);
+ osd::drawnTexts.clear();osd::drawnTextColor.clear();DrawImpl(1920,1080);CHECK(CurrentIs("[Report & Notes]")&&SubIs("[Report]")&&Find(" Patch Notes ")>=0&&FindSub("Report a problem")>=0&&FindSub("Share data")>=0);
  g_pressed=N_SUB_NEXT;OnPresentImpl();CHECK(CurrentTab()==kPatchNotesRow&&g_pages.page==pPatchNotes);
- osd::drawnTexts.clear();osd::drawnTextColor.clear();DrawImpl(1920,1080);CHECK(CurrentIs("[Report/Notes]")&&SubIs("[Patch Notes]")&&Find(" Report ")>=0);
+ osd::drawnTexts.clear();osd::drawnTextColor.clear();DrawImpl(1920,1080);CHECK(CurrentIs("[Report & Notes]")&&SubIs("[Patch Notes]")&&Find(" Report ")>=0);
  // RB -> Hotkeys (active hotkeys grouped by mod)
  g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(CurrentTab()==kHotkeysTabRow&&g_pages.page==pHotkeys&&!HasSubTabs());
  osd::drawnTexts.clear();osd::drawnTextColor.clear();DrawImpl(1920,1080);CHECK(CurrentIs("[Hotkeys]")&&FindSub("Mod Menu")>=0&&FindSub("Open in-game Mod Menu")>=0);
@@ -112,9 +115,9 @@ int main() {
  CHECK(g_pages.page==pQolGeneral&&CurrentTab()==kQolTabRow);
  osd::drawnTexts.clear();osd::drawnTextColor.clear();DrawImpl(1920,1080);CHECK(CurrentIs("[QoL & Visuals]")&&SubIs("[QoL]")&&FindSub("Skip load tip")<0&&Find(" Particles ")>=0);  // no Skip Load Prompt mod here = no row (with it: below)  // particle rows: the Particles sub-tab
  // no Outfits mod here: no Outfits tab, the next one follows (with it: the Nioh3Outfits block below)
- // RB -> HUD & Meters
+ // RB -> Overlays
  g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pOvController);  // no Frame Meter mod here: no Frame Meter sub-tab
- osd::drawnTexts.clear();osd::drawnTextColor.clear();DrawImpl(1280,720);CHECK(CurrentIs("[HUD & Meters]")&&SubIs("[Controller]")&&Find(" Frame Meter ")<0&&Find(" FPS ")>=0);
+ osd::drawnTexts.clear();osd::drawnTextColor.clear();DrawImpl(1280,720);CHECK(CurrentIs("[Overlays]")&&SubIs("[Controller]")&&Find(" Frame Meter ")<0&&Find(" FPS ")>=0);
  // RB -> Saves -> wraps back to Mods
  g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(CurrentTab()==kSavesTabRow&&!HasSubTabs());
  osd::drawnTexts.clear();osd::drawnTextColor.clear();DrawImpl(1920,1080);CHECK(CurrentIs("[Saves]"));
@@ -136,7 +139,7 @@ int main() {
  {g_cfg.tabOrder.clear();g_cfg.tabHidden.clear();EnterFirstTab();
   auto labels=[](bool all){PackTab p[kMaxPacks];const int n=all?BuildAllPackTabs(p,kMaxPacks):BuildPackTabs(p,kMaxPacks);std::vector<std::string> v;for(int i=0;i<n;++i)v.push_back(p[i].label);return v;};
   auto at=[&](const char* l){const auto v=labels(true);for(size_t i=0;i<v.size();++i)if(v[i]==l)return (int)i;return -1;};
-  const auto def=labels(true);CHECK(def.size()>=8&&def[0]=="Mods"&&at("Outfits")<0&&at("HUD & Meters")==at("QoL & Visuals")+1&&at("Saves")==(int)def.size()-1);
+  const auto def=labels(true);CHECK(def.size()>=8&&def[0]=="Mods"&&at("Outfits")<0&&at("Overlays")==at("QoL & Visuals")+1&&at("Saves")==(int)def.size()-1);
   g_pages.Reset();EnterPage(pMenuLayout);
   int rows[kMenuRowCap];const int nr=PageRows(rows,true);int tabRows=0;bool reset=false;
   for(int i=0;i<nr;++i){tabRows+=rows[i]>=kTabOrderRowFirst&&rows[i]<kTabOrderRowFirst+kTabOrderRowMax;reset|=rows[i]==kTabOrderResetRow;}
@@ -196,7 +199,7 @@ int main() {
   g_pressed=N_TAB_NEXT;OnPresentImpl();g_pressed=N_TAB_NEXT;OnPresentImpl();g_pressed=N_SUB_NEXT;OnPresentImpl();CHECK(g_pages.page==pAdvanced);
   int rows[kMenuRowCap];int nr=PageRows(rows,true);CHECK(nr>=3);g_sel=rows[2];const int cpuSel=g_sel;
   reopen();CHECK(!g_open);reopen();CHECK(g_open&&g_pages.page==pAdvanced&&g_sel==cpuSel&&CurrentTab()==kPageRow+pAdvanced);
-  osd::drawnTexts.clear();osd::drawnTextColor.clear();DrawImpl(1920,1080);CHECK(CurrentIs("[Optimize]")&&SubIs("[Advanced]"));
+  osd::drawnTexts.clear();osd::drawnTextColor.clear();DrawImpl(1920,1080);CHECK(CurrentIs("[Engine Fix]")&&SubIs("[Advanced]"));
   // a row deep in the Mod Menu page
   OpenTabDest(kMenuLayoutTabRow,"t");g_sel=kTabOrderRowFirst+3;Close("t");Open("t");CHECK(g_pages.page==pMenuLayout&&g_sel==kTabOrderRowFirst+3);
   // a deeper page of a tab (Patch Notes -> one release)
@@ -226,9 +229,9 @@ int main() {
  g_pressed=N_TAB_NEXT;OnPresentImpl();g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pSettings);
  osd::drawnTexts.clear();osd::drawnTextColor.clear();osd::drawnTextX.clear();osd::drawnTextY.clear();osd::drawnRects.clear();
  CHECK(DrawImpl(1920,1080)>0);
- CHECK(CurrentIs("[Optimize]")&&Find(" Mods ")>=0&&Find(" Menu ")>=0&&Find(" Report/Notes ")>=0&&Find(" Hotkeys ")>=0&&Find(" QoL & Visuals ")>=0);
+ CHECK(CurrentIs("[Engine Fix]")&&Find(" Mods ")>=0&&Find(" Menu ")>=0&&Find(" Report & Notes ")>=0&&Find(" Hotkeys ")>=0&&Find(" QoL & Visuals ")>=0);
  // Row 1 has [LB]..[RB] badges reserving 4 cols on left, so first tab is shifted right of tx; both flat and hosted match identically!
- const float flatTabX=osd::drawnTextX[Find(" Mods ")], flatTabY=osd::drawnTextY[FindTab("[Optimize]")];
+ const float flatTabX=osd::drawnTextX[Find(" Mods ")], flatTabY=osd::drawnTextY[FindTab("[Engine Fix]")];
  const float flatSubX=osd::drawnTextX[FindTab("[Main]")], flatSubY=osd::drawnTextY[FindTab("[Main]")];
  CHECK(flatTabX==flatSubX);  // Row 1 [LB] and Row 2 [LT] align both strips on the exact same inner column!
  const float flatTitleY=osd::drawnTextY[0], flatFooterY=osd::drawnTextY[Find("Switch tab")];
@@ -238,27 +241,27 @@ int main() {
   CopyFileW((ex+L"fake_core.dll").c_str(),(ex+L"Core.dll").c_str(),FALSE);CHECK(LoadLibraryW((ex+L"Core.dll").c_str())!=nullptr&&NIOH3_CORE_HAS_V4(CoreApi()));
   const HMODULE tp=LoadLibraryW((ex+L"fake_training_pages.dll").c_str());
   CHECK(tp&&((int(*)(const Nioh3CoreApi*))GetProcAddress(tp,"Nioh3Mod_Init"))(CoreApi())==1);}
- CHECK(SlotRoute(pageroute::kSlotTraining)==pageroute::kProvider&&SlotRoute(pageroute::kSlotPlayer)==pageroute::kProvider);
- Change(kPracticeRow,0);CHECK(g_activeHost==pageroute::kSlotTraining);
+ CHECK(SlotRoute(pageroute::SlotOfSvc("page.Training"))==pageroute::kProvider&&SlotRoute(pageroute::SlotOfSvc("page.Training.Player"))==pageroute::kProvider);
+ Change(kPracticeRow,0);CHECK(g_activeHost==pageroute::SlotOfSvc("page.Training"));
  // Waiting state keeps exact same Pack + Sub-Tab + Footer coordinates (zero flash/jump!)
  osd::drawnTexts.clear();osd::drawnTextColor.clear();osd::drawnTextX.clear();osd::drawnTextY.clear();osd::drawnRects.clear();
  CHECK(DrawRematchHost(1920,1080)>0);
  const int waitLead = FindLead();
- CHECK(CurrentIs("[Training]")&&SubIs("[Boss Practice]")&&Find(" Bosses ")>=0&&Find(" Boss Match ")<0&&Find(" Player ")>=0);
- CHECK(waitLead>=0&&osd::drawnTextX[waitLead]==flatTabX&&osd::drawnTextY[waitLead]==flatTabY&&osd::drawnTextY[FindTab("[Boss Practice]")]==flatSubY&&osd::drawnTextY[Find("Switch tab")]==flatFooterY);
+ CHECK(CurrentIs("[Modes]")&&SubIs("[Training]")&&Find(" Bosses ")<0&&Find(" Boss Practice ")<0&&Find(" Boss Match ")<0&&Find(" Player ")>=0);
+ CHECK(waitLead>=0&&osd::drawnTextX[waitLead]==flatTabX&&osd::drawnTextY[waitLead]==flatTabY&&osd::drawnTextY[FindTab("[Training]")]==flatSubY&&osd::drawnTextY[Find("Switch tab")]==flatFooterY);
  hf::Complete(true);CHECK(RefreshRematchHost(Now())&&g_rematchPage);
  osd::drawnTexts.clear();osd::drawnTextColor.clear();osd::drawnTextX.clear();osd::drawnTextY.clear();osd::drawnRects.clear();
  CHECK(DrawRematchHost(1920,1080)>0);
- CHECK(CurrentIs("[Training]")&&SubIs("[Boss Practice]")&&Find(" Player ")>=0);
+ CHECK(CurrentIs("[Modes]")&&SubIs("[Training]")&&Find(" Player ")>=0);
  const int hostLead = FindLead();
- CHECK(hostLead>=0&&osd::drawnTextX[hostLead]==flatTabX&&osd::drawnTextY[hostLead]==flatTabY&&osd::drawnTextY[FindTab("[Boss Practice]")]==flatSubY);
+ CHECK(hostLead>=0&&osd::drawnTextX[hostLead]==flatTabX&&osd::drawnTextY[hostLead]==flatTabY&&osd::drawnTextY[FindTab("[Training]")]==flatSubY);
  CHECK(osd::drawnTextY[0]==flatTitleY&&osd::drawnTextY[Find("Switch tab")]==flatFooterY);
- // LT inside hosted Training goes to its front page; One boss is a page of the other tab
+ // LT inside hosted Training goes to the page before it in the Modes tab
  hf::view.workerTickMs=Now();  // the fake page's heartbeat: a busy PC may have spent 1.5 s since Complete
- g_pressed=N_SUB_PREV;OnPresentImpl();CHECK(!g_rematchPage&&g_pages.page==pModeHome&&CurrentDest()==kModeHomeFirst+1);
+ g_pressed=N_SUB_PREV;OnPresentImpl();CHECK(g_rematchPage&&g_hostTab==kBossRushRow);
  CHECK(OpenTabDest(kRematchRow,"t")&&g_rematchPage&&g_hostTab==kRematchRow);
  hf::Complete(true);CHECK(RefreshRematchHost(Now()));
- osd::drawnTexts.clear();osd::drawnTextColor.clear();CHECK(DrawRematchHost(1920,1080)>0&&CurrentIs("[Bosses]")&&SubIs("[Boss Rush]"));
+ osd::drawnTexts.clear();osd::drawnTextColor.clear();CHECK(DrawRematchHost(1920,1080)>0&&CurrentIs("[Modes]")&&SubIs("[Boss Rush]"));
  // Docking Left + widening + moving Y moves BOTH DrawImpl and DrawRematchHost identically
  Change(kMenuDockRow,1);CHECK(g_cfg.panelDock==1);
  Change(kMenuWidthRow,1);CHECK(g_cfg.panelCols==88);
@@ -274,7 +277,7 @@ int main() {
  CHECK(osd::drawnTextX[FindTab("[Mods]")]==leftHostX&&osd::drawnTextY[FindTab("[Mods]")]==leftHostY);
  Change(kMenuResetRow,0);CHECK(g_cfg.panelDock==0&&g_cfg.panelCols==84&&g_cfg.panelPosX==0&&g_cfg.panelPosY==0&&g_cfg.panelHeightPct==66);
  g_rematchPage=true;
- osd::drawnTexts.clear();osd::drawnTextColor.clear();CHECK(DrawRematchHost(1280,720)>0&&CurrentIs("[Bosses]")&&SubIs("[Boss Rush]"));
+ osd::drawnTexts.clear();osd::drawnTextColor.clear();CHECK(DrawRematchHost(1280,720)>0&&CurrentIs("[Modes]")&&SubIs("[Boss Rush]"));
  Close("hosted tabbar");
  // TASK #197309: a Mods/Foo/manifest.ini in a fake game folder becomes its own tab; rows read / write Foo.ini; [MenuNames] renames it
  {wchar_t tmp[MAX_PATH];GetTempPathW(MAX_PATH,tmp);std::wstring d=std::wstring(tmp)+L"n3modtabs_test-"+std::to_wstring(GetCurrentProcessId())+L"\\";
@@ -318,10 +321,9 @@ int main() {
    CHECK(si>=0&&std::string(modtabs::Disp(si))=="Style Meter"&&ci>=0&&std::string(modtabs::Disp(ci))=="Camera Customization"&&hi<0);}
   Change(kModsOnFirst+fi,-1);CHECK(GetPrivateProfileIntW(L"Mods",L"Foo",-1,(d+L"Nioh3Engine.ini").c_str())==0&&modtabs::g_on[fi]==0);
   Change(kModsOnFirst+fi,0);CHECK(GetPrivateProfileIntW(L"Mods",L"Foo",-1,(d+L"Nioh3Engine.ini").c_str())==1);
-  g_sel=kModsOnFirst;osd::drawnTexts.clear();osd::drawnTextColor.clear();CHECK(DrawImpl(1920,1080)>0);CHECK(CurrentIs("[Mods]")&&FindSub("Nioh 3 Engine Fix")>=0&&FindSub("QoL & Visuals")>=0&&Find("Camera Customization")>=0&&Find("StyleMeter")<0);
-  {int ei=-1;for(int i=0;i<(int)modtabs::g_names.size();++i)if(modtabs::g_names[i]=="EngineFix")ei=i;  // 2.0.28: running build, not manifest Version
-   const char* hv=g_host.version;g_host.version="7.7.77";g_sel=kModsOnFirst+(ei>=0?ei:0);osd::drawnTexts.clear();osd::drawnTextColor.clear();
-   CHECK(ei>=0&&DrawImpl(1920,1080)>0&&Find("7.7.77")>=0);g_host.version=hv;}
+  g_sel=kModsOnFirst;osd::drawnTexts.clear();osd::drawnTextColor.clear();CHECK(DrawImpl(1920,1080)>0);CHECK(CurrentIs("[Mods]")&&FindSub("Mod Combos")>=0&&FindSub("Nioh 3 Engine Fix")>=0&&Find("StyleMeter")<0);
+  {int ci=-1;for(int i=0;i<(int)modtabs::g_names.size();++i)if(modtabs::g_names[i]=="CamKi")ci=i;
+   g_sel=kModsOnFirst+ci;osd::drawnTexts.clear();osd::drawnTextColor.clear();CHECK(DrawImpl(1920,1080)>0);CHECK(FindSub("QoL & Visuals")>=0&&Find("Camera Customization")>=0);}
   g_sel=kModsOnFirst+fi;osd::drawnTexts.clear();osd::drawnTextColor.clear();CHECK(DrawImpl(1920,1080)>0);CHECK(CurrentIs("[Mods]")&&Find("Foo Mod")>=0&&Find("0.3")>=0&&FindSub("Restart")>=0);
   // human 2026-12-19: the Mods page is the meters' only on/off. Style Meter not loaded in this test: "not loaded", a toggle writes [Mods] only
   {int si=-1;for(int i=0;i<(int)modtabs::g_names.size();++i)if(modtabs::g_names[i]=="StyleMeter")si=i;
@@ -360,6 +362,19 @@ int main() {
    g_sel=kModItemFirst;osd::drawnTexts.clear();osd::drawnTextColor.clear();osd::drawnRects.clear();osd::drawnTextX.clear();osd::drawnTextY.clear();osd::drawnTextScale.clear();
    CHECK(DrawImpl(1920,1080)>0&&FindSub("Show on screen")>=0&&FindSub("Boss Rush: rank card")<0);  // no combo line in game
    Close("futurekey");modtabs::g_dirOverride.clear();modtabs::g_loaded=false;}
+  // A made-up mod under a made-up heading: its own manifest alone gives it a tab, its place, its name and its help
+  {wchar_t tmp2[MAX_PATH];GetTempPathW(MAX_PATH,tmp2);const std::wstring c=std::wstring(tmp2)+L"n3madeup_test-"+std::to_wstring(GetCurrentProcessId())+L"\\";
+   for(const wchar_t* sd:{L"",L"Mods",L"Mods\\MadeUp"})CreateDirectoryW((c+sd).c_str(),nullptr);
+   const std::string made="[Mod]\nName=MadeUp\nDisplayName=Made up\nDll=MadeUp.dll\nCategory=Fish\n",row="[Row]\nType=page\nLabel=The pond\nShort=Pond\nHelp=All about the pond.\n[Row]\nType=toggle\nLabel=Water\nSection=A\nKey=B\nDefault=1\n";
+   CHECK(put(c+L"Mods\\MadeUp\\MadeUp.dll","stub"));
+   auto strip=[]{PackTab p[kMaxPacks];const int n=BuildAllPackTabs(p,kMaxPacks);std::vector<std::string> v;for(int i=0;i<n;++i)v.push_back(p[i].label);return v;};
+   auto load2=[&](const std::string& text){modtabs::g_dirOverride=c;put(c+L"Mods\\MadeUp\\manifest.ini",text.c_str());modtabs::g_loaded=false;const auto v=strip();for(size_t i=0;i<v.size();++i)if(v[i]=="Fish")return std::make_pair(i?v[i-1]:std::string(),i+1<v.size()?v[i+1]:std::string());return std::make_pair(std::string("none"),std::string());};
+   CHECK(load2(made+row).second=="Saves");  // no place said: with the others that are in nobody's list
+   CHECK(load2(made+"Groups=QoL & Visuals,Fish\n"+row).first=="QoL & Visuals");  // its own word about it
+   Open("made up");const int dest=kModTabFirst;CHECK(OpenTabDest(dest,"t")&&g_pages.page==pModPage&&std::string(TabName(dest)).size()&&std::string(modtabs::GroupOf(0)).size());
+   osd::drawnTexts.clear();osd::drawnTextColor.clear();CHECK(DrawImpl(1920,1080)>0&&CurrentIs("[Fish]")&&FindSub("Water")>=0);
+   g_pages.Reset();g_sel=kModsTabRow;Change(kModsTabRow,0);for(int i=0;i<(int)modtabs::g_names.size();++i)if(modtabs::g_names[i]=="MadeUp")g_sel=kModsOnFirst+i;osd::drawnTexts.clear();osd::drawnTextColor.clear();CHECK(DrawImpl(1920,1080)>0&&FindSub("Fish")>=0&&FindSub("Made up")>=0);  // the Mods page too
+   Close("made up");modtabs::g_dirOverride.clear();modtabs::g_loaded=false;}
   // 2.0.28 (user rules 2, 12, 13): Style Meter, DPS Meter and Combat Flow each have exactly one settings entry, their own manifest
   // tab, in every Training x Boss Rush case. Their own pages (Best scores, Weapon slots) are Page Providers their DLLs publish
   // ("page.StyleMeter" / "page.CombatFlow", shared/abi/pages_abi.h); EngineFix only draws them, from the mod's own tab.
@@ -374,108 +389,86 @@ int main() {
    const FlagFn setFlag=(FlagFn)GetProcAddress(core,"fake_core_set_flag");const UnpubFn unpub=(UnpubFn)GetProcAddress(core,"fake_core_unpublish");CHECK(setFlag&&unpub);
    HMODULE sm=load(L"fake_stylemeter.dll",L"Nioh3StyleMeter.dll"),ew=load(L"fake_combatflow.dll",L"Nioh3CombatFlow.dll"),tr=nullptr;CHECK(sm&&ew);
    CHECK(((InitFn)GetProcAddress(sm,"Nioh3Mod_Init"))(CoreApi())==1&&((InitFn)GetProcAddress(ew,"Nioh3Mod_Init"))(CoreApi())==1);
-   // Boss Rush: one page of the Bosses tab, drawn by Nioh3BossRush's own providers: its first page ("page.BossRush.Home"), One boss
+   // Boss Rush: one page of the Modes tab, drawn by Nioh3BossRush's own providers: its first page ("page.BossRush.Home"), One boss
    // ("page.BossRush.Match", hf) and A run ("page.BossRush"). Rowless manifest: no second "Boss Rush" tab.
    {auto labels=[](bool all){PackTab p[kMaxPacks];const int n=all?BuildAllPackTabs(p,kMaxPacks):BuildPackTabs(p,kMaxPacks);std::vector<std::string> v;for(int i=0;i<n;++i)v.push_back(p[i].label);return v;};
     auto at=[](const std::vector<std::string>& v,const char* l){for(size_t i=0;i<v.size();++i)if(v[i]==l)return (int)i;return -1;};
     auto rushTabs=[](){PackTab p[kMaxPacks];const int n=BuildAllPackTabs(p,kMaxPacks);int c=0;for(int i=0;i<n;++i){c+=p[i].label=="Boss Rush";for(int j=0;j<p[i].subCount;++j){const int v=p[i].subs[j];c+=v==kBossRushRow;c+=v>=kModTabFirst&&v<kModTabFirst+kModTabMax&&!strcmp(TabName(v),"Boss Rush");}}return c;};
-    hf::Gone();hf::There();  // One boss alone, without the first page: no tab
-    CHECK(rushTabs()==0&&at(labels(true),"Bosses")<0&&SlotRoute(pageroute::kSlotRematch)==pageroute::kProvider);
+    hf::Gone();g_prov[pageroute::SlotOfSvc("page.BossRush.Home")]={};hf::There();  // (its first page was the fixture's until here) One boss alone, without the first page: no page of the tab
+    CHECK(rushTabs()==0&&at(labels(true),"Modes")>=0&&SlotRoute(pageroute::SlotOfSvc("page.BossRush.Match"))==pageroute::kProvider);
     CHECK(copyIn(L"BossRush",L"bossrush\\manifest.ini")||put(d+L"Mods\\BossRush\\manifest.ini","[Mod]\nName=BossRush\nDisplayName=Boss Rush\nDll=Nioh3BossRush.dll\nTab=Boss Rush\n"));
     HMODULE rush=load(L"fake_bossrush.dll",L"Nioh3BossRush.dll");CHECK(rush&&((InitFn)GetProcAddress(rush,"Nioh3Mod_Init"))(CoreApi())==1);
     modtabs::g_loaded=false;modtabs::Load();
     CHECK(rushTabs()==1);  // exactly one Boss Rush tab (the rowless manifest adds none)
-    {PackTab p[kMaxPacks];const int n=BuildPackTabs(p,kMaxPacks);for(int i=0;i<n;++i)if(p[i].label=="Bosses"){const int want[]={kModeHomeFirst,kBossRushRow};CHECK(p[i].subCount==2&&!memcmp(p[i].subs,want,sizeof want));}
-     else if(p[i].label=="Training"){const int want[]={kModeHomeFirst+1,kPracticeRow,kPlayerRow};CHECK(p[i].subCount==3&&!memcmp(p[i].subs,want,sizeof want));}}
+    {PackTab p[kMaxPacks];const int n=BuildPackTabs(p,kMaxPacks);for(int i=0;i<n;++i)if(p[i].label=="Modes"){const int want[]={kBossRushRow,kPracticeRow,kPlayerRow};CHECK(p[i].subCount==3&&!memcmp(p[i].subs,want,sizeof want));}}
     CHECK(IsHostedRow(kBossRushRow)&&IsTabRow(kBossRushRow)&&std::string(TabName(kBossRushRow))=="Boss Rush"&&std::string(TabShort(kBossRushRow))=="Boss Rush");
     {char lab[32];RowLabel(kBossRushRow,lab,sizeof lab);CHECK(std::string(lab)=="Boss Rush");}
-    CHECK(SlotRoute(pageroute::kSlotBossRush)==pageroute::kProvider);
+    CHECK(SlotRoute(pageroute::SlotOfSvc("page.BossRush.Home"))==pageroute::kProvider);
     for(int row:{kRematchRow,kBossRunRow})CHECK(IsHostedRow(row)&&TabOf(row)==kBossRushRow);  // pages of the tab, not tabs
     // A on the row opens the first page; A there opens A run, B comes back to the first page
     auto frame=[](uint32_t key){for(int i=0;i<3;++i){hf::view.workerTickMs=Now();g_pressed=i?0:key;OnPresentImpl();}};
     Open("boss rush");hf::posted=rmb::OpenMenu;Change(kBossRushRow,0);
-    CHECK(g_rematchPage&&g_hostTab==kBossRushRow&&CurrentTab()==kBossRushRow&&HasSubTabs()&&g_activeHost==pageroute::kSlotBossRush&&hf::posted==rmb::OpenMenu);
+    CHECK(g_rematchPage&&g_hostTab==kBossRushRow&&CurrentTab()==kBossRushRow&&HasSubTabs()&&g_activeHost==pageroute::SlotOfSvc("page.BossRush.Home")&&hf::posted==rmb::OpenMenu);
     CHECK(RefreshRematchHost(Now())&&(g_rematchView.flags&rmb::Open));
-    osd::drawnTexts.clear();osd::drawnTextColor.clear();CHECK(DrawRematchHost(1920,1080)>0&&CurrentIs("[Bosses]")&&SubIs("[Boss Rush]")&&FindSub("One boss")>=0&&FindSub("A run")>=0);
+    osd::drawnTexts.clear();osd::drawnTextColor.clear();CHECK(DrawRematchHost(1920,1080)>0&&CurrentIs("[Modes]")&&SubIs("[Boss Rush]")&&FindSub("One boss")>=0&&FindSub("A run")>=0);
     CHECK(PostRematchAction(rmb::Down)&&RefreshRematchHost(Now()));frame(N_OK);
-    CHECK(g_open&&g_rematchPage&&g_hostTab==kBossRunRow&&CurrentTab()==kBossRushRow&&g_activeHost==pageroute::kSlotBossRun);
-    osd::drawnTexts.clear();osd::drawnTextColor.clear();CHECK(RefreshRematchHost(Now())&&DrawRematchHost(1920,1080)>0&&CurrentIs("[Bosses]")&&SubIs("[Boss Rush]")&&FindSub("Main story")>=0);
-    frame(N_BACK);CHECK(g_open&&g_rematchPage&&g_hostTab==kBossRushRow&&g_activeHost==pageroute::kSlotBossRush);
+    CHECK(g_open&&g_rematchPage&&g_hostTab==kBossRunRow&&CurrentTab()==kBossRushRow&&g_activeHost==pageroute::SlotOfSvc("page.BossRush"));
+    osd::drawnTexts.clear();osd::drawnTextColor.clear();CHECK(RefreshRematchHost(Now())&&DrawRematchHost(1920,1080)>0&&CurrentIs("[Modes]")&&SubIs("[Boss Rush]")&&FindSub("Main story")>=0);
+    frame(N_BACK);CHECK(g_open&&g_rematchPage&&g_hostTab==kBossRushRow&&g_activeHost==pageroute::SlotOfSvc("page.BossRush.Home"));
     // One boss: the same, and the menu still counts it as the Boss Rush tab
     CHECK(PostRematchAction(rmb::Up)&&RefreshRematchHost(Now()));hf::Complete(false);frame(N_OK);
-    CHECK(g_open&&g_rematchPage&&g_hostTab==kRematchRow&&CurrentTab()==kBossRushRow&&g_activeHost==pageroute::kSlotRematch);
+    CHECK(g_open&&g_rematchPage&&g_hostTab==kRematchRow&&CurrentTab()==kBossRushRow&&g_activeHost==pageroute::SlotOfSvc("page.BossRush.Match"));
     hf::Complete(true);CHECK(RefreshRematchHost(Now()));
-        {PackTab p[kMaxPacks];const int n=BuildPackTabs(p,kMaxPacks);int pi=0,si=0;ActivePackSub(p,n,pi,si);CHECK(p[pi].label=="Bosses");}
+        {PackTab p[kMaxPacks];const int n=BuildPackTabs(p,kMaxPacks);int pi=0,si=0;ActivePackSub(p,n,pi,si);CHECK(p[pi].label=="Modes");}
     // LT leaves the tab, RT comes back to the page that was open in it (heartbeat first: a busy PC may have spent 1.5 s since the last one)
-    hf::view.workerTickMs=Now();g_pressed=N_SUB_PREV;OnPresentImpl();CHECK(!g_rematchPage&&g_pages.page==pModeHome&&CurrentDest()==kModeHomeFirst);
-    hf::Complete(false);g_pressed=0;OnPresentImpl();CHECK(OpenTabDest(kBossRunRow,"t")&&g_hostTab==kBossRunRow&&g_activeHost==pageroute::kSlotBossRun);
+    hf::view.workerTickMs=Now();g_pressed=N_SUB_PREV;OnPresentImpl();CHECK(g_rematchPage&&CurrentDest()==kPlayerRow);
+    hf::Complete(false);g_pressed=0;OnPresentImpl();CHECK(OpenTabDest(kBossRunRow,"t")&&g_hostTab==kBossRunRow&&g_activeHost==pageroute::SlotOfSvc("page.BossRush"));
     CHECK(RefreshRematchHost(Now())&&PostRematchAction(rmb::Accept)&&RefreshRematchHost(Now()));
     int* started=(int*)GetProcAddress(rush,"g_fakeRushStarted");CHECK(started&&*started==1&&(g_rematchView.flags&rmb::CloseRequested));
     g_pressed=0;OnPresentImpl();CHECK(!g_rematchPage&&!g_open);
     // TabOrder puts it first; TabHidden takes it off the strip but the Mod Menu page still lists it
-    g_cfg.tabOrder="Bosses|Mods";CHECK(labels(false).front()=="Bosses");
-    g_cfg.tabOrder.clear();g_cfg.tabHidden="bosses";CHECK(at(labels(false),"Bosses")<0&&at(labels(true),"Bosses")>=0);
+    g_cfg.tabOrder="Modes|Mods";CHECK(labels(false).front()=="Modes");
+    g_cfg.tabOrder.clear();g_cfg.tabHidden="modes";CHECK(at(labels(false),"Modes")<0&&at(labels(true),"Modes")>=0);
     g_cfg.tabHidden.clear();
     // Boss Rush off on the Mods page (Core flag) or gone: no tab
-    hf::Gone();CHECK(rushTabs()==1&&at(labels(true),"Bosses")>=0&&SlotRoute(pageroute::kSlotRematch)==pageroute::kNone);hf::There();
+    hf::Gone();CHECK(rushTabs()==1&&at(labels(true),"Modes")>=0&&SlotRoute(pageroute::SlotOfSvc("page.BossRush.Match"))==pageroute::kNone);hf::There();
     setFlag("BossRush",0);CHECK(rushTabs()==0);setFlag("BossRush",1);CHECK(rushTabs()==1);
     setFlag("BossRush",0);
     // off: its pages cannot be opened, but One boss stays the home host (the end gate's page and its messages come through it)
-    CHECK(SlotRoute(pageroute::kSlotRematch)==pageroute::kNone&&!ActivateHost(pageroute::kSlotRematch));ActivateHome();CHECK(g_activeHost==kHomeHost&&g_rematchSession==7);
-    setFlag("BossRush",1);CHECK(SlotRoute(pageroute::kSlotRematch)==pageroute::kProvider);
-    // the front page: A opens a mode, B at that mode's first page comes back with the cursor on it; opened with LT / RT, B closes as ever
+    CHECK(SlotRoute(pageroute::SlotOfSvc("page.BossRush.Match"))==pageroute::kNone&&!ActivateHost(pageroute::SlotOfSvc("page.BossRush.Match")));ActivateHome();CHECK(g_activeHost==kHomeHost&&g_rematchSession==7);
+    setFlag("BossRush",1);CHECK(SlotRoute(pageroute::SlotOfSvc("page.BossRush.Match"))==pageroute::kProvider);
+    // Modes has no separate "Choose a mode" front page: opening Modes lands directly on the first mode, and Combo Trials joins at the end
     {auto step=[](uint32_t key){hf::view.workerTickMs=Now();g_pressed=key;OnPresentImpl();};
-     g_rematchPage=false;g_open=0;Open("modes");CHECK(OpenTabDest(kModeHomeFirst,"t")&&g_pages.page==pModeHome&&g_sel==kModeFirst&&HasSubTabs());
-     osd::drawnTexts.clear();osd::drawnTextColor.clear();CHECK(DrawImpl(1920,1080)>0&&CurrentIs("[Bosses]")&&SubIs("[Choose a mode]")&&FindSub("Modes on or off")>=0);
-     g_sel=kModeFirst;step(N_OK);CHECK(g_rematchPage&&g_hostTab==kBossRushRow&&g_fromModeHome==0);
-     step(0);step(N_OK);step(0);step(0);CHECK(g_rematchPage&&g_hostTab==kRematchRow&&g_fromModeHome==0);  // One boss: two Bs back to the front page
-     hf::Complete(true);step(0);step(N_BACK);hf::Complete(false);step(0);step(0);CHECK(g_rematchPage&&g_hostTab==kBossRushRow&&g_fromModeHome==0);
-     step(N_BACK);step(0);step(0);
-     CHECK(g_open&&!g_rematchPage&&g_pages.page==pModeHome&&g_sel==kModeFirst&&CurrentDest()==kModeHomeFirst);
-     step(N_SUB_NEXT);CHECK(g_rematchPage&&g_hostTab==kBossRushRow&&g_fromModeHome==-1);
-     step(0);step(N_BACK);step(0);step(0);CHECK(!g_open&&!g_rematchPage);
-     // a mode that is off: listed, says so, A opens nothing; the others still open. All off: the tab goes, but not under the player
-     setFlag("BossRush",0);Open("modes");CHECK(OpenTabDest(kModeHomeFirst,"t")&&modehome::Of(0)!=modehome::kOpen&&modehome::Of(1)==modehome::kMissing&&modehome::Of(2)==modehome::kOpen&&modehome::Of(3)==modehome::kMissing);
-     Change(kModeFirst,0);CHECK(!g_rematchPage&&g_pages.page==pModeHome);
-     CHECK(at(labels(true),"Bosses")>=0&&at(labels(true),"Training")>=0);
-     EnterFirstTab();CHECK(at(labels(true),"Bosses")<0);
-     setFlag("BossRush",1);CHECK(at(labels(true),"Bosses")>=0);
-     // Training: Combo Trials is a mode whose page is the tab of its manifest; it is in this tab only, and B there comes back too
+     g_rematchPage=false;g_open=0;Open("modes");CHECK(at(labels(true),"Modes")>=0&&at(labels(true),"Training")<0);
+     CHECK(OpenTabDest(kBossRushRow,"t")&&HasSubTabs());
+     osd::drawnTexts.clear();osd::drawnTextColor.clear();CHECK(RefreshRematchHost(Now())&&DrawRematchHost(1920,1080)>0&&CurrentIs("[Modes]")&&SubIs("[Boss Rush]"));
+     CloseRematchHostPage();g_open=0;CHECK(!g_open&&!g_rematchPage);
+     setFlag("BossRush",0);CHECK(at(labels(true),"Modes")>=0);
+     setFlag("Training",0);EnterFirstTab();CHECK(at(labels(true),"Modes")<0);
+     setFlag("BossRush",1);setFlag("Training",1);CHECK(at(labels(true),"Modes")>=0);
+     // Combo Trials: its manifest page appears last under Modes (Boss Rush -> Training -> Player -> Combo Trials)
      setFlag("ComboTrials",1);CHECK(copyIn(L"ComboTrials",L"combotrials\\manifest.ini")&&put(d+L"Mods\\ComboTrials\\Nioh3ComboTrials.dll","x"));modtabs::g_dirOverride=d;modtabs::g_loaded=false;modtabs::Load();
-     const int ct=modehome::Dest(3);CHECK(ct>=kModTabFirst&&ct<kModTabFirst+kModTabMax&&modehome::Of(3)==modehome::kOpen);
-     {PackTab p[kMaxPacks];const int n=BuildPackTabs(p,kMaxPacks);int seen=0;for(int i=0;i<n;++i){for(int j=0;j<p[i].subCount;++j)seen+=p[i].subs[j]==ct;
-       if(p[i].label=="Training"){const int want[]={kModeHomeFirst+1,kPracticeRow,ct,kPlayerRow};CHECK(p[i].subCount==4&&!memcmp(p[i].subs,want,sizeof want));}}CHECK(seen==1);}
-     CHECK(OpenTabDest(kModeHomeFirst+1,"t")&&g_modeGroup==1&&g_sel==kModeFirst+2);
-     Change(kModeFirst+3,0);CHECK(g_pages.page==pModPage&&CurrentDest()==ct&&g_fromModeHome==3);
-     step(N_BACK);CHECK(g_open&&g_pages.page==pModeHome&&CurrentDest()==kModeHomeFirst+1&&g_sel==kModeFirst+3);
-     CHECK(OpenTabDest(ct,"t")&&g_fromModeHome==-1);step(N_BACK);CHECK(!g_open);  // opened another way: B closes as on every tab
-     setFlag("ComboTrials",0);CHECK(modehome::Of(3)==modehome::kRestart&&at(labels(true),"Training")>=0);setFlag("ComboTrials",1);
-     // Player settings: third, opens the Player tab, B comes back to it; no switch of its own, off with Boss Practice and says so
-     CHECK(modehome::Dest(4)==kPlayerRow&&modehome::Of(4)==modehome::kOpen&&OpenTabDest(kModeHomeFirst+1,"t"));
-     Change(kModeFirst+4,0);CHECK(g_rematchPage&&g_hostTab==kPlayerRow&&g_fromModeHome==4);
-     CloseRematchHostPage();CHECK(BackToModes(4)&&g_pages.page==pModeHome&&g_sel==kModeFirst+4);
-     {int r[kMenuRowCap];const int nr=PageRows(r,true);int own=0,sw=0;for(int i=0;i<nr;++i){own+=r[i]==kModeFirst+4;sw+=r[i]==kModeSwitchFirst+4;}CHECK(own==1&&sw==0);}
-     setFlag("Training",0);CHECK(modehome::Of(4)!=modehome::kOpen&&modehome::NotOpenText(4,"x").find("Boss Practice")!=std::string::npos||modehome::Of(4)==modehome::kRestart);
-     Change(kModeFirst+4,0);CHECK(!g_rematchPage&&g_pages.page==pModeHome);setFlag("Training",1);
-     setFlag("Training",0);CHECK(at(labels(true),"Training")>=0);setFlag("Training",1);  // Boss Practice off: Combo Trials stays
+     int ct=-1;{PackTab p[kMaxPacks];const int n=BuildPackTabs(p,kMaxPacks);for(int i=0;i<n;++i)if(p[i].label=="Modes"){CHECK(p[i].subCount==4);ct=p[i].subs[3];const int want[]={kBossRushRow,kPracticeRow,kPlayerRow,ct};CHECK(!memcmp(p[i].subs,want,sizeof want));}}
+     Open("modes");CHECK(ct>=kModTabFirst&&ct<kModTabFirst+kModTabMax&&OpenTabDest(ct,"t")&&g_fromModeHome==-1);step(N_BACK);CHECK(!g_open);
+     setFlag("Training",0);CHECK(at(labels(true),"Modes")>=0);setFlag("Training",1);
      DeleteFileW((d+L"Mods\\ComboTrials\\Nioh3ComboTrials.dll").c_str());DeleteFileW((d+L"Mods\\ComboTrials\\manifest.ini").c_str());modtabs::g_dirOverride.clear();modtabs::g_loaded=false;modtabs::Load();}
     // the Return object: One boss opens its page by itself, the menu shows it; its Training row jumps to Training's own tab
     g_rematchPage=false;g_open=0;g_rematchNoAutoOpenUntil=0;hf::Complete(true);g_pressed=0;hf::view.workerTickMs=Now();OnPresentImpl();
     CHECK(g_open&&g_rematchPage&&g_rematchFromAddon&&g_activeHost==kHomeHost);
     hf::Complete(false);hf::view.flags|=rmb::CloseRequested|pageroute::kFlagGoto;hf::gotoSvc="page.Training";hf::view.workerTickMs=Now();OnPresentImpl();
-    CHECK(g_open&&g_rematchPage&&g_hostTab==kPracticeRow&&g_activeHost==pageroute::kSlotTraining&&!hf::gotoSvc);
+    CHECK(g_open&&g_rematchPage&&g_hostTab==kPracticeRow&&g_activeHost==pageroute::SlotOfSvc("page.Training")&&!hf::gotoSvc);
     CloseRematchHostPage();g_open=0;hf::Complete(false);
     ActivateHome();CHECK(g_activeHost==kHomeHost);
     // Soul Cores (F-sc): provider only, like Boss Rush.
     // Nioh3SoulCores' "page.SoulCores" puts it in the same place: Combat & Gameplay.
     auto scSubs=[](){PackTab p[kMaxPacks];const int n=BuildAllPackTabs(p,kMaxPacks);int c=0;for(int i=0;i<n;++i)for(int j=0;j<p[i].subCount;++j)c+=p[i].subs[j]==kSoulCoresRow;return c;};
     HMODULE scDll=load(L"fake_soulcores.dll",L"Nioh3SoulCores.dll");CHECK(scDll);  // loaded, not yet published
-    CHECK(SlotRoute(pageroute::kSlotSoulCores)==pageroute::kNone&&!HostedModLoaded(kSoulCoresRow)&&scSubs()==0);
+    CHECK(SlotRoute(pageroute::SlotOfSvc("page.SoulCores"))==pageroute::kNone&&!HostedModLoaded(kSoulCoresRow)&&scSubs()==0);
     CHECK(((InitFn)GetProcAddress(scDll,"Nioh3Mod_Init"))(CoreApi())==1);
-    CHECK(SlotRoute(pageroute::kSlotSoulCores)==pageroute::kProvider&&scSubs()==1);
+    CHECK(SlotRoute(pageroute::SlotOfSvc("page.SoulCores"))==pageroute::kProvider&&scSubs()==1);
     {PackTab p[kMaxPacks];const int n=BuildPackTabs(p,kMaxPacks);for(int i=0;i<n;++i)if(p[i].label=="Combat & Gameplay"){int pl=-1,sc=-1;for(int j=0;j<p[i].subCount;++j){if(p[i].subs[j]==kPlayerRow)pl=j;if(p[i].subs[j]==kSoulCoresRow)sc=j;}CHECK(sc>=0&&pl<0);}}
     Open("soul cores");hf::posted=rmb::OpenMenu;Change(kSoulCoresRow,0);
-    CHECK(g_rematchPage&&g_hostTab==kSoulCoresRow&&g_activeHost==pageroute::kSlotSoulCores&&hf::posted==rmb::OpenMenu);  // never One boss
+    CHECK(g_rematchPage&&g_hostTab==kSoulCoresRow&&g_activeHost==pageroute::SlotOfSvc("page.SoulCores")&&hf::posted==rmb::OpenMenu);  // never One boss
     CHECK(RefreshRematchHost(Now())&&(g_rematchView.flags&rmb::Open));
     osd::drawnTexts.clear();CHECK(DrawRematchHost(1920,1080)>0&&FindSub("Transformations")>=0);
     CloseRematchHostPage();g_open=0;
@@ -483,37 +476,42 @@ int main() {
     setFlag("BossRush",0);CHECK(scSubs()==1);setFlag("BossRush",1);  // Boss Rush off never matters (rule 13)
     unpub("page.SoulCores");CHECK(scSubs()==0);
     ActivateHome();CHECK(g_activeHost==kHomeHost);
-    // Carnage Select: its own mod, one sub-tab of Combat & Gameplay after Soul Cores, only while the mod is there and on. Its rowless
+    // Carnage Select: its own mod, one sub-tab of Modes, only while the mod is there and on. Its rowless
     // manifest (the shipped one, Tab=Carnage Select) adds no second tab.
     auto caSubs=[](){PackTab p[kMaxPacks];const int n=BuildAllPackTabs(p,kMaxPacks);int c=0;for(int i=0;i<n;++i){c+=p[i].label=="Carnage Select";for(int j=0;j<p[i].subCount;++j)c+=p[i].subs[j]==kCarnageRow||std::string(TabShort(p[i].subs[j]))=="Carnage Select"&&p[i].subs[j]!=kCarnageRow;}return c;};
     CHECK(caSubs()==0&&!HostedModLoaded(kCarnageRow));  // not installed: no tab
     CHECK(copyIn(L"Carnage",L"carnage\\manifest.ini"));modtabs::g_loaded=false;modtabs::Load();CHECK(caSubs()==0);
     HMODULE caDll=load(L"fake_carnage.dll",L"Nioh3Carnage.dll");CHECK(caDll&&((InitFn)GetProcAddress(caDll,"Nioh3Mod_Init"))(CoreApi())==1);
-    CHECK(SlotRoute(pageroute::kSlotCarnage)==pageroute::kProvider&&caSubs()==1);
-    {PackTab p[kMaxPacks];const int n=BuildPackTabs(p,kMaxPacks);int at0=-1;for(int i=0;i<n;++i)if(p[i].label=="Combat & Gameplay")for(int j=0;j<p[i].subCount;++j)if(p[i].subs[j]==kCarnageRow)at0=j;CHECK(at0>=0);}
+    CHECK(SlotRoute(pageroute::SlotOfSvc("page.Carnage"))==pageroute::kProvider&&caSubs()==1);
+    {PackTab p[kMaxPacks];const int n=BuildPackTabs(p,kMaxPacks);int at0=-1;for(int i=0;i<n;++i)if(p[i].label=="Modes")for(int j=0;j<p[i].subCount;++j)if(p[i].subs[j]==kCarnageRow)at0=j;CHECK(at0==1);}  // right after Boss Rush, before Training
+    // which tab a page is in is one line of its mod's manifest
+    for(auto& e:modtabs::g_data.pages)if(e.p.svc=="page.Carnage"){const std::string was=e.p.category;
+     auto in=[](const char* l){PackTab p[kMaxPacks];const int n=BuildPackTabs(p,kMaxPacks);for(int i=0;i<n;++i)if(p[i].label==l)for(int j=0;j<p[i].subCount;++j)if(p[i].subs[j]==kCarnageRow)return true;return false;};
+     e.p.category="Combat & Gameplay";CHECK(in("Combat & Gameplay")&&!in("Modes")&&ModeAt("Carnage Select")<0);
+     e.p.category="overlays";CHECK(in("Overlays")&&!in("Modes"));e.p.category=was;CHECK(in("Modes"));}
     CHECK(IsHostedRow(kCarnageRow)&&IsTabRow(kCarnageRow)&&std::string(TabName(kCarnageRow))=="Carnage Select"&&std::string(TabShort(kCarnageRow))=="Carnage Select");
     {char lab[32];RowLabel(kCarnageRow,lab,sizeof lab);CHECK(std::string(lab)=="Carnage Select");}
     {int s=0,x=0;CHECK(!seccalc::Decode(kSectionRowFirst,kCarnageRow,s,x));}  // no page section row has this id
     Open("carnage");Change(kCarnageRow,0);
-    CHECK(g_rematchPage&&g_hostTab==kCarnageRow&&g_activeHost==pageroute::kSlotCarnage&&RefreshRematchHost(Now())&&(g_rematchView.flags&rmb::Open));
-    osd::drawnTexts.clear();osd::drawnTextColor.clear();CHECK(DrawRematchHost(1920,1080)>0&&CurrentIs("[Combat & Gameplay]")&&!HasSubTabs()&&FindSub("Carnage floor")>=0);
+    CHECK(g_rematchPage&&g_hostTab==kCarnageRow&&g_activeHost==pageroute::SlotOfSvc("page.Carnage")&&RefreshRematchHost(Now())&&(g_rematchView.flags&rmb::Open));
+    osd::drawnTexts.clear();osd::drawnTextColor.clear();CHECK(DrawRematchHost(1920,1080)>0&&CurrentIs("[Modes]")&&HasSubTabs()&&FindSub("Carnage floor")>=0);
     CloseRematchHostPage();g_open=0;
     setFlag("Carnage",0);CHECK(caSubs()==0);setFlag("Carnage",1);CHECK(caSubs()==1);
     setFlag("Training",0);setFlag("BossRush",0);CHECK(caSubs()==1);setFlag("Training",1);setFlag("BossRush",1);  // rule 13
     unpub("page.Carnage");CHECK(caSubs()==0);
     ActivateHome();CHECK(g_activeHost==kHomeHost);
     // Outfits: its own mod (both pages were Engine Fix's own until 2.0.27). The same top tab in the same place (after QoL & Visuals,
-    // before HUD & Meters) with the same two sub-tabs Outfits | Body; gone cleanly when the mod is missing, off or a page is withdrawn.
-    auto ofTab=[](int& subs){PackTab p[kMaxPacks];const int n=BuildPackTabs(p,kMaxPacks);int at0=-1;subs=0;for(int i=0;i<n;++i)if(p[i].label=="Outfits"){CHECK(at0<0&&i>0&&p[i-1].label=="QoL & Visuals"&&i+1<n&&p[i+1].label=="HUD & Meters");at0=i;subs=p[i].subCount;}return at0;};
+    // before Overlays) with the same two sub-tabs Outfits | Body; gone cleanly when the mod is missing, off or a page is withdrawn.
+    auto ofTab=[](int& subs){PackTab p[kMaxPacks];const int n=BuildPackTabs(p,kMaxPacks);int at0=-1;subs=0;for(int i=0;i<n;++i)if(p[i].label=="Outfits"){CHECK(at0<0&&i>0&&p[i-1].label=="QoL & Visuals"&&i+1<n&&p[i+1].label=="Overlays");at0=i;subs=p[i].subCount;}return at0;};
     {int subs=0;CHECK(ofTab(subs)<0&&!HostedModLoaded(kOutfitsTabRow)&&!HostedModLoaded(kOutfitBodyTabRow));
      CHECK(copyIn(L"Outfits",L"outfits\\manifest.ini"));modtabs::g_loaded=false;modtabs::Load();CHECK(ofTab(subs)<0);  // its rowless manifest adds no tab
      HMODULE ofDll=load(L"fake_outfits.dll",L"Nioh3Outfits.dll");CHECK(ofDll&&((InitFn)GetProcAddress(ofDll,"Nioh3Mod_Init"))(CoreApi())==1);
-     CHECK(SlotRoute(pageroute::kSlotOutfits)==pageroute::kProvider&&SlotRoute(pageroute::kSlotOutfitBody)==pageroute::kProvider);
+     CHECK(SlotRoute(pageroute::SlotOfSvc("page.Outfits"))==pageroute::kProvider&&SlotRoute(pageroute::SlotOfSvc("page.Outfits.Body"))==pageroute::kProvider);
      CHECK(ofTab(subs)>0&&subs==2);
      CHECK(IsTabRow(kOutfitsTabRow)&&IsTabRow(kOutfitBodyTabRow)&&std::string(TabName(kOutfitsTabRow))=="Outfits"&&std::string(TabName(kOutfitBodyTabRow))=="Outfit Body"&&std::string(TabShort(kOutfitBodyTabRow))=="Body");
-     Open("outfits");Change(kOutfitsTabRow,0);CHECK(g_rematchPage&&g_hostTab==kOutfitsTabRow&&g_activeHost==pageroute::kSlotOutfits&&RefreshRematchHost(Now()));
+     Open("outfits");Change(kOutfitsTabRow,0);CHECK(g_rematchPage&&g_hostTab==kOutfitsTabRow&&g_activeHost==pageroute::SlotOfSvc("page.Outfits")&&RefreshRematchHost(Now()));
      osd::drawnTexts.clear();osd::drawnTextColor.clear();CHECK(DrawRematchHost(1920,1080)>0&&CurrentIs("[Outfits]")&&Find(" Body ")>=0&&FindSub("Alice (2 pieces)")>=0);
-     Change(kOutfitBodyTabRow,0);CHECK(g_hostTab==kOutfitBodyTabRow&&g_activeHost==pageroute::kSlotOutfitBody&&RefreshRematchHost(Now()));
+     Change(kOutfitBodyTabRow,0);CHECK(g_hostTab==kOutfitBodyTabRow&&g_activeHost==pageroute::SlotOfSvc("page.Outfits.Body")&&RefreshRematchHost(Now()));
      osd::drawnTexts.clear();osd::drawnTextColor.clear();CHECK(DrawRematchHost(1920,1080)>0&&CurrentIs("[Outfits]")&&SubIs("[Body]")&&FindSub("< Alice >")>=0);
      CloseRematchHostPage();g_open=0;
      setFlag("Outfits",0);CHECK(ofTab(subs)<0);setFlag("Outfits",1);CHECK(ofTab(subs)>0&&subs==2);
@@ -561,7 +559,7 @@ int main() {
      CHECK(svTabs()==0&&!HostedModLoaded(kSavesTabRow));  // published, but not at the title screen
      CoreApi()->ctx_set(N3CTX_SAVES_PAGE,1);CHECK(svTabs()==1&&HostedModLoaded(kSavesTabRow));
      setFlag("Saves",0);CHECK(svTabs()==0);setFlag("Saves",1);CHECK(svTabs()==1);
-     {char lab[32];RowLabel(kSavesTabRow,lab,sizeof lab);CHECK(IsHostedRow(kSavesTabRow)&&std::string(lab)=="Saves"&&std::string(TabName(kSavesTabRow))=="Saves"&&HostedRowOfSlot(pageroute::kSlotSaves)==kSavesTabRow);}
+     {char lab[32];RowLabel(kSavesTabRow,lab,sizeof lab);CHECK(IsHostedRow(kSavesTabRow)&&std::string(lab)=="Saves"&&std::string(TabName(kSavesTabRow))=="Saves"&&HostedRowOfSlot(pageroute::SlotOfSvc("page.Saves"))==kSavesTabRow);}
      auto show=[&]{Open("saves");Change(kSavesTabRow,0);frame();frame();return g_open&&g_rematchPage&&g_hostTab==kSavesTabRow&&(g_rematchView.flags&rmb::Open)!=0;};
      auto ask=[]{n3pk_close_menu(&svpage::kit);++svpage::kit.gen;};  // what the Saves mod does when the title is to reload
      auto elsewhere=[&]{CloseRematchHostPage();EnterPage(pModsList);frame();Sleep(110);frame();return g_open&&!g_rematchPage&&!svpage::kit.open;};
@@ -575,22 +573,20 @@ int main() {
      setFlag("Saves",1);Close("t");
      CHECK(show());CoreApi()->ctx_set(N3CTX_SAVES_PAGE,0);frame();CHECK(g_open&&!g_rematchPage&&svTabs()==0);  // the title screen is over: tab gone, menu stays
      Close("t");unpub("page.Saves");g_open=0;ActivateHome();CHECK(g_activeHost==kHomeHost);}
-    // Frame Meter (batch B): HUD & Meters > Frame Meter, the same sub-tab in the same place as 2.0.27 (before Controller), now drawn by
+    // Frame Meter (batch B): Overlays > Frame Meter, the same sub-tab in the same place as 2.0.27 (before Controller), now drawn by
     // Nioh3FrameMeter's "page.FrameMeter"; EngineFix's own Frame Meter page is gone. Pages v3: all 26 lines (title + 25, the last
     // "Key: I-frames") arrive in one tall snapshot; pages v2: each value in its own color (MIXED yellow, ON green on the selected row).
     auto fmSubs=[](){PackTab p[kMaxPacks];const int n=BuildAllPackTabs(p,kMaxPacks);int c=0;for(int i=0;i<n;++i)for(int j=0;j<p[i].subCount;++j)c+=p[i].subs[j]==kFrameMeterTabRow;return c;};
     CHECK(fmSubs()==0&&!HostedModLoaded(kFrameMeterTabRow));
     HMODULE fmDll=load(L"fake_framemeter.dll",L"Nioh3FrameMeter.dll");CHECK(fmDll&&((InitFn)GetProcAddress(fmDll,"Nioh3Mod_Init"))(CoreApi())==1);
-    CHECK(SlotRoute(pageroute::kSlotFrameMeter)==pageroute::kProvider&&fmSubs()==1);
-    {PackTab p[kMaxPacks];const int n=BuildPackTabs(p,kMaxPacks);for(int i=0;i<n;++i)if(p[i].label=="HUD & Meters"){int fm=-1,ct=-1;for(int j=0;j<p[i].subCount;++j){if(p[i].subs[j]==kFrameMeterTabRow)fm=j;if(p[i].subs[j]==kPageRow+pOvController)ct=j;}CHECK(fm>=0&&ct==fm+1);}}
+    CHECK(SlotRoute(pageroute::SlotOfSvc("page.FrameMeter"))==pageroute::kProvider&&fmSubs()==1);
+    {PackTab p[kMaxPacks];const int n=BuildPackTabs(p,kMaxPacks);for(int i=0;i<n;++i)if(p[i].label=="Overlays"){int fm=-1,ct=-1;for(int j=0;j<p[i].subCount;++j){if(p[i].subs[j]==kFrameMeterTabRow)fm=j;if(p[i].subs[j]==kPageRow+pOvController)ct=j;}CHECK(fm>=0&&ct==fm+1);}}
     CHECK(std::string(TabName(kFrameMeterTabRow))=="Frame Meter"&&std::string(TabShort(kFrameMeterTabRow))=="Frame Meter"&&IsTabRow(kFrameMeterTabRow));
-    {int rows[kMenuRowCap];const int pg=g_pages.page;g_pages.page=pDisplay;const int n=PageRows(rows,true);g_pages.page=pg;
-     int c=-1;for(int i=0;i<n;++i)if(rows[i]==kPageRow+pOvController)c=i;CHECK(c>=0&&c+2<n&&rows[c+1]==kFrameMeterTabRow&&rows[c+2]==kPageRow+pOvInput);}  // Display Overlays: same place
     Open("frame meter");Change(kFrameMeterTabRow,0);
-    CHECK(g_rematchPage&&g_hostTab==kFrameMeterTabRow&&g_activeHost==pageroute::kSlotFrameMeter&&g_prov[pageroute::kSlotFrameMeter].snapVer==N3PAGES_SNAPSHOT_VERSION_TALL);
+    CHECK(g_rematchPage&&g_hostTab==kFrameMeterTabRow&&g_activeHost==pageroute::SlotOfSvc("page.FrameMeter")&&g_prov[pageroute::SlotOfSvc("page.FrameMeter")].snapVer==N3PAGES_SNAPSHOT_VERSION_TALL);
     CHECK(RefreshRematchHost(Now())&&(g_rematchView.flags&rmb::Open)&&g_rematchView.rowCount==24&&HostRowCount()==26);
     CHECK(!strcmp(HostRow(25).text,"Key: I-frames\tON")&&HostValueColor(25)==0x0050C850u&&HostValueColor(6)==0x0040E6FFu&&HostValueColor(1)==0x00B4B4B4u);
-    {osd::drawnTexts.clear();osd::drawnTextColor.clear();CHECK(DrawRematchHost(1920,1080)>0&&CurrentIs("[HUD & Meters]")&&SubIs("[Frame Meter]"));
+    {osd::drawnTexts.clear();osd::drawnTextColor.clear();CHECK(DrawRematchHost(1920,1080)>0&&CurrentIs("[Overlays]")&&SubIs("[Frame Meter]"));
      const int mx=FindSub("MIXED");CHECK(mx>=0&&(osd::drawnTextColor[mx]&0xFFFFFFu)==0x0040E6FFu);  // its own color, not the gray row color
      const int st=FindSub("Frame meter style");CHECK(st>=0&&(osd::drawnTextColor[st]&0xFFFFFFu)==(cWhite&0xFFFFFFu));}  // selected label: bright
     CHECK(PostRematchAction(rmb::Up)&&RefreshRematchHost(Now())&&HostRow(25).selected==1);  // wraps to the 25th line: still in the snapshot
@@ -599,7 +595,7 @@ int main() {
     setFlag("FrameMeter",0);CHECK(fmSubs()==0);setFlag("FrameMeter",1);CHECK(fmSubs()==1);
     setFlag("Training",0);CHECK(fmSubs()==1);setFlag("Training",1);  // Training off never matters (rule 13)
     // a v2-only provider still draws (v4 / v3 refused -> v2): snapVer steps down for good
-    g_prov[pageroute::kSlotFrameMeter].snapVer=N3PAGES_SNAPSHOT_VERSION;CHECK(ActivateHost(pageroute::kSlotFrameMeter)&&RefreshRematchHost(Now())&&HostRowCount()==g_rematchView.rowCount&&HostValueColor(6)==0);
+    g_prov[pageroute::SlotOfSvc("page.FrameMeter")].snapVer=N3PAGES_SNAPSHOT_VERSION;CHECK(ActivateHost(pageroute::SlotOfSvc("page.FrameMeter"))&&RefreshRematchHost(Now())&&HostRowCount()==g_rematchView.rowCount&&HostValueColor(6)==0);
     unpub("page.FrameMeter");CHECK(fmSubs()==0);
     ActivateHome();CHECK(g_activeHost==kHomeHost);
     // Color Filter (audit #7): QoL & Visuals > Color Filter and Display Overlays > Color Filter, the same place as 2.0.27 (after the
@@ -608,14 +604,11 @@ int main() {
     auto cfSubs=[](){PackTab p[kMaxPacks];const int n=BuildAllPackTabs(p,kMaxPacks);int c=0;for(int i=0;i<n;++i)for(int j=0;j<p[i].subCount;++j)c+=p[i].subs[j]==kColorFiltersTabRow;return c;};
     CHECK(cfSubs()==0&&!HostedModLoaded(kColorFiltersTabRow));
     HMODULE cfDll=load(L"fake_colorfilters.dll",L"Nioh3ColorFilters.dll");CHECK(cfDll&&((InitFn)GetProcAddress(cfDll,"Nioh3Mod_Init"))(CoreApi())==1);
-    CHECK(SlotRoute(pageroute::kSlotColorFilters)==pageroute::kProvider&&cfSubs()==1);
+    CHECK(SlotRoute(pageroute::SlotOfSvc("page.ColorFilters"))==pageroute::kProvider&&cfSubs()==1);
     {PackTab p[kMaxPacks];const int n=BuildPackTabs(p,kMaxPacks);for(int i=0;i<n;++i)if(p[i].label=="QoL & Visuals"){int cf=-1;for(int j=0;j<p[i].subCount;++j)if(p[i].subs[j]==kColorFiltersTabRow)cf=j;CHECK(cf>=0);}}
     CHECK(std::string(TabName(kColorFiltersTabRow))=="Color Filter"&&std::string(TabShort(kColorFiltersTabRow))=="Color Filter"&&IsTabRow(kColorFiltersTabRow));
-    {int rows[kMenuRowCap];const int pg=g_pages.page;g_pages.page=pDisplay;const int n=PageRows(rows,true);g_pages.page=pg;
-     int f=-1;for(int i=0;i<n;++i){if(rows[i]==kPageRow+pOvFps)f=i;CHECK(rows[i]<kLookRowFirst||rows[i]>=kLookRowFirst+kLookRowN);}
-     CHECK(f>=0&&f+1<n&&rows[f+1]==kColorFiltersTabRow);}  // Display Overlays: same place (after FPS, before Game HUD)
     Open("color filter");Change(kColorFiltersTabRow,0);
-    CHECK(g_rematchPage&&g_hostTab==kColorFiltersTabRow&&g_activeHost==pageroute::kSlotColorFilters);
+    CHECK(g_rematchPage&&g_hostTab==kColorFiltersTabRow&&g_activeHost==pageroute::SlotOfSvc("page.ColorFilters"));
     CHECK(RefreshRematchHost(Now())&&(g_rematchView.flags&rmb::Open)&&HostRowCount()==7&&!strcmp(HostRow(1).text,"Color filter\t< Off >"));
     {osd::drawnTexts.clear();osd::drawnTextColor.clear();CHECK(DrawRematchHost(1920,1080)>0);CHECK(CurrentIs("[QoL & Visuals]"));CHECK(SubIs("[Color Filter]"));CHECK(FindSub("Sharpening")>=0);}
     CloseRematchHostPage();g_open=0;
@@ -629,14 +622,14 @@ int main() {
     auto camSubs=[](){PackTab p[kMaxPacks];const int n=BuildAllPackTabs(p,kMaxPacks);int c=0;for(int i=0;i<n;++i)for(int j=0;j<p[i].subCount;++j)c+=p[i].subs[j]==kCamKiTabRow;return c;};
     CHECK(camSubs()==0&&!HostedModLoaded(kCamKiTabRow));
     HMODULE camDll=load(L"fake_camki.dll",L"Nioh3CamKiProbe.dll");CHECK(camDll&&((InitFn)GetProcAddress(camDll,"Nioh3Mod_Init"))(CoreApi())==1);
-    CHECK(SlotRoute(pageroute::kSlotCamKi)==pageroute::kProvider&&camSubs()==1);
+    CHECK(SlotRoute(pageroute::SlotOfSvc("page.CamKi"))==pageroute::kProvider&&camSubs()==1);
     {PackTab p[kMaxPacks];const int n=BuildPackTabs(p,kMaxPacks);int seen=0;for(int i=0;i<n;++i)if(p[i].label=="QoL & Visuals"){++seen;CHECK(p[i].subCount>0&&p[i].subs[0]==kCamKiTabRow);}CHECK(seen==1);}
     CHECK(std::string(TabName(kCamKiTabRow))=="Camera Customization"&&std::string(TabShort(kCamKiTabRow))=="Camera"&&IsTabRow(kCamKiTabRow));
     {int rows[kMenuRowCap];const int pg=g_pages.page,dp=g_pages.depth;g_pages.Reset();const int n=PageRows(rows,true);g_pages.page=pg;g_pages.depth=dp;
      int dsp=-1,cam=-1;for(int i=0;i<n;++i){if(rows[i]==kPageRow+pDisplay)dsp=i;if(rows[i]==kCamKiTabRow)cam=i;}
      CHECK(dsp>=0&&cam>dsp);for(int i=dsp+1;i<cam;++i)CHECK(rows[i]>=kModTabFirst&&rows[i]<kModTabFirst+kModTabMax);}  // root: same place
     Open("camera");Change(kCamKiTabRow,0);
-    CHECK(g_rematchPage&&g_hostTab==kCamKiTabRow&&g_activeHost==pageroute::kSlotCamKi);
+    CHECK(g_rematchPage&&g_hostTab==kCamKiTabRow&&g_activeHost==pageroute::SlotOfSvc("page.CamKi"));
     CHECK(RefreshRematchHost(Now())&&(g_rematchView.flags&rmb::Open)&&HostRowCount()==11&&!strcmp(HostRow(1).text,"Camera left / right\t< 0 (default) >")&&
           !strcmp(HostRow(10).text,"Camera effects off\tgame"));
     {osd::drawnTexts.clear();osd::drawnTextColor.clear();CHECK(DrawRematchHost(1920,1080)>0);CHECK(CurrentIs("[QoL & Visuals]"));CHECK(SubIs("[Camera]"));CHECK(FindSub("Return to default camera")>=0);}
@@ -661,10 +654,11 @@ int main() {
        if(!g_rematchPage||(!g_hostPendingAct&&!g_rematchAwait&&(g_rematchView.flags&rmb::Open)&&HostedSlot(dest)==g_activeHost))return true;
        Sleep(5);}
       return false;};
+     SetLastPart(kBossRushRow,kBossRushRow);
      Open("walk");
      // the mod's page thread is busy just when LT / RT is pressed (its first sign-in, leaving it, coming back): the press waits, no tab is skipped
      {const auto hold=(void(*)(int))GetProcAddress(kit,"fake_kit_busy");CHECK(hold&&OpenTabDest(kPracticeRow,"busy")&&there(kPracticeRow));
-      const struct{uint32_t key;int want;}kSteps[]={{N_SUB_NEXT,kPlayerRow},{N_SUB_PREV,kPracticeRow},{N_SUB_NEXT,kPlayerRow},{N_SUB_NEXT,kModeHomeFirst+1},{N_SUB_PREV,kPlayerRow},{N_SUB_PREV,kPracticeRow},{N_SUB_PREV,kModeHomeFirst+1}};
+      const struct{uint32_t key;int want;}kSteps[]={{N_SUB_NEXT,kPlayerRow},{N_SUB_PREV,kPracticeRow},{N_SUB_PREV,kCarnageRow},{N_SUB_NEXT,kPracticeRow},{N_SUB_NEXT,kPlayerRow},{N_SUB_PREV,kPracticeRow}};
       for(const auto& s:kSteps){hold(1);g_pressed=s.key;OnPresentImpl();const int now=CurrentDest();for(int i=0;i<3;++i){hf::Complete(true);g_pressed=0;OnPresentImpl();}hold(0);CHECK(now==s.want&&there(s.want));}
       // busy for good: the tab closes after 1.5 s, the menu goes on
       CHECK(OpenTabDest(kPracticeRow,"busy")&&there(kPracticeRow));hold(1);g_pressed=N_SUB_NEXT;OnPresentImpl();CHECK(g_rematchPage&&CurrentDest()==kPlayerRow);
@@ -682,10 +676,10 @@ int main() {
         if(!there(want)){fail(dir>0?"RT":"LT",from,want);if(OpenTabDest(want,"walk"))there(want);}}}
       for(int j=pk.subCount-1;j>=0&&pk.subCount>1;--j){const int from=CurrentDest();if(from==pk.subs[j])continue;SwitchToSub(j);if(!there(pk.subs[j]))fail("click",from,pk.subs[j]);}}
      CHECK(bad==0);
-     seen[pageroute::kSlotRematch]=seen[pageroute::kSlotBossRun]=true;  // pages of the Boss Rush tab (walked above)
-     for(int s=0;s<pageroute::kSlots;++s)if(!seen[s]){++bad;printf("  %s was not on the strip\n",pageroute::kSlotTable[s].svc);}  // the walk has every mod's page in it
+     seen[pageroute::SlotOfSvc("page.BossRush.Match")]=seen[pageroute::SlotOfSvc("page.BossRush")]=true;  // pages of the Boss Rush tab (walked above)
+     for(int s=0;s<pageroute::g_slotN;++s)if(!seen[s]){++bad;printf("  %s was not on the strip\n",pageroute::g_pageSlot[s].svc.c_str());}  // the walk has every mod's page in it
      CHECK(bad==0);
-     CHECK(pages>hosted&&hosted==pageroute::kSlots-2);
+     CHECK(pages>hosted&&hosted==pageroute::g_slotN-2);
      // and the page on screen is that tab's own, not its neighbour's
      for(int dest:{kPracticeRow,kPlayerRow,kPracticeRow}){CHECK(OpenTabDest(dest,"walk")&&there(dest));
       osd::drawnTexts.clear();osd::drawnTextColor.clear();CHECK(DrawRematchHost(1920,1080)>0&&FindSub("Kit player row")>=0==(dest==kPlayerRow)&&FindSub("Kit training row")>=0==(dest==kPracticeRow));}
@@ -697,7 +691,7 @@ int main() {
       auto reopenAt=[&](int from,int mode,int active){session(0,0);Open("pi");CHECK(OpenTabDest(from,"pi")&&there(from));Close("pi");OnPresentImpl();session(mode,active);Open("pi");const int d=CurrentDest();CHECK(there(d));Close("pi");OnPresentImpl();return d;};
       CHECK(reopenAt(kHotkeysTabRow,2,1)==kPracticeRow&&reopenAt(kPlayerRow,2,3)==kPracticeRow&&reopenAt(kPracticeRow,2,1)==kPracticeRow);
       CHECK(reopenAt(kHotkeysTabRow,0,0)==kHotkeysTabRow&&reopenAt(kHotkeysTabRow,1,1)==kHotkeysTabRow&&reopenAt(kHotkeysTabRow,0,2)==kHotkeysTabRow&&reopenAt(kPlayerRow,0,0)==kPlayerRow);
-      g_cfg.tabHidden="Training";CHECK(reopenAt(kHotkeysTabRow,2,1)==kHotkeysTabRow);
+      g_cfg.tabHidden="Modes";CHECK(reopenAt(kHotkeysTabRow,2,1)==kHotkeysTabRow);
       g_cfg.tabHidden=hidden;g_cfg.rememberPos=remember;session(0,0);CoreApi()->ctx_set(N3CTX_TR_BEAT,0);}
      for(const auto& m:kMods)unpub(m.svc);
      unpub("page.Outfits.Body");unpub("page.Saves");unpub("page.HudLayout");CoreApi()->ctx_set(N3CTX_SAVES_PAGE,0);}
@@ -716,7 +710,7 @@ int main() {
      const int before=n;
      HMODULE sec=load(L"fake_section.dll",L"Nioh3FramePacing.dll");CHECK(sec&&((InitFn)GetProcAddress(sec,"Nioh3Mod_Init"))(CoreApi())==1);
      n=gameRows(r,false);CHECK(secCount(r,n)==4&&n==before+4);
-     const int s0=seccalc::RowId(kSectionRowFirst,secs::kSlotFramePacing,0),sFull=s0+3;
+     const int s0=seccalc::RowId(kSectionRowFirst,SecSlotOf("section.EngineFix.Game.FramePacing"),0),sFull=s0+3;
      CHECK(posOf(r,n,clk)<0&&InPlace(r[posOf(r,n,sFull)-1])==catRow("VRR","MaxFps")&&posOf(r,n,fr)<0);  // FullRate120's exact place
      CHECK(secs::HostId(sFull)==fr&&secs::HostId(s0)==-1&&secs::OwnedElsewhere(fr)&&secs::OwnedElsewhere(clk));
      const int at=posOf(r,n,s0);
@@ -767,172 +761,122 @@ int main() {
      setFlag("NewMod",1);unpub("section.EngineFix.Game.NewMod");n=gameRows(r,false);CHECK(secCount(r,n)==0&&n==before);}
     // Engine Fix's own rows (up since the reopen test): each in the place it always had (InPlace)
     secs::RefreshAll();CHECK(secs::AtPlace(kLat));
-    // Streaming owns its rows (catalog.json "owner": "Streaming"): every page composes exactly as before, each owned row in
-    // its old place as Streaming's row (golden = the same page composed with no row moved, secs::g_bypass). Layout 0
-    // Optimize > Advanced and the layout-1 Patches / Profiler / Memory pages. Streaming missing / off = those rows are gone.
-    // Composed with no row moved, a page knows of no owner that can reset its row: the golden page gets the Reset row its owners' rows bring
-    auto withReset=[](std::vector<int>& v,const char* loaded){
-     if(std::find(v.begin(),v.end(),kResetPageRow)!=v.end())return;
-     for(int id:v)if(places::Is(id)&&!places::Absent(id,loaded)&&places::DefOf(id)&&places::DefOf(id)->kind!=setting_ui::Kind::Manual){
-      v.insert(v.back()==kBackRow?v.end()-1:v.end(),kResetPageRow);return;}};
-    {std::vector<std::string> anc;std::vector<int> owned;
-     for(int i=0;i<places::kRowN;++i)if(const int id=kSettingRow+i;places::OwnedBy(id,"Streaming")){anc.push_back(places::Anchor(id));owned.push_back(id);CHECK(places::DefOf(id)&&places::DefOf(id)->label[0]);}  // the menu keeps only the place; the texts are the owner's
-    
-     CHECK(anc.size()==31);  // LoadOnlyCpuFixes gates EngineFix patches: its row is EngineFix's own
+    // Section owners (Streaming, GameState, FramePacing, FpsShaders, Diagnostics, SkipLoadPrompt):
+    // Nioh3Menu.dll has no baked table of other mods' settings; every row comes dynamically from its owner's live section on
+    // pConfig (by ini section) and on its curated Optimize / Advanced / QoL / Report slot, and disappears when the owner is off or gone.
+    auto anchorsOf=[](int layout,int page){
+     const int lay=g_cfg.layout,pg=g_pages.page;g_cfg.layout=layout;g_pages.page=page;
+     int r[kMenuRowCap];const int n=PageRows(r,false);g_cfg.layout=lay;g_pages.page=pg;
+     std::vector<std::string> out;
+     for(int i=0;i<n;++i){
+      if(const N3SectionRow* sr=secs::RowOf(r[i]);sr&&sr->anchor[0])out.push_back(sr->anchor);
+      else if(const setting_ui::Def* d=ConfigDef(r[i]))out.push_back(std::string(d->section)+"."+d->key);}
+     return out;};
+    auto plainRows=[](int layout,int page){
+     const int lay=g_cfg.layout,pg=g_pages.page;g_cfg.layout=layout;g_pages.page=page;
+     int r[kMenuRowCap];const int n=PageRows(r,false);g_cfg.layout=lay;g_pages.page=pg;
+     std::vector<int> v(r,r+n);v.erase(std::remove(v.begin(),v.end(),kResetPageRow),v.end());return v;};
+    {std::vector<std::string> anc;
+     for(int i=0;i<places::kRowN;++i)if(const int id=places::IdForIdx(i);places::OwnedBy(id,"Streaming")){anc.push_back(places::Anchor(id));CHECK(places::DefOf(id)&&places::DefOf(id)->label[0]);}
+     CHECK(anc.size()==31);
      std::vector<const char*> ap;for(auto& a:anc)ap.push_back(a.c_str());
      HMODULE st=load(L"fake_streaming.dll",L"Nioh3Streaming.dll");CHECK(st!=nullptr);
      using SetFn=void(*)(const char* const*,int);((SetFn)GetProcAddress(st,"FakeStSetAnchors"))(ap.data(),(int)ap.size());
+     const int gP=places::CfgGroupOf("Patches"),gPr=places::CfgGroupOf("Profiler"),gM=places::CfgGroupOf("Memory");
+     CHECK(gP>=0&&gPr>=0&&gM>=0);
+     const int pages[4][2]={{0,pAdvanced},{1,pCfgFirst+gP},{1,pCfgFirst+gPr},{1,pCfgFirst+gM}};
+     std::vector<int> before[4];for(int k=0;k<4;++k)before[k]=plainRows(pages[k][0],pages[k][1]);
      CHECK(((InitFn)GetProcAddress(st,"Nioh3Mod_Init"))(CoreApi())==1);
-     auto pageOf=[](int layout,int page,std::vector<int>& v){const int lay=g_cfg.layout,pg=g_pages.page;g_cfg.layout=layout;g_pages.page=page;int r[kMenuRowCap];const int n=PageRows(r,false);g_cfg.layout=lay;g_pages.page=pg;v.assign(r,r+n);for(int& id:v)id=InPlace(id);};
-     int grp[3]={-1,-1,-1};for(int g=0;g<catplace::kGroupN;++g){if(!strcmp(catplace::kGroups[g],"Patches"))grp[0]=g;if(!strcmp(catplace::kGroups[g],"Profiler"))grp[1]=g;if(!strcmp(catplace::kGroups[g],"Memory"))grp[2]=g;}
-     CHECK(grp[0]>=0&&grp[1]>=0&&grp[2]>=0);
-     const int pages[4][2]={{0,pAdvanced},{1,pCfgFirst+grp[0]},{1,pCfgFirst+grp[1]},{1,pCfgFirst+grp[2]}};
      int moved=0;
-     for(auto& pp:pages){
-      std::vector<int> gold,now;secs::g_bypass=true;pageOf(pp[0],pp[1],gold);secs::g_bypass=false;pageOf(pp[0],pp[1],now);
-      // Every other owner (FramePacing, Diagnostics, GameState ...) is absent in this Streaming-only fixture.
-      gold.erase(std::remove_if(gold.begin(),gold.end(),[](int id){
-          if(id==kXTR||id==kXRTP)return true;
-          return places::Absent(id,"Streaming");
-      }),gold.end());
-      withReset(gold,"Streaming");
-      CHECK(gold.size()==now.size());
-      for(size_t i=0;i<gold.size()&&i<now.size();++i){
-       const bool own=std::find(owned.begin(),owned.end(),gold[i])!=owned.end();
-       if(!own){CHECK(now[i]==gold[i]);continue;}
-       ++moved;const N3SectionRow* sr=secs::RowOf(now[i]);
-       CHECK(sr&&secs::HostId(now[i])==gold[i]&&std::string(sr->anchor)==places::Anchor(gold[i]));}
-      setFlag("Streaming",0);std::vector<int> off;pageOf(pp[0],pp[1],off);setFlag("Streaming",1);
-      std::vector<int> keep;for(int id:gold)if(std::find(owned.begin(),owned.end(),id)==owned.end()&&id!=kResetPageRow)keep.push_back(id);
-      off.erase(std::remove(off.begin(),off.end(),kResetPageRow),off.end());CHECK(off==keep);}  // (a page left with nothing to reset drops its Reset row)
-     CHECK(moved==4+19+6+6);  // CPU: RC, Inflate, ShortLoadEnd, NearFirst; Patches 19, Profiler 6, Memory 6 (every owned row, each in its old place)
+     for(int k=0;k<4;++k){
+      const auto a=anchorsOf(pages[k][0],pages[k][1]);
+      for(const auto& s:anc)if(std::find(a.begin(),a.end(),s)!=a.end())++moved;
+      setFlag("Streaming",0);CHECK(plainRows(pages[k][0],pages[k][1])==before[k]);setFlag("Streaming",1);}
+     CHECK(moved==4+19+6+6);  // Advanced: 4 (RC, Inflate, NearFirst, OpenFileLimit); Patches 19, Profiler 6, Memory 6
      unpub("section.EngineFix.Cpu.Streaming");}
-    // The GameState tool's one row (PauseHintFlags) stands in its old place on every page that had it; without the tool it is not there.
-    {const int host=places::Row("Menu","PauseHintFlags");
-     auto rowsAt=[](int layout,int page,int host){const int lay=g_cfg.layout,pg=g_pages.page;g_cfg.layout=layout;g_pages.page=page;int r[kMenuRowCap];const int n=PageRows(r,false);g_cfg.layout=lay;g_pages.page=pg;
-      std::vector<int> v;for(int i=0;i<n;++i)if(r[i]==host||(secs::RowOf(r[i])&&!strcmp(secs::RowOf(r[i])->anchor,"Menu.PauseHintFlags")))v.push_back(i);return v;};
-     int places=0;
-     for(int layout=0;layout<2;++layout)for(int page=0;page<pCount;++page){
-      secs::g_bypass=true;const auto was=rowsAt(layout,page,host);secs::g_bypass=false;
-      CHECK(rowsAt(layout,page,-1).empty());
-      CHECK(CoreApi()->svc_publish("section.EngineFix.Game.GameState",N3_SECTIONS_VERSION,&gsrow::provider,(uint32_t)sizeof gsrow::provider,"GameState")==1);
-      const auto now=rowsAt(layout,page,-1);CHECK(now.size()==was.size());places+=(int)now.size();
-      unpub("section.EngineFix.Game.GameState");CHECK(rowsAt(layout,page,-1).empty());}
-     CHECK(host>=0&&places>=1);}
-    // Frame Pacing owns its 17 rows, TR and RTP (Experimental switches) among them: on every page of both layouts each one stands in
-    // its old place and nothing else moves; Frame Pacing off or missing = exactly those rows are gone.
-    {std::vector<std::string> anc;std::vector<int> owned{kXTR,kXRTP};
-     for(int i=0;i<places::kRowN;++i)if(const int id=kSettingRow+i;places::OwnedBy(id,"FramePacing")){anc.push_back(places::Anchor(id));owned.push_back(id);CHECK(places::DefOf(id)&&places::DefOf(id)->label[0]);}  // the menu keeps only the place; the texts are the owner's
-    
+    // GameState's one row (Menu.PauseHintFlags): appears dynamically on pConfig -> Menu when published, gone when unpublished.
+    {const int gMenu=places::CfgGroupOf("Menu");CHECK(gMenu>=0);
+     auto hasPhf=[&](int page){const auto a=anchorsOf(1,page);return std::count(a.begin(),a.end(),"Menu.PauseHintFlags");};
+     CHECK(hasPhf(pCfgFirst+gMenu)==0);
+     CHECK(CoreApi()->svc_publish("section.EngineFix.Game.GameState",N3_SECTIONS_VERSION,&gsrow::provider,(uint32_t)sizeof gsrow::provider,"GameState")==1);
+     CHECK(hasPhf(pCfgFirst+gMenu)==1);
+     unpub("section.EngineFix.Game.GameState");CHECK(hasPhf(pCfgFirst+gMenu)==0);}
+    // FramePacing owns its 17 rows (TR and RTP among them): every one appears dynamically on its by-ini-section page + Advanced; off = all gone.
+    {std::vector<std::string> anc;
+     for(int i=0;i<places::kRowN;++i)if(const int id=places::IdForIdx(i);places::OwnedBy(id,"FramePacing")){anc.push_back(places::Anchor(id));CHECK(places::DefOf(id)&&places::DefOf(id)->label[0]);}
      CHECK(anc.size()==17&&std::count(anc.begin(),anc.end(),"Patches.TR")==1&&std::count(anc.begin(),anc.end(),"Patches.RTP")==1);
      std::vector<const char*> ap;for(auto& a:anc)ap.push_back(a.c_str());
      HMODULE fp=load(L"fake_framepacing.dll",L"Nioh3FramePacingRows.dll");CHECK(fp!=nullptr);
      using SetFn=void(*)(const char* const*,int);((SetFn)GetProcAddress(fp,"FakeStSetAnchors"))(ap.data(),(int)ap.size());
+     const int gn=modtabs::CfgGroupCount();
+     std::vector<int> beforeAdv=plainRows(0,pAdvanced);
      CHECK(((InitFn)GetProcAddress(fp,"Nioh3Mod_Init"))(CoreApi())==1);
-     auto pageOf=[](int layout,int page,std::vector<int>& v){const int lay=g_cfg.layout,pg=g_pages.page;g_cfg.layout=layout;g_pages.page=page;int r[kMenuRowCap];const int n=PageRows(r,false);g_cfg.layout=lay;g_pages.page=pg;v.assign(r,r+n);for(int& id:v)id=InPlace(id);};
-     auto isOwned=[&](int id){return std::find(owned.begin(),owned.end(),id)!=owned.end();};
-     auto anchorOf=[](int id)->std::string{if(id==kXTR)return "Patches.TR";if(id==kXRTP)return "Patches.RTP";return places::Anchor(id);};
-     std::vector<std::string> seen[2];
-     for(int layout=0;layout<2;++layout)for(int page=0;page<pCount;++page){
-      std::vector<int> gold,now,off,keep;
-      secs::g_bypass=true;pageOf(layout,page,gold);secs::g_bypass=false;
-      gold.erase(std::remove_if(gold.begin(),gold.end(),[](int id){return id==kAutoCont||id==kPageRow+pGameplay||places::Absent(id,"FramePacing");}),gold.end());  // not loaded here
-      auto noReset=[](std::vector<int>& v){v.erase(std::remove(v.begin(),v.end(),kResetPageRow),v.end());};  // a page of rows whose owner is not loaded has none
-      pageOf(layout,page,now);noReset(gold);noReset(now);CHECK(gold.size()==now.size());
-      for(size_t i=0;i<gold.size()&&i<now.size();++i){
-       if(!isOwned(gold[i])){CHECK(now[i]==gold[i]);continue;}
-       const N3SectionRow* sr=secs::RowOf(now[i]);CHECK(sr&&secs::HostId(now[i])==gold[i]&&anchorOf(gold[i])==sr->anchor);
-       seen[layout].push_back(anchorOf(gold[i]));}
-      setFlag("FramePacing",0);pageOf(layout,page,off);setFlag("FramePacing",1);
-      for(int id:gold)if(!isOwned(id))keep.push_back(id);
-      noReset(off);CHECK(off==keep);}
-     for(auto& a:anc)CHECK(std::count(seen[1].begin(),seen[1].end(),a)>=1);  // the by-ini-section pages have every row
-     std::sort(seen[0].begin(),seen[0].end());  // Optimizations: CPU has PollFix, RTP and TR, Game has the four 120 fps rows
-     CHECK((seen[0]==std::vector<std::string>{"General.AiApproachReal","General.AiClock120","General.AiStepReal","General.FullRate120","Patches.PollFix","Patches.RTP","Patches.TR"}));
+     std::vector<std::string> seen0,seen1;
+     for(const auto& a:anchorsOf(0,pAdvanced))if(std::find(anc.begin(),anc.end(),a)!=anc.end())seen0.push_back(a);
+     for(int g=0;g<gn;++g)for(const auto& a:anchorsOf(1,pCfgFirst+g))if(std::find(anc.begin(),anc.end(),a)!=anc.end())seen1.push_back(a);
+     for(const auto& a:anc)CHECK(std::count(seen1.begin(),seen1.end(),a)==1);
+     std::sort(seen0.begin(),seen0.end());
+     CHECK((seen0==std::vector<std::string>{"General.AiApproachReal","General.AiClock120","General.AiStepReal","General.FullRate120","Patches.PollFix","Patches.RTP","Patches.TR"}));
+     setFlag("FramePacing",0);CHECK(plainRows(0,pAdvanced)==beforeAdv);
+     for(int g=0;g<gn;++g)for(const auto& a:anchorsOf(1,pCfgFirst+g))CHECK(std::find(anc.begin(),anc.end(),a)==anc.end());
+     setFlag("FramePacing",1);
      unpub("section.EngineFix.Game.FramePacing");}
-    // the Shader Optimizer owns the ShaderSwap / ShaderHot rows: same rule on the layout-1 pages of those two groups (golden = no row moved)
-    {std::vector<std::string> anc;std::vector<int> owned;
-     for(int i=0;i<places::kRowN;++i)if(const int id=kSettingRow+i;places::OwnedBy(id,"FpsShaders")){anc.push_back(places::Anchor(id));owned.push_back(id);CHECK(places::DefOf(id)&&places::DefOf(id)->label[0]);}  // the menu keeps only the place; the texts are the owner's
-    
+    // Shader Optimizer owns the 6 ShaderSwap / ShaderHot rows: dynamically shown on those two section pages, gone when off.
+    {std::vector<std::string> anc;
+     for(int i=0;i<places::kRowN;++i)if(const int id=places::IdForIdx(i);places::OwnedBy(id,"FpsShaders")){anc.push_back(places::Anchor(id));CHECK(places::DefOf(id)&&places::DefOf(id)->label[0]);}
      CHECK(anc.size()==6);
      std::vector<const char*> ap;for(auto& a:anc)ap.push_back(a.c_str());
      HMODULE fs=load(L"fake_fpsshaders.dll",L"Nioh3FpsShaders.dll");CHECK(fs!=nullptr);
      using SetFn=void(*)(const char* const*,int);((SetFn)GetProcAddress(fs,"FakeStSetAnchors"))(ap.data(),(int)ap.size());
      CHECK(((InitFn)GetProcAddress(fs,"Nioh3Mod_Init"))(CoreApi())==1);
-     auto pageOf=[](int page){const int lay=g_cfg.layout,pg=g_pages.page;g_cfg.layout=1;g_pages.page=page;int r[kMenuRowCap];const int n=PageRows(r,false);g_cfg.layout=lay;g_pages.page=pg;std::vector<int> v(r,r+n);for(int& id:v)id=InPlace(id);return v;};
      int moved=0;
-     for(int g=0;g<catplace::kGroupN;++g){
-      if(strcmp(catplace::kGroups[g],"ShaderSwap")&&strcmp(catplace::kGroups[g],"ShaderHot"))continue;
-      secs::g_bypass=true;auto gold=pageOf(pCfgFirst+g);secs::g_bypass=false;withReset(gold,"FpsShaders");const auto now=pageOf(pCfgFirst+g);
-      CHECK(gold.size()==now.size());
-      for(size_t i=0;i<gold.size()&&i<now.size();++i){
-       if(std::find(owned.begin(),owned.end(),gold[i])==owned.end()){CHECK(now[i]==gold[i]);continue;}
-       ++moved;const N3SectionRow* sr=secs::RowOf(now[i]);
-       CHECK(sr&&secs::HostId(now[i])==gold[i]&&std::string(sr->anchor)==places::Anchor(gold[i]));}
-      setFlag("FpsShaders",0);for(int id:pageOf(pCfgFirst+g))CHECK(!secs::RowOf(id)&&std::find(owned.begin(),owned.end(),id)==owned.end());setFlag("FpsShaders",1);}
+     for(const char* sec:{"ShaderSwap","ShaderHot"}){
+      const int g=places::CfgGroupOf(sec);CHECK(g>=0);
+      const auto a=anchorsOf(1,pCfgFirst+g);
+      for(const auto& s:anc)if(std::find(a.begin(),a.end(),s)!=a.end())++moved;
+      setFlag("FpsShaders",0);for(const auto& s:anchorsOf(1,pCfgFirst+g))CHECK(std::find(anc.begin(),anc.end(),s)==anc.end());setFlag("FpsShaders",1);}
      CHECK(moved==4+2);
      unpub("section.EngineFix.Gpu.FpsShaders");}
-    // Diagnostics owns 64 rows (HitchWho, and 12 that came from Engine Fix: the back-end census, the six OSS probes, PadLatency). On every page of both layouts each row stands in its old place; Diagnostics off = exactly those rows are gone.
-    {std::vector<std::string> anc;std::vector<int> owned;
-     for(int i=0;i<places::kRowN;++i)if(const int id=kSettingRow+i;places::OwnedBy(id,"Diagnostics")){anc.push_back(places::Anchor(id));owned.push_back(id);CHECK(places::DefOf(id)&&places::DefOf(id)->label[0]);}  // the menu keeps only the place; the texts are the owner's
-    
+    // Diagnostics owns 64 rows: every one appears dynamically on its by-ini-section page + curated Advanced/Report slots; off = all gone.
+    {std::vector<std::string> anc;
+     for(int i=0;i<places::kRowN;++i)if(const int id=places::IdForIdx(i);places::OwnedBy(id,"Diagnostics")){anc.push_back(places::Anchor(id));CHECK(places::DefOf(id)&&places::DefOf(id)->label[0]);}
      CHECK(anc.size()==64);
      std::vector<const char*> ap;for(auto& a:anc)ap.push_back(a.c_str());
      HMODULE d1=load(L"fake_diagnostics.dll",L"Nioh3DiagRows.dll");CHECK(d1);
      using SetFn=void(*)(const char* const*,int);
      ((SetFn)GetProcAddress(d1,"FakeStSetAnchors"))(ap.data(),(int)ap.size());
      CHECK(((InitFn)GetProcAddress(d1,"Nioh3Mod_Init"))(CoreApi())==1);
-     auto pageOf=[](int layout,int page){const int lay=g_cfg.layout,pg=g_pages.page;g_cfg.layout=layout;g_pages.page=page;int r[kMenuRowCap];const int n=PageRows(r,false);g_cfg.layout=lay;g_pages.page=pg;std::vector<int> v(r,r+n);for(int& id:v)id=InPlace(id);v.erase(std::remove(v.begin(),v.end(),kResetPageRow),v.end());return v;};
-     auto isOwned=[&](int id){return std::find(owned.begin(),owned.end(),id)!=owned.end();};
-     auto anchorOf=[](int id){return places::Anchor(id);};
-     auto absent=[](int id){if(id==kXTR||id==kXRTP||id==kAutoCont||id==kPageRow+pGameplay)return true;return places::Absent(id,"Diagnostics");};
-     std::vector<std::string> seen[2];
-     for(int layout=0;layout<2;++layout)for(int page=0;page<pCount;++page){
-      secs::g_bypass=true;auto gold=pageOf(layout,page);secs::g_bypass=false;
-      gold.erase(std::remove_if(gold.begin(),gold.end(),absent),gold.end());
-      const auto now=pageOf(layout,page);CHECK(gold.size()==now.size());
-      for(size_t i=0;i<gold.size()&&i<now.size();++i){
-       if(!isOwned(gold[i])){CHECK(now[i]==gold[i]);continue;}
-       const N3SectionRow* sr=secs::RowOf(now[i]);CHECK(sr&&secs::HostId(now[i])==gold[i]&&anchorOf(gold[i])==sr->anchor);
-       seen[layout].push_back(anchorOf(gold[i]));}
-      setFlag("Diagnostics",0);const auto off=pageOf(layout,page);setFlag("Diagnostics",1);
-      std::vector<int> keep;for(int id:gold)if(!isOwned(id))keep.push_back(id);
-      CHECK(off==keep);}
-     for(auto& a:anc)CHECK(std::count(seen[1].begin(),seen[1].end(),a)>=1);
-     CHECK(std::count(seen[0].begin(),seen[0].end(),"Patches.FileLinger")>=1);  // Optimize > Advanced
+     const int gn=modtabs::CfgGroupCount();
+     std::vector<std::string> seen1;
+     for(int g=0;g<gn;++g)for(const auto& a:anchorsOf(1,pCfgFirst+g))if(std::find(anc.begin(),anc.end(),a)!=anc.end())seen1.push_back(a);
+     for(const auto& a:anc)CHECK(std::count(seen1.begin(),seen1.end(),a)==1);
+     const auto adv=anchorsOf(0,pAdvanced),rep=anchorsOf(0,pReportTab);
+     CHECK(std::count(adv.begin(),adv.end(),"Patches.FileLinger")==1&&std::count(rep.begin(),rep.end(),"Debug.AssetLog")==1);
+     setFlag("Diagnostics",0);
+     for(int g=0;g<gn;++g)for(const auto& a:anchorsOf(1,pCfgFirst+g))CHECK(std::find(anc.begin(),anc.end(),a)==anc.end());
+     setFlag("Diagnostics",1);
      unpub("section.EngineFix.Cpu.Diagnostics");}
-    // Skip Load Prompt owns the "Skip load tip screen" row: on the QoL page and layout 1's overlay page it stands in its old place and
-    // nothing else moves; the mod off or missing = exactly that row is gone. A press is the mod's.
-    {auto pageOf=[](int layout,int page){const int lay=g_cfg.layout,pg=g_pages.page;g_cfg.layout=layout;g_pages.page=page;int r[kMenuRowCap];const int n=PageRows(r,false);g_cfg.layout=lay;g_pages.page=pg;std::vector<int> v(r,r+n);for(int& id:v)id=InPlace(id);v.erase(std::remove(v.begin(),v.end(),kResetPageRow),v.end());return v;};
-     auto otherOwner=[](int id){if(id==kXTR||id==kXRTP)return true;return places::Absent(id,"SkipLoadPrompt");};
-     auto its=[](int id){return id==kAutoCont||places::OwnedBy(id,"SkipLoadPrompt");};  // its old id, and its line on the by-ini-section page
-     HMODULE sl=load(L"fake_skiploadprompt.dll",L"Nioh3SkipLoadPrompt.dll");CHECK(sl);
-     std::vector<int> missing[2][pCount];for(int layout=0;layout<2;++layout)for(int page=0;page<pCount;++page)missing[layout][page]=pageOf(layout,page);
+    // Skip Load Prompt owns its 3 rows: dynamically on QoL + General section page; off = gone.
+    {HMODULE sl=load(L"fake_skiploadprompt.dll",L"Nioh3SkipLoadPrompt.dll");CHECK(sl);
+     const auto beforeQol=plainRows(0,pQolGeneral);
      CHECK(((InitFn)GetProcAddress(sl,"Nioh3Mod_Init"))(CoreApi())==1);setFlag("SkipLoadPrompt",1);
-     int places=0;
-     for(int layout=0;layout<2;++layout)for(int page=0;page<pCount;++page){
-      secs::g_bypass=true;auto gold=pageOf(layout,page);secs::g_bypass=false;
-      gold.erase(std::remove_if(gold.begin(),gold.end(),otherOwner),gold.end());
-      const auto now=pageOf(layout,page);CHECK(gold.size()==now.size());
-      for(size_t i=0;i<gold.size()&&i<now.size();++i){
-       if(!its(gold[i])){CHECK(now[i]==gold[i]);continue;}
-       ++places;const N3SectionRow* sr=secs::RowOf(now[i]);CHECK(sr&&secs::HostId(now[i])==gold[i]);
-       CHECK(sr&&!strcmp(sr->label,gold[i]==kAutoCont||places::Anchor(gold[i])=="General.AutoContinueLoad"?"Skip load tip screen":places::DefOf(gold[i])->label));}
-      setFlag("SkipLoadPrompt",0);const auto off=pageOf(layout,page);setFlag("SkipLoadPrompt",1);
-      gold.erase(std::remove_if(gold.begin(),gold.end(),[&](int id){return its(id)||id==kPageRow+pGameplay;}),gold.end());  // layout 1's Gameplay page has only this row
-      CHECK(off==gold&&missing[layout][page]==gold);}
-     CHECK(places>=4);
+     const auto qol=anchorsOf(0,pQolGeneral);
+     const int gGen=places::CfgGroupOf("General");CHECK(gGen>=0);
+     const auto gen=anchorsOf(1,pCfgFirst+gGen);
+     for(const char* a:{"General.AutoContinueLoad","General.SkipStartLogos","General.ShortDeath"})
+      CHECK(std::count(qol.begin(),qol.end(),a)==1&&std::count(gen.begin(),gen.end(),a)==1);
+     setFlag("SkipLoadPrompt",0);CHECK(plainRows(0,pQolGeneral)==beforeQol);setFlag("SkipLoadPrompt",1);
      // the three stand together on QoL & Visuals > QoL, and nowhere on the performance pages
      for(const char* key:{"SkipStartLogos","ShortDeath"}){
       const int id=places::Row("General",key);CHECK(id>=0&&places::OwnedBy(id,"SkipLoadPrompt")&&places::Row("Patches",key)<0);
-      const auto qol=pageOf(0,pQolGeneral);const int at=secs::MapId(id,false);
-      const auto it=std::find(qol.begin(),qol.end(),at),first=std::find(qol.begin(),qol.end(),secs::MapId(kAutoCont,false));
-      CHECK(at>=0&&it!=qol.end()&&first!=qol.end()&&it-first>=1&&it-first<=2);
-      for(int p:{pSettings,pAdvanced}){const auto rows=pageOf(0,p);CHECK(std::find(rows.begin(),rows.end(),at)==rows.end());}
-      Change(at,0);CHECK(FasterLoadingOn());Change(at,0);CHECK(!FasterLoadingOn());}
-     pageOf(0,pQolGeneral);const int row=secs::MapId(kAutoCont,true);CHECK(row>=0&&!FasterLoadingOn());
-     Change(row,0);CHECK(FasterLoadingOn()&&!strcmp(secs::RowOf(row)->value,"ON"));
-     Change(row,0);CHECK(!FasterLoadingOn());}}
+      const auto qolRows=plainRows(0,pQolGeneral);const int at=secs::MapId(id,false);
+      const auto it=std::find(qolRows.begin(),qolRows.end(),at),first=std::find(qolRows.begin(),qolRows.end(),secs::MapId(kAutoCont,false));
+      CHECK(at>=0&&it!=qolRows.end()&&first!=qolRows.end()&&it-first>=1&&it-first<=2);
+      for(int p:{pSettings,pAdvanced}){const auto pRows=plainRows(0,p);CHECK(std::find(pRows.begin(),pRows.end(),at)==pRows.end());}
+      Change(at,0);CHECK(LessWaitingOn());Change(at,0);CHECK(!LessWaitingOn());}
+     plainRows(0,pQolGeneral);const int row=secs::MapId(kAutoCont,true);CHECK(row>=0&&!LessWaitingOn());
+     Change(row,0);CHECK(LessWaitingOn()&&!strcmp(secs::RowOf(row)->value,"ON"));
+     Change(row,0);CHECK(!LessWaitingOn());}}
    modtabs::g_dirOverride=d;modtabs::g_loaded=false;Open("own mod tabs");
    int st=-1,dp=-1,wp=-1;
    for(int i=0;i<modtabs::TabCount();++i){const std::string& nm=modtabs::g_tabs[i].m.name;if(nm=="StyleMeter")st=i;if(nm=="DpsMeter")dp=i;if(nm=="CombatFlow")wp=i;}
@@ -948,14 +892,14 @@ int main() {
    for(int trOn=0;trOn<2;++trOn)for(int br=0;br<2;++br){
     if(trOn&&!tr){tr=load(L"fake_training.dll",L"Nioh3Training.dll");CHECK(tr!=nullptr);}
     if(br)hf::There();else hf::Gone();
-    // the Mods hub: one entry each, the manifest tab; no hosted Style / Weapons row
+    // the Mods hub: one entry each, the manifest tab; nothing else of theirs
     g_pages.Reset();g_sel=kModsTabRow;Change(kModsTabRow,0);CHECK(g_pages.page==pModsList);
     int hr[kMenuRowCap];const int hn=PageRows(hr,true);
     CHECK(count(hr,hn,kModTabFirst+st)==1&&count(hr,hn,kModTabFirst+dp)==1&&count(hr,hn,kModTabFirst+wp)==1);
-    CHECK(count(hr,hn,kStyleRow)==0&&count(hr,hn,kWeaponsRow)==0);
-    // the tab strip (every pack): one each, no hosted Style / Weapons
+    for(int k=0;k<hn;++k)CHECK(HostedSlot(hr[k])<0||(pageroute::g_pageSlot[HostedSlot(hr[k])].mod!="StyleMeter"&&pageroute::g_pageSlot[HostedSlot(hr[k])].mod!="CombatFlow"));
+    // the tab strip (every pack): one each
     {PackTab p[kMaxPacks];const int pn=BuildAllPackTabs(p,kMaxPacks);int cs=0,cd=0,cw=0,ch=0;
-     for(int i=0;i<pn;++i)for(int j=0;j<p[i].subCount;++j){const int v=p[i].subs[j];cs+=v==kModTabFirst+st;cd+=v==kModTabFirst+dp;cw+=v==kModTabFirst+wp;ch+=v==kStyleRow||v==kWeaponsRow;}
+     for(int i=0;i<pn;++i)for(int j=0;j<p[i].subCount;++j){const int v=p[i].subs[j];cs+=v==kModTabFirst+st;cd+=v==kModTabFirst+dp;cw+=v==kModTabFirst+wp;if(const int hs=HostedSlot(v);hs>=0)ch+=pageroute::g_pageSlot[hs].mod=="StyleMeter"||pageroute::g_pageSlot[hs].mod=="CombatFlow";}
      CHECK(cs==1&&cd==1&&cw==1&&ch==0);}
     // each entry opens that mod's own tab (pModPage), never One boss; the provider row only where a provider is published
     for(int t:{st,dp,wp}){g_pages.Reset();g_sel=kModsTabRow;Change(kModsTabRow,0);hf::posted=rmb::OpenMenu;
@@ -987,19 +931,19 @@ int main() {
     // a third-party manifest mod follows the same rule
     int fo=-1;for(int i=0;i<modtabs::TabCount();++i)if(modtabs::g_tabs[i].m.name=="Foo")fo=i;
     CHECK(fo>=0&&inStrip(kModTabFirst+fo)==1);setFlag("Foo",0);CHECK(inStrip(kModTabFirst+fo)==0&&inHub(kModTabFirst+fo)==0);setFlag("Foo",1);CHECK(inStrip(kModTabFirst+fo)==1);
-    // pack off: every mod and feature of HUD & Meters off = its top tab gone; the FPS page moves to Optimize, exactly once
+    // pack off: every mod and feature of Overlays off = its top tab gone; the FPS page moves to Optimize, exactly once
     auto cfg=[&](const char* key)->std::string&{const int id=places::Row(nullptr,key);static std::string none;return places::OwnedBy(id,"Menu")?places::Own(id).text:none;};
     const std::string cd0=cfg("ControllerDisplay"),id0=cfg("InputDisplay");
     cfg("ControllerDisplay")="0";cfg("InputDisplay")="0";
-    CHECK(hasPack("HUD & Meters")==1&&inStrip(kPageRow+pOvFps)==1);  // DPS Meter still on
+    CHECK(hasPack("Overlays")==1&&inStrip(kPageRow+pOvFps)==1);  // DPS Meter still on
     setFlag("DpsMeter",0);setFlag("FrameMeter",0);
-    CHECK(hasPack("HUD & Meters")==0&&inStrip(kPageRow+pOvFps)==1&&inStrip(kPageRow+pOvController)==0);
-    cfg("InputDisplay")="1";CHECK(hasPack("HUD & Meters")==1&&inStrip(kPageRow+pOvFps)==1);
-    cfg("InputDisplay")="0";g_pages.Reset();g_pages.Enter(pOvInput,0);CHECK(hasPack("HUD & Meters")==1);  // standing on its page keeps it
-    g_pages.Reset();CHECK(hasPack("HUD & Meters")==0);
+    CHECK(hasPack("Overlays")==0&&inStrip(kPageRow+pOvFps)==1&&inStrip(kPageRow+pOvController)==0);
+    cfg("InputDisplay")="1";CHECK(hasPack("Overlays")==1&&inStrip(kPageRow+pOvFps)==1);
+    cfg("InputDisplay")="0";g_pages.Reset();g_pages.Enter(pOvInput,0);CHECK(hasPack("Overlays")==1);  // standing on its page keeps it
+    g_pages.Reset();CHECK(hasPack("Overlays")==0);
     cfg("ControllerDisplay")=cd0;cfg("InputDisplay")=id0;
     for(const char* m:{"StyleMeter","DpsMeter","FrameMeter"})setFlag(m,1);
-    CHECK(hasPack("HUD & Meters")==1&&inStrip(kModTabFirst+st)==1);
+    CHECK(hasPack("Overlays")==1&&inStrip(kModTabFirst+st)==1);
     // QoL & Visuals: gone only when its mods and all of its features are off
     const std::string a0=cfg("GameMenuRepeat"),b0=cfg("HideOverlaysInGameMenus"),c0=cfg("HideGameHud");
     const int pt=extraperf::Level(extraperf::kParticles);extraperf::SetLevel(extraperf::kParticles,0);
@@ -1155,10 +1099,12 @@ int main() {
    CHECK(wHit>=0&&g_hits[wHit].stepper&&g_cfg.panelCols==84);
    CHECK(HandleMouse(g_hits[wHit].valMidX+4.f,g_hits[wHit].y+4.f,true,false,0,true,Now()+40)&&g_cfg.panelCols==88);
    CHECK(HandleMouse(g_hits[wHit].valX+4.f,g_hits[wHit].y+4.f,true,false,0,true,Now()+50)&&g_cfg.panelCols==84);
-   // Mouse wheel scrolls selection down/up
+   // Mouse wheel scrolls selection down/up (both inside the panel and anywhere on screen while menu is open)
    const int sel0=g_sel;
    CHECK(HandleMouse(g_panelX+10.f,g_panelY+10.f,false,false,-1,false,Now()+60)&&g_sel!=sel0);
    CHECK(HandleMouse(g_panelX+10.f,g_panelY+10.f,false,false,+1,false,Now()+70)&&g_sel==sel0);
+   CHECK(HandleMouse(g_panelX+g_panelW+200.f,g_panelY+10.f,false,false,-1,false,Now()+72)&&g_sel!=sel0);
+   CHECK(HandleMouse(g_panelX+g_panelW+200.f,g_panelY+10.f,false,false,+1,false,Now()+74)&&g_sel==sel0);
    // Hotkeys tab detects community SkillMod + ReShade active hotkeys and flags duplicate conflicts
    CreateDirectoryW((d+L"Nioh3SkillMod").c_str(),nullptr);
    CHECK(put(d+L"Nioh3SkillMod.asi","MZ")&&put(d+L"Nioh3SkillMod\\SkillMod.yaml","general:\n  menu_key: F5\n"));

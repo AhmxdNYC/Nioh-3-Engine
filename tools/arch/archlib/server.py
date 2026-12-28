@@ -14,13 +14,159 @@ import time
 import urllib.parse
 from pathlib import Path
 
-from . import activity, ask, checks, modlinks, notify, report, snapshots
+from . import activity, ask, checks, modlinks, notify, report, runtime, snapshots
 from .engine import KINDS, PROBLEM
 from .live import Live
 from .tree import NO_WINDOW, GitError
 
 PAGE = Path(__file__).resolve().parent / "ui.html"
 IDLE = 12  # seconds without a page before the server ends by itself
+
+
+def _code_stats(root, rel_paths):
+    """Real file & line count from disk for an architectural subsystem (zero fake numbers)."""
+    files, lines = [], 0
+    exts = (".cs", ".py", ".c", ".cpp", ".h", ".hpp", ".xaml", ".axaml", ".ps1", ".bat", ".sh", ".cmd", ".json")
+    for rp in rel_paths:
+        p = root / rp
+        if p.is_file():
+            files.append(rp)
+            try:
+                lines += p.read_text(encoding="utf-8", errors="replace").count("\n") + 1
+            except OSError:
+                pass
+        elif p.is_dir():
+            for f in sorted(p.rglob("*")):
+                if not f.is_file() or f.suffix.lower() not in exts:
+                    continue
+                rel = f.relative_to(root).as_posix()
+                low = rel.lower()
+                if any(seg in low for seg in ("/bin/", "/obj/", "/build/", "/dist/", "/tests/", "/test_", "__pycache__")):
+                    continue
+                files.append(rel)
+                try:
+                    lines += f.read_text(encoding="utf-8", errors="replace").count("\n") + 1
+                except OSError:
+                    pass
+    return files, lines
+
+
+def build_independence_stack(root, cur):
+    """Describe the outer independence architecture layers (Install & Update, Mod Manager subsystems, Contracts & Guards)
+    strictly from real source files & line counts in `root` and `cur` — zero hardcoded mod lists or fake stats."""
+    root = Path(root)
+    manifests_n = sum(1 for m in (cur.modules or {}).values() if m.get("manifest"))
+    cat_rows, cat_mods = 0, 0
+    cat_p = root / "mod" / "settings" / "catalog.json"
+    if cat_p.is_file():
+        try:
+            cat = json.loads(cat_p.read_text(encoding="utf-8"))
+            mods_d = cat.get("mods") if isinstance(cat.get("mods"), dict) else cat
+            if isinstance(mods_d, dict):
+                cat_mods = sum(1 for v in mods_d.values() if isinstance(v, dict))
+                cat_rows = sum(len(v.get("settings") or v.get("rows") or []) for v in mods_d.values() if isinstance(v, dict))
+        except Exception:
+            pass
+
+    def make_card(cid, title, sub_hint, area, layer, paths, reads, about):
+        files, lines = _code_stats(root, paths)
+        if not files:
+            return None
+        return {
+            "id": cid, "title": title, "sub": sub_hint or f"{len(files)} files · {lines:,} lines",
+            "area": area, "folder": files[0] if len(files) == 1 else paths[0], "layer": layer,
+            "files": files[:18], "file_count": len(files), "lines": lines,
+            "reads": reads, "about": about,
+        }
+
+    delivery = [c for c in (
+        make_card("eco:installer", "Installer / Setup", "Layout 2 & Setup.exe", "Installer", "Install & Update",
+                  ["tools/setup", "release/install_mod.py", "release/stage_layout2.py", "release/full_install_zip.py"],
+                  ["Manifests", "Shared ABI"],
+                  "Installs the Layout 2 tree strictly from install_mod.FILES and manifests. Never hardcodes individual mod rules."),
+        make_card("eco:updater", "Updater", "Release & Forge sync", "Updater", "Install & Update",
+                  ["tools/updater", "launcher/forge-core/UpdateCheck.cs"],
+                  ["Manifests"],
+                  "Checks GitHub releases and updates Layout 2 modules and Mod Forge cleanly without touching player saves or user .ini settings."),
+    ) if c]
+
+    managers = [c for c in (
+        make_card("eco:discovery", "Mod Discovery & Import", "Scan, drop, 3rd-party, packs", "ModForge", "Mod Manager",
+                  ["launcher/forge-core/Library.cs", "launcher/forge-core/EngineLayout.cs", "launcher/forge-core/OutfitOverlay.cs",
+                   "launcher/forge-core/RdbSkins.cs", "launcher/forge-core/TrialFiles.cs", "launcher/forge-core/UninstallPlan.cs",
+                   "launcher/shrine/linux/shrine_lib.py", "launcher/shrine/linux/forge_layout.py"],
+                  ["Manifests", "Settings & Switches"],
+                  "Scans Layout 1/2 game folders, detects our mods + third-party .asi/.dll/ReShade/OptiScaler/packs, handles drag-and-drop import, combo trials, outfit overlays, and Vanilla mode."),
+        make_card("eco:clash", "Loader & Clash Fix", "dinput8, ReShade, ASI auto-fix", "ModForge", "Mod Manager",
+                  ["launcher/forge-core/Clash.cs", "launcher/forge-core/ModCompat.cs"],
+                  ["Manifests"],
+                  "Detects proxy DLL conflicts (dinput8.dll, dxgi.dll, ReShade, OptiScaler, third-party loaders) and auto-routes them safely with backup journals."),
+        make_card("eco:settings", "Settings, Hotkeys & Presets", "Live sync ↔ Mod Menu", "ModForge", "Mod Manager",
+                  ["launcher/forge-core/Settings.cs", "launcher/forge-core/SettingsCatalog.cs", "launcher/forge-core/Keybinds.cs",
+                   "launcher/forge-core/Profiles.cs", "launcher/forge-core/ShareCode.cs", "launcher/forge-core/ModCatalog.cs",
+                   "launcher/shrine/linux/shrine_settings.py", "launcher/shrine/linux/shrine_keybinds.py", "launcher/shrine/linux/mod_catalog.py"],
+                  ["Manifests", "Settings & Switches"],
+                  "Reads manifest.ini + catalog.json to edit every mod's on/off switch ([Modules] in Nioh3Engine.ini), settings, hotkeys (with clash resolution), presets, and share codes — synced straight with the in-game Mod Menu."),
+        make_card("eco:reports", "Report Bundler", "Scrubs & indexes logs", "ModForge", "Mod Manager",
+                  ["launcher/forge-core/ForgeReport.cs", "launcher/forge-core/ReportIndex.cs", "launcher/forge-core/ReportSender.cs",
+                   "launcher/forge-core/DiagnosticsBundle.cs", "launcher/shrine/linux/report_index.py", "launcher/shrine/linux/shrine_report.py"],
+                  ["Manifests", "Settings & Switches"],
+                  "Collects game/mod logs, crash dumps, and Nioh3PlayerLog, scrubs usernames/paths, builds SUMMARY.md + index JSON (parity with Linux Shrine), and shares the same report pipeline as in-game Reports."),
+        make_card("eco:forgeui", "Mod Forge & Linux Shrine", "Windows WPF/Avalonia + Deck", "ModForge", "Mod Manager",
+                  ["launcher/shrine/App.cs", "launcher/shrine/ModsView.cs", "launcher/shrine/ModsList.cs",
+                   "launcher/shrine/KeybindsView.cs", "launcher/shrine/ToolsView.cs", "launcher/shrine/Window.xaml",
+                   "launcher/forge-app/app", "launcher/shrine/linux/shrine_web.py"],
+                  ["Manifests", "Settings & Switches"],
+                  "Desktop UI frontends (Windows Mod Forge + Avalonia cross-platform app + Linux Shrine / Steam Deck / ROG Ally) sharing rules.json and manifest-driven catalogs."),
+    ) if c]
+
+    contracts = []
+    if manifests_n:
+        contracts.append({
+            "id": "eco:manifests", "title": "Manifests", "sub": f"{manifests_n} manifest.ini",
+            "area": "Contracts", "folder": "mod/*/manifest.ini", "layer": "Contracts & Guards",
+            "files": [], "file_count": manifests_n, "lines": 0, "reads": [],
+            "about": "Single source of truth for every mod: Name, Tab, Card, Uses, Combo, ResetKeeps, ConfigGroups, Hotkeys, and Pages. Read at runtime by Loader, Menu, and Mod Forge.",
+        })
+    if cat_rows:
+        c_files, c_lines = _code_stats(root, ["mod/settings/catalog.json", "mod/settings/generate_catalog.py", "release/gen_modules.py", "launcher/shrine/rules.json"])
+        contracts.append({
+            "id": "eco:catalog", "title": "Settings & Switches", "sub": f"Nioh3Engine.ini · {cat_rows} rows",
+            "area": "Contracts", "folder": "mod/settings/catalog.json", "layer": "Contracts & Guards",
+            "files": c_files, "file_count": len(c_files), "lines": c_lines, "reads": [],
+            "about": "Shared live switch & settings contract: Nioh3Engine.ini ([Modules] on/off) + per-mod .ini files + catalog.json. Turning a mod off in Mod Forge or live in the in-game Mod Menu reads and writes the exact same state.",
+        })
+    if (root / "mod" / "shared").is_dir():
+        s_files, s_lines = _code_stats(root, ["mod/shared"])
+        contracts.append({
+            "id": "eco:shared", "title": "Shared ABI", "sub": f"mod/shared · {len(s_files)} files",
+            "area": "shared", "folder": "mod/shared", "layer": "Contracts & Guards",
+            "files": s_files[:18], "file_count": len(s_files), "lines": s_lines, "reads": [],
+            "about": "Core C ABI headers, n3manifest.h parser, and shared utility contracts. Mods talk to tools and Core through stable headers, never each other's internals.",
+        })
+    if (root / "tools" / "fastrel").is_dir() or (root / "tools" / "arch").is_dir():
+        g_files, g_lines = _code_stats(root, ["tools/fastrel/fastrel.py", "tools/arch/arch.py", "tools/arch/archlib", "tools/hooks"])
+        contracts.append({
+            "id": "eco:guards", "title": "Guards & Fastrel", "sub": f"{len(g_files)} scripts · {g_lines:,} lines",
+            "area": "ArchApp", "folder": "tools/fastrel", "layer": "Contracts & Guards",
+            "files": g_files[:18], "file_count": len(g_files), "lines": g_lines, "reads": [],
+            "about": "Automated link_check, no-mod-names, isolation, manifest parity, and dependency-aware rebuild guards that block accidental coupling before commit.",
+        })
+    tool_groups = {"menu": [], "reports": []}
+    for k, m in (cur.modules or {}).items():
+        if m.get("role") != "tool":
+            continue
+        low_k = k.lower()
+        low_f = (m.get("folder") or "").lower()
+        if "menu" in low_k or low_f.endswith(("/menu", "/menuui")):
+            tool_groups["menu"].append(k)
+        elif any(w in low_k for w in ("report", "playerlog", "trip", "watch", "probe", "testkit")):
+            tool_groups["reports"].append(k)
+    combo_hub = next(
+        (lk["from"] for lk in (cur.links or ()) if lk.get("kind") == "service" and lk.get("name") == "combos" and lk.get("to") == "core"),
+        "",
+    )
+    return {"delivery": delivery, "managers": managers, "apps": delivery + managers, "contracts": contracts, "tool_groups": tool_groups, "combo_hub": combo_hub}
 
 
 class State:
@@ -35,6 +181,43 @@ class State:
         self.tracker = None
         self.activity_body = json.dumps({"loading": True, "mode": "idle", "counts": {}, "by_module": {}, "processes": [], "workers": [], "hotspots": [], "events": []}).encode()
         self._act_sig = None
+        self.rt_lock = threading.Lock()
+        self.rt_data = None
+        self.rt_history = []
+
+    def capture_runtime(self, target="all"):
+        """Run a real runtime capture (game, forge, or both) and cache + record history."""
+        if target not in ("all", "game", "forge"):
+            target = "all"
+        with self.rt_lock:
+            prev = self.rt_data
+            cur = self.live.cur if self.live else None
+            snap = runtime.capture_all(self.root, static_cur=cur, target=target, prev=prev)
+            self.rt_data = snap
+            g = snap.get("game") or {}
+            f = snap.get("forge") or {}
+            self.rt_history.insert(0, {
+                "captured_utc": snap["captured_utc"],
+                "target": target,
+                "game_mode": g.get("mode", "none"),
+                "game_mods": len(g.get("modules") or []),
+                "game_edges": len(g.get("edges") or []),
+                "forge_mode": f.get("mode", "none"),
+                "switches_on": int(f.get("switches_on") or 0),
+                "switches_off": int(f.get("switches_off") or 0),
+            })
+            self.rt_history = self.rt_history[:12]
+            out = dict(snap)
+            out["history"] = list(self.rt_history)
+            return out
+
+    def get_runtime(self):
+        with self.rt_lock:
+            if self.rt_data is not None:
+                out = dict(self.rt_data)
+                out["history"] = list(self.rt_history)
+                return out
+        return self.capture_runtime("all")
 
     def activity_run(self):
         """Background thread: polls live worktrees, builds, tests, and swarm pulses every 2s immediately on startup."""
@@ -42,22 +225,24 @@ class State:
         while not self.stop.is_set():
             try:
                 mods = self.live.cur.modules if self.live else {}
-                snap = self.tracker.poll(mods)
+                links = self.live.cur.links if self.live else None
+                snap = self.tracker.poll(mods, links=links)
                 self.activity_body = json.dumps(snap).encode()
                 sig = (
                     snap["mode"],
                     tuple(sorted(snap["counts"].items())),
-                    tuple((p["pid"], p["phase"], p["module"]) for p in snap["processes"]),
+                    tuple((p["pid"], p["phase"], p["module"], p.get("label", ""), p.get("agent", "")) for p in snap["processes"]),
                     tuple(sorted((m, v["phase"], tuple(v["workers"])) for m, v in snap["by_module"].items())),
+                    tuple((r["file"], r["at"]) for r in snap.get("rebuilt", [])[:6]),
                     snap["events"][0]["ts"] if snap["events"] else 0,
-                    tuple((w["name"], w.get("detail"), len(w.get("agents", [])), tuple((r["id"], r["state"]) for r in (w.get("tests") or {}).get("rows", []))) for w in snap["workers"] if w["active"] or w.get("tests")),
+                    tuple((w["name"], w.get("agent", ""), w.get("phase", ""), w.get("last_commit", ""), w.get("detail"), len(w.get("agents", [])), tuple((r["id"], r["state"]) for r in (w.get("tests") or {}).get("rows", []))) for w in snap["workers"] if w["active"] or w.get("tests") or w.get("phase") == "committed"),
                 )
                 if sig != self._act_sig:
                     self._act_sig = sig
                     self.send("activity", {"mode": snap["mode"], "counts": snap["counts"]})
             except Exception:
                 pass
-            self.stop.wait(2.0)
+            self.stop.wait(1.0 if (self._act_sig and self._act_sig[2]) else 2.0)
 
     # ---- the watcher thread
     def run(self):
@@ -113,6 +298,7 @@ class State:
             unsaved=["|".join((x["kind"], x["from"] or "", x["to"] or "", x["name"])) for x in news],  # the page's key(): marked "new" in the full map
             pairs=(pairs := report.mod_pairs(lv.cur)), groups=report.GROUPS, mods_line=report.mods_line(pairs), mods_all=modlinks.summary(lv.cur),
             health=report.health(lv.cur, added, lv.base_name), bad=len(report.problems(lv.cur, added)), error=self.error,
+            stack=build_independence_stack(self.root, lv.cur),
             root=self.root.name, at=time.strftime("%H:%M:%S"))).encode()
 
     def over_time(self):
@@ -228,6 +414,11 @@ def handler(st, token, port):
                 self.reply(200, st.body)
             elif path == "/activity":
                 self.reply(200, st.activity_body)
+            elif path == "/runtime":
+                try:
+                    self.reply(200, json.dumps(st.get_runtime()).encode())
+                except Exception as e:
+                    self.reply(200, json.dumps({"error": f"{type(e).__name__}: {e}"}).encode())
             elif path == "/explain" and st.live and q.get("m") in st.live.cur.modules:
                 self.reply(200, json.dumps(report.explain(st.live.cur, q["m"])).encode())
             elif path == "/checks":
@@ -267,6 +458,15 @@ def handler(st, token, port):
         def do_POST(self):
             path, q = self.query()
             if path is None:
+                return
+            if path == "/runtime/capture":
+                try:
+                    target = q.get("target", "all")
+                    snap = st.capture_runtime(target)
+                    st.send("runtime", {"target": target, "captured_utc": snap.get("captured_utc", "")})
+                    self.reply(200, json.dumps(snap).encode())
+                except Exception as e:
+                    self.reply(500, json.dumps({"ok": False, "error": f"{type(e).__name__}: {e}"}).encode())
                 return
             p = st.file(q.get("f", "")) if path == "/open" else None
             cmd = editor(p, self.num(q)) if p else None
@@ -336,9 +536,31 @@ class Server(http.server.ThreadingHTTPServer):
             super().handle_error(request, client_address)
 
 
+def _stable_token(root):
+    """Per-repo secret token for pinned ports so open browser windows reconnect automatically across restarts."""
+    try:
+        r = subprocess.run(["git", "-C", str(root), "rev-parse", "--git-common-dir"], capture_output=True, text=True, timeout=3, creationflags=NO_WINDOW)
+        if r.returncode == 0 and r.stdout.strip():
+            gdir = Path(r.stdout.strip())
+            if not gdir.is_absolute():
+                gdir = (Path(root) / gdir).resolve()
+            tf = gdir / "arch-ui-token"
+            if tf.is_file():
+                tok = tf.read_text(encoding="utf-8").strip()
+                if len(tok) >= 24:
+                    return tok
+            tok = secrets.token_urlsafe(24)
+            tf.write_text(tok, encoding="utf-8")
+            return tok
+    except OSError:
+        pass
+    return secrets.token_urlsafe(24)
+
+
 def start(root, base=None, port=0, toast=True):
     """(server, state, address); the caller runs serve_forever"""
-    st, token = State(root, base, toast), secrets.token_urlsafe(24)
+    st = State(root, base, toast)
+    token = _stable_token(root) if port else secrets.token_urlsafe(24)
     srv = Server(("127.0.0.1", port), http.server.BaseHTTPRequestHandler)
     srv.RequestHandlerClass = handler(st, token, lambda: srv.server_address[1])
     st.watcher = threading.Thread(target=st.run, daemon=True)
@@ -349,8 +571,10 @@ def start(root, base=None, port=0, toast=True):
 
 
 def run(root, base=None, open_window=True, port=0, keep=False, toast=True):
+    keep = keep or bool(port)  # a pinned port stays alive across browser tab sleep/close
     srv, st, url = start(root, base, port, toast)
-    print(f"[arch] {url}\n[arch] Ends when the window is closed; Ctrl+C stops it now.", flush=True)
+    note = "Staying on this port; Ctrl+C stops it now." if keep else "Ends when the window is closed; Ctrl+C stops it now."
+    print(f"[arch] {url}\n[arch] {note}", flush=True)
     if open_window:
         show(url)
 

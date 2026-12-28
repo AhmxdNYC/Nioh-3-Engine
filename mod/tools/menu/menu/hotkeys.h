@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 #include "../../../shared/n3modules.h"
+#include "other_mods.h"
 
 namespace hotkeys {
 
@@ -264,31 +265,33 @@ inline void Refresh() {
 
     // 1. The menu itself (always active while this menu is open)
     {
+        const n3m::Manifest* self = modtabs::ManifestOf(kOwnName);
+        const std::string own = self && !self->display.empty() ? self->display : kOwnName;
         if (g_cfg.vk && g_cfg.keyName[0]) {
             std::string can;
             const std::string disp = ParseKeyCombo(g_cfg.keyName, false, can);
-            Add("Mod Menu", "Open in-game Mod Menu", disp.empty() ? g_cfg.keyName : disp, can,
+            Add(own, "Open in-game Mod Menu", disp.empty() ? g_cfg.keyName : disp, can,
                 "Nioh3Menu.ini  [Menu] Key", "Opens and closes the in-game mod menu.");
         }
         if (g_cfg.ovVk && g_cfg.ovKeyName[0]) {
             std::string can;
             const std::string disp = ParseKeyCombo(g_cfg.ovKeyName, false, can);
-            Add("Mod Menu", "Show / hide top-right shortcuts", disp.empty() ? g_cfg.ovKeyName : disp, can,
+            Add(own, "Show / hide top-right shortcuts", disp.empty() ? g_cfg.ovKeyName : disp, can,
                 "Nioh3Menu.ini  [Menu] OverlayKey", "Shows or hides the top-right 'Mod menu: ...' reminder and saves it (Menu tab row 'Mod menu reminder (top-right)').");
         }
         if (g_cfg.ovPad)
-            Add("Mod Menu", "Show / hide top-right shortcuts (controller)", "Back + D-Down", "",
+            Add(own, "Show / hide top-right shortcuts (controller)", "Back + D-Down", "",
                 "Nioh3Menu.ini  [Menu] OverlayPad", "Hold View/Back and press D-pad Down: shows or hides the top-right reminder and saves it (like the key).");
         if (g_cfg.holdMask && g_cfg.holdName[0]) {
             char gb[64];
             if (g_cfg.gesture == 1) snprintf(gb, sizeof gb, "%s x3", g_cfg.holdName);
             else if (g_cfg.holdMs > 0) snprintf(gb, sizeof gb, "Hold %s %gs", g_cfg.holdName, g_cfg.holdMs / 1000.0);
             else snprintf(gb, sizeof gb, "%s", g_cfg.holdName);
-            Add("Mod Menu", "Open Mod Menu (controller)", gb, "",
+            Add(own, "Open Mod Menu (controller)", gb, "",
                 "Nioh3Menu.ini  [Menu] HoldButton", "Controller gesture to open the in-game mod menu.");
         }
         if (g_cfg.escDik) {
-            Add("Mod Menu", "Open Mod Menu (second keyboard key)", "Esc x3", "",
+            Add(own, "Open Mod Menu (second keyboard key)", "Esc x3", "",
                 "Nioh3Menu.ini  [Menu] KeyTripleTap", "Press Escape 3 times quickly to open or close the mod menu.");
         }
     }
@@ -328,136 +331,51 @@ inline void Refresh() {
         }
     }
 
-    // 4. OptiScaler (when present and active)
-    {
-        const std::wstring ini = dir + L"OptiScaler.ini";
-        const bool active = FileExistsW(ini) &&
-            (FileExistsW(dir + L"dxgi.dll") || FileExistsW(dir + L"OptiScaler.dll") ||
-             FileExistsW(dir + L"winmm.dll") || FileExistsW(dir + L"version.dll") || FileExistsW(dir + L"OptiScaler.asi"));
-        if (active && Lower(ReadIniStr(ini, L"Menu", L"OverlayMenu", "auto")) != "false") {
-            static const struct { const wchar_t* key; const char* autoName; const char* label; } kO[] = {
-                {L"ShortcutKey", "Insert", "OptiScaler overlay menu"},
-                {L"FpsShortcutKey", "Page Up", "OptiScaler FPS overlay"},
-                {L"FpsCycleShortcutKey", "Page Down", "OptiScaler FPS cycle"},
-                {L"FGShortcutKey", "Home", "OptiScaler Frame Gen toggle"},
-            };
-            for (const auto& ok : kO) {
-                const std::string raw = ReadIniStr(ini, L"Menu", ok.key, "auto");
-                std::string can, disp;
-                if (Lower(raw) == "auto") {
-                    disp = FormatCombo(false, false, false, ok.autoName, can);
-                    disp += " (auto)";
-                } else {
-                    disp = ParseKeyCombo(raw, false, can);
-                }
-                if (!disp.empty())
-                    Add("OptiScaler", ok.label, disp, can,
-                        "OptiScaler.ini  [Menu] " + modtabs::N(ok.key), "OptiScaler shortcut key.");
+    // 4. Mods by other people whose shortcuts have a name in other_mods.inc
+    for (const auto& om : othermods::All().mods) {
+        std::wstring ini;
+        std::string iniName;
+        bool there = false;
+        for (const auto& f : om.files) there = there || FileExistsW(dir + modtabs::W(f));
+        if (!there) continue;
+        for (const auto& f : om.inis) if (ini.empty() && FileExistsW(dir + modtabs::W(f))) { ini = dir + modtabs::W(f); iniName = f; }
+        if (ini.empty()) {
+            if (!om.noIni || om.inis.empty()) continue;
+            iniName = om.inis[0];
+        }
+        for (char& c : iniName) if (c == '\\') c = '/';
+        std::vector<n3ac::Item> items;  // of a file that is no ini
+        const bool isIni = modtabs::HasExt(ini, L".ini");
+        if (std::string txt; !isIni && !ini.empty() && modtabs::ReadAll(ini, txt)) items = n3ac::Parse(txt, iniName);
+        const auto value = [&](const std::string& section, const std::string& key, const std::string& def) {
+            if (isIni) return ReadIniStr(ini, modtabs::W(section).c_str(), modtabs::W(key).c_str(), def.c_str());
+            for (const auto& it : items) if (Lower(it.key) == Lower(key) && Lower(it.group) == Lower(section)) return it.value;
+            return def;
+        };
+        if (const std::string on = om.on.second.empty() ? "" : value(om.on.first, om.on.second, "1"); !on.empty() && IsOffWord(on)) continue;
+        const std::string held = om.with.key.empty() ? "" : value(om.with.section, om.with.key, om.with.def);
+        for (const auto& k : om.keys) {
+            const bool canAuto = k.def.rfind("auto:", 0) == 0;
+            const std::string raw = value(k.section, k.key, canAuto ? "auto" : k.def);
+            std::string can, disp;
+            if (canAuto && Lower(raw) == "auto") disp = ParseKeyCombo(k.def.substr(5), false, can) + " (auto)";
+            else disp = k.kind == "codes" ? ParseReshadeTuple(raw, can) : IsOffWord(raw) ? "" : ParseKeyCombo(raw, false, can);
+            if (disp.empty()) continue;
+            if (k.kind == "with" && !IsOffWord(held)) {
+                disp = held + "+" + disp;
+                can.clear();  // no clash with the same key alone
             }
+            Add(om.name, k.label, disp, can, isIni ? iniName + "  [" + k.section + "] " + k.key : iniName + "  " + k.section + "." + k.key, om.help);
         }
     }
 
-    // 5. ReShade (when present and active)
-    {
-        const std::wstring ini = dir + L"ReShade.ini";
-        const bool active = FileExistsW(ini) &&
-            (FileExistsW(dir + L"dxgi.dll") || FileExistsW(dir + L"d3d12.dll") ||
-             FileExistsW(dir + L"ReShade64.dll") || FileExistsW(dir + L"ReShade.asi"));
-        if (active) {
-            static const struct { const wchar_t* key; const char* defVal; const char* label; } kR[] = {
-                {L"KeyOverlay", "36,0,0,0", "ReShade overlay menu"},
-                {L"KeyEffects", "0,0,0,0", "ReShade toggle effects"},
-                {L"KeyScreenshot", "44,0,0,0", "ReShade screenshot"},
-            };
-            for (const auto& rk : kR) {
-                std::string can;
-                const std::string disp = ParseReshadeTuple(ReadIniStr(ini, L"INPUT", rk.key, rk.defVal), can);
-                if (!disp.empty())
-                    Add("ReShade", rk.label, disp, can,
-                        "ReShade.ini  [INPUT] " + modtabs::N(rk.key), "ReShade input shortcut.");
-            }
-        }
-    }
-
-    // 6. Nioh 3 Skill Mod (when active)
-    // GH #324: the ASI loader also loads it from update\, scripts\ and plugins\ (its settings stay in <game>\Nioh3SkillMod\)
-    if (FileExistsW(dir + L"Nioh3SkillMod.asi") || FileExistsW(dir + L"update\\Nioh3SkillMod.asi") ||
-        FileExistsW(dir + L"scripts\\Nioh3SkillMod.asi") || FileExistsW(dir + L"plugins\\Nioh3SkillMod.asi")) {
-        std::wstring yp = dir + L"Nioh3SkillMod\\SkillMod.yaml";
-        if (!FileExistsW(yp)) yp = dir + L"Nioh3SkillMod\\SkillMod.default.yaml";
-        std::string txt;
-        std::string raw = "F5";
-        if (modtabs::ReadAll(yp, txt)) {
-            size_t pos = txt.find("menu_key:");
-            if (pos != std::string::npos) {
-                pos += 9;
-                size_t eol = txt.find_first_of("\r\n#", pos);
-                raw = Trim(eol == std::string::npos ? txt.substr(pos) : txt.substr(pos, eol - pos));
-            }
-        }
-        std::string can;
-        const std::string disp = ParseKeyCombo(raw, false, can);
-        if (!disp.empty())
-            Add("Nioh 3 Skill Mod", "Open Skill Mod menu", disp, can,
-                "Nioh3SkillMod/SkillMod.yaml  general.menu_key", "Opens the Skill Mod options window.");
-    }
-
-    // 7. Yokai Morph Revival (when active)
-    {
-        const std::wstring ini = dir + L"plugins\\YokaiMorphRevival.ini";
-        if (FileExistsW(dir + L"plugins\\YokaiMorphRevival.dll") && FileExistsW(ini) &&
-            ReadIniStr(ini, L"General", L"Enabled", "1") != "0") {
-            const std::string modKey = ReadIniStr(ini, L"General", L"KbmYokaiModKey", "LAlt");
-            static const struct { const wchar_t* key; const char* defVal; const char* label; bool withMod; } kY[] = {
-                {L"KbmYokaiModKey", "LAlt", "Yokai Ability modifier", false},
-                {L"KbmSlot1Key", "Q", "Yokai Ability Slot 1", true},
-                {L"KbmSlot2Key", "E", "Yokai Ability Slot 2", true},
-                {L"KbmSlot3Key", "M4", "Yokai Ability Slot 3", true},
-                {L"KbmBurstKey", "F", "Yokai Burst Counter", true},
-                {L"KbmUltGsKey", "M5", "Ultimate Guardian Spirit", true},
-                {L"KbmShrineMenuKey", "L", "Yokai Shrine Attunement", false},
-            };
-            for (const auto& yk : kY) {
-                const std::string raw = ReadIniStr(ini, L"General", yk.key, yk.defVal);
-                if (IsOffWord(raw)) continue;
-                std::string can;
-                std::string disp = ParseKeyCombo(raw, false, can);
-                if (disp.empty()) continue;
-                if (yk.withMod && !IsOffWord(modKey)) {
-                    disp = modKey + "+" + disp;
-                    can.clear();  // modified by KbmYokaiModKey, does not clash with bare keys
-                }
-                Add("Yokai Morph Revival", yk.label, disp, can,
-                    "plugins/YokaiMorphRevival.ini  [General] " + modtabs::N(yk.key), "Yokai Morph Revival KB/M binding.");
-            }
-        }
-    }
-
-    // 8. Nioh3fps (when active)
-    {
-        const std::wstring ini = dir + L"nioh3fps.ini";
-        if (FileExistsW(ini) && (FileExistsW(dir + L"nioh3fps.asi") || FileExistsW(dir + L"nioh3fps.dll")) &&
-            ReadIniStr(ini, L"nioh3fps", L"Enabled", "1") != "0") {
-            static const struct { const wchar_t* key; const char* defVal; const char* label; } kF[] = {
-                {L"ToggleKey", "F10", "Toggle FPS smoothing"},
-                {L"DumpKey", "Ctrl+F10", "Dump FPS log"},
-                {L"MarkerKey", "F9", "Add FPS log marker"},
-            };
-            for (const auto& fk : kF) {
-                std::string can;
-                const std::string disp = ParseKeyCombo(ReadIniStr(ini, L"nioh3fps", fk.key, fk.defVal), false, can);
-                if (!disp.empty())
-                    Add("Nioh3fps", fk.label, disp, can,
-                        "nioh3fps.ini  [nioh3fps] " + modtabs::N(fk.key), "Nioh3fps shortcut key.");
-            }
-        }
-    }
-
-    // 9. Manifest key rows & auto-discovered active community mod hotkeys (from modtabs::g_tabs)
+    // 5. Manifest key rows & auto-discovered active community mod hotkeys (from modtabs::g_tabs)
     for (int ti = 0; ti < modtabs::TabCount(); ++ti) {
         const auto& tab = modtabs::g_tabs[ti];
         const std::string ml = Lower(tab.m.name);
-        if (ml == "nioh3skillmod" || ml == "yokaimorphrevival" || ml == "nioh3fps") continue;
+        bool listed = false;
+        for (const auto& om : othermods::All().mods) listed = listed || (!om.stem.empty() && Lower(om.stem) == ml);
+        if (listed) continue;
         if (!tab.autoTab) {
             if (!ModEnabled(tab.m.name.c_str(), nullptr)) continue;
             for (const auto& r : tab.m.rows) {
@@ -489,7 +407,7 @@ inline void Refresh() {
         }
     }
 
-    // 10. Mark duplicate active keyboard hotkeys so players spot conflicts right away
+    // 6. Mark duplicate active keyboard hotkeys so players spot conflicts right away
     for (size_t i = 0; i < g_entries.size(); ++i) {
         if (g_entries[i].canon.empty()) continue;
         for (size_t j = i + 1; j < g_entries.size(); ++j) {

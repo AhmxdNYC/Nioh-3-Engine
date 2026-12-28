@@ -99,8 +99,6 @@ static void Rows_() {
     in.heading = false; r = FromText(in); CHECK(r.kind == N3MU_ROW_INFO);
 }
 static void Small() {
-    CHECK(SideRank("Mods") < SideRank("Optimize") && SideRank("Combat & Gameplay") < SideRank("Bosses") && SideRank("Bosses") < SideRank("Training") && SideRank("Training") < SideRank("My Pack") && SideRank("My Pack") < SideRank("Hotkeys"));
-    CHECK(SystemTab("Menu") && SystemTab("Saves") && !SystemTab("Outfits") && SideLabel("Report/Notes") == "Report & Notes");
     CHECK(!strcmp(PadName("A", 0), "A") && !strcmp(PadName("A", 1), "Cross") && !strcmp(PadName("LB / RB", 1), "L1 / R1") && !strcmp(PadName("B", 2), "A"));
     std::vector<Row> rows(20);
     for (int i = 0; i < 20; ++i) rows[(size_t)i].id = 100 + i;

@@ -24,9 +24,11 @@ namespace menu {
 namespace {
 constexpr int kHotkeyRowMax = 96, kModItemMax = 160, kModTabMax = 48, kModsOnMax = 40;  // as in menu_pages.h, which needs every row of the menu
 int CoreFlag(const char*) { return -1; }  // no Core here
+constexpr const char* kOwnName = "Menu";
 namespace reversemods { std::wstring GameDir() { return L""; } }
 struct { int vk = 0, ovVk = 0, ovPad = 0, holdMask = 0, gesture = 0, holdMs = 0, escDik = 0; char keyName[24] = "", ovKeyName[24] = "", holdName[24] = ""; } g_cfg;
 #include "../menu/modtabs.h"
+namespace modtabs { inline void PlacePages() {} }  // no pages here
 #include "../menu/hotkeys.h"
 }
 }

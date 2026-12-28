@@ -42,12 +42,6 @@ static void SpiritIniFormControl() {
     g_formMaxDropCm.store(IniInt(L"Spirit", L"FormMaxDropCm", 1000));  // TASK #138833: 0 = off
     Log("FormMaxDropCm=%d", g_formMaxDropCm.load());
     Log("FormSteer=%d cm=%d travel=%d move=%d", g_formSteer.load(), g_formSteerCm.load(), g_formSteerTravelCm.load(), g_formSteerMove.load());
-    {   // human #122288 crouch cancel window (ms, 0 = off) and the core count guard
-        const int ms = IniInt(L"Spirit", L"FormCrouchCancel", 200);
-        g_fccMs.store(ms < 0 ? 0 : ms > 1000 ? 1000 : ms);
-        g_fccKeepCore.store(IniInt(L"Spirit", L"FormCrouchCancelKeepCore", 1));
-        Log("FormCrouchCancel: window %d ms%s, core count guard %s", g_fccMs.load(), g_fccMs.load() ? "" : " (off)", g_fccKeepCore.load() ? "on" : "off");
-    }
     g_fbStyle.store(IniInt(L"Spirit", L"FormStyleSwitch", 1));  // ally #57627
     g_fbStyleLive.store(IniInt(L"Spirit", L"FormStyleLive", 1));  // human #58381
     g_fbStyleFx.store(IniInt(L"Spirit", L"FormStyleFxHide", 1));  // human #58422
@@ -152,6 +146,7 @@ static void RegisterSpiritIni() {
     // on the first use of each session. Research only now: [Spirit] FormKeySwap=1 (default 0) or the 'formkey on' pipe command.
     if (IniInt(L"Spirit", L"FormKey", 0)) { g_fkOn.store(1); g_fkSwap.store(IniInt(L"Spirit", L"FormKeySwap", 0) > 0 ? 1 : 0); }
     g_scForms.store(IniInt(L"Spirit", L"SoulCoreForms", 1) != 0);  // human #61869 (read before FormKeyInstall applies the gate patch)
+    g_spOn.store(IniInt(L"SecondPress", L"On", 0) != 0); if (g_spOn.load()) Log("SecondPress: ON");
     CoreOffLoad();  // human #81220
     CoreCallLoad();  // TASK #136197
     CoreTuneLoad();  // human #141372

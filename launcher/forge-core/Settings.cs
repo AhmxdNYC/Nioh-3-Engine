@@ -16,11 +16,12 @@ namespace Shrine {
     // Same rule as linux shrine_lib.skill_mod_settings_yaml. Without a readable manifest: the newest SkillMod_v*.yaml
     // by version number, else SkillMod.yaml (never a versioned name the mod would not read).
     public static class SkillModFiles {
+        internal static readonly string Base = ForgeNames.Part("skillMod").Text("settings"), SettingsFile = Base + ".yaml", DefaultsFile = Base + ".default.yaml", PageId = Base + ":" + SettingsFile;
         static readonly System.Text.RegularExpressions.Regex ManifestVer = new System.Text.RegularExpressions.Regex(
-            @"\{\s*id\s*=\s*1\s*,\s*description\s*=\s*""Nioh 3 Skill Mod (\S+?)""");
+            @"\{\s*id\s*=\s*1\s*,\s*description\s*=\s*""" + System.Text.RegularExpressions.Regex.Escape(ForgeNames.SkillMod.Shown) + @" (\S+?)""");
         static readonly System.Text.RegularExpressions.Regex FileVerRx = new System.Text.RegularExpressions.Regex(@"^(dv\d+\.\d+)\.\d+$");
         static readonly System.Text.RegularExpressions.Regex VersionedName = new System.Text.RegularExpressions.Regex(
-            @"^SkillMod_v(\d+(?:\.\d+)*)\.yaml$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            "^" + System.Text.RegularExpressions.Regex.Escape(Base) + @"_v(\d+(?:\.\d+)*)\.yaml$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         static readonly System.Text.RegularExpressions.Regex SafeVer = new System.Text.RegularExpressions.Regex(@"^d?v\d+(?:\.\d+)*$");
 
         public static string PackVersion(string skillDir) {
@@ -49,11 +50,11 @@ namespace Shrine {
 
         public static string ActiveSettingsYaml(string skillDir) {
             string pv = PackVersion(skillDir);
-            if (pv != null) return Path.Combine(skillDir, "SkillMod_" + pv + ".yaml");
+            if (pv != null) return Path.Combine(skillDir, Base + "_" + pv + ".yaml");
             string best = null; int[] bestVer = null;
             try {
                 if (Directory.Exists(skillDir)) {
-                    foreach (string f in ForgePath.Files(skillDir, "SkillMod_*.yaml")) {
+                    foreach (string f in ForgePath.Files(skillDir, Base + "_*.yaml")) {
                         var m = VersionedName.Match(Path.GetFileName(f));
                         if (!m.Success) continue;
                         int[] v = VerParts(m.Groups[1].Value);
@@ -61,14 +62,14 @@ namespace Shrine {
                     }
                 }
             } catch { }
-            return best ?? Path.Combine(skillDir, "SkillMod.yaml");
+            return best ?? Path.Combine(skillDir, SettingsFile);
         }
 
         // An inactive Skill Mod settings file (SkillMod.yaml / SkillMod_*.yaml that the mod won't read now).
         public static bool IsStaleSettingsFile(string path, string activePath) {
             string fn = Path.GetFileName(path);
-            bool settingsName = fn.Equals("SkillMod.yaml", StringComparison.OrdinalIgnoreCase)
-                || (fn.StartsWith("SkillMod_", StringComparison.OrdinalIgnoreCase) && fn.EndsWith(".yaml", StringComparison.OrdinalIgnoreCase));
+            bool settingsName = fn.Equals(SettingsFile, StringComparison.OrdinalIgnoreCase)
+                || (fn.StartsWith(Base + "_", StringComparison.OrdinalIgnoreCase) && fn.EndsWith(".yaml", StringComparison.OrdinalIgnoreCase));
             return settingsName && !Path.GetFullPath(path).Equals(Path.GetFullPath(activePath), StringComparison.OrdinalIgnoreCase);
         }
     }
@@ -227,7 +228,7 @@ namespace Shrine {
         static bool IsLayout2(string root) {
             return File.Exists(EngineLayout.At(root, Library.EngineAsi))
                 || File.Exists(EngineLayout.At(root, Library.EngineAsi + Library.Parked))
-                || Directory.Exists(EngineLayout.At(root, "Performance", "EngineFix"));
+                || Directory.Exists(EngineLayout.At(root, ForgeNames.Main.Dir));
         }
 
         public string ResolveModuleIni(string baseName) { return OwnIni(Root, baseName + ".ini"); }
@@ -248,10 +249,10 @@ namespace Shrine {
         }
 
         // The mod menu listens for the reload signal beside its own ini; the other modules re-read theirs, or read it at start only.
-        const string ReloadOwner = "Menu";
+        static readonly string ReloadOwner = ForgeNames.Menu.Name;
 
         // The pages of the mod menu and its overlay have a heading of their own, after Engine Fix's. Their ids stay as they were.
-        public const string MenuHeading = "Mod Menu";
+        public static readonly string MenuHeading = ForgeNames.Menu.Shown;
         static readonly string[] MenuGroups = { "Overlay", "Menu" };
 
         // "Nioh3EngineFix\nPatches\nRC" -> the ini of the module that owns the key now (catalog.json: "owner" of a row, "ownerIniOnly").
@@ -316,18 +317,23 @@ namespace Shrine {
             };
 
             string json = LoadCatalogJson();
-            string efIni = ResolveModuleIni("Nioh3EngineFix");
+            string efIni = ResolveModuleIni(ForgeNames.Main.Stem);
             string efDisplay = RelPath(efIni);
 
             if (!string.IsNullOrEmpty(json)) {
                 var ser = new JavaScriptSerializer { MaxJsonLength = 8 * 1024 * 1024 };
                 var rootObj = ser.DeserializeObject(json) as Dictionary<string, object>;
                 if (rootObj != null) {
-                    LoadCatalogMod(rootObj, "Nioh3EngineFix", "Engine Fix", efIni, efDisplay, true, readVal);
+                    LoadCatalogMod(rootObj, ForgeNames.Main.Stem, ForgeNames.Main.Shown, efIni, efDisplay, true, readVal);
                     foreach (var page in SettingsCatalog.Mods.SelectMany(m => m.Rows("pages"))) AddPage(page, readVal);
-                    // Boss Rush: the settings of One boss
-                    string brIni = ResolveModuleIni("Nioh3BossRush");
-                    LoadCatalogMod(rootObj, "Nioh3BossRush", "Boss Rush", brIni, RelPath(brIni), false, readVal);
+                    foreach (var mod in SettingsCatalog.Mods) {  // other mods whose pages are made from their own settings/groups rows in the catalog
+                        if (mod.Stem.Equals(ForgeNames.Main.Stem, StringComparison.OrdinalIgnoreCase) || mod.Stem.Equals(ForgeNames.Menu.Stem, StringComparison.OrdinalIgnoreCase)) continue;
+                        if (!mod.Has("settings") || !mod.Has("groups")) continue;
+                        var info = ModCatalog.ShippedByStem(mod.Stem);
+                        string shown = info != null && !string.IsNullOrEmpty(info.DisplayName) ? info.DisplayName : FriendlyThirdPartyModName(mod.Stem);
+                        string ini = ResolveModuleIni(mod.Stem);
+                        LoadCatalogMod(rootObj, mod.Stem, shown, ini, RelPath(ini), false, readVal);
+                    }
                 }
             }
             LoadManifestCategories(readVal);
@@ -485,7 +491,7 @@ namespace Shrine {
 
                     string cleanLabel = string.IsNullOrEmpty(label) ? key : label;
                     if (!owned && cleanLabel.Equals("Enable at next launch", StringComparison.OrdinalIgnoreCase))
-                        cleanLabel = "Enable Engine Fix";
+                        cleanLabel = "Enable " + ForgeNames.Main.Shown;
                     string cleanHelp = CleanCatalogHelp(help);
                     if (isLive) cleanHelp = StripRestartHint(cleanHelp);
 
@@ -608,7 +614,7 @@ namespace Shrine {
         sealed class ComboRow { public SettingItem Item; public string Mod, Partner; }
         readonly List<ComboRow> comboRows = new List<ComboRow>();
         readonly Dictionary<string, string> manifestTitles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        public const string ComboPage = "Manifest:ModCombos";
+        public static readonly string ComboPage = "Manifest:" + ForgeNames.Combos.Name;
         void AddComboRows() {
             var page = Categories.FirstOrDefault(c => c.Id.Equals(ComboPage, StringComparison.OrdinalIgnoreCase));
             if (page == null) return;
@@ -669,6 +675,7 @@ namespace Shrine {
                     }
                 }
                 manifestTitles[modName] = !string.IsNullOrEmpty(displayName) ? displayName : !string.IsNullOrEmpty(tabName) ? tabName : modName;
+                rows.RemoveAll(r => { string t; return r.TryGetValue("Type", out t) && t.Equals("page", StringComparison.OrdinalIgnoreCase); });  // where its pages stand in the menu: no setting
                 if (rows.Count == 0 && features.Count == 0) return null;
                 var known = ModCatalog.ShippedFind(modName);  // an older manifest of ours does not say it yet
                 string livePoll = PollText(pollMs >= 0 ? pollMs : known != null ? known.IniPollMs : 0);
@@ -772,11 +779,7 @@ namespace Shrine {
         // The pages of mods that describe no rows: what else is in the ini is shown there too. By the full path of the ini.
         readonly Dictionary<string, SettingCategory> featurePages = new Dictionary<string, SettingCategory>(StringComparer.OrdinalIgnoreCase);
 
-        static readonly HashSet<string> SkippedThirdPartyInis = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
-            "dinput8.ini", "winmm.ini", "version.ini", "dxgi.ini", "Nioh3Engine.ini",
-            "desktop.ini", "steam_emu.ini", "steam_appid.ini", "ReShadePreset.ini",
-            "DefaultPreset.ini", "global.ini", "manifest.ini"
-        };
+        static readonly HashSet<string> SkippedThirdPartyInis = ForgeNames.Set("notSettings");
 
         // section + "\n" + key of every row an earlier category (a manifest) already shows for this ini
         HashSet<string> KeysShownFor(string fullIni) {
@@ -805,14 +808,14 @@ namespace Shrine {
         void LoadThirdPartyCategories(HashSet<string> coveredInis) {
             var discovered = new List<SettingCategory>();
 
-            // 1. Nioh3Training.ini (dedicated Training mod with per-section categories). Audit M5: the Training-hosted
+            // 1. The mod whose ini has a page per section (rules.json "sections"). Audit M5: the Training-hosted
             // manifests (Style, DPS, Extra Weapons, AP, PlayerLog, Tokoyami) also point at this ini, so it is always
             // "covered"; show Training's own sections anyway and leave out only the keys a manifest row already shows.
-            string trainIni = ResolveModuleIni("Nioh3Training");
+            string trainIni = ResolveModuleIni(ForgeNames.Sections.Stem);
             try {
                 string trainFull = Path.GetFullPath(trainIni);
                 if (File.Exists(trainFull) && !AtomicIo.IsLink(trainFull)) {
-                    var trainCat = ParseGenericIniCategory(trainFull, "Training", "Training", "Nioh3Training", false);
+                    var trainCat = ParseGenericIniCategory(trainFull, ForgeNames.Sections.Shown, ForgeNames.Sections.Shown, ForgeNames.Sections.Stem, false);
                     if (trainCat != null && trainCat.Items.Count > 0) {
                         var shown = KeysShownFor(trainFull);
                         var bySec = new Dictionary<string, SettingCategory>(StringComparer.OrdinalIgnoreCase);
@@ -820,14 +823,14 @@ namespace Shrine {
                         foreach (var it in trainCat.Items) {
                             if (shown.Contains((it.Section ?? "") + "\n" + it.Key)) continue;
                             it.ApplyNote = "Applies on next launch";
-                            ApplyLiveNote("Nioh3Training", it);
+                            ApplyLiveNote(ForgeNames.Sections.Stem, it);
                             string sec = string.IsNullOrEmpty(it.Section) ? "General" : it.Section;
                             SettingCategory sc;
                             if (!bySec.TryGetValue(sec, out sc)) {
                                 sc = new SettingCategory {
-                                    Id = "Training:" + sec,
+                                    Id = ForgeNames.Sections.Name + ":" + sec,
                                     Name = HumanizeIdentifier(sec),
-                                    Group = "Training",
+                                    Group = ForgeNames.Sections.Shown,
                                     IniPath = trainFull,
                                     IniDisplay = trainCat.IniDisplay,
                                     NeedsEngineSignal = false
@@ -886,10 +889,8 @@ namespace Shrine {
 
                     string stem = Path.GetFileNameWithoutExtension(full);
                     string displayName = FriendlyThirdPartyModName(stem);
-                    bool isGfx = stem.Equals("ReShade", StringComparison.OrdinalIgnoreCase)
-                        || stem.Equals("OptiScaler", StringComparison.OrdinalIgnoreCase);
+                    bool isGfx = ForgeNames.Texts("graphicsInis").Contains(stem, StringComparer.OrdinalIgnoreCase);
                     var cat = ParseGenericIniCategory(full, isGfx ? "Graphics & Overlays" : "Installed Mods", displayName, stem, true);
-                    if (cat != null && stem.Equals("Nioh3FrameMeter", StringComparison.OrdinalIgnoreCase)) cat.Name = "Frame Meter";
                     if (cat != null) foreach (var it in cat.Items) ApplyLiveNote(stem, it);
                     if (cat != null) {
                         var shown = KeysShownFor(full);  // each setting once
@@ -998,16 +999,13 @@ namespace Shrine {
                 } catch { }
             };
 
-            addDir("Nioh 3 Skill Mod", EngineLayout.At(Root, "Nioh3SkillMod"));
+            addDir(ForgeNames.SkillMod.Shown, EngineLayout.At(Root, ForgeNames.SkillMod.Dir));
             try {
                 foreach (string f in ForgePath.Files(Root, "*.asi")) {
                     string stem = Path.GetFileNameWithoutExtension(f);
-                    if (string.IsNullOrEmpty(stem) || stem.StartsWith("Nioh3Engine", StringComparison.OrdinalIgnoreCase)
-                        || stem.Equals("Nioh3Training", StringComparison.OrdinalIgnoreCase)
-                        || stem.Equals("Nioh3BossRematch", StringComparison.OrdinalIgnoreCase)
-                        || stem.Equals("Nioh3CamKiProbe", StringComparison.OrdinalIgnoreCase)) continue;
-                    string disp = stem.Equals("Nioh3SkillMod", StringComparison.OrdinalIgnoreCase)
-                        ? "Nioh 3 Skill Mod" : FriendlyThirdPartyModName(stem);
+                    if (string.IsNullOrEmpty(stem) || stem.StartsWith("Nioh3Engine", StringComparison.OrdinalIgnoreCase) || ForgeNames.Texts("noChartFolders").Contains(stem, StringComparer.OrdinalIgnoreCase)) continue;
+                    string disp = ForgeNames.SkillMod.Is(stem)
+                        ? ForgeNames.SkillMod.Shown : FriendlyThirdPartyModName(stem);
                     addDir(disp, EngineLayout.At(Root, stem));
                 }
             } catch { }
@@ -1040,7 +1038,7 @@ namespace Shrine {
                         if (coveredYamls.Contains(full) || AtomicIo.IsLink(full)) continue;
                         string fn = Path.GetFileName(full);
                         if (fn.IndexOf("default", StringComparison.OrdinalIgnoreCase) >= 0) continue;
-                        if (modName == "Nioh 3 Skill Mod" && SkillModFiles.IsStaleSettingsFile(full, SkillModFiles.ActiveSettingsYaml(dir))) continue;
+                        if (modName == ForgeNames.SkillMod.Shown && SkillModFiles.IsStaleSettingsFile(full, SkillModFiles.ActiveSettingsYaml(dir))) continue;
                         var cat = ParseGenericYamlCategory(full, modName, HumanizeYamlTabName(fn), modCats.Count > 0);
                         if (cat != null && cat.Items.Count > 0) {
                             coveredYamls.Add(full);
@@ -1246,13 +1244,13 @@ namespace Shrine {
             } catch { }
         }
 
+        static readonly Dictionary<string, string> ShownNames = ForgeNames.Map("shownNames");
         static string FriendlyThirdPartyModName(string stem) {
             if (string.IsNullOrEmpty(stem)) return "Mod";
-            if (stem.Equals("cancel", StringComparison.OrdinalIgnoreCase)) return "Cancel Mod";
-            if (stem.Equals("nioh3fps", StringComparison.OrdinalIgnoreCase)) return "Nioh3fps";
-            if (stem.Equals("OptiScaler", StringComparison.OrdinalIgnoreCase)) return "OptiScaler";
-            if (stem.Equals("ReShade", StringComparison.OrdinalIgnoreCase)) return "ReShade";
-            return HumanizeIdentifier(stem);
+            var own = ModCatalog.ShippedByStem(stem);
+            if (own != null && !string.IsNullOrEmpty(own.DisplayName)) return own.DisplayName;
+            string shown;
+            return ShownNames.TryGetValue(stem, out shown) ? shown : HumanizeIdentifier(stem);
         }
 
         static string HumanizeIdentifier(string raw) {
@@ -1601,10 +1599,10 @@ namespace Shrine {
         }
 
         SettingCategory ParseSkillModYamlCategory() {
-            string dir = EngineLayout.At(Root, "Nioh3SkillMod");
+            string dir = EngineLayout.At(Root, ForgeNames.SkillMod.Dir);
             if (!Directory.Exists(dir) || AtomicIo.IsLink(dir)) return null;
             string userYaml = SkillModFiles.ActiveSettingsYaml(dir);
-            string defYaml = Path.Combine(dir, "SkillMod.default.yaml");
+            string defYaml = Path.Combine(dir, SkillModFiles.DefaultsFile);
             string activeYaml = File.Exists(userYaml) ? userYaml : (File.Exists(defYaml) ? defYaml : null);
             if (string.IsNullOrEmpty(activeYaml) || AtomicIo.IsLink(activeYaml)) return null;
             var fi = new FileInfo(activeYaml);
@@ -1624,8 +1622,8 @@ namespace Shrine {
             string targetDisplay = RelPath(userYaml);
             var firstValues = IniDefaultsCache.Load(Root);
             var cat = new SettingCategory {
-                Id = "SkillMod:SkillMod.yaml",
-                Name = "Nioh 3 Skill Mod",
+                Id = SkillModFiles.PageId,
+                Name = ForgeNames.SkillMod.Shown,
                 Group = "Installed Mods",
                 IniPath = userYaml,
                 IniDisplay = File.Exists(userYaml) ? targetDisplay : (targetDisplay + " (from default)"),
@@ -1691,8 +1689,8 @@ namespace Shrine {
                 }
 
                 var item = new SettingItem {
-                    Id = "SkillMod:" + fullPath,
-                    Source = "Nioh3SkillMod",
+                    Id = SkillModFiles.Base + ":" + fullPath,
+                    Source = ForgeNames.SkillMod.Name,
                     IniPath = userYaml,
                     IniDisplay = targetDisplay,
                     Section = sectionLabel,

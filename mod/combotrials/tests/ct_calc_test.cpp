@@ -290,6 +290,7 @@ static void Settings(const char* dir) {
     for (size_t at = 0; (at = m.find("[Row]\n", at)) != m.npos; ++at) {
         const std::string row = m.substr(at, m.find("\n\n", at) - at) + "\n";
         auto get = [&](const char* k) { const size_t i = row.find(std::string("\n") + k + "="); return i == row.npos ? std::string() : row.substr(i + strlen(k) + 2, row.find('\n', i + 1) - i - strlen(k) - 2); };
+        if (get("Type") == "page") continue;  // how its page is called: no setting
         ++rows;
         bool found = false;
         for (const CtSpec& s : k_ct_spec) if (get("Key") == s.key) { found = true; CHECK(atoi(get("Default").c_str()) == s.def); if (get("Type") == "slider") CHECK(atoi(get("Min").c_str()) == s.lo && atoi(get("Max").c_str()) == s.hi); }

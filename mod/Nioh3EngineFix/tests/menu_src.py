@@ -43,7 +43,19 @@ def all_rows():
     Tests compare what a mod shows with it (tests/menu_places.h); it is made here, so no test includes another mod's files."""
     gen = _load("generate_catalog", REPO / "mod/settings/generate_catalog.py")
     out = HERE.parent / "build" / "menutest-catalog" / "all_rows_gen.h"
-    text = gen.render_owner("every owner", gen.CATALOG["Nioh3EngineFix"]["settings"], (REPO / "mod/settings/model.h").as_posix(), "allrows")
+    data = gen.CATALOG["Nioh3EngineFix"]
+    own = {(r["section"], r["key"]) for r in gen.engine_fix_rows()}
+    owners = ["EngineFix" if (r["section"], r["key"]) in own else r.get("owner", "") for r in data["settings"]]
+    text = gen.render_owner("every owner", data["settings"], (REPO / "mod/settings/model.h").as_posix(), "allrows")
+    extra = [
+        "namespace allrows {",
+        "const char* const kOwners[] = {" + ", ".join(gen.quoted(o) for o in owners) + "};",
+        "const char* const kGroups[] = {" + ", ".join(gen.quoted(s) for s in data["groups"]) + "};",
+        "constexpr int kGroupN = (int)(sizeof(kGroups) / sizeof(kGroups[0]));",
+        "}  // namespace allrows",
+        "",
+    ]
+    text = text + "\n".join(extra)
     if not out.is_file() or out.read_text(encoding="utf-8") != text:
         out.parent.mkdir(parents=True, exist_ok=True)
         tmp = out.with_suffix(f".{os.getpid()}")  # tests run side by side

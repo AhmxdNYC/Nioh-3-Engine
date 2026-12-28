@@ -39,6 +39,7 @@ inline std::string SaveText(const Settings& s) {
     t += "difficulty="; t += DiffKey(s.difficulty); t += "\n";
     t += "arena_boss="; t += s.arenaBoss; t += "\n";
     t += "mods="; t += ModsText(s.mods); t += "\n";
+    t += "mods_rules="; t += std::to_string(kModsRules); t += "\n";
     t += "mode="; t += ModeKey(s.mode); t += "\n";
     if (s.oldWeather >= 0) { t += "random_weather="; t += s.oldWeather ? "1" : "0"; t += "\n"; }  // not carried over yet
     t += "picks="; t += s.picks ? "1" : "0"; t += "\n";
@@ -49,7 +50,7 @@ inline std::string SaveText(const Settings& s) {
 }
 // unknown keys and bad values keep the defaults; true when at least one key was read
 inline bool LoadText(const std::string& text, Settings& s) {
-    bool any = false;
+    bool any = false, mods = false; int rules = 0;
     for (const auto& line : rcore::Lines(text)) {
         const size_t eq = line.find('=');
         if (eq == std::string::npos) continue;
@@ -73,7 +74,9 @@ inline bool LoadText(const std::string& text, Settings& s) {
         } else if (k == "mode") {
             s.mode = ModeParse(v, s.mode); any = true;
         } else if (k == "mods") {
-            s.mods = ModsParse(v, s.mods); any = true;
+            s.mods = ModsParse(v, s.mods); any = mods = true;
+        } else if (k == "mods_rules") {
+            rules = std::atoi(v.c_str());
         } else if (k == "random_weather") {
             if (v == "0" || v == "1") { s.oldWeather = v == "1"; any = true; }
         } else if (k == "picks") {
@@ -85,7 +88,7 @@ inline bool LoadText(const std::string& text, Settings& s) {
         }
     }
     if (s.difficulty != kDiffCustom) s.mods = DiffMods(s.difficulty);  // a preset always means its own values
-    else s.mods = ClampMods(s.mods);
+    else s.mods = ClampMods(mods && rules < kModsRules ? ModsFromOld(s.mods) : s.mods);
     return any;
 }
 

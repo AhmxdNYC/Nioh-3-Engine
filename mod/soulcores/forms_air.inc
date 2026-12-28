@@ -980,52 +980,18 @@ static void RememberKeptExtra(uint64_t seal, uint64_t chr, float dist) {
     if (KeptExtra(seal, chr, &ignored)) return;
     for (int i = 0; i < 4; ++i) if (!g_keptChr[i]) { g_keptChr[i] = chr; g_keptDist[i] = dist; return; }
 }
-// human #122288: crouch cancel at the soul core transformation start. [Spirit] FormCrouchCancel = window in ms (default 200 per human #122339, 0 = off).
-// An L3 (crouch) press within the window after the soul-core press (PickPoll: d-pad LEFT/DOWN edge or the game's accept) cancels the
-// transformation of that press, for every core (no id list):
-//  1. FormBlockPad lets L3 + the left stick through during the window (g_fccPassUntil), so the game's own crouch reaches it and cuts the
-//     seal throw where the game allows it (vanilla quick-crouch cancel). x8 RunThrow and the start fade-out are stopped at once.
-//  2. FormHide4Tick: a pending begin is dropped; a form already up ends through the normal end path (reason "crouch-cancel":
-//     Fh4Restore = player visible, pad released) - no fade, no ghost exit. A seal the press still spawned (bound or later, up to the
-//     cold-spawn limit) is despawned through SealQueueDespawn and begins no form.
-//  3. Core count guard ([Spirit] FormCrouchCancelKeepCore=1). human #122360: the first guard read the equipped-core records (inv+10+i*F0)
-//     and could not see the count. Now it uses the table Training's infinite soul cores puts back live (pc #57367, live 11-20 01:55):
-//     records inv+0x1E0AD0 + i*0xE8 (i < 1200, u16 id == u16 base id at +0/+2, u32 count at +4). The press snapshots id + count of every
-//     record; from the cancel until 3 s after it, a record with the same id whose count is exactly one below its press value gets the
-//     press value written back (absolute value: idempotent with Training's own put-back). No id list: works for every core.
-std::atomic<int> g_fccKeepCore{1};
-std::atomic<bool> g_fccEndReq{false};
-constexpr uint64_t kFccInvArr = 0x1E0AD0, kFccInvStride = 0xE8;
-constexpr int kFccInvN = 1200;
-struct FccInv { bool ok = false; int have = 0; uint16_t id[kFccInvN] = {}; uint32_t n[kFccInvN] = {}; bool done[kFccInvN] = {}; };
-struct FccState {
-    double pressT = -100, cancelT = -100, watchUntil = -100, suppressUntil = -100;
-    int dir = 0; uint32_t core = 0; bool transform = false, decided = false;
-    int putBack = 0, other = 0;  // core guard counts of the current cancel
-};
-FccState g_fcc;  // game thread only (PickPoll / FormHide4Tick)
-FccInv g_fccInv;
-bool FccReadInvRec(uint64_t inv, int i, uint16_t& id, uint32_t& n) {
+// The game's item count table (pc #57367, live 11-20 01:55; the one Training's infinite soul cores uses): records inv+0x1E0AD0 + i*0xE8
+// (i < 1200, u16 id == u16 base id at +0/+2, u32 count at +4). Read only here.
+constexpr uint64_t kScInvArr = 0x1E0AD0, kScInvStride = 0xE8;
+constexpr int kScInvN = 1200;
+bool ScReadInvRec(uint64_t inv, int i, uint16_t& id, uint32_t& n) {
     uint8_t h[8];
-    if (!Copy(h, inv + kFccInvArr + uint64_t(i) * kFccInvStride, sizeof h)) return false;
+    if (!Copy(h, inv + kScInvArr + uint64_t(i) * kScInvStride, sizeof h)) return false;
     uint16_t base = 0; memcpy(&id, h, 2); memcpy(&base, h + 2, 2); memcpy(&n, h + 4, 4);
     if (!id || id != base || n > 999) id = 0;
     return true;
 }
-bool FccSnapInv() {
-    FccInv& v = g_fccInv; v.ok = false; v.have = 0;
-    if (!gamerva::g_known && !IsDlc2()) return false;  // structure offsets verified for v2.02 + DLC2
-    const uint64_t inv = InvBase();
-    if (!inv) return false;
-    for (int i = 0; i < kFccInvN; ++i) {
-        v.done[i] = false;
-        if (!FccReadInvRec(inv, i, v.id[i], v.n[i])) { v.id[i] = 0; continue; }
-        if (v.id[i]) ++v.have;
-    }
-    v.ok = v.have > 0;
-    return v.ok;
-}
-// TASK #140431 (human #140428): survey equip check. Reads the same count table as the core count guard and reports how many records
+// TASK #140431 (human #140428): survey equip check. Reads the item count table and reports how many records
 // carry this item id (u16) and their count, plus the total live records, so the survey can tell an empty / unusable slot before it
 // presses use. No id list. Returns -1 when the table is unreadable.
 static int SurveyCoreRecordImpl(unsigned item, uint32_t* count, int* total) {
@@ -1035,97 +1001,14 @@ static int SurveyCoreRecordImpl(unsigned item, uint32_t* count, int* total) {
     const uint64_t inv = InvBase();
     if (!inv) return -1;
     int match = 0, have = 0;
-    for (int i = 0; i < kFccInvN; ++i) {
+    for (int i = 0; i < kScInvN; ++i) {
         uint16_t id = 0; uint32_t c = 0;
-        if (!FccReadInvRec(inv, i, id, c) || !id) continue;
+        if (!ScReadInvRec(inv, i, id, c) || !id) continue;
         ++have;
         if (id == (uint16_t)item) { ++match; if (count) *count += c; }
     }
     if (total) *total = have;
     return match;
-}
-void FccPress(double now, int dir) {
-    const int ms = g_fccMs.load();
-    g_fcc.pressT = now; g_fcc.dir = dir; g_fcc.core = g_pickCore.load(); g_fcc.decided = false;
-    g_fccEndReq.store(false);
-    g_fcc.watchUntil = -100;      // a new press closes the old count guard (its own use must stay spent)
-    if (g_fcc.suppressUntil > now) Log("FormCrouchCancel: new press ends the despawn window of the cancelled press t=%.3f", now);
-    g_fcc.suppressUntil = -100;
-    g_fcc.transform = ms > 0 && ScOn() && g_fhMode.load() == 4;
-    if (!g_fcc.transform) { g_fccPassUntil.store(0); return; }
-    g_fccPassUntil.store(GetTickCount64() + (ULONGLONG)ms);
-    const bool eat = FbEnsureHooked();  // human #122339: L3 in the window cancels only, never crouches
-    if (eat) g_fccEatUntil.store(GetTickCount64() + (ULONGLONG)ms);
-    const bool snap = g_fccKeepCore.load() && FccSnapInv();
-    Log("FormCrouchCancel: press dir=%c core=%X t=%.3f window=%d ms (stick free, L3 eaten until %.3f) guard=%s (%d inventory records)",
-        dir == 1 ? 'L' : 'D', g_fcc.core, now, ms, now + ms / 1000.0, !g_fccKeepCore.load() ? "off" : snap ? "snapshot" : "unreadable", g_fccInv.have);
-}
-void FccShowPlayer(uint64_t player, double now);
-void FccPadTick(WORD bt, double now) {
-    static bool l3Was = false;
-    const bool l3 = (bt & 0x0040) != 0, rise = l3 && !l3Was;
-    l3Was = l3;
-    if (!rise || g_fcc.pressT < 0) return;
-    const double d = now - g_fcc.pressT;
-    if (d < 0 || d > 3.0) return;  // no soul-core press in the last 3 s: an ordinary crouch, not logged
-    const int ms = g_fccMs.load(), dms = (int)(d * 1000.0 + 0.5);
-    const char* why = ms <= 0 ? "FormCrouchCancel=0 (off)" : g_fcc.decided ? "this press was already decided"
-                    : !g_fcc.transform ? "not a transformation press (forms OFF, core set to game summon or FormHide != 4)"
-                    : dms > ms ? "late (outside the window)" : nullptr;
-    if (why) {
-        Log("FormCrouchCancel: L3 t=%.3f press t=%.3f delta=%d ms window=%d ms -> ignored: %s", now, g_fcc.pressT, dms, ms, why);
-        if (ms > 0 && g_fcc.transform) g_fcc.decided = true;
-        return;
-    }
-    g_fcc.decided = true; g_fcc.cancelT = now; g_fcc.putBack = g_fcc.other = 0;
-    g_fcc.suppressUntil = g_fcc.pressT + 8.5;  // a cold-loaded core spawns up to ~5.5 s late (KnownTransformWaitUntil: press + 8 s)
-    g_fcc.watchUntil = now + 3.0;
-    g_fccPassUntil.store(GetTickCount64() + 300);  // left stick stays free a moment; the held L3 stays eaten until released (#122339)
-    g_fccEndReq.store(true);
-    if (g_rtT0.exchange(-100) > -50) Log("FormCrouchCancel: x8 RunThrow closed t=%.3f", now);
-    g_runFadeAt.store(0);
-    const bool fading = g_plOutT0.load() > 0 && now >= g_plOutT0.load();
-    g_plOutT0.store(0);
-    Log("FormCrouchCancel: L3 t=%.3f press t=%.3f delta=%d ms window=%d ms -> CANCELLED (form %s, start fade %s) core=%X, L3 eaten from the game %ld (no crouch)",
-        now, g_fcc.pressT, dms, ms, g_fh4.owner ? "up: ends now" : "not begun: begin dropped", fading ? "undone" : "not started", g_fcc.core, g_fccEaten.load());
-    if (fading) FccShowPlayer(g_plOutChr.load(), now);
-}
-// The start fade-out (PlayerFadeOut) may already have lowered the player's root multipliers before FormHide took over: put back the
-// values it saved at its first frame, only where the current value is lower (the game rewrites +3A8 itself on the next update anyway).
-void FccShowPlayer(uint64_t player, double now) {
-    uint64_t root = 0; float k8 = 0, k6 = 0; bool ok = true;
-    if (!player || player != FkPlayer() || !Rd(player + 0x20, root) || !root) ok = false;
-    else {
-        if (Rd(root + 0x3A8, k8) && std::isfinite(k8) && g_plOutK8 > 0 && k8 < g_plOutK8) ok &= WrBytes(root + 0x3A8, &g_plOutK8, 4);
-        if (Rd(root + 0x248, k6) && std::isfinite(k6) && g_plOutK6 > 0 && k6 < g_plOutK6) ok &= WrBytes(root + 0x248, &g_plOutK6, 4);
-    }
-    Log("FormCrouchCancel: start fade undone k8 %.3f -> %.3f k6 %.3f -> %.3f ok=%d t=%.3f", k8, g_plOutK8, k6, g_plOutK6, ok, now);
-}
-// Core count guard poll (game thread, every FormHide4Tick).
-void FccCoreTick(double now) {
-    if (g_fcc.watchUntil < 0) return;
-    const bool last = now >= g_fcc.watchUntil;
-    const uint64_t inv = g_fccKeepCore.load() && g_fccInv.ok ? InvBase() : 0;
-    for (int i = 0; i < kFccInvN && inv; ++i) {
-        if (!g_fccInv.id[i] || g_fccInv.done[i]) continue;
-        uint16_t id = 0; uint32_t n = 0;
-        if (!FccReadInvRec(inv, i, id, n) || n == g_fccInv.n[i]) continue;
-        g_fccInv.done[i] = true;
-        if (id == g_fccInv.id[i] && n + 1 == g_fccInv.n[i]) {
-            const bool ok = WrBytes(inv + kFccInvArr + uint64_t(i) * kFccInvStride + 4, &g_fccInv.n[i], 4);
-            uint32_t back = 0; Rd(inv + kFccInvArr + uint64_t(i) * kFccInvStride + 4, back);
-            ++g_fcc.putBack;
-            Log("FormCrouchCancel: item %X slot %d count %u -> %u after the cancel: put back ok=%d (now %u) t=%.3f",
-                id, i, g_fccInv.n[i], n, ok && back == g_fccInv.n[i], back, now);
-        } else {
-            ++g_fcc.other;
-            Log("FormCrouchCancel: item %X slot %d changed id %X count %u -> %u (not a drop by 1) - not touched t=%.3f", g_fccInv.id[i], i, id, g_fccInv.n[i], n, now);
-        }
-    }
-    if (!last) return;
-    Log("FormCrouchCancel: core guard done %.1f s after the cancel: %d put back, %d other changes%s t=%.3f", now - g_fcc.cancelT, g_fcc.putBack, g_fcc.other,
-        !g_fccKeepCore.load() ? " (FormCrouchCancelKeepCore=0)" : g_fccInv.ok ? "" : " (no press snapshot)", now);
-    g_fcc.watchUntil = -100;
 }
 // Fh4NoSealReason helpers (split #163508)
 static __forceinline void Fh4ColdWaitLog(const double coldUntil, const double normalNoSpawnAt) {
