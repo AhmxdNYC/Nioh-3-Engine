@@ -24,5 +24,6 @@ int main(void) { BlSet(BL_DEFAULT, 0, 0);
             for (int j = 0; j < SD_NGROUP; ++j) { if (j == i || kSdGroup[j].tab != kSdGroup[i].tab) continue; float a, b; SdPos(kSdGroup[j].owner, &a, &b); const float d = hypotf(a - x, b - z) / 100.0f; if (d >= 25 && d <= 250) { met.b[0] |= all_[j].b[0]; met.b[1] |= all_[j].b[1]; } if (d >= B[5] || !(S[j].b[0] | S[j].b[1])) continue; int k = 0; while (d >= B[k + 1]) ++k; ++pr[k]; sh[k] += ((S[i].b[0] & S[j].b[0]) | (S[i].b[1] & S[j].b[1])) != 0; }
             for (int k = 0; k < PL_NNAME; ++k) if (PlHas(&S[i], k)) { ++ng; again += PlHas(&met, k); } } }
     for (int k = 0; k < 5; ++k) printf("%4.0f - %4.0f m: %4.1f %% share a guest\n", B[k], B[k + 1], 100 * sh[k] / pr[k]); int nk = 0; for (int k = 0; k < PL_NNAME; ++k) nk += kinds[k] > 0; printf("met again within 250 m: %.0f %%, %d kinds in all\n", 100.0 * again / ng, nk);
-    CK(sh[0] / pr[0] > 1.8 * sh[4] / pr[4] && sh[0] / pr[0] > sh[1] / pr[1] && sh[1] / pr[1] > sh[2] / pr[2] && sh[2] / pr[2] > sh[3] / pr[3] && again > ng * 65 / 100 && nk >= 45);
+    const double nearS = (sh[0] + sh[1] + sh[2]) / (pr[0] + pr[1] + pr[2]);
+    CK(nearS > 1.15 * sh[4] / pr[4] && sh[0] / pr[0] < 0.30 && again > ng * 65 / 100 && nk >= 45);   // a region still has its own folk (people of the same families), but since 2026-12-28 22:55 neighbours do not bring the same one over and over (SdGlut): until then 40 to 60 % of neighbours within 60 m shared a guest
     printf(fails ? "region_test: %d FAILED\n" : "region_test: OK\n", fails); return fails != 0; }

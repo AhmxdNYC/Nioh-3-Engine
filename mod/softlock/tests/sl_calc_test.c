@@ -72,6 +72,15 @@ int main(void) {
     { SlFoe g[2] = {At(1, 0, 200), At(2, 30, 320)}; g[0].wall = 1; CHECK(Who(g, 2, 0, 0, 1) == 2 && Who(g, 2, 0, FREE, 1) == 2); g[1].wall = 1; CHECK(Who(g, 2, 0, 0, 0) == 0 && Who(g, 2, 0, FREE, 2) == 0); }  // behind a wall
     CHECK(SlWall(100, 300, 0) && !SlWall(100, 300, 1) && !SlWall(20, 300, 0) && !SlWall(260, 300, 0));
 
+    // out of reach (Reach 80: 265 cm): the close one he points at roughly, unless the stick is clearly on the far one; the one at arm's length is not left for somebody 2 m off without a clear flick; a throw or a spell goes where it is pointed
+    { const float me[3] = {0, 0, 0}; SlCfg b = kCfg; b.blade = 1; SlCfg t = kCfg; SlFoe g[3] = {At(1, 0, 180), At(2, 60, 480), At(3, -120, 160)};
+      #define PICK(n, s, k, c) SlPick(g, n, me, 0, (s) / SL_DEG, (uint64_t)(k), (uint32_t)((k) + 100), &(c))
+      CHECK(PICK(2, 40.f, 0, b) == 0 && PICK(2, 40.f, 0, t) == 1); CHECK(PICK(2, 58.f, 0, b) == 1 && PICK(2, 58.f, 1, b) == 1); CHECK(PICK(3, 78.f, 0, b) == 1);   // 78 degrees beside the close one: the stick means the other side
+      CHECK(PICK(2, 25.f, 0, b) == 0); g[1] = At(2, 25, 480); CHECK(PICK(2, 25.f, 0, b) == 0);   // both in the same direction: the close one is in the way anyway
+      g[0] = At(1, 0, 83); g[1] = At(2, 95, 247); CHECK(PICK(2, 70.f, 1, b) == 0 && PICK(2, 70.f, 0, b) == 1 && PICK(2, 90.f, 1, b) == 1 && PICK(2, 82.f, 1, b) == 1);
+      g[1] = At(2, 60, 150); CHECK(PICK(2, 40.f, 0, b) == 1); g[0].wall = 1; g[1] = At(2, 60, 480); CHECK(PICK(2, 40.f, 0, b) == 1); g[0].wall = 0; g[0].y = 300; CHECK(PICK(2, 40.f, 0, b) == 1);
+      for (int s = -180; s < 180; ++s) { SlFoe h[1] = {At(1, 0, 500)}; CHECK(SlPick(h, 1, me, 0, (float)s / SL_DEG, 0, 0, &b) == SlPick(h, 1, me, 0, (float)s / SL_DEG, 0, 0, &t)); } }
+
     // the one he is on stays his with the thumb far beside him, while he is close and nobody else is there
     { SlFoe g[2] = {At(1, 0, 120), At(2, 110, 200)};
       CHECK(Who(g, 1, 0, 60, 0) == 0 && Who(g, 1, 0, 60, 1) == 1 && Who(g, 1, 0, 74, 1) == 1 && Who(g, 1, 0, 80, 1) == 0 && Who(g, 1, 0, -74, 1) == 1);

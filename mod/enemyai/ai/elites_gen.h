@@ -5,7 +5,7 @@ typedef struct { uint32_t chr; uint8_t field; char name[39]; } ElRow;
 typedef struct { int32_t cx, cz; uint8_t records, area; char stem[38]; } ElCamp;   /* area = ENEMYAREA records in the cluster (>= 2 = an enemy base) */
 typedef struct { int32_t cx, cz; uint8_t size, humans; } ElPocket;   /* host pockets for the group-size roll: >= 1 human, size >= 2, no story / base records */
 #define EL_N 35
-#define EL_NCAMP 870
+#define EL_NCAMP 872
 #define EL_CAMP2 756   // from here on: the DLC 2 map (EA), appended by mod/enemyai/tools/add_dlc2_camps.py
 static const ElRow kEl[EL_N] = {
     {189627, 1, "Aggrieved Warrior"},
@@ -919,6 +919,8 @@ static const ElCamp kElCamp[EL_NCAMP] = {
     {27957, 113224, 1, 0, "CH09_MAIN04_UNZEN_AREA01_ENEMY09"},
     {51946, 68284, 1, 0, "CH09_MAIN03_SHIMABARA_ENEMY_17"},
     {61136, 121898, 1, 0, "CH09_MAIN05_HARA_ENEMY017"},
+    {13381, 94123, 1, 0, "CH09_WORLD_FOREST_ROLLING_ROCK_03"},
+    {16648, 115355, 1, 0, "CH09_WORLD_FOREST_ROLLING_NOZUCHI_02"},
 };
 #define EL_BASETY 6
 /* per camp: the placement key64 of the base's own enemy types (most frequent first, 0 = end); only bases (area >= 2) have any */
@@ -1793,10 +1795,12 @@ static const uint32_t kElBaseTy[EL_NCAMP][EL_BASETY] = {
     {0, 0, 0, 0, 0, 0},
     {0, 0, 0, 0, 0, 0},
     {0, 0, 0, 0, 0, 0},
+    {0, 0, 0, 0, 0, 0},
+    {0, 0, 0, 0, 0, 0},
 };
 #define EL_POCKET_PAIRS 328   // from here on: pairs and single enemies (tools/add_uncovered_groups.py). They roll adds, never a human boss
-#define EL_NPOCKET 481
-static const ElPocket kElPocket[481] = {
+#define EL_NPOCKET 482
+static const ElPocket kElPocket[482] = {
     {193531, 249111, 6, 4},
     {195106, 254741, 8, 6},
     {151211, 248914, 3, 2},
@@ -2278,6 +2282,7 @@ static const ElPocket kElPocket[481] = {
     {290056, 130454, 2, 0},
     {302374, 234741, 1, 0},
     {347605, 207106, 1, 0},
+    {169980, 1397000, 1, 0},
 };
 
 /* camp, map (CurWorld), placements of an enemy base there: tools/add_uncovered_groups.py */

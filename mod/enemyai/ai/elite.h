@@ -891,11 +891,14 @@ static void ElPlan(int owner, int human, int base, int live, int n, int max, flo
     r.brute = g_el_brute; r.sigPct = g_el_sig; r.anyPct = g_el_any; r.dlc = ElDlcOn(); r.shut = g_dlc_shut; r.wAmbush = g_el_ninjasq; r.wRitual = g_el_caster; r.sq3Pct = g_el_ninjasq3; r.latePct = base ? 0 : g_lw_pct;
     for (int i = 0; i < EL_NNINJA; ++i) { int nat = 0, rec = 0; for (int j = 0; j < r.np; ++j) nat |= pool[j] == kElNinja[i]; for (int j = 0; j < 6; ++j) rec |= g_el_nrecent[j] == kElNinja[i]; r.nw[i] = !ElTypeOk(kElNinja[i], 1) ? 0 : (rec ? 1 : 4) * (nat ? g_el_nnatw : 1); }
     SdRegion(ElRegionSeed(), CurWorld(), mx, mz, r.rw, r.here);   // who belongs to this stretch of land
+    // whom there are enough of here already: the game's own round about, and those who came to the groups near by (the last 24)
+    static struct { float x, z; int look; } seen[24]; static int ns; uint16_t ow[PL_NNAME], ad[PL_NNAME]; memset(ad, 0, sizeof ad); SdOwn(CurWorld(), mx, mz, ow); for (int i = 0; i < 24; ++i) if (seen[i].look && (seen[i].x - mx) * (seen[i].x - mx) + (seen[i].z - mz) * (seen[i].z - mz) < SD_GL_A * SD_GL_A && (seen[i].x != mx || seen[i].z != mz)) ad[seen[i].look - 1] += 10; SdGlut(ow, ad, r.glut);
     // a base always has its garrison, or it would be another camp after a rest; what garrisons bring counts, and the recipes of the open field make room for it
     // recipes and garrisons: at most RecipeMaxPct % of the added enemies (user 2026-12-26 13:35), and none of the last ones again (13:31, "No recipe twice")
     if (base) r.theme = g_rc_theme ? SdTheme(ElRegionSeed(), owner, CurWorld()) : 0; else if (!ElRcMay(3)) r.sigPct = 0;
     for (int i = 0; i < EL_NOLD; ++i) if (g_rc_old[i]) r.no[r.nno++] = g_rc_old[i];
     PlRun(&r, o);
+    for (int i = 0; i < o->n; ++i) { const int t = PlFind(o->a[i]); if (t >= 0 && !kPlType[t].human) { seen[ns % 24].x = mx; seen[ns % 24].z = mz; seen[ns++ % 24].look = PlLook(kPlType[t].name) + 1; } }
     for (int i = 0; i < o->n; ++i) if (ElIsNinja(o->a[i])) g_el_nrecent[g_el_nrecent_i++ % 6] = o->a[i];
     char who[160] = "", t[160]; int w = 0; for (int i = 0; i < g_el_nn && w < (int)sizeof who - 1; ++i) { const int k = PlFind(g_el_nat[i].key), nm = k >= 0 ? kPlType[k].name : -1; int c = 0, before = 0;
         for (int j = 0; j < g_el_nn; ++j) { const int q = PlFind(g_el_nat[j].key); if (j == i || (nm >= 0 && q >= 0 && kPlType[q].name == nm)) { c += g_el_nat[j].n; before |= j < i; } }

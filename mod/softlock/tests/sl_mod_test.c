@@ -98,6 +98,10 @@ int main(void) {
     Stick(FREE); Swing(STRONG); Steps(6); CHECK(g_sl.cid == 3 && Near(Yaw(), -90) && F(g_me.in, 0x18) == 6.2831853f);
     Stick(130); Swing(QUICK); Steps(6); CHECK(g_sl.cid == 4 && Near(Yaw(), 135));
     Stick(FREE); Swing(QUICK); Steps(2); Stick(-85); Steps(6); CHECK(g_sl.cid == 3 && Near(Yaw(), -90) && g_sl_say.bits & 1);
+    // a swing that finds nobody does not forget him: 54 degrees beside the stick he is his again; and what a swing did is known when it is over
+    Sleep(90); Stick(-90); Swing(QUICK); CHECK(g_sl.cid == 3); Stick(20 + 180); Make(&g_f[2], 4, 1, 135, 1500); Q(g_f[2].chr, 0xE0) = (uint64_t)g_f[3].chr + 0xE0; Wait(20); Stick(170); Swing(QUICK); CHECK(!g_sl.c && g_sl_mem); Stick(-144); Swing(QUICK); CHECK(g_sl.cid == 3);
+    Q(g_f[1].st, 0x58) = 90; g_sl_doneFull = 0; SlSwingOver(); CHECK(g_sl_done.hit == 1 && !g_sl_done.others); g_sl_doneFull = 0; Swing(QUICK); Q(g_f[0].st, 0x58) = 70; SlSwingOver(); CHECK(!g_sl_done.hit && g_sl_done.others == 1); g_sl_doneFull = 0; Swing(QUICK); SlSwingOver(); CHECK(!g_sl_done.hit && !g_sl_done.others); g_sl_doneFull = 0;
+    Make(&g_f[2], 4, 1, 135, 170); Q(g_f[2].chr, 0xE0) = (uint64_t)g_f[3].chr + 0xE0; Wait(20); Stick(-85); Swing(QUICK); CHECK(g_sl.cid == 3);
     // a part that follows by itself stays on him, whatever the stick does
     Key(0xFFFF, 0xFFFF, 0xFFFF); Stick(130); Swing(QUICK); Steps(6); CHECK(g_sl.cid == 3 && Near(Yaw(), -90)); Key(0, 0xFFFF, 0xFFFF);
     // nobody there, not an attack, a leap: the game's own

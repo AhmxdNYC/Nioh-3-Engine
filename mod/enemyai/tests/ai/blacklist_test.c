@@ -17,7 +17,7 @@ static int Run(uint32_t seed, int human, uint32_t nat, int* got, const uint32_t*
     r.n = 2; r.max = 3; r.brute = 1; r.sigPct = 35; r.anyPct = 50; r.dlc = 1; r.wAmbush = r.wRitual = 50; r.base = seed & 1; r.latePct = seed & 2 ? 100 : 0; for (int i = 0; i < EL_NNINJA; ++i) r.nw[i] = 1;
     PlOut o; PlRun(&r, &o); *got += o.n; for (int i = 0; i < o.n; ++i) for (int k = 0; k < nno; ++k) if (o.a[i] == no[k]) return -1; return o.n; }
 int main(void) {
-    char bad[64]; int was = 0, got = 0; for (uint32_t s = 1; s <= 4000; ++s) was += Run(s, 0, 158738, &got, kJail, 21) < 0; CK(was > 1000);   // without the list he comes all the time
+    char bad[64]; int was = 0, got = 0; for (uint32_t s = 1; s <= 4000; ++s) was += Run(s, 0, 986563, &got, kJail, 21) < 0; CK(was > 1000);   // without the list he comes all the time
     CK(BlSet(BL_DEFAULT, bad, sizeof bad) >= 14 && !bad[0]); for (int i = 0; i < 21; ++i) CK(AddBlocked(kJail[i]));
     for (int i = 0; i < PL_NTYPE; ++i) { int j = 0; for (int k = 0; k < 21; ++k) j |= kJail[k] == kPlType[i].key; const int gr = !strcmp(kPlName[kPlType[i].name], "Grudge Spirit"); CK(BlHas(kPlType[i].key) == (j || gr) && (!!strstr(kPlName[kPlType[i].name], "Jailer")) == j); }   // he, the Grudge Spirit and nobody else
     CK(AddBlocked(491486) && AddBlocked(466187) && AddBlocked(450193) && AddBlocked(541994) && !AddBlocked(929389));   // a Dweller's body that only grabs; the wind dragon of DLC 1; the Dweller himself stays

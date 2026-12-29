@@ -41,6 +41,8 @@ assert len(T) < 512, len(T)
 # no enemies by name. Not for whoever belongs to an enemy base (area id): KYOTEN is a hideout of friends and also the name of three Heian bases; MIKATA = friend, and Mikatagahara;
 # KYOTEN_VILLAGE_ENEMY is the occupied village itself (2026-12-28 20:18: its three camps were in no table, each was answered for itself and three armies stood in one village)
 SKIP = re.compile(r'SUNEKOSURI|CROW|NPC|COOP|NIGI|SORANAKI|SHOP|EVENT|TATSUJIN|DUEL|MASTER|CHIJIKO|KYOTEN(?!_VILLAGE_ENEMY)|MIKATA|DEAD|SUDAMA|NURIKABE|THUNDER_\d|ROLLING|BOSS(?!_ENEMY)|SHIROGARASU')
+# ... and who is an enemy all the same (2026-12-28, every placement of the game looked at): the Soranaki part of the last mission, the enemies of Mikatagahara, who stand round a Scampuss, who roll barrels and rocks, four gaki of the Bakumatsu map
+REAL = re.compile(r'^CH07_MAIN01_SORANAKI_|^S01_MAIN04_MIKATA_(JIGOKU_|KAPPA|ONRYO|WHITE_FIRE|STONE_ONI|UNIKYOU|MASATERU_ENEMY|MASANOBU_OTOMO)|SUNEKOSURI\d*_ENEMY|VILLAGE_SUNEKOSURI|ROLLING_(BARREL|ROCK|NOZUCHI)|GAKIEVENT')
 MAPS = [('CH09', 0xEA), ('CH08_WORLD', 0x35), ('CH06_WORLD', 0xE0), ('CH06_BAKU', 0xE0), ('CH03_WORLD', 0xB1), ('CH03_HEI', 0xB1), ('HEI', 0xB1), ('CH02_WORLD_HEIAN', 0xB1), ('CH02_WORLD', 0x96)]   # map numbers as in arena_zones_gen.h; 0 = a mission of its own
 TMAP = {}
 P = []
@@ -57,7 +59,7 @@ for x in sorted(os.listdir(A3)):
     q = []
     for i in range(n):
         r = 8 + 312 * i; pid, k = struct.unpack_from('<II', b, r); k = JO.get(pid, k); px, py, pz = struct.unpack_from('<3f', b, r + 0x40); w = b[r + 0x98:r + 0xA4]
-        if (SKIP.search(nm[i].upper()) and not struct.unpack_from('<H', b, r + 0x18)[0] and not nm[i].startswith('S01_MAIN04_MIKATA_ENEMY')) or not w[0] & 3 or w[4] == 0x20 or w[7] & 0x10 or HP.get(k, 99999) >= 8000 or (abs(px) < 1 and abs(pz) < 1): continue
+        if (SKIP.search(nm[i].upper()) and not (REAL.search(nm[i].upper()) and k not in deny) and not struct.unpack_from('<H', b, r + 0x18)[0] and not nm[i].startswith('S01_MAIN04_MIKATA_ENEMY')) or not w[0] & 3 or w[4] == 0x20 or w[7] & 0x10 or HP.get(k, 99999) >= 8000 or (abs(px) < 1 and abs(pz) < 1): continue
         q.append((pid, kind.get(k, 2), px, pz, bool(re.match(r'CH09|PARALLEL_?3\d\d', nm[i])), k))
     if not q: continue
     h = int(x[:8], 16)

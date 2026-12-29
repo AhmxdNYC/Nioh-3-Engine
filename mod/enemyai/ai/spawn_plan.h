@@ -6,21 +6,23 @@
 //          Escort    only mages / archers  bodyguards, no other caster
 //          Patrol    nothing missing       a small unit of one faction
 //          a camp whose soldiers are all weak gets one of the added soldiers as a captain (base HP 1900+)
-//   YOKAI  Alpha     small ones, no leader 1 heavy + more small ones
-//          Pack      slow or ranged ones   2-3 of the same quick yokai
-//          Guard     only ranged ones      1 heavy + more of their own
-//          Hex       nobody controls       1 that controls + more of their own
-//          Swarm     nothing missing, or the name limit is reached: more of what is there
-//          at most one new name per plan; 3 names per encounter, 4 in a base, the group's own counted
+//   YOKAI  Alpha     small ones, no leader 1 heavy + small ones of the family
+//          Pack      slow or ranged ones   2-3 quick yokai, each another one
+//          Guard     only ranged ones      1 heavy + others of the family
+//          Hex       nobody controls       1 that controls + others of the family
+//          Swarm     nobody new can come: more of what is there
 //   BRUTE  one extra big yokai (base HP 3000+) on top of a cheap fight (average base HP 2000 or less, 3 or more enemies); as the second big one only PL_BRUTE2 %
 //   LATE       in latePct % of the field events part of the event comes only when half of the fight is dead (late_wave.h), with the game's own wave entrance: the big one
 //              (brute, leader, big half of a signature group), or two more of the plan's kind on top; humans: the ninja squad, or two more soldiers of the faction
+//   VARIETY (user 2026-12-28 22:55: "way way too many gaki .. too many of the same enemy .. There's enough variety in the game .. it makes sense to have the same enemy spammed a bit if that's the theme but not as
+//          general adds"): before, 40 of 100 added yokai were of a kind the group had itself, and 45 of 100 events brought the same one twice. Now every place of an event is another kind, of the family, first whoever does
+//          what nobody there does yet; never one the group has already, and none that stands all over this stretch of land (PlReq.glut). What looks alike counts as one kind (PlLook: Gaki and Thorned Gaki). Two alike come only with
+//          a recipe that is about a swarm (PlSig.swarm), and with nobody else to be had. Soldiers of one name are different soldiers
 //   SIGNATURE  the known brutal combinations (Seance, Snare, ...): in sigPct % of the events of a group that has one half of it
 //          Kin       always possible       1-2 other small ones of their family
 //   FAMILY  (user 2026-12-24: "No adds should feel random and without intent or design ... players shouldn't be able to say 'oh a wasp, that means the add will be xyz'")
 //          a new yokai is of the family of somebody in the group (Water, Undead, Fire, Ice, Oni, Mountain, Parade, Vermin, Made: kPlFam), or the game itself puts the two together (kPlMate); both
-//          = twice as likely. The plan says WHAT the group needs, the family WHO of those belongs here. In PL_SECOND % of the events a second one of the family fills a place instead of one more of
-//          their own, one who does something nobody there does yet. Soldiers come from the group's own faction or from those who stand with it (kPlAlly); mages go with the old armies (3 of 5), alchemists
+//          = twice as likely. The plan says WHAT the group needs, the family WHO of those belongs here. Soldiers come from the group's own faction or from those who stand with it (kPlAlly); mages go with the old armies (3 of 5), alchemists
 //          with the rebels (4 of 5). Who of several fitting ones comes is a matter of the place (region.h, rw).
 // An enemy is chosen by NAME first, then one of his variants, so a soldier with 40 variants is not 40 times as likely. Half the time from the area, half the time from the whole game.
 // Pure logic: no game access, no statics, any thread. Data: spawn_seed_gen.h (tools/gen_spawn_seed.py). Tests: tests/ai/spawn_plan_test.c.
@@ -28,10 +30,10 @@
 #include "region.h"
 #define PL_MAXA 8
 #define PL_NATS 32
-#define PL_LIM 3
+#define PL_LIM 7          // kinds in an encounter, the group's own counted (3 until 2026-12-28: with two kinds there every further one had to be more of the same)
 #define PL_NOLD 16
 #define PL_NSIG 53        // recipes of the yokai (kPlSig); those of the humans are numbered after them (kPlBand)
-#define PL_LIM_BASE 4
+#define PL_LIM_BASE 9
 #define PL_BIG 3000       // base HP of a brute; a human soldier with that much (three odd Rebel keys) is nobody's plain soldier and never comes
 #define PL_GIANT 5000     // Doronyudo: together with a second big one it would be a very long fight
 #define PL_CHEAP 2000     // average base HP of a fight that gets one
@@ -39,7 +41,6 @@
 #define PL_DLCW 8         // weight of a kind only the DLCs have, wherever somebody is picked from the whole game (user 2026-12-26: "incorporate dlc enemies into base game too as much as possible"; 3 before). What fits is asked first, as for all others
 #define PL_DLCWH 3        // the same for soldiers: a faction is a handful of names, more would make every hired band one of Black Knights
 #define PL_FAMW 8         // one of the family, or a pair of the game, against 1 for somebody who only lives near by (2026-12-26: 37 of 100 guests had been such neighbours, whom region.h favours: a Gaki beside a lone Kappa; now 15)
-#define PL_SECOND 35      // see FAMILY (60 until 2026-12-26: "good compositions and mixes without too much randomness")
 #define PL_OWNFAC 60      // soldiers: so many times in a hundred the group's own faction, else one that stands with it
 #define PL_CAPTAIN 1900   // base HP of the captain a camp gets when all its soldiers have PL_WEAK or less
 #define PL_WEAK 1100
@@ -55,11 +56,14 @@ typedef struct {
     int n, max;                          // adds wanted / the most (the brute and the last one of a signature group come on top: one more at the most)
     uint32_t shut;                       // the DLCs that are not owned; 0 in a world code (the same for everybody)
     int brute, sigPct, anyPct, dlc, wAmbush, wRitual, sq3Pct, latePct;
+    int gaunt;   // a wave of a crucible: the family of the whole fight + 1. Its people come first, and no limit to the kinds
     int nw[EL_NNINJA];                   // weight of each ninja type, 0 = not allowed
     uint64_t here[2];                    // the kinds the game itself puts within RG_NATIVE
     uint8_t rw[PL_NNAME];                // region.h: the weight of each kind at this place; 0 = 1
     uint8_t no[PL_NOLD]; int nno;        // recipes (sig) that shall not come: those met last, or those of the neighbours in a world code
     uint32_t theme;                      // bases: a number of the place, the same after every rest; it chooses the garrison. 0 = none
+    uint64_t glut[2];                    // kinds there are enough of around here (spawn_seed.h SdGlut): nobody adds more of them
+    const uint32_t* men; const int* nmen;   // PlHuman: the soldiers who come already, nobody twice
     uint8_t dw[PL_NNAME];                // PlRun: PL_DLCW for a kind only the DLCs have, else 1
 } PlReq;
 typedef struct { int plan, sig, theme, n, brute, late; uint32_t a[PL_MAXA]; } PlOut;   // sig = the recipe: index of kPlSig + 1, PL_NSIG + index of kPlBand + 1; theme: PlTheme; brute 1 = the last one is the brute; late = so many of the last ones come later
@@ -68,6 +72,11 @@ typedef struct { unsigned cls, no; int lo, hi; const PlSet *only, *ban; const ui
 _Static_assert(PL_NNAME <= 128, "PlSet");
 static void PlPut(PlSet* s, int name) { s->b[name >> 6] |= 1ull << (name & 63); }
 static int PlHas(const PlSet* s, int name) { return (int)(s->b[name >> 6] >> (name & 63) & 1u); }
+// what the player sees as the same enemy
+static int PlLook(int name) { return name == PN_THORNED_GAKI || name == PN_GAKI_CHIEF ? PN_GAKI : name; }
+#define PL_LOOKS 1
+static void PlPutLook(PlSet* s, int name) { PlPut(s, name); if (PlLook(name) == PN_GAKI) { PlPut(s, PN_GAKI); PlPut(s, PN_THORNED_GAKI); PlPut(s, PN_GAKI_CHIEF); } }
+static void PlLooks(PlSet* s) { for (int i = 0; i < PL_NNAME; ++i) if (PlHas(s, i)) PlPutLook(s, i); }
 static int PlFind(uint32_t key) { int a = 0, b = PL_NTYPE - 1; while (a <= b) { const int m = (a + b) / 2; if (kPlType[m].key == key) return m; if (kPlType[m].key < key) a = m + 1; else b = m - 1; } return -1; }
 // the class for the plans: a yokai's role says how he fights, his HP whether he carries a group. A small "heavy" (Skeleton Warrior 700) is a front fighter, a big front fighter (Yasha 3600) is a heavy.
 static int PlCls(int i) { const PlType* t = &kPlType[i]; if (t->human) return t->cls; return t->cls == 3 && t->hp < 2000 ? 0 : t->cls == 0 && t->hp >= PL_BIG ? 3 : t->cls; }
@@ -76,8 +85,9 @@ static uint32_t PlR(PlReq* r) { return r->rnd(r->st); }
 static int PlPct(PlReq* r, int pct) { return (int)(PlR(r) % 100u) < pct; }
 static int PlCan(const PlReq* r, int i, const PlSel* s) {
     if (i < 0) return 0; const PlType* t = &kPlType[i];
-    if (BlHas(t->key) || !(t->fl & PL_F_ADD) || (t->fl & (PL_F_NINJA | PL_F_CASTER | s->no)) || t->human != r->human || (!r->dlc && (t->fl & PL_F_DLC)) || N3DlcMaskShut(N3ChrDlcMask(t->key), r->shut)) return 0;
+    if (BlHas(t->key) || !(t->fl & PL_F_ADD) || (t->fl & (PL_F_NINJA | PL_F_CASTER | s->no)) || t->human != r->human || (!t->human && r->glut[t->name >> 6] >> (t->name & 63) & 1u) || (!r->dlc && (t->fl & PL_F_DLC)) || N3DlcMaskShut(N3ChrDlcMask(t->key), r->shut)) return 0;
     if (!(s->cls >> PlCls(i) & 1u) || t->hp < s->lo || (s->hi && t->hp > s->hi)) return 0;
+    if (t->human && r->men) for (int k = 0; k < *r->nmen; ++k) if (r->men[k] == t->key) return 0;
     return (!s->only || PlHas(s->only, t->name)) && (!s->w || s->w[t->name]) && (!s->ban || !PlHas(s->ban, t->name));
 }
 // one of the keys (keys 0 = every type of the whole game): the name first, each equally likely, then one of its variants
@@ -126,9 +136,11 @@ static uint32_t PlCaster(PlReq* r, int alch) {   // alchemists in alch % of the 
     int w[EL_NMAGE + EL_NALCH];
     if (PlPct(r, alch) && r->dlc) { for (int i = 0; i < EL_NALCH; ++i) w[i] = PlCastW(r, kElAlch[i], i < EL_NALCHW); const uint32_t t = PlWeigh(r, kElAlch, w, EL_NALCH); if (t) return t; }
     for (int i = 0; i < EL_NMAGE; ++i) w[i] = PlCastW(r, kElMage[i], i < EL_NMAGEW); return PlWeigh(r, kElMage, w, EL_NMAGE); }
-static uint32_t PlSoldier(PlReq* r, unsigned cls, const PlSet* faction) {   // his class in the faction, any soldier of the faction, his class, any soldier
+static uint32_t PlSoldier1(PlReq* r, unsigned cls, const PlSet* faction) {   // his class in the faction, any soldier of the faction, his class, any soldier
     uint32_t k = 0; if (faction) { k = PlAny(r, cls, 0, PL_BIG - 1, faction, 0, 0); if (!k) k = PlAny(r, PL_FR | PL_HE, 0, PL_BIG - 1, faction, 0, 0); }
     if (!k) k = PlAny(r, cls, 0, PL_BIG - 1, 0, 0, 0); return k ? k : PlAny(r, PL_FR | PL_HE, 0, PL_BIG - 1, 0, 0, 0); }
+static uint32_t PlSoldier(PlReq* r, unsigned cls, const PlSet* faction) {   // another one of the faction before anybody else; the same one again only when the faction has no more
+    const uint32_t* m = r->men; if (faction && m) { uint32_t k = PlAny(r, cls, 0, PL_BIG - 1, faction, 0, 0); if (!k) k = PlAny(r, PL_FR | PL_HE, 0, PL_BIG - 1, faction, 0, 0); if (k) return k; } r->men = 0; const uint32_t k = PlSoldier1(r, cls, faction); r->men = m; return k; }
 // ---- humans: recipes (user 2026-12-26 13:31) and garrisons. A list of places in the order of who matters; a group that has one of trig gets it ----
 enum { PW_OWN = 200, PW_NINJA, PW_MAGE, PW_ALCH, PW_CAP = 16 };   // instead of a name: the group's own faction, a ninja, a mage, an alchemist. cls | PW_CAP = a captain (base HP PL_CAPTAIN and more)
 typedef struct { uint8_t who, cls; } PlSlot;
@@ -167,19 +179,20 @@ static uint32_t PlHash(uint32_t a, uint32_t b) { uint64_t h = ((uint64_t)a << 32
 static int PlOld(const PlReq* r, int sig) { for (int i = 0; i < r->nno && i < PL_NOLD; ++i) if (r->no[i] == sig) return 1; return 0; }
 // the places of a band, the first `want` of them. own = the factions of the group. A recipe comes whole or not at all; in a garrison a place nobody can take is left out
 static int PlBandTry(PlReq* r, PlOut* o, int bi, const PlSet* own, int want, int whole, int weak) {   // weak: a camp of weak soldiers gets a captain with it, as in the plans
-    const PlBand* b = &kPlBand[bi]; PlOut t; memset(&t, 0, sizeof t); int nin = 0; if (want > PL_MAXA - 1) want = PL_MAXA - 1;
+    const PlBand* b = &kPlBand[bi]; PlOut t; memset(&t, 0, sizeof t); int nin = 0; const uint32_t* m0 = r->men; const int* n0 = r->nmen; int ok_ = 1; r->men = t.a; r->nmen = &t.n; if (want > PL_MAXA - 1) want = PL_MAXA - 1;
     for (int i = 0; i < want; ++i) { const PlSlot* s = &b->s[i < b->ns ? i : b->ns - 1]; uint32_t k = 0;
         if (s->who == PW_NINJA) { if (!nin && want - t.n < 2) continue; k = PlNinja(r, &t); }   // never a lone one
         else if (s->who == PW_MAGE) k = PlCaster(r, 0); else if (s->who == PW_ALCH) k = r->dlc ? PlCaster(r, 100) : 0;
         else { PlSet f = {{0, 0}}; if (s->who == PW_OWN) f = *own; else PlPut(&f, s->who); const unsigned c = s->cls & PL_ALLC;
             int strong = 0; for (int j = 0; j < t.n; ++j) strong |= kPlType[PlFind(t.a[j])].hp >= PL_CAPTAIN && !(kPlType[PlFind(t.a[j])].fl & (PL_F_NINJA | PL_F_CASTER));
-            if (s->cls & PW_CAP || (weak && !strong)) k = PlAny(r, s->cls & PW_CAP ? c : PL_FR | PL_HE, PL_CAPTAIN, PL_BIG - 1, &f, 0, 0); if (!k) k = PlAny(r, c, 0, PL_BIG - 1, &f, 0, 0); if (!k) k = PlAny(r, PL_FR | PL_HE, 0, PL_BIG - 1, &f, 0, 0); }
+            if (s->cls & PW_CAP || (weak && !strong)) k = PlAny(r, s->cls & PW_CAP ? c : PL_FR | PL_HE, PL_CAPTAIN, PL_BIG - 1, &f, 0, 0); if (!k) k = PlAny(r, c, 0, PL_BIG - 1, &f, 0, 0); if (!k) k = PlAny(r, PL_FR | PL_HE, 0, PL_BIG - 1, &f, 0, 0); if (!k) { r->men = 0; k = PlAny(r, PL_FR | PL_HE, 0, PL_BIG - 1, &f, 0, 0); r->men = t.a; } }
         if (s->who == PW_ALCH && k && !ElIsAlch(k)) k = 0;
-        if (PlAdd(&t, k)) nin += s->who == PW_NINJA; else if (whole) return 0; }
-    if (nin == 1 || !t.n) return 0; *o = t; return 1; }
+        if (PlAdd(&t, k)) nin += s->who == PW_NINJA; else if (whole) { ok_ = 0; break; } }
+    r->men = m0; r->nmen = n0; if (!ok_ || nin == 1 || !t.n) return 0; *o = t; return 1; }
 static int PlBandHas(const PlBand* b, int who) { for (int i = 0; i < b->ns; ++i) if (b->s[i].who == who) return 1; return 0; }
 // ---- humans ----
 static void PlHuman(PlReq* r, PlOut* o, unsigned rol) {
+    r->men = o->a; r->nmen = &o->n;
     int mage = 0, weak = 1, known = 0;
     for (int i = 0; i < r->nnat; ++i) { mage |= ElIsCaster(r->nat[i].key); const int t = PlFind(r->nat[i].key); if (t < 0 || !kPlType[t].human) continue; weak &= kPlType[t].hp <= PL_WEAK; known = 1; }
     weak &= known;
@@ -220,23 +233,23 @@ static void PlHuman(PlReq* r, PlOut* o, unsigned rol) {
     o->plan = plan;
 }
 // ---- yokai: the known brutal combinations (players' stories, Nioh 1 to 3). big + small; a group that has the one gets the other, and more of the small ones ----
-typedef struct { const char* name; uint8_t big, small[3], nsmall, trig[3], ntrig, alone, with, ranged; } PlSig;   // alone / with = how many small ones without / with a new big one; trig = also for a group of these; ranged = the variants that shoot first
+typedef struct { const char* name; uint8_t big, small[3], nsmall, trig[3], ntrig, alone, with, ranged, swarm; } PlSig;   // alone / with: how many small ones there were without / with a new big one until 2026-12-28; now one, or two where the swarm is the idea (swarm: small ones that are weak alone, and the big one uses that they are many); trig = also for a group of these; ranged = the variants that shoot first
 static const PlSig kPlSig[PL_NSIG] = {
-    {"Seance", PN_FLYING_BOLT, {PN_ONI_BI}, 1, {0}, 0, 3, 2, 0},                          // the bolt stuns you for the lights
+    {"Seance", PN_FLYING_BOLT, {PN_ONI_BI}, 1, {0}, 0, 3, 2, 0, 1},                          // the bolt stuns you for the lights
     {"Snare", PN_IPPON_DATARA, {PN_KARAKASA_UMBRELLA}, 1, {0}, 0, 2, 2, 0},              // the umbrellas hold you where he lands
     {"Undertow", PN_YOKI, {PN_LESSER_UMI_BOZU}, 1, {PN_GAKI, PN_THORNED_GAKI}, 2, 2, 2, 0},
     {"Crossfire", PN_UBUME, {PN_SKELETON_WARRIOR}, 1, {0}, 0, 2, 2, 1},
-    {"One Eye", PN_ONE_EYED_ONI, {PN_ONE_EYED_IMP}, 1, {0}, 0, 3, 3, 0},
+    {"One Eye", PN_ONE_EYED_ONI, {PN_ONE_EYED_IMP}, 1, {0}, 0, 3, 3, 0, 1},
     {"River Raid", PN_GARAPPA, {PN_KAPPA, PN_RED_KAPPA, PN_FUKU_KAPPA}, 3, {0}, 0, 2, 2, 0},
-    {"Graveyard", PN_MAGATSU_WARRIOR, {PN_SKELETON_WARRIOR}, 1, {0}, 0, 2, 2, 0},
+    {"Graveyard", PN_MAGATSU_WARRIOR, {PN_SKELETON_WARRIOR}, 1, {0}, 0, 2, 2, 0, 1},
     // both DLCs (the audit of 2026-12-23): the game itself puts Tesso and Akaname together
     {"Filth", PN_TESSO, {PN_AKANAME}, 1, {0}, 0, 2, 2, 0},
     {"Siege", PN_DORONYUDO, {PN_TAKUROBI}, 1, {0}, 0, 2, 2, 0},
-    {"Oil and Fire", PN_ABURA_SUMASHI, {PN_ONI_BI}, 1, {0}, 0, 3, 2, 0},
+    {"Oil and Fire", PN_ABURA_SUMASHI, {PN_ONI_BI}, 1, {0}, 0, 3, 2, 0, 1},
     // 2026-12-24: so that no kind of group has only one answer. Most of them are pairs the game itself likes (number = its groups with both)
     {"Tide Wall", PN_NURE_ONNA, {PN_BAKEGANI}, 1, {PN_KAPPA, PN_LESSER_UMI_BOZU, PN_FUKU_KAPPA}, 3, 2, 1, 0},             // 7: shells in front, she shoots over them
-    {"Shell and Sting", PN_BAKEGANI, {PN_CRUCIBLE_WASP}, 1, {0}, 0, 3, 2, 0},                               // 15: poison while you cannot get past the shell
-    {"Sandstorm", PN_SUNAKAKE_BABA, {PN_CRUCIBLE_WASP}, 1, {0}, 0, 3, 2, 0},                                // 6: blind and stung
+    {"Shell and Sting", PN_BAKEGANI, {PN_CRUCIBLE_WASP}, 1, {0}, 0, 3, 2, 0, 1},                               // 15: poison while you cannot get past the shell
+    {"Sandstorm", PN_SUNAKAKE_BABA, {PN_CRUCIBLE_WASP}, 1, {0}, 0, 3, 2, 0, 1},                                // 6: blind and stung
     {"Echo Hunt", PN_NOZUCHI, {PN_YAMABIKO}, 1, {0}, 0, 2, 2, 0},                                           // 8: he rolls at you, the echoes throw
     {"Toad Pond", PN_GAMATSUKI, {PN_LESSER_UMI_BOZU}, 1, {0}, 0, 2, 2, 0},                                  // 8
     {"Bone Well", PN_KYOKOTSU, {PN_SKELETON_WARRIOR}, 1, {0}, 0, 2, 2, 0},                                  // 11: he slips behind you, they hold the front
@@ -259,7 +272,7 @@ static const PlSig kPlSig[PL_NSIG] = {
     {"Flooded Field", PN_DORONYUDO, {PN_SKELETON_WARRIOR, PN_LESSER_UMI_BOZU}, 2, {0}, 0, 2, 2, 0},         // 1: the slow giant of mud behind his drowned
     {"Lamp Oil", PN_ABURA_SUMASHI, {PN_SPIDER, PN_SHUNOBON}, 2, {0}, 0, 2, 2, 0},                           // 2 and 2: held in the web, then the oil burns
     {"Smoke and Masks", PN_TAKUROBI, {PN_SHUNOBON, PN_KARAKASA_UMBRELLA}, 2, {0}, 0, 2, 2, 0},              // faces out of the smoke
-    {"Embers", PN_TAKUROBI, {PN_ONI_BI}, 1, {0}, 0, 3, 2, 0},                                               // smoke and lights
+    {"Embers", PN_TAKUROBI, {PN_ONI_BI}, 1, {0}, 0, 3, 2, 0, 1},                                               // smoke and lights
     {"Shrine Pond", PN_NURE_ONNA, {PN_GAMATSUKI, PN_FUKU_KAPPA}, 2, {0}, 0, 2, 2, 0},                       // 3
     {"Toad Chorus", PN_GAMATSUKI, {PN_KAPPA}, 1, {0}, 0, 2, 2, 0},                                          // 2
     {"Old River", PN_GARAPPA, {PN_LESSER_UMI_BOZU, PN_BAKEGANI}, 2, {0}, 0, 2, 2, 0},                       // the father of the kappa and his river
@@ -284,9 +297,10 @@ static int PlSigTry(PlReq* r, PlOut* o, int si, const PlSet* have, int room) {  
     for (int i = 0; i < s->nsmall; ++i) if (PlHas(have, s->small[i])) { PlPut(&sm, s->small[i]); hs = 1; }
     if (!hs) for (int i = 0; i < s->nsmall; ++i) PlPut(&sm, s->small[i]);
     if (!hb + !hs > room) return 0;
-    int cap = r->n + 1, ns = hb ? s->alone : s->with; if (cap > PL_MAXA) cap = PL_MAXA;
+    if (hb && hs) return 0;   // they have the whole of it themselves
+    const int cap = r->n + 1 > PL_MAXA ? PL_MAXA : r->n + 1; int ns = hs ? 0 : s->swarm ? 2 : 1;
     PlOut t; memset(&t, 0, sizeof t); if (!hb && !PlAdd(&t, PlAny(r, PL_ALLC, 0, r->size < 3 ? PL_GIANT - 1 : 0, &b, 0, 0))) return 0;   // no big one to be had (Garappa without the DLC); one or two enemies get no giant here either (2026-12-26)
-    if (ns > cap - t.n) ns = cap - t.n;
+    if (ns > cap - t.n) ns = cap - t.n; if (!hs && ns < 1) return 0;
     for (int i = 0; i < ns; ++i) { uint32_t k = s->ranged ? PlAny(r, PL_CO, 0, PL_BIG - 1, &sm, 0, 0) : 0; if (!k) k = PlAny(r, PL_ALLC, 0, PL_BIG - 1, &sm, 0, 0); if (!PlAdd(&t, k)) return 0;
         if (!i) { memset(&sm, 0, sizeof sm); PlPut(&sm, kPlType[PlFind(k)].name); } }   // all small ones of one name
     t.plan = PL_SIG; t.sig = si + 1; t.theme = o->theme; *o = t; return 1;
@@ -294,16 +308,18 @@ static int PlSigTry(PlReq* r, PlOut* o, int si, const PlSet* have, int room) {  
 static int PlSigMatch(const PlSig* s, const PlSet* have) { int m = PlHas(have, s->big); for (int i = 0; i < s->nsmall; ++i) m |= PlHas(have, s->small[i]); for (int i = 0; i < s->ntrig; ++i) m |= PlHas(have, s->trig[i]); return m; }
 static int PlNames(const PlReq* r, PlSet* have) {   // how many different yokai the group has; a character the table does not know counts as one of its own
     int n = 0; memset(have, 0, sizeof *have); for (int i = 0; i < r->nnat; ++i) { const int t = PlFind(r->nat[i].key); if (t < 0) { ++n; continue; } if (kPlType[t].human || PlHas(have, kPlType[t].name)) continue; PlPut(have, kPlType[t].name); ++n; } return n; }
-// one more for the group, once the plan has its new kind: more of their own small ones; is there none we may add (somebody of the blacklist, or only big ones), a small one of the plan's new kinds or another
-// small one of the family; a big one of their own once. Never two of the same big one
-static uint32_t PlMore(PlReq* r, const PlOut* o, const PlSet* have, const uint8_t* fam, int room) {
-    uint32_t nat[PL_NATS], k, sm = 0; for (int i = 0; i < r->nnat; ++i) nat[i] = r->nat[i].key; int big = 0; PlSet now = *have; for (int i = 0; i < o->n; ++i) { const PlType* t = &kPlType[PlFind(o->a[i])]; if (t->hp >= PL_BIG) big = 1; else sm = t->key; if (!PlHas(&now, t->name)) { PlPut(&now, t->name); --room; } }
-    const PlSel small = {PL_FR | PL_QU, 0, 0, PL_BIG - 1, have, 0, 0}, mid = {PL_ALLC, 0, 0, PL_BIG - 1, have, 0, 0}, all = {PL_ALLC, 0, 0, 0, have, 0, 0};
-    if ((k = PlFrom(r, nat, r->nnat, &small)) || (k = PlPick(r, &small)) || (k = PlFrom(r, nat, r->nnat, &mid)) || (k = PlPick(r, &mid))) return k;
-    if (room > 0 && !(sm && PlPct(r, 50)) && (k = PlKin(r, fam, PL_FR | PL_QU | PL_CO, 0, PL_BIG - 1, &now, 0))) return k;
-    if (sm) return sm; if (!big && ((k = PlFrom(r, nat, r->nnat, &all)) || (k = PlPick(r, &all)))) return k;
-    return (k = PlKin(r, fam, PL_FR | PL_QU | PL_CO, 0, PL_BIG - 1, &now, 0)) ? k : PlAny(r, PL_FR | PL_QU, 0, PL_BIG - 1, 0, &now, 0);   // no more room for a new kind, and nobody of theirs may come: one new kind all the same
-}
+// one more for the group, once the plan has its new kind: another small one of the family, first one who does what nobody does yet, then anybody small of the family, then whoever else fits here. Only when there is nobody left
+// a second one of what comes already or of their own (a base of one odd family, a tiny pool)
+static uint32_t PlMore(PlReq* r, const PlOut* o, const PlSet* have, const uint8_t* fam, unsigned rol) {
+    PlSet now = *have; unsigned did = rol; uint32_t k, sm = 0; int big = 0; for (int i = 0; i < o->n; ++i) { const int q = PlFind(o->a[i]); const PlType* t = &kPlType[q]; PlPut(&now, t->name); did |= 1u << PlCls(q); if (t->hp >= PL_BIG) big = 1; else sm = t->key; } PlLooks(&now);
+    const unsigned small = PL_FR | PL_QU | PL_CO, miss = small & ~did;
+    if (miss && (k = PlKin(r, fam, miss, 0, PL_BIG - 1, &now, 0))) return k;
+    if ((k = PlKin(r, fam, small, 0, PL_BIG - 1, &now, 0)) || (k = PlKin(r, fam, PL_ALLC, 0, PL_BIG - 1, &now, 0))) return k;
+    if (o->theme && sm) { int c = 0; for (int i = 0; i < o->n; ++i) c += o->a[i] == sm; const int m = kPlType[PlFind(sm)].name; if (c < 2 && fam[m] && !(o->sig && m == kPlSig[o->sig - 1].big)) return sm; }   // a base is the lair of one family: a second one of them rather than a stranger
+    if ((k = PlAny(r, small, 0, PL_BIG - 1, 0, &now, 0))) return k;
+    uint32_t nat[PL_NATS]; for (int i = 0; i < r->nnat; ++i) nat[i] = r->nat[i].key; const PlSel mine = {PL_ALLC, 0, 0, PL_BIG - 1, have, 0, 0}, all = {PL_ALLC, 0, 0, 0, have, 0, 0};
+    if (sm) return sm; if ((k = PlFrom(r, nat, r->nnat, &mine)) || (k = PlPick(r, &mine)) || (!big && ((k = PlFrom(r, nat, r->nnat, &all)) || (k = PlPick(r, &all))))) return k;
+    const uint64_t g0 = r->glut[0], g1 = r->glut[1]; if (!g0 && !g1) return 0; r->glut[0] = r->glut[1] = 0; k = PlAny(r, small, 0, PL_BIG - 1, 0, &now, 0); r->glut[0] = g0; r->glut[1] = g1; return k; }
 static uint32_t PlBrute(PlReq* r, const uint8_t* fam, int hi, const PlSet* only, const PlSet* ban) {   // of the family if it has one; not the same as a big one that comes already
     const PlSel s = {PL_HE, PL_F_SOFT, PL_BIG, hi, only, ban, fam}; const uint32_t k = PlPick(r, &s); return k ? k : PlAny(r, PL_HE, PL_BIG, hi, only, ban, PL_F_SOFT); }
 static int PlCheap(const PlReq* r, const PlOut* o) {   // cheap enough for a brute? The average of those of the group we know counts for all of it
@@ -326,7 +342,8 @@ static void PlFamily(const PlReq* r, const PlOut* o, uint8_t* w) {
     if (o->theme >= 1 && o->theme <= PL_NFAM) { PlCast(r, o->theme, w); for (int i = 0; i < PL_NNAME; ++i) if (w[i]) return; }
     unsigned f = 0; uint64_t m[2] = {0, 0}; for (int i = 0; i < r->nnat; ++i) { const int t = PlFind(r->nat[i].key); if (t < 0 || kPlType[t].human) continue; const int q = kPlType[t].name; f |= kPlFam[q]; m[0] |= kPlMate[q][0]; m[1] |= kPlMate[q][1]; }
     if (!f && !m[0] && !m[1]) for (int i = 0; i < o->n; ++i) { const int q = kPlType[PlFind(o->a[i])].name; f |= kPlFam[q]; m[0] |= kPlMate[q][0]; m[1] |= kPlMate[q][1]; }
-    int any = 0; for (int i = 0; i < PL_NNAME; ++i) any |= w[i] = (uint8_t)(PL_FAMW * (((kPlFam[i] & f) != 0) + (int)(m[i >> 6] >> (i & 63) & 1u))); for (int i = 0; i < PL_NNAME; ++i) if (!w[i] && r->here[i >> 6] >> (i & 63) & 1u) w[i] = 1;   /* he lives right here: he belongs, whatever his family */ if (!any) memset(w, 1, PL_NNAME); }
+    int any = 0; for (int i = 0; i < PL_NNAME; ++i) any |= w[i] = (uint8_t)(PL_FAMW * (((kPlFam[i] & f) != 0) + (int)(m[i >> 6] >> (i & 63) & 1u))); for (int i = 0; i < PL_NNAME; ++i) if (!w[i] && r->here[i >> 6] >> (i & 63) & 1u) w[i] = 1;   /* he lives right here: he belongs, whatever his family */ if (!any) memset(w, 1, PL_NNAME);
+    if (r->gaunt) for (int i = 0; i < PL_NNAME; ++i) if (kPlFam[i] >> (r->gaunt - 1) & 1) w[i] = (uint8_t)(w[i] + 2 * PL_FAMW); }
 // which of the recipes that fit: the one whose missing half belongs to this stretch of land (region.h)
 static int PlSigFit(const PlReq* r, int si, const PlSet* have) { const PlSig* s = &kPlSig[si]; int hs = 0, b = 0;
 #define PL_RW(q) (r->rw[q] * PlDw(r, q))
@@ -336,30 +353,28 @@ static int PlLairOk(const PlReq* r, int theme, int si, const PlSet* have) { (voi
     for (int k = 0; k < s->nsmall; ++k) sm |= PlHas(have, s->small[k]) || (kPlFam[s->small[k]] >> f & 1); return sm && (PlHas(have, s->big) || (kPlFam[s->big] >> f & 1)); }
 static void PlYokai(PlReq* r, PlOut* o, unsigned rol) {
     uint8_t fam[PL_NNAME]; if (r->base && r->theme) o->theme = PlLair(r); PlFamily(r, o, fam);
-    PlSet have; const int lim = r->base ? PL_LIM_BASE : PL_LIM, names = PlNames(r, &have), room = lim - names;
+    PlSet have; const int lim = r->gaunt ? PL_NNAME : r->base ? PL_LIM_BASE : PL_LIM, names = PlNames(r, &have), room = lim - names < 1 && names < 12 ? 1 : lim - names; PlSet look = have; PlLooks(&look);
     if (PlPct(r, r->sigPct) && r->max >= 2) { int m[PL_NSIG], nm = 0; for (int i = 0; i < PL_NSIG; ++i) if (PlSigMatch(&kPlSig[i], &have)) m[nm++] = i;
         if (r->rw[0]) { int k = 0; for (int i = 0; i < nm; ++i) if (PlSigFit(r, m[i], &have) >= RG_HOME) m[k++] = m[i]; if (k || !PlPct(r, 40)) nm = k; }   // a recipe whose other half is not at home here is the exception
         const int of = nm; { int k = 0; for (int i = 0; i < nm; ++i) if (!PlOld(r, m[i] + 1) && PlLairOk(r, o->theme, m[i], &have)) m[k++] = m[i]; nm = k; }   // not one of the last ones again; in a base only what belongs to its family
         if (of < 3 && r->sigPct < 100 && !PlPct(r, of < 2 ? 55 : 80)) nm = 0;   // a group with one recipe only gets it less often, or it would be the answer you expect
-        while (nm) { const int k = PlSigPick(r, m, nm, &have); if (PlSigTry(r, o, m[k], &have, room)) { PlFamily(r, o, fam); while (o->n < r->n && PlAdd(o, PlMore(r, o, &have, fam, room))) {} return; } m[k] = m[--nm]; } }   // (room for one only, beside an ambush: no recipe, half of one would be the same guest after every rest, 2026-12-26) a base that is due more than the recipe holds: more of its own
+        while (nm) { const int k = PlSigPick(r, m, nm, &have); if (PlSigTry(r, o, m[k], &have, room)) { PlFamily(r, o, fam); while (o->n < r->n && PlAdd(o, PlMore(r, o, &have, fam, rol))) {} return; } m[k] = m[--nm]; } }   // (room for one only, beside an ambush: no recipe, half of one would be the same guest after every rest, 2026-12-26) a base that is due more than the recipe holds: more of its own
     int p[4], np = 0; if (room > 0) { p[np++] = PL_KIN;  if (!(rol & PL_HE)) p[np++] = rol == PL_CO ? PL_GUARD : PL_ALPHA; if (!(rol & PL_QU) && (rol & (PL_HE | PL_CO))) p[np++] = PL_PACK; if (!(rol & PL_CO)) p[np++] = PL_HEX; }
     int plan = PL_SWARM; uint32_t fresh = 0; const int hi = r->size < 3 ? PL_GIANT - 1 : 0;   // one or two enemies get no giant
     for (int pass = 0; pass < 2 && !fresh; ++pass) { int q[4], m = np; memcpy(q, p, sizeof q);   // a plan whose man the family has not got makes way for another one; only then somebody from outside
-        while (m && !fresh) { int k = 0; { int w[4], tot = 0; for (int i = 0; i < m; ++i) { const PlSel s = {q[i] == PL_PACK ? PL_QU : q[i] == PL_HEX ? PL_CO : q[i] == PL_KIN ? PL_FR | PL_QU | PL_CO : PL_HE, q[i] == PL_GUARD ? PL_F_SOFT : 0, 0, q[i] == PL_PACK || q[i] == PL_KIN ? PL_BIG - 1 : hi, 0, &have, pass ? 0 : fam}; w[i] = 2 + PlBest(r, 0, 0, &s); tot += w[i]; }   // the plan whose man lives here comes more often
+        while (m && !fresh) { int k = 0; { int w[4], tot = 0; for (int i = 0; i < m; ++i) { const PlSel s = {q[i] == PL_PACK ? PL_QU : q[i] == PL_HEX ? PL_CO : q[i] == PL_KIN ? PL_FR | PL_QU | PL_CO : PL_HE, q[i] == PL_GUARD ? PL_F_SOFT : 0, 0, q[i] == PL_PACK || q[i] == PL_KIN ? PL_BIG - 1 : hi, 0, &look, pass ? 0 : fam}; w[i] = 2 + PlBest(r, 0, 0, &s); tot += w[i]; }   // the plan whose man lives here comes more often
                 int x = (int)(PlR(r) % (uint32_t)tot); while (k < m - 1 && x >= w[k]) x -= w[k++]; }
             plan = q[k]; q[k] = q[--m]; const unsigned cls = plan == PL_PACK ? PL_QU : plan == PL_HEX ? PL_CO : plan == PL_KIN ? PL_FR | PL_QU | PL_CO : PL_HE, no = plan == PL_GUARD ? PL_F_SOFT : 0; const int top = plan == PL_PACK || plan == PL_KIN ? PL_BIG - 1 : hi;
-            fresh = pass ? PlAny(r, cls, 0, top, 0, &have, no) : PlKin(r, fam, cls, 0, top, &have, no); if (!PlAdd(o, fresh)) fresh = 0; } }
+            fresh = pass ? PlAny(r, cls, 0, top, 0, &look, no) : PlKin(r, fam, cls, 0, top, &look, no); if (!PlAdd(o, fresh)) fresh = 0; } }
     if (!fresh) plan = PL_SWARM;
     PlFamily(r, o, fam);
-    if (fresh && plan != PL_PACK && o->n < r->n && room > 1 && PlPct(r, r->brute && kPlType[PlFind(fresh)].hp < PL_BIG && PlCheap(r, o) ? PL_SECOND / 3 : PL_SECOND)) {   // (a cheap fight keeps the place for a brute)   // a second one of the family, who does what nobody does yet
-        PlSet no = have; PlPut(&no, kPlType[PlFind(fresh)].name); const unsigned miss = (PL_FR | PL_QU | PL_CO) & ~(rol | 1u << PlCls(PlFind(fresh)));
-        uint32_t k = miss ? PlKin(r, fam, miss, 0, PL_BIG - 1, &no, 0) : 0; if (!k) k = PlKin(r, fam, PL_FR | PL_QU | PL_CO, 0, PL_BIG - 1, &no, 0); PlAdd(o, k); }
-    while (o->n < r->n && PlAdd(o, plan == PL_PACK ? fresh : PlMore(r, o, &have, fam, room))) {}
+    if (plan == PL_PACK) while (o->n < r->n && o->n < 3) { PlSet no = look; for (int i = 0; i < o->n; ++i) PlPutLook(&no, kPlType[PlFind(o->a[i])].name); uint32_t k = PlKin(r, fam, PL_QU, 0, PL_BIG - 1, &no, 0); if (!PlAdd(o, k)) break; }   // a pack: up to three quick ones, each another kind
+    while (o->n < r->n && PlAdd(o, PlMore(r, o, &have, fam, rol))) {}
     o->plan = plan;
-    if (r->brute && o->n && o->n < PL_MAXA && PlCheap(r, o)) { PlSet now = have, bigs = {{0, 0}}; int nn = names, top = 0; for (int i = 0; i < o->n; ++i) { if (kPlType[PlFind(o->a[i])].hp > top) top = kPlType[PlFind(o->a[i])].hp; const int q = kPlType[PlFind(o->a[i])].name; if (kPlType[PlFind(o->a[i])].hp >= PL_BIG) PlPut(&bigs, q); if (!PlHas(&now, q)) { PlPut(&now, q); ++nn; } }
+    if (r->brute && o->n && o->n < PL_MAXA && PlCheap(r, o)) { PlSet now = look, bigs = {{0, 0}}; int nn = names, top = 0; for (int i = 0; i < o->n; ++i) { if (kPlType[PlFind(o->a[i])].hp > top) top = kPlType[PlFind(o->a[i])].hp; const int q = kPlType[PlFind(o->a[i])].name; if (kPlType[PlFind(o->a[i])].hp >= PL_BIG) PlPut(&bigs, q); if (!PlHas(&now, q)) { PlPut(&now, q); ++nn; } }
         for (int i = 0; i < r->nnat; ++i) { const int q = PlFind(r->nat[i].key); if (q >= 0 && !kPlType[q].human && kPlType[q].hp > top) top = kPlType[q].hp; }
         const int two = PlPct(r, PL_BRUTE2) && r->size >= 3;   // always asked, so a code gives the same whoever stands there
-        if ((top < PL_BIG || two) && top < PL_GIANT && PlAdd(o, PlBrute(r, fam, top >= PL_BIG || r->size < 3 ? PL_GIANT - 1 : 0, nn < lim ? 0 : &now, &bigs))) o->brute = 1; }   // a giant is never one of two big ones
+        if ((top < PL_BIG || two) && top < PL_GIANT && PlAdd(o, PlBrute(r, fam, top >= PL_BIG || r->size < 3 ? PL_GIANT - 1 : 0, nn < lim ? 0 : &have, &bigs))) o->brute = 1; }   // a giant is never one of two big ones
 }
 // who of the event comes late. Nobody is taken out of the event: the big one waits, or two small ones come on top
 static void PlLate(PlReq* r, PlOut* o) {
@@ -377,8 +392,8 @@ static void PlRun(PlReq* r, PlOut* o) {
     memset(o, 0, sizeof *o); memset(r->dw, r->human ? PL_DLCWH : PL_DLCW, sizeof r->dw); for (int i = 0; i < PL_NTYPE; ++i) if (!(kPlType[i].fl & PL_F_DLC)) r->dw[kPlType[i].name] = 1;
     if (r->n > r->max) r->n = r->max; if (r->n > PL_MAXA - 1) r->n = PL_MAXA - 1; if (r->n < 1) return; if (r->nnat > PL_NATS) r->nnat = PL_NATS;
     unsigned rol = 0; for (int i = 0; i < r->nnat; ++i) { const int t = PlFind(r->nat[i].key); rol |= 1u << (t >= 0 ? PlCls(t) : r->nat[i].cls & 3); }
-    if (r->human) PlHuman(r, o, rol); else PlYokai(r, o, rol);
-    PlLate(r, o); if (!o->n) o->plan = PL_NONE;
+    r->men = 0; if (r->human) PlHuman(r, o, rol); else PlYokai(r, o, rol);
+    PlLate(r, o); r->men = 0; if (!o->n) o->plan = PL_NONE;
 }
 // ---- where they stand: heavy ones between the player and the group, casters and shooters behind it, quick ones at its sides, the others in between ----
 // angle around the centre of the group: 0 = the far side from the player, 180 = towards him. dist = player to centre in cm (in a mission divided by 0.7, as in popin.h). Nobody is planned closer than 50 m in front of a group,

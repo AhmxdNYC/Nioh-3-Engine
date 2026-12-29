@@ -15,7 +15,7 @@
 #define SL_DEG 57.2957795f
 #define SL_FOES 24
 typedef struct { uint64_t c; uint32_t id; float x, y, z; int wall; } SlFoe;  // id = his handle: an address alone can be somebody new. wall = something solid is between
-typedef struct { float range, pull; int turn; int hold; int still; } SlCfg;    // still: SlStill, only while the string runs. range: farthest target. pull: the most he is carried in one swing. turn: 1/60 s until he faces the target. hold: SL_KEEP_CONE counts (a swing, not an input)
+typedef struct { float range, pull; int turn; int hold; int still; int blade; } SlCfg;    // blade: the swing has to reach him (not thrown, not cast). still: SlStill, only while the string runs. range: farthest target. pull: the most he is carried in one swing. turn: 1/60 s until he faces the target. hold: SL_KEEP_CONE counts (a swing, not an input)
 
 #define SL_HIGH 260.f        // more above or below him than this: not his to hit
 #define SL_CONE_NEAR 50.f    // how far beside the stick somebody may stand: close ones are hit with a rough flick,
@@ -28,6 +28,10 @@ typedef struct { float range, pull; int turn; int hold; int still; } SlCfg;    /
 #define SL_STRING_MS 2000.f  // a string is over so long after its last attack step: a Ki Pulse, a Flux, a dodge or a guard in between does not end it (500 until 2026-12-28)
 #define SL_HOT_MS 700.f      // so long a held stick means "go on"; after that it may have walked him somewhere
 #define SL_KEEP_CONE 75.f    // and nobody else in the cone: a stick this far beside him still means him while he is
+#define SL_CLEAR_DEG 15.f     // the stick points at him and at nobody else
+#define SL_BESIDE_DEG 30.f   // see SlPick, "out of reach"
+#define SL_CLOSE 150.f
+#define SL_REACH 185.f       // from middle to middle: from here a swing reaches him without help
 #define SL_KEEP_NEAR 250.f   // this close. In his fights the thumb wanders by more than the cone from hit to hit (2026-12-27: held at -55, lost at -60 degrees)
 #define SL_FREE_RANGE 450.f  // stick let go: how close somebody must be, and
 #define SL_KEEP_RANGE 1.35f  // how much farther the one he is on may get
@@ -73,6 +77,18 @@ static inline int SlPick(const SlFoe* f, int n, const float me[3], float face, f
         else s = d + off * SL_FREE_DEG;
         if (s < score) { score = s; best = i; }
     }
+    // Out of reach (user 2026-12-28 23:12, three swings of one fight went to somebody 2.5 to 5 m away with another one right beside him): when no swing gets to the one he points at, the close one he points at roughly is meant,
+    // unless the stick is clearly on the far one and clearly beside the close one. And the one his string is on, an arm's length away, is not given up for somebody 2 m or more away without a clear flick.
+    if (pushed && cfg->blade && best >= 0) {
+        const float d = SlDist(&f[best], me), off = SlOff(stick, SlDir(&f[best], me)) * SL_DEG; int near_ = -1; score = 1e9f;
+        if (d > SL_REACH) for (int i = 0; i < n; ++i) {
+            const float e = SlDist(&f[i], me), o = SlOff(stick, SlDir(&f[i], me)) * SL_DEG;
+            if (i == best || f[i].wall || !(e >= 1.f) || !(fabsf(f[i].y - me[1]) <= SL_HIGH)) continue;
+            if (d > SL_REACH + cfg->pull ? e <= SL_KEEP_NEAR && (o <= SL_BESIDE_DEG || (off > SL_CLEAR_DEG && o <= SL_KEEP_CONE)) : cfg->hold && i == on && e <= SL_CLOSE && off > SL_CLEAR_DEG && o <= SL_KEEP_CONE)
+                if (o + e * SL_CM_AS_DEG < score) { score = o + e * SL_CM_AS_DEG; near_ = i; }
+        }
+        if (near_ >= 0) best = near_;
+    }
     return best;
 }
 
@@ -94,7 +110,6 @@ static inline float SlTurn(float own, float left, float t, int frames, float dt)
 }
 
 // ---- the pull: the last few cm that a swing falls short, not a flight. Only for somebody just out of reach, only while the swing winds up, and it stops in front of him.
-#define SL_REACH 185.f       // from middle to middle: from here a swing reaches him without help
 #define SL_PULL_FRAMES 14.f  // 1/60 s
 #define SL_PULL_SPEED 13.f   // cm per 1/60 s
 #define SL_PULL_OFF .7f      // radians: he must look at him first

@@ -318,7 +318,9 @@ static int (*g_rx_gone)(uint64_t c);   // solo_tick.h: he is switched off, nobod
 // The three parasites an Aberrant Soldier carries are characters of their own, 1.5 m above him, and no placement of the game has them: they come with him and go with him. Counted as an enemy, the one of OUR soldier was "one of the
 // game's own" for the camp under the crucible, which sent three more gaki into its second wave every time (2026-12-28 19:27, 19:31, 19:35), held an attack slot and had a role in the pack
 static int RxPart(uint64_t c) { uint32_t k = 0; if (!RxRd32(c, &k)) return 0; k >>= 4; return k == 368142u || k == 202005u || k == 20931u; }
-static int RxAliveRead(uint64_t c) { uint32_t alive = 0; if (g_rx_gone && g_rx_gone(c)) return 0; if (RxPart(c)) return 0; return RxRd32(c + OFF_ENEMYFLAG, &alive) && alive == 0xFFFFFFFFu && RxBrain(c) && RxHostileTeam(ActorTeam(c)); }
+// 0 HP = dead, although his body still has a brain: a fallen human lies there until you are 45 m away (2026-12-28 22:50: five of them had roles, two were alive) and the bodies you loot are such characters from the start
+static int RxDead(uint64_t c) { uint64_t hp = 1, mx = 0; return ActorHp(c, &hp, &mx) && mx && !hp; }
+static int RxAliveRead(uint64_t c) { uint32_t alive = 0; if (g_rx_gone && g_rx_gone(c)) return 0; if (RxPart(c) || RxDead(c)) return 0; return RxRd32(c + OFF_ENEMYFLAG, &alive) && alive == 0xFFFFFFFFu && RxBrain(c) && RxHostileTeam(ActorTeam(c)); }
 static int RxAliveEnemy(uint64_t c, uint64_t pl) {  // live AI character (same test as the native veto walk: [chr+0xAB84] == -1, has a brain)
     if (!c || c == pl) return 0; if (!RxInFrame()) return RxAliveRead(c);
     __typeof__(g_rx_fact[0])* f = &g_rx_fact[(c >> 6 ^ c >> 14) & 255]; if (f->c != c || f->tn != g_rx_tn) { f->alive = RxAliveRead(c); f->c = c; f->tn = g_rx_tn; } return f->alive;
