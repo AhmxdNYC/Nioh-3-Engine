@@ -14,7 +14,7 @@ int main(void) { BlSet(BL_DEFAULT, 0, 0);
     printf("field %.2f .. %.2f, most change on one metre %.4f\n", lo, hi, mx); CK(mx < 0.006f && lo < 0.1f && hi > 0.9f);
     uint8_t w[PL_NNAME], v[PL_NNAME]; uint64_t h[2]; SdRegion(5, 0x96, 270000, 240000, w, h); SdRegion(5, 0x96, 270000, 240000, v, h); CK(!memcmp(w, v, sizeof w)); SdRegion(6, 0x96, 270000, 240000, v, h); CK(memcmp(w, v, sizeof w)); SdRegion(5, 0xE0, 270000, 240000, v, h); CK(memcmp(w, v, sizeof w)); for (int i = 0; i < PL_NNAME; ++i) CK(w[i] >= 1 && w[i] <= 180);
     // a step of 10 m never turns a cast over: no kind goes from strong to gone
-    for (int i = 0; i < 3000; ++i) { const float x = 100000.0f + (float)(i % 60) * 4000.0f, z = 150000.0f + (float)(i / 60) * 4000.0f; SdRegion(9, 0x96, x, z, w, h); RgWeights(9, 0x96, x + 1000.0f, z, kPlFam, PL_NFAM, PL_NNAME, h, v); for (int k = 0; k < PL_NNAME; ++k) CK(abs((int)w[k] - (int)v[k]) <= 80); }
+    for (int i = 0; i < 3000; ++i) { const float x = 100000.0f + (float)(i % 60) * 4000.0f, z = 150000.0f + (float)(i / 60) * 4000.0f; SdRegion(9, 0x96, x, z, w, h); RgWeights(9, 0x96, x + 1000.0f, z, kPlFam, PL_NFAM, PL_NNAME, h, v); for (int k = 0; k < PL_NNAME; ++k) if (PlLook(k) != PN_GAKI /* a third of their weight on purpose */) CK(abs((int)w[k] - (int)v[k]) <= 80); }
     // over whole worlds: how often two groups share a guest (a kind the group itself has not), by distance; how often a guest is met again
     static const float B[] = {0, 60, 120, 200, 450, 1200}; double sh[5] = {0}, pr[5] = {0}; long again = 0, ng = 0, kinds[PL_NNAME] = {0};
     for (int q = 0; q < 10; ++q) { CK(SdWorld(1000 + (uint64_t)q * 77, A));

@@ -69,6 +69,7 @@ Whose fight it is (`ai_host.h`, `AiOwners`, asked every 250 ms):
 | `wave_show.h` | | the 70 fights in waves of the ambushes; developer test: `TEST 1` to `TEST 70` in "Enter A Code" with `Nioh3EnemyAI_dev.ini` `[Spawns] TestEntrance` |
 | `persist.h` | `[Spawns] PersistSpawns` | "Same random spawns all session": what every group got, kept in memory until the game is closed |
 | `spawn_seed.h`, `spawn_seed_game.h` | `[Spawns] RandomSpawns`, `KeepFixed`, `WorldCode` and the code keys | the world: the master world everybody starts with, spawn codes |
+| `crucible_hand.h` | none | who comes with every wave of the 31 lesser crucibles, by hand |
 | `crucible.h` | `[Spawns] CrucibleAdds` | extra enemies for every wave of a lesser crucible or a battle scroll |
 | `spin_break_gen.h` | | how hard each fast poke pushes (`tools/gen_spin_break.py`), for `spin_punish.h` |
 | `jailer.h`, `jailer_gen.h` | `[Spawns] JailerOni` | who stands where the game puts a Jailer Oni (`tools/gen_jailer_swap.py`) |
@@ -132,11 +133,9 @@ move file: the small Jailer Oni and the grown Gaki. An enemy with a boss bar has
 - **One event per group**: a group that got adds speaks for 20 m around it (30 until 2026-12-28: on the maps after the first one every second group got nothing), one whose roll failed for 15 m. A boss still counts for 40 m.
 - **Who comes** (`spawn_plan.h`): the plan says what the group lacks (a leader, somebody quick, somebody who controls ...), the family says who of those belongs there. Nine families (`kPlFam`: Water, Undead, Fire, Ice,
   Oni, Mountain, Parade, Vermin, Made), plus the pairs the game itself makes at least twice as often as chance (`kPlMate`), both from `tools/gen_spawn_seed.py`.
-  **Nobody twice** (`PlLook`, `PlMore`): every further one is another kind of the family, first one who does what nobody there does yet, never the kind of the group itself. Two alike only in the seven recipes about a swarm (`PlSig.swarm`:
-  Seance, One Eye, Graveyard, Oil and Fire, Shell and Sting, Sandstorm, Embers) and in the lair of a base, there before a stranger. Gaki, Thorned Gaki and Gaki Chief are one look. 53 yokai recipes (`kPlSig`) and 14 human ones (`kPlBand`), asked in 50 % (`SignaturePct`); a group that fits only one gets it less often.
-  Recipes and garrisons bring at most a third of all added enemies (`RecipeMaxPct`, counted by `ElRcSent`; in a world code per map, `SdWorld`), and none of the last 6 recipes comes again (world code: none twice within 300 m). Soldiers: their own faction in 60 %, else one that stands with
-  it (`kPlAlly`), always one unit. Never two of the same big yokai; a kind the game itself puts within 200 m may come too, whatever its family, but one of the family counts 8 times as much (`PL_FAMW`).
-  A kind only the DLCs have counts 8 times wherever somebody is picked from the whole game (`PL_DLCW`; soldiers 3, ambush fights 3): a DLC enemy in about 26 % of the yokai events, 36 % of the human ones, 43 % of the ambushes. `spawn_plan_test.c` runs all 2538 groups of the game and fails when 1 % of the new kinds are strangers.
+  **Readable** (`PL_LIM`, `PlSeen`, `PlMore`): three kinds at most, the group's own counted (at most as many as can stand there at once, `SdSize`). Every yokai has a tier for how dangerous he is in a fight, set by hand (`kPlTier`: main threat,
+  dangerous pair, support, filler). An event brings the job nobody does there yet; a pair fighter comes in twos; fillers only behind others. About a fifth of the adds are more of the game's own (`PL_COPY`, `PlCopy`), but nobody there is
+  plenty of; a group that has three kinds itself gets two more of them. Gaki, Thorned Gaki and Gaki Chief are one look, with a third of the usual weight.
 - **Bases** (`ThemedBases`): the reinforcements are one garrison. Human bases: one of the ten of `kPlBand` that fits the soldiers there (Takeda Fort, Ninja Hideout, Black Company ..); yokai bases: the lair of the family most of
   them belong to, with one fixed kind for each class (`PlLair`, `PlCast`). The number `PlReq.theme` (`SdTheme`) comes from the region seed and the first camp of the base, so all its camps and every rest give the same one.
 - **Formations** (`PlForm`, `PlAngles`): worked out from who comes, never stored: a caster (or a yokai who fights from behind) with two men 4 m in front of him; a wall of shells, knights or the dead across your way (the front is used from 60 m on: nearer nobody may appear there); a hunting pack
@@ -162,9 +161,10 @@ move file: the small Jailer Oni and the grown Gaki. An enemy with a boss bar has
 - **Dark Realms**: 16 of the 20 belong to a base (table `[[48F1630]+640]`: +4 realm, +D8 area id) and keep its count. While the realm is up the game's refresh of a base refuses (`BUSY`), and the kill handler takes another one, `(realm, area)`; `HcRefresh`
   does the same, so the label follows ours there too. The other four have no count in the game and are purified when their source dies.
 - **Lesser crucibles and other wave fights** (`crucible.h`, `crucible_gen.h`): a placement row carries the number of its fight (+1A) and of the wave in it (+1C). `gen_crucible_waves.py` lists all 233 waves of the game with their enemies and their
-  place; `SdWaves` makes from the seed who comes with each: two, or three beside half of the waves of three and more, a recipe wherever one fits (the master world: the best of 48 tries; 105 of the 127 crucible waves), no recipe twice in one fight.
-  **Each fight has a theme** (`CwTheme`: the family most of the game's own enemies of all its waves belong to; `PlReq.gaunt`): 84 % of ours belong to it (31 % before), so the fight does not turn into anything at all as the waves go on. Variety
-  is judged wave by wave: three different ones who are not the wave's own kind; somebody may come again two waves later. No limit to the kinds. The last wave of three and more has three, with a big one where one fits.
+  place; `SdWaves` makes from the seed who comes with each: two, or three beside half of the waves of three and more, the best of 48 tries, no recipe twice in one fight.
+  **The 31 lesser crucibles are written by hand** (`crucible_hand.h`: fight, wave, one to three names, the idea; the log shows the idea). Edit that file, not a generated one. `CwHandKey` picks the character: the one the wave has already, else the
+  strongest of the name. The other wave fights (scrolls, missions), and crucibles of another world without `KeepFixed`, are rolled by the rules above and keep to one family for the whole fight (`CwTheme`, `PlReq.gaunt`).
+  Random spawns without `KeepFixed`: the same, from a seed of its own for every visit (`CrPlan`, on a worker thread; with `PersistSpawns` one for the session). Log: `planned for this visit`.
   The table alone decides, not what the player does: a crucible that was cleared once comes with a second set of rows (bit 0x800 of +8 instead of 0x400, often one wave more), and both sets are the same waves here. 0.9 s after the last one of a wave
   has come, ours rise beside it with the wave entrance; at most 6 live there at a time, and who has no room comes as soon as there is some. They never hold up the next wave. Eight seconds without anybody and then wave 1: the fight begins anew.
   A boss with a bar brings nobody. Log: `CRUCIBLE fight`. In the open field an enemy of a wave belongs to no camp (`ElWaveOf`), or the first wave would have the adds of the camp as well; in a mission those count into the six.
@@ -175,9 +175,10 @@ move file: the small Jailer Oni and the grown Gaki. An enemy with a boss bar has
 - **Which placements count as enemies** (`tools/gen_spawn_seed.py`): names of events, friends and NPCs are left out, but `REAL` lets the ones through that fight: the Soranaki part of the last mission, the Mikatagahara mission, those round a
   Scampuss, those who roll barrels and rocks. 7379 of 9018 placements; the rest are friends, crows, NPCs, bosses, cutscenes, duels, co-op only and the Battlefield of Carnage.
 - **A load** (`ElLoadKeep` in `elite.h`): the game does not free every actor of ours at a load. Whoever was ours before and still stands after it goes through the game's own despawn; then all handles are forgotten.
-- **The world** (`spawn_seed_game.h`): `SD_MASTER` (code WFP1-515B-49YG, chosen by `tools/master_seed.c`) decides every group, boss and ambush unless the player asks for random spawns or another world. `KeepFixed`: missions, battle scrolls, crucibles and bases
+- **The world** (`spawn_seed_game.h`): `SD_MASTER` (code WGDJ-AXXK-TH4N, chosen by `tools/master_seed.c`) decides every group, boss and ambush unless the player asks for random spawns or another world. `KeepFixed`: missions, battle scrolls, crucibles and bases
   stay as in the master world all the same (`SdSeedAt`). The master world is made of the designed groups: a recipe or a garrison wherever one fits (`SD_SIG_MAS`, `SD_RC_MAS`, the same recipe again after 150 m instead of 300),
-  and each group is the best of 12 tries (`SdWorth`: different roles and kinds, few that are all alike, not the recipe that is everywhere): 63 % of its groups are designed ones, 67 different ones (every other world: 27 %), 0.6 % all of one kind, 2 % with anybody twice; 62 kinds, as varied as 49 equally common ones, Gaki 2.6 % (8.9 % until 2026-12-28). A mission's groups always get the extra one. After a change of rules or lists: raise `SD_VER`, run `master_seed.c`, put the best seed in, update the number in `spawn_seed_test.c`.
+  and each group is the best of 12 tries (`SdWorth`: three kinds at most, different jobs, few fillers, not the recipe that is everywhere): 55 % of its groups are designed ones, 68 different ones (every other world: about 21 %); 99 % of the yokai groups show three kinds or fewer with
+  ours, 23 % of those adds are more of the game's own, 4 % gaki, 7 % fillers. A mission's groups always get the extra one. After a change of rules or lists: raise `SD_VER`, run `master_seed.c`, put the best seed in, update the number in `spawn_seed_test.c`.
 - **Late arrivals** are off for normal groups (`LateWavePct = 0`; waves are kept for the ambushes). When on, in that share of the events in the field, never in a base: the big one of the event, a ninja squad, or two more of a kind that comes anyway stay away until half of
   the group and its adds are dead. Then yokai rise 6 to 7 m from you and humans run in from 20 m behind you. Yokai play start action 588 of their own move file, the entrance of the Demon scroll waves; humans have none.
   `LATE` lines in the log. Decided with the event, remembered by Persist, part of a spawn code.
@@ -239,21 +240,25 @@ What the mod does, four times a second, for ordinary enemies:
 ## Severing Spin
 
 `spin_punish.h` knows the move by its animation (5513) and the skill word of the action row (+0xDC, AC06). The first part (act 0x6334, after a deflect 0x63F6) ends at frame 48, always after 660 ms; the rest is 0x63DA, where the
-controller's frame counter (+0x78) starts at 0 again: animation frame = counter + 48. At frame 28 to 38 it has a contact hit without damage that stuns for 0.67 s and reaches 4.7 m (24 spins of a log, 2026-12-26); it deflects and has armour until frame 65; the
-blows come at 98, 108 and 118 and reach 4.9 m; he is free again at frame 140. While a swing that starts now would still land in the deflect, nobody starts one (`g_if_safe`). Each enemy who is free, in this order:
+controller's frame counter (+0x78) starts at 0 again: animation frame = counter + 48. At frame 28 to 38 it has a contact hit without damage that stuns for 0.67 s and reaches 4.7 m (24 spins of a log, 2026-12-26); it deflects until frame 48; the
+blows come at 98, 108 and 118 and reach 4.9 m; he is free again at frame 140. **Being hit does not mean being stopped**: of 35 hits he took inside a spin, whatever came first up to frame 80 cost him HP and he spun on (13 of 14), whatever came first
+from frame 81 on threw him out of it (13 of 13, the lightest too); after an early hit, later ones up to frame 95 did not stop him either (5 of 5). How hard a move pushes made no difference. While a swing that starts now would still land in the deflect, nobody starts one (`g_if_safe`). Each enemy who is free, in this order:
 
 0. the leap (`SpLeap`): his own step back, carried on until he is 5.5 m away (body +170 / +178, an extra way for the next step through the game's own collision; the way is tested with the line test first, up to 75 degrees to a side). Before the contact hit, and again
    before the blow if he has walked back in. `LeapPct` (50) of them at the first spin, `LeapAgainPct` (100) at every other one within 30 s, then also out of the stun of the spin before. Without a step of his own, or with no way out, the rest of this list counts;
 1. from the second spin on, one of two and up to half of a bigger group: a shot, throw or spit of his own from outside (`SpShotOf`). It hurts from frame 49 on;
-2. **the stab** (`SpStabOf`, `SpStabNow`): nothing protects the player from frame 66 to 97, 0.95 to 1.48 s after the button, and never again: from frame 96 on a crouch (act 0x6D5) ends the move, and the next spin deflects from its first frame. Of his fast pokes the one
-   whose first hit pushes hardest (`spin_break_gen.h`, word +16 of the hit record: 25 to 180) and still fits, begun so that it lands at frame 71, the next man's 5 frames later; he is carried up to 1.9 m on the way (`SpIn`, 26 cm in 1/60 s at the most,
-   the way tested), after a dash of his own from further than 6.5 m. The first spin: `ChancePct`, two, three of four and more. From the second one on: for certain, two, three of three and more, four of five and more;
+2. **the stab** (`SpStabOf`, `SpStabNow`): the first one lands at frame 82, the others 4 frames apart, none before 81 and none after 95 (1.21 to 1.43 s after the button). A fast poke that is no bite and no latch (word +14 of the hit record; those did not
+   stop him), begun so that it lands there; he is carried up to you on the way (`SpIn`, 26 cm in 1/60 s at the most, the way tested), nearer than before (1.3 m for somebody of our size, `SpAtOf`), from further than 6.5 m after a dash of his own.
+   The first spin: `ChancePct`, two, three of four and more. From the second one on: for certain, two, three of three and more, four of five and more. **One of them a spin with a big attack** (`SpBigOf`): a heavy one of his own whose first hit comes
+   36 frames or later, no grab, shot or burst attack; from 5.6 m he may begin it before the swing that stuns, nearer only after it (frame 40). None that fits: a quick one. 102 of 137 kinds with a fast poke have one;
 3. within 2.3 m at the start and not leaping: a dodge out of the contact hit (`SpDuckNow`, `DodgePct`); within 4.5 m right before the blow: a dodge (`SpDodgeNow`);
-4. after the last blow, or when the player ends the move himself: a fast poke, carried up to him, that lands when the blade has passed (`SpLateNow`). Is the move broken off with a crouch in a series of spins, they wait 0.32 s for the next one and its gap.
+4. after the last blow, or when the player ends the move himself: a fast poke, carried up to him, that lands when the blade has passed (`SpLateNow`). **Broken off** (`SpCutShort`: a seal,
+   act 0x28B4 / 0x28FD, a crouch 0x6D4 to 0x6D7, or anything else before frame 138, when nobody leaves it by himself): nobody swings for 0.32 s, for it may be the next deflect; no spin by then = they answer at once. In a series of spins that he cuts short
+   (`cuts`), nobody begins a swing between frame 84 and 128, and the stabs come in the gap of every spin. Shots are held so that they arrive at frame 82 or later.
 
 They do not deflect it: a raise forced against a martial art crashed the game in its hit code (`deflect_ai.h`, 2026-12-05).
 No attack turn is needed for these. `RepeatPct` more on every chance for each spin of the last 30 s. Not: who is in a hit reaction, on the floor, out of Ki, in a move of his own, a mage, or a boss with a deflect or evade of his own.
-Log: `SPINPUNISH`, one line at the end of each spin; `Log = 1`: `SPINTRACE`, every change of act of everybody within 9 m, and the HP the player lost.
+Log: `SPINPUNISH`, one line at the end of each spin, `BIG 0x..` / `stab 0x..` for every one who swings, `you cut it short at frame N (act .., a seal / a crouch / something else)`; `Log = 1`: `SPINTRACE`, every change of act of everybody within 9 m, and the HP the player lost.
 
 ## Ambushes
 

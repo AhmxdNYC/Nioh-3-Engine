@@ -13,8 +13,8 @@
 #include <stdlib.h>
 #include "spawn_seed_gen.h"
 #include "spawn_plan.h"   // which enemies: the same plans as the live rules
-#define SD_MASTER 0xB04A12AC89ull   // WFP1-515B-49YG: the master world: what everybody has who installs the mod (user 2026-12-28 07:54). The best of 200 by the rules of 22:55 (tools/master_seed.c: designed groups and crucible waves, different roles and kinds, enemies evenly spread, field bosses, DLC, little repetition); with another SD_VER choose again
-#define SD_VER 15            // the map version: raise it when a change to the lists or rules makes a world code give other enemies
+#define SD_MASTER 0x6C95DECF51ull   // WGDJ-AXXK-TH4N: the master world: what everybody has who installs the mod (user 2026-12-28 07:54). The best of 150 by the rules of 2026-12-29 (tools/master_seed.c: designed groups and crucible waves, different roles and kinds, enemies evenly spread, field bosses, DLC, little repetition); with another SD_VER choose again
+#define SD_VER 16            // the map version: raise it when a change to the lists or rules makes a world code give other enemies
 #define SD_MAXA 7
 #define SD_MAXB 3
 #define SD_NOTAB 127
@@ -79,7 +79,7 @@ static void SdPos(int owner, float* x, float* z) { *x = (float)(owner < EL_NCAMP
 // the kinds the game itself puts within RG_NATIVE of a place, all states of the map together (region.h)
 static void SdNative(int map, float x, float z, uint64_t* b) { b[0] = b[1] = 0; for (int i = 0; i < SD_NGROUP; ++i) { const SdGroup* g = &kSdGroup[i]; if (kSdTabMap[g->tab] != map) continue; float a, c; SdPos(g->owner, &a, &c); if ((a - x) * (a - x) + (c - z) * (c - z) > RG_NATIVE * RG_NATIVE) continue;
         for (int k = 0; k < g->nn; ++k) { const int q = kPlType[kSdNat[g->nat + k].t].name; b[q >> 6] |= 1ull << (q & 63); } } }
-static void SdRegion(uint64_t seed, int map, float x, float z, uint8_t* w, uint64_t* b) { SdNative(map, x, z, b); RgWeights(seed, map, x, z, kPlFam, PL_NFAM, PL_NNAME, b, w); }
+static void SdRegion(uint64_t seed, int map, float x, float z, uint8_t* w, uint64_t* b) { SdNative(map, x, z, b); RgWeights(seed, map, x, z, kPlFam, PL_NFAM, PL_NNAME, b, w); w[PN_GAKI] = (uint8_t)(w[PN_GAKI] / 3 + 1); w[PN_THORNED_GAKI] = (uint8_t)(w[PN_THORNED_GAKI] / 3 + 1); }   // the gaki the game itself has are enough (user 2026-12-28 22:55)
 // VARIETY (user 2026-12-28 22:55, "way way too many gaki"): the kinds there are enough of around a place. own = the game's own, some 40 % of what its tables list stand there at once (SdSize); c is counted in tenths
 enum { SD_GL_OWN = 45, SD_GL_ADD = 20 };   // the game itself puts four or five of a kind within SD_GL_R, or two of ours came within SD_GL_A
 #define SD_GL_R 12000.0f
@@ -118,16 +118,18 @@ static void SdAdds1(uint64_t* s, const SdPool* P, int human, int base, int n, in
     for (int i = 0; i < nnat && r.nnat < PL_NATS; ++i) { const PlType* t = &kPlType[nat[i].t]; if (!human && t->human) continue; r.nat[r.nnat].key = t->key; r.nat[r.nnat].cls = t->cls; r.nat[r.nnat++].n = nat[i].n; }
     PlRun(&r, &a); o->plan[k] = (uint8_t)a.plan; o->sig[k] = (uint8_t)a.sig;
     for (int i = 0; i < a.n && o->na[k] < SD_MAXA; ++i) { const int t = SdType_(a.a[i]); if (t >= 0) { o->a[k][o->na[k]++] = (uint16_t)t; o->nl[k] += i >= a.n - a.late; } } }
-// how good a group is (the master world takes the best of SD_TRIES): a designed one, not one that is there often already (by), different roles, different kinds, somebody the group has not got itself; the full number of enemies
+// how good a group is (the master world takes the best of SD_TRIES): a designed one, not one that is there often already (by); three kinds at most, ours and the game's; somebody to watch, a pair, somebody behind them; hardly any fillers; the full number of enemies
 enum { SD_TRIES = 12, SD_NBY = 256 };
-static int SdWorth(const SdAns* o, int k, const SdNat* nat, int nnat, const uint16_t* by) {
-    PlSet nm = {{0, 0}}, own = {{0, 0}}; unsigned cl = 0; int nn = 0, fresh = 0; uint16_t men[SD_MAXA]; int nm_ = 0; for (int i = 0; i < nnat; ++i) PlPut(&own, kPlType[nat[i].t].name);
-    for (int i = 0; i < o->na[k]; ++i) { const int t = PlFind(kSdType[o->a[k][i]].key); if (t < 0) continue; const PlType* q = &kPlType[t]; cl |= 1u << (q->fl & PL_F_NINJA ? 5 : q->fl & PL_F_CASTER ? 6 : PlCls(t)); if (q->human) { int d = 0; for (int j = 0; j < nm_; ++j) d |= men[j] == o->a[k][i]; if (!d) { men[nm_++] = o->a[k][i]; ++nn; } } /* soldiers of one name carry different weapons */ else if (!PlHas(&nm, q->name)) { PlPut(&nm, q->name); ++nn; fresh |= !PlHas(&own, q->name); } }
-    int twice = 0; for (int i = 0; i < o->na[k]; ++i) { const int t = PlFind(kSdType[o->a[k][i]].key); if (t < 0 || kPlType[t].human) continue; const int q = PlLook(kPlType[t].name); for (int j = 0; j < i; ++j) { const int u = PlFind(kSdType[o->a[k][j]].key); if (u >= 0 && PlLook(kPlType[u].name) == q) { ++twice; break; } } for (int j = 0; j < nnat; ++j) if (PlLook(kPlType[nat[j].t].name) == q) { ++twice; break; } }
-    int v = (o->na[k] > 2 && nn < 2 ? -70 : 0) - 45 * twice + 40 * o->na[k] + 25 * __builtin_popcount(cl) + 20 * nn + 15 * fresh; if (o->plan[k] == PL_SIG || o->plan[k] == PL_GARR) { const int b = by ? by[o->sig[k]] * 2 : 0; v += 45 - (b > 90 ? 90 : b); } return v; }
+static int SdWorth(const SdAns* o, int k, const SdNat* nat, int nnat, int size, const uint16_t* by) {
+    PlSet nm = {{0, 0}}, own = {{0, 0}}; unsigned cl = 0, tr = 0; int nn = 0, n0 = 0, fresh = 0, fill = 0, copy = 0, three = 0; uint16_t men[SD_MAXA]; int nm_ = 0; for (int i = 0; i < nnat; ++i) { const PlType* q = &kPlType[nat[i].t]; const int l = PlLook(q->name); if (!q->human) tr |= 1u << kPlTier[q->name]; if (!PlHas(&own, l)) { PlPut(&own, l); n0 += !q->human; } } if (n0 > size && size > 0) n0 = size;   /* spawn_plan.h PlSeen */
+    for (int i = 0; i < o->na[k]; ++i) { const int t = PlFind(kSdType[o->a[k][i]].key); if (t < 0) continue; const PlType* q = &kPlType[t]; cl |= 1u << (q->fl & PL_F_NINJA ? 5 : q->fl & PL_F_CASTER ? 6 : PlCls(t)); if (q->human) { int d = 0; for (int j = 0; j < nm_; ++j) d |= men[j] == o->a[k][i]; if (!d) { men[nm_++] = o->a[k][i]; ++nn; } continue; } /* soldiers of one name carry different weapons */
+        const int l = PlLook(q->name); tr |= 1u << kPlTier[q->name]; fill += kPlTier[q->name] == PL_FILLER; copy += PlHas(&own, l); int c = 0; for (int j = 0; j <= i; ++j) { const int u = PlFind(kSdType[o->a[k][j]].key); c += u >= 0 && PlLook(kPlType[u].name) == l; } three += c > 2; if (!PlHas(&nm, l)) { PlPut(&nm, l); if (!PlHas(&own, l)) ++fresh; } }
+    int v = 40 * o->na[k]; if (nm_) v += 25 * __builtin_popcount(cl) + 20 * nn - 45 * (o->na[k] - nn);
+    else { const int over = n0 + fresh - (n0 > PL_LIM ? n0 : PL_LIM); v += 25 * __builtin_popcount(tr & (PL_TS | PL_TP | PL_TM)) + 15 * (fresh > 0) - 60 * (over > 0 ? over : 0) - 25 * fill - 40 * three - 10 * (copy > 0) - (copy > 1 ? 30 * (copy - 1) : 0); }
+    if (o->plan[k] == PL_SIG || o->plan[k] == PL_GARR) { const int b = by ? by[o->sig[k]] * 2 : 0; v += 45 - (b > 90 ? 90 : b); } return v; }
 static void SdAdds(uint64_t* s, const SdPool* P, int human, int base, int n, int max, int size, const SdNat* nat, int nnat, int k, const uint8_t* rw, const uint64_t* here, uint32_t theme, const uint8_t* no, int nno, int may, const uint16_t* by, const uint64_t* glut, SdAns* o) {
     if (may != SD_SIG_MAS) { SdAdds1(s, P, human, base, n, max, size, nat, nnat, k, rw, here, theme, no, nno, may, glut, 0, o); return; }
-    SdAns b; int bv = -1; for (int t = 0; t < SD_TRIES; ++t) { SdAns a; memset(&a, 0, sizeof a); uint64_t q = SdMix(*s + 0x51ull * (uint64_t)(t + 1)); SdAdds1(&q, P, human, base, n, max, size, nat, nnat, k, rw, here, theme, no, nno, may, glut, 0, &a); const int v = SdWorth(&a, k, nat, nnat, by); if (v > bv) { bv = v; b = a; } }
+    SdAns b; int bv = -1000000; for (int t = 0; t < SD_TRIES; ++t) { SdAns a; memset(&a, 0, sizeof a); uint64_t q = SdMix(*s + 0x51ull * (uint64_t)(t + 1)); SdAdds1(&q, P, human, base, n, max, size, nat, nnat, k, rw, here, theme, no, nno, may, glut, 0, &a); const int v = SdWorth(&a, k, nat, nnat, size, by); if (v > bv) { bv = v; b = a; } }
     o->na[k] = b.na[k]; o->nl[k] = b.nl[k]; o->plan[k] = b.plan[k]; o->sig[k] = b.sig[k]; memcpy(o->a[k], b.a[k], sizeof b.a[k]); }
 // one group. placed / hum / yok = what the tables put there; roomB / roomNear / roomA = what the limits leave (base bosses, bosses in 100 m, base reinforcements)
 static void SdGroupAns(uint64_t seed, uint32_t table, int map, int owner, int placed, int hum, int yok, int roomB, int roomNear, int roomA, const SdNat* nat, int nnat, const SdPool* P, const uint8_t* no, int nno, int may, const uint16_t* by, const uint64_t* glut, SdAns* o) {
@@ -150,7 +152,8 @@ static int SdLocal(uint64_t seed, uint32_t id, int map, float x, float z, int hu
     for (int i = 0; i < o.na[human]; ++i) out[i] = kSdType[o.a[human][i]].key; return o.na[human]; }
 // ---- the waves of the lesser crucibles and of every other wave fight (crucible.h): all of them at once from the seed and the game's own tables, so neither the order nor the speed in which you play changes anybody
 #include "crucible_gen.h"
-typedef struct { uint8_t na, plan, sig; uint16_t a[SD_MAXA]; } SdWave;   // numbers of kSdType
+#include "crucible_hand.h"
+typedef struct { uint8_t na, plan, sig, hand; /* hand: number in kCwHand + 1 */ uint16_t a[SD_MAXA]; } SdWave;   // numbers of kSdType
 enum { CW_TRIES = 48, CW_MOST = 3 };
 static int CwCount(int n, int more) { return n >= 3 && more ? 3 : 2; }   // two beside every wave, three beside half of those with three and more
 static int CwFind(int fight, int wave, float x, float z) { int b = -1; float bd = 0; for (int i = 0; i < CW_N; ++i) if (kCw[i].fight == fight && kCw[i].wave == wave) { const float dx = (float)kCw[i].x - x, dz = (float)kCw[i].z - z, d = dx * dx + dz * dz; if (b < 0 || d < bd) { b = i; bd = d; } } return b; }
@@ -159,9 +162,17 @@ static int CwFirst(int i) { return !i || kCw[i - 1].fight != kCw[i].fight || kCw
 static int CwTheme(uint64_t seed, int first) { int c[PL_NFAM] = {0}, b = 0; for (int j = first; j < CW_N && (j == first || !CwFirst(j)); ++j) for (int q = 0; q < kCw[j].nn; ++q) { const PlType* t = &kPlType[kCwNat[kCw[j].nat + q].t]; if (!t->human) for (int f = 0; f < PL_NFAM; ++f) c[f] += (kPlFam[t->name] >> f & 1) * 100; }
     for (int f = 0; f < PL_NFAM; ++f) if (c[f]) c[f] += (int)(SdMix(seed ^ ((uint64_t)kCw[first].fight << 8 | (uint64_t)f) * 0x9E3779B97F4A7C15ull) % 100u); for (int f = 1; f < PL_NFAM; ++f) if (c[f] > c[b]) b = f; return c[b] ? b : -1; }
 static int CwBig(const SdAns* a, int k) { for (int i = 0; i < a->na[k]; ++i) { const int t = PlFind(kSdType[a->a[k][i]].key); if (t >= 0 && kPlType[t].hp >= PL_BIG) return 1; } return 0; }
-static int SdWaves(uint64_t seed, SdWave* out) {
+// the character for a name of kCwHand: the one the wave has already, else the strongest that may be added on every map (a web spider: the middle one); equals differ from fight to fight. 0 = on the blacklist
+static int CwHandOk(int i, int name) { const PlType* t = &kPlType[i]; return t->name == name && (t->fl & PL_F_ADD) && (t->fl & PL_F_ANY) && SdOk(t->key, 0) && !(name == PN_SPIDER && t->hp > 1000); }
+static uint32_t CwHandKey(int name, const CwRow* c) { for (int j = 0; j < c->nn; ++j) { const PlType* t = &kPlType[kCwNat[c->nat + j].t]; if (t->name == name && (t->fl & PL_F_ADD) && SdOk(t->key, 0)) return t->key; }
+    int hp = 0, n = 0; for (int i = 0; i < PL_NTYPE; ++i) if (CwHandOk(i, name) && kPlType[i].hp > hp) hp = kPlType[i].hp; for (int i = 0; i < PL_NTYPE; ++i) n += CwHandOk(i, name) && kPlType[i].hp == hp; if (!n) return 0;
+    int k = (c->fight + c->wave) % n; for (int i = 0; i < PL_NTYPE; ++i) if (CwHandOk(i, name) && kPlType[i].hp == hp && !k--) return kPlType[i].key; return 0; }
+static int CwByHand(const CwRow* c, SdWave* w) { const int h = c->hell ? CwHandFind(c->fight, c->wave) : -1; if (h < 0) return 0; w->hand = (uint8_t)(h + 1); w->plan = PL_SIG; for (int i = 0; i < 3 && kCwHand[h].a[i] != CH_NO; ++i) { const int t = SdType_(CwHandKey(kCwHand[h].a[i], c)); if (t >= 0) w->a[w->na++] = (uint16_t)t; } return w->na > 0; }
+static int SdWavesOf(uint64_t seed, int only, SdWave* out) {   // only: this fight alone (random spawns: a plan of its own for every visit, crucible.h CrPlan), -1 = all
+   
     SdPool* p = (SdPool*)calloc(1, sizeof *p); if (!p) return 0; SdIndex(); uint8_t no[PL_NOLD]; int nno = 0, thm = -1, first = 0; uint16_t by[SD_NBY], own[PL_NNAME], had[PL_NNAME], prev[PL_NNAME]; memset(by, 0, sizeof by); memset(own, 0, sizeof own); memset(had, 0, sizeof had); memset(prev, 0, sizeof prev); memset(out, 0, sizeof *out * CW_N);
-    for (int i = 0; i < CW_N; ++i) { const CwRow* c = &kCw[i]; const int human = c->hum * 2 > c->n; if (CwFirst(i)) { nno = 0; first = i; thm = CwTheme(seed, i); memset(own, 0, sizeof own); memset(had, 0, sizeof had); memset(prev, 0, sizeof prev); for (int j = i; j < CW_N && (j == i || !CwFirst(j)); ++j) for (int q = 0; q < kCw[j].nn; ++q) own[PlLook(kPlType[kCwNat[kCw[j].nat + q].t].name)] += (uint16_t)(kCwNat[kCw[j].nat + q].n * 10); }   /* whom the game itself brings often in this fight: ours are others */
+    for (int i = 0; i < CW_N; ++i) { const CwRow* c = &kCw[i]; if (only >= 0 && c->fight != only) continue; const int human = c->hum * 2 > c->n; if (CwFirst(i)) { nno = 0; first = i; thm = CwTheme(seed, i); memset(own, 0, sizeof own); memset(had, 0, sizeof had); memset(prev, 0, sizeof prev); for (int j = i; j < CW_N && (j == i || !CwFirst(j)); ++j) for (int q = 0; q < kCw[j].nn; ++q) own[PlLook(kPlType[kCwNat[kCw[j].nat + q].t].name)] += (uint16_t)(kCwNat[kCw[j].nat + q].n * 10); }   /* whom the game itself brings often in this fight: ours are others */
+        if (SdSig(seed) == SD_SIG_MAS && CwByHand(c, &out[i])) continue;
         const int last = i + 1 >= CW_N || CwFirst(i + 1), third = i - first >= 2; uint64_t gl[2]; SdGlut(0, own, gl); uint64_t s = SdMix(SdMix(seed + 0x5EED0003u) ^ ((uint64_t)c->fight << 40 | (uint64_t)c->wave << 32 | (uint32_t)c->x) * 0x9E3779B97F4A7C15ull);
         SdNat nat[PL_NATS]; int k = 0; for (int j = 0; j < c->nn && k < PL_NATS; ++j, ++k) { nat[k].t = kCwNat[c->nat + j].t; nat[k].n = kCwNat[c->nat + j].n; }
         if (c->map) SdFillAt(p, (float)c->x, (float)c->z, c->map == 0xEA, human); else { p->n = 0; for (int j = i; j >= 0 && kCw[j].fight == c->fight; --j) for (int q = 0; q < kCw[j].nn && p->n < 64; ++q) { const uint32_t t = kPlType[kCwNat[kCw[j].nat + q].t].key; if (SdOk(t, human)) p->t[p->n++] = t; } }   // a mission: whoever fights there already
@@ -169,12 +180,13 @@ static int SdWaves(uint64_t seed, SdWave* out) {
         int want = CwCount(c->n, SdPct(&s, 50)); if (last && third) want = CW_MOST;   // the last wave of a gauntlet is a full one
         const int mas = SdSig(seed) == SD_SIG_MAS, may = (int)(SdR(&s) % 100u) < SdRc(seed) || mas ? SdSig(seed) : 0; SdAns o; memset(&o, 0, sizeof o); int bv = -1000000;
         // the best of so many: each wave mixed in itself (SdWorth), all of them of one family, the same people not all the time, the big ones at the end; the master world: a recipe wherever one fits, here people practise and compare
-        for (int t = 0; t < CW_TRIES; ++t) { SdAns a; memset(&a, 0, sizeof a); uint64_t q = SdMix(s + 0x51ull * (uint64_t)(t + 1)); SdAdds1(&q, p, human, 0, want, want, c->n, nat, k, human, rw, here, 0, no, nno, may, gl, thm + 1, &a); if (a.na[human] > CW_MOST) a.na[human] = CW_MOST; int v = SdWorth(&a, human, nat, k, by) + (mas && a.sig[human] ? 60 : 0);
+        for (int t = 0; t < CW_TRIES; ++t) { SdAns a; memset(&a, 0, sizeof a); uint64_t q = SdMix(s + 0x51ull * (uint64_t)(t + 1)); SdAdds1(&q, p, human, 0, want, want, c->n, nat, k, human, rw, here, 0, no, nno, may, gl, thm + 1, &a); if (a.na[human] > CW_MOST) a.na[human] = CW_MOST; int v = SdWorth(&a, human, nat, k, c->n, by) + (mas && a.sig[human] ? 60 : 0);
             if (!human) { for (int e = 0; e < a.na[0]; ++e) { const int u = PlFind(kSdType[a.a[0][e]].key); if (u < 0) continue; const int nm = kPlType[u].name, l = PlLook(nm); if (thm >= 0) v += kPlFam[nm] >> thm & 1 ? 30 : 0; v -= 12 * had[l] + 12 * prev[l]; } if (i > first || !last) v += CwBig(&a, 0) ? last ? 80 : i == first ? -20 : 0 : 0; }
             if (v > bv) { bv = v; o = a; } }
         SdWave* w = &out[i]; w->na = o.na[human]; w->plan = o.plan[human]; w->sig = o.sig[human]; memcpy(w->a, o.a[human], sizeof w->a); memset(prev, 0, sizeof prev); for (int q = 0; q < w->na; ++q) { const int t = PlFind(kSdType[w->a[q]].key); if (t >= 0 && !kPlType[t].human) { const int l = PlLook(kPlType[t].name); ++had[l]; prev[l] = 1; } }
         if (w->sig) { if (nno < PL_NOLD) no[nno++] = w->sig; ++by[w->sig]; } }   // no recipe twice in one fight
     free(p); return 1; }
+static int SdWaves(uint64_t seed, SdWave* out) { return SdWavesOf(seed, -1, out); }
 static int SdFind(int tab, int owner) { for (int i = 0; i < SD_NGROUP; ++i) if (kSdGroup[i].tab == tab && kSdGroup[i].owner == owner) return i; return -1; }
 static int SdKnown(int owner) { for (int i = 0; i < SD_NGROUP; ++i) if (kSdGroup[i].owner == owner) return 1; return 0; }   // is it in any table at all?
 static SdPool* g_sd_pool;   // [owner][kind], built once

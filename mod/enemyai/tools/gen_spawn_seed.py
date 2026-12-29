@@ -84,7 +84,7 @@ el_ = lambda n: set(arr(el, n + 'EL_'))
 NINJA, CASTER = el_('kElNinja['), el_('kElMage[') | el_('kElAlch['); DLCT = el_('kElAlch[') | el_('kElDlcH1[') | el_('kElDlcH2[') | el_('kElDlcY[') | set(arr(dg, 'kDlcKey['))
 ANY = (set(arr(ag, 'kAdChar[')) | set(arr(eg, 'kElBaseTy[')) | el_('kElDlcH1[') | el_('kElDlcH2[') | el_('kElDlcY[')) & set(T)   # may come anywhere: base game add lists and the regular DLC enemies (no story variants)
 HPMAX = 8000   # Gaki Chief (8800): only where he belongs, never as a plan's pick
-PCLS = {'Doronyudo': 3, 'Yagyo Soldier': 3, 'Abura-sumashi': 2, 'Dweller': 0}   # (the Dweller swings a pickaxe and leaps at you: a front fighter) yokai whose part in a PLAN is another than their fighting role (DLC audit 2026-12-23): two brutes, one that controls with fire and hits weakly
+PCLS = {'Doronyudo': 3, 'Yagyo Soldier': 3, 'Abura-sumashi': 2, 'Dweller': 0, 'One-eyed Imp': 2, 'Flying Bolt': 2}   # (the Dweller swings a pickaxe and leaps at you: a front fighter) yokai whose part in a PLAN is another than their fighting role (DLC audit 2026-12-23): two brutes, one that controls with fire and hits weakly; and by the user (2026-12-29): the imp belongs at the back, the bolt supports
 SOFT = {'Itsumade', 'Karasu Tengu', 'Flying Bolt', 'Abura-sumashi'}   # never a brute or a guard: they fly, or they have the HP but not the hits (Abura-sumashi: median damage 17)
 PLACED = {p[6] for p in P}   # seen in a mission table of the game: a type nobody ever placed may not even load (Fuku Kappa 569286)
 PK = sorted(k for k in set(kind) | set(T) if k not in bk and k not in deny and kind.get(k, 2) != 2 and k in HP and asc(NM.get(k, '')))

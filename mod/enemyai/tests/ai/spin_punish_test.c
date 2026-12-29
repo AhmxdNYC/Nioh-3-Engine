@@ -14,14 +14,21 @@ int main(void) {
     CK(SpIs(5513, 0xAC06) && SpIs(5513, 0x0001AC06) && !SpIs(5513, 0x67D2) && !SpIs(5512, 0xAC06));
     CK(abs(SpEta(0, 0, 48) - 666) < 3 && abs(SpEta(0, 0, 98) - 1486) < 5 && abs(SpEta(1, 0, 98) - 819) < 3 && abs(SpEta(0, 48, 98) - SpEta(1, 0, 98)) < 2 && SpEta(1, 50, 98) == 0);
     int n = 0; for (int fh = 8; fh <= 45; ++fh) for (int k = 0; k < 4; ++k) for (int q = 0; q < 2; ++q) for (int f = 0; f < 2; ++f) { static const float sp[2] = {1.0f, 1.15f}; const float at = Lands(fh, k, sp[q], f ? 60 : 120); if (!at) continue; ++n;
-        if (!q) CK(at >= 70 + 5 * k && at <= 74 + 5 * k && at < 98); else if (fh <= 30) CK(at >= 66 && at < 98); }   // every stab lands where nothing protects you (66 to 97), one after the other, also when his attacks run a little faster
+        const int m = k > 2 ? 2 : k; if (!q) CK(at >= 81 + 4 * m && at <= 85 + 4 * m && at < 98); else if (fh <= 30) CK(at >= 76 && at < 98); }   // every stab lands after the armour and before the blow (81 to 97), one after the other; his attacks a little faster: hardly too early
     CK(n > 500);
+    // the big one: it lands at 82 as well, and who stands within the harmless swing (frame 28 to 38) begins it afterwards
+    CK(SpBigRoom(0, 0, 700) >= 70 && SpBigRoom(0, 0, 300) >= SP_BIG && SpBigRoom(0, 0, 300) <= 41 && SpBigRoom(1, 0, 700) == SpBigRoom(1, 0, 300) && SpBigRoom(1, 10, 300) < SP_BIG);
+    for (int fh = SP_BIG; fh <= SpBigRoom(0, 0, 700); ++fh) { const float at = Lands(fh, 0, 1.0f, 60); CK(at >= 81 && at <= 85); }
+    CK(SpAt(0, 80) == 100 && SpAt(50, 80) == 130 && SpAt(50, 130) == SP_AT_CM && SpAt(-1, 170) == 100);
+    // he cuts it short: a seal or a crouch whenever, anything else before he could be free; the end of the spin is none
+    CK(SpCutShort(0x28B4, 150) && SpCutShort(0x28FD, 30) && SpCutShort(0x6D5, 141) && SpCutShort(0x7D4, 60) && !SpCutShort(0x7D4, 141) && !SpCutShort(0, 150));
+    CK(!SpSpare(0, 100) && SpSpare(1, 100) && !SpSpare(1, 80) && !SpSpare(3, 130));
     CK(SpStabRoom(0, 0) > 80 && SpStabRoom(1, 5) >= 40 && SpStabRoom(1, 30) >= 15 && SpStabRoom(1, 30) <= 17 && SpStabRoom(1, 60) <= 0);
-    CK(SpStabs(1, 0) == 2 && SpStabs(6, 0) == 3 && SpStabs(1, 1) == 1 && SpStabs(2, 1) == 2 && SpStabs(4, 1) == 3 && SpStabs(9, 3) == 4 && SpShots(1) == 0 && SpShots(2) == 1 && SpShots(3) == 2 && SpShots(9) == 3 && SpCarries(550, 15) && !SpCarries(900, 20) && SpCarries(280, 3));
+    CK(SpStabs(1, 0) == 2 && SpStabs(6, 0) == 3 && SpStabs(1, 1) == 1 && SpStabs(2, 1) == 2 && SpStabs(4, 1) == 3 && SpStabs(9, 3) == 4 && SpShots(1) == 0 && SpShots(2) == 0 && SpShots(3) == 1 && SpShots(4) == 2 && SpShots(9) == 3 && SpCarries(550, 15, 190) && !SpCarries(900, 20, 190) && SpCarries(280, 3, 190) && !SpCarries(550, 13, 130));
     // after the last blow: nobody is nearer than the blade reaches (4.9 m) while it is out, and he hits you before you are free again (frame 140) or soon after
     for (int d = 200; d <= 560; d += 60) for (int fh = 12; fh <= 30; fh += 6) { float fr = 40; while (!SpLateNow(1, 1, fr, fh, d)) fr += 1; const float hit = fr + 48 + (float)fh * 61.0f / 60; CK(hit >= 123 && hit <= 123 + 3 + (float)(d - 190) / 26 * 61 / 60 + 1); } CK(SpLateNow(0, 1, 200, 30, 500));
-    CK(SpHold(0, 0) && SpHold(0, 40) && !SpHold(1, 0) && !SpHold(1, 12)); CK(SpEta(0, 48, SP_OPEN) < 420);
-    CK(SpStabNow(1, 32, 20, 0) == -1 && SpStabNow(0, 0, 20, 0) == 0 && SpStabNow(1, 8, 20, 0) == 1 && SpMax(3) == 2 && SpMax(4) == 3);   // too late, too early, now
+    CK(SpHold(0, 0) && SpHold(0, 40) && SpHold(1, 0) && SpHold(1, 12) && !SpHold(1, 20)); CK(SpEta(1, 20, SP_OPEN) <= 260);
+    CK(SpStabNow(1, 32, 20, 0) == -1 && SpStabNow(0, 0, 20, 0) == 0 && SpStabNow(1, 8, 20, 0) == 0 && SpStabNow(1, 15, 20, 0) == 1 && SpMax(3) == 2 && SpMax(4) == 3);   // too late, too early, now
     CK(!SpDodgeNow(0, 40) && !SpDodgeNow(1, 10) && SpDodgeNow(1, 32) && !SpDodgeNow(1, 46));
     CK(SpDuckNow(0, 8) && !SpDuckNow(0, 0) && !SpDuckNow(0, 27) && !SpDuckNow(1, 0));   // out of the contact hit at frame 28
     // the leap: before the contact hit, or before the blow; the carry is over in time and never tears him along
