@@ -21,7 +21,7 @@ static void SoBack(int i, const char* why) {   // he stands there again
     SoRt* r = &g_so[i]; if (!r->gone) return; const uint64_t c = SoFind(i); r->gone = 0; --g_so_ngone; if (c) SoSet(c, 1); else g_so_owe[i] = 1; if (why) ElLog("AMBUSH lone %s %u is there again: %s", SoName(i), kSoSpot[i].pid, why); }
 static void SoRelease(const char* why) { for (int i = 0; i < SO_NS; ++i) SoBack(i, why); memset(g_so, 0, sizeof g_so); memset(g_so_st, 0, sizeof g_so_st); g_so_world = -1; g_so_ngone = 0; }
 static void SoOwe(ULONGLONG now) { static ULONGLONG t; if (now - t < 500) return; t = now; for (int i = 0; i < SO_NS; ++i) if (g_so_owe[i]) { const uint64_t c = SoFind(i); if (c) { SoSet(c, 1); g_so_owe[i] = 0; } } }
-static int AbSolo(float x, float z) { if (!g_ab_on || !g_so_pct || (uint32_t)g_ps_place) return 0; AbChoose(); return SoNear(g_so_world, g_so_st, x, z, SO_NOADD, 1) >= 0; }
+static int AbSolo(float x, float z) { if (!g_ab_on || !g_so_pct || (uint32_t)g_ps_place || SdCruHere()) return 0; AbChoose(); return SoNear(g_so_world, g_so_st, x, z, SO_NOADD, 1) >= 0; }
 static int SoSeen(const float* p, const float* pp, uint64_t me) {   // could you see him: in the picture, nothing in between
     const float off = fabsf(remainderf(atan2f(p[0] - pp[0], p[2] - pp[2]) * 57.2957795f - ElCamYaw(me), 360.0f)); if (off > 65.0f) return 0;
     return !g_sc_fn || ScClear(ScGameRay, pp[0], pp[1] + 170.0f, pp[2], p[0], p[1] + 110.0f, p[2]); }

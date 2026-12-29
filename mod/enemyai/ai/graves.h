@@ -233,7 +233,7 @@ static void GvTick(const float* pp, uint64_t me, ULONGLONG now) {
             if (now - g_gv[s].t < 5000 || d2 < 1500.0f * 1500.0f) continue;   // and never in front of your nose
             const int wo = CurWorld(), az = GvArena(mid, (float)g_gv_arena, wo);
             if (az >= 0) { g_gv[s].st = GV_NO; Log("GRAVES group of %d at %.0f %.0f %.0f: boss arena (map 0x%X, number %d, centre %.0f %.0f %.0f) within %d m -> never a Biwa Boku-boku here", nq, mid[0], mid[1], mid[2], (unsigned)wo & 255u, az, kArenaZone[az].x, kArenaZone[az].y, kArenaZone[az].z, g_gv_arena / 100); continue; }
-            const int pct = GvChance(nq, gmin, g_gv_base, g_gv_step, g_gv_max), near_ = GvBiwaNear(mid[0], mid[2]), roll = (int)(ElRnd() % 100u);
+            const int pct = GvChance(nq, gmin, g_gv_base, g_gv_step, g_gv_max), near_ = GvBiwaNear(mid[0], mid[2]), roll = (int)((g_sd_on ? (uint32_t)(SdMix(g_sd_seed ^ (uint64_t)(uint32_t)(int)(mid[0] / 1000.0f) << 32 ^ (uint32_t)(int)(mid[2] / 1000.0f)) >> 20) : ElRnd()) % 100u);   // from the world, as everybody else (2026-12-29)
             const int mem = GvRecall(mid); g_gv[s].st = !near_ && (mem < 0 ? roll < pct : mem) ? GV_PLACE : GV_NO; if (!near_) GvKeep(mid, g_gv[s].st == GV_PLACE);
             if (!near_ && mem >= 0) { Log("GRAVES group of %d at %.0f %.0f %.0f: PERSIST, as before -> %s", nq, mid[0], mid[1], mid[2], mem ? "Biwa Boku-boku" : "none"); continue; }
             if (near_) Log("GRAVES group of %d at %.0f %.0f %.0f, %.0f m away: another Biwa Boku-boku within %d m -> none", nq, mid[0], mid[1], mid[2], sqrtf(d2) / 100.0f, g_gv_gap / 100);

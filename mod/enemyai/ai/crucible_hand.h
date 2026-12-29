@@ -1,4 +1,4 @@
-// crucible_hand.h - who comes with every wave of the 31 lesser crucibles, WRITTEN BY HAND (user 2026-12-29 08:02: "The rest is good including idea for crucibles by hand"; 2026-12-28 23:50: "these are gauntlets players love and a
+// crucible_hand.h - who comes with every wave of the 31 lesser crucibles and of the wave fights inside the greater ones, WRITTEN BY HAND (user 2026-12-29 08:02: "The rest is good including idea for crucibles by hand"; 2026-12-28 23:50: "these are gauntlets players love and a
 // great example to flex our mod"). The same in every world while [Spawns] KeepFixed is on; other worlds without it roll theirs (spawn_seed.h SdWaves). Edit this file, not a generated one. Rules, checked by tests/ai/crucible_test.c:
 //   - three kinds at most in a wave, the game's own counted; where the game has more itself, only more of those. Anything else needs a yes from the user
 //   - one to three of ours, one idea a wave: somebody to watch, or a pair, or somebody who makes them worse (kPlTier in spawn_plan.h). Fillers only behind others
@@ -8,12 +8,15 @@
 #pragma once
 enum { CH_NO = 255 };
 typedef struct { uint16_t fight; uint8_t wave, a[3]; const char* idea; } CwHand;
-#define CH_N 127
+#define CH_N 147
 static const CwHand kCwHand[CH_N] = {
     {1297, 1, {PN_SKELETON_WARRIOR, PN_SKELETON_WARRIOR, CH_NO}, "The miners' graves"},
     {1297, 2, {PN_THORNED_GAKI, PN_THORNED_GAKI, CH_NO}, "The ape and his court"},
     {1297, 3, {PN_KYOKOTSU, PN_MAGATSU_WARRIOR, CH_NO}, "What they dug up"},
     {1297, 4, {PN_FLYING_BOLT, PN_YAGYO_SOLDIER, CH_NO}, "Night parade"},
+    {1956, 1, {PN_THORNED_GAKI, PN_THORNED_GAKI, CH_NO}, "The jailers let them loose"},
+    {1956, 2, {PN_AKANAME, CH_NO, CH_NO}, "Three tongues"},
+    {1956, 3, {PN_DWELLER, PN_DWELLER, CH_NO}, "The rats of the temple"},
     {1983, 1, {PN_YAMANBA, PN_YAMANBA, CH_NO}, "Stung while the hags close in"},
     {1983, 2, {PN_YAMAINU, CH_NO, CH_NO}, "The hound runs you into her arrows"},
     {1983, 3, {PN_BAKEGANI, PN_YAMABIKO, CH_NO}, "Shells in front, stones from behind"},
@@ -39,6 +42,10 @@ static const CwHand kCwHand[CH_N] = {
     {15133, 2, {PN_NINJA_YOKI, PN_DWELLER, CH_NO}, "She sings, they run"},
     {15133, 3, {PN_TSURARA_ONNA, PN_SNOWCLOPS, CH_NO}, "The frozen court"},
     {15133, 4, {PN_GARAPPA, PN_YAGYO_SOLDIER, CH_NO}, "The father of the kappa"},
+    {16889, 1, {PN_SKELETON_WARRIOR, PN_SKELETON_WARRIOR, CH_NO}, "They rise where the ghosts drift"},
+    {16889, 2, {PN_MAGATSU_WARRIOR, CH_NO, CH_NO}, "Their captain"},
+    {16889, 3, {PN_NINJA_YOKI, CH_NO, CH_NO}, "The quick one"},
+    {16889, 4, {PN_SKELETON_WARRIOR, CH_NO, CH_NO}, "Under the bird"},
     {17575, 1, {PN_KONAKI_JIJI, PN_KONAKI_JIJI, CH_NO}, "Startled, then rushed by two"},
     {17575, 2, {PN_NINJA_YOKI, PN_NINJA_YOKI, CH_NO}, "All speed"},
     {17575, 3, {PN_YOKI, PN_YASHA, CH_NO}, "Three oni"},
@@ -60,6 +67,10 @@ static const CwHand kCwHand[CH_N] = {
     {23213, 2, {PN_NINJA_YOKI, CH_NO, CH_NO}, "The one who runs in"},
     {23213, 3, {PN_FLYING_BOLT, CH_NO, CH_NO}, "The herald of the thunder"},
     {23213, 4, {PN_KARASU_TENGU, CH_NO, CH_NO}, "His first pupil"},
+    {24284, 1, {PN_ONI_BI, PN_ONI_BI, CH_NO}, "Lights over the ice"},
+    {24284, 2, {PN_YAMAINU, CH_NO, CH_NO}, "She freezes, he bites"},
+    {24284, 3, {PN_TSURARA_ONNA, CH_NO, CH_NO}, "Slowed between two"},
+    {24284, 4, {PN_SNOWCLOPS, CH_NO, CH_NO}, "Two walls of snow"},
     {24689, 1, {PN_FUKU_KAPPA, PN_FUKU_KAPPA, CH_NO}, "The shrine pond"},
     {24689, 2, {PN_YAGYO_SOLDIER, CH_NO, CH_NO}, "One charges, two shoot"},
     {24689, 3, {PN_TSURARA_ONNA, PN_ONE_EYED_IMP, CH_NO}, "The frozen court"},
@@ -78,6 +89,9 @@ static const CwHand kCwHand[CH_N] = {
     {27697, 1, {PN_YAMANBA, PN_YAMANBA, CH_NO}, "Hags at the web"},
     {27697, 2, {PN_ENKI, CH_NO, CH_NO}, "Two kings of the mountain"},
     {27697, 3, {PN_SNOWCLOPS, PN_SPIDER, CH_NO}, "The frozen court"},
+    {34449, 1, {PN_MAGATSU_WARRIOR, CH_NO, CH_NO}, "The captain of the gate"},
+    {34449, 3, {PN_YAMAINU, CH_NO, CH_NO}, "The hound of the gate"},
+    {34449, 4, {PN_KARASU_TENGU, CH_NO, CH_NO}, "Three in the wind"},
     {34887, 1, {PN_SENTRY, CH_NO, CH_NO}, "The old garrison"},
     {34887, 2, {PN_KARAKASA_UMBRELLA, PN_KARAKASA_UMBRELLA, CH_NO}, "Held for the hammers"},
     {34887, 3, {PN_THORNED_GAKI, PN_THORNED_GAKI, CH_NO}, "The chief and his brood"},
@@ -133,9 +147,24 @@ static const CwHand kCwHand[CH_N] = {
     {60258, 1, {PN_SUNAKAKE_BABA, CH_NO, CH_NO}, "Blind and stung"},
     {60258, 2, {PN_SENTRY, CH_NO, CH_NO}, "The old garrison"},
     {60258, 3, {PN_WAIRA, PN_NOZUCHI, CH_NO}, "The ground opens"},
+    {63339, 1, {PN_GAKI, PN_GAKI, CH_NO}, "More mouths"},
+    {63339, 2, {PN_WHEELMONK, CH_NO, CH_NO}, "Two wheels and a hammer"},
+    {63339, 3, {PN_YOKI, CH_NO, CH_NO}, "Two giants"},
+    {63339, 4, {PN_WHEELMONK, PN_WHEELMONK, CH_NO}, "Wheels where the stones land"},
     {64239, 1, {PN_NOZUCHI, CH_NO, CH_NO}, "The echo hunt"},
     {64239, 2, {PN_KONAKI_JIJI, PN_FLYING_BOLT, CH_NO}, "Stunned under two weights"},
     {64239, 3, {PN_YAMANBA, PN_NINJA_YOKI, CH_NO}, "Two pairs"},
     {64239, 4, {PN_SPIDER, PN_SPIDER, CH_NO}, "The queen and her brood"},
+    {65218, 1, {PN_MAGATSU_WARRIOR, CH_NO, CH_NO}, "The captain of the storm"},
+    {65218, 2, {PN_KYOKOTSU, CH_NO, CH_NO}, "The warlord and his bones"},
 };
 static int CwHandFind(int fight, int wave) { for (int i = 0; i < CH_N; ++i) if (kCwHand[i].fight == fight && kCwHand[i].wave == wave) return i; return -1; }
+// the same wave without a DLC (user 2026-12-29 19:01, CwOwn in spawn_seed.h): place for place, only the missing enemy is replaced; the waves themselves stay as they are. Waves on a DLC's own maps need one only for the other DLC
+#define CH_NB 5
+static const CwHand kCwHandB[CH_NB] = {
+    {15133, 4, {PN_KAPPA, PN_YAGYO_SOLDIER, CH_NO}, "The parade crosses the river"},
+    {24689, 1, {PN_RED_KAPPA, PN_RED_KAPPA, CH_NO}, "The poison pond"},
+    {25926, 3, {PN_YASHA, CH_NO, CH_NO}, "The warlord on the beach"},
+    {49365, 1, {PN_SKELETON_WARRIOR, PN_KYOKOTSU, CH_NO}, "Funeral lights"},
+    {59095, 1, {PN_NINJA_YOKI, PN_NINJA_YOKI, CH_NO}, "The quick ones first"},
+};

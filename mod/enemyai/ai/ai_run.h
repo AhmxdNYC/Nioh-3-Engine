@@ -26,6 +26,8 @@
 #include "still.h"          // [GroupAI] StillMs: nobody just stands there
 #include "breakout.h"       // [Pressure] a way out of a combo
 #include "spin_punish.h"    // [SpinPunish] into the gap of the Severing Spin
+#include "axe_loop.h"       // [LoopPunish] Tornado Edge, Mad Spinner, Windmill
+#include "cancel_punish.h"  // [CancelPunish] the seal and crouch cancel
 #include "pulse.h"
 #include "rest.h"           // you kneel at a shrine
 #include "cue.h"            // the drum and the flash of an ambush
@@ -45,6 +47,7 @@
 #include "ai_master.h"      // [AiMaster] the one switch
 #include "red_moves.h"      // [Spawns] NewRedAttacks: other attacks are the burst attacks
 #include "field_boss.h"     // [Spawns] NewFieldBosses, NewMissionBosses: 25 more bosses in the open field, 15 in main missions
+static int FbMember(uint32_t h) { if (h) for (int i = 0; i < FB_ALL; ++i) if (g_fb[i].st != FB_AWAY) for (int k = 0; k < 4; ++k) if (g_fb[i].h[k] == h) return 1; return 0; }   // elite.h: a new boss and his company take no room from our groups
 #include "field_map.h"      // [Spawns] BossMarkers: where they are, on the game's map
 #include "map_travel.h"     // [Spawns] BossTravel: go there at once (for testing)
 
@@ -55,10 +58,10 @@ static void AiStart(void) {
         Log("AI overhaul off: the enemy list or the move function was not found on this game version (the [BossAI] settings still work)"); const N3RunMindApi* q = AiMinds(); if (q) q->here(AI_TAG, N3RM_CANNOT); return; }
     g_ai_audit = DevIniInt("Debug", "ForceAudit", 0);
     TeInstall(); g_rx_entering = LwEntering; GaLoadIni(ini); GaInstall(); AqLoadIni(ini); RxLoadIni(ini); EcLoadIni(ini); ElLoadIni(ini); KrLoadIni(ini); FrcLoadIni(ini);
-    LdLoadIni(ini); UsLoadIni(ini); PqLoadIni(ini); StLoadIni(ini); StInstall(); IfInstall(); BuLoadIni(ini); BuInstall(); BoLoadIni(ini); StlLoadIni(ini); g_rx_slot = GaForceMay; PrLoadIni(ini); ReLoadIni(ini); TpLoadIni(ini); RpnLoadIni(ini); SpLoadIni(ini); DaLoadIni(ini); SqLoadIni(ini); SwLoadIni(ini); g_ga_rage_pct = AiRagePct; SwInstall();   // the code search (70 ms) here, not in the first frame of the game
+    LdLoadIni(ini); UsLoadIni(ini); PqLoadIni(ini); StLoadIni(ini); StInstall(); IfInstall(); BuLoadIni(ini); BuInstall(); BoLoadIni(ini); StlLoadIni(ini); g_rx_slot = GaForceMay; PrLoadIni(ini); ReLoadIni(ini); TpLoadIni(ini); RpnLoadIni(ini); SpLoadIni(ini); AlLoadIni(ini); CaLoadIni(ini); DaLoadIni(ini); SqLoadIni(ini); SwLoadIni(ini); g_ga_rage_pct = AiRagePct; SwInstall();   // the code search (70 ms) here, not in the first frame of the game
     if ((g_el_camps || g_bx_on) && !(AI_NEED("[Spawns]", AO_DEMON, AO_CARNAGE) && Grva(0x45B9E40))) g_el_camps = g_el_pockets = g_bx_on = 0;   // never blind in a Demon scroll
     if (g_el_camps) { ScInstall(); GvInstall(); LwInstall(); AsInstall(); AbLoadIni(ini); SoInstall(); g_rx_gone = SoGone; if (g_bx_on) HcInstall(); }   // the code searches here, not in the middle of a frame
-    RxWakeInstall(); PqInstall(); FrFindSite();
+    RxWakeInstall(); PqInstall(); FrFindSite(); GrInstall();
     g_rm_on = GetPrivateProfileIntA("Spawns", "NewRedAttacks", 1, ini) != 0; Log("RED ATTACKS: other attacks are the burst attacks %s (%d move files, %d attacks)", g_rm_on ? "on" : "off", RM_NFILE, RM_NROW);
     g_bs_on = GetPrivateProfileIntA("Spawns", "BossSwaps", 1, ini) != 0; g_fr_want = GetPrivateProfileIntA("Spawns", "FieldBossesReturn", 1, ini) != 0; Log("BOSS SWAP %s, FIELD BOSSES return %s", g_bs_on ? "on" : "off", g_fr_want ? "on" : "off");
     g_fb_on = GetPrivateProfileIntA("Spawns", "NewFieldBosses", 1, ini) != 0; g_mb_on = GetPrivateProfileIntA("Spawns", "NewMissionBosses", 1, ini) != 0; g_fm_on = GetPrivateProfileIntA("Spawns", "BossMarkers", 0, ini) != 0; FmInstall(); Log("FIELD BOSS: %d new ones %s, MISSION BOSS: %d new ones %s, BOSS MARKERS %s", FB_N, g_fb_on ? "on" : "off", MB_N, g_mb_on ? "on" : "off", g_fm_on ? "on" : "off");
@@ -103,12 +106,15 @@ static void AiTick(void) {
     AI_STEP(BuTick(), "BURST", g_bu_on = 0)
     AI_STEP(IfTick(), "IFRAME", g_if_on = 0; g_if_safe = 0)
     AI_STEP(SpTick(), "SPINPUNISH", g_sp_on = 0; g_ga_free_c = 0)
+    AI_STEP(AlTick(), "LOOPPUNISH", g_al_on = 0; g_ga_free_c = 0)
+    AI_STEP(CaTick(), "CANCELPUNISH", g_ca_on = 0; g_ga_free_c = 0)
     AI_STEP(SlotTick(), "GROUPAI slots", InterlockedIncrement(&g_ga_n_fault))
     AI_STEP(BoTick(), "BREAKOFF", g_bo_on = 0)
     AI_STEP(StlTick(), "STILL", g_stl_ms = 0)
     AI_STEP(RestTick(), "REST", (void)0)
     g_dlc_shut = N3DlcShutBits();
     AI_STEP(JoTick(), "JAILER ONI", g_jo_bad = 9)
+    AI_STEP(GgTick(), "GRUDGE SPIRITS", g_gr_bad = 9)
     AI_STEP(BsTick(), "BOSS SWAP", g_bs_bad = 9)
     AI_STEP(RmTick(), "RED ATTACKS", g_rm_bad = 9)
     AI_STEP(FrTick(), "FIELD BOSSES", g_fr_at = 0; g_fr_live = 0)

@@ -13,8 +13,8 @@
 #include <stdlib.h>
 #include "spawn_seed_gen.h"
 #include "spawn_plan.h"   // which enemies: the same plans as the live rules
-#define SD_MASTER 0x6C95DECF51ull   // WGDJ-AXXK-TH4N: the master world: what everybody has who installs the mod (user 2026-12-28 07:54). The best of 150 by the rules of 2026-12-29 (tools/master_seed.c: designed groups and crucible waves, different roles and kinds, enemies evenly spread, field bosses, DLC, little repetition); with another SD_VER choose again
-#define SD_VER 16            // the map version: raise it when a change to the lists or rules makes a world code give other enemies
+#define SD_MASTER 0x6C95DECF51ull   // WHDJ-AXXK-THGV: the master world: what everybody has who installs the mod (user 2026-12-28 07:54). It decides the elites, the ambushes and which groups get anybody; WHO the adds are is written by hand (world_hand.h), so the seed of map version 16 stays: elites and ambushes where they were (user 2026-12-29 17:59: "The existing elite logic in open field is good"). tools/master_seed.c finds others
+#define SD_VER 17            // the map version: raise it when a change to the lists or rules makes a world code give other enemies
 #define SD_MAXA 7
 #define SD_MAXB 3
 #define SD_NOTAB 127
@@ -87,6 +87,18 @@ enum { SD_GL_OWN = 45, SD_GL_ADD = 20 };   // the game itself puts four or five 
 static void SdOwn(int map, float x, float z, uint16_t* c) { memset(c, 0, PL_NNAME * sizeof *c); for (int i = 0; i < SD_NGROUP; ++i) { const SdGroup* g = &kSdGroup[i]; if (kSdTabMap[g->tab] != map) continue; float a, b; SdPos(g->owner, &a, &b); if ((a - x) * (a - x) + (b - z) * (b - z) > SD_GL_R * SD_GL_R) continue;
         for (int k = 0; k < g->nn; ++k) { const int q = PlLook(kPlType[kSdNat[g->nat + k].t].name); const int v = c[q] + kSdNat[g->nat + k].n * 4; c[q] = (uint16_t)(v > 60000 ? 60000 : v); } } }
 static void SdGlut(const uint16_t* own, const uint16_t* add, uint64_t* g) { g[0] = g[1] = 0; for (int i = 0; i < PL_NNAME; ++i) { const int q = PlLook(i); if ((own && own[q] >= SD_GL_OWN) || (add && add[q] >= SD_GL_ADD)) g[i >> 6] |= 1ull << (i & 63); } }
+// the greater Crucibles of the story, by their placement table: Hamamatsu, Mikatagahara, the palace of Heian, Honnoji, Gosho, Edo Castle at the end, Dokanyama, the last one of DLC 2. The enemies who only stand there in a later
+// playthrough (names with _H and _HARD) are in the same tables, so the answer for a group is the same in every one of them
+static int SdCruTab(int tab) { static const uint32_t k[] = {0xA4D49657u, 0xCBB9C303u, 0x1BD8375Fu, 0x567A351Bu, 0xC7D1C83Fu, 0xC9DA7818u, 0x10E82FC1u, 0x04605ED4u}; if (tab < 0 || tab >= SD_NTABLE) return 0; for (unsigned i = 0; i < sizeof k / sizeof k[0]; ++i) if (kSdTable[tab] == k[i]) return 1; return 0; }
+// in there no ambush of ours waits (they need 25 m without a living enemy, and it is full of them: none of the 15 that got ready on 2026-12-29 ever came), but a plan was cut down to its first enemy for them all the same.
+// Now: one of ours beside a group, or two when the plan has two kinds for it, never two of a kind
+static int SdCruTrim(uint32_t* a, int n, int (*look)(uint32_t)) { int k = n > 0; for (int i = 1; i < n && k < 2; ++i) if (look(a[i]) != look(a[0])) a[k++] = a[i]; return k; }
+// beside an ambush (user 2026-12-29 19:23: "two only for small groups"): two of ours where the game has one or two enemies itself, else one. By the size in the tables, so it is the same at every visit
+static int SdThinN(int size) { return size <= 2 ? 2 : 1; }
+// the first of the plan stays, he is the idea of it. With him comes, if there is room for two: somebody dangerous if the first one is not, then another kind, then the next in line; a ninja brings a ninja
+static int SdThinCut(uint32_t* a, int n, int keep) { if (n <= keep) return n; if (keep < 2) return keep; const int t0 = PlFind(a[0]), calm = t0 >= 0 && !kPlType[t0].human && kPlTier[kPlType[t0].name] < PL_PAIR; int b = 1, bs = -1;
+    for (int i = 1; i < n; ++i) { const int t = PlFind(a[i]); int s = 0; if (t < 0) continue; if (ElIsNinja(a[0]) && ElIsNinja(a[i])) s += 8; if (calm && kPlTier[kPlType[t].name] >= PL_PAIR) s += 4; if (t0 >= 0 && PlLook(kPlType[t].name) != PlLook(kPlType[t0].name)) s += 2; if (s > bs) { bs = s; b = i; } }
+    a[1] = a[b]; return 2; }
 static int SdBase(int owner, int map) { return owner < EL_NCAMP && ElAreaOn(owner, map) >= 2; }   // map: kSdTabMap of the table, or the one you are on
 static int SdSize(int placed) { const int n = (placed * 2 + 2) / 5; return n < 1 ? 1 : n; }   // the tables list every state of a place; about 40 % stand there at once (30 groups of the logs)
 // who joins a mixed group: whoever is in the majority there, two to one, and a mage alone among yokai leads yokai (2026-12-28: Kamakura warriors, a Takeda soldier and ninjas stood beside every Onmyo mage and his Enki, "still very random")
@@ -119,17 +131,17 @@ static void SdAdds1(uint64_t* s, const SdPool* P, int human, int base, int n, in
     PlRun(&r, &a); o->plan[k] = (uint8_t)a.plan; o->sig[k] = (uint8_t)a.sig;
     for (int i = 0; i < a.n && o->na[k] < SD_MAXA; ++i) { const int t = SdType_(a.a[i]); if (t >= 0) { o->a[k][o->na[k]++] = (uint16_t)t; o->nl[k] += i >= a.n - a.late; } } }
 // how good a group is (the master world takes the best of SD_TRIES): a designed one, not one that is there often already (by); three kinds at most, ours and the game's; somebody to watch, a pair, somebody behind them; hardly any fillers; the full number of enemies
-enum { SD_TRIES = 12, SD_NBY = 256 };
+enum { SD_TRIES = 12, SD_TRY4 = 4 /* every other world, yokai: the best of four, since 2026-12-29. Men: the first one, ninjas come first there */, SD_NBY = 256 };
 static int SdWorth(const SdAns* o, int k, const SdNat* nat, int nnat, int size, const uint16_t* by) {
     PlSet nm = {{0, 0}}, own = {{0, 0}}; unsigned cl = 0, tr = 0; int nn = 0, n0 = 0, fresh = 0, fill = 0, copy = 0, three = 0; uint16_t men[SD_MAXA]; int nm_ = 0; for (int i = 0; i < nnat; ++i) { const PlType* q = &kPlType[nat[i].t]; const int l = PlLook(q->name); if (!q->human) tr |= 1u << kPlTier[q->name]; if (!PlHas(&own, l)) { PlPut(&own, l); n0 += !q->human; } } if (n0 > size && size > 0) n0 = size;   /* spawn_plan.h PlSeen */
     for (int i = 0; i < o->na[k]; ++i) { const int t = PlFind(kSdType[o->a[k][i]].key); if (t < 0) continue; const PlType* q = &kPlType[t]; cl |= 1u << (q->fl & PL_F_NINJA ? 5 : q->fl & PL_F_CASTER ? 6 : PlCls(t)); if (q->human) { int d = 0; for (int j = 0; j < nm_; ++j) d |= men[j] == o->a[k][i]; if (!d) { men[nm_++] = o->a[k][i]; ++nn; } continue; } /* soldiers of one name carry different weapons */
         const int l = PlLook(q->name); tr |= 1u << kPlTier[q->name]; fill += kPlTier[q->name] == PL_FILLER; copy += PlHas(&own, l); int c = 0; for (int j = 0; j <= i; ++j) { const int u = PlFind(kSdType[o->a[k][j]].key); c += u >= 0 && PlLook(kPlType[u].name) == l; } three += c > 2; if (!PlHas(&nm, l)) { PlPut(&nm, l); if (!PlHas(&own, l)) ++fresh; } }
+    if (o->na[k] && !nm_ && !(tr & (PL_TP | PL_TM))) return 40 * o->na[k] - 80;   // nobody to watch
     int v = 40 * o->na[k]; if (nm_) v += 25 * __builtin_popcount(cl) + 20 * nn - 45 * (o->na[k] - nn);
     else { const int over = n0 + fresh - (n0 > PL_LIM ? n0 : PL_LIM); v += 25 * __builtin_popcount(tr & (PL_TS | PL_TP | PL_TM)) + 15 * (fresh > 0) - 60 * (over > 0 ? over : 0) - 25 * fill - 40 * three - 10 * (copy > 0) - (copy > 1 ? 30 * (copy - 1) : 0); }
     if (o->plan[k] == PL_SIG || o->plan[k] == PL_GARR) { const int b = by ? by[o->sig[k]] * 2 : 0; v += 45 - (b > 90 ? 90 : b); } return v; }
 static void SdAdds(uint64_t* s, const SdPool* P, int human, int base, int n, int max, int size, const SdNat* nat, int nnat, int k, const uint8_t* rw, const uint64_t* here, uint32_t theme, const uint8_t* no, int nno, int may, const uint16_t* by, const uint64_t* glut, SdAns* o) {
-    if (may != SD_SIG_MAS) { SdAdds1(s, P, human, base, n, max, size, nat, nnat, k, rw, here, theme, no, nno, may, glut, 0, o); return; }
-    SdAns b; int bv = -1000000; for (int t = 0; t < SD_TRIES; ++t) { SdAns a; memset(&a, 0, sizeof a); uint64_t q = SdMix(*s + 0x51ull * (uint64_t)(t + 1)); SdAdds1(&q, P, human, base, n, max, size, nat, nnat, k, rw, here, theme, no, nno, may, glut, 0, &a); const int v = SdWorth(&a, k, nat, nnat, size, by); if (v > bv) { bv = v; b = a; } }
+    SdAns b; int bv = -1000000; for (int t = 0; t < (may == SD_SIG_MAS ? SD_TRIES : human ? 1 : SD_TRY4); ++t) { SdAns a; memset(&a, 0, sizeof a); uint64_t q = SdMix(*s + 0x51ull * (uint64_t)(t + 1)); SdAdds1(&q, P, human, base, n, max, size, nat, nnat, k, rw, here, theme, no, nno, may, glut, 0, &a); const int v = SdWorth(&a, k, nat, nnat, size, by); if (v > bv) { bv = v; b = a; } }
     o->na[k] = b.na[k]; o->nl[k] = b.nl[k]; o->plan[k] = b.plan[k]; o->sig[k] = b.sig[k]; memcpy(o->a[k], b.a[k], sizeof b.a[k]); }
 // one group. placed / hum / yok = what the tables put there; roomB / roomNear / roomA = what the limits leave (base bosses, bosses in 100 m, base reinforcements)
 static void SdGroupAns(uint64_t seed, uint32_t table, int map, int owner, int placed, int hum, int yok, int roomB, int roomNear, int roomA, const SdNat* nat, int nnat, const SdPool* P, const uint8_t* no, int nno, int may, const uint16_t* by, const uint64_t* glut, SdAns* o) {
@@ -167,7 +179,19 @@ static int CwHandOk(int i, int name) { const PlType* t = &kPlType[i]; return t->
 static uint32_t CwHandKey(int name, const CwRow* c) { for (int j = 0; j < c->nn; ++j) { const PlType* t = &kPlType[kCwNat[c->nat + j].t]; if (t->name == name && (t->fl & PL_F_ADD) && SdOk(t->key, 0)) return t->key; }
     int hp = 0, n = 0; for (int i = 0; i < PL_NTYPE; ++i) if (CwHandOk(i, name) && kPlType[i].hp > hp) hp = kPlType[i].hp; for (int i = 0; i < PL_NTYPE; ++i) n += CwHandOk(i, name) && kPlType[i].hp == hp; if (!n) return 0;
     int k = (c->fight + c->wave) % n; for (int i = 0; i < PL_NTYPE; ++i) if (CwHandOk(i, name) && kPlType[i].hp == hp && !k--) return kPlType[i].key; return 0; }
-static int CwByHand(const CwRow* c, SdWave* w) { const int h = c->hell ? CwHandFind(c->fight, c->wave) : -1; if (h < 0) return 0; w->hand = (uint8_t)(h + 1); w->plan = PL_SIG; for (int i = 0; i < 3 && kCwHand[h].a[i] != CH_NO; ++i) { const int t = SdType_(CwHandKey(kCwHand[h].a[i], c)); if (t >= 0) w->a[w->na++] = (uint16_t)t; } return w->na > 0; }
+// a DLC the player does not own: the same enemy as the base game has him (Karasu Tengu, Itsumade, Koroka, Mikoshi Nyudo), 0 = only the DLC has him. Yokai only, a soldier of the same name carries another weapon
+static uint32_t WhSame(uint32_t key) { if (!DlcShut(key)) return key; const int t = PlFind(key); if (t < 0 || kPlType[t].human) return 0; int b = -1; for (int i = 0; i < PL_NTYPE; ++i) { const PlType* q = &kPlType[i]; if (q->name != kPlType[t].name || q->human || !(q->fl & PL_F_ADD) || !(q->fl & PL_F_ANY) || !SdOk(q->key, 0) || DlcShut(q->key)) continue;
+        if (b < 0 || abs(q->hp - kPlType[t].hp) < abs(kPlType[b].hp - kPlType[t].hp)) b = i; } return b < 0 ? 0 : kPlType[b].key; }
+// a wave written by hand for somebody without the DLC: only the missing one is replaced, by the same enemy of the base game or by the one in his place in the second row (kCwHandB). 1 = somebody was
+static int CwOwn(int fight, int wave, const CwRow* c, uint32_t* a, int n, const char** idea) { int r = 0; for (int i = 0; i < n && i < 3; ++i) { if (!DlcShut(a[i])) continue; const uint32_t s = WhSame(a[i]); if (s) { a[i] = s; continue; }
+        for (int h = 0; h < CH_NB; ++h) if (kCwHandB[h].fight == fight && kCwHandB[h].wave == wave && kCwHandB[h].a[i] != CH_NO) { const uint32_t k = WhSame(CwHandKey(kCwHandB[h].a[i], c)); if (k) { a[i] = k; *idea = kCwHandB[h].idea; r = 1; } } } return r; }
+// the character for the k-th name of a place of a greater Crucible (greater_hand.h): the one written there (more of the game's own), else the strongest that may be added; ninjas: any that fits everywhere. Equals differ from place to place
+static int GhHuman(int name) { for (int i = 0; i < PL_NTYPE; ++i) if (kPlType[i].name == name) return kPlType[i].human; return 0; }
+static int GhKeyOk(int i, int name) { const PlType* t = &kPlType[i]; return t->name == name && (t->fl & PL_F_ADD) && (t->fl & PL_F_ANY) && SdOk(t->key, t->human) && !(name == PN_NINJA && (t->key == 317568u || (t->fl & PL_F_DLC))); }
+static uint32_t GhKey(const GhRow* r, int k) { const int name = r->a[k]; if (r->key[k]) { const int t = PlFind(r->key[k]); if (t >= 0 && (kPlType[t].fl & PL_F_ADD) && SdOk(r->key[k], kPlType[t].human)) return r->key[k]; }
+    int hp = 0, n = 0; if (name != PN_NINJA) for (int i = 0; i < PL_NTYPE; ++i) if (GhKeyOk(i, name) && kPlType[i].hp > hp) hp = kPlType[i].hp; for (int i = 0; i < PL_NTYPE; ++i) n += GhKeyOk(i, name) && kPlType[i].hp >= hp; if (!n) return 0;
+    int q = (int)((r->pid * 2654435761u >> 8) + (uint32_t)k) % n; for (int i = 0; i < PL_NTYPE; ++i) if (GhKeyOk(i, name) && kPlType[i].hp >= hp && !q--) return kPlType[i].key; return 0; }
+static int CwByHand(const CwRow* c, SdWave* w) { const int h = CwHandFind(c->fight, c->wave); if (h < 0) return 0; w->hand = (uint8_t)(h + 1); w->plan = PL_SIG; for (int i = 0; i < 3 && kCwHand[h].a[i] != CH_NO; ++i) { const int t = SdType_(CwHandKey(kCwHand[h].a[i], c)); if (t >= 0) w->a[w->na++] = (uint16_t)t; } return w->na > 0; }
 static int SdWavesOf(uint64_t seed, int only, SdWave* out) {   // only: this fight alone (random spawns: a plan of its own for every visit, crucible.h CrPlan), -1 = all
    
     SdPool* p = (SdPool*)calloc(1, sizeof *p); if (!p) return 0; SdIndex(); uint8_t no[PL_NOLD]; int nno = 0, thm = -1, first = 0; uint16_t by[SD_NBY], own[PL_NNAME], had[PL_NNAME], prev[PL_NNAME]; memset(by, 0, sizeof by); memset(own, 0, sizeof own); memset(had, 0, sizeof had); memset(prev, 0, sizeof prev); memset(out, 0, sizeof *out * CW_N);
@@ -194,6 +218,16 @@ static int SdPools(void) { if (g_sd_pool) return 1; SdPool* p = (SdPool*)calloc(
 // all groups. Two names of one group: the first one in the list holds the answer, as in the live rules: its bosses count for 40 m around it, its adds for PsSame (30 m, 15 m when it got none)
 #define SD_OLD 30000.0f
 #define SD_OLD_MAS 15000.0f   // the master world: 150 m, or there are not enough designs that fit a stretch of land
+// the master world is written by hand (world_hand.h, user 2026-12-29 17:39): the row of a group instead of what the rules rolled. Who may not come (the player's own list) is left out; nobody left = the rolled answer stays
+#include "world_hand.h"
+static const WhRow* WhFind(int tab, int owner) { for (int i = 0; i < WH_N; ++i) if (kWh[i].tab == tab && kWh[i].owner == owner) return &kWh[i]; return 0; }
+static const char* WhIdea(int tab, int owner) { const WhRow* w = WhFind(tab, owner); return w ? w->idea : kPlPlan[PL_HAND]; }
+static int WhPut(const WhRow* w, int k, SdAns* a) { uint16_t t[WH_MEN]; int n = 0; for (int i = 0; i < WH_MEN && i < SD_MAXA && w->k[i]; ++i) { const int q = SdType_(w->k[i]); if (q >= 0 && kSdType[q].kind == k && !AddBlocked(w->k[i])) t[n++] = (uint16_t)q; }
+    if (!n) return 0; memset(a->a[k], 0, sizeof a->a[k]); memcpy(a->a[k], t, sizeof t[0] * (size_t)n); a->na[k] = (uint8_t)n; a->nl[k] = 0; a->plan[k] = PL_HAND; a->sig[k] = 0; return 1; }
+// somebody of the row is from a DLC the player does not own: the same enemy of the base game, else the one in his place in the second table (kWhB). Everybody else stays, so all worlds are the same but for the missing ones. 1 = somebody was replaced
+static const WhRow* WhBack(int tab, int owner) { for (int i = 0; i < WH_NB; ++i) if (kWhB[i].tab == tab && kWhB[i].owner == owner) return &kWhB[i]; return 0; }
+static int WhOwn(int tab, int owner, uint32_t* a, int n, const char** idea) { const WhRow* w = 0; int r = 0; for (int i = 0; i < n && i < WH_MEN; ++i) { if (!DlcShut(a[i])) continue; const uint32_t s = WhSame(a[i]); if (s) { a[i] = s; continue; }
+        if (!w) w = WhBack(tab, owner); if (w && w->k[i] && !DlcShut(w->k[i]) && !AddBlocked(w->k[i])) { a[i] = w->k[i]; *idea = w->idea; r = 1; } } return r; }
 static int SdWorld(uint64_t seed, SdAns* out) {
     if (!SdPools()) return 0; memset(out, 0, sizeof *out * SD_NGROUP);
     const float old = SdRc(seed) == SD_RC_MAS ? SD_OLD_MAS : SD_OLD; static uint8_t held[SD_NGROUP]; memset(held, 0, sizeof held); static uint16_t by[SD_NBY]; memset(by, 0, sizeof by); int nall = 0, nrc = 0;
@@ -203,7 +237,8 @@ static int SdWorld(uint64_t seed, SdAns* out) {
         if (dupA && dupB) continue; held[i] = 1; SdGlut(ow, ad, gl); SdGroupAns(seed, kSdTable[g->tab], map, g->owner, g->n, g->h, g->y, EL_CL_BOSS - cb, EL_BS_MAX - near_, EL_CL_ADDS - ca, &kSdNat[g->nat], g->nn, &g_sd_pool[g->owner * 2], no, nno, (nrc + 3) * 100 <= SdRc(seed) * (nall + 9) ? SdSig(seed) : 0, by, gl, &out[i]);   // at most a third (the master world: SD_RC_MAS) of the enemies of a map come by a recipe or a garrison, as in the live rules (elite.h ElRcMay)
         if (!base) for (int k = 0; k < 2; ++k) if (out[i].na[k] > ElFieldRoom(of)) { out[i].na[k] = (uint8_t)ElFieldRoom(of); out[i].nl[k] = 0; }   // one place, one allowance (EL_FA_MAX)
         if (dupB) out[i].nb = 0; if (dupA) out[i].na[0] = out[i].na[1] = out[i].plan[0] = out[i].plan[1] = out[i].sig[0] = out[i].sig[1] = out[i].nl[0] = out[i].nl[1] = 0;
-        const int q = SdHum(&kSdGroup[i]); nall += out[i].na[q]; if (out[i].plan[q] == PL_SIG || out[i].plan[q] == PL_GARR) { nrc += out[i].na[q]; ++by[out[i].sig[q]]; } }
+        const int q = SdHum(&kSdGroup[i]); if (seed == SD_MASTER && out[i].na[q]) { const WhRow* w = WhFind(g->tab, g->owner); if (w) WhPut(w, q, &out[i]); }
+        nall += out[i].na[q]; if (out[i].plan[q] == PL_SIG || out[i].plan[q] == PL_GARR) { nrc += out[i].na[q]; ++by[out[i].sig[q]]; } }
     return 1;
 }
 // no DLC: a fixed enemy of the base game for one that does not load, the same for everybody without it

@@ -15,6 +15,7 @@ static int Same(const SdEnc* a, const SdEnc* b) { return a->owner == b->owner &&
 static int NamesOk(const SdGroup* g, const SdAns* a) { PlSet s = {{0, 0}}; int own = 0, n = 0; for (int i = 0; i < g->nn; ++i) { const PlType* t = &kPlType[kSdNat[g->nat + i].t]; if (!t->human && !PlHas(&s, PlLook(t->name))) { PlPut(&s, PlLook(t->name)); ++own; } } if (own > SdSize(g->n)) own = SdSize(g->n);
     for (int i = 0; i < a->na[0]; ++i) { const int q = PlLook(kPlType[PlFind(kSdType[a->a[0][i]].key)].name); if (!PlHas(&s, q)) { PlPut(&s, q); ++n; } } return own + n <= (own > PL_LIM ? own : PL_LIM); }
 static int CastOk(const SdGroup* g, const SdAns* a) { int have = 0, c = 0; for (int i = 0; i < g->nn; ++i) have |= ElIsCaster(kPlType[kSdNat[g->nat + i].t].key); for (int i = 0; i < a->na[1]; ++i) c += ElIsCaster(kSdType[a->a[1][i]].key); return c <= (have ? 0 : 1); }
+static int SdLookT(uint32_t chr) { const int t = PlFind(chr); return t < 0 ? -1 : PlLook(kPlType[t].name); }
 int main(void) { BlSet(BL_DEFAULT, 0, 0);   // as the map comes: the blacklist counts for world codes too
    
     char t[SD_BOX], u[SD_BOX]; uint64_t s = 0, r = 12345; SdEnc e, d;
@@ -46,7 +47,7 @@ int main(void) { BlSet(BL_DEFAULT, 0, 0);   // as the map comes: the blacklist c
     // worlds
     CK(SdWorld(12345, A)); CK(SdWorld(12345, C) && !memcmp(A, C, sizeof A)); CK(SdWorld(12346, C) && memcmp(A, C, sizeof A));
     printf("world 12345: %016llX\n", (unsigned long long)Hash(A));
-    CK(Hash(A) == 0x75D8E6B87FAF0172ull);   // FAILS = world codes now give other enemies than the released map version: raise SD_VER and put the new number here
+    CK(Hash(A) == 0x1934ABB7796A0341ull);   // FAILS = world codes now give other enemies than the released map version: raise SD_VER and put the new number here
     long adds = 0, bosses = 0, some = 0, hum = 0, sq = 0, cas = 0, dlc = 0, worlds = 40;
     for (int w = 0; w < worlds; ++w) { CK(SdWorld(SdMix((uint64_t)w), A));
         for (int i = 0; i < SD_NGROUP; ++i) { const SdGroup* g = &kSdGroup[i]; const SdAns* a = &A[i]; const int map = kSdTabMap[g->tab], base = SdBase(g->owner, map); some += a->na[0] || a->na[1] || a->nb;
@@ -65,8 +66,12 @@ int main(void) { BlSet(BL_DEFAULT, 0, 0);   // as the map comes: the blacklist c
     // stand-ins: a base game enemy of the same kind, always the same one
     { int st = 0; for (int o = 0; o < EL_NCAMP; o += 7) for (int i = 0; i < SD_NTYPE; ++i) { const uint32_t k = kSdType[i].key, x = SdStandIn(k, o, 1); if (kSdType[i].kind == 2 || !SdDlc(k)) { CK(!x); continue; } if (x) { ++st; CK(PlFind(x) >= 0 && (kPlType[PlFind(x)].fl & PL_F_ADD) && !SdDlc(x) && kSdType[SdType_(x)].kind == kSdType[i].kind && x == SdStandIn(k, o, 1)); } } CK(st > 1000); }
     // the master world (2026-12-28): made of designed groups, nobody of the blacklist in it, few groups whose added enemies are all alike; the same every time
-    { static SdAns M[SD_NGROUP]; CK(SdWorld(SD_MASTER, M)); CK(SdWorld(SD_MASTER, A) && !memcmp(M, A, sizeof M)); int g = 0, des = 0, alike = 0; for (int i = 0; i < SD_NGROUP; ++i) { const int k = kSdGroup[i].h > 0; const SdAns* a = &M[i]; if (!a->na[k]) continue; ++g; des += a->plan[k] == PL_SIG || a->plan[k] == PL_GARR; int same = a->na[k] > 2;   /* a pair is a design */
+    { static SdAns M[SD_NGROUP]; CK(SdWorld(SD_MASTER, M)); CK(SdWorld(SD_MASTER, A) && !memcmp(M, A, sizeof M)); int g = 0, des = 0, alike = 0; for (int i = 0; i < SD_NGROUP; ++i) { const int k = kSdGroup[i].h > 0; const SdAns* a = &M[i]; if (!a->na[k]) continue; ++g; des += a->plan[k] == PL_SIG || a->plan[k] == PL_GARR || a->plan[k] == PL_HAND; int same = a->na[k] > 2;   /* a pair is a design */
             for (int q = 0; q < a->na[k]; ++q) { const int t = PlFind(kSdType[a->a[k][q]].key), t0 = PlFind(kSdType[a->a[k][0]].key); CK(t >= 0 && !AddBlocked(kSdType[a->a[k][q]].key)); same &= kPlType[t].human ? t == t0 : kPlType[t].name == kPlType[t0].name; } alike += same; }
       printf("master world: %d groups, %d %% designed, %d %% all alike\n", g, des * 100 / g, alike * 100 / g); CK(des * 100 >= 50 * g && alike * 100 <= 6 * g); }
+    {   // the greater Crucibles: their tables, and who is left of a plan there: one, or two of different kinds
+        int c = 0, g = 0, two = 0; for (int t = -1; t <= SD_NTABLE; ++t) c += SdCruTab(t); CK(c == 8 && SdCruTab(52) && SdCruTab(81) && !SdCruTab(30) && !SdCruTab(SD_NOTAB)); static SdAns M[SD_NGROUP]; SdWorld(SD_MASTER, M);
+        for (int i = 0; i < SD_NGROUP; ++i) { if (!SdCruTab(kSdGroup[i].tab)) continue; const int k = SdHum(&kSdGroup[i]); uint32_t a[SD_MAXA], z[SD_MAXA]; int m = M[i].na[k]; for (int q = 0; q < m; ++q) z[q] = a[q] = kSdType[M[i].a[k][q]].key; const int r = SdCruTrim(a, m, SdLookT); CK(r <= 2 && (r > 0) == (m > 0) && (!r || a[0] == z[0]) && (r < 2 || SdLookT(a[0]) != SdLookT(a[1]))); g += r > 0; two += r == 2; }
+        printf("greater crucibles: %d groups with somebody of ours, %d of them with two\n", g, two); CK(g > 100 && two > 20); }
     printf("%d checks, %d failed\n", n, fails); return fails != 0;
 }

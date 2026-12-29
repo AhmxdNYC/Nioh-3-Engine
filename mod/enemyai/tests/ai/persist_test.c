@@ -44,5 +44,10 @@ int main(void) {
     Clear(); for (int i = 0; i < PS_N; ++i) CK(PsPut(P, i, (float)i, 0, 0, PS_ADDS, 1, nin, 3, 1) != 0); CK(!PsPut(P, PS_N, 0, 0, 0, PS_ADDS, 1, nin, 3, 1) && g_ps_n == PS_N);
     for (int i = 0; i < PS_N; i += 97) { for (int k = 0; k < PS_MAXA; ++k) PsHandle(PsRef(&g_ps[i], PS_ADDS, k), 100u + (uint32_t)k); for (int k = 0; k < PS_MAXB; ++k) PsHandle(PsRef(&g_ps[i], PS_BOSS, k), 200u + (uint32_t)k); CK(g_ps[i].ha[7] == 107 && g_ps[i].hb[0] == 200 && g_ps[i].hb[3] == 203 && g_ps[i].na == 3); }
     PsHandle(0, 9); PsHandle(PS_N * 32 + 1, 9); CK(g_ps[0].ha[0] == 100);
+    {   // places of their own: kept over a load and a long walk, one each for adds and bosses, gone when the ground was bad or the record is somebody else's
+        memset(g_ps, 0, sizeof g_ps); g_ps_n = 0; const uint32_t a[3] = {1, 2, 3}, b[1] = {4}; PsRec* r = PsPut(7, 5, 0, 0, 0, PS_ADDS, 1, a, 3, 10); PsPut(7, 5, 0, 0, 0, PS_BOSS, 1, b, 1, 10); const float p[3] = {1, 2, 3}, q[3] = {4, 5, 6};
+        const int r1 = PsRef(r, PS_ADDS, 1), rb = PsRef(r, PS_BOSS, 0); CK(!PsHomeOf(r1) && !PsHomeOf(rb) && !PsHomeOf(0) && !PsHomeOf(99999)); PsHomeSet(r1, p); PsHomeSet(rb, q); PsHomeSet(0, p); PsHomeSet(99999, p);
+        CK(PsHomeOf(r1) && !memcmp(PsHomeOf(r1), p, 12) && PsHomeOf(rb) && !memcmp(PsHomeOf(rb), q, 12) && !PsHomeOf(PsRef(r, PS_ADDS, 0)) && !PsHomeOf(PsRef(r, PS_ADDS, 2)) && !PsHomeOf(PsRef(r, PS_BOSS, 1)));
+        PsLoad(); PsTick(7, 1e6f, 1e6f, 1000000, 10); CK(PsHomeOf(r1) && PsHomeOf(rb)); PsPut(7, 5, 0, 0, 0, PS_ADDS, 1, a, 3, 20); CK(PsHomeOf(r1) != 0); PsHomeSet(r1, 0); CK(!PsHomeOf(r1) && PsHomeOf(rb)); r->place = 0; r->owner = -1; PsPut(8, 6, 0, 0, 0, PS_ADDS, 1, a, 3, 30); CK(!PsHomeOf(rb)); }
     printf("persist_test: %d checks, %d failed\n", n, fails); return fails != 0;
 }

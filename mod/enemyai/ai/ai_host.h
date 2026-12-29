@@ -64,14 +64,21 @@ static int g_ai_tier;       // a boss with a difficulty is up (Combat mods_info:
 static int g_ai_mode = 1;   // a mode of ours is on, or nobody can say: no spawn of ours
 static int AiSummonedBoss(void) {   // the Bosses tool: a boss a mod put there, coming or alive. The game's own (native) do not count
     const N3BossesApi* b = AiBosses(); if (!b) return 1; N3BossInfo l[24]; memset(l, 0, sizeof l); for (int i = 0; i < 24; ++i) l[i].size = sizeof l[i];
-    const int n = b->slots(l, 24); for (int i = 0; i < n && i < 24; ++i) if (AiBossCounts(l[i].kind, l[i].state)) return 1; return 0;
+    const int n = b->slots(l, 24); for (int i = 0; i < n && i < 24; ++i) if (AiBossCounts(l[i].kind, l[i].state, l[i].owner)) return 1; return 0;
 }
+// A boss of the GAME makes the Training tool say "a mode is on" as well: it borrows him as its slot A ("NATIVE SLOT"), mode 1, active 2, for as long as he is loaded. That is not a mode, but it switched our spawns off for the
+// whole land around him: in the greater Crucible of 2026-12-29 (13:00 to 13:18) only the groups decided in the first quarter of a second after each death had their adds, the rest had nobody, and once he was dead everybody
+// came; the bosses of boss_swap.h and the Jailer Oni changed back and forth with it. A real session has bit 0 of active, a boss match of its own is held by match_held, a summoned boss is in the Bosses tool.
+static int AiNative(int said, int boss) {
+    const N3GameStateApi* g = AiGameState(); int32_t mode = 0, active = 0; if (said != N3SESSION_MODE || !g || !N3_SVC_HAS(g, N3GameStateApi, match_held_on) || !g->session_get || !g->match_held_on) return 0;
+    const int fresh = g->session_get(&mode, &active) == 1; return AiNativeSaid(said, boss, fresh, active, g->match_held_on() != 0); }
 static void AiOwners(void) {
     const N3CombatApi* c = AiCombat(); const N3SessionApi* s = AiModes(); N3RunInfo r; memset(&r, 0, sizeof r); r.size = sizeof r;
     const N3RunMindApi* q = AiMinds(); N3RunMind m; memset(&m, 0, sizeof m); m.size = sizeof m; const int asked = q && q->get(&m) == 1, rhythm = m.bossRhythm; m.bossRhythm = 0;
     if (asked != g_ai_asked || (asked && memcmp(&m, &g_ai_mind, sizeof m))) { if (asked) Log("AI overhaul: a run asks for %s: %d attackers, %d in a big fight, attack rate %d %%", m.on ? "smarter enemies" : "the game's own enemies", m.attackers, m.attackersBig, m.ratePct); else Log("AI overhaul: the run is over, your own settings count again"); }
     g_ai_mind = m; g_ai_asked = asked;
-    const int run = asked || (c && N3_SVC_HAS(c, N3CombatApi, run_rule) && c->run_info(&r) == 1), tier = AiTierOf(c && c->mods_info(0, 0) == 1, asked, rhythm), said = s ? s->on() : 0, boss = AiSummonedBoss();
+    const int run = asked || (c && N3_SVC_HAS(c, N3CombatApi, run_rule) && c->run_info(&r) == 1), tier = AiTierOf(c && c->mods_info(0, 0) == 1, asked, rhythm), boss = AiSummonedBoss(); int said = s ? s->on() : 0;
+    if (AiNative(said, boss)) { static int told; if (!told++) Log("AI overhaul: the mode the Training tool speaks of is only a boss of the game: spawns stay on"); said = 0; }
     const int mode = !s || said || boss || run || tier;
     if (run != g_ai_run) Log("AI overhaul: Roguelike run %s", run ? "on: no extra enemies, ambushes or second wind of ours" : "over");
     if (tier != g_ai_tier) Log("AI overhaul: boss fight with a difficulty %s", tier ? "on: the overhaul keeps out" : "over");

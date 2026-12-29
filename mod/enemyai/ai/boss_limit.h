@@ -4,8 +4,9 @@
 // Which places: boss_places_gen.h. One counts while its placement is in the list of the map and he is not beaten; a quest boss only once he stands there. Two or three comes from the placement id.
 // Who: the groups near him answer from the master world, whatever RandomSpawns, KeepFixed and the world code say (spawn_seed_game.h SdPrime0), and share his number, the nearest group first (NbShare). Each gets a place of his
 // own beside his group (NbSpot) that does not depend on where you come from; until he can appear there unseen he waits. Everything that is rolled stays away: red graves, groups no table knows, ambushes (ambush.h AbForbid).
-// Nobody at all of ours (user 2026-12-28 evening): around the places of boss_swap.h while the row is on ("probably better if they don't have them"), and around the bosses of field_boss.h, who bring their own.
-// Counted together at the queue (NbGate) and when a spot is known (NbAtSpot): everybody the mod sent there until the next rest or load, the dead too. The waves of crucibles, scrolls and missions (crucible.h) are left alone (none of ours joins them beside a swapped boss or one of ours in a mission),
+// NOT for the new bosses (user 2026-12-29 16:26: "treated as regular enemies by game logic (minus adds). So no real exclusion zones"): the places of boss_swap.h while the row is on, and field_boss.h, are nothing special here.
+// The groups and ambushes round them come as everywhere; the boss himself is no member of a group, so nobody comes because of him (elite.h ElNewBoss). Until then nobody of ours came within 50 m of them.
+// Counted together at the queue (NbGate) and when a spot is known (NbAtSpot): everybody the mod sent there until the next rest or load, the dead too. The waves of crucibles, scrolls and missions (crucible.h) are left alone,
 // and nobody who stands there is ever taken away. Part of elite.h. Pure part: tests/ai/boss_limit_test.c.
 #pragma once
 #include <math.h>
@@ -45,11 +46,9 @@ static __attribute__((noinline)) int NbThere(uint64_t w, int row, uint32_t* chr)
     } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; } }
 static void NbPlaces(void) {   // once a second at most, and only when somebody asks
     const ULONGLONG now = GetTickCount64(); if (g_nb_t && now - g_nb_t < 1000) return; g_nb_t = now; g_nb_n = 0; if (g_nb_r <= 0) return;
-    if (g_fb_on || g_mb_on) { const int w = CurWorld(); for (int i = 0; i < FB_ALL; ++i) if (FbHere(FbR(i), w, g_ps_known, (uint32_t)g_ps_place, g_fb_on, g_mb_on)) { g_nb[g_nb_n].row = NB_N + i; g_nb[g_nb_n].chr = 0; g_nb[g_nb_n++].allow = 0; } }
     uint64_t cnt = 0; const uint64_t arr = BsList(&cnt); if (!arr) return;
-    for (uint64_t k = 0; k < cnt && g_nb_n < NB_ALL; ++k) { uint32_t id = 0, c = 0; uint64_t w = 0; if (!RxRd32(arr + k * 16, &id)) return; const int i = id ? NbFind(id) : -1; if (i < 0 || !Rd64(arr + k * 16 + 8, &w) || !w || !NbThere(w, i, &c)) continue;
-        g_nb[g_nb_n].row = i; g_nb[g_nb_n].chr = c; g_nb[g_nb_n++].allow = g_bs_on && BsFind(id) >= 0 ? 0 : NbAllow(id, g_nb_max, g_nb_more); } }
-static int NbSwapped(const float* p) { if (g_nb_r <= 0) return 0; for (int i = 0; i < MB_N; ++i) if (g_mb_on && g_ps_known && kMb[i].mission == (uint32_t)g_ps_place && NbNear(NB_N + FB_N + i, p, g_nb_r)) return 1; if (!g_bs_on) return 0; for (int i = 0; i < BS_N; ++i) { const int k = NbFind(kBs[i].pid); if (k >= 0 && NbNear(k, p, g_nb_r)) return 1; } return 0; }   // the waves of a crucible (crucible.h): none of ours beside a swapped boss, or beside one of ours in a mission
+    for (uint64_t k = 0; k < cnt && g_nb_n < NB_ALL; ++k) { uint32_t id = 0, c = 0; uint64_t w = 0; if (!RxRd32(arr + k * 16, &id)) return; const int i = id && !(g_bs_on && BsFind(id) >= 0) ? NbFind(id) : -1; if (i < 0 || !Rd64(arr + k * 16 + 8, &w) || !w || !NbThere(w, i, &c)) continue;
+        g_nb[g_nb_n].row = i; g_nb[g_nb_n].chr = c; g_nb[g_nb_n++].allow = NbAllow(id, g_nb_max, g_nb_more); } }
 // the nearest boss a group at (x, z) belongs to, as a place of g_nb; -1 = none
 static int NbAt(float x, float z) { NbPlaces(); int b = -1; float bd = g_nb_r * g_nb_r; for (int i = 0; i < g_nb_n; ++i) { const float d = NbD2(g_nb[i].row, x, z); if (d <= bd) { bd = d; b = i; } } return b; }
 static int NbClose(const float* p) { NbPlaces(); for (int i = 0; i < g_nb_n; ++i) if (NbNear(g_nb[i].row, p, g_nb_r)) return i; return -1; }

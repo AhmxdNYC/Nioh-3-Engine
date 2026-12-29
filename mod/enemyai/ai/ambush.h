@@ -104,8 +104,8 @@ static int AbNpc(uint64_t me, const float* pp) {
 // 0 = nothing speaks against it. Below 10: no ambush of ours belongs here at all, a running one ends. From 10 on: not at this spot
 static int AbForbid(uint64_t me, const float* pp) {
     const int w = CurWorld(); if (!g_ps_known || (uint32_t)g_ps_place) return 1; if (ElNoAddMode()) return 2; if (AiSession()) return 3; if (g_el_map2 != 1 && EL_INRIFT(pp[0], pp[2])) return 4;
-    if (GvArena(pp, 3000.0f, w) >= 0) return 10; const int k = AbKeep(w, pp[0], pp[2]); if (k) return 11; if (NbClose(pp) >= 0) return 13; return AbNpc(me, pp) ? 12 : 0; }
-static const char* AbWhy(int f) { static const char* const s[14] = {"", "a mission or a battle scroll", "a Demon scroll or the Battlefield of Carnage", "a training session", "the Eternal Rift", "", "", "", "", "", "a boss arena", "a shrine, a base, a boss, a lesser crucible or an NPC's place", "an NPC", "a boss who is still to be fought (NearBossM)"}; return s[f < 0 || f > 13 ? 0 : f]; }
+    if (GvArena(pp, 3000.0f, w) >= 0) return 10; const int k = AbKeep(w, pp[0], pp[2]); if (k) return 11; if (NbClose(pp) >= 0) return 13; if (SdCruHere()) return 14; return AbNpc(me, pp) ? 12 : 0; }
+static const char* AbWhy(int f) { static const char* const s[15] = {"", "a mission or a battle scroll", "a Demon scroll or the Battlefield of Carnage", "a training session", "the Eternal Rift", "", "", "", "", "", "a boss arena", "a shrine, a base, a boss, a lesser crucible or an NPC's place", "an NPC", "a boss who is still to be fought (NearBossM)", "a greater Crucible: the same enemies at every visit"}; return s[f < 0 || f > 14 ? 0 : f]; }
 static void AbForget(void) { g_ab.zone = -1; g_ab.hold = g_ab.dir = g_ab.hasTried = 0; }
 static uint32_t AbRnd(void* p) { (void)p; return ElRnd(); }
 // The Bosses tool builds an enemy without a placement of the game where none is free (N3_SUMMON_CAP_MANY), so every fight comes complete wherever you are. Only where it cannot (another build of the
@@ -135,7 +135,7 @@ static int AbChoose(void) {
         ElLog("AMBUSH %s: %d lone enemies are traps, %d as bait, %d will be gone; %d other zones make room", kAbMap[m].name, k, bait, k - bait, off); }
     ElLog("AMBUSH %s: %d of %d zones armed that are free from the start, %d of %d where the game's enemies must be dead first (%s), set %08X, round %u of the code", kAbMap[m].name, got[1], got[0], got[3], got[2], !sd ? "random" : g_sd_on ? "from the world code" : "the same all session", AbSetId(), g_sd_on && !g_ps_on ? g_ab.round : 0u);
     return m; }
-static int AbThin(float x, float z) { if (!g_ab_on || g_ab_thin <= 0 || (uint32_t)g_ps_place) return 0; return AbPlanned(AbChoose(), g_ab.st, x, z, g_ab_thin); }   // elite.h, spawn_seed_game.h
+static int AbThin(float x, float z) { if (!g_ab_on || g_ab_thin <= 0 || (uint32_t)g_ps_place || SdCruHere()) return 0; return AbPlanned(AbChoose(), g_ab.st, x, z, g_ab_thin); }   // elite.h, spawn_seed_game.h
 static void AbTick(void) {
     SoOwe(GetTickCount64()); if (g_so_ngone > 0 && AiSession()) { SoRelease("somebody plays with you"); g_ab.map = -2; }
     if (!g_ab_on || !g_am_state || !g_el_camps) { if (g_so_world >= 0) { SoRelease("switched off"); g_ab.map = -2; } if (g_ws_want >= 0) { g_ws_want = -1; g_ab.map = -2; } return; }   // switched off: the fight held ready is let go
@@ -145,7 +145,7 @@ static void AbTick(void) {
     float pp[4]; const int stop = AiStop(); if (stop != 0) { g_ab.dir = 0; return; } const uint64_t me = PlayerChar(); if (!me || !PlayerPos(pp)) return;
     const int w = CurWorld(); if (w <= 0) return; const int m = AbChoose();
     g_ab.moves = ScD2(pp, g_ab.at) > 20.0f * 20.0f; memcpy(g_ab.at, pp, 12); if (!g_ab.hasFrom) { g_ab.hasFrom = 1; memcpy(g_ab.from, pp, 12); }   // since the last look, 100 ms ago
-    const int so = m < 0 || g_ps_known == 0 || (uint32_t)g_ps_place || AiSession() ? -1 : SoTick(pp, me, now);   // the lone enemies
+    const int so = m < 0 || g_ps_known == 0 || (uint32_t)g_ps_place || AiSession() || SdCruHere() ? -1 : SoTick(pp, me, now);   // the lone enemies
     if (m < 0 || g_ws.on || g_el_cur_camp >= 0 || !ElQueueFor(GV_CAMP + 1, WS_MEN)) { g_ab.dir = 0; return; }
     for (int q = 0; q < g_elq_n; ++q) if (!ElPopRule(q) && ScD2(g_elqa[q].p, pp) < AB_NOTICED * AB_NOTICED) { g_ab.dir = 0; return; }   // somebody else is about to appear here
     if (!g_ab.arrived) { g_ab.arrived = 1; memcpy(g_ab.in, pp, 12); }

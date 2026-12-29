@@ -69,8 +69,13 @@ Whose fight it is (`ai_host.h`, `AiOwners`, asked every 250 ms):
 | `wave_show.h` | | the 70 fights in waves of the ambushes; developer test: `TEST 1` to `TEST 70` in "Enter A Code" with `Nioh3EnemyAI_dev.ini` `[Spawns] TestEntrance` |
 | `persist.h` | `[Spawns] PersistSpawns` | "Same random spawns all session": what every group got, kept in memory until the game is closed |
 | `spawn_seed.h`, `spawn_seed_game.h` | `[Spawns] RandomSpawns`, `KeepFixed`, `WorldCode` and the code keys | the world: the master world everybody starts with, spawn codes |
-| `crucible_hand.h` | none | who comes with every wave of the 31 lesser crucibles, by hand |
+| `world_hand.h` | none | the master world by hand: who of ours comes to each of the 1633 groups outside of the Crucibles, and the idea of it |
+| `crucible_hand.h` | none | who comes with every wave of the 31 lesser crucibles and of the wave fights inside the greater ones, by hand |
+| `greater_hand.h`, `greater.h` | none | who stands where in the eight greater Crucibles, by hand; how a place of theirs lives |
+| `grudge.h` | `[Spawns] CrucibleGrudges` | the Grudge Spirits of the greater Crucibles: 18 of the game's 119 stay, 30 places get somebody of the cast, the rest is empty (`GRUDGE SPIRITS` line) |
 | `crucible.h` | `[Spawns] CrucibleAdds` | extra enemies for every wave of a lesser crucible or a battle scroll |
+| `axe_loop.h` | `[LoopPunish]` | the axe's Tornado Edge and Mad Spinner, the spear's Windmill (armour all the time, no end of their own): out of its reach, shots into it, everybody at the moment it ends |
+| `cancel_punish.h` | `[CancelPunish]` | the seal and crouch cancel on every weapon: one level more of `repeat_esc.h` each time, and the nearest one hits the crouch |
 | `spin_break_gen.h` | | how hard each fast poke pushes (`tools/gen_spin_break.py`), for `spin_punish.h` |
 | `jailer.h`, `jailer_gen.h` | `[Spawns] JailerOni` | who stands where the game puts a Jailer Oni (`tools/gen_jailer_swap.py`) |
 | `boss_swap.h` | `[Spawns] BossSwaps` | other bosses at 15 places, on as shipped |
@@ -79,7 +84,7 @@ Whose fight it is (`ai_host.h`, `AiOwners`, asked every 250 ms):
 | `field_map.h` | `[Spawns] BossMarkers` | marks on the game's map for the new and the swapped field bosses, a picture of the overlay (layer 9), off as shipped (`BOSS MARKERS` lines) |
 | `map_travel.h` | `[Spawns] BossTravel`, `BossTravelKey` | for testing: to a boss, or to any place under the map's cursor, with the game's own fast travel; in missions only to shrines, reached or not. The map's own confirm button goes to locked shrines too. No shrine is noted or unlocked. Off as shipped (`BOSS TRAVEL` lines) |
 | `red_moves.h` | `[Spawns] NewRedAttacks` | other attacks are the burst attacks, on as shipped: single swings that stand alone, 1 to 3 per enemy, no strings. 97 of the 130 move files with red attacks (`red_moves_gen.h`); the others have only grabs or attacks that cannot be guarded, nothing better than their own, or share the file with the player |
-| `boss_limit.h`, `boss_places_gen.h` | `[Spawns] NearBossMax`, `NearBossMorePct`, `NearBossM` | near a boss of the game two extra enemies at most, three at a third of them, always the same ones (`BOSS LIMIT` lines, `tools/gen_boss_places.py`) |
+| `boss_limit.h`, `boss_places_gen.h` | `[Spawns] NearBossMax`, `NearBossMorePct`, `NearBossM` | near a boss of the game two extra enemies at most, three at a third of them, always the same ones (`BOSS LIMIT` lines, `tools/gen_boss_places.py`). A boss the mod puts there (`boss_swap.h`, `field_boss.h`, or anybody with a boss bar at a place that is no boss place of the game) is no such place: groups and ambushes round him as elsewhere, and he belongs to no group and brings nobody (`ElNewBoss`) |
 | `hud_count.h` | `[Spawns]` | counts the extra enemies in the "Enemy base" objective, also while the base is a Dark Realm |
 | `force_lock.h` | `[ForceLock]` | one move at a time; a running grab is never cancelled |
 | `entrance_test.h` | `Nioh3EnemyAI_dev.ini` `[Spawns] TestEntrance` | developer test: a spawned enemy makes the game's own wave entrance |
@@ -182,10 +187,20 @@ move file: the small Jailer Oni and the grown Gaki. An enemy with a boss bar has
 - **Which placements count as enemies** (`tools/gen_spawn_seed.py`): names of events, friends and NPCs are left out, but `REAL` lets the ones through that fight: the Soranaki part of the last mission, the Mikatagahara mission, those round a
   Scampuss, those who roll barrels and rocks. 7379 of 9018 placements; the rest are friends, crows, NPCs, bosses, cutscenes, duels, co-op only and the Battlefield of Carnage.
 - **A load** (`ElLoadKeep` in `elite.h`): the game does not free every actor of ours at a load. Whoever was ours before and still stands after it goes through the game's own despawn; then all handles are forgotten.
-- **The world** (`spawn_seed_game.h`): `SD_MASTER` (code WGDJ-AXXK-TH4N, chosen by `tools/master_seed.c`) decides every group, boss and ambush unless the player asks for random spawns or another world. `KeepFixed`: missions, battle scrolls, crucibles and bases
-  stay as in the master world all the same (`SdSeedAt`). The master world is made of the designed groups: a recipe or a garrison wherever one fits (`SD_SIG_MAS`, `SD_RC_MAS`, the same recipe again after 150 m instead of 300),
-  and each group is the best of 12 tries (`SdWorth`: three kinds at most, different jobs, few fillers, not the recipe that is everywhere): 55 % of its groups are designed ones, 68 different ones (every other world: about 21 %); 99 % of the yokai groups show three kinds or fewer with
-  ours, 23 % of those adds are more of the game's own, 4 % gaki, 7 % fillers. A mission's groups always get the extra one. After a change of rules or lists: raise `SD_VER`, run `master_seed.c`, put the best seed in, update the number in `spawn_seed_test.c`.
+- **The greater Crucibles** of the story (`SdCruTab`: 8 placement tables, Hamamatsu, Mikatagahara, the palace of Heian, Honnoji, Gosho, Edo Castle at the end, Dokanyama, the last one of DLC 2) are **written by hand** (`greater_hand.h`, run by
+  `greater.h`). A place there belongs to one enemy of the game (his placement number): his spot and his floor. It lives while somebody lives whom the game placed within 14 m of it and 4.5 m above or below (`GhNear`), wherever he walks. Everything about it is
+  asked for that floor (`GhFor`, `g_pp_st`): the ground, the shrine, the bed; there is no "ground below the roof". Camps, pockets and found groups add nobody (`SdPrime0`, `ElPkHere`), no ambush (`AbForbid` 14), no lone-enemy trap. The same in the mission
+  of the same name (same table) and in later playthroughs (more enemies of the game, names with `_H` and `_HARD`, in the same table). Only with the master world or `KeepFixed`; otherwise the plan of that world, one or two a group (`SdCruTrim`).
+  Beside a boss of the game nothing of this counts: the old groups there keep the number of `boss_limit.h` (`GhAtBoss`), and no place lies within 50 m of one. The wave fights in there are in `crucible_hand.h`. Rules: `greater_test.c`.
+- **Everybody has his own place** (`persist.h` `PsHomeOf`; queue mark `hm`, set by `ElHomeGate` before `boss_limit.h` looks): looked for once, as if you came from the shrine of the group (`PpView`), your own position does not count, and nobody else gets it. From then on he comes back exactly there, until the
+  game is closed. He appears 50 m away, or hidden, as everybody (`popin.h`), and besides (`PpMayHome`) 25 m away while a load has just ended, or after 2 s 20 m outside of the picture or 15 m hidden. Bad ground = the place is forgotten. With `RandomSpawns` and without
+  `PersistSpawns` nobody has one. Log: `ADD chr N: .. his own place`. Before 2026-12-29 the place was new at every visit: 13 m from the last one on average, up to 65 m.
+- **The world** (`spawn_seed_game.h`): `SD_MASTER` (code WHDJ-AXXK-THGV, chosen by `tools/master_seed.c`) decides every group, boss and ambush unless the player asks for random spawns or another world. `KeepFixed`: missions, battle scrolls, crucibles and bases
+  stay as in the master world all the same (`SdSeedAt`). **The adds of the master world are written by hand** (`world_hand.h`, one row a group: table, group, up to six characters, the idea; `WhPut` in `SdWorld`, plan `PL_HAND`, the log says the idea):
+  from a book of 828 scenes (whom the game put there, who comes) and a cast for each of 94 stretches of the world. Elites, and which groups get anybody at all, come from the seed as before. Rules: `world_hand_test.c`. Rows may be changed by hand; after new groups in the tables a group
+  without a row gets what the rules roll. Those rules make every other world, and below them the master world: a recipe or a garrison wherever one fits (`SD_SIG_MAS`, `SD_RC_MAS`, the same recipe again after 150 m instead of 300),
+  each group the best of 12 tries, in every other world the yokai the best of 4 (`SdWorth`: three kinds at most, different jobs, few fillers, not the recipe that is everywhere): 55 % of its groups are designed ones, 68 different ones (every other world: about 21 %); 99 % of the yokai groups show three kinds or fewer with
+  ours, 23 % of those adds are more of the game's own, 4 % gaki, 7 % fillers. Last look at every yokai group (`PlMix`): never three of one name of ours but for the small ones of a recipe, and somebody who is a threat, theirs or ours; a base that shows three kinds already gets three more at the most. A mission's groups always get the extra one. After a change of rules or lists: raise `SD_VER`, run `master_seed.c`, put the best seed in (the master world: only if its elites and ambushes may move), update the number in `spawn_seed_test.c`.
 - **Late arrivals** are off for normal groups (`LateWavePct = 0`; waves are kept for the ambushes). When on, in that share of the events in the field, never in a base: the big one of the event, a ninja squad, or two more of a kind that comes anyway stay away until half of
   the group and its adds are dead. Then yokai rise 6 to 7 m from you and humans run in from 20 m behind you. Yokai play start action 588 of their own move file, the entrance of the Demon scroll waves; humans have none.
   `LATE` lines in the log. Decided with the event, remembered by Persist, part of a spawn code.
@@ -267,6 +282,21 @@ They do not deflect it: a raise forced against a martial art crashed the game in
 No attack turn is needed for these. `RepeatPct` more on every chance for each spin of the last 30 s. Not: who is in a hit reaction, on the floor, out of Ki, in a move of his own, a mage, or a boss with a deflect or evade of his own.
 Log: `SPINPUNISH`, one line at the end of each spin, `BIG 0x..` / `stab 0x..` for every one who swings, `you cut it short at frame N (act .., a seal / a crouch / something else)`; `Log = 1`: `SPINTRACE`, every change of act of everybody within 9 m, and the HP the player lost.
 
+## Tornado Edge
+
+`axe_loop.h` knows it by the skill word (+0xDC, DD8A) and the animations 5310 (start), 5311 (loop), 5312 (end). The usual start begins at frame 40 of its animation with the armour already on, first hit at 66 (0.62 s); the stronger one (act 0x63FD) begins at 0 and has
+no armour for 0.44 s. The loop has armour all the time and no end of its own. End: blades at 16 to 32, armour to 34, free at 40. Armour does not take damage away. A long spin is one attack, so the answers to repetition do not see it.
+With the leap, the carry and the pokes of `spin_punish.h`: they leave it (`AlOut`), shoot into it (`SpShotOf`, each every 1.6 s, 0.35 s apart), begin no swing for `HoldMs` unless a boss with his bar is there, hit the stronger start before its armour, and when it ends they
+land at frame 40, 44, 48 (`AlLand`: the first when the blades are over, the others when he may act again); broken off = at once. The reach hangs on the weapon and is in no table: `ReachCm`, then learnt from whoever it hits (`AlReach`). Mad Spinner (hits to 50, armour and free at 65) and Windmill (45, 87) are in the same table `kAl` (`Others` 0 = not).
+Log: `LOOPPUNISH`, one line at the end of each spin with the furthest hit.
+
+## The seal and crouch cancel
+
+An attack, a Summoning Seal (0x28B4 / 0x28FD) for 60 ms at the most, a crouch (0x6D4 to 0x6D7, 0x82A, 0x82B, 0x830 to 0x833): no recovery, the seal is not spent. `cancel_punish.h` tells it with `common/tmtm.h`. Each one is a level of `[Repeat]` (`ReAdd`), and the nearest one who is free and
+reaches him, carried if need be, hits the crouch with his fastest poke (`GapMs` apart). Not out of a spin of `spin_punish.h` / `axe_loop.h` nor within 10 s of a Severing Spin. Log: `CANCELPUNISH`, one line each, with the reason when nobody answers.
+
+What protects the player in a move: the 16 slots at +40 of its row are events (id, frame, length); ids below 10000 are rows of 0xD0 bytes in the same file, 10000 and more in the shared file A92F3103. Byte +7: 1 = cannot be damaged, D = the same except hit type 4; word +54 = 14A: armour.
+
 ## Ambushes
 
 Fights of the mod's own on empty ground of the open field, in two to five waves (70 of them, `wave_show.h`; humans and yokai may mix there).
@@ -274,7 +304,7 @@ Fights of the mod's own on empty ground of the open field, in two to five waves 
 - **Ambushes first.** After every load, rest, death or warp the places are chosen before any group decides about added enemies (`AbChoose`, called by `AbTick` or by the first group that rolls).
   `ambush_zones_gen.h` lists 1373 places somebody can walk to, on five maps (`tools/gen_ambush_zones.py`: pickups, plants, routes and enemies of the game, and the ground between them). A random
   choice, `AmbushSpaceM` (40 m) between two and at most `AmbushMax200` (14) within 200 m, takes as many as fit, so every part of a map has its share.
-- **Groups make room** (`AbThin`): a group within `AmbushThinM` (40 m) of a chosen place gets two added enemies and half the chance of a field boss.
+- **Groups make room** (`AbThin`): a group within `AmbushThinM` (40 m) of a chosen place gets one added enemy, or two where the game itself has only one or two (`SdThinN`, by the tables; `SdThinCut`: the first of the plan and a partner for him), and half the chance of a field boss.
   Bases are not touched. The same with a world code and Persist.
 - **By place, never by time.** An ambush catches you within `AmbushReachM` (120 m) of its place, at the first good ground you walk on. Standing still never starts anything. 40 m of road between two.
 - **Seeds**: in a world (the master world or a code) the armed places, the traps and the fight of each come from the seed and are the same after every rest (`AbSeeded`, `AbSeedFight`). With random spawns there is a new set each time the game deals its
@@ -342,7 +372,7 @@ always stored, so ticking the box keeps what the groups have at that moment. Thi
   remembered enemies that do not stand yet;
 - without a load, a group is placed again only after you were over 150 m away for `EliteResetS`, and whoever is still alive is not placed twice;
 - a group that looks different while it loads in (yokai instead of humans) gets 10 s, then nothing for that visit;
-- the spots are chosen anew each time. The Biwa Boku-boku at graves keeps its answer too, as long as the graves are there.
+- the places stay too (see "Everybody has his own place"). The Biwa Boku-boku at graves keeps its answer too, as long as the graves are there.
 
 ## Spawn codes
 
@@ -366,7 +396,7 @@ How it plugs in: `SdPrime` writes the answer into the group's record of `persist
 - A change of code or switch counts from the next load on; groups that were placed already stay.
 - Not in a code: graves, revenants, everything enemies do, and the exact spots.
 - A code can only name types the mod adds itself (`kSdType`); anything else is refused.
-- No DLC: a DLC enemy that does not load is replaced by a base game one, the same for everybody without it (`SdStandIn`).
+- No DLC, master world: the same world, only the missing enemies are replaced, place for place. First by the same enemy of the base game (`WhSame`), else by the one written for his place in the second table (`kWhB` in `world_hand.h`, `WhOwn`; lesser Crucibles `kCwHandB`, `CwOwn`). Whoever owns both DLCs sees no difference. Everywhere else a DLC enemy that does not load is replaced by a base game one from the area (`SdStandIn`).
 - `kSdType` and `kSdTable` are append-only: their positions are inside encounter codes. A change that makes a world code give other enemies needs a higher
   `SD_VER`; `spawn_seed_test.c` fails until that is done.
 
@@ -380,7 +410,7 @@ How it plugs in: `SdPrime` writes the answer into the group's record of `persist
 | GameState | loading state | no extra enemies |
 | Menu, service `overlay` | the pulse (layer 6) | no pulse |
 
-Training is not needed, and no key of another mod is read. "A mode is on" (`AiSession`) comes from tools only: the "session" service of Trips
+Training is not needed, and no key of another mod is read. A boss of the game is no mode: the Training tool borrows him as its slot and says "session" for as long as he is loaded (`AiNative` lets that pass; until 2026-12-29 it switched all our spawns off for the land around him). "A mode is on" (`AiSession`) comes from tools only: the "session" service of Trips
 (`mod/shared/abi/session_abi.h`: a practice or a mode that says so, a trip, a run), the bosses the Bosses tool holds, and the Combat tool's run and difficulty.
 A mode says it with `N3SessionHold` (`mod/common/session_hold.h`). Without Trips there are no extra enemies at all, and one log line says so.
 

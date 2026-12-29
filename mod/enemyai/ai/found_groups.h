@@ -5,10 +5,19 @@
 // The pure part is tested in tests/ai/found_groups_test.c.
 #pragma once
 #define EL_NDYN 64
-#define EL_NPK (EL_NPOCKET + EL_NDYN)
+#include "greater_hand.h"
+#define EL_NGH0 (EL_NPOCKET + EL_NDYN)   // from here on: the places of the greater Crucibles, written by hand (greater.h)
+#define EL_NPK (EL_NGH0 + GH_N)
+static int g_gh_tab = -1;   // the greater Crucible you are in, where the hand-written list decides (GhHere); -1 = none
+static const GhRow* GhOf(int owner) { const int i = owner - EL_NCAMP - EL_NGH0; return i >= 0 && i < GH_N ? &kGh[i] : 0; }   // owner as in persist.h
+#define GH_R 1400.0f    // so far around the enemy of kGh the game's own belong to his place
+#define GH_DY 450.0f    // and so far above and below him: more is another floor
+static int GhNear(const GhRow* r, const float at[3]) { const float dx = at[0] - (float)r->x, dz = at[2] - (float)r->z; return dx * dx + dz * dz <= GH_R * GH_R && fabsf(at[1] - (float)r->y) <= GH_DY; }
+static int GhFar(const GhRow* r, const float p[3]) { const float dx = p[0] - (float)r->x, dz = p[2] - (float)r->z; return dx * dx + dz * dz > 2000.0f * 2000.0f; }   // ours stand within 20 m of it
+static const ElPocket* GhPk(int i) { static ElPocket p[GH_N]; p[i].cx = kGh[i].x; p[i].cz = kGh[i].z; p[i].size = 1; return &p[i]; }
 static ElPocket g_dyn[EL_NDYN]; static int g_dyn_w[EL_NDYN], g_dyn_n;   // place and map; kept until the game is closed, so Persist finds them again
-static const ElPocket* ElPk(int q) { return q < EL_NPOCKET ? &kElPocket[q] : &g_dyn[q - EL_NPOCKET]; }
-static int ElPkHere(int q, int world) { return q < EL_NPOCKET ? g_el_map2 != 1 : g_dyn_w[q - EL_NPOCKET] == world; }
+static const ElPocket* ElPk(int q) { return q < EL_NPOCKET ? &kElPocket[q] : q < EL_NGH0 ? &g_dyn[q - EL_NPOCKET] : GhPk(q - EL_NGH0); }
+static int ElPkHere(int q, int world) { return q < EL_NPOCKET ? g_el_map2 != 1 : q < EL_NGH0 ? q - EL_NPOCKET < g_dyn_n && g_dyn_w[q - EL_NPOCKET] == world && g_gh_tab < 0 : kGh[q - EL_NGH0].tab == g_gh_tab; }
 static float FgD2(float x, float z, int cx, int cz) { const float dx = x - (float)cx, dz = z - (float)cz; return dx * dx + dz * dz; }
 static int FgCovered(float x, float z, int world) {   // does a group count an enemy who stands there? 30 m around a camp, 25 m around a pocket
     for (int c = 0; c < EL_NCAMP; ++c) if (ElCampHere(c) && FgD2(x, z, kElCamp[c].cx, kElCamp[c].cz) <= 3000.0f * 3000.0f) return 1;
