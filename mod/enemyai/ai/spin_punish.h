@@ -130,7 +130,7 @@ static uint32_t SpStabOf(uint64_t c, int f, int room, int hard, int* fhOut, int*
 // a heavy attack of his own whose first hit comes after SP_BIG to `room` frames: no grab, no shot, no burst attack. 0 = none
 static uint32_t SpBigOf(uint64_t c, int f, int room, int* fhOut) {
     if (f < 0 || f >= RX_NFILES || kRxFileKey[f] == 0x95A50CA1u) return 0; const SqMove* m; const int n = SqList(SQ_B_HEAVY, f, &m); uint32_t id[48]; int fh[48], k = 0; uint16_t now = 0; { const uint64_t r = RxRow(RxCtrl(c)); if (!r || !RxRd16(r + 0x20, &now)) return 0; }
-    for (int i = 0; i < n && k < 48; ++i) { if (m[i].first < SP_BIG || m[i].first > room || BuIs(f, m[i].id) || SqFind(SQ_B_GRAB, f, m[i].id) || SqFind(SQ_B_RANGED, f, m[i].id)) continue; const int mo = RpnOwnMotion(c, m[i].id); if (mo <= 0 || RxEngineMotion(mo) || SlNoGun(now, mo)) continue;
+    for (int i = 0; i < n && k < 48; ++i) { if (m[i].first < SP_BIG || m[i].first > room || SqFind(SQ_B_GRAB, f, m[i].id) || SqFind(SQ_B_RANGED, f, m[i].id)) continue; const int mo = RpnOwnMotion(c, m[i].id); if (mo <= 0 || RxEngineMotion(mo) || SlNoGun(now, mo) || BuNow(RxCtrl(c), f, m[i].id)) continue;
         const RxLearn* e = RxLearnFind(&g_rx_lt, f, m[i].id); if ((SqFlags(f) & SQF_SHARED) && !(e && e->n)) continue; id[k] = m[i].id; fh[k++] = m[i].first; }
     if (!k) return 0; const int q = (int)(RxRand(&g_sp.rng) % (uint32_t)k); *fhOut = fh[q]; return id[q]; }
 // a shot, a throw, a spit of his: only what his own table holds; of a file that many kinds share only what has been seen from it. Bow and gun only in his hands (slots.h SlNoGun, asked by RxForce). 0 = he has none

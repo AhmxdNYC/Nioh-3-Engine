@@ -43,6 +43,10 @@
 #include "pursuit_tick.h"
 #include "online.h"         // online co-op: off, and what the next stages have to know
 #include "ai_master.h"      // [AiMaster] the one switch
+#include "red_moves.h"      // [Spawns] NewRedAttacks: other attacks are the burst attacks
+#include "field_boss.h"     // [Spawns] NewFieldBosses, NewMissionBosses: 25 more bosses in the open field, 15 in main missions
+#include "field_map.h"      // [Spawns] BossMarkers: where they are, on the game's map
+#include "map_travel.h"     // [Spawns] BossTravel: go there at once (for testing)
 
 static void AiStart(void) {
     char ini[MAX_PATH]; AiPath(ini, sizeof ini, "Nioh3EnemyAI.ini");
@@ -54,7 +58,11 @@ static void AiStart(void) {
     LdLoadIni(ini); UsLoadIni(ini); PqLoadIni(ini); StLoadIni(ini); StInstall(); IfInstall(); BuLoadIni(ini); BuInstall(); BoLoadIni(ini); StlLoadIni(ini); g_rx_slot = GaForceMay; PrLoadIni(ini); ReLoadIni(ini); TpLoadIni(ini); RpnLoadIni(ini); SpLoadIni(ini); DaLoadIni(ini); SqLoadIni(ini); SwLoadIni(ini); g_ga_rage_pct = AiRagePct; SwInstall();   // the code search (70 ms) here, not in the first frame of the game
     if ((g_el_camps || g_bx_on) && !(AI_NEED("[Spawns]", AO_DEMON, AO_CARNAGE) && Grva(0x45B9E40))) g_el_camps = g_el_pockets = g_bx_on = 0;   // never blind in a Demon scroll
     if (g_el_camps) { ScInstall(); GvInstall(); LwInstall(); AsInstall(); AbLoadIni(ini); SoInstall(); g_rx_gone = SoGone; if (g_bx_on) HcInstall(); }   // the code searches here, not in the middle of a frame
-    RxWakeInstall(); PqInstall();
+    RxWakeInstall(); PqInstall(); FrFindSite();
+    g_rm_on = GetPrivateProfileIntA("Spawns", "NewRedAttacks", 1, ini) != 0; Log("RED ATTACKS: other attacks are the burst attacks %s (%d move files, %d attacks)", g_rm_on ? "on" : "off", RM_NFILE, RM_NROW);
+    g_bs_on = GetPrivateProfileIntA("Spawns", "BossSwaps", 1, ini) != 0; g_fr_want = GetPrivateProfileIntA("Spawns", "FieldBossesReturn", 1, ini) != 0; Log("BOSS SWAP %s, FIELD BOSSES return %s", g_bs_on ? "on" : "off", g_fr_want ? "on" : "off");
+    g_fb_on = GetPrivateProfileIntA("Spawns", "NewFieldBosses", 1, ini) != 0; g_mb_on = GetPrivateProfileIntA("Spawns", "NewMissionBosses", 1, ini) != 0; g_fm_on = GetPrivateProfileIntA("Spawns", "BossMarkers", 0, ini) != 0; FmInstall(); Log("FIELD BOSS: %d new ones %s, MISSION BOSS: %d new ones %s, BOSS MARKERS %s", FB_N, g_fb_on ? "on" : "off", MB_N, g_mb_on ? "on" : "off", g_fm_on ? "on" : "off");
+    g_mt_on = GetPrivateProfileIntA("Spawns", "BossTravel", 0, ini) != 0; g_mt_key = GetPrivateProfileIntA("Spawns", "BossTravelKey", 45, ini); if (g_mt_key < 0 || g_mt_key > 254) g_mt_key = 45; MtInstall();
     AiChoose(AiChoiceRead(ini), 1); AiOwners(); g_am_want = AiMasterRead(ini); g_am_ready = 1; OnInstall(); AiMasterApply(AiMayRun(AiWanted(), lg_on(), AiKnowsBosses(), 0, g_ai_tier));
     Log("AI overhaul ready: %s (%s)", g_am_state ? "on" : "off", ini);
 }
@@ -101,6 +109,12 @@ static void AiTick(void) {
     AI_STEP(RestTick(), "REST", (void)0)
     g_dlc_shut = N3DlcShutBits();
     AI_STEP(JoTick(), "JAILER ONI", g_jo_bad = 9)
+    AI_STEP(BsTick(), "BOSS SWAP", g_bs_bad = 9)
+    AI_STEP(RmTick(), "RED ATTACKS", g_rm_bad = 9)
+    AI_STEP(FrTick(), "FIELD BOSSES", g_fr_at = 0; g_fr_live = 0)
+    AI_STEP(FbTick(), "FIELD BOSS", g_fb_bad = 1)
+    AI_STEP(FmTick(), "BOSS MARKERS", g_fm_f[0] = 0)
+    AI_STEP(MtTick(), "BOSS TRAVEL", g_mt_on = 0; g_mt.st = 0)
     AI_STEP(ElTick(), "ELITE spawns", g_el_camps = 0; g_elq_n = 0; g_el_cur_camp = -1)
     AI_STEP(TeTick(), "ENTRANCE test", g_te_on = 0)
     AI_STEP(WsTick(), "WAVES test", g_ws.on = 0)

@@ -37,7 +37,7 @@ Whose fight it is (`ai_host.h`, `AiOwners`, asked every 250 ms):
 | `online.h` | - | online co-op: the overhaul is off while somebody else can be in your session (connected and 2 players or more, or the play mode is visitors / expedition, or nothing can be read). What we added is taken away. Only log lines (`ONLINE`), nothing is sent |
 | `group_ai.h`, `slots.h`, `slots_tick.h` | `[GroupAI]` | attack turns: how many enemies may attack at once, who is next; how fast the countdown runs |
 | `iframe.h`, `iframe_tick.h` | `[GroupAI] RespectIFrames` | nobody starts an attack while you cannot be hit |
-| `burst.h`, `burst_acts_gen.h` | `[GroupAI] OneBurst`, `BurstGapMs` | one enemy at a time in a burst attack (the red ones a Burst Break answers), a pause after it; the others do another attack (`tools/gen_burst_acts.py`) |
+| `burst.h`, `burst_acts_gen.h` | `[GroupAI] OneBurst`, `BurstGapMs` | one enemy at a time in a burst attack (the red ones a Burst Break answers), a pause after it; the others do another attack. What is red is read out of the attack itself while you play (`BuNow`, `BuHere`), so it always goes with `red_moves.h`; the table (`tools/gen_burst_acts.py`, the game as shipped) only for an attack that is not found |
 | `still.h` | `[GroupAI] StillMs` | an enemy who may attack but has stood on one spot for 2 s attacks, or dashes at you; also 0.4 s after a finishing move of yours, one by one (`STILL` lines) |
 | `breakoff.h` | `[GroupAI] BreakOff` | a human enemy ends his string of attacks when you are out of reach, and follows |
 | `reactions.h`, `roles.h`, `encounter_cfg.h` | `[Reactions]` `[Roles]` `[Encounter]` | punishes openings (healing, items, ninjutsu, bow aim, low Ki); who is in the fight; roles |
@@ -73,6 +73,13 @@ Whose fight it is (`ai_host.h`, `AiOwners`, asked every 250 ms):
 | `crucible.h` | `[Spawns] CrucibleAdds` | extra enemies for every wave of a lesser crucible or a battle scroll |
 | `spin_break_gen.h` | | how hard each fast poke pushes (`tools/gen_spin_break.py`), for `spin_punish.h` |
 | `jailer.h`, `jailer_gen.h` | `[Spawns] JailerOni` | who stands where the game puts a Jailer Oni (`tools/gen_jailer_swap.py`) |
+| `boss_swap.h` | `[Spawns] BossSwaps` | other bosses at 15 places, on as shipped |
+| `field_return.h` | `[Spawns] FieldBossesReturn` | beaten open field bosses come back with a rest, on as shipped |
+| `field_boss.h`, `field_boss_gen.h` | `[Spawns] NewFieldBosses`, `NewMissionBosses` | 25 more bosses in the open field and 15 in main missions, fixed places and company, on as shipped (`FIELD BOSS` and `MISSION BOSS` lines, `tools/gen_field_bosses.py` from `tools/field_bosses.tsv` and `tools/mission_bosses.tsv`) |
+| `field_map.h` | `[Spawns] BossMarkers` | marks on the game's map for the new and the swapped field bosses, a picture of the overlay (layer 9), off as shipped (`BOSS MARKERS` lines) |
+| `map_travel.h` | `[Spawns] BossTravel`, `BossTravelKey` | for testing: to a boss, or to any place under the map's cursor, with the game's own fast travel; in missions only to shrines, reached or not. The map's own confirm button goes to locked shrines too. No shrine is noted or unlocked. Off as shipped (`BOSS TRAVEL` lines) |
+| `red_moves.h` | `[Spawns] NewRedAttacks` | other attacks are the burst attacks, on as shipped: single swings that stand alone, 1 to 3 per enemy, no strings. 97 of the 130 move files with red attacks (`red_moves_gen.h`); the others have only grabs or attacks that cannot be guarded, nothing better than their own, or share the file with the player |
+| `boss_limit.h`, `boss_places_gen.h` | `[Spawns] NearBossMax`, `NearBossMorePct`, `NearBossM` | near a boss of the game two extra enemies at most, three at a third of them, always the same ones (`BOSS LIMIT` lines, `tools/gen_boss_places.py`) |
 | `hud_count.h` | `[Spawns]` | counts the extra enemies in the "Enemy base" objective, also while the base is a Dark Realm |
 | `force_lock.h` | `[ForceLock]` | one move at a time; a running grab is never cancelled |
 | `entrance_test.h` | `Nioh3EnemyAI_dev.ini` `[Spawns] TestEntrance` | developer test: a spawned enemy makes the game's own wave entrance |

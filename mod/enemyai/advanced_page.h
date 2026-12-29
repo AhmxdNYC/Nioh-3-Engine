@@ -10,6 +10,8 @@ typedef struct {
     void (*put)(const char* sec, const char* key, const char* val);
     const N3CodesApi* codes; int32_t kind;       // the Menu tool's clipboard and its answers; NULL = no code rows
     int (*run)(void);                            // a Roguelike run is on and decides about the overhaul: 1 = on, 0 = off, -1 = no such run
+    int (*travel)(void);                         // 1 = [Spawns] BossTravel is on (ai/map_travel.h); NULL = no such page
+    void (*bosses)(N3PkSink* o); const char* (*go)(int boss);   // its rows; A on one: NULL = you go, else why not
 } AdvIo;
 #define ADV_WHITE 0x00DEE9EFu
 #define ADV_DIM 0x007A848Au
@@ -24,7 +26,8 @@ static int AdvSmart(void) { return g_adv.get("AiMaster", "Enable", 1) != 0; }
 // do the three [BossAI] settings count now? Not while the overhaul plays the enemies: by the switch, or by a run that asks for it (enemyai.c g_ea_over follows the same)
 static int AdvOver(int smart) { const int r = g_adv.run ? g_adv.run() : -1; return r >= 0 ? r : smart; }
 static void AdvRows(N3Pk* k, int page, N3PkSink* o) {
-    char c[64]; const int smart = AdvSmart(), over = AdvOver(smart); (void)k; (void)page;
+    char c[64]; const int smart = AdvSmart(), over = AdvOver(smart); (void)k;
+    if (page == ADV_PAGE_TRAVEL) { n3pk_title(o, "Travel to a boss"); if (g_adv.bosses) g_adv.bosses(o); return; }
     n3pk_title(o, "Advanced");
     n3pk_section(o, "Extra enemies");
     // the world: the master world everybody starts with, a world of its own code, or random (user 2026-12-28)
@@ -42,6 +45,7 @@ static void AdvRows(N3Pk* k, int page, N3PkSink* o) {
     AdvPctRow(o, ADV_COOL, "Attack cooldown", "AttackCooldownPct", !over);
     AdvPctRow(o, ADV_FOLLOW, "Follow-up timing", "AttackRecoveryPct", !over);
     AdvSwitch(o, ADV_GROUP, "Groups attack together", g_adv.get("BossAI", "GroupTurnsTogether", 0) != 0, !over);
+    if (g_adv.travel && g_adv.travel()) { n3pk_section(o, "For testing"); n3pk_row_vc(o, ADV_TRAVEL, ADV_WHITE, "Travel to a boss", "A: open", ADV_CYAN); }
     n3pk_reset_row(o, k, 1);
 }
 // "Reset this page" (1) and this page's part of "Reset this mod" (0): shared/abi/reset_abi.h
@@ -56,7 +60,9 @@ static const N3ResetOwner kAdvOwner = {sizeof kAdvOwner, 0, "EnemyAI", "Enemy En
 static void AdvFlipOf(const char* sec, const char* key, int def, uint32_t a) { const int v = g_adv.get(sec, key, def) != 0; g_adv.put(sec, key, (a == N3PG_LEFT ? 0 : a == N3PG_RIGHT ? 1 : !v) ? "1" : "0"); }
 static void AdvFlip(const char* sec, const char* key, uint32_t a) { AdvFlipOf(sec, key, 0, a); }
 static void AdvAct(N3Pk* k, int page, int id, uint32_t a) {
-    const int smart = AdvSmart(); (void)page;
+    const int smart = AdvSmart();
+    if (id == ADV_TRAVEL) { if (a == N3PG_ACCEPT) n3pk_push(k, ADV_PAGE_TRAVEL); return; }
+    if (page == ADV_PAGE_TRAVEL) { if (a == N3PG_ACCEPT && id >= ADV_BOSS && g_adv.go) { const char* why = g_adv.go(id - ADV_BOSS); if (why) n3pk_toast(k, ADV_YELLOW, "%s", why); else n3pk_close_menu(k); } return; }
     const int run = g_adv.run ? g_adv.run() : -1;
     if (id >= ADV_COOL ? AdvOver(smart) : !smart) { n3pk_toast(k, ADV_YELLOW, id >= ADV_COOL && run == 1 ? "Not used in this run: its enemies are the smarter ones. Your values are back after it." : smart ? "Not used while Smarter enemies is on." : "Not used while Smarter enemies is off."); return; }
     if (id == ADV_SAME) { if (!g_adv.get("Spawns", "RandomSpawns", 0)) { n3pk_toast(k, ADV_YELLOW, "Only for random spawns: a world is the same all the time."); return; } AdvFlip("Spawns", "PersistSpawns", a); }
@@ -81,8 +87,9 @@ static void AdvAct(N3Pk* k, int page, int id, uint32_t a) {
     }
 }
 static const char* AdvHelp(N3Pk* k, int page, int id) {
-    (void)k; (void)page;
+    (void)k; if (page == ADV_PAGE_TRAVEL) return "A: you go there with the game's own fast travel, about 40 m from him. In a mission: to the nearest shrine. The game saves after it, as after every journey.";
     switch (id) {
+    case ADV_TRAVEL: return "A list of the new and the swapped bosses. Or open the game's map, put the cursor on a mark or any place and press Insert.";
     case ADV_RANDOM: return "OFF: every extra enemy and ambush has its fixed place, the same for everybody. ON: rolled again after every rest, death or warp.";
     case ADV_KEEP: return "ON: battle scrolls, missions, lesser crucibles and enemy bases stay as in the master world, whatever you choose above. OFF: they change too.";
     case ADV_SAME: return "ON: random groups and crucibles keep their extra enemies until you close the game. OFF: they are rolled again after a rest, death or warp.";

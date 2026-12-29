@@ -26,7 +26,7 @@ static __attribute__((noinline)) void StlTick(void) {
         if (f < 0 || f >= RX_NFILES || d < 0 || !RxRd32(c, &key) || !RxRdF(c + 0x110, &x) || !RxRdF(c + 0x118, &z)) continue; if (RxHandsOffFile(f) || StNever(kRxFileKey[f]) || GaShoots(f, d) || StClassOf(StRoleOf(c, f, key >> 4)) == ST_C_NATIVE) continue;
         const int free_ = RxAware(c, now32) && GaAtYou(c, me) && RxStateOf(c, now32) == RX_ST_FREE && !RxHandsOff(c) && !GaHeld(br, now); StlE* e = StlOf(c); const int ms = StlStep(e, c, x, z, free_, now); if (!StlDue(e, ms, g_stl_ms, safeT, wokeT, now)) continue; e->next = now + STL_AGAIN;
         const uint32_t act = ActIdOf(ct); uint32_t id = SqChooseLearned(&g_rx_lt, f, d, g_rx_tol, &g_sq_rng); int why = 0; if (!id) id = RxChooseMove(&g_rx_lt, f, d, g_rx_reach, g_rx_tol, &g_sq_rng, &why);
-        if (id) { const int m = RpnOwnMotion(c, id); if (id == act || m <= 0 || RxEngineMotion(m) || RxIsReact(m) || BoGrab(f, id) || BuIs(f, id)) id = 0; }
+        if (id) { const int m = RpnOwnMotion(c, id); if (id == act || m <= 0 || RxEngineMotion(m) || RxIsReact(m) || BoGrab(f, id) || BuNow(ct, f, id)) id = 0; }
         const char* how = "attacks"; if (!id) { id = BoDash(c, f, act); how = "dashes at you"; }
         const int ok = id && RxForce(c, id, "still", 0); if (ok) { FrcClaim(c, FRC_PRI_SQUAD, now32); ++g_stl_n; e->since = wokeT = now; } else if (id) ++g_stl_no; else ++g_stl_none;
         static int nl; if (nl < 400) { ++nl; float fr = 0; uint32_t mode = 0, code = 0, pause = 0, lod = 0; uint16_t mo = 0; RxRdF(ct + 0x78, &fr); RxRd16(row + 0x20, &mo); if (g_st_o[ST_O_MODE]) { RxRd32(br + g_st_o[ST_O_MODE], &mode); RxRd32(br + g_st_o[ST_O_CODE], &code); RxRd32(c + g_st_o[ST_O_PAUSE], &pause); RxRd32(c + g_st_o[ST_O_PAUSE] + 0x30, &lod); }

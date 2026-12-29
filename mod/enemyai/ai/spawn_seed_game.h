@@ -54,31 +54,33 @@ static void SdKeys(const uint16_t* t, int n, uint32_t* out) { for (int i = 0; i 
 // give the group its record. Returns 1 = a code answers for it, 0 = no code, -1 = not yet
 static ULONGLONG g_sd_wait[EL_NCAMP + EL_NPOCKET];   // since when a group waits for its own enemies
 static int SdPrime0(int owner, int hum, int yok, int dist, int waited, ULONGLONG now) {
-    const int fix = SdFixedPlace() || SdBase(owner, CurWorld()); const uint64_t sd = SdSeedAt(fix); if (!g_ps_place || (!sd && !g_sd_npin)) return 0;
+    const int boss = NbOwner(owner), fix = SdFixedPlace() || SdBase(owner, CurWorld()); const uint64_t sd = boss >= 0 ? SD_MASTER : SdSeedAt(fix);   /* near a boss always the master world (boss_limit.h) */ if (!g_ps_place || (!sd && !g_sd_npin)) return 0;
     PsRec* e = PsExact(g_ps_place, owner); if (e && !e->src && e->used) return 0;   // decided and placed before the code came: from the next load on
     int hN, yN; const int tab = SdLook(owner, &hN, &yN), base = SdBase(owner, CurWorld()); float x, z; SdPos(owner, &x, &z);
-    SdEnc w; memset(&w, 0, sizeof w); int src = 0, plan = 0, sig = 0, fits = 0, stray = 0;   // stray: its own enemies are in no table, two others stand there; fits: yokai join, although a human is there as well
+    SdEnc w; memset(&w, 0, sizeof w); int src = 0, plan = 0, sig = 0, fits = 0, stray = 0, cut = 0;   // stray: its own enemies are in no table, two others stand there; fits: yokai join, although a human is there as well
     for (int i = 0; i < g_sd_npin && src != SD_SRC_PIN; ++i) { const SdEnc* p = &g_sd_pin[i]; if (p->tab != SD_NOTAB && tab >= 0 && p->tab != tab) continue;
         if (tab < 0 && g_sd_map >= 0 && p->tab != SD_NOTAB && p->tab != g_sd_map) continue;
         if (p->owner == owner && tab < 0 && g_sd_map >= 0 && !waited) return -1;   // only strangers walk there: its own enemies are not loaded yet
         if (p->owner == owner) { w = *p; src = SD_SRC_PIN; continue; }
         if (base || SdBase(p->owner, CurWorld())) continue; float x2, z2; SdPos(p->owner, &x2, &z2); if ((x2 - x) * (x2 - x) + (z2 - z) * (z2 - z) < 1500.0f * 1500.0f) { w.kind = p->kind; src = SD_SRC_PIN; } }   // the same group under its other name: the saved one holds the enemies
-    if (!src && sd) { const int mas = fix && g_sd_keep; if (mas ? !g_sd_mok : !g_sd_ready) return -1; if (tab < 0 && g_sd_map >= 0 && SdFind(g_sd_map, owner) >= 0 && (!waited || hum + yok < 2)) return -1;   // the same: never answered from whoever passes by. Rolled after 6 s until 2026-12-28: that is not the same after every rest
+    if (!src && sd) { const int mas = boss >= 0 || (fix && g_sd_keep); if (mas ? !g_sd_mok : !g_sd_ready) return -1; if (tab < 0 && g_sd_map >= 0 && SdFind(g_sd_map, owner) >= 0 && (!waited || hum + yok < 2)) return -1;   // the same: never answered from whoever passes by. Rolled after 6 s until 2026-12-28: that is not the same after every rest
         if (tab < 0 && g_sd_map < 0 && SdKnown(owner) && !waited) return -1;
         const int g = tab >= 0 ? SdFind(tab, owner) : g_sd_map >= 0 ? SdFind(g_sd_map, owner) : -1; if (tab < 0 && g >= 0) stray = 1; SdAns one; const SdAns* a = g >= 0 ? mas ? &g_sd_mas[g] : &g_sd_ans[g] : &one; int k;
         if (g >= 0) { const SdGroup* t = &kSdGroup[g]; k = SdHum(t) && (hN || !t->y || stray); fits = !SdHum(t); if (SdHum(t) && t->y && !hN && dist > g_el_min + 1500 && !waited) return -1; }   // a mixed group: its humans may still be loading in
         else if (g_sd_map >= 0 && SdKnown(owner)) { k = 0; memset(&one, 0, sizeof one); }   // the game puts nobody there in this mission: nothing, for everybody
         else { k = ElAddsKind(1, hum, yok, 1) == 1; const int n = owner < EL_NCAMP ? kElCamp[owner].records : kElPocket[owner - EL_NCAMP].size; if (!SdPools()) return -1; uint16_t ow[PL_NNAME]; uint64_t gl[2]; SdOwn(CurWorld(), x, z, ow); SdGlut(ow, 0, gl); SdGroupAns(sd, 0, SdFixedPlace() ? 0 : CurWorld(), owner, n, k ? n : 0, k ? 0 : n, 2, 1, EL_CL_ADDS, 0, 0, &g_sd_pool[owner * 2], 0, 0, SdSig(sd), 0, gl, &one); }   // not in the tables: from the group alone
-        src = SD_SRC_WORLD; w.kind = k ? 1 : 2; w.na = a->na[k]; w.nl = a->nl[k]; w.nb = k ? a->nb : 0; plan = a->plan[k]; sig = a->sig[k]; SdKeys(a->a[k], w.na, w.a); SdKeys(a->b, w.nb, w.b); }
+        src = SD_SRC_WORLD; w.kind = k ? 1 : 2; w.na = a->na[k]; w.nl = a->nl[k]; w.nb = k ? a->nb : 0; plan = a->plan[k]; sig = a->sig[k]; SdKeys(a->a[k], w.na, w.a); SdKeys(a->b, w.nb, w.b);
+        if (boss >= 0) { const int all = w.na + w.nb; NbTrim(NbShare(owner, tab < 0 ? g_sd_map : tab), &w.na, &w.nb); w.nl = 0; cut = all - w.na - w.nb; } }   // his number, shared by the groups around him; nobody comes late
     if (!src) return 0;
-    if (src == SD_SRC_WORLD && !base && AbThin(x, z)) { if (w.na > 1) { w.na = 1; w.nl = 0; } if (w.nb && (SdMix(sd ^ (uint64_t)owner * 0x9E37ull) & 1)) w.nb = 0; else if (w.nb > 1) w.nb = 1; }   // an ambush waits beside it (ambush.h); the zones come from the same code
-    if (src == SD_SRC_WORLD && !base && AbSolo(x, z)) { w.na = w.nb = w.nl = 0; }   // solo_tick.h: a lone enemy here is a trap
+    if (src == SD_SRC_WORLD && !base && boss < 0 && AbThin(x, z)) { if (w.na > 1) { w.na = 1; w.nl = 0; } if (w.nb && (SdMix(sd ^ (uint64_t)owner * 0x9E37ull) & 1)) w.nb = 0; else if (w.nb > 1) w.nb = 1; }   // an ambush waits beside it (ambush.h); the zones come from the same code
+    if (src == SD_SRC_WORLD && !base && boss < 0 && AbSolo(x, z)) { w.na = w.nb = w.nl = 0; }   // solo_tick.h: a lone enemy here is a trap
     if (base) w.nl = 0;   // never late in a base: they stand there from the start
     for (int i = 0; i < w.na; ++i) if (!ElDlcOn() || DlcShut(w.a[i])) { const uint32_t s = SdStandIn(w.a[i], owner, i); if (s) w.a[i] = s; }
     if (e && e->src && e->done == (PS_ADDS | PS_BOSS) && e->kind == w.kind && e->na == w.na && e->nb == w.nb && e->nl == w.nl && !memcmp(e->a, w.a, sizeof w.a[0] * (size_t)w.na) && !memcmp(e->b, w.b, sizeof w.b[0] * (size_t)w.nb)) { e->ok = w.kind == 1 ? hN > 0 || stray : (!hN || fits) && (yN > 0 || stray); return 1; }
     if (e && e->src && e->used) return 1;
     PsRec* r = PsPut(g_ps_place, owner, x, z, base, PS_ADDS, w.kind, w.a, w.na, now); if (!r) return 0; r->nl = (uint8_t)w.nl; PsPut(g_ps_place, owner, x, z, base, PS_BOSS, w.kind, w.b, w.nb, now);
     r->used = r->fresh = 0; r->src = (uint8_t)src; r->ok = w.kind == 1 ? hN > 0 || stray : (!hN || fits) && (yN > 0 || stray); r->tab = (uint8_t)(tab < 0 ? SD_NOTAB : tab);
+    if (cut > 0) NbSay(boss, cut, w.na + w.nb ? "the rest of a group's plan" : "another group has the place");
     { SdEnc q = w; char s[96]; SdSay(&q, s, sizeof s); ElLog("SEED %s %d (table %d, %d of its human(s) and %d yokai alive): %s says %s%s%s", owner < EL_NCAMP ? "camp" : "pocket", owner < EL_NCAMP ? owner : owner - EL_NCAMP, tab, hN, yN, src == SD_SRC_PIN ? "a saved encounter" : "the world code", s[0] ? s : "nothing", plan ? ", PLAN " : "", !plan ? "" : sig ? PlSigName(sig) : kPlPlan[plan]); }
     return 1;
 }
