@@ -880,6 +880,12 @@ inline void ReadOn() {
         else if (!t.chartTab) t.title = Title(t.m, t.module);
     }
 }
+// What the manifest of mod i says about its switch on that tab's page (pagedata::SwitchOn); null = it is not there.
+inline const pagedata::Page* GuestOn(int tab, int i) {
+    if (tab < 0 || tab >= (int)g_tabs.size() || g_tabs[tab].autoTab || g_tabs[tab].chartTab || i < 0 || i >= (int)g_names.size()) return nullptr;
+    for (const auto& p : g_data.pages) if (pagedata::SwitchOn(p, g_tabs[tab].m.name) && n3m::Lower(p.mod) == n3m::Lower(g_names[i])) return &p;
+    return nullptr;
+}
 inline void WriteOn(const std::string& name, int v) {
     WritePrivateProfileStringW(L"Mods", W(name).c_str(), v ? L"1" : L"0", EngineIni().c_str());
     // 2.0.28 (rule 13): Training's switch moves no other mod; Enemy AI and Boss Insert have their own rows (matches Mod Forge).
@@ -1098,6 +1104,7 @@ inline void ReadVals(int tab) {
     g_texts.clear();
     g_rowOff.clear();
     if (tab < 0 || tab >= (int)g_tabs.size()) return;
+    for (int i = 0; i < (int)g_names.size(); ++i) if (GuestOn(tab, i)) { ReadOn(); break; }
     Tab& t = g_tabs[tab];
     t.loadNote = LoadNote(t);
     if (t.chartTab) {

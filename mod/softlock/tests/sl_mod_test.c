@@ -88,7 +88,7 @@ int main(void) {
     players[0xCD * 3] = (uint64_t)g_me.chr; Wait(30); CHECK(g_sl_act && g_sl_list[g_sl_now].n == 4);
 
     // aimed: the enemy the stick roughly points at, exactly, within six steps; stick and turn speed are the game's again after each call
-    CHECK(g_sl_turn == 3); Set("TurnFrames", 3); Stick(FREE); Swing(QUICK); Steps(2); Stick(130); Steps(4); CHECK(g_sl.cid == 4 && Near(Yaw(), 135)); F(g_me.body, 0xA4) = 0; Set("TurnFrames", 6);  // a late flick gets the whole turn
+    CHECK(g_sl_turn == 2 && g_sl_pull == 140 && g_sl_range == 700 && g_sl_forward && g_sl_noHit); Set("Reach", 80); Set("TurnFrames", 3); Stick(FREE); Swing(QUICK); Steps(2); Stick(130); Steps(4); CHECK(g_sl.cid == 4 && Near(Yaw(), 135)); F(g_me.body, 0xA4) = 0; Set("TurnFrames", 6);  // a late flick gets the whole turn
     Stick(-70); Swing(QUICK); CHECK(g_sl.cid == 3 && F(g_me.in, 0x18) == SlWrap(-70 / SL_DEG));
     for (int i = 0; i < 6; ++i) { Steps(1); CHECK(F(g_me.in, 0x18) == SlWrap(-70 / SL_DEG) && F(g_me.body, 0x138) == 8.f / SL_DEG && Near(g_sawStick * SL_DEG, -90)); }
     CHECK(Near(Yaw(), -90));
@@ -160,10 +160,17 @@ int main(void) {
     WAY = 0; Swing(QUICK); *(uint16_t*)(g_me.row + 0xC) = 0x42B7; ((SlStepFn)(uintptr_t)g_tab[SL_SLOT_START / 8])((uint64_t)g_me.ctrl, (uint64_t)g_me.body); Steps(5); CHECK(g_sl.cid == 2 && WAY == 0.f && Near(g_sawStick * SL_DEG, 0));  // a Guardian Spirit skill: aimed, not carried
     WAY = 0; Swing(QUICK); *(uint16_t*)(g_me.row + 0xC) = 0x28B6; ((SlStepFn)(uintptr_t)g_tab[SL_SLOT_START / 8])((uint64_t)g_me.ctrl, (uint64_t)g_me.body); Steps(5); CHECK(g_sl.cid == 2 && WAY == 0.f && Near(g_sawStick * SL_DEG, 0));  // a talisman: the same
     WAY = 0; Swing(QUICK); *(uint16_t*)(g_me.row + 0xC) = 0x84D0; ((SlStepFn)(uintptr_t)g_tab[SL_SLOT_START / 8])((uint64_t)g_me.ctrl, (uint64_t)g_me.body); Steps(5); CHECK(g_sl.cid == 2 && WAY == 0.f && Near(g_sawStick * SL_DEG, 0));  // ninjutsu: the same
-    // ninjutsu the game does not turn: he turns to his target, and the mark is there again after every call; the same mark on an attack stays the game's
+    // ninjutsu the game does not turn: he turns to his target, and the mark is there again after every call; a martial art with the same mark turns in its first frames only; a step or a change of stance with it stays the game's
     { const uint64_t mark = QUICK | SL_NOTURN_BIT; F(g_me.body, 0xA4) = 2.f; Stick(0); Swing(QUICK); Q(g_me.row, 0) = mark; *(uint16_t*)(g_me.row + 0xC) = 0x853B; ((SlStepFn)(uintptr_t)g_tab[SL_SLOT_START / 8])((uint64_t)g_me.ctrl, (uint64_t)g_me.body);
       for (int k = 0; k < 6; ++k) { Steps(1); CHECK(Q(g_me.row, 0) == mark); } CHECK(g_sl.cid == 2 && Near(Yaw(), 0));
-      F(g_me.body, 0xA4) = 2.f; *(uint16_t*)(g_me.row + 0xC) = 0x6248; ((SlStepFn)(uintptr_t)g_tab[SL_SLOT_START / 8])((uint64_t)g_me.ctrl, (uint64_t)g_me.body); Steps(6); CHECK(F(g_me.body, 0xA4) == 2.f && Q(g_me.row, 0) == mark); F(g_me.body, 0xA4) = 0; WAY = 0; }
+      F(g_me.body, 0xA4) = 2.f; *(uint16_t*)(g_me.row + 0xC) = 0x6248; ((SlStepFn)(uintptr_t)g_tab[SL_SLOT_START / 8])((uint64_t)g_me.ctrl, (uint64_t)g_me.body); g_sl_say.bits = 0; F(g_me.body, 0x138) = 0;
+      for (int k = 0; k < 6; ++k) { Steps(1); CHECK(Q(g_me.row, 0) == mark && F(g_me.body, 0x138) == 0.f); } CHECK(g_sl.cid == 2 && Near(Yaw(), 0) && g_sl_say.bits & 8);
+      F(g_me.body, 0xA4) = 1.f; F(g_me.body, 0x138) = .1f; Steps(3); CHECK(F(g_me.body, 0xA4) == 1.f); F(g_me.body, 0x138) = 0;   // later in it the direction is the game's
+      Set("TurnFrames", 2);
+      F(g_me.body, 0xA4) = 3.f; Swing(QUICK); *(uint16_t*)(g_me.row + 0xC) = 0x6334; Q(g_me.row, 0) = mark | 0x200; ((SlStepFn)(uintptr_t)g_tab[SL_SLOT_START / 8])((uint64_t)g_me.ctrl, (uint64_t)g_me.body); Steps(3); CHECK(Near(Yaw(), 0));
+      #define NOT_(FL, MO) do { F(g_me.body, 0xA4) = 2.f; Swing(QUICK); *(uint16_t*)(g_me.row + 0xC) = 0x62A7; *(uint16_t*)(g_me.row + 0x20) = (MO); Q(g_me.row, 0) = (FL); ((SlStepFn)(uintptr_t)g_tab[SL_SLOT_START / 8])((uint64_t)g_me.ctrl, (uint64_t)g_me.body); Steps(5); CHECK(F(g_me.body, 0xA4) == 2.f && Q(g_me.row, 0) == (FL)); *(uint16_t*)(g_me.row + 0x20) = 0; } while (0)
+      NOT_(mark | 0x8400, 5000); NOT_(mark | 0x1000000000ull, 5000); NOT_(mark, 1080); Set("TurnFrames", 0); NOT_(mark, 5000); Set("TurnFrames", 6);
+      F(g_me.body, 0x138) = 8.f / SL_DEG; F(g_me.body, 0xA4) = 0; WAY = 0; }
     // the stick held the same: somebody steps in between them, the string stays on the far one; a Ki Pulse or a Flux of 1.2 s in between does not end it; after two seconds it is a new string
     { Swing(QUICK); CHECK(g_sl.cid == 2); Make(&g_f[1], 3, 1, 5, 120); Q(g_f[1].chr, 0xE0) = (uint64_t)g_f[2].chr + 0xE0; Wait(20); Swing(QUICK); CHECK(g_sl.cid == 2); Stick(FREE); Sleep(1200); Swing(QUICK); CHECK(g_sl.cid == 2 && g_sl.own); Sleep(2100); Swing(QUICK); CHECK(g_sl.cid == 3);
       Stick(5); Swing(QUICK); CHECK(g_sl.cid == 3); Stick(0); Make(&g_f[1], 3, 1, -90, 160); Q(g_f[1].chr, 0xE0) = (uint64_t)g_f[2].chr + 0xE0; Wait(20); Sleep(2100); }
@@ -179,7 +186,6 @@ int main(void) {
     Set("Range", 9999); CHECK(g_sl_range == 1200); Set("Range", 1); CHECK(g_sl_range == 300); Set("Range", 700); Set("Reach", -4); CHECK(g_sl_pull == 0); Set("Reach", 80);
     #define OWN() (F(g_me.body, 0xA4) = 0, Stick(-70), Swing(QUICK), Steps(1), Near(g_sawStick * SL_DEG, -70) && Near(Yaw(), -8))
     CHECK(!OWN()); g_flag = 0; CHECK(OWN()); g_flag = 1; CHECK(!OWN());
-    Set("Aim", 0); CHECK(OWN()); Wait(20); CHECK(!g_sl_act); Set("Aim", 1); Wait(300); CHECK(g_sl_act && !OWN());
     D(mode, 0x34) = 2; Wait(300); CHECK(!g_sl_act && OWN()); D(mode, 0x34) = 1; Wait(300); CHECK(OWN()); D(mode, 0x34) = 0; Wait(300); CHECK(!OWN());
     g_n3_pm_state = -1; Wait(300); CHECK(OWN()); g_n3_pm_state = 1; Wait(300); CHECK(!OWN());
     players[0xCD * 3] = 0; Wait(30); CHECK(!g_sl_act && OWN()); players[0xCD * 3] = (uint64_t)g_me.chr; Wait(300); CHECK(!OWN());
@@ -198,7 +204,7 @@ int main(void) {
       memcpy(code, asks, sizeof asks); memcpy(code + 0x20, yes, 3); uint8_t (*const ask)(void) = (uint8_t (*)(void))code;
       CHECK(ask() == 1); g_sl_hitSite = code + 4; g_mt_core = &core; core.hook_claim = 0; SlHookHitLock(); core.hook_claim = Claim;
       CHECK(g_sl_act && ask() == 0 && g_sl_kept == 1); Set("NoHitLock", 0); CHECK(ask() == 1); Set("NoHitLock", 1); CHECK(ask() == 0);
-      g_flag = 0; CHECK(ask() == 1); g_flag = 1; Set("Aim", 0); CHECK(ask() == 1); Set("Aim", 1); Wait(300); CHECK(ask() == 0);
+      g_flag = 0; CHECK(ask() == 1); g_flag = 1; CHECK(ask() == 0);
       D(mode, 0x34) = 2; Wait(300); CHECK(ask() == 1); D(mode, 0x34) = 0; Wait(300); CHECK(ask() == 0 && g_sl_kept == 4); }
     // another mod has the table: nothing is changed
     { static uint64_t t2[0x40]; memcpy(t2, g_tab, sizeof t2); g_sl_table = t2; g_claimOk = 0; CHECK(SlHook() == -1 && !memcmp(t2, g_tab, sizeof t2)); g_claimOk = 1; g_sl_table = g_tab; }

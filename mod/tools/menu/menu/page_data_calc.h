@@ -140,6 +140,8 @@ inline Data From(const Manifests& all) {
     for (Page& g : d.pages) g.p.category = d.Now(g.p.category);
     return d;
 }
+// A mod may have its own on/off switch (the one of the Mods page) on the page of another mod as well: Key=switch.X with In=page.<that mod>.
+inline bool SwitchOn(const Page& p, const std::string& mod) { return p.p.svc.rfind("switch.", 0) == 0 && !mod.empty() && Same(p.p.in, "page." + mod); }
 // The heading of a mod: if its own top-level page ([Row] Type=page, no In=) declares a Category=, use that so its
 // Mods-tab section can never disagree with the sidebar tab its page lives under; otherwise [Mod] Category= or kLoose.
 inline std::string GroupOfMod(const Data& d, const n3m::Manifest& m) {

@@ -497,6 +497,8 @@ int PageRowsBody(int* out, bool selectable) {
             for (int i = 0; i < (int)modtabs::g_tabs[g_modTab].m.rows.size() && i < kModItemMax; ++i) {
                 if ((selectable && modtabs::IsAutoHeader(g_modTab, i)) || !colorrow::Listed(kModItemFirst + i)) continue;
                 add(kModItemFirst + i);
+                if (i == after)  // the switches other mods have here
+                    for (int k = 0; k < (int)modtabs::g_names.size() && k < kModsOnMax; ++k) if (modtabs::GuestOn(g_modTab, k)) add(kModsOnFirst + k);
                 if (i == after && !rare && modtabs::g_tabs[g_modTab].m.rows[0].type != n3m::kColor) page();  // never between a colour and its sliders
             }
         page();

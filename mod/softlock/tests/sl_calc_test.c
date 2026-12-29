@@ -42,6 +42,8 @@ int main(void) {
     }
     CHECK(SlTurn(.3f, .1f, 0, 6, 1.f) == .3f && SlTurn(.1f, 3.f, 6, 6, 1.f) == .1f && SlTurn(0.f, 3.f, 9, 6, 1.f) == 0.f && SlTurn(.1f, 3.f, 0, 6, 0.f) == .1f && SlTurn(0.f, 9.f, 5, 6, 1.f) == SL_TURN_MOST);
     CHECK(SlTurn(.1f, 1.f, 0, 0, 1.f) == .1f);
+    CHECK(SlFrames(2, 0.f) == 2 && SlFrames(2, 1.9f) == 2 && SlFrames(2, 2.f) == 3 && SlFrames(1, 1.f) == 3 && SlFrames(3, 5.f) == 3 && SlFrames(6, 4.f) == 6 && SlFrames(0, 1.f) == 0);
+    for (int set = 1; set < 4; ++set) for (float dt = .25f; dt <= 1.f; dt *= 2.f) { float left = SL_PI, t = 0.f; for (; t < 5.f; t += dt) { const float by = SlTurn(0.f, left, t, SlFrames(set, t), dt) * dt; left -= by > left ? left : by; } CHECK(left < .02f); }   // right behind him, a move that does not turn by itself: there in three
 
     // the pull: just out of reach only; it ends in front of him, never past the setting, a pause (dt 0) moves nobody
     for (int fps = 60; fps <= 120; fps += 60) for (float d0 = 60.f; d0 < 600.f; d0 += 7.f) {
@@ -100,6 +102,10 @@ int main(void) {
     // a flick of the thumb between two who stand 30 degrees apart does not change him, one that means the other does
     { SlFoe g[2] = {At(1, 0, 200), At(2, 30, 200)}; CHECK(Who(g, 2, 0, 20, 1) == 1 && Who(g, 2, 0, 27, 1) == 1 && Who(g, 2, 0, 40, 1) == 2 && Who(g, 2, 0, 27, 0) == 2); }
     // what the game does not turn: ninjutsu and items of the mark, not a Guardian Spirit skill, not an attack
+    // his weapon's own rows (3.01.01): the dash and the leaps, not the ones without the mark, not steps, changes of stance or style, shots, other files
+    CHECK(SlAimed(0x20020000000200ull, 0x6334, 5513) && SlAimed(0x20020000000000ull, 0x6309, 5110) && SlAimed(0x200A0000000000ull, 0x6216, 3720) && SlAimed(0x20090000000000ull, 0x6254, 4720) && SlAimed(0x20020000040200ull, 0x6306, 5031));
+    CHECK(!SlAimed(0x20000000000ull, 0x6334, 5513) && !SlAimed(0x20000000000000ull, 0x6334, 5513) && !SlAimed(0x20020000000000ull, 0x62A7, 1080) && !SlAimed(0x20021000008400ull, 0x62A7, 1101) && !SlAimed(0x20021008000400ull, 0x6468, 1100));
+    CHECK(!SlAimed(0x20020000000000ull, 0x6D61, 5000) && !SlAimed(0x20010000000000ull, 0x4E4B, 1040) && !SlAimed(0x20020000000000ull, 0x853B, 5000) && !SlAimed(0x20010000200100ull, 0x6205, 2051));
     CHECK(SlCast(SL_NOTURN_BIT | 1ull << 40, 0x853B) && SlCast(SL_NOTURN_BIT, 0x28FB) && !SlCast(1ull << 40, 0x853B) && !SlCast(SL_NOTURN_BIT, 0x42B7) && !SlCast(SL_NOTURN_BIT, 0x6248));
 
     // a fight: three around him, let go of the stick, then a flick to each; every third hit lands on the one he pointed at

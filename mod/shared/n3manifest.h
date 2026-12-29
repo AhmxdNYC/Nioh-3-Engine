@@ -80,6 +80,8 @@
 //                              called and where it stands. Without any such row the mod's rows are one page, named Tab=, in the group Category=.
 //                                Key=page.BossRush.Home  its Page Provider (pages_abi.h). Section= is not needed. menu.X: a page the menu tool
 //                                                        draws; section.X: the mod's rows on such a page (sections_abi.h), In= that page
+//                                Key=switch.X            this mod's own on/off switch (the one of the Mods page) also stands on the page of
+//                                                        another mod, In=page.<Name of that mod>, with Label=, Note= and Help=
 //                                Label=, Short=          its name, and a shorter one for the tab (default = Label)
 //                                Note=, Help=            a few words and a line or two about it (max 64 / 240 characters)
 //                                Category=               its heading when that is not the mod's own

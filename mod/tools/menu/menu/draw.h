@@ -730,9 +730,10 @@ static bool PutNavRows(P& put, Row (&body)[kBodyMax], int& nb, int& selRow, cons
     }
     if (id >= kModsOnFirst && id < kModsOnFirst + kModsOnMax) {
         const int i = id - kModsOnFirst;
+        const pagedata::Page* guest = g_pages.page == pModPage ? modtabs::GuestOn(g_modTab, i) : nullptr;  // on another mod's page
         const char* grp = modtabs::GroupOf(i);
         const char* prevGrp = i > 0 ? modtabs::GroupOf(i - 1) : nullptr;
-        if (modtabs::CardOf(i).empty() && grp && grp[0] && (!prevGrp || strcmp(grp, prevGrp) != 0)) {
+        if (!guest && modtabs::CardOf(i).empty() && grp && grp[0] && (!prevGrp || strcmp(grp, prevGrp) != 0)) {
             char hdr[80];
             snprintf(hdr, sizeof hdr, "%s", grp);
             put(body, nb, kBodyMax, hdr, "", "", cCyan, cWhite, false, false);
@@ -741,7 +742,7 @@ static bool PutNavRows(P& put, Row (&body)[kBodyMax], int& nb, int& selRow, cons
         const bool on = i < (int)modtabs::g_on.size() ? modtabs::g_on[i] != 0 : true;
         const bool notLoaded = LiveNotLoaded(i);  // a mod with a live switch that did not load this session
         char lab[64], val[48];
-        snprintf(lab, sizeof lab, "%s%s%s", id == g_sel ? "> " : "  ", modtabs::CardOf(i).empty() ? "" : "  ", modtabs::Disp(i));
+        snprintf(lab, sizeof lab, "%s%s%s", id == g_sel ? "> " : "  ", guest || modtabs::CardOf(i).empty() ? "" : "  ", guest ? guest->p.label.c_str() : modtabs::Disp(i));
         const std::string needOff = on && !notLoaded ? modtabs::NeedOff(i) : std::string();  // report #304 UX
         if (notLoaded) snprintf(val, sizeof val, "%s", on ? "[ON] not loaded" : "not loaded");
         else if (!needOff.empty()) snprintf(val, sizeof val, "[ON] needs %s", needOff.c_str());
@@ -1183,8 +1184,10 @@ static bool ExplainInfoRows(char (&what)[320], char (&effect)[320]) {
         snprintf(what, sizeof(what), "Turns all of %s on or off: %s. Each has its own switch below while this is on.", modtabs::g_mods[mi].card.c_str(), all.c_str());
         snprintf(effect, sizeof(effect), "%s", modtabs::g_note[0] ? modtabs::g_note : "Some of them need a game restart; the line here says which.");
     } else if (g_sel >= kModsOnFirst && g_sel < kModsOnFirst + kModsOnMax) {
-        snprintf(what, sizeof(what), "A flips, Right = on, Left = off.");
         const int mi = g_sel - kModsOnFirst;
+        const pagedata::Page* guest = g_pages.page == pModPage ? modtabs::GuestOn(g_modTab, mi) : nullptr;
+        if (guest) snprintf(what, sizeof(what), "%s%s%s", guest->p.note.c_str(), guest->p.note.empty() || guest->p.help.empty() ? "" : ". ", guest->p.help.c_str());
+        else snprintf(what, sizeof(what), "A flips, Right = on, Left = off.");
         snprintf(effect, sizeof(effect), "%s", modtabs::g_note[0] ? modtabs::g_note
             : LiveNotLoaded(mi) ? "Not loaded: turn it on in Mod Forge (or here) and restart the game."
             : LiveModRow(mi) ? "Applies now, no restart needed (same switch as Mod Forge)."

@@ -375,6 +375,32 @@ int main() {
    osd::drawnTexts.clear();osd::drawnTextColor.clear();CHECK(DrawImpl(1920,1080)>0&&CurrentIs("[Fish]")&&FindSub("Water")>=0);
    g_pages.Reset();g_sel=kModsTabRow;Change(kModsTabRow,0);for(int i=0;i<(int)modtabs::g_names.size();++i)if(modtabs::g_names[i]=="MadeUp")g_sel=kModsOnFirst+i;osd::drawnTexts.clear();osd::drawnTextColor.clear();CHECK(DrawImpl(1920,1080)>0&&FindSub("Fish")>=0&&FindSub("Made up")>=0);  // the Mods page too
    Close("made up");modtabs::g_dirOverride.clear();modtabs::g_loaded=false;}
+  // A mod's own switch on the page of another mod (Key=switch.X, In=page.<that mod>): the switch of the Mods page, with its manifest's words
+  {wchar_t tmp2[MAX_PATH];GetTempPathW(MAX_PATH,tmp2);const std::wstring c=std::wstring(tmp2)+L"n3guest_test-"+std::to_wstring(GetCurrentProcessId())+L"\\";
+   for(const wchar_t* sd:{L"",L"Mods",L"Mods\\Host",L"Mods\\Guest",L"Mods\\Else"})CreateDirectoryW((c+sd).c_str(),nullptr);
+   const std::string sw="[Row]\nType=page\nKey=switch.Guest\nLabel=Guest here\nNote=Goes well with it\nHelp=What the guest does.\nIn=page.Host\n",gm="[Mod]\nName=Guest\nDisplayName=The guest\nDll=Guest.dll\nLiveToggle=1\nCategory=Fish\n";
+   CHECK(put(c+L"Mods\\Host\\manifest.ini","[Mod]\nName=Host\nDll=Host.dll\nCategory=Modes\n[Row]\nType=toggle\nLabel=First\nSection=A\nKey=B\nDefault=1\n[Row]\nType=toggle\nLabel=Second\nSection=A\nKey=C\nDefault=1\n"));
+   CHECK(put(c+L"Mods\\Else\\manifest.ini","[Mod]\nName=Else\nDll=Else.dll\nCategory=Modes\n[Row]\nType=toggle\nLabel=Other\nSection=A\nKey=B\nDefault=1\n"));
+   for(const wchar_t* f:{L"Mods\\Host\\Host.dll",L"Mods\\Else\\Else.dll",L"Mods\\Guest\\Guest.dll"})CHECK(put(c+f,"stub"));
+   auto look2=[&](const std::string& text){put(c+L"Mods\\Guest\\manifest.ini",text.c_str());modtabs::g_dirOverride=c;modtabs::g_loaded=false;modtabs::Ensure();};
+   auto ix2=[&](const char* n){for(int i=0;i<(int)modtabs::g_names.size();++i)if(modtabs::g_names[i]==n)return i;return -1;};
+   auto tab2=[&](const char* n){for(int i=0;i<modtabs::TabCount();++i)if(modtabs::g_tabs[i].m.name==n)return i;return -1;};
+   int r[kMenuRowCap];auto rows2=[&](const char* n){g_pages.Reset();Change(kModTabFirst+tab2(n),0);return PageRows(r,true);};
+   auto has=[&](int n,int id){int k=0;for(int i=0;i<n;++i)k+=r[i]==id;return k;};
+   look2(gm+sw);Open("guest switch");CHECK(tab2("Guest")<0&&tab2("Host")>=0&&tab2("Else")>=0);  // it has no page of its own
+   int n=rows2("Else");for(int i=0;i<(int)modtabs::g_names.size();++i)CHECK(has(n,kModsOnFirst+i)==0);
+   WritePrivateProfileStringW(L"Mods",L"Guest",L"0",(c+L"Nioh3Engine.ini").c_str());  // changed elsewhere: read again with the page
+   n=rows2("Host");const int gi=ix2("Guest"),id=kModsOnFirst+gi;CHECK(gi>=0&&n>3&&r[0]==kModItemFirst&&r[1]==id&&r[2]==kModItemFirst+1&&has(n,id)==1&&!modtabs::g_on[gi]);
+   g_sel=id;osd::drawnTexts.clear();osd::drawnTextColor.clear();CHECK(DrawImpl(1920,1080)>0&&FindSub("Guest here")>=0&&FindSub("Goes well with it")>=0&&FindSub("What the guest does")>=0&&FindSub("Fish")<0);
+   {char w[320],e[320];ExplainSelected(w,e);CHECK(!strcmp(w,"Goes well with it. What the guest does."));}
+   Change(id,0);CHECK(modtabs::g_on[gi]&&GetPrivateProfileIntW(L"Mods",L"Guest",-1,(c+L"Nioh3Engine.ini").c_str())==1&&g_pages.page==pModPage);
+   Change(id,-1);CHECK(!modtabs::g_on[gi]&&GetPrivateProfileIntW(L"Mods",L"Guest",-1,(c+L"Nioh3Engine.ini").c_str())==0);
+   g_pages.Reset();Change(kModsTabRow,0);n=PageRows(r,true);CHECK(has(n,id)==1);g_sel=id;{char w[320],e[320];ExplainSelected(w,e);CHECK(!strncmp(w,"A flips",7));}  // the Mods page as ever
+   Close("guest switch");
+   look2(gm);n=rows2("Host");CHECK(has(n,kModsOnFirst+ix2("Guest"))==0);  // its manifest does not say it
+   DeleteFileW((c+L"Mods\\Guest\\Guest.dll").c_str());DeleteFileW((c+L"Mods\\Guest\\manifest.ini").c_str());RemoveDirectoryW((c+L"Mods\\Guest").c_str());
+   modtabs::g_loaded=false;modtabs::Ensure();n=rows2("Host");CHECK(ix2("Guest")<0&&r[0]==kModItemFirst&&r[1]==kModItemFirst+1);  // not installed: no row
+   g_pages.Reset();modtabs::g_dirOverride.clear();modtabs::g_loaded=false;}
   // 2.0.28 (user rules 2, 12, 13): Style Meter, DPS Meter and Combat Flow each have exactly one settings entry, their own manifest
   // tab, in every Training x Boss Rush case. Their own pages (Best scores, Weapon slots) are Page Providers their DLLs publish
   // ("page.StyleMeter" / "page.CombatFlow", shared/abi/pages_abi.h); EngineFix only draws them, from the mod's own tab.

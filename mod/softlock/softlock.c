@@ -1,6 +1,6 @@
 // Nioh3SoftLock.dll - Soft Lock: without lock-on, an attack goes to the enemy the stick points at, the way Ninja Gaiden 1 to 3 do it.
 //
-//   Aim          every quick and strong attack and martial art turns to its target: the enemy the stick points at, with the stick let go or held as it was the one the
+//   Aim          (the mod itself) every quick and strong attack and martial art turns to its target: the enemy the stick points at, with the stick let go or held as it was the one the
 //                string is on, else the closest. Nobody there, or a wall between = the game's own.
 //   Forward      "forward + button" is toward that enemy, as it is while locked on.
 //   NoHitLock    the game's own option "lock on after a hit" does nothing while the mod acts, else only the first hit of a fight would be aimed here. The lock-on button works.
@@ -14,7 +14,7 @@
 //
 // Threads: a worker finds the places once the game's code is unpacked and ends. The Core tick (game thread, every frame) reads the ini, decides if the mod may
 // act and lists the enemies near him. The hooks run in the game's character step, one character at a time, and act only for the player.
-// No other mod is needed. Settings: its own Nioh3SoftLock.ini next to the DLL.
+// No other mod is needed. In the menu it is one switch on the Mods page (user 2026-12-29 22:34: no page of its own, no sliders). The four after Aim are fine tuning in its own Nioh3SoftLock.ini next to the DLL.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <stdio.h>
@@ -61,7 +61,7 @@ static uint8_t (*g_sl_mayOrig)(void);
 static int g_sl_hook;                    // tick only: 0 not yet, 1 in, -1 refused
 static char g_sl_ini[MAX_PATH];
 // what the hooks go by; written by the tick only
-static volatile LONG g_sl_aim = 1, g_sl_forward = 1, g_sl_pull = 80, g_sl_range = 700, g_sl_noHit = 1, g_sl_turn = 3;
+static volatile LONG g_sl_forward = 1, g_sl_pull = 140, g_sl_range = 700, g_sl_noHit = 1, g_sl_turn = 2;
 static volatile LONG g_sl_act;           // 1 = act on g_sl_player
 static volatile uint64_t g_sl_player;
 static struct { SlFoe f[SL_FOES]; int n; } g_sl_list[2];
@@ -77,7 +77,7 @@ static struct { uint64_t c, hp; uint32_t id; } g_sl_hp[SL_FOES]; static int g_sl
 static LONGLONG g_sl_last;               // when the last attack step was: a string is over SL_STRING_MS after it
 static float g_sl_ref = 7.f;             // where the stick pointed when he chose the one he is on. 7 = let go
 // the last finished swing, for the log: the hook fills it while 0 and sets 1, the tick says it and sets 0
-static struct { unsigned id; int own, n, near_; uint32_t cid, from; float d0, off0, d1, off1, pulled, stick, own0, t, since, fromD, fromOff; int steps, bits, hit, others; } g_sl_say, g_sl_done;  // from: who the string was on before, if that was somebody else who still lives
+static struct { unsigned id; int own, n, near_; uint32_t cid, from; int why, up; float d0, off0, d1, off1, pulled, stick, own0, t, since, fromD, fromOff; int steps, bits, hit, others; } g_sl_say, g_sl_done;  // from: who the string was on before, if that was somebody else who still lives
 static volatile LONG g_sl_doneFull, g_sl_locked, g_sl_nFwd, g_sl_nPress, g_sl_lost, g_sl_auto, g_sl_kept;
 static LONGLONG SlNow(void) { LARGE_INTEGER t; QueryPerformanceCounter(&t); return t.QuadPart; }
 static float SlMs(LONGLONG d) { static LARGE_INTEGER f; if (!f.QuadPart) QueryPerformanceFrequency(&f); return (float)((double)d * 1000.0 / (double)f.QuadPart); }
@@ -90,7 +90,7 @@ static uint64_t SlInput(uint64_t ctrl) { const uint64_t a = SL_Q(ctrl + 0x18); r
 static uint64_t SlBody(uint64_t ctrl) { const uint64_t a = SL_Q(ctrl + 0xA0); return a ? a : SL_Q(ctrl + 0x20); }
 static uint64_t SlRow(uint64_t ctrl, uint64_t* rec) { *rec = SL_Q(ctrl + 0xE8); return *rec ? SL_Q(*rec + 0x20) : 0; }
 static int SlLocked(uint64_t ctrl) { const uint64_t o = SL_Q(ctrl + 8); return o && SL_Q(o + 0x38) != 0xF && g_sl_isLocked(o); }  // the handle of a dead one stays there: the game looks it up
-static int SlMine(uint64_t ctrl) { const uint64_t me = g_sl_player; return g_sl_act && g_sl_aim && me && SL_Q(ctrl + 0xE0) == me && MtModOn(); }
+static int SlMine(uint64_t ctrl) { const uint64_t me = g_sl_player; return g_sl_act && me && SL_Q(ctrl + 0xE0) == me && MtModOn(); }
 static void SlMe(uint64_t ctrl, float me[3]) { const uint64_t c = SL_Q(ctrl + 0xE0); me[0] = SL_F(c + 0x110); me[1] = SL_F(c + 0x114); me[2] = SL_F(c + 0x118); }
 static float SlFace(uint64_t ctrl) { return SL_F(SlBody(ctrl) + 0xA4) + SL_F(ctrl + 0x310); }
 
@@ -159,7 +159,7 @@ static void SlSwing(uint64_t ctrl, uint64_t rec, uint64_t row, int button) {
     { SlFoe o; if (was && (!have || f.c != was || f.id != wasId) && SlLive(was, wasId, &o)) { g_sl_say.from = wasId; g_sl_say.fromD = SlDist(&o, me); g_sl_say.fromOff = SlOff(SlPushed(stick) ? stick : SlFace(ctrl), SlDir(&o, me)) * SL_DEG; } }  // for the log: why not him
     if (!have) {  // for the log: who was there, and how far beside the stick
         const LONG w = g_sl_now; int at = -1; for (int i = 0; i < g_sl_list[w].n; ++i) if (at < 0 || SlDist(&g_sl_list[w].f[i], me) < SlDist(&g_sl_list[w].f[at], me)) at = i;
-        if (at >= 0) { const SlFoe* const o = &g_sl_list[w].f[at]; g_sl_say.d0 = SlDist(o, me); g_sl_say.off0 = SlOff(SlPushed(stick) ? stick : SlFace(ctrl), SlDir(o, me)) * SL_DEG; }
+        if (at >= 0) { const SlFoe* const o = &g_sl_list[w].f[at]; g_sl_say.d0 = SlDist(o, me); g_sl_say.off0 = SlOff(SlPushed(stick) ? stick : SlFace(ctrl), SlDir(o, me)) * SL_DEG; g_sl_say.up = (int)(o->y - me[1]); g_sl_say.why = o->wall ? 1 : fabsf(o->y - me[1]) > SL_HIGH ? 2 : 0; }
     }
     if (have) { g_sl_say.d0 = SlDist(&f, me); g_sl_say.off0 = SlOff(SlFace(ctrl), SlDir(&f, me)) * SL_DEG; }
 }
@@ -233,11 +233,13 @@ static __attribute__((noinline)) int SlTurnBegin(uint64_t ctrl, uint64_t body, S
         volatile float* const sp = (volatile float*)(uintptr_t)(body + 0x138);
         t->sWas = *sp;
         if (!g_sl.step) g_sl_say.own0 = t->sWas;
+        const int aimed = g_sl.own && cfg.turn > 0 && SlAimed(SL_Q(row), g_sl.id, *(volatile uint16_t*)(row + 0x20)), turn = SlFrames(cfg.turn, g_sl.t - g_sl.from);
         if (g_sl.own && t->sWas >= 0.f && t->sWas < 3.2f) {
-            t->sMine = SlTurn(t->sWas, SlOff(SlFace(ctrl), t->dir), g_sl.t - g_sl.from, cfg.turn, dt);
+            t->sMine = SlTurn(t->sWas, SlOff(SlFace(ctrl), t->dir), g_sl.t - g_sl.from, turn, dt);
             if (t->sMine != t->sWas) { *sp = t->sMine; t->speed = sp; }
         }
-        if (SlCast(SL_Q(row), g_sl.id)) { InterlockedAnd64((volatile LONG64*)(uintptr_t)row, ~(LONG64)SL_NOTURN_BIT); t->mark = (volatile uint64_t*)(uintptr_t)row; }  // back again right after the call
+        if (aimed) g_sl_say.bits |= 8;
+        if (SlCast(SL_Q(row), g_sl.id) || (aimed && g_sl.t - g_sl.from < (float)turn)) { InterlockedAnd64((volatile LONG64*)(uintptr_t)row, ~(LONG64)SL_NOTURN_BIT); t->mark = (volatile uint64_t*)(uintptr_t)row; }  // back again right after the call
         t->on = 1;
         return 1;
     } __except (EXCEPTION_EXECUTE_HANDLER) { t->mark = 0; if (t->speed) *t->speed = t->sWas; if (t->h.stick) SlPutBack(&t->h); return 0; }
@@ -311,7 +313,7 @@ static void SlFwdHook(uint64_t pad) { g_sl_fwdOrig(pad); SlFwdAfter(pad); }
 
 // ---- the game is about to lock on to the one he has just hit, and asks if the camera may: no, while this mod aims for him
 static uint8_t SlMayHook(void) {
-    if (g_sl_act && g_sl_aim && g_sl_noHit && MtModOn()) { InterlockedIncrement(&g_sl_kept); return 0; }
+    if (g_sl_act && g_sl_noHit && MtModOn()) { InterlockedIncrement(&g_sl_kept); return 0; }
     return g_sl_mayOrig();
 }
 
@@ -487,17 +489,16 @@ static __attribute__((noinline)) void SlSee(uint64_t me) {
 }
 
 static void SlLoadIni(void) {
-    const int a = GetPrivateProfileIntA(SL_MOD, "Aim", 1, g_sl_ini) != 0;
     const int f = GetPrivateProfileIntA(SL_MOD, "Forward", 1, g_sl_ini) != 0;
-    const int p = SlClamp((int)GetPrivateProfileIntA(SL_MOD, "Reach", 80, g_sl_ini), 0, 200);
+    const int p = SlClamp((int)GetPrivateProfileIntA(SL_MOD, "Reach", 140, g_sl_ini), 0, 200);
     const int r = SlClamp((int)GetPrivateProfileIntA(SL_MOD, "Range", 700, g_sl_ini), 300, 1200);
-    const int t = SlClamp((int)GetPrivateProfileIntA(SL_MOD, "TurnFrames", 3, g_sl_ini), 0, 20);
+    const int t = SlClamp((int)GetPrivateProfileIntA(SL_MOD, "TurnFrames", 2, g_sl_ini), 0, 20);
     const int h = GetPrivateProfileIntA(SL_MOD, "NoHitLock", 1, g_sl_ini) != 0;
     static int said;
-    if (said && a == g_sl_aim && f == g_sl_forward && p == g_sl_pull && r == g_sl_range && t == g_sl_turn && h == g_sl_noHit) return;
+    if (said && f == g_sl_forward && p == g_sl_pull && r == g_sl_range && t == g_sl_turn && h == g_sl_noHit) return;
     said = 1;
-    InterlockedExchange(&g_sl_aim, a); InterlockedExchange(&g_sl_forward, f); InterlockedExchange(&g_sl_pull, p); InterlockedExchange(&g_sl_range, r); InterlockedExchange(&g_sl_turn, t); InterlockedExchange(&g_sl_noHit, h);
-    Log("settings: aim %s, forward toward the target %s, reach %d cm, range %d cm, turned within %d frames, the game's lock-on after a hit %s", a ? "on" : "off", f ? "on" : "off", p, r, t, h ? "does nothing" : "as set in the game");
+    InterlockedExchange(&g_sl_forward, f); InterlockedExchange(&g_sl_pull, p); InterlockedExchange(&g_sl_range, r); InterlockedExchange(&g_sl_turn, t); InterlockedExchange(&g_sl_noHit, h);
+    Log("settings: forward toward the target %s, reach %d cm, range %d cm, turned within %d frames, the game's lock-on after a hit %s", f ? "on" : "off", p, r, t, h ? "does nothing" : "as set in the game");
 }
 // The menu and Mod Forge write the ini: it is read when its time changed. The time is taken first, so a write in between is seen next time.
 static void SlIniTick(void) {
@@ -519,8 +520,10 @@ static void SlSay(DWORD now) {
             if (SlPushed(g_sl_done.stick)) snprintf(s, sizeof s, "%+.0f", (double)(g_sl_done.stick * SL_DEG));
             if (g_sl_done.cid) Log("SWING %X %s: target %08X of %d, %.0f cm and %.0f deg off -> %.0f cm and %.0f deg, stick %s, carried %.0f cm%s%s, game's turn %.0f deg/frame, %d steps in %.0f ms%s%s%s", g_sl_done.id, g_sl_done.own ? "by a button" : "follows",
                 g_sl_done.cid, g_sl_done.near_, (double)g_sl_done.d0, (double)g_sl_done.off0, (double)g_sl_done.d1, (double)g_sl_done.off1, s, (double)g_sl_done.pulled, g_sl_done.bits & 1 ? ", late flick" : "",
-                g_sl_done.bits & 2 ? ", no ground: not carried" : "", (double)(g_sl_done.own0 * SL_DEG), g_sl_done.steps, (double)g_sl_done.t * 1000. / 60., g_sl_done.bits & 4 ? ", then the game locked on" : "", w, hit);
-            else Log("SWING %X %s: no target of %d, stick %s, the closest %.0f cm away and %.0f deg beside it%s%s", g_sl_done.id, g_sl_done.own ? "by a button" : "follows", g_sl_done.near_, s, (double)g_sl_done.d0, (double)g_sl_done.off0, w, hit);
+                g_sl_done.bits & 2 ? ", no ground: not carried" : "", (double)(g_sl_done.own0 * SL_DEG), g_sl_done.steps, (double)g_sl_done.t * 1000. / 60., g_sl_done.bits & 4 ? ", then the game locked on" : g_sl_done.bits & 8 ? ", aimed at its start" : "", w, hit);
+            else if (!g_sl_done.near_) Log("SWING %X %s: nobody there, stick %s", g_sl_done.id, g_sl_done.own ? "by a button" : "follows", s);
+            else { char y[40] = ""; if (g_sl_done.why == 1) snprintf(y, sizeof y, " (behind a wall)"); else if (g_sl_done.why == 2) snprintf(y, sizeof y, " (%+d cm up)", g_sl_done.up);
+                Log("SWING %X %s: no target of %d, stick %s, the closest %.0f cm away and %.0f deg beside it%s%s%s", g_sl_done.id, g_sl_done.own ? "by a button" : "follows", g_sl_done.near_, s, (double)g_sl_done.d0, (double)g_sl_done.off0, y, w, hit); }
         }
         InterlockedExchange(&g_sl_doneFull, 0);
     }
@@ -533,17 +536,17 @@ static void SlSay(DWORD now) {
 static void SlTick(void* ctx) {
     (void)ctx;
     static DWORD tIni, tOnline; static int state = -1, online = -1;
-    static const char* const text[] = {"on", "aim is off: the game's own", "waiting for the game's code", "not on this game version", "no character loaded", "online or co-op: the game's own", "cannot tell if this is online: the game's own", "the game's code could not be hooked (the lines above say why)"};
+    static const char* const text[] = {"on", "waiting for the game's code", "not on this game version", "no character loaded", "online or co-op: the game's own", "cannot tell if this is online: the game's own", "the game's code could not be hooked (the lines above say why)"};
     const DWORD now = GetTickCount();
     if (now - tIni >= 1000 || !tIni) { tIni = now; SlIniTick(); }
-    int s = !g_sl_aim ? 1 : !g_sl_places ? 2 : g_sl_places < 0 ? 3 : 0;
+    int s = !g_sl_places ? 1 : g_sl_places < 0 ? 2 : 0;
     if (!s && !g_sl_hook) g_sl_hook = SlHook();
-    if (!s && g_sl_hook < 0) s = 7;
+    if (!s && g_sl_hook < 0) s = 6;
     if (!s) {
         const uint64_t me = PlayerChar();
         if (me != g_sl_player) { InterlockedExchange(&g_sl_act, 0); g_sl_player = me; online = -1; tOnline = 0; }
         if (me && (!tOnline || now - tOnline >= 250)) { tOnline = now | 1; online = N3OnlineRead(); }
-        s = !me ? 4 : online > 0 ? 5 : online < 0 ? 6 : 0;
+        s = !me ? 3 : online > 0 ? 4 : online < 0 ? 5 : 0;
         if (!s) SlSee(me);
     }
     InterlockedExchange(&g_sl_act, !s);

@@ -78,7 +78,9 @@ inline lookview::Row FromBody(const ::menu::Row& b) {
         r.value.clear();
         r.note.clear();
         r.warn.clear();
+        const pagedata::Page* guest = g_pages.page == pModPage ? modtabs::GuestOn(g_modTab, i) : nullptr;
         if (!ModWarns(i, &r.warn) && LiveNotLoaded(i)) r.note = "Not loaded";
+        else if (guest) r.note = guest->p.note;
         if (InCard(i) && r.label.rfind("  ", 0) == 0) r.label.erase(0, 2);
     } else if (IsCardRow(id)) {
         r.flags |= N3MU_F_CHILD | (r.on ? 0u : (uint32_t)N3MU_F_DIM);

@@ -4,7 +4,7 @@ call "%~dp0..\shared\link_check.bat" "%~dp0." || exit /b 1
 setlocal
 cd /d "%~dp0"
 if not exist build mkdir build
-rem the rows against the code and the shipped ini
+rem no rows, and the shipped ini against the code
 py -I "%~dp0tests\manifest_test.py" || (echo ERROR: manifest_test failed & exit /b 1)
 rem the rules: who a swing goes to, the turn, the pull
 py -m ziglang cc -target x86_64-windows-gnu -mcx16 -std=c11 -O1 -UNDEBUG -Wall tests/sl_calc_test.c -o build/sl_calc_test.exe || (echo ERROR: sl_calc_test did not build & exit /b 1)

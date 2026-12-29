@@ -100,6 +100,9 @@ static inline int SlWall(float hit, float dist, int other) { return !other && hi
 // the swing has run, in 1/60 s: the same at any frame rate.
 #define SL_FLICK 4.f         // 1/60 s: a flick that comes this long after the button still counts, however short the turn is set
 #define SL_TURN_MOST 1.05f   // 60 degrees in 1/60 s
+// at 60 degrees a frame somebody behind him takes three, so with less set the rest is done in the frames up to the third. 0 stays 0: the game's own
+#define SL_LEAST 3
+static inline int SlFrames(int set, float t) { return set > 0 && set < SL_LEAST && t >= (float)set ? SL_LEAST : set; }
 static inline float SlTurn(float own, float left, float t, int frames, float dt) {
     if (!(t < (float)frames) || !(dt > .01f)) return own;
     if (left < 0.f) left = -left;
@@ -154,6 +157,11 @@ static inline int SlStays(unsigned act) { return (act >= 0x4200 && act < 0x4500)
 // to his target like in an attack (user 2026-12-28: "ninjutsu doesn't have a softlock. These are mostly ranged skills").
 #define SL_NOTURN_BIT 0x20000000000000ull
 static inline int SlCast(uint64_t flags, unsigned act) { return (flags & SL_NOTURN_BIT) != 0 && SlStays(act) && !(act >= 0x4200 && act < 0x4500); }
+// Martial arts with the same mark (a dash with a cut, a leap: 6334, 6309, 6216, 6254 of his weapon) go off the way he looks, so not one of them went to its target: of 36 begun more than 20 degrees beside him none ended within 15, 31 % hit
+// against 71 % of the rest (session of 2026-12-29). He turns in their first frames (SlFrames), then the game's own holds the direction. Not the ones that are a step, a change of stance or of style: they have other marks as well, or the motion of a step.
+static inline int SlAimed(uint64_t flags, unsigned act, unsigned motion) {
+    return (flags & SL_NOTURN_BIT) != 0 && (flags & SL_ATTACK_BITS) != 0 && act >= 0x6000 && act < 0x6D00 && !(flags & 0x1000000000ull) && !((uint32_t)flags & ~(1u << 18 | 1u << 9)) && !(motion >= 1000 && motion < 1200);
+}
 
 static inline int SlClamp(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 #endif
