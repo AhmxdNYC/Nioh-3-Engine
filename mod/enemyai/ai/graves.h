@@ -246,8 +246,9 @@ static void GvTick(const float* pp, uint64_t me, ULONGLONG now) {
         if (!g_sc_on || !g_sc_fn || !GvSpot(ScGameRay, (const float (*)[3])q, nq, (const float (*)[3])busy, nb, pp, ElRnd(), gk == 2 ? 1 : 3, at)) { static int nf; if (nf++ % 20 == 0 && nf < 400) Log("GRAVES no clean ground among the %d graves at %.0f %.0f yet: waiting", nq, mid[0], mid[2]); continue; }
         { float d_; const char* h_; if (!PpOk(at, me, &d_, &h_)) continue; }   // not before your eyes (popin.h): he waits
         uint32_t pool[64], ty = kGvBiwa[0]; { const int gap = g_gv_gap; g_gv_gap = 0; const int np = ElHumPool(at[0], at[2], pool, 64, 0); g_gv_gap = gap; for (int i = 0; i < np; ++i) if (GvBiwaKey(pool[i])) { ty = pool[i]; break; } }   // the area's own variant when it has one
+        { const int bl = NbClose(at); if (bl >= 0) { g_gv[s].st = GV_NO; NbSay(bl, 1, "the Biwa Boku-boku of red graves"); continue; } }   // boss_limit.h: graves come and go
         ElUsed(at); GvNote(at[0], at[2]); g_gv[s].st = GV_SENT; g_gv_cur = s; g_gv_curp[0] = at[0]; g_gv_curp[1] = at[2];
-        g_elqa[g_elq_n].chr = ty; memcpy(g_elqa[g_elq_n].p, at, 12); g_elqa[g_elq_n].yaw = atan2f(pp[0] - at[0], pp[2] - at[2]) * 57.2957795f; g_elqa[g_elq_n].camp = GV_CAMP; g_elqa[g_elq_n].hp = 0; g_elqa[g_elq_n].add = 2; g_elqa[g_elq_n].ps = 0; ++g_elq_n;
+        g_elqa[g_elq_n].chr = ty; memcpy(g_elqa[g_elq_n].p, at, 12); g_elqa[g_elq_n].yaw = atan2f(pp[0] - at[0], pp[2] - at[2]) * 57.2957795f; g_elqa[g_elq_n].camp = GV_CAMP; g_elqa[g_elq_n].hp = 0; g_elqa[g_elq_n].add = 2; g_elqa[g_elq_n].ps = g_elqa[g_elq_n].bl = 0; ++g_elq_n;
         float gd = 1e30f; for (int i = 0; i < nq; ++i) { const float d = ScD2(q[i], at); if (d < gd) gd = d; }
         Log("GRAVES Biwa Boku-boku (type %u) goes to %.0f %.0f %.0f: tested ground, nearest grave %.1f m, you %.0f m away", ty, at[0], at[1], at[2], sqrtf(gd) / 100.0f, sqrtf(ScD2(at, pp)) / 100.0f);
     }

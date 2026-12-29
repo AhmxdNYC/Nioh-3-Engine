@@ -62,11 +62,16 @@ static DWORD WINAPI AiMasterThread(LPVOID p) {
             if (!g_sd_wrun && g_mw_sec[0]) { seen = fa.ftLastWriteTime; MemoryBarrier(); InterlockedExchange(&g_mw_ready, 1); } }
         cand = fa.ftLastWriteTime; }
 }
+static volatile LONG g_rm_on;   // red_moves.h
+static int g_fm_on;             // field_map.h
 static void AiMasterWatch(void) {   // from the tick
     if (!g_am_ready) return; if (!g_mw_run && !InterlockedExchange(&g_mw_run, 1)) { HANDLE t = CreateThread(0, 0, AiMasterThread, 0, 0, 0); if (t) CloseHandle(t); }
     static ULONGLONG last; const ULONGLONG now = GetTickCount64(); const int news = g_mw_ready && !g_sd_wrun; if (!news && now - last < 250) return; last = now;
     AiOwners(); AiNumbers();
     if (news) { g_am_want = g_mw_on; AiChoose(g_ch_new, 0); const int ps = IsInt(g_mw_sec, "PersistSpawns", 0) != 0; if (ps != g_ps_on) { g_ps_on = ps; Log("PERSIST spawns during the session: %s (%d group(s) remembered)", ps ? "ON" : "off", g_ps_n); }   // the second box of the tab, live too
+        const int rm = IsInt(g_mw_sec, "NewRedAttacks", 1) != 0; if (rm != g_rm_on) { g_rm_on = rm; Log("RED ATTACKS %s", rm ? "on" : "off"); }
+        const int bs = IsInt(g_mw_sec, "BossSwaps", 1) != 0, fr = IsInt(g_mw_sec, "FieldBossesReturn", 1) != 0; if (bs != g_bs_on || fr != g_fr_want) { g_bs_on = bs; g_fr_want = fr; Log("BOSS SWAP %s, FIELD BOSSES return %s (from the next rest on)", bs ? "on" : "off", fr ? "on" : "off"); }   // two rows of the tab
+        const int fb = IsInt(g_mw_sec, "NewFieldBosses", 1) != 0, mb = IsInt(g_mw_sec, "NewMissionBosses", 1) != 0, fm = IsInt(g_mw_sec, "BossMarkers", 0) != 0; if (fb != g_fb_on || mb != g_mb_on || fm != g_fm_on) { g_fb_on = fb; g_mb_on = mb; g_fm_on = fm; Log("FIELD BOSS: new ones %s, MISSION BOSS: new ones %s, BOSS MARKERS %s", fb ? "on" : "off", mb ? "on" : "off", fm ? "on" : "off"); }
         SdReadIni(g_mw_sec); InterlockedExchange(&g_mw_ready, 0); }
     AiMasterApply(AiMayRun(AiWanted(), lg_on(), AiKnowsBosses(), g_on.on, g_ai_tier));   // online.h: never while somebody else is in the session
 }
