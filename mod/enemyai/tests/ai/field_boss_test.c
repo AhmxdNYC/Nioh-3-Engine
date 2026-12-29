@@ -1,6 +1,7 @@
-// field_boss_test.c - ai/field_boss.h: the tables of the 25 field and 15 mission bosses in every state of the DLCs, and his coming and going on a stand-in world and summon service.
+// field_boss_test.c - ai/field_boss.h: the tables of the 25 field and 27 mission bosses in every state of the DLCs, and his coming and going on a stand-in world and summon service.
 #include <windows.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <stdint.h>
 #include <math.h>
 #include <string.h>
@@ -33,21 +34,32 @@ static int Info(int id, N3EnemyInfo* o) { if (id < 1 || id > nS || !S[id - 1].li
 static int Out(const char* t, uint32_t g) { int n = 0; CK(!strcmp(t, "FieldBoss")); for (int i = 0; i < nS; ++i) if (S[i].live && (!g || S[i].r.group == g)) { S[i].live = 0; ++n; } return n; } static int Why(char* o, int c) { snprintf(o, (size_t)c, "no"); return 2; }
 static N3SummonApi g_api; static const N3SummonApi* AiSummon(void) { return &g_api; }
 #include "../../ai/field_boss.h"
+#include "mission_crowd_gen.h"
 static int Live(void) { int n = 0; for (int i = 0; i < nS; ++i) n += S[i].live; return n; } static void Alive(void) { for (int i = 0; i < nS; ++i) if (S[i].state == N3_BS_LOADING) S[i].state = N3_BS_ALIVE; }
 static void Go(int ms) { for (int k = 0; k < ms; k += 300) { T += 300; FbTick(); } } static void At(int i, float m) { P[0] = FbR(i)->at[0][0] + m * 100; P[1] = FbR(i)->at[0][1]; P[2] = FbR(i)->at[0][2]; }
 static int Ix(int no) { for (int i = 0; i < FB_N; ++i) if (kFb[i].no == no) return i; return -1; }
-// the missions: 15 places in 14 missions, away from their bosses, nobody twice in a region, the field and the swapped bosses counted too
-static int Region(int i) { static const uint8_t m[MB_N] = {0x96, 0x96, 0x96, 0x96, 0xB1, 0xB1, 0xB1, 0xB1, 0xD8, 0xD8, 0xE0, 0x35, 0xEA, 0xEA, 0xEA}; return i < FB_N ? kFb[i].map : m[i - FB_N]; }
+// the missions: 27 places in 17 missions, away from their bosses, nobody twice in a region, the field and the swapped bosses counted too
+static int Region(int i) { static const uint8_t m[MB_N] = {0x96, 0x96, 0x96, 0x96, 0xB1, 0xB1, 0xB1, 0xB1, 0xD8, 0xD8, 0xE0, 0x35, 0xEA, 0xEA, 0xEA, 0x96, 0x96, 0x96, 0xB1, 0xD8, 0xDF /* the Edo of the finale */, 0xE0, 0xE0, 0x35, 0x35, 0xEA, 0xEA}; return i < FB_N ? kFb[i].map : m[i - FB_N]; }
 static int SwapRegion(uint32_t pid) { switch (pid) { case 48926: case 52214: case 52245: case 74751: return 0x96; case 155072: return 0xB1; case 595179: return 0xD8; case 8022607: case 8058636: return 0x35; case 9088577: return 0xEA; default: return 0xE0; } }
 static int Shut(int reg, uint32_t own) { return (reg == 0x35 && !(own & 1)) || (reg == 0xEA && !(own & 2)); }   // a region of a DLC
+// user 2026-12-29: no more of them where enemies already stand. Populated = in any one Journey more than two enemies of the game within 30 m (as far as he can go) and 8 m up or down, or one nearer than 12 m
+static void Crowd(void) {
+    const int nof = (int)(sizeof kMcOf / sizeof *kMcOf); CK(nof == MB_N - 15);
+    for (int i = 15; i < MB_N; ++i) { const FbRow* r = &kMb[i]; const float* a = r->at[0]; int of = 0, most = 0; for (int k = 0; k < nof; ++k) of |= kMcOf[k].no == r->no && kMcOf[k].x == (int)a[0] && kMcOf[k].y == (int)a[1] && kMcOf[k].z == (int)a[2]; CK(of);   // the list was made for this very place
+        for (int j = 0; j < 5; ++j) { int n = 0; for (int k = 0; k < (int)(sizeof kMc / sizeof *kMc); ++k) { if (kMc[k].no != r->no || !(kMc[k].journeys >> j & 1) || abs(kMc[k].y - (int)a[1]) >= 800) continue; const float p[3] = {(float)kMc[k].x, (float)kMc[k].y, (float)kMc[k].z}; const float d = FbD(p, a); CK(d >= 1200); n += d < 3000; } if (n > most) most = n; }
+        if (most > 2) printf("mission place %d: %d enemies around it\n", r->no, most); CK(most <= 2); } }
+// who may stand twice in a region, by the list the user approved (2026-12-29), and only without a DLC (bit n = state n of the DLCs): Kasha at place 1 for Hino-enma, Onryoki for Shuten Doji and for Tatarimokke
+static int Again(uint32_t own, uint32_t chr, int reg) { static const struct { uint32_t owns, chr; int reg; } a[] = {{1u << 0 | 1u << 2, 829576, 0x96}, {1u << 0 | 1u << 1, 264763, 0xB1}, {1u << 0, 264763, 0xE0}}; for (int i = 0; i < 3; ++i) if ((a[i].owns >> own & 1) && a[i].chr == chr && a[i].reg == reg) return 1; return 0; }
 static void Missions(void) {
-    const int one[3] = {1, 1, 1}; CK(MB_N == 15 && MB_NSWAP == 6); int nsw = 0; for (int i = 0; i < BS_N; ++i) nsw += !kBs[i].field; CK(nsw == MB_NSWAP);
+    const int one[3] = {1, 1, 1}; CK(MB_N == 27 && MB_NSWAP == 6); int nsw = 0; for (int i = 0; i < BS_N; ++i) nsw += !kBs[i].field; CK(nsw == MB_NSWAP);
     for (int i = 0; i < MB_NSWAP; ++i) { int k = -1; for (int j = 0; j < NB_N; ++j) if (kNb[j].pid == kMbSwap[i].pid) k = j; const int b = BsFind(kMbSwap[i].pid); CK(k >= 0 && b >= 0 && !kBs[b].field && kMbSwap[i].mission && fabsf((float)kNb[k].x - kMbSwap[i].at[0]) < 2 && fabsf((float)kNb[k].z - kMbSwap[i].at[2]) < 2); }
-    for (int i = 0; i < MB_N; ++i) { const FbRow* r = &kMb[i]; CK(r->no == i + 1 && r->mission && r->m > 0 && r->shrine[0] && r->where[0] && r->leash >= 3000 && r->leash <= 6000 && r->nkeep <= 4); int nb = 0;
-        for (int k = 0; k < r->nkeep; ++k) { const float d = FbD(r->keep[k], r->at[0]); ++nb; CK(d >= 7000 && d - r->leash >= FB_ARENA - 100); for (int a = 0; a < 4; ++a) CK(FbD(r->keep[k], r->at[a]) > 6000); } CK(nb || r->mission == 0x3513);
-        for (int a = 0; a < 4; ++a) for (int b = a + 1; b < 4; ++b) { const float d = FbD(r->at[a], r->at[b]); CK(d > 400 && d < 1700 && fabsf(r->at[a][1] - r->at[b][1]) < 200); } for (int j = 0; j < i; ++j) CK(r->mission != kMb[j].mission || FbD(r->at[0], kMb[j].at[0]) > 10000); }
+    for (int i = 0; i < MB_N; ++i) { const FbRow* r = &kMb[i]; CK(r->no == i + 1 && r->mission && r->m > 0 && r->shrine[0] && r->where[0] && r->leash >= (i < 15 ? 3000 : 2500) && r->leash <= (i < 15 ? 6000 : 3000) && r->nkeep <= 4); int nb = 0;
+        for (int k = 0; k < r->nkeep; ++k) { const float d = FbD(r->keep[k], r->at[0]); ++nb; CK(d >= (i < 15 ? 7000 : 6400) && d - r->leash >= FB_ARENA - 100); for (int a = 0; a < 4; ++a) CK(FbD(r->keep[k], r->at[a]) > 6000); } CK(nb || r->mission == 0x3513 || r->mission == 0xC12 || r->mission == 0x401E);   // Dark Roots, Accursed Temple: their boss is on another floor, more than 40 m up or down
+       
+        for (int a = 0; a < 4; ++a) for (int b = a + 1; b < 4; ++b) { const float d = FbD(r->at[a], r->at[b]); CK(d > 400 && d < 1700 && fabsf(r->at[a][1] - r->at[b][1]) < 200); } for (int j = 0; j < i; ++j) CK(r->mission != kMb[j].mission || FbD(r->at[0], kMb[j].at[0]) > (i < 15 ? 10000 : r->leash + kMb[j].leash + 200)); }   // two of ours in one mission: the ground of one never touches that of the other
+    Crowd();
     for (uint32_t own = 0; own < 4; ++own) { uint32_t c[FB_ALL]; for (int i = 0; i < FB_ALL; ++i) { c[i] = 0; if (Shut(Region(i), own)) continue; const int w = FbPick(FbR(i), own, one); if (i < FB_N && kFb[i].no == 25 && !(own & 2)) { CK(w == -1); continue; } CK(w >= 0); if (w < 0) return; const FbWho* b = &FbR(i)->who[w]; c[i] = b->chr; CK(!b->dlc || (own & b->dlc)); CK(b->chr != 767905); }
-        for (int i = FB_N; i < FB_ALL; ++i) { if (!c[i]) continue; for (int j = 0; j < i; ++j) if (c[j] == c[i] && Region(i) == Region(j)) { printf("dlc %u: %u twice in region %X\n", own, c[i], Region(i)); CK(0); }
+        for (int i = FB_N; i < FB_ALL; ++i) { if (!c[i]) continue; for (int j = 0; j < i; ++j) if (c[j] == c[i] && Region(i) == Region(j) && !Again(own, c[i], Region(i))) { printf("dlc %u: %u twice in region %X\n", own, c[i], Region(i)); CK(0); }
             for (int j = 0; j < BS_N; ++j) { int why; if (SwapRegion(kBs[j].pid) != Region(i) || BsWant(&kBs[j], 1, own, 1, 1, &why) != c[i]) continue;
                 printf("dlc %u: %u is a swapped boss of region %X too\n", own, c[i], Region(i)); CK(0); } }
         for (int a = 0; a < BS_N; ++a) for (int b = 0; b < a; ++b) { int why; const uint32_t x = BsWant(&kBs[a], 1, own, 1, 1, &why), y = BsWant(&kBs[b], 1, own, 1, 1, &why); if (x == y && SwapRegion(kBs[a].pid) == SwapRegion(kBs[b].pid) && !Shut(SwapRegion(kBs[a].pid), own)) { printf("dlc %u: swap %u and %u are both %u\n", own, kBs[a].pid, kBs[b].pid, x); CK(!own && x == 451004); } } }   // Ryomen Sukuna twice in Bakumatsu without any DLC: known
@@ -59,11 +71,11 @@ static void Missions(void) {
         const FbWho* b = &FbR(i)->who[k]; int in = 0; for (int q = 0; q < 7; ++q) in |= b->chr == weak[q]; if (!in) { CK(!b->n && !b->add && !b->aname[0]); continue; }
         CK(b->n >= 2 && b->n <= 3 && b->add && b->add != b->chr && b->aname[0]); if (b->chr == 311642) CK(b->n == 3); if (b->chr == 665148 || b->chr == 492278) CK(b->add == 939474); }
     // the whole open field, our 25 and the 9 swapped ones: how often somebody stands there who stood there before (user 2026-12-29: "only a few repeats at most"). Without a DLC there are fewer to choose from
-    for (uint32_t own = 0; own < 4; ++own) { static const int most[4] = {9, 11, 4, 5}; uint32_t c[FB_N + BS_N]; int n = 0, again = 0;
+    for (uint32_t own = 0; own < 4; ++own) { static const int most[4] = {9, 11, 4, 6 /* Hino-enma at place 1, approved */}; uint32_t c[FB_N + BS_N]; int n = 0, again = 0;
         for (int i = 0; i < FB_N; ++i) { const int w = Shut(kFb[i].map, own) ? -1 : FbPick(&kFb[i], own, one); if (w >= 0) c[n++] = kFb[i].who[w].chr; }
         for (int j = 0; j < BS_N; ++j) { int why; if (kBs[j].field && !Shut(SwapRegion(kBs[j].pid), own)) c[n++] = BsWant(&kBs[j], 1, own, 1, 1, &why); }
         for (int i = 0; i < n; ++i) for (int j = 0; j < i; ++j) if (c[i] == c[j]) { ++again; break; } if (again > most[own]) printf("dlc %u: %d repeats in the open field\n", own, again); CK(again <= most[own]); }
-    { const int b = BsFind(52245); int why; for (uint32_t own = 0; own < 4; ++own) CK(BsWant(&kBs[b], 1, own, 1, 1, &why) == (own & 2 ? 747770 : 894462)); CK(kFb[0].who[0].chr == 829576 && !kFb[0].who[1].chr && kFb[0].at[0][0] < 180000); }
+    { const int b = BsFind(52245); int why; for (uint32_t own = 0; own < 4; ++own) CK(BsWant(&kBs[b], 1, own, 1, 1, &why) == (own & 2 ? 747770 : 894462)); CK(kFb[0].who[0].chr == 83953 && kFb[0].who[0].dlc == 1 && kFb[0].who[1].chr == 829576 && !kFb[0].who[2].chr && kFb[0].at[0][0] < 180000); }
     { const int b = BsFind(4043625); int why; CK(BsWant(&kBs[b], 1, 1, 1, 1, &why) == 210803 && BsWant(&kBs[b], 1, 2, 1, 1, &why) == 451004); }
     // the coming and going: only in his mission, whatever the map says; not with the row off, in the field, in another mission
     const int f = FB_N; nS = 0; s_own = 3; s_block = 0; g_fb_on = 1; g_mb_on = 0; s_world = 0x96; g_fr_latch = 0; ++s_rest; Go(600); g_ps_place = (uint64_t)0x96 << 32 | 0x34; At(f, 50); Go(9000); CK(!nS); g_mb_on = 1; g_fb_on = 0; g_ps_place = (uint64_t)0x96 << 32; Go(9000); CK(!nS); g_ps_place |= 0x1C7C; Go(9000); CK(!nS);
