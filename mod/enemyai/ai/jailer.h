@@ -1,5 +1,7 @@
 // jailer.h - [Spawns] JailerOni: the game's Jailer Oni make room for somebody else, everywhere but in the story's Crucibles (user 2026-12-28 07:54: "Review vanilla spawns and remove jailer onis from all locations EXCEPT for
-// greater crucibles"). 0 (default) = replaced, 1 = the game's own. Who comes where: jailer_gen.h, 473 placements, the same for everybody.
+// greater crucibles"). 0 (default) = replaced, 1 = the game's own. Who comes where: jailer_gen.h, 576 placements, the same for everybody.
+// Since 2026-12-30 also in the story's Crucibles (user 19:27: "reduce total jailer oni population by 65% .. replace any you replace with thematically relevant adds"): 103 of the 158 you can meet there, chosen by hand (tools/jailer_crucibles.tsv). The
+// 55 who stay are those our own fights are built round (greater_hand.h) and the four who open the trials of fire, ice, needles and storm.
 // How: a placement of the game is a row of its table (+0 id, +4 character, +64 start action) and a man in the list of placements (id, man; man +0 who lives there, +18 the row, +20 id, +28 character, +118 his files are asked
 // for). The game loads his files by man+28 when you come near and builds him by row+4 (3.1.1: 1A16DC, 4ACF58, 6F55C0). Both are changed while nobody stands there and no files are asked for: then the game does the rest itself,
 // and the id, the base, the wave and the realm stay. Somebody who stands already goes with the next rest. Put back when the overhaul goes off or somebody else plays with you.
