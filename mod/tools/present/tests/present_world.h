@@ -106,6 +106,12 @@ static D3D12_COMMAND_QUEUE_DESC* W_QueueDesc(Obj* o, D3D12_COMMAND_QUEUE_DESC* d
     d->Type = (D3D12_COMMAND_LIST_TYPE)o->type;
     return d;
 }
+static HRESULT W_QueueQi(Obj* o, const IID* iid, void** pp) {
+    *pp = 0;
+    if (iid->Data1 != 0x0EC870A6u) return E_NOINTERFACE;  // IID_ID3D12CommandQueue
+    *pp = o;
+    return S_OK;
+}
 static HRESULT W_ChainQi(Obj* o, const IID* iid, void** pp) {
     *pp = 0;
     if (iid->Data1 != 0x94D99BDBu) return E_NOINTERFACE;  // IDXGISwapChain3; no waitable chain, no Streamline base
@@ -163,6 +169,7 @@ static void WorldInit(void) {
     const int len[] = {24, 64, 48, 48, 32, 96, 20, 16, 16, 8};
     for (int t = 0; t < 10; ++t)
         for (int i = 0; i < len[t]; ++i) SLOT(all[t], i, i == 1 || i == 2 ? W_One : W_Nop);
+    SLOT(g_vtQueue, 0, W_QueueQi);
     SLOT(g_vtQueue, 7, W_DevOf); SLOT(g_vtQueue, 10, W_Ecl); SLOT(g_vtQueue, 14, W_Signal); SLOT(g_vtQueue, 15, W_Wait);
     SLOT(g_vtQueue, 18, W_QueueDesc);
     SLOT(g_vtDevice, 8, W_QueueNew); SLOT(g_vtDevice, 9, W_Q4); SLOT(g_vtDevice, 10, W_Q4); SLOT(g_vtDevice, 12, W_ListNew);

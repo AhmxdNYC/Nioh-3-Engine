@@ -197,7 +197,7 @@ static uint64_t g_newActor; static uint32_t g_newH, g_newSeq;
 // off (668D74, the #9133 BOSSHOLD call) for that long after it appears, re-held when the game switches it back on, then gets it back (66982C). SphTick.
 #define SUM_PASSIVE_MAX 60000
 static int g_cfg_sum_passive = 3000;
-static int g_cfg_start_idle = 1;  // [Summon] SummonStartsIdle: 1 = a boss added in Training stands still until the player picks Fight normally, 0 = it wakes up after SummonPassiveMs
+static int g_cfg_start_idle = 0;  // [Summon] SummonStartsIdle: 1 = a boss added in Training stands still until the player picks Fight normally, 0 = it wakes up after SummonPassiveMs
 static struct { uint64_t a; DWORD t0, tRe; int ms, phase, nOff, sess, chase; } g_sph[N3T_SLOTS];  // chase: #14462 aggro walk-up, AI on while set
 // user #14304: in a Training session every boss starts in the Training idle stance. g_sph[s].ms = SPH_TRAINING = slot boss held (AI off) until
 // the user picks: stance 'Fight normally' (IhIdleStance 0), a repeat move for that boss (MvRepeatId), or the session ends. Used for bosses

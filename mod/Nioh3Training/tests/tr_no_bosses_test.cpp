@@ -52,7 +52,7 @@ static void List(int open, int page) {
     EXPECT(!PgAct(open) && pk::Page() == page);
     const int n = Draw();
     EXPECT(!strcmp(g_foot, n3cat::kNoListHelp));  // said at once, wherever the cursor lands
-    EXPECT(Lines(n3cat::kNoListRow[0]) == 1 && Lines(n3cat::kNoListRow[1]) == 1 && Lines(" Back ") == 1);
+    EXPECT(Lines(n3cat::kNoListRow[0]) == 1 && Lines(n3cat::kNoListRow[1]) == 1 && Lines(" Back") == 1);
     int* it;
     const int items = pk::detail::Items(it);
     EXPECT(it[items - 1] == kItBack && items <= 4);

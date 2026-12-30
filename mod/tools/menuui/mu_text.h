@@ -4,9 +4,17 @@
 #include "mu_calc.h"
 
 enum { MU_REG = 0, MU_SEMI = 1, MU_BOLD = 2 };
-enum { MU_IC_BOX = 0, MU_IC_WARN, MU_IC_LEFT, MU_IC_RIGHT, MU_IC_UP, MU_IC_DOWN, MU_IC_CH_LEFT, MU_IC_CH_RIGHT, MU_IC_CH_DOWN,
-       MU_IC_CHECK, MU_IC_COUNT };  // drawn shapes (no font needed)
+enum {
+    MU_IC_BOX = 0, MU_IC_WARN, MU_IC_LEFT, MU_IC_RIGHT, MU_IC_UP, MU_IC_DOWN,
+    MU_IC_CH_LEFT, MU_IC_CH_RIGHT, MU_IC_CH_DOWN, MU_IC_CHECK,
+    MU_IC_CUBE, MU_IC_SWORDS, MU_IC_GRID, MU_IC_PEN, MU_IC_BOOT, MU_IC_ONI,
+    MU_IC_BARS, MU_IC_SLIDERS, MU_IC_EYE, MU_IC_KEY, MU_IC_GEAR, MU_IC_SHIELD,
+    MU_IC_SEARCH, MU_IC_FILTER, MU_IC_SORT, MU_IC_INFO, MU_IC_MENU, MU_IC_EMBLEM,
+    MU_IC_SPARK, MU_IC_CAMERA,
+    MU_IC_COUNT
+};  // drawn shapes (no font needed)
 #define MU_FONT_ICONS 255
+float MuIconAdv(int icon);  // advance width in ems for MU_IC_*
 
 typedef struct MuGlyphRef { uint16_t gid; uint8_t font, pad; float adv; } MuGlyphRef;  // adv for size 1
 typedef struct MuBitmap { const uint8_t* px; int w, h, x, y; } MuBitmap;              // x, y from the pen position

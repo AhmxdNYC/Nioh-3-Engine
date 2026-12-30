@@ -4,6 +4,7 @@
 static volatile LONG g_ecOn, g_ecHave;
 static char g_ecText[1024];
 static struct { EcCmd c; int room; uint32_t group; uint64_t next; int run; } g_ecRooms;
+static int g_ecInvuln, g_ecLines;
 #define EC_TAG "BossesTest"
 
 static DWORD WINAPI EcWorker(LPVOID p) {
@@ -77,9 +78,88 @@ static __attribute__((noinline)) int EcKill(uint64_t a) {  // the game's own dea
     } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
 }
 static __attribute__((noinline)) int EcHp(uint64_t a, int thou) {
-    uint64_t st = 0, max = 0;
+    uint64_t st = 0, max = 0, back = 0;
     if (!g_hpSetOk || !Rd64(a + 0x3A0, &st) || !st || !Rd64(st + 0x50, &max) || !max) return 0;
-    __try { ((void (*)(uint64_t, uint64_t))GrFn(0x66C188))(st + 0x38, BsHpFromThou(max, thou)); return 1; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+    const uint64_t target = BsHpFromThou(max, thou);
+    if (!target) return 0;
+    __try { ((void (*)(uint64_t, uint64_t))GrFn(0x66C188))(st + 0x38, target); back = *(volatile uint64_t*)(st + 0x58); }
+    __except (EXCEPTION_EXECUTE_HANDLER) { back = ~0ull; }
+    if (back != target) {
+        __try { *(volatile uint64_t*)(st + 0x58) = target; back = *(volatile uint64_t*)(st + 0x58); }
+        __except (EXCEPTION_EXECUTE_HANDLER) { back = ~0ull; }
+    }
+    return back == target;
+}
+static __attribute__((noinline)) int EcKiRead(uint64_t a, float* cur, float* max, float* redDmg) {
+    uint64_t st = 0;
+    *cur = *max = *redDmg = 0.0f;
+    if (!Rd64(a + 0x3A0, &st) || !st) return 0;
+    __try { *cur = *(volatile float*)(st + 0xAC); *max = *(volatile float*)(st + 0xB0); *redDmg = *(volatile float*)(st + 0x120); return 1; }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+}
+static __attribute__((noinline)) int EcYawDeg(uint64_t a, float* yawDeg) {
+    float sx = 0.0f, cz = 0.0f;
+    *yawDeg = 0.0f;
+    __try { sx = *(volatile float*)(a + 0x140); cz = *(volatile float*)(a + 0x148); } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+    if (sx * sx + cz * cz < 1e-6f) return 0;
+    *yawDeg = atan2f(sx, cz) * 57.2957795f;
+    return 1;
+}
+static float EcAngToPlayer(float bossYawDeg, const float bp[3], const float me[4]) {
+    const float dx = me[0] - bp[0], dz = me[2] - bp[2];
+    if (dx * dx + dz * dz < 1.0f) return 0.0f;
+    float a = atan2f(dx, dz) * 57.2957795f - bossYawDeg;
+    while (a > 180.0f) a -= 360.0f;
+    while (a <= -180.0f) a += 360.0f;
+    return a;
+}
+static __attribute__((noinline)) int EcState23(uint64_t a) {
+    uint64_t ai = 0;
+    if (!Grva(0x4893B8) || !Rd64(a + 0x3B0, &ai) || !ai) return 0;
+    __try { return ((uint8_t (*)(uint64_t, uint32_t))GrFn(0x4893B8))(ai, 0x23) ? 1 : 0; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+}
+static __attribute__((noinline)) int EcDarkRealm(uint64_t a) {
+    if (Grva(0x9BB014)) { __try { if (((uint8_t (*)(uint64_t))GrFn(0x9BB014))(a)) return 1; } __except (EXCEPTION_EXECUTE_HANDLER) {} }
+    uint64_t mgr = 0;
+    if (GrRd64(Grva(0x45BC1A8), &mgr) && mgr) { __try { return *(volatile uint8_t*)mgr != 0; } __except (EXCEPTION_EXECUTE_HANDLER) {} }
+    return 0;
+}
+static __attribute__((noinline)) int EcSetKi(uint64_t a, int pct) {
+    uint64_t st = 0; float max = 0.0f, loss = 0.0f; int dead = 0, broken = 0;
+    if (!Grva(0x2F88D0) || !Rd64(a + 0x3A0, &st) || !st) return 0;
+    __try {
+        dead = *(volatile int32_t*)(st + 0x48) == 1;
+        max = *(volatile float*)(st + 0xB0); loss = *(volatile float*)(st + 0x120);
+        if (Grva(0x844FE4)) broken = ((uint8_t (*)(uint64_t))GrFn(0x844FE4))(st + 0x98) != 0;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+    if (dead || !(max > 0.0f) || broken || EcState23(a)) return 0;
+    if (pct < 0) pct = 0;
+    if (pct > 100) pct = 100;
+    float target = max * (float)pct / 100.0f;
+    if (target < 0.5f) target = 0.5f;  // 0% -> 0.5 Ki (1 hit from clean native Ki break, per boss_vitals.h)
+    __try {
+        if (loss > 0.0f && loss <= max && target > max - loss + 0.25f) *(volatile float*)(st + 0x120) = 0.0f;
+        ((void (*)(uint64_t, float))GrFn(0x2F88D0))(st + 0x98, target);
+        return 1;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+}
+static __attribute__((noinline)) int EcSetMaxKi(uint64_t a, int pct) {
+    uint64_t st = 0; float max = 0.0f; int dead = 0, broken = 0;
+    if (!Grva(0x2F88D0) || !Rd64(a + 0x3A0, &st) || !st) return 0;
+    __try {
+        dead = *(volatile int32_t*)(st + 0x48) == 1;
+        max = *(volatile float*)(st + 0xB0);
+        if (Grva(0x844FE4)) broken = ((uint8_t (*)(uint64_t))GrFn(0x844FE4))(st + 0x98) != 0;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+    if (dead || !(max > 0.0f) || broken || EcState23(a)) return 0;
+    if (pct < 1) pct = 1;
+    if (pct > 100) pct = 100;
+    const float loss = max * (float)(100 - pct) / 100.0f;
+    __try {
+        *(volatile float*)(st + 0x120) = loss;
+        ((void (*)(uint64_t, float))GrFn(0x2F88D0))(st + 0x98, 0.5f);
+        return 1;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
 }
 static void EcStatus(void) {
     N3WaveInfo w; w.size = sizeof w; WvInfo(&w);
@@ -99,29 +179,85 @@ static void EcDo(const char* line, uint64_t now) {
     else if (op == EC_STATUS) EcStatus();
     else if (op == EC_WAVE) WvRepeat(c.n, c.gap);
     else if (op == EC_ENEMY) { g_ecRooms.c = c; g_ecRooms.room = 0; g_ecRooms.run = 1; g_ecRooms.next = now; }
-    else if (op == EC_STOP) { g_ecRooms.run = 0; Log("BOSSES TEST stop: %d enemies taken out", EnGroupOut(EC_TAG, 0, now)); }
-    else if (op == EC_KILL || op == EC_HP) {
-        for (int i = 0; i < EN_MAX; ++i) { const EnSlot* s = &g_en.s[i]; if (s->id && s->state == N3_BS_ALIVE && !strcmp(s->tag, EC_TAG) && ActorByHandle(s->handle) == s->actor) n += op == EC_KILL ? EcKill(s->actor) : EcHp(s->actor, c.n); }
-        Log("BOSSES TEST %s: %d enemies", op == EC_KILL ? "kill" : "hp", n);
+    else if (op == EC_HEAL) {
+        const uint64_t pc = PlayerChar();
+        const int ok = pc ? EcHp(pc, 1000) : 0;
+        Log("BOSSES TEST heal: player HP %s", ok ? "refilled" : "FAILED");
+    } else if (op == EC_INVULN) {
+        g_ecInvuln = c.n;
+        Log("BOSSES TEST invuln: %s", g_ecInvuln ? "ON (player HP refilled every tick)" : "OFF");
+    } else if (op == EC_BOSS) {
+        g_ecLines = 0;
+        BsSlot* s = BsAlloc(&g_bs, N3_BK_SPAWNED, EC_TAG);
+        if (s) {
+            s->chr = c.chr[0]; s->mission = 0; s->flags = N3_SP_BY_CHR | N3_SP_BAR;
+            s->dist = c.dist; s->t0 = now;
+            BsFwInstall();
+            Log("BOSSES TEST boss queued: slot %d, chr %u dist=%.0f (with Boss HP bar)", s->id, s->chr, s->dist);
+        } else Log("BOSSES TEST boss REFUSED: no free boss slots");
+    } else if (op == EC_STOP) {
+        g_ecRooms.run = 0; g_ecLines = 0;
+        int nb = 0;
+        for (int i = 0; i < BS_MAX; ++i) {
+            BsSlot* s = &g_bs.s[i];
+            if (s->id && s->kind == N3_BK_SPAWNED && !strcmp(s->tag, EC_TAG) && BsLive(s)) { s->despawn = 1; s->fade = 0; ++nb; }
+        }
+        Log("BOSSES TEST stop: %d enemies, %d bosses taken out", EnGroupOut(EC_TAG, 0, now), nb);
+    } else if (op == EC_KILL || op == EC_HP || op == EC_SETHP || op == EC_SETKI || op == EC_SETMAXKI) {
+        for (int i = 0; i < EN_MAX; ++i) {
+            const EnSlot* s = &g_en.s[i];
+            if (!s->id || s->state != N3_BS_ALIVE || strcmp(s->tag, EC_TAG) || ActorByHandle(s->handle) != s->actor) continue;
+            n += op == EC_KILL ? EcKill(s->actor) : op == EC_SETKI ? EcSetKi(s->actor, c.n) : op == EC_SETMAXKI ? EcSetMaxKi(s->actor, c.n) : EcHp(s->actor, op == EC_SETHP ? c.n * 10 : c.n);
+        }
+        for (int i = 0; i < BS_MAX; ++i) {
+            const BsSlot* s = &g_bs.s[i];
+            if (!s->id || s->kind != N3_BK_SPAWNED || s->state != N3_BS_ALIVE || strcmp(s->tag, EC_TAG) || ActorByHandle(s->handle) != s->actor) continue;
+            n += op == EC_KILL ? EcKill(s->actor) : op == EC_SETKI ? EcSetKi(s->actor, c.n) : op == EC_SETMAXKI ? EcSetMaxKi(s->actor, c.n) : EcHp(s->actor, op == EC_SETHP ? c.n * 10 : c.n);
+        }
+        if (op == EC_SETHP || op == EC_SETKI || op == EC_SETMAXKI) Log("BOSSES TEST %s %d%%: %d enemies/bosses", op == EC_SETHP ? "sethp" : op == EC_SETKI ? "setki" : "setmaxki", c.n, n);
+        else Log("BOSSES TEST %s: %d enemies/bosses", op == EC_KILL ? "kill" : "hp", n);
     }
 }
-static void EcWatch(uint64_t now) {  // while enemies of the test live: each one's moves and, once a second, how it stands
-    static struct { int id; uint32_t act; } k[EN_MAX]; static uint64_t beat, php; static int lines;
-    uint64_t c = 0, m = 0; int dead = 0, n = 0; float me[4]; const int due = now - beat >= 1000;
+static void EcWatch(uint64_t now) {  // while enemies/bosses of the test live: each one's moves and, every 500 ms, combat telemetry
+    static struct { int id; uint32_t act; } k[EN_MAX], kb[BS_MAX]; static uint64_t beat, php;
+    uint64_t c = 0, m = 0; int dead = 0, n = 0; float me[4]; const int due = now - beat >= 500;
     if (!PlayerPos(me)) return;
     for (int i = 0; i < EN_MAX; ++i) {
         const EnSlot* s = &g_en.s[i];
         if (!s->id || s->state != N3_BS_ALIVE || strcmp(s->tag, EC_TAG)) continue;
         ++n;
         const uint32_t act = EcAction(s->actor); const float x = s->at[0] - me[0], z = s->at[2] - me[2]; const int d = (int)sqrtf(x * x + z * z);
-        if (k[i].id != s->id || k[i].act != act) { k[i].id = s->id; k[i].act = act; if (lines < 6000) { ++lines; Log("BOSSES TEST move: enemy %d -> 0x%X at %d cm", s->id, act, d); } }
-        if (due && lines < 6000) { ++lines; Log("BOSSES TEST enemy %d (chr %u): HP %llu / %llu, %d cm from you, went %d cm, AI %d", s->id, s->chr, (unsigned long long)s->hp, (unsigned long long)s->hpMax, d, s->moved, EnActs(s->actor)); }
+        if (k[i].id != s->id || k[i].act != act) { k[i].id = s->id; k[i].act = act; if (g_ecLines < 60000) { ++g_ecLines; Log("BOSSES TEST move: enemy %d -> 0x%X at %d cm", s->id, act, d); } }
+        if (due && g_ecLines < 60000) { ++g_ecLines; Log("BOSSES TEST enemy %d (chr %u): HP %llu / %llu, %d cm from you, went %d cm, AI %d", s->id, s->chr, (unsigned long long)s->hp, (unsigned long long)s->hpMax, d, s->moved, EnActs(s->actor)); }
+    }
+    for (int i = 0; i < BS_MAX; ++i) {
+        const BsSlot* s = &g_bs.s[i];
+        if (!s->id || s->kind != N3_BK_SPAWNED || s->state != N3_BS_ALIVE || !s->actor || strcmp(s->tag, EC_TAG)) continue;
+        ++n;
+        float bp[3] = {me[0], me[1], me[2]}; EnAt(s->actor, bp);
+        const uint32_t act = EcAction(s->actor); const float x = bp[0] - me[0], z = bp[2] - me[2]; const int d = (int)sqrtf(x * x + z * z);
+        if (kb[i].id != s->id || kb[i].act != act) { kb[i].id = s->id; kb[i].act = act; if (g_ecLines < 60000) { ++g_ecLines; Log("BOSSES TEST move: boss %d -> 0x%X at %d cm", s->id, act, d); } }
+        if (due && g_ecLines < 60000) {
+            float kc = 0.0f, km = 0.0f, kloss = 0.0f, yaw = 0.0f;
+            EcKiRead(s->actor, &kc, &km, &kloss);
+            float kmax = km - kloss;
+            if (kmax < 0.0f || !(kmax == kmax)) kmax = 0.0f;
+            EcYawDeg(s->actor, &yaw);
+            const float ang = EcAngToPlayer(yaw, bp, me);
+            ++g_ecLines;
+            Log("BOSSES TEST boss %d (chr %u): HP %llu / %llu, %d cm from you, AI %d, bar %d, ki %.1f/%.1f maxki %.1f reddmg %.1f, yaw %.1f ang %.1f, row 0x%X, state23 %d, dr %d",
+                s->id, s->chr, (unsigned long long)s->hp, (unsigned long long)s->hpMax, d,
+                EnActs(s->actor), g_bar.shown && g_bar.slot == s->id ? 1 : 0,
+                kc, km, kmax, kloss, yaw, ang, act, EcState23(s->actor), EcDarkRealm(s->actor));
+        }
     }
     if (due) beat = now;
-    if (!n) { php = 0; return; }
-    ActorDeadNow(PlayerChar(), &dead, &c, &m);
-    if (php && c < php) Log("BOSSES TEST you were hit: HP %llu -> %llu of %llu", (unsigned long long)php, (unsigned long long)c, (unsigned long long)m);
-    php = c;
+    const uint64_t pc = PlayerChar();
+    if (!pc) { php = 0; return; }
+    ActorDeadNow(pc, &dead, &c, &m);
+    if (n && php && c < php) Log("BOSSES TEST you were hit: HP %llu -> %llu of %llu", (unsigned long long)php, (unsigned long long)c, (unsigned long long)m);
+    if (g_ecInvuln && !dead && m && c < m && EcHp(pc, 1000)) c = m;
+    php = n ? c : 0;
 }
 static void EcTick(uint64_t now, int loading) {
     if (!g_ecOn) return;

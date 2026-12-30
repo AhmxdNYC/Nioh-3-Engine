@@ -56,8 +56,8 @@ int main() {
     g_tool.hdr.size = sizeof g_tool; g_tool.hdr.version = N3_BOSSES_VERSION; g_tool.fav_has = FavHasFn; g_tool.fav_set = FavSetFn;
     g_favs = {"12", "D7F16", "E-12"};  // a row's id that looks like an enemy's number is not that enemy
     // nothing is read before the page is opened, one read per opening, none while it is shown
-    CHECK(Text(kItEnemyOpen) == "  Add an enemy   A: open" && g_opens == 0 && g_calls == 0);
-    { uint32_t c = 0; g_noSummon = "not on this game version"; CHECK(Text(kItEnemyOpen, &c) == "  Add an enemy   (not on this game version)   A: open" && c == cDim); g_noSummon = nullptr; }
+    CHECK(Text(kItEnemyOpen) == "  Add an enemy   >" && g_opens == 0 && g_calls == 0);
+    { uint32_t c = 0; g_noSummon = "not on this game version"; CHECK(Text(kItEnemyOpen, &c) == "  Add an enemy   (not on this game version)   >" && c == cDim); g_noSummon = nullptr; }
     EnemyChange(kItEnemyOpen, 1); CHECK(g_opens == 0 && g_page == 0);
     CHECK(!EnemyChange(kItEnemyOpen, 0) && g_page == uEnemies && g_opens == 1);
     CHECK((Chrs() == V{12, 16, 15, 17, 10, 13, 11, 14}));  // favorite first, then A-Z, equal names by id
@@ -74,13 +74,13 @@ int main() {
     CHECK(Text(kItEnemy + 6, &c) == "  7 Blades   did not work" && c == cOrange); CHECK(Text(kItEnemy + 4, &c) == "  Zombie   cannot be added" && c == cDim);
     CHECK(Text(kItEnemy + 900) == "  -" && Text(5) == "?");
     // filters
-    CHECK(Text(kItEnemyShow) == "  List: All (8)   A / Left / Right");
-    EnemyChange(kItEnemyShow, 1); CHECK((Chrs() == V{12}) && Text(kItEnemyShow) == "  List: Favorites (1)   A / Left / Right");
+    CHECK(Text(kItEnemyShow) == "  List: < All (8) >");
+    EnemyChange(kItEnemyShow, 1); CHECK((Chrs() == V{12}) && Text(kItEnemyShow) == "  List: < Favorites (1) >");
     EnemyChange(kItEnemyShow, 0); CHECK((Chrs() == V{17, 11}));
     EnemyChange(kItEnemyShow, 1); CHECK((Chrs() == V{12, 16, 15, 10, 13, 14}));
     EnemyChange(kItEnemyShow, 1); CHECK(Chrs().size() == 8); EnemyChange(kItEnemyShow, -1); EnemyChange(kItEnemyShow, -1); CHECK((Chrs() == V{17, 11}));
     CHECK(trp::EnemyLetters(g_enUi.all, trp::EN_SHOW_ALL) == "#BEGYZ" && trp::EnemyLetters(g_enUi.all, trp::EN_SHOW_BOSS) == "EY");
-    EnemyChange(kItEnemyLetter, 1); CHECK((Chrs() == V{17}) && Text(kItEnemyLetter) == "  First letter: E   A / Left / Right");
+    EnemyChange(kItEnemyLetter, 1); CHECK((Chrs() == V{17}) && Text(kItEnemyLetter) == "  First letter: < E >");
     EnemyChange(kItEnemyLetter, 1); CHECK((Chrs() == V{11})); EnemyChange(kItEnemyLetter, 1); CHECK(!g_enUi.letter && Chrs().size() == 2);
     EnemyChange(kItEnemyLetter, -1); CHECK(g_enUi.letter == 'Y'); EnemyChange(kItEnemyShow, 1); CHECK(!g_enUi.letter && Chrs().size() == 6);  // no Y here: all letters
     EnemyChange(kItEnemyShow, 1);
@@ -108,7 +108,7 @@ int main() {
     // a long list: 20 a page, never more than the page kit's 28 rows with Back, and every enemy is on exactly one page
     g_fake.clear(); for (unsigned i = 0; i < 1022; ++i) { char b[32]; snprintf(b, sizeof b, "Oni %04u", i); g_fake.push_back({1000 + i, 0, b}); }
     EnemyChange(kItEnemyOpen, 0); std::set<unsigned> seen; size_t most = 0;
-    Items(); CHECK(Text(kItEnemyPage) == "  Page: 1 of 52   A / Left / Right");
+    Items(); CHECK(Text(kItEnemyPage) == "  Page: < 1 of 52 >");
     for (int p = 0; p < 52; ++p) { most = most < Items().size() ? Items().size() : most; for (unsigned x : Chrs()) CHECK(seen.insert(x).second); EnemyChange(kItEnemyPage, 1); }
     CHECK(seen.size() == 1022 && most == 23 && g_enUi.page == 0); EnemyChange(kItEnemyPage, -1); CHECK(g_enUi.page == 51 && Chrs().size() == 2);
     EnemyFav(kItEnemy + 1021, 1); CHECK(g_enUi.page == 0 && Chrs()[0] == 2021);  // the page follows the enemy to the top

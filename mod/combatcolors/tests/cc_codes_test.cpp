@@ -39,28 +39,28 @@ static void Page() {
     snprintf(g_cc_ini, sizeof g_cc_ini, "%s\\Nioh3CombatColors.ini", dir); CcsPath(file, sizeof file); CHECK(strstr(file, "Nioh3CombatColors_looks.txt"));
     n3pk_init(K, &kCcsDef); K->open = 1; K->depth = 1; K->page[0] = CCSP_ROOT;
     // no ini yet, a file with a line of a newer version
-    CHECK(CcsPut(file, (Code(Sample()) + "\r\nN3CC9-00 newer\n; note\nrubbish\n").c_str())); CHECK(Shows("Still loading.")); Do(CCSI_KEEP); CHECK(strstr(K->toast, "Still loading"));
+    CHECK(CcsPut(file, (Code(Sample()) + "\r\nN3CC9-00 newer\n; note\nrubbish\n").c_str())); CHECK(Shows("Loading saved looks...")); Do(CCSI_KEEP); CHECK(strstr(K->toast, "Still loading"));
     CcsLoadThread(0); CHECK(g_ccs_n == 1 && !strcmp(g_ccs[0].name, "Red and gold") && Shows("Red and gold") && strstr(g_ccs_rest, "N3CC9-00 newer\nrubbish\n"));
     CcsLook now; CcsRead(g_cc_ini, &now); CcsLook plain; CcsPlain(&plain); CHECK(!CcsDiff(&now, &plain));
     // used: nothing to lose yet; other keys and the switch of the combo stay, the row for all is off
     WritePrivateProfileStringA("All", "Preset", "4", g_cc_ini); WritePrivateProfileStringA("StyleGlow", "Rainbow", "1", g_cc_ini); WritePrivateProfileStringA("KiColor", "Log", "1", g_cc_ini);
-    Do(CCSI_LOOK); CHECK(n3pk_page(K) == CCSP_ONE && Shows("Ki Pulse lasts\t100 % > 150 %") && Shows("Arts colour\tOff (game's own) > Red") && Shows("> Own 30 / 90 / 100") && Shows("Edge light on\tOff > You and your weapon"));
+    Do(CCSI_LOOK); CHECK(n3pk_page(K) == CCSP_ONE && Shows("Ki Pulse Duration\t100% > 150%") && Shows("Arts Color\tOff (game's own) > Red") && Shows("> Custom 30 / 90 / 100") && Shows("Rim Light Target\tOff > You and your weapon"));
     Do(CCSI_USE); Settle(); CHECK(g_ccs_n == 1 && Ini("KiColor", "Preset") == 1 && Ini("MartialArts", "Hue") == 30 && Ini("KiPulse", "Lasts") == 150 && Ini("StyleGlow", "Rainbow") == 1 && Ini("KiColor", "Log") == 1 && Ini("All", "Preset") == 0 && Ini("KiColor", "Size") == -7);
-    CcsRead(g_cc_ini, &now); const CcsLook s = Sample(); CHECK(!CcsDiff(&now, &s)); CHECK(Shows("Nothing: it is the look you have now.")); Do(CCSI_USE); CHECK(strstr(K->toast, "already"));
+    CcsRead(g_cc_ini, &now); const CcsLook s = Sample(); CHECK(!CcsDiff(&now, &s)); CHECK(Shows("No changes: this matches your current look.")); Do(CCSI_USE); CHECK(strstr(K->toast, "already"));
     // the look is changed by hand and not saved: using another one keeps it
     WritePrivateProfileStringA("Shockwave", "Preset", "6", g_cc_ini); WritePrivateProfileStringA("KiPulse", "Preset", "5000", g_cc_ini); WritePrivateProfileStringA("KiPulse", "Lasts", "9999", g_cc_ini);
-    Do(CCSI_USE); Settle(); CHECK(g_ccs_n == 2 && !strcmp(g_ccs[1].name, "My look") && g_ccs[1].v[At("Shockwave", "Preset")] == 6 && g_ccs[1].v[At("KiPulse", "Preset")] == 0 && g_ccs[1].v[At("KiPulse", "Lasts")] == 300 && strstr(K->toast, "is saved as My look") && Ini("Shockwave", "Preset") == 0);
+    Do(CCSI_USE); Settle(); CHECK(g_ccs_n == 2 && !strcmp(g_ccs[1].name, "My look") && g_ccs[1].v[At("Shockwave", "Preset")] == 6 && g_ccs[1].v[At("KiPulse", "Preset")] == 0 && g_ccs[1].v[At("KiPulse", "Lasts")] == 300 && strstr(K->toast, "saved as My look") && Ini("Shockwave", "Preset") == 0);
     // copied, of another kind, pasted, cancelled, saved, saved and used
     Do(CCSI_COPY); CHECK(strstr(K->toast, "Code copied, ") && !wcsncmp(fakeclip::g_clip, L"N3CC1-", 6)); n3pk_pop(K); const std::wstring c = fakeclip::g_clip;
     const N3CodeKind br = {(uint32_t)sizeof br, 1, "BR", "Boss Rush", "Bosses > Boss Rush", NULL, NULL}; codesvc::Add(&br);
     fakeclip::Set(L"N3BR1-00ab"); Do(CCSI_PASTE); CHECK(n3pk_page(K) == CCSP_ROOT && !strcmp(K->toast, "This is a Boss Rush code. Paste it under Bosses > Boss Rush."));
-    fakeclip::Set(c.c_str()); Do(CCSI_PASTE); CHECK(n3pk_page(K) == CCSP_NEW && Shows("Pasted: Red and gold") && Shows("with a number")); Do(CCSI_CANCEL); CHECK(g_ccs_n == 2 && n3pk_page(K) == CCSP_ROOT);
+    fakeclip::Set(c.c_str()); Do(CCSI_PASTE); CHECK(n3pk_page(K) == CCSP_NEW && Shows("Pasted Look: Red and gold") && Shows("numbered copy")); Do(CCSI_CANCEL); CHECK(g_ccs_n == 2 && n3pk_page(K) == CCSP_ROOT);
     Do(CCSI_PASTE); Do(CCSI_SAVE); CHECK(g_ccs_n == 3 && !strcmp(g_ccs[2].name, "Red and gold (2)"));
     { CcsLook q = Sample(); strcpy(q.name, "Blue"); q.v[At("KiColor", "Preset")] = 6; char say[99]; CHECK(codesvc::kCodes.copy(g_ccs_codes.kind, CcsWalk, &q, say, sizeof say)); }
-    Do(CCSI_PASTE); CHECK(Shows("Arts colour\tRed > Blue")); Do(CCSI_SAVEUSE); Settle(); CHECK(g_ccs_n == 4 && n3pk_page(K) == CCSP_ROOT && Ini("KiColor", "Preset") == 6 && !strcmp(K->toast, "Your look: Blue."));
+    Do(CCSI_PASTE); CHECK(Shows("Arts Color\tRed > Blue")); Do(CCSI_SAVEUSE); Settle(); CHECK(g_ccs_n == 4 && n3pk_page(K) == CCSP_ROOT && Ini("KiColor", "Preset") == 6 && !strcmp(K->toast, "Applied Blue."));
     Do(CCSI_COPYNOW); CHECK(strstr(K->toast, "Code copied")); Do(CCSI_KEEP); CHECK(g_ccs_n == 5 && !strcmp(g_ccs[4].name, "My look (2)"));
     // renamed, deleted, read again
-    Do(CCSI_LOOK + 1); Do(CCSI_RENAME); Do(CCSI_LETTER, N3PG_RIGHT); Do(CCSI_LETTER); Do(CCSI_NAMED); CHECK(!strcmp(g_ccs[1].name, "My lookb") && n3pk_page(K) == CCSP_ONE); Do(CCSI_DELETE); CHECK(g_ccs_n == 5 && Shows("A: yes")); Do(CCSI_DELETE); CHECK(g_ccs_n == 4 && n3pk_page(K) == CCSP_ROOT); Settle();
+    Do(CCSI_LOOK + 1); Do(CCSI_RENAME); Do(CCSI_LETTER, N3PG_RIGHT); Do(CCSI_LETTER); Do(CCSI_NAMED); CHECK(!strcmp(g_ccs[1].name, "My lookb") && n3pk_page(K) == CCSP_ONE); Do(CCSI_DELETE); CHECK(g_ccs_n == 5 && Shows("Confirm Delete?")); Do(CCSI_DELETE); CHECK(g_ccs_n == 4 && n3pk_page(K) == CCSP_ROOT); Settle();
     const CcsLook two = g_ccs[2]; memset(g_ccs, 0, sizeof g_ccs); g_ccs_n = 0; memset(g_ccs_rest, 0, sizeof g_ccs_rest); CcsLoadThread(0); CHECK(g_ccs_n == 4 && !strcmp(g_ccs[2].name, "Blue") && !CcsDiff(&g_ccs[2], &two) && !strcmp(g_ccs_rest, "N3CC9-00 newer\nrubbish\n"));
     for (int i = g_ccs_n; i < CCS_LOOKS; ++i) Do(CCSI_KEEP);
     CHECK(g_ccs_n == CCS_LOOKS); Do(CCSI_KEEP); CHECK(g_ccs_n == CCS_LOOKS && strstr(K->toast, "Delete one first")); Do(CCSI_PASTE); Do(CCSI_SAVEUSE); CHECK(g_ccs_n == CCS_LOOKS && strstr(K->toast, "Delete one first")); Settle();

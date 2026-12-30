@@ -182,7 +182,17 @@ int main(void) {
         static const char* const no[] = {"enemy", "enemy x3", "enemy 5x0", "enemy 5x17", "enemy 5x9 6x9", "enemy 5 way=up", "enemy 5 dist=10", "enemy 5 rooms=0", "enemy 1 2 3 4 5", "wave", "wave 0", "wave x", "hp 0", "hp 1001", "boo"};
         for (int i = 0; i < (int)(sizeof no / sizeof *no); ++i) if (EcParse(no[i], &c) != EC_BAD) { ++bad; printf("FAIL taken: %s\n", no[i]); }
         CHECK(EcParse("wave 3 8000", &c) == EC_WAVE && c.n == 3 && c.gap == 8000 && EcParse("wave off", &c) == EC_WAVE && c.n == 0 && EcParse("hp 10", &c) == EC_HP && c.n == 10);
-        CHECK(EcParse("", &c) == EC_NONE && EcParse("  # note", &c) == EC_NONE && EcParse("owners", &c) == EC_OWNERS && EcParse("status", &c) == EC_STATUS && EcParse("stop", &c) == EC_STOP && EcParse("kill", &c) == EC_KILL);
+        CHECK(EcParse("", &c) == EC_NONE && EcParse("  # note", &c) == EC_NONE && EcParse("owners", &c) == EC_OWNERS && EcParse("status", &c) == EC_STATUS && EcParse("stop", &c) == EC_STOP && EcParse("kill", &c) == EC_KILL && EcParse("heal", &c) == EC_HEAL);
+        CHECK(EcParse("boss 115625 dist=150", &c) == EC_BOSS && c.chr[0] == 115625 && c.dist == 150.0f && EcParse("boss 115625", &c) == EC_BOSS && c.dist == 600.0f);
+        CHECK(EcParse("boss", &c) == EC_BAD && EcParse("boss 0", &c) == EC_BAD && EcParse("boss 115625 dist=50", &c) == EC_BAD);
+        CHECK(EcParse("sethp 55", &c) == EC_SETHP && c.n == 55 && EcParse("sethp 0", &c) == EC_SETHP && c.n == 1 && EcParse("sethp 150", &c) == EC_SETHP && c.n == 100);
+        CHECK(EcParse("sethp", &c) == EC_BAD && EcParse("sethp abc", &c) == EC_BAD);
+        CHECK(EcParse("setki 0", &c) == EC_SETKI && c.n == 0 && EcParse("setki 40", &c) == EC_SETKI && c.n == 40 && EcParse("setki -5", &c) == EC_SETKI && c.n == 0 && EcParse("setki 200", &c) == EC_SETKI && c.n == 100);
+        CHECK(EcParse("setki", &c) == EC_BAD && EcParse("setki xyz", &c) == EC_BAD);
+        CHECK(EcParse("setmaxki 5", &c) == EC_SETMAXKI && c.n == 5 && EcParse("setmaxki 0", &c) == EC_SETMAXKI && c.n == 1 && EcParse("setmaxki 200", &c) == EC_SETMAXKI && c.n == 100);
+        CHECK(EcParse("setmaxki", &c) == EC_BAD && EcParse("setmaxki xyz", &c) == EC_BAD);
+        CHECK(EcParse("invuln 1", &c) == EC_INVULN && c.n == 1 && EcParse("invuln 0", &c) == EC_INVULN && c.n == 0);
+        CHECK(EcParse("invuln", &c) == EC_BAD && EcParse("invuln 2", &c) == EC_BAD && EcParse("invuln -1", &c) == EC_BAD && EcParse("invuln on", &c) == EC_BAD);
     }
     {   // "it knows you": only with the flag, alive, near, not longer than 10 s
         EnSlot s; memset(&s, 0, sizeof s); s.state = N3_BS_ALIVE; s.tAlive = 1000;

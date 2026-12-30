@@ -23,25 +23,25 @@ bool DojoChange(int item, int dir) {
 }
 bool DojoRowText(int item, bool sel, const char* mk, char* buf, size_t n, uint32_t* color) {
     const bool on = TrPagesDojoGet(DJ_ON) > 0;
-    if (item == kItDojoOpen) { snprintf(buf, n, "%s Dojo practice (%s)   A: open", mk, !on ? "OFF" : DojoHeld() ? DojoHeld() : "ON"); *color = sel ? cWhite : on && !DojoHeld() ? cGreen : cGray; return true; }
+    if (item == kItDojoOpen) { snprintf(buf, n, "%s Dojo practice (%s)   >", mk, !on ? "OFF" : DojoHeld() ? DojoHeld() : "ON"); *color = sel ? cWhite : on && !DojoHeld() ? cGreen : cGray; return true; }
     if (!IsDojoRow(item)) return false;
     static const char* const label[DJ_N] = {"Dojo practice:", "Enemy health:", "Enemy start health:", "Enemies don't die:"};
     const int what = item - kItDojo, v = TrPagesDojoGet(what);
-    if (what == DJ_N) snprintf(buf, n, "%s Refill all enemies now   press A", mk);
-    else if (what == DJ_HP || what == DJ_START) snprintf(buf, n, "%s %-22s %4d %%   A / Left / Right", mk, label[what], v);
+    if (what == DJ_N) snprintf(buf, n, "%s Refill all enemies now", mk);
+    else if (what == DJ_HP || what == DJ_START) snprintf(buf, n, "%s %-22s < %d %% >", mk, label[what], v);
     else if (what == DJ_ON && DojoHeld()) snprintf(buf, n, "%s %-22s ON (%s)", mk, label[what], DojoHeld());
-    else snprintf(buf, n, "%s %-22s %s   A / Left / Right", mk, label[what], v ? "ON" : "OFF");
+    else snprintf(buf, n, "%s %-22s %s", mk, label[what], v ? "ON" : "OFF");
     *color = sel ? cWhite : what != DJ_ON && !on ? cDim : cGray;
     return true;
 }
 const char* DojoFooter(int item) {
-    if (item == kItDojoOpen) return "Health of every enemy in the game's Dojo missions and in Training Practice.";
+    if (item == kItDojoOpen) return "Customize enemy health and survival in Dojo missions and Training Practice.";
     switch (IsDojoRow(item) ? item - kItDojo : -1) {
-    case DJ_ON: return "ON: the settings below apply to every enemy, with or without a health bar, in the Dojo missions and in Training Practice. Not online or in co-op. Saved.";
-    case DJ_HP: return "How much enemies can take: 200% = your hits cost them half. The damage number on screen stays the game's. Also counts for allies. Saved.";
-    case DJ_START: return "Lowers each enemy once: new ones, and those already here when you turn the page ON. A boss's own Health and Ki page wins. Saved.";
-    case DJ_NODIE: return "Hits never kill. Enemies refill to their start health when you stop hitting. Off in lessons (Novice Dojos). Poison and burn can still kill. Saved.";
-    case DJ_N: return "Fill the health of every living enemy now.";
+    case DJ_ON: return "Applies the Dojo health settings below to every enemy in Dojo missions and Training Practice (offline only). Saved.";
+    case DJ_HP: return "Scales how much damage enemies can take (200% = half damage taken). Damage numbers stay unchanged. Saved.";
+    case DJ_START: return "Sets starting health percentage for enemies in Dojo and Training. Boss-specific vitals take priority. Saved.";
+    case DJ_NODIE: return "Prevents hits from killing enemies and refills them after combos (disabled in Novice Dojo lessons). Saved.";
+    case DJ_N: return "Restores full health to every living enemy immediately.";
     default: return nullptr;
     }
 }

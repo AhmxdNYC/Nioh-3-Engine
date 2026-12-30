@@ -350,6 +350,7 @@ void InstallInputHooks() {
     g_padHooked = InstallPadHook();
     g_keyHooked = InstallKeyHook();
     InstallMessageHook();
+    InstallMouseHooks();
     StartInjectWatch();  // #159254
     LoadOwnXInput();
     if (!ControllerFeaturesOn()) MLOG("controller: features OFF ([General] ControllerFeatures = 0) - pad not hooked or read; the menu is keyboard only");
@@ -541,6 +542,9 @@ bool SwallowMessage(const tagMSG* m) {
     if (g_open && rbox::g_on && look::Showing() && g_mouseCursorInPanel && msg >= WM_LBUTTONDOWN && msg <= WM_RBUTTONDBLCLK) return true;  // its buttons take clicks
     if (g_open && rbox::g_on && !g_coverToken.load() && !(g_cfg.vk && (UINT)m->wParam == g_cfg.vk && msg != WM_CHAR))
         return rbox::OnMessage(m);  // #64882: typed text for the Report box (WM_CHAR included); the game sees no key
+    if (g_open && !rbox::g_on && !g_coverToken.load() && look::Active() && !(g_cfg.vk && (UINT)m->wParam == g_cfg.vk && msg != WM_CHAR)) {
+        if (look::OnKeyMessage(m)) return true;
+    }
     if (g_open && !g_coverToken.load() && !rbox::g_on) {
         if (msg == WM_MOUSEWHEEL) {
             const short delta = GET_WHEEL_DELTA_WPARAM(m->wParam);

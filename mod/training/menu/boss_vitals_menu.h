@@ -31,7 +31,7 @@ bool BvChange(int item, int dir) {
     if (!IsBvPageItem(item) || item == kItBvStatus) return IsBvPageItem(item);
     const int s = g_bvSlot;
     const BvView v = BvRead(s);
-    if (v.live < 0) { snprintf(g_msg, sizeof g_msg, "Needs a Nioh3Training.asi with the boss health / Ki controls."); return true; }
+    if (v.live < 0) { snprintf(g_msg, sizeof g_msg, "Requires a newer Training mod with boss health and Ki controls."); return true; }
     const char slotCh = (char)('A' + s);
     if (item == kItBvInfHp || item == kItBvInfKi) {
         const int hp = item == kItBvInfHp, cur = v.cfg[hp ? 0 : 1];
@@ -90,7 +90,7 @@ bool BvRowText(int item, bool sel, const char* mk, char* buf, size_t n, uint32_t
         const uint32_t chr = SlotChr(s);
         char st[48] = "";
         if (v.live > 0 && (v.cfg[0] || v.cfg[1])) snprintf(st, sizeof st, "   (%s%s%s)", v.cfg[0] ? "infinite health" : "", v.cfg[0] && v.cfg[1] ? ", " : "", v.cfg[1] ? "infinite Ki" : "");
-        snprintf(buf, n, "%s Health and Ki%s   A: open", mk, st);
+        snprintf(buf, n, "%s Health and Ki%s   >", mk, st);
         *color = sel ? cWhite : chr ? cGray : cDim;
         return true;
     }
@@ -98,7 +98,7 @@ bool BvRowText(int item, bool sel, const char* mk, char* buf, size_t n, uint32_t
     const BvView v = BvRead(g_bvSlot);
     const bool live = v.live > 0;
     if (item == kItBvStatus) {
-        if (v.live < 0) snprintf(buf, n, "%s Needs a Nioh3Training.asi with the boss health / Ki controls", mk);
+        if (v.live < 0) snprintf(buf, n, "%s Requires a newer Training mod for boss health / Ki controls", mk);
         else if (!live) snprintf(buf, n, "%s Boss %c: empty (no live boss in this slot)", mk, 'A' + g_bvSlot);
         else snprintf(buf, n, "%s HP %llu / %llu (%d %%)   Ki %.0f / %.0f (%d %%)", mk, (unsigned long long)v.hc, (unsigned long long)v.hm, v.hm ? (int)(v.hc * 100 / v.hm) : 0,
                       v.kc, v.km, v.km > 0 ? (int)(v.kc * 100.0f / v.km + 0.5f) : 0);
@@ -107,27 +107,27 @@ bool BvRowText(int item, bool sel, const char* mk, char* buf, size_t n, uint32_t
     }
     if (item == kItBvInfHp || item == kItBvInfKi) {
         const int on = v.cfg[item == kItBvInfHp ? 0 : 1];
-        snprintf(buf, n, "%s %-22s %s   A / Left / Right", mk, item == kItBvInfHp ? "Infinite boss health:" : "Infinite boss Ki:", v.live < 0 ? "?" : on ? "ON" : "OFF");
+        snprintf(buf, n, "%s %-22s %s", mk, item == kItBvInfHp ? "Infinite boss health:" : "Infinite boss Ki:", v.live < 0 ? "?" : on ? "ON" : "OFF");
         *color = sel ? cWhite : v.live < 0 ? cDim : cGray;
         return true;
     }
     if (item == kItBvHpPct || item == kItBvKiPct) {
         const int pct = v.cfg[item == kItBvHpPct ? 2 : 3];
-        snprintf(buf, n, "%s %-22s %3d %%   Left / Right set, A re-apply", mk, item == kItBvHpPct ? "Set boss HP:" : "Set boss Ki:", pct);
+        snprintf(buf, n, "%s %-22s < %3d %% >", mk, item == kItBvHpPct ? "Set boss HP:" : "Set boss Ki:", pct);
         *color = sel ? cWhite : !live ? cDim : cYellow;
         return true;
     }
-    snprintf(buf, n, "%s Refill boss (full HP and Ki)   press A", mk);
+    snprintf(buf, n, "%s Refill boss (full HP and Ki)", mk);
     *color = sel ? cWhite : live ? cGreen : cDim;
     return true;
 }
 const char* BvFooter(int item) {
-    if (IsBvOpenItem(item)) return "This boss only: set or refill HP/Ki, or keep them filled. Infinite health is kept for the next bosses.";
-    if (item == kItBvStatus) return "Current HP and Ki for this boss. Read only.";
-    if (item == kItBvInfHp) return "Hits lower this boss HP so you see your damage, but it never dies. After you stop hitting it refills to the Set boss HP level. OFF allows normal damage. Your choice is kept for the next bosses.";
-    if (item == kItBvInfKi) return "Hits lower this boss Ki. After you stop hitting it refills to the Set boss Ki level; hits smaller than that level do not break it. Existing Ki breaks finish first. OFF allows normal Ki loss and breaks.";
-    if (item == kItBvHpPct) return "Set this boss HP now: 1-100%. Infinite boss health also uses this as its refill level. A reapplies the value.";
-    if (item == kItBvKiPct) return "Set this boss Ki: 0-100%. Zero leaves it one hit from a break. Waits for an existing break to end. Infinite boss Ki uses this refill level.";
-    if (item == kItBvRefill) return "Refill this boss and set both levels to 100%. An existing Ki break finishes first.";
+    if (IsBvOpenItem(item)) return "Set, refill, or lock HP and Ki for this boss. Infinite health persists across future training bosses.";
+    if (item == kItBvStatus) return "Live HP and Ki readout for this boss (read-only).";
+    if (item == kItBvInfHp) return "Prevents this boss from dying and refills HP to the Set boss HP target after combos. Saved for future bosses.";
+    if (item == kItBvInfKi) return "Refills this boss's Ki to the Set boss Ki target after combos; active Ki breaks still finish normally.";
+    if (item == kItBvHpPct) return "Sets this boss's HP (1-100%) and acts as the refill level for Infinite boss health. Select to re-apply.";
+    if (item == kItBvKiPct) return "Sets this boss's Ki (0-100%; 0% leaves it one hit from Ki break) and acts as the Infinite boss Ki refill level.";
+    if (item == kItBvRefill) return "Restores this boss to 100% HP and Ki after any active Ki break finishes.";
     return nullptr;
 }

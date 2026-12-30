@@ -166,6 +166,7 @@ OWN = {
     "ReShade": ("told by its bytes, loaded by our loader and set up for it", None),
     "OptiScaler": ("told by its bytes, loaded by our loader and set up for it", None),
     "Outfits": ("the heading over the player's skins", {"UninstallPlan.cs", "shrine_tk.py"}),
+    "Audio": ("the heading over the player's loose audio bank mods", {"AudioMods.cs", "ViewModDetails.cs"}),
     "Diagnostics": ("a switch of Mod Forge", {"ViewTools.cs"}),
     "Frames": ("an ending that says a setting is a number", {"Settings.cs"}),
     "Input": ("a part of a window", {"TextCard.axaml"}),

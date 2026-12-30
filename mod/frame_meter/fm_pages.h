@@ -26,22 +26,22 @@ enum {  // row ids (the page's own; never saved)
 
 typedef struct { int id; const char* label; const char* note; } FmpToggle;
 static const FmpToggle kFmpToggles[] = {  // 2.0.27 kPsToggles, same order
-    {PS_PLAYER_METER, "Player frame meter", "Second bar under the boss meter for your own attacks."},
-    {PS_FRAME_IFR, "I-frame lane", "Own I-FR row under the PLAYER row showing only the i-frame cells in gold."},
-    {PS_FRAME_PROW, "Player row", "Draw the PLAYER row. Off keeps the I-FR row."},
-    {PS_NEG_KI_METER, "Negative Ki meter", "Thin bar under a Training boss's Ki bar while its Ki is below 0. Off by default."},
-    {PS_FRAME_LEGEND, "Colour key (legend)", "Show the KEY legend under the meter."},
-    {PS_FRAME_READOUT, "Readout line", "The top readout with the frame counts."},
-    {PS_FRAME_KI, "Ki lane", "Ki pulse / Ki debt lane on the meter."},
-    {PS_KEY_STARTUP, "Key: Startup", "Legend entry for startup frames."},
-    {PS_KEY_ACTIVE, "Key: Active", "Legend entry for active frames."},
-    {PS_KEY_RECOVERY, "Key: Recovery", "Legend entry for recovery frames."},
-    {PS_KEY_UNBLOCK, "Key: Unblockable", "Legend entry for unblockable moves."},
-    {PS_KEY_GRAB, "Key: Grab", "Legend entry for grabs."},
-    {PS_KEY_OTHER, "Key: Other", "Legend entries No hit / Pending / Empty."},
-    {PS_KEY_TIMING, "Key: Timing", "Legend entries Action start / Total frames / Stun."},
-    {PS_KEY_KI, "Key: Ki", "Legend entries Ki Pulse / Ki debt / Perfect."},
-    {PS_KEY_IFR, "Key: I-frames", "The four I-FR legend entries."},
+    {PS_PLAYER_METER, "Player Frame Meter", "Shows a second frame bar below the boss bar to track your own attacks and recovery."},
+    {PS_FRAME_IFR, "Invulnerability Lane", "Shows a dedicated gold row under your player bar marking invulnerability (i-frame) windows."},
+    {PS_FRAME_PROW, "Player Attack Row", "Shows your attack startup, active, and recovery row. Turn off to keep only the invulnerability lane."},
+    {PS_NEG_KI_METER, "Negative Ki Bar", "Shows a thin bar under a boss's Ki bar whenever their Ki drops below zero."},
+    {PS_FRAME_LEGEND, "Color Legend", "Shows the color legend below the frame meter explaining what each bar color means."},
+    {PS_FRAME_READOUT, "Numeric Frame Readout", "Shows the top summary line with exact startup, active, recovery, and total frame counts."},
+    {PS_FRAME_KI, "Ki Pulse Lane", "Shows the Ki Pulse and Ki debt timing lane on the frame meter."},
+    {PS_KEY_STARTUP, "Legend: Startup", "Shows startup frames (wind-up before a hit becomes active) in the color legend."},
+    {PS_KEY_ACTIVE, "Legend: Active", "Shows active frames (when an attack can hit) in the color legend."},
+    {PS_KEY_RECOVERY, "Legend: Recovery", "Shows recovery frames (cooldown before you can act again) in the color legend."},
+    {PS_KEY_UNBLOCK, "Legend: Unblockable", "Shows unblockable attack frames in the color legend."},
+    {PS_KEY_GRAB, "Legend: Grab", "Shows grab attack frames in the color legend."},
+    {PS_KEY_OTHER, "Legend: Other States", "Shows No Hit, Pending, and Empty cell colors in the legend."},
+    {PS_KEY_TIMING, "Legend: Timing Marks", "Shows Action Start, Total Frames, and Stun markers in the legend."},
+    {PS_KEY_KI, "Legend: Ki Pulse", "Shows Ki Pulse, Ki Debt, and Perfect Ki Pulse colors in the legend."},
+    {PS_KEY_IFR, "Legend: Invulnerability", "Shows the invulnerability (i-frame) color entries in the legend."},
 };
 #define FMP_TOGGLES ((int)(sizeof kFmpToggles / sizeof kFmpToggles[0]))
 #define FMP_KEYS_AT 7  // 'All key indicators' sits before 'Key: Startup' (kFmpToggles[7])
@@ -67,7 +67,7 @@ static void FmpPlaceText(int id, int v, char* out, size_t n) {  // 2.0.27 FrameM
 static void FmpOnOff(N3PkSink* s, int id, const char* label, int v) { n3pk_row_vc(s, id, FMP_GRAY, label, v ? "ON" : "OFF", v ? FMP_GREEN : FMP_GRAY); }
 static void FmpMasterRow(N3PkSink* s, const PstCfg* c, int keys) {
     const int st = FmsMasterState(c, keys);
-    n3pk_row_vc(s, keys ? FMP_ALL_KEYS : FMP_ALL_ROWS, FMP_GRAY, keys ? "All key indicators" : "All frame rows", st == 2 ? "MIXED" : st ? "ON" : "OFF",
+    n3pk_row_vc(s, keys ? FMP_ALL_KEYS : FMP_ALL_ROWS, FMP_GRAY, keys ? "All Legend Entries" : "All Frame Rows", st == 2 ? "MIXED" : st ? "ON" : "OFF",
                 st == 1 ? FMP_GREEN : st == 2 ? FMP_YELLOW : FMP_GRAY);
 }
 static void FmpRows(N3Pk* k, int page, N3PkSink* s) {
@@ -75,17 +75,17 @@ static void FmpRows(N3Pk* k, int page, N3PkSink* s) {
     char t[32];
     const PstCfg c = FmpCfg();
     n3pk_title(s, "Frame Meter");
-    n3pk_row_vc(s, FMP_STYLE, FMP_GRAY, "Frame meter style", c.v[PS_FRAME_STYLE] ? "< Ring >" : "< Row >", FMP_GRAY);
+    n3pk_row_vc(s, FMP_STYLE, FMP_GRAY, "Display Style", c.v[PS_FRAME_STYLE] ? "< Ring >" : "< Row >", FMP_GRAY);
     FmpMasterRow(s, &c, 0);
-    FmpOnOff(s, FMP_KI_WINDOW, "Ki window", c.v[PS_KI_WINDOW]);
+    FmpOnOff(s, FMP_KI_WINDOW, "Full Ki Pulse Window", c.v[PS_KI_WINDOW]);
     for (int i = 0; i < FMP_TOGGLES; ++i) {
         if (i == FMP_KEYS_AT) FmpMasterRow(s, &c, 1);
         FmpOnOff(s, FMP_TOGGLE + i, kFmpToggles[i].label, c.v[kFmpToggles[i].id]);
     }
-    n3pk_row_vc(s, FMP_SIZE, FMP_GRAY, "Ring size", c.v[PS_FRAME_SIZE] == 0 ? "< Small >" : c.v[PS_FRAME_SIZE] == 1 ? "< Medium >" : "< Large >", FMP_GRAY);
-    FmpPlaceText(PS_FRAME_SCALE, c.v[PS_FRAME_SCALE], t, sizeof t); n3pk_row_vc(s, FMP_SCALE, FMP_GRAY, "Meter size", t, FMP_GRAY);
-    FmpPlaceText(PS_FRAME_X, c.v[PS_FRAME_X], t, sizeof t); n3pk_row_vc(s, FMP_X, FMP_GRAY, "Left-right", t, FMP_GRAY);
-    FmpPlaceText(PS_FRAME_Y, c.v[PS_FRAME_Y], t, sizeof t); n3pk_row_vc(s, FMP_Y, FMP_GRAY, "Up-down", t, FMP_GRAY);  // size and place last, named as on the other meters
+    n3pk_row_vc(s, FMP_SIZE, FMP_GRAY, "Ring Size", c.v[PS_FRAME_SIZE] == 0 ? "< Small >" : c.v[PS_FRAME_SIZE] == 1 ? "< Medium >" : "< Large >", FMP_GRAY);
+    FmpPlaceText(PS_FRAME_SCALE, c.v[PS_FRAME_SCALE], t, sizeof t); n3pk_row_vc(s, FMP_SCALE, FMP_GRAY, "Meter Scale", t, FMP_GRAY);
+    FmpPlaceText(PS_FRAME_X, c.v[PS_FRAME_X], t, sizeof t); n3pk_row_vc(s, FMP_X, FMP_GRAY, "Horizontal Position", t, FMP_GRAY);
+    FmpPlaceText(PS_FRAME_Y, c.v[PS_FRAME_Y], t, sizeof t); n3pk_row_vc(s, FMP_Y, FMP_GRAY, "Vertical Position", t, FMP_GRAY);  // size and place last
     n3pk_reset_row(s, k, 0);
 }
 
@@ -95,8 +95,7 @@ static void FmpMaster(int keys, int dir) {
     const int* set = keys ? kFmsKeySet : kFmsRowSet;
     const int n = keys ? (int)(sizeof kFmsKeySet / sizeof *kFmsKeySet) : (int)(sizeof kFmsRowSet / sizeof *kFmsRowSet);
     for (int i = 0; i < n; ++i) FmpSet(set[i], want);
-    FmpNote(keys ? FMP_ALL_KEYS : FMP_ALL_ROWS, keys ? "All key indicators %s (the KEY under the meter and every entry). Saved."
-                                                    : "All frame rows %s (player, i-frames). Saved.", want ? "ON" : "OFF");
+    FmpNote(keys ? FMP_ALL_KEYS : FMP_ALL_ROWS, keys ? "All legend entries %s." : "All frame rows %s.", want ? "ON" : "OFF");
 }
 static void FmpAct(N3Pk* k, int page, int id, uint32_t a) {
     (void)k; (void)page;
@@ -104,45 +103,41 @@ static void FmpAct(N3Pk* k, int page, int id, uint32_t a) {
     if (a != N3PG_LEFT && a != N3PG_RIGHT && a != N3PG_ACCEPT) return;
     if (id == FMP_STYLE) {
         const int v = FmpSet(PS_FRAME_STYLE, FmsStep(PS_FRAME_STYLE, FmpGet(PS_FRAME_STYLE), dir));
-        FmpNote(id, v < 0 ? "Could not change frame meter style." : v ? "Ring style. Saved." : "Row style. Saved.");
+        FmpNote(id, v < 0 ? "Could not change display style." : v ? "Switched to Ring style." : "Switched to Row style.");
     } else if (id == FMP_SIZE) {
         const int v = FmpSet(PS_FRAME_SIZE, FmsStep(PS_FRAME_SIZE, FmpGet(PS_FRAME_SIZE), dir));
-        FmpNote(id, v < 0 ? "Could not change ring size." : "Ring size saved.");
+        FmpNote(id, v < 0 ? "Could not change ring size." : "Ring size updated.");
     } else if (id == FMP_SCALE || id == FMP_X || id == FMP_Y) {
         const int what = id == FMP_SCALE ? PS_FRAME_SCALE : id == FMP_X ? PS_FRAME_X : PS_FRAME_Y;
         const int v = FmpSet(what, FmsStep(what, FmpGet(what), dir));
-        FmpNote(id, v < -1 ? "Could not change the frame meter." : "Saved.");
+        FmpNote(id, v < -1 ? "Could not update frame meter." : "Setting updated.");
     } else if (id == FMP_ALL_ROWS || id == FMP_ALL_KEYS) {
         FmpMaster(id == FMP_ALL_KEYS, dir);
     } else if (id == FMP_KI_WINDOW) {  // A / Left / Right flip (2.0.27 ChangeKiWindow)
         const int v = FmpSet(PS_KI_WINDOW, !FmpGet(PS_KI_WINDOW));
-        FmpNote(id, v ? "Ki window ON. Dark blue on the player frame meter. Saved." : "Ki window OFF. The dark blue is hidden. Saved.");
+        FmpNote(id, v ? "Full Ki Pulse window ON (shown in dark blue)." : "Full Ki Pulse window OFF (only Perfect Ki Pulse shown in teal).");
     } else if (id >= FMP_TOGGLE && id < FMP_TOGGLE + FMP_TOGGLES) {  // A / Left / Right flip (2.0.27 ChangePs)
         const FmpToggle* t = &kFmpToggles[id - FMP_TOGGLE];
         const int v = FmpSet(t->id, !FmpGet(t->id));
-        FmpNote(id, "%s %s. Saved.", t->label, v ? "ON" : "OFF");
+        FmpNote(id, "%s %s.", t->label, v ? "ON" : "OFF");
     } else return;
     if (g_fmpData.log) g_fmpData.log("FRAME METER PAGE: row %d action %u -> %s", id, a, g_fmpNote);
 }
 
-// Footer: what the row does (or the last change's note on that row), then how it changes and where it is saved (2.0.27 draw.h).
+// Footer: what the row does (or the last change's note on that row).
 static const char* FmpHelp(N3Pk* k, int page, int id) {
     (void)k; (void)page;
-    static char out[240];
-    const char* what = "";
-    const char* how = "";
-    if (id >= FMP_TOGGLE && id < FMP_TOGGLE + FMP_TOGGLES) { what = kFmpToggles[id - FMP_TOGGLE].note; how = "Saved in Nioh3FrameMeter.ini. A / Left / Right flips it."; }
-    else if (id == FMP_ALL_KEYS) { what = "Turns the KEY under the meter and all of its entries ON or OFF together. The Key rows below switch single entries."; how = "A flips; Left = all OFF, Right = all ON. Saved in Nioh3FrameMeter.ini."; }
-    else if (id == FMP_ALL_ROWS) { what = "Turns the frame-meter rows (boss, player, i-frames) ON or OFF together. The rows below keep only some."; how = "A flips; Left = all OFF, Right = all ON. Saved in Nioh3FrameMeter.ini."; }
-    else if (id == FMP_SCALE) { what = "Size of the whole frame meter (Row or Ring): bars, text, rings and key together. 100% = the normal size."; how = "Left / Right: 50% .. 150%. A: back to 100%. Live. Saved in Nioh3FrameMeter.ini."; }
-    else if (id == FMP_X) { what = "Where the frame meter sits left to right (centre of the meter, % of the screen width). Auto = centred."; how = "Left / Right: 5% steps. A: back to Auto. Live. Saved in Nioh3FrameMeter.ini."; }
-    else if (id == FMP_Y) { what = "Where the frame meter sits top to bottom (top of the meter, % of the screen height). Auto = just above your health bars."; how = "Left / Right: 5% steps (0 top .. 90). A: back to Auto. Live. Saved in Nioh3FrameMeter.ini."; }
-    else if (id == FMP_SIZE) { what = "Size of the circular frame meter: Small, Medium or Large."; how = "Small is the compact default. Row layout is unchanged. Saved in Nioh3FrameMeter.ini."; }
-    else if (id == FMP_STYLE) { what = "Row bars or separate PLAYER and BOSS rings. Same lanes, colours, Ki marks and legend."; how = "Left: Row. Right: Ring. A / Enter switches. Saved in Nioh3FrameMeter.ini."; }
-    else if (id == FMP_KI_WINDOW) { what = "Whole Ki window in dark blue on the player frame meter. The perfect Ki Pulse part (teal) always shows."; how = "Off by default: only the perfect Ki Pulse frames (teal) show. On adds the rest of the window in dark blue. Saved in Nioh3FrameMeter.ini."; }
-    if (g_fmpNote[0] && g_fmpNoteRow == id) what = g_fmpNote;
-    snprintf(out, sizeof out, "%s %s", what, how);
-    return out;
+    if (g_fmpNote[0] && g_fmpNoteRow == id) return g_fmpNote;
+    if (id >= FMP_TOGGLE && id < FMP_TOGGLE + FMP_TOGGLES) return kFmpToggles[id - FMP_TOGGLE].note;
+    if (id == FMP_ALL_KEYS) return "Toggles the color legend and all individual legend entries on or off together.";
+    if (id == FMP_ALL_ROWS) return "Toggles your player bar, attack row, and invulnerability lane on or off together.";
+    if (id == FMP_SCALE) return "Scales the entire frame meter, including bars, rings, text, and legend (50% to 150%; 100% is default).";
+    if (id == FMP_X) return "Horizontal position as a percentage of screen width. Auto centers the meter.";
+    if (id == FMP_Y) return "Vertical position as a percentage of screen height (0% top to 90% bottom). Auto places it above your health bars.";
+    if (id == FMP_SIZE) return "Sets the diameter of the circular Ring layout (Small, Medium, or Large). Does not affect Row layout.";
+    if (id == FMP_STYLE) return "Choose horizontal Row bars or circular Player and Boss Rings. Both show the same frame colors, Ki marks, and legend.";
+    if (id == FMP_KI_WINDOW) return "Highlights the full Ki Pulse window in dark blue on your player bar. Perfect Ki Pulse frames always show in teal.";
+    return "";
 }
 // Reset to defaults (shared/abi/reset_abi.h). Not the master: that is the switch on the Mods page.
 static int32_t FmpDiffer(int32_t page) {

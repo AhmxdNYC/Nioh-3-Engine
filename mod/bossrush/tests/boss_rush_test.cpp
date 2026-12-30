@@ -204,13 +204,12 @@ int main(int argc, char** argv) {
               CHECK(mf.find("Key=StyleMeterX\nDefault=200\nMin=0\nMax=1100\nStep=10") != std::string::npos && mf.find("Key=StyleMeterY\nDefault=270\nMin=0\nMax=1000\nStep=10") != std::string::npos); }
             CHECK(sm.find("N3PlaceAnchor(cr.right, g_cfg_sm_x,") != std::string::npos && sm.find("N3PlaceAnchor(cr.bottom, g_cfg_sm_y,") != std::string::npos);
             CHECK(hu.find("IniInt(BR_SEC, L\"HudX\", brush::kHudDefX)") != std::string::npos && hu.find("WritePrivateProfileStringW(BR_SEC, L\"HudScale\"") != std::string::npos);
-            // test12 (user 02:47): the cancel lock rows head the Difficulty values page (every row, every tier; editing makes it Custom
-            // from the tier's values, as the other sliders)
+            // Core Stats head the Difficulty Tuning page, followed by Speed & Rhythm and Move Cancelling (3 groups, all 23 sliders)
             { int seen[kModCount] = {0}; for (int i = 0; i < kModRows; ++i) ++seen[ModPageOrder(i)];
               bool perm = true; for (int f = 0; f < kModCount; ++f) perm = perm && seen[f] == (f != kMOdSec && f != kMTempoW); CHECK(perm);
-              CHECK(ModPageOrder(0) == kMRecovery && ModPageOrder(1) == kMCancelChance && ModPageOrder(2) == kMCancelCd && ModPageOrder(3) == kMTwice);
-              int groups = 1; for (int i = 1; i < kModRows; ++i) groups += strcmp(ModGroup(ModPageOrder(i)), ModGroup(ModPageOrder(i - 1))) != 0; CHECK(groups == 6); }
-            CHECK(!strncmp(ModInfo(kMCancelChance).label, "Cancel lock", 11) && !strncmp(ModInfo(kMCancelCd).label, "Cancel lock", 11));
+              CHECK(ModPageOrder(0) == kMHpPct && ModPageOrder(1) == kMDmgPct && ModPageOrder(2) == kMBaseSpd && ModPageOrder(3) == kMKiPct);
+              int groups = 1; for (int i = 1; i < kModRows; ++i) groups += strcmp(ModGroup(ModPageOrder(i)), ModGroup(ModPageOrder(i - 1))) != 0; CHECK(groups == 3); }
+            CHECK(!strcmp(ModInfo(kMCancelChance).label, "Early Cancel Chance") && !strcmp(ModInfo(kMCancelCd).label, "Cancel Cooldown"));
             { const std::string mn = rd("../common/boss_run/menu/boss_rush_menu.h");
               CHECK(mn.find("add(kItRushMod + brush::ModPageOrder(i));") != std::string::npos && mn.find("ice blue = slower, orange = faster, red = a lot faster") != std::string::npos);
               CHECK(mn.find("g_rushCfg.difficulty = brush::kDiffCustom;") != std::string::npos); }  // a slider edit = Custom, the values kept
@@ -994,8 +993,8 @@ int main(int argc, char** argv) {
         CHECK(own.find("g_core->svc_publish(\"page.BossRush\", N3PAGES_VERSION, &g_pageProvider, sizeof g_pageProvider, \"BossRush\")") != std::string::npos);
         CHECK(own.find("\"BossRush\", \"Boss Rush\",") != std::string::npos && !strcmp(BR_ID, "BossRush") && !strcmp(BR_NAME, "Boss Rush") && !strcmp(BR_PAGE, "page.BossRush"));  // mod = the [Mods] name, title = the tab's name players know
         CHECK(ui.find("Mod menu   A") == std::string::npos && ui.find("s Close") == std::string::npos);
-        CHECK(ui.find("\"%s Back   B / Esc / Backspace\"") != std::string::npos && ui.find("Death and loot rules") == std::string::npos);
-        CHECK(ui.find("\"%s List: %s   A / Left / Right\"") != std::string::npos && ui.find("\"-- %s --\"") != std::string::npos);
+        CHECK(ui.find("\"%s Back\"") != std::string::npos && ui.find("Death and loot rules") == std::string::npos);
+        CHECK(ui.find("\"%s Filter: < %s >\"") != std::string::npos && ui.find("\"-- %s --\"") != std::string::npos);
         CHECK(pg.find("page.BossRematch") == std::string::npos && pg.find("FightOpts") == std::string::npos);  // rule 13: no link to another mod's tab
         CHECK(own.find("&PgAttach, &PgDetach, &PgPost, &PgCopy, nullptr, nullptr};") != std::string::npos && pv.find("N3PG_F_GOTO") == std::string::npos);
         CHECK(ui.find("if (const int ra = RushAct(item)) return ra == 2;") != std::string::npos);  // Start closes the menu

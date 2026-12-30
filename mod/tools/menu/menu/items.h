@@ -121,7 +121,7 @@ const ItemDef kItems[] = {  // a row with only a tag: a section's (menu/sections
     {"", "", "", ""},
     {"Nudge counter right", "(offset X)", "Moves the counter away from its corner's left/right screen edge (pixels at 1080p).", "Overlay only. Applies now. A resets to 0."},
     {"Nudge counter down", "(offset Y)", "Moves the counter away from its corner's top/bottom edge (pixels at 1080p).", "Overlay only. Applies now. A resets to the corner default."},
-    {"Mod menu reminder (top-right)", "(PauseHint)", "The small 'Mod menu: F10 / Start x3 / Esc x3' note. Always, only while a game menu is open, or off. [Menu] OverlayKey (F11) flips it anytime.", "Overlay only. Applies now. Save to ini keeps it."},
+    {"Mod menu reminder (top-right)", "(PauseHint)", "The small 'Mod menu: F10 / Start x3 / Esc x3' note. Always, only while a game menu is open, or off. Press F11 anytime to show or hide it.", "Overlay only. Applies now. Save keeps it."},
     {"Optimizations page", "", "Page 1 keeps the picture the same. Page 2 can change how the game looks. Left/Right or A switches.", "Menu only."},
     {"", "", "", ""},  // kAutoCont: the Skip Load Prompt mod's row and texts (menu/sections.h)
     {"", "(WorkerCap)", "", ""},
@@ -141,8 +141,8 @@ const ItemDef kItems[] = {  // a row with only a tag: a section's (menu/sections
     {"", "(FpsCap)", "", ""},
     {"", "", "", ""},
     {"", "(Lighter)", "", ""},
-    {"Off by default. Something is wrong? Turn these off first.", "", "", ""},
-    {"Turn all of these off", "", "Switches every experimental setting below off at once. They can cause problems, and may not work online: try this first when something is wrong.", "A: all off. Some settings need a restart to be gone completely. Saved when the menu closes."},
+    {"Experimental: off by default and may not work online. Turn off first if issues occur.", "", "", ""},
+    {"Turn all experimental settings off", "", "Resets every experimental setting below back to off at once. Try this first if you see glitches, crashes, or online issues.", "Applies now; some settings need a game restart to revert completely. Saved when the menu closes."},
 };
 static_assert(sizeof(kItems) / sizeof(kItems[0]) == kCount, "every menu id needs a kItems row, in enum order");
 
@@ -472,9 +472,9 @@ int PageRowsBody(int* out, bool selectable) {
         add(kBackRow);
         return n;
     }
-    if (g_pages.page == pModsList) {  // Unified Mods hub: live Mod Settings sub-menus first, then the switches grouped by category
+    if (g_pages.page == pModsList) {  // Unified Mods hub: accordion card deck (new look) or Classic list
         if (look::Active()) {
-            look::AddModsRows(add);
+            look::AddModsRows(add, selectable);
             add(kBackRow);
             return n;
         }

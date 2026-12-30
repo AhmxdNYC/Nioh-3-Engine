@@ -63,6 +63,8 @@ def shown(top, mods, folders):
         rows = rows_of(m.src / "manifest.ini")
         page = next((c for c in pages if c.id == "Manifest:" + m.name), None)
         for r in rows if not m.hidden else ():
+            if r.get("type", "").lower() == "page":
+                continue  # in-game menu page declaration, not a Mod Forge ini setting
             what = f"{m.name}: [Row] {r.get('label') or r.get('key') or '?'}"
             place = combos if r.get("forcombo") else page
             here = [n for n, i in enumerate(place.items if place else ()) if (i.source, i.section, i.key) == (m.name, r.get("section"), r.get("key"))]

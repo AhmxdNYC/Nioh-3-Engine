@@ -12,6 +12,7 @@
 namespace pagedata {
 
 constexpr const char* kLoose = "Installed Mods";  // a mod that says no heading
+constexpr int kCfgGroupMax = 32;  // max ini section pages under pConfig (from manifest ConfigGroups=)
 
 inline bool Same(const std::string& a, const std::string& b) {  // asked often: nothing is copied
     const auto low = [](char c) { return c >= 'A' && c <= 'Z' ? (char)(c + 32) : c; };
@@ -28,7 +29,7 @@ struct Page {
 };
 struct Data {
     std::vector<Group> groups, text, cfgGroups;              // Groups=, TextGroups=, ConfigGroups=; "*" = every other heading
-    std::vector<std::pair<std::string, std::string>> old, oldTabs;  // OldGroups=, OldTabs=
+    std::vector<std::pair<std::string, std::string>> old, oldTabs, groupIcons;  // OldGroups=, OldTabs=, GroupIcons=
     std::vector<std::pair<std::string, std::string>> keeps;         // [Feature] + ResetKeeps=: Section, Key
     std::vector<Page> pages;
     std::vector<n3m::Code> codes;
@@ -74,6 +75,11 @@ struct Data {
     bool TabAtEnd(const std::string& tab) const {
         for (const Group& g : groups) if (Same(g.tab, tab)) return AtEnd(g.name);
         return false;
+    }
+    std::string IconOfTab(const std::string& tab) const {
+        for (const auto& gi : groupIcons)
+            if (Same(gi.first, tab) || Same(TabOf(gi.first), tab)) return gi.second;
+        return "";
     }
     std::vector<std::pair<std::string, std::string>> Renamed() const {  // for the player's saved tab order
         auto v = oldTabs;  // these say how the tabs were called where a heading had several of them
@@ -127,6 +133,7 @@ inline Data From(const Manifests& all) {
         }
         for (const auto& o : m.oldGroups) d.old.push_back(o);
         for (const auto& o : m.oldTabs) d.oldTabs.push_back(o);
+        for (const auto& gi : m.groupIcons) d.groupIcons.push_back(gi);
         for (const auto& f : m.features) addKeep(f.section, f.key);
         for (const auto& k : m.resetKeeps) addKeep(k.first, k.second);
         for (const n3m::Code& c : m.codes) d.codes.push_back(c);

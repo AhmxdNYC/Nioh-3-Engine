@@ -20,9 +20,12 @@ template <class F> void EachDefault(int page, bool all, F&& f) {
     };
     if (page == uDojo) {
         for (int i = 0; i < DJ_N; ++i) f(TrPagesDojoGet(i) != DjDefault(i), [i] { return TrPagesDojoSet(i, DjDefault(i)) == DjDefault(i); });
-    } else if (page == uPlayer) {  // the stats are on their own page; the Stone of Penance is not a setting
+    } else if (page == uPlayer) {  // flattened: health, player stats, and Player trainers (Stone of Penance is not a setting)
         using Set = int (*)(int, int);
         if (const auto set = (Set)TrainingExport("Nioh3Training_SetPlayerCantDie"); set && !all) f(CantDieGet() > 0, [set] { return set(0, 1) >= 0; });
+        if (!all) stats({PS_PLAYER_INF_KI, PS_DMG_DEALT});
+        stats({PS_PLAYER_INF_NIN, PS_PLAYER_INF_SOUL, PS_KI_DEALT, PS_PLAYER_SPEED});
+        if (PstAvailable() && PstGet(PS_AP_FULL) >= 0) stats({PS_AP_FULL, PS_AP_HOLD});
         off("Nioh3Training_BifSet", BifGet());
         off("Nioh3Training_KptSet", KptGet());
     } else if (page == uPlayerStats) {
@@ -74,7 +77,7 @@ template <class F> void EachDefault(int page, bool all, F&& f) {
 // page 0 = the saved settings of every page; a boss's own pages (his behaviour, health, moves) are his, not Training's
 template <class F> void ResetPages(int page, F&& f) {
     if (page) EachDefault(page, false, f);
-    else for (int p : {uPracticeHub, uDojo, uPlayer, uPlayerStats, uBossKi, uTools}) EachDefault(p, true, f);
+    else for (int p : {uPracticeHub, uDojo, uPlayer, uBossKi, uTools}) EachDefault(p, true, f);
 }
 int32_t ResetDiffer(int32_t page) {
     const pk::Quiet q;

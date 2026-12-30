@@ -453,6 +453,23 @@ class SiteFeed(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 rl.prev_digests("v9.9.9")
 
+    def test_mod_zips_that_did_not_arrive_are_not_used(self):
+        """a download of the single mod zips that broke off leaves nothing behind: package.py would take the half set for the last release"""
+        def gh(cmd, **kw):
+            if "mods-latest" in cmd:
+                dest = Path(cmd[cmd.index("-D") + 1])
+                (dest / "mods-manifest.json").write_text("{}")
+            return mock.Mock(returncode=code if "mods-latest" in cmd else 0)
+        for code in (0, 1):
+            with self.subTest(gh=code), tempfile.TemporaryDirectory() as tmp:
+                dest = Path(tmp)
+                with mock.patch.object(rl, "release_digests", side_effect={"mods-latest": {}, "v2.0.30": {}}.get), \
+                        mock.patch.object(rl.subprocess, "run", side_effect=gh), mock.patch.object(rl.package, "read_sums", return_value={}):
+                    (dest / "SHA256SUMS.txt").write_text("")
+                    with mock.patch.object(Path, "unlink"):
+                        rl.fetch_prev("v2.0.30", dest)
+                self.assertEqual((dest / "mods" / "mods-manifest.json").exists(), code == 0)
+
     def test_no_pc_loads_the_mod_forge_of_the_other_system(self):
         exe, tgz = "Nioh3ModForge.exe", "Nioh3-Mod-Forge-Linux.tar.gz"
         raw = json.loads(self.RAW)
@@ -719,6 +736,23 @@ class BumpRelease(unittest.TestCase):
             self.assertEqual((root / "release/VERSION").read_text(encoding="utf-8").strip(), "2.0.29")
             for rel in br.RUNTIME_MANIFESTS:
                 self.assertIn("Version=2.0.29", (root / rel).read_text(encoding="utf-8"))
+
+
+class BuiltKeyCache(unittest.TestCase):
+    def test_unrelated_python_test_edits_do_not_invalidate_dll_cache(self):
+        mods = fr.modules()
+        state = fr.tree_state()
+        inp_wx = fr.module_inputs("weather", mods["weather"])
+        inp_tr = fr.module_inputs("Nioh3Training", mods["Nioh3Training"])
+        k_wx0 = fr.built_key("weather", mods, inp_wx, state)
+        k_tr0 = fr.built_key("Nioh3Training", mods, inp_tr, state)
+        # Editing mod/settings/test_catalog_blocks.py must not invalidate weather or Nioh3Training DLL cache
+        s1 = dict(state, **{"mod/settings/test_catalog_blocks.py": "0" * 40})
+        self.assertEqual(fr.built_key("weather", mods, inp_wx, s1), k_wx0)
+        self.assertEqual(fr.built_key("Nioh3Training", mods, inp_tr, s1), k_tr0)
+        # Editing mod/enemyai/enemyai.c must not invalidate Nioh3Training DLL cache (test_anybuild_patterns.py is a test, not a build input)
+        s2 = dict(state, **{"mod/enemyai/enemyai.c": "1" * 40})
+        self.assertEqual(fr.built_key("Nioh3Training", mods, inp_tr, s2), k_tr0)
 
 
 if __name__ == "__main__":

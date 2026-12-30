@@ -443,7 +443,7 @@ void Hints(float y, float x, float y0, float width, float h, float hintH, float 
         if (tabHints) {
             k = ms::KeyPrompts(1, g_cfg.vk ? g_cfg.keyName : nullptr, keys);
             if (k < 5) keys[k++] = {"Q E", "Tabs"};
-            if (HasSubTabs() && k < 5) keys[k++] = {"[ ]", "Sub-tab"};
+            if (HasSubTabs() && k < 5) keys[k++] = {"Z C", "Sub-tab"};
             ms::HintRow(tx, hy + line, x + width - pad, keys, k, cw, line, scale, a);
         }
         return;
@@ -712,6 +712,14 @@ static bool PutNavRows(P& put, Row (&body)[kBodyMax], int& nb, int& selRow, cons
     }
     if (id >= kModTabFirst && id < kModTabFirst + kModTabMax) {
         const int ti = id - kModTabFirst;
+        if (g_pages.page == pModsList && look::Active()) {
+            if (id == g_sel) selRow = nb;
+            char lab[64];
+            if (ti == look::g_expandedTab) snprintf(lab, sizeof lab, "%sOpen full settings", id == g_sel ? "> " : "  ");
+            else snprintf(lab, sizeof lab, "%sOpen %s", id == g_sel ? "> " : "  ", TabName(id));
+            put(body, nb, kBodyMax, lab, "", "Open >", cWhite, cCyan, id == g_sel, false);
+            return true;
+        }
         if (g_pages.page == pModsList && ti == 0)
             put(body, nb, kBodyMax, "Mod settings (A: open live)", "", "", cCyan, cWhite, false, false);
         if (id == g_sel) selRow = nb;
@@ -1083,7 +1091,7 @@ static void FillBody(P& put, Row (&body)[kBodyMax], int& nb, int& selRow) {
                     prevHdr = pending;
                     pending = nullptr;
                 }
-            } else if (seccalc::HeaderAbove(secs::g_cache[slot], (uint32_t)idx, idx ? nullptr : prevHdr)) {
+            } else if (!(g_pages.page == pModsList && look::Active()) && seccalc::HeaderAbove(secs::g_cache[slot], (uint32_t)idx, idx ? nullptr : prevHdr)) {
                 put(body, nb, kBodyMax, sr->header, "", "", cCyan, cWhite, false, false);
                 prevHdr = sr->header;
             }
@@ -1195,7 +1203,10 @@ static bool ExplainInfoRows(char (&what)[320], char (&effect)[320]) {
         const int mi = g_sel - kModsOnFirst;
         const pagedata::Page* guest = g_pages.page == pModPage ? modtabs::GuestOn(g_modTab, mi) : nullptr;
         if (guest) snprintf(what, sizeof(what), "%s%s%s", guest->p.note.c_str(), guest->p.note.empty() || guest->p.help.empty() ? "" : ". ", guest->p.help.c_str());
-        else snprintf(what, sizeof(what), "A flips, Right = on, Left = off.");
+        else {
+            const char* desc = modtabs::DescOf(mi);
+            snprintf(what, sizeof(what), "%s", desc[0] ? desc : "Toggle this mod on or off.");
+        }
         snprintf(effect, sizeof(effect), "%s", modtabs::g_note[0] ? modtabs::g_note
             : LiveNotLoaded(mi) ? "Not loaded: turn it on in Mod Forge (or here) and restart the game."
             : LiveModRow(mi) ? "Applies now, no restart needed (same switch as Mod Forge)."
@@ -1263,7 +1274,8 @@ static void ExplainPageRows(char (&what)[320], char (&effect)[320]) {
         snprintf(effect, sizeof(effect), "A / Enter opens this page.");
     } else if (const int index = ConfigIndex(g_sel); index >= 0) {
         const auto& d = kConfigSettings[index];
-        snprintf(what, sizeof(what), "[%s] %s: %s", d.section, d.key, d.help);
+        if (d.help && d.help[0]) snprintf(what, sizeof(what), "%s", d.help);
+        else snprintf(what, sizeof(what), "%s.%s", d.section, d.key);
         snprintf(effect, sizeof(effect), "%s", d.kind == setting_ui::Kind::Manual ? "Edit in Nioh 3 Mod Forge or INI file."
             : index == g_configReplyRow ? g_configReply : d.apply == setting_ui::Apply::NextLaunch ? "Applies at next launch. Edit, save to ini, then restart."
             : "Applies live when active.");
@@ -1272,8 +1284,8 @@ static void ExplainPageRows(char (&what)[320], char (&effect)[320]) {
 
 static void ExplainSettingRows(char (&what)[320], char (&effect)[320]) {
     if (secs::Explain(g_sel, what, sizeof what, effect, sizeof effect)) {  // a page section's row: the owner's help
-        const char* t = what[0] == '[' && optpage::Of(g_pages.page).n ? strstr(what, ": ") : nullptr;  // "[Section] Key: " of the ini: not on the pages in plain words
-        if (t) memmove(what, t + 2, strlen(t + 2) + 1);
+        const std::string clean = cardfilter::StripIniPrefix(what);
+        snprintf(what, sizeof what, "%s", clean.c_str());
         return;
     }
     ExplainPageRows(what, effect);
@@ -1364,7 +1376,7 @@ static __forceinline void DrawRowPrompts(const Row& rw, const float tx, const fl
         ms::HintItem keys[5];
         int k = ms::KeyPrompts(rw.label[1] == 'K' ? 0 : 1, g_cfg.vk ? g_cfg.keyName : nullptr, keys);
         if (rw.label[1] == 'k' && k < 5) keys[k++] = {"Q E", "Tabs"};
-        if (rw.label[1] == 'k' && HasSubTabs() && k < 5) keys[k++] = {"[ ]", "Sub-tab"};
+        if (rw.label[1] == 'k' && HasSubTabs() && k < 5) keys[k++] = {"Z C", "Sub-tab"};
         ms::HintRow(tx, y, right, keys, k, cw, lineH, sc, fa);
     } else if (rw.label[1] == 'T') {  // #44232: shoulder caps follow ButtonStyle (LB RB / L1 R1, LT RT / L2 R2)
         const bool hasSub = HasSubTabs();

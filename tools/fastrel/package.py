@@ -588,6 +588,25 @@ def stage(prev: Path, prev_version: str, version: str, out: Path, rebuilt: set, 
     if missing and setups:
         raise SystemExit(f"assets not staged: {missing}")
     (out / "SHA256SUMS.txt").write_text("".join(f"{lines[n]}  {n}\n" for n in order if n in lines), encoding="utf-8", newline="\n")
+    # Build/incrementally reuse standalone individual mod & pack ZIPs into <out>/mods/ (#226291)
+    sys.path.insert(0, str(ROOT / "release"))
+    import mod_packages  # noqa: E402
+    prev_mods = prev / "mods" if (prev / "mods").is_dir() else None
+    mp_res = mod_packages.build_from_zip(
+        out / app.manual_zip(version),
+        out / "mods",
+        version=version,
+        prev_dir=prev_mods,
+        repo=ROOT,
+        log=log,
+    )
+    mp_bad = mod_packages.check_dir(out / "mods", repo=ROOT)
+    if mp_bad:
+        raise SystemExit(f"REFUSED mod packages: {len(mp_bad)} problem(s)\n  " + "\n  ".join(mp_bad))
+    report["mod_packages"] = {
+        "rebuilt": len(mp_res["rebuilt"]),
+        "reused": len(mp_res["reused"]),
+    }
     report["secs"] = round(time.time() - t0, 1)
     log(f"staged {len(lines)} assets in {report['secs']} s: {len(report['flat_new'])} new flat, "
         f"{len(report['flat_reused'])} previous bytes; setups: {report['setups']}")

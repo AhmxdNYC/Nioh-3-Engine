@@ -34,13 +34,13 @@ std::string Text(int item, uint32_t* c) { char b[112] = ""; return PracticeRowTe
 void World() { g_tr = {}; g_rf = {}; g_sp = {}; g_ar = {}; g_slot = g_native = g_match = false; g_msg[0] = 0; }
 void Free(int line) {  // both listed, arena first, lit, and a pick goes through
     ++g_n; uint32_t a = 0, h = 0; g_msg[0] = 0;
-    const bool ok = Rows() == std::vector<int>{kItArenas, kItTrainHereOpen} && Text(kItArenas, &a) == "  Train in a boss arena   A: pick a boss" && Text(kItTrainHereOpen, &h) == "  Train here   A: pick a boss" &&
+    const bool ok = Rows() == std::vector<int>{kItArenas, kItTrainHereOpen} && Text(kItArenas, &a) == "  Train in a boss arena   >" && Text(kItTrainHereOpen, &h) == "  Practice Boss Here (1 Boss)   >" &&
                     a == cGreen && h == cGreen && !PracticeRefused() && !g_msg[0] && strstr(PracticeFooter(kItArenas), "stands still");
     if (!ok) { ++g_bad; printf("FAIL line %d: not free\n", line); }
 }
 void Blocked(int line, const char* tail, const char* why) {  // still listed, dimmed, says why; the pick is refused with the same words
     ++g_n; uint32_t a = 0, h = 0; g_msg[0] = 0;
-    const bool ok = Rows() == std::vector<int>{kItArenas, kItTrainHereOpen} && Text(kItArenas, &a) == std::string("  Train in a boss arena") + tail && Text(kItTrainHereOpen, &h) == std::string("  Train here") + tail &&
+    const bool ok = Rows() == std::vector<int>{kItArenas, kItTrainHereOpen} && Text(kItArenas, &a) == std::string("  Train in a boss arena") + tail && Text(kItTrainHereOpen, &h) == std::string("  Practice Boss Here (1 Boss)") + tail &&
                     a == cDim && h == cDim && PracticeRefused() && strstr(g_msg, why) && strstr(PracticeFooter(kItTrainHereOpen), why);
     if (!ok) { ++g_bad; printf("FAIL line %d: not blocked (%s)\n", line, g_msg); }
 }
@@ -73,8 +73,8 @@ int main() {
     World(); g_noHere = true; CHECK(Rows() == std::vector<int>{kItArenas}); g_noHere = false;
     {   // what the game version or a tool does not give is said in the row; a running fight goes first
         World(); uint32_t a = 0, h = 0; g_summonWhy = "not on this game version"; g_arenasWhy = "still loading";
-        CHECK(Text(kItTrainHereOpen, &h) == "  Train here   (not on this game version)" && Text(kItArenas, &a) == "  Train in a boss arena   (still loading)" && a == cDim && h == cDim);
-        g_match = true; CHECK(Text(kItTrainHereOpen, &h) == "  Train here   (after the boss fight)"); g_match = false; g_summonWhy = g_arenasWhy = nullptr; FREE(); }
+        CHECK(Text(kItTrainHereOpen, &h) == "  Practice Boss Here (1 Boss)   (not on this game version)" && Text(kItArenas, &a) == "  Train in a boss arena   (still loading)" && a == cDim && h == cDim);
+        g_match = true; CHECK(Text(kItTrainHereOpen, &h) == "  Practice Boss Here (1 Boss)   (after the boss fight)"); g_match = false; g_summonWhy = g_arenasWhy = nullptr; FREE(); }
     { uint32_t c = 0; CHECK(Text(7, &c) == "?" && !PracticeFooter(7)); char b[112]; CHECK(PracticeRowText(kItArenas, true, ">", b, sizeof b, &c) && c == cWhite); }
     for (int i : {kItArenas, kItTrainHereOpen}) CHECK(strlen(PracticeFooter(i)) < 160);
     printf("practice_rows_test: %d checks, %d failed\n", g_n, g_bad);

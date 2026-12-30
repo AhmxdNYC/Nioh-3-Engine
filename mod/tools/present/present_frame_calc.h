@@ -103,6 +103,10 @@ static inline void PrRatesPick(N3PrRates* r, double hi, double lo, int32_t was) 
     } else if (r->presenter_recent && real > 5 && r->ratio >= (was ? 1.08 : 1.15)) active = 1;
     else if (!was && real > 5 && r->ratio > 1.4) active = 1;
     else if (was && (r->ratio < 1.2 || real <= 5)) active = 0;
+    if (real < 1.0 && r->proxy >= 1.0) {
+        real = r->proxy;
+        if (r->displayed < 1.0) r->displayed = r->proxy;
+    }
     r->rendered = real;
     r->active = active;
 }

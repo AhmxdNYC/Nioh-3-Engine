@@ -41,6 +41,7 @@ static const ModSpec kMods[] = {
     {L"Jumpscare", L"Mods\\Jumpscare\\Nioh3Jumpscare.dll"},
     {L"Roguelike", L"Mods\\Roguelike\\Nioh3Roguelike.dll"},
     {L"Carnage", L"Mods\\Carnage\\Nioh3Carnage.dll"},
+    {L"Audio", L"Mods\\Audio\\Nioh3Audio.dll"},
     {L"Outfits", L"Mods\\Outfits\\Nioh3Outfits.dll"},
     {L"Saves", L"Mods\\Saves\\Nioh3Saves.dll"},
     {L"ModCombos", L"Mods\\ModCombos\\Nioh3ModCombos.dll"},

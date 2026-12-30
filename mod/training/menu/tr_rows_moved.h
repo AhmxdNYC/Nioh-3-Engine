@@ -17,7 +17,7 @@ static __forceinline void UrmCat(UiAdd& add, const int* const& it, const int& i,
     if (off > 0 && rpt) snprintf(extra, sizeof extra, ", %d OFF, repeating 0x%04X", off, rpt->id);
     else if (off > 0) snprintf(extra, sizeof extra, ", %d OFF", off);
     else if (rpt) snprintf(extra, sizeof extra, ", repeating 0x%04X", rpt->id);
-    add(sel ? cWhite : rpt ? cYellow : cGray, sel, "%s %-24s %3d %s%s%s   A: open", mk, CatName(c), cnt, c == kMcSeq ? "sequence" : "move", cnt == 1 ? "" : "s", extra);
+    add(sel ? cWhite : rpt ? cYellow : cGray, sel, "%s %-24s %3d %s%s%s   >", mk, CatName(c), cnt, c == kMcSeq ? "sequence" : "move", cnt == 1 ? "" : "s", extra);
 }
 // one list row: it[i] is the item, sel / mk its cursor state (group headers, the reset row and Staged start stay in UiFill)
 // ---- UiFillRow chain parts (M12 #159740: split out of UiFillRow, same order, same text) ----
@@ -57,24 +57,24 @@ static bool UiFillRowMove(UiAdd& add, const int* it, int i, bool sel, const char
 }
 // UiFillRow: the Training boss / move rows (user #14309 / #14291 / #14317); false = not one of these rows
 static bool UiFillRowBoss(UiAdd& add, const int* it, int i, bool sel, const char* mk) {
-    if (IsBossOpenItem(it[i])) {  // user #14309: 'Boss C: Minamoto no Yoritomo   Stand still (idle)   A: open'
+    if (IsBossOpenItem(it[i])) {  // user #14309: 'Boss C: Minamoto no Yoritomo   Stand still (idle)   >'
         const int sl = it[i] - kItBossOpenBase, stn = SlotStance(sl);
-        add(sel ? cWhite : stn == 0 ? cGreen : stn >= 1 ? cYellow : cGray, sel, "%s Boss %c: %.40s   %s   A: open", mk, 'A' + sl, SlotBossName(SlotChr(sl)), StanceName(stn));
+        add(sel ? cWhite : stn == 0 ? cGreen : stn >= 1 ? cYellow : cGray, sel, "%s Boss %c: %.40s   %s   >", mk, 'A' + sl, SlotBossName(SlotChr(sl)), StanceName(stn));
     } else if (it[i] == kItSumAnother) {
         const int fs = FreeSlot();
-        add(sel ? cWhite : cGray, sel, "%s Add a boss (slot %c)   A: choose", mk, fs >= 0 ? 'A' + fs : '?');
+        add(sel ? cWhite : cGray, sel, "%s Add Extra Boss (slot %c)   >", mk, fs >= 0 ? 'A' + fs : '?');
     } else if (it[i] == kItStanceTimer) {  // user #14313
         int toIdle = 0; const int left = StanceTimerLeft(&toIdle);
-        if (left > 0) add(sel ? cWhite : cYellow, sel, "%s Switching every boss to %s in %d.%d s   A: cancel", mk, toIdle ? "Stand still" : "Fight (CPU)", left / 1000, (left % 1000) / 100);
-        else add(sel ? cWhite : cGray, sel, "%s Switch every boss to %s after: %2d s   Left / Right 1-10 s, A: start", mk, StanceTimerTarget() ? "Stand still" : "Fight (CPU)", g_stSec);
+        if (left > 0) add(sel ? cWhite : cYellow, sel, "%s Switching all bosses to %s in %d.%d s", mk, toIdle ? "Stand still" : "Fight (CPU)", left / 1000, (left % 1000) / 100);
+        else add(sel ? cWhite : cGray, sel, "%s Switch all bosses to %s after: < %d s >", mk, StanceTimerTarget() ? "Stand still" : "Fight (CPU)", g_stSec);
     } else if (it[i] == kItBossStance) {
         const int stn = SlotStance(g_bossSlot);
-        add(sel ? cWhite : stn == 0 ? cGreen : stn >= 1 ? cYellow : cDim, sel, "%s Behavior: %s   Left: fight / Right: wait", mk, StanceName(stn));
+        add(sel ? cWhite : stn == 0 ? cGreen : stn >= 1 ? cYellow : cDim, sel, "%s Behavior: < %s >", mk, StanceName(stn));
     } else if (it[i] == kItBossAggro) {
         const int v = BossAggroGet();
         const char* need = nullptr;  // 2.0.28: aggro is Training's own code again: nothing else to load
-        add(sel ? cWhite : v < 0 || need ? cDim : cGray, sel, "%s Follow and target me: %s   A / Left / Right%s%s", mk, need || v < 0 ? "?" : v ? "ON" : "OFF", need ? "   " : "", need ? need : "");
-    } else if (it[i] == kItBossLast) {  // human #68578: 'Repeat last move: Last move (0x4E21 Overhead slash)   A / Left / Right'
+        add(sel ? cWhite : v < 0 || need ? cDim : cGray, sel, "%s Follow and target me: %s%s%s", mk, need || v < 0 ? "?" : v ? "ON" : "OFF", need ? "   " : "", need ? need : "");
+    } else if (it[i] == kItBossLast) {  // human #68578
         const uint32_t lchr = MoveBoss(); uint32_t ids[3] = {0};
         const int have = LastMovesGet(lchr, ids, 3), v = RepeatLastGet(lchr);
         static const char* kLm[] = {"Off", "Last move", "Last 2 moves", "Last 3 moves"};
@@ -82,17 +82,17 @@ static bool UiFillRowBoss(UiAdd& add, const int* it, int i, bool sel, const char
         if (!have) snprintf(lcap, sizeof lcap, "(no attack seen yet)");
         else if (v >= 2) snprintf(lcap, sizeof lcap, "(%s ... %s)", LastMoveText(lchr, ids[v - 1]), LastMoveText(lchr, ids[0]));
         else snprintf(lcap, sizeof lcap, "(last: %s)", LastMoveText(lchr, ids[0]));
-        add(sel ? cWhite : v ? cYellow : have ? cGray : cDim, sel, "%s Repeat last move: %-12s %.60s   A / Left / Right", mk, kLm[v < 0 ? 0 : v > 3 ? 3 : v], lcap);
+        add(sel ? cWhite : v ? cYellow : have ? cGray : cDim, sel, "%s Repeat Recent Moves: < %s > %.60s", mk, kLm[v < 0 ? 0 : v > 3 ? 3 : v], lcap);
     } else if (it[i] == kItRepFlow) {  // human #122193
         const int v = RepFlowGet();
-        add(sel ? cWhite : v < 0 ? cDim : cGray, sel, "%s Between repeated moves: %s   A / Left / Right", mk, v < 0 ? "?" : v ? "Flow (chain like the boss)" : "Pause (back to idle)");
+        add(sel ? cWhite : v < 0 ? cDim : cGray, sel, "%s Repeat Chaining: < %s >", mk, v < 0 ? "?" : v ? "Flow (chain combos)" : "Pause (back to idle)");
     } else if (it[i] == kItBossGap) {
         const int v = BossGapGet();
         char val[24];
         if (v < 0) snprintf(val, sizeof val, "?"); else snprintf(val, sizeof val, "%d.%02d s", v / 1000, (v % 1000) / 10);
-        add(sel ? cWhite : v < 0 ? cDim : cYellow, sel, "%s Repeat delay: %-7s   Left / Right", mk, val);
-    } else if (it[i] == kItBossReset) add(sel ? cWhite : cGray, sel, "%s Reset boss position   A: apply", mk);
-    else if (it[i] == kItBossRemove) add(sel ? cWhite : cGray, sel, "%s Remove this boss   press A", mk);
+        add(sel ? cWhite : v < 0 ? cDim : cYellow, sel, "%s Delay Between Repeats: < %s >", mk, val);
+    } else if (it[i] == kItBossReset) add(sel ? cWhite : cGray, sel, "%s Reset boss position", mk);
+    else if (it[i] == kItBossRemove) add(sel ? cWhite : cGray, sel, "%s Remove this boss", mk);
     else return UiFillRowMove(add, it, i, sel, mk);
     return true;
 }
@@ -103,14 +103,14 @@ static bool UiFillRowNavTools(UiAdd& add, const int* it, int i, bool sel, const 
         char val[24];
         if (v < 0) snprintf(val, sizeof(val), "?");
         else snprintf(val, sizeof(val), "%d s", v / 1000);
-        add(sel ? cWhite : v < 0 ? cDim : cYellow, sel, "%s Wait before attacking: %-5s  Left / Right", mk, val);
+        add(sel ? cWhite : v < 0 ? cDim : cYellow, sel, "%s Wait before attacking: < %s >", mk, val);
     }
     else if (it[i] == kItSumSlot)
         add(sel ? cWhite : cGray, sel, "%s Summon into: Boss %c (now: %.20s)", mk, 'A' + g_sumSlot, SlotBossName(SlotChr(g_sumSlot)));
     else if (it[i] == kItIdleHold) {
         const int hold = IdleHoldStatus();
         add(sel ? cWhite : hold == 2 ? cGreen : hold ? cYellow : cGray, sel,
-            "%s Boss stance: %s   A / Left fight / Right stand still", mk,  // user #13529: no 'CPU' / 'IDLE' jargon
+            "%s Boss stance: < %s >", mk,  // user #13529: no 'CPU' / 'IDLE' jargon
             hold == 2 ? (RepeatingMove() ? "Stand still + drill" : "Stand still (idle)") : hold == 1 ? "Stand still (getting ready)" : hold < 0 ? "Fight normally (stand still failed)" : "Fight normally");
     }
     else if (it[i] == kItRepNow) {  // user #13293 / #13618: names the move and says what the boss does with it
@@ -118,29 +118,29 @@ static bool UiFillRowNavTools(UiAdd& add, const int* it, int i, bool sel, const 
         char what[96];
         if (m) RepeatWhat(*m, what, sizeof what);
         if (m) add(sel ? cWhite : cYellow, sel, "%s Repeating move: 0x%04X %.24s   %s", mk, m->id, MoveName(*m), what);
-        else add(sel ? cWhite : cGray, sel, "%s Repeating move: none   A on a move starts a repeat", mk);
+        else add(sel ? cWhite : cGray, sel, "%s Repeating move: none", mk);
     }
     else if (it[i] == kItRepSel) {  // user #13618: explicit row, A repeats the move shown (no guessing Right)
         const N3Move* m = RepeatCandidate();
-        if (m) add(sel ? cWhite : cGreen, sel, "%s Repeat selected move: 0x%04X %.36s   press A", mk, m->id, MoveName(*m));
-        else add(sel ? cWhite : cDim, sel, "%s Repeat selected move: none   choose a move first", mk);
+        if (m) add(sel ? cWhite : cGreen, sel, "%s Repeat selected move: 0x%04X %.36s", mk, m->id, MoveName(*m));
+        else add(sel ? cWhite : cDim, sel, "%s Repeat selected move: none", mk);
     }
     else if (it[i] == kItAggro) {  // user #13787
         const int v = AggroGet();
         const char* need = nullptr;  // 2.0.28: aggro is Training's own code again: nothing else to load
-        add(sel ? cWhite : v < 0 || need ? cDim : cGray, sel, "%s Follow and target me: %s   A / Left / Right%s%s", mk, need || v < 0 ? "?" : v ? "ON" : "OFF", need ? "   " : "", need ? need : "");
+        add(sel ? cWhite : v < 0 || need ? cDim : cGray, sel, "%s Follow and target me: %s%s%s", mk, need || v < 0 ? "?" : v ? "ON" : "OFF", need ? "   " : "", need ? need : "");
     }
     else if (it[i] == kItCantDie) {  // user #14150
         const int v = CantDieGet();
-        add(sel ? cWhite : v < 0 ? cDim : cGray, sel, "%s Infinite health: %s   A / Left / Right", mk, CantDieName(v));
+        add(sel ? cWhite : v < 0 ? cDim : cGray, sel, "%s %-28s < %s >", mk, "Infinite health:", CantDieName(v));
     }
     else if (it[i] == kItBif) {  // human 2026-12-15
         const int v = BifGet();
-        add(sel ? cWhite : v < 0 ? cDim : cGray, sel, "%s Beyond Infinity timing: %s   A / Left / Right", mk, v < 0 ? "?" : v ? "ON" : "OFF");
+        add(sel ? cWhite : v < 0 ? cDim : cGray, sel, "%s %-28s %s", mk, "Beyond Infinity timing:", v < 0 ? "?" : v ? "ON" : "OFF");
     }
     else if (it[i] == kItKp) {  // human 2026-12-15
         const int v = KptGet();
-        add(sel ? cWhite : v < 0 ? cDim : cGray, sel, "%s Ki Pulse timing: %s   A / Left / Right", mk, v < 0 ? "?" : v ? "ON" : "OFF");
+        add(sel ? cWhite : v < 0 ? cDim : cGray, sel, "%s %-28s %s", mk, "Ki Pulse timing:", v < 0 ? "?" : v ? "ON" : "OFF");
     }
     else if (it[i] == kItSop) {  // human 2026-12-17
         int o[6] = {0, -1, 0, 0, -1, -1};
@@ -150,20 +150,30 @@ static bool UiFillRowNavTools(UiAdd& add, const int* it, int i, bool sel, const 
         else if (!o[0]) snprintf(val, sizeof val, "no Stone in use");
         else if (o[4] < 0) snprintf(val, sizeof val, "OFF (%s Stone +%d, game's own)", SopStoneName(o[1]), o[2]);
         else snprintf(val, sizeof val, "+%d %s Stone (max +%d)", o[4], SopStoneName(o[1]), o[5]);
-        add(sel ? cWhite : !ok || !o[0] ? cDim : cGray, sel, "%s Stone of Penance: %s   A / Left / Right", mk, val);
+        add(sel ? cWhite : !ok || !o[0] ? cDim : cGray, sel, "%s %-28s < %s >", mk, "Stone of Penance:", val);
     }
-    else if (it[i] == kItResetPos) add(sel ? cWhite : cGray, sel, "%s Reset boss position   press A", mk);  // user #13787
+    else if (it[i] == kItUnlockSkills) {
+        int nNew = 0, nHave = 0;
+        const int st = UnlockSkillsStatus(&nNew, &nHave);
+        char val[64];
+        if (st == 1) snprintf(val, sizeof val, "   (unlocking...)");
+        else if (st == 2) snprintf(val, sizeof val, "   (DONE: +%d new, %d had)", nNew, nHave);
+        else if (st == -1) snprintf(val, sizeof val, "   (load into gameplay first)");
+        else val[0] = 0;
+        add(sel ? cWhite : st == 2 ? cGreen : cYellow, sel, "%s Unlock all Martial Arts & Ninjutsu%s", mk, val);
+    }
+    else if (it[i] == kItResetPos) add(sel ? cWhite : cGray, sel, "%s Reset boss position", mk);  // user #13787
     else if (it[i] == kItShowTw) {  // user #13786
         int tw = 0;
         for (int j = 0; j < N3_MOVE_COUNT; ++j) if (kN3Moves[j].chr == g_uiMoveChr && N3MoveTwitch(&kN3Moves[j])) ++tw;
-        add(sel ? cWhite : cGray, sel, "%s Show non-attack moves: %s (%d)   A / Left / Right", mk, g_showTwitch ? "ON" : "OFF", tw);
+        add(sel ? cWhite : cGray, sel, "%s Show non-attack moves: %s (%d)", mk, g_showTwitch ? "ON" : "OFF", tw);
     }
     else if (it[i] == kItRepGap) {
         const int v = RepGapGet();
         char val[24];
         if (v < 0) snprintf(val, sizeof(val), "?");
         else snprintf(val, sizeof(val), "%d.%02d s", v / 1000, (v % 1000) / 10);
-        add(sel ? cWhite : v < 0 ? cDim : cYellow, sel, "%s Repeat delay: %-7s   Left / Right", mk, val);
+        add(sel ? cWhite : v < 0 ? cDim : cYellow, sel, "%s Delay Between Repeats: < %s >", mk, val);
     }
     else return false;
     return true;
@@ -190,38 +200,40 @@ static bool UiFillFooterTraining(char* footer, size_t nf, int item) {
             hold == 1 ? "Getting the boss to stand still at its next safe moment (its current move may finish). Left: fight normally." :
             "Fight normally: the boss uses its own attacks. Right: stand still (Training starts like that). A repeating move is used whenever it attacks.");
     } else if (item == kItRepGap) {
-        snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "How long the boss waits after each repeat of its repeating move before doing it again. Left / Right 0.25 s. Applies now, saved.");
+        snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Pause after each repeated move before the boss performs it again (0.25 s steps). Saved.");
     } else if (item == kItShowTw) {  // user #13786
-        snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "OFF: only real attacks / wind-ups are listed. ON: also twitches (short state changes, ~0.05-0.15 s when forced), combo links and steps. Kinds come from Training logs.");
+        snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "OFF lists only real attacks and wind-ups. ON also includes short transitions, combo links, and steps.");
     } else if (item == kItAggro) {  // user #13787
-        snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "ON: the boss keeps you as its target and walks up to you, then does the repeating move at you. Works in both stances (Stand still: it walks up when you are out of range (5 m), then drills). Saved.");
+        snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Boss keeps you targeted and walks within 5 m before repeating moves. Saved.");
     } else if (item == kItCantDie) {  // user #14150
-        snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "ON refills your health. CAN'T DIE: hits take HP but you never die (Shift + 9). OFF allows damage; Training retries in place after defeat. Saved.");
+        snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "ON blocks all HP loss; Can't die lets you take hits without dying (Shift+9). Saved.");
     } else if (item == kItBif) {  // human 2026-12-15
-        snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "ON: a panel for Beyond Infinity (fists): one bar per timed press. Your press is marked on it (green = good, red = bad, early / late), the dark green zone is the window you have found so far (it is remembered) and the grey tick is where the next part starts. Pad presses need Controller features ON. OFF by default. Saved.");
+        snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Displays a live timing bar for fists' Beyond Infinity, highlighting your hit window and early/late presses. Saved.");
     } else if (item == kItSop) {  // human 2026-12-17; effect line first (HP / Ki / damage of the picked +value, the game's own table)
         char eff[400];
         SopEffectLine(eff, sizeof eff);
-        if (eff[0]) snprintf(footer, nf, "%s Changing it restarts Penitence; enemies change when they respawn.", eff);  // footer holds 240 chars
-        else snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Keeps the Stone of Penance you have in use at the +value you pick here, one pick per Stone (Shogun's 0-5, Enlightened 0-7, Nioh's 0-9). Any +value up to that Stone's max, also above the highest you have offered it at. Changing it restarts Penitence, as at a shrine. Needs a Stone in use. OFF by default. Saved.");
+        if (eff[0]) snprintf(footer, nf, "%s Changing it restarts Penitence; enemies update when they respawn.", eff);  // footer holds 240 chars
+        else snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Overrides your active Stone of Penance level up to its max (0-5 Shogun, 0-7 Enlightened, 0-9 Nioh). Requires an active Stone. Saved.");
+    } else if (item == kItUnlockSkills) {
+        snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Unlocks all Martial Arts and Ninjutsu at 0 Skill Points spent. Select twice to confirm.");
     } else if (item == kItKp) {  // human 2026-12-15
-        snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "ON: a panel for the Ki Pulse. After an attack a line runs across the bar while the Ki Pulse window is open; pulse as it reaches the green part (the game's perfect window). Shows where your last 10 pulses landed, early by how many ms, and your perfect rate. Reads the game, any controller. Shows on OBS. OFF by default. Saved.");
+        snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Displays a live Ki Pulse timing bar showing the perfect window and your last 10 pulses. Saved.");
     } else if (item == kItResetPos) {
-        snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "A: puts the boss back where it first appeared in this Training session (summoned bosses: where they appeared), facing you.");
+        snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Teleports the boss back to its spawn point, facing you.");
     } else if (item == kItRepNow) {  // user #13293
-        snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "The move the boss repeats. Stand still: it waits and does only this move every gap (drill). Fight normally: it uses this move whenever it attacks. A stops.");
+        snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Currently repeating move. Select to stop repeating.");
     } else if (item == kItRepSel) {  // user #13618
-        snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "A: the boss repeats the move shown. Or press A on any move inside a group.");
+        snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Starts repeating the selected move.");
     } else if (item == kItDespawnAll) {
-        snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Removes every boss you summoned (all letters) and their health bars.");
+        snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Removes all summoned bosses and their health bars.");
     } else if (item == kItMovesA || item == kItMovesB) {
-        snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Move switches for the boss in this slot. Each boss keeps its own list. A opens, B returns.");
+        snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Move toggles and repeats for this boss slot.");
     } else if (item >= kItSummonA && item < kItSummonRosterEnd) {
-        snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Add this boss beside you in the next free slot. It stands still with infinite health until you pick Fight normally on its page. A: summon.");
+        snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Summons this boss beside you in the next free slot. Starts standing still with infinite HP until changed.");
     } else if (item == kItSumPassive) {
-        snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Seconds a summoned boss waits (AI off) before it attacks. 0 = at once. Left / Right 1 s. Applies to the next summon, saved.");
+        snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Seconds a summoned boss waits before attacking (0 = immediate). Saved.");
     } else if (item == kItSumSlot) {
-        snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Old slot picker (not shown any more): summoned bosses take the next free letter.");
+        snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Legacy slot picker; summoned bosses now use the next free slot automatically.");
     }
     else return false;
     return true;

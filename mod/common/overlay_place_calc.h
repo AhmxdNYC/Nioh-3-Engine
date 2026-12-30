@@ -37,8 +37,8 @@ static inline uint8_t N3OvpAlphaOf(int pct) { return (uint8_t)(pct <= 0 ? 0 : pc
 
 // ---- the rows' words
 static inline void N3OvpLabel(const N3OvpSpec* s, int i, char* out, size_t n) {
-    static const char* const big[N3OVP_N] = {"Size", "Left-right", "Up-down", "Opacity"};
-    static const char* const small[N3OVP_N] = {"size", "left-right", "up-down", "opacity"};
+    static const char* const big[N3OVP_N] = {"Size", "Horizontal Position", "Vertical Position", "Opacity"};
+    static const char* const small[N3OVP_N] = {"size", "horizontal position", "vertical position", "opacity"};
     if (s->name[0]) snprintf(out, n, "%s: %s", s->name, small[i]); else snprintf(out, n, "%s", big[i]);
 }
 static inline void N3OvpText(const N3OvpSpec* s, int i, int v, char* out, size_t n) {  // a value on a page a mod draws itself
@@ -49,10 +49,10 @@ static inline void N3OvpText(const N3OvpSpec* s, int i, int v, char* out, size_t
 }
 static inline void N3OvpHelp(const N3OvpSpec* s, int i, char* out, size_t n) {
     const N3OvpVal* k = &s->v[i];
-    if (i == N3OVP_SIZE && k->unit == N3OVP_PX1080) snprintf(out, n, "Text height in pixels at 1080p. It grows with the resolution. %d = as usual.", k->def);
-    else if (i == N3OVP_SIZE) snprintf(out, n, "How big it is, in %s. %d = as usual.", k->unit == N3OVP_MILLE ? "0.1 % of the picture" : "%", k->def);
-    else if (i == N3OVP_OPACITY) snprintf(out, n, k->def == 100 ? "How solid it is, in %%. 100 = nothing shines through." : "How solid it is, in %%. 100 = nothing shines through, %d = as usual.", k->def);
-    else snprintf(out, n, "Where it is from %s, in %s of the picture. %d = its usual place.", i == N3OVP_X ? "left to right" : "top to bottom", k->unit == N3OVP_MILLE ? "0.1 %" : "%", k->def);
+    if (i == N3OVP_SIZE && k->unit == N3OVP_PX1080) snprintf(out, n, "Text height in pixels at 1080p (scales with screen resolution; %d = default).", k->def);
+    else if (i == N3OVP_SIZE) snprintf(out, n, "Overlay size in %s (%d = default).", k->unit == N3OVP_MILLE ? "0.1% screen steps" : "percent", k->def);
+    else if (i == N3OVP_OPACITY) snprintf(out, n, k->def == 100 ? "Overlay opacity in percent (100 = fully opaque)." : "Overlay opacity in percent (100 = fully opaque, %d = default).", k->def);
+    else snprintf(out, n, "%s position from %s in %s (%d = default).", i == N3OVP_X ? "Horizontal" : "Vertical", i == N3OVP_X ? "left to right" : "top to bottom", k->unit == N3OVP_MILLE ? "0.1% screen steps" : "percent", k->def);
 }
 // The four rows as they stand in the mod's manifest.ini ("[Row]": the menu's tab and Mod Forge show them), or in mod/settings/catalog.json for a mod that
 // draws its own page (json 1: only Mod Forge reads them there). tests/overlay_rows_check.h compares the file with this. Returns the length.

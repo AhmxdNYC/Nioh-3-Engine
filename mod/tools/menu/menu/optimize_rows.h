@@ -14,37 +14,38 @@ struct Place {
     const char* key;
     const char* off = "0";  // under kExperimental: the value that means off (also what the mod ships)
 };
-inline constexpr const char* kExperimental = "Experimental: may not work online";
+inline constexpr const char* kExperimental = "Experimental: Frame Rate & Timing";
+inline bool IsExperimental(const char* g) { return g && !strncmp(g, "Experimental", 12); }
 
 inline const Place kTop[] = {
     {"", kFg}, {nullptr, kFgMulti}, {nullptr, kFrameWarp}, {nullptr, kVrs}, {nullptr, kUpscaler}, {nullptr, kVsync}, {nullptr, kFpsCap},
     {nullptr, kFpsNow}, {nullptr, kLighter}, {nullptr, kVrr},
 };
 inline const Place kAdvanced[] = {
-    {"Changes the look", kEpPre}, {nullptr, kEp2}, {nullptr, kEp1}, {nullptr, kEp8}, {nullptr, kEp0}, {nullptr, kSharp},
-    {"Frame generation", kFgState}, {nullptr, kF1}, {nullptr, kFgWine}, {nullptr, kFgQueue},
-    {"Game timing and input", kHitStop}, {nullptr, kLat}, {nullptr, kXIK}, {nullptr, -1, "General", "HoldKeyGap"}, {nullptr, -1, "General", "AiApproachReal"},
-    {"Processor: waiting without spinning", kXW6}, {nullptr, kXGF}, {nullptr, kR1}, {nullptr, kL1}, {nullptr, kL1Wine}, {nullptr, kW3}, {nullptr, kW3Mode},
+    {"Visuals & Effects (Changes Look)", kEpPre}, {nullptr, kEp2}, {nullptr, kEp1}, {nullptr, kEp8}, {nullptr, kEp0}, {nullptr, kSharp},
+    {"Frame Generation", kFgState}, {nullptr, kF1}, {nullptr, kFgWine}, {nullptr, kFgQueue},
+    {"Frame Rate, Timing & Input", kHitStop}, {nullptr, kLat}, {nullptr, kXIK}, {nullptr, -1, "General", "HoldKeyGap"}, {nullptr, -1, "General", "AiApproachReal"},
+    {"CPU: Idle & Wait Efficiency", kXW6}, {nullptr, kXGF}, {nullptr, kR1}, {nullptr, kL1}, {nullptr, kL1Wine}, {nullptr, kW3}, {nullptr, kW3Mode},
     {nullptr, kXDS}, {nullptr, kXDQ}, {nullptr, kXS1}, {nullptr, kWk}, {nullptr, kXWG}, {nullptr, kXED}, {nullptr, kXX1},
-    {"Processor: less work per frame", kXB}, {nullptr, kXPP}, {nullptr, kXFPC}, {nullptr, kXPCM}, {nullptr, kXAABB}, {nullptr, kXBPO}, {nullptr, kXMQ},
+    {"CPU: Faster Frame Processing", kXB}, {nullptr, kXPP}, {nullptr, kXFPC}, {nullptr, kXPCM}, {nullptr, kXAABB}, {nullptr, kXBPO}, {nullptr, kXMQ},
     {nullptr, kXDL}, {nullptr, kXCP}, {nullptr, kXSPF}, {nullptr, kXP1E7}, {nullptr, kXPT1}, {nullptr, kXW1B}, {nullptr, kXRPA}, {nullptr, kXM2},
     {nullptr, kXJ1}, {nullptr, kXLK}, {nullptr, kXMA}, {nullptr, -1, "Patches", "WF"}, {nullptr, -1, "Patches", "J2"}, {nullptr, -1, "Patches", "LRL"},
     {nullptr, -1, "Patches", "SFA"}, {nullptr, -1, "Patches", "SFB"}, {nullptr, -1, "Patches", "OPF"}, {nullptr, -1, "Patches", "VST"},
     {nullptr, -1, "Patches", "MPT"}, {nullptr, -1, "Patches", "PGR"}, {nullptr, -1, "Patches", "CLS"}, {nullptr, -1, "Patches", "UQ"},
     {nullptr, -1, "Patches", "HybridPin"},
-    {"Graphics card, same picture", kXAS}, {nullptr, kXPJH}, {nullptr, -1, "Patches", "GCV"}, {nullptr, -1, "Patches", "DXB"},
+    {"GPU: Performance (Same Visuals)", kXAS}, {nullptr, kXPJH}, {nullptr, -1, "Patches", "GCV"}, {nullptr, -1, "Patches", "DXB"},
     {nullptr, -1, "Patches", "GpuUploadHeap"},
-    {"Loading files", -1, "Patches", "PollFix"}, {nullptr, -1, "Patches", "RC"}, {nullptr, -1, "Patches", "Inflate"}, {nullptr, -1, "Patches", "LW"},
+    {"File & Asset Loading", -1, "Patches", "PollFix"}, {nullptr, -1, "Patches", "RC"}, {nullptr, -1, "Patches", "Inflate"}, {nullptr, -1, "Patches", "LW"},
     {nullptr, -1, "Patches", "MLM"}, {nullptr, -1, "Patches", "TSQ"}, {nullptr, -1, "Patches", "TSM"}, {nullptr, -1, "Patches", "UTM"},
-    {"Stability", kXWL}, {nullptr, -1, "Patches", "OBJN"},
+    {"Stability & Crash Fixes", kXWL}, {nullptr, -1, "Patches", "OBJN"},
     {kExperimental, kExpNote}, {nullptr, kExpOff},
     {nullptr, -1, "VRR", "MaxFps", "120"}, {nullptr, -1, "General", "AiStepReal"}, {nullptr, -1, "General", "AiClock120"},
     {nullptr, -1, "General", "FullRate120"}, {nullptr, kXTG},
-    {nullptr, kWorkerCap}, {nullptr, kP12}, {nullptr, -1, "Patches", "MeshletCap"}, {nullptr, kXM1}, {nullptr, kXE1}, {nullptr, kXRTP}, {nullptr, kXTR},
+    {"Experimental: CPU & Loading", kWorkerCap}, {nullptr, kP12}, {nullptr, -1, "Patches", "MeshletCap"}, {nullptr, kXM1}, {nullptr, kXE1}, {nullptr, kXRTP}, {nullptr, kXTR},
     {nullptr, -1, "Patches", "NearFirst"}, {nullptr, -1, "Patches", "OpenFileLimit"}, {nullptr, -1, "Patches", "FileLinger"},
-    {nullptr, kRd, nullptr, nullptr, "100"}, {nullptr, kEp5}, {nullptr, kEp6}, {nullptr, kEp3}, {nullptr, kEp4}, {nullptr, kEp10}, {nullptr, kEp11},
+    {"Experimental: Visuals & Lighting", kRd, nullptr, nullptr, "100"}, {nullptr, kEp5}, {nullptr, kEp6}, {nullptr, kEp3}, {nullptr, kEp4}, {nullptr, kEp10}, {nullptr, kEp11},
     {nullptr, -1, "Patches", "ESM1"}, {nullptr, kXLPVR}, {nullptr, kXSKYR}, {nullptr, kXFOGT}, {nullptr, kXCLDR}, {nullptr, kXVSMA},
-    {nullptr, -1, "Patches", "CBS"}, {nullptr, kGpu}, {nullptr, kGR2a}, {nullptr, kGR2b}, {nullptr, kGR1},
+    {"Experimental: GPU & Drivers", -1, "Patches", "CBS"}, {nullptr, kGpu}, {nullptr, kGR2a}, {nullptr, kGR2b}, {nullptr, kGR1},
     {nullptr, -1, "Patches", "GIMerge"}, {nullptr, -1, "GpuOpt", "CbvMirror"},
 };
 inline const Place kQol[] = {
@@ -128,7 +129,7 @@ inline void ExperimentsOn(Out&& out) {
     const char* g = "";
     for (const Place& p : kAdvanced) {
         if (p.group) g = p.group;
-        if (g != kExperimental || p.id == kExpNote || p.id == kExpOff) continue;
+        if (!IsExperimental(g) || p.id == kExpNote || p.id == kExpOff) continue;
         const int id = secs::MapId(IdOf(p), false);
         const N3SectionRowV3* r = secs::DataOf(id);
         if (r && !(r->v2.flags & N3SEC_ROW_DISABLED) && r->raw[0] && strcmp(r->raw, p.off)) out(id);

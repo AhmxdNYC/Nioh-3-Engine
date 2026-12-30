@@ -18,6 +18,10 @@ static void TrSessionCtxTick(void) {
     const int active = Nioh3Training_SessionActive();
     if (gs && N3_SVC_HAS(gs, N3GameStateApi, session_set) && gs->session_set)
         gs->session_set(Nioh3Training_SessionMode(), active, active || TrRosterPending() ? 1 : 0);
+    else if (c) {
+        static int noGsLog;
+        if (!noGsLog) { noGsLog = 1; Log("GameState service unavailable: session broker off"); }
+    }
     if (c) N3SessionHold(c, "Training", active || TrRosterPending());  // the Trips tool's "session": nobody adds enemies to a practice
 }
 static void ReportCtxSlot(const Nioh3CoreApi* c, int s, const char* what, int64_t v) {

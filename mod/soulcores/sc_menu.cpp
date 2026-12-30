@@ -127,34 +127,34 @@ int Items(int* out, int cap) {
 }
 void Title(char* b, size_t n) {
     const int p = pk::Page();
-    snprintf(b, n, "%s", p == uSoulTune ? "Soul core tuning (live, saved)" : p == uSoulTuneAdv ? "Soul core tuning - Advanced (live, saved)" : p == uScOverlay ? "Soul core overlay look (live, saved)"
-                         : p == uScEquipList ? ScListTitle() : "Soul cores (live, saved)");
+    snprintf(b, n, "%s", p == uSoulTune ? "Soul Core Tuning" : p == uSoulTuneAdv ? "Soul Core Tuning - Advanced" : p == uScOverlay ? "Soul Core Overlay"
+                         : p == uScEquipList ? ScListTitle() : "Soul Cores");
 }
 const char* Group(int item) {
     if (item == kItBack) return nullptr;
     if (item == kItSctAdv) return "More";
     const int p = pk::Page();
     if (p == uSoulTune || p == uSoulTuneAdv) return SctGroupOf(p == uSoulTuneAdv, item);
-    return p == uSoulCores ? "Soul cores" : nullptr;
+    return p == uSoulCores ? "Soul Cores" : nullptr;
 }
 void CcToggle(int dir) {
     const int v = ScCcGet();
     const int on = ScCcSet(dir > 0 ? 1 : dir < 0 ? 0 : !v);
     Log("SoulCores: menu Crouch cancel -> %d", on);
-    snprintf(g_msg, 256, "%s", on ? "Crouch cancel ON: throw a Summoning Seal, crouch to cancel it, then attack. The panel shows how many frames from the crouch to the attack (fewer is better). Saved."
-                                  : "Crouch cancel OFF: no panel. Saved.");
+    snprintf(g_msg, 256, "%s", on ? "Crouch Cancel Trainer ON: crouch after throwing a Summoning Seal, then attack. The panel tracks how many frames it took (lower is faster). Saved."
+                                  : "Crouch Cancel Trainer OFF. Saved.");
 }
 void SpToggle(int dir) {
     const bool on = dir > 0 ? true : dir < 0 ? false : !bosslog::SecondPressOn();
     bosslog::SecondPressSet(on);
-    snprintf(g_msg, 256, "%s", on ? "Second press ON: transform, then press the same button again while the yokai glows. Samurai: a harder last hit. Ninja: you jump out. Saved."
-                                  : "Second press OFF: transformations work as before. Saved.");
+    snprintf(g_msg, 256, "%s", on ? "Second-Press Follow-Up ON: press the same soul core button again while glowing. Samurai adds a heavier finisher; Ninja leaps out early. Saved."
+                                  : "Second-Press Follow-Up OFF: transformations behave normally. Saved.");
 }
 void DmgSet(int which, int pct) {
     const int v = ScDmgSet(which, pct);
-    if (ScDmgState() < 0) snprintf(g_msg, 256, "%s %d %%. Saved, but it needs the Combat tool, which is not there or does not know this game version.", which == SCD_FORM ? "Soul core transform damage" : "Soul core damage", v);
-    else if (which == SCD_FORM) snprintf(g_msg, 256, "Soul core transform damage %d %%: the yokai's hits while you are transformed, everywhere. 100 %% = normal. Saved.", v);
-    else snprintf(g_msg, 256, "Soul core damage %d %%: the hits of a summoned yokai, everywhere. 100 %% = normal. Saved.", v);
+    if (ScDmgState() < 0) snprintf(g_msg, 256, "%s set to %d%% and saved, but damage scaling is not available on this game version.", which == SCD_FORM ? "Transform Damage" : "Summon Damage", v);
+    else if (which == SCD_FORM) snprintf(g_msg, 256, "Transform Damage set to %d%% (100%% = normal). Saved.", v);
+    else snprintf(g_msg, 256, "Summon Damage set to %d%% (100%% = normal). Saved.", v);
 }
 // "Reset this page" / "Reset this mod" (shared/abi/reset_abi.h). Equipped cores are not a setting: they stay.
 int HubDiffer() {
@@ -188,17 +188,17 @@ int ResetSet(int p) {
 constexpr N3ResetOwner kResetOwner = {sizeof kResetOwner, 0, "SoulCores", "Soul Cores", "Equipped cores stay.", ResetDiffer, ResetSet, nullptr};
 void Row(pk::Add& add, const int* it, int i, bool sel, const char* mk) {
     const int item = it[i];
-    if (item == kItBack) { add(sel ? cWhite : cGray, sel, "%s Back   B / Esc / Backspace", mk); return; }
+    if (item == kItBack) { add(sel ? cWhite : cGray, sel, "%s Back", mk); return; }
     if (item == kItCc) {
         const int v = ScCcGet();
-        add(sel ? cWhite : v < 0 ? cDim : cGray, sel, "%s Crouch cancel: %s   A / Left / Right", mk, v < 0 ? "?" : v ? "ON" : "OFF");
+        add(sel ? cWhite : v < 0 ? cDim : cGray, sel, "%s Crouch Cancel Trainer: %s", mk, v < 0 ? "?" : v ? "ON" : "OFF");
         return;
     }
-    if (item == kItSp) { add(sel ? cWhite : cGray, sel, "%s Second press: %s   A / Left / Right", mk, bosslog::SecondPressOn() ? "ON" : "OFF"); return; }
+    if (item == kItSp) { add(sel ? cWhite : cGray, sel, "%s Second-Press Follow-Up: %s", mk, bosslog::SecondPressOn() ? "ON" : "OFF"); return; }
     if (IsDmg(item)) {
         const int w = item - kItDmg, v = ScDmgGet(w);
-        add(sel ? cWhite : v != ScdDefault(w) ? cYellow : cGray, sel, "%s %s: %d %%   Left / Right%s", mk, w == SCD_FORM ? "Soul core transform damage" : "Soul core damage", v,
-            ScDmgState() < 0 ? " (needs the Combat tool)" : "");
+        add(sel ? cWhite : v != ScdDefault(w) ? cYellow : cGray, sel, "%s %s: < %d%% >%s", mk, w == SCD_FORM ? "Transform Damage" : "Summon Damage", v,
+            ScDmgState() < 0 ? "   (unavailable)" : "");
         return;
     }
     char text[sizeof(N3PageRow::text)]; uint32_t color = cGray;
@@ -210,11 +210,11 @@ void Footer(char* b, size_t n, const int* it, int count) {
     const int item = s < 0 || !count ? 0 : it[s < count ? s : count - 1];
     const char* f = nullptr;
     if (s < 0) f = nullptr;
-    else if (item == kItBack) f = "Back to the previous page (B / Esc / Backspace).";
-    else if (item == kItCc) f = "ON: after you cancel a Summoning Seal throw with a crouch, a panel shows how many frames passed from the crouch to your next attack (fewer is better), with your best, average and last 5. OFF by default. Saved.";
-    else if (item == kItSp) f = "Transformed: press the same soul core button again while the yokai glows. Samurai (orange): a harder last hit. Ninja (blue): you jump out, the yokai finishes alone. Test: only Yasha for now (ini, Cores). OFF by default. Saved.";
-    else if (item == kItDmg + SCD_SUMMON) f = "Every soul core used as a summon (fast summon or the game's own): scales the HP damage its yokai deals, everywhere. Transformations use Soul core transform damage. 100% = normal, default 200% (2x). Saved.";
-    else if (item == kItDmg + SCD_FORM) f = "Every soul core used as a transformation: scales the HP damage the yokai deals while you are transformed, everywhere. Summons use Soul core damage. 100% = normal, default 400% (4x). Saved.";
+    else if (item == kItBack) f = "Return to the previous menu.";
+    else if (item == kItCc) f = "Shows a live timing panel after you crouch-cancel a Summoning Seal into an attack, tracking frames elapsed along with your best, average, and last 5 attempts. Saved.";
+    else if (item == kItSp) f = "While transformed, press the same soul core button again as the yokai glows. Samurai triggers a stronger final hit; Ninja lets you jump out while the yokai finishes. Experimental (currently Yasha). Saved.";
+    else if (item == kItDmg + SCD_SUMMON) f = "Scales damage dealt by summoned yokai (normal or fast summon). 100% is vanilla; default is 200%. Saved.";
+    else if (item == kItDmg + SCD_FORM) f = "Scales damage dealt by yokai while you are transformed. 100% is vanilla; default is 400%. Saved.";
     else f = SctFooter(item);
     snprintf(b, n, "%s", g_msg[0] ? g_msg : f ? f : "");
 }

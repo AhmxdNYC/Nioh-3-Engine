@@ -384,10 +384,54 @@ def write_json(path, value):
     os.replace(temp, path)
 
 
+def lock_left_behind(path):
+    """True when the updater that made this lock is gone (closed or killed halfway, PC switched off): it cannot take it away itself,
+    and every later update would be refused."""
+    if os.name == "nt":  # the one that runs has it open, and Windows deletes no open file
+        try:
+            path.unlink()
+            return True
+        except OSError:
+            return False
+    try:
+        pid = int(path.read_text())
+    except (OSError, ValueError):
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    except OSError:
+        pass
+    return False
+
+
+def removed_by_player(inst):
+    """Mods the player deleted in Mod Forge: the DLL is gone and the mod is off in Nioh3Engine.ini ([Mods] Name=0, which Mod Forge
+    writes with the deletion). {name: its folder}. A mod that is only missing, or new, is not one of them."""
+    ini = inst.regular(layout.ENGINE_INI)
+    if not ini.is_file():
+        return {}
+    off, section = set(), ""
+    for line in ini.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+        line = line.strip()
+        if line.startswith("["):
+            section = line.strip("[] \t").lower()
+        elif section == "mods" and "=" in line and not line.startswith((";", "#")):
+            key, value = (x.strip().lower() for x in line.split("=", 1))
+            (off.add if value.split(";")[0].strip() == "0" else off.discard)(key)
+    return {mod: dll.rsplit("/", 1)[0] + "/" for mod, dll in layout.MODULES if mod.lower() in off and not inst.regular(dll).exists()}
+
+
 @contextlib.contextmanager
 def locked(root):
     path = root / ".nioh3-updater.lock"
-    fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    if path.exists() and lock_left_behind(path):
+        path.unlink(missing_ok=True)
+    try:
+        fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    except FileExistsError:
+        raise RuntimeError("Another update is already running. Wait until it is done, then try again.") from None
     try:
         os.write(fd, str(os.getpid()).encode())
         yield
@@ -481,6 +525,9 @@ def clean_aside(root):
     for old in root.glob(ASIDE_GLOB):
         with contextlib.suppress(OSError):
             old.unlink()  # still running: removed on a later run
+    for left in root.glob(".nioh3-update-*"):  # downloads of a run that was stopped; only called under the lock
+        if left.is_dir() and not left.is_symlink():
+            shutil.rmtree(left, ignore_errors=True)
 
 
 def installed_version(root):
@@ -577,7 +624,12 @@ def update(root, manifest_url=MANIFEST_URL, progress=print):
         with tempfile.TemporaryDirectory(prefix=".nioh3-update-", dir=inst.engine) as td:
             stage = Path(td)
             changed = []
+            gone = removed_by_player(inst) if m["schema"] == 2 else {}
+            if gone:
+                progress("Left out, because you removed them: " + ", ".join(sorted(gone)))
             for f in filter(for_this_system, m["files"]):
+                if f["name"].startswith(tuple(gone.values())):
+                    continue
                 target = inst.regular(f["name"])
                 # Existing player settings are never replaced by release defaults (nor the ones moved in below).
                 # Shipped module manifest.ini files ARE updated when their bytes change.

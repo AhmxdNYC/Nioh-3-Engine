@@ -115,6 +115,8 @@ class Blocks(unittest.TestCase):
             found = blocks(path.read_text(encoding="utf-8-sig"))
             head = next((d for b, d in found if b == "mod"), {})
             for block, d in found:
+                if block == "row" and d.get("Type", "").lower() == "page":
+                    continue  # page When= names a Core ctx value (e.g. saves.page), not an ini key
                 for name, value in d.items():
                     if name.lower() not in ("when", "tellwhen"):
                         continue
@@ -196,11 +198,20 @@ class Blocks(unittest.TestCase):
         self.assertEqual(set(uses), set(re.findall(r'(?:SettingsCatalog\.Uses|\bget)\("(\w+)"\)', core)))
 
     def test_what_a_reset_of_all_mods_keeps(self):
+        keeps_by_stem = {}
+        for stem, (_, found) in MANIFESTS.items():
+            head = next((d for b, d in found if b == "mod"), {})
+            vals = [x.strip() for x in head.get("ResetKeeps", "").split(",") if x.strip()]
+            if vals:
+                keeps_by_stem[stem] = vals
+                for full in vals:
+                    with self.subTest((stem, full)):
+                        self.assertIn(tuple(full.split(".")), known_keys(stem))
         for stem, data in CATALOG.items():
             for full in data.get("resetKeeps", []):
                 with self.subTest((stem, full)):
                     self.assertIn(tuple(full.split(".")), known_keys(stem))
-        self.assertIn("Spawns.WorldCode", CATALOG["Nioh3EnemyAI"]["resetKeeps"])
+        self.assertIn("Spawns.WorldCode", keeps_by_stem.get("Nioh3EnemyAI", []))
 
     def test_areas_of_a_report(self):
         for stem, data in CATALOG.items():

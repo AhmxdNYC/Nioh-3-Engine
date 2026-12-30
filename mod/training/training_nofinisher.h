@@ -176,8 +176,10 @@ static volatile LONG g_pst_atk_ok;  // 1 = the Combat tool has the attacker gett
 // Combat SCALE user: the Practice % by attacker side, on top of what other users set for this hit (Combat applies it, and the Boss Rush rule on top)
 static void TrHpScale(void* ctx, N3CbHpHit* h) {
     (void)ctx;
-    const int dealt = g_pst.v[PS_DMG_DEALT], boss = g_pst.v[PS_DMG_TAKEN];
-    if (!g_pst_live || (dealt == 100 && boss == 100) || h->raw <= 0 || !h->hp || !h->hit || !h->attacker) return;  // Practice only
+    const int pOk = TrModOn() && (g_pst_live || !g_cd_online);
+    const int dealt = pOk ? g_pst.v[PS_DMG_DEALT] : 100;
+    const int boss = g_pst_live ? g_pst.v[PS_DMG_TAKEN] : 100;
+    if ((dealt == 100 && boss == 100) || h->raw <= 0 || !h->hp || !h->hit || !h->attacker) return;
     const int atkPlayer = (h->flags & N3CB_HIT_ATK_PLAYER) != 0, vicPlayer = (h->flags & N3CB_HIT_VIC_PLAYER) != 0;
     h->pct = PstPctOnTop(h->pct, PstDmgPct(atkPlayer, !atkPlayer && PstIsBossActor(h->attacker), vicPlayer, dealt, boss));
 }

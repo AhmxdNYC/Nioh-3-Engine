@@ -151,7 +151,17 @@ static DWORD WINAPI InstallThread(LPVOID x) {
 static DWORD WINAPI ToolThread(LPVOID x) {
     const DWORD t0 = GetTickCount();
     InstallThread(x);
+    if (g_origPresent || g_origPresent1) {
+        // When Intel XeSS-FG (libxess_fg.dll) or another FG proxy + OptiScaler bypasses Streamline's wrapper vtable,
+        // HkPresent is never called — probe GameChain() directly so HkProxyPresent hooks the game's active swapchain.
+        for (int32_t i = 0; i < 60 && !g_proxyVt && !g_cur; ++i) {
+            ProbeProxy();
+            if (g_proxyVt || g_cur) break;
+            Sleep(250);
+        }
+    }
     GameFindLate(t0);
+    if ((g_origPresent || g_origPresent1) && !g_proxyVt) ProbeProxy();
     GameReport();
     return 0;
 }

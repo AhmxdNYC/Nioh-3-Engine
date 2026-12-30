@@ -52,9 +52,11 @@ static inline int WvLoad(WvState* w) { if (!WvOn(w) || !w->rounds) return 0; w->
 //   owners                                       the placements of this area, and whether an enemy can come without one
 //   enemy <chr>xN [<chr>xN ...] [dist=600] [way=auto|owner|player|free] [rooms=1] [left=0]     one group; rooms = so many groups one after the
 //                                                other, the next when only `left` enemies of the one before still live (0 = it is cleared)
-//   status | stop (every enemy away) | kill (every enemy dies) | hp <1..1000> (their HP, per mille)
+//   status | stop (every enemy/boss away) | kill (every enemy/boss dies) | hp <1..1000> (their HP, per mille) | heal (refill player HP)
+//   sethp <pct> (active test bosses/enemies HP %, clamped 1..100) | setki <pct> (0..100) | setmaxki <pct> (1..100, Yokai Red Max-Ki) | invuln <0|1>
+//   boss <chr> [dist=600]                         summon one boss via BsAlloc with N3_SP_BAR (real Boss HP bar)
 //   wave <n> [gap ms] | wave off
-enum { EC_NONE, EC_BAD, EC_OWNERS, EC_ENEMY, EC_STATUS, EC_STOP, EC_KILL, EC_HP, EC_WAVE };
+enum { EC_NONE, EC_BAD, EC_OWNERS, EC_ENEMY, EC_STATUS, EC_STOP, EC_KILL, EC_HP, EC_WAVE, EC_BOSS, EC_HEAL, EC_SETHP, EC_SETKI, EC_SETMAXKI, EC_INVULN };
 #define EC_KINDS 4
 typedef struct { int op, kinds, total, way, rooms, left, n; uint32_t chr[EC_KINDS]; int count[EC_KINDS]; float dist; uint32_t gap; } EcCmd;
 static inline int EcParse(const char* line, EcCmd* c) {
@@ -67,12 +69,27 @@ static inline int EcParse(const char* line, EcCmd* c) {
     if (!strcmp(op, "status")) return c->op = EC_STATUS;
     if (!strcmp(op, "stop")) return c->op = EC_STOP;
     if (!strcmp(op, "kill")) return c->op = EC_KILL;
+    if (!strcmp(op, "heal")) return c->op = EC_HEAL;
     if (!strcmp(op, "hp")) { c->n = atoi(p); return c->op = c->n >= 1 && c->n <= 1000 ? EC_HP : EC_BAD; }
+    if (!strcmp(op, "sethp")) { int v = 0; if (sscanf(p, " %d", &v) != 1) return EC_BAD; c->n = v < 1 ? 1 : v > 100 ? 100 : v; return c->op = EC_SETHP; }
+    if (!strcmp(op, "setki")) { int v = 0; if (sscanf(p, " %d", &v) != 1) return EC_BAD; c->n = v < 0 ? 0 : v > 100 ? 100 : v; return c->op = EC_SETKI; }
+    if (!strcmp(op, "setmaxki")) { int v = 0; if (sscanf(p, " %d", &v) != 1) return EC_BAD; c->n = v < 1 ? 1 : v > 100 ? 100 : v; return c->op = EC_SETMAXKI; }
+    if (!strcmp(op, "invuln")) { int v = -1; if (sscanf(p, " %d", &v) != 1 || (v != 0 && v != 1)) return EC_BAD; c->n = v; return c->op = EC_INVULN; }
     if (!strcmp(op, "wave")) {
         int gap = 0, k = sscanf(p, "%31s %d", w, &gap);
         if (k < 1) return EC_BAD;
         c->n = strcmp(w, "off") ? atoi(w) : 0; c->gap = gap > 0 ? (uint32_t)gap : 0;
         return c->op = c->n > 0 || !strcmp(w, "off") ? EC_WAVE : EC_BAD;
+    }
+    if (!strcmp(op, "boss")) {
+        unsigned chr = 0;
+        while (sscanf(p, " %31s%n", w, &used) == 1) {
+            p += used;
+            if (!strncmp(w, "dist=", 5)) { c->dist = (float)atof(w + 5); if (!(c->dist >= 100.0f && c->dist <= 5000.0f)) return EC_BAD; }
+            else if (!chr && sscanf(w, "%u", &chr) == 1 && chr) { c->chr[0] = chr; c->count[0] = 1; c->kinds = 1; c->total = 1; }
+            else return EC_BAD;
+        }
+        return c->op = chr ? EC_BOSS : EC_BAD;
     }
     if (strcmp(op, "enemy")) return EC_BAD;
     while (sscanf(p, " %31s%n", w, &used) == 1) {

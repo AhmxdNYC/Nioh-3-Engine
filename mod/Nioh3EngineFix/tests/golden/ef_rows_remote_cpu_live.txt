@@ -19,7 +19,7 @@ W3mode Left: MsgWait 67B5E5 | W3WineSleep = 0
 W3mode reset: Sleep 1 ms B0D98A | W3WineSleep = 1
 W3mode A: MsgWait 67B5E5 | W3WineSleep = 0
 R1 start: 2 ms B0D98A | R1_TimeoutMs = 2 | R1 = -1
-R1 A: 0 = stock poll 98A3AA | R1_TimeoutMs = 0 | R1 = 0
+R1 A: 0 ms (game default) 98A3AA | R1_TimeoutMs = 0 | R1 = 0
 R1 A: 2 ms B0D98A | R1_TimeoutMs = 2 | R1 = -1
 R1 Right: 3 ms B0D98A | R1_TimeoutMs = 3 | R1 = -1
 R1 Right: 4 ms B0D98A | R1_TimeoutMs = 4 | R1 = -1
@@ -27,7 +27,7 @@ R1 Left: 3 ms B0D98A | R1_TimeoutMs = 3 | R1 = -1
 R1 Left: 2 ms B0D98A | R1_TimeoutMs = 2 | R1 = -1
 R1 Left: 1 ms B0D98A | R1_TimeoutMs = 1 | R1 = -1
 R1 reset: 2 ms B0D98A | R1_TimeoutMs = 2 | R1 = -1
-R1 A: 0 = stock poll 98A3AA | R1_TimeoutMs = 0 | R1 = 0
+R1 A: 0 ms (game default) 98A3AA | R1_TimeoutMs = 0 | R1 = 0
 L1 start: ON B0D98A | L1 = 1
 L1 A: OFF 98A3AA | L1 = 0
 L1 A: ON B0D98A | L1 = 1
@@ -320,42 +320,42 @@ menu set W3 -1: ok, Window thread sleeps instead of spinning (W3) = ON (value 1)
 menu set W3 -7: ok, Window thread sleeps instead of spinning (W3) = ON (value 1) | [Patches] W3 = 1
 menu set W3 1: ok, Window thread sleeps instead of spinning (W3) = ON (value 1) | [Patches] W3 = 1
 menu set W3 0: ok, Window thread sleeps instead of spinning (W3) = OFF (value 0) | [Patches] W3 = 0
-menu get W3mode: ok, Its way of waiting (Linux/Proton) (W3 mode) = MsgWait (value 0)
-menu set W3mode on: ok, Its way of waiting (Linux/Proton) (W3 mode) = Sleep 1 ms (value 1) | [Patches] W3WineSleep = 1
-menu set W3mode off: ok, Its way of waiting (Linux/Proton) (W3 mode) = MsgWait (value 0) | [Patches] W3WineSleep = 0
-menu set W3mode 0: ok, Its way of waiting (Linux/Proton) (W3 mode) = MsgWait (value 0) | [Patches] W3WineSleep = 0
-menu set W3mode 1: ok, Its way of waiting (Linux/Proton) (W3 mode) = Sleep 1 ms (value 1) | [Patches] W3WineSleep = 1
-menu set W3mode 2: ok, Its way of waiting (Linux/Proton) (W3 mode) = Sleep 1 ms (value 1) | [Patches] W3WineSleep = 1
-menu set W3mode 3: ok, Its way of waiting (Linux/Proton) (W3 mode) = Sleep 1 ms (value 1) | [Patches] W3WineSleep = 1
-menu set W3mode 5: ok, Its way of waiting (Linux/Proton) (W3 mode) = Sleep 1 ms (value 1) | [Patches] W3WineSleep = 1
-menu set W3mode 6: ok, Its way of waiting (Linux/Proton) (W3 mode) = Sleep 1 ms (value 1) | [Patches] W3WineSleep = 1
-menu set W3mode 12: ok, Its way of waiting (Linux/Proton) (W3 mode) = Sleep 1 ms (value 1) | [Patches] W3WineSleep = 1
-menu set W3mode 16: ok, Its way of waiting (Linux/Proton) (W3 mode) = Sleep 1 ms (value 1) | [Patches] W3WineSleep = 1
-menu set W3mode 31: ok, Its way of waiting (Linux/Proton) (W3 mode) = Sleep 1 ms (value 1) | [Patches] W3WineSleep = 1
-menu set W3mode 40: ok, Its way of waiting (Linux/Proton) (W3 mode) = Sleep 1 ms (value 1) | [Patches] W3WineSleep = 1
-menu set W3mode 99: ok, Its way of waiting (Linux/Proton) (W3 mode) = Sleep 1 ms (value 1) | [Patches] W3WineSleep = 1
-menu set W3mode -1: ok, Its way of waiting (Linux/Proton) (W3 mode) = Sleep 1 ms (value 1) | [Patches] W3WineSleep = 1
-menu set W3mode -7: ok, Its way of waiting (Linux/Proton) (W3 mode) = Sleep 1 ms (value 1) | [Patches] W3WineSleep = 1
-menu set W3mode 1: ok, Its way of waiting (Linux/Proton) (W3 mode) = Sleep 1 ms (value 1) | [Patches] W3WineSleep = 1
-menu set W3mode 0: ok, Its way of waiting (Linux/Proton) (W3 mode) = MsgWait (value 0) | [Patches] W3WineSleep = 0
-menu get R1: ok, Longest wait for the graphics card (R1) = 0 = stock poll (value 0)
-menu set R1 on: ok, Longest wait for the graphics card (R1) = 1 ms (value 1) | [Tuning] R1_TimeoutMs = 1 | [Patches] R1 = -1
-menu set R1 off: ok, Longest wait for the graphics card (R1) = 0 = stock poll (value 0) | [Tuning] R1_TimeoutMs = 0 | [Patches] R1 = 0
-menu set R1 0: ok, Longest wait for the graphics card (R1) = 0 = stock poll (value 0) | [Tuning] R1_TimeoutMs = 0 | [Patches] R1 = 0
-menu set R1 1: ok, Longest wait for the graphics card (R1) = 1 ms (value 1) | [Tuning] R1_TimeoutMs = 1 | [Patches] R1 = -1
-menu set R1 2: ok, Longest wait for the graphics card (R1) = 2 ms (value 2) | [Tuning] R1_TimeoutMs = 2 | [Patches] R1 = -1
-menu set R1 3: ok, Longest wait for the graphics card (R1) = 3 ms (value 3) | [Tuning] R1_TimeoutMs = 3 | [Patches] R1 = -1
-menu set R1 5: ok, Longest wait for the graphics card (R1) = 5 ms (value 5) | [Tuning] R1_TimeoutMs = 5 | [Patches] R1 = -1
-menu set R1 6: ok, Longest wait for the graphics card (R1) = 6 ms (value 6) | [Tuning] R1_TimeoutMs = 6 | [Patches] R1 = -1
-menu set R1 12: ok, Longest wait for the graphics card (R1) = 12 ms (value 12) | [Tuning] R1_TimeoutMs = 12 | [Patches] R1 = -1
-menu set R1 16: ok, Longest wait for the graphics card (R1) = 16 ms (value 16) | [Tuning] R1_TimeoutMs = 16 | [Patches] R1 = -1
-menu set R1 31: ok, Longest wait for the graphics card (R1) = 16 ms (value 16) | [Tuning] R1_TimeoutMs = 16 | [Patches] R1 = -1
-menu set R1 40: ok, Longest wait for the graphics card (R1) = 16 ms (value 16) | [Tuning] R1_TimeoutMs = 16 | [Patches] R1 = -1
-menu set R1 99: ok, Longest wait for the graphics card (R1) = 16 ms (value 16) | [Tuning] R1_TimeoutMs = 16 | [Patches] R1 = -1
-menu set R1 -1: ok, Longest wait for the graphics card (R1) = 0 = stock poll (value 0) | [Tuning] R1_TimeoutMs = 0 | [Patches] R1 = 0
-menu set R1 -7: ok, Longest wait for the graphics card (R1) = 0 = stock poll (value 0) | [Tuning] R1_TimeoutMs = 0 | [Patches] R1 = 0
-menu set R1 1: ok, Longest wait for the graphics card (R1) = 1 ms (value 1) | [Tuning] R1_TimeoutMs = 1 | [Patches] R1 = -1
-menu set R1 0: ok, Longest wait for the graphics card (R1) = 0 = stock poll (value 0) | [Tuning] R1_TimeoutMs = 0 | [Patches] R1 = 0
+menu get W3mode: ok, Window thread wait mode (Linux/Proton) (W3 mode) = MsgWait (value 0)
+menu set W3mode on: ok, Window thread wait mode (Linux/Proton) (W3 mode) = Sleep 1 ms (value 1) | [Patches] W3WineSleep = 1
+menu set W3mode off: ok, Window thread wait mode (Linux/Proton) (W3 mode) = MsgWait (value 0) | [Patches] W3WineSleep = 0
+menu set W3mode 0: ok, Window thread wait mode (Linux/Proton) (W3 mode) = MsgWait (value 0) | [Patches] W3WineSleep = 0
+menu set W3mode 1: ok, Window thread wait mode (Linux/Proton) (W3 mode) = Sleep 1 ms (value 1) | [Patches] W3WineSleep = 1
+menu set W3mode 2: ok, Window thread wait mode (Linux/Proton) (W3 mode) = Sleep 1 ms (value 1) | [Patches] W3WineSleep = 1
+menu set W3mode 3: ok, Window thread wait mode (Linux/Proton) (W3 mode) = Sleep 1 ms (value 1) | [Patches] W3WineSleep = 1
+menu set W3mode 5: ok, Window thread wait mode (Linux/Proton) (W3 mode) = Sleep 1 ms (value 1) | [Patches] W3WineSleep = 1
+menu set W3mode 6: ok, Window thread wait mode (Linux/Proton) (W3 mode) = Sleep 1 ms (value 1) | [Patches] W3WineSleep = 1
+menu set W3mode 12: ok, Window thread wait mode (Linux/Proton) (W3 mode) = Sleep 1 ms (value 1) | [Patches] W3WineSleep = 1
+menu set W3mode 16: ok, Window thread wait mode (Linux/Proton) (W3 mode) = Sleep 1 ms (value 1) | [Patches] W3WineSleep = 1
+menu set W3mode 31: ok, Window thread wait mode (Linux/Proton) (W3 mode) = Sleep 1 ms (value 1) | [Patches] W3WineSleep = 1
+menu set W3mode 40: ok, Window thread wait mode (Linux/Proton) (W3 mode) = Sleep 1 ms (value 1) | [Patches] W3WineSleep = 1
+menu set W3mode 99: ok, Window thread wait mode (Linux/Proton) (W3 mode) = Sleep 1 ms (value 1) | [Patches] W3WineSleep = 1
+menu set W3mode -1: ok, Window thread wait mode (Linux/Proton) (W3 mode) = Sleep 1 ms (value 1) | [Patches] W3WineSleep = 1
+menu set W3mode -7: ok, Window thread wait mode (Linux/Proton) (W3 mode) = Sleep 1 ms (value 1) | [Patches] W3WineSleep = 1
+menu set W3mode 1: ok, Window thread wait mode (Linux/Proton) (W3 mode) = Sleep 1 ms (value 1) | [Patches] W3WineSleep = 1
+menu set W3mode 0: ok, Window thread wait mode (Linux/Proton) (W3 mode) = MsgWait (value 0) | [Patches] W3WineSleep = 0
+menu get R1: ok, Max CPU sleep while waiting on GPU (R1) = 0 ms (game default) (value 0)
+menu set R1 on: ok, Max CPU sleep while waiting on GPU (R1) = 1 ms (value 1) | [Tuning] R1_TimeoutMs = 1 | [Patches] R1 = -1
+menu set R1 off: ok, Max CPU sleep while waiting on GPU (R1) = 0 ms (game default) (value 0) | [Tuning] R1_TimeoutMs = 0 | [Patches] R1 = 0
+menu set R1 0: ok, Max CPU sleep while waiting on GPU (R1) = 0 ms (game default) (value 0) | [Tuning] R1_TimeoutMs = 0 | [Patches] R1 = 0
+menu set R1 1: ok, Max CPU sleep while waiting on GPU (R1) = 1 ms (value 1) | [Tuning] R1_TimeoutMs = 1 | [Patches] R1 = -1
+menu set R1 2: ok, Max CPU sleep while waiting on GPU (R1) = 2 ms (value 2) | [Tuning] R1_TimeoutMs = 2 | [Patches] R1 = -1
+menu set R1 3: ok, Max CPU sleep while waiting on GPU (R1) = 3 ms (value 3) | [Tuning] R1_TimeoutMs = 3 | [Patches] R1 = -1
+menu set R1 5: ok, Max CPU sleep while waiting on GPU (R1) = 5 ms (value 5) | [Tuning] R1_TimeoutMs = 5 | [Patches] R1 = -1
+menu set R1 6: ok, Max CPU sleep while waiting on GPU (R1) = 6 ms (value 6) | [Tuning] R1_TimeoutMs = 6 | [Patches] R1 = -1
+menu set R1 12: ok, Max CPU sleep while waiting on GPU (R1) = 12 ms (value 12) | [Tuning] R1_TimeoutMs = 12 | [Patches] R1 = -1
+menu set R1 16: ok, Max CPU sleep while waiting on GPU (R1) = 16 ms (value 16) | [Tuning] R1_TimeoutMs = 16 | [Patches] R1 = -1
+menu set R1 31: ok, Max CPU sleep while waiting on GPU (R1) = 16 ms (value 16) | [Tuning] R1_TimeoutMs = 16 | [Patches] R1 = -1
+menu set R1 40: ok, Max CPU sleep while waiting on GPU (R1) = 16 ms (value 16) | [Tuning] R1_TimeoutMs = 16 | [Patches] R1 = -1
+menu set R1 99: ok, Max CPU sleep while waiting on GPU (R1) = 16 ms (value 16) | [Tuning] R1_TimeoutMs = 16 | [Patches] R1 = -1
+menu set R1 -1: ok, Max CPU sleep while waiting on GPU (R1) = 0 ms (game default) (value 0) | [Tuning] R1_TimeoutMs = 0 | [Patches] R1 = 0
+menu set R1 -7: ok, Max CPU sleep while waiting on GPU (R1) = 0 ms (game default) (value 0) | [Tuning] R1_TimeoutMs = 0 | [Patches] R1 = 0
+menu set R1 1: ok, Max CPU sleep while waiting on GPU (R1) = 1 ms (value 1) | [Tuning] R1_TimeoutMs = 1 | [Patches] R1 = -1
+menu set R1 0: ok, Max CPU sleep while waiting on GPU (R1) = 0 ms (game default) (value 0) | [Tuning] R1_TimeoutMs = 0 | [Patches] R1 = 0
 menu get L1: ok, Frame limiter sleeps instead of spinning (L1) = OFF (value 0)
 menu set L1 on: ok, Frame limiter sleeps instead of spinning (L1) = ON (value 1) | [Patches] L1 = 1
 menu set L1 off: ok, Frame limiter sleeps instead of spinning (L1) = OFF (value 0) | [Patches] L1 = 0
@@ -374,202 +374,202 @@ menu set L1 -1: ok, Frame limiter sleeps instead of spinning (L1) = ON (value 1)
 menu set L1 -7: ok, Frame limiter sleeps instead of spinning (L1) = ON (value 1) | [Patches] L1 = 1
 menu set L1 1: ok, Frame limiter sleeps instead of spinning (L1) = ON (value 1) | [Patches] L1 = 1
 menu set L1 0: ok, Frame limiter sleeps instead of spinning (L1) = OFF (value 0) | [Patches] L1 = 0
-menu get WK: ok, Fewer useless wake-ups of workers (WK) = OFF (value 0)
-menu set WK on: ok, Fewer useless wake-ups of workers (WK) = ON (value 1) | [Patches] WK = 1
-menu set WK off: ok, Fewer useless wake-ups of workers (WK) = OFF (value 0) | [Patches] WK = 0
-menu set WK 0: ok, Fewer useless wake-ups of workers (WK) = OFF (value 0) | [Patches] WK = 0
-menu set WK 1: ok, Fewer useless wake-ups of workers (WK) = ON (value 1) | [Patches] WK = 1
-menu set WK 2: ok, Fewer useless wake-ups of workers (WK) = ON (value 1) | [Patches] WK = 1
-menu set WK 3: ok, Fewer useless wake-ups of workers (WK) = ON (value 1) | [Patches] WK = 1
-menu set WK 5: ok, Fewer useless wake-ups of workers (WK) = ON (value 1) | [Patches] WK = 1
-menu set WK 6: ok, Fewer useless wake-ups of workers (WK) = ON (value 1) | [Patches] WK = 1
-menu set WK 12: ok, Fewer useless wake-ups of workers (WK) = ON (value 1) | [Patches] WK = 1
-menu set WK 16: ok, Fewer useless wake-ups of workers (WK) = ON (value 1) | [Patches] WK = 1
-menu set WK 31: ok, Fewer useless wake-ups of workers (WK) = ON (value 1) | [Patches] WK = 1
-menu set WK 40: ok, Fewer useless wake-ups of workers (WK) = ON (value 1) | [Patches] WK = 1
-menu set WK 99: ok, Fewer useless wake-ups of workers (WK) = ON (value 1) | [Patches] WK = 1
-menu set WK -1: ok, Fewer useless wake-ups of workers (WK) = ON (value 1) | [Patches] WK = 1
-menu set WK -7: ok, Fewer useless wake-ups of workers (WK) = ON (value 1) | [Patches] WK = 1
-menu set WK 1: ok, Fewer useless wake-ups of workers (WK) = ON (value 1) | [Patches] WK = 1
-menu set WK 0: ok, Fewer useless wake-ups of workers (WK) = OFF (value 0) | [Patches] WK = 0
-menu get W6: ok, Main thread sleeps while a frame is shown (W6) = OFF (value 0)
-menu set W6 on: ok, Main thread sleeps while a frame is shown (W6) = ON (value 1) | [Patches] W6 = -1
-menu set W6 off: ok, Main thread sleeps while a frame is shown (W6) = OFF (value 0) | [Patches] W6 = 0
-menu set W6 0: ok, Main thread sleeps while a frame is shown (W6) = OFF (value 0) | [Patches] W6 = 0
-menu set W6 1: ok, Main thread sleeps while a frame is shown (W6) = ON (value 1) | [Patches] W6 = -1
-menu set W6 2: ok, Main thread sleeps while a frame is shown (W6) = ON (value 1) | [Patches] W6 = -1
-menu set W6 3: ok, Main thread sleeps while a frame is shown (W6) = ON (value 1) | [Patches] W6 = -1
-menu set W6 5: ok, Main thread sleeps while a frame is shown (W6) = ON (value 1) | [Patches] W6 = -1
-menu set W6 6: ok, Main thread sleeps while a frame is shown (W6) = ON (value 1) | [Patches] W6 = -1
-menu set W6 12: ok, Main thread sleeps while a frame is shown (W6) = ON (value 1) | [Patches] W6 = -1
-menu set W6 16: ok, Main thread sleeps while a frame is shown (W6) = ON (value 1) | [Patches] W6 = -1
-menu set W6 31: ok, Main thread sleeps while a frame is shown (W6) = ON (value 1) | [Patches] W6 = -1
-menu set W6 40: ok, Main thread sleeps while a frame is shown (W6) = ON (value 1) | [Patches] W6 = -1
-menu set W6 99: ok, Main thread sleeps while a frame is shown (W6) = ON (value 1) | [Patches] W6 = -1
-menu set W6 -1: ok, Main thread sleeps while a frame is shown (W6) = ON (value 1) | [Patches] W6 = -1
-menu set W6 -7: ok, Main thread sleeps while a frame is shown (W6) = ON (value 1) | [Patches] W6 = -1
-menu set W6 1: ok, Main thread sleeps while a frame is shown (W6) = ON (value 1) | [Patches] W6 = -1
-menu set W6 0: ok, Main thread sleeps while a frame is shown (W6) = OFF (value 0) | [Patches] W6 = 0
-menu get B: ok, Quicker search in the draw list (B) = OFF (value 0)
-menu set B on: ok, Quicker search in the draw list (B) = ON (value 1) | [Patches] B = 1
-menu set B off: ok, Quicker search in the draw list (B) = OFF (value 0) | [Patches] B = 0
-menu set B 0: ok, Quicker search in the draw list (B) = OFF (value 0) | [Patches] B = 0
-menu set B 1: ok, Quicker search in the draw list (B) = ON (value 1) | [Patches] B = 1
-menu set B 2: ok, Quicker search in the draw list (B) = ON (value 1) | [Patches] B = 1
-menu set B -1: ok, Quicker search in the draw list (B) = ON (value 1) | [Patches] B = 1
-menu set B -7: ok, Quicker search in the draw list (B) = ON (value 1) | [Patches] B = 1
-menu set B 1: ok, Quicker search in the draw list (B) = ON (value 1) | [Patches] B = 1
-menu set B 0: ok, Quicker search in the draw list (B) = OFF (value 0) | [Patches] B = 0
-menu get PP: ok, Texture memory count every few frames (PP) = OFF (value 0)
-menu set PP on: ok, Texture memory count every few frames (PP) = ON (value 1) | [Patches] PP = 1
-menu set PP off: ok, Texture memory count every few frames (PP) = OFF (value 0) | [Patches] PP = 0
-menu set PP 0: ok, Texture memory count every few frames (PP) = OFF (value 0) | [Patches] PP = 0
-menu set PP 1: ok, Texture memory count every few frames (PP) = ON (value 1) | [Patches] PP = 1
-menu set PP 2: ok, Texture memory count every few frames (PP) = ON (value 1) | [Patches] PP = 1
-menu set PP -1: ok, Texture memory count every few frames (PP) = ON (value 1) | [Patches] PP = 1
-menu set PP -7: ok, Texture memory count every few frames (PP) = ON (value 1) | [Patches] PP = 1
-menu set PP 1: ok, Texture memory count every few frames (PP) = ON (value 1) | [Patches] PP = 1
-menu set PP 0: ok, Texture memory count every few frames (PP) = OFF (value 0) | [Patches] PP = 0
-menu get FPC: ok, Remember material lookups (FPC) = OFF (value 0)
-menu set FPC on: ok, Remember material lookups (FPC) = ON (value 1) | [Patches] FPC = 1
-menu set FPC off: ok, Remember material lookups (FPC) = OFF (value 0) | [Patches] FPC = 0
-menu set FPC 0: ok, Remember material lookups (FPC) = OFF (value 0) | [Patches] FPC = 0
-menu set FPC 1: ok, Remember material lookups (FPC) = ON (value 1) | [Patches] FPC = 1
-menu set FPC 2: ok, Remember material lookups (FPC) = ON (value 1) | [Patches] FPC = 1
-menu set FPC -1: ok, Remember material lookups (FPC) = ON (value 1) | [Patches] FPC = 1
-menu set FPC -7: ok, Remember material lookups (FPC) = ON (value 1) | [Patches] FPC = 1
-menu set FPC 1: ok, Remember material lookups (FPC) = ON (value 1) | [Patches] FPC = 1
-menu set FPC 0: ok, Remember material lookups (FPC) = OFF (value 0) | [Patches] FPC = 0
-menu get AABB: ok, Quicker character bounds (AABB) = OFF (value 0)
-menu set AABB on: ok, Quicker character bounds (AABB) = ON (value 1) | [Patches] AABB = 1
-menu set AABB off: ok, Quicker character bounds (AABB) = OFF (value 0) | [Patches] AABB = 2
-menu set AABB 0: ok, Quicker character bounds (AABB) = OFF (value 0) | [Patches] AABB = 2
-menu set AABB 1: ok, Quicker character bounds (AABB) = ON (value 1) | [Patches] AABB = 1
-menu set AABB 2: ok, Quicker character bounds (AABB) = ON (value 1) | [Patches] AABB = 1
-menu set AABB -1: ok, Quicker character bounds (AABB) = ON (value 1) | [Patches] AABB = 1
-menu set AABB -7: ok, Quicker character bounds (AABB) = ON (value 1) | [Patches] AABB = 1
-menu set AABB 1: ok, Quicker character bounds (AABB) = ON (value 1) | [Patches] AABB = 1
-menu set AABB 0: ok, Quicker character bounds (AABB) = OFF (value 0) | [Patches] AABB = 2
-menu get M1: ok, Geometry memory summed once (M1) = ON (value 1)
-menu set M1 on: ok, Geometry memory summed once (M1) = ON (value 1) | [Patches] M1 = 1
-menu set M1 off: ok, Geometry memory summed once (M1) = OFF (value 0) | [Patches] M1 = 0
-menu set M1 0: ok, Geometry memory summed once (M1) = OFF (value 0) | [Patches] M1 = 0
-menu set M1 1: ok, Geometry memory summed once (M1) = ON (value 1) | [Patches] M1 = 1
-menu set M1 2: ok, Geometry memory summed once (M1) = ON (value 1) | [Patches] M1 = 1
-menu set M1 -1: ok, Geometry memory summed once (M1) = ON (value 1) | [Patches] M1 = 1
-menu set M1 -7: ok, Geometry memory summed once (M1) = ON (value 1) | [Patches] M1 = 1
-menu set M1 1: ok, Geometry memory summed once (M1) = ON (value 1) | [Patches] M1 = 1
-menu set M1 0: ok, Geometry memory summed once (M1) = OFF (value 0) | [Patches] M1 = 0
-menu get X1: ok, No hitch from empty controller slots (X1) = OFF (value 0)
-menu set X1 on: ok, No hitch from empty controller slots (X1) = ON (value 1) | [Patches] X1 = 1
-menu set X1 off: ok, No hitch from empty controller slots (X1) = OFF (value 0) | [Patches] X1 = 0
-menu set X1 0: ok, No hitch from empty controller slots (X1) = OFF (value 0) | [Patches] X1 = 0
-menu set X1 1: ok, No hitch from empty controller slots (X1) = ON (value 1) | [Patches] X1 = 1
-menu set X1 2: ok, No hitch from empty controller slots (X1) = ON (value 1) | [Patches] X1 = 1
-menu set X1 -1: ok, No hitch from empty controller slots (X1) = ON (value 1) | [Patches] X1 = 1
-menu set X1 -7: ok, No hitch from empty controller slots (X1) = ON (value 1) | [Patches] X1 = 1
-menu set X1 1: ok, No hitch from empty controller slots (X1) = ON (value 1) | [Patches] X1 = 1
-menu set X1 0: ok, No hitch from empty controller slots (X1) = OFF (value 0) | [Patches] X1 = 0
-menu get E1: ok, Hidden effects update less often (E1) = ON (value 1)
-menu set E1 on: ok, Hidden effects update less often (E1) = ON (value 1) | [Patches] E1 = 1
-menu set E1 off: ok, Hidden effects update less often (E1) = OFF (value 0) | [Patches] E1 = 0
-menu set E1 0: ok, Hidden effects update less often (E1) = OFF (value 0) | [Patches] E1 = 0
-menu set E1 1: ok, Hidden effects update less often (E1) = ON (value 1) | [Patches] E1 = 1
-menu set E1 2: ok, Hidden effects update less often (E1) = ON (value 1) | [Patches] E1 = 1
-menu set E1 -1: ok, Hidden effects update less often (E1) = ON (value 1) | [Patches] E1 = 1
-menu set E1 -7: ok, Hidden effects update less often (E1) = ON (value 1) | [Patches] E1 = 1
-menu set E1 1: ok, Hidden effects update less often (E1) = ON (value 1) | [Patches] E1 = 1
-menu set E1 0: ok, Hidden effects update less often (E1) = OFF (value 0) | [Patches] E1 = 0
-menu get M2: ok, Lighter reads in geometry workers (M2) = OFF (value 0)
-menu set M2 on: ok, Lighter reads in geometry workers (M2) = ON (value 1) | [Patches] M2 = 1
-menu set M2 off: ok, Lighter reads in geometry workers (M2) = OFF (value 0) | [Patches] M2 = 0
-menu set M2 0: ok, Lighter reads in geometry workers (M2) = OFF (value 0) | [Patches] M2 = 0
-menu set M2 1: ok, Lighter reads in geometry workers (M2) = ON (value 1) | [Patches] M2 = 1
-menu set M2 2: ok, Lighter reads in geometry workers (M2) = ON (value 1) | [Patches] M2 = 1
-menu set M2 -1: ok, Lighter reads in geometry workers (M2) = ON (value 1) | [Patches] M2 = 1
-menu set M2 -7: ok, Lighter reads in geometry workers (M2) = ON (value 1) | [Patches] M2 = 1
-menu set M2 1: ok, Lighter reads in geometry workers (M2) = ON (value 1) | [Patches] M2 = 1
-menu set M2 0: ok, Lighter reads in geometry workers (M2) = OFF (value 0) | [Patches] M2 = 0
-menu get J1: ok, Lighter reads while workers look for work (J1) = OFF (value 0)
-menu set J1 on: ok, Lighter reads while workers look for work (J1) = ON (value 1) | [Patches] J1 = 1
-menu set J1 off: ok, Lighter reads while workers look for work (J1) = OFF (value 0) | [Patches] J1 = 0
-menu set J1 0: ok, Lighter reads while workers look for work (J1) = OFF (value 0) | [Patches] J1 = 0
-menu set J1 1: ok, Lighter reads while workers look for work (J1) = ON (value 1) | [Patches] J1 = 1
-menu set J1 2: ok, Lighter reads while workers look for work (J1) = ON (value 1) | [Patches] J1 = 1
-menu set J1 -1: ok, Lighter reads while workers look for work (J1) = ON (value 1) | [Patches] J1 = 1
-menu set J1 -7: ok, Lighter reads while workers look for work (J1) = ON (value 1) | [Patches] J1 = 1
-menu set J1 1: ok, Lighter reads while workers look for work (J1) = ON (value 1) | [Patches] J1 = 1
-menu set J1 0: ok, Lighter reads while workers look for work (J1) = OFF (value 0) | [Patches] J1 = 0
-menu get S1: ok, Gentler wait at the end of a frame (S1) = OFF (value 0)
-menu set S1 on: ok, Gentler wait at the end of a frame (S1) = ON (value 1) | [Patches] S1 = 1
-menu set S1 off: ok, Gentler wait at the end of a frame (S1) = OFF (value 0) | [Patches] S1 = 0
-menu set S1 0: ok, Gentler wait at the end of a frame (S1) = OFF (value 0) | [Patches] S1 = 0
-menu set S1 1: ok, Gentler wait at the end of a frame (S1) = ON (value 1) | [Patches] S1 = 1
-menu set S1 2: ok, Gentler wait at the end of a frame (S1) = ON (value 1) | [Patches] S1 = 1
-menu set S1 -1: ok, Gentler wait at the end of a frame (S1) = ON (value 1) | [Patches] S1 = 1
-menu set S1 -7: ok, Gentler wait at the end of a frame (S1) = ON (value 1) | [Patches] S1 = 1
-menu set S1 1: ok, Gentler wait at the end of a frame (S1) = ON (value 1) | [Patches] S1 = 1
-menu set S1 0: ok, Gentler wait at the end of a frame (S1) = OFF (value 0) | [Patches] S1 = 0
-menu get IK: ok, Read the controller earlier (IK) = OFF (value 0)
-menu set IK on: ok, Read the controller earlier (IK) = ON (value 1) | [Patches] IK = 1
-menu set IK off: ok, Read the controller earlier (IK) = OFF (value 0) | [Patches] IK = 0
-menu set IK 0: ok, Read the controller earlier (IK) = OFF (value 0) | [Patches] IK = 0
-menu set IK 1: ok, Read the controller earlier (IK) = ON (value 1) | [Patches] IK = 1
-menu set IK 2: ok, Read the controller earlier (IK) = ON (value 1) | [Patches] IK = 1
-menu set IK -1: ok, Read the controller earlier (IK) = ON (value 1) | [Patches] IK = 1
-menu set IK -7: ok, Read the controller earlier (IK) = ON (value 1) | [Patches] IK = 1
-menu set IK 1: ok, Read the controller earlier (IK) = ON (value 1) | [Patches] IK = 1
-menu set IK 0: ok, Read the controller earlier (IK) = OFF (value 0) | [Patches] IK = 0
-menu get TS: ok, Input-to-screen timing (TS) = ON  measuring... (value 1)
-menu set TS on: ok, Input-to-screen timing (TS) = ON  measuring... (value 1) | [Patches] TS = 1
-menu set TS off: ok, Input-to-screen timing (TS) = OFF (value 0) | [Patches] TS = 0
-menu set TS 0: ok, Input-to-screen timing (TS) = OFF (value 0) | [Patches] TS = 0
-menu set TS 1: ok, Input-to-screen timing (TS) = ON  measuring... (value 1) | [Patches] TS = 1
-menu set TS 2: ok, Input-to-screen timing (TS) = ON  measuring... (value 1) | [Patches] TS = 1
-menu set TS -1: ok, Input-to-screen timing (TS) = ON  measuring... (value 1) | [Patches] TS = 1
-menu set TS -7: ok, Input-to-screen timing (TS) = ON  measuring... (value 1) | [Patches] TS = 1
-menu set TS 1: ok, Input-to-screen timing (TS) = ON  measuring... (value 1) | [Patches] TS = 1
-menu set TS 0: ok, Input-to-screen timing (TS) = OFF (value 0) | [Patches] TS = 0
-menu get WakeStats: ok, Count worker wake-ups (WakeStats) = ON (value 1)
-menu set WakeStats on: ok, Count worker wake-ups (WakeStats) = ON (value 1) | [Patches] WakeStats = 1
-menu set WakeStats off: ok, Count worker wake-ups (WakeStats) = OFF (value 0) | [Patches] WakeStats = 0
-menu set WakeStats 0: ok, Count worker wake-ups (WakeStats) = OFF (value 0) | [Patches] WakeStats = 0
-menu set WakeStats 1: ok, Count worker wake-ups (WakeStats) = ON (value 1) | [Patches] WakeStats = 1
-menu set WakeStats 2: ok, Count worker wake-ups (WakeStats) = ON (value 1) | [Patches] WakeStats = 1
-menu set WakeStats -1: ok, Count worker wake-ups (WakeStats) = ON (value 1) | [Patches] WakeStats = 1
-menu set WakeStats -7: ok, Count worker wake-ups (WakeStats) = ON (value 1) | [Patches] WakeStats = 1
-menu set WakeStats 1: ok, Count worker wake-ups (WakeStats) = ON (value 1) | [Patches] WakeStats = 1
-menu set WakeStats 0: ok, Count worker wake-ups (WakeStats) = OFF (value 0) | [Patches] WakeStats = 0
-menu get ED: ok, Skip empty effect lists (ED) = OFF (value 0)
-menu set ED on: ok, Skip empty effect lists (ED) = ON (value 1) | [Patches] ED = 1
-menu set ED off: ok, Skip empty effect lists (ED) = OFF (value 0) | [Patches] ED = 2
-menu set ED 0: ok, Skip empty effect lists (ED) = OFF (value 0) | [Patches] ED = 2
-menu set ED 1: ok, Skip empty effect lists (ED) = ON (value 1) | [Patches] ED = 1
-menu set ED 2: ok, Skip empty effect lists (ED) = ON (value 1) | [Patches] ED = 1
-menu set ED -1: ok, Skip empty effect lists (ED) = ON (value 1) | [Patches] ED = 1
-menu set ED -7: ok, Skip empty effect lists (ED) = ON (value 1) | [Patches] ED = 1
-menu set ED 1: ok, Skip empty effect lists (ED) = ON (value 1) | [Patches] ED = 1
-menu set ED 0: ok, Skip empty effect lists (ED) = OFF (value 0) | [Patches] ED = 2
-menu get GF: ok, Sleep until the graphics card is done (GF) = OFF (value 0)
-menu set GF on: ok, Sleep until the graphics card is done (GF) = ON (value 1) | [Patches] GF = -1
-menu set GF off: ok, Sleep until the graphics card is done (GF) = OFF (value 0) | [Patches] GF = 0
-menu set GF 0: ok, Sleep until the graphics card is done (GF) = OFF (value 0) | [Patches] GF = 0
-menu set GF 1: ok, Sleep until the graphics card is done (GF) = ON (value 1) | [Patches] GF = -1
-menu set GF 2: ok, Sleep until the graphics card is done (GF) = ON (value 1) | [Patches] GF = -1
-menu set GF -1: ok, Sleep until the graphics card is done (GF) = ON (value 1) | [Patches] GF = -1
-menu set GF -7: ok, Sleep until the graphics card is done (GF) = ON (value 1) | [Patches] GF = -1
-menu set GF 1: ok, Sleep until the graphics card is done (GF) = ON (value 1) | [Patches] GF = -1
-menu set GF 0: ok, Sleep until the graphics card is done (GF) = OFF (value 0) | [Patches] GF = 0
-menu get WL: ok, Close leaked handles (WL) = OFF (value 0)
-menu set WL on: ok, Close leaked handles (WL) = ON (value 1) | [Patches] WL = 1
-menu set WL off: ok, Close leaked handles (WL) = OFF (value 0) | [Patches] WL = 0
-menu set WL 0: ok, Close leaked handles (WL) = OFF (value 0) | [Patches] WL = 0
-menu set WL 1: ok, Close leaked handles (WL) = ON (value 1) | [Patches] WL = 1
-menu set WL 2: ok, Close leaked handles (WL) = ON (value 1) | [Patches] WL = 1
-menu set WL -1: ok, Close leaked handles (WL) = ON (value 1) | [Patches] WL = 1
-menu set WL -7: ok, Close leaked handles (WL) = ON (value 1) | [Patches] WL = 1
-menu set WL 1: ok, Close leaked handles (WL) = ON (value 1) | [Patches] WL = 1
-menu set WL 0: ok, Close leaked handles (WL) = OFF (value 0) | [Patches] WL = 0
+menu get WK: ok, Skip idle worker wake-ups (WK) = OFF (value 0)
+menu set WK on: ok, Skip idle worker wake-ups (WK) = ON (value 1) | [Patches] WK = 1
+menu set WK off: ok, Skip idle worker wake-ups (WK) = OFF (value 0) | [Patches] WK = 0
+menu set WK 0: ok, Skip idle worker wake-ups (WK) = OFF (value 0) | [Patches] WK = 0
+menu set WK 1: ok, Skip idle worker wake-ups (WK) = ON (value 1) | [Patches] WK = 1
+menu set WK 2: ok, Skip idle worker wake-ups (WK) = ON (value 1) | [Patches] WK = 1
+menu set WK 3: ok, Skip idle worker wake-ups (WK) = ON (value 1) | [Patches] WK = 1
+menu set WK 5: ok, Skip idle worker wake-ups (WK) = ON (value 1) | [Patches] WK = 1
+menu set WK 6: ok, Skip idle worker wake-ups (WK) = ON (value 1) | [Patches] WK = 1
+menu set WK 12: ok, Skip idle worker wake-ups (WK) = ON (value 1) | [Patches] WK = 1
+menu set WK 16: ok, Skip idle worker wake-ups (WK) = ON (value 1) | [Patches] WK = 1
+menu set WK 31: ok, Skip idle worker wake-ups (WK) = ON (value 1) | [Patches] WK = 1
+menu set WK 40: ok, Skip idle worker wake-ups (WK) = ON (value 1) | [Patches] WK = 1
+menu set WK 99: ok, Skip idle worker wake-ups (WK) = ON (value 1) | [Patches] WK = 1
+menu set WK -1: ok, Skip idle worker wake-ups (WK) = ON (value 1) | [Patches] WK = 1
+menu set WK -7: ok, Skip idle worker wake-ups (WK) = ON (value 1) | [Patches] WK = 1
+menu set WK 1: ok, Skip idle worker wake-ups (WK) = ON (value 1) | [Patches] WK = 1
+menu set WK 0: ok, Skip idle worker wake-ups (WK) = OFF (value 0) | [Patches] WK = 0
+menu get W6: ok, Main thread sleeps during frame present (W6) = OFF (value 0)
+menu set W6 on: ok, Main thread sleeps during frame present (W6) = ON (value 1) | [Patches] W6 = -1
+menu set W6 off: ok, Main thread sleeps during frame present (W6) = OFF (value 0) | [Patches] W6 = 0
+menu set W6 0: ok, Main thread sleeps during frame present (W6) = OFF (value 0) | [Patches] W6 = 0
+menu set W6 1: ok, Main thread sleeps during frame present (W6) = ON (value 1) | [Patches] W6 = -1
+menu set W6 2: ok, Main thread sleeps during frame present (W6) = ON (value 1) | [Patches] W6 = -1
+menu set W6 3: ok, Main thread sleeps during frame present (W6) = ON (value 1) | [Patches] W6 = -1
+menu set W6 5: ok, Main thread sleeps during frame present (W6) = ON (value 1) | [Patches] W6 = -1
+menu set W6 6: ok, Main thread sleeps during frame present (W6) = ON (value 1) | [Patches] W6 = -1
+menu set W6 12: ok, Main thread sleeps during frame present (W6) = ON (value 1) | [Patches] W6 = -1
+menu set W6 16: ok, Main thread sleeps during frame present (W6) = ON (value 1) | [Patches] W6 = -1
+menu set W6 31: ok, Main thread sleeps during frame present (W6) = ON (value 1) | [Patches] W6 = -1
+menu set W6 40: ok, Main thread sleeps during frame present (W6) = ON (value 1) | [Patches] W6 = -1
+menu set W6 99: ok, Main thread sleeps during frame present (W6) = ON (value 1) | [Patches] W6 = -1
+menu set W6 -1: ok, Main thread sleeps during frame present (W6) = ON (value 1) | [Patches] W6 = -1
+menu set W6 -7: ok, Main thread sleeps during frame present (W6) = ON (value 1) | [Patches] W6 = -1
+menu set W6 1: ok, Main thread sleeps during frame present (W6) = ON (value 1) | [Patches] W6 = -1
+menu set W6 0: ok, Main thread sleeps during frame present (W6) = OFF (value 0) | [Patches] W6 = 0
+menu get B: ok, Faster draw list search (B) = OFF (value 0)
+menu set B on: ok, Faster draw list search (B) = ON (value 1) | [Patches] B = 1
+menu set B off: ok, Faster draw list search (B) = OFF (value 0) | [Patches] B = 0
+menu set B 0: ok, Faster draw list search (B) = OFF (value 0) | [Patches] B = 0
+menu set B 1: ok, Faster draw list search (B) = ON (value 1) | [Patches] B = 1
+menu set B 2: ok, Faster draw list search (B) = ON (value 1) | [Patches] B = 1
+menu set B -1: ok, Faster draw list search (B) = ON (value 1) | [Patches] B = 1
+menu set B -7: ok, Faster draw list search (B) = ON (value 1) | [Patches] B = 1
+menu set B 1: ok, Faster draw list search (B) = ON (value 1) | [Patches] B = 1
+menu set B 0: ok, Faster draw list search (B) = OFF (value 0) | [Patches] B = 0
+menu get PP: ok, Check texture memory less often (PP) = OFF (value 0)
+menu set PP on: ok, Check texture memory less often (PP) = ON (value 1) | [Patches] PP = 1
+menu set PP off: ok, Check texture memory less often (PP) = OFF (value 0) | [Patches] PP = 0
+menu set PP 0: ok, Check texture memory less often (PP) = OFF (value 0) | [Patches] PP = 0
+menu set PP 1: ok, Check texture memory less often (PP) = ON (value 1) | [Patches] PP = 1
+menu set PP 2: ok, Check texture memory less often (PP) = ON (value 1) | [Patches] PP = 1
+menu set PP -1: ok, Check texture memory less often (PP) = ON (value 1) | [Patches] PP = 1
+menu set PP -7: ok, Check texture memory less often (PP) = ON (value 1) | [Patches] PP = 1
+menu set PP 1: ok, Check texture memory less often (PP) = ON (value 1) | [Patches] PP = 1
+menu set PP 0: ok, Check texture memory less often (PP) = OFF (value 0) | [Patches] PP = 0
+menu get FPC: ok, Cache repeated material lookups (FPC) = OFF (value 0)
+menu set FPC on: ok, Cache repeated material lookups (FPC) = ON (value 1) | [Patches] FPC = 1
+menu set FPC off: ok, Cache repeated material lookups (FPC) = OFF (value 0) | [Patches] FPC = 0
+menu set FPC 0: ok, Cache repeated material lookups (FPC) = OFF (value 0) | [Patches] FPC = 0
+menu set FPC 1: ok, Cache repeated material lookups (FPC) = ON (value 1) | [Patches] FPC = 1
+menu set FPC 2: ok, Cache repeated material lookups (FPC) = ON (value 1) | [Patches] FPC = 1
+menu set FPC -1: ok, Cache repeated material lookups (FPC) = ON (value 1) | [Patches] FPC = 1
+menu set FPC -7: ok, Cache repeated material lookups (FPC) = ON (value 1) | [Patches] FPC = 1
+menu set FPC 1: ok, Cache repeated material lookups (FPC) = ON (value 1) | [Patches] FPC = 1
+menu set FPC 0: ok, Cache repeated material lookups (FPC) = OFF (value 0) | [Patches] FPC = 0
+menu get AABB: ok, Faster character bounding boxes (AABB) = OFF (value 0)
+menu set AABB on: ok, Faster character bounding boxes (AABB) = ON (value 1) | [Patches] AABB = 1
+menu set AABB off: ok, Faster character bounding boxes (AABB) = OFF (value 0) | [Patches] AABB = 2
+menu set AABB 0: ok, Faster character bounding boxes (AABB) = OFF (value 0) | [Patches] AABB = 2
+menu set AABB 1: ok, Faster character bounding boxes (AABB) = ON (value 1) | [Patches] AABB = 1
+menu set AABB 2: ok, Faster character bounding boxes (AABB) = ON (value 1) | [Patches] AABB = 1
+menu set AABB -1: ok, Faster character bounding boxes (AABB) = ON (value 1) | [Patches] AABB = 1
+menu set AABB -7: ok, Faster character bounding boxes (AABB) = ON (value 1) | [Patches] AABB = 1
+menu set AABB 1: ok, Faster character bounding boxes (AABB) = ON (value 1) | [Patches] AABB = 1
+menu set AABB 0: ok, Faster character bounding boxes (AABB) = OFF (value 0) | [Patches] AABB = 2
+menu get M1: ok, Approximate free geometry memory (M1) = ON (value 1)
+menu set M1 on: ok, Approximate free geometry memory (M1) = ON (value 1) | [Patches] M1 = 1
+menu set M1 off: ok, Approximate free geometry memory (M1) = OFF (value 0) | [Patches] M1 = 0
+menu set M1 0: ok, Approximate free geometry memory (M1) = OFF (value 0) | [Patches] M1 = 0
+menu set M1 1: ok, Approximate free geometry memory (M1) = ON (value 1) | [Patches] M1 = 1
+menu set M1 2: ok, Approximate free geometry memory (M1) = ON (value 1) | [Patches] M1 = 1
+menu set M1 -1: ok, Approximate free geometry memory (M1) = ON (value 1) | [Patches] M1 = 1
+menu set M1 -7: ok, Approximate free geometry memory (M1) = ON (value 1) | [Patches] M1 = 1
+menu set M1 1: ok, Approximate free geometry memory (M1) = ON (value 1) | [Patches] M1 = 1
+menu set M1 0: ok, Approximate free geometry memory (M1) = OFF (value 0) | [Patches] M1 = 0
+menu get X1: ok, Fix hitches from empty controller slots (X1) = OFF (value 0)
+menu set X1 on: ok, Fix hitches from empty controller slots (X1) = ON (value 1) | [Patches] X1 = 1
+menu set X1 off: ok, Fix hitches from empty controller slots (X1) = OFF (value 0) | [Patches] X1 = 0
+menu set X1 0: ok, Fix hitches from empty controller slots (X1) = OFF (value 0) | [Patches] X1 = 0
+menu set X1 1: ok, Fix hitches from empty controller slots (X1) = ON (value 1) | [Patches] X1 = 1
+menu set X1 2: ok, Fix hitches from empty controller slots (X1) = ON (value 1) | [Patches] X1 = 1
+menu set X1 -1: ok, Fix hitches from empty controller slots (X1) = ON (value 1) | [Patches] X1 = 1
+menu set X1 -7: ok, Fix hitches from empty controller slots (X1) = ON (value 1) | [Patches] X1 = 1
+menu set X1 1: ok, Fix hitches from empty controller slots (X1) = ON (value 1) | [Patches] X1 = 1
+menu set X1 0: ok, Fix hitches from empty controller slots (X1) = OFF (value 0) | [Patches] X1 = 0
+menu get E1: ok, Throttle off-screen effects (E1) = ON (value 1)
+menu set E1 on: ok, Throttle off-screen effects (E1) = ON (value 1) | [Patches] E1 = 1
+menu set E1 off: ok, Throttle off-screen effects (E1) = OFF (value 0) | [Patches] E1 = 0
+menu set E1 0: ok, Throttle off-screen effects (E1) = OFF (value 0) | [Patches] E1 = 0
+menu set E1 1: ok, Throttle off-screen effects (E1) = ON (value 1) | [Patches] E1 = 1
+menu set E1 2: ok, Throttle off-screen effects (E1) = ON (value 1) | [Patches] E1 = 1
+menu set E1 -1: ok, Throttle off-screen effects (E1) = ON (value 1) | [Patches] E1 = 1
+menu set E1 -7: ok, Throttle off-screen effects (E1) = ON (value 1) | [Patches] E1 = 1
+menu set E1 1: ok, Throttle off-screen effects (E1) = ON (value 1) | [Patches] E1 = 1
+menu set E1 0: ok, Throttle off-screen effects (E1) = OFF (value 0) | [Patches] E1 = 0
+menu get M2: ok, Lock-free geometry worker reads (M2) = OFF (value 0)
+menu set M2 on: ok, Lock-free geometry worker reads (M2) = ON (value 1) | [Patches] M2 = 1
+menu set M2 off: ok, Lock-free geometry worker reads (M2) = OFF (value 0) | [Patches] M2 = 0
+menu set M2 0: ok, Lock-free geometry worker reads (M2) = OFF (value 0) | [Patches] M2 = 0
+menu set M2 1: ok, Lock-free geometry worker reads (M2) = ON (value 1) | [Patches] M2 = 1
+menu set M2 2: ok, Lock-free geometry worker reads (M2) = ON (value 1) | [Patches] M2 = 1
+menu set M2 -1: ok, Lock-free geometry worker reads (M2) = ON (value 1) | [Patches] M2 = 1
+menu set M2 -7: ok, Lock-free geometry worker reads (M2) = ON (value 1) | [Patches] M2 = 1
+menu set M2 1: ok, Lock-free geometry worker reads (M2) = ON (value 1) | [Patches] M2 = 1
+menu set M2 0: ok, Lock-free geometry worker reads (M2) = OFF (value 0) | [Patches] M2 = 0
+menu get J1: ok, Lock-free idle worker job checks (J1) = OFF (value 0)
+menu set J1 on: ok, Lock-free idle worker job checks (J1) = ON (value 1) | [Patches] J1 = 1
+menu set J1 off: ok, Lock-free idle worker job checks (J1) = OFF (value 0) | [Patches] J1 = 0
+menu set J1 0: ok, Lock-free idle worker job checks (J1) = OFF (value 0) | [Patches] J1 = 0
+menu set J1 1: ok, Lock-free idle worker job checks (J1) = ON (value 1) | [Patches] J1 = 1
+menu set J1 2: ok, Lock-free idle worker job checks (J1) = ON (value 1) | [Patches] J1 = 1
+menu set J1 -1: ok, Lock-free idle worker job checks (J1) = ON (value 1) | [Patches] J1 = 1
+menu set J1 -7: ok, Lock-free idle worker job checks (J1) = ON (value 1) | [Patches] J1 = 1
+menu set J1 1: ok, Lock-free idle worker job checks (J1) = ON (value 1) | [Patches] J1 = 1
+menu set J1 0: ok, Lock-free idle worker job checks (J1) = OFF (value 0) | [Patches] J1 = 0
+menu get S1: ok, Gentler end-of-frame wait (S1) = OFF (value 0)
+menu set S1 on: ok, Gentler end-of-frame wait (S1) = ON (value 1) | [Patches] S1 = 1
+menu set S1 off: ok, Gentler end-of-frame wait (S1) = OFF (value 0) | [Patches] S1 = 0
+menu set S1 0: ok, Gentler end-of-frame wait (S1) = OFF (value 0) | [Patches] S1 = 0
+menu set S1 1: ok, Gentler end-of-frame wait (S1) = ON (value 1) | [Patches] S1 = 1
+menu set S1 2: ok, Gentler end-of-frame wait (S1) = ON (value 1) | [Patches] S1 = 1
+menu set S1 -1: ok, Gentler end-of-frame wait (S1) = ON (value 1) | [Patches] S1 = 1
+menu set S1 -7: ok, Gentler end-of-frame wait (S1) = ON (value 1) | [Patches] S1 = 1
+menu set S1 1: ok, Gentler end-of-frame wait (S1) = ON (value 1) | [Patches] S1 = 1
+menu set S1 0: ok, Gentler end-of-frame wait (S1) = OFF (value 0) | [Patches] S1 = 0
+menu get IK: ok, Poll controller earlier each frame (IK) = OFF (value 0)
+menu set IK on: ok, Poll controller earlier each frame (IK) = ON (value 1) | [Patches] IK = 1
+menu set IK off: ok, Poll controller earlier each frame (IK) = OFF (value 0) | [Patches] IK = 0
+menu set IK 0: ok, Poll controller earlier each frame (IK) = OFF (value 0) | [Patches] IK = 0
+menu set IK 1: ok, Poll controller earlier each frame (IK) = ON (value 1) | [Patches] IK = 1
+menu set IK 2: ok, Poll controller earlier each frame (IK) = ON (value 1) | [Patches] IK = 1
+menu set IK -1: ok, Poll controller earlier each frame (IK) = ON (value 1) | [Patches] IK = 1
+menu set IK -7: ok, Poll controller earlier each frame (IK) = ON (value 1) | [Patches] IK = 1
+menu set IK 1: ok, Poll controller earlier each frame (IK) = ON (value 1) | [Patches] IK = 1
+menu set IK 0: ok, Poll controller earlier each frame (IK) = OFF (value 0) | [Patches] IK = 0
+menu get TS: ok, Measure input-to-screen latency (TS) = ON  measuring... (value 1)
+menu set TS on: ok, Measure input-to-screen latency (TS) = ON  measuring... (value 1) | [Patches] TS = 1
+menu set TS off: ok, Measure input-to-screen latency (TS) = OFF (value 0) | [Patches] TS = 0
+menu set TS 0: ok, Measure input-to-screen latency (TS) = OFF (value 0) | [Patches] TS = 0
+menu set TS 1: ok, Measure input-to-screen latency (TS) = ON  measuring... (value 1) | [Patches] TS = 1
+menu set TS 2: ok, Measure input-to-screen latency (TS) = ON  measuring... (value 1) | [Patches] TS = 1
+menu set TS -1: ok, Measure input-to-screen latency (TS) = ON  measuring... (value 1) | [Patches] TS = 1
+menu set TS -7: ok, Measure input-to-screen latency (TS) = ON  measuring... (value 1) | [Patches] TS = 1
+menu set TS 1: ok, Measure input-to-screen latency (TS) = ON  measuring... (value 1) | [Patches] TS = 1
+menu set TS 0: ok, Measure input-to-screen latency (TS) = OFF (value 0) | [Patches] TS = 0
+menu get WakeStats: ok, Log worker wake-up counts (WakeStats) = ON (value 1)
+menu set WakeStats on: ok, Log worker wake-up counts (WakeStats) = ON (value 1) | [Patches] WakeStats = 1
+menu set WakeStats off: ok, Log worker wake-up counts (WakeStats) = OFF (value 0) | [Patches] WakeStats = 0
+menu set WakeStats 0: ok, Log worker wake-up counts (WakeStats) = OFF (value 0) | [Patches] WakeStats = 0
+menu set WakeStats 1: ok, Log worker wake-up counts (WakeStats) = ON (value 1) | [Patches] WakeStats = 1
+menu set WakeStats 2: ok, Log worker wake-up counts (WakeStats) = ON (value 1) | [Patches] WakeStats = 1
+menu set WakeStats -1: ok, Log worker wake-up counts (WakeStats) = ON (value 1) | [Patches] WakeStats = 1
+menu set WakeStats -7: ok, Log worker wake-up counts (WakeStats) = ON (value 1) | [Patches] WakeStats = 1
+menu set WakeStats 1: ok, Log worker wake-up counts (WakeStats) = ON (value 1) | [Patches] WakeStats = 1
+menu set WakeStats 0: ok, Log worker wake-up counts (WakeStats) = OFF (value 0) | [Patches] WakeStats = 0
+menu get ED: ok, Skip empty effect updates (ED) = OFF (value 0)
+menu set ED on: ok, Skip empty effect updates (ED) = ON (value 1) | [Patches] ED = 1
+menu set ED off: ok, Skip empty effect updates (ED) = OFF (value 0) | [Patches] ED = 2
+menu set ED 0: ok, Skip empty effect updates (ED) = OFF (value 0) | [Patches] ED = 2
+menu set ED 1: ok, Skip empty effect updates (ED) = ON (value 1) | [Patches] ED = 1
+menu set ED 2: ok, Skip empty effect updates (ED) = ON (value 1) | [Patches] ED = 1
+menu set ED -1: ok, Skip empty effect updates (ED) = ON (value 1) | [Patches] ED = 1
+menu set ED -7: ok, Skip empty effect updates (ED) = ON (value 1) | [Patches] ED = 1
+menu set ED 1: ok, Skip empty effect updates (ED) = ON (value 1) | [Patches] ED = 1
+menu set ED 0: ok, Skip empty effect updates (ED) = OFF (value 0) | [Patches] ED = 2
+menu get GF: ok, Sleep while waiting on GPU (GF) = OFF (value 0)
+menu set GF on: ok, Sleep while waiting on GPU (GF) = ON (value 1) | [Patches] GF = -1
+menu set GF off: ok, Sleep while waiting on GPU (GF) = OFF (value 0) | [Patches] GF = 0
+menu set GF 0: ok, Sleep while waiting on GPU (GF) = OFF (value 0) | [Patches] GF = 0
+menu set GF 1: ok, Sleep while waiting on GPU (GF) = ON (value 1) | [Patches] GF = -1
+menu set GF 2: ok, Sleep while waiting on GPU (GF) = ON (value 1) | [Patches] GF = -1
+menu set GF -1: ok, Sleep while waiting on GPU (GF) = ON (value 1) | [Patches] GF = -1
+menu set GF -7: ok, Sleep while waiting on GPU (GF) = ON (value 1) | [Patches] GF = -1
+menu set GF 1: ok, Sleep while waiting on GPU (GF) = ON (value 1) | [Patches] GF = -1
+menu set GF 0: ok, Sleep while waiting on GPU (GF) = OFF (value 0) | [Patches] GF = 0
+menu get WL: ok, Fix per-frame Windows handle leak (WL) = OFF (value 0)
+menu set WL on: ok, Fix per-frame Windows handle leak (WL) = ON (value 1) | [Patches] WL = 1
+menu set WL off: ok, Fix per-frame Windows handle leak (WL) = OFF (value 0) | [Patches] WL = 0
+menu set WL 0: ok, Fix per-frame Windows handle leak (WL) = OFF (value 0) | [Patches] WL = 0
+menu set WL 1: ok, Fix per-frame Windows handle leak (WL) = ON (value 1) | [Patches] WL = 1
+menu set WL 2: ok, Fix per-frame Windows handle leak (WL) = ON (value 1) | [Patches] WL = 1
+menu set WL -1: ok, Fix per-frame Windows handle leak (WL) = ON (value 1) | [Patches] WL = 1
+menu set WL -7: ok, Fix per-frame Windows handle leak (WL) = ON (value 1) | [Patches] WL = 1
+menu set WL 1: ok, Fix per-frame Windows handle leak (WL) = ON (value 1) | [Patches] WL = 1
+menu set WL 0: ok, Fix per-frame Windows handle leak (WL) = OFF (value 0) | [Patches] WL = 0
 menu get WG: ok, Wake one worker at a time (WG) = OFF (value 0)
 menu set WG on: ok, Wake one worker at a time (WG) = ON (value 1) | [Patches] WG = 1
 menu set WG off: ok, Wake one worker at a time (WG) = OFF (value 0) | [Patches] WG = 2
@@ -580,269 +580,269 @@ menu set WG -1: ok, Wake one worker at a time (WG) = ON (value 1) | [Patches] WG
 menu set WG -7: ok, Wake one worker at a time (WG) = ON (value 1) | [Patches] WG = 1
 menu set WG 1: ok, Wake one worker at a time (WG) = ON (value 1) | [Patches] WG = 1
 menu set WG 0: ok, Wake one worker at a time (WG) = OFF (value 0) | [Patches] WG = 2
-menu get TG: ok, Game steps follow the frame rate (TG) = ON  (idle) (value 1)
-menu set TG on: ok, Game steps follow the frame rate (TG) = ON  (idle) (value 1) | [Patches] TG = 1
-menu set TG off: ok, Game steps follow the frame rate (TG) = OFF (value 0) | [Patches] TG = 0
-menu set TG 0: ok, Game steps follow the frame rate (TG) = OFF (value 0) | [Patches] TG = 0
-menu set TG 1: ok, Game steps follow the frame rate (TG) = ON  (idle) (value 1) | [Patches] TG = 1
-menu set TG 2: ok, Game steps follow the frame rate (TG) = ON  (idle) (value 1) | [Patches] TG = 1
-menu set TG -1: ok, Game steps follow the frame rate (TG) = ON  (idle) (value 1) | [Patches] TG = 1
-menu set TG -7: ok, Game steps follow the frame rate (TG) = ON  (idle) (value 1) | [Patches] TG = 1
-menu set TG 1: ok, Game steps follow the frame rate (TG) = ON  (idle) (value 1) | [Patches] TG = 1
-menu set TG 0: ok, Game steps follow the frame rate (TG) = OFF (value 0) | [Patches] TG = 0
-menu get DS: ok, Main loop sleeps while no frame is due (DS) = OFF (value 0)
-menu set DS on: ok, Main loop sleeps while no frame is due (DS) = ON (value 1) | [Patches] DS = 1
-menu set DS off: ok, Main loop sleeps while no frame is due (DS) = OFF (value 0) | [Patches] DS = 2
-menu set DS 0: ok, Main loop sleeps while no frame is due (DS) = OFF (value 0) | [Patches] DS = 2
-menu set DS 1: ok, Main loop sleeps while no frame is due (DS) = ON (value 1) | [Patches] DS = 1
-menu set DS 2: ok, Main loop sleeps while no frame is due (DS) = ON (value 1) | [Patches] DS = 1
-menu set DS -1: ok, Main loop sleeps while no frame is due (DS) = ON (value 1) | [Patches] DS = 1
-menu set DS -7: ok, Main loop sleeps while no frame is due (DS) = ON (value 1) | [Patches] DS = 1
-menu set DS 1: ok, Main loop sleeps while no frame is due (DS) = ON (value 1) | [Patches] DS = 1
-menu set DS 0: ok, Main loop sleeps while no frame is due (DS) = OFF (value 0) | [Patches] DS = 2
-menu get LK: ok, Lighter reads in worker code (LK) = OFF (value 0)
-menu set LK on: ok, Lighter reads in worker code (LK) = ON (value 1) | [Patches] LK = 1
-menu set LK off: ok, Lighter reads in worker code (LK) = OFF (value 0) | [Patches] LK = 0
-menu set LK 0: ok, Lighter reads in worker code (LK) = OFF (value 0) | [Patches] LK = 0
-menu set LK 1: ok, Lighter reads in worker code (LK) = ON (value 1) | [Patches] LK = 1
-menu set LK 2: ok, Lighter reads in worker code (LK) = ON (value 1) | [Patches] LK = 1
-menu set LK -1: ok, Lighter reads in worker code (LK) = ON (value 1) | [Patches] LK = 1
-menu set LK -7: ok, Lighter reads in worker code (LK) = ON (value 1) | [Patches] LK = 1
-menu set LK 1: ok, Lighter reads in worker code (LK) = ON (value 1) | [Patches] LK = 1
-menu set LK 0: ok, Lighter reads in worker code (LK) = OFF (value 0) | [Patches] LK = 0
-menu get CP: ok, Fetch collision data ahead (CP) = OFF (value 0)
-menu set CP on: ok, Fetch collision data ahead (CP) = ON (value 1) | [Patches] CP = 1
-menu set CP off: ok, Fetch collision data ahead (CP) = OFF (value 0) | [Patches] CP = 2
-menu set CP 0: ok, Fetch collision data ahead (CP) = OFF (value 0) | [Patches] CP = 2
-menu set CP 1: ok, Fetch collision data ahead (CP) = ON (value 1) | [Patches] CP = 1
-menu set CP 2: ok, Fetch collision data ahead (CP) = ON (value 1) | [Patches] CP = 1
-menu set CP -1: ok, Fetch collision data ahead (CP) = ON (value 1) | [Patches] CP = 1
-menu set CP -7: ok, Fetch collision data ahead (CP) = ON (value 1) | [Patches] CP = 1
-menu set CP 1: ok, Fetch collision data ahead (CP) = ON (value 1) | [Patches] CP = 1
-menu set CP 0: ok, Fetch collision data ahead (CP) = OFF (value 0) | [Patches] CP = 2
-menu get SPF: ok, Fetch level objects ahead (SPF) = OFF (value 0)
-menu set SPF on: ok, Fetch level objects ahead (SPF) = ON (value 1) | [Patches] SPF = 1
-menu set SPF off: ok, Fetch level objects ahead (SPF) = OFF (value 0) | [Patches] SPF = 2
-menu set SPF 0: ok, Fetch level objects ahead (SPF) = OFF (value 0) | [Patches] SPF = 2
-menu set SPF 1: ok, Fetch level objects ahead (SPF) = ON (value 1) | [Patches] SPF = 1
-menu set SPF 2: ok, Fetch level objects ahead (SPF) = ON (value 1) | [Patches] SPF = 1
-menu set SPF -1: ok, Fetch level objects ahead (SPF) = ON (value 1) | [Patches] SPF = 1
-menu set SPF -7: ok, Fetch level objects ahead (SPF) = ON (value 1) | [Patches] SPF = 1
-menu set SPF 1: ok, Fetch level objects ahead (SPF) = ON (value 1) | [Patches] SPF = 1
-menu set SPF 0: ok, Fetch level objects ahead (SPF) = OFF (value 0) | [Patches] SPF = 2
-menu get MQ: ok, Quicker skeleton maths (MQ) = OFF (value 0)
-menu set MQ on: ok, Quicker skeleton maths (MQ) = ON (value 1) | [Patches] MQ = -1
-menu set MQ off: ok, Quicker skeleton maths (MQ) = OFF (value 0) | [Patches] MQ = 2
-menu set MQ 0: ok, Quicker skeleton maths (MQ) = OFF (value 0) | [Patches] MQ = 2
-menu set MQ 1: ok, Quicker skeleton maths (MQ) = ON (value 1) | [Patches] MQ = -1
-menu set MQ 2: ok, Quicker skeleton maths (MQ) = ON (value 1) | [Patches] MQ = -1
-menu set MQ -1: ok, Quicker skeleton maths (MQ) = ON (value 1) | [Patches] MQ = -1
-menu set MQ -7: ok, Quicker skeleton maths (MQ) = ON (value 1) | [Patches] MQ = -1
-menu set MQ 1: ok, Quicker skeleton maths (MQ) = ON (value 1) | [Patches] MQ = -1
-menu set MQ 0: ok, Quicker skeleton maths (MQ) = OFF (value 0) | [Patches] MQ = 2
-menu get PT1: ok, One lock per texture (PT1) = OFF (value 0)
-menu set PT1 on: ok, One lock per texture (PT1) = ON (value 1) | [Patches] PT1 = 1
-menu set PT1 off: ok, One lock per texture (PT1) = OFF (value 0) | [Patches] PT1 = 2
-menu set PT1 0: ok, One lock per texture (PT1) = OFF (value 0) | [Patches] PT1 = 2
-menu set PT1 1: ok, One lock per texture (PT1) = ON (value 1) | [Patches] PT1 = 1
-menu set PT1 2: ok, One lock per texture (PT1) = ON (value 1) | [Patches] PT1 = 1
-menu set PT1 -1: ok, One lock per texture (PT1) = ON (value 1) | [Patches] PT1 = 1
-menu set PT1 -7: ok, One lock per texture (PT1) = ON (value 1) | [Patches] PT1 = 1
-menu set PT1 1: ok, One lock per texture (PT1) = ON (value 1) | [Patches] PT1 = 1
-menu set PT1 0: ok, One lock per texture (PT1) = OFF (value 0) | [Patches] PT1 = 2
-menu get DL: ok, Skip a useless collision search (DL) = OFF (value 0)
-menu set DL on: ok, Skip a useless collision search (DL) = ON (value 1) | [Patches] DL = 1
-menu set DL off: ok, Skip a useless collision search (DL) = OFF (value 0) | [Patches] DL = 2
-menu set DL 0: ok, Skip a useless collision search (DL) = OFF (value 0) | [Patches] DL = 2
-menu set DL 1: ok, Skip a useless collision search (DL) = ON (value 1) | [Patches] DL = 1
-menu set DL 2: ok, Skip a useless collision search (DL) = ON (value 1) | [Patches] DL = 1
-menu set DL -1: ok, Skip a useless collision search (DL) = ON (value 1) | [Patches] DL = 1
-menu set DL -7: ok, Skip a useless collision search (DL) = ON (value 1) | [Patches] DL = 1
-menu set DL 1: ok, Skip a useless collision search (DL) = ON (value 1) | [Patches] DL = 1
-menu set DL 0: ok, Skip a useless collision search (DL) = OFF (value 0) | [Patches] DL = 2
-menu get DQ: ok, Look for the next frame more often (DQ) = OFF (value 0)
-menu set DQ on: ok, Look for the next frame more often (DQ) = ON (value 1) | [Patches] DQ = 1
-menu set DQ off: ok, Look for the next frame more often (DQ) = OFF (value 0) | [Patches] DQ = 2
-menu set DQ 0: ok, Look for the next frame more often (DQ) = OFF (value 0) | [Patches] DQ = 2
-menu set DQ 1: ok, Look for the next frame more often (DQ) = ON (value 1) | [Patches] DQ = 1
-menu set DQ 2: ok, Look for the next frame more often (DQ) = ON (value 1) | [Patches] DQ = 1
-menu set DQ -1: ok, Look for the next frame more often (DQ) = ON (value 1) | [Patches] DQ = 1
-menu set DQ -7: ok, Look for the next frame more often (DQ) = ON (value 1) | [Patches] DQ = 1
-menu set DQ 1: ok, Look for the next frame more often (DQ) = ON (value 1) | [Patches] DQ = 1
-menu set DQ 0: ok, Look for the next frame more often (DQ) = OFF (value 0) | [Patches] DQ = 2
-menu get P1E7: ok, Fetch texture data ahead (P1E7) = OFF (value 0)
-menu set P1E7 on: ok, Fetch texture data ahead (P1E7) = ON (value 1) | [Patches] P1E7 = 1
-menu set P1E7 off: ok, Fetch texture data ahead (P1E7) = OFF (value 0) | [Patches] P1E7 = 2
-menu set P1E7 0: ok, Fetch texture data ahead (P1E7) = OFF (value 0) | [Patches] P1E7 = 2
-menu set P1E7 1: ok, Fetch texture data ahead (P1E7) = ON (value 1) | [Patches] P1E7 = 1
-menu set P1E7 2: ok, Fetch texture data ahead (P1E7) = ON (value 1) | [Patches] P1E7 = 1
-menu set P1E7 -1: ok, Fetch texture data ahead (P1E7) = ON (value 1) | [Patches] P1E7 = 1
-menu set P1E7 -7: ok, Fetch texture data ahead (P1E7) = ON (value 1) | [Patches] P1E7 = 1
-menu set P1E7 1: ok, Fetch texture data ahead (P1E7) = ON (value 1) | [Patches] P1E7 = 1
-menu set P1E7 0: ok, Fetch texture data ahead (P1E7) = OFF (value 0) | [Patches] P1E7 = 2
-menu get MA: ok, Lighter reads in the main thread (MA) = OFF (value 0)
-menu set MA on: ok, Lighter reads in the main thread (MA) = ON (value 1) | [Patches] MA = 1
-menu set MA off: ok, Lighter reads in the main thread (MA) = OFF (value 0) | [Patches] MA = 0
-menu set MA 0: ok, Lighter reads in the main thread (MA) = OFF (value 0) | [Patches] MA = 0
-menu set MA 1: ok, Lighter reads in the main thread (MA) = ON (value 1) | [Patches] MA = 1
-menu set MA 2: ok, Lighter reads in the main thread (MA) = ON (value 1) | [Patches] MA = 1
-menu set MA -1: ok, Lighter reads in the main thread (MA) = ON (value 1) | [Patches] MA = 1
-menu set MA -7: ok, Lighter reads in the main thread (MA) = ON (value 1) | [Patches] MA = 1
-menu set MA 1: ok, Lighter reads in the main thread (MA) = ON (value 1) | [Patches] MA = 1
-menu set MA 0: ok, Lighter reads in the main thread (MA) = OFF (value 0) | [Patches] MA = 0
-menu get BPO: ok, Quicker bounds of body parts (BPO) = OFF (value 0)
-menu set BPO on: ok, Quicker bounds of body parts (BPO) = ON (value 1) | [Patches] BPO = 1
-menu set BPO off: ok, Quicker bounds of body parts (BPO) = OFF (value 0) | [Patches] BPO = 2
-menu set BPO 0: ok, Quicker bounds of body parts (BPO) = OFF (value 0) | [Patches] BPO = 2
-menu set BPO 1: ok, Quicker bounds of body parts (BPO) = ON (value 1) | [Patches] BPO = 1
-menu set BPO 2: ok, Quicker bounds of body parts (BPO) = ON (value 1) | [Patches] BPO = 1
-menu set BPO -1: ok, Quicker bounds of body parts (BPO) = ON (value 1) | [Patches] BPO = 1
-menu set BPO -7: ok, Quicker bounds of body parts (BPO) = ON (value 1) | [Patches] BPO = 1
-menu set BPO 1: ok, Quicker bounds of body parts (BPO) = ON (value 1) | [Patches] BPO = 1
-menu set BPO 0: ok, Quicker bounds of body parts (BPO) = OFF (value 0) | [Patches] BPO = 2
-menu get W1B: ok, Quicker clearing of text images (W1B) = OFF (value 0)
-menu set W1B on: ok, Quicker clearing of text images (W1B) = ON (value 1) | [Patches] W1B = 1
-menu set W1B off: ok, Quicker clearing of text images (W1B) = OFF (value 0) | [Patches] W1B = 2
-menu set W1B 0: ok, Quicker clearing of text images (W1B) = OFF (value 0) | [Patches] W1B = 2
-menu set W1B 1: ok, Quicker clearing of text images (W1B) = ON (value 1) | [Patches] W1B = 1
-menu set W1B 2: ok, Quicker clearing of text images (W1B) = ON (value 1) | [Patches] W1B = 1
-menu set W1B -1: ok, Quicker clearing of text images (W1B) = ON (value 1) | [Patches] W1B = 1
-menu set W1B -7: ok, Quicker clearing of text images (W1B) = ON (value 1) | [Patches] W1B = 1
-menu set W1B 1: ok, Quicker clearing of text images (W1B) = ON (value 1) | [Patches] W1B = 1
-menu set W1B 0: ok, Quicker clearing of text images (W1B) = OFF (value 0) | [Patches] W1B = 2
-menu get RPA: ok, Quicker copy of drawing settings (RPA) = OFF (value 0)
-menu set RPA on: ok, Quicker copy of drawing settings (RPA) = ON (value 1) | [Patches] RPA = 1
-menu set RPA off: ok, Quicker copy of drawing settings (RPA) = OFF (value 0) | [Patches] RPA = 2
-menu set RPA 0: ok, Quicker copy of drawing settings (RPA) = OFF (value 0) | [Patches] RPA = 2
-menu set RPA 1: ok, Quicker copy of drawing settings (RPA) = ON (value 1) | [Patches] RPA = 1
-menu set RPA 2: ok, Quicker copy of drawing settings (RPA) = ON (value 1) | [Patches] RPA = 1
-menu set RPA -1: ok, Quicker copy of drawing settings (RPA) = ON (value 1) | [Patches] RPA = 1
-menu set RPA -7: ok, Quicker copy of drawing settings (RPA) = ON (value 1) | [Patches] RPA = 1
-menu set RPA 1: ok, Quicker copy of drawing settings (RPA) = ON (value 1) | [Patches] RPA = 1
-menu set RPA 0: ok, Quicker copy of drawing settings (RPA) = OFF (value 0) | [Patches] RPA = 2
-menu get AS: ok, Some work beside the main drawing (AS) = OFF (value 0)
-menu set AS on: ok, Some work beside the main drawing (AS) = ON (value 1) | [Patches] AS = 1
-menu set AS off: ok, Some work beside the main drawing (AS) = OFF (value 0) | [Patches] AS = 2
-menu set AS 0: ok, Some work beside the main drawing (AS) = OFF (value 0) | [Patches] AS = 2
-menu set AS 1: ok, Some work beside the main drawing (AS) = ON (value 1) | [Patches] AS = 1
-menu set AS 2: ok, Some work beside the main drawing (AS) = ON (value 1) | [Patches] AS = 1
-menu set AS -1: ok, Some work beside the main drawing (AS) = ON (value 1) | [Patches] AS = 1
-menu set AS -7: ok, Some work beside the main drawing (AS) = ON (value 1) | [Patches] AS = 1
-menu set AS 1: ok, Some work beside the main drawing (AS) = ON (value 1) | [Patches] AS = 1
-menu set AS 0: ok, Some work beside the main drawing (AS) = OFF (value 0) | [Patches] AS = 2
-menu get PJH: ok, Shaders ready before they are needed (PJH) = OFF (value 0)
-menu set PJH on: ok, Shaders ready before they are needed (PJH) = ON (value 1) | [Patches] PJH = 1
-menu set PJH off: ok, Shaders ready before they are needed (PJH) = OFF (value 0) | [Patches] PJH = 2
-menu set PJH 0: ok, Shaders ready before they are needed (PJH) = OFF (value 0) | [Patches] PJH = 2
-menu set PJH 1: ok, Shaders ready before they are needed (PJH) = ON (value 1) | [Patches] PJH = 1
-menu set PJH 2: ok, Shaders ready before they are needed (PJH) = ON (value 1) | [Patches] PJH = 1
-menu set PJH -1: ok, Shaders ready before they are needed (PJH) = ON (value 1) | [Patches] PJH = 1
-menu set PJH -7: ok, Shaders ready before they are needed (PJH) = ON (value 1) | [Patches] PJH = 1
-menu set PJH 1: ok, Shaders ready before they are needed (PJH) = ON (value 1) | [Patches] PJH = 1
-menu set PJH 0: ok, Shaders ready before they are needed (PJH) = OFF (value 0) | [Patches] PJH = 2
-menu get VSMA: ok, Fewer shadow redraws (VSMA) = ON (value 1)
-menu set VSMA on: ok, Fewer shadow redraws (VSMA) = ON (value 1) | [Patches] VSMA = 1
-menu set VSMA off: ok, Fewer shadow redraws (VSMA) = OFF (value 0) | [Patches] VSMA = 2
-menu set VSMA 0: ok, Fewer shadow redraws (VSMA) = OFF (value 0) | [Patches] VSMA = 2
-menu set VSMA 1: ok, Fewer shadow redraws (VSMA) = ON (value 1) | [Patches] VSMA = 1
-menu set VSMA 2: ok, Fewer shadow redraws (VSMA) = ON (value 1) | [Patches] VSMA = 1
-menu set VSMA -1: ok, Fewer shadow redraws (VSMA) = ON (value 1) | [Patches] VSMA = 1
-menu set VSMA -7: ok, Fewer shadow redraws (VSMA) = ON (value 1) | [Patches] VSMA = 1
-menu set VSMA 1: ok, Fewer shadow redraws (VSMA) = ON (value 1) | [Patches] VSMA = 1
-menu set VSMA 0: ok, Fewer shadow redraws (VSMA) = OFF (value 0) | [Patches] VSMA = 2
-menu get LPVR: ok, Bounce light updates less often (LPVR) = ON (value 1)
-menu set LPVR on: ok, Bounce light updates less often (LPVR) = ON (value 1) | [Patches] LPVR = 1
-menu set LPVR off: ok, Bounce light updates less often (LPVR) = OFF (value 0) | [Patches] LPVR = 2
-menu set LPVR 0: ok, Bounce light updates less often (LPVR) = OFF (value 0) | [Patches] LPVR = 2
-menu set LPVR 1: ok, Bounce light updates less often (LPVR) = ON (value 1) | [Patches] LPVR = 1
-menu set LPVR 2: ok, Bounce light updates less often (LPVR) = ON (value 1) | [Patches] LPVR = 1
-menu set LPVR -1: ok, Bounce light updates less often (LPVR) = ON (value 1) | [Patches] LPVR = 1
-menu set LPVR -7: ok, Bounce light updates less often (LPVR) = ON (value 1) | [Patches] LPVR = 1
-menu set LPVR 1: ok, Bounce light updates less often (LPVR) = ON (value 1) | [Patches] LPVR = 1
-menu set LPVR 0: ok, Bounce light updates less often (LPVR) = OFF (value 0) | [Patches] LPVR = 2
-menu get SKYR: ok, Sky light updates less often (SKYR) = ON (value 1)
-menu set SKYR on: ok, Sky light updates less often (SKYR) = ON (value 1) | [Patches] SKYR = 1
-menu set SKYR off: ok, Sky light updates less often (SKYR) = OFF (value 0) | [Patches] SKYR = 2
-menu set SKYR 0: ok, Sky light updates less often (SKYR) = OFF (value 0) | [Patches] SKYR = 2
-menu set SKYR 1: ok, Sky light updates less often (SKYR) = ON (value 1) | [Patches] SKYR = 1
-menu set SKYR 2: ok, Sky light updates less often (SKYR) = ON (value 1) | [Patches] SKYR = 1
-menu set SKYR -1: ok, Sky light updates less often (SKYR) = ON (value 1) | [Patches] SKYR = 1
-menu set SKYR -7: ok, Sky light updates less often (SKYR) = ON (value 1) | [Patches] SKYR = 1
-menu set SKYR 1: ok, Sky light updates less often (SKYR) = ON (value 1) | [Patches] SKYR = 1
-menu set SKYR 0: ok, Sky light updates less often (SKYR) = OFF (value 0) | [Patches] SKYR = 2
-menu get FOGT: ok, Fog blended over time (FOGT) = ON (value 1)
-menu set FOGT on: ok, Fog blended over time (FOGT) = ON (value 1) | [Patches] FOGT = 1
-menu set FOGT off: ok, Fog blended over time (FOGT) = OFF (value 0) | [Patches] FOGT = 2
-menu set FOGT 0: ok, Fog blended over time (FOGT) = OFF (value 0) | [Patches] FOGT = 2
-menu set FOGT 1: ok, Fog blended over time (FOGT) = ON (value 1) | [Patches] FOGT = 1
-menu set FOGT 2: ok, Fog blended over time (FOGT) = ON (value 1) | [Patches] FOGT = 1
-menu set FOGT -1: ok, Fog blended over time (FOGT) = ON (value 1) | [Patches] FOGT = 1
-menu set FOGT -7: ok, Fog blended over time (FOGT) = ON (value 1) | [Patches] FOGT = 1
-menu set FOGT 1: ok, Fog blended over time (FOGT) = ON (value 1) | [Patches] FOGT = 1
-menu set FOGT 0: ok, Fog blended over time (FOGT) = OFF (value 0) | [Patches] FOGT = 2
-menu get CLDR: ok, Clouds blended over time (CLDR) = ON (value 1)
-menu set CLDR on: ok, Clouds blended over time (CLDR) = ON (value 1) | [Patches] CLDR = 1
-menu set CLDR off: ok, Clouds blended over time (CLDR) = OFF (value 0) | [Patches] CLDR = 2
-menu set CLDR 0: ok, Clouds blended over time (CLDR) = OFF (value 0) | [Patches] CLDR = 2
-menu set CLDR 1: ok, Clouds blended over time (CLDR) = ON (value 1) | [Patches] CLDR = 1
-menu set CLDR 2: ok, Clouds blended over time (CLDR) = ON (value 1) | [Patches] CLDR = 1
-menu set CLDR -1: ok, Clouds blended over time (CLDR) = ON (value 1) | [Patches] CLDR = 1
-menu set CLDR -7: ok, Clouds blended over time (CLDR) = ON (value 1) | [Patches] CLDR = 1
-menu set CLDR 1: ok, Clouds blended over time (CLDR) = ON (value 1) | [Patches] CLDR = 1
-menu set CLDR 0: ok, Clouds blended over time (CLDR) = OFF (value 0) | [Patches] CLDR = 2
-menu get PCM: ok, Remember the last shaders (PCM) = OFF (value 0)
-menu set PCM on: ok, Remember the last shaders (PCM) = ON (value 1) | [Patches] PCM = 1
-menu set PCM off: ok, Remember the last shaders (PCM) = OFF (value 0) | [Patches] PCM = 2
-menu set PCM 0: ok, Remember the last shaders (PCM) = OFF (value 0) | [Patches] PCM = 2
-menu set PCM 1: ok, Remember the last shaders (PCM) = ON (value 1) | [Patches] PCM = 1
-menu set PCM 2: ok, Remember the last shaders (PCM) = ON (value 1) | [Patches] PCM = 1
-menu set PCM -1: ok, Remember the last shaders (PCM) = ON (value 1) | [Patches] PCM = 1
-menu set PCM -7: ok, Remember the last shaders (PCM) = ON (value 1) | [Patches] PCM = 1
-menu set PCM 1: ok, Remember the last shaders (PCM) = ON (value 1) | [Patches] PCM = 1
-menu set PCM 0: ok, Remember the last shaders (PCM) = OFF (value 0) | [Patches] PCM = 2
+menu get TG: ok, Match simulation rate to FPS (TG) = ON  (idle) (value 1)
+menu set TG on: ok, Match simulation rate to FPS (TG) = ON  (idle) (value 1) | [Patches] TG = 1
+menu set TG off: ok, Match simulation rate to FPS (TG) = OFF (value 0) | [Patches] TG = 0
+menu set TG 0: ok, Match simulation rate to FPS (TG) = OFF (value 0) | [Patches] TG = 0
+menu set TG 1: ok, Match simulation rate to FPS (TG) = ON  (idle) (value 1) | [Patches] TG = 1
+menu set TG 2: ok, Match simulation rate to FPS (TG) = ON  (idle) (value 1) | [Patches] TG = 1
+menu set TG -1: ok, Match simulation rate to FPS (TG) = ON  (idle) (value 1) | [Patches] TG = 1
+menu set TG -7: ok, Match simulation rate to FPS (TG) = ON  (idle) (value 1) | [Patches] TG = 1
+menu set TG 1: ok, Match simulation rate to FPS (TG) = ON  (idle) (value 1) | [Patches] TG = 1
+menu set TG 0: ok, Match simulation rate to FPS (TG) = OFF (value 0) | [Patches] TG = 0
+menu get DS: ok, Main loop sleeps between frames (DS) = OFF (value 0)
+menu set DS on: ok, Main loop sleeps between frames (DS) = ON (value 1) | [Patches] DS = 1
+menu set DS off: ok, Main loop sleeps between frames (DS) = OFF (value 0) | [Patches] DS = 2
+menu set DS 0: ok, Main loop sleeps between frames (DS) = OFF (value 0) | [Patches] DS = 2
+menu set DS 1: ok, Main loop sleeps between frames (DS) = ON (value 1) | [Patches] DS = 1
+menu set DS 2: ok, Main loop sleeps between frames (DS) = ON (value 1) | [Patches] DS = 1
+menu set DS -1: ok, Main loop sleeps between frames (DS) = ON (value 1) | [Patches] DS = 1
+menu set DS -7: ok, Main loop sleeps between frames (DS) = ON (value 1) | [Patches] DS = 1
+menu set DS 1: ok, Main loop sleeps between frames (DS) = ON (value 1) | [Patches] DS = 1
+menu set DS 0: ok, Main loop sleeps between frames (DS) = OFF (value 0) | [Patches] DS = 2
+menu get LK: ok, Lock-free worker reads (LK) = OFF (value 0)
+menu set LK on: ok, Lock-free worker reads (LK) = ON (value 1) | [Patches] LK = 1
+menu set LK off: ok, Lock-free worker reads (LK) = OFF (value 0) | [Patches] LK = 0
+menu set LK 0: ok, Lock-free worker reads (LK) = OFF (value 0) | [Patches] LK = 0
+menu set LK 1: ok, Lock-free worker reads (LK) = ON (value 1) | [Patches] LK = 1
+menu set LK 2: ok, Lock-free worker reads (LK) = ON (value 1) | [Patches] LK = 1
+menu set LK -1: ok, Lock-free worker reads (LK) = ON (value 1) | [Patches] LK = 1
+menu set LK -7: ok, Lock-free worker reads (LK) = ON (value 1) | [Patches] LK = 1
+menu set LK 1: ok, Lock-free worker reads (LK) = ON (value 1) | [Patches] LK = 1
+menu set LK 0: ok, Lock-free worker reads (LK) = OFF (value 0) | [Patches] LK = 0
+menu get CP: ok, Prefetch collision data (CP) = OFF (value 0)
+menu set CP on: ok, Prefetch collision data (CP) = ON (value 1) | [Patches] CP = 1
+menu set CP off: ok, Prefetch collision data (CP) = OFF (value 0) | [Patches] CP = 2
+menu set CP 0: ok, Prefetch collision data (CP) = OFF (value 0) | [Patches] CP = 2
+menu set CP 1: ok, Prefetch collision data (CP) = ON (value 1) | [Patches] CP = 1
+menu set CP 2: ok, Prefetch collision data (CP) = ON (value 1) | [Patches] CP = 1
+menu set CP -1: ok, Prefetch collision data (CP) = ON (value 1) | [Patches] CP = 1
+menu set CP -7: ok, Prefetch collision data (CP) = ON (value 1) | [Patches] CP = 1
+menu set CP 1: ok, Prefetch collision data (CP) = ON (value 1) | [Patches] CP = 1
+menu set CP 0: ok, Prefetch collision data (CP) = OFF (value 0) | [Patches] CP = 2
+menu get SPF: ok, Prefetch level objects (SPF) = OFF (value 0)
+menu set SPF on: ok, Prefetch level objects (SPF) = ON (value 1) | [Patches] SPF = 1
+menu set SPF off: ok, Prefetch level objects (SPF) = OFF (value 0) | [Patches] SPF = 2
+menu set SPF 0: ok, Prefetch level objects (SPF) = OFF (value 0) | [Patches] SPF = 2
+menu set SPF 1: ok, Prefetch level objects (SPF) = ON (value 1) | [Patches] SPF = 1
+menu set SPF 2: ok, Prefetch level objects (SPF) = ON (value 1) | [Patches] SPF = 1
+menu set SPF -1: ok, Prefetch level objects (SPF) = ON (value 1) | [Patches] SPF = 1
+menu set SPF -7: ok, Prefetch level objects (SPF) = ON (value 1) | [Patches] SPF = 1
+menu set SPF 1: ok, Prefetch level objects (SPF) = ON (value 1) | [Patches] SPF = 1
+menu set SPF 0: ok, Prefetch level objects (SPF) = OFF (value 0) | [Patches] SPF = 2
+menu get MQ: ok, Faster character bone math (MQ) = OFF (value 0)
+menu set MQ on: ok, Faster character bone math (MQ) = ON (value 1) | [Patches] MQ = -1
+menu set MQ off: ok, Faster character bone math (MQ) = OFF (value 0) | [Patches] MQ = 2
+menu set MQ 0: ok, Faster character bone math (MQ) = OFF (value 0) | [Patches] MQ = 2
+menu set MQ 1: ok, Faster character bone math (MQ) = ON (value 1) | [Patches] MQ = -1
+menu set MQ 2: ok, Faster character bone math (MQ) = ON (value 1) | [Patches] MQ = -1
+menu set MQ -1: ok, Faster character bone math (MQ) = ON (value 1) | [Patches] MQ = -1
+menu set MQ -7: ok, Faster character bone math (MQ) = ON (value 1) | [Patches] MQ = -1
+menu set MQ 1: ok, Faster character bone math (MQ) = ON (value 1) | [Patches] MQ = -1
+menu set MQ 0: ok, Faster character bone math (MQ) = OFF (value 0) | [Patches] MQ = 2
+menu get PT1: ok, Lock texture memory once per texture (PT1) = OFF (value 0)
+menu set PT1 on: ok, Lock texture memory once per texture (PT1) = ON (value 1) | [Patches] PT1 = 1
+menu set PT1 off: ok, Lock texture memory once per texture (PT1) = OFF (value 0) | [Patches] PT1 = 2
+menu set PT1 0: ok, Lock texture memory once per texture (PT1) = OFF (value 0) | [Patches] PT1 = 2
+menu set PT1 1: ok, Lock texture memory once per texture (PT1) = ON (value 1) | [Patches] PT1 = 1
+menu set PT1 2: ok, Lock texture memory once per texture (PT1) = ON (value 1) | [Patches] PT1 = 1
+menu set PT1 -1: ok, Lock texture memory once per texture (PT1) = ON (value 1) | [Patches] PT1 = 1
+menu set PT1 -7: ok, Lock texture memory once per texture (PT1) = ON (value 1) | [Patches] PT1 = 1
+menu set PT1 1: ok, Lock texture memory once per texture (PT1) = ON (value 1) | [Patches] PT1 = 1
+menu set PT1 0: ok, Lock texture memory once per texture (PT1) = OFF (value 0) | [Patches] PT1 = 2
+menu get DL: ok, Skip unused collision search (DL) = OFF (value 0)
+menu set DL on: ok, Skip unused collision search (DL) = ON (value 1) | [Patches] DL = 1
+menu set DL off: ok, Skip unused collision search (DL) = OFF (value 0) | [Patches] DL = 2
+menu set DL 0: ok, Skip unused collision search (DL) = OFF (value 0) | [Patches] DL = 2
+menu set DL 1: ok, Skip unused collision search (DL) = ON (value 1) | [Patches] DL = 1
+menu set DL 2: ok, Skip unused collision search (DL) = ON (value 1) | [Patches] DL = 1
+menu set DL -1: ok, Skip unused collision search (DL) = ON (value 1) | [Patches] DL = 1
+menu set DL -7: ok, Skip unused collision search (DL) = ON (value 1) | [Patches] DL = 1
+menu set DL 1: ok, Skip unused collision search (DL) = ON (value 1) | [Patches] DL = 1
+menu set DL 0: ok, Skip unused collision search (DL) = OFF (value 0) | [Patches] DL = 2
+menu get DQ: ok, Check for next frame more often (DQ) = OFF (value 0)
+menu set DQ on: ok, Check for next frame more often (DQ) = ON (value 1) | [Patches] DQ = 1
+menu set DQ off: ok, Check for next frame more often (DQ) = OFF (value 0) | [Patches] DQ = 2
+menu set DQ 0: ok, Check for next frame more often (DQ) = OFF (value 0) | [Patches] DQ = 2
+menu set DQ 1: ok, Check for next frame more often (DQ) = ON (value 1) | [Patches] DQ = 1
+menu set DQ 2: ok, Check for next frame more often (DQ) = ON (value 1) | [Patches] DQ = 1
+menu set DQ -1: ok, Check for next frame more often (DQ) = ON (value 1) | [Patches] DQ = 1
+menu set DQ -7: ok, Check for next frame more often (DQ) = ON (value 1) | [Patches] DQ = 1
+menu set DQ 1: ok, Check for next frame more often (DQ) = ON (value 1) | [Patches] DQ = 1
+menu set DQ 0: ok, Check for next frame more often (DQ) = OFF (value 0) | [Patches] DQ = 2
+menu get P1E7: ok, Prefetch texture data (P1E7) = OFF (value 0)
+menu set P1E7 on: ok, Prefetch texture data (P1E7) = ON (value 1) | [Patches] P1E7 = 1
+menu set P1E7 off: ok, Prefetch texture data (P1E7) = OFF (value 0) | [Patches] P1E7 = 2
+menu set P1E7 0: ok, Prefetch texture data (P1E7) = OFF (value 0) | [Patches] P1E7 = 2
+menu set P1E7 1: ok, Prefetch texture data (P1E7) = ON (value 1) | [Patches] P1E7 = 1
+menu set P1E7 2: ok, Prefetch texture data (P1E7) = ON (value 1) | [Patches] P1E7 = 1
+menu set P1E7 -1: ok, Prefetch texture data (P1E7) = ON (value 1) | [Patches] P1E7 = 1
+menu set P1E7 -7: ok, Prefetch texture data (P1E7) = ON (value 1) | [Patches] P1E7 = 1
+menu set P1E7 1: ok, Prefetch texture data (P1E7) = ON (value 1) | [Patches] P1E7 = 1
+menu set P1E7 0: ok, Prefetch texture data (P1E7) = OFF (value 0) | [Patches] P1E7 = 2
+menu get MA: ok, Lock-free main thread reads (MA) = OFF (value 0)
+menu set MA on: ok, Lock-free main thread reads (MA) = ON (value 1) | [Patches] MA = 1
+menu set MA off: ok, Lock-free main thread reads (MA) = OFF (value 0) | [Patches] MA = 0
+menu set MA 0: ok, Lock-free main thread reads (MA) = OFF (value 0) | [Patches] MA = 0
+menu set MA 1: ok, Lock-free main thread reads (MA) = ON (value 1) | [Patches] MA = 1
+menu set MA 2: ok, Lock-free main thread reads (MA) = ON (value 1) | [Patches] MA = 1
+menu set MA -1: ok, Lock-free main thread reads (MA) = ON (value 1) | [Patches] MA = 1
+menu set MA -7: ok, Lock-free main thread reads (MA) = ON (value 1) | [Patches] MA = 1
+menu set MA 1: ok, Lock-free main thread reads (MA) = ON (value 1) | [Patches] MA = 1
+menu set MA 0: ok, Lock-free main thread reads (MA) = OFF (value 0) | [Patches] MA = 0
+menu get BPO: ok, Reuse character hitbox rotations (BPO) = OFF (value 0)
+menu set BPO on: ok, Reuse character hitbox rotations (BPO) = ON (value 1) | [Patches] BPO = 1
+menu set BPO off: ok, Reuse character hitbox rotations (BPO) = OFF (value 0) | [Patches] BPO = 2
+menu set BPO 0: ok, Reuse character hitbox rotations (BPO) = OFF (value 0) | [Patches] BPO = 2
+menu set BPO 1: ok, Reuse character hitbox rotations (BPO) = ON (value 1) | [Patches] BPO = 1
+menu set BPO 2: ok, Reuse character hitbox rotations (BPO) = ON (value 1) | [Patches] BPO = 1
+menu set BPO -1: ok, Reuse character hitbox rotations (BPO) = ON (value 1) | [Patches] BPO = 1
+menu set BPO -7: ok, Reuse character hitbox rotations (BPO) = ON (value 1) | [Patches] BPO = 1
+menu set BPO 1: ok, Reuse character hitbox rotations (BPO) = ON (value 1) | [Patches] BPO = 1
+menu set BPO 0: ok, Reuse character hitbox rotations (BPO) = OFF (value 0) | [Patches] BPO = 2
+menu get W1B: ok, Faster UI text buffer clearing (W1B) = OFF (value 0)
+menu set W1B on: ok, Faster UI text buffer clearing (W1B) = ON (value 1) | [Patches] W1B = 1
+menu set W1B off: ok, Faster UI text buffer clearing (W1B) = OFF (value 0) | [Patches] W1B = 2
+menu set W1B 0: ok, Faster UI text buffer clearing (W1B) = OFF (value 0) | [Patches] W1B = 2
+menu set W1B 1: ok, Faster UI text buffer clearing (W1B) = ON (value 1) | [Patches] W1B = 1
+menu set W1B 2: ok, Faster UI text buffer clearing (W1B) = ON (value 1) | [Patches] W1B = 1
+menu set W1B -1: ok, Faster UI text buffer clearing (W1B) = ON (value 1) | [Patches] W1B = 1
+menu set W1B -7: ok, Faster UI text buffer clearing (W1B) = ON (value 1) | [Patches] W1B = 1
+menu set W1B 1: ok, Faster UI text buffer clearing (W1B) = ON (value 1) | [Patches] W1B = 1
+menu set W1B 0: ok, Faster UI text buffer clearing (W1B) = OFF (value 0) | [Patches] W1B = 2
+menu get RPA: ok, Bulk-copy rendering settings (RPA) = OFF (value 0)
+menu set RPA on: ok, Bulk-copy rendering settings (RPA) = ON (value 1) | [Patches] RPA = 1
+menu set RPA off: ok, Bulk-copy rendering settings (RPA) = OFF (value 0) | [Patches] RPA = 2
+menu set RPA 0: ok, Bulk-copy rendering settings (RPA) = OFF (value 0) | [Patches] RPA = 2
+menu set RPA 1: ok, Bulk-copy rendering settings (RPA) = ON (value 1) | [Patches] RPA = 1
+menu set RPA 2: ok, Bulk-copy rendering settings (RPA) = ON (value 1) | [Patches] RPA = 1
+menu set RPA -1: ok, Bulk-copy rendering settings (RPA) = ON (value 1) | [Patches] RPA = 1
+menu set RPA -7: ok, Bulk-copy rendering settings (RPA) = ON (value 1) | [Patches] RPA = 1
+menu set RPA 1: ok, Bulk-copy rendering settings (RPA) = ON (value 1) | [Patches] RPA = 1
+menu set RPA 0: ok, Bulk-copy rendering settings (RPA) = OFF (value 0) | [Patches] RPA = 2
+menu get AS: ok, Run effects on async GPU queue (AS) = OFF (value 0)
+menu set AS on: ok, Run effects on async GPU queue (AS) = ON (value 1) | [Patches] AS = 1
+menu set AS off: ok, Run effects on async GPU queue (AS) = OFF (value 0) | [Patches] AS = 2
+menu set AS 0: ok, Run effects on async GPU queue (AS) = OFF (value 0) | [Patches] AS = 2
+menu set AS 1: ok, Run effects on async GPU queue (AS) = ON (value 1) | [Patches] AS = 1
+menu set AS 2: ok, Run effects on async GPU queue (AS) = ON (value 1) | [Patches] AS = 1
+menu set AS -1: ok, Run effects on async GPU queue (AS) = ON (value 1) | [Patches] AS = 1
+menu set AS -7: ok, Run effects on async GPU queue (AS) = ON (value 1) | [Patches] AS = 1
+menu set AS 1: ok, Run effects on async GPU queue (AS) = ON (value 1) | [Patches] AS = 1
+menu set AS 0: ok, Run effects on async GPU queue (AS) = OFF (value 0) | [Patches] AS = 2
+menu get PJH: ok, Pre-warm learned shaders at title (PJH) = OFF (value 0)
+menu set PJH on: ok, Pre-warm learned shaders at title (PJH) = ON (value 1) | [Patches] PJH = 1
+menu set PJH off: ok, Pre-warm learned shaders at title (PJH) = OFF (value 0) | [Patches] PJH = 2
+menu set PJH 0: ok, Pre-warm learned shaders at title (PJH) = OFF (value 0) | [Patches] PJH = 2
+menu set PJH 1: ok, Pre-warm learned shaders at title (PJH) = ON (value 1) | [Patches] PJH = 1
+menu set PJH 2: ok, Pre-warm learned shaders at title (PJH) = ON (value 1) | [Patches] PJH = 1
+menu set PJH -1: ok, Pre-warm learned shaders at title (PJH) = ON (value 1) | [Patches] PJH = 1
+menu set PJH -7: ok, Pre-warm learned shaders at title (PJH) = ON (value 1) | [Patches] PJH = 1
+menu set PJH 1: ok, Pre-warm learned shaders at title (PJH) = ON (value 1) | [Patches] PJH = 1
+menu set PJH 0: ok, Pre-warm learned shaders at title (PJH) = OFF (value 0) | [Patches] PJH = 2
+menu get VSMA: ok, Reduce shadow redraw frequency (VSMA) = ON (value 1)
+menu set VSMA on: ok, Reduce shadow redraw frequency (VSMA) = ON (value 1) | [Patches] VSMA = 1
+menu set VSMA off: ok, Reduce shadow redraw frequency (VSMA) = OFF (value 0) | [Patches] VSMA = 2
+menu set VSMA 0: ok, Reduce shadow redraw frequency (VSMA) = OFF (value 0) | [Patches] VSMA = 2
+menu set VSMA 1: ok, Reduce shadow redraw frequency (VSMA) = ON (value 1) | [Patches] VSMA = 1
+menu set VSMA 2: ok, Reduce shadow redraw frequency (VSMA) = ON (value 1) | [Patches] VSMA = 1
+menu set VSMA -1: ok, Reduce shadow redraw frequency (VSMA) = ON (value 1) | [Patches] VSMA = 1
+menu set VSMA -7: ok, Reduce shadow redraw frequency (VSMA) = ON (value 1) | [Patches] VSMA = 1
+menu set VSMA 1: ok, Reduce shadow redraw frequency (VSMA) = ON (value 1) | [Patches] VSMA = 1
+menu set VSMA 0: ok, Reduce shadow redraw frequency (VSMA) = OFF (value 0) | [Patches] VSMA = 2
+menu get LPVR: ok, Slower indirect light updates (LPVR) = ON (value 1)
+menu set LPVR on: ok, Slower indirect light updates (LPVR) = ON (value 1) | [Patches] LPVR = 1
+menu set LPVR off: ok, Slower indirect light updates (LPVR) = OFF (value 0) | [Patches] LPVR = 2
+menu set LPVR 0: ok, Slower indirect light updates (LPVR) = OFF (value 0) | [Patches] LPVR = 2
+menu set LPVR 1: ok, Slower indirect light updates (LPVR) = ON (value 1) | [Patches] LPVR = 1
+menu set LPVR 2: ok, Slower indirect light updates (LPVR) = ON (value 1) | [Patches] LPVR = 1
+menu set LPVR -1: ok, Slower indirect light updates (LPVR) = ON (value 1) | [Patches] LPVR = 1
+menu set LPVR -7: ok, Slower indirect light updates (LPVR) = ON (value 1) | [Patches] LPVR = 1
+menu set LPVR 1: ok, Slower indirect light updates (LPVR) = ON (value 1) | [Patches] LPVR = 1
+menu set LPVR 0: ok, Slower indirect light updates (LPVR) = OFF (value 0) | [Patches] LPVR = 2
+menu get SKYR: ok, Slower sky light updates (SKYR) = ON (value 1)
+menu set SKYR on: ok, Slower sky light updates (SKYR) = ON (value 1) | [Patches] SKYR = 1
+menu set SKYR off: ok, Slower sky light updates (SKYR) = OFF (value 0) | [Patches] SKYR = 2
+menu set SKYR 0: ok, Slower sky light updates (SKYR) = OFF (value 0) | [Patches] SKYR = 2
+menu set SKYR 1: ok, Slower sky light updates (SKYR) = ON (value 1) | [Patches] SKYR = 1
+menu set SKYR 2: ok, Slower sky light updates (SKYR) = ON (value 1) | [Patches] SKYR = 1
+menu set SKYR -1: ok, Slower sky light updates (SKYR) = ON (value 1) | [Patches] SKYR = 1
+menu set SKYR -7: ok, Slower sky light updates (SKYR) = ON (value 1) | [Patches] SKYR = 1
+menu set SKYR 1: ok, Slower sky light updates (SKYR) = ON (value 1) | [Patches] SKYR = 1
+menu set SKYR 0: ok, Slower sky light updates (SKYR) = OFF (value 0) | [Patches] SKYR = 2
+menu get FOGT: ok, Temporal fog blending (FOGT) = ON (value 1)
+menu set FOGT on: ok, Temporal fog blending (FOGT) = ON (value 1) | [Patches] FOGT = 1
+menu set FOGT off: ok, Temporal fog blending (FOGT) = OFF (value 0) | [Patches] FOGT = 2
+menu set FOGT 0: ok, Temporal fog blending (FOGT) = OFF (value 0) | [Patches] FOGT = 2
+menu set FOGT 1: ok, Temporal fog blending (FOGT) = ON (value 1) | [Patches] FOGT = 1
+menu set FOGT 2: ok, Temporal fog blending (FOGT) = ON (value 1) | [Patches] FOGT = 1
+menu set FOGT -1: ok, Temporal fog blending (FOGT) = ON (value 1) | [Patches] FOGT = 1
+menu set FOGT -7: ok, Temporal fog blending (FOGT) = ON (value 1) | [Patches] FOGT = 1
+menu set FOGT 1: ok, Temporal fog blending (FOGT) = ON (value 1) | [Patches] FOGT = 1
+menu set FOGT 0: ok, Temporal fog blending (FOGT) = OFF (value 0) | [Patches] FOGT = 2
+menu get CLDR: ok, Temporal cloud blending (CLDR) = ON (value 1)
+menu set CLDR on: ok, Temporal cloud blending (CLDR) = ON (value 1) | [Patches] CLDR = 1
+menu set CLDR off: ok, Temporal cloud blending (CLDR) = OFF (value 0) | [Patches] CLDR = 2
+menu set CLDR 0: ok, Temporal cloud blending (CLDR) = OFF (value 0) | [Patches] CLDR = 2
+menu set CLDR 1: ok, Temporal cloud blending (CLDR) = ON (value 1) | [Patches] CLDR = 1
+menu set CLDR 2: ok, Temporal cloud blending (CLDR) = ON (value 1) | [Patches] CLDR = 1
+menu set CLDR -1: ok, Temporal cloud blending (CLDR) = ON (value 1) | [Patches] CLDR = 1
+menu set CLDR -7: ok, Temporal cloud blending (CLDR) = ON (value 1) | [Patches] CLDR = 1
+menu set CLDR 1: ok, Temporal cloud blending (CLDR) = ON (value 1) | [Patches] CLDR = 1
+menu set CLDR 0: ok, Temporal cloud blending (CLDR) = OFF (value 0) | [Patches] CLDR = 2
+menu get PCM: ok, Cache recent shader lookups (PCM) = OFF (value 0)
+menu set PCM on: ok, Cache recent shader lookups (PCM) = ON (value 1) | [Patches] PCM = 1
+menu set PCM off: ok, Cache recent shader lookups (PCM) = OFF (value 0) | [Patches] PCM = 2
+menu set PCM 0: ok, Cache recent shader lookups (PCM) = OFF (value 0) | [Patches] PCM = 2
+menu set PCM 1: ok, Cache recent shader lookups (PCM) = ON (value 1) | [Patches] PCM = 1
+menu set PCM 2: ok, Cache recent shader lookups (PCM) = ON (value 1) | [Patches] PCM = 1
+menu set PCM -1: ok, Cache recent shader lookups (PCM) = ON (value 1) | [Patches] PCM = 1
+menu set PCM -7: ok, Cache recent shader lookups (PCM) = ON (value 1) | [Patches] PCM = 1
+menu set PCM 1: ok, Cache recent shader lookups (PCM) = ON (value 1) | [Patches] PCM = 1
+menu set PCM 0: ok, Cache recent shader lookups (PCM) = OFF (value 0) | [Patches] PCM = 2
 menu set NoSuchRow 1: refused, no menu item 'NoSuchRow'
 menu set W3 1: refused, 'W3' (Window thread sleeps instead of spinning) is hook was not found - see the log
 menu set W3mode 1: refused, 'W3mode' is not shown this session
-menu set R1 1: refused, 'R1' (Longest wait for the graphics card) is hook was not found - see the log
+menu set R1 1: refused, 'R1' (Max CPU sleep while waiting on GPU) is hook was not found - see the log
 menu set L1 1: refused, 'L1' (Frame limiter sleeps instead of spinning) is hook was not found - see the log
-menu set WK 1: refused, 'WK' (Fewer useless wake-ups of workers) is hook was not found - see the log
-menu set W6 1: ok, Main thread sleeps while a frame is shown (W6) = ON (value 1)
-menu set B 1: ok, Quicker search in the draw list (B) = ON (value 1)
-menu set PP 1: ok, Texture memory count every few frames (PP) = ON (value 1)
-menu set FPC 1: ok, Remember material lookups (FPC) = ON (value 1)
-menu set AABB 1: ok, Quicker character bounds (AABB) = ON (value 1)
-menu set M1 1: ok, Geometry memory summed once (M1) = ON (value 1)
-menu set X1 1: ok, No hitch from empty controller slots (X1) = ON (value 1)
-menu set E1 1: ok, Hidden effects update less often (E1) = ON (value 1)
-menu set M2 1: ok, Lighter reads in geometry workers (M2) = ON (value 1)
-menu set J1 1: ok, Lighter reads while workers look for work (J1) = ON (value 1)
-menu set S1 1: ok, Gentler wait at the end of a frame (S1) = ON (value 1)
-menu set IK 1: ok, Read the controller earlier (IK) = ON (value 1)
-menu set TS 1: ok, Input-to-screen timing (TS) = ON  measuring... (value 1)
-menu set WakeStats 1: ok, Count worker wake-ups (WakeStats) = ON (value 1)
-menu set ED 1: ok, Skip empty effect lists (ED) = ON (value 1)
-menu set GF 1: ok, Sleep until the graphics card is done (GF) = ON (value 1)
-menu set WL 1: ok, Close leaked handles (WL) = ON (value 1)
+menu set WK 1: refused, 'WK' (Skip idle worker wake-ups) is hook was not found - see the log
+menu set W6 1: ok, Main thread sleeps during frame present (W6) = ON (value 1)
+menu set B 1: ok, Faster draw list search (B) = ON (value 1)
+menu set PP 1: ok, Check texture memory less often (PP) = ON (value 1)
+menu set FPC 1: ok, Cache repeated material lookups (FPC) = ON (value 1)
+menu set AABB 1: ok, Faster character bounding boxes (AABB) = ON (value 1)
+menu set M1 1: ok, Approximate free geometry memory (M1) = ON (value 1)
+menu set X1 1: ok, Fix hitches from empty controller slots (X1) = ON (value 1)
+menu set E1 1: ok, Throttle off-screen effects (E1) = ON (value 1)
+menu set M2 1: ok, Lock-free geometry worker reads (M2) = ON (value 1)
+menu set J1 1: ok, Lock-free idle worker job checks (J1) = ON (value 1)
+menu set S1 1: ok, Gentler end-of-frame wait (S1) = ON (value 1)
+menu set IK 1: ok, Poll controller earlier each frame (IK) = ON (value 1)
+menu set TS 1: ok, Measure input-to-screen latency (TS) = ON  measuring... (value 1)
+menu set WakeStats 1: ok, Log worker wake-up counts (WakeStats) = ON (value 1)
+menu set ED 1: ok, Skip empty effect updates (ED) = ON (value 1)
+menu set GF 1: ok, Sleep while waiting on GPU (GF) = ON (value 1)
+menu set WL 1: ok, Fix per-frame Windows handle leak (WL) = ON (value 1)
 menu set WG 1: ok, Wake one worker at a time (WG) = ON (value 1)
-menu set TG 1: ok, Game steps follow the frame rate (TG) = ON  (idle) (value 1)
-menu set DS 1: ok, Main loop sleeps while no frame is due (DS) = ON (value 1)
-menu set LK 1: ok, Lighter reads in worker code (LK) = ON (value 1)
-menu set CP 1: ok, Fetch collision data ahead (CP) = ON (value 1)
-menu set SPF 1: ok, Fetch level objects ahead (SPF) = ON (value 1)
-menu set MQ 1: ok, Quicker skeleton maths (MQ) = ON (value 1)
-menu set PT1 1: ok, One lock per texture (PT1) = ON (value 1)
-menu set DL 1: ok, Skip a useless collision search (DL) = ON (value 1)
-menu set DQ 1: ok, Look for the next frame more often (DQ) = ON (value 1)
-menu set P1E7 1: ok, Fetch texture data ahead (P1E7) = ON (value 1)
-menu set MA 1: ok, Lighter reads in the main thread (MA) = ON (value 1)
-menu set BPO 1: ok, Quicker bounds of body parts (BPO) = ON (value 1)
-menu set W1B 1: ok, Quicker clearing of text images (W1B) = ON (value 1)
-menu set RPA 1: ok, Quicker copy of drawing settings (RPA) = ON (value 1)
-menu set AS 1: ok, Some work beside the main drawing (AS) = ON (value 1)
-menu set PJH 1: ok, Shaders ready before they are needed (PJH) = ON (value 1)
-menu set VSMA 1: ok, Fewer shadow redraws (VSMA) = ON (value 1)
-menu set LPVR 1: ok, Bounce light updates less often (LPVR) = ON (value 1)
-menu set SKYR 1: ok, Sky light updates less often (SKYR) = ON (value 1)
-menu set FOGT 1: ok, Fog blended over time (FOGT) = ON (value 1)
-menu set CLDR 1: ok, Clouds blended over time (CLDR) = ON (value 1)
-menu set PCM 1: ok, Remember the last shaders (PCM) = ON (value 1)
+menu set TG 1: ok, Match simulation rate to FPS (TG) = ON  (idle) (value 1)
+menu set DS 1: ok, Main loop sleeps between frames (DS) = ON (value 1)
+menu set LK 1: ok, Lock-free worker reads (LK) = ON (value 1)
+menu set CP 1: ok, Prefetch collision data (CP) = ON (value 1)
+menu set SPF 1: ok, Prefetch level objects (SPF) = ON (value 1)
+menu set MQ 1: ok, Faster character bone math (MQ) = ON (value 1)
+menu set PT1 1: ok, Lock texture memory once per texture (PT1) = ON (value 1)
+menu set DL 1: ok, Skip unused collision search (DL) = ON (value 1)
+menu set DQ 1: ok, Check for next frame more often (DQ) = ON (value 1)
+menu set P1E7 1: ok, Prefetch texture data (P1E7) = ON (value 1)
+menu set MA 1: ok, Lock-free main thread reads (MA) = ON (value 1)
+menu set BPO 1: ok, Reuse character hitbox rotations (BPO) = ON (value 1)
+menu set W1B 1: ok, Faster UI text buffer clearing (W1B) = ON (value 1)
+menu set RPA 1: ok, Bulk-copy rendering settings (RPA) = ON (value 1)
+menu set AS 1: ok, Run effects on async GPU queue (AS) = ON (value 1)
+menu set PJH 1: ok, Pre-warm learned shaders at title (PJH) = ON (value 1)
+menu set VSMA 1: ok, Reduce shadow redraw frequency (VSMA) = ON (value 1)
+menu set LPVR 1: ok, Slower indirect light updates (LPVR) = ON (value 1)
+menu set SKYR 1: ok, Slower sky light updates (SKYR) = ON (value 1)
+menu set FOGT 1: ok, Temporal fog blending (FOGT) = ON (value 1)
+menu set CLDR 1: ok, Temporal cloud blending (CLDR) = ON (value 1)
+menu set PCM 1: ok, Cache recent shader lookups (PCM) = ON (value 1)

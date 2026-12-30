@@ -761,6 +761,806 @@ static void PaintToast(const char* s, int x0, int y0) {
     PutLines((float)(x + P(20)), y + P(10), (float)w, P(25), s, ln, n, more, MU_REG, 18, C_TEXT);
 }
 
+// ---- v4/v5 topbar layout (N3MU_LAY_TOPBAR): horizontal pill tabs + search/filter toolbar + gold accordion cards
+#define N3_MENUUI_VIEW_V3_SIZE ((uint32_t)offsetof(N3MenuView, layout_flags))
+#define N3_MENUUI_VIEW_V4_SIZE ((uint32_t)offsetof(N3MenuView, sub_prev_hint))
+#define CT_BG 0xFF0E0F12u
+#define CT_DIV 0xFF282A30u
+#define CT_CARD 0xFF151619u
+#define CT_BORDER 0xFF2E3036u
+#define CT_TRAY 0xFF111215u
+#define CT_CHILD 0xFF16171Bu
+#define CT_GOLD 0xFFE8B948u
+#define CT_GLOW 0x6CE8B038u
+#define CT_WAVE 0x3CECC050u
+
+_Static_assert(MU_IC_CAMERA - MU_IC_CUBE == N3MU_IC_CAMERA - N3MU_IC_CUBE, "icon enum order mismatch");
+static int AbiIcon(uint8_t id) {
+    return (id >= N3MU_IC_CUBE && id < N3MU_IC_COUNT) ? MU_IC_CUBE + (int)(id - N3MU_IC_CUBE) : -1;
+}
+static float RectCapWidth(const char* s, int n, float size) {
+    Font f;
+    float w;
+    f.weight = MU_SEMI; f.size = size * g.k;
+    w = MuWidth(s, n, Adv, &f) + (float)(2 * P(7));
+    return w < (float)P(30) ? (float)P(30) : floorf(w + 0.5f);
+}
+static float RectCap(int x, int cy, const char* s, int n, float size, MuCol edge, MuCol text, MuCol fill) {
+    const int h = P(24), y = cy - h / 2, w = (int)RectCapWidth(s, n, size);
+    Font f;
+    float tw;
+    f.weight = MU_SEMI; f.size = size * g.k;
+    tw = MuWidth(s, n, Adv, &f);
+    MuFrame(x, y, w, h, 5.5f * g.k, Line1(), edge, fill);
+    MuText((float)x + ((float)w - tw) * 0.5f, Base(y, h, size), s, n, MU_SEMI, f.size, text);
+    return (float)w;
+}
+static void SwitchLabeled(int x, int cy, int on, int dis) {
+    const int w = P(72), h = P(30), y = cy - h / 2, d = P(22), m = (h - d) / 2;
+    const float rad = (float)h * 0.5f;
+    if (on) {
+        const float lw = Width("ON", MU_BOLD, 13.5f);
+        const float tx = (float)(x + P(6)) + ((float)(w - m - d - P(8)) - lw) * 0.5f;
+        MuGrad(x, y, w, h, rad, dis ? 0xFF7A6026u : 0xFFE8AD2Bu, dis ? 0xFF8C7030u : 0xFFF5C84Cu);
+        MuText(tx, Base(y, h, 13.5f), "ON", 2, MU_BOLD, 13.5f * g.k, dis ? 0xFF282214u : 0xFF181308u);
+        MuRound(x + w - m - d, y + m, d, d, (float)d * 0.5f, dis ? 0xFFB4B5B9u : 0xFFFFFFFFu);
+    } else {
+        const float lw = Width("OFF", MU_SEMI, 13.5f);
+        const float tx = (float)(x + m + d + P(2)) + ((float)(w - m - d - P(8)) - lw) * 0.5f;
+        MuFrame(x, y, w, h, rad, Line1(), dis ? 0xFF3A3C42u : 0xFF5A5D66u, dis ? 0xFF202126u : 0xFF33353Cu);
+        MuRound(x + m, y + m, d, d, (float)d * 0.5f, dis ? 0xFF70727Au : 0xFFE0E2E8u);
+        MuText(tx, Base(y, h, 13.5f), "OFF", 3, MU_SEMI, 13.5f * g.k, dis ? 0xFF70727Au : 0xFFD4D6DCu);
+    }
+}
+static void PaintTopbarHeader(const N3MenuView* v, int h) {
+    const int line = Line1(), pad = P(24), body = h - line;
+    float tx = (float)pad, right = (float)(g.w - pad);
+    const char* title = (v->title && *v->title) ? v->title : "Mod Menu";
+    const char* active = (v->bar && v->bar->active_text && *v->bar->active_text) ? v->bar->active_text : NULL;
+    MuFill(0, 0, g.w, h, CT_BG);
+    MuFill(0, h - line, g.w, line, CT_DIV);
+    tx += MuIcon(tx, Base(0, body, 32.0f), MU_IC_EMBLEM, 34.0f * g.k, CT_GOLD) + (float)P(14);
+    if (active) {
+        const float aw = PutRight(right, Base(0, body, 19.0f), (right - tx) * 0.40f, active, MU_REG, 19.0f, 0xFFE0E2E7u);
+        right -= aw + (float)P(16);
+    }
+    if (v->status && *v->status) {
+        const float sw = Width(v->status, MU_REG, 13.5f);
+        const int pw = (int)ceilf(sw) + P(20), ph = P(24), py = (body - ph) / 2;
+        if (right - (float)pw - tx > (float)P(180)) {
+            right -= (float)pw;
+            MuFrame((int)right, py, pw, ph, 6.0f * g.k, line, CT_BORDER, 0xFF16171Bu);
+            Put(right + (float)P(10), Base(py, ph, 13.5f), (float)(pw - P(20)), v->status, MU_REG, 13.5f, 0xFFA0A3ACu);
+            right -= (float)P(14);
+        }
+    }
+    Put(tx, Base(0, body, 28.0f), right - tx - (float)P(12), title, MU_BOLD, 28.0f, C_TEXT);
+}
+static void FormatTabLabel(const N3MenuTab* t, char* buf, int cap) {
+    const char* lbl = t->label ? t->label : "";
+    if (t->badge && *t->badge) {
+        if (t->badge[0] == '(') snprintf(buf, (size_t)cap, "%s %s", lbl, t->badge);
+        else snprintf(buf, (size_t)cap, "%s (%s)", lbl, t->badge);
+    } else snprintf(buf, (size_t)cap, "%s", lbl);
+}
+static int PaintTopbarTabs(const N3MenuView* v, int y0) {
+    const int line = Line1(), pad = P(24), bar_h = P(60), n = v->tabs ? MuClampI(v->tab_count, 0, MAX_TABS) : 0;
+    const char* prev_s = (v->tab_prev_hint && *v->tab_prev_hint) ? v->tab_prev_hint : "LB";
+    const char* next_s = (v->tab_next_hint && *v->tab_next_hint) ? v->tab_next_hint : "RB";
+    const int lb_w = (int)RectCapWidth(prev_s, MuLen(prev_s), 13.0f);
+    const int rb_w = (int)RectCapWidth(next_s, MuLen(next_s), 13.0f);
+    const int cy = y0 + (bar_h - line) / 2, th = P(42), ty = y0 + (bar_h - line - th) / 2;
+    int prim[MAX_TABS], sub[MAX_TABS], pn = 0, sn = 0, i;
+    int pw[MAX_TABS], sum = 0, sel_idx = -1;
+    int sx0, sx1, strip_w, overflow = 0, off_x = 0, gap, x;
+    MuR strip_clip;
+    for (i = 0; i < n; ++i) {
+        if (v->tabs[i].flags & N3MU_F_CHILD) sub[sn++] = i;
+        else prim[pn++] = i;
+    }
+    MuFill(0, y0, g.w, bar_h, CT_BG);
+    MuFill(0, y0 + bar_h - line, g.w, line, CT_DIV);
+    {
+        const MuR lb = Box(pad, cy - P(15), lb_w, P(30));
+        const MuR rb = Box(g.w - pad - rb_w, cy - P(15), rb_w, P(30));
+        const MuR all = Box(0, 0, g.w, g.h);
+        RectCap(pad, cy, prev_s, MuLen(prev_s), 13.0f, Hover(lb, 0) ? CT_GOLD : 0xFFA2A6B0u, C_TEXT, 0xFF141518u);
+        RectCap(g.w - pad - rb_w, cy, next_s, MuLen(next_s), 13.0f, Hover(rb, 0) ? CT_GOLD : 0xFFA2A6B0u, C_TEXT, 0xFF141518u);
+        Hit(N3MU_HIT_TAB_PREV, 0, lb, all, 0);
+        Hit(N3MU_HIT_TAB_NEXT, 0, rb, all, 0);
+    }
+    sx0 = pad + lb_w + P(14);
+    sx1 = g.w - pad - rb_w - P(14);
+    strip_w = sx1 - sx0;
+    for (i = 0; i < pn; ++i) {
+        const int idx = prim[i];
+        const N3MenuTab* t = &v->tabs[idx];
+        const int sel = (t->flags & N3MU_F_SELECTED) != 0;
+        const int ic = v->tab_icons ? AbiIcon(v->tab_icons[idx]) : -1;
+        char buf[160];
+        FormatTabLabel(t, buf, (int)sizeof buf);
+        pw[i] = P(36) + (ic >= 0 ? P(28) : 0) + (int)ceilf(Width(buf, sel ? MU_SEMI : MU_REG, 18.5f));
+        if (sel) sel_idx = i;
+        sum += pw[i];
+    }
+    if (pn > 0 && strip_w > P(40)) {
+        const int min_gap = P(10);
+        if (sum + (pn > 1 ? (pn - 1) * min_gap : 0) > strip_w) {
+            const int aw = P(24);
+            const MuR la = Box(sx0, ty, aw, th), ra = Box(sx1 - aw, ty, aw, th), all = Box(0, 0, g.w, g.h);
+            int total, vis_w, sel_x = 0, sel_w = 0, max_off;
+            overflow = 1;
+            gap = min_gap;
+            sx0 += aw + P(6); sx1 -= aw + P(6);
+            vis_w = sx1 - sx0;
+            total = sum + (pn - 1) * gap;
+            max_off = total > vis_w ? total - vis_w : 0;
+            for (i = 0; i < pn; ++i) {
+                if (i == sel_idx) { sel_w = pw[i]; break; }
+                sel_x += pw[i] + gap;
+            }
+            if (sel_idx >= 0) off_x = MuClampI(sel_x + sel_w / 2 - vis_w / 2, 0, max_off);
+            if (off_x > 0) {
+                if (Hover(la, 0)) MuRound(la.x0, la.y0, aw, th, 6.0f * g.k, C_HOVER);
+                MuIcon((float)la.x0 + ((float)aw - 0.45f * 17.0f * g.k) * 0.5f, Base(ty, th, 17.0f), MU_IC_CH_LEFT, 17.0f * g.k, C_GREY);
+                Hit(N3MU_HIT_TAB_PREV, 1, la, all, 0);
+            }
+            if (off_x < max_off) {
+                if (Hover(ra, 0)) MuRound(ra.x0, ra.y0, aw, th, 6.0f * g.k, C_HOVER);
+                MuIcon((float)ra.x0 + ((float)aw - 0.45f * 17.0f * g.k) * 0.5f, Base(ty, th, 17.0f), MU_IC_CH_RIGHT, 17.0f * g.k, C_GREY);
+                Hit(N3MU_HIT_TAB_NEXT, 1, ra, all, 0);
+            }
+            x = sx0 - off_x;
+        } else {
+            const int raw_gap = pn > 1 ? (strip_w - sum) / (pn - 1) : 0;
+            const int max_gap = P(46);
+            gap = pn > 1 ? MuClampI(raw_gap, min_gap, max_gap) : 0;
+            x = sx0 + (strip_w - (sum + (pn > 1 ? (pn - 1) * gap : 0))) / 2;
+        }
+        strip_clip = Box(sx0 - (overflow ? 0 : P(10)), y0, (sx1 - sx0) + (overflow ? 0 : P(20)), bar_h - line);
+        MuClip(&strip_clip);
+        for (i = 0; i < pn; ++i) {
+            const int idx = prim[i];
+            const N3MenuTab* t = &v->tabs[idx];
+            const int sel = (t->flags & N3MU_F_SELECTED) != 0, dis = (t->flags & N3MU_F_DISABLED) != 0;
+            const int ic = v->tab_icons ? AbiIcon(v->tab_icons[idx]) : -1;
+            const MuR box = Box(x, ty, pw[i], th);
+            const int bw = P(2) > 1 ? P(2) : 1;
+            char buf[160];
+            float tw, cx;
+            FormatTabLabel(t, buf, (int)sizeof buf);
+            if (i > 0 && !sel && !(v->tabs[prim[i - 1]].flags & N3MU_F_SELECTED) && gap >= P(8))
+                MuFill(x - gap / 2, cy - P(10), line, P(20), 0xFF25272Du);
+            if (sel) {
+                MuGlowFrame(x, ty, pw[i], th, 9.0f * g.k, 7.0f * g.k, 0x72E8B038u);
+                MuRound(x, ty, pw[i], th, 9.0f * g.k, CT_GOLD);
+                MuVGrad(x + bw, ty + bw, pw[i] - 2 * bw, th - 2 * bw, 9.0f * g.k - (float)bw, 0xFF6A4E1Du, 0xFF3A290Eu);
+            } else if (!dis && Hover(MuIsect(box, strip_clip), 0)) {
+                MuRound(x, ty, pw[i], th, 9.0f * g.k, 0x16FFFFFFu);
+            }
+            tw = Width(buf, sel ? MU_SEMI : MU_REG, 18.5f) + (ic >= 0 ? (float)P(28) : 0.0f);
+            cx = (float)x + ((float)pw[i] - tw) * 0.5f;
+            if (ic >= 0) {
+                MuIcon(cx, Base(ty, th, 19.5f), ic, 19.5f * g.k, dis ? C_OFF : sel ? 0xFFFFFFFFu : 0xFFE2E4E9u);
+                cx += (float)P(28);
+            }
+            Put(cx, Base(ty, th, 18.5f), (float)pw[i] - P(16), buf, sel ? MU_SEMI : MU_REG, 18.5f,
+                dis ? C_OFF : sel ? 0xFFFFFFFFu : 0xFFE2E4E9u);
+            if (!dis) Hit(N3MU_HIT_TAB, t->id, box, strip_clip, 0);
+            x += pw[i] + gap;
+        }
+        if (overflow) {
+            const int fw = P(24);
+            int k;
+            for (k = 0; k < fw; ++k) {
+                const uint32_t a = (uint32_t)((fw - k) * 235 / fw);
+                const uint32_t c = (a << 24) | (CT_BG & 0x00FFFFFFu);
+                if (off_x > 0) MuFill(sx0 + k, y0, 1, bar_h - line, c);
+                if (off_x < sum + (pn - 1) * gap - (sx1 - sx0)) MuFill(sx1 - 1 - k, y0, 1, bar_h - line, c);
+            }
+        }
+        MuClip(NULL);
+    }
+    y0 += bar_h;
+    if (sn > 0) {
+        const int sub_h = P(42), sth = P(28), sty = y0 + (sub_h - line - sth) / 2, scy = y0 + (sub_h - line) / 2;
+        const char* sprev = (v->sub_prev_hint && *v->sub_prev_hint) ? v->sub_prev_hint : "LT";
+        const char* snext = (v->sub_next_hint && *v->sub_next_hint) ? v->sub_next_hint : "RT";
+        const int lt_w = (int)RectCapWidth(sprev, MuLen(sprev), 13.0f);
+        const int rt_w = (int)RectCapWidth(snext, MuLen(snext), 13.0f);
+        const int show_caps = sn > 1 && (g.w - 2 * pad - lt_w - rt_w - P(28) > P(40));
+        const MuR all = Box(0, 0, g.w, g.h);
+        int spw[MAX_TABS], ssum = 0, ssel_idx = -1, sgap = P(8), stotal;
+        int ssx0, ssx1, sstrip_w, soverflow = 0, soff_x = 0, sx;
+        MuR sclip;
+        MuFill(0, y0, g.w, sub_h, 0xFF101114u);
+        MuFill(0, y0 + sub_h - line, g.w, line, CT_DIV);
+        if (show_caps) {
+            const MuR lt = Box(pad, scy - P(14), lt_w, P(28));
+            const MuR rt = Box(g.w - pad - rt_w, scy - P(14), rt_w, P(28));
+            RectCap(pad, scy, sprev, MuLen(sprev), 13.0f, Hover(lt, 0) ? CT_GOLD : 0xFFA2A6B0u, C_TEXT, 0xFF141518u);
+            RectCap(g.w - pad - rt_w, scy, snext, MuLen(snext), 13.0f, Hover(rt, 0) ? CT_GOLD : 0xFFA2A6B0u, C_TEXT, 0xFF141518u);
+            Hit(N3MU_HIT_SUB_PREV, 0, lt, all, 0);
+            Hit(N3MU_HIT_SUB_NEXT, 0, rt, all, 0);
+            ssx0 = pad + lt_w + P(14);
+            ssx1 = g.w - pad - rt_w - P(14);
+        } else {
+            ssx0 = pad;
+            ssx1 = g.w - pad;
+        }
+        sstrip_w = ssx1 - ssx0;
+        for (i = 0; i < sn; ++i) {
+            const int idx = sub[i];
+            const N3MenuTab* t = &v->tabs[idx];
+            const int sel = (t->flags & N3MU_F_SELECTED) != 0;
+            char buf[160];
+            FormatTabLabel(t, buf, (int)sizeof buf);
+            spw[i] = (int)ceilf(Width(buf, sel ? MU_SEMI : MU_REG, 15.0f)) + P(24);
+            if (sel) ssel_idx = i;
+            ssum += spw[i];
+        }
+        stotal = ssum + (sn > 1 ? (sn - 1) * sgap : 0);
+        if (sstrip_w > P(20)) {
+            if (stotal > sstrip_w && sstrip_w > P(60)) {
+                const int aw = P(20);
+                const MuR la = Box(ssx0, sty, aw, sth), ra = Box(ssx1 - aw, sty, aw, sth);
+                int vis_w, sel_x = 0, sel_w = 0, max_off;
+                soverflow = 1;
+                ssx0 += aw + P(4); ssx1 -= aw + P(4);
+                vis_w = ssx1 - ssx0;
+                max_off = stotal > vis_w ? stotal - vis_w : 0;
+                for (i = 0; i < sn; ++i) {
+                    if (i == ssel_idx) { sel_w = spw[i]; break; }
+                    sel_x += spw[i] + sgap;
+                }
+                if (ssel_idx >= 0) soff_x = MuClampI(sel_x + sel_w / 2 - vis_w / 2, 0, max_off);
+                if (soff_x > 0) {
+                    if (Hover(la, 0)) MuRound(la.x0, la.y0, aw, sth, 5.0f * g.k, C_HOVER);
+                    MuIcon((float)la.x0 + ((float)aw - 0.45f * 15.0f * g.k) * 0.5f, Base(sty, sth, 15.0f), MU_IC_CH_LEFT, 15.0f * g.k, C_GREY);
+                    Hit(N3MU_HIT_SUB_PREV, 1, la, all, 0);
+                }
+                if (soff_x < max_off) {
+                    if (Hover(ra, 0)) MuRound(ra.x0, ra.y0, aw, sth, 5.0f * g.k, C_HOVER);
+                    MuIcon((float)ra.x0 + ((float)aw - 0.45f * 15.0f * g.k) * 0.5f, Base(sty, sth, 15.0f), MU_IC_CH_RIGHT, 15.0f * g.k, C_GREY);
+                    Hit(N3MU_HIT_SUB_NEXT, 1, ra, all, 0);
+                }
+                sx = ssx0 - soff_x;
+            } else {
+                sx = ssx0 + (sstrip_w > stotal ? (sstrip_w - stotal) / 2 : 0);
+            }
+            sclip = Box(ssx0, y0, ssx1 - ssx0, sub_h - line);
+            MuClip(&sclip);
+            for (i = 0; i < sn; ++i) {
+                const int idx = sub[i];
+                const N3MenuTab* t = &v->tabs[idx];
+                const int sel = (t->flags & N3MU_F_SELECTED) != 0, dis = (t->flags & N3MU_F_DISABLED) != 0;
+                char buf[160];
+                const int sw = spw[i];
+                const MuR box = Box(sx, sty, sw, sth);
+                FormatTabLabel(t, buf, (int)sizeof buf);
+                if (sel) MuFrame(sx, sty, sw, sth, 7.0f * g.k, line, CT_GOLD, 0xFF3E2D12u);
+                else MuFrame(sx, sty, sw, sth, 7.0f * g.k, line, Hover(MuIsect(box, sclip), 0) ? 0xFF4A4D58u : CT_BORDER, CT_CARD);
+                Put((float)(sx + P(12)), Base(sty, sth, 15.0f), (float)(sw - P(24)), buf, sel ? MU_SEMI : MU_REG, 15.0f,
+                    dis ? C_OFF : sel ? 0xFFFFFFFFu : C_SOFT);
+                if (!dis) Hit(N3MU_HIT_TAB, t->id, box, sclip, 0);
+                sx += sw + sgap;
+            }
+            if (soverflow) {
+                const int fw = P(18);
+                int k;
+                for (k = 0; k < fw; ++k) {
+                    const uint32_t a = (uint32_t)((fw - k) * 235 / fw);
+                    const uint32_t c = (a << 24) | 0x00101114u;
+                    if (soff_x > 0) MuFill(ssx0 + k, y0, 1, sub_h - line, c);
+                    if (soff_x < stotal - (ssx1 - ssx0)) MuFill(ssx1 - 1 - k, y0, 1, sub_h - line, c);
+                }
+            }
+            MuClip(NULL);
+        }
+        y0 += sub_h;
+    }
+    return y0;
+}
+static int PaintTopbarToolbar(const N3MenuView* v, int y0) {
+    const N3MenuBar* b = v->bar;
+    const int show_s = b && (b->flags & N3MU_BAR_SEARCH) != 0;
+    const int show_f = b && (b->flags & N3MU_BAR_FILTERS) != 0;
+    const int line = Line1(), pad = P(24), bar_h = P(60), ch = P(38), cy = y0 + P(12);
+    const int full_w = g.w - 2 * pad;
+    const MuR all = Box(0, 0, g.w, g.h);
+    int f_left = g.w - pad;
+    if (!show_s && !show_f) return y0;
+    if (show_f) {
+        const int sq = ch, gap = P(10);
+        const MuR sort_r = Box(g.w - pad - sq, cy, sq, sq);
+        const MuR filt_r = Box(sort_r.x0 - gap - sq, cy, sq, sq);
+        const int seg_w = MuClampI(P(306), P(170), full_w * 46 / 100);
+        const int seg_x = filt_r.x0 - P(14) - seg_w;
+        static const char* const kSeg[3] = {"All", "Active", "Inactive"};
+        int i;
+        f_left = seg_x;
+        MuFrame(filt_r.x0, filt_r.y0, sq, sq, 8.0f * g.k, line, Hover(filt_r, 0) ? 0xFF565966u : 0xFF383A42u, 0xFF131417u);
+        MuIcon((float)filt_r.x0 + ((float)sq - 18.0f * g.k) * 0.5f, Base(filt_r.y0, sq, 18.0f), MU_IC_FILTER, 18.0f * g.k, C_TEXT);
+        Hit(N3MU_HIT_CAT_FILTER, 0, filt_r, all, 0);
+        MuFrame(sort_r.x0, sort_r.y0, sq, sq, 8.0f * g.k, line,
+                b->sort_mode ? CT_GOLD : Hover(sort_r, 0) ? 0xFF565966u : 0xFF383A42u, 0xFF131417u);
+        MuIcon((float)sort_r.x0 + ((float)sq - 18.0f * g.k) * 0.5f, Base(sort_r.y0, sq, 18.0f), MU_IC_SORT, 18.0f * g.k,
+               b->sort_mode ? CT_GOLD : C_TEXT);
+        Hit(N3MU_HIT_SORT, b->sort_mode, sort_r, all, 0);
+        MuFrame(seg_x, cy, seg_w, ch, 9.0f * g.k, line, 0xFF383A42u, 0xFF131417u);
+        for (i = 0; i < 3; ++i) {
+            const int x0 = seg_x + (seg_w * i) / 3, x1 = seg_x + (seg_w * (i + 1)) / 3, sw = x1 - x0;
+            const MuR sr = Box(x0, cy, sw, ch);
+            const int act = b->filter == i;
+            const int bw = P(2) > 1 ? P(2) : 1;
+            const float tw = Width(kSeg[i], act ? MU_SEMI : MU_REG, 16.5f);
+            if (act) {
+                MuGlowFrame(x0, cy, sw, ch, 9.0f * g.k, 5.0f * g.k, 0x58E8B038u);
+                MuRound(x0, cy, sw, ch, 9.0f * g.k, CT_GOLD);
+                MuVGrad(x0 + bw, cy + bw, sw - 2 * bw, ch - 2 * bw, 9.0f * g.k - (float)bw, 0xFF664B1Bu, 0xFF3A2A0Fu);
+            } else if (Hover(sr, 0)) {
+                MuRound(x0 + line, cy + line, sw - 2 * line, ch - 2 * line, 7.5f * g.k, 0x16FFFFFFu);
+            }
+            Put((float)x0 + ((float)sw - tw) * 0.5f, Base(cy, ch, 16.5f), (float)(sw - P(8)), kSeg[i],
+                act ? MU_SEMI : MU_REG, 16.5f, act ? 0xFFFFFFFFu : 0xFFD4D6DCu);
+            Hit(N3MU_HIT_FILTER, i, sr, all, 0);
+        }
+    }
+    if (show_s) {
+        int sw = show_f ? (int)((float)full_w * 0.44f) : full_w;
+        const int max_sw = show_f ? f_left - pad - P(16) : full_w;
+        const int foc = (b->flags & N3MU_BAR_SEARCH_FOCUS) != 0;
+        MuR sbox, tclip;
+        int tx;
+        if (sw > max_sw) sw = max_sw;
+        if (sw < P(120)) sw = max_sw > P(80) ? max_sw : P(80);
+        sbox = Box(pad, cy, sw, ch);
+        if (foc) MuGlowFrame(pad, cy, sw, ch, 8.0f * g.k, 5.0f * g.k, 0x55E8B038u);
+        MuFrame(pad, cy, sw, ch, 8.0f * g.k, line, foc ? CT_GOLD : Hover(sbox, 0) ? 0xFF525560u : 0xFF383A42u, 0xFF131417u);
+        MuIcon((float)(pad + P(12)), Base(cy, ch, 17.5f), MU_IC_SEARCH, 17.5f * g.k, foc ? CT_GOLD : 0xFFA4A7B0u);
+        tx = pad + P(38);
+        tclip = Box(tx, cy + line, sw - P(48), ch - 2 * line);
+        MuClip(&tclip);
+        if (b->search && *b->search) {
+            const int len = MuLen(b->search);
+            const int caret = b->search_caret < 0 ? -1 : b->search_caret > len ? len : b->search_caret;
+            Font f;
+            float cx = 0, shift = 0;
+            f.weight = MU_REG; f.size = 16.5f * g.k;
+            if (caret >= 0) cx = MuWidth(b->search, caret, Adv, &f);
+            if (cx > (float)(tclip.x1 - tclip.x0 - P(6))) shift = cx - (float)(tclip.x1 - tclip.x0 - P(6));
+            MuText((float)tx - shift, Base(cy, ch, 16.5f), b->search, len, MU_REG, f.size, C_TEXT);
+            if (foc && caret >= 0) MuFill(tx + (int)(cx - shift), cy + P(8), P(2) > 1 ? P(2) : 1, ch - P(16), CT_GOLD);
+        } else {
+            const char* ph = (b->placeholder && *b->placeholder) ? b->placeholder : "Search mods...";
+            Put((float)tx, Base(cy, ch, 16.5f), (float)(tclip.x1 - tclip.x0), ph, MU_REG, 16.5f, 0xFF8C8F98u);
+            if (foc) MuFill(tx, cy + P(8), P(2) > 1 ? P(2) : 1, ch - P(16), CT_GOLD);
+        }
+        MuClip(NULL);
+        Hit(N3MU_HIT_SEARCH, 0, sbox, all, 0);
+    }
+    return y0 + bar_h;
+}
+
+typedef struct { const N3MenuRow* rows; const uint8_t* icons; int n, x, w; } TopList;
+static int IsCardRow(const N3MenuRow* r) { return (r->flags & N3MU_F_CARD) != 0; }
+static int CardHasKids(const TopList* l, int i) { return IsCardRow(&l->rows[i]) && i + 1 < l->n && (l->rows[i + 1].flags & N3MU_F_CHILD) != 0; }
+static int IsLastKid(const TopList* l, int i) { return (l->rows[i].flags & N3MU_F_CHILD) != 0 && (i + 1 >= l->n || !(l->rows[i + 1].flags & N3MU_F_CHILD)); }
+static int TopRowHeight(void* ctx, int i) {
+    const TopList* l = (const TopList*)ctx;
+    const N3MenuRow* r = &l->rows[i];
+    if (IsCardRow(r)) return CardHasKids(l, i) ? P(62) + P(10) : P(62) + P(8);
+    if (r->flags & N3MU_F_CHILD) {
+        int h = P(42);
+        if (r->note && *r->note) h += P(18);
+        return IsLastKid(l, i) ? h + P(16) : h;
+    }
+    if (r->kind == N3MU_ROW_HEADER) return P(i ? 46.0f : 34.0f);
+    if (r->kind == N3MU_ROW_INFO) {
+        MuLine ln[INFO_MAX];
+        int more;
+        float lw = (float)(l->w - P(40));
+        if (r->value && *r->value) lw -= fminf(Width(r->value, MU_REG, 17.5f) + (float)P(24), lw * 0.45f);
+        return P(25) * Wrap(r->label ? r->label : "", lw, MU_REG, 17.5f, ln, INFO_MAX, &more) + P(22);
+    }
+    {
+        int h = P(52) + P(6);
+        if (r->note && *r->note) h += P(20);
+        return h;
+    }
+}
+static void PaintTopControl(const N3MenuRow* r, int x, int y, int w, int h, int is_child, MuR view) {
+    const int dis = (r->flags & N3MU_F_DISABLED) != 0, sel = (r->flags & N3MU_F_SELECTED) != 0;
+    const int cy = y + h / 2, line = Line1();
+    const char* val = (r->value && *r->value) ? r->value : NULL;
+    const MuCol ink = dis ? C_OFF : (r->flags & N3MU_F_DIM) ? C_DIM : 0xFFECEDF1u;
+    float tx = (float)(x + P(18)), end = (float)(x + w - P(16));
+    const float room = end - tx;
+    const float lsz = is_child ? 17.5f : 18.5f;
+    switch (r->kind) {
+    case N3MU_ROW_SWITCH:
+        end -= (float)P(72);
+        SwitchLabeled((int)end, cy, r->on, dis);
+        if (val) { end -= (float)P(14); end -= PutRight(end, Base(y, h, 16.5f), room * 0.30f, val, MU_REG, 16.5f, C_DIM); }
+        break;
+    case N3MU_ROW_SLIDER: {
+        const float fr = MuClampF(r->frac, 0, 1), og = MuClampF(r->origin, 0, 1);
+        const int rw = P(68), kd = P(16), bh = P(5) > 4 ? P(5) : 4, by = cy - bh / 2;
+        int sw = MuClampI((int)(room * 0.42f), P(130), P(440)), sx, a, b, kx;
+        if (val) PutRight(end, Base(y, h, 17.5f), (float)(rw + P(24)), val, MU_REG, 17.5f, dis ? C_OFF : 0xFFE8E9EEu);
+        end -= (float)(rw + P(18) + sw);
+        sx = (int)end;
+        MuFrame(sx, by, sw, bh, (float)bh * 0.5f, 1, 0xFF42454Eu, 0xFF141518u);
+        a = sx + (int)((float)sw * (fr < og ? fr : og) + 0.5f);
+        b = sx + (int)((float)sw * (fr < og ? og : fr) + 0.5f);
+        if (b > a) MuRound(a, by, b - a, bh, (float)bh * 0.5f, dis ? 0xFF7A6026u : CT_GOLD);
+        kx = sx + (int)((float)sw * fr + 0.5f);
+        MuRing(kx, cy, (float)kd * 0.5f, 1.0f, 0x55000000u, dis ? C_OFF : 0xFFFFFFFFu);
+        Hit(N3MU_HIT_SLIDER, r->id, Box(sx, y, sw, h), view, 0);
+        end -= (float)(kd / 2 + P(8));
+        break;
+    }
+    case N3MU_ROW_CHOICE: {
+        const int pw = MuClampI((int)(room * 0.36f), P(190), P(340)), ph = P(30), py = cy - ph / 2, aw = P(34);
+        const int px = (int)end - pw;
+        const MuR lr = Box(px, py, aw, ph), rr = Box(px + pw - aw, py, aw, ph);
+        const MuCol ac = dis ? C_OFF : sel ? CT_GOLD : 0xFFE2E4E9u;
+        const int base = Base(py, ph, 16.5f);
+        MuFrame(px, py, pw, ph, 7.0f * g.k, line, dis ? 0xFF282A30u : sel ? CT_GOLD : 0xFF32343Cu, 0xFF101114u);
+        if (!dis && Hover(MuIsect(lr, view), 0)) MuRound(lr.x0 + line, lr.y0 + line, aw - line, ph - 2 * line, 6.0f * g.k, 0x1EFFFFFFu);
+        if (!dis && Hover(MuIsect(rr, view), 0)) MuRound(rr.x0, rr.y0 + line, aw - line, ph - 2 * line, 6.0f * g.k, 0x1EFFFFFFu);
+        MuIcon((float)lr.x0 + ((float)aw - 0.45f * 16.0f * g.k) * 0.5f, Base(py, ph, 16.0f), MU_IC_CH_LEFT, 16.0f * g.k, ac);
+        MuIcon((float)rr.x0 + ((float)aw - 0.45f * 16.0f * g.k) * 0.5f, Base(py, ph, 16.0f), MU_IC_CH_RIGHT, 16.0f * g.k, ac);
+        if (val) {
+            const float cap = (float)(pw - 2 * aw - P(8));
+            float tw = Width(val, MU_REG, 16.5f);
+            if (tw > cap) tw = cap;
+            Put((float)(px + aw) + ((float)(pw - 2 * aw) - tw) * 0.5f, base, cap + 0.5f, val, MU_REG, 16.5f, dis ? C_OFF : 0xFFF2F3F6u);
+        }
+        if (!dis) { Hit(N3MU_HIT_LESS, r->id, lr, view, 0); Hit(N3MU_HIT_MORE, r->id, rr, view, 0); }
+        end = (float)px;
+        if (r->flags & N3MU_F_SWATCH) { end -= (float)P(38); Swatch((int)end, cy, r->on, dis); end -= (float)P(4); }
+        break;
+    }
+    case N3MU_ROW_KEY: {
+        MuLine cap[6];
+        const int n = val ? MuSplitKeys(val, MuLen(val), cap, 6) : 0;
+        int c;
+        for (c = n - 1; c >= 0; --c) {
+            const char* s = val + cap[c].a;
+            const int m = cap[c].b - cap[c].a;
+            end -= RectCapWidth(s, m, 13.5f);
+            RectCap((int)end, cy, s, m, 13.5f, dis ? C_LINE : 0xFFA2A6B0u, dis ? C_OFF : C_TEXT, sel ? 0xFF2A2116u : 0xFF141518u);
+            if (c) { Put(end - (float)P(16), Base(y, h, 15.0f), (float)P(14), "+", MU_REG, 15.0f, C_DIM); end -= (float)P(22); }
+        }
+        break;
+    }
+    default:
+        if (val) end -= PutRight(end, Base(y, h, 17.5f), room * 0.45f, val, MU_REG, 17.5f, dis ? C_OFF : C_SOFT);
+        break;
+    }
+    if (r->warn && *r->warn) {
+        int pw = PillW(r->warn);
+        if ((float)pw > room * 0.30f) pw = (int)(room * 0.30f);
+        if (end - tx - (float)pw > (float)P(120)) { end -= (float)(P(14) + pw); WarnPill((int)end, cy, pw, r->warn, dis); }
+    }
+    end -= (float)P(14);
+    if (r->note && *r->note) {
+        Put(tx, Base(y + P(3), h / 2, lsz), end - tx, r->label, MU_REG, lsz, ink);
+        Put(tx, Base(y + h / 2, h / 2 - P(2), 14.0f), end - tx, r->note, MU_REG, 14.0f, dis ? C_OFF : C_DIM);
+    } else {
+        Put(tx, Base(y, h, lsz), end - tx, r->label, MU_REG, lsz, ink);
+    }
+}
+static void PaintTopCard(const TopList* l, int i, int y, MuR view) {
+    const N3MenuRow* r = &l->rows[i];
+    const int ch = P(62), x = l->x, w = l->w, line = Line1(), bw = P(2) > 1 ? P(2) : 1;
+    const int sel = (r->flags & N3MU_F_SELECTED) != 0, dis = (r->flags & N3MU_F_DISABLED) != 0;
+    const int expanded = (r->kind == N3MU_ROW_GROUP && r->on) || CardHasKids(l, i);
+    const int ic = l->icons ? AbiIcon(l->icons[i]) : -1;
+    const MuR box = Box(x, y, w, ch);
+    const int hot = !sel && !dis && Hover(MuIsect(box, view), 0);
+    const float rad = 10.0f * g.k;
+    const int cy = y + ch / 2;
+    float tx, end = (float)(x + w - P(16));
+    if (sel) {
+        MuGlowFrame(x, y, w, ch, rad, 7.0f * g.k, CT_GLOW);
+        MuRound(x, y, w, ch, rad, CT_GOLD);
+        MuGrad(x + bw, y + bw, w - 2 * bw, ch - 2 * bw, rad - (float)bw, 0xFF3E2D12u, 0xFF5A4016u);
+        MuWaveMotif(x + bw, y + bw, w - 2 * bw, ch - 2 * bw, rad - (float)bw, 0.56f, CT_WAVE);
+    } else if (expanded) {
+        MuFrame(x, y, w, ch, rad, line, 0xFF8E6D28u, 0xFF231C0Fu);
+        MuWaveMotif(x + line, y + line, w - 2 * line, ch - 2 * line, rad - (float)line, 0.58f, 0x2CE8B948u);
+    } else {
+        MuFrame(x, y, w, ch, rad, line, hot ? 0xFF4C4F5Au : CT_BORDER, hot ? 0xFF1B1C21u : CT_CARD);
+    }
+    Hit(N3MU_HIT_ROW, r->id, box, view, 0);
+    if (ic >= 0) {
+        const float isz = 26.0f * g.k;
+        MuIcon((float)(x + P(62)) - isz * 0.5f, Base(y, ch, 26.0f), ic, isz, dis ? C_OFF : 0xFFF2F3F6u);
+        tx = (float)(x + P(112));
+    } else tx = (float)(x + P(22));
+    if (!(r->flags & N3MU_F_CARD_NO_EXP) || (r->flags & N3MU_F_SUBPAGE)) {
+        const int cw = P(32), cx = (int)end - cw;
+        const MuR er = Box(cx - P(4), y, cw + P(12), ch);
+        if (expanded) {
+            MuRound(cx + P(2), cy - P(14), P(28), P(28), 14.0f * g.k, 0x52000000u);
+            MuIcon((float)(cx + P(16)) - 0.54f * 17.0f * g.k * 0.5f, Base(y, ch, 17.0f), MU_IC_CH_DOWN, 17.0f * g.k, 0xFFF2F3F6u);
+        } else {
+            MuIcon((float)(cx + P(16)) - 0.45f * 18.0f * g.k * 0.5f, Base(y, ch, 18.0f), MU_IC_CH_RIGHT, 18.0f * g.k,
+                   dis ? C_OFF : Hover(MuIsect(er, view), 0) ? CT_GOLD : 0xFFD8DADF);
+        }
+        if (!dis) Hit(N3MU_HIT_CARD_EXP, r->id, er, view, 0);
+        end = (float)(cx - P(14));
+    }
+    if (r->kind == N3MU_ROW_SWITCH || (r->kind == N3MU_ROW_GROUP && (r->flags & N3MU_F_GROUP_SW))) {
+        const int sw_on = r->kind == N3MU_ROW_GROUP ? ((r->flags & N3MU_F_GROUP_ON) != 0) : (r->on != 0);
+        end -= (float)P(72);
+        SwitchLabeled((int)end, cy, sw_on, dis);
+        if (!dis && r->kind == N3MU_ROW_GROUP && (r->flags & N3MU_F_GROUP_SW))
+            Hit(N3MU_HIT_GROUP_SW, r->id, Box((int)end - P(6), y, P(84), ch), view, 0);
+        end -= (float)P(16);
+    }
+    if (r->warn && *r->warn) {
+        int pw = PillW(r->warn);
+        if ((float)pw > (end - tx) * 0.35f) pw = (int)((end - tx) * 0.35f);
+        if (end - tx - (float)pw > (float)P(140)) { end -= (float)(pw + P(14)); WarnPill((int)end, cy, pw, r->warn, dis); }
+    }
+    {
+        const int has_note = r->note && *r->note;
+        const int b1 = has_note ? Base(y + P(6), P(28), 19.5f) : Base(y, ch, 19.5f);
+        const float room = end - tx - (float)P(8);
+        const float vw = (r->value && *r->value) ? Width(r->value, MU_SEMI, 18.5f) + (float)P(12) : 0.0f;
+        const float lcap = vw > 0 ? fmaxf(room - vw, room * 0.55f) : room;
+        const float lw = Put(tx, b1, lcap, r->label, MU_BOLD, 19.5f, dis ? C_OFF : 0xFFF4F5F8u);
+        if (r->value && *r->value && room - lw > (float)P(30))
+            Put(tx + lw + (float)P(12), b1, room - lw - (float)P(12), r->value, MU_SEMI, 18.5f,
+                dis ? C_OFF : sel ? 0xFFEAE2CCu : 0xFFC2C4CCu);
+        if (has_note)
+            Put(tx, Base(y + P(34), P(22), 15.0f), room, r->note, MU_REG, 15.0f,
+                dis ? C_OFF : sel ? 0xFFD9CFB8u : 0xFFA4A6AEu);
+    }
+}
+static int PaintTopbarInfo(const N3MenuView* v, int bottom, int min_y) {
+    const int pad = P(24), x = pad, w = g.w - 2 * pad, line = Line1();
+    const int has_t = v->help_title && *v->help_title, has_x = v->help_text && *v->help_text;
+    const char* sub = (v->bar && v->bar->help_sub && *v->bar->help_sub) ? v->bar->help_sub : NULL;
+    const int lw = (int)((float)w * 0.40f), div_x = x + lw, rx = div_x + P(58), rw = x + w - P(22) - rx;
+    MuLine ln[6];
+    int n = 0, more = 0, bh, by, lh = P(25);
+    if (!has_t && !has_x) return bottom;
+    if (has_x && rw > P(60)) n = Wrap(v->help_text, (float)rw, MU_REG, 17.5f, ln, MuClampI((bottom - min_y) / 3 / lh, 1, 4), &more);
+    bh = (n > 2 ? n : 2) * lh + P(42);
+    if (bh < P(92)) bh = P(92);
+    if (bottom - bh < min_y + P(40)) return bottom;
+    by = bottom - bh;
+    MuFrame(x, by, w, bh, 10.0f * g.k, line, 0xFF2D2F36u, 0xFF131417u);
+    if (has_t) {
+        const int ty = sub ? by + (bh - P(52)) / 2 : by + (bh - P(28)) / 2;
+        Put((float)(x + P(24)), Base(ty, P(28), 20.5f), (float)(lw - P(40)), v->help_title, MU_BOLD, 20.5f, 0xFFF4F5F8u);
+        if (sub) Put((float)(x + P(24)), Base(ty + P(30), P(22), 15.5f), (float)(lw - P(40)), sub, MU_REG, 15.5f, 0xFFA4A6AEu);
+    }
+    MuFill(div_x, by + P(18), line, bh - P(36), 0xFF34363Du);
+    if (n > 0) {
+        const int ty = by + (bh - n * lh) / 2;
+        const int icx = div_x + P(34), icy = ty + lh / 2;
+        MuRing(icx, icy, 12.0f * g.k, 0.0f, 0, 0xFFFFFFFFu);
+        MuIcon((float)icx - 7.5f * g.k, Base(icy - P(9), P(18), 15.0f), MU_IC_INFO, 15.0f * g.k, 0xFF131417u);
+        PutLines((float)rx, ty, (float)rw, lh, v->help_text, ln, n, more, MU_REG, 17.5f, 0xFFDCDDE2u);
+    }
+    return by - P(14);
+}
+static int SplitPairHint(const char* s, const char** a, int* an, const char** b, int* bn) {
+    const char* p;
+    int l1, l2;
+    if (!s) return 0;
+    if (!strcmp(s, "LB RB") || !strcmp(s, "LB+RB") || !strcmp(s, "LB + RB")) { *a = "LB"; *an = 2; *b = "RB"; *bn = 2; return 1; }
+    if (!strcmp(s, "LT RT") || !strcmp(s, "LT+RT") || !strcmp(s, "LT + RT")) { *a = "LT"; *an = 2; *b = "RT"; *bn = 2; return 1; }
+    p = strstr(s, " / ");
+    if (!p || p == s || !p[3]) return 0;
+    l1 = (int)(p - s);
+    l2 = MuLen(p + 3);
+    if (l1 < 1 || l1 > 2 || l2 < 1 || l2 > 2) return 0;
+    *a = s; *an = l1; *b = p + 3; *bn = l2;
+    return 1;
+}
+static float TopHintBadgeW(const char* k) {
+    const char *a, *b;
+    int an, bn;
+    if (!k || !*k) return 0;
+    if (!strcmp(k, "A") || !strcmp(k, "B") || !strcmp(k, "X") || !strcmp(k, "Y") ||
+        !strcmp(k, "MENU") || !strcmp(k, "Start") || !strcmp(k, "\xE2\x89\xA1")) return (float)P(28);
+    if (SplitPairHint(k, &a, &an, &b, &bn)) return RectCapWidth(a, an, 12.5f) + (float)P(6) + RectCapWidth(b, bn, 12.5f);
+    return RectCapWidth(k, MuLen(k), 13.0f);
+}
+static float DrawTopHintBadge(int x, int cy, const char* k) {
+    const char *a, *b;
+    int an, bn;
+    MuCol rc = 0;
+    int is_menu = 0;
+    if (!k || !*k) return 0;
+    if (!strcmp(k, "A")) rc = 0xFF7AD044u;
+    else if (!strcmp(k, "B")) rc = 0xFFE05246u;
+    else if (!strcmp(k, "X")) rc = 0xFF4EA0F0u;
+    else if (!strcmp(k, "Y")) rc = 0xFFF0BC3Eu;
+    else if (!strcmp(k, "MENU") || !strcmp(k, "Start") || !strcmp(k, "\xE2\x89\xA1")) { rc = 0xFFE8E9ECu; is_menu = 1; }
+    if (rc) {
+        const float rad = 13.0f * g.k, th = fmaxf(1.5f, 1.9f * g.k);
+        const int cx = x + P(14);
+        MuRing(cx, cy, rad, th, rc, 0);
+        if (is_menu) MuIcon((float)cx - 7.5f * g.k, Base(cy - P(9), P(18), 15.0f), MU_IC_MENU, 15.0f * g.k, rc);
+        else {
+            const float tw = Width(k, MU_SEMI, 14.5f);
+            MuText((float)cx - tw * 0.5f, Base(cy - P(11), P(22), 14.5f), k, 1, MU_SEMI, 14.5f * g.k, rc);
+        }
+        return (float)P(28);
+    }
+    if (SplitPairHint(k, &a, &an, &b, &bn)) {
+        float w1 = RectCap(x, cy, a, an, 12.5f, 0xFFA2A6B0u, C_TEXT, 0xFF141518u);
+        float w2 = RectCap(x + (int)w1 + P(6), cy, b, bn, 12.5f, 0xFFA2A6B0u, C_TEXT, 0xFF141518u);
+        return w1 + (float)P(6) + w2;
+    }
+    return RectCap(x, cy, k, MuLen(k), 13.0f, 0xFFA2A6B0u, C_TEXT, 0xFF141518u);
+}
+static void PaintTopbarFoot(const N3MenuView* v, int y, int h) {
+    const int line = Line1(), n = v->hints ? MuClampI(v->hint_count, 0, MAX_HINTS) : 0;
+    const int pad = P(28), cy = y + line + (h - line) / 2;
+    const float room = (float)(g.w - 2 * pad);
+    float w[MAX_HINTS], sum = 0, gap, x;
+    int i, use = n;
+    MuFill(0, y, g.w, h, CT_BG);
+    MuFill(0, y, g.w, line, CT_DIV);
+    for (i = 0; i < n; ++i) {
+        const float bw = TopHintBadgeW(v->hints[i].keys);
+        w[i] = (bw > 0 ? bw + (float)P(10) : 0) + Width(v->hints[i].text, MU_REG, 17.0f);
+        sum += w[i];
+    }
+    gap = n > 1 ? MuClampF((room - sum) / (float)(n - 1), (float)P(10), (float)P(40)) : 0;
+    while (use > 1 && sum + gap * (float)(use - 1) > room) sum -= w[--use];
+    if (use > 1) gap = MuClampF((room - sum) / (float)(use - 1), (float)P(10), (float)P(40));
+    x = (float)pad + (room - (sum + (use > 1 ? gap * (float)(use - 1) : 0))) * 0.5f;
+    for (i = 0; i < use; ++i) {
+        float tx = x;
+        const float bw = DrawTopHintBadge((int)x, cy, v->hints[i].keys);
+        if (bw > 0) tx += bw + (float)P(10);
+        Put(tx, Base(y + line, h - line, 17.0f), room, v->hints[i].text, MU_REG, 17.0f, 0xFFE6E7ECu);
+        x += w[i] + gap;
+    }
+}
+static void PaintTopbar(const N3MenuView* v, uint64_t page) {
+    const int top_h = P(64), foot_h = P(58), foot_y = g.h - foot_h, line = Line1();
+    int y, bottom, view_h, sel = -1, i, py;
+    const int x = P(24), list_w = g.w - P(24) - P(26);
+    const float in = MuClampF(v->scroll, 0, 1e7f);
+    float s, smax;
+    uint64_t sel_key;
+    TopList l;
+    MuR view;
+    MuFill(0, 0, g.w, g.h, CT_BG);
+    PaintTopbarHeader(v, top_h);
+    y = PaintTopbarTabs(v, top_h);
+    y = PaintTopbarToolbar(v, y);
+    y += P(6);
+    bottom = PaintTopbarInfo(v, foot_y - P(12), y);
+    l.rows = v->rows; l.icons = v->row_icons; l.n = v->rows ? MuClampI(v->row_count, 0, MAX_ROWS) : 0;
+    l.x = x; l.w = list_w;
+    view_h = bottom - y;
+    g.rows_visible = 0;
+    g.scroll_max = 0;
+    if (!l.n) {
+        if (view_h > P(60) && !g.modal) Put((float)(x + P(8)), y + P(34), (float)list_w, "Nothing to show here.", MU_REG, 18.0f, C_DIM);
+        g.scroll = 0; g.scroll_in = in; g.sel_key = 0;
+    } else if (view_h >= P(30)) {
+        int first_i, first_py;
+        for (i = 0; i < l.n && sel < 0; ++i) if (l.rows[i].flags & N3MU_F_SELECTED) sel = i;
+        sel_key = MuMix(MuMix(page, sel < 0 ? 0 : (uint64_t)sel + 1), (uint64_t)view_h << 32 | (uint32_t)list_w);
+        s = in == g.scroll_in && g.sel_key ? g.scroll : in;
+        if (sel >= 0 && sel_key != g.sel_key) {
+            s = MuScrollTo(s, sel, view_h - line, TopRowHeight, &l);
+            if (sel > 0 && (float)sel <= s && l.rows[sel - 1].kind == N3MU_ROW_HEADER) s = (float)(sel - 1);
+        }
+        smax = MuScrollMax(l.n, view_h - line, TopRowHeight, &l);
+        s = MuClampF(s, 0, smax);
+        g.scroll_max = smax; g.scroll = s; g.scroll_in = in; g.sel_key = sel_key;
+        view = Box(x - P(8), y - P(6), list_w + P(16), view_h + P(6));
+        MuClip(&view);
+        first_i = (int)s;
+        first_py = y - (int)((s - (float)first_i) * (float)TopRowHeight(&l, first_i) + 0.5f);
+        {   // Pass 1: draw unified rounded trays behind expanded card + child runs
+            int ti = first_i, tpy = first_py;
+            if (ti < l.n && (l.rows[ti].flags & N3MU_F_CHILD)) {
+                while (ti > 0 && (l.rows[ti].flags & N3MU_F_CHILD)) { --ti; tpy -= TopRowHeight(&l, ti); }
+            }
+            for (; ti < l.n && tpy < bottom; ) {
+                if (CardHasKids(&l, ti)) {
+                    int y0 = tpy, k = ti + 1, ty = tpy + TopRowHeight(&l, ti);
+                    while (k < l.n && (l.rows[k].flags & N3MU_F_CHILD)) { ty += TopRowHeight(&l, k); ++k; }
+                    MuFrame(x, y0, list_w, ty - y0 - P(8), 11.0f * g.k, line, 0xFF34363Eu, CT_TRAY);
+                    tpy = ty; ti = k;
+                } else {
+                    tpy += TopRowHeight(&l, ti); ++ti;
+                }
+            }
+        }
+        // Pass 2: draw visible rows (cards, children inside tray, and plain rows)
+        for (i = first_i, py = first_py; i < l.n && py < bottom; ++i) {
+            const N3MenuRow* r = &l.rows[i];
+            const int rh = TopRowHeight(&l, i);
+            const MuR row_clip = Box(x, y, list_w, view_h);
+            if (IsCardRow(r)) {
+                PaintTopCard(&l, i, py, row_clip);
+            } else if (r->flags & N3MU_F_CHILD) {
+                const int cx = x + P(24), cw = list_w - P(48), ch = P(38) + ((r->note && *r->note) ? P(18) : 0);
+                const MuR cbox = Box(cx, py, cw, ch);
+                const int rsel = (r->flags & N3MU_F_SELECTED) != 0, rdis = (r->flags & N3MU_F_DISABLED) != 0;
+                const int hot = !rsel && !rdis && Hover(MuIsect(cbox, row_clip), 0);
+                if (rsel) MuFrame(cx, py, cw, ch, 6.0f * g.k, line, CT_GOLD, 0xFF282012u);
+                else MuFrame(cx, py, cw, ch, 6.0f * g.k, line, hot ? 0xFF3E404Au : 0xFF23252Bu, hot ? 0xFF1D1E24u : CT_CHILD);
+                Hit(N3MU_HIT_ROW, r->id, cbox, row_clip, 0);
+                PaintTopControl(r, cx, py, cw, ch, 1, row_clip);
+            } else if (r->kind == N3MU_ROW_HEADER) {
+                const int base = py + rh - P(12);
+                Put((float)(x + P(6)), base, (float)(list_w - P(12)), r->label, MU_SEMI, 16.5f, CT_GOLD);
+                if (r->value && *r->value) PutRight((float)(x + list_w - P(6)), base, (float)list_w * 0.4f, r->value, MU_REG, 15.0f, C_DIM);
+            } else if (r->kind == N3MU_ROW_INFO) {
+                const int ch = rh - P(6);
+                const int rdis = (r->flags & N3MU_F_DISABLED) != 0;
+                float lw = (float)(list_w - P(40));
+                MuLine il[INFO_MAX];
+                int m2, nl;
+                if (r->value && *r->value) lw -= fminf(Width(r->value, MU_REG, 17.5f) + (float)P(24), lw * 0.45f);
+                MuFrame(x, py, list_w, ch, 8.0f * g.k, line, CT_BORDER, CT_CARD);
+                nl = Wrap(r->label ? r->label : "", lw, MU_REG, 17.5f, il, INFO_MAX, &m2);
+                PutLines((float)(x + P(20)), py + P(8), lw, P(25), r->label ? r->label : "", il, nl, m2, MU_REG, 17.5f,
+                         rdis ? C_OFF : (r->flags & N3MU_F_DIM) ? C_DIM : C_SOFT);
+                if (r->value && *r->value)
+                    PutRight((float)(x + list_w - P(20)), Base(py + P(8), P(25), 17.5f), (float)list_w * 0.45f, r->value, MU_REG, 17.5f,
+                             rdis ? C_OFF : C_TEXT);
+                Hit(N3MU_HIT_ROW, r->id, Box(x, py, list_w, ch), row_clip, 0);
+            } else {
+                const int ch = rh - P(6);
+                const MuR cbox = Box(x, py, list_w, ch);
+                const int rsel = (r->flags & N3MU_F_SELECTED) != 0, rdis = (r->flags & N3MU_F_DISABLED) != 0;
+                const int hot = !rsel && !rdis && Hover(MuIsect(cbox, row_clip), 0);
+                if (rsel) {
+                    MuGlowFrame(x, py, list_w, ch, 8.0f * g.k, 5.0f * g.k, 0x58E8B038u);
+                    MuFrame(x, py, list_w, ch, 8.0f * g.k, line, CT_GOLD, 0xFF282012u);
+                } else {
+                    MuFrame(x, py, list_w, ch, 8.0f * g.k, line, hot ? 0xFF4C4F5Au : CT_BORDER, hot ? 0xFF1B1C21u : CT_CARD);
+                }
+                Hit(N3MU_HIT_ROW, r->id, cbox, row_clip, 0);
+                PaintTopControl(r, x, py, list_w, ch, 0, row_clip);
+            }
+            if (py >= y && py + rh <= bottom) ++g.rows_visible;
+            py += rh;
+        }
+        {   // rows cut by the edge fade out cleanly into the canvas
+            const int fade = P(24);
+            int fn;
+            for (fn = 0; fn < fade; ++fn) {
+                const MuCol fc = (MuCol)(235 * (fade - fn) / fade) << 24 | (CT_BG & 0xFFFFFFu);
+                if (s < smax - 0.01f) MuFill(x - P(8), bottom - 1 - fn, list_w + P(16), 1, fc);
+                if (s > 0.01f) MuFill(x - P(8), y + fn, list_w + P(16), 1, fc);
+            }
+        }
+        MuClip(NULL);
+        if (smax > 0) {
+            const int tw = P(5) > 3 ? P(5) : 3, tx = g.w - P(13) - tw / 2;
+            int th = (int)((float)view_h * ((float)l.n - smax) / (float)l.n), ty;
+            const MuR zone = Box(g.w - P(24), y, P(22), view_h);
+            const int hot = Hover(zone, 0);
+            th = MuClampI(th, P(40), view_h);
+            ty = y + (int)((float)(view_h - th) * s / smax + 0.5f);
+            MuRound(tx, y, tw, view_h, (float)tw * 0.5f, 0xFF1D1E23u);
+            MuRound(tx, ty, tw, th, (float)tw * 0.5f, hot ? 0xFFF5C84Cu : 0xFFD4A036u);
+            Hit(N3MU_HIT_SCROLL, 0, zone, Box(0, 0, g.w, g.h), 0);
+            Hit(N3MU_HIT_THUMB, 0, Box(zone.x0, ty, zone.x1 - zone.x0, th), Box(0, 0, g.w, g.h), 0);
+        }
+    }
+    PaintTopbarFoot(v, foot_y, foot_h);
+    if (v->toast && *v->toast) PaintToast(v->toast, 0, top_h);
+}
+
 // ---- one hash over everything the picture depends on, except the mouse
 static uint64_t HStr(uint64_t h, const char* s) { return s ? MuHash(h, s, MuLen(s)) : MuMix(h, 0x51); }
 static uint64_t HRows(uint64_t h, const N3MenuRow* r, int n) {
@@ -779,10 +1579,20 @@ static uint64_t HashView(const N3MenuView* v) {
     h = HStr(HStr(HStr(h, v->help_title), v->help_text), v->toast);
     n = v->tabs ? MuClampI(v->tab_count, 0, MAX_TABS) : 0;
     for (i = 0; i < n; ++i) h = HStr(HStr(MuHash(h, &v->tabs[i].id, 12), v->tabs[i].label), v->tabs[i].badge);
+    if (v->tab_icons && n) h = MuHash(h, v->tab_icons, n);
     n = v->rows ? MuClampI(v->row_count, 0, MAX_ROWS) : 0;
     h = HRows(MuMix(h, (uint64_t)n), v->rows, n);
+    if (v->row_icons && n) h = MuHash(h, v->row_icons, n);
     n = v->hints ? MuClampI(v->hint_count, 0, MAX_HINTS) : 0;
     for (i = 0; i < n; ++i) h = HStr(HStr(h, v->hints[i].keys), v->hints[i].text);
+    h = MuMix(h, (uint64_t)v->layout_flags);
+    h = HStr(HStr(h, v->tab_prev_hint), v->tab_next_hint);
+    h = HStr(HStr(h, v->sub_prev_hint), v->sub_next_hint);
+    if (v->bar) {
+        const N3MenuBar* b = v->bar;
+        h = HStr(HStr(HStr(HStr(MuMix(h, 91), b->search), b->placeholder), b->help_sub), b->active_text);
+        h = MuHash(h, &b->search_caret, 16);  // search_caret, filter, sort_mode, flags
+    }
     if (v->dialog) {
         const N3MenuDialog* d = v->dialog;
         n = d->buttons ? MuClampI(d->button_count, 0, MAX_BUTTONS) : 0;
@@ -802,11 +1612,15 @@ void MuPaintForget(void) {
 int32_t MuPaint(const N3MenuView* view, N3MenuPicture* out) {
     N3MenuView v;
     uint64_t h, page;
-    int w, hh, st;
-    if (!view || !out || out->size < sizeof *out || view->size < sizeof v) return 0;
-    v = *view;
+    int w, hh, st, topbar;
+    if (!view || !out || out->size < sizeof *out || view->size < N3_MENUUI_VIEW_V3_SIZE) return 0;
+    memset(&v, 0, sizeof v);
+    memcpy(&v, view, view->size < sizeof v ? view->size : sizeof v);
     if (v.w < 16 || v.h < 16 || v.w > 8192 || v.h > 8192) return 0;
     v.x = MuClampI(v.x, -100000, 100000); v.y = MuClampI(v.y, -100000, 100000);
+    topbar = view->size >= N3_MENUUI_VIEW_V4_SIZE && (v.layout_flags & N3MU_LAY_TOPBAR) != 0;
+    if (!topbar) { v.layout_flags = 0; v.bar = NULL; v.tab_icons = NULL; v.row_icons = NULL; v.tab_prev_hint = v.tab_next_hint = NULL; v.sub_prev_hint = v.sub_next_hint = NULL; }
+    else if (view->size < sizeof(N3MenuView)) { v.sub_prev_hint = v.sub_next_hint = NULL; }
     g.mx = v.mouse_x - (float)v.x; g.my = v.mouse_y - (float)v.y;
     if (!(v.mouse_x >= 0 && v.mouse_y >= 0 && g.mx >= 0 && g.my >= 0 && g.mx < (float)v.w && g.my < (float)v.h)) g.mx = g.my = -1;
     h = HashView(&v);
@@ -826,17 +1640,22 @@ int32_t MuPaint(const N3MenuView* view, N3MenuPicture* out) {
         g.modal = v.dialog != NULL;
         if (!MuBegin(v.w, v.h)) return 0;
         page = HStr(9, v.page_title);
-        MuFill(0, 0, g.w, g.h, C_BG);
-        if (g.w >= 160 && g.h >= 120) {
-            const int top = P(74), foot = g.h - P(66);
-            const int side = MuClampI((int)((float)g.w * 0.2685f + 0.5f), P(242), P(290)) + Line1();
-            PaintSide(&v, top, foot, side);
-            PaintPage(&v, side, top, foot, page);
-            PaintTop(&v, top);
-            PaintFoot(&v, foot, g.h - foot);
-            if (v.toast && *v.toast) PaintToast(v.toast, side, top);
+        if (topbar) {
+            if (g.w >= 160 && g.h >= 120) PaintTopbar(&v, page);
+            else MuFill(0, 0, g.w, g.h, CT_BG);
+        } else {
+            MuFill(0, 0, g.w, g.h, C_BG);
+            if (g.w >= 160 && g.h >= 120) {
+                const int top = P(74), foot = g.h - P(66);
+                const int side = MuClampI((int)((float)g.w * 0.2685f + 0.5f), P(242), P(290)) + Line1();
+                PaintSide(&v, top, foot, side);
+                PaintPage(&v, side, top, foot, page);
+                PaintTop(&v, top);
+                PaintFoot(&v, foot, g.h - foot);
+                if (v.toast && *v.toast) PaintToast(v.toast, side, top);
+            }
+            MuFill(0, 0, Line1(), g.h, C_EDGE);
         }
-        MuFill(0, 0, Line1(), g.h, C_EDGE);
         if (v.dialog && g.w >= 160 && g.h >= 120) PaintDialog(v.dialog);
         g_muPainted = MuEnd();
         if (g_muPainted) ++g.gen;

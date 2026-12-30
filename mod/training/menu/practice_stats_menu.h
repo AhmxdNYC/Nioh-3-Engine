@@ -55,7 +55,7 @@ void PstResetFight() {
     const auto f = (F)TrainingExport("Nioh3Training_ResetFight");
     const int rc = f ? f() : -1;
     Log("Training menu: Reset fight -> %d (#22592)", rc);
-    if (rc < 0) snprintf(g_msg, sizeof g_msg, "Needs a Nioh3Training.asi with 'Reset fight'.");
+    if (rc < 0) snprintf(g_msg, sizeof g_msg, "Requires a newer Training mod with Reset fight.");
     else if (!rc) snprintf(g_msg, sizeof g_msg, "Nothing to reset: start a Training session or summon a Training boss first.");
     else {
         snprintf(g_msg, sizeof g_msg, "Fight reset: bosses %s, you %s%s.", (rc & 1) ? "at full HP and Ki" : "(none alive)", (rc & 4) ? "at full HP and Ki" : "unchanged", (rc & 8) ? ", back at your session start" : " (no session start recorded, your position is unchanged)");
@@ -70,8 +70,8 @@ void PstDarkRealmNow() {
     using F = int (*)(); const auto f = (F)TrainingExport("Nioh3Training_DarkRealmEnterNow");
     const int rc = f ? f() : -2;
     Log("Training menu: Enter Dark Realm now -> %d", rc);
-    if (rc == -2) snprintf(g_msg, sizeof g_msg, "Needs a newer Nioh3Training.asi.");
-    else if (rc == 1) { snprintf(g_msg, sizeof g_msg, "Dark Realm: the boss enters it now (its own Dark Realm start). It ends the normal way unless 'Dark Realm whole fight' is ON."); ToastF(cGreen, 2000, "Dark Realm now."); }
+    if (rc == -2) snprintf(g_msg, sizeof g_msg, "Requires a newer Training mod.");
+    else if (rc == 1) { snprintf(g_msg, sizeof g_msg, "Dark Realm triggered. It ends normally unless Permanent Dark Realm is ON in Fight options."); ToastF(cGreen, 2000, "Dark Realm now."); }
     else if (rc == 0) snprintf(g_msg, sizeof g_msg, "This boss has no Dark Realm.");
     else snprintf(g_msg, sizeof g_msg, "No live boss: start the fight first.");
 }
@@ -102,8 +102,8 @@ const char* PstLabel(int what) {
     case PS_KI_DEALT: return "Player Ki damage:";
     case PS_ONE_HIT_KI: return "One-hit Ki break:";
     case PS_FRAME_METER: return "Frame meter:";
-    case PS_BOSS_SPEED: return "Boss animation speed:";
-    case PS_PLAYER_SPEED: return "Player animation speed:";
+    case PS_BOSS_SPEED: return "Boss speed:";
+    case PS_PLAYER_SPEED: return "Player speed:";
     case PS_PLAYER_INF_NIN: return "Infinite ninjutsu:";
     case PS_PLAYER_INF_KI: return "Infinite Ki:";
     case PS_DMG_DEALT: return "Player damage:";
@@ -112,7 +112,7 @@ const char* PstLabel(int what) {
     case PS_FRAME_X: return "Position X:";
     case PS_FRAME_Y: return "Position Y:";
     case PS_BOSS_NUMBERS: return "Boss HP / Ki numbers:";  // human 2026-12-03 (past the key table)
-    case PS_DARK_REALM: return "Dark Realm whole fight:";  // human #156969/#156988
+    case PS_DARK_REALM: return "Permanent Dark Realm:";  // human #156969/#156988
     default: return "Boss Ki drain:";
     }
 }
@@ -143,7 +143,7 @@ static __forceinline void PstMsg(int what, int v, const char* t) {
     else if (what == PS_HOLD_KI_V2) snprintf(g_msg, sizeof g_msg, v ? "Hold with negative Ki ON: use the Ki floor to hold breaks. Needs Hold Ki break ON. Experimental. Boss Practice only. Saved." : "Hold with negative Ki OFF: use the timer hold. Boss Practice only. Saved.");
     else if (what == PS_KI_FLOOR) snprintf(g_msg, sizeof g_msg, v == 100 ? "Negative Ki depth %s: normal depth for spawned bosses. Boss Practice only. Saved." : "Negative Ki depth %s of normal for spawned bosses. Experimental. Boss Practice only. Saved.", t);
     else if (what == PS_NEG_KI_METER) snprintf(g_msg, sizeof g_msg, v ? "Negative Ki meter ON: when a Training boss's Ki goes below 0, a thin red bar under its Ki bar shows how deep (close the menu). Saved." : "Negative Ki meter OFF. Saved.");
-    else if (what == PS_KI_LOG) snprintf(g_msg, sizeof g_msg, v ? "Ki break log ON: Ki-break details of Training bosses go to Nioh3Training.log (KILOG lines). Saved." : "Ki break log OFF. Saved.");
+    else if (what == PS_KI_LOG) snprintf(g_msg, sizeof g_msg, v ? "Ki break log ON: Ki-break details of Training bosses are written to the Training log. Saved." : "Ki break log OFF. Saved.");
     else if (what == PS_ONE_HIT_KI) snprintf(g_msg, sizeof g_msg, v ? "One-hit Ki break ON: eligible hits empty spawned bosses' Ki. Boss Practice only. Saved." : "One-hit Ki break OFF. Boss Practice only. Saved.");
     else if (what == PS_PLAYER_INF_NIN) snprintf(g_msg, sizeof g_msg, v ? "Infinite ninjutsu ON: gauges stay full against bosses the mods bring. Saved." : "Infinite ninjutsu OFF. Saved.");
     else if (what == PS_AP_FULL) snprintf(g_msg, sizeof g_msg, v ? "Arts Proficiency always full ON: the gauge stays full in Boss Practice. Saved." : "Arts Proficiency always full OFF: the gauge drains as normal. Saved.");
@@ -159,7 +159,7 @@ bool PstChange(int item, int dir) {
         const bool rows = item == kItPstAllRows;
         const int* set = rows ? kPstRowSet : kPstKeySet; const int n = rows ? (int)(sizeof kPstRowSet / sizeof *kPstRowSet) : (int)(sizeof kPstKeySet / sizeof *kPstKeySet);
         const int st = PstMasterState(set, n);
-        if (st < 0) { snprintf(g_msg, sizeof g_msg, "Needs a newer Nioh3Training.asi."); return true; }
+        if (st < 0) { snprintf(g_msg, sizeof g_msg, "Requires a newer Training mod."); return true; }
         const int want = dir > 0 ? 1 : dir < 0 ? 0 : st == 1 ? 0 : 1;
         for (int i = 0; i < n; ++i) PstSet(set[i], want);
         Log("Training menu: %s -> %d (#38180)", rows ? "All frame rows" : "All key indicators", want);
@@ -174,7 +174,7 @@ bool PstChange(int item, int dir) {
         if (op == -9) return true;
         const int r = PfzCall(op);
         Log("Training menu: Practice freeze op %d -> %d (#22589)", op, r);
-        if (r == -1) snprintf(g_msg, sizeof g_msg, "Needs a Nioh3Training.asi with the Practice freeze.");
+        if (r == -1) snprintf(g_msg, sizeof g_msg, "Requires a newer Training mod with Practice freeze.");
         else if (r == -2) snprintf(g_msg, sizeof g_msg, "Freeze works in a Training session or with a Training boss alive.");
         else if (item == kItPstStep && (r & 1)) snprintf(g_msg, sizeof g_msg, "Step 1 frame requested (was +%d since the freeze). %s = step in game, hold = repeat; the meter shows it with the menu closed.", r >> 8, ks);
         else if (item == kItPstStep) snprintf(g_msg, sizeof g_msg, "Fight freezing first; press again to step 1 frame. %s = step in game.", ks);
@@ -182,7 +182,7 @@ bool PstChange(int item, int dir) {
         return true;
     }
     const int what = item - kItPstBase, cur = PstGet(what);
-    if (cur < 0) { snprintf(g_msg, sizeof g_msg, what == PS_FRAME_METER ? "Needs a Nioh3Training.asi with the frame meter." : "Update Nioh3Training.asi to use player and boss settings."); return true; }
+    if (cur < 0) { snprintf(g_msg, sizeof g_msg, what == PS_FRAME_METER ? "Requires a newer Training mod with the frame meter." : "Update the Training mod to use player and boss settings."); return true; }
     const int want = PstStep(what, cur, dir);
     if (!PstIsToggle(what) && want == cur && dir) return true;
     const int v = PstSet(what, want);
@@ -196,67 +196,67 @@ bool PstRowText(int item, bool sel, const char* mk, char* buf, size_t n, uint32_
     if (item == kItPstAllRows || item == kItPstAllKeys) {
         const bool rows = item == kItPstAllRows;
         const int st = rows ? PstMasterState(kPstRowSet, (int)(sizeof kPstRowSet / sizeof *kPstRowSet)) : PstMasterState(kPstKeySet, (int)(sizeof kPstKeySet / sizeof *kPstKeySet));
-        snprintf(buf, n, "%s %-22s %s   A / Left / Right", mk, rows ? "All meter lanes:" : "All legend entries:", st < 0 ? "?" : st == 2 ? "MIXED" : st ? "ON" : "OFF");
+        snprintf(buf, n, "%s %-28s %s", mk, rows ? "All meter lanes:" : "All legend entries:", st < 0 ? "?" : st == 2 ? "MIXED" : st ? "ON" : "OFF");
         *color = sel ? cWhite : st < 0 ? cDim : st == 1 ? cGray : cGreen;
         return true;
     }
-    if (item == kItPstResetFight) { snprintf(buf, n, "%s Reset fight   A: refill and return to start", mk); *color = sel ? cWhite : cGreen; return true; }
-    if (item == kItPstDarkNow) { snprintf(buf, n, "%s Enter Dark Realm now   A", mk); *color = sel ? cWhite : cGreen; return true; }  // human 2026-12-03
+    if (item == kItPstResetFight) { snprintf(buf, n, "%s Reset fight", mk); *color = sel ? cWhite : cGreen; return true; }
+    if (item == kItPstDarkNow) { snprintf(buf, n, "%s Enter Dark Realm now", mk); *color = sel ? cWhite : cGreen; return true; }  // human 2026-12-03
     if (item == kItPstFreeze || item == kItPstStep) {  // user #22589
         const int r = PfzCall(3); char kf[16], ks[16]; PfzKey(0, kf, sizeof kf); PfzKey(1, ks, sizeof ks);
-        if (item == kItPstFreeze) snprintf(buf, n, "%s %-22s %s   A / Left / Right  (%s)", mk, "Freeze fight:", r < 0 ? "?" : (r & 1) ? "FROZEN" : (r & 2) ? "freezing..." : "OFF", kf);
-        else if (r >= 0 && (r & 1)) snprintf(buf, n, "%s Step 1 frame   press A  (%s, hold = repeat)   now +%d frames", mk, ks, r >> 8);
-        else snprintf(buf, n, "%s Step 1 frame   press A  (%s; freezes first)", mk, ks);
+        if (item == kItPstFreeze) snprintf(buf, n, "%s %-22s %s (%s)", mk, "Freeze fight:", r < 0 ? "?" : (r & 1) ? "FROZEN" : (r & 2) ? "freezing..." : "OFF", kf);
+        else if (r >= 0 && (r & 1)) snprintf(buf, n, "%s Step 1 frame (%s)   +%d frames", mk, ks, r >> 8);
+        else snprintf(buf, n, "%s Step 1 frame (%s)", mk, ks);
         *color = sel ? cWhite : r < 0 ? cDim : (r & 1) ? cYellow : cGray;
         return true;
     }
     const int what = item - kItPstBase, v = PstGet(what);
     char t[24]; PstValueText(what, v, t, sizeof t);
     const bool changed = v >= 0 && v != PstDefault(what);
-    snprintf(buf, n, "%s %-22s %s   %s", mk, PstLabel(what), t, PstIsToggle(what) ? "A / Left / Right" : "Left / Right");
+    snprintf(buf, n, PstIsToggle(what) ? "%s %-28s %s" : "%s %-28s < %s >", mk, PstLabel(what), t);
     *color = sel ? cWhite : v < 0 ? cDim : changed && !PstIsToggle(what) ? cYellow : cGray;
     return true;
 }
 // PstFooter's per-setting footers (the item - kItPstBase switch; the default is the boss Ki drain row).
 static __forceinline const char* PstFooterSwitch(int item) {
     switch (item - kItPstBase) {
-    case PS_FRAME_STYLE: return "Choose straight rows or concentric rings. Each lane keeps its own visibility switch. Display only. Saved.";
-    case PS_FRAME_SIZE: return "Ring size: Small, Medium, or Large. Applies only to Ring style; timing and lane settings stay the same. Saved.";
-    case PS_PLAYER_INF_KI: return "Keep your Ki full against every boss the mods bring (Boss Practice, Boss Rush, Roguelike). Not in the game's own fights. Also in Fight options. Saved.";
-    case PS_DMG_DEALT: return "Your health and Ki damage to every boss the mods bring (Boss Practice, Boss Rush, Roguelike). 100% = normal. Player Ki damage comes on top, 1000% at most. Also in Fight options. Saved.";
-    case PS_KI_DEALT: return "Your Ki damage only, to every boss the mods bring (Boss Practice, Boss Rush, Roguelike). 100% = normal; 0% = none. On top of Player damage, 1000% at most. Saved.";
-    case PS_ONE_HIT_KI: return "All spawned bosses: your next eligible hit empties boss Ki. Skips bosses already broken, dying, or using infinite Ki. Boss Practice only. Saved.";
-    case PS_TIME_OF_DAY: return "Global sky time during gameplay. Stock uses the area time; Left / Right changes it by 30 minutes. Cutscenes keep their lighting. Also in Weather & Sky. Saved.";
-    case PS_WEATHER: return "Global gameplay weather: Stock, Clear, Overcast, Rain, Storm, or Snow. Changes sky and weather effects; cutscenes keep their settings. Saved.";
-    case PS_HOLD_KI_BREAK: return "All spawned bosses: hold an existing Ki break and stop attacks until OFF or death. A grapple can end the break. Does not cause a break. Boss Practice only. Saved.";
-    case PS_HOLD_KI_V2: return "Experimental hold method. Requires Hold Ki break ON; keeps Ki at the negative floor and blocks regeneration. OFF uses the timer hold. All spawned bosses. Boss Practice only. Saved.";
-    case PS_KI_FLOOR: return "All spawned bosses: negative Ki limit. 100% = normal depth; 0% = no negative Ki; larger values allow deeper breaks. Experimental. Boss Practice only. Saved.";
-    case PS_NEG_KI_METER: return "Show negative Ki below spawned bosses' Ki bars. Appears only below zero; shows current Ki, reserve, and floor. Display only; OFF by default. Saved.";
-    case PS_KI_LOG: return "Write spawned bosses' Ki-break details to Nioh3Training.log every 0.1 s and on hits. Diagnostic only; does not change the fight. Saved.";
-    case PS_PLAYER_INF_SOUL: return "Soul cores (d-pad) are not used up: each use is put back right after the throw. Works everywhere, for testing. Other items are not touched. Saved.";
-    case PS_PLAYER_INF_NIN: return "Keep your ninjutsu gauges full against every boss the mods bring (Boss Practice, Boss Rush, Roguelike). Not in the game's own fights. Saved.";
-    case PS_AP_FULL: return "Boss Practice: your Arts Proficiency gauge stays full and your weapon can glow without a fight. Not in Boss Rush or online. OFF by default. Saved.";
-    case PS_AP_HOLD: return "Boss Practice: once started, Arts Proficiency does not run out of time. Changing to a weapon without it can still end it. Not in Boss Rush or online. OFF by default. Saved.";
-    case PS_PLAYER_SPEED: return "Your animation speed against every boss the mods bring (Boss Practice, Boss Rush, Roguelike), attacks and dodges too. 100% = normal; range 10-300%. Applies from your next move. Saved.";
-    case PS_PLAYER_METER: return "Show player attack timing in the frame meter. One cell = one game frame at 60 fps. Choose Row or Ring and individual lanes on the Frame Meter page. Saved.";
-    case PS_FRAME_METER: return "Show timing for the first spawned boss. One cell = one game frame at 60 fps. Row/Ring style, lanes, and legend: on the Frame Meter page. Saved.";
-    default: return "All spawned bosses: Ki lost per second. Stops just above zero; skips Ki breaks and infinite Ki. OFF = no extra drain. Boss Practice only. Saved.";
+    case PS_FRAME_STYLE: return "Choose straight rows or concentric rings for the frame meter. Saved.";
+    case PS_FRAME_SIZE: return "Ring size (Small, Medium, or Large) when using Ring style. Saved.";
+    case PS_PLAYER_INF_KI: return "Keeps your Ki full in Boss Practice, Boss Rush, and Roguelike. Also synced with Fight options.";
+    case PS_DMG_DEALT: return "Scales your HP and Ki damage in Boss Practice, Boss Rush, and Roguelike (100% = normal). Synced with Fight options.";
+    case PS_KI_DEALT: return "Extra multiplier on your Ki damage in Boss Practice, Boss Rush, and Roguelike (100% = normal; stacks with Player damage).";
+    case PS_ONE_HIT_KI: return "Your next eligible hit empties any Training boss's Ki bar. Skips bosses already broken or with infinite Ki.";
+    case PS_TIME_OF_DAY: return "Overrides sky time during gameplay in 30-minute steps (Stock uses the area's default time). Saved.";
+    case PS_WEATHER: return "Overrides gameplay weather (Stock, Clear, Overcast, Rain, Storm, or Snow). Saved.";
+    case PS_HOLD_KI_BREAK: return "Freezes Training bosses in their Ki-broken state until turned OFF, grappled, or killed. Saved.";
+    case PS_HOLD_KI_V2: return "Experimental: holds Ki breaks by locking Ki at the negative floor and blocking regen. Requires Hold Ki break ON.";
+    case PS_KI_FLOOR: return "Scales negative Ki depth for Training bosses (100% = normal, 0% = none). Experimental.";
+    case PS_NEG_KI_METER: return "Displays a red sub-bar showing negative Ki depth beneath Training bosses' Ki bars. Display only.";
+    case PS_KI_LOG: return "Logs Training bosses' Ki-break data to the Training log for diagnostics. Does not affect gameplay.";
+    case PS_PLAYER_INF_SOUL: return "Prevents Soul Core uses from being consumed anywhere in gameplay. Saved.";
+    case PS_PLAYER_INF_NIN: return "Keeps your Ninjutsu gauges full in Boss Practice, Boss Rush, and Roguelike. Saved.";
+    case PS_AP_FULL: return "Keeps your Arts Proficiency gauge permanently full in Boss Practice. Saved.";
+    case PS_AP_HOLD: return "Prevents active Arts Proficiency duration from draining in Boss Practice. Saved.";
+    case PS_PLAYER_SPEED: return "Scales your attack and dodge animation speed (10-300%) in Boss Practice, Boss Rush, and Roguelike. Saved.";
+    case PS_PLAYER_METER: return "Shows your attack timing in the frame meter (1 cell = 1 frame at 60 fps). Saved.";
+    case PS_FRAME_METER: return "Shows timing for the first spawned boss in the frame meter (1 cell = 1 frame at 60 fps). Saved.";
+    default: return "Continuously drains Ki from all Training bosses, stopping just above zero. OFF disables extra drain.";
     }
 }
 const char* PstFooter(int item) {
     if (!IsPstItem(item)) return nullptr;
     if (item == kItPstFreeze || item == kItPstStep) {  // user #22589
         static char f[400]; char kf[16], ks[16]; PfzKey(0, kf, sizeof kf); PfzKey(1, ks, sizeof ks);
-        if (item == kItPstFreeze) snprintf(f, sizeof f, "Training: pause the fight. %s toggles pause; %s advances one game frame (hold to repeat). Released on loading or session end. Not saved.", kf, ks);
-        else snprintf(f, sizeof f, "Advance one game frame, then pause again. %s in game; hold to repeat. If the fight is running, the first press pauses it. Training.", ks);
+        if (item == kItPstFreeze) snprintf(f, sizeof f, "Pauses both you and the boss in Training (%s toggles, %s steps 1 frame). Releases on load or session end.", kf, ks);
+        else snprintf(f, sizeof f, "Advances the frozen fight by 1 game frame (%s in game; hold to repeat). Freezes first if running.", ks);
         return f;
     }
-    if (item == kItPstAllRows) return "Show or hide the boss, player, and invincibility lanes together. Individual lane switches work in Row and Ring styles. Saved.";
-    if (item == kItPstAllKeys) return "Show or hide the frame-meter legend and all its entries. Works in Row and Ring styles. Saved.";
-    if (item - kItPstBase == PS_FRAME_PROW) return "Show player attack timing. Hiding this lane keeps the invincibility lane available. Requires Player frame meter ON. Row and Ring styles. Saved.";
-    if (item - kItPstBase == PS_FRAME_IFR) return "Show a separate gold lane for player invincibility frames. Requires Player frame meter ON. Row and Ring styles. Saved.";
-    if (item - kItPstBase >= PS_KEY_STARTUP && item - kItPstBase <= PS_KEY_IFR) return "Show or hide this legend entry. Meter colors stay unchanged. Applies to Row and Ring styles. Saved.";
-    if (item == kItPstResetFight) return "Training: refill player and boss HP/Ki and reset boss positions. You return to the session start if one is recorded.";
-    if (item == kItPstDarkNow) return "The boss enters its Dark Realm right away, using its own Dark Realm start. It ends the normal way; turn on Fight options > Dark Realm whole fight to keep it.";
+    if (item == kItPstAllRows) return "Show or hide the boss, player, and invincibility frame-meter lanes together. Saved.";
+    if (item == kItPstAllKeys) return "Show or hide all frame-meter legend entries together. Saved.";
+    if (item - kItPstBase == PS_FRAME_PROW) return "Shows player attack timing lane when Player frame meter is ON. Saved.";
+    if (item - kItPstBase == PS_FRAME_IFR) return "Shows a separate gold lane for player invincibility frames when Player frame meter is ON. Saved.";
+    if (item - kItPstBase >= PS_KEY_STARTUP && item - kItPstBase <= PS_KEY_IFR) return "Shows or hides this frame-meter legend entry. Saved.";
+    if (item == kItPstResetFight) return "Refills player and boss HP/Ki and resets everyone to their starting positions.";
+    if (item == kItPstDarkNow) return "Triggers the boss's Dark Realm immediately. Enable Permanent Dark Realm in Fight options to keep it active.";
     return PstFooterSwitch(item);
 }

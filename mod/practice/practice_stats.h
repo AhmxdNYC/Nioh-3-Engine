@@ -94,10 +94,11 @@ typedef char PstSpecRowsMatchEnum[sizeof kPstSpec / sizeof kPstSpec[0] == PS_N ?
 static inline const PstSpec* PstSpecOf(int what) { static const PstSpec other = {0, 0, 1000, 0}; return what >= 0 && what < PS_N ? &kPstSpec[what] : &other; }
 static inline int PstIsToggle(int what) { return PstSpecOf(what)->toggle; }
 typedef struct { int v[PS_N]; } PstCfg;
-// PS_AP_FULL / PS_AP_HOLD: only in practice (a session or a Training boss, no Boss Match), Training on, and surely offline (online: 1 yes, 0 no, -1 unknown)
+// PS_AP_FULL / PS_AP_HOLD: everywhere offline (no mode lock; Training on and surely offline: online 1 yes, 0 no, -1 unknown)
 // PstApWhy: the first condition that says no, for the log; 0 = they run.
 static inline const char* PstApWhy(int set, int modOn, int live, int bossMatch, int online) {
-    return !set ? "both switches are off" : !modOn ? "Training is off" : !live ? "no practice session and no Training boss" : bossMatch ? "this fight is Boss Rush, not practice"
+    (void)live; (void)bossMatch;
+    return !set ? "both switches are off" : !modOn ? "Training is off"
          : online > 0 ? "online play" : online < 0 ? "cannot tell whether this is online play" : 0;
 }
 static inline int PstApOn(int set, int modOn, int live, int bossMatch, int online) { return !PstApWhy(set, modOn, live, bossMatch, online); }

@@ -1,0 +1,32 @@
+{
+  // Links between the modules, in the Problems panel after every save (docs/engineer/ARCH-TOOL.md).
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Architecture: watch links",
+      "detail": "Warns within about a second of a save that makes an undeclared link between modules.",
+      "type": "process",
+      "command": "python3",
+      "args": ["-I", "tools/arch/arch.py", "watch", "--vscode"],
+      "windows": { "command": "py" },
+      "isBackground": true,
+      "runOptions": { "runOn": "folderOpen", "instanceLimit": 1 },
+      "presentation": { "reveal": "silent", "panel": "dedicated" },
+      "problemMatcher": {
+        "owner": "arch",
+        "source": "architecture",
+        "fileLocation": ["relative", "${workspaceFolder}"],
+        "pattern": { "regexp": "^(.+?):(\\d+): (warning|error): (.*)$", "file": 1, "line": 2, "severity": 3, "message": 4 },
+        "background": { "activeOnStart": true, "beginsPattern": "^\\[arch\\] check started$", "endsPattern": "^\\[arch\\] check finished$" }
+      }
+    },
+    {
+      "label": "Architecture: open the window",
+      "type": "process",
+      "command": "python3",
+      "args": ["-I", "tools/arch/arch.py", "ui"],
+      "windows": { "command": "py" },
+      "problemMatcher": []
+    }
+  ]
+}

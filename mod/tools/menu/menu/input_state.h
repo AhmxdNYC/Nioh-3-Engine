@@ -1,6 +1,6 @@
 // ---- shared input state (input thread <-> Present thread) -------------------------------------------------------------
 enum : uint32_t { N_UP = 1, N_DOWN = 2, N_LEFT = 4, N_RIGHT = 8, N_OK = 16, N_BACK = 32, N_PAGEUP = 64, N_PAGEDOWN = 128, N_CLOSE = 256, N_HOME = 512,
-                  N_TAB_PREV = 1024, N_TAB_NEXT = 2048, N_X = 4096, N_SUB_PREV = 8192, N_SUB_NEXT = 16384 };  // LB/RB = main pack tabs; LT/RT (and [ / ]) = sub-tabs inside a pack
+                  N_TAB_PREV = 1024, N_TAB_NEXT = 2048, N_X = 4096, N_SUB_PREV = 8192, N_SUB_NEXT = 16384, N_HELP = 32768 };  // LB/RB = main pack tabs; LT/RT (and Z / C or [ / ]) = sub-tabs; Start = Help
 // pad raw bits: wButtons | stick directions | triggers
 constexpr uint32_t B_SU = 1u << 16, B_SD = 1u << 17, B_SL = 1u << 18, B_SR = 1u << 19, B_LT = 1u << 20,
                    B_RT = 1u << 21, B_STICKS = B_SU | B_SD | B_SL | B_SR;
@@ -18,14 +18,16 @@ struct NavKey {
 const NavKey kNavKeys[] = {{K_UP, VK_UP, 0xC8},       {K_DOWN, VK_DOWN, 0xD0},     {K_LEFT, VK_LEFT, 0xCB},
                            {K_RIGHT, VK_RIGHT, 0xCD}, {K_UP, 'W', 0x11},           {K_DOWN, 'S', 0x1F},
                            {K_LEFT, 'A', 0x1E},       {K_RIGHT, 'D', 0x20},        {K_ENTER, VK_RETURN, 0x1C},
-                           {K_NPENTER, VK_RETURN, 0x9C}, {K_ESC, VK_ESCAPE, 0x01}, {K_BACKSP, VK_BACK, 0x0E},
+                           {K_NPENTER, VK_RETURN, 0x9C}, {K_ENTER, VK_SPACE, 0x39}, {K_ENTER, 'F', 0x21},
+                           {K_ESC, VK_ESCAPE, 0x01},  {K_BACKSP, VK_BACK, 0x0E},
                            {K_PAGEUP, VK_PRIOR, 0xC9}, {K_PAGEDOWN, VK_NEXT, 0xD1},
-                           {K_SUB_PREV, VK_OEM_4, 0x1A}, {K_SUB_NEXT, VK_OEM_6, 0x1B},
+                           {K_SUB_PREV, 'Z', 0x2C},       {K_SUB_NEXT, 'C', 0x2E},
+                           {K_SUB_PREV, VK_OEM_4, 0x1A},  {K_SUB_NEXT, VK_OEM_6, 0x1B},
                            {K_TAB_PREV, 'Q', 0x10},   {K_TAB_NEXT, 'E', 0x12},     {K_HOME, VK_HOME, 0xC7}};
 
 // Mouse interaction state for the in-game mod menu (filled during Draw, consumed on next OnPresent).
 enum HitKind : uint8_t { kHitNone = 0, kHitPack, kHitPackPrev, kHitPackNext, kHitSub, kHitSubPrev, kHitSubNext, kHitFlatRow, kHitHostRow,
-                         kHitScroll, kHitButton, kHitKey, kHitGroupSw };  // kHitGroupSw = pill switch on a Mods section row
+                         kHitScroll, kHitButton, kHitKey, kHitGroupSw, kHitSearch, kHitFilter, kHitSort, kHitCatFilter, kHitCardExp };
 struct HitRect {
     float x, y, w, h;
     float valX, valMidX;
@@ -34,7 +36,7 @@ struct HitRect {
     bool stepper;   // flat < value > / slider or hosted adj
     bool selected;  // hosted row currently selected
 };
-HitRect g_hits[192] = {};
+HitRect g_hits[384] = {};
 int g_hitN = 0;
 float g_panelX = 0.f, g_panelY = 0.f, g_panelW = 0.f, g_panelH = 0.f;
 unsigned g_panelRenderW = 0, g_panelRenderH = 0;
@@ -81,6 +83,10 @@ void SyncFreeze();  // holds / releases the 58B stop request so it follows g_ope
 volatile LONG g_pressed = 0;          // N_* edges collected while open, consumed by OnPresent
 volatile LONG g_padPressed = 0;       // the controller part of g_pressed (Report box: pad -> key grid / Steam keyboard)
 volatile LONG g_rbOn = 0;             // mirror of rbox::g_on for the input feeds (defined before the box code)
+volatile LONG g_searchFocus = 0;      // 1 while inline search input has keyboard focus (SwallowMessage + KeyFeed)
+volatile LONG64 g_searchExitUntil = 0;  // GetTickCount64() deadline suppressing Esc/Enter/Down leak after exiting inline search
+volatile LONG g_extraKeyAct = 0;      // extra keyboard actions queued by SwallowMessage for Present thread
+enum : LONG { EK_EXPAND = 1, EK_SEARCH = 2, EK_HELP = 4, EK_RESET = 8, EK_SEARCH_EXIT = 16 };
 volatile LONG g_rbKeyMsg = 0;         // a key message reached SwallowMessage this session (keyboard text works)
 // #106087: key-down edges seen by the game's message hook (SwallowMessage), latched until the next KeyFeed. A tap shorter than the
 // gap between two keyboard reads (Ally: taps under ~100 ms) is up again at both reads and would be lost; KeyFeed counts a latched
@@ -199,7 +205,7 @@ bool InputTrusted(int dev, unsigned idx, bool own) {  // own polls read the hard
 const char* KeyBitName(uint32_t k) {  // first pressed menu key, for the modality log
     static const struct { uint32_t bit; const char* name; } kN[] = {{K_TOGGLE, "menu key"}, {K_ESC, "Esc"}, {K_UP, "Up"}, {K_DOWN, "Down"},
         {K_LEFT, "Left"}, {K_RIGHT, "Right"}, {K_ENTER, "Enter"}, {K_NPENTER, "Num Enter"}, {K_BACKSP, "Backspace"}, {K_PAGEUP, "PgUp"},
-        {K_PAGEDOWN, "PgDn"}, {K_TAB_PREV, "Q"}, {K_TAB_NEXT, "E"}, {K_SUB_PREV, "["}, {K_SUB_NEXT, "]"}, {K_HOME, "Home"}};
+        {K_PAGEDOWN, "PgDn"}, {K_TAB_PREV, "Q"}, {K_TAB_NEXT, "E"}, {K_SUB_PREV, "Z"}, {K_SUB_NEXT, "C"}, {K_HOME, "Home"}};
     for (const auto& n : kN)
         if (k & n.bit) return n.name;
     return "key";
@@ -257,6 +263,7 @@ uint32_t PadNav(uint32_t raw) {
     if (raw & B_LT) n |= N_SUB_PREV;
     if (raw & B_RT) n |= N_SUB_NEXT;
     if (raw & XINPUT_GAMEPAD_X) n |= N_X;
+    if (raw & XINPUT_GAMEPAD_START) n |= N_HELP;
     return n;
 }
 uint32_t KeyNav(uint32_t k) {

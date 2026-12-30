@@ -87,4 +87,66 @@ static N3MenuView LongView(int w, int h, float text) {
     v.toast = "Saved";
     return v;
 }
+
+// ---- v4 topbar card-deck sample matching the Nioh gold-card accordion mockup
+static const N3MenuTab kTopTabs[] = {
+    {1, S, 0, "Mods", "32"},
+    {2, 0, 0, "Overlays", "6"},
+    {3, 0, 0, "Combat & Gameplay", "8"},
+    {4, 0, 0, "Modes", "6"}
+};
+static const uint8_t kTopTabIcons[] = {N3MU_IC_CUBE, N3MU_IC_CUBE, N3MU_IC_SWORDS, N3MU_IC_GRID};
+static const N3MenuHint kTopHints[] = {
+    {"A", "Toggle"}, {"B", "Back"}, {"X", "Expand / Collapse"}, {"Y", "Reset"}, {"LB / RB", "Switch Tab"}, {"MENU", "Help"}
+};
+static const N3MenuRow kTopRows[] = {
+    {501, N3MU_ROW_GROUP, N3MU_F_CARD | N3MU_F_GROUP_SW | N3MU_F_GROUP_ON, 0, 0, 0, "Style Meter", 0, 0, "Adjusts style meter behavior."},
+    {502, N3MU_ROW_GROUP, N3MU_F_CARD | N3MU_F_GROUP_SW, 0, 0, 0, "Combat Flow", 0, 0, "Tweaks combat timing and flow."},
+    {503, N3MU_ROW_GROUP, N3MU_F_CARD | N3MU_F_GROUP_SW, 0, 0, 0, "Heavier Movement", 0, 0, "Adds more weight to movement."},
+    {504, N3MU_ROW_GROUP, N3MU_F_CARD | N3MU_F_SELECTED | N3MU_F_GROUP_SW | N3MU_F_GROUP_ON, 1, 0, 0, "Boss Rush", "(1.7.0)", 0, "Fight bosses in sequence."},
+    {505, N3MU_ROW_CHOICE, C, 0, 0, 0, "Sequence", "All Bosses", 0, 0},
+    {506, N3MU_ROW_SWITCH, C, 1, 0, 0, "Rest at Checkpoint", 0, 0, 0},
+    {507, N3MU_ROW_CHOICE, C, 0, 0, 0, "Boss Order", "Default", 0, 0},
+    {508, N3MU_ROW_CHOICE, C, 0, 0, 0, "Rewards", "Standard", 0, 0},
+    {509, N3MU_ROW_SLIDER, C, 0, 0.49f, 0.0f, "Health Scale", "1.00\xC3\x97", 0, 0},
+    {510, N3MU_ROW_SLIDER, C, 0, 0.49f, 0.0f, "Damage Scale", "1.00\xC3\x97", 0, 0},
+    {511, N3MU_ROW_GROUP, N3MU_F_CARD | N3MU_F_GROUP_SW | N3MU_F_GROUP_ON, 0, 0, 0, "Level Cap", 0, 0, "Remove or adjust the level cap."},
+    {512, N3MU_ROW_GROUP, N3MU_F_CARD | N3MU_F_GROUP_SW, 0, 0, 0, "Camera Customization", 0, 0, "Adjust field of view and camera offset."},
+    {513, N3MU_ROW_GROUP, N3MU_F_CARD | N3MU_F_GROUP_SW | N3MU_F_GROUP_ON, 0, 0, 0, "Clean HUD", 0, 0, "Hide cluttered HUD elements during combat."},
+    {514, N3MU_ROW_GROUP, N3MU_F_CARD | N3MU_F_GROUP_SW, 0, 0, 0, "Weather & Sky", 0, 0, "Override lighting, weather, and time of day."},
+    {515, N3MU_ROW_GROUP, N3MU_F_CARD | N3MU_F_GROUP_SW | N3MU_F_GROUP_ON, 0, 0, 0, "Enemy Aggression", 0, 0, "Tune enemy attack frequency and recovery."}
+};
+static const uint8_t kTopRowIcons[] = {
+    N3MU_IC_PEN, N3MU_IC_SWORDS, N3MU_IC_BOOT, N3MU_IC_ONI,
+    0, 0, 0, 0, 0, 0,
+    N3MU_IC_BARS, N3MU_IC_CAMERA, N3MU_IC_EYE, N3MU_IC_SPARK, N3MU_IC_SHIELD
+};
+static const N3MenuBar kTopBar = {
+    NULL, "Search mods...", -1, 0, 0, N3MU_BAR_SEARCH | N3MU_BAR_FILTERS,
+    "Fight bosses in sequence.", "6 / 32 active"
+};
+static N3MenuView TopbarMockView(int w, int h, float text) {
+    N3MenuView v;
+    memset(&v, 0, sizeof v);
+    v.size = sizeof v;
+    v.screen_w = w; v.screen_h = h;
+    v.w = (int)((float)h * 1.18f + 0.5f); v.h = h;
+    if (v.w > w) v.w = w;
+    v.x = (w - v.w) / 2;
+    v.scale = (float)h / 1080 * text;
+    v.mouse_x = v.mouse_y = -1;
+    v.title = "Mod Menu";
+    v.status = NULL;
+    v.page_title = "Mods";
+    v.tabs = kTopTabs; v.tab_count = COUNT(kTopTabs);
+    v.rows = kTopRows; v.row_count = COUNT(kTopRows);
+    v.help_title = "Boss Rush  (1.7.0)";
+    v.help_text = "Runs a custom sequence of boss fights with optional scaling and rewards.";
+    v.hints = kTopHints; v.hint_count = COUNT(kTopHints);
+    v.layout_flags = N3MU_LAY_TOPBAR;
+    v.bar = &kTopBar;
+    v.tab_icons = kTopTabIcons;
+    v.row_icons = kTopRowIcons;
+    return v;
+}
 #endif

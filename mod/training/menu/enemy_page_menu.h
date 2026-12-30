@@ -62,7 +62,7 @@ bool EnemyAdd(int item) {  // A on an enemy. true = asked for (the menu closes, 
     const int rc = TrPagesEnemySummon(item - kItEnemy, s);
     Log("Training menu: add enemy %s (char %u) as Boss %c -> %d", nm, (unsigned)e->chr, 'A' + s, rc);
     if (rc > 0) { g_msg[0] = 0; ToastF(cGreen, 4000, "Loading %s...", nm); return true; }
-    snprintf(g_msg, sizeof g_msg, "%s", rc == -1 ? "Adding regular enemies is OFF. Set AddRegularEnemies = 1 under [Dojo] in Nioh3Training.ini, then restart the game."
+    snprintf(g_msg, sizeof g_msg, "%s", rc == -1 ? "Adding regular enemies is OFF. Set AddRegularEnemies = 1 in Training settings, then restart the game."
         : rc == -2 ? "The game cannot load this one, so it cannot be added." : rc == -3 ? n3cat::DlcLockRowName()
         : rc == -4 ? "Not in online play or co-op: nothing is added there." : rc == -5 ? "Cannot tell if this is online play, so nothing is added." : "Busy (a summon or load is running) or too many bosses: try again in a moment.");
     ToastF(cYellow, 5000, "%s not added. %s", nm, g_msg);  // on screen too, not only in the hint line
@@ -84,11 +84,11 @@ bool EnemyRowText(int item, bool sel, const char* mk, char* buf, size_t n, uint3
     if (!IsEnemyItem(item)) return false;
     const EnemyUi& u = g_enUi;
     *color = sel ? cWhite : cGray;
-    if (item == kItEnemyOpen) { const char* why = SummonWhy(); snprintf(buf, n, why ? "%s Add an enemy   (%s)   A: open" : "%s Add an enemy   A: open", mk, why); if (why && !sel) *color = cDim; }
-    else if (item == kItEnemyShow) snprintf(buf, n, "%s List: %s (%d)   A / Left / Right", mk, trp::EnemyShowName(u.show), (int)u.order.size());
-    else if (item == kItEnemyLetter && !u.letter) snprintf(buf, n, "%s First letter: all   A / Left / Right", mk);
-    else if (item == kItEnemyLetter) snprintf(buf, n, "%s First letter: %c   A / Left / Right", mk, u.letter);
-    else if (item == kItEnemyPage) snprintf(buf, n, "%s Page: %d of %d   A / Left / Right", mk, u.page + 1, trp::EnemyPages((int)u.order.size()));
+    if (item == kItEnemyOpen) { const char* why = SummonWhy(); snprintf(buf, n, why ? "%s Add an enemy   (%s)   >" : "%s Add an enemy   >", mk, why); if (why && !sel) *color = cDim; }
+    else if (item == kItEnemyShow) snprintf(buf, n, "%s List: < %s (%d) >", mk, trp::EnemyShowName(u.show), (int)u.order.size());
+    else if (item == kItEnemyLetter && !u.letter) snprintf(buf, n, "%s First letter: < All >", mk);
+    else if (item == kItEnemyLetter) snprintf(buf, n, "%s First letter: < %c >", mk, u.letter);
+    else if (item == kItEnemyPage) snprintf(buf, n, "%s Page: < %d of %d >", mk, u.page + 1, trp::EnemyPages((int)u.order.size()));
     else {
         const trp::Enemy* e = EnemyOf(item); const bool on = TrPagesEnemyRegular() != 0;
         if (!e) { snprintf(buf, n, "%s -", mk); return true; }
@@ -107,8 +107,8 @@ const char* EnemyFooter(int item) {
     if (item == kItEnemyLetter) return "Shows only names that start with this letter.";
     if (item == kItEnemyPage) return "Turns the page of this list.";
     const trp::Enemy* e = EnemyOf(item);
-    if (e && !(e->flags & EN_F_BOSS) && !TrPagesEnemyRegular()) return "Adding regular enemies is OFF ([Dojo] AddRegularEnemies in Nioh3Training.ini). Right: favorite / Left: unfavorite.";
-    return "A: add it beside you; Active bosses then has its behavior, moves and Remove. Health grows with the mission. Right: favorite / Left: unfavorite.";
+    if (e && !(e->flags & EN_F_BOSS) && !TrPagesEnemyRegular()) return "Regular enemy summoning is disabled in Training settings. Right: favorite / Left: unfavorite.";
+    return "Summons this enemy beside you so you can control it under Active bosses. Right: favorite / Left: unfavorite.";
 }
 const char* EnemyGroup(int item) { return !IsEnemyItem(item) ? nullptr : IsEnemyRow(item) ? "Enemies" : "Filter"; }
 void EnemyNotes() { char t[160]; if (TrPagesEnemyNote(t, sizeof t)) ToastF(cYellow, 5000, "%s", t); }  // a result from the game thread

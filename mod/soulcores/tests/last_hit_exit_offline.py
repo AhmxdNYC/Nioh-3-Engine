@@ -318,8 +318,8 @@ int main(){
  g_exitAfterShotMs=-1;start(1,1000,true,false,0x80D5F);step(1.337,true);step(1.4,false);step(1.71,false);check(!g_ghostReq);g_exitAtLastHitMs=0;
  {bool lv=false;g_exitAfterShotMs=-1;check(SoulTune(19,1,&lv)==0&&g_exitAfterShotMs==0&&ini[L"SealExitAfterShotMs"]==L"0");
   check(SoulTune(19,1,&lv)==50);check(SoulTune(19,-1,&lv)==0);check(SoulTune(19,-1,&lv)==-1);
-  char tx[512];uint32_t co=0;g_exitAfterShotMs=700;SctRowText(kItSctBase+19,false,"",tx,sizeof tx,&co);check(strstr(tx,"After last projectile:")&&strstr(tx,"700 ms"));
-  check(strstr(SctFooter(kItSctBase+19),"SealExitAfterShotMs"));g_exitAfterShotMs=-1;ini.clear();}
+  char tx[512];uint32_t co=0;g_exitAfterShotMs=700;SctRowText(kItSctBase+19,false,"",tx,sizeof tx,&co);check(strstr(tx,"Exit After Final Shot:")&&strstr(tx,"700 ms"));
+  check(strstr(SctFooter(kItSctBase+19),"final hit")&&!strstr(SctFooter(kItSctBase+19),"[Spirit]"));g_exitAfterShotMs=-1;ini.clear();}
  // TASK #135613 exit rows: SealGhostExit / SealIdleMinMs / SealExitOnHelperMs are live atomics
  {bool lv=false;g_ghostOn=1;check(SoulTune(15,-1,&lv)==0&&lv&&g_ghostOn==0&&ini[L"SealGhostExit"]==L"0");check(SoulTune(15,1,&lv)==1&&g_ghostOn==1);
   g_sieMinMs=300;check(SoulTune(16,1,&lv)==350&&g_sieMinMs==350&&ini[L"SealIdleMinMs"]==L"350");g_sieMinMs=300;
@@ -334,9 +334,9 @@ int main(){
  g_exitAtLastHitMs=1000;check(SoulTune(9,1,&live)==1000);g_exitAtLastHitMs=-9999;check(SoulTune(9,1,&live)==50);
  std::vector<int> rows,adv;SctAddPage(false,[&](int i){rows.push_back(i);});SctAddPage(true,[&](int i){adv.push_back(i);});check(rows.size()==13&&rows[0]==kItSctBase+21&&rows.back()==kItSctAdv);  /* fast summon first, Advanced last */ rows.pop_back();rows.insert(rows.end(),adv.begin(),adv.end());std::sort(rows.begin(),rows.end());check(rows.size()==34&&rows.back()==kItSctBody);for(int i=0;i<33;++i)check(rows[i]==kItSctBase+i+(i>=10)+(i>=17));  /* every value once */  /* human #143831 row 34 yokai earlier */ check(SoulTune(34,0,&live)==0);check(SoulTune(34,1,&live)==1&&g_fastEarlyF==1&&ini[L"FastSummonSpawnEarlyF"]==L"1");g_fastEarlyF=0;check(SoulTune(34,-1,&live)==0);  /* human #143826 row 33 spawn left/right */ check(SoulTune(33,0,&live)==0);check(SoulTune(33,-1,&live)==-25&&g_fastSpawnSide==-25&&ini[L"FastSummonSpawnSideCm"]==L"-25");g_fastSpawnSide=0;  /* human #143782 row 32 Fast summon spawn distance */ check(SoulTune(32,0,&live)==0);check(SoulTune(32,1,&live)==25&&g_fastSpawnCm==25&&ini[L"FastSummonSpawnCm"]==L"25");g_fastSpawnCm=0;  /* human #143572 row 31 Fast summon your speed */ check(SoulTune(31,0,&live)==2);check(SoulTune(31,1,&live)==2.5&&g_fastPlayerMul==2.5f&&ini[L"FastSummonPlayerSpeed"]==L"2.5");g_fastPlayerMul=1.f;check(SoulTune(31,-1,&live)==1);g_fastPlayerMul=8.f;check(SoulTune(31,1,&live)==8);check(SoulTune(31,2,&live)==2&&g_fastPlayerMul==2.f);  // TASK #143133: +4 form size rows 26-29  // TASK #142639: +1 Fast summon pose hold row 25  // TASK #141682: +1 Move speed row (3d55fd27, human #141255)  // TASK #137323: +2 Fast summon startup / end pose rows  // TASK #136502: +1 Fast summon speed row  // TASK #136113: +1 after-last-projectile row; #136492: +1 Move sensitivity row
  char text[512];uint32_t color=0;g_exitAtLastHitMs=0;SctRowText(kItSctBase+9,true,">",text,sizeof text,&color);
- check(strstr(text,"Exit after last hit starts:")&&strstr(text,"0 ms"));printf("PREVIEW|%s\n",text);
+ check(strstr(text,"Exit Timing After Last Hit:")&&strstr(text,"0 ms"));printf("PREVIEW|%s\n",text);
  SctChange(kItSctBase+9,1);check(g_exitAtLastHitMs==50&&ini[L"SealExitAtLastHitMs"]==L"50");
- SctChange(kItSctBase+9,-1);check(g_exitAtLastHitMs==0);check(strstr(SctFooter(kItSctBase+9),"Unknown counts"));
+ SctChange(kItSctBase+9,-1);check(g_exitAtLastHitMs==0);check(strstr(SctFooter(kItSctBase+9),"Unknown hit counts"));
  g_exitAtLastHitMs=-9999;SctRowText(kItSctBase+9,false,"",text,sizeof text,&color);check(strstr(text,"Legacy close"));
  g_frz[0]=1;SctRowText(kItSctBase+7,false,"",text,sizeof text,&color);check(strstr(text,"ON"));
  // rows 10 (once the crouch cancel window) and 18 (exit at a learned % of the attack) are free: on no page, no value, nothing written
@@ -354,13 +354,13 @@ int main(){
  check(g_sealMul==0&&g_tailMul==0&&ini[L"SealSpeed"]==L"1.6"&&ini[L"SealTailSpeed"]==L"2.0");
  {// TASK #137000: soul core overlay row (default OFF since public 1.8.47, user 2026-11-26; A flips, Left OFF, Right ON, saved) and the S / T / TM tag
   ini.clear();g_scOverlay=-1;check(!ScOverlayOn());char tx[512];uint32_t co=0;
-  check(ScEqRowText(kItScOverlay,false,"",tx,sizeof tx,&co)&&strstr(tx,"Soul core overlay: OFF"));
+  check(ScEqRowText(kItScOverlay,false,"",tx,sizeof tx,&co)&&strstr(tx,"Soul Core Overlay: OFF"));
   check(ScEqChange(kItScOverlay,0)&&ScOverlayOn()&&ini[L"SoulCoreOverlay"]==L"1");
   ScEqRowText(kItScOverlay,false,"",tx,sizeof tx,&co);check(strstr(tx,"ON")!=nullptr);
   ScEqChange(kItScOverlay,-1);check(!ScOverlayOn()&&ini[L"SoulCoreOverlay"]==L"0");
   ScEqChange(kItScOverlay,1);check(ScOverlayOn()&&ini[L"SoulCoreOverlay"]==L"1");ScEqChange(kItScOverlay,-1);check(!ScOverlayOn());
   g_scOverlay=-1;check(!ScOverlayOn());ini[L"SoulCoreOverlay"]=L"1";g_scOverlay=-1;check(ScOverlayOn());
-  check(strstr(SctFooter(kItScOverlay),"SoulCoreOverlay")!=nullptr&&IsScEqItem(kItScOverlay));
+  check(strstr(SctFooter(kItScOverlay),"Yang slot")!=nullptr&&!strstr(SctFooter(kItScOverlay),"[Menu]")&&IsScEqItem(kItScOverlay));
   g_stubCall=SC_CALL_TRANSFORM;g_stubMoved=false;check(!strcmp(ScOverlayTag(0x5129B,true),"T"));
   g_stubMoved=true;check(!strcmp(ScOverlayTag(0x5129B,true),"TM"));check(!strcmp(ScOverlayTag(0x5129B,false),"S"));
   g_stubCall=SC_CALL_GAME;check(!strcmp(ScOverlayTag(0x5129B,true),"S"));g_stubCall=SC_CALL_FAST_SUMMON;check(!strcmp(ScOverlayTag(0x5129B,true),"FS"));check(!strcmp(ScOverlayTag(0x5129B,false),"FS"));

@@ -19,7 +19,7 @@ void VrrSet(const Row&, int v) {
     if (!Host().vrrOnlineState || *Host().vrrOnlineState != 1) *Host().vrrEnable = v ? 1u : 0u;  // online keeps it off
 }
 
-const char* HitStopMissing(const Row&, bool) { return Host().hitStopOn ? nullptr : "move slow-mo patch (P11) not installed: needs VRR - see the log"; }
+const char* HitStopMissing(const Row&, bool) { return Host().hitStopOn ? nullptr : "needs real-speed fix - see the log"; }
 Now HitStopNow(const Row&) { return {OnOff(*Host().hitStopOn != 0), *Host().hitStopOn != 0}; }
 void HitStopSet(const Row&, int v) { InterlockedExchange(reinterpret_cast<volatile LONG*>(Host().hitStopOn), v ? 1 : 0); }
 
@@ -53,18 +53,18 @@ const Row kRows[] = {
       "Only while 'Real speed below the frame cap' is on. Changes timing, not the picture. Applies now.",
       N3SEC_KIND_SWITCH, false, true, 0, 0, 0},
      "VRR", "HitStopFix", nullptr, HitStopMissing, HitStopNow, Flip, HitStopSet, ResetSwitch, SaveNow, HitStopSet},
-    {{3, "Latency", "Frames waiting ahead", "(max latency)", "How many finished frames may wait before they are shown (the game: 1). More can raise FPS when the graphics card is the limit, and adds up to one frame of delay each.",
-      "Same picture. Applies now (Linux/Proton: after a restart). FPS gain never measured.", N3SEC_KIND_NUMBER, true, true, 0, 3, 1},
+    {{3, "Latency", "Max queued frames (input lag vs FPS)", "(max latency)", "How many finished frames may queue before display (game default: 1). Higher values can smooth FPS when GPU-limited, at the cost of extra input lag.",
+      "Same visuals. Applies now (Linux/Proton: after a restart). No measured FPS gain.", N3SEC_KIND_NUMBER, true, true, 0, 3, 1},
      "Latency", "MaxFrameLatency", nullptr, nullptr, LatencyNow, LatencyStep, LatencySet, LatencyReset, LatencySave, LatencyFile},
-    {{4, "FrameWarp", "Frame Warp (Beta)", "(FrameWarp)", "Aims each generated picture at the newest camera position. The edges of the screen and of moving things can look wrong.",
-      "Only works with FSR frame generation. Off by default. Applies now.",
+    {{4, "FrameWarp", "Frame Warp (Beta)", "(FrameWarp)", "Re-projects generated frames using your latest camera movement to reduce input lag. Screen edges and fast-moving objects may show minor artifacts.",
+      "Experimental. Only works with FSR frame generation. Off by default. Applies now.",
       N3SEC_KIND_SWITCH, false, true, 0, 0, 0},
      "Latency", "FrameWarp", nullptr, nullptr, WarpNow, WarpNext, WarpSet, WarpSet, SaveNow, WarpSet},
-    {{5, "WorkerCap", "Fewer worker threads (handhelds)", "(WorkerCap)", "Limits how many worker threads the game starts: try 10, then 8. Meant for handhelds that share their power with the graphics part.",
-      "Same picture. Applies at the next launch. No gain measured.", N3SEC_KIND_NUMBER, true, true, 0, 31, 1},
+    {{5, "WorkerCap", "Limit CPU worker threads (handhelds)", "(WorkerCap)", "Caps how many worker threads the game starts (try 10, then 8) to leave more power for integrated graphics on handhelds.",
+      "Experimental. Same visuals. Applies at next launch. No measured FPS gain.", N3SEC_KIND_NUMBER, true, true, 0, 31, 1},
      "Patches", "WorkerCap", nullptr, nullptr, CapNow, CapStep, CapSet, CapReset, SaveNow, nullptr},
-    {{6, "P12", "Three more worker threads", "(P12)", "Keeps three more worker threads on processors with 12 threads or fewer.",
-      "Same picture. Applies at the next launch. Measured on two PCs: no gain.", N3SEC_KIND_SWITCH, false, true, 0, 0, 0},
+    {{6, "P12", "Add extra worker threads (<=12-thread CPUs)", "(P12)", "Keeps three additional worker threads active on processors with 12 threads or fewer.",
+      "Experimental. Same visuals. Applies at next launch. No measured FPS gain.", N3SEC_KIND_SWITCH, false, true, 0, 0, 0},
      "Patches", "P12", nullptr, nullptr, P12Now, Flip, P12Set, P12Set, SaveNow, nullptr},
 };
 }  // namespace

@@ -97,6 +97,8 @@ int main(int argc, char** argv) {
         if (bad || !g_ui->paint(&v, &p)) { printf("FAILED: bad pointers\n"); ok = 0; }
     }
     v = ModsView(2000, 1125, 1); ok &= Shot(dir, "mods-mock", &v);     // the size of the approved mock
+    v = TopbarMockView(1920, 1080, 1); ok &= Shot(dir, "topbar-mock", &v);
+    v = TopbarMockView(1280, 720, 1); ok &= Shot(dir, "topbar-720", &v);
     v = CamView(2000, 1125, 1); ok &= Shot(dir, "camera-mock", &v);
     v = ModsView(1920, 1080, 1); ok &= Shot(dir, "mods-1080", &v);
     v = CamView(1920, 1080, 1); ok &= Shot(dir, "camera-1080", &v);

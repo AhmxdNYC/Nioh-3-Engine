@@ -4,10 +4,11 @@
 #include "../../menu_navigation.h"
 #include "../../overlay/patchnotes_gen.h"
 #include "../../shared/n3manifest.h"  // manifest tabs
+#include "menu/page_data_calc.h"
 #include "menu/page_route_calc.h"  // the pages of the mods: their slots
 #include "menu/sections_calc.h"  // page sections: row id span (audit #1)
 
-constexpr int kCfgGroupMax = 32;  // max ini section pages under pConfig (from manifest ConfigGroups=)
+constexpr int kCfgGroupMax = pagedata::kCfgGroupMax;  // max ini section pages under pConfig (from manifest ConfigGroups=)
 enum MenuPage { pRoot, pSettings, pDisplay, pFrameGen, pGameplay, pSafe, pExtra,
                 pExperimental, pCpu, pGpu, pScheduling, pProton, pDiagnostics, pBoot, pAll,
                 pConfig, pOvController, pRetiredFrameMeter, pOvInput, pOvFps, pRetiredCamera, pAdvanced, pRetiredGpu, pRetiredGame, pOvHud, pOvLook,

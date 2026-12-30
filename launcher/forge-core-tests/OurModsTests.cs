@@ -288,12 +288,12 @@ namespace Shrine {
                 "5 Performance/* modules group into Nioh 3 Engine Fix mod pack");
             var menuSwitches = sidePack.Where(m => m.Name.StartsWith("Feature/Menu/")).ToList();
             var sideOnly = sidePack.Except(menuSwitches).ToList();
-            Check(() => menuSwitches.Count == 5 && menuSwitches.All(m => m.PackName == "Engine Fix Side Mods") && menuSwitches.Count(m => m.SubPackId == "subpack:qol") == 3
-                && menuSwitches.Count(m => m.SubPackId == "subpack:hud") == 2, "the menu's five switches are in the same pack");
+            Check(() => menuSwitches.Count == 5 && menuSwitches.All(m => m.PackName == "Engine Fix Side Mods") && menuSwitches.Count(m => m.SubPackId == "subpack:qol") == 1
+                && menuSwitches.Count(m => m.SubPackId == "subpack:hud") == 4, "the menu's five switches are in the same pack");
             Check(() => sideOnly.Count == 9 && sideOnly.All(m => m.PackName == "Engine Fix Side Mods")
                 && sideOnly.Count(m => m.SubPackId == "subpack:qol") == 2
-                && sideOnly.Count(m => m.SubPackId == "subpack:hud") == 1
-                && sideOnly.Count(m => m.SubPackId == "subpack:combat") == 3 && sideOnly.Count(m => m.SubPackId == "subpack:modes") == 3,
+                && sideOnly.Count(m => m.SubPackId == "subpack:hud") == 2
+                && sideOnly.Count(m => m.SubPackId == "subpack:combat") == 3 && sideOnly.Count(m => m.SubPackId == "subpack:modes") == 2,
                 "User-facing Mods/* modules group into Engine Fix Side Mods with nested QoL & Visuals, Overlays, Combat & Gameplay and Modes sub-packs");
             // 2.0.28 (rule 13): toggling Training moves no other mod in Nioh3Engine.ini
             var trMod = sidePack.First(m => m.ModuleKey == "Training");

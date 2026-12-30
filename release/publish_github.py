@@ -59,6 +59,7 @@ PLAYER_FILES = (
 IN_BOTH = ("Nioh3ModForge.exe", "Nioh3-Mod-Forge-Linux.tar.gz")
 FILES_NOTES = ("Single files for the automatic updater. **You don't need anything here.**\n\n"
                "Download Nioh 3 Engine / Mod Forge from the [latest release](https://github.com/{repo}/releases/latest).\n")
+MODS_TAG = "mods-latest"
 
 
 def check_repo(repo: str) -> str:
@@ -248,6 +249,7 @@ def main(argv=None) -> int:
                    "only the files they need (release/github-page/DOWNLOADS.md)")
     a.add_argument("--resume", action="store_true", help="reuse the existing unpublished draft; upload only assets whose digest "
                    "is missing or wrong, then publish")
+    a.add_argument("--skip-mod-packages", action="store_true", help="do not sync staged mods/ individual mod & pack zips to mods-latest")
     o = a.parse_args(argv)
     repo = check_repo(o.repo)
     if o.split_files and o.replace:
@@ -283,8 +285,64 @@ def main(argv=None) -> int:
         return check_digests(repo, o.tag, want, published=True)
     if o.split_files:
         with tempfile.TemporaryDirectory() as tmp:
-            return publish_split(o, repo, files, Path(tmp))
-    return publish_one(o, repo, o.tag, files, want, Path(o.notes))
+            rc = publish_split(o, repo, files, Path(tmp))
+    else:
+        rc = publish_one(o, repo, o.tag, files, want, Path(o.notes))
+    if rc == 0 and not o.skip_mod_packages:
+        mods_dir = Path(o.dir) / "mods"
+        if (mods_dir / SUMS).is_file():
+            rc = publish_mod_packages(o, repo, mods_dir)
+    return rc
+
+
+def publish_mod_packages(o, repo: str, mods_dir: Path) -> int:
+    """Diff-only sync of staged individual mod & pack ZIPs to rolling pre-release `mods-latest` (#226291).
+
+    Always published as a pre-release (never Latest) so old Mod Forge skips it and README.md's
+    permanent `releases/download/mods-latest/*.zip` links stay up to date automatically on every path.
+    """
+    sys.path.insert(0, str(ROOT / "release"))
+    import mod_packages  # noqa: E402
+    files = asset_list(mods_dir)
+    want = {f.name: "sha256:" + hashlib.sha256(f.read_bytes()).hexdigest() for f in files}
+    ver = o.tag.lstrip("vV")
+    title = f"Individual Mods & Packs (v{ver})"
+    if o.dry_run:
+        print(f"\nDRY RUN: sync {len(files)} individual mod & pack assets to rolling pre-release {MODS_TAG} on {repo} "
+              f"(diff-only upload, prerelease=true, make_latest=false)")
+        return 0
+    rel = find_release(repo, MODS_TAG)
+    with tempfile.TemporaryDirectory() as tmp:
+        notes_file = Path(tmp) / "mods-notes.md"
+        notes_file.write_text(mod_packages.release_notes_markdown(ver), encoding="utf-8")
+        if not rel:
+            subprocess.run(
+                ["gh", "release", "create", MODS_TAG, "-R", repo, "--target", o.target,
+                 "--title", title, "--notes-file", str(notes_file), "--prerelease"],
+                check=True,
+            )
+            rel = find_release(repo, MODS_TAG, tries=10)
+            if not rel:
+                raise SystemExit(f"rolling release {MODS_TAG} not found after create")
+        have = remote_digests(repo, rel["id"])
+        todo = [f for f in files if have.get(f.name) != want[f.name]]
+        stale = sorted(n for n in have if n not in want)
+        print(f"{MODS_TAG} (id {rel['id']}): {len(files) - len(todo)} assets already up to date, "
+              f"uploading {len(todo)}, removing {len(stale)} stale")
+        if todo:
+            failed = upload_all(todo, gh_upload(MODS_TAG, repo), o.upload_jobs, o.upload_retries)
+            if failed:
+                print(f"FAILED {MODS_TAG} uploads after retries: {failed}")
+                return 1
+        for name in stale:
+            subprocess.run(["gh", "release", "delete-asset", MODS_TAG, name, "-R", repo, "--yes"], check=True)
+        subprocess.run(
+            ["gh", "api", "-X", "PATCH", f"repos/{repo}/releases/{rel['id']}",
+             "-f", f"name={title}", "-f", f"body={notes_file.read_text(encoding='utf-8')}",
+             "-F", "draft=false", "-F", "prerelease=true", "-f", "make_latest=false"],
+            check=True, capture_output=True,
+        )
+    return check_digests(repo, MODS_TAG, want, published=True)
 
 
 def publish_split(o, repo: str, files: list, work: Path) -> int:

@@ -172,8 +172,8 @@ static int FmSettingSet(int what, int value, int persist) {
 #include "../frame_meter/fm_pages.h"
 #include "../shared/abi/hudparts_abi.h"
 static const N3HudField k_hud[] = {  // the menu's HUD layout; the same keys and limits as in fm_settings_calc.h
-    {"Size", "FrameMeterScale", N3HUD_PERCENT, 50, 150, 100, 0}, {"Left-right", "FrameMeterX", N3HUD_AUTO, -1, 100, -1, 0}, {"Up-down", "FrameMeterY", N3HUD_AUTO, -1, 90, -1, 0},
-    {"Player frame meter", "PlayerFrameMeter", N3HUD_ONOFF, 0, 1, 0, 0}, {"Colour key", "FrameMeterLegend", N3HUD_ONOFF, 0, 1, 1, 0}, {"Readout line", "FrameMeterReadout", N3HUD_ONOFF, 0, 1, 1, 0}};
+    {"Meter Scale", "FrameMeterScale", N3HUD_PERCENT, 50, 150, 100, 0}, {"Horizontal Position", "FrameMeterX", N3HUD_AUTO, -1, 100, -1, 0}, {"Vertical Position", "FrameMeterY", N3HUD_AUTO, -1, 90, -1, 0},
+    {"Player Frame Meter", "PlayerFrameMeter", N3HUD_ONOFF, 0, 1, 0, 0}, {"Color Legend", "FrameMeterLegend", N3HUD_ONOFF, 0, 1, 1, 0}, {"Numeric Frame Readout", "FrameMeterReadout", N3HUD_ONOFF, 0, 1, 1, 0}};
 #include "../shared/start_line.h"
 #include "../shared/n3abort.h"
 static int FmPageGet(int id) { return FmSettingGet(id); }

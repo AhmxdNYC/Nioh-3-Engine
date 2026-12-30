@@ -121,7 +121,17 @@ static __attribute__((noinline)) float CbJudge(uint64_t vic, uint64_t hit, float
     { uint64_t st = 0; if (h.player && Rd64(h.player + 0x3A0, &st) && st && st + 0x38 == h.hp) h.flags |= N3CB_HIT_VIC_PLAYER; }
     h.attacker = CbAttacker(hit); if (h.player && h.attacker == h.player) h.flags |= N3CB_HIT_ATK_PLAYER;
     CbRunHp(N3CB_JUDGE, &h);
-    return h.dmg == h.raw ? raw : h.dmg > 0 ? (float)h.dmg : 0.0f;  // untouched: the game's own value, to the bit
+    const float out = h.dmg == h.raw ? raw : h.dmg > 0 ? (float)h.dmg : 0.0f;  // untouched: the game's own value, to the bit
+    if (h.dmg != h.raw && hit) {
+        // Sync clamped damage back into the hit record fields stored before N3CB_JUDGE (+0x218, +0x254)
+        // so downstream lethal-reaction checks (cond 0x0033 -> 0x6995C8) never read the unclamped raw hit
+        // and force an INFHP-protected player into the 8.1s corpse-collapse (0x2764 -> 0x05C3).
+        __try {
+            if (*(volatile float*)(uintptr_t)(hit + 0x218u) == raw) *(volatile float*)(uintptr_t)(hit + 0x218u) = out;
+            if (*(volatile float*)(uintptr_t)(hit + 0x254u) == raw) *(volatile float*)(uintptr_t)(hit + 0x254u) = out;
+        } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    }
+    return out;
 }
 static int CbJudgeInstall(const char* why) {
     if (g_cb_judge_state) return g_cb_judge_state == 1;

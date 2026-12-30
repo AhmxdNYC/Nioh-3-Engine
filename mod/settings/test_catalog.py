@@ -249,6 +249,15 @@ REMATCH_CHANGED = [
      'three Picture Scroll arenas stand on a map of DLC 1 and need it (common/dlc_own.h); every other row asks as before'),
     ('rm_commands.cpp', 'sscanf_s(line, "%31s %63s", cmd, (unsigned)sizeof(cmd), arg, (unsigned)sizeof(arg));', ['sscanf(line, "%31s %63s", cmd, arg);'],
      'the runtime this is built with does not take the sizes of sscanf_s, a pipe command crashed the game (040467f7a); the widths still hold both back'),
+    ('rematch.cpp', ['const Nioh3CoreApi* c = N3ToolCore();', 'if (!NIOH3_CORE_HAS_V4(c) || !c->ctx_set) return;'],
+     ['const auto* gs = (const N3GameStateApi*)N3SvcGet(N3ToolCore(), N3_GAMESTATE_SVC, 3);',
+      'if (!gs || !N3_SVC_HAS(gs, N3GameStateApi, match_held_set) || !gs->match_held_set) return;'],
+     'a206a9546: "a match is held" goes through the Game State tool, no longer through a key in Core'),
+    ('rematch.cpp', 'c->ctx_set(N3CTX_MATCH_HELD, now ? (int64_t)t : 0);', ['gs->match_held_set(now ? 1 : 0);'], 'the same; the tool puts the time on it'),
+    ('rm_attempt.cpp', ['const Nioh3CoreApi* c = N3ToolCore();', 'if (c && c->ctx_get && N3SessStampLive(c->ctx_get(N3CTX_FIGHT_HELD, 0), GetTickCount64(), N3SESS_FRESH_MS)) return true;'],
+     ['const auto* gs = (const N3GameStateApi*)N3SvcGet(N3ToolCore(), N3_GAMESTATE_SVC, 3);',
+      'if (gs && N3_SVC_HAS(gs, N3GameStateApi, fight_held_on) && gs->fight_held_on && gs->fight_held_on()) return true;'],
+     'a206a9546: the same for "a fight is held"'),
 ]  # (file, line or run of lines in REMATCH_PIN, or (its first, its last line), its lines now, why)
 
 # Boss Match became One boss, a part of Boss Rush: the files are one folder deeper, the module's name in calls is Boss Rush's, and what the player

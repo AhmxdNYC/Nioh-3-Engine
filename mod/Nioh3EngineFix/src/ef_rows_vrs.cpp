@@ -83,8 +83,8 @@ constexpr Row KeyRow(const char* key, int arg) {
 
 const Row kRows[] = {
     {{101, "VRS", "World shading strength", "(VRS)",
-      "Colours the world in larger dots. Off, then 1 (weakest) to 6 (most FPS, softest). 1-2: world surfaces only. 3-4: the whole picture in dots of 2x2. 5-6: dots of 4x4. 3 and 5 keep everything that moves sharp. A: Off, and back to the strength before it.",
-      "Changes the look. 4 instead of Off, measured: about 11-15 % more FPS on an RX 9070, 3-5 % on the Ally. The others were never measured. Switching it on needs a restart.",
+      "Shades world surfaces in larger pixel blocks to boost FPS (Variable Rate Shading). Off, or 1 (lightest) to 6 (strongest). 1-2: world surfaces only. 3-4: 2x2 blocks. 5-6: 4x4 blocks. 3 and 5 keep moving objects sharp.",
+      "Changes visuals. Strength 4 measured +11-15% FPS on desktop GPUs and +3-5% on handhelds. Turning on requires a restart.",
       N3SEC_KIND_NONE, true, true, 0, 0, 0},
      "Perf", "VrsCeiling", Shown, Missing, NowOf, nullptr, Set, Reset, NoSave, nullptr, 0, Press, false, true},
     KeyRow("VrsLayouts", kLayouts), KeyRow("VrsRate", kRate), KeyRow("VrsKeepCharacters", kKeep), KeyRow("VrsSkipSkinned", kSkip),

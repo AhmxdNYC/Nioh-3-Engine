@@ -22,17 +22,19 @@ struct Row {
     std::string label, value, warn, note;
     std::string tag;    // short technical name / version: shown in the help title while the row is selected
     uint32_t name = 0, mark = 0;  // hashes of its own name and value (rowmark_calc.h): what a click on it means
+    uint8_t icon = 0;   // v4 topbar row/card icon (N3MU_IC_*)
     bool operator==(const Row& o) const {
         return id == o.id && kind == o.kind && flags == o.flags && on == o.on && frac == o.frac && origin == o.origin && step == o.step &&
-               label == o.label && value == o.value && warn == o.warn && note == o.note && tag == o.tag;
+               icon == o.icon && label == o.label && value == o.value && warn == o.warn && note == o.note && tag == o.tag;
     }
 };
 struct Tab {
     int id = 0;
     uint32_t flags = 0;
     int gap = 0;
+    uint8_t icon = 0;   // v4 topbar tab icon (N3MU_IC_*)
     std::string label, badge;
-    bool operator==(const Tab& o) const { return id == o.id && flags == o.flags && gap == o.gap && label == o.label && badge == o.badge; }
+    bool operator==(const Tab& o) const { return id == o.id && flags == o.flags && gap == o.gap && icon == o.icon && label == o.label && badge == o.badge; }
 };
 struct Hint {
     std::string keys, text;
@@ -60,12 +62,18 @@ struct View {
     std::vector<Row> buttons;
     std::vector<Key> keys;
     int keyCols = 0;
+    uint32_t layoutFlags = 0, barFlags = 0;
+    int searchCaret = -1, filter = 0, sortMode = 0;
+    std::string search, placeholder, helpSub, activeText, tabPrevHint, tabNextHint, subPrevHint, subNextHint;
     bool operator==(const View& o) const {
         return page == o.page && screenW == o.screenW && screenH == o.screenH && x == o.x && y == o.y && w == o.w && h == o.h &&
                scroll == o.scroll && keys == o.keys && keyCols == o.keyCols && scale == o.scale && mouseX == o.mouseX && mouseY == o.mouseY && title == o.title && status == o.status &&
                pageTitle == o.pageTitle && pageNote == o.pageNote && helpTitle == o.helpTitle && helpText == o.helpText && toast == o.toast &&
                tabs == o.tabs && rows == o.rows && hints == o.hints && dialog == o.dialog && dlgHasInput == o.dlgHasInput &&
-               dlgTitle == o.dlgTitle && dlgText == o.dlgText && dlgInput == o.dlgInput && dlgCaret == o.dlgCaret && buttons == o.buttons;
+               dlgTitle == o.dlgTitle && dlgText == o.dlgText && dlgInput == o.dlgInput && dlgCaret == o.dlgCaret && buttons == o.buttons &&
+               layoutFlags == o.layoutFlags && barFlags == o.barFlags && searchCaret == o.searchCaret && filter == o.filter && sortMode == o.sortMode &&
+               search == o.search && placeholder == o.placeholder && helpSub == o.helpSub && activeText == o.activeText && tabPrevHint == o.tabPrevHint && tabNextHint == o.tabNextHint &&
+               subPrevHint == o.subPrevHint && subNextHint == o.subNextHint;
     }
 };
 
@@ -215,9 +223,27 @@ inline Row FromText(const In& in) {
     return r;
 }
 
+// Strips redundant inline button prompt suffixes ("A / Left / Right", "B / Esc / Backspace", trailing "  A: open") from hosted rows.
+inline bool StripPromptTail(std::string& s, bool* adj = nullptr) {
+    static const struct { const char* t; bool a; } k[] = {
+        {"A / Left / Right", true}, {"Left / Right", true}, {"B / Esc / Backspace", false}, {"A / Enter opens", false}};
+    bool cut = false;
+    for (const auto& e : k) {
+        const size_t n = std::strlen(e.t);
+        if (s.size() >= n && s.compare(s.size() - n, n, e.t) == 0 && (s.size() == n || s[s.size() - n - 1] == ' ')) {
+            s = Trim(s.substr(0, s.size() - n));
+            if (e.a && adj) *adj = true;
+            cut = true;
+        }
+    }
+    return cut;
+}
 // A value on another mod's page: r.value as the mod wrote it, r.step = it said left / right works. Sets the kind, value and note.
 inline void HostValue(Row& r) {
     std::string& v = r.value;
+    StripPromptTail(r.note, &r.step);
+    StripPromptTail(v, &r.step);
+    if (r.note == "A: open") r.note.clear();
     if (v.size() >= 4 && StartsWith(v, "< ") && v.compare(v.size() - 2, 2, " >") == 0) {
         v = Trim(v.substr(2, v.size() - 4));
         r.step = true;
@@ -297,7 +323,8 @@ inline float ScrollFix(const std::vector<Row>& rows, const N3MenuHit* hits, int 
 
 // ---- button names for the hints (style: 0 Xbox, 1 PlayStation, 2 Nintendo) ------------------------------------------------------
 inline const char* PadName(const char* xbox, int style) {
-    static const char* const k[][3] = {{"A", "Cross", "B"}, {"B", "Circle", "A"}, {"X", "Square", "Y"}, {"RB", "R1", "R"}, {"Y", "Triangle", "X"},
+    static const char* const k[][3] = {{"A", "Cross", "B"}, {"B", "Circle", "A"}, {"X", "Square", "Y"}, {"LB", "L1", "L"}, {"RB", "R1", "R"},
+        {"LT", "L2", "ZL"}, {"RT", "R2", "ZR"}, {"Y", "Triangle", "X"},
         {"LB / RB", "L1 / R1", "L / R"}, {"LT / RT", "L2 / R2", "ZL / ZR"}, {"View", "Create", "Minus"}};
     if (style >= 1 && style <= 2)
         for (const auto& e : k)

@@ -15,7 +15,8 @@ updater as its news (at most 240 characters). So the download part has no list. 
 
 **Windows:** `Nioh3-Setup.exe`<br>
 **Linux, Steam Deck, ROG Ally:** `Nioh3-Setup-Linux.pyz`<br>
-**Installer doesn't work:** the manual-setup zip, unpacked next to `Nioh3.exe`
+**Installer doesn't work:** the manual-setup zip, unpacked next to `Nioh3.exe`<br>
+**Single mod or pack only:** [Individual Mods & Packs](https://github.com/AhmxdNYC/Nioh-3-Engine/releases/tag/mods-latest)
 
 Close the game, run the file, start the game, press **F10**. Already installed? Use Check for updates in Mod Forge.
 

@@ -28,6 +28,7 @@ A failure anywhere stops everything after it; nothing is published unless every 
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -92,6 +93,16 @@ def fetch_prev(tag: str, dest: Path) -> None:
         subprocess.run(["gh", "release", "download", t, "-R", PUBLIC, "-D", str(dest), "--skip-existing"], check=True)
         sums.update(package.read_sums((dest / "SHA256SUMS.txt").read_text(encoding="utf-8")))
     (dest / "SHA256SUMS.txt").write_text("".join(f"{h}  {n}\n" for n, h in sorted(sums.items())), encoding="utf-8", newline="\n")
+    # Best-effort: fetch rolling individual mod & pack zips (mods-latest) so fast-path package.py reuses unchanged zips!
+    if release_digests("mods-latest") is not None:
+        mods_dest = dest / "mods"
+        mods_dest.mkdir(parents=True, exist_ok=True)
+        (mods_dest / "SHA256SUMS.txt").unlink(missing_ok=True)
+        (mods_dest / "mods-manifest.json").unlink(missing_ok=True)
+        got = subprocess.run(["gh", "release", "download", "mods-latest", "-R", PUBLIC, "-D", str(mods_dest), "--skip-existing"])
+        if got.returncode:  # half a download must not pass as the last release: every zip is built anew then
+            print(f"mods-latest could not be downloaded (gh exit {got.returncode}): every mod and pack zip is built anew")
+            shutil.rmtree(mods_dest)
 
 
 def publish_step(o, out: Path) -> None:

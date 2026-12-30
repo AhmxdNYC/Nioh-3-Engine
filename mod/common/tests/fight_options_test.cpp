@@ -40,7 +40,7 @@ int main() {
     g_v[N3_BR_LOOT] = 1; CHECK(In(Rows(rush), I + N3_BR_FINAL_BLOW_MS) && !In(Rows(rush), I + N3_BR_COMBO_MS));
     g_v[N3_BR_NO_GRAPPLE] = 1; CHECK(!In(Rows(rush), I + N3_BR_FINAL_BLOW_MS) && In(Rows(rush), I + N3_BR_COMBO_MS));
     CHECK(Text(rush, N3_BR_FINAL_BLOW, &dim) == "> Require final blow: ON   (No grapple is on)" && dim);
-    CHECK(Text(rush, N3_BR_COMBO_MS, &dim) == "> He dies after: < 1.0 s >" && !dim);
+    CHECK(Text(rush, N3_BR_COMBO_MS, &dim) == "> No-Grapple Finish Delay: < 1.0 s >" && !dim);
     defaults(); g_v[N3_BR_FINAL_BLOW] = 0; CHECK(Text(rush, N3_BR_DEATH_ANIM, &dim) == "> Boss death animation: OFF   (final blow is off)" && dim);
     defaults(); g_ready |= N3_BR_BIT(N3_BR_INSTANT_RESET); CHECK(In(Rows(rush), I + N3_BR_INSTANT_RESET)); g_ready &= ~N3_BR_BIT(N3_BR_INSTANT_RESET);
     { fightopt::Set s = rush; s.gear = -1; CHECK(!In(Rows(s), fightopt::kItGear)); }

@@ -57,6 +57,28 @@ void SopChange(int dir) {
     else if (v < 0) snprintf(g_msg, sizeof g_msg, "Stone of Penance OFF for the %s Stone: the mod leaves the +value alone (pick it at a shrine as usual). Saved.", SopStoneName(o[1]));
     else snprintf(g_msg, sizeof g_msg, "%s Stone kept at +%d (now +%d). Penitence restarts at 0, as when you apply the Stone at a shrine. Enemies already on the map keep their HP until they respawn (rest at a shrine). Saved.", SopStoneName(o[1]), v, o[2]);
 }
+// Player Training Tools row: 'Unlock all Martial Arts & Ninjutsu' (Nioh3Training_UnlockAllSkills)
+constexpr int kItUnlockSkills = 0xF4208;
+int UnlockSkillsStatus(int* outNew, int* outHave) {
+    using F = int (*)(int*, int*);
+    const auto f = (F)TrainingExport("Nioh3Training_UnlockAllSkills");
+    return f ? f(outNew, outHave) : -2;
+}
+void UnlockSkillsAct() {
+    using F = int (*)(int*, int*);
+    const auto f = (F)TrainingExport("Nioh3Training_UnlockAllSkills");
+    if (!f) { snprintf(g_msg, sizeof g_msg, "Needs a Nioh3Training.dll with Unlock all Martial Arts & Ninjutsu."); return; }
+    if (g_confirm != kItUnlockSkills) {
+        g_confirm = kItUnlockSkills;
+        snprintf(g_msg, sizeof g_msg, "Unlock every Martial Art & Ninjutsu on this character (0 Skill Points spent, saved with your save)? A confirm / B back.");
+        return;
+    }
+    g_confirm = -9;
+    f(nullptr, nullptr);
+    Log("Training menu: queued Unlock all Martial Arts & Ninjutsu");
+    snprintf(g_msg, sizeof g_msg, "Unlocking all Martial Arts & Ninjutsu...");
+    ToastF(cGreen, 4000, "Unlocking all Martial Arts & Ninjutsu...");
+}
 // 2.0.28: the Carnage floor / Commander start rows (human 2026-12-18) are their own mod now: Carnage Select (mod/carnage).
 // ---- B move groups / page ids (moved from bossrush/one/rematch.cpp) ----
 // user #14291: Boss moves = drill rows + one row per move group (move_cats.h); A opens that group's page uMoveCat (its move rows, same

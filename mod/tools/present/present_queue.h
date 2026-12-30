@@ -207,8 +207,19 @@ static HRESULT STDMETHODCALLTYPE HkQueueWait(ID3D12CommandQueue* q, ID3D12Fence*
     t->wait = q;
     t->wait_epoch = g_epoch;
     if (t->in_proxy && !t->proxy_waited) {
-        t->proxy_waited = 1;
-        NoteProxyQueue(q);
+        // Only adopt a DIRECT queue that is the game's own rendering queue (or any DIRECT queue if no game submit
+        // has been observed yet). Under Intel XeSS-FG on startup / loading screens, libxess_fg calls Wait() on its
+        // own present queue (to wait for the game's queue) or on a non-DIRECT queue; drawing onto that foreign queue
+        // in BeforeProxyPresent runs before the Wait() fence and races with the game's render pass, causing flicker.
+        const LONG e = g_epoch, any_e = InterlockedCompareExchange(&g_anyEpoch, 0, 0);
+        ID3D12CommandQueue* const own = OwnQueue();
+        ID3D12CommandQueue* const any = any_e == e ? g_anyQ : NULL;
+        const int32_t have_game = (own != NULL) || (any != NULL);
+        const int32_t is_game_q = (q == own) || (q == any);
+        if (QueueIsDirect(q) && (!have_game || is_game_q)) {
+            t->proxy_waited = 1;
+            NoteProxyQueue(q);
+        }
     }
     return g_origWait(q, f, v);
 }

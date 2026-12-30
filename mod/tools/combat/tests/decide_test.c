@@ -155,6 +155,13 @@ int main(void) {
             // no own end frame (only the disabled record): stock
             first = 2; cnt = 1; memcpy(act + 0x58, &first, 2); memcpy(act + 0x5A, &cnt, 2);
             assert(((SiteFn)fbit)((uint64_t)state, (uint64_t)r2) == 77);
+            {   // his bullets: the last own event that makes one, also through an event it calls; an unmade one (kind FF) and a shared event (from the count on) are none
+                static uint8_t e[4][0xD0], rw[0x150]; const uint8_t* const ev[4] = {e[0], e[1], e[2], e[3]}; memset(rw, 0xFF, sizeof rw); memset(e, 0, sizeof e);
+                for (int i = 0; i < 4; ++i) { e[i][0x1B] = 0xFF; memset(e[i] + 0x68, 0xFF, 2); }
+                e[1][0x1B] = 2; e[1][0x1C] = 7; e[2][0x68] = 1; e[2][0x69] = 0;
+                const uint16_t w1[8] = {1, 40, 0, 2, 158, 0, 0, 300}; memcpy(rw + 0x40, w1, 16);
+                assert(MvShotLast(rw, ev, 4) == 158 && MvShotLast(rw, ev, 2) == 40 && MvShotLast(rw, ev, 1) == -1); e[2][0x68] = 2; assert(MvShotLast(rw, ev, 4) == 40);   // one that calls itself ends
+            }
             {   // second tier: no own record end -> the own last timed damaging hitbox end (action +0x40/+0x48/+0x4A), NOT scaled
                 static uint8_t hb[5][192];
                 const uint8_t* hp[6] = {hb[4]};                             // [0] = another row's hitbox before 'first' (end 400)

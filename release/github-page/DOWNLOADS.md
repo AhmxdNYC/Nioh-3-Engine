@@ -29,6 +29,7 @@ Two releases for each version:
 - `vX.Y.Z`, Latest, for players: `Nioh3-Setup.exe`, `Nioh3-Setup-Linux.pyz`, the full-install zip, `Nioh3ModForge.exe`, `SHA256SUMS.txt`.
   GitHub shows them as "Windows: ...", "Linux, Steam Deck, ROG Ally: ...", "Manual install: ...", "Only for Mod Forge's own update: ...".
 - `files-vX.Y.Z`, a pre-release, for the updaters: all single files and their own `SHA256SUMS.txt`.
+- `mods-latest`, a rolling pre-release for players who want **individual mods or packs** (`Nioh3-Pack-*.zip`, `Nioh3-Mod-*.zip`): built automatically by both the fast path (`tools/fastrel/package.py`) and the full path (`release/full_install_zip.py` / `release/mod_packages.py`), and synced diff-only by `release/publish_github.py` (unchanged zips keep identical SHA-256 and are neither rebuilt nor re-uploaded). Because it is a pre-release, Mod Forge skips it and the `Latest` release page stays uncluttered, while `README.md`'s direct links (`releases/download/mods-latest/...`) always serve the newest version.
 
 For 2.0.30 the zip and `Nioh3ModForge.exe` have to be on Latest: every Mod Forge since 1.9.25 looks for them there by name. From the
 version after it on, the zip has another name, see below.

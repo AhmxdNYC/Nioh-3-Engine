@@ -79,7 +79,7 @@ static const IniDefKey kIniDefaults[] = {
     {L"Summon", L"PlayerCantDie", L"0", kIniDefH1, 2},
     {L"Summon", L"BossInstantReset", L"0", kIniDefH2, 1},
     {L"Summon", L"BossResetNotice", L"0", kIniDefH3, 1},
-    {L"Summon", L"SummonStartsIdle", L"1", kIniDefH4, 1},
+    {L"Summon", L"SummonStartsIdle", L"0", kIniDefH4, 1},
     {L"Summon", L"BossInfiniteHealth", L"1", kIniDefH5, 1},
     {L"Summon", L"TokoyamiLog", L"1", kIniDefH6, 2},
     {L"Debug", L"RepeatProbe", L"0", kIniDefH7, 2},

@@ -19,10 +19,10 @@ struct Text {
     const char *label, *tech, *what, *effect;
 };
 inline const Text kSwitches[] = {
-    {"TR", "Steady timer resolution", "(TR)", "Holds the 1 ms Windows timer for the session instead of the pad-reader threads switching it ~250x/s.",
-     "Picture unchanged. Applies now. Windows only (no effect on Proton). Steadier Sleep timing; the log shows the call rate."},
-    {"RTP", "Render threads first", "(RTP)", "Draw prep, D3D12 submit and Present threads get a higher Windows priority than the logic workers.",
-     "Picture unchanged. Applies now. For CPUs that are fully busy (6 cores and less); the logic ticks on the CPU time left."},
+    {"TR", "Steady 1 ms system timer", "(TR)", "Keeps the Windows 1 ms sleep timer steady instead of letting controller threads toggle it constantly.",
+     "Experimental, Windows only (no effect on Proton). Same visuals, applies now. No measured FPS gain."},
+    {"RTP", "Prioritize rendering threads", "(RTP)", "Gives graphics and display threads higher CPU priority than background game logic workers.",
+     "Experimental. Same visuals, applies now. Intended for fully loaded CPUs (6 cores or fewer); no measured FPS gain."},
 };
 inline const Text* Find(const char* section, const char* key) {
     if (std::strcmp(section, "Patches")) return nullptr;
@@ -66,7 +66,6 @@ inline void Fill(const Text& t, uint32_t key, const State& s, const char* saved,
     o->key = key;
     o->flags = N3SEC_ROW_RESET;
     std::snprintf(o->label, sizeof o->label, "%s", t.label);
-    std::snprintf(o->tech, sizeof o->tech, "%s", t.tech);
     Value(s, saved, launch, o->value, sizeof o->value, o->value_color);
     std::snprintf(o->what, sizeof o->what, "%s", t.what);
     std::snprintf(o->effect, sizeof o->effect, "%s", t.effect);

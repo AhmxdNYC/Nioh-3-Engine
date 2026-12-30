@@ -66,6 +66,6 @@ bool RhythmRowText(int item, bool sel, const char* mk, char* buf, size_t n, uint
     return true;
 }
 const char* RhythmHelp(int item) {
-    if (item == kItRhythm) return N3_RHYTHM_BETA "The practice boss fights with Boss Rush's rhythm, openings, cancels, damage and speed. Only while he fights back: it waits while a boss stands still or repeats a move.";
-    return item == kItRhythmDiff ? "Default = the game's own fight. Veteran, Demon, Nightmare: the same boss as in Boss Rush's One boss, each one faster, harder hitting and with more cancels." : nullptr;
+    if (item == kItRhythm) return N3_RHYTHM_BETA "Applies Boss Rush speed shifts, openings, cancels, and damage while a practice boss fights normally (pauses while idle or repeating moves).";
+    return item == kItRhythmDiff ? "Default uses base-game combat. Veteran, Demon, and Nightmare match Single Boss Rematch scaling for speed, damage, and cancels." : nullptr;
 }

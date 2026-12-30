@@ -140,7 +140,7 @@ int main(int argc, char** argv) {
     auto& host = const_cast<efrows::RowHost&>(efrows::Host());
     gpuopt::g_rewriteStub[0] = false;
     gpuopt::g_stateStub = gpuopt::State::Waiting;
-    CHECK(p.Show("R2a") == "Lighter GPU waits, A (Linux/Proton)||off|7A848A|RD|0" && p.Help("R2a") == "waiting for the renderer|");
+    CHECK(p.Show("R2a") == "Relaxed GPU barriers A (Linux/Proton)||off|7A848A|RD|0" && p.Help("R2a") == "waiting for the renderer|");
     gpuopt::g_stateStub = gpuopt::State::Standby;
     CHECK(p.Help("R2a") == "GPU hook is off in the settings file|" && p.Item("Barriers").v2.flags == N3SEC_ROW_RESET);
     host.wine = false;

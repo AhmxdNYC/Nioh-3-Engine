@@ -65,3 +65,4 @@ Nioh3Training_StanceTimer
 Nioh3Training_SummonSlot
 Nioh3Training_SummonSlotChr
 Nioh3Training_TrainHere
+Nioh3Training_UnlockAllSkills

@@ -100,6 +100,9 @@ static void Rows_() {
 }
 static void Small() {
     CHECK(!strcmp(PadName("A", 0), "A") && !strcmp(PadName("A", 1), "Cross") && !strcmp(PadName("LB / RB", 1), "L1 / R1") && !strcmp(PadName("B", 2), "A"));
+    CHECK(!strcmp(PadName("LT", 0), "LT") && !strcmp(PadName("RT", 0), "RT"));
+    CHECK(!strcmp(PadName("LT", 1), "L2") && !strcmp(PadName("RT", 1), "R2"));
+    CHECK(!strcmp(PadName("LT", 2), "ZL") && !strcmp(PadName("RT", 2), "ZR"));
     std::vector<Row> rows(20);
     for (int i = 0; i < 20; ++i) rows[(size_t)i].id = 100 + i;
     auto fix = [&](int sel, int lo, int hi, float used) {

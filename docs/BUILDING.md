@@ -132,6 +132,7 @@ $env:QG_BUILD_NOWAIT = '1'            # see the env var table in section 4
 | Jumpscare | `mod\jumpscare\build.bat` | zig | `build\Nioh3Jumpscare.dll` | `Mods\Jumpscare\Nioh3Jumpscare.dll` |
 | Roguelike | `mod\roguelike\build.bat` | zig | `build\Nioh3Roguelike.dll` | `Mods\Roguelike\Nioh3Roguelike.dll` |
 | Carnage | `mod\carnage\build.bat` | zig | `build\Nioh3Carnage.dll` | `Mods\Carnage\Nioh3Carnage.dll` |
+| Audio | `mod\audio\build.bat` | MSVC | `build\Nioh3Audio.dll` | `Mods\Audio\Nioh3Audio.dll` |
 | Outfits | `mod\outfits\build.bat` | MSVC | `build\Nioh3Outfits.dll` | `Mods\Outfits\Nioh3Outfits.dll` |
 | Saves | `mod\saves\build.bat` | MSVC | `build\Nioh3Saves.dll` | `Mods\Saves\Nioh3Saves.dll` |
 | ModCombos | `mod\modcombos\build.bat` | zig | `build\Nioh3ModCombos.dll` | `Mods\ModCombos\Nioh3ModCombos.dll` |

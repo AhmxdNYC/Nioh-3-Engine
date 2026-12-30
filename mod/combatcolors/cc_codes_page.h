@@ -73,7 +73,7 @@ static DWORD WINAPI CcsJobThread(void* p) {
     if (j->text[0] && j->seq > g_ccs_done) { CcsPath(path, sizeof path); ok = CcsPut(path, j->text); if (ok) g_ccs_done = j->seq; else Log("LOOKS: the file was not written (%lu)", GetLastError()); }
     if (ok && j->apply) { const int n = CcsApply(j->ini, &j->to, &j->from); ok = n >= 0; Log("LOOKS: \"%s\" is used, %d rows changed%s", j->to.name, n < 0 ? 0 : n, ok ? "" : ": the ini was not written"); }
     ReleaseSRWLockExclusive(&g_ccs_file);
-    if (!ok) CcsSay(CCSP_YELLOW, "Not saved: the mod's folder cannot be written to.");
+    if (!ok) CcsSay(CCSP_YELLOW, "Not saved: the mod folder is not writable.");
     free(j); return 0;
 }
 static int CcsCode(const CcsLook* l, char* out, int cap) { CcsLook t = *l; return g_ccs_codes.api->write(g_ccs_codes.kind, CcsWalk, &t, out, cap); }
@@ -108,60 +108,60 @@ static DWORD WINAPI CcsLoadThread(void* p) {  // once, at the start
 }
 // ---- the page
 static int CcsAdd(N3Pk* k, const CcsLook* l) {  // a new saved look; 0 = there is no room
-    if (g_ccs_n >= CCS_LOOKS) { n3pk_toast(k, CCSP_YELLOW, "%d looks are saved. Delete one first.", CCS_LOOKS); return 0; }
+    if (g_ccs_n >= CCS_LOOKS) { n3pk_toast(k, CCSP_YELLOW, "%d saved looks max. Delete one first.", CCS_LOOKS); return 0; }
     CcsLook* t = &g_ccs[g_ccs_n]; *t = *l; t->unknown = 0; CcsName(g_ccs, g_ccs_n, -1, l->name, t->name); ++g_ccs_n; return 1;
 }
 static void CcsNow(void) { CcsRead(g_cc_ini, &g_ccs_now); snprintf(g_ccs_now.name, sizeof g_ccs_now.name, "My look"); }
 static void CcsUse(N3Pk* k, const CcsLook* l) {  // the look of now is saved first, unless it is there already or there is nothing in it
     const CcsLook want = *l; CcsLook plain; int kept = 0, have = 0; CcsNow(); CcsPlain(&plain);
     for (int i = 0; i < g_ccs_n; ++i) have |= !CcsDiff(&g_ccs[i], &g_ccs_now);
-    if (!CcsDiff(&g_ccs_now, &want)) { n3pk_toast(k, CCSP_WHITE, "You have this look already."); return; }
+    if (!CcsDiff(&g_ccs_now, &want)) { n3pk_toast(k, CCSP_WHITE, "This look is already active."); return; }
     if (!have && CcsDiff(&g_ccs_now, &plain)) { if (!CcsAdd(k, &g_ccs_now)) return; kept = 1; }
     CcsStore(kept, &want);
-    if (kept) n3pk_toast(k, CCSP_WHITE, "Your look: %s. The one before is saved as %s.", want.name, g_ccs[g_ccs_n - 1].name); else n3pk_toast(k, CCSP_WHITE, "Your look: %s.", want.name);
+    if (kept) n3pk_toast(k, CCSP_WHITE, "Applied %s. Previous look saved as %s.", want.name, g_ccs[g_ccs_n - 1].name); else n3pk_toast(k, CCSP_WHITE, "Applied %s.", want.name);
 }
 static void CcsChanges(N3PkSink* o, const CcsLook* l) {  // what it changes on the look of now, or that nothing does
     char a[40], b[40], v[96]; const uint32_t ms = GetTickCount(); int n = 0;
-    n3pk_section(o, "What it changes");
+    n3pk_section(o, "Changes from Current Look");
     for (int i = 0; i < CCS_N; ++i) {
         if (CcsRowSame(l, &g_ccs_now, i)) continue;
         const uint32_t c = CcsTint(l, i, ms); snprintf(v, sizeof v, "%s > %s", CcsValue(&g_ccs_now, i, a, sizeof a), CcsValue(l, i, b, sizeof b));
         n3pk_row_vc(o, CCSI_ROW + i, CCSP_WHITE, k_ccs[i].label, v, c ? c : CCSP_DIM); ++n;
     }
-    if (!n) n3pk_note(o, CCSP_DIM, "Nothing: it is the look you have now.");
-    if (l->unknown) n3pk_note(o, CCSP_YELLOW, "%d thing%s in it your version does not know. Update your mods.", l->unknown, l->unknown == 1 ? "" : "s");
+    if (!n) n3pk_note(o, CCSP_DIM, "No changes: this matches your current look.");
+    if (l->unknown) n3pk_note(o, CCSP_YELLOW, "%d setting%s in this code require a newer version of Combat Colors.", l->unknown, l->unknown == 1 ? "" : "s");
 }
 static void CcsRows(N3Pk* k, int page, N3PkSink* o) {
     char v[40]; (void)k;
     if (page == CCSP_NAME) {
-        n3pk_title(o, "New name: %s_", g_ccs_name); snprintf(v, sizeof v, "< %c >", k_ccsp_abc[g_ccs_letter] == ' ' ? '_' : k_ccsp_abc[g_ccs_letter]);
-        n3pk_row(o, CCSI_LETTER, CCSP_WHITE, "Letter", v); n3pk_row(o, CCSI_ERASE, CCSP_WHITE, "Erase the last letter", ""); n3pk_row(o, CCSI_NAMED, CCSP_WHITE, "Save this name", ""); return;
+        n3pk_title(o, "Rename Look: %s_", g_ccs_name); snprintf(v, sizeof v, "< %c >", k_ccsp_abc[g_ccs_letter] == ' ' ? '_' : k_ccsp_abc[g_ccs_letter]);
+        n3pk_row(o, CCSI_LETTER, CCSP_WHITE, "Add Character", v); n3pk_row(o, CCSI_ERASE, CCSP_WHITE, "Erase Last Character", ""); n3pk_row(o, CCSI_NAMED, CCSP_WHITE, "Save Name", ""); return;
     }
     if (page == CCSP_ONE) {
         n3pk_title(o, "%s", g_ccs_it.name);
-        n3pk_row(o, CCSI_USE, CCSP_WHITE, "Use this look", ""); n3pk_row(o, CCSI_COPY, CCSP_WHITE, "Copy code", "to share it"); n3pk_row(o, CCSI_RENAME, CCSP_WHITE, "Rename", "");
-        n3pk_row(o, CCSI_DELETE, g_ccs_sure ? CCSP_YELLOW : CCSP_WHITE, g_ccs_sure ? "Delete it for good? A: yes" : "Delete", ""); CcsChanges(o, &g_ccs_it); return;
+        n3pk_row(o, CCSI_USE, CCSP_WHITE, "Apply This Look", ""); n3pk_row(o, CCSI_COPY, CCSP_WHITE, "Copy Share Code", ""); n3pk_row(o, CCSI_RENAME, CCSP_WHITE, "Rename", ">");
+        n3pk_row(o, CCSI_DELETE, g_ccs_sure ? CCSP_YELLOW : CCSP_WHITE, g_ccs_sure ? "Confirm Delete?" : "Delete", ""); CcsChanges(o, &g_ccs_it); return;
     }
     if (page == CCSP_NEW) {
-        n3pk_title(o, "Pasted: %s", g_ccs_it.name[0] ? g_ccs_it.name : "a look");
-        n3pk_row(o, CCSI_SAVE, CCSP_WHITE, "Save this look", CcsTaken(g_ccs, g_ccs_n, g_ccs_it.name, -1) ? "with a number" : ""); n3pk_row(o, CCSI_SAVEUSE, CCSP_WHITE, "Save and use it", ""); n3pk_row(o, CCSI_CANCEL, CCSP_WHITE, "Cancel", "");
+        n3pk_title(o, "Pasted Look: %s", g_ccs_it.name[0] ? g_ccs_it.name : "Unnamed");
+        n3pk_row(o, CCSI_SAVE, CCSP_WHITE, "Save Look", CcsTaken(g_ccs, g_ccs_n, g_ccs_it.name, -1) ? "numbered copy" : ""); n3pk_row(o, CCSI_SAVEUSE, CCSP_WHITE, "Save and Apply", ""); n3pk_row(o, CCSI_CANCEL, CCSP_WHITE, "Cancel", "");
         CcsChanges(o, &g_ccs_it); return;
     }
-    n3pk_title(o, "My looks and codes");
-    n3pk_section(o, "The look you have now");
-    n3pk_row(o, CCSI_KEEP, CCSP_WHITE, "Save it", "A: save"); n3pk_row(o, CCSI_COPYNOW, CCSP_WHITE, "Copy code", "to share it");
-    n3pk_section(o, "From somebody else");
-    n3pk_row(o, CCSI_PASTE, CCSP_WHITE, "Paste code", "A: look at it");
-    n3pk_section(o, "Saved looks");
-    for (int i = 0; i < g_ccs_n; ++i) n3pk_row(o, CCSI_LOOK + i, CCSP_WHITE, g_ccs[i].name, "A: open");
-    if (!g_ccs_n) n3pk_note(o, CCSP_DIM, g_ccs_read ? "None yet." : "Still loading.");
+    n3pk_title(o, "Saved Looks & Share Codes");
+    n3pk_section(o, "Current Look");
+    n3pk_row(o, CCSI_KEEP, CCSP_WHITE, "Save Current Look", ""); n3pk_row(o, CCSI_COPYNOW, CCSP_WHITE, "Copy Share Code", "");
+    n3pk_section(o, "Import from Clipboard");
+    n3pk_row(o, CCSI_PASTE, CCSP_WHITE, "Paste Share Code", "");
+    n3pk_section(o, "Saved Looks");
+    for (int i = 0; i < g_ccs_n; ++i) n3pk_row(o, CCSI_LOOK + i, CCSP_WHITE, g_ccs[i].name, ">");
+    if (!g_ccs_n) n3pk_note(o, CCSP_DIM, g_ccs_read ? "No saved looks yet." : "Loading saved looks...");
 }
 static void CcsAct(N3Pk* k, int page, int id, uint32_t a) {
     const int side = a == N3PG_LEFT ? -1 : a == N3PG_RIGHT ? 1 : 0, abc = (int)sizeof k_ccsp_abc - 1; const size_t n = strlen(g_ccs_name); char say[200] = "";
     (void)page; if (id != CCSI_DELETE) g_ccs_sure = 0;
-    if (id == CCSI_LETTER) { if (side) g_ccs_letter = (g_ccs_letter + side + abc) % abc; else if (n < CCS_NAME - 1) { g_ccs_name[n] = k_ccsp_abc[g_ccs_letter]; g_ccs_name[n + 1] = 0; } else n3pk_toast(k, CCSP_YELLOW, "The name is full."); return; }
+    if (id == CCSI_LETTER) { if (side) g_ccs_letter = (g_ccs_letter + side + abc) % abc; else if (n < CCS_NAME - 1) { g_ccs_name[n] = k_ccsp_abc[g_ccs_letter]; g_ccs_name[n + 1] = 0; } else n3pk_toast(k, CCSP_YELLOW, "Name reached the 24-character limit."); return; }
     if (side) return;
-    if (!g_ccs_read) { n3pk_toast(k, CCSP_YELLOW, "Still loading, try again."); return; }
+    if (!g_ccs_read) { n3pk_toast(k, CCSP_YELLOW, "Still loading saved looks, try again in a moment."); return; }
     if (id >= CCSI_LOOK && id < CCSI_LOOK + g_ccs_n) { g_ccs_at = id - CCSI_LOOK; g_ccs_it = g_ccs[g_ccs_at]; CcsNow(); n3pk_push(k, CCSP_ONE); return; }
     switch (id) {
     case CCSI_KEEP: CcsNow(); if (CcsAdd(k, &g_ccs_now)) { CcsStore(1, NULL); n3pk_toast(k, CCSP_WHITE, "Saved as %s.", g_ccs[g_ccs_n - 1].name); } return;
@@ -173,7 +173,7 @@ static void CcsAct(N3Pk* k, int page, int id, uint32_t a) {
         CcsNow(); n3pk_push(k, CCSP_NEW); return;
     case CCSI_SAVE: if (!CcsAdd(k, &g_ccs_it)) return; CcsStore(1, NULL); n3pk_pop(k); n3pk_toast(k, CCSP_WHITE, "Saved as %s.", g_ccs[g_ccs_n - 1].name); return;
     case CCSI_SAVEUSE:
-        if (g_ccs_n + 2 > CCS_LOOKS) { n3pk_toast(k, CCSP_YELLOW, "%d looks can be saved. Delete one first.", CCS_LOOKS); return; }
+        if (g_ccs_n + 2 > CCS_LOOKS) { n3pk_toast(k, CCSP_YELLOW, "%d saved looks max. Delete one first.", CCS_LOOKS); return; }
         if (!CcsAdd(k, &g_ccs_it)) return;
         CcsStore(1, NULL); n3pk_pop(k); CcsUse(k, &g_ccs[g_ccs_n - 1]); return;
     case CCSI_CANCEL: n3pk_pop(k); return;
@@ -186,31 +186,32 @@ static void CcsAct(N3Pk* k, int page, int id, uint32_t a) {
         n3pk_pop(k); n3pk_toast(k, CCSP_YELLOW, "Deleted: %s", g_ccs_it.name); return;
     case CCSI_ERASE: if (n) g_ccs_name[n - 1] = 0; return;
     case CCSI_NAMED:
-        if (!n || g_ccs_name[0] == ' ') { n3pk_toast(k, CCSP_YELLOW, "A name starts with a letter."); return; }
+        if (!n || g_ccs_name[0] == ' ') { n3pk_toast(k, CCSP_YELLOW, "Name must start with a letter or number."); return; }
         if (g_ccs_at < g_ccs_n) { CcsName(g_ccs, g_ccs_n, g_ccs_at, g_ccs_name, g_ccs_it.name); memcpy(g_ccs[g_ccs_at].name, g_ccs_it.name, CCS_NAME); CcsStore(1, NULL); }
-        n3pk_pop(k); n3pk_toast(k, CCSP_WHITE, "Its name: %s", g_ccs_it.name); return;
+        n3pk_pop(k); n3pk_toast(k, CCSP_WHITE, "Renamed to: %s", g_ccs_it.name); return;
     default: return;
     }
 }
 static const char* CcsHelp(N3Pk* k, int page, int id) {
     (void)k; (void)page;
     switch (id) {
-    case CCSI_KEEP: return "Keeps all your colours, sizes, times and outlines of this tab under a name.";
-    case CCSI_COPYNOW: case CCSI_COPY: return "The whole look as a short text on the clipboard, to paste into a chat.";
-    case CCSI_PASTE: return "Takes the code you copied. You see what it changes first. Your look of now stays until you use another one.";
-    case CCSI_USE: return "Your effects look like this at once. The look you have now is saved first, if it is not saved yet.";
-    case CCSI_SAVE: return "Adds it to your saved looks. Nothing changes yet.";
-    case CCSI_SAVEUSE: return "Adds it to your saved looks and uses it at once. The look you have now is saved too, if it is not saved yet.";
-    case CCSI_CANCEL: return "Back without saving.";
-    case CCSI_RENAME: return "Another name for it. A code you copy after that has it too.";
-    case CCSI_DELETE: return "Removes it from the saved looks. What you have now stays.";
-    case CCSI_LETTER: return "Left / Right picks a letter, A adds it to the name.";
-    case CCSI_ERASE: case CCSI_NAMED: return "At most 24 letters.";
+    case CCSI_KEEP: return "Saves all your current colors, sizes, durations, outlines, and rim light settings as a named preset.";
+    case CCSI_COPYNOW: case CCSI_COPY: return "Copies this look to your clipboard as a short share code you can send to others.";
+    case CCSI_PASTE: return "Reads a Combat Colors share code from your clipboard and previews its changes before applying.";
+    case CCSI_USE: return "Applies this look immediately. Your current unsaved look is backed up automatically first.";
+    case CCSI_SAVE: return "Adds this pasted look to your saved list without changing your active effects yet.";
+    case CCSI_SAVEUSE: return "Adds this pasted look to your saved list and applies it immediately (backs up your current look first).";
+    case CCSI_CANCEL: return "Return to the previous page without saving.";
+    case CCSI_RENAME: return "Change this saved look's name. Future share codes copied from it will use the new name.";
+    case CCSI_DELETE: return "Permanently removes this saved look after confirmation. Your currently active colors stay unchanged.";
+    case CCSI_LETTER: return "Choose a character and select to append it to the name.";
+    case CCSI_ERASE: return "Removes the last character from the name (up to 24 characters max).";
+    case CCSI_NAMED: return "Saves the updated name (up to 24 characters max).";
     }
-    return id >= CCSI_ROW ? "From what you have now to what this look has." : id >= CCSI_LOOK ? "See what it changes, use it, copy its code, rename or delete it." : "";
+    return id >= CCSI_ROW ? "Preview of setting changes: Current Value > New Value." : id >= CCSI_LOOK ? "Open this saved look to preview changes, apply it, copy its share code, rename, or delete it." : "";
 }
 static const N3PkDef kCcsDef = {CcsRows, CcsAct, CcsHelp, CCSP_ROOT};
-N3PK_PROVIDER(CcsPage, g_ccs_kit, "CombatColors", "My looks and codes")
+N3PK_PROVIDER(CcsPage, g_ccs_kit, "CombatColors", "Saved Looks & Share Codes")
 static void CcsStart(const Nioh3CoreApi* core) {  // Nioh3Mod_Init, once
     n3pk_init(&g_ccs_kit, &kCcsDef);
     if (!N3CodesStart(&g_ccs_codes, core, &kCcsKind)) { Log(N3_CODES_NONE); return; }

@@ -127,6 +127,8 @@ static int EaHitEndFrame(const uint8_t* const* hb, int n) {
     }
     return best;
 }
+#include "../../common/move_shots.h"
+static int EaMax(int a, int b) { return a > b ? a : b; }
 // First frame at which the attack can hit: the earliest timed damaging hitbox row (same rows as EaHitEndFrame). 0 = none.
 static int EaHitFirstFrame(const uint8_t* const* hb, int n) {
     int best = 0;
@@ -184,6 +186,7 @@ static __attribute__((noinline)) int EaActRead(uint64_t actor, int pct, EaAct* o
             const uint8_t* const* hb = (const uint8_t* const*)(arr + (uint64_t)first * 8); const int e = EaHitEndFrame(hb, n);
             x.hit = EaHitFirstFrame(hb, n); x.end = e > 0 ? e : 0; x.nw = EaHitWindows(hb, n, x.ws, x.we, EA_WINS, &x.grab);
         }
+        if (x.attack) { const int shot = MvShotOf(act, row); if (shot > x.end) x.end = shot; }
         const int ea = EaS16(row, EA_OFF_FRAME);
         if (x.attack && !x.end && ea > 0 && EaNative(*(const uint32_t*)(row + 0x18), ea)) x.end = pct > 0 && pct < 100 ? ea * pct / 100 : ea;
         if (x.attack && ea > 0 && EaNative(*(const uint32_t*)(row + 0x18), ea)) x.rec = ea;
@@ -273,7 +276,7 @@ static int EaSetGate(int chance, int cdMs) {
 static volatile LONG g_ea_lead = -1, g_ea_from;
 // 2 = he may leave it from that very frame on, though a later blow of it is still to come: a cancel right after a blow (rush_event.h N3EvCut).
 static void EaSetLead(int lead, int from) { InterlockedExchange(&g_ea_from, from); InterlockedExchange(&g_ea_lead, from > 0 ? (lead == 2 ? 2 : 1) : lead == 2 ? 1 : lead); }
-// The last frame at which the running attack `row` deals damage (EaHitEndFrame), -1 = not known.
+// The last frame at which the running attack `row` deals damage (EaHitEndFrame) or lets a bullet go (move_shots.h), -1 = not known.
 static __attribute__((noinline)) int EaHitEndSafe(uint64_t state, uint64_t row) {
     __try {
         uint64_t act = *(volatile uint64_t*)(state + EA_OFF_ACT_MAIN);
@@ -283,7 +286,7 @@ static __attribute__((noinline)) int EaHitEndSafe(uint64_t state, uint64_t row) 
         }
         const uint64_t harr = *(volatile uint64_t*)(act + 0x40);
         const int hfirst = *(volatile uint16_t*)(act + 0x48), hn = *(volatile uint16_t*)(act + 0x4A);
-        return harr && hn > 0 && hn <= 512 ? EaHitEndFrame((const uint8_t* const*)(harr + (uint64_t)hfirst * 8), hn) : -1;
+        return EaMax(MvShotOf(act, (const uint8_t*)row), harr && hn > 0 && hn <= 512 ? EaHitEndFrame((const uint8_t* const*)(harr + (uint64_t)hfirst * 8), hn) : -1);
     } __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }
 }
 // The frame an attack really goes early at in a Boss Rush: 0 = not (stock). An early decision before the last hit frame would drop the hit
@@ -321,8 +324,7 @@ static __attribute__((noinline)) int EaFallbackSafe(uint64_t state, uint64_t row
         }
         const uint64_t harr = *(volatile uint64_t*)(act + 0x40);
         const int hfirst = *(volatile uint16_t*)(act + 0x48), hn = *(volatile uint16_t*)(act + 0x4A);
-        if (!harr || hn <= 0 || hn > 512) return -1;
-        const int h = EaHitEndFrame((const uint8_t* const*)(harr + (uint64_t)hfirst * 8), hn);
+        const int h = EaMax(MvShotOf(act, (const uint8_t*)row), !harr || hn <= 0 || hn > 512 ? -1 : EaHitEndFrame((const uint8_t* const*)(harr + (uint64_t)hfirst * 8), hn));
         if (h > 0) *src = EA_SRC_HIT;
         return h;
     } __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }

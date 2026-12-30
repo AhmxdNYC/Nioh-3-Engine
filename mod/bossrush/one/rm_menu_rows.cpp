@@ -187,7 +187,7 @@ const char* PageTitle(const char* movesTitle) {
     if (p >= uSettingFirst && p < uSettingFirst + kConfigGroupN) return kConfigGroupLabels[p - uSettingFirst];
     if (const char* st = SubPageTitle(p)) return st;  // TASK #137249
     (void)movesTitle;
-    return p == uRoot ? "Mod menu" : p == uRematch ? "One boss"
+    return p == uRoot ? "Mod menu" : p == uRematch ? "Single Boss Rematch"
          : p == uBosses ? "Bosses" : p == uActions ? "Boss actions" : p == uSettings ? "Advanced" : p == uPractice ? "Yamagata mission replay"
          : "Mod menu";
 }
@@ -216,9 +216,9 @@ static bool UiFillRowRules(UiAdd& add, const int* it, int i, bool sel, const cha
         // #13296: "Label: ON" (pill), the edit keys as a hint, a short note only when it matters
         const bool manual = d.kind == setting_ui::Kind::Manual;
         add(sel ? cWhite : manual ? cDim : cGray, sel, "%s %.48s: %.44s%s%s", mk, d.label, setting_ui::Shown(d, v.text),
-            manual ? "   edit in the ini file" : "   A / Left / Right",
-            !manual && (v.changed || v.text != ConfigBoot()[index]) && brmenu::LiveOf(d.section, d.key) == brmenu::kLiveNone ? "   changed, restart to apply" : "");
-    } else if (it[i] <= kItGroupBase) add(sel ? cWhite : cGray, sel, "%s %s   A: open", mk, kConfigGroupLabels[kItGroupBase - it[i]]);
+            manual ? "   (settings file only)" : "",
+            !manual && (v.changed || v.text != ConfigBoot()[index]) && brmenu::LiveOf(d.section, d.key) == brmenu::kLiveNone ? "   (restart to apply)" : "");
+    } else if (it[i] <= kItGroupBase) add(sel ? cWhite : cGray, sel, "%s %s   >", mk, kConfigGroupLabels[kItGroupBase - it[i]]);
     else if (it[i] == kItReturnHome && WavesGateNow()) {
         add(sel ? cWhite : cGreen, sel, "%s Leave Picture Scroll", mk);
     }
@@ -232,16 +232,16 @@ static bool UiFillRowRules(UiAdd& add, const int* it, int i, bool sel, const cha
     else if (it[i] == kItLevelSync) {
         const bool on = LvSyncWant() != 0;
         const bool pending = NativeGateMission() && LvSyncNeedsLoad();  // this fight was loaded with the other choice
-        add(sel ? cWhite : cGray, sel, "%s %-24s %s%s   A / Left / Right", mk, "Level Sync:", on ? "On" : "Off", pending ? " (not in this fight)" : "");
+        add(sel ? cWhite : cGray, sel, "%s %-24s < %s >%s", mk, "Level Sync:", on ? "On" : "Off", pending ? " (not in this fight)" : "");
     }
     else if (it[i] == kItTier) {
         const char* why = HostTierWhy();
-        add(sel ? cWhite : HostTierNow() && !why ? cOrange : cGray, sel, "%s %-24s %s%s%s%s   A / Left / Right", mk, "Difficulty:", HostTierName(), why ? " (not used: " : "", why ? why : "", why ? ")" : "");
+        add(sel ? cWhite : HostTierNow() && !why ? cOrange : cGray, sel, "%s %-24s < %s >%s%s%s", mk, "Difficulty:", HostTierName(), why ? " (not used: " : "", why ? why : "", why ? ")" : "");
     }
     else if (it[i] == kItRhythm) add(sel ? cWhite : cDim, sel, "%s %s", mk, HostRhythmNote());
     else if (it[i] == kItJourney) {
         const int v = JourneyPicked(), cur = JourneyCur();
-        add(sel ? cWhite : cGray, sel, "%s %-24s %s%s%s%s   A / Left / Right", mk, "Journey:", v ? journey::Name(v) : "Current", !v && cur ? " (" : "",
+        add(sel ? cWhite : cGray, sel, "%s %-24s < %s%s%s%s >", mk, "Journey:", v ? journey::Name(v) : "Current", !v && cur ? " (" : "",
             !v && cur ? journey::Name(cur) : "", !v && cur ? ")" : "");
     }
     else if (it[i] == kItFightAgainNow) add(sel ? cWhite : cGreen, sel, "%s %s", mk, NativeGateMission() ? "Fight again directly (faster)" : "Fight again");
@@ -252,14 +252,14 @@ static bool UiFillRowRules(UiAdd& add, const int* it, int i, bool sel, const cha
 }
 // UiFillRowNavTools tail (M12m #161328: split out verbatim, same order): settings / list / replay / plain action rows; false = none
 static bool UiFillRowNavAct(UiAdd& add, const int* it, int i, bool sel, const char* mk) {
-    if (it[i] == kItSettings) add(sel ? cWhite : cGray, sel, "%s Advanced   A: open", mk);
+    if (it[i] == kItSettings) add(sel ? cWhite : cGray, sel, "%s Advanced   >", mk);
     else if (it[i] == kItNoBossList || it[i] == kItNoBossListFix) add(sel ? cWhite : it[i] == kItNoBossList ? cOrange : cGray, sel, "%s %s", mk, n3cat::kNoListRow[it[i] - kItNoBossList]);
-    else if (it[i] == kItListFilter) add(sel ? cWhite : cGray, sel, "%s List: %s   A / Left / Right", mk, ListFilterLabel());
-    else if (it[i] == kItBrowse) add(sel ? cWhite : cGray, sel, "%s Browse bosses   A / Enter opens", mk);
-    else if (it[i] == kItPractice) add(sel ? cWhite : cGray, sel, "%s Yamagata mission replay   A: open", mk);
+    else if (it[i] == kItListFilter) add(sel ? cWhite : cGray, sel, "%s Filter: < %s >", mk, ListFilterLabel());
+    else if (it[i] == kItBrowse) add(sel ? cWhite : cGray, sel, "%s Browse bosses   >", mk);
+    else if (it[i] == kItPractice) add(sel ? cWhite : cGray, sel, "%s Yamagata mission replay   >", mk);
     else if (it[i] == kItPracticeStart) add(sel ? cWhite : cGray, sel, "%s Replay from the boss shrine", mk);
     else if (it[i] == kItPracticeReturn) add(sel ? cWhite : PracticeOwned() ? cGray : cDim, sel, "%s End mission replay", mk);
-    else if (it[i] == kItBack) add(sel ? cWhite : cGray, sel, "%s Back   B / Esc / Backspace", mk);
+    else if (it[i] == kItBack) add(sel ? cWhite : cGray, sel, "%s Back", mk);
     else if (it[i] == kItOpen) add(sel ? cWhite : cGray, sel, "%s Open Battle Scroll replays", mk);
     else if (it[i] == kItScroll) add(sel ? cWhite : cGray, sel, "%s Play first owned Picture Scroll", mk);
     else if (it[i] == kItAbort) add(cYellow, sel, "%s Cancel pending replay", mk);
@@ -272,7 +272,7 @@ static bool UiFillRowNavTools(UiAdd& add, const int* it, int i, bool sel, const 
 }
 // UiFillRow: page-open, repeat and plain action rows; false = not one of these rows
 static bool UiFillRowNav(UiAdd& add, const int* it, int i, bool sel, const char* mk) {
-    if (it[i] == kItRootRematch) add(sel ? cWhite : cGray, sel, "%s One boss   A: open", mk);
+    if (it[i] == kItRootRematch) add(sel ? cWhite : cGray, sel, "%s Single Boss Rematch   >", mk);
     else if (it[i] == kItLeaveArena) add(sel ? cWhite : cGreen, sel, "%s %s", mk, n3cat::kLeaveArenaRow);
     else return UiFillRowNavTools(add, it, i, sel, mk);
     return true;
@@ -338,9 +338,9 @@ static __forceinline bool UiFooterPagesSetting(char* footer, size_t nf, int item
     if (item <= kItSettingBase) {
         const auto& d = kConfigSettings[kItSettingBase - item];
         const bool live = brmenu::LiveOf(d.section, d.key) != brmenu::kLiveNone;  // B8: live rows never say "restart"
-        snprintf(footer, nf, "[%s] %s: %s %s", d.section, d.key, live ? brmenu::LiveHelp() : d.help,
-            d.kind == setting_ui::Kind::Manual ? "INI only; no controller edit." : ConfigSaveState() == 3 ? "Auto-save FAILED; the next edit retries." :
-            live ? "A / Left / Right edits, saved and applied at once." : "A / Left / Right edits, saved at once; applies after a restart.");
+        snprintf(footer, nf, "%s %s", live ? brmenu::LiveHelp() : d.help,
+            d.kind == setting_ui::Kind::Manual ? "Edit in the settings file." : ConfigSaveState() == 3 ? "Auto-save failed; the next change retries." :
+            live ? "Applies immediately and saves automatically." : "Saves automatically; takes effect after restarting the game.");
     }
     else return false;
     return true;

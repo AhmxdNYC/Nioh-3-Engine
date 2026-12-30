@@ -11,7 +11,7 @@
 static void Quiet(const char*, ...) {}
 #define MLOG(...) Quiet(__VA_ARGS__)
 namespace reversemods { inline std::wstring GameDir() { return L""; } }  // the test always sets modtabs::g_dirOverride
-constexpr int kModsOnMax = 40, kModTabMax = 48, kModItemMax = 160;  // as in menu_pages.h
+constexpr int kModsOnMax = 40, kModTabMax = 48, kModItemMax = 160, kCfgGroupMax = 32;  // as in menu_pages.h
 namespace modtabs { inline void PlacePages() {} }  // no pages here
 #include "../../mod/n3engine/src/core_api.h"
 #include "../../mod/shared/abi/modules_abi.h"

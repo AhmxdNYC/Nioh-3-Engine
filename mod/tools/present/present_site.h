@@ -95,6 +95,24 @@ static int32_t CtxFail(const char* what, HRESULT hr) {
     SLOG("PRESENT: %s failed (%08lX): this swapchain is left alone", what, (unsigned long)hr);
     return 0;
 }
+static int32_t SwapchainQueue(IDXGISwapChain* sc, ID3D12CommandQueue** out, HRESULT* hr_out) {
+    IUnknown* unk = NULL;
+    ID3D12CommandQueue* q = NULL;
+    HRESULT hr = sc->lpVtbl->GetDevice(sc, &IID_ID3D12CommandQueue, (void**)&unk);
+    if (hr_out) *hr_out = hr;
+    *out = NULL;
+    if (FAILED(hr) || !unk) return 0;
+    // Intel XeSS-FG (libxess_fg.dll) ignores the RIID in GetDevice() and returns ID3D12Device* instead of
+    // ID3D12CommandQueue*; calling slot 18 (GetDesc) on ID3D12Device* invokes CreateShaderResourceView and crashes/TDRs.
+    hr = unk->lpVtbl->QueryInterface(unk, &IID_ID3D12CommandQueue, (void**)&q);
+    unk->lpVtbl->Release(unk);
+    if (FAILED(hr) || !q) {
+        if (hr_out) *hr_out = E_NOINTERFACE;
+        return 0;
+    }
+    *out = q;
+    return 1;
+}
 // thread_q: the presenter's own queue, for a swapchain that names none
 static int32_t CtxBuild(PrCtx* c, IDXGISwapChain* sc, ID3D12CommandQueue* thread_q, uint32_t role) {
     DXGI_SWAP_CHAIN_DESC sd = {0};
@@ -104,8 +122,7 @@ static int32_t CtxBuild(PrCtx* c, IDXGISwapChain* sc, ID3D12CommandQueue* thread
     hr = sc->lpVtbl->QueryInterface(sc, &IID_IDXGISwapChain3, (void**)&c->sc3);
     if (FAILED(hr)) return CtxFail("QueryInterface(IDXGISwapChain3)", hr);
     c->sc3->lpVtbl->Release(c->sc3);
-    hr = sc->lpVtbl->GetDevice(sc, &IID_ID3D12CommandQueue, (void**)&c->q);
-    if (FAILED(hr) || !c->q) {
+    if (!SwapchainQueue(sc, &c->q, &hr)) {
         c->q = NULL;
         if (!g_origEcl) return CtxFail("GetDevice(ID3D12CommandQueue), and submissions are not hooked:", hr);
         c->q = CapturedQueue(sc, thread_q, role);
@@ -185,22 +202,30 @@ static HRESULT STDMETHODCALLTYPE HkPresent(IDXGISwapChain* sc, UINT sync, UINT f
 static HRESULT STDMETHODCALLTYPE HkProxyPresent(IDXGISwapChain* sc, UINT sync, UINT flags);
 static int32_t PatchSlot(void** slot, void* hook, void** orig, const char* name);
 static void ProbeProxy(void) {
+    static volatile LONG busy;
     static void* last;
     static int32_t logged;
-    void* const sc = GameChain();
+    void* sc;
     void *vt, *present;
-    if (!sc || sc == last) return;
+    if (InterlockedExchange(&busy, 1)) return;
+    sc = GameChain();
+    if (!sc || sc == last) { InterlockedExchange(&busy, 0); return; }
     last = sc;
-    if (!ReadPtr(sc, &vt) || !ReadPtr((void**)vt + SLOT_PRESENT, &present) || present == (void*)HkPresent || present == (void*)HkProxyPresent) return;
-    if (!ModuleAt(vt)) return;  // the vtable is in no module: not a swapchain class
+    if (!ReadPtr(sc, &vt) || !ReadPtr((void**)vt + SLOT_PRESENT, &present) || present == (void*)HkPresent || present == (void*)HkProxyPresent) {
+        InterlockedExchange(&busy, 0);
+        return;
+    }
+    if (!ModuleAt(vt)) { InterlockedExchange(&busy, 0); return; }  // the vtable is in no module: not a swapchain class
     if (g_proxyVt && g_proxyVt != (void**)vt) {
         if (!logged++) SLOG("PRESENT: the game's swapchain %p is of another class (%s): only the first proxy class is hooked", sc, WHERE(vt));
+        InterlockedExchange(&busy, 0);
         return;
     }
     if (PatchSlot((void**)vt + SLOT_PRESENT, (void*)HkProxyPresent, (void**)&g_origProxy, "frame-generation proxy Present")) {
         g_proxyVt = (void**)vt;
         SLOG("PRESENT: frame-generation proxy: the game presents swapchain %p (%s), these are the real frames", sc, WHERE(vt));
     }
+    InterlockedExchange(&busy, 0);
 }
 
 // ---- the game's frame ----
@@ -247,7 +272,7 @@ static int32_t GameContext(IDXGISwapChain* sc, uint32_t role, int64_t now) {  //
     // the same address can be a new swapchain: its queue tells
     if (!g_game.captured) {
         q = NULL;
-        if (FAILED(sc->lpVtbl->GetDevice(sc, &IID_ID3D12CommandQueue, (void**)&q)) || !q) return 0;
+        if (!SwapchainQueue(sc, &q, NULL)) return 0;
         q->lpVtbl->Release(q);
     } else if (OwnQueue()) {
         q = OwnQueue();
@@ -334,8 +359,7 @@ static IDXGISwapChain* ChainWithQueue(IDXGISwapChain* sc, ID3D12CommandQueue** q
     for (int32_t i = 0; i < 2 && c[i]; ++i) {
         ID3D12CommandQueue* q = NULL;
         int32_t direct;
-        *dev_hr = c[i]->lpVtbl->GetDevice(c[i], &IID_ID3D12CommandQueue, (void**)&q);
-        if (FAILED(*dev_hr) || !q) continue;
+        if (!SwapchainQueue(c[i], &q, dev_hr)) continue;
         direct = QueueIsDirect(q);
         q->lpVtbl->Release(q);
         if (direct) {

@@ -32,33 +32,33 @@ enum ModField : int {
 struct ModSpec { const char* key; const char* label; int lo, hi, step, def; const char* unit; };
 inline const ModSpec& ModInfo(int f) {
     static const ModSpec k[kModCount] = {
-        {"chance", "Rhythm: pressure", 0, 100, 5, 0, "%"},
-        {"enrage", "Rhythm: more pressure under 40% HP", 0, 50, 5, 0, "%"},
-        {"fast_w", "Faster attacks", 0, 100, 5, 0, ""},
-        {"fast_pct", "Faster: speed", 100, 200, 5, 100, "%"},
-        {"slow_w", "Slower attacks", 0, 100, 5, 0, ""},
-        {"slow_pct", "Slower: speed", 40, 100, 5, 100, "%"},
-        {"od_w", "Overdrive attacks", 0, 100, 5, 0, ""},
-        {"od_pct", "Overdrive: speed", 100, 200, 5, 100, "%"},
-        {"od_sec", "Overdrive: up to (s)", 2, 15, 1, 6, " s"},
+        {"chance", "Speed Shift Intensity", 0, 100, 5, 0, "%"},
+        {"enrage", "Low-HP Rage Boost", 0, 50, 5, 0, "%"},
+        {"fast_w", "Faster Attacks", 0, 100, 5, 0, ""},
+        {"fast_pct", "Faster Attack Speed", 100, 200, 5, 100, "%"},
+        {"slow_w", "Slower Attacks", 0, 100, 5, 0, ""},
+        {"slow_pct", "Slower Attack Speed", 40, 100, 5, 100, "%"},
+        {"od_w", "Overdrive Attacks", 0, 100, 5, 0, ""},
+        {"od_pct", "Overdrive Speed", 100, 200, 5, 100, "%"},
+        {"od_sec", "Overdrive Max Length (s)", 2, 15, 1, 6, " s"},
         {"tempo_w", "Faster: longer still", 0, 100, 5, 0, ""},
-        {"hp_pct", "Boss health (% of the base game)", 50, 150, 5, 100, "%"},  // since 27 December again: the Combat tool turns it into what the player's hits take off his bar
-        {"dmg_pct", "Boss damage", 50, 300, 10, 100, "%"},
-        {"mom_dmg", "Momentum: boss damage per later boss", 0, 10, 1, 0, "%"},
-        {"mom_spd", "Momentum: boss speed per later boss", 0, 5, 1, 0, "%"},
-        {"recovery", "Move cancelling: how early (lower = earlier)", 30, 100, 5, 100, "%"},
-        {"base_spd", "Base boss speed", 100, 130, 5, 100, "%"},
-        {"cancel_chance", "Cancel lock: chance to leave an attack early", 0, 100, 5, 100, "%"},
-        {"cancel_cd", "Cancel lock: wait after leaving one", 0, 15000, 500, 0, " ms"},
-        {"ki_pct", "Boss Ki (% of the base game)", 100, 400, 10, 100, "%"},
+        {"hp_pct", "Boss Health", 50, 150, 5, 100, "%"},  // since 27 December again: the Combat tool turns it into what the player's hits take off his bar
+        {"dmg_pct", "Boss Damage", 50, 300, 10, 100, "%"},
+        {"mom_dmg", "Damage Ramp Per Boss", 0, 10, 1, 0, "%"},
+        {"mom_spd", "Speed Ramp Per Boss", 0, 5, 1, 0, "%"},
+        {"recovery", "Boss Attack Recovery", 30, 100, 5, 100, "%"},
+        {"base_spd", "Boss Speed", 100, 130, 5, 100, "%"},
+        {"cancel_chance", "Early Cancel Chance", 0, 100, 5, 100, "%"},
+        {"cancel_cd", "Cancel Cooldown", 0, 15000, 500, 0, " ms"},
+        {"ki_pct", "Boss Ki", 100, 400, 10, 100, "%"},
         // The player's own hand on the rhythm (N3RushCfg.gapOften .. cancelInside): 100 % = as the difficulty has it, in all four of them. The last two are chances: 0 = as the
         // difficulty has it, else the chance + kOwn (ModOwn), so that a saved line or a code from before them (no value: 100 or 0) changes nothing.
-        {"gap_often", "Gaps: how often", 0, 300, 10, 100, "%"},
-        {"gap_len", "Gaps: how long", 50, 300, 10, 100, "%"},
-        {"section", "Speed changes: how long each lasts", 25, 300, 25, 100, "%"},
-        {"pace", "Attack pace: how soon he attacks again", 50, 300, 10, 100, "%"},
-        {"twice", "Two cancels in a row: chance", 0, 105, 5, 0, "%"},
-        {"inside", "Cancels inside his own attacks: chance", 0, 105, 5, 0, "%"},
+        {"gap_often", "Slow-Mo Openings", 0, 300, 10, 100, "%"},
+        {"gap_len", "Slow-Mo Length", 50, 300, 10, 100, "%"},
+        {"section", "Speed Phase Length", 25, 300, 25, 100, "%"},
+        {"pace", "Attack Pace", 50, 300, 10, 100, "%"},
+        {"twice", "Back-to-Back Cancel Chance", 0, 105, 5, 0, "%"},
+        {"inside", "Mid-Combo Cancel Chance", 0, 105, 5, 0, "%"},
     };
     return k[f >= 0 && f < kModCount ? f : 0];
 }
@@ -100,22 +100,20 @@ inline int ModStep(const Mods& m, int f, int dir) {
     if (f == kMChance) return dir > 0 ? (v < kPressLo ? kPressLo : v + s > kPressHi ? kPressHi : v + s) : v <= kPressLo ? 0 : v - s;
     return ClampMod(f, m.v[f] + (dir > 0 ? s : -s));
 }
-// The Difficulty values page, in groups (ModGroup): cancels first (test12, user 02:47 'I don't see cancel lock adjusting in difficulty tab'), gaps, speed, attack pace, damage and Ki, momentum.
+// Difficulty Tuning page, in groups (ModGroup): Core Stats first, then Speed & Rhythm, then Move Cancelling.
 // Not on the page: kMOdSec (nothing reads it) and kMTempoW (goes with the Faster switch). They stay fields: the saved mods= line keeps its order.
 constexpr int kModRows = kModCount - 2;
 inline int ModPageOrder(int i) {
-    static const int o[kModRows] = {kMRecovery, kMCancelChance, kMCancelCd, kMTwice, kMInside, kMGapOften, kMGapLen, kMBaseSpd, kMChance, kMEnrage, kMSection, kMFastW, kMFastPct,
-                                     kMSlowW, kMSlowPct, kMOdW, kMOdPct, kMPace, kMDmgPct, kMKiPct, kMHpPct, kMMomDmg, kMMomSpd};
+    static const int o[kModRows] = {kMHpPct, kMDmgPct, kMBaseSpd, kMKiPct, kMMomDmg, kMMomSpd,
+                                     kMChance, kMEnrage, kMSection, kMPace, kMFastW, kMFastPct, kMSlowW, kMSlowPct, kMOdW, kMOdPct, kMGapOften, kMGapLen,
+                                     kMRecovery, kMCancelChance, kMCancelCd, kMTwice, kMInside};
     return i >= 0 && i < kModRows ? o[i] : 0;
 }
 inline const char* ModGroup(int f) {
     switch (f) {
-    case kMRecovery: case kMCancelChance: case kMCancelCd: case kMTwice: case kMInside: return "Cancels";
-    case kMGapOften: case kMGapLen: return "Gaps (slow motion, your opening)";
-    case kMPace: return "Attack pace";
-    case kMDmgPct: case kMKiPct: case kMHpPct: return "Damage and Ki";
-    case kMMomDmg: case kMMomSpd: return "Momentum (each later boss of the run)";
-    default: return "Speed";
+    case kMHpPct: case kMDmgPct: case kMBaseSpd: case kMKiPct: case kMMomDmg: case kMMomSpd: return "Core Stats";
+    case kMRecovery: case kMCancelChance: case kMCancelCd: case kMTwice: case kMInside: return "Move Cancelling";
+    default: return "Speed & Rhythm";
     }
 }
 inline Mods ClampMods(Mods m) { for (int f = 0; f < kModCount; ++f) m.v[f] = ClampMod(f, m.v[f]); return m; }

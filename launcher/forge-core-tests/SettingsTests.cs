@@ -468,7 +468,7 @@ namespace Shrine {
                     "Keep gear in arenas: shown with One boss, written to the Trips tool's own Nioh3Trips.ini");
                 var ssRow = item("Nioh3EngineFix:ShaderSwap.Enabled");
                 Check(() => ssRow != null && ssRow.IniPath.EndsWith("Nioh3FpsShaders.ini", StringComparison.OrdinalIgnoreCase) && !ssRow.NeedsEngineSignal
-                    && ssRow.Label == "Enable at next launch",
+                    && ssRow.Label == "Enable custom shader swap",
                     "the Shader Optimizer's rows write Nioh3FpsShaders.ini, keep their label, need no EngineFix signal");
                 Directory.CreateDirectory(Path.GetDirectoryName(filt.IniPath));
                 File.WriteAllText(filt.IniPath, "[Look]\r\nLive = 1\r\n", new UTF8Encoding(false));

@@ -62,6 +62,7 @@ static __attribute__((noinline)) uint64_t h_pump(uint64_t c, uint64_t d, uint64_
     __try { NativeSlotsTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { }
     __try { BrsTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("BOSS RESET tick exception %08lX, off until the next start", GetExceptionCode()); InterlockedExchange(&g_brs_live, 0); g_cfg_brs = 0; }
     __try { KiBreakTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { }
+    if (g_skul_req) { __try { SkillUnlockTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_skul_req = 0; } }
     __try { MvTick(); ActLogTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // #9508 boss action-id logger (read only)  // #7290 passive Ki-break finisher log (read only), before BossTick
     __try { MstTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { MstHoldEnd("exception"); }  // moves/move_states_game.h
     __try { AbTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_cfg_ab = 0; }  // pc2 #23565
@@ -181,7 +182,7 @@ static void WkArenaPracticeIni(char* ini) {
 static void WkSummonIni(char* ini) {
     g_cfg_aware = GetPrivateProfileIntA("Summon", "AwareFlag", 1, ini); g_cfg_aware_ms = GetPrivateProfileIntA("Summon", "AwareDelayMs", 400, ini);
     { int sp = (int)GetPrivateProfileIntA("Summon", "SummonPassiveMs", 3000, ini); g_cfg_sum_passive = sp < 0 ? 0 : sp > SUM_PASSIVE_MAX ? SUM_PASSIVE_MAX : sp; }  // user #13164
-    g_cfg_start_idle = GetPrivateProfileIntA("Summon", "SummonStartsIdle", 1, ini) != 0; g_cfg_boss_inf = GetPrivateProfileIntA("Summon", "BossInfiniteHealth", 1, ini) != 0;
+    g_cfg_start_idle = GetPrivateProfileIntA("Summon", "SummonStartsIdle", 0, ini) != 0; g_cfg_boss_inf = GetPrivateProfileIntA("Summon", "BossInfiniteHealth", 1, ini) != 0;
     g_cfg_spawnverify = GetPrivateProfileIntA("Summon", "SpawnVerify", 1, ini); g_cfg_fn_summon = GetPrivateProfileIntA("Summon", "FightNowSummon", 1, ini); g_cfg_fn_arena = GetPrivateProfileIntA("Summon", "FightNowArena", 1, ini); g_cfg_tr_dist = GetPrivateProfileIntA("Summon", "Distance", 300, ini);
     g_cfg_tr_nodeath = GetPrivateProfileIntA("Summon", "PlayerNoDeath", 1, ini); g_cfg_session_nodeath = GetPrivateProfileIntA("Summon", "SessionNoDeath", 1, ini) != 0; g_cfg_cantdie = GetPrivateProfileIntA("Summon", "PlayerCantDie", 0, ini); if (g_cfg_cantdie < 0 || g_cfg_cantdie > 2) g_cfg_cantdie = 0;
     if (!GetPrivateProfileIntA("Summon", "PlayerCantDieDefaultV", 0, ini)) {

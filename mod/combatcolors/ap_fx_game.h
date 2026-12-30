@@ -24,7 +24,7 @@
 // 11820 = on the weapon while the gauge is full and the weapon is drawn: the game's AP tick starts effect set 184E7 (3.00.02: ADF44C, stopped
 // by 6FBAB4, both only from there), again after a change of weapon or style. 11810, 11890 = on the weapon as AP starts. 11800, 11802, 11804
 // = on the player as the attack that starts AP begins; 11801, 11803, 11805, 11815 = on the player as AP starts. None ever started without AP.
-static const uint32_t k_apfx_known[] = {10560, 11820, 11810, 11890, 11800, 11801, 11802, 11803, 11804, 11805, 11815};
+static const uint32_t k_apfx_known[] = {10560, 11820, 11822, 11824, 11825, 11827, 11829, 11831, 11835, 11810, 11890, 11800, 11801, 11802, 11803, 11804, 11805, 11815};
 // Effects that also exist without AP: ours only while AP is on (ApFxAp): the slashes (ApFxSlash, ap_fx_calc.h), every other 118xx (ApFxNear) and
 // 65300, which comes with 10530, the sign that a pulse is possible (ap_kp_color.h).
 // Not coloured: 1000 .. 1060 and 1850. They were taken for swing trails, but they start with every step, turn and dodge, also in actions
