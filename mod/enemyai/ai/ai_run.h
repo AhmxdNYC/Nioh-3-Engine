@@ -47,7 +47,7 @@
 #include "master_key.h"     // [AiMaster] SwitchKey: the shortcut for it
 #include "red_moves.h"      // [Spawns] NewRedAttacks: other attacks are the burst attacks
 #include "field_boss.h"     // [Spawns] NewFieldBosses, NewMissionBosses: 25 more bosses in the open field, 15 in main missions
-static int FbMember(uint32_t h) { if (h) for (int i = 0; i < FB_ALL; ++i) if (g_fb[i].st != FB_AWAY) for (int k = 0; k < 4; ++k) if (g_fb[i].h[k] == h) return 1; return 0; }   // elite.h: a new boss and his company take no room from our groups
+static int FbMember(uint32_t h) { if (h) for (int i = 0; i < FB_ALL; ++i) if (g_fb[i].st != FB_AWAY) for (int k = 0; k < 4; ++k) if (g_fb[i].h[k] == h) return 1; if (h) for (int i = 0; i < FB_NWITH; ++i) if (g_fw[i].st) for (int k = 1; k < 4; ++k) if (g_fw[i].h[k] == h) return 1; return 0; }   // elite.h: a new boss and his company take no room from our groups
 #include "field_map.h"      // [Spawns] BossMarkers: where they are, on the game's map
 #include "empty_ground.h"   // [Spawns] EmptyGround: a few small groups where nobody stands
 #include "map_travel.h"     // [Spawns] BossTravel: go there at once (for testing)
