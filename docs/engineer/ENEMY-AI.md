@@ -75,7 +75,6 @@ Whose fight it is (`ai_host.h`, `AiOwners`, asked every 250 ms):
 | `grudge.h` | `[Spawns] CrucibleGrudges` | the Grudge Spirits of the greater Crucibles: 18 of the game's 119 stay, 30 places get somebody of the cast, the rest is empty (`GRUDGE SPIRITS` line) |
 | `crucible.h` | `[Spawns] CrucibleAdds` | extra enemies for every wave of a lesser crucible or a battle scroll |
 | `axe_loop.h` | `[LoopPunish]` | the axe's Tornado Edge and Mad Spinner, the spear's Windmill (armour all the time, no end of their own): out of its reach, shots into it, everybody at the moment it ends |
-| `cancel_punish.h` | `[CancelPunish]` | the seal and crouch cancel on every weapon: one level more of `repeat_esc.h` each time, and the nearest one hits the crouch |
 | `spin_break_gen.h` | | how hard each fast poke pushes (`tools/gen_spin_break.py`), for `spin_punish.h` |
 | `jailer.h`, `jailer_gen.h` | `[Spawns] JailerOni` | who stands where the game puts a Jailer Oni (`tools/gen_jailer_swap.py`) |
 | `boss_swap.h` | `[Spawns] BossSwaps` | other bosses at 23 places (8 of them in the wave fights of A Sinister End, where the script waits for the fight and not for a character), on as shipped |
@@ -290,11 +289,6 @@ no armour for 0.44 s. The loop has armour all the time and no end of its own. En
 With the leap, the carry and the pokes of `spin_punish.h`: they leave it (`AlOut`), shoot into it (`SpShotOf`, each every 1.6 s, 0.35 s apart), begin no swing for `HoldMs` unless a boss with his bar is there, hit the stronger start before its armour, and when it ends they
 land at frame 40, 44, 48 (`AlLand`: the first when the blades are over, the others when he may act again); broken off = at once. The reach hangs on the weapon and is in no table: `ReachCm`, then learnt from whoever it hits (`AlReach`). Mad Spinner (hits to 50, armour and free at 65) and Windmill (45, 87) are in the same table `kAl` (`Others` 0 = not).
 Log: `LOOPPUNISH`, one line at the end of each spin with the furthest hit.
-
-## The seal and crouch cancel
-
-An attack, a Summoning Seal (0x28B4 / 0x28FD) for 60 ms at the most, a crouch (0x6D4 to 0x6D7, 0x82A, 0x82B, 0x830 to 0x833): no recovery, the seal is not spent. `cancel_punish.h` tells it with `common/tmtm.h`. Each one is a level of `[Repeat]` (`ReAdd`), and the nearest one who is free and
-reaches him, carried if need be, hits the crouch with his fastest poke (`GapMs` apart). Not out of a spin of `spin_punish.h` / `axe_loop.h` nor within 10 s of a Severing Spin. Log: `CANCELPUNISH`, one line each, with the reason when nobody answers.
 
 What protects the player in a move: the 16 slots at +40 of its row are events (id, frame, length); ids below 10000 are rows of 0xD0 bytes in the same file, 10000 and more in the shared file A92F3103. Byte +7: 1 = cannot be damaged, D = the same except hit type 4; word +54 = 14A: armour.
 

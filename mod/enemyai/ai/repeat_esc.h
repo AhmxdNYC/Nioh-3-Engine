@@ -25,8 +25,6 @@ static inline int ReNote(ReState* s, const ReCfg* c, uint32_t act, uint32_t t) {
     int l = ReLevel(s, c, t) + 1; if (l > c->maxLevel) l = c->maxLevel;
     s->lvl = l; s->lastT = t; return 1;
 }
-// one level more without an attack that repeats (cancel_punish.h). Returns the level
-static inline int ReAdd(ReState* s, const ReCfg* c, uint32_t t) { if (c->maxLevel <= 0) return 0; int l = ReLevel(s, c, t) + 1; if (l > c->maxLevel) l = c->maxLevel; s->lvl = l; s->lastT = t; return l; }
 static inline int ReAggPlus(const ReState* s, const ReCfg* c, uint32_t now) { return ReLevel(s, c, now) * c->perLevelPct; }
 #ifndef RX_PURE_ONLY
 static int g_re_on; static ReCfg g_re_c = {7000, 10000, 3, 5, 20, 3, 4000}; static ReState g_re; static uint32_t g_re_act = 0xFFFFFFFFu; static volatile LONG g_re_nlog, g_re_nup;
