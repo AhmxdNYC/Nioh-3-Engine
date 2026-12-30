@@ -21,7 +21,7 @@
 //      frame  28 -  38   the swing that stuns everybody within 4.7 m, no damage
 //      frame  66 -  97   NOTHING protects you: half a second, 0.95 to 1.48 s after the button
 //      frame  98 - 122   three blows, 4.5 m round you, 2 m high
-//      from frame 96 on a crouch (6D5, safe for 10 frames, 0.27 s) ends the move, and the next spin deflects from its first frame: whoever answers after the blow is too late. That is how it could be spammed.
+//      from frame 96 on a crouch (6D5, 0.27 s) ends the move, and the next spin deflects from its first frame: whoever answers after the blow is too late. That is how it could be spammed.
 //   So the answer has to come in frame 66 to 97 of every spin. Only 5 of 11 hits there threw you out of it: all of them by moves that push with 50 to 75 (word +16 of the hit, spin_break_gen.h), the others by lighter ones.
 //   0a. somebody with a shot leaps out and shoots instead (the second spin of 30 s on);
 //   0b. the STAB, in place of 2.: the hardest push of all his fast pokes that still fits, begun so that it lands at frame 71, the next man's at 76, 81, 86, and he is carried up to you on the way, from as far as 9 m. The second spin

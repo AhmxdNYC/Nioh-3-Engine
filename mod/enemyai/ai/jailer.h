@@ -10,13 +10,15 @@ static int JoFind(uint32_t pid) { int a = 0, b = JO_N - 1; while (a <= b) { cons
 static uint32_t JoWant(const JoRow* r, uint32_t have, int on) { return on ? have == r->was ? r->now : 0 : have == r->now ? r->was : 0; }
 #ifndef RX_PURE_ONLY
 static int g_jo_stock, g_jo_bad; static uint32_t g_jo_act[JO_N]; static int g_jo_n[3];   // [Spawns] JailerOni; faults; the start action a row had; replaced, put back, waiting because he stands there
-static __attribute__((noinline)) int JoOne(uint64_t w, int i, int on) {   // 1 = changed, 2 = later
-    __try { const JoRow* r = &kJo[i]; const uint64_t row = *(volatile uint64_t*)(w + 0x18); if (!row || *(volatile uint32_t*)row != r->pid || *(volatile uint32_t*)(w + 0x20) != r->pid) return 0;
-        const uint32_t have = *(volatile uint32_t*)(row + 4), to = JoWant(r, have, on); if (!to || *(volatile uint32_t*)(w + 0x28) != have) return 0; if (DlcShut(to)) return 0;
+// one placement: w the man of the list, was / now who stands there, act the start action for the new one, *old = the one he had. 1 = changed, 2 = later. Also for the Grudge Spirits (grudge.h)
+static __attribute__((noinline)) int JoSwap(uint64_t w, uint32_t pid, uint32_t was, uint32_t now, uint32_t act, uint32_t* old, int on) {
+    __try { const uint64_t row = *(volatile uint64_t*)(w + 0x18); if (!row || *(volatile uint32_t*)row != pid || *(volatile uint32_t*)(w + 0x20) != pid) return 0;
+        const JoRow r = {pid, was, now, (uint16_t)act}; const uint32_t have = *(volatile uint32_t*)(row + 4), to = JoWant(&r, have, on); if (!to || *(volatile uint32_t*)(w + 0x28) != have) return 0; if (DlcShut(to)) return 0;
         if (*(volatile uint64_t*)w) return 2;
-        if (*(volatile uint8_t*)(w + 0x118)) { if (!Grva(0x1C1DF80)) return 2; ((void (*)(uint32_t, uint32_t))GrFn(0x1C1DF80))(have, r->pid); *(volatile uint8_t*)(w + 0x118) = 0; *(volatile uint8_t*)(w + 0x12B) = 0; }   // his files were asked for: given back the way the game does it when you walk away
-        *(volatile uint32_t*)(row + 4) = to; *(volatile uint32_t*)(w + 0x28) = to; if (on) { g_jo_act[i] = *(volatile uint32_t*)(row + 0x64); if ((g_jo_act[i] & 0xFFFF) != r->act) *(volatile uint32_t*)(row + 0x64) = r->act; } else *(volatile uint32_t*)(row + 0x64) = g_jo_act[i]; return 1;
+        if (*(volatile uint8_t*)(w + 0x118)) { if (!Grva(0x1C1DF80)) return 2; ((void (*)(uint32_t, uint32_t))GrFn(0x1C1DF80))(have, pid); *(volatile uint8_t*)(w + 0x118) = 0; *(volatile uint8_t*)(w + 0x12B) = 0; }   // his files were asked for: given back the way the game does it when you walk away
+        *(volatile uint32_t*)(row + 4) = to; *(volatile uint32_t*)(w + 0x28) = to; if (on) { *old = *(volatile uint32_t*)(row + 0x64); if ((*old & 0xFFFF) != act) *(volatile uint32_t*)(row + 0x64) = act; } else *(volatile uint32_t*)(row + 0x64) = *old; return 1;
     } __except (EXCEPTION_EXECUTE_HANDLER) { ++g_jo_bad; return 0; } }
+static int JoOne(uint64_t w, int i, int on) { return JoSwap(w, kJo[i].pid, kJo[i].was, kJo[i].now, kJo[i].act, &g_jo_act[i], on); }
 static __attribute__((noinline)) void JoTick(void) {   // every frame; the list is walked at a load, when it changes, and once a second
     static uint64_t arr0, cnt0; static ULONGLONG t; const ULONGLONG now = GetTickCount64(); if (g_jo_bad > 3) return; const uint64_t c0 = HcMgr(), reg = c0 && Rd64(c0 + 0x48, &arr0) ? arr0 : 0; if (!reg) return;
     uint64_t arr = 0, cnt = 0; static uint64_t a1; if (!Rd64(reg, &arr) || !Rd64(reg + 8, &cnt) || !arr || cnt > 20000) return; if (arr == a1 && cnt == cnt0 && now - t < (AiLoading() || g_jo_n[2] ? 50u : 1000u)) return; a1 = arr; cnt0 = cnt; t = now;

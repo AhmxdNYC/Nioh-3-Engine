@@ -91,7 +91,7 @@ static const char* AdvHelp(N3Pk* k, int page, int id) {
     switch (id) {
     case ADV_TRAVEL: return "A list of the new and the swapped bosses. Or open the game's map, put the cursor on a mark or any place and press Insert.";
     case ADV_RANDOM: return "OFF: every extra enemy and ambush has its fixed place, the same for everybody. ON: rolled again after every rest, death or warp.";
-    case ADV_KEEP: return "ON: battle scrolls, missions, lesser crucibles and enemy bases stay as in the master world, whatever you choose above. OFF: they change too.";
+    case ADV_KEEP: return "ON: battle scrolls, missions, all crucibles and enemy bases stay as in the master world, whatever you choose above. OFF: they change too.";
     case ADV_SAME: return "ON: random groups and crucibles keep their extra enemies until you close the game. OFF: they are rolled again after a rest, death or warp.";
     case ADV_NEW: return "Another world: new extra enemies and ambushes everywhere, then the same after every rest. It has a code you can share.";
     case ADV_MASTER: return "The world the mod comes with: random spawns off, scrolls, crucibles and bases fixed, no code.";

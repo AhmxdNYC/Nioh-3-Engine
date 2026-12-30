@@ -13,6 +13,7 @@
 #define PS_BOSS 2
 #define PS_MAXA 8
 #define PS_MAXB 4
+#define PS_HOMES (PS_MAXA + PS_MAXB)
 #define PS_NEAR 4000.0f      // cm: a camp and a pocket this close are one group for the human bosses
 // adds: one event per group. A group that got some speaks for everybody within 30 m, one whose roll failed only for its own other name (15 m): before 2026-12-23 one failed
 // roll silenced 40 m around it, half of all the groups never rolled
@@ -24,6 +25,7 @@ typedef struct {
     uint8_t done, used, fresh, base, kind, na, nb, nl;          // bit masks PS_*: done = decided, used = placed since the last load / return, fresh = decided in this visit; kind 1 human, 2 yokai adds
     uint8_t src, ok, tab;                                    // spawn codes (spawn_seed_game.h): who decided (0 a roll, 1 world code, 2 saved encounter); one of its own enemies of that kind lives; placement table
     uint32_t a[PS_MAXA], b[PS_MAXB], ha[PS_MAXA], hb[PS_MAXB];   // characters and the handles they last had
+    uint16_t hm; float hp[PS_HOMES][3];                      // the place each of them has, bit k = known (adds first, then the bosses); PsHomeOf
 } PsRec;
 static PsRec g_ps[PS_N]; static int g_ps_n, g_ps_on;
 static int PsUse(const PsRec* r) { return g_ps_on || r->src; }   // what a spawn code decided counts with the box off too
@@ -73,4 +75,11 @@ static int PsFits(PsRec* r, int part, int kindNow, int humans, uint64_t now) {
 }
 // a queue entry points at its place in the memory, so the handle finds its way back
 static int PsRef(const PsRec* r, int part, int k) { return 1 + (int)(r - g_ps) * 32 + (part == PS_BOSS ? 16 : 0) + k; }
+// the place of one of them, found once and kept until the game is closed: he comes back where he stood (user 2026-12-29: "Again, keep spawns consistent". In his session of that day 43 enemies of ours came more than once, always
+// the same ones, but 13 m from the last time on average and up to 65 m: the place was looked for anew at every visit, away from wherever he came from)
+static PsRec* PsRefRec(int ref, int* k) { if (ref < 1) return 0; --ref; const int q = ref % 32; if (ref / 32 >= g_ps_n) return 0; *k = q >= 16 ? PS_MAXA + q - 16 : q; return *k < PS_HOMES && (q >= 16 || q < PS_MAXA) ? &g_ps[ref / 32] : 0; }
+static const float* PsHomeOf(int ref) { int k = 0; const PsRec* r = PsRefRec(ref, &k); return r && (r->hm >> k & 1) ? r->hp[k] : 0; }
+static void PsHomeSet(int ref, const float* p) { int k = 0; PsRec* r = PsRefRec(ref, &k); if (!r) return; if (!p) { r->hm &= (uint16_t)~(1u << k); return; } memcpy(r->hp[k], p, 12); r->hm |= (uint16_t)(1u << k); }
+// the places others have within r: nobody else gets one there, also while their owner is not there yet
+static int PsHomesNear(uint64_t place, float x, float z, float r, float (*out)[3], int max) { int n = 0; for (int i = 0; i < g_ps_n; ++i) { const PsRec* e = &g_ps[i]; if (!e->hm || e->place != place || PsD2(e, x, z) > (r + 4500.0f) * (r + 4500.0f)) continue; for (int k = 0; k < PS_HOMES && n < max; ++k) { if (!(e->hm >> k & 1)) continue; const float dx = e->hp[k][0] - x, dz = e->hp[k][2] - z; if (dx * dx + dz * dz <= r * r) memcpy(out[n++], e->hp[k], 12); } } return n; }
 static void PsHandle(int ref, uint32_t h) { if (ref < 1) return; --ref; PsRec* r = &g_ps[ref / 32]; const int k = ref % 32; if (ref / 32 >= g_ps_n) return; if (k >= 16) { if (k - 16 < PS_MAXB) r->hb[k - 16] = h; } else if (k < PS_MAXA) r->ha[k] = h; }

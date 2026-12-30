@@ -269,7 +269,7 @@ static int g_el_camps, g_el_dry = 1, g_el_chance = 30, g_el_hp = 100, g_el_set, 
 static struct { uint8_t st; ULONGLONG lastLive; uint8_t bxReg, defLog, adone; int cnt; ULONGLONG cntT; } g_elc[EL_NCAMP];   // bxReg: BaseHold group-id already sampled for this engagement (2026-12-07)
 static struct { uint32_t h; int pct; DWORD t0; int row; } g_ehp[8];
 #define EL_QMAX 96   // 48 until 2026-12-28: twice as many of ours wait for a place now
-static struct { uint32_t chr; float p[3], yaw; int camp, hp, add, ps, hasO, tries, tp, near_; float o[3], g[3]; ULONGLONG goneT; int front; float ang, dist; int bl, fx; float bp[3]; } g_elqa[EL_QMAX];   // front: the first wave of an ambush, its spot is found in front of the camera when its turn comes (ang, dist; ElFront). boss_limit.h: bl 0 not looked at yet, 1 let in, 2 counted already; fx 1 = near a boss: his place is bp, wherever you come from
+static struct { uint32_t chr; float p[3], yaw; int camp, hp, add, ps, hasO, tries, tp, near_; float o[3], g[3]; ULONGLONG goneT, due; int front; float ang, dist; int bl, fx, hm, alone; float bp[3]; } g_elqa[EL_QMAX];   // front: the first wave of an ambush, its spot is found in front of the camera when its turn comes (ang, dist; ElFront). boss_limit.h: bl 0 not looked at yet, 1 let in, 2 counted already; fx 1 = near a boss: his place is bp, wherever you come from; 2 = he has a place of his own (persist.h PsHomeOf), the same at every visit; due: since when he waits there; alone: his place is looked for without you
       // add = 1: a base reinforcement of the base's own enemy type (not a boss); 2 = its spot is final already (graves.h); ps = its place in the memory (persist.h); hasO: g = the plan itself, o = the same away from a shrine, p = where the last try looked for a spot (popin.h), tries = how many failed, tp = the rule of the last try (0 none, 1 far, 2 hidden)
 // 2026-12-22 (user 11:32: "Make sure Demon scrolls aren't touched with our spawn adds, I'm worried that would break them"): no spawn of ours in a Demon scroll (Hundred Demon Realms Picture Scroll, "Emaki").
 // The game's own test Emaki::IsEmakiMission (exe+B0AD70) = byte [[exe+48EC650]]+2C38, set at every mission start (1E416D4) from bit 0 of mission record +43; one mission of 161 has it, battle scrolls do not.
@@ -316,7 +316,7 @@ static void ElTrailTick(void) {
     for (int i = 0; i < n; ++i) { const uint64_t c = list[i]; if (!RxAliveEnemy(c, pl)) continue; float q3[3]; int o2 = 1; for (int q = 0; q < 3; ++q) o2 &= RxRdF(c + 0x110 + 4 * q, &q3[q]); if (!o2) continue;
         const int same = g_trl_en[i].c == c, held = same && ElStill(q3[1], g_trl_en[i].y); if (!same) g_trl_en[i].x = g_trl_en[i].z = 1e9f; g_trl_en[i].c = c; g_trl_en[i].y = q3[1]; if (!held) continue;   // same enemy, same height 1 s apart
         if (!ElFighter(c)) continue;   // a crow on a roof is no proof that a soldier can stand there
-        const float dx = q3[0] - p[0], dz = q3[2] - p[2]; if (dx * dx + dz * dz > 8000.0f * 8000.0f) continue; /* 60 m until 2026-12-23, but groups are decided from 70 m on: those of 60-70 m had no ground, as beside a shrine */ const float sx = q3[0] - g_trl_en[i].x, sz = q3[2] - g_trl_en[i].z; if (sx * sx + sz * sz <= 120.0f * 120.0f && ElStill(q3[1], g_trl_en[i].h)) continue; g_trl_en[i].x = q3[0]; g_trl_en[i].z = q3[2]; g_trl_en[i].h = q3[1]; ElTrailAdd(q3[0], q3[1], q3[2]); }
+        const float dx = q3[0] - p[0], dz = q3[2] - p[2]; if (dx * dx + dz * dz > 10000.0f * 10000.0f) continue; /* 80 m until 2026-12-29: a group 85 m away had its answer and no ground; 60 m until 2026-12-23, but groups are decided from 70 m on: those of 60-70 m had no ground, as beside a shrine */ const float sx = q3[0] - g_trl_en[i].x, sz = q3[2] - g_trl_en[i].z; if (sx * sx + sz * sz <= 120.0f * 120.0f && ElStill(q3[1], g_trl_en[i].h)) continue; g_trl_en[i].x = q3[0]; g_trl_en[i].z = q3[2]; g_trl_en[i].h = q3[1]; ElTrailAdd(q3[0], q3[1], q3[2]); }
 }
 // snap a planned spawn spot to the nearest known-walkable sample: (ox,oz) become the sample's X/Z, the return value is its height. Looks within 15 m, then 40 m,
 // never within 4 m of the player; unchanged (returns my) when nothing is near. g_el_snapped says which.
@@ -346,6 +346,7 @@ static int g_el_plfail; static ULONGLONG g_el_plnext;   // failed placements in 
 // character raised from a grave (fixed ids 3A..3D: revenant, blue-grave helper, Mujina and his copy), or any revenant at all by his type (user 10:46: also those of the game's own Biwas). A revenant our Biwa raised had counted as "1 human" and got 2 ninjas
 static int ElRaised(uint32_t id) { return id >= 0x3A && id <= 0x3D; }
 static int ElIsRevenant(uint32_t key) { return key == 515343u || key == 222597u; }
+static int ElNewBoss(uint64_t c); static int FbMember(uint32_t h);   // boss_swap.h: another boss at a place of the game; field_boss.h: a new boss or one of his company
 static int ElNotOriginal(uint64_t c) { uint32_t h = 0, k = 0; if (RxRd32(c, &k) && ElIsRevenant(k >> 4)) return 1; if (!RxRd32(c + 4, &h) || !h) return 0; if (ElRaised(h)) return 1; for (int q = 0; q < g_ours_n; ++q) if (g_ours_h[q] == h) return 1; return 0; }
 static __attribute__((noinline)) int ElFloor(float x, float z, float* fl) {
     const uint64_t pl = PlayerChar(); if (!pl) return 0; uint64_t list[RX_LIST_GUARD]; const int n = RxList(list, RX_LIST_GUARD); float y1[64], y2[64]; int n1 = 0, n2 = 0;
@@ -359,7 +360,7 @@ static __attribute__((noinline)) int ElFloor(float x, float z, float* fl) {
 static struct { float p[3]; } g_el_roof[24]; static int g_el_nroof; static ScIsle g_el_isle; static float g_el_isp[3];
 static void ElRoofAdd(const float p[3]) { memcpy(g_el_roof[g_el_nroof++ % 24].p, p, 12); }
 static int ElRoofAt(float x, float z, float y, float r) { for (int i = 0; i < g_el_nroof && i < 24; ++i) { const float dx = g_el_roof[i].p[0] - x, dz = g_el_roof[i].p[2] - z; if (dx * dx + dz * dz < r * r && fabsf(g_el_roof[i].p[1] - y) < 250.0f) return i; } return -1; }
-static void ElBand(const float p[3], float* lo, float* hi, float* fl) { if (!ElFloor(p[0], p[2], fl)) *fl = p[1]; const int k = ElRoofAt(p[0], p[2], *fl, 2500.0f); if (k >= 0) { *hi = g_el_roof[k].p[1] - 180.0f; *lo = g_el_roof[k].p[1] - 1500.0f; *fl = (*hi + *lo) / 2; return; } *lo = *fl - EL_FL_DOWN; *hi = *fl + EL_FL_UP; }
+static void ElBand(const float p[3], float* lo, float* hi, float* fl) { if (g_pp_st) { *fl = g_pp_sty; *lo = *fl - EL_FL_DOWN; *hi = *fl + EL_FL_UP; return; }   /* greater.h: the floor is known */ if (!ElFloor(p[0], p[2], fl)) *fl = p[1]; const int k = ElRoofAt(p[0], p[2], *fl, 2500.0f); if (k >= 0) { *hi = g_el_roof[k].p[1] - 180.0f; *lo = g_el_roof[k].p[1] - 1500.0f; *fl = (*hi + *lo) / 2; return; } *lo = *fl - EL_FL_DOWN; *hi = *fl + EL_FL_UP; }
 // can this queued spawn be placed now? a sample on the right floor within 40 m
 static int ElReady(const float p[3]) {
     if (!g_sc_on) return ElNearSample((const float (*)[3])g_trl, g_trl_n, p[0], p[2], p[1], g_trl_pp[0], g_trl_pp[2], 0) >= 0;
@@ -368,12 +369,13 @@ static int ElReady(const float p[3]) {
     return 0;
 }
 // A search runs over some frames (scatter.h ScStep), one spot a frame. g_elj.q = who it is for: his plan, type and group, wherever he stands in the queue by now
-static struct { int on, nb, frames; ScJob j; uint32_t chr; int camp; float plan[3], fl; LONG r0; double us, worst; } g_elj; static float g_elj_busy[EL_USED_N + RX_LIST_GUARD][3];
+static struct { int on, nb, frames; ScJob j; uint32_t chr; int camp; float plan[3], fl; LONG r0; double us, worst; } g_elj; static float g_elj_busy[EL_USED_N + RX_LIST_GUARD + 64][3];
+static int g_el_forhome; static uint32_t g_el_homernd;   // his own place is looked for: you do not count, and the dice are his own
 static __attribute__((noinline)) int ElPlace(float p[3]) {   // 0 = no good spot yet: the spawn stays in the queue. -1 = still searching: ask again next frame
     const uint64_t pl = PlayerChar();
     ScInstall();
     if (g_el_isle.on && !(g_elj.on && !memcmp(p, g_elj.plan, 12))) g_el_isle.on = 0;   // it was for somebody else
-    if (g_el_isle.on) { const int i = ScIsleStep(&g_el_isle, g_sc_fn ? ScGameRay : 0, 24); if (i < 0) return -1; g_elj.on = 0; memcpy(p, g_el_isp, 12); if (!i) return 1; ElRoofAdd(p); if (g_el_usedn > 0) --g_el_usedn;
+    if (g_el_isle.on) { const int i = ScIsleStep(&g_el_isle, g_sc_fn ? ScGameRay : 0, 24); if (i < 0) return -1; g_elj.on = 0; memcpy(p, g_el_isp, 12); if (!i || (g_pp_st && g_pp_tries >= 8)) return 1; if (g_pp_st) { if (g_el_usedn > 0) --g_el_usedn; return 0; }   /* greater.h: another spot on his own floor, never the one below; where there is no other (a gallery, a landing) this one */ ElRoofAdd(p); if (g_el_usedn > 0) --g_el_usedn;
         static int nl; if (nl++ < 200) Log("SCATTER %.0f %.0f %.0f is a roof, or a place nobody can walk to: ours stand on the ground below it", p[0], p[1], p[2]); return 0; }
     if (!g_sc_on || !pl) { g_elj.on = 0; p[1] = ElSnap(&p[0], &p[2], p[1]); return 1; }
     LARGE_INTEGER qf, q0, q1; QueryPerformanceFrequency(&qf); QueryPerformanceCounter(&q0); const ScRay ray = g_sc_fn ? ScGameRay : 0;
@@ -381,10 +383,12 @@ static __attribute__((noinline)) int ElPlace(float p[3]) {   // 0 = no good spot
         memcpy(g_elj_busy, g_el_used, sizeof g_el_used[0] * (size_t)g_el_usedn); g_elj.nb = g_el_usedn;
         uint64_t list[RX_LIST_GUARD]; const int n = RxList(list, RX_LIST_GUARD);
         for (int i = 0; i < n; ++i) { if (!RxAliveEnemy(list[i], pl)) continue; float q[3]; int ok = 1; for (int k = 0; k < 3; ++k) ok &= RxRdF(list[i] + 0x110 + 4 * k, &q[k]); if (ok) memcpy(g_elj_busy[g_elj.nb++], q, 12); }
+        if (g_el_forhome) g_elj.nb += PsHomesNear(g_ps_place, p[0], p[2], 3000.0f, g_elj_busy + g_elj.nb, 64);
         const float gap = (g_pp_mode ? g_pp_tries : g_el_plfail) >= 10 ? 150.0f : SC_GAP;   // 5 s without a spot: closer together is fine, on top of each other never
         g_sc_pull = g_el_close ? 1.5f : 0.35f; g_sc_pmin = g_pp_mode ? (g_pp_mode == 1 ? PP_FAR : PP_HID) * g_pp_k : g_el_close ? 400.0f : g_el_plfail >= 10 ? SC_PLAYER : EL_FAR_CM;   // a group's: popin.h. The later waves of an ambush: 12 m from you, after 5 s without such a spot 5 m will do
         { float me_[3]; int ok_ = ray && !g_pp_mode; for (int k = 0; k < 3 && ok_; ++k) ok_ = RxRdF(pl + 0x110 + 4 * k, &me_[k]); g_sc_open = ok_ && !ScUnder(ray, me_); }
-        g_sc_far = g_pp_mode != 0; g_sc_form = 1; ScStart(&g_elj.j, ray, (const float (*)[3])g_trl, g_trl_n, want, gap, lo, hi, ElRnd());
+        if (g_el_forhome) g_sc_pmin = 0;
+        g_sc_far = g_pp_mode != 0; g_sc_form = 1; ScStart(&g_elj.j, ray, (const float (*)[3])g_trl, g_trl_n, want, gap, lo, hi, g_el_forhome ? g_el_homernd : ElRnd());
         g_sc_far = g_sc_open = g_sc_form = 0; g_sc_pmin = SC_PLAYER; g_sc_pull = 0.35f; }   // graves.h asks for its own spots
     float o[3]; const int nb = g_elj.nb, r = ScStep(&g_elj.j, ray, (const float (*)[3])g_trl, g_trl_n, (const float (*)[3])g_elj_busy, nb, g_trl_pp, 1, o);
     QueryPerformanceCounter(&q1); { const double us = (double)(q1.QuadPart - q0.QuadPart) * 1e6 / (double)qf.QuadPart; ++g_elj.frames; g_elj.us += us; if (us > g_elj.worst) g_elj.worst = us; } if (r < 0) return -1;
@@ -421,6 +425,7 @@ static void ElForget(float x, float z) { for (int i = 0; i < g_trl_n; ++i) { con
 static int g_el_bases = 1, g_el_basemin = 2, g_el_basemax = 2, g_el_basepct = 100, g_el_basearea = 2, g_el_pockets, g_el_p2 = 30, g_el_p3 = 25, g_el_p4 = 20, g_el_second = 10, g_el_pairsum = 4, g_el_third = 30, g_el_cd = 90000;
 static ULONGLONG g_el_cd_until;
 static int AbThin(float x, float z);   // ambush.h: an ambush is planned near by: this group gets less
+static int SdCruHere(void); static uint64_t SdMix(uint64_t x);   // spawn_seed_game.h, spawn_seed.h
 static int AbSolo(float x, float z);   // solo_tick.h: a lone enemy within 30 m is a trap: this group gets nobody
 static int g_el_ya = 1, g_el_ha = 1, g_el_ha2 = 100, g_el_ha3 = 100, g_el_ha4 = 100, g_el_hamax = 5, g_el_caster = 50, g_el_any = 50, g_el_sig = 50, g_el_brute = 1, g_el_dlcok, g_el_dlcbad, g_el_ha_ring_n; enum { EL_HA_N = 64 }; static float g_el_ha_p[EL_HA_N][2]; static ULONGLONG g_el_ha_t[EL_HA_N]; static uint8_t g_el_ha_n[EL_HA_N];   // the groups decided in this visit: where, when, how many adds
 // one boss per group (user 2026-12-12 20:10): a camp roll and a pocket roll can cover the same group; whichever adds a boss first notes where, the other skips within 40 m
@@ -456,7 +461,7 @@ static int g_el_countr = 3000; static float g_el_ppx, g_el_ppz;   // player xz, 
 // (all 41 Hazama placements lie in x 23322..31254, z 32334..41162 cm; no other mission has a placement within 80 m of that box).
 #define EL_INRIFT(x, z) ((x) > 15300.0f && (x) < 39300.0f && (z) > 24300.0f && (z) < 49100.0f)
 static int g_el_yp2 = 100, g_el_yp3 = 100, g_el_yp4 = 100, g_el_yp5 = 100, g_el_ha5 = 100, g_el_yextra = 50, g_el_ybase = 75;   // 2026-12-22 (user: "yokai need a slight buff"): YokaiAddChance2/3/4, YokaiAddExtraPct, YokaiBaseAddsPct
-static int g_cr_on, g_jo_stock, g_am_state;   // crucible.h, jailer.h, ai_master.h
+static int g_cr_on, g_jo_stock, g_gr_stock, g_am_state;   // crucible.h, jailer.h, ai_master.h
 static int g_el_baseadd = 75, g_el_baseaddmax = 7;   // [Spawns] BaseAddsPct / BaseAddsMax: reinforcements = pct % of the live enemies of a base, own types
 static void* g_eamgr;
 static int g_bx_on;   // [Spawns] BaseHold: the base's conquest waits for our bosses / reinforcements (hooks the game's group-dead check)
@@ -471,7 +476,7 @@ static int ElNBases(void) { int n = 0; for (int i = 0; i < EL_NCAMP; ++i) n += E
 static uint8_t g_el_area[EL_NCAMP]; static int g_el_areaw = -1;   // ElAreaOn of the map you are on
 static void ElAreaMap(int w) { if (w <= 0) return; if (w == g_el_areaw) return; g_el_areaw = w; ElTrailClear(); int n = 0; for (int i = 0; i < EL_NCAMP; ++i) { const int a = ElAreaOn(i, w); g_el_area[i] = (uint8_t)(a > 255 ? 255 : a); n += a >= g_el_basearea; } ElLog("map 0x%X: %d camps belong to an enemy base here", (unsigned)w, n); }
 static int ElNField(void) { int n = 0; for (int i = 0; i < EL_N; ++i) n += ElFieldOk(i); return n; }
-static void NbLoadIni(const char* ini); static void NbRefused(void); static int NbClose(const float* p); static int NbSwapped(const float* p); static int BsInWave(int fight, int wave); static int NbAt(float x, float z); static int NbOwner(int camp); static int NbShare(int owner, int tab); static void NbSay(int i, int n, const char* what); static void NbTrim(int room, int* na, int* nb);   // boss_limit.h
+static int GhNb(int owner); static void NbLoadIni(const char* ini); static void NbRefused(void); static int NbClose(const float* p); static int BsInWave(int fight, int wave); static int NbAt(float x, float z); static int NbOwner(int camp); static int NbShare(int owner, int tab); static void NbSay(int i, int n, const char* what); static void NbTrim(int room, int* na, int* nb);   // boss_limit.h
 static void ElLoadIni(const char* ini) {
     { char s[1024], bad[64]; GetPrivateProfileStringA("Spawns", "AddBlacklist", BL_DEFAULT, s, sizeof s, ini); const int n = BlSet(s, bad, sizeof bad); Log("BLACKLIST: %s -> %d character(s) are never added", s[0] ? s : "(empty)", n); if (bad[0]) Log("BLACKLIST: no enemy is called \"%s\"", bad); }
     NbLoadIni(ini); g_el_camps = GetPrivateProfileIntA("Spawns", "EliteCamps", 0, ini) != 0;
@@ -492,7 +497,7 @@ static void ElLoadIni(const char* ini) {
     g_el_basecd = EcClamp((int)GetPrivateProfileIntA("Spawns", "EliteBaseCooldownS", 45, ini), 0, 3600) * 1000;
     g_el_countr = EcClamp((int)GetPrivateProfileIntA("Spawns", "EliteCountM", 30, ini), 15, 100) * 100;
     g_el_baseadd = g_el_ybase = EcClamp((int)GetPrivateProfileIntA("Spawns", "ReinforcePct", 75, ini), 0, 300); g_el_baseaddmax = EcClamp((int)GetPrivateProfileIntA("Spawns", "ReinforceMax", 6, ini), 0, 7);   // the names before 2026-12-28 (BaseAddsPct ..) are not read any more: an old ini would keep the old numbers
-    g_cr_on = GetPrivateProfileIntA("Spawns", "CrucibleAdds", 1, ini) != 0; g_jo_stock = GetPrivateProfileIntA("Spawns", "JailerOni", 0, ini) != 0;
+    g_cr_on = GetPrivateProfileIntA("Spawns", "CrucibleAdds", 1, ini) != 0; g_jo_stock = GetPrivateProfileIntA("Spawns", "JailerOni", 0, ini) != 0; g_gr_stock = GetPrivateProfileIntA("Spawns", "CrucibleGrudges", 0, ini) != 0;
     g_bx_on = GetPrivateProfileIntA("Spawns", "BaseHold", 0, ini) != 0; g_hc_on = GetPrivateProfileIntA("Spawns", "HudCount", 1, ini) != 0; g_sc_on = GetPrivateProfileIntA("Spawns", "Scatter", 1, ini) != 0;
     g_el_minhum = EcClamp((int)GetPrivateProfileIntA("Spawns", "EliteBaseMinHumans", 2, ini), 0, 8); g_el_pminhum = EcClamp((int)GetPrivateProfileIntA("Spawns", "ElitePocketMinHumans", 2, ini), 0, 8);
     g_el_pockets = GetPrivateProfileIntA("Spawns", "ElitePockets", 0, ini) != 0;
@@ -801,13 +806,13 @@ static void ElFell(uint32_t h) {
     g_el_rt_n = (g_el_rt_camp == l->camp && g_el_rt_chr == l->chr && now - g_el_rt_t < 30000) ? g_el_rt_n + 1 : 1;
     g_el_rt_camp = l->camp; g_el_rt_chr = l->chr; g_el_rt_t = now; uint32_t who = l->chr; const int np = g_ai_noplace; if (np && l->add && !ElSlow(who) && g_el_nslow < 24) g_el_slow[g_el_nslow++] = who;
     if (l->add && (np || g_el_rt_n >= 2)) { const uint32_t o = ElNotSlow(who, l->camp, l->ps); if (o) { ElLog("camp %d: chr %u %s -> %u takes his place", l->camp, who, np ? "got no place in the world" : "falls again and again", o); who = g_el_rt_chr = o; } }
-    const int moved = ScD2(l->p, l->g) > 100.0f; float ox = l->g[0], oz = l->g[2], ny = l->g[1]; if (moved) ElForget(l->p[0], l->p[2]); if (np || g_el_belowold || moved) g_el_snapped = 1; else { ElForget(ox, oz); ny = ElSnapNear(&ox, &oz, l->p[1], 1); }   // the ground was good
+    const int moved = ScD2(l->p, l->g) > 100.0f; float ox = l->g[0], oz = l->g[2], ny = l->g[1]; if (moved) ElForget(l->p[0], l->p[2]); if (np || g_el_belowold || moved) g_el_snapped = 1; else { PsHomeSet(l->ps, 0); ElForget(ox, oz); ny = ElSnapNear(&ox, &oz, l->p[1], 1); }   // the ground was good
     if (!g_el_snapped) { ox = l->p[0]; oz = l->p[2]; g_el_snapped = 1; }   // the search for a spot (scatter.h) goes on from there
     if (g_el_rt_n > 12) { ElLog("camp %d chr %u: 12 times in a row without ground, given up", l->camp, l->chr); return; }
     if (g_elq_n >= EL_QMAX) g_elq_n = EL_QMAX - 1;
     memmove(&g_elqa[1], &g_elqa[0], sizeof g_elqa[0] * (size_t)g_elq_n); ++g_elq_n;   // front of the queue
     const int base = l->hp == LW_HP ? 0 : ElHpOf(l->hp), ent = !np && ElEnt(who); const char* how = "comes out of your sight";
-    __typeof__(g_elqa[0])* e = &g_elqa[0]; memset(e, 0, sizeof *e); e->chr = who; e->yaw = l->yaw; e->camp = l->camp; e->hp = base; e->add = l->add; e->ps = l->ps; e->bl = 2; e->fx = NbOwner(l->camp) >= 0; memcpy(e->bp, l->g, 12);
+    __typeof__(g_elqa[0])* e = &g_elqa[0]; memset(e, 0, sizeof *e); e->chr = who; e->yaw = l->yaw; e->camp = l->camp; e->hp = base; e->add = l->add; e->ps = l->ps; e->bl = 2; e->fx = GhNb(l->camp) >= 0; memcpy(e->bp, l->g, 12);
     if (!np && l->add != 2 && !e->fx && g_el_belowaw && PlayerPos(pp)) { ElNearYou(ent, pp, at); ox = at[0]; ny = at[1]; oz = at[2]; e->near_ = 1; how = ent ? "rises near you" : "runs in from behind you"; }
     else if (ent) how = "rises at his place";
     if (!np && (ent || e->near_)) { e->hp = l->add == 1 ? LW_HP : EL_RISE + base; e->goneT = GetTickCount64(); }
@@ -834,6 +839,8 @@ static void ElNatKeep(void) { memcpy(g_el_nat, g_el_lastnat, sizeof g_el_nat); g
 // the wave fights of the open field (lesser crucibles) bring ours by themselves (crucible.h), so their enemies are nobody's group there: else the first wave had the adds of the camp as well, up to nine for two enemies (2026-12-28)
 static __attribute__((noinline)) int ElWaveOf(uint64_t c) { uint64_t r = 0; uint32_t a = 0, b = 0; uint16_t w = 0; return Rd64(c + 0xF8, &r) && r && RxRd32(r, &a) && RxRd32(c + 4, &b) && a == b && RxRd16(r + 0x1A, &w) ? w : 0; }
 // live enemies within radius cm of (cx, cz): count, mean y, mean x / z; who they are: g_el_lastnat
+static int GhNb(int owner) { const GhRow* r = GhOf(owner); if (!r) return NbOwner(owner); const float p[3] = {(float)r->x, (float)r->y, (float)r->z}; return NbClose(p); }   // NbOwner for everybody; a place of a greater Crucible knows its floor, so a boss far below it is not its boss
+static const GhRow* g_el_gh; static int FgRow(uint64_t c, float at[3], int* wave);   // greater.h: count those the game placed there, on that floor, wherever they walk
 static __attribute__((noinline)) int ElCampLive(int cx, int cz, int radius, float* my, float* mx, float* mz) {
     int n = 0, nh = 0, ny = 0; float sy = 0, sx = 0, sz = 0; const uint64_t pl = PlayerChar(); g_el_lasthum = 0; g_el_lastyok = 0; g_el_lastmag = 0; g_el_lastnn = 0; if (!pl) return 0;
     uint64_t list[RX_LIST_GUARD]; const int cnt = RxList(list, RX_LIST_GUARD); const DWORD now32 = (DWORD)GetTickCount64();
@@ -843,7 +850,9 @@ static __attribute__((noinline)) int ElCampLive(int cx, int cz, int radius, floa
         float xyz[4];
         __try { memcpy(xyz, (void*)(c + 0x110), 16); } __except (EXCEPTION_EXECUTE_HANDLER) { continue; }
         const float dx = xyz[0] - (float)cx, dz = xyz[2] - (float)cz;
-        if (dx * dx + dz * dz > (float)radius * (float)radius) continue;   // before the dear questions: this runs for every group near you
+        if (g_el_gh) { float at[3]; int w_ = 0; if (dx * dx + dz * dz > 6000.0f * 6000.0f) continue; if (!FgRow(c, at, &w_)) memcpy(at, xyz, 12); /* no row: where he stands */ if (w_ || !GhNear(g_el_gh, at)) continue; }
+        else if (dx * dx + dz * dz > (float)radius * (float)radius) continue;   // before the dear questions: this runs for every group near you
+        if (ElNewBoss(c)) continue;   // nobody comes because of him (user 2026-12-29 16:26)
         if (ElNotOriginal(c)) continue;   // only original enemies count: never our own spawns, never a raised revenant
         if (g_cr_on && !(uint32_t)g_ps_place && ElWaveOf(c)) continue;
         { uint32_t ck = 0; if (RxRd32(c, &ck) && NpcKey(ck >> 4)) continue; }   // a quest giver, a summoned helper
@@ -909,27 +918,36 @@ static void ElPlan(int owner, int human, int base, int live, int n, int max, flo
 // ---- formations and the ground (ground_fit.h). Everybody of a group waits until its formation is fitted, a few frames; he is known by the place he was queued with ----
 #define EL_FITS 6
 static struct { int owner, n, tries; uint32_t a[PL_MAXA]; int in[PL_MAXA]; float q[PL_MAXA][3], my; ULONGLONG t, next; int on; FgJob j; } g_fit[EL_FITS]; static int g_fit_n[4];   // q: the place in the queue
-static int ElFitFind(int q, int* k) { for (int f = 0; f < EL_FITS; ++f) if (g_fit[f].n && g_fit[f].owner == g_elqa[q].camp && g_elqa[q].add == 1) for (int i = 0; i < g_fit[f].n; ++i) if (g_fit[f].in[i] && g_fit[f].a[i] == g_elqa[q].chr && !memcmp(g_fit[f].q[i], g_elqa[q].p, 12)) { if (k) *k = i; return f; } return -1; }
+// do the ones of this group have places of their own? Not beside a boss (boss_limit.h gives them theirs), and not when everything is rolled anew at every visit
+static void GhFor(int owner) { const GhRow* r = GhOf(owner); g_pp_st = r != 0; if (r) g_pp_sty = (float)r->y; }   // whose turn it is: from here on shrines and heights are asked for his floor
+static int ElHomed(int owner, int ps) { if (owner >= GV_CAMP || owner < 0 || GhNb(owner) >= 0) return 0; int k; const PsRec* r = ps ? PsRefRec(ps, &k) : PsExact(g_ps_place, owner); return r ? PsUse(r) : g_ps_on; }
+// everybody new in the queue who has a place of his own (persist.h) and no boss near him: marked before the boss limit looks at the rest. Known already: no formation is made for him again
+static void ElHomeGate(void) { for (int q = 0; q < g_elq_n; ++q) { __typeof__(g_elqa[0])* e = &g_elqa[q]; if (e->bl) continue; e->hm = e->camp < GV_CAMP && e->ps > 0 && e->add != 2 && !ElRises(q) && ElHomed(e->camp, e->ps) && (GhOf(e->camp) || NbClose(e->p) < 0); if (!e->hm) continue;
+        e->bl = 1; e->fx = 0; e->due = 0; const float* o = PsHomeOf(e->ps); if (o) { memcpy(e->p, o, 12); e->hasO = 0; } memcpy(e->bp, e->p, 12); } }
+static int ElFitFind(int q, int* k) { for (int f = 0; f < EL_FITS; ++f) if (g_fit[f].n && g_fit[f].owner == g_elqa[q].camp && g_elqa[q].add == 1 && !(g_elqa[q].hm && PsHomeOf(g_elqa[q].ps))) for (int i = 0; i < g_fit[f].n; ++i) if (g_fit[f].in[i] && g_fit[f].a[i] == g_elqa[q].chr && !memcmp(g_fit[f].q[i], g_elqa[q].p, 12)) { if (k) *k = i; return f; } return -1; }
 static void ElFitTick(ULONGLONG now) {
-    int f = -1; for (int i = 0; i < EL_FITS; ++i) if (g_fit[i].n && (f < 0 || g_fit[i].t < g_fit[f].t)) f = i; if (f < 0) return; __typeof__(g_fit[0])* b = &g_fit[f];
+    int f = -1; for (int i = 0; i < EL_FITS; ++i) if (g_fit[i].n && (f < 0 || g_fit[i].t < g_fit[f].t)) f = i; if (f < 0) return; __typeof__(g_fit[0])* b = &g_fit[f]; GhFor(b->owner);
     int left = 0; for (int q = 0; q < g_elq_n; ++q) left += ElFitFind(q, 0) == f; ScInstall(); const uint64_t me = PlayerChar(); if (!left || !g_sc_on || !g_sc_fn || !me || now - b->t > 3000) { if (left) { ++g_fit_n[2]; ElLog("FORMATION of %d: no ground known around it -> everybody for himself", b->n); } b->n = 0; return; }
-    if (now < b->next) return; static float busy[RX_LIST_GUARD + EL_USED_N][3]; int nb = g_el_usedn; memcpy(busy, g_el_used, sizeof busy[0] * (size_t)nb);
+    if (now < b->next) return; static float busy[RX_LIST_GUARD + EL_USED_N + 64][3]; int nb = g_el_usedn; memcpy(busy, g_el_used, sizeof busy[0] * (size_t)nb);
     { uint64_t l[RX_LIST_GUARD]; const int n = RxList(l, RX_LIST_GUARD); for (int i = 0; i < n; ++i) { float p[3]; int ok = RxAliveEnemy(l[i], me); for (int k = 0; k < 3 && ok; ++k) ok = RxRdF(l[i] + 0x110 + 4 * k, &p[k]); if (ok) memcpy(busy[nb++], p, 12); } }
-    if (!b->on) { for (int k = 0; k < 3; ++k) if (!RxRdF(me + 0x110 + 4 * k, &b->j.pl[k])) return; float fl; ElBand(b->j.c0, &b->j.lo, &b->j.hi, &fl); b->j.c0[1] = fl; b->j.nno = 0; { float s_[2]; const float k_ = (uint32_t)g_ps_place ? 0.7f : 1.0f; if (PpShrine(CurWorld(), b->j.c0[0], b->j.c0[2], PP_SHRINE + FG_REACH, s_)) { float* o_ = b->j.no[b->j.nno++]; o_[0] = s_[0]; o_[1] = s_[1]; o_[2] = PP_SHRINE + 50.0f; } if (PpHome(b->j.c0[0], b->j.c0[2], PP_SHRINE * k_ + FG_REACH)) { float* o_ = b->j.no[b->j.nno++]; o_[0] = g_pp_home[0]; o_[1] = g_pp_home[1]; o_[2] = PP_SHRINE * k_ + 50.0f; } } b->j.open = !ScUnder(ScGameRay, b->j.pl); b->j.need = PP_FAR * ((uint32_t)g_ps_place ? 0.7f : 1.0f) + 300.0f; FgStart(&b->j); b->on = 1; }
+    if (ElHomed(b->owner, 0)) nb += PsHomesNear(g_ps_place, b->j.c0[0], b->j.c0[2], 4000.0f, busy + nb, 64);
+    if (!b->on) { for (int k = 0; k < 3; ++k) if (!RxRdF(me + 0x110 + 4 * k, &b->j.pl[k])) return; const int view_ = ElHomed(b->owner, 0) && hypotf(b->j.c0[0] - b->j.pl[0], b->j.c0[2] - b->j.pl[2]) >= PP_VIEW * ((uint32_t)g_ps_place ? 0.7f : 1.0f); float fl; ElBand(b->j.c0, &b->j.lo, &b->j.hi, &fl); b->j.c0[1] = fl; b->j.nno = 0; { float s_[2]; const float k_ = (uint32_t)g_ps_place ? 0.7f : 1.0f; if (PpShrine(CurWorld(), b->j.c0[0], b->j.c0[2], PP_SHRINE + FG_REACH, s_)) { float* o_ = b->j.no[b->j.nno++]; o_[0] = s_[0]; o_[1] = s_[1]; o_[2] = PP_SHRINE + 50.0f; } if (!view_ && PpHome(b->j.c0[0], b->j.c0[2], PP_SHRINE * k_ + FG_REACH)) { float* o_ = b->j.no[b->j.nno++]; o_[0] = g_pp_home[0]; o_[1] = g_pp_home[1]; o_[2] = PP_SHRINE * k_ + 50.0f; } } b->j.open = !ScUnder(ScGameRay, b->j.pl); if (view_) { float v_[2]; PpView(CurWorld(), b->owner, b->j.c0[0], b->j.c0[2], v_); b->j.pl[0] = v_[0]; b->j.pl[1] = fl; b->j.pl[2] = v_[1]; } b->j.need = PP_FAR * ((uint32_t)g_ps_place ? 0.7f : 1.0f) + 300.0f; FgStart(&b->j); b->on = 1; }
     const LONG r0 = g_sc_rays; const int r = FgStep(&b->j, ScGameRay, (const float (*)[3])g_trl, g_trl_n, (const float (*)[3])busy, nb); b->tries += (int)(g_sc_rays - r0); if (r == FG_MORE) return;
     if (r == FG_BLIND) { b->on = 0; b->next = now + 400; return; }   // the group is there, its ground not yet
-    if (r == FG_OK) { ++g_fit_n[0]; float lo = 1e9f, hi = -1e9f; for (int q = 0; q < g_elq_n; ++q) { int k; if (ElFitFind(q, &k) != f) continue; memcpy(g_elqa[q].p, b->j.p[k], 12); b->in[k] = 0; }
+    const GhRow* gh = GhOf(b->owner); int far_ = 0; if (gh && r == FG_OK) for (int k = 0; k < b->n; ++k) far_ |= GhFar(gh, b->j.p[k]);   // too far back: another room
+    if (r == FG_OK && !far_) { ++g_fit_n[0]; float lo = 1e9f, hi = -1e9f; for (int q = 0; q < g_elq_n; ++q) { int k; if (ElFitFind(q, &k) != f) continue; memcpy(g_elqa[q].p, b->j.p[k], 12); b->in[k] = 0; if (g_elqa[q].hm) { PsHomeSet(g_elqa[q].ps, g_elqa[q].p); g_elqa[q].hasO = 0; } }
         for (int k = 0; k < b->n; ++k) { if (b->j.p[k][1] < lo) lo = b->j.p[k][1]; if (b->j.p[k][1] > hi) hi = b->j.p[k][1]; }
         ElLog("FORMATION of %d (%s) stands on the ground: turned %.0f degrees, %.0f %% wide, %.0f m further back, %.1f m between the highest and the lowest (%d line tests)", b->n, kPlForm[b->j.form], b->j.turn, b->j.scale * 100, b->j.shift / 100, (hi - lo) / 100, b->tries); }
     else { ++g_fit_n[1]; ElLog("FORMATION of %d (%s): %s (%d line tests) -> everybody for himself", b->n, kPlForm[b->j.form], b->j.tested ? "the ground there has no room for it" : "you or a shrine are too near for all of it", b->tries); }
     b->n = 0; }
 // queue adds around the group, each where his role wants him (PlAngles). skip[k] = he still stands, his place stays his. ps = his place in the memory. Returns how many
 static int ElQueueAdds(int owner, const uint32_t* a, int n, const uint8_t* skip, const int* ps, float mx, float my, float mz, const float* pp) {
+    GhFor(owner); float view[4] = {0, 0, 0, 0}; if (ElHomed(owner, 0) && hypotf(mx - pp[0], mz - pp[2]) >= PP_VIEW * ((uint32_t)g_ps_place ? 0.7f : 1.0f)) { float v_[2]; PpView(CurWorld(), owner, mx, mz, v_); view[0] = v_[0]; view[1] = my; view[2] = v_[1]; pp = view; }
     float ang[PL_MAXA], rad[PL_MAXA]; int put = 0; if (n > PL_MAXA) n = PL_MAXA; PlAngles(a, n, sqrtf((mx - pp[0]) * (mx - pp[0]) + (mz - pp[2]) * (mz - pp[2])) / ((uint32_t)g_ps_place ? 0.7f : 1.0f), ang, rad); 
     __typeof__(g_fit[0])* fb = 0; if (owner < GV_CAMP && g_sc_on) { for (int i = 0; i < EL_FITS && !fb; ++i) if (!g_fit[i].n) fb = &g_fit[i]; if (fb) { memset(fb, 0, sizeof *fb); fb->owner = owner; fb->t = GetTickCount64(); fb->my = my; fb->j.form = PlForm(a, n); fb->j.lead = PlLead(a, n); fb->j.c0[0] = mx; fb->j.c0[1] = my; fb->j.c0[2] = mz; } }
     for (int k = 0; k < n && g_elq_n < EL_QMAX; ++k) { if (skip && skip[k]) continue;
         float ox, oz; __typeof__(g_elqa[0])* q = &g_elqa[g_elq_n]; ElSpotAng(mx, mz, pp[0], pp[2], rad[k], ang[k], &ox, &oz); q->hasO = q->tries = q->tp = q->bl = 0;
-        q->chr = a[k]; q->p[1] = ElSnapNear(&ox, &oz, my, owner < GV_CAMP); q->p[0] = ox; q->p[2] = oz; q->camp = owner; q->hp = 0; q->add = 1; q->ps = ps ? ps[k] : 0; q->yaw = atan2f(pp[0] - ox, pp[2] - oz) * 57.2957795f; ++g_elq_n; ++put;
+        q->chr = a[k]; q->p[1] = ElSnapNear(&ox, &oz, my, owner < GV_CAMP); if (g_pp_st) q->p[1] = my;   /* greater.h: his floor, whatever the nearest known ground is */ q->p[0] = ox; q->p[2] = oz; q->camp = owner; q->hp = 0; q->add = 1; q->ps = ps ? ps[k] : 0; q->yaw = atan2f(pp[0] - ox, pp[2] - oz) * 57.2957795f; ++g_elq_n; ++put;
         if (fb) { const int i = fb->n++; fb->a[i] = a[k]; fb->in[i] = 1; memcpy(fb->q[i], q->p, 12); fb->j.ang[i] = ang[k]; fb->j.ring[i] = rad[k]; PlBody(a[k], &fb->j.b[i].rad, &fb->j.b[i].high); fb->j.n = fb->n; if (fb->j.lead == k) fb->j.lead = 100 + i; } }
     if (fb) fb->j.lead = fb->j.lead >= 100 ? fb->j.lead - 100 : -1;
     return put;
@@ -950,8 +968,14 @@ static int ElPlanWith(int q, const float* pl, float p[3]) {
     if (bd > 1e29f) return 0; memcpy(p, b, 12); return 1; }
 static int ElPlanAt(int q, const float* pl, float p[3]) { const int t = PpPlan(g_elqa[q].o, pl, g_elqa[q].tries, p); return t && ElPlanWith(q, pl, p) ? t : 0; }
 // the plan for the next try, from where you are now. 0 = nothing to look for at the moment
-static int ElPopPlan(int q, const float* pl) { __typeof__(g_elqa[0])* e = &g_elqa[q]; g_pp_k = (uint32_t)g_ps_place ? 0.7f : 1.0f;
-    if (e->fx) { memcpy(e->p, e->bp, 12); if (!e->hasO) { e->near_ = 0; e->goneT = 0; e->hasO = PpShrine(CurWorld(), e->bp[0], e->bp[2], PP_SHRINE, 0) ? 2 : 1; memcpy(e->g, e->bp, 12); memcpy(e->o, e->bp, 12); } if (e->hasO == 2) return 0;
+static int ElPopPlan(int q, const float* pl) { __typeof__(g_elqa[0])* e = &g_elqa[q]; g_pp_k = (uint32_t)g_ps_place ? 0.7f : 1.0f; GhFor(e->camp);
+    if (e->hm) {
+        const float* own = PsHomeOf(e->ps); if (!e->due) e->due = GetTickCount64();
+        if (own) { float d_; const char* h_; memcpy(e->p, own, 12); memcpy(e->bp, own, 12); if (e->hasO != 3) { e->near_ = 0; e->goneT = 0; e->hasO = 3; memcpy(e->g, own, 12); memcpy(e->o, own, 12); } return e->tp = PpOkHome(own, PlayerChar(), e->due, &d_, &h_) ? 1 : 0; }
+        e->alone = ScD2(e->hasO ? e->o : e->p, pl) >= PP_VIEW * PP_VIEW * g_pp_k * g_pp_k;
+        if (e->alone && !e->hasO) { e->near_ = 0; e->goneT = 0; memcpy(e->g, e->p, 12); memcpy(e->o, e->p, 12); e->hasO = 1; float s[2]; for (int k = 0; k < 2 && PpShrine(CurWorld(), e->o[0], e->o[2], PP_SHRINE, s); ++k) PpAway(e->o, s, PP_SHRINE + 300.0f); if (ScD2(e->o, e->g) > PP_PUSH * PP_PUSH || PpShrine(CurWorld(), e->o[0], e->o[2], PP_SHRINE, 0)) e->hasO = 2; }
+        if (e->hasO == 2) return 0; if (e->alone && e->tries < 24) { memcpy(e->p, e->o, 12); return e->tp = 1; } }   // his place is not known yet: looked for now. You are near, or there was no ground for him: by the rules for everybody below, and where he comes out is his place
+    if (e->fx == 1) { memcpy(e->p, e->bp, 12); if (!e->hasO) { e->near_ = 0; e->goneT = 0; e->hasO = PpShrine(CurWorld(), e->bp[0], e->bp[2], PP_SHRINE, 0) ? 2 : 1; memcpy(e->g, e->bp, 12); memcpy(e->o, e->bp, 12); } if (e->hasO == 2) return 0;
         float d_; const char* h_; if (ScD2(e->bp, pl) >= (PP_FAR * g_pp_k + 200.0f) * (PP_FAR * g_pp_k + 200.0f)) return e->tp = 1; return e->tp = PpOk(e->bp, PlayerChar(), &d_, &h_) ? 2 : 0; }   // near a boss: only there, and only while you cannot see it (boss_limit.h)
     if (!e->hasO) { e->near_ = 0; e->goneT = 0; memcpy(e->g, e->p, 12); memcpy(e->o, e->p, 12); e->hasO = 1; float s[2]; for (int k = 0; k < 2 && PpShrine(CurWorld(), e->o[0], e->o[2], PP_SHRINE, s); ++k) PpAway(e->o, s, PP_SHRINE + 300.0f); if (PpHome(e->o[0], e->o[2], PP_SHRINE * g_pp_k)) PpAway(e->o, g_pp_home, PP_SHRINE * g_pp_k + 300.0f);
         if (ScD2(e->o, e->p) > PP_PUSH * PP_PUSH || PpShrine(CurWorld(), e->o[0], e->o[2], PP_SHRINE, 0)) e->hasO = 2; }   // 2 = the group stands at a shrine: nobody of ours there
@@ -959,7 +983,7 @@ static int ElPopPlan(int q, const float* pl) { __typeof__(g_elqa[0])* e = &g_elq
     if (!e->tp || ScD2(p, e->g) > PP_PUSH * PP_PUSH) { ++e->tries; return 0; } memcpy(e->p, p, 12); return e->tp; }   // both moves together: he still belongs to his group
 // how many of the game's own stand within r of p; does one of them know about you
 static int ElOwnNear(const float* p, float r, int* aware) { uint64_t l[RX_LIST_GUARD]; const uint64_t me = PlayerChar(); int k = 0; *aware = 0; if (!me) return 0; const int n = RxList(l, RX_LIST_GUARD);
-    for (int i = 0; i < n; ++i) { float q[3]; if (!RxRdF(l[i] + 0x110, &q[0]) || !RxRdF(l[i] + 0x118, &q[2]) || ScD2(q, p) > r * r || !RxAliveEnemy(l[i], me) || ElNotOriginal(l[i])) continue; const int tm = ActorTeam(l[i]); if (tm == ActorTeam(me) || tm == 2 || ElAmbient(l[i])) continue; ++k; *aware |= RxAwareRead(l[i]) == 1; } return k; }
+    for (int i = 0; i < n; ++i) { float q[3]; if (!RxRdF(l[i] + 0x110, &q[0]) || !RxRdF(l[i] + 0x118, &q[2]) || ScD2(q, p) > r * r || !RxAliveEnemy(l[i], me) || ElNotOriginal(l[i]) || ElNewBoss(l[i])) continue; const int tm = ActorTeam(l[i]); if (tm == ActorTeam(me) || tm == 2 || ElAmbient(l[i])) continue; ++k; *aware |= RxAwareRead(l[i]) == 1; } return k; }
 // nobody of his group is there, but you have not been near it since it was decided: they are only out of the game's range (ElGroupDead)
 static int ElAway(int q) { int aw; return g_elqa[q].hasO && !g_elqa[q].near_ && !ElOwnNear(g_elqa[q].o, 5000.0f, &aw); }
 // a spawn of a group belongs beside somebody of that group: 22 m at the most from one of the game's own who lives. 167 of the 193 adds of his session of 2026-12-24 20:33 did, the others stood 23-140 m off
@@ -1005,7 +1029,7 @@ static void ElStrTick(ULONGLONG now) {
 }
 static int ElOursNear(float x, float z) {   // ours who live or are about to appear within EL_FA_R
     uint64_t l[RX_LIST_GUARD]; const uint64_t pl = PlayerChar(); int k = 0; if (!pl) return 0; const int n = RxList(l, RX_LIST_GUARD);
-    for (int i = 0; i < n; ++i) { float a, b; if (RxRdF(l[i] + 0x110, &a) && RxRdF(l[i] + 0x118, &b) && (a - x) * (a - x) + (b - z) * (b - z) < EL_FA_R * EL_FA_R) k += RxAliveEnemy(l[i], pl) && ElNotOriginal(l[i]); }
+    for (int i = 0; i < n; ++i) { float a, b; if (RxRdF(l[i] + 0x110, &a) && RxRdF(l[i] + 0x118, &b) && (a - x) * (a - x) + (b - z) * (b - z) < EL_FA_R * EL_FA_R) { uint32_t h_ = 0; k += RxAliveEnemy(l[i], pl) && ElNotOriginal(l[i]) && !(RxRd32(l[i] + 4, &h_) && FbMember(h_)); } }
     for (int q = 0; q < g_elq_n; ++q) { const float a = g_elqa[q].p[0] - x, b = g_elqa[q].p[2] - z; k += a * a + b * b < EL_FA_R * EL_FA_R; }
     return k; }
 static uint64_t SdSeedAt(int fixed); static int SdFixedPlace(void);   // spawn_seed_game.h
@@ -1020,11 +1044,11 @@ static int ElAddsRoll(int owner, int live, int hum, int yok, float mx, float my,
     if (AbSolo(mx, mz)) { ElLog("%s adds %d: %d live, a lone enemy within 30 m is a trap (bait or an empty spot) -> nobody is added", kn, owner, live); return 1; }
     const int pct = human ? ElAddPct(live, g_el_ha2, g_el_ha3, g_el_ha4, g_el_ha5) : ElAddPct(live, g_el_yp2, g_el_yp3, g_el_yp4, g_el_yp5); const int roll = (int)(ElRnd() % 100u);
     if (roll >= pct) { ElLog("%s adds %d: %d live, %d human(s): roll %d >= %d%% -> none", kn, owner, live, hum, roll, pct); return 1; }
-    const int thin = AbThin(mx, mz), near_ = ElOursNear(mx, mz), room = ElFieldRoom(near_), want = thin ? 1 : ElFieldAddCount(live, (int)(ElRnd() % 100u) < g_el_yextra, g_el_hamax), n = want < room ? want : room; if (n <= 0) return 0;
-    PlOut o; if (owner >= EL_NCAMP + EL_NPOCKET && SdSeedAt(SdFixedPlace())) {   // a group found while you play is in no table: from the seed and its place, the same for everybody
+    const int thin = AbThin(mx, mz), near_ = ElOursNear(mx, mz), room = ElFieldRoom(near_), keep = thin ? SdThinN(live) : 0, want = thin ? keep : ElFieldAddCount(live, (int)(ElRnd() % 100u) < g_el_yextra, g_el_hamax), n = want < room ? want : room; if (n <= 0) return 0;
+    PlOut o; if (owner >= EL_NCAMP + EL_NPOCKET && SdSeedAt(SdFixedPlace() || SdCruHere())) {   // a group found while you play is in no table: from the seed and its place, the same for everybody
         memset(&o, 0, sizeof o); const ElPocket* k = ElPk(owner - EL_NCAMP); const uint32_t id = 0x80000000u | (uint32_t)(k->cx / 100) << 15 | (uint32_t)(k->cz / 100 & 0x7FFF);
-        o.n = SdLocal(SdSeedAt(SdFixedPlace()), id, CurWorld(), (float)k->cx, (float)k->cz, human, n, n, live, g_el_nat, g_el_nn, o.a); }
-    else ElPlan(owner, human, 0, live, n, thin ? 1 : room < g_el_hamax ? room : g_el_hamax, mx, mz, &o); if (!thin && o.n > room) { ElLog("%s adds %d: %d of ours within 50 m already -> room for %d of these %d", kn, owner, near_, room, o.n); PlFit(&o, room); } if (thin && o.n > 1) { ElLog("%s adds %d: an ambush waits near by -> one of these %d", kn, owner, o.n); PlFit(&o, 1); }
+        o.n = SdLocal(SdSeedAt(SdFixedPlace() || SdCruHere()), id, CurWorld(), (float)k->cx, (float)k->cz, human, n, n, live, g_el_nat, g_el_nn, o.a); }
+    else ElPlan(owner, human, 0, live, n, thin ? n : room < g_el_hamax ? room : g_el_hamax, mx, mz, &o); if (!thin && o.n > room) { ElLog("%s adds %d: %d of ours within 50 m already -> room for %d of these %d", kn, owner, near_, room, o.n); PlFit(&o, room); } if (thin && o.n > n) { ElLog("%s adds %d: an ambush waits near by -> %d of these %d", kn, owner, n, o.n); PlFit(&o, n); }
     ElLog("%s adds %d: %d live, %d human(s): roll %d < %d%% -> %d add(s), %d of them later", kn, owner, live, hum, roll, pct, o.n, o.late);
     for (int k = 0; k < o.n; ++k) ElLog("%s adds %d: add %d/%d = type %u, role class %d (0 presser, 1 skirmisher, 2 control, 3 core)%s", kn, owner, k + 1, o.n, o.a[k], ElRole(o.a[k]), ElPlTag(&o, k));
     ElRcSent(&o); ElQueueAdds(owner, o.a, o.n - o.late, 0, 0, mx, my, mz, pp); g_el_ha_n[hi] = (uint8_t)o.n;
@@ -1056,7 +1080,7 @@ static int PsAlive(uint32_t h, uint32_t chr) { uint32_t k = 0; const uint64_t a 
 // place what is remembered for this group. want = the parts that would be decided now. Returns the parts the memory answers for ("nothing" is an answer too), -1 = wait
 static int PsPlay(int owner, int base, int want, int live, int hum, int yok, float mx, float my, float mz, const float* pp, ULONGLONG now) {
     if (g_el_dry || live < 1) return 0;
-    if (!base && NbOwner(owner) < 0 && AbSolo(mx, mz)) { const PsRec* e = PsExact(g_ps_place, owner); if (!e || e->src != SD_SRC_PIN) { static int said[8], sn; int q = 0; while (q < 8 && said[q] != owner + 1) ++q; if (q == 8) { said[sn++ & 7] = owner + 1; ElLog("group %d: a lone enemy within 30 m is a trap (bait or an empty spot) -> no adds, no boss", owner); } return PS_ADDS | PS_BOSS; } }   // a saved encounter you typed in wins
+    if (!base && GhNb(owner) < 0 && AbSolo(mx, mz)) { const PsRec* e = PsExact(g_ps_place, owner); if (!e || e->src != SD_SRC_PIN) { static int said[8], sn; int q = 0; while (q < 8 && said[q] != owner + 1) ++q; if (q == 8) { said[sn++ & 7] = owner + 1; ElLog("group %d: a lone enemy within 30 m is a trap (bait or an empty spot) -> no adds, no boss", owner); } return PS_ADDS | PS_BOSS; } }   // a saved encounter you typed in wins
     float x, z; PsPos(owner, &x, &z); PsRec* r[2] = {0, 0}; int out = 0, need = 0; static const int kPart[2] = {PS_ADDS, PS_BOSS};
     for (int p = 0; p < 2; ++p) { if (!(want & kPart[p])) continue; PsRec* e = PsFind(g_ps_place, owner, x, z, base, kPart[p]); if (!e) continue;
         out |= kPart[p]; if (e->used & kPart[p]) continue;
@@ -1107,11 +1131,15 @@ static int ElBaseAdds(int c, int live, int hum, int yok, float mx, float my, flo
         ElRcSent(&o); const int put = ElQueueAdds(c, o.a, o.n, 0, 0, mx, my, mz, pp); if (cl) cl->adds += put; }
     PsNote(c, 1, PS_ADDS, human ? 1 : 2, q0, now); return 1;
 }
+#include "greater.h"    // the places of the greater Crucibles
 #include "graves.h"   // red graves: the log and the Biwa Boku-boku at grave groups
 #include "found_tick.h"
 #include "crucible.h"    // the waves of lesser crucibles and battle scrolls
 #include "jailer.h"      // somebody else for the Jailer Oni
+#include "grudge.h"      // fewer Grudge Spirits in the greater Crucibles
 #include "boss_swap.h"   // [Spawns] BossSwaps
+static int NbFind(uint32_t pid);
+static int ElNewBoss(uint64_t c) { uint32_t id = 0; return RxRd32(c + 4, &id) && id && ((g_bs_on && BsFind(id) >= 0) || (RxHasBossBar(c) && NbFind(id) < 0)); }   // or a boss with a bar where the game itself has none: whoever puts more of them somewhere, they block nothing and bring nobody
 #include "field_return.h"   // [Spawns] FieldBossesReturn
 #include "boss_limit.h"     // [Spawns] NearBossMax: few of ours near a boss of the game, always the same
 static int ElIsFront(int q) { return g_elqa[q].front && g_elqa[q].camp == GV_CAMP + 1 && g_elqa[q].add == 1; }   // the slots of the queue are not cleared: another group's spawn may carry an old mark
@@ -1133,11 +1161,16 @@ static void ElFace(const float* p, float* yaw) {
 // through the floor (ElFell)
 static void ElJoin(const float* pp, ULONGLONG now) {
     static ULONGLONG last, since; static int of = -1; if (g_elj.on || now - last < 900) return; int any = 0;
-    for (int q = 0; q < g_elq_n; ++q) { __typeof__(g_elqa[0])* e = &g_elqa[q]; int aw = 0; if (!ElPopRule(q) || !e->hasO || e->hasO == 2 || (e->fx && !ElEnt(e->chr)) || ScD2(e->o, pp) > 4500.0f * 4500.0f) continue; const int own = ElOwnNear(e->o, 3500.0f, &aw); if (own ? !aw : !e->near_) continue;
+    for (int q = 0; q < g_elq_n; ++q) { __typeof__(g_elqa[0])* e = &g_elqa[q]; int aw = 0; if (!ElPopRule(q) || !e->hasO || e->hasO == 2 || (e->fx == 1 && !ElEnt(e->chr)) || ScD2(e->o, pp) > 4500.0f * 4500.0f) continue; const int own = ElOwnNear(e->o, 3500.0f, &aw); if (own ? !aw : !e->near_) continue;
         any = 1; if (of != e->camp) { of = e->camp; since = now; return; } if (now - since < 1500) return;
-        const int ent = ElEnt(e->chr); float at[3]; memcpy(at, e->o, 12); at[1] = pp[1]; if (e->fx) memcpy(at, e->bp, 12); else ElNearYou(ent, pp, at); memcpy(e->p, at, 12); e->hp = e->add == 1 ? LW_HP : EL_RISE + ElHpOf(e->hp); e->near_ = 1; e->goneT = now; e->tries = e->tp = 0; last = now;
-        const int t = PlFind(e->chr); ElLog("JOIN %s of %s %d had no place before the fight (%s): he %s", t >= 0 ? kPlName[kPlType[t].name] : ElFindChr(e->chr) >= 0 ? kEl[ElFindChr(e->chr)].name : "?", e->camp < EL_NCAMP ? "camp" : "pocket", e->camp < EL_NCAMP ? e->camp : e->camp - EL_NCAMP, own ? "his group knows about you" : "his group is dead", e->fx ? "rises at his place" : ent ? "rises near you" : "runs in"); return; }
+        const int ent = ElEnt(e->chr); float at[3]; memcpy(at, e->o, 12); at[1] = pp[1]; const int his = e->fx == 1 || (e->hm && ent && PsHomeOf(e->ps)); if (his) memcpy(at, e->bp, 12); else ElNearYou(ent, pp, at); memcpy(e->p, at, 12); e->hp = e->add == 1 ? LW_HP : EL_RISE + ElHpOf(e->hp); e->near_ = 1; e->goneT = now; e->tries = e->tp = 0; last = now;
+        const int t = PlFind(e->chr); ElLog("JOIN %s of %s %d had no place before the fight (%s): he %s", t >= 0 ? kPlName[kPlType[t].name] : ElFindChr(e->chr) >= 0 ? kEl[ElFindChr(e->chr)].name : "?", e->camp < EL_NCAMP ? "camp" : "pocket", e->camp < EL_NCAMP ? e->camp : e->camp - EL_NCAMP, own ? "his group knows about you" : "his group is dead", his ? "rises at his place" : ent ? "rises near you" : "runs in"); return; }
     if (!any) of = -1; }
+// he comes to a place that is known. 1 = now: its ground is there, nobody else stands on it (after ten tries a neighbour does not matter any more). 0 = not yet
+static int ElAtHome(float p[3]) {
+    const uint64_t me = PlayerChar(); if (!me) return 0; ScInstall(); g_elj.on = 0; g_el_isle.on = 0; float g; if (g_sc_on && g_sc_fn) { if (!ScGround(ScGameRay, p[0], p[1], p[2], &g) || fabsf(g - p[1]) > 120.0f) return 0; p[1] = g; }
+    if (g_pp_tries < 10) { uint64_t l[RX_LIST_GUARD]; const int n = RxList(l, RX_LIST_GUARD); for (int i = 0; i < n; ++i) { float q[3]; int ok = 1; for (int k = 0; k < 3 && ok; ++k) ok = RxRdF(l[i] + 0x110 + 4 * k, &q[k]); if (ok && ScD2(q, p) < 120.0f * 120.0f && fabsf(q[1] - p[1]) < 200.0f && RxAliveEnemy(l[i], me)) return 0; } }
+    ElUsed(p); return 1; }
 static void ElTick(void) {
     const int noAdd = ElNoAddMode();
     AiSpawnPoll(ElDone, ElFell); LwEnterTick(); ElHpTick(); BxTick(); HcTick(); const int may = g_el_extras && !noAdd && !AiSession(); GvParam(g_el_camps && may); GvInstall(); g_gv_live = g_el_camps && !g_el_dry && may;
@@ -1146,7 +1179,7 @@ static void ElTick(void) {
     { static int cov; const int cv = AiLoading(); if (cv && !cov) g_el_t = 0; cov = cv; }   // a load is seen in its first frame, however short it is
     ElLoadKeep(AiLoading());
     static int missed, restSeen; static ULONGLONG sweep; const int rest = RestNew(&restSeen);   // a rest: at once, or what is still queued would stand at the shrine
-    if (rest) { missed = 1; g_elq_n = 0; g_elj.on = 0; g_el_cur_camp = -1; AiSpawnDrop(); LwReset(); g_el_t = 0; g_mr_rest = GetTickCount64() + 2500; sweep = GetTickCount64() + 1200; HcClear(); }   // held: the old enemies stand there for another 0.1 s, the new ones come after 0.7 s
+    if (rest) { missed = 1; g_elq_n = 0; g_elj.on = 0; g_el_cur_camp = -1; AiSpawnDrop(); LwReset(); g_el_t = 0; g_mr_rest = GetTickCount64() + 2500; g_pp_fresh = g_mr_rest + 2000; sweep = GetTickCount64() + 1200; HcClear(); }   // held: the old enemies stand there for another 0.1 s, the new ones come after 0.7 s
     if (rest || AiLoading()) NbReset();
     if (sweep && GetTickCount64() >= sweep) { sweep = 0; const int k = AiSpawnSweep(); g_ours_n = g_ours_w = 0; /* the new ones come later (g_mr_rest) */ if (k) ElLog("REST: %d of ours the game had left standing are removed", k); }
     if (noAdd) { missed = 1; LwReset(); if (g_elq_n || g_ai_cur) AiSpawnDrop(); g_elq_n = 0; g_el_cur_camp = -1; return; }   // nothing is rolled, and nothing queued before the scroll began may appear in it
@@ -1154,7 +1187,7 @@ static void ElTick(void) {
     // one enemy at a time goes to the summon service (ai_host.h), the next when the game has taken it
     { int w_ = 0; for (int q = 0; q < g_elq_n; ++q) { if (AddBlocked(g_elqa[q].chr)) { ElLog("queued type %u is never added -> dropped", g_elqa[q].chr); continue; }
         if (DlcShut(g_elqa[q].chr)) { const uint32_t s = g_elqa[q].add ? SdInstead(g_elqa[q].chr, g_elqa[q].camp, g_elqa[q].ps) : 0; ElLog("queued type %u is from a DLC that is not owned -> %u", g_elqa[q].chr, s); if (!s || DlcShut(s)) continue; g_elqa[q].chr = s; } if (w_ != q) g_elqa[w_] = g_elqa[q]; ++w_; } g_elq_n = w_; }   // the last gate, whatever list a type came from
-    NbGate();
+    ElHomeGate(); NbGate();
     if (g_elq_n && AiStop() >= 0 && !AiLoading()) ElFitTick(GetTickCount64());
     for (int q = 0; q < g_elq_n; ++q) if (g_elqa[q].goneT && ElRises(q) && g_elqa[q].camp < GV_CAMP && !g_elj.on && GetTickCount64() - g_elqa[q].goneT > EL_RISEMS) {   // no ground for his entrance: he comes like everybody else, at his group
         __typeof__(g_elqa[0])* e = &g_elqa[q]; e->hp = e->hp == LW_HP ? 0 : ElHpOf(e->hp); e->goneT = 0; e->near_ = e->hasO = e->tries = e->tp = 0; memcpy(e->p, e->g, 12); ElLog("chr %u found no ground for his entrance: the ordinary way", e->chr); }
@@ -1165,15 +1198,19 @@ static void ElTick(void) {
         else if (GetTickCount64() >= g_el_plnext) { g_el_plnext = GetTickCount64() + 100; float pl[3]; const uint64_t me_ = PlayerChar(); int ok = me_ != 0; for (int k = 0; k < 3 && ok; ++k) ok = RxRdF(me_ + 0x110 + 4 * k, &pl[k]);
             for (int q = 0; q < g_elq_n && qi < 0 && ok; ++q) { if (g_elqa[q].add == 2) { qi = q; break; } if (ElFitFind(q, 0) >= 0) continue; if (ElPopRule(q)) { int aw; if (!ElPopPlan(q, pl) || !ElReady(g_elqa[q].p)) continue; if ((!ElOwnNear(g_elqa[q].o, 3500.0f, &aw) && !ElAway(q)) || aw) continue; } else if (!ElReady(g_elqa[q].p)) continue; qi = q; } } }
     if (qi >= 0 && !g_elj.on) { const uint64_t me_ = PlayerChar(); float q3[3]; int ok = me_ != 0; for (int k = 0; k < 3 && ok; ++k) ok = RxRdF(me_ + 0x110 + 4 * k, &q3[k]); if (ok) memcpy(g_trl_pp, q3, sizeof q3); const int t_ = PlFind(g_elqa[qi].chr); g_el_close = (g_elqa[qi].hp == LW_HP && g_elqa[qi].add == 1 && t_ >= 0 && !kPlType[t_].human) || (g_elqa[qi].hp >= EL_RISE && ElEnt(g_elqa[qi].chr)); }   // where you are now, not up to 250 ms ago
-    int pl_ = 1; if (qi >= 0 && ElIsFront(qi) && (pl_ = ElFront(qi)) != 0) { if (pl_ < 0) { g_elj.chr = g_elqa[qi].chr; g_elj.camp = g_elqa[qi].camp; qi = -1; } }
-    else if (qi >= 0 && g_elqa[qi].add != 2) { g_pp_mode = ElPopRule(qi) ? g_elqa[qi].tp : 0; g_pp_tries = g_elqa[qi].tries; if (g_pp_tries < 8 && !ElRises(qi)) PlBody(g_elqa[qi].chr, &g_sc_rad, &g_sc_high); pl_ = ElPlace(g_elqa[qi].p); g_sc_rad = 80.0f; g_sc_high = 230.0f;   /* a big one needs more room; after 8 tries that of a man will do, as before 2026-12-26 */ if (pl_ < 0) { g_elj.chr = g_elqa[qi].chr; g_elj.camp = g_elqa[qi].camp; qi = -1; } }
-    float ppd = 0; const char* pph = ""; if (qi >= 0 && pl_ > 0 && ElPopRule(qi) && (!PpOk(g_elqa[qi].p, PlayerChar(), &ppd, &pph) || (!g_elqa[qi].fx && !ElWithOwn(qi)))) { pl_ = 0; if (g_el_usedn > 0) --g_el_usedn; }   // you have come nearer, or the spot can be seen, or it is too far from his group
+    GhFor(qi >= 0 ? g_elqa[qi].camp : -1); int pl_ = 1; const int ghHome = qi >= 0 && g_elqa[qi].hm && PsHomeOf(g_elqa[qi].ps) != 0;   /* he had his spot already: it stays his, however far (the same place at every visit) */ if (qi >= 0 && ElIsFront(qi) && (pl_ = ElFront(qi)) != 0) { if (pl_ < 0) { g_elj.chr = g_elqa[qi].chr; g_elj.camp = g_elqa[qi].camp; qi = -1; } }
+    else if (qi >= 0 && g_elqa[qi].add != 2) { const float* own_ = g_elqa[qi].hm && ElPopRule(qi) ? PsHomeOf(g_elqa[qi].ps) : 0; g_el_forhome = !own_ && g_elqa[qi].hm && ElPopRule(qi) && g_elqa[qi].alone && g_elqa[qi].tries < 24; g_el_homernd = (uint32_t)g_elqa[qi].camp * 2654435761u + (uint32_t)(g_elqa[qi].ps % 32) * 40503u + (uint32_t)g_elqa[qi].tries;
+        g_pp_mode = ElPopRule(qi) ? g_elqa[qi].tp : 0; g_pp_tries = g_elqa[qi].tries; if (g_pp_tries < 8 && !ElRises(qi)) PlBody(g_elqa[qi].chr, &g_sc_rad, &g_sc_high); pl_ = own_ ? ElAtHome(g_elqa[qi].p) : ElPlace(g_elqa[qi].p); g_sc_rad = 80.0f; g_sc_high = 230.0f;   /* a big one needs more room; after 8 tries that of a man will do, as before 2026-12-26 */ if (pl_ > 0 && g_el_forhome) { if (ScD2(g_elqa[qi].p, g_elqa[qi].g) > EL_WITH * EL_WITH || PpShrine(CurWorld(), g_elqa[qi].p[0], g_elqa[qi].p[2], PP_SHRINE, 0)) { pl_ = 0; if (g_el_usedn > 0) --g_el_usedn; } else PsHomeSet(g_elqa[qi].ps, g_elqa[qi].p); } g_el_forhome = 0;
+        if (pl_ < 0) { g_elj.chr = g_elqa[qi].chr; g_elj.camp = g_elqa[qi].camp; qi = -1; } }
+    float ppd = 0; const char* pph = ""; if (qi >= 0 && pl_ > 0 && ElPopRule(qi) && (!(g_elqa[qi].hm ? PpOkHome(g_elqa[qi].p, PlayerChar(), g_elqa[qi].due, &ppd, &pph) : PpOk(g_elqa[qi].p, PlayerChar(), &ppd, &pph)) || ((g_elqa[qi].hm ? !PsHomeOf(g_elqa[qi].ps) : !g_elqa[qi].fx) && !ElWithOwn(qi)))) { pl_ = 0; if (g_el_usedn > 0) --g_el_usedn; }   // you have come nearer, or the spot can be seen, or it is too far from his group
     if (qi >= 0 && pl_ > 0 && g_elqa[qi].goneT && ElRises(qi) && g_elqa[qi].camp < GV_CAMP && ((!g_elqa[qi].near_ && PpHome(g_elqa[qi].p[0], g_elqa[qi].p[2], PP_SHRINE * g_pp_k)) || PpShrine(CurWorld(), g_elqa[qi].p[0], g_elqa[qi].p[2], PP_SHRINE, 0))) { pl_ = 0; if (g_el_usedn > 0) --g_el_usedn; }   // nobody rises at a shrine, nor where you came in (you are in a fight with him there: he may)
+    if (qi >= 0 && pl_ > 0 && !ghHome && GhOf(g_elqa[qi].camp) && ElPopRule(qi) && g_elqa[qi].tries < 60 && GhFar(GhOf(g_elqa[qi].camp), g_elqa[qi].p)) { pl_ = 0; if (g_el_usedn > 0) --g_el_usedn; if (g_elqa[qi].hm) PsHomeSet(g_elqa[qi].ps, 0); }
     if (qi >= 0 && !pl_ && ElPopRule(qi)) ++g_elqa[qi].tries;
     if (qi >= 0 && !pl_) {   // no free spot: to the back of the queue, next try in half a second
         __typeof__(g_elqa[0]) t_ = g_elqa[qi]; memmove(&g_elqa[qi], &g_elqa[qi + 1], sizeof g_elqa[0] * (size_t)(g_elq_n - 1 - qi)); g_elqa[g_elq_n - 1] = t_; g_el_plnext = GetTickCount64() + (ElPopRule(g_elq_n - 1) ? 150 : 500); qi = -1; }
     if (qi >= 0) {
-        if (g_elqa[qi].add == 1 && !g_elqa[qi].fx && ElPopRule(qi) && ppd * 100.0f > EL_SLOWCM && ElSlow(g_elqa[qi].chr)) { const uint32_t o_ = ElNotSlow(g_elqa[qi].chr, g_elqa[qi].camp, g_elqa[qi].ps); if (o_) { ElLog("chr %u gets no place that far from you -> %u comes", g_elqa[qi].chr, o_); g_elqa[qi].chr = o_; } }
+        if (g_elqa[qi].add == 1 && g_elqa[qi].fx != 1 && ElPopRule(qi) && ppd * 100.0f > EL_SLOWCM && ElSlow(g_elqa[qi].chr)) { const uint32_t o_ = ElNotSlow(g_elqa[qi].chr, g_elqa[qi].camp, g_elqa[qi].ps); if (o_) { ElLog("chr %u gets no place that far from you -> %u comes", g_elqa[qi].chr, o_); g_elqa[qi].chr = o_; } }
+        if (ElPopRule(qi) && g_elqa[qi].hm && !PsHomeOf(g_elqa[qi].ps)) PsHomeSet(g_elqa[qi].ps, g_elqa[qi].p);
         if (ElPopRule(qi)) Log("ADD chr %u: %.0f m from you, %s", g_elqa[qi].chr, ppd, pph);
         else if (g_elqa[qi].goneT && ElRises(qi)) ElLog("chr %u comes again with the entrance at %.0f %.0f %.0f", g_elqa[qi].chr, g_elqa[qi].p[0], g_elqa[qi].p[1], g_elqa[qi].p[2]);
         if (qi) { __typeof__(g_elqa[0]) t_ = g_elqa[qi]; memmove(&g_elqa[1], &g_elqa[0], sizeof g_elqa[0] * (size_t)qi); g_elqa[0] = t_; }
@@ -1193,7 +1230,7 @@ static void ElTick(void) {
     {   // a held spawn whose spot you have left far behind (150 m) is dropped when the queue runs full or its group no longer knows it. Until 2026-12-23 always: you came back and the group stayed as it was
         float hp_[4] = {0, 0, 0, 0}; if (g_elq_n && PlayerChar() && PlayerPos(hp_)) {
             for (int q = 0; q < g_elq_n; ++q) { const float dx = g_elqa[q].p[0] - hp_[0], dz = g_elqa[q].p[2] - hp_[2];
-                if (dx * dx + dz * dz > EL_LEFT_CM * EL_LEFT_CM && (g_elq_n > EL_QMAX * 2 / 3 || !ElDecided(g_elqa[q].camp))) { ElLog("held spawn chr %u dropped: you are over 150 m away", g_elqa[q].chr); ElQDropAt(q--); continue; }
+                GhFor(g_elqa[q].camp); if (dx * dx + dz * dz > EL_LEFT_CM * EL_LEFT_CM && (g_elq_n > EL_QMAX * 2 / 3 || !ElDecided(g_elqa[q].camp))) { ElLog("held spawn chr %u dropped: you are over 150 m away", g_elqa[q].chr); ElQDropAt(q--); continue; }
                 int aw; if (ElPopRule(q) && g_elqa[q].hasO == 2) { ElLog("held spawn chr %u dropped: a shrine is within %.0f m of his group", g_elqa[q].chr, PP_SHRINE / 100); ElQDropAt(q--); continue; }
                 if (ElPopRule(q) && g_elqa[q].hasO && ScD2(g_elqa[q].o, hp_) < 3000.0f * 3000.0f) g_elqa[q].near_ = 1;
                 if (ElPopRule(q) && g_elqa[q].hasO && ScD2(g_elqa[q].o, hp_) > 4500.0f * 4500.0f && ElGroupDead(g_elqa[q].near_, ElOwnNear(g_elqa[q].o, 5000.0f, &aw), now, &g_elqa[q].goneT)) {   /* while you are there he joins you instead: ElJoin */  ElLog("held spawn chr %u dropped: his group is dead", g_elqa[q].chr); ElQDropAt(q--); } } } }
@@ -1204,12 +1241,12 @@ static void ElTick(void) {
     {   static int gsPrev = 0; const int cover = AiLoading();
         if ((cover && !gsPrev) || missed) { missed = 0; int live = 0; for (int c = 0; c < EL_NCAMP; ++c) if (g_elc[c].st != AD_ST_IDLE) ++live; for (int q = 0; q < EL_NPK; ++q) if (g_elp[q].st != AD_ST_IDLE) ++live;
             memset(g_elc, 0, sizeof g_elc); memset(g_elp, 0, sizeof g_elp); memset(g_el_cl, 0, sizeof g_el_cl); memset(g_el_bs, 0, sizeof g_el_bs); memset(g_el_last, 0, sizeof g_el_last); memset(g_fit, 0, sizeof g_fit); BxForget(); memset(&g_cr, 0, sizeof g_cr); if (cover) { memset(g_ai_ids, 0, sizeof g_ai_ids); sweep = 0; } g_pp_hashome = 0; g_elj.on = 0; g_el_isle.on = 0; g_el_nroof = 0; g_el_usedn = 0; g_el_plfail = 0; g_elq_n = 0; g_el_strn = 0; g_el_cur_camp = -1; AiSpawnDrop(); memset(g_el_bt, 0, sizeof g_el_bt); memset(g_el_ha_t, 0, sizeof g_el_ha_t); g_el_cd_until = g_el_basecd_until = 0; memset(g_sd_wait, 0, sizeof g_sd_wait); GvReset(); LwReset(); PsLoad();
-            ElLog("%s: %d camp/pocket state(s) cleared, queue dropped - %s after it", cover ? "LOAD COVER up (death / warp / reload)" : "REST or missed load", live, g_ps_on ? "every group gets the same spawns again" : "camps and pockets roll again"); }
-        gsPrev = cover; if (cover) { g_ps_load = 1; return; } }
+            ElLog("%s: %d camp/pocket state(s) cleared, queue dropped - %s after it", cover ? "LOAD COVER up (death / warp / reload)" : "REST or missed load", live, g_ps_on || g_sd_on ? "every group gets the same spawns again" : "camps and pockets roll again"); }
+        gsPrev = cover; if (cover) { g_ps_load = 1; g_pp_fresh = GetTickCount64() + 1200; return; } }
     if (MrHold(now)) return;
     if (AiSession()) return;   // never inside a Training / Boss Match session
     float pp[4] = {0, 0, 0, 0}; const uint64_t me = PlayerChar(); if (!me || !PlayerPos(pp)) return;
-    g_el_ppx = pp[0]; g_el_ppz = pp[2]; if (!g_pp_hashome) { g_pp_hashome = 1; g_pp_home[0] = pp[0]; g_pp_home[1] = pp[2]; }
+    g_el_ppx = pp[0]; g_el_ppz = pp[2]; if (!g_pp_hashome) { g_pp_hashome = 1; g_pp_homet = now; g_pp_home[0] = pp[0]; g_pp_home[1] = pp[2]; g_pp_homey = pp[1]; }
     if (now < g_el_see_until) { float a1, b1, c1; ElCampLive((int)pp[0], (int)pp[2], g_el_see_r, &a1, &b1, &c1); }
     if (g_el_map2 != 1 && EL_INRIFT(pp[0], pp[2])) {   /* not on the DLC 2 map: seven of its groups stand at the same coordinates */ static int rl; if (!rl) { rl = 1; ElLog("Eternal Rift (Hazama): all elite / base rules off while here"); } return; }
     {   // heartbeat every 10 s: where the player is and which camp is nearest (answers "why did nothing happen")
@@ -1226,7 +1263,7 @@ static void ElTick(void) {
     if (g_sd_nnew) SdRecents();
     if (!g_el_extras) return;
     ElStrTick(now);
-    GvTick(pp, me, now); LwTick(pp, me, now); FgTick(pp, me, now); CrTick(pp, me, now); ElJoin(pp, now);
+    g_gh_tab = GhHere(); GvTick(pp, me, now); LwTick(pp, me, now); FgTick(pp, me, now); CrTick(pp, me, now); ElJoin(pp, now);
     ElClusterTick(pp[0], pp[2], (float)g_el_max, now, (uint64_t)g_el_reset); ElBossTick(pp[0], pp[2], now, (uint64_t)g_el_reset); PsTick(g_ps_place, pp[0], pp[2], now, (uint64_t)g_el_reset);
     for (int c = 0; c < EL_NCAMP; ++c) {
         if (!ElCampHere(c)) continue;
@@ -1338,11 +1375,11 @@ static void ElTick(void) {
         if (isBase && !forced && !(mem & PS_ADDS)) ElBaseAdds(c, live, hum, yok, mx, my, mz, pp, now);   // the bosses stand first in the queue
     }
     // host pockets (group-size roll). Same window / visit logic as camps; one roll per visit, a global cooldown after a pocket boss.
-    if (g_el_pockets) for (int q = 0, wo = CurWorld(); q < EL_NPOCKET + g_dyn_n; ++q) {
+    if (g_el_pockets || g_gh_tab >= 0) for (int q = g_el_pockets ? 0 : EL_NGH0, wo = CurWorld(); q < EL_NPK; ++q) {
         if (!ElPkHere(q, wo)) continue;
         const float dx = (float)ElPk(q)->cx - pp[0], dz = (float)ElPk(q)->cz - pp[2]; const int d = (int)sqrtf(dx * dx + dz * dz);
         if (d > g_el_max + 4000 && g_elp[q].st == AD_ST_IDLE) continue;
-        float my = 0, mx = 0, mz = 0; const int live = d <= g_el_max + 4000 ? ElCampLive(ElPk(q)->cx, ElPk(q)->cz, 2500, &my, &mx, &mz) : 0;
+        float my = 0, mx = 0, mz = 0; const int live = d <= g_el_max + 4000 ? GhCount(q, &my, &mx, &mz) : 0;
         ElNatKeep(); const int phum = g_el_lasthum, pyok = g_el_lastyok;
         const int isLive = live >= 1; if (isLive) g_elp[q].lastLive = now;
         if (live != g_elp[q].cnt) { g_elp[q].cnt = live; g_elp[q].cntT = now; }
@@ -1352,7 +1389,7 @@ static void ElTick(void) {
         if (st == AD_ST_IDLE && g_elp[q].st != AD_ST_IDLE) ElQDrop(EL_NCAMP + q);
         g_elp[q].st = (uint8_t)st;
         if (!go && !(closeNow && live > 0)) continue;
-        { int nb = 0; for (int c2 = 0; c2 < EL_NCAMP; ++c2) if (g_el_area[c2] >= 2 && ElCampHere(c2)) { const float bx = (float)kElCamp[c2].cx - (float)ElPk(q)->cx, bz = (float)kElCamp[c2].cz - (float)ElPk(q)->cz; if (bx * bx + bz * bz < 4000.0f * 4000.0f) { nb = 1; break; } }
+        { int nb = 0; for (int c2 = 0; c2 < EL_NCAMP && q < EL_NGH0; ++c2) if (g_el_area[c2] >= 2 && ElCampHere(c2)) { const float bx = (float)kElCamp[c2].cx - (float)ElPk(q)->cx, bz = (float)kElCamp[c2].cz - (float)ElPk(q)->cz; if (bx * bx + bz * bz < 4000.0f * 4000.0f) { nb = 1; break; } }
           if (nb) { ElLog("pocket %d (size %d): a base is within 40 m -> the base's own elite / BaseHold path handles this area, no pocket elite", q, ElPk(q)->size); continue; } }   // 2026-12-12: a pocket elite is not tracked by BaseHold, so none may stand inside a base
         const int mem = !g_el_dry && live > 0 && SdPrime(EL_NCAMP + q, phum, pyok, d, now) < 0 ? -1 : PsPlay(EL_NCAMP + q, 0, q >= EL_POCKET_PAIRS ? PS_ADDS : PS_ADDS | PS_BOSS, live, phum, pyok, mx, my, mz, pp, now); if (mem < 0) { g_elp[q].st = AD_ST_IDLE; continue; }   // decided earlier in this session: the same again
         if (live > 0 && !(mem & PS_ADDS)) ElHumanAdds(EL_NCAMP + q, live, phum, pyok, mx, my, mz, pp, now);   // human or yokai adds, by the group's makeup

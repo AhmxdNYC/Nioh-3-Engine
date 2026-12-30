@@ -17,4 +17,8 @@ int main(void) {
     float s[2]; int n = 0; for (int i = 0; i < AB_NKEEP; ++i) { if (kAbKeep[i].r != 35) continue; ++n; const float x = kAbKeep[i].x * 10.0f, z = kAbKeep[i].z * 10.0f; CK(PpShrine(kAbKeep[i].map, x + 2400, z, PP_SHRINE, s) && !PpShrine(0x7777, x, z, PP_SHRINE, s)); float p[3] = {x + 1000, 0, z + 500}; const float c[2] = {x, z}; PpAway(p, c, PP_SHRINE); CK(fabsf(hypotf(p[0] - x, p[2] - z) - PP_SHRINE) < 5); }
     CK(n == 297); { const float c[2] = {5, 5}; float p[3] = {5, 0, 5}; CK(PpAway(p, c, 100) == 100 && p[0] == 105); }
     CK(PpShrine(0xB1, 250231, 237743, 500, 0) && PpShrine(0x96, 283740, 239702, 500, 0));   // two he rested at
+    // a place of his own: 50 m always; 25 m while a load has just ended; after 2 s 20 m outside of the picture, 15 m hidden; never in the picture, never nearer
+    CK(PpMayHome(5000, 0, 0, 0, 0) && PpMayHome(2600, 0, 0, 1, 0) && !PpMayHome(2400, 0, 0, 1, 0) && !PpMayHome(2600, 0, 0, 0, 60000) && !PpMayHome(2100, 90, 0, 0, 1000) && PpMayHome(2100, -90, 0, 0, 2000) && !PpMayHome(1900, 90, 0, 0, 2000) && PpMayHome(1600, 0, 1, 0, 2000) && !PpMayHome(1400, 180, 1, 0, 9000) && !PpMayHome(4900, 60, 0, 0, 9000));
+    { float v[2], w[2]; const int m = kAbKeep[0].map; int k = 0; while (kAbKeep[k].r != 35 || kAbKeep[k].map != m) ++k; const float x = kAbKeep[k].x * 10.0f, z = kAbKeep[k].z * 10.0f; PpView(m, 7, x + 9000, z, v); PpView(m, 7, x + 9000, z, w); CK(v[0] == w[0] && v[1] == w[1] && fabsf(hypotf(v[0] - x - 9000, v[1] - z) - 6000) < 5);
+      PpView(0x7777, 7, 0, 0, v); PpView(0x7777, 8, 0, 0, w); CK(fabsf(hypotf(v[0], v[1]) - 6000) < 5 && hypotf(v[0] - w[0], v[1] - w[1]) > 100); }
     printf(fails ? "popin_test: %d FAILED\n" : "popin_test: OK\n", fails); return fails != 0; }
