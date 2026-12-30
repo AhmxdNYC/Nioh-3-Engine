@@ -178,7 +178,7 @@ int main(void) {
     GaSetYasha(9999); assert(g_ga_yasha == GA_PCT_HI && GaPctOfFile(yasha) == GA_PCT_HI);
     GaSetYasha(100); assert(GaPctOfFile(yasha) == 100 && g_ga_nboost == 1);
     GaSetPct(spear, 100); assert(g_ga_nboost == 0);
-    GaSetYasha(250);
+    GaSetYasha(250); assert(g_ga_yboss == 300); g_ga_yboss = 100;   // as shipped; stock for the next part
     // 18. countdown hook: Yasha counts down 2.5x, an unknown / unlisted enemy at stock speed, a yokai boss fight untouched
     World(); { static uint8_t brain[0x2000]; int32_t* role = (int32_t*)(brain + OFF_ROLE);
       Type(0, 1, yasha, GA_C_REG, 0);
@@ -205,6 +205,11 @@ int main(void) {
       for (int i = 0; i < 2; ++i) GaCarryDt(11, 9, 1.0f, 130, t + 1001); assert(GaCarryDt(11, 9, 1.0f, 120, t + 1001) == 1.0f && g_ga_cy[0].acc == 20); assert(GaCarryDt(11, 9, 0.6f, 120, t + 1001) == 0.6f && GaCarryDt(11, 9, 0.0f, 120, t + 1001) == 0.0f && g_ga_cy[0].acc == 20);
       // a full table gives the game's own step, and a slot nobody used for a second is taken again
       memset(g_ga_cy, 0, sizeof g_ga_cy); for (uint64_t b = 1; b <= GA_CY_N; ++b) GaCarryDt(b, b, 5.0f, 130, t); assert(GaCarryDt(99, 99, 5.0f, 130, t) == 5.0f && GaCarryDt(99, 99, 5.0f, 130, t + 1001) == 6.0f);
+      // the shortcut in the middle of a fight: off = the game's own step in the very next frame and nothing written, on = the setting again, from zero
+      World(); g_ga_leave = 1; g_ga_yboss = 130; memset(g_ga_cy, 0, sizeof g_ga_cy); Type(0, 1, -1, GA_C_BOSSFIGHT, 1); for (int i = 0; i < 3; ++i) { h_ga_tick((uint64_t)chr[1], 1.0f); assert(tick_dt == 1.0f); } assert(g_ga_cy[0].acc == 90);
+      { static uint8_t keep[sizeof chr[1]]; memcpy(keep, chr[1], sizeof keep); g_ga_enable = 0; ++g_ga_cy_era; for (int i = 0; i < 20; ++i) { h_ga_tick((uint64_t)chr[1], 1.0f); assert(tick_dt == 1.0f); } assert(g_ga_cy[0].acc == 90 && !memcmp(keep, chr[1], sizeof keep)); }
+      g_ga_enable = 1; ++g_ga_cy_era; h_ga_tick((uint64_t)chr[1], 1.0f); assert(tick_dt == 1.0f && g_ga_cy[0].acc == 30); g_ga_yboss = 300; for (int i = 0; i < 5; ++i) { h_ga_tick((uint64_t)chr[1], 1.0f); assert(tick_dt == 3.0f); }
+      g_ga_enable = 0; h_ga_tick((uint64_t)chr[1], 1.0f); assert(tick_dt == 1.0f); Type(0, 1, spear, GA_C_REG, 1); g_ga_hum = 200; h_ga_tick((uint64_t)chr[1], 1.0f); assert(tick_dt == 1.0f); g_ga_hum = 100; g_ga_enable = 1;
       // nobody else: a human boss and an ordinary yokai keep the old way (the percent on the step, the fraction is the game's to cut)
       World(); g_ga_hum = 200; g_ga_yok = 170; g_ga_hboss = 180; Type(0, 1, spear, GA_C_REG, 1); Type(1, 2, yasha, GA_C_REG, 0); GaSetYasha(100); h_ga_tick((uint64_t)chr[1], 1.0f); assert(tick_dt == 3.6f); h_ga_tick((uint64_t)chr[2], 1.0f); assert(tick_dt > 1.69f && tick_dt < 1.71f);
       g_ga_hum = g_ga_yok = 100; g_ga_yboss = 100; }

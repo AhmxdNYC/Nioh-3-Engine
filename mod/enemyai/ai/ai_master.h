@@ -25,7 +25,7 @@ static void AiMasterApply(int on) {
         g_el_camps = g_am_s.elc; g_el_pockets = g_am_s.elp; g_bx_on = g_am_s.bx; g_kr_enable = g_am_s.kr; g_rpn_on = g_am_s.rpn; g_sw_on = g_am_s.sw; g_mg_on = g_am_s.mg;
         if (g_ga_enable) GaInstall(); StInstall();
     }
-    g_am_state = on;
+    InterlockedIncrement(&g_ga_cy_era); g_am_state = on;
     Log("AI overhaul %s (group turns %d, punishes %d, squad %d, pressure %d, deflect %d, flank %d, spawns %d, pockets %d, base hold %d, ki regen %d, readpunish %d, second wind %d, mageprod %d)",
         on ? "ON: features as configured" : "OFF: stock behaviour, no spawns",
         g_ga_enable, g_rx_enable, g_sq_enable, g_pr_on, g_da_on, g_st_on, g_el_camps, g_el_pockets, g_bx_on, g_kr_enable, g_rpn_on, g_sw_on, g_mg_on);

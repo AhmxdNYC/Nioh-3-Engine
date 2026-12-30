@@ -39,7 +39,7 @@
 // ---- enemy type table (pure part, unit-tested) ----------------------------------------------------------------------------
 // info (16 bits): bits 0-9 = move file index + 1 (0 = unknown), bits 10-11 = class, bit 12 = has a boss bar now
 enum { GA_C_REG = 0, GA_C_NEVER = 1, GA_C_BOSSFIGHT = 2, GA_C_ALLY = 3 };   // ALLY: your companion or a neutral, native AI whatever the settings say
-enum { GA_I_FILE = 0x3FF, GA_I_CSHIFT = 10, GA_I_BAR = 0x1000, GA_TT_N = 64, GA_PCT_LO = 25, GA_PCT_HI = 500 };
+enum { GA_I_FILE = 0x3FF, GA_I_CSHIFT = 10, GA_I_BAR = 0x1000, GA_TT_N = 64, GA_PCT_LO = 25, GA_PCT_HI = 500, GA_YBOSS = 300 /* AggressionYokaiBoss as shipped: a third of the wait */ };
 static int GaClassFor(int excl, int bossBar) {   // mirrors RxSkipFor without the Bosses switch: boss-bar dual types stay in
     if (excl == RX_EX_NEVER) return GA_C_NEVER;
     if (excl == RX_EX_BOSS && bossBar) return GA_C_BOSSFIGHT;
@@ -76,7 +76,7 @@ static void GaSetPct(int f, int pct) {
 static int GaPctOfFile(int f) { return f >= 0 && f < RX_NFILES && g_ga_pct[f] ? g_ga_pct[f] : 100; }
 // General attack rate: effective countdown percent = all x class x type / 10^4 (each 100 = stock), clamped. Pure, unit tested.
 static int g_ga_all = 100, g_ga_hum = 100, g_ga_yok = 100;
-static int g_ga_yboss = 100;   // [GroupAI] AggressionYokaiBoss (user 2026-12-22): attack countdown speed of a yokai boss in his own fight. The ONLY thing the mod does to him: no forced move, no turn cap, no heat
+static int g_ga_yboss = GA_YBOSS;   // [GroupAI] AggressionYokaiBoss (user 2026-12-22): attack countdown speed of a yokai boss in his own fight. The ONLY thing the mod does to him: no forced move, no turn cap, no heat
 static int g_ga_hboss = 180;   // [GroupAI] AggressionHumanBoss (user 2026-12-23: a master "didn't feel as aggressive as elites"): on top of Human x, for a human with a boss bar
 static int GaEffPct(int all, int cls, int type) {
     long long v = (long long)all * cls * type / 10000;
@@ -254,13 +254,13 @@ static float GaScaleDt(float dt, int pct) { return pct == 100 ? dt : dt * (float
 // average at every frame rate, and nothing is counted twice. (Frame Pacing's AiStepReal, off by default, puts its own number into that place: then no percent of ours counts, as before)
 enum { GA_CY_N = 16, GA_CY_MS = 1000 };
 typedef struct { volatile LONG64 brain, t; LONG64 chr; int pct, acc; } GaCarry;   // acc 0..99
-static GaCarry g_ga_cy[GA_CY_N];
+static GaCarry g_ga_cy[GA_CY_N]; static volatile LONG g_ga_cy_era;   // era: goes up when the overhaul is switched (ai_master.h): nobody keeps a rest from before
 static float GaCarryDt(uint64_t brain, uint64_t chr, float dt, int pct, uint64_t now) {
     if (pct == 100 || !brain || !(dt >= 1.0f) || dt > 1000.0f) return dt;
     GaCarry* s = 0; for (int i = 0; i < GA_CY_N && !s; ++i) if ((uint64_t)g_ga_cy[i].brain == brain) s = &g_ga_cy[i];
     for (int i = 0; i < GA_CY_N && !s; ++i) { const LONG64 b = g_ga_cy[i].brain; if ((!b || now - (uint64_t)g_ga_cy[i].t > GA_CY_MS) && InterlockedCompareExchange64(&g_ga_cy[i].brain, (LONG64)brain, b) == b) { s = &g_ga_cy[i]; s->chr = 0; } }
     if (!s) return dt;
-    if (s->chr != (LONG64)chr || s->pct != pct || now - (uint64_t)s->t > GA_CY_MS) { s->chr = (LONG64)chr; s->pct = pct; s->acc = 0; }   // another enemy at that address, another setting, a new fight
+    if (s->chr != (LONG64)chr || s->pct != (pct | g_ga_cy_era << 10) || now - (uint64_t)s->t > GA_CY_MS) { s->chr = (LONG64)chr; s->pct = pct | g_ga_cy_era << 10; s->acc = 0; }   // another enemy at that address, another setting, a new fight
     s->t = (LONG64)now; int v = s->acc + (int)dt * (pct - 100), w = v / 100; if (v < w * 100) --w; s->acc = v - w * 100;   // rounded down, also below 100 %
     return dt + (float)w;
 }
@@ -323,7 +323,7 @@ static void GaLoadIni(const char* ini) {
     g_ga_hum = GaClampPct((int)GetPrivateProfileIntA("GroupAI", "AggressionHuman", 100, ini));
     g_ga_yok = GaClampPct((int)GetPrivateProfileIntA("GroupAI", "AggressionYokai", 100, ini));
     g_ga_hboss = GaClampPct((int)GetPrivateProfileIntA("GroupAI", "AggressionHumanBoss", 180, ini));
-    g_ga_yboss = GaClampPct((int)GetPrivateProfileIntA("GroupAI", "AggressionYokaiBoss", 100, ini)); Log("GROUPAI yokai bosses in their own fight: attack countdown %d%%, nothing else is touched; human bosses with a health bar: x%d%% on top", g_ga_yboss, g_ga_hboss);
+    g_ga_yboss = GaClampPct((int)GetPrivateProfileIntA("GroupAI", "AggressionYokaiBoss", GA_YBOSS, ini)); Log("GROUPAI yokai bosses in their own fight: attack countdown %d%%, nothing else is touched; human bosses with a health bar: x%d%% on top", g_ga_yboss, g_ga_hboss);
     InterlockedExchange(&g_ga_ready, 1);
     Log("GROUPAI ini: Enable %d, attackers at once %d (%d in a fight of %d+), %d ms between two starts, a slot waits %d / %d ms for its attacker, link %d ms, calls somebody after %d ms of too few attackers, range %d cm, shots free beyond %d cm, grab cap %d, LiftRoles %d, Log %d, LeaveAlone %d, AggressionYasha %d%%, All/Human/Yokai %d/%d/%d%%, Aggression list %d entries; %d AI files sped up",
         g_ga_enable, g_ga_sl.cap, g_ga_sl.bigCap, g_ga_sl.bigN, g_ga_sl.gapMs, g_ga_sl.approachMs, g_ga_sl.approachFarMs, g_ga_sl.linkMs, g_ga_sl.pressMs, g_ga_range_cm, g_ga_shot_cm, g_ga_grabcap, g_ga_lift, g_ga_log, g_ga_leave, g_ga_yasha, g_ga_all, g_ga_hum, g_ga_yok, nl, g_ga_nboost);
