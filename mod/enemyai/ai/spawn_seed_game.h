@@ -45,6 +45,7 @@ static int SdLook(int owner, int* hum, int* yok) {
     uint64_t list[RX_LIST_GUARD]; const int cnt = RxList(list, RX_LIST_GUARD);
     for (int i = 0; i < cnt; ++i) { uint32_t id = 0; if (!RxAliveEnemy(list[i], pl) || !RxRd32(list[i] + 4, &id)) continue; const int k = SdPidAt(id); if (k < 0) continue; const SdPid* p = &kSdPid[k]; ++all[p->tab];
         const float dx = (float)p->x - x, dz = (float)p->z - z; if (dx * dx + dz * dz > r * r) continue; ++n[p->tab]; h[p->tab] += p->kind == 1; y[p->tab] += p->kind == 0; }
+    for (int t = 0; t < SD_NTABLE; ++t) if (all[t]) g_sd_all[t] = 1;
     for (int t = 0; t < SD_NTABLE; ++t) if (all[t] && (g_sd_map < 0 || all[t] > all[g_sd_map])) g_sd_map = t;
     for (int t = 0; t < SD_NTABLE; ++t) if (n[t] && (best < 0 || n[t] > n[best])) best = t;
     if (g_sd_map >= 0) { g_sd_mlast = g_sd_map; g_sd_mplace = g_ps_place; } else if (g_sd_mplace == g_ps_place) g_sd_map = g_sd_mlast;
@@ -57,10 +58,11 @@ static void SdKeys(const uint16_t* t, int n, uint32_t* out) { for (int i = 0; i 
 // give the group its record. Returns 1 = a code answers for it, 0 = no code, -1 = not yet
 static ULONGLONG g_sd_wait[EL_NCAMP + EL_NPOCKET];   // since when a group waits for its own enemies
 static int GhAtBoss(int owner, float x, float z);   // greater.h
+static SdEnc* g_sd_sc; static int g_sd_scg;   // SdScout asks: the answer goes here, nothing is written down
 static int SdPrime0(int owner, int hum, int yok, int dist, int waited, ULONGLONG now) {
-    if (!g_ps_place) return 0; int hN, yN; const int tab = SdLook(owner, &hN, &yN), cru = SdCruTab(tab >= 0 ? tab : g_sd_map);   // a greater Crucible: always the master world, as the lesser ones (user 2026-12-29: "while we're inside a story crucible spawns need to be consistent")
+    if (!g_ps_place) return 0; int hN, yN; const int tab = g_sd_sc ? (hN = kSdGroup[g_sd_scg].h, yN = kSdGroup[g_sd_scg].y, (int)kSdGroup[g_sd_scg].tab) : SdLook(owner, &hN, &yN), cru = SdCruTab(tab >= 0 ? tab : g_sd_map);   // a greater Crucible: always the master world, as the lesser ones (user 2026-12-29: "while we're inside a story crucible spawns need to be consistent")
     const int boss = NbOwner(owner), fix = cru || SdFixedPlace() || SdBase(owner, CurWorld()); const uint64_t sd = boss >= 0 ? SD_MASTER : SdSeedAt(fix);   /* near a boss always the master world (boss_limit.h) */ if (!sd && !g_sd_npin) return 0;
-    PsRec* e = PsExact(g_ps_place, owner); if (e && !e->src && e->used) return 0;   // decided and placed before the code came: from the next load on
+    PsRec* e = g_sd_sc ? 0 : PsExact(g_ps_place, owner); if (e && !e->src && e->used) return 0;   // decided and placed before the code came: from the next load on
     const int base = SdBase(owner, CurWorld()); float x, z; SdPos(owner, &x, &z);
     const char* wIdea = ""; SdEnc w; memset(&w, 0, sizeof w); int src = 0, plan = 0, sig = 0, fits = 0, stray = 0, cut = 0;   // stray: its own enemies are in no table, two others stand there; fits: yokai join, although a human is there as well
     for (int i = 0; i < g_sd_npin && src != SD_SRC_PIN; ++i) { const SdEnc* p = &g_sd_pin[i]; if (p->tab != SD_NOTAB && tab >= 0 && p->tab != tab) continue;
@@ -84,6 +86,7 @@ static int SdPrime0(int owner, int hum, int yok, int dist, int waited, ULONGLONG
     if (src == SD_SRC_WORLD && !base && boss < 0 && !cru && AbSolo(x, z)) { w.na = w.nb = w.nl = 0; }   // solo_tick.h: a lone enemy here is a trap
     if (base) w.nl = 0;   // never late in a base: they stand there from the start
     for (int i = 0; i < w.na; ++i) if (!ElDlcOn() || DlcShut(w.a[i])) { const uint32_t s = SdStandIn(w.a[i], owner, i); if (s) w.a[i] = s; }
+    if (g_sd_sc) { *g_sd_sc = w; return 1; }
     if (e && e->src && e->done == (PS_ADDS | PS_BOSS) && e->kind == w.kind && e->na == w.na && e->nb == w.nb && e->nl == w.nl && !memcmp(e->a, w.a, sizeof w.a[0] * (size_t)w.na) && !memcmp(e->b, w.b, sizeof w.b[0] * (size_t)w.nb)) { e->ok = w.kind == 1 ? hN > 0 || stray : (!hN || fits) && (yN > 0 || stray); return 1; }
     if (e && e->src && e->used) return 1;
     PsRec* r = PsPut(g_ps_place, owner, x, z, base, PS_ADDS, w.kind, w.a, w.na, now); if (!r) return 0; r->nl = (uint8_t)w.nl; PsPut(g_ps_place, owner, x, z, base, PS_BOSS, w.kind, w.b, w.nb, now);
@@ -92,6 +95,8 @@ static int SdPrime0(int owner, int hum, int yok, int dist, int waited, ULONGLONG
     { SdEnc q = w; char s[96]; SdSay(&q, s, sizeof s); ElLog("SEED %s %d (table %d, %d of its human(s) and %d yokai alive): %s says %s%s%s", owner < EL_NCAMP ? "camp" : "pocket", owner < EL_NCAMP ? owner : owner - EL_NCAMP, tab, hN, yN, src == SD_SRC_PIN ? "a saved encounter" : sd == SD_MASTER ? "the master world" : "the world code", s[0] ? s : "nothing", plan ? ", PLAN " : "", !plan ? "" : plan == PL_HAND ? wIdea : sig ? PlSigName(sig) : kPlPlan[plan]); }
     return 1;
 }
+// who will come to group g of the tables once you are there? 1 = w is filled, 0 = nobody, -1 = the world is not ready
+static int SdScout(int g, FxWho* w) { SdEnc e; memset(&e, 0, sizeof e); const int owner = kSdGroup[g].owner; if (NbOwner(owner) >= 0) return 0; /* beside a boss: boss_limit.h has its own places */ g_sd_sc = &e; g_sd_scg = g; const int r = SdPrime0(owner, 0, 0, 0, 1, 0); g_sd_sc = 0; if (r < 1) return r; w->tab = kSdGroup[g].tab; w->owner = owner; FxList(w, e.a, e.na - e.nl, e.b, e.nb); return w->n > 0; }
 static int GhPrime(int owner, ULONGLONG now);   // greater.h
 static int SdPrime(int owner, int hum, int yok, int dist, ULONGLONG now) {   if (GhOf(owner)) return GhPrime(owner, now); if (owner >= EL_NCAMP + EL_NPOCKET) return 0;   /* found_groups.h: no code knows it */ // -1 for 6 s at the most (its humans never come, only strangers stand there): then the answer, or the normal roll
     const int r = SdPrime0(owner, hum, yok, dist, g_sd_wait[owner] && now - g_sd_wait[owner] > 6000, now); if (r >= 0) g_sd_wait[owner] = 0; else if (!g_sd_wait[owner]) g_sd_wait[owner] = now; return r; }

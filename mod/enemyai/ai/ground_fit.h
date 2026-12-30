@@ -15,7 +15,7 @@
 #define FG_CAND 57          // 27 round the middle of the group, then 5 turns at 65 % and one smaller round up to 6 of the places where somebody of it stands
 typedef struct { float rad, high; } FgBody;
 typedef struct { int n, form, nno; float c0[3], no[3][3], c[3], pl[3], ang[FG_N], ring[FG_N], need, lo, hi; FgBody b[FG_N]; int lead, open;   // c0 = the middle of the group; no = where nobody may stand (a shrine: x, z, radius); need = the least distance from you; form as PlForm; lead = the guarded one
-    int cand, k, known, tested; float m[2], p[FG_N][3], turn, scale, shift; } FgJob;
+    int cand, k, known, tested; float m[2], p[FG_N][3], turn, scale, shift; int (*good)(void*, const float*); void* ctx; } FgJob;   // good: one more question about every place, 0 = none (fixed_place.h)
 enum { FG_MORE = -1, FG_NONE = 0, FG_OK = 1, FG_BLIND = 2 };   // BLIND = no ground known here yet
 // ground at (x, z), reached on foot from the nearest known ground or, when there is something between, from the next one
 static int FgGround(ScRay ray, const float (*smp)[3], int nsmp, float lo, float hi, float x, float z, float out[3], int* known) {
@@ -37,7 +37,7 @@ static int FgStep(FgJob* j, ScRay ray, const float (*smp)[3], int nsmp, const fl
                 if (near_ >= j->need) break; j->shift += j->need - near_ + 5.0f; }
             int off = near_ < j->need || j->shift > FG_SHIFT; for (int i = 0; i < j->n && !off; ++i) { off = ScD2(j->p[i], j->c0) > FG_REACH * FG_REACH; for (int q = 0; q < j->nno && !off; ++q) { const float x = j->p[i][0] - j->no[q][0], z = j->p[i][2] - j->no[q][1]; off = x * x + z * z < j->no[q][2] * j->no[q][2]; } } if (off) continue;
             int ok = 1; for (int i = 0; i < j->n && ok; ++i) for (int k = 0; k < i && ok; ++k) ok = ScD2(j->p[i], j->p[k]) >= SC_GAP * SC_GAP; if (!ok) continue; }   // drawn together too much
-        const int i = j->k; j->tested = 1; float g[3]; int ok = FgGround(ray, smp, nsmp, j->lo, j->hi, j->p[i][0], j->p[i][2], g, &j->known) && ScGap(g, busy, nbusy, SC_GAP) && ScRoomOf(ray, g, j->b[i].rad, j->b[i].high) && !(j->open && ScUnder(ray, g));
+        const int i = j->k; j->tested = 1; float g[3]; int ok = FgGround(ray, smp, nsmp, j->lo, j->hi, j->p[i][0], j->p[i][2], g, &j->known) && ScGap(g, busy, nbusy, SC_GAP) && ScRoomOf(ray, g, j->b[i].rad, j->b[i].high) && !(j->open && ScUnder(ray, g)) && (!j->good || j->good(j->ctx, g));
         if (ok) { j->p[i][1] = g[1]; if (j->form == 1) { if (i == j->lead) { for (int k = 0; k < i && ok; ++k) if (j->ring[k] < j->ring[i]) ok = FgTogether(ray, j->p[k], g); } else if (j->lead >= 0 && j->lead < i && j->ring[i] < j->ring[j->lead]) ok = FgTogether(ray, g, j->p[j->lead]); }
             else if (j->form == 2 && i) { int b = 0; for (int k = 1; k < i; ++k) if (ScD2(j->p[k], g) < ScD2(j->p[b], g)) b = k; ok = FgTogether(ray, j->p[b], g); } }
         if (!ok) { if (!j->known && j->cand >= 4) return FG_BLIND; j->k = j->n; }   // on to the next one

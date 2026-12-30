@@ -25,6 +25,7 @@ typedef struct {
     uint8_t done, used, fresh, base, kind, na, nb, nl;          // bit masks PS_*: done = decided, used = placed since the last load / return, fresh = decided in this visit; kind 1 human, 2 yokai adds
     uint8_t src, ok, tab;                                    // spawn codes (spawn_seed_game.h): who decided (0 a roll, 1 world code, 2 saved encounter); one of its own enemies of that kind lives; placement table
     uint32_t a[PS_MAXA], b[PS_MAXB], ha[PS_MAXA], hb[PS_MAXB];   // characters and the handles they last had
+    uint16_t ym; float yw[PS_HOMES];                         // which way he looks there, bit k of ym = known (fixed_tick.h)
     uint16_t hm; float hp[PS_HOMES][3];                      // the place each of them has, bit k = known (adds first, then the bosses); PsHomeOf
 } PsRec;
 static PsRec g_ps[PS_N]; static int g_ps_n, g_ps_on;

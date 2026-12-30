@@ -14,7 +14,7 @@
 #ifndef SL_SITES_H
 #define SL_SITES_H
 typedef struct { const char* name; const char* pat; } SlSite;
-enum { SLS_TURN, SLS_YAW, SLS_ATTACK, SLS_STICK, SLS_START, SLS_KEY, SLS_FACE, SLS_QUIET, SLS_PRESS, SLS_FRONT, SLS_IDS, SLS_STICKAT, SLS_STATE, SLS_MUST, SLS_ONCE = SLS_MUST, SLS_RAY, SLS_FWD, SLS_FWD1, SLS_FWD2, SLS_NOLOCK, SLS_HITLOCK, SLS_N };
+enum { SLS_TURN, SLS_YAW, SLS_ATTACK, SLS_STICK, SLS_START, SLS_KEY, SLS_FACE, SLS_QUIET, SLS_PRESS, SLS_FRONT, SLS_IDS, SLS_STICKAT, SLS_STATE, SLS_MUST, SLS_ONCE = SLS_MUST, SLS_RAY, SLS_FWD, SLS_FWD1, SLS_FWD2, SLS_NOLOCK, SLS_HITLOCK, SLS_SHOT, SLS_SHOTLOCK, SLS_N };
 static const SlSite kSlSites[SLS_N] = {
     // the turn step, from its 8th byte on, so a hook of another mod on its head does not hide it
     {"turn", "55 56 57 41 54 41 55 41 56 41 57 48 8D A8 B8 FE FF FF 48 81 EC 10 02 00 00 0F 29 70 B8 0F 29 78 A8 44 0F 29 40 98 44 0F 29 48 88 44 0F 29 90 78 FF FF FF 44 0F 29 98 68 FF FF FF 44 0F 29 A0 58 FF FF FF 44 0F 29 A8 48 FF FF FF 44 0F 29 B0 38 FF FF FF 44 0F 29 B8 28 FF FF FF 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 45 60 48 8B 81 E8 00 00 00 33 DB 48 8B F2 48 8B F9 48 85 C0 0F 84 ?? ?? ?? ??"},
@@ -56,7 +56,15 @@ static const SlSite kSlSites[SLS_N] = {
     // the game's option "lock on after a hit": only for the player himself (+AB94 = 0), if the option (+26) is on and a call says the camera may lock on, it locks on to the
     // one he has just hit. The call is what the mod answers. The lock-on button does not come by here.
     {"hitlock", "44 39 A8 94 AB 00 00 75 ?? 48 8B 05 ?? ?? ?? ?? 44 38 68 26 74 ?? E8 ?? ?? ?? ?? 84 C0 74 ?? E8 ?? ?? ?? ?? 84 C0 75 ?? 48 8B CF E8 ?? ?? ?? ?? 48 8B F0 48 85 C0 74 ?? 48 8B D0 E8"},
+    // something thrown or cast is made: whom does it go to? The call (shot, kind) answers with a character or nobody; kind 1 = the one its owner is locked on to
+    {"shot", "8B D6 48 8B CF E8 ?? ?? ?? ?? 48 8B D8 48 85 C0 74 ?? 48 8B D0 48 8B CF E8 ?? ?? ?? ?? F6 03 0F"},
+    // in the called function, the part of kind 1: only if the shot asks for it (shot+1C9), and only if somebody is locked on
+    {"shotlock", "80 BB ?? ?? 00 00 00 0F 84 ?? ?? ?? ?? 48 8B 59 40 48 85 DB 0F 84 ?? ?? ?? ?? 48 8B CB E8 ?? ?? ?? ?? 84 C0 0F 84 ?? ?? ?? ?? 48 8D 4B 38 E8"},
 };
+#define SL_AT_SHOT 5          // in its pattern: the call
+#define SL_AT_SHOTFLAG 2      // in its pattern: where the offset stands
+#define SL_AT_SHOTLOCK 0x3AF  // from the start of the called function
+#define SL_AT_SHOTOWN 0x26    // in the called function: the call "whose is it" (shot)
 #define SL_HEAD 7             // bytes of turn, start and forward before their pattern: mov rax,rsp; mov [rax+..],rbx
 #define SL_PRESS_HEAD 5       // of press: mov [rsp+10],rbx
 #define SL_AT_YAW 0x8C        // distances from the start of the function they are in

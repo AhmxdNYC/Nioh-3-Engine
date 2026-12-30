@@ -2,7 +2,7 @@ r"""sl_patterns_test.py - Soft Lock finds its places by byte pattern on any game
 
 On the game dumps tools/anybuild_patterns.py uses:
   1. every pattern matches exactly once in the executable sections, and every ?? is a branch target or a distance (disassembly, needs capstone);
-     nolock has two ?? that are the offset the mod reads there;
+     nolock and shotlock have two ?? that are the offset the mod reads there;
   2. the places lie at the distances the mod asks for;
   3. exactly one function table has the turn step, "is this input there" and the start of a move in the three entries the mod changes;
   4. the attack marks in sl_calc.h are the ones the game's turn step asks for.
@@ -52,7 +52,7 @@ def main():
             h = ab.scan(img, secs, pat)
             if check(len(h) == 1, "%s: %s matches %d times" % (ver, n, len(h))):
                 at[n] = h[0]
-                w = ab.wildcard_fields(img, h[0], pat.split(), cs) if cs and n != "nolock" else None
+                w = ab.wildcard_fields(img, h[0], pat.split(), cs) if cs and n not in ("nolock", "shotlock") else None
                 check(w is None, "%s: %s byte +%s is a wildcard outside a branch target or distance" % (ver, n, w))
         if len(at) != len(SITES):
             continue
@@ -63,6 +63,10 @@ def main():
         check(img[fwd:fwd + 7] == bytes.fromhex("488BC448895808"), "%s: forward starts with other instructions" % ver)
         check(img[at["quiet"] + DEF["SL_AT_ISLOCKED"]] == 0xE8 and img[at["ray"] + 48] == 0xE8, "%s: a call is missing" % ver)
         check(img[at["hitlock"] + DEF["SL_AT_HITLOCK"]] == 0xE8, "%s: hitlock: no call there" % ver)
+        s = at["shot"] + DEF["SL_AT_SHOT"]
+        who = s + 5 + struct.unpack_from("<i", img, s + 1)[0]
+        check(img[s] == 0xE8 and at["shotlock"] == who + DEF["SL_AT_SHOTLOCK"] and img[who + DEF["SL_AT_SHOTOWN"]] == 0xE8, "%s: shot: not where it belongs" % ver)
+        check(struct.unpack_from("<H", img, at["shotlock"] + DEF["SL_AT_SHOTFLAG"])[0] < 0x400, "%s: shot: the flag's offset" % ver)
         off = struct.unpack_from("<I", img, at["nolock"] + DEF["SL_AT_NOLOCK"])[0]
         check(0x8000 < off < 0x20000, "%s: no lock-on at +%X" % (ver, off))
         bits = struct.unpack_from("<Q", img, at["attack"] + 2)[0]
