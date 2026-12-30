@@ -342,7 +342,7 @@ static void OptimizePlaces(Has&& has) {
             const setting_ui::Def* d = places::DefOf(id);
             CHECKV(d != nullptr);
             const char* g = optpage::GroupOf(page, id);
-            if (g && !strcmp(g, optpage::kExperimental)) CHECKV(!strcmp(d->initial, l.p[i].off));
+            if (optpage::IsExperimental(g)) CHECKV(!strcmp(d->initial, l.p[i].off));
         }
     }
     int all[kMenuRowCap];
@@ -788,6 +788,35 @@ int main() {
         g_host.base = savedBase; g_cfg.vk = savedVk; g_configured = savedConf; g_disabled = savedOff; g_open = savedOpen;
         g_keyMsgEdge = 0;  // the F10 taken above must not open the menu in the checks below
     }
+    {  // #227014: mouse cursor IAT hooks (SetCursorPos/GetCursorPos/GetAsyncKeyState) + Space/F confirm keys
+        const auto savedBase = g_host.base; const bool savedConf = g_configured; const LONG savedOff = g_disabled, savedOpen = g_open;
+        g_host.base = reinterpret_cast<uint8_t*>(GetModuleHandleW(nullptr)); g_configured = true; g_disabled = 0; g_open = 0;
+        g_gameCursorLocked = 0; g_gameCursorX = 0; g_gameCursorY = 0; g_mouseBtnLatch = 0;
+        POINT pt{};
+        GetCursorPos(&pt);  // ensure user32!GetCursorPos is imported
+        SetCursorPos(pt.x, pt.y);  // ensure user32!SetCursorPos is imported
+        (void)GetAsyncKeyState(VK_LBUTTON);  // ensure user32!GetAsyncKeyState is imported
+        CHECK(InstallMouseHooks() && g_setCursorOrig && g_getCursorOrig && g_getAsyncKeyOrig);
+        // While menu is open: SetCursorPos is suppressed and records lock coords; GetCursorPos returns locked coords; mouse buttons return 0
+        g_open = 1;
+        CHECK(SetCursorPos(640, 360) == TRUE && g_gameCursorLocked == 1 && g_gameCursorX == 640 && g_gameCursorY == 360);
+        POINT got{};
+        CHECK(GetCursorPos(&got) == TRUE && got.x == 640 && got.y == 360);
+        CHECK(GetAsyncKeyState(VK_LBUTTON) == 0 && GetAsyncKeyState(VK_RBUTTON) == 0);
+        // Space and F map to K_ENTER (confirm) and are swallowed while open (not when Report box text entry is on)
+        MSG sm{}; sm.message = WM_KEYDOWN; sm.wParam = VK_SPACE;
+        g_rbOn = 0; g_keyMsgEdge = 0;
+        CHECK(SwallowMessage(&sm) && (g_keyMsgEdge & K_ENTER) != 0);
+        sm.wParam = 'F'; g_keyMsgEdge = 0;
+        CHECK(SwallowMessage(&sm) && (g_keyMsgEdge & K_ENTER) != 0);
+        g_open = 0; g_gameCursorLocked = 0; g_mouseBtnLatch = 0; g_keyMsgEdge = 0;
+        void* ours = nullptr;
+        CHECK(SwapPointer(FindImportSlot(g_host.base, "user32", "SetCursorPos"), (void*)g_setCursorOrig, &ours) && ours == (void*)&HkSetCursorPos);
+        CHECK(SwapPointer(FindImportSlot(g_host.base, "user32", "GetCursorPos"), (void*)g_getCursorOrig, &ours) && ours == (void*)&HkGetCursorPos);
+        CHECK(SwapPointer(FindImportSlot(g_host.base, "user32", "GetAsyncKeyState"), (void*)g_getAsyncKeyOrig, &ours) && ours == (void*)&HkGetAsyncKeyState);
+        g_setCursorOrig = nullptr; g_getCursorOrig = nullptr; g_getAsyncKeyOrig = nullptr;
+        g_host.base = savedBase; g_configured = savedConf; g_disabled = savedOff; g_open = savedOpen;
+    }
     {  // #121260: Held attack fix (General.HoldKeyGap) is reachable in layout 0, on Advanced only
         const int hkg = places::Row("General", "HoldKeyGap");
         CHECK(places::OwnedBy(hkg, "EngineFix") && has(pAdvanced, hkg) && !has(pSettings, hkg));
@@ -938,7 +967,7 @@ int main() {
     for (int i = 0; i < bossN; ++i) CHECK(rows[i] != kPracticeRow && rows[i] != kPlayerRow);
     {   // ...and the tab strip gets a "Modes" pack: the front page and that one sub-tab
         PackTab packs[kMaxPacks]; const int pn = BuildPackTabs(packs, kMaxPacks); int combat = -1, hostedSeen = 0;
-        for (int i = 0; i < pn; ++i) { if (packs[i].label == "Modes") combat = i; for (int j = 0; j < packs[i].subCount; ++j) hostedSeen += IsHostedRow(packs[i].subs[j]); }
+        for (int i = 0; i < pn; ++i) { if (packs[i].label == "Game Modes") combat = i; for (int j = 0; j < packs[i].subCount; ++j) hostedSeen += IsHostedRow(packs[i].subs[j]); }
         CHECK(combat >= 0 && packs[combat].subCount == 1 && packs[combat].subs[0] == kBossRushRow && hostedSeen == 1);
     }
     host_fixture::Gone();

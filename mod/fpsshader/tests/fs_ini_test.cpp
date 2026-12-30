@@ -30,7 +30,7 @@ int main() {
     uint32_t n = 0;
     CHECK(s.Count(&n) == N3SEC_OK && n == 6);
     N3SectionRow r;
-    CHECK(s.Row(0, &r, sizeof r) == N3SEC_OK && !strcmp(r.anchor, "ShaderSwap.Enabled") && !strcmp(r.label, "Enable at next launch") && !strcmp(r.value, "OFF"));
+    CHECK(s.Row(0, &r, sizeof r) == N3SEC_OK && !strcmp(r.anchor, "ShaderSwap.Enabled") && !strcmp(r.label, "Enable custom shader swap") && !strcmp(r.value, "OFF"));
     CHECK(s.Row(4, &r, sizeof r) == N3SEC_OK && !strcmp(r.anchor, "ShaderHot.Enabled"));
     char note[96];
     CHECK(s.Change(1, 1, note, sizeof note) == N3SEC_OK);

@@ -72,28 +72,28 @@ HUD size
 Edit custom run
 Add a boss
 Copy from
-Clear the custom run
+Clear custom run
 Difficulty
 Modifiers
 Boss Ki bar colours
-Move cancelling
-Cancel lock: chance to leave an attack early
-Cancel lock: wait after leaving one
-Base boss speed
-Rhythm: pressure
-Rhythm: more pressure under 40% HP
-Faster attacks
-Faster: speed
-Slower attacks
-Slower: speed
-Overdrive attacks
-Overdrive: speed
-Boss health
+Move Cancelling
+Early Cancel Chance
+Cancel Cooldown
+Boss Speed
+Speed Shift Intensity
+Low-HP Rage Boost
+Faster Attacks
+Faster Attack Speed
+Slower Attacks
+Slower Attack Speed
+Overdrive Attacks
+Overdrive Speed
+Boss Health
 Boss damage
-Momentum: boss damage per later boss
-Momentum: boss speed per later boss
+Damage Ramp Per Boss
+Speed Ramp Per Boss
 End run
-Clear the result
+Clear last result
 Return to where I was
 Roguelike
 Run code
@@ -140,9 +140,9 @@ Custom
 """,
     "Training": """
 Train in a boss arena
-waits in the arena
-No boss (empty arena)
-Train here
+With Boss
+Empty Arena
+Practice Boss Here (1 Boss)
 Return to where I was
 End stuck arena session
 Active bosses
@@ -160,10 +160,10 @@ Fight options
 Boss death animation
 Require final blow
 Boss loot
-No grapple in Ki break
-Final blow ends after
-He dies after
-Summon a boss here
+Skip Ki-Break Grapple
+Final Blow Timeout
+No-Grapple Finish Delay
+Add Extra Boss
 Add an enemy
 First letter
 Page
@@ -174,11 +174,11 @@ Repeat delay
 Reset boss position
 Remove this boss
 Follow and target me
-Between repeated moves
+Repeat Chaining
 Wait before attacking
 Repeat selected move
 Show non-attack moves
-Switch every boss to
+Switch all bosses to
 Health and Ki
 Infinite boss health
 Infinite boss Ki
@@ -214,23 +214,23 @@ Arts Proficiency always full
 Arts Proficiency never ends
 """,
     "Soul Cores": """
-Soul core damage
-Soul core transform damage
+Summon Damage
+Transform Damage
 """,
     "Combo Trials": """
 Trial mode
 Timing
-Freeze after a mistake
-Back to the start after a mistake
-Refill everything on each try
-Cheer me on
+Pause Briefly on Mistake
+Reset Position on Mistake
+Refill Resources Each Try
+Step Encouragement Text
 Sounds
-Sound volume
+Sound Volume (%)
 Size
 Left-right
 Up-down
 Opacity
-Record a trial / stop
+Record / Stop Combo Trial
 Weapon in your hand
 Record a new trial
 Stop and save the recording

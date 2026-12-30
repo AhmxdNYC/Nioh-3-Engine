@@ -139,7 +139,8 @@ HRESULT DiHooked(GetDeviceState_t orig, void* self, DWORD cb, void* data) {
         }
         ms->lZ = 0;
         memset(ms->rgbButtons, 0, cb == sizeof(DIMOUSESTATE2) ? 8 : 4);
-        if (g_modality == MOD_KEY || g_mouseCursorInPanel) { ms->lX = 0; ms->lY = 0; }
+        ms->lX = 0;
+        ms->lY = 0;
     }
     return hr;
 }
@@ -234,6 +235,86 @@ bool InstallMessageHook() {
     }
     MLOG("window keys: hooked the game's PeekMessageA, chained to %s", ModuleOf((void*)g_peekOrig).c_str());
     return true;
+}
+
+// Mouse cursor unlock while the mod menu is open (#227014): Nioh3.exe's CursorUpdate recenters the OS cursor
+// to the window center every frame via SetCursorPos, which yanked the cursor outside the docked panel before
+// clicks or drags could reach it. Hooking Nioh3.exe's own user32 IAT slots frees the real cursor for the menu
+// (Nioh3Menu.dll's own PollMouse calls user32 directly) while feeding the game a stationary center point and
+// suppressing mouse-button reads in MouseButtonsPoll so menu clicks never swing the camera or attack in-game.
+using SetCursorPos_t = BOOL(WINAPI*)(int, int);
+using GetCursorPos_t = BOOL(WINAPI*)(LPPOINT);
+using GetAsyncKeyState_t = SHORT(WINAPI*)(int);
+SetCursorPos_t g_setCursorOrig = nullptr;
+GetCursorPos_t g_getCursorOrig = nullptr;
+GetAsyncKeyState_t g_getAsyncKeyOrig = nullptr;
+volatile LONG g_gameCursorLocked = 0;
+volatile LONG g_gameCursorX = 0, g_gameCursorY = 0;
+volatile LONG g_mouseBtnLatch = 0;  // bits 0..4 for VK_LBUTTON..VK_XBUTTON2 held across Close()
+
+inline bool MenuOwnsMouse() { return g_open && !g_disabled && !g_coverToken.load(); }
+inline int MouseBtnBit(int vk) {
+    switch (vk) {
+        case VK_LBUTTON: return 0;
+        case VK_RBUTTON: return 1;
+        case VK_MBUTTON: return 2;
+        case VK_XBUTTON1: return 3;
+        case VK_XBUTTON2: return 4;
+        default: return -1;
+    }
+}
+void RestoreGameCursorOnClose() {
+    const bool wasLocked = InterlockedExchange(&g_gameCursorLocked, 0) != 0;
+    LONG latch = 0;
+    const int vks[5] = {VK_LBUTTON, VK_RBUTTON, VK_MBUTTON, VK_XBUTTON1, VK_XBUTTON2};
+    for (int i = 0; i < 5; ++i)
+        if (((g_getAsyncKeyOrig ? g_getAsyncKeyOrig(vks[i]) : GetAsyncKeyState(vks[i])) & 0x8000) != 0) latch |= (1L << i);
+    InterlockedOr(&g_mouseBtnLatch, latch);
+    if (wasLocked && g_setCursorOrig) g_setCursorOrig((int)g_gameCursorX, (int)g_gameCursorY);
+}
+BOOL WINAPI HkSetCursorPos(int X, int Y) {
+    if (MenuOwnsMouse()) {
+        InterlockedExchange(&g_gameCursorX, (LONG)X);
+        InterlockedExchange(&g_gameCursorY, (LONG)Y);
+        InterlockedExchange(&g_gameCursorLocked, 1);
+        return TRUE;
+    }
+    InterlockedExchange(&g_gameCursorLocked, 0);
+    return g_setCursorOrig(X, Y);
+}
+BOOL WINAPI HkGetCursorPos(LPPOINT lpPoint) {
+    if (MenuOwnsMouse() && g_gameCursorLocked && lpPoint) {
+        lpPoint->x = (LONG)g_gameCursorX;
+        lpPoint->y = (LONG)g_gameCursorY;
+        return TRUE;
+    }
+    return g_getCursorOrig(lpPoint);
+}
+SHORT WINAPI HkGetAsyncKeyState(int vKey) {
+    const int bit = MouseBtnBit(vKey);
+    if (bit >= 0) {
+        if (MenuOwnsMouse()) return 0;
+        const LONG mask = 1L << bit;
+        if (g_mouseBtnLatch & mask) {
+            const SHORT st = g_getAsyncKeyOrig(vKey);
+            if (!(st & 0x8000)) InterlockedAnd(&g_mouseBtnLatch, ~mask);
+            return 0;
+        }
+    }
+    return g_getAsyncKeyOrig(vKey);
+}
+bool InstallMouseHooks() {
+    if (!g_host.base) return false;
+    bool okSet = false, okGet = false, okKey = false;
+    if (void** slot = FindImportSlot(g_host.base, "user32", "SetCursorPos"); slot && *slot)
+        okSet = SwapPointer(slot, (void*)&HkSetCursorPos, (void**)&g_setCursorOrig);
+    if (void** slot = FindImportSlot(g_host.base, "user32", "GetCursorPos"); slot && *slot)
+        okGet = SwapPointer(slot, (void*)&HkGetCursorPos, (void**)&g_getCursorOrig);
+    if (void** slot = FindImportSlot(g_host.base, "user32", "GetAsyncKeyState"); slot && *slot)
+        okKey = SwapPointer(slot, (void*)&HkGetAsyncKeyState, (void**)&g_getAsyncKeyOrig);
+    MLOG("mouse cursor hooks: SetCursorPos=%s GetCursorPos=%s GetAsyncKeyState=%s",
+         okSet ? "ok" : "miss", okGet ? "ok" : "miss", okKey ? "ok" : "miss");
+    return okSet;
 }
 
 bool InstallPadHook() {

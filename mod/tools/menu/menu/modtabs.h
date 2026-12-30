@@ -48,9 +48,11 @@ struct Tab {
 struct ModEntry {
     std::string name;      // [Mods] key in Nioh3Engine.ini (or stem for discovered 3rd-party plugins)
     std::string disp;      // human-friendly display name
+    std::string desc;      // plain-English 1-line subtitle from manifest Description=
     std::string ver;       // optional version
     std::string group;     // the Category of its manifest; GroupOf has the header the Mods page shows
     std::string card;      // Card= of its manifest: shown as one mod with the others of that card
+    std::string icon;      // optional manifest Icon= token
     int groupRank = kOwnGroupsLast;
     std::wstring extPath;  // non-empty = discovered 3rd-party binary (toggled via .shrine-off rename, matching Mod Forge)
 };
@@ -85,6 +87,15 @@ inline bool CardOn(int i) { for (int k : CardOf(i)) if (k >= (int)g_on.size() ||
 struct FeatureKey { std::string mod, group, section, key; };
 inline std::vector<FeatureKey> g_features;  // every [Feature]: the heading it belongs to and where its switch is
 inline const char* GroupOf(int i) { return i >= 0 && i < (int)g_mods.size() ? g_mods[i].group.c_str() : ""; }
+inline const char* DescOf(int i) { return i >= 0 && i < (int)g_mods.size() ? g_mods[i].desc.c_str() : ""; }
+inline const char* IconOf(int i) { return i >= 0 && i < (int)g_mods.size() ? g_mods[i].icon.c_str() : ""; }
+inline std::vector<int> TabsOfMod(const std::string& modName) {
+    std::vector<int> out;
+    if (modName.empty()) return out;
+    for (int i = 0; i < (int)g_tabs.size() && i < kModTabMax; ++i)
+        if (!_stricmp(g_tabs[i].m.name.c_str(), modName.c_str())) out.push_back(i);
+    return out;
+}
 inline const char* TabGroupName(int i) { return i >= 0 && i < (int)g_tabs.size() && !g_tabs[i].group.empty() ? g_tabs[i].group.c_str() : pagedata::kLoose; }
 // INI section pages under pConfig ("Configuration by ini section"): from manifest ConfigGroups=, fallback to Menu's own 3 sections.
 inline const std::vector<pagedata::Group>& CfgGroups() {
@@ -94,7 +105,7 @@ inline const std::vector<pagedata::Group>& CfgGroups() {
 }
 inline int CfgGroupCount() {
     const int n = (int)CfgGroups().size();
-    return n < kCfgGroupMax ? n : kCfgGroupMax;
+    return n < pagedata::kCfgGroupMax ? n : pagedata::kCfgGroupMax;
 }
 inline const char* CfgGroupName(int g) {
     const auto& v = CfgGroups();
@@ -406,9 +417,9 @@ inline void RowsFromItems(Tab& t) {
             r.label = Ascii(it.label);
             r.section = it.group;
             r.key = it.key;
-            std::string help = it.help;
-            if (it.kind != n3ac::kHeader && !n3ac::Editable(it)) help = "Read only here (text). " + help;
-            r.help = Ascii("[" + it.group + "] " + it.key + (help.empty() ? "" : ": " + help));
+            std::string help = Ascii(it.help);
+            if (it.kind != n3ac::kHeader && !n3ac::Editable(it)) help = help.empty() ? "Read only here (text)." : "Read only here (text). " + help;
+            r.help = !help.empty() ? help : Ascii(it.group.empty() ? it.key : it.group + "." + it.key);
             if (it.kind == n3ac::kHeader) r.help = Ascii(it.help);
             t.m.rows.push_back(r);
             t.visMap.push_back(i);
@@ -421,9 +432,9 @@ inline void RowsFromItems(Tab& t) {
         r.label = Ascii(it.label);
         r.section = it.group;
         r.key = it.key;
-        std::string help = it.help;
-        if (it.kind != n3ac::kHeader && !n3ac::Editable(it)) help = "Read only here (text). " + help;
-        r.help = Ascii("[" + it.group + "] " + it.key + (help.empty() ? "" : ": " + help));
+        std::string help = Ascii(it.help);
+        if (it.kind != n3ac::kHeader && !n3ac::Editable(it)) help = help.empty() ? "Read only here (text)." : "Read only here (text). " + help;
+        r.help = !help.empty() ? help : Ascii(it.group.empty() ? it.key : it.group + "." + it.key);
         if (it.kind == n3ac::kHeader) r.help = Ascii(it.help);
         t.m.rows.push_back(r);
         t.visMap.push_back(i);
@@ -761,6 +772,7 @@ inline void Load() {
         const n3m::Manifest* mf = ManifestOf(key);
         e.name = key;
         e.disp = mf && !mf->display.empty() ? mf->display : key;
+        if (mf) { e.desc = mf->desc; e.icon = mf->icon; }
         e.group = mf ? pagedata::GroupOfMod(g_data, *mf) : pagedata::kLoose;
         e.groupRank = g_data.Rank(e.group);
         g_mods.push_back(e);
@@ -794,10 +806,12 @@ inline void Load() {
             ModEntry e;
             e.name = m.name;
             e.disp = m.display;
+            e.desc = m.desc;
             e.ver = m.version;
             e.group = group;
             e.groupRank = g_data.Rank(e.group);
             e.card = m.card;
+            e.icon = m.icon;
             g_mods.push_back(e);
         }
         if (p.second == n3m::kBuiltin) {
@@ -805,6 +819,8 @@ inline void Load() {
                 if (n3m::Lower(e.name) == n3m::Lower(m.name)) {
                     if (!m.version.empty()) e.ver = m.version;
                     if (!m.display.empty()) e.disp = m.display;
+                    if (!m.desc.empty()) e.desc = m.desc;
+                    if (!m.icon.empty()) e.icon = m.icon;
                     e.card = m.card;
                     e.group = group;
                     e.groupRank = g_data.Rank(e.group);

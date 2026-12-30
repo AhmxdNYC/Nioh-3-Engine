@@ -170,7 +170,7 @@ namespace Shrine {
             ".asi", ".dll", ".ini", ".txt", ".md", ".json", ".yaml", ".yml", ".toml", ".cfg", ".conf", ".xml", ".csv", ".log",
             ".lua", ".py", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".dds", ".tga", ".pdf", ".html", ".htm", ".url",
             ".fx", ".fxh", ".addon", ".addon64", ".g1m", ".g1t", ".g1ts", ".g1a", ".g2a", ".fdata", ".rdb", ".ktid", ".kidsobjdb",
-            ".wav", ".ogg", ".mp3", ".default"
+            ".wav", ".ogg", ".mp3", ".srsa", ".srst", ".ktsl2asbin", ".ktsl2stbin", ".txtm", ".default"
         };
         // Copied like anything else; called out so nobody thinks Mod Forge ran them.
         static readonly HashSet<string> ProgramTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
@@ -208,6 +208,30 @@ namespace Shrine {
                         if (RdbSkins.IsYumiaInjectorTool(path)) {
                             r.Notes.Add(dropName + " — You don't need yumia_mod_insert_into_rdb.exe! Mod Forge patches Nioh 3's RDB natively & reversibly. Just drop the outfit .zip/.rar/.7z or folder here.");
                             r.AnyAutoFix = true;
+                            continue;
+                        }
+                        if (AudioMods.IsAudioManagerTool(path)) {
+                            string note = AudioMods.AudioManagerToolNote(dropName);
+                            r.LastNote = note;
+                            r.Notes.Add(note);
+                            r.AnyAutoFix = true;
+                            continue;
+                        }
+                        int rdbAudioTracks;
+                        if (AudioMods.LooksLikeRdbAudioPack(path, out rdbAudioTracks)) {
+                            string note = AudioMods.RdbAudioPackNote(dropName, rdbAudioTracks);
+                            r.LastNote = note;
+                            r.Notes.Add(note);
+                            r.AnyAutoFix = true;
+                            continue;
+                        }
+                        if (AudioMods.LooksLikeAudioModPack(path)) {
+                            var audioRes = AudioMods.ImportAudioModPack(Root, path);
+                            r.LastNote = audioRes.Message;
+                            r.AnyAutoFix = true;
+                            r.Notes.Add(audioRes.DisplayName + " (Audio mod — added to mods\\, starts Off): " + audioRes.Message);
+                            ActivityLog.Record(Root, "AUDIO_IMPORT", audioRes.Folder + " banks=" + audioRes.BankCount + " loader=" + (audioRes.HasLooseLoader ? "yes" : "no"));
+                            r.Ok++;
                             continue;
                         }
                         if (LooksLikeSkinPack(path)) {

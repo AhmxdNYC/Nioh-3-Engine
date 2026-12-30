@@ -19,6 +19,7 @@ HUD_ROW = {
 }
 # Without the Menu tool: rows it does the work for (services "reset" and "codes"). It is also the menu itself, so no player can see these pages then.
 MENU_ROWS = {
+    "page.BossRush": ("Saved runs and codes >",),  # "codes" reads/writes saved run codes
     "page.BossRush.Home": ("-- Defaults --", "Reset this mod A: reset"),  # "reset" puts the settings back; the heading has only that row under it
     "page.CamKi": ("Reset this mod",),             # "reset"
     "page.ColorFilters": ("Reset this mod",),      # "reset"
@@ -140,33 +141,39 @@ def without_menu_rows(page, r0):
 
 
 def rush_page(raw0, raw1, norm):
-    """page.BossRush without the Bosses tool: the title, Start and Run arena say that it is missing, the two 'No bosses' rows stand where the
-    numbered bosses were, every other row is as before. Takes the rows as shown (numbers and all). A page shows 24 lines at most, so a long run's
-    bosses push the last rows off the reference; without the bosses they are in view and have to be RUSH_END."""
+    """page.BossRush without the Bosses tool: the title, Start and Arena say that it is missing, the 'View bosses in this run' sub-page row
+    (or older inline numbered bosses) is replaced by '-- Bosses in this run --' + the two 'No bosses' rows, every other row is as before."""
     is_boss = re.compile(r"^\W*\d+\. ").match
+    is_lineup = re.compile(r"^\W*View bosses in this run \(").match
     bad, rest0, rest1 = [], [], [norm(x) for x in raw1]
+    has_lineup = any(is_lineup(x) for x in raw0)
+    has_inline = any(is_boss(x) for x in raw0)
     for x in raw0:
-        if not is_boss(x):
+        if not is_boss(x) and not is_lineup(x):
             rest0.append(norm(x))
-    if not any(is_boss(x) for x in raw0):
+    if not has_inline and not has_lineup:
         bad.append("with everything present it lists no boss")
-    if left := [x for x in raw1 if is_boss(x)]:
+    if left := [x for x in raw1 if is_boss(x) or is_lineup(x)]:
         bad.append(f"still lists bosses: {left}")
-    for what, find in (("title", r"^Boss Rush \("), ("Start", r"^\W*Start: "), ("Run arena", r"^\W*Run arena: ")):
+    for what, find in (("title", r"^Boss Rush \("), ("Start", r"^\W*Start: "), ("Arena", r"^\W*(?:Run )?[Aa]rena: ")):
         old, new = [x for x in rest0 if re.match(find, x)], [x for x in rest1 if re.match(find, x)]
         if len(old) != 1 or len(new) != 1:
             bad.append(f"{what}: {len(new)} rows, with everything present {len(old)}, should be 1")
         elif BOSSES_WHY not in new[0]:
             bad.append(f"{what} does not say '{BOSSES_WHY}': {new[0]}")
         rest0, rest1 = [x for x in rest0 if x not in old], [x for x in rest1 if x not in new]
-    said = [int(m[1]) for x in raw0 if (m := re.match(r"^\W*Start: .*\((\d+) boss", x))]
-    if said and sum(1 for x in raw0 if is_boss(x)) < said[0]:  # cut off
-        end = [x for x in rest1 if x not in rest0 and any(re.fullmatch(e, re.sub(r"\s+", " ", x)) for e in RUSH_END)]
-        if len(end) != len(RUSH_END):
-            bad.append(f"the rows after the bosses are not all there: {end}")
-        rest0 += end
+    if has_inline:
+        said = [int(m[1]) for x in raw0 if (m := re.match(r"^\W*Start: .*\((\d+) boss", x))]
+        if said and sum(1 for x in raw0 if is_boss(x)) < said[0]:  # cut off
+            end = [x for x in rest1 if x not in rest0 and any(re.fullmatch(e, re.sub(r"\s+", " ", x)) for e in RUSH_END)]
+            if len(end) != len(RUSH_END):
+                bad.append(f"the rows after the bosses are not all there: {end}")
+            rest0 += end
     a, b = collections.Counter(rest0), collections.Counter(rest1)
-    want = a + collections.Counter(norm(x) for x in NO_LIST)
+    extra = list(NO_LIST)
+    if has_lineup and "-- Bosses in this run --" not in a:
+        extra.append("-- Bosses in this run --")
+    want = a + collections.Counter(norm(x) for x in extra)
     if want - b:
         bad.append(f"lost rows: {sorted((want - b).elements())}")
     if b - want:

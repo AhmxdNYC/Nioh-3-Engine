@@ -72,6 +72,14 @@ static void PublishHits(const View& v, const lookwork::Result& res) {
             AddHit(h.id >= kSubTabId ? kHitSub : kHitPack, h.id >= kSubTabId ? h.id - kSubTabId : h.id, h.x, h.y, h.w, h.h);
             continue;
         }
+        if (h.what == N3MU_HIT_TAB_PREV) { AddHit(kHitPackPrev, -1, h.x, h.y, h.w, h.h); continue; }
+        if (h.what == N3MU_HIT_TAB_NEXT) { AddHit(kHitPackNext, 1, h.x, h.y, h.w, h.h); continue; }
+        if (h.what == N3MU_HIT_SUB_PREV) { AddHit(kHitSubPrev, -1, h.x, h.y, h.w, h.h); continue; }
+        if (h.what == N3MU_HIT_SUB_NEXT) { AddHit(kHitSubNext, 1, h.x, h.y, h.w, h.h); continue; }
+        if (h.what == N3MU_HIT_SEARCH) { AddHit(kHitSearch, 0, h.x, h.y, h.w, h.h); continue; }
+        if (h.what == N3MU_HIT_FILTER) { AddHit(kHitFilter, h.id, h.x, h.y, h.w, h.h); continue; }
+        if (h.what == N3MU_HIT_SORT) { AddHit(kHitSort, h.id, h.x, h.y, h.w, h.h); continue; }
+        if (h.what == N3MU_HIT_CAT_FILTER) { AddHit(kHitCatFilter, h.id, h.x, h.y, h.w, h.h); continue; }
         if (h.what == N3MU_HIT_SCROLL) { AddHit(kHitScroll, 0, h.x, h.y, h.w, h.h); continue; }
         if (h.what == N3MU_HIT_BUTTON) { if (v.dialog) AddHit(kHitButton, h.id, h.x, h.y, h.w, h.h); continue; }
         if (h.what == N3MU_HIT_KEY) { if (v.dialog) AddHit(kHitKey, h.id, h.x, h.y, h.w, h.h); continue; }
@@ -89,6 +97,7 @@ static void PublishHits(const View& v, const lookwork::Result& res) {
         if (h.what == N3MU_HIT_LESS) AddHit(rowKind, h.id, h.x, h.y, h.w, h.h, true, h.x, right, sel);
         else if (h.what == N3MU_HIT_MORE) AddHit(rowKind, h.id, h.x, h.y, h.w, h.h, true, h.x, h.x, sel);
         else if (h.what == N3MU_HIT_GROUP_SW) AddHit(kHitGroupSw, h.id, h.x, h.y, h.w, h.h);
+        else if (h.what == N3MU_HIT_CARD_EXP) AddHit(kHitCardExp, h.id, h.x, h.y, h.w, h.h);
         else if (h.what == N3MU_HIT_SLIDER) AddHit(rowKind, h.id, h.x, h.y, h.w, h.h, true, h.x, h.x + h.w * r.frac, sel);
         else if (h.what == N3MU_HIT_ROW) {
             const bool keyStep = r.step && r.kind == N3MU_ROW_KEY;  // key caps have no arrows: the right part of the row steps

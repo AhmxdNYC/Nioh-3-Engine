@@ -1,10 +1,10 @@
-// look_model.h - the menu page that is open now as a lookview::View (view_calc.h). Flat pages come from FillBody, hosted pages from
-// hostui::Parse, the same two sources the text menu draws, so a page added there shows up here by itself. Included by look_draw.h.
+// look_model.h - the menu page that is open now as a lookview::View (view_calc.h) driving N3MU_LAY_TOPBAR (v4).
+// Flat pages come from FillBody, hosted pages from hostui::Parse, the same two sources the text menu draws. Included by look_draw.h.
 #pragma once
 
 namespace look {
 using lookview::View;
-constexpr int kSubTabId = 1000;  // sidebar ids: pack index, or kSubTabId + page index inside the open pack
+constexpr int kSubTabId = 1000;  // tab ids: pack index, or kSubTabId + sub-page index inside the open pack
 
 // where a number row stands between its ends (a row without known ends is a < value > list)
 inline lookview::Range RowRange(int id) {
@@ -23,7 +23,20 @@ inline lookview::Range RowRange(int id) {
         const auto& t = modtabs::g_tabs[g_modTab];
         const int k = id - kModItemFirst;
         if (t.chartTab) return k == 2 ? r(modcharts::g_st.scrollPct, 0, 100) : lookview::Range{};
-        if (!t.autoTab && k < (int)t.m.rows.size() && k < (int)modtabs::g_vals.size() && t.m.rows[k].type == n3m::kSlider)
+        if (t.autoTab) {
+            if (t.pagedSections && k == 0) return {};
+            const int ii = t.pagedSections ? (k < (int)t.visMap.size() ? t.visMap[(size_t)k] : -1) : k;
+            if (ii >= 0 && ii < (int)t.items.size()) {
+                const auto& it = t.items[(size_t)ii];
+                if (it.kind == n3ac::kInt || it.kind == n3ac::kFloat) {
+                    double v = 0, lo = 0, hi = 0;
+                    if (setting_ui::Number(it.value, v) && cardfilter::InferNumRange(v, it.kind == n3ac::kFloat, it.help, lo, hi))
+                        return r(v, lo, hi);
+                }
+            }
+            return {};
+        }
+        if (k < (int)t.m.rows.size() && k < (int)modtabs::g_vals.size() && t.m.rows[k].type == n3m::kSlider)
             return r(modtabs::RowOff(g_modTab, k) ? t.m.rows[k].def : modtabs::g_vals[k], t.m.rows[k].lo, t.m.rows[k].hi);
     }
     if (const N3SectionRowV3* s = secs::DataOf(id)) {
@@ -42,6 +55,56 @@ inline bool IsKeyRow(int id) {
 inline bool IsTabOrderRow(int id) { return id >= kTabOrderRowFirst && id < kTabOrderRowFirst + kTabOrderRowMax; }
 inline bool InCard(int i) { return !modtabs::CardOf(i).empty(); }
 inline bool IsModSwitch(int id) { return id >= kModsOnFirst && id < kModsOnFirst + kModsOnMax; }
+
+inline uint8_t ModCardIcon(int i) {
+    cardfilter::ModTraits mt;
+    if (i >= 0 && i < (int)modtabs::g_mods.size()) {
+        const auto& me = modtabs::g_mods[(size_t)i];
+        mt.isExternal = !me.extPath.empty();
+        mt.groupRank = me.groupRank;
+        if (const n3m::Manifest* mf = modtabs::ManifestOf(me.name)) {
+            mt.isOverlay = mf->overlay;
+            mt.isShowsOnly = mf->showsOnly;
+            mt.hasHotkeys = !mf->hotkeys.empty();
+            mt.hasCombos = !mf->combos.empty();
+            mt.isPerfGroup = mf->profileGroup == "performance";
+            mt.isGameplayGroup = mf->profileGroup == "gameplay";
+            for (const auto& r : mf->rows) {
+                if (r.type == n3m::kColor) mt.hasColors = true;
+                if (r.type == n3m::kSlider) mt.hasSliders = true;
+            }
+            for (const auto& p : mf->pages) {
+                if (!p.svc.empty()) mt.hasHostedPage = true;
+                if (p.session != 0) mt.hasSession = true;
+            }
+        }
+    }
+    return cardfilter::ModIcon(modtabs::IconOf(i), mt);
+}
+
+inline uint8_t TabPackIcon(const PackTab& pk, int packIndex) {
+    cardfilter::TabTraits tt;
+    tt.packIndex = packIndex;
+    for (int j = 0; j < pk.subCount; ++j) {
+        const int d = pk.subs[j];
+        if (d == kModsTabRow) tt.isModsHub = true;
+        else if (d == kHotkeysTabRow) tt.isHotkeys = true;
+        else if (d == kMenuLayoutTabRow) tt.isMenuLayout = true;
+        else if (d == kReportTabRow || d == kPatchNotesRow) tt.isReport = true;
+        else if (d == kModeHomeRow) tt.hasFrontPage = true;
+        else if (IsHostedRow(d)) tt.hasHosted = true;
+        else if (d == kPageRow + pOvController || d == kPageRow + pOvInput || d == kPageRow + pOvFps || d == kPageRow + pOvHud || d == kPageRow + pDisplay)
+            tt.hasOverlayOwn = true;
+        else if (d == kPageRow + pSettings || d == kPageRow + pAdvanced || d == kQolTabRow || d == kPtclTabRow)
+            tt.hasSettingsOwn = true;
+        else if (d >= kModTabFirst && d < kModTabFirst + kModTabMax) {
+            const int ti = d - kModTabFirst;
+            if (ti < (int)modtabs::g_tabs.size() && (modtabs::g_tabs[(size_t)ti].autoTab || modtabs::g_tabs[(size_t)ti].chartTab))
+                tt.hasAutoTab = true;
+        }
+    }
+    return cardfilter::TabIcon(modtabs::g_data.IconOfTab(pk.label), tt);
+}
 
 inline lookview::Row FromBody(const ::menu::Row& b) {
     const int id = b.id;
@@ -65,30 +128,41 @@ inline lookview::Row FromBody(const ::menu::Row& b) {
         in.key = IsKeyRow(id);
         in.step = !in.readOnly && !in.disabled && (IsFlatStepper(id) || IsTabOrderRow(id));
         in.range = RowRange(id);
-        if (in.range.ok && secs::IsRow(id)) in.step = !in.readOnly && !in.disabled;
+        if (in.range.ok && (secs::IsRow(id) || (id >= kModItemFirst && id < kModItemFirst + kModItemMax))) in.step = !in.readOnly && !in.disabled;
         in.dim = b.lc == cDim || !strcmp(b.tech, "(not loaded)");
         if (!strcmp(b.tech, "(not loaded)")) in.tech = "";  // the page says it once, on top
     }
     lookview::Row r = lookview::FromText(in);
     if (IsModSwitch(id)) {
         const int i = id - kModsOnFirst;
-        r.kind = N3MU_ROW_SWITCH;
-        r.on = i >= (int)modtabs::g_on.size() || modtabs::g_on[i];
-        r.flags |= (r.on ? 0u : (uint32_t)N3MU_F_DIM);
+        const bool isOn = i >= (int)modtabs::g_on.size() || modtabs::g_on[(size_t)i] != 0;
+        const bool canExp = CanExpandMod(i);
+        const bool expanded = g_expandedMod == i;
+        r.kind = N3MU_ROW_GROUP;
+        r.on = expanded ? 1 : 0;
+        r.flags |= (uint32_t)N3MU_F_CARD | (uint32_t)N3MU_F_GROUP_SW | (isOn ? (uint32_t)N3MU_F_GROUP_ON : (uint32_t)N3MU_F_DIM) |
+                   (canExp ? 0u : (uint32_t)N3MU_F_CARD_NO_EXP);
+        r.icon = ModCardIcon(i);
         r.value.clear();
-        r.note.clear();
+        if (i < (int)modtabs::g_vers.size() && !modtabs::g_vers[(size_t)i].empty()) {
+            const std::string& ver = modtabs::g_vers[(size_t)i];
+            r.value = ver.front() == '(' ? ver : "(" + ver + ")";
+        }
+        const char* desc = modtabs::DescOf(i);
+        r.note = desc[0] ? desc : "";
         r.warn.clear();
-        if (!ModWarns(i, &r.warn) && LiveNotLoaded(i)) r.note = "Not loaded";
+        if (!ModWarns(i, &r.warn) && LiveNotLoaded(i) && r.note.empty()) r.note = "Not loaded";
         if (InCard(i) && r.label.rfind("  ", 0) == 0) r.label.erase(0, 2);
     } else if (IsCardRow(id)) {
         r.flags |= N3MU_F_CHILD | (r.on ? 0u : (uint32_t)N3MU_F_DIM);
     } else if (const int fold = modehome::FoldIndex(id); fold >= 0) {
         r.kind = N3MU_ROW_GROUP;
         r.on = modehome::g_foldOpen[fold];
+        r.flags |= N3MU_F_CARD;
         r.value.clear();
     } else if (const int m = modehome::IndexIn(id, kModeFirst); m >= 0) {
         r.note = modehome::At(m).note;
-        r.label = lookview::Trim(r.label);  // the fold says it, not the indent
+        r.label = lookview::Trim(r.label);
     } else if (id == kModsAllRow) {
         int on = 0, total = 0;
         for (const Group& x : Groups()) if (!x.settings) { on += x.on; total += x.mods; }
@@ -114,7 +188,7 @@ inline lookview::Row FromBody(const ::menu::Row& b) {
         if (i < (int)g.size()) {
             r.on = g[i].open;
             if (!g[i].settings)
-                r.flags |= N3MU_F_GROUP_SW | (g[i].on > 0 ? (uint32_t)N3MU_F_GROUP_ON : (uint32_t)N3MU_F_DIM);
+                r.flags |= N3MU_F_CARD | N3MU_F_GROUP_SW | (g[i].on > 0 ? (uint32_t)N3MU_F_GROUP_ON : (uint32_t)N3MU_F_DIM);
             if (g[i].warn) r.warn = std::to_string(g[i].warn) + (g[i].warn == 1 ? " warning" : " warnings");
         }
     }
@@ -146,6 +220,7 @@ inline void FlatRows(View& v, ULONGLONG t) {
         for (char* s : {r.label, r.tech, r.value}) lookview::CutTail(s);
         r.lc = lc; r.vc = vc; r.sel = sel; r.rule = rule; r.id = -1;
     };
+    if (g_pages.page == pModsList && g_expandedMod >= 0 && g_expandedTab >= 0) modtabs::Follow(g_expandedTab, t);
     FillBody(put, body, nb, selRow);
     // notes: save progress, the controller card, the raw pad line.
     char none[2][320] = {"", ""};
@@ -159,28 +234,34 @@ inline void FlatRows(View& v, ULONGLONG t) {
     AddTailNotes(info, t, none[0], none[1], (size_t)200);
     bool inFold = false;
     std::string lastModSec;
-    const std::vector<Group> modGroups = g_pages.page == pModsList ? Groups() : std::vector<Group>{};
+    const bool showModHeaders = g_pages.page == pModsList && g_sortMode == cardfilter::kSortDefault && SearchText().empty() && g_catFilter.empty();
+    const std::vector<Group> modGroups = showModHeaders ? Groups() : std::vector<Group>{};
+    auto secBadge = [&](const std::string& sec) -> std::string {
+        for (const Group& g : modGroups)
+            if (g.name == sec) return std::to_string(g.on) + "/" + std::to_string(g.mods) + " active";
+        return "";
+    };
+    bool anyModCard = false;
     for (int i = 0; i < nb; ++i) {
-        if (g_pages.page == pModsList && body[i].id < 0) continue;  // section headers come from Groups()
+        if (g_pages.page == pModsList && body[i].id < 0) continue;  // section headers come from showModHeaders
         lookview::Row r = FromBody(body[i]);
         if (g_pages.page == pModsList) {
-            if (IsGroupRow(r.id)) {
-                const int gi = r.id - kModsGroupFirst;
-                if (gi >= 0 && gi < (int)modGroups.size()) lastModSec = modGroups[(size_t)gi].name;
-                inFold = !(r.flags & N3MU_F_GROUP_SW);
-            } else if (IsModSwitch(r.id)) {
+            if (IsModSwitch(r.id)) {
+                anyModCard = true;
                 const int mi = r.id - kModsOnFirst;
-                const char* raw = modtabs::GroupOf(mi);
-                const std::string sec = (!raw[0] || !_stricmp(raw, "Installed Mods")) ? "Other mods" : raw;
-                if (sec != lastModSec) {
-                    lookview::Row h;
-                    h.kind = N3MU_ROW_HEADER;
-                    h.label = sec;
-                    h.name = rowmark::Hash(h.label.c_str());
-                    v.rows.push_back(std::move(h));
-                    lastModSec = sec;
+                if (showModHeaders) {
+                    const std::string sec = ModSectionName(mi);
+                    if (sec != lastModSec) {
+                        lookview::Row h;
+                        h.kind = N3MU_ROW_HEADER;
+                        h.label = sec;
+                        h.value = secBadge(sec);
+                        h.name = rowmark::Hash(h.label.c_str());
+                        v.rows.push_back(std::move(h));
+                        lastModSec = sec;
+                    }
                 }
-                inFold = false;
+                inFold = (mi == g_expandedMod);
             } else if (r.kind == N3MU_ROW_HEADER || r.id == kBackRow || r.id == kModsAllRow) {
                 inFold = false;
             } else if (inFold) {
@@ -194,6 +275,13 @@ inline void FlatRows(View& v, ULONGLONG t) {
         r.name = rowmark::Hash(r.label.c_str());
         v.rows.push_back(std::move(r));
     }
+    if (g_pages.page == pModsList && !anyModCard) {
+        lookview::Row empty;
+        empty.kind = N3MU_ROW_INFO;
+        empty.label = "No mods match the current search or filter.";
+        empty.name = rowmark::Hash(empty.label.c_str());
+        v.rows.push_back(std::move(empty));
+    }
     if (g_pages.page == pReportTab) {  // the numbers the text menu shows under the Optimize pages
         lookview::Row h;
         h.kind = N3MU_ROW_HEADER;
@@ -206,13 +294,13 @@ inline void FlatRows(View& v, ULONGLONG t) {
     }
     char what[320], effect[320];
     ExplainSelected(what, effect);
-    v.helpText = lookview::WholeWords(lookview::Trim(what), sizeof what - 1);
-    if (const setting_ui::Def* own = ConfigDef(g_sel)) {  // there is room for the whole text here
+    v.helpText = cardfilter::StripIniPrefix(lookview::WholeWords(lookview::Trim(what), sizeof what - 1));
+    if (const setting_ui::Def* own = ConfigDef(g_sel)) {  // plain-English description without [Section] Key: prefix
         const auto& d = *own;
-        v.helpText = std::string("[") + d.section + "] " + d.key + ": " + d.help;
+        v.helpText = (d.help && d.help[0]) ? std::string(d.help) : (std::string(d.section) + "." + d.key);
     }
     N3SectionHelp own;
-    if (secs::HelpOf(g_sel, own) && own.what[0]) v.helpText = lookview::Trim(own.what);
+    if (secs::HelpOf(g_sel, own) && own.what[0]) v.helpText = cardfilter::StripIniPrefix(lookview::Trim(own.what));
     const std::string more = lookview::WholeWords(lookview::Trim(effect), sizeof effect - 1);
     if (!more.empty()) v.helpText += (v.helpText.empty() ? "" : "\n") + more;
     v.pageTitle = PageName(g_pages.page);
@@ -271,7 +359,7 @@ inline bool HostedRows(View& v) {
         r.value = it.value;
         r.step = it.adj || it.slider >= 0;
         if (it.sel) { r.flags |= N3MU_F_SELECTED; g_mouseHostCurSelIdx = r.id; }
-        if (it.c == cDim || it.c == 0xFF7A7A7Au) r.flags |= N3MU_F_DIM;  // 7A7A7A = the dim the mods' own pages send (Boss Rush, Boss Rematch, Carnage)
+        if (it.c == cDim || it.c == 0xFF7A7A7Au) r.flags |= N3MU_F_DIM;
         if (it.indent) r.flags |= N3MU_F_CHILD;
         if (it.slider >= 0) {
             r.kind = N3MU_ROW_SLIDER;
@@ -280,11 +368,12 @@ inline bool HostedRows(View& v) {
             lookview::HostValue(r);
             if (it.sub && r.value.empty() && r.kind == N3MU_ROW_ACTION) r.value = "Open";
         }
+        if (r.kind == N3MU_ROW_GROUP) r.flags |= N3MU_F_CARD;
         r.value = keyed(r.value.c_str());
         v.rows.push_back(r);
     }
     lookview::NestFolds(v.rows);
-    v.helpText = keyed(g_rematchView.footer);
+    v.helpText = cardfilter::StripIniPrefix(keyed(g_rematchView.footer));
     v.toast = keyed(g_rematchView.toast);
     return true;
 }
@@ -296,15 +385,17 @@ inline void Sidebar(View& v) {
     if (n <= 0) return;
     int pi = 0, si = 0;
     ActivePackSub(packs, n, pi, si);
+    const int totalMods = std::min((int)modtabs::g_names.size(), kModsOnMax);
     for (int i = 0; i < n; ++i) {
         lookview::Tab t;
         t.id = i;
         t.label = packs[i].label;
+        t.icon = TabPackIcon(packs[i], i);
         t.gap = i > 0 && modtabs::g_data.TabAtEnd(packs[i].label) && !modtabs::g_data.TabAtEnd(packs[i - 1].label);
         if (packs[i].subs[0] == kModsTabRow) {
-            int warn = 0;
-            for (const Group& g : Groups()) warn += g.warn;
-            if (warn) t.badge = std::to_string(warn);
+            if (totalMods > 0) t.badge = "(" + std::to_string(totalMods) + ")";
+        } else if (packs[i].subCount > 1) {
+            t.badge = "(" + std::to_string(packs[i].subCount) + ")";
         }
         if (i == pi) t.flags = N3MU_F_SELECTED;
         v.tabs.push_back(t);
@@ -319,9 +410,17 @@ inline void Sidebar(View& v) {
     }
 }
 
+inline bool CanResetSelected();  // present.h / actions.h
+
 inline void Hints(View& v) {
     const bool subs = HasSubTabs(), alone = g_rematchPage && g_rematchFromAddon;
     auto add = [&](const std::string& k, const char* s) { v.hints.push_back({k, s}); };
+    if (g_helpDialog && !rbox::g_on) {
+        if (InputModality() == MOD_KEY) { add("Enter / Esc", "Close help"); return; }
+        const int st = menu_style::g_btnStyle;
+        add(lookview::PadName("A", st), "Close"); add(lookview::PadName("B", st), "Close");
+        return;
+    }
     if (rbox::g_on) {
         if (rbox::g_grid && rbox::g_focus == rbox::fGrid) {
             const int st = menu_style::g_btnStyle;
@@ -336,25 +435,47 @@ inline void Hints(View& v) {
         return;
     }
     const char* back = g_pages.depth > 1 || g_rematchPage ? "Back" : "Close";
+    const bool onMods = !g_rematchPage && g_pages.page == pModsList;
+    const bool onModCard = onMods && IsModSwitch(g_sel);
+    const bool canReset = !g_rematchPage && CanResetSelected();
     if (InputModality() == MOD_KEY) {
-        const bool one = !strcmp(back, "Close") && g_cfg.vk;  // both keys close: one hint
-        add("Enter", "Select"); add(one ? std::string("Esc / ") + g_cfg.keyName : "Esc", back);
-        if (!alone) add("Q / E", "Switch tab");
-        if (!alone && subs) add("[ / ]", "Page of the tab");
-        add("Left / Right", "Change");
-        if (g_cfg.vk && !one) add(g_cfg.keyName, "Close");
-        add("PgUp / PgDn", "Scroll");
+        if (g_searchFocus) { add("Type", "Filter mods"); add("Enter", "Done"); add("Esc", "Exit search"); return; }
+        add("Enter", onModCard ? "Toggle" : "Select");
+        add("Esc", back);
+        if (onMods) { add("Tab", "Expand"); add("/", "Search"); }
+        else add("Left / Right", "Change");
+        if (canReset) add("R", "Reset");
+        if (!alone) add("Q / E", "Switch Tab");
+        if (!alone && subs) add("Z / C", "Sub-tab");
+        add("F1", "Help");
         return;
     }
     const int st = menu_style::g_btnStyle;
-    const bool one = !strcmp(back, "Close");
-    const std::string y = lookview::PadName("Y", st), b = lookview::PadName("B", st);
-    add(lookview::PadName("A", st), "Select"); add(one ? b + " / " + y : b, back);
-    if (!alone) add(lookview::PadName("LB / RB", st), "Switch tab");
-    if (!alone && subs) add(lookview::PadName("LT / RT", st), "Page of the tab");
-    add("Left / Right", "Change");
-    if (!one) add(y, "Close");
-    if (!alone) add(lookview::PadName("View", st), "First page");
+    add(lookview::PadName("A", st), onModCard ? "Toggle" : "Select");
+    add(lookview::PadName("B", st), back);
+    if (onMods) add(lookview::PadName("X", st), "Expand / Collapse");
+    add(lookview::PadName("Y", st), canReset ? "Reset" : "Close");
+    if (!alone) add(lookview::PadName("LB / RB", st), "Switch Tab");
+    if (!alone && subs) add(lookview::PadName("LT / RT", st), "Sub-tab");
+    add("MENU", "Help");
+}
+
+inline void HelpDialog(View& v) {
+    v.dialog = true;
+    v.dlgHasInput = false;
+    v.dlgTitle = "Controls & Help";
+    v.dlgText =
+        "Move & Adjust: D-Pad / Stick / WASD / Arrows to move; Left / Right to adjust sliders and options.\n"
+        "Switch Tabs: LB / RB (or Q / E) switch category tabs; LT / RT (or Z / C) switch sub-tabs.\n"
+        "Mod Cards: A / Enter toggles a mod ON or OFF. X / Tab expands or collapses its inline settings.\n"
+        "Search & Filter: Click Search (or press / or Ctrl+F) to search mods and settings; LT opens controller search; RT cycles All / Active / Inactive.\n"
+        "Reset & Close: Y (or R) resets the selected setting or mod to default. B / Esc goes back or closes the menu.";
+    lookview::Row closeBtn;
+    closeBtn.id = 0;
+    closeBtn.kind = N3MU_ROW_ACTION;
+    closeBtn.flags = N3MU_F_SELECTED;
+    closeBtn.label = "Close";
+    v.buttons.push_back(closeBtn);
 }
 
 // the Report box as a dialog over the page with the controller's key grid
@@ -423,19 +544,59 @@ inline bool Build(View& v, unsigned W, unsigned H, ULONGLONG t, const char* hold
     v.x = (int)lay.x0; v.y = (int)lay.y0; v.w = (int)lay.w; v.h = (int)lay.h;
     v.scale = g_cfg.scale > 0 ? g_cfg.scale * 0.5f : std::max(0.5f, (float)H / 1080.f);  // [Menu] Scale 2 = the automatic size at 1080p
     if (g_mouseVisible) { v.mouseX = g_mouseX; v.mouseY = g_mouseY; }
+    v.layoutFlags = N3MU_LAY_TOPBAR;
     v.title = "Nioh 3 Mod Menu";
+    {
+        int active = 0;
+        const int total = std::min((int)modtabs::g_names.size(), kModsOnMax);
+        for (int i = 0; i < total; ++i) active += i >= (int)modtabs::g_on.size() || modtabs::g_on[(size_t)i] != 0;
+        if (total > 0) v.activeText = std::to_string(active) + " / " + std::to_string(total) + " active";
+    }
+    if (InputModality() == MOD_KEY) {
+        v.tabPrevHint = "Q";
+        v.tabNextHint = "E";
+        v.subPrevHint = "Z";
+        v.subNextHint = "C";
+    } else {
+        const int st = menu_style::g_btnStyle;
+        v.tabPrevHint = lookview::PadName("LB", st);
+        v.tabNextHint = lookview::PadName("RB", st);
+        v.subPrevHint = lookview::PadName("LT", st);
+        v.subNextHint = lookview::PadName("RT", st);
+    }
     const LONG ss = SaveState();
     if (ss >= 2 && !g_saveShownAt) g_saveShownAt = t;
     const bool recent = ss >= 2 && t - g_saveShownAt < 4000;
-    v.status = ss == 1 ? "Saving..." : recent && ss == 2 ? "Saved" : recent ? "Not saved" : g_dirty ? "Changes save when the menu closes" : "Changes save by themselves";
+    v.status = ss == 1 ? "Saving..." : recent && ss == 2 ? "Saved" : recent ? "Not saved" : g_dirty ? "Changes save on close" : "Auto-saved";
     if (!(g_rematchPage ? HostedRows(v) : (FlatRows(v, t), true))) return false;
+    if (!g_rematchPage && g_pages.page == pModsList) {
+        v.barFlags = (uint32_t)N3MU_BAR_SEARCH | (uint32_t)N3MU_BAR_FILTERS | (g_searchFocus ? (uint32_t)N3MU_BAR_SEARCH_FOCUS : 0u);
+        v.search = SearchText();
+        v.placeholder = g_catFilter.empty() ? "Search mods or settings..." : ("Search in " + g_catFilter + "...");
+        v.searchCaret = g_searchFocus && ((t / 500) % 2 == 0) ? (int)v.search.size() : -1;
+        v.filter = g_filterMode;
+        v.sortMode = g_sortMode;
+    }
+    const char* localToast = ActiveToast(t);
     if (holdNote[0]) v.toast = holdNote;
     else if (recent && ss == 3) v.toast = "Save FAILED (error " + std::to_string((long)g_saveErr) + ") - see the log";
-    for (const lookview::Row& r : v.rows)
-        if (r.flags & N3MU_F_SELECTED) v.helpTitle = r.tag.empty() ? r.label : r.label + "  (" + r.tag + ")";
+    else if (localToast[0]) v.toast = localToast;
+    for (const lookview::Row& r : v.rows) {
+        if (!(r.flags & N3MU_F_SELECTED)) continue;
+        if (IsModSwitch(r.id)) {
+            const int mi = r.id - kModsOnFirst;
+            v.helpTitle = r.value.empty() ? r.label : r.label + "  " + r.value;
+            v.helpSub = !r.note.empty() ? r.note : ModSectionName(mi);
+        } else {
+            v.helpTitle = r.tag.empty() ? r.label : r.label + "  (" + r.tag + ")";
+            v.helpSub = !r.note.empty() ? r.note : v.pageTitle;
+        }
+        break;
+    }
     Sidebar(v);
     Hints(v);
     if (rbox::g_on) ReportDialog(v, t);
+    else if (g_helpDialog) HelpDialog(v);
     return true;
 }
 }  // namespace look

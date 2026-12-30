@@ -67,7 +67,9 @@ namespace Shrine {
             if (library == null || item == null || item.IsFeature) return found;  // a switch of another mod has none
             try {
                 string slug = item.IsSkin ? RdbSkins.TryParseSlug(item.Name) : null, folder = null;
+                string audioFolder = item.IsAudio ? AudioMods.TryParseFolder(item.Name) : null;
                 if (slug != null) folder = EngineLayout.At(library.Root, RdbSkins.SkinsFolder, slug);
+                else if (audioFolder != null) folder = Path.Combine(library.Root, AudioMods.ModsFolder, audioFolder);
                 else if (item.IsModule && !string.IsNullOrEmpty(item.SourceFile) && EngineLayout.Rel(library.Root, EngineLayout.At(library.Root, item.SourceFile)).Split('\\', '/').Length > 2)
                     folder = Path.GetDirectoryName(EngineLayout.At(library.Root, item.SourceFile));
                 if (folder != null) AddFiles(folder, found, true);
@@ -87,7 +89,7 @@ namespace Shrine {
 
         internal static string SizeText(Library library, Mod item) {
             if (library == null || item == null || item.IsFeature) return "";
-            if (item.IsSkin && item.Bytes > 0) {
+            if ((item.IsSkin || item.IsAudio) && item.Bytes > 0) {
                 if (item.Bytes >= 1048576) return (item.Bytes / 1048576.0).ToString("0.0", CultureInfo.InvariantCulture) + " MB";
                 return Math.Max(1, item.Bytes / 1024) + " KB";
             }

@@ -36,8 +36,8 @@ void OwnPolling(ULONGLONG t) {
             if (g_ownConnected[i]) PadFeedSafe(i, &st, true);
         }
     }
-    // keyboard: only when the DirectInput hook has not seen a keyboard read for 0.5 s
-    if (t - (ULONGLONG)g_lastKeyFeed > 500 && t - g_lastOwnKey >= 16) {
+    // keyboard: only when the DirectInput hook has not seen a keyboard read recently (100 ms while open, matching controller)
+    if (t - (ULONGLONG)g_lastKeyFeed > (g_open ? 100u : 500u) && t - g_lastOwnKey >= 16) {
         if (!g_loggedKeyFallback) {
             g_loggedKeyFallback = true;
             MLOG("keyboard: %s - polling GetAsyncKeyState (the game will also see menu key presses)",
@@ -333,6 +333,10 @@ void OnPresentImpl() {
     OverlayPageFrame();
     secs::Frame(g_open != 0);  // sections that save late are asked to save when the menu closes
     if (!g_open) {
+        InterlockedExchange(&look::g_onModsPage, 0);
+        InterlockedExchange(&g_extraKeyAct, 0);
+        look::SearchFocus(false);
+        InterlockedExchange64(&g_searchExitUntil, 0);
         NoteSelection();
         InterlockedExchange(&g_pressed, 0);
         InterlockedExchange(&g_padPressed, 0);
@@ -346,8 +350,10 @@ void OnPresentImpl() {
         g_rep[0] = g_rep[1] = g_rep[2] = g_rep[3] = 0;
         return;
     }
-    const uint32_t pressed = (uint32_t)InterlockedExchange(&g_pressed, 0);
+    uint32_t pressed = (uint32_t)InterlockedExchange(&g_pressed, 0);
     const uint32_t padPressed = (uint32_t)InterlockedExchange(&g_padPressed, 0) & pressed;
+    const LONG extraAct = InterlockedExchange(&g_extraKeyAct, 0);
+    InterlockedExchange(&look::g_onModsPage, (!g_rematchPage && g_pages.page == pModsList && look::Active()) ? 1 : 0);
     if (padPressed) g_mouseVisible = false;
     if (pressed) { g_mouseHostSteps = 0; hostclick::Stop(); }
     g_okFromPad = (padPressed & N_OK) != 0;
@@ -360,16 +366,56 @@ void OnPresentImpl() {
         rbox::Handle(pressed & can, padPressed & can, heldNow & can, t);
         if (rbox::g_on && look::Showing()) PollMouse(t, true);
         g_rbOn = rbox::g_on;
+        if (!rbox::g_on && !g_rematchPage && g_pages.page == pModsList) look::ClampSelection();
         return;
+    }
+    if (look::g_helpDialog) {
+        if ((pressed & (N_BACK | N_OK | N_HELP | N_CLOSE)) || (extraAct & EK_HELP)) { look::g_helpDialog = false; return; }
+        PollMouse(t, true);
+        return;
+    }
+    if (look::Active() && (((pressed & N_HELP) && t - g_openedTick > 350) || (extraAct & EK_HELP))) {
+        look::SearchFocus(false);
+        InterlockedExchange64(&g_searchExitUntil, 0);
+        look::g_helpDialog = true;
+        return;
+    }
+    const bool searchExitQuiet = t < (ULONGLONG)InterlockedCompareExchange64(&g_searchExitUntil, 0, 0);
+    if (g_searchFocus) {
+        if (padPressed) {
+            look::SearchFocus(false);
+            pressed = padPressed;
+        } else {
+            look::ClampSelection();
+            for (auto& repeat : g_rep) repeat = 0;
+            PollMouse(t, true);
+            return;
+        }
+    }
+    if (extraAct & EK_SEARCH_EXIT) {
+        look::ClampSelection();
+        for (auto& repeat : g_rep) repeat = 0;
+        return;
+    }
+    if (extraAct & EK_SEARCH) {
+        look::ClampSelection();
+        for (auto& repeat : g_rep) repeat = 0;
+        return;
+    }
+    if (searchExitQuiet) {
+        pressed &= ~(N_BACK | N_OK | N_DOWN) | padPressed;
     }
     if (pressed) {  // menu navigation edges for the report input ring (design notes/auto-report.md "Input ring")
         static const struct { uint32_t bit; const char* name; } kNames[] = {{N_UP, "up"}, {N_DOWN, "down"}, {N_LEFT, "left"}, {N_RIGHT, "right"},
             {N_OK, "ok"}, {N_BACK, "back"}, {N_PAGEUP, "pgup"}, {N_PAGEDOWN, "pgdn"}, {N_CLOSE, "close"}, {N_HOME, "home"},
-            {N_TAB_PREV, "tab_prev"}, {N_TAB_NEXT, "tab_next"}, {N_SUB_PREV, "sub_prev"}, {N_SUB_NEXT, "sub_next"}, {N_X, "x"}};
+            {N_TAB_PREV, "tab_prev"}, {N_TAB_NEXT, "tab_next"}, {N_SUB_PREV, "sub_prev"}, {N_SUB_NEXT, "sub_next"}, {N_X, "x"}, {N_HELP, "help"}};
         for (const auto& k : kNames)
             if (pressed & k.bit) reports::NoteInput((padPressed & k.bit) ? "pad" : "key", k.name);
     }
     if (TryPadHome(pressed)) return;
+    if (!g_rematchPage && look::Active() && (((pressed & N_CLOSE) && look::CanResetSelected()) || (extraAct & EK_RESET))) {
+        if (look::ResetSelected(t)) return;
+    }
     if (TryPadClose(pressed,t)) return;
     if (g_rematchPage && g_hostPendingAct) return;  // waiting for that provider's first snapshot (draw shows "Waiting")
     if (g_rematchPage) {
@@ -450,8 +496,15 @@ void OnPresentImpl() {
         if (tab != (N_TAB_PREV | N_TAB_NEXT)) SwitchTab(tab == N_TAB_NEXT ? 1 : -1);
         return;
     }
-    if (const uint32_t sub = pressed & (N_SUB_PREV | N_SUB_NEXT)) {  // LT / RT (or [ / ]): sub-tab within the active pack
-        if (sub != (N_SUB_PREV | N_SUB_NEXT)) SwitchSubTab(sub == N_SUB_NEXT ? 1 : -1);
+    if (const uint32_t sub = pressed & (N_SUB_PREV | N_SUB_NEXT)) {  // LT / RT (or [ / ]): sub-tab within the active pack, or search/filter on Mods
+        if (sub != (N_SUB_PREV | N_SUB_NEXT)) {
+            if (g_pages.page == pModsList && look::Active() && !HasSubTabs()) {
+                if (sub == N_SUB_PREV) { rbox::OpenSearch(look::SearchText().c_str(), (padPressed & N_SUB_PREV) != 0); g_rbOn = 1; }
+                else { look::SetFilter((look::g_filterMode + 1) % 3, t); look::ClampSelection(); }
+            } else {
+                SwitchSubTab(sub == N_SUB_NEXT ? 1 : -1);
+            }
+        }
         return;
     }
     if (pressed & (N_PAGEUP | N_PAGEDOWN)) {
@@ -469,8 +522,30 @@ void OnPresentImpl() {
         else ChangeLogged(g_sel, d == 2 ? -1 : +1);
     }
     if ((pressed & N_OK) && !unseen) ChangeLogged(g_sel, 0);
-    if ((pressed & N_X) && !unseen && g_pages.page == pModsList && look::IsGroupRow(g_sel))
-        look::ToggleGroup(g_sel - kModsGroupFirst, 0);
+    if (((pressed & N_X) || (extraAct & EK_EXPAND)) && !unseen) {
+        if (g_pages.page == pModsList && look::Active()) {
+            if (g_sel >= kModsOnFirst && g_sel < kModsOnFirst + kModsOnMax) look::ToggleExpandMod(g_sel - kModsOnFirst);
+            else if (look::g_expandedMod >= 0 && g_sel != kModsAllRow && g_sel != kBackRow) {
+                const int parent = kModsOnFirst + look::g_expandedMod;
+                look::CollapseMod();
+                g_sel = parent;
+            } else if (look::IsGroupRow(g_sel)) look::ToggleGroup(g_sel - kModsGroupFirst, 0);
+        } else if (g_pages.page == pModeHome) {
+            if (modehome::FoldIndex(g_sel) >= 0) ChangeLogged(g_sel, 0);
+            else if (const int m = modehome::IndexIn(g_sel, kModeFirst); m >= 0) {
+                if (const int f = modehome::FoldOf(modehome::Modes(), modehome::At(m).fold); f >= 0) {
+                    modehome::g_foldOpen[f] = false;
+                    g_sel = kModeFoldRow + f;
+                }
+            }
+        } else if (colorrow::IsColor(g_sel)) {
+            colorrow::Press(g_sel);
+        } else if (colorrow::IsSlider(g_sel) && colorrow::g_open >= 0) {
+            const int p = colorrow::g_open;
+            colorrow::Press(p);
+            g_sel = p;
+        }
+    }
     PollMouse(t, pressed == 0 && acts == 0);
     NoteSelection();
 }
@@ -595,7 +670,11 @@ static bool HandleMouse(float mx, float my, bool lClick, bool rClick, int wheelS
         }
         return true;
     }
-    if (!inPanel) return false;
+    if (!inPanel) { if (lClick) look::SearchFocus(false); return false; }
+    if (look::g_helpDialog && !rbox::g_on) {
+        if (rClick || (lClick && hit >= 0 && g_hits[hit].kind == kHitButton)) { look::g_helpDialog = false; return true; }
+        return false;
+    }
     if (rbox::g_on) {  // the Report box: only its buttons and keys
         if (!lClick || hit < 0) return false;
         if (g_hits[hit].kind == kHitKey) {
@@ -614,6 +693,7 @@ static bool HandleMouse(float mx, float my, bool lClick, bool rClick, int wheelS
     }
     if (InputTrusted(1, 0, true)) ModalityToKey(0, true);
     if (rClick) {
+        if (g_searchFocus) { look::SearchFocus(false); return true; }
         if (hit >= 0) {
             const HitRect& r = g_hits[hit];
             if (r.kind == kHitFlatRow && g_pages.page == pModsList && look::IsGroupRow(r.id)) {
@@ -636,8 +716,9 @@ static bool HandleMouse(float mx, float my, bool lClick, bool rClick, int wheelS
         else Back();
         return true;
     }
-    if (!lClick || hit < 0) return false;
+    if (!lClick || hit < 0) { if (lClick) look::SearchFocus(false); return false; }
     const HitRect& r = g_hits[hit];
+    if (r.kind != kHitSearch) look::SearchFocus(false);
     const bool canSwitchTab = !g_rematchPage || (!g_rematchFromAddon && !(g_rematchView.flags & rmb::Editing));
     switch (r.kind) {
         case kHitPackPrev: if (canSwitchTab) SwitchTab(-1); return true;
@@ -646,6 +727,18 @@ static bool HandleMouse(float mx, float my, bool lClick, bool rClick, int wheelS
         case kHitSubPrev: if (canSwitchTab) SwitchSubTab(-1); return true;
         case kHitSubNext: if (canSwitchTab) SwitchSubTab(1); return true;
         case kHitSub: if (canSwitchTab) SwitchToSub(r.id); return true;
+        case kHitSearch: look::SearchFocus(true); return true;
+        case kHitFilter: look::SetFilter(r.id, t); look::ClampSelection(); return true;
+        case kHitSort: look::CycleSort(t); look::ClampSelection(); return true;
+        case kHitCatFilter: look::CycleCatFilter(t); look::ClampSelection(); return true;
+        case kHitCardExp: {
+            if (g_rematchPage && !g_rematchAwait && (g_rematchView.flags & rmb::Open)) return hostclick::Click(r.id, 1);
+            g_sel = r.id;
+            if (g_pages.page == pModsList && r.id >= kModsOnFirst && r.id < kModsOnFirst + kModsOnMax) look::ToggleExpandMod(r.id - kModsOnFirst);
+            else if (g_pages.page == pModeHome && modehome::FoldIndex(r.id) >= 0) ChangeLogged(r.id, 0);
+            NoteSelection();
+            return true;
+        }
         case kHitScroll: {
             const bool up = my < r.y + r.h * 0.5f;
             if (!g_rematchPage) { MovePage(up ? -1 : 1); NoteSelection(); }
@@ -654,14 +747,19 @@ static bool HandleMouse(float mx, float my, bool lClick, bool rClick, int wheelS
         }
         case kHitGroupSw: {
             g_sel = r.id;
-            if (g_pages.page == pModsList && look::IsGroupRow(r.id)) look::ToggleGroup(r.id - kModsGroupFirst, 0);
+            if (g_pages.page == pModsList && r.id >= kModsOnFirst && r.id < kModsOnFirst + kModsOnMax) ChangeLogged(r.id, 0);
+            else if (g_pages.page == pModsList && look::IsGroupRow(r.id)) look::ToggleGroup(r.id - kModsGroupFirst, 0);
             NoteSelection();
             return true;
         }
         case kHitFlatRow: {
             const bool wasSel = (g_sel == r.id);
             g_sel = r.id;
-            if (r.stepper) {
+            if (look::Active() && g_pages.page == pModsList && r.id >= kModsOnFirst && r.id < kModsOnFirst + kModsOnMax) {
+                const int mi = r.id - kModsOnFirst;
+                if (look::CanExpandMod(mi)) look::ToggleExpandMod(mi);
+                else ChangeLogged(r.id, 0);
+            } else if (r.stepper) {
                 if (mx >= r.valX) ChangeLogged(r.id, mx < r.valMidX ? -1 : +1);
                 else if (wasSel) ChangeLogged(r.id, 0);
             } else {

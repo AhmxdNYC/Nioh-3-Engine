@@ -32,10 +32,11 @@ char g_hint[160] = "";
 ULONGLONG g_rep[4] = {};
 LONG g_lastSendState = 0;
 // text row mode
-bool g_line = false;             // open for a text row (g_lineTab, g_lineRow), not for a report
+bool g_line = false;             // open for a text row (g_lineTab, g_lineRow) or search query, not for a report
+bool g_searchMode = false;       // open for Mods search query (calls look::SetSearch on Save)
 int g_lineTab = -1, g_lineRow = -1;
 std::string g_lineTitle, g_lineHelp, g_draft;
-int MaxChars() { return g_line ? n3m::kMaxTextValue : kMax; }
+int MaxChars() { return g_searchMode ? 64 : g_line ? n3m::kMaxTextValue : kMax; }
 
 constexpr int kGridRows = 5, kGridCols = 10;
 const char* const kGridLower[4] = {"1234567890", "qwertyuiop", "asdfghjkl'", "zxcvbnm,.?"};
@@ -70,6 +71,7 @@ void SetText(const char* s) {
 void OpenBox(bool fromPad) {
     InterlockedExchange(&g_act, 0);
     g_line = false;
+    g_searchMode = false;
     g_grid = false;
     g_steam = 0;
     g_gr = g_gc = 0;
@@ -91,6 +93,7 @@ void OpenText(int tab, int row, bool fromPad) {  // the input box of a manifest 
     g_draft = g_text;
     ReleaseSRWLockShared(&g_lock);
     g_line = true;
+    g_searchMode = false;
     g_lineTab = tab;
     g_lineRow = row;
     g_lineTitle = r->label;
@@ -106,6 +109,31 @@ void OpenText(int tab, int row, bool fromPad) {  // the input box of a manifest 
     InterlockedExchange(&g_on, 1);
     MLOG("input box opened for \"%s\" (%s)", r->label.c_str(), g_via);
 }
+void StartPadTyping();
+void OpenSearch(const char* current, bool fromPad) {  // on-screen keyboard / input box for Mods search query
+    if (g_on) return;
+    InterlockedExchange(&g_act, 0);
+    AcquireSRWLockShared(&g_lock);
+    g_draft = g_text;
+    ReleaseSRWLockShared(&g_lock);
+    g_line = true;
+    g_searchMode = true;
+    g_lineTab = -1;
+    g_lineRow = -1;
+    g_lineTitle = "Search mods";
+    g_lineHelp = "Filter by mod name, subtitle, or category. Clear removes the filter.";
+    g_grid = g_caps = false;
+    g_steam = 0;
+    g_gr = g_gc = 0;
+    g_hint[0] = 0;
+    for (auto& k : g_rep) k = 0;
+    SetText(current ? current : "");
+    g_via = fromPad ? "pad" : "keyboard";
+    g_focus = fText;
+    InterlockedExchange(&g_on, 1);
+    if (fromPad) StartPadTyping();
+    MLOG("search box opened (%s)", g_via);
+}
 void CloseBox(const char* why) {
     if (!g_on) return;
     InterlockedExchange(&g_on, 0);
@@ -113,6 +141,7 @@ void CloseBox(const char* why) {
     g_steam = 0;
     if (g_line) {
         g_line = false;
+        g_searchMode = false;
         SetText(g_draft.c_str());
         MLOG("input box closed (%s)", why);
         return;
@@ -175,7 +204,8 @@ void DoPaste() {  // behind what is there, so a list of codes grows
 void SaveLine() {
     std::string s = Line();
     for (char& c : s) if (c == '\n') c = ' ';
-    modtabs::StoreText(g_lineTab, g_lineRow, s.c_str());
+    if (g_searchMode) look::SetSearch(s.c_str());
+    else modtabs::StoreText(g_lineTab, g_lineRow, s.c_str());
     CloseBox("saved");
 }
 void ActivateLine(int focus, bool fromPad) {

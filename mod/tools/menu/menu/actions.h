@@ -63,6 +63,7 @@ void Open(const char* how) {
     for (PadSlot& s : g_pad) s.latch = true;
     g_openedTick = GetTickCount64();
     g_reportAnchorTick = 0;  // GH #238: a new menu session; the Report box sets it when it opens
+    InterlockedExchange(&g_gameCursorLocked, 0);
     InterlockedExchange(&g_open, 1);
     MessageBeep(MB_OK);  // audible confirmation of the hold gesture, even if the overlay can't draw
     look::Refresh("open");
@@ -75,10 +76,13 @@ void Open(const char* how) {
 void CloseReportBoxOnMenuClose();
 void Close(const char* how) {
     RememberSpot();
+    look::SearchFocus(false);
+    look::g_helpDialog = false;
     modcharts::Hide(true);
     CloseRematchHostPage();
     for (PadSlot& s : g_pad) s.latch = true;
     InterlockedOr(&g_keyLatch, (LONG)K_NAV);
+    RestoreGameCursorOnClose();
     InterlockedExchange(&g_open, 0);
     SyncFreeze();
     MessageBeep(MB_ICONASTERISK);
@@ -879,7 +883,7 @@ void DrawTabBar(float x, float y, int cols, float cw, float lineH, float sc, flo
 }
 
 // Draws Row 2 (Sub-Tabs of the active pack) when the active pack has 2+ sub-tabs; active sub-tab in crisp cyan-gold wash.
-// Flanked by [LT]/[RT] (L2/R2 on PlayStation, ZL/ZR on Nintendo) on controller, or [ / ] key caps on keyboard; clickable via mouse.
+// Flanked by [LT]/[RT] (L2/R2 on PlayStation, ZL/ZR on Nintendo) on controller, or [Z]/[C] key caps on keyboard; clickable via mouse.
 void DrawSubTabBar(float x, float y, int cols, float cw, float lineH, float sc, float a) {
     namespace ms = menu_style;
     PackTab packs[kMaxPacks];
@@ -891,15 +895,15 @@ void DrawSubTabBar(float x, float y, int cols, float cw, float lineH, float sc, 
     if (pk.subCount <= 1) return;
     const bool keyMode = InputModality() == MOD_KEY;
     const bool showCaps = cols >= 18;
-    const int capReserve = keyMode ? 3 : 4;  // key cap "[" is 2 cols + 1 gap; trigger cap "LT" is 3 cols + 1 gap
+    const int capReserve = keyMode ? 3 : 4;  // key cap "Z" is 2 cols + 1 gap; trigger cap "LT" is 3 cols + 1 gap
     const float innerX = showCaps ? x + (float)capReserve * cw : x;
     const int innerCols = showCaps ? cols - capReserve * 2 : cols;
     if (showCaps) {
         if (keyMode) {
-            ms::Badge(x, y, "[", 1, cw, sc, a);
+            ms::Badge(x, y, "Z", 1, cw, sc, a);
             AddHit(kHitSubPrev, -1, x, y - sc, 2.f * cw, lineH);
             const float rx = x + (float)(cols - 2) * cw;
-            ms::Badge(rx, y, "]", 1, cw, sc, a);
+            ms::Badge(rx, y, "C", 1, cw, sc, a);
             AddHit(kHitSubNext, 1, rx, y - sc, 2.f * cw, lineH);
         } else {
             ms::Badge(x, y, "LT", 2, cw, sc, a);
@@ -944,6 +948,7 @@ void DrawSubTabBar(float x, float y, int cols, float cw, float lineH, float sc, 
 // Opens any flat, private, manifest/community, or hosted destination directly without reload flash.
 bool OpenTabDest(int next, const char* how) {
     if (next == (g_rematchPage ? g_hostTab : CurrentDest())) return true;
+    look::SearchFocus(false);
     g_fromModeHome = -1;
     const bool hosted = IsHostedRow(next);
     if (hosted && g_rematchPage && HostedSlot(next) >= 0 && HostedSlot(next) == g_activeHost && g_hostWanted < 0 && HostedModLoaded(next)) {  // that host is already drawing: in place
@@ -1074,7 +1079,7 @@ static bool RestoreSpot() {
     return true;
 }
 
-// LT / RT (or [ / ] on keyboard) step across sub-tabs inside the active Pack tab.
+// LT / RT (or Z / C, [ / ] on keyboard) step across sub-tabs inside the active Pack tab.
 void SwitchSubTab(int dir) {
     PackTab packs[kMaxPacks];
     const int n = BuildPackTabs(packs, kMaxPacks);
@@ -1122,3 +1127,69 @@ void SwitchToSub(int targetSub) {
     const int next = pk.subs[targetSub];
     if (OpenTabDest(next, "sub-tab click")) RememberPackSub(pk.label, next);
 }
+
+namespace look {
+inline bool CanResetSelected() {
+    if (g_rematchPage) return false;
+    if (ResettableRow(g_sel)) return true;
+    if (g_sel >= kMenuDockRow && g_sel <= kMenuPosYRow) return true;
+    if (g_sel >= kModItemFirst && g_sel < kModItemFirst + kModItemMax && g_modTab >= 0 && g_modTab < (int)modtabs::g_tabs.size()) {
+        const auto& t = modtabs::g_tabs[g_modTab];
+        const int r = g_sel - kModItemFirst;
+        return !t.autoTab && !t.chartTab && r < (int)t.m.rows.size() && t.m.rows[(size_t)r].type != n3m::kCopy && !modtabs::RowOff(g_modTab, r);
+    }
+    if (g_pages.page == pModsList && g_sel >= kModsOnFirst && g_sel < kModsOnFirst + kModsOnMax) {
+        const int mi = g_sel - kModsOnFirst;
+        if (mi < (int)modtabs::g_names.size()) {
+            const char* name = modtabs::g_names[(size_t)mi].c_str();
+            return resetrows::Has(name) || resetcalc::Find(resetsvc::Owners(), name) >= 0;
+        }
+    }
+    return false;
+}
+inline bool ResetSelected(ULONGLONG t) {
+    if (!CanResetSelected()) return false;
+    if (secs::IsRow(g_sel)) {
+        if (secs::Reset(g_sel)) { AfterSection(); SetToast("Reset setting to default.", t); }
+        return true;
+    }
+    if (ResettableRow(g_sel)) {
+        const int own = ConfigIndex(g_sel), idx = own >= 0 ? own : DefaultCatalogIndex(g_sel);
+        if (idx >= 0) { ResetConfigDefault(idx); g_dirty = true; SetToast("Reset setting to default.", t); }
+        return true;
+    }
+    if (g_sel >= kMenuDockRow && g_sel <= kMenuPosYRow) {
+        if (g_sel == kMenuDockRow) { g_cfg.panelDock = 0; g_cfg.panelPosX = 0; g_dirty = true; }
+        else Change(g_sel, 0);
+        SetToast("Reset layout option to default.", t);
+        return true;
+    }
+    if (g_sel >= kModItemFirst && g_sel < kModItemFirst + kModItemMax && g_modTab >= 0 && g_modTab < (int)modtabs::g_tabs.size()) {
+        const auto& tab = modtabs::g_tabs[g_modTab];
+        const int r = g_sel - kModItemFirst;
+        if (!tab.autoTab && !tab.chartTab && r < (int)tab.m.rows.size()) {
+            const n3m::Row& mr = tab.m.rows[(size_t)r];
+            if (mr.type == n3m::kText) modtabs::StoreText(g_modTab, r, mr.defText.c_str());
+            else if (mr.type != n3m::kCopy) modtabs::StoreRow(tab, r, mr.def);
+            SetToast("Reset setting to default.", t);
+            return true;
+        }
+    }
+    if (g_pages.page == pModsList && g_sel >= kModsOnFirst && g_sel < kModsOnFirst + kModsOnMax) {
+        const int mi = g_sel - kModsOnFirst;
+        if (mi < (int)modtabs::g_names.size()) {
+            char msg[160] = "";
+            resetsvc::PressMod(modtabs::g_names[(size_t)mi].c_str(), modtabs::Disp(mi), msg, (int)sizeof msg);
+            if (msg[0]) SetToast(msg, t);
+            return true;
+        }
+    }
+    return false;
+}
+inline void ClampSelection() {
+    int rows[kMenuRowCap];
+    const int n = PageRows(rows, true);
+    for (int i = 0; i < n; ++i) if (rows[i] == g_sel) return;
+    if (n > 0) g_sel = FirstOwnRow(rows, n);
+}
+}  // namespace look

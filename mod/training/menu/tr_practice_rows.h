@@ -18,18 +18,18 @@ bool PracticeRowText(int item, bool sel, const char* mk, char* buf, size_t n, ui
     if (!IsPracticeRow(item)) return false;
     const int b = PracticeBlockNow();
     const char* const tool = PracticeToolWhy(item);
-    const char* name = item == kItArenas ? "Train in a boss arena" : "Train here";
+    const char* name = item == kItArenas ? "Train in a boss arena" : "Practice Boss Here (1 Boss)";
     if (b) snprintf(buf, n, "%s %s   (after the %s)", mk, name, b == PB_RUSH ? "Boss Rush" : "boss fight");
     else if (tool) snprintf(buf, n, "%s %s   (%s)", mk, name, tool);
-    else snprintf(buf, n, "%s %s   A: pick a boss", mk, name);
+    else snprintf(buf, n, "%s %s   >", mk, name);
     *color = b || tool ? cDim : sel ? cWhite : cGreen;
     return true;
 }
 const char* PracticeFooter(int item) {
     if (!IsPracticeRow(item)) return nullptr;
     if (const char* why = PracticeWhy()) return why;
-    return item == kItArenas ? "Go to a boss's arena. The boss stands still and you pick the moves it does (Active bosses). If you die, you retry there."
-                             : "A boss appears where you stand and stands still. You pick the moves it does (Active bosses). If you die, you retry here.";
+    return item == kItArenas ? "Travel to a boss arena where the boss stands still until you pick moves in Active bosses. Death retries in place."
+                             : "Summons one practice boss right where you stand, standing still for move drills. Death retries in place.";
 }
 bool PracticeRefused() {  // asked again at the pick itself: a fight can begin while the list is open
     const char* why = PracticeWhy();

@@ -35,38 +35,38 @@ int main(void) {
     CHECK(g_s.flags & N3PG_F_OPEN);
     // 1 title + 5 look rows + All frame rows + Ki window + 16 toggles + All key indicators = 24 (= the snapshot's 24 rows)
     CHECK(g_s.row_count == 24 && !strcmp(g_s.rows[0].text, "Frame Meter"));
-    static const char* order[] = {"Frame meter style", "All frame rows", "Ki window",
-        "Player frame meter", "I-frame lane", "Player row", "Negative Ki meter", "Colour key (legend)", "Readout line", "Ki lane",
-        "All key indicators", "Key: Startup", "Key: Active", "Key: Recovery", "Key: Unblockable", "Key: Grab", "Key: Other", "Key: Timing",
-        "Key: Ki", "Key: I-frames", "Ring size", "Meter size", "Left-right", "Up-down"};
+    static const char* order[] = {"Display Style", "All Frame Rows", "Full Ki Pulse Window",
+        "Player Frame Meter", "Invulnerability Lane", "Player Attack Row", "Negative Ki Bar", "Color Legend", "Numeric Frame Readout", "Ki Pulse Lane",
+        "All Legend Entries", "Legend: Startup", "Legend: Active", "Legend: Recovery", "Legend: Unblockable", "Legend: Grab", "Legend: Other States", "Legend: Timing Marks",
+        "Legend: Ki Pulse", "Legend: Invulnerability", "Ring Size", "Meter Scale", "Horizontal Position", "Vertical Position"};
     for (int i = 0; i < 23; ++i) CHECK(Row(order[i]) == i + 1);
-    Post(N3PG_UP); CHECK(Row("Up-down") == Sel() && Row("Left-right") == Sel() - 1 && Row("Meter size") == Sel() - 2 && Row("Ring size") == Sel() - 3 && Row("Key: I-frames") == Sel() - 4);  // the place is last
-    CHECK(!strcmp(Val("Up-down"), "< Auto >")); Post(N3PG_DOWN);
-    CHECK(!strcmp(Val("Frame meter style"), "< Row >") && !strcmp(Val("Ring size"), "< Small >") && !strcmp(Val("Meter size"), "< 100% >"));
-    CHECK(!strcmp(Val("Left-right"), "< Auto >") && !strcmp(Val("Ki window"), "OFF"));
-    CHECK(!strcmp(Val("All frame rows"), "MIXED") && !strcmp(Val("All key indicators"), "ON") && !strcmp(Val("Player frame meter"), "OFF"));
-    CHECK(Sel() == 1 && strstr(g_s.footer, "Row bars or separate PLAYER and BOSS rings") && strstr(g_s.footer, "Saved in Nioh3FrameMeter.ini"));
-    Post(N3PG_RIGHT); CHECK(g_c.v[PS_FRAME_STYLE] == 1 && !strcmp(Val("Frame meter style"), "< Ring >") && strstr(g_s.footer, "Ring style. Saved."));
+    Post(N3PG_UP); CHECK(Row("Vertical Position") == Sel() && Row("Horizontal Position") == Sel() - 1 && Row("Meter Scale") == Sel() - 2 && Row("Ring Size") == Sel() - 3 && Row("Legend: Invulnerability") == Sel() - 4);  // the place is last
+    CHECK(!strcmp(Val("Vertical Position"), "< Auto >")); Post(N3PG_DOWN);
+    CHECK(!strcmp(Val("Display Style"), "< Row >") && !strcmp(Val("Ring Size"), "< Small >") && !strcmp(Val("Meter Scale"), "< 100% >"));
+    CHECK(!strcmp(Val("Horizontal Position"), "< Auto >") && !strcmp(Val("Full Ki Pulse Window"), "OFF"));
+    CHECK(!strcmp(Val("All Frame Rows"), "MIXED") && !strcmp(Val("All Legend Entries"), "ON") && !strcmp(Val("Player Frame Meter"), "OFF"));
+    CHECK(Sel() == 1 && strstr(g_s.footer, "horizontal Row bars or circular Player and Boss Rings") && !strstr(g_s.footer, ".ini"));
+    Post(N3PG_RIGHT); CHECK(g_c.v[PS_FRAME_STYLE] == 1 && !strcmp(Val("Display Style"), "< Ring >") && strstr(g_s.footer, "Switched to Ring style."));
     Post(N3PG_ACCEPT); CHECK(g_c.v[PS_FRAME_STYLE] == 0);
-    Goto("Ring size"); Post(N3PG_RIGHT); Post(N3PG_RIGHT); Post(N3PG_RIGHT); CHECK(g_c.v[PS_FRAME_SIZE] == 2 && !strcmp(Val("Ring size"), "< Large >"));
+    Goto("Ring Size"); Post(N3PG_RIGHT); Post(N3PG_RIGHT); Post(N3PG_RIGHT); CHECK(g_c.v[PS_FRAME_SIZE] == 2 && !strcmp(Val("Ring Size"), "< Large >"));
     Post(N3PG_ACCEPT); CHECK(g_c.v[PS_FRAME_SIZE] == 0);
-    Goto("Meter size"); Post(N3PG_LEFT); CHECK(g_c.v[PS_FRAME_SCALE] == 90); Post(N3PG_ACCEPT); CHECK(g_c.v[PS_FRAME_SCALE] == 100);
-    Goto("Left-right"); Post(N3PG_RIGHT); CHECK(g_c.v[PS_FRAME_X] == 55 && !strcmp(Val("Left-right"), "< 55% >")); Post(N3PG_ACCEPT); CHECK(g_c.v[PS_FRAME_X] == -1);
-    Goto("Up-down"); Post(N3PG_LEFT); CHECK(g_c.v[PS_FRAME_Y] == 60);
-    Goto("All frame rows"); Post(N3PG_ACCEPT);  // mixed -> all on
-    CHECK(g_c.v[PS_PLAYER_METER] && g_c.v[PS_FRAME_PROW] && g_c.v[PS_FRAME_IFR] && !strcmp(Val("All frame rows"), "ON") && strstr(g_s.footer, "All frame rows ON"));
+    Goto("Meter Scale"); Post(N3PG_LEFT); CHECK(g_c.v[PS_FRAME_SCALE] == 90); Post(N3PG_ACCEPT); CHECK(g_c.v[PS_FRAME_SCALE] == 100);
+    Goto("Horizontal Position"); Post(N3PG_RIGHT); CHECK(g_c.v[PS_FRAME_X] == 55 && !strcmp(Val("Horizontal Position"), "< 55% >")); Post(N3PG_ACCEPT); CHECK(g_c.v[PS_FRAME_X] == -1);
+    Goto("Vertical Position"); Post(N3PG_LEFT); CHECK(g_c.v[PS_FRAME_Y] == 60);
+    Goto("All Frame Rows"); Post(N3PG_ACCEPT);  // mixed -> all on
+    CHECK(g_c.v[PS_PLAYER_METER] && g_c.v[PS_FRAME_PROW] && g_c.v[PS_FRAME_IFR] && !strcmp(Val("All Frame Rows"), "ON") && strstr(g_s.footer, "All frame rows ON."));
     Post(N3PG_LEFT); CHECK(!g_c.v[PS_PLAYER_METER] && !g_c.v[PS_FRAME_PROW] && !g_c.v[PS_FRAME_IFR]);
-    Goto("Ki window"); Post(N3PG_LEFT); CHECK(g_c.v[PS_KI_WINDOW] == 1 && strstr(g_s.footer, "Ki window ON")); Post(N3PG_RIGHT); CHECK(g_c.v[PS_KI_WINDOW] == 0);
-    Goto("Negative Ki meter"); Post(N3PG_RIGHT); CHECK(g_c.v[PS_NEG_KI_METER] == 1 && strstr(g_s.footer, "Negative Ki meter ON. Saved."));
-    Goto("All key indicators"); Post(N3PG_ACCEPT); CHECK(!g_c.v[PS_FRAME_LEGEND] && !g_c.v[PS_KEY_IFR] && !strcmp(Val("All key indicators"), "OFF"));
-    Goto("Key: Grab"); Post(N3PG_ACCEPT); CHECK(g_c.v[PS_KEY_GRAB] == 1 && !strcmp(Val("All key indicators"), "MIXED"));
-    CHECK(strstr(g_s.footer, "A / Left / Right flips it"));
+    Goto("Full Ki Pulse Window"); Post(N3PG_LEFT); CHECK(g_c.v[PS_KI_WINDOW] == 1 && strstr(g_s.footer, "Full Ki Pulse window ON")); Post(N3PG_RIGHT); CHECK(g_c.v[PS_KI_WINDOW] == 0);
+    Goto("Negative Ki Bar"); Post(N3PG_RIGHT); CHECK(g_c.v[PS_NEG_KI_METER] == 1 && strstr(g_s.footer, "Negative Ki Bar ON."));
+    Goto("All Legend Entries"); Post(N3PG_ACCEPT); CHECK(!g_c.v[PS_FRAME_LEGEND] && !g_c.v[PS_KEY_IFR] && !strcmp(Val("All Legend Entries"), "OFF"));
+    Goto("Legend: Grab"); Post(N3PG_ACCEPT); CHECK(g_c.v[PS_KEY_GRAB] == 1 && !strcmp(Val("All Legend Entries"), "MIXED"));
+    CHECK(strstr(g_s.footer, "Legend: Grab ON.") && !strstr(g_s.footer, "A / Left / Right") && !strstr(g_s.footer, ".ini"));
     {   // pages v2: snapshot v3 carries the value colors (2.0.27: gray labels, ON green, MIXED yellow, other values gray)
         static N3PageSnapshotV3 v3;
         CHECK(FmPages_provider.caps & N3PG_CAP_VALUE_COLOR);
         memset(&v3, 0, sizeof v3); v3.v2.size = sizeof v3; v3.v2.version = N3PAGES_SNAPSHOT_VERSION_VC;
         CHECK(FmPages_provider.copy_snapshot(g_sess, &v3.v2, sizeof v3) == N3PG_OK);
-        const int ki = Row("Ki window"), keys = Row("All key indicators"), grab = Row("Key: Grab"), style = Row("Up-down");  // the window scrolled: 25 lines, 24 shown (the title stays)
+        const int ki = Row("Full Ki Pulse Window"), keys = Row("All Legend Entries"), grab = Row("Legend: Grab"), style = Row("Vertical Position");  // the window scrolled: 25 lines, 24 shown (the title stays)
         CHECK(style > 0 && v3.v2.row_count == g_s.row_count && !strcmp(v3.v2.rows[ki].text, g_s.rows[ki].text));
         CHECK(v3.value_color[ki] == FMP_GRAY && v3.value_color[keys] == FMP_YELLOW && v3.value_color[grab] == FMP_GREEN && v3.value_color[style] == FMP_GRAY);
         CHECK(v3.v2.rows[grab].color == FMP_GRAY && v3.value_color[0] == 0);

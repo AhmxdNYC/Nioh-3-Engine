@@ -155,15 +155,15 @@ int UiFill(N3PageRow* rows, int cap, char* footer, size_t nf) {
             if (grp != lastGroup && k < cap - 2) add(cCyan, false, "-- %s --", grp);
             lastGroup = grp;
         }
-        if (item == kItBack) { add(sel ? cWhite : cGray, sel, "%s Back   B / Esc / Backspace", mk); continue; }
+        if (item == kItBack) { add(sel ? cWhite : cGray, sel, "%s Back", mk); continue; }
         if (item >= N3_RESET_ROW) { add(sel ? cWhite : cGray, sel, "%s %s   %s", mk, N3ResetLabel(RushReset(), item - N3_RESET_ROW), N3ResetValue(RushReset(), item - N3_RESET_ROW)); continue; }
-        if (item == kItListFilter) { add(sel ? cWhite : cGray, sel, "%s List: %s   A / Left / Right", mk, ListFilterLabel()); continue; }
+        if (item == kItListFilter) { add(sel ? cWhite : cGray, sel, "%s Filter: < %s >", mk, ListFilterLabel()); continue; }
         char text[sizeof rows[0].text];
         uint32_t c = sel ? cWhite : cGray;
         if (!RushRowText(item, sel, mk, text, sizeof text, &c)) snprintf(text, sizeof text, "%s ?", mk);
         add(c, sel, "%s", text);
     }
-    if (w.pinBack && k < cap) add(g_sel == n - 1 ? cWhite : cGray, g_sel == n - 1, "%s Back   B / Esc / Backspace", g_sel == n - 1 ? ">" : " ");
+    if (w.pinBack && k < cap) add(g_sel == n - 1 ? cWhite : cGray, g_sel == n - 1, "%s Back", g_sel == n - 1 ? ">" : " ");
     if (footer && nf) UiFillFooter(footer, nf, it, n);
     return k;
 }

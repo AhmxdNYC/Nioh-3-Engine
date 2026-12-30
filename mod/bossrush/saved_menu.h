@@ -129,23 +129,23 @@ bool OwnRowText(int item, bool sel, const char* mk, char* out, size_t n, uint32_
         if (!sel && i < l.size()) c = l[i].color;
     } else if (item >= kItSvRow) {
         const saved::Line* l = saved::At(g_svBook, item - kItSvRow);
-        if (l) snprintf(out, n, "%s %-26.26s %d boss%s, %s   A: open", mk, l->run.name, (int)l->run.ids.size(), l->run.ids.size() == 1 ? "" : "es", brush::DiffName(l->run.difficulty));
+        if (l) snprintf(out, n, "%s %-26.26s %d boss%s, %s   >", mk, l->run.name, (int)l->run.ids.size(), l->run.ids.size() == 1 ? "" : "es", brush::DiffName(l->run.difficulty));
         else snprintf(out, n, "%s ?", mk);
     } else switch (item) {
-        case kItSaved: { SvLoad(); const int k = saved::Count(g_svBook); if (k) snprintf(out, n, "%s Saved runs and codes (%d)   A: open", mk, k); else snprintf(out, n, "%s Saved runs and codes   A: open", mk); break; }
-        case kItSvKeep: snprintf(out, n, "%s Save it: %s   A: save", mk, brush::PresetName(g_rushCfg.preset)); break;
-        case kItSvCopyNow: snprintf(out, n, "%s Copy code   A: copy", mk); break;
-        case kItSvPaste: snprintf(out, n, "%s Paste code   A: look at it", mk); break;
-        case kItSvNone: snprintf(out, n, "%s none yet", mk); c = sel ? cWhite : cDim; break;
-        case kItSvUse: snprintf(out, n, "%s Use this run   A: pick it", mk); c = sel ? cWhite : cGreen; break;
-        case kItSvCopy: snprintf(out, n, "%s Copy code   A: copy", mk); break;
-        case kItSvRename: snprintf(out, n, "%s Rename   A: open", mk); break;
-        case kItSvDelete: snprintf(out, n, "%s Delete   A: delete (asks first)", mk); break;
-        case kItSvSave: snprintf(out, n, "%s Save this run%s   A: save", mk, saved::HasName(g_svBook, g_svRun.name) ? " (with a number, you have one of this name)" : ""); c = sel ? cWhite : cGreen; break;
-        case kItSvCancel: snprintf(out, n, "%s Cancel   A: nothing is kept", mk); break;
-        case kItSvLetter: snprintf(out, n, "%s Letter: < %c >   A: add", mk, k_sv_abc[g_svLetter] == ' ' ? '_' : k_sv_abc[g_svLetter]); break;
-        case kItSvErase: snprintf(out, n, "%s Erase the last letter   A: erase", mk); break;
-        case kItSvNamed: snprintf(out, n, "%s Save this name   A: save", mk); break;
+        case kItSaved: { SvLoad(); const int k = saved::Count(g_svBook); if (k) snprintf(out, n, "%s Saved runs and codes (%d)   >", mk, k); else snprintf(out, n, "%s Saved runs and codes   >", mk); break; }
+        case kItSvKeep: snprintf(out, n, "%s Save current run: %s", mk, brush::PresetName(g_rushCfg.preset)); break;
+        case kItSvCopyNow: snprintf(out, n, "%s Copy share code", mk); break;
+        case kItSvPaste: snprintf(out, n, "%s Paste share code", mk); break;
+        case kItSvNone: snprintf(out, n, "%s None saved yet", mk); c = sel ? cWhite : cDim; break;
+        case kItSvUse: snprintf(out, n, "%s Use this run", mk); c = sel ? cWhite : cGreen; break;
+        case kItSvCopy: snprintf(out, n, "%s Copy share code", mk); break;
+        case kItSvRename: snprintf(out, n, "%s Rename   >", mk); break;
+        case kItSvDelete: snprintf(out, n, "%s Delete", mk); break;
+        case kItSvSave: snprintf(out, n, "%s Save this run%s", mk, saved::HasName(g_svBook, g_svRun.name) ? " (adds number to avoid duplicate name)" : ""); c = sel ? cWhite : cGreen; break;
+        case kItSvCancel: snprintf(out, n, "%s Cancel", mk); break;
+        case kItSvLetter: snprintf(out, n, "%s Letter: < %c >", mk, k_sv_abc[g_svLetter] == ' ' ? '_' : k_sv_abc[g_svLetter]); break;
+        case kItSvErase: snprintf(out, n, "%s Erase last letter", mk); break;
+        case kItSvNamed: snprintf(out, n, "%s Save name", mk); break;
         default: snprintf(out, n, "%s ?", mk); break;
     }
     if (color) *color = c;
@@ -153,21 +153,21 @@ bool OwnRowText(int item, bool sel, const char* mk, char* out, size_t n, uint32_
 }
 const char* OwnFooter(int item) {
     switch (item) {
-        case kItSaved: return "Keep runs under a name, copy one as a short code for a friend, or paste a code.";
-        case kItSvKeep: return "Bosses in order, arena, difficulty, modifiers and the Fight options that change the fight. A random run keeps the bosses it has drawn now.";
-        case kItSvCopyNow: case kItSvCopy: return "The run as a short text on the clipboard. Your records, your health and damage help and your favorites are not in it.";
-        case kItSvPaste: return "Takes the code you copied. You see the run first, then you save it or not. Your own runs stay.";
-        case kItSvUse: return "It becomes your custom run, with its arena, difficulty and Fight options. A custom run you have not saved is saved first.";
-        case kItSvRename: return "Another name for it. A code you copy after that has it too.";
-        case kItSvDelete: return "Removes it from the saved runs. The run that is picked now stays.";
-        case kItSvSave: return "Adds it to your saved runs. Use it from there.";
-        case kItSvCancel: return "Back without saving.";
-        case kItSvLetter: return "Left / Right picks a letter, A adds it to the name.";
-        case kItSvErase: case kItSvNamed: return "At most 24 letters.";
+        case kItSaved: return "Save named boss runs, copy a share code to your clipboard, or paste a friend's run code.";
+        case kItSvKeep: return "Saves the current boss lineup, arena, difficulty, modifiers, and active Fight Options.";
+        case kItSvCopyNow: case kItSvCopy: return "Copies this run to the clipboard as a share code. Personal records, assists, and favorites are excluded.";
+        case kItSvPaste: return "Reads a share code from your clipboard so you can preview it before saving.";
+        case kItSvUse: return "Loads this run as your active custom lineup, arena, difficulty, and Fight Options. Any unsaved custom lineup is backed up first.";
+        case kItSvRename: return "Change the saved run's name. Future share codes will include the new name.";
+        case kItSvDelete: return "Permanently deletes this saved run (asks for confirmation). Your active run setup stays intact.";
+        case kItSvSave: return "Adds this pasted run to your saved runs list.";
+        case kItSvCancel: return "Return without saving.";
+        case kItSvLetter: return "Pick a character with Left/Right and select to append it to the name.";
+        case kItSvErase: case kItSvNamed: return "Run names can be up to 24 characters long.";
         default: break;
     }
-    if (item >= kItSvRow && item < kItSvRow + saved::kMax) return "A: use it, copy its code, rename or delete it.";
-    if (item == kItSvNone || (item >= kItSvInfo && item < kItSvInfo + 0xA0)) return "Only to read.";
+    if (item >= kItSvRow && item < kItSvRow + saved::kMax) return "Open this saved run to use, copy its share code, rename, or delete it.";
+    if (item == kItSvNone || (item >= kItSvInfo && item < kItSvInfo + 0xA0)) return "Read-only summary of this run.";
     return nullptr;
 }
 bool OwnAct(int item) {

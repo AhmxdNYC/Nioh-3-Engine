@@ -17,7 +17,8 @@ int main(int argc, char** argv) {
     if (!m) { printf("enemies_dump_test: the game's place in memory is taken, skipped\n"); return 0; }
     CHECK(fread(m, 1, (size_t)n, f) == (size_t)n); fclose(f);
     InitializeCriticalSection(&g_logcs); GetTempPathA(sizeof g_dir, g_dir); B = (uintptr_t)m; GrInit(B, Log); g_ready = 1;
-    const uint32_t need[] = {0x1C0C5E0, 0x786C84, 0x668D74, 0x66C188, 0x2BC5DC, 0xFC4EA0, 0x27E788, 0x2019F84}; for (int i = 0; i < 8; ++i) CHECK(Grva(need[i]) != 0);
+    const uint32_t need[] = {0x1C0C5E0, 0x786C84, 0x668D74, 0x66C188, 0x2BC5DC, 0xFC4EA0, 0x27E788, 0x2019F84, 0x2F88D0, 0x4893B8, 0x844FE4, 0x9BB014, 0x45BC1A8};
+    for (int i = 0; i < (int)(sizeof need / sizeof need[0]); ++i) CHECK(Grva(need[i]) != 0);
     ErFind(); CHECK(g_erOk);
     KnFind(); CHECK(g_kn.tell && g_kn.knows && (g_kn.react == 0x530 || g_kn.react == 0x540));
     if (g_erOk) {

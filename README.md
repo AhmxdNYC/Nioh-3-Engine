@@ -48,80 +48,93 @@ Mod Forge is built to manage community mods alongside our pack — including `.a
 
 ## All mods
 
-Everything is in the one download. Turn on what you want in Mod Forge or in the mod menu.
+Everything is in the main installer above — or grab a **standalone pack** or **single mod ZIP** below. Every standalone ZIP includes the loader (`dinput8.dll` + `Nioh3Engine.asi` + `Common/Core.dll`), the **F10** in-game mod menu, and all helper tools it needs, and updates automatically on every release.
+
+### Download packs
+
+| Pack | What's inside | Download |
+|---|---|---|
+| **Nioh 3 Engine Fix** | Engine Fix, Fast Loading & Asset Streaming, Frame Pacing & 120 FPS, Shader Optimizer & VRS, Diagnostics. | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/mods-latest/Nioh3-Pack-EngineFix.zip) |
+| **Engine Fix Side Mods** | All gameplay, combat, boss modes, meters, visual, and quality-of-life side mods in one pack. | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/mods-latest/Nioh3-Pack-SideMods.zip) |
+| **Boss Practice & Fight Modes** | Training, Boss Rush, Roguelike, Combo Trials, Carnage Select, Enemy Encounters, Jumpscare, Boss Insert. | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/mods-latest/Nioh3-Pack-BossModes.zip) |
+| **Combat Pack** | Soul Cores, Combat Flow, Heavier Movement. | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/mods-latest/Nioh3-Pack-Combat.zip) |
+| **Meters & Displays Pack** | Frame Meter, DPS Meter, Style Meter, Attack Names, Arts Proficiency HUD. | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/mods-latest/Nioh3-Pack-Meters.zip) |
+| **Visuals & Camera Pack** | Outfits, Combat Colors, Color Filters & Look, Weather & Time of Day, Camera Customization. | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/mods-latest/Nioh3-Pack-Visuals.zip) |
+| **Quality of Life Pack** | Saves, Less Waiting, Audio, Mod Combos. | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/mods-latest/Nioh3-Pack-QoL.zip) |
 
 **New** = not in version 2.0.29. **Off** = changes nothing until you turn it on or pick a value.
 
 ### Boss practice and fight modes
 
-| Mod | What it does | Note |
-|---|---|---|
-| **Training** | Practice lab, boss and enemy summons, move picker, freeze & frame-step, start again at once. | |
-| **Boss Rush** | Fight one boss, or a run of bosses back to back, with difficulties and best times. | |
-| **Roguelike** | Clear room after room until you die, or play a Boss run with a card after each boss. | New |
-| **Combo Trials** | Record a combo, play it back step by step and share it with a code or small file. | New |
-| **Carnage Select** | Start Battlefield of Carnage at the floor you want. Needs DLC 2. | |
-| **Enemy Encounters** | Enemies that fight as a group, flank you and punish openings, with extra enemies and ambushes. | New, Off |
-| **Jumpscare** | A small chance that a pack of bosses appears around you. | Off |
+| Mod | What it does | Note | Download |
+|---|---|---|---|
+| **Training** | Practice lab, boss and enemy summons, move picker, freeze & frame-step, start again at once. | | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/mods-latest/Nioh3-Mod-Training.zip) |
+| **Boss Rush** | Fight one boss, or a run of bosses back to back, with difficulties and best times. | | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/mods-latest/Nioh3-Mod-BossRush.zip) |
+| **Roguelike** | Clear room after room until you die, or play a Boss run with a card after each boss. | New | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/mods-latest/Nioh3-Mod-Roguelike.zip) |
+| **Combo Trials** | Record a combo, play it back step by step and share it with a code or small file. | New | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/mods-latest/Nioh3-Mod-ComboTrials.zip) |
+| **Carnage Select** | Start Battlefield of Carnage at the floor you want. Needs DLC 2. | | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/mods-latest/Nioh3-Mod-Carnage.zip) |
+| **Enemy Encounters** | Enemies that fight as a group, flank you and punish openings, with extra enemies and ambushes. | New, Off | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/mods-latest/Nioh3-Mod-EnemyAI.zip) |
+| **Jumpscare** | A small chance that a pack of bosses appears around you. | Off | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/mods-latest/Nioh3-Mod-Jumpscare.zip) |
 
 ### Combat
 
-| Mod | What it does | Note |
-|---|---|---|
-| **Soul Cores** | Use your soul core's yokai form. On from the start; you can switch it off for each core. | |
-| **Combat Flow** | Break off your attacks with a dodge, Mist or a block (dodge and Mist are on from the start). Guardian Spirit attack speed. Extra Weapons: a third weapon for each style, off at first. | New |
-| **Heavier Movement** | Less floaty jumps and falls. Also animation speed, turn speed and hit stop. | New, Off |
+| Mod | What it does | Note | Download |
+|---|---|---|---|
+| **Soul Cores** | Use your soul core's yokai form. On from the start; you can switch it off for each core. | | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/mods-latest/Nioh3-Mod-SoulCores.zip) |
+| **Combat Flow** | Break off your attacks with a dodge, Mist or a block (dodge and Mist are on from the start). Guardian Spirit attack speed. Extra Weapons: a third weapon for each style, off at first. | New | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/mods-latest/Nioh3-Mod-CombatFlow.zip) |
+| **Heavier Movement** | Less floaty jumps and falls. Also animation speed, turn speed and hit stop. | New, Off | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/mods-latest/Nioh3-Mod-HeavierMovement.zip) |
 
 ### Meters and displays
 
-| Mod | What it does | Note |
-|---|---|---|
-| **Frame Meter** | Shows startup, active and recovery frames, as in a fighting game. | |
-| **DPS Meter** | Shows your damage per second. | |
-| **Style Meter** | Rates how you fight, with a result card after a boss. | |
-| **Attack Names** | Lists your attacks by name as you do them. | Off |
-| **Arts Proficiency HUD** | Shows your Arts Proficiency time and level. | Off |
-| **Controller and input display** | Shows your pad and the buttons you pressed. Part of the mod menu. | Off |
+| Mod | What it does | Note | Download |
+|---|---|---|---|
+| **Frame Meter** | Shows startup, active and recovery frames, as in a fighting game. | | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/mods-latest/Nioh3-Mod-FrameMeter.zip) |
+| **DPS Meter** | Shows your damage per second. | | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/mods-latest/Nioh3-Mod-DpsMeter.zip) |
+| **Style Meter** | Rates how you fight, with a result card after a boss. | | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/mods-latest/Nioh3-Mod-StyleMeter.zip) |
+| **Attack Names** | Lists your attacks by name as you do them. | Off | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/mods-latest/Nioh3-Mod-AttackNames.zip) |
+| **Arts Proficiency HUD** | Shows your Arts Proficiency time and level. | Off | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/mods-latest/Nioh3-Mod-ArtsProficiency.zip) |
+| **Controller and input display** | Shows your pad and the buttons you pressed. Part of the mod menu. | Off | Included in every ZIP |
 
 ### Looks
 
-| Mod | What it does | Note |
-|---|---|---|
-| **Outfits** | Change your outfit mods inside the game, whole or piece by piece. On Linux not tested in the game yet. | |
-| **Combat Colors** | Your own colours for slashes, Ki Pulse, martial arts and other effects. | New, Off |
-| **Color Filters & Look** | Colour grading, tone, warmth and sharpness presets. | |
-| **Weather & Time of Day** | Choose the weather and the time of day. | Off |
-| **Camera Customization** | Distance, angle, field of view, floor margin and how hard lock-on turns the camera. | |
-| **Hide HUD** | Hide the whole game HUD or single parts. Part of the mod menu. | Off |
-| **Particle Reducer** | Fewer sparks, embers and smoke, so you see the fight better. | Off |
+| Mod | What it does | Note | Download |
+|---|---|---|---|
+| **Outfits** | Change your outfit mods inside the game, whole or piece by piece. On Linux not tested in the game yet. | | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/mods-latest/Nioh3-Mod-Outfits.zip) |
+| **Combat Colors** | Your own colours for slashes, Ki Pulse, martial arts and other effects. | New, Off | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/mods-latest/Nioh3-Mod-CombatColors.zip) |
+| **Color Filters & Look** | Colour grading, tone, warmth and sharpness presets. | | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/mods-latest/Nioh3-Mod-ColorFilters.zip) |
+| **Weather & Time of Day** | Choose the weather and the time of day. | Off | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/mods-latest/Nioh3-Mod-Weather.zip) |
+| **Camera Customization** | Distance, angle, field of view, floor margin and how hard lock-on turns the camera. | | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/mods-latest/Nioh3-Mod-CamKi.zip) |
+| **Hide HUD** | Hide the whole game HUD or single parts. Part of the mod menu. | Off | Included in every ZIP |
+| **Particle Reducer** | Fewer sparks, embers and smoke, so you see the fight better. | Off | Included in Engine Fix |
 
 ### Quality of life
 
-| Mod | What it does | Note |
-|---|---|---|
-| **Saves** | Named copies of your save, and switching between them at the title screen. | |
-| **Less Waiting** | Skip the start logos and the button press after a load; retry sooner after a defeat. | Off |
-| **Mod Combos** | Turn the bonuses that two mods give together on or off. | New |
+| Mod | What it does | Note | Download |
+|---|---|---|---|
+| **Saves** | Named copies of your save, and switching between them at the title screen. | | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/mods-latest/Nioh3-Mod-Saves.zip) |
+| **Less Waiting** | Skip the start logos and the button press after a load; retry sooner after a defeat. | Off | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/mods-latest/Nioh3-Mod-SkipLoadPrompt.zip) |
+| **Audio** | Custom audio options and sound hooks. | | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/mods-latest/Nioh3-Mod-Audio.zip) |
+| **Mod Combos** | Turn the bonuses that two mods give together on or off. | New | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/mods-latest/Nioh3-Mod-ModCombos.zip) |
 
 ### Performance
 
-| Mod | What it does | Note |
-|---|---|---|
-| **Nioh 3 Engine Fix** | Keeps the game at real speed when your processor can't hold the frame rate, and cuts wasted processor work. | |
-| **Fast Loading & Asset Streaming** | Shorter loads on Linux and handhelds. Windows load times stay about the same. | |
-| **Frame Pacing & 120 FPS** | Settings for even frames and the 120 fps mode. | |
-| **Shader Optimizer & VRS** | Variable Rate Shading (VRS) and settings that trade picture quality for speed. | Off |
+| Mod | What it does | Note | Download |
+|---|---|---|---|
+| **Nioh 3 Engine Fix** | Keeps the game at real speed when your processor can't hold the frame rate, and cuts wasted processor work. | | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/mods-latest/Nioh3-Mod-EngineFix.zip) |
+| **Fast Loading & Asset Streaming** | Shorter loads on Linux and handhelds. Windows load times stay about the same. | | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/mods-latest/Nioh3-Mod-Streaming.zip) |
+| **Frame Pacing & 120 FPS** | Settings for even frames and the 120 fps mode. | | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/mods-latest/Nioh3-Mod-FramePacing.zip) |
+| **Shader Optimizer & VRS** | Variable Rate Shading (VRS) and settings that trade picture quality for speed. | Off | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/mods-latest/Nioh3-Mod-FpsShaders.zip) |
 
 **What to expect:** more fps on some PCs and none on others. It depends on whether your processor or your graphics card is the limit. On a ROG Ally X (Linux, Proton), one of the loading fixes took the same load from 96.0 to 47.3 seconds, and from 98.9 to 50.1 in a second test. Both were done with an older version and not repeated on a current one. All results, also the bad ones: [benchmarks](docs/BENCHMARKS.md), [performance changes](docs/PERFORMANCE_CHANGES.md) and [the Nioh 3 performance guide](docs/NIOH_3_PERFORMANCE.md).
 
 ### Tools
 
-| Tool | What it does | Note |
-|---|---|---|
-| **Mod menu** | All mods in one menu inside the game, for keyboard and controller. | |
-| **Reports** | Send us a problem from the menu. Nothing is sent until you turn on "Share data". | Off |
-| **Performance & Freeze Diagnostics** | Writes down details when the game freezes or crashes, for your report. | |
-| **Boss Insert** | For modders: puts a boss into a mission. | Off |
+| Tool | What it does | Note | Download |
+|---|---|---|---|
+| **Mod menu** | All mods in one menu inside the game, for keyboard and controller. | | Included in every ZIP |
+| **Reports** | Send us a problem from the menu. Nothing is sent until you turn on "Share data". | Off | Included in every ZIP |
+| **Performance & Freeze Diagnostics** | Writes down details when the game freezes or crashes, for your report. | | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/mods-latest/Nioh3-Mod-Diagnostics.zip) |
+| **Boss Insert** | For modders: puts a boss into a mission. | Off | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/mods-latest/Nioh3-Mod-BossInsert.zip) |
 
 ### Mod Combos
 

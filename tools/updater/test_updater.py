@@ -4,6 +4,9 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -380,8 +383,19 @@ class UpdaterTests(unittest.TestCase):
 
     def test_concurrent_updater_refused(self):
         with u.locked(self.root):
-            with self.assertRaises(FileExistsError):
+            with self.assertRaisesRegex(RuntimeError, "already running"):
                 self.install()
+            self.assertTrue((self.root / ".nioh3-updater.lock").exists())  # still the first one's
+
+    def test_an_updater_that_was_killed_does_not_block_the_next(self):
+        # its lock and its half download stay behind; found with the real exe, killed while it downloaded
+        gone = subprocess.Popen([sys.executable, "-c", ""])
+        gone.wait()
+        (self.root / ".nioh3-updater.lock").write_text(str(gone.pid))
+        (self.root / ".nioh3-update-abc").mkdir()
+        (self.root / ".nioh3-update-abc" / "half").write_bytes(b"x")
+        self.assertEqual(self.install()["changed"], 1)
+        self.assertEqual([p.name for p in self.root.glob(".nioh3-update*")], [])
 
     def test_rollback_path_escape_refused(self):
         with self.assertRaises(ValueError):
@@ -552,6 +566,24 @@ class Layout2UpdateTests(unittest.TestCase):
         for second in (http(404), b"other bytes"):
             code, said, result, t = self.online([json.dumps(self.manifest).encode(), second])
             self.assertEqual((code, result["ok"], t), (1, False, whole))
+
+    def test_a_mod_the_player_removed_stays_removed(self):
+        # Mod Forge deletes the folder and writes [Mods] BossRush=0; the update must not bring it back
+        u.update(self.root, self.url, progress=lambda *_: None)
+        shutil.rmtree(self.at("Mods/BossRush/manifest.ini").parent)
+        ini = self.at("Nioh3Engine.ini")
+        said = []
+        ini.write_text("\ufeff; BossRush=1\n[Mods]\nbossrush = 0 ; off\nEngineFix=0\n[Other]\nBossRush=1\n", encoding="utf-8")
+        self.FILES = {**self.FILES, "Common/Core.dll": b"core3", "Performance/EngineFix/Nioh3EngineFix.dll": b"MZ\0Nioh3EngineFix 2.0.0 (built Dec 15 2026)\0"}
+        for f in self.manifest["files"]:
+            f["sha256"] = u.digest(self.FILES[f["name"]])
+        self.assertEqual(u.update(self.root, self.url, said.append)["changed"], 2)  # EngineFix is only off: updated as ever
+        self.assertFalse(self.at("Mods/BossRush/manifest.ini").parent.exists())
+        self.assertIn("Left out, because you removed them: BossRush", said)
+        # only missing, not switched off: a damaged install, put right
+        ini.write_text("[Mods]\nBossRush=1\n")
+        u.update(self.root, self.url, progress=lambda *_: None)
+        self.assertEqual(self.at("Mods/BossRush/Nioh3BossRush.dll").read_bytes(), b"br2")
 
     def test_retired_darkrealm_module_is_backed_up_and_removed(self):
         # 2.0.28: Mods/DarkRealm/Nioh3DarkRealm.dll is retired (install_mod.RETIRED): backed up, removed, put back by rollback

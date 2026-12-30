@@ -83,7 +83,7 @@ namespace Shrine {
                 string name = source.Split('=')[0];
                 g.Module(name);
                 string text = File.ReadAllText(FindRepoFile("mod/" + source.Split('=')[1] + "/manifest.ini"), System.Text.Encoding.UTF8);
-                g.Put(ModCatalog.ShippedFind(name).Dir + "/manifest.ini", name == "StyleMeter" || name == "BossRush" ? text.Replace("Category=Combat & Gameplay", "Category=Modes").Replace("Category=Modes", "Category=Modes\nCard=Bosses") : text);
+                g.Put(ModCatalog.ShippedFind(name).Dir + "/manifest.ini", name == "StyleMeter" || name == "BossRush" ? System.Text.RegularExpressions.Regex.Replace(text, @"(?m)^Category=[^\r\n]*", "Category=Modes\nCard=Bosses") : text);
             }
             var host = new FakeHost();
             var session = new ForgeSession(Path.Combine(temp, "mods-card-state", "folder.txt"));

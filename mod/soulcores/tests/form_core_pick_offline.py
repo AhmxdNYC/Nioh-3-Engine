@@ -112,14 +112,14 @@ int main(){
  uint32_t ids[10];int dirs[10];
  reset();check(FormCoreSeen(ids,dirs,10)==2);check(ids[0]==0&&ids[1]==0&&dirs[0]==1&&dirs[1]==2);
  std::vector<int> rows;SctAddCoreRows([&](int r){rows.push_back(r);});check(rows.size()==2);
- check(row(0).find("LEFT seal (not used yet)")!=std::string::npos);
- check(row(1).find("DOWN seal (not used yet)")!=std::string::npos);
+ check(row(0).find("LEFT Seal (not used yet)")!=std::string::npos);
+ check(row(1).find("DOWN Seal (not used yet)")!=std::string::npos);
  {   // the menu shows the state in its value column, and what is really the case
-  auto shown=[](int slot,const char* label,const char* value){hostui::Item o;hostui::Parse(row(slot).c_str(),0,false,o);bool ok=!strcmp(o.label,label)&&!strcmp(o.value,value)&&o.adj&&!o.note[0];if(!ok)printf("label '%s' value '%s' note '%s'\n",o.label,o.value,o.note);return ok;};
-  check(shown(0,"LEFT seal (not used yet)","transforms")&&shown(1,"DOWN seal (not used yet)","transforms"));
-  g_why="not on this game version";check(shown(0,"LEFT seal (not used yet)","not on this game version"));
-  FormCorePendingSet(1,false);check(shown(0,"LEFT seal (not used yet)","game summon"));
-  g_equippedCore[0]=0x5129B;g_equippedReady=true;check(shown(0,"core 5129B (Yang 1)","not on this game version"));g_why=nullptr;check(shown(0,"core 5129B (Yang 1)",sc_call_name(SC_CALL_TRANSFORM)));
+  auto shown=[](int slot,const char* label,const char* value){hostui::Item o;hostui::Parse(row(slot).c_str(),0,false,o);bool ok=!strcmp(o.label,label)&&!strcmp(o.value,value)&&!o.note[0];if(!ok)printf("label '%s' value '%s' note '%s'\n",o.label,o.value,o.note);return ok;};
+  check(shown(0,"LEFT Seal (not used yet)","< Transform >")&&shown(1,"DOWN Seal (not used yet)","< Transform >"));
+  g_why="not on this game version";check(shown(0,"LEFT Seal (not used yet)","not on this game version"));
+  FormCorePendingSet(1,false);check(shown(0,"LEFT Seal (not used yet)","< Normal Summon >"));
+  g_equippedCore[0]=0x5129B;g_equippedReady=true;check(shown(0,"core 5129B (Yang 1)","not on this game version"));g_why=nullptr;check(shown(0,"core 5129B (Yang 1)","< Transform >"));
   char b[112];uint32_t c=0;hostui::Item o;g_why="still loading";SctRowText(kItScForms,false," ",b,sizeof b,&c);hostui::Parse(b,0,false,o);check(!strcmp(o.value,"[ON]")&&strstr(o.note,"still loading"));g_why=nullptr;reset();
  }
  check(FormCoreSeen(nullptr,dirs,10)==0&&FormCoreSeen(ids,dirs,0)==0);
@@ -147,7 +147,7 @@ int main(){
  check(FormCoreCallGet(0x5129B)==SC_CALL_TRANSFORM&&row(1).find("moveable")==std::string::npos);  // TASK #136987: no Transform moveable choice
  // TASK #136502 / #136987: A after Transform = Fast summon: an OFF core (game's own summon) with call 3, saved in both keys
  SctChange(kItScCore+1,0);check(!FormCoreTransforms(0x5129B)&&FormCoreCallGet(0x5129B)==SC_CALL_FAST_SUMMON&&ini[L"FormCoresOff"].find(L"5129B")!=std::wstring::npos&&ini[L"FormCoreCalls"].find(L"5129B:3")!=std::wstring::npos);
- check(row(1).find("Fast summon")!=std::string::npos);
+ check(row(1).find("Fast Summon")!=std::string::npos);
  press(2);check(!ScOn()&&FastPress());clockNow+=11;press(1);press(2);check(FastPress());  // a Fast summon press: vanilla gates + the fast flag
  CoreCallLoad();check(FormCoreCallGet(0x5129B)==SC_CALL_FAST_SUMMON);
  check(FormCoreToggle(0x5129B)&&FormCoreCallGet(0x5129B)!=SC_CALL_FAST_SUMMON&&ini[L"FormCoreCalls"].find(L"5129B")==std::wstring::npos);  // a flip ends Fast summon

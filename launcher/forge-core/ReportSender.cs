@@ -206,7 +206,7 @@ namespace Shrine {
                 try {
                     mods = library.Read();
                     foreach (var m in mods) {
-                        string v = m.IsSkin || m.IsFeature ? "" : GameFacts.ModVersion(root, m);
+                        string v = m.IsSkin || m.IsFeature || m.IsAudio ? "" : GameFacts.ModVersion(root, m);
                         sb.Line("  [" + (m.Enabled ? "ON " : "OFF") + "] " + m.Name + (v.Length > 0 ? "  " + v : "") + (m.Conflict ? " (CONFLICT" + (string.IsNullOrEmpty(m.ClashWith) ? "" : " with " + m.ClashWith) + ")" : ""));
                     }
                 } catch (Exception ex) { sb.Line("(mod list failed: " + ex.Message + ")"); }

@@ -64,11 +64,11 @@ int main(void) {
     // pc #57367 infinite soul cores: an OFF-by-default 0/1 toggle
     assert(PS_PLAYER_INF_SOUL == 35 && c.v[PS_PLAYER_INF_SOUL] == 0 && PstIsToggle(PS_PLAYER_INF_SOUL) && PstClamp(PS_PLAYER_INF_SOUL, 5) == 1 && PstStep(PS_PLAYER_INF_SOUL, 0, 0) == 1);
     assert(PstStep(PS_PLAYER_SPEED, 100, 1) == 125 && PstStep(PS_PLAYER_SPEED, 100, -1) == 75 && PstStep(PS_PLAYER_SPEED, 300, 1) == 300);
-    // Arts Proficiency always full / never ends: appended ids, OFF by default; only in practice, Training on, surely offline
+    // Arts Proficiency always full / never ends: appended ids, OFF by default; works everywhere offline (no mode lock), Training on
     assert(PS_AP_FULL == 43 && PS_AP_HOLD == 44 && !c.v[PS_AP_FULL] && !c.v[PS_AP_HOLD] && PstIsToggle(PS_AP_FULL) && PstIsToggle(PS_AP_HOLD) && PstClamp(PS_AP_FULL, 5) == 1);
-    assert(PstApOn(1, 1, 1, 0, 0) && !PstApOn(0, 1, 1, 0, 0) && !PstApOn(1, 0, 1, 0, 0) && !PstApOn(1, 1, 0, 0, 0) && !PstApOn(1, 1, 1, 1, 0) && !PstApOn(1, 1, 1, 0, 1) && !PstApOn(1, 1, 1, 0, -1));
-    assert(!PstApWhy(1, 1, 1, 0, 0) && strstr(PstApWhy(0, 1, 1, 0, 0), "switches") && strstr(PstApWhy(1, 0, 1, 0, 0), "Training is off") && strstr(PstApWhy(1, 1, 0, 1, 1), "no practice"));
-    assert(strstr(PstApWhy(1, 1, 1, 1, 0), "Boss Rush") && !strcmp(PstApWhy(1, 1, 1, 0, 1), "online play") && strstr(PstApWhy(1, 1, 1, 0, -1), "cannot tell"));  // the log names the condition
+    assert(PstApOn(1, 1, 1, 0, 0) && PstApOn(1, 1, 0, 0, 0) && PstApOn(1, 1, 1, 1, 0) && !PstApOn(0, 1, 1, 0, 0) && !PstApOn(1, 0, 1, 0, 0) && !PstApOn(1, 1, 1, 0, 1) && !PstApOn(1, 1, 1, 0, -1));
+    assert(!PstApWhy(1, 1, 1, 0, 0) && !PstApWhy(1, 1, 0, 0, 0) && !PstApWhy(1, 1, 1, 1, 0) && strstr(PstApWhy(0, 1, 1, 0, 0), "switches") && strstr(PstApWhy(1, 0, 1, 0, 0), "Training is off"));
+    assert(!strcmp(PstApWhy(1, 1, 1, 0, 1), "online play") && strstr(PstApWhy(1, 1, 1, 0, -1), "cannot tell"));  // the log names the condition
     // damage multiplier by attacker side: player hits -> dealt, Training boss hits -> boss, everyone else x1
     assert(PstDmgPct(1, 0, 0, 200, 50) == 200 && PstDmgPct(0, 1, 1, 200, 50) == 50 && PstDmgPct(0, 1, 0, 200, 50) == 50);
     assert(PstDmgPct(0, 0, 1, 200, 50) == 100 /* an ally / NPC / unknown attacker hitting the player */ && PstDmgPct(0, 0, 0, 200, 50) == 100);

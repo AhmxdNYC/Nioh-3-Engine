@@ -968,7 +968,7 @@ class Layout2(Base):
         self.assertNotIn("Nioh3Engine.asi", mods)
         for ih in ("DarkRealm", "TokoyamiWatch", "PlayerLog"):
             self.assertNotIn(f"Mods/{ih}", mods)
-        for own, part in (("BossInsert", "combat"), ("EnemyAI", "modes")):  # 2.0.28: their own cards
+        for own, part in (("BossInsert", "combat"), ("EnemyAI", "combat")):  # 2.0.28: their own cards; menu redesign: both under Combat & Gameplay
             self.assertIn(f"Mods/{own}", mods)
             self.assertEqual(mods[f"Mods/{own}"].sub_pack_id, "subpack:" + part)
         self.assertIn("Mods/StyleMeter", mods)

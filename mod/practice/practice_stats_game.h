@@ -60,10 +60,12 @@ static __attribute__((noinline)) int PstIsBossActor(uint64_t a) {
     for (int s = 0; s < N3T_SLOTS; ++s) if (BvActor(s) == a) return 1;
     return 0;
 }
+static int PstPlayerAllowed(void) { return TrModOn() && (g_pst_live || !g_cd_online); }
 static int TrSpeedPct(void* ctx, uint64_t a, int isPlayer) {
     (void)ctx;
-    const int bp = PstBossMatchEffective(PS_BOSS_SPEED, g_pst.v[PS_BOSS_SPEED], PstBossMatchOn()), pp = g_pst.v[PS_PLAYER_SPEED];
-    if ((bp == 100 && pp == 100) || !g_pst_live) return 100;
+    const int bp = g_pst_live ? PstBossMatchEffective(PS_BOSS_SPEED, g_pst.v[PS_BOSS_SPEED], PstBossMatchOn()) : 100;
+    const int pp = PstPlayerAllowed() ? g_pst.v[PS_PLAYER_SPEED] : 100;
+    if (bp == 100 && pp == 100) return 100;
     return PstClamp(PS_PLAYER_SPEED, isPlayer ? pp : PstIsBossActor(a) ? bp : 100);
 }
 static void PstSpdHookInstall(void) {
@@ -205,8 +207,12 @@ static __attribute__((noinline)) void KlHit(uint64_t K, float amt0, float amt, f
 // so the same hit crosses 0 = the native break (the NOFIN prime 0.5 relies on the same crossing, live #9319). Infinite boss Ki wins (no forced break).
 static volatile LONG g_pst_ki_hooked, g_pst_ki_logs;  // 0 not asked / the tool not ready, 1 on, 2 not available
 static __attribute__((noinline)) float PstKiScale(uint64_t K, float amt, uint64_t hit, uint64_t atk) {
-    const int kd = g_pst.v[PS_KI_DEALT], one = PstBossMatchEffective(PS_ONE_HIT_KI, g_pst.v[PS_ONE_HIT_KI], PstBossMatchOn()), dealt = g_pst.v[PS_DMG_DEALT], boss = g_pst.v[PS_DMG_TAKEN];
-    if (!g_pst_live || (kd == 100 && !one && dealt == 100 && boss == 100) || !K || !hit || !atk) return amt;
+    const int pOk = PstPlayerAllowed();
+    const int kd = pOk ? g_pst.v[PS_KI_DEALT] : 100;
+    const int dealt = pOk ? g_pst.v[PS_DMG_DEALT] : 100;
+    const int one = g_pst_live ? PstBossMatchEffective(PS_ONE_HIT_KI, g_pst.v[PS_ONE_HIT_KI], PstBossMatchOn()) : 0;
+    const int boss = g_pst_live ? g_pst.v[PS_DMG_TAKEN] : 100;
+    if ((kd == 100 && !one && dealt == 100 && boss == 100) || !K || !hit || !atk) return amt;
     uint64_t me = PlayerChar(), pst = 0; if (me) Rd64(me + 0x3A0, &pst);
     const int atkPlayer = me && atk == me, vicPlayer = pst && pst + 0x98 == K;
     // user #23924: a Training boss's hit on the player also scales the Ki damage (Damage boss deals); the boss's hit on anyone else is left alone
@@ -477,6 +483,13 @@ static void PstTick(void) {
     __try { BhkTick(live); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // human 2026-12-03 boss action keyboard shortcuts
     if (g_pst.v[PS_PLAYER_INF_SOUL]) PstPlayerSoul();  // pc #57367: everywhere (the Style Meter counts soul core uses itself)
     else memset(g_soul_have, 0, sizeof g_soul_have);
+    if (PstPlayerAllowed()) {  // Player menu stats work everywhere offline (not mode-locked to Practice/Boss Match)
+        if (g_pst.v[PS_DMG_DEALT] != 100 && !g_hpdmg_hooked) HpDmgHookInstall("damage multipliers (#22389)");
+        if (g_pst.v[PS_PLAYER_SPEED] != 100) PstSpdHookInstall();
+        if ((g_pst.v[PS_KI_DEALT] != 100 || g_pst.v[PS_DMG_DEALT] != 100) && !g_pst_ki_hooked) PstKiHookInstall();
+        if (g_pst.v[PS_PLAYER_INF_NIN]) PstPlayerNin();
+        if (g_pst.v[PS_PLAYER_INF_KI]) PstPlayerKi();
+    }
     __try { DrTick(g_pst.v[PS_DARK_REALM]); } __except (EXCEPTION_EXECUTE_HANDLER) { DrFail(); }  // human #156969/#156988 Dark Realm whole fight (any live boss, Training or Boss Match; before the !live return)
     PstArtsTick(live);
     if (!live) { memset(g_pst_hb, 0, sizeof g_pst_hb); memset(g_kl, 0, sizeof g_kl); return; }  // user #22918: no session and no Training boss = nothing held (no actor left to touch)
@@ -484,8 +497,6 @@ static void PstTick(void) {
     if (g_pst.v[PS_BOSS_SPEED] != 100 || g_pst.v[PS_PLAYER_SPEED] != 100) PstSpdHookInstall();
     if ((g_pst.v[PS_KI_DEALT] != 100 || g_pst.v[PS_DMG_DEALT] != 100 || g_pst.v[PS_DMG_TAKEN] != 100 || g_pst.v[PS_ONE_HIT_KI] || g_pst.v[PS_KI_LOG]) && !g_pst_ki_hooked) PstKiHookInstall();  // user #22588 (+ #23013 KiLog per-hit lines)
     if (g_pst.v[PS_KI_FLOOR] != 100 && !g_kf_hooked) KfHookInstall();  // user #23013 Ki floor depth (first non-stock value; stays installed, 100 = stock pass-through)
-    if (g_pst.v[PS_PLAYER_INF_NIN]) PstPlayerNin();
-    if (g_pst.v[PS_PLAYER_INF_KI]) PstPlayerKi();
     {   // #43283: Boss Match applies dummy mutations as off. g_pst.v stays the saved preference, so PstSaveThread cannot persist the gate.
         const int drain = PstBossMatchEffective(PS_BOSS_KI_DRAIN, g_pst.v[PS_BOSS_KI_DRAIN], PstBossMatchOn());
         const int holdOn = PstBossMatchEffective(PS_HOLD_KI_BREAK, g_pst.v[PS_HOLD_KI_BREAK], PstBossMatchOn());

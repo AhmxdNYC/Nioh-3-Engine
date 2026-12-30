@@ -1,66 +1,66 @@
 == start
-Preset (changes the look)||game (all off)|98A3AA|SR|0
+Visual quality preset (changes look)||game (all off)|98A3AA|SR|0
 World shading strength||Off (next launch)|98A3AA|SR|0
-Simpler clouds||game|98A3AA|SR|0
-Coarser fog||game|98A3AA|SR|0
-Coarser bounce light||game|98A3AA|SR|0
+Simpler sky clouds||game|98A3AA|SR|0
+Lower volumetric fog quality||game|98A3AA|SR|0
+Simpler indirect lighting||game|98A3AA|SR|0
 Shorter sun shadow distance||game|98A3AA|SR|0
 Harder shadow edges||game|98A3AA|SR|0
-Simpler shapes sooner||game|98A3AA|SR|0
-Flatter far ground||game|98A3AA|SR|0
-Amount of particles||game|98A3AA|SR|0
-No contact shadows||game|98A3AA|SR|0
-Finer steps for the fog blocks||game|98A3AA|SR|0
-Reflections at half size||game|98A3AA|SR|0
-Shorter view distance||1.00|98A3AA|SR|100
-Visibility (fainter)||100% (game)|98A3AA|SR|100
-Size (smaller)||100% (game)|98A3AA|SR|100
-Sharper picture with FSR||game|98A3AA|SR|0
-Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
-Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
-Lighter GPU waits, B (Linux/Proton)||off|98A3AA|R|0
-Leave out GPU waits between reads||off|98A3AA|R|0
+Simpler distant models sooner||game|98A3AA|SR|0
+Flatter distant terrain||game|98A3AA|SR|0
+Particle count||game|98A3AA|SR|0
+Disable contact shadows||game|98A3AA|SR|0
+Fine-tune fog resolution||game|98A3AA|SR|0
+Half-resolution reflections||game|98A3AA|SR|0
+Shorter draw distance||1.00|98A3AA|SR|100
+Particle opacity (fainter)||100% (game)|98A3AA|SR|100
+Particle size (smaller)||100% (game)|98A3AA|SR|100
+FSR sharpening strength||game|98A3AA|SR|0
+Batch GPU sync barriers||OFF (hooked)|98A3AA|R|0
+Relaxed GPU barriers A (Linux/Proton)||off|98A3AA|R|0
+Relaxed GPU barriers B (Linux/Proton)||off|98A3AA|R|0
+Skip redundant GPU read barriers||off|98A3AA|R|0
 live vrs 0 7 0 1 1 0 calls 0
 == help
-Sets many of the look settings on this page at once. Off = the game's look. The further right, the more FPS and the less detail; Handheld presets also draw at a lower size and use World shading strength 4.|Measured: the lightest preset +3 to +4 % (PC and Ally), Optimized about +10 %. Restart after a change.
-Colours the world in larger dots. Off, then 1 (weakest) to 6 (most FPS, softest). 1-2: world surfaces only. 3-4: the whole picture in dots of 2x2. 5-6: dots of 4x4. 3 and 5 keep everything that moves sharp. A: Off, and back to the strength before it.|Changes the look. 4 instead of Off, measured: about 11-15 % more FPS on an RX 9070, 3-5 % on the Ally. The others were never measured. Switching it on needs a restart.
-Clouds are worked out in fewer steps. Cloud edges get simpler.|Changes the look. Applies now. Measured: +2.5 % on the Ally, nothing on a PC.
-Fog and light shafts are worked out in larger blocks: the glow gets weaker. The last step turns the fog volume off.|Changes the look. Applies now. Measured: +1.5 to +2.8 % on a PC, nothing on the Ally.
-Bounce light and its reflections are worked out at a smaller size.|Changes the look a little. Applies now. Measured at 35 %: +3.6 % on a PC, +2.1 % on the Ally.
-Sun shadows end closer to the camera, so far things lose theirs.|Changes the look. Applies now. No gain measured.
-Shadow edges are softened with fewer steps.|Changes the look. Applies now. No gain measured.
-Things switch to their simpler shape closer to the camera.|Changes the look. Applies now. No gain measured.
-Fine bumps of the ground end closer to the camera.|Changes the look. Applies now. No gain measured.
-Fewer particles in every effect: full, 75 %, 50 %, 25 % or fewest. Presets set this too.|Every effect keeps at least one particle: sparks, hits, Ki pulse and enemy tells never vanish. Applies now. No gain measured.
-Turns off the soft shadows in corners and where things touch, like the game's own option.|Changes the look: flatter corners. Applies now. Measured: +1.8 % on a PC, +2.0 % on the Ally.
-Fog and light shafts at 75 % or 50 % of the game's blocks. Not used while 'Coarser fog' is set.|Changes the look a little. Applies now. No gain measured.
-Reflections on wet and shiny ground are worked out at half size; 2 also halves their steps.|Changes the look a little. Applies now. No gain measured.
-How far things and grass are drawn (1.00 = the game). Characters keep the game's distance.|Changes the look: far things are missing. Applies now. No gain measured.
-Effects drawn fainter and more see-through: 100 % (the game), 60, 35, 15 or 5 %. Same number of particles.|For a cleaner screen in busy fights. Applies now (GPU particles: after one restart the first time). Uses the game's effect colour setting plus the GPU particle opacity. Needs Extra performance on.
-Sparks, embers, Ki and spell bits drawn smaller: 100 % (the game), 80, 60, 40 or 25 %. Same number of particles.|For a cleaner screen in busy fights. Applies now once it was on at launch; the first time after one game restart. Mesh effects and trails keep their size.
-How much FSR sharpens the picture. Game = your FSR setting.|Changes the look: high values shimmer more. Applies now. Only with the game's FSR upscaler. No FPS gain.
-Sends the waiting points for the graphics card in fewer calls.|Same picture. Applies now. Slower: -7 % on one PC.
-Tells the graphics card more exactly what it has to wait for. Needs 'Send GPU waits in groups'.|Same picture. Applies now. No gain measured.
-The same for more kinds of data. The picture can flicker or show old data.|Applies now. No gain measured.
-Leaves out waits between two reads. The picture can show errors.|Applies now. No gain measured.
+Applies a bundle of lighter visual settings at once. Off = game defaults; higher presets trade detail for more FPS. Handheld presets also lower render scale and enable World shading.|Changes visuals. Measured +3 to +10% FPS depending on preset. Restart after changing.
+Shades world surfaces in larger pixel blocks to boost FPS (Variable Rate Shading). Off, or 1 (lightest) to 6 (strongest). 1-2: world surfaces only. 3-4: 2x2 blocks. 5-6: 4x4 blocks. 3 and 5 keep moving objects sharp.|Changes visuals. Strength 4 measured +11-15% FPS on desktop GPUs and +3-5% on handhelds. Turning on requires a restart.
+Renders clouds in fewer steps with slightly simpler edges.|Changes visuals. Applies now. Measured +2.5% FPS on handhelds; minimal change on desktop.
+Renders fog and light shafts in coarser blocks, softening glow. The highest level turns volumetric fog off.|Changes visuals. Applies now. Measured +1.5 to +2.8% FPS on desktop GPUs.
+Calculates bounce lighting and indirect reflections at a lower resolution for extra FPS.|Slight visual change. Applies now. Measured +2.1 to +3.6% FPS.
+Sun shadows end closer to the camera, so distant objects stop casting shadows.|Experimental. Changes visuals. Applies now. No measured FPS gain.
+Softens shadow edges with fewer filter steps.|Experimental. Changes visuals. Applies now. No measured FPS gain.
+Switches distant models to lower-detail versions closer to the camera.|Experimental. Changes visuals. Applies now. No measured FPS gain.
+Fades out fine ground surface bumps closer to the camera.|Experimental. Changes visuals. Applies now. No measured FPS gain.
+Reduces particle density in effects: full, 75%, 50%, 25%, or fewest. Presets set this too.|Every effect keeps at least one particle so sparks, hits, Ki pulses, and enemy tells stay visible. Applies now.
+Turns off soft ambient shadows in corners and where objects meet.|Changes visuals: flatter corners. Applies now. Measured +1.8 to +2.0% FPS.
+Scales fog and light shafts to 75% or 50% resolution. Ignored when 'Lower volumetric fog quality' is active.|Experimental. Slight visual change. Applies now. No measured FPS gain.
+Renders wet and glossy surface reflections at half resolution; level 2 also halves reflection ray steps.|Experimental. Slight visual change. Applies now. No measured FPS gain.
+Scales how far props and foliage are drawn (1.00 = game default). Characters keep full draw distance.|Experimental. Changes visuals: distant scenery disappears sooner. Applies now. No measured FPS gain.
+Makes combat and spell effects fainter and more transparent: 100% (game default), 60%, 35%, 15%, or 5%. Keeps particle count unchanged.|Improves visibility in busy fights. Applies now (GPU particles need one restart the first time). Needs Extra performance enabled.
+Draws sparks, embers, Ki, and spell particles smaller: 100% (game default), 80%, 60%, 40%, or 25%. Keeps particle count unchanged.|Improves visibility in busy fights. Applies now once active at launch; needs one restart the first time. Mesh effects and trails keep full size.
+Adjusts image sharpening when using the game's FSR upscaler. Game = default sharpening.|Visual only: high values can shimmer. Applies now. Only affects the FSR upscaler; no FPS gain.
+Groups graphics card synchronization waits into fewer driver calls.|Experimental. Same visuals, applies now. Measured slower (-7% FPS) on desktop; for testing only.
+Narrows what the graphics card waits for on Linux/Proton. Requires 'Batch GPU sync barriers'.|Experimental. Same visuals, applies now. No measured FPS gain.
+Relaxes additional graphics waits on Linux/Proton. May cause flickering or stale frames.|Experimental. Applies now. No measured FPS gain.
+Omits synchronization waits between consecutive GPU reads. May cause visual artifacts.|Experimental. Applies now. No measured FPS gain.
 == press XPRE
-0: Preset (changes the look)||preset 1|B0D98A|SR|1
-0: Preset (changes the look)||preset 2|B0D98A|SR|2
-1: Preset (changes the look)||preset 3|B0D98A|SR|3
-1: Preset (changes the look)||preset 4|B0D98A|SR|4
-1: Preset (changes the look)||preset 5|B0D98A|SR|5
-1: Preset (changes the look)||preset 7|B0D98A|SR|7
-1: Preset (changes the look)||preset 6|B0D98A|SR|6
-1: Preset (changes the look)||preset 8|B0D98A|SR|8
-1: Preset (changes the look)||game (all off)|98A3AA|SR|0
--1: Preset (changes the look)||preset 8|B0D98A|SR|8
--1: Preset (changes the look)||preset 6|B0D98A|SR|6
--1: Preset (changes the look)||preset 7|B0D98A|SR|7
-0: Preset (changes the look)||preset 6|B0D98A|SR|6
-1: Preset (changes the look)||preset 8|B0D98A|SR|8
-1: Preset (changes the look)||game (all off)|98A3AA|SR|0
-0: Preset (changes the look)||preset 1|B0D98A|SR|1
--1: Preset (changes the look)||game (all off)|98A3AA|SR|0
+0: Visual quality preset (changes look)||preset 1|B0D98A|SR|1
+0: Visual quality preset (changes look)||preset 2|B0D98A|SR|2
+1: Visual quality preset (changes look)||preset 3|B0D98A|SR|3
+1: Visual quality preset (changes look)||preset 4|B0D98A|SR|4
+1: Visual quality preset (changes look)||preset 5|B0D98A|SR|5
+1: Visual quality preset (changes look)||preset 7|B0D98A|SR|7
+1: Visual quality preset (changes look)||preset 6|B0D98A|SR|6
+1: Visual quality preset (changes look)||preset 8|B0D98A|SR|8
+1: Visual quality preset (changes look)||game (all off)|98A3AA|SR|0
+-1: Visual quality preset (changes look)||preset 8|B0D98A|SR|8
+-1: Visual quality preset (changes look)||preset 6|B0D98A|SR|6
+-1: Visual quality preset (changes look)||preset 7|B0D98A|SR|7
+0: Visual quality preset (changes look)||preset 6|B0D98A|SR|6
+1: Visual quality preset (changes look)||preset 8|B0D98A|SR|8
+1: Visual quality preset (changes look)||game (all off)|98A3AA|SR|0
+0: Visual quality preset (changes look)||preset 1|B0D98A|SR|1
+-1: Visual quality preset (changes look)||game (all off)|98A3AA|SR|0
 live vrs 0 7 0 0 0 0 calls 4
 == saved
 [ExtraPerf] ParticleAmount = 100
@@ -144,23 +144,23 @@ live vrs 0 7 0 0 0 0 calls 19
 [Perf] VrsWideExclude = 0
 
 == press XCLD
-0: Simpler clouds||level one|B8C4CE|SR|1
-0: Simpler clouds||level two|B8C4CE|SR|2
-1: Simpler clouds||level three|B8C4CE|SR|3
-1: Simpler clouds||level three|B8C4CE|SR|3
-1: Simpler clouds||level three|B8C4CE|SR|3
-1: Simpler clouds||level three|B8C4CE|SR|3
-1: Simpler clouds||level three|B8C4CE|SR|3
-1: Simpler clouds||level three|B8C4CE|SR|3
-1: Simpler clouds||level three|B8C4CE|SR|3
--1: Simpler clouds||level two|B8C4CE|SR|2
--1: Simpler clouds||level one|B8C4CE|SR|1
--1: Simpler clouds||game|98A3AA|SR|0
-0: Simpler clouds||level one|B8C4CE|SR|1
-1: Simpler clouds||level two|B8C4CE|SR|2
-1: Simpler clouds||level three|B8C4CE|SR|3
-0: Simpler clouds||game|98A3AA|SR|0
--1: Simpler clouds||game|98A3AA|SR|0
+0: Simpler sky clouds||level one|B8C4CE|SR|1
+0: Simpler sky clouds||level two|B8C4CE|SR|2
+1: Simpler sky clouds||level three|B8C4CE|SR|3
+1: Simpler sky clouds||level three|B8C4CE|SR|3
+1: Simpler sky clouds||level three|B8C4CE|SR|3
+1: Simpler sky clouds||level three|B8C4CE|SR|3
+1: Simpler sky clouds||level three|B8C4CE|SR|3
+1: Simpler sky clouds||level three|B8C4CE|SR|3
+1: Simpler sky clouds||level three|B8C4CE|SR|3
+-1: Simpler sky clouds||level two|B8C4CE|SR|2
+-1: Simpler sky clouds||level one|B8C4CE|SR|1
+-1: Simpler sky clouds||game|98A3AA|SR|0
+0: Simpler sky clouds||level one|B8C4CE|SR|1
+1: Simpler sky clouds||level two|B8C4CE|SR|2
+1: Simpler sky clouds||level three|B8C4CE|SR|3
+0: Simpler sky clouds||game|98A3AA|SR|0
+-1: Simpler sky clouds||game|98A3AA|SR|0
 live vrs 0 7 0 0 0 0 calls 19
 == saved
 [ExtraPerf] ParticleAmount = 100
@@ -194,23 +194,23 @@ live vrs 0 7 0 0 0 0 calls 19
 [Perf] VrsWideExclude = 0
 
 == press XFOG
-0: Coarser fog||level one|B8C4CE|SR|1
-0: Coarser fog||level two|B8C4CE|SR|2
-1: Coarser fog||level three|B8C4CE|SR|3
-1: Coarser fog||level three|B8C4CE|SR|3
-1: Coarser fog||level three|B8C4CE|SR|3
-1: Coarser fog||level three|B8C4CE|SR|3
-1: Coarser fog||level three|B8C4CE|SR|3
-1: Coarser fog||level three|B8C4CE|SR|3
-1: Coarser fog||level three|B8C4CE|SR|3
--1: Coarser fog||level two|B8C4CE|SR|2
--1: Coarser fog||level one|B8C4CE|SR|1
--1: Coarser fog||game|98A3AA|SR|0
-0: Coarser fog||level one|B8C4CE|SR|1
-1: Coarser fog||level two|B8C4CE|SR|2
-1: Coarser fog||level three|B8C4CE|SR|3
-0: Coarser fog||game|98A3AA|SR|0
--1: Coarser fog||game|98A3AA|SR|0
+0: Lower volumetric fog quality||level one|B8C4CE|SR|1
+0: Lower volumetric fog quality||level two|B8C4CE|SR|2
+1: Lower volumetric fog quality||level three|B8C4CE|SR|3
+1: Lower volumetric fog quality||level three|B8C4CE|SR|3
+1: Lower volumetric fog quality||level three|B8C4CE|SR|3
+1: Lower volumetric fog quality||level three|B8C4CE|SR|3
+1: Lower volumetric fog quality||level three|B8C4CE|SR|3
+1: Lower volumetric fog quality||level three|B8C4CE|SR|3
+1: Lower volumetric fog quality||level three|B8C4CE|SR|3
+-1: Lower volumetric fog quality||level two|B8C4CE|SR|2
+-1: Lower volumetric fog quality||level one|B8C4CE|SR|1
+-1: Lower volumetric fog quality||game|98A3AA|SR|0
+0: Lower volumetric fog quality||level one|B8C4CE|SR|1
+1: Lower volumetric fog quality||level two|B8C4CE|SR|2
+1: Lower volumetric fog quality||level three|B8C4CE|SR|3
+0: Lower volumetric fog quality||game|98A3AA|SR|0
+-1: Lower volumetric fog quality||game|98A3AA|SR|0
 live vrs 0 7 0 0 0 0 calls 19
 == saved
 [ExtraPerf] ParticleAmount = 100
@@ -244,23 +244,23 @@ live vrs 0 7 0 0 0 0 calls 19
 [Perf] VrsWideExclude = 0
 
 == press XGI
-0: Coarser bounce light||level one|B8C4CE|SR|1
-0: Coarser bounce light||level two|B8C4CE|SR|2
-1: Coarser bounce light||level three|B8C4CE|SR|3
-1: Coarser bounce light||level four|B8C4CE|SR|4
-1: Coarser bounce light||level four|B8C4CE|SR|4
-1: Coarser bounce light||level four|B8C4CE|SR|4
-1: Coarser bounce light||level four|B8C4CE|SR|4
-1: Coarser bounce light||level four|B8C4CE|SR|4
-1: Coarser bounce light||level four|B8C4CE|SR|4
--1: Coarser bounce light||level three|B8C4CE|SR|3
--1: Coarser bounce light||level two|B8C4CE|SR|2
--1: Coarser bounce light||level one|B8C4CE|SR|1
-0: Coarser bounce light||level two|B8C4CE|SR|2
-1: Coarser bounce light||level three|B8C4CE|SR|3
-1: Coarser bounce light||level four|B8C4CE|SR|4
-0: Coarser bounce light||game|98A3AA|SR|0
--1: Coarser bounce light||game|98A3AA|SR|0
+0: Simpler indirect lighting||level one|B8C4CE|SR|1
+0: Simpler indirect lighting||level two|B8C4CE|SR|2
+1: Simpler indirect lighting||level three|B8C4CE|SR|3
+1: Simpler indirect lighting||level four|B8C4CE|SR|4
+1: Simpler indirect lighting||level four|B8C4CE|SR|4
+1: Simpler indirect lighting||level four|B8C4CE|SR|4
+1: Simpler indirect lighting||level four|B8C4CE|SR|4
+1: Simpler indirect lighting||level four|B8C4CE|SR|4
+1: Simpler indirect lighting||level four|B8C4CE|SR|4
+-1: Simpler indirect lighting||level three|B8C4CE|SR|3
+-1: Simpler indirect lighting||level two|B8C4CE|SR|2
+-1: Simpler indirect lighting||level one|B8C4CE|SR|1
+0: Simpler indirect lighting||level two|B8C4CE|SR|2
+1: Simpler indirect lighting||level three|B8C4CE|SR|3
+1: Simpler indirect lighting||level four|B8C4CE|SR|4
+0: Simpler indirect lighting||game|98A3AA|SR|0
+-1: Simpler indirect lighting||game|98A3AA|SR|0
 live vrs 0 7 0 0 0 0 calls 19
 == saved
 [ExtraPerf] ParticleAmount = 100
@@ -394,23 +394,23 @@ live vrs 0 7 0 0 0 0 calls 19
 [Perf] VrsWideExclude = 0
 
 == press XLOD
-0: Simpler shapes sooner||level one|B8C4CE|SR|1
-0: Simpler shapes sooner||level two|B8C4CE|SR|2
-1: Simpler shapes sooner||level three|B8C4CE|SR|3
-1: Simpler shapes sooner||level three|B8C4CE|SR|3
-1: Simpler shapes sooner||level three|B8C4CE|SR|3
-1: Simpler shapes sooner||level three|B8C4CE|SR|3
-1: Simpler shapes sooner||level three|B8C4CE|SR|3
-1: Simpler shapes sooner||level three|B8C4CE|SR|3
-1: Simpler shapes sooner||level three|B8C4CE|SR|3
--1: Simpler shapes sooner||level two|B8C4CE|SR|2
--1: Simpler shapes sooner||level one|B8C4CE|SR|1
--1: Simpler shapes sooner||game|98A3AA|SR|0
-0: Simpler shapes sooner||level one|B8C4CE|SR|1
-1: Simpler shapes sooner||level two|B8C4CE|SR|2
-1: Simpler shapes sooner||level three|B8C4CE|SR|3
-0: Simpler shapes sooner||game|98A3AA|SR|0
--1: Simpler shapes sooner||game|98A3AA|SR|0
+0: Simpler distant models sooner||level one|B8C4CE|SR|1
+0: Simpler distant models sooner||level two|B8C4CE|SR|2
+1: Simpler distant models sooner||level three|B8C4CE|SR|3
+1: Simpler distant models sooner||level three|B8C4CE|SR|3
+1: Simpler distant models sooner||level three|B8C4CE|SR|3
+1: Simpler distant models sooner||level three|B8C4CE|SR|3
+1: Simpler distant models sooner||level three|B8C4CE|SR|3
+1: Simpler distant models sooner||level three|B8C4CE|SR|3
+1: Simpler distant models sooner||level three|B8C4CE|SR|3
+-1: Simpler distant models sooner||level two|B8C4CE|SR|2
+-1: Simpler distant models sooner||level one|B8C4CE|SR|1
+-1: Simpler distant models sooner||game|98A3AA|SR|0
+0: Simpler distant models sooner||level one|B8C4CE|SR|1
+1: Simpler distant models sooner||level two|B8C4CE|SR|2
+1: Simpler distant models sooner||level three|B8C4CE|SR|3
+0: Simpler distant models sooner||game|98A3AA|SR|0
+-1: Simpler distant models sooner||game|98A3AA|SR|0
 live vrs 0 7 0 0 0 0 calls 19
 == saved
 [ExtraPerf] ParticleAmount = 100
@@ -444,23 +444,23 @@ live vrs 0 7 0 0 0 0 calls 19
 [Perf] VrsWideExclude = 0
 
 == press XTER
-0: Flatter far ground||level one|B8C4CE|SR|1
-0: Flatter far ground||level two|B8C4CE|SR|2
-1: Flatter far ground||level three|B8C4CE|SR|3
-1: Flatter far ground||level three|B8C4CE|SR|3
-1: Flatter far ground||level three|B8C4CE|SR|3
-1: Flatter far ground||level three|B8C4CE|SR|3
-1: Flatter far ground||level three|B8C4CE|SR|3
-1: Flatter far ground||level three|B8C4CE|SR|3
-1: Flatter far ground||level three|B8C4CE|SR|3
--1: Flatter far ground||level two|B8C4CE|SR|2
--1: Flatter far ground||level one|B8C4CE|SR|1
--1: Flatter far ground||game|98A3AA|SR|0
-0: Flatter far ground||level one|B8C4CE|SR|1
-1: Flatter far ground||level two|B8C4CE|SR|2
-1: Flatter far ground||level three|B8C4CE|SR|3
-0: Flatter far ground||game|98A3AA|SR|0
--1: Flatter far ground||game|98A3AA|SR|0
+0: Flatter distant terrain||level one|B8C4CE|SR|1
+0: Flatter distant terrain||level two|B8C4CE|SR|2
+1: Flatter distant terrain||level three|B8C4CE|SR|3
+1: Flatter distant terrain||level three|B8C4CE|SR|3
+1: Flatter distant terrain||level three|B8C4CE|SR|3
+1: Flatter distant terrain||level three|B8C4CE|SR|3
+1: Flatter distant terrain||level three|B8C4CE|SR|3
+1: Flatter distant terrain||level three|B8C4CE|SR|3
+1: Flatter distant terrain||level three|B8C4CE|SR|3
+-1: Flatter distant terrain||level two|B8C4CE|SR|2
+-1: Flatter distant terrain||level one|B8C4CE|SR|1
+-1: Flatter distant terrain||game|98A3AA|SR|0
+0: Flatter distant terrain||level one|B8C4CE|SR|1
+1: Flatter distant terrain||level two|B8C4CE|SR|2
+1: Flatter distant terrain||level three|B8C4CE|SR|3
+0: Flatter distant terrain||game|98A3AA|SR|0
+-1: Flatter distant terrain||game|98A3AA|SR|0
 live vrs 0 7 0 0 0 0 calls 19
 == saved
 [ExtraPerf] ParticleAmount = 100
@@ -494,23 +494,23 @@ live vrs 0 7 0 0 0 0 calls 19
 [Perf] VrsWideExclude = 0
 
 == press XPRT
-0: Amount of particles||level one|B8C4CE|SR|1
-0: Amount of particles||level two|B8C4CE|SR|2
-1: Amount of particles||level three|B8C4CE|SR|3
-1: Amount of particles||level four|B8C4CE|SR|4
-1: Amount of particles||level four|B8C4CE|SR|4
-1: Amount of particles||level four|B8C4CE|SR|4
-1: Amount of particles||level four|B8C4CE|SR|4
-1: Amount of particles||level four|B8C4CE|SR|4
-1: Amount of particles||level four|B8C4CE|SR|4
--1: Amount of particles||level three|B8C4CE|SR|3
--1: Amount of particles||level two|B8C4CE|SR|2
--1: Amount of particles||level one|B8C4CE|SR|1
-0: Amount of particles||level two|B8C4CE|SR|2
-1: Amount of particles||level three|B8C4CE|SR|3
-1: Amount of particles||level four|B8C4CE|SR|4
-0: Amount of particles||game|98A3AA|SR|0
--1: Amount of particles||game|98A3AA|SR|0
+0: Particle count||level one|B8C4CE|SR|1
+0: Particle count||level two|B8C4CE|SR|2
+1: Particle count||level three|B8C4CE|SR|3
+1: Particle count||level four|B8C4CE|SR|4
+1: Particle count||level four|B8C4CE|SR|4
+1: Particle count||level four|B8C4CE|SR|4
+1: Particle count||level four|B8C4CE|SR|4
+1: Particle count||level four|B8C4CE|SR|4
+1: Particle count||level four|B8C4CE|SR|4
+-1: Particle count||level three|B8C4CE|SR|3
+-1: Particle count||level two|B8C4CE|SR|2
+-1: Particle count||level one|B8C4CE|SR|1
+0: Particle count||level two|B8C4CE|SR|2
+1: Particle count||level three|B8C4CE|SR|3
+1: Particle count||level four|B8C4CE|SR|4
+0: Particle count||game|98A3AA|SR|0
+-1: Particle count||game|98A3AA|SR|0
 live vrs 0 7 0 0 0 0 calls 19
 == saved
 [ExtraPerf] ParticleAmount = 100
@@ -544,23 +544,23 @@ live vrs 0 7 0 0 0 0 calls 19
 [Perf] VrsWideExclude = 0
 
 == press XAO
-0: No contact shadows||level one|B8C4CE|SR|1
-0: No contact shadows||game|98A3AA|SR|0
-1: No contact shadows||level one|B8C4CE|SR|1
-1: No contact shadows||level one|B8C4CE|SR|1
-1: No contact shadows||level one|B8C4CE|SR|1
-1: No contact shadows||level one|B8C4CE|SR|1
-1: No contact shadows||level one|B8C4CE|SR|1
-1: No contact shadows||level one|B8C4CE|SR|1
-1: No contact shadows||level one|B8C4CE|SR|1
--1: No contact shadows||game|98A3AA|SR|0
--1: No contact shadows||game|98A3AA|SR|0
--1: No contact shadows||game|98A3AA|SR|0
-0: No contact shadows||level one|B8C4CE|SR|1
-1: No contact shadows||level one|B8C4CE|SR|1
-1: No contact shadows||level one|B8C4CE|SR|1
-0: No contact shadows||game|98A3AA|SR|0
--1: No contact shadows||game|98A3AA|SR|0
+0: Disable contact shadows||level one|B8C4CE|SR|1
+0: Disable contact shadows||game|98A3AA|SR|0
+1: Disable contact shadows||level one|B8C4CE|SR|1
+1: Disable contact shadows||level one|B8C4CE|SR|1
+1: Disable contact shadows||level one|B8C4CE|SR|1
+1: Disable contact shadows||level one|B8C4CE|SR|1
+1: Disable contact shadows||level one|B8C4CE|SR|1
+1: Disable contact shadows||level one|B8C4CE|SR|1
+1: Disable contact shadows||level one|B8C4CE|SR|1
+-1: Disable contact shadows||game|98A3AA|SR|0
+-1: Disable contact shadows||game|98A3AA|SR|0
+-1: Disable contact shadows||game|98A3AA|SR|0
+0: Disable contact shadows||level one|B8C4CE|SR|1
+1: Disable contact shadows||level one|B8C4CE|SR|1
+1: Disable contact shadows||level one|B8C4CE|SR|1
+0: Disable contact shadows||game|98A3AA|SR|0
+-1: Disable contact shadows||game|98A3AA|SR|0
 live vrs 0 7 0 0 0 0 calls 19
 == saved
 [ExtraPerf] ParticleAmount = 100
@@ -594,23 +594,23 @@ live vrs 0 7 0 0 0 0 calls 19
 [Perf] VrsWideExclude = 0
 
 == press XFOGS
-0: Finer steps for the fog blocks||level one|B8C4CE|SR|1
-0: Finer steps for the fog blocks||level two|B8C4CE|SR|2
-1: Finer steps for the fog blocks||level two|B8C4CE|SR|2
-1: Finer steps for the fog blocks||level two|B8C4CE|SR|2
-1: Finer steps for the fog blocks||level two|B8C4CE|SR|2
-1: Finer steps for the fog blocks||level two|B8C4CE|SR|2
-1: Finer steps for the fog blocks||level two|B8C4CE|SR|2
-1: Finer steps for the fog blocks||level two|B8C4CE|SR|2
-1: Finer steps for the fog blocks||level two|B8C4CE|SR|2
--1: Finer steps for the fog blocks||level one|B8C4CE|SR|1
--1: Finer steps for the fog blocks||game|98A3AA|SR|0
--1: Finer steps for the fog blocks||game|98A3AA|SR|0
-0: Finer steps for the fog blocks||level one|B8C4CE|SR|1
-1: Finer steps for the fog blocks||level two|B8C4CE|SR|2
-1: Finer steps for the fog blocks||level two|B8C4CE|SR|2
-0: Finer steps for the fog blocks||game|98A3AA|SR|0
--1: Finer steps for the fog blocks||game|98A3AA|SR|0
+0: Fine-tune fog resolution||level one|B8C4CE|SR|1
+0: Fine-tune fog resolution||level two|B8C4CE|SR|2
+1: Fine-tune fog resolution||level two|B8C4CE|SR|2
+1: Fine-tune fog resolution||level two|B8C4CE|SR|2
+1: Fine-tune fog resolution||level two|B8C4CE|SR|2
+1: Fine-tune fog resolution||level two|B8C4CE|SR|2
+1: Fine-tune fog resolution||level two|B8C4CE|SR|2
+1: Fine-tune fog resolution||level two|B8C4CE|SR|2
+1: Fine-tune fog resolution||level two|B8C4CE|SR|2
+-1: Fine-tune fog resolution||level one|B8C4CE|SR|1
+-1: Fine-tune fog resolution||game|98A3AA|SR|0
+-1: Fine-tune fog resolution||game|98A3AA|SR|0
+0: Fine-tune fog resolution||level one|B8C4CE|SR|1
+1: Fine-tune fog resolution||level two|B8C4CE|SR|2
+1: Fine-tune fog resolution||level two|B8C4CE|SR|2
+0: Fine-tune fog resolution||game|98A3AA|SR|0
+-1: Fine-tune fog resolution||game|98A3AA|SR|0
 live vrs 0 7 0 0 0 0 calls 19
 == saved
 [ExtraPerf] ParticleAmount = 100
@@ -644,23 +644,23 @@ live vrs 0 7 0 0 0 0 calls 19
 [Perf] VrsWideExclude = 0
 
 == press XSSR
-0: Reflections at half size||level one|B8C4CE|SR|1
-0: Reflections at half size||level two|B8C4CE|SR|2
-1: Reflections at half size||level two|B8C4CE|SR|2
-1: Reflections at half size||level two|B8C4CE|SR|2
-1: Reflections at half size||level two|B8C4CE|SR|2
-1: Reflections at half size||level two|B8C4CE|SR|2
-1: Reflections at half size||level two|B8C4CE|SR|2
-1: Reflections at half size||level two|B8C4CE|SR|2
-1: Reflections at half size||level two|B8C4CE|SR|2
--1: Reflections at half size||level one|B8C4CE|SR|1
--1: Reflections at half size||game|98A3AA|SR|0
--1: Reflections at half size||game|98A3AA|SR|0
-0: Reflections at half size||level one|B8C4CE|SR|1
-1: Reflections at half size||level two|B8C4CE|SR|2
-1: Reflections at half size||level two|B8C4CE|SR|2
-0: Reflections at half size||game|98A3AA|SR|0
--1: Reflections at half size||game|98A3AA|SR|0
+0: Half-resolution reflections||level one|B8C4CE|SR|1
+0: Half-resolution reflections||level two|B8C4CE|SR|2
+1: Half-resolution reflections||level two|B8C4CE|SR|2
+1: Half-resolution reflections||level two|B8C4CE|SR|2
+1: Half-resolution reflections||level two|B8C4CE|SR|2
+1: Half-resolution reflections||level two|B8C4CE|SR|2
+1: Half-resolution reflections||level two|B8C4CE|SR|2
+1: Half-resolution reflections||level two|B8C4CE|SR|2
+1: Half-resolution reflections||level two|B8C4CE|SR|2
+-1: Half-resolution reflections||level one|B8C4CE|SR|1
+-1: Half-resolution reflections||game|98A3AA|SR|0
+-1: Half-resolution reflections||game|98A3AA|SR|0
+0: Half-resolution reflections||level one|B8C4CE|SR|1
+1: Half-resolution reflections||level two|B8C4CE|SR|2
+1: Half-resolution reflections||level two|B8C4CE|SR|2
+0: Half-resolution reflections||game|98A3AA|SR|0
+-1: Half-resolution reflections||game|98A3AA|SR|0
 live vrs 0 7 0 0 0 0 calls 19
 == saved
 [ExtraPerf] ParticleAmount = 100
@@ -694,23 +694,23 @@ live vrs 0 7 0 0 0 0 calls 19
 [Perf] VrsWideExclude = 0
 
 == press RenderDistance
-0: Shorter view distance||1.00|98A3AA|SR|100
-0: Shorter view distance||1.00|98A3AA|SR|100
-1: Shorter view distance||1.00|98A3AA|SR|100
-1: Shorter view distance||1.00|98A3AA|SR|100
-1: Shorter view distance||1.00|98A3AA|SR|100
-1: Shorter view distance||1.00|98A3AA|SR|100
-1: Shorter view distance||1.00|98A3AA|SR|100
-1: Shorter view distance||1.00|98A3AA|SR|100
-1: Shorter view distance||1.00|98A3AA|SR|100
--1: Shorter view distance||0.95|B8C4CE|SR|95
--1: Shorter view distance||0.90|B8C4CE|SR|90
--1: Shorter view distance||0.85|B8C4CE|SR|85
-0: Shorter view distance||1.00|98A3AA|SR|100
-1: Shorter view distance||1.00|98A3AA|SR|100
-1: Shorter view distance||1.00|98A3AA|SR|100
-0: Shorter view distance||1.00|98A3AA|SR|100
--1: Shorter view distance||0.95|B8C4CE|SR|95
+0: Shorter draw distance||1.00|98A3AA|SR|100
+0: Shorter draw distance||1.00|98A3AA|SR|100
+1: Shorter draw distance||1.00|98A3AA|SR|100
+1: Shorter draw distance||1.00|98A3AA|SR|100
+1: Shorter draw distance||1.00|98A3AA|SR|100
+1: Shorter draw distance||1.00|98A3AA|SR|100
+1: Shorter draw distance||1.00|98A3AA|SR|100
+1: Shorter draw distance||1.00|98A3AA|SR|100
+1: Shorter draw distance||1.00|98A3AA|SR|100
+-1: Shorter draw distance||0.95|B8C4CE|SR|95
+-1: Shorter draw distance||0.90|B8C4CE|SR|90
+-1: Shorter draw distance||0.85|B8C4CE|SR|85
+0: Shorter draw distance||1.00|98A3AA|SR|100
+1: Shorter draw distance||1.00|98A3AA|SR|100
+1: Shorter draw distance||1.00|98A3AA|SR|100
+0: Shorter draw distance||1.00|98A3AA|SR|100
+-1: Shorter draw distance||0.95|B8C4CE|SR|95
 live vrs 0 7 0 0 0 0 calls 19
 == saved
 [ExtraPerf] ParticleAmount = 100
@@ -744,23 +744,23 @@ live vrs 0 7 0 0 0 0 calls 19
 [Perf] VrsWideExclude = 0
 
 == press ParticleVisibility
-0: Visibility (fainter)||100% (game)|98A3AA|SR|100
-0: Visibility (fainter)||100% (game)|98A3AA|SR|100
-1: Visibility (fainter)||100% (game)|98A3AA|SR|100
-1: Visibility (fainter)||100% (game)|98A3AA|SR|100
-1: Visibility (fainter)||100% (game)|98A3AA|SR|100
-1: Visibility (fainter)||100% (game)|98A3AA|SR|100
-1: Visibility (fainter)||100% (game)|98A3AA|SR|100
-1: Visibility (fainter)||100% (game)|98A3AA|SR|100
-1: Visibility (fainter)||100% (game)|98A3AA|SR|100
--1: Visibility (fainter)||60%|B8C4CE|SR|60
--1: Visibility (fainter)||35%|B8C4CE|SR|35
--1: Visibility (fainter)||15%|B8C4CE|SR|15
-0: Visibility (fainter)||100% (game)|98A3AA|SR|100
-1: Visibility (fainter)||100% (game)|98A3AA|SR|100
-1: Visibility (fainter)||100% (game)|98A3AA|SR|100
-0: Visibility (fainter)||100% (game)|98A3AA|SR|100
--1: Visibility (fainter)||60%|B8C4CE|SR|60
+0: Particle opacity (fainter)||100% (game)|98A3AA|SR|100
+0: Particle opacity (fainter)||100% (game)|98A3AA|SR|100
+1: Particle opacity (fainter)||100% (game)|98A3AA|SR|100
+1: Particle opacity (fainter)||100% (game)|98A3AA|SR|100
+1: Particle opacity (fainter)||100% (game)|98A3AA|SR|100
+1: Particle opacity (fainter)||100% (game)|98A3AA|SR|100
+1: Particle opacity (fainter)||100% (game)|98A3AA|SR|100
+1: Particle opacity (fainter)||100% (game)|98A3AA|SR|100
+1: Particle opacity (fainter)||100% (game)|98A3AA|SR|100
+-1: Particle opacity (fainter)||60%|B8C4CE|SR|60
+-1: Particle opacity (fainter)||35%|B8C4CE|SR|35
+-1: Particle opacity (fainter)||15%|B8C4CE|SR|15
+0: Particle opacity (fainter)||100% (game)|98A3AA|SR|100
+1: Particle opacity (fainter)||100% (game)|98A3AA|SR|100
+1: Particle opacity (fainter)||100% (game)|98A3AA|SR|100
+0: Particle opacity (fainter)||100% (game)|98A3AA|SR|100
+-1: Particle opacity (fainter)||60%|B8C4CE|SR|60
 live vrs 0 7 0 0 0 0 calls 19
 == saved
 [ExtraPerf] ParticleAmount = 100
@@ -794,23 +794,23 @@ live vrs 0 7 0 0 0 0 calls 19
 [Perf] VrsWideExclude = 0
 
 == press ParticleSize
-0: Size (smaller)||100% (game)|98A3AA|SR|100
-0: Size (smaller)||100% (game)|98A3AA|SR|100
-1: Size (smaller)||100% (game)|98A3AA|SR|100
-1: Size (smaller)||100% (game)|98A3AA|SR|100
-1: Size (smaller)||100% (game)|98A3AA|SR|100
-1: Size (smaller)||100% (game)|98A3AA|SR|100
-1: Size (smaller)||100% (game)|98A3AA|SR|100
-1: Size (smaller)||100% (game)|98A3AA|SR|100
-1: Size (smaller)||100% (game)|98A3AA|SR|100
--1: Size (smaller)||80% (restart)|B8C4CE|SR|80
--1: Size (smaller)||60% (restart)|B8C4CE|SR|60
--1: Size (smaller)||40% (restart)|B8C4CE|SR|40
-0: Size (smaller)||100% (game)|98A3AA|SR|100
-1: Size (smaller)||100% (game)|98A3AA|SR|100
-1: Size (smaller)||100% (game)|98A3AA|SR|100
-0: Size (smaller)||100% (game)|98A3AA|SR|100
--1: Size (smaller)||80% (restart)|B8C4CE|SR|80
+0: Particle size (smaller)||100% (game)|98A3AA|SR|100
+0: Particle size (smaller)||100% (game)|98A3AA|SR|100
+1: Particle size (smaller)||100% (game)|98A3AA|SR|100
+1: Particle size (smaller)||100% (game)|98A3AA|SR|100
+1: Particle size (smaller)||100% (game)|98A3AA|SR|100
+1: Particle size (smaller)||100% (game)|98A3AA|SR|100
+1: Particle size (smaller)||100% (game)|98A3AA|SR|100
+1: Particle size (smaller)||100% (game)|98A3AA|SR|100
+1: Particle size (smaller)||100% (game)|98A3AA|SR|100
+-1: Particle size (smaller)||80% (restart)|B8C4CE|SR|80
+-1: Particle size (smaller)||60% (restart)|B8C4CE|SR|60
+-1: Particle size (smaller)||40% (restart)|B8C4CE|SR|40
+0: Particle size (smaller)||100% (game)|98A3AA|SR|100
+1: Particle size (smaller)||100% (game)|98A3AA|SR|100
+1: Particle size (smaller)||100% (game)|98A3AA|SR|100
+0: Particle size (smaller)||100% (game)|98A3AA|SR|100
+-1: Particle size (smaller)||80% (restart)|B8C4CE|SR|80
 live vrs 0 7 0 0 0 0 calls 19
 == saved
 [ExtraPerf] ParticleAmount = 100
@@ -844,23 +844,23 @@ live vrs 0 7 0 0 0 0 calls 19
 [Perf] VrsWideExclude = 0
 
 == press XSHARP
-0: Sharper picture with FSR||level one|B8C4CE|SR|1
-0: Sharper picture with FSR||level two|B8C4CE|SR|2
-1: Sharper picture with FSR||level three|B8C4CE|SR|3
-1: Sharper picture with FSR||level four|B8C4CE|SR|4
-1: Sharper picture with FSR||level four|B8C4CE|SR|5
-1: Sharper picture with FSR||level four|B8C4CE|SR|5
-1: Sharper picture with FSR||level four|B8C4CE|SR|5
-1: Sharper picture with FSR||level four|B8C4CE|SR|5
-1: Sharper picture with FSR||level four|B8C4CE|SR|5
--1: Sharper picture with FSR||level four|B8C4CE|SR|4
--1: Sharper picture with FSR||level three|B8C4CE|SR|3
--1: Sharper picture with FSR||level two|B8C4CE|SR|2
-0: Sharper picture with FSR||level three|B8C4CE|SR|3
-1: Sharper picture with FSR||level four|B8C4CE|SR|4
-1: Sharper picture with FSR||level four|B8C4CE|SR|5
-0: Sharper picture with FSR||game|98A3AA|SR|0
--1: Sharper picture with FSR||game|98A3AA|SR|0
+0: FSR sharpening strength||level one|B8C4CE|SR|1
+0: FSR sharpening strength||level two|B8C4CE|SR|2
+1: FSR sharpening strength||level three|B8C4CE|SR|3
+1: FSR sharpening strength||level four|B8C4CE|SR|4
+1: FSR sharpening strength||level four|B8C4CE|SR|5
+1: FSR sharpening strength||level four|B8C4CE|SR|5
+1: FSR sharpening strength||level four|B8C4CE|SR|5
+1: FSR sharpening strength||level four|B8C4CE|SR|5
+1: FSR sharpening strength||level four|B8C4CE|SR|5
+-1: FSR sharpening strength||level four|B8C4CE|SR|4
+-1: FSR sharpening strength||level three|B8C4CE|SR|3
+-1: FSR sharpening strength||level two|B8C4CE|SR|2
+0: FSR sharpening strength||level three|B8C4CE|SR|3
+1: FSR sharpening strength||level four|B8C4CE|SR|4
+1: FSR sharpening strength||level four|B8C4CE|SR|5
+0: FSR sharpening strength||game|98A3AA|SR|0
+-1: FSR sharpening strength||game|98A3AA|SR|0
 live vrs 0 7 0 0 0 0 calls 19
 == saved
 [ExtraPerf] ParticleAmount = 100
@@ -894,23 +894,23 @@ live vrs 0 7 0 0 0 0 calls 19
 [Perf] VrsWideExclude = 0
 
 == press Barriers
-0: Send GPU waits in groups||ON|B0D98A|R|1
-0: Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
-1: Send GPU waits in groups||ON|B0D98A|R|1
-1: Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
-1: Send GPU waits in groups||ON|B0D98A|R|1
-1: Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
-1: Send GPU waits in groups||ON|B0D98A|R|1
-1: Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
-1: Send GPU waits in groups||ON|B0D98A|R|1
--1: Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
--1: Send GPU waits in groups||ON|B0D98A|R|1
--1: Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
-0: Send GPU waits in groups||ON|B0D98A|R|1
-1: Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
-1: Send GPU waits in groups||ON|B0D98A|R|1
-0: Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
--1: Send GPU waits in groups||ON|B0D98A|R|1
+0: Batch GPU sync barriers||ON|B0D98A|R|1
+0: Batch GPU sync barriers||OFF (hooked)|98A3AA|R|0
+1: Batch GPU sync barriers||ON|B0D98A|R|1
+1: Batch GPU sync barriers||OFF (hooked)|98A3AA|R|0
+1: Batch GPU sync barriers||ON|B0D98A|R|1
+1: Batch GPU sync barriers||OFF (hooked)|98A3AA|R|0
+1: Batch GPU sync barriers||ON|B0D98A|R|1
+1: Batch GPU sync barriers||OFF (hooked)|98A3AA|R|0
+1: Batch GPU sync barriers||ON|B0D98A|R|1
+-1: Batch GPU sync barriers||OFF (hooked)|98A3AA|R|0
+-1: Batch GPU sync barriers||ON|B0D98A|R|1
+-1: Batch GPU sync barriers||OFF (hooked)|98A3AA|R|0
+0: Batch GPU sync barriers||ON|B0D98A|R|1
+1: Batch GPU sync barriers||OFF (hooked)|98A3AA|R|0
+1: Batch GPU sync barriers||ON|B0D98A|R|1
+0: Batch GPU sync barriers||OFF (hooked)|98A3AA|R|0
+-1: Batch GPU sync barriers||ON|B0D98A|R|1
 live vrs 0 7 0 0 0 0 calls 19
 == saved
 [ExtraPerf] ParticleAmount = 100
@@ -944,23 +944,23 @@ live vrs 0 7 0 0 0 0 calls 19
 [Perf] VrsWideExclude = 0
 
 == press R2a
-0: Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
-0: Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
-1: Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
-1: Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
-1: Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
-1: Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
-1: Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
-1: Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
-1: Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
--1: Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
--1: Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
--1: Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
-0: Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
-1: Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
-1: Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
-0: Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
--1: Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
+0: Relaxed GPU barriers A (Linux/Proton)||ON|B0D98A|R|1
+0: Relaxed GPU barriers A (Linux/Proton)||off|98A3AA|R|0
+1: Relaxed GPU barriers A (Linux/Proton)||ON|B0D98A|R|1
+1: Relaxed GPU barriers A (Linux/Proton)||off|98A3AA|R|0
+1: Relaxed GPU barriers A (Linux/Proton)||ON|B0D98A|R|1
+1: Relaxed GPU barriers A (Linux/Proton)||off|98A3AA|R|0
+1: Relaxed GPU barriers A (Linux/Proton)||ON|B0D98A|R|1
+1: Relaxed GPU barriers A (Linux/Proton)||off|98A3AA|R|0
+1: Relaxed GPU barriers A (Linux/Proton)||ON|B0D98A|R|1
+-1: Relaxed GPU barriers A (Linux/Proton)||off|98A3AA|R|0
+-1: Relaxed GPU barriers A (Linux/Proton)||ON|B0D98A|R|1
+-1: Relaxed GPU barriers A (Linux/Proton)||off|98A3AA|R|0
+0: Relaxed GPU barriers A (Linux/Proton)||ON|B0D98A|R|1
+1: Relaxed GPU barriers A (Linux/Proton)||off|98A3AA|R|0
+1: Relaxed GPU barriers A (Linux/Proton)||ON|B0D98A|R|1
+0: Relaxed GPU barriers A (Linux/Proton)||off|98A3AA|R|0
+-1: Relaxed GPU barriers A (Linux/Proton)||ON|B0D98A|R|1
 live vrs 0 7 0 0 0 0 calls 19
 == saved
 [ExtraPerf] ParticleAmount = 100
@@ -994,23 +994,23 @@ live vrs 0 7 0 0 0 0 calls 19
 [Perf] VrsWideExclude = 0
 
 == press R2b
-0: Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
-0: Lighter GPU waits, B (Linux/Proton)||off|98A3AA|R|0
-1: Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
-1: Lighter GPU waits, B (Linux/Proton)||off|98A3AA|R|0
-1: Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
-1: Lighter GPU waits, B (Linux/Proton)||off|98A3AA|R|0
-1: Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
-1: Lighter GPU waits, B (Linux/Proton)||off|98A3AA|R|0
-1: Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
--1: Lighter GPU waits, B (Linux/Proton)||off|98A3AA|R|0
--1: Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
--1: Lighter GPU waits, B (Linux/Proton)||off|98A3AA|R|0
-0: Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
-1: Lighter GPU waits, B (Linux/Proton)||off|98A3AA|R|0
-1: Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
-0: Lighter GPU waits, B (Linux/Proton)||off|98A3AA|R|0
--1: Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
+0: Relaxed GPU barriers B (Linux/Proton)||ON|67B5E5|R|1
+0: Relaxed GPU barriers B (Linux/Proton)||off|98A3AA|R|0
+1: Relaxed GPU barriers B (Linux/Proton)||ON|67B5E5|R|1
+1: Relaxed GPU barriers B (Linux/Proton)||off|98A3AA|R|0
+1: Relaxed GPU barriers B (Linux/Proton)||ON|67B5E5|R|1
+1: Relaxed GPU barriers B (Linux/Proton)||off|98A3AA|R|0
+1: Relaxed GPU barriers B (Linux/Proton)||ON|67B5E5|R|1
+1: Relaxed GPU barriers B (Linux/Proton)||off|98A3AA|R|0
+1: Relaxed GPU barriers B (Linux/Proton)||ON|67B5E5|R|1
+-1: Relaxed GPU barriers B (Linux/Proton)||off|98A3AA|R|0
+-1: Relaxed GPU barriers B (Linux/Proton)||ON|67B5E5|R|1
+-1: Relaxed GPU barriers B (Linux/Proton)||off|98A3AA|R|0
+0: Relaxed GPU barriers B (Linux/Proton)||ON|67B5E5|R|1
+1: Relaxed GPU barriers B (Linux/Proton)||off|98A3AA|R|0
+1: Relaxed GPU barriers B (Linux/Proton)||ON|67B5E5|R|1
+0: Relaxed GPU barriers B (Linux/Proton)||off|98A3AA|R|0
+-1: Relaxed GPU barriers B (Linux/Proton)||ON|67B5E5|R|1
 live vrs 0 7 0 0 0 0 calls 19
 == saved
 [ExtraPerf] ParticleAmount = 100
@@ -1044,23 +1044,23 @@ live vrs 0 7 0 0 0 0 calls 19
 [Perf] VrsWideExclude = 0
 
 == press R1gpu
-0: Leave out GPU waits between reads||ON|67B5E5|R|1
-0: Leave out GPU waits between reads||off|98A3AA|R|0
-1: Leave out GPU waits between reads||ON|67B5E5|R|1
-1: Leave out GPU waits between reads||off|98A3AA|R|0
-1: Leave out GPU waits between reads||ON|67B5E5|R|1
-1: Leave out GPU waits between reads||off|98A3AA|R|0
-1: Leave out GPU waits between reads||ON|67B5E5|R|1
-1: Leave out GPU waits between reads||off|98A3AA|R|0
-1: Leave out GPU waits between reads||ON|67B5E5|R|1
--1: Leave out GPU waits between reads||off|98A3AA|R|0
--1: Leave out GPU waits between reads||ON|67B5E5|R|1
--1: Leave out GPU waits between reads||off|98A3AA|R|0
-0: Leave out GPU waits between reads||ON|67B5E5|R|1
-1: Leave out GPU waits between reads||off|98A3AA|R|0
-1: Leave out GPU waits between reads||ON|67B5E5|R|1
-0: Leave out GPU waits between reads||off|98A3AA|R|0
--1: Leave out GPU waits between reads||ON|67B5E5|R|1
+0: Skip redundant GPU read barriers||ON|67B5E5|R|1
+0: Skip redundant GPU read barriers||off|98A3AA|R|0
+1: Skip redundant GPU read barriers||ON|67B5E5|R|1
+1: Skip redundant GPU read barriers||off|98A3AA|R|0
+1: Skip redundant GPU read barriers||ON|67B5E5|R|1
+1: Skip redundant GPU read barriers||off|98A3AA|R|0
+1: Skip redundant GPU read barriers||ON|67B5E5|R|1
+1: Skip redundant GPU read barriers||off|98A3AA|R|0
+1: Skip redundant GPU read barriers||ON|67B5E5|R|1
+-1: Skip redundant GPU read barriers||off|98A3AA|R|0
+-1: Skip redundant GPU read barriers||ON|67B5E5|R|1
+-1: Skip redundant GPU read barriers||off|98A3AA|R|0
+0: Skip redundant GPU read barriers||ON|67B5E5|R|1
+1: Skip redundant GPU read barriers||off|98A3AA|R|0
+1: Skip redundant GPU read barriers||ON|67B5E5|R|1
+0: Skip redundant GPU read barriers||off|98A3AA|R|0
+-1: Skip redundant GPU read barriers||ON|67B5E5|R|1
 live vrs 0 7 0 0 0 0 calls 19
 == saved
 [ExtraPerf] ParticleAmount = 100
@@ -1095,27 +1095,27 @@ live vrs 0 7 0 0 0 0 calls 19
 
 == presets
 == preset
-Preset (changes the look)||preset 1|B0D98A|SR|1
+Visual quality preset (changes look)||preset 1|B0D98A|SR|1
 World shading strength||Off (next launch)|98A3AA|SR|0
-Simpler clouds||level one|B8C4CE|SR|1
-Coarser fog||game|98A3AA|SR|0
-Coarser bounce light||level one|B8C4CE|SR|1
+Simpler sky clouds||level one|B8C4CE|SR|1
+Lower volumetric fog quality||game|98A3AA|SR|0
+Simpler indirect lighting||level one|B8C4CE|SR|1
 Shorter sun shadow distance||level one|B8C4CE|SR|1
 Harder shadow edges||level one|B8C4CE|SR|1
-Simpler shapes sooner||game|98A3AA|SR|0
-Flatter far ground||game|98A3AA|SR|0
-Amount of particles||level one|B8C4CE|SR|1
-No contact shadows||game|98A3AA|SR|0
-Finer steps for the fog blocks||game|98A3AA|SR|0
-Reflections at half size||game|98A3AA|SR|0
-Shorter view distance||0.95|B8C4CE|SR|95
-Visibility (fainter)||60%|B8C4CE|SR|60
-Size (smaller)||80% (restart)|B8C4CE|SR|80
-Sharper picture with FSR||game|98A3AA|SR|0
-Send GPU waits in groups||ON|B0D98A|R|1
-Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
-Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
-Leave out GPU waits between reads||ON|67B5E5|R|1
+Simpler distant models sooner||game|98A3AA|SR|0
+Flatter distant terrain||game|98A3AA|SR|0
+Particle count||level one|B8C4CE|SR|1
+Disable contact shadows||game|98A3AA|SR|0
+Fine-tune fog resolution||game|98A3AA|SR|0
+Half-resolution reflections||game|98A3AA|SR|0
+Shorter draw distance||0.95|B8C4CE|SR|95
+Particle opacity (fainter)||60%|B8C4CE|SR|60
+Particle size (smaller)||80% (restart)|B8C4CE|SR|80
+FSR sharpening strength||game|98A3AA|SR|0
+Batch GPU sync barriers||ON|B0D98A|R|1
+Relaxed GPU barriers A (Linux/Proton)||ON|B0D98A|R|1
+Relaxed GPU barriers B (Linux/Proton)||ON|67B5E5|R|1
+Skip redundant GPU read barriers||ON|67B5E5|R|1
 live vrs 0 7 0 0 0 0 calls 19
 == saved
 [ExtraPerf] ParticleAmount = 75
@@ -1149,27 +1149,27 @@ live vrs 0 7 0 0 0 0 calls 19
 [Perf] VrsWideExclude = 0
 
 == preset
-Preset (changes the look)||preset 2|B0D98A|SR|2
+Visual quality preset (changes look)||preset 2|B0D98A|SR|2
 World shading strength||Off (next launch)|98A3AA|SR|0
-Simpler clouds||level one|B8C4CE|SR|1
-Coarser fog||level one|B8C4CE|SR|1
-Coarser bounce light||level one|B8C4CE|SR|1
+Simpler sky clouds||level one|B8C4CE|SR|1
+Lower volumetric fog quality||level one|B8C4CE|SR|1
+Simpler indirect lighting||level one|B8C4CE|SR|1
 Shorter sun shadow distance||level one|B8C4CE|SR|1
 Harder shadow edges||level one|B8C4CE|SR|1
-Simpler shapes sooner||level one|B8C4CE|SR|1
-Flatter far ground||level one|B8C4CE|SR|1
-Amount of particles||level one|B8C4CE|SR|1
-No contact shadows||level one|B8C4CE|SR|1
-Finer steps for the fog blocks||game|98A3AA|SR|0
-Reflections at half size||game|98A3AA|SR|0
-Shorter view distance||0.95|B8C4CE|SR|95
-Visibility (fainter)||60%|B8C4CE|SR|60
-Size (smaller)||80% (restart)|B8C4CE|SR|80
-Sharper picture with FSR||game|98A3AA|SR|0
-Send GPU waits in groups||ON|B0D98A|R|1
-Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
-Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
-Leave out GPU waits between reads||ON|67B5E5|R|1
+Simpler distant models sooner||level one|B8C4CE|SR|1
+Flatter distant terrain||level one|B8C4CE|SR|1
+Particle count||level one|B8C4CE|SR|1
+Disable contact shadows||level one|B8C4CE|SR|1
+Fine-tune fog resolution||game|98A3AA|SR|0
+Half-resolution reflections||game|98A3AA|SR|0
+Shorter draw distance||0.95|B8C4CE|SR|95
+Particle opacity (fainter)||60%|B8C4CE|SR|60
+Particle size (smaller)||80% (restart)|B8C4CE|SR|80
+FSR sharpening strength||game|98A3AA|SR|0
+Batch GPU sync barriers||ON|B0D98A|R|1
+Relaxed GPU barriers A (Linux/Proton)||ON|B0D98A|R|1
+Relaxed GPU barriers B (Linux/Proton)||ON|67B5E5|R|1
+Skip redundant GPU read barriers||ON|67B5E5|R|1
 live vrs 0 7 0 0 0 0 calls 19
 == saved
 [ExtraPerf] ParticleAmount = 75
@@ -1203,27 +1203,27 @@ live vrs 0 7 0 0 0 0 calls 19
 [Perf] VrsWideExclude = 0
 
 == preset
-Preset (changes the look)||preset 3|B0D98A|SR|3
+Visual quality preset (changes look)||preset 3|B0D98A|SR|3
 World shading strength||Off (next launch)|98A3AA|SR|0
-Simpler clouds||level two|B8C4CE|SR|2
-Coarser fog||level two|B8C4CE|SR|2
-Coarser bounce light||level two|B8C4CE|SR|2
+Simpler sky clouds||level two|B8C4CE|SR|2
+Lower volumetric fog quality||level two|B8C4CE|SR|2
+Simpler indirect lighting||level two|B8C4CE|SR|2
 Shorter sun shadow distance||level two|B8C4CE|SR|2
 Harder shadow edges||level two|B8C4CE|SR|2
-Simpler shapes sooner||level two|B8C4CE|SR|2
-Flatter far ground||level two|B8C4CE|SR|2
-Amount of particles||level two|B8C4CE|SR|2
-No contact shadows||level one|B8C4CE|SR|1
-Finer steps for the fog blocks||game|98A3AA|SR|0
-Reflections at half size||game|98A3AA|SR|0
-Shorter view distance||0.95|B8C4CE|SR|95
-Visibility (fainter)||60%|B8C4CE|SR|60
-Size (smaller)||80% (restart)|B8C4CE|SR|80
-Sharper picture with FSR||game|98A3AA|SR|0
-Send GPU waits in groups||ON|B0D98A|R|1
-Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
-Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
-Leave out GPU waits between reads||ON|67B5E5|R|1
+Simpler distant models sooner||level two|B8C4CE|SR|2
+Flatter distant terrain||level two|B8C4CE|SR|2
+Particle count||level two|B8C4CE|SR|2
+Disable contact shadows||level one|B8C4CE|SR|1
+Fine-tune fog resolution||game|98A3AA|SR|0
+Half-resolution reflections||game|98A3AA|SR|0
+Shorter draw distance||0.95|B8C4CE|SR|95
+Particle opacity (fainter)||60%|B8C4CE|SR|60
+Particle size (smaller)||80% (restart)|B8C4CE|SR|80
+FSR sharpening strength||game|98A3AA|SR|0
+Batch GPU sync barriers||ON|B0D98A|R|1
+Relaxed GPU barriers A (Linux/Proton)||ON|B0D98A|R|1
+Relaxed GPU barriers B (Linux/Proton)||ON|67B5E5|R|1
+Skip redundant GPU read barriers||ON|67B5E5|R|1
 live vrs 0 7 0 0 0 0 calls 19
 == saved
 [ExtraPerf] ParticleAmount = 50
@@ -1257,27 +1257,27 @@ live vrs 0 7 0 0 0 0 calls 19
 [Perf] VrsWideExclude = 0
 
 == preset
-Preset (changes the look)||preset 4|B0D98A|SR|4
+Visual quality preset (changes look)||preset 4|B0D98A|SR|4
 World shading strength||Off (next launch)|98A3AA|SR|0
-Simpler clouds||level two|B8C4CE|SR|2
-Coarser fog||level two|B8C4CE|SR|2
-Coarser bounce light||level two|B8C4CE|SR|2
+Simpler sky clouds||level two|B8C4CE|SR|2
+Lower volumetric fog quality||level two|B8C4CE|SR|2
+Simpler indirect lighting||level two|B8C4CE|SR|2
 Shorter sun shadow distance||level two|B8C4CE|SR|2
 Harder shadow edges||level two|B8C4CE|SR|2
-Simpler shapes sooner||level two|B8C4CE|SR|2
-Flatter far ground||level three|B8C4CE|SR|3
-Amount of particles||level two|B8C4CE|SR|2
-No contact shadows||level one|B8C4CE|SR|1
-Finer steps for the fog blocks||game|98A3AA|SR|0
-Reflections at half size||game|98A3AA|SR|0
-Shorter view distance||0.95|B8C4CE|SR|95
-Visibility (fainter)||60%|B8C4CE|SR|60
-Size (smaller)||80% (restart)|B8C4CE|SR|80
-Sharper picture with FSR||game|98A3AA|SR|0
-Send GPU waits in groups||ON|B0D98A|R|1
-Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
-Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
-Leave out GPU waits between reads||ON|67B5E5|R|1
+Simpler distant models sooner||level two|B8C4CE|SR|2
+Flatter distant terrain||level three|B8C4CE|SR|3
+Particle count||level two|B8C4CE|SR|2
+Disable contact shadows||level one|B8C4CE|SR|1
+Fine-tune fog resolution||game|98A3AA|SR|0
+Half-resolution reflections||game|98A3AA|SR|0
+Shorter draw distance||0.95|B8C4CE|SR|95
+Particle opacity (fainter)||60%|B8C4CE|SR|60
+Particle size (smaller)||80% (restart)|B8C4CE|SR|80
+FSR sharpening strength||game|98A3AA|SR|0
+Batch GPU sync barriers||ON|B0D98A|R|1
+Relaxed GPU barriers A (Linux/Proton)||ON|B0D98A|R|1
+Relaxed GPU barriers B (Linux/Proton)||ON|67B5E5|R|1
+Skip redundant GPU read barriers||ON|67B5E5|R|1
 live vrs 0 7 0 0 0 0 calls 19
 == saved
 [ExtraPerf] ParticleAmount = 50
@@ -1311,27 +1311,27 @@ live vrs 0 7 0 0 0 0 calls 19
 [Perf] VrsWideExclude = 0
 
 == preset
-Preset (changes the look)||preset 5|B0D98A|SR|5
+Visual quality preset (changes look)||preset 5|B0D98A|SR|5
 World shading strength||Off (next launch)|98A3AA|SR|0
-Simpler clouds||level two|B8C4CE|SR|2
-Coarser fog||game|98A3AA|SR|0
-Coarser bounce light||level three|B8C4CE|SR|3
+Simpler sky clouds||level two|B8C4CE|SR|2
+Lower volumetric fog quality||game|98A3AA|SR|0
+Simpler indirect lighting||level three|B8C4CE|SR|3
 Shorter sun shadow distance||game|98A3AA|SR|0
 Harder shadow edges||level one|B8C4CE|SR|1
-Simpler shapes sooner||game|98A3AA|SR|0
-Flatter far ground||game|98A3AA|SR|0
-Amount of particles||game|98A3AA|SR|0
-No contact shadows||game|98A3AA|SR|0
-Finer steps for the fog blocks||level one|B8C4CE|SR|1
-Reflections at half size||level one|B8C4CE|SR|1
-Shorter view distance||0.95|B8C4CE|SR|95
-Visibility (fainter)||60%|B8C4CE|SR|60
-Size (smaller)||80% (restart)|B8C4CE|SR|80
-Sharper picture with FSR||game|98A3AA|SR|0
-Send GPU waits in groups||ON|B0D98A|R|1
-Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
-Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
-Leave out GPU waits between reads||ON|67B5E5|R|1
+Simpler distant models sooner||game|98A3AA|SR|0
+Flatter distant terrain||game|98A3AA|SR|0
+Particle count||game|98A3AA|SR|0
+Disable contact shadows||game|98A3AA|SR|0
+Fine-tune fog resolution||level one|B8C4CE|SR|1
+Half-resolution reflections||level one|B8C4CE|SR|1
+Shorter draw distance||0.95|B8C4CE|SR|95
+Particle opacity (fainter)||60%|B8C4CE|SR|60
+Particle size (smaller)||80% (restart)|B8C4CE|SR|80
+FSR sharpening strength||game|98A3AA|SR|0
+Batch GPU sync barriers||ON|B0D98A|R|1
+Relaxed GPU barriers A (Linux/Proton)||ON|B0D98A|R|1
+Relaxed GPU barriers B (Linux/Proton)||ON|67B5E5|R|1
+Skip redundant GPU read barriers||ON|67B5E5|R|1
 live vrs 0 7 0 0 0 0 calls 19
 == saved
 [ExtraPerf] ParticleAmount = 100
@@ -1365,27 +1365,27 @@ live vrs 0 7 0 0 0 0 calls 19
 [Perf] VrsWideExclude = 0
 
 == preset
-Preset (changes the look)||preset 7|B0D98A|SR|7
+Visual quality preset (changes look)||preset 7|B0D98A|SR|7
 World shading strength||4 2x2 (next launch)|B0D98A|SR|1
-Simpler clouds||level one|B8C4CE|SR|1
-Coarser fog||level one|B8C4CE|SR|1
-Coarser bounce light||level two|B8C4CE|SR|2
+Simpler sky clouds||level one|B8C4CE|SR|1
+Lower volumetric fog quality||level one|B8C4CE|SR|1
+Simpler indirect lighting||level two|B8C4CE|SR|2
 Shorter sun shadow distance||level one|B8C4CE|SR|1
 Harder shadow edges||level one|B8C4CE|SR|1
-Simpler shapes sooner||game|98A3AA|SR|0
-Flatter far ground||level one|B8C4CE|SR|1
-Amount of particles||level one|B8C4CE|SR|1
-No contact shadows||level one|B8C4CE|SR|1
-Finer steps for the fog blocks||game|98A3AA|SR|0
-Reflections at half size||level one|B8C4CE|SR|1
-Shorter view distance||0.95|B8C4CE|SR|95
-Visibility (fainter)||60%|B8C4CE|SR|60
-Size (smaller)||80% (restart)|B8C4CE|SR|80
-Sharper picture with FSR||game|98A3AA|SR|0
-Send GPU waits in groups||ON|B0D98A|R|1
-Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
-Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
-Leave out GPU waits between reads||ON|67B5E5|R|1
+Simpler distant models sooner||game|98A3AA|SR|0
+Flatter distant terrain||level one|B8C4CE|SR|1
+Particle count||level one|B8C4CE|SR|1
+Disable contact shadows||level one|B8C4CE|SR|1
+Fine-tune fog resolution||game|98A3AA|SR|0
+Half-resolution reflections||level one|B8C4CE|SR|1
+Shorter draw distance||0.95|B8C4CE|SR|95
+Particle opacity (fainter)||60%|B8C4CE|SR|60
+Particle size (smaller)||80% (restart)|B8C4CE|SR|80
+FSR sharpening strength||game|98A3AA|SR|0
+Batch GPU sync barriers||ON|B0D98A|R|1
+Relaxed GPU barriers A (Linux/Proton)||ON|B0D98A|R|1
+Relaxed GPU barriers B (Linux/Proton)||ON|67B5E5|R|1
+Skip redundant GPU read barriers||ON|67B5E5|R|1
 live vrs 1 7 0 1 1 70 calls 20
 == saved
 [ExtraPerf] ParticleAmount = 75
@@ -1419,27 +1419,27 @@ live vrs 1 7 0 1 1 70 calls 20
 [Perf] VrsWideExclude = 70
 
 == preset
-Preset (changes the look)||preset 6|B0D98A|SR|6
+Visual quality preset (changes look)||preset 6|B0D98A|SR|6
 World shading strength||4 2x2 (next launch)|B0D98A|SR|1
-Simpler clouds||level two|B8C4CE|SR|2
-Coarser fog||level one|B8C4CE|SR|1
-Coarser bounce light||level two|B8C4CE|SR|2
+Simpler sky clouds||level two|B8C4CE|SR|2
+Lower volumetric fog quality||level one|B8C4CE|SR|1
+Simpler indirect lighting||level two|B8C4CE|SR|2
 Shorter sun shadow distance||level one|B8C4CE|SR|1
 Harder shadow edges||level one|B8C4CE|SR|1
-Simpler shapes sooner||level one|B8C4CE|SR|1
-Flatter far ground||level one|B8C4CE|SR|1
-Amount of particles||level one|B8C4CE|SR|1
-No contact shadows||level one|B8C4CE|SR|1
-Finer steps for the fog blocks||game|98A3AA|SR|0
-Reflections at half size||level one|B8C4CE|SR|1
-Shorter view distance||0.95|B8C4CE|SR|95
-Visibility (fainter)||60%|B8C4CE|SR|60
-Size (smaller)||80% (restart)|B8C4CE|SR|80
-Sharper picture with FSR||game|98A3AA|SR|0
-Send GPU waits in groups||ON|B0D98A|R|1
-Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
-Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
-Leave out GPU waits between reads||ON|67B5E5|R|1
+Simpler distant models sooner||level one|B8C4CE|SR|1
+Flatter distant terrain||level one|B8C4CE|SR|1
+Particle count||level one|B8C4CE|SR|1
+Disable contact shadows||level one|B8C4CE|SR|1
+Fine-tune fog resolution||game|98A3AA|SR|0
+Half-resolution reflections||level one|B8C4CE|SR|1
+Shorter draw distance||0.95|B8C4CE|SR|95
+Particle opacity (fainter)||60%|B8C4CE|SR|60
+Particle size (smaller)||80% (restart)|B8C4CE|SR|80
+FSR sharpening strength||game|98A3AA|SR|0
+Batch GPU sync barriers||ON|B0D98A|R|1
+Relaxed GPU barriers A (Linux/Proton)||ON|B0D98A|R|1
+Relaxed GPU barriers B (Linux/Proton)||ON|67B5E5|R|1
+Skip redundant GPU read barriers||ON|67B5E5|R|1
 live vrs 1 7 0 1 1 70 calls 20
 == saved
 [ExtraPerf] ParticleAmount = 75
@@ -1473,27 +1473,27 @@ live vrs 1 7 0 1 1 70 calls 20
 [Perf] VrsWideExclude = 70
 
 == preset
-Preset (changes the look)||preset 8|B0D98A|SR|8
+Visual quality preset (changes look)||preset 8|B0D98A|SR|8
 World shading strength||4 2x2 (next launch)|B0D98A|SR|1
-Simpler clouds||level two|B8C4CE|SR|2
-Coarser fog||level two|B8C4CE|SR|2
-Coarser bounce light||level three|B8C4CE|SR|3
+Simpler sky clouds||level two|B8C4CE|SR|2
+Lower volumetric fog quality||level two|B8C4CE|SR|2
+Simpler indirect lighting||level three|B8C4CE|SR|3
 Shorter sun shadow distance||level two|B8C4CE|SR|2
 Harder shadow edges||level two|B8C4CE|SR|2
-Simpler shapes sooner||level two|B8C4CE|SR|2
-Flatter far ground||level two|B8C4CE|SR|2
-Amount of particles||level two|B8C4CE|SR|2
-No contact shadows||level one|B8C4CE|SR|1
-Finer steps for the fog blocks||game|98A3AA|SR|0
-Reflections at half size||level two|B8C4CE|SR|2
-Shorter view distance||0.70|B8C4CE|SR|70
-Visibility (fainter)||60%|B8C4CE|SR|60
-Size (smaller)||80% (restart)|B8C4CE|SR|80
-Sharper picture with FSR||game|98A3AA|SR|0
-Send GPU waits in groups||ON|B0D98A|R|1
-Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
-Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
-Leave out GPU waits between reads||ON|67B5E5|R|1
+Simpler distant models sooner||level two|B8C4CE|SR|2
+Flatter distant terrain||level two|B8C4CE|SR|2
+Particle count||level two|B8C4CE|SR|2
+Disable contact shadows||level one|B8C4CE|SR|1
+Fine-tune fog resolution||game|98A3AA|SR|0
+Half-resolution reflections||level two|B8C4CE|SR|2
+Shorter draw distance||0.70|B8C4CE|SR|70
+Particle opacity (fainter)||60%|B8C4CE|SR|60
+Particle size (smaller)||80% (restart)|B8C4CE|SR|80
+FSR sharpening strength||game|98A3AA|SR|0
+Batch GPU sync barriers||ON|B0D98A|R|1
+Relaxed GPU barriers A (Linux/Proton)||ON|B0D98A|R|1
+Relaxed GPU barriers B (Linux/Proton)||ON|67B5E5|R|1
+Skip redundant GPU read barriers||ON|67B5E5|R|1
 live vrs 1 7 0 1 1 70 calls 20
 == saved
 [ExtraPerf] ParticleAmount = 50
@@ -1527,27 +1527,27 @@ live vrs 1 7 0 1 1 70 calls 20
 [Perf] VrsWideExclude = 70
 
 == preset
-Preset (changes the look)||game (all off)|98A3AA|SR|0
+Visual quality preset (changes look)||game (all off)|98A3AA|SR|0
 World shading strength||Off (next launch)|98A3AA|SR|0
-Simpler clouds||game|98A3AA|SR|0
-Coarser fog||game|98A3AA|SR|0
-Coarser bounce light||game|98A3AA|SR|0
+Simpler sky clouds||game|98A3AA|SR|0
+Lower volumetric fog quality||game|98A3AA|SR|0
+Simpler indirect lighting||game|98A3AA|SR|0
 Shorter sun shadow distance||game|98A3AA|SR|0
 Harder shadow edges||game|98A3AA|SR|0
-Simpler shapes sooner||game|98A3AA|SR|0
-Flatter far ground||game|98A3AA|SR|0
-Amount of particles||game|98A3AA|SR|0
-No contact shadows||game|98A3AA|SR|0
-Finer steps for the fog blocks||game|98A3AA|SR|0
-Reflections at half size||game|98A3AA|SR|0
-Shorter view distance||0.70|B8C4CE|SR|70
-Visibility (fainter)||60%|B8C4CE|SR|60
-Size (smaller)||80% (restart)|B8C4CE|SR|80
-Sharper picture with FSR||game|98A3AA|SR|0
-Send GPU waits in groups||ON|B0D98A|R|1
-Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
-Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
-Leave out GPU waits between reads||ON|67B5E5|R|1
+Simpler distant models sooner||game|98A3AA|SR|0
+Flatter distant terrain||game|98A3AA|SR|0
+Particle count||game|98A3AA|SR|0
+Disable contact shadows||game|98A3AA|SR|0
+Fine-tune fog resolution||game|98A3AA|SR|0
+Half-resolution reflections||game|98A3AA|SR|0
+Shorter draw distance||0.70|B8C4CE|SR|70
+Particle opacity (fainter)||60%|B8C4CE|SR|60
+Particle size (smaller)||80% (restart)|B8C4CE|SR|80
+FSR sharpening strength||game|98A3AA|SR|0
+Batch GPU sync barriers||ON|B0D98A|R|1
+Relaxed GPU barriers A (Linux/Proton)||ON|B0D98A|R|1
+Relaxed GPU barriers B (Linux/Proton)||ON|67B5E5|R|1
+Skip redundant GPU read barriers||ON|67B5E5|R|1
 live vrs 0 7 0 0 0 0 calls 21
 == saved
 [ExtraPerf] ParticleAmount = 100
@@ -1581,27 +1581,27 @@ live vrs 0 7 0 0 0 0 calls 21
 [Perf] VrsWideExclude = 0
 
 == preset
-Preset (changes the look)||preset 1|B0D98A|SR|1
+Visual quality preset (changes look)||preset 1|B0D98A|SR|1
 World shading strength||Off (next launch)|98A3AA|SR|0
-Simpler clouds||level one|B8C4CE|SR|1
-Coarser fog||game|98A3AA|SR|0
-Coarser bounce light||level one|B8C4CE|SR|1
+Simpler sky clouds||level one|B8C4CE|SR|1
+Lower volumetric fog quality||game|98A3AA|SR|0
+Simpler indirect lighting||level one|B8C4CE|SR|1
 Shorter sun shadow distance||level one|B8C4CE|SR|1
 Harder shadow edges||level one|B8C4CE|SR|1
-Simpler shapes sooner||game|98A3AA|SR|0
-Flatter far ground||game|98A3AA|SR|0
-Amount of particles||level one|B8C4CE|SR|1
-No contact shadows||game|98A3AA|SR|0
-Finer steps for the fog blocks||game|98A3AA|SR|0
-Reflections at half size||game|98A3AA|SR|0
-Shorter view distance||0.70|B8C4CE|SR|70
-Visibility (fainter)||60%|B8C4CE|SR|60
-Size (smaller)||80% (restart)|B8C4CE|SR|80
-Sharper picture with FSR||game|98A3AA|SR|0
-Send GPU waits in groups||ON|B0D98A|R|1
-Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
-Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
-Leave out GPU waits between reads||ON|67B5E5|R|1
+Simpler distant models sooner||game|98A3AA|SR|0
+Flatter distant terrain||game|98A3AA|SR|0
+Particle count||level one|B8C4CE|SR|1
+Disable contact shadows||game|98A3AA|SR|0
+Fine-tune fog resolution||game|98A3AA|SR|0
+Half-resolution reflections||game|98A3AA|SR|0
+Shorter draw distance||0.70|B8C4CE|SR|70
+Particle opacity (fainter)||60%|B8C4CE|SR|60
+Particle size (smaller)||80% (restart)|B8C4CE|SR|80
+FSR sharpening strength||game|98A3AA|SR|0
+Batch GPU sync barriers||ON|B0D98A|R|1
+Relaxed GPU barriers A (Linux/Proton)||ON|B0D98A|R|1
+Relaxed GPU barriers B (Linux/Proton)||ON|67B5E5|R|1
+Skip redundant GPU read barriers||ON|67B5E5|R|1
 live vrs 0 7 0 0 0 0 calls 21
 == saved
 [ExtraPerf] ParticleAmount = 75
@@ -1634,29 +1634,29 @@ live vrs 0 7 0 0 0 0 calls 21
 [Perf] VrsSkipSkinned = 0
 [Perf] VrsWideExclude = 0
 
-Preset (changes the look)||custom|B8C4CE|SR|-1
+Visual quality preset (changes look)||custom|B8C4CE|SR|-1
 == by hand
-Preset (changes the look)||game (all off)|98A3AA|SR|0
+Visual quality preset (changes look)||game (all off)|98A3AA|SR|0
 World shading strength||Off (next launch)|98A3AA|SR|0
-Simpler clouds||game|98A3AA|SR|0
-Coarser fog||game|98A3AA|SR|0
-Coarser bounce light||game|98A3AA|SR|0
+Simpler sky clouds||game|98A3AA|SR|0
+Lower volumetric fog quality||game|98A3AA|SR|0
+Simpler indirect lighting||game|98A3AA|SR|0
 Shorter sun shadow distance||game|98A3AA|SR|0
 Harder shadow edges||game|98A3AA|SR|0
-Simpler shapes sooner||game|98A3AA|SR|0
-Flatter far ground||game|98A3AA|SR|0
-Amount of particles||game|98A3AA|SR|0
-No contact shadows||game|98A3AA|SR|0
-Finer steps for the fog blocks||game|98A3AA|SR|0
-Reflections at half size||game|98A3AA|SR|0
-Shorter view distance||0.70|B8C4CE|SR|70
-Visibility (fainter)||60%|B8C4CE|SR|60
-Size (smaller)||80% (restart)|B8C4CE|SR|80
-Sharper picture with FSR||game|98A3AA|SR|0
-Send GPU waits in groups||ON|B0D98A|R|1
-Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
-Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
-Leave out GPU waits between reads||ON|67B5E5|R|1
+Simpler distant models sooner||game|98A3AA|SR|0
+Flatter distant terrain||game|98A3AA|SR|0
+Particle count||game|98A3AA|SR|0
+Disable contact shadows||game|98A3AA|SR|0
+Fine-tune fog resolution||game|98A3AA|SR|0
+Half-resolution reflections||game|98A3AA|SR|0
+Shorter draw distance||0.70|B8C4CE|SR|70
+Particle opacity (fainter)||60%|B8C4CE|SR|60
+Particle size (smaller)||80% (restart)|B8C4CE|SR|80
+FSR sharpening strength||game|98A3AA|SR|0
+Batch GPU sync barriers||ON|B0D98A|R|1
+Relaxed GPU barriers A (Linux/Proton)||ON|B0D98A|R|1
+Relaxed GPU barriers B (Linux/Proton)||ON|67B5E5|R|1
+Skip redundant GPU read barriers||ON|67B5E5|R|1
 live vrs 0 7 0 0 0 0 calls 23
 == saved
 [ExtraPerf] ParticleAmount = 100
@@ -1690,16 +1690,16 @@ live vrs 0 7 0 0 0 0 calls 23
 [Perf] VrsWideExclude = 0
 
 == remote
-0: Preset (changes the look)||game (all off)|98A3AA|SR|0
-1: Preset (changes the look)||preset 1|B0D98A|SR|1
-2: Preset (changes the look)||preset 2|B0D98A|SR|2
-5: Preset (changes the look)||preset 5|B0D98A|SR|5
-12: Preset (changes the look)||preset 8|B0D98A|SR|8
-40: Preset (changes the look)||preset 8|B0D98A|SR|8
-62: Preset (changes the look)||preset 8|B0D98A|SR|8
-77: Preset (changes the look)||preset 8|B0D98A|SR|8
-100: Preset (changes the look)||preset 8|B0D98A|SR|8
--1: Preset (changes the look)||game (all off)|98A3AA|SR|0
+0: Visual quality preset (changes look)||game (all off)|98A3AA|SR|0
+1: Visual quality preset (changes look)||preset 1|B0D98A|SR|1
+2: Visual quality preset (changes look)||preset 2|B0D98A|SR|2
+5: Visual quality preset (changes look)||preset 5|B0D98A|SR|5
+12: Visual quality preset (changes look)||preset 8|B0D98A|SR|8
+40: Visual quality preset (changes look)||preset 8|B0D98A|SR|8
+62: Visual quality preset (changes look)||preset 8|B0D98A|SR|8
+77: Visual quality preset (changes look)||preset 8|B0D98A|SR|8
+100: Visual quality preset (changes look)||preset 8|B0D98A|SR|8
+-1: Visual quality preset (changes look)||game (all off)|98A3AA|SR|0
 0: World shading strength||Off (next launch)|98A3AA|SR|0
 1: World shading strength||2 Selective high (next launch)|B0D98A|SR|1
 2: World shading strength||2 Selective high (next launch)|B0D98A|SR|1
@@ -1710,36 +1710,36 @@ live vrs 0 7 0 0 0 0 calls 23
 77: World shading strength||2 Selective high (next launch)|B0D98A|SR|1
 100: World shading strength||2 Selective high (next launch)|B0D98A|SR|1
 -1: World shading strength||2 Selective high (next launch)|B0D98A|SR|1
-0: Simpler clouds||game|98A3AA|SR|0
-1: Simpler clouds||level one|B8C4CE|SR|1
-2: Simpler clouds||level two|B8C4CE|SR|2
-5: Simpler clouds||level three|B8C4CE|SR|3
-12: Simpler clouds||level three|B8C4CE|SR|3
-40: Simpler clouds||level three|B8C4CE|SR|3
-62: Simpler clouds||level three|B8C4CE|SR|3
-77: Simpler clouds||level three|B8C4CE|SR|3
-100: Simpler clouds||level three|B8C4CE|SR|3
--1: Simpler clouds||game|98A3AA|SR|0
-0: Coarser fog||game|98A3AA|SR|0
-1: Coarser fog||level one|B8C4CE|SR|1
-2: Coarser fog||level two|B8C4CE|SR|2
-5: Coarser fog||level three|B8C4CE|SR|3
-12: Coarser fog||level three|B8C4CE|SR|3
-40: Coarser fog||level three|B8C4CE|SR|3
-62: Coarser fog||level three|B8C4CE|SR|3
-77: Coarser fog||level three|B8C4CE|SR|3
-100: Coarser fog||level three|B8C4CE|SR|3
--1: Coarser fog||game|98A3AA|SR|0
-0: Coarser bounce light||game|98A3AA|SR|0
-1: Coarser bounce light||level one|B8C4CE|SR|1
-2: Coarser bounce light||level two|B8C4CE|SR|2
-5: Coarser bounce light||level four|B8C4CE|SR|4
-12: Coarser bounce light||level four|B8C4CE|SR|4
-40: Coarser bounce light||level four|B8C4CE|SR|4
-62: Coarser bounce light||level four|B8C4CE|SR|4
-77: Coarser bounce light||level four|B8C4CE|SR|4
-100: Coarser bounce light||level four|B8C4CE|SR|4
--1: Coarser bounce light||game|98A3AA|SR|0
+0: Simpler sky clouds||game|98A3AA|SR|0
+1: Simpler sky clouds||level one|B8C4CE|SR|1
+2: Simpler sky clouds||level two|B8C4CE|SR|2
+5: Simpler sky clouds||level three|B8C4CE|SR|3
+12: Simpler sky clouds||level three|B8C4CE|SR|3
+40: Simpler sky clouds||level three|B8C4CE|SR|3
+62: Simpler sky clouds||level three|B8C4CE|SR|3
+77: Simpler sky clouds||level three|B8C4CE|SR|3
+100: Simpler sky clouds||level three|B8C4CE|SR|3
+-1: Simpler sky clouds||game|98A3AA|SR|0
+0: Lower volumetric fog quality||game|98A3AA|SR|0
+1: Lower volumetric fog quality||level one|B8C4CE|SR|1
+2: Lower volumetric fog quality||level two|B8C4CE|SR|2
+5: Lower volumetric fog quality||level three|B8C4CE|SR|3
+12: Lower volumetric fog quality||level three|B8C4CE|SR|3
+40: Lower volumetric fog quality||level three|B8C4CE|SR|3
+62: Lower volumetric fog quality||level three|B8C4CE|SR|3
+77: Lower volumetric fog quality||level three|B8C4CE|SR|3
+100: Lower volumetric fog quality||level three|B8C4CE|SR|3
+-1: Lower volumetric fog quality||game|98A3AA|SR|0
+0: Simpler indirect lighting||game|98A3AA|SR|0
+1: Simpler indirect lighting||level one|B8C4CE|SR|1
+2: Simpler indirect lighting||level two|B8C4CE|SR|2
+5: Simpler indirect lighting||level four|B8C4CE|SR|4
+12: Simpler indirect lighting||level four|B8C4CE|SR|4
+40: Simpler indirect lighting||level four|B8C4CE|SR|4
+62: Simpler indirect lighting||level four|B8C4CE|SR|4
+77: Simpler indirect lighting||level four|B8C4CE|SR|4
+100: Simpler indirect lighting||level four|B8C4CE|SR|4
+-1: Simpler indirect lighting||game|98A3AA|SR|0
 0: Shorter sun shadow distance||game|98A3AA|SR|0
 1: Shorter sun shadow distance||level one|B8C4CE|SR|1
 2: Shorter sun shadow distance||level two|B8C4CE|SR|2
@@ -1760,146 +1760,146 @@ live vrs 0 7 0 0 0 0 calls 23
 77: Harder shadow edges||level two|B8C4CE|SR|2
 100: Harder shadow edges||level two|B8C4CE|SR|2
 -1: Harder shadow edges||game|98A3AA|SR|0
-0: Simpler shapes sooner||game|98A3AA|SR|0
-1: Simpler shapes sooner||level one|B8C4CE|SR|1
-2: Simpler shapes sooner||level two|B8C4CE|SR|2
-5: Simpler shapes sooner||level three|B8C4CE|SR|3
-12: Simpler shapes sooner||level three|B8C4CE|SR|3
-40: Simpler shapes sooner||level three|B8C4CE|SR|3
-62: Simpler shapes sooner||level three|B8C4CE|SR|3
-77: Simpler shapes sooner||level three|B8C4CE|SR|3
-100: Simpler shapes sooner||level three|B8C4CE|SR|3
--1: Simpler shapes sooner||game|98A3AA|SR|0
-0: Flatter far ground||game|98A3AA|SR|0
-1: Flatter far ground||level one|B8C4CE|SR|1
-2: Flatter far ground||level two|B8C4CE|SR|2
-5: Flatter far ground||level three|B8C4CE|SR|3
-12: Flatter far ground||level three|B8C4CE|SR|3
-40: Flatter far ground||level three|B8C4CE|SR|3
-62: Flatter far ground||level three|B8C4CE|SR|3
-77: Flatter far ground||level three|B8C4CE|SR|3
-100: Flatter far ground||level three|B8C4CE|SR|3
--1: Flatter far ground||game|98A3AA|SR|0
-0: Amount of particles||game|98A3AA|SR|0
-1: Amount of particles||level one|B8C4CE|SR|1
-2: Amount of particles||level two|B8C4CE|SR|2
-5: Amount of particles||level four|B8C4CE|SR|4
-12: Amount of particles||level four|B8C4CE|SR|4
-40: Amount of particles||level four|B8C4CE|SR|4
-62: Amount of particles||level four|B8C4CE|SR|4
-77: Amount of particles||level four|B8C4CE|SR|4
-100: Amount of particles||level four|B8C4CE|SR|4
--1: Amount of particles||game|98A3AA|SR|0
-0: No contact shadows||game|98A3AA|SR|0
-1: No contact shadows||level one|B8C4CE|SR|1
-2: No contact shadows||level one|B8C4CE|SR|1
-5: No contact shadows||level one|B8C4CE|SR|1
-12: No contact shadows||level one|B8C4CE|SR|1
-40: No contact shadows||level one|B8C4CE|SR|1
-62: No contact shadows||level one|B8C4CE|SR|1
-77: No contact shadows||level one|B8C4CE|SR|1
-100: No contact shadows||level one|B8C4CE|SR|1
--1: No contact shadows||game|98A3AA|SR|0
-0: Finer steps for the fog blocks||game|98A3AA|SR|0
-1: Finer steps for the fog blocks||level one|B8C4CE|SR|1
-2: Finer steps for the fog blocks||level two|B8C4CE|SR|2
-5: Finer steps for the fog blocks||level two|B8C4CE|SR|2
-12: Finer steps for the fog blocks||level two|B8C4CE|SR|2
-40: Finer steps for the fog blocks||level two|B8C4CE|SR|2
-62: Finer steps for the fog blocks||level two|B8C4CE|SR|2
-77: Finer steps for the fog blocks||level two|B8C4CE|SR|2
-100: Finer steps for the fog blocks||level two|B8C4CE|SR|2
--1: Finer steps for the fog blocks||game|98A3AA|SR|0
-0: Reflections at half size||game|98A3AA|SR|0
-1: Reflections at half size||level one|B8C4CE|SR|1
-2: Reflections at half size||level two|B8C4CE|SR|2
-5: Reflections at half size||level two|B8C4CE|SR|2
-12: Reflections at half size||level two|B8C4CE|SR|2
-40: Reflections at half size||level two|B8C4CE|SR|2
-62: Reflections at half size||level two|B8C4CE|SR|2
-77: Reflections at half size||level two|B8C4CE|SR|2
-100: Reflections at half size||level two|B8C4CE|SR|2
--1: Reflections at half size||game|98A3AA|SR|0
-0: Shorter view distance||0.50|B8C4CE|SR|50
-1: Shorter view distance||0.50|B8C4CE|SR|50
-2: Shorter view distance||0.50|B8C4CE|SR|50
-5: Shorter view distance||0.50|B8C4CE|SR|50
-12: Shorter view distance||0.50|B8C4CE|SR|50
-40: Shorter view distance||0.50|B8C4CE|SR|50
-62: Shorter view distance||0.60|B8C4CE|SR|60
-77: Shorter view distance||0.75|B8C4CE|SR|75
-100: Shorter view distance||1.00|98A3AA|SR|100
--1: Shorter view distance||0.50|B8C4CE|SR|50
-0: Visibility (fainter)||5%|B8C4CE|SR|5
-1: Visibility (fainter)||5%|B8C4CE|SR|5
-2: Visibility (fainter)||5%|B8C4CE|SR|5
-5: Visibility (fainter)||5%|B8C4CE|SR|5
-12: Visibility (fainter)||15%|B8C4CE|SR|15
-40: Visibility (fainter)||35%|B8C4CE|SR|35
-62: Visibility (fainter)||60%|B8C4CE|SR|60
-77: Visibility (fainter)||60%|B8C4CE|SR|60
-100: Visibility (fainter)||100% (game)|98A3AA|SR|100
--1: Visibility (fainter)||5%|B8C4CE|SR|5
-0: Size (smaller)||25% (restart)|B8C4CE|SR|25
-1: Size (smaller)||25% (restart)|B8C4CE|SR|25
-2: Size (smaller)||25% (restart)|B8C4CE|SR|25
-5: Size (smaller)||25% (restart)|B8C4CE|SR|25
-12: Size (smaller)||25% (restart)|B8C4CE|SR|25
-40: Size (smaller)||40% (restart)|B8C4CE|SR|40
-62: Size (smaller)||60% (restart)|B8C4CE|SR|60
-77: Size (smaller)||80% (restart)|B8C4CE|SR|80
-100: Size (smaller)||100% (game)|98A3AA|SR|100
--1: Size (smaller)||25% (restart)|B8C4CE|SR|25
-0: Sharper picture with FSR||game|98A3AA|SR|0
-1: Sharper picture with FSR||level one|B8C4CE|SR|1
-2: Sharper picture with FSR||level two|B8C4CE|SR|2
-5: Sharper picture with FSR||level four|B8C4CE|SR|5
-12: Sharper picture with FSR||level four|B8C4CE|SR|5
-40: Sharper picture with FSR||level four|B8C4CE|SR|5
-62: Sharper picture with FSR||level four|B8C4CE|SR|5
-77: Sharper picture with FSR||level four|B8C4CE|SR|5
-100: Sharper picture with FSR||level four|B8C4CE|SR|5
--1: Sharper picture with FSR||game|98A3AA|SR|0
-0: Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
-1: Send GPU waits in groups||ON|B0D98A|R|1
-2: Send GPU waits in groups||ON|B0D98A|R|1
-5: Send GPU waits in groups||ON|B0D98A|R|1
-12: Send GPU waits in groups||ON|B0D98A|R|1
-40: Send GPU waits in groups||ON|B0D98A|R|1
-62: Send GPU waits in groups||ON|B0D98A|R|1
-77: Send GPU waits in groups||ON|B0D98A|R|1
-100: Send GPU waits in groups||ON|B0D98A|R|1
--1: Send GPU waits in groups||ON|B0D98A|R|1
-0: Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
-1: Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
-2: Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
-5: Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
-12: Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
-40: Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
-62: Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
-77: Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
-100: Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
--1: Lighter GPU waits, A (Linux/Proton)||ON|B0D98A|R|1
-0: Lighter GPU waits, B (Linux/Proton)||off|98A3AA|R|0
-1: Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
-2: Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
-5: Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
-12: Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
-40: Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
-62: Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
-77: Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
-100: Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
--1: Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
-0: Leave out GPU waits between reads||off|98A3AA|R|0
-1: Leave out GPU waits between reads||ON|67B5E5|R|1
-2: Leave out GPU waits between reads||ON|67B5E5|R|1
-5: Leave out GPU waits between reads||ON|67B5E5|R|1
-12: Leave out GPU waits between reads||ON|67B5E5|R|1
-40: Leave out GPU waits between reads||ON|67B5E5|R|1
-62: Leave out GPU waits between reads||ON|67B5E5|R|1
-77: Leave out GPU waits between reads||ON|67B5E5|R|1
-100: Leave out GPU waits between reads||ON|67B5E5|R|1
--1: Leave out GPU waits between reads||ON|67B5E5|R|1
+0: Simpler distant models sooner||game|98A3AA|SR|0
+1: Simpler distant models sooner||level one|B8C4CE|SR|1
+2: Simpler distant models sooner||level two|B8C4CE|SR|2
+5: Simpler distant models sooner||level three|B8C4CE|SR|3
+12: Simpler distant models sooner||level three|B8C4CE|SR|3
+40: Simpler distant models sooner||level three|B8C4CE|SR|3
+62: Simpler distant models sooner||level three|B8C4CE|SR|3
+77: Simpler distant models sooner||level three|B8C4CE|SR|3
+100: Simpler distant models sooner||level three|B8C4CE|SR|3
+-1: Simpler distant models sooner||game|98A3AA|SR|0
+0: Flatter distant terrain||game|98A3AA|SR|0
+1: Flatter distant terrain||level one|B8C4CE|SR|1
+2: Flatter distant terrain||level two|B8C4CE|SR|2
+5: Flatter distant terrain||level three|B8C4CE|SR|3
+12: Flatter distant terrain||level three|B8C4CE|SR|3
+40: Flatter distant terrain||level three|B8C4CE|SR|3
+62: Flatter distant terrain||level three|B8C4CE|SR|3
+77: Flatter distant terrain||level three|B8C4CE|SR|3
+100: Flatter distant terrain||level three|B8C4CE|SR|3
+-1: Flatter distant terrain||game|98A3AA|SR|0
+0: Particle count||game|98A3AA|SR|0
+1: Particle count||level one|B8C4CE|SR|1
+2: Particle count||level two|B8C4CE|SR|2
+5: Particle count||level four|B8C4CE|SR|4
+12: Particle count||level four|B8C4CE|SR|4
+40: Particle count||level four|B8C4CE|SR|4
+62: Particle count||level four|B8C4CE|SR|4
+77: Particle count||level four|B8C4CE|SR|4
+100: Particle count||level four|B8C4CE|SR|4
+-1: Particle count||game|98A3AA|SR|0
+0: Disable contact shadows||game|98A3AA|SR|0
+1: Disable contact shadows||level one|B8C4CE|SR|1
+2: Disable contact shadows||level one|B8C4CE|SR|1
+5: Disable contact shadows||level one|B8C4CE|SR|1
+12: Disable contact shadows||level one|B8C4CE|SR|1
+40: Disable contact shadows||level one|B8C4CE|SR|1
+62: Disable contact shadows||level one|B8C4CE|SR|1
+77: Disable contact shadows||level one|B8C4CE|SR|1
+100: Disable contact shadows||level one|B8C4CE|SR|1
+-1: Disable contact shadows||game|98A3AA|SR|0
+0: Fine-tune fog resolution||game|98A3AA|SR|0
+1: Fine-tune fog resolution||level one|B8C4CE|SR|1
+2: Fine-tune fog resolution||level two|B8C4CE|SR|2
+5: Fine-tune fog resolution||level two|B8C4CE|SR|2
+12: Fine-tune fog resolution||level two|B8C4CE|SR|2
+40: Fine-tune fog resolution||level two|B8C4CE|SR|2
+62: Fine-tune fog resolution||level two|B8C4CE|SR|2
+77: Fine-tune fog resolution||level two|B8C4CE|SR|2
+100: Fine-tune fog resolution||level two|B8C4CE|SR|2
+-1: Fine-tune fog resolution||game|98A3AA|SR|0
+0: Half-resolution reflections||game|98A3AA|SR|0
+1: Half-resolution reflections||level one|B8C4CE|SR|1
+2: Half-resolution reflections||level two|B8C4CE|SR|2
+5: Half-resolution reflections||level two|B8C4CE|SR|2
+12: Half-resolution reflections||level two|B8C4CE|SR|2
+40: Half-resolution reflections||level two|B8C4CE|SR|2
+62: Half-resolution reflections||level two|B8C4CE|SR|2
+77: Half-resolution reflections||level two|B8C4CE|SR|2
+100: Half-resolution reflections||level two|B8C4CE|SR|2
+-1: Half-resolution reflections||game|98A3AA|SR|0
+0: Shorter draw distance||0.50|B8C4CE|SR|50
+1: Shorter draw distance||0.50|B8C4CE|SR|50
+2: Shorter draw distance||0.50|B8C4CE|SR|50
+5: Shorter draw distance||0.50|B8C4CE|SR|50
+12: Shorter draw distance||0.50|B8C4CE|SR|50
+40: Shorter draw distance||0.50|B8C4CE|SR|50
+62: Shorter draw distance||0.60|B8C4CE|SR|60
+77: Shorter draw distance||0.75|B8C4CE|SR|75
+100: Shorter draw distance||1.00|98A3AA|SR|100
+-1: Shorter draw distance||0.50|B8C4CE|SR|50
+0: Particle opacity (fainter)||5%|B8C4CE|SR|5
+1: Particle opacity (fainter)||5%|B8C4CE|SR|5
+2: Particle opacity (fainter)||5%|B8C4CE|SR|5
+5: Particle opacity (fainter)||5%|B8C4CE|SR|5
+12: Particle opacity (fainter)||15%|B8C4CE|SR|15
+40: Particle opacity (fainter)||35%|B8C4CE|SR|35
+62: Particle opacity (fainter)||60%|B8C4CE|SR|60
+77: Particle opacity (fainter)||60%|B8C4CE|SR|60
+100: Particle opacity (fainter)||100% (game)|98A3AA|SR|100
+-1: Particle opacity (fainter)||5%|B8C4CE|SR|5
+0: Particle size (smaller)||25% (restart)|B8C4CE|SR|25
+1: Particle size (smaller)||25% (restart)|B8C4CE|SR|25
+2: Particle size (smaller)||25% (restart)|B8C4CE|SR|25
+5: Particle size (smaller)||25% (restart)|B8C4CE|SR|25
+12: Particle size (smaller)||25% (restart)|B8C4CE|SR|25
+40: Particle size (smaller)||40% (restart)|B8C4CE|SR|40
+62: Particle size (smaller)||60% (restart)|B8C4CE|SR|60
+77: Particle size (smaller)||80% (restart)|B8C4CE|SR|80
+100: Particle size (smaller)||100% (game)|98A3AA|SR|100
+-1: Particle size (smaller)||25% (restart)|B8C4CE|SR|25
+0: FSR sharpening strength||game|98A3AA|SR|0
+1: FSR sharpening strength||level one|B8C4CE|SR|1
+2: FSR sharpening strength||level two|B8C4CE|SR|2
+5: FSR sharpening strength||level four|B8C4CE|SR|5
+12: FSR sharpening strength||level four|B8C4CE|SR|5
+40: FSR sharpening strength||level four|B8C4CE|SR|5
+62: FSR sharpening strength||level four|B8C4CE|SR|5
+77: FSR sharpening strength||level four|B8C4CE|SR|5
+100: FSR sharpening strength||level four|B8C4CE|SR|5
+-1: FSR sharpening strength||game|98A3AA|SR|0
+0: Batch GPU sync barriers||OFF (hooked)|98A3AA|R|0
+1: Batch GPU sync barriers||ON|B0D98A|R|1
+2: Batch GPU sync barriers||ON|B0D98A|R|1
+5: Batch GPU sync barriers||ON|B0D98A|R|1
+12: Batch GPU sync barriers||ON|B0D98A|R|1
+40: Batch GPU sync barriers||ON|B0D98A|R|1
+62: Batch GPU sync barriers||ON|B0D98A|R|1
+77: Batch GPU sync barriers||ON|B0D98A|R|1
+100: Batch GPU sync barriers||ON|B0D98A|R|1
+-1: Batch GPU sync barriers||ON|B0D98A|R|1
+0: Relaxed GPU barriers A (Linux/Proton)||off|98A3AA|R|0
+1: Relaxed GPU barriers A (Linux/Proton)||ON|B0D98A|R|1
+2: Relaxed GPU barriers A (Linux/Proton)||ON|B0D98A|R|1
+5: Relaxed GPU barriers A (Linux/Proton)||ON|B0D98A|R|1
+12: Relaxed GPU barriers A (Linux/Proton)||ON|B0D98A|R|1
+40: Relaxed GPU barriers A (Linux/Proton)||ON|B0D98A|R|1
+62: Relaxed GPU barriers A (Linux/Proton)||ON|B0D98A|R|1
+77: Relaxed GPU barriers A (Linux/Proton)||ON|B0D98A|R|1
+100: Relaxed GPU barriers A (Linux/Proton)||ON|B0D98A|R|1
+-1: Relaxed GPU barriers A (Linux/Proton)||ON|B0D98A|R|1
+0: Relaxed GPU barriers B (Linux/Proton)||off|98A3AA|R|0
+1: Relaxed GPU barriers B (Linux/Proton)||ON|67B5E5|R|1
+2: Relaxed GPU barriers B (Linux/Proton)||ON|67B5E5|R|1
+5: Relaxed GPU barriers B (Linux/Proton)||ON|67B5E5|R|1
+12: Relaxed GPU barriers B (Linux/Proton)||ON|67B5E5|R|1
+40: Relaxed GPU barriers B (Linux/Proton)||ON|67B5E5|R|1
+62: Relaxed GPU barriers B (Linux/Proton)||ON|67B5E5|R|1
+77: Relaxed GPU barriers B (Linux/Proton)||ON|67B5E5|R|1
+100: Relaxed GPU barriers B (Linux/Proton)||ON|67B5E5|R|1
+-1: Relaxed GPU barriers B (Linux/Proton)||ON|67B5E5|R|1
+0: Skip redundant GPU read barriers||off|98A3AA|R|0
+1: Skip redundant GPU read barriers||ON|67B5E5|R|1
+2: Skip redundant GPU read barriers||ON|67B5E5|R|1
+5: Skip redundant GPU read barriers||ON|67B5E5|R|1
+12: Skip redundant GPU read barriers||ON|67B5E5|R|1
+40: Skip redundant GPU read barriers||ON|67B5E5|R|1
+62: Skip redundant GPU read barriers||ON|67B5E5|R|1
+77: Skip redundant GPU read barriers||ON|67B5E5|R|1
+100: Skip redundant GPU read barriers||ON|67B5E5|R|1
+-1: Skip redundant GPU read barriers||ON|67B5E5|R|1
 == saved
 [ExtraPerf] ParticleAmount = 100
 [ExtraPerf] ParticleSize = 25
@@ -1932,27 +1932,27 @@ live vrs 0 7 0 0 0 0 calls 23
 [Perf] VrsWideExclude = 0
 
 == reset
-Preset (changes the look)||game (all off)|98A3AA|SR|0
+Visual quality preset (changes look)||game (all off)|98A3AA|SR|0
 World shading strength||2 Selective high (next launch)|B0D98A|SR|1
-Simpler clouds||game|98A3AA|SR|0
-Coarser fog||game|98A3AA|SR|0
-Coarser bounce light||game|98A3AA|SR|0
+Simpler sky clouds||game|98A3AA|SR|0
+Lower volumetric fog quality||game|98A3AA|SR|0
+Simpler indirect lighting||game|98A3AA|SR|0
 Shorter sun shadow distance||game|98A3AA|SR|0
 Harder shadow edges||game|98A3AA|SR|0
-Simpler shapes sooner||game|98A3AA|SR|0
-Flatter far ground||game|98A3AA|SR|0
-Amount of particles||game|98A3AA|SR|0
-No contact shadows||game|98A3AA|SR|0
-Finer steps for the fog blocks||game|98A3AA|SR|0
-Reflections at half size||game|98A3AA|SR|0
-Shorter view distance||1.00|98A3AA|SR|100
-Visibility (fainter)||100% (game)|98A3AA|SR|100
-Size (smaller)||100% (game)|98A3AA|SR|100
-Sharper picture with FSR||game|98A3AA|SR|0
-Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
-Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
-Lighter GPU waits, B (Linux/Proton)||off|98A3AA|R|0
-Leave out GPU waits between reads||off|98A3AA|R|0
+Simpler distant models sooner||game|98A3AA|SR|0
+Flatter distant terrain||game|98A3AA|SR|0
+Particle count||game|98A3AA|SR|0
+Disable contact shadows||game|98A3AA|SR|0
+Fine-tune fog resolution||game|98A3AA|SR|0
+Half-resolution reflections||game|98A3AA|SR|0
+Shorter draw distance||1.00|98A3AA|SR|100
+Particle opacity (fainter)||100% (game)|98A3AA|SR|100
+Particle size (smaller)||100% (game)|98A3AA|SR|100
+FSR sharpening strength||game|98A3AA|SR|0
+Batch GPU sync barriers||OFF (hooked)|98A3AA|R|0
+Relaxed GPU barriers A (Linux/Proton)||off|98A3AA|R|0
+Relaxed GPU barriers B (Linux/Proton)||off|98A3AA|R|0
+Skip redundant GPU read barriers||off|98A3AA|R|0
 live vrs 3 7 0 0 0 0 calls 25
 == saved
 [ExtraPerf] ParticleAmount = 100
@@ -2069,469 +2069,469 @@ World shading strength||6 4x4 (live)|B0D98A|SR|1
 World shading strength||6 4x4 (live)|B0D98A|SR|1
 World shading strength||6 4x4 (live)|B0D98A|SR|1
 World shading strength||6 4x4 (live)|B0D98A|SR|1
-Preset (changes the look)||Restart needed: game (all off)|67B5E5|SR|0
-Size (smaller)||80%|B8C4CE|SR|80
-Size (smaller)||80% (restart)|B8C4CE|SR|80
+Visual quality preset (changes look)||Restart needed: game (all off)|67B5E5|SR|0
+Particle size (smaller)||80%|B8C4CE|SR|80
+Particle size (smaller)||80% (restart)|B8C4CE|SR|80
 == Mod Forge
 == Preset=7
-Preset (changes the look)||preset 7|B0D98A|SR|7
+Visual quality preset (changes look)||preset 7|B0D98A|SR|7
 World shading strength||4 2x2 (live)|B0D98A|SR|1
-Simpler clouds||level one|B8C4CE|SR|1
-Coarser fog||level one|B8C4CE|SR|1
-Coarser bounce light||level two|B8C4CE|SR|2
+Simpler sky clouds||level one|B8C4CE|SR|1
+Lower volumetric fog quality||level one|B8C4CE|SR|1
+Simpler indirect lighting||level two|B8C4CE|SR|2
 Shorter sun shadow distance||level one|B8C4CE|SR|1
 Harder shadow edges||level one|B8C4CE|SR|1
-Simpler shapes sooner||game|98A3AA|SR|0
-Flatter far ground||level one|B8C4CE|SR|1
-Amount of particles||level one|B8C4CE|SR|1
-No contact shadows||level one|B8C4CE|SR|1
-Finer steps for the fog blocks||game|98A3AA|SR|0
-Reflections at half size||level one|B8C4CE|SR|1
-Shorter view distance||1.00|98A3AA|SR|100
-Visibility (fainter)||100% (game)|98A3AA|SR|100
-Size (smaller)||100% (game)|98A3AA|SR|100
-Sharper picture with FSR||game|98A3AA|SR|0
-Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
-Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
-Lighter GPU waits, B (Linux/Proton)||off|98A3AA|R|0
-Leave out GPU waits between reads||off|98A3AA|R|0
+Simpler distant models sooner||game|98A3AA|SR|0
+Flatter distant terrain||level one|B8C4CE|SR|1
+Particle count||level one|B8C4CE|SR|1
+Disable contact shadows||level one|B8C4CE|SR|1
+Fine-tune fog resolution||game|98A3AA|SR|0
+Half-resolution reflections||level one|B8C4CE|SR|1
+Shorter draw distance||1.00|98A3AA|SR|100
+Particle opacity (fainter)||100% (game)|98A3AA|SR|100
+Particle size (smaller)||100% (game)|98A3AA|SR|100
+FSR sharpening strength||game|98A3AA|SR|0
+Batch GPU sync barriers||OFF (hooked)|98A3AA|R|0
+Relaxed GPU barriers A (Linux/Proton)||off|98A3AA|R|0
+Relaxed GPU barriers B (Linux/Proton)||off|98A3AA|R|0
+Skip redundant GPU read barriers||off|98A3AA|R|0
 live vrs 1 7 0 1 1 70 calls 0
 == Preset=0
-Preset (changes the look)||game (all off)|98A3AA|SR|0
+Visual quality preset (changes look)||game (all off)|98A3AA|SR|0
 World shading strength||Off (live)|98A3AA|SR|0
-Simpler clouds||game|98A3AA|SR|0
-Coarser fog||game|98A3AA|SR|0
-Coarser bounce light||game|98A3AA|SR|0
+Simpler sky clouds||game|98A3AA|SR|0
+Lower volumetric fog quality||game|98A3AA|SR|0
+Simpler indirect lighting||game|98A3AA|SR|0
 Shorter sun shadow distance||game|98A3AA|SR|0
 Harder shadow edges||game|98A3AA|SR|0
-Simpler shapes sooner||game|98A3AA|SR|0
-Flatter far ground||game|98A3AA|SR|0
-Amount of particles||game|98A3AA|SR|0
-No contact shadows||game|98A3AA|SR|0
-Finer steps for the fog blocks||game|98A3AA|SR|0
-Reflections at half size||game|98A3AA|SR|0
-Shorter view distance||1.00|98A3AA|SR|100
-Visibility (fainter)||100% (game)|98A3AA|SR|100
-Size (smaller)||100% (game)|98A3AA|SR|100
-Sharper picture with FSR||game|98A3AA|SR|0
-Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
-Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
-Lighter GPU waits, B (Linux/Proton)||off|98A3AA|R|0
-Leave out GPU waits between reads||off|98A3AA|R|0
+Simpler distant models sooner||game|98A3AA|SR|0
+Flatter distant terrain||game|98A3AA|SR|0
+Particle count||game|98A3AA|SR|0
+Disable contact shadows||game|98A3AA|SR|0
+Fine-tune fog resolution||game|98A3AA|SR|0
+Half-resolution reflections||game|98A3AA|SR|0
+Shorter draw distance||1.00|98A3AA|SR|100
+Particle opacity (fainter)||100% (game)|98A3AA|SR|100
+Particle size (smaller)||100% (game)|98A3AA|SR|100
+FSR sharpening strength||game|98A3AA|SR|0
+Batch GPU sync barriers||OFF (hooked)|98A3AA|R|0
+Relaxed GPU barriers A (Linux/Proton)||off|98A3AA|R|0
+Relaxed GPU barriers B (Linux/Proton)||off|98A3AA|R|0
+Skip redundant GPU read barriers||off|98A3AA|R|0
 live vrs 0 7 0 1 1 0 calls 0
 == XGI=4
-Preset (changes the look)||custom|B8C4CE|SR|-1
+Visual quality preset (changes look)||custom|B8C4CE|SR|-1
 World shading strength||Off (live)|98A3AA|SR|0
-Simpler clouds||game|98A3AA|SR|0
-Coarser fog||game|98A3AA|SR|0
-Coarser bounce light||level four|B8C4CE|SR|4
+Simpler sky clouds||game|98A3AA|SR|0
+Lower volumetric fog quality||game|98A3AA|SR|0
+Simpler indirect lighting||level four|B8C4CE|SR|4
 Shorter sun shadow distance||game|98A3AA|SR|0
 Harder shadow edges||game|98A3AA|SR|0
-Simpler shapes sooner||game|98A3AA|SR|0
-Flatter far ground||game|98A3AA|SR|0
-Amount of particles||game|98A3AA|SR|0
-No contact shadows||game|98A3AA|SR|0
-Finer steps for the fog blocks||game|98A3AA|SR|0
-Reflections at half size||game|98A3AA|SR|0
-Shorter view distance||1.00|98A3AA|SR|100
-Visibility (fainter)||100% (game)|98A3AA|SR|100
-Size (smaller)||100% (game)|98A3AA|SR|100
-Sharper picture with FSR||game|98A3AA|SR|0
-Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
-Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
-Lighter GPU waits, B (Linux/Proton)||off|98A3AA|R|0
-Leave out GPU waits between reads||off|98A3AA|R|0
+Simpler distant models sooner||game|98A3AA|SR|0
+Flatter distant terrain||game|98A3AA|SR|0
+Particle count||game|98A3AA|SR|0
+Disable contact shadows||game|98A3AA|SR|0
+Fine-tune fog resolution||game|98A3AA|SR|0
+Half-resolution reflections||game|98A3AA|SR|0
+Shorter draw distance||1.00|98A3AA|SR|100
+Particle opacity (fainter)||100% (game)|98A3AA|SR|100
+Particle size (smaller)||100% (game)|98A3AA|SR|100
+FSR sharpening strength||game|98A3AA|SR|0
+Batch GPU sync barriers||OFF (hooked)|98A3AA|R|0
+Relaxed GPU barriers A (Linux/Proton)||off|98A3AA|R|0
+Relaxed GPU barriers B (Linux/Proton)||off|98A3AA|R|0
+Skip redundant GPU read barriers||off|98A3AA|R|0
 live vrs 0 7 0 1 1 0 calls 0
 == XPRT=9
-Preset (changes the look)||custom|B8C4CE|SR|-1
+Visual quality preset (changes look)||custom|B8C4CE|SR|-1
 World shading strength||Off (live)|98A3AA|SR|0
-Simpler clouds||game|98A3AA|SR|0
-Coarser fog||game|98A3AA|SR|0
-Coarser bounce light||level four|B8C4CE|SR|4
+Simpler sky clouds||game|98A3AA|SR|0
+Lower volumetric fog quality||game|98A3AA|SR|0
+Simpler indirect lighting||level four|B8C4CE|SR|4
 Shorter sun shadow distance||game|98A3AA|SR|0
 Harder shadow edges||game|98A3AA|SR|0
-Simpler shapes sooner||game|98A3AA|SR|0
-Flatter far ground||game|98A3AA|SR|0
-Amount of particles||level four|B8C4CE|SR|4
-No contact shadows||game|98A3AA|SR|0
-Finer steps for the fog blocks||game|98A3AA|SR|0
-Reflections at half size||game|98A3AA|SR|0
-Shorter view distance||1.00|98A3AA|SR|100
-Visibility (fainter)||100% (game)|98A3AA|SR|100
-Size (smaller)||100% (game)|98A3AA|SR|100
-Sharper picture with FSR||game|98A3AA|SR|0
-Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
-Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
-Lighter GPU waits, B (Linux/Proton)||off|98A3AA|R|0
-Leave out GPU waits between reads||off|98A3AA|R|0
+Simpler distant models sooner||game|98A3AA|SR|0
+Flatter distant terrain||game|98A3AA|SR|0
+Particle count||level four|B8C4CE|SR|4
+Disable contact shadows||game|98A3AA|SR|0
+Fine-tune fog resolution||game|98A3AA|SR|0
+Half-resolution reflections||game|98A3AA|SR|0
+Shorter draw distance||1.00|98A3AA|SR|100
+Particle opacity (fainter)||100% (game)|98A3AA|SR|100
+Particle size (smaller)||100% (game)|98A3AA|SR|100
+FSR sharpening strength||game|98A3AA|SR|0
+Batch GPU sync barriers||OFF (hooked)|98A3AA|R|0
+Relaxed GPU barriers A (Linux/Proton)||off|98A3AA|R|0
+Relaxed GPU barriers B (Linux/Proton)||off|98A3AA|R|0
+Skip redundant GPU read barriers||off|98A3AA|R|0
 live vrs 0 7 0 1 1 0 calls 0
 == RenderDistance=0.72
-Preset (changes the look)||custom|B8C4CE|SR|-1
+Visual quality preset (changes look)||custom|B8C4CE|SR|-1
 World shading strength||Off (live)|98A3AA|SR|0
-Simpler clouds||game|98A3AA|SR|0
-Coarser fog||game|98A3AA|SR|0
-Coarser bounce light||level four|B8C4CE|SR|4
+Simpler sky clouds||game|98A3AA|SR|0
+Lower volumetric fog quality||game|98A3AA|SR|0
+Simpler indirect lighting||level four|B8C4CE|SR|4
 Shorter sun shadow distance||game|98A3AA|SR|0
 Harder shadow edges||game|98A3AA|SR|0
-Simpler shapes sooner||game|98A3AA|SR|0
-Flatter far ground||game|98A3AA|SR|0
-Amount of particles||level four|B8C4CE|SR|4
-No contact shadows||game|98A3AA|SR|0
-Finer steps for the fog blocks||game|98A3AA|SR|0
-Reflections at half size||game|98A3AA|SR|0
-Shorter view distance||0.70|B8C4CE|SR|70
-Visibility (fainter)||100% (game)|98A3AA|SR|100
-Size (smaller)||100% (game)|98A3AA|SR|100
-Sharper picture with FSR||game|98A3AA|SR|0
-Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
-Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
-Lighter GPU waits, B (Linux/Proton)||off|98A3AA|R|0
-Leave out GPU waits between reads||off|98A3AA|R|0
+Simpler distant models sooner||game|98A3AA|SR|0
+Flatter distant terrain||game|98A3AA|SR|0
+Particle count||level four|B8C4CE|SR|4
+Disable contact shadows||game|98A3AA|SR|0
+Fine-tune fog resolution||game|98A3AA|SR|0
+Half-resolution reflections||game|98A3AA|SR|0
+Shorter draw distance||0.70|B8C4CE|SR|70
+Particle opacity (fainter)||100% (game)|98A3AA|SR|100
+Particle size (smaller)||100% (game)|98A3AA|SR|100
+FSR sharpening strength||game|98A3AA|SR|0
+Batch GPU sync barriers||OFF (hooked)|98A3AA|R|0
+Relaxed GPU barriers A (Linux/Proton)||off|98A3AA|R|0
+Relaxed GPU barriers B (Linux/Proton)||off|98A3AA|R|0
+Skip redundant GPU read barriers||off|98A3AA|R|0
 live vrs 0 7 0 1 1 0 calls 0
 == RenderDistance=x
-Preset (changes the look)||custom|B8C4CE|SR|-1
+Visual quality preset (changes look)||custom|B8C4CE|SR|-1
 World shading strength||Off (live)|98A3AA|SR|0
-Simpler clouds||game|98A3AA|SR|0
-Coarser fog||game|98A3AA|SR|0
-Coarser bounce light||level four|B8C4CE|SR|4
+Simpler sky clouds||game|98A3AA|SR|0
+Lower volumetric fog quality||game|98A3AA|SR|0
+Simpler indirect lighting||level four|B8C4CE|SR|4
 Shorter sun shadow distance||game|98A3AA|SR|0
 Harder shadow edges||game|98A3AA|SR|0
-Simpler shapes sooner||game|98A3AA|SR|0
-Flatter far ground||game|98A3AA|SR|0
-Amount of particles||level four|B8C4CE|SR|4
-No contact shadows||game|98A3AA|SR|0
-Finer steps for the fog blocks||game|98A3AA|SR|0
-Reflections at half size||game|98A3AA|SR|0
-Shorter view distance||1.00|98A3AA|SR|100
-Visibility (fainter)||100% (game)|98A3AA|SR|100
-Size (smaller)||100% (game)|98A3AA|SR|100
-Sharper picture with FSR||game|98A3AA|SR|0
-Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
-Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
-Lighter GPU waits, B (Linux/Proton)||off|98A3AA|R|0
-Leave out GPU waits between reads||off|98A3AA|R|0
+Simpler distant models sooner||game|98A3AA|SR|0
+Flatter distant terrain||game|98A3AA|SR|0
+Particle count||level four|B8C4CE|SR|4
+Disable contact shadows||game|98A3AA|SR|0
+Fine-tune fog resolution||game|98A3AA|SR|0
+Half-resolution reflections||game|98A3AA|SR|0
+Shorter draw distance||1.00|98A3AA|SR|100
+Particle opacity (fainter)||100% (game)|98A3AA|SR|100
+Particle size (smaller)||100% (game)|98A3AA|SR|100
+FSR sharpening strength||game|98A3AA|SR|0
+Batch GPU sync barriers||OFF (hooked)|98A3AA|R|0
+Relaxed GPU barriers A (Linux/Proton)||off|98A3AA|R|0
+Relaxed GPU barriers B (Linux/Proton)||off|98A3AA|R|0
+Skip redundant GPU read barriers||off|98A3AA|R|0
 live vrs 0 7 0 1 1 0 calls 0
 == ParticleAmount=50
-Preset (changes the look)||custom|B8C4CE|SR|-1
+Visual quality preset (changes look)||custom|B8C4CE|SR|-1
 World shading strength||Off (live)|98A3AA|SR|0
-Simpler clouds||game|98A3AA|SR|0
-Coarser fog||game|98A3AA|SR|0
-Coarser bounce light||level four|B8C4CE|SR|4
+Simpler sky clouds||game|98A3AA|SR|0
+Lower volumetric fog quality||game|98A3AA|SR|0
+Simpler indirect lighting||level four|B8C4CE|SR|4
 Shorter sun shadow distance||game|98A3AA|SR|0
 Harder shadow edges||game|98A3AA|SR|0
-Simpler shapes sooner||game|98A3AA|SR|0
-Flatter far ground||game|98A3AA|SR|0
-Amount of particles||level two|B8C4CE|SR|2
-No contact shadows||game|98A3AA|SR|0
-Finer steps for the fog blocks||game|98A3AA|SR|0
-Reflections at half size||game|98A3AA|SR|0
-Shorter view distance||1.00|98A3AA|SR|100
-Visibility (fainter)||100% (game)|98A3AA|SR|100
-Size (smaller)||100% (game)|98A3AA|SR|100
-Sharper picture with FSR||game|98A3AA|SR|0
-Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
-Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
-Lighter GPU waits, B (Linux/Proton)||off|98A3AA|R|0
-Leave out GPU waits between reads||off|98A3AA|R|0
+Simpler distant models sooner||game|98A3AA|SR|0
+Flatter distant terrain||game|98A3AA|SR|0
+Particle count||level two|B8C4CE|SR|2
+Disable contact shadows||game|98A3AA|SR|0
+Fine-tune fog resolution||game|98A3AA|SR|0
+Half-resolution reflections||game|98A3AA|SR|0
+Shorter draw distance||1.00|98A3AA|SR|100
+Particle opacity (fainter)||100% (game)|98A3AA|SR|100
+Particle size (smaller)||100% (game)|98A3AA|SR|100
+FSR sharpening strength||game|98A3AA|SR|0
+Batch GPU sync barriers||OFF (hooked)|98A3AA|R|0
+Relaxed GPU barriers A (Linux/Proton)||off|98A3AA|R|0
+Relaxed GPU barriers B (Linux/Proton)||off|98A3AA|R|0
+Skip redundant GPU read barriers||off|98A3AA|R|0
 live vrs 0 7 0 1 1 0 calls 0
 == ParticleVisibility=20
-Preset (changes the look)||custom|B8C4CE|SR|-1
+Visual quality preset (changes look)||custom|B8C4CE|SR|-1
 World shading strength||Off (live)|98A3AA|SR|0
-Simpler clouds||game|98A3AA|SR|0
-Coarser fog||game|98A3AA|SR|0
-Coarser bounce light||level four|B8C4CE|SR|4
+Simpler sky clouds||game|98A3AA|SR|0
+Lower volumetric fog quality||game|98A3AA|SR|0
+Simpler indirect lighting||level four|B8C4CE|SR|4
 Shorter sun shadow distance||game|98A3AA|SR|0
 Harder shadow edges||game|98A3AA|SR|0
-Simpler shapes sooner||game|98A3AA|SR|0
-Flatter far ground||game|98A3AA|SR|0
-Amount of particles||level two|B8C4CE|SR|2
-No contact shadows||game|98A3AA|SR|0
-Finer steps for the fog blocks||game|98A3AA|SR|0
-Reflections at half size||game|98A3AA|SR|0
-Shorter view distance||1.00|98A3AA|SR|100
-Visibility (fainter)||15%|B8C4CE|SR|15
-Size (smaller)||100% (game)|98A3AA|SR|100
-Sharper picture with FSR||game|98A3AA|SR|0
-Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
-Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
-Lighter GPU waits, B (Linux/Proton)||off|98A3AA|R|0
-Leave out GPU waits between reads||off|98A3AA|R|0
+Simpler distant models sooner||game|98A3AA|SR|0
+Flatter distant terrain||game|98A3AA|SR|0
+Particle count||level two|B8C4CE|SR|2
+Disable contact shadows||game|98A3AA|SR|0
+Fine-tune fog resolution||game|98A3AA|SR|0
+Half-resolution reflections||game|98A3AA|SR|0
+Shorter draw distance||1.00|98A3AA|SR|100
+Particle opacity (fainter)||15%|B8C4CE|SR|15
+Particle size (smaller)||100% (game)|98A3AA|SR|100
+FSR sharpening strength||game|98A3AA|SR|0
+Batch GPU sync barriers||OFF (hooked)|98A3AA|R|0
+Relaxed GPU barriers A (Linux/Proton)||off|98A3AA|R|0
+Relaxed GPU barriers B (Linux/Proton)||off|98A3AA|R|0
+Skip redundant GPU read barriers||off|98A3AA|R|0
 live vrs 0 7 0 1 1 0 calls 0
 == ParticleSize=61
-Preset (changes the look)||custom|B8C4CE|SR|-1
+Visual quality preset (changes look)||custom|B8C4CE|SR|-1
 World shading strength||Off (live)|98A3AA|SR|0
-Simpler clouds||game|98A3AA|SR|0
-Coarser fog||game|98A3AA|SR|0
-Coarser bounce light||level four|B8C4CE|SR|4
+Simpler sky clouds||game|98A3AA|SR|0
+Lower volumetric fog quality||game|98A3AA|SR|0
+Simpler indirect lighting||level four|B8C4CE|SR|4
 Shorter sun shadow distance||game|98A3AA|SR|0
 Harder shadow edges||game|98A3AA|SR|0
-Simpler shapes sooner||game|98A3AA|SR|0
-Flatter far ground||game|98A3AA|SR|0
-Amount of particles||level two|B8C4CE|SR|2
-No contact shadows||game|98A3AA|SR|0
-Finer steps for the fog blocks||game|98A3AA|SR|0
-Reflections at half size||game|98A3AA|SR|0
-Shorter view distance||1.00|98A3AA|SR|100
-Visibility (fainter)||15%|B8C4CE|SR|15
-Size (smaller)||60% (restart)|B8C4CE|SR|60
-Sharper picture with FSR||game|98A3AA|SR|0
-Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
-Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
-Lighter GPU waits, B (Linux/Proton)||off|98A3AA|R|0
-Leave out GPU waits between reads||off|98A3AA|R|0
+Simpler distant models sooner||game|98A3AA|SR|0
+Flatter distant terrain||game|98A3AA|SR|0
+Particle count||level two|B8C4CE|SR|2
+Disable contact shadows||game|98A3AA|SR|0
+Fine-tune fog resolution||game|98A3AA|SR|0
+Half-resolution reflections||game|98A3AA|SR|0
+Shorter draw distance||1.00|98A3AA|SR|100
+Particle opacity (fainter)||15%|B8C4CE|SR|15
+Particle size (smaller)||60% (restart)|B8C4CE|SR|60
+FSR sharpening strength||game|98A3AA|SR|0
+Batch GPU sync barriers||OFF (hooked)|98A3AA|R|0
+Relaxed GPU barriers A (Linux/Proton)||off|98A3AA|R|0
+Relaxed GPU barriers B (Linux/Proton)||off|98A3AA|R|0
+Skip redundant GPU read barriers||off|98A3AA|R|0
 live vrs 0 7 0 1 1 0 calls 0
 == XSHARP=3
-Preset (changes the look)||custom|B8C4CE|SR|-1
+Visual quality preset (changes look)||custom|B8C4CE|SR|-1
 World shading strength||Off (live)|98A3AA|SR|0
-Simpler clouds||game|98A3AA|SR|0
-Coarser fog||game|98A3AA|SR|0
-Coarser bounce light||level four|B8C4CE|SR|4
+Simpler sky clouds||game|98A3AA|SR|0
+Lower volumetric fog quality||game|98A3AA|SR|0
+Simpler indirect lighting||level four|B8C4CE|SR|4
 Shorter sun shadow distance||game|98A3AA|SR|0
 Harder shadow edges||game|98A3AA|SR|0
-Simpler shapes sooner||game|98A3AA|SR|0
-Flatter far ground||game|98A3AA|SR|0
-Amount of particles||level two|B8C4CE|SR|2
-No contact shadows||game|98A3AA|SR|0
-Finer steps for the fog blocks||game|98A3AA|SR|0
-Reflections at half size||game|98A3AA|SR|0
-Shorter view distance||1.00|98A3AA|SR|100
-Visibility (fainter)||15%|B8C4CE|SR|15
-Size (smaller)||60% (restart)|B8C4CE|SR|60
-Sharper picture with FSR||level three|B8C4CE|SR|3
-Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
-Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
-Lighter GPU waits, B (Linux/Proton)||off|98A3AA|R|0
-Leave out GPU waits between reads||off|98A3AA|R|0
+Simpler distant models sooner||game|98A3AA|SR|0
+Flatter distant terrain||game|98A3AA|SR|0
+Particle count||level two|B8C4CE|SR|2
+Disable contact shadows||game|98A3AA|SR|0
+Fine-tune fog resolution||game|98A3AA|SR|0
+Half-resolution reflections||game|98A3AA|SR|0
+Shorter draw distance||1.00|98A3AA|SR|100
+Particle opacity (fainter)||15%|B8C4CE|SR|15
+Particle size (smaller)||60% (restart)|B8C4CE|SR|60
+FSR sharpening strength||level three|B8C4CE|SR|3
+Batch GPU sync barriers||OFF (hooked)|98A3AA|R|0
+Relaxed GPU barriers A (Linux/Proton)||off|98A3AA|R|0
+Relaxed GPU barriers B (Linux/Proton)||off|98A3AA|R|0
+Skip redundant GPU read barriers||off|98A3AA|R|0
 live vrs 0 7 0 1 1 0 calls 0
 == Barriers=1
-Preset (changes the look)||custom|B8C4CE|SR|-1
+Visual quality preset (changes look)||custom|B8C4CE|SR|-1
 World shading strength||Off (live)|98A3AA|SR|0
-Simpler clouds||game|98A3AA|SR|0
-Coarser fog||game|98A3AA|SR|0
-Coarser bounce light||level four|B8C4CE|SR|4
+Simpler sky clouds||game|98A3AA|SR|0
+Lower volumetric fog quality||game|98A3AA|SR|0
+Simpler indirect lighting||level four|B8C4CE|SR|4
 Shorter sun shadow distance||game|98A3AA|SR|0
 Harder shadow edges||game|98A3AA|SR|0
-Simpler shapes sooner||game|98A3AA|SR|0
-Flatter far ground||game|98A3AA|SR|0
-Amount of particles||level two|B8C4CE|SR|2
-No contact shadows||game|98A3AA|SR|0
-Finer steps for the fog blocks||game|98A3AA|SR|0
-Reflections at half size||game|98A3AA|SR|0
-Shorter view distance||1.00|98A3AA|SR|100
-Visibility (fainter)||15%|B8C4CE|SR|15
-Size (smaller)||60% (restart)|B8C4CE|SR|60
-Sharper picture with FSR||level three|B8C4CE|SR|3
-Send GPU waits in groups||ON|B0D98A|R|1
-Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
-Lighter GPU waits, B (Linux/Proton)||off|98A3AA|R|0
-Leave out GPU waits between reads||off|98A3AA|R|0
+Simpler distant models sooner||game|98A3AA|SR|0
+Flatter distant terrain||game|98A3AA|SR|0
+Particle count||level two|B8C4CE|SR|2
+Disable contact shadows||game|98A3AA|SR|0
+Fine-tune fog resolution||game|98A3AA|SR|0
+Half-resolution reflections||game|98A3AA|SR|0
+Shorter draw distance||1.00|98A3AA|SR|100
+Particle opacity (fainter)||15%|B8C4CE|SR|15
+Particle size (smaller)||60% (restart)|B8C4CE|SR|60
+FSR sharpening strength||level three|B8C4CE|SR|3
+Batch GPU sync barriers||ON|B0D98A|R|1
+Relaxed GPU barriers A (Linux/Proton)||off|98A3AA|R|0
+Relaxed GPU barriers B (Linux/Proton)||off|98A3AA|R|0
+Skip redundant GPU read barriers||off|98A3AA|R|0
 live vrs 0 7 0 1 1 0 calls 0
 == Barriers=2
-Preset (changes the look)||custom|B8C4CE|SR|-1
+Visual quality preset (changes look)||custom|B8C4CE|SR|-1
 World shading strength||Off (live)|98A3AA|SR|0
-Simpler clouds||game|98A3AA|SR|0
-Coarser fog||game|98A3AA|SR|0
-Coarser bounce light||level four|B8C4CE|SR|4
+Simpler sky clouds||game|98A3AA|SR|0
+Lower volumetric fog quality||game|98A3AA|SR|0
+Simpler indirect lighting||level four|B8C4CE|SR|4
 Shorter sun shadow distance||game|98A3AA|SR|0
 Harder shadow edges||game|98A3AA|SR|0
-Simpler shapes sooner||game|98A3AA|SR|0
-Flatter far ground||game|98A3AA|SR|0
-Amount of particles||level two|B8C4CE|SR|2
-No contact shadows||game|98A3AA|SR|0
-Finer steps for the fog blocks||game|98A3AA|SR|0
-Reflections at half size||game|98A3AA|SR|0
-Shorter view distance||1.00|98A3AA|SR|100
-Visibility (fainter)||15%|B8C4CE|SR|15
-Size (smaller)||60% (restart)|B8C4CE|SR|60
-Sharper picture with FSR||level three|B8C4CE|SR|3
-Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
-Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
-Lighter GPU waits, B (Linux/Proton)||off|98A3AA|R|0
-Leave out GPU waits between reads||off|98A3AA|R|0
+Simpler distant models sooner||game|98A3AA|SR|0
+Flatter distant terrain||game|98A3AA|SR|0
+Particle count||level two|B8C4CE|SR|2
+Disable contact shadows||game|98A3AA|SR|0
+Fine-tune fog resolution||game|98A3AA|SR|0
+Half-resolution reflections||game|98A3AA|SR|0
+Shorter draw distance||1.00|98A3AA|SR|100
+Particle opacity (fainter)||15%|B8C4CE|SR|15
+Particle size (smaller)||60% (restart)|B8C4CE|SR|60
+FSR sharpening strength||level three|B8C4CE|SR|3
+Batch GPU sync barriers||OFF (hooked)|98A3AA|R|0
+Relaxed GPU barriers A (Linux/Proton)||off|98A3AA|R|0
+Relaxed GPU barriers B (Linux/Proton)||off|98A3AA|R|0
+Skip redundant GPU read barriers||off|98A3AA|R|0
 live vrs 0 7 0 1 1 0 calls 0
 == R2b=1
-Preset (changes the look)||custom|B8C4CE|SR|-1
+Visual quality preset (changes look)||custom|B8C4CE|SR|-1
 World shading strength||Off (live)|98A3AA|SR|0
-Simpler clouds||game|98A3AA|SR|0
-Coarser fog||game|98A3AA|SR|0
-Coarser bounce light||level four|B8C4CE|SR|4
+Simpler sky clouds||game|98A3AA|SR|0
+Lower volumetric fog quality||game|98A3AA|SR|0
+Simpler indirect lighting||level four|B8C4CE|SR|4
 Shorter sun shadow distance||game|98A3AA|SR|0
 Harder shadow edges||game|98A3AA|SR|0
-Simpler shapes sooner||game|98A3AA|SR|0
-Flatter far ground||game|98A3AA|SR|0
-Amount of particles||level two|B8C4CE|SR|2
-No contact shadows||game|98A3AA|SR|0
-Finer steps for the fog blocks||game|98A3AA|SR|0
-Reflections at half size||game|98A3AA|SR|0
-Shorter view distance||1.00|98A3AA|SR|100
-Visibility (fainter)||15%|B8C4CE|SR|15
-Size (smaller)||60% (restart)|B8C4CE|SR|60
-Sharper picture with FSR||level three|B8C4CE|SR|3
-Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
-Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
-Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
-Leave out GPU waits between reads||off|98A3AA|R|0
+Simpler distant models sooner||game|98A3AA|SR|0
+Flatter distant terrain||game|98A3AA|SR|0
+Particle count||level two|B8C4CE|SR|2
+Disable contact shadows||game|98A3AA|SR|0
+Fine-tune fog resolution||game|98A3AA|SR|0
+Half-resolution reflections||game|98A3AA|SR|0
+Shorter draw distance||1.00|98A3AA|SR|100
+Particle opacity (fainter)||15%|B8C4CE|SR|15
+Particle size (smaller)||60% (restart)|B8C4CE|SR|60
+FSR sharpening strength||level three|B8C4CE|SR|3
+Batch GPU sync barriers||OFF (hooked)|98A3AA|R|0
+Relaxed GPU barriers A (Linux/Proton)||off|98A3AA|R|0
+Relaxed GPU barriers B (Linux/Proton)||ON|67B5E5|R|1
+Skip redundant GPU read barriers||off|98A3AA|R|0
 live vrs 0 7 0 1 1 0 calls 0
 == VrsCeiling=3
-Preset (changes the look)||custom|B8C4CE|SR|-1
+Visual quality preset (changes look)||custom|B8C4CE|SR|-1
 World shading strength||1 Selective medium (live)|B0D98A|SR|1
-Simpler clouds||game|98A3AA|SR|0
-Coarser fog||game|98A3AA|SR|0
-Coarser bounce light||level four|B8C4CE|SR|4
+Simpler sky clouds||game|98A3AA|SR|0
+Lower volumetric fog quality||game|98A3AA|SR|0
+Simpler indirect lighting||level four|B8C4CE|SR|4
 Shorter sun shadow distance||game|98A3AA|SR|0
 Harder shadow edges||game|98A3AA|SR|0
-Simpler shapes sooner||game|98A3AA|SR|0
-Flatter far ground||game|98A3AA|SR|0
-Amount of particles||level two|B8C4CE|SR|2
-No contact shadows||game|98A3AA|SR|0
-Finer steps for the fog blocks||game|98A3AA|SR|0
-Reflections at half size||game|98A3AA|SR|0
-Shorter view distance||1.00|98A3AA|SR|100
-Visibility (fainter)||15%|B8C4CE|SR|15
-Size (smaller)||60% (restart)|B8C4CE|SR|60
-Sharper picture with FSR||level three|B8C4CE|SR|3
-Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
-Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
-Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
-Leave out GPU waits between reads||off|98A3AA|R|0
+Simpler distant models sooner||game|98A3AA|SR|0
+Flatter distant terrain||game|98A3AA|SR|0
+Particle count||level two|B8C4CE|SR|2
+Disable contact shadows||game|98A3AA|SR|0
+Fine-tune fog resolution||game|98A3AA|SR|0
+Half-resolution reflections||game|98A3AA|SR|0
+Shorter draw distance||1.00|98A3AA|SR|100
+Particle opacity (fainter)||15%|B8C4CE|SR|15
+Particle size (smaller)||60% (restart)|B8C4CE|SR|60
+FSR sharpening strength||level three|B8C4CE|SR|3
+Batch GPU sync barriers||OFF (hooked)|98A3AA|R|0
+Relaxed GPU barriers A (Linux/Proton)||off|98A3AA|R|0
+Relaxed GPU barriers B (Linux/Proton)||ON|67B5E5|R|1
+Skip redundant GPU read barriers||off|98A3AA|R|0
 live vrs 3 7 0 1 1 0 calls 0
 == VrsLayouts=5
-Preset (changes the look)||custom|B8C4CE|SR|-1
+Visual quality preset (changes look)||custom|B8C4CE|SR|-1
 World shading strength||Custom (live)|B0D98A|SR|1
-Simpler clouds||game|98A3AA|SR|0
-Coarser fog||game|98A3AA|SR|0
-Coarser bounce light||level four|B8C4CE|SR|4
+Simpler sky clouds||game|98A3AA|SR|0
+Lower volumetric fog quality||game|98A3AA|SR|0
+Simpler indirect lighting||level four|B8C4CE|SR|4
 Shorter sun shadow distance||game|98A3AA|SR|0
 Harder shadow edges||game|98A3AA|SR|0
-Simpler shapes sooner||game|98A3AA|SR|0
-Flatter far ground||game|98A3AA|SR|0
-Amount of particles||level two|B8C4CE|SR|2
-No contact shadows||game|98A3AA|SR|0
-Finer steps for the fog blocks||game|98A3AA|SR|0
-Reflections at half size||game|98A3AA|SR|0
-Shorter view distance||1.00|98A3AA|SR|100
-Visibility (fainter)||15%|B8C4CE|SR|15
-Size (smaller)||60% (restart)|B8C4CE|SR|60
-Sharper picture with FSR||level three|B8C4CE|SR|3
-Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
-Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
-Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
-Leave out GPU waits between reads||off|98A3AA|R|0
+Simpler distant models sooner||game|98A3AA|SR|0
+Flatter distant terrain||game|98A3AA|SR|0
+Particle count||level two|B8C4CE|SR|2
+Disable contact shadows||game|98A3AA|SR|0
+Fine-tune fog resolution||game|98A3AA|SR|0
+Half-resolution reflections||game|98A3AA|SR|0
+Shorter draw distance||1.00|98A3AA|SR|100
+Particle opacity (fainter)||15%|B8C4CE|SR|15
+Particle size (smaller)||60% (restart)|B8C4CE|SR|60
+FSR sharpening strength||level three|B8C4CE|SR|3
+Batch GPU sync barriers||OFF (hooked)|98A3AA|R|0
+Relaxed GPU barriers A (Linux/Proton)||off|98A3AA|R|0
+Relaxed GPU barriers B (Linux/Proton)||ON|67B5E5|R|1
+Skip redundant GPU read barriers||off|98A3AA|R|0
 live vrs 3 5 0 1 1 0 calls 0
 == VrsRate=2
-Preset (changes the look)||custom|B8C4CE|SR|-1
+Visual quality preset (changes look)||custom|B8C4CE|SR|-1
 World shading strength||Custom (live)|B0D98A|SR|1
-Simpler clouds||game|98A3AA|SR|0
-Coarser fog||game|98A3AA|SR|0
-Coarser bounce light||level four|B8C4CE|SR|4
+Simpler sky clouds||game|98A3AA|SR|0
+Lower volumetric fog quality||game|98A3AA|SR|0
+Simpler indirect lighting||level four|B8C4CE|SR|4
 Shorter sun shadow distance||game|98A3AA|SR|0
 Harder shadow edges||game|98A3AA|SR|0
-Simpler shapes sooner||game|98A3AA|SR|0
-Flatter far ground||game|98A3AA|SR|0
-Amount of particles||level two|B8C4CE|SR|2
-No contact shadows||game|98A3AA|SR|0
-Finer steps for the fog blocks||game|98A3AA|SR|0
-Reflections at half size||game|98A3AA|SR|0
-Shorter view distance||1.00|98A3AA|SR|100
-Visibility (fainter)||15%|B8C4CE|SR|15
-Size (smaller)||60% (restart)|B8C4CE|SR|60
-Sharper picture with FSR||level three|B8C4CE|SR|3
-Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
-Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
-Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
-Leave out GPU waits between reads||off|98A3AA|R|0
+Simpler distant models sooner||game|98A3AA|SR|0
+Flatter distant terrain||game|98A3AA|SR|0
+Particle count||level two|B8C4CE|SR|2
+Disable contact shadows||game|98A3AA|SR|0
+Fine-tune fog resolution||game|98A3AA|SR|0
+Half-resolution reflections||game|98A3AA|SR|0
+Shorter draw distance||1.00|98A3AA|SR|100
+Particle opacity (fainter)||15%|B8C4CE|SR|15
+Particle size (smaller)||60% (restart)|B8C4CE|SR|60
+FSR sharpening strength||level three|B8C4CE|SR|3
+Batch GPU sync barriers||OFF (hooked)|98A3AA|R|0
+Relaxed GPU barriers A (Linux/Proton)||off|98A3AA|R|0
+Relaxed GPU barriers B (Linux/Proton)||ON|67B5E5|R|1
+Skip redundant GPU read barriers||off|98A3AA|R|0
 live vrs 3 5 2 1 1 0 calls 0
 == VrsKeepCharacters=0
-Preset (changes the look)||custom|B8C4CE|SR|-1
+Visual quality preset (changes look)||custom|B8C4CE|SR|-1
 World shading strength||Custom (live)|B0D98A|SR|1
-Simpler clouds||game|98A3AA|SR|0
-Coarser fog||game|98A3AA|SR|0
-Coarser bounce light||level four|B8C4CE|SR|4
+Simpler sky clouds||game|98A3AA|SR|0
+Lower volumetric fog quality||game|98A3AA|SR|0
+Simpler indirect lighting||level four|B8C4CE|SR|4
 Shorter sun shadow distance||game|98A3AA|SR|0
 Harder shadow edges||game|98A3AA|SR|0
-Simpler shapes sooner||game|98A3AA|SR|0
-Flatter far ground||game|98A3AA|SR|0
-Amount of particles||level two|B8C4CE|SR|2
-No contact shadows||game|98A3AA|SR|0
-Finer steps for the fog blocks||game|98A3AA|SR|0
-Reflections at half size||game|98A3AA|SR|0
-Shorter view distance||1.00|98A3AA|SR|100
-Visibility (fainter)||15%|B8C4CE|SR|15
-Size (smaller)||60% (restart)|B8C4CE|SR|60
-Sharper picture with FSR||level three|B8C4CE|SR|3
-Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
-Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
-Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
-Leave out GPU waits between reads||off|98A3AA|R|0
+Simpler distant models sooner||game|98A3AA|SR|0
+Flatter distant terrain||game|98A3AA|SR|0
+Particle count||level two|B8C4CE|SR|2
+Disable contact shadows||game|98A3AA|SR|0
+Fine-tune fog resolution||game|98A3AA|SR|0
+Half-resolution reflections||game|98A3AA|SR|0
+Shorter draw distance||1.00|98A3AA|SR|100
+Particle opacity (fainter)||15%|B8C4CE|SR|15
+Particle size (smaller)||60% (restart)|B8C4CE|SR|60
+FSR sharpening strength||level three|B8C4CE|SR|3
+Batch GPU sync barriers||OFF (hooked)|98A3AA|R|0
+Relaxed GPU barriers A (Linux/Proton)||off|98A3AA|R|0
+Relaxed GPU barriers B (Linux/Proton)||ON|67B5E5|R|1
+Skip redundant GPU read barriers||off|98A3AA|R|0
 live vrs 3 5 2 1 0 0 calls 0
 == VrsWideExclude=70
-Preset (changes the look)||custom|B8C4CE|SR|-1
+Visual quality preset (changes look)||custom|B8C4CE|SR|-1
 World shading strength||Custom (live)|B0D98A|SR|1
-Simpler clouds||game|98A3AA|SR|0
-Coarser fog||game|98A3AA|SR|0
-Coarser bounce light||level four|B8C4CE|SR|4
+Simpler sky clouds||game|98A3AA|SR|0
+Lower volumetric fog quality||game|98A3AA|SR|0
+Simpler indirect lighting||level four|B8C4CE|SR|4
 Shorter sun shadow distance||game|98A3AA|SR|0
 Harder shadow edges||game|98A3AA|SR|0
-Simpler shapes sooner||game|98A3AA|SR|0
-Flatter far ground||game|98A3AA|SR|0
-Amount of particles||level two|B8C4CE|SR|2
-No contact shadows||game|98A3AA|SR|0
-Finer steps for the fog blocks||game|98A3AA|SR|0
-Reflections at half size||game|98A3AA|SR|0
-Shorter view distance||1.00|98A3AA|SR|100
-Visibility (fainter)||15%|B8C4CE|SR|15
-Size (smaller)||60% (restart)|B8C4CE|SR|60
-Sharper picture with FSR||level three|B8C4CE|SR|3
-Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
-Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
-Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
-Leave out GPU waits between reads||off|98A3AA|R|0
+Simpler distant models sooner||game|98A3AA|SR|0
+Flatter distant terrain||game|98A3AA|SR|0
+Particle count||level two|B8C4CE|SR|2
+Disable contact shadows||game|98A3AA|SR|0
+Fine-tune fog resolution||game|98A3AA|SR|0
+Half-resolution reflections||game|98A3AA|SR|0
+Shorter draw distance||1.00|98A3AA|SR|100
+Particle opacity (fainter)||15%|B8C4CE|SR|15
+Particle size (smaller)||60% (restart)|B8C4CE|SR|60
+FSR sharpening strength||level three|B8C4CE|SR|3
+Batch GPU sync barriers||OFF (hooked)|98A3AA|R|0
+Relaxed GPU barriers A (Linux/Proton)||off|98A3AA|R|0
+Relaxed GPU barriers B (Linux/Proton)||ON|67B5E5|R|1
+Skip redundant GPU read barriers||off|98A3AA|R|0
 live vrs 3 5 2 1 0 70 calls 0
 == VrsCeiling=9
-Preset (changes the look)||custom|B8C4CE|SR|-1
+Visual quality preset (changes look)||custom|B8C4CE|SR|-1
 World shading strength||Off (live)|98A3AA|SR|0
-Simpler clouds||game|98A3AA|SR|0
-Coarser fog||game|98A3AA|SR|0
-Coarser bounce light||level four|B8C4CE|SR|4
+Simpler sky clouds||game|98A3AA|SR|0
+Lower volumetric fog quality||game|98A3AA|SR|0
+Simpler indirect lighting||level four|B8C4CE|SR|4
 Shorter sun shadow distance||game|98A3AA|SR|0
 Harder shadow edges||game|98A3AA|SR|0
-Simpler shapes sooner||game|98A3AA|SR|0
-Flatter far ground||game|98A3AA|SR|0
-Amount of particles||level two|B8C4CE|SR|2
-No contact shadows||game|98A3AA|SR|0
-Finer steps for the fog blocks||game|98A3AA|SR|0
-Reflections at half size||game|98A3AA|SR|0
-Shorter view distance||1.00|98A3AA|SR|100
-Visibility (fainter)||15%|B8C4CE|SR|15
-Size (smaller)||60% (restart)|B8C4CE|SR|60
-Sharper picture with FSR||level three|B8C4CE|SR|3
-Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
-Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
-Lighter GPU waits, B (Linux/Proton)||ON|67B5E5|R|1
-Leave out GPU waits between reads||off|98A3AA|R|0
+Simpler distant models sooner||game|98A3AA|SR|0
+Flatter distant terrain||game|98A3AA|SR|0
+Particle count||level two|B8C4CE|SR|2
+Disable contact shadows||game|98A3AA|SR|0
+Fine-tune fog resolution||game|98A3AA|SR|0
+Half-resolution reflections||game|98A3AA|SR|0
+Shorter draw distance||1.00|98A3AA|SR|100
+Particle opacity (fainter)||15%|B8C4CE|SR|15
+Particle size (smaller)||60% (restart)|B8C4CE|SR|60
+FSR sharpening strength||level three|B8C4CE|SR|3
+Batch GPU sync barriers||OFF (hooked)|98A3AA|R|0
+Relaxed GPU barriers A (Linux/Proton)||off|98A3AA|R|0
+Relaxed GPU barriers B (Linux/Proton)||ON|67B5E5|R|1
+Skip redundant GPU read barriers||off|98A3AA|R|0
 live vrs 0 5 2 1 0 70 calls 0
 == back
-Preset (changes the look)||game (all off)|98A3AA|SR|0
+Visual quality preset (changes look)||game (all off)|98A3AA|SR|0
 World shading strength||Off (live)|98A3AA|SR|0
-Simpler clouds||game|98A3AA|SR|0
-Coarser fog||game|98A3AA|SR|0
-Coarser bounce light||game|98A3AA|SR|0
+Simpler sky clouds||game|98A3AA|SR|0
+Lower volumetric fog quality||game|98A3AA|SR|0
+Simpler indirect lighting||game|98A3AA|SR|0
 Shorter sun shadow distance||game|98A3AA|SR|0
 Harder shadow edges||game|98A3AA|SR|0
-Simpler shapes sooner||game|98A3AA|SR|0
-Flatter far ground||game|98A3AA|SR|0
-Amount of particles||game|98A3AA|SR|0
-No contact shadows||game|98A3AA|SR|0
-Finer steps for the fog blocks||game|98A3AA|SR|0
-Reflections at half size||game|98A3AA|SR|0
-Shorter view distance||1.00|98A3AA|SR|100
-Visibility (fainter)||100% (game)|98A3AA|SR|100
-Size (smaller)||100% (game)|98A3AA|SR|100
-Sharper picture with FSR||game|98A3AA|SR|0
-Send GPU waits in groups||OFF (hooked)|98A3AA|R|0
-Lighter GPU waits, A (Linux/Proton)||off|98A3AA|R|0
-Lighter GPU waits, B (Linux/Proton)||off|98A3AA|R|0
-Leave out GPU waits between reads||off|98A3AA|R|0
+Simpler distant models sooner||game|98A3AA|SR|0
+Flatter distant terrain||game|98A3AA|SR|0
+Particle count||game|98A3AA|SR|0
+Disable contact shadows||game|98A3AA|SR|0
+Fine-tune fog resolution||game|98A3AA|SR|0
+Half-resolution reflections||game|98A3AA|SR|0
+Shorter draw distance||1.00|98A3AA|SR|100
+Particle opacity (fainter)||100% (game)|98A3AA|SR|100
+Particle size (smaller)||100% (game)|98A3AA|SR|100
+FSR sharpening strength||game|98A3AA|SR|0
+Batch GPU sync barriers||OFF (hooked)|98A3AA|R|0
+Relaxed GPU barriers A (Linux/Proton)||off|98A3AA|R|0
+Relaxed GPU barriers B (Linux/Proton)||off|98A3AA|R|0
+Skip redundant GPU read barriers||off|98A3AA|R|0
 live vrs 0 7 0 1 1 0 calls 0
 == saved
 [ExtraPerf] ParticleAmount = 100
@@ -2565,42 +2565,42 @@ live vrs 0 7 0 1 1 0 calls 0
 [Perf] VrsWideExclude = 0
 
 == not usable
-Preset (changes the look)||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+Visual quality preset (changes look)||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
 World shading strength||waiting for the graphics card|7A848A|SRD|0|waiting for the graphics card|
-Simpler clouds||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-Coarser fog||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-Coarser bounce light||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+Simpler sky clouds||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+Lower volumetric fog quality||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+Simpler indirect lighting||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
 Shorter sun shadow distance||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
 Harder shadow edges||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-Simpler shapes sooner||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-Flatter far ground||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-Amount of particles||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-No contact shadows||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-Finer steps for the fog blocks||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-Reflections at half size||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-Shorter view distance||render-distance hook was not found - see the log|7A848A|SRD|0|render-distance hook was not found - see the log|
-Visibility (fainter)||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-Size (smaller)||100% (game)|98A3AA|SR|100|Sparks, embers, Ki and spell bits drawn smaller: 100 % (the game), 80, 60, 40 or 25 %. Same number of particles.|For a cleaner screen in busy fights. Applies now once it was on at launch; the first time after one game restart. Mesh effects and trails keep their size.
-Sharper picture with FSR||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-Send GPU waits in groups||waiting for the device|7A848A|RD|0|waiting for the renderer|
-Preset (changes the look)||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+Simpler distant models sooner||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+Flatter distant terrain||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+Particle count||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+Disable contact shadows||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+Fine-tune fog resolution||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+Half-resolution reflections||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+Shorter draw distance||render-distance hook was not found - see the log|7A848A|SRD|0|render-distance hook was not found - see the log|
+Particle opacity (fainter)||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+Particle size (smaller)||100% (game)|98A3AA|SR|100|Draws sparks, embers, Ki, and spell particles smaller: 100% (game default), 80%, 60%, 40%, or 25%. Keeps particle count unchanged.|Improves visibility in busy fights. Applies now once active at launch; needs one restart the first time. Mesh effects and trails keep full size.
+FSR sharpening strength||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+Batch GPU sync barriers||waiting for the device|7A848A|RD|0|waiting for the renderer|
+Visual quality preset (changes look)||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
 VRS: no row||
-Simpler clouds||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-Coarser fog||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-Coarser bounce light||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+Simpler sky clouds||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+Lower volumetric fog quality||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+Simpler indirect lighting||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
 Shorter sun shadow distance||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
 Harder shadow edges||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-Simpler shapes sooner||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-Flatter far ground||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-Amount of particles||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-No contact shadows||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-Finer steps for the fog blocks||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-Reflections at half size||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-Shorter view distance||render-distance hook was not found - see the log|7A848A|SRD|0|render-distance hook was not found - see the log|
-Visibility (fainter)||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-Size (smaller)||100% (game)|98A3AA|SR|100|Sparks, embers, Ki and spell bits drawn smaller: 100 % (the game), 80, 60, 40 or 25 %. Same number of particles.|For a cleaner screen in busy fights. Applies now once it was on at launch; the first time after one game restart. Mesh effects and trails keep their size.
-Sharper picture with FSR||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
-Send GPU waits in groups||failed - see the log|7A848A|RD|0|GPU hook failed - see the log|
+Simpler distant models sooner||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+Flatter distant terrain||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+Particle count||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+Disable contact shadows||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+Fine-tune fog resolution||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+Half-resolution reflections||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+Shorter draw distance||render-distance hook was not found - see the log|7A848A|SRD|0|render-distance hook was not found - see the log|
+Particle opacity (fainter)||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+Particle size (smaller)||100% (game)|98A3AA|SR|100|Draws sparks, embers, Ki, and spell particles smaller: 100% (game default), 80%, 60%, 40%, or 25%. Keeps particle count unchanged.|Improves visibility in busy fights. Applies now once active at launch; needs one restart the first time. Mesh effects and trails keep full size.
+FSR sharpening strength||extra-performance hook was not found - see the log|7A848A|SRD|0|extra-performance hook was not found - see the log|
+Batch GPU sync barriers||failed - see the log|7A848A|RD|0|GPU hook failed - see the log|
 == saved
 [Perf] VrsCeiling = 0
 [Perf] VrsKeepCharacters = 1

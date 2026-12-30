@@ -186,7 +186,7 @@ struct ComboDecl {
 };
 
 struct Manifest {
-    std::string name, display, desc, version, dll, tab, ini, category, card;
+    std::string name, display, desc, version, dll, tab, ini, category, card, icon;
     bool iniRoot = false;
     bool internal = false;  // Mod Forge internal helper flag (hidden from main Mods list)
     bool showsOnly = false; // ShowsOnly=1: its settings can go back to their defaults while a run goes
@@ -217,7 +217,7 @@ struct Manifest {
     std::vector<Row> comboRows;     // the rows with ForCombo=: on the Mod Combos page only (n3combo_calc.h Settings)
     std::vector<Page> pages;        // the rows with Type=page
     std::vector<std::string> groups, textGroups, hudParts, configGroups;  // Groups=, TextGroups=, HudParts=, ConfigGroups=
-    std::vector<std::pair<std::string, std::string>> oldGroups, oldTabs;  // OldGroups=, OldTabs=: old, new
+    std::vector<std::pair<std::string, std::string>> oldGroups, oldTabs, groupIcons;  // OldGroups=, OldTabs=: old, new; GroupIcons=: heading, icon
     std::vector<std::pair<std::string, std::string>> resetKeeps;          // ResetKeeps=: Section, Key
     std::vector<Code> codes;        // Codes=
     std::vector<Feature> features;  // Built-in toggleable features hosted inside this module
@@ -603,6 +603,14 @@ inline bool Parse(const std::string& text, Manifest& m, std::string& err) {
                 bool plain = !v.empty() && v.size() <= 32;
                 for (char c : v) plain = plain && c >= ' ' && c <= '~';
                 if (plain) m.card = v; else ignore(line, "bad Card");
+            }
+            else if (k == "icon") { if (ValidName(v)) m.icon = Lower(v); else ignore(line, "bad Icon"); }
+            else if (k == "groupicons") {
+                for (const auto& s : Names(v, 80)) {
+                    const auto f = Fields(s);
+                    if (f.size() == 2 && !f[0].empty() && ValidName(f[1])) m.groupIcons.push_back({f[0], Lower(f[1])});
+                    else ignore(line, "bad GroupIcons");
+                }
             }
             else if (k == "groups") m.groups = Names(v, 48);
             else if (const bool tabs = k == "oldtabs"; tabs || k == "oldgroups") {

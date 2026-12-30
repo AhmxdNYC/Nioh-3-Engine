@@ -74,9 +74,11 @@ static bool DragBegin(float mx, float my) {
 static bool SlideFlat(ULONGLONG t) {
     Drag& d = g_drag;
     // rows that write a file or move the panel at every change: fewer changes per second
-    const bool manifest = modtabs::IsSliderRow(g_modTab, d.id - kModItemFirst) && d.id >= kModItemFirst && d.id < kModItemFirst + kModItemMax;
+    const bool modItem = d.id >= kModItemFirst && d.id < kModItemFirst + kModItemMax && g_modTab >= 0 && g_modTab < (int)modtabs::g_tabs.size();
+    const bool manifest = modItem && modtabs::IsSliderRow(g_modTab, d.id - kModItemFirst);
+    const bool autoItem = modItem && modtabs::g_tabs[g_modTab].autoTab;
     const bool panel = d.id >= kMenuDockRow && d.id <= kMenuPosYRow;
-    if ((manifest || panel) && d.held && t - d.at < 80) return false;
+    if ((manifest || autoItem || panel) && d.held && t - d.at < 80) return false;
     d.at = t;
     if (manifest) { modtabs::SetSlider(g_modTab, d.id - kModItemFirst, d.step.target); return true; }
     if (const N3SectionRowV3* s = secs::DataOf(d.id)) {  // another mod's row that says what it holds: straight to the value
@@ -87,7 +89,7 @@ static bool SlideFlat(ULONGLONG t) {
         if (!RowRange(d.id).ok || !setting_ui::Number(s->raw, cur) || !setting_ui::Number(raw, want)) return true;
         if (std::fabs(cur - want) < 1e-6 || secs::SetValue(d.id, raw)) { d.sent = d.step.target; return true; }
     }  // it only steps, or it is busy
-    for (int i = 0; i < (panel ? 64 : 8); ++i) {
+    for (int i = 0; i < (autoItem ? 4 : panel ? 64 : 8); ++i) {
         const lookview::Range r = RowRange(d.id);
         if (!r.ok) return true;
         const int dir = d.step.Next((r.v - r.lo) / (r.hi - r.lo));

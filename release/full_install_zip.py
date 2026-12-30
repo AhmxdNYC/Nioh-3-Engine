@@ -159,7 +159,7 @@ def layout2():
     return stage_layout2
 
 
-def build(prev, out):
+def build(prev, out, mod_packages_out=True):
     sl = layout2()
     files = {}
     with zipfile.ZipFile(prev) as z:
@@ -175,12 +175,22 @@ def build(prev, out):
             files[name] = pathlib.Path(src).read_bytes()
     files.update({n: forge_app.text(n, files[n]) for n in forge_app.TEXTS})
     files[forge_app.TARBALL] = build_linux_mod_forge_tarball()
-    if not forge_app.new():
-        return write(files, INSTALL_TXT, out)
     out = pathlib.Path(out)
-    beside = out.with_name(out.stem.replace(f"-{forge_app.MANUAL}", "") + "-linux.zip")
-    return (write({n: d for n, d in files.items() if n != forge_app.TARBALL}, install_txt(), out)
-            | write({n: d for n, d in files.items() if n != forge_app.WINDOWS}, install_txt(linux=True), beside))
+    if not forge_app.new():
+        rc = write(files, INSTALL_TXT, out)
+    else:
+        beside = out.with_name(out.stem.replace(f"-{forge_app.MANUAL}", "") + "-linux.zip")
+        rc = (write({n: d for n, d in files.items() if n != forge_app.TARBALL}, install_txt(), out)
+              | write({n: d for n, d in files.items() if n != forge_app.WINDOWS}, install_txt(linux=True), beside))
+    if rc == 0 and mod_packages_out:
+        import mod_packages
+        mods_dir = out.parent / "mods"
+        mod_packages.build_from_zip(out, mods_dir)
+        bad = mod_packages.check_dir(mods_dir)
+        if bad:
+            print(f"FAIL {mods_dir}: {len(bad)} problem(s)\n  " + "\n  ".join(bad))
+            return 1
+    return rc
 
 
 def write(files, install, out):

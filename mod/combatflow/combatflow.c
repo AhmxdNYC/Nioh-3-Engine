@@ -110,6 +110,7 @@ static DWORD WINAPI CfWorker(LPVOID p) {
     AoOffs o;
     const int gsOk = AoFindOffsets(&o, n);
     if (gsOk) g_gs_offs = o;
+    GsFindCleaners();
     InterlockedExchange(&g_gs_offsState, gsOk ? 1 : -1);
     Log("GUARDIAN SPIRIT: skill offsets %s (%d %d)", gsOk ? "ready" : "not found on this game version", n[ANS_SKILL], n[ANS_ROWID]);
     return 0;

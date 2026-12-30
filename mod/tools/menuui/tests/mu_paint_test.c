@@ -251,6 +251,93 @@ int main(void) {
         printf("memory after 1000 paints %.1f MB, after 3000 %.1f MB\n", (double)before / 1048576, (double)Private() / 1048576);
         OK(Private() < before + 2 * 1048576);
     }
+    // v4 topbar layout: hitboxes, glow/wave/ring partial==full, search/filter/subtabs, and v3-size compatibility
+    {
+        N3MenuView tv = TopbarMockView(1920, 1080, 1);
+        N3MenuBar bar = kTopBar;
+        N3MenuRow tr[COUNT(kTopRows)];
+        N3MenuTab stabs[8];
+        uint8_t sicons[8] = {N3MU_IC_CUBE, N3MU_IC_SWORDS, N3MU_IC_GRID, N3MU_IC_SLIDERS, N3MU_IC_EYE, N3MU_IC_GEAR, 0, 0};
+        OK(Paint(&tv) && SameAsFull(&tv));
+        OK(Find(N3MU_HIT_TAB, 1) && Find(N3MU_HIT_TAB, 4));
+        OK(Find(N3MU_HIT_TAB_PREV, 0) && Find(N3MU_HIT_TAB_NEXT, 0));
+        OK(!Find(N3MU_HIT_SUB_PREV, 0) && !Find(N3MU_HIT_SUB_NEXT, 0));  // no sub-tabs on Mods -> no flanking sub-tab pills
+        OK(Find(N3MU_HIT_SEARCH, 0) && Find(N3MU_HIT_FILTER, 0) && Find(N3MU_HIT_FILTER, 1) && Find(N3MU_HIT_FILTER, 2));
+        OK(Find(N3MU_HIT_CAT_FILTER, 0) && Find(N3MU_HIT_SORT, 0));
+        OK(Find(N3MU_HIT_ROW, 504) && Find(N3MU_HIT_GROUP_SW, 504) && Find(N3MU_HIT_CARD_EXP, 504));
+        OK(Find(N3MU_HIT_LESS, 505) && Find(N3MU_HIT_MORE, 505) && Find(N3MU_HIT_SLIDER, 509) && Find(N3MU_HIT_SCROLL, 0));
+        // Search focus + filter switch + partial repaint matches full repaint
+        bar.search = "Boss"; bar.search_caret = 4; bar.filter = 1; bar.sort_mode = 1; bar.flags |= N3MU_BAR_SEARCH_FOCUS;
+        tv.bar = &bar;
+        OK(Paint(&tv) && SameAsFull(&tv));
+        // Moving focus down into child rows inside unified tray
+        memcpy(tr, kTopRows, sizeof tr);
+        tv.rows = tr;
+        tr[3].flags &= ~S; tr[4].flags |= S;
+        OK(Paint(&tv) && SameAsFull(&tv));
+        tr[4].flags &= ~S; tr[8].flags |= S;
+        OK(Paint(&tv) && SameAsFull(&tv));
+        // Secondary subtabs + overflowing primary tabs + flanking LT/RT (and L2/R2, Z/C) sub-tab pills with zero overlap
+        for (k = 0; k < 6; ++k) { stabs[k].id = 10 + k; stabs[k].flags = k == 2 ? S : 0; stabs[k].gap = 0; stabs[k].label = "Category Long Name"; stabs[k].badge = "9"; }
+        stabs[6].id = 70; stabs[6].flags = C | S; stabs[6].gap = 0; stabs[6].label = "Subpage A"; stabs[6].badge = NULL;
+        stabs[7].id = 71; stabs[7].flags = C; stabs[7].gap = 0; stabs[7].label = "Subpage B"; stabs[7].badge = NULL;
+        tv.tabs = stabs; tv.tab_count = 8; tv.tab_icons = sicons;
+        OK(Paint(&tv) && Find(N3MU_HIT_TAB, 70) && Find(N3MU_HIT_TAB, 71) && SameAsFull(&tv));
+        {
+            const N3MenuHit* sp = Find(N3MU_HIT_SUB_PREV, 0);
+            const N3MenuHit* sn = Find(N3MU_HIT_SUB_NEXT, 0);
+            const N3MenuHit* s0 = Find(N3MU_HIT_TAB, 70);
+            const N3MenuHit* s1 = Find(N3MU_HIT_TAB, 71);
+            OK(sp && sn && s0 && s1);
+            if (sp && sn && s0 && s1) {
+                OK(sp->x + sp->w < s0->x && s1->x + s1->w < sn->x);
+                OK(sp->x >= (float)tv.x && sn->x + sn->w <= (float)(tv.x + tv.w));
+            }
+        }
+        // Custom sub-tab hint labels (PlayStation L2/R2 and keyboard Z/C) repaint cleanly
+        {
+            const uint64_t g0 = g_p.generation;
+            tv.sub_prev_hint = "L2"; tv.sub_next_hint = "R2";
+            OK(Paint(&tv) && g_p.generation != g0 && SameAsFull(&tv));
+            const uint64_t g1 = g_p.generation;
+            tv.tab_prev_hint = "Q"; tv.tab_next_hint = "E";
+            tv.sub_prev_hint = "Z"; tv.sub_next_hint = "C";
+            OK(Paint(&tv) && g_p.generation != g1 && SameAsFull(&tv));
+        }
+        // Overflowing sub-tabs: clipped strictly between flanking sub-tab pills with zero overlap
+        {
+            N3MenuTab otabs[12];
+            otabs[0].id = 10; otabs[0].flags = S; otabs[0].gap = 0; otabs[0].label = "Main"; otabs[0].badge = "11";
+            for (k = 1; k < 12; ++k) {
+                otabs[k].id = 100 + k; otabs[k].flags = C | (k == 6 ? S : 0); otabs[k].gap = 0;
+                otabs[k].label = "Very Long Subtab Name"; otabs[k].badge = NULL;
+            }
+            z = TopbarMockView(1280, 720, 1);
+            z.tabs = otabs; z.tab_count = 12; z.tab_icons = NULL;
+            z.sub_prev_hint = "LT"; z.sub_next_hint = "RT";
+            OK(Paint(&z) && SameAsFull(&z));
+            {
+                const N3MenuHit* sp = Find(N3MU_HIT_SUB_PREV, 0);
+                const N3MenuHit* sn = Find(N3MU_HIT_SUB_NEXT, 0);
+                const N3MenuHit* sc = Find(N3MU_HIT_TAB, 106);
+                OK(sp && sn && sc && sp->x + sp->w < sc->x && sc->x + sc->w < sn->x);
+            }
+        }
+        // v4 caller compatibility: view->size == offsetof(N3MenuView, sub_prev_hint) paints topbar with default LT/RT
+        {
+            z = tv;
+            z.size = (uint32_t)offsetof(N3MenuView, sub_prev_hint);
+            OK(Paint(&z) && Find(N3MU_HIT_SUB_PREV, 0) && Find(N3MU_HIT_SUB_NEXT, 0));
+        }
+        // Small & 4K screens
+        z = TopbarMockView(1280, 720, 1); OK(Paint(&z) && SameAsFull(&z));
+        z = TopbarMockView(3840, 2160, 1); OK(Paint(&z));
+        // v3 caller compatibility: view->size == offsetof(N3MenuView, layout_flags) must succeed as v3 sidebar
+        z = ModsView(1920, 1080, 1);
+        z.size = (uint32_t)offsetof(N3MenuView, layout_flags);
+        z.layout_flags = N3MU_LAY_TOPBAR;  // must be ignored when caller passes v3 size
+        OK(Paint(&z) && !Find(N3MU_HIT_SEARCH, 0) && Find(N3MU_HIT_TAB, 1));
+    }
     printf(g_bad ? "mu_paint_test: %d FAILED\n" : "mu_paint_test: ok\n", g_bad);
     return g_bad != 0;
 }

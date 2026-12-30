@@ -2137,6 +2137,40 @@
  },
  "mod/shared/abi/menuui_abi.h": {
   "structs": {
+   "N3MenuBar": [
+    [
+     "search",
+     "const char*"
+    ],
+    [
+     "placeholder",
+     "const char*"
+    ],
+    [
+     "search_caret",
+     "int32_t"
+    ],
+    [
+     "filter",
+     "int32_t"
+    ],
+    [
+     "sort_mode",
+     "int32_t"
+    ],
+    [
+     "flags",
+     "uint32_t"
+    ],
+    [
+     "help_sub",
+     "const char*"
+    ],
+    [
+     "active_text",
+     "const char*"
+    ]
+   ],
    "N3MenuDialog": [
     [
      "title",
@@ -2461,11 +2495,43 @@
     [
      "dialog",
      "const N3MenuDialog*"
+    ],
+    [
+     "layout_flags",
+     "uint32_t"
+    ],
+    [
+     "bar",
+     "const N3MenuBar*"
+    ],
+    [
+     "tab_icons",
+     "const uint8_t*"
+    ],
+    [
+     "row_icons",
+     "const uint8_t*"
+    ],
+    [
+     "tab_prev_hint",
+     "const char*"
+    ],
+    [
+     "tab_next_hint",
+     "const char*"
+    ],
+    [
+     "sub_prev_hint",
+     "const char*"
+    ],
+    [
+     "sub_next_hint",
+     "const char*"
     ]
    ]
   },
   "versions": {
-   "N3_MENUUI_VERSION": 3
+   "N3_MENUUI_VERSION": 5
   }
  },
  "mod/shared/abi/modules_abi.h": {

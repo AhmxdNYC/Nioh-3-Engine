@@ -45,6 +45,65 @@ static int g_gs_wasFriendlyN = -1;
 static volatile LONG g_gs_lastWord, g_gs_lastDid;  // the last attack; 1 = the rest was faster, 2 = ended
 static char g_gs_lastSkill[64];                     // game thread, for the log
 
+// Stale summoned Guardian Spirit actor watchdog (pattern-resolved across 2.02 / 3.00 / 3.01, zero hardcoded RVAs).
+// COND 0x0321 checks IsActive(ctrl) (ctrl+0xEE0 type-2 GS actors). If an interrupted/cancelled GS skill leaves a
+// type-2 GS actor orphaned in ctrl+0xEE0 permanently, all RT+X / RT+Y Guardian Spirit skills lock out until cleared
+// via DespawnSlot(ctrl, 0x15 / 0x16).
+typedef uint8_t (*GsActiveFn)(uint64_t ctrl);
+typedef void (*GsDespawnFn)(uint64_t ctrl, uint32_t slot);
+static GsActiveFn g_gs_isActiveFn;
+static GsDespawnFn g_gs_despawnFn;
+static DWORD g_gs_stuckSinceMs;
+
+#define GS_PAT_ACTIVE       "48 8B 91 ?? ?? 00 00 48 8B 02 48 3B C2 74 2A 48 8B 48 10 48 8B 49 20 48 85 C9 74 15 F6 01 0F 75 10 48 8B 89 ?? ?? 00 00 83 B9 ?? ?? 00 00 02 74 05"
+#define GS_PAT_DESPAWN_BODY "48 8B 40 20 48 85 C0 74 ?? 48 8B 91 ?? ?? 00 00 48 8B 1A 48 3B DA"
+
+static void GsFindCleaners(void) {
+    const uint8_t* const act = CnOne(GS_PAT_ACTIVE);
+    const uint8_t* const body = CnOne(GS_PAT_DESPAWN_BODY);
+    const uint8_t* despawn = 0;
+    if (body) {
+        static const uint8_t kPro[15] = {0x48,0x89,0x5C,0x24,0x08, 0x48,0x89,0x74,0x24,0x10, 0x57, 0x48,0x83,0xEC,0x20};
+        for (size_t back = 16; back <= 0x40; ++back) {
+            if (memcmp(body - back, kPro, sizeof kPro) == 0) { despawn = body - back; break; }
+        }
+    }
+    g_gs_isActiveFn = (GsActiveFn)(uintptr_t)act;
+    g_gs_despawnFn = (GsDespawnFn)(uintptr_t)despawn;
+    Log("GUARDIAN SPIRIT: stale-actor guard %s (active +%llX, despawn +%llX)",
+        (act && despawn) ? "ready" : "unavailable",
+        act ? (unsigned long long)((uintptr_t)act - B) : 0ull,
+        despawn ? (unsigned long long)((uintptr_t)despawn - B) : 0ull);
+}
+
+static __attribute__((noinline)) int GsCallIsActive(uint64_t ctrl) {
+    if (!ctrl || !g_gs_isActiveFn) return 0;
+    __try { return g_gs_isActiveFn(ctrl) ? 1 : 0; }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+}
+
+static __attribute__((noinline)) int GsCallDespawnSlots(uint64_t ctrl) {
+    if (!ctrl || !g_gs_despawnFn) return 0;
+    __try {
+        g_gs_despawnFn(ctrl, 0x15u);
+        g_gs_despawnFn(ctrl, 0x16u);
+        return 1;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+}
+
+static void GsWatchdogTick(uint64_t ctrl, DWORD now, int inSpiritSkill) {
+    if (!ctrl || !g_gs_isActiveFn || !g_gs_despawnFn || inSpiritSkill) { g_gs_stuckSinceMs = 0; return; }
+    if (!GsCallIsActive(ctrl)) { g_gs_stuckSinceMs = 0; return; }
+    if (!g_gs_stuckSinceMs) { g_gs_stuckSinceMs = now ? now : 1; return; }
+    const DWORD stuckMs = now - g_gs_stuckSinceMs;
+    if (stuckMs < 8000u) return;
+    const int ok = GsCallDespawnSlots(ctrl);
+    const int after = GsCallIsActive(ctrl);
+    Log("GUARDIAN SPIRIT: cleared stale summoned spirit actor (stuck %lu ms outside GS skill, call=%d, activeAfter=%d)",
+        (unsigned long)stuckMs, ok, after);
+    g_gs_stuckSinceMs = after ? (now ? now : 1) : 0;
+}
+
 static GsCfg GsCfgNow(void) {
     GsCfg c;
     c.overallSpeed = (int)g_gs_cfgOverall;
@@ -285,6 +344,7 @@ static void GsReset(void) {
     GsDropSpirit();
     g_gs_wasFriendlyN = -1;
     g_gs_plFile.descPtr = g_gs_spFile.descPtr = 0;
+    g_gs_stuckSinceMs = 0;
 }
 
 static int GsStillThere(uint64_t a) {
@@ -324,6 +384,14 @@ static void GsTick(uint64_t me, DWORD now, const char* owner) {
     if (me != g_gs_me) { GsReset(); g_gs_me = me; }
     if (!GsAnyActive(&cfg) || g_gs_offsState != 1 || !me) {
         if (g_gs_speedGate) GsReset();
+        if (me && g_gs_offsState == 1) {
+            const uint64_t ctrl = ActorCtrl((uintptr_t)me);
+            uint64_t P = 0, row = 0; uint32_t word = 0xFFFFFFFFu;
+            const int inGs = ctrl && GsRd64(ctrl + g_gs_offs.act, &P) && P &&
+                             GsRd64(P + g_gs_offs.row, &row) && row &&
+                             GsRd32(row + g_gs_offs.skill, &word) && GsIsSpiritWord(word);
+            GsWatchdogTick(ctrl, now, inGs);
+        }
         return;
     }
     GsEnsureCombatHook(owner);
@@ -337,8 +405,10 @@ static void GsTick(uint64_t me, DWORD now, const char* owner) {
         if (word <= 0xFFFFu) g_gs_wasOther = 1;  // another skill: what comes now may be its yokai
         GsClearCast();
         GsTickSummonedSpirit(me, &cfg, now);
+        GsWatchdogTick(ctrl, now, 0);
         return;
     }
+    g_gs_stuckSinceMs = 0;
     const int have = GsLoadFile(P, &g_gs_plFile);
     const float fr = GsReadHitFrame(me, ctrl);
 

@@ -94,17 +94,27 @@ int ItemsBase(int* out, int cap) {
         if (InScrollArena() || n3cat::CanReturn(ReturnInfo())) add(kItReturnHome);
         if (LeaveArenaOffered()) add(kItLeaveArena);
         RhythmAddRows(add);  // Boss rhythm (Beta) and its difficulty
+        SubAddOpenRow(add, kSubBossKi);  // Boss Ki controls for all Training bosses
         add(kItDojoOpen);  // Dojo practice
         add(fightopt::kItOpen);  // Fight options
         add(kItBack);
         return add.n;
     }
-    if (p == uPlayer) {  // Player settings
+    if (p == uPlayer) {  // Player settings (flattened: core stats directly on uPlayer)
         if (TrainingExport("Nioh3Training_SetPlayerCantDie")) add(kItCantDie);
+        if (PstAvailable()) {
+            add(kItPstBase + PS_PLAYER_INF_KI);
+            add(kItPstBase + PS_PLAYER_INF_NIN);
+            add(kItPstBase + PS_PLAYER_INF_SOUL);
+            if (PstGet(PS_AP_FULL) >= 0) { add(kItPstBase + PS_AP_FULL); add(kItPstBase + PS_AP_HOLD); }
+            add(kItPstBase + PS_DMG_DEALT);
+            add(kItPstBase + PS_KI_DEALT);
+            add(kItPstBase + PS_PLAYER_SPEED);
+        }
         if (TrainingExport("Nioh3Training_BifSet")) add(kItBif);  // human 2026-12-15
         if (TrainingExport("Nioh3Training_KptSet")) add(kItKp);  // human 2026-12-15 Ki Pulse timing
         if (TrainingExport("Nioh3Training_SopStep")) add(kItSop);  // human 2026-12-17 Stone of Penance +value
-        SubAddOpenRow(add, kSubPlayerStats);  // user #22389
+        if (TrainingExport("Nioh3Training_UnlockAllSkills")) add(kItUnlockSkills);  // Unlock all Martial Arts & Ninjutsu
         add(kItBack);
         return add.n;
     }
@@ -423,6 +433,7 @@ bool PgAct(int item) {
     if (item == kItBif) { BifToggle(0); return false; }  // human 2026-12-15
     if (item == kItKp) { KptToggle(0); return false; }  // human 2026-12-15
     if (item == kItSop) { SopChange(0); return false; }  // human 2026-12-17
+    if (item == kItUnlockSkills) { UnlockSkillsAct(); return false; }
     if (BvAct(item)) return false;  // user #14320
     if (SubOpenChange(item, 0)) return false;  // TASK #137249: opens the page
     if (PstChange(item, 0)) return false;  // user #22389
@@ -539,12 +550,21 @@ const char* PgGroup(int item) {  // section header above an item (nullptr = none
     const int p = g_uiPages.page;
     if (item == kItBack) return nullptr;
     if (p == uBossVitals) return IsSubOpenItem(item) ? "All bosses" : BvGroup(item);  // user #14320 / #22389
-    if (p == uPlayer) return item == kItCantDie ? "Health" : item == kItBif || item == kItKp || item == kItSop ? "Player Training Tools" : IsSubOpenItem(item) ? "Settings pages (A: open)" : nullptr;
+    if (p == uPlayer) {
+        if (item == kItCantDie || item == kItPstBase + PS_PLAYER_INF_KI || item == kItPstBase + PS_PLAYER_INF_NIN ||
+            item == kItPstBase + PS_PLAYER_INF_SOUL || item == kItPstBase + PS_AP_FULL || item == kItPstBase + PS_AP_HOLD)
+            return "Survival & Resources";
+        if (item == kItPstBase + PS_DMG_DEALT || item == kItPstBase + PS_KI_DEALT || item == kItPstBase + PS_PLAYER_SPEED)
+            return "Damage & Speed";
+        if (item == kItBif || item == kItKp || item == kItSop || item == kItUnlockSkills)
+            return "Training Tools";
+        return nullptr;
+    }
     if (IsSubPage(p)) return SubPageGroup(p, item);
     if (p == uFight) return fightopt::Group(FoSet(), item);
     if (p == uDojo) return DojoGroup(item);
     if (p == uPracticeHub) return IsPracticeRow(item) || item == kItBossSumm || item == kItEnemyOpen ? "Pick a boss" : item == kItReturnHome || item == kItLeaveArena ? n3cat::kLeaveGroup
-                                : IsRhythmRow(item) || item == kItDojoOpen || item == fightopt::kItOpen ? "Options" : "This fight";
+                                : IsRhythmRow(item) || IsSubOpenItem(item) || item == kItDojoOpen || item == fightopt::kItOpen ? "Options" : "This fight";
     if (p == uEnemies) return EnemyGroup(item);
     if (p == uTools) return IsBossOpenItem(item) ? "Active bosses" : item == kItSumAnother ? "Add a boss" : item == kItStanceTimer ? "All bosses" : item == kItDespawnAll ? "Remove" : item == kItMoveKey ? "Options" : item == kItReturnHome ? n3cat::kLeaveGroup : nullptr;
     if (p == uBoss) return item == kItBossStance || item == kItBossAggro || item == kItBossLast || item == kItRepFlow || item == kItBossGap || item == kItBossReset ? "This boss" : IsBvOpenItem(item) ? "Health and Ki"
@@ -561,15 +581,15 @@ void PgRow(UiAdd& add, const int* it, int i, bool sel, const char* mk) {
     if (BvRowText(item, sel, mk, t, sizeof t, &c) || SubOpenRowText(item, sel, mk, t, sizeof t, &c) || PstRowText(item, sel, mk, t, sizeof t, &c)) { add(c, sel, "%s", t); return; }
     if (DojoRowText(item, sel, mk, t, sizeof t, &c) || EnemyRowText(item, sel, mk, t, sizeof t, &c)) { add(c, sel, "%s", t); return; }
     if (RhythmRowText(item, sel, mk, t, sizeof t, &c) || FoRowText(item, sel, mk, t, sizeof t, &c)) { add(c, sel, "%s", t); return; }
-    if (item == kItMoveState) { add(sel ? cWhite : g_mstState == MST_ALL ? cGray : cYellow, sel, "%s Moves of: %s   A / Left / Right", mk, MstStateName(g_mstState)); return; }
-    if (item == kItMoveKey) { const int on = TrPagesMovesKey(-1); add(sel ? cWhite : on ? cGreen : cGray, sel, "%s Shift + M opens a boss's moves: %s   A / Left / Right", mk, on ? "ON" : "OFF"); return; }
+    if (item == kItMoveState) { add(sel ? cWhite : g_mstState == MST_ALL ? cGray : cYellow, sel, "%s Moves of: %s", mk, MstStateName(g_mstState)); return; }
+    if (item == kItMoveKey) { const int on = TrPagesMovesKey(-1); add(sel ? cWhite : on ? cGreen : cGray, sel, "%s Quick Move-List Hotkey (Shift+M): %s", mk, on ? "ON" : "OFF"); return; }
     if (UiFillRowBoss(add, it, i, sel, mk)) return;
     if (UiFillRowNavTools(add, it, i, sel, mk)) return;
     if (item == kItReturnHome) {
         if (InScrollArena()) { add(sel ? cWhite : cGreen, sel, "%s %s   <- leaves the Picture Scroll arena", mk, n3cat::kReturnRow); return; }
         const int f = ReturnInfo();
         add(sel ? cWhite : n3cat::ReturnReady(f) ? cGreen : n3cat::CanReturn(f) ? cGray : cDim, sel, "%s %s%s", mk, n3cat::kReturnRow, n3cat::ReturnTail(f));
-    } else if (item == kItAgain) add(sel ? cWhite : cGreen, sel, "%s Fight again   A: restart the round here", mk);
+    } else if (item == kItAgain) add(sel ? cWhite : cGreen, sel, "%s Fight again", mk);
     else if (item == kItDespawnAll) {  // #14336 item 6: the bosses actually spawned
         char list[80] = ""; size_t o = 0;
         for (int sl = 0; sl < SlotCountUi() && o < sizeof list; ++sl) if (SlotChr(sl)) o += (size_t)snprintf(list + o, sizeof list - o, "%s%c: %.24s", o ? ", " : "", 'A' + sl, SlotBossName(SlotChr(sl)));
@@ -587,8 +607,8 @@ void PgRow(UiAdd& add, const int* it, int i, bool sel, const char* mk) {
         } else add(sel ? cWhite : cGreen, sel, "%s   Summon as Boss %c (now: %s)", mk, 'A' + slot, SlotBossName(SlotChr(slot)));
     } else if (item == kItLeaveArena) add(sel ? cWhite : cGreen, sel, "%s %s", mk, n3cat::kLeaveArenaRow);
     else if (PracticeRowText(item, sel, mk, t, sizeof t, &c)) add(c, sel, "%s", t);
-    else if (item == kItBossSumm) { const char* why = SummonWhy(); if (why) add(sel ? cWhite : cDim, sel, "%s Summon a boss here   (%s)", mk, why); else add(sel ? cWhite : cGray, sel, "%s Summon a boss here   A: open", mk); }
-    else if (item == kItRootTools) { const int nb = SpawnedCount(); add(sel ? cWhite : nb ? cGreen : cGray, sel, "%s Active bosses (%d boss%s)   A: open", mk, nb, nb == 1 ? "" : "es"); }
+    else if (item == kItBossSumm) { const char* why = SummonWhy(); if (why) add(sel ? cWhite : cDim, sel, "%s Add Extra Boss   (%s)", mk, why); else add(sel ? cWhite : cGray, sel, "%s Add Extra Boss   >", mk); }
+    else if (item == kItRootTools) { const int nb = SpawnedCount(); add(sel ? cWhite : nb ? cGreen : cGray, sel, "%s Active bosses (%d boss%s)   >", mk, nb, nb == 1 ? "" : "es"); }
     else if (item >= kItTrainHere && item < kItTrainHereEnd) {
         const int row = item - kItTrainHere;
         const Row& r = g_rows[(size_t)row];
@@ -602,10 +622,10 @@ void PgRow(UiAdd& add, const int* it, int i, bool sel, const char* mk) {
         else if (why && !ArenaIsEmpty(row) && TrainHereOk(row)) add(sel ? cWhite : cGreen, sel, "%s %sTrain here (arena unavailable)", mk, FavMark(row));
         else if (why) add(sel ? cWhite : cDim, sel, "%s %sArena unavailable: %s", mk, FavMark(row), why);
         else add(sel ? cWhite : cGreen, sel, ArenaIsEmpty(row) ? "%s %sEmpty arena: %s" : "%s %sTrain in arena: %s", mk, FavMark(row), trp::ArenaName(r).c_str());
-    } else if (item == kItArenaBoss) add(sel ? cWhite : cGray, sel, "%s Boss: %s   A / Left / Right", mk, g_arenaEmpty ? "No boss (empty arena)" : "waits in the arena");
+    } else if (item == kItArenaBoss) add(sel ? cWhite : cGray, sel, "%s Arena Mode: < %s >", mk, g_arenaEmpty ? "Empty Arena" : "With Boss");
     else if (item == kItNoBossList || item == kItNoBossListFix) add(sel ? cWhite : item == kItNoBossList ? cOrange : cGray, sel, "%s %s", mk, n3cat::kNoListRow[item - kItNoBossList]);
-    else if (item == kItListFilter) add(sel ? cWhite : cGray, sel, "%s List: %s   A / Left / Right", mk, ListFilterLabel());
-    else if (item == kItBack) add(sel ? cWhite : cGray, sel, "%s Back   B / Esc / Backspace", mk);
+    else if (item == kItListFilter) add(sel ? cWhite : cGray, sel, "%s Filter: < %s >", mk, ListFilterLabel());
+    else if (item == kItBack) add(sel ? cWhite : cGray, sel, "%s Back", mk);
 }
 
 // ---- footers ----
@@ -643,30 +663,30 @@ void PgFooter(char* footer, size_t nf, const int* it, int n) {
     else if (item == kItSumAnother) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Add a boss beside you. During Training it waits; otherwise it fights normally. Change Behavior under Active bosses.");
     else if (item == kItStanceTimer) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Switch all active bosses after 1-10 seconds. If any boss is waiting, all will fight; otherwise all will wait. A starts or cancels.");
     else if (item == kItMoveState) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : MstHelp());
-    else if (item == kItMoveKey) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "The moves of the boss in front of you, on one key: pick one and he repeats it. Works here and in the game's own boss fights, offline. The key itself: Hotkeys page.");
-    else if (item == kItBossStance) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "This boss only: Stand still waits between repeats. Fight normally uses its own attacks. A toggles; Left fights; Right waits.");
-    else if (item == kItBossAggro) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "ON: this boss targets you and approaches within 5 m before repeating a move. Also saves the default for newly added bosses.");
-    else if (item == kItBossLast) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Let the boss do the attack you want, pause, then pick Last move (or Last 2 / Last 3): the boss keeps repeating it, with Repeat delay after each round.");
-    else if (item == kItRepFlow) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Last 2 / 3 moves: Flow chains them like the boss's own combos (Stand still too, once the boss has chained that move itself); Pause plays each one out to idle.");
-    else if (item == kItBossGap) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Delay after this boss repeats a move or chain. Left / Right changes it by 0.25 s. Saved for this boss type.");
-    else if (item == kItBossReset) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "A: puts this boss back where it first appeared, facing you.");
-    else if (item == kItBossRemove) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "A: removes this boss (and its health bar). The other bosses stay.");
-    else if (IsSeqItem(item)) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "A toggles repetition of this move chain. The game plays its linked moves, then waits for Repeat delay. Left stops; Right repeats.");
+    else if (item == kItMoveKey) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Press Shift+M offline to open the nearby boss's move list directly. Rebind on the Hotkeys page.");
+    else if (item == kItBossStance) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Stand still waits between repeats; Fight normally lets the boss attack freely.");
+    else if (item == kItBossAggro) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Boss locks onto you and walks within 5 m before repeating a move. Also saved as default for new bosses.");
+    else if (item == kItBossLast) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Repeats the last 1, 2, or 3 attacks this boss just performed, with Delay Between Repeats after each cycle.");
+    else if (item == kItRepFlow) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "For 2-3 repeated moves: Flow chains them like natural combos, while Pause returns to idle between each attack.");
+    else if (item == kItBossGap) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Pause after this boss finishes a repeated move or chain (0.25 s steps). Saved per boss type.");
+    else if (item == kItBossReset) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Teleports this boss back to its spawn point, facing you.");
+    else if (item == kItBossRemove) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Removes this boss and its health bar while leaving other bosses in place.");
+    else if (IsSeqItem(item)) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Toggles repeating this linked move chain, waiting Delay Between Repeats after each cycle.");
     else if (UiFillFooterTraining(footer, nf, item) || FooterPages(footer, nf, item)) {}
     else if (g_msg[0]) snprintf(footer, nf, "%s", g_msg);
-    else if (item == kItArenaBoss) snprintf(footer, nf, g_arenaEmpty ? "No boss: you are alone in the arena. Only arenas where the boss does not start by itself are listed. Add bosses or enemies there from the Training page."
-                                                                     : "The boss waits in its arena and stands still. Picture Scroll arenas have no boss, they are always empty.");
+    else if (item == kItArenaBoss) snprintf(footer, nf, g_arenaEmpty ? "Empty Arena: enter without the boss so you can summon any boss or enemy freely."
+                                                                     : "With Boss: the arena's boss waits inside and stands still. Picture Scroll arenas are always empty.");
     else if (item == kItNoBossList || item == kItNoBossListFix) snprintf(footer, nf, "%s", n3cat::kNoListHelp);
-    else if (item == kItListFilter) snprintf(footer, nf, "List: %s. A / Left / Right cycles All, Multi, each era, Dojos, Scrolls, and Favorites. Right on a row marks a favorite, Left unmarks it.", ListFilterLabel());
-    else if (item == kItBack) snprintf(footer, nf, "Return one level. B cancels a confirmation first; B at the root closes.");
+    else if (item == kItListFilter) snprintf(footer, nf, "Filter: %s. Cycle eras, Dojos, Scrolls, Multi, and Favorites. Right favorites a row, Left unfavorites it.", ListFilterLabel());
+    else if (item == kItBack) snprintf(footer, nf, "Return to the previous menu.");
     else if (item == kItReturnHome) snprintf(footer, nf, "%s", n3cat::kReturnHelp);
-    else if (item == kItAgain) snprintf(footer, nf, "Same boss, same place, a fresh round. No loading screen.");
+    else if (item == kItAgain) snprintf(footer, nf, "Restart this round in place with no loading screen.");
     else if (item >= kItTeleport && item < kItTeleport + kMaxRows) {
         const int row = item - kItTeleport;
-        if (const char* why = ArenaWhy(row)) snprintf(footer, nf, !ArenaIsEmpty(row) && TrainHereOk(row) ? "Arena route unavailable (%s). A: train here / B: back." : "%s. B: back.", why);
-        else if (ArenaIsEmpty(row)) snprintf(footer, nf, "%s Training > Return to where I was takes you back. A: start / Right: favorite / Left: unfavorite / B: back.", trp::ScrollArenaRow(g_rows[(size_t)row])
-                 ? "This scroll arena with no waves. The game saves before and after, not inside. Items, XP and Amrita gained or lost there stay." : "This arena without its boss.");
-        else snprintf(footer, nf, "Train in this boss arena, including unbeaten bosses. Solo and progress guards apply. A: start / Right: favorite / Left: unfavorite / B: back.");
+        if (const char* why = ArenaWhy(row)) snprintf(footer, nf, !ArenaIsEmpty(row) && TrainHereOk(row) ? "Arena route unavailable (%s). Select to practice here instead." : "%s.", why);
+        else if (ArenaIsEmpty(row)) snprintf(footer, nf, "%s Use Return to where I was to leave. Right: favorite / Left: unfavorite.", trp::ScrollArenaRow(g_rows[(size_t)row])
+                 ? "Empty Picture Scroll arena (no waves). Items, XP, and Amrita changes are kept." : "Enter this arena with no boss inside.");
+        else snprintf(footer, nf, "Practice in this boss arena (works for unbeaten bosses too). Right: favorite / Left: unfavorite.");
         WarnFooter(footer, nf, row);
     }
 }

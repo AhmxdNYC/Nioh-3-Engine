@@ -20,14 +20,14 @@ static void Values(void) {
 }
 static void Words(void) {
     char t[4096];
-    N3OvpLabel(&k_a, N3OVP_X, t, sizeof t); assert(!strcmp(t, "Left-right"));
+    N3OvpLabel(&k_a, N3OVP_X, t, sizeof t); assert(!strcmp(t, "Horizontal Position"));
     N3OvpLabel(&k_b, N3OVP_OPACITY, t, sizeof t); assert(!strcmp(t, "Boss numbers: opacity"));
     N3OvpText(&k_a, N3OVP_X, 835, t, sizeof t); assert(!strcmp(t, "83.5 %"));
     N3OvpText(&k_a, N3OVP_SIZE, 110, t, sizeof t); assert(!strcmp(t, "110 %"));
     N3OvpText(&k_b, N3OVP_SIZE, 26, t, sizeof t); assert(!strcmp(t, "26"));
-    N3OvpHelp(&k_a, N3OVP_OPACITY, t, sizeof t); assert(!strcmp(t, "How solid it is, in %. 100 = nothing shines through, 92 = as usual."));
-    N3OvpHelp(&k_b, N3OVP_OPACITY, t, sizeof t); assert(!strcmp(t, "How solid it is, in %. 100 = nothing shines through."));
-    N3OvpHelp(&k_a, N3OVP_X, t, sizeof t); assert(!strcmp(t, "Where it is from left to right, in 0.1 % of the picture. 830 = its usual place."));
+    N3OvpHelp(&k_a, N3OVP_OPACITY, t, sizeof t); assert(!strcmp(t, "Overlay opacity in percent (100 = fully opaque, 92 = default)."));
+    N3OvpHelp(&k_b, N3OVP_OPACITY, t, sizeof t); assert(!strcmp(t, "Overlay opacity in percent (100 = fully opaque)."));
+    N3OvpHelp(&k_a, N3OVP_X, t, sizeof t); assert(!strcmp(t, "Horizontal position from left to right in 0.1% screen steps (830 = default)."));
     for (int json = 0; json < 2; ++json) {
         const int n = N3OvpRows(&k_b, json, t, sizeof t);
         assert(n > 0 && n < (int)sizeof t && n == (int)strlen(t));

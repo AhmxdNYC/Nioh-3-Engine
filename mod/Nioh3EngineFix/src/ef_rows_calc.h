@@ -56,7 +56,7 @@ struct Latency {
 inline Text LatencyText(const Latency& l) {
     char game[16] = "?";
     if (l.game > 0) std::snprintf(game, sizeof game, "%d", l.game);
-    if (l.state == 2) return l.want ? Say(kDim, "%d (n/a: no waitable swapchain)", l.want) : Say(kDim, "game (n/a: no waitable swapchain)");
+    if (l.state == 2) return l.want ? Say(kDim, "%d (n/a: unsupported)", l.want) : Say(kDim, "game (n/a: unsupported)");
     return l.want ? Say(kGreen, "%d (game %s)", l.want, game) : Say(kGray, "game (%s)", game);
 }
 inline int LatencyNext(int v, int dir) { return !dir ? (v ? 0 : 1) : (v + (dir > 0 ? 1 : 3)) % 4; }
@@ -70,7 +70,7 @@ inline Text FrameWarpText(int mode, bool failed, bool fgActive) {
 }
 
 // ---- Render wait timeout ([Tuning] R1_TimeoutMs): 0 = the game's busy poll
-inline Text WaitTimeoutText(int ms) { return ms ? Say(kGreen, "%d ms", ms) : Say(kGray, "0 = stock poll"); }
+inline Text WaitTimeoutText(int ms) { return ms ? Say(kGreen, "%d ms", ms) : Say(kGray, "0 ms (game default)"); }
 
 // ---- experimental switches
 // Input-to-screen timing while on: the median in us, -1 = no data yet
@@ -78,8 +78,8 @@ inline Text InputDelayText(long us) { return us >= 0 ? Say(kGreen, "ON  %.1f ms"
 // Logic ticks follow render rate while on: the cap it publishes, or why it does not engage (RowHost::tgState)
 inline Text TickGovernorText(long state, uint32_t cap) {
     if (state == 1 && cap) return Say(kGreen, "ON  ticks <= %u", cap);
-    if (state == 2) return Say(kYellow, "ON  REFUSED: L1 off");
-    return Say(kGreen, state == 3 ? "ON  (VRR not armed)" : "ON  (idle)");
+    if (state == 2) return Say(kYellow, "ON  (needs sleeping limiter)");
+    return Say(kGreen, state == 3 ? "ON  (needs real-speed fix)" : "ON  (idle)");
 }
 // No live switch this session: v = what the next start gets, launch = what this one got
 inline Text ExpBootText(int v, int launch, bool applied, bool knownBuild, bool automatic) {

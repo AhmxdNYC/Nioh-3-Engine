@@ -31,14 +31,14 @@ int main() {
  // #44232: bumpers are pack tabs, triggers are sub-tabs (pad); keyboard PgUp/PgDn keep jumping rows, [ / ] switch sub-tabs
  CHECK(PadNav(XINPUT_GAMEPAD_LEFT_SHOULDER)==N_TAB_PREV && PadNav(XINPUT_GAMEPAD_RIGHT_SHOULDER)==N_TAB_NEXT);
  CHECK(PadNav(B_LT)==N_SUB_PREV && PadNav(B_RT)==N_SUB_NEXT);
- CHECK(PadNav(XINPUT_GAMEPAD_START)==0 && PadNav(XINPUT_GAMEPAD_BACK)==N_HOME);
+ CHECK(PadNav(XINPUT_GAMEPAD_START)==N_HELP && PadNav(XINPUT_GAMEPAD_BACK)==N_HOME);
  CHECK(KeyNav(K_PAGEUP|K_PAGEDOWN)==(N_PAGEUP|N_PAGEDOWN));
  CHECK(KeyNav(K_SUB_PREV|K_SUB_NEXT)==(N_SUB_PREV|N_SUB_NEXT));
  CHECK(KeyNav(K_TAB_PREV|K_TAB_NEXT|K_HOME)==(N_TAB_PREV|N_TAB_NEXT|N_HOME));
  g_cfg.layout=0;g_rematchSession=0;g_rematchPage=false;g_rematchAwait=false;g_rematchView.flags=0;
  SavesTab(true);Open("tabs");CHECK(g_pages.page==pModsList);
  PackTab packs[kMaxPacks];const int np=BuildPackTabs(packs,kMaxPacks);
- CHECK(np==8 && packs[0].label=="Mods" && packs[1].label=="Menu" && packs[2].label=="Optimize" && packs[3].label=="Report & Notes" && packs[4].label=="Hotkeys" && packs[5].label=="QoL & Visuals" && packs[6].label=="Overlays" && packs[7].label=="Saves");  // the Outfits tab comes with its own mod (menu_tabbar_test)
+ CHECK(np==8 && packs[0].label=="Mods" && packs[1].label=="Menu" && packs[2].label=="Engine Fix" && packs[3].label=="Report & Notes" && packs[4].label=="Hotkeys" && packs[5].label=="QoL & Visuals" && packs[6].label=="HUD & Overlays" && packs[7].label=="Saves");  // the Outfits tab comes with its own mod (menu_tabbar_test)
  CHECK(packs[3].subCount==2 && packs[3].subs[0]==kReportTabRow && packs[3].subs[1]==kPatchNotesRow);  // Report + Patch Notes merged
  SavesTab(false);{PackTab p2[kMaxPacks];CHECK(BuildPackTabs(p2,kMaxPacks)==7);}  // #79548: Saves leaves the strip while save actions are locked
  SavesTab(true);
@@ -49,10 +49,12 @@ int main() {
  g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pReportTab);  // Optimize -RB-> Report
  g_pressed=N_SUB_NEXT;OnPresentImpl();CHECK(g_pages.page==pPatchNotes);  // Report -RT-> Patch Notes
  g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pHotkeys);  // Report -RB-> Hotkeys
- g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pOvHud && g_pages.depth==1);  // Hotkeys -RB-> QoL & Visuals (no CamKi / Color Filters here: their own pages, menu_tabbar_test)
- g_pressed=N_SUB_NEXT;OnPresentImpl();CHECK(g_pages.page==pQolGeneral && g_pages.depth==1);  // Game HUD -RT-> QoL
- g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pOvController && g_pages.depth==1);  // QoL & Visuals -RB-> Overlays (no Outfits / Frame Meter mod here)
- g_pressed=N_TAB_PREV;OnPresentImpl();CHECK(g_pages.page==pQolGeneral && g_pages.depth==1);  // Overlays -LB-> remembers QoL in QoL & Visuals!
+ g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pQolGeneral && g_pages.depth==1);  // Hotkeys -RB-> QoL & Visuals (Game HUD moved to Overlays; no CamKi / Color Filters here)
+ g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pOvController && g_pages.depth==1);  // QoL & Visuals -RB-> HUD & Overlays (no Outfits / Frame Meter mod here)
+ g_pressed=N_SUB_NEXT;OnPresentImpl();CHECK(g_pages.page==pOvInput && g_pages.depth==1);  // Controller -RT-> Input Display
+ g_pressed=N_TAB_PREV;OnPresentImpl();CHECK(g_pages.page==pQolGeneral && g_pages.depth==1);  // HUD & Overlays -LB-> QoL & Visuals
+ g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pOvInput && g_pages.depth==1);  // QoL & Visuals -RB-> remembers Input Display in HUD & Overlays!
+ g_pressed=N_TAB_PREV;OnPresentImpl();CHECK(g_pages.page==pQolGeneral && g_pages.depth==1);  // back to QoL & Visuals
  g_pressed=N_TAB_PREV|N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pQolGeneral); // both bumpers at once: nothing
  g_pressed=N_TAB_PREV;OnPresentImpl();CHECK(g_pages.page==pHotkeys);  // QoL & Visuals -LB-> Hotkeys!
  g_pressed=N_TAB_PREV;OnPresentImpl();CHECK(g_pages.page==pPatchNotes);  // Hotkeys -LB-> remembers Patch Notes in Report!

@@ -120,10 +120,10 @@ static bool did(int n) { const int k = differ(); if (k != n) printf("page %d: %d
 int main() {
     for (int page : {uPracticeHub, uDojo, uFight, uPlayer, uBossVitals, uBoss, uMoveCat, uPlayerStats, uBossKi, uTools}) { reset(page); CHECK(differ() > 0); }
     for (int page : {uTrainHere, uTraining, uSummon}) { reset(page); CHECK(differ() == -1 && !ResetSet(page) && calls.empty()); }
-    // Player: health and the Player trainers only; the stats reset on their own page
-    reset(uPlayer); CHECK(did(3));
-    CHECK(has(3, 0, 1, 0) && has(16, 0, 0, 0) && has(17, 0, 0, 0) && calls.size() == 3 && stats[PS_PLAYER_INF_KI] == 777);
-    reset(uPlayer); cantDie = 0; bif = -1; kpt = 0; CHECK(did(0) && calls.empty());  // nothing to do; a trainer this Training does not have is left out
+    // Player: flattened page includes health, Player stats, and Player trainers
+    reset(uPlayer); CHECK(did(11));
+    CHECK(has(3, 0, 1, 0) && has(16, 0, 0, 0) && has(17, 0, 0, 0) && calls.size() == 11 && stats[PS_PLAYER_INF_KI] == PstDefault(PS_PLAYER_INF_KI));
+    reset(uPlayer); cantDie = 0; bif = -1; kpt = 0; for (int id : {PS_PLAYER_INF_KI, PS_PLAYER_INF_NIN, PS_PLAYER_INF_SOUL, PS_AP_FULL, PS_AP_HOLD, PS_DMG_DEALT, PS_KI_DEALT, PS_PLAYER_SPEED}) stats[id] = PstDefault(id); CHECK(did(0) && calls.empty());  // nothing to do; a trainer this Training does not have is left out
     // Player stats
     reset(uPlayerStats); CHECK(did(8) && !has(3, 0, 1, 0) && differ() == 0);
     for (int id : {PS_PLAYER_INF_KI, PS_PLAYER_INF_NIN, PS_PLAYER_INF_SOUL, PS_AP_FULL, PS_AP_HOLD, PS_DMG_DEALT, PS_KI_DEALT, PS_PLAYER_SPEED}) CHECK(stats[id] == PstDefault(id));

@@ -102,7 +102,7 @@ static void CompareFlat() {
     const int nSel = PageRows(sel, true), nAll = PageRows(all, false);
     ++g_pagesSeen;
     for (int si = 0; si < nSel; ++si) {
-        if (g_pages.page == pModsList && IsCardRow(sel[si])) continue;
+        if (g_pages.page == pModsList && (IsCardRow(sel[si]) || (sel[si] >= kModTabFirst && sel[si] < kModTabFirst + kModTabMax))) continue;
         g_sel = sel[si];
         look::g_active = false;
         ::menu::Row body[kBodyMax];
@@ -133,19 +133,21 @@ static void CompareFlat() {
                 std::string t = c.label;
                 const size_t p = t.find("  (next launch)");
                 if (p != std::string::npos) t.resize(p);
-                if (t.rfind("Mod settings", 0) == 0) t = look::kSettingsGroup;
+                if (g_pages.page == pModsList && t.rfind("Mod settings", 0) == 0) continue;  // v4 expands settings inline on each mod card instead of a duplicate bottom section
                 if (t == "Installed Mods") t = "Other mods";
                 if (!HasWords(everything, t, &miss)) { printf("FAIL %s: title '%s' is gone\n", pg.c_str(), c.label); ++g_bad; }
                 continue;
             }
-            if (g_pages.page == pModsList && IsCardRow(c.id)) continue;  // straight-list Mods shows every mod directly, no nested card rows
+            if (g_pages.page == pModsList && (IsCardRow(c.id) || (c.id >= kModTabFirst && c.id < kModTabFirst + kModTabMax))) continue;  // v4 Mods card deck expands settings inline via X/Tab instead of a bottom duplicate links list
             const lookview::Row* r = nullptr;
             for (const auto& x : v.rows) if (x.id == c.id) r = &x;
             if (!r) { printf("FAIL %s: row %d '%s' is gone\n", pg.c_str(), c.id, c.label); ++g_bad; continue; }
             ++g_rowsSeen;
             g_kinds.insert(r->kind);
-            const std::string have = r->label + " " + r->value + " " + r->warn + " " + r->note + " " + r->tag + (r->kind == N3MU_ROW_SWITCH ? r->on ? " on" : " off" : "") +
-                (r->kind == N3MU_ROW_GROUP ? r->on ? " fold" : " open" : "") + " press " + (r->flags & (N3MU_F_DIM | N3MU_F_DISABLED) ? " not loaded" : "");
+            const std::string have = r->label + " " + r->value + " " + r->warn + " " + r->note + " " + r->tag +
+                (r->kind == N3MU_ROW_SWITCH ? (r->on ? " on" : " off") : "") +
+                (r->kind == N3MU_ROW_GROUP && (r->flags & N3MU_F_GROUP_SW) ? ((r->flags & N3MU_F_GROUP_ON) ? " on" : " off") : "") +
+                (r->kind == N3MU_ROW_GROUP ? (r->on ? " fold" : " open") : "") + " press " + (r->flags & (N3MU_F_DIM | N3MU_F_DISABLED) ? " not loaded" : "");
             const char* val = !strncmp(c.value, "A: ", 3) ? c.value + 3 : !strncmp(c.value, "A again: ", 9) ? c.value + 2 : c.id == kBackRow ? "" : c.value;
             // Mods page: the version is in the help title, "[ON] not loaded" is a switch with a warning
             std::string want = std::string(c.label + 2) + " " + c.tech + " " + val;
@@ -160,7 +162,7 @@ static void CompareFlat() {
         int now[kMenuRowCap];
         const int nn = PageRows(now, true);
         for (int i = 0; i < nSel; ++i) {
-            if (g_pages.page == pModsList && IsCardRow(sel[i])) continue;
+            if (g_pages.page == pModsList && (IsCardRow(sel[i]) || (sel[i] >= kModTabFirst && sel[i] < kModTabFirst + kModTabMax))) continue;
             if (std::find(now, now + nn, sel[i]) == now + nn) { printf("FAIL %s: row %d cannot be selected\n", pg.c_str(), sel[i]); ++g_bad; }
         }
     }
@@ -651,35 +653,33 @@ int main() {
     g_cfg.vk = VK_F10;
     Open("walk");
     CHECK(look::Active() && !g_rematchPage && g_pages.page == pModsList);
-    {   // the Mods page: straight always-open list of all mod switches with All mods master toggle + section toggles (no folders to open!)
+    {   // the Mods page: v4 accordion card deck with All mods master toggle + collapsed mod cards (X/Tab expands inline independently of A toggle)
         int rows[kMenuRowCap];
         int n = PageRows(rows, true);
         const std::vector<look::Group> gs = look::Groups();
-        int mods = 0, multiGroups = 0, warn = 0;
-        for (const auto& g : gs) { if (!g.settings) { mods += g.mods; if (g.mods >= 2) ++multiGroups; } warn += g.warn; }
-        CHECK(gs.size() >= 5 && gs.back().settings && g_sel == kModsAllRow);
-        CHECK(n == 1 + multiGroups + mods + 1);  // All mods + multi-mod section toggles + all mods straight in list + Mod settings fold
+        int mods = 0, warn = 0;
+        for (const auto& g : gs) { mods += g.mods; warn += g.warn; }
+        CHECK(gs.size() >= 5 && g_sel == kModsAllRow);
+        CHECK(n == 1 + mods);  // All mods + every mod card collapsed by default
         look::View v;
         CHECK(look::Build(v, 1920, 1080, Now(), ""));
         CHECK(mods == (int)modtabs::g_names.size() && v.pageNote.find(" of " + std::to_string(mods) + " active") != std::string::npos);
         CHECK(v.rows[0].id == kModsAllRow && v.rows[0].kind == N3MU_ROW_SWITCH && v.rows[0].on);
         for (const auto& r : v.rows) g_kinds.insert(r.kind);
-        CHECK(!v.tabs.empty() && v.tabs[0].label == "Mods" && (v.tabs[0].badge.empty() == (warn == 0)));
+        CHECK(!v.tabs.empty() && v.tabs[0].label == "Mods" && !v.tabs[0].badge.empty());
         Dump("mods-list");
-        // Mod settings fold at the bottom opens and closes cleanly
-        const int setIdx = (int)gs.size() - 1;
-        Change(kModsGroupFirst + setIdx, 1);
-        CHECK(PageRows(rows, true) == n + (int)gs.back().rows.size());
-        Change(kModsGroupFirst + setIdx, -1);
-        CHECK(PageRows(rows, true) == n);
-        // Every individual mod switch is immediately toggleable with 0 expanding
+        // Every individual mod card is immediately toggleable via A (independently of X expand/collapse)
         int fi = -1;
         for (int i = 0; i < (int)modtabs::g_names.size(); ++i) if (modtabs::g_names[i] == "Foo") fi = i;
         CHECK(fi >= 0);
+        look::ToggleExpandMod(fi);
+        CHECK(look::g_expandedMod == fi && PageRows(rows, true) > n);
+        look::ToggleExpandMod(fi);
+        CHECK(look::g_expandedMod == -1 && PageRows(rows, true) == n);
         Change(kModsOnFirst + fi, 0);
         CHECK(GetPrivateProfileIntW(L"Mods", L"Foo", -1, (d + L"Nioh3Engine.ini").c_str()) == 0);
         CHECK(look::Build(v, 1920, 1080, Now(), ""));
-        for (const auto& r : v.rows) if (r.id == kModsOnFirst + fi) CHECK(r.kind == N3MU_ROW_SWITCH && !r.on && (r.flags & N3MU_F_DIM));
+        for (const auto& r : v.rows) if (r.id == kModsOnFirst + fi) CHECK(r.kind == N3MU_ROW_GROUP && (r.flags & N3MU_F_CARD) && !(r.flags & N3MU_F_GROUP_ON) && (r.flags & N3MU_F_DIM));
         Change(kModsOnFirst + fi, 0);
         modtabs::g_note[0] = 0;
         auto onInFile = [&](const std::string& k) { return GetPrivateProfileIntA("Mods", k.c_str(), -1, std::string(d.begin(), d.end()).append("Nioh3Engine.ini").c_str()); };
@@ -695,7 +695,7 @@ int main() {
                 const int onN = BuildPackTabs(offPacks, kMaxPacks);
                 auto hasL = [&](const char* lbl) { for (int pi = 0; pi < onN; ++pi) if (offPacks[pi].label == lbl) return true; return false; };
                 CHECK(hasL("Mods") && hasL("Hotkeys") && hasL("Menu") && hasL("Report & Notes"));
-                CHECK(!hasL("Engine Fix") && !hasL("Overlays") && !hasL("QoL & Visuals") && !hasL("SampleExt"));
+                CHECK(!hasL("Engine Fix") && !hasL("HUD & Overlays") && !hasL("QoL & Visuals") && !hasL("SampleExt"));
             }
             Change(kModsAllRow, 0);
             for (const auto& g : look::Groups()) if (!g.settings) CHECK(g.on == g.mods);
@@ -749,7 +749,7 @@ int main() {
         std::string order;
         int gaps = 0;
         for (const auto& t : v.tabs) if (!(t.flags & N3MU_F_CHILD)) { if (t.gap) { ++gaps; order += "/"; } order += t.label + "|"; }
-        CHECK(order.rfind("Mods|Mod Combos|Engine Fix|QoL & Visuals|Overlays|Outfits|Combat & Gameplay|Modes|", 0) == 0 && gaps == 1);
+        CHECK(order.rfind("Mods|Mod Combos|Engine Fix|QoL & Visuals|HUD & Overlays|Outfits|Combat & Gameplay|Game Modes|", 0) == 0 && gaps == 1);
         CHECK(order.find("|/Hotkeys|Menu|Report & Notes|Saves|") != std::string::npos);
         printf("sidebar: %s\n", order.c_str());
     }
@@ -774,9 +774,7 @@ int main() {
             Dump(name);
             if (g_rematchPage) CompareHosted();
             else {
-                if (g_pages.page == pModsList) Change(kModsGroupFirst + (int)look::Groups().size() - 1, 1);  // open Mod settings fold so CompareFlat sees its links
                 CompareFlat();
-                if (g_pages.page == pModsList) look::g_openGroups.clear();
             }
             if (dest >= kModTabFirst && dest < kModTabFirst + kModTabMax && modtabs::g_tabs[(size_t)(dest - kModTabFirst)].m.name == "ModCombos") ModCombosTab();
             if (dest >= kModTabFirst && dest < kModTabFirst + kModTabMax && modtabs::g_tabs[(size_t)(dest - kModTabFirst)].m.name == "Roguelike") RoguelikeTab();
@@ -852,11 +850,9 @@ int main() {
         for (int i = 0; i < 20; ++i) Frame();
         CHECK(g_paints == p);  // nothing changed: nothing painted
     }
-    CHECK(Click(N3MU_HIT_ROW, kModsOnFirst) && g_sel == kModsOnFirst);  // straight-list mod switch clickable immediately with 0 folder opening
-    Change(kModsOnFirst, 0);
-    const int setGroupRow = kModsGroupFirst + (int)look::Groups().size() - 1;
-    g_sel = setGroupRow;
-    CHECK(Settle() && Click(N3MU_HIT_ROW, setGroupRow) && look::g_openGroups.size() == 1);  // Mod settings fold still opens on click
+    CHECK(Click(N3MU_HIT_ROW, kModsOnFirst) && g_sel == kModsOnFirst);  // clicking card body expands/toggles cleanly
+    if (look::g_expandedMod >= 0) look::CollapseMod();
+    else Change(kModsOnFirst, 0);  // restore if non-expandable card toggled
     int menuPack = -1, optPack = -1;
     for (int i = 0; i < np; ++i) { if (packs[i].label == "Menu") menuPack = i; if (packs[i].label == "Engine Fix") optPack = i; }
     CHECK(Settle());
@@ -988,6 +984,20 @@ int main() {
             CHECK(in);
         }
     CHECK(Click(N3MU_HIT_TAB, optPack) && g_pages.page == pSettings && Settle() && Click(N3MU_HIT_TAB, look::kSubTabId + 1) && g_pages.page == pAdvanced);
+    {   // sub-tab flanking hints match controller button style (LT/RT, L2/R2, ZL/ZR) and keyboard (Z/C)
+        const LONG savedMod = g_modality;
+        const int savedStyle = menu_style::g_btnStyle;
+        look::View vv;
+        g_modality = MOD_PAD; menu_style::g_btnStyle = 0;
+        CHECK(look::Build(vv, 1920, 1080, Now(), "") && vv.tabPrevHint == "LB" && vv.tabNextHint == "RB" && vv.subPrevHint == "LT" && vv.subNextHint == "RT");
+        menu_style::g_btnStyle = 1;
+        CHECK(look::Build(vv, 1920, 1080, Now(), "") && vv.tabPrevHint == "L1" && vv.tabNextHint == "R1" && vv.subPrevHint == "L2" && vv.subNextHint == "R2");
+        menu_style::g_btnStyle = 2;
+        CHECK(look::Build(vv, 1920, 1080, Now(), "") && vv.tabPrevHint == "L" && vv.tabNextHint == "R" && vv.subPrevHint == "ZL" && vv.subNextHint == "ZR");
+        g_modality = MOD_KEY;
+        CHECK(look::Build(vv, 1920, 1080, Now(), "") && vv.tabPrevHint == "Q" && vv.tabNextHint == "E" && vv.subPrevHint == "Z" && vv.subNextHint == "C");
+        g_modality = savedMod; menu_style::g_btnStyle = savedStyle;
+    }
     if (realoutfits::On()) realoutfits::Run(ex);
     // a hosted page: a click on a row walks its cursor there and presses it
     CHECK(OpenTabDest(kRematchRow, "test"));
@@ -1271,7 +1281,7 @@ int main() {
     // PlayStation names
     g_modality = MOD_PAD;
     menu_style::g_btnStyle = 1;
-    CHECK(Settle() && look::g_posted.hints[0].keys == "Cross" && look::g_posted.hints[2].keys == "L1 / R1");
+    CHECK(Settle() && look::g_posted.hints[0].keys == "Cross" && look::g_posted.hints[3].keys == "L1 / R1");
     menu_style::g_btnStyle = 0;
     // closed: off the screen, nothing painted
     Close("draw");

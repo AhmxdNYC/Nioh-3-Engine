@@ -11,7 +11,7 @@ namespace Shrine {
             var d = new ModDetails { Drawing = refusals };
             d.Icon = Session.Icons.Get(item.Name);
             d.IconTip = d.Icon.Length > 0 ? "Click to change this icon" : "Click to choose an icon";
-            d.TypeText = item.IsFeature ? "Built-in" : item.IsSkin ? "Skin" : item.IsOverlay ? "Overlay" : item.IsModule ? "Module"
+            d.TypeText = item.IsFeature ? "Built-in" : item.IsSkin ? "Skin" : item.IsAudio ? "Audio" : item.IsOverlay ? "Overlay" : item.IsModule ? "Module"
                 : item.Name.StartsWith("plugins/", StringComparison.OrdinalIgnoreCase) ? "Plugin" : "ASI";
             d.TypeTip = item.IsFeature ? "Built-in feature inside " + item.ParentTitle + (item.FeatureLive ? " · supports live hot-reload" : "") : "Mod format: " + d.TypeText;
             d.KeysText = KeysText(ModFacts.KeysOf(Session.Keybinds, item));
@@ -64,7 +64,7 @@ namespace Shrine {
         string MetaOf(Mod item, bool showFile) {
             var parts = new List<string> {
                 item.IsFeature ? item.ParentTitle + " · [" + item.FeatureSection + "] " + item.FeatureKey : showFile ? item.Name : "",
-                ModFacts.SizeText(Session.Library, item), item.IsSkin ? item.SkinMeta : "", item.IsFeature && item.Enabled && item.FeatureLive ? "Live in-game" : ""
+                ModFacts.SizeText(Session.Library, item), item.IsSkin ? item.SkinMeta : item.IsAudio ? item.AudioMeta : "", item.IsFeature && item.Enabled && item.FeatureLive ? "Live in-game" : ""
             };
             return string.Join("  ·  ", parts.Where(p => !string.IsNullOrWhiteSpace(p)).ToArray());
         }

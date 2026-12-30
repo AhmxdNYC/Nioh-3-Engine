@@ -290,10 +290,13 @@ class ForgeAppTests(unittest.TestCase):
         if linux in ("new", "old"):
             tgz.write_bytes(forge_app.tarball() if linux == "new" else NEW_OLD_TAR)
             linux = str(tgz)
+        import mod_packages
         layout = package.load_layout()
         layout.SOURCES = {}
         with mock.patch.object(package, "load_layout", lambda: layout), mock.patch.object(package, "layout_delta", lambda *a: ({}, set())), \
-                mock.patch.object(package, "audit", lambda *a: None):
+                mock.patch.object(package, "audit", lambda *a: None), \
+                mock.patch.object(mod_packages, "build_from_zip", lambda *a, **kw: {"rebuilt": [], "reused": []}), \
+                mock.patch.object(mod_packages, "check_dir", lambda *a, **kw: []):
             package.stage(prev, "1.0.0", VERSION, out, set(), forge_app.windows_exe(), linux, log=lambda t: None, setups=False)
         return out, package.read_sums((out / "SHA256SUMS.txt").read_text())
 

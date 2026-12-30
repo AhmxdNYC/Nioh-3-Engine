@@ -28,6 +28,8 @@ namespace Shrine {
         public bool IsOverlay;
         public bool IsSkin;
         public string SkinMeta;
+        public bool IsAudio;
+        public string AudioMeta;
         public string WhyOff;  // why it cannot be turned on, or null
         public bool CanSwitch { get { return !Conflict && WhyOff == null; } }
         public bool IsFeature;
@@ -269,7 +271,7 @@ namespace Shrine {
         static readonly HashSet<string> KnownModKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
             "Name", "Version", "Dll", "DisplayName", "Description", "Tab", "Ini", "IniIn", "Internal", "Category", "Card", "Pack", "SubPack", "Tool", "Uses", "Requires", "Combo",
             "Order", "LiveToggle", "LoadWhenOff", "LoadFirst", "BeforeGame", "Tell", "TellWhen", "Overlay", "DefaultOn", "ReportArea", "IniPollMs", "ProfileGroup",
-            "Log", "LogIn", "ReportFile", "ReportLogLines", "ReportIni", "SettingsHeading", "Groups", "TextGroups", "OldGroups", "OldTabs", "HudParts", "Codes", "ShowsOnly", "ConfigGroups", "ResetKeeps" };
+            "Log", "LogIn", "ReportFile", "ReportLogLines", "ReportIni", "SettingsHeading", "Groups", "TextGroups", "OldGroups", "OldTabs", "HudParts", "Codes", "ShowsOnly", "ConfigGroups", "ResetKeeps", "Icon", "GroupIcons" };
         static readonly HashSet<string> KnownRowKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
             "Type", "Label", "Section", "Key", "Default", "Min", "Max", "Step", "Items", "Hue", "Sets", "ForCombo", "When", "Help", "OffWhile",
             "Short", "Note", "Category", "Order", "Fold", "In", "Always", "Else", "Session", "Home" };
@@ -1143,6 +1145,25 @@ namespace Shrine {
                     Bytes = sk.Bytes
                 };
             }
+            // Managed audio bank mods (<game>/mods/<Folder>/*.srsa|.srst, interoperable with LooseFileLoader & Nioh3AudioModManager)
+            foreach (var au in AudioMods.ReadAll(Root)) {
+                string aName = AudioMods.AudioPrefix + au.Folder;
+                if (mods.ContainsKey(aName)) continue;
+                string cPack;
+                customPacks.TryGetValue(aName, out cPack);
+                mods[aName] = new Mod {
+                    Name = aName,
+                    SourceFile = AudioMods.ModsFolder + "/" + au.Folder,
+                    DisplayName = au.DisplayName,
+                    Description = au.Description,
+                    PackName = cPack,
+                    PackId = !string.IsNullOrEmpty(cPack) ? PackSlug(cPack) : null,
+                    Enabled = au.Enabled,
+                    IsAudio = true,
+                    AudioMeta = AudioMods.BuildMetaLine(au),
+                    Bytes = au.Bytes
+                };
+            }
             return mods.Values.ToList();
         }
 
@@ -1238,6 +1259,11 @@ namespace Shrine {
                     try { LiveBridge.WriteTriggerFile(Root, mod.FeatureIniPath, mod.FeatureSection, mod.FeatureKey); } catch { }
                 }
                 return next;
+            }
+            if (mod.IsAudio || AudioMods.IsAudioModName(mod.Name)) {
+                string folder = AudioMods.TryParseFolder(mod.Name);
+                if (string.IsNullOrEmpty(folder)) throw new IOException("Choose an audio mod with a valid name.");
+                return AudioMods.ToggleAudioMod(Root, folder);
             }
             if (mod.IsSkin || RdbSkins.IsSkinModName(mod.Name)) {
                 string slug = RdbSkins.TryParseSlug(mod.Name);
@@ -1579,6 +1605,11 @@ namespace Shrine {
                 throw new IOException("Choose a mod to delete.");
             if (mod.IsFeature)
                 throw new IOException("Built-in features live inside " + (mod.ParentModuleName ?? "their host module") + " and cannot be deleted separately — toggle it Off instead.");
+            if (mod.IsAudio || AudioMods.IsAudioModName(mod.Name)) {
+                string folder = AudioMods.TryParseFolder(mod.Name);
+                if (string.IsNullOrEmpty(folder)) throw new IOException("Choose an audio mod with a valid name.");
+                return AudioMods.DeleteAudioMod(Root, folder);
+            }
             if (mod.IsSkin || RdbSkins.IsSkinModName(mod.Name)) {
                 string slug = RdbSkins.TryParseSlug(mod.Name);
                 if (string.IsNullOrEmpty(slug)) throw new IOException("Choose a skin with a valid name.");

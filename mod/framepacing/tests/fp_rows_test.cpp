@@ -37,10 +37,10 @@ static void Switches() {
     N3SectionRow r;
     memset(&r, 0x55, sizeof r);
     Fill(*Find("Patches", "TR"), 5, live, "1", "1", &r, sizeof r);
-    CHECK(r.key == 5 && r.flags == N3SEC_ROW_RESET && !strcmp(r.label, "Steady timer resolution") && !strcmp(r.tech, "(TR)") &&
+    CHECK(r.key == 5 && r.flags == N3SEC_ROW_RESET && !strcmp(r.label, "Steady 1 ms system timer") && !r.tech[0] &&
           !strcmp(r.anchor, "Patches.TR") && !strcmp(r.value, "ON"));
     Fill(*Find("Patches", "RTP"), 6, live, "1", "1", &r, sizeof r);
-    CHECK(!strcmp(r.label, "Render threads first") && !strcmp(r.anchor, "Patches.RTP") && strstr(r.effect, "Applies now"));
+    CHECK(!strcmp(r.label, "Prioritize rendering threads") && !strcmp(r.anchor, "Patches.RTP") && strstr(r.effect, "applies now"));
     memset(&r, 0x55, sizeof r);
     Fill(*Find("Patches", "TR"), 5, live, "1", "1", &r, N3SECTIONS_ROW_V1_SIZE);  // an older menu: nothing past its row
     for (size_t i = N3SECTIONS_ROW_V1_SIZE; i < sizeof r; ++i) CHECK(reinterpret_cast<unsigned char*>(&r)[i] == 0x55);

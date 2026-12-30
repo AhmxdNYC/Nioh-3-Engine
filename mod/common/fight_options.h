@@ -11,7 +11,7 @@ namespace fightopt {
 constexpr int kPage = 1100, kItem = 0x7E0000;  // rows: kItem + N3_BR_*
 constexpr int kItOpen = kItem + 80, kItGear = kItem + 81;
 constexpr const char* kTitle = "Fight options";
-constexpr const char* kOpenHelp = "How a boss dies, his loot, your health and damage, his damage. The same page and the same values in Boss Practice, Boss Rush and Roguelike's Boss run. Counts from the next moment on, also during a run.";
+constexpr const char* kOpenHelp = "Shared combat rules across Boss Practice, Boss Rush, and Roguelike: boss finishes, loot, damage scaling, and player assists. Applies immediately.";
 
 struct Set {  // what the mode gives the page
     const N3BossesApi* tool;    // NULL = no Bosses tool
@@ -29,21 +29,21 @@ enum Kind { kSwitch, kPercent, kMs, kHealth };
 struct Row { int rule; Kind kind; int def; const char* group; const char* label; const char* help; };
 constexpr const char *kRules = "Rules", *kYou = "You", *kBoss = "Boss";
 constexpr Row kRows[] = {  // the order on the page
-    {N3_BR_FINAL_BLOW, kSwitch, 1, kRules, "Require final blow", "On: at zero health he has to be finished with a final blow. Off: he dies right there. No grapple in Ki break goes first: then he dies as that row says."},
-    {N3_BR_NO_GRAPPLE, kSwitch, 0, kRules, "No grapple in Ki break", "On: you cannot grapple him while his Ki is broken, so you keep hitting; his Ki bar is gold then. At zero health he dies when no hit lands for a moment."},
-    {N3_BR_COMBO_MS, kMs, 1000, kRules, "He dies after", "With No grapple in Ki break: at zero health he dies this long after your last hit."},
-    {N3_BR_LOOT, kSwitch, 0, kRules, "Boss loot", "On: he drops his real loot and Amrita after one final blow. It is yours to keep: pick it up before you leave the arena. No first-clear rewards."},
-    {N3_BR_DEATH_ANIM, kSwitch, 0, kRules, "Boss death animation", "On: one final blow, then his own death animation. No story scene. Needs Require final blow on and No grapple in Ki break off."},
-    {N3_BR_FINAL_BLOW_MS, kMs, 6000, kRules, "Final blow ends after", "With loot or the death animation: he dies when the final blow ends, or at the latest after this time."},
-    {N3_BR_INF_HEALTH, kHealth, 0, kYou, "Infinite health", "On: hits take no health. Can't die: hits count, but none kills you."},
-    {N3_BR_INF_KI, kSwitch, 0, kYou, "Infinite Ki", "On: your Ki stays full."},
-    {N3_BR_DAMAGE, kPercent, 100, kYou, "Your damage", "Your health and Ki damage to bosses. 100 % = the game's own."},
-    {N3_BR_BOSS_DAMAGE, kPercent, 100, kYou, "Boss damage", "The health and Ki damage bosses do to you. 100 % = the game's own. The difficulty of a run comes on top."},
-    {N3_BR_BOSS_INF, kSwitch, 0, kBoss, "Boss infinite health", "On: he does not die, his health bar fills up again. Hits, Ki damage and Ki breaks go on as normal. Off: he can die again. The run counts as assisted. Stays on until you switch it off."},
-    {N3_BR_BOSS_SPEED, kPercent, 100, kBoss, "Boss speed", "How fast bosses move and attack in Boss Practice. 100 % = the game's own."},
-    {N3_BR_NUMBERS, kSwitch, 0, kBoss, "HP / Ki numbers", "On: his health and Ki as numbers at his bars, in missions too."},
-    {N3_BR_DARK_REALM, kSwitch, 0, kBoss, "Dark Realm whole fight", "On: a boss that has a Dark Realm keeps it up the whole fight. Others are not changed."},
-    {N3_BR_INSTANT_RESET, kSwitch, 0, kBoss, "Boss instant reset", "On: in a field or mission boss fight a hit that would kill you starts the fight again at once, with everything you used up back. Offline only. Not in the Carnage or the Depths."},
+    {N3_BR_FINAL_BLOW, kSwitch, 1, kRules, "Require final blow", "When ON, bosses at 0 HP must be finished with a Final Blow. When OFF, they die immediately."},
+    {N3_BR_NO_GRAPPLE, kSwitch, 0, kRules, "Skip Ki-Break Grapple", "Disables grappling during Ki breaks so you can keep comboing (turns the boss Ki bar gold). Bosses at 0 HP die after the finish delay."},
+    {N3_BR_COMBO_MS, kMs, 1000, kRules, "No-Grapple Finish Delay", "With Skip Ki-Break Grapple ON, how long after your last hit a 0 HP boss dies."},
+    {N3_BR_LOOT, kSwitch, 0, kRules, "Boss loot", "Bosses drop real loot and Amrita after a Final Blow (no first-clear rewards). Pick items up before leaving the arena."},
+    {N3_BR_DEATH_ANIM, kSwitch, 0, kRules, "Boss death animation", "Plays the boss's full death animation after a Final Blow without story cutscenes. Requires Require final blow ON."},
+    {N3_BR_FINAL_BLOW_MS, kMs, 6000, kRules, "Final Blow Timeout", "Maximum wait time before the boss dies when Boss loot or Boss death animation is ON."},
+    {N3_BR_INF_HEALTH, kHealth, 0, kYou, "Infinite health", "ON blocks all damage. Can't die lets you take hits without ever dying."},
+    {N3_BR_INF_KI, kSwitch, 0, kYou, "Infinite Ki", "Keeps your Ki bar permanently full."},
+    {N3_BR_DAMAGE, kPercent, 100, kYou, "Your damage", "Scales your HP and Ki damage against bosses. 100% is normal game damage."},
+    {N3_BR_BOSS_DAMAGE, kPercent, 100, kYou, "Boss damage", "Scales HP and Ki damage dealt by bosses. 100% is normal; Boss Rush difficulty stacks on top."},
+    {N3_BR_BOSS_INF, kSwitch, 0, kBoss, "Boss infinite health", "Keeps bosses alive by refilling their HP bar while allowing normal hits and Ki breaks. Marks the run assisted."},
+    {N3_BR_BOSS_SPEED, kPercent, 100, kBoss, "Boss speed", "Scales boss movement and attack speed in Boss Practice. 100% is normal speed."},
+    {N3_BR_NUMBERS, kSwitch, 0, kBoss, "HP / Ki numbers", "Displays exact HP and Ki numbers next to boss bars in all modes and missions."},
+    {N3_BR_DARK_REALM, kSwitch, 0, kBoss, "Permanent Dark Realm", "Keeps Dark Realm active for the entire fight on bosses that have one."},
+    {N3_BR_INSTANT_RESET, kSwitch, 0, kBoss, "Instant Retry on Death", "In offline field or mission boss fights, lethal hits instantly restart the fight and refill consumables. Disabled in Carnage and Depths."},
 };
 constexpr int kRowN = (int)(sizeof kRows / sizeof kRows[0]);
 inline const Row* Find(int item) { for (const Row& r : kRows) if (item == kItem + r.rule) return &r; return nullptr; }
@@ -84,7 +84,7 @@ template <class Add> void Rows(const Set& s, Add&& add) {
 inline const char* Group(const Set& s, int item) {
     if (const char* c = code::Group(item)) return c;
     const char* g = item == kItGear ? kYou : Find(item) ? Find(item)->group : nullptr;
-    return g == kYou && s.run ? "You (health, Ki or damage changed: the run counts as assisted)" : g;
+    return g == kYou && s.run ? "Player Assists (marks run assisted)" : g;
 }
 // Why a row does nothing now, "" = it counts
 inline const char* Why(const Set& s, const Row& r) {
@@ -98,8 +98,8 @@ inline const char* Why(const Set& s, const Row& r) {
 // "> Boss loot: ON". dim = it does nothing now
 inline bool Text(const Set& s, int item, const char* mark, char* out, size_t n, bool* dim) {
     *dim = false;
-    if (item == kItOpen) { snprintf(out, n, "%s %s   A: open", mark, kTitle); return true; }
-    if (item == kItGear) { snprintf(out, n, "%s Keep my items and gear in arenas: %s", mark, s.gear > 0 ? "ON" : "OFF"); return true; }
+    if (item == kItOpen) { snprintf(out, n, "%s %s   >", mark, kTitle); return true; }
+    if (item == kItGear) { snprintf(out, n, "%s Keep Gear in Dojo Arenas: %s", mark, s.gear > 0 ? "ON" : "OFF"); return true; }
     if (code::Text(s, item, mark, out, n, dim)) return true;
     const Row* r = Find(item);
     if (!r) return false;
@@ -115,7 +115,7 @@ inline bool Text(const Set& s, int item, const char* mark, char* out, size_t n, 
 }
 inline const char* Help(int item) {
     if (item == kItOpen) return kOpenHelp;
-    if (item == kItGear) return "On: arenas from the tutorial and the dojo do not take your items and gear away while you are in there. Counts from the next start of the game.";
+    if (item == kItGear) return "Prevents tutorial and Dojo arenas from stripping your gear and items. Takes effect after restarting the game.";
     const Row* r = Find(item);
     return r ? r->help : code::Help(item);
 }

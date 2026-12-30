@@ -67,12 +67,14 @@ for hub in HUBS:
     for name in helper.findall(b):
         check((hub, name) in ALLOWED, "%s lists %s() flat: a feature with 3+ settings needs its own page (sub_pages_menu.h)" % (hub, name))
     check(not re.search(r"\bfor\s*\(", b), "%s adds rows in a loop: move them to a feature page" % hub)
-    check(not re.search(r"add\(kIt(Sty|Pst|Sct|ScEq|ScOv|ScCore)\w*Base", b), "%s adds feature rows by id range" % hub)
+    ranges = "Sty|Sct|ScEq|ScOv|ScCore" + ("" if hub == "uPlayer" else "|Pst")  # Player settings shows the player's own stat rows itself (menu v4, ff3f37c34)
+    check(not re.search(r"add\(kIt(%s)\w*Base" % ranges, b), "%s adds feature rows by id range" % hub)
 
 # 2. Player and Boss health and Ki open the moved features.
 pl = tblock("uPlayer") or ""
-for which in ("kSubPlayerStats",):  # v2.0.0: Soul Cores, Style Meter and Extra Weapons are their own menu tabs, not Player page rows
-    check("SubAddOpenRow(add, %s)" % which in pl, "Player lacks the %s open row" % which)
+for row in ("PS_PLAYER_INF_KI", "PS_PLAYER_INF_NIN", "PS_PLAYER_INF_SOUL", "PS_DMG_DEALT", "PS_KI_DEALT", "PS_PLAYER_SPEED"):  # menu v4: on the page itself, no page below it
+    check(pl.count("add(kItPstBase + %s)" % row) == 1, "Player lacks its row %s" % row)
+check("SubAddOpenRow(add, kSubPlayerStats)" not in pl, "Player shows its stat rows twice: on the page and on a page below it")
 check("SubAddOpenRow(add, kSubBossKi)" in (tblock("uBossVitals") or ""), "Boss health and Ki lacks the Boss damage and Ki open row")
 check("if (SubAddPage(add)) { add(kItBack); return n; }" in rm, "sub pages must end with Back")
 check("if (SubAddPage(add)) { add(kItBack); return add.n; }" in tp, "Training's sub pages must end with Back")

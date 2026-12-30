@@ -10,8 +10,12 @@ int MuBegin(int w, int h);                 // 0 = no memory. Starts an empty lis
 void MuClip(const MuR* r);                 // NULL = whole canvas
 void MuFill(int x, int y, int w, int h, MuCol c);
 void MuGrad(int x, int y, int w, int h, float rad, MuCol left, MuCol right);
+void MuVGrad(int x, int y, int w, int h, float rad, MuCol top, MuCol bot);
 void MuRound(int x, int y, int w, int h, float rad, MuCol c);
 void MuFrame(int x, int y, int w, int h, float rad, int border, MuCol bc, MuCol fill);  // border drawn inside the box
+void MuGlowFrame(int x, int y, int w, int h, float rad, float spread, MuCol glow);      // soft outer halo around rounded box
+void MuWaveMotif(int x, int y, int w, int h, float rad, float start_frac, MuCol col);   // clipped Seigaiha wave arcs
+void MuRing(int cx, int cy, float r, float thick, MuCol ring_col, MuCol fill_col);      // AA circular badge ring/disc
 void MuImage(int x, int y, int w, int h, const uint32_t* px, uint64_t id);  // opaque, w*h pixels, stays valid until MuEnd
 // text on a baseline; bytes [0, n) of s. Returns the width.
 float MuText(float x, int base, const char* s, int n, int weight, float size, MuCol c);

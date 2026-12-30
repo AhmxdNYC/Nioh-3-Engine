@@ -10,9 +10,9 @@ enum SubPageId { kSubPlayerStats, kSubBossKi, kSubN };
 struct SubPageDef { int page; const char* label; const char* title; const char* foot; };
 const SubPageDef kSubPages[kSubN] = {
     {uPlayerStats, "Player stats", "Player stats",
-     "Infinite Ki, ninjutsu and soul cores, Arts Proficiency, your damage, Ki damage and speed. Most rows count against every boss the mods bring (Boss Practice, Boss Rush, Roguelike); each row says where."},
+     "Infinite Ki, ninjutsu, soul cores, Arts Proficiency, damage scaling, and player speed."},
     {uBossKi, "Boss Ki", "Boss Ki",
-     "Boss Ki drain, one-hit Ki break, hold Ki break, Ki floor and the Ki log, for all bosses in Boss Practice. Damage, speed and the Dark Realm for the whole fight: Boss Practice > Fight options."},
+     "Global Training controls for boss Ki drain, one-hit Ki break, Ki-break hold, negative Ki depth, and Ki logging."},
 };
 bool IsSubOpenItem(int item) { return item >= kItSubOpenBase + kSubPlayerStats && item < kItSubOpenBase + kSubN; }
 bool IsSubPage(int page) { return page == uPlayerStats || page == uBossKi; }
@@ -36,7 +36,7 @@ bool SubOpenChange(int item, int dir) {
 }
 bool SubOpenRowText(int item, bool sel, const char* mk, char* buf, size_t n, uint32_t* color) {
     if (!IsSubOpenItem(item)) return false;
-    snprintf(buf, n, "%s %s   A: open", mk, kSubPages[item - kItSubOpenBase].label);
+    snprintf(buf, n, "%s %s   >", mk, kSubPages[item - kItSubOpenBase].label);
     *color = sel ? cWhite : cGray;
     return true;
 }

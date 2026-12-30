@@ -68,7 +68,7 @@ constexpr Row GameRow(Words w, int opt, bool (*shown)(const Row&)) {
 const char* FgMissing(const Row&, bool full) {
     if (Host().fgEnable) return nullptr;
     if (Host().f1 != FixState::WineSkipped) return HookMissing();
-    return full ? "Off on Linux/Proton. Turn on 'The same on Linux/Proton' below, then restart." : "off on Linux/Proton";
+    return full ? "Off on Linux/Proton. Turn on 'FSR frame generation sleep (Linux/Proton)' below, then restart." : "off on Linux/Proton";
 }
 Now FgNow(const Row&) { return {OnOff(*Host().fgEnable != 0), *Host().fgEnable != 0}; }
 void FgSet(const Row&, int v) { InterlockedExchange(Host().fgEnable, v ? 1 : 0); }
@@ -108,20 +108,20 @@ const Row kRows[] = {
     {{100, "FpsNow", "FPS now", "", "Real frames per second, and with frame generation the ones on screen.", "Status only.",
       N3SEC_KIND_NONE, false, false, 0, 0, 0, true},
      "", "", nullptr, nullptr, FpsNow, nullptr, nullptr, nullptr, nullptr, nullptr},
-    {{91, "FrameGenState", "Frame generation runs", "", "Whether the extra pictures reach the screen: running when clearly more frames are shown than drawn.", "Status only.",
+    {{91, "FrameGenState", "Frame generation status", "", "Shows whether generated frames are reaching the screen (active when more frames are displayed than rendered).", "Status only.",
       N3SEC_KIND_NONE, false, false, 0, 0, 0, true},
      "", "", ReadoutsShown, nullptr, StateNow, nullptr, nullptr, nullptr, nullptr, nullptr},
-    {{92, "Upscaler", "Upscaler (change it in the game's Options)", "", "The game's upscaler setting. FSR frame generation does not need the FSR upscaler.", "Status only.",
+    {{92, "Upscaler", "Upscaler (change in game Options)", "", "Current in-game upscaler setting. FSR frame generation works with any upscaler.", "Status only.",
       N3SEC_KIND_NONE, false, false, 0, 0, 0, true},
      "", "", ReadoutsShown, nullptr, UpscalerNow, nullptr, nullptr, nullptr, nullptr, nullptr},
-    {{93, "FG", "FSR frame generation waits without spinning", "(F1)", "The part that shows the extra pictures sleeps until the next one is due, instead of keeping a processor core busy.",
-      "Same picture. Applies now. Only matters with FSR frame generation on.", N3SEC_KIND_SWITCH, false, true, 0, 0, 0},
+    {{93, "FG", "FSR frame generation sleeps while waiting", "(F1)", "Lets FSR frame generation sleep until the next display frame is due instead of spinning a CPU core.",
+      "Same visuals. Applies now. Only active when FSR frame generation is on.", N3SEC_KIND_SWITCH, false, true, 0, 0, 0},
      "Patches", "FG", nullptr, FgMissing, FgNow, Flip, FgSet, ResetSwitch, SaveNow, FgSet},
-    {{94, "FGOnWine", "The same on Linux/Proton", "(F1 Proton)", "Uses the row above on Linux/Proton too.",
-      "Same picture. Applies at the next launch.", N3SEC_KIND_SWITCH, false, true, 0, 0, 0},
+    {{94, "FGOnWine", "FSR frame generation sleep (Linux/Proton)", "(F1 Proton)", "Enables 'FSR frame generation sleeps while waiting' on Linux/Proton as well.",
+      "Same visuals. Applies at next launch.", N3SEC_KIND_SWITCH, false, true, 0, 0, 0},
      "Patches", "FGOnWine", OnProton, nullptr, FgWineNow, Flip, FgWineSet, FgWineReset, FgWineSave, nullptr},
-    {{95, "FgQueue", "Less delay with FSR frame generation", "(FgQueue)", "The next real frame starts one frame earlier while FSR frame generation is on.",
-      "Same picture. Applies at the next launch. Measured on the Ally in a boss fight: input delay 109 ms to 68 ms.", N3SEC_KIND_SWITCH, false, true, 0, 0, 0},
+    {{95, "FgQueue", "Lower input lag with FSR frame generation", "(FgQueue)", "Starts rendering the next real frame one frame earlier while FSR frame generation is active.",
+      "Same visuals. Applies at next launch. Cuts FSR frame-generation input lag significantly on slower GPUs.", N3SEC_KIND_SWITCH, false, true, 0, 0, 0},
      "Patches", "FgQueue", nullptr, nullptr, FgQueueNow, Flip, FgQueueSet, FgQueueReset, SaveNow, nullptr},
     {{96, "FWP", "Frame wait without spinning", "(FWP)", "The render thread sleeps while it waits for the frame, instead of keeping a processor core busy.",
       "Same picture. Applies at the next launch. No gain measured.", N3SEC_KIND_SWITCH, false, false, 0, 0, 0},

@@ -453,6 +453,23 @@ class SiteFeed(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 rl.prev_digests("v9.9.9")
 
+    def test_mod_zips_that_did_not_arrive_are_not_used(self):
+        """a download of the single mod zips that broke off leaves nothing behind: package.py would take the half set for the last release"""
+        def gh(cmd, **kw):
+            if "mods-latest" in cmd:
+                dest = Path(cmd[cmd.index("-D") + 1])
+                (dest / "mods-manifest.json").write_text("{}")
+            return mock.Mock(returncode=code if "mods-latest" in cmd else 0)
+        for code in (0, 1):
+            with self.subTest(gh=code), tempfile.TemporaryDirectory() as tmp:
+                dest = Path(tmp)
+                with mock.patch.object(rl, "release_digests", side_effect={"mods-latest": {}, "v2.0.30": {}}.get), \
+                        mock.patch.object(rl.subprocess, "run", side_effect=gh), mock.patch.object(rl.package, "read_sums", return_value={}):
+                    (dest / "SHA256SUMS.txt").write_text("")
+                    with mock.patch.object(Path, "unlink"):
+                        rl.fetch_prev("v2.0.30", dest)
+                self.assertEqual((dest / "mods" / "mods-manifest.json").exists(), code == 0)
+
     def test_no_pc_loads_the_mod_forge_of_the_other_system(self):
         exe, tgz = "Nioh3ModForge.exe", "Nioh3-Mod-Forge-Linux.tar.gz"
         raw = json.loads(self.RAW)

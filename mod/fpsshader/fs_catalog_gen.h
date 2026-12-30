@@ -3,12 +3,12 @@
 #include "../settings/model.h"
 namespace ownercat {
 const setting_ui::Def kRows[] = {
-    {"ShaderSwap", "Enabled", "Enable at next launch", "0", setting_ui::Kind::Choice, 0, 0, 0, "0|1", setting_ui::Apply::NextLaunch, "", -1, 10, true, "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats."},
-    {"ShaderSwap", "Folder", "Folder", "Nioh3EngineFix_shaders", setting_ui::Kind::Manual, 0, 0, 0, "", setting_ui::Apply::NextLaunch, "", -1, 10, true, "Free-form path/list/text: edit this key in the ini."},
-    {"ShaderSwap", "DumpMode", "Dump mode", "0", setting_ui::Kind::Choice, 0, 0, 0, "0|1", setting_ui::Apply::NextLaunch, "", -1, 10, true, "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats."},
-    {"ShaderSwap", "LogAll", "Log all", "0", setting_ui::Kind::Choice, 0, 0, 0, "0|1", setting_ui::Apply::NextLaunch, "", -1, 10, true, "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats."},
-    {"ShaderHot", "Enabled", "Enable at next launch", "0", setting_ui::Kind::Choice, 0, 0, 0, "0|1", setting_ui::Apply::NextLaunch, "", -1, 11, true, "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats."},
-    {"ShaderHot", "Folder", "Folder", "Nioh3EngineFix_hot", setting_ui::Kind::Manual, 0, 0, 0, "", setting_ui::Apply::NextLaunch, "", -1, 11, true, "Free-form path/list/text: edit this key in the ini."},
+    {"ShaderSwap", "Enabled", "Enable custom shader swap", "0", setting_ui::Kind::Choice, 0, 0, 0, "0|1", setting_ui::Apply::NextLaunch, "", -1, 10, true, "Experimental. Replaces matching game shaders at load time with custom files from the shader swap folder. Save and restart to apply."},
+    {"ShaderSwap", "Folder", "Shader swap folder", "Nioh3EngineFix_shaders", setting_ui::Kind::Manual, 0, 0, 0, "", setting_ui::Apply::NextLaunch, "", -1, 10, true, "Folder containing replacement shader files. Edit this path in the settings file."},
+    {"ShaderSwap", "DumpMode", "Dump game shaders to disk", "0", setting_ui::Kind::Choice, 0, 0, 0, "0|1", setting_ui::Apply::NextLaunch, "", -1, 10, true, "Diagnostic tool for modders. Saves game shaders to disk as they load so custom replacements can be built. Save and restart to apply."},
+    {"ShaderSwap", "LogAll", "Log every loaded shader", "0", setting_ui::Kind::Choice, 0, 0, 0, "0|1", setting_ui::Apply::NextLaunch, "", -1, 10, true, "Diagnostic tool for modders. Logs every shader loaded by the game. Save and restart to apply."},
+    {"ShaderHot", "Enabled", "Enable live shader hot-reload", "0", setting_ui::Kind::Choice, 0, 0, 0, "0|1", setting_ui::Apply::NextLaunch, "", -1, 11, true, "Experimental modder tool. Watches the hot-reload folder and swaps edited shaders while the game runs. Save and restart to apply."},
+    {"ShaderHot", "Folder", "Shader hot-reload folder", "Nioh3EngineFix_hot", setting_ui::Kind::Manual, 0, 0, 0, "", setting_ui::Apply::NextLaunch, "", -1, 11, true, "Folder watched for live shader edits. Edit this path in the settings file."},
 };
 constexpr int kRowN = (int)(sizeof(kRows) / sizeof(kRows[0]));
 }  // namespace ownercat

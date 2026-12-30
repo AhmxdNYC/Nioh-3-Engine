@@ -91,6 +91,7 @@ static uint32_t PrNoteCall(void* sc, int64_t now, uint32_t src) {
     if (src == N3PR_SRC_PROXY || src == N3PR_SRC_PROXY_AGAIN) {
         // the proxy's own call is the game's real frame: with frame generation the game's thread presents nothing itself (#228, #292)
         InterlockedIncrement64(&g_nProxy);
+        PrNotePresent(now);
         if (src == N3PR_SRC_PROXY && !(t->role & N3PR_FF_FSR)) {
             PrEvent(N3PR_EV_GAME_PRESENT, now, 0);
             if (PrFeedTake(&t->feed, 2, now, g_freq)) PrEvent(N3PR_EV_GAME_FRAME, now, 0);
@@ -121,7 +122,7 @@ static int64_t PrFrames(void) {
     int64_t n = g_nGame;
     if (n) return n;
     for (int32_t i = 0; i < PR_CHAINS; ++i) n += g_chain[i].n;
-    return n;
+    return n ? n : g_nProxy;
 }
 static int32_t PrLoopEnter(int32_t kind) {
     const int32_t s = PrLoopStep(++t_thr.loop[kind & 1]);

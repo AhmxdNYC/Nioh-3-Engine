@@ -200,7 +200,7 @@ namespace Shrine {
 
             foreach (var mod in mods) {
                 if (mod == null || string.IsNullOrEmpty(mod.Name)) continue;
-                if (mod.IsOverlay || mod.IsModule || mod.IsSkin) continue;
+                if (mod.IsOverlay || mod.IsModule || mod.IsSkin || mod.IsAudio) continue;
 
                 string fileName = Path.GetFileName(mod.Name.Replace('/', Path.DirectorySeparatorChar));
                 string stem = Path.GetFileNameWithoutExtension(fileName);

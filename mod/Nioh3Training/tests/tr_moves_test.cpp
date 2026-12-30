@@ -99,8 +99,8 @@ int main() {
     // the boss is gone: the page still draws and lets go
     g_chr = 0; EXPECT(Draw() > 0 && Go(kItBack)); g_chr = kChr;
     // the switch of the key: Active bosses, its last option
-    g_uiPages.Reset(); g_uiPages.page = uTools; EXPECT(Go(kItMoveKey) && Lines("Shift + M opens a boss's moves: OFF") == 1 && strstr(g_foot, "Hotkeys page"));
-    EXPECT(!PgAct(kItMoveKey) && g_key == 1 && Lines("moves: ON") == 1); PgChange(kItMoveKey, -1); EXPECT(!g_key);
+    g_uiPages.Reset(); g_uiPages.page = uTools; EXPECT(Go(kItMoveKey) && Lines("Quick Move-List Hotkey (Shift+M): OFF") == 1 && strstr(g_foot, "Hotkeys page"));
+    EXPECT(!PgAct(kItMoveKey) && g_key == 1 && Lines("Quick Move-List Hotkey (Shift+M): ON") == 1); PgChange(kItMoveKey, -1); EXPECT(!g_key);
     printf("tr_moves_test: %s\n", g_fail ? "FAILED" : "PASS");
     return g_fail != 0;
 }

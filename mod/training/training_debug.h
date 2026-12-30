@@ -140,6 +140,7 @@ static DWORD WINAPI MenuPauseThread(LPVOID p) {
 #include "beyond_inf_game.h"  // human 2026-12-15 Beyond Infinity timing overlay ([BeyondInfinity] On, default 0)
 #include "ki_pulse_game.h"  // human 2026-12-15 Ki Pulse timing trainer ([KiPulseTrainer] On, default 0)
 #include "stone_penance_game.h"  // human 2026-12-17 Stone of Penance +value pick ([StoneOfPenance], default -1 = off)
+#include "skill_unlock_game.h"   // Player tab: Unlock all Martial Arts & Ninjutsu
 #include "metadata_actors_game.h"
 #include "autobind/autobind_game.h"  // pc2 #23565: automatic boss action-file binding ([Debug] AutoBind, default 1, log only)
 #include "moves/auto_moves_game.h"  // pc2 #23907: runtime boss move list from the loaded action file ([Debug] AutoMoves, default 1)
