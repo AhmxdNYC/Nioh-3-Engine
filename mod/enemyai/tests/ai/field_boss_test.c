@@ -39,11 +39,16 @@ static N3SummonApi g_api; static const N3SummonApi* AiSummon(void) { return &g_a
 static int Live(void) { int n = 0; for (int i = 0; i < nS; ++i) n += S[i].live; return n; } static void Alive(void) { for (int i = 0; i < nS; ++i) if (S[i].state == N3_BS_LOADING) S[i].state = N3_BS_ALIVE; }
 static void Go(int ms) { for (int k = 0; k < ms; k += 300) { T += 300; FbTick(); } } static void At(int i, float m) { P[0] = FbR(i)->at[0][0] + m * 100; P[1] = FbR(i)->at[0][1]; P[2] = FbR(i)->at[0][2]; }
 static int Ix(int no) { for (int i = 0; i < FB_N; ++i) if (kFb[i].no == no) return i; return -1; }
-// user 2026-12-30: an added boss stands where he is easy to reach: at most 105 m from a shrine and 140 m on foot, and who leaps or flies has no cliff around him. These stay although they do not, there is no better quiet ground: 13, 17, 25
+// user 2026-12-30: an added boss stands where he is easy to reach: at most 105 m from a shrine and 140 m on foot, and who leaps or flies has no cliff around him. These stay although they do not, there is no better quiet ground: 13 (130 m from Kaga Maeda Estate, approved 2026-12-30) and 25
 static void Reach(void) {
     CK(sizeof kReach / sizeof *kReach == FB_N); for (int i = 0; i < FB_N; ++i) { const FbRow* r = &kFb[i]; int k = -1; for (int j = 0; j < FB_N; ++j) if (kReach[j].no == r->no && kReach[j].x == (int)r->at[0][0] && kReach[j].z == (int)r->at[0][2]) k = j; CK(k >= 0); if (k < 0) continue;   // measured for this very place
-        const int far_ = kReach[k].m > 105 || !kReach[k].walk || kReach[k].walk > 140; if (far_ && r->no != 13 && r->no != 17 && r->no != 25) printf("place %d: %d m from a shrine, %d m on foot\n", r->no, kReach[k].m, kReach[k].walk); CK(!far_ || r->no == 13 || r->no == 17 || r->no == 25);
+        const int far_ = kReach[k].m > 105 || !kReach[k].walk || kReach[k].walk > 140; if (far_ && r->no != 13 && r->no != 25) printf("place %d: %d m from a shrine, %d m on foot\n", r->no, kReach[k].m, kReach[k].walk); CK(!far_ || (r->no == 13 && kReach[k].m == 130 && kReach[k].walk && kReach[k].walk <= 140) || r->no == 25);
         static const uint32_t leaps[] = {114325, 269750, 311642, 816820, 829576, 83953}; for (int w = 0; w < 3; ++w) for (int q = 0; q < 6; ++q) CK(r->who[w].chr != leaps[q] || kReach[k].fall <= 1); } }
+// approved 2026-12-30 although close to another of ours: Nuribotoke (13) 51 m from Muneshige (14), Yui Shosetsu (17) 88 m from Otoroshi (19). Their leashes are short, so the ground of one never touches that of the other
+static void Near(void) {
+    static const int pr[2][3] = {{13, 14, 5000}, {17, 19, 8700}}; for (int i = 0; i < 2; ++i) { const FbRow *a = &kFb[Ix(pr[i][0])], *b = &kFb[Ix(pr[i][1])]; const float d = FbD(a->at[0], b->at[0]); CK(a->map == b->map && d > pr[i][2] && d < pr[i][2] + 200 && a->leash + b->leash + 100 < d && a->leash >= 2000 && b->leash >= 2500); }
+    for (int i = 0; i < FB_N; ++i) { const int n = kFb[i].no; CK(kFb[i].leash == (n == 13 ? 2200 : n == 14 ? 2700 : n == 17 ? 4000 : n == 19 ? 4500 : 6000)); }
+    const FbRow* t = &kFb[Ix(8)]; CK(t->map == 0xB1 && t->who[0].chr == 114325 && t->who[0].dlc == 2 && t->at[0][0] == 246600 && t->at[0][2] == 205000 && t->m == 38 && !strcmp(t->shrine, "Tacchi Gate")); }   // Tatarimokke in Heian (user)
 // a swapped boss with company: Nue on the bridge in Heian. They come only while he stands there as Nue, go when you leave, killed ones stay dead until the rest
 static void Company(void) {
     CK(FB_NWITH == 1 && kFbWith[0].pid == 155072 && kFbWith[0].r.who[0].chr == 311642 && kFbWith[0].r.who[0].n == 3); { const int b = BsFind(155072); CK(b >= 0 && kBs[b].now == 311642); } for (int a = 0; a < 4; ++a) for (int b = a + 1; b < 4; ++b) CK(FbD(kFbWith[0].r.at[a], kFbWith[0].r.at[b]) > 400);
@@ -147,6 +152,6 @@ int main(void) {
         S[1].state = N3_BS_DEAD; Go(600); CK(g_fb[a].beaten && !g_fb[a].dead); At(a, 130); Go(6000); At(a, 50); Go(9000); CK(nS == 2); ++s_rest; Go(9000); CK(nS == 3 && S[2].r.chr == 829576); Alive(); Go(600); }
     // Nue in Sengoku (25, user 2026-12-29): with three Flying Bolts; without DLC 2 nobody stands there
     s_block = 0; g_fb_on = 0; Go(600); nS = 0; g_fb_on = 1; s_world = 0x96; At(Ix(25), 50); Go(9000); CK(!nS); s_own = 3; Go(9000); CK(nS == 4 && S[0].r.chr == 311642 && S[1].r.chr == 663148 && S[3].r.chr == 663148); g_fb_on = 0; Go(600);
-    Missions(); Reach(); Company(); Fall();
+    Missions(); Reach(); Near(); Company(); Fall();
     if (!fails) puts("field_boss_test: ok"); return fails != 0;
 }

@@ -2,6 +2,7 @@
 mission_bosses.tsv, kind new: a boss of ours in one main mission. leash = metres from his place, keep = the places of the bosses of that mission (x,y,z ...). kind swap: a mission place of boss_swap.h.
 mission_crowd.tsv: for every place, everybody of the game (scripted ones too) within 60 m and 15 m up or down in that mission; journeys = bits, 1 = the first. Only for the test (user 2026-12-29: no more bosses where enemies already stand).
 kind new: a boss of ours in the open field. who1..who3 = character, DLC (0 base, 1, 2), name, add, add's name, how many adds (or only the first three: he stands alone, as most do, user 2026-12-29); the first one this account can have stands there.
+leash = metres he may go from his place, empty = 60 (shorter where two of ours stand near each other).
 kind swap: a place of boss_swap.h, only for the marker on the map. m and dir: from the shrine; north is up on the game's map (-z)."""
 import csv, os
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -20,7 +21,7 @@ with open(os.path.join(HERE, "..", "ai", "field_boss_gen.h"), "w", newline="\n")
     f.write("#define FB_N %d\nstatic const FbRow kFb[FB_N] = {\n" % len(new))
     for r in new:
         at = ["%s, %s, %s" % (r["x"], r["y"], r["z"])] + [r["add%d" % i].replace(",", ", ") for i in (1, 2, 3)]
-        f.write('    {%s, %s, {%s}, %sf, "%s", "%s", "%s", %s,\n        {%s}, 0, 6000.0f, 0, {{0, 0, 0}}},\n' % (r["no"], r["map"], ", ".join("{%s}" % a for a in at), r["yaw"], r["where"], r["shrine"], r["dir"], r["m"], ", ".join(who(r["who%d" % i]) for i in (1, 2, 3))))
+        f.write('    {%s, %s, {%s}, %sf, "%s", "%s", "%s", %s,\n        {%s}, 0, %d.0f, 0, {{0, 0, 0}}},\n' % (r["no"], r["map"], ", ".join("{%s}" % a for a in at), r["yaw"], r["where"], r["shrine"], r["dir"], r["m"], ", ".join(who(r["who%d" % i]) for i in (1, 2, 3)), int(r["leash"] or 60) * 100))
     f.write("};\n#define FB_NSWAP %d\nstatic const FbSwap kFbSwap[FB_NSWAP] = {   // sorted by placement\n" % len(swap))
     for r in swap: f.write('    {%s, %s, {%s, %s, %s}, "%s", "%s", "%s", %s},\n' % (r["no"], r["map"], r["x"], r["y"], r["z"], r["where"], r["shrine"], r["dir"], r["m"]))
     f.write("};\n#define FB_NWITH %d\nstatic const struct { uint32_t pid; FbRow r; } kFbWith[FB_NWITH] = {   // the company of a swapped boss: at[0] his place, who[0] he and them\n" % len(withs))
