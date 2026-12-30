@@ -41,7 +41,7 @@ static void Go(int ms) { for (int k = 0; k < ms; k += 300) { T += 300; FbTick();
 static int Ix(int no) { for (int i = 0; i < FB_N; ++i) if (kFb[i].no == no) return i; return -1; }
 // the missions: 33 places in 19 missions, away from their bosses, nobody twice in a region, the field and the swapped bosses counted too
 static int Region(int i) { static const uint8_t m[MB_N] = {0x96, 0x96, 0x96, 0x96, 0xB1, 0xB1, 0xB1, 0xB1, 0xD8, 0xD8, 0xE0, 0x35, 0xEA, 0xEA, 0xEA, 0x96, 0x96, 0x96, 0xB1, 0xD8, 0xDF /* the Edo of the finale */, 0xE0, 0xE0, 0x35, 0x35, 0xEA, 0xEA, 0xB1, 0xE0, 0xE0, 0xDF, 0xEA, 0xEA}; return i < FB_N ? kFb[i].map : m[i - FB_N]; }
-static int SwapRegion(uint32_t pid) { switch (pid) { case 48926: case 52214: case 52245: case 74751: return 0x96; case 155072: return 0xB1; case 595179: return 0xD8; case 8022607: case 8058636: return 0x35; case 9088577: return 0xEA; default: return 0xE0; } }
+static int SwapRegion(uint32_t pid) { switch (pid) { case 48926: case 52214: case 52245: case 74751: return 0x96; case 155072: return 0xB1; case 595179: return 0xD8; case 8022607: case 8058636: return 0x35; case 9088577: return 0xEA; case 572806: case 574585: case 575072: case 575149: case 576933: case 577003: case 577977: case 579330: return 0x59; default: return 0xE0; } }
 static int Shut(int reg, uint32_t own) { return (reg == 0x35 && !(own & 1)) || (reg == 0xEA && !(own & 2)); }   // a region of a DLC
 // user 2026-12-29: none of them where enemies already stand, the first fifteen neither. Populated = in any one Journey more than two enemies of the game within 30 m (as far as he can go) and 8 m up or down, or one nearer than 12 m
 static void Crowd(void) {
@@ -65,7 +65,7 @@ static void Missions(void) {
         for (int i = FB_N; i < FB_ALL; ++i) { if (!c[i]) continue; for (int j = 0; j < i; ++j) if (c[j] == c[i] && Region(i) == Region(j) && !Again(own, c[i], Region(i))) { printf("dlc %u: %u twice in region %X\n", own, c[i], Region(i)); CK(0); }
             for (int j = 0; j < BS_N; ++j) { int why; if (SwapRegion(kBs[j].pid) != Region(i) || BsWant(&kBs[j], 1, own, 1, 1, &why) != c[i]) continue;
                 printf("dlc %u: %u is a swapped boss of region %X too\n", own, c[i], Region(i)); CK(0); } }
-        for (int a = 0; a < BS_N; ++a) for (int b = 0; b < a; ++b) { int why; const uint32_t x = BsWant(&kBs[a], 1, own, 1, 1, &why), y = BsWant(&kBs[b], 1, own, 1, 1, &why); if (x == y && SwapRegion(kBs[a].pid) == SwapRegion(kBs[b].pid) && !Shut(SwapRegion(kBs[a].pid), own)) { printf("dlc %u: swap %u and %u are both %u\n", own, kBs[a].pid, kBs[b].pid, x); CK(!own && x == 451004); } } }   // Ryomen Sukuna twice in Bakumatsu without any DLC: known
+        for (int a = 0; a < BS_N; ++a) for (int b = 0; b < a; ++b) { int why; if (kBs[a].field == BS_WAVE && kBs[b].field == BS_WAVE) continue; /* two Journeys of one mission: boss_swap_test */ const uint32_t x = BsWant(&kBs[a], 1, own, 1, 1, &why), y = BsWant(&kBs[b], 1, own, 1, 1, &why); if (x == y && SwapRegion(kBs[a].pid) == SwapRegion(kBs[b].pid) && !Shut(SwapRegion(kBs[a].pid), own)) { printf("dlc %u: swap %u and %u are both %u\n", own, kBs[a].pid, kBs[b].pid, x); CK(!own && x == 451004); } } }   // Ryomen Sukuna twice in Bakumatsu without any DLC: known
     // the field bosses against the swapped ones of their region: no repeat at all (user 2026-12-29)
     for (uint32_t own = 0; own < 4; ++own) for (int i = 0; i < FB_N; ++i) { const int w = FbPick(&kFb[i], own, one); if (w < 0 || Shut(kFb[i].map, own)) continue; for (int j = 0; j < BS_N; ++j) { int why; CK(SwapRegion(kBs[j].pid) != kFb[i].map || BsWant(&kBs[j], 1, own, 1, 1, &why) != kFb[i].who[w].chr); } }
     // user 2026-12-29: Nue always with three at least; Gozuki and Mezuki with two or three Oni-bi; in every row, stand-ins too
@@ -76,7 +76,7 @@ static void Missions(void) {
     // the whole open field, our 25 and the 9 swapped ones: how often somebody stands there who stood there before (user 2026-12-29: "only a few repeats at most"). Without a DLC there are fewer to choose from
     for (uint32_t own = 0; own < 4; ++own) { static const int most[4] = {9, 11, 4, 6 /* Hino-enma at place 1, approved */}; uint32_t c[FB_N + BS_N]; int n = 0, again = 0;
         for (int i = 0; i < FB_N; ++i) { const int w = Shut(kFb[i].map, own) ? -1 : FbPick(&kFb[i], own, one); if (w >= 0) c[n++] = kFb[i].who[w].chr; }
-        for (int j = 0; j < BS_N; ++j) { int why; if (kBs[j].field && !Shut(SwapRegion(kBs[j].pid), own)) c[n++] = BsWant(&kBs[j], 1, own, 1, 1, &why); }
+        for (int j = 0; j < BS_N; ++j) { int why; if (kBs[j].field == 1 && !Shut(SwapRegion(kBs[j].pid), own)) c[n++] = BsWant(&kBs[j], 1, own, 1, 1, &why); }
         for (int i = 0; i < n; ++i) for (int j = 0; j < i; ++j) if (c[i] == c[j]) { ++again; break; } if (again > most[own]) printf("dlc %u: %d repeats in the open field\n", own, again); CK(again <= most[own]); }
     { const int b = BsFind(52245); int why; for (uint32_t own = 0; own < 4; ++own) CK(BsWant(&kBs[b], 1, own, 1, 1, &why) == (own & 2 ? 747770 : 894462)); CK(kFb[0].who[0].chr == 83953 && kFb[0].who[0].dlc == 1 && kFb[0].who[1].chr == 829576 && !kFb[0].who[2].chr && kFb[0].at[0][0] < 180000); }
     { const int b = BsFind(4043625); int why; CK(BsWant(&kBs[b], 1, 1, 1, 1, &why) == 210803 && BsWant(&kBs[b], 1, 2, 1, 1, &why) == 451004); }

@@ -73,7 +73,7 @@ Whose fight it is (`ai_host.h`, `AiOwners`, asked every 250 ms):
 | `crucible.h` | `[Spawns] CrucibleAdds` | extra enemies for every wave of a lesser crucible or a battle scroll |
 | `spin_break_gen.h` | | how hard each fast poke pushes (`tools/gen_spin_break.py`), for `spin_punish.h` |
 | `jailer.h`, `jailer_gen.h` | `[Spawns] JailerOni` | who stands where the game puts a Jailer Oni (`tools/gen_jailer_swap.py`) |
-| `boss_swap.h` | `[Spawns] BossSwaps` | other bosses at 15 places, on as shipped |
+| `boss_swap.h` | `[Spawns] BossSwaps` | other bosses at 23 places (8 of them in the wave fights of A Sinister End, where the script waits for the fight and not for a character), on as shipped |
 | `field_return.h` | `[Spawns] FieldBossesReturn` | beaten open field bosses come back with a rest, on as shipped |
 | `field_boss.h`, `field_boss_gen.h` | `[Spawns] NewFieldBosses`, `NewMissionBosses` | 25 more bosses in the open field and 33 in main missions, fixed places, most of them alone and the weaker ones with two or three enemies, on as shipped (`FIELD BOSS` and `MISSION BOSS` lines, `tools/gen_field_bosses.py` from `tools/field_bosses.tsv` and `tools/mission_bosses.tsv`) |
 | `empty_ground.h`, `empty_ground_gen.h` | `[Spawns] EmptyGround` | two or three regular enemies at 6 places of the open field with nobody of the game within 40 m, in any Journey, and no ambush place within 80 m; an ambush takes no notice of them before they have noticed you (`g_ab_ignore`, `EMPTY GROUND` lines, `tools/gen_empty_ground.py` from `tools/empty_ground.tsv`) |
