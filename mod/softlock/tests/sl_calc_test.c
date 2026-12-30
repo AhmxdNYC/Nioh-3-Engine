@@ -3,8 +3,8 @@
 #include "../sl_calc.h"
 static int bad;
 #define CHECK(c) do { if (!(c)) { ++bad; printf("FAIL %d: %s\n", __LINE__, #c); } } while (0)
-static SlFoe At(uint64_t c, float deg, float cm) { const SlFoe f = {c, (uint32_t)(c + 100), sinf(deg / SL_DEG) * cm, 0.f, cosf(deg / SL_DEG) * cm, 0}; return f; }
-static const SlCfg kCfg = {700.f, 80.f, 6, 1, 0};
+static SlFoe At(uint64_t c, float deg, float cm) { const SlFoe f = {c, (uint32_t)(c + 100), sinf(deg / SL_DEG) * cm, 0.f, cosf(deg / SL_DEG) * cm, 0, 0}; return f; }
+static const SlCfg kCfg = {700.f, 80.f, 6, 1, 0, 0, 0};
 #define FREE 6.2831853f
 static int Who(const SlFoe* f, int n, float face, float stick, uint64_t keep) {  // degrees; the enemy's number, 0 = nobody
     static const float me[3] = {0, 0, 0};
@@ -26,8 +26,17 @@ int main(void) {
     { SlFoe g[2] = {At(1, 180, 150), At(2, 10, 300)}; CHECK(Who(g, 2, 0, FREE, 0) == 2); }
     { SlFoe g[1] = {At(1, 0, 500)}; CHECK(Who(g, 1, 0, FREE, 0) == 0 && Who(g, 1, 0, FREE, 1) == 1 && Who(g, 1, 0, 0, 0) == 1); g[0] = At(1, 0, 640); CHECK(Who(g, 1, 0, FREE, 1) == 0); }
     { SlFoe g[1] = {At(1, 0, 710)}; CHECK(Who(g, 1, 0, 0, 0) == 0); g[0] = At(1, 0, 200); g[0].y = 300; CHECK(Who(g, 1, 0, 0, 0) == 0 && Who(g, 1, 0, FREE, 1) == 0); }
+    // in the air (user 2026-12-30): a weapon up to 4.5 m, thrown and cast up to 9 m and to a ledge; who stands on a ledge is still not a weapon's
+    { const float me[3] = {0, 0, 0}; SlCfg b = kCfg; b.blade = 1; SlCfg c = kCfg; c.cast = 1; SlFoe g[2] = {At(1, 0, 200), At(2, 20, 210)}; const uint64_t N = 0;
+      g[0].y = 400; CHECK(SlPick(g, 1, me, 0, 0, N, 0, &b) == -1 && SlPick(g, 1, me, 0, 0, N, 0, &c) == 0); g[0].air = 1; CHECK(SlPick(g, 1, me, 0, 0, N, 0, &b) == 0 && SlPick(g, 1, me, 0, FREE, 1, 101, &b) == 0 && SlPick(g, 1, me, 0, 0, N, 0, &c) == 0);
+      g[0].y = 460; CHECK(SlPick(g, 1, me, 0, 0, N, 0, &b) == -1 && SlPick(g, 1, me, 0, 0, N, 0, &c) == 0); g[0].y = 890; CHECK(SlPick(g, 1, me, 0, 0, N, 0, &c) == 0); g[0].y = 910; CHECK(SlPick(g, 1, me, 0, 0, N, 0, &c) == -1);
+      g[0].y = 400; CHECK(SlPick(g, 2, me, 0, 0, N, 0, &b) == 1 && SlPick(g, 2, me, 0, 0, N, 0, &c) == 0);   // one 4 m overhead, one on the ground beside him: the blade takes the one it reaches, the kunai the one he points at
+      g[1] = At(2, 90, 200); CHECK(SlPick(g, 2, me, 0, 0, N, 0, &b) == 0);   // clearly pointed at: him
+      g[0].y = 150; g[1] = At(2, 20, 210); CHECK(SlPick(g, 2, me, 0, 0, N, 0, &b) == 0);   // hovering a little: like on the ground
+      CHECK(SlPull(250, 200, 1, 0, 0, 0, 1, &kCfg) > 0.f && SlPull(250, 200, 0, 0, 0, 0, 1, &kCfg) == 0.f && SlPull(250, 270, 1, 0, 0, 0, 1, &kCfg) == 0.f && SlPull(250, -90, 1, 0, 0, 0, 1, &kCfg) == 0.f);
+      CHECK(SlKind(0x6248) == 2 && SlKind(0x853C) == 1 && SlKind(0x28B6) == 1 && SlKind(0x429D) == 3); }
     { SlFoe g[2] = {At(1, 0, 200), At(1, 0, 200)}; g[0].id = 7; CHECK(SlHas(g, 2, 1, 101) == 1 && SlHas(g, 1, 1, 101) < 0 && SlHas(g, 2, 0, 0) < 0); }  // same address, somebody new
-    { SlFoe g[1] = {{1, 101, NAN, 0, 0}}; CHECK(Who(g, 1, 0, 0, 0) == 0 && Who(g, 1, 0, FREE, 0) == 0); g[0] = At(1, 0, 0); CHECK(Who(g, 1, 0, 0, 0) == 0); }
+    { SlFoe g[1] = {{1, 101, NAN, 0, 0, 0, 0}}; CHECK(Who(g, 1, 0, 0, 0) == 0 && Who(g, 1, 0, FREE, 0) == 0); g[0] = At(1, 0, 0); CHECK(Who(g, 1, 0, 0, 0) == 0); }
     CHECK(Who(f, 0, 0, 0, 0) == 0 && Who(f, 0, 0, FREE, 5) == 0);
     // from every side and with the stick up to 25 degrees off: always him, and never an enemy more than 50 degrees off the stick
     for (int a = -180; a < 180; a += 5) for (int off = -25; off <= 25; off += 5) { SlFoe g[1] = {At(1, (float)a, 250)}; CHECK(Who(g, 1, 77, (float)(a + off), 0) == 1); }
@@ -48,7 +57,7 @@ int main(void) {
     // the pull: just out of reach only; it ends in front of him, never past the setting, a pause (dt 0) moves nobody
     for (int fps = 60; fps <= 120; fps += 60) for (float d0 = 60.f; d0 < 600.f; d0 += 7.f) {
         const float dt = 60.f / (float)fps; float d = d0, sum = 0.f;
-        for (int i = 0; i < 40; ++i) { const float w = SlPull(d, 0, 0, sum, i, dt, &kCfg); CHECK(w >= 0.f && w <= SL_PULL_SPEED * dt + .001f); d -= w; sum += w; }
+        for (int i = 0; i < 40; ++i) { const float w = SlPull(d, 0, 0, 0, sum, i, dt, &kCfg); CHECK(w >= 0.f && w <= SL_PULL_SPEED * dt + .001f); d -= w; sum += w; }
         CHECK(sum <= kCfg.pull + .01f && (d0 <= SL_REACH + 4.f ? sum == 0.f : d >= SL_REACH - .01f));
         if (d0 > SL_REACH + kCfg.pull * 2.f) CHECK(sum == 0.f);
         if (fps == 60 && d0 > 215.f && d0 < 255.f) CHECK(d < SL_REACH + 8.f);
@@ -56,11 +65,11 @@ int main(void) {
     // the same swing at 30, 60, 120 and 240 steps a second: turned and carried the same
     for (float dt = 2.f; dt > .2f; dt *= .5f) {
         float left = 2.5f, t = 0.f; while (t < 6.f) { const float by = SlTurn(.14f, left, t, 6, dt) * dt; left -= by > left ? left : by; t += dt; } CHECK(left < .02f && t < 7.f);
-        float d = 250.f, sum = 0.f; for (t = 0.f; t < 30.f; t += dt) { const float w = SlPull(d, 0, 0, sum, t, dt, &kCfg); d -= w; sum += w; } CHECK(sum > 58.f && sum < 65.1f);
+        float d = 250.f, sum = 0.f; for (t = 0.f; t < 30.f; t += dt) { const float w = SlPull(d, 0, 0, 0, sum, t, dt, &kCfg); d -= w; sum += w; } CHECK(sum > 58.f && sum < 65.1f);
     }
     CHECK(SlOwn(1, 0.f) && SlOwn(1, 1e9f) && SlOwn(0, 1e9f) && SlOwn(0, 80.f) && !SlOwn(0, 8.f));
-    CHECK(SlPull(250, 0, .8f, 0, 0, 1, &kCfg) == 0.f && SlPull(250, 90, 0, 0, 0, 1, &kCfg) == 0.f && SlPull(250, -90, 0, 0, 0, 1, &kCfg) == 0.f && SlPull(250, 0, 0, 0, 0, 0, &kCfg) == 0.f);
-    { SlCfg off = kCfg; off.pull = 0; CHECK(SlPull(250, 0, 0, 0, 0, 1, &off) == 0.f); }
+    CHECK(SlPull(250, 0, 0, .8f, 0, 0, 1, &kCfg) == 0.f && SlPull(250, 90, 0, 0, 0, 0, 1, &kCfg) == 0.f && SlPull(250, -90, 0, 0, 0, 0, 1, &kCfg) == 0.f && SlPull(250, 0, 0, 0, 0, 0, 0, &kCfg) == 0.f);
+    { SlCfg off = kCfg; off.pull = 0; CHECK(SlPull(250, 0, 0, 0, 0, 0, 1, &off) == 0.f); }
 
     // forward + button: only a direction together with an attack button; a dodge or a run with a direction stays the game's
     { const uint16_t a[3] = {0x1F, 1, 0xFFFF}, b[3] = {0x1F, 2, 0xFFFF}, c[3] = {1, 0xFFFF, 0x1F}, d[3] = {0x23, 0, 0xFFFF}, e[3] = {0, 0x20, 0xFFFF}, g[3] = {0xD1, 0x29, 0xFFFF}, h[3] = {0x1F, 0xFFFF, 1}, k[3] = {0xFFFF, 0xFFFF, 0xFFFF};

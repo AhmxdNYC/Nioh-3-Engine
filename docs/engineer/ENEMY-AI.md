@@ -66,6 +66,7 @@ Whose fight it is (`ai_host.h`, `AiOwners`, asked every 250 ms):
 | `ambush_site.h` | | does the ground here do for a fight (level, open, dry)? |
 | `cue.h`, `rest.h` | `[Spawns] AmbushSound`, `AmbushFlash` | a drum and a flash for an ambush, off by default; you kneel at a shrine |
 | `ground_fit.h` | | a formation fitted to hills, ledges and walls (`FORMATION` lines) |
+| `fixed_place.h`, `fixed_tick.h`, `fixed_nat_gen.h` | | one place in the world and one heading for every added enemy that a code decides, the same at every visit and after a new start (`PLACES` lines, `Nioh3EnemyAI_places.tsv` beside the DLL, `tools/gen_fixed_nat.py`) |
 | `clip.h`, `clip_tick.h` | | whoever of ours is below the ground, at any time, is taken away and comes again with the wave entrance (`CLIP` lines, `elite.h` ElFell) |
 | `wave_show.h` | | the 70 fights in waves of the ambushes; developer test: `TEST 1` to `TEST 70` in "Enter A Code" with `Nioh3EnemyAI_dev.ini` `[Spawns] TestEntrance` |
 | `persist.h` | `[Spawns] PersistSpawns` | "Same random spawns all session": what every group got, kept in memory until the game is closed |
@@ -142,7 +143,7 @@ move file: the small Jailer Oni and the grown Gaki. An enemy with a boss bar has
 - **Adds** are decided when the group has stopped growing for 0.7 s (`EL_SETTLE`), 25 to 85 m from you, or at once when it is first seen closer. They do not wait for the human boss rule
   (two humans, decided by 40 m). Every group gets some (`AddChancePct` 100): two, one more for five enemies and more, one more in half of the groups of two and more (`AddExtraPct`), never more than four (`AddMax`).
 - **Not all over the world either** (`SdGlut`): the kinds the game itself has most of around a group (the group and everybody within 110 m), and those the seed has used often within 120 m, make way for others.
-- **Who had no place before the fight joins it** (`ElJoin`): 1.5 s after his group has noticed you or died, one every 0.9 s; yokai with a wave entrance rise near you, the others run in from behind you. Log: `JOIN`.
+- **Who had no place before the fight joins it** (`ElJoin`): 1.5 s after his group has noticed you or died, one every 0.9 s; who has a fixed place comes there: a yokai rises, a man gets 6 s to appear while you look elsewhere. Without one, yokai rise near you, on your floor, the others run in from behind you. Log: `JOIN`.
 - **One event per group**: a group that got adds speaks for 20 m around it (30 until 2026-12-28: on the maps after the first one every second group got nothing), one whose roll failed for 15 m. A boss still counts for 40 m.
 - **Who comes** (`spawn_plan.h`): the plan says what the group lacks (a leader, somebody quick, somebody who controls ...), the family says who of those belongs there. Nine families (`kPlFam`: Water, Undead, Fire, Ice,
   Oni, Mountain, Parade, Vermin, Made), plus the pairs the game itself makes at least twice as often as chance (`kPlMate`), both from `tools/gen_spawn_seed.py`.
@@ -153,6 +154,11 @@ move file: the small Jailer Oni and the grown Gaki. An enemy with a boss bar has
   them belong to, with one fixed kind for each class (`PlLair`, `PlCast`). The number `PlReq.theme` (`SdTheme`) comes from the region seed and the first camp of the base, so all its camps and every rest give the same one.
 - **Formations** (`PlForm`, `PlAngles`): worked out from who comes, never stored: a caster (or a yokai who fights from behind) with two men 4 m in front of him; a wall of shells, knights or the dead across your way (the front is used from 60 m on: nearer nobody may appear there); a hunting pack
   12 m wide; all others by class. The plan is no longer moved to the nearest known ground, and the search takes the plan itself first (`g_sc_form`, `scatter.h`).
+- **One place for everybody** (`fixed_place.h`, `fixed_tick.h`): for every group that a code answers (the master world, world codes, the greater Crucibles) the places are worked out from things that never change: where the
+  game itself puts its enemies (position, height and heading of all 7379, `fixed_nat_gen.h`), who comes, and the ground. The ground is followed from there cell by cell (1.5 m), the formation is fitted on it (`ground_fit.h`),
+  who does not fit gets the nearest good cell: no edge, room for his body, a view, not on a roof. He looks where the game's enemies round him and the nearest shrine say, turned to the nearest side with 8 m of open view. Groups within
+  110 m of you are done ahead, 0.6 ms a frame (2.5 ms for a group that waits). The answer goes to `Nioh3EnemyAI_places.tsv`; the key holds the group, who comes and `FX_VER` (raise it when the search changes). Where you are counts only
+  for when he may appear (`ElHomeMay`). Random spawns, and groups beside a boss (`boss_limit.h`), keep the search below; they are turned away from walls too (`FxTurn`).
 - **On the ground** (`ground_fit.h`, `ElFitTick`): a formation is fitted before the first one of it comes, one place a frame, with the game's stage line test: height, a way on foot, slope, room for his body (`PlBody`, sizes estimated), nobody
   there; a way between those who belong together. Not all fit: it is turned, drawn in, tried round the enemies of the group; else everybody looks for himself (`scatter.h`). Test: `ground_fit_test.c`.
 - **Where they belong** (`region.h`): every kind has a smooth field over the map, two layers (its family in stretches of about 420 m, the kind itself 350 m), strong in some places and missing in others, no borders. All
@@ -166,7 +172,7 @@ move file: the small Jailer Oni and the grown Gaki. An enemy with a boss bar has
   neighbours that come first in the list count. A single enemy gets no brute on top.
 - **Never on a roof** (`scatter.h` `ScIsle`): the walkable patch round a spot is followed cell by cell. Solid ground (no other floor within 15 m under it) must belong to it; a roof, a tower or a boulder has none, a bridge or a wall walk leads to some.
   Found a roof, ours are looked for on the ground below it (`ElRoofAt`). An ambush does not start while you stand on one.
-- **They look like part of the group** (`ElFace`): somebody added looks where the enemy of the game next to him looks; if one of them has noticed you, at you.
+- **They look like part of the group** (`ElFace`): who has a fixed place has a fixed heading with it; anybody else looks where the enemy of the game next to him looks, never at a wall; if one of them has noticed you, at you.
 - **Their HP** (`ElStrTick`, `AddHpFit`): an enemy made without a placement lacks the factor 0.85 that the game's ordinary field enemies have, so ours had 18 % more HP. 1.5 s after the last one of an event stands they get the
   factor of the weakest of the game's own within 50 m; never more than they had. Ambushes, Biwa and human bosses keep theirs.
 - **Bases**: a camp is a base only on the map where the game counts its enemies as one (`kElBaseMap`, `ElAreaOn`): the maps share coordinates. A base the list does not know is

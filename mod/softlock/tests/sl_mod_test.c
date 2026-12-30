@@ -16,6 +16,7 @@ static void Make(Man* m, uint32_t id, int side, float deg, float cm) {
     Q(m->ctrl, 0xE0) = (uint64_t)m->chr; Q(m->ctrl, 0xE8) = (uint64_t)m->act; Q(m->act, 0x20) = (uint64_t)m->row; F(m->ctrl, 0x40) = 1.f; F(m->in, 0x18) = 6.2831853f;
 }
 static int g_air, g_locked, g_hole, g_rays, g_moreAsked, g_looks; static float g_sawStick; static uint64_t g_sawQuiet;
+static float g_ledge;           // ground at this height, too
 static float g_wallAt = 1e9f;  // a wall: everything farther to -x than this
 // as read in the game's code: at most body+138 toward the stick, for an attack; nothing with the stick let go
 static void Turn(uint64_t c, uint64_t b) {
@@ -40,8 +41,11 @@ static uint64_t Ray(uint64_t w, const float* a, const float* b, float* h, float*
     }
     ++g_rays; CHECK(m == 0x4013 && !((uintptr_t)a & 15) && !((uintptr_t)h & 15));
     if (g_hole) return 0;
+    if (g_ledge > 0.f && a[1] > g_ledge && b[1] < g_ledge) { h[0] = a[0]; h[1] = g_ledge; h[2] = a[2]; n[0] = n[2] = 0; n[1] = 1; return 1; }
+    if (a[1] < 0.f || b[1] > 0.f) return 0;
     h[0] = a[0]; h[1] = 0; h[2] = a[2]; n[0] = n[2] = 0; n[1] = 1; return 1;
 }
+static uint64_t g_shotBy, g_shotTo; static uint64_t ShotBy(uint64_t s) { (void)s; return g_shotBy; } static uint64_t ShotWho(uint64_t s, uint32_t k) { (void)s; (void)k; return g_shotTo; }
 static int g_claimOk = 1; static int Claim(uintptr_t a, uint32_t n, const char* who) { CHECK(n == 8 && a && !strcmp(who, SL_MOD)); return g_claimOk; }
 static volatile long g_flag = 1; static volatile long* Flag(const char* n) { CHECK(!strcmp(n, SL_MOD)); return &g_flag; }
 static int Add(int o, void (*fn)(void*), void* c, volatile long* gate, const char* who) { (void)o; (void)c; (void)who; CHECK(fn == SlTick && gate == &g_flag); return 1; }
@@ -112,6 +116,9 @@ int main(void) {
     // a move that faces the stick at its start, and the enemy the game would face instead
     g_snap = 1; F(g_me.body, 0xA4) = 0; Q(g_me.lock, 0x48) = (uint64_t)g_f[0].chr; Stick(-70); Swing(QUICK); CHECK(Near(Yaw(), -90) && g_sawQuiet == (uint64_t)g_f[1].chr && Q(g_me.lock, 0x48) == (uint64_t)g_f[0].chr);
     Q(g_me.lock, 0x48) = 0; Swing(QUICK); CHECK(!g_sawQuiet && !Q(g_me.lock, 0x48)); g_snap = 0;
+    // in the air, 3.6 m up: a swing and a kunai go to him; on a ledge that high only the kunai (user 2026-12-30)
+    F(g_f[1].chr, 0x114) = 360; Wait(60); CHECK(g_sl_list[g_sl_now].f[SlHas(g_sl_list[g_sl_now].f, 4, (uint64_t)g_f[1].chr, 3)].air == 1); F(g_me.body, 0xA4) = 0; Stick(-70); Swing(QUICK); Steps(6); CHECK(g_sl.cid == 3 && Near(Yaw(), -90) && g_sl_say.bits & 16 && g_sl_say.up == 360);
+    g_ledge = 360; Wait(60); Sleep(90); Stick(-70); Swing(QUICK); CHECK(g_sl.cid != 3); *(uint16_t*)(g_me.row + 0xC) = 0x853C; ((SlStepFn)(uintptr_t)g_tab[SL_SLOT_START / 8])((uint64_t)g_me.ctrl, (uint64_t)g_me.body); CHECK(g_sl.cid == 3); g_ledge = 0; F(g_f[1].chr, 0x114) = 0; Wait(60); Swing(QUICK); CHECK(g_sl.cid == 3 && !(g_sl_say.bits & 16));
     // somebody else's step
     F(g_f[0].in, 0x18) = 1.f; Q(g_f[0].row, 0) = QUICK; F(g_f[0].body, 0x138) = 8.f / SL_DEG; StepOf(&g_f[0]); CHECK(g_sawStick == 1.f && Near(F(g_f[0].body, 0xA4) * SL_DEG, 8));
 
@@ -160,6 +167,11 @@ int main(void) {
     WAY = 0; Swing(QUICK); *(uint16_t*)(g_me.row + 0xC) = 0x42B7; ((SlStepFn)(uintptr_t)g_tab[SL_SLOT_START / 8])((uint64_t)g_me.ctrl, (uint64_t)g_me.body); Steps(5); CHECK(g_sl.cid == 2 && WAY == 0.f && Near(g_sawStick * SL_DEG, 0));  // a Guardian Spirit skill: aimed, not carried
     WAY = 0; Swing(QUICK); *(uint16_t*)(g_me.row + 0xC) = 0x28B6; ((SlStepFn)(uintptr_t)g_tab[SL_SLOT_START / 8])((uint64_t)g_me.ctrl, (uint64_t)g_me.body); Steps(5); CHECK(g_sl.cid == 2 && WAY == 0.f && Near(g_sawStick * SL_DEG, 0));  // a talisman: the same
     WAY = 0; Swing(QUICK); *(uint16_t*)(g_me.row + 0xC) = 0x84D0; ((SlStepFn)(uintptr_t)g_tab[SL_SLOT_START / 8])((uint64_t)g_me.ctrl, (uint64_t)g_me.body); Steps(5); CHECK(g_sl.cid == 2 && WAY == 0.f && Near(g_sawStick * SL_DEG, 0));  // ninjutsu: the same
+    // what he throws gets the target: only kind 1, only if the shot asks for a lock-on target, only his own, not locked on, not a gun, not long after, not when somebody has one already
+    { static uint8_t shot[0x200]; g_sl_shotFlag = 0x1C9; shot[0x1C9] = 1; g_shotBy = (uint64_t)g_me.chr; g_sl_shotOwner = ShotBy; g_sl_shotOrig = ShotWho; const uint64_t s = (uint64_t)shot, he = (uint64_t)g_f[0].chr; const LONG n = g_sl_shots;
+      CHECK(SlShotHook(s, 1) == he && g_sl_shots == n + 1); CHECK(!SlShotHook(s, 0) && !SlShotHook(s, 2) && !SlShotHook(s, 3)); g_shotTo = 77; CHECK(SlShotHook(s, 1) == 77); g_shotTo = 0; shot[0x1C9] = 0; CHECK(!SlShotHook(s, 1)); shot[0x1C9] = 1; g_shotBy = he; CHECK(!SlShotHook(s, 1)); g_shotBy = (uint64_t)g_me.chr;
+      Q(g_me.lock, 0x38) = 0x123; g_locked = 1; CHECK(!SlShotHook(s, 1)); g_locked = 0; Q(g_me.lock, 0x38) = 0xF; *(uint16_t*)(g_me.row + 0xC) = 0x6D64; CHECK(!SlShotHook(s, 1)); *(uint16_t*)(g_me.row + 0xC) = 0x84D0; g_flag = 0; CHECK(!SlShotHook(s, 1)); g_flag = 1; CHECK(SlShotHook(s, 1) == he);
+      const LONGLONG was = g_sl_last; LARGE_INTEGER f; QueryPerformanceFrequency(&f); g_sl_last = was - 2 * f.QuadPart; CHECK(!SlShotHook(s, 1)); g_sl_last = SlNow(); g_sl_shotOwner = (uint64_t (*)(uint64_t))(uintptr_t)16; CHECK(!SlShotHook(s, 1)); g_sl_shotOwner = ShotBy; }
     // ninjutsu the game does not turn: he turns to his target, and the mark is there again after every call; a martial art with the same mark turns in its first frames only; a step or a change of stance with it stays the game's
     { const uint64_t mark = QUICK | SL_NOTURN_BIT; F(g_me.body, 0xA4) = 2.f; Stick(0); Swing(QUICK); Q(g_me.row, 0) = mark; *(uint16_t*)(g_me.row + 0xC) = 0x853B; ((SlStepFn)(uintptr_t)g_tab[SL_SLOT_START / 8])((uint64_t)g_me.ctrl, (uint64_t)g_me.body);
       for (int k = 0; k < 6; ++k) { Steps(1); CHECK(Q(g_me.row, 0) == mark); } CHECK(g_sl.cid == 2 && Near(Yaw(), 0));
