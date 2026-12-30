@@ -46,6 +46,7 @@
 #include "red_moves.h"      // [Spawns] NewRedAttacks: other attacks are the burst attacks
 #include "field_boss.h"     // [Spawns] NewFieldBosses, NewMissionBosses: 25 more bosses in the open field, 15 in main missions
 #include "field_map.h"      // [Spawns] BossMarkers: where they are, on the game's map
+#include "empty_ground.h"   // [Spawns] EmptyGround: a few small groups where nobody stands
 #include "map_travel.h"     // [Spawns] BossTravel: go there at once (for testing)
 
 static void AiStart(void) {
@@ -62,6 +63,7 @@ static void AiStart(void) {
     g_rm_on = GetPrivateProfileIntA("Spawns", "NewRedAttacks", 1, ini) != 0; Log("RED ATTACKS: other attacks are the burst attacks %s (%d move files, %d attacks)", g_rm_on ? "on" : "off", RM_NFILE, RM_NROW);
     g_bs_on = GetPrivateProfileIntA("Spawns", "BossSwaps", 1, ini) != 0; g_fr_want = GetPrivateProfileIntA("Spawns", "FieldBossesReturn", 1, ini) != 0; Log("BOSS SWAP %s, FIELD BOSSES return %s", g_bs_on ? "on" : "off", g_fr_want ? "on" : "off");
     g_fb_on = GetPrivateProfileIntA("Spawns", "NewFieldBosses", 1, ini) != 0; g_mb_on = GetPrivateProfileIntA("Spawns", "NewMissionBosses", 1, ini) != 0; g_fm_on = GetPrivateProfileIntA("Spawns", "BossMarkers", 0, ini) != 0; FmInstall(); Log("FIELD BOSS: %d new ones %s, MISSION BOSS: %d new ones %s, BOSS MARKERS %s", FB_N, g_fb_on ? "on" : "off", MB_N, g_mb_on ? "on" : "off", g_fm_on ? "on" : "off");
+    g_eg_on = GetPrivateProfileIntA("Spawns", "EmptyGround", 1, ini) != 0; g_ab_ignore = EgHidden; Log("EMPTY GROUND: %d groups %s", EG_N, g_eg_on ? "on" : "off");
     g_mt_on = GetPrivateProfileIntA("Spawns", "BossTravel", 0, ini) != 0; g_mt_key = GetPrivateProfileIntA("Spawns", "BossTravelKey", 45, ini); if (g_mt_key < 0 || g_mt_key > 254) g_mt_key = 45; MtInstall();
     AiChoose(AiChoiceRead(ini), 1); AiOwners(); g_am_want = AiMasterRead(ini); g_am_ready = 1; OnInstall(); AiMasterApply(AiMayRun(AiWanted(), lg_on(), AiKnowsBosses(), 0, g_ai_tier));
     Log("AI overhaul ready: %s (%s)", g_am_state ? "on" : "off", ini);
@@ -113,6 +115,7 @@ static void AiTick(void) {
     AI_STEP(RmTick(), "RED ATTACKS", g_rm_bad = 9)
     AI_STEP(FrTick(), "FIELD BOSSES", g_fr_at = 0; g_fr_live = 0)
     AI_STEP(FbTick(), "FIELD BOSS", g_fb_bad = 1)
+    AI_STEP(EgTick(), "EMPTY GROUND", g_eg_bad = 1)
     AI_STEP(FmTick(), "BOSS MARKERS", g_fm_f[0] = 0)
     AI_STEP(MtTick(), "BOSS TRAVEL", g_mt_on = 0; g_mt.st = 0)
     AI_STEP(ElTick(), "ELITE spawns", g_el_camps = 0; g_elq_n = 0; g_el_cur_camp = -1)

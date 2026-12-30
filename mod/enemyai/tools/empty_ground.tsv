@@ -1,0 +1,7 @@
+no	map	name	x	y	z	yaw	shrine	m	dir	at1	at2	at3	chr1	name1	chr2	name2	chr3	name3
+1	0x96	Sengoku	277200	12540	190000	-150.0	Tealeaf Village	126	south-east	276786,12544,190073	277595,12526,189856		26204	Karakasa Umbrella	27859	Ippon-Datara		
+2	0x35	Edo	183200	6436	118000	57.8	Kaga Maeda Estate	154	north-west	183349,6469,117763	182784,6436,118057	183471,6416,118171	3842	Gaki	863061	Yamanba	3842	Gaki
+3	0xe0	Bakumatsu	232800	26972	203200	-120.5	Yoshidayama Approach	145	south-east	232658,26984,203441	233016,27035,203022		26204	Karakasa Umbrella	281442	Akaname		
+4	0xea	Shimabara	23600	11496	40800	153.4	Eternal Rift	76	south-west	23350,11496,40675	23976,11496,40988		536709	Kyokotsu	143228	Oni-bi		
+5	0xea	Shimabara	32400	11080	29600	-33.1	Scenic Camp	41	north-east	32527,11059,29850	32273,11105,29350		410613	Yamainu	863061	Yamanba		
+6	0xea	Shimabara	58800	10336	82400	-131.4	Shimabara Castle Town	75	south-east	58562,10344,82670	59153,10332,82471	58810,10336,81980	26204	Karakasa Umbrella	115893	Waira	26204	Karakasa Umbrella
