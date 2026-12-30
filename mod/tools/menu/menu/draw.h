@@ -97,11 +97,13 @@ float DrawReportTip(unsigned W, unsigned H);
 float DrawCornerNote(unsigned W, unsigned H, const char* text, uint32_t color) {
     char update[2048]{};
     const bool hasUpdate = updatecheck::CopyNotice(update, sizeof(update));
-    const size_t chars = hasUpdate ? std::max(strlen(text), strlen(update)) : strlen(text);
+    const char* br = strchr(text, '\n');  // a message of two lines (common/switch_note.h)
+    const size_t first = br ? (size_t)(br - text) : strlen(text), own = br ? std::max(first, strlen(br + 1)) : first;
+    const size_t chars = hasUpdate ? std::max(own, strlen(update)) : own;
     const float normalScale = std::max(1.0f, std::round(AutoScale(H) * 0.75f * 2.0f) / 2.0f);
     const float sc = std::min(normalScale, std::max(0.25f, ((float)W - 2 * osd::kCornerPx) / ((float)chars * osd::kGlyphW + 8.f)));
     const float pad = 4 * sc, lineH = (osd::kGlyphH + 2) * sc, margin = osd::kCornerPx;
-    const float w = (float)chars * osd::kGlyphW * sc + 2 * pad, h = (hasUpdate ? 2 : 1) * lineH + 2 * pad - 4 * sc;
+    const float w = (float)chars * osd::kGlyphW * sc + 2 * pad, h = ((hasUpdate ? 2 : 1) + (br ? 1 : 0)) * lineH + 2 * pad - 4 * sc;
     float y = margin;
     const osd::OverlaySettings& o = osd::Overlay();
     if (o.pos == 1 && o.fpsCounter) {
@@ -111,7 +113,13 @@ float DrawCornerNote(unsigned W, unsigned H, const char* text, uint32_t color) {
     const float x = (float)W - margin - w;
     menu_style::Panel(x, y, w, h, sc, menu_style::kPanelBgSide, 1.0f, false);  // rounded, no gold edge (#38505)
     g_cornerX = x; g_cornerY = y; g_cornerW = w; g_cornerH = h; g_cornerSc = sc;
-    osd::DrawText(x + pad, y + pad, text, color, sc);
+    if (br) {
+        char top[160];
+        snprintf(top, sizeof top, "%.*s", (int)std::min(first, sizeof top - 1), text);
+        osd::DrawText(x + pad, y + pad, top, color, sc);
+        y += lineH;
+        osd::DrawText(x + pad, y + pad, br + 1, cWhite, sc);
+    } else osd::DrawText(x + pad, y + pad, text, color, sc);
     if (hasUpdate) {
         osd::DrawText(x + pad, y + pad + lineH, update, cGold, sc);
         if (strncmp(update, "Game folder:", 12) != 0 && strncmp(update, "Nioh 3 is", 9) != 0)  // #330: the game-version note is not a link

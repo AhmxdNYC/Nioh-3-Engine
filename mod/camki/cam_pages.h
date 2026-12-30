@@ -4,4 +4,5 @@
 struct Nioh3CoreApi;
 // Call once from Nioh3Mod_Init. active: 0 while the camera hooks still wait (Linux / Proton). Returns 1 when published (Core v4);
 // 0 = no Core v4 (the mod menu then shows no Camera tab).
+bool CamZoomToggle(void);  // the shortcut: the saved distance off / on (cammenu::Zoom); false = the ini could not be written. Then LoadCamIni
 int CamPagesPublish(const Nioh3CoreApi* api, int (*active)(void));

@@ -45,6 +45,7 @@
 #include "pursuit_tick.h"
 #include "online.h"         // online co-op: off, and what the next stages have to know
 #include "ai_master.h"      // [AiMaster] the one switch
+#include "master_key.h"     // [AiMaster] SwitchKey: the shortcut for it
 #include "red_moves.h"      // [Spawns] NewRedAttacks: other attacks are the burst attacks
 #include "field_boss.h"     // [Spawns] NewFieldBosses, NewMissionBosses: 25 more bosses in the open field, 15 in main missions
 static int FbMember(uint32_t h) { if (h) for (int i = 0; i < FB_ALL; ++i) if (g_fb[i].st != FB_AWAY) for (int k = 0; k < 4; ++k) if (g_fb[i].h[k] == h) return 1; return 0; }   // elite.h: a new boss and his company take no room from our groups
@@ -87,6 +88,7 @@ static void AiCost(LONGLONG t) {
 static void AiTick(void) {
     if (!g_am_ready) return; LARGE_INTEGER t0, t1; QueryPerformanceCounter(&t0); AiPlayTick(); RxFrame(1);
     __try { OnTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { static int once; g_on.on = 1; g_on.ready = 0; if (!once++) Log("ONLINE: exception %08lX: the overhaul stays off", GetExceptionCode()); }   // the one that may not fail even once
+    AI_STEP(MkTick(), "SWITCH KEY", (void)0)
     AI_STEP(AiMasterWatch(), "AI overhaul switch", (void)0)
     AI_STEP(AiHitsWant(), "AI overhaul hits", (void)0)
     AI_STEP(SwTick(), "SECONDWIND", g_sw_on = 0)
