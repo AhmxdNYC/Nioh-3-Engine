@@ -20,6 +20,8 @@ static int ray(const float a[3], const float b[3], int wide, float h[3], float n
 static float gapTo(const Box* w, const float* p) { const float x = p[0] < w->lo[0] ? w->lo[0] - p[0] : p[0] > w->hi[0] ? p[0] - w->hi[0] : 0, z = p[2] < w->lo[2] ? w->lo[2] - p[2] : p[2] > w->hi[2] ? p[2] - w->hi[2] : 0; return sqrtf(x * x + z * z); }
 int main(void) {
     CK(GvChance(4, 5, 15, 17, 65) == 0 && GvChance(5, 5, 15, 17, 65) == 15 && GvChance(6, 5, 15, 17, 65) == 32 && GvChance(7, 5, 15, 17, 65) == 49 && GvChance(8, 5, 15, 17, 65) == 65 && GvChance(20, 5, 15, 17, 65) == 65);
+    CK(GvChance(1, 2, 15, 10, 65) == 0 && GvChance(2, 2, 15, 10, 65) == 15 && GvChance(4, 2, 15, 10, 65) == 35 && GvChance(5, 2, 15, 10, 65) == 45 && GvChance(7, 2, 15, 10, 65) == 65 && GvChance(20, 2, 15, 10, 65) == 65);   // the numbers of 2026-12-30
+    CK(GvNeed(1, 2) == 1 && GvNeed(1, 3) == 2 && GvNeed(1, 6) == 3 && GvNeed(2, 5) == 1);
     CK(GvRed(1) && GvRed(20) && !GvRed(21) && !GvRed(0) && !GvRed(33)); CK(GvBiwaKey(58874) && !GvBiwaKey(58875));
     {   // 5 around the origin, 4 far away, one 6 m up on a roof: the group is the 5
         const float p[10][3] = {{0, 0, 0}, {400, 0, 0}, {-400, 0, 300}, {0, 0, 700}, {200, 50, -300}, {9000, 0, 0}, {9300, 0, 0}, {9000, 0, 400}, {9200, 0, 300}, {100, 600, 100}}; uint8_t u[10] = {0}; float c[3];
@@ -42,6 +44,10 @@ int main(void) {
         for (uint32_t s = 1; s <= 300; ++s) { float o[3]; if (!GvSpot(ray, g, 5, 0, 0, pl, s, 3, o)) continue; ++ok; float nd = 1e9f; for (int i = 0; i < 5; ++i) { const float d = sqrtf(ScD2(o, g[i])); if (d < nd) nd = d; }
             CK(nd >= 120 && nd <= 900 && fabsf(o[1]) < 2 && !inPit(o[0], o[2]) && gapTo(&W[0], o) > 50 && gapTo(&W[1], o) > 50 && o[0] < 600); }
         printf("graves_test: a spot in %d of 300 tries\n", ok); CK(ok > 200);
+        {   // pairs and threes (2026-12-30): 3 m and 19 m apart
+            const float a[2][3] = {{0, 0, 300}, {300, 0, 300}}, b[2][3] = {{-1300, 0, 400}, {500, 0, 400}}; int na = 0, nb = 0, old = 0;
+            for (uint32_t s = 1; s <= 300; ++s) { float o[3]; na += GvSpot(ray, a, 2, 0, 0, pl, s, GvNeed(1, 2), o); nb += GvSpot(ray, b, 2, 0, 0, pl, s, GvNeed(1, 2), o); old += GvSpot(ray, b, 2, 0, 0, pl, s, 3, o); }
+            printf("graves_test: pairs, a spot in %d and %d of 300 tries (with the old rule %d)\n", na, nb, old); CK(na > 200 && nb > 200); }
         float o[3]; CK(!GvSpot(0, g, 5, 0, 0, pl, 7, 3, o));   // no line test: no Biwa
         const float air[5][3] = {{0, 900, 0}, {300, 900, 0}, {0, 900, 300}, {300, 900, 300}, {150, 900, 150}}; CK(!GvSpot(ray, air, 5, 0, 0, pl, 7, 3, o));   // no ground under the graves
         const float pit[5][3] = {{0, 0, -900}, {300, 0, -900}, {0, 0, -1200}, {300, 0, -1200}, {150, 0, -1000}}; CK(!GvSpot(ray, pit, 5, 0, 0, pl, 7, 3, o)); }

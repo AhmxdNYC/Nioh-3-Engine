@@ -1,6 +1,7 @@
 // graves.h - red graves (user 2026-12-22): a log of the graves the game has loaded, our own Biwa Boku-boku at groups of red graves, and at most 2 revenants per Biwa.
-//   A group = red graves (server slots 1-20): GraveBiwaMin (4) or more within a circle of GraveZoneM (10 m), else GraveBiwaMinWide (5) or more within GraveZoneWideM (20 m); whichever
-//   comes first (user 2026-12-23). It rolls ONCE per visit: 15 % for the smallest number, 17 % more for every grave above it, 65 % at the most.
+//   A group = red graves (server slots 1-20): GraveBiwaMin (2) or more within a circle of GraveZoneM (10 m), else GraveBiwaMinWide (5) or more within GraveZoneWideM (20 m); whichever
+//   comes first (user 2026-12-23). It rolls ONCE per visit: 15 % for the smallest number, 10 % more for every grave above it, 65 % at the most
+//   (user 2026-12-30: from 2 graves on, and 45 of the 96 rolls in his log instead of 33; until then from 4 on, +17 %).
 //   Before it was 5 within 10 m only: the server hands out about 20 red graves at a time, and in a session of 1 h 46 min no group in reach had more than 4 of them, so nothing ever rolled.
 //   No Biwa within GraveBiwaGapM (60 m) of another one, the game's own included. His spot is among the graves, on ground tested by the stage line test (scatter.h); no tested spot = no Biwa.
 //   Never in or near a boss arena of the story, a side mission or a duel (user 2026-12-22 11:11: "no chance of spawning in story boss arenas"): GraveArenaM (40 m) around every box of arena_zones_gen.h.
@@ -48,7 +49,9 @@ static int GvNextGroup(const float (*p)[3], const uint8_t* used, int n, int mn, 
     *cnt = GvGroup(p, used, n, r, mid); if (mn > 0 && *cnt >= mn) return 1;
     *cnt = GvGroup(p, used, n, r2, mid); return mn2 > 0 && *cnt >= mn2 ? 2 : 0;
 }
-// a spot for him among the graves g[0..n-1] of one group: only ground the line test has passed, not on a grave, need graves within 9 m (3 in a close group, 1 in a wide one). 1 = found
+// how many graves must be within 9 m of him: two graves of one 10 m circle can stand 20 m apart, so of a pair one is enough and of three two (2026-12-30)
+static int GvNeed(int kind, int n) { return kind == 2 || n < 3 ? 1 : n < 4 ? 2 : 3; }
+// a spot for him among the graves g[0..n-1] of one group: only ground the line test has passed, not on a grave, need graves within 9 m (GvNeed). 1 = found
 static int GvSpot(ScRay ray, const float (*g)[3], int n, const float (*busy)[3], int nbusy, const float pl[3], uint32_t seed, int need, float out[3]) {
     if (!ray || n < 1) return 0;
     float w[3] = {0, 0, 0}, lo = 1e30f, hi = -1e30f; for (int i = 0; i < n; ++i) { for (int k = 0; k < 3; ++k) w[k] += g[i][k] / (float)n; if (g[i][1] < lo) lo = g[i][1]; if (g[i][1] > hi) hi = g[i][1]; }
@@ -68,11 +71,11 @@ enum { GV_WAIT = 0, GV_NO, GV_PLACE, GV_SENT };   // a group: still loading / de
 typedef struct { float p[3]; uint32_t slot, state; uint8_t skip; uint64_t comp, actor; uint32_t cstate; } Grave;
 static struct { float p[3]; int n, st, tries; ULONGLONG t, seen; } g_gv[16];
 static struct { float x, z; ULONGLONG seen; } g_gvb[16];   // where we put one: nobody else within the gap for the rest of the visit, alive or not
-static int g_gv_on = 1, g_gv_min = 4, g_gv_min2 = 5, g_gv_zone2 = 2000, g_gv_base = 15, g_gv_step = 17, g_gv_max = 65, g_gv_zone = 1000, g_gv_gap = 6000, g_gv_arena = 4000, g_gv_rev = 2, g_gv_two = 2, g_gv_wait = 5, g_gv_log = 1, g_gv_cur = -1;
+static int g_gv_on = 1, g_gv_min = 2, g_gv_min2 = 5, g_gv_zone2 = 2000, g_gv_base = 15, g_gv_step = 10, g_gv_max = 65, g_gv_zone = 1000, g_gv_gap = 6000, g_gv_arena = 4000, g_gv_rev = 2, g_gv_two = 2, g_gv_wait = 5, g_gv_log = 1, g_gv_cur = -1;
 static float g_gv_curp[2];
 static void GvLoadIni(const char* ini) {
-    g_gv_on = GetPrivateProfileIntA("Spawns", "GraveBiwa", 1, ini) != 0; g_gv_min = EcClamp((int)GetPrivateProfileIntA("Spawns", "GraveBiwaMin", 4, ini), 2, 20); g_gv_min2 = EcClamp((int)GetPrivateProfileIntA("Spawns", "GraveBiwaMinWide", 5, ini), 0, 20); g_gv_zone2 = EcClamp((int)GetPrivateProfileIntA("Spawns", "GraveZoneWideM", 20, ini), 5, 40) * 100;
-    g_gv_base = EcClamp((int)GetPrivateProfileIntA("Spawns", "GraveBiwaChance", 15, ini), 0, 100); g_gv_step = EcClamp((int)GetPrivateProfileIntA("Spawns", "GraveBiwaStep", 17, ini), 0, 100);
+    g_gv_on = GetPrivateProfileIntA("Spawns", "GraveBiwa", 1, ini) != 0; g_gv_min = EcClamp((int)GetPrivateProfileIntA("Spawns", "GraveBiwaMin", 2, ini), 2, 20); g_gv_min2 = EcClamp((int)GetPrivateProfileIntA("Spawns", "GraveBiwaMinWide", 5, ini), 0, 20); g_gv_zone2 = EcClamp((int)GetPrivateProfileIntA("Spawns", "GraveZoneWideM", 20, ini), 5, 40) * 100;
+    g_gv_base = EcClamp((int)GetPrivateProfileIntA("Spawns", "GraveBiwaChance", 15, ini), 0, 100); g_gv_step = EcClamp((int)GetPrivateProfileIntA("Spawns", "GraveBiwaStep", 10, ini), 0, 100);
     g_gv_max = EcClamp((int)GetPrivateProfileIntA("Spawns", "GraveBiwaMaxPct", 65, ini), 0, 100); g_gv_zone = EcClamp((int)GetPrivateProfileIntA("Spawns", "GraveZoneM", 10, ini), 3, 30) * 100;
     g_gv_gap = EcClamp((int)GetPrivateProfileIntA("Spawns", "GraveBiwaGapM", 60, ini), 0, 200) * 100; g_gv_arena = EcClamp((int)GetPrivateProfileIntA("Spawns", "GraveArenaM", 40, ini), 0, 200) * 100; g_gv_rev = EcClamp((int)GetPrivateProfileIntA("Spawns", "BiwaRevenants", 2, ini), 0, 10);
     g_gv_log = GetPrivateProfileIntA("Spawns", "GraveLog", 1, ini) != 0; g_gv_two = EcClamp((int)GetPrivateProfileIntA("Spawns", "RevenantsAtOnce", 2, ini), 1, 2); g_gv_wait = EcClamp((int)GetPrivateProfileIntA("Spawns", "RevenantWaitS", 5, ini), 0, 120);
@@ -221,7 +224,7 @@ static void GvTick(const float* pp, uint64_t me, ULONGLONG now) {
     if (!g_gv_on || g_el_dry) return;
     for (int i = 0; i < 16; ++i) { const float a[3] = {g_gvb[i].x, 0, g_gvb[i].z}; if (g_gvb[i].seen) { if (ScD2(a, pp) <= 15000.0f * 15000.0f) g_gvb[i].seen = now; else if (now - g_gvb[i].seen > (ULONGLONG)g_el_reset) g_gvb[i].seen = 0; }
         if (g_gv[i].seen) { if (ScD2(g_gv[i].p, pp) <= 15000.0f * 15000.0f) g_gv[i].seen = now; else if (now - g_gv[i].seen > (ULONGLONG)g_el_reset) memset(&g_gv[i], 0, sizeof g_gv[i]); } }
-    for (int round = 0; round < 4; ++round) {   // the groups, biggest first
+    for (int round = 0; round < GV_MAX; ++round) {   // the groups, biggest first; all of them: with pairs there are up to ten in the land, and one out of reach used up one of only 4 rounds
         int cnt = 0; const int gk = GvNextGroup((const float (*)[3])p, used, m, g_gv_min, (float)g_gv_zone, g_gv_min2, (float)g_gv_zone2, mid, &cnt); if (!gk) break; const float gr = (float)(gk == 2 ? g_gv_zone2 : g_gv_zone); const int gmin = gk == 2 ? g_gv_min2 : g_gv_min;
         float q[GV_MAX][3]; int nq = 0;
         for (int i = 0; i < m; ++i) if (!used[i] && GvIn(p[i], mid, gr)) { used[i] = 1; memcpy(q[nq++], p[i], 12); }
@@ -243,7 +246,7 @@ static void GvTick(const float* pp, uint64_t me, ULONGLONG now) {
         g_gv[s].t = now; ScInstall(); float busy[RX_LIST_GUARD + EL_USED_N][3], at[3]; int nb = g_el_usedn; memcpy(busy, g_el_used, sizeof g_el_used[0] * (size_t)nb);
         { uint64_t list[RX_LIST_GUARD]; const int ln = RxList(list, RX_LIST_GUARD); for (int i = 0; i < ln; ++i) if (RxAliveEnemy(list[i], me) && GvPos(list[i], busy[nb])) ++nb; }
         if (GvBiwaNear(mid[0], mid[2])) { g_gv[s].st = GV_NO; Log("GRAVES another Biwa Boku-boku came within the gap -> none"); continue; }
-        if (!g_sc_on || !g_sc_fn || !GvSpot(ScGameRay, (const float (*)[3])q, nq, (const float (*)[3])busy, nb, pp, ElRnd(), gk == 2 ? 1 : 3, at)) { static int nf; if (nf++ % 20 == 0 && nf < 400) Log("GRAVES no clean ground among the %d graves at %.0f %.0f yet: waiting", nq, mid[0], mid[2]); continue; }
+        if (!g_sc_on || !g_sc_fn || !GvSpot(ScGameRay, (const float (*)[3])q, nq, (const float (*)[3])busy, nb, pp, ElRnd(), GvNeed(gk, nq), at)) { static int nf; if (nf++ % 20 == 0 && nf < 400) Log("GRAVES no clean ground among the %d graves at %.0f %.0f yet: waiting", nq, mid[0], mid[2]); continue; }
         { float d_; const char* h_; if (!PpOk(at, me, &d_, &h_)) continue; }   // not before your eyes (popin.h): he waits
         uint32_t pool[64], ty = kGvBiwa[0]; { const int gap = g_gv_gap; g_gv_gap = 0; const int np = ElHumPool(at[0], at[2], pool, 64, 0); g_gv_gap = gap; for (int i = 0; i < np; ++i) if (GvBiwaKey(pool[i])) { ty = pool[i]; break; } }   // the area's own variant when it has one
         { const int bl = NbClose(at); if (bl >= 0) { g_gv[s].st = GV_NO; NbSay(bl, 1, "the Biwa Boku-boku of red graves"); continue; } }   // boss_limit.h: graves come and go

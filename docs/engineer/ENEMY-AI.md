@@ -211,7 +211,7 @@ move file: the small Jailer Oni and the grown Gaki. An enemy with a boss bar has
 - **Late arrivals** are off for normal groups (`LateWavePct = 0`; waves are kept for the ambushes). When on, in that share of the events in the field, never in a base: the big one of the event, a ninja squad, or two more of a kind that comes anyway stay away until half of
   the group and its adds are dead. Then yokai rise 6 to 7 m from you and humans run in from 20 m behind you. Yokai play start action 588 of their own move file, the entrance of the Demon scroll waves; humans have none.
   `LATE` lines in the log. Decided with the event, remembered by Persist, part of a spawn code.
-- **Biwa Boku-boku**: 4 red graves within 10 m or 5 within 20 m, 15 % and 17 % more per extra grave, 65 % at the most. Decided once you are within 145 m, asked for within 90 m: he needs some seconds and may not appear nearer than 50 m.
+- **Biwa Boku-boku**: 2 red graves within 10 m, 15 % and 10 % more per extra grave (4 graves 35 %, 5 45 %, 6 55 %), 65 % from 7 on. Decided once you are within 145 m, asked for within 90 m: he needs some seconds and may not appear nearer than 50 m.
 
 ## Ledges
 
