@@ -383,16 +383,24 @@ def tree_state() -> dict:
     return ids
 
 
+def _is_test_py(path: str) -> bool:
+    """True for Python test scripts (never compiled into C++ DLLs unless explicitly named in a build's own inputs)."""
+    if not path.endswith(".py"):
+        return False
+    name = path.rsplit("/", 1)[-1]
+    return "/tests/" in path or name.startswith("test_") or name.endswith("_test.py")
+
+
 def built_key(m, mods, inputs, state) -> str:
     """of everything module m's build can read: the files found for it (module_inputs), all that is in no module's folder (shared code, tools,
     data), and the whole folder of another module that one of its build scripts names"""
     folder = {n: rel(b.parent) + "/" for n, b in mods.items()}
     words = set()
     for f in inputs:
-        if f.endswith((".bat", ".py")) and (ROOT / f).is_file():
+        if f.endswith((".bat", ".py")) and not _is_test_py(f) and (ROOT / f).is_file():
             words |= set(re.findall(r"\w+", (ROOT / f).read_text(encoding="utf-8", errors="replace")))
     away = tuple(d for n, d in folder.items() if n == m or n.split("/")[-1] not in words)
-    mine = [f for f in state if f in inputs or not (f.startswith(away + NOT_BUILT_FROM) or f.endswith(".md"))]
+    mine = [f for f in state if f in inputs or not (f.startswith(away + NOT_BUILT_FROM) or f.endswith(".md") or _is_test_py(f))]
     return hashlib.sha256("\n".join(f"{f} {state[f]}" for f in sorted(mine)).encode()).hexdigest()
 
 

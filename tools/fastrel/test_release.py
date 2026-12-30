@@ -738,5 +738,22 @@ class BumpRelease(unittest.TestCase):
                 self.assertIn("Version=2.0.29", (root / rel).read_text(encoding="utf-8"))
 
 
+class BuiltKeyCache(unittest.TestCase):
+    def test_unrelated_python_test_edits_do_not_invalidate_dll_cache(self):
+        mods = fr.modules()
+        state = fr.tree_state()
+        inp_wx = fr.module_inputs("weather", mods["weather"])
+        inp_tr = fr.module_inputs("Nioh3Training", mods["Nioh3Training"])
+        k_wx0 = fr.built_key("weather", mods, inp_wx, state)
+        k_tr0 = fr.built_key("Nioh3Training", mods, inp_tr, state)
+        # Editing mod/settings/test_catalog_blocks.py must not invalidate weather or Nioh3Training DLL cache
+        s1 = dict(state, **{"mod/settings/test_catalog_blocks.py": "0" * 40})
+        self.assertEqual(fr.built_key("weather", mods, inp_wx, s1), k_wx0)
+        self.assertEqual(fr.built_key("Nioh3Training", mods, inp_tr, s1), k_tr0)
+        # Editing mod/enemyai/enemyai.c must not invalidate Nioh3Training DLL cache (test_anybuild_patterns.py is a test, not a build input)
+        s2 = dict(state, **{"mod/enemyai/enemyai.c": "1" * 40})
+        self.assertEqual(fr.built_key("Nioh3Training", mods, inp_tr, s2), k_tr0)
+
+
 if __name__ == "__main__":
     unittest.main()
