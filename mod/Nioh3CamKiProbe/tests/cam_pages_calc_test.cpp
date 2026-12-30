@@ -14,6 +14,12 @@ static void Menu() {
     char note[160], v[48];
     Set s;
     CHECK(!Moved(s));
+    {   // the shortcut: nothing saved = a wide view; then off / on with the same distance
+        Set z; bool off = true;
+        Zoom(z, off); CHECK(z.dist == camki_ini::kZoomFirst && !off);
+        z.dist = 1005.f; Zoom(z, off); CHECK(z.dist == 1005.f && off);
+        Zoom(z, off); CHECK(z.dist == 1005.f && !off);
+    }
     // offsets: 20 a step, clamp +-400, A = 0, a step across 0 lands on 0
     CHECK(Change(s, kRight, -1, note, sizeof note) && s.right == -20.f && strstr(note, "Zero releases"));
     s.right = 7.f; Change(s, kRight, -1, note, sizeof note); CHECK(s.right == 0.f);

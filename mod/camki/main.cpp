@@ -13,6 +13,8 @@
 #include "../n3engine/src/core_api.h"
 #include "../shared/start_line.h"
 #include "../shared/livegate.h"  // [Mods] CamKi, live
+#include "../common/input_link.h"
+#include "../common/switch_note.h"
 #include "cam_pages.h"
 #include "cam_post.h"
 #include "camera.h"
@@ -86,6 +88,18 @@ static void WatchPlayer(uint64_t base) {
     }
 }
 
+// [CamKiProbe] CamZoomKey (Shift+Y): the saved distance off / on, at once. The message says what the camera does afterwards.
+static void ZoomKey(int on) {
+    static N3Key key;
+    if (!(N3KeyPressed(&key, "CamKi", CAMKI_INI_SECTION, CAMKI_KEY_ZOOM_KEY) & 1u) || N3SwitchBusy()) return;
+    if (!on) { N3SwitchNote("Camera Zoom Out", 0, "Camera Customization is off (Mods page)."); return; }
+    const bool saved = CamZoomToggle();
+    LoadCamIni();
+    const int zoom = CamDistOn();
+    const int shown = N3SwitchNote("Camera Zoom Out", zoom, saved ? "" : "The settings file could not be written.");
+    Log("CAM shortcut: zoom out %s%s%s", zoom ? "on" : "off", saved ? "" : ", NOT saved", shown ? "" : ", no message: the mod menu is off");
+}
+
 static DWORD WINAPI Worker(LPVOID) {
     uint32_t beat = 0, iniBeat = 0;
     int wasOn = 1;
@@ -114,6 +128,7 @@ static DWORD WINAPI Worker(LPVOID) {
         }
         if (base) WatchPlayer(base);
         if (on) DiagKeys(base);
+        ZoomKey(on);
         CamRecSample(base);  // #123844: one record a second (no player = a "no player" record)
         if (GetTickCount() - beat > 10000) {
             beat = GetTickCount();

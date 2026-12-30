@@ -108,7 +108,7 @@ void LoadCamIni(void) {
     wchar_t path[MAX_PATH];
     char line[160];
     int sawDist = 0, sawFov = 0, distOn = 0, fovOn = 0, sawLock = 0, sawYaw = 0, sawPitch = 0, sawMargin = 0;
-    float margin = 15.f;
+    float margin = 15.f, zoomOff = 0.f;
     float dist = 0.f, fov = 0.f, offR = 0.f, offU = 0.f, lockF = 100.f, pullF = 0.f, yaw = 0.f, pitch = 0.f;
     if (!BesideAsi(L"" CAMKI_INI_FILE, path)) return;
     // turned off live = as an empty ini: every value goes back to the game's own camera
@@ -116,6 +116,7 @@ void LoadCamIni(void) {
         while (fgets(line, (int)sizeof line, f)) {
             if (line[0] == ';' || line[0] == '#') continue;
             CamIniParse(line, sawDist, sawFov, dist, fov, offR, offU);
+            IniFloat(line, CAMKI_KEY_ZOOM_OFF, &zoomOff);
             if (IniFloat(line, CAMKI_KEY_LOCK, &lockF)) sawLock = 1;
             IniFloat(line, CAMKI_KEY_PULL, &pullF);
             if (IniFloat(line, CAMKI_KEY_YAW, &yaw)) sawYaw = 1;
@@ -123,7 +124,7 @@ void LoadCamIni(void) {
             if (IniFloat(line, CAMKI_KEY_MARGIN, &margin)) sawMargin = 1;
         }
         fclose(f);
-        distOn = sawDist && dist >= camki_ini::kDistMin && dist <= camki_ini::kDistMax;
+        distOn = sawDist && zoomOff == 0.f && dist >= camki_ini::kDistMin && dist <= camki_ini::kDistMax;
         fovOn = sawFov && fov >= camki_ini::kFovMin && fov <= camki_ini::kFovMax;
     }
     if (distOn != g_distOn || fovOn != g_fovOn || (distOn && dist != g_distSet) || (fovOn && fov != g_fovDeg))
@@ -619,6 +620,8 @@ void InstallCameraHooks(uint64_t base) {
     InstallLockHook(base);
     InstallLockPullHook(base);
 }
+
+int CamDistOn(void) { return g_distOn && (g_orbitHook.stub || g_blendHook.stub); }
 
 // ---- heartbeat (read only) ----
 // LogBoom's camera-manager reads: eye, +0x178, +0x458 and the last camera of the manager's list (split #162529).

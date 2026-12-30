@@ -90,10 +90,11 @@ static void AbLoadIni(const char* ini) {
 }
 // 1 = somebody who lives is too close, 2 = somebody a little further away has noticed you
 // clear: how near is too near; skip: he does not count (the bait himself)
+static int (*g_ab_ignore)(uint64_t actor);   // empty_ground.h: enemies an ambush takes no notice of
 static int AbBusy(uint64_t me, const float* pp, float* dist, float clear, uint64_t skip) {
     uint64_t l[RX_LIST_GUARD]; const int n = RxList(l, RX_LIST_GUARD); int r = 0; const float far2 = clear > AB_NOTICED ? clear * clear : AB_NOTICED * AB_NOTICED;
     for (int i = 0; i < n; ++i) { float p[3]; if (l[i] == skip || !RxRdF(l[i] + 0x110, &p[0]) || !RxRdF(l[i] + 0x118, &p[2])) continue; const float d = ScD2(p, pp); if (d > far2 || !BxExtraAlive(l[i], me)) continue;
-        const int tm = ActorTeam(l[i]); if (tm == ActorTeam(me) || tm == 2 || ElAmbient(l[i])) continue; if (d < clear * clear) { *dist = sqrtf(d) / 100.0f; return 1; } if (!r && RxAwareRead(l[i]) == 1) { *dist = sqrtf(d) / 100.0f; r = 2; } }
+        const int tm = ActorTeam(l[i]); if (tm == ActorTeam(me) || tm == 2 || ElAmbient(l[i]) || (g_ab_ignore && g_ab_ignore(l[i]))) continue; if (d < clear * clear) { *dist = sqrtf(d) / 100.0f; return 1; } if (!r && RxAwareRead(l[i]) == 1) { *dist = sqrtf(d) / 100.0f; r = 2; } }
     return r; }
 // somebody to talk to within 45 m, wherever the game put him: one who walks, or came with a quest
 #define AB_NPC 4500.0f

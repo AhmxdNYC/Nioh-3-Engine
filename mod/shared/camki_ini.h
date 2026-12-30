@@ -17,12 +17,15 @@
 #define CAMKI_KEY_MARGIN "CamFloorMargin"  // TASK #194554: world units the offset camera keeps from floors/walls. Missing = 15 (v1.9.13).
 #define CAMKI_KEY_POSTFX "CamEffectsOff"   // 2.0.28: 0 game, 1 motion blur + depth of field off, 2 + bloom off (was EngineFix's
                                             // [ExtraPerf] XPOST; copied from there once while this key is missing, cam_post.cpp)
+#define CAMKI_KEY_ZOOM_KEY "CamZoomKey"      // the shortcut (manifest.ini, Shift+Y) that switches CamDist off and on
+#define CAMKI_KEY_ZOOM_OFF "CamZoomOff"      // 1 = CamDist is kept but not used: the game's own distance
 #define CAMKI_KEY_DIAG_SHOT "DiagShotKey"   // diagnostic keys (camki/diag.cpp), read by the Input tool as manifest.ini declares them.
 #define CAMKI_KEY_DIAG_KI "DiagKiKey"       // Missing or 0 = off.
 #define CAMKI_KEY_ON_PROTON "OnProton"      // Linux/Proton only: 0 hooks after a player exists, 1 at startup, 2 never
 
 namespace camki_ini {
 constexpr float kDistMin = 50.f, kDistMax = 4000.f;
+constexpr float kZoomFirst = 885.f;  // CamDist the shortcut starts with when none is saved (the game: 585)
 constexpr float kFovMin = 20.f, kFovMax = 90.f;
 constexpr float kOffsetMax = 400.f;  // offsets: -kOffsetMax..kOffsetMax
 constexpr float kMarginDefault = 15.f, kMarginMin = 0.f, kMarginMax = 100.f;  // CamFloorMargin (15 = the game's own margin)

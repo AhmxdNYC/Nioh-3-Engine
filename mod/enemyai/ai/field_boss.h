@@ -1,4 +1,4 @@
-// field_boss.h - [Spawns] NewFieldBosses: 25 more bosses in the open field, each with two or three regular enemies that go with him (user 2026-12-28). NewMissionBosses: 15 more in main missions (user 2026-12-29). Both on as shipped; 0 = none.
+// field_boss.h - [Spawns] NewFieldBosses: 25 more bosses in the open field (user 2026-12-28). NewMissionBosses: 33 more in main missions (user 2026-12-29; only where the game has next to nobody: two enemies at most within 30 m, none within 12). Most stand alone; only the weak ones have two or three regular enemies with them (user 2026-12-29: Onryoki, Gozuki, Mezuki, Joro-gumo, Nue; and Kamaitachi, Fabricated Warrior). Both on as shipped; 0 = none.
 // Static: place, facing, boss and adds are the same for everybody, every time (field_boss_gen.h, from tools/field_bosses.tsv). Only the DLCs of the account choose between the boss and his stand-in. Nothing is rolled, so none
 // of this goes through the queue of elite.h: the summon service is asked directly, under a name of its own (FB_TAG). That also keeps them out of the memory of spawns, the world codes and the HP rules of added enemies.
 // His AI, HP and Ki are his own. No fog, no boss mode, no kill record: nothing is written to the save.
@@ -64,14 +64,14 @@ static void FbDealt(int back) {   // a rest or a load: everybody is new; the bea
     for (int i = 0; i < FB_ALL; ++i) { FbState* f = &g_fb[i]; const int b = f->beaten && !back; memset(f, 0, sizeof *f); f->beaten = (uint8_t)b; f->t = GetTickCount64(); } }
 static int FbGround(const float* at, float* y) { if (!g_sc_on || !g_sc_fn) { *y = at[1]; return 1; } for (int k = 0; k < 3; ++k) { static const float off[3] = {0, 200.0f, -200.0f}; if (ScGround(ScGameRay, at[0], at[1] + off[k], at[2], y)) return 1; } return 0; }
 static void FbCall(int i, int who, const float* pp) {
-    const N3SummonApi* s = AiSummon(); const FbRow* r = FbR(i); const FbWho* w = &r->who[who]; FbState* f = &g_fb[i]; N3EnemyReq q[4]; int slot[4], ids[4] = {0}, n = 0; float y; if (!s) return;
+    const N3SummonApi* s = AiSummon(); const FbRow* r = FbR(i); const FbWho* w = &r->who[who]; FbState* f = &g_fb[i]; N3EnemyReq q[4]; int slot[4], ids[4] = {0}, n = 0; float y; char co[64] = "alone"; if (!s) return;
     if (!FbGround(r->at[0], &y)) { if (f->told < 2 && FbD(r->at[0], pp) < FB_INLOW) { f->told = 2; Log("%s BOSS %d %s: the game has no level ground at %.0f %.0f %.0f: he does not come", FbK(i), r->no, w->name, r->at[0][0], r->at[0][1], r->at[0][2]); } return; }
     memset(q, 0, sizeof q);
     for (int k = 0; k <= w->n && k < 4; ++k) { float yk = y; if (k && ((f->dead >> k & 1) || BlHas(w->add) || DlcShut(w->add) || !FbGround(r->at[k], &yk))) continue;
         N3EnemyReq* e = &q[n]; e->size = sizeof *e; e->chr = k ? w->add : w->chr; e->flags = N3_EF_FLOOR; e->group = (uint32_t)i + 1; e->pos[0] = r->at[k][0]; e->pos[1] = yk + 5.0f; e->pos[2] = r->at[k][2]; e->yaw = r->yaw; snprintf(e->owner, sizeof e->owner, "%s", FB_TAG); slot[n++] = k; }
     if (s->enemy_queue(q, n, ids) != n) { static ULONGLONG t; const ULONGLONG now = GetTickCount64(); if (now - t > 10000) { char why[120] = ""; t = now; s->last_why(why, sizeof why); Log("%s BOSS %d refused: %s", FbK(i), r->no, why); } f->t = GetTickCount64(); return; }
     memset(f->id, 0, sizeof f->id); memset(f->h, 0, sizeof f->h); for (int k = 0; k < n; ++k) f->id[slot[k]] = ids[k];
-    f->st = FB_COMES; f->who = (uint8_t)who; f->t = GetTickCount64(); f->tw = 0; Log("%s BOSS %d (%s, %d m %s of %s): %s with %d %s come, you are %.0f m away", FbK(i), r->no, r->where, r->m, r->dir, r->shrine, w->name, n - 1, w->aname, FbD(r->at[0], pp) / 100.0f); }
+    f->st = FB_COMES; f->who = (uint8_t)who; f->t = GetTickCount64(); f->tw = 0; if (n > 1) snprintf(co, sizeof co, "with %d %s", n - 1, w->aname); Log("%s BOSS %d (%s, %d m %s of %s): %s %s, you are %.0f m away", FbK(i), r->no, r->where, r->m, r->dir, r->shrine, w->name, co, FbD(r->at[0], pp) / 100.0f); }
 static float FbSeen(uint64_t a) { uint64_t m = 0; float v = -1; return Rd64(a + 0x20, &m) && m && RxRdF(m + 0x270, &v) ? v : -1; }   // how visible his body is, 0..1 (as TeAlpha), -1 = not read
 static void FbStill(int i, const float* pp, const float* b, uint64_t a, uint64_t c, uint64_t m, ULONGLONG now) {   // only looks and writes a line
     FbState* f = &g_fb[i]; const float d = FbD(b, pp); if (d > FB_SEEN) { f->tn = 0; return; } if (!f->tn) f->tn = now;

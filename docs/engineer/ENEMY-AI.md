@@ -6,7 +6,7 @@ The DLL holds two things:
 
 - the **`[BossAI]` settings** (`boss_ai_cd.h`): attack cooldown, follow-up timing, groups attack together. They work while the overhaul is
   off. While it is on they are at stock and greyed out on the Advanced page: both change the same attack timing.
-- the **AI overhaul** (`ai/`, by Hennadiy1): everything below. One switch, `[AiMaster] Enable` ("Smarter enemies" on the Enemy AI tab), on by default, applied within a second.
+- the **AI overhaul** (`ai/`, by Hennadiy1): everything below. One switch, `[AiMaster] Enable` ("Smarter enemies" on the Enemy AI tab), on by default, applied within a second. Its shortcut is `[AiMaster] SwitchKey` with `SwitchKeyShift` (Shift+U, `ai/master_key.h`): it flips `Enable`, keeps every other setting and says "Enemy Encounters: Enabled / Disabled".
   Off means stock enemies: hooks stay in and pass through, nothing is forced, nothing is spawned.
 
 The other rows of the tab (`choices.h`, live too): Strength (`[AiMaster] Strength`: attackers at a time and attack rate), Extra enemies (`[Spawns] ExtraEnemies`),
@@ -78,12 +78,13 @@ Whose fight it is (`ai_host.h`, `AiOwners`, asked every 250 ms):
 | `cancel_punish.h` | `[CancelPunish]` | the seal and crouch cancel on every weapon: one level more of `repeat_esc.h` each time, and the nearest one hits the crouch |
 | `spin_break_gen.h` | | how hard each fast poke pushes (`tools/gen_spin_break.py`), for `spin_punish.h` |
 | `jailer.h`, `jailer_gen.h` | `[Spawns] JailerOni` | who stands where the game puts a Jailer Oni (`tools/gen_jailer_swap.py`) |
-| `boss_swap.h` | `[Spawns] BossSwaps` | other bosses at 15 places, on as shipped |
+| `boss_swap.h` | `[Spawns] BossSwaps` | other bosses at 23 places (8 of them in the wave fights of A Sinister End, where the script waits for the fight and not for a character), on as shipped |
 | `field_return.h` | `[Spawns] FieldBossesReturn` | beaten open field bosses come back with a rest, on as shipped |
-| `field_boss.h`, `field_boss_gen.h` | `[Spawns] NewFieldBosses`, `NewMissionBosses` | 25 more bosses in the open field and 15 in main missions, fixed places and company, on as shipped (`FIELD BOSS` and `MISSION BOSS` lines, `tools/gen_field_bosses.py` from `tools/field_bosses.tsv` and `tools/mission_bosses.tsv`) |
+| `field_boss.h`, `field_boss_gen.h` | `[Spawns] NewFieldBosses`, `NewMissionBosses` | 25 more bosses in the open field and 33 in main missions, fixed places, most of them alone and the weaker ones with two or three enemies, on as shipped (`FIELD BOSS` and `MISSION BOSS` lines, `tools/gen_field_bosses.py` from `tools/field_bosses.tsv` and `tools/mission_bosses.tsv`) |
+| `empty_ground.h`, `empty_ground_gen.h` | `[Spawns] EmptyGround` | two or three regular enemies at 6 places of the open field with nobody of the game within 40 m, in any Journey, and no ambush place within 80 m; an ambush takes no notice of them before they have noticed you (`g_ab_ignore`, `EMPTY GROUND` lines, `tools/gen_empty_ground.py` from `tools/empty_ground.tsv`) |
 | `field_map.h` | `[Spawns] BossMarkers` | marks on the game's map for the new and the swapped field bosses, a picture of the overlay (layer 9), off as shipped (`BOSS MARKERS` lines) |
 | `map_travel.h` | `[Spawns] BossTravel`, `BossTravelKey` | for testing: to a boss, or to any place under the map's cursor, with the game's own fast travel; in missions only to shrines, reached or not. The map's own confirm button goes to locked shrines too. No shrine is noted or unlocked. Off as shipped (`BOSS TRAVEL` lines) |
-| `red_moves.h` | `[Spawns] NewRedAttacks` | other attacks are the burst attacks, on as shipped: single swings that stand alone, 1 to 3 per enemy, no strings. 97 of the 130 move files with red attacks (`red_moves_gen.h`); the others have only grabs or attacks that cannot be guarded, nothing better than their own, or share the file with the player |
+| `red_moves.h` | `[Spawns] NewRedAttacks` | other attacks are the burst attacks, on as shipped: single swings that stand alone, 1 to 3 per enemy, no strings. 97 of the 130 move files with red attacks (`red_moves_gen.h`); the others have only grabs or attacks that cannot be guarded, nothing better than their own, or share the file with the player. Who uses a file comes from the character table (`tests/ai/red_links_gen.h`), DLC bosses included |
 | `boss_limit.h`, `boss_places_gen.h` | `[Spawns] NearBossMax`, `NearBossMorePct`, `NearBossM` | near a boss of the game two extra enemies at most, three at a third of them, always the same ones (`BOSS LIMIT` lines, `tools/gen_boss_places.py`). A boss the mod puts there (`boss_swap.h`, `field_boss.h`, or anybody with a boss bar at a place that is no boss place of the game) is no such place: groups and ambushes round him as elsewhere, and he belongs to no group and brings nobody (`ElNewBoss`) |
 | `hud_count.h` | `[Spawns]` | counts the extra enemies in the "Enemy base" objective, also while the base is a Dark Realm |
 | `force_lock.h` | `[ForceLock]` | one move at a time; a running grab is never cancelled |
