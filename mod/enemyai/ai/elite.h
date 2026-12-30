@@ -281,6 +281,7 @@ static __attribute__((noinline)) int ElNoAddMode(void) {   // 0 = adds allowed, 
         if (*(volatile uint8_t*)(c0 + OFF_DEMON)) return 1; return !g_el_carnage && *(volatile uint8_t*)(c0 + OFF_CARNAGE) ? 2 : 0;
     } __except (EXCEPTION_EXECUTE_HANDLER) { return 3; }
 }
+static int g_do_here; static int ElNoOurs(void) { const int m = ElNoAddMode(); return m ? m : g_do_here ? 4 : 0; }   // the same, and 4 = the dojo (dojo.h): asked by everything that brings somebody of ours. ElNoAddMode itself stays as it is for the boss travel and the bosses of the field
 #define GV_CAMP (EL_NCAMP + EL_NPK)   // the "camp" of a Biwa Boku-boku at graves (graves.h)
 static int GvBiwaKey(uint32_t k); static int GvBiwaNear(float x, float z); static void GvNote(float x, float z); static void GvAgain(const char* why); static void GvDone(uint32_t h); static void GvReset(void); static void GvLoadIni(const char* ini); static void GvParam(int on);
 static int g_elq_n;
@@ -1138,6 +1139,7 @@ static int ElBaseAdds(int c, int live, int hum, int yok, float mx, float my, flo
     PsNote(c, 1, PS_ADDS, human ? 1 : 2, q0, now); return 1;
 }
 #include "greater.h"    // the places of the greater Crucibles
+#include "dojo.h"       // nobody of ours in the dojo
 #include "graves.h"   // red graves: the log and the Biwa Boku-boku at grave groups
 #include "found_tick.h"
 #include "crucible.h"    // the waves of lesser crucibles and battle scrolls
@@ -1179,10 +1181,10 @@ static int ElAtHome(float p[3]) {
     ElUsed(p); return 1; }
 static int ElByPlan(int q) { return g_elqa[q].goneT && ElRises(q) && g_elqa[q].camp < GV_CAMP; }   // ElJoin, ElFell: his plan says on which floor
 static void ElTick(void) {
-    const int noAdd = ElNoAddMode();
+    DojoTick(); const int noAdd = ElNoOurs();
     AiSpawnPoll(ElDone, ElFell); LwEnterTick(); ElHpTick(); BxTick(); HcTick(); const int may = g_el_extras && !noAdd && !AiSession(); GvParam(g_el_camps && may); GvInstall(); g_gv_live = g_el_camps && !g_el_dry && may;
     if (!g_el_extras) for (int q = g_elq_n - 1; q >= 0; --q) if (g_elqa[q].camp != GV_CAMP + 1) ElQDropAt(q);   // switched off: who has not come yet stays away
-    { static int was = -1; if (was != noAdd) { if (noAdd != 3 && (noAdd || was > 0) && !(was == 3 && !noAdd)) ElLog("%s", noAdd == 1 ? "DEMON SCROLL: no adds, bosses, reinforcements or Biwa of ours in here" : noAdd ? "BATTLEFIELD OF CARNAGE: no spawns of ours in here" : "demon scroll / carnage left: spawn rules back on"); was = noAdd; } }
+    { static int was = -1, why = 0; const int dj = noAdd == 4 ? g_do_here : 0; if (was != noAdd || (dj && dj != why)) { why = dj; if (noAdd != 3 && (noAdd || was > 0) && !(was == 3 && !noAdd)) ElLog("%s", noAdd == 1 ? "DEMON SCROLL: no adds, bosses, reinforcements or Biwa of ours in here" : noAdd == 4 ? g_do_here == 1 ? "DOJO: a dojo mission, no spawns of ours in here" : g_do_here == 2 ? "DOJO: training, no spawns of ours in here" : "DOJO: the dojo itself, no spawns of ours in here" : noAdd ? "BATTLEFIELD OF CARNAGE: no spawns of ours in here" : "demon scroll / carnage / dojo left: spawn rules back on"); was = noAdd; } }
     { static int cov; const int cv = AiLoading(); if (cv && !cov) g_el_t = 0; cov = cv; }   // a load is seen in its first frame, however short it is
     ElLoadKeep(AiLoading());
     static int missed, restSeen; static ULONGLONG sweep; const int rest = RestNew(&restSeen);   // a rest: at once, or what is still queued would stand at the shrine

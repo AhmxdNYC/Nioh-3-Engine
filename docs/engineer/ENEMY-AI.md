@@ -73,6 +73,7 @@ Whose fight it is (`ai_host.h`, `AiOwners`, asked every 250 ms):
 | `spawn_seed.h`, `spawn_seed_game.h` | `[Spawns] RandomSpawns`, `KeepFixed`, `WorldCode` and the code keys | the world: the master world everybody starts with, spawn codes |
 | `world_hand.h` | none | the master world by hand: who of ours comes to each of the 1633 groups outside of the Crucibles, and the idea of it |
 | `crucible_hand.h` | none | who comes with every wave of the 31 lesser crucibles and of the wave fights inside the greater ones, by hand |
+| `dojo.h` | none | nobody of ours in the dojo |
 | `greater_hand.h`, `greater.h` | none | who stands where in the eight greater Crucibles, by hand; how a place of theirs lives |
 | `grudge.h` | `[Spawns] CrucibleGrudges` | the Grudge Spirits of the greater Crucibles: 18 of the game's 119 stay, 30 places get somebody of the cast, the rest is empty (`GRUDGE SPIRITS` line) |
 | `crucible.h` | `[Spawns] CrucibleAdds` | extra enemies for every wave of a lesser crucible or a battle scroll |
@@ -99,6 +100,7 @@ Whose fight it is (`ai_host.h`, `AiOwners`, asked every 250 ms):
 - Yokai bosses keep their own moves; nothing is forced on them. Mages and alchemists choose their own moves too.
 - Extra enemies come from the game's original groups only, never from an enemy this mod added and never from a revenant.
 - No extra enemies in Demon scrolls, on the Battlefield of Carnage or in a Training / Boss Match session. If the Demon scroll flag cannot be found, all spawning is off.
+- None in the dojo either (`ai/dojo.h`): its nine missions, the lessons and free training. Two of its rooms belong to Edo Castle; the missions of the castle keep their adds.
 
 A bow or gun move (motions 20000-23999) is forced only on somebody whose hands hold that weapon now (`SlNoGun`): the soldiers of one move file share all of its acts. Every forced move goes through `RxForce`, which refuses an enemy who has not noticed the player (`RxAware`, the game's own check), one inside a grab, a dying one, mages and
 alchemists. Companions and neutrals run the stock group code. A base's conquest waits for the extra enemies of that base only (area id).

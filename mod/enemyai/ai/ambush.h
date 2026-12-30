@@ -104,7 +104,7 @@ static int AbNpc(uint64_t me, const float* pp) {
     return 0; }
 // 0 = nothing speaks against it. Below 10: no ambush of ours belongs here at all, a running one ends. From 10 on: not at this spot
 static int AbForbid(uint64_t me, const float* pp) {
-    const int w = CurWorld(); if (!g_ps_known || (uint32_t)g_ps_place) return 1; if (ElNoAddMode()) return 2; if (AiSession()) return 3; if (g_el_map2 != 1 && EL_INRIFT(pp[0], pp[2])) return 4;
+    const int w = CurWorld(); if (!g_ps_known || (uint32_t)g_ps_place) return 1; if (ElNoOurs()) return 2; if (AiSession()) return 3; if (g_el_map2 != 1 && EL_INRIFT(pp[0], pp[2])) return 4;
     if (GvArena(pp, 3000.0f, w) >= 0) return 10; const int k = AbKeep(w, pp[0], pp[2]); if (k) return 11; if (NbClose(pp) >= 0) return 13; if (SdCruHere()) return 14; return AbNpc(me, pp) ? 12 : 0; }
 static const char* AbWhy(int f) { static const char* const s[15] = {"", "a mission or a battle scroll", "a Demon scroll or the Battlefield of Carnage", "a training session", "the Eternal Rift", "", "", "", "", "", "a boss arena", "a shrine, a base, a boss, a lesser crucible or an NPC's place", "an NPC", "a boss who is still to be fought (NearBossM)", "a greater Crucible: the same enemies at every visit"}; return s[f < 0 || f > 14 ? 0 : f]; }
 static void AbForget(void) { g_ab.zone = -1; g_ab.hold = g_ab.dir = g_ab.hasTried = 0; }
@@ -151,7 +151,7 @@ static void AbTick(void) {
     for (int q = 0; q < g_elq_n; ++q) if (!ElPopRule(q) && ScD2(g_elqa[q].p, pp) < AB_NOTICED * AB_NOTICED) { g_ab.dir = 0; return; }   // somebody else is about to appear here
     if (!g_ab.arrived) { g_ab.arrived = 1; memcpy(g_ab.in, pp, 12); }
     // the zone ahead: its fight is chosen and loaded now
-    if (g_ab.arrived && g_ps_known && !(uint32_t)g_ps_place && !ElNoAddMode() && !AiSession()) { const int s = SoNear(w, g_so_st, pp[0], pp[2], 9000.0f, 0), a = s >= 0 ? AB_NZ + s : AbWho(g_ab.seed, m, g_ab.st, pp[0], pp[2], g_ab_reach + AB_AHEAD);
+    if (g_ab.arrived && g_ps_known && !(uint32_t)g_ps_place && !ElNoOurs() && !AiSession()) { const int s = SoNear(w, g_so_st, pp[0], pp[2], 9000.0f, 0), a = s >= 0 ? AB_NZ + s : AbWho(g_ab.seed, m, g_ab.st, pp[0], pp[2], g_ab_reach + AB_AHEAD);
         if (a >= 0 && (g_ab.pick < 0 || (g_ab.seed && g_ab.pickZone != a))) { g_ab.pick = AbFight(AbOwners(me), a); g_ab.pickZone = a; if (g_ab.pick >= 0) ElLog("AMBUSH zone %d is ahead: %s gets ready", a, kWs[g_ab.pick].name); }
         g_ws_want = a >= 0 ? g_ab.pick : -1; } else g_ws_want = -1;
     const int z = so >= 0 ? AB_NZ + so : SoNear(w, g_so_st, pp[0], pp[2], AB_NOTICED, 0) >= 0 ? -1 : AbWho(g_ab.seed, m, g_ab.st, pp[0], pp[2], g_ab_reach); if (z < 0) { AbForget(); return; }   // it need not be the place itself: the first good ground around it will do

@@ -43,7 +43,7 @@ static void AsInstall(void) { AiPat P[1]; P[0].p = "48 8D 91 10 01 00 00 48 8B 0
 static struct { int dir; float c[3], last[3], in[3]; int hasLast, hasIn; AsSite s; ULONGLONG t; int n, far_, good; } g_as;
 static void AsTick(void) {   // one direction every half second, a new place every 40 m you walk
     if (!g_te_on || !g_am_state || !g_el_camps || !g_sc_fn) return; const ULONGLONG now = GetTickCount64(); if (now - g_as.t < 500) return; g_as.t = now;
-    if (AiLoading()) { g_as.hasIn = g_as.dir = 0; return; } float p[4]; const int w = CurWorld(); if (AiStop() != 0 || !PlayerPos(p) || (w != 0x96 && w != 0xB1 && w != 0x35 && w != 0xE0 && w != 0xEA) || ElNoAddMode()) { g_as.dir = 0; return; }
+    if (AiLoading()) { g_as.hasIn = g_as.dir = 0; return; } float p[4]; const int w = CurWorld(); if (AiStop() != 0 || !PlayerPos(p) || (w != 0x96 && w != 0xB1 && w != 0x35 && w != 0xE0 && w != 0xEA) || ElNoOurs()) { g_as.dir = 0; return; }
     if (!g_as.hasIn) { memcpy(g_as.in, p, 12); g_as.hasIn = 1; }
     if (g_as.dir) { AsDir(ScGameRay, g_as.c, g_as.dir - 1, &g_as.s); if (++g_as.dir <= AS_DIRS) return; g_as.dir = 0; const float d = AsPlaced(g_as.c[0], g_as.c[2], w); const int far_ = d >= AS_FAR && GvArena(g_as.c, 4000.0f, w) < 0 && ScD2(g_as.c, g_as.in) >= AS_FAR * AS_FAR, good = AsGood(&g_as.s);
         ++g_as.n; g_as.far_ += far_; g_as.good += far_ && good;
