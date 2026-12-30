@@ -8,6 +8,7 @@ static uintptr_t TestRva(uintptr_t rva);
 #define Grva TestRva
 #define GrFn(r) ((void*)(B + TestRva(r)))
 #include "../../enemyai.c"
+#include "red_links_gen.h"
 #undef Grva
 static uintptr_t TestRva(uintptr_t rva) { return rva & 0; }
 static int fails;
@@ -55,6 +56,12 @@ int main(void) {
             if (r->red) { ++red; CK(!(r->flags & RM_BIT) && r->nev == 2 && r->off >= r->on + 40); CK((kRmEv[r->ev] == 10254 && kRmEv[r->ev + 1] == 10255) || (kRmEv[r->ev] == 10544 && kRmEv[r->ev + 1] == 10546)); CK(r->ins == 0xFFFF || (f->nrx && r->ins < r->ntr)); CK(r->fx == RM_NOFX); } else { ++was; CK(r->ins == 0xFFFF); } }
         most = a > most ? a : most; none += !a; }   // a file without a new red one keeps a single one of the game's own (checked against the move files by the generator's verify.py)
     CK(red >= 100 && was >= 200 && red < was && most <= 8 && none < 20);   // fewer red ones than in the game
+    // each file carries the name of who really uses it (character table), and a boss is measured as a boss: until 2026-12-29 the DLC bosses had no name and counted as ordinary enemies, so two had one single red attack too few
+    CK(sizeof kRmLink / sizeof *kRmLink == RM_NFILE);
+    for (int i = 0; i < RM_NFILE; ++i) { const char *p = kRmFile[i].who, *names = 0; for (unsigned k = 0; k < sizeof kRmLink / sizeof *kRmLink; ++k) if (kRmLink[k].key == kRmFile[i].key) names = kRmLink[k].names; CK(names && *p); if (!names) continue;
+        while (*p) { char w[64]; int n = 0; w[n++] = '|'; while (*p && *p != ',' && n < 62) w[n++] = *p++; w[n++] = '|'; w[n] = 0; if (*p == ',') p += 2; const int ok = strstr(names, w) != 0; if (!ok) printf("%08X is called %s, but used by %s\n", kRmFile[i].key, w, names); CK(ok); } }
+    { int oni = 0, tsu = 0, gone = 0; for (int i = 0; i < RM_NFILE; ++i) for (int k = 0; k < kRmFile[i].n; ++k) { const RmRow* r = &kRmRow[kRmFile[i].first + k]; if (kRmFile[i].key == 0x7ED542B0u) oni += r->red; if (kRmFile[i].key == 0x4CDEB8A0u) { tsu += r->red; gone |= r->act == 0x4E62; } }
+      CK(oni == 2 && tsu == 1 && !gone); }   // Onryoki of DLC 2: two new ones; Tsuchigumo: a new one, and his own single 4E62 stays red
     // one attack
     uint8_t v[98]; memset(v, 0xFF, sizeof v); RmPut(v, 0x41); for (int s = 0; s < 16; ++s) RmPut(v + 4 + 6 * s, 0); const RmRow* r = 0; for (int i = 0; i < RM_NROW && !r; ++i) if (kRmRow[i].red) r = &kRmRow[i]; RmRow t = *r; t.flags = 0x41; t.mask = 3; t.hash = RmHash(v, 98);
     CK(RmForm(&t, v) == RM_GAME); RmPut(v, 0x2041); CK(RmForm(&t, v) == RM_MIXED); RmPut(v + 2, kRmEv[t.ev]); RmPut(v + 8, kRmEv[t.ev + 1]); CK(RmForm(&t, v) == RM_OURS); v[50] ^= 1; CK(RmForm(&t, v) == RM_NOT); v[50] ^= 1; RmPut(v + 2, 7); CK(RmForm(&t, v) == RM_NOT); RmPut(v + 2, kRmEv[t.ev]); RmPut(v, 0x43); CK(RmForm(&t, v) == RM_NOT);
