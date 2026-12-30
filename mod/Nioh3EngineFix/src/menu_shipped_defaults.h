@@ -355,6 +355,7 @@ inline constexpr Entry kEntries[] = {
     {"Update", "Check", "1"},
     {"Update", "Url", "https://nioh3-mod-feedback.vercel.app/version.json"},
     {"Update", "LaunchModForge", "1"},
+    {"Training.Practice", "BossInfiniteRun", "0"},
     {"Training.Practice", "PlayerInfiniteKi", "0"},
     {"Training.Practice", "DamageDealtPct", "100"},
     {"Training.Practice", "DamageTakenPct", "100"},
