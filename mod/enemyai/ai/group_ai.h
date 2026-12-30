@@ -249,10 +249,25 @@ static __attribute__((noinline)) void GaWish(uint64_t brain, int info) {
     } __except (EXCEPTION_EXECUTE_HANDLER) { InterlockedIncrement(&g_ga_n_fault); }
 }
 static float GaScaleDt(float dt, int pct) { return pct == 100 ? dt : dt * (float)pct * 0.01f; }
+// The countdown cuts its step to a whole number (cvttss2si in 2757A8), so 1.0 x 130 % was 1 again and AggressionYokaiBoss did nothing. A yokai boss in his own fight gets the missing part in whole units: what the game would
+// count (the whole part of its own step) x (percent - 100) is added up per enemy, in hundredths of a unit, and handed over as soon as it makes a whole one: at 130 % the steps are 1, 1, 1, 2, 1, 1, 2 ... So the time is right on the
+// average at every frame rate, and nothing is counted twice. (Frame Pacing's AiStepReal, off by default, puts its own number into that place: then no percent of ours counts, as before)
+enum { GA_CY_N = 16, GA_CY_MS = 1000 };
+typedef struct { volatile LONG64 brain, t; LONG64 chr; int pct, acc; } GaCarry;   // acc 0..99
+static GaCarry g_ga_cy[GA_CY_N];
+static float GaCarryDt(uint64_t brain, uint64_t chr, float dt, int pct, uint64_t now) {
+    if (pct == 100 || !brain || !(dt >= 1.0f) || dt > 1000.0f) return dt;
+    GaCarry* s = 0; for (int i = 0; i < GA_CY_N && !s; ++i) if ((uint64_t)g_ga_cy[i].brain == brain) s = &g_ga_cy[i];
+    for (int i = 0; i < GA_CY_N && !s; ++i) { const LONG64 b = g_ga_cy[i].brain; if ((!b || now - (uint64_t)g_ga_cy[i].t > GA_CY_MS) && InterlockedCompareExchange64(&g_ga_cy[i].brain, (LONG64)brain, b) == b) { s = &g_ga_cy[i]; s->chr = 0; } }
+    if (!s) return dt;
+    if (s->chr != (LONG64)chr || s->pct != pct || now - (uint64_t)s->t > GA_CY_MS) { s->chr = (LONG64)chr; s->pct = pct; s->acc = 0; }   // another enemy at that address, another setting, a new fight
+    s->t = (LONG64)now; int v = s->acc + (int)dt * (pct - 100), w = v / 100; if (v < w * 100) --w; s->acc = v - w * 100;   // rounded down, also below 100 %
+    return dt + (float)w;
+}
 static uint64_t h_ga_tick(uint64_t brain, float dt) {
     if (g_ga_enable) {
         const int info = GaLookup(g_ga_tb, brain);
-        if (GaLeftAlone(info)) return o_ga_tick(brain, GaInfoClass(info) == GA_C_BOSSFIGHT ? GaScaleDt(dt, g_ga_yboss) : dt);
+        if (GaLeftAlone(info)) return o_ga_tick(brain, GaInfoClass(info) == GA_C_BOSSFIGHT ? GaCarryDt(brain, GaChrOf(brain), dt, g_ga_yboss, GetTickCount64()) : dt);
         if (GaHeld(brain, GetTickCount64())) {   // squad rule HOLD: the countdown stands still and any want is cancelled
             const uint64_t r = o_ga_tick(brain, 0.0f); GaCancelWant(brain); InterlockedIncrement(&g_ga_n_held); return r;
         }
@@ -345,6 +360,7 @@ static void GaInstall(void) {
 // a regular enemy until the next refresh.
 enum { GA_TT_CM = 5000, GA_TT_MS = 200 };
 static DWORD g_ga_tt_last;
+static int GaExclOf(uint64_t c, int f) { const int e = RxExclOf(c, f); return e != RX_EX_BOSS && RxHandsOffFile(f) ? RX_EX_NEVER : e; }
 static void GaTypeTick(void) {
     if (!g_ga_enable || !g_ga_ready || !g_rx_ready) return;
     const DWORD now = GetTickCount();
@@ -365,7 +381,7 @@ static void GaTypeTick(void) {
         }
         int hasBar = 0; for (int j = 0; j < nbar; ++j) if (bar[j] == c) hasBar = 1;
         const int f = RxFileOf(c, RxRow(RxCtrl(c)), now);
-        const uint16_t info = GaInfo(f, GaClassFor(RxHandsOffFile(f) ? RX_EX_NEVER : RxExcl(f), hasBar), hasBar)   /* mages / alchemists: their own AI, no slots / hold / speed-up */;
+        const uint16_t info = GaInfo(f, GaClassFor(GaExclOf(c, f), hasBar), hasBar)   /* mages / alchemists: their own AI, no slots / hold / speed-up */;
         const int64_t eb = GaPack(brain, info), ec = GaPack(c, info);
         if (!eb || !ec) continue;
         InterlockedExchange64(&g_ga_tb[k], eb); InterlockedExchange64(&g_ga_tc[k], ec); ++k;

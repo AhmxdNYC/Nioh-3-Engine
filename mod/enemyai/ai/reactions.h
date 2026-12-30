@@ -25,6 +25,7 @@
 #include <string.h>
 #include <math.h>
 #include "reactions_data_gen.h"
+#include "yokai_boss_gen.h"   // YbIs: the characters that are yokai bosses
 #include "chara_file_gen.h"   // character -> his move file, from the game data
 #include "force_lock.h"   // FrcOwned/FrcClaim - shared priority lock vs squad/pressure/flank (2026-12-07)
 
@@ -203,6 +204,9 @@ static int RxExclInit(void) {  // returns how many listed keys were found in the
     return n;
 }
 static int RxExcl(int f) { return f >= 0 && f < RX_NFILES ? g_rx_excl[f] : RX_EX_NONE; }
+// 2026-12-30: the move files of the DLC bosses (Tatarimokke, Nue, Shuten Doji, Tsuchigumo ...) are in none of our tables, so a list of files could never name them and they were driven like ordinary enemies in their own
+// boss fight. Who he is decides first (yokai_boss_gen.h, out of the game's character table), whatever file the vote found for him. Without a boss bar he is an ordinary enemy like the others (RxSkipFor, GaClassFor)
+static int RxExclWho(uint32_t key, int f) { return YbIs(key) ? RX_EX_BOSS : RxExcl(f); }
 // Boss vs regular INSTANCE (user, 2026-12-03): many yokai types are regular enemies with a few boss-bar placements (Yoki, Ninja
 // Yoki, Gaki Chief, Karasu Tengu, Enki, Nuppeppo, Yasha, Itsumade, Kyokotsu; side missions). The type does not decide it, the
 // spawned enemy does: bossBar = it currently has a boss health bar (AiBossBars, from the Bosses / Combat tool).
@@ -457,7 +461,8 @@ static int RxForce(uint64_t c, uint32_t id, const char* site, volatile LONG* fau
     ok = RxCall(ctrl, id); if (!ok && fault) InterlockedIncrement(fault);
     return ok;
 }
-static int RxSkip(uint64_t c, DWORD now) { return RxSkipFor(RxExcl(RxFileOf(c, RxRow(RxCtrl(c)), now)), RxHasBossBar(c), g_rx_bosses); }
+static int RxExclOf(uint64_t c, int f) { uint32_t w = 0; return RxRd32(c, &w) ? RxExclWho(w >> 4, f) : RxExcl(f); }   // what he is: by his own number, else by his move file
+static int RxSkip(uint64_t c, DWORD now) { return RxSkipFor(RxExclOf(c, RxFileOf(c, RxRow(RxCtrl(c)), now)), RxHasBossBar(c), g_rx_bosses); }
 static int RxStateOf(uint64_t chr, DWORD now) {
     const uint64_t ctrl = RxCtrl(chr), r = RxRow(ctrl); uint16_t motion = 0, id = 0; float fr = 0;
     if (!r || !RxRd16(r + 0x20, &motion) || !RxRd16(r + 0x0C, &id)) return RX_ST_FREE;

@@ -95,7 +95,7 @@ static __attribute__((noinline)) uint64_t PrVictim(uint64_t hp) {
 }
 static int PrSkip(uint64_t c, DWORD now32) {   // never-touch yokai and yokai boss fights are out; human bosses in when [Pressure] Bosses = 1
     const uint64_t ctrl = RxCtrl(c), row = RxRow(ctrl); if (!ctrl || !row) return 1;
-    const int f = RxFileOf(c, row, now32), ex = RxExcl(f);
+    const int f = RxFileOf(c, row, now32), ex = RxExclOf(c, f);
     if (ex == RX_EX_NEVER) return 1;
     if (ex == RX_EX_BOSS && RxHasBossBar(c)) return 1;
     if (!g_pr_boss && RxHasBossBar(c)) return 1;

@@ -34,7 +34,7 @@ static __attribute__((noinline)) void PqTick(void) {
     for (int i = 0; i < cnt && n < PQ_N; ++i) { const uint64_t c = list[i], who = ActorWho(c); if (!RxAliveEnemy(c, me)) continue; int s = -1, old = -1;
         for (int k = 0; k < PQ_N; ++k) { if (g_pq_m[k].c == c && g_pq_m[k].who == who) s = k; else if (old < 0 && now - g_pq_m[k].seen > 1500) old = k; }
         if (s < 0) { if (old < 0) continue; s = old; memset(&g_pq_m[s], 0, sizeof g_pq_m[s]); g_pq_sel[s] = 0; g_pq_m[s].c = c; g_pq_m[s].who = who; }
-        PqMem* m = &g_pq_m[s]; m->seen = now; used[s] = 1; const int ex = RxExcl(RxFileOf(c, RxRow(RxCtrl(c)), now32)); m->boss |= RxHasBossBar(c) || ex == RX_EX_BOSS || ex == RX_EX_NEVER;   // a boss, or something nobody should touch: the game's own rules, for good
+        PqMem* m = &g_pq_m[s]; m->seen = now; used[s] = 1; const int ex = RxExclOf(c, RxFileOf(c, RxRow(RxCtrl(c)), now32)); m->boss |= RxHasBossBar(c) || ex == RX_EX_BOSS || ex == RX_EX_NEVER;   // a boss, or something nobody should touch: the game's own rules, for good
         uint64_t br; const uint64_t sel = PqSel(c, &br); uint32_t off = 1; if (m->boss || !sel || !GameRead32(sel + g_pq_off, &off) || (int)off > 0 || (g_rx_entering && g_rx_entering(c))) { g_pq_sel[s] = 0; if (!scroll || m->boss) m->h.on = 0; continue; }   // he is made to forget you (he fled, a crucible you left): that wins
         __typeof__(e[0])* q = &e[n]; q->s = s; q->c = c; q->sel = sel; q->br = br; if (!RxRdF(c + 0x110, &q->p[0]) || !RxRdF(c + 0x114, &q->p[1]) || !RxRdF(c + 0x118, &q->p[2])) continue; q->d = sqrtf(ScD2(q->p, pp)); q->aware = RxAwareRead(c) == 1; ++n;
         m->h.wave = 0; for (int k = 0; k < g_ws.nm && g_ws.on; ++k) m->h.wave |= g_ws.m[k].st == 1 && g_ws.m[k].c == c;

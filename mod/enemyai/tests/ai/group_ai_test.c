@@ -192,6 +192,22 @@ int main(void) {
       h_ga_tick((uint64_t)brain, 1.0f); assert(*role == 3 && tick_dt == 1.0f);                   // left alone: no lift, no speed-up
       g_ga_leave = 0; h_ga_tick((uint64_t)brain, 1.0f); assert(*role == 1);
       g_ga_enable = 0; g_ga_tb[0] = GaPack((uint64_t)chr[1], GaInfo(yasha, GA_C_REG, 0)); h_ga_tick((uint64_t)chr[1], 1.0f); assert(tick_dt == 1.0f); }
+    // 19. a yokai boss in his own fight: AggressionYokaiBoss in whole steps, as the game counts them (cvttss2si). sum = what his countdown really loses
+    { World(); g_ga_leave = 1; g_ga_enable = 1; const int pcts[] = {100, 130, 150, 200, 75, 25, 500}; const float dts[] = {1.0f, 2.0f, 5.0f, 1.18f, 1.9f};   // 60 fps (and 120: every 2nd frame), 30 fps, far away, 51 fps, 32 fps
+      for (int p = 0; p < 7; ++p) for (int d = 0; d < 5; ++d) { World(); g_ga_yboss = pcts[p]; memset(g_ga_cy, 0, sizeof g_ga_cy); Type(0, 1, -1, GA_C_BOSSFIGHT, 1); long got = 0, hi = 0; const long stock = (long)dts[d] * 1000;
+          for (int i = 0; i < 1000; ++i) { g_fake_now += 16; h_ga_tick((uint64_t)chr[1], dts[d]); assert(tick_dt >= 0); got += (int)tick_dt; if ((int)tick_dt > hi) hi = (int)tick_dt; const long due = (long)dts[d] * (i + 1) * pcts[p] / 100; assert(got <= due && got >= due - 1); }
+          assert(got == stock * pcts[p] / 100); assert(hi <= ((int)dts[d] * pcts[p] + 99) / 100); }
+      // the main turn at 60 fps: 120..300 at 10 a unit = 0.2..0.5 s; 130 % = 0.15..0.38 s
+      g_ga_yboss = 130; const int wait[2][2] = {{120, 10}, {300, 24}}; for (int w = 0; w < 2; ++w) { memset(g_ga_cy, 0, sizeof g_ga_cy); World(); Type(0, 1, -1, GA_C_BOSSFIGHT, 1); int left = wait[w][0], n = 0; while (left > 0) { g_fake_now += 16; h_ga_tick((uint64_t)chr[1], 1.0f); left -= 10 * (int)tick_dt; ++n; } assert(n == wait[w][1]); }
+      // two bosses keep their own rest; a pause, another character at the address and another percent begin at zero; a step under 1 stays as it is
+      memset(g_ga_cy, 0, sizeof g_ga_cy); uint64_t t = 100000; for (int i = 0; i < 3; ++i) { assert(GaCarryDt(11, 1, 1.0f, 130, t) == 1.0f); t += 16; } assert(GaCarryDt(22, 2, 1.0f, 130, t) == 1.0f && GaCarryDt(11, 1, 1.0f, 130, t) == 2.0f);
+      memset(g_ga_cy, 0, sizeof g_ga_cy); for (int i = 0; i < 3; ++i) GaCarryDt(11, 1, 1.0f, 130, t); assert(GaCarryDt(11, 1, 1.0f, 130, t + 1001) == 1.0f && g_ga_cy[0].acc == 30); for (int i = 0; i < 2; ++i) GaCarryDt(11, 1, 1.0f, 130, t + 1001); assert(GaCarryDt(11, 9, 1.0f, 130, t + 1001) == 1.0f && g_ga_cy[0].acc == 30);
+      for (int i = 0; i < 2; ++i) GaCarryDt(11, 9, 1.0f, 130, t + 1001); assert(GaCarryDt(11, 9, 1.0f, 120, t + 1001) == 1.0f && g_ga_cy[0].acc == 20); assert(GaCarryDt(11, 9, 0.6f, 120, t + 1001) == 0.6f && GaCarryDt(11, 9, 0.0f, 120, t + 1001) == 0.0f && g_ga_cy[0].acc == 20);
+      // a full table gives the game's own step, and a slot nobody used for a second is taken again
+      memset(g_ga_cy, 0, sizeof g_ga_cy); for (uint64_t b = 1; b <= GA_CY_N; ++b) GaCarryDt(b, b, 5.0f, 130, t); assert(GaCarryDt(99, 99, 5.0f, 130, t) == 5.0f && GaCarryDt(99, 99, 5.0f, 130, t + 1001) == 6.0f);
+      // nobody else: a human boss and an ordinary yokai keep the old way (the percent on the step, the fraction is the game's to cut)
+      World(); g_ga_hum = 200; g_ga_yok = 170; g_ga_hboss = 180; Type(0, 1, spear, GA_C_REG, 1); Type(1, 2, yasha, GA_C_REG, 0); GaSetYasha(100); h_ga_tick((uint64_t)chr[1], 1.0f); assert(tick_dt == 3.6f); h_ga_tick((uint64_t)chr[2], 1.0f); assert(tick_dt > 1.69f && tick_dt < 1.71f);
+      g_ga_hum = g_ga_yok = 100; g_ga_yboss = 100; }
     // 20. ini: list first, then AggressionYasha wins for Yasha's files; LeaveAlone read
     g_ini_list = "30B3D498:300,EEB022BC:125"; g_ini_yasha = 175; g_ini_leave = 0;
     GaLoadIni("x.ini");
