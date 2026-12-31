@@ -129,6 +129,7 @@ static void AiTick(void) {
     AI_STEP(BsTick(), "BOSS SWAP", g_bs_bad = 9)
     AI_STEP(RmTick(), "RED ATTACKS", g_rm_bad = 9)
     AI_STEP(FrTick(), "FIELD BOSSES", g_fr_at = 0; g_fr_live = 0)
+    AI_STEP(BcSwaps(), "BOSS CURSE", g_bc_bad = 9)
     AI_STEP(FbTick(), "FIELD BOSS", g_fb_bad = 1)
     AI_STEP(EgTick(), "EMPTY GROUND", g_eg_bad = 1)
     AI_STEP(ArTick(), "ARCHERS", (void)0)

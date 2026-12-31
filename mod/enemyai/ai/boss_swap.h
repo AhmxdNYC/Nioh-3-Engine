@@ -16,7 +16,7 @@ static const BsRow kBs[BS_N] = {   // sorted by placement
     {52214, 492278, 358668, 392871, 2, 1, "Sengoku part 4", "Mezuki", "Yatsu-no-Kami", "Nuribotoke"},
     {52245, 665148, 747770, 894462, 2, 1, "Sengoku part 4", "Gozuki", "Shuten Doji", "Ibaraki Doji"},
     {74751, 488671, 1668, 451004, 2, 0, "Crucible Manifested", "Enenra", "Boarhead Demon", "Ryomen Sukuna"},
-    {155072, 264763, 311642, 947280, 2, 1, "Heian part 2", "Onryoki", "Nue", "Jakotsu-baba"},   // on a bridge: Tatarimokke dived off it (user 2026-12-30), he stands at place 8 of field_boss.h now; Nue's three Enki: FwTick there
+    {155072, 264763, 311642, 947280, 2, 1, "Heian part 2", "Onryoki", "Nue", "Jakotsu-baba"},   // on a bridge: Tatarimokke dived off it (user 2026-12-30), he stands at place 8 of field_boss.h now; Nue's two Enki: FwTick there
     {572806, 947280, 894462, 894462, 0, 2, "A Sinister End, seal of fire", "Jakotsu-baba", "Ibaraki Doji", "Ibaraki Doji"},             // 1st Journey
     {574585, 264763, 14625, 14625, 0, 2, "A Sinister End, white hall", "Onryoki", "Bloodedge Demon", "Bloodedge Demon"},                // 2nd Journey on, together with the next
     {575072, 488671, 765992, 765992, 0, 2, "A Sinister End, white hall", "Enenra", "Demon of Envy", "Demon of Envy"},

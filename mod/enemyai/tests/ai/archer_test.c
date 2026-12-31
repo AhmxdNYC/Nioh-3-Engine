@@ -29,6 +29,8 @@ int main(void) {
     CK(ArTimer(185, 5, 300, 1, 150) == 65); CK(ArTimer(185, 5, 5000, 1, 150) == 125);                      // long without a line of fire: a third at the least; very long: like the first
     CK(ArTimer(5, 5, 50, 1, 150) == 5); CK(ArTimer(0, 5, 50, 1, 150) == 0); CK(ArTimer(-3, 60, 50, 1, 150) == -3); CK(ArTimer(1 << 30, 5, 50, 1, 150) == 1 << 30); CK(ArTimer(185, 5, 90, -1, 150) == 185);   // odd values stay
     for (int p = 1; p < 700; ++p) for (int since = -1; since < 900; since += 7) { const int t = ArTimer(p + 5, 5, since, 1, 150); CK(t >= 5 + p / 3 && t <= p + 5); }
+    CK(ArDrawing(1, AR_SHOOT, 1, 0) && ArDrawing(1, AR_SHOOT2, 2, 299) && ArDrawing(1, AR_SHOOT, 3, 16));                                                                     // bow in hand: no turn needed
+    CK(!ArDrawing(0, AR_SHOOT, 2, 0) && !ArDrawing(1, 0x71, 2, 0) && !ArDrawing(1, AR_SHOOT, 0, 0) && !ArDrawing(1, AR_SHOOT, 0x15, 0) && !ArDrawing(1, AR_SHOOT, 2, 300));   // not ours, another behaviour, before, done, long ago
     CK(ArClamp(0) == AR_LO && ArClamp(150) == 150 && ArClamp(9999) == AR_HI);
     CK(ArFile(0xF18404FBu) && ArFile(0x656A530Bu) && ArFile(0x46B51A4Cu) && !ArFile(0x37C26896u) && !ArFile(0xE5A03300u) && !ArFile(0x98F9DCE2u));
     printf("archer_test: %d checks, %s\n", checks, bad ? "FAILED" : "PASS"); return bad != 0;

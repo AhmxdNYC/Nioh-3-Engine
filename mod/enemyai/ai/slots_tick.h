@@ -59,7 +59,7 @@ static __attribute__((noinline)) void SlotTick(void) {
         const uint64_t c = list[i]; if (!RxAliveEnemy(c, me)) continue; const int d = RxDist(c, me); if (d < 0 || d > 2500 || RxSkip(c, now32)) continue;
         float x = 0, z = 0; if (!RxRdF(c + 0x110, &x) || !RxRdF(c + 0x118, &z)) continue; { uint64_t hp = 1, mx = 0; if (ActorHp(c, &hp, &mx) && mx && !hp) continue; }
         const uint64_t row = RxRow(RxCtrl(c)); const int f = row ? RxFileOf(c, row, now32) : -1; if (RxHandsOffFile(f)) continue;   // a mage: he takes no slot and is never called
-        w[n].c = c; w[n].d = d; w[n].a = FkAngle(pp[0], pp[2], x, z); w[n].shot = GaShoots(f, d); w[n].st = GaStateOf(c, f, row); w[n].aware = (uint8_t)(RxAware(c, now32) && GaAtYou(c, me));   // who fights your companion takes no turn of yours
+        w[n].c = c; w[n].d = d; w[n].a = FkAngle(pp[0], pp[2], x, z); w[n].shot = GaShoots(f, d) || GaBowShot(RxBrain(c), d); w[n].st = GaStateOf(c, f, row); w[n].aware = (uint8_t)(RxAware(c, now32) && GaAtYou(c, me));   // who fights your companion takes no turn of yours
         w[n].able = (uint8_t)(!RxHandsOff(c) && !GaHeld(RxBrain(c), now)); w[n].flank = (uint8_t)StInPlace(c); w[n].blk = (uint8_t)StBlocked(c); w[n].boss = (uint8_t)DaIsBoss(c);
         w[n].chase = (uint8_t)(g_st_on && g_st_running && d > 450 && StDiff(w[n].a, g_st_rundir) > 80.0f);
         if (w[n].aware && d <= g_ga_range_cm) ++live; if (w[n].st == SL_ST_SWING && !w[n].shot && w[n].aware) ++swing; ++n;

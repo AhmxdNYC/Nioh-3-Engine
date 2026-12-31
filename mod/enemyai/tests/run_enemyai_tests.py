@@ -59,20 +59,24 @@ def sites():
     return r.returncode == 0
 
 
-def off_means_not_loaded():
-    """Its start installs hooks into the AI code with the player's values. Loaded while off (LiveToggle / LoadWhenOff) it would do that
-    too, and turned on later it would patch code the game is running. So neither key: the loader leaves the DLL out while it is off."""
+def off_means_idle():
+    """Shift+U and the Mods page turn the mod on during the game, also when the game started with it off (user 2026-12-31): LiveToggle=1, so
+    the loader loads it idle. Its hooks go in at the start as always (never later, in code the game is running) and pass through: the start
+    asks the switch right after them. Never LoadWhenOff: that is a load to clean up."""
     with open(os.path.join(MOD, "manifest.ini"), encoding="utf-8") as f:
         keys = [ln.split("=", 1)[0].strip().lower() for ln in f if "=" in ln and ln[:1] not in ";#"]
-    good = "livetoggle" not in keys and "loadwhenoff" not in keys
-    print("%-4s off = not loaded" % ("ok" if good else "FAIL"))
+    with open(os.path.join(MOD, "enemyai.c"), encoding="utf-8") as f:
+        start = f.read().split("static DWORD WINAPI EaReadyThread", 1)[1]
+    good = "livetoggle" in keys and "loadwhenoff" not in keys
+    good &= 0 < start.find("EaApplyOwnIni();") < start.find("if (!lg_on()) EaApplyLive();") < start.find("AiStart();")
+    print("%-4s off = loaded and idle" % ("ok" if good else "FAIL"))
     return good
 
 
 def main():
     tmp = tempfile.mkdtemp(prefix="n3ea_")
     try:
-        a = c_tests(tmp) & countdown(tmp) & sites() & off_means_not_loaded()
+        a = c_tests(tmp) & countdown(tmp) & sites() & off_means_idle()
         print("run_enemyai_tests: %s" % ("all ok" if a else "FAILED"))
         return 0 if a else 1
     finally:
