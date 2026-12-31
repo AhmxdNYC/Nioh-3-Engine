@@ -449,6 +449,15 @@ class Layout2UpdateTests(unittest.TestCase):
         u.rollback(self.root, result["backup"])
         self.assertEqual(self.tree(), self.layout1)
 
+    def test_version_3_is_never_installed_over_2(self):
+        for version in ("3.0.0", "3.1.2", "4.0.0"):
+            self.manifest["version"] = version
+            with self.subTest(version), self.assertRaisesRegex(RuntimeError, "new install"):
+                u.update(self.root, self.url, progress=lambda *_: None)
+            self.assertEqual(self.tree(), self.layout1)
+        self.manifest["version"] = "2.0.32"  # a later 2.0.x fix still installs
+        self.assertGreater(u.update(self.root, self.url, progress=lambda *_: None)["changed"], 0)
+
     def test_failed_install_restores_layout1(self):
         original = u.os.replace
         def fail(src, dst):

@@ -17,6 +17,7 @@ import os
 import shutil
 import subprocess
 import sys
+import webbrowser
 try:
     import tkinter as tk
     import tkinter.font as tkfont
@@ -61,6 +62,40 @@ EDGE = "#2A241C"
 AMBER = "#D98A2B"
 AMBER_BG = "#2B1E10"
 AMBER_TEXT = "#F5C26B"
+
+V3_RELEASES_URL = "https://github.com/AhmxdNYC/Nioh-3-Engine/releases/latest"
+V3_WEBSITE_URL = "https://nioh3-mod-feedback.vercel.app"
+V3_TITLE = "Nioh 3 Engine Fix v3.0.0 — Major Update"
+V3_SUBTITLE = "FRESH REINSTALL REQUIRED"
+V3_BODY_1 = (
+    "v3.0.0 is our biggest update yet: brand-new redesigned in-game Mod Menu, "
+    "new mods, Modpacks & single-mod installs, and major performance & stability upgrades."
+)
+V3_BODY_2 = (
+    "v3.0.0 is a complete rewrite, so v2.0.x cannot update itself to it. When v3.0.0 is out, "
+    "download its installer below and run it. It clears out the old version by itself. Your other mods "
+    "and your saves stay."
+)
+
+
+def open_v3_download_page() -> None:
+    if os.name == "nt":
+        try:
+            os.startfile(V3_RELEASES_URL)  # type: ignore[attr-defined]
+            return
+        except OSError:
+            pass
+    elif shutil.which("xdg-open"):
+        try:
+            subprocess.Popen(["xdg-open", V3_RELEASES_URL], stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
+            return
+        except OSError:
+            pass
+    try:
+        webbrowser.open(V3_RELEASES_URL)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def steam_launch() -> None:
@@ -165,7 +200,8 @@ class GoldFrame(tk.Canvas if HAS_TK else object):
 
 class ShrineApp:
     def __init__(self, root: tk.Tk, *, settings: str, initial_root: Optional[str] = None,
-                 discover: bool = True, launcher: Optional[Callable[[], Optional[str]]] = None):
+                 discover: bool = True, launcher: Optional[Callable[[], Optional[str]]] = None,
+                 show_v3_modal: bool = False):
         self.root = root
         self.settings = settings
         self.launcher = launcher or self._configured_launch
@@ -219,6 +255,8 @@ class ShrineApp:
             self._run(self._discover)
         if self.last_launch and (not report_mod.is_final(self.last_launch) or not self.last_launch.get("result_logged")):
             self._launch_poll()
+        if show_v3_modal:
+            root.after(200, self.show_v3_reinstall_dialog)
 
     # ---- layout ------------------------------------------------------------
     def _build(self):
@@ -240,6 +278,20 @@ class ShrineApp:
         tk.Label(title_line, text="MOD FORGE", bg=INK, fg=GOLD_HOT, font=self.f_title).pack(side="left")
         tk.Label(head, text="Drop mods, tune settings, and resolve shortcut clashes cleanly. "
                             "Existing files are never silently overwritten.", bg=INK, fg=ASH, font=self.f_body).pack(anchor="w")
+
+        self.v3_banner = tk.Frame(body, bg=AMBER_BG, highlightthickness=1, highlightbackground=AMBER)
+        self.v3_banner.pack(fill="x", pady=(10, 0))
+        v3_btns = tk.Frame(self.v3_banner, bg=AMBER_BG)
+        v3_btns.pack(side="right", padx=10, pady=8)
+        InkButton(v3_btns, "Details", self.show_v3_reinstall_dialog, font=self.f_small, padx=10, pady=4).pack(side="left", padx=(0, 6))
+        InkButton(v3_btns, "Open Download Page", self._open_v3_page, primary=True, font=self.f_small, padx=12, pady=4).pack(side="left")
+        v3_txt = tk.Frame(self.v3_banner, bg=AMBER_BG)
+        v3_txt.pack(side="left", fill="x", expand=True, padx=(12, 6), pady=8)
+        tk.Label(v3_txt, text=f"{V3_TITLE}  ·  {V3_SUBTITLE}", bg=AMBER_BG, fg=AMBER_TEXT,
+                 font=(self.sans, 10, "bold"), anchor="w").pack(anchor="w")
+        tk.Label(v3_txt, text="Our biggest update yet: new Mod Menu, new mods, Modpacks. v2.0.x cannot update "
+                              "itself to it. When it is out, get it at github.com/AhmxdNYC/Nioh-3-Engine/releases/latest",
+                 bg=AMBER_BG, fg=PAPER, font=self.f_small, anchor="w", justify="left", wraplength=620).pack(anchor="w", pady=(2, 0))
 
         folder = tk.Frame(body, bg=INK)
         folder.pack(fill="x", pady=(14, 0))
@@ -1835,6 +1887,49 @@ class ShrineApp:
                      font=self.f_small, anchor="w").pack(anchor="w")
         self.rows.append({"mod": m, "frame": row, "title": title, "file": sub, "clash": clash, "crest": crest})
 
+    def _open_v3_page(self) -> None:
+        open_v3_download_page()
+        self.say("Opened the download page (github.com/AhmxdNYC/Nioh-3-Engine/releases/latest).")
+
+    def show_v3_reinstall_dialog(self) -> None:
+        dlg = tk.Toplevel(self.root)
+        dlg.title(V3_TITLE)
+        dlg.configure(bg=LACQUER)
+        dlg.resizable(False, False)
+        dlg.transient(self.root)
+        tk.Frame(dlg, height=3, bg=GOLD_HOT).pack(fill="x")
+        inner = tk.Frame(dlg, bg=LACQUER, padx=22, pady=18)
+        inner.pack(fill="both", expand=True)
+        badge = tk.Label(inner, text=V3_SUBTITLE, bg=AMBER_BG, fg=AMBER_TEXT,
+                         font=(self.sans, 9, "bold"), padx=8, pady=3,
+                         highlightthickness=1, highlightbackground=AMBER)
+        badge.pack(anchor="w", pady=(0, 10))
+        tk.Label(inner, text=V3_TITLE, bg=LACQUER, fg=PAPER,
+                 font=(self.sans, 14, "bold"), anchor="w", justify="left", wraplength=490).pack(anchor="w", pady=(0, 10))
+        tk.Label(inner, text=V3_BODY_1, bg=LACQUER, fg=PAPER,
+                 font=self.f_body, anchor="w", justify="left", wraplength=490).pack(anchor="w", pady=(0, 8))
+        tk.Label(inner, text=V3_BODY_2, bg=LACQUER, fg=ASH,
+                 font=self.f_body, anchor="w", justify="left", wraplength=490).pack(anchor="w", pady=(0, 14))
+        link_box = tk.Frame(inner, bg=PANEL, padx=12, pady=9, highlightthickness=1, highlightbackground=EDGE)
+        link_box.pack(fill="x", pady=(0, 16))
+        link_lbl = tk.Label(link_box, text="github.com/AhmxdNYC/Nioh-3-Engine/releases/latest",
+                            bg=PANEL, fg=GOLD_HOT, font=(self.sans, 10, "bold", "underline"),
+                            cursor="hand2", anchor="w")
+        link_lbl.pack(anchor="w")
+        link_lbl.bind("<Button-1>", lambda _e: (self._open_v3_page(), dlg.destroy()))
+        tk.Label(link_box, text="Website: nioh3-mod-feedback.vercel.app",
+                 bg=PANEL, fg=GOLD_DIM, font=self.f_small, anchor="w").pack(anchor="w", pady=(2, 0))
+        btns = tk.Frame(inner, bg=LACQUER)
+        btns.pack(fill="x")
+        InkButton(btns, "Open Download Page", lambda: (self._open_v3_page(), dlg.destroy()),
+                  primary=True, font=self.f_body, padx=14, pady=6).pack(side="right")
+        InkButton(btns, "Dismiss", dlg.destroy, font=self.f_body, padx=14, pady=6).pack(side="right", padx=(0, 8))
+        dlg.bind("<Escape>", lambda _e: dlg.destroy())
+        try:
+            dlg.grab_set()
+        except tk.TclError:
+            pass
+
     # ---- screenshot ----------------------------------------------------------
     def capture(self, path: str) -> None:
         self.root.update_idletasks()
@@ -1930,7 +2025,7 @@ def main(argv=None) -> int:
         root = make_root()
     except Exception as exc:
         return web_fallback(a, f"Tk could not open a window: {exc}")
-    app = ShrineApp(root, settings=a.settings, initial_root=a.root, discover=a.root is None)
+    app = ShrineApp(root, settings=a.settings, initial_root=a.root, discover=a.root is None, show_v3_modal=not a.shot)
     if a.tab in ("settings", "keybinds"):
         app.switch_tab(a.tab)
     if a.search:

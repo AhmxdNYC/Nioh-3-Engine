@@ -265,6 +265,12 @@ button.toggle-off::after{left:2px;background:var(--muted);}
 .pill{font-size:11px;color:var(--sec);background:var(--bar);border:1px solid #2d2a25;padding:1px 6px;border-radius:4px;margin-left:7px;font-weight:500;}
 .keycap{font:600 12px ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--fg);background:var(--bar);border:1px solid var(--edge-hi);padding:3px 9px;border-radius:5px;}
 .banner{background:var(--warn-bg);border:1px solid var(--warn-bd);color:var(--warn-fg);padding:10px 14px;border-radius:8px;margin-bottom:12px;}
+.v3-banner{background:#211b14;border:1px solid #6b4b24;border-radius:8px;padding:12px 16px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;}
+.v3-badge{display:inline-block;background:#2b1e10;border:1px solid #8a632f;color:#e5b567;font-size:11px;font-weight:700;padding:2px 7px;border-radius:4px;margin-right:8px;letter-spacing:0.03em;}
+.v3-backdrop{position:fixed;inset:0;background:rgba(0,0,0,0.72);display:flex;align-items:center;justify-content:center;z-index:60;padding:16px;}
+.v3-modal{width:min(560px,96vw);background:#141312;border:1px solid #6b4b24;border-top:3px solid var(--accent);border-radius:10px;padding:20px 22px;box-shadow:0 18px 48px rgba(0,0,0,0.65);}
+.v3-linkbox{background:#1c1a18;border:1px solid #34302b;border-radius:6px;padding:10px 12px;margin:14px 0 16px;}
+.v3-linkbox a{color:#e5b567;font-weight:600;text-decoration:underline;word-break:break-all;}
 .muted{color:var(--muted);font-size:12px;}input[type=text],select{background:var(--panel);color:var(--fg);border:1px solid #302d28;border-radius:6px;padding:6px 10px;}
 footer{position:fixed;bottom:0;left:0;right:0;background:var(--header);border-top:1px solid #26231f;padding:10px 24px;display:flex;justify-content:space-between;align-items:center;gap:10px;}
 .hidden{display:none!important;}
@@ -277,6 +283,16 @@ footer{position:fixed;bottom:0;left:0;right:0;background:var(--header);border-to
   </div>
 </header>
 <div class="wrap">
+  <div id="v3Banner" class="v3-banner">
+    <div style="flex:1;min-width:260px">
+      <div><span class="v3-badge">FRESH REINSTALL REQUIRED</span><strong style="color:var(--fg)">Nioh 3 Engine Fix v3.0.0 — Major Update</strong></div>
+      <div class="muted" style="margin-top:4px;color:var(--sec)">Our biggest update yet: new Mod Menu, new mods, Modpacks. v2.0.x cannot update itself to it. When it is out, get it at <a href="https://github.com/AhmxdNYC/Nioh-3-Engine/releases/latest" target="_blank" rel="noopener" style="color:#e5b567">github.com/AhmxdNYC/Nioh-3-Engine/releases/latest</a></div>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center">
+      <button onclick="openV3Modal()">Details</button>
+      <a href="https://github.com/AhmxdNYC/Nioh-3-Engine/releases/latest" target="_blank" rel="noopener" style="text-decoration:none"><button class="primary" type="button">Open Download Page</button></a>
+    </div>
+  </div>
   <div class="tabs">
     <button id="tMods" class="tab active" onclick="showTab('mods')">Mods</button>
     <button id="tSettings" class="tab" onclick="showTab('settings')">Settings</button>
@@ -365,7 +381,31 @@ footer{position:fixed;bottom:0;left:0;right:0;background:var(--header);border-to
   <pre id="launchDetails" style="max-height:70vh;overflow:auto;white-space:pre;font-size:12px"></pre>
   <div style="display:flex;justify-content:flex-end"><button onclick="document.getElementById('launchPanel').classList.add('hidden')">Close</button></div>
 </div>
+<div id="v3Modal" class="v3-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="v3ModalTitle">
+  <div class="v3-modal">
+    <div style="margin-bottom:8px"><span class="v3-badge">FRESH REINSTALL REQUIRED</span></div>
+    <h2 id="v3ModalTitle" style="margin:0 0 10px;font-size:18px;color:var(--fg)">Nioh 3 Engine Fix v3.0.0 — Major Update</h2>
+    <p style="margin:0 0 10px;color:var(--fg)">v3.0.0 is our biggest update yet: brand-new redesigned in-game Mod Menu, new mods, Modpacks &amp; single-mod installs, and major performance &amp; stability upgrades.</p>
+    <p style="margin:0;color:var(--sec)">v3.0.0 is a complete rewrite, so v2.0.x cannot update itself to it. When v3.0.0 is out, download its installer below and run it. It clears out the old version by itself. Your other mods and your saves stay.</p>
+    <div class="v3-linkbox">
+      <div><a href="https://github.com/AhmxdNYC/Nioh-3-Engine/releases/latest" target="_blank" rel="noopener">github.com/AhmxdNYC/Nioh-3-Engine/releases/latest</a></div>
+      <div class="muted" style="margin-top:3px">Website: <a href="https://nioh3-mod-feedback.vercel.app" target="_blank" rel="noopener" style="color:var(--sec)">nioh3-mod-feedback.vercel.app</a></div>
+    </div>
+    <div style="display:flex;gap:8px;justify-content:flex-end">
+      <button onclick="dismissV3Modal()">Dismiss</button>
+      <a href="https://github.com/AhmxdNYC/Nioh-3-Engine/releases/latest" target="_blank" rel="noopener" onclick="dismissV3Modal()" style="text-decoration:none"><button class="primary" type="button">Open Download Page</button></a>
+    </div>
+  </div>
+</div>
 <script>
+function openV3Modal(){ document.getElementById('v3Modal').classList.remove('hidden'); }
+function dismissV3Modal(){
+  document.getElementById('v3Modal').classList.add('hidden');
+  try { sessionStorage.setItem('nioh3_v3_notice_dismissed', '1'); } catch(e) {}
+}
+try {
+  if (!sessionStorage.getItem('nioh3_v3_notice_dismissed')) openV3Modal();
+} catch(e) { openV3Modal(); }
 const TOKEN = __TOKEN__;
 let REP_ORIGIN = '';
 async function openReport(button){

@@ -461,8 +461,13 @@ namespace Shrine {
             }
             var prevCrash = CrashGuard.LoadPendingCrash(settingsFile);
             if (prevCrash != null) ShowCrashBanner(prevCrash, true);
-            if (!ForgeAudio.HeadlessSilent && prefs.AutoUpdateOnStartup) {
-                StartAsyncUpdateCheck(false);
+            if (!ForgeAudio.HeadlessSilent) {
+                bool v3StartupShown = false;
+                Window.ContentRendered += delegate {
+                    if (v3StartupShown) return;
+                    v3StartupShown = true;
+                    ShowV3ReinstallModal();
+                };
             }
         }
 

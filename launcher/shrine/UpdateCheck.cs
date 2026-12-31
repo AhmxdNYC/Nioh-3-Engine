@@ -53,9 +53,22 @@ namespace Shrine {
         public const string LatestReleaseApi = "https://api.github.com/repos/AhmxdNYC/Nioh-3-Engine/releases/latest";
         public const string ReleasesListApi = "https://api.github.com/repos/AhmxdNYC/Nioh-3-Engine/releases?per_page=10";
         public const string FallbackInstalledVersion = "1.9.33";
-        public const string ForgeAppVersion = "2.0.30";
+        public const string ForgeAppVersion = "2.0.31";
+        public const string V3ReleasesUrl = "https://github.com/AhmxdNYC/Nioh-3-Engine/releases/latest";
+        public const string WebsiteUrl = "https://nioh3-mod-feedback.vercel.app";
         public static Func<string> FetchJsonOverride;
         public static Func<string> FetchReleasesListOverride;
+
+        public static bool RequiresCleanReinstall(string version) {
+            return ParseSemver(version)[0] >= 3;
+        }
+
+        public static void OpenV3DownloadPage() {
+            if (ForgeAudio.HeadlessSilent) return;
+            try {
+                Process.Start(new ProcessStartInfo(V3ReleasesUrl) { UseShellExecute = true });
+            } catch { }
+        }
 
         // #287: the installed Engine Fix binary carries "Nioh3EngineFix X.Y.Z (built ...)". The updater (and every other
         // installer) replaces that binary, but writes no version text file, and the Engine Fix log only changes when the game
@@ -323,37 +336,8 @@ namespace Shrine {
         }
 
         public static ModUpdateInstallResult DownloadAndInstallModZip(string root, string downloadUrl, string newVersion) {
-            if (!IsTrustedReleaseDownloadUrl(downloadUrl))
-                throw new IOException("Untrusted mod update download URL.");
-            if (string.IsNullOrEmpty(root) || !Directory.Exists(root))
-                throw new IOException("Choose the Nioh 3 folder first.");
-            if (LiveBridge.IsGameRunning())
-                throw new IOException(LiveBridge.RunningBlockMessage("updating mod files"));
-
-            string tempZip = Path.Combine(Path.GetTempPath(), "nioh3-mod-update-" + Guid.NewGuid().ToString("N") + ".zip");
-            try {
-                ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072 | SecurityProtocolType.Tls12;
-                var req = (HttpWebRequest)WebRequest.Create(downloadUrl);
-                req.Method = "GET";
-                req.UserAgent = "Nioh3-Mod-Forge";
-                req.Timeout = 15000;
-                req.ReadWriteTimeout = 60000;
-                using (var resp = (HttpWebResponse)req.GetResponse())
-                using (var stream = resp.GetResponseStream())
-                using (var fs = File.Create(tempZip)) {
-                    byte[] buf = new byte[32768];
-                    int read;
-                    long total = 0;
-                    while ((read = stream.Read(buf, 0, buf.Length)) > 0) {
-                        total += read;
-                        if (total > 128L * 1024 * 1024) throw new IOException("Mod update archive exceeds 128 MB safety limit.");
-                        fs.Write(buf, 0, read);
-                    }
-                }
-                return ApplyModZipUpdate(root, tempZip, newVersion);
-            } finally {
-                try { if (File.Exists(tempZip)) File.Delete(tempZip); } catch { }
-            }
+            // v2.0.31 safety guard: v3.0.0 is a full architecture rewrite and must never overwrite v2.0.x files in place.
+            throw new IOException("Nioh 3 Engine Fix v3.0.0 is a major architecture rewrite and requires a fresh reinstall. Download the v3.0.0 installer at " + V3ReleasesUrl);
         }
 
         // Safely installs an Engine Fix / Rewrite release ZIP into the game folder:
@@ -361,6 +345,8 @@ namespace Shrine {
         // - Preserves ALL existing user .ini files (never wipes user settings!)
         // - Supports both Layout-1 root .asi files and Layout-2 Performance/Mods/UI/Common folders
         public static ModUpdateInstallResult ApplyModZipUpdate(string root, string zipPath, string newVersion) {
+            if (RequiresCleanReinstall(newVersion))
+                throw new IOException("Nioh 3 Engine Fix v" + newVersion + " requires a fresh reinstall and cannot be applied in place. Download from " + V3ReleasesUrl);
             if (string.IsNullOrEmpty(root) || !Directory.Exists(root))
                 throw new IOException("Choose the Nioh 3 folder first.");
             if (string.IsNullOrEmpty(zipPath) || !File.Exists(zipPath))
@@ -520,35 +506,8 @@ namespace Shrine {
         }
 
         public static string DownloadSelfUpdate(string downloadUrl, string currentExePath) {
-            if (!IsTrustedReleaseDownloadUrl(downloadUrl))
-                throw new IOException("Untrusted update download URL.");
-            if (string.IsNullOrEmpty(currentExePath) || !File.Exists(currentExePath) || AtomicIo.IsLink(currentExePath))
-                throw new IOException("Cannot locate current executable for self-update.");
-            string dir = Path.GetDirectoryName(currentExePath);
-            string staged = Path.Combine(dir, "Nioh3ModForge.exe.new");
-            ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072 | SecurityProtocolType.Tls12;
-            var req = (HttpWebRequest)WebRequest.Create(downloadUrl);
-            req.Method = "GET";
-            req.UserAgent = "Nioh3-Mod-Forge";
-            req.Timeout = 15000;
-            req.ReadWriteTimeout = 30000;
-            using (var resp = (HttpWebResponse)req.GetResponse())
-            using (var stream = resp.GetResponseStream())
-            using (var ms = new MemoryStream()) {
-                byte[] buf = new byte[16384];
-                int read;
-                long total = 0;
-                while ((read = stream.Read(buf, 0, buf.Length)) > 0) {
-                    total += read;
-                    if (total > 32L * 1024 * 1024) throw new IOException("Downloaded update exceeds 32 MB safety limit.");
-                    ms.Write(buf, 0, read);
-                }
-                byte[] data = ms.ToArray();
-                if (data.Length < 4096 || data[0] != 0x4D || data[1] != 0x5A)
-                    throw new IOException("Downloaded update is not a valid Windows executable.");
-                AtomicIo.WriteBytesAtomic(dir, staged, data, "Staged update path is a link.");
-            }
-            return staged;
+            // v2.0.31 safety guard: v3.0.0 is a full architecture rewrite and must never self-update v2.0.x in place.
+            throw new IOException("Nioh 3 Engine Fix v3.0.0 requires a fresh reinstall. Download the v3.0.0 installer at " + V3ReleasesUrl);
         }
 
         public static bool LaunchSelfUpdateSwap(string currentExePath, string stagedExePath, string gameRoot, bool relaunchGui = true) {
@@ -804,7 +763,8 @@ namespace Shrine {
             return "\"" + a.Replace("\"", "\\\"") + "\"";
         }
 
-        // Returns 0 if game launched or prompt handled, 99 if user clicked "Open Mod Forge"
+        // Returns 0 if game launched or prompt handled, 99 if user clicked "Open Mod Forge".
+        // In v2.0.31 the pre-launch wrapper always shows the v3.0.0 notice and never updates anything in place.
         public static int RunLaunchWrapper(string settingsPath, string explicitRoot, string[] args, bool postLaunchPrompt) {
             string[] pass = ExtractPassthroughCommand(args);
             string gameRoot = ResolveGameRoot(explicitRoot, settingsPath, pass);
@@ -822,145 +782,117 @@ namespace Shrine {
                 } catch { }
             }
 
-            DualUpdateStatus dual = null;
-            bool shouldCheck = postLaunchPrompt ? prefs.LaunchWithGame : prefs.AutoUpdateOnStartup;
-            if (shouldCheck && !string.IsNullOrEmpty(gameRoot)) {
-                try { dual = UpdateChecker.CheckBoth(gameRoot); } catch { }
-            }
+            // Started by the Engine Fix at game boot: the game shows this notice itself, a second window over it would only take the focus.
+            if (postLaunchPrompt) return 0;
 
-            bool modUp = dual != null && dual.ModUpdate != null && dual.ModUpdate.UpdateAvailable;
-            bool forgeUp = dual != null && dual.ForgeUpdate != null && dual.ForgeUpdate.UpdateAvailable;
-
-            if (!modUp && !forgeUp) {
-                if (!postLaunchPrompt) LaunchPassthroughOrConfigured(pass, settingsPath, gameRoot);
-                return 0;
-            }
-
-            var app = new System.Windows.Application();
-            string choice = ShowUpdatePromptDialog(dual, postLaunchPrompt);
+            string choice = "launch";
+            try {
+                if (System.Windows.Application.Current == null) new System.Windows.Application();
+                choice = ShowV3ReinstallDialog(null, true);
+            } catch { }  // the notice must never keep the game from starting
             if (choice == "open") return 99;
-
-            if (choice == "update") {
-                try {
-                    if (postLaunchPrompt && LiveBridge.IsGameRunning()) {
-                        // Only the PIDs that are really Nioh3.exe (#292), never anything else named alike.
-                        foreach (int pid in LiveBridge.GetGamePids()) {
-                            try { using (var p = Process.GetProcessById(pid)) p.CloseMainWindow(); } catch { }
-                        }
-                        for (int i = 0; i < 20 && LiveBridge.IsGameRunning(); i++)
-                            System.Threading.Thread.Sleep(250);
-                        if (LiveBridge.IsGameRunning())
-                            LiveBridge.EndGame(LiveBridge.GetGamePids(), 5000);
-                        System.Threading.Thread.Sleep(1500);
-                    }
-                    if (modUp && !LiveBridge.IsGameRunning()) {
-                        if (!string.IsNullOrEmpty(dual.ModUpdate.ModZipAssetUrl))
-                            UpdateChecker.DownloadAndInstallModZip(gameRoot, dual.ModUpdate.ModZipAssetUrl, dual.ModUpdate.LatestVersion);
-                        else {
-                            string updater = UpdaterRun.UpdaterPath(gameRoot);
-                            if (updater != null) {
-                                long since = DateTime.UtcNow.Ticks;
-                                int code = int.MinValue;
-                                ActivityLog.Record(gameRoot, "MOD_UPDATE_LAUNCH", "Nioh3Updater.exe (launch prompt)");
-                                foreach (string id in UpdaterRun.PreparedBackups(gameRoot))
-                                    using (var rb = Process.Start(new ProcessStartInfo(updater, "--no-pause --rollback " + id) { WorkingDirectory = gameRoot, UseShellExecute = false, CreateNoWindow = true }))
-                                        if (rb != null) rb.WaitForExit();
-                                using (var up = Process.Start(new ProcessStartInfo(updater) { WorkingDirectory = gameRoot, UseShellExecute = true }))
-                                    if (up != null) { up.WaitForExit(); code = up.ExitCode; }
-                                ActivityLog.Record(gameRoot, "MOD_UPDATE_RESULT", UpdaterRun.Describe(UpdaterRun.Read(gameRoot, since, code), dual.ModUpdate.LatestVersion));
-                            }
-                        }
-                    }
-                    if (forgeUp && !string.IsNullOrEmpty(dual.ForgeUpdate.ForgeAssetUrl)) {
-                        string exe = typeof(LaunchGuard).Assembly.Location;
-                        string staged = UpdateChecker.DownloadSelfUpdate(dual.ForgeUpdate.ForgeAssetUrl, exe);
-                        UpdateChecker.LaunchSelfUpdateSwap(exe, staged, gameRoot, false);
-                    }
-                } catch { }
-                LaunchPassthroughOrConfigured(pass, settingsPath, gameRoot);
+            if (choice == "download") {
+                UpdateChecker.OpenV3DownloadPage();
                 return 0;
             }
 
-            if (choice == "after-exit" && postLaunchPrompt) {
-                while (LiveBridge.IsGameRunning()) System.Threading.Thread.Sleep(2000);
-                try {
-                    if (modUp && !string.IsNullOrEmpty(dual.ModUpdate.ModZipAssetUrl))
-                        UpdateChecker.DownloadAndInstallModZip(gameRoot, dual.ModUpdate.ModZipAssetUrl, dual.ModUpdate.LatestVersion);
-                    if (forgeUp && !string.IsNullOrEmpty(dual.ForgeUpdate.ForgeAssetUrl)) {
-                        string exe = typeof(LaunchGuard).Assembly.Location;
-                        string staged = UpdateChecker.DownloadSelfUpdate(dual.ForgeUpdate.ForgeAssetUrl, exe);
-                        UpdateChecker.LaunchSelfUpdateSwap(exe, staged, gameRoot, false);
-                    }
-                } catch { }
-                return 0;
-            }
-
-            if (!postLaunchPrompt) LaunchPassthroughOrConfigured(pass, settingsPath, gameRoot);
+            LaunchPassthroughOrConfigured(pass, settingsPath, gameRoot);
             return 0;
         }
 
-        static string ShowUpdatePromptDialog(DualUpdateStatus dual, bool postLaunchPrompt) {
-            string result = "launch";
+        public static string ShowV3ReinstallDialog(System.Windows.Window owner, bool launchWrapper) {
+            string result = launchWrapper ? "launch" : "dismiss";
+            if (ForgeAudio.HeadlessSilent) return result;
             var bg = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#141312"));
-            var panel = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#1B1917"));
+            var panel = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#1C1A18"));
+            var badgeBg = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#2B1E10"));
+            var badgeBd = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#6B4B24"));
             var gold = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#D4A553"));
+            var goldLight = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#E5B567"));
             var border = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#34302B"));
-            var fg = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#E9E6E1"));
-            var muted = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#A8A198"));
-            var btnBg = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#24211E"));
+            var fg = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#EFE9DE"));
+            var muted = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#AAA398"));
+            var dim = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#8A847A"));
+            var btnBg = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#24221F"));
             var primaryBg = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#D4A553"));
             var darkInk = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#12110F"));
 
             var win = new System.Windows.Window {
-                Title = "Nioh 3 Mod Forge — Update Available",
-                Width = 490, SizeToContent = System.Windows.SizeToContent.Height,
-                WindowStartupLocation = System.Windows.WindowStartupLocation.CenterScreen,
+                Title = "Nioh 3 Engine Fix v3.0.0 — Major Update",
+                Width = 540, SizeToContent = System.Windows.SizeToContent.Height,
+                WindowStartupLocation = owner != null ? System.Windows.WindowStartupLocation.CenterOwner : System.Windows.WindowStartupLocation.CenterScreen,
                 ResizeMode = System.Windows.ResizeMode.NoResize,
-                Background = bg, Foreground = fg, Topmost = true
+                Background = bg, Foreground = fg, Topmost = launchWrapper
             };
-
-            var stack = new System.Windows.Controls.StackPanel { Margin = new System.Windows.Thickness(20) };
-            stack.Children.Add(new System.Windows.Controls.TextBlock {
-                Text = "NIOH 3 MOD FORGE · UPDATE READY", Foreground = gold,
-                FontSize = 11, FontWeight = System.Windows.FontWeights.Bold, Margin = new System.Windows.Thickness(0, 0, 0, 6)
-            });
-
-            var lines = new List<string>();
-            if (dual.ModUpdate != null && dual.ModUpdate.UpdateAvailable)
-                lines.Add("• Mod Suite (Engine Fix): v" + dual.ModUpdate.InstalledVersion + " → v" + dual.ModUpdate.LatestVersion);
-            if (dual.ForgeUpdate != null && dual.ForgeUpdate.UpdateAvailable)
-                lines.Add("• Nioh 3 Mod Forge: v" + dual.ForgeUpdate.InstalledVersion + " → v" + dual.ForgeUpdate.LatestVersion);
-            stack.Children.Add(new System.Windows.Controls.TextBlock {
-                Text = string.Join("\n", lines.ToArray()), Foreground = fg,
-                FontSize = 14, FontWeight = System.Windows.FontWeights.SemiBold, TextWrapping = System.Windows.TextWrapping.Wrap,
-                Margin = new System.Windows.Thickness(0, 0, 0, 8)
-            });
-
-            var notes = (dual.ModUpdate != null && dual.ModUpdate.Highlights.Count > 0) ? dual.ModUpdate.Highlights
-                : (dual.ForgeUpdate != null ? dual.ForgeUpdate.Highlights : new List<string>());
-            if (notes.Count > 0) {
-                var noteBox = new System.Windows.Controls.Border {
-                    Background = panel, BorderBrush = border, BorderThickness = new System.Windows.Thickness(1),
-                    CornerRadius = new System.Windows.CornerRadius(4), Padding = new System.Windows.Thickness(10, 8, 10, 8),
-                    Margin = new System.Windows.Thickness(0, 0, 0, 14)
-                };
-                noteBox.Child = new System.Windows.Controls.TextBlock {
-                    Text = string.Join("\n", notes.Take(4).Select(n => "– " + n).ToArray()),
-                    Foreground = muted, FontSize = 12, TextWrapping = System.Windows.TextWrapping.Wrap
-                };
-                stack.Children.Add(noteBox);
+            if (owner != null) {
+                try { win.Owner = owner; } catch { }
             }
+
+            var outer = new System.Windows.Controls.StackPanel();
+            outer.Children.Add(new System.Windows.Controls.Border { Height = 3, Background = gold });
+
+            var stack = new System.Windows.Controls.StackPanel { Margin = new System.Windows.Thickness(22, 18, 22, 20) };
+
+            var badge = new System.Windows.Controls.Border {
+                Background = badgeBg, BorderBrush = badgeBd, BorderThickness = new System.Windows.Thickness(1),
+                CornerRadius = new System.Windows.CornerRadius(4), Padding = new System.Windows.Thickness(9, 3, 9, 3),
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Left, Margin = new System.Windows.Thickness(0, 0, 0, 10)
+            };
+            badge.Child = new System.Windows.Controls.TextBlock {
+                Text = "FRESH REINSTALL REQUIRED", Foreground = goldLight,
+                FontSize = 11, FontWeight = System.Windows.FontWeights.Bold
+            };
+            stack.Children.Add(badge);
+
+            stack.Children.Add(new System.Windows.Controls.TextBlock {
+                Text = "Nioh 3 Engine Fix v3.0.0 — Major Update", Foreground = fg,
+                FontSize = 18, FontWeight = System.Windows.FontWeights.SemiBold, TextWrapping = System.Windows.TextWrapping.Wrap,
+                Margin = new System.Windows.Thickness(0, 0, 0, 10)
+            });
+
+            stack.Children.Add(new System.Windows.Controls.TextBlock {
+                Text = "v3.0.0 is our biggest update yet: brand-new redesigned in-game Mod Menu, new mods, Modpacks & single-mod installs, and major performance & stability upgrades.",
+                Foreground = fg, FontSize = 13.5, TextWrapping = System.Windows.TextWrapping.Wrap,
+                Margin = new System.Windows.Thickness(0, 0, 0, 10)
+            });
+
+            stack.Children.Add(new System.Windows.Controls.TextBlock {
+                Text = "v3.0.0 is a complete rewrite, so v2.0.x cannot update itself to it. When v3.0.0 is out, download its installer below and run it. It clears out the old version by itself. Your other mods and your saves stay.",
+                Foreground = muted, FontSize = 13, TextWrapping = System.Windows.TextWrapping.Wrap,
+                Margin = new System.Windows.Thickness(0, 0, 0, 14)
+            });
+
+            var linkBox = new System.Windows.Controls.Border {
+                Background = panel, BorderBrush = border, BorderThickness = new System.Windows.Thickness(1),
+                CornerRadius = new System.Windows.CornerRadius(6), Padding = new System.Windows.Thickness(12, 9, 12, 9),
+                Margin = new System.Windows.Thickness(0, 0, 0, 16), Cursor = System.Windows.Input.Cursors.Hand
+            };
+            var linkStack = new System.Windows.Controls.StackPanel();
+            linkStack.Children.Add(new System.Windows.Controls.TextBlock {
+                Text = "github.com/AhmxdNYC/Nioh-3-Engine/releases/latest",
+                Foreground = goldLight, FontSize = 13, FontWeight = System.Windows.FontWeights.SemiBold,
+                TextDecorations = System.Windows.TextDecorations.Underline
+            });
+            linkStack.Children.Add(new System.Windows.Controls.TextBlock {
+                Text = "Website: nioh3-mod-feedback.vercel.app",
+                Foreground = dim, FontSize = 11.5, Margin = new System.Windows.Thickness(0, 3, 0, 0)
+            });
+            linkBox.Child = linkStack;
+            linkBox.MouseLeftButtonUp += delegate {
+                result = "download";
+                win.Close();
+            };
+            stack.Children.Add(linkBox);
 
             var btnRow = new System.Windows.Controls.StackPanel {
                 Orientation = System.Windows.Controls.Orientation.Horizontal,
-                HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
-                Margin = new System.Windows.Thickness(0, 6, 0, 0)
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Right
             };
 
             Func<string, bool, string, System.Windows.Controls.Button> mkBtn = (label, primary, tag) => {
                 var b = new System.Windows.Controls.Button {
-                    Content = label, Padding = new System.Windows.Thickness(12, 7, 12, 7),
-                    Margin = new System.Windows.Thickness(6, 0, 0, 0),
+                    Content = label, Padding = new System.Windows.Thickness(14, 8, 14, 8),
+                    Margin = new System.Windows.Thickness(8, 0, 0, 0),
                     Background = primary ? primaryBg : btnBg,
                     Foreground = primary ? darkInk : fg,
                     BorderBrush = primary ? gold : border,
@@ -971,18 +903,17 @@ namespace Shrine {
                 return b;
             };
 
-            if (postLaunchPrompt) {
-                btnRow.Children.Add(mkBtn("Dismiss", false, "launch"));
+            if (launchWrapper) {
                 btnRow.Children.Add(mkBtn("Open Mod Forge", false, "open"));
-                btnRow.Children.Add(mkBtn("Update After Exit", false, "after-exit"));
-                btnRow.Children.Add(mkBtn("Update & Relaunch", true, "update"));
+                btnRow.Children.Add(mkBtn("Launch Game Anyway", false, "launch"));
+                btnRow.Children.Add(mkBtn("Open Download Page", true, "download"));
             } else {
-                btnRow.Children.Add(mkBtn("Open Mod Forge", false, "open"));
-                btnRow.Children.Add(mkBtn("Launch Now", false, "launch"));
-                btnRow.Children.Add(mkBtn("Update & Launch", true, "update"));
+                btnRow.Children.Add(mkBtn("Dismiss", false, "dismiss"));
+                btnRow.Children.Add(mkBtn("Open Download Page", true, "download"));
             }
             stack.Children.Add(btnRow);
-            win.Content = stack;
+            outer.Children.Add(stack);
+            win.Content = outer;
             win.ShowDialog();
             return result;
         }

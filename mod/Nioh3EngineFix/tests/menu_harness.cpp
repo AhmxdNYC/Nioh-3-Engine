@@ -57,11 +57,13 @@ const char* Note(){return testPending?"Switch queued: copy slot1.":"Copy-only te
 namespace updatecheck {
 std::string testNotice;
 int pageOpens=0;
+int v3PageOpens=0;
 bool wine=false;
 std::string folderNotice;
 bool RunningUnderWine(){return wine;}
 bool CopyFolderNotice(char* dst,size_t n,bool focused){snprintf(dst,n,"%s",focused?folderNotice.c_str():"");return focused&&!folderNotice.empty();}
 void OpenPage() { ++pageOpens; }
+void OpenV3ReleasePage() { ++v3PageOpens; }
 bool CopyNotice(char* dst, size_t n) { snprintf(dst,n,"%s",testNotice.c_str());return !testNotice.empty(); }
 }
 namespace gpuopt {
@@ -208,7 +210,84 @@ int Post(uint64_t, uint64_t, uint32_t action) {
 int Copy(uint64_t, mb::Snapshot* out, uint32_t) { *out = view; return mb::Accepted; }
 void Complete(bool open) { ++view.generation; view.flags = mb::HostedReady | (open ? mb::Open : 0u); view.workerTickMs=GetTickCount64(); }
 }
+int V3NoticeChecks() {
+    using namespace menu;
+    // v2.0.31 -> v3.0.0 transition modal popup + persistent corner notice checks
+    {
+        g_open = 0; g_promptOn = 0; g_disabled = 0; g_rbOn = 0; g_lsOn = 0; g_holdSince = 0; g_coverNoticeUntil = 0;
+        g_v3ModalOn = 0; g_v3ModalPressed = 0; g_v3ModalDone = false; g_v3FirstPresentAt = 0; g_v3ShownAt = 0; g_v3Sel = 0;
+        updatecheck::v3PageOpens = 0;
+        updatecheck::testNotice.clear();
+        // Persistent subtle corner notice when no other update notice is set
+        osd::drawnTexts.clear(); osd::drawnRects.clear();
+        DrawCornerNote(1920, 1080, "Mod menu: F10 / Start x3", 0xFFFFFFFF);
+        CHECK(osd::drawnTexts.size() == 2 && osd::drawnTexts[1] == "v3.0.0 Major Update - Reinstall Required (click)");
+        // Does not appear while g_promptOn is active
+        const ULONGLONG t0 = 50000;
+        V3NoticeTick(t0);
+        CHECK(!g_v3ModalOn);
+        g_promptOn = 1;
+        V3NoticeTick(t0 + kV3ShowDelayMs + 500);
+        CHECK(!g_v3ModalOn);
+        g_promptOn = 0;
+        // Appears automatically once delay elapsed and g_promptOn is clear
+        V3NoticeTick(t0 + kV3ShowDelayMs + 600);
+        CHECK(g_v3ModalOn == 1 && g_v3Sel == 0 && !g_v3ModalDone);
+        // Draws centered modal with title, badge, link, and both buttons
+        osd::drawnTexts.clear(); osd::drawnRects.clear();
+        const float sc = DrawV3Notice(1920, 1080, t0 + kV3ShowDelayMs + 600);
+        CHECK(sc > 0.f && g_v3BtnW[0] > 0.f && g_v3BtnW[1] > 0.f);
+        bool sawTitle = false, sawBadge = false, sawLink = false, sawOpen = false, sawDismiss = false;
+        for (const auto& s : osd::drawnTexts) {
+            sawTitle |= s == "Nioh 3 Engine Fix v3.0.0 - Major Update";
+            sawBadge |= s == "FRESH REINSTALL REQUIRED";
+            sawLink |= s == "github.com/AhmxdNYC/Nioh-3-Engine/releases/latest";
+            sawOpen |= s == "Open Download Page";
+            sawDismiss |= s == "Dismiss";
+        }
+        CHECK(sawTitle && sawBadge && sawLink && sawOpen && sawDismiss);
+        // Input guard ignores immediate N_OK right after appearing
+        InterlockedOr(&g_v3ModalPressed, (LONG)N_OK);
+        V3NoticeTick(t0 + kV3ShowDelayMs + 650);
+        CHECK(g_v3ModalOn == 1 && updatecheck::v3PageOpens == 0);
+        // Left/Right toggles selection; after guard, Enter/A opens download page & marks done
+        InterlockedOr(&g_v3ModalPressed, (LONG)N_RIGHT);
+        V3NoticeTick(t0 + kV3ShowDelayMs + 1000);
+        CHECK(g_v3Sel == 1 && g_v3ModalOn == 1);
+        InterlockedOr(&g_v3ModalPressed, (LONG)N_LEFT);
+        V3NoticeTick(t0 + kV3ShowDelayMs + 1050);
+        CHECK(g_v3Sel == 0 && g_v3ModalOn == 1);
+        InterlockedOr(&g_v3ModalPressed, (LONG)N_OK);
+        V3NoticeTick(t0 + kV3ShowDelayMs + 1100);
+        CHECK(!g_v3ModalOn && g_v3ModalDone && updatecheck::v3PageOpens == 1);
+        // Never re-opens once dismissed/handled
+        V3NoticeTick(t0 + kV3ShowDelayMs + 20000);
+        CHECK(!g_v3ModalOn);
+        // Mouse click on Dismiss button closes cleanly without opening browser
+        g_v3ModalDone = false; g_v3FirstPresentAt = t0;
+        V3NoticeTick(t0 + kV3ShowDelayMs + 100);
+        CHECK(g_v3ModalOn == 1);
+        DrawV3Notice(1920, 1080, t0 + kV3ShowDelayMs + 100);
+        const bool clicked = V3NoticeHandleMouse(g_v3BtnX[1] + 5.f, g_v3BtnY[1] + 5.f, true, true, t0 + kV3ShowDelayMs + 100 + kV3InputGuardMs + 10);
+        CHECK(clicked && !g_v3ModalOn && g_v3ModalDone && updatecheck::v3PageOpens == 1);
+    }
+    char previewBase[1024]{};
+    if(GetEnvironmentVariableA("N3_V3_PREVIEW",previewBase,sizeof previewBase)){
+      for(int padStyle=0;padStyle<2;++padStyle){
+        g_open=0;g_promptOn=0;menu_style::g_btnStyle=padStyle;g_v3ModalOn=1;g_v3Sel=0;g_v3MouseHover=-1;g_v3MouseVisible=false;
+        osd::drawnRects.clear();osd::drawnTexts.clear();osd::drawnTextX.clear();osd::drawnTextY.clear();osd::drawnTextScale.clear();osd::drawnTextColor.clear();
+        DrawImpl(1920,1080);char path[1100];snprintf(path,sizeof path,"%s-%d.tsv",previewBase,padStyle);
+        FILE* f=nullptr;fopen_s(&f,path,"w");CHECK(f);
+        for(auto& r:osd::drawnRects)fprintf(f,"R\t%f\t%f\t%f\t%f\t%u\n",r.x,r.y,r.w,r.h,r.color);
+        for(size_t i=0;i<osd::drawnTexts.size();++i)fprintf(f,"T\t%f\t%f\t%f\t%u\t%s\n",osd::drawnTextX[i],osd::drawnTextY[i],osd::drawnTextScale[i],osd::drawnTextColor[i],osd::drawnTexts[i].c_str());
+        fclose(f);
+      }
+      g_v3ModalOn=0;
+    }
+    return 0;
+}
 int main() {
+    if (GetEnvironmentVariableA("N3_V3_ONLY", nullptr, 0)) { if (int rc = V3NoticeChecks()) return rc; puts("PASSED: v3.0.0 notice"); return 0; }
     { using namespace menu;
       int rows[kMenuRowCap];g_pages.Reset();savefiles::testAllowed=false;
       int n=PageRows(rows,true);bool visible=false;for(int i=0;i<n;++i)visible|=rows[i]==kSaveFilesRow;CHECK(visible);
@@ -1339,6 +1418,7 @@ int main() {
         CHECK(actionText); CHECK(!osd::drawnRects.empty());
     }
     menu_style::g_btnStyle=0;
+    if (int rc = V3NoticeChecks()) return rc;
     char previewBase[1024]{};
     if(GetEnvironmentVariableA("N3_Y_CLOSE_PREVIEW",previewBase,sizeof previewBase)){
       for(int previewStyle=0;previewStyle<2;++previewStyle){

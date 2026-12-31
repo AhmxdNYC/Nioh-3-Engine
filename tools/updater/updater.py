@@ -125,6 +125,8 @@ def publish_gate(names):
             "package refused: Nioh3BossRematch.asi bytes were not given to the release gate"
         )
     boss_rematch_soul_cores(payload)
+REINSTALL_MAJOR = 3  # 3.0.0 has another folder layout: Setup installs it fresh, an update over 2.0.x would mix the two
+RELEASES_URL = "https://github.com/AhmxdNYC/Nioh-3-Engine/releases/latest"
 MANIFEST_URL = "https://nioh3-mod-feedback.vercel.app/updates/stable2.json"  # schema 2 (layout 2); shipped schema-1 updaters keep reading stable.json (pc #197365)
 MAX_FILE = 128 * 1024 * 1024
 # #121461 updates badge: after an update that changed files, one POST of the two version numbers
@@ -530,6 +532,9 @@ def update(root, manifest_url=MANIFEST_URL, progress=print):
                     raise RuntimeError(f"Interrupted update {j.parent.name} could not be rolled back: {e}") from e
         progress("Checking for updates...")
         m = validate(json.loads(fetch(manifest_url, 65536)))
+        if version_tuple(m["version"])[0] >= REINSTALL_MAJOR:
+            raise RuntimeError(f"Version {m['version']} is a new install, this updater cannot install it. No files changed. "
+                               f"Download Nioh3-Setup.exe from {RELEASES_URL} and run it")
         current = installed_version(root)
         if current and version_tuple(current) > version_tuple(m["version"]):
             progress(f"Already newer: installed {current}; public stable {m['version']}. No files changed.")

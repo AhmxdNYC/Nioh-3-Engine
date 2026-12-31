@@ -286,6 +286,30 @@ int main(){
  CHECK(processCalls.empty());
  wineMode=false;
 
+ // v2.0.31 -> v3.0.0 release page launch: clean Steam env on Windows, in-game URL+folder notice on Wine, 2s debounce
+ processCalls.clear();
+ steamEnvLeaks=0;
+ LaunchV3ReleasePage(testModule);
+ CHECK(processCalls.size()==1);
+ CHECK(processCalls[0].target==L"C:\\Windows\\explorer.exe");
+ CHECK(processCalls[0].args==Ex(L"\"https://github.com/AhmxdNYC/Nioh-3-Engine/releases/latest\""));
+ CHECK(steamEnvLeaks==0);
+ wineMode=true;
+ processCalls.clear();
+ LaunchV3ReleasePage(testModule);
+ CHECK(processCalls.empty());
+ char v3Notice[2048]{};
+ clockMs+=60000;
+ CHECK(CopyFolderNotice(v3Notice,sizeof(v3Notice),true));
+ CHECK(std::string(v3Notice).find("https://github.com/AhmxdNYC/Nioh-3-Engine/releases/latest")!=std::string::npos);
+ CHECK(std::string(v3Notice).find("/home/player/Steam Games/Nioh3/")!=std::string::npos);
+ wineMode=false;
+ g_openV3After.store(0);
+ before=threadAttempts;
+ OpenV3ReleasePage();CHECK(threadAttempts==before+1);
+ OpenV3ReleasePage();CHECK(threadAttempts==before+1);
+ clockMs+=2000;OpenV3ReleasePage();CHECK(threadAttempts==before+2);
+
  std::printf("PASS %d update-check assertions; no network, game or installed files accessed\n",checks);
 }
 

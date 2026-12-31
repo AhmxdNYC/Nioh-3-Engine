@@ -95,6 +95,16 @@ void LaunchUpdatePage() {
     updatecheck::OpenPage();
 }
 
+void LaunchV3ReleasePage() {
+    if (updatecheck::RunningUnderWine()) {
+        Close("showing v3.0.0 update instructions on Wine");
+        g_pressed=0; g_toggleReq=0;
+        for (auto& repeat : g_rep) repeat=0;
+        MLOG("v3.0.0 update instructions: Wine uses in-game URL and path only; no external app launch");
+    }
+    updatecheck::OpenV3ReleasePage();
+}
+
 // user #13529: the open shortcut (Start x3, Esc x3, the menu key) opens the CURRENT mode's page: Practice / Training session (or summoned
 // bosses) -> the Practice page, a Boss Match (Fight now) -> the Boss Matches page, otherwise the first page. Mode from Nioh3Training:
 // Nioh3Training_SessionMode 1 Boss Match / 2 Practice, Nioh3Training_SessionActive bit 2 = summoned bosses alive. B on that page returns to the first page.

@@ -125,7 +125,7 @@ void OwnPolling(ULONGLONG t) {
         bool any = false;
         if (g_cfg.vk && (GetAsyncKeyState((int)g_cfg.vk) & 0x8000)) keys[g_cfg.dik] = 0x80, any = true;
         if (g_cfg.ovVk && (GetAsyncKeyState((int)g_cfg.ovVk) & 0x8000)) keys[g_cfg.ovDik] = 0x80, any = true;
-        if (g_open || g_promptOn)
+        if (g_open || g_promptOn || g_v3ModalOn)
             for (const NavKey& k : kNavKeys)
                 if (k.dik != 0x9C && (GetAsyncKeyState((int)k.vk) & 0x8000)) keys[k.dik] = 0x80, any = true;
         if (any && !ForegroundIsGame()) memset(keys, 0, sizeof(keys));
@@ -569,6 +569,7 @@ static void PollMouse(ULONGLONG t, bool allowActions);
 
 void PromptTick(ULONGLONG t);      // menu/overlayprompt.h
 void OverlayKeyTick(ULONGLONG t);
+void V3NoticeTick(ULONGLONG t);    // menu/v3notice.h
 
 void OnPresentImpl() {
     if (!g_btnStyleChecked) RefreshButtonStyle();  // UO #10: first frame, pad glyphs for the overlays too
@@ -629,6 +630,7 @@ void OnPresentImpl() {
     }
     OverlayKeyTick(t);  // [Menu] OverlayKey: show / hide the top-right reminder
     PromptTick(t);      // first-launch popup: shown only at a safe moment, hidden the moment that ends (also while the menu is open)
+    V3NoticeTick(t);    // v2.0.31 -> v3.0.0 reinstall popup: shown once per launch after rendering starts (never colliding with g_promptOn)
     if (!g_open) {
         NoteSelection();
         InterlockedExchange(&g_pressed, 0);

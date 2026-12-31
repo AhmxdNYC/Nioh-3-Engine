@@ -84,22 +84,37 @@ bool TryUpdateHintClick(bool edge, bool focused, float px, float py, float x, fl
     return true;
 }
 // Hit test in render pixels, mapped from the foreground game window's client area.
-void PollUpdateHint(unsigned W, unsigned H, float x, float y, float w, float h) {
+void PollUpdateHint(unsigned W, unsigned H, float x, float y, float w, float h, bool v3Link = false) {
     HWND window = GetForegroundWindow(); DWORD pid = 0;
     if (!window || !GetWindowThreadProcessId(window, &pid) || pid != GetCurrentProcessId()) return;
     POINT p{}; RECT client{};
     if (!GetCursorPos(&p) || !ScreenToClient(window, &p) || !GetClientRect(window, &client) ||
         client.right <= 0 || client.bottom <= 0) return;
-    TryUpdateHintClick(g_updateMouseEdge, true, p.x * (float)W / client.right,
-        p.y * (float)H / client.bottom, x, y, w, h);
+    const float px = p.x * (float)W / client.right;
+    const float py = p.y * (float)H / client.bottom;
+    if (v3Link) {
+        if (g_updateMouseEdge && px >= x && py >= y && px < x + w && py < y + h) LaunchV3ReleasePage();
+        return;
+    }
+    TryUpdateHintClick(g_updateMouseEdge, true, px, py, x, y, w, h);
 }
 // last corner note drawn (render pixels): the overlay prompt's highlight points at it
 float g_cornerX = 0, g_cornerY = 0, g_cornerW = 0, g_cornerH = 0, g_cornerSc = 1;
 void DrawOverlayPrompt(unsigned W, unsigned H, ULONGLONG t);  // menu/overlayprompt.h
+float DrawV3Notice(unsigned W, unsigned H, ULONGLONG t);      // menu/v3notice.h
 // Top-right reminder with a single clickable, controller-friendly menu instruction.
 float DrawCornerNote(unsigned W, unsigned H, const char* text, uint32_t color) {
     char update[2048]{};
-    const bool hasUpdate = updatecheck::CopyNotice(update, sizeof(update));
+    bool hasUpdate = updatecheck::CopyNotice(update, sizeof(update));
+    bool v3CornerLink = false;
+    if (!hasUpdate) {
+        snprintf(update, sizeof(update), "v3.0.0 Major Update - Reinstall Required (click)");
+        hasUpdate = true;
+        v3CornerLink = true;
+    } else if (strncmp(update, "Update 3.", 9) == 0) {
+        snprintf(update, sizeof(update), "v3.0.0 Major Update - Reinstall Required (click)");
+        v3CornerLink = true;
+    }
     const size_t chars = hasUpdate ? std::max(strlen(text), strlen(update)) : strlen(text);
     const float normalScale = std::max(1.0f, std::round(AutoScale(H) * 0.75f * 2.0f) / 2.0f);
     const float sc = std::min(normalScale, std::max(0.25f, ((float)W - 2 * osd::kCornerPx) / ((float)chars * osd::kGlyphW + 8.f)));
@@ -117,8 +132,8 @@ float DrawCornerNote(unsigned W, unsigned H, const char* text, uint32_t color) {
     osd::DrawText(x + pad, y + pad, text, color, sc);
     if (hasUpdate) {
         osd::DrawText(x + pad, y + pad + lineH, update, cGold, sc);
-        if (strncmp(update, "Game folder:", 12) != 0 && strncmp(update, "Nioh 3 is", 9) != 0)  // #330: the game-version note is not a link
-            PollUpdateHint(W, H, x, y + pad + lineH, w, lineH);
+        if (!g_v3ModalOn && strncmp(update, "Game folder:", 12) != 0 && strncmp(update, "Nioh 3 is", 9) != 0)  // #330: the game-version note is not a link
+            PollUpdateHint(W, H, x, y + pad + lineH, w, lineH, v3CornerLink);
     }
     return sc;
 }
@@ -1881,7 +1896,9 @@ float DrawImpl(unsigned W, unsigned H) {
     }
     if (!g_open) {
         const bool prompt = g_promptOn != 0;  // first-launch popup: it always shows the reminder it asks about
+        const bool v3Modal = !prompt && g_v3ModalOn != 0;
         if (prompt) osd::DrawRect(0, 0, (float)W, (float)H, 0x8C000000);  // dim the game behind it (the reminder stays bright)
+        float sc = 0.f;
         if (g_cfg.pauseHint == 2 || (g_cfg.pauseHint && g_paused) || prompt) {
             std::string s = "Mod menu: ";
             if (InputModality() == MOD_KEY && g_cfg.vk) s += g_cfg.keyName;
@@ -1892,11 +1909,11 @@ float DrawImpl(unsigned W, unsigned H) {
                 else snprintf(b, sizeof(b), "%s", g_cfg.holdName);
                 s += b;
             } else s += GestureText();
-            const float sc = DrawCornerNote(W, H, s.c_str(), cWhite);
-            if (prompt) DrawOverlayPrompt(W, H, t);
-            return sc;
+            sc = DrawCornerNote(W, H, s.c_str(), cWhite);
+            if (prompt) { DrawOverlayPrompt(W, H, t); return sc; }
         }
-        return 0;
+        if (v3Modal) return DrawV3Notice(W, H, t);
+        return sc;
     }
 
     if (g_rematchPage) return DrawRematchHost(W, H);
